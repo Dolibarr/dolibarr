@@ -678,3 +678,8 @@ OptionModeNone=Disabled
 ShipmentsSalesCOGS=Shipments / Sales / COGS
 ReceptionsPurchases=Receptions / Purchases
 InventoryJournalDisabledHelp=Stock movement journalization is currently disabled. You can select an active mode in <a href="%s">Accounting - Setup - General</a>.
+ACCOUNTING_BOOK_EXCHANGE_DIFFERENCE=Book the exchange difference of payments in a foreign currency
+ACCOUNTING_BOOK_EXCHANGE_DIFFERENCE_DESC=When a supplier invoice or an expense report is paid, the difference between its amount at its own rate and the amount that left the bank account, in main currency, goes to the exchange gain or loss account.
+ExchangeDifference=Exchange difference
+ACCOUNTING_ACCOUNT_EXCHANGE_GAIN=Account (from the Chart of Account) for the exchange gains
+ACCOUNTING_ACCOUNT_EXCHANGE_LOSS=Account (from the Chart of Account) for the exchange losses
