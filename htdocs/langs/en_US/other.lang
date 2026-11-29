@@ -506,6 +506,7 @@ AIPreviewCreateProduct=Create the product "%s" in the catalog%s.
 AIPreviewSupplierPrice=Record the supplier price of %s: %s, reference %s, %s excl. tax, %s.
 AIPreviewSupplierPriceTerms=from a quantity of %s, VAT %s
 AIPreviewCreateCategory=Create the %s category "%s".
+AIPreviewCreateEvent=Create the agenda event "%s" on %s%s.
 AIPreviewCreateTicket=Create the support ticket "%s": "%s"%s
 AIPreviewReplyTicket=Post a reply on ticket %s: "%s"%s
 AIPreviewUpdateTicket=Update the ticket %s%s.
