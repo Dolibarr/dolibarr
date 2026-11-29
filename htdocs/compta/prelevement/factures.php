@@ -192,7 +192,7 @@ if ($id > 0 || $ref) {
 	}
 	print $langs->trans($labelfororderfield).'</td><td>';
 
-	if (isModEnabled('multicompany')) {
+	if (isMultiEntity()) {
 		$labelentity = $conf->entity;
 		$relativepath = 'receipts/'.$object->ref.'-'.$labelentity.'.xml';
 

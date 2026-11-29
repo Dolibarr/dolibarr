@@ -230,7 +230,7 @@ if (!empty($hashp) && $hashp != 'shared') {
 			}
 
 			$entity = $ecmfile->entity;
-			if (isModEnabled('multicompany') && !empty($ecmfile->src_object_type) && $ecmfile->src_object_id > 0) {
+			if (isMultiEntity() && !empty($ecmfile->src_object_type) && $ecmfile->src_object_id > 0) {
 				$object = fetchObjectByElement($ecmfile->src_object_id, $ecmfile->src_object_type);
 				if (is_object($object) && $object->id > 0) {
 					$entity = $object->entity;

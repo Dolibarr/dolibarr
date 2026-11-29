@@ -1087,6 +1087,39 @@ class FunctionsLibTest extends CommonClassTest
 	}
 
 	/**
+	 * testIsMultiEntity
+	 *
+	 * @return void
+	 */
+	public function testIsMultiEntity()
+	{
+		global $conf;
+
+		$savmodules = $conf->modules;
+
+		unset($conf->modules['multicompany'], $conf->modules['multientity']);
+		$this->assertFalse(isMultiEntity(), 'No multi-entity module enabled');
+
+		$conf->modules['multicompany'] = 'multicompany';
+		$this->assertTrue(isMultiEntity(), 'Module multicompany enabled');
+
+		unset($conf->modules['multicompany']);
+		$conf->modules['multientity'] = 'multientity';
+		$this->assertTrue(isMultiEntity(), 'Module multientity enabled');
+
+		// Same answer as isModEnabled() on the two modules
+		foreach (array(array(), array('multicompany'), array('multientity'), array('multicompany', 'multientity')) as $enabled) {
+			unset($conf->modules['multicompany'], $conf->modules['multientity']);
+			foreach ($enabled as $module) {
+				$conf->modules[$module] = $module;
+			}
+			$this->assertSame(isModEnabled('multicompany') || isModEnabled('multientity'), isMultiEntity());
+		}
+
+		$conf->modules = $savmodules;
+	}
+
+	/**
 	 * testIsModEnabled
 	 *
 	 * @return void

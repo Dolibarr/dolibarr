@@ -353,7 +353,7 @@ if (GETPOST("account") || GETPOST("ref")) {
 				}
 				print "</td>";
 				print "<td>".$ref."</td>";
-				if (isModEnabled('multicompany') && isset($mc) && getDolGlobalString("MULTICOMPANY_INVOICE_SHARING_ENABLED")) {
+				if (isMultiEntity() && isset($mc) && getDolGlobalString("MULTICOMPANY_INVOICE_SHARING_ENABLED")) {
 					if ($tmpobj->family == 'invoice') {
 						$mc->getInfo($tmpobj->entity);
 						print "<td>".$mc->label."</td>";

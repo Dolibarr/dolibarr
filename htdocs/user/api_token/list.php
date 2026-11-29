@@ -227,11 +227,11 @@ if (!getDolGlobalInt('MAIN_DISABLE_FULL_SCANLIST')) {
 }
 
 $sql = "SELECT oat.rowid, oat.token, oat.entity, oat.state as rights, oat.datec as date_creation, oat.tms as date_modification";
-if (isModEnabled('multicompany')) {
+if (isMultiEntity()) {
 	$sql .= ", e.label as entity_name";
 }
 $sql .= " FROM ".MAIN_DB_PREFIX."oauth_token as oat";
-if (isModEnabled('multicompany')) {
+if (isMultiEntity()) {
 	$sql .= " JOIN ".$db->prefix()."entity as e ON oat.entity = e.rowid";
 }
 $sql .= " WHERE oat.fk_user = ".((int) $object->id);

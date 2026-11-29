@@ -3150,7 +3150,7 @@ function dol_check_secure_access_document($modulepart, $original_file, $entity, 
 	$refnameparam = $refname;
 
 	if (empty($entity)) {
-		if (!isModEnabled('multicompany')) {
+		if (!isMultiEntity()) {
 			$entity = 1;
 		} else {
 			$entity = 0;
@@ -4111,7 +4111,7 @@ function dol_check_secure_access_document($modulepart, $original_file, $entity, 
 
 	// A document not found into the session entity may be the one of an object of another entity shared with the session entity. We then
 	// use the entity of this object (never an entity provided by the user). It is the same object than in checkUserAccessToDocumentObject().
-	if ($mode == 'read' && (int) $entity == (int) $conf->entity && isModEnabled('multicompany') && !empty($fuser->id)
+	if ($mode == 'read' && (int) $entity == (int) $conf->entity && isMultiEntity() && !empty($fuser->id)
 		&& !empty($original_file) && !file_exists(dol_osencode($original_file))) {
 		$documentobject = fetchObjectOfDocument($modulepartparam, $originalfileparam);
 		if (is_object($documentobject['object']) && $documentobject['object']->id > 0 && (int) $documentobject['object']->entity > 0 && (int) $documentobject['object']->entity != (int) $conf->entity) {

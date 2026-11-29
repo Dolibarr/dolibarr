@@ -178,7 +178,7 @@ if ($resql) {
 		$lastcreatedbox .= '<tr class="oddeven">';
 		$lastcreatedbox .= '<td class="nowraponall tdoverflowmax150">';
 		$lastcreatedbox .= $fuserstatic->getNomUrl(-1);
-		if (isModEnabled('multicompany') && $obj->admin && !$obj->entity) {
+		if (isMultiEntity() && $obj->admin && !$obj->entity) {
 			$lastcreatedbox .= img_picto($langs->trans("SuperAdministratorDesc"), 'superadmin');
 		} elseif ($obj->admin) {
 			$lastcreatedbox .= img_picto($langs->trans("AdministratorDesc"), 'admin');
@@ -197,7 +197,7 @@ if ($resql) {
 		$entity = $obj->entity;
 		$entitystring = '';
 		// TODO Set of entitystring should be done with a hook
-		if (isModEnabled('multicompany') && isset($mc) && is_object($mc)) {
+		if (isMultiEntity() && isset($mc) && is_object($mc)) {
 			if (empty($entity)) {
 				$entitystring = $langs->trans("AllEntities");
 			} else {
@@ -233,7 +233,7 @@ $lastgroupbox = '';
 if ($permissiontoreadgroup) {
 	$sql = "SELECT g.rowid, g.nom as name, g.note, g.entity, g.datec";
 	$sql .= " FROM ".MAIN_DB_PREFIX."usergroup as g";
-	if (isModEnabled('multicompany') && $conf->entity == 1 && (getDolGlobalInt('MULTICOMPANY_TRANSVERSE_MODE') || ($user->admin && !$user->entity))) {
+	if (isMultiEntity() && $conf->entity == 1 && (getDolGlobalInt('MULTICOMPANY_TRANSVERSE_MODE') || ($user->admin && !$user->entity))) {
 		$sql .= " WHERE g.entity IS NOT NULL";
 	} else {
 		$sql .= " WHERE g.entity IN (0, ".((int) $conf->entity).")";
@@ -244,7 +244,7 @@ if ($permissiontoreadgroup) {
 	$resql = $db->query($sql);
 	if ($resql) {
 		$colspan = 1;
-		if (isModEnabled('multicompany')) {
+		if (isMultiEntity()) {
 			$colspan++;
 		}
 		$num = $db->num_rows($resql);
@@ -277,7 +277,7 @@ if ($permissiontoreadgroup) {
 				$lastgroupbox .= img_picto($langs->trans("GlobalGroup"), 'superadmin');
 			}
 			$lastgroupbox .= "</td>";
-			if (isModEnabled('multicompany') && isset($mc) && is_object($mc)) {
+			if (isMultiEntity() && isset($mc) && is_object($mc)) {
 				$mc->getInfo($obj->entity);
 				$lastgroupbox .= '<td>';
 				$lastgroupbox .= $mc->label;

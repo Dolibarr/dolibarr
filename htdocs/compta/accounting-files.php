@@ -129,12 +129,12 @@ if ($user->socid > 0) {
 
 // Define $arrayofentities if multientity is set.
 $arrayofentities = array();
-if (isModEnabled('multicompany') && isset($mc) && is_object($mc)) {
+if (isMultiEntity() && isset($mc) && is_object($mc)) {
 	$arrayofentities = $mc->getEntitiesList();
 }
 
 $entity = (GETPOSTISSET('entity') ? GETPOSTINT('entity') : (GETPOSTISSET('search_entity') ? GETPOSTINT('search_entity') : $conf->entity));
-if (isModEnabled('multicompany') && isset($mc) && is_object($mc)) {
+if (isMultiEntity() && isset($mc) && is_object($mc)) {
 	if (empty($entity) && getDolGlobalString('MULTICOMPANY_ALLOW_EXPORT_ACCOUNTING_DOC_FOR_ALL_ENTITIES')) {
 		$entity = '0,'.implode(',', array_keys($arrayofentities));
 	}
@@ -561,7 +561,7 @@ if ($result && $action == "dl" && !$error) {	// Test on permission not required 
 		}
 
 		$log = $langs->transnoentitiesnoconv("Type");
-		if (isModEnabled('multicompany') && isset($mc) && is_object($mc)) {
+		if (isMultiEntity() && isset($mc) && is_object($mc)) {
 			$log .= ','.$langs->transnoentitiesnoconv("Entity");
 		}
 		$log .= ','.$langs->transnoentitiesnoconv("Date");
@@ -607,7 +607,7 @@ if ($result && $action == "dl" && !$error) {	// Test on permission not required 
 				}
 
 				$log .= '"'.$langs->transnoentitiesnoconv($file['item']).'"';
-				if (isModEnabled('multicompany') && isset($mc) && is_object($mc)) {
+				if (isMultiEntity() && isset($mc) && is_object($mc)) {
 					$log .= ',"'.(empty($arrayofentities[$file['entity']]) ? $file['entity'] : $arrayofentities[$file['entity']]).'"';
 				}
 				$log .= ','.dol_print_date($file['date'], 'dayrfc');
@@ -700,7 +700,7 @@ print "\n";
 
 // Export is for current company only
 $socid = 0;
-if (isModEnabled('multicompany') && isset($mc) && is_object($mc)) {
+if (isMultiEntity() && isset($mc) && is_object($mc)) {
 	$mc->getInfo($conf->entity);
 	print ' &nbsp; <span class="marginleftonly marginrightonly'.(!getDolGlobalString('MULTICOMPANY_ALLOW_EXPORT_ACCOUNTING_DOC_FOR_ALL_ENTITIES') ? ' opacitymedium' : '').'">'.$langs->trans("Entity").' : ';
 	if (getDolGlobalString('MULTICOMPANY_ALLOW_EXPORT_ACCOUNTING_DOC_FOR_ALL_ENTITIES')) {

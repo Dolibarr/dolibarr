@@ -350,7 +350,7 @@ if ($id > 0 || $ref) {
 		$modulepart = 'paymentbybanktransfer';
 	}
 
-	if (isModEnabled('multicompany')) {
+	if (isMultiEntity()) {
 		$labelentity = $conf->entity;
 		$relativepath = 'receipts/'.$object->ref.'-'.$labelentity.'.xml';
 

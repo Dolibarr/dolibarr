@@ -377,7 +377,7 @@ foreach ($arrayofmodules as $file => $modCodeMember) {
 		print "</td>\n";
 	} else {
 		$isshareonotherentity = (is_object($mc) && !empty($mc->sharings['referent']) && $mc->sharings['referent'] != $conf->entity);	// @phpstan-ignore-line
-		$disabled = (isModEnabled('multicompany') && $isshareonotherentity);
+		$disabled = (isMultiEntity() && $isshareonotherentity);
 		print '<td class="center">';
 		if (!$disabled) {
 			print '<a class="reposition" href="'.$_SERVER['PHP_SELF'].'?action=setcodemember&token='.newToken().'&value='.urlencode($file).'">';
@@ -613,7 +613,7 @@ print "</td></tr>\n";
 
 // Publish member information on public annuary
 /* Feature disabled by default for security purpose.
-	$linkofpubliclist = DOL_MAIN_URL_ROOT.'/public/members/public_list.php'.((isModEnabled('multicompany')) ? '?entity='.((int) $conf->entity) : '');
+	$linkofpubliclist = DOL_MAIN_URL_ROOT.'/public/members/public_list.php'.((isMultiEntity()) ? '?entity='.((int) $conf->entity) : '');
 	print '<tr class="oddeven"><td>'.$langs->trans("Public", getDolGlobalString('MAIN_INFO_SOCIETE_NOM'), $linkofpubliclist).'</td><td>';
 	print $form->selectyesno('MEMBER_PUBLIC_ENABLED', getDolGlobalInt('MEMBER_PUBLIC_ENABLED'), 1, false, 0, 1);
 	print "</td></tr>\n";

@@ -478,7 +478,7 @@ if ($object->id > 0 && (empty($action) || ($action != 'edit' && $action != 'crea
 			print '<td>';
 			$addadmin = '';
 			if (property_exists($object, 'admin')) {
-				if (isModEnabled('multicompany') && !empty($object->admin) && empty($object->entity)) {
+				if (isMultiEntity() && !empty($object->admin) && empty($object->entity)) {
 					$addadmin .= img_picto($langs->trans("SuperAdministratorDesc"), "superadmin", 'class="paddingleft valignmiddle"');
 				} elseif (!empty($object->admin)) {
 					$addadmin .= img_picto($langs->trans("AdministratorDesc"), "admin", 'class="paddingleft valignmiddle"');

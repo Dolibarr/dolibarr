@@ -1302,7 +1302,7 @@ if ($showstockdetails) {
 				$ent = new Entrepot($db);
 				$ent->fetch($line['fk_entrepot']);
 
-				if (!isModEnabled("multicompany") || in_array($ent->entity, $visibleWarehouseEntities)) {
+				if (!isMultiEntity() || in_array($ent->entity, $visibleWarehouseEntities)) {
 					// Display only warehouses from our entity and entities sharing stock with actual entity
 					print '<tr class="oddeven"><td>'.$ent->getNomUrl(3).'</td>';
 					print '<td class="right">'.$line['seuil_stock_alerte'].'</td>';

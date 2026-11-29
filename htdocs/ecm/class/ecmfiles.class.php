@@ -455,7 +455,7 @@ class EcmFiles extends CommonObject
 		$sql .= ' FROM '.MAIN_DB_PREFIX.$this->table_element.' as t';
 		$sql .= ' WHERE 1 = 1';
 		/* Fetching this table depends on filepath+filename, it must not depends on entity because filesystem on disk does not know what is Dolibarr entities
-		 if (isModEnabled('multicompany')) {
+		 if (isMultiEntity()) {
 		 $sql .= " AND entity IN (" . getEntity('ecmfiles') . ")";
 		 }*/
 		$filterfound = 0;
@@ -645,7 +645,7 @@ class EcmFiles extends CommonObject
 		}
 
 		/* Fetching this table depends on filepath+filename, it must not depends on entity
-		 if (isModEnabled('multicompany')) {
+		 if (isMultiEntity()) {
 		 $sql .= " AND entity IN (" . getEntity('ecmfiles') . ")";
 		 }*/
 		if (!empty($sortfield)) {

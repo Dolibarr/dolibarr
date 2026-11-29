@@ -28,7 +28,7 @@ class TaxLibTest extends PHPUnit\Framework\TestCase
 	public function testSituationInvoiceAmounts(): void
 	{
 		global $db, $conf;
-		if (isModEnabled('multicompany')) {
+		if (isMultiEntity()) {
 			$this->markTestSkipped('This fixture uses an isolated entity without Multicompany sharing.');
 		}
 		$savedconf = $conf;
@@ -101,7 +101,7 @@ class TaxLibTest extends PHPUnit\Framework\TestCase
 	public function testCreditNotesAndEntityIsolation(): void
 	{
 		global $db, $conf;
-		if (isModEnabled('multicompany')) {
+		if (isMultiEntity()) {
 			$this->markTestSkipped('This fixture uses an isolated entity without Multicompany sharing.');
 		}
 		$savedconf = $conf;

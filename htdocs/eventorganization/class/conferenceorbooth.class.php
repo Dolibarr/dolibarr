@@ -198,7 +198,7 @@ class ConferenceOrBooth extends ActionComm
 		if (!getDolGlobalString('MAIN_SHOW_TECHNICAL_ID') && isset($this->fields['rowid'])) {
 			$this->fields['id']['visible'] = 0;
 		}
-		if (!isModEnabled('multicompany') && isset($this->fields['entity'])) {
+		if (!isMultiEntity() && isset($this->fields['entity'])) {
 			$this->fields['entity']['enabled'] = 0;
 		}
 

@@ -144,7 +144,7 @@ function getPublicJobPositionUrl($mode, $ref = '', $localorexternal = 0)
 	}*/
 
 	// For multicompany
-	if (!empty($out) && isModEnabled('multicompany')) {
+	if (!empty($out) && isMultiEntity()) {
 		$out .= "&entity=" . $conf->entity; // Check the entity because we may have the same reference in several entities
 	}
 

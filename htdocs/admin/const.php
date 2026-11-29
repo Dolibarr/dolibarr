@@ -253,7 +253,7 @@ if ($addformvisible) {
 	print '<th>'.$langs->trans("Value").'</th>';
 	print '<th>'.$langs->trans("Comment").'</th>';
 	print '<th class="center">'.$langs->trans("DateModificationShort").'</th>';
-	if (isModEnabled('multicompany') && !$user->entity) {
+	if (isMultiEntity() && !$user->entity) {
 		print '<th class="center">'.$langs->trans("Entity").'</th>';
 	}
 	print '<th class="center"></th>';
@@ -274,7 +274,7 @@ if ($addformvisible) {
 	print '<td>';
 	print '</td>';
 	// Limit to superadmin
-	if (isModEnabled('multicompany') && !$user->entity) {
+	if (isMultiEntity() && !$user->entity) {
 		print '<td class="center">';
 		print '<input type="text" class="width50" name="entity" value="' . $conf->entity . '">';
 		print '</td>';
@@ -322,7 +322,7 @@ print '<td class="liste_titre"></td>';
 // Date last change
 print '<td class="liste_titre"></td>';
 // Entity limit to superadmin
-if (isModEnabled('multicompany') && !$user->entity) {
+if (isMultiEntity() && !$user->entity) {
 	print '<td class="liste_titre"></td>';
 }
 // Action column
@@ -342,7 +342,7 @@ print getTitleFieldOfList('Name', 0, $_SERVER['PHP_SELF'], 'name', '', $param, '
 print getTitleFieldOfList("Value", 0, $_SERVER["PHP_SELF"], '', '', $param, '', $sortfield, $sortorder);
 print getTitleFieldOfList("Comment", 0, $_SERVER["PHP_SELF"], '', '', $param, '', $sortfield, $sortorder);
 print getTitleFieldOfList('DateModificationShort', 0, $_SERVER['PHP_SELF'], 'tms', '', $param, '', $sortfield, $sortorder, 'center ') . "\n";
-if (isModEnabled('multicompany') && !$user->entity) {
+if (isMultiEntity() && !$user->entity) {
 	print getTitleFieldOfList('Entity', 0, $_SERVER['PHP_SELF'], 'tms', '', $param, '', $sortfield, $sortorder, 'center ') . "\n";
 }
 // Action column
@@ -411,7 +411,7 @@ if ($result) {
 		print '<input type="hidden" name="const['.$i.'][rowid]" value="'.$obj->rowid.'">';
 		print '<input type="hidden" name="const['.$i.'][name]" value="'.$obj->name.'">';
 		print '<input type="hidden" name="const['.$i.'][type]" value="'.$obj->type.'">';
-		if (!isModEnabled('multicompany') || !empty($user->entity)) {	// If there is no input for entity, we save it into a hidden input
+		if (!isMultiEntity() || !empty($user->entity)) {	// If there is no input for entity, we save it into a hidden input
 			print '<input type="hidden" name="const['.$i.'][entity]" value="'.((int) $obj->entity).'">';
 		}
 		print '<input type="text" id="value_'.$i.'" class="flat inputforupdate minwidth150" name="const['.$i.'][value]" value="'.(isset($value) ? htmlspecialchars($value) : '').'">';
@@ -428,7 +428,7 @@ if ($result) {
 		print '</td>';
 
 		// Entity limit to superadmin
-		if (isModEnabled('multicompany') && empty($user->entity)) {
+		if (isMultiEntity() && empty($user->entity)) {
 			print '<td class="center">';
 			print '<input type="text" class="flat" size="1" name="const['.$i.'][entity]" value="'.((int) $obj->entity).'">';
 			print '</td>';
@@ -448,7 +448,7 @@ if ($result) {
 	// Show a line when there is no record found
 	if ($num == 0) {
 		$colspan = 5;	// 4 fields + action column
-		if (isModEnabled('multicompany') && !$user->entity) {
+		if (isMultiEntity() && !$user->entity) {
 			$colspan++;
 		}
 		print '<tr><td colspan="'.$colspan.'"><span class="opacitymedium">'.$langs->trans("NoRecordFound").'</span></td></tr>';

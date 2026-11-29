@@ -2696,7 +2696,7 @@ if ($id > 0) {
 					if ($canbedisabled) {
 						print '<a class="reposition" href="'.$url.'action='.$acts[$obj->active].'&token='.newToken().'">'.$actl[$obj->active].'</a>';
 					} else {
-						if ($isotherentity && isModEnabled('multicompany')) {
+						if ($isotherentity && isMultiEntity()) {
 							print '<span class="opacitymedium">'.$langs->trans("OtherEntity").'</span>';
 						} elseif (in_array($obj->code, array('AC_OTH', 'AC_OTH_AUTO'))) {
 							print $langs->trans("AlwaysActive");

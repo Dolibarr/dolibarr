@@ -219,7 +219,7 @@ if (getDolGlobalString('PARTNERSHIP_ENABLE_PUBLIC')) {
 	print '<br>';
 	//print $langs->trans('FollowingLinksArePublic').'<br>';
 	print img_picto('', 'globe').' <span class="opacitymedium">'.$langs->trans('BlankSubscriptionForm').'</span><br>';
-	if (isModEnabled('multicompany')) {
+	if (isMultiEntity()) {
 		$entity_qr = '?entity='.$conf->entity;
 	} else {
 		$entity_qr = '';

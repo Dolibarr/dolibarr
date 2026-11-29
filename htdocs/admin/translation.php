@@ -59,7 +59,7 @@ if ($mode == 'searchkey') {
 }
 
 $entity = $conf->entity;
-if (isModEnabled('multicompany') && !$user->entity) {
+if (isMultiEntity() && !$user->entity) {
 	$entity = GETPOST('entity', 'int');
 }
 
@@ -409,7 +409,7 @@ if ($mode == 'overwrite') {
 	print_liste_field_titre("Language_en_US_es_MX_etc", $_SERVER["PHP_SELF"], 'lang,transkey', '', $param, '', $sortfield, $sortorder);
 	print_liste_field_titre("TranslationKey", $_SERVER["PHP_SELF"], 'transkey', '', $param, '', $sortfield, $sortorder);
 	print_liste_field_titre("NewTranslationStringToShow", $_SERVER["PHP_SELF"], 'transvalue', '', $param, '', $sortfield, $sortorder);
-	if (isModEnabled('multicompany') && !$user->entity) {
+	if (isMultiEntity() && !$user->entity) {
 		print_liste_field_titre("Entity", $_SERVER["PHP_SELF"], 'Entity', '', $param, '', $sortfield, $sortorder, 'center ');
 	}
 	print '<td></td>';
@@ -437,7 +437,7 @@ if ($mode == 'overwrite') {
 	print '</td>';
 
 	// Multi company
-	if (isModEnabled('multicompany') && !$user->entity) {
+	if (isMultiEntity() && !$user->entity) {
 		print '<td class="center">';
 		print '<input type="text" class="width50 center"' . $disablededit . ' name="entity" id="entity" value="' . (!empty($entity) ? $entity : "") . '">';
 		print '</td>';
@@ -503,7 +503,7 @@ if ($mode == 'overwrite') {
 			print '</td>';
 
 			// Entity limit to superadmin
-			if (isModEnabled('multicompany') && empty($user->entity)) {
+			if (isMultiEntity() && empty($user->entity)) {
 				print '<td class="center">';
 				if ($action == 'edit' && $obj->rowid == GETPOSTINT('rowid')) {
 					print '<input type="text" class="flat" size="1" name="entity" value="' . ((int) $obj->entity) . '">';

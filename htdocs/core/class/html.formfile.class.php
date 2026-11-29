@@ -1198,7 +1198,7 @@ class FormFile
 		$entity = 1; // Without multicompany
 
 		// Get object entity
-		if (isModEnabled('multicompany')) {
+		if (isMultiEntity()) {
 			$regs = array();
 			preg_match('/\/([0-9]+)\/[^\/]+\/'.preg_quote($modulesubdir, '/').'$/', $filedir, $regs);
 			$entity = ((!empty($regs[1]) && $regs[1] > 1) ? $regs[1] : 1); // If entity id not found in $filedir this is entity 1 by default

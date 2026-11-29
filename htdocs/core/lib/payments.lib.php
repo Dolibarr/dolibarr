@@ -405,7 +405,7 @@ function getOnlinePaymentUrl($mode, $type, $ref = '', $amount = 0, $freetag = 'y
 	}
 
 	// For multicompany
-	if (!empty($out) && isModEnabled('multicompany')) {
+	if (!empty($out) && isMultiEntity()) {
 		$out .= "&entity=".$conf->entity; // Check the entity because we may have the same reference in several entities
 	}
 

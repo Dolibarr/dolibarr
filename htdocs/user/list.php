@@ -139,7 +139,7 @@ $arrayfields = array(
 	'u.login' => array('label' => "Login", 'checked' => '1', 'position' => 10),
 	'u.lastname' => array('label' => "Lastname", 'checked' => '1', 'position' => 15),
 	'u.firstname' => array('label' => "Firstname", 'checked' => '1', 'position' => 20),
-	'u.entity' => array('label' => "Entity", 'checked' => '1', 'position' => 50, 'enabled' => (string) (int) (isModEnabled('multicompany') && !getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE'))),
+	'u.entity' => array('label' => "Entity", 'checked' => '1', 'position' => 50, 'enabled' => (string) (int) (isMultiEntity() && !getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE'))),
 	'u.gender' => array('label' => "Gender", 'checked' => '0', 'position' => 22),
 	'u.employee' => array('label' => "Employee", 'checked' => ($contextpage == 'employeelist' ? '1' : '0'), 'position' => 25),
 	'u.fk_user' => array('label' => "HierarchicalResponsible", 'checked' => '1', 'position' => 27, 'csslist' => 'maxwidth150'),
@@ -238,15 +238,15 @@ if ($contextpage == 'employeelist' && !GETPOSTISSET('search_employee')) {
 }
 
 // Define value to know what current user can do on users
-$permissiontoadd = (isModEnabled('multicompany') && !empty($user->entity) && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') ? false : (!empty($user->admin) || $user->hasRight("user", "user", "write")));
+$permissiontoadd = (isMultiEntity() && !empty($user->entity) && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') ? false : (!empty($user->admin) || $user->hasRight("user", "user", "write")));
 $canreaduser = (!empty($user->admin) || $user->hasRight("user", "user", "read"));
 $canedituser = $permissiontoadd;
-$candisableuser = (isModEnabled('multicompany') && !empty($user->entity) && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') ? false : (!empty($user->admin) || $user->hasRight("user", "user", "delete")));
+$candisableuser = (isMultiEntity() && !empty($user->entity) && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') ? false : (!empty($user->admin) || $user->hasRight("user", "user", "delete")));
 $canreadgroup = $canreaduser;
 $caneditgroup = $canedituser;
 if (getDolGlobalString('MAIN_USE_ADVANCED_PERMS')) {
 	$canreadgroup = (!empty($user->admin) || $user->hasRight("user", "group_advance", "read"));
-	$caneditgroup = (isModEnabled('multicompany') && !empty($user->entity) && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') ? false : (!empty($user->admin) || $user->hasRight("user", "group_advance", "write")));
+	$caneditgroup = (isMultiEntity() && !empty($user->entity) && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') ? false : (!empty($user->admin) || $user->hasRight("user", "group_advance", "write")));
 }
 
 $error = 0;
@@ -1205,7 +1205,7 @@ while ($i < $imaxinloop) {
 				case 'u.login':
 					print '<td class="nowraponall tdoverflowmax150">';
 					print $li;
-					if (isModEnabled('multicompany') && $obj->admin && !$obj->entity) {
+					if (isMultiEntity() && $obj->admin && !$obj->entity) {
 						print img_picto($langs->trans("SuperAdministratorDesc"), 'superadmin', 'class="valignmiddle paddingright paddingleft"');
 					} elseif ($obj->admin) {
 						print img_picto($langs->trans("AdministratorDesc"), 'admin', 'class="valignmiddle paddingright paddingleft"');
@@ -1278,7 +1278,7 @@ while ($i < $imaxinloop) {
 						$user2->email = $obj->email2;
 						$user2->socid = $obj->fk_soc2;
 						$user2->status = $obj->status2;
-						if (isModEnabled('multicompany') && $obj->admin2 && !$obj->entity2) {
+						if (isMultiEntity() && $obj->admin2 && !$obj->entity2) {
 							print img_picto($langs->trans("SuperAdministratorDesc"), 'superadmin', 'class="valignmiddle paddingright"');
 						} elseif ($obj->admin2) {
 							print img_picto($langs->trans("AdministratorDesc"), 'admin', 'class="valignmiddle paddingright"');
@@ -1373,7 +1373,7 @@ while ($i < $imaxinloop) {
 					break;
 				// Multicompany enabled
 				case 'u.entity':
-					if (isModEnabled('multicompany') && isset($mc) && is_object($mc) && !getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
+					if (isMultiEntity() && isset($mc) && is_object($mc) && !getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
 						if (!$obj->entity) {
 							$labeltouse = $langs->trans("AllEntities");
 						} else {
