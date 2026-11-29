@@ -1980,7 +1980,10 @@ while ($i < $imaxinloop) {
 				// Prospect Level
 				case 'p.fk_prospectlevel':
 					print '<td class="center">';
-					print $contactstatic->getLibProspLevel();
+					$labelprospectlevel = $contactstatic->getLibProspLevel();
+					if ($labelprospectlevel) {
+						print '<span class="badge badgeneutral">'.$labelprospectlevel.'</span>';
+					}
 					print "</td>";
 					if (!$i) {
 						$totalarray['nbfield']++;
