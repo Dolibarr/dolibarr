@@ -1332,6 +1332,7 @@ function getAiChatAssistantConfig()
 		// Context pins
 		'AIContextPinOn',
 		'AIContextPinOff',
+		'AIContextPinTokens',
 		'AIContextCounter',
 		'AIContextLabel',
 		'AIContextLabelHelp',
@@ -1430,6 +1431,7 @@ function getAiChatAssistantConfig()
 	$ai_translations['AIContextCounter'] = $langs->transnoentitiesnoconv('AIContextCounter', '%s', '%s', '%s');
 	$ai_translations['AIContextAuto'] = $langs->transnoentitiesnoconv('AIContextAuto', '%s');
 	$ai_translations['AIContextTokens'] = $langs->transnoentitiesnoconv('AIContextTokens', '%s');
+	$ai_translations['AIContextPinTokens'] = $langs->transnoentitiesnoconv('AIContextPinTokens', '%s');
 	$ai_translations['AIContextAutoTitle'] = $langs->transnoentitiesnoconv('AIContextAutoTitle', '%s');
 	$ai_translations['AIAttachmentTooMany'] = $langs->transnoentitiesnoconv('AIAttachmentTooMany', '%s');
 	$ai_translations['ErrorFieldRequired'] = $langs->transnoentitiesnoconv('ErrorFieldRequired', '%s');
