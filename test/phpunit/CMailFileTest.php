@@ -1,6 +1,7 @@
 <?php
 /* Copyright (C) 2010 Laurent Destailleur  <eldy@users.sourceforge.net>
  * Copyright (C) 2023 Alexandre Janniaux   <alexandre.janniaux@gmail.com>
+ * Copyright (C) 2024       Frédéric France         <frederic.france@free.fr>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -24,18 +25,17 @@
  *      \remarks    To run this script as CLI:  phpunit filename.php
  */
 
-global $conf, $user, $langs, $db;
+global $conf, $user, $langs, $db, $mysoc;
 //define('TEST_DB_FORCE_TYPE','mysql');	// This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-require_once dirname(__FILE__) . '/../../htdocs/master.inc.php';
+require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__) . '/../../htdocs/core/class/CMailFile.class.php';
 require_once dirname(__FILE__) . '/../../htdocs/core/lib/files.lib.php';
-require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
 	$user->fetch(1);
-	$user->getrights();
+	$user->loadRights();
 }
 $conf->global->MAIN_DISABLE_ALL_MAILS = 1;
 
@@ -188,6 +188,43 @@ class CMailFileTest extends CommonClassTest
 				}
 			}
 		}
+
+		return $result;
+	}
+
+	/**
+	 * testCMailFileHTMLWithDataImageMimeParameters
+	 * A pasted screenshot may have MIME parameters (like ;filename=) before ;base64. It must be converted into a cid image too.
+	 *
+	 * @return 	int
+	 */
+	public function testCMailFileHTMLWithDataImageMimeParameters()
+	{
+		global $conf, $user, $langs, $db;
+
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$conf->global->MAIN_MAIL_ADD_INLINE_IMAGES_IF_IN_MEDIAS = 0;
+		$conf->global->MAIN_MAIL_ADD_INLINE_IMAGES_IF_DATA = 1;
+
+		$msg = '<html><body>';
+		$msg .= '<p>Pasted screenshot</p> <img src="data:image/png;filename=Capture%20d%E2%80%99%C3%A9cran%202024-10-09.png;base64,iVBORw0KGgoAAAANSUhEUgAAAAUAAAAFCAYAAACNbyblAAAAHElEQVQI12P4//8/w38GIAXDIBKE0DHxgljNBAAO9TXL0Y4OHwAAAABJRU5ErkJggg==" alt="Red dot" />';
+		$msg .= '</body></html>';
+
+		$tmp_dir = $conf->admin->dir_temp.'/'.__FUNCTION__.getmypid().'_tmp';
+		$localobject = new CMailFile('Test', 'test@test.com', 'from@from.com', $msg, array(), array(), array(), '', '', 0, -1, '', '', '', '', 'standard', '', $tmp_dir);
+
+		$result = count($localobject->html_images);
+		print __METHOD__ . " result count image detected in the mail=" . $result . "\n";
+		$this->assertEquals(1, $result);
+		$this->assertEquals('cidfromdata', $localobject->html_images[0]['type']);
+		$this->assertEquals('image/png', $localobject->html_images[0]['content_type']);
+		$this->assertEquals(85, dol_filesize($localobject->html_images[0]['fullpath']));
+		$this->assertStringNotContainsString('data:image', $localobject->html);
+		$this->assertStringContainsString('src="cid:'.$localobject->html_images[0]['cid'].'"', $localobject->html);
 
 		return $result;
 	}

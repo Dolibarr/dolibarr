@@ -4,6 +4,7 @@
  * Copyright (C) 2021 Jean-Pascal BOUDET <jean-pascal.boudet@atm-consulting.fr>
  * Copyright (C) 2021 Grégory BLEMAND <gregory.blemand@atm-consulting.fr>
  * Copyright (C) 2024		MDW							<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026       Frédéric France         <frederic.france@free.fr>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -53,7 +54,7 @@ function evaluationPrepareHead($object)
 		if (!empty($object->note_public)) {
 			$nbNote++;
 		}
-		$head[$h][0] = dol_buildpath('/hrm/evaluation_note.php', 1).'?id='.$object->id;
+		$head[$h][0] = dolBuildUrl(DOL_URL_ROOT.'/core/note.php', ['element' => 'evaluation', 'id' => $object->id]);
 		$head[$h][1] = $langs->trans('Notes');
 		if ($nbNote > 0) {
 			$head[$h][1] .= (!getDolGlobalString('MAIN_OPTIMIZEFORTEXTBROWSER') ? '<span class="badge marginleftonlyshort">'.$nbNote.'</span>' : '');
@@ -130,7 +131,7 @@ function GetLegendSkills()
 }
 
 /**
- * @param  object $obj Object needed to be represented
+ * @param  Object $obj Object needed to be represented
  * @return string
  */
 function getRankOrderResults($obj)
@@ -165,8 +166,8 @@ function getRankOrderResults($obj)
 /**
  * Grouped rows with same ref in array
  *
- * @param   object[]  $objects   all rows retrieve from sql query
- * @return	array<object>|int 			Object by groiup, -1 if error (empty or bad argument)
+ * @param   Object[]		$objects	All rows retrieved from sql query
+ * @return	array<string|int,Object|Object[]>|int<-1,-1>	Object by group, -1 if error (empty or bad argument)
  */
 function getGroupedEval($objects)
 {

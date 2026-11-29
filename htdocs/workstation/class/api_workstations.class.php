@@ -1,7 +1,9 @@
 <?php
-/* Copyright (C) 2015   Jean-François Ferry     <jfefe@aternatik.fr>
- * Copyright (C) 2019   Cedric Ancelin          <icedo.anc@gmail.com>
- * Copyright (C) 2024   Christian Humpel        <christian.humpel@gmail.com>
+/* Copyright (C) 2015		Jean-François Ferry		<jfefe@aternatik.fr>
+ * Copyright (C) 2019		Cedric Ancelin			<icedo.anc@gmail.com>
+ * Copyright (C) 2024		Christian Humpel		<christian.humpel@gmail.com>
+ * Copyright (C) 2024-2025	MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2025-2026  Frédéric France         <frederic.france@free.fr>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -37,7 +39,7 @@ require_once DOL_DOCUMENT_ROOT.'/workstation/class/workstation.class.php';
 class Workstations extends DolibarrApi
 {
 	/**
-	 * @var Workstation $workstation {@type Workstation}
+	 * @var Workstation {@type Workstation}
 	 */
 	public $workstation;
 
@@ -46,7 +48,7 @@ class Workstations extends DolibarrApi
 	 */
 	public function __construct()
 	{
-		global $db, $conf;
+		global $db;
 
 		$this->db = $db;
 		$this->workstation = new Workstation($this->db);
@@ -96,25 +98,30 @@ class Workstations extends DolibarrApi
 	 *
 	 * Get a list of workstations
 	 *
+	 * @since  25.0.0  Parameter count
+	 *
 	 * @param  string $sortfield			Sort field
 	 * @param  string $sortorder			Sort order
 	 * @param  int    $limit				Limit for list
 	 * @param  int    $page					Page number
 	 * @param  string $sqlfilters			Other criteria to filter answers separated by a comma. Syntax example "(t.tobuy:=:0) and (t.tosell:=:1)"
 	 * @param string  $properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
+	 * @param int	$count					Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return array						Array of workstation objects
+	 * @phan-return Workstation[]|array{data:Workstation[],pagination:array{total:int,page:int,pagecount:int,limit:int}}|array{count:int}
+	 * @phpstan-return Workstation[]|array{data:Workstation[],pagination:array{total:int,page:int,pagecount:int,limit:int}}|array{count:int}
 	 */
-	public function index($sortfield = "t.ref", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '')
+	public function index($sortfield = "t.ref", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $count = 0)
 	{
 		global $db, $conf;
 
-		if (!DolibarrApiAccess::$user->rights->workstation->workstation->read) {
+		if (!DolibarrApiAccess::$user->hasRight('workstation', 'workstation', 'read')) {
 			throw new RestException(403);
 		}
 
 		$obj_ret = array();
 
-		$socid = DolibarrApiAccess::$user->socid ? DolibarrApiAccess::$user->socid : '';
+		$socid = DolibarrApiAccess::$user->socid ?: '';
 
 		$sql = "SELECT t.rowid, t.ref";
 		$sql .= " FROM ".$this->db->prefix()."workstation_workstation as t";
@@ -130,6 +137,11 @@ class Workstations extends DolibarrApi
 
 		// this query will return total products with the filters given
 		$sqlTotals =  str_replace('SELECT t.rowid, t.ref', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -170,7 +182,7 @@ class Workstations extends DolibarrApi
 			$obj_ret['pagination'] = array(
 				'total' => (int) $total,
 				'page' => $page, //count starts from 0
-				'page_count' => ceil((int) $total/$limit),
+				'page_count' => ($limit > 0 ? (int) ceil((int) $total / $limit) : 1),
 				'limit' => $limit
 			);
 		}
@@ -181,21 +193,25 @@ class Workstations extends DolibarrApi
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.PublicUnderscore
 	/**
 	 * Clean sensible object datas
+	 * @phpstan-template T
 	 *
-	 * @param   Object  $object     Object to clean
-	 * @return  Object              Object with cleaned properties
+	 * @param   Object	$object		Object to clean
+	 * @return  Object  			Object with cleaned properties
+	 *
+	 * @phpstan-param T $object
+	 * @phpstan-return T
 	 */
 	protected function _cleanObjectDatas($object)
 	{
 		// phpcs:enable
 		$object = parent::_cleanObjectDatas($object);
+		/** @var Workstation $object */
 
 		unset($object->statut);
 
 		unset($object->regeximgext);
 		unset($object->price_by_qty);
 		unset($object->prices_by_qty_id);
-		unset($object->libelle);
 		unset($object->product_id_already_linked);
 		unset($object->reputations);
 		unset($object->db);
@@ -281,8 +297,6 @@ class Workstations extends DolibarrApi
 		unset($object->fk_bank);
 		unset($object->fk_account);
 
-		unset($object->supplierprices);
-
 		unset($object->stock_reel);
 		unset($object->stock_theorique);
 		unset($object->stock_warehouse);
@@ -310,7 +324,7 @@ class Workstations extends DolibarrApi
 
 		$id = (empty($id) ? 0 : $id);
 
-		if (!DolibarrApiAccess::$user->rights->workstation->workstation->read) {
+		if (!DolibarrApiAccess::$user->hasRight('workstation', 'workstation', 'read')) {
 			throw new RestException(403);
 		}
 

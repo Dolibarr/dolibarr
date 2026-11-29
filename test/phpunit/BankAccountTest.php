@@ -1,6 +1,7 @@
 <?php
 /* Copyright (C) 2010 Laurent Destailleur  <eldy@users.sourceforge.net>
  * Copyright (C) 2023 Alexandre Janniaux   <alexandre.janniaux@gmail.com>
+ * Copyright (C) 2024       Frédéric France         <frederic.france@free.fr>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -24,18 +25,17 @@
  *      \remarks    To run this script as CLI:  phpunit filename.php
  */
 
-global $conf,$user,$langs,$db;
+global $conf,$user,$langs,$db,$mysoc;
 //define('TEST_DB_FORCE_TYPE','mysql');	// This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
+require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/compta/bank/class/account.class.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/bank.lib.php';
-require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
 	$user->fetch(1);
-	$user->getrights();
+	$user->loadRights();
 }
 $conf->global->MAIN_DISABLE_ALL_MAILS = 1;
 
@@ -51,6 +51,32 @@ $langs->load("main");
  */
 class BankAccountTest extends CommonClassTest
 {
+	/**
+	 * Test country-specific bank account fields and labels.
+	 *
+	 * @return void
+	 */
+	public function testNorthAmericanBankAccountFieldsAndLabels()
+	{
+		global $db;
+
+		$account = new Account($db);
+		$account->country_code = 'CA';
+
+		$this->assertSame(3, $account->useDetailedBBAN());
+		$this->assertSame(array('BankCode', 'DeskCode', 'BankAccountNumber'), $account->getFieldsToShow());
+		$this->assertSame('InstitutionNumber', $account->getBankFieldLabel('BankCode'));
+		$this->assertSame('TransitNumber', $account->getBankFieldLabel('DeskCode'));
+
+		$account->country_code = 'FR';
+		$this->assertSame(1, $account->useDetailedBBAN());
+
+		$account->country_code = 'US';
+		$this->assertSame(2, $account->useDetailedBBAN());
+		$this->assertSame(array('BankCode', 'BankAccountNumber'), $account->getFieldsToShow());
+		$this->assertSame('ABARoutingNumber', $account->getBankFieldLabel('BankCode'));
+	}
+
 	/**
 	 * testBankAccountCreate
 	 *
@@ -142,6 +168,39 @@ class BankAccountTest extends CommonClassTest
 		print __METHOD__." checkIbanForAccount(".$localobject2->iban.") = ".$result."\n";
 		$this->assertTrue($result);
 
+		return $localobject;
+	}
+
+	/**
+	 * testCheckSwiftForAccount
+	 *
+	 * @param   Account  $localobject    Account
+	 * @return  int
+	 *
+	 * @depends testBankAccountOther
+	 * The depends says test is run only if previous is ok
+	 */
+	public function testCheckSwiftForAccount($localobject)
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$localobject->bic = 'PSSTFRPPMARBIDON';
+
+		$result = checkSwiftForAccount($localobject);
+		print __METHOD__." checkSwiftForAccount ".$localobject->bic." = ".$result."\n";
+		$this->assertFalse($result);
+
+
+		$localobject->bic = 'PSSTFRPPMAR';
+
+		$result = checkSwiftForAccount($localobject);
+		print __METHOD__." checkSwiftForAccount ".$localobject->bic." = ".$result."\n";
+		$this->assertTrue($result);
+
 		return $localobject->id;
 	}
 
@@ -151,7 +210,7 @@ class BankAccountTest extends CommonClassTest
 	 * @param   int $id     Id of contract
 	 * @return  int
 	 *
-	 * @depends testBankAccountOther
+	 * @depends testCheckSwiftForAccount
 	 * The depends says test is run only if previous is ok
 	 */
 	public function testBankAccountDelete($id)

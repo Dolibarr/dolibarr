@@ -2,12 +2,12 @@
 IdAgenda=Tukio la kitambulisho
 Actions=Matukio
 Agenda=Ajenda
+AgendaEvents=Agenda events
 TMenuAgenda=Ajenda
 Agendas=Ajenda
 LocalAgenda=Kalenda chaguomsingi
 ActionsOwnedBy=Tukio linalomilikiwa na
 ActionsOwnedByShort=Mmiliki
-AffectedTo=Imekabidhiwa
 EventsNb=Idadi ya matukio
 ListOfActions=Orodha ya matukio
 EventReports=Ripoti za tukio
@@ -21,7 +21,6 @@ MenuDoneMyActions=Matukio yangu yaliyokatishwa
 ListOfEvents=Orodha ya matukio (kalenda chaguomsingi)
 ActionsAskedBy=Matukio yaliyoripotiwa na
 ActionsToDoBy=Matukio yaliyokabidhiwa
-ActionsDoneBy=Matukio yaliyofanywa na
 ActionAssignedTo=Tukio lililokabidhiwa
 ViewCal=Mwonekano wa mwezi
 ViewDay=Mtazamo wa siku
@@ -29,11 +28,13 @@ ViewWeek=Mtazamo wa wiki
 ViewPerUser=Kwa mtazamo wa mtumiaji
 ViewPerType=Kwa mwonekano wa aina
 AutoActions= Kujaza moja kwa moja
+ManualActions=Created manually by a user
 AgendaAutoActionDesc= Hapa unaweza kufafanua matukio ambayo ungependa Dolibarr iunde kiotomatiki katika Agenda. Ikiwa hakuna kitakachoangaliwa, ni vitendo vya mikono pekee ndivyo vitajumuishwa kwenye kumbukumbu na kuonyeshwa kwenye Agenda. Ufuatiliaji otomatiki wa vitendo vya biashara vinavyofanywa kwenye vitu (uthibitishaji, mabadiliko ya hali) hautahifadhiwa.
 AgendaSetupOtherDesc= Ukurasa huu unatoa chaguzi za kuruhusu usafirishaji wa matukio yako ya Dolibarr hadi kwenye kalenda ya nje (Thunderbird, Kalenda ya Google n.k...)
-AgendaExtSitesDesc=Ukurasa huu unaruhusu kutangaza vyanzo vya nje vya kalenda ili kuona matukio yao kwenye ajenda ya Dolibarr.
+AgendaExtSitesDesc=This page allows you to declare external sources of calendars to see their events into Dolibarr agenda.
 ActionsEvents=Matukio ambayo Dolibarr itaunda kitendo katika ajenda kiotomatiki
 EventRemindersByEmailNotEnabled=Vikumbusho vya tukio kupitia barua pepe havikuwashwa kwenye %s usanidi wa moduli.
+EventRemindersBySmsNotEnabled=Event reminders by sms was not enabled into %s module setup.
 ##### Agenda event labels #####
 NewCompanyToDolibarr=Mtu wa tatu %s kuundwa
 COMPANY_MODIFYInDolibarr=Mtu wa tatu %s imebadilishwa
@@ -45,6 +46,7 @@ PropalClosedRefusedInDolibarr=Pendekezo %s alikataa
 PropalValidatedInDolibarr=Pendekezo %s imethibitishwa
 PropalBackToDraftInDolibarr=Pendekezo %s rudi kwenye hali ya rasimu
 PropalClassifiedBilledInDolibarr=Pendekezo %s classified billed
+InvoiceCreatedInDolibarr=Invoice %s created
 InvoiceValidatedInDolibarr=Ankara %s imethibitishwa
 InvoiceValidatedInDolibarrFromPos=Ankara %s imethibitishwa kutoka POS
 InvoiceBackToDraftInDolibarr=Ankara %s rudi kwenye hali ya rasimu
@@ -67,11 +69,11 @@ ShipmentDeletedInDolibarr=Usafirishaji %s imefutwa
 ShipmentCanceledInDolibarr=Usafirishaji %s imeghairiwa
 ReceptionValidatedInDolibarr=Mapokezi %s imethibitishwa
 ReceptionDeletedInDolibarr=Mapokezi %s imefutwa
-ReceptionClassifyClosedInDolibarr=Mapokezi %s iliyoainishwa imefungwa
 OrderCreatedInDolibarr=Agiza %s kuundwa
 OrderValidatedInDolibarr=Agiza %s imethibitishwa
 OrderDeliveredInDolibarr=Agiza %s iliyoainishwa iliyotolewa
 OrderCanceledInDolibarr=Agiza %s imeghairiwa
+OrderDeletedInDolibarr=Order %s deleted
 OrderBilledInDolibarr=Agiza %s classified billed
 OrderApprovedInDolibarr=Agiza %s kupitishwa
 OrderRefusedInDolibarr=Agiza %s alikataa
@@ -85,7 +87,6 @@ ORDER_SUPPLIER_DELETEInDolibarr=Agizo la ununuzi %s imefutwa
 SupplierInvoiceSentByEMail=Ankara ya muuzaji %s kutumwa kwa barua pepe
 ShippingSentByEMail=Usafirishaji %s kutumwa kwa barua pepe
 ShippingValidated= Usafirishaji %s imethibitishwa
-InterventionSentByEMail=Kuingilia kati %s kutumwa kwa barua pepe
 ProjectSentByEMail=Mradi %s kutumwa kwa barua pepe
 ProjectDeletedInDolibarr=Project %s deleted
 ProjectClosedInDolibarr=Project %s closed
@@ -135,12 +136,14 @@ AgendaModelModule=Violezo vya hati kwa tukio
 DateActionStart=Tarehe ya kuanza
 DateActionEnd=Tarehe ya mwisho
 AgendaUrlOptions1=Unaweza pia kuongeza vigezo vifuatavyo ili kuchuja pato:
-AgendaUrlOptions3= <b> logina=%s </b>  ili kudhibiti matokeo kwa vitendo vinavyomilikiwa na mtumiaji <b> %s </b> .
-AgendaUrlOptionsNotAdmin= <b> logina=!%s </b>  ili kudhibiti matokeo kwa vitendo visivyomilikiwa na mtumiaji <b> %s </b> .
+AgendaUrlOptions3=<b>logina=%s</b> to restrict output to actions owned by a user <b>%s</b> (use <b>logina=!%s</b> for events not owned by the user).
 AgendaUrlOptions4= <b> logint=%s </b>  ili kudhibiti matokeo yaliyotolewa kwa mtumiaji <b> %s </b>  (mmiliki na wengine).
 AgendaUrlOptionsProject= <b> project=__PROJECT_ID__ </b>  ili kudhibiti matokeo kwa vitendo vilivyounganishwa na mradi <b> __PROJECT_ID__ </b> .
-AgendaUrlOptionsNotAutoEvent= <b> notactiontype=systemauto </b>  ili kuwatenga matukio ya kiotomatiki.
+AgendaUrlOptionsType=<b>actiontype=%s</b> to get either automatic or manual events
+AgendaUrlOptionsCode=<b>actioncode=%s</b> to get only events with a given code
 AgendaUrlOptionsIncludeHolidays= <b> includeholidays=1 </b>  kujumuisha matukio ya likizo.
+AgendaUrlOptionsLimitDays=<b>notolderthan=%s</b> to limit to events in the last %s days (default is %s).
+AgendaUrlOptionsLimit=<b>limit=50</b> to limit to the latest 50 events (default and max is %s).
 AgendaShowBirthdayEvents=Siku za kuzaliwa za mawasiliano
 AgendaHideBirthdayEvents=Ficha siku za kuzaliwa za watu unaowasiliana nao
 Busy=Shughuli
@@ -167,8 +170,10 @@ OnceOnly=Mara moja tu
 EveryDay=Kila siku
 EveryWeek=Kila wiki
 EveryMonth=Kila mwezi
+EveryYear=Every year
 DayOfMonth=Siku ya mwezi
 DayOfWeek=Siku ya wiki
+DayOfYear=Day of year
 DateStartPlusOne=Tarehe ya kuanza + saa 1
 SetAllEventsToTodo=Weka matukio yote ya kufanya
 SetAllEventsToInProgress=Weka matukio yote yanayoendelea
@@ -202,3 +207,20 @@ BookingSuccessfullyBooked=Your booking has been saved
 BookingReservationHourAfter=We confirm the reservation of our meeting at the date %s
 BookcalBookingTitle=Online appointment
 Transparency = Transparency
+ReadMore = Read more
+ReadLess = Read less
+RecurringEvent=Recurring event
+EventPartOfARecurringSerie=Event is part of a recurring series with ID %s
+ThisEventIsPartOfARecurringSerie=This event is part of a recurring series
+DeleteThisEventOnly=Delete this event only
+DeleteAllEventsOfTheSerie=Delete all the %s events of the series, from %s to %s
+BookCalSystem=Online booking
+BookCalInitHelp=To start, go to menu to create a new Calendar with availabilities...
+PublicLinkForBooking=Public link for booking
+STOCKTRANSFER_CLOSEInDolibarr=Stock transfer %s completed.
+STOCKTRANSFER_VALIDATEInDolibarr=Stock transfer %s validated.
+
+STOCKTRANSFER_UNVALIDATEInDolibarr=Stock transfer %s set back to draft.
+STOCKTRANSFER_MODIFYInDolibarr=Stock transfer %s modified.
+ExtEventOrganizer=Organizer
+ExtEventAttendees=Attendees

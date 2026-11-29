@@ -1,5 +1,7 @@
 <?php
 /* Copyright (C) 2022 Thibault FOUCART  <support@ptibogxiv.net>
+ * Copyright (C) 2024-2025	MDW			<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2025       Frédéric France         <frederic.france@free.fr>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -19,6 +21,8 @@ use Luracast\Restler\RestException;
 
 dol_include_once('/recruitment/class/recruitmentjobposition.class.php');
 dol_include_once('/recruitment/class/recruitmentcandidature.class.php');
+require_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
+dol_include_once('/societe/class/societe.class.php');
 
 
 
@@ -37,11 +41,11 @@ dol_include_once('/recruitment/class/recruitmentcandidature.class.php');
 class Recruitments extends DolibarrApi
 {
 	/**
-	 * @var RecruitmentJobPosition $jobposition {@type RecruitmentJobPosition}
+	 * @var RecruitmentJobPosition {@type RecruitmentJobPosition}
 	 */
 	public $jobposition;
 	/**
-	 * @var RecruitmentCandidature $candidature {@type RecruitmentCandidature}
+	 * @var RecruitmentCandidature {@type RecruitmentCandidature}
 	 */
 	public $candidature;
 
@@ -50,7 +54,6 @@ class Recruitments extends DolibarrApi
 	 * Constructor
 	 *
 	 * @url     GET /
-	 *
 	 */
 	public function __construct()
 	{
@@ -89,6 +92,9 @@ class Recruitments extends DolibarrApi
 			throw new RestException(403, 'Access to instance id='.$this->jobposition->id.' of object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		// Check access to the thirdparty of the job position, if there is one
+		$this->_checkAccessToThirdpartyOfJobPosition($this->jobposition->fk_soc);
+
 		return $this->_cleanObjectDatas($this->jobposition);
 	}
 
@@ -120,28 +126,36 @@ class Recruitments extends DolibarrApi
 			throw new RestException(403, 'Access to instance id='.$this->candidature->id.' of object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		// Check access to the job position, and so to its thirdparty, the candidature is linked to
+		$this->_checkAccessToJobPositionOfCandidature($this->candidature->fk_recruitmentjobposition);
+
 		return $this->_cleanObjectDatas($this->candidature);
 	}
-
 
 	/**
 	 * List jobpositions
 	 *
 	 * Get a list of jobpositions
 	 *
+	 * @since 25.0.0 Parameter count
+	 *
 	 * @param string		   $sortfield			Sort field
 	 * @param string		   $sortorder			Sort order
 	 * @param int			   $limit				Limit for list
 	 * @param int			   $page				Page number
-	 * @param string           $sqlfilters          Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:<:'20160101')"
+	 * @param string           $sqlfilters          Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
 	 * @param string    $properties	Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
+	 * @param bool             $pagination_data     If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
+	 * @param int			$count					Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array                               Array of order objects
+	 * @phan-return array<string,mixed>|array{count:int}
+	 * @phpstan-return array<string,mixed>|array{count:int}
 	 *
 	 * @throws RestException
 	 *
 	 * @url	GET /jobposition/
 	 */
-	public function indexJobPosition($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '')
+	public function indexJobPosition($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		$obj_ret = array();
 		$tmpobject = new RecruitmentJobPosition($this->db);
@@ -150,9 +164,9 @@ class Recruitments extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$socid = DolibarrApiAccess::$user->socid ? DolibarrApiAccess::$user->socid : 0;
+		$socid = DolibarrApiAccess::$user->socid ?: 0;
 
-		$restrictonsocid = 0; // Set to 1 if there is a field socid in table of object
+		$restrictonsocid = 1; // RecruitmentJobPosition::$fields has a 'fk_soc' field
 
 		// If the internal user must only see his customers, force searching by him
 		$search_sale = 0;
@@ -173,9 +187,9 @@ class Recruitments extends DolibarrApi
 		// Search on sale representative
 		if ($search_sale && $search_sale != '-1') {
 			if ($search_sale == -2) {
-				$sql .= " AND NOT EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = t.fk_soc)";
+				$sql .= " AND ".getSalesRepresentativeSqlFilter('t.fk_soc', 0, 1);
 			} elseif ($search_sale > 0) {
-				$sql .= " AND EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = t.fk_soc AND sc.fk_user = ".((int) $search_sale).")";
+				$sql .= " AND ".getSalesRepresentativeSqlFilter('t.fk_soc', (int) $search_sale, 0, 1);
 			}
 		}
 		if ($sqlfilters) {
@@ -184,6 +198,14 @@ class Recruitments extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+		}
+
+		//this query will return total orders with the filters given
+		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
 		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
@@ -200,7 +222,8 @@ class Recruitments extends DolibarrApi
 		$i = 0;
 		if ($result) {
 			$num = $this->db->num_rows($result);
-			while ($i < $num) {
+			$min = min($num, ($limit <= 0 ? $num : $limit));
+			while ($i < $min) {
 				$obj = $this->db->fetch_object($result);
 				$tmp_object = new RecruitmentJobPosition($this->db);
 				if ($tmp_object->fetch($obj->rowid)) {
@@ -212,6 +235,23 @@ class Recruitments extends DolibarrApi
 			throw new RestException(503, 'Error when retrieving jobposition list: '.$this->db->lasterror());
 		}
 
+		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
+		if ($pagination_data) {
+			$totalsResult = $this->db->query($sqlTotals);
+			$total = $this->db->fetch_object($totalsResult)->total;
+
+			$tmp = $obj_ret;
+			$obj_ret = [];
+
+			$obj_ret['data'] = $tmp;
+			$obj_ret['pagination'] = [
+				'total' => (int) $total,
+				'page' => $page, //count starts from 0
+				'page_count' => ($limit > 0 ? (int) ceil((int) $total / $limit) : 1),
+				'limit' => $limit
+			];
+		}
+
 		return $obj_ret;
 	}
 
@@ -220,18 +260,25 @@ class Recruitments extends DolibarrApi
 	 *
 	 * Get a list of candidatures
 	 *
+	 * @since 25.0.0 Parameter count
+	 *
 	 * @param string		   $sortfield			Sort field
 	 * @param string		   $sortorder			Sort order
 	 * @param int			   $limit				Limit for list
 	 * @param int			   $page				Page number
-	 * @param string           $sqlfilters          Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:<:'20160101')"
+	 * @param string           $sqlfilters          Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
+	 * @param string		   $properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
+	 * @param bool             $pagination_data     If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
+	 * @param int			$count					Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array                               Array of order objects
+	 * @phan-return array<string,mixed>|array{count:int}
+	 * @phpstan-return array<string,mixed>|array{count:int}
 	 *
 	 * @throws RestException
 	 *
 	 * @url	GET /candidature/
 	 */
-	public function indexCandidature($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '')
+	public function indexCandidature($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		global $db, $conf;
 
@@ -242,7 +289,7 @@ class Recruitments extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$socid = DolibarrApiAccess::$user->socid ? DolibarrApiAccess::$user->socid : 0;
+		$socid = DolibarrApiAccess::$user->socid ?: 0;
 
 		$restrictonsocid = 0; // Set to 1 if there is a field socid in table of object
 
@@ -265,9 +312,9 @@ class Recruitments extends DolibarrApi
 		// Search on sale representative
 		if ($search_sale && $search_sale != '-1') {
 			if ($search_sale == -2) {
-				$sql .= " AND NOT EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = t.fk_soc)";
+				$sql .= " AND ".getSalesRepresentativeSqlFilter('t.fk_soc', 0, 1);
 			} elseif ($search_sale > 0) {
-				$sql .= " AND EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = t.fk_soc AND sc.fk_user = ".((int) $search_sale).")";
+				$sql .= " AND ".getSalesRepresentativeSqlFilter('t.fk_soc', (int) $search_sale);
 			}
 		}
 		if ($sqlfilters) {
@@ -276,6 +323,14 @@ class Recruitments extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+		}
+
+		//this query will return total orders with the filters given
+		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
 		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
@@ -292,16 +347,34 @@ class Recruitments extends DolibarrApi
 		$i = 0;
 		if ($result) {
 			$num = $this->db->num_rows($result);
-			while ($i < $num) {
+			$min = min($num, ($limit <= 0 ? $num : $limit));
+			while ($i < $min) {
 				$obj = $this->db->fetch_object($result);
 				$tmp_object = new RecruitmentCandidature($this->db);
 				if ($tmp_object->fetch($obj->rowid)) {
-					$obj_ret[] = $this->_cleanObjectDatas($tmp_object);
+					$obj_ret[] = $this->_filterObjectProperties($this->_cleanObjectDatas($tmp_object), $properties);
 				}
 				$i++;
 			}
 		} else {
 			throw new RestException(503, 'Error when retrieving candidature list: '.$this->db->lasterror());
+		}
+
+		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
+		if ($pagination_data) {
+			$totalsResult = $this->db->query($sqlTotals);
+			$total = $this->db->fetch_object($totalsResult)->total;
+
+			$tmp = $obj_ret;
+			$obj_ret = [];
+
+			$obj_ret['data'] = $tmp;
+			$obj_ret['pagination'] = [
+				'total' => (int) $total,
+				'page' => $page, //count starts from 0
+				'page_count' => ($limit > 0 ? (int) ceil((int) $total / $limit) : 1),
+				'limit' => $limit
+			];
 		}
 
 		return $obj_ret;
@@ -310,7 +383,9 @@ class Recruitments extends DolibarrApi
 	/**
 	 * Create jobposition object
 	 *
-	 * @param array $request_data   Request datas
+	 * @param array $request_data   Request data
+	 * @phan-param ?array<string,mixed> $request_data
+	 * @phpstan-param ?array<string,mixed> $request_data
 	 * @return int  ID of jobposition
 	 *
 	 * @throws RestException
@@ -324,7 +399,7 @@ class Recruitments extends DolibarrApi
 		}
 
 		// Check mandatory fields
-		$result = $this->_validate($request_data);
+		$result = $this->_validate($request_data, $this->jobposition);
 
 		foreach ($request_data as $field => $value) {
 			if ($field === 'caller') {
@@ -339,45 +414,55 @@ class Recruitments extends DolibarrApi
 		// Clean data
 		// $this->jobposition->abc = sanitizeVal($this->jobposition->abc, 'alphanohtml');
 
-		if ($this->jobposition->create(DolibarrApiAccess::$user)<0) {
+		// Check access to the thirdparty the job position is located at, if there is one
+		$this->_checkAccessToThirdpartyOfJobPosition($this->jobposition->fk_soc);
+
+		if ($this->jobposition->create(DolibarrApiAccess::$user) < 0) {
 			throw new RestException(500, "Error creating jobposition", array_merge(array($this->jobposition->error), $this->jobposition->errors));
 		}
 		return $this->jobposition->id;
 	}
 
 	/**
-	* Create candidature object
-	*
-	* @param array $request_data   Request datas
-	* @return int  ID of candidature
-	*
-	* @throws RestException
-	*
-	* @url	POST candidature/
-	*/
+	 * Create candidature object
+	 *
+	 * @param array $request_data   Request data
+	 * @phan-param ?array<string,string> $request_data
+	 * @phpstan-param ?array<string,string> $request_data
+	 * @return int  ID of candidature
+	 *
+	 * @throws RestException
+	 *
+	 * @url	POST candidature/
+	 */
 	public function postCandidature($request_data = null)
 	{
 		if (!DolibarrApiAccess::$user->hasRight('recruitment', 'recruitmentjobposition', 'write')) {
 			throw new RestException(403);
 		}
 
-		// Check mandatory fields
-		$result = $this->_validate($request_data);
+		// Check mandatory fields. Validate against the candidature model so the API
+		// rejects with the actual missing candidature fields (e.g. email) instead of
+		// the unrelated job position fields (see issue #38429).
+		$result = $this->_validate($request_data, $this->candidature);
 
 		foreach ($request_data as $field => $value) {
 			if ($field === 'caller') {
 				// Add a mention of caller so on trigger called after action, we can filter to avoid a loop if we try to sync back again with the caller
-				$this->jobposition->context['caller'] = sanitizeVal($request_data['caller'], 'aZ09');
+				$this->candidature->context['caller'] = sanitizeVal($request_data['caller'], 'aZ09');
 				continue;
 			}
 
-			$this->jobposition->$field = $this->_checkValForAPI($field, $value, $this->jobposition);
+			$this->candidature->$field = $this->_checkValForAPI($field, $value, $this->candidature);
 		}
 
 		// Clean data
 		// $this->jobposition->abc = sanitizeVal($this->jobposition->abc, 'alphanohtml');
 
-		if ($this->candidature->create(DolibarrApiAccess::$user)<0) {
+		// Check access to the job position, and so to its thirdparty, the candidature is linked to
+		$this->_checkAccessToJobPositionOfCandidature($this->candidature->fk_recruitmentjobposition);
+
+		if ($this->candidature->create(DolibarrApiAccess::$user) < 0) {
 			throw new RestException(500, "Error creating candidature", array_merge(array($this->candidature->error), $this->candidature->errors));
 		}
 		return $this->candidature->id;
@@ -387,7 +472,9 @@ class Recruitments extends DolibarrApi
 	 * Update jobposition
 	 *
 	 * @param int   $id						Id of jobposition to update
-	 * @param array $request_data			Datas
+	 * @param array $request_data			Data
+	 * @phan-param ?array<string,mixed> $request_data
+	 * @phpstan-param ?array<string,mixed> $request_data
 	 * @return		Object					Object with cleaned properties
 	 *
 	 * @throws RestException
@@ -409,6 +496,10 @@ class Recruitments extends DolibarrApi
 			throw new RestException(403, 'Access to instance id='.$this->jobposition->id.' of object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		// Check access to the current thirdparty of the job position, if there is one
+		$oldfk_soc = $this->jobposition->fk_soc;
+		$this->_checkAccessToThirdpartyOfJobPosition($oldfk_soc);
+
 		foreach ($request_data as $field => $value) {
 			if ($field == 'id') {
 				continue;
@@ -422,13 +513,18 @@ class Recruitments extends DolibarrApi
 			$this->jobposition->$field = $this->_checkValForAPI($field, $value, $this->jobposition);
 		}
 
+		// Check access to the new thirdparty when the thirdparty is changed
+		if ($this->jobposition->fk_soc != $oldfk_soc) {
+			$this->_checkAccessToThirdpartyOfJobPosition($this->jobposition->fk_soc);
+		}
+
 		// Clean data
 		// $this->jobposition->abc = sanitizeVal($this->jobposition->abc, 'alphanohtml');
 
-		if ($this->jobposition->update(DolibarrApiAccess::$user, false) > 0) {
+		if ($this->jobposition->update(DolibarrApiAccess::$user, 0) > 0) {
 			return $this->getJobPosition($id);
 		} else {
-			throw new RestException(500, $this->jobposition->error);
+			throw new RestException(500, $this->jobposition->errorsToString());
 		}
 	}
 
@@ -437,6 +533,8 @@ class Recruitments extends DolibarrApi
 	 *
 	 * @param	int		$id             Id of candidature to update
 	 * @param	array	$request_data   Datas
+	 * @phan-param ?array<string,mixed> $request_data
+	 * @phpstan-param ?array<string,mixed> $request_data
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @throws RestException
@@ -458,6 +556,10 @@ class Recruitments extends DolibarrApi
 			throw new RestException(403, 'Access to instance id='.$this->candidature->id.' of object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		// Check access to the job position, and so to its thirdparty, the candidature is currently linked to
+		$oldfk_recruitmentjobposition = $this->candidature->fk_recruitmentjobposition;
+		$this->_checkAccessToJobPositionOfCandidature($oldfk_recruitmentjobposition);
+
 		foreach ($request_data as $field => $value) {
 			if ($field == 'id') {
 				continue;
@@ -471,13 +573,18 @@ class Recruitments extends DolibarrApi
 			$this->candidature->$field = $this->_checkValForAPI($field, $value, $this->candidature);
 		}
 
+		// Check access to the new job position when the job position is changed
+		if ($this->candidature->fk_recruitmentjobposition != $oldfk_recruitmentjobposition) {
+			$this->_checkAccessToJobPositionOfCandidature($this->candidature->fk_recruitmentjobposition);
+		}
+
 		// Clean data
 		// $this->jobposition->abc = sanitizeVal($this->jobposition->abc, 'alphanohtml');
 
-		if ($this->candidature->update(DolibarrApiAccess::$user, false) > 0) {
+		if ($this->candidature->update(DolibarrApiAccess::$user, 0) > 0) {
 			return $this->getCandidature($id);
 		} else {
-			throw new RestException(500, $this->candidature->error);
+			throw new RestException(500, $this->candidature->errorsToString());
 		}
 	}
 
@@ -487,6 +594,8 @@ class Recruitments extends DolibarrApi
 	 *
 	 * @param   int     $id   jobposition ID
 	 * @return  array
+	 * @phan-return array{success:array{code:int,message:string}}
+	 * @phpstan-return array{success:array{code:int,message:string}}
 	 *
 	 * @throws RestException
 	 *
@@ -506,8 +615,11 @@ class Recruitments extends DolibarrApi
 			throw new RestException(403, 'Access to instance id='.$this->jobposition->id.' of object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		// Check access to the thirdparty of the job position, if there is one
+		$this->_checkAccessToThirdpartyOfJobPosition($this->jobposition->fk_soc);
+
 		if (!$this->jobposition->delete(DolibarrApiAccess::$user)) {
-			throw new RestException(500, 'Error when deleting jobposition : '.$this->jobposition->error);
+			throw new RestException(500, 'Error when deleting jobposition : '.$this->jobposition->errorsToString());
 		}
 
 		return array(
@@ -523,6 +635,8 @@ class Recruitments extends DolibarrApi
 	 *
 	 * @param   int     $id   candidature ID
 	 * @return  array
+	 * @phan-return array{success:array{code:int,message:string}}
+	 * @phpstan-return array{success:array{code:int,message:string}}
 	 *
 	 * @throws RestException
 	 *
@@ -542,8 +656,11 @@ class Recruitments extends DolibarrApi
 			throw new RestException(403, 'Access to instance id='.$this->candidature->id.' of object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		// Check access to the job position, and so to its thirdparty, the candidature is linked to
+		$this->_checkAccessToJobPositionOfCandidature($this->candidature->fk_recruitmentjobposition);
+
 		if (!$this->candidature->delete(DolibarrApiAccess::$user)) {
-			throw new RestException(500, 'Error when deleting candidature : '.$this->candidature->error);
+			throw new RestException(500, 'Error when deleting candidature : '.$this->candidature->errorsToString());
 		}
 
 		return array(
@@ -558,9 +675,12 @@ class Recruitments extends DolibarrApi
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.PublicUnderscore
 	/**
 	 * Clean sensible object datas
+	 * @phpstan-template T
 	 *
 	 * @param   Object  $object     Object to clean
 	 * @return  Object              Object with cleaned properties
+	 * @phpstan-param T $object
+	 * @phpstan-return T
 	 */
 	protected function _cleanObjectDatas($object)
 	{
@@ -619,25 +739,87 @@ class Recruitments extends DolibarrApi
 	}
 
 	/**
+	 * Check that the current API user has access to the thirdparty of a job position.
+	 * External users are limited to their own thirdparty, sales representatives without
+	 * the "societe > client > voir" right are limited to the thirdparties they are assigned to.
+	 * A job position not linked to a thirdparty stays accessible to internal users.
+	 *
+	 * @param   int     $socid      Id of thirdparty of the job position (0 if not linked to a thirdparty)
+	 * @return  void
+	 *
+	 * @throws RestException 403 Access to object not allowed
+	 * @throws RestException 404 Thirdparty not found
+	 */
+	private function _checkAccessToThirdpartyOfJobPosition($socid)
+	{
+		if (empty($socid)) {
+			// A job position is not necessarily located at a thirdparty: it stays visible to internal
+			// users, but a record not linked to any thirdparty can not belong to an external user
+			if (!empty(DolibarrApiAccess::$user->socid)) {
+				throw new RestException(403, 'Access to object not linked to any thirdparty not allowed for external login '.DolibarrApiAccess::$user->login);
+			}
+			return;
+		}
+
+		$thirdpartytmp = new Societe($this->db);
+		$thirdparty_result = $thirdpartytmp->fetch((int) $socid);
+		if ($thirdparty_result < 1) {
+			throw new RestException(404, 'Thirdparty with id='.((int) $socid).' not found or not allowed');
+		}
+		if (!DolibarrApi::_checkAccessToResource('societe', $thirdpartytmp->id)) {
+			throw new RestException(403, 'Access to thirdparty id='.((int) $socid).' of object not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+	}
+
+	/**
+	 * Check that the current API user has access to the job position of a candidature
+	 * (the customer scope of a candidature is the one of its parent job position).
+	 *
+	 * @param   int     $jobpositionid     Id of the job position of the candidature (0 if not linked to a job position)
+	 * @return  void
+	 *
+	 * @throws RestException 403 Access to object not allowed
+	 */
+	private function _checkAccessToJobPositionOfCandidature($jobpositionid)
+	{
+		if (((int) $jobpositionid) > 0) {
+			$jobpositiontmp = new RecruitmentJobPosition($this->db);
+			if ($jobpositiontmp->fetch((int) $jobpositionid) > 0) {
+				$this->_checkAccessToThirdpartyOfJobPosition($jobpositiontmp->fk_soc);
+				return;
+			}
+		}
+		// Parent job position not found (can have been deleted): no link to any customer to
+		// check for internal users, but a record without job position can not belong to an external user
+		if (!empty(DolibarrApiAccess::$user->socid)) {
+			throw new RestException(403, 'Access to object not linked to any job position not allowed for external login '.DolibarrApiAccess::$user->login);
+		}
+	}
+
+	/**
 	 * Validate fields before create or update object
 	 *
-	 * @param	array		$data   Array of data to validate
-	 * @return	array
+	 * @param	?array<string,mixed>		$data   Array of data to validate
+	 * @param	CommonObject				$object Object to validate against
+	 * @return	array<string,mixed>
 	 *
 	 * @throws	RestException
 	 */
-	private function _validate($data)
+	private function _validate($data, $object)
 	{
-		$jobposition = array();
-		foreach ($this->jobposition->fields as $field => $propfield) {
-			if (in_array($field, array('rowid', 'entity', 'date_creation', 'tms', 'fk_user_creat')) || $propfield['notnull'] != 1) {
-				continue; // Not a mandatory field
+		if ($data === null) {
+			$data = array();
+		}
+		$result = array();
+		foreach ($object->fields as $field => $propfield) {
+			if (in_array($field, array('rowid', 'entity', 'date_creation', 'tms', 'fk_user_creat', 'ref')) || empty($propfield['notnull']) || $propfield['notnull'] != 1 || !empty($propfield['noteditable']) || isset($propfield['default'])) {
+				continue; // Not a mandatory field or auto-generated field or has default value
 			}
 			if (!isset($data[$field])) {
 				throw new RestException(400, "$field field missing");
 			}
-			$jobposition[$field] = $data[$field];
+			$result[$field] = $data[$field];
 		}
-		return $jobposition;
+		return $result;
 	}
 }

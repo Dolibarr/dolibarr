@@ -1,5 +1,6 @@
 <?php
 /* Copyright (C) 2015 Laurent Destailleur  <eldy@users.sourceforge.net>
+ * Copyright (C) 2024-2026  Frédéric France         <frederic.france@free.fr>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -29,23 +30,48 @@
 // $upload_dir must be defined (example $conf->project->dir_output . "/";)
 // $hidedetails, $hidedesc, $hideref and $moreparams may have been set or not.
 
+/**
+ * @var Conf $conf
+ * @var Translate $langs
+ * @var User $user
+ * @var CommonObject|Societe $object
+ *
+ * @var string $action
+ * @var int $id
+ * @var ?int $permissioncreate
+ * @var ?int $usercangeneratedoc
+ * @var int $permissiontoadd
+ * @var string $upload_dir
+ * @var int $donotredirect
+ *
+ * @var ?int $hidedetails
+ * @var ?int $hidedesc
+ * @var ?int $hideref
+ * @var ?array<string,mixed> $moreparams
+ */
+'
+@phan-var-force int $id
+@phan-var-force int $permissiontoadd
+@phan-var-force ?int $hidedetails
+@phan-var-force ?int $hidedesc
+@phan-var-force ?int $hideref
+@phan-var-force ?array<string,mixed> $moreparams
+@phan-var-force CommonObject|Societe $object
+@phan-var-force int $id
+';
+
 if (!empty($permissioncreate) && empty($permissiontoadd)) {
 	$permissiontoadd = $permissioncreate; // For backward compatibility
 }
 
 // Build doc
-if ($action == 'builddoc' && ($permissiontoadd || !empty($usercangeneretedoc))) {
+if ($action == 'builddoc' && ($permissiontoadd || !empty($usercangeneratedoc))) {
 	if (is_numeric(GETPOST('model', 'alpha'))) {
 		setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentities("Model")), null, 'errors');
 	} else {
 		// Reload to get all modified line records and be ready for hooks
 		$ret = $object->fetch($id);
 		$ret = $object->fetch_thirdparty();
-		/*if (empty($object->id) || ! $object->id > 0)
-		{
-			dol_print_error(null, 'Object must have been loaded by a fetch');
-			exit;
-		}*/
 
 		// Save last template used to generate document
 		if (GETPOST('model', 'alpha')) {
@@ -53,26 +79,23 @@ if ($action == 'builddoc' && ($permissiontoadd || !empty($usercangeneretedoc))) 
 		}
 
 		// Special case to force bank account
-		//if (property_exists($object, 'fk_bank'))
-		//{
 		if (GETPOSTINT('fk_bank')) {
 			// this field may come from an external module
-			$object->fk_bank = GETPOSTINT('fk_bank');
+			$object->fk_bank = GETPOSTINT('fk_bank');	// For compatibility
+			$object->fk_account = GETPOSTINT('fk_bank');
 		} elseif (!empty($object->fk_account)) {
-			$object->fk_bank = $object->fk_account;
+			$object->fk_bank = $object->fk_account;		// For compatibility
 		}
-		//}
 
 		$outputlangs = $langs;
 		$newlang = '';
-
-		if (getDolGlobalInt('MAIN_MULTILANGS') && empty($newlang) && GETPOST('lang_id', 'aZ09')) {
+		if (getDolGlobalInt('MAIN_MULTILANGS') /* && empty($newlang) */ && GETPOST('lang_id', 'aZ09')) {
 			$newlang = GETPOST('lang_id', 'aZ09');
 		}
 		if (getDolGlobalInt('MAIN_MULTILANGS') && empty($newlang) && isset($object->thirdparty->default_lang)) {
 			$newlang = $object->thirdparty->default_lang; // for proposal, order, invoice, ...
 		}
-		if (getDolGlobalInt('MAIN_MULTILANGS') && empty($newlang) && isset($object->default_lang)) {
+		if (getDolGlobalInt('MAIN_MULTILANGS') && property_exists($object, 'default_lang') && empty($newlang) && isset($object->default_lang)) {
 			$newlang = $object->default_lang; // for thirdparty
 		}
 		if (!empty($newlang)) {
@@ -81,14 +104,23 @@ if ($action == 'builddoc' && ($permissiontoadd || !empty($usercangeneretedoc))) 
 		}
 
 		// To be sure vars is defined
-		$hidedetails = isset($hidedetails) ? $hidedetails : (getDolGlobalString('MAIN_GENERATE_DOCUMENTS_HIDE_DETAILS') ? 1 : 0);
-		$hidedesc = isset($hidedesc) ? $hidedesc : (getDolGlobalString('MAIN_GENERATE_DOCUMENTS_HIDE_DESC') ? 1 : 0);
-		$hideref = isset($hideref) ? $hideref : (getDolGlobalString('MAIN_GENERATE_DOCUMENTS_HIDE_REF') ? 1 : 0);
+		$hidedetails = isset($hidedetails) ? $hidedetails : (getDolGlobalString('MAIN_GENERATE_DOCUMENTS_HIDE_DETAILS') ? 1 : 0);  // @phan-suppress-current-line PhanPluginUndeclaredVariableIsset
+		$hidedesc = isset($hidedesc) ? $hidedesc : (getDolGlobalString('MAIN_GENERATE_DOCUMENTS_HIDE_DESC') ? 1 : 0);  // @phan-suppress-current-line PhanPluginUndeclaredVariableIsset
+		$hideref = isset($hideref) ? $hideref : (getDolGlobalString('MAIN_GENERATE_DOCUMENTS_HIDE_REF') ? 1 : 0);  // @phan-suppress-current-line PhanPluginUndeclaredVariableIsset
 		$moreparams = isset($moreparams) ? $moreparams : null;
+		// Choice made on the generation form to append or not the terms of sale file
+		if (GETPOSTISSET('addtermsofsale_shown')) {
+			if (!is_array($moreparams)) {
+				$moreparams = array();
+			}
+			$moreparams['addtermsofsale'] = (GETPOSTINT('addtermsofsale') ? 1 : 0);
+		}
 
 		$result = $object->generateDocument($object->model_pdf, $outputlangs, $hidedetails, $hidedesc, $hideref, $moreparams);
+
 		if ($result <= 0) {
 			setEventMessages($object->error, $object->errors, 'errors');
+			setEventMessages($object->warning, $object->warnings, 'warnings');
 			$action = '';
 		} else {
 			if (empty($donotredirect)) {	// This is set when include is done by bulk action "Bill Orders"
@@ -118,13 +150,53 @@ if ($action == 'remove_file' && $permissiontoadd) {
 
 		$langs->load("other");
 		$filetodelete = GETPOST('file', 'alpha');
+
+		// Security: $upload_dir is often the root directory of the module, so we check the file is inside the directory of the current object.
+		// Define the possible subdirectories (relative to $upload_dir) of the object, depending on how the documents of the object are stored.
+		$objectref = dol_sanitizeFileName((string) $object->ref);
+		$objectid = (string) ((int) $object->id);
+		$arrayofobjectsubdir = array();
+		if ($object->element == 'societe') {
+			// Thirdparty: the ref is the company name (not unique), so the directory is the id
+			$arrayofobjectsubdir[] = $objectid;
+		} elseif ($object->element == 'invoice_supplier') {
+			// Supplier invoice: the directory is a tree built from the id followed by the ref (example: 6/1/SI2210-0013)
+			$arrayofobjectsubdir[] = get_exdir($object->id, 2, 0, 0, $object, 'invoice_supplier').$objectref;
+		} else {
+			// General case: <ref> (invoice, order, expense report...) or <element>/<ref> (objects generated by the ModuleBuilder)
+			if ($objectref !== '') {
+				$arrayofobjectsubdir[] = $objectref;
+				$arrayofobjectsubdir[] = $object->element.'/'.$objectref;
+			}
+			if (in_array($object->element, array('action', 'don'))) {
+				// Event and donation: the directory is the id
+				$arrayofobjectsubdir[] = $objectid;
+			}
+		}
+		$subdiroffile = dirname($filetodelete);
+		$isfileofobject = false;
+		if (!empty($object->id)) {
+			foreach ($arrayofobjectsubdir as $objectsubdir) {
+				if ($subdiroffile === $objectsubdir) {
+					$isfileofobject = true;
+				} elseif ($subdiroffile === '.' && preg_match('/\/'.preg_quote($objectsubdir, '/').'$/', rtrim($upload_dir, '/'))) {
+					// No subdirectory in file name, so $upload_dir must already be the directory of the object
+					$isfileofobject = true;
+				}
+			}
+		}
+		if (!$isfileofobject) {
+			dol_syslog("actions_builddoc.inc.php: Try to remove file ".$filetodelete." that is not inside the directory of object id ".$object->id, LOG_WARNING);
+			setEventMessages($langs->trans("NotEnoughPermissions"), null, 'errors');
+		}
+
 		$file = $upload_dir.'/'.$filetodelete;
-		$dirthumb = dirname($file).'/thumbs/'; // Chemin du dossier contenant la vignette (if file is an image)
-		$ret = dol_delete_file($file, 0, 0, 0, $object);
+		$dirthumb = dirname($file).'/thumbs/'; // Path to the folder containing the thumbnail (if file is an image)
+		$ret = ($isfileofobject ? dol_delete_file($file, 1, 0, 0, $object) : false);
 		if ($ret) {
 			// If it exists, remove thumb.
 			$regs = array();
-			if (preg_match('/(\.jpg|\.jpeg|\.bmp|\.gif|\.png|\.tiff)$/i', $file, $regs)) {
+			if (preg_match('/(\.jpg|\.jpeg|\.bmp|\.gif|\.png|\.tiff|\.webp|\.xpm|\.xbm|\.avif)$/i', $file, $regs)) {
 				$photo_vignette = basename(preg_replace('/'.$regs[0].'/i', '', $file).'_small'.$regs[0]);
 				if (file_exists(dol_osencode($dirthumb.$photo_vignette))) {
 					dol_delete_file($dirthumb.$photo_vignette);
@@ -138,6 +210,7 @@ if ($action == 'remove_file' && $permissiontoadd) {
 
 			setEventMessages($langs->trans("FileWasRemoved", $filetodelete), null, 'mesgs');
 		} else {
+			$langs->load("errors");
 			setEventMessages($langs->trans("ErrorFailToDeleteFile", $filetodelete), null, 'errors');
 		}
 

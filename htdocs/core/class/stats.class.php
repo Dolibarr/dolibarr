@@ -3,7 +3,8 @@
  * Copyright (c) 2008-2013	Laurent Destailleur		<eldy@users.sourceforge.net>
  * Copyright (C) 2012		Regis Houssin			<regis.houssin@inodbox.com>
  * Copyright (C) 2012       Marcos García           <marcosgdf@gmail.com>
- * Copyright (C) 2024		MDW							<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2024       Frédéric France         <frederic.france@free.fr>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -30,9 +31,19 @@
  */
 abstract class Stats
 {
+	/**
+	 * @var DoliDB
+	 */
 	protected $db;
-	protected $lastfetchdate = array(); // Dates of cache file read by methods
-	public $cachefilesuffix = ''; // Suffix to add to name of cache file (to avoid file name conflicts)
+	/**
+	 * @var array<string,int>	Dates of cache file read by methods
+	 */
+	protected $lastfetchdate = array();
+
+	/**
+	 * @var string  Suffix to add to name of cache file (to avoid file name conflicts)
+	 */
+	public $cachefilesuffix = '';
 
 	/**
 	 * @var string	To store the FROM part of the main table of the SQL request
@@ -106,7 +117,6 @@ abstract class Stats
 		// Search into cache
 		if (!empty($cachedelay)) {
 			include_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
-			include_once DOL_DOCUMENT_ROOT.'/core/lib/json.lib.php';
 		}
 
 		$newpathofdestfile = $conf->user->dir_temp.'/'.get_class($this).'_'.__FUNCTION__.'_'.(empty($this->cachefilesuffix) ? '' : $this->cachefilesuffix.'_').$langs->defaultlang.'_entity.'.$conf->entity.'_user'.$user->id.'.cache';
@@ -115,6 +125,7 @@ abstract class Stats
 		$nowgmt = dol_now();
 
 		$foundintocache = 0;
+		$filedate = -1;
 		if ($cachedelay > 0) {
 			$filedate = dol_filemtime($newpathofdestfile);
 			if ($filedate >= ($nowgmt - $cachedelay)) {
@@ -134,7 +145,7 @@ abstract class Stats
 			$year = $startyear;
 			$sm = $startmonth - 1;
 			if ($sm != 0) {
-				$year = $year - 1;
+				$year -= 1;
 			}
 			while ($year <= $endyear) {
 				$datay[$year] = $this->getNbByMonth($year, $format);
@@ -208,7 +219,6 @@ abstract class Stats
 		// Search into cache
 		if (!empty($cachedelay)) {
 			include_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
-			include_once DOL_DOCUMENT_ROOT.'/core/lib/json.lib.php';
 		}
 
 		$newpathofdestfile = $conf->user->dir_temp.'/'.get_class($this).'_'.__FUNCTION__.'_'.(empty($this->cachefilesuffix) ? '' : $this->cachefilesuffix.'_').$langs->defaultlang.'_entity.'.$conf->entity.'_user'.$user->id.'.cache';
@@ -217,6 +227,7 @@ abstract class Stats
 		$nowgmt = dol_now();
 
 		$foundintocache = 0;
+		$filedate = -1;
 		if ($cachedelay > 0) {
 			$filedate = dol_filemtime($newpathofdestfile);
 			if ($filedate >= ($nowgmt - $cachedelay)) {
@@ -236,7 +247,7 @@ abstract class Stats
 			$year = $startyear;
 			$sm = $startmonth - 1;
 			if ($sm != 0) {
-				$year = $year - 1;
+				$year -= 1;
 			}
 			while ($year <= $endyear) {
 				$datay[$year] = $this->getAmountByMonth($year, $format);
@@ -249,7 +260,7 @@ abstract class Stats
 				$year = $startyear;
 				while ($year <= $endyear) {
 					// floor(($i + $sm) / 12)) is 0 if we are after the month start $sm and same year, become 1 when we reach january of next year
-					$data[$i][] = $datay[$year - (1 - floor(($i + $sm) / 12)) + ($sm == 0 ? 1 : 0)][($i + $sm) % 12][1]; // set yval for x=i
+					$data[$i][] = $datay[$year - (1 - (int) floor(($i + $sm) / 12)) + ($sm == 0 ? 1 : 0)][($i + $sm) % 12][1]; // set yval for x=i
 					$year++;
 				}
 			}
@@ -333,7 +344,6 @@ abstract class Stats
 		// Search in cache
 		if (!empty($cachedelay)) {
 			include_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
-			include_once DOL_DOCUMENT_ROOT.'/core/lib/json.lib.php';
 		}
 
 		$newpathofdestfile = $conf->user->dir_temp.'/'.get_class($this).'_'.__FUNCTION__.'_'.(empty($this->cachefilesuffix) ? '' : $this->cachefilesuffix.'_').$langs->defaultlang.'_entity.'.$conf->entity.'_user'.$user->id.'.cache';
@@ -342,6 +352,7 @@ abstract class Stats
 		$nowgmt = dol_now();
 
 		$foundintocache = 0;
+		$filedate = -1;
 		if ($cachedelay > 0) {
 			$filedate = dol_filemtime($newpathofdestfile);
 			if ($filedate >= ($nowgmt - $cachedelay)) {
@@ -359,8 +370,6 @@ abstract class Stats
 			$data = json_decode(file_get_contents($newpathofdestfile), true);
 			'@phan-var-force array<int<0,11>,array{0:int<1,12>,1:int|float}> $data';  // Phan can't decode json_decode's return value
 		} else {
-			// This method is defined in parent object only, not into abstract, so we disable phpstan warning
-			/** @phpstan-ignore-next-line */
 			$data = $this->getAllByProduct($year, $limit);
 		}
 
@@ -394,7 +403,7 @@ abstract class Stats
 	 * 	Return nb of elements by year
 	 *
 	 *	@param	string	$sql		SQL request
-	 * 	@return	array
+	 * @return	array<array{0:int,1:int}>				Array of nb each year
 	 */
 	protected function _getNbByYear($sql)
 	{
@@ -423,7 +432,7 @@ abstract class Stats
 	 * 	Return nb of elements, total amount and avg amount each year
 	 *
 	 *	@param	string	$sql	SQL request
-	 * 	@return	array			Array with nb, total amount, average for each year
+	 * 	@return	array<array{year:string,nb:int,nb_diff?:float,total?:float,avg?:float,weighted?:float,total_diff?:float,avg_diff?:float,avg_weighted?:float}>	Array with nb, total amount, average for each year
 	 */
 	protected function _getAllByYear($sql)
 	{
@@ -435,34 +444,47 @@ abstract class Stats
 		if ($resql) {
 			$num = $this->db->num_rows($resql);
 			$i = 0;
+			// Values of the previous row (rows are sorted by year desc), kept in local vars so they are typed
+			$prevyear = 0;
+			$prevnb = 0;
+			$prevtotal = 0.0;
+			$prevavg = 0.0;
+			$prevweighted = 0.0;
 			while ($i < $num) {
 				$row = $this->db->fetch_object($resql);
-				$result[$i]['year'] = $row->year;
-				$result[$i]['nb'] = $row->nb;
-				if ($i > 0 && $row->nb > 0) {
-					$result[$i - 1]['nb_diff'] = ($result[$i - 1]['nb'] - $row->nb) / $row->nb * 100;
+				$result[$i]['year'] = (string) $row->year;
+				$result[$i]['nb'] = (int) $row->nb;
+				// Delta is computed only against the immediately previous year (no delta if that year has no record)
+				$hasprevyear = ($i > 0 && $prevyear == (int) $row->year + 1);
+				if ($hasprevyear && $row->nb > 0) {
+					$result[$i - 1]['nb_diff'] = ($prevnb - $row->nb) / $row->nb * 100;
 				}
 				// For some $sql only
 				if (property_exists($row, 'total')) {
-					$result[$i]['total'] = $row->total;
-					if ($i > 0 && $row->total > 0) {
-						$result[$i - 1]['total_diff'] = ($result[$i - 1]['total'] - $row->total) / $row->total * 100;
+					$result[$i]['total'] = (float) $row->total;
+					if ($hasprevyear && $row->total > 0) {
+						$result[$i - 1]['total_diff'] = ($prevtotal - $row->total) / $row->total * 100;
 					}
+					$prevtotal = (float) $row->total;
 				}
 				// For some $sql only
 				if (property_exists($row, 'total')) {
-					$result[$i]['avg'] = $row->avg;
-					if ($i > 0 && $row->avg > 0) {
-						$result[$i - 1]['avg_diff'] = ($result[$i - 1]['avg'] - $row->avg) / $row->avg * 100;
+					$result[$i]['avg'] = (float) $row->avg;
+					if ($hasprevyear && $row->avg > 0) {
+						$result[$i - 1]['avg_diff'] = ($prevavg - $row->avg) / $row->avg * 100;
 					}
+					$prevavg = (float) $row->avg;
 				}
 				// For some $sql only
 				if (property_exists($row, 'weighted')) {
-					$result[$i]['weighted'] = $row->weighted;
-					if ($i > 0 && $row->weighted > 0) {
-						$result[$i - 1]['avg_weighted'] = ($result[$i - 1]['weighted'] - $row->weighted) / $row->weighted * 100;
+					$result[$i]['weighted'] = (float) $row->weighted;
+					if ($hasprevyear && $row->weighted > 0) {
+						$result[$i - 1]['avg_weighted'] = ($prevweighted - $row->weighted) / $row->weighted * 100;
 					}
+					$prevweighted = (float) $row->weighted;
 				}
+				$prevyear = (int) $row->year;
+				$prevnb = (int) $row->nb;
 				$i++;
 			}
 			$this->db->free($resql);
@@ -474,12 +496,11 @@ abstract class Stats
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.PublicUnderscore
 	/**
-	 *	Renvoie le nombre de documents par mois pour une annee donnee
 	 *	Return number of documents per month for a given year
 	 *
-	 *	@param	int		$year       Year
-	 *	@param	string	$sql        SQL
-	 *	@param	int		$format		0=Label of abscissa is a translated text, 1=Label of abscissa is month number, 2=Label of abscissa is first letter of month
+	 *	@param	int			$year       Year
+	 *	@param	string		$sql        SQL
+	 *	@param	int<0,2>	$format		0=Label of abscissa is a translated text, 1=Label of abscissa is month number, 2=Label of abscissa is first letter of month
 	 *	@return	array<int<0,11>,array{0:int<1,12>,1:int}>	Array of nb each month
 	 */
 	protected function _getNbByMonth($year, $sql, $format = 0)
@@ -534,9 +555,9 @@ abstract class Stats
 	/**
 	 *	Return the amount per month for a given year
 	 *
-	 *	@param	int		$year       Year
-	 *	@param   string	$sql		SQL
-	 *	@param	int		$format		0=Label of abscissa is a translated text, 1=Label of abscissa is month number, 2=Label of abscissa is first letter of month
+	 *	@param	int			$year       Year
+	 *	@param	string		$sql		SQL
+	 *	@param	int<0,2>	$format		0=Label of abscissa is a translated text, 1=Label of abscissa is month number, 2=Label of abscissa is first letter of month
 	 *	@return	array<int<0,11>,array{0:int<1,12>,1:int|float}>	Array of nb each month
 	 */
 	protected function _getAmountByMonth($year, $sql, $format = 0)
@@ -591,9 +612,9 @@ abstract class Stats
 	/**
 	 *  Return the amount average par month for a given year
 	 *
-	 *  @param  int     $year       Year
-	 *  @param  string  $sql        SQL
-	 *  @param  int     $format     0=Label of abscissa is a translated text, 1=Label of abscissa is month number, 2=Label of abscissa is first letter of month
+	 *  @param  int			$year       Year
+	 *  @param  string		$sql        SQL
+	 *  @param  int<0,2>	$format     0=Label of abscissa is a translated text, 1=Label of abscissa is month number, 2=Label of abscissa is first letter of month
 	 *	@return	array<int<0,11>,array{0:int<1,12>,1:int|float}>	Array of average each month
 	 */
 	protected function _getAverageByMonth($year, $sql, $format = 0)
@@ -710,5 +731,22 @@ abstract class Stats
 			$this->db->free($resql);
 		}
 		return $result;
+	}
+
+
+	/**
+	 *	Return nb, amount of predefined product for year
+	 *
+	 *	@param	int		$year		Year to scan
+	 *  @param  int     $limit      Limit
+	 *	@return	array<int<0,11>,array{0:int<1,12>,1:int|float}>	Array of values
+	 */
+	public function getAllByProduct($year, $limit = 0)
+	{
+		// Needs to be implemented in child class when used
+		$msg = get_class($this)."::".__FUNCTION__." not implemented";
+		dol_syslog($msg, LOG_ERR);
+		$l = array(1,0); // Dummy result
+		return array($l,$l,$l,$l,$l,$l,$l,$l,$l,$l,$l,$l);
 	}
 }

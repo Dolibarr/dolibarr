@@ -525,7 +525,7 @@ class nusoap_base
                     $xml .= "<$name$xmlns xsi:type=\"xsd:boolean\"$atts>$val</$name>";
                 }
                 break;
-            case (is_int($val) || is_long($val) || $type == 'int'):
+            case (is_int($val) || $type == 'int'):
                 $this->debug("serialize_val: serialize int");
                 if ($use == 'literal') {
                     $xml .= "<$name$xmlns$atts>$val</$name>";
@@ -533,7 +533,7 @@ class nusoap_base
                     $xml .= "<$name$xmlns xsi:type=\"xsd:int\"$atts>$val</$name>";
                 }
                 break;
-            case (is_float($val) || is_double($val) || $type == 'float'):
+            case (is_float($val) || $type == 'float'):
                 $this->debug("serialize_val: serialize float");
                 if ($use == 'literal') {
                     $xml .= "<$name$xmlns$atts>$val</$name>";
@@ -3705,7 +3705,7 @@ class nusoap_server extends nusoap_base
     /**
      * wsdl instance (if one)
      *
-     * @var mixed
+     * @var mixed|wsdl
      * @access private
      */
     var $wsdl = false;
@@ -4466,7 +4466,8 @@ class nusoap_server extends nusoap_base
             $this->debug('methodname: ' . $this->methodname . ' methodURI: ' . $this->methodURI);
 
             // get/set custom response tag name
-            $outputMessage = $this->wsdl->getOperationData($this->methodname)['output']['message'];
+            $tmparray = $this->wsdl->getOperationData($this->methodname);
+            $outputMessage = (empty($tmparray) ? '' : $tmparray['output']['message']);
             $this->responseTagName = $outputMessage;
             $this->debug('responseTagName: ' . $this->responseTagName . ' methodURI: ' . $this->methodURI);
 
@@ -4789,6 +4790,9 @@ class wsdl extends nusoap_base
     /** @var mixed */
     var $serviceName;
     var $wsdl_info;
+
+    /** @var string */
+    var $schemaTargetNamespace;
 
     /**
      * constructor
