@@ -686,13 +686,20 @@ class Conf extends stdClass
 				}
 			}
 
-			// Object $mc
+			// Object $mc, provided by the enabled multi-entity module
 			global $mc;
 			$mc = null;
-			if (!defined('NOREQUIREMC') && isModEnabled('multicompany')) {
-				$ret = @dol_include_once('/multicompany/class/actions_multicompany.class.php');
-				if ($ret && class_exists('ActionsMulticompany')) {
-					$mc = new ActionsMulticompany($db);
+			if (!defined('NOREQUIREMC') && isMultiEntity()) {
+				if (isModEnabled('multientity')) {
+					$ret = @dol_include_once('/multientity/class/actions_multientity.class.php');
+					if ($ret && class_exists('ActionsMultientity')) {
+						$mc = new ActionsMultientity($db);
+					}
+				} else {
+					$ret = @dol_include_once('/multicompany/class/actions_multicompany.class.php');
+					if ($ret && class_exists('ActionsMulticompany')) {
+						$mc = new ActionsMulticompany($db);
+					}
 				}
 			}
 
@@ -738,7 +745,7 @@ class Conf extends stdClass
 			$rootfordata = DOL_DATA_ROOT;
 			$rootforuser = DOL_DATA_ROOT;
 			// If multicompany module is enabled, we redefine the root of data
-			if (isModEnabled('multicompany') && !empty($this->entity) && $this->entity > 1) {
+			if (isMultiEntity() && !empty($this->entity) && $this->entity > 1) {
 				$rootfordata .= '/'.$this->entity;
 			}
 			// Set standard temporary folder name or global override
@@ -1439,7 +1446,7 @@ class Conf extends stdClass
 			$this->member = (isset($this->adherent) ? $this->adherent : null);
 
 			// Object $mc
-			if (!defined('NOREQUIREMC') && isModEnabled('multicompany')) {
+			if (!defined('NOREQUIREMC') && isMultiEntity()) {
 				if (is_object($mc)) {
 					$mc->setValues($this);
 				}
