@@ -3000,7 +3000,7 @@ function getAiQueryKeywords(array $keys, array $synonyms, Translate $langs, Tran
  *
  * @param	string		$searchQuery	Query, lowercase and without accents
  * @param	string[]	$words			Words, lowercase and without accents (getAiQueryKeywords())
- * @return	bool
+ * @return	bool	True if the search query names one of the words
  */
 function aiQueryNamesOneOf(string $searchQuery, array $words): bool
 {
