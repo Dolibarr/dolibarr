@@ -93,6 +93,13 @@ INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc
 INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 1301 AS fk_region, '68' AS code_departement, '' AS cheflieu, 0 AS tncc, '' AS ncc, 'Bou Saâda' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 1301 AND code_departement = '68');
 INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 1301 AS fk_region, '69' AS code_departement, '' AS cheflieu, 0 AS tncc, '' AS ncc, 'El Abiodh Sidi Cheikh' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 1301 AND code_departement = '69');
 
+-- Add the four Indonesian provinces created in 2022 (UU No. 14, 15, 16 and 29 Tahun 2022) and fix the ncc of Bengkulu.
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 11801 AS fk_region, 'PD' AS code_departement, '' AS cheflieu, 0 AS tncc, 'PD' AS ncc, 'Papua Barat Daya' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 11801 AND code_departement = 'PD');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 11801 AS fk_region, 'PE' AS code_departement, '' AS cheflieu, 0 AS tncc, 'PE' AS ncc, 'Papua Pegunungan' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 11801 AND code_departement = 'PE');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 11801 AS fk_region, 'PS' AS code_departement, '' AS cheflieu, 0 AS tncc, 'PS' AS ncc, 'Papua Selatan' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 11801 AND code_departement = 'PS');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 11801 AS fk_region, 'PT' AS code_departement, '' AS cheflieu, 0 AS tncc, 'PT' AS ncc, 'Papua Tengah' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 11801 AND code_departement = 'PT');
+UPDATE llx_c_departements SET ncc = 'BE' WHERE fk_region = 11801 AND code_departement = 'BE' AND ncc = 'BA';
+
 -- Add per entity payment terms/modes and bank account (issue #39146)
 ALTER TABLE llx_societe_perentity ADD COLUMN fk_account integer DEFAULT NULL;
 ALTER TABLE llx_societe_perentity ADD COLUMN mode_reglement integer DEFAULT NULL;
@@ -192,6 +199,11 @@ ALTER TABLE llx_product ADD INDEX idx_product_entity_tosell (entity, tosell);
 ALTER TABLE llx_product ADD INDEX idx_product_entity_tobuy (entity, tobuy);
 ALTER TABLE llx_product ADD INDEX idx_product_datec (datec);
 ALTER TABLE llx_product ADD INDEX idx_product_tms (tms);
+
+-- Indexes on email_msgid: the Email Collector and the agenda look an email up by its Message-ID before recording it again
+ALTER TABLE llx_actioncomm ADD INDEX idx_actioncomm_email_msgid (email_msgid);
+ALTER TABLE llx_ticket ADD INDEX idx_ticket_email_msgid (email_msgid);
+ALTER TABLE llx_projet ADD INDEX idx_projet_email_msgid (email_msgid);
 
 -- Optional fine position for rights_def, used by rights filed into another module's
 -- section via module_origin (KEY_MODULE) to sort next to a given native right of that module
