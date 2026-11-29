@@ -100,6 +100,9 @@ class Holidays extends DolibarrApi
 		}
 
 		$result = $this->holiday->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Leave not found');
 		}
@@ -211,7 +214,7 @@ class Holidays extends DolibarrApi
 			while ($i < $min) {
 				$obj = $this->db->fetch_object($result);
 				$holiday_static = new Holiday($this->db);
-				if ($holiday_static->fetch($obj->rowid)) {
+				if ($holiday_static->fetch($obj->rowid) > 0) {
 					$obj_ret[] = $this->_filterObjectProperties($this->_cleanObjectDatas($holiday_static), $properties);
 				}
 				$i++;
@@ -317,6 +320,9 @@ class Holidays extends DolibarrApi
 		}
 
 		$result = $this->holiday->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Leave not found');
 		}
@@ -386,6 +392,9 @@ class Holidays extends DolibarrApi
 		}
 
 		$result = $this->holiday->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Leave not found');
 		}
@@ -436,6 +445,9 @@ class Holidays extends DolibarrApi
 			throw new RestException(403, "Insufficiant rights");
 		}
 		$result = $this->holiday->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Leave not found');
 		}
@@ -490,6 +502,9 @@ class Holidays extends DolibarrApi
 			throw new RestException(403, "Insufficiant rights");
 		}
 		$result = $this->holiday->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Leave not found');
 		}
@@ -572,6 +587,9 @@ class Holidays extends DolibarrApi
 		}
 
 		$result = $this->holiday->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Leave not found');
 		}
@@ -676,6 +694,9 @@ class Holidays extends DolibarrApi
 		}
 
 		$result = $this->holiday->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Leave not found');
 		}
@@ -736,6 +757,9 @@ class Holidays extends DolibarrApi
 		}
 
 		$result = $this->holiday->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Leave not found');
 		}
