@@ -106,6 +106,9 @@ if (isModEnabled("bank")) {
 	$arrayfields['t.fk_account'] = array('checked' => '1', 'position' => 60, 'label' => "DefaultBankAccount");
 }
 
+// Change position of fields in arrayfield and object
+include DOL_DOCUMENT_ROOT.'/core/tpl/arrayfield_object_position_fields.tpl.php';
+
 $arrayfields = dol_sort_array($arrayfields, 'position');
 
 // Initialize a technical object to manage hooks of page. Note that conf->hooks_modules contains an array of hook context
@@ -410,7 +413,7 @@ if (!empty($moreforfilter)) {
 }
 
 $varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
-$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column);  // This also change content of $arrayfields with user setup
+$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column, 1);  // This also change content of $arrayfields with user setup
 $selectedfields = ($mode != 'kanban' ? $htmlofselectarray : '');
 $selectedfields .= (count($arrayofmassactions) ? $form->showCheckAddButtons('checkforselect', 1) : '');
 
@@ -434,32 +437,69 @@ if (getDolGlobalString('MAIN_VIEW_LINE_NUMBER_IN_LIST')) {
 	print '</td>';
 }
 
-// Filter: Ref
-if (!empty($arrayfields['t.rowid']['checked'])) {
-	print '<td class="liste_titre">';
-	print '<input type="text" class="flat" size="4" name="search_ref" value="'.dol_escape_htmltag($search_ref).'">';
-	print '</td>';
+// Fields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $key => $val) {
+	if (empty($val['checked'])) {
+		continue;
+	}
+	switch ($key) {
+		// Filter: Ref
+		case 't.rowid':
+			print '<td class="liste_titre">';
+			print '<input type="text" class="flat" size="4" name="search_ref" value="'.dol_escape_htmltag($search_ref).'">';
+			print '</td>';
+			break;
+		// Filter: Label
+		case 't.label':
+			print '<td class="liste_titre">';
+			print '<input type="text" class="flat" size="10" name="search_label" value="'.dol_escape_htmltag($search_label).'">';
+			print '</td>';
+			break;
+		// Filter: Date end period
+		case 't.datev':
+			print '<td class="liste_titre center">';
+			print '<div class="nowrapfordate">';
+			print $form->selectDate($search_dateend_start ? $search_dateend_start : -1, 'search_dateend_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans("From"));
+			print '</div>';
+			print '<div class="nowrapfordate">';
+			print $form->selectDate($search_dateend_end ? $search_dateend_end : -1, 'search_dateend_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans("to"));
+			print '</div>';
+			print '</td>';
+			break;
+		// Filter: Type
+		case 't.fk_typepayment':
+			print '<td class="liste_titre left">';
+			print $form->select_types_paiements($search_type, 'search_type', '', 0, 1, 1, 16, 1, '', 1);
+			print '</td>';
+			break;
+		// Filter: Bank Account
+		case 't.fk_account':
+			print '<td class="liste_titre left">';
+			$form->select_comptes($search_account, 'search_account', 0, '', 1, '', 0, 'maxwidth200');
+			print '</td>';
+			break;
+		// Filter: Amount
+		case 't.amount':
+			print '<td class="liste_titre right">';
+			print '<input name="search_amount" class="flat" type="text" size="8" value="'.$search_amount.'">';
+			print '</td>';
+			break;
+		// Filter: Date creation
+		case 't.datec':
+			print '<td class="liste_titre right">';
+			//print '<input name="search_amount" class="flat" type="text" size="8" value="'.$search_amount.'">';
+			print '</td>';
+			break;
+		// Status
+		case 't.status':
+			print '<td class="liste_titre right parentonrightofpage">';
+			$liststatus = array('0' => $langs->trans("Unpaid"), '1' => $langs->trans("Paid"));
+			// @phan-suppress-next-line PhanPluginSuspiciousParamOrder
+			print $form->selectarray('search_status', $liststatus, $search_status, 1, 0, 0, '', 0, 0, 0, '', 'search_status width100 onrightofpage');
+			print '</td>';
+			break;
+	}
 }
-
-// Filter: Label
-if (!empty($arrayfields['t.label']['checked'])) {
-	print '<td class="liste_titre">';
-	print '<input type="text" class="flat" size="10" name="search_label" value="'.dol_escape_htmltag($search_label).'">';
-	print '</td>';
-}
-
-// Filter: Date end period
-if (!empty($arrayfields['t.datev']['checked'])) {
-	print '<td class="liste_titre center">';
-	print '<div class="nowrapfordate">';
-	print $form->selectDate($search_dateend_start ? $search_dateend_start : -1, 'search_dateend_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans("From"));
-	print '</div>';
-	print '<div class="nowrapfordate">';
-	print $form->selectDate($search_dateend_end ? $search_dateend_end : -1, 'search_dateend_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans("to"));
-	print '</div>';
-	print '</td>';
-}
-
 // Filter: Date payment
 /*if (!empty($arrayfields['t.datep']['checked'])) {
 	print '<td class="liste_titre center">';
@@ -471,52 +511,12 @@ if (!empty($arrayfields['t.datev']['checked'])) {
 	print '</div>';
 	print '</td>';
 }*/
-
-// Filter: Type
-if (!empty($arrayfields['t.fk_typepayment']['checked'])) {
-	print '<td class="liste_titre left">';
-	print $form->select_types_paiements($search_type, 'search_type', '', 0, 1, 1, 16, 1, '', 1);
-	print '</td>';
-}
-
-// Filter: Bank Account
-if (!empty($arrayfields['t.fk_account']['checked'])) {
-	print '<td class="liste_titre left">';
-	$form->select_comptes($search_account, 'search_account', 0, '', 1, '', 0, 'maxwidth200');
-	print '</td>';
-}
-
-// Filter: Amount
-if (!empty($arrayfields['t.amount']['checked'])) {
-	print '<td class="liste_titre right">';
-	print '<input name="search_amount" class="flat" type="text" size="8" value="'.$search_amount.'">';
-	print '</td>';
-}
-
-// Filter: Date creation
-if (!empty($arrayfields['t.datec']['checked'])) {
-	print '<td class="liste_titre right">';
-	//print '<input name="search_amount" class="flat" type="text" size="8" value="'.$search_amount.'">';
-	print '</td>';
-}
-
-// Status
-if (!empty($arrayfields['t.status']['checked'])) {
-	print '<td class="liste_titre right parentonrightofpage">';
-	$liststatus = array('0' => $langs->trans("Unpaid"), '1' => $langs->trans("Paid"));
-	// @phan-suppress-next-line PhanPluginSuspiciousParamOrder
-	print $form->selectarray('search_status', $liststatus, $search_status, 1, 0, 0, '', 0, 0, 0, '', 'search_status width100 onrightofpage');
-	print '</td>';
-}
-
 // Extra fields
 include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
-
 // Fields from hook
 $parameters = array('arrayfields' => $arrayfields);
 $reshook = $hookmanager->executeHooks('printFieldListOption', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 print $hookmanager->resPrint;
-
 // Action column
 if (!$conf->main_checkbox_left_column) {
 	print '<td class="liste_titre center maxwidthsearch">';
@@ -540,38 +540,46 @@ if (getDolGlobalString('MAIN_VIEW_LINE_NUMBER_IN_LIST')) {
 	print_liste_field_titre('#', $_SERVER['PHP_SELF'], '', '', $param, '', $sortfield, $sortorder);
 	$totalarray['nbfield']++;
 }
-if (!empty($arrayfields['t.rowid']['checked'])) {
-	// False positive @phan-suppress-next-line PhanTypeInvalidDimOffset
-	print_liste_field_titre($arrayfields['t.rowid']['label'], $_SERVER['PHP_SELF'], 't.rowid', '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['t.label']['checked'])) {
-	print_liste_field_titre($arrayfields['t.label']['label'], $_SERVER['PHP_SELF'], 't.label', '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['t.datev']['checked'])) {
-	print_liste_field_titre($arrayfields['t.datev']['label'], $_SERVER['PHP_SELF'], 't.datev', '', $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['t.fk_typepayment']['checked'])) {
-	print_liste_field_titre($arrayfields['t.fk_typepayment']['label'], $_SERVER['PHP_SELF'], 't.fk_typepayment', '', $param, '', $sortfield, $sortorder, 'left ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['t.fk_account']['checked'])) {
-	print_liste_field_titre($arrayfields['t.fk_account']['label'], $_SERVER['PHP_SELF'], 't.fk_account', '', $param, '', $sortfield, $sortorder, 'left ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['t.amount']['checked'])) {
-	print_liste_field_titre($arrayfields['t.amount']['label'], $_SERVER['PHP_SELF'], 't.amount', '', $param, '', $sortfield, $sortorder, 'right ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['t.datec']['checked'])) {
-	print_liste_field_titre($arrayfields['t.datec']['label'], $_SERVER['PHP_SELF'], 't.datec', '', $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['t.status']['checked'])) {
-	print_liste_field_titre($arrayfields['t.status']['label'], $_SERVER["PHP_SELF"], "t.paye", "", $param, 'class="right"', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
+// Fields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $key => $val) {
+	if (empty($val['checked'])) {
+		continue;
+	}
+	switch ($key) {
+		case 't.rowid':
+			// False positive @phan-suppress-next-line PhanTypeInvalidDimOffset
+			print_liste_field_titre($arrayfields['t.rowid']['label'], $_SERVER['PHP_SELF'], 't.rowid', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 't.label':
+			print_liste_field_titre($arrayfields['t.label']['label'], $_SERVER['PHP_SELF'], 't.label', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 't.datev':
+			print_liste_field_titre($arrayfields['t.datev']['label'], $_SERVER['PHP_SELF'], 't.datev', '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 't.fk_typepayment':
+			print_liste_field_titre($arrayfields['t.fk_typepayment']['label'], $_SERVER['PHP_SELF'], 't.fk_typepayment', '', $param, '', $sortfield, $sortorder, 'left ');
+			$totalarray['nbfield']++;
+			break;
+		case 't.fk_account':
+			print_liste_field_titre($arrayfields['t.fk_account']['label'], $_SERVER['PHP_SELF'], 't.fk_account', '', $param, '', $sortfield, $sortorder, 'left ');
+			$totalarray['nbfield']++;
+			break;
+		case 't.amount':
+			print_liste_field_titre($arrayfields['t.amount']['label'], $_SERVER['PHP_SELF'], 't.amount', '', $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+			break;
+		case 't.datec':
+			print_liste_field_titre($arrayfields['t.datec']['label'], $_SERVER['PHP_SELF'], 't.datec', '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 't.status':
+			print_liste_field_titre($arrayfields['t.status']['label'], $_SERVER["PHP_SELF"], "t.paye", "", $param, 'class="right"', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+	}
 }
 // Extra fields
 include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
@@ -579,7 +587,6 @@ include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
 $parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder, 'totalarray' => &$totalarray);
 $reshook = $hookmanager->executeHooks('printFieldListTitle', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 print $hookmanager->resPrint;
-
 // Action column
 if (!$conf->main_checkbox_left_column) {
 	print getTitleFieldOfList($selectedfields, 0, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ')."\n";
@@ -657,38 +664,109 @@ while ($i < $imaxinloop) {
 			}
 		}
 
-		// Ref
-		if (!empty($arrayfields['t.rowid']['checked'])) {
-			print '<td>';
-			print $tva_static->getNomUrl(1);
-			$filename = dol_sanitizeFileName($tva_static->ref);
-			$filedir = $conf->tax->dir_output.'/vat/'.dol_sanitizeFileName($tva_static->ref);
-			$urlsource = $_SERVER['PHP_SELF'].'?id='.$tva_static->id;
-			print $formfile->getDocumentsLink($tva_static->element, $filename, $filedir, '', 'valignmiddle paddingleft2imp');
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
+		// Fields with position ordered by user setup (fields of hooks are output after)
+		foreach ($arrayfields as $key => $val) {
+			if (empty($val['checked'])) {
+				continue;
+			}
+			switch ($key) {
+				// Ref
+				case 't.rowid':
+					print '<td>';
+					print $tva_static->getNomUrl(1);
+					$filename = dol_sanitizeFileName($tva_static->ref);
+					$filedir = $conf->tax->dir_output.'/vat/'.dol_sanitizeFileName($tva_static->ref);
+					$urlsource = $_SERVER['PHP_SELF'].'?id='.$tva_static->id;
+					print $formfile->getDocumentsLink($tva_static->element, $filename, $filedir, '', 'valignmiddle paddingleft2imp');
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Label
+				case 't.label':
+					print '<td class="tdoverflowmax200" title="'.dolPrintHTMLForAttribute($obj->label).'">';
+					print '<span class="spantitle">'.dolPrintHTML($obj->label).'</span>';
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Date end period
+				case 't.datev':
+					print '<td class="center">'.dol_print_date($db->jdate($obj->datev), 'day').'</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Type
+				case 't.fk_typepayment':
+					print '<td>';
+					if (!empty($obj->payment_code)) {
+						print $langs->trans("PaymentTypeShort".$obj->payment_code);
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Account
+				case 't.fk_account':
+					print '<td>';
+					if ($obj->fk_account > 0) {
+						$bankstatic->id = $obj->fk_account;
+						$bankstatic->ref = $obj->bref;
+						$bankstatic->number = $obj->bnumber;
+						$bankstatic->iban = $obj->iban;
+						$bankstatic->bic = $obj->bic;
+						$bankstatic->currency_code = $langs->trans("Currency".$obj->currency_code);
+						$bankstatic->account_number = $obj->account_number;
+						$bankstatic->clos = $obj->clos;
+
+						//$accountingjournal->fetch($obj->fk_accountancy_journal);
+						//$bankstatic->accountancy_journal = $accountingjournal->getNomUrl(0, 1, 1, '', 1);
+
+						$bankstatic->label = $obj->blabel;
+						print $bankstatic->getNomUrl(1);
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Amount
+				case 't.amount':
+					print '<td class="nowrap right"><span class="amount">' . price($obj->amount) . '</span></td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					$totalarray['pos'][$totalarray['nbfield']] = 'amount';
+					if (empty($totalarray['val']['amount'])) {
+						$totalarray['val']['amount'] = $obj->amount;
+					} else {
+						$totalarray['val']['amount'] += $obj->amount;
+					}
+					break;
+				case 't.datec':
+					print '<td class="center">'.dol_print_date($db->jdate($obj->datec), 'day').'</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				case 't.status':
+					$totalallpayments = $obj->alreadypayed;
+					// TODO Add deposit and credit notes
+
+					print '<td class="nowrap right">' . $tva_static->getLibStatut(5, $totalallpayments) . '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					if (!empty($arrayfields['t.amount']['checked'])) {
+						$totalarray['pos'][$totalarray['nbfield']] = '';
+					}
+					break;
 			}
 		}
-
-		// Label
-		if (!empty($arrayfields['t.label']['checked'])) {
-			print '<td class="tdoverflowmax200" title="'.dolPrintHTMLForAttribute($obj->label).'">';
-			print '<span class="spantitle">'.dolPrintHTML($obj->label).'</span>';
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Date end period
-		if (!empty($arrayfields['t.datev']['checked'])) {
-			print '<td class="center">'.dol_print_date($db->jdate($obj->datev), 'day').'</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
 		// Date payment
 		/*if 		// Buttons
 		if ($conf->main_checkbox_left_column) {
@@ -697,78 +775,6 @@ while ($i < $imaxinloop) {
 			print '<td class="center">'.dol_print_date($db->jdate($obj->datep), 'day').'</td>';
 			if (!$i) $totalarray['nbfield']++;
 		}*/
-
-		// Type
-		if (!empty($arrayfields['t.fk_typepayment']['checked'])) {
-			print '<td>';
-			if (!empty($obj->payment_code)) {
-				print $langs->trans("PaymentTypeShort".$obj->payment_code);
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Account
-		if (!empty($arrayfields['t.fk_account']['checked'])) {
-			print '<td>';
-			if ($obj->fk_account > 0) {
-				$bankstatic->id = $obj->fk_account;
-				$bankstatic->ref = $obj->bref;
-				$bankstatic->number = $obj->bnumber;
-				$bankstatic->iban = $obj->iban;
-				$bankstatic->bic = $obj->bic;
-				$bankstatic->currency_code = $langs->trans("Currency".$obj->currency_code);
-				$bankstatic->account_number = $obj->account_number;
-				$bankstatic->clos = $obj->clos;
-
-				//$accountingjournal->fetch($obj->fk_accountancy_journal);
-				//$bankstatic->accountancy_journal = $accountingjournal->getNomUrl(0, 1, 1, '', 1);
-
-				$bankstatic->label = $obj->blabel;
-				print $bankstatic->getNomUrl(1);
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Amount
-		if (!empty($arrayfields['t.amount']['checked'])) {
-			print '<td class="nowrap right"><span class="amount">' . price($obj->amount) . '</span></td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-			$totalarray['pos'][$totalarray['nbfield']] = 'amount';
-			if (empty($totalarray['val']['amount'])) {
-				$totalarray['val']['amount'] = $obj->amount;
-			} else {
-				$totalarray['val']['amount'] += $obj->amount;
-			}
-		}
-
-		if (!empty($arrayfields['t.datec']['checked'])) {
-			print '<td class="center">'.dol_print_date($db->jdate($obj->datec), 'day').'</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		if (!empty($arrayfields['t.status']['checked'])) {
-			$totalallpayments = $obj->alreadypayed;
-			// TODO Add deposit and credit notes
-
-			print '<td class="nowrap right">' . $tva_static->getLibStatut(5, $totalallpayments) . '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-			if (!empty($arrayfields['t.amount']['checked'])) {
-				$totalarray['pos'][$totalarray['nbfield']] = '';
-			}
-		}
-
 		// Action column
 		if (!$conf->main_checkbox_left_column) {
 			print '<td class="nowrap center">';

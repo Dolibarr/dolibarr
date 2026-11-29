@@ -97,7 +97,17 @@ $search_array_options = $extrafields->getOptionalsFromPost($object->table_elemen
 
 
 // Definition of array of fields for columns
-$arrayfields = array();
+$arrayfields = array(
+	'm.rowid' => array('label' => "Ref", 'checked' => '1', 'position' => 1, 'enabled' => '1'),
+	'm.messtype' => array('label' => "Type", 'checked' => '1', 'position' => 10, 'enabled' => (string) (int) getDolGlobalInt('EMAILINGS_SUPPORT_ALSO_SMS')),
+	'm.titre' => array('label' => "Title", 'checked' => '1', 'position' => 20, 'enabled' => '1'),
+	'm.sujet' => array('label' => "Subject", 'checked' => '1', 'position' => 30, 'enabled' => '1'),
+	'm.date_creation' => array('label' => "DateCreation", 'checked' => '1', 'position' => 40, 'enabled' => '1'),
+	'pr.title' => array('label' => "Project", 'checked' => '1', 'position' => 50, 'enabled' => '1'),
+	'm.nbemail' => array('label' => "NbOfEMails", 'checked' => '1', 'position' => 60, 'enabled' => (string) (int) !$filteremail),
+	'm.date_envoi' => array('label' => "DateLastSend", 'checked' => '1', 'position' => 70, 'enabled' => '1'),
+	'm.statut' => array('label' => "Status", 'checked' => '1', 'position' => 100, 'enabled' => '1'),
+);
 /*
 foreach ($object->fields as $key => $val) {
 	// If $val['visible']==0, then we never show the field
@@ -114,10 +124,17 @@ foreach ($object->fields as $key => $val) {
 }
 */
 // Extra fields
+$extrafieldspositionoffset = 1000;	// To keep extrafields after the hardcoded fields by default
 include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_array_fields.tpl.php';
 // Add hook to complete $arrayfield
 $parameters = array('arrayfields' => &$arrayfields);
 $reshook = $hookmanager->executeHooks('completeArrayFields', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
+
+// Change position of fields in arrayfield and object
+include DOL_DOCUMENT_ROOT.'/core/tpl/arrayfield_object_position_fields.tpl.php';
+
+$object->fields = dol_sort_array($object->fields, 'position');
+$arrayfields = dol_sort_array($arrayfields, 'position');
 
 
 // Default sort order (if not yet defined by previous GETPOST)
@@ -217,11 +234,20 @@ if ($filteremail) {
 	$sql = "SELECT m.rowid, m.messtype, m.titre as title, m.sujet as subject, m.nbemail, m.statut as status, m.date_creation as datec, m.date_envoi as date_envoi,";
 	$sql .= " mc.statut as sendstatut,";
 	$sql .= " pr.rowid as project_id, pr.ref as project_ref, pr.title as project_label";
+	// Add fields from extrafields
+	if (!empty($extrafields->attributes[$object->table_element]['label'])) {
+		foreach ($extrafields->attributes[$object->table_element]['label'] as $key => $val) {
+			$sql .= ($extrafields->attributes[$object->table_element]['type'][$key] != 'separate' ? ", ef.".$key." as options_".$key : '');
+		}
+	}
 
 	$sqlfields = $sql; // $sql fields to remove for count total
 
 	$sql .= " FROM ".MAIN_DB_PREFIX."mailing as m, ".MAIN_DB_PREFIX."mailing_cibles as mc";
 	$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."projet as pr ON pr.rowid = m.fk_project";
+	if (!empty($extrafields->attributes[$object->table_element]['label']) && is_array($extrafields->attributes[$object->table_element]['label']) && count($extrafields->attributes[$object->table_element]['label'])) {
+		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX.$object->table_element."_extrafields as ef on (m.rowid = ef.fk_object)";
+	}
 	$sql .= " WHERE m.rowid = mc.fk_mailing AND m.entity = ".((int) $conf->entity);
 	$sql .= " AND mc.email = '".$db->escape($filteremail)."'";
 	if ($search_ref) {
@@ -257,11 +283,20 @@ if ($filteremail) {
 } else {
 	$sql = "SELECT m.rowid, m.messtype, m.titre as title, m.sujet as subject, m.nbemail, m.statut as status, m.date_creation as datec, m.date_envoi as date_envoi,";
 	$sql .= " pr.rowid as project_id, pr.ref as project_ref, pr.title as project_label";
+	// Add fields from extrafields
+	if (!empty($extrafields->attributes[$object->table_element]['label'])) {
+		foreach ($extrafields->attributes[$object->table_element]['label'] as $key => $val) {
+			$sql .= ($extrafields->attributes[$object->table_element]['type'][$key] != 'separate' ? ", ef.".$key." as options_".$key : '');
+		}
+	}
 
 	$sqlfields = $sql; // $sql fields to remove for count total
 
 	$sql .= " FROM ".MAIN_DB_PREFIX."mailing as m";
 	$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."projet as pr ON pr.rowid = m.fk_project";
+	if (!empty($extrafields->attributes[$object->table_element]['label']) && is_array($extrafields->attributes[$object->table_element]['label']) && count($extrafields->attributes[$object->table_element]['label'])) {
+		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX.$object->table_element."_extrafields as ef on (m.rowid = ef.fk_object)";
+	}
 	$sql .= " WHERE m.entity = ".((int) $conf->entity);
 	if ($search_ref) {
 		$sql .= natural_search("m.rowid", $search_ref, 1);
@@ -547,7 +582,7 @@ if (!empty($moreforfilter)) {
 }
 
 $varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
-$selectedfields = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column); // This also change content of $arrayfields
+$selectedfields = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column, 1); // This also change content of $arrayfields
 $selectedfields .= (count($arrayofmassactions) ? $form->showCheckAddButtons('checkforselect', 1) : '');
 
 print '<div class="div-table-responsive">';
@@ -563,38 +598,69 @@ if ($conf->main_checkbox_left_column) {
 	print $searchpicto;
 	print '</td>';
 }
-print '<td class="liste_titre">';
-print '<input type="text" class="flat maxwidth50" name="search_ref" value="'.dol_escape_htmltag($search_ref).'">';
-print '</td>';
-// Message type
-if (getDolGlobalInt('EMAILINGS_SUPPORT_ALSO_SMS')) {
-	print '<td class="liste_titre">';
-	print '<input type="text" class="flat maxwidth50" name="search_messtype" value="'.dol_escape_htmltag($search_messtype).'">';
-	print '</td>';
+// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $key => $val) {
+	if (empty($val['checked'])) {
+		continue;
+	}
+	// Extra fields
+	$regkey = array();
+	if (preg_match('/^ef\.(.+)$/', $key, $regkey)) {
+		$extrafieldsonlykey = $regkey[1];
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
+		$extrafieldsonlykey = '';
+		continue;
+	}
+	switch ($key) {
+		// Ref
+		case 'm.rowid':
+			print '<td class="liste_titre">';
+			print '<input type="text" class="flat maxwidth50" name="search_ref" value="'.dol_escape_htmltag($search_ref).'">';
+			print '</td>';
+			break;
+		// Message type
+		case 'm.messtype':
+			print '<td class="liste_titre">';
+			print '<input type="text" class="flat maxwidth50" name="search_messtype" value="'.dol_escape_htmltag($search_messtype).'">';
+			print '</td>';
+			break;
+		// Title
+		case 'm.titre':
+			print '<td class="liste_titre">';
+			print '<input type="text" class="flat maxwidth100 maxwidth50onsmartphone" name="search_title" value="'.dol_escape_htmltag($search_title).'">';
+			print '</td>';
+			break;
+		// Subject
+		case 'm.sujet':
+			print '<td class="liste_titre">';
+			print '<input type="text" class="flat maxwidth100 maxwidth50onsmartphone" name="search_subject" value="'.dol_escape_htmltag($search_subject).'">';
+			print '</td>';
+			break;
+		// Creation date
+		case 'm.date_creation':
+			print '<td class="liste_titre">&nbsp;</td>';
+			break;
+		// Project
+		case 'pr.title':
+			print '<td class="liste_titre">';
+			print '<input type="text" class="flat maxwidth100 maxwidth50onsmartphone" name="search_project" value="'.dol_escape_htmltag($search_project).'">';
+			print '</td>';
+			break;
+		// Nb of email
+		case 'm.nbemail':
+			print '<td class="liste_titre">&nbsp;</td>';
+			break;
+		// Last send
+		case 'm.date_envoi':
+			print '<td class="liste_titre">&nbsp;</td>';
+			break;
+		// Status
+		case 'm.statut':
+			print '<td class="liste_titre">&nbsp;</td>';
+			break;
+	}
 }
-// Title
-print '<td class="liste_titre">';
-print '<input type="text" class="flat maxwidth100 maxwidth50onsmartphone" name="search_title" value="'.dol_escape_htmltag($search_title).'">';
-print '</td>';
-// Subject
-print '<td class="liste_titre">';
-print '<input type="text" class="flat maxwidth100 maxwidth50onsmartphone" name="search_subject" value="'.dol_escape_htmltag($search_subject).'">';
-print '</td>';
-// Creation date
-print '<td class="liste_titre">&nbsp;</td>';
 
-// Project
-print '<td class="liste_titre">';
-print '<input type="text" class="flat maxwidth100 maxwidth50onsmartphone" name="search_project" value="'.dol_escape_htmltag($search_project).'">';
-print '</td>';
-
-if (!$filteremail) {
-	print '<td class="liste_titre">&nbsp;</td>';
-}
-print '<td class="liste_titre">&nbsp;</td>';
-print '<td class="liste_titre">&nbsp;</td>';
-// Extra fields
-include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
 // Fields from hook
 $parameters = array('arrayfields' => $arrayfields);
 $reshook = $hookmanager->executeHooks('printFieldListOption', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
@@ -618,47 +684,80 @@ if ($conf->main_checkbox_left_column) {
 	print getTitleFieldOfList(($mode != 'kanban' ? $selectedfields : ''), 0, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ')."\n";
 	$totalarray['nbfield']++;
 }
-print_liste_field_titre("Ref", $_SERVER["PHP_SELF"], "m.rowid", "", $param, "", $sortfield, $sortorder);
-$totalarray['nbfield']++;
-// Message type
-if (getDolGlobalInt('EMAILINGS_SUPPORT_ALSO_SMS')) {
-	print_liste_field_titre("Type", $_SERVER["PHP_SELF"], "m.messtype", "", $param, "", $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-print_liste_field_titre("Title", $_SERVER["PHP_SELF"], "m.titre", "", $param, "", $sortfield, $sortorder);
-$totalarray['nbfield']++;
-print_liste_field_titre("Subject", $_SERVER["PHP_SELF"], "m.sujet", "", $param, "", $sortfield, $sortorder);
-$totalarray['nbfield']++;
-print_liste_field_titre("DateCreation", $_SERVER["PHP_SELF"], "m.date_creation", "", $param, '', $sortfield, $sortorder, 'center ');
-$totalarray['nbfield']++;
-
-// Project
-print_liste_field_titre("Project", $_SERVER["PHP_SELF"], "project_label", "", $param, '', $sortfield, $sortorder);
-$totalarray['nbfield']++;
-
-if (!$filteremail) {
-	$title = $langs->trans("NbOfEMails");
-	if (getDolGlobalInt('EMAILINGS_SUPPORT_ALSO_SMS')) {
-		$title .= ' | '.$langs->trans("SMS");
+// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $key => $val) {
+	if (empty($val['checked'])) {
+		continue;
 	}
-	print_liste_field_titre($title, $_SERVER["PHP_SELF"], "m.nbemail", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
+	// Extra fields
+	$regkey = array();
+	if (preg_match('/^ef\.(.+)$/', $key, $regkey)) {
+		$extrafieldsonlykey = $regkey[1];
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
+		$extrafieldsonlykey = '';
+		continue;
+	}
+	switch ($key) {
+		// Ref
+		case 'm.rowid':
+			print_liste_field_titre("Ref", $_SERVER["PHP_SELF"], "m.rowid", "", $param, "", $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		// Message type
+		case 'm.messtype':
+			print_liste_field_titre("Type", $_SERVER["PHP_SELF"], "m.messtype", "", $param, "", $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		// Title
+		case 'm.titre':
+			print_liste_field_titre("Title", $_SERVER["PHP_SELF"], "m.titre", "", $param, "", $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		// Subject
+		case 'm.sujet':
+			print_liste_field_titre("Subject", $_SERVER["PHP_SELF"], "m.sujet", "", $param, "", $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		// Date creation
+		case 'm.date_creation':
+			print_liste_field_titre("DateCreation", $_SERVER["PHP_SELF"], "m.date_creation", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		// Project
+		case 'pr.title':
+			print_liste_field_titre("Project", $_SERVER["PHP_SELF"], "project_label", "", $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		// Nb of email
+		case 'm.nbemail':
+			$title = $langs->trans("NbOfEMails");
+			if (getDolGlobalInt('EMAILINGS_SUPPORT_ALSO_SMS')) {
+				$title .= ' | '.$langs->trans("SMS");
+			}
+			print_liste_field_titre($title, $_SERVER["PHP_SELF"], "m.nbemail", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		// Last send
+		case 'm.date_envoi':
+			if (!$filteremail) {
+				print_liste_field_titre("DateLastSend", $_SERVER["PHP_SELF"], "m.date_envoi", "", $param, '', $sortfield, $sortorder, 'center ');
+			} else {
+				print_liste_field_titre("DateSending", $_SERVER["PHP_SELF"], "mc.date_envoi", "", $param, '', $sortfield, $sortorder, 'center ');
+			}
+			$totalarray['nbfield']++;
+			break;
+		// Status
+		case 'm.statut':
+			print_liste_field_titre("Status", $_SERVER["PHP_SELF"], ($filteremail ? "mc.statut" : "m.statut"), "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+	}
 }
-if (!$filteremail) {
-	print_liste_field_titre("DateLastSend", $_SERVER["PHP_SELF"], "m.date_envoi", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-} else {
-	print_liste_field_titre("DateSending", $_SERVER["PHP_SELF"], "mc.date_envoi", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-// Extra fields
-include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
-// Hook fields
+
+// Fields from hook
 $parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder, 'totalarray' => &$totalarray);
 $reshook = $hookmanager->executeHooks('printFieldListTitle', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 print $hookmanager->resPrint;
-print_liste_field_titre("Status", $_SERVER["PHP_SELF"], ($filteremail ? "mc.statut" : "m.statut"), "", $param, '', $sortfield, $sortorder, 'center ');
-$totalarray['nbfield']++;
 // Action column
 if (!$conf->main_checkbox_left_column) {
 	print getTitleFieldOfList(($mode != 'kanban' ? $selectedfields : ''), 0, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ')."\n";
@@ -704,101 +803,127 @@ while ($i < $imaxinloop) {
 		}
 	}
 
-	// Ref
-	print '<td>';
-	print $object->getNomUrl(1);
-	print '</td>';
-	if (!$i) {
-		$totalarray['nbfield']++;
-	}
-
-	// Message type
-	if (getDolGlobalInt('EMAILINGS_SUPPORT_ALSO_SMS')) {
-		print '<td>';
-		print dol_escape_htmltag($obj->messtype);
-		print '</td>';
-		if (!$i) {
-			$totalarray['nbfield']++;
+	// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+	foreach ($arrayfields as $key => $val) {
+		if (empty($val['checked'])) {
+			continue;
+		}
+		// Extra fields
+		$regkey = array();
+		if (preg_match('/^ef\.(.+)$/', $key, $regkey)) {
+			$extrafieldsonlykey = $regkey[1];
+			include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_print_fields.tpl.php';
+			$extrafieldsonlykey = '';
+			continue;
+		}
+		switch ($key) {
+			// Ref
+			case 'm.rowid':
+				print '<td>';
+				print $object->getNomUrl(1);
+				print '</td>';
+				if (!$i) {
+					$totalarray['nbfield']++;
+				}
+				break;
+			// Message type
+			case 'm.messtype':
+				print '<td>';
+				print dol_escape_htmltag($obj->messtype);
+				print '</td>';
+				if (!$i) {
+					$totalarray['nbfield']++;
+				}
+				break;
+			// Title
+			case 'm.titre':
+				print '<td class="" title="'.dolPrintHTMLForAttribute($obj->title).'">';
+				print '<div class="twolinesmax-normallineheight minwidth200onall">';
+				$savref = $object->ref;
+				$object->ref = $obj->title;
+				print $object->getNomUrl(0);
+				$object->ref = $savref;
+				print '</div>';
+				print '</td>';
+				if (!$i) {
+					$totalarray['nbfield']++;
+				}
+				break;
+			// Topic
+			case 'm.sujet':
+				print '<td class="opacitymedium" title="'.dolPrintHTMLForAttribute($obj->subject).'">';
+				print '<div class="twolinesmax-normallineheight minwidth200onall">';
+				print dolPrintHTML($obj->subject);
+				print '</div>';
+				print '</td>';
+				if (!$i) {
+					$totalarray['nbfield']++;
+				}
+				break;
+			// Date creation
+			case 'm.date_creation':
+				print '<td class="center">';
+				print dol_print_date($db->jdate($obj->datec), 'day');
+				print '</td>';
+				if (!$i) {
+					$totalarray['nbfield']++;
+				}
+				break;
+			// Project
+			case 'pr.title':
+				print '<td class="nowraponall">';
+				print '<a href="/projet/card.php?id='.((int) $projectstatic->id).'">'.dol_escape_htmltag($projectstatic->title).'</a>';
+				print '</td>';
+				if (!$i) {
+					$totalarray['nbfield']++;
+				}
+				break;
+			// Nb of email
+			case 'm.nbemail':
+				print '<td class="center nowraponall">';
+				$nbemail = $obj->nbemail;
+				/*if ($obj->status != 3 && !empty($conf->global->MAILING_LIMIT_SENDBYWEB) && $conf->global->MAILING_LIMIT_SENDBYWEB < $nbemail)
+				{
+					$text=$langs->trans('LimitSendingEmailing',$conf->global->MAILING_LIMIT_SENDBYWEB);
+					print $form->textwithpicto($nbemail,$text,1,'warning');
+				}
+				else
+				{
+					print $nbemail;
+				}*/
+				print '<span class="badge badgeneutral">'.((int) $nbemail).'</span>';
+				print '</td>';
+				if (!$i) {
+					$totalarray['nbfield']++;
+				}
+				break;
+			// Last send
+			case 'm.date_envoi':
+				print '<td class="nowrap center">'.dol_print_date($db->jdate($obj->date_envoi), 'day').'</td>';
+				if (!$i) {
+					$totalarray['nbfield']++;
+				}
+				break;
+			// Status
+			case 'm.statut':
+				print '<td class="nowrap center">';
+				if ($filteremail) {
+					print $object::libStatutDest($obj->sendstatut, 2);
+				} else {
+					print $object->LibStatut($obj->status, 5);
+				}
+				print '</td>';
+				if (!$i) {
+					$totalarray['nbfield']++;
+				}
+				break;
 		}
 	}
 
-	// Title
-	print '<td class="" title="'.dolPrintHTMLForAttribute($obj->title).'">';
-	print '<div class="twolinesmax-normallineheight minwidth200onall">';
-	$savref = $object->ref;
-	$object->ref = $obj->title;
-	print $object->getNomUrl(0);
-	$object->ref = $savref;
-	print '</div>';
-	print '</td>';
-	if (!$i) {
-		$totalarray['nbfield']++;
-	}
-
-	// Topic
-	print '<td class="opacitymedium" title="'.dolPrintHTMLForAttribute($obj->subject).'">';
-	print '<div class="twolinesmax-normallineheight minwidth200onall">';
-	print dolPrintHTML($obj->subject);
-	print '</div>';
-	print '</td>';
-	if (!$i) {
-		$totalarray['nbfield']++;
-	}
-
-	// Date creation
-	print '<td class="center">';
-	print dol_print_date($db->jdate($obj->datec), 'day');
-	print '</td>';
-	if (!$i) {
-		$totalarray['nbfield']++;
-	}
-
-	// Project
-	print '<td class="nowraponall">';
-	print '<a href="/projet/card.php?id='.((int) $projectstatic->id).'">'.dol_escape_htmltag($projectstatic->title).'</a>';
-	print '</td>';
-	if (!$i) {
-		$totalarray['nbfield']++;
-	}
-
-	// Nb of email
-	if (!$filteremail) {
-		print '<td class="center nowraponall">';
-		$nbemail = $obj->nbemail;
-		/*if ($obj->status != 3 && !empty($conf->global->MAILING_LIMIT_SENDBYWEB) && $conf->global->MAILING_LIMIT_SENDBYWEB < $nbemail)
-		{
-			$text=$langs->trans('LimitSendingEmailing',$conf->global->MAILING_LIMIT_SENDBYWEB);
-			print $form->textwithpicto($nbemail,$text,1,'warning');
-		}
-		else
-		{
-			print $nbemail;
-		}*/
-		print '<span class="badge badgeneutral">'.((int) $nbemail).'</span>';
-		print '</td>';
-		if (!$i) {
-			$totalarray['nbfield']++;
-		}
-	}
-
-	// Last send
-	print '<td class="nowrap center">'.dol_print_date($db->jdate($obj->date_envoi), 'day').'</td>';
-	print '</td>';
-	if (!$i) {
-		$totalarray['nbfield']++;
-	}
-
-	// Status
-	print '<td class="nowrap center">';
-	if ($filteremail) {
-		print $object::libStatutDest($obj->sendstatut, 2);
-	} else {
-		print $object->LibStatut($obj->status, 5);
-	}
-	print '</td>';
-	if (!$i) {
-		$totalarray['nbfield']++;
-	}
+	// Fields from hook
+	$parameters = array('arrayfields' => $arrayfields, 'obj' => $obj, 'i' => $i, 'totalarray' => &$totalarray);
+	$reshook = $hookmanager->executeHooks('printFieldListValue', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
+	print $hookmanager->resPrint;
 
 	// Action column
 	if (!$conf->main_checkbox_left_column) {
