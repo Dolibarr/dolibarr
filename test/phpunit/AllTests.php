@@ -181,6 +181,8 @@ class AllTests
 		$suite->addTestSuite('ApiEndpointDiscoveryTest');
 		require_once dirname(__FILE__).'/ApiEndpointDiscoveryEquivalenceTest.php';
 		$suite->addTestSuite('ApiEndpointDiscoveryEquivalenceTest');
+		require_once dirname(__FILE__).'/AiLibTest.php';
+		$suite->addTestSuite('AiLibTest');
 		require_once dirname(__FILE__).'/AiMcpApiBridgeTest.php';
 		$suite->addTestSuite('AiMcpApiBridgeTest');
 		require_once dirname(__FILE__).'/AiMcpApiBridgeDocumentsTest.php';
@@ -507,6 +509,8 @@ class AllTests
 			$suite->addTestSuite('RestAPIInterventionTest');
 			require_once dirname(__FILE__).'/RestAPIExpenseReportTest.php';
 			$suite->addTestSuite('RestAPIExpenseReportTest');
+			require_once dirname(__FILE__).'/RestAPIHolidayTest.php';
+			$suite->addTestSuite('RestAPIHolidayTest');
 			require_once dirname(__FILE__).'/RestAPIAgendaEventsTest.php';
 			$suite->addTestSuite('RestAPIAgendaEventsTest');
 			require_once dirname(__FILE__).'/RestAPIContractTest.php';

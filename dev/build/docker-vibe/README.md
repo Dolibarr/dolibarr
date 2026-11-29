@@ -1,5 +1,42 @@
 # How to run an IA Agent into a container.
 
+## Windows users
+
+Use `vibes.ps1`, the Windows equivalent of `vibes.sh`. Otherwise skip this section.
+
+1. Install **Docker Desktop** (Linux containers) from https://www.docker.com/products/docker-desktop/ if not already installed. The script starts it when it is not running.
+2. From PowerShell, at the root of your project:
+````
+powershell -ExecutionPolicy Bypass -File dev\build\docker-vibe\vibes.ps1
+````
+
+The first launch builds the image and takes some time. The configuration of Vibe (including the `.env` file with
+your API keys, see below) is kept into `%USERPROFILE%\.vibe-docker`, mounted as `~/.vibe` into the container.
+
+The options `--no-yolo`, `--no-exit`, `--no-cache`, `--clean-images` and `--help` are available. The rest of this
+file describes `vibes.sh`.
+
+Differences with Linux:
+- To reach a service of Windows (MySQL or Apache of WAMP) from the container, use the host `host.docker.internal`
+  instead of `localhost`. The service must accept this connection (MySQL user rights, Apache access rules, firewall).
+- `gh` is optional: when it is installed and logged in on Windows, its token is passed to the container.
+- The documents produced by the agent are into `%USERPROFILE%\agents_documents`.
+- If the container stops with `Failed to block the outbound SMTP ports`, you can set `$env:DOCKER_ALLOW_SMTP=1`
+  before the launch. Emails can then really be sent from the container (by default, the block is there precisely to
+  prevent the agent from sending real emails from inside the container).
+
+### Create an alias for the launch command
+
+Add a function to your PowerShell profile (`$PROFILE`; the file is created if it does not exist, edit it with `notepad $PROFILE`):
+````
+function vibes { & '.\dev\build\docker-vibe\vibes.ps1' @args }
+````
+Once saved into `$PROFILE`, the function persists across restarts: it is loaded automatically by every new PowerShell
+session. It is lost only if it was typed directly into a console instead of being saved into the profile file.
+Open a new PowerShell window: running `vibes` from the root of the project now launches `vibes.ps1`, with the
+arguments passed through (`vibes --no-yolo`, `vibes --no-cache`, ...), the same way the alias
+`alias vibes='dev/build/docker-vibe/vibes.sh'` works on Linux (see above).
+
 ## Prepare AI api key
 With the payment mode of Mistral, the credential is stored into the OS system and not into the .vibe/.env directory so is not available into another docker container.
 So you must first get it from your OS system keystore with:
