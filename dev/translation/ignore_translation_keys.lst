@@ -434,7 +434,6 @@ LdapUacf_
 Level
 Lifetime
 LinkedElementsInvalidDeleted
-LinkedToAConcialitedTransaction
 ListTicketsLinkToContract
 Load
 LocalTaxReport
@@ -514,7 +513,6 @@ NoAuthorityURLDefined
 NoCurrencyRateSelected
 NoEntriesToShow
 NoEstablishmentFound
-NoMail
 NoModuleFound
 NoReader
 NoRecordedUnpaidInvoices
@@ -592,7 +590,6 @@ Picto
 PlanStripe
 Poll
 Posts
-PredefinedInterventional
 PrevRangeToThisRange
 Print
 PrintUserConfDesc
@@ -706,7 +703,6 @@ ShowPosition
 ShowProductAttribute
 ShowProductFournisseurPrice
 ShowProductOrService
-ShowProposal
 ShowRecruitmentCandidature
 ShowRecruitmentJobPosition
 ShowSearchFields
