@@ -184,6 +184,8 @@ class JsonResponse
 			}
 			unset($_SESSION['dol_events'][$style]);
 		}
+		// Option set by setEventMessages() for the popup of messages, not used here, so we clear it to not apply it to next messages
+		unset($_SESSION['dol_events_closeonlybybutton']);
 	}
 
 	/**
