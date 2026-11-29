@@ -247,7 +247,6 @@ class WorkflowManagerTest extends CommonClassTest
 		$proposal->note_private = 'Private note';
 		$this->assertGreaterThan(0, $proposal->create($user), $proposal->errorsToString());
 		$this->assertGreaterThan(0, $proposal->valid($user), $proposal->errorsToString());
-		$this->assertGreaterThan(0, $proposal->cloture($user, SupplierProposal::STATUS_SIGNED, 'Private note'), $proposal->errorsToString());
 
 		$order = new CommandeFournisseur($db);
 		$order->socid = $socId;
@@ -255,9 +254,22 @@ class WorkflowManagerTest extends CommonClassTest
 		$this->assertGreaterThan(0, $order->add_object_linked('supplier_proposal', $proposal->id), $order->errorsToString());
 
 		$trigger = new InterfaceWorkflowManager($db);
-		$this->assertSame(0, $trigger->runTrigger('ORDER_SUPPLIER_SUBMIT', $order, $user, $langs, $conf), $trigger->errorsToString());
-
 		$result = new SupplierProposal($db);
+
+		$this->assertSame(0, $trigger->runTrigger('ORDER_SUPPLIER_SUBMIT', $order, $user, $langs, $conf));
+		$this->assertGreaterThan(0, $result->fetch($proposal->id), $result->errorsToString());
+		$this->assertEquals(SupplierProposal::STATUS_VALIDATED, $result->status);
+		$this->assertSame('Private note', $result->note_private);
+
+		$this->assertGreaterThan(0, $proposal->cloture($user, SupplierProposal::STATUS_SIGNED, 'Private note'), $proposal->errorsToString());
+		$conf->global->$key = 0;
+		$this->assertSame(0, $trigger->runTrigger('ORDER_SUPPLIER_SUBMIT', $order, $user, $langs, $conf));
+		$this->assertGreaterThan(0, $result->fetch($proposal->id), $result->errorsToString());
+		$this->assertEquals(SupplierProposal::STATUS_SIGNED, $result->status);
+		$this->assertSame('Private note', $result->note_private);
+
+		$conf->global->$key = 1;
+		$this->assertSame(0, $trigger->runTrigger('ORDER_SUPPLIER_SUBMIT', $order, $user, $langs, $conf));
 		$this->assertGreaterThan(0, $result->fetch($proposal->id), $result->errorsToString());
 		$this->assertEquals(SupplierProposal::STATUS_CLOSE, $result->status);
 		$this->assertSame('Private note', $result->note_private);
