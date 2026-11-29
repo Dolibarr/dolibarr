@@ -7,6 +7,44 @@ to test pages in a browser and take screenshots, and the same protections (no em
 of the common parts. The files `open-on-host`, `xdg-open-shim`, `smtpblock.sh`, `sendmail-stub` and `bashrc-prompt` are shared with docker-vibe: they are
 taken from the directory `dev/build/docker-vibe` when the image is built.
 
+## Windows users
+
+Use `claudes.ps1`, the Windows equivalent of `claudes.sh`. Otherwise skip this section.
+
+1. Install **Docker Desktop** (Linux containers) from https://www.docker.com/products/docker-desktop/ if not already installed. The script starts it when it is not running.
+2. From PowerShell, at the root of your project:
+````
+powershell -ExecutionPolicy Bypass -File dev\build\docker-claude\claudes.ps1
+````
+
+The first launch builds the image and takes some time. At the first launch, log in to Claude (copy the login URL into
+your browser if it does not open). The login is then kept into `%USERPROFILE%\.claude-docker`.
+
+The options `--yolo`, `--no-exit`, `--rc`, `--no-cache`, `--clean-images` and `--help` are available (`--yolo`, `--no-exit` and `--rc`
+are passed through to the same `docker-entrypoint.sh` as on Linux; the others are handled by `claudes.ps1` itself).
+
+Differences with Linux:
+- To reach a service of Windows (MySQL or Apache of WAMP) from the container, use the host `host.docker.internal`
+  instead of `localhost`. The service must accept this connection (MySQL user rights, Apache access rules, firewall).
+- The settings, memory and MCP servers of the Claude Code of Windows are not shared with the container.
+- `gh` is optional: when it is installed and logged in on Windows, its token is passed to the container.
+- The documents produced by the agent are into `%USERPROFILE%\agents_documents`.
+- If the container stops with `Failed to block the outbound SMTP ports`, you can set `$env:DOCKER_ALLOW_SMTP=1`
+  before the launch. Emails can then really be sent from the container (by default, the block is there precisely to
+  prevent the agent from sending real emails from inside the container).
+
+### Create an alias for the launch command
+
+Add a function to your PowerShell profile (`$PROFILE`; the file is created if it does not exist, edit it with `notepad $PROFILE`):
+````
+function claudes { & '.\dev\build\docker-claude\claudes.ps1' @args }
+````
+Once saved into `$PROFILE`, the function persists across restarts: it is loaded automatically by every new PowerShell
+session. It is lost only if it was typed directly into a console instead of being saved into the profile file.
+Open a new PowerShell window: running `claudes` from the root of the project now launches `claudes.ps1`, with the
+arguments passed through (`claudes --continue`, `claudes --no-cache`, ...), the same way the alias `alias
+claudes='dev/build/docker-claude/claudes.sh'` works on Linux (see below).
+
 ## Prepare AI api key
 
 The configuration directory `~/.claude` of the host is mounted at the same path into the container, so the container uses
