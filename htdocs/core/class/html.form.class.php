@@ -3158,9 +3158,12 @@ class Form
 		}
 		if (getDolGlobalString('USER_HIDE_INACTIVE_IN_COMBOBOX') || $notdisabled) {
 			$sql .= " AND (u.statut <> 0";
-			$selectedids = array_filter(array_map('intval', (array) $selected), function ($v) {
-				return $v > 0;
-			});
+			$selectedids = array();
+			foreach ((array) $selected as $tmpselectedid) {
+				if ((int) $tmpselectedid > 0) {
+					$selectedids[] = (int) $tmpselectedid;
+				}
+			}
 			if (!empty($selectedids)) {
 				$sql .= " OR u.rowid IN (".$this->db->sanitize(implode(',', $selectedids)).")";	// We must always keep the selected users to avoid to loose it/them when updating
 			}
