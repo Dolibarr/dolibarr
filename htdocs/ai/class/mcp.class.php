@@ -2,6 +2,7 @@
 /* Copyright (C) 2026   Laurent Destailleur     <eldy@users.sourceforge.net>
  * Copyright (C) 2026	Nick Fragoulis
  * Copyright (C) 2026	MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026	Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -544,6 +545,26 @@ class McpHandler
 	}
 
 	/**
+	 * Tell whether a tool exists in this tool context but the acting user lacks a right it declares.
+	 *
+	 * @param string $toolName Tool name.
+	 * @return bool
+	 */
+	public function isToolDeniedByRights(string $toolName): bool
+	{
+		if (!isset($this->toolsByName[$toolName]) || $this->isSystemTool($this->toolsByName[$toolName])) {
+			return false;
+		}
+		$allowed = $this->getAllowedToolsList();
+		if (!empty($allowed) && !in_array($toolName, $allowed, true)) {
+			return false;
+		}
+		$missingRight = $this->checkToolRights($this->toolsByName[$toolName], $toolName);
+
+		return $missingRight !== '' && $missingRight !== 'undeclared';
+	}
+
+	/**
 	 * Check the rights a tool declared for the acting user.
 	 *
 	 * @param McpTool $tool     Tool instance.
@@ -692,6 +713,11 @@ class McpHandler
 				);
 				return array('error' => "Tool '" . $toolName . "' is not available in this tool context.");
 			}
+		} elseif ($this->toolcontext === self::CTX_MCP_SERVER) {
+			// The system tools are the answer channels of the chat of Dolibarr. They are not
+			// listed to an MCP client, so they are not run for it either.
+			dol_syslog("[McpHandler] Blocked execution of system tool '$toolName' in tool context '{$this->toolcontext}'.", LOG_WARNING);
+			return array('error' => "Tool '" . $toolName . "' is not available in this tool context.");
 		}
 
 		// execute
