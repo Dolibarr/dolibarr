@@ -1,7 +1,7 @@
 <?php
-/* Copyright (C) 2017		Laurent Destailleur <eldy@users.sourceforge.net>
+/* Copyright (C) 2017  Laurent Destailleur <eldy@users.sourceforge.net>
  * Copyright (C) 2024-2025  Frédéric France     <frederic.france@free.fr>
- * Copyright (C) 2024-2025	MDW					<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2024-2025	MDW				<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2026       Nick Fragoulis
  *
  * This program is free software; you can redistribute it and/or modify
@@ -3089,6 +3089,7 @@ class EmailCollector extends CommonObject
 										'expedition' => array('table' => 'expedition',
 											'fields' => array('ref'),
 											'class' => 'expedition/class/expedition.class.php',
+											'dir' => 'expedition/sending',
 											'object' => 'Expedition'),
 										'contract' => array('table' => 'contrat',
 											'fields' => array('ref'),
