@@ -334,16 +334,18 @@ class pdf_sepamandate extends ModeleBankAccountDoc
 				$pdf->SetXY(80, $posY);
 				$pdf->MultiCell($this->page_largeur - $this->marge_gauche - $this->marge_droite, 3, $sepaname, 0, 'L');
 
-				$sepavatid = '__________________________________________________';
-				if (!is_null($thirdparty->idprof1) && !empty($thirdparty->idprof1)) {
-					$sepavatid = (string) $thirdparty->idprof1;
+				if (empty($thirdparty->particulier)) {
+					$sepavatid = '__________________________________________________';
+					if (!is_null($thirdparty->idprof1) && !empty($thirdparty->idprof1)) {
+						$sepavatid = (string) $thirdparty->idprof1;
+					}
+					$posY = $pdf->GetY();
+					$posY += 1;
+					$pdf->SetXY($this->marge_gauche, $posY);
+					$pdf->MultiCell($this->page_largeur - $this->marge_gauche - $this->marge_droite, 3, $outputlangs->transnoentitiesnoconv('ProfId1'.$thirdparty->country_code).' : ', 0, 'L');
+					$pdf->SetXY(80, $posY);
+					$pdf->MultiCell($this->page_largeur - $this->marge_gauche - $this->marge_droite, 3, $sepavatid, 0, 'L');
 				}
-				$posY = $pdf->GetY();
-				$posY += 1;
-				$pdf->SetXY($this->marge_gauche, $posY);
-				$pdf->MultiCell($this->page_largeur - $this->marge_gauche - $this->marge_droite, 3, $outputlangs->transnoentitiesnoconv('ProfId1'.$thirdparty->country_code).' * : ', 0, 'L');
-				$pdf->SetXY(80, $posY);
-				$pdf->MultiCell($this->page_largeur - $this->marge_gauche - $this->marge_droite, 3, $sepavatid, 0, 'L');
 
 				$address = '__________________________________________________';
 				if (!empty($object->owner_address)) {
