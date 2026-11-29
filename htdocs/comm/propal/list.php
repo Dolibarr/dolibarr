@@ -235,40 +235,40 @@ if (empty($user->socid)) {
 $checkedtypetiers = 0;
 $arrayfields = array(
 	'p.rowid' => array('label' => "TechnicalID", 'checked' => (getDolGlobalInt('MAIN_SHOW_TECHNICAL_ID') ? '1' : '-1'), 'enabled' => '1', 'position' => 1),
-	'p.ref' => array('label' => "Ref", 'checked' => '1'),
-	'p.ref_client' => array('label' => "RefCustomer", 'checked' => '-1'),
-	'pr.ref' => array('label' => "ProjectRef", 'checked' => '1', 'enabled' => (isModEnabled('project') ? '1' : '0')),
-	'pr.title' => array('label' => "ProjectLabel", 'checked' => '0', 'enabled' => (isModEnabled('project') ? '1' : '0')),
-	's.nom' => array('label' => "ThirdParty", 'checked' => '1'),
-	's.name_alias' => array('label' => "AliasNameShort", 'checked' => '-1'),
-	's.town' => array('label' => "Town", 'checked' => '-1'),
-	's.zip' => array('label' => "Zip", 'checked' => '-1'),
-	'state.nom' => array('label' => "StateShort", 'checked' => '0'),
-	'country.code_iso' => array('label' => "Country", 'checked' => '0'),
-	'typent.code' => array('label' => "ThirdPartyType", 'checked' => (string) $checkedtypetiers),
-	'p.date' => array('label' => "DatePropal", 'checked' => '1'),
-	'p.fin_validite' => array('label' => "DateEnd", 'checked' => '1'),
-	'p.date_livraison' => array('label' => "DeliveryDate", 'checked' => '0'),
-	'p.date_signature' => array('label' => "DateSigning", 'checked' => '0'),
-	'ava.rowid' => array('label' => "AvailabilityPeriod", 'checked' => '0'),
-	'p.fk_shipping_method' => array('label' => "SendingMethod", 'checked' => '0', 'enabled' => (string) (int) isModEnabled("shipping")),
-	'p.fk_input_reason' => array('label' => "Origin", 'checked' => '0', 'enabled' => '1'),
-	'p.fk_cond_reglement' => array('label' => "PaymentConditionsShort", 'checked' => '0'),
-	'p.fk_mode_reglement' => array('label' => "PaymentMode", 'checked' => '0'),
-	'p.total_ht' => array('label' => "AmountHT", 'checked' => '1'),
-	'p.total_tva' => array('label' => "AmountVAT", 'checked' => '0'),
-	'p.total_ttc' => array('label' => "AmountTTC", 'checked' => '0'),
-	'p.total_ht_invoiced' => array('label' => "AmountInvoicedHT", 'checked' => '0', 'enabled' => getDolGlobalString('PROPOSAL_SHOW_INVOICED_AMOUNT')),
-	'p.total_invoiced' => array('label' => "AmountInvoicedTTC", 'checked' => '0', 'enabled' => getDolGlobalString('PROPOSAL_SHOW_INVOICED_AMOUNT')),
-	'p.multicurrency_code' => array('label' => 'Currency', 'checked' => '0', 'enabled' => (!isModEnabled("multicurrency") ? '0' : '1')),
-	'p.multicurrency_tx' => array('label' => 'CurrencyRate', 'checked' => '0', 'enabled' => (!isModEnabled("multicurrency") ? '0' : '1')),
-	'p.multicurrency_total_ht' => array('label' => 'MulticurrencyAmountHT', 'checked' => '0', 'enabled' => (!isModEnabled("multicurrency") ? '0' : '1')),
-	'p.multicurrency_total_tva' => array('label' => 'MulticurrencyAmountVAT', 'checked' => '0', 'enabled' => (!isModEnabled("multicurrency") ? '0' : '1')),
-	'p.multicurrency_total_ttc' => array('label' => 'MulticurrencyAmountTTC', 'checked' => '0', 'enabled' => (!isModEnabled("multicurrency") ? '0' : '1')),
-	'p.multicurrency_total_ht_invoiced' => array('label' => 'MulticurrencyAmountInvoicedHT', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("multicurrency") && getDolGlobalString('PROPOSAL_SHOW_INVOICED_AMOUNT'))),
-	'p.multicurrency_total_invoiced' => array('label' => 'MulticurrencyAmountInvoicedTTC', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("multicurrency") && getDolGlobalString('PROPOSAL_SHOW_INVOICED_AMOUNT'))),
-	'u.login' => array('label' => "Author", 'checked' => '1', 'position' => 10),
-	'sale_representative' => array('label' => "SaleRepresentativesOfThirdParty", 'checked' => '-1'),
+	'p.ref' => array('label' => "Ref", 'checked' => '1', 'position' => 2),
+	'p.ref_client' => array('label' => "RefCustomer", 'checked' => '-1', 'position' => 3),
+	'pr.ref' => array('label' => "ProjectRef", 'checked' => '1', 'enabled' => (isModEnabled('project') ? '1' : '0'), 'position' => 4),
+	'pr.title' => array('label' => "ProjectLabel", 'checked' => '0', 'enabled' => (isModEnabled('project') ? '1' : '0'), 'position' => 5),
+	's.nom' => array('label' => "ThirdParty", 'checked' => '1', 'position' => 6),
+	's.name_alias' => array('label' => "AliasNameShort", 'checked' => '-1', 'position' => 7),
+	's.town' => array('label' => "Town", 'checked' => '-1', 'position' => 8),
+	's.zip' => array('label' => "Zip", 'checked' => '-1', 'position' => 9),
+	'state.nom' => array('label' => "StateShort", 'checked' => '0', 'position' => 10),
+	'country.code_iso' => array('label' => "Country", 'checked' => '0', 'position' => 11),
+	'typent.code' => array('label' => "ThirdPartyType", 'checked' => (string) $checkedtypetiers, 'position' => 12),
+	'p.date' => array('label' => "DatePropal", 'checked' => '1', 'position' => 13),
+	'p.fin_validite' => array('label' => "DateEnd", 'checked' => '1', 'position' => 14),
+	'p.date_livraison' => array('label' => "DeliveryDate", 'checked' => '0', 'position' => 15),
+	'p.date_signature' => array('label' => "DateSigning", 'checked' => '0', 'position' => 16),
+	'ava.rowid' => array('label' => "AvailabilityPeriod", 'checked' => '0', 'position' => 17),
+	'p.fk_shipping_method' => array('label' => "SendingMethod", 'checked' => '0', 'enabled' => (string) (int) isModEnabled("shipping"), 'position' => 18),
+	'p.fk_input_reason' => array('label' => "Origin", 'checked' => '0', 'enabled' => '1', 'position' => 19),
+	'p.fk_cond_reglement' => array('label' => "PaymentConditionsShort", 'checked' => '0', 'position' => 20),
+	'p.fk_mode_reglement' => array('label' => "PaymentMode", 'checked' => '0', 'position' => 21),
+	'p.total_ht' => array('label' => "AmountHT", 'checked' => '1', 'position' => 22),
+	'p.total_tva' => array('label' => "AmountVAT", 'checked' => '0', 'position' => 23),
+	'p.total_ttc' => array('label' => "AmountTTC", 'checked' => '0', 'position' => 24),
+	'p.total_ht_invoiced' => array('label' => "AmountInvoicedHT", 'checked' => '0', 'enabled' => getDolGlobalString('PROPOSAL_SHOW_INVOICED_AMOUNT'), 'position' => 25),
+	'p.total_invoiced' => array('label' => "AmountInvoicedTTC", 'checked' => '0', 'enabled' => getDolGlobalString('PROPOSAL_SHOW_INVOICED_AMOUNT'), 'position' => 26),
+	'p.multicurrency_code' => array('label' => 'Currency', 'checked' => '0', 'enabled' => (!isModEnabled("multicurrency") ? '0' : '1'), 'position' => 27),
+	'p.multicurrency_tx' => array('label' => 'CurrencyRate', 'checked' => '0', 'enabled' => (!isModEnabled("multicurrency") ? '0' : '1'), 'position' => 28),
+	'p.multicurrency_total_ht' => array('label' => 'MulticurrencyAmountHT', 'checked' => '0', 'enabled' => (!isModEnabled("multicurrency") ? '0' : '1'), 'position' => 29),
+	'p.multicurrency_total_tva' => array('label' => 'MulticurrencyAmountVAT', 'checked' => '0', 'enabled' => (!isModEnabled("multicurrency") ? '0' : '1'), 'position' => 30),
+	'p.multicurrency_total_ttc' => array('label' => 'MulticurrencyAmountTTC', 'checked' => '0', 'enabled' => (!isModEnabled("multicurrency") ? '0' : '1'), 'position' => 31),
+	'p.multicurrency_total_ht_invoiced' => array('label' => 'MulticurrencyAmountInvoicedHT', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("multicurrency") && getDolGlobalString('PROPOSAL_SHOW_INVOICED_AMOUNT')), 'position' => 32),
+	'p.multicurrency_total_invoiced' => array('label' => 'MulticurrencyAmountInvoicedTTC', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("multicurrency") && getDolGlobalString('PROPOSAL_SHOW_INVOICED_AMOUNT')), 'position' => 33),
+	'u.login' => array('label' => "Author", 'checked' => '1', 'position' => 34),
+	'sale_representative' => array('label' => "SaleRepresentativesOfThirdParty", 'checked' => '-1', 'position' => 35),
 	'total_pa' => array('label' => (getDolGlobalString('MARGIN_TYPE') == '1' ? 'BuyingPrice' : 'CostPrice'), 'checked' => '0', 'position' => 300, 'enabled' => (!isModEnabled('margin') || !$user->hasRight('margins', 'liretous') ? '0' : '1')),
 	'total_margin' => array('label' => 'Margin', 'checked' => '0', 'position' => 301, 'enabled' => (!isModEnabled('margin') || !$user->hasRight('margins', 'liretous') ? '0' : '1')),
 	'total_margin_rate' => array('label' => 'MarginRate', 'checked' => '0', 'position' => 302, 'enabled' => (!isModEnabled('margin') || !$user->hasRight('margins', 'liretous') || !getDolGlobalString('DISPLAY_MARGIN_RATES') ? '0' : '1')),
@@ -321,6 +321,11 @@ include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_array_fields.tpl.php';
 // Add hook to complete $arrayfields
 $parameters = array('arrayfields' => &$arrayfields);
 $reshook = $hookmanager->executeHooks('completeArrayFields', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
+
+// Change position of fields in arrayfield and object
+include DOL_DOCUMENT_ROOT.'/core/tpl/arrayfield_object_position_fields.tpl.php';
+
+$arrayfields = dol_sort_array($arrayfields, 'position');
 
 // Permissions
 $permissiontoread = $user->hasRight('propal', 'lire');
@@ -1338,7 +1343,7 @@ if (!empty($moreforfilter)) {
 }
 
 $varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
-$selectedfields = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column); // This also change content of $arrayfields
+$selectedfields = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column, 1); // This also change content of $arrayfields
 $selectedfields .= (count($arrayofmassactions) ? $form->showCheckAddButtons('checkforselect', 1) : '');
 
 print '<div class="div-table-responsive">';
