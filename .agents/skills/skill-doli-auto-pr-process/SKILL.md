@@ -23,7 +23,7 @@ and uses `skill-doli-code-review` for the code review.
 - Never publish the details of an unfixed security vulnerability in a public comment: warn the
   user and suggest the private channel (GitHub Security Advisory) instead.
 - Never merge, approve, close or label a PR in this loop, unless the user explicitly asks for it
-  (choosing **m) Merge** or **d) Close** is such an explicit request).
+  (choosing **m) Merge**, **d) Close** or **p) Postpone** is such an explicit request).
 - Remember the PR already proposed during the session (processed or skipped) so they are never
   proposed twice.
 - To filter JSON output, write the Python filter into a temporary script file in the scratchpad
@@ -34,14 +34,19 @@ and uses `skill-doli-code-review` for the code review.
 
 1. Get the current branch: `git branch --show-current` (e.g. `develop` or `22.0`). Remember it
    to come back to it after each PR.
+   If the branch is `develop`, check whether it is in **feature freeze** (value `1`, NEW and QUAL PRs
+   are then refused by the CI): `gh api repos/Dolibarr/dolibarr/actions/variables/DEVELOP_FEATURE_FREEZE --jq .value`
 2. List the open PRs targeting this branch, most recent first, draft PRs excluded. By default, PRs
-   with the label `PR defered - Not priority` are excluded too (include them only if the user asks):
+   with the label `PR defered - Not priority` are excluded too (include them only if the user asks).
+   During a feature freeze of `develop`, PRs with the label `PR postponed` are excluded too:
 
    ```bash
    gh pr list -R Dolibarr/dolibarr --base BRANCH --state open --limit 200 \
      --json number,title,author,url,isDraft,createdAt,labels \
      --jq '[.[] | select(.isDraft | not) | select([.labels[].name] | index("PR defered - Not priority") | not)] | sort_by(.createdAt) | reverse | .[] | "#\(.number) \(.author.login) - \(.title) \(.url)"'
    ```
+
+   (during a feature freeze, add `| select([.labels[].name] | index("PR postponed") | not)` to the filter)
 
 3. Take the most recent PR not yet proposed in this session. Display its number, title, author,
    **link**, its **mergeable status** (mergeable / not mergeable, from `mergeable` and
@@ -54,7 +59,7 @@ and uses `skill-doli-code-review` for the code review.
    then give the links as Markdown links, so they are clickable:
    - PR link, followed by the target branch of the PR in parentheses (`baseRefName`), e.g.
      `- PR : [https://github.com/Dolibarr/dolibarr/pull/N](https://github.com/Dolibarr/dolibarr/pull/N) (develop)`
-   - If the PR is mergeable and the CI is OK, also give the link to the diff of the files, with the
+   - Always give the link to the diff of the files, whatever the mergeable and CI status, with the
      number of modified files in parentheses in its label (`changedFiles` of `gh pr view`), e.g.
      `- Diff des fichiers (3) : [https://github.com/Dolibarr/dolibarr/pull/N/files](https://github.com/Dolibarr/dolibarr/pull/N/files)`
 
@@ -85,8 +90,13 @@ and uses `skill-doli-code-review` for the code review.
 
      Updating the branch pushes a new commit, so the whole CI, Travis included, runs again.
      Run the action **Update branch**, then display the same PR again with its choices.
+   - **p) Add the label "PR postponed"** → only proposed when `develop` is in feature freeze and the
+     PR is of type NEW or QUAL (title starting with `NEW` or `QUAL`, or the check `Check PR title,
+     description and branch` failing on the feature freeze). Run the action **Postpone**, then go
+     back to step 3 with the next PR. When proposed, explain in the message that the CI error comes
+     from the feature freeze.
 
-   When **m)**, **r)** or **b)** is not proposed, keep the same letters (a, n) so that a letter always
+   When **m)**, **r)**, **b)** or **p)** is not proposed, keep the same letters (a, n) so that a letter always
    means the same choice. There is no Stop choice: when the user asks to stop, go back to the
    initial branch if needed and give a short summary of the session (PRs processed and actions done).
 4. If **a)**, run the "Process a PR" procedure below. At its end, after the verdict, do not move
@@ -195,11 +205,21 @@ run the action **Update branch** (no confirmation).
 2. Add the label, publish the comment (file in the scratchpad directory), then close the PR:
 
    ```bash
-   gh pr edit N -R Dolibarr/dolibarr --add-label "PR not qualified for maintenance branch"
+   gh api -X POST repos/Dolibarr/dolibarr/issues/N/labels -f "labels[]=PR not qualified for maintenance branch"
    gh pr comment N -R Dolibarr/dolibarr --body-file FILE
    gh pr close N -R Dolibarr/dolibarr
    ```
 3. Report the result to the user, then go back to step 3 with the next PR.
+
+### Postpone (the choice p) is the confirmation)
+
+Add the label, without comment, so the PR is no longer proposed until the end of the feature freeze:
+
+```bash
+gh api -X POST repos/Dolibarr/dolibarr/issues/N/labels -f "labels[]=PR postponed"
+```
+
+Report the result to the user, then go back to step 3 with the next PR.
 
 ### Update branch (no confirmation)
 
