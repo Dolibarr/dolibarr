@@ -420,11 +420,13 @@ function dol_imageResizeOrCrop($file, $mode, $newWidth, $newHeight, $src_x = 0, 
 	dolChmod($imgTargetName);
 
 	// Free memory. This does not delete image.
-	if ($img) {
-		imagedestroy($img);
-	}
-	if ($imgTarget) {
-		imagedestroy($imgTarget);
+	if (PHP_VERSION_ID < 80000) {
+		if ($img) {
+			imagedestroy($img);	// No effect since PHP 8.0, deprecated since PHP 8.5 @phan-suppress-current-line PhanDeprecatedFunctionInternal
+		}
+		if ($imgTarget) {
+			imagedestroy($imgTarget);	// No effect since PHP 8.0, deprecated since PHP 8.5 @phan-suppress-current-line PhanDeprecatedFunctionInternal
+		}
 	}
 
 	clearstatcache(); // File was replaced by a modified one, so we clear file caches.
@@ -515,7 +517,9 @@ function correctExifImageOrientation($fileSource, $fileDest, $quality = 95)
 					}
 
 					// Free up memory (imagedestroy does not delete files):
-					@imagedestroy($img);
+					if (PHP_VERSION_ID < 80000) {
+						@imagedestroy($img);	// No effect since PHP 8.0, deprecated since PHP 8.5 @phan-suppress-current-line PhanDeprecatedFunctionInternal
+					}
 
 					return $image;
 				}
@@ -869,8 +873,10 @@ function vignette($file, $maxWidth = 160, $maxHeight = 120, $extName = '_small',
 	dolChmod($imgThumbName);
 
 	// Free memory. This does not delete image.
-	imagedestroy($img);
-	imagedestroy($imgThumb);
+	if (PHP_VERSION_ID < 80000) {
+		imagedestroy($img);	// No effect since PHP 8.0, deprecated since PHP 8.5 @phan-suppress-current-line PhanDeprecatedFunctionInternal
+		imagedestroy($imgThumb);	// No effect since PHP 8.0, deprecated since PHP 8.5 @phan-suppress-current-line PhanDeprecatedFunctionInternal
+	}
 
 	return $imgThumbName;
 }

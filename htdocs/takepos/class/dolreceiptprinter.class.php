@@ -779,7 +779,9 @@ class dolReceiptPrinter extends Printer
 
 		$p = xml_parser_create();
 		xml_parse_into_struct($p, $this->template, $vals, $index);
-		xml_parser_free($p);
+		if (PHP_VERSION_ID < 80000) {
+			xml_parser_free($p);	// No effect since PHP 8.0, deprecated since PHP 8.5 @phan-suppress-current-line PhanDeprecatedFunctionInternal
+		}
 
 		//print '<pre>'.print_r($index, true).'</pre>';
 		//print '<pre>'.print_r($vals, true).'</pre>';
