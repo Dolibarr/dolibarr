@@ -43,7 +43,15 @@ $myafm = preg_replace('/\D/', '', getDolGlobalString('MAIN_INFO_TVAINTRA')); // 
 $afm = preg_replace('/\D/', '', GETPOST('afm', 'alphanohtml')); // Get client Vat from request
 
 // Make call to check VAT for Greek client
-$result = checkVATGR($username, $password, $myafm, $afm);
+// The client is the bundled nusoap, which ships with Dolibarr and needs no PHP extension. The check is
+// still kept, on the bundled client rather than on ext-soap: an incomplete or damaged installation would
+// otherwise raise an Error that no handler here could turn into a message.
+if (!class_exists('nusoap_client')) {
+	dol_syslog("checkVatGr.php: the bundled nusoap client is not available", LOG_ERR);
+	$result = checkVATGRError(dol_string_nohtmltag($langs->transnoentitiesnoconv('ErrorServiceUnavailableTryLater')));
+} else {
+	$result = checkVATGR($username, $password, $myafm, $afm);
+}
 
 top_httphead('application/json');
 echo json_encode($result); // Encode the result as JSON and output
