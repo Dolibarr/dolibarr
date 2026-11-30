@@ -284,6 +284,16 @@ class FactureFournisseurTest extends CommonClassTest
 		$langs = $this->savlangs;
 		$db = $this->savdb;
 
+		require_once DOL_DOCUMENT_ROOT.'/multicurrency/class/multicurrency.class.php';
+		$savmodmulticurrency = $conf->modules['multicurrency'] ?? null;
+		$conf->modules['multicurrency'] = 'multicurrency';
+		if (!MultiCurrency::getIdFromCode($db, 'USD')) {
+			$currency = new MultiCurrency($db);
+			$currency->code = 'USD';
+			$currency->name = 'US Dollar';
+			$this->assertGreaterThan(0, $currency->create($user), 'MultiCurrency::create failed: '.implode(',', $currency->errors));
+		}
+
 		$rate = 1.0862009;
 		$unitpriceininvoicecurrency = 100.10;
 
@@ -317,5 +327,11 @@ class FactureFournisseurTest extends CommonClassTest
 		$invoice->fetch($invoice->id);
 		$this->assertEquals((float) price2num($invoice->total_ttc, 'MT'), (float) price2num($payment->amount, 'MT'), 'Payment amount in company currency differs from the invoice total');
 		$this->assertEquals(FactureFournisseur::STATUS_CLOSED, $invoice->status, 'Supplier invoice fully paid in its currency is not closed');
+
+		if ($savmodmulticurrency === null) {
+			unset($conf->modules['multicurrency']);
+		} else {
+			$conf->modules['multicurrency'] = $savmodmulticurrency;
+		}
 	}
 }
