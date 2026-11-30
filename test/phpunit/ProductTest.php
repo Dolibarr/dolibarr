@@ -347,12 +347,12 @@ class ProductTest extends CommonClassTest
 		$conf->global->MULTICOMPANY_PMP_PER_ENTITY_ENABLED = '';
 		$this->assertFalse(Product::isPMPPerEntity());
 		$this->assertEquals('p.pmp', Product::getSQLPMP('p', 'pa'));
-		$this->assertEquals('', Product::getSQLJoinPMP('p', 'pa'));
+		$this->assertEquals('', Product::getSQLJoinPMP($db, 'p', 'pa'));
 
 		$conf->global->MULTICOMPANY_PMP_PER_ENTITY_ENABLED = '1';
 		$this->assertTrue(Product::isPMPPerEntity());
 		$this->assertEquals('COALESCE(pa.pmp, p.pmp)', Product::getSQLPMP('p', 'pa'));
-		$this->assertEquals(' LEFT JOIN '.$db->prefix().'product_perentity as pa ON pa.fk_product = p.rowid AND pa.entity = 3', Product::getSQLJoinPMP('p', 'pa', 3));
+		$this->assertEquals(' LEFT JOIN '.$db->prefix().'product_perentity as pa ON pa.fk_product = p.rowid AND pa.entity = 3', Product::getSQLJoinPMP($db, 'p', 'pa', 3));
 
 		foreach ($saved as $key => $value) {
 			if ($value === null) {

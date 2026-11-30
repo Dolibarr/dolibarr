@@ -738,7 +738,7 @@ if ($action == 'create') {
 
 			// LEFT JOIN (not an inner join): a product with no llx_product_perentity row must
 			// still be listed in the warehouse content, falling back on the global p.pmp.
-			$sql .= Product::getSQLJoinPMP('p', 'pa', (int) $conf->entity);
+			$sql .= Product::getSQLJoinPMP($db, 'p', 'pa', (int) $conf->entity);
 			$parameters = array('context' => 'warehousecard');
 			$reshook = $hookmanager->executeHooks('printFieldListFrom', $parameters); // Note that $action and $object may have been modified by hook
 			if ($reshook > 0) {			//Note that $sql is replaced if reshook > 0

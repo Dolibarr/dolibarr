@@ -2097,19 +2097,20 @@ class Product extends CommonObject
 	/**
 	 * Return the LEFT JOIN on llx_product_perentity needed by getSQLPMP(), or '' without PMP per entity.
 	 *
+	 * @param	DoliDB	$dbs				Database handler
 	 * @param	string	$aliasproduct		Alias of table llx_product
 	 * @param	string	$aliasperentity		Alias of table llx_product_perentity
 	 * @param	int		$entity				Entity of the PMP (0 = current entity)
 	 * @return	string						SQL join, starting with a space, or ''
 	 */
-	public static function getSQLJoinPMP(string $aliasproduct = 'p', string $aliasperentity = 'pa', int $entity = 0): string
+	public static function getSQLJoinPMP(DoliDB $dbs, string $aliasproduct = 'p', string $aliasperentity = 'pa', int $entity = 0): string
 	{
-		global $conf, $db;
+		global $conf;
 
 		if (!self::isPMPPerEntity()) {
 			return '';
 		}
-		return " LEFT JOIN ".$db->prefix()."product_perentity as ".$aliasperentity." ON ".$aliasperentity.".fk_product = ".$aliasproduct.".rowid AND ".$aliasperentity.".entity = ".((int) ($entity > 0 ? $entity : $conf->entity));
+		return " LEFT JOIN ".$dbs->prefix()."product_perentity as ".$aliasperentity." ON ".$aliasperentity.".fk_product = ".$aliasproduct.".rowid AND ".$aliasperentity.".entity = ".((int) ($entity > 0 ? $entity : $conf->entity));
 	}
 
 	/**

@@ -730,7 +730,7 @@ class Entrepot extends CommonObject
 		$sql .= ", ".$this->db->prefix()."product as p";
 		// LEFT JOIN (not an inner join): a product with no llx_product_perentity row must still
 		// be counted in nb and valued using the global p.pmp.
-		$sql .= Product::getSQLJoinPMP('p', 'pa', (int) $conf->entity);
+		$sql .= Product::getSQLJoinPMP($this->db, 'p', 'pa', (int) $conf->entity);
 		$sql .= " WHERE ps.fk_entrepot = ".((int) $this->id);
 		$sql .= " AND ps.fk_product = p.rowid";
 		//print $sql;
