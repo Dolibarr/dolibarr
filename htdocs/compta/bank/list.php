@@ -681,14 +681,14 @@ $found = 0;
 $lastcurrencycode = '';
 $imaxinloop = ($limit ? min($num, $limit) : $num);
 
-foreach ($accounts as $key => $type) {
+foreach ($accounts as $accountid => $type) {
 	if ($i >= $limit) {
 		break;
 	}
 
 	$found++;
 
-	$result = $objecttmp->fetch($key);
+	$result = $objecttmp->fetch($accountid);
 
 	$solde = $objecttmp->solde(1);
 

@@ -2015,11 +2015,11 @@ while ($i < $imaxinloop) {
 			if (preg_match('/^p\.sellprice(\d+)$/', $key, $regkey)) {
 				// Multiprices (prices of all products of the page were loaded into $productpricescache before the loop)
 				print '<td class="right nowraponall">';
-				if ($product_static->status && $usercancreadprice && !empty($productpricescache[$obj->rowid]) && isset($productpricescache[$obj->rowid][$regkey[1]]['price_base_type'])) {
-					if ($productpricescache[$obj->rowid][$regkey[1]]['price_base_type'] == 'TTC') {
-						print '<span class="amount">'.price($productpricescache[$obj->rowid][$regkey[1]]['price_ttc']).' '.$langs->trans("TTC").'</span>';
+				if ($product_static->status && $usercancreadprice && !empty($productpricescache[$obj->rowid]) && isset($productpricescache[$obj->rowid][(int) $regkey[1]]['price_base_type'])) {
+					if ($productpricescache[$obj->rowid][(int) $regkey[1]]['price_base_type'] == 'TTC') {
+						print '<span class="amount">'.price($productpricescache[$obj->rowid][(int) $regkey[1]]['price_ttc']).' '.$langs->trans("TTC").'</span>';
 					} else {
-						print '<span class="amount">'.price($productpricescache[$obj->rowid][$regkey[1]]['price']).' '.$langs->trans("HT").'</span>';
+						print '<span class="amount">'.price($productpricescache[$obj->rowid][(int) $regkey[1]]['price']).' '.$langs->trans("HT").'</span>';
 					}
 				}
 				print '</td>';

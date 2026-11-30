@@ -695,8 +695,8 @@ foreach ($arrayfields as $key => $val) {
 				$excludefilter = $user->admin ? '' : 'u.rowid <> '.((int) $user->id);
 				$valideurobjects = $validator->listUsersForGroup($excludefilter, 1);
 				$valideurarray = array();
-				foreach ($valideurobjects as $val) {
-					$valideurarray[$val] = $val;
+				foreach ($valideurobjects as $valideurid) {
+					$valideurarray[$valideurid] = $valideurid;
 				}
 				print $form->select_dolusers($search_valideur, "search_valideur", 1, null, 0, $valideurarray, '', '0', 0, 0, $morefilter, 0, '', 'maxwidth125');
 				print '</td>';
@@ -712,10 +712,10 @@ foreach ($arrayfields as $key => $val) {
 			} else {
 				$typeleaves = $holidaystatic->getTypes(1, -1);
 				$arraytypeleaves = array();
-				foreach ($typeleaves as $key => $val) {
-					$labeltoshow = ($langs->trans($val['code']) != $val['code'] ? $langs->trans($val['code']) : $val['label']);
-					//$labeltoshow .= ($val['delay'] > 0 ? ' ('.$langs->trans("NoticePeriod").': '.$val['delay'].' '.$langs->trans("days").')':'');
-					$arraytypeleaves[$val['rowid']] = $labeltoshow;
+				foreach ($typeleaves as $typeleave) {
+					$labeltoshow = ($langs->trans($typeleave['code']) != $typeleave['code'] ? $langs->trans($typeleave['code']) : $typeleave['label']);
+					//$labeltoshow .= ($typeleave['delay'] > 0 ? ' ('.$langs->trans("NoticePeriod").': '.$typeleave['delay'].' '.$langs->trans("days").')':'');
+					$arraytypeleaves[$typeleave['rowid']] = $labeltoshow;
 				}
 				print $form->selectarray('search_type', $arraytypeleaves, $search_type, 1, 0, 0, '', 0, 0, 0, '', 'maxwidth100', 1);
 			}

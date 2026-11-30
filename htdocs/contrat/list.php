@@ -1656,18 +1656,18 @@ while ($i < $imaxinloop) {
 						} elseif ($nbofsalesrepresentative > 0) {
 							$userstatic = new User($db);
 							$j = 0;
-							foreach ($listsalesrepresentatives as $val) {
-								$userstatic->id = $val['id'];
-								$userstatic->lastname = $val['lastname'];
-								$userstatic->firstname = $val['firstname'];
-								$userstatic->email = $val['email'];
-								$userstatic->status = $val['statut'];
-								$userstatic->entity = $val['entity'];
-								$userstatic->photo = $val['photo'];
-								$userstatic->login = $val['login'];
-								$userstatic->phone = $val['phone'];
-								$userstatic->job = $val['job'];
-								$userstatic->gender = $val['gender'];
+							foreach ($listsalesrepresentatives as $salesrep) {
+								$userstatic->id = $salesrep['id'];
+								$userstatic->lastname = $salesrep['lastname'];
+								$userstatic->firstname = $salesrep['firstname'];
+								$userstatic->email = $salesrep['email'];
+								$userstatic->status = $salesrep['statut'];
+								$userstatic->entity = $salesrep['entity'];
+								$userstatic->photo = $salesrep['photo'];
+								$userstatic->login = $salesrep['login'];
+								$userstatic->phone = $salesrep['phone'];
+								$userstatic->job = $salesrep['job'];
+								$userstatic->gender = $salesrep['gender'];
 
 								//print '<div class="float">':
 								print ($nbofsalesrepresentative < 2) ? $userstatic->getNomUrl(-1, '', 0, 0, 12) : $userstatic->getNomUrl(-2);
