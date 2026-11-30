@@ -1518,9 +1518,10 @@ class Propal extends CommonObject
 	 *		@param		bool	$update_prices	[=false] Update prices if true
 	 *		@param		bool	$update_desc	[=false] Update description if true
 	 *		@param		?bool	$keep_ref_customer	Keep the customer reference. If null, MAIN_KEEP_REF_CUSTOMER_ON_CLONING decides.
+	 *		@param		?bool	$keep_demand_reason	Keep the source (demand reason). If null, it is kept unless PROPAL_DONT_KEEP_SOURCE_ON_CLONING is set.
 	 * 	 	@return		int						New id of clone
 	 */
-	public function createFromClone(User $user, $socid = 0, $forceentity = null, $update_prices = false, $update_desc = false, $keep_ref_customer = null)
+	public function createFromClone(User $user, $socid = 0, $forceentity = null, $update_prices = false, $update_desc = false, $keep_ref_customer = null, $keep_demand_reason = null)
 	{
 		global $conf, $hookmanager, $mysoc;
 
@@ -1658,6 +1659,14 @@ class Propal extends CommonObject
 		if (!($keep_ref_customer ?? getDolGlobalString('MAIN_KEEP_REF_CUSTOMER_ON_CLONING'))) {
 			$object->ref_client = '';
 			$object->ref_customer = '';
+		}
+		if ($keep_demand_reason === null) {
+			$keep_demand_reason = !getDolGlobalInt('PROPAL_DONT_KEEP_SOURCE_ON_CLONING');
+		}
+		if (!$keep_demand_reason) {
+			$object->demand_reason_id = 0;
+			$object->demand_reason_code = '';
+			$object->demand_reason = '';
 		}
 		if (getDolGlobalInt('MAIN_DONT_KEEP_NOTE_ON_CLONING') == 1) {
 			$object->note_private = '';
