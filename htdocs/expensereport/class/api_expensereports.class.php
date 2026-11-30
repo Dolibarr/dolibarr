@@ -1181,8 +1181,8 @@ class ExpenseReports extends DolibarrApi
 		}
 		$totalpayment = (float) price2num($totalpayment, 'MT');
 		$remaintopay = (float) price2num($this->expensereport->total_ttc - $this->expensereport->getSumPayments(), 'MT');
+		$multicurrency_remaintopay = (float) price2num($this->expensereport->multicurrency_total_ttc - $this->expensereport->getSumPayments(1), 'MT');
 		if ($this->expensereport->isInForeignCurrency()) {
-			$multicurrency_remaintopay = (float) price2num($this->expensereport->multicurrency_total_ttc - $this->expensereport->getSumPayments(1), 'MT');
 			if ($totalpayment > $multicurrency_remaintopay) {
 				throw new RestException(400, 'Payment higher than remainder to pay ('.$multicurrency_remaintopay.' '.$this->expensereport->multicurrency_code.')');
 			}
