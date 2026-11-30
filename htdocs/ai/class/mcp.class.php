@@ -2,6 +2,7 @@
 /* Copyright (C) 2026   Laurent Destailleur     <eldy@users.sourceforge.net>
  * Copyright (C) 2026	Nick Fragoulis
  * Copyright (C) 2026	MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026	Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -512,6 +513,58 @@ class McpHandler
 	}
 
 	/**
+	 * Check that the arguments a model sent have the scalar types of the tool schema.
+	 * A one-value list (["ACME"]) is unwrapped and an empty one removed. A 'string' may stand for a PHP array
+	 * (ToolApiBridge::docTypeToJson()), so only an integer, number or boolean refuses a longer list, and objects are kept.
+	 *
+	 * @param array<string,mixed> $args   Arguments sent by the model
+	 * @param array<string,mixed> $schema Input schema of the tool
+	 * @return array{args:array<string,mixed>,error:string} Arguments to run with, or the error to return
+	 */
+	public static function checkArgumentTypes(array $args, array $schema): array
+	{
+		foreach ((array) ($schema['properties'] ?? array()) as $name => $property) {
+			$type = is_array($property) ? ($property['type'] ?? '') : '';
+			if (!in_array($type, array('string', 'integer', 'number', 'boolean'), true) || !isset($args[$name]) || !is_array($args[$name])) {
+				continue;
+			}
+			$values = array_values($args[$name]);
+			if ($values !== $args[$name]) {
+				continue;	// An object ({"product_ref": ...}) is left to the tool
+			}
+			if (count($values) === 0) {
+				unset($args[$name]);
+			} elseif (count($values) === 1 && is_scalar($values[0])) {
+				$args[$name] = $values[0];
+			} elseif ($type !== 'string') {
+				return array('args' => $args, 'error' => "Argument '".$name."' must be a ".$type.", not a list or an object.");
+			}
+		}
+
+		return array('args' => $args, 'error' => '');
+	}
+
+	/**
+	 * Tell whether a tool exists in this tool context but the acting user lacks a right it declares.
+	 *
+	 * @param string $toolName Tool name.
+	 * @return bool
+	 */
+	public function isToolDeniedByRights(string $toolName): bool
+	{
+		if (!isset($this->toolsByName[$toolName]) || $this->isSystemTool($this->toolsByName[$toolName])) {
+			return false;
+		}
+		$allowed = $this->getAllowedToolsList();
+		if (!empty($allowed) && !in_array($toolName, $allowed, true)) {
+			return false;
+		}
+		$missingRight = $this->checkToolRights($this->toolsByName[$toolName], $toolName);
+
+		return $missingRight !== '' && $missingRight !== 'undeclared';
+	}
+
+	/**
 	 * Check the rights a tool declared for the acting user.
 	 *
 	 * @param McpTool $tool     Tool instance.
@@ -660,6 +713,11 @@ class McpHandler
 				);
 				return array('error' => "Tool '" . $toolName . "' is not available in this tool context.");
 			}
+		} elseif ($this->toolcontext === self::CTX_MCP_SERVER) {
+			// The system tools are the answer channels of the chat of Dolibarr. They are not
+			// listed to an MCP client, so they are not run for it either.
+			dol_syslog("[McpHandler] Blocked execution of system tool '$toolName' in tool context '{$this->toolcontext}'.", LOG_WARNING);
+			return array('error' => "Tool '" . $toolName . "' is not available in this tool context.");
 		}
 
 		// execute
@@ -670,6 +728,17 @@ class McpHandler
 				return array('error' => ($missingRight === 'undeclared')
 					? "Tool '".$toolName."' cannot run: it declares no required rights."
 					: "Permission denied: '".$toolName."' requires the right ".$missingRight.".");
+			}
+
+			foreach ($toolInstance->getDefinitions() as $def) {
+				if (($def['name'] ?? '') === $toolName) {
+					$checked = self::checkArgumentTypes($args, (array) ($def['inputSchema'] ?? $def['parameters'] ?? array()));
+					if ($checked['error'] !== '') {
+						return array('error' => $checked['error']);
+					}
+					$args = $checked['args'];
+					break;
+				}
 			}
 
 			// Writes do not execute on the first call: the caller gets a preview and
