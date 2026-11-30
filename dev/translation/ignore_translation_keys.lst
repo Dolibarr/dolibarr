@@ -96,26 +96,20 @@ AADE_WEBSERVICE_USER
 API
 Accept
 AccountancyErrorMismatchLetteringCode
-AccountingAccount
-AccountingCode
 AccountingJournalType
 ActionAC_
 ActionAC_ALL_
-AddSupplier
 Adherent
 AdherentNotLinkedToThirdParty
 AdvTgtUse
 Agents
 AllFilesDidAlreadyExist
-AlreadyInV7
 AmountOfReceptions
 AmountOfReceptionsByMonthHT
 AmountOfShipments
 AmountOfShipmentsByMonthHT
 AmountOfTickets
 AmountOfTicketsByMonthHT
-AmountOfinterventions
-AmountOfinterventionsByMonthHT
 AnObjectWithThisClassNameAlreadyExists
 AnnualByAccountDueDebtMode
 AnnualByAccountInputOutputMode
@@ -132,7 +126,6 @@ AvailabilityType
 BAN
 BI
 BOMs
-Back
 Bad value for email, email was not verified by Google
 Bad value for returned userinfo[aud]
 Bad value for returned userinfo[exp]. Token expired.
@@ -140,21 +133,16 @@ Bad value for returned userinfo[iss]
 BadNumberOfLinesMustHaveAtLeastOneLinePlusTitle
 BadParameterWhenCallingCreateOfBlockedLog
 BadPaymentMethod
-BadStatusOfObject
 BadValueForParameterClientOrSupplier
 BankColorizeMovementName
 Banque
 Barcode
 BarcodeDesc
 BarcodeStickersMask
-BatchInformationNotfound
 BillOfMaterialsLine
-BlockLogNeedAmountsValue
-BlockLogNeedElement
 BlockedLogAuthorityNeededToStoreYouFingerprintsInNonAlterableRemote
 BlockedLogAuthorityUrl
 BlockedLogSetup
-BookCalSystem
 Bookings
 BoxTitleLast
 BoxTitleLatest
@@ -165,7 +153,6 @@ CSS
 Cache
 CalcModeLT
 CalculatedFromProductsToConsume
-CancelReception
 Candidatures
 CardFichinter
 CardProduct
@@ -179,7 +166,6 @@ Child of
 ClassNotFound
 Clear
 ClickToDial
-Clients
 Clone
 CloneAffectation
 CloneChanges
@@ -202,8 +188,6 @@ ConfirmActionMyObject
 ConfirmActionTarget
 ConfirmCloneMyObject
 ConfirmCloneTask
-ConfirmCreateAdherent
-ConfirmDeleteAdherent
 ConfirmDeleteIndividual
 ConfirmDeleteReport
 ConfirmDeleteWebsiteAccount
@@ -244,11 +228,9 @@ DeleteAvailabilities
 DeleteCalendar
 DeleteConferenceOrBooth
 DeleteEvaluation
-DeleteInventory
 DeleteJob
 DeleteKnowledgeRecord
 DeleteLoan
-DeleteMyObject
 DeleteOldFiles
 DeletePosition
 DeleteReception
@@ -267,7 +249,6 @@ Dictionaries
 DictionaryEmpty
 DictionaryNameUpdated
 Directory
-DisabledByOptionADD_UNSPLASH_LOGIN_BACKGROUND
 Document
 Documentation
 Dolibarr
@@ -291,7 +272,6 @@ EmailcollectorFilter
 EmailingTargetSelector
 Empty
 End
-EnterAnIP
 EnterNameOfDictionnaryToDeleteDesc
 Entries
 ErrSCAAuthentication
@@ -299,17 +279,14 @@ Error sql
 ErrorADiscountThatHasBeenRemovedIsIncluded
 ErrorAccountancyCodeOnBankAccountNotDefined
 ErrorAccountancyCodeOnThirdPartyNotDefined
-ErrorBackToDraft
 ErrorBadEmail
 ErrorBadInvoice
 ErrorBadParameterCat
 ErrorBadParameterQty
 ErrorBadPhone
 ErrorBadSocialNetworkValue
-ErrorBadStatus
 ErrorBadValue
 ErrorBadValueForBatch
-ErrorBadValueForDate
 ErrorCanNotDeleteDir
 ErrorCantSplitAUsedDiscount
 ErrorChartOfAccountSystemNotSelected
@@ -325,7 +302,6 @@ ErrorEmptyNameDic
 ErrorFailToCreateZip
 ErrorFailToOpenFile
 ErrorFaildToOpenFile
-ErrorFailedToAddUserAsContact
 ErrorFailedToConnect
 ErrorFailedToCopyProposal
 ErrorFailedToDeleteFile
@@ -334,7 +310,6 @@ ErrorFailedToGetListOfNotificationsToSend
 ErrorFailedToLoadBankAccount
 ErrorFailedToLoadDiscount
 ErrorFailedToSetNewPassword
-ErrorFaviconMustBeASquaredImage
 ErrorFileNameInvalid
 ErrorImportOfChartLimitedToCurrentChart
 ErrorMAIN_ROUNDING_RULE_TOTCanMAIN_MAX_DECIMALS_TOT
@@ -362,7 +337,6 @@ ErrorTechnicalError
 ErrorThirdPartyIdIsMandatory
 ErrorTicketIsNotValid
 ErrorTitreAlreadyExists
-ErrorUpdatingUsersCP
 ErrorUserFetch
 ErrorValueMustBeInteger
 ErrorValueTooHigh
@@ -412,7 +386,6 @@ Filename
 FilteredFrom
 Flashy
 ForcedByGlobalSetup
-Form for public lead registration has not been enabled
 Free
 FreeLegalTextOnReceptions
 FrequencyPer_
@@ -470,8 +443,6 @@ LdapUacf_
 Level
 Lifetime
 LinkedElementsInvalidDeleted
-LinkedToAConcialitedTransaction
-ListOfAttendeesPerConference
 ListTicketsLinkToContract
 Load
 LocalTaxReport
@@ -552,10 +523,8 @@ NoAuthorityURLDefined
 NoCurrencyRateSelected
 NoEntriesToShow
 NoEstablishmentFound
-NoMail
 NoModuleFound
 NoOperations
-NoPasswordGenerationRuleConfigured
 NoReader
 NoRecordedUnpaidInvoices
 NoRecords
@@ -619,7 +588,6 @@ PaymentCondition
 PaymentConditionShort
 PaymentDonation
 PaymentHigherThanReminderToPaySupplier
-PaymentSalary
 PaymentSendToStripeTerminal
 PaymentType
 PaymentTypeShort
@@ -634,19 +602,14 @@ Picto
 PlanStripe
 Poll
 Posts
-PredefinedInterventional
 PrevRangeToThisRange
-PreviousFingerprint
 Print
 PrintDriver
 PrintModule
 PrintUserConfDesc
 PrinterId
 PrinterIdEmpty
-PrinterLocation
-PrinterNameEmpty
 PrinterParameterEmpty
-Printers
 Printing
 ProductCodeDesc
 ProductFournisseurPrice
@@ -758,7 +721,6 @@ ShowPosition
 ShowProductAttribute
 ShowProductFournisseurPrice
 ShowProductOrService
-ShowProposal
 ShowRecruitmentCandidature
 ShowRecruitmentJobPosition
 ShowSearchFields
@@ -810,7 +772,6 @@ Templates
 TestPrinterTemplate
 TestTemplateToPrinter
 Theme
-ThirdpartyHasNoDefaultBanAccount
 ThisIsInformationOnDocumentToSign
 ThisScreenAllowsYouToSignDocFrom
 TicketCategoryShort
@@ -820,7 +781,6 @@ TicketTypeShort
 TimeOnly
 Timezone
 ToGetBack
-ToPay
 Token
 Tooltip
 TooltipEditAndRevertStockMovement
@@ -847,8 +807,6 @@ UpdateUser
 UpgradeHasBeenUnlocked
 Url
 Use of API for currency update is disabled by option MULTICURRENCY_DISABLE_SYNC_CURRENCYLAYER
-UserRemovedFromGroup
-UserSetInGroup
 VCard
 Vacant
 ValidateAndSign
@@ -874,7 +832,6 @@ Widgets
 Windows
 WorkingBoard
 Workload
-WrongAmount
 XDebug
 XmlCorrupted
 Y
@@ -965,7 +922,6 @@ Don
 ECM
 EmptyMessageNotAllowedError
 ErrorInputRequired
-ErrorLDAPFunctionsAreDisabledOnThisPHP
 ErrorUpdating
 Extra
 FailedToConnectToSFTPAfterSSHAuthentication
@@ -1009,6 +965,7 @@ MYMODULE_MYPARAM10
 MYMODULE_MYPARAM11
 MYMODULE_MYPARAM12
 MYMODULE_MYPARAM13
+MYMODULE_MYPARAM14
 ManufacturingOrders
 MemberCreate
 MemberTypeCreate
@@ -1031,10 +988,6 @@ PDF/A-3b
 PartnershipSentByEMail
 PdfTitle
 ProcessingError
-PurchaseOrder
-PurchaseOrders
-ReceptionSentByEMail
-ReceptionValidated
 Recruited
 Ref. Product
 RefNewContract
@@ -1042,10 +995,8 @@ Stable
 Suggested
 TicketMessageMailSignatureText
 TicketSetupPage
-Tiers
 Timeline
 Transfer
-TryAnotherConnectionMode
 UndefinedKey
 UnknownType
 UpdateMember

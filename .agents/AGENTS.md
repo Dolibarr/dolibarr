@@ -1,6 +1,6 @@
 # AGENTS.md (English Version)
 
-AGENTS.md version: 2.0 (any modification of this file must increase this version number)
+AGENTS.md version: 2.2 (any modification of this file must increase this version number)
 
 ## Objective
 
@@ -150,7 +150,7 @@ Before writing any code, the agent **must**:
 | **Buttons** | `dolGetButtonAction($label, $text, $type)` | `<?php echo dolGetButtonAction('Save', '', 'default'); ?>` |
 | **Messages** | `setEventMessages($msg, $msgs)` | `setEventMessages('Saved successfully', array('Message 1', 'Message 2'))` |
 | **Formatted** | `yn($yesno)` | `<?php echo yn($obj->active); ?>` |
-| **Formatted** | `dolOutputDates($start, $end)` | `<?php echo dolOutputDates($date_start, $date_end); ?>` |
+| **Formatted** | `dolPrintDates($start, $end)` | `<?php echo dolPrintDates($date_start, $date_end); ?>` |
 
 ### When to Use
 
@@ -228,6 +228,7 @@ Before any modification, verify:
 
 You can find the URL of an online instance into file `htdocs/conf/conf.php` in parameter `$dolibarr_main_url_root`. 
 You can ignore and bypass the warning about HTTPS certificate. Ask the password if you need one without trying to get it from database.
+If the environment variables `DOL_CTI_ADMIN_PASSWORD` is defined, use it as password instead of asking it (never print the password value) and use `DOL_CTI_ADMIN_LOGIN` as login if defined, otherwise use `admin`.
 
 Dolibarr requires a CSRF token and a session cookie. To access any authenticated page:
 
@@ -235,7 +236,7 @@ Dolibarr requires a CSRF token and a session cookie. To access any authenticated
    - The CSRF token: extract the `name="token" value="..."` field from the HTML.
    - The session cookie: the `DOLSESSID_*` cookie set in the response headers.
 2. **POST the login form** to `index.php` with `token`, `username`, `password`, and `actionlogin=dologin`
-	- Ask the password if you need one (don't try to guess it from database).
+	- Use `DOL_CTI_ADMIN_LOGIN` or `admin` as login, and `DOL_CTI_ADMIN_PASSWORD` if defined, otherwise ask the password if you need one (don't try to guess it from database).
 	- Keep the cookie for subsequent requests.
 3. **Reuse the session cookie** on all subsequent page requests — the session is now authenticated.
 
@@ -244,6 +245,7 @@ Dolibarr requires a CSRF token and a session cookie. To access any authenticated
 ## Git Workflow
 
 - Never try to make commit or Pull request, except if it was explicitly requested. 
+- If a git network operation (fetch, pull, push) fails with SSH (e.g. `Permission denied (publickey)`), try with HTTPS using the `gh` credentials, without changing the remote, e.g. `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push https://github.com/Dolibarr/dolibarr.git BRANCH:BRANCH`
 - Branch strategy:
     - One branch per major version (bug fixes only)
     - `develop` branch for both fixes and new features

@@ -55,9 +55,15 @@ $object = new Cronjob($db);
 
 $form = new Form($db);	// $form is required as global value into dol_banner_tab
 
+if ($id > 0) {
+	$object->fetch($id);
+}
+if (empty($object->id)) {
+	recordNotFound();
+}
+
 llxHeader('', $langs->trans("CronInfo"));
 
-$object->fetch($id);
 $object->info($id);
 
 $head = cron_prepare_head($object);
@@ -78,7 +84,10 @@ print '<br>';
 
 print '<table width="100%"><tr><td>';
 dol_print_object_info($object);
-print '</td></tr></table>';
+print '</td></tr>';
+print '<tr><td>'.$langs->trans('CronLastResult').' : '.dolPrintHTML($object->lastresult).'</td></tr>';
+print '<tr><td>'.$langs->trans('CronLastOutput').' : '.dolPrintHTML($object->lastoutput).'</td></tr>';
+print '</table>';
 print '</div>';
 
 llxFooter();

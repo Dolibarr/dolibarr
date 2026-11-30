@@ -1,6 +1,6 @@
 <?php
-/* Copyright (C) - 2020	Andreu Bisquerra Gaya <jove@bisquerra.com>
- * Copyright (C) 2024       Frédéric France         <frederic.france@free.fr>
+/* Copyright (C) 2020       Andreu Bisquerra Gaya   <jove@bisquerra.com>
+ * Copyright (C) 2024-2025  Frédéric France         <frederic.france@free.fr>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -42,7 +42,7 @@ require_once DOL_DOCUMENT_ROOT.'/categories/class/categorie.class.php';
  * @var Societe $mysoc
  * @var Translate $langs
  */
-if (!$conf->global->TAKEPOS_QR_MENU) {
+if (!getDolGlobalString('TAKEPOS_QR_MENU')) {
 	accessforbidden(); // If Restaurant Menu is disabled never allow NO LOGIN access
 }
 ?>
@@ -65,7 +65,7 @@ if (!$conf->global->TAKEPOS_QR_MENU) {
 
 <?php
 $categorie = new Categorie($db);
-$categories = $categorie->get_full_arbo('product', ((getDolGlobalInt('TAKEPOS_ROOT_CATEGORY_ID') > 0) ? $conf->global->TAKEPOS_ROOT_CATEGORY_ID : 0), 1);
+$categories = $categorie->get_full_arbo('product', ((getDolGlobalInt('TAKEPOS_ROOT_CATEGORY_ID') > 0) ? getDolGlobalInt('TAKEPOS_ROOT_CATEGORY_ID') : 0), 1);
 $levelofrootcategory = 0;
 if (getDolGlobalInt('TAKEPOS_ROOT_CATEGORY_ID') > 0) {
 	foreach ($categories as $key => $categorycursor) {
@@ -97,8 +97,9 @@ foreach ($maincategories as $cat) {
 
 	$object = new Categorie($db);
 	$result = $object->fetch($cat['id']);
-	$prods = $object->getObjectsInCateg("product", 0, 0, 0, $conf->global->TAKEPOS_SORTPRODUCTFIELD, 'ASC');
+	$prods = $object->getObjectsInCateg("product", 0, 0, 0, getDolGlobalString('TAKEPOS_SORTPRODUCTFIELD'), 'ASC');
 	/** @var Product[] $prods */
+	'@phan-var-force Product[] $prods';
 	foreach ($prods as $pro) {
 		print '
 		<div class="cell small-6 medium-4">

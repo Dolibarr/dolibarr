@@ -5,7 +5,7 @@
  * Copyright (C) 2007		Patrick Raguin				<patrick.raguin@gmail.com>
  * Copyright (C) 2005-2012	Regis Houssin				<regis.houssin@inodbox.com>
  * Copyright (C) 2015		Raphaël Doursenaud			<rdoursenaud@gpcsolutions.fr>
- * Copyright (C) 2021-2024	Frédéric France				<frederic.france@free.fr>
+ * Copyright (C) 2021-2025  Frédéric France				<frederic.france@free.fr>
  * Copyright (C) 2024		MDW							<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2025		Alexandre Spangaro			<alexandre@inovea-conseil.com>
  *
@@ -31,10 +31,6 @@
 
 // Load Dolibarr environment
 require '../main.inc.php';
-require_once DOL_DOCUMENT_ROOT.'/categories/class/categorie.class.php';
-require_once DOL_DOCUMENT_ROOT.'/core/lib/treeview.lib.php';
-require_once DOL_DOCUMENT_ROOT.'/core/lib/functions2.lib.php';
-
 /**
  * @var Conf $conf
  * @var DoliDB $db
@@ -43,14 +39,19 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/functions2.lib.php';
  * @var User $user
  */
 
+require_once DOL_DOCUMENT_ROOT.'/categories/class/categorie.class.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/treeview.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/functions2.lib.php';
+
 // Load translation files required by the page
-$langs->loadLangs(array("accountancy", "agenda", "banks", "bills", "categories", "contracts", "interventions"));
-$langs->loadLangs(array("knowledgemanagement", "members", "orders", "products", "stocks", "suppliers", "tickets", "website"));
+$langs->loadLangs(array("accountancy", "agenda", "banks", "bills", "categories", "contracts", "interventions", "mrp", "propal", "supplier_proposal"));
+$langs->loadLangs(array("knowledgemanagement", "members", "orders", "products", "stocks", "suppliers", "ticket", "website"));
 
 $mode = GETPOST('mode', 'aZ09');
 if (empty($mode)) {
 	$mode = 'hierarchy';
 }
+$search_type = GETPOST('search_type', 'alphanohtml');
 
 $categstatic = new Categorie($db);
 
@@ -70,12 +71,38 @@ if (!$permissiontoread) {
 
 
 /*
+ * Actions
+ */
+
+if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x', 'alpha') || GETPOST('button_removefilter', 'alpha')) { // All tests are required to be compatible with all browsers
+	$search_type = '';
+}
+
+
+/*
  * View
  */
+
+$form = new Form($db);
 
 $title = $langs->trans("Categories");
 
 llxHeader('', $title, '', '', 0, 0, '', '');
+
+// Get number of tags per category type
+$countobjects = [];
+$sql = "SELECT type as idtype, COUNT(rowid) as nb";
+$sql .= " FROM ".MAIN_DB_PREFIX."categorie";
+$sql .= " WHERE entity IN (".getEntity('category').")";
+$sql .= " GROUP BY type";
+$resql = $db->query($sql);
+if ($resql) {
+	while ($obj = $db->fetch_object($resql)) {
+		$countobjects[$obj->idtype] = $obj->nb;
+	}
+} else {
+	dol_print_error($db);
+}
 
 // Get list of category type
 $arrayofcateg = array();
@@ -89,35 +116,26 @@ foreach ($categstatic->MAP_ID as $key => $idtype) {
 
 	$arrayofcateg[$idtype] = array();
 	$arrayofcateg[$idtype]['key'] = $key;
-	$arrayofcateg[$idtype]['nb'] = 0;
+	$arrayofcateg[$idtype]['nb'] = $countobjects[$idtype] ?? 0;
 	$arrayofcateg[$idtype]['label'] = $langs->transnoentitiesnoconv($categstatic::$MAP_TYPE_TITLE_AREA[$key]);
 	$arrayofcateg[$idtype]['labelwithoutaccent'] = dol_string_unaccent($langs->transnoentitiesnoconv($categstatic::$MAP_TYPE_TITLE_AREA[$key]));
 	if ($key == 'product' || $key == 'service') {
 		$arrayofcateg[$idtype]['label'] = $langs->transnoentitiesnoconv("ProductsAndServices");
 		$arrayofcateg[$idtype]['labelwithoutaccent'] = dol_string_unaccent($langs->transnoentitiesnoconv("ProductsAndServices"));
 	}
+
+	// Filter on the label of the type (case and accent insensitive)
+	if ($search_type !== '' && strpos(dol_strtolower($arrayofcateg[$idtype]['labelwithoutaccent']), dol_strtolower(dol_string_unaccent($search_type))) === false) {
+		unset($arrayofcateg[$idtype]);
+	}
 }
 $arrayofcateg = dol_sort_array($arrayofcateg, 'labelwithoutaccent', 'asc', 1, 0, 1);
 
-// Get number of tags per category type
-$sql = "SELECT type as idtype, COUNT(rowid) as nb";
-$sql .= " FROM ".MAIN_DB_PREFIX."categorie";
-$sql .= " WHERE entity IN (".getEntity('category').")";
-$sql .= " GROUP BY type";
-$resql = $db->query($sql);
-if ($resql) {
-	while ($obj = $db->fetch_object($resql)) {
-		$arrayofcateg[$obj->idtype]['nb'] = $obj->nb;
-	}
-} else {
-	dol_print_error($db);
-}
+print_barre_liste($title, 0, $_SERVER["PHP_SELF"], '', '', '', '', count($arrayofcateg), count($arrayofcateg), $categstatic->picto, 0, '', '', -1, 0, 1, 1);
 
-print_barre_liste($title, 0, $_SERVER["PHP_SELF"], '', '', '', '', -1, 0, $categstatic->picto, 0, '', '', -1, 0, 1, 1);
-
-print '<span class="opacitymedium">';
-print $langs->trans("CategorieListOfType").'...<br>';
-print '</span>';
+print '<div class="info">';
+print $langs->trans("CategorieListOfType").'...';
+print '</div>';
 
 // Define $nbmodulesnotautoenabled - TODO This code is at different places
 $nbmodulesnotautoenabled = count($conf->modules);
@@ -135,9 +153,19 @@ if ($user->admin && $nbmodulesnotautoenabled < getDolGlobalInt('MAIN_MIN_NB_ENAB
 
 print '<br>';
 
+print '<form method="POST" id="searchFormList" action="'.$_SERVER["PHP_SELF"].'">';
+print '<input type="hidden" name="token" value="'.newToken().'">';
+
 print '<div class="aaa">';
 
 print '<table class="liste nohover centpercent noborder">';
+
+// Line with the search filters
+print '<tr class="liste_titre_filter">';
+print '<td class="liste_titre"><input type="text" class="flat maxwidth200" name="search_type" value="'.dolPrintHTMLForAttribute($search_type).'"></td>';
+print '<td class="liste_titre"></td>';
+print '<td class="liste_titre center maxwidthsearch">'.$form->showFilterButtons().'</td>';
+print '</tr>';
 
 print '<tr class="liste_titre"><td>'.$langs->trans("Type").'</td>';
 print '<td class="center">'.$langs->trans("NumberOfCategories").'</td>';
@@ -176,16 +204,25 @@ foreach ($arrayofcateg as $idtype => $val) {
 	}
 	print dolPrintHTML($arrayofcateg[$idtype]['label']);
 	print '</td>';
+
 	print '<td class="center">';
-	print $arrayofcateg[$idtype]['nb'];
+	if (empty($arrayofcateg[$idtype]['nb'])) {
+		print '<span class="opacitymedium">'.$arrayofcateg[$idtype]['nb'].'</span>';
+	} else {
+		print $arrayofcateg[$idtype]['nb'];
+	}
+	print '</td><td class="center">';
+	print '<a class="editfielda" href="'.dolBuildUrl(DOL_URL_ROOT.'/categories/categorie_list.php', ['mode' => 'hierarchy', 'type' => $key]).'">'.img_picto('', 'edit').'</a>';
 	print '</td>';
-	print '<td class="center"><a class="editfielda" href="'.DOL_URL_ROOT.'/categories/categorie_list.php?mode=hierarchy&type='.urlencode($key).'">'.img_picto('', 'edit').'</a></td>';
+
 	print '</tr>';
 }
 
-print "</table>";
+print "</table>\n";
 
 print '</div>';
+
+print '</form>';
 
 // End of page
 llxFooter();

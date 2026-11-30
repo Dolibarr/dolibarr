@@ -7,6 +7,7 @@
  * Copyright (C) 2015-2016	Alexandre Spangaro		<aspangaro@open-dsi.fr>
  * Copyright (C) 2018-2025  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2024		MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -171,18 +172,18 @@ if ($action == 'create' && GETPOSTINT("accountid") > 0 && $user->hasRight('banqu
 					$outputlangs = new Translate("", $conf);
 					$outputlangs->setDefaultLang($newlang);
 				}
-				$result = $object->generatePdf(GETPOST("model"), $outputlangs);
+				$result = $object->generateDocument(GETPOST("model"), $outputlangs);
 			}
 
 			header("Location: ".$_SERVER["PHP_SELF"]."?id=".$object->id);
 			exit;
 		} else {
 			setEventMessages($object->error, $object->errors, 'errors');
-			$action = 'new';
+			$action = 'create2';
 		}
 	} else {
 		setEventMessages($langs->trans("ErrorSelectAtLeastOne"), null, 'mesgs');
-		$action = 'new';
+		$action = 'create2';
 	}
 }
 
@@ -223,7 +224,7 @@ if ($action == 'confirm_validate' && $confirm == 'yes' && $user->hasRight('banqu
 			$outputlangs = new Translate("", $conf);
 			$outputlangs->setDefaultLang($newlang);
 		}
-		$result = $object->generatePdf(GETPOST('model'), $outputlangs);
+		$result = $object->generateDocument(GETPOST('model'), $outputlangs);
 
 		header("Location: ".$_SERVER["PHP_SELF"]."?id=".$object->id);
 		exit;
@@ -265,7 +266,7 @@ if ($action == 'builddoc' && $user->hasRight('banque', 'cheque')) {
 		$outputlangs = new Translate("", $conf);
 		$outputlangs->setDefaultLang($newlang);
 	}
-	$result = $object->generatePdf(GETPOST("model"), $outputlangs);
+	$result = $object->generateDocument(GETPOST("model"), $outputlangs);
 	if ($result <= 0) {
 		dol_print_error($db, $object->error);
 		exit;
@@ -283,7 +284,7 @@ if ($action == 'builddoc' && $user->hasRight('banque', 'cheque')) {
 		$filetodelete = GETPOST('file', 'alpha');
 		$file = $upload_dir.'/'.$filetodelete;
 
-		$ret = dol_delete_file($file, 0, 0, 0, $object);
+		$ret = dol_delete_file($file, 1, 0, 0, $object);
 		if ($ret) {
 			setEventMessages($langs->trans("FileWasRemoved", GETPOST('file')), null, 'mesgs');
 		} else {
@@ -310,7 +311,7 @@ if (GETPOST('removefilter')) {
 	$filteraccountid = 0;
 }
 
-if ($action == 'new') {
+if ($action == 'create2') {
 	$title = $langs->trans("NewChequeDeposit");
 } else {
 	if ($type == 'CHQ') {
@@ -327,20 +328,22 @@ $form = new Form($db);
 $formfile = new FormFile($db);
 
 
-if ($action == 'new') {
+if ($action == 'create2') {
 	$head = array();
 	$h = 0;
-	$head[$h][0] = $_SERVER["PHP_SELF"].'?action=new';
+	$head[$h][0] = $_SERVER["PHP_SELF"].'?action=new&token='.newToken();
 	$head[$h][1] = $langs->trans("MenuChequeDeposits");
 	$hselected = (string) $h;
 	$h++;
 
-	print load_fiche_titre($title, '', 'bank_account');
+	print load_fiche_titre($title, '', 'depositslip');
 } else {
 	$result = $object->fetch($id, $ref);
 	if ($result < 0) {
-		dol_print_error($db, $object->error);
-		exit;
+		recordNotFound('', 0);
+	}
+	if (empty($object->id)) {
+		recordNotFound('', 0);
 	}
 
 	$h = 0;
@@ -353,7 +356,7 @@ if ($action == 'new') {
 	//  $head[$h][1] = $langs->trans("Info");
 	//  $h++;
 
-	print dol_get_fiche_head($head, $hselected, $langs->trans("Cheques"), -1, 'payment');
+	print dol_get_fiche_head($head, $hselected, $langs->trans("Cheques"), -1, 'depositslip');
 
 	/*
 	 * Confirmation of slip's delete
@@ -383,7 +386,7 @@ if ($action == 'new') {
 
 $accounts = array();
 
-if ($action == 'new') {
+if ($action == 'create2') {
 	$paymentstatic = new Paiement($db);
 	$accountlinestatic = new AccountLine($db);
 
@@ -393,14 +396,14 @@ if ($action == 'new') {
 
 	$labeltype = ($langs->trans("PaymentType".$type) != "PaymentType".$type ? $langs->trans("PaymentType".$type) : $type);
 	if ($type == 'CHQ') {
-		print '<span class="opacitymedium">'.$langs->trans("SelectChequeTransactionAndGenerate").'</span><br><br>'."\n";
+		print '<div class="info">'.$langs->trans("SelectChequeTransactionAndGenerate").'</div><br>'."\n";
 	} else {
-		print '<span class="opacitymedium">'.$langs->trans("SelectPaymentTransactionAndGenerate", $labeltype).'</span><br><br>'."\n";
+		print '<div class="info">'.$langs->trans("SelectPaymentTransactionAndGenerate", $labeltype).'</div><br>'."\n";
 	}
 
 	print '<form class="nocellnopadd" action="'.$_SERVER["PHP_SELF"].'" method="POST">';
 	print '<input type="hidden" name="token" value="'.newToken().'">';
-	print '<input type="hidden" name="action" value="new">';
+	print '<input type="hidden" name="action" value="create2">';
 
 	print dol_get_fiche_head();
 
@@ -431,12 +434,15 @@ if ($action == 'new') {
 	print '<div class="nowrapfordate">';
 	print $form->selectDate($search_date_start, 'search_date_start_', 0, 0, 1, '', 1, 1, 0, '', '', '', '', 1, '', $langs->trans('From'));
 	print '</div>';
-	print '<div class="nowrapfordate">';
+	print '<div class="nowrapfordate marginleftonly">';
 	print $form->selectDate($search_date_end, 'search_date_end_', 0, 0, 1, '', 1, 1, 0, '', '', '', '', 1, '', $langs->trans('to'));
 	print '</div>';
 	print '</td></tr>';
 	print '<tr><td>'.$langs->trans("BankAccount").'</td><td>';
-	$form->select_comptes($filteraccountid, 'accountid', 0, 'courant <> 2', 1);
+	print img_picto('', 'account', 'class="pictofixedwidth"');
+	// Filter must use the Universal Search Filter syntax, select_comptes() runs it through
+	// forgeSQLFromUniversalSearchCriteria(). != is mapped to <>, so cash registers stay excluded.
+	$form->select_comptes($filteraccountid, 'accountid', 0, '(courant:!=:2)', 1);
 	print '</td></tr>';
 	print '</table>';
 
@@ -446,11 +452,11 @@ if ($action == 'new') {
 	print '<input type="submit" class="button small" name="filter" value="'.dol_escape_htmltag($langs->trans("ToFilter")).'">';
 	if ($search_date_start || $search_date_end || $filteraccountid > 0) {
 		print ' &nbsp; ';
-		print '<input type="submit" class="button" name="removefilter small" value="'.dol_escape_htmltag($langs->trans("RemoveFilter")).'">';
+		print '<a href="'.dolPrintHTMLForAttributeUrl($_SERVER["PHP_SELF"].'?action=create2&removefilter=1'.($type ? '&type='.urlencode($type) : '')).'">'.$langs->trans("RemoveFilter").'</a>';
 	}
 	print '</div>';
 	print '</form>';
-	print '<br>';
+	print '<br><br>';
 	print '<br>';
 
 	$sql = "SELECT ba.rowid as bid, ba.label,";
@@ -508,12 +514,14 @@ if ($action == 'new') {
         <script type="text/javascript">
         jQuery(document).ready(function()
         {
-            jQuery("#checkall_'.$bid.'").click(function()
+            jQuery("#checkall_'.$bid.'").click(function(event)
             {
+                event.preventDefault();	/* Do not follow the href="#" (it scrolls to the top of page) */
                 jQuery(".checkforremise_'.$bid.'").prop(\'checked\', true);
             });
-            jQuery("#checknone_'.$bid.'").click(function()
+            jQuery("#checknone_'.$bid.'").click(function(event)
             {
+                event.preventDefault();	/* Do not follow the href="#" (it scrolls to the top of page) */
                 jQuery(".checkforremise_'.$bid.'").prop(\'checked\', false);
             });
         });
@@ -528,11 +536,20 @@ if ($action == 'new') {
 		print '<input type="hidden" name="type" value="'.$type.'">';
 		print '<input type="hidden" name="accountid" value="'.$bid.'">';
 
+		print load_fiche_titre($account_label, '', '');
+
 		$moreforfilter = '';
 		print '<div class="div-table-responsive-no-min">';
 		print '<table class="tagtable liste'.($moreforfilter ? " listwithfilterbefore" : "").'">'."\n";
 
 		print '<tr class="liste_titre">';
+		if ($conf->main_checkbox_left_column) {
+			print '<td class="center">';
+			if ($conf->use_javascript_ajax) {
+				print '<a href="#" id="checkall_'.$bid.'">'.$langs->trans("All").'</a> / <a href="#" id="checknone_'.$bid.'">'.$langs->trans("None").'</a>';
+			}
+			print '</td>';
+		}
 		print '<td>';
 		if ($type == 'CHQ') {
 			print $langs->trans("DateChequeReceived");
@@ -546,47 +563,51 @@ if ($action == 'new') {
 		print '<td class="right">'.$langs->trans("Amount")."</td>\n";
 		print '<td class="center">'.$langs->trans("Payment")."</td>\n";
 		print '<td class="center">'.$langs->trans("LineRecord")."</td>\n";
-		print '<td class="center">'.$langs->trans("Select")."<br>";
-		if ($conf->use_javascript_ajax) {
-			print '<a href="#" id="checkall_'.$bid.'">'.$langs->trans("All").'</a> / <a href="#" id="checknone_'.$bid.'">'.$langs->trans("None").'</a>';
+		if (empty($conf->main_checkbox_left_column)) {
+			print '<td class="center">';
+			if ($conf->use_javascript_ajax) {
+				print '<a href="#" id="checkall_'.$bid.'">'.$langs->trans("All").'</a> / <a href="#" id="checknone_'.$bid.'">'.$langs->trans("None").'</a>';
+			}
+			print '</td>';
 		}
-		print '</td>';
 		print "</tr>\n";
 
 		if (count($lines[$bid])) {
 			foreach ($lines[$bid] as $lid => $value) {
 				print '<tr class="oddeven">';
+				if ($conf->main_checkbox_left_column) {
+					print '<td class="center">';
+					print '<input id="'.$value["id"].'" class="flat checkforremise_'.$bid.'" checked type="checkbox" name="toRemise[]" value="'.$value["id"].'">';
+					print '</td>';
+				}
 				print '<td>'.dol_print_date($value["paymentdate"], 'day').'</td>';
-				print '<td>'.$value["numero"]."</td>\n";
-				print '<td>'.$value["emetteur"]."</td>\n";
-				print '<td>'.$value["banque"]."</td>\n";
-				print '<td class="right"><span class="amount">'.price($value["amount"], 0, $langs, 1, -1, -1, $conf->currency).'</span></td>';
+				print '<td>'.dolPrintHTML($value["numero"])."</td>\n";
+				print '<td class="tdoverflowmax125" title="'.dolPrintHTML($value["emetteur"]).'">'.dolPrintHTML($value["emetteur"])."</td>\n";
+				print '<td>'.dolPrintHTML($value["banque"])."</td>\n";
+				print '<td class="right nowraponall"><span class="amount">'.price($value["amount"], 0, $langs, 1, -1, -1, $conf->currency).'</span></td>';
 
 				// Link to payment
-				print '<td class="center">';
+				print '<td class="center nowraponall">';
 				$paymentstatic->id = $value["paymentid"];
 				$paymentstatic->ref = $value["paymentref"];
 				$paymentstatic->date = $value["paymentdate"];
 				if ($paymentstatic->id) {
 					print $paymentstatic->getNomUrl(1);
-				} else {
-					print '&nbsp;';
 				}
 				print '</td>';
 				// Link to bank transaction
-				print '<td class="center">';
+				print '<td class="center nowraponall">';
 				$accountlinestatic->id = $value["id"];
 				$accountlinestatic->ref = $value["ref"];
 				if ($accountlinestatic->id > 0) {
 					print $accountlinestatic->getNomUrl(1);
-				} else {
-					print '&nbsp;';
 				}
 				print '</td>';
-
-				print '<td class="center">';
-				print '<input id="'.$value["id"].'" class="flat checkforremise_'.$bid.'" checked type="checkbox" name="toRemise[]" value="'.$value["id"].'">';
-				print '</td>';
+				if (empty($conf->main_checkbox_left_column)) {
+					print '<td class="center">';
+					print '<input id="'.$value["id"].'" class="flat checkforremise_'.$bid.'" checked type="checkbox" name="toRemise[]" value="'.$value["id"].'">';
+					print '</td>';
+				}
 				print '</tr>';
 			}
 		}
@@ -595,9 +616,9 @@ if ($action == 'new') {
 
 		print '<div class="tabsAction">';
 		if ($user->hasRight('banque', 'cheque')) {
-			print '<input type="submit" class="button" value="'.$langs->trans('NewCheckDepositOn', $account_label).'">';
+			print '<input type="submit" class="button" value="'.$langs->trans('NewCheckDepositOn').'">';
 		} else {
-			print '<a class="butActionRefused classfortooltip" href="#" title="'.$langs->trans("NotEnoughPermissions").'">'.$langs->trans('NewCheckDepositOn', $account_label).'</a>';
+			print '<a class="butActionRefused classfortooltip" href="#" title="'.$langs->trans("NotEnoughPermissions").'">'.$langs->trans('NewCheckDepositOn').'</a>';
 		}
 		print '</div><br>';
 		print '</form>';
@@ -811,14 +832,14 @@ if ($user->socid == 0 && !empty($object->id) && $object->statut == 0 && $user->h
 }
 
 if ($user->socid == 0 && !empty($object->id) && $user->hasRight('banque', 'cheque')) {
-	print dolGetButtonAction($langs->trans("Delete"), '', 'delete', $_SERVER["PHP_SELF"].'?id='.$object->id.'&action=delete&token='.newToken(), 'delete', $permissiontodelete);
+	print dolGetButtonAction($langs->trans("Delete"), $langs->trans("Delete"), 'delete', $_SERVER["PHP_SELF"].'?id='.$object->id.'&action=delete&token='.newToken(), 'delete', $permissiontodelete, array('attr' => array('class' => 'reposition')))."\n";
 }
 print '</div>';
 
 
 
-if ($action != 'new') {
-	if ($object->statut == 1) {
+if ($action != 'create2') {
+	if ($object->status == 1) {
 		// Documents
 		$objref = dol_sanitizeFileName($object->ref);
 		$filedir = $upload_dir.'/'.$objref;
