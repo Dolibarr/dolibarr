@@ -139,7 +139,6 @@ if ($id > 0 || !empty($ref)) {
 }
 
 // Permissions
-// BEGIN MODULEBUILDER RIGHTS
 // (There are several ways to check permission.)
 // Set $enablepermissioncheck to 1 to enable a minimum low level of checks
 $enablepermissioncheck = getDolGlobalInt('MYMODULE_ENABLE_PERMISSION_CHECK');
@@ -150,7 +149,6 @@ if ($enablepermissioncheck) {
 	$permissiontoread = 1;
 	$permissiontoadd  = 1;
 }
-// END MODULEBUILDER RIGHTS
 
 // Security check (enable the most restrictive one)
 // BEGIN MODULEBUILDER ACCESSPOLICY
@@ -175,7 +173,15 @@ if (empty($object->id) || $upload_dir === null) {
  * Actions
  */
 
-include DOL_DOCUMENT_ROOT.'/core/actions_linkedfiles.inc.php';
+$parameters = array('id' => $object->id);
+$reshook = $hookmanager->executeHooks('doActions', $parameters, $object, $action); // Note that $action and $object may have been modified by some hooks
+if ($reshook < 0) {
+	setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
+}
+
+if (empty($reshook)) {
+	include DOL_DOCUMENT_ROOT.'/core/actions_linkedfiles.inc.php';
+}
 
 
 /*

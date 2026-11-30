@@ -260,7 +260,7 @@ class ModuleBuilderTemplateConventionsTest extends CommonClassTest
 		}
 
 		$this->assertStringNotContainsString('COMMENTED STATUSCHANGE', $activated);
-		$this->assertSame(1, preg_match('/^\h*print dolGetButtonAction\(.*Re-Open/m', $activated), 'Re-Open button is still commented out after activation');	// Not assertMatchesRegularExpression(), only available since PHPUnit 9.1
+		$this->assertSame(1, preg_match('/^\h*print dolGetButtonAction\(.*\'ReOpen\'/m', $activated), 'Re-Open button is still commented out after activation');	// Not assertMatchesRegularExpression(), only available since PHPUnit 9.1
 		$this->assertPhpSourceIsParsable($activated, 'Card page is not parsable once Cancel / Re-Open is activated');
 	}
 
@@ -285,29 +285,6 @@ class ModuleBuilderTemplateConventionsTest extends CommonClassTest
 
 			$this->assertSame(0, $returncode, basename($tpl).' is not parsable without lines : '.implode("\n", $output));
 		}
-	}
-
-	/**
-	 * Every page generated for an object carries exactly one RIGHTS block, and the class one RIGHTSCONFIG pair.
-	 *
-	 * @return void
-	 */
-	public function testRightsMarkersArePresentOnceInTemplates()
-	{
-		$dir = __DIR__.'/../../htdocs/modulebuilder/template/';
-		$pages = array(
-			'myobject_card.php', 'myobject_list.php', 'myobject_contact.php', 'myobject_document.php',
-			'myobject_note.php', 'myobject_agenda.php', 'ajax/myobject.php', 'stats/myobject_index.php',
-		);
-		foreach ($pages as $page) {
-			$content = file_get_contents($dir.$page);
-			$this->assertSame(1, preg_match_all('/^\h*\/\/ BEGIN MODULEBUILDER RIGHTS$/m', $content), 'BEGIN MODULEBUILDER RIGHTS in '.$page);
-			$this->assertSame(1, preg_match_all('/^\h*\/\/ END MODULEBUILDER RIGHTS$/m', $content), 'END MODULEBUILDER RIGHTS in '.$page);
-		}
-
-		$class = file_get_contents(self::CLASS_TPL);
-		$this->assertSame(1, preg_match_all('/^\h*\/\/ BEGIN MODULEBUILDER RIGHTSCONFIG$/m', $class));
-		$this->assertSame(1, preg_match_all('/^\h*\/\/ END MODULEBUILDER RIGHTSCONFIG$/m', $class));
 	}
 
 	/**

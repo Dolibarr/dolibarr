@@ -79,6 +79,7 @@ $search_date_limit_endyear = GETPOSTINT('search_date_limit_endyear');
 $search_date_limit_start = dol_mktime(0, 0, 0, $search_date_limit_startmonth, $search_date_limit_startday, $search_date_limit_startyear);
 $search_date_limit_end = dol_mktime(23, 59, 59, $search_date_limit_endmonth, $search_date_limit_endday, $search_date_limit_endyear);
 $search_project_ref = GETPOST('search_project_ref', 'alpha');
+$search_project = GETPOST('search_project', 'alpha');
 $search_users = GETPOST('search_users', 'array:int');
 $search_type = GETPOST('search_type', 'alpha');
 $search_account = GETPOST('search_account', 'alpha');
@@ -109,6 +110,7 @@ $arrayfields = array(
 	'cs.date_ech'	=> array('label' => "Date", 'checked' => '1', 'position' => 40),
 	'cs.periode'	=> array('label' => "PeriodEndDate", 'checked' => '1', 'position' => 50),
 	'p.ref'			=> array('label' => "ProjectRef", 'checked' => '-1', 'position' => 60, 'enabled' => (string) (int) (isModEnabled('project'))),
+	'p.title'		=> array('label' => "ProjectLabel", 'checked' => '0', 'position' => 61, 'enabled' => (string) (int) (isModEnabled('project'))),
 	'cs.fk_user'	=> array('label' => "Employee", 'checked' => '1', 'position' => 70),
 	'cs.fk_mode_reglement'	=> array('checked' => '-1', 'position' => 80, 'label' => "DefaultPaymentMode"),
 	'cs.amount'		=> array('label' => "Amount", 'checked' => '1', 'position' => 100),
@@ -121,6 +123,9 @@ $reshook = $hookmanager->executeHooks('completeArrayFields', $parameters, $objec
 if (isModEnabled("bank")) {
 	$arrayfields['cs.fk_account'] = array('checked' => -1, 'position' => 90, 'label' => "DefaultBankAccount");
 }
+
+// Change position of fields in arrayfield and object
+include DOL_DOCUMENT_ROOT.'/core/tpl/arrayfield_object_position_fields.tpl.php';
 
 $arrayfields = dol_sort_array($arrayfields, 'position');
 
@@ -177,6 +182,7 @@ if (empty($reshook)) {
 		$search_date_limit_start = '';
 		$search_date_limit_end = '';
 		$search_project_ref = '';
+		$search_project = '';
 		$search_users = '';
 		$search_type = '';
 		$search_account = '';
@@ -232,8 +238,8 @@ $sql .= " LEFT JOIN ".MAIN_DB_PREFIX."user as u ON (cs.fk_user = u.rowid)";
 $sql .= " WHERE cs.fk_type = c.id";
 $sql .= " AND cs.entity = ".((int) $conf->entity);
 // Search criteria
-if ($search_ref) {
-	$sql .= " AND cs.ref = '".$db->escape($search_ref)."'";
+if ($search_ref != '') {
+	$sql .= natural_search('cs.rowid', $search_ref, 1);
 }
 if ($search_label) {
 	$sql .= natural_search("cs.libelle", $search_label);
@@ -241,6 +247,9 @@ if ($search_label) {
 if (isModEnabled('project')) {
 	if ($search_project_ref != '') {
 		$sql .= natural_search("p.ref", $search_project_ref);
+	}
+	if ($search_project != '') {
+		$sql .= natural_search("p.title", $search_project);
 	}
 }
 if (!empty($search_users)) {
@@ -273,7 +282,7 @@ if ($search_date_limit_end) {
 if ($search_typeid > 0) {
 	$sql .= " AND cs.fk_type = ".((int) $search_typeid);
 }
-$sql .= " GROUP BY cs.rowid, cs.fk_type, cs.fk_user, cs.amount, cs.date_ech, cs.libelle, cs.paye, cs.periode, cs.fk_account, c.libelle, c.accountancy_code, ba.label, ba.ref, ba.number, ba.account_number, ba.iban_prefix, ba.bic, ba.currency_code, ba.clos, pay.code";
+$sql .= " GROUP BY cs.rowid, cs.fk_type, cs.fk_user, cs.amount, cs.date_ech, cs.libelle, cs.paye, cs.periode, cs.fk_account, cs.note_public, cs.note_private, c.libelle, c.accountancy_code, ba.label, ba.ref, ba.number, ba.account_number, ba.iban_prefix, ba.bic, ba.currency_code, ba.clos, pay.code";
 if (isModEnabled('project')) {
 	$sql .= ", p.rowid, p.ref, p.title";
 }
@@ -334,6 +343,9 @@ if ($search_label) {
 }
 if ($search_project_ref >= 0) {
 	$param .= "&search_project_ref=".urlencode($search_project_ref);
+}
+if ($search_project != '') {
+	$param .= "&search_project=".urlencode($search_project);
 }
 if ($search_amount) {
 	$param .= '&search_amount='.urlencode($search_amount);
@@ -439,7 +451,7 @@ if (empty($mysoc->country_id) && empty($mysoc->country_code)) {
 
 
 $varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
-$selectedfields = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column); // This also change content of $arrayfields
+$selectedfields = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column, 1); // This also change content of $arrayfields
 if ($massactionbutton) {
 	$selectedfields .= $form->showCheckAddButtons('checkforselect', 1);
 }
@@ -466,100 +478,102 @@ if (getDolGlobalString('MAIN_VIEW_LINE_NUMBER_IN_LIST')) {
 	print '</td>';
 }
 
-// Filter: Ref
-if (!empty($arrayfields['cs.rowid']['checked'])) {
-	print '<td class="liste_titre">';
-	print '<input class="flat maxwidth50" type="text" name="search_ref" value="'.dol_escape_htmltag($search_ref).'">';
-	print '</td>';
+// Fields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $key => $val) {
+	if (empty($val['checked'])) {
+		continue;
+	}
+	switch ($key) {
+		// Filter: Ref
+		case 'cs.rowid':
+			print '<td class="liste_titre">';
+			print '<input class="flat maxwidth50" type="text" name="search_ref" value="'.dol_escape_htmltag($search_ref).'">';
+			print '</td>';
+			break;
+		// Filter: Label
+		case 'cs.libelle':
+			print '<td class="liste_titre">';
+			print '<input type="text" class="flat maxwidth100" name="search_label" value="'.dol_escape_htmltag($search_label).'">';
+			print '</td>';
+			break;
+		// Filter: Type
+		case 'cs.fk_type':
+			print '<td class="liste_titre">';
+			$formsocialcontrib->select_type_socialcontrib((int) $search_typeid, 'search_typeid', 1, 0, 0, 'maxwidth150', 1);
+			print '</td>';
+			break;
+		// Filter: Date (placeholder)
+		case 'cs.date_ech':
+			print '<td class="liste_titre center">';
+			print '<div class="nowrapfordate">';
+			print $form->selectDate($search_date_start ? $search_date_start : -1, 'search_date_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From'));
+			print '</div>';
+			print '<div class="nowrapfordate">';
+			print $form->selectDate($search_date_end ? $search_date_end : -1, 'search_date_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to'));
+			print '</div>';
+			print '</td>';
+			break;
+		// Filter: Period end date
+		case 'cs.periode':
+			print '<td class="liste_titre center">';
+			print '<div class="nowrapfordate">';
+			print $form->selectDate($search_date_limit_start ? $search_date_limit_start : -1, 'search_date_limit_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From'));
+			print '</div>';
+			print '<div class="nowrapfordate">';
+			print $form->selectDate($search_date_limit_end ? $search_date_limit_end : -1, 'search_date_limit_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to'));
+			print '</div>';
+			print '</td>';
+			break;
+		// Filter: Project ref
+		case 'p.ref':
+			print '<td class="liste_titre">';
+			print '<input type="text" class="flat" size="6" name="search_project_ref" value="'.dol_escape_htmltag($search_project_ref).'">';
+			print '</td>';
+			break;
+		// Filter: Project label
+		case 'p.title':
+			print '<td class="liste_titre">';
+			print '<input type="text" class="flat maxwidth100" name="search_project" value="'.dol_escape_htmltag($search_project).'">';
+			print '</td>';
+			break;
+		case 'cs.fk_user':
+			// Employee
+			print '<td class="liste_titre">';
+			print $form->select_dolusers($search_users, 'search_users', 1, null, 0, '', '', '0', 0, 0, '', 0, '', 'maxwidth125', 0, 0, true);
+			print '</td>';
+			break;
+		// Filter: Type
+		case 'cs.fk_mode_reglement':
+			print '<td class="liste_titre">';
+			print $form->select_types_paiements($search_type, 'search_type', '', 0, 1, 1, 0, 1, 'maxwidth125', 1);
+			print '</td>';
+			break;
+		// Filter: Bank Account
+		case 'cs.fk_account':
+			print '<td class="liste_titre">';
+			$form->select_comptes($search_account, 'search_account', 0, '', 1, '', 0, 'maxwidth125');
+			print '</td>';
+			break;
+		// Filter: Amount
+		case 'cs.amount':
+			print '<td class="liste_titre right">';
+			print '<input class="flat maxwidth75" type="text" name="search_amount" value="'.dol_escape_htmltag($search_amount).'">';
+			print '</td>';
+			break;
+		// Filter: Status
+		case 'cs.paye':
+			print '<td class="liste_titre right parentonrightofpage">';
+			$liststatus = array('0' => $langs->trans("Unpaid"), '1' => $langs->trans("Paid"));
+			// @phan-suppress-next-line PhanPluginSuspiciousParamOrder
+			print $form->selectarray('search_status', $liststatus, $search_status, 1, 0, 0, '', 0, 0, 0, '', 'search_status width100 onrightofpage', 1);
+			print '</td>';
+			break;
+	}
 }
-
-// Filter: Label
-if (!empty($arrayfields['cs.rowid']['checked'])) {
-	print '<td class="liste_titre">';
-	print '<input type="text" class="flat maxwidth100" name="search_label" value="'.dol_escape_htmltag($search_label).'">';
-	print '</td>';
-}
-
-// Filter: Type
-if (!empty($arrayfields['cs.fk_type']['checked'])) {
-	print '<td class="liste_titre">';
-	$formsocialcontrib->select_type_socialcontrib((int) $search_typeid, 'search_typeid', 1, 0, 0, 'maxwidth150', 1);
-	print '</td>';
-}
-
-// Filter: Date (placeholder)
-if (!empty($arrayfields['cs.date_ech']['checked'])) {
-	print '<td class="liste_titre center">';
-	print '<div class="nowrapfordate">';
-	print $form->selectDate($search_date_start ? $search_date_start : -1, 'search_date_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From'));
-	print '</div>';
-	print '<div class="nowrapfordate">';
-	print $form->selectDate($search_date_end ? $search_date_end : -1, 'search_date_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to'));
-	print '</div>';
-	print '</td>';
-}
-
-// Filter: Period end date
-if (!empty($arrayfields['cs.periode']['checked'])) {
-	print '<td class="liste_titre center">';
-	print '<div class="nowrapfordate">';
-	print $form->selectDate($search_date_limit_start ? $search_date_limit_start : -1, 'search_date_limit_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From'));
-	print '</div>';
-	print '<div class="nowrapfordate">';
-	print $form->selectDate($search_date_limit_end ? $search_date_limit_end : -1, 'search_date_limit_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to'));
-	print '</div>';
-	print '</td>';
-}
-
-// Filter: Project ref
-if (!empty($arrayfields['p.ref']['checked'])) {
-	print '<td class="liste_titre">';
-	print '<input type="text" class="flat" size="6" name="search_project_ref" value="'.dol_escape_htmltag($search_project_ref).'">';
-	print '</td>';
-}
-
-if (!empty($arrayfields['cs.fk_user']['checked'])) {
-	// Employee
-	print '<td class="liste_titre">';
-	print $form->select_dolusers($search_users, 'search_users', 1, null, 0, '', '', '0', 0, 0, '', 0, '', 'maxwidth125', 0, 0, true);
-	print '</td>';
-}
-
-// Filter: Type
-if (!empty($arrayfields['cs.fk_mode_reglement']['checked'])) {
-	print '<td class="liste_titre">';
-	print $form->select_types_paiements($search_type, 'search_type', '', 0, 1, 1, 0, 1, 'maxwidth125', 1);
-	print '</td>';
-}
-
-// Filter: Bank Account
-if (!empty($arrayfields['cs.fk_account']['checked'])) {
-	print '<td class="liste_titre">';
-	$form->select_comptes($search_account, 'search_account', 0, '', 1, '', 0, 'maxwidth125');
-	print '</td>';
-}
-
-// Filter: Amount
-if (!empty($arrayfields['cs.amount']['checked'])) {
-	print '<td class="liste_titre right">';
-	print '<input class="flat maxwidth75" type="text" name="search_amount" value="'.dol_escape_htmltag($search_amount).'">';
-	print '</td>';
-}
-
-// Filter: Status
-if (!empty($arrayfields['cs.paye']['checked'])) {
-	print '<td class="liste_titre right parentonrightofpage">';
-	$liststatus = array('0' => $langs->trans("Unpaid"), '1' => $langs->trans("Paid"));
-	// @phan-suppress-next-line PhanPluginSuspiciousParamOrder
-	print $form->selectarray('search_status', $liststatus, $search_status, 1, 0, 0, '', 0, 0, 0, '', 'search_status width100 onrightofpage', 1);
-	print '</td>';
-}
-
 // Fields from hook
 $parameters = array('arrayfields' => $arrayfields);
 $reshook = $hookmanager->executeHooks('printFieldListOption', $parameters); // Note that $action and $object may have been modified by hook
 print $hookmanager->resPrint;
-
 // Filter: Buttons
 if (!$conf->main_checkbox_left_column) {
 	print '<td class="liste_titre maxwidthsearch">';
@@ -585,57 +599,67 @@ if (getDolGlobalString('MAIN_VIEW_LINE_NUMBER_IN_LIST')) {
 	print_liste_field_titre('#', $_SERVER['PHP_SELF'], '', '', $param, '', $sortfield, $sortorder);
 	$totalarray['nbfield']++;
 }
-if (!empty($arrayfields['cs.rowid']['checked'])) {
-	// False positive @phan-suppress-next-line PhanTypeInvalidDimOffset
-	print_liste_field_titre($arrayfields['cs.rowid']['label'], $_SERVER["PHP_SELF"], "cs.rowid", '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
+// Fields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $key => $val) {
+	if (empty($val['checked'])) {
+		continue;
+	}
+	switch ($key) {
+		case 'cs.rowid':
+			// False positive @phan-suppress-next-line PhanTypeInvalidDimOffset
+			print_liste_field_titre($arrayfields['cs.rowid']['label'], $_SERVER["PHP_SELF"], "cs.rowid", '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'cs.libelle':
+			print_liste_field_titre($arrayfields['cs.libelle']['label'], $_SERVER["PHP_SELF"], "cs.libelle,cs.periode", '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'cs.fk_type':
+			print_liste_field_titre($arrayfields['cs.fk_type']['label'], $_SERVER["PHP_SELF"], "cs.fk_type,cs.periode", '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'cs.date_ech':
+			print_liste_field_titre($arrayfields['cs.date_ech']['label'], $_SERVER["PHP_SELF"], "cs.date_ech,cs.periode", '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'cs.periode':
+			print_liste_field_titre($arrayfields['cs.periode']['label'], $_SERVER["PHP_SELF"], "cs.periode", '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'p.ref':
+			print_liste_field_titre($arrayfields['p.ref']['label'], $_SERVER["PHP_SELF"], "p.ref", '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'p.title':
+			print_liste_field_titre($arrayfields['p.title']['label'], $_SERVER["PHP_SELF"], "p.title", '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'cs.fk_user':
+			print_liste_field_titre("Employee", $_SERVER["PHP_SELF"], "u.lastname,cs.periode", "", $param, 'class="left"', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'cs.fk_mode_reglement':
+			print_liste_field_titre($arrayfields['cs.fk_mode_reglement']['label'], $_SERVER["PHP_SELF"], "cs.fk_mode_reglement,cs.periode", '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'cs.fk_account':
+			print_liste_field_titre($arrayfields['cs.fk_account']['label'], $_SERVER["PHP_SELF"], "cs.fk_account,cs.periode", '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'cs.amount':
+			print_liste_field_titre($arrayfields['cs.amount']['label'], $_SERVER["PHP_SELF"], "cs.amount,cs.periode", '', $param, 'class="right"', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'cs.paye':
+			print_liste_field_titre($arrayfields['cs.paye']['label'], $_SERVER["PHP_SELF"], "cs.paye,cs.periode", '', $param, 'class="right"', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+	}
 }
-if (!empty($arrayfields['cs.libelle']['checked'])) {
-	print_liste_field_titre($arrayfields['cs.libelle']['label'], $_SERVER["PHP_SELF"], "cs.libelle,cs.periode", '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['cs.fk_type']['checked'])) {
-	print_liste_field_titre($arrayfields['cs.fk_type']['label'], $_SERVER["PHP_SELF"], "cs.fk_type,cs.periode", '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['cs.date_ech']['checked'])) {
-	print_liste_field_titre($arrayfields['cs.date_ech']['label'], $_SERVER["PHP_SELF"], "cs.date_ech,cs.periode", '', $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['cs.periode']['checked'])) {
-	print_liste_field_titre($arrayfields['cs.periode']['label'], $_SERVER["PHP_SELF"], "cs.periode", '', $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.ref']['checked'])) {
-	print_liste_field_titre($arrayfields['p.ref']['label'], $_SERVER["PHP_SELF"], "p.ref", '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['cs.fk_user']['checked'])) {
-	print_liste_field_titre("Employee", $_SERVER["PHP_SELF"], "u.lastname,cs.periode", "", $param, 'class="left"', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['cs.fk_mode_reglement']['checked'])) {
-	print_liste_field_titre($arrayfields['cs.fk_mode_reglement']['label'], $_SERVER["PHP_SELF"], "cs.fk_mode_reglement,cs.periode", '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['cs.fk_account']['checked'])) {
-	print_liste_field_titre($arrayfields['cs.fk_account']['label'], $_SERVER["PHP_SELF"], "cs.fk_account,cs.periode", '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['cs.amount']['checked'])) {
-	print_liste_field_titre($arrayfields['cs.amount']['label'], $_SERVER["PHP_SELF"], "cs.amount,cs.periode", '', $param, 'class="right"', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['cs.paye']['checked'])) {
-	print_liste_field_titre($arrayfields['cs.paye']['label'], $_SERVER["PHP_SELF"], "cs.paye,cs.periode", '', $param, 'class="right"', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-
 // Hook fields
 $parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder, 'totalarray' => &$totalarray);
 $reshook = $hookmanager->executeHooks('printFieldListTitle', $parameters); // Note that $action and $object may have been modified by hook
 print $hookmanager->resPrint;
-
 if (!$conf->main_checkbox_left_column) {
 	print_liste_field_titre($selectedfields, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'maxwidthsearch ');
 	$totalarray['nbfield']++;
@@ -661,8 +685,10 @@ while ($i < $imaxinloop) {
 	$chargesociale_static->type_label = $obj->type_label;
 	$chargesociale_static->amount = $obj->amount;
 	$chargesociale_static->paye = $obj->paye;
-	$chargesociale_static->date_ech = $db->idate($obj->date_ech);		// Date of contribution
-	$chargesociale_static->period = $db->idate($obj->period, 'gmt');	// End date of period
+	// Values read from the database are strings, so they are converted with jdate() and not idate(), the same way
+	// ChargeSociales::fetch() does it. The properties are timestamps, used as such by getNomUrl() and getKanbanView().
+	$chargesociale_static->date_ech = $db->jdate($obj->date_ech);		// Date of contribution
+	$chargesociale_static->period = $db->jdate($obj->period);			// End date of period
 	$chargesociale_static->type_accountancy_code = $obj->type_accountancy_code;
 	$chargesociale_static->note_private = $obj->note_private;
 	$chargesociale_static->note_public = $obj->note_public;
@@ -712,139 +738,147 @@ while ($i < $imaxinloop) {
 			}
 		}
 
-		// Ref
-		if (!empty($arrayfields['cs.rowid']['checked'])) {
-			print '<td class="tdoverflowmax125">';
-			print $chargesociale_static->getNomUrl(1, '', 0, 0, -1, 1);
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
+		// Fields with position ordered by user setup (fields of hooks are output after)
+		foreach ($arrayfields as $key => $val) {
+			if (empty($val['checked'])) {
+				continue;
+			}
+			switch ($key) {
+				// Ref
+				case 'cs.rowid':
+					print '<td class="tdoverflowmax125">';
+					print $chargesociale_static->getNomUrl(1, '', 0, 0, -1, 1);
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Label
+				case 'cs.libelle':
+					print '<td class="tdoverflowmax200" title="'.dol_escape_htmltag($obj->label).'">'.dol_escape_htmltag($obj->label).'</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Type
+				case 'cs.fk_type':
+					$typelabeltoshow = $obj->type_label;
+					$typelabelpopup = $obj->type_label;
+					if (isModEnabled('accounting')) {
+						$typelabelpopup .= ' - '.$langs->trans("AccountancyCode").': '.$obj->type_accountancy_code;
+					}
+					print '<td class="tdoverflowmax150" title="'.dol_escape_htmltag($typelabelpopup).'">'.dol_escape_htmltag($typelabeltoshow).'</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Date
+				case 'cs.date_ech':
+					print '<td class="center nowraponall">'.dol_print_date($db->jdate($obj->date_ech), 'day').'</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Date end period
+				case 'cs.periode':
+					print '<td class="center nowraponall">'.dol_print_date($db->jdate($obj->period), 'day').'</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Project ref
+				case 'p.ref':
+					print '<td class="tdoverflowmax150">';
+					if ($obj->project_id > 0) {
+						print $projectstatic->getNomUrl(1);
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Project label
+				case 'p.title':
+					print '<td class="tdoverflowmax200" title="'.dol_escape_htmltag($obj->project_label).'">';
+					if ($obj->project_id > 0) {
+						print '<span class="spantitle">'.dol_escape_htmltag($obj->project_label).'</span>';
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				case 'cs.fk_user':
+					// Employee
+					print '<td class="tdoverflowmax150">';
+					if (!empty($obj->fk_user)) {
+						if (!empty($TLoadedUsers[$obj->fk_user])) {
+							$ustatic = $TLoadedUsers[$obj->fk_user];
+						} else {
+							$ustatic = new User($db);
+							$ustatic->fetch($obj->fk_user);
+							$TLoadedUsers[$obj->fk_user] = $ustatic;
+						}
+						print $ustatic->getNomUrl(-1);
+					}
+					print "</td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Type
+				case 'cs.fk_mode_reglement':
+					print '<td class="tdoverflowmax150" title="'.dolPrintHTMLForAttribute($langs->trans("PaymentTypeShort".$obj->payment_code)).'">';
+					if (!empty($obj->payment_code)) {
+						print $langs->trans("PaymentTypeShort".$obj->payment_code);
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Account
+				case 'cs.fk_account':
+					print '<td class="toverflowmax150">';
+					if ($obj->fk_account > 0) {
+						$bankstatic->id = $obj->fk_account;
+						$bankstatic->ref = $obj->bref;
+						$bankstatic->number = $obj->bnumber;
+						$bankstatic->iban = $obj->iban;
+						$bankstatic->bic = $obj->bic;
+						$bankstatic->currency_code = $langs->trans("Currency".$obj->currency_code);
+						$bankstatic->account_number = $obj->account_number;
+						$bankstatic->status = $obj->status;
+						$bankstatic->label = $obj->blabel;
+
+						//$accountingjournal->fetch($obj->fk_accountancy_journal);
+						//$bankstatic->accountancy_journal = $accountingjournal->getNomUrl(0, 1, 1, '', 1);
+
+						print $bankstatic->getNomUrl(1);
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Amount
+				case 'cs.amount':
+					print '<td class="nowraponall amount right">'.price($obj->amount).'</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+						$totalarray['pos'][$totalarray['nbfield']] = 'totalttcfield';
+					}
+					$totalarray['val']['totalttcfield'] += $obj->amount;
+					break;
+				// Status
+				case 'cs.paye':
+					print '<td class="nowraponall right">'.$chargesociale_static->LibStatut($obj->paye, 5, $obj->alreadypayed).'</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
 			}
 		}
-
-		// Label
-		if (!empty($arrayfields['cs.libelle']['checked'])) {
-			print '<td class="tdoverflowmax200" title="'.dol_escape_htmltag($obj->label).'">'.dol_escape_htmltag($obj->label).'</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Type
-		if (!empty($arrayfields['cs.fk_type']['checked'])) {
-			$typelabeltoshow = $obj->type_label;
-			$typelabelpopup = $obj->type_label;
-			if (isModEnabled('accounting')) {
-				$typelabelpopup .= ' - '.$langs->trans("AccountancyCode").': '.$obj->type_accountancy_code;
-			}
-			print '<td class="tdoverflowmax150" title="'.dol_escape_htmltag($typelabelpopup).'">'.dol_escape_htmltag($typelabeltoshow).'</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Date
-		if (!empty($arrayfields['cs.date_ech']['checked'])) {
-			print '<td class="center nowraponall">'.dol_print_date($db->jdate($obj->date_ech), 'day').'</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Date end period
-		if (!empty($arrayfields['cs.periode']['checked'])) {
-			print '<td class="center nowraponall">'.dol_print_date($db->jdate($obj->period), 'day').'</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Project ref
-		if (!empty($arrayfields['p.ref']['checked'])) {
-			print '<td class="nowraponall">';
-			if ($obj->project_id > 0) {
-				print $projectstatic->getNomUrl(1);
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		if (!empty($arrayfields['cs.fk_user']['checked'])) {
-			// Employee
-			print '<td class="tdoverflowmax150">';
-			if (!empty($obj->fk_user)) {
-				if (!empty($TLoadedUsers[$obj->fk_user])) {
-					$ustatic = $TLoadedUsers[$obj->fk_user];
-				} else {
-					$ustatic = new User($db);
-					$ustatic->fetch($obj->fk_user);
-					$TLoadedUsers[$obj->fk_user] = $ustatic;
-				}
-				print $ustatic->getNomUrl(-1);
-			}
-			print "</td>\n";
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Type
-		if (!empty($arrayfields['cs.fk_mode_reglement']['checked'])) {
-			print '<td class="tdoverflowmax150" title="'.dolPrintHTMLForAttribute($langs->trans("PaymentTypeShort".$obj->payment_code)).'">';
-			if (!empty($obj->payment_code)) {
-				print $langs->trans("PaymentTypeShort".$obj->payment_code);
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Account
-		if (!empty($arrayfields['cs.fk_account']['checked'])) {
-			print '<td class="toverflowmax150">';
-			if ($obj->fk_account > 0) {
-				$bankstatic->id = $obj->fk_account;
-				$bankstatic->ref = $obj->bref;
-				$bankstatic->number = $obj->bnumber;
-				$bankstatic->iban = $obj->iban;
-				$bankstatic->bic = $obj->bic;
-				$bankstatic->currency_code = $langs->trans("Currency".$obj->currency_code);
-				$bankstatic->account_number = $obj->account_number;
-				$bankstatic->status = $obj->status;
-				$bankstatic->label = $obj->blabel;
-
-				//$accountingjournal->fetch($obj->fk_accountancy_journal);
-				//$bankstatic->accountancy_journal = $accountingjournal->getNomUrl(0, 1, 1, '', 1);
-
-				print $bankstatic->getNomUrl(1);
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Amount
-		if (!empty($arrayfields['cs.amount']['checked'])) {
-			print '<td class="nowraponall amount right">'.price($obj->amount).'</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-				$totalarray['pos'][$totalarray['nbfield']] = 'totalttcfield';
-			}
-			$totalarray['val']['totalttcfield'] += $obj->amount;
-		}
-
-		// Status
-		if (!empty($arrayfields['cs.paye']['checked'])) {
-			print '<td class="nowraponall right">'.$chargesociale_static->LibStatut($obj->paye, 5, $obj->alreadypayed).'</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
 		// Action column
 		if (!$conf->main_checkbox_left_column) {
 			print '<td class="center">';

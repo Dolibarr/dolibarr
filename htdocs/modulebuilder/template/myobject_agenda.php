@@ -150,7 +150,6 @@ if ($id > 0 || !empty($ref)) {
 	$upload_dir = $conf->mymodule->multidir_output[!empty($object->entity) ? $object->entity : $conf->entity]."/".$object->id;
 }
 
-// BEGIN MODULEBUILDER RIGHTS
 // There is several ways to check permission.
 // Set $enablepermissioncheck to 1 to enable a minimum low level of checks
 $enablepermissioncheck = getDolGlobalInt('MYMODULE_ENABLE_PERMISSION_CHECK');
@@ -161,7 +160,6 @@ if ($enablepermissioncheck) {
 	$permissiontoread = 1;
 	$permissiontoadd = 1;
 }
-// END MODULEBUILDER RIGHTS
 
 // Security check (enable the most restrictive one)
 // BEGIN MODULEBUILDER ACCESSPOLICY
@@ -335,7 +333,11 @@ if ($object->id > 0) {
 		if ($search_rowid) {
 			$param .= '&search_rowid='.urlencode($search_rowid);
 		}
-		if ($actioncode !== '' && $actioncode !== '-1') {
+		if (is_array($actioncode)) {
+			foreach ($actioncode as $str_action) {
+				$param .= '&actioncode[]='.urlencode($str_action);
+			}
+		} elseif ($actioncode !== '' && $actioncode !== '-1') {
 			$param .= '&actioncode='.urlencode($actioncode);
 		}
 		if ($search_agenda_label) {
@@ -359,7 +361,7 @@ if ($object->id > 0) {
 		}
 
 		// Try to know count of actioncomm from cache
-		$nbEvent = 0;
+		$nbEvent = null;
 		//require_once DOL_DOCUMENT_ROOT.'/core/lib/memory.lib.php';
 		//$cachekey = 'count_events_myobject_'.$object->id;
 		//$nbEvent = dol_getcache($cachekey);
