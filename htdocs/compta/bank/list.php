@@ -681,14 +681,14 @@ $found = 0;
 $lastcurrencycode = '';
 $imaxinloop = ($limit ? min($num, $limit) : $num);
 
-foreach ($accounts as $key => $type) {
+foreach ($accounts as $accountid => $type) {
 	if ($i >= $limit) {
 		break;
 	}
 
 	$found++;
 
-	$result = $objecttmp->fetch($key);
+	$result = $objecttmp->fetch($accountid);
 
 	$solde = $objecttmp->solde(1);
 
@@ -909,8 +909,8 @@ foreach ($accounts as $key => $type) {
 					break;
 				// Date creation
 				case 'b.datec':
-					print '<td class="center nowraponall">';
-					print dol_print_date($objecttmp->date_creation, 'dayhour');
+					print '<td class="center nowraponall celldateheight">';
+					print dolPrintDates($objecttmp->date_creation);
 					print '</td>';
 					if (!$i) {
 						$totalarray['nbfield']++;
@@ -918,8 +918,8 @@ foreach ($accounts as $key => $type) {
 					break;
 				// Date modification
 				case 'b.tms':
-					print '<td class="center nowraponall">';
-					print dol_print_date($objecttmp->date_modification, 'dayhour');
+					print '<td class="center nowraponall celldateheight">';
+					print dolPrintDates($objecttmp->date_modification);
 					print '</td>';
 					if (!$i) {
 						$totalarray['nbfield']++;

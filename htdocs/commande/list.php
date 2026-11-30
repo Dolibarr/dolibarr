@@ -2697,8 +2697,8 @@ while ($i < $imaxinloop) {
 						$typenArray = $formcompany->typent_array(1);
 					}
 					if (!empty($obj->typent_code)) {
-						print '<td class="center tdoverflowmax100" title="'.dolPrintHTMLForAttribute($typenArray[$obj->typent_code]).'">';
-						print $typenArray[$obj->typent_code];
+						print '<td class="center tdoverflowmax100" title="'.dolPrintHTMLForAttribute($typenArray[$obj->typent_code] ?? '').'">';
+						print $typenArray[$obj->typent_code] ?? '';
 					} else {
 						print '<td class="center tdoverflowmax100">';
 						print '';
@@ -2723,8 +2723,8 @@ while ($i < $imaxinloop) {
 					break;
 				// Plannned date of delivery
 				case 'c.delivery_date':
-					print '<td class="center nowraponall">';
-					print dol_print_date($db->jdate($obj->delivery_date), 'dayhour');
+					print '<td class="center nowraponall celldateheight">';
+					print dolPrintDates($db->jdate($obj->delivery_date));
 					print '</td>';
 					if (!$i) {
 						$totalarray['nbfield']++;
@@ -2906,20 +2906,20 @@ while ($i < $imaxinloop) {
 							print $nbofsalesrepresentative;
 						} elseif ($nbofsalesrepresentative > 0) {
 							$j = 0;
-							foreach ($listsalesrepresentatives as $val) {
-								$userstatic->id = $val['id'];
-								$userstatic->lastname = $val['lastname'];
-								$userstatic->firstname = $val['firstname'];
-								$userstatic->email = $val['email'];
-								$userstatic->status = $val['statut'];
-								$userstatic->entity = $val['entity'];
-								$userstatic->photo = $val['photo'];
-								$userstatic->login = $val['login'];
-								$userstatic->office_phone = $val['office_phone'];
-								$userstatic->office_fax = $val['office_fax'];
-								$userstatic->user_mobile = $val['user_mobile'];
-								$userstatic->job = $val['job'];
-								$userstatic->gender = $val['gender'];
+							foreach ($listsalesrepresentatives as $salesrep) {
+								$userstatic->id = $salesrep['id'];
+								$userstatic->lastname = $salesrep['lastname'];
+								$userstatic->firstname = $salesrep['firstname'];
+								$userstatic->email = $salesrep['email'];
+								$userstatic->status = $salesrep['statut'];
+								$userstatic->entity = $salesrep['entity'];
+								$userstatic->photo = $salesrep['photo'];
+								$userstatic->login = $salesrep['login'];
+								$userstatic->office_phone = $salesrep['office_phone'];
+								$userstatic->office_fax = $salesrep['office_fax'];
+								$userstatic->user_mobile = $salesrep['user_mobile'];
+								$userstatic->job = $salesrep['job'];
+								$userstatic->gender = $salesrep['gender'];
 								//print '<div class="float">':
 								print ($nbofsalesrepresentative < 2) ? $userstatic->getNomUrl(-1, '', 0, 0, 12) : $userstatic->getNomUrl(-2);
 								$j++;
@@ -2987,8 +2987,8 @@ while ($i < $imaxinloop) {
 					break;
 				// Date creation
 				case 'c.datec':
-					print '<td class="center nowraponall">';
-					print dol_print_date($db->jdate($obj->date_creation), 'dayhour', 'tzuserrel');
+					print '<td class="center nowraponall celldateheight">';
+					print dolPrintDates($db->jdate($obj->date_creation));
 					print '</td>';
 					if (!$i) {
 						$totalarray['nbfield']++;
@@ -2996,8 +2996,8 @@ while ($i < $imaxinloop) {
 					break;
 				// Date modification
 				case 'c.tms':
-					print '<td class="center nowraponall">';
-					print dol_print_date($db->jdate($obj->date_modification), 'dayhour', 'tzuserrel');
+					print '<td class="center nowraponall celldateheight">';
+					print dolPrintDates($db->jdate($obj->date_modification));
 					print '</td>';
 					if (!$i) {
 						$totalarray['nbfield']++;
@@ -3005,8 +3005,8 @@ while ($i < $imaxinloop) {
 					break;
 				// Date cloture
 				case 'c.date_cloture':
-					print '<td class="center nowraponall">';
-					print dol_print_date($db->jdate($obj->date_cloture), 'dayhour', 'tzuserrel');
+					print '<td class="center nowraponall celldateheight">';
+					print dolPrintDates($db->jdate($obj->date_cloture));
 					print '</td>';
 					if (!$i) {
 						$totalarray['nbfield']++;
