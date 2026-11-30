@@ -24,6 +24,7 @@
  */
 
 require "../../main.inc.php";
+require_once NUSOAP_PATH.'/nusoap.php';
 
 /**
  * @var Translate $langs
@@ -42,12 +43,7 @@ $myafm = preg_replace('/\D/', '', getDolGlobalString('MAIN_INFO_TVAINTRA')); // 
 $afm = preg_replace('/\D/', '', GETPOST('afm', 'alphanohtml')); // Get client Vat from request
 
 // Make call to check VAT for Greek client
-if (!class_exists('SoapClient')) {
-	dol_syslog("checkVatGr.php: PHP extension soap is not available", LOG_ERR);
-	$result = checkVATGRError(dol_string_nohtmltag($langs->transnoentitiesnoconv('ErrorPHPNeedModule', 'soap')));
-} else {
-	$result = checkVATGR($username, $password, $myafm, $afm);
-}
+$result = checkVATGR($username, $password, $myafm, $afm);
 
 top_httphead('application/json');
 echo json_encode($result); // Encode the result as JSON and output
@@ -72,54 +68,45 @@ function checkVATGRError(string $message): array
 * @param 	string 	$password 			Company AADE password
 * @param 	string 	$AFMcalledby 		Company vat number
 * @param 	string 	$AFMcalledfor 		Client vat number
-* @return   mixed						Answer of the web service, or error array built by checkVATGRError()
+* @return   array<string,mixed>		Response of the web service, or the error array built by checkVATGRError()
 */
 function checkVATGR($username, $password, $AFMcalledby, $AFMcalledfor)
 {
 	global $langs;
 
-	/*
 	$WS_DOL_URL_WSDL = "https://www1.gsis.gr/webtax2/wsgsis/RgWsPublic/RgWsPublicPort?WSDL";
+	$WS_METHOD = 'rgWsPublicAfmMethod';
 
 	require_once DOL_DOCUMENT_ROOT.'/core/lib/functions2.lib.php';
 	$params = getSoapParams();
-	//ini_set('default_socket_timeout', $params['response_timeout']);
 	$soapclient = new nusoap_client($WS_DOL_URL_WSDL, true, $params['proxy_host'], $params['proxy_port'], $params['proxy_login'], $params['proxy_password'], $params['connection_timeout'], $params['response_timeout']);
 
 	$soapclient->soap_defencoding = 'utf-8';
 	$soapclient->xml_encoding = 'utf-8';
 	$soapclient->decode_utf8 = false;
 
-	// Check for an error
-	$err = $soapclient->getError();
-	if ($err) {
-		dol_syslog("Constructor error ".$WS_DOL_URL, LOG_ERR);
-	}
+	// WS-Security UsernameToken header expected by the GSIS service. nusoap takes it as an XML
+	// string, where ext-soap took a SoapHeader object.
+	$soapclient->setHeaders(
+		'<wsse:Security xmlns:wsse="https://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"><wsse:UsernameToken><wsse:Username>'
+		.dol_escape_xml($username)
+		.'</wsse:Username><wsse:Password>'
+		.dol_escape_xml($password)
+		.'</wsse:Password></wsse:UsernameToken></wsse:Security>'
+	);
 
-	...
+	$result = $soapclient->call($WS_METHOD, array(
+		'afmCalledBy' => $AFMcalledby,
+		'afmCalledFor' => $AFMcalledfor,
+	));
 
-
-	*/
-
-	try {
-		// TODO Replace this with code using nusoap_client(), see previous commented code, and remove phpstan tag
-		// @phpstan-ignore-next-line
-		$client = new SoapClient("https://www1.gsis.gr/webtax2/wsgsis/RgWsPublic/RgWsPublicPort?WSDL", array('trace' => true));
-		$authHeader = new stdClass();
-		$authHeader->UsernameToken = new stdClass();
-		$authHeader->UsernameToken->Username = "$username";
-		$authHeader->UsernameToken->Password = "$password";
-		$Headers = array();
-		$Headers[] = new SoapHeader('https://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd', 'Security', $authHeader, true);
-		$client->__setSoapHeaders($Headers);
-		$result = $client->rgWsPublicAfmMethod(
-			array(
-				'afmCalledBy' => "$AFMcalledby",
-				'afmCalledFor' => "$AFMcalledfor",
-			)
-		);
-	} catch (Exception $e) {
-		dol_syslog("checkVatGr.php: call to the GSIS web service failed: ".$e->getMessage(), LOG_ERR);
+	// nusoap does not throw: it reports the failure in fault and getError()
+	if ($soapclient->fault || !is_array($result)) {
+		$errorstring = $soapclient->getError();
+		if (empty($errorstring)) {
+			$errorstring = 'Unknown error';
+		}
+		dol_syslog("checkVatGr.php: call to the GSIS web service failed: ".$errorstring, LOG_ERR);
 		return checkVATGRError($langs->transnoentitiesnoconv('ErrorServiceUnavailableTryLater'));
 	}
 
