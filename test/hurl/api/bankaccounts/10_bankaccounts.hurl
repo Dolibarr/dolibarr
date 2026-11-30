@@ -604,58 +604,55 @@ jsonpath "$" isCollection
 
 # ---------------------------------------------------------------- GET /bankaccounts/{id} (get)
 #
-# SOURCE-SEALED 2026-11-28 (class source analysed; run-confirmed by
-#   the 37-request failing run, which hit this at line 522): the BARE
-#   GET {id} route is UNREACHABLE — the get() docblock annotates
-#   includebalance with "{@choice 0,1}", and Restler's validator
-#   treats the CHOICE-set as REQUIRED EVEN WHEN THE PARAMETER IS
-#   ABSENT: bare GET /bankaccounts/{id} -> 400 ("Invalid value
-#   specified for `includebalance`. Expecting integer value"). Every
-#   get() probe below therefore carries an explicit includebalance
-#   value; the bare-form 400 is pinned as BAF2 evidence (the only
-#   KNOWN route in the series where an OPTIONAL documented parameter
-#   is de-facto required by the validator). This is also a phase-2
-#   BUG candidate (BCGC-kin: docblock choice notation breaking the
-#   documented default) — cross-reference #43596 (parameter binding)
-#   and the SIF/SPP binding findings.
+# SOURCE-SEALED 2026-11-28; SUPERSEDED BY UPSTREAM FIX SAME DAY —
+#   the original source read found the {@choice 0,1} annotation and
+#   the validator-era behaviour it caused (bare GET {id} -> 400
+#   "Invalid value specified for `includebalance`. Expecting integer
+#   value"; run-confirmed at the 37-request round). Upstream fix
+#   #43642 (commit 7b830ad) removed the annotation 2026-11-28: the
+#   int type still rejects junk (abc -> 400), but the bare form and
+#   includebalance=0 now reach the method body — the documented
+#   default branch ($includebalance = 0: no solde() call, balance
+#   stripped by unset()) is LIVE CODE AGAIN. Post-fix pins below:
+#   bare -> 200 (own probe), =0 -> 200 (balance stripped), abc -> 400
+#   (int validator stands), =1 -> 200 (balance present). Bug trail:
+#   issue #43637 -> fix #43642; closed by upstream within hours of
+#   the report. The pre-fix empirical rule is preserved in the BAF2
+#   pin history as (1); (2) fix merged; (3) post-fix run confirmed.
 #
-# Positive: round-trip the runtime-captured id WITH the ONLY WORKING
-#   form of the bound param — includebalance=1. EMPIRICAL RULE
-#   (sealed across two live rounds 2026-11-28): bare -> 400,
-#   includebalance=0 -> 400, includebalance=abc -> 400, ONLY
-#   includebalance=1 -> 200. The Restler choice-validator treats 0
-#   as ABSENT (PHP falsy-empty at the BINDING layer) and the
-#   {@choice 0,1} annotation then makes the param required -> 400
-#   "Expecting integer value". The DOCUMENTED default
-#   ($includebalance = 0, "not computed" branch) is UNREACHABLE via
-#   HTTP — the only served shape is the WITH-balance one. Upgrades
-#   the phase-2 BUG candidate: docblock notation vs binding again,
-#   and the PHP truthiness lesson now demonstrated at the validator
-#   layer (the "0" falsy string, this time killing a documented
-#   default value).
-GET http://{{hostnport}}/api/index.php/bankaccounts/{{account_id}}?includebalance=1
-HTTP 200
-[Asserts]
-jsonpath "$.id" exists
-
-# Positive: includebalance=1 — the documented extra property; the
-#   balance VALUE is a BAF5 number-vs-string candidate (type asserted
-#   agnostically here; the manual jq probe decides).
+# Positive: round-trip the runtime-captured id WITH the WORKING form
+#   of the param — includebalance=1 (FIX-FLIPPED 2026-11-28: upstream
+#   fix #43642 / commit 7b830ad removed the {@choice 0,1} annotation
+#   from the docblock, ending the validator-block era. The EMPIRICAL
+#   RULE of the pre-fix rounds — bare -> 400, includebalance=0 ->
+#   400, abc -> 400, ONLY =1 -> 200 — is now historical: the
+#   documented default ($includebalance = 0) is REACHABLE again (see
+#   the flipped =0 pin below), and the bare form is pinned 200 in
+#   its own probe. Pin history: (1) empirical rule sealed pre-fix;
+#   (2) 2026-11-28 fix #43642 merged; (3) 2026-11-28 post-fix run
+#   CONFIRMED the flips, line 656 onward).
 GET http://{{hostnport}}/api/index.php/bankaccounts/{{account_id}}?includebalance=1
 HTTP 200
 [Asserts]
 jsonpath "$.id" exists
 jsonpath "$.balance" exists
 
-# includebalance=0 — pin of the EMPIRICAL RULE's falsy arm: 0 is
-#   rejected by the choice-validator exactly like the bare form
-#   (treated as absent -> required -> 400). The "if($includebalance)
-#   drop is benign" hypothesis is REFUTED at the binding layer; the
-#   documented default branch is unreachable over HTTP.
+# includebalance=0 — FIX-FLIPPED PIN (OBSERVED 2026-11-28, run line
+#   656: actual 200): the upstream fix #43642 (commit 7b830ad) removed
+#   the {@choice 0,1} annotation, so the validator no longer blocks
+#   the falsy form. The documented default branch is REACHABLE again:
+#   the method body's if($includebalance) skips the solde() call and
+#   strips the balance property — 200 WITHOUT 'balance' is the pinned
+#   restored behaviour (the unset() branch is live code again).
+#   Pin history: (1) 400-by-validator observed twice pre-fix; (2)
+#   2026-11-28 fix #43642 merged; (3) 2026-11-28 run line 656
+#   CONFIRMED 200.
+# Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/bankaccounts/{{account_id}}?includebalance=0
-HTTP 400
+HTTP 200
 [Asserts]
-jsonpath "$.error" exists
+jsonpath "$.id" exists
+jsonpath "$.balance" not exists
 
 # includebalance=abc — UNBOUND string hypothesis (query long in the
 #   paste => BOUND -> 400 expected, streak probe). A 200 here would
@@ -692,15 +689,20 @@ jsonpath "$.rappro" exists
 jsonpath "$.clos" exists
 jsonpath "$.type_lib" isCollection
 
-# Negative, BARE form — binding-before-fetch pin (OBSERVED live
-#   twice: under ADMINKEY here, and earlier in the LOWKEY matrix):
-#   the includebalance choice-validation fires for far-out ids
-#   exactly as for id=0 — a UNIFORM 400, no existence leak.
+# Negative, BARE form — FIX-FLIPPED (OBSERVED pre-fix twice as 400
+#   binding-error; post-fix the annotation is gone, the bare form
+#   reaches the method body and the falsy fetch decides): far-out
+#   id, no includebalance -> 404 'account not found'. This MERGES
+#   the bare form back into the ordinary fetch-semantics camp — the
+#   binding-before-fetch divergence is RESOLVED upstream (#43642).
+#   Pin history: (1) 400-by-validator pre-fix (ADMINKEY + LOWKEY
+#   matrix, uniform, no existence leak); (2) 2026-11-28 fix #43642
+#   merged; (3) post-fix prediction 404 — CONFIRM at the next run.
+# Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/bankaccounts/99999999
-HTTP 400
+HTTP 404
 [Asserts]
 jsonpath "$.error" exists
-jsonpath "$.error.message" contains "includebalance"
 
 # Negative, VALID form — the fetch-semantics pin: far-out id WITH
 #   includebalance=1 -> Account::fetch(99999999) is falsy -> 404
@@ -730,32 +732,27 @@ HTTP 404
 [Asserts]
 jsonpath "$.error" exists
 
-# BAF1 CAMPS OBSERVED (live probe 2026-11-28): id=0 resolves as a
-#   HYBRID unseen in the tally. BARE /0 -> 400 blaming the OPTIONAL
-#   includebalance param ("Invalid value specified for `includebalance`.
-#   Expecting integer value") — Restler validates the query param
-#   BEFORE the route body runs, with NO includebalance present at all.
-#   /0?includebalance=0 -> 400 (falsy DROP: the integer binds, the
-#   if($includebalance) branch skips, ... and the route still 400s —
-#   the drop does NOT rescue id=0). /0?includebalance=1 -> 200
-#   ALL-NULL SPECIMEN (initAsSpecimen()-shaped: 'specimen':0,
-#   'balance':0, 'rappro':1, 'clos':0, sepa defaults, 'type_lib' array;
-#   every business field null) — the specimen camp, productlots-KIN.
-#   Pin history: (1) 2026-11-28 BY-ANALOGY 404 predicted; (2)
-#   2026-11-28 live probe REFUTED, hybrid observed.
-#   The includebalance=1 probe is MOVED INTO the get() section below;
-#   this pair pins the hybrid exactly.
+# BAF1 CAMPS — SUPERSEDED BY UPSTREAM FIX (post-#43642 map): the
+#   pre-fix HYBRID (bare /0 -> 400-by-validator; /0?includebalance=0
+#   -> 400; /0?includebalance=1 -> 200 all-null specimen) collapses
+#   into the fetch(0)-anomaly camp on ALL forms now that the
+#   annotation is gone: fetch(0) is truthy for every includebalance
+#   variant, so /0 serves the 200 all-null specimen REGARDLESS of
+#   the param (bug #43634 stays open — this pin family is its live
+#   evidence). Pin history: (1) BY-ANALOGY 404 predicted; (2) live
+#   probe pre-fix REFUTED, hybrid observed; (3) 2026-11-28 fix #43642
+#   merged; (4) post-fix prediction: uniform 200 specimen — CONFIRM
+#   at the next run. Pin history for BOTH probes below shared.
 # Change these asserts deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/bankaccounts/0
-HTTP 400
+HTTP 200
 [Asserts]
-jsonpath "$.error" exists
-jsonpath "$.error.message" contains "includebalance"
+jsonpath "$.id" exists
 
 GET http://{{hostnport}}/api/index.php/bankaccounts/0?includebalance=0
-HTTP 400
+HTTP 200
 [Asserts]
-jsonpath "$.error" exists
+jsonpath "$.id" exists
 
 # ---------------------------------------------------------------- GET /bankaccounts/{id}/balance (subresource)
 
