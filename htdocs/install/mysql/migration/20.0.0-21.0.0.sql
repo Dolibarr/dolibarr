@@ -571,3 +571,4 @@ ALTER TABLE llx_receptiondet_batch_extrafields CHANGE COLUMN tms tms timestamp D
 ALTER TABLE llx_receptiondet_batch CHANGE COLUMN tms tms timestamp DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP;
 
 ALTER TABLE llx_adherent MODIFY COLUMN societe VARCHAR(128);
+

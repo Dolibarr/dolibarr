@@ -84,6 +84,7 @@ $search_id = GETPOST('search_id', 'alpha');
 $search_contract = GETPOST('search_contract', 'alpha');
 $search_ref_customer = GETPOST('search_ref_customer', 'alpha');
 $search_ref_supplier = GETPOST('search_ref_supplier', 'alpha');
+$search_label = GETPOST('search_label', 'alpha');
 $search_project_ref = GETPOST('search_project_ref', 'alpha');
 $search_project = GETPOST('search_project', 'alpha');
 $search_type = (GETPOSTISSET('search_type') ? GETPOSTINT('search_type') : -1);
@@ -203,6 +204,7 @@ $arrayfields = array(
 	'c.ref' => array('label' => $langs->trans("Ref"), 'checked' => '1', 'position' => 10),
 	'c.ref_customer' => array('label' => $langs->trans("RefCustomer"), 'checked' => '1', 'position' => 12),
 	'c.ref_supplier' => array('label' => $langs->trans("RefSupplier"), 'checked' => '1', 'position' => 14),
+	'c.label' => array('label' => $langs->trans("Label"), 'checked' => '0', 'position' => 15),
 	'c.fk_contract_type' => array('label' => $langs->trans("ContractType"), 'checked' => '1', 'position' => 16),
 	'p.ref' => array('label' => $langs->trans("ProjectRef"), 'checked' => '0', 'enabled' => (isModEnabled('project') ? '1' : '0'), 'position' => 18),
 	'p.title' => array('label' => $langs->trans("ProjectLabel"), 'checked' => '0', 'enabled' => (isModEnabled('project') ? '1' : '0'), 'position' => 19),
@@ -287,6 +289,7 @@ if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x'
 	$search_contract = "";
 	$search_ref_customer = "";
 	$search_ref_supplier = "";
+	$search_label = "";
 	$search_project_ref = '';
 	$search_project = '';
 	$search_type = -1;
@@ -351,7 +354,7 @@ $now = dol_now();
 $title = "";
 
 $sql = 'SELECT';
-$sql .= " c.rowid, c.ref, c.datec as date_creation, c.tms as date_modification, c.date_contrat, c.statut, c.ref_customer, c.ref_supplier, c.fk_contract_type, c.note_private, c.note_public, c.entity, c.signed_status,";
+$sql .= " c.rowid, c.ref, c.datec as date_creation, c.tms as date_modification, c.date_contrat, c.statut, c.ref_customer, c.ref_supplier, c.libelle as label, c.fk_contract_type, c.note_private, c.note_public, c.entity, c.signed_status,";
 $sql .= " p.rowid as project_id, p.ref as project_ref, p.title as project_label,";
 $sql .= ' s.rowid as socid, s.nom as name, s.name_alias, s.email, s.town, s.zip, s.fk_pays as country_id, s.phone, s.phone_mobile, s.client, s.code_client, s.status as company_status, s.logo as company_logo,';
 $sql .= " typent.code as typent_code, c.note_public, c.note_private,";
@@ -429,6 +432,9 @@ if (!empty($search_ref_customer)) {
 }
 if (!empty($search_ref_supplier)) {
 	$sql .= natural_search(array('c.ref_supplier'), $search_ref_supplier);
+}
+if ($search_label) {
+	$sql .= natural_search('c.libelle', $search_label);
 }
 if ($search_project_ref != '') {
 	if (empty($arrayfields['p.title']['checked'])) {
@@ -744,6 +750,9 @@ if ($search_ref_customer != '') {
 if ($search_ref_supplier != '') {
 	$param .= '&search_ref_supplier='.urlencode($search_ref_supplier);
 }
+if ($search_label) {
+	$param .= '&search_label='.urlencode($search_label);
+}
 if ($search_project_ref != '') {
 	$param .= '&search_project_ref='.urlencode($search_project_ref);
 }
@@ -1041,6 +1050,9 @@ foreach ($arrayfields as $key => $val) {
 			print '<input type="text" class="flat" size="6" name="search_ref_supplier" value="'.dol_escape_htmltag($search_ref_supplier).'">';
 			print '</td>';
 			break;
+		case 'c.label':
+			print '<td class="liste_titre"><input class="flat maxwidth75imp" type="text" name="search_label" value="'.dol_escape_htmltag($search_label).'"></td>';
+			break;
 		case 'c.fk_contract_type':
 			print '<td class="liste_titre">';
 			print $form->selectarray('search_type', array('-1' => '', '0' => $langs->trans('CustomerContract'), '1' => $langs->trans('SupplierContract')), $search_type, 0, 0, 0, '', 0, 0, 0, '', 'flat maxwidth100');
@@ -1237,6 +1249,10 @@ foreach ($arrayfields as $key => $val) {
 		case 'c.ref_supplier':
 			print_liste_field_titre($arrayfields['c.ref_supplier']['label'], $_SERVER["PHP_SELF"], "c.ref_supplier", "", $param, '', $sortfield, $sortorder);
 			$totalarray['nbfield']++;	// For the column action
+			break;
+		case 'c.label':
+			print_liste_field_titre($arrayfields['c.label']['label'], $_SERVER['PHP_SELF'], "c.libelle,c.rowid", '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
 			break;
 		case 'c.fk_contract_type':
 			print_liste_field_titre($arrayfields['c.fk_contract_type']['label'], $_SERVER["PHP_SELF"], "c.fk_contract_type", "", $param, '', $sortfield, $sortorder);
@@ -1529,6 +1545,14 @@ while ($i < $imaxinloop) {
 					break;
 				case 'c.ref_supplier':
 					print '<td class="tdoverflowmax200" title="'.dol_escape_htmltag($obj->ref_supplier).'">'.dol_escape_htmltag($obj->ref_supplier).'</td>';
+					break;
+				case 'c.label':
+					print '<td class="nowrap tdoverflowmax125" title="'.dol_escape_htmltag($obj->label).'">';
+					print dol_escape_htmltag($obj->label);
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
 					break;
 				case 'c.fk_contract_type':
 					$contractTypeLabels = array(0 => $langs->trans('CustomerContract'), 1 => $langs->trans('SupplierContract'));
