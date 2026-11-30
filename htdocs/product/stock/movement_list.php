@@ -147,7 +147,7 @@ $arrayfields = array(
 	'e.ref' => array('label' => "Warehouse", 'checked' => '1', 'position' => 100, 'enabled' => (string) (int) (!($id > 0))), // If we are on specific warehouse, we hide it
 	'm.fk_user_author' => array('label' => "Author", 'checked' => '0', 'position' => 120),
 	'm.inventorycode' => array('label' => "InventoryCodeShort", 'checked' => '1', 'position' => 130),
-	'm.label' => array('label' => "MovementLabel", 'checked' => '1', 'position' => 140),
+	'm.label' => array('label' => "MovementLabel", 'checked' => '0', 'position' => 140),
 	'm.type_mouvement' => array('label' => "TypeMovement", 'checked' => '0', 'position' => 150),
 	'origin' => array('label' => "Origin", 'checked' => '1', 'position' => 155),
 	'm.fk_projet' => array('label' => 'Project', 'checked' => '0', 'position' => 180),
@@ -157,6 +157,7 @@ $arrayfields = array(
 	//'m.tms'=>array('label'=>"DateModificationShort", 'checked' => '0', 'position'=>500)
 );
 
+$extrafieldspositionoffset = 1000;	// To keep extrafields after the hardcoded fields by default
 include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_array_fields.tpl.php';
 // Add hook to complete $arrayfield
 $parameters = array('arrayfields' => &$arrayfields);
@@ -180,6 +181,10 @@ if (!getDolGlobalString('STOCK_SUPPORT_SERVICES')) {
 if (!$usercanreadsupplierprice) {
 	unset($arrayfields['m.price']);
 }
+
+// Change position of fields in arrayfield according to user setup
+include DOL_DOCUMENT_ROOT.'/core/tpl/arrayfield_object_position_fields.tpl.php';
+$arrayfields = dol_sort_array($arrayfields, 'position');
 
 $tmpwarehouse = new Entrepot($db);
 if ($id > 0 || !empty($ref)) {
@@ -771,7 +776,14 @@ if (!empty($search_movement)) {
 	$sql .= natural_search('m.label', $search_movement);
 }
 if (!empty($search_inventorycode)) {
-	$sql .= natural_search('m.inventorycode', $search_inventorycode);
+	// When the label column is hidden, the label is shown under the code, so the search applies to both
+	$tmpselectedfields = 'MAIN_SELECTEDFIELDS_'.(empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage);
+	if (!empty($user->conf->$tmpselectedfields)) {
+		$labelcolumnvisible = in_array('m.label', explode(',', $user->conf->$tmpselectedfields));
+	} else {
+		$labelcolumnvisible = !empty($arrayfields['m.label']['checked']) && $arrayfields['m.label']['checked'] > 0;
+	}
+	$sql .= natural_search($labelcolumnvisible ? 'm.inventorycode' : array('m.inventorycode', 'm.label'), $search_inventorycode);
 }
 if (!empty($search_product_ref)) {
 	$sql .= natural_search('p.ref', $search_product_ref);
@@ -1217,7 +1229,7 @@ if (!empty($moreforfilter)) {
 }
 
 $varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
-$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column);  // This also change content of $arrayfields with user setup
+$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column, 1);  // This also change content of $arrayfields with user setup
 $selectedfields = ($mode != 'kanban' ? $htmlofselectarray : '');
 $selectedfields .= (count($arrayofmassactions) ? $form->showCheckAddButtons('checkforselect', 1) : '');
 
@@ -1234,136 +1246,149 @@ if ($conf->main_checkbox_left_column) {
 	print $searchpicto;
 	print '</td>';
 }
-if (!empty($arrayfields['m.rowid']['checked'])) {
-	// Ref
-	print '<td class="liste_titre left">';
-	print '<input class="flat maxwidth40" type="text" name="search_ref" value="'.dol_escape_htmltag($search_ref).'">';
-	print '</td>';
-}
-if (!empty($arrayfields['m.datem']['checked'])) {
-	// Date
-	print '<td class="liste_titre center">';
-	print '<div class="nowrapfordate">';
-	print $form->selectDate($search_date_start ? $search_date_start : -1, 'search_date_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From'), 'tzuserrel');
-	print '</div>';
-	print '<div class="nowrapfordate">';
-	print $form->selectDate($search_date_end ? $search_date_end : -1, 'search_date_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to'), 'tzuserrel');
-	print '</div>';
-	print '</td>';
-}
-if (!empty($arrayfields['p.ref']['checked'])) {
-	// Product Ref
-	print '<td class="liste_titre left">';
-	print '<input class="flat maxwidth75" type="text" name="search_product_ref" value="'.dol_escape_htmltag($idproduct ? $product->ref : $search_product_ref).'">';
-	print '</td>';
-}
-if (!empty($arrayfields['p.label']['checked'])) {
-	// Product label
-	print '<td class="liste_titre left">';
-	print '<input class="flat maxwidth100" type="text" name="search_product" value="'.dol_escape_htmltag($idproduct ? $product->label : $search_product).'">';
-	print '</td>';
-}
-// Batch
-if (!empty($arrayfields['m.batch']['checked'])) {
-	print '<td class="liste_titre center"><input class="flat maxwidth75" type="text" name="search_batch" value="'.dol_escape_htmltag($search_batch).'"></td>';
-}
-if (!empty($arrayfields['pl.eatby']['checked'])) {
-	print '<td class="liste_titre left">';
-	print '</td>';
-}
-if (!empty($arrayfields['pl.sellby']['checked'])) {
-	print '<td class="liste_titre left">';
-	print '</td>';
-}
-// Warehouse
-if (!empty($arrayfields['e.ref']['checked'])) {
-	print '<td class="liste_titre maxwidthonsmartphone left">';
-	//print '<input class="flat" type="text" size="8" name="search_warehouse" value="'.($search_warehouse).'">';
-	print $formproduct->selectWarehouses($search_warehouse, 'search_warehouse', 'warehouseopen,warehouseinternal', 1, 0, 0, '', 0, 0, array(), 'maxwidth150');
-	print '</td>';
-}
-if (!empty($arrayfields['m.fk_user_author']['checked'])) {
-	// Author
-	print '<td class="liste_titre left">';
-	print '<input class="flat" type="text" size="6" name="search_user" value="'.dol_escape_htmltag($search_user).'">';
-	print '</td>';
-}
-if (!empty($arrayfields['m.inventorycode']['checked'])) {
-	// Inventory code
-	print '<td class="liste_titre left">';
-	print '<input class="flat" type="text" size="4" name="search_inventorycode" value="'.dol_escape_htmltag($search_inventorycode).'">';
-	print '</td>';
-}
-if (!empty($arrayfields['m.label']['checked'])) {
-	// Label of movement
-	print '<td class="liste_titre left">';
-	print '<input class="flat" type="text" size="8" name="search_movement" value="'.dol_escape_htmltag($search_movement).'">';
-	print '</td>';
-}
-if (!empty($arrayfields['origin']['checked'])) {
-	// Origin of movement. The origin is a polymorphic couple (origintype, fk_origin) resolved in PHP,
-	// so it cannot be joined in SQL: we filter on the origin type, using the types get_origin() handles.
-	// Note: 'project' is not offered because _create() moves it to fk_projet and clears origintype,
-	// so no movement can ever carry origintype='project'.
-	print '<td class="liste_titre left">';
-	$arrayoforigintypes = array(
-		'commande' => $langs->trans('Order'),
-		'shipping' => $langs->trans('Shipment'),
-		'facture' => $langs->trans('Invoice'),
-		'order_supplier' => $langs->trans('SupplierOrder'),
-		'invoice_supplier' => $langs->trans('SupplierInvoice'),
-		'reception' => $langs->trans('Reception'),
-		'inventory' => $langs->trans('Inventory'),
-		'mo' => $langs->trans('ManufacturingOrder'),
-		'user' => $langs->trans('User'),
-		'none' => $langs->trans('None'),
-	);
-	print '<select id="search_origintype" name="search_origintype" class="maxwidth150">';
-	print '<option value=""'.(($search_origintype == '') ? ' selected="selected"' : '').'>&nbsp;</option>';
-	foreach ($arrayoforigintypes as $keyorigintype => $valorigintype) {
-		print '<option value="'.$keyorigintype.'"'.(($search_origintype == $keyorigintype) ? ' selected="selected"' : '').'>'.dol_escape_htmltag($valorigintype).'</option>';
+// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $key => $val) {
+	if (empty($val['checked'])) {
+		continue;
 	}
-	print '</select>';
-	print ajax_combobox('search_origintype');
-	print '</td>';
+	// Extra fields
+	$regkey = array();
+	if (preg_match('/^ef\.(.+)$/', $key, $regkey)) {
+		$extrafieldsonlykey = $regkey[1];
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
+		$extrafieldsonlykey = '';
+		continue;
+	}
+	switch ($key) {
+		case 'm.rowid':
+			// Ref
+			print '<td class="liste_titre left">';
+			print '<input class="flat maxwidth40" type="text" name="search_ref" value="'.dol_escape_htmltag($search_ref).'">';
+			print '</td>';
+			break;
+		case 'm.datem':
+			// Date
+			print '<td class="liste_titre center">';
+			print '<div class="nowrapfordate">';
+			print $form->selectDate($search_date_start ? $search_date_start : -1, 'search_date_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From'), 'tzuserrel');
+			print '</div>';
+			print '<div class="nowrapfordate">';
+			print $form->selectDate($search_date_end ? $search_date_end : -1, 'search_date_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to'), 'tzuserrel');
+			print '</div>';
+			print '</td>';
+			break;
+		case 'p.ref':
+			// Product Ref
+			print '<td class="liste_titre left">';
+			print '<input class="flat maxwidth75" type="text" name="search_product_ref" value="'.dol_escape_htmltag($idproduct ? $product->ref : $search_product_ref).'">';
+			print '</td>';
+			break;
+		case 'p.label':
+			// Product label
+			print '<td class="liste_titre left">';
+			print '<input class="flat maxwidth100" type="text" name="search_product" value="'.dol_escape_htmltag($idproduct ? $product->label : $search_product).'">';
+			print '</td>';
+			break;
+		// Batch
+		case 'm.batch':
+			print '<td class="liste_titre center"><input class="flat maxwidth75" type="text" name="search_batch" value="'.dol_escape_htmltag($search_batch).'"></td>';
+			break;
+		case 'pl.eatby':
+			print '<td class="liste_titre left">';
+			print '</td>';
+			break;
+		case 'pl.sellby':
+			print '<td class="liste_titre left">';
+			print '</td>';
+			break;
+		// Warehouse
+		case 'e.ref':
+			print '<td class="liste_titre maxwidthonsmartphone left">';
+			//print '<input class="flat" type="text" size="8" name="search_warehouse" value="'.($search_warehouse).'">';
+			print $formproduct->selectWarehouses($search_warehouse, 'search_warehouse', 'warehouseopen,warehouseinternal', 1, 0, 0, '', 0, 0, array(), 'maxwidth150');
+			print '</td>';
+			break;
+		case 'm.fk_user_author':
+			// Author
+			print '<td class="liste_titre left">';
+			print '<input class="flat" type="text" size="6" name="search_user" value="'.dol_escape_htmltag($search_user).'">';
+			print '</td>';
+			break;
+		case 'm.inventorycode':
+			// Inventory code
+			print '<td class="liste_titre left">';
+			print '<input class="flat" type="text" size="4" name="search_inventorycode" value="'.dol_escape_htmltag($search_inventorycode).'">';
+			print '</td>';
+			break;
+		case 'm.label':
+			// Label of movement
+			print '<td class="liste_titre left">';
+			print '<input class="flat" type="text" size="8" name="search_movement" value="'.dol_escape_htmltag($search_movement).'">';
+			print '</td>';
+			break;
+		case 'origin':
+			// Origin of movement. The origin is a polymorphic couple (origintype, fk_origin) resolved in PHP,
+			// so it cannot be joined in SQL: we filter on the origin type, using the types get_origin() handles.
+			// Note: 'project' is not offered because _create() moves it to fk_projet and clears origintype,
+			// so no movement can ever carry origintype='project'.
+			print '<td class="liste_titre left">';
+			$arrayoforigintypes = array(
+				'commande' => $langs->trans('Order'),
+				'shipping' => $langs->trans('Shipment'),
+				'facture' => $langs->trans('Invoice'),
+				'order_supplier' => $langs->trans('SupplierOrder'),
+				'invoice_supplier' => $langs->trans('SupplierInvoice'),
+				'reception' => $langs->trans('Reception'),
+				'inventory' => $langs->trans('Inventory'),
+				'mo' => $langs->trans('ManufacturingOrder'),
+				'user' => $langs->trans('User'),
+				'none' => $langs->trans('None'),
+			);
+			print '<select id="search_origintype" name="search_origintype" class="maxwidth150">';
+			print '<option value=""'.(($search_origintype == '') ? ' selected="selected"' : '').'>&nbsp;</option>';
+			foreach ($arrayoforigintypes as $keyorigintype => $valorigintype) {
+				print '<option value="'.$keyorigintype.'"'.(($search_origintype == $keyorigintype) ? ' selected="selected"' : '').'>'.dol_escape_htmltag($valorigintype).'</option>';
+			}
+			print '</select>';
+			print ajax_combobox('search_origintype');
+			print '</td>';
+			break;
+		case 'm.fk_projet':
+			// fk_project
+			print '<td class="liste_titre" align="left">';
+			print $warehouse->showInputField($warehouse->fields['fk_project'], 'fk_project', $search_fk_project, '', '', 'search_', 'maxwidth125', 1);
+			print '</td>';
+			break;
+		case 'm.type_mouvement':
+			// Type of movement
+			print '<td class="liste_titre center">';
+			//print '<input class="flat" type="text" size="3" name="search_type_mouvement" value="'.dol_escape_htmltag($search_type_mouvement).'">';
+			print '<select id="search_type_mouvement" name="search_type_mouvement" class="maxwidth150">';
+			print '<option value="" '.(($search_type_mouvement == "") ? 'selected="selected"' : '').'>&nbsp;</option>';
+			print '<option value="0" '.(($search_type_mouvement == "0") ? 'selected="selected"' : '').'>'.$langs->trans('StockIncreaseAfterCorrectTransfer').'</option>';
+			print '<option value="1" '.(($search_type_mouvement == "1") ? 'selected="selected"' : '').'>'.$langs->trans('StockDecreaseAfterCorrectTransfer').'</option>';
+			print '<option value="2" '.(($search_type_mouvement == "2") ? 'selected="selected"' : '').'>'.$langs->trans('StockDecrease').'</option>';
+			print '<option value="3" '.(($search_type_mouvement == "3") ? 'selected="selected"' : '').'>'.$langs->trans('StockIncrease').'</option>';
+			print '</select>';
+			print ajax_combobox('search_type_mouvement');
+			// TODO: add new function $formentrepot->selectTypeOfMovement(...) like
+			// print $formproduct->selectWarehouses($search_warehouse, 'search_warehouse', 'warehouseopen,warehouseinternal', 1, 0, 0, '', 0, 0, null, 'maxwidth200');
+			print '</td>';
+			break;
+		case 'm.value':
+			// Qty
+			print '<td class="liste_titre right">';
+			print '<input class="flat width50 right" type="text" name="search_qty" value="'.dol_escape_htmltag($search_qty).'">';
+			print '</td>';
+			break;
+		case 'm.price':
+			// Price
+			print '<td class="liste_titre" align="left">';
+			print '&nbsp; ';
+			print '</td>';
+			break;
+	}
 }
-if (!empty($arrayfields['m.fk_projet']['checked'])) {
-	// fk_project
-	print '<td class="liste_titre" align="left">';
-	print $warehouse->showInputField($warehouse->fields['fk_project'], 'fk_project', $search_fk_project, '', '', 'search_', 'maxwidth125', 1);
-	print '</td>';
-}
-if (!empty($arrayfields['m.type_mouvement']['checked'])) {
-	// Type of movement
-	print '<td class="liste_titre center">';
-	//print '<input class="flat" type="text" size="3" name="search_type_mouvement" value="'.dol_escape_htmltag($search_type_mouvement).'">';
-	print '<select id="search_type_mouvement" name="search_type_mouvement" class="maxwidth150">';
-	print '<option value="" '.(($search_type_mouvement == "") ? 'selected="selected"' : '').'>&nbsp;</option>';
-	print '<option value="0" '.(($search_type_mouvement == "0") ? 'selected="selected"' : '').'>'.$langs->trans('StockIncreaseAfterCorrectTransfer').'</option>';
-	print '<option value="1" '.(($search_type_mouvement == "1") ? 'selected="selected"' : '').'>'.$langs->trans('StockDecreaseAfterCorrectTransfer').'</option>';
-	print '<option value="2" '.(($search_type_mouvement == "2") ? 'selected="selected"' : '').'>'.$langs->trans('StockDecrease').'</option>';
-	print '<option value="3" '.(($search_type_mouvement == "3") ? 'selected="selected"' : '').'>'.$langs->trans('StockIncrease').'</option>';
-	print '</select>';
-	print ajax_combobox('search_type_mouvement');
-	// TODO: add new function $formentrepot->selectTypeOfMovement(...) like
-	// print $formproduct->selectWarehouses($search_warehouse, 'search_warehouse', 'warehouseopen,warehouseinternal', 1, 0, 0, '', 0, 0, null, 'maxwidth200');
-	print '</td>';
-}
-if (!empty($arrayfields['m.value']['checked'])) {
-	// Qty
-	print '<td class="liste_titre right">';
-	print '<input class="flat width50 right" type="text" name="search_qty" value="'.dol_escape_htmltag($search_qty).'">';
-	print '</td>';
-}
-if (!empty($arrayfields['m.price']['checked'])) {
-	// Price
-	print '<td class="liste_titre" align="left">';
-	print '&nbsp; ';
-	print '</td>';
-}
-
-// Extra fields
-include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
 
 // Fields from hook
 $parameters = array('arrayfields' => $arrayfields);
@@ -1399,58 +1424,71 @@ if ($conf->main_checkbox_left_column) {
 	print getTitleFieldOfList($selectedfields, 0, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ')."\n";
 	$totalarray['nbfield']++;
 }
-if (!empty($arrayfields['m.rowid']['checked'])) {
-	print_liste_field_titre($arrayfields['m.rowid']['label'], $_SERVER["PHP_SELF"], 'm.rowid', '', $param, '', $sortfield, $sortorder);
+// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $key => $val) {
+	if (empty($val['checked'])) {
+		continue;
+	}
+	// Extra fields
+	$regkey = array();
+	if (preg_match('/^ef\.(.+)$/', $key, $regkey)) {
+		$extrafieldsonlykey = $regkey[1];
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
+		$extrafieldsonlykey = '';
+		continue;
+	}
+	switch ($key) {
+		case 'm.rowid':
+			print_liste_field_titre($arrayfields['m.rowid']['label'], $_SERVER["PHP_SELF"], 'm.rowid', '', $param, '', $sortfield, $sortorder);
+			break;
+		case 'm.datem':
+			print_liste_field_titre($arrayfields['m.datem']['label'], $_SERVER["PHP_SELF"], 'm.datem', '', $param, '', $sortfield, $sortorder, 'center ');
+			break;
+		case 'p.ref':
+			print_liste_field_titre($arrayfields['p.ref']['label'], $_SERVER["PHP_SELF"], 'p.ref', '', $param, '', $sortfield, $sortorder);
+			break;
+		case 'p.label':
+			print_liste_field_titre($arrayfields['p.label']['label'], $_SERVER["PHP_SELF"], 'p.label', '', $param, '', $sortfield, $sortorder);
+			break;
+		case 'm.batch':
+			print_liste_field_titre($arrayfields['m.batch']['label'], $_SERVER["PHP_SELF"], 'm.batch', '', $param, '', $sortfield, $sortorder, 'center ');
+			break;
+		case 'pl.eatby':
+			print_liste_field_titre($arrayfields['pl.eatby']['label'], $_SERVER["PHP_SELF"], 'pl.eatby', '', $param, '', $sortfield, $sortorder, 'center ');
+			break;
+		case 'pl.sellby':
+			print_liste_field_titre($arrayfields['pl.sellby']['label'], $_SERVER["PHP_SELF"], 'pl.sellby', '', $param, '', $sortfield, $sortorder, 'center ');
+			break;
+		case 'e.ref':
+			// We are on a specific warehouse card, no filter on other should be possible
+			print_liste_field_titre($arrayfields['e.ref']['label'], $_SERVER["PHP_SELF"], "e.ref", "", $param, "", $sortfield, $sortorder);
+			break;
+		case 'm.fk_user_author':
+			print_liste_field_titre($arrayfields['m.fk_user_author']['label'], $_SERVER["PHP_SELF"], "m.fk_user_author", "", $param, "", $sortfield, $sortorder);
+			break;
+		case 'm.inventorycode':
+			print_liste_field_titre($arrayfields['m.inventorycode']['label'], $_SERVER["PHP_SELF"], "m.inventorycode", "", $param, "", $sortfield, $sortorder);
+			break;
+		case 'm.label':
+			print_liste_field_titre($arrayfields['m.label']['label'], $_SERVER["PHP_SELF"], "m.label", "", $param, "", $sortfield, $sortorder);
+			break;
+		case 'origin':
+			print_liste_field_titre($arrayfields['origin']['label'], $_SERVER["PHP_SELF"], "", "", $param, "", $sortfield, $sortorder);
+			break;
+		case 'm.fk_projet':
+			print_liste_field_titre($arrayfields['m.fk_projet']['label'], $_SERVER["PHP_SELF"], "m.fk_projet", "", $param, '', $sortfield, $sortorder);
+			break;
+		case 'm.type_mouvement':
+			print_liste_field_titre($arrayfields['m.type_mouvement']['label'], $_SERVER["PHP_SELF"], "m.type_mouvement", "", $param, '', $sortfield, $sortorder, 'center ');
+			break;
+		case 'm.value':
+			print_liste_field_titre($arrayfields['m.value']['label'], $_SERVER["PHP_SELF"], "m.value", "", $param, '', $sortfield, $sortorder, 'right ');
+			break;
+		case 'm.price':
+			print_liste_field_titre($arrayfields['m.price']['label'], $_SERVER["PHP_SELF"], "m.price", "", $param, '', $sortfield, $sortorder, 'right ');
+			break;
+	}
 }
-if (!empty($arrayfields['m.datem']['checked'])) {
-	print_liste_field_titre($arrayfields['m.datem']['label'], $_SERVER["PHP_SELF"], 'm.datem', '', $param, '', $sortfield, $sortorder, 'center ');
-}
-if (!empty($arrayfields['p.ref']['checked'])) {
-	print_liste_field_titre($arrayfields['p.ref']['label'], $_SERVER["PHP_SELF"], 'p.ref', '', $param, '', $sortfield, $sortorder);
-}
-if (!empty($arrayfields['p.label']['checked'])) {
-	print_liste_field_titre($arrayfields['p.label']['label'], $_SERVER["PHP_SELF"], 'p.label', '', $param, '', $sortfield, $sortorder);
-}
-if (!empty($arrayfields['m.batch']['checked'])) {
-	print_liste_field_titre($arrayfields['m.batch']['label'], $_SERVER["PHP_SELF"], 'm.batch', '', $param, '', $sortfield, $sortorder, 'center ');
-}
-if (!empty($arrayfields['pl.eatby']['checked'])) {
-	print_liste_field_titre($arrayfields['pl.eatby']['label'], $_SERVER["PHP_SELF"], 'pl.eatby', '', $param, '', $sortfield, $sortorder, 'center ');
-}
-if (!empty($arrayfields['pl.sellby']['checked'])) {
-	print_liste_field_titre($arrayfields['pl.sellby']['label'], $_SERVER["PHP_SELF"], 'pl.sellby', '', $param, '', $sortfield, $sortorder, 'center ');
-}
-if (!empty($arrayfields['e.ref']['checked'])) {
-	// We are on a specific warehouse card, no filter on other should be possible
-	print_liste_field_titre($arrayfields['e.ref']['label'], $_SERVER["PHP_SELF"], "e.ref", "", $param, "", $sortfield, $sortorder);
-}
-if (!empty($arrayfields['m.fk_user_author']['checked'])) {
-	print_liste_field_titre($arrayfields['m.fk_user_author']['label'], $_SERVER["PHP_SELF"], "m.fk_user_author", "", $param, "", $sortfield, $sortorder);
-}
-if (!empty($arrayfields['m.inventorycode']['checked'])) {
-	print_liste_field_titre($arrayfields['m.inventorycode']['label'], $_SERVER["PHP_SELF"], "m.inventorycode", "", $param, "", $sortfield, $sortorder);
-}
-if (!empty($arrayfields['m.label']['checked'])) {
-	print_liste_field_titre($arrayfields['m.label']['label'], $_SERVER["PHP_SELF"], "m.label", "", $param, "", $sortfield, $sortorder);
-}
-if (!empty($arrayfields['origin']['checked'])) {
-	print_liste_field_titre($arrayfields['origin']['label'], $_SERVER["PHP_SELF"], "", "", $param, "", $sortfield, $sortorder);
-}
-if (!empty($arrayfields['m.fk_projet']['checked'])) {
-	print_liste_field_titre($arrayfields['m.fk_projet']['label'], $_SERVER["PHP_SELF"], "m.fk_projet", "", $param, '', $sortfield, $sortorder);
-}
-if (!empty($arrayfields['m.type_mouvement']['checked'])) {
-	print_liste_field_titre($arrayfields['m.type_mouvement']['label'], $_SERVER["PHP_SELF"], "m.type_mouvement", "", $param, '', $sortfield, $sortorder, 'center ');
-}
-if (!empty($arrayfields['m.value']['checked'])) {
-	print_liste_field_titre($arrayfields['m.value']['label'], $_SERVER["PHP_SELF"], "m.value", "", $param, '', $sortfield, $sortorder, 'right ');
-}
-if (!empty($arrayfields['m.price']['checked'])) {
-	print_liste_field_titre($arrayfields['m.price']['label'], $_SERVER["PHP_SELF"], "m.price", "", $param, '', $sortfield, $sortorder, 'right ');
-}
-
-// Extra fields
-include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
 
 // Hook fields
 $parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder, 'totalarray' => &$totalarray);
@@ -1584,121 +1622,141 @@ while ($i < $imaxinloop) {
 				$totalarray['nbfield']++;
 			}
 		}
-		// Id movement
-		if (!empty($arrayfields['m.rowid']['checked'])) {
-			print '<td class="nowraponall">';
-			print $object->getNomUrl(1);
-			print '</td>'; // This is primary not movement id
-		}
-		// Date
-		if (!empty($arrayfields['m.datem']['checked'])) {
-			print '<td class="nowraponall center">'.dol_print_date($db->jdate($obj->datem), 'dayhour', 'tzuserrel').'</td>';
-		}
-		// Product ref
-		if (!empty($arrayfields['p.ref']['checked'])) {
-			print '<td class="nowraponall tdoverflowmax150 cell2linesheight">';
-			print $productstatic->getNomUrl(1, 'stock', 16);
-			print '<br><span class="opacitymedium">'.$productstatic->label.'</span>';
-			print "</td>\n";
-		}
-		// Product label
-		if (!empty($arrayfields['p.label']['checked'])) {
-			print '<td class="tdoverflowmax150" title="'.dol_escape_htmltag($productstatic->label).'">';
-			print $productstatic->label;
-			print "</td>\n";
-		}
-		// Lot
-		if (!empty($arrayfields['m.batch']['checked'])) {
-			print '<td class="center nowraponall">';
-			if ($productlot->id > 0) {
-				print $productlot->getNomUrl(1);
-			} else {
-				print $productlot->batch; // the id may not be defined if movement was entered when lot was not saved or if lot was removed after movement.
+		// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+		foreach ($arrayfields as $key => $val) {
+			if (empty($val['checked'])) {
+				continue;
 			}
-			print '</td>';
-		}
-		// Eatby
-		if (!empty($arrayfields['pl.eatby']['checked'])) {
-			print '<td class="center">'.dol_print_date($obj->eatby, 'day').'</td>';
-		}
-		// Sellby
-		if (!empty($arrayfields['pl.sellby']['checked'])) {
-			print '<td class="center">'.dol_print_date($obj->sellby, 'day').'</td>';
-		}
-		// Warehouse
-		if (!empty($arrayfields['e.ref']['checked'])) {
-			print '<td class="tdoverflowmax150">';
-			print $warehousestatic->getNomUrl(1);
-			print "</td>\n";
-		}
-		// Author
-		if (!empty($arrayfields['m.fk_user_author']['checked'])) {
-			print '<td class="tdoverflowmax100">';
-			print $userstatic->getNomUrl(-1);
-			print "</td>\n";
-		}
-		// Inventory code
-		if (!empty($arrayfields['m.inventorycode']['checked'])) {
-			print '<td class="tdoverflowmax150" title="'.dolPrintHTMLForAttribute($obj->inventorycode).'">';
-			if ($obj->inventorycode) {
-				print img_picto('', 'movement', 'class="pictofixedwidth"');
-				print '<a href="'.$_SERVER["PHP_SELF"].'?search_inventorycode='.urlencode('^'.$obj->inventorycode.'$').'">'.dolPrintHTML($obj->inventorycode).'</a>';
+			// Extra fields
+			$regkey = array();
+			if (preg_match('/^ef\.(.+)$/', $key, $regkey)) {
+				$extrafieldsonlykey = $regkey[1];
+				include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_print_fields.tpl.php';
+				$extrafieldsonlykey = '';
+				continue;
 			}
-			print '</td>';
-		}
-		// Label of movement
-		if (!empty($arrayfields['m.label']['checked'])) {
-			print '<td class="tdoverflowmax250" title="'.dolPrintHTMLForAttributeUrl($obj->label).'">'.dolPrintHTML($obj->label).'</td>';
-		}
-		// Origin of movement
-		if (!empty($arrayfields['origin']['checked'])) {
-			print '<td class="nowraponall">'.dolPrintHTML($origin).'</td>';
-		}
-		// Project
-		if (!empty($arrayfields['m.fk_projet']['checked'])) {
-			print '<td>';
-			if ($obj->fk_project != 0) {
-				print $object->get_origin($obj->fk_project, 'project');
+			switch ($key) {
+				// Id movement
+				case 'm.rowid':
+					print '<td class="nowraponall">';
+					print $object->getNomUrl(1);
+					print '</td>'; // This is primary not movement id
+					break;
+				// Date
+				case 'm.datem':
+					print '<td class="nowraponall center celldateheight">'.dolPrintDates($db->jdate($obj->datem)).'</td>';
+					break;
+				// Product ref
+				case 'p.ref':
+					print '<td class="nowraponall tdoverflowmax150 cell2linesheight">';
+					print $productstatic->getNomUrl(1, 'stock', 16);
+					print '<br><span class="opacitymedium">'.$productstatic->label.'</span>';
+					print "</td>\n";
+					break;
+				// Product label
+				case 'p.label':
+					print '<td class="tdoverflowmax150" title="'.dol_escape_htmltag($productstatic->label).'">';
+					print $productstatic->label;
+					print "</td>\n";
+					break;
+				// Lot
+				case 'm.batch':
+					print '<td class="center nowraponall">';
+					if ($productlot->id > 0) {
+						print $productlot->getNomUrl(1);
+					} else {
+						print $productlot->batch; // the id may not be defined if movement was entered when lot was not saved or if lot was removed after movement.
+					}
+					print '</td>';
+					break;
+				// Eatby
+				case 'pl.eatby':
+					print '<td class="center">'.dol_print_date($obj->eatby, 'day').'</td>';
+					break;
+				// Sellby
+				case 'pl.sellby':
+					print '<td class="center">'.dol_print_date($obj->sellby, 'day').'</td>';
+					break;
+				// Warehouse
+				case 'e.ref':
+					print '<td class="tdoverflowmax150">';
+					print $warehousestatic->getNomUrl(1);
+					print "</td>\n";
+					break;
+				// Author
+				case 'm.fk_user_author':
+					print '<td class="tdoverflowmax100">';
+					print $userstatic->getNomUrl(-1);
+					print "</td>\n";
+					break;
+				// Inventory code
+				case 'm.inventorycode':
+					print '<td class="'.(empty($arrayfields['m.label']['checked']) ? 'tdoverflowmax300 cell2linesheight' : 'tdoverflowmax150').'" title="'.dolPrintHTMLForAttribute($obj->inventorycode).'">';
+					if ($obj->inventorycode) {
+						print img_picto('', 'movement', 'class="pictofixedwidth"');
+						print '<a href="'.$_SERVER["PHP_SELF"].'?search_inventorycode='.urlencode('^'.$obj->inventorycode.'$').'">'.dolPrintHTML($obj->inventorycode).'</a>';
+					}
+					// Show label of movement under the code when the label column is not visible
+					if (empty($arrayfields['m.label']['checked']) && $obj->label) {
+						if ($obj->inventorycode) {
+							print '<br>';
+						}
+						print '<span class="opacitymedium" title="'.dolPrintLabelForAttribute($obj->label).'">'.dolPrintLabel($obj->label).'</span>';
+					}
+					print '</td>';
+					break;
+				// Label of movement
+				case 'm.label':
+					print '<td class="tdoverflowmax250" title="'.dolPrintLabelForAttribute($obj->label).'"><span class="spantitle">'.dolPrintLabel($obj->label).'</span></td>';
+					break;
+				// Origin of movement
+				case 'origin':
+					print '<td class="nowraponall">'.dolPrintHTML($origin).'</td>';
+					break;
+				// Project
+				case 'm.fk_projet':
+					print '<td>';
+					if ($obj->fk_project != 0) {
+						print $object->get_origin($obj->fk_project, 'project');
+					}
+					print '</td>';
+					break;
+				// Type of movement
+				case 'm.type_mouvement':
+					print '<td class="center">';
+					print $object->getTypeMovement();
+					print '</td>';
+					break;
+				// Qty
+				case 'm.value':
+					print '<td class="right">';
+					if ($obj->qty > 0) {
+						print '<span class="stockmovemententry">';
+						print '+';
+						print dolPrintHTML($obj->qty);
+						print '</span>';
+					} else {
+						print '<span class="stockmovementexit">';
+						print dolPrintHTML($obj->qty);
+						print '</span>';
+					}
+					print '</td>';
+					break;
+				// Price
+				case 'm.price':
+					// Product and service differentiation, if we have permissions for only one of them
+					$displayprice = getDolGlobalString('MAIN_USE_ADVANCED_PERMS') ? $user->hasRight('product', 'product_advance', 'read_supplier_prices') : $user->hasRight('product', 'lire');
+					if ($productstatic->isService()) {
+						$displayprice = getDolGlobalString('MAIN_USE_ADVANCED_PERMS') ? $user->hasRight('service', 'service_advance', 'read_supplier_prices') : $user->hasRight('service', 'lire');
+					}
+					print '<td class="right">';
+					if ($obj->price != 0 && $displayprice) {
+						print price($obj->price);
+					}
+					print '</td>';
+					break;
 			}
-			print '</td>';
 		}
-		// Type of movement
-		if (!empty($arrayfields['m.type_mouvement']['checked'])) {
-			print '<td class="center">';
-			print $object->getTypeMovement();
-			print '</td>';
-		}
-		// Qty
-		if (!empty($arrayfields['m.value']['checked'])) {
-			print '<td class="right">';
-			if ($obj->qty > 0) {
-				print '<span class="stockmovemententry">';
-				print '+';
-				print dolPrintHTML($obj->qty);
-				print '</span>';
-			} else {
-				print '<span class="stockmovementexit">';
-				print dolPrintHTML($obj->qty);
-				print '</span>';
-			}
-			print '</td>';
-		}
-		// Price
-		if (!empty($arrayfields['m.price']['checked'])) {
-			// Product and service differentiation, if we have permissions for only one of them
-			$displayprice = getDolGlobalString('MAIN_USE_ADVANCED_PERMS') ? $user->hasRight('product', 'product_advance', 'read_supplier_prices') : $user->hasRight('product', 'lire');
-			if ($productstatic->isService()) {
-				$displayprice = getDolGlobalString('MAIN_USE_ADVANCED_PERMS') ? $user->hasRight('service', 'service_advance', 'read_supplier_prices') : $user->hasRight('service', 'lire');
-			}
-			print '<td class="right">';
-			if ($obj->price != 0 && $displayprice) {
-				print price($obj->price);
-			}
-			print '</td>';
-		}
-
-		// Extra fields
-		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_print_fields.tpl.php';
 		// Fields from hook
 		$parameters = array('arrayfields' => $arrayfields, 'object' => $object, 'obj' => $obj, 'i' => $i, 'totalarray' => &$totalarray);
 		$reshook = $hookmanager->executeHooks('printFieldListValue', $parameters, $object, $action); // Note that $action and $object may have been modified by hook

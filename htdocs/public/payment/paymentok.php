@@ -1112,7 +1112,8 @@ if ($ispaymentok) {
 		/** @var Facture $object */
 		$result = $object->fetch((int) $tmptag['INV']);
 		if ($result) {
-			$FinalPaymentAmt = $_SESSION["FinalPaymentAmt"];
+			// $FinalPaymentAmt is the amount already verified against the payment platform (recorded into llx_onlinepayment_session for Stripe).
+			// We must not reload it from the PHP session, that can be poisoned with a second payment request.
 
 			$paymentTypeId = 0;
 			if ($paymentmethod === 'paybox') {
@@ -1258,7 +1259,8 @@ if ($ispaymentok) {
 		if ($result) {
 			dol_syslog("We have loaded the order id=".$object->id." to use to create the invoice", LOG_DEBUG, 0, '_payment');
 
-			$FinalPaymentAmt = $_SESSION["FinalPaymentAmt"];
+			// $FinalPaymentAmt is the amount already verified against the payment platform (recorded into llx_onlinepayment_session for Stripe).
+			// We must not reload it from the PHP session, that can be poisoned with a second payment request.
 
 			$paymentTypeId = 0;
 			if ($paymentmethod == 'paybox') {
@@ -1791,7 +1793,8 @@ if ($ispaymentok) {
 		$object = new Facture($db);
 		$result = $object->fetch((int) $ref);  // @phan-suppress-current-line PhanPluginSuspiciousParamPosition
 		if ($result) {
-			$FinalPaymentAmt = $_SESSION["FinalPaymentAmt"];
+			// $FinalPaymentAmt is the amount already verified against the payment platform (recorded into llx_onlinepayment_session for Stripe).
+			// We must not reload it from the PHP session, that can be poisoned with a second payment request.
 
 			$paymentTypeId = 0;
 			if ($paymentmethod == 'paybox') {
@@ -2009,7 +2012,8 @@ if ($ispaymentok) {
 		$object = new Contrat($db);
 		$result = $object->fetch((int) $tmptag['CON']);
 		if ($result) {
-			$FinalPaymentAmt = $_SESSION["FinalPaymentAmt"];
+			// $FinalPaymentAmt is the amount already verified against the payment platform (recorded into llx_onlinepayment_session for Stripe).
+			// We must not reload it from the PHP session, that can be poisoned with a second payment request.
 
 			$paymentTypeId = 0;
 			if ($paymentmethod == 'paybox') {
