@@ -660,12 +660,13 @@ class BonPrelevement extends CommonObject
 					$result = $fac->fetch($facs[$i][0]);
 
 					$amounts[$fac->id] = $facs[$i][1];
+					$requestedamountincurrency = $facs[$i][2];
 					$amountincurrency = null;
 					if ($this->type == 'bank-transfer') {
 						if ($type == 'salary') {
 							$amountsperthirdparty[$fac->fk_user][$fac->id] = $facs[$i][1];
-						} elseif ($facs[$i][2] !== null && !empty($fac->multicurrency_code) && $fac->multicurrency_code != getDolCurrency()) {
-							$amountincurrency = (float) $facs[$i][2];
+						} elseif ($requestedamountincurrency !== null && !empty($fac->multicurrency_code) && $fac->multicurrency_code != getDolCurrency()) {
+							$amountincurrency = (float) $requestedamountincurrency;
 							$multicurrencyamountsperthirdparty[$fac->socid.'-'.$fac->multicurrency_code][$fac->id] = $amountincurrency;
 						} else {
 							$amountsperthirdparty[$fac->socid][$fac->id] = $facs[$i][1];
@@ -890,8 +891,8 @@ class BonPrelevement extends CommonObject
 	 *
 	 *  @param	int<0,1>	$amounts 		If you want to get the amount of the order for each invoice or salary
 	 *  @param	'bank-transfer'|'salary'|'' $type	'salary' for type=salary (default = supplier invoice
-	 *	@return	array<array{int,float}>|int[]	Array(Id of invoices/salary, Amount to pay)
-	 *	@phpstan-return	($amounts is 0 ? int[] : array<array{int,float}>)
+	 *	@return	array<array{0:int,1:float,2:?float}>|int[]	Array(Id of invoices/salary, Amount to pay, Amount to pay in the currency of the document)
+	 *	@phpstan-return	($amounts is 0 ? int[] : array<array{0:int,1:float,2:?float}>)
 	 */
 	private function getListInvoices($amounts = 0, $type = '')
 	{
