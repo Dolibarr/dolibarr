@@ -2859,9 +2859,9 @@ if ($num > 0) {
 						if (!is_array($typenArray) || count($typenArray) == 0) {
 							$typenArray = $formcompany->typent_array(1);
 						}
-						print '<td class="center tdoverflowmax100" title="'.dolPrintHTMLForAttribute($typenArray[$obj->typent_code]).'">';
+						print '<td class="center tdoverflowmax100" title="'.dolPrintHTMLForAttribute($typenArray[$obj->typent_code] ?? '').'">';
 						if (!empty($obj->typent_code)) {
-							print $typenArray[$obj->typent_code];
+							print $typenArray[$obj->typent_code] ?? '';
 						}
 						print '</td>';
 						if (!$i) {
@@ -3039,20 +3039,20 @@ if ($num > 0) {
 								print $nbofsalesrepresentative;
 							} elseif ($nbofsalesrepresentative > 0) {
 								$j = 0;
-								foreach ($listsalesrepresentatives as $val) {
-									$userstatic->id = $val['id'];
-									$userstatic->lastname = $val['lastname'];
-									$userstatic->firstname = $val['firstname'];
-									$userstatic->email = $val['email'];
-									$userstatic->status = $val['statut'];
-									$userstatic->entity = $val['entity'];
-									$userstatic->photo = $val['photo'];
-									$userstatic->login = $val['login'];
-									$userstatic->office_phone = $val['office_phone'];
-									$userstatic->office_fax = $val['office_fax'];
-									$userstatic->user_mobile = $val['user_mobile'];
-									$userstatic->job = $val['job'];
-									$userstatic->gender = $val['gender'];
+								foreach ($listsalesrepresentatives as $salesrep) {
+									$userstatic->id = $salesrep['id'];
+									$userstatic->lastname = $salesrep['lastname'];
+									$userstatic->firstname = $salesrep['firstname'];
+									$userstatic->email = $salesrep['email'];
+									$userstatic->status = $salesrep['statut'];
+									$userstatic->entity = $salesrep['entity'];
+									$userstatic->photo = $salesrep['photo'];
+									$userstatic->login = $salesrep['login'];
+									$userstatic->office_phone = $salesrep['office_phone'];
+									$userstatic->office_fax = $salesrep['office_fax'];
+									$userstatic->user_mobile = $salesrep['user_mobile'];
+									$userstatic->job = $salesrep['job'];
+									$userstatic->gender = $salesrep['gender'];
 									//print '<div class="float">':
 									print ($nbofsalesrepresentative < 2) ? $userstatic->getNomUrl(-1, '', 0, 0, 12) : $userstatic->getNomUrl(-2);
 									$j++;
@@ -3232,8 +3232,8 @@ if ($num > 0) {
 						break;
 					// Date creation
 					case 'f.datec':
-						print '<td class="nowraponall center">';
-						print dol_print_date($db->jdate($obj->date_creation), 'dayhour', 'tzuserrel');
+						print '<td class="nowraponall center celldateheight">';
+						print dolPrintDates($db->jdate($obj->date_creation));
 						print '</td>';
 						if (!$i) {
 							$totalarray['nbfield']++;
@@ -3241,8 +3241,8 @@ if ($num > 0) {
 						break;
 					// Date modification
 					case 'f.tms':
-						print '<td class="nowraponall center">';
-						print dol_print_date($db->jdate($obj->date_modification), 'dayhour', 'tzuserrel');
+						print '<td class="nowraponall center celldateheight">';
+						print dolPrintDates($db->jdate($obj->date_modification));
 						print '</td>';
 						if (!$i) {
 							$totalarray['nbfield']++;
@@ -3250,8 +3250,8 @@ if ($num > 0) {
 						break;
 					// Date closing
 					case 'f.date_closing':
-						print '<td class="nowraponall center">';
-						print dol_print_date($db->jdate($obj->date_closing), 'dayhour', 'tzuserrel');
+						print '<td class="nowraponall center celldateheight">';
+						print dolPrintDates($db->jdate($obj->date_closing));
 						print '</td>';
 						if (!$i) {
 							$totalarray['nbfield']++;

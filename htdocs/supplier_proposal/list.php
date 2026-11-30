@@ -735,6 +735,21 @@ if ($resql) {
 	if ($search_type_thirdparty != '' && $search_type_thirdparty > 0) {
 		$param .= '&search_type_thirdparty='.urlencode((string) ($search_type_thirdparty));
 	}
+	if (!empty($search_product_category) && $search_product_category != '-1') {
+		$param .= '&search_product_category='.urlencode((string) $search_product_category);
+	}
+	if ($search_montant_vat != '') {
+		$param .= '&search_montant_vat='.urlencode((string) $search_montant_vat);
+	}
+	if ($search_montant_ttc != '') {
+		$param .= '&search_montant_ttc='.urlencode((string) $search_montant_ttc);
+	}
+	if ($search_state) {
+		$param .= '&search_state='.urlencode((string) $search_state);
+	}
+	if ($search_country) {
+		$param .= '&search_country='.urlencode((string) $search_country);
+	}
 	// Add $param from extra fields
 	include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_param.tpl.php';
 
@@ -1518,8 +1533,8 @@ if ($resql) {
 						break;
 					// Date creation
 					case 'sp.datec':
-						print '<td class="center nowraponall">';
-						print dol_print_date($db->jdate($obj->date_creation), 'dayhour', 'tzuser');
+						print '<td class="center nowraponall celldateheight">';
+						print dolPrintDates($db->jdate($obj->date_creation));
 						print '</td>';
 						if (!$i) {
 							$totalarray['nbfield']++;
@@ -1527,8 +1542,8 @@ if ($resql) {
 						break;
 					// Date modification
 					case 'sp.tms':
-						print '<td class="center nowraponall">';
-						print dol_print_date($db->jdate($obj->date_modification), 'dayhour', 'tzuser');
+						print '<td class="center nowraponall celldateheight">';
+						print dolPrintDates($db->jdate($obj->date_modification));
 						print '</td>';
 						if (!$i) {
 							$totalarray['nbfield']++;

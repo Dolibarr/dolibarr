@@ -48,7 +48,7 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/phone.lib.php';
 
 // Load translation files required by the page
-$langs->loadLangs(array("members", "companies", "categories"));
+$langs->loadLangs(array("members", "companies", "categories", "users"));
 
 // Get parameters
 $action = GETPOST('action', 'aZ09');
@@ -1720,8 +1720,8 @@ while ($i < $imaxinloop) {
 					break;
 				// Date creation
 				case 'd.datec':
-					print '<td class="nowrap center">';
-					print dol_print_date($db->jdate($obj->date_creation), 'dayhour', 'tzuser');
+					print '<td class="nowrap center celldateheight">';
+					print dolPrintDates($db->jdate($obj->date_creation));
 					print '</td>';
 					if (!$i) {
 						$totalarray['nbfield']++;
@@ -1738,8 +1738,8 @@ while ($i < $imaxinloop) {
 					break;
 				// Date modification
 				case 'd.tms':
-					print '<td class="nowrap center">';
-					print dol_print_date($db->jdate($obj->date_modification), 'dayhour', 'tzuser');
+					print '<td class="nowrap center celldateheight">';
+					print dolPrintDates($db->jdate($obj->date_modification));
 					print '</td>';
 					if (!$i) {
 						$totalarray['nbfield']++;
