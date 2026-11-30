@@ -1261,9 +1261,11 @@ if ($id > 0) {
 	if (!empty($tableprefixarray[$id])) {
 		$tablecode = $tableprefixarray[$id];
 		$tableprefix = preg_replace('/\..*$/', '.', $tablecode);
-	} elseif (preg_match('/SELECT ([a-z]\.)rowid/i', $sqlfields, $reg)) {
-		// Dictionary not known by the core (module dictionary): use the table alias found in its SQL request
-		$tablecode = $reg[1].'code';
+	} elseif (preg_match('/^\s*SELECT\s+(\w+)\./i', $sqlfields, $reg)) {
+		// Dictionary not known by the core (module dictionary): use the table alias of the first selected column
+		$tablecode = $reg[1].'.code';
+	} else {
+		$tablecode = 'code';	// No alias in the SQL request
 	}
 	if (empty($tableprefix) && preg_match('/SELECT ([a-z]\.)rowid/i', $sqlfields, $reg)) {
 		$tableprefix = $reg[1];
