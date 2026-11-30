@@ -988,7 +988,7 @@ if (empty($reshook)) {
 			$invoice->fetch($placeid);
 		}
 
-		if (count($invoice->lines) == 0) {
+		if ($invoice->id > 0 && count($invoice->lines) == 0) {	// No invoice yet (empty ticket): nothing to delete
 			$invoice->delete($user);
 
 			if (defined('INCLUDE_PHONEPAGE_FROM_PUBLIC_PAGE')) {
