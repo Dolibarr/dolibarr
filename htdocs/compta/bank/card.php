@@ -403,8 +403,8 @@ $formaccounting = new FormAccounting($db);
 
 $countrynotdefined = $langs->trans("ErrorSetACountryFirst").' ('.$langs->trans("SeeAbove").')';
 
-$sepatransferschemaversionlabels = array('3' => 'pain.001.001.03 (SEPA)', '9' => 'pain.001.001.09 (Swiss Payment Standards)');
-$sepatransferschemaversions = array('' => $langs->trans("CreditTransferFileFormatOfSetup", $sepatransferschemaversionlabels[getDolGlobalString('PAYMENTBYBANKTRANSFER_SEPA_SCHEMA_VERSION') == '9' ? '9' : '3'])) + $sepatransferschemaversionlabels;
+$sepatransferschemaversionlabels = array(3 => 'pain.001.001.03 (SEPA)', 9 => 'pain.001.001.09 (Swiss Payment Standards)');
+$sepatransferschemaversions = array('' => $langs->trans("CreditTransferFileFormatOfSetup", $sepatransferschemaversionlabels[getDolGlobalInt('PAYMENTBYBANKTRANSFER_SEPA_SCHEMA_VERSION') == 9 ? 9 : 3])) + $sepatransferschemaversionlabels;
 
 $help_url = 'EN:Module_Banks_and_Cash|FR:Module_Banques_et_Caisses|ES:Módulo_Bancos_y_Cajas|DE:Modul_Banken_und_Barbestände';
 $title = $langs->trans("BankAccount");
