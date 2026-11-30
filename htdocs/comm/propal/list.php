@@ -2440,20 +2440,20 @@ while ($i < $imaxinloop) {
 						} elseif ($nbofsalesrepresentative > 0) {
 							$userstatic = new User($db);
 							$j = 0;
-							foreach ($listsalesrepresentatives as $val) {
-								$userstatic->id = $val['id'];
-								$userstatic->lastname = $val['lastname'];
-								$userstatic->firstname = $val['firstname'];
-								$userstatic->email = $val['email'];
-								$userstatic->status = $val['statut'];
-								$userstatic->entity = $val['entity'];
-								$userstatic->photo = $val['photo'];
-								$userstatic->login = $val['login'];
-								$userstatic->office_phone = $val['office_phone'];
-								$userstatic->office_fax = $val['office_fax'];
-								$userstatic->user_mobile = $val['user_mobile'];
-								$userstatic->job = $val['job'];
-								$userstatic->gender = $val['gender'];
+							foreach ($listsalesrepresentatives as $representative) {
+								$userstatic->id = $representative['id'];
+								$userstatic->lastname = $representative['lastname'];
+								$userstatic->firstname = $representative['firstname'];
+								$userstatic->email = $representative['email'];
+								$userstatic->status = $representative['statut'];
+								$userstatic->entity = $representative['entity'];
+								$userstatic->photo = $representative['photo'];
+								$userstatic->login = $representative['login'];
+								$userstatic->office_phone = $representative['office_phone'];
+								$userstatic->office_fax = $representative['office_fax'];
+								$userstatic->user_mobile = $representative['user_mobile'];
+								$userstatic->job = $representative['job'];
+								$userstatic->gender = $representative['gender'];
 								//print '<div class="float">':
 								print ($nbofsalesrepresentative < 2) ? $userstatic->getNomUrl(-1, '', 0, 0, 12) : $userstatic->getNomUrl(-2);
 								$j++;

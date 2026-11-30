@@ -2862,7 +2862,7 @@ function getAiToolsVocabulary(array $tools): array
  * Return the en_US translator used to match the English words a user types on any install
  *
  * @param	string[]	$langfiles	Language files to load
- * @return	Translate
+ * @return	Translate	The en_US translator instance (cached across calls)
  */
 function getAiTranslatorEnUs(array $langfiles): Translate
 {
