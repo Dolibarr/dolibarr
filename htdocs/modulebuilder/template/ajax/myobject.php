@@ -90,9 +90,11 @@ $value = GETPOST('value', 'aZ09');
 $object = new MyObject($db);
 
 // Security check
+// BEGIN MODULEBUILDER RIGHTS
 if (!isModEnabled('mymodule') || !$user->hasRight('mymodule', 'myobject', 'write')) {
 	accessforbidden();
 }
+// END MODULEBUILDER RIGHTS
 // Data are modified, so only POST (with its CSRF token) is allowed
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 	httponly_accessforbidden('Only POST method is allowed');
