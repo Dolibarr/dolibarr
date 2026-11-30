@@ -490,7 +490,8 @@ function completeFileArrayWithDatabaseInfo(&$filearray, $relativedir, $object = 
 				$samename = true;
 			}
 			if ($samepath && $samename) {
-				$filearray[$key]['position_name'] = ($filearrayindatabase[$key2]['position'] ? $filearrayindatabase[$key2]['position'] : '0').'_'.$filearrayindatabase[$key2]['name'];
+				// Position is left padded so the string sort on position_name sorts on position, then on name
+				$filearray[$key]['position_name'] = sprintf('%010d', (int) $filearrayindatabase[$key2]['position']).'_'.$filearrayindatabase[$key2]['name'];
 				$filearray[$key]['position'] = $filearrayindatabase[$key2]['position'];
 				$filearray[$key]['cover'] = $filearrayindatabase[$key2]['cover'];
 				$filearray[$key]['keywords'] = $filearrayindatabase[$key2]['keywords'];
@@ -505,6 +506,7 @@ function completeFileArrayWithDatabaseInfo(&$filearray, $relativedir, $object = 
 
 		if (!$found) {    // This happen in transition toward version 6, or if files were added manually into os dir.
 			$filearray[$key]['position'] = '999999'; // File not indexed are at end. So if we add a file, it will not replace an existing position
+			$filearray[$key]['position_name'] = sprintf('%010d', 999999).'_'.$tmpfilename;
 			$filearray[$key]['cover'] = 0;
 			$filearray[$key]['acl'] = '';
 			$filearray[$key]['share'] = 0;
