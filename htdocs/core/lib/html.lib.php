@@ -4093,6 +4093,12 @@ function printCommonFooter($zone = 'private')
 								// Solution 1: Add handler on submit to check if mandatory fields are empty
 								print 'var form = $(\'[name="'.dol_escape_js($paramkey).'"]\').closest("form");'."\n";
 								print "form.on('submit', function(event) {
+										// Submit done by javascript to reload the page (for example after a change of thirdparty), not to save
+										if (\$(this).find('input[name=\"changecompany\"]').val() == '1') {
+											console.log('Submit is a reload of page after a change of company, so we accept submit with no need to check mandatory fields');
+											return true;
+										}
+
 										var submitter = \$(this).find(':submit:focus').get(0);
 										var buttonName = submitter ? \$(submitter).attr('name') : 'save';
 

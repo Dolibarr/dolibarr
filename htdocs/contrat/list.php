@@ -1637,7 +1637,7 @@ while ($i < $imaxinloop) {
 					if (count($typenArray) == 0) {
 						$typenArray = $formcompany->typent_array(1);
 					}
-					print $typenArray[$obj->typent_code];
+					print $typenArray[$obj->typent_code] ?? '';
 					print '</td>';
 					if (!$i) {
 						$totalarray['nbfield']++;
