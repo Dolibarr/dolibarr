@@ -979,6 +979,8 @@ class dolReceiptPrinter extends Printer
 						break;
 					case 'DOL_PRINT_ORDER_LINES':
 						foreach ($object->lines as $line) {
+							/** @var FactureLigne $line */
+							'@phan-var-force FactureLigne $line';
 							if ($line->pos_printer_id == -$this->orderprinter) {
 								$spacestoadd = $nbcharactbyline - strlen($line->ref) - strlen((string) $line->qty) - 10 - 1;
 								$spaces = str_repeat(' ', $spacestoadd > 0 ? $spacestoadd : 0);
