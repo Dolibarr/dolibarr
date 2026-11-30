@@ -3991,7 +3991,8 @@ if (empty($reshook)) {
 							}
 
 
-							if (!empty($object->tab_previous_situation_invoice)) {
+							// Only in legacy mode the line holds the cumulative progress, otherwise it already holds its own progress
+							if (getDolGlobalInt('INVOICE_USE_SITUATION') == 1 && !empty($object->tab_previous_situation_invoice)) {
 								// search the last invoice in cycle
 								$lineIndex = count($object->tab_previous_situation_invoice) - 1;
 								$searchPreviousInvoice = true;
