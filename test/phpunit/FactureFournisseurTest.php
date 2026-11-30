@@ -35,6 +35,7 @@ require_once dirname(__FILE__).'/../../htdocs/fourn/class/fournisseur.facture.cl
 require_once dirname(__FILE__).'/../../htdocs/fourn/class/fournisseur.facture-rec.class.php';
 require_once dirname(__FILE__).'/../../htdocs/societe/class/societe.class.php';
 require_once dirname(__FILE__).'/../../htdocs/comm/action/class/actioncomm.class.php';
+require_once dirname(__FILE__).'/../../htdocs/fourn/class/paiementfourn.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -147,6 +148,44 @@ class FactureFournisseurTest extends CommonClassTest
 
 		$this->assertLessThan($result, 0, $localobject->errorsToString());
 		return $localobject;
+	}
+
+	/**
+	 * Check the supplier payment reference at trigger time and after creation.
+	 *
+	 * @param	FactureFournisseur	$invoice	Validated supplier invoice
+	 * @return	void
+	 *
+	 * @depends testFactureFournisseurValid
+	 */
+	public function testSupplierPaymentCreateReference($invoice)
+	{
+		global $db, $user;
+
+		$triggerRef = null;
+		$payment = $this->createPartialMock(PaiementFourn::class, array('call_trigger'));
+		$payment->db = $db;
+		$payment->expects($this->once())->method('call_trigger')
+			->with('PAYMENT_SUPPLIER_CREATE', $user)
+			->willReturnCallback(function () use ($payment, &$triggerRef) {
+				$triggerRef = $payment->ref;
+				return 0;
+			});
+		$payment->datepaye = dol_now();
+		$payment->amounts = array($invoice->id => $invoice->total_ttc);
+		$payment->paiementid = dol_getIdFromCode($db, 'LIQ', 'c_paiement', 'code', 'id', 1);
+		$paymentid = $payment->create($user);
+		$this->assertGreaterThan(0, $paymentid, $payment->errorsToString());
+
+		try {
+			$storedPayment = new PaiementFourn($db);
+			$this->assertGreaterThan(0, $storedPayment->fetch($paymentid));
+			$this->assertNotEmpty($payment->ref);
+			$this->assertSame($storedPayment->ref, $payment->ref);
+			$this->assertSame($storedPayment->ref, $triggerRef);
+		} finally {
+			$payment->delete($user, 1);
+		}
 	}
 
 	/**
@@ -330,6 +369,39 @@ class FactureFournisseurTest extends CommonClassTest
 
 		$db->query("DELETE FROM ".MAIN_DB_PREFIX."c_email_templates WHERE label = '".$db->escape($template)."'");
 		$conf->global->MAIN_MAIL_EMAIL_FROM = $savmailfrom;
+	}
+
+	/**
+	 * testFactureFournisseurPaymentReference
+	 *
+	 * The payment reference given by the supplier is checked (QR reference or RF), then stored and read back.
+	 *
+	 * @return void
+	 */
+	public function testFactureFournisseurPaymentReference()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$this->assertSame('', FactureFournisseur::checkPaymentReference(''));
+		$this->assertSame('', FactureFournisseur::checkPaymentReference('210000000003139471430009017'));
+		$this->assertSame('', FactureFournisseur::checkPaymentReference('RF18539007547034'));
+		$this->assertSame('ErrorQRReferenceNotValid', FactureFournisseur::checkPaymentReference('210000000003139471430009018'));
+		$this->assertSame('ErrorPaymentReferenceOfAccountNotValid', FactureFournisseur::checkPaymentReference('RF19539007547034'));
+
+		$localobject = new FactureFournisseur($db);
+		$localobject->initAsSpecimen();
+		$this->assertGreaterThan(0, $localobject->create($user), $localobject->errorsToString());
+		$localobject->fetch($localobject->id);
+
+		$localobject->payment_reference = '210000000003139471430009017';
+		$this->assertGreaterThan(0, $localobject->update($user), $localobject->errorsToString());
+
+		$localobject->fetch($localobject->id);
+		$this->assertSame('210000000003139471430009017', $localobject->payment_reference);
 	}
 
 	/**

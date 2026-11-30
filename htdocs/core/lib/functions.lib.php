@@ -28,6 +28,8 @@
  * Copyright (C) 2025		Vincent Maury				<vmaury@timgroup.fr>
  * Copyright (C) 2026		Benjamin Falière			<benjamin@faliere.com>
  * Copyright (C) 2026		Pierre Ardoin				<developpeur@lesmetiersdubatiment.fr>
+ * Copyright (C) 2026		Nick Fragoulis
+ * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -378,6 +380,21 @@ function getDolGlobalFloat($key, $default = 0)
 }
 
 /**
+ * Return the version to add into URLs of CSS and JS files.
+ * With MAIN_HIDE_VERSION, a hash of the version is returned: the version is not disclosed but the browser cache is still refreshed after an upgrade.
+ *
+ * @return string		Version or hash of version
+ */
+function getDolVersionForUrl()
+{
+	global $conf;
+	if (getDolGlobalInt('MAIN_HIDE_VERSION')) {
+		return substr(hash('sha256', DOL_VERSION.(empty($conf->file->instance_unique_id) ? '' : $conf->file->instance_unique_id)), 0, 8);
+	}
+	return DOL_VERSION;
+}
+
+/**
  * Return a Dolibarr global constant boolean value.
  * The constants $conf->global->xxx are loaded by the script master.inc.php included at begin of any PHP page.
  *
@@ -682,6 +699,12 @@ function getEntity($element, $shared = 1, $currentobject = null)
 		case 'invoice_supplier':
 			$element = 'supplier_invoice';
 			break; // "/fourn/class/fournisseur.facture.class.php"
+		case 'facturerec':
+			$element = 'invoice';
+			break; // "/compta/facture/class/facture-rec.class.php", template invoices are shared like invoices
+		case 'fichinter':
+			$element = 'intervention';
+			break; // "/fichinter/class/fichinter.class.php", interventions are shared with name 'intervention'
 	}
 
 	if (is_object($mc)) {
@@ -820,13 +843,15 @@ function getBrowserInfo($user_agent)
 		}
 	}
 
-	// OS
-	if (preg_match('/linux/i', $user_agent)) {
-		$os = 'linux';
-	} elseif (preg_match('/macintosh/i', $user_agent)) {
-		$os = 'macintosh';
-	} elseif (preg_match('/windows/i', $user_agent)) {
-		$os = 'windows';
+	// OS, when not already found as a mobile OS (the user agent of Android contains "Linux")
+	if ($os == 'unknown') {
+		if (preg_match('/linux/i', $user_agent)) {
+			$os = 'linux';
+		} elseif (preg_match('/macintosh/i', $user_agent)) {
+			$os = 'macintosh';
+		} elseif (preg_match('/windows/i', $user_agent)) {
+			$os = 'windows';
+		}
 	}
 
 	// Name
@@ -1093,28 +1118,29 @@ function GETPOSTDATE($prefix, $hourTime = '', $gm = 'auto', $saverestore = '')
  *  Note: The property $user->default_values is loaded by main.php when loading the user.
  *
  *  @param  string  $paramname   Name of parameter to found
- *  @param 'int'|'intcomma'|'array'|'array:int'|'array:intcomma'|'array:alpha'|'array:alphanohtml'|'array:aZ09'|'array:restricthtml'|'password'|'email'|'alpha'|'alphanohtml'|'nohtml'|'restricthtml'|'alphawithlgt'|'aZ09'|'aZ'|'aZ09arobase'|'aZ09comma'|'url'|'san_alpha'|'custom'|'none'|'restricthtmlallowclass'|'restricthtmlallowunvalid'|'restricthtmlallowiframe'|'restricthtmlallowlinkscript'|'' $check Type of check
- *                                                                                                                                                                                                                                                                                                                                                                                                                 '' or 'none'=no check (deprecated)
- *                                                                                                                                                                                                                                                                                                                                                                                                                 'password'=allow characters for a password
- *                                                                                                                                                                                                                                                                                                                                                                                                                 'email'=allow characters for an email "email@domain.com"
- *                                                                                                                                                                                                                                                                                                                                                                                                                 'url'=allow characters for an url
- *                                                                                                                                                                                                                                                                                                                                                                                                                 'array', 'array:restricthtml' or 'array:aZ09' to check it's an array
- *                                                                                                                                                                                                                                                                                                                                                                                                                 'int'=check it's numeric (integer or float)
- *                                                                                                                                                                                                                                                                                                                                                                                                                 'intcomma'=check it's integer+comma ('1,2,3,4...')
- *                                                                                                                                                                                                                                                                                                                                                                                                                 'alphanohtml'=check there is no html content and no " and no ../    ('alpha' is an alias of 'alphanohtml')
- *                                                                                                                                                                                                                                                                                                                                                                                                                 'alphawithlgt'=alpha with lgt and no " and no ../   (Can be used for email string like "Name <email@domain.com>")
- *                                                                                                                                                                                                                                                                                                                                                                                                                 'aZ'=check it's a-Z only
- *                                                                                                                                                                                                                                                                                                                                                                                                                 'aZ09'=check it's simple alpha string (recommended for keys, it includes a-Z0-9_\-\.)
- *                                                                                                                                                                                                                                                                                                                                                                                                                 'aZ09arobase'=check it's a string for an element type ('myobject@mymodule')
- *                                                                                                                                                                                                                                                                                                                                                                                                                 'aZ09comma'=check it's a string for a sortfield or sortorder
- *                                                                                                                                                                                                                                                                                                                                                                                                                 'san_alpha'=Use filter_var with FILTER_SANITIZE_STRING (do not use this for free text string)
- *                                                                                                                                                                                                                                                                                                                                                                                                                 'nohtml'=check there is no html content
- *                                                                                                                                                                                                                                                                                                                                                                                                                 'restricthtml'=check html content is restricted to some tags only
- *                                                                                                                                                                                                                                                                                                                                                                                                                 'custom'= custom filter specify $filter and $options)
- *                                                                                                                                                                                                                                                                                                                                                                                                                 'restricthtmlallowclass'
- *                                                                                                                                                                                                                                                                                                                                                                                                                 'restricthtmlallowunvalid'
- *                                                                                                                                                                                                                                                                                                                                                                                                                 'restricthtmlallowiframe'
- *                                                                                                                                                                                                                                                                                                                                                                                                                 'restricthtmlallowlinkscript'
+ *  @param 'int'|'intcomma'|'array'|'array:int'|'array:intcomma'|'array:alpha'|'array:alphanohtml'|'array:aZ09'|'array:restricthtml'|'password'|'email'|'alpha'|'alphanohtml'|'alphanohtmlquote'|'nohtml'|'restricthtml'|'alphawithlgt'|'aZ09'|'aZ'|'aZ09arobase'|'aZ09comma'|'url'|'san_alpha'|'custom'|'none'|'restricthtmlallowclass'|'restricthtmlallowunvalid'|'restricthtmlallowiframe'|'restricthtmlallowlinkscript'|'' $check Type of check
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    '' or 'none'=no check (deprecated)
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'password'=allow characters for a password
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'email'=allow characters for an email "email@domain.com"
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'url'=allow characters for an url
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'array', 'array:restricthtml' or 'array:aZ09' to check it's an array
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'int'=check it's numeric (integer or float)
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'intcomma'=check it's integer+comma ('1,2,3,4...')
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'alphanohtml'=check there is no html content and no " and no ../    ('alpha' is an alias of 'alphanohtml')
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'alphanohtmlquote'=same than 'alphanohtml' but " is replaced with ' instead of being removed
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'alphawithlgt'=alpha with lgt and no " and no ../   (Can be used for email string like "Name <email@domain.com>")
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'aZ'=check it's a-Z only
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'aZ09'=check it's simple alpha string (recommended for keys, it includes a-Z0-9_\-\.)
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'aZ09arobase'=check it's a string for an element type ('myobject@mymodule')
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'aZ09comma'=check it's a string for a sortfield or sortorder
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'san_alpha'=Use filter_var with FILTER_SANITIZE_STRING (do not use this for free text string)
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'nohtml'=check there is no html content
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'restricthtml'=check html content is restricted to some tags only
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'custom'= custom filter specify $filter and $options)
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'restricthtmlallowclass'
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'restricthtmlallowunvalid'
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'restricthtmlallowiframe'
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'restricthtmlallowlinkscript'
  *  @param	int		$method	     Type of method (0 = get then post, 1 = only get, 2 = only post, 3 = post then get)
  *  @param  ?int	$filter      Filter to apply when $check is set to 'custom'. (See http://php.net/manual/en/filter.filters.php for details)
  *  @param  mixed	$options     Options to pass to filter_var when $check is set to 'custom'
@@ -1125,7 +1151,7 @@ function GETPOSTDATE($prefix, $hourTime = '', $gm = 'auto', $saverestore = '')
  *      $check is 'int' ? numeric-string|'' :
  *      $check is 'array:int' ? numeric-string[]|array{} :
  *      $check is 'array' | 'array:aZ09' | 'array:alpha' | 'array:intcomma' | 'array:restricthtml' ? string[] :
- *      $check is 'alpha' | 'aZ' | 'aZ09' | 'aZ09arobase' | 'aZ09comma' | 'password' | 'email' | 'url' | 'alphanohtml' |'nohtml' | 'restricthtml' | 'alphawithlgt' | 'intcomma' | 'restricthtmlallowclass' | 'restricthtmlallowunvalid' | 'restricthtmlallowiframe' | 'restricthtmlallowlinkscript' ? string : string|array<mixed>
+ *      $check is 'alpha' | 'aZ' | 'aZ09' | 'aZ09arobase' | 'aZ09comma' | 'password' | 'email' | 'url' | 'alphanohtml' | 'alphanohtmlquote' | 'nohtml' | 'restricthtml' | 'alphawithlgt' | 'intcomma' | 'restricthtmlallowclass' | 'restricthtmlallowunvalid' | 'restricthtmlallowiframe' | 'restricthtmlallowlinkscript' ? string : string|array<mixed>
  *  )
  */
 function GETPOST($paramname, $check = 'alphanohtml', $method = 0, $filter = null, $options = null, $noreplace = 0, $nodefault = 0)
@@ -1481,10 +1507,14 @@ function sanitizeVal($out = '', $check = 'alphanohtml', $filter = null, $options
 			break;
 		case 'alpha':		// No html and no ../ and "
 		case 'alphanohtml':	// Recommended for most scalar parameters and search parameters. Not valid for json string.
+		case 'alphanohtmlquote':	// Same than 'alphanohtml' but " is replaced with ' instead of being removed
 			if (!is_array($out)) {
 				$out = trim($out);
 				do {
 					$oldstringtoclean = $out;
+					if ($check == 'alphanohtmlquote') {
+						$out = str_ireplace(array('&quot;', '&#34;', '&#0000034;', '&#x22;', '&quot', '"', '&#34', '&#0000034', '&#x22'), "'", $out);
+					}
 					// Remove html tags
 					$out = dol_string_nohtmltag($out, 0);
 					// Refuse octal syntax \999, hexa syntax \x999 and unicode syntax \u{999} by replacing the \ into / (so if it is a \ for a windows path, it is still ok).
@@ -1686,6 +1716,7 @@ function dol_include_once($relpath, $classname = '')
  *  											1=Used for an URL path (output relative),
  *  											2=Used for an URL path (output full path using same host that current url),
  *  											3=Used for an URL path (output full path using host defined into $dolibarr_main_url_root of conf file, for an access from internet)
+ *  											-1=Used for an URL path (output relative to DOL_URL_ROOT, so without the DOL_URL_ROOT part, whatever the file is into main or alternate root)
  *  @param	int		$returnemptyifnotfound		0:If $type==0 and if file was not found into alternate dir, return default path into main dir (no test on it)
  *  											1:If $type==0 and if file was not found into alternate dir, return empty string
  *  											2:If $type==0 and if file was not found into alternate dir, test into main dir, return default path if found, empty string if not found
@@ -1727,6 +1758,9 @@ function dol_buildpath($path, $type = 0, $returnemptyifnotfound = 0)
 		// works only for some web server and some setup. This is bugged when
 		// using proxy, rewriting, virtual path, etc...
 		$res = '';
+		if ($type == -1) {
+			$res = '/' . $path; // Standard value without the DOL_URL_ROOT part (url is relative to it)
+		}
 		if ($type == 1) {
 			$res = DOL_URL_ROOT . '/' . $path; // Standard value
 		}
@@ -1757,8 +1791,8 @@ function dol_buildpath($path, $type = 0, $returnemptyifnotfound = 0)
 				//print $key.' - '.$dirroot.' - '.$path.' - '.$conf->file->dol_url_root[$key].' - '.$regs[1].'<br>'."\n";
 				//if (file_exists($dirroot.'/'.$regs[1])) {
 				if (@file_exists($dirroot . '/' . $regs[1])) {	// avoid [php:warn]
-					if ($type == 1) {
-						$res = (preg_match('/^http/i', $conf->file->dol_url_root[$key]) ? '' : DOL_URL_ROOT) . $conf->file->dol_url_root[$key] . '/' . $path;
+					if ($type == 1 || $type == -1) {
+						$res = (($type == -1 || preg_match('/^http/i', $conf->file->dol_url_root[$key])) ? '' : DOL_URL_ROOT) . $conf->file->dol_url_root[$key] . '/' . $path;
 					} elseif ($type == 2) {
 						$res = (preg_match('/^http/i', $conf->file->dol_url_root[$key]) ? '' : DOL_MAIN_URL_ROOT) . $conf->file->dol_url_root[$key] . '/' . $path;
 					} elseif ($type == 3) {
@@ -2329,9 +2363,10 @@ function dolSlugify($stringtoslugify)
 
 /**
  * Returns text escaped for inclusion into JavaScript code.
+ * Prefer to enclose JS strings with simple quotes in generated JS code, like 'string', and use mode 0 or 1. Mode 2 should be avoided.
  *
  * @param	int|string	$stringtoescape			String to escape
- * @param	int			$mode					0=Escape also \' and \" into \', 1=Escape \' but not \" for usage into 'string', 2=Escape \" but not \' for usage into "string", 3=Escape \' and \" with \\.
+ * @param	int			$mode					0=Escape also \' and \" into \', 1=Escape \' but not \" for usage into 'string', 2=Escape \" but not \' for usage into "string" (to avoid, prefer 'string' with mode 0 or 1), 3=Escape \' and \" with \\.
  * @param	int			$noescapebackslashn		0=Escape also \n. 1=Do not escape \n.
  * @return	string								Escaped string. Both \' and " are escaped into \' if they are escaped.
  */
@@ -3700,9 +3735,10 @@ function dol_print_profids($profID, $profIDtype, $countrycode = '', $addcpButton
  *  @param	string	$titlealt	    Text to show on alt
  *  @param  int     $adddivfloat    Add div float around phone.
  *  @param	string	$morecss		Add more css
+ *  @param	int		$showasbadge	1=Show picto and number into a bordered badge, 2=Same but formatted number is shortened to its 5 first and 2 last chars and full number is into tooltip
  * 	@return string 				    Formatted phone number
  */
-function dol_print_phone($phone, $countrycode = '', $contactid = 0, $socid = 0, $addlink = '', $separ = "&nbsp;", $withpicto = '', $titlealt = '', $adddivfloat = 0, $morecss = 'paddingright')
+function dol_print_phone($phone, $countrycode = '', $contactid = 0, $socid = 0, $addlink = '', $separ = "&nbsp;", $withpicto = '', $titlealt = '', $adddivfloat = 0, $morecss = 'paddingright', $showasbadge = 0)
 {
 	global $conf, $user, $langs, $mysoc, $hookmanager;
 
@@ -3929,6 +3965,16 @@ function dol_print_phone($phone, $countrycode = '', $contactid = 0, $socid = 0, 
 		}
 	}
 
+	// Shorten the formatted number (only if this makes it shorter), the full formatted number is kept for the tooltip
+	$newphonefull = '';
+	if ($showasbadge == 2 && $separ != 'hidenum') {
+		$newphonefull = $newphone;
+		$newphonedecoded = dol_html_entity_decode($newphone, ENT_QUOTES | ENT_HTML5);	// So a separator like &nbsp; counts as 1 char
+		if (dol_strlen($newphonedecoded) > 10) {
+			$newphone = dol_escape_htmltag(dol_substr($newphonedecoded, 0, 5) . '...' . dol_substr($newphonedecoded, -2));
+		}
+	}
+
 	$newphoneastart = $newphoneaend = '';
 	if (!empty($addlink)) {	// Link on phone number (+ link to add action if conf->global->AGENDA_ADDACTIONFORPHONE set)
 		if ($addlink == 'tel' || $conf->browser->layout == 'phone' || (isModEnabled('clicktodial') && getDolGlobalString('CLICKTODIAL_USE_TEL_LINK_ON_PHONE_NUMBERS'))) {	// If phone or option for, we use link of phone
@@ -4020,16 +4066,25 @@ function dol_print_phone($phone, $countrycode = '', $contactid = 0, $socid = 0, 
 				$picto = '';
 			}
 		}
+		// In badge mode, the wrapper is a bordered badge. When number is shortened, the tooltip of the badge shows the full number.
+		$moreattrforwrapper = '';
+		if ($showasbadge && $separ != 'hidenum') {
+			$morecss .= ($morecss ? ' ' : '') . 'phone-border';
+		}
+		if ($newphonefull !== '') {
+			$morecss .= ' classfortooltip';
+			$moreattrforwrapper = ' title="' . dolPrintHTMLForAttribute($newphonefull) . '"';
+		}
 		if ($adddivfloat == 1) {
-			$rep .= '<div class="nospan float' . ($morecss ? ' ' . $morecss : '') . '">';
+			$rep .= '<div class="nospan float' . ($morecss ? ' ' . $morecss : '') . '"' . $moreattrforwrapper . '>';
 		} elseif (empty($adddivfloat)) {
-			$rep .= '<span' . ($morecss ? ' class="' . $morecss . '"' : '') . '>';
+			$rep .= '<span' . ($morecss ? ' class="' . $morecss . '"' : '') . $moreattrforwrapper . '>';
 		}
 
 		$rep .= $newphoneastart;
-		$rep .= ($withpicto ? img_picto($titlealt, $picto) : '');
+		$rep .= ($withpicto ? img_picto($titlealt, $picto, ($separ != 'hidenum' ? 'class="pictofixedwidth"' : ''), 0, 0, ($newphonefull !== '' ? 1 : 0)) : '');	// The fixed width picto replaces the space before the number
 		if ($separ != 'hidenum') {
-			$rep .= ($withpicto ? ' ' : '') . $newphone;
+			$rep .= $newphone;
 		}
 		$rep .= $newphoneaend;
 
@@ -4200,6 +4255,51 @@ function getUserRemoteIP($trusted = 0)
 }
 
 /**
+ * 	Return the DolGeoIP object to resolve IPs, or null if the GeoIP module is not enabled or has no datafile.
+ *  The object is kept in cache so the GeoIP database is opened only once per page, even when called for each line of a list.
+ *
+ * 	@return ?DolGeoIP			DolGeoIP object, or null
+ */
+function dolGetGeoIPObject()
+{
+	global $conf;
+
+	if (!isModEnabled('geoipmaxmind')) {
+		return null;
+	}
+
+	if (getDolGlobalString('GEOIP_VERSION') == 'php') {
+		$datafile = getDolGlobalString('GEOIPMAXMIND_COUNTRY_DATAFILE');
+	} else {
+		$datafileembedded = getDolGlobalString('GEOIPMAXMIND_COUNTRY_DATAFILE_EMBEDDED');
+		if ($datafileembedded === '') {
+			return null;	// Module enabled but no datafile uploaded yet
+		}
+		$diroffile = getMultidirOutput(null, 'geoipmaxmind');
+		$datafile = $diroffile . '/' . $datafileembedded;
+	}
+	//$datafile='/usr/share/GeoIP/GeoIP.dat';    Note that this must be downloaded datafile (not same than datafile provided with ubuntu packages)
+	if ($datafile === '') {
+		return null;
+	}
+
+	if (!isset($conf->cache['geoip']) || !is_array($conf->cache['geoip'])) {
+		$conf->cache['geoip'] = array();
+	}
+	if (!array_key_exists($datafile, $conf->cache['geoip'])) {
+		$conf->cache['geoip'][$datafile] = null;
+		try {
+			include_once DOL_DOCUMENT_ROOT . '/core/class/dolgeoip.class.php';
+			$conf->cache['geoip'][$datafile] = new DolGeoIP('country', $datafile);
+		} catch (Exception $e) {
+			//print 'Error with GeoIP database: '.$e->getMessage();
+		}
+	}
+
+	return $conf->cache['geoip'][$datafile];
+}
+
+/**
  * 	Return a country code from IP. Empty string if not found.
  *
  * 	@param	string	$ip			IP
@@ -4209,24 +4309,14 @@ function dolGetCountryCodeFromIp($ip)
 {
 	$countrycode = '';
 
-	if (isModEnabled('geoipmaxmind')) {
-		if (getDolGlobalString('GEOIP_VERSION') == 'php') {
-			$datafile = getDolGlobalString('GEOIPMAXMIND_COUNTRY_DATAFILE');
-		} else {
-			$diroffile = getMultidirOutput(null, 'geoipmaxmind');
-			$datafile = $diroffile . '/' . getDolGlobalString('GEOIPMAXMIND_COUNTRY_DATAFILE_EMBEDDED');
-		}
-		//$ip='24.24.24.24';
-		//$datafile='/usr/share/GeoIP/GeoIP.dat';    Note that this must be downloaded datafile (not same than datafile provided with ubuntu packages)
-		if ($datafile) {
-			try {
-				include_once DOL_DOCUMENT_ROOT . '/core/class/dolgeoip.class.php';
-				$geoip = new DolGeoIP('country', $datafile);
-				//print 'ip='.$ip.' databaseType='.$geoip->gi->databaseType." GEOIP_CITY_EDITION_REV1=".GEOIP_CITY_EDITION_REV1."\n";
-				$countrycode = $geoip->getCountryCodeFromIP($ip);
-			} catch (Exception $e) {
-				//print 'Error with GeoIP database: '.$e->getMessage();
-			}
+	//$ip='24.24.24.24';
+	$geoip = dolGetGeoIPObject();
+	if ($geoip) {
+		try {
+			//print 'ip='.$ip.' databaseType='.$geoip->gi->databaseType." GEOIP_CITY_EDITION_REV1=".GEOIP_CITY_EDITION_REV1."\n";
+			$countrycode = $geoip->getCountryCodeFromIP($ip);
+		} catch (Exception $e) {
+			//print 'Error with GeoIP database: '.$e->getMessage();
 		}
 	}
 
@@ -4244,21 +4334,12 @@ function dolGetCityFromIp($ip)
 {
 	$cityname = '';
 
-	if (isModEnabled('geoipmaxmind')) {
-		if (getDolGlobalString('GEOIP_VERSION') == 'php') {
-			$datafile = getDolGlobalString('GEOIPMAXMIND_COUNTRY_DATAFILE');
-		} else {
-			$diroffile = getMultidirOutput(null, 'geoipmaxmind');
-			$datafile = $diroffile . '/' . getDolGlobalString('GEOIPMAXMIND_COUNTRY_DATAFILE_EMBEDDED');
-		}
-		if ($datafile) {
-			try {
-				include_once DOL_DOCUMENT_ROOT . '/core/class/dolgeoip.class.php';
-				$geoip = new DolGeoIP('country', $datafile);
-				$cityname = $geoip->getCityNameFromIP($ip);
-			} catch (Exception $e) {
-				//print 'Error with GeoIP database: '.$e->getMessage();
-			}
+	$geoip = dolGetGeoIPObject();
+	if ($geoip) {
+		try {
+			$cityname = $geoip->getCityNameFromIP($ip);
+		} catch (Exception $e) {
+			//print 'Error with GeoIP database: '.$e->getMessage();
 		}
 	}
 
@@ -4303,7 +4384,7 @@ function dol_user_country()
  */
 function dol_print_address($address, $htmlid, $element, $id, $noprint = 0, $charfornl = '')
 {
-	global $hookmanager;
+	global $hookmanager, $langs;
 
 	$out = '';
 
@@ -4347,12 +4428,17 @@ function dol_print_address($address, $htmlid, $element, $id, $noprint = 0, $char
 				$showomap = 1;
 			}
 			if ($showgmap) {
-				$url = dol_buildpath('/google/gmaps.php?mode=' . $element . '&id=' . $id, 1);
-				$out .= ' <a href="' . $url . '" target="_gmaps"><img id="' . $htmlid . '" class="valigntextbottom" src="' . DOL_URL_ROOT . '/theme/common/gmap.png"></a>';
+				// dol_buildpath(..., -1) returns the url relative to DOL_URL_ROOT (dolButtonToOpenUrlInDialogPopup() will add the DOL_URL_ROOT part)
+				$url = dol_buildpath('/google/gmaps.php?mode=' . $element . '&id=' . $id, -1);
+				$picto = '<img id="' . $htmlid . '" class="valigntextbottom" src="' . DOL_URL_ROOT . '/theme/common/gmap.png">';
+				// Open the map page into a dialog popup (fallback on a new tab if javascript is disabled)
+				$out .= ' ' . dolButtonToOpenUrlInDialogPopup('showongmap' . $element . $id, $langs->trans("ShowOnMap"), $picto, $url, '', 'valignmiddle');
 			}
 			if ($showomap) {
-				$url = dol_buildpath('/openstreetmap/maps.php?mode=' . $element . '&id=' . $id, 1);
-				$out .= ' <a href="' . $url . '" target="_gmaps"><img id="' . $htmlid . '_openstreetmap" class="valigntextbottom" src="' . DOL_URL_ROOT . '/theme/common/gmap.png"></a>';
+				$url = dol_buildpath('/openstreetmap/maps.php?mode=' . $element . '&id=' . $id, -1);
+				$picto = '<img id="' . $htmlid . '_openstreetmap" class="valigntextbottom" src="' . DOL_URL_ROOT . '/theme/common/gmap.png">';
+				// Open the map page into a dialog popup (fallback on a new tab if javascript is disabled)
+				$out .= ' ' . dolButtonToOpenUrlInDialogPopup('showonomap' . $element . $id, $langs->trans("ShowOnMap"), $picto, $url, '', 'valignmiddle');
 			}
 		}
 	}
@@ -5188,10 +5274,11 @@ function get_localtax_by_third($local)
  *  @param	?Societe		$buyer         		Company object
  *  @param	?Societe		$seller        		Company object
  *  @param  int<0,1>		$firstparamisid     1 if first param is id into table (use this if you can)
+ *  @param  int<0,2>		$type_vat			When the rate has no code: 0=All types, 1=VAT rate for sales, 2=VAT rate for purchases
  *  @return	array{}|array{rowid:int,code:string,rate:float,localtax1:float,localtax1_type:string,localtax2:float,localtax2_type:string,npr:float,accountancy_code_sell:string,accountancy_code_buy:string} array('rowid'=> , 'code'=> ...)
  *  @see getLocalTaxesFromRate()
  */
-function getTaxesFromId($vatrate, $buyer = null, $seller = null, $firstparamisid = 1)
+function getTaxesFromId($vatrate, $buyer = null, $seller = null, $firstparamisid = 1, $type_vat = 0)
 {
 	global $db;
 
@@ -5225,6 +5312,16 @@ function getTaxesFromId($vatrate, $buyer = null, $seller = null, $firstparamisid
 		$sql .= " AND t.entity IN (" . getEntity('c_tva') . ")";
 		if ($vatratecode) {
 			$sql .= " AND t.code = '" . $db->escape($vatratecode) . "'";
+		} else {
+			// No code: several lines may have this rate (for example one for sales and one for purchases), so we take the default one of the type
+			if ($type_vat > 0) {
+				$sql .= " AND t.type_vat IN (0, " . ((int) $type_vat) . ")";
+			}
+			$sql .= " ORDER BY t.use_default DESC";
+			if ($type_vat > 0) {
+				$sql .= ", t.type_vat DESC";	// a line for sales only (or purchases only) wins over a line for both
+			}
+			$sql .= ", t.recuperableonly ASC, t.code ASC";
 		}
 	}
 
@@ -5331,10 +5428,11 @@ function getLocalTaxesFromRate($vatrate, $local, $buyer, $seller, $firstparamisi
  *  @param	int				$idprod          				Id of product or 0 if not a predefined product
  *  @param  Societe			$thirdpartytouseforcountry  	Thirdparty with a ->country_code defined (FR, US, IT, ...)
  *	@param	int				$idprodfournprice				Id product_fournisseur_price (for "supplier" proposal/order/invoice)
+ *  @param  int<0,2>		$type_vat						When the product rate is not known: 0=All types, 1=VAT rate for sales, 2=VAT rate for purchases
  *  @return float|string   					    			Vat rate to use with format 5.0 or '5.0 (XXX)'
  *  @see get_default_tva(), get_product_localtax_for_country()
  */
-function get_product_vat_for_country($idprod, $thirdpartytouseforcountry, $idprodfournprice = 0)
+function get_product_vat_for_country($idprod, $thirdpartytouseforcountry, $idprodfournprice = 0, $type_vat = 0)
 {
 	global $db, $mysoc;
 
@@ -5383,7 +5481,14 @@ function get_product_vat_for_country($idprod, $thirdpartytouseforcountry, $idpro
 			$sql .= " FROM " . MAIN_DB_PREFIX . "c_tva as t, " . MAIN_DB_PREFIX . "c_country as c";
 			$sql .= " WHERE t.active = 1 AND t.fk_pays = c.rowid AND c.code = '" . $db->escape($thirdpartytouseforcountry->country_code) . "'";
 			$sql .= " AND t.entity IN (" . getEntity('c_tva') . ")";
-			$sql .= " ORDER BY t.use_default DESC, t.taux DESC, t.code ASC, t.recuperableonly ASC";
+			if ($type_vat > 0) {
+				$sql .= " AND t.type_vat IN (0, " . ((int) $type_vat) . ")";	// Do not take the default purchase rate for a sale, nor the opposite
+			}
+			$sql .= " ORDER BY t.use_default DESC, t.taux DESC";
+			if ($type_vat > 0) {
+				$sql .= ", t.type_vat DESC";	// a line for sales only (or purchases only) wins over a line for both
+			}
+			$sql .= ", t.code ASC, t.recuperableonly ASC";
 			$sql .= $db->plimit(1);
 
 			$resql = $db->query($sql);
@@ -5490,8 +5595,8 @@ function get_product_localtax_for_country($idprod, $local, $thirdpartytouseforco
  *	Function that return vat rate of a product line (according to seller, buyer and product vat rate)
  *   VATRULE 0: If we are in mode SERVICE_ARE_ECOMMERCE_200238EC and customer is not a company with a vat id, we use default product VAT in buyer country
  *   VATRULE 1: If seller does not use VAT, default VAT is 0. End of rule.
- *   VATRULE 2: If buyer department has a VAT rule from vat rates dictionary then it's the default VAT rate. End of rule.
- *	 VATRULE 3: If the (seller country = buyer country) then the default VAT = VAT of the product sold. End of rule.
+ *   VATRULE 2: If (seller country = buyer country) and buyer department has a VAT rule from vat rates dictionary then it's the default VAT rate. End of rule.
+ *	 VATRULE 3: If (seller country = buyer country) then the default VAT = VAT of the product sold. End of rule.
  *	 VATRULE 4: If (seller and buyer in the European Community) and (property sold = new means of transport such as car, boat, plane) then VAT by default = 0 (VAT must be paid by the buyer to the tax center of his country and not to the seller). End of rule.
  *	 VATRULE 5: If (seller and buyer in the European Community) and (buyer = individual) then VAT by default = VAT of the product sold. End of rule
  *	 VATRULE 6: If (seller and buyer in European Community) and (buyer = company) then VAT by default=0. End of rule
@@ -5501,10 +5606,11 @@ function get_product_localtax_for_country($idprod, $local, $thirdpartytouseforco
  *	@param  Societe		$thirdparty_buyer   	Object Buyer company
  *	@param  int			$idprod					Id product
  *	@param	int			$idprodfournprice		Id product_fournisseur_price (for supplier order/invoice)
+ *  @param  int<0,2>	$type_vat				When the product rate is not known: 0=All types, 1=VAT rate for sales, 2=VAT rate for purchases
  *	@return float|string   				      	Vat rate to use with format 5.0 or '5.0 (XXX)', -1 if we can't guess it
  *  @see get_default_localtax(), get_default_npr()
  */
-function get_default_tva(Societe $thirdparty_seller, Societe $thirdparty_buyer, $idprod = 0, $idprodfournprice = 0)
+function get_default_tva(Societe $thirdparty_seller, Societe $thirdparty_buyer, $idprod = 0, $idprodfournprice = 0, $type_vat = 0)
 {
 	global $mysoc, $db, $hookmanager;
 
@@ -5547,7 +5653,7 @@ function get_default_tva(Societe $thirdparty_seller, Societe $thirdparty_buyer, 
 			}
 
 			if (!$isacompany) {
-				$vatvalue = get_product_vat_for_country($idprod, $thirdparty_buyer, $idprodfournprice);
+				$vatvalue = get_product_vat_for_country($idprod, $thirdparty_buyer, $idprodfournprice, $type_vat);
 				$vatrule = 'VATRULE 0';
 			}
 		}
@@ -5565,8 +5671,8 @@ function get_default_tva(Societe $thirdparty_seller, Societe $thirdparty_buyer, 
 		$vatrule = 'VATRULE 1';
 	}
 
-	// 'VATRULE 2' - Force VAT if a buyer department is defined on vat rates dictionary
-	if (empty($vatrule) && !empty($thirdparty_buyer->state_id)) {
+	// 'VATRULE 2' - Force VAT if seller and buyer are in the same country and a buyer department is defined on vat rates dictionary
+	if (empty($vatrule) && !empty($thirdparty_buyer->state_id) && $seller_country_code == $buyer_country_code) {
 		$sql = "SELECT d.rowid, t.taux as vat_default_rate, t.code as vat_default_code ";
 		$sql .= " FROM " . $db->prefix() . "c_tva as t";
 		$sql .= " INNER JOIN " . $db->prefix() . "c_departements as d ON t.fk_department_buyer = d.rowid";
@@ -5594,7 +5700,7 @@ function get_default_tva(Societe $thirdparty_seller, Societe $thirdparty_buyer, 
 		|| (in_array($seller_country_code, array('MQ', 'GP')) && in_array($buyer_country_code, array('MQ', 'GP')))	// We should be able to manage the case of MQ, GP, ... with a deicated vat rate at previous step.
 	)) { // Warning ->country_code not always defined
 		//print 'VATRULE 3';
-		$tmpvat = get_product_vat_for_country($idprod, $thirdparty_seller, $idprodfournprice);
+		$tmpvat = get_product_vat_for_country($idprod, $thirdparty_seller, $idprodfournprice, $type_vat);
 
 		if ($seller_country_code == 'IN' && getDolGlobalString('MAIN_SALETAX_AUTOSWITCH_I_CS_FOR_INDIA')) {
 			// Special case for india.
@@ -5629,14 +5735,15 @@ function get_default_tva(Societe $thirdparty_seller, Societe $thirdparty_buyer, 
 
 		if (!$isacompany) {
 			//print 'VATRULE 5';
-			$vatvalue = get_product_vat_for_country($idprod, $thirdparty_seller, $idprodfournprice);
+			$vatvalue = get_product_vat_for_country($idprod, $thirdparty_seller, $idprodfournprice, $type_vat);
 			$vatrule = 'VATRULE 5';
 		} else {
 			//print 'VATRULE 6';
 			// TODO This is the case of VAT exemption 'VATEX-EU-IC'
 			// If entry for the VAT exemption code exists in llx_vat, we can return '0 (VATEX-EU-IC)'
 			// If not, we add it and we return '0 (VATEX-EU-IC)'
-			$vatvalue = 0;
+			$vatcode = getDolGlobalString('MAIN_VATRULE6_CODE');
+			$vatvalue = !empty($vatcode) ? '0 (' . $vatcode . ')' : 0;
 			$vatrule = 'VATRULE 6';
 		}
 	}
@@ -5646,7 +5753,7 @@ function get_default_tva(Societe $thirdparty_seller, Societe $thirdparty_buyer, 
 	if (empty($vatrule) && getDolGlobalString('MAIN_USE_VAT_OF_PRODUCT_FOR_INDIVIDUAL_CUSTOMER_OUT_OF_EEC') && empty($buyer_in_cee)) {
 		$isacompany = $thirdparty_buyer->isACompany();
 		if (!$isacompany) {
-			$vatvalue = get_product_vat_for_country($idprod, $thirdparty_seller, $idprodfournprice);
+			$vatvalue = get_product_vat_for_country($idprod, $thirdparty_seller, $idprodfournprice, $type_vat);
 			$vatrule = 'VATRULE extra';
 			//print 'VATRULE extra';
 		}
@@ -5658,6 +5765,12 @@ function get_default_tva(Societe $thirdparty_seller, Societe $thirdparty_buyer, 
 	// TODO This is the case of VAT exemption 'VATEX-EU-G'
 	// If entry for the VAT exemption code exists in llx_vat, we can return '0 (VATEX-xxx)'
 	// If not, we add it and we return '0 (VATEX-xxx)'
+	if (empty($vatrule)) {
+		//print 'VATRULE 7';
+		$vatcode = getDolGlobalString('MAIN_VATRULE7_CODE');
+		$vatvalue = !empty($vatcode) ? '0 (' . $vatcode . ')' : 0;
+		$vatrule = 'VATRULE 7';
+	}
 
 	// Allow an external module to bypass the calculation of prices
 	$parameters = array('vatvalue' => $vatvalue, 'vatrule' => $vatrule);
@@ -5811,7 +5924,8 @@ function get_exdir($num, $level, $alpha, $withoutslash, $object, $modulepart = '
 		$arrayforoldpath['product'] = 2;
 	}
 
-	if (empty($level) && array_key_exists($modulepart, $arrayforoldpath)) {
+	if (empty($level) && array_key_exists($modulepart, $arrayforoldpath)
+		&& !($modulepart === 'mailing' && getDolGlobalInt('MAILING_USE_NEW_PATH_FOR_FILES'))) {
 		$level = $arrayforoldpath[$modulepart];
 	}
 	if (!empty($level) && array_key_exists($modulepart, $arrayforoldpath)) {
@@ -6150,7 +6264,7 @@ function dol_string_onlythesehtmltags($stringtoclean, $cleanalsosomestyles = 1, 
 	$allowed_tags_string = implode("><", $allowed_tags);
 	$allowed_tags_string = '<' . $allowed_tags_string . '>';
 
-	$stringtoclean = str_replace('<!DOCTYPE html>', '__!DOCTYPE_HTML__', $stringtoclean);	// Replace DOCTYPE to avoid to have it removed by the strip_tags
+	$stringtoclean = str_replace('<!DOCTYPE html>', '__!DOCTYPE_HTML__', (string) $stringtoclean);	// Replace DOCTYPE to avoid to have it removed by the strip_tags
 
 	$stringtoclean = dol_string_nounprintableascii($stringtoclean, 0);
 
@@ -6932,7 +7046,7 @@ function dol_htmlentitiesbr_decode($stringtodecode, $pagecodeto = 'UTF-8')
  */
 function dol_htmlcleanlastbr($stringtodecode)
 {
-	$ret = preg_replace('/&nbsp;$/i', "", $stringtodecode);		// Because wysiwyg editor may add a &nbsp; at end of last line
+	$ret = preg_replace('/&nbsp;$/i', "", (string) $stringtodecode);		// Because wysiwyg editor may add a &nbsp; at end of last line
 	$ret = preg_replace('/(<br>|<br(\s[\sa-zA-Z_="]*)?\/?>|' . "\n" . '|' . "\r" . ')+$/i', "", $ret);
 	return $ret;
 }
@@ -6972,7 +7086,7 @@ function dol_html_entity_decode($a, $b, $c = 'UTF-8', $keepsomeentities = 0)
  */
 function dol_htmlentities($string, $flags = ENT_QUOTES | ENT_SUBSTITUTE, $encoding = 'UTF-8', $double_encode = false)
 {
-	return htmlentities($string, $flags, $encoding, $double_encode);
+	return htmlentities((string) $string, $flags, $encoding, $double_encode);
 }
 
 /**
@@ -7118,9 +7232,9 @@ function dol_textishtml($msg, $option = 0)
 			return true;
 		} elseif (preg_match('/<(br|hr)\/>/i', $msg)) {
 			return true;
-		} elseif (preg_match('/<(br|hr|div|font|li|p|span|strong|table)>/i', $msg)) {
+		} elseif (preg_match('/<(br|hr|div|font|li|p|span|strong|table|blockquote|pre|dl|section)>/i', $msg)) {
 			return true;
-		} elseif (preg_match('/<(br|hr|div|font|li|p|span|strong|table)\s+[^<>\/]*\/?>/i', $msg)) {
+		} elseif (preg_match('/<(br|hr|div|font|li|p|span|strong|table|blockquote|pre|dl|section)\s+[^<>\/]*\/?>/i', $msg)) {
 			return true;
 		} elseif (preg_match('/<img\s+[^<>]*src[^<>]*>/i', $msg)) {
 			return true; // must accept <img src="http://example.com/aaa.png" />
@@ -7405,6 +7519,12 @@ function getCommonSubstitutionArray($outputlangs, $onlykey = 0, $exclude = null,
 			}
 			$substitutionarray['__ONLINE_PAYMENT_URL__'] = 'UrlToPayOnlineIfApplicable';
 			$substitutionarray['__ONLINE_PAYMENT_TEXT_AND_URL__'] = 'TextAndUrlToPayOnlineIfApplicable';
+			if (isModEnabled('invoice') && (!is_object($object) || $object->element == 'facture')) {
+				$substitutionarray['__PAYMENT_REFERENCE__'] = 'Structured payment reference of an invoice';
+				if (getDolGlobalString('INVOICE_ADD_FI_BARCODE') && $mysoc->country_code == 'FI') {
+					$substitutionarray['__PAYMENT_VIRTUAL_BARCODE__'] = 'Finnish virtual barcode of an invoice';
+				}
+			}
 			$substitutionarray['__SECUREKEYPAYMENT__'] = 'Security key (if key is not unique per record)';
 			$substitutionarray['__SECUREKEYPAYMENT_MEMBER__'] = 'Security key for payment on a member subscription (one key per member)';
 			$substitutionarray['__SECUREKEYPAYMENT_ORDER__'] = 'Security key for payment on an order';
@@ -7526,8 +7646,8 @@ function getCommonSubstitutionArray($outputlangs, $onlykey = 0, $exclude = null,
 				$substitutionarray['__THIRDPARTY_EMAIL_URLENCODED__'] = urlencode($object->email ?? '');
 				$substitutionarray['__THIRDPARTY_URL__'] = $object->url ?? '';
 				$substitutionarray['__THIRDPARTY_URL_URLENCODED__'] = urlencode($object->url ?? '');
-				$substitutionarray['__THIRDPARTY_PHONE__'] = dol_print_phone($object->phone);
-				$substitutionarray['__THIRDPARTY_FAX__'] = dol_print_phone($object->fax);
+				$substitutionarray['__THIRDPARTY_PHONE__'] = dol_print_phone((string) $object->phone);
+				$substitutionarray['__THIRDPARTY_FAX__'] = dol_print_phone((string) $object->fax);
 				$substitutionarray['__THIRDPARTY_ADDRESS__'] = $object->address ?? '';
 				$substitutionarray['__THIRDPARTY_ZIP__'] = $object->zip ?? '';
 				$substitutionarray['__THIRDPARTY_TOWN__'] = $object->town ?? '';
@@ -7695,31 +7815,36 @@ function getCommonSubstitutionArray($outputlangs, $onlykey = 0, $exclude = null,
 				}
 				$extrafields->fetch_name_optionals_label($object->table_element, true);
 
-				if ($object->fetch_optionals() > 0) {	// @FIXME: Remove this, the fetch should have been done already, by the caller of getCommonSubstitutionArray()
-					if (is_array($extrafields->attributes[$object->table_element]['label']) && count($extrafields->attributes[$object->table_element]['label']) > 0) {
+				// Use the extrafields already loaded into the object by the caller: no SQL access here, this function
+				// can be called thousands of times. Fetching them here also discarded values set by the caller but not
+				// saved yet (an object validated by an API or a connector inside the same write fires the notification
+				// triggers before its extrafields are stored).
+				if (!empty($object->array_options) && is_array($object->array_options)) {
+					if (!empty($extrafields->attributes[$object->table_element]['label']) && is_array($extrafields->attributes[$object->table_element]['label'])) {
 						foreach ($extrafields->attributes[$object->table_element]['label'] as $key => $label) {
+							$optionvalue = $object->array_options['options_' . $key] ?? null;	// Extrafields set by the caller may be partial
 							if ($extrafields->attributes[$object->table_element]['type'][$key] == 'date') {
-								$substitutionarray['__EXTRAFIELD_' . strtoupper($key) . '__'] = dol_print_date($object->array_options['options_' . $key], 'day');
-								$substitutionarray['__EXTRAFIELD_' . strtoupper($key) . '_LOCALE__'] = dol_print_date($object->array_options['options_' . $key], 'day', 'tzserver', $outputlangs);
-								$substitutionarray['__EXTRAFIELD_' . strtoupper($key) . '_RFC__'] = dol_print_date($object->array_options['options_' . $key], 'dayrfc');
+								$substitutionarray['__EXTRAFIELD_' . strtoupper($key) . '__'] = dol_print_date($optionvalue, 'day');
+								$substitutionarray['__EXTRAFIELD_' . strtoupper($key) . '_LOCALE__'] = dol_print_date($optionvalue, 'day', 'tzserver', $outputlangs);
+								$substitutionarray['__EXTRAFIELD_' . strtoupper($key) . '_RFC__'] = dol_print_date($optionvalue, 'dayrfc');
 							} elseif ($extrafields->attributes[$object->table_element]['type'][$key] == 'datetime') {
-								$datetime = $object->array_options['options_' . $key];
+								$datetime = $optionvalue;
 								$substitutionarray['__EXTRAFIELD_' . strtoupper($key) . '__'] = ($datetime != "0000-00-00 00:00:00" ? dol_print_date($datetime, 'dayhour') : '');
 								$substitutionarray['__EXTRAFIELD_' . strtoupper($key) . '_LOCALE__'] = ($datetime != "0000-00-00 00:00:00" ? dol_print_date($datetime, 'dayhour', 'tzserver', $outputlangs) : '');
 								$substitutionarray['__EXTRAFIELD_' . strtoupper($key) . '_DAY_LOCALE__'] = ($datetime != "0000-00-00 00:00:00" ? dol_print_date($datetime, 'day', 'tzserver', $outputlangs) : '');
 								$substitutionarray['__EXTRAFIELD_' . strtoupper($key) . '_RFC__'] = ($datetime != "0000-00-00 00:00:00" ? dol_print_date($datetime, 'dayhourrfc') : '');
 							} elseif ($extrafields->attributes[$object->table_element]['type'][$key] == 'phone') {
-								$substitutionarray['__EXTRAFIELD_' . strtoupper($key) . '__'] = dol_print_phone($object->array_options['options_' . $key]);
+								$substitutionarray['__EXTRAFIELD_' . strtoupper($key) . '__'] = dol_print_phone($optionvalue);
 							} elseif ($extrafields->attributes[$object->table_element]['type'][$key] == 'price') {
-								$substitutionarray['__EXTRAFIELD_' . strtoupper($key) . '__'] = $object->array_options['options_' . $key];
-								$substitutionarray['__EXTRAFIELD_' . strtoupper($key) . '_FORMATED__'] = price($object->array_options['options_' . $key]);	// For compatibility
-								$substitutionarray['__EXTRAFIELD_' . strtoupper($key) . '_FORMATTED__'] = price($object->array_options['options_' . $key]);
+								$substitutionarray['__EXTRAFIELD_' . strtoupper($key) . '__'] = $optionvalue;
+								$substitutionarray['__EXTRAFIELD_' . strtoupper($key) . '_FORMATED__'] = price($optionvalue);	// For compatibility
+								$substitutionarray['__EXTRAFIELD_' . strtoupper($key) . '_FORMATTED__'] = price($optionvalue);
 							} elseif ($extrafields->attributes[$object->table_element]['type'][$key] == 'select') {
-								$substitutionarray['__EXTRAFIELD_' . strtoupper($key) . '__'] = !empty($object->array_options['options_' . $key]) ? $object->array_options['options_' . $key] : '';
-								$val = $extrafields->attributes[$object->table_element]['param'][$key]['options'][$object->array_options['options_'.$key]] ?? $object->array_options['options_'.$key];
+								$substitutionarray['__EXTRAFIELD_' . strtoupper($key) . '__'] = !empty($optionvalue) ? $optionvalue : '';
+								$val = $extrafields->attributes[$object->table_element]['param'][$key]['options'][$optionvalue] ?? $optionvalue;
 								$substitutionarray['__EXTRAFIELD_'.strtoupper($key).'_LABEL__'] = $val;
 							} elseif ($extrafields->attributes[$object->table_element]['type'][$key] != 'separator') {
-								$substitutionarray['__EXTRAFIELD_' . strtoupper($key) . '__'] = !empty($object->array_options['options_' . $key]) ? $object->array_options['options_' . $key] : '';
+								$substitutionarray['__EXTRAFIELD_' . strtoupper($key) . '__'] = !empty($optionvalue) ? $optionvalue : '';
 							}
 						}
 					}
@@ -7767,6 +7892,17 @@ function getCommonSubstitutionArray($outputlangs, $onlykey = 0, $exclude = null,
 				if (getDolGlobalString('INVOICE_PAYMENT_ENABLE_STRUCTURED_COMMUNICATION') && $object->element == 'facture') {
 					include_once DOL_DOCUMENT_ROOT . '/core/lib/functions_be.lib.php';
 					$substitutionarray['__PAYMENT_STRUCTURED_COMMUNICATION__'] = dolBECalculateStructuredCommunication((string) $object->ref, $object->type);
+				}
+
+				// Structured payment reference stored on the invoice
+				if ($object->element == 'facture') {
+					$substitutionarray['__PAYMENT_REFERENCE__'] = empty($object->payment_reference) ? '' : $object->payment_reference;
+				}
+
+				// Finnish virtual barcode. Reading it needs the bank account, so it is
+				// loaded only if the key is used, see the lazyload note on this function.
+				if (getDolGlobalString('INVOICE_ADD_FI_BARCODE') && $object->element == 'facture' && $mysoc->country_code == 'FI') {
+					$substitutionarray['__PAYMENT_VIRTUAL_BARCODE__@lazyload'] = '/compta/facture/class/facture.class.php:Facture:fetchAndSetSubstitution:' . $object->id;
 				}
 
 				if (getDolGlobalString('PROPOSAL_ALLOW_EXTERNAL_DOWNLOAD') && is_object($object) && $object->element == 'propal') {
@@ -9919,7 +10055,10 @@ function natural_search($fields, $value, $mode = 0, $nofirstand = 0, $sqltoadd =
 							$isSellist = true;
 							$paramArray = $extrafields->attributes['product']['param'][$extrafieldName]['options'] ?? [];
 							$param = array_key_first($paramArray);
-							list($table, $label, $key) = explode(':', $param);
+							$tmparray = explode(':', $param);
+							$table = $tmparray[0];
+							$label = $tmparray[1];
+							$key = $tmparray[2];
 						}
 					}
 
@@ -9981,7 +10120,8 @@ function natural_search($fields, $value, $mode = 0, $nofirstand = 0, $sqltoadd =
 		}
 		$i1++;
 	}
-	$res = ($nofirstand ? "" : " AND ") . "(" . $res . ")";
+	// No valid criteria (for example only an operator like '>' in numeric mode): return a neutral condition instead of an empty "()"
+	$res = ($nofirstand ? "" : " AND ") . "(" . ($res !== '' ? $res : '1 = 1') . ")";
 
 	return $res;
 }
@@ -10567,7 +10707,7 @@ function roundUpToNextMultiple($n, $x = 5)
  * @param   string $elementType       Element type (Value of $object->element or value of $object->element@$object->module). Example:
  *                                    'action', 'facture', 'project', 'project_task' or
  *                                    'myobject@mymodule' (or old syntax 'mymodule_myobject' like 'project_task')
- * @return  array{module:string,element:string,table_element:string,subelement:string,classpath:string,classfile:string,classname:string,dir_output:string,dir_temp:string,parent_element:string}		array('module'=>, 'classpath'=>, 'element'=>, 'subelement'=>, 'classfile'=>, 'classname'=>, 'dir_output'=>, 'dir_temp'=>)
+ * @return  array{module:string,element:string,table_element:string,subelement:string,classpath:string,classfile:string,classname:string,dir_output:string,dir_temp:string,parent_element:string}		Return an array('module'=>, 'classpath'=>, 'element'=>, 'subelement'=>, 'table_element'=>, 'classfile'=>, 'classname'=>, 'dir_output'=>, 'dir_temp'=>)
  * @see fetchObjectByElement(), getMultidirOutput()
  */
 function getElementProperties($elementType)
@@ -10649,7 +10789,8 @@ function getElementProperties($elementType)
 		$element = 'chequereceipt';
 		$subelement = 'cheque';
 		$table_element = 'bordereau_cheque';
-	} elseif ($elementType == 'category') {
+	} elseif ($elementType == 'category' || $elementType == 'categorie') {	// 'categorie': old name, used by link extrafields
+		$element = 'category';
 		$classpath = 'categories/class';
 		$module = 'categorie';
 		$subelement = 'categorie';
@@ -10757,9 +10898,10 @@ function getElementProperties($elementType)
 	} elseif ($elementType == 'supplier_proposal') {
 		$classpath = 'supplier_proposal/class';
 		$module = 'supplier_proposal';
-		$element = 'supplierproposal';
+		$element = 'supplier_proposal';
 		$classfile = 'supplier_proposal';
 		$subelement = 'supplierproposal';
+		$table_element = 'supplier_proposal';
 	} elseif ($elementType == 'supplier_proposaldet') {
 		$classpath = 'supplier_proposal/class';
 		$module = 'supplier_proposal';
@@ -10821,6 +10963,7 @@ function getElementProperties($elementType)
 	} elseif ($elementType == 'fichinter' || $elementType == 'ficheinter') {
 		$classpath = 'fichinter/class';
 		$module = 'ficheinter';
+		$element = 'fichinter';
 		$subelement = 'fichinter';
 		$table_element = 'fichinter';
 	} elseif ($elementType == 'dolresource' || $elementType == 'resource') {
@@ -10849,7 +10992,7 @@ function getElementProperties($elementType)
 		$classname = 'CommandeFournisseurLigne';
 		$table_element = 'commande_fournisseurdet';
 		$parent_element = 'commande_fournisseur';
-	} elseif ($elementType == 'invoice_supplier' || $elementType == 'supplier_invoice' || $elementType == 'facture_fourn') {
+	} elseif ($elementType == 'invoice_supplier' || $elementType == 'supplier_invoice' || $elementType == 'facture_fourn' || $elementType == 'facture_fournisseur') {
 		$classpath = 'fourn/class';
 		$module = 'fournisseur';
 		$classfile = 'fournisseur.facture';
@@ -11732,6 +11875,14 @@ function dolForgeSQLCriteriaCallback($matches)
 	$newforbiddenfields[] = 'pass_crypted';
 	$newforbiddenfields[] = 'pass_temp';
 	$newforbiddenfields[] = 'api_key';
+	// SQL keywords that return server information without parenthesis (mysql/mariadb/pgsql), so they could be guessed by comparison
+	$newforbiddenfields[] = 'current_user';
+	$newforbiddenfields[] = 'session_user';
+	$newforbiddenfields[] = 'system_user';
+	$newforbiddenfields[] = 'user';
+	$newforbiddenfields[] = 'current_role';
+	$newforbiddenfields[] = 'current_schema';
+	$newforbiddenfields[] = 'current_catalog';
 
 	$operand = preg_replace('/[^a-z0-9\._]/i', '', trim($tmp[0]));
 
@@ -11786,8 +11937,17 @@ function dolForgeSQLCriteriaCallback($matches)
 				$tmpelemarray[$tmpkey] = (float) $tmpelem;
 			} elseif (!empty($dolibarr_allow_unsecured_select_in_extrafields_filter)) {
 				$tmpelemarray[$tmpkey] = preg_replace('/[^a-z0-9_<>=!\s]/i', '', $tmpelem);	// it can be a full subrequest (should be removed in a future as it allows blind SQL injection)
+				// No word of the subrequest must be a forbidden field (it could be guessed by comparison)
+				$tmpwords = preg_split('/[^a-z0-9_]+/', dol_strtolower($tmpelemarray[$tmpkey]), -1, PREG_SPLIT_NO_EMPTY);
+				if (is_array($tmpwords) && !empty($newforbiddenfields) && count(array_intersect($tmpwords, (array) $newforbiddenfields)) > 0) {
+					return '1=1';
+				}
 			} else {
 				$tmpelemarray[$tmpkey] = preg_replace('/[^a-z0-9_]/i', '', $tmpelem);	// it can be a name of field or a substitution variable like '__NOW__'
+				// A field name used as a value must not be a forbidden field (it could be guessed by comparison)
+				if (!empty($newforbiddenfields) && in_array(dol_strtolower($tmpelemarray[$tmpkey]), (array) $newforbiddenfields)) {
+					return '1=1';
+				}
 			}
 		}
 		$tmpescaped2 .= implode(',', $tmpelemarray);
@@ -11813,6 +11973,10 @@ function dolForgeSQLCriteriaCallback($matches)
 			$tmpescaped = (float) $tmpescaped;
 		} else {
 			$tmpescaped = preg_replace('/[^a-z0-9_]/i', '', $tmpescaped);	// it can be a name of field or a substitution variable like '__NOW__'
+			// A field name used as a value must not be a forbidden field (it could be guessed by comparison)
+			if (!empty($newforbiddenfields) && in_array(dol_strtolower($tmpescaped), (array) $newforbiddenfields)) {
+				return '1=1';
+			}
 		}
 	}
 
@@ -12109,7 +12273,7 @@ function dolRemoveDefaultParameters(array $parameters): array
  *
  * @param string $context The current page context name
  *
- * @return void
+ * @return void No return value, the page is redirected and exits when the request can be sent as GET
  */
 function dolRedirectPostSearchListRequestToGetIfPossible(string $context): void
 {
