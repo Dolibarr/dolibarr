@@ -297,7 +297,7 @@ class FormActions
 
 					// Date
 					print '<td class="center nowraponall celldateheight">';
-					print dolOutputDates($actioncomm->datep, $actioncomm->datef, $actioncomm->fulldayevent, 0, '', 'tzuserrel', 1);
+					print dolPrintDates($actioncomm->datep, $actioncomm->datef, $actioncomm->fulldayevent, 0, '', 'tzuserrel', 1);
 					print '</td>';
 
 					// Owner

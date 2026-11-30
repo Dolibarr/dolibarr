@@ -583,7 +583,7 @@ while ($i < $imaxinloop) {
 				break;
 			case 'p.tms':
 				// Date last modification
-				print '<td class="center nowraponall">'.dol_print_date($db->jdate($obj->tms), 'dayhour');
+				print '<td class="center nowraponall celldateheight">'.dolPrintDates($db->jdate($obj->tms));
 				print '</td>';
 				break;
 			case 'p.status':
