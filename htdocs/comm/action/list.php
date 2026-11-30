@@ -1355,11 +1355,11 @@ while ($i < $imaxinloop) {
 			// Date creation
 			case 'a.datec':
 				// Status/Percent
-				print '<td class="center nowrap">'.dol_print_date($db->jdate($obj->datec), 'dayhour', 'tzuserrel').'</td>';
+				print '<td class="center nowrap celldateheight">'.dolPrintDates($db->jdate($obj->datec)).'</td>';
 				break;
 			// Date update
 			case 'a.tms':
-				print '<td class="center nowrap">'.dol_print_date($db->jdate($obj->datem), 'dayhour', 'tzuserrel').'</td>';
+				print '<td class="center nowrap celldateheight">'.dolPrintDates($db->jdate($obj->datem)).'</td>';
 				break;
 			// Import key
 			case 'a.import_key':

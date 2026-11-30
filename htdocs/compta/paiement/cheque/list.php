@@ -591,7 +591,7 @@ if ($resql) {
 						case 'bc.date_bordereau':
 							// Date
 							if (!empty($arrayfields['bc.date_bordereau']['checked'])) {
-								print '<td class="center">'.dol_print_date($db->jdate($objp->date_bordereau), 'dayhour', 'tzuser').'</td>';
+								print '<td class="center celldateheight">'.dolPrintDates($db->jdate($objp->date_bordereau)).'</td>';
 								if (!$i) {
 									$totalarray['nbfield']++;
 								}

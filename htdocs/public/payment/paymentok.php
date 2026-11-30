@@ -452,7 +452,7 @@ if (isModEnabled('stripe') && $paymentmethod === 'stripe') {
 	}
 
 	// Check on payment platform that the payment has been really validated
-	if (!$error && $TRANSACTIONID) {
+	if ($TRANSACTIONID) {
 		// Stripe payment verification via Stripe API
 		try {
 			include_once DOL_DOCUMENT_ROOT.'/stripe/class/stripe.class.php';

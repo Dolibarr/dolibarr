@@ -1205,6 +1205,9 @@ while ($i < $imaxinloop) {
 			if (in_array($val['type'], array('timestamp'))) {
 				$cssforfield .= ($cssforfield ? ' ' : '').'nowrap';
 			}
+			if ($key == 'tms') {
+				$cssforfield .= ($cssforfield ? ' ' : '').'celldateheight';
+			}
 			if (in_array($key, array('ref', 'fk_project'))) {
 				$cssforfield .= ($cssforfield ? ' ' : '').'nowraponall';
 			}
@@ -1243,7 +1246,7 @@ while ($i < $imaxinloop) {
 					print $s;
 					print '</span>';
 				} elseif ($key == 'tms') {
-					print dol_print_date($db->jdate($obj->$key), 'dayhour', 'tzuser');
+					print dolPrintDates($db->jdate($obj->$key));
 				} elseif ($key == 'fk_user_create') {
 					if ($object->fk_user_create > 0) {
 						if (isset($conf->cache['user'][$object->fk_user_create])) {

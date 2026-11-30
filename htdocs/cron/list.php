@@ -664,7 +664,7 @@ if ($num > 0) {
 
 		$datelastrun = $db->jdate($obj->datelastrun);
 		$datelastresult = $db->jdate($obj->datelastresult);
-		// Same timezone as the next run date (dolOutputDates() outputs in user timezone by default)
+		// Same timezone as the next run date (dolPrintDates() outputs in user timezone by default)
 		$datefromto = (empty($datelastrun) ? '' : dol_print_date($datelastrun, 'dayhoursec', 'tzuserrel')).' - '.(empty($datelastresult) ? '' : dol_print_date($datelastresult, 'dayhoursec', 'tzuserrel'));
 
 
@@ -807,7 +807,7 @@ if ($num > 0) {
 		// Date start last run
 		print '<td class="center celldateheight" title="'.dol_escape_htmltag($datefromto).'">';
 		if (!empty($datelastrun)) {
-			print dolOutputDates($datelastrun, null, 0, 1);
+			print dolPrintDates($datelastrun, null, 0, 1);
 		}
 		print '</td>';
 		if (!$i) {
@@ -868,7 +868,7 @@ if ($num > 0) {
 				}
 			}
 
-			print dolOutputDates($datenextrun, null, 0, 1, $pictotoadd);
+			print dolPrintDates($datenextrun, null, 0, 1, $pictotoadd);
 
 			if (empty($obj->status)) {
 				print '</span>';

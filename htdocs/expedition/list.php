@@ -1749,8 +1749,8 @@ while ($i < $imaxinloop) {
 					break;
 				// Date delivery planned
 				case 'e.date_delivery':
-					print '<td class="center nowraponall">';
-					print dol_print_date($db->jdate($obj->delivery_date), "dayhour");
+					print '<td class="center nowraponall celldateheight">';
+					print dolPrintDates($db->jdate($obj->delivery_date));
 					print "</td>\n";
 					if (!$i) {
 						$totalarray['nbfield']++;
@@ -1758,8 +1758,8 @@ while ($i < $imaxinloop) {
 					break;
 				// Date shipping
 				case 'e.date_expedition':
-					print '<td class="center nowraponall">';
-					print dol_print_date($db->jdate($obj->date_expedition), "dayhour");
+					print '<td class="center nowraponall celldateheight">';
+					print dolPrintDates($db->jdate($obj->date_expedition));
 					print "</td>\n";
 					if (!$i) {
 						$totalarray['nbfield']++;
@@ -1823,8 +1823,8 @@ while ($i < $imaxinloop) {
 					break;
 				// Date creation
 				case 'e.datec':
-					print '<td class="center nowraponall">';
-					print dol_print_date($db->jdate($obj->date_creation), 'dayhour', 'tzuserrel');
+					print '<td class="center nowraponall celldateheight">';
+					print dolPrintDates($db->jdate($obj->date_creation));
 					print '</td>';
 					if (!$i) {
 						$totalarray['nbfield']++;
@@ -1832,8 +1832,8 @@ while ($i < $imaxinloop) {
 					break;
 				// Date modification
 				case 'e.tms':
-					print '<td class="center nowraponall">';
-					print dol_print_date($db->jdate($obj->date_modification), 'dayhour', 'tzuser');
+					print '<td class="center nowraponall celldateheight">';
+					print dolPrintDates($db->jdate($obj->date_modification));
 					print '</td>';
 					if (!$i) {
 						$totalarray['nbfield']++;
