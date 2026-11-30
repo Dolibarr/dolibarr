@@ -25,6 +25,11 @@
 
 require "../../main.inc.php";
 
+/**
+ * @var Translate $langs
+ * @var User $user
+ */
+
 $langs->loadLangs(array('errors'));
 
 if (!$user->hasRight('societe', 'creer')) {
