@@ -781,6 +781,8 @@ ALTER TABLE llx_accounting_bookkeeping_tmp ADD COLUMN doc_date_hour datetime NUL
 ALTER TABLE llx_workstation_workstation ADD COLUMN model_pdf varchar(255) AFTER import_key;
 ALTER TABLE llx_workstation_workstation ADD COLUMN last_main_doc varchar(255) AFTER model_pdf;
 
+ALTER TABLE llx_product_perentity ADD COLUMN cost_price double(24,8) DEFAULT NULL;
+
 -- Remove the system prompt of the AI assistant saved by previous versions, so the new default prompt of v25 is used
 --noqa:disable=PRS
 DELETE FROM llx_const WHERE __DECRYPT('name')__ = 'AI_INTENT_PROMPT';
