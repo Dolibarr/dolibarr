@@ -695,8 +695,8 @@ foreach ($arrayfields as $key => $val) {
 				$excludefilter = $user->admin ? '' : 'u.rowid <> '.((int) $user->id);
 				$valideurobjects = $validator->listUsersForGroup($excludefilter, 1);
 				$valideurarray = array();
-				foreach ($valideurobjects as $val) {
-					$valideurarray[$val] = $val;
+				foreach ($valideurobjects as $valideurid) {
+					$valideurarray[$valideurid] = $valideurid;
 				}
 				print $form->select_dolusers($search_valideur, "search_valideur", 1, null, 0, $valideurarray, '', '0', 0, 0, $morefilter, 0, '', 'maxwidth125');
 				print '</td>';
@@ -712,10 +712,10 @@ foreach ($arrayfields as $key => $val) {
 			} else {
 				$typeleaves = $holidaystatic->getTypes(1, -1);
 				$arraytypeleaves = array();
-				foreach ($typeleaves as $key => $val) {
-					$labeltoshow = ($langs->trans($val['code']) != $val['code'] ? $langs->trans($val['code']) : $val['label']);
-					//$labeltoshow .= ($val['delay'] > 0 ? ' ('.$langs->trans("NoticePeriod").': '.$val['delay'].' '.$langs->trans("days").')':'');
-					$arraytypeleaves[$val['rowid']] = $labeltoshow;
+				foreach ($typeleaves as $typeleave) {
+					$labeltoshow = ($langs->trans($typeleave['code']) != $typeleave['code'] ? $langs->trans($typeleave['code']) : $typeleave['label']);
+					//$labeltoshow .= ($typeleave['delay'] > 0 ? ' ('.$langs->trans("NoticePeriod").': '.$typeleave['delay'].' '.$langs->trans("days").')':'');
+					$arraytypeleaves[$typeleave['rowid']] = $labeltoshow;
 				}
 				print $form->selectarray('search_type', $arraytypeleaves, $search_type, 1, 0, 0, '', 0, 0, 0, '', 'maxwidth100', 1);
 			}
@@ -1074,8 +1074,8 @@ if ($id && !$user->hasRight('holiday', 'readall') && !in_array($id, $childids)) 
 						break;
 					// Date validation (date_valid is both date_valid but also date_approval)
 					case 'cp.date_valid':
-						print '<td class="center" title="'.dol_print_date($db->jdate($obj->date_valid), 'dayhour').'">';
-						print dol_print_date($db->jdate($obj->date_valid), 'day');
+						print '<td class="center celldateheight">';
+						print dolPrintDates($db->jdate($obj->date_valid));
 						print '</td>';
 						if (!$i) {
 							$totalarray['nbfield']++;
@@ -1083,8 +1083,8 @@ if ($id && !$user->hasRight('holiday', 'readall') && !in_array($id, $childids)) 
 						break;
 					// Date approval
 					case 'cp.date_approval':
-						print '<td class="center" title="'.dol_print_date($db->jdate($obj->date_approval), 'dayhour').'">';
-						print dol_print_date($db->jdate($obj->date_approval), 'day');
+						print '<td class="center celldateheight">';
+						print dolPrintDates($db->jdate($obj->date_approval));
 						print '</td>';
 						if (!$i) {
 							$totalarray['nbfield']++;
@@ -1092,13 +1092,13 @@ if ($id && !$user->hasRight('holiday', 'readall') && !in_array($id, $childids)) 
 						break;
 					// Date creation
 					case 'cp.date_creation':
-						print '<td style="text-align: center;">'.dol_print_date($date, 'dayhour').'</td>';
+						print '<td class="center celldateheight">'.dolPrintDates($date).'</td>';
 						if (!$i) {
 							$totalarray['nbfield']++;
 						}
 						break;
 					case 'cp.tms':
-						print '<td style="text-align: center;">'.dol_print_date($date_modif, 'dayhour').'</td>';
+						print '<td class="center celldateheight">'.dolPrintDates($date_modif).'</td>';
 						if (!$i) {
 							$totalarray['nbfield']++;
 						}

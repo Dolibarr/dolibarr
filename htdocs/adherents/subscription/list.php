@@ -852,13 +852,13 @@ while ($i < $imaxinloop) {
 					}
 					break;
 				case 'c.datec':
-					print '<td class="nowrap center">';
-					print dol_print_date($db->jdate($obj->date_creation), 'dayhour', 'tzuser');
+					print '<td class="nowrap center celldateheight">';
+					print dolPrintDates($db->jdate($obj->date_creation));
 					print '</td>';
 					break;
 				case 'c.tms':
-					print '<td class="nowrap center">';
-					print dol_print_date($db->jdate($obj->date_modification), 'dayhour', 'tzuser');
+					print '<td class="nowrap center celldateheight">';
+					print dolPrintDates($db->jdate($obj->date_modification));
 					print '</td>';
 					break;
 			}

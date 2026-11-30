@@ -2447,20 +2447,20 @@ while ($i < $imaxinloop) {
 						} elseif ($nbofsalesrepresentative > 0) {
 							// Use a dedicated object, $userstatic contains the author of the project shown in another column
 							$j = 0;
-							foreach ($listsalesrepresentatives as $val) {
-								$salesrepstatic->id = $val['id'];
-								$salesrepstatic->lastname = $val['lastname'];
-								$salesrepstatic->firstname = $val['firstname'];
-								$salesrepstatic->email = $val['email'];
-								$salesrepstatic->status = $val['statut'];
-								$salesrepstatic->entity = $val['entity'];
-								$salesrepstatic->photo = $val['photo'];
-								$salesrepstatic->login = $val['login'];
-								$salesrepstatic->office_phone = $val['office_phone'];
-								$salesrepstatic->office_fax = $val['office_fax'];
-								$salesrepstatic->user_mobile = $val['user_mobile'];
-								$salesrepstatic->job = $val['job'];
-								$salesrepstatic->gender = $val['gender'];
+							foreach ($listsalesrepresentatives as $salesrep) {
+								$salesrepstatic->id = $salesrep['id'];
+								$salesrepstatic->lastname = $salesrep['lastname'];
+								$salesrepstatic->firstname = $salesrep['firstname'];
+								$salesrepstatic->email = $salesrep['email'];
+								$salesrepstatic->status = $salesrep['statut'];
+								$salesrepstatic->entity = $salesrep['entity'];
+								$salesrepstatic->photo = $salesrep['photo'];
+								$salesrepstatic->login = $salesrep['login'];
+								$salesrepstatic->office_phone = $salesrep['office_phone'];
+								$salesrepstatic->office_fax = $salesrep['office_fax'];
+								$salesrepstatic->user_mobile = $salesrep['user_mobile'];
+								$salesrepstatic->job = $salesrep['job'];
+								$salesrepstatic->gender = $salesrep['gender'];
 								print ($nbofsalesrepresentative < 2) ? $salesrepstatic->getNomUrl(-1, '', 0, 0, 12) : $salesrepstatic->getNomUrl(-2);
 								$j++;
 								if ($j < $nbofsalesrepresentative) {
@@ -2730,8 +2730,8 @@ while ($i < $imaxinloop) {
 					break;
 				// Date creation
 				case 'p.datec':
-					print '<td class="center nowraponall">';
-					print dol_print_date($db->jdate($obj->date_creation), 'dayhour', 'tzuser');
+					print '<td class="center nowraponall celldateheight">';
+					print dolPrintDates($db->jdate($obj->date_creation));
 					print '</td>';
 					if (!$i) {
 						$totalarray['nbfield']++;
@@ -2739,8 +2739,8 @@ while ($i < $imaxinloop) {
 					break;
 				// Date modification
 				case 'p.tms':
-					print '<td class="center nowraponall">';
-					print dol_print_date($db->jdate($obj->date_modification), 'dayhour', 'tzuser');
+					print '<td class="center nowraponall celldateheight">';
+					print dolPrintDates($db->jdate($obj->date_modification));
 					print '</td>';
 					if (!$i) {
 						$totalarray['nbfield']++;

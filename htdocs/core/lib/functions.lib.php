@@ -10695,7 +10695,7 @@ function isVisibleToUserType($type_user, &$menuentry, &$listofmodulesforexternal
  */
 function roundUpToNextMultiple($n, $x = 5)
 {
-	$result = (ceil($n) % $x === 0) ? ceil($n) : (round(($n + $x / 2) / $x) * $x);
+	$result = (((int) ceil($n)) % $x === 0) ? ceil($n) : (round(($n + $x / 2) / $x) * $x);
 	return (int) $result;
 }
 
@@ -12337,12 +12337,29 @@ function getObjectSocId($obj)
 function getListLimitFromScreenHeight()
 {
 	$default = 10;
+	/*
 	if (!empty($_SESSION['dol_screenheight']) && $_SESSION['dol_screenheight'] < 700) {
 		$default = 8;
 	} elseif (!empty($_SESSION['dol_screenheight']) && $_SESSION['dol_screenheight'] < 950) {
 		$default = 10;
 	} elseif (!empty($_SESSION['dol_screenheight']) && $_SESSION['dol_screenheight'] > 1130) {
 		$default = 15;
+	}
+	*/
+	$screenheight = empty($_SESSION['dol_screenheight']) ? 0 : (int) $_SESSION['dol_screenheight'];
+	if ($screenheight > 0) {
+		// Height of viewport, minus the area used by menu, title, buttons, filters and pagination, divided by the height of one line
+		$heightoverhead = 430;
+		$heightline = 37;
+		$nblines = (int) floor(($screenheight - $heightoverhead) / $heightline);
+		// Round down to the nearest allowed value, so the list still fits into the screen
+		$allowedvalues = array(5, 6, 8, 10, 12, 15, 20, 25);
+		$default = $allowedvalues[0];
+		foreach ($allowedvalues as $allowedvalue) {
+			if ($allowedvalue <= $nblines) {
+				$default = $allowedvalue;
+			}
+		}
 	}
 
 	return $default;

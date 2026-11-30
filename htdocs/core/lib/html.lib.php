@@ -195,6 +195,88 @@ function dolPrintPassword($s)
 	return htmlspecialchars($s, ENT_HTML5, 'UTF-8');
 }
 
+/**
+ * Print decorated date-hour (date on one line, hours on a second line in gray)
+ *
+ * @param	int|''|null	$datep			Date ('' or null when there is no start date, as $db->jdate() of an empty field)
+ * @param	int|null	$datef			Second date
+ * @param	int			$fullday		Set to 1 for full day (hours are hidden)
+ * @param	int			$addseconds		Add also seconds
+ * @param	string		$pictotoadd		Picto to add
+ * @param	string|bool	$tzoutput		true or 'gmt' => string is for Greenwich location
+ * 										false or 'tzserver' => output string is for local PHP server TZ usage
+ * 										'tzuser' => output string is for user TZ (current browser TZ with current dst) => In a future, we should have same behaviour than 'tzuserrel'
+ *                                      'tzuserrel' => output string is for user TZ (current browser TZ with dst or not, depending on date position)
+ * @param	int 		$reduceformat	Use 1 to use a reduce format
+ * @return	string						Decorated date
+ * @see dol_print_date()
+ * Note: When output into a table cell, the td must also have the css celldateheight.
+ * @example <td class="center celldateheight"><?php echo dolPrintDates($object->date_creation); ?></td>
+ */
+function dolPrintDates($datep, $datef = null, $fullday = 0, $addseconds = 0, $pictotoadd = '', $tzoutput = 'tzuserrel', $reduceformat = 0)
+{
+	// An event may have no start date (a to-do, for example): dol_getdate() would return an empty array to compare
+	if ($datep === '' || $datep === null) {
+		return $pictotoadd;
+	}
+
+	$tmpa = dol_getdate($datep);
+	if (empty($datef)) {
+		$tmpb = $tmpa;
+	} else {
+		$tmpb = dol_getdate($datef);
+	}
+
+	$s = '';
+
+	if ($tmpa['mday'] == $tmpb['mday'] && $tmpa['mon'] == $tmpb['mon'] && $tmpa['year'] == $tmpb['year']) {
+		// The same day
+		$s .= '<div class="center inline-block">';
+		if ($tmpa['hours'] != $tmpb['hours'] || $tmpa['minutes'] != $tmpb['minutes']) {
+			// Not the same hour
+			$s .=  dol_print_date($datep, 'day'.($reduceformat ? 'reduceformat' : ''), $tzoutput);
+			$s .= $pictotoadd;
+			if (empty($fullday)) {
+				$s .=  '<br><span class="small opacitymedium">';
+				$s .=  dol_print_date($datep, 'hour'.($addseconds ? 'sec' : '').'reduceformat', $tzoutput);
+				$s .=  '-'.dol_print_date($datef, 'hour'.($addseconds ? 'sec' : '').'reduceformat', $tzoutput);
+				$s .=  '</span>';
+			}
+		} else {
+			// The same hour
+			$s .=  dol_print_date($datep, 'day'.($reduceformat ? 'reduceformat' : ''), 'tzuserrel');
+			$s .= $pictotoadd;
+			if (empty($fullday)) {
+				$s .=  '<br><span class="small opacitymedium">';
+				$s .=  dol_print_date($datep, 'hour'.($addseconds ? 'sec' : '').'reduceformat', $tzoutput);
+				$s .=  '</span>';
+			}
+		}
+		$s .=  '</div>';
+	} else {
+		// Not the same day
+		$s .=  '<div class="center inline-block dateborderright">';
+		$s .=  dol_print_date($datep, 'day'.($reduceformat ? 'reduceformat' : ''), $tzoutput);
+		if (empty($fullday)) {
+			$s .=  '<br><span class="small opacitymedium">';
+			$s .=  dol_print_date($datep, 'hour'.($addseconds ? 'sec' : '').'reduceformat', $tzoutput);
+			$s .=  '</span>';
+		}
+		$s .=  '</div>';
+		$s .=  '<div class="center inline-block dateborderleft">';
+		$s .=  dol_print_date($datef, 'day'.($reduceformat ? 'reduceformat' : ''), 'tzuserrel');
+		$s .= $pictotoadd;
+		if (empty($fullday)) {
+			$s .=  '<br><span class="small opacitymedium">';
+			$s .=  dol_print_date($datef, 'hour'.($addseconds ? 'sec' : '').'reduceformat', $tzoutput);
+			$s .=  '</span>';
+		}
+		$s .=  '</div>';
+	}
+
+	return $s;
+}
+
 
 /**
  *  Returns text escaped for inclusion in HTML alt or title or value tags, or into values of HTML input fields.
@@ -1251,6 +1333,7 @@ function fieldLabel($langkey, $fieldkey, $fieldrequired = 0)
 
 /**
  * Print decorated date-hour
+ * Deprecated, kept for backward compatibility. Use dolPrintDates() instead.
  *
  * @param	int|''|null	$datep			Date ('' or null when there is no start date, as $db->jdate() of an empty field)
  * @param	int|null	$datef			Second date
@@ -1263,69 +1346,11 @@ function fieldLabel($langkey, $fieldkey, $fieldrequired = 0)
  *                                 	    'tzuserrel' => output string is for user TZ (current browser TZ with dst or not, depending on date position)
  * @param	int 		$reduceformat	Use 1 to use a reduce format
  * @return	string						Decorated date
+ * @see dolPrintDates()
  */
 function dolOutputDates($datep, $datef = null, $fullday = 0, $addseconds = 0, $pictotoadd = '', $tzoutput = 'tzuserrel', $reduceformat = 0)
 {
-	// An event may have no start date (a to-do, for example): dol_getdate() would return an empty array to compare
-	if ($datep === '' || $datep === null) {
-		return $pictotoadd;
-	}
-
-	$tmpa = dol_getdate($datep);
-	if (empty($datef)) {
-		$tmpb = $tmpa;
-	} else {
-		$tmpb = dol_getdate($datef);
-	}
-
-	$s = '';
-
-	if ($tmpa['mday'] == $tmpb['mday'] && $tmpa['mon'] == $tmpb['mon'] && $tmpa['year'] == $tmpb['year']) {
-		// The same day
-		$s .= '<div class="center inline-block">';
-		if ($tmpa['hours'] != $tmpb['hours'] || $tmpa['minutes'] != $tmpb['minutes']) {
-			// Not the same hour
-			$s .=  dol_print_date($datep, 'day'.($reduceformat ? 'reduceformat' : ''), $tzoutput);
-			$s .= $pictotoadd;
-			if (empty($fullday)) {
-				$s .=  '<br><span class="small opacitymedium">';
-				$s .=  dol_print_date($datep, 'hour'.($addseconds ? 'sec' : '').'reduceformat', $tzoutput);
-				$s .=  '-'.dol_print_date($datef, 'hour'.($addseconds ? 'sec' : '').'reduceformat', $tzoutput);
-				$s .=  '</span>';
-			}
-		} else {
-			// The same hour
-			$s .=  dol_print_date($datep, 'day'.($reduceformat ? 'reduceformat' : ''), 'tzuserrel');
-			$s .= $pictotoadd;
-			if (empty($fullday)) {
-				$s .=  '<br><span class="small opacitymedium">';
-				$s .=  dol_print_date($datep, 'hour'.($addseconds ? 'sec' : '').'reduceformat', $tzoutput);
-				$s .=  '</span>';
-			}
-		}
-		$s .=  '</div>';
-	} else {
-		// Not the same day
-		$s .=  '<div class="center inline-block dateborderright">';
-		$s .=  dol_print_date($datep, 'day'.($reduceformat ? 'reduceformat' : ''), $tzoutput);
-		if (empty($fullday)) {
-			$s .=  '<br><span class="small opacitymedium">';
-			$s .=  dol_print_date($datep, 'hour'.($addseconds ? 'sec' : '').'reduceformat', $tzoutput);
-			$s .=  '</span>';
-		}
-		$s .=  '</div>';
-		$s .=  '<div class="center inline-block dateborderleft">';
-		$s .=  dol_print_date($datef, 'day'.($reduceformat ? 'reduceformat' : ''), 'tzuserrel');
-		$s .= $pictotoadd;
-		if (empty($fullday)) {
-			$s .=  '<br><span class="small opacitymedium">';
-			$s .=  dol_print_date($datef, 'hour'.($addseconds ? 'sec' : '').'reduceformat', $tzoutput);
-			$s .=  '</span>';
-		}
-		$s .=  '</div>';
-	}
-
-	return $s;
+	return dolPrintDates($datep, $datef, $fullday, $addseconds, $pictotoadd, $tzoutput, $reduceformat);
 }
 
 
