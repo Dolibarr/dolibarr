@@ -37,6 +37,8 @@ require_once DOL_DOCUMENT_ROOT.'/core/class/dolgraph.class.php';
  * @var User $user
  */
 
+$langs->loadLangs(array('sendings'));
+
 $year = GETPOSTINT('year');
 
 // Security check
