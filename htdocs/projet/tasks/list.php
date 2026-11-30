@@ -985,8 +985,8 @@ foreach ($arrayfields as $key => $val) {
 		case 'p.fk_statut':
 			print '<td class="liste_titre center">';
 			$arrayofstatus = array();
-			foreach ($projectstatic->labelStatusShort as $key => $val) {
-				$arrayofstatus[$key] = $langs->trans($val);
+			foreach ($projectstatic->labelStatusShort as $statuskey => $statusval) {
+				$arrayofstatus[$statuskey] = $langs->trans($statusval);
 			}
 			$arrayofstatus['99'] = $langs->trans("NotClosed").' ('.$langs->trans('Draft').'+'.$langs->trans('Opened').')';
 			print $form->selectarray('search_projectstatus', $arrayofstatus, $search_projectstatus, 1, 0, 0, '', 0, 0, 0, '', 'maxwidth100');
@@ -1012,8 +1012,8 @@ foreach ($arrayfields as $key => $val) {
 		case 't.fk_statut':
 			print '<td class="liste_titre center">';
 			$arrayofstatus = array();
-			foreach ($object->labelStatusShort as $key => $val) {
-				$arrayofstatus[$key] = $langs->trans($val);
+			foreach ($object->labelStatusShort as $statuskey => $statusval) {
+				$arrayofstatus[$statuskey] = $langs->trans($statusval);
 			}
 			print $form->selectarray('search_task_status', $arrayofstatus, $search_task_status, 1, 0, 0, '', 0, 0, 0, '', 'maxwidth100');
 			print '</td>';

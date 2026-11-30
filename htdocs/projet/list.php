@@ -2447,20 +2447,20 @@ while ($i < $imaxinloop) {
 						} elseif ($nbofsalesrepresentative > 0) {
 							// Use a dedicated object, $userstatic contains the author of the project shown in another column
 							$j = 0;
-							foreach ($listsalesrepresentatives as $val) {
-								$salesrepstatic->id = $val['id'];
-								$salesrepstatic->lastname = $val['lastname'];
-								$salesrepstatic->firstname = $val['firstname'];
-								$salesrepstatic->email = $val['email'];
-								$salesrepstatic->status = $val['statut'];
-								$salesrepstatic->entity = $val['entity'];
-								$salesrepstatic->photo = $val['photo'];
-								$salesrepstatic->login = $val['login'];
-								$salesrepstatic->office_phone = $val['office_phone'];
-								$salesrepstatic->office_fax = $val['office_fax'];
-								$salesrepstatic->user_mobile = $val['user_mobile'];
-								$salesrepstatic->job = $val['job'];
-								$salesrepstatic->gender = $val['gender'];
+							foreach ($listsalesrepresentatives as $representative) {
+								$salesrepstatic->id = $representative['id'];
+								$salesrepstatic->lastname = $representative['lastname'];
+								$salesrepstatic->firstname = $representative['firstname'];
+								$salesrepstatic->email = $representative['email'];
+								$salesrepstatic->status = $representative['statut'];
+								$salesrepstatic->entity = $representative['entity'];
+								$salesrepstatic->photo = $representative['photo'];
+								$salesrepstatic->login = $representative['login'];
+								$salesrepstatic->office_phone = $representative['office_phone'];
+								$salesrepstatic->office_fax = $representative['office_fax'];
+								$salesrepstatic->user_mobile = $representative['user_mobile'];
+								$salesrepstatic->job = $representative['job'];
+								$salesrepstatic->gender = $representative['gender'];
 								print ($nbofsalesrepresentative < 2) ? $salesrepstatic->getNomUrl(-1, '', 0, 0, 12) : $salesrepstatic->getNomUrl(-2);
 								$j++;
 								if ($j < $nbofsalesrepresentative) {
