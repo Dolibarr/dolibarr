@@ -745,6 +745,9 @@ ALTER TABLE llx_product_batch DROP INDEX idx_fk_product_stock;
 ALTER TABLE llx_product_fournisseur_price DROP INDEX idx_product_barcode;
 ALTER TABLE llx_product_lot DROP INDEX idx_product_lot_barcode;
 ALTER TABLE llx_product_perentity DROP INDEX idx_product_perentity_fk_product;
+
+ALTER TABLE llx_product_perentity ADD COLUMN tosell tinyint DEFAULT NULL;
+ALTER TABLE llx_product_perentity ADD COLUMN tobuy tinyint DEFAULT NULL;
 ALTER TABLE llx_product_price_by_qty DROP INDEX idx_product_price_by_qty_fk_product_price;
 ALTER TABLE llx_product_stock DROP INDEX idx_product_stock_fk_product;
 ALTER TABLE llx_projet DROP INDEX idx_projet_ref;
