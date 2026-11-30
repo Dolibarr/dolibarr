@@ -72,6 +72,13 @@ llxHeader("", $langs->trans("Tickets"), "Contrat");
 $form = new Form($db);
 $userstatic = new User($db);
 
+if (empty($object->id)) {
+	$langs->load('errors');
+	print '<div class="error">'.$langs->trans("ErrorRecordNotFound").'</div>';
+	llxFooter();
+	$db->close();
+	exit;
+}
 $ret = $object->fetch_thirdparty();
 $head = contract_prepare_head($object);
 

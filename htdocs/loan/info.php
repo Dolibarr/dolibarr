@@ -62,7 +62,10 @@ $object->fetch($id);
 if (empty($object->id)) {
 	recordNotFound('', 0);
 }
-$object->info($id);
+$result = $object->info($id);
+if ($result < 0) {
+	setEventMessages($object->error, $object->errors, 'errors');
+}
 
 $head = loan_prepare_head($object);
 
