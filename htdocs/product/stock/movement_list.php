@@ -1644,7 +1644,7 @@ while ($i < $imaxinloop) {
 					break;
 				// Date
 				case 'm.datem':
-					print '<td class="nowraponall center cell2linesheight">'.dolOutputDates($db->jdate($obj->datem)).'</td>';
+					print '<td class="nowraponall center celldateheight">'.dolPrintDates($db->jdate($obj->datem)).'</td>';
 					break;
 				// Product ref
 				case 'p.ref':

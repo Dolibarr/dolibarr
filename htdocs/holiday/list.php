@@ -1074,8 +1074,8 @@ if ($id && !$user->hasRight('holiday', 'readall') && !in_array($id, $childids)) 
 						break;
 					// Date validation (date_valid is both date_valid but also date_approval)
 					case 'cp.date_valid':
-						print '<td class="center" title="'.dol_print_date($db->jdate($obj->date_valid), 'dayhour').'">';
-						print dol_print_date($db->jdate($obj->date_valid), 'day');
+						print '<td class="center celldateheight">';
+						print dolPrintDates($db->jdate($obj->date_valid));
 						print '</td>';
 						if (!$i) {
 							$totalarray['nbfield']++;
@@ -1083,8 +1083,8 @@ if ($id && !$user->hasRight('holiday', 'readall') && !in_array($id, $childids)) 
 						break;
 					// Date approval
 					case 'cp.date_approval':
-						print '<td class="center" title="'.dol_print_date($db->jdate($obj->date_approval), 'dayhour').'">';
-						print dol_print_date($db->jdate($obj->date_approval), 'day');
+						print '<td class="center celldateheight">';
+						print dolPrintDates($db->jdate($obj->date_approval));
 						print '</td>';
 						if (!$i) {
 							$totalarray['nbfield']++;
@@ -1092,13 +1092,13 @@ if ($id && !$user->hasRight('holiday', 'readall') && !in_array($id, $childids)) 
 						break;
 					// Date creation
 					case 'cp.date_creation':
-						print '<td style="text-align: center;">'.dol_print_date($date, 'dayhour').'</td>';
+						print '<td class="center celldateheight">'.dolPrintDates($date).'</td>';
 						if (!$i) {
 							$totalarray['nbfield']++;
 						}
 						break;
 					case 'cp.tms':
-						print '<td style="text-align: center;">'.dol_print_date($date_modif, 'dayhour').'</td>';
+						print '<td class="center celldateheight">'.dolPrintDates($date_modif).'</td>';
 						if (!$i) {
 							$totalarray['nbfield']++;
 						}

@@ -3232,8 +3232,8 @@ if ($num > 0) {
 						break;
 					// Date creation
 					case 'f.datec':
-						print '<td class="nowraponall center">';
-						print dol_print_date($db->jdate($obj->date_creation), 'dayhour', 'tzuserrel');
+						print '<td class="nowraponall center celldateheight">';
+						print dolPrintDates($db->jdate($obj->date_creation));
 						print '</td>';
 						if (!$i) {
 							$totalarray['nbfield']++;
@@ -3241,8 +3241,8 @@ if ($num > 0) {
 						break;
 					// Date modification
 					case 'f.tms':
-						print '<td class="nowraponall center">';
-						print dol_print_date($db->jdate($obj->date_modification), 'dayhour', 'tzuserrel');
+						print '<td class="nowraponall center celldateheight">';
+						print dolPrintDates($db->jdate($obj->date_modification));
 						print '</td>';
 						if (!$i) {
 							$totalarray['nbfield']++;
@@ -3250,8 +3250,8 @@ if ($num > 0) {
 						break;
 					// Date closing
 					case 'f.date_closing':
-						print '<td class="nowraponall center">';
-						print dol_print_date($db->jdate($obj->date_closing), 'dayhour', 'tzuserrel');
+						print '<td class="nowraponall center celldateheight">';
+						print dolPrintDates($db->jdate($obj->date_closing));
 						print '</td>';
 						if (!$i) {
 							$totalarray['nbfield']++;
