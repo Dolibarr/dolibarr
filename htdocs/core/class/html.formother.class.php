@@ -1053,7 +1053,9 @@ class FormOther
 		imagefill($image, 0, 0, $couleur); // Fill the image
 		// Create the colr and store it in a variable to maintain it
 		imagepng($image, $file); // Returns an image in PNG format
-		imagedestroy($image);
+		if (PHP_VERSION_ID < 80000) {
+			imagedestroy($image);	// No effect since PHP 8.0, deprecated since PHP 8.5 @phan-suppress-current-line PhanDeprecatedFunctionInternal
+		}
 	}
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
