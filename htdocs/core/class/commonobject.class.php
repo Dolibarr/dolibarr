@@ -4021,9 +4021,11 @@ abstract class CommonObject
 
 			// Some line tables have no fk_parent_line field (contratdet, expensereport_det...). The line class tells it
 			// (declared property or entry in $fields), read without instantiating it. No DDL request (forbidden inside a transaction).
-			if ($fk_parent_line && !empty($this->class_element_line) && class_exists($this->class_element_line)) {
-				$classvars = get_class_vars($this->class_element_line);
-				if (!property_exists($this->class_element_line, 'fk_parent_line') && empty($classvars['fields']['fk_parent_line'])) {
+			// @phan-suppress-next-line PhanUndeclaredProperty
+			$classelementline = property_exists($this, 'class_element_line') ? (string) $this->class_element_line : '';
+			if ($fk_parent_line && $classelementline !== '' && class_exists($classelementline)) {
+				$classvars = get_class_vars($classelementline);
+				if (!property_exists($classelementline, 'fk_parent_line') && empty($classvars['fields']['fk_parent_line'])) {
 					$fk_parent_line = false;
 				}
 			}
