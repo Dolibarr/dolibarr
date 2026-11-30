@@ -842,7 +842,7 @@ foreach ($all_fields_list as $key => $val) {
 		} elseif ($val['type'] === 'boolean') {
 			print $form->selectyesno('search_' . $key, $search[$key] ?? '', 1, false, 1);
 		} elseif ($key == 'country') {
-			print $form->select_country(in_array($key, $search) ? $search[$key] : 0, 'search_country', '', 0, 'minwidth100imp maxwidth100');
+			print $form->select_country(isset($search[$key]) ? $search[$key] : 0, 'search_country', '', 0, 'minwidth100imp maxwidth100');
 		} elseif ($key == 'fk_soc_member') {
 			print '';
 		} elseif ($key == 'fk_soc_dateend') {	// End of subscription date
@@ -894,7 +894,12 @@ foreach ($all_fields_list as $key => $val) {
 	$cssforfield = preg_replace('/small\s*/', '', $cssforfield);	// the 'small' css must not be used for the title label
 	if (!empty($arrayfields['t.'.$key]['checked'])) {
 		$tmpfield = 't.'.$key;
-		if ($key == 'fk_soc_member') {
+		// Town and country are fields of the joined thirdparty or member, not of the partnership table
+		if ($key == 'town') {
+			$tmpfield = ($managedfor == 'member' ? 'd.town' : 's.town');
+		} elseif ($key == 'country') {
+			$tmpfield = ($managedfor == 'member' ? 'd.country' : 's.fk_pays');
+		} elseif ($key == 'fk_soc_member') {
 			$tmpfield = '';
 		} elseif ($key == 'fk_soc_dateend') {	// End of subscription date
 			$tmpfield = 'd.datefin';
