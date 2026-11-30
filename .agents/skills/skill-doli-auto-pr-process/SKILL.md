@@ -1,7 +1,7 @@
 ---
 name: skill-doli-auto-pr-process
 description:
-  Process the open pull requests of the current branch one by one with an AI agent - review, comment a blocking problem, update a branch not mergeable, or push a complementary commit fixing a phan/phpstan/Travis CI error.
+  Process the open pull requests of the current branch one by one with an AI agent - review, comment a blocking problem, update a branch not mergeable, or push a complementary commit fixing a pre-commit/phan/phpstan/Travis CI error.
   Use when the user asks to process, handle, triage or go through the PRs (pull requests) in a loop, or to "traiter les PR".
 license: MIT
 user-invocable: true
@@ -77,6 +77,11 @@ and uses `skill-doli-code-review` for the code review.
    - **m) Merge** → proposed as soon as the PR is mergeable and no check is in error: checks still
      running (QUEUED, IN_PROGRESS, PENDING) do not block the choice, the merge does not wait for
      them. Run the action **Merge**, then go back to step 3 with the next PR.
+   - **c) Fix the CI** → only proposed when a check is in error among `pre-commit`, `phan`, `phpstan`
+     or `Travis` (a check skipped because of another failure is not an error). Run the step
+     "Case 2 - There is a CI error" of the "Process a PR" procedure: analyze the failing logs, build
+     the smallest fix, then run the action **Push a complementary commit** (the diff and the commit
+     message are shown for approval before pushing). Then display the same PR again with its choices.
    - **n) Next one** → go back to step 3 with the next PR.
    - **r) 🟢 Re-run the CI** → only proposed when it is useful, and always displayed with the 🟢
      emoji in front of it (Markdown has no color). Run the action **Re-run the CI**, then display
@@ -96,7 +101,7 @@ and uses `skill-doli-code-review` for the code review.
      back to step 3 with the next PR. When proposed, explain in the message that the CI error comes
      from the feature freeze.
 
-   When **m)**, **r)**, **b)** or **p)** is not proposed, keep the same letters (a, n) so that a letter always
+   When **m)**, **r)**, **b)** or **p)** is not proposed, keep the same letters (a, c, n) so that a letter always
    means the same choice. There is no Stop choice: when the user asks to stop, go back to the
    initial branch if needed and give a short summary of the session (PRs processed and actions done).
 4. If **a)**, run the "Process a PR" procedure below. At its end, after the verdict, do not move
@@ -127,7 +132,7 @@ run the action **Update branch** (no confirmation).
 
 ### Case 2 - There is a CI error
 
-- **phan**, **phpstan** or **Travis** error (including the emulated Travis workflow): analyze the
+- **phan**, **phpstan**, **pre-commit** or **Travis** error (including the emulated Travis workflow): analyze the
   logs and build a fix, then run the action **Push a complementary commit**.
   - Logs of a GitHub Actions job: `gh run view RUNID -R Dolibarr/dolibarr --log-failed`
     (the run id is in the link given by `gh pr checks`).
@@ -138,7 +143,7 @@ run the action **Update branch** (no confirmation).
     cases, report them to the user.
   - Make the smallest fix possible, respecting the rules of `AGENTS.md`. Do not change the
     behaviour intended by the PR.
-- **Other failing checks** (e.g. `Check PR quota per user`, PR description check, pre-commit):
+- **Other failing checks** (e.g. `Check PR quota per user`, PR description check):
   report them to the user, propose the action **Comment** if the author must do something,
   otherwise end the procedure.
 
