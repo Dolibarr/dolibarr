@@ -334,7 +334,7 @@ class pdf_sepamandate extends ModeleBankAccountDoc
 				$pdf->SetXY(80, $posY);
 				$pdf->MultiCell($this->page_largeur - $this->marge_gauche - $this->marge_droite, 3, $sepaname, 0, 'L');
 
-				if (empty($thirdparty->particulier)) {
+				if ($thirdparty->typent_code !== 'TE_PRIVATE') {
 					$sepavatid = '__________________________________________________';
 					if (!is_null($thirdparty->idprof1) && !empty($thirdparty->idprof1)) {
 						$sepavatid = (string) $thirdparty->idprof1;
