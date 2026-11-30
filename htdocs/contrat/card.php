@@ -1585,7 +1585,7 @@ if ($action == 'create') {
 		// Label
 		print '<tr>';
 		print '<td>'.$form->editfieldkey("Label", 'label', $object->label, $object, (int) $permissiontoadd).'</td>';
-		print '<td>'.$form->editfieldval("Label", 'label', $object->label, $object, $permissiontoadd, 'string', '', null, null, '', 0).'</td>';
+		print '<td>'.$form->editfieldval("Label", 'label', $object->label, $object, (int) $permissiontoadd, 'string', '', null, null, '', 0).'</td>';
 		print '</tr>';
 
 		// Date
