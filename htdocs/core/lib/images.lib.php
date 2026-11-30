@@ -333,7 +333,8 @@ function dol_imageResizeOrCrop($file, $mode, $newWidth, $newHeight, $src_x = 0, 
 			break;
 	}
 
-	if ($img === null) {
+	// The GD loaders return false (not null) on a file they cannot read (truncated or corrupted)
+	if ($img === null || $img === false) {
 		return "Error: Could not create Image from '$filetoread'";
 	}
 
@@ -421,9 +422,7 @@ function dol_imageResizeOrCrop($file, $mode, $newWidth, $newHeight, $src_x = 0, 
 
 	// Free memory. This does not delete image.
 	if (PHP_VERSION_ID < 80000) {
-		if ($img) {
-			imagedestroy($img);	// No effect since PHP 8.0, deprecated since PHP 8.5 @phan-suppress-current-line PhanDeprecatedFunctionInternal
-		}
+		imagedestroy($img);	// No effect since PHP 8.0, deprecated since PHP 8.5 @phan-suppress-current-line PhanDeprecatedFunctionInternal
 		if ($imgTarget) {
 			imagedestroy($imgTarget);	// No effect since PHP 8.0, deprecated since PHP 8.5 @phan-suppress-current-line PhanDeprecatedFunctionInternal
 		}
@@ -467,6 +466,10 @@ function correctExifImageOrientation($fileSource, $fileDest, $quality = 95)
 			$orientation = $exif['Orientation'];
 			if ($orientation != 1) {
 				$img = imagecreatefromjpeg($fileSource);
+				// The GD loaders return false on a file they cannot read (truncated or corrupted)
+				if ($img === false) {
+					return false;
+				}
 				$deg = 0;
 				switch ($orientation) {
 					case 3:
