@@ -503,6 +503,11 @@ if ($ext == 'csv') {
 		$param .= '&dateyear='.GETPOSTINT('dateyear');
 	}
 
+	// Add $param from hooks
+	$parameters = array();
+	$reshook = $hookmanager->executeHooks('printFieldListSearchParam', $parameters, $object, $action);	// Note that $action and $object may have been modified by hook
+	$param .= $hookmanager->resPrint;
+
 	// TODO Move this into the title line ?
 	print_barre_liste('', $page, $_SERVER["PHP_SELF"], $param, $sortfield, $sortorder, '', $num, $nbtotalofrecords, 'stock', 0, '', '', $limit, 0, 0, 1);
 
@@ -541,14 +546,19 @@ if ($ext == 'csv') {
 	}
 	print '<td class="liste_titre"><input class="flat" type="text" name="search_ref" size="8" value="'.dol_escape_htmltag($search_ref).'"></td>';
 	print '<td class="liste_titre"><input class="flat" type="text" name="search_nom" size="8" value="'.dol_escape_htmltag($search_nom).'"></td>';
-	print '<td class="liste_titre"></td>';
-	print '<td class="liste_titre"></td>';
-	print '<td class="liste_titre"></td>';
 	if ($mode == 'future') {
+		print '<td class="liste_titre"></td>';	// Current stock
 		print '<td class="liste_titre"></td>';
+		print '<td class="liste_titre"></td>';	// Virtual stock at date
+		print '<td class="liste_titre"></td>';	// Virtual stock
 	} else {
-		print '<td class="liste_titre"></td>';
-		print '<td class="liste_titre"></td>';
+		print '<td class="liste_titre"></td>';	// Stock at date
+		if ($usercancreadsupplierprice) {		// Same condition as the title of the column
+			print '<td class="liste_titre"></td>';	// Estimated value at AWP
+		}
+		print '<td class="liste_titre"></td>';	// Estimated value at selling price
+		print '<td class="liste_titre"></td>';	// Movements since date
+		print '<td class="liste_titre"></td>';	// Current stock
 	}
 	// Fields from hook
 	$parameters = array('param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder);
@@ -855,6 +865,10 @@ if ($ext == 'csv') {
 		print '<tr><td colspan="'.$colspan.'"><span class="opacitymedium">'.$langs->trans("EnterADateCriteria").'</span></td></tr>';
 	} else {
 		print '<tr class="liste_total">';
+		// Action column
+		if ($conf->main_checkbox_left_column) {
+			print '<td></td>';
+		}
 		print '<td>'.$langs->trans("Totalforthispage").'</td>';
 		print '<td></td>';
 		if ($mode == 'future') {
@@ -875,7 +889,10 @@ if ($ext == 'csv') {
 			print '<td></td>';
 			print '<td class="right">'.($productid > 0 ? price(price2num($totalcurrentstock, 'MS')) : '').'</td>';
 		}
-		print '<td></td>';
+		// Action column
+		if (!$conf->main_checkbox_left_column) {
+			print '<td></td>';
+		}
 		print '</tr>';
 	}
 
