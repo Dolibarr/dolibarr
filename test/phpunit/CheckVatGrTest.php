@@ -267,8 +267,10 @@ class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 		));
 
 		$request = $this->lastRequest();
-		$this->assertMatchesRegularExpression('#<[a-zA-Z0-9]*:?RgWsPublicInputRt_in[^>]*>.+?afmCalledBy#s', $request);
-		$this->assertDoesNotMatchRegularExpression('#<[a-zA-Z0-9]*:?RgWsPublicInputRt_in\s*/>#', $request, 'The input part is empty');
+		// assertSame(1|0, preg_match()) instead of the regex assertions, which exist only since PHPUnit
+		// 9.1 while CI also runs 7.5 and 8; CodingPhpTest enforces this.
+		$this->assertSame(1, preg_match('#<[a-zA-Z0-9]*:?RgWsPublicInputRt_in[^>]*>.+?afmCalledBy#s', $request));
+		$this->assertSame(0, preg_match('#<[a-zA-Z0-9]*:?RgWsPublicInputRt_in\s*/>#', $request), 'The input part is empty');
 	}
 
 	/**
