@@ -21,6 +21,7 @@
  * Copyright (C) 2026		Anthony Berton			<anthony.berton@bb2a.fr>
  * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
  * Copyright (C) 2026		Mélina Joum		        <melina.joum@altairis.fr>
+ * Copyright (C) 2026		Clarisse Ferand			<clarisse.ferand@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -1806,7 +1807,7 @@ class Product extends CommonObject
 				}
 
 				if (!$error) {
-					if (isModEnabled('variants')) {
+					if (isModEnabled('variants') && empty($this->context['variants_nopropagate'])) {
 						include_once DOL_DOCUMENT_ROOT.'/variants/class/ProductCombination.class.php';
 
 						$comb = new ProductCombination($this->db);
