@@ -542,6 +542,38 @@ class PropalTest extends CommonClassTest
 	}
 
 	/**
+	 * updateline() called without is_option keeps the flag already stored on the line.
+	 *
+	 * @return void
+	 */
+	public function testPropalUpdatelineKeepsIsOptionWhenOmitted()
+	{
+		global $conf, $user, $langs, $db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$propal = new Propal($db);
+		$propal->initAsSpecimen(array('tosell' => 1));
+		$propal->lines = array();
+		$propal->create($user);
+
+		$lineid = $propal->addline('Option line', 100, 2, 20);
+		$this->assertGreaterThan(0, $lineid, 'addline must succeed');
+		$propal->updateline($lineid, 100, 2, 0, 20, 0, 0, 'Option line', 'HT', 0, 0, 0, 0, 0, 0, '', 0, '', '', array(), null, 0, 0, 0, 1);
+
+		$res = $propal->updateline($lineid, 100, 3, 10, 20, 0, 0, 'Option line', 'HT');
+		$this->assertGreaterThan(0, $res, 'updateline without is_option must succeed');
+		$line = new PropaleLigne($db);
+		$line->fetch($lineid);
+		$this->assertEquals(1, (int) $line->is_option, 'is_option must be kept when the argument is omitted');
+		$this->assertEquals(3, (float) $line->qty, 'the other fields must still be updated');
+
+		print __METHOD__." lineid=".$lineid."\n";
+	}
+
+	/**
 	 * Option lines are excluded from the proposal totals computed by update_price().
 	 *
 	 * @return void

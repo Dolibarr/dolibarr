@@ -954,10 +954,10 @@ class Propal extends CommonObject
 	 * 	@param		float			$pu_ht_devise		Unit price in currency
 	 * 	@param		int				$notrigger			Disable line update trigger
 	 *	@param      int				$rang   			Line rank
-	 *  @param		int				$is_option			1 if the line is an option (kept with a real quantity but excluded from document totals)
+	 *  @param		int				$is_option			1 if the line is an option, 0 if not, -1 to keep the current value
 	 *  @return     int     							Return 0 if OK, <0 if KO
 	 */
-	public function updateline($rowid, $pu, $qty, $remise_percent, $txtva, $txlocaltax1 = 0.0, $txlocaltax2 = 0.0, $desc = '', $price_base_type = 'HT', $info_bits = 0, $special_code = 0, $fk_parent_line = 0, $skip_update_total = 0, $fk_fournprice = 0, $pa_ht = 0, $label = '', $type = 0, $date_start = '', $date_end = '', $array_options = array(), $fk_unit = null, $pu_ht_devise = 0, $notrigger = 0, $rang = 0, $is_option = 0)
+	public function updateline($rowid, $pu, $qty, $remise_percent, $txtva, $txlocaltax1 = 0.0, $txlocaltax2 = 0.0, $desc = '', $price_base_type = 'HT', $info_bits = 0, $special_code = 0, $fk_parent_line = 0, $skip_update_total = 0, $fk_fournprice = 0, $pa_ht = 0, $label = '', $type = 0, $date_start = '', $date_end = '', $array_options = array(), $fk_unit = null, $pu_ht_devise = 0, $notrigger = 0, $rang = 0, $is_option = -1)
 	{
 		global $mysoc, $langs;
 
@@ -1086,7 +1086,9 @@ class Propal extends CommonObject
 			$this->line->total_localtax2	= (float) $total_localtax2;
 			$this->line->total_ttc			= (float) $total_ttc;
 			$this->line->special_code = $special_code;
-			$this->line->is_option = ($is_option ? 1 : 0);
+			if ($is_option >= 0) {
+				$this->line->is_option = ($is_option ? 1 : 0);
+			}
 			$this->line->fk_parent_line		= $fk_parent_line;
 			$this->line->skip_update_total = $skip_update_total;
 			$this->line->fk_unit = $fk_unit;
