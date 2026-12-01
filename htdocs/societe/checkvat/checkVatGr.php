@@ -132,7 +132,7 @@ function checkVATGR($username, $password, $AFMcalledby, $AFMcalledfor)
 		'</pErrorRec_out>',
 	));
 
-	$result = $soapclient->call($WS_METHOD, $body, $WS_NAMESPACE, $WS_NAMESPACE.'/'.$WS_METHOD, false, null, 'rpc', 'literal');
+	$result = $soapclient->call($WS_METHOD, $body, $WS_NAMESPACE, $WS_NAMESPACE.'/'.$WS_METHOD, false, false, 'rpc', 'literal');
 
 	dol_syslog("checkVatGr.php: GSIS response: ".$soapclient->responseData, LOG_DEBUG);
 

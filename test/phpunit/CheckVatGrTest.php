@@ -431,7 +431,7 @@ class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 		$client->response_timeout = 2;
 		$client->connection_timeout = 2;
 
-		$result = $client->call('rgWsPublicAfmMethod', $this->inputPayload('1', '2'), self::WS_NAMESPACE, '', false, null, 'rpc', 'literal');
+		$result = $client->call('rgWsPublicAfmMethod', $this->inputPayload('1', '2'), self::WS_NAMESPACE, '', false, false, 'rpc', 'literal');
 
 		$failed = $client->fault || !is_array($result) || (string) $client->getError() !== '';
 		$this->assertTrue($failed, 'a failed call must be detectable');
