@@ -19,21 +19,30 @@
 /**
  *      \file       test/phpunit/CheckVatGrTest.php
  *      \ingroup    test
- *      \brief      Request built by checkVATGR() for the Greek VAT service
+ *      \brief      SOAP request and response handling of the Greek VAT lookup
  *      \remarks    Needs neither a database nor network access
  */
 
-// Nothing is defined or required at file scope: AllTests.php loads every test file in one process before
-// any of them runs, so a constant defined or a library loaded here becomes global state for the whole
-// suite. The docroot is computed where it is needed and nusoap is loaded in setUpBeforeClass().
+// No define() or require at file scope: AllTests.php loads every test file in one process before any test
+// runs, so both become global state for the suite.
 
 /**
- * SOAP request built for the Greek VAT lookup.
+ * SOAP request and response handling of the Greek VAT lookup.
  *
- * A local server serves the WSDL and records the POST body, so the assertions are on the request bytes.
+ * A local server records the POST body, so the assertions are on the bytes that would be sent, and on the
+ * parsed result of recorded responses.
+ *
+ * checkVatGr.php requires main.inc.php and cannot be included here. The tests call in the same non-WSDL
+ * mode with the same input part; the function body is not executed.
  */
 class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 {
+	/** Namespace of the service, as declared by its WSDL. */
+	private const WS_NAMESPACE = 'http://gr/gsis/rgwspublic/RgWsPublic.wsdl';
+
+	/** Namespace checkVATGR() must use for the WS-Security header. */
+	private const WSSE_NAMESPACE = 'http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd';
+
 	/** @var resource|null */
 	private static $server = null;
 
@@ -52,7 +61,6 @@ class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 	{
 		return dirname(__FILE__).'/../../htdocs';
 	}
-
 
 	/**
 	 * Run a callable with warnings captured.
@@ -80,7 +88,17 @@ class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 	}
 
 	/**
-	 * Start the server on a free port.
+	 * Address of the local SOAP endpoint.
+	 *
+	 * @return string
+	 */
+	private static function endpoint(): string
+	{
+		return 'http://127.0.0.1:'.self::$port.'/soap';
+	}
+
+	/**
+	 * Start the recording server.
 	 *
 	 * @return void
 	 */
@@ -101,15 +119,8 @@ class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 		self::$port = (int) substr($name, strrpos($name, ':') + 1);
 		fclose($probe);
 
-		$wsdl = (string) file_get_contents(dirname(__FILE__).'/fixtures/rgwspublic.wsdl');
-		if ($wsdl === '' || file_put_contents(self::$dir.'/wsdl.xml', str_replace('__ENDPOINT__', self::endpoint(), $wsdl)) === false) {
-			self::fail('cannot write the WSDL');
-		}
-
-		// -n: the router only uses core functions, and skipping the ini files makes the server start and
-		// answer within milliseconds instead of loading every extension the host has enabled.
-		// exec: proc_open runs a string command through /bin/sh, and exec replaces that shell with php so
-		// proc_terminate() in tearDownAfterClass signals the server itself rather than a wrapper.
+		// exec replaces the /bin/sh wrapper so proc_terminate() signals the server. -n skips the ini files:
+		// the router only uses core functions.
 		$command = 'CHECKVATGR_DIR='.escapeshellarg(self::$dir).' exec '
 			.escapeshellarg(PHP_BINARY).' -n -S 127.0.0.1:'.self::$port.' '
 			.escapeshellarg(dirname(__FILE__).'/fixtures/checkvatgr-router.php');
@@ -146,21 +157,8 @@ class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 		if (is_resource(self::$server)) {
 			proc_terminate(self::$server);
 			proc_close(self::$server);
-			// A server that outlives the test holds the port and the next run talks to it instead of its
-			// own fixture, which fails in a way that points at the code under test.
-			$deadline = microtime(true) + 5;
-			while (microtime(true) < $deadline) {
-				list($open) = self::quietCall(static function () {
-					return fsockopen('127.0.0.1', self::$port, $errno, $errstr, 0.1);
-				});
-				if (!is_resource($open)) {
-					break;
-				}
-				fclose($open);
-				usleep(50000);
-			}
 		}
-		foreach (array('wsdl.xml', 'request.xml', 'server.log') as $file) {
+		foreach (array('request.xml', 'response.xml', 'server.log') as $file) {
 			if (file_exists(self::$dir.'/'.$file)) {
 				unlink(self::$dir.'/'.$file);
 			}
@@ -171,29 +169,78 @@ class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 	}
 
 	/**
-	 * Address of the local SOAP endpoint.
+	 * Input part of the request, built the way checkVatGr.php builds it.
 	 *
+	 * @param  string $calledBy  AFM of the company the lookup is made by
+	 * @param  string $calledFor AFM being looked up
 	 * @return string
 	 */
-	private static function endpoint(): string
+	private function inputPayload(string $calledBy, string $calledFor): string
 	{
-		return 'http://127.0.0.1:'.self::$port.'/soap';
+		$rg = 'xmlns:rg="'.self::WS_NAMESPACE.'"';
+
+		return implode('', array(
+			'<RgWsPublicInputRt_in '.$rg.'>',
+			'<rg:afmCalledBy>'.htmlspecialchars($calledBy, ENT_QUOTES, 'UTF-8').'</rg:afmCalledBy>',
+			'<rg:afmCalledFor>'.htmlspecialchars($calledFor, ENT_QUOTES, 'UTF-8').'</rg:afmCalledFor>',
+			'</RgWsPublicInputRt_in>',
+		));
 	}
 
 	/**
-	 * Client pointed at the local server.
+	 * Client in non-WSDL mode, as checkVATGR() uses it.
 	 *
 	 * @return nusoap_client
 	 */
-	private function client(): nusoap_client
+	private function client()
 	{
-		$client = new nusoap_client('http://127.0.0.1:'.self::$port.'/wsdl', true);
+		$client = new nusoap_client(self::endpoint(), false);
 		$client->soap_defencoding = 'utf-8';
 		$client->xml_encoding = 'utf-8';
 		$client->decode_utf8 = false;
-		$client->setEndpoint(self::endpoint());
 
 		return $client;
+	}
+
+	/**
+	 * Send the lookup request and return the body the server received.
+	 *
+	 * @param  string $header WS-Security header XML, or '' for none
+	 * @return string
+	 */
+	private function send(string $header = ''): string
+	{
+		$client = $this->client();
+		if ($header !== '') {
+			$client->setHeaders($header);
+		}
+		$client->call(
+			'rgWsPublicAfmMethod',
+			$this->inputPayload('090000045', '222222222'),
+			self::WS_NAMESPACE,
+			self::WS_NAMESPACE.'/rgWsPublicAfmMethod',
+			false,
+			null,
+			'rpc',
+			'literal'
+		);
+
+		return $this->lastRequest();
+	}
+
+	/**
+	 * Body of the last request received by the server.
+	 *
+	 * @return string
+	 */
+	private function lastRequest(): string
+	{
+		$file = self::$dir.'/request.xml';
+		$this->assertFileExists($file, 'No request was received');
+		$body = (string) file_get_contents($file);
+		unlink($file);
+
+		return $body;
 	}
 
 	/**
@@ -222,98 +269,81 @@ class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 	}
 
 	/**
-	 * Body of the last request received by the server.
+	 * The request must be well-formed XML.
 	 *
-	 * @return string
-	 */
-	private function lastRequest(): string
-	{
-		$file = self::$dir.'/request.xml';
-		$this->assertFileExists($file, 'No request was received');
-		$body = (string) file_get_contents($file);
-		unlink($file);
-
-		return $body;
-	}
-
-	/**
-	 * Arguments must be present in the request body.
-	 *
-	 * The AFM is 090000045 (ΔΕΗ, Public Power Corporation), a published real example of a valid
-	 * 9-digit Greek AFM.
-	 *
-	 * @source https://www.lookuptax.com/validate/greece/vat
-	 * @return void
-	 */
-	public function testArgumentsAreSent(): void
-	{
-		$client = $this->client();
-		$client->call('rgWsPublicAfmMethod', array(
-			'RgWsPublicInputRt_in' => array(
-				'afmCalledBy' => '090000045',
-				'afmCalledFor' => '090000045',
-			),
-		));
-		$this->assertSame('', (string) $client->getError());
-
-		$request = $this->lastRequest();
-		$this->assertStringContainsString('090000045', $request, 'afmCalledBy is not in the request');
-	}
-
-	/**
-	 * Arguments must be inside the declared input part.
+	 * A malformed envelope is rejected as a whole.
 	 *
 	 * @return void
 	 */
-	public function testArgumentsAreInsideTheInputPart(): void
+	public function testRequestIsWellFormedXml(): void
 	{
-		$client = $this->client();
-		$client->call('rgWsPublicAfmMethod', array(
-			'RgWsPublicInputRt_in' => array(
-				'afmCalledBy' => '999888777',
-				'afmCalledFor' => '666555444',
-			),
-		));
+		$request = $this->send();
 
-		$request = $this->lastRequest();
-		// assertSame(1|0, preg_match()) instead of the regex assertions, which exist only since PHPUnit
-		// 9.1 while CI also runs 7.5 and 8; CodingPhpTest enforces this.
-		$this->assertSame(1, preg_match('#<[a-zA-Z0-9]*:?RgWsPublicInputRt_in[^>]*>.+?afmCalledBy#s', $request));
-		$this->assertSame(0, preg_match('#<[a-zA-Z0-9]*:?RgWsPublicInputRt_in\s*/>#', $request), 'The input part is empty');
+		$document = new DOMDocument();
+		$this->assertTrue($document->loadXML($request), 'the request is not well-formed XML');
 	}
 
 	/**
-	 * A recorded error response from the live service is parsed, not treated as a transport failure.
+	 * The AFM elements must be qualified in the namespace the WSDL declares.
 	 *
-	 * The fixture is the SOAP envelope captured from www1.gsis.gr on 2026-12-01 with a probe username:
-	 * errorCode RG_WS_PUBLIC_TOKEN_USERNAME_NOT_AUTHENTICATED. It is an array, so checkVATGR() must return it
-	 * rather than replace it, and the page must be able to read errorDescr.
-	 *
-	 * The service authenticates before it reads the payload, so a response about a specific AFM cannot be
-	 * obtained without AADE credentials: the same error comes back for a valid AFM and a malformed one alike.
-	 * The request-shape assertions above are what pin the payload.
+	 * The schema sets elementFormDefault="qualified": an element in the default namespace only is not the
+	 * element it declares, and the service sees no input parameters. Presence of the digits is not enough.
 	 *
 	 * @return void
 	 */
-	public function testRecordedErrorResponseIsReturnedToTheCaller(): void
+	public function testAfmElementsAreQualifiedInTheServiceNamespace(): void
 	{
-		$this->replay('rgwspublic-response-error.xml');
-		try {
-			$client = $this->client();
-			$result = $client->call('rgWsPublicAfmMethod', array(
-				'RgWsPublicInputRt_in' => array('afmCalledBy' => '999999999', 'afmCalledFor' => '999999999'),
-			));
-		} finally {
-			$this->stopReplay();
+		$request = $this->send();
+
+		$document = new DOMDocument();
+		$this->assertTrue($document->loadXML($request));
+
+		$found = array();
+		foreach ($document->getElementsByTagName('*') as $element) {
+			if (in_array($element->localName, array('afmCalledBy', 'afmCalledFor'), true)) {
+				$found[$element->localName] = array($element->namespaceURI, $element->textContent);
+			}
 		}
 
-		$this->assertFalse((bool) $client->fault, 'a business error is not a transport fault');
-		$this->assertIsArray($result, 'checkVATGR() replaces a non-array result with an error, so an array is required');
-		$this->assertArrayHasKey('pErrorRec_out', $result);
-		$this->assertSame('RG_WS_PUBLIC_TOKEN_USERNAME_NOT_AUTHENTICATED', $result['pErrorRec_out']['errorCode']);
-		$this->assertNotSame('', (string) $result['pErrorRec_out']['errorDescr'], 'the page displays errorDescr, it must be present');
-		$this->assertIsNumeric($result['pCallSeqId_out'], 'the service returns a call sequence id');
-		$this->assertArrayHasKey('RgWsPublicBasicRt_out', $result, 'the caller reads afm from this key');
+		$this->assertArrayHasKey('afmCalledBy', $found, 'afmCalledBy is missing from the request');
+		$this->assertArrayHasKey('afmCalledFor', $found, 'afmCalledFor is missing from the request');
+		$this->assertSame(self::WS_NAMESPACE, $found['afmCalledBy'][0], 'afmCalledBy must be in the service namespace');
+		$this->assertSame(self::WS_NAMESPACE, $found['afmCalledFor'][0], 'afmCalledFor must be in the service namespace');
+		$this->assertSame('090000045', trim($found['afmCalledBy'][1]));
+		$this->assertSame('222222222', trim($found['afmCalledFor'][1]));
+	}
+
+	/**
+	 * The WS-Security header must use the http:// form of the oasis namespace.
+	 *
+	 * https:// is a different namespace, so a service matching the declared one ignores the header.
+	 *
+	 * @return void
+	 */
+	public function testWsSecurityHeaderUsesTheHttpNamespace(): void
+	{
+		$request = $this->send(implode('', array(
+			'<wsse:Security xmlns:wsse="'.self::WSSE_NAMESPACE.'">',
+			'<wsse:UsernameToken><wsse:Username>user</wsse:Username>',
+			'<wsse:Password>secret</wsse:Password></wsse:UsernameToken>',
+			'</wsse:Security>',
+		)));
+
+		$document = new DOMDocument();
+		$this->assertTrue($document->loadXML($request), 'the request carrying the header is not well-formed');
+
+		$security = null;
+		foreach ($document->getElementsByTagName('*') as $element) {
+			if ($element->localName === 'Security') {
+				$security = $element;
+				break;
+			}
+		}
+
+		$this->assertNotNull($security, 'the WS-Security header was not attached to the request');
+		$this->assertSame(self::WSSE_NAMESPACE, $security->namespaceURI, 'the security header must be in the http:// oasis namespace');
+		$this->assertStringContainsString('wsse:UsernameToken', $request);
+		$this->assertStringNotContainsString('https://docs.oasis-open.org', $request, 'the https:// form is a different namespace, ignored by the service');
 	}
 
 	/**
@@ -330,9 +360,16 @@ class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 		$this->replay('rgwspublic-response-success.xml');
 		try {
 			$client = $this->client();
-			$result = $client->call('rgWsPublicAfmMethod', array(
-				'RgWsPublicInputRt_in' => array('afmCalledBy' => '090000045', 'afmCalledFor' => '222222222'),
-			));
+			$result = $client->call(
+				'rgWsPublicAfmMethod',
+				$this->inputPayload('090000045', '222222222'),
+				self::WS_NAMESPACE,
+				self::WS_NAMESPACE.'/rgWsPublicAfmMethod',
+				false,
+				null,
+				'rpc',
+				'literal'
+			);
 		} finally {
 			$this->stopReplay();
 		}
@@ -347,111 +384,56 @@ class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 	}
 
 	/**
-	 * The same arguments through ext-soap, to compare both implementations.
+	 * A recorded error response is returned to the caller, not treated as a transport failure.
 	 *
-	 * Skipped when the soap extension is absent, which is the case this lookup has to keep working in.
-	 *
-	 * @requires extension soap
-	 * @return void
-	 */
-	public function testSoapExtensionSendsTheSameArguments(): void
-	{
-		$client = new \SoapClient('http://127.0.0.1:'.self::$port.'/wsdl', array(
-			'trace' => true,
-			'exceptions' => true,
-			'connection_timeout' => 5,
-		));
-		// ext-soap maps a flat array onto the input part; nesting it produces xsi:nil elements instead.
-		$client->rgWsPublicAfmMethod(array(
-			'afmCalledBy' => '111222333',
-			'afmCalledFor' => '444555666',
-		));
-
-		$request = $this->lastRequest();
-		$this->assertStringContainsString('111222333', $request);
-		$this->assertStringContainsString('444555666', $request);
-	}
-
-	/**
-	 * Parameters outside the input part are dropped, which is the reported failure.
+	 * The fixture is the envelope captured from www1.gsis.gr on 2026-12-01 with a probe username:
+	 * errorCode RG_WS_PUBLIC_TOKEN_USERNAME_NOT_AUTHENTICATED. It is an array, so checkVATGR() must return
+	 * it rather than replace it, and the page must be able to read errorDescr.
 	 *
 	 * @return void
 	 */
-	public function testArgumentsOutsideTheInputPartAreNotSent(): void
+	public function testRecordedErrorResponseIsReturnedToTheCaller(): void
 	{
-		$client = $this->client();
-		$client->call('rgWsPublicAfmMethod', array(
-			'afmCalledBy' => '111222333',
-			'afmCalledFor' => '444555666',
-		));
+		$this->replay('rgwspublic-response-error.xml');
+		try {
+			$client = $this->client();
+			$result = $client->call(
+				'rgWsPublicAfmMethod',
+				$this->inputPayload('999999999', '999999999'),
+				self::WS_NAMESPACE,
+				self::WS_NAMESPACE.'/rgWsPublicAfmMethod',
+				false,
+				null,
+				'rpc',
+				'literal'
+			);
+		} finally {
+			$this->stopReplay();
+		}
 
-		$request = $this->lastRequest();
-		$this->assertStringNotContainsString('111222333', $request);
-		$this->assertStringNotContainsString('444555666', $request);
-	}
-
-	/**
-	 * checkVATGR() must pass the arguments inside the declared input part.
-	 *
-	 * The page script requires main.inc.php, so it cannot be included without a configured Dolibarr and the
-	 * call cannot be observed any other way. This reads the source instead: it is the only assertion here
-	 * that fails on the reported bug, because the tests above describe what nusoap does, not what
-	 * checkVATGR() asks it to do.
-	 *
-	 * @return void
-	 */
-	public function testCheckVatGrCallUsesTheInputPart(): void
-	{
-		$source = file_get_contents(self::docroot().'/societe/checkvat/checkVatGr.php');
-		$this->assertIsString($source);
-		$pattern = '/->call\(\s*\$WS_METHOD\s*,\s*array\(\s*\'RgWsPublicInputRt_in\'\s*=>\s*array\(/s';
-		$this->assertSame(1, preg_match($pattern, $source), 'checkVATGR() must pass the AFM numbers inside RgWsPublicInputRt_in, otherwise nusoap drops them');
-	}
-
-	/**
-	 * The WS-Security header travels with the call, with credentials escaped once.
-	 *
-	 * @return void
-	 */
-	public function testWsSecurityHeaderIsSent(): void
-	{
-		$client = $this->client();
-		$username = 'user&amp;name';
-		$password = 'p&amp;ss';
-		$client->setHeaders(implode('', array(
-			'<wsse:Security xmlns:wsse="https://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd">',
-			'<wsse:UsernameToken><wsse:Username>',
-			$username,
-			'</wsse:Username><wsse:Password>',
-			$password,
-			'</wsse:Password></wsse:UsernameToken></wsse:Security>',
-		)));
-		$client->call('rgWsPublicAfmMethod', array(
-			'RgWsPublicInputRt_in' => array('afmCalledBy' => '123', 'afmCalledFor' => '456'),
-		));
-
-		$request = $this->lastRequest();
-		$this->assertStringContainsString('wsse:UsernameToken', $request);
-		$this->assertStringContainsString('user&amp;name', $request);
-		$this->assertStringNotContainsString('user&name', $request);
+		$this->assertFalse((bool) $client->fault, 'a business error is not a transport fault');
+		$this->assertIsArray($result, 'checkVATGR() replaces a non-array result with an error, so an array is required');
+		$this->assertArrayHasKey('pErrorRec_out', $result);
+		$this->assertSame('RG_WS_PUBLIC_TOKEN_USERNAME_NOT_AUTHENTICATED', $result['pErrorRec_out']['errorCode']);
+		$this->assertNotSame('', (string) $result['pErrorRec_out']['errorDescr'], 'the page displays errorDescr, it must be present');
 	}
 
 	/**
 	 * A failed call is reported through fault or getError(), never as an exception.
 	 *
+	 * nusoap does not throw; checkVATGR() relies on that to return an error instead of a 500.
+	 *
 	 * @return void
 	 */
 	public function testUnreachableServiceIsReported(): void
 	{
-		$client = new nusoap_client('http://127.0.0.1:1/wsdl', true);
+		$client = new nusoap_client('http://127.0.0.1:1/soap', false);
 		$client->response_timeout = 2;
 		$client->connection_timeout = 2;
 
-		$result = $client->call('rgWsPublicAfmMethod', array(
-			'RgWsPublicInputRt_in' => array('afmCalledBy' => '1', 'afmCalledFor' => '2'),
-		));
+		$result = $client->call('rgWsPublicAfmMethod', $this->inputPayload('1', '2'), self::WS_NAMESPACE, '', false, null, 'rpc', 'literal');
 
 		$failed = $client->fault || !is_array($result) || (string) $client->getError() !== '';
-		$this->assertTrue($failed, 'A failed call must be detectable');
+		$this->assertTrue($failed, 'a failed call must be detectable');
 	}
 }

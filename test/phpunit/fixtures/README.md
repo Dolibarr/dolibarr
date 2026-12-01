@@ -25,5 +25,8 @@ rgwspublic-response-error.xml
   reads the payload, so this is what an unauthenticated caller receives whatever AFM is sent.
 
 rgwspublic.wsdl
-  The only change from the URL above is the soap:address location, replaced with __ENDPOINT__ so
-  the test can point the client at its local server. Every other byte is the service's.
+  The only change from the URL above is the soap:address location, replaced with __ENDPOINT__.
+  Every other byte is the service's.
+  checkVatGr.php now calls in non-WSDL mode, so nothing fetches this at run time. It is kept as the
+  reference for the namespaces and elementFormDefault the tests assert: WS_NAMESPACE and the
+  qualified afmCalledBy/afmCalledFor elements in CheckVatGrTest come from here.
