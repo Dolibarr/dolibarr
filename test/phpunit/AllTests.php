@@ -281,6 +281,8 @@ class AllTests
 
 		require_once dirname(__FILE__).'/UserTest.php';
 		$suite->addTestSuite('UserTest');
+		require_once dirname(__FILE__).'/UserCreateFromContactAddressTest.php';
+		$suite->addTestSuite('UserCreateFromContactAddressTest');
 		require_once dirname(__FILE__).'/UserGroupTest.php';
 		$suite->addTestSuite('UserGroupTest');
 
