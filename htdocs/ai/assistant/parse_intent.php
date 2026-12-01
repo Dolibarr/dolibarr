@@ -696,23 +696,23 @@ try {
 			// Detect in which business family the query is using Hybrid (Translations + Synonyms)
 			$detectedCategories = classifyIntentUniversal($queryForIntent, $langs);
 
-			$queryObjects = array();
+			$objectsOfQuery = array();
 			$toolsSchema = array();
 			if (!getDolGlobalString('AI_DISABLE_TOOLS_BY_OBJECT')) {
 				// A question naming no object ("add his phone") keeps the objects of the open card and of the previous turns.
-				$queryObjects = array_values(array_unique(array_merge(
+				$objectsOfQuery = array_values(array_unique(array_merge(
 					classifyQueryObjects($queryForIntent, $langs, $llmToolsBase),
 					aiPageContextObjects($aiPageContextElement, $llmToolsBase),
 					aiHistoryObjects($histTurns, $langs, $llmToolsBase)
 				)));
-				$toolsSchema = filterToolsByObjects($llmToolsBase, $queryObjects, $detectedCategories);
+				$toolsSchema = filterToolsByObjects($llmToolsBase, $objectsOfQuery, $detectedCategories);
 			}
 			if (empty($toolsSchema)) {
 				$toolsSchema = filterToolsProfessional($llmToolsBase, $detectedCategories);
 			}
 
 			if (getDolGlobalString("AI_DEBUG")) {
-				dol_syslog("AI Pro: Latin script. Detected: " . json_encode($detectedCategories) . ", objects: " . json_encode($queryObjects) . ". Filtered to " . count($toolsSchema) . " tools.", LOG_DEBUG, 0, '_ai');
+				dol_syslog("AI Pro: Latin script. Detected: " . json_encode($detectedCategories) . ", objects: " . json_encode($objectsOfQuery) . ". Filtered to " . count($toolsSchema) . " tools.", LOG_DEBUG, 0, '_ai');
 			}
 		}
 
