@@ -293,6 +293,40 @@ class RestAPICategoriesTest extends AbstractRestAPITest
 	}
 
 	/**
+	 * testRestCategoryListForObjectNotFound
+	 *
+	 * @return void
+	 */
+	public function testRestCategoryListForObjectNotFound()
+	{
+		global $db;
+
+		$test = "List categories of an object that does not exist";
+
+		$types = array('product', 'customer', 'supplier', 'contact', 'member', 'project', 'knowledgemanagement', 'actioncomm', 'user', 'warehouse', 'ticket', 'fichinter');
+		foreach ($types as $type) {
+			$this->getUrl('categories/object/'.$type.'/999999999', "$test ($type)", 'GET', null, 404);
+		}
+		$this->getUrl('categories/object/customer/0', "$test (id 0)", 'GET', null, 404);
+
+		// A contact that exists but that the user can not access is still refused, not reported as missing
+		$result = $this->getUrl('contacts', $test, 'POST', array("lastname" => "API test categories private ".mt_rand(0, 99999999)));
+		$contact_id = (int) $result['content'];
+		$this->assertGreaterThan(0, $contact_id, "$test Id of contact is not > 0");
+
+		// The API server does not see the transaction of the test class, so the change is committed
+		$db->query("UPDATE ".MAIN_DB_PREFIX."socpeople SET priv = 1, fk_user_creat = NULL WHERE rowid = ".((int) $contact_id));
+		$db->commit();
+		$this->getUrl('categories/object/contact/'.$contact_id, "$test (private contact)", 'GET', null, 403);
+
+		$db->begin();
+		$db->query("UPDATE ".MAIN_DB_PREFIX."socpeople SET priv = 0 WHERE rowid = ".((int) $contact_id));
+		$db->commit();
+		$this->getUrl('contacts/'.$contact_id, $test, 'DELETE');
+		$db->begin();
+	}
+
+	/**
 	 * testRestCategoryListForObjectContact
 	 *
 	 * @return void

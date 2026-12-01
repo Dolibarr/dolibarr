@@ -484,6 +484,17 @@ class Categories extends DolibarrApi
 			throw new RestException(403);
 		}
 
+		// A missing object is not an access problem: answer 404 before checking the access
+		$sql = "SELECT 1 FROM ".$this->db->prefix().$this->db->sanitize(empty($this->category->MAP_OBJ_TABLE[$type]) ? $type : $this->category->MAP_OBJ_TABLE[$type]);
+		$sql .= " WHERE ".($type == Categorie::TYPE_ACTIONCOMM ? 'id' : 'rowid')." = ".((int) $id);
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			throw new RestException(503, 'Error when fetching object', array($this->db->lasterror()));
+		}
+		if (!$this->db->num_rows($resql)) {
+			throw new RestException(404, 'Object '.$type.' '.((int) $id).' not found');
+		}
+
 		// Check the user can access the object, with the same restrictions as on its own API
 		if ($type == Categorie::TYPE_PRODUCT) {
 			$allowed = DolibarrApi::_checkAccessToResource('product', $id);
