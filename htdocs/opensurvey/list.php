@@ -273,6 +273,15 @@ if (/* !empty($contextpage) && */ $contextpage != $_SERVER["PHP_SELF"]) { // $co
 if ($limit > 0 && $limit != $conf->liste_limit) {
 	$param .= '&limit='.((int) $limit);
 }
+if (!empty($search_ref)) {
+	$param .= '&search_ref='.urlencode((string) $search_ref);
+}
+if (!empty($search_title)) {
+	$param .= '&search_title='.urlencode((string) $search_title);
+}
+if ($search_status != '-1' && $search_status != '') {
+	$param .= '&search_status='.urlencode((string) $search_status);
+}
 if ($optioncss != '') {
 	$param .= '&optioncss='.urlencode($optioncss);
 }
@@ -583,7 +592,7 @@ while ($i < $imaxinloop) {
 				break;
 			case 'p.tms':
 				// Date last modification
-				print '<td class="center nowraponall">'.dol_print_date($db->jdate($obj->tms), 'dayhour');
+				print '<td class="center nowraponall celldateheight">'.dolPrintDates($db->jdate($obj->tms));
 				print '</td>';
 				break;
 			case 'p.status':

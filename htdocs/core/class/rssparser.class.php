@@ -374,7 +374,7 @@ class RssParser
 					$status = xml_parse($xmlparser, $str, false);
 
 					if (PHP_VERSION_ID < 80000) {
-						xml_parser_free($xmlparser);	// No effect since PHP 8.0, deprecated since PHP 8.5
+						xml_parser_free($xmlparser);	// No effect since PHP 8.0, deprecated since PHP 8.5 @phan-suppress-current-line PhanDeprecatedFunctionInternal
 					}
 
 					$rss = $this;

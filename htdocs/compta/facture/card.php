@@ -2641,6 +2641,19 @@ if (empty($reshook)) {
 							}
 						}
 					}
+				} elseif (getDolGlobalInt('INVOICE_USE_SITUATION') != 1) {
+					// Without origin the lines are copied as they are, but only in legacy mode they hold the cumulative progress
+					foreach ($object->lines as $line) {
+						$line->situation_percent = 0;
+						$line->total_ht = 0;
+						$line->total_tva = 0;
+						$line->total_ttc = 0;
+						$line->total_localtax1 = 0;
+						$line->total_localtax2 = 0;
+						$line->multicurrency_total_ht = 0;
+						$line->multicurrency_total_tva = 0;
+						$line->multicurrency_total_ttc = 0;
+					}
 				}
 
 				$object->fetch_thirdparty();
@@ -3978,7 +3991,8 @@ if (empty($reshook)) {
 							}
 
 
-							if (!empty($object->tab_previous_situation_invoice)) {
+							// Only in legacy mode the line holds the cumulative progress, otherwise it already holds its own progress
+							if (getDolGlobalInt('INVOICE_USE_SITUATION') == 1 && !empty($object->tab_previous_situation_invoice)) {
 								// search the last invoice in cycle
 								$lineIndex = count($object->tab_previous_situation_invoice) - 1;
 								$searchPreviousInvoice = true;

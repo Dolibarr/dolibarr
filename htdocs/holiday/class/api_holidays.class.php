@@ -95,7 +95,7 @@ class Holidays extends DolibarrApi
 	 */
 	public function get($id)
 	{
-		if (!DolibarrApiAccess::$user->hasRight('holiday', 'read')) {
+		if (!DolibarrApiAccess::$user->hasRight('holiday', 'read') && !DolibarrApiAccess::$user->hasRight('holiday', 'readall') && !DolibarrApiAccess::$user->hasRight('holiday', 'approve')) {
 			throw new RestException(403);
 		}
 
@@ -108,6 +108,21 @@ class Holidays extends DolibarrApi
 		}
 
 		if (!DolibarrApi::_checkAccessToResource('holiday', $this->holiday)) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
+		// Check the user can read this leave request (same rule as holiday/card.php)
+		$canread = 0;
+		if (DolibarrApiAccess::$user->hasRight('holiday', 'readall')) {
+			$canread = 1;
+		}
+		if (DolibarrApiAccess::$user->hasRight('holiday', 'read') && in_array($this->holiday->fk_user, DolibarrApiAccess::$user->getAllChildIds(1))) {
+			$canread = 1;
+		}
+		if (DolibarrApiAccess::$user->hasRight('holiday', 'approve') && $this->holiday->fk_validator == DolibarrApiAccess::$user->id && !getDolGlobalString('HOLIDAY_CAN_APPROVE_ONLY_THE_SUBORDINATES')) {
+			$canread = 1;
+		}
+		if (!$canread) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
