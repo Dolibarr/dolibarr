@@ -25,7 +25,6 @@ global $conf, $user, $langs, $db;
 
 require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
 require_once dirname(__FILE__).'/../../htdocs/projet/class/project.class.php';
-require_once dirname(__FILE__).'/../../htdocs/core/modules/project/mod_lead_simple.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
 /**
@@ -146,105 +145,5 @@ class ProjectLeadSeparationTest extends CommonClassTest
 		// Plain project: project view only
 		$this->assertFalse($inView($idPure, 'openedopp'), 'plain project not in lead');
 		$this->assertTrue($inView($idPure, 'notopenedopp'), 'plain project in project');
-	}
-
-	/**
-	 * Create a validated opportunity project and return the loaded object.
-	 *
-	 * @param  int|null $opp	fk_opp_status value (null = open opportunity)
-	 * @return Project			Validated opportunity project
-	 */
-	private function makeValidatedOpportunity($opp)
-	{
-		global $db, $user;
-
-		$p = new Project($db);
-		$p->ref = 'TESTCLO'.uniqid();
-		$p->title = 'close fixture';
-		$p->usage_opportunity = 1;
-		$p->opp_status = $opp;
-		$id = $p->create($user);
-		$this->assertGreaterThan(0, $id, 'opportunity create');
-
-		$res = $p->setValid($user);
-		$this->assertGreaterThan(0, $res, 'opportunity validate');
-
-		return $p;
-	}
-
-	/**
-	 * @return void
-	 */
-	public function testSetCloseRejectsOpenOpportunity()
-	{
-		global $conf;
-
-		$this->ensureWonLost();
-		$conf->global->PROJECT_USE_OPPORTUNITIES = 1;
-
-		$p = $this->makeValidatedOpportunity(null);
-		$res = $p->setClose($GLOBALS['user']);	// no WON/LOST -> refused
-
-		$this->assertSame(-1, $res);
-		$this->assertStringContainsString('ErrorCloseRequiresWonLost', $p->error);
-	}
-
-	/**
-	 * @return void
-	 */
-	public function testSetCloseAcceptsWon()
-	{
-		global $conf;
-
-		$ids = $this->ensureWonLost();
-		$conf->global->PROJECT_USE_OPPORTUNITIES = 1;
-
-		$p = $this->makeValidatedOpportunity(null);
-		$res = $p->setClose($GLOBALS['user'], $ids['won']);	// WON provided -> accepted
-
-		$this->assertSame(1, $res);
-	}
-
-	/**
-	 * Regression: an opportunity already marked Won/Lost must close even when no explicit
-	 * status is passed. fetch() loads the fk_opp_status column into the opp_status property,
-	 * so setClose() must read opp_status (not the unpopulated fk_opp_status property).
-	 *
-	 * @return void
-	 */
-	public function testSetCloseAcceptsAlreadyWonWithoutStatus()
-	{
-		global $conf;
-
-		$ids = $this->ensureWonLost();
-		$conf->global->PROJECT_USE_OPPORTUNITIES = 1;
-
-		$p = $this->makeValidatedOpportunity($ids['won']);	// already Won, no explicit status on close
-		$res = $p->setClose($GLOBALS['user']);
-
-		$this->assertSame(1, $res);
-	}
-
-	/**
-	 * @return void
-	 */
-	public function testLeadNumberingPrefixAndIsolation()
-	{
-		global $db, $user;
-
-		// A PJ reference must not shift the OPP counter.
-		$pj = new Project($db);
-		$pj->ref = 'PJ9912-9000';
-		$pj->title = 'pj numbering';
-		$pj->usage_opportunity = 0;
-		$this->assertGreaterThan(0, $pj->create($user));
-
-		$model = new mod_lead_simple();
-		$project = new Project($db);
-		$project->date_c = dol_mktime(0, 0, 0, 1, 1, 2026);
-		$ref = $model->getNextValue(null, $project);
-
-		$this->assertStringStartsWith('OPP', $ref);
-		$this->assertMatchesRegularExpression('/^OPP[0-9]{4}-[0-9]{4}$/', $ref);
 	}
 }

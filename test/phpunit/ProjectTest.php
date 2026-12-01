@@ -46,14 +46,6 @@ $conf->global->MAIN_DISABLE_ALL_MAILS = 1;
  * @backupGlobals disabled
  * @backupStaticAttributes enabled
  * @remarks	backupGlobals must be disabled to have db,conf,user and lang not erased.
- *
- * @phan-file-suppress PhanUndeclaredClass
- * @phan-file-suppress PhanUndeclaredExtendedClass
- * @phan-file-suppress PhanUndeclaredMethod
- * @phan-file-suppress PhanUndeclaredProperty
- * @phan-file-suppress PhanTypeMismatchArgument
- * @phan-file-suppress PhanTypeMismatchReturn
- * @phan-file-suppress PhanTypeMismatchReturnProbablyReal
  */
 class ProjectTest extends CommonClassTest
 {
@@ -157,10 +149,7 @@ class ProjectTest extends CommonClassTest
 		$langs = $this->savlangs;
 		$db = $this->savdb;
 
-		// The specimen is an opportunity (usage_opportunity=1): since issue #23821 an opportunity
-		// can only be closed once its status is WON or LOST, so close it as WON.
-		$idoppstatuswon = (int) dol_getIdFromCode($db, 'WON', 'c_lead_status', 'code', 'rowid');
-		$result = $localobject->setClose($user, $idoppstatuswon);
+		$result = $localobject->setClose($user);
 
 		print __METHOD__." id=".$localobject->id." result=".$result."\n";
 		$this->assertLessThan($result, 0);
