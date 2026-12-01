@@ -1,5 +1,5 @@
 ---
-name: skill-doli-auto-pr-process
+name: skill-doli-process-pr
 description:
   Process the open pull requests of the current branch one by one with an AI agent - review, comment a blocking problem, update a branch not mergeable, or push a complementary commit fixing a pre-commit/phan/phpstan/Travis CI error.
   Use when the user asks to process, handle, triage or go through the PRs (pull requests) in a loop, or to "traiter les PR".
