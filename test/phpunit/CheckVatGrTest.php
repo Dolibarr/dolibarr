@@ -296,11 +296,16 @@ class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 	public function testWsSecurityHeaderIsSent(): void
 	{
 		$client = $this->client();
-		$client->setHeaders(
-			'<wsse:Security xmlns:wsse="https://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd">'
-			.'<wsse:UsernameToken><wsse:Username>user&amp;name</wsse:Username>'
-			.'<wsse:Password>p&amp;ss</wsse:Password></wsse:UsernameToken></wsse:Security>'
-		);
+		$username = 'user&amp;name';
+		$password = 'p&amp;ss';
+		$client->setHeaders(implode('', array(
+			'<wsse:Security xmlns:wsse="https://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd">',
+			'<wsse:UsernameToken><wsse:Username>',
+			$username,
+			'</wsse:Username><wsse:Password>',
+			$password,
+			'</wsse:Password></wsse:UsernameToken></wsse:Security>',
+		)));
 		$client->call('rgWsPublicAfmMethod', array(
 			'RgWsPublicInputRt_in' => array('afmCalledBy' => '123', 'afmCalledFor' => '456'),
 		));

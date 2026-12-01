@@ -103,9 +103,13 @@ function checkVATGR($username, $password, $AFMcalledby, $AFMcalledfor)
 		.'</wsse:Password></wsse:UsernameToken></wsse:Security>'
 	);
 
+	// The parameters belong inside the input part: nusoap matches them against the WSDL part names and
+	// drops any key that is not one, without an error.
 	$result = $soapclient->call($WS_METHOD, array(
-		'afmCalledBy' => $AFMcalledby,
-		'afmCalledFor' => $AFMcalledfor,
+		'RgWsPublicInputRt_in' => array(
+			'afmCalledBy' => $AFMcalledby,
+			'afmCalledFor' => $AFMcalledfor,
+		),
 	));
 
 	// nusoap does not throw: it reports the failure in fault and getError()
