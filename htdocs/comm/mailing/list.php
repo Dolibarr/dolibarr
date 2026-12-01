@@ -345,7 +345,7 @@ if ($search_subject != '') {
 	$param .= '&search_subject='.urlencode($search_subject);
 }
 if ($search_messtype != '') {
-	$param .= '&search_type='.urlencode($search_messtype);
+	$param .= '&search_messtype='.urlencode($search_messtype);
 }
 if ($search_refproject != '') {
 	$param .= '&search_refproject='.urlencode($search_refproject);
