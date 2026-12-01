@@ -1,4 +1,15 @@
 # test/hurl/api/projects/10_projects.hurl
+
+# ------------- MODULE-ENABLED GAUGE (fail fast, readable)
+# Gauge: module off -> no grantable right -> bare 403s everywhere;
+#   module on but no fixture -> 200 empty list, capture fails
+#   "query didn't return any result". This gauge separates the two.
+# Change this assert deliberately, never accidentally.
+GET http://{{hostnport}}/api/index.php/setup/modules
+HTTP 200
+[Asserts]
+jsonpath "$.projet" == "projet"
+
 # GET-only tests for the projects (Project) API — every GET endpoint listed
 #   in the Swagger spec:
 #     GET /projects                     (list)
@@ -88,24 +99,22 @@
 #     all three by-value endpoints — the filter is resource-independent.
 #     Verify whether the 403 originates from Dolibarr core or a
 #     WAF/proxy in front of the instance before filing upstream.
-#   FINDING 5 (OBSERVED 2026-11-24; CONFIRMED STILL PRESENT AFTER THE
-#     #43353 FIX, 2026-11-26): id=0 on the tasks/roles/timespent
-#     subresources does NOT return an empty result — the project
-#     constraint is IGNORED and data from OTHER, real projects comes
-#     back: /projects/0/tasks returned full task records (fk_project
-#     2/4/10 in 2026-11-24; fk_project "4" records on 2026-11-26),
-#     /projects/0/roles returned 13 role strings, /projects/0/timespent
-#     returned aggregate rows with real dates (2026-11-26: max_date
-#     2026-11-25, total_duration 33300/3600). Contrast:
-#     /projects/0/contacts answers []. SCOPE OF THE #43353 FIX: handler-
-#     local guards in the four lookup handlers only — /projects/0/
-#     contacts STILL answers 200 [] after the fix, proving the root
-#     Project::fetch(0) still succeeds; the three subresource handlers
-#     lack the guard that get() itself demonstrates. Verification: a
-#     no-permission key gets 403 on all /projects/0/* endpoints (both
-#     2026-11-24 and 2026-11-26) — NOT a privilege-escalation path, only
-#     keys holding projet.lire reach the defect. Filed upstream as
-#     #43354 (consistency bug, with subset-key verification).
+#   FINDING 5 (OBSERVED 2026-11-24; PARTIALLY FIXED UPSTREAM, observed
+#     2026-12-01 on the pulled instance): id=0 on the subresources
+#     originally returned OTHER projects' data (tasks: full records
+#     fk_project 2/4/10, roles: 13 role strings, timespent: aggregate
+#     rows with real dates). STATUS NOW: /projects/0/roles and
+#     /projects/0/tasks answer 404 — guards landed (pins deliberately
+#     flipped 2026-12-01); /projects/0/timespent STILL answers 200 +
+#     aggregate rows from real projects; /projects/0/contacts still
+#     answers 200 [] (never over-exposed, but lacks the falsy-id guard
+#     — its two 200-pins below intentionally remain as regression
+#     alarms). Contrast: contacts enforced its constraint in-query, so
+#     [] was the old wrong-shape there. A no-permission key gets 403 on
+#     all /projects/0/* endpoints — NOT a privilege-escalation path,
+#     only keys holding projet.lire reach the defect. Filed upstream as
+#     #43354 (consistency bug, subset-key verified; progress comment
+#     posted 2026-11-26/12-01).
 #   FINDING 6 — RESOLVED UPSTREAM (2026-11-26): the STRING-typed by-value
 #     lookups accepted the falsy value "0" with 200 + specimen object
 #     instead of 404 (note the contrast: "123" answered 404 correctly).
@@ -475,18 +484,17 @@ HTTP 400
 [Asserts]
 jsonpath "$.error.code" == 400
 
-# id=0 on the roles subresource — OVEREXPOSURE STILL PRESENT AFTER THE
-#   #43353 FIX (FINDING 5; 2026-11-26, admin probe): HTTP 200 with 13
-#   role strings from real projects (last row
-#   "PROJECTCONTRIBUTOR,PROJECTLEADER"). The fix added guards to the four
-#   lookup handlers only; this handler lacks the get()-style guard.
-#   Payload-dependent, so only status is pinned (portability). Filed
-#   upstream as #43354; fix pending.
+# id=0 on the roles subresource — FORMERLY FINDING 5 (HTTP 200 with role
+#   strings from real projects; still 200 + over-exposure on the admin
+#   probe 2026-11-26). OBSERVED 404 (run 2026-12-01, instance post
+#   #43354-fix era): the upstream fix wave reached this handler — the
+#   project constraint is now enforced (falsy id treated as absent ->
+#   lookup miss -> 404). Pin flipped deliberately 200 -> 404.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/projects/0/roles
-HTTP 200
+HTTP 404
 [Asserts]
-jsonpath "$" exists
+jsonpath "$.error" exists
 
 # ---------------------------------------------------------------- GET /projects/{id}/tasks
 
@@ -534,18 +542,19 @@ HTTP 400
 [Asserts]
 jsonpath "$.error.code" == 400
 
-# id=0 on the tasks subresource — OVEREXPOSURE STILL PRESENT AFTER THE
-#   #43353 FIX (FINDING 5; 2026-11-26, admin probe): HTTP 200 with FULL
-#   task records from real projects (fk_project "4" observed on
-#   2026-11-26; fk_project 2/4/10 on 2026-11-24). The fix added guards to
-#   the four lookup handlers only; this handler lacks the get()-style
-#   guard. Payload-dependent, so only status is pinned (portability).
-#   Filed upstream as #43354; fix pending.
+# id=0 on the tasks subresource — FORMERLY FINDING 5 (HTTP 200 with FULL
+#   task records from other projects; still 200 on the admin probe
+#   2026-11-26). OBSERVED 404 (2026-12-01, curl "Not Found: Project not
+#   found"; base 6e96f1694 era): the same fix wave that reached the roles
+#   handler reached this one — the project constraint is now enforced.
+#   Pin flipped deliberately 200 -> 404. REMAINING FINDING 5 endpoints:
+#   timespent and contacts (their pins below intentionally remain 200
+#   until their guards land; see #43354 comment of 2026-11-26/12-01).
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/projects/0/tasks
-HTTP 200
+HTTP 404
 [Asserts]
-jsonpath "$" exists
+jsonpath "$.error" exists
 
 # ---------------------------------------------------------------- GET /projects/{id}/timespent
 
