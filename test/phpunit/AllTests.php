@@ -298,6 +298,10 @@ class AllTests
 		$suite->addTestSuite('PdfDocTest');
 		require_once dirname(__FILE__).'/PdfFiltersTest.php';
 		$suite->addTestSuite('PdfFiltersTest');
+		require_once dirname(__FILE__).'/PdfBuildAddressContactSelectionTest.php';
+		$suite->addTestSuite('PdfBuildAddressContactSelectionTest');
+		require_once dirname(__FILE__).'/ContactDocSubstitutionTest.php';
+		$suite->addTestSuite('ContactDocSubstitutionTest');
 		require_once dirname(__FILE__).'/BuildDocTest.php';
 		$suite->addTestSuite('BuildDocTest');
 		require_once dirname(__FILE__).'/CDavLibTest.php';
