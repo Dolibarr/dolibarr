@@ -139,11 +139,11 @@ class ReceptionLineBatch extends CommonObjectLine
 	 */
 	public $localtax2_tx;
 	/**
-	 * @var int|string|null
+	 * @var int|''
 	 */
 	public $date_start;
 	/**
-	 * @var int|string|null
+	 * @var int|''
 	 */
 	public $date_end;
 	/**
