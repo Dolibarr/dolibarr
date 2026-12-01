@@ -491,6 +491,8 @@ class AllTests
 			$suite->addTestSuite('RestAPIAgendaEventsGetTest');
 			require_once dirname(__FILE__).'/RestAPIContactTest.php';
 			$suite->addTestSuite('RestAPIContactTest');
+			require_once dirname(__FILE__).'/ApiContactsUseThirdpartyAddressTest.php';
+			$suite->addTestSuite('ApiContactsUseThirdpartyAddressTest');
 			require_once dirname(__FILE__).'/RestAPIDocumentTest.php';
 			$suite->addTestSuite('RestAPIDocumentTest');
 			require_once dirname(__FILE__).'/RestAPIMoTest.php';
