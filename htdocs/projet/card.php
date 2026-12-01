@@ -197,7 +197,7 @@ if (empty($reshook)) {
 			$error++;
 		}
 		if (!GETPOST('title')) {
-			setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentities("ProjectLabel")), null, 'errors');
+			setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentities("Label")), null, 'errors');
 			$error++;
 		}
 
@@ -312,7 +312,7 @@ if (empty($reshook)) {
 		}
 		if (!GETPOST("title")) {
 			$error++;
-			setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentities("ProjectLabel")), null, 'errors');
+			setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentities("Label")), null, 'errors');
 		}
 
 		$db->begin();
@@ -751,14 +751,19 @@ if ($action == 'create' && $user->hasRight('projet', 'creer')) {
 						if (jQuery("#usage_opportunity").prop("checked")) {
 							console.log("Show opportunities fields");
 							jQuery(".classuseopportunity").show();
+							jQuery(".classnotuseopportunity").hide();
 						} else {
 							console.log("Hide opportunities fields "+jQuery("#usage_opportunity").prop("checked"));
 							jQuery(".classuseopportunity").hide();
+							jQuery(".classnotuseopportunity").show();
 						}
 					});
 					';
 			if (GETPOSTISSET('usage_opportunity') && !GETPOST('usage_opportunity')) {
 				print 'jQuery(".classuseopportunity").hide();';
+			}
+			if (GETPOST('usage_opportunity')) {
+				print 'jQuery(".classnotuseopportunity").hide();';
 			}
 			print '});';
 			print '</script>';
@@ -898,7 +903,7 @@ if ($action == 'create' && $user->hasRight('projet', 'creer')) {
 	}
 
 	// Budget
-	print '<tr><td>'.$langs->trans("Budget").'</td>';
+	print '<tr class="classnotuseopportunity"><td>'.$langs->trans("Budget").'</td>';
 	print '<td><input class="width75 right" type="text" name="budget_amount" value="'.dol_escape_htmltag(GETPOSTISSET('budget_amount') ? GETPOST('budget_amount') : '').'">';
 	print ' '.$langs->getCurrencySymbol($conf->currency);
 	print '</td>';
@@ -1305,12 +1310,14 @@ if ($action == 'create' && $user->hasRight('projet', 'creer')) {
 			print '</tr>';
 		}
 
-		// Budget
-		print '<tr><td>'.$langs->trans("Budget").'</td>';
-		print '<td><input class="width75 right marginright2" type="text" name="budget_amount" value="'.(GETPOSTISSET('budget_amount') ? GETPOST('budget_amount') : (strcmp($object->budget_amount, '') ? price2num($object->budget_amount) : '')).'">';
-		print '<span class="opacitymedium">'.$langs->getCurrencySymbol($conf->currency).'</span>';
-		print '</td>';
-		print '</tr>';
+		// Budget (not relevant for opportunities)
+		if (empty($object->usage_opportunity)) {
+			print '<tr><td>'.$langs->trans("Budget").'</td>';
+			print '<td><input class="width75 right marginright2" type="text" name="budget_amount" value="'.(GETPOSTISSET('budget_amount') ? GETPOST('budget_amount') : (strcmp($object->budget_amount, '') ? price2num($object->budget_amount) : '')).'">';
+			print '<span class="opacitymedium">'.$langs->getCurrencySymbol($conf->currency).'</span>';
+			print '</td>';
+			print '</tr>';
+		}
 
 		// Date project
 		print '<tr><td>'.$langs->trans("Date").(isModEnabled('eventorganization') ? ' <span class="classuseorganizeevent">('.$langs->trans("Project").')</span>' : '').'</td><td>';
@@ -1489,12 +1496,14 @@ if ($action == 'create' && $user->hasRight('projet', 'creer')) {
 			print '</td></tr>';
 		}
 
-		// Budget
-		print '<tr><td>'.$langs->trans("Budget").'</td><td>';
-		if (!is_null($object->budget_amount) && strcmp($object->budget_amount, '')) {
-			print '<span class="amount">'.price($object->budget_amount, 0, $langs, 1, 0, 0, $conf->currency).'</span>';
+		// Budget (not relevant for opportunities)
+		if (empty($object->usage_opportunity)) {
+			print '<tr><td>'.$langs->trans("Budget").'</td><td>';
+			if (!is_null($object->budget_amount) && strcmp($object->budget_amount, '')) {
+				print '<span class="amount">'.price($object->budget_amount, 0, $langs, 1, 0, 0, $conf->currency).'</span>';
+			}
+			print '</td></tr>';
 		}
-		print '</td></tr>';
 
 		// Date start - end project
 		print '<tr><td>'.$langs->trans("Dates").'</td><td>';
