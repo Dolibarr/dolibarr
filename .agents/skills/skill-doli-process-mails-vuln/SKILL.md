@@ -1,6 +1,6 @@
 ---
-name: skill-doli-vuln-reports
-description: Use when the user asks to process, triage, handle or fix the latest vulnerability report emails of Dolibarr (inbox of security@dolibarr.org). The skill fetches the recent reports via the Gmail connector, identifies the affected Dolibarr major version/branch, verifies the issue in the code, creates one fix Pull Request on the correct branch (develop, or the current checkout branch if it is affected), with " - credit by [reporter name]" appended to the PR title, and prepares a reply draft to the reporter with the PR number and the target maintenance version when the fix is not on develop.
+name: skill-doli-process-mails-vuln
+description: Use when the user asks to process, triage, handle or fix the latest vulnerability report emails of Dolibarr (inbox of security@dolibarr.org). The skill fetches the recent reports via the Gmail connector, identifies the affected Dolibarr major version/branch, verifies the issue in the code, creates one fix Pull Request on the correct branch (develop, or the current checkout branch if it is affected), with " - credit to [reporter name]" appended to the PR title, and prepares a reply draft to the reporter with the PR number and the target maintenance version when the fix is not on develop.
 ---
 
 # Dolibarr vulnerability report emails
@@ -103,14 +103,14 @@ then `gh pr create --base <target-branch>` against the upstream repository).
 PR title format:
 
 ```
-SEC: <short description of the fix> - credit by <reporter name>
+SEC: <short description of the fix> - credit to <reporter name>
 ```
 
 - `SEC` prefix because it fixes a security vulnerability (AGENTS.md Git
   Workflow). Keep the first line under 70 characters where possible.
-- The suffix ` - credit by <reporter name>` is mandatory and always at the end
+- The suffix ` - credit to <reporter name>` is mandatory and always at the end
   of the title. Use the reporter's name from the report (e.g.
-  ` - credit by Aditay Kumar`).
+  ` - credit to Aditay Kumar`).
 - Commit message: `FIX #<issue> ...` format if an issue number exists,
   otherwise `FIX <short description>`.
 - PR description: short (under 80 lines), mention the vulnerability (what,
