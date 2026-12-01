@@ -171,6 +171,31 @@ class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 	}
 
 	/**
+	 * Serve a recorded response for the next call.
+	 *
+	 * @param  string $fixture File name under fixtures/
+	 * @return void
+	 */
+	private function replay(string $fixture): void
+	{
+		$file = dirname(__FILE__).'/fixtures/'.$fixture;
+		$this->assertFileExists($file);
+		copy($file, self::$dir.'/response.xml');
+	}
+
+	/**
+	 * Remove the recorded response so later calls get the default reply.
+	 *
+	 * @return void
+	 */
+	private function stopReplay(): void
+	{
+		if (file_exists(self::$dir.'/response.xml')) {
+			unlink(self::$dir.'/response.xml');
+		}
+	}
+
+	/**
 	 * Body of the last request received by the server.
 	 *
 	 * @return string
@@ -224,6 +249,36 @@ class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 		$request = $this->lastRequest();
 		$this->assertMatchesRegularExpression('#<[a-zA-Z0-9]*:?RgWsPublicInputRt_in[^>]*>.+?afmCalledBy#s', $request);
 		$this->assertDoesNotMatchRegularExpression('#<[a-zA-Z0-9]*:?RgWsPublicInputRt_in\s*/>#', $request, 'The input part is empty');
+	}
+
+	/**
+	 * A recorded error response from the live service is parsed, not treated as a transport failure.
+	 *
+	 * The fixture is the exact SOAP envelope captured from www1.gsis.gr on 2026-12-01 with an
+	 * unauthenticated username: errorCode RG_WS_PUBLIC_TOKEN_USERNAME_NOT_AUTHENTICATED. It is an array, so
+	 * checkVATGR() must return it rather than replace it, and the page must be able to read errorDescr.
+	 *
+	 * @return void
+	 */
+	public function testRecordedErrorResponseIsReturnedToTheCaller(): void
+	{
+		$this->replay('rgwspublic-response-error.xml');
+		try {
+			$client = $this->client();
+			$result = $client->call('rgWsPublicAfmMethod', array(
+				'RgWsPublicInputRt_in' => array('afmCalledBy' => '999999999', 'afmCalledFor' => '999999999'),
+			));
+		} finally {
+			$this->stopReplay();
+		}
+
+		$this->assertFalse((bool) $client->fault, 'a business error is not a transport fault');
+		$this->assertIsArray($result, 'checkVATGR() replaces a non-array result with an error, so an array is required');
+		$this->assertArrayHasKey('pErrorRec_out', $result);
+		$this->assertSame('RG_WS_PUBLIC_TOKEN_USERNAME_NOT_AUTHENTICATED', $result['pErrorRec_out']['errorCode']);
+		$this->assertNotSame('', (string) $result['pErrorRec_out']['errorDescr'], 'the page displays errorDescr, it must be present');
+		$this->assertIsNumeric($result['pCallSeqId_out'], 'the service returns a call sequence id');
+		$this->assertArrayHasKey('RgWsPublicBasicRt_out', $result, 'the caller reads afm from this key');
 	}
 
 	/**

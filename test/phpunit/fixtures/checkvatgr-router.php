@@ -43,6 +43,11 @@ if ($uri === '/wsdl') {
 if ($uri === '/soap') {
 	file_put_contents($dir.'/request.xml', (string) file_get_contents('php://input'));
 	header('Content-Type: text/xml; charset=utf-8');
+	// A recorded response wins when present, so tests can replay bytes the real service produced.
+	if (is_file($dir.'/response.xml')) {
+		readfile($dir.'/response.xml');
+		return;
+	}
 	echo <<<'XML'
 <?xml version="1.0" encoding="utf-8"?>
 <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
