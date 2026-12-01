@@ -3093,7 +3093,7 @@ function aiHistoryObjects(array $turns, Translate $langs, array $tools): array
  */
 function aiQueryFieldObjects(string $query, Translate $langs, array $tools, bool $byWords = true): array
 {
-	$vocabularies = array_filter(getAiToolsVocabulary($tools), static function (array $vocabulary): bool {
+	$vocabularies = array_filter(getAiToolsVocabulary($tools), /** @param array<string,mixed> $vocabulary */ static function (array $vocabulary): bool {
 		return !empty($vocabulary['fields']);
 	});
 	if (empty($vocabularies)) {
@@ -3428,7 +3428,7 @@ function aiCatalogModeTools(array $tools, array $categories, int $maxSize): arra
 {
 	$knownObjects = array_keys(getAiToolsVocabulary($tools));
 	$targetCategories = array_merge(array('global'), $categories);
-	$kept = array_values(array_filter($tools, static function (array $tool) use ($knownObjects, $targetCategories): bool {
+	$kept = array_values(array_filter($tools, /** @param array<string,mixed> $tool */ static function (array $tool) use ($knownObjects, $targetCategories): bool {
 		return aiToolKeptByCategories($tool, $knownObjects, $targetCategories);
 	}));
 
@@ -3488,7 +3488,7 @@ function aiLoadToolsObjects($requested, array $tools, bool $alreadyLoaded): arra
 		return array();
 	}
 	$knownObjects = array_keys(getAiToolsVocabulary($tools));
-	$objects = array_values(array_unique(array_filter($requested, static function ($object) use ($knownObjects): bool {
+	$objects = array_values(array_unique(array_filter($requested, /** @param mixed $object */ static function ($object) use ($knownObjects): bool {
 		return is_string($object) && in_array($object, $knownObjects, true);
 	})));
 
