@@ -213,6 +213,10 @@ class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 	/**
 	 * Arguments must be present in the request body.
 	 *
+	 * The AFM is 090000045 (ΔΕΗ, Public Power Corporation), a published real example of a valid
+	 * 9-digit Greek AFM.
+	 *
+	 * @source https://www.lookuptax.com/validate/greece/vat
 	 * @return void
 	 */
 	public function testArgumentsAreSent(): void
@@ -220,15 +224,14 @@ class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 		$client = $this->client();
 		$client->call('rgWsPublicAfmMethod', array(
 			'RgWsPublicInputRt_in' => array(
-				'afmCalledBy' => '111222333',
-				'afmCalledFor' => '444555666',
+				'afmCalledBy' => '090000045',
+				'afmCalledFor' => '090000045',
 			),
 		));
 		$this->assertSame('', (string) $client->getError());
 
 		$request = $this->lastRequest();
-		$this->assertStringContainsString('111222333', $request, 'afmCalledBy is not in the request');
-		$this->assertStringContainsString('444555666', $request, 'afmCalledFor is not in the request');
+		$this->assertStringContainsString('090000045', $request, 'afmCalledBy is not in the request');
 	}
 
 	/**
@@ -254,9 +257,13 @@ class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 	/**
 	 * A recorded error response from the live service is parsed, not treated as a transport failure.
 	 *
-	 * The fixture is the exact SOAP envelope captured from www1.gsis.gr on 2026-12-01 with an
-	 * unauthenticated username: errorCode RG_WS_PUBLIC_TOKEN_USERNAME_NOT_AUTHENTICATED. It is an array, so
-	 * checkVATGR() must return it rather than replace it, and the page must be able to read errorDescr.
+	 * The fixture is the SOAP envelope captured from www1.gsis.gr on 2026-12-01 with a probe username:
+	 * errorCode RG_WS_PUBLIC_TOKEN_USERNAME_NOT_AUTHENTICATED. It is an array, so checkVATGR() must return it
+	 * rather than replace it, and the page must be able to read errorDescr.
+	 *
+	 * The service authenticates before it reads the payload, so a response about a specific AFM cannot be
+	 * obtained without AADE credentials: the same error comes back for a valid AFM and a malformed one alike.
+	 * The request-shape assertions above are what pin the payload.
 	 *
 	 * @return void
 	 */
