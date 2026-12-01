@@ -23,12 +23,9 @@
  *      \remarks    Needs neither a database nor network access
  */
 
-// Only the bundled SOAP client is needed: no database, no master.inc.php. Same shape as
-// ExpeditionLineFormTest.php, which defines the constants it needs and requires the libraries directly.
-if (!defined('DOL_DOCUMENT_ROOT')) {
-	define('DOL_DOCUMENT_ROOT', dirname(__FILE__).'/../../htdocs');
-}
-require_once DOL_DOCUMENT_ROOT.'/includes/nusoap/lib/nusoap.php';
+// Nothing is defined or required at file scope: AllTests.php loads every test file in one process before
+// any of them runs, so a constant defined or a library loaded here becomes global state for the whole
+// suite. The docroot is computed where it is needed and nusoap is loaded in setUpBeforeClass().
 
 /**
  * SOAP request built for the Greek VAT lookup.
@@ -45,6 +42,16 @@ class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 
 	/** @var string */
 	private static $dir = '';
+
+	/**
+	 * Path to the Dolibarr htdocs directory.
+	 *
+	 * @return string
+	 */
+	private static function docroot(): string
+	{
+		return dirname(__FILE__).'/../../htdocs';
+	}
 
 
 	/**
@@ -79,6 +86,8 @@ class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 	 */
 	public static function setUpBeforeClass(): void
 	{
+		require_once self::docroot().'/includes/nusoap/lib/nusoap.php';
+
 		self::$dir = sys_get_temp_dir().'/dolibarr-checkvatgr-'.getmypid().'-'.bin2hex(random_bytes(4));
 		if (!mkdir(self::$dir, 0700)) {
 			self::fail('cannot create '.self::$dir);
@@ -393,7 +402,7 @@ class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 	 */
 	public function testCheckVatGrCallUsesTheInputPart(): void
 	{
-		$source = file_get_contents(DOL_DOCUMENT_ROOT.'/societe/checkvat/checkVatGr.php');
+		$source = file_get_contents(self::docroot().'/societe/checkvat/checkVatGr.php');
 		$this->assertIsString($source);
 		$pattern = '/->call\(\s*\$WS_METHOD\s*,\s*array\(\s*\'RgWsPublicInputRt_in\'\s*=>\s*array\(/s';
 		$this->assertSame(1, preg_match($pattern, $source), 'checkVATGR() must pass the AFM numbers inside RgWsPublicInputRt_in, otherwise nusoap drops them');
