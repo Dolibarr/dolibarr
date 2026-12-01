@@ -1,5 +1,19 @@
 # test/hurl/api/salaries/10_salaries.hurl
-#
+
+# ------- MODULE-ENABLED GAUGE (fail fast, readable)
+# Holiday-gauge pattern: module off -> no grantable right -> bare
+#   403s everywhere (55 requests, no explanation); module on but no
+#   fixture -> 200 empty list, capture fails "query didn't return
+#   any result". This gauge separates the two causes.
+# PIN HISTORY: salaries run 1 (2026-11-28, bfd0813e) showed the
+#   empty-array capture failure with the module ENABLED and green —
+#   fixture cause confirmed; key presence OBSERVED by construction.
+# Change this assert deliberately, never accidentally.
+GET http://{{hostnport}}/api/index.php/setup/modules
+HTTP 200
+[Asserts]
+jsonpath "$.salaries" == "salaries"
+
 # PLACEMENT NOTE: FLAT FILE, single phase-1 deliverable; runner globs
 #   */10*.hurl (10_ prefix MANDATORY). SPEC OF RECORD: instance
 #   swagger.json, section name **/salaries** (explorer paste
