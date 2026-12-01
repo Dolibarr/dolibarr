@@ -706,7 +706,7 @@ class Conf extends stdClass
 			if (!isset($this->global->FACTURE_TVAOPTION)) {
 				$this->global->FACTURE_TVAOPTION = 1;
 			}
-			if (empty($this->global->MAIN_IMAP_USE_PHPIMAP) && !function_exists('imap_open')) {
+			if (!getDolGlobalString('MAIN_IMAP_USE_PHPIMAP') && !function_exists('imap_open')) {
 				$this->global->MAIN_IMAP_USE_PHPIMAP = 1;	// No imap extension (removed from PHP 8.4): use the bundled IMAP library
 			}
 			/*if (!isset($this->global->INVOICE_CHECK_POSTERIOR_DATE)) {
