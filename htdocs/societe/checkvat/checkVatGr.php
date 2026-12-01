@@ -43,9 +43,8 @@ $myafm = preg_replace('/\D/', '', getDolGlobalString('MAIN_INFO_TVAINTRA')); // 
 $afm = preg_replace('/\D/', '', GETPOST('afm', 'alphanohtml')); // Get client Vat from request
 
 // Make call to check VAT for Greek client
-// The client is the bundled nusoap, which ships with Dolibarr and needs no PHP extension. The check is
-// still kept, on the bundled client rather than on ext-soap: an incomplete or damaged installation would
-// otherwise raise an Error that no handler here could turn into a message.
+// The client is the bundled nusoap, which needs no PHP extension. The check guards an incomplete
+// installation, which would otherwise raise an Error no handler here turns into a message.
 if (!class_exists('nusoap_client')) {
 	dol_syslog("checkVatGr.php: the bundled nusoap client is not available", LOG_ERR);
 	$result = checkVATGRError(dol_string_nohtmltag($langs->transnoentitiesnoconv('ErrorServiceUnavailableTryLater')));
@@ -88,9 +87,8 @@ function checkVATGR($username, $password, $AFMcalledby, $AFMcalledfor)
 
 	require_once DOL_DOCUMENT_ROOT.'/core/lib/functions2.lib.php';
 	$params = getSoapParams();
-	// Non-WSDL mode: the request body is built below, because the nusoap WSDL serializer does not
-	// qualify the child elements that the service schema declares with elementFormDefault="qualified",
-	// and the service then rejects the call as having no input parameters.
+	// Non-WSDL mode: the body is built below because nusoap's WSDL serializer does not qualify the child
+	// elements the schema declares with elementFormDefault="qualified", and the service rejects the call.
 	$soapclient = new nusoap_client($WS_DOL_URL, false, $params['proxy_host'], $params['proxy_port'], $params['proxy_login'], $params['proxy_password'], $params['connection_timeout'], $params['response_timeout']);
 
 	$soapclient->soap_defencoding = 'utf-8';
@@ -112,23 +110,27 @@ function checkVATGR($username, $password, $AFMcalledby, $AFMcalledfor)
 	// their children are qualified in the service namespace. The in/out parts are sent empty, as in the
 	// GSIS reference request. nusoap wraps this payload in the rgWsPublicAfmMethod element.
 	$rg = 'xmlns:rg="'.$WS_NAMESPACE.'"';
-	$body = '<RgWsPublicInputRt_in '.$rg.'>'
-		.'<rg:afmCalledBy>'.dol_escape_xml($AFMcalledby).'</rg:afmCalledBy>'
-		.'<rg:afmCalledFor>'.dol_escape_xml($AFMcalledfor).'</rg:afmCalledFor>'
-		.'</RgWsPublicInputRt_in>'
-		.'<RgWsPublicBasicRt_out '.$rg.'>'
-		.'<rg:afm xsi:nil="true"/><rg:stopDate xsi:nil="true"/><rg:postalAddressNo xsi:nil="true"/>'
-		.'<rg:doyDescr xsi:nil="true"/><rg:doy xsi:nil="true"/><rg:onomasia xsi:nil="true"/>'
-		.'<rg:legalStatusDescr xsi:nil="true"/><rg:registDate xsi:nil="true"/><rg:deactivationFlag xsi:nil="true"/>'
-		.'<rg:deactivationFlagDescr xsi:nil="true"/><rg:postalAddress xsi:nil="true"/><rg:firmFlagDescr xsi:nil="true"/>'
-		.'<rg:commerTitle xsi:nil="true"/><rg:postalAreaDescription xsi:nil="true"/><rg:INiFlagDescr xsi:nil="true"/>'
-		.'<rg:postalZipCode xsi:nil="true"/>'
-		.'</RgWsPublicBasicRt_out>'
-		.'<arrayOfRgWsPublicFirmActRt_out/>'
-		.'<pCallSeqId_out>0</pCallSeqId_out>'
-		.'<pErrorRec_out '.$rg.'>'
-		.'<rg:errorDescr xsi:nil="true"/><rg:errorCode xsi:nil="true"/>'
-		.'</pErrorRec_out>';
+	// Built as a list rather than a chain of literals: phpcs rejects concatenating two string literals,
+	// and almost every line here is one. implode() keeps each element visible on its own line.
+	$body = implode('', array(
+		'<RgWsPublicInputRt_in '.$rg.'>',
+		'<rg:afmCalledBy>'.dol_escape_xml($AFMcalledby).'</rg:afmCalledBy>',
+		'<rg:afmCalledFor>'.dol_escape_xml($AFMcalledfor).'</rg:afmCalledFor>',
+		'</RgWsPublicInputRt_in>',
+		'<RgWsPublicBasicRt_out '.$rg.'>',
+		'<rg:afm xsi:nil="true"/><rg:stopDate xsi:nil="true"/><rg:postalAddressNo xsi:nil="true"/>',
+		'<rg:doyDescr xsi:nil="true"/><rg:doy xsi:nil="true"/><rg:onomasia xsi:nil="true"/>',
+		'<rg:legalStatusDescr xsi:nil="true"/><rg:registDate xsi:nil="true"/><rg:deactivationFlag xsi:nil="true"/>',
+		'<rg:deactivationFlagDescr xsi:nil="true"/><rg:postalAddress xsi:nil="true"/><rg:firmFlagDescr xsi:nil="true"/>',
+		'<rg:commerTitle xsi:nil="true"/><rg:postalAreaDescription xsi:nil="true"/><rg:INiFlagDescr xsi:nil="true"/>',
+		'<rg:postalZipCode xsi:nil="true"/>',
+		'</RgWsPublicBasicRt_out>',
+		'<arrayOfRgWsPublicFirmActRt_out/>',
+		'<pCallSeqId_out>0</pCallSeqId_out>',
+		'<pErrorRec_out '.$rg.'>',
+		'<rg:errorDescr xsi:nil="true"/><rg:errorCode xsi:nil="true"/>',
+		'</pErrorRec_out>',
+	));
 
 	$result = $soapclient->call($WS_METHOD, $body, $WS_NAMESPACE, $WS_NAMESPACE.'/'.$WS_METHOD, false, null, 'rpc', 'literal');
 
