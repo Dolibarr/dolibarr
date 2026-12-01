@@ -824,17 +824,20 @@ function getState($id, $withcode = '0', $dbtouse = null, $withregion = 0, $outpu
 				}
 			}
 
+			// The key is prefixed by 'State' so a state code (like 'OK') is not mixed with a generic key of the language files.
+			$statelabel = ($obj->code && $langs->trans('State' . $obj->code) != 'State' . $obj->code) ? $langs->trans('State' . $obj->code) : ($obj->name != '-' ? $obj->name : '');
+
 			if ($withcode == 1) {
 				if ($withregion == 1) {
-					return $label = $obj->region_name . ' - ' . $obj->code . ' - ' . ($langs->trans($obj->code) != $obj->code ? $langs->trans($obj->code) : ($obj->name != '-' ? $obj->name : ''));
+					return $label = $obj->region_name . ' - ' . $obj->code . ' - ' . $statelabel;
 				} else {
-					return $label = $obj->code . ' - ' . ($langs->trans($obj->code) != $obj->code ? $langs->trans($obj->code) : ($obj->name != '-' ? $obj->name : ''));
+					return $label = $obj->code . ' - ' . $statelabel;
 				}
 			} elseif ($withcode == 2) {
 				if ($withregion == 1) {
-					return $label = $obj->region_name . ' - ' . ($langs->trans($obj->code) != $obj->code ? $langs->trans($obj->code) : ($obj->name != '-' ? $obj->name : ''));
+					return $label = $obj->region_name . ' - ' . $statelabel;
 				} else {
-					return $label = ($langs->trans($obj->code) != $obj->code ? $langs->trans($obj->code) : ($obj->name != '-' ? $obj->name : ''));
+					return $label = $statelabel;
 				}
 			} elseif ($withcode === 'all') {
 				if ($withregion == 1) {
@@ -2434,10 +2437,12 @@ function show_actions_done($conf, $langs, $db, $filterobj, $objcon = null, $nopr
 		} else {
 			$out .= '<input type="hidden" name="id" value="' . $filterobj->id . '" />';
 		}
-		if ($filterobj && get_class($filterobj) == 'Societe') {
-			$out .= '<input type="hidden" name="socid" value="' . $filterobj->id . '" />';
-		} else {
-			$out .= '<input type="hidden" name="userid" value="' . $filterobj->id . '" />';
+		if (is_object($filterobj)) {
+			if (get_class($filterobj) == 'Societe') {
+				$out .= '<input type="hidden" name="socid" value="' . $filterobj->id . '" />';
+			} else {
+				$out .= '<input type="hidden" name="userid" value="' . $filterobj->id . '" />';
+			}
 		}
 
 		$out .= "\n";
@@ -2567,9 +2572,9 @@ function show_actions_done($conf, $langs, $db, $filterobj, $objcon = null, $nopr
 			$out .= '</td>';
 
 			// Date
-			$out .= '<td class="center nowraponall nopaddingtopimp nopaddingbottomimp">';
+			$out .= '<td class="center nowraponall celldateheight">';
 
-			$out .= dolOutputDates($histo[$key]['datestart'], $histo[$key]['dateend'], (int) $histo[$key]['fulldayevent'], 0, '', 'tzuserrel', 1);
+			$out .= dolPrintDates($histo[$key]['datestart'], $histo[$key]['dateend'], (int) $histo[$key]['fulldayevent'], 0, '', 'tzuserrel', 1);
 
 			// Add the late warning
 			$late = 0;

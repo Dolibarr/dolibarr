@@ -174,7 +174,8 @@ jobs:
         with:
           php-version: ${{ env.PHP_VERSION }}  # Version from check.php
           coverage: none # disable xdebug, pcov
-          tools: phpcs
+          # Keep phpcs version pinned to avoid the setup-php@v2 fallback that resolves the latest release by scraping the GitHub releases page (no longer working) and to keep the CI reproducible
+          tools: phpcs:4.0.4
 
       # Install perltidy and perlcritic
       #- name: Install perltidy and perlcritic

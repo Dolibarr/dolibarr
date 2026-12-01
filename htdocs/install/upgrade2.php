@@ -4431,6 +4431,7 @@ function migrate_delete_old_files($db, $langs, $conf)
 		'/asterisk/cidlookup.php',
 		'/categories/class/api_category.class.php',
 		'/categories/class/api_deprecated_category.class.php',
+		'/comm/prospect/index.php',
 		'/compta/facture/class/api_invoice.class.php',
 		'/commande/class/api_commande.class.php',
 		'/partnership/class/api_partnership.class.php',
@@ -4977,7 +4978,8 @@ function migrate_holiday_path()
 			if ($entity > 1) {
 				$dir = DOL_DATA_ROOT.'/'.$entity.'/holiday';
 			} else {
-				$dir = $conf->holiday->multidir_output[$entity]; // $conf->user->multidir_output[] for each entity is construct by the multicompany module
+				// $conf->holiday is not set when the Leave module is disabled: its files, if any, are still in the default directory
+				$dir = empty($conf->holiday->multidir_output[$entity]) ? DOL_DATA_ROOT.'/holiday' : $conf->holiday->multidir_output[$entity];
 			}
 
 			if ($dir) {

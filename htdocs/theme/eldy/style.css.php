@@ -466,7 +466,7 @@ $borderradius = getDolGlobalString('THEME_ELDY_USEBORDERONTABLE') ? getDolGlobal
 	--colortextbackhmenu: #<?php print $colortextbackhmenu; ?>;
 	--colortextbackvmenu: #<?php print $colortextbackvmenu; ?>;
 	--colortopbordertitle1: rgb(<?php print $colortopbordertitle1; ?>);
-	--listetotal: #888888;
+	--listetotal: #666666;
 	--inputbackgroundcolor: #FFF;
 	--inputbackgroundcolordisabled: #eee;
 	--inputcolordisabled: rgb(80, 80, 80);
@@ -1089,7 +1089,7 @@ input.pageplusone {
 }
 .spantitle {
 	opacity: 0.7;
-	font-size: 0.95em;
+	font-size: 0.9em;
 }
 .colorwhite {
 	color: var(--colorwhite);
@@ -3162,6 +3162,8 @@ if (getDolGlobalInt('THEME_DARKMODEENABLED')) {
 	box-sizing: border-box;			/* So border and padding are inside the height and do not make the page scroll */
 	height: calc(100vh - <?php echo $heighttopmenu; ?>px);		/* So the side nav remains visible to the bottom of the page */
 	overflow-y: auto;				/* A scrollbar appears if the menu content is longer than the page */
+	scrollbar-gutter: stable;		/* Space of the scrollbar is always reserved, so the menu does not get wider and does not shift the right area when the scrollbar appears */
+	scrollbar-width: thin;
 <?php } ?>
 	border-<?php echo $right; ?>: 1px solid #F0F0F0;
 	border-bottom: 1px solid #F0F0F0;
@@ -5859,6 +5861,9 @@ input.liste_titre {
 }
 .noborder tr.liste_total td, tr.liste_total td, form.liste_total div {
 	white-space: nowrap;
+}
+.noborder tr.liste_total td, tr.liste_total td {
+	font-weight: bold;
 }
 .noborder tr.liste_total_wrap td, tr.liste_total_wrap td, form.liste_total_wrap div {
 	white-space: normal;

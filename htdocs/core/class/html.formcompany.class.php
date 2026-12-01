@@ -344,21 +344,23 @@ class FormCompany extends Form
 							$out .= '<option value="' . $obj->rowid . '">';
 						}
 
-						// If a translation exists, we use it, else we take the default label
+						// If a translation exists, we use it, else we take the default label.
+						// The key is prefixed by 'State' so a state code (like 'OK') is not mixed with a generic key of the language files.
+						$statelabel = ($obj->code && $langs->trans('State' . $obj->code) != 'State' . $obj->code) ? $langs->trans('State' . $obj->code) : ($obj->name != '-' ? $obj->name : '');
 						if (
 							getDolGlobalString('MAIN_SHOW_STATE_CODE') &&
 							(getDolGlobalInt('MAIN_SHOW_STATE_CODE') == 1 || getDolGlobalInt('MAIN_SHOW_STATE_CODE') == 2 || getDolGlobalString('MAIN_SHOW_STATE_CODE') === 'all')
 						) {
 							if (getDolGlobalInt('MAIN_SHOW_REGION_IN_STATE_SELECT') == 1) {
-								$out .= $obj->region_name . ' - ' . $obj->code . ' - ' . ($langs->trans($obj->code) != $obj->code ? $langs->trans($obj->code) : ($obj->name != '-' ? $obj->name : ''));
+								$out .= $obj->region_name . ' - ' . $obj->code . ' - ' . $statelabel;
 							} else {
-								$out .= $obj->code . ' - ' . ($langs->trans($obj->code) != $obj->code ? $langs->trans($obj->code) : ($obj->name != '-' ? $obj->name : ''));
+								$out .= $obj->code . ' - ' . $statelabel;
 							}
 						} else {
 							if (getDolGlobalInt('MAIN_SHOW_REGION_IN_STATE_SELECT') == 1) {
-								$out .= $obj->region_name . ' - ' . ($langs->trans($obj->code) != $obj->code ? $langs->trans($obj->code) : ($obj->name != '-' ? $obj->name : ''));
+								$out .= $obj->region_name . ' - ' . $statelabel;
 							} else {
-								$out .= ($langs->trans($obj->code) != $obj->code ? $langs->trans($obj->code) : ($obj->name != '-' ? $obj->name : ''));
+								$out .= $statelabel;
 							}
 						}
 
@@ -719,11 +721,15 @@ class FormCompany extends Form
 						var htmlname = obj.htmlname;
 						var showempty = obj.showempty;
 						console.log("Run runJsCodeForEvent-' . $htmlname . ' from selectCompaniesForNewContact id="+id+" method="+method+" showempty="+showempty+" url="+url+" htmlname="+htmlname);
+						// Token required: with MAIN_SECURITY_CSRF_WITH_TOKEN >= 3 (the default), a GET with an "action" parameter is refused without it.
+						// currentToken() and not newToken() because the called pages set NOTOKENRENEWAL (same as ajax_combobox()).
 						$.getJSON(url,
 							{
 								action: method,
+								token: \'' . currentToken() . '\',
 								id: id,
-								htmlname: htmlname
+								htmlname: htmlname,
+								token: "' . currentToken() . '"
 							},
 							function(response) {
 								if (response != null)
@@ -1187,20 +1193,20 @@ class FormCompany extends Form
 	 *  @param	Contact|Client|null	$prospectstatic Prospect object
 	 *  @param  int					$statusprospect	status of prospect
 	 *  @param  int					$idprospect     id of prospect
-	 *  @param  'html'|'js'			$mode      		select whether to activate the HTML part or JS
+	 *  @param  'html'|'htmlnojs'|'js'	$mode      	'html'=Select with its combo, 'htmlnojs'=Select only (for lists, combo is enabled for all selects by mode 'js'), 'js'=JS code to call once after all the selects
 	 *  @return	void
 	 */
 	public function selectProspectStatus($htmlname, $prospectstatic, $statusprospect, $idprospect, $mode = "html")
 	{
 		global $user, $langs;
 
-		if ($mode === "html") {
+		if ($mode === "html" || $mode === "htmlnojs") {
 			$actioncode = empty($prospectstatic->cacheprospectstatus[$statusprospect]) ? '' : $prospectstatic->cacheprospectstatus[$statusprospect]['code'];
 			$actionpicto = empty($prospectstatic->cacheprospectstatus[$statusprospect]['picto']) ? '' : $prospectstatic->cacheprospectstatus[$statusprospect]['picto'];
 
 			//print $prospectstatic->LibProspCommStatut($statusprospect, 2, $prospectstatic->cacheprospectstatus[$statusprospect]['label'], $prospectstatic->cacheprospectstatus[$statusprospect]['picto']);
 			print img_action('', $actioncode, $actionpicto, 'class="inline-block valignmiddle paddingright pictoprospectstatus"');
-			print '<select class="flat selectprospectstatus maxwidth150" id="'. $htmlname.$idprospect .'" data-socid="'.$idprospect.'" name="' . $htmlname .'"';
+			print '<select class="flat selectprospectstatus'.($mode === "htmlnojs" ? ' selectprospectstatusnojs' : '').' maxwidth150" id="'. $htmlname.$idprospect .'" data-socid="'.$idprospect.'" name="' . $htmlname .'"';
 			if (!$user->hasRight('societe', 'creer')) {
 				print ' disabled';
 			}
@@ -1219,8 +1225,12 @@ class FormCompany extends Form
 				print '</option>';
 			}
 			print '</select>';
-			print ajax_combobox($htmlname.$idprospect);
+			if ($mode === "html") {
+				print ajax_combobox($htmlname.$idprospect);
+			}
 		} elseif ($mode === "js") {
+			// Convert into combo, with one script instead of one per select (slow on long lists), the selects output with mode 'htmlnojs'
+			print ajax_combobox('.selectprospectstatusnojs');
 			print '<script>
 				jQuery(document).ready(function() {
 					$(".selectprospectstatus").on("change", function() {
