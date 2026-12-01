@@ -1197,16 +1197,13 @@ class nusoap_xmlschema extends nusoap_base  {
 	    	// Set the options for parsing the XML data.
 	    	xml_parser_set_option($this->parser, XML_OPTION_CASE_FOLDING, 0);
 
-	    	// Set the object for the parser.
-	    	xml_set_object($this->parser, $this);
-
-	    	// Set the element handlers for the parser.
+	    	// Callables: string handlers and xml_set_object() are deprecated since PHP 8.4
 			if($type == "schema"){
-		    	xml_set_element_handler($this->parser, 'schemaStartElement','schemaEndElement');
-		    	xml_set_character_data_handler($this->parser,'schemaCharacterData');
+		    	xml_set_element_handler($this->parser, array($this, 'schemaStartElement'),array($this, 'schemaEndElement'));
+		    	xml_set_character_data_handler($this->parser,array($this, 'schemaCharacterData'));
 			} elseif($type == "xml"){
-				xml_set_element_handler($this->parser, 'xmlStartElement','xmlEndElement');
-		    	xml_set_character_data_handler($this->parser,'xmlCharacterData');
+				xml_set_element_handler($this->parser, array($this, 'xmlStartElement'),array($this, 'xmlEndElement'));
+		    	xml_set_character_data_handler($this->parser,array($this, 'xmlCharacterData'));
 			}
 
 		    // Parse the XML file.
@@ -4837,11 +4834,9 @@ class wsdl extends nusoap_base {
         // Set the options for parsing the XML data.
         // xml_parser_set_option($parser, XML_OPTION_SKIP_WHITE, 1);
         xml_parser_set_option($this->parser, XML_OPTION_CASE_FOLDING, 0);
-        // Set the object for the parser.
-        xml_set_object($this->parser, $this);
-        // Set the element handlers for the parser.
-        xml_set_element_handler($this->parser, 'start_element', 'end_element');
-        xml_set_character_data_handler($this->parser, 'character_data');
+        // Callables: string handlers and xml_set_object() are deprecated since PHP 8.4
+        xml_set_element_handler($this->parser, array($this, 'start_element'), array($this, 'end_element'));
+        xml_set_character_data_handler($this->parser, array($this, 'character_data'));
         // Parse the XML file.
         if (!xml_parse($this->parser, $wsdl_string, true)) {
             // Display an error message.
@@ -6613,11 +6608,9 @@ class nusoap_parser extends nusoap_base {
 			//xml_parser_set_option($parser, XML_OPTION_SKIP_WHITE, 1);
 			xml_parser_set_option($this->parser, XML_OPTION_CASE_FOLDING, 0);
 			xml_parser_set_option($this->parser, XML_OPTION_TARGET_ENCODING, $this->xml_encoding);
-			// Set the object for the parser.
-			xml_set_object($this->parser, $this);
-			// Set the element handlers for the parser.
-			xml_set_element_handler($this->parser, 'start_element','end_element');
-			xml_set_character_data_handler($this->parser,'character_data');
+			// Callables: string handlers and xml_set_object() are deprecated since PHP 8.4
+			xml_set_element_handler($this->parser, array($this, 'start_element'),array($this, 'end_element'));
+			xml_set_character_data_handler($this->parser,array($this, 'character_data'));
 
 			// Parse the XML file.
 			if(!xml_parse($this->parser,$xml,true)){

@@ -96,10 +96,9 @@ class nusoap_parser extends nusoap_base {
 			xml_parser_set_option($this->parser, XML_OPTION_CASE_FOLDING, 0);
 			xml_parser_set_option($this->parser, XML_OPTION_TARGET_ENCODING, $this->xml_encoding);
 			// Set the object for the parser.
-			xml_set_object($this->parser, $this);
 			// Set the element handlers for the parser.
-			xml_set_element_handler($this->parser, 'start_element','end_element');
-			xml_set_character_data_handler($this->parser,'character_data');
+			xml_set_element_handler($this->parser, array($this, 'start_element'),array($this, 'end_element'));
+			xml_set_character_data_handler($this->parser,array($this, 'character_data'));
 
 			// Parse the XML file.
 			if(!xml_parse($this->parser,$xml,true)){
