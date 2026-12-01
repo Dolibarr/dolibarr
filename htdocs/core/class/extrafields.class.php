@@ -749,7 +749,7 @@ class ExtraFields
 	 */
 	public function update($attrname, $label, $type, $length, $elementtype, $unique = 0, $required = 0, $pos = 0, $param = array(), $alwayseditable = 0, $perms = '', $list = '', $help = '', $default = '', $computed = '', $entity = '', $langfile = '', $enabled = '1', $totalizable = 0, $printable = 0, $moreparams = array(), $aiprompt = "", $emptyonclone = 0, $showintooltip = 0, $personal_data = 0)
 	{
-		global $action, $hookmanager;
+		global $action, $conf, $hookmanager;
 
 		$result = 0;
 
@@ -848,26 +848,43 @@ class ExtraFields
 				$result = $this->db->DDLUpdateField($this->db->prefix().$table, $attrname, $field_desc);
 			}
 			if ($result > 0 || $type == 'separate') {
+				// Get the current unique flag before update_label() rewrites the record
+				$oldunique = 0;
+				$sql = "SELECT fieldunique FROM ".$this->db->prefix()."extrafields";
+				$sql .= " WHERE name = '".$this->db->escape($attrname)."'";
+				$sql .= " AND entity IN (0, ".($entity === '' ? ((int) $conf->entity) : ((int) $entity)).")";
+				$sql .= " AND elementtype = '".$this->db->escape($elementtype)."'";
+				$resql = $this->db->query($sql);
+				if ($resql) {
+					$obj = $this->db->fetch_object($resql);
+					if ($obj) {
+						$oldunique = (int) $obj->fieldunique;
+					}
+					$this->db->free($resql);
+				}
+
 				if ($label) {
 					dol_syslog(get_class($this).'::update_label', LOG_DEBUG);
 					$result = $this->update_label($attrname, $label, $type, $length, $elementtype, $unique, $required, $pos, $param, $alwayseditable, $perms, $list, $help, $default, $computed, $entity, $langfile, $enabled, $totalizable, $printable, $moreparams, $aiprompt, $emptyonclone, $showintooltip, $personal_data);
 				}
 				if ($result > 0) {
-					// Add or remove the unique index
+					// Add or remove the unique index, only when the unique flag changes (otherwise the ALTER fails: duplicate key name or index not found)
 					$sql = '';
-					if ($unique) {
+					if ($unique && !$oldunique) {
 						dol_syslog(get_class($this).'::update_unique', LOG_DEBUG);
 						$sql = "ALTER TABLE ".$this->db->prefix().$table." ADD UNIQUE INDEX uk_".$table."_".$this->db->sanitize($attrname)." (".$this->db->sanitize($attrname).")";
-					} else {
+					} elseif (!$unique && $oldunique) {
 						dol_syslog(get_class($this).'::update_common', LOG_DEBUG);
 						$sql = "ALTER TABLE ".$this->db->prefix().$table." DROP INDEX uk_".$table."_".$this->db->sanitize($attrname);
 					}
-					dol_syslog(get_class($this).'::update', LOG_DEBUG);
-					$resql = $this->db->query($sql, 1, 'dml');
-					/*if ($resql < 0) {
-					 $this->error = $this->db->lasterror();
-					 return -1;
-					 }*/
+					if ($sql) {
+						dol_syslog(get_class($this).'::update', LOG_DEBUG);
+						$resql = $this->db->query($sql, 1, 'dml');
+						/*if ($resql < 0) {
+						 $this->error = $this->db->lasterror();
+						 return -1;
+						 }*/
+					}
 					return 1;
 				} else {
 					$this->error = $this->db->lasterror();
@@ -1657,7 +1674,9 @@ class ExtraFields
 						}
 					}
 					if (count($InfoFieldList) > 3 && !empty($InfoFieldList[3])) {
-						list($parentName, $parentField) = explode('|', $InfoFieldList[3]);
+						$tmparray = explode('|', $InfoFieldList[3]);
+						$parentName = $tmparray[0];
+						$parentField = $tmparray[1];
 						if (!empty($InfoFieldList[4]) && strpos($InfoFieldList[4], 'extra.') !== false) {
 							$keyList .= ', main.'.$parentField;
 						} else {
@@ -1714,7 +1733,7 @@ class ExtraFields
 								// In filters of list views, we do not want $ID$ replaced by 0. So we remove the '=' condition.
 								// Do nothing if condition is using 'IN' keyword
 
-								// Replace 'column = $ID$' by an always true test, the parent object is unknown in a list
+								// Replace 'column = $ID$' by an always true test, the parent object is unknown in a list. Written '1:=:1' because a '1 = 1' is rejected by forgeSQLFromUniversalSearchCriteria()
 								$word = '#\b([a-zA-Z0-9-\.-_]+)\b *= *\$ID\$#';
 								$InfoFieldList[4] = preg_replace($word, '1:=:1', $InfoFieldList[4]);
 								// Replace '$ID$ = column' by an always true test
@@ -2007,7 +2026,9 @@ class ExtraFields
 						}
 					}
 					if (count($InfoFieldList) > 3 && !empty($InfoFieldList[3])) {
-						list($parentName, $parentField) = explode('|', $InfoFieldList[3]);
+						$tmparray = explode('|', $InfoFieldList[3]);
+						$parentName = $tmparray[0];
+						$parentField = $tmparray[1];
 						if (!empty($InfoFieldList[4]) && strpos($InfoFieldList[4], 'extra.') !== false) {
 							$keyList .= ', main.'.$parentField;
 						} else {
@@ -2065,6 +2086,9 @@ class ExtraFields
 								// Replace '$ID$ = column' by "word"
 								$word = '#\$ID\$ *= *\b([a-zA-Z0-9-\.-_]+)\b#';
 								$InfoFieldList[4] = preg_replace($word, '$1', $InfoFieldList[4]);
+								// Same with the Universal Search Filter syntax, '(column:=:$ID$)'
+								$word = '#\b([a-zA-Z0-9-\.-_]+)\b *: *[<>!=]?= *: *\$ID\$#';
+								$InfoFieldList[4] = preg_replace($word, '1:=:1', $InfoFieldList[4]);
 							} else {
 								$InfoFieldList[4] = str_replace('$ID$', '0', $InfoFieldList[4]);
 							}
@@ -2735,6 +2759,8 @@ class ExtraFields
 					dol_syslog('Error bad setup of extrafield', LOG_WARNING);
 					return 'Error bad setup of extrafield';
 				}
+			} else {
+				$value = '';	// No linked object (id 0 or empty), so we show nothing instead of the raw id
 			}
 		} elseif ($type == 'point') {
 			if (!empty($value)) {
@@ -3375,7 +3401,7 @@ class ExtraFields
 			return empty($v);
 		}
 		if ($type == 'link') {
-			return ($v == '-1');
+			return in_array((string) $v, array('-1', '0'), true);
 		}
 		if ($type == 'sellist') {
 			return ($v == '0');
