@@ -38,13 +38,19 @@ and uses `skill-doli-code-review` for the code review.
    are then refused by the CI): `gh api repos/Dolibarr/dolibarr/actions/variables/DEVELOP_FEATURE_FREEZE --jq .value`
 2. List the open PRs targeting this branch, most recent first, draft PRs excluded. By default, PRs
    with the label `PR defered - Not priority` are excluded too (include them only if the user asks).
+   PRs with the label `PR to fix - Conflict or CI error to solve` that are in conflict (`mergeable`
+   is `CONFLICTING`) are excluded too: the author already has to solve the conflict.
    During a feature freeze of `develop`, PRs with the label `PR postponed` are excluded too:
 
    ```bash
    gh pr list -R Dolibarr/dolibarr --base BRANCH --state open --limit 200 \
-     --json number,title,author,url,isDraft,createdAt,labels \
-     --jq '[.[] | select(.isDraft | not) | select([.labels[].name] | index("PR defered - Not priority") | not)] | sort_by(.createdAt) | reverse | .[] | "#\(.number) \(.author.login) - \(.title) \(.url)"'
+     --json number,title,author,url,isDraft,createdAt,labels,mergeable \
+     --jq '[.[] | select(.isDraft | not) | select([.labels[].name] | index("PR defered - Not priority") | not) | select(([.labels[].name] | index("PR to fix - Conflict or CI error to solve")) and .mergeable == "CONFLICTING" | not)] | sort_by(.createdAt) | reverse | .[] | "#\(.number) \(.author.login) - \(.title) \(.url)"'
    ```
+
+   The `mergeable` value returned by the list can be `UNKNOWN` (not computed yet by GitHub): when
+   taking such a PR at step 3, check `mergeable` again with `gh pr view` and skip the PR if it has the
+   label and is `CONFLICTING`.
 
    (during a feature freeze, add `| select([.labels[].name] | index("PR postponed") | not)` to the filter)
 
