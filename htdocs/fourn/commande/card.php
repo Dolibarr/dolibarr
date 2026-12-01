@@ -74,7 +74,6 @@ if (isModEnabled('project')) {
 	require_once DOL_DOCUMENT_ROOT.'/projet/class/project.class.php';
 	require_once DOL_DOCUMENT_ROOT.'/core/class/html.formprojet.class.php';
 }
-require_once NUSOAP_PATH.'/nusoap.php'; // Include SOAP
 
 if (isModEnabled('variants')) {
 	require_once DOL_DOCUMENT_ROOT.'/variants/class/ProductCombination.class.php';
@@ -964,7 +963,10 @@ if (empty($reshook)) {
 			exit();
 		} else {
 			$db->rollback();
-			setEventMessages($object->error, $object->errors, 'errors');
+			// A failed form check has already shown its own message and left $object->error empty
+			if (!empty($object->error) || !empty($object->errors)) {
+				setEventMessages($object->error, $object->errors, 'errors');
+			}
 		}
 
 		$action = '';
@@ -3139,7 +3141,7 @@ if ($action == 'create') {
 				// Modify
 				if ($object->status == CommandeFournisseur::STATUS_VALIDATED) {
 					if ($usercanorder) {
-						print '<a class="butAction" href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&action=reopen&token='.newToken().'">'.$langs->trans("Modify").'</a>';
+						print dolGetButtonAction($langs->trans("Modify"), '', 'edit', $_SERVER["PHP_SELF"].'?id='.$object->id.'&action=reopen&token='.newToken());
 					}
 				}
 
@@ -3308,7 +3310,7 @@ if ($action == 'create') {
 				// Delete
 				if (!empty($usercandelete)) {
 					if ($hasreception) {
-						print '<a class="butActionRefused classfortooltip" href="#" title="'.$langs->trans("ReceptionExist").'">'.$langs->trans("Delete").'</a>';
+						print dolGetButtonAction($langs->trans("ReceptionExist"), $langs->trans("Delete"), 'delete', '', '', -1);
 					} else {
 						print dolGetButtonAction($langs->trans("Delete"), $langs->trans("Delete"), 'delete', $_SERVER["PHP_SELF"].'?id='.$object->id.'&action=delete&token='.newToken(), '', true, array('attr' => array('class' => 'reposition')))."\n";
 					}

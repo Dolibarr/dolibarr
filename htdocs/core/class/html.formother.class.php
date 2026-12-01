@@ -1053,7 +1053,9 @@ class FormOther
 		imagefill($image, 0, 0, $couleur); // Fill the image
 		// Create the colr and store it in a variable to maintain it
 		imagepng($image, $file); // Returns an image in PNG format
-		imagedestroy($image);
+		if (PHP_VERSION_ID < 80000) {
+			imagedestroy($image);	// No effect since PHP 8.0, deprecated since PHP 8.5 @phan-suppress-current-line PhanDeprecatedFunctionInternal
+		}
 	}
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
@@ -1404,7 +1406,9 @@ class FormOther
 	    				jQuery.ajax({
 	    					url: \''.DOL_URL_ROOT.'/core/ajax/box.php?boxorder=\'+boxorder+\'&boxid=\'+boxid+\'&zone='.$areacode.'&userid='.$user->id.'\'
 	    		        }).done(function() {
-	        				window.location.search=\'mainmenu='.GETPOST("mainmenu", "aZ09").'&leftmenu='.GETPOST('leftmenu', "aZ09").'\';
+							/* Keep the scroll position after reload */
+							var page_y = Math.round(jQuery(dolGetMainScrollElement()).scrollTop());
+	        				window.location.search=\'mainmenu='.GETPOST("mainmenu", "aZ09").'&leftmenu='.GETPOST('leftmenu', "aZ09").'\' + (page_y > 0 ? \'&page_y=\' + page_y : \'\');
 						});
 	                }
 	        	});';
