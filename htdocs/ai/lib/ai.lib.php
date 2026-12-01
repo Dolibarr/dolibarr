@@ -3080,7 +3080,7 @@ function aiHistoryObjects(array $turns, Translate $langs, array $tools): array
  */
 function aiQueryFieldObjects(string $query, Translate $langs, array $tools): array
 {
-	$vocabularies = array_filter(getAiToolsVocabulary($tools), static function (array $vocabulary): bool {
+	$vocabularies = array_filter(getAiToolsVocabulary($tools), /** @param array<string,mixed> $vocabulary */ static function (array $vocabulary): bool {
 		return !empty($vocabulary['fields']);
 	});
 	if (empty($vocabularies)) {
