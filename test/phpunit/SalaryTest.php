@@ -26,6 +26,24 @@
 global $conf,$user,$langs,$db,$mysoc;
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/salaries/class/salary.class.php';
+// Restler unregisters existing loaders; keep PHPUnit's Composer loader available.
+call_user_func(
+	/** @return void */
+	static function () {
+		$autoloaders = spl_autoload_functions();
+		try {
+			require_once DOL_DOCUMENT_ROOT.'/api/class/api.class.php';
+			require_once DOL_DOCUMENT_ROOT.'/api/class/api_access.class.php';
+			require_once DOL_DOCUMENT_ROOT.'/salaries/class/api_salaries.class.php';
+		} finally {
+			foreach (array_reverse($autoloaders) as $autoloader) {
+				if (!in_array($autoloader, spl_autoload_functions(), true)) {
+					spl_autoload_register($autoloader, true, true);
+				}
+			}
+		}
+	}
+);
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -185,5 +203,46 @@ class SalaryTest extends CommonClassTest
 		$this->assertGreaterThan(0, $result, $localobject->errorsToString());
 		print __METHOD__." id=".$id." result=".$result."\n";
 		return $result;
+	}
+
+	/**
+	 * The API refuses a salary without period dates with a 400 (like the card does), not a database error
+	 *
+	 * @return void
+	 */
+	public function testSalaryApiPostRequiresPeriodDates()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$previousApiUser = DolibarrApiAccess::$user;
+		DolibarrApiAccess::$user = $user;
+		try {
+			$api = new Salaries();
+			$request = array('fk_user' => $user->id, 'label' => 'PHPUnit API salary', 'amount' => '1000', 'datesp' => '2026-11-01', 'dateep' => '2026-11-30');
+
+			foreach (array('datesp', 'dateep') as $missing) {
+				$incomplete = $request;
+				unset($incomplete[$missing]);
+				try {
+					$api->post($incomplete);
+					$this->fail('A salary without '.$missing.' must be refused');
+				} catch (\Luracast\Restler\RestException $e) {
+					$this->assertSame(400, $e->getCode(), 'Missing '.$missing.' must give a 400: '.$e->getMessage());
+					$this->assertStringContainsString($missing, $e->getMessage());
+				}
+			}
+
+			$id = $api->post($request);
+			$this->assertGreaterThan(0, $id, 'A complete request must create the salary');
+			$salary = new Salary($db);
+			$this->assertGreaterThan(0, $salary->fetch($id));
+			$this->assertGreaterThan(0, $salary->delete($user), $salary->errorsToString());
+		} finally {
+			DolibarrApiAccess::$user = $previousApiUser;
+		}
 	}
 }
