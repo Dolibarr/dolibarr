@@ -1,5 +1,32 @@
 # test/hurl/api/productlots/10_productlots.hurl
-#
+
+# ---------------------------------------------------------------- MODULE-ENABLED GAUGE (fail fast, readable)
+# Modeled on the holiday-module gauge (OBSERVED 2026-12-01 in that
+#   suite: with the module switched off the whole list 403'd bare —
+#   51 misleading 403s, no explanation; that gauge fails FIRST with a
+#   clear assertion instead). Here the failing symptom is subtler:
+#   with productbatch disabled OR with no lots on the instance, the
+#   first capture request answers 200 with an EMPTY array and the
+#   jsonpath capture fails as "query didn't return any result" —
+#   two different causes, one terse error message. This gauge
+#   separates the two: GET setup/modules lists the module folders
+#   present on the running instance as a flat map "<module>":
+#   "<module>". With the productbatch module DISABLED the key
+#   "productbatch" is ABSENT from the map (the holiday gauge's
+#   negative-control pattern, OBSERVED 2026-12-01: .holiday -> null
+#   when the module is disabled). With the module ENABLED the key is
+#   EXPECTED to appear — this gauge then passes and a STILL-empty
+#   list means MISSING FIXTURE, not a disabled module.
+# PIN HISTORY: (i) modeled on the holiday negative control
+#   (OBSERVED 2026-12-01: key absent when module disabled); (ii) the
+#   productbatch flip (enabled -> key present) to be OBSERVED at the
+#   next run before this gauge is upgraded from MODELED to OBSERVED.
+# Change this assert deliberately, never accidentally.
+GET http://{{hostnport}}/api/index.php/setup/modules
+HTTP 200
+[Asserts]
+jsonpath "$.productbatch" == "productbatch"
+
 # PLACEMENT NOTE: this file lives at api/productlots/10_productlots.hurl
 # (run.sh's auth-required batch only executes files matching the glob
 # */10*.hurl). Directory is the ENDPOINT name "productlots", not the
