@@ -1551,7 +1551,7 @@ export function initAiAssistant(container) {
                 const pin = document.createElement('button');
                 pin.type = 'button';
                 pin.className = 'ctx-pin';
-                pin.title = t('AIContextPinOff');
+                pin.title = t('AIContextPinOff') + ' ' + pinTokensLabel(div);
                 pin.innerHTML = '<span class="fas fa-thumbtack"></span>';
                 pin.onclick = (ev) => {
                     ev.stopPropagation();
@@ -2819,11 +2819,17 @@ export function initAiAssistant(container) {
                 // Two glyphs: a planted blue pin (travels with the next question)
                 // or a grey pin struck through (does not) - see .ctx-pin-off in CSS.
                 pin.classList.toggle('ctx-pin-off', !on);
-                pin.title = on ? t('AIContextPinOn') : t('AIContextPinOff');
+                pin.title = (on ? t('AIContextPinOn') : t('AIContextPinOff')) + ' ' + pinTokensLabel(m);
             }
         });
         updateContextBar();
         saveChatHistory();
+    }
+
+    // Rough token weight of one message (chars/4, same estimate as the context bar).
+    function pinTokensLabel(m) {
+        const tokens = Math.round((m.dataset.aiRaw || '').length / 4);
+        return t('AIContextPinTokens').replace('%s', String(tokens));
     }
 
     // Persist the explicit pin so it survives a reopen (the window itself is

@@ -1463,7 +1463,12 @@ function sanitizeVal($out = '', $check = 'alphanohtml', $filter = null, $options
 			break;
 		case 'san_alpha':
 			dol_syslog("Use of parameter value 'san_alpha' in GETPOST is deprecated. Use 'alphanohtml', 'aZ09comma', ...", LOG_WARNING);
-			$out = filter_var($out, FILTER_SANITIZE_STRING);
+			if (PHP_VERSION_ID < 80100) {
+				$out = filter_var($out, FILTER_SANITIZE_STRING);	// @phan-suppress-current-line PhanDeprecatedGlobalConstant
+			} else {
+				// Replacement of the deprecated FILTER_SANITIZE_STRING: remove tags and remaining '<', encode quotes
+				$out = str_replace(array('<', "'", '"'), array('', '&#39;', '&#34;'), strip_tags((string) $out));
+			}
 			break;
 		case 'email':
 			$out = filter_var($out, FILTER_SANITIZE_EMAIL);
@@ -2321,12 +2326,36 @@ function dol_string_nospecial($str, $newstr = '_', $badcharstoreplace = '', $bad
  *                                 4 bytes are: byte 1 \xf0-\xf7, byte 2 = \x80-\xbf, byte 3 = \x80-\xbf, byte 4 = \x80-\xbf
  *	@param	string	$str            	String to clean
  *  @param	int		$removetabcrlf		Remove also CR-LF
+ *  @param	int<0,1>	$allnonascii	0=Keep UTF8 chars (default), 1=Remove also all chars that are not ASCII, after converting
+ *                                      them into their ASCII equivalent when there is one ("’" -> "'", "Œ" -> "OE", "€" -> "EUR"...).
+ *                                      Useful for fixed-width formats, where a multibyte char shifts the next fields.
  * 	@return string          			Cleaned string
  *
  * 	@see    		dol_sanitizeFilename(), dol_string_unaccent(), dol_string_nospecial()
  */
-function dol_string_nounprintableascii($str, $removetabcrlf = 1)
+function dol_string_nounprintableascii($str, $removetabcrlf = 1, $allnonascii = 0)
 {
+	if ($allnonascii) {
+		// Convert each non ASCII char into its ASCII equivalent, or remove it when there is none.
+		// Done char by char because iconv returns "?" for a char it can't convert ("°"), and it can't be distinguished from a real "?".
+		$chars = preg_split('//u', (string) $str, -1, PREG_SPLIT_NO_EMPTY);
+		if ($chars === false) {
+			// String is not valid UTF8: remove all non ASCII bytes
+			$str = preg_replace('/[\x80-\xFF]/', '', (string) $str);
+		} else {
+			$str = '';
+			foreach ($chars as $char) {
+				if (ord($char) > 0x7F) {
+					$char = function_exists('iconv') ? @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $char) : false;
+					if ($char === false || strpos($char, '?') !== false) {
+						$char = '';
+					}
+				}
+				$str .= $char;
+			}
+		}
+	}
+
 	if ($removetabcrlf) {
 		return preg_replace('/[\x00-\x1F\x7F]/u', '', $str); // /u operator makes UTF8 valid characters being ignored so are not included into the replace
 	} else {
@@ -7726,13 +7755,18 @@ function getCommonSubstitutionArray($outputlangs, $onlykey = 0, $exclude = null,
 					if (!empty($object->fk_project) && $object->fk_project > 0) {
 						$project_id = $object->fk_project;
 					} elseif (!empty($object->fk_projet) && $object->fk_projet > 0) {
-						$project_id = $object->fk_project;
+						$project_id = $object->fk_projet;
 					}
 					if ($project_id > 0) {
 						// path:class:method:id
 						$substitutionarray['__PROJECT_ID__@lazyload'] = '/projet/class/project.class.php:Project:fetchAndSetSubstitution:' . $project_id;
 						$substitutionarray['__PROJECT_REF__@lazyload'] = '/projet/class/project.class.php:Project:fetchAndSetSubstitution:' . $project_id;
 						$substitutionarray['__PROJECT_NAME__@lazyload'] = '/projet/class/project.class.php:Project:fetchAndSetSubstitution:' . $project_id;
+					} else {
+						// Object is not linked to a project: substitute with an empty value instead of leaving the keys in the text
+						$substitutionarray['__PROJECT_ID__'] = '';
+						$substitutionarray['__PROJECT_REF__'] = '';
+						$substitutionarray['__PROJECT_NAME__'] = '';
 					}
 				}
 			}
@@ -8106,7 +8140,7 @@ function getCommonSubstitutionArray($outputlangs, $onlykey = 0, $exclude = null,
 			if ($mysocuselocaltax1) {
 				$substitutionarray['__AMOUNT_TAX2_FORMATED__'] = $substitutionarray['__AMOUNT_TAX2_FORMATTED__'];
 			}
-			if ($mysoc->useLocalTax2) {
+			if ($mysocuselocaltax2) {
 				$substitutionarray['__AMOUNT_TAX3_FORMATED__'] = $substitutionarray['__AMOUNT_TAX3_FORMATTED__'];
 			}
 		}
@@ -8345,6 +8379,7 @@ function make_substitutions($text, $substitutionarray, $outputlangs = null, $con
 
 						// load class file and init object list in memory
 						if (!isset($memory_object_list[$class])) {
+							require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';	// For dol_is_file(), not loaded by master.inc.php (CLI scripts, cron jobs)
 							if (dol_is_file(DOL_DOCUMENT_ROOT . $path)) {
 								require_once DOL_DOCUMENT_ROOT . $path;
 								if (class_exists($class)) {
@@ -10695,7 +10730,7 @@ function isVisibleToUserType($type_user, &$menuentry, &$listofmodulesforexternal
  */
 function roundUpToNextMultiple($n, $x = 5)
 {
-	$result = (ceil($n) % $x === 0) ? ceil($n) : (round(($n + $x / 2) / $x) * $x);
+	$result = (((int) ceil($n)) % $x === 0) ? ceil($n) : (round(($n + $x / 2) / $x) * $x);
 	return (int) $result;
 }
 
@@ -12337,12 +12372,29 @@ function getObjectSocId($obj)
 function getListLimitFromScreenHeight()
 {
 	$default = 10;
+	/*
 	if (!empty($_SESSION['dol_screenheight']) && $_SESSION['dol_screenheight'] < 700) {
 		$default = 8;
 	} elseif (!empty($_SESSION['dol_screenheight']) && $_SESSION['dol_screenheight'] < 950) {
 		$default = 10;
 	} elseif (!empty($_SESSION['dol_screenheight']) && $_SESSION['dol_screenheight'] > 1130) {
 		$default = 15;
+	}
+	*/
+	$screenheight = empty($_SESSION['dol_screenheight']) ? 0 : (int) $_SESSION['dol_screenheight'];
+	if ($screenheight > 0) {
+		// Height of viewport, minus the area used by menu, title, buttons, filters and pagination, divided by the height of one line
+		$heightoverhead = 430;
+		$heightline = 37;
+		$nblines = (int) floor(($screenheight - $heightoverhead) / $heightline);
+		// Round down to the nearest allowed value, so the list still fits into the screen
+		$allowedvalues = array(5, 6, 8, 10, 12, 15, 20, 25);
+		$default = $allowedvalues[0];
+		foreach ($allowedvalues as $allowedvalue) {
+			if ($allowedvalue <= $nblines) {
+				$default = $allowedvalue;
+			}
+		}
 	}
 
 	return $default;

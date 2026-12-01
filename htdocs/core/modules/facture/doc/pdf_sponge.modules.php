@@ -1867,7 +1867,12 @@ class pdf_sponge extends ModelePDFFactures
 		$i = 0;
 		foreach ($object->lines as $line) {
 			if ($line->product_type != 9) {
-				$percent += $line->situation_percent;
+				if (getDolGlobalInt('INVOICE_USE_SITUATION') == 1) {
+					$percent += $line->situation_percent;
+				} else {
+					// situation_percent is the progress of this invoice only, the overall progress also needs the previous ones
+					$percent += (float) $line->getAllPrevProgress($object->id) + (float) $line->situation_percent;
+				}
 				$i++;
 			}
 		}
