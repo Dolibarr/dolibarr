@@ -1,6 +1,6 @@
 # AGENTS.md (English Version)
 
-AGENTS.md version: 2.0 (any modification of this file must increase this version number)
+AGENTS.md version: 2.2 (any modification of this file must increase this version number)
 
 ## Objective
 
@@ -244,6 +244,7 @@ Dolibarr requires a CSRF token and a session cookie. To access any authenticated
 ## Git Workflow
 
 - Never try to make commit or Pull request, except if it was explicitly requested. 
+- If a git network operation (fetch, pull, push) fails with SSH (e.g. `Permission denied (publickey)`), try with HTTPS using the `gh` credentials, without changing the remote, e.g. `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push https://github.com/Dolibarr/dolibarr.git BRANCH:BRANCH`
 - Branch strategy:
     - One branch per major version (bug fixes only)
     - `develop` branch for both fixes and new features
