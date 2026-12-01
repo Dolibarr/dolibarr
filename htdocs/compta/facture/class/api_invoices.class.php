@@ -1821,6 +1821,7 @@ class Invoices extends DolibarrApi
 
 	/**
 	 * Add payment line to a specific invoice with the remain to pay as amount.
+	 * The invoice must be validated and not paid. For a credit note, the payment is the refund of the remain to refund.
 	 *
 	 * @since	7.0.0	Initial implementation
 	 *
@@ -1869,34 +1870,42 @@ class Invoices extends DolibarrApi
 
 
 		$result = $this->invoice->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Invoice not found');
 		}
 
-		// Calculate amount to pay
-		$totalpaid = $this->invoice->getSommePaiement();
-		$totalcreditnotes = $this->invoice->getSumCreditNotesUsed();
-		$totaldeposits = $this->invoice->getSumDepositsUsed();
+		if ($this->invoice->status != Facture::STATUS_VALIDATED || !empty($this->invoice->paye)) {
+			throw new RestException(400, 'Invoice must be validated and unpaid');
+		}
 
-		$this->db->begin();
+		$paymentcode = (string) dol_getIdFromCode($this->db, (string) $paymentid, 'c_paiement', 'id', 'code', 1);
+		if (isModEnabled("bank") && $paymentcode == 'CHQ' && empty($chqemetteur)) {
+			throw new RestException(400, 'Emetteur is mandatory when payment code is '.$paymentcode);
+		}
+
+		// The amount to pay is the remain to pay, in the main currency and in the currency of the invoice
+		$resteapayer = (float) price2num($this->invoice->getRemainToPay(0), 'MT');
+		$multicurrency_resteapayer = (float) price2num($this->invoice->getRemainToPay(1), 'MT');
 
 		$amounts = array();
 		$multicurrency_amounts = array();
 
-		// Clean parameters amount if payment is for a credit note
 		if ($this->invoice->type == Facture::TYPE_CREDIT_NOTE) {
-			$resteapayer = price2num($this->invoice->total_ttc + $totalpaid - $totalcreditnotes - $totaldeposits, 'MT');
-			$amounts[$id] = (float) price2num(-1 * abs((float) $resteapayer), 'MT');
-			// Multicurrency
-			$newvalue = price2num($this->invoice->multicurrency_total_ttc, 'MT');
-			$multicurrency_amounts[$id] = (float) price2num(-1 * (float) $newvalue, 'MT');
+			// Refund of a credit note: total_ttc and the refunds already done are negative, so the remain to refund is negative
+			if ($resteapayer >= 0) {
+				throw new RestException(400, 'Nothing remains to refund on this credit note');
+			}
+			$amounts[$id] = (float) price2num(-1 * abs($resteapayer), 'MT');
+			$multicurrency_amounts[$id] = (float) price2num(-1 * abs($multicurrency_resteapayer), 'MT');
 		} else {
-			$resteapayer = price2num($this->invoice->total_ttc - $totalpaid - $totalcreditnotes - $totaldeposits, 'MT');
-			$amounts[$id] = (float) $resteapayer;
-			// Multicurrency
-			$newvalue = price2num($this->invoice->multicurrency_total_ttc, 'MT');
-			$multicurrency_amounts[$id] = (float) $newvalue;
+			if ($resteapayer <= 0) {
+				throw new RestException(400, 'Nothing remains to pay on this invoice');
+			}
+			$amounts[$id] = $resteapayer;
+			$multicurrency_amounts[$id] = $multicurrency_resteapayer;
 		}
+
+		$this->db->begin();
 
 		// Creation of payment line
 		$paymentobj = new Paiement($this->db);
@@ -1908,7 +1917,7 @@ class Invoices extends DolibarrApi
 		$paymentobj->amounts      = $amounts; // Array with all payments dispatching with invoice id
 		$paymentobj->multicurrency_amounts = $multicurrency_amounts; // Array with all payments dispatching
 		$paymentobj->paiementid = $paymentid;
-		$paymentobj->paiementcode = (string) dol_getIdFromCode($this->db, (string) $paymentid, 'c_paiement', 'id', 'code', 1);
+		$paymentobj->paiementcode = $paymentcode;
 		$paymentobj->num_payment = $num_payment;
 		$paymentobj->note_private = $comment;
 
@@ -1920,10 +1929,6 @@ class Invoices extends DolibarrApi
 
 		if (isModEnabled("bank")) {
 			$label = '(CustomerInvoicePayment)';
-
-			if ($paymentobj->paiementcode == 'CHQ' && empty($chqemetteur)) {
-				throw new RestException(400, 'Emetteur is mandatory when payment code is '.$paymentobj->paiementcode);
-			}
 			if ($this->invoice->type == Facture::TYPE_CREDIT_NOTE) {
 				$label = '(CustomerInvoicePaymentBack)'; // Refund of a credit note
 			}
