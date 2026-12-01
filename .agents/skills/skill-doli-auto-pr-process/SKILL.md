@@ -265,8 +265,14 @@ Propose the choice **r)** only in one of these cases (runs of the head commit:
 3. Apply the fix and check it locally on the modified files:
    - `php -l FILE`
    - phpstan: `phpstan analyse --allow-older --no-progress -a dev/build/phpstan/bootstrap_action.php FILES`
-   - phan only if the error came from phan:
-     `phan -k .phan/config.php -B dev/tools/phan/baseline.txt --quick --minimum-target-php-version 7.2 FILES`
+   - phan only if the error came from phan. Always restrict the analysis with `-I` (comma-separated
+     list): files given as plain arguments are added to the project and the whole code base is analyzed,
+     which takes too much memory and time.
+     `phan -k .phan/config.php -B dev/tools/phan/baseline.txt --quick --no-progress-bar --minimum-target-php-version 7.2 -I FILE1,FILE2`
+     In this mode, phan can report issues the CI does not report. Run the same command on the base
+     branch version of the files (`git stash`, `git checkout origin/BRANCH -- FILES`, run phan,
+     `git checkout HEAD -- FILES`, `git stash pop`) and only fix the issues that are not also reported
+     on the base branch.
 4. Show the diff (`git diff`) and the commit message to the user and wait for approval. Commit
    message format: `QUAL Fix phpstan error` / `FIX ...` (short title, then the AI agent line, e.g.
    `Co-Authored-By: ...`).
