@@ -2879,7 +2879,7 @@ function cleanToolSchemaForLLM(array $tools, bool $isLargeSchema = false)
  * Return a turn of the AI assistant history as sent to the model
  *
  * @param	string	$text	Text of the turn as stored, "[api_x_create result] {...}" for the result of a tool
- * @return	string
+ * @return	string	The text of the turn as sent to the model
  */
 function aiHistoryTurnForModel(string $text): string
 {
