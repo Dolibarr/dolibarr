@@ -99,7 +99,9 @@ class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 
 		// -n: the router only uses core functions, and skipping the ini files makes the server start and
 		// answer within milliseconds instead of loading every extension the host has enabled.
-		$command = 'CHECKVATGR_DIR='.escapeshellarg(self::$dir).' '
+		// exec: proc_open runs a string command through /bin/sh, and exec replaces that shell with php so
+		// proc_terminate() in tearDownAfterClass signals the server itself rather than a wrapper.
+		$command = 'CHECKVATGR_DIR='.escapeshellarg(self::$dir).' exec '
 			.escapeshellarg(PHP_BINARY).' -n -S 127.0.0.1:'.self::$port.' '
 			.escapeshellarg(dirname(__FILE__).'/fixtures/checkvatgr-router.php');
 		$descriptors = array(
@@ -135,6 +137,19 @@ class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 		if (is_resource(self::$server)) {
 			proc_terminate(self::$server);
 			proc_close(self::$server);
+			// A server that outlives the test holds the port and the next run talks to it instead of its
+			// own fixture, which fails in a way that points at the code under test.
+			$deadline = microtime(true) + 5;
+			while (microtime(true) < $deadline) {
+				list($open) = self::quietCall(static function () {
+					return fsockopen('127.0.0.1', self::$port, $errno, $errstr, 0.1);
+				});
+				if (!is_resource($open)) {
+					break;
+				}
+				fclose($open);
+				usleep(50000);
+			}
 		}
 		foreach (array('wsdl.xml', 'request.xml', 'server.log') as $file) {
 			if (file_exists(self::$dir.'/'.$file)) {
