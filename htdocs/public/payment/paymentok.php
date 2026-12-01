@@ -452,7 +452,7 @@ if (isModEnabled('stripe') && $paymentmethod === 'stripe') {
 	}
 
 	// Check on payment platform that the payment has been really validated
-	if (!$error && $TRANSACTIONID) {
+	if ($TRANSACTIONID) {
 		// Stripe payment verification via Stripe API
 		try {
 			include_once DOL_DOCUMENT_ROOT.'/stripe/class/stripe.class.php';
@@ -1112,7 +1112,8 @@ if ($ispaymentok) {
 		/** @var Facture $object */
 		$result = $object->fetch((int) $tmptag['INV']);
 		if ($result) {
-			$FinalPaymentAmt = $_SESSION["FinalPaymentAmt"];
+			// $FinalPaymentAmt is the amount already verified against the payment platform (recorded into llx_onlinepayment_session for Stripe).
+			// We must not reload it from the PHP session, that can be poisoned with a second payment request.
 
 			$paymentTypeId = 0;
 			if ($paymentmethod === 'paybox') {
@@ -1258,7 +1259,8 @@ if ($ispaymentok) {
 		if ($result) {
 			dol_syslog("We have loaded the order id=".$object->id." to use to create the invoice", LOG_DEBUG, 0, '_payment');
 
-			$FinalPaymentAmt = $_SESSION["FinalPaymentAmt"];
+			// $FinalPaymentAmt is the amount already verified against the payment platform (recorded into llx_onlinepayment_session for Stripe).
+			// We must not reload it from the PHP session, that can be poisoned with a second payment request.
 
 			$paymentTypeId = 0;
 			if ($paymentmethod == 'paybox') {
@@ -1791,7 +1793,8 @@ if ($ispaymentok) {
 		$object = new Facture($db);
 		$result = $object->fetch((int) $ref);  // @phan-suppress-current-line PhanPluginSuspiciousParamPosition
 		if ($result) {
-			$FinalPaymentAmt = $_SESSION["FinalPaymentAmt"];
+			// $FinalPaymentAmt is the amount already verified against the payment platform (recorded into llx_onlinepayment_session for Stripe).
+			// We must not reload it from the PHP session, that can be poisoned with a second payment request.
 
 			$paymentTypeId = 0;
 			if ($paymentmethod == 'paybox') {
@@ -2009,7 +2012,8 @@ if ($ispaymentok) {
 		$object = new Contrat($db);
 		$result = $object->fetch((int) $tmptag['CON']);
 		if ($result) {
-			$FinalPaymentAmt = $_SESSION["FinalPaymentAmt"];
+			// $FinalPaymentAmt is the amount already verified against the payment platform (recorded into llx_onlinepayment_session for Stripe).
+			// We must not reload it from the PHP session, that can be poisoned with a second payment request.
 
 			$paymentTypeId = 0;
 			if ($paymentmethod == 'paybox') {
@@ -2213,7 +2217,7 @@ if (empty($doactionsthenredirect)) {
 		print img_picto('', 'tick', 'class="green fa-2x"');
 		print '</center>';
 
-		if ($ispostactionok > 0) {
+		if ($ispostactionok >= 0) {	// 0 = no post action to do (ie payment of a free amount), 1 = post actions done
 			// Show a custom message
 			$key = 'ONLINE_PAYMENT_MESSAGE_OK';
 			if (getDolGlobalString($key)) {

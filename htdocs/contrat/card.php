@@ -344,7 +344,7 @@ if (empty($reshook)) {
 
 						$fk_parent_line = 0;
 						$num = count($lines);
-						$rang = 0;
+						$rang = 1;	// Position of the first line, positions start at 1
 
 						for ($i = 0; $i < $num; $i++) {
 							$product_type = ($lines[$i]->product_type ? $lines[$i]->product_type : 0);
@@ -1453,6 +1453,7 @@ if ($action == 'create') {
 				'type' 		=> 'select',
 				'name' 		=> 'signed_status',
 				'label'		=> '<span class="fieldrequired">'.$langs->trans('SignStatus').'</span>',
+				'morecss'	=> 'minwidth200',
 				'values'	=> $object->getSignedStatusLocalisedArray()
 			];
 			$formconfirm = $form->formconfirm($_SERVER["PHP_SELF"].'?id='.$object->id, $langs->trans('SignContract'), $text, 'confirm_sign', $formquestion, 0, 1);

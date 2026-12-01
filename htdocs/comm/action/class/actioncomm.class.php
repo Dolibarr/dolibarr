@@ -8,6 +8,7 @@
  * Copyright (C) 2018-2026  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2024		William Mead			<william.mead@manchenumerique.fr>
+ * Copyright (C) 2026		Joachim Kueter			<git-jk@bloxera.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -885,6 +886,7 @@ class ActionComm extends CommonObject
 		$this->fetchResources();
 
 		$this->id = 0;
+		$this->uid = '';	// The clone is a new event, create() gives it its own uid (the uid column is unique)
 		$this->recurid = '';
 		$this->recurrule = '';
 		$this->recurdateend = '';
@@ -2843,6 +2845,7 @@ class ActionComm extends CommonObject
 
 	/**
 	 *  Function used to replace a thirdparty id with another one.
+	 *  Events whose linked object is the thirdparty itself (elementtype 'societe') are moved too.
 	 *
 	 * @param 	DoliDB 	$dbs 		Database handler, because function is static we name it $dbs not $db to avoid breaking coding test
 	 * @param 	int 	$origin_id 	Old thirdparty id
@@ -2855,7 +2858,19 @@ class ActionComm extends CommonObject
 			'actioncomm'
 		);
 
-		return CommonObject::commonReplaceThirdparty($dbs, $origin_id, $dest_id, $tables);
+		if (!CommonObject::commonReplaceThirdparty($dbs, $origin_id, $dest_id, $tables)) {
+			return false;
+		}
+
+		// Events linked to the thirdparty as object (automatic events COMPANY_CREATE, COMPANY_MODIFY, COMPANY_SENTBYMAIL...)
+		// must follow it too, otherwise they keep pointing to the deleted thirdparty.
+		$sql = 'UPDATE '.$dbs->prefix().'actioncomm SET fk_element = '.((int) $dest_id);
+		$sql .= " WHERE elementtype = 'societe' AND fk_element = ".((int) $origin_id);
+		if (!$dbs->query($sql)) {
+			return false;
+		}
+
+		return true;
 	}
 
 	/**

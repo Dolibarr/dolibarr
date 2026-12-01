@@ -484,7 +484,7 @@ class Commande extends CommonOrder
 	public function getNextNumRef($soc)
 	{
 		global $langs, $conf;
-		$langs->load("order");
+		$langs->load("orders");
 
 		if (getDolGlobalString('COMMANDE_ADDON')) {
 			$mybool = false;
@@ -1018,7 +1018,9 @@ class Commande extends CommonOrder
 
 		// Multicurrency (test on $this->multicurrency_tx because we should take the default rate only if not using origin rate)
 		if (!empty($this->multicurrency_code) && empty($this->multicurrency_tx)) {
-			list($this->fk_multicurrency, $this->multicurrency_tx) = MultiCurrency::getIdAndTxFromCode($this->db, $this->multicurrency_code, $date);
+			$tmparray = MultiCurrency::getIdAndTxFromCode($this->db, $this->multicurrency_code, $date);
+			$this->fk_multicurrency = $tmparray[0];
+			$this->multicurrency_tx = $tmparray[1];
 		} else {
 			$this->fk_multicurrency = MultiCurrency::getIdFromCode($this->db, $this->multicurrency_code);
 		}
@@ -1620,6 +1622,83 @@ class Commande extends CommonOrder
 		} else {
 			return -1;
 		}
+	}
+
+	/**
+	 *	Create a draft purchase order per supplier for the product lines of this order, with the supplier having the best price of each product.
+	 *	The lines without supplier price for their quantity are ignored.
+	 *
+	 *	@param	User	$user	User creating the purchase orders
+	 *	@return	array{orders:int[],noprice:string[]}|int<-1,-1>		Ids of the purchase orders created and refs of the products without supplier price for their quantity, or -1 if KO
+	 *	@see	ProductFournisseur::find_min_price_product_fournisseur()
+	 *	@see	CommandeFournisseur::create()
+	 */
+	public function createPurchaseOrders($user)
+	{
+		global $mysoc;
+
+		if (!$user->hasRight('fournisseur', 'commande', 'creer') && !$user->hasRight('supplier_order', 'creer')) {
+			$this->error = 'NotAuthorized';
+			return -1;
+		}
+
+		require_once DOL_DOCUMENT_ROOT.'/fourn/class/fournisseur.commande.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/fourn/class/fournisseur.product.class.php';
+
+		$result = array('orders' => array(), 'noprice' => array());
+
+		// Lines by supplier, with the best supplier price of the product
+		$bysupplier = array();
+		foreach ($this->lines as $line) {
+			if ($line->fk_product <= 0 || $line->qty <= 0) {
+				continue;
+			}
+			$productsupplier = new ProductFournisseur($this->db);
+			if ($productsupplier->find_min_price_product_fournisseur($line->fk_product, $line->qty) > 0) {
+				$bysupplier[$productsupplier->fourn_id][] = array($line, $productsupplier);
+			} else {
+				$result['noprice'][] = $line->product_ref;
+			}
+		}
+
+		$this->db->begin();
+		foreach ($bysupplier as $socid => $items) {
+			$order = new CommandeFournisseur($this->db);
+			$order->socid = $socid;
+			$order->fetch_thirdparty();
+			$order->cond_reglement_id = $order->thirdparty->cond_reglement_supplier_id;
+			$order->mode_reglement_id = $order->thirdparty->mode_reglement_supplier_id;
+			$order->multicurrency_code = $order->thirdparty->multicurrency_code;
+			$order->fk_project = $this->fk_project;
+			$order->delivery_date = $this->delivery_date;
+			$order->origin = $this->element;
+			$order->origin_id = $this->id;
+			$order->linked_objects[$this->element] = $this->id;
+			$orderid = $order->create($user);
+			if ($orderid <= 0) {
+				$this->setErrorsFromObject($order);
+				$this->db->rollback();
+				return -1;
+			}
+
+			foreach ($items as $tmparray) {
+				$line = $tmparray[0];
+				$productsupplier = $tmparray[1];
+				$tva_tx =get_default_tva($order->thirdparty, $mysoc, $line->fk_product, $productsupplier->product_fourn_price_id);
+				$localtax1_tx = get_localtax($tva_tx, 1, $mysoc, $order->thirdparty);
+				$localtax2_tx = get_localtax($tva_tx, 2, $mysoc, $order->thirdparty);
+				$ret = $order->addline($line->desc, $productsupplier->fourn_unitprice, $line->qty, $tva_tx, $localtax1_tx, $localtax2_tx, $line->fk_product, $productsupplier->product_fourn_price_id, $productsupplier->ref_supplier, (float) $productsupplier->fourn_remise_percent, 'HT', 0, $line->product_type, 0, 0, null, null, array(), $line->fk_unit, 0, $this->element, $line->id);
+				if ($ret < 0) {
+					$this->setErrorsFromObject($order);
+					$this->db->rollback();
+					return -1;
+				}
+			}
+			$result['orders'][] = $orderid;
+		}
+		$this->db->commit();
+
+		return $result;
 	}
 
 
@@ -4040,7 +4119,7 @@ class Commande extends CommonOrder
 			}
 			$datas['RefCustomer'] = '<br><b>'.$langs->trans('RefCustomer').':</b> '.(empty($this->ref_customer) ? (empty($this->ref_client) ? '' : $this->ref_client) : $this->ref_customer);
 			if (!$nofetch) {
-				$langs->load('project');
+				$langs->load('projects');
 				if (is_null($this->project) || (is_object($this->project) && empty($this->project->id))) {
 					$res = $this->fetchProject();
 					if ($res > 0 && $this->project instanceof Project) {

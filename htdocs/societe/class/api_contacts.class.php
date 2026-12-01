@@ -182,6 +182,7 @@ class Contacts extends DolibarrApi
 	 * Get a list of contacts
 	 *
 	 * @since	3.8.0		Initial implementation
+	 * @since	25.0.0		Parameter count
 	 *
 	 * @param	string		$sortfield			Sort field
 	 * @param	string		$sortorder			Sort order
@@ -194,11 +195,14 @@ class Contacts extends DolibarrApi
 	 * @param	int			$includeroles		Includes roles of the contact
 	 * @param	string		$properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param	bool		$pagination_data	If this parameter is set to true, the response will include pagination data. Default value is false. Page starts from 0*
+	 * @param	int			$count				Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return	Contact[]						Array of contact objects
+	 * @phan-return Contact[]|array{data:Contact[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
+	 * @phpstan-return Contact[]|array{data:Contact[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
 	 *
 	 * @throws	RestException
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $thirdparty_ids = '', $category = 0, $sqlfilters = '', $includecount = 0, $includeroles = 0, $properties = '', $pagination_data = false)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $thirdparty_ids = '', $category = 0, $sqlfilters = '', $includecount = 0, $includeroles = 0, $properties = '', $pagination_data = false, $count = 0)
 	{
 		global $db, $conf;
 
@@ -211,9 +215,11 @@ class Contacts extends DolibarrApi
 		// case of external user, $thirdparty_ids param is ignored and replaced by user's socid
 		$socids = DolibarrApiAccess::$user->socid ?: $thirdparty_ids;
 
-		// If the internal user must only see his customers, force searching by him
+		// If the internal user must only see his customers, force searching by him.
+		// The filter also applies when the caller provides thirdparty_ids, so the requested
+		// thirdparties are intersected with the customers of the sale representative.
 		$search_sale = 0;
-		if (!DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir') && !$socids) {
+		if (!DolibarrApiAccess::$user->socid && !DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir')) {
 			$search_sale = DolibarrApiAccess::$user->id;
 		}
 
@@ -281,6 +287,11 @@ class Contacts extends DolibarrApi
 
 		//this query will return total orders with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 
@@ -578,6 +589,8 @@ class Contacts extends DolibarrApi
 	/**
 	 * Create a user account object from contact (external user)
 	 *
+	 * If the password is missing or empty, the user is created without password and can't log in.
+	 *
 	 * @since	5.0.0	Initial implementation
 	 *
 	 * @param	int		$id				ID of contact
@@ -589,7 +602,7 @@ class Contacts extends DolibarrApi
 	 * @url	POST {id}/createUser
 	 * @suppress PhanPluginUnknownArrayMethodParamType  Luracast limitation
 	 *
-	 * @throws	RestException	400 Login or password missing
+	 * @throws	RestException	400 Login missing or empty
 	 * @throws	RestException	403 Insufficient rights
 	 * @throws	RestException	404 Contact not found
 	 * @throws	RestException	409 Contact already has a user, or login or email already used by another user
@@ -597,11 +610,8 @@ class Contacts extends DolibarrApi
 	 */
 	public function createUser($id, $request_data = null)
 	{
-		if (!isset($request_data["login"])) {
-			throw new RestException(400, "login field missing");
-		}
-		if (!isset($request_data["password"])) {
-			throw new RestException(400, "password field missing");
+		if (!isset($request_data["login"]) || trim((string) $request_data["login"]) === '') {
+			throw new RestException(400, "login field missing or empty");
 		}
 
 		if (!DolibarrApiAccess::$user->hasRight('societe', 'contact', 'lire')) {
@@ -630,7 +640,7 @@ class Contacts extends DolibarrApi
 
 		// Check mandatory fields
 		$login = $request_data["login"];
-		$password = $request_data["password"];
+		$password = (string) ($request_data["password"] ?? '');
 
 		$this->db->begin();
 
@@ -642,10 +652,13 @@ class Contacts extends DolibarrApi
 			throw new RestException($result == -6 ? 409 : 500, 'User not created: '.$useraccount->errorsToString());
 		}
 		// password parameter not used in create_from_contact
-		$resultpassword = $useraccount->setPassword(DolibarrApiAccess::$user, $password);
-		if (is_int($resultpassword) && $resultpassword <= 0) {
-			$this->db->rollback();
-			throw new RestException(500, 'Error when setting password of user: '.$useraccount->errorsToString());
+		// Without password, the user is kept without password: setPassword() would set a random one the caller never sees
+		if ($password !== '') {
+			$resultpassword = $useraccount->setPassword(DolibarrApiAccess::$user, $password);
+			if (is_int($resultpassword) && $resultpassword <= 0) {
+				$this->db->rollback();
+				throw new RestException(500, 'Error when setting password of user: '.$useraccount->errorsToString());
+			}
 		}
 
 		$this->db->commit();

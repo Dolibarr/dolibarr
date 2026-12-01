@@ -35,6 +35,12 @@ modified lines.
         -   touch($p_entry['filename'], $p_entry['mtime']);
         +   @touch($p_entry['filename'], $p_entry['mtime']);
 
+==> FILE   : pclzip.lib.php (7 occurrences)
+    REASON : Remove deprecated PHP alias is_integer().
+    DIFF   :
+        -   is_integer(...)
+        +   is_int(...)
+
 
 
 ####################################################################################################
@@ -170,6 +176,14 @@ modified lines.
         -   if (count($attrs) > 0) {
         +   if (is_array($attrs) && count($attrs) > 0) {
 
+==> FILE   : nusoap.php, function serialize_val() (around line 528)
+    REASON : Remove deprecated PHP aliases is_long() and is_double() (redundant with is_int() and is_float()).
+    DIFF   :
+        -   case (is_int($val) || is_long($val) || $type == 'int'):
+        +   case (is_int($val) || $type == 'int'):
+        -   case (is_float($val) || is_double($val) || $type == 'float'):
+        +   case (is_float($val) || $type == 'float'):
+
 
 
 ####################################################################################################
@@ -291,6 +305,23 @@ NOTES   :
     DIFF   :
         -   imagesetpixel($imgalpha, $xpx, $ypx, $alpha);
         +   imagesetpixel($imgalpha, (int) $xpx, (int) $ypx, (int) $alpha);
+
+==> FILE   : tcpdf.php, method Image() (search for "@CHANGE DOL Preserve WebP alpha")
+    REASON : Preserve transparency of WebP images (see issue #41046). Upstream converts WebP to JPEG, so
+             transparent areas were rendered black. The WebP is decoded with GD (and resized if needed),
+             saved into a temporary PNG and passed to the existing ImagePngAlpha() handler.
+    DIFF   :
+            } elseif ($type == 'jpg') {
+                $type = 'jpeg';
+            }
+        +   // @CHANGE DOL Preserve WebP alpha via the existing PNG mask path.
+        +   if (($type === 'webp') AND ($ismask === false) AND ($imgmask === false)
+        +       AND function_exists('imagecreatefromwebp') AND function_exists('imagepng')) {
+        +       ... (decode with imagecreatefromwebp(), resize if $resize, write a temporary PNG with
+        +       imagepng(), then return $this->ImagePngAlpha($tmpwebp, ..., 'PNG', ..., $filehash)
+        +       and delete the temporary PNG in a finally block)
+        +   }
+            // Specific image handlers (defined on TCPDF_IMAGES CLASS)
 
 ==> FILE   : tcpdf_autoconfig.php (at the beginning of the file)
     REASON : DOCUMENT_ROOT fix for IIS Webserver.
