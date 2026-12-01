@@ -401,7 +401,7 @@ if ($action == 'create') {
 			}
 
 			if ($permissiontoedit) {
-				print '<a class="butAction" href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=edit&token='.newToken().'">'.$langs->trans("Modify").'</a>';
+				print dolGetButtonAction($langs->trans("Modify"), '', 'edit', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=edit&token='.newToken());
 			}
 
 			if ($permissiontodisable) {
@@ -463,6 +463,10 @@ if ($action == 'create') {
 				print "</tr>\n";
 
 				$object->fetch($object->id, '', true);	// true to force load of all users, member of the group
+
+				// Allow modules to filter the members shown (the members of the group are not changed)
+				$parameters = array('members' => &$object->members);
+				$reshook = $hookmanager->executeHooks('filterGroupMembers', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 
 				if (!empty($object->members)) {
 					foreach ($object->members as $useringroup) {
