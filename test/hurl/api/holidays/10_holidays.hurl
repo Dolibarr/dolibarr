@@ -1,4 +1,26 @@
 # test/hurl/api/holidays/10_holidays.hurl
+
+# ---------------------------------------------------------------- MODULE-ENABLED GAUGE (fail fast, readable)
+# OBSERVED 2026-12-01: the whole suite 403'd bare when the Paid Leave
+# module was switched off — 51 misleading 403s, no explanation. This
+# gauge fails FIRST with a clear assertion instead.
+# Source: GET setup/modules lists the module folders present on the
+# running instance (a flat map "<module>": "<module>"). With the
+# holiday module DISABLED the key "holiday" is ABSENT from the map
+# (OBSERVED 2026-12-01, negative control: .holiday -> null). With the
+# module ENABLED the key "holiday" is expected to appear. NOTE: this
+# endpoint reflects ENABLEMENT, not mere disk presence — the same
+# call without holiday in the map is exactly the incident that
+# motivated this gauge.
+# PIN HISTORY: (i) negative control OBSERVED 2026-12-01 with the
+#   module disabled -> key absent; (ii) flip expected after enabling.
+# Change this assert deliberately, never accidentally.
+GET http://{{hostnport}}/api/index.php/setup/modules
+HTTP 200
+[Asserts]
+jsonpath "$.holiday" == "holiday"
+
+
 #
 # PR: https://github.com/Dolibarr/dolibarr/pull/43664 (branch
 #   hurl_tests_api_holidays, head f3e23f9, opened 2026-11-28).
