@@ -119,9 +119,15 @@ class DolibarrApi
 			))) {
 				throw new RestException(400, 'Parameter '.$field.' is not allowed in request');
 			}
+
 			if (in_array($field, array('specimen'))) {
 				// Allowed but not used
 				dol_syslog('Debug API _checkValForAPI, found use of field specimen', LOG_DEBUG, 0, '_api');
+			}
+
+			// Never allow to change the entity of an existing record with the API
+			if ($field == 'entity' && !empty($object->entity) && (int) $value != (int) $object->entity) {
+				throw new RestException(403, 'Changing entity of an object using the APIs is not possible');
 			}
 
 			// Sanitize the value using its type declared into ->fields of $object
@@ -303,6 +309,9 @@ class DolibarrApi
 	protected function _cleanObjectDatas($object)
 	{
 		// phpcs:enable
+		// Keep table_element before it is removed, to know later if comments must be kept
+		$tableelement = isset($object->table_element) ? $object->table_element : '';
+
 		// Remove $db object property for object
 		unset($object->db);
 		unset($object->isextrafieldmanaged);
@@ -422,7 +431,7 @@ class DolibarrApi
 
 		unset($object->prefix_comm);
 
-		if (!isset($object->table_element) || ! in_array($object->table_element, array('expensereport_det', 'ticket'))) {
+		if (!in_array($tableelement, array('expensereport_det', 'ticket'))) {
 			unset($object->comments);
 		}
 
@@ -484,6 +493,30 @@ class DolibarrApi
 		}
 
 		return $object;
+	}
+
+	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.PublicUnderscore
+	/**
+	 * Return the number of records found by the SQL request of a list method. Used by list methods called with count=1.
+	 *
+	 * @param	string		$sql	SQL request of the list, with its filters but without its ORDER BY and LIMIT
+	 * @return	array{count:int}	Array with the number of records found into the key 'count'
+	 * @throws	RestException 503
+	 */
+	protected function _getCountOfRecords($sql)
+	{
+		// phpcs:enable
+		// A sub-request counts the records whatever the SELECT of the list is (several fields, DISTINCT, GROUP BY)
+		$sqlcount = "SELECT COUNT(*) as total FROM (".$sql.") as tmpcount";
+
+		$resql = $this->db->query($sqlcount);
+		if (!$resql) {
+			throw new RestException(503, 'Error when counting records: '.$this->db->lasterror());
+		}
+		$obj = $this->db->fetch_object($resql);
+		$this->db->free($resql);
+
+		return array('count' => ($obj ? (int) $obj->total : 0));
 	}
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.PublicUnderscore
