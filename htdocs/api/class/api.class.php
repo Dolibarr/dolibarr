@@ -125,6 +125,11 @@ class DolibarrApi
 				dol_syslog('Debug API _checkValForAPI, found use of field specimen', LOG_DEBUG, 0, '_api');
 			}
 
+			// Never allow to change the entity of an existing record with the API
+			if ($field == 'entity' && !empty($object->entity) && (int) $value != (int) $object->entity) {
+				throw new RestException(403, 'Changing entity of an object using the APIs is not possible');
+			}
+
 			// Sanitize the value using its type declared into ->fields of $object
 			if (!empty($object->fields) && !empty($object->fields[$field]) && !empty($object->fields[$field]['type'])) {
 				if (strpos($object->fields[$field]['type'], 'int') === 0 || strpos($object->fields[$field]['type'], 'double') === 0 || in_array($object->fields[$field]['type'], array('real', 'price', 'stock'))) {
