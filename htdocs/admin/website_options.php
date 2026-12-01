@@ -42,7 +42,7 @@ require_once DOL_DOCUMENT_ROOT.'/website/class/website.class.php';
  */
 
 // Load translation files required by the page
-$langs->loadLangs(array('admin', 'companies', 'website'));
+$langs->loadLangs(array('errors', 'admin', 'companies', 'other', 'website'));
 
 $action = GETPOST('action', 'alpha') ? GETPOST('action', 'alpha') : 'view';
 $confirm = GETPOST('confirm', 'alpha');
@@ -141,7 +141,7 @@ print '</table>';
 
 if (empty($conf->use_javascript_ajax)) {
 	print '<div class="tabsAction">';
-	print '<a class="butAction" href="'.$_SERVER["PHP_SELF"].'?action=edit&token='.newToken().'">'.$langs->trans("Modify").'</a>';
+	print dolGetButtonAction($langs->trans("Modify"), '', 'edit', $_SERVER["PHP_SELF"].'?action=edit&token='.newToken());
 	print '</div>';
 }
 

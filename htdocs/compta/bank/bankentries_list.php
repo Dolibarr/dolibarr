@@ -181,8 +181,9 @@ $object->fields = dol_sort_array($object->fields, 'position');
 $arrayfields = dol_sort_array($arrayfields, 'position');
 
 // Security check
-$fieldvalue = (!empty($id) ? $id : (!empty($ref) ? $ref : ''));
-$fieldtype = (!empty($ref) ? 'ref' : 'rowid');
+// The access check by ref keeps only digits of the ref, so we check on the id of the account found with the ref
+$fieldvalue = (!empty($id) ? $id : (!empty($ref) ? $object->id : ''));
+$fieldtype = 'rowid';
 if ($fieldvalue) {
 	if ($user->socid) {
 		$socid = $user->socid;
@@ -483,7 +484,7 @@ if (!empty($search_description)) {
 	$param .= '&search_description='.urlencode($search_description);
 }
 if (!empty($search_type)) {
-	$param .= '&type='.urlencode($search_type);
+	$param .= '&search_type='.urlencode($search_type);
 }
 if (!empty($search_thirdparty_user)) {
 	$param .= '&search_thirdparty='.urlencode($search_thirdparty_user);
