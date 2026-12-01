@@ -40,7 +40,7 @@ As the Developer:
 3. Clone your fork.
 4. Choose a branch(See the [Branches](#branches) section below).
 5. Read our developer documentation on the [Dolibarr Wiki](https://wiki.dolibarr.org/index.php?title=Developer_documentation).
-6. Prepare your environment if you are using IA: Create a symlink AGENTS.md to the .agents/AGENTS.md file in root repository directory. Create a symlink with name of your IA setup dir (.claude, .vibe, ...) to the directory .agents.
+6. Prepare your environment if you are using IA: Create a symlink AGENTS.md to the .agents/AGENTS.md file in root repository directory. Create a symlink with name of your IA setup dir (.claude, .vibe, ...) to the directory .agents. Create also a symlink with the name of the ignore file of your IA (.claudeignore, .vibeignore, ...) to the file .agentsignore. These symlinks are mandatory: without them, your IA does not read the Dolibarr rules for IA and your contribution will not comply with them.
 7. Commit your changes - follow rules of [Commits](#commits).
 8. Make your pull requests - follow rules of [Pull Requests](#pull-requests). See also [Make a pull request](https://help.github.com/articles/creating-a-pull-request).
 
