@@ -321,6 +321,8 @@ class AllTests
 		$suite->addTestSuite('FormMailTest');
 		require_once dirname(__FILE__).'/SocieteTest.php';
 		$suite->addTestSuite('SocieteTest');
+		require_once dirname(__FILE__).'/SocieteImportExportAddressModeContractTest.php';
+		$suite->addTestSuite('SocieteImportExportAddressModeContractTest');
 		require_once dirname(__FILE__).'/ExpeditionTest.php';
 		$suite->addTestSuite('ExpeditionTest');
 		require_once dirname(__FILE__).'/ExpeditionLineFetchTest.php';
