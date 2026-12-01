@@ -34,8 +34,10 @@
 #   - falsy id=0: ALL tasks endpoints -> 404 with the JSON envelope
 #     (OBSERVED 2026-11-24, manual probes + hurl run) — NO 200-specimen,
 #     NO constraint-ignored over-exposure; tasks sits firmly in the 404
-#     camp. EXCEPTION: /tasks/{id}/getTimeSpent/0 -> 200 all-null blob
-#     (without the "specimen" marker) — see its section.
+#     camp. EXCEPTION (PRE-FIX): /tasks/{id}/getTimeSpent/0 -> 200
+#     all-null blob (without the "specimen" marker) — see its section.
+#     UPDATE 2026-11-26 (fixed instance, PR #43410 merged in 23.0): the
+#     blob is GONE — getTimeSpent/0 now answers 404 like the rest.
 #   - unvalidated sortfield -> SQL error 503 (P2),
 #   - sqlfilters: bad syntax 400, unknown column 503 (P3),
 #   - strict long validation on limit/page/userid/includetimespent (P1/P5).
@@ -62,15 +64,16 @@
 #   getTimeSpent section below.
 #
 # TASKS-SPECIFIC FINDINGS (source-confirmed AND observed 2026-11-24):
-#   TF1 (OBSERVED end-to-end): /tasks/{id}/getTimeSpent/{timespent_id}
-#     has NO ownership check — cross-task data leak. Probe: /tasks/1/
-#     getTimeSpent/2 -> 200 with fk_element=4, elementtype="task", i.e.
-#     task 1's endpoint served task 4's timespent line. Source cause:
-#     getTimeSpentByID() fetches task and line independently; contrast
-#     timespentRecordChecks() (PUT/DELETE) which answers 404 'Timespent
-#     not found in selected task'. Same asymmetry class as projects
-#     FINDING 5, here confirmed on BOTH sides (write-side closed,
-#     read-side open). Upstream candidate.
+#   TF1 (OBSERVED end-to-end 2026-11-24; FIXED 2026-11-26): /tasks/{id}/
+#     getTimeSpent/{timespent_id} had NO ownership check — cross-task
+#     data leak (probe: /tasks/1/getTimeSpent/2 -> 200, fk_element=4).
+#     Reported as Dolibarr issue #43382, fixed by external contributor
+#     PR #43410 (elementtype+fk_element landing check, reusing the
+#     timespentRecordChecks logic), MERGED in branch 23.0. VERIFIED
+#     FIXED on a 23.0 instance 2026-11-26: cross-task request now 404,
+#     same-task requests unchanged 200. This suite's ownership probe
+#     now doubles as the regression test — if it ever fails with a
+#     mismatched fk_element, the fix has regressed.
 #   TF2 (OBSERVED 2026-11-24, diff probe): includetimespent=1 on
 #     /tasks/{id} DOES work — it populates the task object's
 #     timespent_* summary fields (timespent_total_duration "32400",
@@ -87,6 +90,18 @@
 #     text names the culprit directly. Bonus: the message says
 #     "timestamp list", a typo for "timespent" in the handler.
 #
+# ---------------------------------------------- MODULE/PERMISSION GAUGE (fail fast, readable)
+# Gauge: distinguishes three failure modes before the real tests run:
+#   (a) Project/Tasks module OFF  -> setup/modules lacks "projet"
+#   (b) Module on, right granted but module toggled off per-setup -> bare 403s
+#   (c) Everything on but no fixture data -> the list below returns [] and
+#       the first capture fails with "query didn't return any result".
+# Change this assert deliberately, never accidentally.
+GET http://{{hostnport}}/api/index.php/setup/modules
+HTTP 200
+[Asserts]
+jsonpath "$.projet" == "projet"
+
 # ---------------------------------------------------------------- GET /tasks (list)
 
 # Positive: list, ascending sort, capture first row id for later lookups.
@@ -488,13 +503,13 @@ HTTP 200
 [Asserts]
 jsonpath "$.id" toString == "{{timespent_id}}"
 
-# Ownership probe (SOURCE-CONFIRMED FINDING, 2026-11-24): the
-#   getTimeSpentByID handler fetches the task and the timespent line
-#   INDEPENDENTLY — it never checks that the line belongs to the asked
-#   task (contrast timespentRecordChecks(), used by PUT/DELETE, which
-#   throws 404 'Timespent not found in selected task'). fk_element +
-#   elementtype='task' IS the owning task id, so this assert IS the
-#   ownership check the server omits.
+# Ownership probe — REGRESSION TEST for Dolibarr issue #43382, fixed by
+#   PR #43410 (merged in 23.0, verified 2026-11-26 on a 23.0 instance):
+#   the handler must now refuse a line that does not belong to the asked
+#   task. fk_element + elementtype='task' IS the owning task id, so this
+#   assert documents the ownership contract the server implements since
+#   the fix. If this request ever returns a mismatched fk_element (or a
+#   200 where the line is foreign), the fix has regressed.
 GET http://{{hostnport}}/api/index.php/tasks/{{ts_task_id}}/getTimeSpent/{{timespent_id}}
 HTTP 200
 [Asserts]
@@ -532,20 +547,14 @@ HTTP 400
 [Asserts]
 jsonpath "$.error.code" == 400
 
-# id=0 on the timespent_id path param — NEW FINDING (OBSERVED
-#   2026-11-24, manual probe with a REAL task id): /tasks/1/
-#   getTimeSpent/0 -> HTTP 200 with an ALL-NULL OBJECT — every field
-#   null, but NO "specimen" field (unlike /projects/0 and the falsy
-#   string lookups there). Two problems in one: (a) falsy timespent_id=0
-#   bypasses the not-found path entirely and (b) the null blob does not
-#   even carry the specimen marker that /projects/{id}=0 produces, so
-#   this one is harder to detect programmatically. Same falsy-id family
-#   (projects FINDINGS 1/6), new shape. Candidate for the upstream
-#   falsy-id tally (Dolibarr/dolibarr#43307).
-#   NOTE the asymmetry: the task id IS existence-checked here (see the
-#   /tasks/0/... pins above), but timespent_id=0 is not.
+# id=0 on the timespent_id path param — OBSERVED (2026-11-24, manual probe):
+#   HTTP 200 with an ALL-NULL OBJECT, no "specimen" marker (falsy-id family).
+#   UPDATE (2026-11-26, hurl run on fixed instance): after the ownership
+#     fix in getTimeSpentByID (Dolibarr PR #43410, merged in branch 23.0)
+#     the falsy value now takes the not-found path -> HTTP 404. The blob
+#     is gone — noted as resolved in the falsy-id tally issue #43385.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/tasks/{{ts_task_id}}/getTimeSpent/0
-HTTP 200
+HTTP 404
 [Asserts]
-jsonpath "$.id" exists
+jsonpath "$.error" exists
