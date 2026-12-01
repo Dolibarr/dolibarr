@@ -241,7 +241,8 @@ class DolibarrApiAccess implements iAuthenticate
 						}
 					}
 
-					if ($conf->entity != ($token_entity ? $token_entity : 1)) {
+					// A user with entity 0 has access on all entities, so we check the entity only when the token or the user is tied to an entity.
+					if ($token_entity > 0 && $conf->entity != $token_entity) {
 						throw new RestException(401, "functions_isallowed::check_user_api_key Authentication KO for '".$login."': Token not valid (may be a typo or a wrong entity)");
 					}
 				} elseif ($nbrows > 1) {
