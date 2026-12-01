@@ -97,8 +97,10 @@ class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 			self::fail('cannot write the WSDL');
 		}
 
+		// -n: the router only uses core functions, and skipping the ini files makes the server start and
+		// answer within milliseconds instead of loading every extension the host has enabled.
 		$command = 'CHECKVATGR_DIR='.escapeshellarg(self::$dir).' '
-			.escapeshellarg(PHP_BINARY).' -S 127.0.0.1:'.self::$port.' '
+			.escapeshellarg(PHP_BINARY).' -n -S 127.0.0.1:'.self::$port.' '
 			.escapeshellarg(dirname(__FILE__).'/fixtures/checkvatgr-router.php');
 		$descriptors = array(
 			0 => array('pipe', 'r'),
@@ -286,6 +288,36 @@ class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 		$this->assertNotSame('', (string) $result['pErrorRec_out']['errorDescr'], 'the page displays errorDescr, it must be present');
 		$this->assertIsNumeric($result['pCallSeqId_out'], 'the service returns a call sequence id');
 		$this->assertArrayHasKey('RgWsPublicBasicRt_out', $result, 'the caller reads afm from this key');
+	}
+
+	/**
+	 * A recorded successful response is parsed into what the page reads.
+	 *
+	 * Fixture: https://github.com/marios88/php-gsis/blob/0.3.1/tests/Fixtures/responses/rgwspublic-success.xml
+	 * (MIT, Copyright (c) 2019 Marios Kaintatzis, see fixtures/README.md). It is a reply for AFM 222222222,
+	 * so the assertions are on the fields card.php reads and on the error block being nil.
+	 *
+	 * @return void
+	 */
+	public function testRecordedSuccessResponseIsParsed(): void
+	{
+		$this->replay('rgwspublic-response-success.xml');
+		try {
+			$client = $this->client();
+			$result = $client->call('rgWsPublicAfmMethod', array(
+				'RgWsPublicInputRt_in' => array('afmCalledBy' => '090000045', 'afmCalledFor' => '222222222'),
+			));
+		} finally {
+			$this->stopReplay();
+		}
+
+		$this->assertFalse((bool) $client->fault);
+		$this->assertIsArray($result);
+		$this->assertSame('222222222', trim((string) $result['RgWsPublicBasicRt_out']['afm']));
+		$this->assertNotSame('', trim((string) $result['RgWsPublicBasicRt_out']['onomasia']));
+		$this->assertNull($result['pErrorRec_out']['errorCode'], 'a successful reply carries no errorCode');
+		$this->assertIsNumeric($result['pCallSeqId_out']);
+		$this->assertNotEmpty($result['arrayOfRgWsPublicFirmActRt_out']);
 	}
 
 	/**
