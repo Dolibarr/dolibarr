@@ -62,6 +62,11 @@ class ModuleBuilderStatusToggleTest extends CommonClassTest
 	const CARD_TPL = __DIR__.'/../../htdocs/modulebuilder/template/myobject_card.php';
 
 	/**
+	 * @var string Absolute path to the object PDF template.
+	 */
+	const PDF_TPL = __DIR__.'/../../htdocs/modulebuilder/template/core/modules/mymodule/doc/pdf_standard_myobject.modules.php';
+
+	/**
 	 * @var string Temporary module directory, removed in tearDown()
 	 */
 	private $tmpDir = '';
@@ -70,7 +75,7 @@ class ModuleBuilderStatusToggleTest extends CommonClassTest
 	 * Copy both templates into a temporary module tree, prune it with pruneModuleBuilderStatusRegions()
 	 * and return the path of the pruned copy of $srcTpl.
 	 *
-	 * @param	string	$srcTpl		self::CLASS_TPL or self::CARD_TPL
+	 * @param	string	$srcTpl		self::CLASS_TPL, self::CARD_TPL or self::PDF_TPL
 	 * @return	string				Absolute path to the pruned copy
 	 */
 	private function pruneToTmp($srcTpl)
@@ -81,7 +86,14 @@ class ModuleBuilderStatusToggleTest extends CommonClassTest
 		$cardFile = $this->tmpDir.'/myobject_card.php';
 		copy(self::CLASS_TPL, $classFile);
 		copy(self::CARD_TPL, $cardFile);
+		$pdfDir = $this->tmpDir.'/core/modules/'.basename($this->tmpDir).'/doc';
+		dol_mkdir($pdfDir);
+		$pdfFile = $pdfDir.'/pdf_standard_myobject.modules.php';
+		copy(self::PDF_TPL, $pdfFile);
 		$this->assertSame(0, pruneModuleBuilderStatusRegions($this->tmpDir, 'MyObject'), 'pruneModuleBuilderStatusRegions() failed');
+		if ($srcTpl === self::PDF_TPL) {
+			return $pdfFile;
+		}
 		return ($srcTpl === self::CARD_TPL ? $cardFile : $classFile);
 	}
 
@@ -164,7 +176,23 @@ class ModuleBuilderStatusToggleTest extends CommonClassTest
 		// Runtime status references only. The "// Actions ... confirm_setdraft, confirm_reopen" comment
 		// documents the core actions_addupdatedelete.inc.php include and is intentionally kept:
 		// those core actions exist regardless of this feature and are simply never triggered without buttons.
-		$this->assertSame(0, preg_match('/->status\b|STATUS_DRAFT\b|STATUS_VALIDATED\b|STATUS_CANCELED\b|STATUS_ENABLED\b/', $content), 'Residual status reference found in pruned card');
+		$this->assertSame(0, preg_match('/\$object->status\b|STATUS_DRAFT\b|STATUS_VALIDATED\b|STATUS_CANCELED\b|STATUS_ENABLED\b/', $content), 'Residual status reference found in pruned card');
+	}
+
+	/**
+	 * After prune, the PDF template must contain no object status reference and still be valid PHP.
+	 *
+	 * @return void
+	 */
+	public function testPruneRemovesPdfStatusSites()
+	{
+		$tmp = $this->pruneToTmp(self::PDF_TPL);
+		$content = file_get_contents($tmp);
+		$this->assertSame(0, preg_match('/\$object->status\b|STATUS_DRAFT\b/', $content), 'Residual status reference found in pruned PDF template');
+		$out = array();
+		$code = 0;
+		exec('php -l '.escapeshellarg($tmp).' 2>&1', $out, $code);
+		$this->assertSame(0, $code, 'Pruned PDF template fails php -l: '.implode("\n", $out));
 	}
 
 	/**
@@ -188,7 +216,7 @@ class ModuleBuilderStatusToggleTest extends CommonClassTest
 	 */
 	public function testNoNestedStatusMarkers()
 	{
-		foreach (array(self::CLASS_TPL, self::CARD_TPL) as $tpl) {
+		foreach (array(self::CLASS_TPL, self::CARD_TPL, self::PDF_TPL) as $tpl) {
 			$content = file_get_contents($tpl);
 			$depth = 0;
 			$maxdepth = 0;

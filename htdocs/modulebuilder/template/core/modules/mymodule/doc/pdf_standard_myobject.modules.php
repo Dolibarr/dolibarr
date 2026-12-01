@@ -195,7 +195,7 @@ class pdf_standard_myobject extends ModelePDFMyObject
 		$outputlangs->loadLangs($langfiles);
 
 		// Show Draft Watermark
-		if (getDolGlobalString('MYMODULE_MYOBJECT_DRAFT_WATERMARK') && $object->status == $object::STATUS_DRAFT) {
+		if (getDolGlobalString('MYMODULE_MYOBJECT_DRAFT_WATERMARK')/* BEGIN MODULEBUILDER STATUS */ && $object->status == $object::STATUS_DRAFT/* END MODULEBUILDER STATUS */) {
 			$this->watermark = getDolGlobalString('MYMODULE_MYOBJECT_DRAFT_WATERMARK');
 		}
 
@@ -953,7 +953,7 @@ class pdf_standard_myobject extends ModelePDFMyObject
 		pdf_pagehead($pdf, $outputlangs, $this->page_hauteur);
 
 		// Show Draft Watermark
-		if (getDolGlobalString('MYMODULE_MYOBJECT_DRAFT_WATERMARK') && $object->status == $object::STATUS_DRAFT) {
+		if (getDolGlobalString('MYMODULE_MYOBJECT_DRAFT_WATERMARK')/* BEGIN MODULEBUILDER STATUS */ && $object->status == $object::STATUS_DRAFT/* END MODULEBUILDER STATUS */) {
 			pdf_watermark($pdf, $outputlangs, $this->page_hauteur, $this->page_largeur, 'mm', dol_escape_htmltag(getDolGlobalString('MYMODULE_MYOBJECT_DRAFT_WATERMARK')));
 		}
 
@@ -1010,10 +1010,12 @@ class pdf_standard_myobject extends ModelePDFMyObject
 		$pdf->SetXY($posx, $posy);
 		$pdf->SetTextColor(0, 0, 60);
 		$textref = $outputlangs->transnoentities("Ref")." : ".$outputlangs->convToOutputCharset($object->ref);
+		/* BEGIN MODULEBUILDER STATUS */
 		if ($object->status == $object::STATUS_DRAFT) {
 			$pdf->SetTextColor(128, 0, 0);
 			$textref .= ' - '.$outputlangs->transnoentities("NotValidated");
 		}
+		/* END MODULEBUILDER STATUS */
 		$pdf->MultiCell($w, 4, $textref, '', 'R');
 
 		$posy += 1;

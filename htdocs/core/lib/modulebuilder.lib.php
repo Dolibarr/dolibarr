@@ -483,7 +483,7 @@ function rebuildObjectSql($destdir, $module, $objectname, $newmask, $readdir = '
 }
 
 /**
- * Prune every BEGIN/END MODULEBUILDER STATUS region from a generated object's class and card files.
+ * Prune every BEGIN/END MODULEBUILDER STATUS region from a generated object's class, card and PDF files.
  *
  * Used to honor the "manage statuses" option: when an object does not manage statuses, all the
  * status-related code (constants, validate/setDraft/cancel/reopen, LibStatut, status buttons, etc.)
@@ -501,6 +501,7 @@ function pruneModuleBuilderStatusRegions($destdir, $objectname)
 	$files = array(
 		$destdir.'/class/'.strtolower($objectname).'.class.php',
 		$destdir.'/'.strtolower($objectname).'_card.php',
+		$destdir.'/core/modules/'.basename($destdir).'/doc/pdf_standard_'.strtolower($objectname).'.modules.php',
 	);
 
 	$nberror = 0;

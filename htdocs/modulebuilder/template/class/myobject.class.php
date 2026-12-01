@@ -604,11 +604,13 @@ class MyObject extends CommonObject
 	 */
 	public function addLine(User $user, $desc, $qty, $fk_product = 0, $notrigger = 0)
 	{
+		/* BEGIN MODULEBUILDER STATUS */
 		if ($this->status != self::STATUS_DRAFT) {
 			$this->error = 'ErrorAddOrModifyLineNotAllowedByObjectStatus';
 			return -2;
 		}
 
+		/* END MODULEBUILDER STATUS */
 		$line = new MyObjectLine($this->db);
 		$line->fk_myobject = $this->id;
 		$line->fk_product = ($fk_product > 0 ? $fk_product : 0);
@@ -638,11 +640,13 @@ class MyObject extends CommonObject
 	 */
 	public function updateLine(User $user, $idline, $desc, $qty, $fk_product = 0, $notrigger = 0)
 	{
+		/* BEGIN MODULEBUILDER STATUS */
 		if ($this->status != self::STATUS_DRAFT) {
 			$this->error = 'ErrorAddOrModifyLineNotAllowedByObjectStatus';
 			return -2;
 		}
 
+		/* END MODULEBUILDER STATUS */
 		$line = new MyObjectLine($this->db);
 		$result = $line->fetch($idline);
 		if ($result <= 0 || $line->fk_myobject != $this->id) {	// The line must belong to this object
