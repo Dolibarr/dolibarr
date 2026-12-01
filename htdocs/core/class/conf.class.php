@@ -603,7 +603,7 @@ class Conf extends stdClass
 
 								$modulename = strtolower($reg[1]);
 								$partname = strtolower($reg[2]);
-								// Read the part into a local variable so phan does not narrow the type of the property when testing it
+								// Read the part into a local variable to avoid narrowing the type of the property
 								$partcontent = $this->modules_parts[$partname] ?? null;
 								if (!is_array($partcontent)) {
 									$this->modules_parts[$partname] = array();
