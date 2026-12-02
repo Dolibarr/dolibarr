@@ -436,16 +436,25 @@ class mod_codecompta_digitaria extends ModeleAccountancyCode
 
 		$sql = "SELECT ".$db->sanitize($column)." as code";
 		$sql .= " FROM ".$db->prefix().$db->sanitize($table);
-		$sql .= " WHERE ((".$db->sanitize($column)." LIKE '".$db->escape($db->escapeforlike($familyprefix))."%'";
-		$sql .= " AND LENGTH(".$db->sanitize($column).") <= ".((int) $codelen).")"; // LENGTH is portable (mysql, pgsql, sqlite), unlike CHAR_LENGTH
+		// Codes starting with the family prefix, up to the code length (so old shorter codes too).
+		// LENGTH is portable (mysql, pgsql, sqlite), unlike CHAR_LENGTH.
+		$familycondition = $db->sanitize($column)." LIKE '".$db->escape($db->escapeforlike($familyprefix))."%'";
+		$familycondition .= " AND LENGTH(".$db->sanitize($column).") <= ".((int) $codelen);
+
 		// Shorter codes the family prefix only extends with zeros: 411A and 411A0 for prefix 411A00
 		// (both read 411A00... once padded). None when the prefix does not end with a zero.
+		$shortercodes = array();
 		$shortestlen = max(1, strlen(rtrim($familyprefix, '0')));
 		$familyprefixlen = strlen($familyprefix);
 		for ($len = $shortestlen; $len < $familyprefixlen; $len++) {
-			$sql .= " OR ".$db->sanitize($column)." = '".$db->escape(substr($familyprefix, 0, $len))."'";
+			$shortercodes[] = "'".$db->escape(substr($familyprefix, 0, $len))."'";
 		}
-		$sql .= ")";
+
+		if (empty($shortercodes)) {
+			$sql .= " WHERE ".$familycondition;
+		} else {
+			$sql .= " WHERE ((".$familycondition.") OR ".$db->sanitize($column)." IN (".$db->sanitize(implode(",", $shortercodes), 1)."))";
+		}
 		$sql .= " AND entity IN (".getEntity('societe').")";
 
 		$resql = $db->query($sql);
