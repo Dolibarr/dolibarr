@@ -3162,6 +3162,8 @@ if (getDolGlobalInt('THEME_DARKMODEENABLED')) {
 	box-sizing: border-box;			/* So border and padding are inside the height and do not make the page scroll */
 	height: calc(100vh - <?php echo $heighttopmenu; ?>px);		/* So the side nav remains visible to the bottom of the page */
 	overflow-y: auto;				/* A scrollbar appears if the menu content is longer than the page */
+	scrollbar-gutter: stable;		/* Space of the scrollbar is always reserved, so the menu does not get wider and does not shift the right area when the scrollbar appears */
+	scrollbar-width: thin;
 <?php } ?>
 	border-<?php echo $right; ?>: 1px solid #F0F0F0;
 	border-bottom: 1px solid #F0F0F0;
@@ -7967,6 +7969,10 @@ a.cke_button, a.cke_combo_button {
 div.cke_notifications_area .cke_notification_warning {
 	visibility: hidden;
 }
+/* The 1px div added by CKEditor at end of body must not overflow the page (or we get a 2nd vertical scrollbar) */
+body > div.cke_screen_reader_only {
+	top: 0;
+}
 
 .cke.cke_reset {
 	margin-top: 8px;
@@ -9009,6 +9015,14 @@ select.multiselectononeline {
 	.select2-container--open .select2-dropdown--below {
 		border-top: 1px solid var(--inputbordercolor);
 		/* border-top: 1px solid #aaaaaa; */
+	}
+}
+/* The dropdown list to add a widget is larger when there is enough space (no reduction 3). Must be after the rule with min-width 300px (same specificity). */
+@media only screen and (min-width: 768px) and (min-width: <?php echo(getDolGlobalInt('THEME_ELDY_WITDHOFFSET_FOR_REDUC3', (int) round($nbtopmenuentries * 47, 0) + 130) + 1); ?>px)	/* no reduction 3 */
+{
+	.combowidget.select2-container.select2-container--open .select2-dropdown.select2-dropdown--below:not(.onrightofpage),
+	.combowidget.select2-container.select2-container--open .select2-dropdown.select2-dropdown--above:not(.onrightofpage) {
+		min-width: 450px !important;
 	}
 }
 
@@ -10375,6 +10389,13 @@ table.jPicker {
 
 	span.select2.select2-container.select2-container--default {
 		width: auto !important;
+		max-width: 100%;	/* with width auto, a long tag of a multiselect must not enlarge the combo outside its parent */
+	}
+	li.select2-selection__choice {
+		max-width: 100%;
+		box-sizing: border-box;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	div.login_block_other {
@@ -10394,6 +10415,25 @@ table.jPicker {
 	}
 	.login_block_elem:has(span.aversion) {
 		display: none;		/* Hide the version when the top menu is reduced */
+	}
+	div.login_block_user .login_block_elem {
+		height: 25px;		/* Same height than the elements of login_block_other, so the user photo is aligned with their pictos */
+		line-height: 25px;
+	}
+	.userimg.atoplogin img.userphoto {
+		width: 20px;		/* Size close to the other pictos of the login block when the top menu is reduced */
+		height: 20px;
+	}
+	.userimg.atoplogin span.userphoto {
+		width: auto;
+		height: auto;
+		border: none;
+	}
+	.userimg.atoplogin span.userphoto::before {
+		margin: 0;
+	}
+	#topmenu-login-dropdown a.dropdown-toggle::after {
+		display: none;		/* No arrow, like the other dropdown pictos of the login block, so the photo can be on the same line than them */
 	}
 	li.tmenu, li.tmenusel {
 		min-width: 32px;
