@@ -43,6 +43,7 @@ foreach ($arg in $args) {
             Write-Host '  --no-exit       Stay into the container with a shell after vibe has ended.'
             Write-Host '  --clean-images  Remove the obsolete images built by this script.'
             Write-Host 'Set the environment variable DOCKER_ALLOW_SMTP=1 to not block the SMTP ports.'
+            Write-Host 'Set DOLIBARR_SOURCES_DIR to the full path of the Dolibarr core sources when not next to the current directory.'
             exit 0
         }
         default { $ContainerArgs += $arg }
@@ -167,12 +168,22 @@ $RunArgs = @(
 $IsCore = (Test-Path 'README.md') -and ((Get-Content 'README.md' -TotalCount 1) -eq '# DOLIBARR ERP & CRM')
 if (-not $IsCore) {
     # When working on something else than the Dolibarr core (a module for example), also mount the
-    # sibling directory dolibarr_dev or dolibarr.
-    foreach ($sibling in 'dolibarr_dev', 'dolibarr') {
-        $path = Join-Path (Split-Path $ProjectDir -Parent) $sibling
-        if ($sibling -ne $ProjectName -and (Test-Path -LiteralPath $path -PathType Container)) {
-            $RunArgs += '--mount', "type=bind,src=$path,dst=/workspace/dolibarr"
-            break
+    # Dolibarr core sources into the container. DOLIBARR_SOURCES_DIR gives their full path directly.
+    # Without it, the sibling directory dolibarr_dev or dolibarr (in this order of
+    # preference) is used when it exists next to the current directory.
+    if ($env:DOLIBARR_SOURCES_DIR) {
+        if (-not (Test-Path -LiteralPath $env:DOLIBARR_SOURCES_DIR -PathType Container)) {
+            Write-Host "ERROR: DOLIBARR_SOURCES_DIR=$($env:DOLIBARR_SOURCES_DIR) does not exist or is not a directory."
+            exit 1
+        }
+        $RunArgs += '--mount', "type=bind,src=$($env:DOLIBARR_SOURCES_DIR),dst=/workspace/dolibarr"
+    } else {
+        foreach ($sibling in 'dolibarr_dev', 'dolibarr') {
+            $path = Join-Path (Split-Path $ProjectDir -Parent) $sibling
+            if ($sibling -ne $ProjectName -and (Test-Path -LiteralPath $path -PathType Container)) {
+                $RunArgs += '--mount', "type=bind,src=$path,dst=/workspace/dolibarr"
+                break
+            }
         }
     }
 } else {
