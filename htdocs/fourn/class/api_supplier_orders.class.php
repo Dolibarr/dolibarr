@@ -76,7 +76,7 @@ class SupplierOrders extends DolibarrApi
 		}
 
 		$result = $this->order->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Supplier order not found');
 		}
 

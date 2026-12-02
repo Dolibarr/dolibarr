@@ -165,6 +165,20 @@ class RestAPISupplierOrderTest extends AbstractRestAPITest
 	}
 
 	/**
+	 * testRestSupplierOrderIdZero
+	 *
+	 * An order with id 0 does not exist: the route must answer 404, as for any unknown id.
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierOrderIdZero()
+	{
+		$test = "Supplier order with id 0";
+
+		$this->getUrl('supplierorders/0', $test, 'GET', null, 404);
+	}
+
+	/**
 	 * testRestSupplierOrderMakeOrder
 	 *
 	 * @return int	Id of the ordered supplier order

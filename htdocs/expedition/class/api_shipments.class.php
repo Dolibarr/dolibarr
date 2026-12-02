@@ -76,7 +76,7 @@ class Shipments extends DolibarrApi
 		}
 
 		$result = $this->shipment->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Shipment not found');
 		}
 

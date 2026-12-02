@@ -75,7 +75,7 @@ class Partnerships extends DolibarrApi
 		}
 
 		$result = $this->partnership->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Partnership not found');
 		}
 

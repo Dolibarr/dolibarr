@@ -228,6 +228,20 @@ class RestAPISupplierInvoiceTest extends AbstractRestAPITest
 	}
 
 	/**
+	 * testRestSupplierInvoiceIdZero
+	 *
+	 * An invoice with id 0 does not exist: the route must answer 404, as for any unknown id.
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceIdZero()
+	{
+		$test = "Supplier invoice with id 0";
+
+		$this->getUrl('supplierinvoices/0', $test, 'GET', null, 404);
+	}
+
+	/**
 	 * testRestSupplierInvoiceDraftLinesCanBeChanged
 	 *
 	 * @return void
