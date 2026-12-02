@@ -1738,6 +1738,8 @@ class Invoices extends DolibarrApi
 	 * Add a discount line into an invoice (as an invoice line) using an existing absolute discount
 	 *
 	 * Note that this consume the discount.
+	 * The invoice must be a draft and not be a credit note or a down payment invoice. The discount must be available
+	 * and belong to the customer of the invoice. To use a credit on a validated invoice, use the usecreditnote route.
 	 *
 	 * @since	7.0.0	Initial implementation
 	 *
@@ -1750,10 +1752,13 @@ class Invoices extends DolibarrApi
 	 * @throws RestException 400
 	 * @throws RestException 401
 	 * @throws RestException 404
-	 * @throws RestException 405
+	 * @throws RestException 409
+	 * @throws RestException 500
 	 */
 	public function useDiscount($id, $discountid)
 	{
+		require_once DOL_DOCUMENT_ROOT.'/core/class/discount.class.php';
+
 		if (!DolibarrApiAccess::$user->hasRight('facture', 'creer')) {
 			throw new RestException(403);
 		}
@@ -1769,13 +1774,28 @@ class Invoices extends DolibarrApi
 		}
 
 		$result = $this->invoice->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Invoice not found');
 		}
+		// As on the invoice card, a discount is added as a line only on a draft invoice, so the totals of an issued invoice never change
+		// (on a validated invoice, a credit is used as a payment with the usecreditnote route)
+		if ($this->invoice->status != Facture::STATUS_DRAFT || $this->invoice->type == Facture::TYPE_CREDIT_NOTE || $this->invoice->type == Facture::TYPE_DEPOSIT) {
+			throw new RestException(400, 'Invoice must be a draft and not be a credit note or a down payment invoice');
+		}
 
-		$result = $this->invoice->insert_discount($discountid);
-		if ($result < 0) {
-			throw new RestException(405, $this->invoice->errorsToString());
+		$discount = new DiscountAbsolute($this->db);
+		$result = $discount->fetch($discountid);
+		if ($result <= 0 || !empty($discount->discount_type)) {
+			throw new RestException(404, 'Discount not found');
+		}
+
+		$result = $this->invoice->insert_discount($discount->id);
+		if ($result == -5) {
+			throw new RestException(409, $this->invoice->errorsToString());
+		} elseif ($result == -6) {
+			throw new RestException(400, $this->invoice->errorsToString());
+		} elseif ($result < 0) {
+			throw new RestException(500, 'Could not add the discount: '.$this->invoice->errorsToString());
 		}
 
 		return $result;
