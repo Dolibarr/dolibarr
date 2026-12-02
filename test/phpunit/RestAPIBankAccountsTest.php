@@ -265,4 +265,46 @@ class RestAPIBankAccountsTest extends AbstractRestAPITest
 
 		return $ids;
 	}
+
+	/**
+	 * testRestBankAccountIdZero
+	 *
+	 * An account or a line with id 0 does not exist: every route must answer 404, as for any unknown id.
+	 * An existing line is used with the account 0, and an existing account with the line 0, so that the
+	 * test of the account and the test of the line cannot hide each other.
+	 *
+	 * @return void
+	 */
+	public function testRestBankAccountIdZero()
+	{
+		$test = "Account and line with id 0";
+
+		$account_id = $this->createAccount($test);
+		$other_id = $this->createAccount($test);
+		$line_id = $this->createLine($account_id, $test);
+
+		$this->getUrl('bankaccounts/'.$account_id, "$test (existing account)", 'GET');
+
+		$this->getUrl('bankaccounts/0', $test, 'GET', null, 404);
+		$this->getUrl('bankaccounts/0/balance', $test, 'GET', null, 404);
+		$this->getUrl('bankaccounts/0', $test, 'PUT', array("label" => "testRestBankIdZero"), 404);
+		$this->getUrl('bankaccounts/0/lines', $test, 'GET', null, 404);
+		$this->getUrl('bankaccounts/0/lines', $test, 'POST', array("date" => dol_now(), "type" => "VIR", "label" => "testRestBankIdZero", "amount" => 10), 404);
+		$this->getUrl('bankaccounts/0/lines/'.$line_id.'/links', $test, 'GET', null, 404);
+		$this->getUrl('bankaccounts/0/lines/'.$line_id.'/links', $test, 'POST', array("url_id" => 1, "url" => "http://example.com/x", "label" => "x", "type" => "payment"), 404);
+		$this->getUrl('bankaccounts/0/lines/'.$line_id, $test, 'PUT', array("label" => "testRestBankIdZero"), 404);
+		$this->getUrl('bankaccounts/0/lines/'.$line_id, $test, 'DELETE', null, 404);
+
+		$this->getUrl('bankaccounts/lines/0', $test, 'GET', null, 404);
+		$this->getUrl('bankaccounts/'.$account_id.'/lines/0/links', $test, 'POST', array("url_id" => 1, "url" => "http://example.com/x", "label" => "x", "type" => "payment"), 404);
+		$this->getUrl('bankaccounts/'.$account_id.'/lines/0', $test, 'PUT', array("label" => "testRestBankIdZero"), 404);
+		$this->getUrl('bankaccounts/'.$account_id.'/lines/0', $test, 'DELETE', null, 404);
+
+		$data = array("date" => dol_now(), "description" => "testRestBankIdZero", "amount" => 1);
+		$this->getUrl('bankaccounts/transfer', $test, 'POST', array_merge($data, array("bankaccount_from_id" => 0, "bankaccount_to_id" => $other_id)), 404);
+		$this->getUrl('bankaccounts/transfer', $test, 'POST', array_merge($data, array("bankaccount_from_id" => $other_id, "bankaccount_to_id" => 0)), 404);
+
+		// Last, as it destroys data when the guard is missing
+		$this->getUrl('bankaccounts/0', $test, 'DELETE', null, 404);
+	}
 }
