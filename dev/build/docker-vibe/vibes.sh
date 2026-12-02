@@ -19,6 +19,8 @@
 # its README.md file is not "# DOLIBARR ERP & CRM"), the directory dolibarr_dev or dolibarr found
 # next to the current directory is also mounted into the container, so the
 # Dolibarr sources are available into the container at the same path as on the host.
+# Set DOLIBARR_SOURCES_DIR to their full path instead when they are not named dolibarr_dev
+# or dolibarr, or are not next to the current directory.
 # When it is the Dolibarr core sources without a documents directory, the directory
 # dolibarr_documents found next to it (when it exists) is mounted as its documents directory.
 
@@ -53,6 +55,9 @@ Options:
 
 Environment variables:
   DOCKER_ALLOW_SMTP=1      Start the container without the block of the outbound SMTP ports.
+  DOLIBARR_SOURCES_DIR     Full path to the Dolibarr core sources, used when the current directory is not
+                           the Dolibarr core (a module for example). Overrides the automatic detection of
+                           a sibling directory dolibarr_dev or dolibarr next to the current directory.
   DOL_CTI_ADMIN_LOGIN      Login used by the Dolibarr PHPUnit REST API and login tests.
   DOL_CTI_ADMIN_PASSWORD   Password used by the Dolibarr PHPUnit REST API and login tests.
   DOLISTORE_API_KEY        API key used to call the DoliStore API.
@@ -229,18 +234,30 @@ for HOME_FILE in .gitconfig .bash_history; do
     fi
 done
 
-# When working on something else than the Dolibarr core (a module for example),
-# also mount the sibling directory dolibarr_dev or dolibarr (in this order of
-# preference) when it exists next to the current directory.
+# When working on something else than the Dolibarr core (a module for example), also mount the
+# Dolibarr core sources into the container, so they are available at the same path as on the host.
+# DOLIBARR_SOURCES_DIR gives their full path directly. Without it, the sibling
+# directory dolibarr_dev or dolibarr (in this order of preference) is used when it exists next to
+# the current directory.
 EXTRA_MOUNTS=()
 if [ "$IS_DOLIBARR_CORE" -eq 0 ]; then
     PARENT_DIR=$(dirname "$PWD")
-    for DOLIBARR_DIR in dolibarr_dev dolibarr; do
-        if [ -d "$PARENT_DIR/$DOLIBARR_DIR" ]; then
-            EXTRA_MOUNTS+=(--mount "type=bind,src=$PARENT_DIR/$DOLIBARR_DIR,dst=$PARENT_DIR/dolibarr")
-            break
+    if [ -n "${DOLIBARR_SOURCES_DIR:-}" ]; then
+        if [ ! -d "$DOLIBARR_SOURCES_DIR" ]; then
+            echo "ERROR: DOLIBARR_SOURCES_DIR=$DOLIBARR_SOURCES_DIR does not exist or is not a directory."
+            exit 1
         fi
-    done
+        # docker --mount requires an absolute path: resolve a relative DOLIBARR_SOURCES_DIR.
+        DOLIBARR_SOURCES_DIR=$(cd "$DOLIBARR_SOURCES_DIR" && pwd)
+        EXTRA_MOUNTS+=(--mount "type=bind,src=$DOLIBARR_SOURCES_DIR,dst=$PARENT_DIR/dolibarr")
+    else
+        for DOLIBARR_DIR in dolibarr_dev dolibarr; do
+            if [ -d "$PARENT_DIR/$DOLIBARR_DIR" ]; then
+                EXTRA_MOUNTS+=(--mount "type=bind,src=$PARENT_DIR/$DOLIBARR_DIR,dst=$PARENT_DIR/dolibarr")
+                break
+            fi
+        done
+    fi
 fi
 
 # When working on the Dolibarr core without a documents directory into the working directory,
