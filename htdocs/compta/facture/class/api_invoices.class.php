@@ -2037,7 +2037,8 @@ class Invoices extends DolibarrApi
 
 	/**
 	 * Add a payment to pay partially or completely one or several invoices.
-	 * Warning: Take care that all invoices are owned by the same customer.
+	 * All invoices must be validated and unpaid, and owned by the same customer (or by thirdparties allowed by
+	 * the options FACTURE_PAYMENTS_ON_DIFFERENT_THIRDPARTIES_BILLS and FACTURE_PAYMENTS_ON_SUBSIDIARY_COMPANIES).
 	 * Example of value for parameter arrayofamounts: {"1": {"amount": "99.99", "multicurrency_amount": ""}, "2": {"amount": "", "multicurrency_amount": "10"}}
 	 *
 	 * @since	8.0.0	Initial implementation
@@ -2074,7 +2075,7 @@ class Invoices extends DolibarrApi
 		}
 		foreach ($arrayofamounts as $id => $amount) {
 			if (empty($id)) {
-				throw new RestException(400, 'Invoice ID is mandatory. Fill the invoice id and amount into arrayofamounts parameter. For example: {"1": "99.99", "2": "10"}');
+				throw new RestException(400, 'Invoice ID is mandatory. Fill the invoice id and amount into arrayofamounts parameter. For example: {"1": {"amount": "99.99", "multicurrency_amount": ""}, "2": {"amount": "", "multicurrency_amount": "10"}}');
 			}
 			if (!DolibarrApi::_checkAccessToResource('facture', (int) $id)) {
 				throw new RestException(403, 'Access not allowed on invoice ID '.$id.' for login '.DolibarrApiAccess::$user->login);
@@ -2090,18 +2091,61 @@ class Invoices extends DolibarrApi
 			throw new RestException(400, 'Payment ID or Payment Code is mandatory');
 		}
 
+		$paymentcode = (string) dol_getIdFromCode($this->db, (string) $paymentid, 'c_paiement', 'id', 'code', 1);
+		if (isModEnabled("bank") && $paymentcode == 'CHQ' && empty($chqemetteur)) {
+			throw new RestException(400, 'Emetteur is mandatory when payment code is '.$paymentcode);
+		}
+
 		$this->db->begin();
 
 		$amounts = array();
 		$multicurrency_amounts = array();
+		$socid = 0;
+		$parentofsocid = 0;
+		$allcreditnotes = true;
 
 		// Loop on each invoice to pay
 		foreach ($arrayofamounts as $id => $amountarray) {
 			$id = (int) $id;  // Ensure $id is seen as int, required by function calls and array indexes.
 			$result = $this->invoice->fetch($id);
-			if (!$result) {
+			if ($result <= 0) {
 				$this->db->rollback();
 				throw new RestException(404, 'Invoice ID '.$id.' not found');
+			}
+
+			if ($this->invoice->status != Facture::STATUS_VALIDATED || !empty($this->invoice->paye)) {
+				$this->db->rollback();
+				throw new RestException(400, 'Invoice ID '.$id.' must be validated and unpaid');
+			}
+
+			// All invoices must be owned by the thirdparty of the first one, as on the payment page of the GUI (compta/paiement.php)
+			if (empty($socid)) {
+				$socid = (int) $this->invoice->socid;
+				if (getDolGlobalString('FACTURE_PAYMENTS_ON_DIFFERENT_THIRDPARTIES_BILLS')) {
+					$this->invoice->fetch_thirdparty();
+					$parentofsocid = (is_object($this->invoice->thirdparty) ? (int) $this->invoice->thirdparty->parent : 0);
+				}
+			} elseif ((int) $this->invoice->socid != $socid) {
+				$parent = 0;
+				if (getDolGlobalString('FACTURE_PAYMENTS_ON_DIFFERENT_THIRDPARTIES_BILLS') || getDolGlobalString('FACTURE_PAYMENTS_ON_SUBSIDIARY_COMPANIES')) {
+					$this->invoice->fetch_thirdparty();
+					$parent = (is_object($this->invoice->thirdparty) ? (int) $this->invoice->thirdparty->parent : 0);
+				}
+				$samecompany = false;
+				if (getDolGlobalString('FACTURE_PAYMENTS_ON_DIFFERENT_THIRDPARTIES_BILLS') && $parentofsocid > 0 && $parent == $parentofsocid) {
+					$samecompany = true;	// Thirdparties with the same parent company
+				}
+				if (getDolGlobalString('FACTURE_PAYMENTS_ON_SUBSIDIARY_COMPANIES') && $parent == $socid) {
+					$samecompany = true;	// Subsidiary of the thirdparty of the first invoice
+				}
+				if (!$samecompany) {
+					$this->db->rollback();
+					throw new RestException(400, 'Invoice ID '.$id.' is not owned by the same thirdparty as the other invoices');
+				}
+			}
+
+			if ($this->invoice->type != Facture::TYPE_CREDIT_NOTE) {
+				$allcreditnotes = false;
 			}
 
 			if (($amountarray["amount"] == "remain" || $amountarray["amount"] > 0) && ($amountarray["multicurrency_amount"] == "remain" || $amountarray["multicurrency_amount"] > 0)) {
@@ -2161,7 +2205,7 @@ class Invoices extends DolibarrApi
 		$paymentobj->amounts      = $amounts; // Array with all payments dispatching with invoice id
 		$paymentobj->multicurrency_amounts = $multicurrency_amounts; // Array with all payments dispatching
 		$paymentobj->paiementid   = $paymentid;
-		$paymentobj->paiementcode = (string) dol_getIdFromCode($this->db, (string) $paymentid, 'c_paiement', 'id', 'code', 1);
+		$paymentobj->paiementcode = $paymentcode;
 		$paymentobj->num_payment  = $num_payment;
 		$paymentobj->note_private = $comment;
 		$paymentobj->ref_ext      = $ref_ext;
@@ -2172,11 +2216,8 @@ class Invoices extends DolibarrApi
 		}
 		if (isModEnabled("bank")) {
 			$label = '(CustomerInvoicePayment)';
-			if ($paymentobj->paiementcode == 'CHQ' && empty($chqemetteur)) {
-				throw new RestException(400, 'Emetteur is mandatory when payment code is '.$paymentobj->paiementcode);
-			}
-			if ($this->invoice->type == Facture::TYPE_CREDIT_NOTE) {
-				$label = '(CustomerInvoicePaymentBack)'; // Refund of a credit note
+			if ($allcreditnotes) {
+				$label = '(CustomerInvoicePaymentBack)'; // Refund of credit notes
 			}
 			$result = $paymentobj->addPaymentToBank(DolibarrApiAccess::$user, 'payment', $label, $accountid, $chqemetteur, $chqbank);
 			if ($result < 0) {
