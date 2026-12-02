@@ -909,6 +909,10 @@ class Invoices extends DolibarrApi
 	/**
 	 * Update invoice
 	 *
+	 * The ref, the status and the totals can't be changed with this method: use the dedicated routes (validate, settodraft,
+	 * settopaid, lines...). Once the invoice is validated, the third party, the date, the type and the source invoice can't be
+	 * changed either. These fields can be sent unchanged. Lines sent are ignored.
+	 *
 	 * @since	3.8.0	Initial implementation
 	 *
 	 * @param	int				$id             Id of invoice to update
@@ -916,6 +920,11 @@ class Invoices extends DolibarrApi
 	 * @phan-param ?array<string,string> $request_data
 	 * @phpstan-param ?array<string,string> $request_data
 	 * @return	Object|false					Object with cleaned properties
+	 *
+	 * @throws RestException 400
+	 * @throws RestException 403
+	 * @throws RestException 404
+	 * @throws RestException 500
 	 */
 	public function put($id, $request_data = null)
 	{
@@ -926,12 +935,30 @@ class Invoices extends DolibarrApi
 			throw new RestException(400, 'No invoice with id=0 can exist');
 		}
 		$result = $this->invoice->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Invoice not found');
 		}
 
 		if (!DolibarrApi::_checkAccessToResource('facture', $this->invoice->id)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
+		if (!is_array($request_data)) {
+			$request_data = array();
+		}
+
+		// Fields that are computed, or changed by dedicated routes, with the property of the invoice that holds them.
+		// They can be sent back unchanged (for example from the result of a GET), but not changed.
+		$protectedfields = array(
+			'ref' => 'ref', 'status' => 'status', 'statut' => 'status', 'fk_statut' => 'status', 'paye' => 'paye',
+			'total_ht' => 'total_ht', 'total_tva' => 'total_tva', 'total_localtax1' => 'total_localtax1', 'total_localtax2' => 'total_localtax2', 'total_ttc' => 'total_ttc',
+			'multicurrency_total_ht' => 'multicurrency_total_ht', 'multicurrency_total_tva' => 'multicurrency_total_tva', 'multicurrency_total_ttc' => 'multicurrency_total_ttc',
+			'multicurrency_total_localtax1' => 'multicurrency_total_localtax1', 'multicurrency_total_localtax2' => 'multicurrency_total_localtax2',
+		);
+		// Fields that can't be changed once the invoice is validated, as on the invoice card
+		$fieldslockedifnotdraft = array('socid' => 'socid', 'date' => 'date', 'datef' => 'date', 'type' => 'type', 'fk_facture_source' => 'fk_facture_source');
+		if ($this->invoice->status != Facture::STATUS_DRAFT) {
+			$protectedfields = array_merge($protectedfields, $fieldslockedifnotdraft);
 		}
 
 		foreach ($request_data as $field => $value) {
@@ -941,6 +968,28 @@ class Invoices extends DolibarrApi
 			if ($field === 'caller') {
 				// Add a mention of caller so on trigger called after action, we can filter to avoid a loop if we try to sync back again with the caller
 				$this->invoice->context['caller'] = sanitizeVal($request_data['caller'], 'aZ09');
+				continue;
+			}
+			if ($field == 'lines') {
+				// Lines are not saved by update(), they are changed with the routes of lines
+				continue;
+			}
+			if (array_key_exists($field, $protectedfields)) {
+				$property = $protectedfields[$field];
+				$currentvalue = $this->invoice->$property ?? null;
+				if ($property == 'date') {
+					$newdate = is_numeric($value) ? (int) $value : (int) dol_stringtotime((string) $value);
+					$changed = ($newdate != (int) $currentvalue);
+				} elseif (empty($value) && empty($currentvalue)) {
+					$changed = false;	// For example 0 sent for a property that is null
+				} elseif (is_numeric($value) && is_numeric($currentvalue)) {
+					$changed = ((float) price2num($value, 'MT') != (float) price2num($currentvalue, 'MT'));
+				} else {
+					$changed = ((string) $value !== (string) $currentvalue);
+				}
+				if ($changed) {
+					throw new RestException(400, "Field '".$field."' can't be changed with this method".(array_key_exists($field, $fieldslockedifnotdraft) ? ' once the invoice is validated' : ''));
+				}
 				continue;
 			}
 			if ($field == 'array_options' && is_array($value)) {
@@ -958,18 +1007,24 @@ class Invoices extends DolibarrApi
 			}
 		}
 
+		$this->db->begin();
+
 		// update bank account
 		if (!empty($this->invoice->fk_account)) {
-			if ($this->invoice->setBankAccount((int) $this->invoice->fk_account) == 0) {
+			if ($this->invoice->setBankAccount((int) $this->invoice->fk_account) < 0) {
+				$this->db->rollback();
 				throw new RestException(400, $this->invoice->errorsToString());
 			}
 		}
 
-		if ($this->invoice->update(DolibarrApiAccess::$user) > 0) {
-			return $this->get($id);
-		} else {
+		if ($this->invoice->update(DolibarrApiAccess::$user) <= 0) {
+			$this->db->rollback();
 			throw new RestException(500, $this->invoice->errorsToString());
 		}
+
+		$this->db->commit();
+
+		return $this->get($id);
 	}
 
 	/**

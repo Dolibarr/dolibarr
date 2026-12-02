@@ -509,6 +509,8 @@ class AllTests
 			$suite->addTestSuite('RestAPIInterventionTest');
 			require_once dirname(__FILE__).'/RestAPIExpenseReportTest.php';
 			$suite->addTestSuite('RestAPIExpenseReportTest');
+			require_once dirname(__FILE__).'/RestAPIInvoicePutTest.php';
+			$suite->addTestSuite('RestAPIInvoicePutTest');
 			require_once dirname(__FILE__).'/RestAPIHolidayTest.php';
 			$suite->addTestSuite('RestAPIHolidayTest');
 			require_once dirname(__FILE__).'/RestAPIAgendaEventsTest.php';
