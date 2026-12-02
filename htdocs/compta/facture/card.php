@@ -2014,7 +2014,7 @@ if (empty($reshook)) {
 				}
 
 				if (in_array($object->type, $retainedWarrantyInvoiceAvailableType)) {
-					$object->retained_warranty = GETPOSTINT('retained_warranty');
+					$object->retained_warranty = GETPOSTFLOAT('retained_warranty');
 					$object->retained_warranty_fk_cond_reglement = GETPOSTINT('retained_warranty_fk_cond_reglement');
 				} else {
 					$object->retained_warranty = 0;
@@ -2593,7 +2593,7 @@ if (empty($reshook)) {
 
 					// retained warranty
 					if (getDolGlobalString('INVOICE_USE_RETAINED_WARRANTY')) {
-						$retained_warranty = GETPOSTINT('retained_warranty');
+						$retained_warranty = GETPOSTFLOAT('retained_warranty');
 						if (price2num($retained_warranty) > 0) {
 							$object->retained_warranty = (float) price2num($retained_warranty);
 						}
@@ -5070,7 +5070,7 @@ if ($action == 'create') {
 				$rwStyle = '';
 			}
 
-			$retained_warranty = GETPOSTINT('retained_warranty');
+			$retained_warranty = GETPOSTFLOAT('retained_warranty');
 			if (empty($retained_warranty)) {
 				if ($objectsrc !== null && property_exists($objectsrc, 'retained_warranty') && !empty($objectsrc->retained_warranty)) { // use previous situation value
 					// Facture->retained_warranty  (does not exist on Expedition)

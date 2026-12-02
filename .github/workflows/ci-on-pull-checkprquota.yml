@@ -1,6 +1,7 @@
 ---
 # Check that the author of a PR, and each author of the commits of the PR, does not exceed 2 quotas.
-# If a quota is exceeded, the PR is closed automatically with a comment that explains why, and the CI fails.
+# If a quota is exceeded, the label "PR quota exceeded" is added on the PR, then the PR is closed automatically
+# with a comment that explains why, and the CI fails.
 #
 # Quota 1 - Number of PR created per user during the last 24 hours (MAX_PR_PER_USER_PER_DAY):
 #   The window is a rolling window of 24 hours (no reset of the counter at 00:00 UTC).
@@ -80,9 +81,14 @@ jobs:
           PR_TARGET_BRANCH: ${{ github.event.pull_request.base.ref }}
           REPO: ${{ github.repository }}
           SERVER_URL: ${{ github.server_url }}
+          # Label added on the PR closed because of a quota (the label must exist in the repository)
+          QUOTA_LABEL: PR quota exceeded
         run: |
           # Close the PR with a comment. The CI fails anyway after, so the PR stays red.
           close_pr() {
+            echo "Adding the label '${QUOTA_LABEL}' on the PR #${PR_NUMBER}."
+            gh pr edit "${PR_NUMBER}" --repo "${REPO}" --add-label "${QUOTA_LABEL}" \
+              || echo "::warning::Failed to add the label '${QUOTA_LABEL}' on the PR #${PR_NUMBER}."
             echo "Closing the PR #${PR_NUMBER}."
             gh pr close "${PR_NUMBER}" --repo "${REPO}" --comment "$1" \
               || echo "::warning::Failed to close the PR #${PR_NUMBER}."

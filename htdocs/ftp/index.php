@@ -639,7 +639,7 @@ if (!function_exists('ftp_connect')) {
 			print '<input type="hidden" name="numero_ftp" value="'.$numero_ftp.'">';
 			print '<input type="hidden" name="section" value="'.$section.'">';
 			print '<input type="hidden" name="action" value="uploadfile">';
-			print '<td><input type="file" class="flat"  name="userfile[]" multiple></td>';
+			print '<td><input type="file" class="flat maxwidthinputfileonsmartphone"  name="userfile[]" multiple></td>';
 			print '<td></td>';
 			print '<td align="center"><button type="submit" class="butAction" name="uploadfile" value="'.$langs->trans("Save").'">'.$langs->trans("Upload").'</button></td>';
 			print '</form>';
