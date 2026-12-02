@@ -1785,6 +1785,9 @@ class Invoices extends DolibarrApi
 	 * Add an available credit note discount to payments of an existing invoice.
 	 *
 	 *  Note that this consume the credit note.
+	 *  The invoice must be validated and not be a credit note. The credit must come from a credit note or an excess received,
+	 *  be available, belong to the customer of the invoice and not be larger than the remain to pay.
+	 *  The invoice is set to paid when nothing remains to pay.
 	 *
 	 * @since	7.0.0	Initial implementation
 	 *
@@ -1797,7 +1800,8 @@ class Invoices extends DolibarrApi
 	 * @throws RestException 400
 	 * @throws RestException 401
 	 * @throws RestException 404
-	 * @throws RestException 405
+	 * @throws RestException 409
+	 * @throws RestException 500
 	 */
 	public function useCreditNote($id, $discountid)
 	{
@@ -1816,16 +1820,53 @@ class Invoices extends DolibarrApi
 		if (!DolibarrApi::_checkAccessToResource('facture', $id)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
-		$discount = new DiscountAbsolute($this->db);
-		$result = $discount->fetch($discountid);
-		if (!$result) {
-			throw new RestException(404, 'Credit not found');
+
+		$result = $this->invoice->fetch($id);
+		if ($result <= 0) {
+			throw new RestException(404, 'Invoice not found');
+		}
+		// As on the invoice card, a credit is used to pay a validated invoice (on a draft, it is added as a line with the usediscount route)
+		if ($this->invoice->status != Facture::STATUS_VALIDATED || $this->invoice->type == Facture::TYPE_CREDIT_NOTE) {
+			throw new RestException(400, 'Invoice must be validated, unpaid and not a credit note');
 		}
 
-		$result = $discount->link_to_invoice(0, $id);
-		if ($result < 0) {
-			throw new RestException(405, $discount->errorsToString());
+		$discount = new DiscountAbsolute($this->db);
+		$result = $discount->fetch($discountid);
+		if ($result <= 0 || !empty($discount->discount_type)) {
+			throw new RestException(404, 'Credit not found');
 		}
+		if ($discount->fk_soc != $this->invoice->socid) {
+			throw new RestException(400, 'Credit does not belong to the customer of the invoice');
+		}
+		// As on the invoice card, only a credit coming from a credit note or an excess received can be used to pay.
+		// A down payment is added as a line on a draft invoice, so the VAT of the final invoice is reduced.
+		$isdepositcredit = (strpos((string) $discount->description, '(DEPOSIT)') === 0 && !getDolGlobalString('FACTURE_DEPOSITS_ARE_JUST_PAYMENTS'));
+		if (empty($discount->fk_facture_source) || $isdepositcredit) {
+			throw new RestException(400, 'Credit does not come from a credit note or an excess received');
+		}
+		if (!empty($discount->fk_facture) || !empty($discount->fk_facture_line)) {
+			throw new RestException(409, 'Credit already used');
+		}
+		if ((float) price2num($discount->amount_ttc, 'MT') > (float) price2num($this->invoice->getRemainToPay(0), 'MT')) {
+			throw new RestException(400, 'Credit is larger than remain to pay, split it before');
+		}
+
+		$this->db->begin();
+
+		$result = $discount->link_to_invoice(0, $this->invoice->id);
+		if ($result < 0) {
+			$this->db->rollback();
+			throw new RestException(500, $discount->errorsToString());
+		}
+
+		if ((float) price2num($this->invoice->getRemainToPay(0), 'MT') == 0) {
+			if ($this->invoice->setPaid(DolibarrApiAccess::$user) < 0) {
+				$this->db->rollback();
+				throw new RestException(500, 'Could not set paid: '.$this->invoice->errorsToString());
+			}
+		}
+
+		$this->db->commit();
 
 		return $result;
 	}
