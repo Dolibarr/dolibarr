@@ -4421,6 +4421,7 @@ function migrate_delete_old_files($db, $langs, $conf)
 		'/core/modules/syslog/mod_syslog_firephp.php',
 		'/core/modules/syslog/logHandlerInterface.php',
 		'/core/boxes/box_members.php',
+		'/core/boxes/box_last_modified_knowledgerecord.php',	// merged into box_last_knowledgerecord.php in v25
 
 		'/includes/restler/framework/Luracast/Restler/Data/Object.php',
 		'/includes/nusoap/lib/class.*',
