@@ -207,7 +207,7 @@ $message .= ajax_autoselect('webdavpublicurl');
 
 $message .= '<br>';
 if (getDolGlobalString('DAV_ALLOW_PUBLIC_DIR')) {
-	$urlEntity = (isModEnabled('multicompany') ? '?entity=' . $conf->entity : '');
+	$urlEntity = (isMultiEntity() ? '?entity=' . $conf->entity : '');
 	$url = '<a href="' . $urlwithroot . '/dav/fileserver.php/public/' . $urlEntity . '" target="_blank" rel="noopener noreferrer">' . $urlwithroot . '/dav/fileserver.php/public/' . $urlEntity . '</a>';
 
 	$message .= img_picto('', 'globe') . ' ' . str_replace('{url}', $url, $langs->trans("WebDavServer", 'WebDAV public', ''));

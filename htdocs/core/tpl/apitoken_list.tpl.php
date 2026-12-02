@@ -222,7 +222,7 @@ if ($num > 0) {
 		$i++;
 	}
 } else {
-	if (isModEnabled('multicompany')) {
+	if (isMultiEntity()) {
 		$colspan++;
 	}
 	print '<tr class="oddeven"><td colspan="'.$colspan.'"><span class="opacitymedium">'.$langs->trans("None").'</span></td></tr>';

@@ -550,7 +550,7 @@ if (empty($reshook)) {
 						setEventMessages($messagetoshow, null, 'warnings');
 					}
 
-					header("Location: index.php".(!empty($entity) && isModEnabled('multicompany') ? '?entity='.$entity : ''));
+					header("Location: index.php".(!empty($entity) && isMultiEntity() ? '?entity='.$entity : ''));
 					exit;
 				}
 			} else {

@@ -493,7 +493,7 @@ if ($result) {
 			$userstatic->lastname = $obj->lastname;
 			$userstatic->email = $obj->email;
 
-			if (isModEnabled('multicompany') && $userstatic->admin && !$userstatic->entity) {
+			if (isMultiEntity() && $userstatic->admin && !$userstatic->entity) {
 				print img_picto($langs->trans("SuperAdministratorDesc"), 'superadmin', 'class="valignmiddle paddingright"');
 			} elseif ($userstatic->admin) {
 				print img_picto($langs->trans("AdministratorDesc"), 'admin', 'class="valignmiddle paddingright"');

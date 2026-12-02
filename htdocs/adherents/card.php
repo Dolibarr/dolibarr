@@ -144,7 +144,7 @@ if (!$user->hasRight('adherent', 'creer') && $action == 'edit') {
 	accessforbidden('Not enough permission');
 }
 
-$linkofpubliclist = DOL_MAIN_URL_ROOT.'/public/members/public_list.php'.((isModEnabled('multicompany')) ? '?entity='.$conf->entity : '');
+$linkofpubliclist = DOL_MAIN_URL_ROOT.'/public/members/public_list.php'.((isMultiEntity()) ? '?entity='.$conf->entity : '');
 
 
 /*

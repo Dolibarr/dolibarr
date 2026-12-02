@@ -66,11 +66,11 @@ $backtopage = GETPOST('backtopage', 'alpha');
 
 // SQL query to retrieve the selected token
 $sql = "SELECT oat.rowid as token_id, oat.tokenstring as token, oat.entity, oat.state as rights, oat.datec as date_creation, oat.tms as date_modification";
-if (isModEnabled('multicompany')) {
+if (isMultiEntity()) {
 	$sql .= ", e.label";
 }
 $sql .= " FROM ".MAIN_DB_PREFIX."oauth_token as oat";
-if (isModEnabled('multicompany')) {
+if (isMultiEntity()) {
 	$sql .= " JOIN ".$db->prefix()."entity as e ON oat.entity = e.rowid";
 }
 $sql .= " WHERE oat.rowid = ".((int) $tokenid);
@@ -311,7 +311,7 @@ if ($action == 'create') {
 	} else {
 		print '<td>';
 		$addadmin = '';
-		if (isModEnabled('multicompany') && !empty($object->admin) && empty($object->entity)) {
+		if (isMultiEntity() && !empty($object->admin) && empty($object->entity)) {
 			$addadmin .= img_picto($langs->trans("SuperAdministratorDesc"), "superadmin", 'class="paddingleft valignmiddle"');
 		} elseif (!empty($object->admin)) {
 			$addadmin .= img_picto($langs->trans("AdministratorDesc"), "admin", 'class="paddingleft valignmiddle"');

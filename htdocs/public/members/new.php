@@ -87,7 +87,7 @@ $error = 0;
 // Load translation files
 $langs->loadLangs(array("main", "members", "companies", "install", "other"));
 
-if (isModEnabled('multicompany')) {
+if (isMultiEntity()) {
 	force_switch_entity($entity);
 }
 
@@ -971,7 +971,7 @@ if (getDolGlobalString('MEMBER_SKIP_TABLE') || getDolGlobalString('MEMBER_NEWFOR
 
 	// Public
 	if (getDolGlobalString('MEMBER_PUBLIC_ENABLED')) {
-		$linkofpubliclist = DOL_MAIN_URL_ROOT.'/public/members/public_list.php'.((isModEnabled('multicompany')) ? '?entity='.$conf->entity : '');
+		$linkofpubliclist = DOL_MAIN_URL_ROOT.'/public/members/public_list.php'.((isMultiEntity()) ? '?entity='.$conf->entity : '');
 		$publiclabel = $langs->trans("Public", getDolGlobalString('MAIN_INFO_SOCIETE_NOM'), $linkofpubliclist);
 		print '<tr><td>'.$form->textwithpicto($langs->trans("MembershipPublic"), $publiclabel).'</td><td><input type="checkbox" name="public"></td></tr>'."\n";
 	}

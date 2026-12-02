@@ -604,14 +604,14 @@ class User extends CommonObject
 			$sql .= " WHERE u.rowid = ".((int) $id);
 		} else {
 			if ($entity < 0) {
-				if ((! isModEnabled('multicompany') || ! getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) && (! empty($user->entity))) {
+				if ((! isMultiEntity() || ! getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) && (! empty($user->entity))) {
 					$sql .= " WHERE u.entity IN (0, " . ((int) $conf->entity) . ")";
 				} else {
 					$sql .= " WHERE u.entity IS NOT NULL"; // multicompany is on in transverse mode or user making fetch is on entity 0, so user is allowed to fetch anywhere into database
 				}
 			} else {
 				// The fetch was forced on an entity
-				if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
+				if (isMultiEntity() && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
 					$sql .= " WHERE u.entity IS NOT NULL"; // multicompany is on in transverse mode or user making fetch is on entity 0, so user is allowed to fetch anywhere into database
 				} else {
 					if ($entity != '' && $entity == 0) {    // If $entity = 0
@@ -761,7 +761,7 @@ class User extends CommonObject
 
 				// Protection when module multicompany was set, admin was set to first entity and then, the module was disabled,
 				// in such case, this admin user must be admin for ALL entities.
-				if (!isModEnabled('multicompany') && $this->admin && $this->entity == 1) {
+				if (!isMultiEntity() && $this->admin && $this->entity == 1) {
 					$this->entity = 0;
 				}
 
@@ -1440,7 +1440,7 @@ class User extends CommonObject
 				// @FIXME Test on MULTICOMPANY_BACKWARD_COMPATIBILITY is a very strange business rules because the select should be always the
 				// same than into user->loadRights() in user/perms.php and user/group/perms.php
 				// We should never use and remove this case.
-				$sql .= " AND r.entity IN (0,".(isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') ? "1," : "").((int) $conf->entity).")";
+				$sql .= " AND r.entity IN (0,".(isMultiEntity() && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') ? "1," : "").((int) $conf->entity).")";
 			} else {
 				// On table r=rights_def, the unique key is (id, entity) because id is hard coded into module descriptor and inserted during module activation.
 				// So we must include the filter on entity on both table r. and ur.
@@ -1509,7 +1509,7 @@ class User extends CommonObject
 				// @FIXME Test on MULTICOMPANY_BACKWARD_COMPATIBILITY is a very strange business rules because the select should be always the
 				// same than into user->loadRights() in user/perms.php and user/group/perms.php
 				// We should never use and remove this case.
-				if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
+				if (isMultiEntity() && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
 					$sql .= " AND gu.entity IN (0,".((int) $conf->entity).")";
 				} else {
 					$sql .= " AND r.entity = ".((int) $conf->entity);
@@ -2475,7 +2475,7 @@ class User extends CommonObject
 			$sql .= ", salaryextra= ".($this->salaryextra != '' ? "'".$this->db->escape($this->salaryextra)."'" : "null");
 		}
 		$sql .= ", weeklyhours= ".($this->weeklyhours != '' ? "'".$this->db->escape($this->weeklyhours)."'" : "null");
-		if (isModEnabled('multicompany') && !empty($user->admin) && empty($user->entity) && $user->id != $this->id) {
+		if (isMultiEntity() && !empty($user->admin) && empty($user->entity) && $user->id != $this->id) {
 			// entity flag can be set/unset only by another superadmin user, and only when multicompany is enabled.
 			// Without multicompany, entity must never be written here: fetch() forces an admin's entity to 0 in memory
 			// (an admin is a global admin without multicompany), and persisting that would wrongly turn the user into
@@ -2940,7 +2940,7 @@ class User extends CommonObject
 			//print $password.'-'.$this->id.'-'.$conf->file->instance_unique_id;
 			$url = $urlwithroot.'/user/passwordforgotten.php?action=validatenewpassword';
 			$url .= '&username='.urlencode($this->login)."&passworduidhash=".urlencode(dol_hash($password.'-'.$this->id.'-'.$conf->file->instance_unique_id));
-			if (isModEnabled('multicompany')) {
+			if (isMultiEntity()) {
 				$url .= '&entity='.(!empty($this->entity) ? $this->entity : 1);
 			}
 
@@ -3318,7 +3318,7 @@ class User extends CommonObject
 			$data['newlinelogin'] = '<br>';
 			$data['session'] = '<br><u>'.$langs->trans("Session").'</u>';
 			$data['ip'] = '<br><b>'.$langs->trans("IPAddress").'</b>: '.dol_string_nohtmltag(getUserRemoteIP());
-			if (getDolGlobalString('MAIN_MODULE_MULTICOMPANY')) {
+			if (isMultiEntity()) {
 				$data['multicompany'] = '<br><b>'.$langs->trans("ConnectedOnMultiCompany").':</b> '.$conf->entity.' (User entity '.$this->entity.')';
 			}
 			$data['authentication'] = '<br><b>'.$langs->trans("AuthenticationMode").':</b> '.dol_string_nohtmltag($_SESSION["dol_authmode"].(empty($dolibarr_main_demo) ? '' : ' (demo)'));
@@ -3623,7 +3623,7 @@ class User extends CommonObject
 		$return .= '</span>';
 		$return .= '<div class="info-box-content">';
 		$return .= '<span class="info-box-ref inline-block tdoverflowmax150 valignmiddle">'.(method_exists($this, 'getNomUrl') ? $this->getNomUrl(0, '', 0, 0, 24, 0, '', 'valignmiddle') : $this->ref);
-		if (isModEnabled('multicompany') && $this->admin && !$this->entity) {
+		if (isMultiEntity() && $this->admin && !$this->entity) {
 			$return .= img_picto($langs->trans("SuperAdministratorDesc"), 'superadmin', 'class="valignmiddle paddingright paddingleft"');
 		} elseif ($this->admin) {
 			$return .= img_picto($langs->trans("AdministratorDesc"), 'admin', 'class="valignmiddle paddingright paddingleft"');
@@ -4338,7 +4338,7 @@ class User extends CommonObject
 
 		$sql = "SELECT COUNT(DISTINCT u.rowid) as nb";
 		$sql .= " FROM ".$this->db->prefix()."user as u";
-		if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
+		if (isMultiEntity() && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
 			$sql .= ", ".$this->db->prefix()."usergroup_user as ug";
 			$sql .= " WHERE ug.entity IN (".getEntity('usergroup').")";
 			$sql .= " AND ug.fk_user = u.rowid";
@@ -4451,7 +4451,7 @@ class User extends CommonObject
 
 		$instanceuniqueid = empty($conf->file->instance_unique_id) ? '' : $conf->file->instance_unique_id;
 		$encodedsecurekey = dol_hash($instanceuniqueid.'uservirtualcard'.$this->id.'-'.$this->login, 'md5');
-		if (isModEnabled('multicompany')) {
+		if (isMultiEntity()) {
 			$entity_qr = '&entity='.((int) $conf->entity);
 		} else {
 			$entity_qr = '';

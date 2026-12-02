@@ -42,7 +42,7 @@ function check_user_password_dolibarr($usertotest, $passwordtotest, $entitytotes
 
 	// Force master entity in transversal mode
 	$entity = $entitytotest;
-	if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
+	if (isMultiEntity() && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
 		$entity = 1;
 	}
 
@@ -142,7 +142,7 @@ function check_user_password_dolibarr($usertotest, $passwordtotest, $entitytotes
 					}
 
 					// We must check entity
-					if ($passok && isModEnabled('multicompany')) {	// We must check entity
+					if ($passok && isMultiEntity()) {	// We must check entity
 						global $mc;
 
 						if (!isset($mc)) {

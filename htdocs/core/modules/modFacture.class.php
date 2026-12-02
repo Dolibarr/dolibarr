@@ -647,7 +647,7 @@ class modFacture extends DolibarrModules
 		// Add multicompany field
 		if (getDolGlobalString('MULTICOMPANY_ENTITY_IN_EXPORT_IF_SHARED')) {
 			$nbofallowedentities = count(explode(',', getEntity('invoice')));
-			if (isModEnabled('multicompany') && $nbofallowedentities > 1) {
+			if (isMultiEntity() && $nbofallowedentities > 1) {
 				$this->export_fields_array[$r]['f.entity'] = 'Entity';
 			}
 		}

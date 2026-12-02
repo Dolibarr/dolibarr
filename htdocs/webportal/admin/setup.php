@@ -197,7 +197,7 @@ print '<br>';
 
 // URL For webportal
 print img_picto('', 'globe').' <span class="opacitymedium">'.$langs->trans('WebPortalURL').'</span><br>';
-if (isModEnabled('multicompany')) {
+if (isMultiEntity()) {
 	$entity_qr = '?entity='.((int) $conf->entity);
 } else {
 	$entity_qr = '';

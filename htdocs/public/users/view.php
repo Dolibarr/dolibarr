@@ -311,7 +311,7 @@ if ($showbarcode) {
 	$filename = $v->buildVCardString($object, $company, $langs, '', $outdir);
 
 	$encodedsecurekey = dol_hash($conf->file->instance_unique_id.'uservirtualcard'.$object->id.'-'.$object->login, 'md5');
-	if (isModEnabled('multicompany')) {
+	if (isMultiEntity()) {
 		$entity_qr = '&entity='.((int) $conf->entity);
 	} else {
 		$entity_qr = '';

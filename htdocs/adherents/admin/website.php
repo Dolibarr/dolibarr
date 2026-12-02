@@ -200,7 +200,7 @@ print '<br>';
 if (getDolGlobalString('MEMBER_ENABLE_PUBLIC')) {
 	print '<br>';
 	print img_picto('', 'globe').' <span class="opacitymedium">'.$langs->trans('BlankSubscriptionForm').'</span><br>';
-	if (isModEnabled('multicompany')) {
+	if (isMultiEntity()) {
 		$entity_qr = '?entity='.((int) $conf->entity);
 	} else {
 		$entity_qr = '';

@@ -303,7 +303,7 @@ print '<div class="underbanner clearboth"></div>';
 print '<table class="border centpercent tableforfield">';
 
 // Name (already in dol_banner, we keep it to have the GlobalGroup picto, but we should move it in dol_banner)
-if (isModEnabled('multicompany')) {
+if (isMultiEntity()) {
 	print '<tr><td class="titlefield">'.$langs->trans("Name").'</td>';
 	print '<td class="valeur">'.dol_escape_htmltag($object->name);
 	if (empty($object->entity)) {
@@ -313,7 +313,7 @@ if (isModEnabled('multicompany')) {
 }
 
 // Multicompany
-if (isModEnabled('multicompany') && isset($mc) && is_object($mc) && !getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && $conf->entity == 1 && $user->admin && !$user->entity) {
+if (isMultiEntity() && isset($mc) && is_object($mc) && !getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && $conf->entity == 1 && $user->admin && !$user->entity) {
 	$mc->getInfo($object->entity);
 	print "<tr>".'<td class="titlefield">'.$langs->trans("Entity").'</td>';
 	print '<td class="valeur">'.dol_escape_htmltag($mc->label);

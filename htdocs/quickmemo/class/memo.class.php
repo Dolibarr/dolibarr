@@ -243,7 +243,7 @@ class Memo extends CommonObject
 		if (!getDolGlobalInt('MAIN_SHOW_TECHNICAL_ID') && isset($this->fields['rowid']) && !empty($this->fields['ref'])) {
 			$this->fields['rowid']['visible'] = 0;
 		}
-		if (!isModEnabled('multicompany') && isset($this->fields['entity'])) {
+		if (!isMultiEntity() && isset($this->fields['entity'])) {
 			$this->fields['entity']['enabled'] = 0;
 		}
 
@@ -1937,7 +1937,7 @@ class Memo extends CommonObject
 	public function isInCurrentEntity()
 	{
 		// Without multicompany, field entity is removed by constructor and all memos are in entity 1
-		if (!isModEnabled('multicompany')) {
+		if (!isMultiEntity()) {
 			return true;
 		}
 

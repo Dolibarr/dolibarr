@@ -493,7 +493,7 @@ foreach ($configfileparameters as $key => $value) {
 		$newkey = preg_replace('/^\?/', '', $key);
 
 		if (preg_match('/^\?/', $key) && empty(${$newkey})) {
-			if ($newkey != 'multicompany_transverse_mode' || !isModEnabled('multicompany')) {
+			if ($newkey != 'multicompany_transverse_mode' || !isMultiEntity()) {
 				continue; // We discard parameters starting with ?
 			}
 		}
@@ -602,7 +602,7 @@ print '<tr class="liste_titre">';
 print '<td class="titlefield">'.$langs->trans("Parameters").' '.$langs->trans("Database").'</td>';
 print '<td></td>';
 print '<td class="center width="120px"">'.$langs->trans("DateModificationShort").'</td>';
-if (!isModEnabled('multicompany') || !$user->entity) {
+if (!isMultiEntity() || !$user->entity) {
 	print '<td class="center width="80px"">'.$langs->trans("Entity").'</td>'; // If superadmin or multicompany disabled
 }
 print "</tr>\n";
@@ -616,7 +616,7 @@ $sql .= ", note";
 $sql .= ", tms";
 $sql .= ", entity";
 $sql .= " FROM ".MAIN_DB_PREFIX."const";
-if (!isModEnabled('multicompany')) {
+if (!isMultiEntity()) {
 	// If no multicompany mode, admins can see global and their constantes
 	$sql .= " WHERE entity IN (0,".((int) $conf->entity).")";
 } else {
@@ -647,7 +647,7 @@ if ($resql) {
 		}
 		print '</td>'."\n";
 		print '<td class="nowraponall center">'.dol_print_date($db->jdate($obj->tms), 'dayhour').'</td>'."\n";
-		if (!isModEnabled('multicompany') || !$user->entity) {
+		if (!isMultiEntity() || !$user->entity) {
 			print '<td class="center" width="80px">'.$obj->entity.'</td>'."\n"; // If superadmin or multicompany disabled
 		}
 		print "</tr>\n";

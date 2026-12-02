@@ -1134,7 +1134,7 @@ if ($mode == 'common' || $mode == 'commonkanban') {
 			if (!empty($objMod->disabled)) {
 				$codeenabledisable .= $langs->trans("Disabled");
 			} elseif (is_object($objMod)
-				&& (!empty($objMod->always_enabled) || ((isModEnabled('multicompany') && $objMod->core_enabled) && ($user->entity || $conf->entity != 1)))) {
+				&& (!empty($objMod->always_enabled) || ((isMultiEntity() && $objMod->core_enabled) && ($user->entity || $conf->entity != 1)))) {
 				// @phan-suppress-next-line PhanUndeclaredMethod
 				if (method_exists($objMod, 'alreadyUsed') && $objMod->alreadyUsed()) {
 					$codeenabledisable .= $langs->trans("Used");
@@ -1142,7 +1142,7 @@ if ($mode == 'common' || $mode == 'commonkanban') {
 					$codeenabledisable .= img_picto($langs->trans("Required"), 'switch_on', '', 0, 0, 0, '', 'opacitymedium valignmiddle');
 					//print $langs->trans("Required");
 				}
-				if (isModEnabled('multicompany') && $user->entity) {
+				if (isMultiEntity() && $user->entity) {
 					$disableSetup++;
 				}
 			} else {

@@ -228,7 +228,7 @@ $conf->global->MAIN_ENABLE_LOG_TO_HTML = 1;
 
 // Maintenance runs under the installer lock, without an authenticated application user.
 $ecmrepairentities = array(1 => $langs->trans('Entity').' 1');
-if (isModEnabled('multicompany')) {
+if (isMultiEntity()) {
 	$resql = $db->query("SELECT rowid, label FROM ".$db->prefix()."entity ORDER BY rowid");
 	if ($resql) {
 		while (is_object($obj = $db->fetch_object($resql))) {
@@ -395,7 +395,7 @@ if ($imagerepairaction !== '') {
 		if ($conf->setEntityValues($db, $imagerepairentity) < 0) {
 			$ok = 0;
 			dol_print_error($db);
-		} elseif ($imagerepairentity > 1 && !isModEnabled('multicompany')) {
+		} elseif ($imagerepairentity > 1 && !isMultiEntity()) {
 			$ok = 0;
 			print '<tr><td colspan="4" class="error">'.$langs->trans('RepairImagesDirectoryUnavailable').'</td></tr>';
 		}

@@ -3485,7 +3485,7 @@ function noteLoadUser()
 		} else {
 			print '<td>';
 			$addadmin = '';
-			if (isModEnabled('multicompany') && !empty($object->admin) && empty($object->entity)) {
+			if (isMultiEntity() && !empty($object->admin) && empty($object->entity)) {
 				$addadmin .= img_picto($langs->trans("SuperAdministratorDesc"), "superadmin", 'class="paddingleft valignmiddle"');
 			} elseif (!empty($object->admin)) {
 				$addadmin .= img_picto($langs->trans("AdministratorDesc"), "admin", 'class="paddingleft valignmiddle"');

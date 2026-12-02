@@ -576,6 +576,21 @@ function isModEnabled($module)
 }
 
 /**
+ * Is a module managing several entities (multi-company) enabled
+ *
+ * Use this function instead of isModEnabled('multicompany'), so the core works with any multi-entity module.
+ * It is called hundreds of times per page: the names are not in MODULE_MAPPING, so $conf->modules is read directly.
+ *
+ * @return	bool		True if one of the modules managing several entities (multicompany, multientity) is enabled
+ */
+function isMultiEntity()
+{
+	global $conf;
+
+	return !empty($conf->modules['multicompany']) || !empty($conf->modules['multientity']);
+}
+
+/**
  *  Return a warning delay
  *  You can use it like this: if (getWarningDelay('module', 'paramlevel1'))
  *  It replaces old syntax: if ($conf->module->user->rights->module->level1)
@@ -8202,7 +8217,7 @@ function getCommonSubstitutionArray($outputlangs, $onlykey = 0, $exclude = null,
 		));
 	}
 
-	if (isModEnabled('multicompany')) {
+	if (isMultiEntity()) {
 		$substitutionarray = array_merge($substitutionarray, array('__ENTITY_ID__' => $conf->entity));
 	}
 	if ((empty($exclude) || !in_array('system', $exclude)) && (empty($include) || in_array('user', $include))) {

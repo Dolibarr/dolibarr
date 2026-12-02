@@ -65,7 +65,7 @@ $langs->load("main");
 $right = ($langs->trans("DIRECTION") == 'rtl' ? 'left' : 'right');
 $left = ($langs->trans("DIRECTION") == 'rtl' ? 'right' : 'left');
 
-if (!isModEnabled('multicompany') && $action) {
+if (!isMultiEntity() && $action) {
 	httponly_accessforbidden('No multicompany module enabled');
 }
 
@@ -106,7 +106,7 @@ print '<div>';
 $multicompanyList = '';
 
 $bookmarkList = '';
-if (!isModEnabled('multicompany')) {
+if (!isMultiEntity()) {
 	$multicompanyList .= '<br><div class="center opacitymedium">'.$langs->trans("FeatureNeedMulticompanyModuleInstalled").'</div>';
 	$multicompanyList .= '<br><br>';
 } elseif (!empty($user->entity) && !getDolGlobalInt('MULTICOMPANY_TRANSVERSE_MODE')) { // Should not be accessible if the option to centralize users on the main entity is not activated
