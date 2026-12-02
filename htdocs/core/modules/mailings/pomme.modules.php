@@ -69,15 +69,19 @@ class mailing_pomme extends MailingTargets
 	}
 
 	/**
-	 * Return the entity condition for users aliased as u.
+	 * Return the shared entity filter for the recipient queries (user alias u).
 	 *
 	 * @return string SQL condition
 	 */
 	private function getSqlUserEntityFilter()
 	{
 		if (isModEnabled('multicompany') && getDolGlobalInt('MULTICOMPANY_TRANSVERSE_MODE')) {
-			return " AND (u.entity = 0 OR EXISTS (SELECT 1 FROM ".MAIN_DB_PREFIX."usergroup_user as ug"
-				." WHERE ug.fk_user = u.rowid AND ug.entity IN (".$this->db->sanitize(getEntity('usergroup')).")))";
+			// Centralized users are assigned to entities through group memberships.
+			$sql = " AND (u.entity = 0 OR EXISTS (";
+			$sql .= "SELECT 1 FROM ".MAIN_DB_PREFIX."usergroup_user as ug";
+			$sql .= " WHERE ug.fk_user = u.rowid";
+			$sql .= " AND ug.entity IN (".$this->db->sanitize(getEntity('usergroup')).")))";
+			return $sql;
 		}
 
 		return " AND u.entity IN (".$this->db->sanitize(getEntity('user')).")";
