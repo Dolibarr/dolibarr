@@ -158,6 +158,8 @@ class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 			proc_terminate(self::$server);
 			proc_close(self::$server);
 		}
+		// A closed resource breaks the static attributes backup of later tests (ModulesTest)
+		self::$server = null;
 		foreach (array('request.xml', 'response.xml', 'server.log') as $file) {
 			if (file_exists(self::$dir.'/'.$file)) {
 				unlink(self::$dir.'/'.$file);
