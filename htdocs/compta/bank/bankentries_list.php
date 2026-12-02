@@ -253,11 +253,11 @@ if (empty($reshook)) {
 if (in_array($action, ['doprev', 'donext', 'dvprev', 'dvnext']) && ($user->hasRight('banque', 'modifier') || $user->hasRight('banque', 'consolidate'))) {
 	$bankline = new AccountLine($db);
 	$lineid = GETPOSTINT('rowid');
-	if ($action == 'doprev') {
+	if ($action == 'doprev') {	// Test on permission already done
 		$bankline->dateo_previous($lineid);
-	} elseif ($action == 'donext') {
+	} elseif ($action == 'donext') {	// Test on permission already done
 		$bankline->dateo_next($lineid);
-	} elseif ($action == 'dvprev') {
+	} elseif ($action == 'dvprev') {	// Test on permission already done
 		$bankline->datev_previous($lineid);
 	} else {
 		$bankline->datev_next($lineid);
