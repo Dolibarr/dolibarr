@@ -65,7 +65,7 @@ if (isModEnabled('variants')) {
  */
 
 // Load translation files required by the page
-$langs->loadlangs(array('products', 'suppliers', 'orders', 'bills', 'stocks', 'sendings', 'margins'));
+$langs->loadlangs(array('products', 'suppliers', 'orders', 'bills', 'stocks', 'sendings', 'margins', 'errors'));
 if (isModEnabled('productbatch')) {
 	$langs->load("productbatch");
 }
@@ -284,6 +284,17 @@ if ($action == "correct_stock" && !$cancel && $usercanupdatestock) {
 		$error++;
 		$action = 'correction';
 	}
+	// Hidden option: let the user record the correction at a past date, case per case. A stock at a past
+	// date and inventories closed after that date then change afterwards (same as POST /stockmovements with datem).
+	$datemovement = '';
+	if (getDolGlobalString('STOCK_ALLOW_UNSTABLE_PAST_VALUES')) {
+		$datemovement = GETPOSTDATE('datemovement', 'getpost');
+		if ($datemovement > dol_now()) {
+			setEventMessages($langs->trans("ErrorDateIsInFuture"), null, 'errors');
+			$error++;
+			$action = 'correction';
+		}
+	}
 
 	if (isModEnabled('productbatch')) {
 		$object = new Product($db);
@@ -332,7 +343,10 @@ if ($action == "correct_stock" && !$cancel && $usercanupdatestock) {
 					GETPOST('inventorycode', 'alphanohtml'),
 					$origin_element,
 					$origin_id,
-					$disablestockchangeforsubproduct
+					$disablestockchangeforsubproduct,
+					null,
+					false,
+					$datemovement ? $datemovement : ''
 				); // We do not change value of stock for a correction
 			} else {
 				$result = $object->correct_stock(
@@ -345,7 +359,9 @@ if ($action == "correct_stock" && !$cancel && $usercanupdatestock) {
 					GETPOST('inventorycode', 'alphanohtml'),
 					$origin_element,
 					$origin_id,
-					$disablestockchangeforsubproduct
+					$disablestockchangeforsubproduct,
+					null,
+					$datemovement ? $datemovement : ''
 				); // We do not change value of stock for a correction
 			}
 
