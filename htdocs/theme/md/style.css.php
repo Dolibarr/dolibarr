@@ -7420,6 +7420,10 @@ a.cke_button, a.cke_combo_button {
 div.cke_notifications_area .cke_notification_warning {
 	visibility: hidden;
 }
+/* The 1px div added by CKEditor at end of body must not overflow the page (or we get a 2nd vertical scrollbar) */
+body > div.cke_screen_reader_only {
+	top: 0;
+}
 
 .cke.cke_reset {
 	margin-top: 8px;

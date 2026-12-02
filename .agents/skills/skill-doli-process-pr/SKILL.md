@@ -1,7 +1,7 @@
 ---
-name: skill-doli-auto-pr-process
+name: skill-doli-process-pr
 description:
-  Process the open pull requests of the current branch one by one with an AI agent - review, comment a blocking problem, update a branch not mergeable, or push a complementary commit fixing a phan/phpstan/Travis CI error.
+  Process the open pull requests of the current branch one by one with an AI agent - review, comment a blocking problem, update a branch not mergeable, or push a complementary commit fixing a pre-commit/phan/phpstan/Travis CI error.
   Use when the user asks to process, handle, triage or go through the PRs (pull requests) in a loop, or to "traiter les PR".
 license: MIT
 user-invocable: true
@@ -38,13 +38,19 @@ and uses `skill-doli-code-review` for the code review.
    are then refused by the CI): `gh api repos/Dolibarr/dolibarr/actions/variables/DEVELOP_FEATURE_FREEZE --jq .value`
 2. List the open PRs targeting this branch, most recent first, draft PRs excluded. By default, PRs
    with the label `PR defered - Not priority` are excluded too (include them only if the user asks).
+   PRs with the label `PR to fix - Conflict or CI error to solve` that are in conflict (`mergeable`
+   is `CONFLICTING`) are excluded too: the author already has to solve the conflict.
    During a feature freeze of `develop`, PRs with the label `PR postponed` are excluded too:
 
    ```bash
    gh pr list -R Dolibarr/dolibarr --base BRANCH --state open --limit 200 \
-     --json number,title,author,url,isDraft,createdAt,labels \
-     --jq '[.[] | select(.isDraft | not) | select([.labels[].name] | index("PR defered - Not priority") | not)] | sort_by(.createdAt) | reverse | .[] | "#\(.number) \(.author.login) - \(.title) \(.url)"'
+     --json number,title,author,url,isDraft,createdAt,labels,mergeable \
+     --jq '[.[] | select(.isDraft | not) | select([.labels[].name] | index("PR defered - Not priority") | not) | select(([.labels[].name] | index("PR to fix - Conflict or CI error to solve")) and .mergeable == "CONFLICTING" | not)] | sort_by(.createdAt) | reverse | .[] | "#\(.number) \(.author.login) - \(.title) \(.url)"'
    ```
+
+   The `mergeable` value returned by the list can be `UNKNOWN` (not computed yet by GitHub): when
+   taking such a PR at step 3, check `mergeable` again with `gh pr view` and skip the PR if it has the
+   label and is `CONFLICTING`.
 
    (during a feature freeze, add `| select([.labels[].name] | index("PR postponed") | not)` to the filter)
 
@@ -77,6 +83,11 @@ and uses `skill-doli-code-review` for the code review.
    - **m) Merge** → proposed as soon as the PR is mergeable and no check is in error: checks still
      running (QUEUED, IN_PROGRESS, PENDING) do not block the choice, the merge does not wait for
      them. Run the action **Merge**, then go back to step 3 with the next PR.
+   - **c) Fix the CI** → only proposed when a check is in error among `pre-commit`, `phan`, `phpstan`
+     or `Travis` (a check skipped because of another failure is not an error). Run the step
+     "Case 2 - There is a CI error" of the "Process a PR" procedure: analyze the failing logs, build
+     the smallest fix, then run the action **Push a complementary commit** (the diff and the commit
+     message are shown for approval before pushing). Then display the same PR again with its choices.
    - **n) Next one** → go back to step 3 with the next PR.
    - **r) 🟢 Re-run the CI** → only proposed when it is useful, and always displayed with the 🟢
      emoji in front of it (Markdown has no color). Run the action **Re-run the CI**, then display
@@ -96,7 +107,7 @@ and uses `skill-doli-code-review` for the code review.
      back to step 3 with the next PR. When proposed, explain in the message that the CI error comes
      from the feature freeze.
 
-   When **m)**, **r)**, **b)** or **p)** is not proposed, keep the same letters (a, n) so that a letter always
+   When **m)**, **r)**, **b)** or **p)** is not proposed, keep the same letters (a, c, n) so that a letter always
    means the same choice. There is no Stop choice: when the user asks to stop, go back to the
    initial branch if needed and give a short summary of the session (PRs processed and actions done).
 4. If **a)**, run the "Process a PR" procedure below. At its end, after the verdict, do not move
@@ -127,7 +138,7 @@ run the action **Update branch** (no confirmation).
 
 ### Case 2 - There is a CI error
 
-- **phan**, **phpstan** or **Travis** error (including the emulated Travis workflow): analyze the
+- **phan**, **phpstan**, **pre-commit** or **Travis** error (including the emulated Travis workflow): analyze the
   logs and build a fix, then run the action **Push a complementary commit**.
   - Logs of a GitHub Actions job: `gh run view RUNID -R Dolibarr/dolibarr --log-failed`
     (the run id is in the link given by `gh pr checks`).
@@ -138,7 +149,7 @@ run the action **Update branch** (no confirmation).
     cases, report them to the user.
   - Make the smallest fix possible, respecting the rules of `AGENTS.md`. Do not change the
     behaviour intended by the PR.
-- **Other failing checks** (e.g. `Check PR quota per user`, PR description check, pre-commit):
+- **Other failing checks** (e.g. `Check PR quota per user`, PR description check):
   report them to the user, propose the action **Comment** if the author must do something,
   otherwise end the procedure.
 
@@ -254,8 +265,14 @@ Propose the choice **r)** only in one of these cases (runs of the head commit:
 3. Apply the fix and check it locally on the modified files:
    - `php -l FILE`
    - phpstan: `phpstan analyse --allow-older --no-progress -a dev/build/phpstan/bootstrap_action.php FILES`
-   - phan only if the error came from phan:
-     `phan -k .phan/config.php -B dev/tools/phan/baseline.txt --quick --minimum-target-php-version 7.2 FILES`
+   - phan only if the error came from phan. Always restrict the analysis with `-I` (comma-separated
+     list): files given as plain arguments are added to the project and the whole code base is analyzed,
+     which takes too much memory and time.
+     `phan -k .phan/config.php -B dev/tools/phan/baseline.txt --quick --no-progress-bar --minimum-target-php-version 7.2 -I FILE1,FILE2`
+     In this mode, phan can report issues the CI does not report. Run the same command on the base
+     branch version of the files (`git stash`, `git checkout origin/BRANCH -- FILES`, run phan,
+     `git checkout HEAD -- FILES`, `git stash pop`) and only fix the issues that are not also reported
+     on the base branch.
 4. Show the diff (`git diff`) and the commit message to the user and wait for approval. Commit
    message format: `QUAL Fix phpstan error` / `FIX ...` (short title, then the AI agent line, e.g.
    `Co-Authored-By: ...`).

@@ -335,6 +335,8 @@ class Thirdparties extends DolibarrApi
 		// Check mandatory fields
 		$result = $this->_validate($request_data);
 
+		$request_data = $this->_mapDeprecatedProfIdFields($request_data);
+
 		foreach ($request_data as $field => $value) {
 			if ($field === 'caller') {
 				// Add a mention of caller so on trigger called after action, we can filter to avoid a loop if we try to sync back again with the caller
@@ -394,6 +396,8 @@ class Thirdparties extends DolibarrApi
 		if (!DolibarrApi::_checkAccessToResource('societe', $this->company->id)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
+
+		$request_data = $this->_mapDeprecatedProfIdFields($request_data);
 
 		foreach ($request_data as $field => $value) {
 			if ($field == 'id') {
@@ -2772,6 +2776,31 @@ class Thirdparties extends DolibarrApi
 		unset($object->fk_delivery_address); // deprecated feature
 
 		return $object;
+	}
+
+	/**
+	 * Replace the deprecated keys siren, siret and ape by idprof1, idprof2 and idprof3.
+	 * Societe::create() and Societe::update() save only the idprofX properties.
+	 * If a request sends both keys, the idprofX value is kept.
+	 *
+	 * @param ?array<string,string> $request_data   Request data
+	 * @return array<string,string>                Request data with the deprecated keys replaced
+	 */
+	private function _mapDeprecatedProfIdFields($request_data)
+	{
+		if ($request_data === null) {
+			return array();
+		}
+		$deprecatedfields = array('siren' => 'idprof1', 'siret' => 'idprof2', 'ape' => 'idprof3');
+		foreach ($deprecatedfields as $deprecatedfield => $field) {
+			if (array_key_exists($deprecatedfield, $request_data)) {
+				if (!array_key_exists($field, $request_data)) {
+					$request_data[$field] = $request_data[$deprecatedfield];
+				}
+				unset($request_data[$deprecatedfield]);
+			}
+		}
+		return $request_data;
 	}
 
 	/**

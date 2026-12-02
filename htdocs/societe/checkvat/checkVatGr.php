@@ -24,17 +24,51 @@
  */
 
 require "../../main.inc.php";
+require_once NUSOAP_PATH.'/nusoap.php';
+
+/**
+ * @var Translate $langs
+ * @var User $user
+ */
+
+$langs->loadLangs(array('errors'));
+
+if (!$user->hasRight('societe', 'creer')) {
+	accessforbidden();
+}
 
 $username = getDolGlobalString('AADE_WEBSERVICE_USER'); // Get username from request
 $password = getDolGlobalString('AADE_WEBSERVICE_KEY'); // Get password from request
 $myafm = preg_replace('/\D/', '', getDolGlobalString('MAIN_INFO_TVAINTRA')); // Get Vat from request after removing non-digit characters
-$afm = GETPOST('afm'); // Get client Vat from request
+$afm = preg_replace('/\D/', '', GETPOST('afm', 'alphanohtml')); // Get client Vat from request
 
 // Make call to check VAT for Greek client
-$result = checkVATGR($username, $password, $myafm, $afm);
+// The client is the bundled nusoap, which ships with Dolibarr and needs no PHP extension. The check is
+// still kept, on the bundled client rather than on ext-soap: an incomplete or damaged installation would
+// otherwise raise an Error that no handler here could turn into a message.
+if (!class_exists('nusoap_client')) {
+	dol_syslog("checkVatGr.php: the bundled nusoap client is not available", LOG_ERR);
+	$result = checkVATGRError(dol_string_nohtmltag($langs->transnoentitiesnoconv('ErrorServiceUnavailableTryLater')));
+} else {
+	$result = checkVATGR($username, $password, $myafm, $afm);
+}
 
 top_httphead('application/json');
 echo json_encode($result); // Encode the result as JSON and output
+
+/**
+ * Build an error answer with the same structure as the web service, so the caller displays the message
+ *
+ * @param	string					$message	Error message
+ * @return	array<string,mixed>
+ */
+function checkVATGRError(string $message): array
+{
+	return array(
+		'RgWsPublicBasicRt_out' => array('afm' => null),
+		'pErrorRec_out' => array('errorDescr' => $message),
+	);
+}
 
 /**
 * Request VAT details
@@ -42,49 +76,47 @@ echo json_encode($result); // Encode the result as JSON and output
 * @param 	string 	$password 			Company AADE password
 * @param 	string 	$AFMcalledby 		Company vat number
 * @param 	string 	$AFMcalledfor 		Client vat number
-* @return   string
+* @return   array<string,mixed>		Response of the web service, or the error array built by checkVATGRError()
 */
 function checkVATGR($username, $password, $AFMcalledby, $AFMcalledfor)
 {
-	/*
+	global $langs;
+
 	$WS_DOL_URL_WSDL = "https://www1.gsis.gr/webtax2/wsgsis/RgWsPublic/RgWsPublicPort?WSDL";
+	$WS_METHOD = 'rgWsPublicAfmMethod';
 
 	require_once DOL_DOCUMENT_ROOT.'/core/lib/functions2.lib.php';
 	$params = getSoapParams();
-	//ini_set('default_socket_timeout', $params['response_timeout']);
 	$soapclient = new nusoap_client($WS_DOL_URL_WSDL, true, $params['proxy_host'], $params['proxy_port'], $params['proxy_login'], $params['proxy_password'], $params['connection_timeout'], $params['response_timeout']);
 
 	$soapclient->soap_defencoding = 'utf-8';
 	$soapclient->xml_encoding = 'utf-8';
 	$soapclient->decode_utf8 = false;
 
-	// Check for an error
-	$err = $soapclient->getError();
-	if ($err) {
-		dol_syslog("Constructor error ".$WS_DOL_URL, LOG_ERR);
-	}
-
-	...
-
-
-	*/
-
-	// TODO Replace this with code using nusoap_client(), see previous commented code, and remove phpstan tag
-	// @phpstan-ignore-next-line
-	$client = new SoapClient("https://www1.gsis.gr/webtax2/wsgsis/RgWsPublic/RgWsPublicPort?WSDL", array('trace' => true));
-	$authHeader = new stdClass();
-	$authHeader->UsernameToken = new stdClass();
-	$authHeader->UsernameToken->Username = "$username";
-	$authHeader->UsernameToken->Password = "$password";
-	$Headers = array();
-	$Headers[] = new SoapHeader('https://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd', 'Security', $authHeader, true);
-	$client->__setSoapHeaders($Headers);
-	$result = $client->rgWsPublicAfmMethod(
-		array(
-			'afmCalledBy' => "$AFMcalledby",
-			'afmCalledFor' => "$AFMcalledfor",
-		)
+	// WS-Security UsernameToken header expected by the GSIS service. nusoap takes it as an XML
+	// string, where ext-soap took a SoapHeader object.
+	$soapclient->setHeaders(
+		'<wsse:Security xmlns:wsse="https://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"><wsse:UsernameToken><wsse:Username>'
+		.dol_escape_xml($username)
+		.'</wsse:Username><wsse:Password>'
+		.dol_escape_xml($password)
+		.'</wsse:Password></wsse:UsernameToken></wsse:Security>'
 	);
+
+	$result = $soapclient->call($WS_METHOD, array(
+		'afmCalledBy' => $AFMcalledby,
+		'afmCalledFor' => $AFMcalledfor,
+	));
+
+	// nusoap does not throw: it reports the failure in fault and getError()
+	if ($soapclient->fault || !is_array($result)) {
+		$errorstring = $soapclient->getError();
+		if (empty($errorstring)) {
+			$errorstring = 'Unknown error';
+		}
+		dol_syslog("checkVatGr.php: call to the GSIS web service failed: ".$errorstring, LOG_ERR);
+		return checkVATGRError($langs->transnoentitiesnoconv('ErrorServiceUnavailableTryLater'));
+	}
 
 	return $result;
 }
