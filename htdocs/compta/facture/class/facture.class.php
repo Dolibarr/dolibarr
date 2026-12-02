@@ -3015,7 +3015,7 @@ class Facture extends CommonInvoice
 				$this->db->rollback();
 				return -6;
 			}
-			if ($remise->fk_facture) {	// Protection against multiple submission
+			if ($remise->fk_facture || $remise->fk_facture_line) {	// Protection against multiple submission: the discount must not be used yet, as a payment or as a line
 				$this->error = $langs->trans("ErrorDiscountAlreadyUsed");
 				$this->db->rollback();
 				return -5;
