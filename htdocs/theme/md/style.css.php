@@ -8408,6 +8408,14 @@ select.multiselectononeline {
 		/* border-top: 1px solid #aaaaaa; */
 	}
 }
+/* The dropdown list to add a widget is larger when there is enough space (no reduction 3). Must be after the rule with min-width 300px (same specificity). */
+@media only screen and (min-width: 767px) and (min-width: <?php echo(getDolGlobalInt('THEME_ELDY_WITDHOFFSET_FOR_REDUC3', (int) round($nbtopmenuentries * 44, 0) + 320) + 1); ?>px)	/* no reduction 3 */
+{
+	.combowidget.select2-container.select2-container--open .select2-dropdown.select2-dropdown--below:not(.onrightofpage),
+	.combowidget.select2-container.select2-container--open .select2-dropdown.select2-dropdown--above:not(.onrightofpage) {
+		min-width: 450px !important;
+	}
+}
 
 /* must be after the other .select2-container.select2-container--open .select2-dropdown.ui-dialog */
 .limit.select2-container.select2-container--open .select2-dropdown.ui-dialog {
