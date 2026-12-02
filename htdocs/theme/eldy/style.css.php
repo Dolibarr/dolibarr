@@ -3285,6 +3285,7 @@ div.vmenu, td.vmenu {
 		padding-left: 10px;
 		padding-right: 10px;
 		position: absolute;
+		top: auto;		/* Start under the top menu whatever is its height (it can be on several lines on smartphone), so the login block does not hide the search */
 			z-index: 90;
 	}
 	div.blockvmenulogo
