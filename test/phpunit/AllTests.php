@@ -593,6 +593,9 @@ class AllTests
 			print "Check on source code has been disabled by parameter or env var 'PHPUNIT_DISABLE_SOURCE_SCAN'.\n";
 		}
 
+		require_once dirname(__FILE__).'/CheckVatGrTest.php';
+		$suite->addTestSuite('CheckVatGrTest');
+
 		// --- At very end, the LAST ONE.
 
 		// Also enabling and disabling modules is changing really in database some variables (so we must run it at end)
