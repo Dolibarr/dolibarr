@@ -5158,6 +5158,20 @@ class Societe extends CommonObject
 				$country_label = getCountry($country_id, '', $this->db); // This need a SQL request, but it's the old feature that should not be used anymore
 			}
 		}
+		// Can override the country_code with the parameter country_code=XX into URL (GET only)
+		$countrycodefromurl = GETPOST('country_code', 'aZ09', 1);
+		if ($countrycodefromurl !== '' && $countrycodefromurl != $country_code) {
+			include_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
+			$tmpcountry = getCountry($countrycodefromurl, 'all', $this->db);
+			if (is_array($tmpcountry) && !empty($tmpcountry['id'])) {
+				$country_id = (int) $tmpcountry['id'];
+				$country_code = $tmpcountry['code'];
+				$country_label = $tmpcountry['label'];
+				dol_syslog("Country of mysoc overridden by parameter country_code from URL: ".$country_code, LOG_DEBUG);
+			} else {
+				dol_syslog("Ignore value '".$countrycodefromurl."' of parameter country_code: not a valid country code.", LOG_WARNING);
+			}
+		}
 		$this->country_id = $country_id;
 		$this->country_code = $country_code;
 		$this->country = $country_label;

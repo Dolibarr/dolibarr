@@ -335,9 +335,6 @@ trait CommonPeople
 			$outphonedone++;
 		}
 
-		if ($out) {
-			$out .= '<div style="clear: both;"></div>';
-		}
 		$outdone = 0;
 		$outemailurl = '';
 		if (!empty($this->email)) {
@@ -353,7 +350,7 @@ trait CommonPeople
 			$outdone++;
 		}
 		if ($outemailurl) {
-			$out .= '<div class="emailurl">'.$outemailurl.'</div>';
+			$out .= '<div class="emailurl inline-block">'.$outemailurl.'</div>';
 		}
 
 		if (isModEnabled('socialnetworks')) {
