@@ -1794,7 +1794,7 @@ if ($mode == 'deploy') {
 				print '<input type="hidden" name="MAX_FILE_SIZE" value="'.($maxmin * 1024).'">';
 			}
 
-			print '<input class="flat minwidth400" type="file" name="fileinstall" id="fileinstall">';
+			print '<input class="flat minwidth400 maxwidthinputfileonsmartphone" type="file" name="fileinstall" id="fileinstall">';
 
 			print '<input type="submit" name="send" value="'.dol_escape_htmltag($langs->trans("Upload")).'" class="button small">';
 

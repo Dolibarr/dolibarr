@@ -7420,6 +7420,10 @@ a.cke_button, a.cke_combo_button {
 div.cke_notifications_area .cke_notification_warning {
 	visibility: hidden;
 }
+/* The 1px div added by CKEditor at end of body must not overflow the page (or we get a 2nd vertical scrollbar) */
+body > div.cke_screen_reader_only {
+	top: 0;
+}
 
 .cke.cke_reset {
 	margin-top: 8px;
@@ -8402,6 +8406,14 @@ select.multiselectononeline {
 	.select2-container--open .select2-dropdown--below {
 		border-top: 1px solid var(--inputbordercolor);
 		/* border-top: 1px solid #aaaaaa; */
+	}
+}
+/* The dropdown list to add a widget is larger when there is enough space (no reduction 3). Must be after the rule with min-width 300px (same specificity). */
+@media only screen and (min-width: 767px) and (min-width: <?php echo(getDolGlobalInt('THEME_ELDY_WITDHOFFSET_FOR_REDUC3', (int) round($nbtopmenuentries * 44, 0) + 320) + 1); ?>px)	/* no reduction 3 */
+{
+	.combowidget.select2-container.select2-container--open .select2-dropdown.select2-dropdown--below:not(.onrightofpage),
+	.combowidget.select2-container.select2-container--open .select2-dropdown.select2-dropdown--above:not(.onrightofpage) {
+		min-width: 450px !important;
 	}
 }
 
@@ -9906,6 +9918,19 @@ table.jPicker {
 	pre {
 		white-space: normal;
 		word-break: break-word;
+	}
+}
+
+/* Must be after the rule of div.tabBar for 767px and the default rule of table.border td */
+@media only screen and (max-width: 570px)
+{
+	div.tabBar {
+		padding-left: 0;		/* Like eldy, so a card form is not larger than a smartphone screen */
+		padding-right: 0;
+	}
+	table.border td, table.bordernooddeven td, div.border div div.tagtd, div.table-border div div.tagtd {
+		padding-left: 4px;
+		padding-right: 4px;
 	}
 }
 

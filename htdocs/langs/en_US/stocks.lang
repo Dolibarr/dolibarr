@@ -384,3 +384,4 @@ StockMovementsRegularizeAll=Regularize all
 ConfirmStockMovementsRegularize=Add a movement with no price for the difference of %s line(s)? The stock and the weighted average price (PMP) will not change.
 StockMovementsRegularizationLabel=Regularization of stock movements
 StockMovementsRegularized=%s movement(s) added (code %s)
+DeleteInventory=Delete inventory

@@ -152,7 +152,7 @@ class BankAccounts extends DolibarrApi
 
 		$account = new Account($this->db);
 		$result = $account->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'account not found');
 		}
 
@@ -238,14 +238,14 @@ class BankAccounts extends DolibarrApi
 		$accountfrom = new Account($this->db);
 		$resultAccountFrom = $accountfrom->fetch($bankaccount_from_id);
 
-		if ($resultAccountFrom === 0) {
+		if ($resultAccountFrom <= 0) {
 			throw new RestException(404, 'The BankAccount for bankaccount_from_id provided does not exist.');
 		}
 
 		$accountto = new Account($this->db);
 		$resultAccountTo = $accountto->fetch($bankaccount_to_id);
 
-		if ($resultAccountTo === 0) {
+		if ($resultAccountTo <= 0) {
 			throw new RestException(404, 'The BankAccount for bankaccount_to_id provided does not exist.');
 		}
 
@@ -361,7 +361,7 @@ class BankAccounts extends DolibarrApi
 
 		$account = new Account($this->db);
 		$result = $account->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'account not found');
 		}
 
@@ -406,7 +406,7 @@ class BankAccounts extends DolibarrApi
 		}
 		$account = new Account($this->db);
 		$result = $account->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'account not found');
 		}
 
@@ -488,7 +488,7 @@ class BankAccounts extends DolibarrApi
 
 		$account = new Account($this->db);
 		$result = $account->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'account not found');
 		}
 
@@ -552,7 +552,7 @@ class BankAccounts extends DolibarrApi
 
 		$account = new Account($this->db);
 		$result = $account->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'account not found');
 		}
 
@@ -605,13 +605,13 @@ class BankAccounts extends DolibarrApi
 
 		$account = new Account($this->db);
 		$result = $account->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'account not found');
 		}
 
 		$accountLine = new AccountLine($this->db);
 		$result = $accountLine->fetch($line_id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'account line not found');
 		}
 
@@ -651,7 +651,7 @@ class BankAccounts extends DolibarrApi
 
 		$account = new Account($this->db);
 		$result = $account->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'account not found');
 		}
 
@@ -680,7 +680,7 @@ class BankAccounts extends DolibarrApi
 
 		$accountLine = new AccountLine($this->db);
 		$result = $accountLine->fetch($line_id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'account Line not found');
 		}
 
@@ -705,13 +705,13 @@ class BankAccounts extends DolibarrApi
 
 		$account = new Account($this->db);
 		$result = $account->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'account not found');
 		}
 
 		$accountLine = new AccountLine($this->db);
 		$result = $accountLine->fetch($line_id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'account line not found');
 		}
 
@@ -747,13 +747,13 @@ class BankAccounts extends DolibarrApi
 
 		$account = new Account($this->db);
 		$result = $account->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'account not found');
 		}
 
 		$accountLine = new AccountLine($this->db);
 		$result = $accountLine->fetch($line_id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'account line not found');
 		}
 
@@ -909,7 +909,7 @@ class BankAccounts extends DolibarrApi
 		$account = new Account($this->db);
 		$result = $account->fetch($id);
 
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'account not found');
 		}
 

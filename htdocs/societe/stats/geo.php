@@ -209,7 +209,7 @@ print '<br>';
 print '<div class="div-table-responsive">'; // You can use div-table-responsive-no-min if you don't need reserved height for your table
 print '<table class="liste centpercent noborder">';
 print '<tr class="liste_titre">';
-print '<th>'.$label.'</th>';
+print '<th class="nowraponall">'.$label.'</th>';
 if (isset($label2)) {
 	print '<th class="center">'.$label2.'</th>';
 }
@@ -220,13 +220,13 @@ print '</tr>';
 
 foreach ($data as $val) {
 	print '<tr class="oddeven">';
-	print '<td>'.$val['label'].'</td>';
+	print '<td class="tdoverflowmax150">'.$val['label'].'</td>';
 	if (isset($label2)) {
 		print '<td class="center">'.$val['label2'].'</td>';
 	}
 	print '<td class="right">'.$val['nb'].'</td>';
 	print '<td class="right">'.$val['nbactive'].'</td>';
-	print '<td class="center">'.dol_print_date($val['lastdate'], 'dayhour', 'tzuserrel').'</td>';
+	print '<td class="center celldateheight">'.dolPrintDates($val['lastdate']).'</td>';
 	print '</tr>';
 }
 

@@ -242,7 +242,7 @@ class FormFile
 		if ($maxmin > 0) {
 			$out .= '<input type="hidden" name="MAX_FILE_SIZE" value="'.($maxmin * 1024).'">';	// MAX_FILE_SIZE must precede the field type=file
 		}
-		$out .= '<input class="flat minwidth400 maxwidth200onsmartphone" type="file"';
+		$out .= '<input class="flat minwidth400 maxwidth200onsmartphone maxwidthinputfileonsmartphone" type="file"';
 		$out .= ((getDolGlobalString('MAIN_DISABLE_MULTIPLE_FILEUPLOAD') || $disablemulti) ? ' name="userfile"' : ' name="userfile[]" multiple');
 		$out .= (!getDolGlobalString('MAIN_UPLOAD_DOC') || empty($perm) ? ' disabled' : '');
 		$out .= (!empty($accept) ? ' accept="'.$accept.'"' : ' accept=""');
