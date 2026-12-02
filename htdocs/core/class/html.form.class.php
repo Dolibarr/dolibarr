@@ -11473,11 +11473,13 @@ class Form
 	 *
 	 * @param int 		$id 		Id of object
 	 * @param string 	$type 		Type of category ('member', 'customer', 'supplier', 'product', 'contact'). Old mode using number (0, 1, 2, ...) is deprecated.
-	 * @param int<0,1>	$rendermode 0=Default, use multiselect (deprecated). 1=Emulate multiselect (short label, recommended), 2=Emulate multiselect (full path)
-	 * @param int<0,1> 	$nolink 	1=Do not add html links
+	 * @param int<0,2>	$rendermode 0=Default, use multiselect (deprecated). 1=Emulate multiselect (short label, recommended), 2=Emulate multiselect (full path)
+	 * @param int<0,1>  $nolink 1=Do not add HTML links
+	 * @param int<0,1>|null $noTrunc null=Default (preserve behaviour based on render mode), 0=Truncate intermediate category paths (roo... > > linkedTag), 1=Display the full category path (rootTag > parentTag > linkedTag).
+	 * @param int<0,1> 	$overrideSetupConfig 	0=Default, use the setup configuration. 1= Ignore the setup configuration (for custom module development mostly).
 	 * @return string               String with categories
 	 */
-	public function showCategories($id, $type, $rendermode = 0, $nolink = 0)
+	public function showCategories($id, $type, $rendermode = 0, $nolink = 0, $noTrunc = null, $overrideSetupConfig = 0)
 	{
 		global $conf;
 
@@ -11487,9 +11489,22 @@ class Form
 		$categories = $cat->containing($id, $type);
 
 		if ($rendermode == 1 || $rendermode == 2) {
+			if (!$overrideSetupConfig) {
+				if (getDolGlobalInt('CATEGORY_RENDERMODE') > 0) {
+					$rendermode = getDolGlobalInt('CATEGORY_RENDERMODE');
+				}
+				if (getDolGlobalInt('CATEGORY_RENDERMODE_NO_TRUNCATE_FULLPATH_STRING')) {
+					$noTrunc = getDolGlobalInt('CATEGORY_RENDERMODE_NO_TRUNCATE_FULLPATH_STRING');
+				}
+			}
+			
+			if ($noTrunc === null) {
+				$noTrunc = ($rendermode == 2 ? 0 : 1);
+			}
+			
 			$toprint = array();
 			foreach ($categories as $c) {
-				$ways = $c->print_all_ways('auto', ($nolink ? 'none' : ''), 0, 1, ($rendermode == 2 ? 0 : 1)); // $ways[0] = "ccc2 >> ccc2a >> ccc2a1" with html formatted text
+				$ways = $c->print_all_ways('auto', ($nolink ? 'none' : ''), 0, 1, $noTrunc); // $ways[0] = "ccc2 >> ccc2a >> ccc2a1" with html formatted text
 				foreach ($ways as $way) {
 					$color = $c->color;
 					$sfortag = '<li class="select2-search-choice-dolibarr noborderoncategories'.(empty($toprint) ? ' nomarginleft' : '');
