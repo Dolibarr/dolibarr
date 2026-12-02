@@ -190,7 +190,9 @@ class RestAPIInvoicePutTest extends AbstractRestAPITest
 		$invoice_id = $this->createInvoice($test, false);
 		$before = $this->getInvoice($test, $invoice_id);
 
-		$newdate = dol_mktime(0, 0, 0, 1, 15, 2026);
+		// The date is a day saved and returned in the timezone of the web server, that may differ from the one of this process:
+		// we send noon GMT (the same day in nearly all timezones) and we check the day saved in database.
+		$newdate = dol_mktime(12, 0, 0, 1, 15, 2026, 'gmt');
 		$data = array(
 			"ref" => $before['ref'],
 			"status" => $before['status'],
@@ -201,8 +203,15 @@ class RestAPIInvoicePutTest extends AbstractRestAPITest
 		);
 		$this->getUrl('invoices/'.$invoice_id, $test, 'PUT', $data);
 
+		global $db;
+		// The API server saved the invoice with its own connection, so the transaction of the test class is closed to read it
+		$db->commit();
+		$resql = $db->query("SELECT datef FROM ".MAIN_DB_PREFIX."facture WHERE rowid = ".((int) $invoice_id));
+		$obj = ($resql ? $db->fetch_object($resql) : null);
+		$db->begin();
+		$this->assertEquals('2026-01-15', ($obj ? dol_print_date($db->jdate($obj->datef), 'dayrfc') : ''), "$test Date of a draft can be changed");
+
 		$after = $this->getInvoice($test, $invoice_id);
-		$this->assertEquals($newdate, $after['date'], "$test Date of a draft can be changed");
 		$this->assertEquals("RestAPIInvoicePutTest draft", $after['note_public'], "$test Public note");
 		$this->assertEquals(100, (float) $after['total_ttc'], "$test Total must be unchanged");
 		$this->assertCount(1, $after['lines'], "$test Lines must be unchanged");
