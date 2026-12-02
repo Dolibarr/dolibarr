@@ -374,6 +374,15 @@ PHP RESTLER:
 	}
 
 
+* Routes.php, function addAPIClass(): ReflectionParameter::isArray() and getClass() are deprecated since PHP 8.0
+  (removed in PHP 9) and routes are rebuilt on each API call. Replace
+
+	$type =
+		$param->isArray() ? 'array' : $param->getClass();
+
+	with a read of $param->getType() (tagged @CHANGE DOL): ReflectionClass of the named type (self and parent
+	resolved), 'array' for array and ?array, null otherwise.
+
 +With swagger 2 provided into /explorer:
 ----------------------------------------
 
