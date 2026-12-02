@@ -174,6 +174,23 @@ class ApiListCountTest extends CommonClassTest
 	}
 
 	/**
+	 * pagination_data=true returns, into pagination.total, the number of records of the full list of cron jobs.
+	 *
+	 * @return void
+	 */
+	public function testPaginationTotalOfCronjobs()
+	{
+		$expected = count($this->callList('Cronjobs', 'index', array('limit' => 0)));
+		$this->assertGreaterThan(2, $expected, 'the test database has cron jobs');
+		foreach (array(0, 1) as $page) {
+			$result = $this->callList('Cronjobs', 'index', array('limit' => 1, 'page' => $page, 'pagination_data' => true));
+			$this->assertCount(1, $result['data'], 'page '.$page);
+			$this->assertSame($expected, $result['pagination']['total'], 'page '.$page);
+			$this->assertSame($expected, $result['pagination']['page_count'], 'page '.$page);
+		}
+	}
+
+	/**
 	 * A filter that matches nothing is a count of 0, not the 404 of the list.
 	 *
 	 * @return void

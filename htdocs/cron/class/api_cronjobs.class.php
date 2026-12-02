@@ -122,12 +122,15 @@ class Cronjobs extends DolibarrApi
 		}
 		$offset = $limit * $page;
 
-		$result = $this->cronjob->fetchAll($sortorder, $sortfield, $limit, $offset, $status, $sqlfilters);
+		// Load the whole list (it is short) to know its total, then keep the requested page: fetchAll() does not apply limit on page 0
+		$result = $this->cronjob->fetchAll($sortorder, $sortfield, 0, 0, $status, $sqlfilters);
 		if ($result < 0) {
 			throw new RestException(503, 'Error when retrieving cron job list: '.$this->cronjob->errorsToString());
 		}
+		$total = count($this->cronjob->lines);
+		$lines = ($limit > 0 ? array_slice($this->cronjob->lines, $offset, $limit) : $this->cronjob->lines);
 
-		foreach ($this->cronjob->lines as $cronjob_static) {
+		foreach ($lines as $cronjob_static) {
 			$obj_ret[] = $this->_filterObjectProperties($this->_cleanObjectDatas($cronjob_static), $properties);
 		}
 
@@ -137,9 +140,9 @@ class Cronjobs extends DolibarrApi
 
 			$obj_ret['data'] = $tmp;
 			$obj_ret['pagination'] = [
-				'total' => count($tmp),
+				'total' => $total,
 				'page' => $page,
-				'page_count' => ($limit > 0 ? (int) ceil(count($tmp) / $limit) : 1),
+				'page_count' => ($limit > 0 ? (int) ceil($total / $limit) : 1),
 				'limit' => $limit
 			];
 		}
