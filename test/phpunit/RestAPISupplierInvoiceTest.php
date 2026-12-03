@@ -257,6 +257,72 @@ class RestAPISupplierInvoiceTest extends AbstractRestAPITest
 	}
 
 	/**
+	 * testRestSupplierInvoicePartialLineUpdateKeepsOtherFields
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoicePartialLineUpdateKeepsOtherFields()
+	{
+		global $db;
+
+		$test = "Update only some fields of a supplier invoice line";
+
+		$invoice_id = $this->createInvoice($test);
+		$data = array_merge($this->getLineData(3), array(
+			"description" => "Line to update",
+			"ref_supplier" => "REF-A",
+			"tva_tx" => 20,
+			"remise_percent" => 10,
+			"date_start" => 1700000000,
+			"date_end" => 1700086400,
+			"info_bits" => 2,
+			"product_type" => 1,
+			"fk_unit" => 5,
+		));
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id.'/lines', $test, 'POST', $data);
+		$line_id = (int) $result['content'];
+		$this->assertGreaterThan(0, $line_id, "$test Id of line is not > 0");
+
+		// The line is created with no local tax, as the company has none: set them by SQL, committed because the API server does not see the transaction of the test class
+		$db->query("UPDATE ".MAIN_DB_PREFIX."facture_fourn_det SET localtax1_tx = 5, localtax2_tx = 3 WHERE rowid = ".((int) $line_id));
+		$db->commit();
+
+		// Only the quantity is sent: all the other fields keep the value of the line
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/lines/'.$line_id, $test, 'PUT', array("qty" => 2));
+		$db->begin();
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id.'/lines', $test, 'GET');
+		$this->assertCount(1, $result['content'], "$test Invoice must have one line");
+		$line = $result['content'][0];
+		$this->assertEquals(2, $line['qty'] ?? null, "$test Quantity must be updated");
+		$this->assertEquals(10, $line['subprice'] ?? null, "$test Unit price not sent must not change");
+		$this->assertEquals(10, $line['remise_percent'] ?? null, "$test Discount not sent must not change");
+		$this->assertEquals(20, $line['tva_tx'] ?? null, "$test VAT rate not sent must not change");
+		$this->assertEquals(5, $line['localtax1_tx'] ?? null, "$test Local tax 1 not sent must not change");
+		$this->assertEquals(3, $line['localtax2_tx'] ?? null, "$test Local tax 2 not sent must not change");
+		$this->assertEquals(18, $line['total_ht'] ?? null, "$test Total of the line");
+		$this->assertEquals("Line to update", $line['description'] ?? null, "$test Description not sent must not change");
+		$this->assertEquals("REF-A", $line['ref_supplier'] ?? null, "$test Supplier reference not sent must not change");
+		$this->assertEquals(1700000000, $line['date_start'] ?? null, "$test Start date not sent must not change");
+		$this->assertEquals(1700086400, $line['date_end'] ?? null, "$test End date not sent must not change");
+		$this->assertEquals(2, $line['info_bits'] ?? null, "$test Info bits not sent must not change");
+		$this->assertEquals(1, $line['product_type'] ?? null, "$test Product type not sent must not change");
+		$this->assertEquals(5, $line['fk_unit'] ?? null, "$test Unit not sent must not change");
+
+		// A value sent is used, even 0
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/lines/'.$line_id, $test, 'PUT', array("pu_ht" => 100, "remise_percent" => 0));
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id.'/lines', $test, 'GET');
+		$line = $result['content'][0];
+		$this->assertEquals(100, $line['subprice'] ?? null, "$test Unit price must be updated");
+		$this->assertEquals(0, $line['remise_percent'] ?? null, "$test Discount sent as 0 must be 0");
+		$this->assertEquals(2, $line['qty'] ?? null, "$test Quantity not sent must not change");
+		$this->assertEquals(200, $line['total_ht'] ?? null, "$test Total of the line");
+
+		$this->getUrl('supplierinvoices/'.$invoice_id, $test, 'DELETE');
+	}
+
+	/**
 	 * testRestSupplierInvoiceValidatedLinesCannotBeChanged
 	 *
 	 * @return void
