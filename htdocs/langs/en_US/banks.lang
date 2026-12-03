@@ -143,6 +143,7 @@ PaymentNumberUpdateSucceeded=Payment number updated successfully
 PaymentNumberUpdateFailed=Payment number could not be updated
 PaymentDateUpdateSucceeded=Payment date updated successfully
 PaymentDateUpdateFailed=Payment date could not be updated
+PaymentDateUpdateBlocked=The payment date cannot be changed because the bank transaction has been reconciled or posted to accounting.
 Transactions=Transactions
 BankTransactionLine=Bank entry
 AllAccounts=All bank and cash accounts

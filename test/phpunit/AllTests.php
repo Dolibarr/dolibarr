@@ -3,6 +3,7 @@
  * Copyright (C) 2011-2012  Regis Houssin       <regis.houssin@inodbox.com>
  * Copyright (C) 2024		MDW							<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2024       Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2026       Tanguy Chénier            <22911157+tanguychenier@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -213,6 +214,8 @@ class AllTests
 
 		require_once dirname(__FILE__).'/BankAccountTest.php';
 		$suite->addTestSuite('BankAccountTest');
+		require_once dirname(__FILE__).'/PaymentDateTest.php';
+		$suite->addTestSuite('PaymentDateTest');
 		require_once dirname(__FILE__).'/CompanyBankAccountTest.php';
 		$suite->addTestSuite('CompanyBankAccountTest');
 		require_once dirname(__FILE__).'/BonPrelevementTest.php';
