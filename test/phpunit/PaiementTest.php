@@ -173,6 +173,22 @@ class PaiementTest extends CommonClassTest
 	}
 
 	/**
+	 * The payment detail API rejects zero as a payment ID.
+	 *
+	 * @return	void
+	 *
+	 * @depends	testPaiementApiGetAmounts
+	 */
+	public function testPaiementApiRejectsZeroId()
+	{
+		DolibarrApiAccess::$user = $this->savuser;
+		$api = new Paiements();
+		$this->expectException(\Luracast\Restler\RestException::class);
+		$this->expectExceptionCode(404);
+		$api->get(0);
+	}
+
+	/**
 	 * Reconcile the payment with a bank account (creates the llx_bank entry).
 	 *
 	 * @param	array{paymentid:int,invoiceid:int,amount:float}	$data	Data from previous test

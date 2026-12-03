@@ -79,6 +79,10 @@ class Paiements extends DolibarrApi
 			throw new RestException(403);
 		}
 
+		if ($id <= 0) {
+			throw new RestException(404, 'Paiement not found');
+		}
+
 		$result = $this->paiement->fetch($id);
 		if ($result < 0) {
 			throw new RestException(503, 'Error when retrieving payment');
