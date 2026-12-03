@@ -681,7 +681,7 @@ if (!GETPOST('action', 'aZ09') || preg_match('/upgrade/i', GETPOST('action', 'aZ
 
 				migrate_rename_directories($db, $langs, $conf, '/banque', '/bank');
 
-				//migrate_blockedlog_add_end_file();	// Disabled: the protection of the end of chain is not required for module blockedlog
+				migrate_blockedlog_add_end_file();
 			}
 		}
 
