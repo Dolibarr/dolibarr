@@ -72,6 +72,18 @@ Before writing any code, the agent **must**:
 - Prefer typed properties and return types when PHP version allows
 - Loading and calling functions must be explicit to imported functions: Do not write dynamic closure functions, do not use `call_user_func` and `call_user_func_array` or `spl_autoload_functions`
 
+## PHP Type Conversions
+
+Always use an explicit cast when converting values (DB values, GETPOST, JSON, etc.):
+
+- Integer: `(int) $var`
+- Float: `(float) $var`
+- String: `(string) $var`
+
+Forbidden:
+
+- `+ 0` to convert to a number (ambiguous precedence, silent conversion)
+
 ---
 
 ## Database
