@@ -1086,7 +1086,6 @@ class Paiement extends CommonObject
 				$sql = "UPDATE ".MAIN_DB_PREFIX.'bank';
 				$sql .= " SET dateo = '".$this->db->idate($date)."', datev = '".$this->db->idate($date)."'";
 				$sql .= " WHERE rowid IN (".$sqlBankLineIds.")";
-				$sql .= " AND rappro = 0";
 
 				$result = $this->db->query($sql);
 				if (!$result) {
@@ -1095,16 +1094,17 @@ class Paiement extends CommonObject
 				}
 			}
 
-			if (!$error) {
+			if (!$error && $this->db->commit()) {
 				$this->datepaye = $date;
 				$this->date = $date;
 
-				$this->db->commit();
 				return 0;
-			} else {
-				$this->db->rollback();
-				return -2;
 			}
+			if (!$error) {
+				$this->error = $this->db->lasterror();
+			}
+			$this->db->rollback();
+			return -2;
 		}
 		return -1; //no date given or already validated
 	}
@@ -1155,9 +1155,11 @@ class Paiement extends CommonObject
 	 */
 	private function fetchLinkedBankLineIds()
 	{
-		$sql = "SELECT fk_bank FROM ".$this->db->prefix()."bank_url";
-		$sql .= " WHERE type = '".$this->db->escape($this->element)."' AND url_id = ".((int) $this->id);
-		$sql .= " AND fk_bank > 0";
+		$sql = "SELECT p.fk_bank AS payment_bank, bu.fk_bank AS linked_bank";
+		$sql .= " FROM ".$this->db->prefix().$this->table_element." AS p";
+		$sql .= " LEFT JOIN ".$this->db->prefix()."bank_url AS bu ON bu.url_id = p.rowid";
+		$sql .= " AND bu.type = '".$this->db->escape($this->element)."' AND bu.fk_bank > 0";
+		$sql .= " WHERE p.rowid = ".((int) $this->id);
 		$resql = $this->db->query($sql);
 		if (!$resql) {
 			$this->error = $this->db->lasterror();
@@ -1165,11 +1167,13 @@ class Paiement extends CommonObject
 		}
 
 		$bankLineIds = array();
-		if ($this->bank_line > 0) {
-			$bankLineIds[] = (int) $this->bank_line;
-		}
 		while ($bankLink = $this->db->fetch_object($resql)) {
-			$bankLineIds[] = (int) $bankLink->fk_bank;
+			if ($bankLink->payment_bank > 0) {
+				$bankLineIds[] = (int) $bankLink->payment_bank;
+			}
+			if ($bankLink->linked_bank > 0) {
+				$bankLineIds[] = (int) $bankLink->linked_bank;
+			}
 		}
 
 		return array_unique($bankLineIds);

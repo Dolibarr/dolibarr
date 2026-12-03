@@ -46,6 +46,69 @@ $conf->global->MAIN_DISABLE_ALL_MAILS = 1;
 class BookKeepingTest extends CommonClassTest
 {
 	/**
+	 * @return void
+	 */
+	public function testBankPostingRefusesStaleOperationDate()
+	{
+		global $conf, $db, $langs, $user;
+
+		$oldDate = (int) $db->jdate('2026-01-08');
+		$newDate = (int) $db->jdate('2026-01-15');
+		$bankTable = $db->prefix().'bank';
+		$previousMode = $conf->global->ACCOUNTANCY_FISCAL_PERIOD_MODE ?? null;
+		$previousPeriods = $conf->cache['closed_fiscal_period_cached'] ?? null;
+
+		$this->assertSame(1, $db->begin());
+		try {
+			$conf->global->ACCOUNTANCY_FISCAL_PERIOD_MODE = 'blockedonclosed';
+			$conf->cache['closed_fiscal_period_cached'] = array();
+
+			$sql = "INSERT INTO ".$bankTable." (dateo, amount) VALUES ('".$db->idate($oldDate)."', 10)";
+			$this->assertNotFalse($db->query($sql), (string) $db->lasterror());
+			$bankId = (int) $db->last_insert_id($bankTable);
+			$this->assertGreaterThan(0, $bankId);
+
+			$sql = "UPDATE ".$bankTable." SET dateo = '".$db->idate($newDate)."' WHERE rowid = ".$bankId;
+			$this->assertNotFalse($db->query($sql), (string) $db->lasterror());
+
+			$entry = new BookKeeping($db);
+			$this->assertSame(-1, $entry->beginBankPosting($bankId, $oldDate));
+			$this->assertSame($langs->trans('ErrorBankTransactionChangedDuringPosting', $bankId), $entry->error);
+
+			$entry = new BookKeeping($db);
+			$this->assertSame(1, $entry->beginBankPosting($bankId, $newDate), (string) $entry->error);
+			try {
+				$entry->initAsSpecimen();
+				$entry->doc_date = $newDate;
+				$entry->doc_type = 'bank';
+				$entry->doc_ref = 'BANK-DATE-TEST';
+				$entry->fk_doc = $entry->fk_docdet = $bankId;
+				$this->assertGreaterThanOrEqual(0, $entry->create($user, 1), $entry->errorsToString());
+
+				$sql = "SELECT doc_date FROM ".$db->prefix().$entry->table_element." WHERE doc_type = 'bank' AND fk_doc = ".$bankId;
+				$resql = $db->query($sql);
+				$this->assertNotFalse($resql, (string) $db->lasterror());
+				$this->assertSame(1, $db->num_rows($resql));
+				$this->assertSame($newDate, $db->jdate($db->fetch_object($resql)->doc_date));
+			} finally {
+				$db->rollback();
+			}
+		} finally {
+			$db->rollback();
+			if ($previousMode === null) {
+				unset($conf->global->ACCOUNTANCY_FISCAL_PERIOD_MODE);
+			} else {
+				$conf->global->ACCOUNTANCY_FISCAL_PERIOD_MODE = $previousMode;
+			}
+			if ($previousPeriods === null) {
+				unset($conf->cache['closed_fiscal_period_cached']);
+			} else {
+				$conf->cache['closed_fiscal_period_cached'] = $previousPeriods;
+			}
+		}
+	}
+
+	/**
 	 * testBookKeepingCreate
 	 *
 	 * @return	int

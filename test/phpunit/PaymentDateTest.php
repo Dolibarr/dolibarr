@@ -59,6 +59,16 @@ class PaymentDateTest extends PHPUnit\Framework\TestCase
 	/**
 	 * @return void
 	 */
+	public function testUpdateDateWithNullReconciliationStatus()
+	{
+		foreach (array(Paiement::class, PaiementFourn::class) as $paymentClass) {
+			$this->assertPaymentDateUpdate($paymentClass, true, null, false);
+		}
+	}
+
+	/**
+	 * @return void
+	 */
 	public function testUpdateDateWithReconciledBankUrlOnly()
 	{
 		foreach (array(Paiement::class, PaiementFourn::class) as $paymentClass) {
@@ -79,7 +89,7 @@ class PaymentDateTest extends PHPUnit\Framework\TestCase
 	/**
 	 * @param class-string<Paiement> $paymentClass Class under test
 	 * @param bool $hasBankLine Whether the payment has a bank transaction
-	 * @param bool $reconciled Whether the bank transaction is reconciled
+	 * @param ?bool $reconciled Whether the bank transaction is reconciled
 	 * @param bool $posted Whether the bank transaction is posted
 	 * @param string $bankLink Payment bank link to use, 'both', 'url' or 'direct'
 	 * @return void
@@ -101,7 +111,7 @@ class PaymentDateTest extends PHPUnit\Framework\TestCase
 			$bankId = 0;
 			if ($hasBankLine) {
 				$sql = "INSERT INTO ".$bankTable." (dateo, datev, amount, rappro)";
-				$sql .= " VALUES ('".$oldSqlDate."', '".$oldSqlDate."', 10, ".((int) $reconciled).")";
+				$sql .= " VALUES ('".$oldSqlDate."', '".$oldSqlDate."', 10, ".($reconciled === null ? 'NULL' : (int) $reconciled).")";
 				$this->assertNotFalse($db->query($sql), (string) $db->lasterror());
 				$bankId = (int) $db->last_insert_id($bankTable);
 			}

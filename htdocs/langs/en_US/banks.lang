@@ -144,6 +144,7 @@ PaymentNumberUpdateFailed=Payment number could not be updated
 PaymentDateUpdateSucceeded=Payment date updated successfully
 PaymentDateUpdateFailed=Payment date could not be updated
 PaymentDateUpdateBlocked=The payment date cannot be changed because the bank transaction has been reconciled or posted to accounting.
+ErrorBankTransactionChangedDuringPosting=Bank transaction %s changed while the transfer was being prepared. Review the journal and try again.
 Transactions=Transactions
 BankTransactionLine=Bank entry
 AllAccounts=All bank and cash accounts

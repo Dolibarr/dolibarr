@@ -223,6 +223,43 @@ class BookKeeping extends CommonObject
 	}
 
 	/**
+	 * Start posting a bank transaction and lock its operation date until the caller commits or rolls back.
+	 *
+	 * @param int $bankLineId Bank transaction ID
+	 * @param int|'' $date Operation date read when preparing the journal
+	 * @return int 1 if the date still matches, -1 if the transaction changed or the lock failed
+	 */
+	public function beginBankPosting($bankLineId, $date)
+	{
+		global $langs;
+
+		if (!$this->db->begin()) {
+			$this->error = $this->db->lasterror();
+			return -1;
+		}
+
+		// Payment date edits acquire the same bank row lock before modifying the dates.
+		$sql = "SELECT dateo FROM ".$this->db->prefix()."bank";
+		$sql .= " WHERE rowid = ".((int) $bankLineId)." FOR UPDATE";
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			$this->db->rollback();
+			return -1;
+		}
+
+		$bankLine = $this->db->fetch_object($resql);
+		if (!$bankLine || $bankLine->dateo !== dol_print_date($date, '%Y-%m-%d', 'tzserver')) {
+			$langs->load('banks');
+			$this->error = $langs->trans('ErrorBankTransactionChangedDuringPosting', $bankLineId);
+			$this->db->rollback();
+			return -1;
+		}
+
+		return 1;
+	}
+
+	/**
 	 * Create object into database
 	 *
 	 * @param  User	$user		User that creates

@@ -1132,6 +1132,7 @@ $MAXNBERRORS = 5;
 
 // Write bookkeeping
 if ($action == 'writebookkeeping' /* && $user->hasRight('accounting', 'bind', 'write') */) { // Test on permission already done
+	$posting = new BookKeeping($db);
 	foreach ($tabpay as $payment_id => $payment) {
 		$accountInfos = $tabaccount[$payment["fk_bank_account"]];
 
@@ -1150,7 +1151,15 @@ if ($action == 'writebookkeeping' /* && $user->hasRight('accounting', 'bind', 'w
 
 
 		$errorforline = 0;
-		$db->begin();
+		if ($posting->beginBankPosting($payment_id, $payment["date"]) < 0) {
+			$error++;
+			setEventMessages($posting->error, null, 'errors');
+			if ($error >= $MAXNBERRORS) {
+				setEventMessages($langs->trans("ErrorTooManyErrorsProcessStopped").' (>'.$MAXNBERRORS.')', null, 'errors');
+				break;
+			}
+			continue;
+		}
 
 		foreach ($payment['objects'] as $object_key => $object_data) {
 			$objectInfos = $tabobject[$object_key];
