@@ -561,11 +561,18 @@ class doc_generic_invoice_odt extends ModelePDFFactures
 				$parameters = array('odfHandler' => &$odfHandler, 'file' => $file, 'object' => $object, 'outputlangs' => $outputlangs, 'substitutionarray' => &$tmparray);
 				$reshook = $hookmanager->executeHooks('afterODTCreation', $parameters, $this, $action); // Note that $action and $object may have been modified by some hooks
 
-				dolChmod($file);
+				$documentfile = $file;
+				if (getDolGlobalString('MAIN_ODT_AS_PDF') && getDolGlobalString('MAIN_ODT_AS_PDF_DEL_SOURCE') && !dol_is_file($file)) {
+					$pdffile = $dir.'/'.pathinfo($file, PATHINFO_FILENAME).'.pdf';
+					if (dol_is_file($pdffile)) {
+						$documentfile = $pdffile;
+					}
+				}
+				dolChmod($documentfile);
 
 				$odfHandler = null; // Destroy object
 
-				$this->result = array('fullpath' => $file);
+				$this->result = array('fullpath' => $documentfile);
 
 				return 1; // Success
 			} else {
