@@ -1099,6 +1099,8 @@ function pdfWriteAlreadyPaid($docgenerator, &$index, $pdf, $outputlangs, $output
 {
 	global $mysoc;
 
+	include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';	// For isALNERunningVersion()
+
 	$useborder = 0;
 
 	if ((($deja_regle > 0 || $creditnoteamount > 0 || $depositsamount > 0) && !getDolGlobalString('INVOICE_NO_PAYMENT_DETAILS'))

@@ -24,6 +24,8 @@ Differences with Linux:
 - If the container stops with `Failed to block the outbound SMTP ports`, you can set `$env:DOCKER_ALLOW_SMTP=1`
   before the launch. Emails can then really be sent from the container (by default, the block is there precisely to
   prevent the agent from sending real emails from inside the container).
+- When running from a module repository, set `$env:DOLIBARR_SOURCES_DIR` to the full path of the Dolibarr core
+  sources if they are not named `dolibarr_dev` or `dolibarr` next to the current directory (see above).
 
 ### Create an alias for the launch command
 
@@ -77,6 +79,24 @@ dev/build/docker-vibe/vibes.sh
 
 
 This script will build the docker image, and then run it with the current directory mounted into the container and launch vibe.
+
+### Running from a module repository (not the Dolibarr core)
+
+When the current directory is not the Dolibarr core sources (the first line of its `README.md` file is not
+`# DOLIBARR ERP & CRM`), the Dolibarr core sources are also mounted into the container, at the same path as on
+the host, so they are available for development and tests. By default, `vibes.sh` looks for a sibling
+directory named `dolibarr_dev` or `dolibarr` (in this order of preference) next to the current directory.
+
+If your Dolibarr core sources are not named `dolibarr_dev` or `dolibarr`, or are not next to the current
+directory, set `DOLIBARR_SOURCES_DIR` to their full path instead:
+````
+DOLIBARR_SOURCES_DIR=/path/to/your/dolibarr/sources vibes.sh
+````
+On Windows (PowerShell), with `vibes.ps1`:
+````
+$env:DOLIBARR_SOURCES_DIR = 'C:\wamp64\www\erp\develop'
+dev\build\docker-vibe\vibes.ps1
+````
 
 Vibe is launched with the option `--yolo` by default. If you want to run vibe without this option, you can run
 ````

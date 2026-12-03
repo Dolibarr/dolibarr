@@ -119,11 +119,12 @@ class ModulesTest extends CommonClassTest // TestCase //CommonClassTest
 	 */
 	private function moduleIsEnabled(string $name): bool
 	{
-		global $db;
+		global $db, $conf;
 
+		// Modules are stored in entity 0 only when always_enabled or core_enabled, otherwise in the current entity
 		$sql = "SELECT value FROM ".MAIN_DB_PREFIX."const";
 		$sql .= " WHERE name = 'MAIN_MODULE_".$db->escape(strtoupper($name))."'";
-		$sql .= " AND entity = 0";
+		$sql .= " AND entity IN (0, ".((int) $conf->entity).")";
 
 		$resql = $db->query($sql);
 		if (!$resql) {

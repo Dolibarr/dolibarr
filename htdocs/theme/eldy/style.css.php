@@ -3285,6 +3285,7 @@ div.vmenu, td.vmenu {
 		padding-left: 10px;
 		padding-right: 10px;
 		position: absolute;
+		top: auto;		/* Start under the top menu whatever is its height (it can be on several lines on smartphone), so the login block does not hide the search */
 			z-index: 90;
 	}
 	div.blockvmenulogo
@@ -4615,7 +4616,7 @@ div.blockvmenusearch
 	color: #000000;
 	text-align: <?php print $left; ?>;
 	text-decoration: none;
-	margin: 1px 0px 0px 2px;
+	margin: 1px 0px 0px 4px;
 	background: var(--colorbackvmenu1);
 }
 
@@ -8719,6 +8720,26 @@ li.select2-selection__choice {
 	border-bottom: solid 1px var(--inputbordercolor);
 	border-radius: 0;
 	box-shadow: none !important;
+}
+/* Combo to add a widget: when closed, only a picto is visible (no border, no arrow) */
+.select2-container--default.combowidget .select2-selection--single.selectwidget,
+.select2-container--default.combowidget .select2-selection--single.selectwidget:hover,
+.select2-container--default.combowidget .select2-selection--single.selectwidget:focus {
+	border: none !important;	/* !important to cancel the border-bottom of rule .select2-container--focus (combo still focused after close) */
+	background: transparent;
+	cursor: pointer;
+}
+.select2-container--default.combowidget .select2-selection--single .select2-selection__rendered {
+	padding: 0;
+	text-align: center;
+	text-overflow: clip;
+}
+.select2-container--default.combowidget .select2-selection--single .select2-selection__arrow {
+	display: none;
+}
+.pictoaddwidget {
+	font-size: 1.3em;
+	vertical-align: middle;
 }
 .select2-container--default .select2-selection--multiple {
 	border<?php echo getDolGlobalString('THEME_SHOW_BORDER_ON_INPUT') ? '' : '-bottom'; ?>: solid 1px var(--inputbordercolor);
