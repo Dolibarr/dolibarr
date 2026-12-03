@@ -486,7 +486,7 @@ class doc_generic_recruitmentjobposition_odt extends ModelePDFRecruitmentJobPosi
 				// Write new file
 				if (getDolGlobalString('MAIN_ODT_AS_PDF')) {
 					try {
-						$odfHandler->exportAsAttachedPDF($file, 0);
+						$odfHandler->exportAsAttachedPDF($file);
 					} catch (Exception $e) {
 						$this->error = $e->getMessage();
 						dol_syslog($e->getMessage(), LOG_INFO);
