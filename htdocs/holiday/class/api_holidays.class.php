@@ -730,7 +730,7 @@ class Holidays extends DolibarrApi
 			$tmpUser->fetch($this->holiday->fk_user);
 
 			// Calculate number of days consumed
-			$nbopenedday = $alreadydebited ? num_open_day($startDate, $endDate, 0, 1, $this->holiday->halfday, $tmpUser->country_id) : 0;
+			$nbopenedday = $alreadydebited ? num_open_day($startDate, $endDate, 0, 1, $this->holiday->halfday, $tmpUser->country_id, $this->holiday->fk_user) : 0;
 			$soldeActuel = $this->holiday->getCpforUser($this->holiday->fk_user, $this->holiday->fk_type);
 			$newSolde = ($soldeActuel + $nbopenedday);
 			$label = $this->holiday->ref.' - '.$langs->transnoentitiesnoconv("HolidayCreditAfterCancellation");
