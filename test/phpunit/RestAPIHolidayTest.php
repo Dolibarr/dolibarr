@@ -133,13 +133,14 @@ class RestAPIHolidayTest extends AbstractRestAPITest
 	}
 
 	/**
-	 * Create an internal user with no supervisor. The user is deleted at end of the test.
+	 * Create an internal user. The user is deleted at end of the test.
 	 *
 	 * @param string							$test			Text to be added to output
 	 * @param array<array{0:string,1:string}>	$rights			List of array(module, perms) to add to the user
+	 * @param int								$fk_user		Id of the supervisor of the user, 0=no supervisor
 	 * @return array{0:int,1:string}							Id and API key of the user
 	 */
-	private function createUserWithRights($test, $rights)
+	private function createUserWithRights($test, $rights, $fk_user = 0)
 	{
 		global $db, $user;
 
@@ -149,6 +150,7 @@ class RestAPIHolidayTest extends AbstractRestAPITest
 		$tmpuser->login = 'testrestholiday'.mt_rand(0, 99999999);
 		$tmpuser->lastname = $tmpuser->login;
 		$tmpuser->entity = 1;
+		$tmpuser->fk_user = $fk_user;
 
 		// The API server reads the user with its own connection, so it must be committed out of the transaction of the test class
 		$db->commit();
@@ -332,6 +334,33 @@ class RestAPIHolidayTest extends AbstractRestAPITest
 	}
 
 	/**
+	 * Create a canceled leave request. It is deleted at end of the test.
+	 *
+	 * @param string	$test			Text to be added to output
+	 * @param int		$fk_user		Id of the employee of the leave request
+	 * @param int		$fk_validator	Id of the user who must approve the leave request
+	 * @return int						Id of the leave request
+	 */
+	private function createCanceledHoliday($test, $fk_user, $fk_validator)
+	{
+		global $db, $user;
+
+		$id = $this->createHoliday($test, $fk_user, $fk_validator);
+
+		// The API server reads the leave request with its own connection, so it must be committed out of the transaction of the test class
+		$db->commit();
+		$sql = "UPDATE ".MAIN_DB_PREFIX."holiday SET statut = ".((int) Holiday::STATUS_CANCELED);
+		$sql .= ", date_cancel = '".$db->idate(dol_now())."', fk_user_cancel = ".((int) $user->id);
+		$sql .= " WHERE rowid = ".((int) $id);
+		$resql = $db->query($sql);
+		$db->begin();
+
+		$this->assertNotFalse($resql, "$test Cancel of leave request failed: ".$db->lasterror());
+
+		return $id;
+	}
+
+	/**
 	 * The approver of a leave request can cancel it without the write right (same rule as holiday/card.php)
 	 *
 	 * @return void
@@ -351,5 +380,33 @@ class RestAPIHolidayTest extends AbstractRestAPITest
 
 		$result = $this->getUrl('holidays/'.$id.'/cancel', "$test (approver)", 'POST', array('notrigger' => 0), 0, $approverkey);
 		$this->assertEquals(Holiday::STATUS_CANCELED, (int) $result['content']['status'], "$test (approver) Wrong status");
+	}
+
+	/**
+	 * A leave request can be reopened only by a user allowed to edit the leave requests of its owner (same rule as confirm_draft in holiday/card.php)
+	 *
+	 * @return void
+	 */
+	public function testRestHolidayReopenHierarchy()
+	{
+		$test = "Reopen a canceled leave request";
+
+		list($approverid) = $this->createUserWithRights($test, array(array('holiday', 'approve')));
+		list($managerid, $managerkey) = $this->createUserWithRights($test, array(array('holiday', 'read'), array('holiday', 'write')));
+		list($employeeid, $employeekey) = $this->createUserWithRights($test, array(array('holiday', 'read'), array('holiday', 'write')), $managerid);
+		list(, $otherkey) = $this->createUserWithRights($test, array(array('holiday', 'readall'), array('holiday', 'write')));
+
+		$id = $this->createCanceledHoliday($test, $employeeid, $approverid);
+
+		// Can read all leave requests and write, but is not a supervisor of the employee
+		$this->getUrl('holidays/'.$id.'/reopen', "$test (user not in hierarchy)", 'POST', array(), 403, $otherkey);
+
+		$result = $this->getUrl('holidays/'.$id.'/reopen', "$test (owner)", 'POST', array(), 0, $employeekey);
+		$this->assertEquals($id, (int) $result['content']['id'], "$test (owner) Wrong leave request");
+
+		$id = $this->createCanceledHoliday($test, $employeeid, $approverid);
+
+		$result = $this->getUrl('holidays/'.$id.'/reopen', "$test (supervisor)", 'POST', array(), 0, $managerkey);
+		$this->assertEquals($id, (int) $result['content']['id'], "$test (supervisor) Wrong leave request");
 	}
 }

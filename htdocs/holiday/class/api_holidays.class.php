@@ -858,6 +858,12 @@ class Holidays extends DolibarrApi
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		// Only a user allowed to edit the leave of its owner can reopen it (same rule as confirm_draft in holiday/card.php)
+		if (!DolibarrApiAccess::$user->hasRight('holiday', 'writeall')
+			&& !in_array((int) $this->holiday->fk_user, DolibarrApiAccess::$user->getAllChildIds(1))) {
+			throw new RestException(403, 'UserNotInHierachy');
+		}
+
 		// Check if the holiday is actually canceled
 		if ($this->holiday->status != Holiday::STATUS_CANCELED) {
 			throw new RestException(400, 'Holiday is not canceled. Only canceled holidays can be reopened.');
@@ -865,7 +871,7 @@ class Holidays extends DolibarrApi
 		$this->holiday->status = Holiday::STATUS_VALIDATED;
 		$result = $this->holiday->validate(DolibarrApiAccess::$user, $notrigger);
 		if ($result < 0) {
-			throw new RestException(500, 'Error when canceling holiday: '.$this->holiday->errorsToString());
+			throw new RestException(500, 'Error when reopening holiday: '.$this->holiday->errorsToString());
 		}
 
 		return $this->_cleanObjectDatas($this->holiday);
