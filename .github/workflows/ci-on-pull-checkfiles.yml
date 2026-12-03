@@ -46,6 +46,16 @@ jobs:
             echo "bypass=0" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Get the list of files changed by the PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Get the list of files changed by the pull request only once (one JSON array per page of 100 files),
+          # using the GitHub API so no git history is needed (no checkout). The next steps read this file.
+          gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.number }}/files?per_page=100" \
+            --jq '[.[] | {filename, status, previous_filename}]' > "${RUNNER_TEMP}/pr_files.json"
+          echo "Number of files changed by the PR: $(jq -r '.[].filename' "${RUNNER_TEMP}/pr_files.json" | sed '/^$/d' | wc -l)"
+
       - name: Check that no translation files outside htdocs/langs/en_US are modified
         # The checks are bypassed if the author of the last commit of the PR is a Dolibarr maintainer.
         if: ${{ steps.maintainer.outputs.bypass != '1' }}
@@ -59,10 +69,8 @@ jobs:
             exit 0
           fi
 
-          # Get the list of files changed (added or modified) by the pull request,
-          # using the GitHub API so no git history is needed (no checkout).
-          CHANGED_FILES=$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.number }}/files?per_page=100" \
-            --jq '.[] | select(.status == "added" or .status == "modified") | .filename' \
+          # Get the list of files changed (added or modified) by the pull request (got by a previous step).
+          CHANGED_FILES=$(jq -r '.[] | select(.status == "added" or .status == "modified") | .filename' "${RUNNER_TEMP}/pr_files.json" \
             | grep -E '^htdocs/langs/' | grep -v '^htdocs/langs/en_US/' || true)
 
           if [ -n "$CHANGED_FILES" ]; then
@@ -97,7 +105,6 @@ jobs:
       - name: Check that no files into htdocs/includes are modified, except for PR on develop
         if: ${{ steps.maintainer.outputs.bypass != '1' }}
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
           # External libraries into htdocs/includes can be modified (upgraded) only into the develop branch.
@@ -106,10 +113,8 @@ jobs:
             exit 0
           fi
 
-          # Get the list of files changed (whatever is the status) by the pull request,
-          # using the GitHub API so no git history is needed (no checkout).
-          CHANGED_FILES=$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.number }}/files?per_page=100" \
-            --jq '.[] | .filename, (.previous_filename // empty)' \
+          # Get the list of files changed (whatever is the status) by the pull request (got by a previous step).
+          CHANGED_FILES=$(jq -r '.[] | .filename, (.previous_filename // empty)' "${RUNNER_TEMP}/pr_files.json" \
             | grep -E '^htdocs/includes/' | sort -u || true)
 
           if [ -n "$CHANGED_FILES" ]; then
@@ -125,7 +130,6 @@ jobs:
       - name: Check the number of modified files is not higher than 10, except for QUAL PR
         if: ${{ steps.maintainer.outputs.bypass != '1' }}
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
           # A PR of type QUAL can modify more than 10 files, other types can not.
@@ -134,8 +138,8 @@ jobs:
             exit 0
           fi
 
-          # Count the files modified by the PR, using the GitHub API so no git history is needed (no checkout).
-          NB_CHANGED_FILES=$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.number }}/files?per_page=100" --jq '.[].filename' | sed '/^$/d' | wc -l)
+          # Count the files modified by the PR (list got by a previous step).
+          NB_CHANGED_FILES=$(jq -r '.[].filename' "${RUNNER_TEMP}/pr_files.json" | sed '/^$/d' | wc -l)
           echo "Number of files modified by the PR: ${NB_CHANGED_FILES}"
 
           if [ "${NB_CHANGED_FILES}" -gt 10 ]; then
@@ -153,10 +157,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Get the list of files changed by the pull request,
-          # using the GitHub API so no git history is needed (no checkout).
-          CHANGED_FILES=$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.number }}/files?per_page=100" \
-            --jq '.[].filename' \
+          # Get the list of files changed by the pull request (got by a previous step).
+          CHANGED_FILES=$(jq -r '.[].filename' "${RUNNER_TEMP}/pr_files.json" \
             | grep -E '^ChangeLog$' || true)
 
           if [ -n "$CHANGED_FILES" ]; then
@@ -177,13 +179,9 @@ jobs:
           echo "The ChangeLog file was not modified. OK."
 
       - name: Check that database structure and code are not modified in the same PR
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Get the list of files changed (whatever is the status) by the pull request,
-          # using the GitHub API so no git history is needed (no checkout).
-          ALL_FILES=$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.number }}/files?per_page=100" \
-            --jq '.[] | .filename, (.previous_filename // empty)' | sort -u)
+          # Get the list of files changed (whatever is the status) by the pull request (got by a previous step).
+          ALL_FILES=$(jq -r '.[] | .filename, (.previous_filename // empty)' "${RUNNER_TEMP}/pr_files.json" | sort -u)
 
           # Files of the database structure (tables, keys, migrations, ...)
           SQL_FILES=$(echo "$ALL_FILES" | grep -E '^htdocs/install/mysql/.*\.sql$' || true)
@@ -204,13 +202,9 @@ jobs:
       - name: Check that User Interface and server components are not modified in the same PR
         # The check is bypassed if the author of the last commit of the PR is a Dolibarr maintainer.
         if: ${{ steps.maintainer.outputs.bypass != '1' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Get the list of files changed (whatever is the status) by the pull request,
-          # using the GitHub API so no git history is needed (no checkout).
-          ALL_FILES=$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.number }}/files?per_page=100" \
-            --jq '.[] | .filename, (.previous_filename // empty)' | sort -u)
+          # Get the list of files changed (whatever is the status) by the pull request (got by a previous step).
+          ALL_FILES=$(jq -r '.[] | .filename, (.previous_filename // empty)' "${RUNNER_TEMP}/pr_files.json" | sort -u)
 
           # Files of the User Interface (same detection than the screenshot check of ci-on-pull-checkdesc.yml)
           UI_FILES=$(echo "$ALL_FILES" | grep -Ei '(^htdocs/theme/|\.(tpl|css|scss|html|js|vue)$)' | grep -Ev '^(htdocs/includes/|dev/|.*node_modules/)' || true)
