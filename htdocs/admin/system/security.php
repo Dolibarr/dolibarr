@@ -885,23 +885,29 @@ if ($action == 'doldecrypt' && $user->admin && $exampletodecrypt) {
 	usleep(200);
 	$decryptedstring = $exampletodecrypt;
 	if (preg_match('/^dolobfuscationv1/', $exampletodecrypt)) {
+		// The remote obfuscation key is used only by the module BlockedLogCert (the module BlockedLog uses only dolcrypt)
 		// Clear cache
-		unset($_SESSION['obfuscationkey_'.((int) $conf->entity)]);
-		unset($conf->cache['obfuscationkey_'.((int) $conf->entity)]);
+		unset($_SESSION['obfuscationkeycert_'.((int) $conf->entity)]);
+		unset($conf->cache['obfuscationkeycert_'.((int) $conf->entity)]);
 		// Reload obfuscationkey
-		require_once DOL_DOCUMENT_ROOT.'/blockedlog/class/blockedlog.class.php';
-		$b = new BlockedLog($db);
-		$obfuscationkey = $b->getObfuscationKey();
+		require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlog.class.php';
+		$b = new BlockedLogCert($db);
+		$obfuscationkey = '';
+		try {
+			$obfuscationkey = $b->getObfuscationKey();	// On network trouble, an Exception is thrown
+		} catch (Exception $e) {
+			print '<br><span class="error">'.dolPrintHTML($e->getMessage()).'</span>';
+		}
 
-		include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
-		$registrationnumber = getHashUniqueIdOfRegistration();
+		include_once DOL_DOCUMENT_ROOT.'/blockedlogcert/lib/blockedlog.lib.php';
+		$registrationnumber = getHashUniqueIdOfRegistrationCert();
 		print '<!-- registrationnumber '.$registrationnumber.' -->'."\n";
 		print '<!-- mysoc->idprof1 = '.$mysoc->idprof1.' -->'."\n";
-		print '<!-- session '.$_SESSION['obfuscationkey_'.((int) $conf->entity)].' -->'."\n";
-		print '<!-- conf->cache = '. (string) $conf->cache['obfuscationkey_'.((int) $conf->entity)].' -->'."\n";
+		print '<!-- session '.($_SESSION['obfuscationkeycert_'.((int) $conf->entity)] ?? '').' -->'."\n";
+		print '<!-- conf->cache = '. (string) ($conf->cache['obfuscationkeycert_'.((int) $conf->entity)] ?? '').' -->'."\n";
 		print '<!-- obfuscationkey => '.$obfuscationkey.' -->'."\n";	// For debug only
 
-		$decryptedstring = dolDecrypt($exampletodecrypt, $obfuscationkey);
+		$decryptedstring = dolDecryptCert($exampletodecrypt, $obfuscationkey);
 	} elseif (preg_match('/^dolcrypt/', $exampletodecrypt)) {
 		$decryptedstring = dolDecrypt($exampletodecrypt);
 	}

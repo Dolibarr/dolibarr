@@ -1163,30 +1163,35 @@ class SupplierInvoices extends DolibarrApi
 
 		$request_data = (object) $request_data;
 
-		$request_data->description = sanitizeVal($request_data->description, 'restricthtml');
-		$request_data->ref_supplier = sanitizeVal($request_data->ref_supplier);
+		if (isset($request_data->description)) {
+			$request_data->description = sanitizeVal($request_data->description, 'restricthtml');
+		}
+		if (isset($request_data->ref_supplier)) {
+			$request_data->ref_supplier = sanitizeVal($request_data->ref_supplier);
+		}
 
+		// A field absent from the request keeps the value of the line
 		$updateRes = $this->invoice->updateline(
 			$lineid,
-			$request_data->description,
-			$request_data->pu_ht,
-			$request_data->tva_tx,
-			$request_data->localtax1_tx,
-			$request_data->localtax2_tx,
-			$request_data->qty,
-			$request_data->fk_product,
-			$request_data->price_base_type ? $request_data->price_base_type : 'HT',
-			$request_data->info_bits,
-			$request_data->product_type,
-			$request_data->remise_percent,
+			$request_data->description ?? $invoiceline->description,
+			$request_data->pu_ht ?? $invoiceline->subprice,
+			$request_data->tva_tx ?? $invoiceline->tva_tx,
+			$request_data->localtax1_tx ?? $invoiceline->localtax1_tx,
+			$request_data->localtax2_tx ?? $invoiceline->localtax2_tx,
+			$request_data->qty ?? $invoiceline->qty,
+			$request_data->fk_product ?? 0,
+			!empty($request_data->price_base_type) ? $request_data->price_base_type : 'HT',
+			$request_data->info_bits ?? $invoiceline->info_bits,
+			$request_data->product_type ?? $invoiceline->product_type,
+			$request_data->remise_percent ?? $invoiceline->remise_percent,
 			0,
-			$request_data->date_start,
-			$request_data->date_end,
-			$request_data->array_options,
-			$request_data->fk_unit,
-			$request_data->multicurrency_subprice,
-			$request_data->ref_supplier,
-			$request_data->rang
+			$request_data->date_start ?? $this->db->jdate($invoiceline->date_start),
+			$request_data->date_end ?? $this->db->jdate($invoiceline->date_end),
+			$request_data->array_options ?? array(),
+			$request_data->fk_unit ?? $invoiceline->fk_unit,
+			$request_data->multicurrency_subprice ?? 0,
+			$request_data->ref_supplier ?? $invoiceline->ref_supplier,
+			$request_data->rang ?? $invoiceline->rang
 		);
 
 		if ($updateRes > 0) {
