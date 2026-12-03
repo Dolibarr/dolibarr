@@ -28,6 +28,7 @@ global $conf, $user, $langs, $db;
 require_once __DIR__.'/../../htdocs/master.inc.php';
 require_once DOL_DOCUMENT_ROOT.'/compta/paiement/class/paiement.class.php';
 require_once DOL_DOCUMENT_ROOT.'/fourn/class/paiementfourn.class.php';
+require_once DOL_DOCUMENT_ROOT.'/accountancy/class/bookkeeping.class.php';
 
 /**
  * Tests date changes against the payment, bank and bookkeeping tables.
@@ -83,6 +84,40 @@ class PaymentDateTest extends PHPUnit\Framework\TestCase
 	{
 		foreach (array(Paiement::class, PaiementFourn::class) as $paymentClass) {
 			$this->assertPaymentDateUpdate($paymentClass, true, false, true, 'direct');
+		}
+	}
+
+	/**
+	 * @return void
+	 */
+	public function testBankPostingRefusesStaleOperationDate()
+	{
+		global $db, $langs;
+
+		$oldDate = (int) $db->jdate('2026-01-08');
+		$newDate = (int) $db->jdate('2026-01-15');
+		$bankTable = $db->prefix().'bank';
+
+		$this->assertSame(1, $db->begin());
+		try {
+			// The operation date has changed since the journal prepared the entry.
+			$sql = "INSERT INTO ".$bankTable." (dateo, amount) VALUES ('".$db->idate($newDate)."', 10)";
+			$this->assertNotFalse($db->query($sql), (string) $db->lasterror());
+			$bankId = (int) $db->last_insert_id($bankTable);
+			$this->assertGreaterThan(0, $bankId);
+
+			$entry = new BookKeeping($db);
+			$this->assertSame(-1, $entry->beginBankPosting($bankId, $oldDate));
+			$this->assertSame($langs->trans('ErrorBankTransactionChangedDuringPosting', $bankId), $entry->error);
+
+			$entry = new BookKeeping($db);
+			$result = $entry->beginBankPosting($bankId, $newDate);
+			if ($result === 1) {
+				$db->rollback();
+			}
+			$this->assertSame(1, $result, (string) $entry->error);
+		} finally {
+			$db->rollback();
 		}
 	}
 
