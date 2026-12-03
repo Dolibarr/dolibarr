@@ -1149,7 +1149,7 @@ class doc_generic_project_odt extends ModelePDFProjects
 				// Write new file
 				if (getDolGlobalString('MAIN_ODT_AS_PDF')) {
 					try {
-						$odfHandler->exportAsAttachedPDF($file);
+						$odfHandler->exportAsAttachedPDF($file, 0);
 					} catch (Exception $e) {
 						$this->error = $e->getMessage();
 						return -1;

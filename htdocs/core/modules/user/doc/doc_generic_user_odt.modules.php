@@ -420,7 +420,7 @@ class doc_generic_user_odt extends ModelePDFUser
 				// Write new file
 				if (getDolGlobalString('MAIN_ODT_AS_PDF')) {
 					try {
-						$odfHandler->exportAsAttachedPDF($file);
+						$odfHandler->exportAsAttachedPDF($file, 0);
 					} catch (Exception $e) {
 						$this->error = $e->getMessage();
 						dol_syslog($e->getMessage(), LOG_WARNING);
