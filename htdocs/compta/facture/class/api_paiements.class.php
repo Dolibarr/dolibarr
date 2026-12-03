@@ -59,7 +59,7 @@ class Paiements extends DolibarrApi
 	/**
 	 * Get properties of a paiement object
 	 *
-	 * Return an array with paiement information
+	 * Return paiement information, including amounts keyed by invoice ID.
 	 *
 	 * @param	int		$id				ID of paiement
 	 * @return  Object					Object with cleaned properties
@@ -71,6 +71,7 @@ class Paiements extends DolibarrApi
 	 *
 	 * @throws RestException 403 Not allowed
 	 * @throws RestException 404 Not found
+	 * @throws RestException 503 System error
 	 */
 	public function get($id)
 	{
@@ -79,12 +80,32 @@ class Paiements extends DolibarrApi
 		}
 
 		$result = $this->paiement->fetch($id);
+		if ($result < 0) {
+			throw new RestException(503, 'Error when retrieving payment');
+		}
 		if (!$result) {
 			throw new RestException(404, 'Paiement not found');
 		}
 		if (!$this->_checkAccessToPaymentForExternalUser((int) $this->paiement->id)) {
 			throw new RestException(403, 'Access to this payment not allowed for this user');
 		}
+
+		$sql = 'SELECT pf.fk_facture, pf.amount, pf.multicurrency_amount';
+		$sql .= ' FROM '.$this->db->prefix().'paiement_facture AS pf';
+		$sql .= ' INNER JOIN '.$this->db->prefix().'facture AS f ON f.rowid = pf.fk_facture';
+		$sql .= ' WHERE pf.fk_paiement = '.((int) $id);
+		$sql .= ' AND f.entity IN ('.getEntity('invoice').')';
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			throw new RestException(503, 'Error when retrieving payment amounts');
+		}
+		$this->paiement->amounts = array();
+		$this->paiement->multicurrency_amounts = array();
+		while ($obj = $this->db->fetch_object($resql)) {
+			$this->paiement->amounts[$obj->fk_facture] = $obj->amount;
+			$this->paiement->multicurrency_amounts[$obj->fk_facture] = $obj->multicurrency_amount;
+		}
+		$this->db->free($resql);
 
 		return $this->_cleanObjectDatas($this->paiement);
 	}

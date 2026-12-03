@@ -145,6 +145,34 @@ class PaiementTest extends CommonClassTest
 	}
 
 	/**
+	 * The payment detail API exposes the amounts keyed by the invoice ID.
+	 *
+	 * @param	array{paymentid:int,invoiceid:int,amount:float}	$data	Data from the payment fixture
+	 * @return	void
+	 *
+	 * @depends	testPaiementCreate
+	 */
+	public function testPaiementApiGetAmounts($data)
+	{
+		global $conf, $user, $langs, $db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		require_once DOL_DOCUMENT_ROOT.'/api/class/api.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/api/class/api_access.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/api_paiements.class.php';
+		DolibarrApiAccess::$user = $user;
+
+		$api = new Paiements();
+		$payment = $api->get($data['paymentid']);
+		$expectedAmounts = array($data['invoiceid'] => $data['amount']);
+		$this->assertEquals($expectedAmounts, $payment->amounts);
+		$this->assertEquals($expectedAmounts, $payment->multicurrency_amounts);
+	}
+
+	/**
 	 * Reconcile the payment with a bank account (creates the llx_bank entry).
 	 *
 	 * @param	array{paymentid:int,invoiceid:int,amount:float}	$data	Data from previous test
