@@ -2176,6 +2176,10 @@ function dolGetElementUrl($objectid, $objecttype, $withpicto = 0, $option = '')
 		$classpath = 'product/stock/class';
 		$module = 'stock';
 		$myobject = 'productlot';
+	} elseif ($objecttype == 'stocktransfer') {
+		$classpath = 'product/stock/stocktransfer/class';
+		$module = 'stocktransfer';
+		$myobject = 'stocktransfer';
 	}
 
 	// Generic case for $classfile and $classname

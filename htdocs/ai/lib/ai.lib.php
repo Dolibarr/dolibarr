@@ -2892,7 +2892,7 @@ function cleanToolSchemaForLLM(array $tools, bool $isLargeSchema = false)
  * Return a turn of the AI assistant history as sent to the model
  *
  * @param	string	$text	Text of the turn as stored, "[api_x_create result] {...}" for the result of a tool
- * @return	string
+ * @return	string	The text of the turn as sent to the model
  */
 function aiHistoryTurnForModel(string $text): string
 {
@@ -2920,7 +2920,7 @@ function getAiToolsVocabulary(array $tools): array
  * Return the en_US translator used to match the English words a user types on any install
  *
  * @param	string[]	$langfiles	Language files to load
- * @return	Translate
+ * @return	Translate	The en_US translator (cached static instance)
  */
 function getAiTranslatorEnUs(array $langfiles): Translate
 {

@@ -48,6 +48,10 @@ ALTER TABLE llx_product_lot ADD COLUMN entity integer DEFAULT 1;
 DELETE FROM llx_boxes WHERE box_id IN (SELECT rowid FROM llx_boxes_def WHERE file = 'box_members.php');
 DELETE FROM llx_boxes_def WHERE file = 'box_members.php';
 
+-- Widget box_last_modified_knowledgerecord.php merged into box_last_knowledgerecord.php in v25
+DELETE FROM llx_boxes WHERE box_id IN (SELECT rowid FROM llx_boxes_def WHERE file = 'box_last_modified_knowledgerecord.php');
+DELETE FROM llx_boxes_def WHERE file = 'box_last_modified_knowledgerecord.php';
+
 -- Forgotten in previous versions: sequences of renamed tables were not renamed with pgsql
 -- VPGSQL8.2 ALTER SEQUENCE IF EXISTS llx_c_methode_commande_fournisseur_rowid_seq RENAME TO llx_c_input_method_rowid_seq;
 -- VPGSQL8.2 ALTER SEQUENCE IF EXISTS llx_adherent_options_label_rowid_seq RENAME TO llx_extrafields_rowid_seq;

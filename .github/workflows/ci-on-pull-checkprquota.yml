@@ -1,6 +1,7 @@
 ---
 # Check that the author of a PR, and each author of the commits of the PR, does not exceed 2 quotas.
-# If a quota is exceeded, the PR is closed automatically with a comment that explains why, and the CI fails.
+# If a quota is exceeded, the label "PR quota exceeded" is added on the PR, then the PR is closed automatically
+# with a comment that explains why, and the CI fails.
 #
 # Quota 1 - Number of PR created per user during the last 24 hours (MAX_PR_PER_USER_PER_DAY):
 #   The window is a rolling window of 24 hours (no reset of the counter at 00:00 UTC).
@@ -15,14 +16,16 @@
 #   are counted, except the PR targeting the branch 18.0 and the PR being checked.
 #   If the count is greater than the quota, the comment invites the author to fix or close
 #   its other PR in error first.
-#   This quota is checked only when the PR is opened or reopened, not when commits are pushed on it,
+#   This quota is enforced only when the PR is opened or reopened, not when commits are pushed on it,
 #   so a contributor that pushes fixes on its PR is never blocked by this quota.
 #
 # Quota 3 - Number of open draft PR per user (MAX_OPEN_DRAFT_PR_PER_USER):
-#   When a draft PR is opened or reopened, or when a PR is converted to draft, the other open draft PR
-#   of the user (except those targeting the branch 18.0) are counted. If the user already has
-#   MAX_OPEN_DRAFT_PR_PER_USER open draft PR, the PR is closed with a comment that invites the author
-#   to finish or close its other draft PR first.
+#   The other open draft PR of the user (except those targeting the branch 18.0) are counted.
+#   This quota is enforced only when a draft PR is opened or reopened, or when a PR is converted to draft:
+#   if the user already has MAX_OPEN_DRAFT_PR_PER_USER open draft PR, the PR is closed with a comment
+#   that invites the author to finish or close its other draft PR first.
+#   This quota is checked last and the drafts are not counted when it is not useful: when another quota
+#   has already closed the PR, or when commits are pushed on the PR (for example with "Update branch").
 #
 # The quota is checked for the author of the PR but also for each author of the commits of the PR,
 # so a PR opened by somebody else than the original author (for example a maintainer that pulls
@@ -30,14 +33,21 @@
 # against the quota of the original author of the commits.
 # Commits with no GitHub account linked to the email of their author can not be attributed
 # to a user, so they are ignored.
+# The bot accounts (Copilot, dependabot...) are also ignored: they can not be searched with
+# "author:<login>" (HTTP 422 for Copilot) and the quota is for the humans that submit the PR.
+# The other accounts that can not be searched (deleted or blocked accounts) are skipped with a warning.
 # The Dolibarr maintainers (the accounts listed in the MAINTAINERS file) are not counted,
 # so they can pull the branch of a contributor and create the PR with their own login,
 # or add merge or fix commits on the PR of a contributor, without being blocked by this control.
 # If the author of the last commit of the PR is a maintainer listed into the MAINTAINERS file
-# (read from the target branch), the check is bypassed.
+# (read from the target branch), the check always passes: the quotas of the non maintainer authors are
+# still checked and displayed into the log, and as soon as a quota is exceeded, the label "PR quota exceeded"
+# is added and the PR is closed, but the CI does not fail.
 # The check does not run at all on the PR targeting the branch 18.0 (end of life version).
 # The check runs when the PR is opened or reopened, each time commits are pushed
-# on the branch of the PR (synchronize, quota 1 only), and when a PR is converted to draft (quota 3 only).
+# on the branch of the PR (synchronize, only quota 1 is enforced), and when a PR is converted to draft
+# (only quota 3 is enforced). The quotas 1 and 2 are always computed and displayed into the log. A quota exceeded but not enforced for the event
+# only displays a warning: the label is not added and the PR is not closed.
 # A closed PR can be reopened (or submitted again) later to run the check again.
 # Note: the GitHub search API used to count the PR has an indexing delay of 1 or 2 minutes,
 # so a burst of PR opened at the same time may not be all detected by this control.
@@ -67,7 +77,7 @@ jobs:
     # If a variable is not defined, empty or not a positive integer, the default value is used.
     env:
       MAX_PR_PER_USER_PER_DAY: ${{ vars.MAX_PR_PER_USER_PER_DAY || 10 }}
-      MAX_OPEN_PR_IN_ERROR_PER_USER: ${{ vars.MAX_OPEN_PR_IN_ERROR_PER_USER || 20 }}
+      MAX_OPEN_PR_IN_ERROR_PER_USER: ${{ vars.MAX_OPEN_PR_IN_ERROR_PER_USER || 10 }}
       MAX_OPEN_DRAFT_PR_PER_USER: ${{ vars.MAX_OPEN_DRAFT_PR_PER_USER || 10 }}
     steps:
       - name: Check the number of PR created during the last 24 hours and the number of open PR in error, for the author of the PR and the authors of its commits
@@ -76,21 +86,62 @@ jobs:
           EVENT_ACTION: ${{ github.event.action }}
           PR_IS_DRAFT: ${{ github.event.pull_request.draft }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_TARGET_BRANCH: ${{ github.event.pull_request.base.ref }}
           REPO: ${{ github.repository }}
           SERVER_URL: ${{ github.server_url }}
+          # Label added on the PR closed because of a quota (the label must exist in the repository)
+          QUOTA_LABEL: PR quota exceeded
         run: |
-          # Close the PR with a comment. The CI fails anyway after, so the PR stays red.
+          # Add the label and close the PR with a comment.
           close_pr() {
+            echo "Adding the label '${QUOTA_LABEL}' on the PR #${PR_NUMBER}."
+            gh pr edit "${PR_NUMBER}" --repo "${REPO}" --add-label "${QUOTA_LABEL}" \
+              || echo "::warning::Failed to add the label '${QUOTA_LABEL}' on the PR #${PR_NUMBER}."
             echo "Closing the PR #${PR_NUMBER}."
             gh pr close "${PR_NUMBER}" --repo "${REPO}" --comment "$1" \
               || echo "::warning::Failed to close the PR #${PR_NUMBER}."
           }
 
+          # Called when a quota is exceeded: $1 is the reason, $2 the advice to the author, $3 the comment of the PR.
+          # If the quota is not enforced for this event (NOT_ENFORCED contains the reason), only a warning is displayed.
+          # Otherwise the label is added and the PR is closed. The CI fails, except if the last commit is from a maintainer.
+          MAINTAINER_MODE=0
+          NOT_ENFORCED=""
+          QUOTA_OK=1
+          quota_exceeded() {
+            QUOTA_OK=0
+            if [ -n "${NOT_ENFORCED}" ]; then
+              echo "::warning::$1 The quota is not enforced (${NOT_ENFORCED}), so this pull request is not closed."
+              return 0
+            fi
+            if [ "${MAINTAINER_MODE}" = "1" ]; then
+              echo "::warning::$1 This pull request is closed automatically. $2 The check passes because the author of the last commit is a maintainer."
+              close_pr "$3"
+              exit 0
+            fi
+            echo "::error::$1 This pull request is closed automatically. $2"
+            close_pr "$3"
+            exit 1
+          }
+
+          # Search the PR with the GitHub search API ($1 is the user, $2 the query) and store the JSON into SEARCH_RESULT.
+          # If the account can not be searched (deleted, blocked or bot account: HTTP 422), a warning is displayed
+          # and 1 is returned, so the caller skips the user. Any other error stops the check.
+          search_pr() {
+            SEARCH_RESULT=$(gh api --method GET search/issues -f q="$2" -f per_page=100) && return 0
+            if printf '%s' "${SEARCH_RESULT}" | grep -q '"status":"422"'; then
+              echo "::warning::The account $1 can not be searched (deleted, blocked or bot account). Its quota is not checked."
+              return 1
+            fi
+            echo "::error::Failed to search the pull requests of $1: ${SEARCH_RESULT}"
+            exit 1
+          }
+
           # Use the default value of a quota if the repository variable is not a positive integer.
           [[ "${MAX_PR_PER_USER_PER_DAY}" =~ ^[1-9][0-9]*$ ]] || MAX_PR_PER_USER_PER_DAY=10
-          [[ "${MAX_OPEN_PR_IN_ERROR_PER_USER}" =~ ^[1-9][0-9]*$ ]] || MAX_OPEN_PR_IN_ERROR_PER_USER=20
+          [[ "${MAX_OPEN_PR_IN_ERROR_PER_USER}" =~ ^[1-9][0-9]*$ ]] || MAX_OPEN_PR_IN_ERROR_PER_USER=10
           [[ "${MAX_OPEN_DRAFT_PR_PER_USER}" =~ ^[1-9][0-9]*$ ]] || MAX_OPEN_DRAFT_PR_PER_USER=10
 
           # The counting is a rolling window of 24 hours: only the PR created after this
@@ -104,7 +155,7 @@ jobs:
 
           # If the author of the last commit of the PR is a maintainer (a github login found on a line
           # "M: Name <email> / login" of the MAINTAINERS file of the target branch, never read from the PR),
-          # the quota is bypassed: the maintainer has taken over the PR.
+          # the maintainer has taken over the PR: the quotas are still checked but the check always passes.
           MAINTAINERS=$(gh api -H "Accept: application/vnd.github.raw" "repos/${REPO}/contents/MAINTAINERS?ref=${PR_TARGET_BRANCH}" \
             | grep -E '^[[:space:]]*M:.*<[^>]*@[^>]*>[[:space:]]*/[[:space:]]*[A-Za-z0-9-]+[[:space:]]*$' \
             | sed -E 's|.*/[[:space:]]*([A-Za-z0-9-]+)[[:space:]]*$|\1|' | sort -u || true)
@@ -112,19 +163,24 @@ jobs:
             -q '.[] | (.author.login // "")' | tail -n 1)
           echo "Author of the last commit of the PR: ${LAST_COMMIT_AUTHOR:-unknown}"
           if [ -n "${LAST_COMMIT_AUTHOR}" ] && printf '%s\n' "${MAINTAINERS}" | grep -qixF -- "${LAST_COMMIT_AUTHOR}"; then
-            echo "The author of the last commit, ${LAST_COMMIT_AUTHOR}, is a maintainer found into the MAINTAINERS file. Check of the quota skipped. OK."
-            exit 0
+            echo "The author of the last commit, ${LAST_COMMIT_AUTHOR}, is a maintainer found into the MAINTAINERS file. The quotas are checked but the check always passes."
+            MAINTAINER_MODE=1
           fi
 
           # Get the authors of the commits of the PR (the GitHub accounts linked to the emails
           # of the commit authors), so the quota of the original author of the commits is also
           # checked even if the PR was opened by somebody else (for example a maintainer).
+          # The bot accounts (type "Bot") are excluded: "author:Copilot" is refused by the search API (HTTP 422).
           COMMIT_AUTHORS=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}/commits" --paginate \
-            -q '.[].author.login | select(. != null)' | sort -u)
+            -q '.[].author | select(. != null and .type != "Bot") | .login' | sort -u)
+          PR_AUTHOR_TO_CHECK="${PR_AUTHOR}"
+          if [ "${PR_AUTHOR_TYPE}" = "Bot" ]; then
+            PR_AUTHOR_TO_CHECK=""
+          fi
 
           # The quota is checked for the author of the PR and for each author of its commits,
           # except the Dolibarr maintainers (from the MAINTAINERS file) who are excluded from the quota.
-          USERS_TO_CHECK=$(printf '%s\n' "${PR_AUTHOR}" "${COMMIT_AUTHORS}" | sed '/^$/d' | sort -u \
+          USERS_TO_CHECK=$(printf '%s\n' "${PR_AUTHOR_TO_CHECK}" "${COMMIT_AUTHORS}" | sed '/^$/d' | sort -u \
             | grep -vixF -f <(printf '%s\n' "${MAINTAINERS}") || true)
           echo "Users the quota is checked for: $(echo "${USERS_TO_CHECK}" | tr '\n' ' ')"
           echo "Maximum number of PR allowed per user and per day: ${MAX_PR_PER_USER_PER_DAY}"
@@ -132,8 +188,13 @@ jobs:
           echo "Maximum number of open draft PR allowed per user: ${MAX_OPEN_DRAFT_PR_PER_USER}"
 
           # --- Quota 1: number of PR created during the last 24 hours ---
-          # Not checked when a PR is converted to draft (no new PR created).
-          [ "${EVENT_ACTION}" = "converted_to_draft" ] || while IFS= read -r USER_TO_CHECK; do
+          # Not enforced when a PR is converted to draft (no new PR created): the values are only displayed.
+          NOT_ENFORCED=""
+          if [ "${EVENT_ACTION}" = "converted_to_draft" ]; then
+            NOT_ENFORCED="PR converted to draft, no new PR created"
+          fi
+          QUOTA_OK=1
+          while IFS= read -r USER_TO_CHECK; do
             # If everybody is a maintainer, there is no user left to check.
             if [ -z "${USER_TO_CHECK}" ]; then
               continue
@@ -144,9 +205,8 @@ jobs:
             # The PR targeting the branch 18.0 are excluded from the count with -base:18.0.
             # Only the PR created before this one (lower number) are counted, so this PR itself is
             # excluded, and an older PR is never closed because of PR created after it.
-            SEARCH_RESULT=$(gh api --method GET search/issues \
-              -f q="repo:${REPO} is:pr author:${USER_TO_CHECK} created:>=${SINCE_24H} -base:18.0" \
-              -f per_page=100)
+            search_pr "${USER_TO_CHECK}" \
+              "repo:${REPO} is:pr author:${USER_TO_CHECK} created:>=${SINCE_24H} -base:18.0" || continue
 
             NB_PR_24H=$(echo "${SEARCH_RESULT}" | jq --argjson pr "${PR_NUMBER}" \
               '[.items[].number | select(. < $pr)] | length')
@@ -154,61 +214,28 @@ jobs:
             echo "Number of PR created during the last 24 hours by ${USER_TO_CHECK} before this one, except those targeting branch 18.0: ${NB_PR_24H}"
 
             if [ "${NB_PR_24H}" -ge "${MAX_PR_PER_USER_PER_DAY}" ]; then
-              echo "::error::The user ${USER_TO_CHECK} has already created ${NB_PR_24H} pull requests during the last 24 hours and the limit is ${MAX_PR_PER_USER_PER_DAY} pull requests per user and per day. This pull request is closed automatically. Please try again tomorrow."
-              close_pr "$(printf '%s\n' \
+              quota_exceeded \
+                "The user ${USER_TO_CHECK} has already created ${NB_PR_24H} pull requests during the last 24 hours and the limit is ${MAX_PR_PER_USER_PER_DAY} pull requests per user and per day." \
+                "Please try again tomorrow." \
+                "$(printf '%s\n' \
                 "This pull request has been closed automatically: @${USER_TO_CHECK} has already created ${NB_PR_24H} pull requests during the last 24 hours, and the limit is ${MAX_PR_PER_USER_PER_DAY} pull requests per user and per day." \
                 "" \
                 "Please try again tomorrow: reopen this pull request (or submit it again) once your previous pull requests are more than 24 hours old.")"
-              exit 1
             fi
           done <<< "${USERS_TO_CHECK}"
 
-          echo "The number of PR created during the last 24 hours is lower than the limit of ${MAX_PR_PER_USER_PER_DAY} PR per user and per day. OK."
-
-          # Quotas 2 and 3 are not checked when commits are pushed: pushing fixes on a PR must never be blocked.
-          if [ "${EVENT_ACTION}" = "synchronize" ]; then
-            echo "Commits pushed on the PR: check of the number of open PR in error and of open draft PR skipped."
-            exit 0
-          fi
-
-          # --- Quota 3: number of open draft PR ---
-          if [ "${PR_IS_DRAFT}" = "true" ]; then
-            while IFS= read -r USER_TO_CHECK; do
-              if [ -z "${USER_TO_CHECK}" ]; then
-                continue
-              fi
-
-              # Get the other open draft PR of the user (except those targeting the branch 18.0).
-              DRAFT_PR=$(gh api --method GET search/issues \
-                -f q="repo:${REPO} is:pr is:open draft:true author:${USER_TO_CHECK} -base:18.0" \
-                -f per_page=100 \
-                --jq ".items[].number | select(. != ${PR_NUMBER})" | sort -n)
-              NB_DRAFT_PR=$(printf '%s\n' "${DRAFT_PR}" | sed '/^$/d' | wc -l)
-
-              echo "Number of other open draft PR of ${USER_TO_CHECK}, except those targeting branch 18.0: ${NB_DRAFT_PR}"
-
-              if [ "${NB_DRAFT_PR}" -ge "${MAX_OPEN_DRAFT_PR_PER_USER}" ]; then
-                LIST_DRAFT_PR=$(printf '%s\n' "${DRAFT_PR}" | sed '/^$/d' | sed 's/^/#/' | paste -sd ' ')
-                echo "::error::The user ${USER_TO_CHECK} already has ${NB_DRAFT_PR} open draft pull requests and the limit is ${MAX_OPEN_DRAFT_PR_PER_USER}. This pull request is closed automatically. Please finish or close the other draft pull requests first."
-                close_pr "$(printf '%s\n' \
-                  "This pull request has been closed automatically: @${USER_TO_CHECK} already has ${NB_DRAFT_PR} open draft pull requests, and the limit is ${MAX_OPEN_DRAFT_PR_PER_USER}." \
-                  "" \
-                  "Please finish (mark as ready for review) or close your other draft pull requests first, then reopen this pull request (or submit it again)." \
-                  "" \
-                  "Draft pull requests: ${LIST_DRAFT_PR}")"
-                exit 1
-              fi
-            done <<< "${USERS_TO_CHECK}"
-
-            echo "The number of open draft PR is lower than the limit of ${MAX_OPEN_DRAFT_PR_PER_USER}. OK."
-          fi
+          [ "${QUOTA_OK}" = "0" ] || echo "The number of PR created during the last 24 hours is lower than the limit of ${MAX_PR_PER_USER_PER_DAY} PR per user and per day. OK."
 
           # --- Quota 2: number of open PR with a CI check in error ---
-          # Not checked when a PR is converted to draft (no new PR submitted).
-          if [ "${EVENT_ACTION}" = "converted_to_draft" ]; then
-            exit 0
+          # Enforced only when the PR is opened or reopened. Otherwise the values are only displayed:
+          # pushing fixes on a PR must never be blocked, and converting a PR to draft submits no new PR.
+          NOT_ENFORCED=""
+          if [ "${EVENT_ACTION}" = "synchronize" ]; then
+            NOT_ENFORCED="commits pushed on the PR"
+          elif [ "${EVENT_ACTION}" = "converted_to_draft" ]; then
+            NOT_ENFORCED="PR converted to draft"
           fi
-
+          QUOTA_OK=1
           while IFS= read -r USER_TO_CHECK; do
             if [ -z "${USER_TO_CHECK}" ]; then
               continue
@@ -240,15 +267,61 @@ jobs:
 
             if [ "${NB_PR_IN_ERROR}" -gt "${MAX_OPEN_PR_IN_ERROR_PER_USER}" ]; then
               LIST_PR_IN_ERROR=$(printf '%s\n' "${PR_IN_ERROR}" | sed '/^$/d' | sed 's/^/#/' | paste -sd ' ')
-              echo "::error::The user ${USER_TO_CHECK} already has ${NB_PR_IN_ERROR} open pull requests with a CI check in error and the limit is ${MAX_OPEN_PR_IN_ERROR_PER_USER}. This pull request is closed automatically. Please fix or close the other pull requests in error first."
-              close_pr "$(printf '%s\n' \
+              quota_exceeded \
+                "The user ${USER_TO_CHECK} already has ${NB_PR_IN_ERROR} open pull requests with a CI check in error and the limit is ${MAX_OPEN_PR_IN_ERROR_PER_USER}." \
+                "Please fix or close the other pull requests in error first. If open PR are reported as errors by CI because you submitted non fix PR during a freeze period, please wait the end of the freeze period to submit NEW features." \
+                "$(printf '%s\n' \
                 "This pull request has been closed automatically: @${USER_TO_CHECK} already has ${NB_PR_IN_ERROR} open pull requests with a CI check in error, and the limit is ${MAX_OPEN_PR_IN_ERROR_PER_USER}." \
                 "" \
                 "Please fix or close your other pull requests in error first, then reopen this pull request (or submit it again)." \
                 "" \
                 "Pull requests in error: ${LIST_PR_IN_ERROR}")"
-              exit 1
             fi
           done <<< "${USERS_TO_CHECK}"
 
-          echo "The number of open PR with a CI check in error is not greater than the limit of ${MAX_OPEN_PR_IN_ERROR_PER_USER}. OK."
+          [ "${QUOTA_OK}" = "0" ] || echo "The number of open PR with a CI check in error is not greater than the limit of ${MAX_OPEN_PR_IN_ERROR_PER_USER}. OK."
+
+          # --- Quota 3: number of open draft PR ---
+          # Checked last, so the drafts are not counted when another quota has already closed the PR (the check stops).
+          # Not counted either when commits are pushed (for example "Update branch"): it is never enforced in this case.
+          if [ "${EVENT_ACTION}" = "synchronize" ]; then
+            echo "Commits pushed on the PR: count of the open draft PR skipped."
+            exit 0
+          fi
+
+          # Enforced only when a draft PR is opened or reopened, or when a PR is converted to draft.
+          # Otherwise (the PR is not a draft) the values are only displayed.
+          NOT_ENFORCED=""
+          if [ "${PR_IS_DRAFT}" != "true" ]; then
+            NOT_ENFORCED="this PR is not a draft"
+          fi
+          QUOTA_OK=1
+          while IFS= read -r USER_TO_CHECK; do
+            if [ -z "${USER_TO_CHECK}" ]; then
+              continue
+            fi
+
+            # Get the other open draft PR of the user (except those targeting the branch 18.0).
+            search_pr "${USER_TO_CHECK}" \
+              "repo:${REPO} is:pr is:open draft:true author:${USER_TO_CHECK} -base:18.0" || continue
+            DRAFT_PR=$(echo "${SEARCH_RESULT}" | jq --argjson pr "${PR_NUMBER}" \
+              '.items[].number | select(. != $pr)' | sort -n)
+            NB_DRAFT_PR=$(printf '%s\n' "${DRAFT_PR}" | sed '/^$/d' | wc -l)
+
+            echo "Number of other open draft PR of ${USER_TO_CHECK}, except those targeting branch 18.0: ${NB_DRAFT_PR}"
+
+            if [ "${NB_DRAFT_PR}" -ge "${MAX_OPEN_DRAFT_PR_PER_USER}" ]; then
+              LIST_DRAFT_PR=$(printf '%s\n' "${DRAFT_PR}" | sed '/^$/d' | sed 's/^/#/' | paste -sd ' ')
+              quota_exceeded \
+                "The user ${USER_TO_CHECK} already has ${NB_DRAFT_PR} open draft pull requests and the limit is ${MAX_OPEN_DRAFT_PR_PER_USER}." \
+                "Please finish or close the other draft pull requests first." \
+                "$(printf '%s\n' \
+                "This pull request has been closed automatically: @${USER_TO_CHECK} already has ${NB_DRAFT_PR} open draft pull requests, and the limit is ${MAX_OPEN_DRAFT_PR_PER_USER}." \
+                "" \
+                "Please finish (mark as ready for review) or close your other draft pull requests first, then reopen this pull request (or submit it again)." \
+                "" \
+                "Draft pull requests: ${LIST_DRAFT_PR}")"
+            fi
+          done <<< "${USERS_TO_CHECK}"
+
+          [ "${QUOTA_OK}" = "0" ] || echo "The number of open draft PR is lower than the limit of ${MAX_OPEN_DRAFT_PR_PER_USER}. OK."
