@@ -308,7 +308,7 @@ class Salaries extends DolibarrApi
 		$sql .= ' WHERE s.rowid = t.fk_salary AND t.entity IN ('.getEntity('salary').')';
 		if (!DolibarrApiAccess::$user->hasRight('salaries', 'readall')) {
 			if (!DolibarrApiAccess::$user->hasRight('salaries', 'readchild')) {
-				$sql .= ' AND s.fk_user = '.((int) DolibarrApiAccess::$user->id).')';
+				$sql .= ' AND s.fk_user = '.((int) DolibarrApiAccess::$user->id);
 			} else {
 				$childids = DolibarrApiAccess::$user->getAllChildIds(1);
 				$sql .= ' AND s.fk_user IN ('.$this->db->sanitize(implode(',', $childids)).')';
@@ -368,7 +368,7 @@ class Salaries extends DolibarrApi
 
 		$paymentsalary = new PaymentSalary($this->db);
 		$result = $paymentsalary->fetch($pid);
-		if (!$result) {
+		if ($result <= 0 || empty($paymentsalary->id)) {
 			throw new RestException(404, 'paymentsalary not found');
 		}
 
