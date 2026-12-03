@@ -70,6 +70,11 @@ class DolibarrApiAccess implements iAuthenticate
 	 */
 	public static $user = null;
 
+	/**
+	 * @var \Luracast\Restler\Restler	Restler instance, set by Restler Scope::get() on each API call
+	 */
+	public $restler;
+
 
 	/**
 	 * Constructor
