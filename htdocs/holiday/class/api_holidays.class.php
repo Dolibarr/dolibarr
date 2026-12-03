@@ -753,6 +753,9 @@ class Holidays extends DolibarrApi
 			throw new RestException(500, 'Error when canceling holiday: '.$this->holiday->errorsToString());
 		}
 
+		// Tell the employee, like holiday/card.php. A failed email is only logged: the leave stays canceled.
+		$this->holiday->sendCancelEmail();
+
 		return $this->_cleanObjectDatas($this->holiday);
 	}
 
