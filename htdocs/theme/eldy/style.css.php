@@ -4616,7 +4616,7 @@ div.blockvmenusearch
 	color: #000000;
 	text-align: <?php print $left; ?>;
 	text-decoration: none;
-	margin: 1px 0px 0px 2px;
+	margin: 1px 0px 0px 4px;
 	background: var(--colorbackvmenu1);
 }
 
