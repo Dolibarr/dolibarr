@@ -294,4 +294,58 @@ class RestAPIHolidayTest extends AbstractRestAPITest
 
 		$this->getUrl('holidays', "$test overlapping another leave", 'POST', array_merge($data, array('date_debut' => $wednesday, 'date_fin' => $nextmonday)), 400, $writerkey);
 	}
+
+	/**
+	 * Create a canceled leave request. It is deleted at end of the test.
+	 *
+	 * @param string	$test			Text to be added to output
+	 * @param int		$fk_user		Id of the employee of the leave request
+	 * @param int		$fk_validator	Id of the user who must approve the leave request
+	 * @return int						Id of the leave request
+	 */
+	private function createCanceledHoliday($test, $fk_user, $fk_validator)
+	{
+		global $db, $user;
+
+		$id = $this->createHoliday($test, $fk_user, $fk_validator);
+
+		// The API server reads the leave request with its own connection, so it must be committed out of the transaction of the test class
+		$db->commit();
+		$sql = "UPDATE ".MAIN_DB_PREFIX."holiday SET statut = ".((int) Holiday::STATUS_CANCELED);
+		$sql .= ", date_cancel = '".$db->idate(dol_now())."', fk_user_cancel = ".((int) $user->id);
+		$sql .= " WHERE rowid = ".((int) $id);
+		$resql = $db->query($sql);
+		$db->begin();
+
+		$this->assertNotFalse($resql, "$test Cancel of leave request failed: ".$db->lasterror());
+
+		return $id;
+	}
+
+	/**
+	 * Reopening a canceled leave request sets it back to draft, like confirm_draft in holiday/card.php
+	 *
+	 * @return void
+	 */
+	public function testRestHolidayReopenSetsDraft()
+	{
+		global $user;
+
+		$test = "Reopen a canceled leave request";
+
+		list($employeeid) = $this->createUserWithRights($test, array());
+		list($approverid) = $this->createUserWithRights($test, array(array('holiday', 'approve')));
+
+		$id = $this->createCanceledHoliday($test, $employeeid, $approverid);
+		$result = $this->getUrl('holidays/'.$id, "$test (before)", 'GET');
+		$ref = $result['content']['ref'];
+
+		$result = $this->getUrl('holidays/'.$id.'/reopen', $test, 'POST', array());
+		$this->assertEquals(Holiday::STATUS_DRAFT, (int) $result['content']['status'], "$test Leave request is not back to draft");
+		$this->assertEquals($ref, $result['content']['ref'], "$test Ref of leave request must not change");
+		$this->assertEquals($user->id, (int) $result['content']['fk_user_cancel'], "$test Cancel information must be kept");
+
+		// A leave request that is not canceled can't be reopened
+		$this->getUrl('holidays/'.$id.'/reopen', "$test (draft)", 'POST', array(), 400);
+	}
 }

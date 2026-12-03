@@ -821,7 +821,7 @@ class Holidays extends DolibarrApi
 	 * Reopen a canceled holiday
 	 *
 	 * This method allows to reopen a holiday that was previously canceled
-	 * and set its status back to VALIDATED
+	 * and set its status back to DRAFT (same as holiday/card.php)
 	 *
 	 * If you get a bad value for param notrigger check, provide this in body
 	 * {
@@ -835,7 +835,7 @@ class Holidays extends DolibarrApi
 	 *
 	 * @url     POST    {id}/reopen
 	 *
-	 * @return  Object
+	 * @return  Object  Leave set back to draft
 	 *
 	 * @throws RestException
 	 */
@@ -861,8 +861,10 @@ class Holidays extends DolibarrApi
 		if ($this->holiday->status != Holiday::STATUS_CANCELED) {
 			throw new RestException(400, 'Holiday is not canceled. Only canceled holidays can be reopened.');
 		}
-		$this->holiday->status = Holiday::STATUS_VALIDATED;
-		$result = $this->holiday->validate(DolibarrApiAccess::$user, $notrigger);
+
+		// Set the leave back to draft (same as confirm_draft in holiday/card.php)
+		$this->holiday->status = Holiday::STATUS_DRAFT;
+		$result = $this->holiday->update(DolibarrApiAccess::$user, $notrigger);
 		if ($result < 0) {
 			throw new RestException(500, 'Error when canceling holiday: '.$this->holiday->errorsToString());
 		}
