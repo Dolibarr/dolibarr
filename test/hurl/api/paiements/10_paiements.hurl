@@ -168,7 +168,8 @@
 #   MAIN_VATRULE6_CODE and MAIN_VATRULE7_CODE constants...", Laurent
 #   Destailleur, 2026-11-28 12:25:12 +0100).
 #   Pin-history convention:
-#   ... -> a6eb6f21 -> 3d7bc9ab -> 41b713fa -> 0235f081 -> 1c819c2b.
+#   ... -> a6eb6f21 -> 3d7bc9ab -> 41b713fa -> 0235f081 -> 1c819c2b ->
+#   a73b58c2.
 # RUN HISTORY (2026-11-28): run 1 RED 29/55 (t.date_creation 503 vs
 #   optimistic 200 — flipped to OBSERVED 503, PAI8-iii; expect the
 #   -1 pin to pass after the PAI9 flip). Manual round COMPLETE except
@@ -177,6 +178,15 @@
 #   creation 503, -1 -> 200 wrong-row, /0 -> 200); no further flips.
 #   ALL C6 RESULT-FIELDS now OBSERVED or CLOSED (external scoping
 #   round completed same day; write-only CLOSED N/A-by-design).
+# RUN HISTORY (2026-12-03, instance UPDATED to a73b58c2 — development
+#   gained the wrong-row fix among other bugfixes): run 3 RED 41/42
+#   (-1 -> 404: the PAI9 fix is LIVE — pin flipped BACK to 404, pin
+#   history (iii)); run 4 RED 42/43 (/0 -> 404: the fix covers the
+#   WHOLE non-positive family — the "negatives-only" reading of run 3
+#   REFUTED, pin history (iv)); run 5 GREEN 44/44 (gauge section +1):
+#   all pins held on the FIXED instance. FINAL POST-FIX MAP: /0 -> 404,
+#   /-1 -> 404, /99999999 -> 404. PAI9 fully closed; #43634/#43643
+#   closure datapoint verified by the suite itself.
 #
 # ENVIRONMENT / VARIABLES:
 #   - All requests: http://{{hostnport}}/api/index.php/... (runner env)
@@ -324,6 +334,20 @@
 #     confirms amount/multicurrency_amount/pos_change as
 #     double(24,8) (matching the "0.00000000"-style STRING output)
 #     and ref/num_paiement varchar — PAI5 storage-side corroboration.
+
+# ------ MODULE-ENABLED GAUGE (fail fast, readable)
+# The gate module for this API is FACTURE (hasRight('facture', ...)),
+# NOT 'paiement' and NOT 'banque'. Module off -> no grantable right ->
+# bare 403s everywhere (N requests, no explanation); module on but no
+# fixture -> 200 empty list, capture fails "query didn't return any
+# result". This gauge separates the two causes. Key/value MUST match
+# the top-level module key exposed by GET /setup/modules (observed
+# shape: {"facture": "facture", ..., "holiday": "holiday", ...}).
+# Change this assert deliberately, never accidentally.
+GET http://{{hostnport}}/api/index.php/setup/modules
+HTTP 200
+[Asserts]
+jsonpath "$.facture" == "facture"
 
 # ---------------------------------------------------------------- GET /paiements (index)
 
@@ -637,22 +661,34 @@ jsonpath "$.error.code" == 400
 #   (fetch(-1) falsy hypothesis, family hybrid precedent); (ii)
 #   OBSERVED same day (manual round, admin key): 200 — the
 #   PAI9 WRONG-ROW shape: fetch() passes truthy for negative ids and
-#   SERVES payment rowid 1. Pinned 200 (existence only — the body
-#   belongs to a different row; never assert its content).
+#   SERVES payment rowid 1; (iii) OBSERVED 2026-12-03 (run 3, instance
+#   UPDATED — the fix eliminating the wrong-row behaviour is LIVE):
+#   404 — the (i) pin is RESTORED; PAI9's live footprint is now
+#   historical (catalogue keeps all three facets; the fetch(0)-anomaly
+#   tally #43634 gains a CLOSURE datapoint: fixed-in-tree shape).
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/paiements/-1
-HTTP 200
+HTTP 404
 [Asserts]
-jsonpath "$.id" exists
+jsonpath "$.error" exists
 
-# PAI1/PAI9 (OBSERVED 2026-11-28): id=0 -> 200, body = payment rowid
-#   1's POPULATED object (ref PAY2310-0001) — the WRONG-ROW shape,
-#   NOT an all-null specimen. Existence-only assert stays (never
-#   assert the body of a wrong-row answer; row-1 dependence would
-#   be fixture-coupling).
+# PAI1/PAI9: id=0. PIN HISTORY: (i) 2026-11-28 pinned 200
+#   (existence-only); (ii) body facet OBSERVED same day: the POPULATED
+#   WRONG-ROW body of rowid 1; (iii) 2026-12-03 (run 3, instance
+#   UPDATED — the fix eliminating the wrong-row behaviour is LIVE):
+#   STILL 200 — initially read as "fix covers negatives only"; (iv)
+#   OBSERVED 2026-12-03 (run 4): 404 — the (iii) reading is REFUTED;
+#   the fix covers the WHOLE non-positive family (development gained
+#   further bugfixes between the runs). FINAL POST-FIX MAP: /0 -> 404,
+#   /-1 -> 404, /99999999 -> 404 — the PAI9 wrong-row shape is fully
+#   eliminated. Both 200 pins are historical; the 404 pin stands as
+#   the closure datapoint for #43634/#43643 (fetch(0)-anomaly family:
+#   fixed-in-tree, verified by the suite).
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/paiements/0
-HTTP 200
+HTTP 404
+[Asserts]
+jsonpath "$.error" exists
 
 # Unbound unknown parameter on get(): silent passthrough expected
 GET http://{{hostnport}}/api/index.php/paiements/{{payment_id}}?nosuchparameter=1
