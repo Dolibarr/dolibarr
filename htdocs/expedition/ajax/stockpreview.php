@@ -18,6 +18,7 @@ define('NOREQUIREMENU', 1);
 define('NOREQUIREHTML', 1);
 require '../../main.inc.php';
 /**
+ * @var Conf $conf
  * @var DoliDB $db
  * @var Translate $langs
  * @var User $user
@@ -26,7 +27,9 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/sendings.lib.php';
 
 $object = new Expedition($db);
 $permissiontoadd = $user->hasRight('expedition', 'creer');
-if (!isModEnabled('shipping') || !isModEnabled('stock') || !$permissiontoadd || !getDolGlobalInt('SHIPMENT_STANDALONE')) {
+if (!isModEnabled('shipping') || !isModEnabled('stock') || !$permissiontoadd || !getDolGlobalInt('SHIPMENT_STANDALONE')
+	|| !$user->hasRight('stock', 'lire') || empty($conf->use_javascript_ajax)
+	|| (!getDolGlobalInt('STOCK_CALCULATE_ON_SHIPMENT') && !getDolGlobalInt('STOCK_CALCULATE_ON_SHIPMENT_CLOSE'))) {
 	accessforbidden();
 }
 if ($object->fetch(GETPOSTINT('id')) <= 0 || $object->origin_id > 0 || $object->status != Expedition::STATUS_DRAFT) {
@@ -47,8 +50,8 @@ if (isModEnabled('variants') && !empty($combinations)) {
 		accessforbidden();
 	}
 }
-if (($product->type == Product::TYPE_PRODUCT && !isModEnabled('product'))
-	|| ($product->type == Product::TYPE_SERVICE && (!isModEnabled('service') || (!getDolGlobalInt('SHIPMENT_SUPPORTS_SERVICES') && !getDolGlobalInt('STOCK_SUPPORTS_SERVICES'))))) {
+if (($product->type == Product::TYPE_PRODUCT && (!isModEnabled('product') || !$user->hasRight('produit', 'lire')))
+	|| ($product->type == Product::TYPE_SERVICE && (!isModEnabled('service') || !$user->hasRight('service', 'lire') || !getDolGlobalInt('STOCK_SUPPORTS_SERVICES')))) {
 	accessforbidden();
 }
 

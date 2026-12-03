@@ -35,6 +35,8 @@
 require_once DOL_DOCUMENT_ROOT."/product/class/html.formproduct.class.php";
 
 /**
+ * @var Conf $conf
+ * @var User $user
  * @var CommonObject $this
  * @var CommonObject $object
  * @var Form $form
@@ -49,6 +51,8 @@ if (empty($object) || !is_object($object)) {
 }
 
 '
+@phan-var-force Conf $conf
+@phan-var-force User $user
 @phan-var-force CommonObject $this
 @phan-var-force CommonObject $object
 @phan-var-force Societe $buyer
@@ -187,12 +191,16 @@ if (isModEnabled('stock')) {
 	$coldisplay++;
 	print '<td class="bordertop nobottom linecolwarehouse">';
 	print $formproduct->selectWarehouses(GETPOSTISSET('entrepot_id') ? GETPOSTINT('entrepot_id') : -1, 'entrepot_id', 'warehouseopen', 1);
-	print '<div id="shipment-stock-preview" class="small" data-url="'.DOL_URL_ROOT.'/expedition/ajax/stockpreview.php" data-suggestion-label="'.dol_escape_htmltag($langs->transnoentities('SuggestedWarehouse')).'">';
-	print '<div class="shipment-stock-no-warehouse opacitymedium'.(GETPOSTINT('entrepot_id') > 0 ? ' hideobject' : '').'">'.$langs->trans('NoWarehouseNoStockMovement').'</div>';
-	print '<div class="shipment-stock-suggestion opacitymedium"></div>';
-	print '<div>'.$langs->trans('StockAvailable').': <span class="shipment-stock-available"></span></div>';
-	print '<div>'.$langs->trans('StockAfterShipment').': <span class="shipment-stock-after"></span></div>';
-	print '</div>';
+	if (!empty($conf->use_javascript_ajax) && $user->hasRight('expedition', 'creer') && $user->hasRight('stock', 'lire')
+		&& ((isModEnabled('product') && $user->hasRight('produit', 'lire')) || (isModEnabled('service') && $user->hasRight('service', 'lire') && getDolGlobalInt('STOCK_SUPPORTS_SERVICES')))
+		&& (getDolGlobalInt('STOCK_CALCULATE_ON_SHIPMENT') || getDolGlobalInt('STOCK_CALCULATE_ON_SHIPMENT_CLOSE'))) {
+		print '<div id="shipment-stock-preview" class="small hideobject" data-url="'.DOL_URL_ROOT.'/expedition/ajax/stockpreview.php" data-suggestion-label="'.dol_escape_htmltag($langs->transnoentities('SuggestedWarehouse')).'">';
+		print '<div class="shipment-stock-no-warehouse opacitymedium">'.$langs->trans('NoWarehouseNoStockMovement').'</div>';
+		print '<div class="shipment-stock-suggestion opacitymedium"></div>';
+		print '<div>'.$langs->trans('StockAvailable').': <span class="shipment-stock-available"></span></div>';
+		print '<div class="shipment-stock-projection">'.$langs->trans('StockAfterShipment').': <span class="shipment-stock-after"></span></div>';
+		print '</div>';
+	}
 	print '</td>';
 }
 

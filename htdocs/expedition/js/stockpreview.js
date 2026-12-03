@@ -15,6 +15,7 @@ jQuery(function ($) {
 	var version = 0;
 
 	function clearPreview() {
+		$preview.addClass('hideobject');
 		$form.find('.shipment-stock-available, .shipment-stock-after').text('').removeClass('error');
 		$form.find('.shipment-stock-suggestion').text('');
 	}
@@ -28,7 +29,6 @@ jQuery(function ($) {
 		}
 		clearPreview();
 		var keepWarehouse = parseInt($warehouse.val(), 10) > 0;
-		$form.find('.shipment-stock-no-warehouse').toggleClass('hideobject', keepWarehouse);
 		timer = window.setTimeout(function () {
 			if ($form.find('[name="prod_entry_mode"]:checked').val() === 'free' || !(parseInt($form.find('[name="idprod"]').val(), 10) > 0)) {
 				return;
@@ -38,14 +38,21 @@ jQuery(function ($) {
 			});
 			data.push({name: 'keepwarehouse', value: keepWarehouse ? 1 : 0});
 			request = $.getJSON($preview.attr('data-url'), data).done(function (result) {
-				if (currentVersion !== version) {
+				if (currentVersion !== version || result.stock_available === null) {
 					return;
 				}
-				if (!keepWarehouse && result.selected > 0) {
-					$form.find('.shipment-stock-suggestion').text($preview.attr('data-suggestion-label') + ': ' + $warehouse.find('option[value="' + result.selected + '"]').text());
+				if (!keepWarehouse) {
+					var warehouseName = $warehouse.find('option[value="' + result.selected + '"]').text();
+					if (!warehouseName) {
+						return;
+					}
+					$form.find('.shipment-stock-suggestion').text($preview.attr('data-suggestion-label') + ': ' + warehouseName);
 				}
+				$form.find('.shipment-stock-no-warehouse, .shipment-stock-suggestion').toggleClass('hideobject', keepWarehouse);
+				$form.find('.shipment-stock-projection').toggleClass('hideobject', !keepWarehouse);
 				$form.find('.shipment-stock-available').text(result.stock_available_formatted);
-				$form.find('.shipment-stock-after').text(result.stock_after_formatted).toggleClass('error', result.insufficient);
+				$form.find('.shipment-stock-after').text(keepWarehouse ? result.stock_after_formatted : '').toggleClass('error', keepWarehouse && result.insufficient);
+				$preview.removeClass('hideobject');
 			}).fail(function () {
 				if (currentVersion === version) {
 					clearPreview();
