@@ -4188,7 +4188,7 @@ class Form
 				if ($filterkey && $filterkey != '') {
 					$objRef = preg_replace('/(' . preg_quote($filterkey, '/') . ')/i', '<strong>$1</strong>', $objRef, 1);
 				}
-				$objRefFourn = $objp->ref_fourn;
+				$objRefFourn = (string) $objp->ref_fourn;
 				if ($filterkey && $filterkey != '') {
 					$objRefFourn = preg_replace('/(' . preg_quote($filterkey, '/') . ')/i', '<strong>$1</strong>', $objRefFourn, 1);
 				}
