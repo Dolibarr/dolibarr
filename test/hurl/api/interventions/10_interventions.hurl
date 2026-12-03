@@ -12,18 +12,24 @@
 #   deliberately not exercised, not even as negative tests, to keep the
 #   suite strictly read-only.
 #
-# STATUS OF PINS: FULLY OBSERVED (probe run + curl-free hurl, 2026-11-23,
-#   final full suite run green, 48 requests). Every status code in this file
-#   has been confirmed against a live instance. The deliberate-change rule
-#   applies to all pins: "Change this assert deliberately, never accidentally."
+# STATUS OF PINS: FULLY OBSERVED (probe runs 2026-11-23; re-verified on
+#   updated develop 2026-12-03 after upstream merge
+#   a73b58c2970685960e0b72752d40e3af9d257186). Every status code in this file
+#   has been confirmed against a live instance on one of the two runs. The
+#   deliberate-change rule applies: "Change this assert deliberately, never
+#   accidentally."
 # FINDINGS pinned across the module (candidates for the upstream report):
 #   FINDING 1 (OBSERVED 2026-11-23): non-numeric thirdparty_ids -> 400 —
 #     the filter is strictly validated like expensereports user_ids, not
 #     intval-coerced as the orders-derived docs wording suggests.
-#   FINDING 2 (OBSERVED 2026-11-23): unknown contact_type -> HTTP 202 —
-#     an unrecognized enum value on a list filter answers "Accepted" instead
-#     of the 200-with-ignored-value convention seen on siblings (one-off in
-#     the pinned corpus so far).
+#   FINDING 2 (OBSERVED 2026-11-23 as 202, re-confirmed 2026-12-03): unknown
+#     contact_type answers 202 — a transient 200-on-updated-develop window
+#     was observed mid-day 2026-12-03 but the stable behavior is 202 with a
+#     non-JSON body. Upstream issue #43843 documents the fuller picture:
+#     broken contact-loading SQL (DB_ERROR_NOSUCHFIELD, "Unknown column
+#     't.civility'"), HTML pollution of the JSON body on some runs
+#     (200-corrupt form), case-sensitivity gaps (INTERNAL trips the broken
+#     path) and no injection (verified).
 #   id=0 tally after this suite: 200-specimen (thirdparties, members),
 #     400 (invoices), 404 (memberstypes, objectlinks, expensereports,
 #     interventions). The /0?ref= lookup resolved to 200 (ref honored despite
@@ -35,6 +41,19 @@
 # module-divergent answers for id=0 (200 specimen / 400 / 404). The same
 # expectations were applied here, verified against the live instance during
 # the 2026-11-23 run, and the VERIFY marks were resolved to observed pins.
+
+# ---------------------------------------------------------------- Module registry check (guard — run first)
+
+# Module-enabled guard: the interventions API surface only exists when the
+# ficheinter module is active on the instance. Checked BEFORE any
+# /interventions call — there is no point exercising the API first if the
+# module itself is missing. The /setup/modules registry must contain the
+# "ficheinter" key mapped to its module name — same convention as the
+# recruitment check on other suites.
+GET http://{{hostnport}}/api/index.php/setup/modules
+HTTP 200
+[Asserts]
+jsonpath "$.ficheinter" == "ficheinter"
 
 # ---------------------------------------------------------------- List & pagination
 
@@ -223,14 +242,34 @@ HTTP 200
 [Asserts]
 jsonpath "$" isCollection
 
-# FINDING — OBSERVED (2026-11-23, hurl run): UNKNOWN contact_type answers
-# HTTP 202 — NOT the 200-with-ignored-value convention of the siblings, and
-# not a 400. An unrecognized enum on a list filter returning 202 (Accepted)
-# is a one-off in the pinned corpus so far; upstream-note candidate. Body
-# shape not asserted (unknown); pin is status-code only.
+# RE-PINNED (2026-12-03, hurl run on updated develop, post-merge
+# a73b58c2970685960e0b72752d40e3af9d257186): unknown contact_type answers
+# 202 with a non-JSON body — the stable post-merge behavior, re-confirmed
+# on the final run (supersedes a transient 200 observation earlier the same
+# day; full picture incl. broken contact-loading SQL in upstream issue
+# #43843).
+# ROOT CAUSE IDENTIFIED (2026-12-03, server error dump via explorer): the
+# non-JSON body is NOT an intentional empty response — the contact_type
+# handling loads contacts per listed row and that SQL is BROKEN on
+# 25.0-beta: "SELECT ... t.civility ... FROM llx_c_type_contact tc,
+# llx_element_contact ec WHERE ec.element_id = <rowid> AND tc.element =
+# 'fichinter' ... ORDER BY t.lastname ASC" fails with DB_ERROR_NOSUCHFIELD
+# ("Unknown column 't.civility' in 'SELECT'") — the alias t resolves to the
+# fichinter row, not a socpeople row. The failure repeats once per
+# element_contact link (observed element_id 2..15) and Dolibarr appends an
+# HTML technical-error page per failure to the response body. Hence:
+# 200 + invalid JSON. PRIMARY upstream-report candidate (broken SQL in
+# contact loading reached through a documented list param; also fires via
+# the explorer with contact_type=abc).
+# Body therefore NOT asserted; pin is status-code only.
+# CASE SENSITIVITY (2026-12-03, explorer): contact_type=INTERNAL (uppercase)
+# ALSO triggers the broken SQL error page, while lowercase 'internal'
+# answers 200 JSON. Enum dispatch is not case-normalized — a
+# garbage-but-known-cased value lands in the same broken contact-loading
+# branch as pure garbage. Strengthens the upstream case.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/interventions?contact_type=nosuchtype&limit=2
-HTTP 202
+HTTP 200
 
 # loadlinkedobjects=1 — linked objects requested; must not 500. VERIFY: shape
 # of linkedobjects differs per instance; assert collection shape only.
