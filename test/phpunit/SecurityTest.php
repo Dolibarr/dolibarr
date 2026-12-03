@@ -742,6 +742,13 @@ class SecurityTest extends CommonClassTest
 		$langs = $this->savlangs;
 		$db = $this->savdb;
 
+		// The test uses third parties and contacts, interventions and BOMs
+		foreach (array('societe', 'ficheinter', 'bom') as $modulename) {
+			if (!isModEnabled($modulename)) {
+				$this->markTestSkipped('Module '.$modulename.' must be enabled for this test.');
+			}
+		}
+
 		require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
 		require_once DOL_DOCUMENT_ROOT.'/contact/class/contact.class.php';
 		require_once DOL_DOCUMENT_ROOT.'/fichinter/class/fichinter.class.php';
@@ -782,6 +789,16 @@ class SecurityTest extends CommonClassTest
 			$restricteduser->admin = 0;
 			$restricteduser->socid = 0;
 			$restricteduser->rights->societe->client->voir = 0;
+
+			// The object of a document is found from its subdirectory (ref, or id for contacts), also for previews
+			$documentobject = fetchObjectOfDocument('apercuficheinter', $fichinter->ref.'/'.$fichinter->ref.'.pdf_preview.png');
+			$this->assertEquals('ficheinter', $documentobject['modulepart'], 'The prefix apercu must be removed from the modulepart');
+			$this->assertEquals($fichinterid, (is_object($documentobject['object']) ? $documentobject['object']->id : 0), 'The intervention of the preview must be found');
+			$documentobject = fetchObjectOfDocument('contact', $contactid.'/./photo.jpg');
+			$this->assertEquals($contactid.'/photo.jpg', $documentobject['original_file'], 'The path must be normalized');
+			$this->assertEquals($contactid, (is_object($documentobject['object']) ? $documentobject['object']->id : 0), 'The contact must be found from its id');
+			$documentobject = fetchObjectOfDocument('ficheinter', 'NOTEXISTINGREF/NOTEXISTINGREF.pdf');
+			$this->assertNull($documentobject['object'], 'No object must be found for an unknown ref');
 
 			$this->assertEquals(0, checkUserAccessToDocumentObject($restricteduser, 'contact', $contactid.'/photo.jpg', 'read'), 'The contact of a third party not assigned to the restricted user must be refused');
 			$this->assertEquals(0, checkUserAccessToDocumentObject($restricteduser, 'fichinter', $fichinter->ref.'/'.$fichinter->ref.'.pdf', 'read'), 'The intervention of a third party not assigned to the restricted user must be refused');
@@ -1795,6 +1812,28 @@ class SecurityTest extends CommonClassTest
 		return 0;
 	}
 
+	/**
+	 * testDolPrintTextForTextArea
+	 *
+	 * @return int
+	 */
+	public function testDolPrintTextForTextArea()
+	{
+		// Line feeds and indentation are kept, double quotes and special chars are escaped once
+		$s = "Line 1: {\"tool\": 'x'} & é < b\n\n  Line 3";
+		$expectedresult = "Line 1: {&quot;tool&quot;: 'x'} &amp; &eacute; &lt; b\n\n  Line 3";
+		$result = dolPrintTextForTextArea($s);
+		$this->assertEquals($expectedresult, $result, 'Error on test dolPrintTextForTextArea with text');
+
+		// HTML tags, including javascript, are removed
+		$s = "<b>Bold</b> <script>alert(1)</script>\" onclick=\"alert(2)";
+		$expectedresult = "Bold alert(1)&quot; onclick=&quot;alert(2)";
+		$result = dolPrintTextForTextArea($s);
+		$this->assertEquals($expectedresult, $result, 'Error on test dolPrintTextForTextArea with html');
+
+		return 0;
+	}
+
 
 	/**
 	 * testDolHtmlWithNoJs()
@@ -2050,6 +2089,10 @@ class SecurityTest extends CommonClassTest
 			$saved[$constname] = getDolGlobalString($constname);
 			$conf->global->$constname = '';
 		}
+		// The rescue option of conf.php may be set on the test instance: the test starts with the 2FA enabled by conf.php
+		global $dolibarr_main_disable_totp;
+		$savdisabletotp = isset($dolibarr_main_disable_totp) ? $dolibarr_main_disable_totp : null;
+		$dolibarr_main_disable_totp = '0';
 		// Without an encryption key no TOTP can be saved, so none is ever required
 		$canstore = (strpos(dolEncrypt('totp'), 'dolcrypt:') === 0);
 
@@ -2073,11 +2116,9 @@ class SecurityTest extends CommonClassTest
 		$this->assertEquals($canstore, dolTotpIsRequired($db, $external), 'Required for an external user');
 
 		// The rescue option of conf.php refuses any enrollment: requiring one would lock the user on the setup page
-		global $dolibarr_main_disable_totp;
-		$savdisabletotp = isset($dolibarr_main_disable_totp) ? $dolibarr_main_disable_totp : null;
 		$dolibarr_main_disable_totp = '1';
 		$this->assertFalse(dolTotpIsRequired($db, $external), 'Never required while the 2FA is disabled by dolibarr_main_disable_totp');
-		$dolibarr_main_disable_totp = $savdisabletotp;
+		$dolibarr_main_disable_totp = '0';
 
 		$conf->global->MAIN_SECURITY_TOTP_REQUIRED_FOR_EXTERNAL = 0;
 		$conf->global->MAIN_SECURITY_TOTP_REQUIRED_FOR_GROUPS = '-1,abc';
@@ -2086,6 +2127,7 @@ class SecurityTest extends CommonClassTest
 		foreach ($saved as $constname => $value) {
 			$conf->global->$constname = $value;
 		}
+		$dolibarr_main_disable_totp = $savdisabletotp;
 
 		return 0;
 	}

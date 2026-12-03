@@ -69,7 +69,7 @@ class doc_generic_workstation_odt extends ModelePDFWorkstation
 		global $conf, $langs, $mysoc;
 
 		// Load translation files required by the page
-		$langs->loadLangs(array("main", "companies", "workstation", "mrp"));
+		$langs->loadLangs(array("main", "companies", "mrp"));
 
 		$this->db = $db;
 		$this->name = "ODT templates";
@@ -203,7 +203,7 @@ class doc_generic_workstation_odt extends ModelePDFWorkstation
 		if ($maxmin > 0) {
 			$texte .= '<input type="hidden" name="MAX_FILE_SIZE" value="'.($maxmin * 1024).'">';	// MAX_FILE_SIZE must precede the field type=file
 		}
-		$texte .= ' <input type="file" name="uploadfile">';
+		$texte .= ' <input type="file" class="maxwidthinputfileonsmartphone" name="uploadfile">';
 		$texte .= '<input type="hidden" value="WORKSTATION_ADDON_PDF_ODT_PATH" name="keyforuploaddir">';
 		$texte .= '<input type="submit" class="button smallpaddingimp reposition" value="'.dol_escape_htmltag($langs->trans("Upload")).'" name="upload">';
 		$texte .= '</div>';
@@ -255,7 +255,7 @@ class doc_generic_workstation_odt extends ModelePDFWorkstation
 		$outputlangs->charset_output = 'UTF-8';
 
 		// Load translation files required by page
-		$outputlangs->loadLangs(array("main", "dict", "companies", "workstation", "mrp"));
+		$outputlangs->loadLangs(array("main", "dict", "companies", "mrp"));
 
 		if (!empty($conf->workstation->dir_output)) {
 			// If $object is id instead of object

@@ -77,9 +77,6 @@ if (isModEnabled('accounting')) {
 }
 
 $langs->loadLangs(array('bills', 'compta', 'suppliers', 'companies', 'products', 'banks', 'admin'));
-if (isModEnabled('incoterm')) {
-	$langs->load('incoterm');
-}
 
 $id = (GETPOSTINT('facid') ? GETPOSTINT('facid') : GETPOSTINT('id'));
 
@@ -1896,7 +1893,7 @@ if (empty($reshook)) {
 		if (GETPOST('productid') > 0) {
 			$productsupplier = new ProductFournisseur($db);
 			if (getDolGlobalInt('SUPPLIER_INVOICE_WITH_PREDEFINED_PRICES_ONLY') == 1) {		// Not the common case
-				if (GETPOST('productid') > 0 && $productsupplier->get_buyprice(0, (float) price2num(GETPOST('qty')), GETPOSTINT('productid'), 'restricthtml', GETPOSTINT('socid')) < 0) {
+				if (GETPOST('productid') > 0 && $productsupplier->get_buyprice(0, (float) price2num(GETPOST('qty'), '', 2), GETPOSTINT('productid'), 'restricthtml', GETPOSTINT('socid')) < 0) {
 					setEventMessages($langs->trans("ErrorQtyTooLowForThisSupplier"), null, 'warnings');
 				}
 			}
@@ -1956,7 +1953,7 @@ if (empty($reshook)) {
 			$tva_tx,
 			$localtax1_tx,
 			$localtax2_tx,
-			(float) price2num(GETPOST('qty'), 'MS'),
+			(float) price2num(GETPOST('qty'), 'MS', 2),
 			GETPOSTINT('productid'),
 			$price_base_type,
 			$info_bits,
@@ -2074,7 +2071,7 @@ if (empty($reshook)) {
 
 		$tva_tx = (GETPOST('tva_tx') ? GETPOST('tva_tx') : 0);		// Can be '1.2' or '1.2 (CODE)'
 
-		$qty = price2num(GETPOST('qty'.$predef, 'alpha'), 'MS');
+		$qty = price2num(GETPOST('qty'.$predef, 'alpha'), 'MS', 2);
 
 		$remise_percent = (GETPOSTISSET('remise_percent'.$predef) ? price2num(GETPOST('remise_percent'.$predef, 'alpha'), '', 2) : 0);
 		if (empty($remise_percent)) {
@@ -4335,7 +4332,7 @@ if ($action == 'create') {
 						}
 						print '</td>';
 						// Amount
-						print '<td class="right">'.price($sign * $objp->amount).'</td>';
+						print '<td class="right nowraponall">'.price($sign * $objp->amount).'</td>';
 						print '</tr>';
 						$totalpaid += $objp->amount;
 						$i++;
@@ -4350,13 +4347,13 @@ if ($action == 'create') {
 				/*
 				if ($object->paid == 0)
 				{
-					print '<tr><td colspan="'.$nbcols.'" class="right">'.$langs->trans('AlreadyPaid').' :</td><td class="right">'.price($totalpaid).'</td><td></td></tr>';
-					print '<tr><td colspan="'.$nbcols.'" class="right">'.$langs->trans("Billed").' :</td><td class="right">'.price($object->total_ttc).'</td><td></td></tr>';
+					print '<tr><td colspan="'.$nbcols.'" class="right">'.$langs->trans('AlreadyPaid').' :</td><td class="right nowraponall">'.price($totalpaid).'</td><td></td></tr>';
+					print '<tr><td colspan="'.$nbcols.'" class="right">'.$langs->trans("Billed").' :</td><td class="right nowraponall">'.price($object->total_ttc).'</td><td></td></tr>';
 
 					$resteapayer = $object->total_ttc - $totalpaid;
 
 					print '<tr><td colspan="'.$nbcols.'" class="right">'.$langs->trans('RemainderToPay').' :</td>';
-					print '<td class="right'.($resteapayer?' amountremaintopay':'').'">'.price($resteapayer).'</td><td></td></tr>';
+					print '<td class="right nowraponall'.($resteapayer?' amountremaintopay':'').'">'.price($resteapayer).'</td><td></td></tr>';
 				}
 				*/
 
@@ -4377,7 +4374,7 @@ if ($action == 'create') {
 				print '</span>';
 				print '</td>';
 				//print '<td></td>';
-				print '<td class="right"'.(($totalpaid > 0) ? ' class="amountalreadypaid"' : '').'>'.price($totalpaid).'</td>';
+				print '<td class="right nowraponall'.(($totalpaid > 0) ? ' amountalreadypaid' : '').'">'.price($totalpaid).'</td>';
 				print '</tr>';
 
 				//$resteapayer = $object->total_ttc - $totalpaid;
@@ -4417,7 +4414,7 @@ if ($action == 'create') {
 						print '</a>';
 						print '</td>';
 						// Amount
-						print '<td class="right">'.price($obj->amount_ttc).'</td>';
+						print '<td class="right nowraponall">'.price($obj->amount_ttc).'</td>';
 						print '</tr>';
 						$i++;
 						if ($invoice->type == FactureFournisseur::TYPE_CREDIT_NOTE) {
@@ -4439,7 +4436,7 @@ if ($action == 'create') {
 					print '</span>';
 					print '</td>';
 					//print '<td></td>';
-					print '<td class="right">'.price($object->total_ttc - $creditnoteamount - $depositamount - $totalpaid).'</td>';
+					print '<td class="right nowraponall">'.price($object->total_ttc - $creditnoteamount - $depositamount - $totalpaid).'</td>';
 					print '</tr>';
 					$resteapayeraffiche = 0;
 					$cssforamountpaymentcomplete = 'amountpaymentneutral';
@@ -4452,7 +4449,7 @@ if ($action == 'create') {
 					print '</span>';
 					print '</td>';
 					//print '<td></td>';
-					print '<td class="right">'.price($object->total_ttc - $creditnoteamount - $depositamount - $totalpaid).'</td>';
+					print '<td class="right nowraponall">'.price($object->total_ttc - $creditnoteamount - $depositamount - $totalpaid).'</td>';
 					print '</tr>';
 					// $resteapayeraffiche=0;
 					$cssforamountpaymentcomplete = 'amountpaymentneutral';
@@ -4465,7 +4462,7 @@ if ($action == 'create') {
 					print '</span>';
 					print '</td>';
 					//print '<td></td>';
-					print '<td class="right">'.price($object->total_ttc - $creditnoteamount - $depositamount - $totalpaid).'</td>';
+					print '<td class="right nowraponall">'.price($object->total_ttc - $creditnoteamount - $depositamount - $totalpaid).'</td>';
 					print '</tr>';
 					$resteapayeraffiche = 0;
 					$cssforamountpaymentcomplete = 'amountpaymentneutral';
@@ -4483,7 +4480,7 @@ if ($action == 'create') {
 					print '</span>';
 					print '</td>';
 					//print '<td></td>';
-					print '<td class="right">'.price($object->total_ttc - $creditnoteamount - $depositamount - $totalpaid).'</td>';
+					print '<td class="right nowraponall">'.price($object->total_ttc - $creditnoteamount - $depositamount - $totalpaid).'</td>';
 					print '</tr>';
 					$resteapayeraffiche = 0;
 					$cssforamountpaymentcomplete = 'amountpaymentneutral';
@@ -4496,7 +4493,7 @@ if ($action == 'create') {
 				print '</span>';
 				print '</td>';
 				//print '<td></td>';
-				print '<td class="right">'.price($object->total_ttc).'</td>';
+				print '<td class="right nowraponall">'.price($object->total_ttc).'</td>';
 				print '</tr>';
 
 				// Remainder to pay
@@ -4509,7 +4506,7 @@ if ($action == 'create') {
 				print '</span>';
 				print '</td>';
 				//print '<td></td>';
-				print '<td class="right'.($resteapayeraffiche ? ' amountremaintopay' : (' '.$cssforamountpaymentcomplete)).'">'.price($resteapayeraffiche).'</td>';
+				print '<td class="right nowraponall'.($resteapayeraffiche ? ' amountremaintopay' : (' '.$cssforamountpaymentcomplete)).'">'.price($resteapayeraffiche).'</td>';
 				print '</tr>';
 
 				// Remainder to pay Multicurrency
@@ -4523,7 +4520,7 @@ if ($action == 'create') {
 					print '</span>';
 					print '</td>';
 					//print '<td></td>';
-					print '<td class="right'.($resteapayeraffiche ? ' amountremaintopaynoresize' : (' '.$cssforamountpaymentcomplete)).'">'.price(price2num($multicurrency_resteapayer, 'MT'), 0, $langs, 1, -1, -1, $object->multicurrency_code).'</td>';
+					print '<td class="right nowraponall'.($resteapayeraffiche ? ' amountremaintopaynoresize' : (' '.$cssforamountpaymentcomplete)).'">'.price(price2num($multicurrency_resteapayer, 'MT'), 0, $langs, 1, -1, -1, $object->multicurrency_code).'</td>';
 					print '</tr>';
 				}
 			} else { // Credit note
@@ -4534,13 +4531,13 @@ if ($action == 'create') {
 				print $langs->trans('AlreadyPaidBack');
 				print '</td>';
 				//print '<td></td>';
-				print '<td class="right">'.price($sign * $totalpaid).'</td>';
+				print '<td class="right nowraponall">'.price($sign * $totalpaid).'</td>';
 				print '</tr>';
 
 				// Billed
 				print '<tr><td colspan="'.($nbcols + 1).'" class="right">'.$langs->trans("Billed").'</td>';
 				//print '<td></td>';
-				print '<td class="right">'.price($sign * $object->total_ttc).'</td>';
+				print '<td class="right nowraponall">'.price($sign * $object->total_ttc).'</td>';
 				print '</tr>';
 
 				// Remainder to pay back
@@ -4553,7 +4550,7 @@ if ($action == 'create') {
 				print '</td>';
 				print '</span>';
 				//print '<td></td>';
-				print '<td class="right'.($resteapayeraffiche ? ' amountremaintopay' : (' '.$cssforamountpaymentcomplete)).'">'.price($sign * $resteapayeraffiche).'</td>';
+				print '<td class="right nowraponall'.($resteapayeraffiche ? ' amountremaintopay' : (' '.$cssforamountpaymentcomplete)).'">'.price($sign * $resteapayeraffiche).'</td>';
 				print '</tr>';
 
 				// Remainder to pay back Multicurrency
@@ -4567,7 +4564,7 @@ if ($action == 'create') {
 					print '</span>';
 					print '</td>';
 					//print '<td></td>';
-					print '<td class="right'.($resteapayeraffiche ? ' amountremaintopaynoresize' : (' '.$cssforamountpaymentcomplete)).'">'.(!empty($object->multicurrency_code) ? $object->multicurrency_code : $conf->currency).' '.price(price2num($sign * $object->multicurrency_tx * $resteapayeraffiche, 'MT')).'</td>';
+					print '<td class="right nowraponall'.($resteapayeraffiche ? ' amountremaintopaynoresize' : (' '.$cssforamountpaymentcomplete)).'">'.(!empty($object->multicurrency_code) ? $object->multicurrency_code : $conf->currency).' '.price(price2num($sign * $object->multicurrency_tx * $resteapayeraffiche, 'MT')).'</td>';
 					print '</tr>';
 				}
 
@@ -4678,7 +4675,7 @@ if ($action == 'create') {
 						'enabled' => true,
 						'perm' => (bool) $usercancreate,
 						'label' => $langs->trans('AddTitleLine'),
-						'url' => dolBuildUrl($_SERVER['PHP_SELF'], ['id' => $object->id, 'action' => 'add_title_line'], true)
+						'url' => dolBuildUrl('/fourn/facture/card.php', ['id' => $object->id, 'action' => 'add_title_line'], true)
 					);
 
 					$url_button[] = array(
@@ -4686,7 +4683,7 @@ if ($action == 'create') {
 						'enabled' => true,
 						'perm' => (bool) $usercancreate,
 						'label' => $langs->trans('AddSubtotalLine'),
-						'url' => dolBuildUrl($_SERVER['PHP_SELF'], ['id' => $object->id, 'action' => 'add_subtotal_line'], true)
+						'url' => dolBuildUrl('/fourn/facture/card.php', ['id' => $object->id, 'action' => 'add_subtotal_line'], true)
 					);
 
 					$url_button[] = array(
@@ -4705,9 +4702,9 @@ if ($action == 'create') {
 					$ventilExportCompta = $object->getVentilExportCompta(); // Should be 0 since the sum of payments are zero. But we keep the protection.
 
 					if ($ventilExportCompta == 0) {
-						print '<a class="butAction'.($conf->use_javascript_ajax ? ' reposition' : '').'" href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=edit&token='.newToken().'">'.$langs->trans('Modify').'</a>';
+						print dolGetButtonAction($langs->trans('Modify'), '', 'edit', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=edit&token='.newToken(), '', true, ['attr' => ['class' => ($conf->use_javascript_ajax ? 'reposition' : '')]]);
 					} else {
-						print '<span class="butActionRefused classfortooltip" title="'.$langs->trans("DisabledBecauseDispatchedInBookkeeping").'">'.$langs->trans('Modify').'</span>';
+						print dolGetButtonAction($langs->trans("DisabledBecauseDispatchedInBookkeeping"), $langs->trans('Modify'), 'edit', '', '', -1);
 					}
 				}
 
