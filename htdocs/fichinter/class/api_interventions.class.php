@@ -154,6 +154,16 @@ class Interventions extends DolibarrApi
 
 		global $hookmanager;
 
+		// Validate contact_type before dispatch (Bug #43843): only the documented
+		// enum values are accepted with the exact documented casing. Unknown values or
+		// wrong casing are rejected with 400 instead of reaching the contact-loading
+		// path with an undefined behaviour.
+		if ($contact_type !== '') {
+			if (!in_array($contact_type, array('internal', 'thirdparty', 'external'), true)) {
+				throw new RestException(400, 'Bad value for parameter contact_type. Must be "internal", "thirdparty" or "external"');
+			}
+		}
+
 		$obj_ret = array();
 
 		// case of external user, $thirdparty_ids param is ignored and replaced by user's socid
