@@ -1254,7 +1254,7 @@ class BlockedLog
 				$aaa = unserialize($data, array('allowed_classes' => array('stdClass')));
 			}
 			$aaa = (object) $aaa;
-		} catch (Exception $e) {
+		} catch (Throwable $e) {	// json_decode() and unserialize() never throw an Exception, but may throw an Error (TypeError) if $data is not a string
 			// print $e->getErrs);
 		}
 
@@ -1516,12 +1516,6 @@ class BlockedLog
 					$remoteobfuscationkey = '';
 					if (preg_match('/^dolcrypt/', $line)) {		// Old method (does not happen after migration to a certified version)
 						$headstring = dolDecrypt($line);
-					} elseif (preg_match('/^dolobfuscation/', $line)) {
-						$remoteobfuscationkey = $this->getObfuscationKey();
-						if (empty($remoteobfuscationkey)) {
-							throw new Exception("Failed to get the remote obfuscation key. We can't read the end of chain flag file so we abort the transaction.");
-						}
-						$headstring = dolDecrypt($line, $remoteobfuscationkey);
 					}
 
 					$reg = array();
@@ -1571,15 +1565,7 @@ class BlockedLog
 					// We can now write the new .end flag (Note: BLOCKEDLOGHEAD means end of chain)
 					$stringtowrite = 'BLOCKEDLOGHEAD '.$this->id." ".dol_print_date($this->date_creation, 'dayhourrfc', 'gmt')." ".(string) $finalsignature;
 
-					if (isALNERunningVersion(1, ($this->action == 'MODULE_SET' ? 1 : 0)) && $mysoc->country_code == 'FR') {
-						$remoteobfuscationkey = $this->getObfuscationKey();
-						if (empty($remoteobfuscationkey)) {
-							throw new Exception("Failed to get the remote obfuscation key. We can't record the end of chain flag file so we abort the transaction.");
-						}
-						$stringtowriteencoded = dolEncrypt($stringtowrite, $remoteobfuscationkey, '', '', 'dolobfuscationv1-'.$mysoc->idprof1.'-'.$this->id);
-					} else {
-						$stringtowriteencoded = dolEncrypt($stringtowrite, '', '', '', 'dolcrypt-'.$mysoc->idprof1.'-'.$this->id);
-					}
+					$stringtowriteencoded = dolEncrypt($stringtowrite, '', '', '', 'dolcrypt-'.$mysoc->idprof1.'-'.$this->id);
 
 
 					// Update or create the .end file.
@@ -1840,23 +1826,7 @@ class BlockedLog
 			}
 
 			// Here the $hmac_secret_key is in memory with the correct value.
-
-			// On old versions, we must switch the data saving mode to use the new method.
-			// Live migration of the way the key is stored.
-			$needremoteobfuscation = (isALNERunningVersion(1) && $mysoc->country_code == 'FR');
-
-			if ($needremoteobfuscation && !preg_match('/^dolobfuscationv1/', $hmac_encoded_secret_key)) {	// For old versions, we must switch the data saving mode to use the new method.
-				$obfuscationkey = '';
-				$errormsg = '';
-				try {
-					$obfuscationkey = $this->getObfuscationKey();	// Get obfuscation key providing $mysoc->idprof1 and $registrationnumber. Note: On network trouble, an Exception is thrown to the caller
-				} catch (Exception $e) {
-					$errormsg = $e->getMessage();
-				}
-				if (!$errormsg && $obfuscationkey) {
-					$this->saveHMACSecretKey((string) $hmac_secret_key, 'dolobfuscationv1-'.$mysoc->idprof1, $obfuscationkey);		 // gitleaks:allow
-				}
-			} elseif (!$needremoteobfuscation && !preg_match('/^dolcrypt/', $hmac_encoded_secret_key)) {
+			if (!preg_match('/^dolcrypt/', $hmac_encoded_secret_key)) {
 				$this->saveHMACSecretKey((string) $hmac_secret_key, 'dolcrypt');	// gitleaks:allow
 			}
 
@@ -1870,7 +1840,7 @@ class BlockedLog
 
 	/**
 	 * Save the HMAC secret key into database.
-	 * Parameter may be set by caller to "dolcrypt", or "dolibfuscation" if "isALNERunningVersion(1) && $mysoc->country_code == 'FR'"
+	 * Parameter may be set by caller to "dolcrypt"
 	 *
 	 * @param	string		$hmac_secret_key		HMAC secret key ('BLOCKEDLOG_HMAC_KEY...')
 	 * @param	string		$obfuscationmode		Obfuscation mode ('dolcrypt', 'dolobfuscationv1-SIREN')
@@ -1945,68 +1915,6 @@ class BlockedLog
 
 
 	/**
-	 * Return the remote obfuscation key from ping.dolibarr.org (used later to decode HMAC secret key).
-	 * Use a memory cache to avoid repeated db or remote access.
-	 * This function can also be called just to store the remote obfuscation key into the cache so all next call will not depends on the obfuscation key server availability.
-	 * Note: Avoid to call this function if you are not in a context that need remote obfuscation key.
-	 *
-	 * This function is called:
-	 *
-	 * - During a migration (migrate_blockedlog_add_end_file())of an old version to encrypt old HMAC key.
-	 * - Page to show and validate archives (blockedlog_archives.php)
-	 * - Page to list and check blocked log (blockedlog_list.php)
-	 * - Page to help debug/technical information (blockedlog.php)
-	 * - Page of registration that initialize the HMAC key.
-	 *
-	 * - In function getClearHMACSecretKey() of this file to validate an entry in blockedlog
-	 * - In function buildFinalSignatureHash() of this file to save a new entry in blockedlog
-	 * - In function create() called by trigger to read/validate the .end flag and to update the .end flag after new entry recording
-	 *
-	 * @return 	string					Obfuscation key or a coma-separated list of obfuscation keys, or "" if not found.
-	 */
-	public function getObfuscationKey()
-	{
-		global $conf, $mysoc;
-
-
-		// Uncomment the next line to emulate a network error to get the remote obfuscation key
-		//throw new Exception('Failed to get the remote obfuscation key - error emulated');
-
-		// If key found into the user session memory cache, we use it
-		if (!empty($_SESSION['obfuscationkey_'.((int) $this->entity)])) {
-			dol_syslog("getObfuscationKey remote obfuscation key found into session cache", LOG_DEBUG);
-			return (string) $_SESSION['obfuscationkey_'.((int) $this->entity)];
-		}
-		// If key found into the page memory cache, we use it
-		if (!empty($conf->cache['obfuscationkey_'.((int) $this->entity)])) {
-			dol_syslog("getObfuscationKey remote obfuscation key found into conf->cache", LOG_DEBUG);
-			return (string) $conf->cache['obfuscationkey_'.((int) $this->entity)];
-		}
-
-		$obfuscationkey = '';
-
-		include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
-		$registrationnumber = getHashUniqueIdOfRegistration();
-
-		// Value is not into cache, we must get it from ping.dolibarr.org
-		$obfuscationkey = callApiToGetObfuscationKey((string) $mysoc->idprof1, $registrationnumber);
-		if (empty($obfuscationkey)) {
-			dol_syslog("getObfuscationKey Failed to get the obfuscation key from ping.dolibarr.org (country='.$mysoc->country_code.', SIREN='.$mysoc->idprof1.'). May be the SIREN is not valid, the ping.dolibarr.org server is down or registration was not done (empty value returned). Re-try later.", LOG_DEBUG);
-			throw new Exception('Error: Failed to get the obfuscation key from ping.dolibarr.org (country='.$mysoc->country_code.', SIREN='.$mysoc->idprof1.'). May be the SIREN is not valid, the ping.dolibarr.org server is down or registration was not done (empty value returned). Re-try later.');
-		}
-		if (strpos($obfuscationkey, 'ERROR') === 0) {
-			dol_syslog('getObfuscationKey Error: Failed to get the obfuscation key from ping.dolibarr.org. May be the SIREN is not valid, the ping.dolibarr.org server is down or registration was not done (bad value returned). Re-try later. '.$obfuscationkey, LOG_DEBUG);
-			throw new Exception('Error: Failed to get the obfuscation key from ping.dolibarr.org. May be the SIREN is not valid, the ping.dolibarr.org server is down or registration was not done (bad value returned). Re-try later. '.$obfuscationkey);
-		}
-
-		// Now store value in cache ($obfuscationkey is not empty because of empty/throw above).
-		$_SESSION['obfuscationkey_'.((int) $this->entity)] = $obfuscationkey;
-		$conf->cache['obfuscationkey_'.((int) $this->entity)] = $obfuscationkey;
-
-		return (string) $obfuscationkey;
-	}
-
-	/**
 	 * Get the encoded HMAC secret key.
 	 * Use a memory cache to avoid repeated db access.
 	 *
@@ -2063,20 +1971,6 @@ class BlockedLog
 		// Here we have the obfuscated value of BLOCKEDLOG_HMAC_KEY in $hmac_encoded_secret_key. We need to unobfuscate it.
 		$hmac_secret_key = '';
 		$errormsg = '';
-
-		// Get the obfuscation key from ping.dolibarr.org (to be used just after to decode HMAC secret key)
-		if (preg_match('/^dolobfuscation/', $hmac_encoded_secret_key)) {
-			$obfuscationkey = '';
-			try {
-				$obfuscationkey = $this->getObfuscationKey();	// Get obfuscation key providing $mysoc->idprof1 and $registrationnumber. Note: On network trouble, an Exception is thrown to the caller
-			} catch (Exception $e) {
-				$errormsg = $e->getMessage();
-			}
-			if (!$errormsg && $obfuscationkey) {
-				// Decode the encrypted parameter using the obfuscation key to get the HMAC key in memory.
-				$hmac_secret_key = dolDecrypt($hmac_encoded_secret_key, $obfuscationkey);
-			}
-		}
 
 		if (preg_match('/^dolcrypt/', $hmac_encoded_secret_key)) {
 			// Failed to get the clear HMAC value. May be we are using an old obfuscated HMAC key, so we retry with the old method (used by webhosting providers using the attestation with old versions).
@@ -2434,15 +2328,6 @@ class BlockedLog
 	 */
 	public function canBeEnabled()
 	{
-		include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
-		include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/securitycore.lib.php';
-
-		$isqualified = isALNEQualifiedVersion(0, 1);
-
-		if ($isqualified && ($isqualified != 'CERTIF_LNE_IS_2') && !isHTTPS()) {
-			return 'Error: The HTTPS must be enabled to allow the use of this module in France.';
-		}
-
 		return '';
 	}
 
@@ -2454,19 +2339,9 @@ class BlockedLog
 	 */
 	public function canBeDisabled()
 	{
-		global $mysoc;
+		// Note: Only the certified version can't be disabled
 
-		include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
-
-		$isqualified = isALNEQualifiedVersion();
-
-		$canbedisabled = 1;
-		// For france, we can never disable the module (except in debug mode)
-		if ($isqualified && ($isqualified != 'CERTIF_LNE_IS_2') && $mysoc->country_code == 'FR') {
-			$canbedisabled = 0;
-		}
-
-		return $canbedisabled;
+		return 1;
 	}
 
 

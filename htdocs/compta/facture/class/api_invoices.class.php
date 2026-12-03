@@ -909,6 +909,10 @@ class Invoices extends DolibarrApi
 	/**
 	 * Update invoice
 	 *
+	 * The ref, the status and the totals can't be changed with this method: use the dedicated routes (validate, settodraft,
+	 * settopaid, lines...). Once the invoice is validated, the third party, the date, the type and the source invoice can't be
+	 * changed either. These fields can be sent unchanged. Lines sent are ignored.
+	 *
 	 * @since	3.8.0	Initial implementation
 	 *
 	 * @param	int				$id             Id of invoice to update
@@ -916,6 +920,11 @@ class Invoices extends DolibarrApi
 	 * @phan-param ?array<string,string> $request_data
 	 * @phpstan-param ?array<string,string> $request_data
 	 * @return	Object|false					Object with cleaned properties
+	 *
+	 * @throws RestException 400
+	 * @throws RestException 403
+	 * @throws RestException 404
+	 * @throws RestException 500
 	 */
 	public function put($id, $request_data = null)
 	{
@@ -926,12 +935,30 @@ class Invoices extends DolibarrApi
 			throw new RestException(400, 'No invoice with id=0 can exist');
 		}
 		$result = $this->invoice->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Invoice not found');
 		}
 
 		if (!DolibarrApi::_checkAccessToResource('facture', $this->invoice->id)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
+		if (!is_array($request_data)) {
+			$request_data = array();
+		}
+
+		// Fields that are computed, or changed by dedicated routes, with the property of the invoice that holds them.
+		// They can be sent back unchanged (for example from the result of a GET), but not changed.
+		$protectedfields = array(
+			'ref' => 'ref', 'status' => 'status', 'statut' => 'status', 'fk_statut' => 'status', 'paye' => 'paye',
+			'total_ht' => 'total_ht', 'total_tva' => 'total_tva', 'total_localtax1' => 'total_localtax1', 'total_localtax2' => 'total_localtax2', 'total_ttc' => 'total_ttc',
+			'multicurrency_total_ht' => 'multicurrency_total_ht', 'multicurrency_total_tva' => 'multicurrency_total_tva', 'multicurrency_total_ttc' => 'multicurrency_total_ttc',
+			'multicurrency_total_localtax1' => 'multicurrency_total_localtax1', 'multicurrency_total_localtax2' => 'multicurrency_total_localtax2',
+		);
+		// Fields that can't be changed once the invoice is validated, as on the invoice card
+		$fieldslockedifnotdraft = array('socid' => 'socid', 'date' => 'date', 'datef' => 'date', 'type' => 'type', 'fk_facture_source' => 'fk_facture_source');
+		if ($this->invoice->status != Facture::STATUS_DRAFT) {
+			$protectedfields = array_merge($protectedfields, $fieldslockedifnotdraft);
 		}
 
 		foreach ($request_data as $field => $value) {
@@ -941,6 +968,28 @@ class Invoices extends DolibarrApi
 			if ($field === 'caller') {
 				// Add a mention of caller so on trigger called after action, we can filter to avoid a loop if we try to sync back again with the caller
 				$this->invoice->context['caller'] = sanitizeVal($request_data['caller'], 'aZ09');
+				continue;
+			}
+			if ($field == 'lines') {
+				// Lines are not saved by update(), they are changed with the routes of lines
+				continue;
+			}
+			if (array_key_exists($field, $protectedfields)) {
+				$property = $protectedfields[$field];
+				$currentvalue = $this->invoice->$property ?? null;
+				if ($property == 'date') {
+					$newdate = is_numeric($value) ? (int) $value : (int) dol_stringtotime((string) $value);
+					$changed = ($newdate != (int) $currentvalue);
+				} elseif (empty($value) && empty($currentvalue)) {
+					$changed = false;	// For example 0 sent for a property that is null
+				} elseif (is_numeric($value) && is_numeric($currentvalue)) {
+					$changed = ((float) price2num($value, 'MT') != (float) price2num($currentvalue, 'MT'));
+				} else {
+					$changed = ((string) $value !== (string) $currentvalue);
+				}
+				if ($changed) {
+					throw new RestException(400, "Field '".$field."' can't be changed with this method".(array_key_exists($field, $fieldslockedifnotdraft) ? ' once the invoice is validated' : ''));
+				}
 				continue;
 			}
 			if ($field == 'array_options' && is_array($value)) {
@@ -958,18 +1007,24 @@ class Invoices extends DolibarrApi
 			}
 		}
 
+		$this->db->begin();
+
 		// update bank account
 		if (!empty($this->invoice->fk_account)) {
-			if ($this->invoice->setBankAccount((int) $this->invoice->fk_account) == 0) {
+			if ($this->invoice->setBankAccount((int) $this->invoice->fk_account) < 0) {
+				$this->db->rollback();
 				throw new RestException(400, $this->invoice->errorsToString());
 			}
 		}
 
-		if ($this->invoice->update(DolibarrApiAccess::$user) > 0) {
-			return $this->get($id);
-		} else {
+		if ($this->invoice->update(DolibarrApiAccess::$user) <= 0) {
+			$this->db->rollback();
 			throw new RestException(500, $this->invoice->errorsToString());
 		}
+
+		$this->db->commit();
+
+		return $this->get($id);
 	}
 
 	/**
@@ -1415,7 +1470,10 @@ class Invoices extends DolibarrApi
 	}
 
 	/**
-	 * Create a discount (credit available) for a credit note or a deposit.
+	 * Create a discount (credit available) for a credit note, a deposit or the excess received on an invoice.
+	 *
+	 * The conditions are the ones of the invoice card: a deposit must be validated and paid, a credit note must be
+	 * validated and not refunded, a standard or situation invoice must be validated with an excess received.
 	 *
 	 * @since	10.0.0	Initial implementation
 	 *
@@ -1424,9 +1482,10 @@ class Invoices extends DolibarrApi
 	 *
 	 * @url POST    {id}/markAsCreditAvailable
 	 *
-	 * @throws RestException 304
+	 * @throws RestException 400
 	 * @throws RestException 401
 	 * @throws RestException 404
+	 * @throws RestException 409
 	 * @throws RestException 500 System error
 	 */
 	public function markAsCreditAvailable($id)
@@ -1438,7 +1497,7 @@ class Invoices extends DolibarrApi
 		}
 
 		$result = $this->invoice->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Invoice not found');
 		}
 
@@ -1446,165 +1505,179 @@ class Invoices extends DolibarrApi
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
-		if ($this->invoice->paye) {		// TODO Replace by a test on status
-			throw new RestException(500, 'Alreay paid');
-		}
-
-		$this->invoice->fetch($id);
 		$this->invoice->fetch_thirdparty();
 
 		// Check if there is already a discount (protection to avoid duplicate creation when resubmit post)
 		$discountcheck = new DiscountAbsolute($this->db);
 		$result = $discountcheck->fetch(0, $this->invoice->id);
-
-		$canconvert = 0;
-		if ($this->invoice->type == Facture::TYPE_DEPOSIT && empty($discountcheck->id)) {
-			$canconvert = 1; // we can convert deposit into discount if deposit is paid (completely, partially or not at all) and not already converted (see real condition into condition used to show button converttoreduc)
+		if ($result < 0) {
+			throw new RestException(500, $discountcheck->errorsToString());
 		}
-		if (($this->invoice->type == Facture::TYPE_CREDIT_NOTE || $this->invoice->type == Facture::TYPE_STANDARD) && $this->invoice->paye == 0 && empty($discountcheck->id)) {
-			$canconvert = 1; // we can convert credit note into discount if credit note is not paid back and not already converted and amount of payment is 0 (see real condition into condition used to show button converttoreduc)
+		if ($result > 0) {
+			throw new RestException(409, 'Invoice is already converted into credit');
 		}
-		if ($canconvert) {
-			$this->db->begin();
 
-			$amount_ht = $amount_tva = $amount_ttc = array();
-			$multicurrency_amount_ht = $multicurrency_amount_tva = $multicurrency_amount_ttc = array();
-			'
-			@phan-var-force array<string,float> $amount_ht
-			@phan-var-force array<string,float> $amount_tva
-			@phan-var-force array<string,float> $amount_ttc
-			@phan-var-force array<string,float> $multicurrency_amount_ht
-			@phan-var-force array<string,float> $multicurrency_amount_tva
-			@phan-var-force array<string,float> $multicurrency_amount_ttc
-			';
-
-			// Loop on each vat rate
-			$i = 0;
-			foreach ($this->invoice->lines as $line) {
-				if ($line->product_type < 9 && $line->total_ht != 0) { // Remove lines with product_type greater than or equal to 9
-					if (!array_key_exists($line->tva_tx, $amount_ht)) {
-						$amount_ht[$line->tva_tx] = 0.0;
-						$amount_tva[$line->tva_tx] = 0.0;
-						$amount_ttc[$line->tva_tx] = 0.0;
-						$multicurrency_amount_ht[$line->tva_tx] = 0.0;
-						$multicurrency_amount_tva[$line->tva_tx] = 0.0;
-						$multicurrency_amount_ttc[$line->tva_tx] = 0.0;
-					}
-					// no need to create discount if amount is null
-					$amount_ht[$line->tva_tx] += $line->total_ht;
-					$amount_tva[$line->tva_tx] += $line->total_tva;
-					$amount_ttc[$line->tva_tx] += $line->total_ttc;
-					$multicurrency_amount_ht[$line->tva_tx] += $line->multicurrency_total_ht;
-					$multicurrency_amount_tva[$line->tva_tx] += $line->multicurrency_total_tva;
-					$multicurrency_amount_ttc[$line->tva_tx] += $line->multicurrency_total_ttc;
-					$i++;
-				}
+		// The conditions are the same as the ones of compta/facture/card.php (action confirm_converttoreduc and button converttoreduc)
+		$sumofpayment = (float) $this->invoice->getSommePaiement();
+		$excessreceived = 0.0;
+		if ($this->invoice->type == Facture::TYPE_DEPOSIT) {
+			// A down payment can be converted if it is paid, unless the hidden option is set
+			if ($this->invoice->status == Facture::STATUS_DRAFT) {
+				throw new RestException(400, 'Down payment invoice must be validated');
 			}
-
-			// Insert one discount by VAT rate category
-			$discount = new DiscountAbsolute($this->db);
+			$sumofpaymentall = $sumofpayment + (float) $this->invoice->getSumCreditNotesUsed() + (float) $this->invoice->getSumDepositsUsed();
+			if (price2num($this->invoice->total_ttc, 'MT') > price2num($sumofpaymentall, 'MT') && !getDolGlobalInt('DEPOSIT_CAN_BE_CONVERTED_AS_AVAILABLE_CREDIT_EVEN_IF_NOT_YET_PAID')) {
+				throw new RestException(400, 'Amount paid must match the amount of the down payment invoice');
+			}
+		} elseif ($this->invoice->type == Facture::TYPE_CREDIT_NOTE || $this->invoice->type == Facture::TYPE_STANDARD || $this->invoice->type == Facture::TYPE_SITUATION) {
+			if ($this->invoice->status != Facture::STATUS_VALIDATED || !empty($this->invoice->paye)) {
+				throw new RestException(400, 'Invoice must be validated and unpaid');
+			}
 			if ($this->invoice->type == Facture::TYPE_CREDIT_NOTE) {
-				$discount->description = '(CREDIT_NOTE)';
-			} elseif ($this->invoice->type == Facture::TYPE_DEPOSIT) {
-				$discount->description = '(DEPOSIT)';
-			} elseif ($this->invoice->type == Facture::TYPE_STANDARD || $this->invoice->type == Facture::TYPE_REPLACEMENT || $this->invoice->type == Facture::TYPE_SITUATION) {
-				$discount->description = '(EXCESS RECEIVED)';
+				// A credit note already partially refunded can be converted only if INVOICE_ALLOW_REUSE_OF_CREDIT_WHEN_PARTIALLY_REFUNDED is set (the remaining amount only is converted)
+				if (price2num($sumofpayment, 'MT') != 0 && !getDolGlobalString('INVOICE_ALLOW_REUSE_OF_CREDIT_WHEN_PARTIALLY_REFUNDED')) {
+					throw new RestException(400, 'Credit note is already partially refunded');
+				}
 			} else {
-				throw new RestException(500, 'Cant convert to reduc an Invoice of this type');
+				// A standard or situation invoice can be converted only for the excess received
+				$excessreceived = (float) price2num(-1 * (float) $this->invoice->getRemainToPay(0), 'MT');
+				if ($excessreceived <= 0) {
+					throw new RestException(400, 'No excess received on this invoice');
+				}
 			}
+		} else {
+			throw new RestException(400, 'An invoice of this type can not be converted into credit');
+		}
 
-			$discount->fk_soc = $this->invoice->socid;
-			$discount->socid = $this->invoice->socid;
-			$discount->fk_facture_source = $this->invoice->id;
+		$this->db->begin();
 
-			$error = 0;
+		$amount_ht = $amount_tva = $amount_ttc = array();
+		$multicurrency_amount_ht = $multicurrency_amount_tva = $multicurrency_amount_ttc = array();
+		'
+		@phan-var-force array<string,float> $amount_ht
+		@phan-var-force array<string,float> $amount_tva
+		@phan-var-force array<string,float> $amount_ttc
+		@phan-var-force array<string,float> $multicurrency_amount_ht
+		@phan-var-force array<string,float> $multicurrency_amount_tva
+		@phan-var-force array<string,float> $multicurrency_amount_ttc
+		';
 
-			if ($this->invoice->type == Facture::TYPE_STANDARD || $this->invoice->type == Facture::TYPE_REPLACEMENT || $this->invoice->type == Facture::TYPE_SITUATION) {
-				// If we're on a standard invoice, we have to get excess received to create a discount in TTC without VAT
-
-				// Total payments
-				$sql = 'SELECT SUM(pf.amount) as total_payments';
-				$sql .= ' FROM '.MAIN_DB_PREFIX.'paiement_facture as pf, '.MAIN_DB_PREFIX.'paiement as p';
-				$sql .= ' LEFT JOIN '.MAIN_DB_PREFIX.'c_paiement as c ON p.fk_paiement = c.id';
-				$sql .= ' WHERE pf.fk_facture = '.((int) $this->invoice->id);
-				$sql .= ' AND pf.fk_paiement = p.rowid';
-				$sql .= ' AND p.entity IN ('.getEntity('invoice').')';
-				$resql = $this->db->query($sql);
-				if (!$resql) {
-					dol_print_error($this->db);
+		// Loop on each vat rate, with its vat code as in compta/facture/card.php
+		foreach ($this->invoice->lines as $line) {
+			if ($line->product_type < 9 && $line->total_ht != 0) { // Remove lines with product_type greater than or equal to 9
+				$keyforvatrate = $line->tva_tx.($line->vat_src_code ? ' ('.$line->vat_src_code.')' : '');
+				if (!array_key_exists($keyforvatrate, $amount_ht)) {
+					$amount_ht[$keyforvatrate] = 0.0;
+					$amount_tva[$keyforvatrate] = 0.0;
+					$amount_ttc[$keyforvatrate] = 0.0;
+					$multicurrency_amount_ht[$keyforvatrate] = 0.0;
+					$multicurrency_amount_tva[$keyforvatrate] = 0.0;
+					$multicurrency_amount_ttc[$keyforvatrate] = 0.0;
 				}
+				// no need to create discount if amount is null
+				$amount_ht[$keyforvatrate] += $line->total_ht;
+				$amount_tva[$keyforvatrate] += $line->total_tva;
+				$amount_ttc[$keyforvatrate] += $line->total_ttc;
+				$multicurrency_amount_ht[$keyforvatrate] += $line->multicurrency_total_ht;
+				$multicurrency_amount_tva[$keyforvatrate] += $line->multicurrency_total_tva;
+				$multicurrency_amount_ttc[$keyforvatrate] += $line->multicurrency_total_ttc;
+			}
+		}
 
-				$res = $this->db->fetch_object($resql);
-				$total_payments = $res->total_payments;
+		// If a credit note was already partially refunded, only the remaining amount is converted, with the same prorate on each vat rate
+		if ($this->invoice->type == Facture::TYPE_CREDIT_NOTE && $sumofpayment != 0 && abs($sumofpayment) < abs((float) $this->invoice->total_ttc)) {
+			$ratio = abs(((float) $this->invoice->total_ttc - $sumofpayment) / (float) $this->invoice->total_ttc);
+			foreach ($amount_ht as $vatrate => $val) {
+				$amount_ht[$vatrate] = (float) price2num($amount_ht[$vatrate] * $ratio, 'MU');
+				$amount_tva[$vatrate] = (float) price2num($amount_tva[$vatrate] * $ratio, 'MU');
+				$amount_ttc[$vatrate] = (float) price2num($amount_ttc[$vatrate] * $ratio, 'MU');
+				$multicurrency_amount_ht[$vatrate] = (float) price2num($multicurrency_amount_ht[$vatrate] * $ratio, 'MU');
+				$multicurrency_amount_tva[$vatrate] = (float) price2num($multicurrency_amount_tva[$vatrate] * $ratio, 'MU');
+				$multicurrency_amount_ttc[$vatrate] = (float) price2num($multicurrency_amount_ttc[$vatrate] * $ratio, 'MU');
+			}
+		}
 
-				// Total credit note and deposit
-				$total_creditnote_and_deposit = 0;
-				$sql = "SELECT re.rowid, re.amount_ht, re.amount_tva, re.amount_ttc,";
-				$sql .= " re.description, re.fk_facture_source";
-				$sql .= " FROM ".MAIN_DB_PREFIX."societe_remise_except as re";
-				$sql .= " WHERE fk_facture = ".((int) $this->invoice->id);
-				$resql = $this->db->query($sql);
-				if (!empty($resql)) {
-					while ($obj = $this->db->fetch_object($resql)) {
-						$total_creditnote_and_deposit += $obj->amount_ttc;
-					}
-				} else {
-					dol_print_error($this->db);
+		// Insert one discount by VAT rate category
+		$discount = new DiscountAbsolute($this->db);
+		if ($this->invoice->type == Facture::TYPE_CREDIT_NOTE) {
+			$discount->description = '(CREDIT_NOTE)';
+		} elseif ($this->invoice->type == Facture::TYPE_DEPOSIT) {
+			$discount->description = '(DEPOSIT)';
+		} else {
+			$discount->description = '(EXCESS RECEIVED)';
+		}
+
+		$discount->fk_soc = $this->invoice->socid;
+		$discount->socid = $this->invoice->socid;
+		$discount->fk_facture_source = $this->invoice->id;
+
+		$error = 0;
+
+		if ($this->invoice->type == Facture::TYPE_STANDARD || $this->invoice->type == Facture::TYPE_SITUATION) {
+			// If we're on a standard invoice, we create a discount of the excess received, in TTC without VAT
+			$discount->amount_ht = $discount->amount_ttc = $excessreceived;
+			$discount->total_ht = $discount->total_ttc = $excessreceived;
+			$discount->amount_tva = 0;
+			$discount->total_tva = 0;
+			$discount->tva_tx = 0;
+			$discount->vat_src_code = '';
+
+			$result = $discount->create(DolibarrApiAccess::$user);
+			if ($result < 0) {
+				$error++;
+			}
+		}
+		if ($this->invoice->type == Facture::TYPE_CREDIT_NOTE || $this->invoice->type == Facture::TYPE_DEPOSIT) {
+			foreach ($amount_ht as $tva_tx => $xxx) {
+				$discount->amount_ht = abs($amount_ht[$tva_tx]);
+				$discount->amount_tva = abs($amount_tva[$tva_tx]);
+				$discount->amount_ttc = abs($amount_ttc[$tva_tx]);
+				$discount->total_ht = abs($amount_ht[$tva_tx]);
+				$discount->total_tva = abs($amount_tva[$tva_tx]);
+				$discount->total_ttc = abs($amount_ttc[$tva_tx]);
+				$discount->multicurrency_amount_ht = abs($multicurrency_amount_ht[$tva_tx]);
+				$discount->multicurrency_amount_tva = abs($multicurrency_amount_tva[$tva_tx]);
+				$discount->multicurrency_amount_ttc = abs($multicurrency_amount_ttc[$tva_tx]);
+				$discount->multicurrency_total_ht = abs($multicurrency_amount_ht[$tva_tx]);
+				$discount->multicurrency_total_tva = abs($multicurrency_amount_tva[$tva_tx]);
+				$discount->multicurrency_total_ttc = abs($multicurrency_amount_ttc[$tva_tx]);
+
+				// Split the vat code from the vat rate
+				$reg = array();
+				$vat_src_code = '';
+				if (preg_match('/\((.*)\)/', (string) $tva_tx, $reg)) {
+					$vat_src_code = $reg[1];
+					$tva_tx = preg_replace('/\s*\(.*\)/', '', (string) $tva_tx);
 				}
-
-				$discount->amount_ht = $discount->amount_ttc = $total_payments + $total_creditnote_and_deposit - $this->invoice->total_ttc;
-				$discount->total_ht = $discount->total_ttc = $total_payments + $total_creditnote_and_deposit - $this->invoice->total_ttc;
-				$discount->amount_tva = 0;
-				$discount->total_tva = 0;
-				$discount->tva_tx = 0;
+				$discount->tva_tx = abs((float) $tva_tx);
+				$discount->vat_src_code = $vat_src_code;
 
 				$result = $discount->create(DolibarrApiAccess::$user);
 				if ($result < 0) {
 					$error++;
+					break;
 				}
-			}
-			if ($this->invoice->type == Facture::TYPE_CREDIT_NOTE || $this->invoice->type == Facture::TYPE_DEPOSIT) {
-				foreach ($amount_ht as $tva_tx => $xxx) {
-					$discount->amount_ht = abs($amount_ht[$tva_tx]);
-					$discount->amount_tva = abs($amount_tva[$tva_tx]);
-					$discount->amount_ttc = abs($amount_ttc[$tva_tx]);
-					$discount->total_ht = abs($amount_ht[$tva_tx]);
-					$discount->total_tva = abs($amount_tva[$tva_tx]);
-					$discount->total_ttc = abs($amount_ttc[$tva_tx]);
-					$discount->multicurrency_amount_ht = abs($multicurrency_amount_ht[$tva_tx]);
-					$discount->multicurrency_amount_tva = abs($multicurrency_amount_tva[$tva_tx]);
-					$discount->multicurrency_amount_ttc = abs($multicurrency_amount_ttc[$tva_tx]);
-					$discount->multicurrency_total_ht = abs($multicurrency_amount_ht[$tva_tx]);
-					$discount->multicurrency_total_tva = abs($multicurrency_amount_tva[$tva_tx]);
-					$discount->multicurrency_total_ttc = abs($multicurrency_amount_ttc[$tva_tx]);
-					$discount->tva_tx = abs((float) $tva_tx);
-
-					$result = $discount->create(DolibarrApiAccess::$user);
-					if ($result < 0) {
-						$error++;
-						break;
-					}
-				}
-			}
-
-			if (empty($error)) {
-				if ($this->invoice->type != Facture::TYPE_DEPOSIT) {
-					// Set the invoice as paid
-					$result = $this->invoice->setPaid(DolibarrApiAccess::$user);
-					if ($result >= 0) {
-						$this->db->commit();
-					} else {
-						$this->db->rollback();
-						throw new RestException(500, 'Could not set paid');
-					}
-				} else {
-					$this->db->commit();
-				}
-			} else {
-				$this->db->rollback();
-				throw new RestException(500, 'Discount creation error');
 			}
 		}
+
+		if ($error) {
+			$this->db->rollback();
+			throw new RestException(500, 'Discount creation error: '.$discount->errorsToString());
+		}
+
+		// Set the invoice as paid, unless it's a down payment converted to credit without any payment received
+		$skipsetpaid = ($this->invoice->type == Facture::TYPE_DEPOSIT && getDolGlobalInt('DEPOSIT_CAN_BE_CONVERTED_AS_AVAILABLE_CREDIT_EVEN_IF_NOT_YET_PAID') && price2num($sumofpayment, 'MT') == 0);
+		if (!$skipsetpaid) {
+			$result = $this->invoice->setPaid(DolibarrApiAccess::$user);
+			if ($result < 0) {
+				$this->db->rollback();
+				throw new RestException(500, 'Could not set paid: '.$this->invoice->errorsToString());
+			}
+		}
+
+		$this->db->commit();
+
+		$this->invoice->fetch($id);
 
 		return $this->_cleanObjectDatas($this->invoice);
 	}
@@ -1683,6 +1756,8 @@ class Invoices extends DolibarrApi
 	 * Add a discount line into an invoice (as an invoice line) using an existing absolute discount
 	 *
 	 * Note that this consume the discount.
+	 * The invoice must be a draft and not be a credit note or a down payment invoice. The discount must be available
+	 * and belong to the customer of the invoice. To use a credit on a validated invoice, use the usecreditnote route.
 	 *
 	 * @since	7.0.0	Initial implementation
 	 *
@@ -1695,10 +1770,13 @@ class Invoices extends DolibarrApi
 	 * @throws RestException 400
 	 * @throws RestException 401
 	 * @throws RestException 404
-	 * @throws RestException 405
+	 * @throws RestException 409
+	 * @throws RestException 500
 	 */
 	public function useDiscount($id, $discountid)
 	{
+		require_once DOL_DOCUMENT_ROOT.'/core/class/discount.class.php';
+
 		if (!DolibarrApiAccess::$user->hasRight('facture', 'creer')) {
 			throw new RestException(403);
 		}
@@ -1714,13 +1792,28 @@ class Invoices extends DolibarrApi
 		}
 
 		$result = $this->invoice->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Invoice not found');
 		}
+		// As on the invoice card, a discount is added as a line only on a draft invoice, so the totals of an issued invoice never change
+		// (on a validated invoice, a credit is used as a payment with the usecreditnote route)
+		if ($this->invoice->status != Facture::STATUS_DRAFT || $this->invoice->type == Facture::TYPE_CREDIT_NOTE || $this->invoice->type == Facture::TYPE_DEPOSIT) {
+			throw new RestException(400, 'Invoice must be a draft and not be a credit note or a down payment invoice');
+		}
 
-		$result = $this->invoice->insert_discount($discountid);
-		if ($result < 0) {
-			throw new RestException(405, $this->invoice->errorsToString());
+		$discount = new DiscountAbsolute($this->db);
+		$result = $discount->fetch($discountid);
+		if ($result <= 0 || !empty($discount->discount_type)) {
+			throw new RestException(404, 'Discount not found');
+		}
+
+		$result = $this->invoice->insert_discount($discount->id);
+		if ($result == -5) {
+			throw new RestException(409, $this->invoice->errorsToString());
+		} elseif ($result == -6) {
+			throw new RestException(400, $this->invoice->errorsToString());
+		} elseif ($result < 0) {
+			throw new RestException(500, 'Could not add the discount: '.$this->invoice->errorsToString());
 		}
 
 		return $result;
@@ -1730,6 +1823,9 @@ class Invoices extends DolibarrApi
 	 * Add an available credit note discount to payments of an existing invoice.
 	 *
 	 *  Note that this consume the credit note.
+	 *  The invoice must be validated and not be a credit note. The credit must come from a credit note or an excess received,
+	 *  be available, belong to the customer of the invoice and not be larger than the remain to pay.
+	 *  The invoice is set to paid when nothing remains to pay.
 	 *
 	 * @since	7.0.0	Initial implementation
 	 *
@@ -1742,7 +1838,8 @@ class Invoices extends DolibarrApi
 	 * @throws RestException 400
 	 * @throws RestException 401
 	 * @throws RestException 404
-	 * @throws RestException 405
+	 * @throws RestException 409
+	 * @throws RestException 500
 	 */
 	public function useCreditNote($id, $discountid)
 	{
@@ -1761,16 +1858,53 @@ class Invoices extends DolibarrApi
 		if (!DolibarrApi::_checkAccessToResource('facture', $id)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
-		$discount = new DiscountAbsolute($this->db);
-		$result = $discount->fetch($discountid);
-		if (!$result) {
-			throw new RestException(404, 'Credit not found');
+
+		$result = $this->invoice->fetch($id);
+		if ($result <= 0) {
+			throw new RestException(404, 'Invoice not found');
+		}
+		// As on the invoice card, a credit is used to pay a validated invoice (on a draft, it is added as a line with the usediscount route)
+		if ($this->invoice->status != Facture::STATUS_VALIDATED || $this->invoice->type == Facture::TYPE_CREDIT_NOTE) {
+			throw new RestException(400, 'Invoice must be validated, unpaid and not a credit note');
 		}
 
-		$result = $discount->link_to_invoice(0, $id);
-		if ($result < 0) {
-			throw new RestException(405, $discount->errorsToString());
+		$discount = new DiscountAbsolute($this->db);
+		$result = $discount->fetch($discountid);
+		if ($result <= 0 || !empty($discount->discount_type)) {
+			throw new RestException(404, 'Credit not found');
 		}
+		if ($discount->fk_soc != $this->invoice->socid) {
+			throw new RestException(400, 'Credit does not belong to the customer of the invoice');
+		}
+		// As on the invoice card, only a credit coming from a credit note or an excess received can be used to pay.
+		// A down payment is added as a line on a draft invoice, so the VAT of the final invoice is reduced.
+		$isdepositcredit = (strpos((string) $discount->description, '(DEPOSIT)') === 0 && !getDolGlobalString('FACTURE_DEPOSITS_ARE_JUST_PAYMENTS'));
+		if (empty($discount->fk_facture_source) || $isdepositcredit) {
+			throw new RestException(400, 'Credit does not come from a credit note or an excess received');
+		}
+		if (!empty($discount->fk_facture) || !empty($discount->fk_facture_line)) {
+			throw new RestException(409, 'Credit already used');
+		}
+		if ((float) price2num($discount->amount_ttc, 'MT') > (float) price2num($this->invoice->getRemainToPay(0), 'MT')) {
+			throw new RestException(400, 'Credit is larger than remain to pay, split it before');
+		}
+
+		$this->db->begin();
+
+		$result = $discount->link_to_invoice(0, $this->invoice->id);
+		if ($result < 0) {
+			$this->db->rollback();
+			throw new RestException(500, $discount->errorsToString());
+		}
+
+		if ((float) price2num($this->invoice->getRemainToPay(0), 'MT') == 0) {
+			if ($this->invoice->setPaid(DolibarrApiAccess::$user) < 0) {
+				$this->db->rollback();
+				throw new RestException(500, 'Could not set paid: '.$this->invoice->errorsToString());
+			}
+		}
+
+		$this->db->commit();
 
 		return $result;
 	}
@@ -1821,6 +1955,7 @@ class Invoices extends DolibarrApi
 
 	/**
 	 * Add payment line to a specific invoice with the remain to pay as amount.
+	 * The invoice must be validated and not paid. For a credit note, the payment is the refund of the remain to refund.
 	 *
 	 * @since	7.0.0	Initial implementation
 	 *
@@ -1869,34 +2004,42 @@ class Invoices extends DolibarrApi
 
 
 		$result = $this->invoice->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Invoice not found');
 		}
 
-		// Calculate amount to pay
-		$totalpaid = $this->invoice->getSommePaiement();
-		$totalcreditnotes = $this->invoice->getSumCreditNotesUsed();
-		$totaldeposits = $this->invoice->getSumDepositsUsed();
+		if ($this->invoice->status != Facture::STATUS_VALIDATED || !empty($this->invoice->paye)) {
+			throw new RestException(400, 'Invoice must be validated and unpaid');
+		}
 
-		$this->db->begin();
+		$paymentcode = (string) dol_getIdFromCode($this->db, (string) $paymentid, 'c_paiement', 'id', 'code', 1);
+		if (isModEnabled("bank") && $paymentcode == 'CHQ' && empty($chqemetteur)) {
+			throw new RestException(400, 'Emetteur is mandatory when payment code is '.$paymentcode);
+		}
+
+		// The amount to pay is the remain to pay, in the main currency and in the currency of the invoice
+		$resteapayer = (float) price2num($this->invoice->getRemainToPay(0), 'MT');
+		$multicurrency_resteapayer = (float) price2num($this->invoice->getRemainToPay(1), 'MT');
 
 		$amounts = array();
 		$multicurrency_amounts = array();
 
-		// Clean parameters amount if payment is for a credit note
 		if ($this->invoice->type == Facture::TYPE_CREDIT_NOTE) {
-			$resteapayer = price2num($this->invoice->total_ttc + $totalpaid - $totalcreditnotes - $totaldeposits, 'MT');
-			$amounts[$id] = (float) price2num(-1 * abs((float) $resteapayer), 'MT');
-			// Multicurrency
-			$newvalue = price2num($this->invoice->multicurrency_total_ttc, 'MT');
-			$multicurrency_amounts[$id] = (float) price2num(-1 * (float) $newvalue, 'MT');
+			// Refund of a credit note: total_ttc and the refunds already done are negative, so the remain to refund is negative
+			if ($resteapayer >= 0) {
+				throw new RestException(400, 'Nothing remains to refund on this credit note');
+			}
+			$amounts[$id] = (float) price2num(-1 * abs($resteapayer), 'MT');
+			$multicurrency_amounts[$id] = (float) price2num(-1 * abs($multicurrency_resteapayer), 'MT');
 		} else {
-			$resteapayer = price2num($this->invoice->total_ttc - $totalpaid - $totalcreditnotes - $totaldeposits, 'MT');
-			$amounts[$id] = (float) $resteapayer;
-			// Multicurrency
-			$newvalue = price2num($this->invoice->multicurrency_total_ttc, 'MT');
-			$multicurrency_amounts[$id] = (float) $newvalue;
+			if ($resteapayer <= 0) {
+				throw new RestException(400, 'Nothing remains to pay on this invoice');
+			}
+			$amounts[$id] = $resteapayer;
+			$multicurrency_amounts[$id] = $multicurrency_resteapayer;
 		}
+
+		$this->db->begin();
 
 		// Creation of payment line
 		$paymentobj = new Paiement($this->db);
@@ -1908,7 +2051,7 @@ class Invoices extends DolibarrApi
 		$paymentobj->amounts      = $amounts; // Array with all payments dispatching with invoice id
 		$paymentobj->multicurrency_amounts = $multicurrency_amounts; // Array with all payments dispatching
 		$paymentobj->paiementid = $paymentid;
-		$paymentobj->paiementcode = (string) dol_getIdFromCode($this->db, (string) $paymentid, 'c_paiement', 'id', 'code', 1);
+		$paymentobj->paiementcode = $paymentcode;
 		$paymentobj->num_payment = $num_payment;
 		$paymentobj->note_private = $comment;
 
@@ -1920,10 +2063,6 @@ class Invoices extends DolibarrApi
 
 		if (isModEnabled("bank")) {
 			$label = '(CustomerInvoicePayment)';
-
-			if ($paymentobj->paiementcode == 'CHQ' && empty($chqemetteur)) {
-				throw new RestException(400, 'Emetteur is mandatory when payment code is '.$paymentobj->paiementcode);
-			}
 			if ($this->invoice->type == Facture::TYPE_CREDIT_NOTE) {
 				$label = '(CustomerInvoicePaymentBack)'; // Refund of a credit note
 			}

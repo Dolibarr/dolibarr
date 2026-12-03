@@ -44,10 +44,15 @@ enable_install_upgrade_wizard() {
 
 
 php_install() {
-	if which php5enmod >/dev/null 2>&1 ;then
-		# php5endmod exists for ubuntu only
+	# phpenmod comes from php-common and is present from PHP 7 on. php5enmod only
+	# existed for PHP 5, so on every supported version the old test never matched and
+	# the mysqli module needed by Dolibarr was left disabled.
+	if which phpenmod >/dev/null 2>&1 ;then
+		echo "Enable php module mysqli with phpenmod"
+		phpenmod mysqli || true
+	elif which php5enmod >/dev/null 2>&1 ;then
 		echo "Enable php module mysqli with php5enmod"
-		php5enmod mysqli
+		php5enmod mysqli || true
 	fi
 }
 

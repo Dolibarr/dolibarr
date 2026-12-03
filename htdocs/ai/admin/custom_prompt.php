@@ -328,7 +328,7 @@ if ($action == 'edit' || $action == 'create' || $action == 'deleteproperty') {
 	print '<tbody>';
 	print '<tr class="oddeven">';
 	print '<td class="col-setup-title">'.$langs->trans("File").'</td>';
-	print '<td><input type="file" class="flat minwidth500" name="ocrtstfile" accept="application/pdf,image/png,image/jpeg,image/gif,image/bmp,image/tiff,image/webp"></td>';
+	print '<td><input type="file" class="flat minwidth500 maxwidthinputfileonsmartphone" name="ocrtstfile" accept="application/pdf,image/png,image/jpeg,image/gif,image/bmp,image/tiff,image/webp"></td>';
 	print '</tr>';
 	print '</tbody>';
 	print '</table>';

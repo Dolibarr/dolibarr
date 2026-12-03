@@ -469,7 +469,9 @@ function getURLContent($url, $postorget = 'GET', $param = '', $followlocation = 
 	}
 
 	//closing the curl
-	curl_close($ch);
+	if (PHP_VERSION_ID < 80000) {
+		curl_close($ch);	// No effect since PHP 8.0, deprecated since PHP 8.5 @phan-suppress-current-line PhanDeprecatedFunctionInternal
+	}
 
 	// We must exclude phpstant wwarning, because all fields found in result of curl_getinfo may not be all defined into description of this method.
 	// @phpstan-ignore-next-line
