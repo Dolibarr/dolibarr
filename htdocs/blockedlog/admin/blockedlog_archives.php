@@ -468,6 +468,8 @@ if ($action == 'export' && $user->hasRight('blockedlog', 'read')) {		// read is 
 						fwrite($fh, 'ERROR '.$langs->trans("ErrorEndOfChainRecordWasRemoved", str_replace(array('T', 'Z'), ' ', dol_print_date($block_static->date_creation, 'dayhourrfc', 'gmt')), str_replace(array('T', 'Z'), ' ', dol_print_date($block_static_after->date_creation, 'dayhourrfc', 'gmt')))."\n");
 					}
 				} else {				// If last output record is the last one in chain, we must use the end of chain protection file to check that no deletion were done in database before export.
+					// Disabled: the protection of the end of chain is not required for this module (it is managed by module blockedlogcert).
+					/*
 					$lockfile = $block_static->getEndOfChainFlagFile();
 					$lockline = '';
 
@@ -529,6 +531,7 @@ if ($action == 'export' && $user->hasRight('blockedlog', 'read')) {		// read is 
 							fwrite($fh, $langs->trans("FailedToDecodeTheHeadFlagEndOfChainIsNotReliable")."\n");
 						}
 					}
+					*/
 				}
 			}
 		} else {
