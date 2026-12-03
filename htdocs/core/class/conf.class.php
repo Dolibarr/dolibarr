@@ -603,9 +603,11 @@ class Conf extends stdClass
 
 								$modulename = strtolower($reg[1]);
 								$partname = strtolower($reg[2]);
-								if (!array_key_exists($partname, $this->modules_parts) || !is_array($this->modules_parts[$partname])) {
-									// @phan-suppress-next-line PhanTypeMismatchProperty
+								// Read the part into a local variable to avoid narrowing the type of the property
+								$partcontent = $this->modules_parts[$partname] ?? null;
+								if (!is_array($partcontent)) {
 									$this->modules_parts[$partname] = array();
+									$partcontent = array();
 								}
 
 								//$arrValue = json_decode($value, true, null, JSON_BIGINT_AS_STRING|JSON_THROW_ON_ERROR);
@@ -627,8 +629,7 @@ class Conf extends stdClass
 								}
 
 								if (!empty($newvalue)) {
-									// @phan-suppress-next-line PhanTypeMismatchArgumentNullableInternal,PhanTypeMismatchProperty
-									$this->modules_parts[$partname] = array_merge($this->modules_parts[$partname], array($modulename => $newvalue)); // $value may be a string or an array
+									$this->modules_parts[$partname] = array_merge($partcontent, array($modulename => $newvalue)); // $value may be a string or an array
 								}
 							} elseif (preg_match('/^MAIN_MODULE_([0-9A-Z_]+)$/i', $key, $reg)) {
 								// If this is a module constant (must be at end)
