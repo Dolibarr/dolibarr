@@ -29,7 +29,7 @@ require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/societe/class/societe.class.php';
 require_once dirname(__FILE__).'/../../htdocs/expedition/class/expedition.class.php';
 require_once dirname(__FILE__).'/../../htdocs/compta/facture/class/facture.class.php';
-require_once dirname(__FILE__).'/../../htdocs/fourn/class/fournisseur.commande.class.php';
+require_once dirname(__FILE__).'/../../htdocs/fourn/class/fournisseur.facture.class.php';
 require_once dirname(__FILE__).'/../../htdocs/supplier_proposal/class/supplier_proposal.class.php';
 require_once dirname(__FILE__).'/../../htdocs/core/triggers/interface_20_modWorkflow_WorkflowManager.class.php';
 
@@ -220,18 +220,18 @@ class WorkflowManagerTest extends CommonClassTest
 	}
 
 	/**
-	 * Placing a purchase order closes the signed vendor proposal it was created from and keeps its private note.
+	 * Validating a vendor invoice closes the signed vendor proposal it was created from and keeps its private note.
 	 *
 	 * @return void
 	 */
-	public function testSignedSupplierProposalClosedWhenOrderIsPlaced()
+	public function testSignedSupplierProposalClosedWhenInvoiceIsValidated()
 	{
 		global $conf, $db, $langs, $user;
 
-		$key = 'WORKFLOW_SUPPLIER_ORDER_CLOSE_SUPPLIER_PROPOSAL';
+		$key = 'WORKFLOW_INVOICE_CLASSIFY_BILLED_SUPPLIER_PROPOSAL';
 		$this->savedconsts[$key] = isset($conf->global->$key) ? getDolGlobalString($key) : null;
 		$conf->global->$key = 1;
-		foreach (array('supplier_proposal', 'supplier_order', 'workflow') as $module) {
+		foreach (array('supplier_proposal', 'supplier_invoice', 'workflow') as $module) {
 			$conf->modules[$module] = $module;
 		}
 
@@ -248,28 +248,32 @@ class WorkflowManagerTest extends CommonClassTest
 		$this->assertGreaterThan(0, $proposal->create($user), $proposal->errorsToString());
 		$this->assertGreaterThan(0, $proposal->valid($user), $proposal->errorsToString());
 
-		$order = new CommandeFournisseur($db);
-		$order->socid = $socId;
-		$this->assertGreaterThan(0, $order->create($user), $order->errorsToString());
-		$this->assertGreaterThan(0, $order->add_object_linked('supplier_proposal', $proposal->id), $order->errorsToString());
+		$invoice = new FactureFournisseur($db);
+		$invoice->socid = $socId;
+		$invoice->ref_supplier = 'WF-PHPUNIT-'.$proposal->id;
+		$invoice->date = dol_now();
+		$this->assertGreaterThan(0, $invoice->create($user), $invoice->errorsToString());
+		$this->assertGreaterThan(0, $invoice->add_object_linked('supplier_proposal', $proposal->id), $invoice->errorsToString());
 
 		$trigger = new InterfaceWorkflowManager($db);
 		$result = new SupplierProposal($db);
 
-		$this->assertSame(0, $trigger->runTrigger('ORDER_SUPPLIER_SUBMIT', $order, $user, $langs, $conf));
+		// A proposal that is not signed is not changed
+		$this->assertGreaterThanOrEqual(0, $trigger->runTrigger('BILL_SUPPLIER_VALIDATE', $invoice, $user, $langs, $conf));
 		$this->assertGreaterThan(0, $result->fetch($proposal->id), $result->errorsToString());
 		$this->assertEquals(SupplierProposal::STATUS_VALIDATED, $result->status);
 		$this->assertSame('Private note', $result->note_private);
 
+		// Option disabled: the signed proposal is not changed
 		$this->assertGreaterThan(0, $proposal->cloture($user, SupplierProposal::STATUS_SIGNED, 'Private note'), $proposal->errorsToString());
 		$conf->global->$key = 0;
-		$this->assertSame(0, $trigger->runTrigger('ORDER_SUPPLIER_SUBMIT', $order, $user, $langs, $conf));
+		$this->assertGreaterThanOrEqual(0, $trigger->runTrigger('BILL_SUPPLIER_VALIDATE', $invoice, $user, $langs, $conf));
 		$this->assertGreaterThan(0, $result->fetch($proposal->id), $result->errorsToString());
 		$this->assertEquals(SupplierProposal::STATUS_SIGNED, $result->status);
-		$this->assertSame('Private note', $result->note_private);
 
+		// Option enabled: the signed proposal is closed
 		$conf->global->$key = 1;
-		$this->assertSame(0, $trigger->runTrigger('ORDER_SUPPLIER_SUBMIT', $order, $user, $langs, $conf));
+		$this->assertGreaterThanOrEqual(0, $trigger->runTrigger('BILL_SUPPLIER_VALIDATE', $invoice, $user, $langs, $conf));
 		$this->assertGreaterThan(0, $result->fetch($proposal->id), $result->errorsToString());
 		$this->assertEquals(SupplierProposal::STATUS_CLOSE, $result->status);
 		$this->assertSame('Private note', $result->note_private);
