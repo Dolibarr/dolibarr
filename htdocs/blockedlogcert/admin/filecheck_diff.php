@@ -68,7 +68,7 @@ if (!in_array($algo, array('md5', 'sha256'), true)) {
  * @param	string[]	$b	Lines of the local file
  * @return	array<array{0:string,1:string}>		List of [type, line] where type is ' ' (context), '-' (removed) or '+' (added)
  */
-function filecheckLineDiff($a, $b)
+function filecheckLineDiff($a, $b)  // @phan-suppress-current-line PhanRedefineFunction
 {
 	$na = count($a);
 	$nb = count($b);
@@ -114,7 +114,7 @@ function filecheckLineDiff($a, $b)
  * @param	string[]	$b	Changed lines of the local file
  * @return	array<array{0:string,1:string}>		List of [type, line]
  */
-function filecheckMiddleDiff($a, $b)
+function filecheckMiddleDiff($a, $b)  // @phan-suppress-current-line PhanRedefineFunction
 {
 	$a = array_values($a);
 	$b = array_values($b);
@@ -166,7 +166,7 @@ function filecheckMiddleDiff($a, $b)
  * @param	string[]	$b	Lines
  * @return	?array{0:int,1:int}		[index in $a, index in $b] of the anchor, or null if none found
  */
-function filecheckFindAnchor($a, $b)
+function filecheckFindAnchor($a, $b)  // @phan-suppress-current-line PhanRedefineFunction
 {
 	$countA = array();
 	foreach ($a as $line) {
@@ -202,7 +202,7 @@ function filecheckFindAnchor($a, $b)
  * @param	string[]	$b	Lines of the local file
  * @return	array<array{0:string,1:string}>		List of [type, line]
  */
-function filecheckLcs($a, $b)
+function filecheckLcs($a, $b)  // @phan-suppress-current-line PhanRedefineFunction
 {
 	$na = count($a);
 	$nb = count($b);
@@ -258,7 +258,7 @@ function filecheckLcs($a, $b)
  * @param	int									$context	Number of context lines to keep around changes
  * @return	array<array{0:string,1:string}>		Diff with collapsed context (type '@' marks a collapsed gap)
  */
-function filecheckCollapseContext($diff, $context = 3)
+function filecheckCollapseContext($diff, $context = 3)  // @phan-suppress-current-line PhanRedefineFunction
 {
 	$n = count($diff);
 	$keep = array_fill(0, $n, false);
@@ -393,7 +393,7 @@ llxFooterFragment();
  *
  * @return void
  */
-function llxFooterFragment()
+function llxFooterFragment()  // @phan-suppress-current-line PhanRedefineFunction
 {
 	global $db;
 	if (is_object($db)) {

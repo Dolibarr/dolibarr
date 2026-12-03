@@ -68,7 +68,7 @@ if (!in_array($algo, array('md5', 'sha256'), true)) {
  * @param	string[]	$b	Lines of the local file
  * @return	array<array{0:string,1:string}>		List of [type, line] where type is ' ' (context), '-' (removed) or '+' (added)
  */
-function filecheckLineDiff($a, $b)
+function filecheckLineDiff($a, $b)  // @phan-suppress-current-line PhanRedefineFunction
 {
 	$na = count($a);
 	$nb = count($b);
@@ -202,7 +202,7 @@ function filecheckFindAnchor($a, $b)  // @phan-suppress-current-line PhanRedefin
  * @param	string[]	$b	Lines of the local file
  * @return	array<array{0:string,1:string}>		List of [type, line]
  */
-function filecheckLcs($a, $b)
+function filecheckLcs($a, $b)  // @phan-suppress-current-line PhanRedefineFunction
 {
 	$na = count($a);
 	$nb = count($b);
@@ -258,7 +258,7 @@ function filecheckLcs($a, $b)
  * @param	int									$context	Number of context lines to keep around changes
  * @return	array<array{0:string,1:string}>		Diff with collapsed context (type '@' marks a collapsed gap)
  */
-function filecheckCollapseContext($diff, $context = 3)
+function filecheckCollapseContext($diff, $context = 3)  // @phan-suppress-current-line PhanRedefineFunction
 {
 	$n = count($diff);
 	$keep = array_fill(0, $n, false);
@@ -393,7 +393,7 @@ llxFooterFragment();
  *
  * @return void
  */
-function llxFooterFragment()
+function llxFooterFragment()  // @phan-suppress-current-line PhanRedefineFunction
 {
 	global $db;
 	if (is_object($db)) {
