@@ -109,8 +109,9 @@ class KnowledgeManagement extends DolibarrApi
 		}
 
 		if (DolibarrApiAccess::$user->hasRight('knowledgemanagement', 'knowledgerecord', 'read')) {
-			$result = $this->knowledgerecord->fetch($id);
-			if ($result <= 0 || !DolibarrApi::_checkAccessToResource('knowledgerecord', $this->knowledgerecord->id, 'knowledgemanagement_knowledgerecord')) {
+			$record = $this->knowledgerecord;
+			$result = $record->fetch($id);
+			if ($result <= 0 || !DolibarrApi::_checkAccessToResource($record->module, $record->id, $record->table_element.'&'.$record->element)) {
 				throw new RestException(404, 'KnowledgeRecord not found');
 			}
 		}
