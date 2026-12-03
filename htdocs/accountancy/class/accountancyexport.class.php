@@ -957,12 +957,19 @@ class AccountancyExport
 				$tab['num_compte'] = str_pad(self::trunc($line->subledger_account, 8), 8);
 				$tab['lib_compte'] = str_pad(self::trunc($line->subledger_label, 30), 30);
 
+				// Field "Cle alpha" (7 chars). Old behaviour (before v23) prefixed it with 'C' (customer) or 'F' (supplier)
+				// followed by the 6 first chars of the thirdparty name. Set ACCOUNTING_EXPORT_QUADRATUS_LIBALPHA_PREFIX to keep it.
+				$libalpha_prefix = '';
+				if (getDolGlobalString('ACCOUNTING_EXPORT_QUADRATUS_LIBALPHA_PREFIX')) {
+					$libalpha_prefix = ($line->doc_type == 'supplier_invoice' ? 'F' : 'C');
+				}
+
 				if ($line->doc_type == 'customer_invoice') {
-					$tab['lib_alpha'] = str_pad(strtoupper(self::trunc(dol_string_unaccent($line->subledger_label), 7)), 7);
+					$tab['lib_alpha'] = str_pad(strtoupper($libalpha_prefix.self::trunc(dol_string_unaccent($line->subledger_label), 7 - strlen($libalpha_prefix))), 7);
 					$tab['filler'] = str_repeat(' ', 52);
 					$tab['coll_compte'] = str_pad(self::trunc(getDolGlobalString('ACCOUNTING_ACCOUNT_CUSTOMER'), 8), 8);
 				} elseif ($line->doc_type == 'supplier_invoice') {
-					$tab['lib_alpha'] = str_pad(strtoupper(self::trunc(dol_string_unaccent($line->subledger_label), 7)), 7);
+					$tab['lib_alpha'] = str_pad(strtoupper($libalpha_prefix.self::trunc(dol_string_unaccent($line->subledger_label), 7 - strlen($libalpha_prefix))), 7);
 					$tab['filler'] = str_repeat(' ', 52);
 					$tab['coll_compte'] = str_pad(self::trunc(getDolGlobalString('ACCOUNTING_ACCOUNT_SUPPLIER'), 8), 8);
 				} else {
