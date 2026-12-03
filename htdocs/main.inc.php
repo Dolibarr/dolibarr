@@ -4228,7 +4228,9 @@ if (!function_exists("llxFooter")) {
 
 		// Add code for the asynchronous anonymous first ping (for telemetry)
 		// You can use &forceping=1 in parameters to force the ping if the ping was already sent.
-		$forceping = GETPOSTINT('forceping');
+		// The ping prints the hash of the instance unique id, so forcing it is reserved to a logged admin
+		// and is ignored for anonymous visitors, for example on public pages.
+		$forceping = (GETPOSTINT('forceping') && !empty($user->id) && !empty($user->admin)) ? 1 : 0;
 
 		if (($_SERVER["PHP_SELF"] == DOL_URL_ROOT.'/index.php') || $forceping) {
 			require_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
