@@ -149,6 +149,11 @@ class Interventions extends DolibarrApi
 			throw new RestException(403);
 		}
 
+		$contact_type = dol_strtolower(trim($contact_type ?? ''));
+		if ($contact_type !== '' && !in_array($contact_type, array('internal', 'external', 'thirdparty'), true)) {
+			throw new RestException(400, 'Invalid contact_type. Use internal, external or thirdparty.');
+		}
+
 		global $hookmanager;
 
 		$obj_ret = array();
