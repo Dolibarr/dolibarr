@@ -102,8 +102,10 @@ if ($type == 'bank-transfer') {
 
 if ($type == 'bank-transfer') {
 	$usercancreate = ($user->hasRight('fournisseur', 'facture', 'creer') || $user->hasRight('supplier_invoice', 'creer'));
+	$usercandelete = $user->hasRight('paymentbybanktransfer', 'delete');
 } else {
 	$usercancreate = $user->hasRight('facture', 'creer');
+	$usercandelete = $user->hasRight('prelevement', 'bons', 'delete');
 }
 
 
@@ -147,7 +149,7 @@ if (empty($reshook)) {
 		$action = '';
 	}
 
-	if ($action == "delete" && $usercancreate) {
+	if ($action == "delete" && $usercandelete) {
 		if ($object->id > 0) {
 			$result = $object->demande_prelevement_delete($user, GETPOSTINT('did'));
 			if ($result == 0) {
@@ -837,9 +839,13 @@ if ($object->id > 0) {
 					$selectedRib = $companyBankAccount->id;
 				}
 			}
-			$selectedRib = $form->selectRib($selectedRib, 'accountcustomerid', '(fk_soc:=:'.$object->socid.")", $langs->trans("CustomerIBAN"), '', 1, 'maxwidth500 maxwidth250onsmartphone');
+			// otherwise we preselect the default rib of the thirdparty
 			$defaultRibId = $object->thirdparty->getDefaultRib();
-			if ($defaultRibId) {
+			if (empty($selectedRib) && $defaultRibId > 0) {
+				$selectedRib = (int) $defaultRibId;
+			}
+			$selectedRib = $form->selectRib($selectedRib, 'accountcustomerid', '(fk_soc:=:'.$object->socid.")", $langs->trans("CustomerIBAN"), '', 1, 'maxwidth500 maxwidth250onsmartphone');
+			if ($defaultRibId > 0) {
 				$companyBankAccount = new CompanyBankAccount($db);
 				$res = $companyBankAccount->fetch($defaultRibId);
 				if ($res > 0 && !$companyBankAccount->verif()) {
@@ -1001,9 +1007,11 @@ if ($object->id > 0) {
 			// Action column
 			if ($conf->main_checkbox_left_column) {
 				print '<td class="center">';
-				print '<a href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete&token='.newToken().'&did='.$obj->rowid.'&type='.urlencode($type).'">';
-				print img_delete();
-				print '</a>';
+				if ($usercandelete) {
+					print '<a href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete&token='.newToken().'&did='.$obj->rowid.'&type='.urlencode($type).'">';
+					print img_delete();
+					print '</a>';
+				}
 				print '</td>';
 			}
 
@@ -1077,9 +1085,12 @@ if ($object->id > 0) {
 			// Action column
 			if (!$conf->main_checkbox_left_column) {
 				print '<td class="center">';
-				print '<a href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete&token='.newToken().'&did='.$obj->rowid.'&type='.urlencode($type).'">';
-				print img_delete();
-				print '</a></td>';
+				if ($usercandelete) {
+					print '<a href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete&token='.newToken().'&did='.$obj->rowid.'&type='.urlencode($type).'">';
+					print img_delete();
+					print '</a>';
+				}
+				print '</td>';
 			}
 
 			print "</tr>\n";

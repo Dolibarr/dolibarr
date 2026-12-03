@@ -3,7 +3,7 @@
  * Copyright (C) 2016   	Laurent Destailleur     <eldy@users.sourceforge.net>
  * Copyright (C) 2020-2025  Frédéric France			<frederic.france@free.fr>
  * Copyright (C) 2025-2026	MDW						<mdeweerd@users.noreply.github.com>
- * Copyright (C) 2025		William Mead			<william@m34d.com>
+ * Copyright (C) 2025-2026	William Mead			<william@m34d.com>
  * Copyright (C) 2025-2026  Charlene Benke			<charlene@patas-monkey.com>
  *
  * This program is free software; you can redistribute it and/or modify
@@ -41,6 +41,8 @@ class Holidays extends DolibarrApi
 	 */
 	public static $FIELDS = array(
 		'fk_user',
+		'fk_type',
+		'fk_validator',
 		'date_debut',
 		'date_fin',
 	);
@@ -95,16 +97,34 @@ class Holidays extends DolibarrApi
 	 */
 	public function get($id)
 	{
-		if (!DolibarrApiAccess::$user->hasRight('holiday', 'read')) {
+		if (!DolibarrApiAccess::$user->hasRight('holiday', 'read') && !DolibarrApiAccess::$user->hasRight('holiday', 'readall') && !DolibarrApiAccess::$user->hasRight('holiday', 'approve')) {
 			throw new RestException(403);
 		}
 
 		$result = $this->holiday->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Leave not found');
 		}
 
 		if (!DolibarrApi::_checkAccessToResource('holiday', $this->holiday)) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
+		// Check the user can read this leave request (same rule as holiday/card.php)
+		$canread = 0;
+		if (DolibarrApiAccess::$user->hasRight('holiday', 'readall')) {
+			$canread = 1;
+		}
+		if (DolibarrApiAccess::$user->hasRight('holiday', 'read') && in_array($this->holiday->fk_user, DolibarrApiAccess::$user->getAllChildIds(1))) {
+			$canread = 1;
+		}
+		if (DolibarrApiAccess::$user->hasRight('holiday', 'approve') && $this->holiday->fk_validator == DolibarrApiAccess::$user->id && !getDolGlobalString('HOLIDAY_CAN_APPROVE_ONLY_THE_SUBORDINATES')) {
+			$canread = 1;
+		}
+		if (!$canread) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
@@ -118,6 +138,7 @@ class Holidays extends DolibarrApi
 	 * Get a list of Leaves
 	 *
 	 * @since	23.0.0	Initial implementation
+	 * @since	25.0.0	Parameter count
 	 *
 	 * @param	string		$sortfield			Sort field
 	 * @param	string		$sortorder			Sort order
@@ -127,11 +148,12 @@ class Holidays extends DolibarrApi
 	 * @param	string		$sqlfilters 		Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
 	 * @param	string		$properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param	bool		$pagination_data	If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
+	 * @param	int			$count				Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return	array<string,mixed>				Array of order objects
 	 *
 	 * @throws RestException
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $user_ids = '', $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $user_ids = '', $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		if (!DolibarrApiAccess::$user->hasRight('holiday', 'read') && !DolibarrApiAccess::$user->hasRight('holiday', 'readall')) {
 			throw new RestException(403);
@@ -185,6 +207,11 @@ class Holidays extends DolibarrApi
 		//this query will return total orders with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
 
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
+
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
 			if ($page < 0) {
@@ -204,7 +231,7 @@ class Holidays extends DolibarrApi
 			while ($i < $min) {
 				$obj = $this->db->fetch_object($result);
 				$holiday_static = new Holiday($this->db);
-				if ($holiday_static->fetch($obj->rowid)) {
+				if ($holiday_static->fetch($obj->rowid) > 0) {
 					$obj_ret[] = $this->_filterObjectProperties($this->_cleanObjectDatas($holiday_static), $properties);
 				}
 				$i++;
@@ -243,7 +270,9 @@ class Holidays extends DolibarrApi
 	 * @phpstan-param ?array<string,string> $request_data
 	 * @return	int						ID of Leave
 	 *
-	 * @throws RestException
+	 * @throws	RestException	400		Missing or invalid field, period overlapping another leave or with no working day, approver who can't approve leaves
+	 * @throws	RestException	403		Not allowed
+	 * @throws	RestException	500		System error
 	 */
 	public function post($request_data = null)
 	{
@@ -268,9 +297,79 @@ class Holidays extends DolibarrApi
 			if (in_array($field, self::$FIELDS_FORBIDDEN_FOR_API) && $field !== 'fk_validator') {
 				throw new RestException(400, "Field '".$field."' is not allowed in create endpoint. Use dedicated routes (validate, approve, refuse, cancel, reopen) to change the workflow status.");
 			}
+			if ($field === 'ref') {
+				// create() would keep it instead of the provisional ref, and validate() only numbers a provisional ref
+				throw new RestException(400, "Field 'ref' is not allowed in create endpoint. The ref is set when the leave is validated.");
+			}
 
 			$this->holiday->$field = $this->_checkValForAPI($field, $value, $this->holiday);
 		}
+
+		// Same checks as the creation of a leave in holiday/card.php
+		$halfdays = array('' => 0, '0' => 0, '-1' => -1, '1' => 1, '2' => 2);	// '' when not provided
+		$halfdayvalue = (string) $this->holiday->halfday;
+		if (!array_key_exists($halfdayvalue, $halfdays)) {
+			throw new RestException(400, "Field 'halfday' must be 0 (full days), -1 (start afternoon, end afternoon), 1 (start morning, end morning) or 2 (start afternoon, end morning)");
+		}
+		$halfday = $halfdays[$halfdayvalue];
+		$this->holiday->halfday = $halfday;
+
+		if ((int) $this->holiday->fk_type <= 0) {
+			throw new RestException(400, "Field 'fk_type' must be the id of a leave type");
+		}
+
+		foreach (array('date_debut', 'date_fin') as $field) {
+			if (!is_numeric($this->holiday->$field)) {
+				throw new RestException(400, "Field '".$field."' must be a timestamp");
+			}
+		}
+		// The leave stores days only. Use the day that will be stored, at 00:00 in the server timezone as fetch() and
+		// holiday/card.php do, and at 00:00 GMT for num_open_day(), which needs a range of a whole number of days.
+		$daystart = dol_print_date((int) $this->holiday->date_debut, '%Y-%m-%d', 'tzserver');
+		$dayend = dol_print_date((int) $this->holiday->date_fin, '%Y-%m-%d', 'tzserver');
+		$date_debut = (int) $this->db->jdate($daystart);
+		$date_fin = (int) $this->db->jdate($dayend);
+		$date_debut_gmt = (int) $this->db->jdate($daystart, 1);
+		$date_fin_gmt = (int) $this->db->jdate($dayend, 1);
+		$this->holiday->date_debut = $date_debut;
+		$this->holiday->date_fin = $date_fin;
+		$this->holiday->date_debut_gmt = $date_debut_gmt;
+		$this->holiday->date_fin_gmt = $date_fin_gmt;
+
+		if ($date_debut > $date_fin) {
+			throw new RestException(400, 'The end date of the leave is before its start date');
+		}
+
+		$employee = new User($this->db);
+		$result = ((int) $this->holiday->fk_user > 0 ? $employee->fetch((int) $this->holiday->fk_user) : 0);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving user: '.$employee->errorsToString());
+		}
+		if (!$result) {
+			throw new RestException(400, "User of field 'fk_user' not found");
+		}
+
+		$tmpholiday = new Holiday($this->db);
+		if (!$tmpholiday->verifDateHolidayCP($employee->id, $date_debut, $date_fin, $halfday)) {
+			throw new RestException(400, 'The user already has a leave in this period');
+		}
+
+		$nbopenedday = num_open_day($date_debut_gmt, $date_fin_gmt, 0, 1, $halfday, $employee->country_id, $employee->id);
+		if (!is_numeric($nbopenedday)) {
+			throw new RestException(500, 'Error when counting the working days of the leave: '.$nbopenedday);
+		}
+		if ($nbopenedday < 0.5) {
+			throw new RestException(400, 'The leave has no working day');
+		}
+
+		$approvers = $this->holiday->fetch_users_approver_holiday();
+		if (!is_array($approvers)) {
+			throw new RestException(500, 'Error when retrieving the users who can approve a leave: '.$this->holiday->error);
+		}
+		if (!in_array((int) $this->holiday->fk_validator, array_map('intval', $approvers), true)) {
+			throw new RestException(400, "User of field 'fk_validator' can't approve leaves");
+		}
+
 		/*if (isset($request_data["lines"])) {
 		  $lines = array();
 		  foreach ($request_data["lines"] as $line) {
@@ -310,6 +409,9 @@ class Holidays extends DolibarrApi
 		}
 
 		$result = $this->holiday->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Leave not found');
 		}
@@ -379,6 +481,9 @@ class Holidays extends DolibarrApi
 		}
 
 		$result = $this->holiday->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Leave not found');
 		}
@@ -429,6 +534,9 @@ class Holidays extends DolibarrApi
 			throw new RestException(403, "Insufficiant rights");
 		}
 		$result = $this->holiday->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Leave not found');
 		}
@@ -483,6 +591,9 @@ class Holidays extends DolibarrApi
 			throw new RestException(403, "Insufficiant rights");
 		}
 		$result = $this->holiday->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Leave not found');
 		}
@@ -565,6 +676,9 @@ class Holidays extends DolibarrApi
 		}
 
 		$result = $this->holiday->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Leave not found');
 		}
@@ -669,6 +783,9 @@ class Holidays extends DolibarrApi
 		}
 
 		$result = $this->holiday->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Leave not found');
 		}
@@ -729,12 +846,21 @@ class Holidays extends DolibarrApi
 		}
 
 		$result = $this->holiday->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Leave not found');
 		}
 
 		if (!DolibarrApi::_checkAccessToResource('holiday', $this->holiday)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
+		// Only a user allowed to edit the leave of its owner can reopen it (same rule as confirm_draft in holiday/card.php)
+		if (!DolibarrApiAccess::$user->hasRight('holiday', 'writeall')
+			&& !in_array((int) $this->holiday->fk_user, DolibarrApiAccess::$user->getAllChildIds(1))) {
+			throw new RestException(403, 'UserNotInHierachy');
 		}
 
 		// Check if the holiday is actually canceled
@@ -744,7 +870,7 @@ class Holidays extends DolibarrApi
 		$this->holiday->status = Holiday::STATUS_VALIDATED;
 		$result = $this->holiday->validate(DolibarrApiAccess::$user, $notrigger);
 		if ($result < 0) {
-			throw new RestException(500, 'Error when canceling holiday: '.$this->holiday->errorsToString());
+			throw new RestException(500, 'Error when reopening holiday: '.$this->holiday->errorsToString());
 		}
 
 		return $this->_cleanObjectDatas($this->holiday);

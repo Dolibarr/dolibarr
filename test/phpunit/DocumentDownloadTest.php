@@ -31,10 +31,13 @@ class DocumentDownloadTest extends \PHPUnit\Framework\TestCase
 		// Exercise the native document-object resolver with only its user/object services doubled.
 		$security = file_get_contents(__DIR__.'/../../htdocs/core/lib/security.lib.php');
 		$this->assertSame(1, preg_match('/^function checkUserAccessToDocumentObject\([\s\S]*?^\}/m', $security, $matches));
-		file_put_contents($this->directory.'/documentaccess.php', '<?php namespace DolibarrTests\\DocumentDownloadFixture; '.$matches[0]);
+		$documentaccess = $matches[0];
+		$this->assertSame(1, preg_match('/^function fetchObjectOfDocument\([\s\S]*?^\}/m', $security, $matches));
+		file_put_contents($this->directory.'/documentaccess.php', '<?php namespace DolibarrTests\\DocumentDownloadFixture; '.$documentaccess.$matches[0]);
 		foreach (array('main.inc.php', 'core/lib/files.lib.php', 'core/lib/images.lib.php') as $file) {
 			file_put_contents($this->directory.'/htdocs/'.$file, '<?php');
 		}
+		file_put_contents($this->directory.'/htdocs/main.inc.php', '<?php if ($needlogin && !$user->id) { \\DolibarrTests\\DocumentDownloadFixture\\accessforbidden(); }');
 		file_put_contents($this->directory.'/documents/A/report.pdf', 'First document');
 		file_put_contents($this->directory.'/documents/B/report.pdf', 'Second document');
 	}
@@ -208,6 +211,41 @@ class DocumentDownloadTest extends \PHPUnit\Framework\TestCase
 		$this->assertFalse($state['nologin']);
 		$this->assertFalse($state['nocsrfcheck']);
 		$this->assertSame(403, $state['status']);
+	}
+
+	/** @return void */
+	public function testEmptyPublicHashKeepsAuthenticationRequired()
+	{
+		foreach (array('', '!!!') as $hash) {
+			$state = $this->runDownload(array('selection' => null, 'post' => array(), 'get' => array('hashp' => $hash), 'anonymous' => true));
+			$this->assertFalse($state['nologin']);
+			$this->assertFalse($state['nocsrfcheck']);
+			$this->assertSame(403, $state['status']);
+		}
+	}
+
+	/** @return void */
+	public function testPathsAreNormalizedBeforeObjectAccessForSingleAndBatch()
+	{
+		foreach (array('A/./report.pdf', 'A//report.pdf') as $file) {
+			foreach (array(false, true) as $batch) {
+				$state = $this->runDownload(array(
+					'selection' => $batch ? array(array('modulepart' => 'propal', 'file' => $file, 'entity' => 2)) : null,
+					'post' => array('action' => $batch ? 'downloadselected' : '', 'modulepart' => 'propal', 'file' => $file),
+				));
+				$this->assertSame(200, $state['status']);
+				$this->assertSame('A', $state['secureref']);
+				$this->assertSame('A', $state['objectchecks'][0]['ref']);
+				$this->assertSame('A/report.pdf', $state['hooks'][0]['original_file']);
+				$state = $this->runDownload(array(
+					'selection' => $batch ? array(array('modulepart' => 'propal', 'file' => $file, 'entity' => 2)) : null,
+					'post' => array('action' => $batch ? 'downloadselected' : '', 'modulepart' => 'propal', 'file' => $file),
+					'denyref' => 'A',
+				));
+				$this->assertSame(403, $state['status']);
+				$this->assertSame(array(), $state['hooks']);
+			}
+		}
 	}
 
 	/** @return void */

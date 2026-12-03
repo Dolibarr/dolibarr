@@ -90,7 +90,7 @@ class NumberingModulesTest extends CommonClassTest
 		print __METHOD__." result3=".$result."\n";
 		$this->assertEquals(1, $result3, 'Test that the validation of an invoice with the forced ref '.$newref.' is ok: '.$localobject->error);	// counter must start to 1
 
-		if (constant("CERTIF_LNE")) {
+		if (defined("CERTIF_LNE") && constant("CERTIF_LNE")) {
 			// If we are a not qualified certified version, we can add this use case test.
 
 			// Force enable of BlockedLog (required to allow this use case)

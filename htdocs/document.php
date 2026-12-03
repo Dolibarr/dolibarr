@@ -59,7 +59,7 @@ $isbatchdownloadrequest = (isset($_POST['action']) && is_string($_POST['action']
 // Note that only directory logo is free to access without login.
 $needlogin = 1;
 // For direct external download link, we don't need to load/check we are into a login session
-if (!$isbatchdownloadrequest && isset($_GET["hashp"]) && !defined("NOLOGIN")) {
+if (!$isbatchdownloadrequest && isset($_GET["hashp"]) && preg_replace('/[^a-zA-Z0-9]/', '', $_GET["hashp"]) !== '' && !defined("NOLOGIN")) {
 	$needlogin = 0;
 }
 // Some value of modulepart can be used to get resources that are public so no login are required.
@@ -194,6 +194,15 @@ function dol_document_resolve_secure_file($modulepart, $original_file, $entity, 
 
 	// The single-file and ZIP download paths must share the same sanitizing, entity and permission checks.
 	$original_file = dol_sanitizePathName($original_file);
+
+	// Normalize path segments before deriving the object reference, as in the native document resolver.
+	$pathsegments = explode('/', $original_file);
+	foreach ($pathsegments as $key => $pathsegment) {
+		if ($pathsegment === '.' || $pathsegment === '..' || $pathsegment === '') {
+			unset($pathsegments[$key]);
+		}
+	}
+	$original_file = implode('/', $pathsegments);
 
 	if (in_array($modulepart, array('facture_paiement', 'unpaid')) && !$fuser->hasRight('societe', 'client', 'voir')) {
 		$original_file = 'private/'.$fuser->id.'/'.$original_file;

@@ -87,8 +87,10 @@ if (isset($_GET["modulepart"])) {
 		$needlogin = 0;
 	}
 }
-// For direct external download link (when files was shared for download using a hash link), we don't need to load/check we are into a login session
-if (isset($_GET["hashp"])) {
+// For direct external download link (when files was shared for download using a hash link), we don't need to load/check we are into a login session.
+// The parameter is sanitized later with GETPOST('hashp', 'aZ09'), so we check here that the value is not
+// empty once sanitized: a value cleaned to '' must not allow to continue with an anonymous user.
+if (isset($_GET["hashp"]) && preg_replace('/[^a-zA-Z0-9]/', '', $_GET["hashp"]) !== '') {
 	$needlogin = 0;
 }
 // If nologin required
@@ -198,18 +200,6 @@ if ($modulepart == 'fckeditor') {
 /*
  * View
  */
-
-$cachestring = GETPOST("cache", 'aZ09');	// May be 1, or an int, or a hash
-if ($cachestring) {
-	// Important: The following code is to avoid a page request by the browser and PHP CPU at each Dolibarr page access.
-	// We are here when param cache=xxx to force a cache policy:
-	//  xxx=1 means cache of 3600s
-	//  xxx=abcdef or 123456789 means a cache of 1 week (the key will be modified to get break cache use)
-	$delaycache = ((is_numeric($cachestring) && (int) $cachestring > 1 && (int) $cachestring < 999999) ? $cachestring : '3600');
-	header('Cache-Control: max-age='.$delaycache.', public, must-revalidate');
-	header('Pragma: cache'); // This is to avoid to have Pragma: no-cache set by proxy or web server
-	header('Expires: '.gmdate('D, d M Y H:i:s', time() + (int) $delaycache).' GMT');	// This is to avoid to have Expires set by proxy or web server
-}
 
 // If we have a hash public (hashp), we guess the original_file.
 if (!empty($hashp) && $hashp != 'shared') {
@@ -366,6 +356,19 @@ if (preg_match('/\.\./', $fullpath_original_file) || preg_match('/[<>|]/', $full
 }
 
 
+// Cache only responses that have passed the access and path checks.
+$cachestring = GETPOST("cache", 'aZ09');	// May be 1, or an int, or a hash
+if ($cachestring) {
+	// Important: The following code is to avoid a page request by the browser and PHP CPU at each Dolibarr page access.
+	// We are here when param cache=xxx to force a cache policy:
+	//  xxx=1 means cache of 3600s
+	//  xxx=abcdef or 123456789 means a cache of 1 week (the key will be modified to get break cache use)
+	$delaycache = ((is_numeric($cachestring) && (int) $cachestring > 1 && (int) $cachestring < 999999) ? $cachestring : '3600');
+	header('Cache-Control: max-age='.$delaycache.', public, must-revalidate');
+	header('Pragma: cache'); // This is to avoid to have Pragma: no-cache set by proxy or web server
+	header('Expires: '.gmdate('D, d M Y H:i:s', time() + (int) $delaycache).' GMT');	// This is to avoid to have Expires set by proxy or web server
+}
+
 if ($modulepart == 'barcode') {
 	$generator = GETPOST("generator", "aZ09");
 	$encoding = GETPOST("encoding", "aZ09");
@@ -471,6 +474,7 @@ if ($modulepart == 'barcode') {
 	if (!dol_is_file($fullpath_original_file) && !GETPOSTINT("noalt", 1)) {
 		// This test is to replace error images with a nice "notfound image" when image is not available (for example when thumbs not yet generated).
 		$fullpath_original_file = DOL_DOCUMENT_ROOT.'/public/theme/common/nophoto.png';
+		$type = 'image/png';	// The replacement image is a PNG, so we must not keep the mime type of the requested file (svg, ...)
 		/*$error='Error: File '.$_GET["file"].' does not exists or filesystems permissions are not allowed';
 		print $error;
 		exit;*/

@@ -301,6 +301,7 @@ function fetchObjectByElement($id, $modulepart, $ref = '')
 		return false;
 	}
 	$object = $modulepart === 'facture' ? new Facture() : new stdClass();
+	$object->table_element = $modulepart;
 	$object->id = $id ?: 1;
 	$object->ref = $ref;
 	return $object;

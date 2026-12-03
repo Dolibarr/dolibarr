@@ -536,20 +536,13 @@ if (!GETPOST('action', 'aZ09') || preg_match('/upgrade/i', GETPOST('action', 'aZ
 			$afterversionarray = explode('.', '5.0.9');
 			$beforeversionarray = explode('.', '6.0.9');
 			if (versioncompare($versiontoarray, $afterversionarray) >= 0 && versioncompare($versiontoarray, $beforeversionarray) <= 0) {
-				if (isModEnabled('multicompany')) {
-					global $multicompany_transverse_mode;
+				dol_syslog("Run migrate_... versionto is between ".json_encode($afterversionarray)." and ".json_encode($beforeversionarray));
 
-					// Only if the transverse mode is not used
-					if (empty($multicompany_transverse_mode)) {
-						dol_syslog("Run migrate_... versionto is between ".json_encode($afterversionarray)." and ".json_encode($beforeversionarray));
+				// Migrate to add entity value into llx_user_rights
+				migrate_user_rights_entity($db, $langs, $conf);
 
-						// Migrate to add entity value into llx_user_rights
-						migrate_user_rights_entity($db, $langs, $conf);
-
-						// Migrate to add entity value into llx_usergroup_rights
-						migrate_usergroup_rights_entity($db, $langs, $conf);
-					}
-				}
+				// Migrate to add entity value into llx_usergroup_rights
+				migrate_usergroup_rights_entity($db, $langs, $conf);
 			}
 
 			// Scripts for 7.0
@@ -688,7 +681,7 @@ if (!GETPOST('action', 'aZ09') || preg_match('/upgrade/i', GETPOST('action', 'aZ
 
 				migrate_rename_directories($db, $langs, $conf, '/banque', '/bank');
 
-				migrate_blockedlog_add_end_file();
+				//migrate_blockedlog_add_end_file();	// Disabled: the protection of the end of chain is not required for module blockedlog
 			}
 		}
 
@@ -701,6 +694,7 @@ if (!GETPOST('action', 'aZ09') || preg_match('/upgrade/i', GETPOST('action', 'aZ
 				'MAIN_MODULE_ACCOUNTING' => 'newboxdefonly',
 				'MAIN_MODULE_AGENDA' => 'newboxdefonly',
 				'MAIN_MODULE_BOM' => 'menuonly',
+				'MAIN_MODULE_BOOKCAL' => 'menuonly',
 				'MAIN_MODULE_BANQUE' => 'menuonly',
 				'MAIN_MODULE_BARCODE' => 'newboxdefonly',
 				'MAIN_MODULE_CRON' => 'newboxdefonly',
@@ -714,6 +708,7 @@ if (!GETPOST('action', 'aZ09') || preg_match('/upgrade/i', GETPOST('action', 'aZ
 				'MAIN_MODULE_FOURNISSEUR' => 'newboxdefonly',
 				'MAIN_MODULE_FICHEINTER' => 'newboxdefonly',
 				'MAIN_MODULE_HOLIDAY' => 'newboxdefonly',
+				'MAIN_MODULE_KNOWLEDGEMANAGEMENT' => 'newboxdefonly',
 				'MAIN_MODULE_LOAN' => 'newboxdefonly',
 				'MAIN_MODULE_MARGIN' => 'menuonly',
 				'MAIN_MODULE_MRP' => 'menuonly',
@@ -721,6 +716,7 @@ if (!GETPOST('action', 'aZ09') || preg_match('/upgrade/i', GETPOST('action', 'aZ
 				'MAIN_MODULE_PARTNERSHIP' => 'newboxdefonly',
 				'MAIN_MODULE_PRINTING' => 'newboxdefonly',
 				'MAIN_MODULE_PRODUIT' => 'newboxdefonly',
+				'MAIN_MODULE_QUICKMEMO' => 'menuonly',
 				'MAIN_MODULE_RECRUITMENT' => 'menuonly',
 				'MAIN_MODULE_RESOURCE' => 'noboxes',
 				'MAIN_MODULE_SALARIES' => 'newboxdefonly',
@@ -734,6 +730,7 @@ if (!GETPOST('action', 'aZ09') || preg_match('/upgrade/i', GETPOST('action', 'aZ
 				'MAIN_MODULE_USER' => 'newboxdefonly', //This one must be always done and only into last targeted version)
 				'MAIN_MODULE_VARIANTS' => 'newboxdefonly',
 				'MAIN_MODULE_WEBSITE' => 'newboxdefonly',
+				'MAIN_MODULE_WORKSTATION' => 'newboxdefonly',
 			);
 
 			$result = migrate_reload_modules($db, $langs, $conf, $listofmodule);
@@ -3089,7 +3086,9 @@ function migrate_element_time($db, $langs, $conf)
 				if ($obj->element_duration > 0) {
 					// convert to second
 					// only for int time and float time ex: 1.75 for 1h45
-					list($hour, $min) = explode('.', $obj->element_duration);
+					$tmparray = explode('.', $obj->element_duration);
+					$hour = $tmparray[0];
+					$min = $tmparray[1];
 					$hour = (int) $hour * 60 * 60;
 					$min = (int) ((float) ('.'.$min)) * 3600;
 					$newtime = $hour + $min;
@@ -4233,7 +4232,7 @@ function migrate_user_rights_entity($db, $langs, $conf)
 
 				$sqlUpdate = "UPDATE ".MAIN_DB_PREFIX."user_rights SET";
 				$sqlUpdate .= " entity = ".((int) $obj->entity);
-				$sqlUpdate .= " WHERE fk_user = ".((int) $obj->rowid);
+				$sqlUpdate .= " WHERE fk_user = ".((int) $obj->rowid)." AND entity IS NULL";
 
 				$result = $db->query($sqlUpdate);
 				if (!$result) {
@@ -4298,7 +4297,7 @@ function migrate_usergroup_rights_entity($db, $langs, $conf)
 
 				$sqlUpdate = "UPDATE ".MAIN_DB_PREFIX."usergroup_rights SET";
 				$sqlUpdate .= " entity = ".((int) $obj->entity);
-				$sqlUpdate .= " WHERE fk_usergroup = ".((int) $obj->rowid);
+				$sqlUpdate .= " WHERE fk_usergroup = ".((int) $obj->rowid)." AND entity IS NULL";
 
 				$result = $db->query($sqlUpdate);
 				if (!$result) {
@@ -4415,6 +4414,7 @@ function migrate_delete_old_files($db, $langs, $conf)
 		'/core/modules/syslog/mod_syslog_firephp.php',
 		'/core/modules/syslog/logHandlerInterface.php',
 		'/core/boxes/box_members.php',
+		'/core/boxes/box_last_modified_knowledgerecord.php',	// merged into box_last_knowledgerecord.php in v25
 
 		'/includes/restler/framework/Luracast/Restler/Data/Object.php',
 		'/includes/nusoap/lib/class.*',
@@ -4425,6 +4425,7 @@ function migrate_delete_old_files($db, $langs, $conf)
 		'/asterisk/cidlookup.php',
 		'/categories/class/api_category.class.php',
 		'/categories/class/api_deprecated_category.class.php',
+		'/comm/prospect/index.php',
 		'/compta/facture/class/api_invoice.class.php',
 		'/commande/class/api_commande.class.php',
 		'/partnership/class/api_partnership.class.php',
@@ -4544,6 +4545,8 @@ function migrate_reload_modules($db, $langs, $conf, $listofmodule = array(), $fo
 		'MAIN_MODULE_API' => array('class' => 'modApi'),
 		'MAIN_MODULE_BARCODE' => array('class' => 'modBarcode', 'remove' => 1),
 		'MAIN_MODULE_BLOCKEDLOG' => array('class' => 'modBlockedLog', 'deleteinsertmenus' => 1),
+		'MAIN_MODULE_BOOKCAL' => array('class' => 'modBookCal', 'deleteinsertmenus' => 1),
+		'MAIN_MODULE_QUICKMEMO' => array('class' => 'modQuickMemo', 'deleteinsertmenus' => 1),
 		'MAIN_MODULE_CRON' => array('class' => 'modCron', 'remove' => 1),
 		'MAIN_MODULE_SOCIETE' => array('class' => 'modSociete', 'remove' => 1),
 		'MAIN_MODULE_PRODUIT' => array('class' => 'modProduct'),
@@ -4969,7 +4972,8 @@ function migrate_holiday_path()
 			if ($entity > 1) {
 				$dir = DOL_DATA_ROOT.'/'.$entity.'/holiday';
 			} else {
-				$dir = $conf->holiday->multidir_output[$entity]; // $conf->user->multidir_output[] for each entity is construct by the multicompany module
+				// $conf->holiday is not set when the Leave module is disabled: its files, if any, are still in the default directory
+				$dir = empty($conf->holiday->multidir_output[$entity]) ? DOL_DATA_ROOT.'/holiday' : $conf->holiday->multidir_output[$entity];
 			}
 
 			if ($dir) {
