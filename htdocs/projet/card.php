@@ -410,7 +410,7 @@ if (empty($reshook)) {
 
 		// Check if we must change status of project
 		if (GETPOST('closeproject')) {
-			$resclose = $object->setClose($user, (int) $object->opp_status);
+			$resclose = $object->setClose($user);
 			if ($resclose < 0) {
 				$error++;
 				setEventMessages($langs->trans("FailedToCloseProject").':'.$object->error, $object->errors, 'errors');
@@ -538,8 +538,7 @@ if (empty($reshook)) {
 	if ($action == 'confirm_close' && $confirm == 'yes' && $permissiontoadd) {
 		$result = $object->setClose($user, GETPOSTINT('opp_status'));
 		if ($result < 0) {
-			$langs->load("errors");
-			setEventMessages($langs->trans($object->error), $object->errors, 'errors');
+			setEventMessages($object->error, $object->errors, 'errors');
 		}
 	}
 
@@ -1046,8 +1045,7 @@ if ($action == 'create' && $user->hasRight('projet', 'creer')) {
 	if ($action == 'close') {
 		$text = $langs->trans("ConfirmCloseAProject");
 		$formquestion = array();
-		// An opportunity must be marked WON or LOST on close: only offer those two statuses, with no
-		// preselection so the user makes an explicit choice (the server also enforces this in setClose()).
+		// Empty choice keeps the current opportunity status.
 		if (getDolGlobalString('PROJECT_USE_OPPORTUNITIES') && !empty($object->usage_opportunity)) {
 			$formquestion[] = array(
 				'type' => 'other',
@@ -1742,7 +1740,6 @@ if ($action == 'create' && $user->hasRight('projet', 'creer')) {
 			// Close
 			if ($object->status == Project::STATUS_VALIDATED && $user->hasRight('projet', 'creer')) {
 				if ($userWrite > 0) {
-					// Opportunities go through the close dialog to pick the final WON/LOST status; plain projects close directly.
 					if (getDolGlobalString('PROJECT_USE_OPPORTUNITIES') && !empty($object->usage_opportunity)) {
 						print dolGetButtonAction('', $langs->trans('Close'), 'default', $_SERVER["PHP_SELF"].'?action=close&token='.newToken().'&id='.$object->id, '');
 					} else {

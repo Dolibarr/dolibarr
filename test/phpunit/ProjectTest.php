@@ -149,10 +149,7 @@ class ProjectTest extends CommonClassTest
 		$langs = $this->savlangs;
 		$db = $this->savdb;
 
-		// The specimen is an opportunity (usage_opportunity=1): since issue #23821 an opportunity
-		// can only be closed once its status is WON or LOST, so close it as WON.
-		$idoppstatuswon = (int) dol_getIdFromCode($db, 'WON', 'c_lead_status', 'code', 'rowid');
-		$result = $localobject->setClose($user, $idoppstatuswon);
+		$result = $localobject->setClose($user);
 
 		print __METHOD__." id=".$localobject->id." result=".$result."\n";
 		$this->assertLessThan($result, 0);
@@ -464,16 +461,16 @@ class ProjectTest extends CommonClassTest
 	}
 
 	/**
-	 * Resolve WON/LOST rowids, creating them if the test dictionary lacks them.
+	 * Resolve lead status rowids, creating them if the test dictionary lacks them.
 	 *
-	 * @return array{won:int,lost:int}	Resolved rowids keyed by lowercased code
+	 * @return array{won:int,lost:int,prosp:int}	Resolved rowids keyed by lowercased code
 	 */
-	private function ensureWonLost()
+	private function ensureLeadStatuses()
 	{
 		global $db;
 
 		$ids = array();
-		foreach (array('WON' => 100, 'LOST' => 0) as $code => $percent) {
+		foreach (array('WON' => 100, 'LOST' => 0, 'PROSP' => 0) as $code => $percent) {
 			$id = (int) dol_getIdFromCode($db, $code, 'c_lead_status', 'code', 'rowid');
 			if ($id <= 0) {
 				$sql = "INSERT INTO ".$db->prefix()."c_lead_status(code, label, percent, active)";
@@ -490,7 +487,7 @@ class ProjectTest extends CommonClassTest
 	/**
 	 * Create a validated opportunity project and return the loaded object.
 	 *
-	 * @param  int|null $opp	fk_opp_status value (null = open opportunity)
+	 * @param  int|null $opp	fk_opp_status value (null = no status)
 	 * @return Project			Validated opportunity project
 	 */
 	private function makeValidatedOpportunity($opp)
@@ -512,55 +509,59 @@ class ProjectTest extends CommonClassTest
 	}
 
 	/**
-	 * @return void
-	 */
-	public function testSetCloseRejectsOpenOpportunity()
-	{
-		global $conf;
-
-		$this->ensureWonLost();
-		$conf->global->PROJECT_USE_OPPORTUNITIES = 1;
-
-		$p = $this->makeValidatedOpportunity(null);
-		$res = $p->setClose($GLOBALS['user']);	// no WON/LOST -> refused
-
-		$this->assertSame(-1, $res);
-		$this->assertStringContainsString('ErrorCloseRequiresWonLost', $p->error);
-	}
-
-	/**
-	 * @return void
-	 */
-	public function testSetCloseAcceptsWon()
-	{
-		global $conf;
-
-		$ids = $this->ensureWonLost();
-		$conf->global->PROJECT_USE_OPPORTUNITIES = 1;
-
-		$p = $this->makeValidatedOpportunity(null);
-		$res = $p->setClose($GLOBALS['user'], $ids['won']);	// WON provided -> accepted
-
-		$this->assertSame(1, $res);
-	}
-
-	/**
-	 * Regression: an opportunity already marked Won/Lost must close even when no explicit
-	 * status is passed. fetch() loads the fk_opp_status column into the opp_status property,
-	 * so setClose() must read opp_status (not the unpopulated fk_opp_status property).
+	 * Closing without a status keeps the current opportunity status.
 	 *
 	 * @return void
 	 */
-	public function testSetCloseAcceptsAlreadyWonWithoutStatus()
+	public function testSetCloseWithoutStatusKeepsOpportunityStatus()
+	{
+		global $conf, $db;
+
+		$ids = $this->ensureLeadStatuses();
+		$conf->global->PROJECT_USE_OPPORTUNITIES = 1;
+
+		$p = $this->makeValidatedOpportunity($ids['prosp']);
+		$this->assertSame(1, $p->setClose($GLOBALS['user']));
+
+		$reloaded = new Project($db);
+		$reloaded->fetch($p->id);
+		$this->assertEquals(Project::STATUS_CLOSED, $reloaded->status);
+		$this->assertEquals($ids['prosp'], $reloaded->opp_status);
+	}
+
+	/**
+	 * @return void
+	 */
+	public function testSetCloseAsWonSetsStatusAndPercent()
+	{
+		global $conf, $db;
+
+		$ids = $this->ensureLeadStatuses();
+		$conf->global->PROJECT_USE_OPPORTUNITIES = 1;
+
+		$p = $this->makeValidatedOpportunity($ids['prosp']);
+		$this->assertSame(1, $p->setClose($GLOBALS['user'], $ids['won']));
+
+		$reloaded = new Project($db);
+		$reloaded->fetch($p->id);
+		$this->assertEquals($ids['won'], $reloaded->opp_status);
+		$this->assertEquals(100, $reloaded->opp_percent);
+	}
+
+	/**
+	 * Only WON or LOST can be set on close.
+	 *
+	 * @return void
+	 */
+	public function testSetCloseRejectsNonFinalStatus()
 	{
 		global $conf;
 
-		$ids = $this->ensureWonLost();
+		$ids = $this->ensureLeadStatuses();
 		$conf->global->PROJECT_USE_OPPORTUNITIES = 1;
 
-		$p = $this->makeValidatedOpportunity($ids['won']);	// already Won, no explicit status on close
-		$res = $p->setClose($GLOBALS['user']);
-
-		$this->assertSame(1, $res);
+		$p = $this->makeValidatedOpportunity(null);
+		$this->assertSame(-1, $p->setClose($GLOBALS['user'], $ids['prosp']));
+		$this->assertEquals(Project::STATUS_VALIDATED, $p->status);
 	}
 }

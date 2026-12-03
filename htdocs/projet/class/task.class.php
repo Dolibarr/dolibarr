@@ -733,8 +733,7 @@ class Task extends CommonObjectLine
 						1
 					);
 					if ($projectCompleted) {
-						// Opportunities require an explicit WON/LOST status to be closed, so they are not auto-closed
-						// when their tasks are complete (issue #23821): they must be closed manually from the card.
+						// An opportunity is never auto-closed when its tasks are complete (issue #23821).
 						$isopportunity = (getDolGlobalString('PROJECT_USE_OPPORTUNITIES') && !empty($project->usage_opportunity));
 						if (!$isopportunity && $project->setClose($user) <= 0) {
 							$error++;

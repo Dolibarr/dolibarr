@@ -1279,9 +1279,8 @@ class Project extends CommonObject
 	 * 		Close a project
 	 *
 	 * 		@param		User	$user			User that close project
-	 * 		@param		int		$opp_status		Target opportunity status rowid (c_lead_status) to set on close,
-	 * 											0 to keep the current one. When opportunities are used, an opportunity
-	 * 											can only be closed once its status is WON or LOST.
+	 * 		@param		int		$opp_status		Opportunity status rowid (c_lead_status) to set on close, WON or LOST only;
+	 * 											0 keeps the current status
 	 * 		@return		int						Return integer <0 if KO, 0 if already closed, >0 if OK
 	 */
 	public function setClose($user, $opp_status = 0)
@@ -1292,25 +1291,22 @@ class Project extends CommonObject
 
 		if ($this->status != self::STATUS_CLOSED) {
 			$setoppstatussql = '';
-			$targetoppstatus = 0;
+			$targetoppstatus = (int) $opp_status;
 
-			// When opportunities are enabled, an opportunity must be won or lost before being closed.
-			if (getDolGlobalString('PROJECT_USE_OPPORTUNITIES') && !empty($this->usage_opportunity)) {
+			if ($targetoppstatus > 0) {
 				$idoppstatuswon = (int) dol_getIdFromCode($this->db, 'WON', 'c_lead_status', 'code', 'rowid');
 				$idoppstatuslost = (int) dol_getIdFromCode($this->db, 'LOST', 'c_lead_status', 'code', 'rowid');
-				// fetch() stores the fk_opp_status column into the $opp_status property, so read that one
-				// to recognise an opportunity already marked Won/Lost when no explicit status is passed.
-				$targetoppstatus = ($opp_status > 0) ? (int) $opp_status : (int) $this->opp_status;
 
-				if (!in_array($targetoppstatus, array($idoppstatuswon, $idoppstatuslost), true)) {
-					$this->error = 'ErrorCloseRequiresWonLost';
+				if (!getDolGlobalString('PROJECT_USE_OPPORTUNITIES') || empty($this->usage_opportunity)
+					|| !in_array($targetoppstatus, array($idoppstatuswon, $idoppstatuslost), true)) {
+					global $langs;
+					$langs->load("errors");
+					$this->error = $langs->trans('ErrorBadValueForParameter', (string) $targetoppstatus, 'opp_status');
 					dol_syslog(get_class($this)."::setClose ".$this->error, LOG_WARNING);
 					return -1;
 				}
 
-				if ($opp_status > 0) {
-					$setoppstatussql = ", fk_opp_status = ".((int) $targetoppstatus).", opp_percent = ".(($targetoppstatus == $idoppstatuswon) ? 100 : 0);
-				}
+				$setoppstatussql = ", fk_opp_status = ".$targetoppstatus.", opp_percent = ".(($targetoppstatus == $idoppstatuswon) ? 100 : 0);
 			}
 
 			$this->db->begin();
@@ -1336,6 +1332,7 @@ class Project extends CommonObject
 					if ($setoppstatussql !== '') {
 						$this->fk_opp_status = (int) $targetoppstatus;
 						$this->opp_status = (int) $targetoppstatus;
+						$this->opp_percent = ($targetoppstatus == $idoppstatuswon) ? 100 : 0;
 					}
 					$this->db->commit();
 					return 1;
