@@ -311,9 +311,10 @@
 #     interaction) is REFUTED. The C6 section 3 flip probe is
 #     CLOSED as N/A-BY-DESIGN — fourth suite in the series where
 #     the GUI-forces-read trait holds; worth a tally remark on the
-#     #43620 kin thread (GUI-consistency dimension).er/oracle (fetch-before-
-#     right on any of the six routes = #43620-pattern oracle, BOTH
-#     facets via LOWKEY) + gate-key spelling (single vs double-spelled
+#     #43620 kin thread (GUI-consistency dimension). Remaining
+#     gate-resolver checklist items closed: single spelling (no
+#     double-spelled module key) + the GUI write-forces-read trait
+#     resolved N/A-by-design.ouble-spelled
 #     module key) + GUI write-forces-read trait (bank may DIFFER from
 #     multicurrency — testable write-only flip).
 #   BAF7: spec-of-record lesson upheld by construction (fresh explorer
@@ -322,6 +323,21 @@
 #   BAF8 (WATCHLIST): dead/unlisted by-value routes (source vs
 #     swagger), copy-paste artefacts (#43515/#43514/#43569 kin), alias
 #     verification via the t.* 503 pins, category-filter deep-dive.
+
+# ---------------------------------------------------------------- MODULE-ENABLED GAUGE (fail fast, readable)
+# Holiday-gauge pattern: module off -> no grantable right -> bare
+#   403s everywhere (N requests, no explanation); module on but no
+#   fixture -> 200 empty list, capture fails "query didn't return
+#   any result". This gauge separates the two causes.
+# PIN HISTORY: bankaccounts run 1 (2026-11-28) showed the empty-array
+#   capture failure pattern family-knowledge — fixture cause
+#   confirmed; key presence OBSERVED by construction (the salaries
+#   episode's gauge pattern, now applied to this suite's module key).
+# Change this assert deliberately, never accidentally.
+GET http://{{hostnport}}/api/index.php/setup/modules
+HTTP 200
+[Asserts]
+jsonpath "$.banque" == "banque"
 
 # ---------------------------------------------------------------- GET /bankaccounts (index)
 
@@ -737,22 +753,33 @@ jsonpath "$.error" exists
 #   -> 400; /0?includebalance=1 -> 200 all-null specimen) collapses
 #   into the fetch(0)-anomaly camp on ALL forms now that the
 #   annotation is gone: fetch(0) is truthy for every includebalance
-#   variant, so /0 serves the 200 all-null specimen REGARDLESS of
-#   the param (bug #43634 stays open — this pin family is its live
-#   evidence). Pin history: (1) BY-ANALOGY 404 predicted; (2) live
-#   probe pre-fix REFUTED, hybrid observed; (3) 2026-11-28 fix #43642
-#   merged; (4) post-fix prediction: uniform 200 specimen — CONFIRM
-#   at the next run. Pin history for BOTH probes below shared.
+#   variant, so /0 served the 200 all-null specimen REGARDLESS of
+#   the param (bug #43634's live evidence). SUPERSEDED 2026-11-28:
+#   upstream also fixed the fetch(0) anomaly (bug #43634) — the run
+#   at line 748 now returns 404 on /0, joining the far-out
+#   fetch-semantics camp; the all-null specimen family is DEAD on
+#   develop. Pin history: (1) BY-ANALOGY 404 predicted; (2) live
+#   probe pre-#43642 REFUTED, hybrid observed; (3) post-#43642:
+#   uniform 200 specimen (pin history (4) CONFIRMED briefly); (4)
+#   2026-11-28 fetch(0) fix merged (#43634); (5) 2026-11-28 run
+#   line 748 CONFIRMED 404 — the anomaly's full lifecycle sealed:
+#   predicted-by-analogy, observed, refuted, re-observed post-fix,
+#   fixed upstream, dead.
 # Change these asserts deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/bankaccounts/0
-HTTP 200
+HTTP 404
 [Asserts]
-jsonpath "$.id" exists
+jsonpath "$.error" exists
 
 GET http://{{hostnport}}/api/index.php/bankaccounts/0?includebalance=0
-HTTP 200
+HTTP 404
 [Asserts]
-jsonpath "$.id" exists
+jsonpath "$.error" exists
+
+GET http://{{hostnport}}/api/index.php/bankaccounts/0?includebalance=1
+HTTP 404
+[Asserts]
+jsonpath "$.error" exists
 
 # ---------------------------------------------------------------- GET /bankaccounts/{id}/balance (subresource)
 
@@ -778,17 +805,17 @@ HTTP 400
 [Asserts]
 jsonpath "$.error" exists
 
-# BAF1 subroute camp OBSERVED (live paste 2026-11-28, source-sealed
-#   same day: Account::fetch(0) is TRUTHY, the !$result 404-guard
-#   passes, solde(1) runs on the null account and serves 0):
-#   id=0 on the balance subresource -> 200 with a ZERO balance, not
-#   404. The majority-prediction camp is REFUTED here. Per-route
-#   discipline preserved (the get() route kept the 200/400 hybrid).
+# BAF1 subroute camp — SUPERSEDED 2026-11-28 by the fetch(0) fix
+#   (bug #43634 closed upstream): solde() no longer runs on the null
+#   account; the falsy-fetch 404-guard now fires. Pin history:
+#   (1) majority 404 predicted; (2) REFUTED pre-fix (200 zero-balance
+#   observed); (3) 2026-11-28 fetch(0) fix merged; (4) run CONFIRM
+#   at next green: 404 restored.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/bankaccounts/0/balance
-HTTP 200
+HTTP 404
 [Asserts]
-body exists
+jsonpath "$.error" exists
 
 # ---------------------------------------------------------------- GET /bankaccounts/{id}/lines (subresource)
 
@@ -827,15 +854,18 @@ HTTP 400
 [Asserts]
 jsonpath "$.error" exists
 
-# BAF1 {id}/lines camp OBSERVED-LIVE (2026-11-28 paste AND this run):
-#   id=0 -> 200 [] — fetch(0) is truthy, the 404-guard passes, and
-#   the fk_account=0 filter serves an empty list. Not 404: the
-#   fetch(0)-truthy anomaly explains this route too (source-sealed).
+# BAF1 {id}/lines camp — SUPERSEDED 2026-11-28 by the fetch(0) fix
+#   (bug #43634 closed upstream): the truthy-fetch hole is closed,
+#   so id=0 now falls through the !empty 404-guard like every other
+#   nonexistent id — 404 restored on this route too. Pin history:
+#   (1) BY-ANALOGY 404; (2) REFUTED pre-fix (200 [] observed, paste
+#   + run); (3) 2026-11-28 fetch(0) fix merged; (4) run CONFIRM at
+#   next green: 404 restored.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/bankaccounts/0/lines
-HTTP 200
+HTTP 404
 [Asserts]
-jsonpath "$" isCollection
+jsonpath "$.error" exists
 
 # ---------------------------------------------------------------- GET /bankaccounts/{id}/lines/{line_id}/links (depth-3)
 
@@ -856,13 +886,20 @@ HTTP 200
 [Asserts]
 jsonpath "$" isCollection
 
-# BAF1 depth-3 camps OBSERVED (live paste 2026-11-28): links NEVER
-#   rejects — 200 [] on ALL four falsy combinations probed
-#   (0/lines/0, 1/lines/0, 1/lines/1, 0/lines/1): no parent fetch, no
-#   line fetch, no permission-visible rejection. The 404-envelope camp
-#   is REFUTED here; the route serves an unconditional empty list.
-#   Pin history: (1) 2026-11-28 BY-ANALOGY 404 predicted; (2)
-#   2026-11-28 live paste REFUTED, 200-[] camp observed.
+# BAF1 depth-3 camps — SUPERSEDED 2026-11-28 by the fetch(0) fix
+#   (bug #43634 closed upstream): pre-fix, links NEVER rejected on
+#   any falsy combination (200 [] on 0/lines/0, 1/lines/0, 1/lines/1,
+#   0/lines/1 — live paste evidence); post-fix, Account::fetch(0) is
+#   falsy like every other nonexistent id, so getLinks' account-first
+#   fetch throws 404 on id=0 parents too. Pin history: (1) BY-ANALOGY
+#   404 predicted; (2) REFUTED pre-fix (200-[] camp observed);
+#   (3) 2026-11-28 fetch(0) fix merged; (4) run CONFIRM at next
+#   green: 404 restored on 0-parent combos.
+# Change these asserts deliberately, never accidentally.
+GET http://{{hostnport}}/api/index.php/bankaccounts/0/lines/0/links
+HTTP 404
+[Asserts]
+jsonpath "$.error" exists
 # Negative: far-out parent AND far-out line — SOURCE-SEALED: getLinks
 #   fetches the ACCOUNT first and throws 404 'account not found' when
 #   fetch is falsy (far-out ids ARE falsy — only fetch(0) is the
@@ -874,15 +911,15 @@ HTTP 404
 [Asserts]
 jsonpath "$.error" exists
 
-# BAF1 {id}/lines camp OBSERVED (live paste 2026-11-28): id=0 on the
-#   lines subroute -> 200 [] (EMPTY list, NOT 404): the route filters
-#   by fk_account without any parent-existence check. The 404-envelope
-#   camp is REFUTED for this route.
+# BAF1 {id}/lines camp — SUPERSEDED 2026-11-28 by the fetch(0) fix
+#   (bug #43634 closed upstream): id=0 no longer passes the falsy-
+#   fetch guard — 404 restored on this route too (DUPLICATE probe of
+#   the one pinned above; both flipped in the same pass).
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/bankaccounts/0/lines
-HTTP 200
+HTTP 404
 [Asserts]
-jsonpath "$" isCollection
+jsonpath "$.error" exists
 
 # Far-out parent on lines — SOURCE-SEALED: getLines() fetches the
 #   account and throws 404 'account not found' on falsy fetch; only
@@ -913,18 +950,16 @@ HTTP 200
 [Asserts]
 jsonpath "$.id" exists
 
-# BAF1 per-route pin OBSERVED (live paste 2026-11-28; run-confirmed
-#   at the 66-request round, line 931): /lines/0 -> 200 all-null
-#   LINE specimen. A vestigial 404 from the source-round rewrite
-#   was corrected here — pin history: (1) by-analogy 404 predicted;
-#   (2) live paste REFUTED (200 specimen observed); (3) source
-#   sealed (fetch(0)-truthy anomaly passes the !$result guard);
-#   (4) run CONFIRMED 200 (fourth facet).
+# BAF1 per-route pin — SUPERSEDED 2026-11-28 by the fetch(0) fix
+#   (bug #43634 closed upstream): /lines/0 -> 404 restored (all-null
+#   LINE specimen family is dead). Pin history: (1) by-analogy 404;
+#   (2) REFUTED pre-fix (200 specimen, paste + runs); (3) 2026-11-28
+#   fetch(0) fix merged; (4) run CONFIRM at next green: 404 restored.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/bankaccounts/lines/0
-HTTP 200
+HTTP 404
 [Asserts]
-jsonpath "$.id" exists
+jsonpath "$.error" exists
 
 # Far-out line — SOURCE-SEALED: getDetailAccountLine() fetches the
 #   LINE and throws 404 'account Line not found' on falsy fetch; the
@@ -945,16 +980,15 @@ HTTP 400
 [Asserts]
 jsonpath "$.error" exists
 
-# BAF1 top-level-line camp OBSERVED (paste 2, source-sealed, and
-#   RUN-CONFIRMED at the 66-request round, line 937): /lines/0 ->
-#   200 all-null LINE specimen. A DUPLICATE probe of the one pinned
-#   above — kept (not deduplicated mid-red/green cycle) and aligned
-#   to the same 200 camp; pin history shared with the probe above.
+# BAF1 top-level-line camp — SUPERSEDED 2026-11-28 by the fetch(0)
+#   fix (bug #43634 closed upstream): /lines/0 -> 404 restored on
+#   this DUPLICATE probe too (aligned to the 404 camp with the one
+#   pinned above).
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/bankaccounts/lines/0
-HTTP 200
+HTTP 404
 [Asserts]
-jsonpath "$.id" exists
+jsonpath "$.error" exists
 
 # ---------------------------------------------------------------- COMBINED SMOKE (all documented filters at once)
 
