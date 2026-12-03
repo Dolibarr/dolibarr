@@ -22,7 +22,7 @@
 /**
  *     \file        htdocs/core/boxes/box_last_knowledgerecord.php
  *     \ingroup     knowledgerecord
- *     \brief       This box shows latest created knowledgerecords
+ *     \brief       This box shows latest modified knowledgerecords
  */
 require_once DOL_DOCUMENT_ROOT."/core/boxes/modules_boxes.php";
 
@@ -59,10 +59,10 @@ class box_last_knowledgerecord extends ModeleBoxes
 	public function __construct($db, $param = '')  // @phpstan-ignore constructor.unusedParameter
 	{
 		global $langs;
-		$langs->loadLangs(array("boxes", "languages"));
+		$langs->loadLangs(array("boxes", "knowledgemanagement", "languages"));
 		$this->db = $db;
 
-		$this->boxlabel = $langs->transnoentitiesnoconv("BoxLastKnowledgerecord");
+		$this->boxlabel = $langs->transnoentitiesnoconv("BoxLastModifiedKnowledgerecord");
 	}
 
 	/**
@@ -79,7 +79,7 @@ class box_last_knowledgerecord extends ModeleBoxes
 
 		require_once DOL_DOCUMENT_ROOT."/knowledgemanagement/class/knowledgerecord.class.php";
 
-		$text = $langs->trans("BoxLastKnowledgerecordDescription", $max);
+		$text = $langs->trans("BoxLastModifiedKnowledgerecordDescription", $max);
 		$this->info_box_head = array(
 			'text' => $text.'<a class="paddingleft" href="'.DOL_URL_ROOT.'/knowledgemanagement/knowledgerecord_list.php?sortfield=t.tms&sortorder=DESC"><span class="badge">...</span></a>',
 			//'limit' => dol_strlen($text),
@@ -91,8 +91,10 @@ class box_last_knowledgerecord extends ModeleBoxes
 		);
 
 		if ($user->hasRight('knowledgemanagement', 'knowledgerecord', 'read')) {
-			$sql = 'SELECT k.rowid as id, k.date_creation, k.ref, k.lang, k.question, k.status as status';
+			// Use COALESCE because GREATEST() returns NULL with MySQL when there is no extrafields record
+			$sql = 'SELECT k.rowid as id, k.date_creation, GREATEST(k.tms, COALESCE(kef.tms, k.tms)) as date_modification, k.ref, k.lang, k.question, k.status as status';
 			$sql .= " FROM ".MAIN_DB_PREFIX."knowledgemanagement_knowledgerecord as k";
+			$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."knowledgemanagement_knowledgerecord_extrafields as kef ON kef.fk_object = k.rowid";
 			$sql .= " WHERE k.entity IN (".getEntity('knowledgerecord').")";
 
 			if ($user->socid) {
@@ -101,7 +103,7 @@ class box_last_knowledgerecord extends ModeleBoxes
 
 			$sql .= " AND k.status > 0";
 
-			$sql .= " ORDER BY k.date_creation DESC, k.rowid DESC ";
+			$sql .= " ORDER BY date_modification DESC, k.rowid DESC ";
 			$sql .= $this->db->plimit($max, 0);
 
 			$resql = $this->db->query($sql);
@@ -114,10 +116,12 @@ class box_last_knowledgerecord extends ModeleBoxes
 					$objp = $this->db->fetch_object($resql);
 
 					$datec = $this->db->jdate($objp->date_creation);
+					$datem = $this->db->jdate($objp->date_modification);
 
 					$knowledgerecord = new KnowledgeRecord($this->db);
 					$knowledgerecord->id = $objp->id;
-					$knowledgerecord->date_creation = $objp->date_creation;
+					$knowledgerecord->date_creation = $datec;
+					$knowledgerecord->date_modification = $datem;
 					$knowledgerecord->ref = $objp->ref;
 					$knowledgerecord->status = $objp->status;
 					$knowledgerecord->question = $objp->question;
@@ -149,10 +153,10 @@ class box_last_knowledgerecord extends ModeleBoxes
 					);
 					$r++;
 
-					// Date creation
+					// Date modification
 					$this->info_box_contents[$i][$r] = array(
-						'td' => 'class="center nowraponall" title="'.dol_escape_htmltag($langs->trans("DateCreation").': '.dol_print_date($datec, 'dayhour', 'tzuserrel')).'"',
-						'text' => dol_print_date($datec, 'dayhour', 'tzuserrel'),
+						'td' => 'class="center nowraponall" title="'.dol_escape_htmltag($langs->trans("DateModification").': '.dol_print_date($datem, 'dayhour', 'tzuserrel')).'"',
+						'text' => dol_print_date($datem, 'dayhour', 'tzuserrel'),
 					);
 					$r++;
 

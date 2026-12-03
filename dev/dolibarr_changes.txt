@@ -661,6 +661,17 @@ NOTES   :
         +   // @CHANGE DOL The other autoloaders are not unregistered anymore
         +   return static::$instance;
 
+==> FILE   : Routes.php, function addAPIClass()
+    REASON : ReflectionParameter::isArray() and getClass() are deprecated since PHP 8.0 (removed in PHP 9).
+             Routes are rebuilt on each API call, so this logged one deprecation per API parameter and call.
+             Read the type with getType() instead (same result, including ?array, self and parent).
+    DIFF   :
+        -   $type =
+        -       $param->isArray() ? 'array' : $param->getClass();
+        +   // @CHANGE DOL isArray() and getClass() are deprecated since PHP 8.0: read the parameter type instead
+        +   $paramType = $param->getType();
+        +   (ReflectionClass of the named type, self and parent resolved; 'array'; or null)
+
 ==> FILE   : explorer/index.html
     REASON : Use swagger 2 provided into /explorer.
     CHANGE : Content of file changed.

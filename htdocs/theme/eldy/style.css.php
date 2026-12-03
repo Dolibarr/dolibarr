@@ -3285,6 +3285,7 @@ div.vmenu, td.vmenu {
 		padding-left: 10px;
 		padding-right: 10px;
 		position: absolute;
+		top: auto;		/* Start under the top menu whatever is its height (it can be on several lines on smartphone), so the login block does not hide the search */
 			z-index: 90;
 	}
 	div.blockvmenulogo
@@ -9017,6 +9018,14 @@ select.multiselectononeline {
 		/* border-top: 1px solid #aaaaaa; */
 	}
 }
+/* The dropdown list to add a widget is larger when there is enough space (no reduction 3). Must be after the rule with min-width 300px (same specificity). */
+@media only screen and (min-width: 768px) and (min-width: <?php echo(getDolGlobalInt('THEME_ELDY_WITDHOFFSET_FOR_REDUC3', (int) round($nbtopmenuentries * 47, 0) + 130) + 1); ?>px)	/* no reduction 3 */
+{
+	.combowidget.select2-container.select2-container--open .select2-dropdown.select2-dropdown--below:not(.onrightofpage),
+	.combowidget.select2-container.select2-container--open .select2-dropdown.select2-dropdown--above:not(.onrightofpage) {
+		min-width: 450px !important;
+	}
+}
 
 /* must be after the other .select2-container.select2-container--open .select2-dropdown.ui-dialog */
 .limit.select2-container.select2-container--open .select2-dropdown.ui-dialog {
@@ -10381,6 +10390,13 @@ table.jPicker {
 
 	span.select2.select2-container.select2-container--default {
 		width: auto !important;
+		max-width: 100%;	/* with width auto, a long tag of a multiselect must not enlarge the combo outside its parent */
+	}
+	li.select2-selection__choice {
+		max-width: 100%;
+		box-sizing: border-box;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	div.login_block_other {
@@ -10400,6 +10416,25 @@ table.jPicker {
 	}
 	.login_block_elem:has(span.aversion) {
 		display: none;		/* Hide the version when the top menu is reduced */
+	}
+	div.login_block_user .login_block_elem {
+		height: 25px;		/* Same height than the elements of login_block_other, so the user photo is aligned with their pictos */
+		line-height: 25px;
+	}
+	.userimg.atoplogin img.userphoto {
+		width: 20px;		/* Size close to the other pictos of the login block when the top menu is reduced */
+		height: 20px;
+	}
+	.userimg.atoplogin span.userphoto {
+		width: auto;
+		height: auto;
+		border: none;
+	}
+	.userimg.atoplogin span.userphoto::before {
+		margin: 0;
+	}
+	#topmenu-login-dropdown a.dropdown-toggle::after {
+		display: none;		/* No arrow, like the other dropdown pictos of the login block, so the photo can be on the same line than them */
 	}
 	li.tmenu, li.tmenusel {
 		min-width: 32px;
