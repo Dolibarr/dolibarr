@@ -754,7 +754,7 @@ if (empty($action)) {
 		$langs->load("salaries");
 		$uploadform .= '
 		<div id="userpayroll" class="flex-item flex-item-uploadfile">'.img_picto('', 'salary', 'class="fa-2x"').'<br>
-		<div>'.$langs->trans("UserPaySlip").'<br><br>';
+		<div>'.$langs->trans("Salaries").'<br><br>';
 
 		$uploadform .= img_picto('', 'user', 'class="pictofixedwidth"');
 		$uploadform .= $form->select_dolusers(GETPOSTINT('usersalaryid') > 0 ? GETPOSTINT('usersalaryid') : -1, 'usersalaryid', $langs->transnoentitiesnoconv("Employee"), null, 0, 'hierarchyme', '', '', 0, 0, '', 0, '', 'maxwidth200 disableautoopen', 1);

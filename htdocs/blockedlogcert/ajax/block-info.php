@@ -48,7 +48,7 @@ require '../../main.inc.php';
  * @var Translate $langs
  * @var User $user
  */
-require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlog.class.php';
+require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlogcert.class.php';
 
 
 $id = GETPOSTINT('id');
