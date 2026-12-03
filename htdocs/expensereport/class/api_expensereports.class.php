@@ -1381,6 +1381,7 @@ class ExpenseReports extends DolibarrApi
 		unset($object->country_code);
 
 		unset($object->note); // We already use note_public and note_pricate
+		unset($object->line); // Work buffer of addline()/updateline(), it embeds the db handler (a resource with pgsql)
 
 		return $object;
 	}

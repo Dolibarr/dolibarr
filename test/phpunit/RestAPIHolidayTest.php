@@ -133,13 +133,14 @@ class RestAPIHolidayTest extends AbstractRestAPITest
 	}
 
 	/**
-	 * Create an internal user with no supervisor. The user is deleted at end of the test.
+	 * Create an internal user. The user is deleted at end of the test.
 	 *
 	 * @param string							$test			Text to be added to output
 	 * @param array<array{0:string,1:string}>	$rights			List of array(module, perms) to add to the user
+	 * @param int								$fk_user		Id of the supervisor of the user, 0=no supervisor
 	 * @return array{0:int,1:string}							Id and API key of the user
 	 */
-	private function createUserWithRights($test, $rights)
+	private function createUserWithRights($test, $rights, $fk_user = 0)
 	{
 		global $db, $user;
 
@@ -149,6 +150,7 @@ class RestAPIHolidayTest extends AbstractRestAPITest
 		$tmpuser->login = 'testrestholiday'.mt_rand(0, 99999999);
 		$tmpuser->lastname = $tmpuser->login;
 		$tmpuser->entity = 1;
+		$tmpuser->fk_user = $fk_user;
 
 		// The API server reads the user with its own connection, so it must be committed out of the transaction of the test class
 		$db->commit();
@@ -225,5 +227,128 @@ class RestAPIHolidayTest extends AbstractRestAPITest
 
 		// Neither the approver of the leave request nor a supervisor of its employee
 		$this->getUrl('holidays/'.$id, "$test (other user)", 'GET', null, 403, $otherkey);
+	}
+
+	/**
+	 * Return the id of an active leave type of the dictionary
+	 *
+	 * @return int		Id of the leave type
+	 */
+	private function getActiveHolidayTypeId()
+	{
+		global $db;
+
+		$resql = $db->query("SELECT rowid FROM ".MAIN_DB_PREFIX."c_holiday_types WHERE active = 1 ORDER BY rowid");
+		$obj = ($resql ? $db->fetch_object($resql) : null);
+		if (empty($obj)) {
+			$this->markTestSkipped('No active leave type in the dictionary');
+		}
+
+		return (int) $obj->rowid;
+	}
+
+	/**
+	 * Creating a leave request applies the same checks as holiday/card.php
+	 *
+	 * @return void
+	 */
+	public function testRestHolidayPostChecks()
+	{
+		$test = "Create a leave request";
+
+		list($employeeid) = $this->createUserWithRights($test, array());
+		list($approverid) = $this->createUserWithRights($test, array(array('holiday', 'approve')));
+		list(, $writerkey) = $this->createUserWithRights($test, array(array('holiday', 'write'), array('holiday', 'writeall')));
+
+		// Noon, so it is the same day in the timezone of the API server
+		$saturday = dol_mktime(12, 0, 0, 1, 5, 2030);
+		$sunday = dol_mktime(12, 0, 0, 1, 6, 2030);
+		$monday = dol_mktime(12, 0, 0, 1, 7, 2030);
+		$wednesday = dol_mktime(12, 0, 0, 1, 9, 2030);
+		$friday = dol_mktime(12, 0, 0, 1, 11, 2030);
+		$nextmonday = dol_mktime(12, 0, 0, 1, 14, 2030);
+
+		$data = array(
+			'fk_user' => $employeeid,
+			'fk_type' => $this->getActiveHolidayTypeId(),
+			'fk_validator' => $approverid,
+			'date_debut' => $monday,
+			'date_fin' => $friday,
+			'halfday' => 0,
+			'description' => "Created by ".get_class($this),
+		);
+
+		foreach (array('fk_type', 'fk_validator') as $field) {
+			$baddata = $data;
+			unset($baddata[$field]);
+			$this->getUrl('holidays', "$test without $field", 'POST', $baddata, 400, $writerkey);
+		}
+		$this->getUrl('holidays', "$test with a ref", 'POST', array_merge($data, array('ref' => 'TESTREF')), 400, $writerkey);
+		$this->getUrl('holidays', "$test with a bad halfday", 'POST', array_merge($data, array('halfday' => 3)), 400, $writerkey);
+		$this->getUrl('holidays', "$test ending before its start", 'POST', array_merge($data, array('date_debut' => $friday, 'date_fin' => $monday)), 400, $writerkey);
+		$this->getUrl('holidays', "$test with no working day", 'POST', array_merge($data, array('date_debut' => $saturday, 'date_fin' => $sunday)), 400, $writerkey);
+		$this->getUrl('holidays', "$test with an approver who can't approve", 'POST', array_merge($data, array('fk_validator' => $employeeid)), 400, $writerkey);
+
+		$result = $this->getUrl('holidays', $test, 'POST', $data, 0, $writerkey);
+		$id = (int) $result['content'];
+		$this->assertGreaterThan(0, $id, "$test Creation of leave request failed");
+		array_unshift($this->holidaystodelete, $id);
+
+		$this->getUrl('holidays', "$test overlapping another leave", 'POST', array_merge($data, array('date_debut' => $wednesday, 'date_fin' => $nextmonday)), 400, $writerkey);
+	}
+
+	/**
+	 * Create a canceled leave request. It is deleted at end of the test.
+	 *
+	 * @param string	$test			Text to be added to output
+	 * @param int		$fk_user		Id of the employee of the leave request
+	 * @param int		$fk_validator	Id of the user who must approve the leave request
+	 * @return int						Id of the leave request
+	 */
+	private function createCanceledHoliday($test, $fk_user, $fk_validator)
+	{
+		global $db, $user;
+
+		$id = $this->createHoliday($test, $fk_user, $fk_validator);
+
+		// The API server reads the leave request with its own connection, so it must be committed out of the transaction of the test class
+		$db->commit();
+		$sql = "UPDATE ".MAIN_DB_PREFIX."holiday SET statut = ".((int) Holiday::STATUS_CANCELED);
+		$sql .= ", date_cancel = '".$db->idate(dol_now())."', fk_user_cancel = ".((int) $user->id);
+		$sql .= " WHERE rowid = ".((int) $id);
+		$resql = $db->query($sql);
+		$db->begin();
+
+		$this->assertNotFalse($resql, "$test Cancel of leave request failed: ".$db->lasterror());
+
+		return $id;
+	}
+
+	/**
+	 * A leave request can be reopened only by a user allowed to edit the leave requests of its owner (same rule as confirm_draft in holiday/card.php)
+	 *
+	 * @return void
+	 */
+	public function testRestHolidayReopenHierarchy()
+	{
+		$test = "Reopen a canceled leave request";
+
+		list($approverid) = $this->createUserWithRights($test, array(array('holiday', 'approve')));
+		list($managerid, $managerkey) = $this->createUserWithRights($test, array(array('holiday', 'read'), array('holiday', 'write')));
+		list($employeeid, $employeekey) = $this->createUserWithRights($test, array(array('holiday', 'read'), array('holiday', 'write')), $managerid);
+		list(, $otherkey) = $this->createUserWithRights($test, array(array('holiday', 'readall'), array('holiday', 'write')));
+
+		$id = $this->createCanceledHoliday($test, $employeeid, $approverid);
+
+		// Can read all leave requests and write, but is not a supervisor of the employee
+		$this->getUrl('holidays/'.$id.'/reopen', "$test (user not in hierarchy)", 'POST', array(), 403, $otherkey);
+
+		$result = $this->getUrl('holidays/'.$id.'/reopen', "$test (owner)", 'POST', array(), 0, $employeekey);
+		$this->assertEquals($id, (int) $result['content']['id'], "$test (owner) Wrong leave request");
+
+		$id = $this->createCanceledHoliday($test, $employeeid, $approverid);
+
+		$result = $this->getUrl('holidays/'.$id.'/reopen', "$test (supervisor)", 'POST', array(), 0, $managerkey);
+		$this->assertEquals($id, (int) $result['content']['id'], "$test (supervisor) Wrong leave request");
 	}
 }

@@ -44,6 +44,8 @@ As the Developer:
 7. Commit your changes - follow rules of [Commits](#commits).
 8. Make your pull requests - follow rules of [Pull Requests](#pull-requests). See also [Make a pull request](https://help.github.com/articles/creating-a-pull-request).
 
+As a consequence of point 6, Pull Requests submitted by a web AI agent (an AI chat or an online AI service that generates code or PRs from a browser) are not accepted, when this agent is not a harness able to load and follow the file `.agents/AGENTS.md` and the skills of the directory `.agents/skills` of your local clone. Such tools do not read the Dolibarr rules for AI, so the code they produce does not comply with them.
+
 If a CI error is thrown, the developer must fix it (The maintainer will not process it). This is true even if the CI error is reported an another line of code than the one you modified. This is the principle of solidarity of Dolibarr project.
 
 If a conflict is reported (so PR is not mergeable, status "Mergeable" appear on the PR itself), the developer must fix it too, also if the conflict is not the fault of yourself. Again the principle of solidarity rules.

@@ -1700,6 +1700,7 @@ function img_picto($titlealt, $picto, $moreatt = '', $pictoisfullpath = 0, $srco
 				'vat' => 'infobox-bank_account',
 				'webportal' => 'infobox-portal',
 				'website' => 'infobox-portal',
+				'window-maximize' => 'opacitymedium',
 				//'title_setup'=>'infobox-action', 'tools'=>'infobox-action',
 				'list-alt' => 'imgforviewmode',
 				'calendar' => 'imgforviewmode',
