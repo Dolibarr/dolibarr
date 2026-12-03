@@ -114,7 +114,7 @@ function filecheckLineDiff($a, $b)
  * @param	string[]	$b	Changed lines of the local file
  * @return	array<array{0:string,1:string}>		List of [type, line]
  */
-function filecheckMiddleDiff($a, $b)
+function filecheckMiddleDiff($a, $b)  // @phan-suppress-current-line PhanRedefineFunction
 {
 	$a = array_values($a);
 	$b = array_values($b);
@@ -166,7 +166,7 @@ function filecheckMiddleDiff($a, $b)
  * @param	string[]	$b	Lines
  * @return	?array{0:int,1:int}		[index in $a, index in $b] of the anchor, or null if none found
  */
-function filecheckFindAnchor($a, $b)
+function filecheckFindAnchor($a, $b)  // @phan-suppress-current-line PhanRedefineFunction
 {
 	$countA = array();
 	foreach ($a as $line) {
