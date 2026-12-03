@@ -30,7 +30,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_TARGET_BRANCH: ${{ github.event.pull_request.base.ref }}
         run: |
-          # As for the quota check, if the author of the last commit of the PR is a maintainer (a github login found
+          # If the author of the last commit of the PR is a maintainer (a github login found
           # on a line "M: Name <email> / login" of the MAINTAINERS file of the target branch, never read from the PR),
           # some checks are bypassed, so a maintainer can force the CI to green.
           MAINTAINERS=$(gh api -H "Accept: application/vnd.github.raw" "repos/${GH_REPO}/contents/MAINTAINERS?ref=${PR_TARGET_BRANCH}" \
