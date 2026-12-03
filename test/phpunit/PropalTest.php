@@ -349,7 +349,7 @@ class PropalTest extends CommonClassTest
 		$conf->global->PRODUCT_USE_CUSTOMER_PACKAGING = 1;
 
 		$product = new Product($db);
-		$product->ref = 'PHPUNIT-PACKAGING-'.dol_print_date(dol_now(), 'dayhourlog').'-'.mt_rand(100, 999);
+		$product->ref = 'PHPUNIT-PACKAGING-'.dol_print_date(dol_now(), 'dayhourlog').'-'.uniqid();
 		$product->label = 'Product sold by packaging of 6';
 		$product->type = Product::TYPE_PRODUCT;
 		$product->price = 10;
