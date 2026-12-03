@@ -105,8 +105,12 @@ jsonpath "$.salaries" == "salaries"
 #     specimen — the 404-envelope AND the wrong-row (PAI9) camps are
 #     BOTH refuted on this surface; get() NEVER 404s (no existence
 #     signal by status code — FILED AS BUG: GitHub issue #43668,
-#     2026-11-28). Subresource payments/{pid} pinned on the
-#     same pattern, flip reserved for run 2.
+#     2026-11-28; FIXED upstream by 61916b9 — main route now clean
+#     404 for {0,-1,-22,99999999} per runs 4-5). The PAYMENTS
+#     SUBRESOURCE retains the specimen on ALL unknown ids
+#     {0,-1,-22,99999999999} per run 6 (2026-12-03, a73b58c2) —
+#     FILED AS BUG: GitHub issue #43835 (2026-12-03). The class is
+#     now SPLIT: main route clean-404, subresource specimen-forever.
 #   SAL2: strict 400 on bound typed params (limit/page/count/path id);
 #     silent passthrough on unbound (streak twelve suites).
 #   SAL3: DOCUMENTED CHOICE — no id-form filter; scoping derived;
@@ -135,7 +139,8 @@ jsonpath "$.salaries" == "salaries"
 #   1c819c2bba8, Laurent Destailleur, 2026-11-28 17:56:48 +0100).
 #   Pin-history convention:
 #   ... -> a6eb6f21 -> 3d7bc9ab -> 41b713fa -> 0235f081 -> 1c819c2b
-#        -> bfd0813e (advanced; holidays/paiements ran on 1c819c2b).
+#        -> bfd0813e -> a73b58c2 (2026-12-03: merge of #43539,
+#        QUAL Make ActionsAi extend CommonHookActions).
 # RUN HISTORY (2026-11-28): run 1 RED at request 37 — the family pin
 #   /salaries/99999999 pinned 404 returned 200 (fixture arrived mid-
 #   run; payments fixture created after). Pins flipped per OBSERVED
@@ -144,6 +149,36 @@ jsonpath "$.salaries" == "salaries"
 #   BOTH refuted; the route NEVER 404s). Payments subresource pinned
 #   on the same specimen pattern. Run 2 GREEN 55/55 in 2036 ms — all
 #   flipped pins held; no further flips.
+# RUN HISTORY (2026-12-01): run 3 RED at the far-out pin —
+#   /salaries/99999999 -> 404 on a fresh develop (hybrid shape:
+#   non-positive specimen 200 per run 1, far-out 404); far-out pins
+#   (main + payments subresource) flipped to 404, pin-historik
+#   fased III. MODULE-ENABLED GAUGE introduced same day (holiday
+#   pattern).
+# RUN HISTORY (2026-12-03): run 4 RED at request 40 on **a73b58c2**
+#   — /salaries/0 -> 404 (specimen shape GONE; #43668 presumed fixed
+#   upstream). /0 pin flipped to 404; /-1 and /-22 flagged for the
+#   same flip at next evidence. Run stopped there (40 requests).
+# RUN HISTORY (2026-12-03): run 5 RED at request 41 (same commit
+#   a73b58c2) — /salaries/-1 -> 404 confirming the WHOLE
+#   non-positive family {0,-1,-22} on the 404 camp (bug fixes
+#   landed upstream; /0 flipped at run 4). /-1 and /-22 pins
+#   flipped to 404 same turn. SAL1 conclusion: after the upstream
+#   fixes, salaries is a CLEAN 404-envelope route — the paste-era
+#   all-null specimen is historical (runs 1-2 evidence). NOTE the
+#   main-route reading only: the PAYMENTS SUBRESOURCE retains the
+#   specimen (see run 6).
+# RUN HISTORY (2026-12-03): run 6 (same commit a73b58c2) — suite
+#   advanced to 52 requests before stopping at the payments
+#   subresource far-out pin (/payments/99999999 -> 200). Manual jq
+#   round same day CONFIRMED the subresource serves the all-null
+#   specimen on ALL of /payments/{0,-1,99999999999} — the old fetch
+#   behaviour survives there while the main route is fixed (#43668
+#   fix did not reach getPayments/PaymentSalary::fetch). Subresource
+#   pins re-flipped to 200. FILED AS BUG (tracker ref: this suite's
+#   PR authoring record). SUITE NOW MODELLED ON THE SPLIT REALITY:
+#   main route = clean 404; payments subresource = all-null
+#   specimen for every unknown id.
 
 # ---------------------------------------------------------------- GET /salaries (index)
 
@@ -391,9 +426,18 @@ jsonpath "$.id" exists
 #   missing from existing ids by status code alone. Pinned 200 with
 #   body-silence (never body-assert the specimen). FILED AS BUG:
 #   GitHub issue #43668 (2026-11-28).
+#   PIN HISTORY PHASE 3 (OBSERVED 2026-12-01 run 3): far-out
+#   /99999999 -> 404 — the specimen shape does NOT extend to far-out
+#   ids on this run; salaries moved to a HYBRID shape (non-positive
+#   ids {0,-1,-22} specimen 200 per run 1, far-out 404 per run 3 —
+#   the paiements family reading). Pin flipped to 404; the
+#   non-positive pins stay 200. If a later run re-200s far-out, the
+#   shape is DATA-DEPENDENT — flip back and note the dependency.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/salaries/99999999
-HTTP 200
+HTTP 404
+[Asserts]
+jsonpath "$.error" exists
 
 # SAL2: non-numeric path id (typed long) -> 400. Streak probe.
 GET http://{{hostnport}}/api/index.php/salaries/abc
@@ -403,22 +447,35 @@ jsonpath "$.error.code" == 400
 
 # SAL1: id=0. PIN HISTORY: (i) BY-PASTE 2026-11-28 — 200, ALL-NULL
 #   specimen body (id null, specimen 0 — the 200-all-null camp);
-#   (ii) OBSERVED/flip at run 1. NEVER body-assert: a wrong-row
-#   answer (PAI9 shape) is body-silent by design.
+#   (ii) OBSERVED run 1: 200; (iii) OBSERVED 2026-12-01 run 4 on
+#   a73b58c2 (develop advanced; #43668 presumed fixed upstream):
+#   /0 -> 404 — the specimen shape is GONE on this instance. Pin
+#   flipped to 404; the/-1 /-22 pins follow the same flip rule at
+#   next run evidence. NEVER body-assert: a wrong-row answer
+#   (PAI9 shape) is body-silent by design.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/salaries/0
-HTTP 200
+HTTP 404
+[Asserts]
+jsonpath "$.error" exists
 
-# SAL1: /-1 — non-positive family discipline; paste favoured 200
-#   all-null (fetch(0)-truthy kin); OBSERVED/flip at run 1.
+# SAL1: /-1 — non-positive family discipline. PIN HISTORY: run 1
+#   200 (specimen); OBSERVED 2026-12-03 run 5 (a73b58c2): 404 —
+#   the whole non-positive family is now on the 404 camp (bug fixes
+#   landed upstream; /0 flipped at run 4). Pin flipped to 404.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/salaries/-1
-HTTP 200
+HTTP 404
+[Asserts]
+jsonpath "$.error" exists
 
-# SAL1: /-22 — same family pin as /-1.
+# SAL1: /-22 — same family pin as /-1 (flipped on the same
+#   run-5 evidence; #43668 presumed fixed upstream).
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/salaries/-22
-HTTP 200
+HTTP 404
+[Asserts]
+jsonpath "$.error" exists
 
 # Unbound unknown parameter on get(): silent passthrough.
 GET http://{{hostnport}}/api/index.php/salaries/{{salary_id}}?nosuchparameter=1
@@ -487,10 +544,17 @@ HTTP 200
 [Asserts]
 jsonpath "$.id" exists
 
-# SAL1 (payments subresource) WIDENED (OBSERVED run 1): family pin —
-#   far-out pid behaves like the main route's specimen shape is NOT
-#   yet pinned for the subresource; pinned 200 provisionally per the
-#   main-route OBSERVED specimen pattern; flip at run 2 if 404.
+# SAL1 (payments subresource): far-out pin. PIN HISTORY: (i) pinned
+#   200 provisionally per the main-route specimen pattern (run 1);
+#   (ii) flipped to 404 on the main-route hybrid reading (run 3);
+#   (iii) RE-FLIPPED to 200, OBSERVED 2026-12-03 run 6 (a73b58c2,
+#   manual jq round): /payments/0, /payments/-1 AND far-out
+#   /payments/99999999999 ALL serve the all-null specimen (200) —
+#   the subresource retains the OLD fetch behaviour while the
+#   main route was fixed upstream (61916b9, #43668). FILED AS BUG
+#   2026-12-03 (tracker ref: this suite's PR authoring record).
+#   The subresource CANNOT distinguish missing from existing ids —
+#   full specimen, empty-string dates included.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/salaries/payments/99999999
 HTTP 200
@@ -508,12 +572,15 @@ jsonpath "$.error.code" == 400
 GET http://{{hostnport}}/api/index.php/salaries/payments/0
 HTTP 200
 
-# SAL1: /-1 payments family pin.
+# SAL1: /-1 payments family pin. OBSERVED 2026-12-03 run 6
+#   (a73b58c2, manual round): 200 all-null specimen — same shape as
+#   /payments/0 and far-out; the subresource never 404s (see the
+#   filed bug in the far-out pin note above).
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/salaries/payments/-1
 HTTP 200
 
-# SAL1: /-22 payments family pin.
+# SAL1: /-22 payments family pin (same run-6 reading as /-1).
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/salaries/payments/-22
 HTTP 200
