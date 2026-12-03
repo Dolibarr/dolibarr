@@ -1526,7 +1526,7 @@ class BlockedLog
 						// Check the signature of the previous line
 						if ($previousid < $previousidheadflag || $previoushash != $previoushashheadflag) {
 							// We detect that old record were removed. We force a non valid signature on the new record.
-							$this->note = 'EndOfChainDeletionDetected ['.dol_print_date($previousdatecreation, 'dayhourrfc', 'gmt').' - '.dol_print_date($previousdatecreationheadflag, 'dayhourrfc', 'gmt').']';
+							$this->note = 'EndOfChainDeletionDetected ['.dol_print_date($previousdatecreation, 'dayhourrfc', 'gmt').' - '.dol_print_date(dol_stringtotime($previousdatecreationheadflag, true), 'dayhourrfc', 'gmt').']';
 
 							// The string of line to sign
 							$concatenateddata = $this->buildKeyForSignature();	// All the information for the hash (meta data + data saved)
