@@ -17,7 +17,7 @@
  */
 
 /**
- *  \file       htdocs/blockedlogcert/admin/filecheck_diff.php
+ *  \file       htdocs/core/ajax/filecheck_diff.php
  *  \brief      Ajax fragment to show the diff of a modified file against its original version
  */
 
@@ -47,7 +47,8 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/geturl.lib.php';
 
 $langs->loadLangs(array("admin"));
 
-if (!$user->admin && !$user->hasRight('blockedlogcert', 'read')) {
+// Used by the file integrity check pages of modules blockedlog and blockedlogcert
+if (!$user->admin && !$user->hasRight('blockedlog', 'read') && !$user->hasRight('blockedlogcert', 'read')) {
 	accessforbidden();
 }
 
