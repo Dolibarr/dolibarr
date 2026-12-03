@@ -75,12 +75,16 @@ class SupplierOrders extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->order->fetch($id);
+		if ($id == 0) {
+			$result = $this->order->initAsSpecimen();
+		} else {
+			$result = $this->order->fetch($id);
+		}
 		if ($result <= 0) {
 			throw new RestException(404, 'Supplier order not found');
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('fournisseur', $this->order->id, 'commande_fournisseur', 'commande')) {
+		if (!DolibarrApi::_checkAccessToResource('fournisseur', $this->order->id, 'commande_fournisseur', 'commande') && $id > 0) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 

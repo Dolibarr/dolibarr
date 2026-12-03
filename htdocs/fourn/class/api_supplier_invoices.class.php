@@ -79,11 +79,15 @@ class SupplierInvoices extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('fournisseur', $id, 'facture_fourn', 'facture')) {
+		if (!DolibarrApi::_checkAccessToResource('fournisseur', $id, 'facture_fourn', 'facture') && $id > 0) {
 			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
 		}
 
-		$result = $this->invoice->fetch($id);
+		if ($id == 0) {
+			$result = $this->invoice->initAsSpecimen();
+		} else {
+			$result = $this->invoice->fetch($id);
+		}
 		if ($result <= 0) {
 			throw new RestException(404, 'Supplier invoice not found');
 		}

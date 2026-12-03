@@ -75,12 +75,16 @@ class Receptions extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->reception->fetch($id);
+		if ($id == 0) {
+			$result = $this->reception->initAsSpecimen();
+		} else {
+			$result = $this->reception->fetch($id);
+		}
 		if ($result <= 0) {
 			throw new RestException(404, 'Reception not found');
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('reception', $this->reception->id)) {
+		if (!DolibarrApi::_checkAccessToResource('reception', $this->reception->id) && $id > 0) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 

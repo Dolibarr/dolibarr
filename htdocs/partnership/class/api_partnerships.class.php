@@ -74,12 +74,16 @@ class Partnerships extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->partnership->fetch($id);
+		if ($id == 0) {
+			$result = $this->partnership->initAsSpecimen();
+		} else {
+			$result = $this->partnership->fetch($id);
+		}
 		if ($result <= 0) {
 			throw new RestException(404, 'Partnership not found');
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('partnership', $this->partnership->id, 'partnership')) {
+		if (!DolibarrApi::_checkAccessToResource('partnership', $this->partnership->id, 'partnership') && $id > 0) {
 			throw new RestException(403, 'Access to instance id='.$this->partnership->id.' of object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
