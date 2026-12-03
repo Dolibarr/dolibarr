@@ -106,13 +106,6 @@ class CommandeFournisseurLigne extends CommonOrderLine
 	public $pu_ht;
 
 	/**
-	 * Unit price with taxes
-	 * @var float
-	 * @deprecated Use $subprice_ttc
-	 */
-	public $pu_ttc;
-
-	/**
 	 * @var int|string|null
 	 */
 	public $date_start;

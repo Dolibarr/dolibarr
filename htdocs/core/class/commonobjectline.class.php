@@ -251,6 +251,13 @@ abstract class CommonObjectLine extends CommonObject
 	public $subprice_ttc;
 
 	/**
+	 * Unit price including taxes
+	 * @var float|null
+	 * @deprecated Use $subprice_ttc
+	 */
+	public $pu_ttc;
+
+	/**
 	 * @var float|string
 	 */
 	public $tva_tx;
