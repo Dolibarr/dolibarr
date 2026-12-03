@@ -163,7 +163,10 @@ class PaiementTest extends CommonClassTest
 		require_once DOL_DOCUMENT_ROOT.'/api/class/api.class.php';
 		require_once DOL_DOCUMENT_ROOT.'/api/class/api_access.class.php';
 		require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/api_paiements.class.php';
-		DolibarrApiAccess::$user = $user;
+		$apiUser = clone $user;
+		$apiUser->rights = clone $user->rights;
+		$apiUser->rights->societe = (object) array('client' => (object) array('voir' => 1));
+		DolibarrApiAccess::$user = $apiUser;
 
 		$api = new Paiements();
 		$payment = $api->get($data['paymentid']);
