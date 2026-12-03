@@ -1484,6 +1484,7 @@ class BlockedLogCert
 					} else {
 						$sql = "SELECT value from ".MAIN_DB_PREFIX."const";
 						$sql .= " WHERE name = '".$this->db->escape(basename($lockfile))."' AND entity = ".((int) $conf->entity);
+						$sql .= " FOR UPDATE";  // Locking read: get last committed flag like the FOR UPDATE on last blockedlog line (avoids false EndOfChainDeletionDetected under REPEATABLE READ)
 						$resql = $this->db->query($sql);
 						if ($resql) {
 							$obj = $this->db->fetch_object($resql);
