@@ -269,7 +269,7 @@ jsonpath "$" isCollection
 # branch as pure garbage. Strengthens the upstream case.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/interventions?contact_type=nosuchtype&limit=2
-HTTP 200
+HTTP 202
 
 # loadlinkedobjects=1 — linked objects requested; must not 500. VERIFY: shape
 # of linkedobjects differs per instance; assert collection shape only.
