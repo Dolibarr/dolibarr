@@ -55,6 +55,24 @@
 #   OBSERVED: include_childs junk value -> 400 (strict boolean validation);
 #     missing type on /{id}/objects -> 400 (required constraint enforced).
 #
+# ---------------------------------------------------------------- MODULE-ENABLED GAUGE (fail fast, readable)
+
+# Holiday-gauge pattern (borrowed from the salaries suite, run 1
+# 2026-11-28): module off -> no grantable right -> bare 403s everywhere
+# (no explanation); module on but no fixture -> 200 empty list, capture
+# fails "query didn't return any result". This gauge separates the two
+# causes before the suite's captures are relied upon. For categories the
+# module key is 'categorie' (Tags & Categories) — note this module CAN be
+# disabled, unlike what older docs claimed.
+# VERIFY: jsonpath structure of GET /setup/modules not yet confirmed for
+# this key on current develop — pin the observed shape on first run
+# (candidates: $.categorie, $.categorie.visible, $.categorie.numbering…).
+# Change this assert deliberately, never accidentally.
+GET http://{{hostnport}}/api/index.php/setup/modules
+HTTP 200
+[Asserts]
+jsonpath "$.categorie" exists
+
 # ---------------------------------------------------------------- /categories/types
 
 # Positive: the types list is always servable, even with zero categories
@@ -345,11 +363,18 @@ HTTP 404
 [Asserts]
 jsonpath "$.error" exists
 
-# id=0 — FINDING 1 (see header). OBSERVED: HTTP 500, error body
-# {"No category to search for", "Error when fetching category"}.
+# id=0 — FORMER FINDING 1, NOW FIXED UPSTREAM. OBSERVED 2026-11-23 as HTTP
+# 500 ({"No category to search for", "Error when fetching category"}) on
+# BOTH /categories/0 and /categories/0/objects; reported as
+# Dolibarr/dolibarr#43307. OBSERVED 2026-12-03 on updated develop (post
+# merge a73b58c29706, #43539 merged into develop around then): answers 404
+# — the fix landed. Pin updated to 404; the /categories/0/objects pin below
+# expects the same change. Cross-module id=0 tally: categories moves from
+# the 500 camp to the 404 camp (memberstypes, objectlinks,
+# expensereports, interventions).
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/categories/0
-HTTP 500
+HTTP 404
 [Asserts]
 jsonpath "$.error" exists
 
@@ -426,11 +451,13 @@ HTTP 400
 [Asserts]
 jsonpath "$.error.code" == 400
 
-# id=0 on the subresource — FINDING 1 CONFIRMED (2026-11-23): answers
-# HTTP 500, consistent with /categories/0. Resource-wide falsy-id 500.
+# id=0 on the subresource — FORMER FINDING 1, NOW FIXED UPSTREAM. OBSERVED
+# 2026-11-23 as 500, consistent with /categories/0 (resource-wide falsy-id
+# 500, Dolibarr/dolibarr#43307). OBSERVED 2026-12-03 on updated develop:
+# answers 404 after the fix. Pin updated to 404, matching /categories/0.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/categories/0/objects?type=customer
-HTTP 500
+HTTP 404
 [Asserts]
 jsonpath "$.error" exists
 
