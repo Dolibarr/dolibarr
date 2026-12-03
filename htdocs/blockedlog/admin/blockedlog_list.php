@@ -546,8 +546,6 @@ if (is_array($blocks)) {
 		$colspan++;
 	}
 
-	// Disabled: the protection of the end of chain is not required for this module (it is managed by module blockedlogcert).
-	/*
 	// Get the last record of the chain (may be used later).
 	$lastrecord = $block_static->getLastRecord();
 
@@ -621,7 +619,6 @@ if (is_array($blocks)) {
 			print '</td></tr>';
 		}
 	}
-	*/
 
 	// Now loop on each line to show them
 	foreach ($blocks as &$block) {

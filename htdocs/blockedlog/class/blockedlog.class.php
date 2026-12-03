@@ -1449,8 +1449,6 @@ class BlockedLog
 				$this->id = $id;
 
 				// Check and store the signature of this new line in the .end flag.
-				// Disabled: the protection of the end of chain is not required for this module (it is managed by module blockedlogcert).
-				/*
 				try {
 					$finalsignature = $this->signature;
 					$finalnote = '';
@@ -1604,7 +1602,6 @@ class BlockedLog
 					$this->db->rollback();
 					return -1;
 				}
-				*/
 
 				$this->db->commit();
 
