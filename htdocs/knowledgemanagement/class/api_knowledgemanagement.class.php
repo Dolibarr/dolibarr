@@ -100,11 +100,19 @@ class KnowledgeManagement extends DolibarrApi
 	 * @return mixed
 	 *
 	 * @url GET /knowledgerecords/{id}/categories
+	 * @throws RestException 404 Knowledge record not found for a user with knowledge record read permission
 	 */
 	public function getCategories($id, $sortfield = "s.rowid", $sortorder = 'ASC', $limit = 0, $page = 0)
 	{
 		if (!DolibarrApiAccess::$user->hasRight('categorie', 'lire')) {
 			throw new RestException(403);
+		}
+
+		if (DolibarrApiAccess::$user->hasRight('knowledgemanagement', 'knowledgerecord', 'read')) {
+			$result = $this->knowledgerecord->fetch($id);
+			if ($result <= 0 || !DolibarrApi::_checkAccessToResource('knowledgerecord', $this->knowledgerecord->id, 'knowledgemanagement_knowledgerecord')) {
+				throw new RestException(404, 'KnowledgeRecord not found');
+			}
 		}
 
 		$categories = new Categorie($this->db);
