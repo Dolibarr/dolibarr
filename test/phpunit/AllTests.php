@@ -503,6 +503,8 @@ class AllTests
 			$suite->addTestSuite('RestAPISupplierOrderTest');
 			require_once dirname(__FILE__).'/RestAPISupplierInvoiceTest.php';
 			$suite->addTestSuite('RestAPISupplierInvoiceTest');
+			require_once dirname(__FILE__).'/RestAPIInvoicePaymentTest.php';
+			$suite->addTestSuite('RestAPIInvoicePaymentTest');
 			require_once dirname(__FILE__).'/RestAPICategoriesTest.php';
 			$suite->addTestSuite('RestAPICategoriesTest');
 			require_once dirname(__FILE__).'/RestAPIInvoiceUseCreditNoteTest.php';
