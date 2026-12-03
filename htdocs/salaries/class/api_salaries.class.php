@@ -39,6 +39,8 @@ class Salaries extends DolibarrApi
 		'fk_user',
 		'label',
 		'amount',
+		'datesp',
+		'dateep',
 	);
 
 	/**
