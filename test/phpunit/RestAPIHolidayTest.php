@@ -294,4 +294,66 @@ class RestAPIHolidayTest extends AbstractRestAPITest
 
 		$this->getUrl('holidays', "$test overlapping another leave", 'POST', array_merge($data, array('date_debut' => $wednesday, 'date_fin' => $nextmonday)), 400, $writerkey);
 	}
+
+	/**
+	 * Create an approved leave request. It is deleted at end of the test.
+	 *
+	 * @param string	$test			Text to be added to output
+	 * @param int		$fk_user		Id of the employee of the leave request
+	 * @param int		$fk_approver	Id of the user who must approve and who approved the leave request
+	 * @param int		$date_debut		Start date of the leave request
+	 * @param int		$date_fin		End date of the leave request
+	 * @return int						Id of the leave request
+	 */
+	private function createApprovedHoliday($test, $fk_user, $fk_approver, $date_debut, $date_fin)
+	{
+		global $db, $user;
+
+		$id = $this->createHoliday($test, $fk_user, $fk_approver);
+
+		$holiday = new Holiday($db);
+		$holiday->fetch($id);
+		$holiday->date_debut = $date_debut;
+		$holiday->date_fin = $date_fin;
+		$holiday->status = Holiday::STATUS_APPROVED;
+		$holiday->date_valid = dol_now();
+		$holiday->fk_user_valid = $fk_approver;
+		$holiday->date_approval = dol_now();
+		$holiday->fk_user_approve = $fk_approver;
+
+		// The API server reads the leave request with its own connection, so it must be committed out of the transaction of the test class
+		$db->commit();
+		$result = $holiday->update($user, 1);
+		$db->begin();
+
+		$this->assertGreaterThan(0, $result, "$test Approval of leave request failed: ".$holiday->error);
+
+		return $id;
+	}
+
+	/**
+	 * An approved leave that is already over can be canceled only by an approver (same rule as holiday/card.php)
+	 *
+	 * @return void
+	 */
+	public function testRestHolidayCancelPastApprovedLeave()
+	{
+		$test = "Cancel an approved leave request that is over";
+
+		list($employeeid, $employeekey) = $this->createUserWithRights($test, array(array('holiday', 'write')));
+		list($approverid, $approverkey) = $this->createUserWithRights($test, array(array('holiday', 'write')));
+
+		// Noon, so it is the same day in the timezone of the API server
+		$pastid = $this->createApprovedHoliday($test, $employeeid, $approverid, dol_mktime(12, 0, 0, 1, 6, 2020), dol_mktime(12, 0, 0, 1, 10, 2020));
+		$futureid = $this->createApprovedHoliday($test, $employeeid, $approverid, dol_mktime(12, 0, 0, 1, 7, 2030), dol_mktime(12, 0, 0, 1, 11, 2030));
+
+		$this->getUrl('holidays/'.$pastid.'/cancel', "$test (employee)", 'POST', array('notrigger' => 0), 403, $employeekey);
+
+		$result = $this->getUrl('holidays/'.$futureid.'/cancel', "Cancel an approved leave request not over (employee)", 'POST', array('notrigger' => 0), 0, $employeekey);
+		$this->assertEquals(Holiday::STATUS_CANCELED, (int) $result['content']['status'], "Cancel an approved leave request not over (employee) Wrong status");
+
+		// The user who approved the leave request
+		$result = $this->getUrl('holidays/'.$pastid.'/cancel', "$test (approver)", 'POST', array('notrigger' => 0), 0, $approverkey);
+		$this->assertEquals(Holiday::STATUS_CANCELED, (int) $result['content']['status'], "$test (approver) Wrong status");
+	}
 }

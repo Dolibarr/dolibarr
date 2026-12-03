@@ -695,6 +695,11 @@ class Holidays extends DolibarrApi
 			&& !in_array((int) $this->holiday->fk_user, DolibarrApiAccess::$user->getAllChildIds(1))) {
 			throw new RestException(403, 'UserNotInHierachy');
 		}
+		// An approved leave that is already over can be canceled only by an approver (same rule as holiday/card.php)
+		if ($this->holiday->status == Holiday::STATUS_APPROVED && $this->holiday->date_fin <= dol_now() && empty(DolibarrApiAccess::$user->admin)
+			&& DolibarrApiAccess::$user->id != $this->holiday->fk_user_approve && !DolibarrApiAccess::$user->hasRight('holiday', 'approve')) {
+			throw new RestException(403, 'An approved leave that is already over can be canceled only by an approver');
+		}
 
 		$oldstatus = $this->holiday->status;
 		$this->holiday->date_cancel = dol_now();
