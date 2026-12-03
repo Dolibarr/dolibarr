@@ -360,7 +360,7 @@ class Salaries extends DolibarrApi
 
 		$paymentsalary = new PaymentSalary($this->db);
 		$result = $paymentsalary->fetch($pid);
-		if (!$result) {
+		if ($result <= 0 || empty($paymentsalary->id)) {
 			throw new RestException(404, 'paymentsalary not found');
 		}
 
