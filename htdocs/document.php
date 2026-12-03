@@ -53,8 +53,10 @@ if (!defined('NOREQUIREAJAX')) {
 // Some value of modulepart can be used to get resources that are public so no login are required.
 // Note that only directory logo is free to access without login.
 $needlogin = 1;
-// For direct external download link, we don't need to load/check we are into a login session
-if (isset($_GET["hashp"]) && !defined("NOLOGIN")) {
+// For direct external download link, we don't need to load/check we are into a login session.
+// The parameter is sanitized later with GETPOST('hashp', 'aZ09'), so we check here that the value is
+// not empty once sanitized: a value cleaned to '' must not allow to continue with an anonymous user.
+if (isset($_GET["hashp"]) && preg_replace('/[^a-zA-Z0-9]/', '', $_GET["hashp"]) !== '' && !defined("NOLOGIN")) {
 	$needlogin = 0;
 }
 // Some value of modulepart can be used to get resources that are public so no login are required.
@@ -291,6 +293,17 @@ if (!in_array($type, array('text/x-javascript')) && !dolIsAllowedForPreview($ori
 $original_file = preg_replace('/\.\.+/', '..', $original_file);	// Replace '... or more' with '..'
 $original_file = str_replace('../', '/', $original_file);
 $original_file = str_replace('..\\', '/', $original_file);
+
+// Security: Remove remaining '.', '..' and empty segments ('//' -> '/'), like done into viewimage.php and
+// dol_check_secure_access_document(), so the reference of the object extracted from the subdirectory
+// can not be faked with a path like 'REF/./file' or 'REF//file'.
+$pathsegments = explode('/', $original_file);
+foreach ($pathsegments as $key => $pathsegment) {
+	if ($pathsegment === '.' || $pathsegment === '..' || $pathsegment === '') {
+		unset($pathsegments[$key]);
+	}
+}
+$original_file = implode('/', $pathsegments);
 
 // Find the subdirectory name as the reference
 $refname = basename(dirname($original_file)."/");
