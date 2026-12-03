@@ -179,6 +179,14 @@ jsonpath "$.salaries" == "salaries"
 #   PR authoring record). SUITE NOW MODELLED ON THE SPLIT REALITY:
 #   main route = clean 404; payments subresource = all-null
 #   specimen for every unknown id.
+# RUN HISTORY (2026-12-03): run 7 — develop REBASED; the subresource
+#   fetch was fixed upstream (#43835 resolved): /payments/99999999
+#   -> 404 "paymentsalary not found" (OBSERVED), and the whole
+#   class now agrees on unknown-id semantics: CLEAN 404-envelope
+#   everywhere. Subresource pins {99999999 OBSERVED, 0/-1/-22
+#   INFERRED} flipped to 404; suite RED stopped at the far-out pin
+#   (52 requests). Commit hash for the rebased HEAD: PENDING from
+#   the next green run.
 
 # ---------------------------------------------------------------- GET /salaries (index)
 
@@ -555,9 +563,17 @@ jsonpath "$.id" exists
 #   2026-12-03 (tracker ref: this suite's PR authoring record).
 #   The subresource CANNOT distinguish missing from existing ids —
 #   full specimen, empty-string dates included.
+#   PIN HISTORY PHASE (iv) — OBSERVED post-rebase run 7 (2026-12-03):
+#   /payments/99999999 -> 404 "paymentsalary not found" — the
+#   subresource fetch was ALSO fixed upstream after rebase (#43835
+#   resolved). Pin flipped to 404, matching the clean main route;
+#   the class is no longer split. The non-positive subresource pins
+#   {0,-1,-22} follow this flip at next evidence.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/salaries/payments/99999999
-HTTP 200
+HTTP 404
+[Asserts]
+jsonpath "$.error" exists
 
 # SAL2: non-numeric pid (typed long) -> 400.
 GET http://{{hostnport}}/api/index.php/salaries/payments/abc
@@ -567,23 +583,36 @@ jsonpath "$.error.code" == 400
 
 # SAL1: pid=0. PIN HISTORY: BY-PASTE 2026-11-28 — 200 ALL-NULL
 #   specimen (with "" empty-string datec/datepaye/datep/datev —
-#   #43661 kin on the subresource). OBSERVED/flip at run 1.
+#   #43661 kin on the subresource). OBSERVED run 1: 200; run 6
+#   (2026-12-03): 200 specimen confirmed by manual jq round.
+#   POST-REBASE run 7 (2026-12-03): the subresource fetch was fixed
+#   upstream (#43835) — far-out now 404 "paymentsalary not found";
+#   /0 pinned 404 on the same fix (INFERRED from the shared fetch
+#   path — flip back to 200 if the next run answers specimen).
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/salaries/payments/0
-HTTP 200
+HTTP 404
+[Asserts]
+jsonpath "$.error" exists
 
-# SAL1: /-1 payments family pin. OBSERVED 2026-12-03 run 6
-#   (a73b58c2, manual round): 200 all-null specimen — same shape as
-#   /payments/0 and far-out; the subresource never 404s (see the
-#   filed bug in the far-out pin note above).
+# SAL1: /-1 payments family pin. PIN HISTORY: run 6 (2026-12-03):
+#   200 all-null specimen; post-rebase run 7: the subresource fetch
+#   was fixed upstream (#43835) — far-out now 404 "paymentsalary not
+#   found"; /-1 pinned 404 on the same fix (INFERRED from the shared
+#   PaymentSalary::fetch path, not yet directly OBSERVED — flip back
+#   to 200 if the next run answers specimen).
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/salaries/payments/-1
-HTTP 200
+HTTP 404
+[Asserts]
+jsonpath "$.error" exists
 
-# SAL1: /-22 payments family pin (same run-6 reading as /-1).
+# SAL1: /-22 payments family pin (same run-7 inferred flip as /-1).
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/salaries/payments/-22
-HTTP 200
+HTTP 404
+[Asserts]
+jsonpath "$.error" exists
 
 # ---------------------------------------------------------------- C6 MANUAL PROBES (shell-agnostic, PENDING until run)
 # All manual probes: POSIX loop, export on its own line, NO
