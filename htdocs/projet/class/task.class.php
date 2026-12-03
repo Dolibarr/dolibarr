@@ -2703,6 +2703,7 @@ class Task extends CommonObjectLine
 			} else {
 				$response->url = DOL_URL_ROOT.'/projet/tasks/list.php?mode=mine&amp;mainmenu=project';
 			}
+			$response->url_late = DOL_URL_ROOT.'/projet/tasks/list.php?search_option=late&amp;mainmenu=project';
 			$response->img = img_object('', "task");
 
 			// This assignment in condition is not a bug. It allows walking the results.
