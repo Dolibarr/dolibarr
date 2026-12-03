@@ -152,6 +152,44 @@ class FactureTest extends CommonClassTest
 	}
 
 	/**
+	 * Test that a payment term that cannot compute a due date gives a readable error at invoice creation
+	 *
+	 * @return void
+	 */
+	public function testInvoiceCreationWithPaymentTermThatCannotComputeDueDate()
+	{
+		global $conf, $db, $langs, $user;
+
+		$sql = "INSERT INTO ".$db->prefix()."c_payment_term (entity, code, libelle, type_cdr, nbjour, decalage)";
+		$sql .= " VALUES (".((int) $conf->entity).", 'TESTDUEDATE', 'Day of month without a day', 2, 7, 0)";
+		$this->assertNotFalse($db->query($sql));
+		$paymenttermid = (int) $db->last_insert_id($db->prefix()."c_payment_term");
+		$this->assertGreaterThan(0, $paymenttermid);
+
+		try {
+			$invoice = new Facture($db);
+			$invoice->initAsSpecimen('nolines');
+			$invoice->cond_reglement_code = '';
+			$invoice->cond_reglement_id = $paymenttermid;
+			$this->assertIsString($invoice->calculate_date_lim_reglement(), 'the payment term returns an error message');
+
+			$langs->load('errors');
+			$this->assertSame(-1, $invoice->create($user));
+			$this->assertSame($langs->trans('ErrorPaymentTermCannotComputeDueDate'), $invoice->error);
+			$this->assertEmpty($invoice->id, 'no invoice is created');
+
+			$olddate = dol_mktime(0, 0, 0, 12, 31, 1969, 'tzserver');
+			$this->assertLessThan(0, $olddate);
+			$result = $invoice->create($user, 0, $olddate);
+			$this->assertGreaterThan(0, $result, 'a due date given by the caller is still accepted, even before 1970');
+			$this->assertEquals($olddate, $invoice->date_lim_reglement);
+			$invoice->delete($user);
+		} finally {
+			$db->query("DELETE FROM ".$db->prefix()."c_payment_term WHERE rowid = ".((int) $paymenttermid));
+		}
+	}
+
+	/**
 	 * testFactureFetch
 	 *
 	 * @param   int $id     Id invoice
