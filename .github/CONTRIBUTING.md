@@ -50,7 +50,13 @@ If a CI error is thrown, the developer must fix it (The maintainer will not proc
 
 If a conflict is reported (so PR is not mergeable, status "Mergeable" appear on the PR itself), the developer must fix it too, also if the conflict is not the fault of yourself. Again the principle of solidarity rules.
 
-Note also that, to fight against excessive AI reports, there is a quota of PR per day and per user (defined into the CI).
+Note also that, to fight against excessive AI reports, there are quotas of PR per user (defined into the CI):
+- 10 PR created during the last 24 hours (rolling window; all PR are counted, whatever their state, drafts included),
+- 10 other open PR with a CI error (fix or close your PR in error before submitting a new one),
+- 10 open draft PR.
+
+These quotas are checked for the author of the PR only, whoever the authors of its commits are. A PR that exceeds a quota is closed automatically with the label "PR quota exceeded".
+Any violation of these quotas is a breach of the rules of the project, and may lead to the blocking of your account.
 
 
 As the PR Maintainer:
