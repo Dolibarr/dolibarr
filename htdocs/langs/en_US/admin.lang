@@ -1431,6 +1431,7 @@ BackupDescApp=Backup the contents of the application directory (<b>%s</b>) conta
 BackupDescX=The archived directory should be stored in a secure place.
 NotAvailableCommandNotAllowed=Not available: command %s not allowed
 NotAvailablePHPModuleNotInstalled=Not available - PHP module not installed
+CliExecutionNotAvailable=Not available - PHP cannot run a system command
 RestrictOsCommandsHelp=The parameter %s of conf.php restricts the OS commands Dolibarr can run. Add the missing commands to this list to enable these formats.
 BackupDescY=The generated dump file should be stored in a secure place.
 BackupPHPWarning=Backup cannot be guaranteed with this method. Previous one recommended.
