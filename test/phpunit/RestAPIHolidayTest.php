@@ -361,6 +361,56 @@ class RestAPIHolidayTest extends AbstractRestAPITest
 	}
 
 	/**
+	 * The approver of a leave request can cancel it without the write right (same rule as holiday/card.php)
+	 *
+	 * @return void
+	 */
+	public function testRestHolidayCancelWithoutWriteRight()
+	{
+		$test = "Cancel a leave request without the write right";
+
+		list($employeeid, $employeekey) = $this->createUserWithRights($test, array(array('holiday', 'read')));
+		list($approverid, $approverkey) = $this->createUserWithRights($test, array(array('holiday', 'approve')));
+
+		// Noon, so it is the same day in the timezone of the API server
+		$id = $this->createApprovedHoliday($test, $employeeid, $approverid, dol_mktime(12, 0, 0, 1, 7, 2030), dol_mktime(12, 0, 0, 1, 11, 2030));
+
+		// The employee can read their leave request but can't cancel it
+		$this->getUrl('holidays/'.$id.'/cancel', "$test (employee with read right)", 'POST', array('notrigger' => 0), 403, $employeekey);
+
+		$result = $this->getUrl('holidays/'.$id.'/cancel', "$test (approver)", 'POST', array('notrigger' => 0), 0, $approverkey);
+		$this->assertEquals(Holiday::STATUS_CANCELED, (int) $result['content']['status'], "$test (approver) Wrong status");
+	}
+
+	/**
+	 * A leave request can be reopened only by a user allowed to edit the leave requests of its owner (same rule as confirm_draft in holiday/card.php)
+	 *
+	 * @return void
+	 */
+	public function testRestHolidayReopenHierarchy()
+	{
+		$test = "Reopen a canceled leave request";
+
+		list($approverid) = $this->createUserWithRights($test, array(array('holiday', 'approve')));
+		list($managerid, $managerkey) = $this->createUserWithRights($test, array(array('holiday', 'read'), array('holiday', 'write')));
+		list($employeeid, $employeekey) = $this->createUserWithRights($test, array(array('holiday', 'read'), array('holiday', 'write')), $managerid);
+		list(, $otherkey) = $this->createUserWithRights($test, array(array('holiday', 'readall'), array('holiday', 'write')));
+
+		$id = $this->createCanceledHoliday($test, $employeeid, $approverid);
+
+		// Can read all leave requests and write, but is not a supervisor of the employee
+		$this->getUrl('holidays/'.$id.'/reopen', "$test (user not in hierarchy)", 'POST', array("notrigger" => 0), 403, $otherkey);
+
+		$result = $this->getUrl('holidays/'.$id.'/reopen', "$test (owner)", 'POST', array("notrigger" => 0), 0, $employeekey);
+		$this->assertEquals($id, (int) $result['content']['id'], "$test (owner) Wrong leave request");
+
+		$id = $this->createCanceledHoliday($test, $employeeid, $approverid);
+
+		$result = $this->getUrl('holidays/'.$id.'/reopen', "$test (supervisor)", 'POST', array("notrigger" => 0), 0, $managerkey);
+		$this->assertEquals($id, (int) $result['content']['id'], "$test (supervisor) Wrong leave request");
+	}
+
+	/**
 	 * Canceling an approved leave request credits its working days back to the balance of the employee
 	 *
 	 * @return void
@@ -390,33 +440,5 @@ class RestAPIHolidayTest extends AbstractRestAPITest
 		$db->begin();
 
 		$this->assertEquals($balancebefore + 5, $balanceafter, "$test The 5 days of the leave must be credited back");
-	}
-
-	/**
-	 * A leave request can be reopened only by a user allowed to edit the leave requests of its owner (same rule as confirm_draft in holiday/card.php)
-	 *
-	 * @return void
-	 */
-	public function testRestHolidayReopenHierarchy()
-	{
-		$test = "Reopen a canceled leave request";
-
-		list($approverid) = $this->createUserWithRights($test, array(array('holiday', 'approve')));
-		list($managerid, $managerkey) = $this->createUserWithRights($test, array(array('holiday', 'read'), array('holiday', 'write')));
-		list($employeeid, $employeekey) = $this->createUserWithRights($test, array(array('holiday', 'read'), array('holiday', 'write')), $managerid);
-		list(, $otherkey) = $this->createUserWithRights($test, array(array('holiday', 'readall'), array('holiday', 'write')));
-
-		$id = $this->createCanceledHoliday($test, $employeeid, $approverid);
-
-		// Can read all leave requests and write, but is not a supervisor of the employee
-		$this->getUrl('holidays/'.$id.'/reopen', "$test (user not in hierarchy)", 'POST', array(), 403, $otherkey);
-
-		$result = $this->getUrl('holidays/'.$id.'/reopen', "$test (owner)", 'POST', array(), 0, $employeekey);
-		$this->assertEquals($id, (int) $result['content']['id'], "$test (owner) Wrong leave request");
-
-		$id = $this->createCanceledHoliday($test, $employeeid, $approverid);
-
-		$result = $this->getUrl('holidays/'.$id.'/reopen', "$test (supervisor)", 'POST', array(), 0, $managerkey);
-		$this->assertEquals($id, (int) $result['content']['id'], "$test (supervisor) Wrong leave request");
 	}
 }

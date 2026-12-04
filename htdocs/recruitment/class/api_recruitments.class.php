@@ -294,27 +294,32 @@ class Recruitments extends DolibarrApi
 		$restrictonsocid = 0; // Set to 1 if there is a field socid in table of object
 
 		// If the internal user must only see his customers, force searching by him
+		// The candidature table has no fk_soc field so $restrictonsocid stays 0, but the
+		// customer of a candidature is the one of its parent jobposition (see the JOIN on t2 below)
 		$search_sale = 0;
-		if ($restrictonsocid && !DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir') && !$socid) {
+		if (!DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir') && !$socid) {
 			$search_sale = DolibarrApiAccess::$user->id;
 		}
 
 		$sql = "SELECT t.rowid";
 		$sql .= " FROM ".MAIN_DB_PREFIX.$tmpobject->table_element." AS t";
 		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX.$tmpobject->table_element."_extrafields AS ef ON (ef.fk_object = t.rowid)"; // Modification VMR Global Solutions to include extrafields as search parameters in the API GET call, so we will be able to filter on extrafields
+		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."recruitment_jobposition AS t2 ON (t2.rowid = t.fk_recruitmentjobposition)"; // The customer of a candidature is the one of its parent jobposition
 		$sql .= " WHERE 1 = 1";
 		if ($tmpobject->ismultientitymanaged) {
 			$sql .= ' AND t.entity IN ('.getEntity($tmpobject->element).')';
 		}
-		if ($restrictonsocid && $socid) {
-			$sql .= " AND t.fk_soc = ".((int) $socid);
+		if ($socid) {
+			$sql .= " AND t2.fk_soc = ".((int) $socid);
 		}
 		// Search on sale representative
 		if ($search_sale && $search_sale != '-1') {
 			if ($search_sale == -2) {
-				$sql .= " AND ".getSalesRepresentativeSqlFilter('t.fk_soc', 0, 1);
+				$sql .= " AND ".getSalesRepresentativeSqlFilter('t2.fk_soc', 0, 1);
 			} elseif ($search_sale > 0) {
-				$sql .= " AND ".getSalesRepresentativeSqlFilter('t.fk_soc', (int) $search_sale);
+				// fk_soc is optional on the parent jobposition, so a candidature without customer
+				// stays visible to internal users rather than being hidden by an EXISTS that can never match
+				$sql .= " AND ".getSalesRepresentativeSqlFilter('t2.fk_soc', (int) $search_sale, 0, 1);
 			}
 		}
 		if ($sqlfilters) {
