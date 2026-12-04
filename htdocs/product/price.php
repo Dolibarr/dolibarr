@@ -94,12 +94,7 @@ if ($object->id > 0) {
 }
 
 if (empty($object->id)) {
-	llxHeader();
-	$langs->load('errors');
-	print '<div class="error">'.$langs->trans("ErrorRecordNotFound").'</div>';
-	llxFooter();
-	$db->close();
-	exit;
+	accessforbidden('ErrorRecordNotFound', 1, 1, 1);
 }
 
 
