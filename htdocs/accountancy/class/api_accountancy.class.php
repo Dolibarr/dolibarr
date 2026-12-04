@@ -248,7 +248,13 @@ class Accountancy extends DolibarrApi
 
 			if (empty($notnotifiedasexport)) {
 				if (is_array($bookkeeping->lines)) {
+					$reexport = getDolGlobalString('ACCOUNTING_REEXPORT');
 					foreach ($bookkeeping->lines as $movement) {
+						// Keep the original export date, like the web export does, unless re-export is enabled
+						if (!empty($movement->date_export) && empty($reexport)) {
+							continue;
+						}
+
 						$now = dol_now();
 
 						$sql = " UPDATE " . MAIN_DB_PREFIX . "accounting_bookkeeping";
