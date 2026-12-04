@@ -164,6 +164,7 @@ $tabtva = array();
 $tabttc = array();
 $tablocaltax1 = array();
 $tablocaltax2 = array();
+$tmpthirdparties = array();
 
 $result = $db->query($sql);
 if ($result) {
@@ -190,9 +191,18 @@ if ($result) {
 		$compta_localtax1 = (!empty($obj->account_localtax1) ? $obj->account_localtax1 : $langs->trans("CodeNotDef"));
 		$compta_localtax2 = (!empty($obj->account_localtax2) ? $obj->account_localtax2 : $langs->trans("CodeNotDef"));
 
-		$account_localtax1 = getLocalTaxesFromRate($obj->tva_tx, 1, $mysoc, null);
+		if (!isset($tmpthirdparties[$obj->socid])) {
+			$tmpthirdparty = new Societe($db);
+			if ($tmpthirdparty->fetch($obj->socid) < 0) {
+				setEventMessages($tmpthirdparty->error, $tmpthirdparty->errors, 'errors');
+			}
+			$tmpthirdparties[$obj->socid] = $tmpthirdparty;
+		}
+		$tmpthirdparty = $tmpthirdparties[$obj->socid];
+
+		$account_localtax1 = getLocalTaxesFromRate($obj->tva_tx, 1, $mysoc, $tmpthirdparty);
 		$compta_localtax1 = (!empty($account_localtax1[2]) ? $account_localtax1[2] : $langs->trans("CodeNotDef"));
-		$account_localtax2 = getLocalTaxesFromRate($obj->tva_tx, 2, $mysoc, null);
+		$account_localtax2 = getLocalTaxesFromRate($obj->tva_tx, 2, $mysoc, $tmpthirdparty);
 		$compta_localtax2 = (!empty($account_localtax2[2]) ? $account_localtax2[2] : $langs->trans("CodeNotDef"));
 
 		// Avoid warnings
