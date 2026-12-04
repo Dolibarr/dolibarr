@@ -145,6 +145,53 @@ class PaiementTest extends CommonClassTest
 	}
 
 	/**
+	 * The payment detail API exposes the amounts keyed by the invoice ID.
+	 *
+	 * @param	array{paymentid:int,invoiceid:int,amount:float}	$data	Data from the payment fixture
+	 * @return	void
+	 *
+	 * @depends	testPaiementCreate
+	 */
+	public function testPaiementApiGetAmounts($data)
+	{
+		global $conf, $user, $langs, $db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		require_once DOL_DOCUMENT_ROOT.'/api/class/api.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/api/class/api_access.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/api_paiements.class.php';
+		$apiUser = clone $user;
+		$apiUser->rights = clone $user->rights;
+		$apiUser->rights->societe = (object) array('client' => (object) array('voir' => 1));
+		DolibarrApiAccess::$user = $apiUser;
+
+		$api = new Paiements();
+		$payment = $api->get($data['paymentid']);
+		$expectedAmounts = array($data['invoiceid'] => $data['amount']);
+		$this->assertEquals($expectedAmounts, $payment->amounts);
+		$this->assertEquals($expectedAmounts, $payment->multicurrency_amounts);
+	}
+
+	/**
+	 * The payment detail API rejects zero as a payment ID.
+	 *
+	 * @return	void
+	 *
+	 * @depends	testPaiementApiGetAmounts
+	 */
+	public function testPaiementApiRejectsZeroId()
+	{
+		DolibarrApiAccess::$user = $this->savuser;
+		$api = new Paiements();
+		$this->expectException(\Luracast\Restler\RestException::class);
+		$this->expectExceptionCode(404);
+		$api->get(0);
+	}
+
+	/**
 	 * Reconcile the payment with a bank account (creates the llx_bank entry).
 	 *
 	 * @param	array{paymentid:int,invoiceid:int,amount:float}	$data	Data from previous test
