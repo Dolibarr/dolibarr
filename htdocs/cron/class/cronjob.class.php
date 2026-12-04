@@ -636,8 +636,8 @@ class Cronjob extends CommonObject
 	 *
 	 * @param	string			$sortorder		Sort order
 	 * @param	string			$sortfield		Sort field
-	 * @param	int				$limit			Limit page
-	 * @param	int				$offset			Offset ppage
+	 * @param	int				$limit			Max number of records to return (0=no limit)
+	 * @param	int				$offset			Offset of the first record to return (used only if limit > 0)
 	 * @param	int<-1,2>		$status			Display active or not (-1=no filter, 0=not active, 1=active, 2=archived)
 	 * @param	string|array<string,string>	$filter	Filter USF.
 	 * @param	int<-1,1>		$processing		Processing or not (-1=all, 0=not in progress, 1=in progress)
@@ -718,8 +718,8 @@ class Cronjob extends CommonObject
 		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
-		if (!empty($limit) && !empty($offset)) {
-			$sql .= $this->db->plimit($limit + 1, $offset);
+		if (!empty($limit)) {
+			$sql .= $this->db->plimit($limit, $offset);
 		}
 
 		dol_syslog(get_class($this)."::fetchAll", LOG_DEBUG);

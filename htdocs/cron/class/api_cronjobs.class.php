@@ -135,11 +135,18 @@ class Cronjobs extends DolibarrApi
 			$tmp = $obj_ret;
 			$obj_ret = [];
 
+			// Total of records matching the filters, whatever the page (the list of cron jobs is short, so they are all loaded)
+			$result = $this->cronjob->fetchAll($sortorder, $sortfield, 0, 0, $status, $sqlfilters);
+			if ($result < 0) {
+				throw new RestException(503, 'Error when retrieving cron job list: '.$this->cronjob->errorsToString());
+			}
+			$total = count($this->cronjob->lines);
+
 			$obj_ret['data'] = $tmp;
 			$obj_ret['pagination'] = [
-				'total' => count($tmp),
+				'total' => $total,
 				'page' => $page,
-				'page_count' => ($limit > 0 ? (int) ceil(count($tmp) / $limit) : 1),
+				'page_count' => ($limit > 0 ? (int) ceil($total / $limit) : 1),
 				'limit' => $limit
 			];
 		}
