@@ -45,6 +45,20 @@
 #   deliberate-change rule applies to all pins: "Change this assert
 #   deliberately, never accidentally."
 #
+# INSTANCE / VERSION SENSITIVITY (standard note): pins in this file have
+#   now been OBSERVED against TWO different code states, proving the
+#   falsy-id behaviour is version-dependent:
+#   - 2026-11-24/25: develop (commit 47574753d2f92e7ae60d0233bfd287ad5191cf4f,
+#     "Debug v25") and a 23.0 instance carrying the #43410 fix:
+#     /tasks/0 -> 404, getTimeSpent/0 -> 404 post-fix (58/58 green).
+#   - 2026-11-26: develop HEAD commit d965709dd69fedc8bdd71edc872d3e3d7953254c
+#     ("Merge pull request #43840 ... null ref_fourn deprecation"):
+#     /tasks/0 -> 200 with the full all-fields SPECIMEN object
+#     ("specimen": 0, ref "TK01", "Specimen task TK01") — tasks JOINED
+#     the 200-specimen camp on this state (pinned below). Subresource
+#     id=0 pins (contacts/roles/timespent) were pinned on the OLD state
+#     and may shift too — next run will reveal.
+#
 # TYPE INCONSISTENCY (OBSERVED 2026-11-24, manual jq probes on a live
 #   instance): the primary key is serialized as a STRING everywhere
 #   except getTimeSpent — GET /tasks/{id} -> "1" (string),
@@ -280,16 +294,41 @@ HTTP 200
 jsonpath "$.id" == "{{task_id}}"
 jsonpath "$.ref" exists
 
-# id=0 — OBSERVED (2026-11-24, hurl run): HTTP 404 with the standard
-#   JSON error envelope — NOT the 200 all-null specimen that /projects/0
-#   returns (projects FINDING 1). The tasks handler treats 0 like any
-#   nonexistent id, which is arguably the CORRECT behaviour. Divergence
-#   within the same code family — noteworthy for the upstream report.
+# id=0 — OBSERVED-BY-STATE (see header "INSTANCE / VERSION SENSITIVITY"):
+#   2026-11-24/25 (develop 47574753 / 23.0 post-#43410): HTTP 404 with
+#     the standard JSON error envelope — tasks sat in the 404 camp.
+#   2026-11-26 (develop d965709d): HTTP 200 with the full all-fields
+#     SPECIMEN object ("specimen": 0, ref "TK01", "Specimen task TK01") —
+#     tasks JOINED the 200-specimen camp (/projects/0 behaviour, projects
+#     FINDING 1). Pinned here to the CURRENT state (200 + specimen
+#     marker); version-dependence of the falsy-id behaviour is itself a
+#     finding for the tally issue #43385.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/tasks/0
-HTTP 404
+HTTP 200
 [Asserts]
-jsonpath "$.error" exists
+# Specimen identity (contract values from the code, not instance data)
+jsonpath "$.specimen" exists
+jsonpath "$.specimen" == 0
+# Falsy id must NOT be treated as a real task: id echoes the falsy input
+jsonpath "$.id" == 0
+# Structural parent/task defaults from the specimen builder
+jsonpath "$.fk_project" == 0
+jsonpath "$.fk_task_parent" == 0
+jsonpath "$.status" == 0
+jsonpath "$.priority" == 0
+jsonpath "$.progress" == 25
+jsonpath "$.billable" == 1
+# Object DISCRIMINATION (not just shape): a pure null-object has ALL keys
+#   present with null values, so "exists" proves nothing — discrimination
+#   requires NON-NULL value asserts on code-generated specimen fields.
+#   The numeric defaults above already fail on a null-object (null != 0).
+#   The note texts below are hardcoded English literals in
+#   initAsSpecimen() (not translation-dependent — verify with grep).
+#   Deliberately NOT asserted: ref/label values (numbering-module
+#   dependent), fk_user_creat value (instance user id — not portable).
+jsonpath "$.note_public" == "This is a specimen public note"
+jsonpath "$.note_private" == "This is a specimen private note"
 
 # Negative: nonexistent id -> 404
 GET http://{{hostnport}}/api/index.php/tasks/99999999
