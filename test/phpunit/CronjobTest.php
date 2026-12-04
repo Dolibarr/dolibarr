@@ -215,6 +215,7 @@ class CronjobTest extends CommonClassTest
 			$job->methodename = 'fetch';
 			$job->params = '1';
 			$job->datenextrun = dol_now();
+			$job->unitfrequency = '86400';
 			$job->status = Cronjob::STATUS_DISABLED;
 			$this->assertGreaterThan(0, $job->create($user), $job->errorsToString());
 		}
