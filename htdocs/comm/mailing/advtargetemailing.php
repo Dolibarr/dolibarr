@@ -126,6 +126,7 @@ if ($action == 'add' && $permissiontoadd) {
 	$user_contact_query = false;
 
 	$array_query = array();
+	$array_query['type_of_target'] = GETPOSTINT('type_of_target');
 
 	// Get extra fields
 
@@ -200,13 +201,13 @@ if ($action == 'add' && $permissiontoadd) {
 			}
 		}
 
-		if ($array_query['type_of_target'] == 2 || $array_query['type_of_target'] == 4) {
-			$user_contact_query = true;
-		}
-
 		if (preg_match("/^type_of_target/", $key)) {
 			$array_query[$key] = GETPOST($key);
 		}
+	}
+
+	if ($array_query['type_of_target'] == 2 || $array_query['type_of_target'] == 4) {
+		$user_contact_query = true;
 	}
 
 	// if ($array_query ['type_of_target'] == 1 || $array_query ['type_of_target'] == 3) {
