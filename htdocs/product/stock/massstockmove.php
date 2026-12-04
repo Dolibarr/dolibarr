@@ -637,7 +637,7 @@ if (getDolGlobalString('MAIN_UPLOAD_DOC')) {
 		$maxphptoshowparam = 'upload_max_filesize';
 	}
 	if ($maxphp2 > 0) {
-		$maxmin = min($max, $maxphp2);
+		$maxmin = min($maxmin, $maxphp2);
 		if ($maxphp2 < $maxphp) {
 			$maxphptoshow = $maxphp2;
 			$maxphptoshowparam = 'post_max_size';
