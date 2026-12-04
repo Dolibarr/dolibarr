@@ -63,6 +63,19 @@
 
 # ------------------------------------------------------- Section A: list — baseline & pagination
 
+# PRECONDITION GUARD — pinned (2026-12-04, user-provided): the suite first
+# verifies the expensereport MODULE is ENABLED on the target instance, via
+# the setup API. The response maps module name -> classname
+# ("expensereport": "expensereport"); asserting the key exists fails fast
+# with a clear signal if the module is disabled, instead of every later
+# request failing with confusing 401/403 "Module not enabled" errors. If
+# this fails: enable the module (Setup > Modules) before judging the suite.
+# Change this assert deliberately, never accidentally.
+GET http://{{hostnport}}/api/index.php/setup/modules
+HTTP 200
+[Asserts]
+jsonpath "$.expensereport" exists
+
 # OBSERVED — pinned (2026-11-22): bare list answers 200 with an array body
 # (capture of $[0].id succeeded). Capture a real id for later sections.
 # Change this assert deliberately, never accidentally.
@@ -243,16 +256,21 @@ jsonpath "$.id" == {{expensereport_id}}
 GET http://{{hostnport}}/api/index.php/expensereports/99999999
 HTTP 404
 
-# FINDING 4 — OBSERVED — pinned (2026-11-22, curl): id 0 -> 404
-# {"error":{"code":404,"message":"Not Found: Expense report not found"}} —
-# NOT a specimen. Sibling-module tally for id=0 is now: 200-specimen
-# (thirdparties, members), 400 (invoices), 404 (memberstypes, objectlinks,
-# expensereports).
+# FINDING 4 — OBSERVED — pinned (2026-11-22, curl) — RE-PINNED (2026-12-04,
+# after upstream merge 17b706cf): id 0 -> 200 SPECIMEN — fetch(0) now returns
+# initAsSpecimen() output serialized with 200 ("ref":"SPECIMEN","specimen":1,
+# 5 specimen lines), like thirdparties/members. The original 2026-11-22 pin
+# was 404 — the merge CHANGED this cell. Asymmetry pinned below: the
+# subresources /0/lines and /payments/0 were VERIFIED UNCHANGED 2026-12-04
+# (still 404) — by-id and subresources now DISAGREE on id=0.
+# Updated sibling tally for id=0 by-id: 200-specimen (thirdparties, members,
+# expensereports), 400 (invoices), 404 (memberstypes, objectlinks).
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/expensereports/0
-HTTP 404
+HTTP 200
 [Asserts]
-jsonpath "$.error.code" == 404
+jsonpath "$.ref" == "SPECIMEN"
+jsonpath "$.specimen" == 1
 
 # OBSERVED — pinned: negative id -> 404, like nonexistent ids (sibling
 # convention).
@@ -283,9 +301,12 @@ HTTP 200
 GET http://{{hostnport}}/api/index.php/expensereports/99999999/lines
 HTTP 404
 
-# FINDING 4 — OBSERVED — pinned (2026-11-22, curl): lines on id 0 -> 404 —
-# consistent with /expensereports/0 being a 404, no specimen. NO members-style
-# /0/subscriptions leak on this module: by-id and subresource agree on 404.
+# FINDING 4 — OBSERVED — pinned (2026-11-22, curl) — VERIFIED UNCHANGED
+# (2026-12-04, after upstream merge 17b706cf): lines on id 0 -> 404 — still
+# the fetch(0)-fails behavior, NO specimen leak on the subresource even
+# though by-id now returns a 200-specimen. By-id and subresources DISAGREE
+# on id=0 (see the Section E re-pin). NO members-style /0/subscriptions leak
+# on this module.
 GET http://{{hostnport}}/api/index.php/expensereports/0/lines
 HTTP 404
 [Asserts]
@@ -344,9 +365,12 @@ HTTP 200
 GET http://{{hostnport}}/api/index.php/expensereports/payments/99999999
 HTTP 404
 
-# FINDING 4 — OBSERVED — pinned (2026-11-22, curl): pid 0 -> 404 — no
-# specimen on the payments side either; consistent with the by-id 404 and the
-# pure-association nature of payment rows.
+# FINDING 4 — OBSERVED — pinned (2026-11-22, curl) — VERIFIED UNCHANGED
+# (2026-12-04, after upstream merge 17b706cf): pid 0 -> 404 — still the
+# fetch(0)-fails behavior, no specimen on the payments side even though
+# by-id now returns a 200-specimen (see the Section E re-pin). Pure-
+# association nature of payment rows. Sibling error message observed both
+# dates: "Not Found: paymentExpenseReport not found".
 GET http://{{hostnport}}/api/index.php/expensereports/payments/0
 HTTP 404
 [Asserts]
