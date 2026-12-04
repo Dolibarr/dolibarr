@@ -527,7 +527,7 @@ if ($managedfor == "member") {
 
 		$linkback = '<a href="'.DOL_URL_ROOT.'/adherents/list.php?restore_lastsearch_values=1">'.$langs->trans("BackToList").'</a>';
 
-		dol_banner_tab($object, 'rowid', $linkback);
+		dol_banner_tab($adhstat, 'rowid', $linkback);
 
 		print '<div class="fichecenter">';
 
@@ -536,7 +536,7 @@ if ($managedfor == "member") {
 
 		// Login
 		if (!getDolGlobalString('ADHERENT_LOGIN_NOT_REQUIRED')) {
-			print '<tr><td class="titlefield">'.$langs->trans("Login").' / '.$langs->trans("Id").'</td><td class="valeur">'.$object->login.'&nbsp;</td></tr>';
+			print '<tr><td class="titlefield">'.$langs->trans("Login").' / '.$langs->trans("Id").'</td><td class="valeur">'.$adhstat->login.'&nbsp;</td></tr>';
 		}
 
 		// Type
@@ -798,7 +798,7 @@ foreach ($all_fields_list as $key => $val) {
 			$formadmin = new FormAdmin($db);
 			print $formadmin->select_language($search[$key], 'search_lang', 0, array(), 1, 0, 0, 'minwidth100imp maxwidth125', 2);
 		} elseif ($key == 'country') {
-			print $form->select_country(in_array($key, $search) ? $search[$key] : 0, 'search_country', '', 0, 'minwidth100imp maxwidth100');
+			print $form->select_country(isset($search[$key]) ? $search[$key] : 0, 'search_country', '', 0, 'minwidth100imp maxwidth100');
 		} else {
 			print '<input type="text" class="flat maxwidth'.($val['type'] == 'integer' ? '50' : '75').'" name="search_'.$key.'" value="'.dol_escape_htmltag(isset($search[$key]) ? $search[$key] : '').'">';
 		}
@@ -851,7 +851,14 @@ foreach ($all_fields_list as $key => $val) {
 	}
 	$cssforfield = preg_replace('/small\s*/', '', $cssforfield);	// the 'small' css must not be used for the title label
 	if (!empty($arrayfields['t.'.$key]['checked'])) {
-		print getTitleFieldOfList($arrayfields['t.'.$key]['label'], 0, $_SERVER['PHP_SELF'], 't.'.$key, '', $param, ($cssforfield ? 'class="'.$cssforfield.'"' : ''), $sortfield, $sortorder, ($cssforfield ? $cssforfield.' ' : ''), 0, (empty($val['helplist']) ? '' : $val['helplist']))."\n";
+		$tmpfield = 't.'.$key;
+		// Town and country are fields of the joined thirdparty or member, not of the partnership table
+		if ($key == 'town') {
+			$tmpfield = 'd.town';
+		} elseif ($key == 'country') {
+			$tmpfield = ($managedfor == 'member' ? 'd.country' : 'd.fk_pays');
+		}
+		print getTitleFieldOfList($arrayfields['t.'.$key]['label'], 0, $_SERVER['PHP_SELF'], $tmpfield, '', $param, ($cssforfield ? 'class="'.$cssforfield.'"' : ''), $sortfield, $sortorder, ($cssforfield ? $cssforfield.' ' : ''), 0, (empty($val['helplist']) ? '' : $val['helplist']))."\n";
 		$totalarray['nbfield']++;
 	}
 }
@@ -1038,7 +1045,7 @@ while ($i < $imaxinloop) {
 						print " ".img_warning($langs->trans("SubscriptionLate").$textlate);
 					}
 				} else {
-					if ($adherent->subscription == 'yes') {
+					if (!empty($adherent->need_subscription)) {
 						print $langs->trans("SubscriptionNotReceived");
 						if ($adherent->status > 0) {
 							print " ".img_warning();

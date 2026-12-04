@@ -613,7 +613,8 @@ class Project extends CommonObject
 			$this->opp_percent = '';
 		}
 		if ($this->date_end && $this->date_end < $this->date_start) {
-			$this->error = $langs->trans("ErrorDateEndLowerThanDateStart");
+			$langs->load("errors");
+			$this->error = $langs->trans("ErrorStartDateGreaterEnd");
 			$this->errors[] = $this->error;
 			$this->db->rollback();
 			dol_syslog(get_class($this)."::update error -3 ".$this->error, LOG_ERR);
@@ -2229,8 +2230,13 @@ class Project extends CommonObject
 		$sql .= " WHERE ptt.fk_element = pt.rowid";
 		$sql .= " AND ptt.elementtype = 'task'";
 		$sql .= " AND pt.fk_projet = ".((int) $this->id);
+		// Do not use dol_time_plus_duree($datestart, 1, 'm') - 1: it adds the month in UTC, so the last day
+		// of the month is lost when the server TZ is ahead of UTC (e.g. July in Europe/Berlin).
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
+		$tmpdatestart = dol_getdate($datestart);
+		$tmpmonthend = dol_get_last_day($tmpdatestart['year'], $tmpdatestart['mon']);
 		$sql .= " AND (ptt.element_date >= '".$this->db->idate($datestart)."' ";
-		$sql .= " AND ptt.element_date <= '".$this->db->idate(dol_time_plus_duree($datestart, 1, 'm') - 1)."')";
+		$sql .= " AND ptt.element_date <= '".$this->db->idate($tmpmonthend)."')";
 		if ($taskid) {
 			$sql .= " AND ptt.fk_element=".((int) $taskid);
 		}

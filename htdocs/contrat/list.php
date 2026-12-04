@@ -630,6 +630,9 @@ if (!empty($contextpage) && $contextpage != $_SERVER["PHP_SELF"]) {
 if ($limit > 0 && $limit != $conf->liste_limit) {
 	$param .= '&limit='.((int) $limit);
 }
+if ($socid > 0) {
+	$param .= '&socid='.((int) $socid);
+}
 if ($search_all != '') {
 	$param .= '&search_all='.urlencode($search_all);
 }
@@ -1269,7 +1272,7 @@ while ($i < $imaxinloop) {
 			if (count($typenArray) == 0) {
 				$typenArray = $formcompany->typent_array(1);
 			}
-			print $typenArray[$obj->typent_code];
+			print $typenArray[$obj->typent_code] ?? '';
 			print '</td>';
 			if (!$i) {
 				$totalarray['nbfield']++;

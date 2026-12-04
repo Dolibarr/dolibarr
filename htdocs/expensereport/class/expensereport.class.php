@@ -54,6 +54,11 @@ class ExpenseReport extends CommonObject
 	public $table_element_line = 'expensereport_det';
 
 	/**
+	 * @var string Name of class line
+	 */
+	public $class_element_line = 'ExpenseReportLine';
+
+	/**
 	 * @var string Fieldname with ID of parent key if this field has a parent
 	 */
 	public $fk_element = 'fk_expensereport';
@@ -564,9 +569,11 @@ class ExpenseReport extends CommonObject
 		$this->fk_user_creat = $user->id;
 		$this->fk_user_author = $fk_user_author; // Note fk_user_author is not the 'author' but the guy the expense report is for.
 		$this->fk_user_valid = 0;
+		$this->fk_user_approve = 0;
 		$this->date_create = '';
 		$this->date_creation = '';
 		$this->date_validation = '';
+		$this->date_approve = '';
 
 		// Remove link on lines to a joined file
 		if (is_array($this->lines) && count($this->lines) > 0) {
@@ -1214,6 +1221,19 @@ class ExpenseReport extends CommonObject
 		require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 
 		$error = 0;
+
+		// Refuse to delete a report that has payments: they would be left without their expense report
+		$sql = "SELECT COUNT(rowid) as nb FROM ".MAIN_DB_PREFIX."payment_expensereport WHERE fk_expensereport = ".((int) $this->id);
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			return -1;
+		}
+		$obj = $this->db->fetch_object($resql);
+		if ($obj && $obj->nb > 0) {
+			$this->error = 'ErrorRecordHasChildren';
+			return -1;
+		}
 
 		$this->db->begin();
 
@@ -2308,18 +2328,21 @@ class ExpenseReport extends CommonObject
 				$this->db->free($resql);
 			}
 
-			// Select des information du projet
-			$sql = "SELECT p.ref as ref_projet, p.title as title_projet";
-			$sql .= " FROM ".MAIN_DB_PREFIX."projet as p";
-			$sql .= " WHERE p.rowid = ".((int) $projet_id);
-			$resql = $this->db->query($sql);
-			if ($resql) {
-				$objp_projet = $this->db->fetch_object($resql);
-				$this->line->projet_ref          = $objp_projet->ref_projet;
-				$this->line->projet_title        = $objp_projet->title_projet;
-				$this->db->free($resql);
+			if ($projet_id > 0) {
+				// Select des information du projet
+				$sql = "SELECT p.ref as ref_projet, p.title as title_projet";
+				$sql .= " FROM ".MAIN_DB_PREFIX."projet as p";
+				$sql .= " WHERE p.rowid = ".((int) $projet_id);
+				$resql = $this->db->query($sql);
+				if ($resql) {
+					if ($this->db->num_rows($resql) > 0) {
+						$objp_projet = $this->db->fetch_object($resql);
+						$this->line->projet_ref          = $objp_projet->ref_projet;
+						$this->line->projet_title        = $objp_projet->title_projet;
+					}
+					$this->db->free($resql);
+				}
 			}
-
 			$this->applyOffset();
 			$this->checkRules();
 
@@ -2353,6 +2376,17 @@ class ExpenseReport extends CommonObject
 	public function deleteLine($rowid, $fuser = '', $notrigger = 0)
 	{
 		$error = 0;
+
+		if ($this->id > 0) {
+			// The line must belong to this expense report
+			$sql = "SELECT rowid FROM ".$this->db->prefix().$this->table_element_line;
+			$sql .= " WHERE rowid = ".((int) $rowid)." AND fk_expensereport = ".((int) $this->id);
+			$resql = $this->db->query($sql);
+			if (!$resql || !$this->db->num_rows($resql)) {
+				$this->error = 'ErrorLineIDDoesNotMatchWithObjectID';
+				return -1;
+			}
+		}
 
 		$this->db->begin();
 

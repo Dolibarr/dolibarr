@@ -356,6 +356,7 @@ class Fichinter extends CommonObject
 		$result = $this->db->query($sql);
 		if ($result) {
 			$this->id = $this->db->last_insert_id(MAIN_DB_PREFIX."fichinter");
+			$this->datec = $now;
 
 			if ($this->id) {
 				$this->ref = '(PROV'.$this->id.')';
@@ -635,6 +636,9 @@ class Fichinter extends CommonObject
 
 			// Define new ref
 			if (!$error && (preg_match('/^[\(]?PROV/i', $this->ref) || empty($this->ref))) { // empty should not happened, but when it occurs, the test save life
+				if (empty($this->thirdparty)) {	// Not loaded when validated by the API or on closing a ticket
+					$this->fetch_thirdparty();
+				}
 				$num = $this->getNextNumRef($this->thirdparty);
 			} else {
 				$num = $this->ref;

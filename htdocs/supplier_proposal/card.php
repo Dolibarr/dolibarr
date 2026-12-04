@@ -109,6 +109,11 @@ if ($id > 0 || !empty($ref)) {
 	$ret = $object->fetch($id, $ref);
 	if ($ret > 0) {
 		$ret = $object->fetch_thirdparty();
+		if ($ret == 0 && empty($object->error) && empty($object->errors)) {
+			// The thirdparty was not found (e.g. it is not visible in the current entity): fetch_thirdparty() returns 0 without an error message
+			$langs->load('errors');
+			$object->error = $langs->trans('ThirdParty').': '.$langs->trans('ErrorRecordNotFoundShort');
+		}
 	}
 	if ($ret <= 0) {
 		setEventMessages($object->error, $object->errors, 'errors');
@@ -542,7 +547,8 @@ if (empty($reshook)) {
 		}
 	} elseif ($action == 'setstatut' && $usercanclose && !GETPOST('cancel', 'alpha')) {
 		// Set accepted/refused
-		if (!GETPOST('statut')) {
+		// Only the 2 values of the form are accepted (like for a customer proposal), not any status
+		if (!in_array(GETPOSTINT('statut'), array(SupplierProposal::STATUS_SIGNED, SupplierProposal::STATUS_NOTSIGNED))) {
 			setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentities("CloseAs")), null, 'errors');
 			$action = 'statut';
 		} else {
@@ -1556,7 +1562,7 @@ if ($action == 'create') {
 		print '</table>';
 		print '</div>';
 	}
-} else {
+} elseif ($object->id > 0) {
 	/*
 	 * Show object in view mode
 	 */
