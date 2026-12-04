@@ -789,3 +789,11 @@ ALTER TABLE llx_workstation_workstation ADD COLUMN last_main_doc varchar(255) AF
 --noqa:disable=PRS
 DELETE FROM llx_const WHERE __DECRYPT('name')__ = 'AI_INTENT_PROMPT';
 --noqa:enable=PRS
+
+-- Add COGS accounting codes to product tables
+ALTER TABLE llx_product ADD COLUMN accountancy_code_cogs varchar(32) AFTER accountancy_code_buy_export;
+ALTER TABLE llx_product ADD COLUMN accountancy_code_cogs_intra varchar(32) AFTER accountancy_code_cogs;
+ALTER TABLE llx_product ADD COLUMN accountancy_code_cogs_export varchar(32) AFTER accountancy_code_cogs_intra;
+ALTER TABLE llx_product_perentity ADD COLUMN accountancy_code_cogs varchar(32) AFTER accountancy_code_buy_export;
+ALTER TABLE llx_product_perentity ADD COLUMN accountancy_code_cogs_intra varchar(32) AFTER accountancy_code_cogs;
+ALTER TABLE llx_product_perentity ADD COLUMN accountancy_code_cogs_export varchar(32) AFTER accountancy_code_cogs_intra;
