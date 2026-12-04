@@ -90,7 +90,7 @@ class Holidays extends DolibarrApi
 	 *
 	 * @since	23.0.0	Initial implementation
 	 *
-	 * @param	int		$id		ID of Leave
+	 * @param	int		$id		ID of Leave (use 0 to get a specimen record)
 	 * @return	Object			Object with cleaned properties
 	 *
 	 * @throws	RestException
@@ -101,7 +101,11 @@ class Holidays extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->holiday->fetch($id);
+		if ($id == 0) {
+			$result = $this->holiday->initAsSpecimen();
+		} else {
+			$result = $this->holiday->fetch($id);
+		}
 		if ($result < 0) {
 			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
 		}
@@ -671,7 +675,8 @@ class Holidays extends DolibarrApi
 	 */
 	public function cancel($id, $notrigger = 0)
 	{
-		if (!DolibarrApiAccess::$user->hasRight('holiday', 'write')) {
+		// Same rights as holiday/card.php: an approver can cancel a leave without the write right. The access to this leave is checked after the fetch.
+		if (!DolibarrApiAccess::$user->hasRight('holiday', 'write') && !DolibarrApiAccess::$user->hasRight('holiday', 'writeall') && !DolibarrApiAccess::$user->hasRight('holiday', 'approve')) {
 			throw new RestException(403, "Insufficient rights");
 		}
 

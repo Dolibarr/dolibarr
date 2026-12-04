@@ -63,7 +63,7 @@ class Orders extends DolibarrApi
 	 * Return an array with order information
 	 *
 	 * @since	4.0.0	Initial implementation
-	 * @param   int         $id            	ID of order
+	 * @param   int         $id            	ID of order (use 0 to get a specimen record)
 	 * @param   int         $contact_list  	0: Returned array of contacts/addresses contains all properties, 1: Return array contains just id, -1: Do not return contacts/adddesses
 	 * @return	array|mixed 				Properties of order
 	 *
@@ -130,10 +130,14 @@ class Orders extends DolibarrApi
 		if (!DolibarrApiAccess::$user->hasRight('commande', 'lire')) {
 			throw new RestException(403);
 		}
-		if (empty($id) && empty($ref) && empty($ref_ext)) {
-			throw new RestException(400, 'No ID or Ref provided');
+		if ($id == 0 && $ref == '' && $ref_ext == '') {
+			$result = $this->commande->initAsSpecimen();
+		} else {
+			if (empty($id) && empty($ref) && empty($ref_ext)) {
+				throw new RestException(400, 'No ID or Ref provided');
+			}
+			$result = $this->commande->fetch($id, $ref, $ref_ext);
 		}
-		$result = $this->commande->fetch($id, $ref, $ref_ext);
 		if (!$result) {
 			throw new RestException(404, 'Order not found');
 		}

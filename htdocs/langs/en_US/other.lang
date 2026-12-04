@@ -370,6 +370,7 @@ AIModelNotConfigured=Not configured
 AIProcessingDone=AI (%s) processing your document is complete.
 KeyDataFoundInDocument=Key data found in document
 NotFoundInDatabase=This thirdparty was not found in database
+SeveralThirdPartiesMatchDataFoundInDocument=Several thirdparties match the data found in the document (name: %s). Rename one of them to remove the ambiguity, or select the right one below.
 ChooseTheThirdPartyTouse=Choose the thirdparty to use
 CreateIt=Create it
 ChooseTheProductTouse=Choose the product to use
