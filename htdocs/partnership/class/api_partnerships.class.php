@@ -60,7 +60,7 @@ class Partnerships extends DolibarrApi
 	 *
 	 * Return an array with partnership information
 	 *
-	 * @param	int		$id				ID of partnership
+	 * @param	int		$id				ID of partnership (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @url	GET partnerships/{id}
@@ -74,8 +74,12 @@ class Partnerships extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->partnership->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->partnership->initAsSpecimen();
+		} else {
+			$result = $this->partnership->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'Partnership not found');
 		}
 

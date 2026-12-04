@@ -63,7 +63,7 @@ class KnowledgeManagement extends DolibarrApi
 	 *
 	 * Return an array with knowledgerecord information
 	 *
-	 * @param	int		$id				ID of knowledgerecord
+	 * @param	int		$id				ID of knowledgerecord (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @url	GET knowledgerecords/{id}
@@ -77,8 +77,12 @@ class KnowledgeManagement extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->knowledgerecord->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->knowledgerecord->initAsSpecimen();
+		} else {
+			$result = $this->knowledgerecord->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'KnowledgeRecord not found');
 		}
 

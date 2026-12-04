@@ -244,4 +244,28 @@ class DonTest extends CommonClassTest
 		$result = $localobject->delete($user);
 		$this->assertGreaterThan(0, $result, $localobject->errorsToString());
 	}
+
+	/**
+	 * testDonFetchWithoutCriteriaOrNotFound
+	 *
+	 * fetch() without id nor ref must not load the first donation, and fetch() of an unknown id must return 0.
+	 *
+	 * @return void
+	 */
+	public function testDonFetchWithoutCriteriaOrNotFound()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$localobject = new Don($db);
+		$result = $localobject->fetch(0);
+		$this->assertLessThan(0, $result, 'fetch() without id nor ref must fail');
+		$this->assertEmpty($localobject->id, 'fetch() without id nor ref must not load a donation');
+
+		$result = $localobject->fetch(999999999);
+		$this->assertSame(0, $result, 'fetch() of an unknown id must return 0');
+	}
 }

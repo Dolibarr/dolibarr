@@ -60,7 +60,7 @@ class Boms extends DolibarrApi
 	 *
 	 * Return an array with bom information
 	 *
-	 * @param	int		$id				ID of bom
+	 * @param	int		$id				ID of bom (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 * @phan-return BOM
 	 * @phpstan-return BOM
@@ -76,8 +76,12 @@ class Boms extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->bom->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->bom->initAsSpecimen();
+		} else {
+			$result = $this->bom->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'BOM not found');
 		}
 

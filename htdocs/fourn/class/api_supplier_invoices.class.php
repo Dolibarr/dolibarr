@@ -67,7 +67,7 @@ class SupplierInvoices extends DolibarrApi
 	 *
 	 * @since	5.0.0	Initial implementation
 	 *
-	 * @param	int		$id				ID of supplier invoice
+	 * @param	int		$id				ID of supplier invoice (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @throws 	RestException 403
@@ -83,8 +83,12 @@ class SupplierInvoices extends DolibarrApi
 			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
 		}
 
-		$result = $this->invoice->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->invoice->initAsSpecimen();
+		} else {
+			$result = $this->invoice->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'Supplier invoice not found');
 		}
 

@@ -1484,6 +1484,7 @@ class BlockedLogCert
 					} else {
 						$sql = "SELECT value from ".MAIN_DB_PREFIX."const";
 						$sql .= " WHERE name = '".$this->db->escape(basename($lockfile))."' AND entity = ".((int) $conf->entity);
+						$sql .= " FOR UPDATE";  // Locking read: get last committed flag like the FOR UPDATE on last blockedlog line (avoids false EndOfChainDeletionDetected under REPEATABLE READ)
 						$resql = $this->db->query($sql);
 						if ($resql) {
 							$obj = $this->db->fetch_object($resql);
@@ -1534,7 +1535,7 @@ class BlockedLogCert
 						// Check the signature of the previous line
 						if ($previousid < $previousidheadflag || $previoushash != $previoushashheadflag) {
 							// We detect that old record were removed. We force a non valid signature on the new record.
-							$this->note = 'EndOfChainDeletionDetected ['.dol_print_date($previousdatecreation, 'dayhourrfc', 'gmt').' - '.dol_print_date($previousdatecreationheadflag, 'dayhourrfc', 'gmt').']';
+							$this->note = 'EndOfChainDeletionDetected ['.dol_print_date($previousdatecreation, 'dayhourrfc', 'gmt').' - '.dol_print_date(dol_stringtotime($previousdatecreationheadflag, 'gmt'), 'dayhourrfc', 'gmt').']';
 
 							// The string of line to sign
 							$concatenateddata = $this->buildKeyForSignature();	// All the information for the hash (meta data + data saved)

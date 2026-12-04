@@ -59,7 +59,7 @@ class Workstations extends DolibarrApi
 	 *
 	 * Return an array with workstation information.
 	 *
-	 * @param  int    $id                  ID of workstation
+	 * @param  int    $id                  ID of workstation (use 0 to get a specimen record)
 	 * @return array|mixed                 Data without useless information
 	 *
 	 * @url    GET {id}
@@ -70,6 +70,13 @@ class Workstations extends DolibarrApi
 	 */
 	public function get($id)
 	{
+		if ($id == 0) {
+			if (!DolibarrApiAccess::$user->hasRight('workstation', 'workstation', 'read')) {
+				throw new RestException(403);
+			}
+			$this->workstation->initAsSpecimen();
+			return $this->_cleanObjectDatas($this->workstation);
+		}
 		return $this->_fetch($id);
 	}
 

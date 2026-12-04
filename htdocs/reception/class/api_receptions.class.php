@@ -65,7 +65,7 @@ class Receptions extends DolibarrApi
 	 *
 	 * Return an array with reception information
 	 *
-	 * @param       int         $id         ID of reception
+	 * @param       int         $id         ID of reception (use 0 to get a specimen record)
 	 * @return		Object					Object with cleaned properties
 	 * @throws	RestException
 	 */
@@ -75,8 +75,12 @@ class Receptions extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->reception->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->reception->initAsSpecimen();
+		} else {
+			$result = $this->reception->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'Reception not found');
 		}
 
