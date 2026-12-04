@@ -808,6 +808,12 @@ class Holidays extends DolibarrApi
 
 		unset($object->note); // We already use note_public and note_pricate
 
+		foreach (array('date_valid', 'date_approval', 'date_refuse', 'date_cancel') as $field) {
+			if ($object->$field === '') {
+				$object->$field = null;
+			}
+		}
+
 		return $object;
 	}
 
