@@ -1278,26 +1278,44 @@ class Project extends CommonObject
 	/**
 	 * 		Close a project
 	 *
-	 * 		@param		User	$user		User that close project
-	 * 		@return		int					Return integer <0 if KO, 0 if already closed, >0 if OK
+	 * 		@param		User	$user			User that close project
+	 * 		@param		int		$opp_status		Opportunity status rowid (c_lead_status) to set on close, WON or LOST only;
+	 * 											0 keeps the current status
+	 * 		@return		int						Return integer <0 if KO, 0 if already closed, >0 if OK
 	 */
-	public function setClose($user)
+	public function setClose($user, $opp_status = 0)
 	{
 		$now = dol_now();
 
 		$error = 0;
 
 		if ($this->status != self::STATUS_CLOSED) {
+			$setoppstatussql = '';
+			$targetoppstatus = (int) $opp_status;
+
+			if ($targetoppstatus > 0) {
+				$idoppstatuswon = (int) dol_getIdFromCode($this->db, 'WON', 'c_lead_status', 'code', 'rowid');
+				$idoppstatuslost = (int) dol_getIdFromCode($this->db, 'LOST', 'c_lead_status', 'code', 'rowid');
+
+				if (!getDolGlobalString('PROJECT_USE_OPPORTUNITIES') || empty($this->usage_opportunity)
+					|| !in_array($targetoppstatus, array($idoppstatuswon, $idoppstatuslost), true)) {
+					global $langs;
+					$langs->load("errors");
+					$this->error = $langs->trans('ErrorBadValueForParameter', (string) $targetoppstatus, 'opp_status');
+					dol_syslog(get_class($this)."::setClose ".$this->error, LOG_WARNING);
+					return -1;
+				}
+
+				$setoppstatussql = ", fk_opp_status = ".$targetoppstatus.", opp_percent = ".(($targetoppstatus == $idoppstatuswon) ? 100 : 0);
+			}
+
 			$this->db->begin();
 
-			$sql = "UPDATE ".MAIN_DB_PREFIX."projet";
+			$sql = "UPDATE ".$this->db->prefix()."projet";
 			$sql .= " SET fk_statut = ".self::STATUS_CLOSED.", fk_user_close = ".((int) $user->id).", date_close = '".$this->db->idate($now)."'";
+			$sql .= $setoppstatussql;
 			$sql .= " WHERE rowid = ".((int) $this->id);
 			$sql .= " AND fk_statut = ".self::STATUS_VALIDATED;
-
-			if (getDolGlobalString('PROJECT_USE_OPPORTUNITIES')) {
-				// TODO What to do if fk_opp_status is not code 'WON' or 'LOST'
-			}
 
 			dol_syslog(get_class($this)."::setClose", LOG_DEBUG);
 			$resql = $this->db->query($sql);
@@ -1310,7 +1328,12 @@ class Project extends CommonObject
 				// End call triggers
 
 				if (!$error) {
-					$this->status = 2;
+					$this->status = self::STATUS_CLOSED;
+					if ($setoppstatussql !== '') {
+						$this->fk_opp_status = (int) $targetoppstatus;
+						$this->opp_status = (int) $targetoppstatus;
+						$this->opp_percent = ($targetoppstatus == $idoppstatuswon) ? 100 : 0;
+					}
 					$this->db->commit();
 					return 1;
 				} else {
