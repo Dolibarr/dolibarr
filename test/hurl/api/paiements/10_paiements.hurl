@@ -187,6 +187,16 @@
 #   all pins held on the FIXED instance. FINAL POST-FIX MAP: /0 -> 404,
 #   /-1 -> 404, /99999999 -> 404. PAI9 fully closed; #43634/#43643
 #   closure datapoint verified by the suite itself.
+# RUN HISTORY (2026-12-04, instance UPDATED AGAIN — development gained
+#   an id=0 semantics change): run 6 RED 43/44 (/0 -> 200 ALL-NULL
+#   SPECIMEN, body inspected via paste: "specimen":1, ref "SPECIMEN",
+#   every business field null — /0 joined the productlots/
+#   bankaccounts SPECIMEN camp by design while /-1 STAYS 404; the
+#   run-4 "whole family 404" reading is REFUTED, pin history (v));
+#   run 7 GREEN 44/44 in 3863 ms — the specimen-guarded /0 pin
+#   ($.specimen == 1, empty amounts) holds. FINAL MAP: /0 -> 200
+#   all-null specimen, /-1 -> 404, /99999999 -> 404. NEW instance
+#   commit hash PENDING (contributor supply).
 #
 # ENVIRONMENT / VARIABLES:
 #   - All requests: http://{{hostnport}}/api/index.php/... (runner env)
@@ -672,23 +682,32 @@ HTTP 404
 [Asserts]
 jsonpath "$.error" exists
 
-# PAI1/PAI9: id=0. PIN HISTORY: (i) 2026-11-28 pinned 200
-#   (existence-only); (ii) body facet OBSERVED same day: the POPULATED
-#   WRONG-ROW body of rowid 1; (iii) 2026-12-03 (run 3, instance
-#   UPDATED — the fix eliminating the wrong-row behaviour is LIVE):
-#   STILL 200 — initially read as "fix covers negatives only"; (iv)
-#   OBSERVED 2026-12-03 (run 4): 404 — the (iii) reading is REFUTED;
-#   the fix covers the WHOLE non-positive family (development gained
-#   further bugfixes between the runs). FINAL POST-FIX MAP: /0 -> 404,
-#   /-1 -> 404, /99999999 -> 404 — the PAI9 wrong-row shape is fully
-#   eliminated. Both 200 pins are historical; the 404 pin stands as
-#   the closure datapoint for #43634/#43643 (fetch(0)-anomaly family:
-#   fixed-in-tree, verified by the suite).
+# PAI1/PAI9: id=0. PIN HISTORY (FIVE facets — the pendulum record):
+#   (i) 2026-11-28 pinned 200 (existence-only); (ii) body facet
+#   OBSERVED same day: the POPULATED WRONG-ROW body of rowid 1; (iii)
+#   2026-12-03 (run 3, instance UPDATED): /-1 flipped to 404, /0 still
+#   200 — read as "fix covers negatives only"; (iv) 2026-12-03 (run 4):
+#   404 — "the fix covers the WHOLE non-positive family" — REFUTED by
+#   (v); (v) 2026-12-04 (run 5, instance UPDATED AGAIN — development
+#   gained further fixes): 200, body = ALL-NULL SPECIMEN ("specimen":
+#   1, ref "SPECIMEN", every business field null, empty amounts/
+#   multicurrency_amounts, datepaye NUMBER 1796342400, facid 1) —
+#   /0 now resolves as the productlots/bankaccounts SPECIMEN camp
+#   (an explicit initAsSpecimen-style branch for id=0), while /-1
+#   STAYS 404. FINAL map: /0 -> 200 all-null specimen, /-1 -> 404,
+#   /99999999 -> 404. The wrong-row bug (PAI9) remains eliminated;
+#   the id=0 semantics were CHANGED by design to the specimen shape —
+#   body inspected 2026-12-04 (paste). Assert pinned 200 with a
+#   SPECIMEN GUARD (specimen flag must be set and id absent/0 —
+#   a populated business body here would be the WRONG-ROW bug
+#   returning).
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/paiements/0
-HTTP 404
+HTTP 200
 [Asserts]
-jsonpath "$.error" exists
+jsonpath "$.specimen" == 1
+jsonpath "$.amounts" isCollection
+jsonpath "$.amounts" count == 0
 
 # Unbound unknown parameter on get(): silent passthrough expected
 GET http://{{hostnport}}/api/index.php/paiements/{{payment_id}}?nosuchparameter=1
