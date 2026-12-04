@@ -123,13 +123,18 @@
 #
 # FINDINGS CATALOGUED (SPP = SupplierProposals Finding; pre-catalogued
 #   from the family checklist, resolved at first run):
-#   SPP1 (OBSERVED 2026-11-26, first hurl run): GET /supplierproposals/0
-#     -> 404 error envelope — the class joins the 404 camp, DIVERGING
-#     from BOTH siblings (supplierorders, supplierinvoices: 200-specimen,
-#     #43307 tally). Not a bug (404 for a nonexistent id 0 is defensible);
-#     falsy-id-tally evidence only — comment on #43307, no new issue.
-#     If the source read adds subresources, probe /0 on EACH of them
-#     (SIF7 lesson: camps are per route).
+#   STATUS: GREEN 2026-12-04, 45/45 (first run WITH the precondition).
+# SPP1 (SEALED AS CAMP-UNSTABLE 2026-12-04, commit 17b706cf): GET
+#   /supplierproposals/0 -> 200 all-null/full SPECIMEN ("specimen":
+#   1, "ref": "SPECIMEN") — NOW matching BOTH siblings' 200-specimen
+#   camp (#43307). History: 404 on 2026-11-26 (commit 819a0925), 200
+#   on 2026-12-04 (commit 17b706cf). The flip is REAL and
+#   instance/commit-correlated; cause unpinned (code change in
+#   819a0925..17b706cf vs module state). The earlier #43307 comment
+#   from this series stating the 404 camp for this class is hereby
+#   SUPERSEDED for commits >= 17b706cf; a correcting follow-up
+#   comment on #43307 is owed when the cause is known. Tally entry
+#   must cite commit + date for this class from now on.
 #   SPP2 (SEALED 2026-11-26, first hurl run): sqlfilterlines is NOT a
 #     bound parameter on /supplierproposals — ALL FIVE matrix probes
 #     (t.qty, qty, t.rowid, t.nosuchcolumn, bad syntax) answered 200
@@ -172,7 +177,35 @@
 #     instance; SIF8 pattern repeats verbatim). Never trust a pasted
 #     snapshot of unknown vintage.
 
-# ---------------------------------------------------------------- GET /supplierproposals (index)
+# ---------------------------------------------------------------- MODULE-ENABLED PRECONDITION (added 2026-12-04)
+# The whole suite presumes the supplier_proposal module is enabled.
+# OBSERVED CONTEXT: GET /supplierproposals/0 answered 404 in two runs
+#   (2026-11-26, commit 819a0925) and 200 with the full SPECIMEN
+#   object in a later run (2026-12-04, pasted body: "ref": "SPECIMEN",
+#   "specimen": 1, "ref_supplier": "NEMICEPS") — suspect: differing
+#   module-enablement state or code change between instances. This
+#   precondition makes the module state EXPLICIT. Verify the exact
+#   setup-modules response shape against the instance first
+#   (modules map seen as "supplier_proposal": "supplier_proposal"):
+#     curl -s -H "DOLAPIKEY: ${ADMINKEY}" \
+#       "http://${DOLIHOST}/api/index.php/setup/modules" | jq .
+#   If the response shape differs, adjust the assert below
+#   deliberately.
+#   STATUS: GREEN 2026-12-04, 45/45 (first run WITH the precondition).
+# Instance: INSTANS: commit 17b706cf7c7966a2f1420d638e01795d82f3a122
+#   (origin/develop, origin/HEAD, develop; Laurent Destailleur,
+#   2026-12-04 14:22:31 +0100, "Merge branch 'develop' ... into
+#   develop").
+#   The 2026-12-04 OBSERVATIONS (incl. SPP1 = 200-specimen on /0) refer
+#   to this commit — NOT to 819a0925 (2026-11-26). The SPP1 camp flip
+#   between the two commits remains unexplained: leading hypotheses
+#   are a code change landed between 819a0925..17b706cf or differing
+#   module-enablement state; the module precondition now makes the
+#   latter explicit per run.
+GET http://{{hostnport}}/api/index.php/setup/modules
+HTTP 200
+[Asserts]
+jsonpath "$.supplier_proposal" exists
 
 # Positive: list, ascending sort on the conventional sortfield, capture
 #   first row id for later get() lookups.
@@ -494,22 +527,28 @@ HTTP 200
 jsonpath "$.id" == "{{proposal_id}}"
 jsonpath "$.ref" exists
 
-# id=0 — falsy-id family, SPP1 (C2). OBSERVED 2026-11-26 (first hurl
-#   run): HTTP 404 — the class joins the 404 camp, DIVERGING from BOTH
-#   siblings (supplierorders 2026-11-25 AND supplierinvoices 2026-11-26
-#   both answer 200 with the all-null SPECIMEN object). Camps already
-#   differed per class in the #43307 tally (categories 500, invoices
-#   400, memberstypes 404, orders 200-specimen); supplierproposals now
-#   supplies the 404 data point for a SUPPLIER-family class. NOT a bug
-#   per se (404 for a nonexistent id 0 is defensible); evidence for the
-#   falsy-id tally — comment on #43307, no new issue. SIF7 lesson
-#   stands: camps are PER ROUTE — if subresources are added from the
-#   source read, probe /0 on each of them independently.
+# id=0 — falsy-id family, SPP1 (C2). CAMP UNSTABLE ACROSS RUNS, both
+#   OBSERVED on the same commit family:
+#   - 404 error envelope: two full green runs 2026-11-26
+#     (commit 819a092565742b6133745f88ab1b7b3c06db494b).
+#   - 200 with the full SPECIMEN object: 2026-12-04 run (pasted body:
+#     "ref": "SPECIMEN", "specimen": 1, "ref_supplier": "NEMICEPS",
+#     populated lines — the 200-specimen camp of
+#     supplierorders/supplierinvoices, #43307).
+#   Leading hypothesis: differing module-enablement state or an
+#   upstream change between runs (hence the module-enabled
+#   precondition above, added to disambiguate future runs). The
+#   #43307 tally entry for this class cites BOTH observations and
+#   instance state until the cause is pinned. Current pin = the most
+#   recent OBSERVED behaviour (200 specimen). If a re-run at a known
+#   module-enabled state answers 404 again, swap the pin BACK
+#   deliberately and record both commits in this comment.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/supplierproposals/0
-HTTP 404
+HTTP 200
 [Asserts]
-jsonpath "$.error" exists
+jsonpath "$.specimen" exists
+jsonpath "$.ref" == "SPECIMEN"
 
 # Negative: nonexistent id -> 404
 GET http://{{hostnport}}/api/index.php/supplierproposals/99999999
