@@ -949,8 +949,8 @@ if ($object->fetch($id) >= 0) {
 						print '<input type="text" name="options_'.$key.'"/></td><td>'."\n";
 						print $form->textwithpicto('', $langs->trans("AdvTgtSearchTextHelp"), 1, 'help');
 					} elseif (($extrafields->attributes[$elementtype]['type'][$key] == 'int') || ($extrafields->attributes[$elementtype]['type'][$key] == 'double')) {
-						print $langs->trans("AdvTgtMinVal").'<input type="text" name="options'.$key.'_min"/>';
-						print $langs->trans("AdvTgtMaxVal").'<input type="text" name="options'.$key.'_max"/>';
+						print $langs->trans("AdvTgtMinVal").'<input type="text" name="options_'.$key.'_min"/>';
+						print $langs->trans("AdvTgtMaxVal").'<input type="text" name="options_'.$key.'_max"/>';
 						print '</td><td>'."\n";
 						print $form->textwithpicto('', $langs->trans("AdvTgtSearchIntHelp"), 1, 'help');
 					} elseif (($extrafields->attributes[$elementtype]['type'][$key] == 'date') || ($extrafields->attributes[$elementtype]['type'][$key] == 'datetime')) {

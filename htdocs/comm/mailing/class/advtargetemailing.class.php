@@ -625,8 +625,11 @@ class AdvanceTargetingMailing extends CommonObject
 						}
 					} elseif (($extrafields->attributes[$elementtype]['type'][$key] == 'int') ||
 						($extrafields->attributes[$elementtype]['type'][$key] == 'double')) {
-						if (!empty($arrayquery['options_'.$key.'_max'])) {
-							$sqlwhere[] = " (te.".$key." >= ".((float) $arrayquery["options_".$key."_max"])." AND te.".$key." <= ".((float) $arrayquery["options_".$key.'_min']).")";
+						if (isset($arrayquery['options_'.$key.'_min']) && $arrayquery['options_'.$key.'_min'] !== '') {
+							$sqlwhere[] = " (te.".$key." >= ".((float) $arrayquery["options_".$key."_min"]).")";
+						}
+						if (isset($arrayquery['options_'.$key.'_max']) && $arrayquery['options_'.$key.'_max'] !== '') {
+							$sqlwhere[] = " (te.".$key." <= ".((float) $arrayquery["options_".$key."_max"]).")";
 						}
 					} elseif (($extrafields->attributes[$elementtype]['type'][$key] == 'date') ||
 						($extrafields->attributes[$elementtype]['type'][$key] == 'datetime')) {
@@ -789,8 +792,11 @@ class AdvanceTargetingMailing extends CommonObject
 						}
 					} elseif (($extrafields->attributes[$elementtype]['type'][$key] == 'int') ||
 						($extrafields->attributes[$elementtype]['type'][$key] == 'double')) {
-						if (!empty($arrayquery['options_'.$key.'_max_cnct'])) {
-							$sqlwhere[] = " (te.".$key." >= ".((float) $arrayquery["options_".$key."_max_cnct"])." AND te.".$key." <= ".((float) $arrayquery["options_".$key."_min_cnct"]).")";
+						if (isset($arrayquery['options_'.$key.'_min_cnct']) && $arrayquery['options_'.$key.'_min_cnct'] !== '') {
+							$sqlwhere[] = " (te.".$key." >= ".((float) $arrayquery["options_".$key."_min_cnct"]).")";
+						}
+						if (isset($arrayquery['options_'.$key.'_max_cnct']) && $arrayquery['options_'.$key.'_max_cnct'] !== '') {
+							$sqlwhere[] = " (te.".$key." <= ".((float) $arrayquery["options_".$key."_max_cnct"]).")";
 						}
 					} elseif (($extrafields->attributes[$elementtype]['type'][$key] == 'date') ||
 					($extrafields->attributes[$elementtype]['type'][$key] == 'datetime')) {
@@ -922,8 +928,11 @@ class AdvanceTargetingMailing extends CommonObject
 								}
 							} elseif (($extrafields->attributes[$elementtype]['type'][$key] == 'int') ||
 								($extrafields->attributes[$elementtype]['type'][$key] == 'double')) {
-								if (!empty($arrayquery['options_'.$key.'_max'])) {
-									$sqlwhere[] = " (tse.".$key." >= ".((float) $arrayquery["options_".$key."_max"])." AND tse.".$key." <= ".((float) $arrayquery["options_".$key."_min"]).")";
+								if (isset($arrayquery['options_'.$key.'_min']) && $arrayquery['options_'.$key.'_min'] !== '') {
+									$sqlwhere[] = " (tse.".$key." >= ".((float) $arrayquery["options_".$key."_min"]).")";
+								}
+								if (isset($arrayquery['options_'.$key.'_max']) && $arrayquery['options_'.$key.'_max'] !== '') {
+									$sqlwhere[] = " (tse.".$key." <= ".((float) $arrayquery["options_".$key."_max"]).")";
 								}
 							} elseif (($extrafields->attributes[$elementtype]['type'][$key] == 'date') ||
 								($extrafields->attributes[$elementtype]['type'][$key] == 'datetime')) {
