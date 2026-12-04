@@ -1130,7 +1130,7 @@ class SupplierOrders extends DolibarrApi
 	 */
 	public function makeOrder($id, $date, $method, $comment = '')
 	{
-		if (!DolibarrApiAccess::$user->hasRight("fournisseur", "commande", "creer") && !DolibarrApiAccess::$user->hasRight("supplier_order", "creer")) {
+		if (!DolibarrApiAccess::$user->hasRight("fournisseur", "commande", "commander")) {
 			throw new RestException(403);
 		}
 		$result = $this->order->fetch($id);
