@@ -326,20 +326,6 @@ if (GETPOST('clearcache')) {
 // Get the remoteobfuscation key
 // Show an error to ask to retry later if we can't get it because it means we can't decode the HMAC KEY later so we can't validate record.
 $remoteobfuscationkey = '';
-if (isALNERunningVersion(1) && $mysoc->country_code == 'FR') {
-	try {
-		$remoteobfuscationkey = $block_static->getObfuscationKey();
-		// Note: To emulate a pb in getting the obfuscation key, there is some code to uncomment into the method
-	} catch (Exception $e) {
-		$error++;
-
-		print '<div class="error mess1">';
-		print $e->getMessage();
-		print '<br>';
-		print '<a class="" href="'.$_SERVER["PHP_SELF"].'?clearcache=1">'.$langs->trans("Retry").'</a>';
-		print '</div>';
-	}
-}
 
 // Get the encoded HMAC key.
 $hmac_encoded_secret_key = $block_static->getEncodedHMACSecretKey();	// Can be old 'dolcrypt:...' if migration not yet complete but should be 'dolobfuscationv1...'
@@ -608,23 +594,6 @@ if (is_array($blocks)) {
 		$headstring = '';
 		if (preg_match('/^dolcrypt/', $lockline)) {
 			$headstring = dolDecrypt($lockline, '', 'BLOCKEDLOGHEAD');
-		} elseif (preg_match('/^dolobfuscation/', $lockline)) {
-			try {
-				$remoteobfuscationkey = $block_static->getObfuscationKey();
-				if (empty($remoteobfuscationkey)) {
-					throw new Exception('Remote obfuscation key is empty');
-				}
-			} catch (Exception $e) {
-				$error++;
-
-				print '<tr><td class="center" colspan="'.$colspan.'">';
-				$url_for_ping = getDolGlobalString('MAIN_URL_FOR_PING', "https://ping.dolibarr.org/");
-				print '<span class="warning">'.$langs->trans("FailedToGetRemoteObfuscationKeyReTryLater", $url_for_ping).'</span>';
-				print ' ';
-				print '<span class="warning">'.$langs->trans("CantValidateEndOfChain").'</span>';
-				print '</td></tr>';
-			}
-			$headstring = dolDecrypt($lockline, $remoteobfuscationkey, 'BLOCKEDLOGHEAD');
 		}
 
 		$reg = array();
@@ -749,6 +718,10 @@ if (is_array($blocks)) {
 			$texttoshow .= '<br><br>'.$langs->trans("Fingerprint").' - Recalculated hash_hmac(\'sha256\', '.strtolower($langs->trans("PreviousHash").' on previous line').' + data, secret key) =<br>'.$checkdetail[$block->id]['calculatedsignature'];
 			$texttoshow .= '<br><span class="opacitymedium">'.$langs->trans("PreviousHash").'='.$checkdetail[$block->id]['previoushash'].'</span>';
 			$texttoshow .= '<br><span class="opacitymedium">'.$langs->trans("SecretKey").'=Not available from interface</span>';
+			if (!empty($block->note)) {
+				$notetoshow = str_replace('EndOfChainDeletionDetected', $langs->trans("EndOfChainDeletionDetected"), $block->note);
+				$texttoshow .= '<br><br>'.$langs->trans("AddtionalInformation").': '.$notetoshow;
+			}
 			//$texttoshow .= '<br>keyforsignature='.$checkdetail[$block->id]['keyforsignature'];
 			print $form->textwithpicto(dol_trunc($block->signature, 8), $texttoshow, 1, 'help', '', 0, 2, 'fingerprint'.$block->id);
 			print '</td>';
@@ -763,7 +736,7 @@ if (is_array($blocks)) {
 					// Old action code on old version.
 					print '<span class="badge badge-status8 badge-status" title="'.dolPrintHTMLForAttribute('Module has been disabled').'">OK</span>';
 				} else {
-					print '<span class="badge badge-status8 badge-status" title="';
+					print '<span class="badge badge-status8 badge-status classfortooltip" title="';
 					if (!empty($checkerror[$block->id])) {
 						print dolPrintHTMLForAttribute($checkerror[$block->id])."\n";
 					}

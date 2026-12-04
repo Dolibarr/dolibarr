@@ -66,7 +66,7 @@ class Contracts extends DolibarrApi
 	 * @since	7.0.0	Initial implementation
 	 * @since	23.0.0	Added properties and withLines parameters
 	 *
-	 * @param   int         $id         ID of contract
+	 * @param   int         $id         ID of contract (use 0 to get a specimen record)
 	 * @param 	string 		$properties Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param 	bool 		$withLines 	true or false to display or hide lines
 	 * @return  Object					Object with cleaned properties
@@ -81,9 +81,10 @@ class Contracts extends DolibarrApi
 			throw new RestException(403);
 		}
 		if ($id == 0) {
-			throw new RestException(400, 'No contract with id=0 can exist');
+			$result = $this->contract->initAsSpecimen();
+		} else {
+			$result = $this->contract->fetch($id);
 		}
-		$result = $this->contract->fetch($id);
 		if (!$result) {
 			throw new RestException(404, 'Contract not found');
 		}

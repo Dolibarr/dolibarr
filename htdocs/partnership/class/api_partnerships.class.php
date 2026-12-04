@@ -60,7 +60,7 @@ class Partnerships extends DolibarrApi
 	 *
 	 * Return an array with partnership information
 	 *
-	 * @param	int		$id				ID of partnership
+	 * @param	int		$id				ID of partnership (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @url	GET partnerships/{id}

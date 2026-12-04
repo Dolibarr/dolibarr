@@ -827,8 +827,8 @@ abstract class CommonInvoice extends CommonObject
 	 *  If invoice is transferred in bookkeeping -> no (-1)
 	 *  If invoice has a definitive ref, is not last in a situation cycle -> no (-3)
 	 *  If there is one payment -> no (-4)
-	 *  If already sent by email and hidden option INVOICE_CAN_BE_EDITED_OR_REMOVED_EVEN_IF_SENT_OR_PRINTED is not set -> no (-5)
-	 *  If already printed and hidden option INVOICE_CAN_BE_EDITED_OR_REMOVED_EVEN_IF_SENT_OR_PRINTED is not set -> no (-6)
+	 *  If already sent by email and hidden option INVOICE_CAN_BE_EDITED_OR_REMOVED_EVEN_IF_SENT_BY_EMAIL is not set -> no (-5)
+	 *  If already printed and hidden option INVOICE_CANT_BE_EDITED_OR_REMOVED_IF_PRINTED_OR_DOWNLOADED is set -> no (-6)
 	 *  If running a LNE version and customer invoice was validated -> no (-7)
 	 *  Otherwise -> yes (2)
 	 *
@@ -857,12 +857,12 @@ abstract class CommonInvoice extends CommonObject
 			if ($this instanceof Facture) {
 				/* @var Facture $this */
 				// If sent by email, we refuse
-				if ((int) $this->email_sent_counter > 0 && !getDolGlobalInt('INVOICE_CAN_BE_EDITED_OR_REMOVED_EVEN_IF_SENT_OR_PRINTED')) {
+				if (!getDolGlobalString('INVOICE_CAN_BE_EDITED_OR_REMOVED_EVEN_IF_SENT_BY_EMAIL') && (int) $this->email_sent_counter > 0) {
 					return -5;
 				}
 
 				// If printed, we refuse
-				if ((int) $this->pos_print_counter > 0 && !getDolGlobalInt('INVOICE_CAN_BE_EDITED_OR_REMOVED_EVEN_IF_SENT_OR_PRINTED')) {
+				if (getDolGlobalString('INVOICE_CANT_BE_EDITED_OR_REMOVED_IF_PRINTED_OR_DOWNLOADED') && (int) $this->pos_print_counter > 0) {
 					return -6;
 				}
 
@@ -1001,8 +1001,8 @@ abstract class CommonInvoice extends CommonObject
 	 *  If invoice has a definitive ref, is not last in ref -> no (-2)
 	 *  If invoice has a definitive ref, is not last in a situation cycle -> no (-3)
 	 *  If there is one payment -> no (-4)
-	 *  If already sent by email and hidden option INVOICE_CAN_BE_EDITED_OR_REMOVED_EVEN_IF_SENT_OR_PRINTED is not set -> no (-5)
-	 *  If already printed and hidden option INVOICE_CAN_BE_EDITED_OR_REMOVED_EVEN_IF_SENT_OR_PRINTED is not set -> no (-6)
+	 *  If already sent by email and hidden option INVOICE_CAN_BE_EDITED_OR_REMOVED_EVEN_IF_SENT_BY_EMAIL is not set -> no (-5)
+	 *  If already printed and hidden option INVOICE_CANT_BE_EDITED_OR_REMOVED_IF_PRINTED_OR_DOWNLOADED is set -> no (-6)
 	 *  If running a LNE version and customer invoice was validated -> no (-7)
 	 *  Other value (may be returned by a hook -10, -11, ...)
 	 *  Otherwise -> yes (2)
@@ -1029,18 +1029,19 @@ abstract class CommonInvoice extends CommonObject
 		if ($tmppart !== 'PROV') {
 			if ($this instanceof Facture) {
 				/* @var Facture $this */
+				include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
+
 				// If sent by email, we refuse
-				if ((int) $this->email_sent_counter > 0 && !getDolGlobalInt('INVOICE_CAN_BE_EDITED_OR_REMOVED_EVEN_IF_SENT_OR_PRINTED')) {
+				if (!getDolGlobalString('INVOICE_CAN_BE_EDITED_OR_REMOVED_EVEN_IF_SENT_BY_EMAIL') && (int) $this->email_sent_counter > 0) {
 					return -5;
 				}
-
 				// If printed, we refuse
-				if ((int) $this->pos_print_counter > 0 && !getDolGlobalInt('INVOICE_CAN_BE_EDITED_OR_REMOVED_EVEN_IF_SENT_OR_PRINTED')) {
+				if (getDolGlobalString('INVOICE_CANT_BE_EDITED_OR_REMOVED_IF_PRINTED_OR_DOWNLOADED') && (int) $this->pos_print_counter > 0) {
 					return -6;
 				}
 
-				include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
 				if (isALNERunningVersion()) {
+					// If on a certified version, we refuse
 					$this->error = 'Action not allowed on the certified version (or candidate for certification)';
 					return -7;
 				}

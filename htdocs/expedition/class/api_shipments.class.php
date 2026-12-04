@@ -64,7 +64,7 @@ class Shipments extends DolibarrApi
 	 *
 	 * Return an array with shipment information
 	 *
-	 * @param   int         $id         ID of shipment
+	 * @param   int         $id         ID of shipment (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @throws	RestException

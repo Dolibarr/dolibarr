@@ -64,7 +64,7 @@ class SupplierOrders extends DolibarrApi
 	 *
 	 * @since	6.0.0	Initial implementation
 	 *
-	 * @param	int		$id ID of supplier order
+	 * @param	int		$id ID of supplier order (use 0 to get a specimen record)
 	 * @return	array|mixed data without useless information
 	 *
 	 * @throws	RestException
@@ -1134,7 +1134,7 @@ class SupplierOrders extends DolibarrApi
 	 */
 	public function makeOrder($id, $date, $method, $comment = '')
 	{
-		if (!DolibarrApiAccess::$user->hasRight("fournisseur", "commande", "creer") && !DolibarrApiAccess::$user->hasRight("supplier_order", "creer")) {
+		if (!DolibarrApiAccess::$user->hasRight("fournisseur", "commande", "commander")) {
 			throw new RestException(403);
 		}
 		$result = $this->order->fetch($id);

@@ -65,7 +65,7 @@ class Receptions extends DolibarrApi
 	 *
 	 * Return an array with reception information
 	 *
-	 * @param       int         $id         ID of reception
+	 * @param       int         $id         ID of reception (use 0 to get a specimen record)
 	 * @return		Object					Object with cleaned properties
 	 * @throws	RestException
 	 */
