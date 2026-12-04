@@ -78,9 +78,10 @@ $search_lastresult = GETPOST("search_lastresult", "alphawithlgt");
 $search_processing = GETPOST("search_processing", 'int');
 $securitykey = GETPOST('securitykey', 'alpha');
 
-$outputdir = $conf->cron->dir_output;
+// $conf->cron does not exist when the module is disabled (access is refused below, after the permission check)
+$outputdir = $conf->cron->dir_output ?? '';
 if (empty($outputdir)) {
-	$outputdir = $conf->cronjob->dir_output;
+	$outputdir = $conf->cronjob->dir_output ?? '';
 }
 $diroutputmassaction = $outputdir.'/temp/massgeneration/'.$user->id;
 
@@ -162,7 +163,7 @@ if (empty($reshook)) {
 
 	// Execute jobs
 	if ($action == 'confirm_execute' && $confirm == "yes" && $permissiontoexecute) {
-		if (getDolGlobalString('CRON_KEY') && $conf->global->CRON_KEY != $securitykey) {
+		if (getDolGlobalString('CRON_KEY') && !hash_equals(getDolGlobalString('CRON_KEY'), (string) $securitykey)) {
 			setEventMessages('Security key '.$securitykey.' is wrong', null, 'errors');
 			$action = '';
 		} else {
