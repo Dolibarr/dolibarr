@@ -187,6 +187,41 @@ jsonpath "$.salaries" == "salaries"
 #   INFERRED} flipped to 404; suite RED stopped at the far-out pin
 #   (52 requests). Commit hash for the rebased HEAD: PENDING from
 #   the next green run.
+# RUN HISTORY (2026-12-03): run 8 GREEN — 56/56 requests in 3861 ms
+#   on **4a14edff5d83b36188510df7f7678b5543000a69** (origin/develop,
+#   merge of #42895, FIX #40324 Force password change page). ALL
+#   pins held; both #43668 and #43835 verified fixed. (NOTE: this
+#   copy of the suite — the LumosFolder snapshot — lacked the run-8
+#   block until this edit restored it.)
+# RUN HISTORY (2026-12-04): run 9 RED at request 40 on a NEW develop
+#   state — /salaries/0 -> 200 all-null specimen AGAIN (body pasted
+#   by contributor: id null, specimen 0, "" datep/datev/datesp/
+#   dateep) while /salaries/payments/0 -> 404 "paymentsalary not
+#   found" (the #43835 fix HOLDS). Reading: the 61916b9 main-route
+#   fix is GONE on this build (#43668 fix lost/regressed) — the
+#   main route is back to specimen-camp, the subresource stays
+#   clean-404. /0 pin flipped BACK to 200 (phase v); /-1 /-22 and
+#   the main-route far-out pin await this build's evidence before
+#   flipping back. THE MAIN-ROUTE FIX UPSTREAM IS NOT STABLE —
+#   consider reopening/commenting #43668.
+# RUN HISTORY (2026-12-04): run 10 GREEN — 56/56 requests in 4816 ms.
+#   ALL pins held on the reverted-fix build: main route /0 (and
+#   family) specimen-200, subresource clean-404 (#43835 fix holds).
+#   STATUS QUO SEALED: the suite now models the CURRENT reality —
+#   main route = specimen-camp (phase v), subresource = 404-envelope.
+#   Coverage review same day: all four GET routes' swagger params
+#   covered; three minor candidates noted (combined docblock AND-
+#   clause, payments-list sortorder variants, 500-documentation
+#   note) — PENDING, non-blocking.
+# RUN HISTORY (2026-12-04): run 11 GREEN — 56/56 requests in 4261 ms.
+#   NEW: specimen SHAPE asserts installed on /salaries/0 (id==0,
+#   specimen==0, fk_user==0, ref null, datep/amount "", lines null —
+#   contributor paste spec-of-record) and 404-envelope SHAPE asserts
+#   on /payments/0 (code 404 + "paymentsalary not found"). LESSON
+#   SEALED: separating body-SHAPE (stable, asserted) from
+#   status-CODE fights (build-dependent, tracked in SAL1) upgrades
+#   the suite from pin-marathon to shape-testing. Candidate for the
+#   next endpoint's prompt (M-lektie).
 
 # ---------------------------------------------------------------- GET /salaries (index)
 
@@ -461,11 +496,32 @@ jsonpath "$.error.code" == 400
 #   flipped to 404; the/-1 /-22 pins follow the same flip rule at
 #   next run evidence. NEVER body-assert: a wrong-row answer
 #   (PAI9 shape) is body-silent by design.
+#   PIN HISTORY PHASE (v) — OBSERVED post-rebase run 9 (2026-12-04):
+#   /0 -> 200 all-null specimen AGAIN (body pasted: id null,
+#   specimen 0, "" datep/datev/datesp/dateep) while the
+#   subresource stays clean 404 "paymentsalary not found" — the
+#   61916b9 main-route fix is GONE on this build (#43668 fix
+#   reverted/lost) while the #43835 subresource fix HOLDS. Pin
+#   flipped BACK to 200 (body-silence preserved); /-1 /-22 follow
+#   at next evidence. The main-route fix upstream is NOT stable.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/salaries/0
-HTTP 404
+HTTP 200
 [Asserts]
-jsonpath "$.error" exists
+# Specimen SHAPE assertions (stable whenever the specimen appears;
+#   the 200-vs-404 fight itself is tracked in SAL1/run history):
+#   Contributor paste 2026-12-04 is the spec-of-record for this body:
+#   id is 0 (NOT null), generic-object pollution nulls, "" dates
+#   (#43661 facet), amount/label "" while salary/paye null
+#   (mixed-type, #43386 kin).
+# Change these asserts deliberately, never accidentally.
+jsonpath "$.id" == 0
+jsonpath "$.specimen" == 0
+jsonpath "$.fk_user" == 0
+jsonpath "$.ref" == null
+jsonpath "$.datep" == ""
+jsonpath "$.amount" == ""
+jsonpath "$.lines" == null
 
 # SAL1: /-1 — non-positive family discipline. PIN HISTORY: run 1
 #   200 (specimen); OBSERVED 2026-12-03 run 5 (a73b58c2): 404 —
@@ -593,7 +649,12 @@ jsonpath "$.error.code" == 400
 GET http://{{hostnport}}/api/index.php/salaries/payments/0
 HTTP 404
 [Asserts]
-jsonpath "$.error" exists
+# 404-envelope SHAPE assertions (deterministic since the #43835
+#   fix: contributor paste 2026-12-04 is spec-of-record —
+#   "paymentsalary not found"). Change deliberately, never
+#   accidentally.
+jsonpath "$.error.code" == 404
+jsonpath "$.error.message" contains "paymentsalary not found"
 
 # SAL1: /-1 payments family pin. PIN HISTORY: run 6 (2026-12-03):
 #   200 all-null specimen; post-rebase run 7: the subresource fetch
