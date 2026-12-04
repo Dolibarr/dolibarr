@@ -93,8 +93,10 @@ class Categories extends DolibarrApi
 		}
 
 		$result = $this->category->fetch($id);
-		if ($result <= 0) {
+		if (empty($id) || $result == 0) {
 			throw new RestException(404, 'category not found');
+		} elseif ($result < 0) {
+			throw new RestException(500, 'Error when fetching category', array_merge(array($this->category->error), $this->category->errors));
 		}
 
 		if (!DolibarrApi::_checkAccessToResource('categorie', $this->category->id)) {
@@ -225,8 +227,10 @@ class Categories extends DolibarrApi
 		}
 
 		$result = $this->category->fetch($id);
-		if ($result <= 0) {
+		if (empty($id) || $result == 0) {
 			throw new RestException(404, 'category not found');
+		} elseif ($result < 0) {
+			throw new RestException(500, 'Error when fetching category', array_merge(array($this->category->error), $this->category->errors));
 		}
 
 		if (!DolibarrApi::_checkAccessToResource('categorie', $this->category->id)) {
@@ -265,8 +269,10 @@ class Categories extends DolibarrApi
 			throw new RestException(401);
 		}
 		$result = $this->category->fetch($id);
-		if ($result <= 0) {
+		if (empty($id) || $result == 0) {
 			throw new RestException(404, 'category not found');
+		} elseif ($result < 0) {
+			throw new RestException(500, 'Error when fetching category', array_merge(array($this->category->error), $this->category->errors));
 		}
 
 		if (!DolibarrApi::_checkAccessToResource('categorie', $this->category->id)) {
@@ -366,8 +372,10 @@ class Categories extends DolibarrApi
 		}
 
 		$result = $this->category->fetch($id);
-		if ($result <= 0) {
+		if (empty($id) || $result == 0) {
 			throw new RestException(404, 'category not found');
+		} elseif ($result < 0) {
+			throw new RestException(500, 'Error when fetching category', array_merge(array($this->category->error), $this->category->errors));
 		}
 
 		if ($type === Categorie::TYPE_PRODUCT) {
@@ -446,8 +454,10 @@ class Categories extends DolibarrApi
 		}
 
 		$result = $this->category->fetch($id);
-		if ($result <= 0) {
+		if (empty($id) || $result == 0) {
 			throw new RestException(404, 'category not found');
+		} elseif ($result < 0) {
+			throw new RestException(500, 'Error when fetching category', array_merge(array($this->category->error), $this->category->errors));
 		}
 
 		if ($type === Categorie::TYPE_PRODUCT) {
@@ -526,8 +536,10 @@ class Categories extends DolibarrApi
 		}
 
 		$result = $this->category->fetch($id);
-		if ($result <= 0) {
+		if (empty($id) || $result == 0) {
 			throw new RestException(404, 'category not found');
+		} elseif ($result < 0) {
+			throw new RestException(500, 'Error when fetching category', array_merge(array($this->category->error), $this->category->errors));
 		}
 
 		if ($type === Categorie::TYPE_PRODUCT) {
@@ -604,8 +616,10 @@ class Categories extends DolibarrApi
 		}
 
 		$result = $this->category->fetch($id);
-		if ($result <= 0) {
+		if (empty($id) || $result == 0) {
 			throw new RestException(404, 'category not found');
+		} elseif ($result < 0) {
+			throw new RestException(500, 'Error when fetching category', array_merge(array($this->category->error), $this->category->errors));
 		}
 
 		if ($type === Categorie::TYPE_PRODUCT) {
@@ -761,8 +775,10 @@ class Categories extends DolibarrApi
 		}
 
 		$result = $this->category->fetch($id);
-		if ($result <= 0) {
+		if (empty($id) || $result == 0) {
 			throw new RestException(404, 'category not found');
+		} elseif ($result < 0) {
+			throw new RestException(500, 'Error when fetching category', array_merge(array($this->category->error), $this->category->errors));
 		}
 
 		if (!DolibarrApi::_checkAccessToResource('categorie', $this->category->id)) {
