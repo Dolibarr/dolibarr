@@ -1472,6 +1472,9 @@ class Commande extends CommonOrder
 			$line->origin           = $object->element;
 			$line->origin_id        = $object->lines[$i]->id;
 
+			// Keep the extra parameters of the original line (for example the options of subtotal lines)
+			$line->extraparams      = $object->lines[$i]->extraparams;
+
 			// get extrafields from original line
 			$object->lines[$i]->fetch_optionals();
 			foreach ($object->lines[$i]->array_options as $options_key => $value) {
