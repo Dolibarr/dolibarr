@@ -60,14 +60,16 @@ jsonpath "$.projet" == "projet"
 #   The deliberate-change rule applies to all pins: "Change this assert
 #   deliberately, never accidentally."
 # FINDINGS pinned in this file (candidates for the upstream report):
-#   FINDING 1 — RESOLVED UPSTREAM (2026-11-26): id=0 -> 200 with the
-#     all-null SPECIMEN object (every field null, "specimen": 0) on the
-#     main endpoint; /projects was in the 200-specimen camp of the
-#     cross-module falsy-id tally (thirdparties, members, projects;
-#     cf. #43307, categories: 500, invoices: 400, memberstypes et al.:
-#     404). The #43353 fix makes /projects/0 answer 404 ("Project with
-#     supplied id not found") — verified live 2026-11-26; pin flipped
-#     deliberately below. Filed as issue #43353.
+#   FINDING 1 — RESOLVED UPSTREAM (2026-11-26) THEN REGRESSED (observed
+#     2026-12-04, develop d965709dd): id=0 -> 200 with the all-null
+#     SPECIMEN object on the main endpoint; the #43353 fix made it
+#     answer 404 (verified live 2026-11-26, pin deliberately flipped),
+#     but after a post-merge pull the endpoint answers 200 AGAIN — now
+#     with a POPULATED specimen (specimen:1, socid:1, budget_amount,
+#     opp_amount, computed timestamps) instead of the old all-null
+#     shape. Pin deliberately reverted to 200 (2026-12-04); regression
+#     reported upstream on #43353. /projects is back in the
+#     200-specimen camp of the cross-module falsy-id tally (cf. #43307).
 #   FINDING 2 (OBSERVED 2026-11-24, RESOLVED same day): the documented
 #     category filter is BROKEN GENERALLY on the collection route:
 #     /projects?category=X -> 200 (works with both real and unknown ids),
@@ -365,18 +367,21 @@ HTTP 200
 jsonpath "$.id" == "{{project_id}}"
 jsonpath "$.ref" exists
 
-# id=0 — formerly FINDING 1: HTTP 200 with the all-null SPECIMEN object.
-#   FIXED UPSTREAM via #43353; CHANGED DELIBERATELY 2026-11-26 after a live
-#   re-probe on upstream develop (base 6e96f1694, 2026-11-26): the endpoint
-#   now answers 404 "Not Found: Project with supplied id not found" as it
-#   should. /projects leaves the 200-specimen camp of the falsy-id tally
-#   for the 404 camp; the specimen behaviour is archived in issue #43353
-#   and ISSUE_1 (resolved).
+# id=0 — FORMERLY FINDING 1. HISTORY: 200 + all-null specimen (2026-11-24)
+#   -> fixed upstream via #43353, pin deliberately flipped to 404
+#   (2026-11-26) -> REGRESSION: answers 200 AGAIN on develop d965709dd
+#   (observed 2026-12-04, POST-MERGE pull of #43840 era). NEW SHAPE: the
+#   specimen object is now POPULATED with defaults ("specimen": 1,
+#   socid: 1, budget_amount: 10000, opp_amount: 20000, computed
+#   date_start/date_end timestamps) instead of the old all-null shape.
+#   Regression reported upstream on #43353. Pin deliberately reverted
+#   404 -> 200 to match observed reality.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/projects/0
-HTTP 404
+HTTP 200
 [Asserts]
-jsonpath "$.error" exists
+jsonpath "$.specimen" == 1
+jsonpath "$.ref" == "SPECIMEN"
 
 # Negative: nonexistent id -> 404
 GET http://{{hostnport}}/api/index.php/projects/99999999
@@ -576,13 +581,14 @@ HTTP 400
 [Asserts]
 jsonpath "$.error.code" == 400
 
-# id=0 on the timespent subresource — OVEREXPOSURE STILL PRESENT AFTER THE
-#   #43353 FIX (FINDING 5; 2026-11-26, admin probe): HTTP 200 with 3
-#   aggregate rows from OTHER projects (2026-11-26: max_date 2026-11-25,
-#   total_duration 33300; a 3600s row dated 2024-04-20). The fix added
-#   guards to the four lookup handlers only; this handler lacks the
-#   get()-style guard. Payload-dependent, so only status is pinned
-#   (portability). Filed upstream as #43354; fix pending.
+# id=0 on the timespent subresource — HISTORY: 200 with 3 aggregate rows
+#   from OTHER projects (2026-11-24/26: max_date 2026-11-25, total_
+#   duration 33300; a 3600s row dated 2024-04-20 — F5 over-exposure
+#   evidence; filed upstream as #43354). OBSERVED 2026-12-04 (develop
+#   d965709dd): STILL 200, but payload changed to ONE all-null row —
+#   the over-exposure appears reduced (no other projects' data), yet the
+#   falsy-id handling is still absent (not 404 like roles/tasks). Pin
+#   deliberately kept at 200 (status unchanged); shape comment updated.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/projects/0/timespent
 HTTP 200
