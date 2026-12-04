@@ -5,6 +5,7 @@
  * Copyright (C) 2014      Marcos García         <marcosgdf@gmail.com>
  * Copyright (C) 2024-2025	MDW							<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2024-2025  Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2026       Tanguy Chénier            <22911157+tanguychenier@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -144,7 +145,8 @@ if ($action == 'setdatep' && GETPOST('datepday') && $permissiontoadd) {
 	if ($res === 0) {
 		setEventMessages($langs->trans('PaymentDateUpdateSucceeded'), null, 'mesgs');
 	} else {
-		setEventMessages($langs->trans('PaymentDateUpdateFailed'), null, 'errors');
+		$messageKey = ($res === Paiement::DATE_UPDATE_BLOCKED) ? 'PaymentDateUpdateBlocked' : 'PaymentDateUpdateFailed';
+		setEventMessages($langs->trans($messageKey), null, 'errors');
 	}
 }
 

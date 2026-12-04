@@ -687,6 +687,8 @@ if (!$error && $action == 'writebookkeeping' && $user->hasRight('accounting', 'b
 	$accountingaccountsuspense->fetch(0, getDolGlobalString('ACCOUNTING_ACCOUNT_SUSPENSE'), true);
 
 	$error = 0;
+	$MAXNBERRORS = 5;
+	$posting = new BookKeeping($db);
 	foreach ($tabpay as $key => $val) {		// $key is rowid into llx_bank
 		$date = dol_print_date($val["date"], 'day');
 
@@ -697,7 +699,15 @@ if (!$error && $action == 'writebookkeeping' && $user->hasRight('accounting', 'b
 		$totalcredit = 0;
 		$totaldebit = 0;
 
-		$db->begin();
+		if ($posting->beginBankPosting($key, $val["date"]) < 0) {
+			$error++;
+			setEventMessages($posting->error, null, 'errors');
+			if ($error >= $MAXNBERRORS) {
+				setEventMessages($langs->trans("ErrorTooManyErrorsProcessStopped").' (>'.$MAXNBERRORS.')', null, 'errors');
+				break;
+			}
+			continue;
+		}
 
 		// Introduce a protection. Total of tabtp must be total of tabbq
 
@@ -1005,7 +1015,6 @@ if (!$error && $action == 'writebookkeeping' && $user->hasRight('accounting', 'b
 			//print 'KO for line '.$key.' '.$error.'<br>';
 			$db->rollback();
 
-			$MAXNBERRORS = 5;
 			if ($error >= $MAXNBERRORS) {
 				setEventMessages($langs->trans("ErrorTooManyErrorsProcessStopped").' (>'.$MAXNBERRORS.')', null, 'errors');
 				break; // Break in the foreach
