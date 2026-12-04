@@ -278,6 +278,52 @@ class EmailCollector extends CommonObject
 
 
 	/**
+	 * Extract reply-only part with a conservative separator strategy.
+	 *
+	 * @param string $body Decoded text or HTML MIME part
+	 * @param bool $isHtml Whether the MIME part contains HTML
+	 * @return string Authored plain text
+	 */
+	public static function extractReplyOnlyTextBasic($body, $isHtml = false)
+	{
+		$body = trim(str_replace(array("\r\n", "\r"), "\n", (string) $body));
+		if ($isHtml) {
+			// HTMLPurifier may insert a formatting newline after a visual line break.
+			$body = preg_replace('/(<br\s*\/?>)[ \t]*\n[ \t]*/i', '$1', $body);
+			$doc = new DOMDocument();
+			if ($doc->loadHTML('<?xml encoding="UTF-8">'.$body, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
+				$xpath = new DOMXPath($doc);
+				$quoted = $xpath->query('//blockquote | //script | //style | //*[contains(concat(" ", normalize-space(@class), " "), " gmail_quote ") or contains(concat(" ", normalize-space(@class), " "), " gmail_attr ") or contains(concat(" ", normalize-space(@class), " "), " yahoo_quoted ")]');
+				foreach ($quoted as $node) {
+					$node->parentNode->removeChild($node);
+				}
+				// Outlook puts the original message in siblings after this header.
+				foreach ($xpath->query('//*[@id="divRplyFwdMsg"]') as $marker) {
+					for ($node = $marker; $node && $node->nodeName !== 'body'; $node = $node->parentNode) {
+						while ($node->nextSibling) {
+							$node->parentNode->removeChild($node->nextSibling);
+						}
+					}
+					$marker->parentNode->removeChild($marker);
+				}
+				foreach ($xpath->query('//br | //div | //p | //li | //tr') as $node) {
+					$node->appendChild($doc->createTextNode("\n"));
+				}
+				$body = $doc->getElementsByTagName('body')->item(0);
+				$body = $body ? $body->textContent : '';
+			}
+		}
+
+		// Unmarked text after a forwarded-message separator or an Outlook header belongs to the old email.
+		$body = preg_split('/^\h*-{2,}\h*(?:original message|mensaje original|mensagem original|forwarded message|message d[’\x27]origine)\h*-{2,}\h*$|^\h*(?:from|de|von):[^\n]*\n(?:\h*\n)*\h*(?:sent|enviado|enviada|date|fecha|to|para|subject|asunto|objet):/imu', $body, 2)[0];
+		// Keep answers interleaved between quoted questions, including bottom-posted replies.
+		$body = preg_replace('/^\h*(?:&gt;|&#62;|&#x3e;)/im', '>', $body);
+		$body = preg_replace('/^\h*(?:on\b[^\n]*\bwrote|el\b[^\n]*\bescribió|em\b[^\n]*\bescreveu|le\b[^\n]*\ba écrit)\h*:\h*\n(?=(?:\h*\n)*\h*>)/imu', '', $body);
+		$body = preg_replace('/^\h*>[^\n]*(?:\n|$)/m', '', $body);
+		return trim($body);
+	}
+
+	/**
 	 * Constructor
 	 *
 	 * @param DoliDB $db Database handler
@@ -818,6 +864,176 @@ class EmailCollector extends CommonObject
 		}
 	}
 
+
+	/**
+	 * Read the transport identifiers from the outer headers. A single In-Reply-To takes precedence
+	 * over References, even when the most recent message belongs to another branch.
+	 *
+	 * @param string $header Raw MIME header
+	 * @param string $overviewId IMAP overview ID when the raw header omits Message-ID
+	 * @return array{message_id:?string,in_reply_to:?string,references:string[],parent_message_id:?string,ancestor_message_ids:string[],thread_depth:int,thread_key:string,link_type:string}
+	 */
+	public static function getThreadingFromHeader($header, $overviewId = '')
+	{
+		$header = preg_split("/\r\n\r\n|\n\n|\r\r/", $header, 2)[0];
+		$header = preg_replace("/(?:\r\n|\n|\r)[ \t]+/", ' ', $header);
+		$fields = array();
+		foreach (preg_split("/\r\n|\n|\r/", $header) as $line) {
+			if (preg_match('/^(Message-ID|In-Reply-To|References):[ \t]*(.*)$/iD', $line, $match)) {
+				$key = dol_strtolower($match[1]);
+				$fields[$key] = isset($fields[$key]) ? '' : trim($match[2]);
+			}
+		}
+		$current = self::getBareMessageId($fields['message-id'] ?? $overviewId);
+		$direct = self::getBareMessageId($fields['in-reply-to'] ?? '');
+		$references = array();
+		$last = null;
+		foreach (preg_split('/[\s,]+/', str_replace('><', '> <', $fields['references'] ?? ''), -1, PREG_SPLIT_NO_EMPTY) as $token) {
+			$last = self::getBareMessageId($token);
+			if ($last !== null) {
+				$references[$last] = $last;
+			}
+		}
+		$parent = isset($fields['in-reply-to']) ? $direct : $last;
+		$parent = $parent !== $current ? $parent : null;
+		$ancestors = $references;
+		if ($direct !== null) {
+			$ancestors[$direct] = $direct;
+		}
+		unset($ancestors[$current]);
+		$root = reset($ancestors) ?: $current;
+		$link = isset($fields['in-reply-to']) || isset($fields['references']) ? 'unresolved' : 'standalone';
+		if ($parent !== null) {
+			$link = $direct !== null ? 'direct_reply' : 'referenced_thread';
+		}
+		return array('message_id' => $current, 'in_reply_to' => $direct, 'references' => array_values($references),
+			'parent_message_id' => $parent, 'ancestor_message_ids' => array_values($ancestors), 'thread_depth' => count($ancestors),
+			'thread_key' => $root !== null ? 'rfc822:'.hash('sha256', $root) : '', 'link_type' => $link);
+	}
+
+	/**
+	 * @param string $value Bare or angle-bracketed message identifier
+	 * @return ?string Case-preserved ID, or null for ambiguous or malformed values
+	 */
+	private static function getBareMessageId($value)
+	{
+		$value = trim($value);
+		if (preg_match('/^<([^<>]+)>$/D', $value, $match)) {
+			$value = $match[1];
+		}
+		return dol_strlen($value) <= 255 && preg_match('/^[^\s\x00-\x1f\x7f<>@,;]+@[^\s\x00-\x1f\x7f<>@,;]+$/D', $value) ? $value : null;
+	}
+
+	/**
+	 * Find a single event for an exact message ID in the collecting entity.
+	 *
+	 * @param string $messageId Bare identifier
+	 * @return stdClass|int Row, zero if absent, -1 on query error or -2 for multiple matches
+	 */
+	private function getRecordedEmail($messageId)
+	{
+		global $conf;
+		if ($messageId === '') {
+			return 0;
+		}
+		$id = $this->db->escape($messageId);
+		$sql = "SELECT id, email_msgid, fk_parent FROM ".MAIN_DB_PREFIX."actioncomm";
+		$sql .= " WHERE entity=".((int) $conf->entity)." AND email_msgid IN ('".$id."','<".$id.">')";
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			return -1;
+		}
+		$found = 0;
+		while ($row = $this->db->fetch_object($resql)) {
+			if ($row->email_msgid === $messageId || $row->email_msgid === '<'.$messageId.'>') {
+				if ($found) {
+					$found = -2;
+					break;
+				}
+				$found = $row;
+			}
+		}
+		$this->db->free($resql);
+		return $found;
+	}
+
+	/**
+	 * @param int $id Agenda event ID from the collecting entity
+	 * @param User $actor Collector user
+	 * @param int $socid Third party
+	 * @param string $type Linked object type
+	 * @param int $elementId Linked object ID
+	 * @return ?ActionComm Visible event in this correspondence
+	 */
+	private function getVisibleEmailEvent($id, User $actor, $socid, $type, $elementId)
+	{
+		global $conf;
+		require_once DOL_DOCUMENT_ROOT.'/comm/action/class/actioncomm.class.php';
+		$event = new ActionComm($this->db);
+		if (!$actor->hasRight('agenda', 'myactions', 'read') || $event->fetch($id, '', '', '', 0) <= 0
+			|| (int) $event->entity !== (int) $conf->entity || (int) $event->socid !== $socid
+			|| (string) $event->elementtype !== $type || (int) $event->elementid !== $elementId
+			|| (!$socid && !$elementId && $event->userownerid != $actor->id)
+			|| (!$actor->hasRight('agenda', 'allactions', 'read') && $event->userownerid != $actor->id)
+			|| !restrictedArea($actor, 'agenda', $event, 'actioncomm&societe', 'myactions|allactions', 'fk_soc', 'id', 0, 1, 'read')) {
+			return null;
+		}
+		return $event;
+	}
+
+	/**
+	 * Provide Agenda IDs only for visible events in the collecting context.
+	 *
+	 * @param array{message_id:?string,in_reply_to:?string,references:string[],parent_message_id:?string,ancestor_message_ids:string[],thread_depth:int,thread_key:string,link_type:string} $threading Outer headers
+	 * @param User $actor Collector user
+	 * @param int $socid Third party
+	 * @param string $type Linked object type
+	 * @param int $elementId Linked object ID
+	 * @return array<string,mixed> Transport IDs and local event IDs
+	 */
+	public function getCollectedThreadContext(array $threading, User $actor, $socid, $type, $elementId)
+	{
+		$threading['event_id'] = null;
+		$threading['parent_event_id'] = null;
+		if ($threading['message_id'] === null) {
+			return $threading;
+		}
+		$row = $this->getRecordedEmail($threading['message_id']);
+		if (is_object($row)) {
+			$event = $this->getVisibleEmailEvent((int) $row->id, $actor, $socid, $type, $elementId);
+			if (!$event) {
+				return $threading;
+			}
+			$threading['event_id'] = (int) $event->id;
+		} elseif ($row !== 0) {
+			return $threading;
+		}
+		$parentId = $this->findEmailParent($threading['parent_message_id'], $socid, $type, $elementId, $actor);
+		if ($parentId && (!is_object($row) || (int) $row->fk_parent === $parentId)) {
+			$threading['parent_event_id'] = $parentId;
+		}
+		return $threading;
+	}
+
+	/**
+	 * Match a visible direct parent within the same third party and business object.
+	 *
+	 * @param ?string $messageId Parent message ID
+	 * @param int $socid Identified third party
+	 * @param string $elementType Linked object type
+	 * @param int $elementId Linked object ID
+	 * @param User $actor Collector user
+	 * @return int Parent event ID, zero when no unique match can be established
+	 */
+	private function findEmailParent($messageId, $socid, $elementType, $elementId, User $actor)
+	{
+		if (empty($messageId)) {
+			return 0;
+		}
+		$row = $this->getRecordedEmail($messageId);
+		$parent = is_object($row) ? $this->getVisibleEmailEvent((int) $row->id, $actor, $socid, $elementType, $elementId) : null;
+		return $parent ? (int) $parent->id : 0;
+	}
 
 	/**
 	 * Return the connectstring to use with IMAP connection function
@@ -1909,6 +2125,8 @@ class EmailCollector extends CommonObject
 					$overview = imap_fetch_overview($connection, $imapemail, FT_UID);
 				}
 
+				$overviewId = getDolGlobalInt('MAIN_IMAP_USE_PHPIMAP') ? ($overview['message_id'] ?? '') : ($overview[0]->message_id ?? '');
+				$threading = self::getThreadingFromHeader((string) $header, (string) $overviewId);
 				$header = preg_replace('/\r\n\s+/m', ' ', $header); // When a header line is on several lines, merge lines
 
 				$matches = array();
@@ -1916,7 +2134,7 @@ class EmailCollector extends CommonObject
 				$headers = array_combine($matches[1], $matches[2]);
 
 
-				$richarrayofemail[] = array('imapemail' => $imapemail, 'header' => $header, 'headers' => $headers, 'overview' => $overview, 'date' => empty($headers['Date']) ? false : strtotime($headers['Date']));
+				$richarrayofemail[] = array('imapemail' => $imapemail, 'header' => $header, 'headers' => $headers, 'overview' => $overview, 'threading' => $threading, 'date' => empty($headers['Date']) ? false : strtotime($headers['Date']));
 			}
 
 
@@ -1938,6 +2156,7 @@ class EmailCollector extends CommonObject
 				$header = $tmpval['header'];
 				$overview = $tmpval['overview'];
 				$headers = $tmpval['headers'];
+				$threading = $tmpval['threading'];
 
 				if (!empty($headers['in-reply-to']) && empty($headers['In-Reply-To'])) {
 					$headers['In-Reply-To'] = $headers['in-reply-to'];
@@ -1966,10 +2185,10 @@ class EmailCollector extends CommonObject
 					/** @var Webklex\PHPIMAP\Message $imapemail */
 					'@phan-var-force Webklex\PHPIMAP\Message $imapemail';
 					// $operationslog .= " - ".dol_escape_htmltag((string) $imapemail);
-					$msgid = str_replace(array('<', '>'), '', $overview['message_id']);
+					$msgid = str_replace(array('<', '>'), '', (string) ($overview['message_id'] ?? ''));
 				} else {
 					$operationslog .= " - ".dol_escape_htmltag((string) $imapemail);
-					$msgid = str_replace(array('<', '>'), '', $overview[0]->message_id);
+					$msgid = str_replace(array('<', '>'), '', (string) ($overview[0]->message_id ?? ''));
 				}
 				$operationslog .= " - MsgId: ".$msgid;
 				$operationslog .= " - Date: ".($headers['Date'] ?? $langs->transnoentitiesnoconv("NotFound"));
@@ -3189,7 +3408,13 @@ class EmailCollector extends CommonObject
 							// Create event
 							$actioncomm = new ActionComm($this->db);
 
-							$alreadycreated = $actioncomm->fetch(0, '', '', $msgid);
+							$recordKey = $threading['message_id'];
+							if ($recordKey === null) {
+								// Keep opaque legacy keys. A message without a reliable ID can still be recorded and replayed.
+								$recordKey = $msgid !== '' && strpos($msgid, '@') === false && dol_strlen($msgid) <= 255 ? $msgid : 'collector-'.hash('sha256', $header."\n".$messagetext);
+							}
+							$recordedEvent = $this->getRecordedEmail($recordKey);
+							$alreadycreated = is_object($recordedEvent) ? (int) $recordedEvent->id : $recordedEvent;
 							if ($alreadycreated == 0) {
 								$operationslog .= '<br>We did not find existing actioncomm with msgid='.$msgid;
 
@@ -3236,7 +3461,7 @@ class EmailCollector extends CommonObject
 								$actioncomm->authorid    = $user->id; // User saving action
 								$actioncomm->userownerid = $user->id; // Owner of action
 								// Fields when action is an email (content should be added into note)
-								$actioncomm->email_msgid = $msgid;
+								$actioncomm->email_msgid = $recordKey;
 								$actioncomm->email_from  = $fromstring;
 								$actioncomm->email_sender = $sender;
 								$actioncomm->email_to    = $to;
@@ -3262,7 +3487,18 @@ class EmailCollector extends CommonObject
 								if ($errorforthisaction) {
 									$errorforactions++;
 								} else {
+									$parentId = $threading['message_id'] === null ? 0 : $this->findEmailParent($threading['parent_message_id'], (int) $actioncomm->socid, (string) $actioncomm->elementtype, (int) $actioncomm->elementid, $user);
+									if ($parentId && $actioncomm->note_private === $descriptionfull) {
+										// The quoted message is already available through its Agenda event.
+										$isHtml = (string) $plainmsg === '' && (string) $htmlmsg !== '';
+										$replyBody = $isHtml ? $htmlmsg : $messagetext;
+										$actioncomm->note_private = dol_escape_htmltag(self::extractReplyOnlyTextBasic($replyBody, $isHtml), 1, 1, '', 1);
+									}
 									$result = $actioncomm->create($user);
+									if ($result > 0 && $parentId > 0) {
+										// Both writes are covered by the transaction for this collected message.
+										$result = $actioncomm->setValueFrom('fk_parent', $parentId, '', null, 'int', 'id', 'none');
+									}
 									if ($result <= 0) {
 										$errorforactions++;
 										$this->errors = $actioncomm->errors;
@@ -3318,7 +3554,11 @@ class EmailCollector extends CommonObject
 									}
 								}
 							} else {
-								$operationslog .= '<br>An event in actioncomm table already exists for the msgid = '.$msgid.' so we bypass this action.';
+								if ($alreadycreated === -1) {
+									$errorforactions++;
+									$this->error = $this->db->lasterror();
+								}
+								$operationslog .= '<br>Event recording skipped for Message-ID '.dol_escape_htmltag($msgid);
 							}
 						} elseif ($operation['type'] == 'recordjoinpiece') {
 							$data = [];
@@ -3962,6 +4202,11 @@ class EmailCollector extends CommonObject
 								$hookmanager = new HookManager($this->db);
 							}
 							$hookmanager->initHooks(array('emailcolector', 'emailcollector'));
+							$type = in_array($fk_element_type, array('societe', 'contact', 'project', 'user'), true) ? '' : $fk_element_type;
+							if ($type && !empty($objectemail->module)) {
+								$type .= '@'.$objectemail->module;
+							}
+							$hookThread = $this->getCollectedThreadContext($threading, $user, (int) $thirdpartystatic->id, $type, $type ? (int) $fk_element_id : 0);
 
 							$parameters = array(
 								'connection' =>  $connection,
@@ -3980,6 +4225,7 @@ class EmailCollector extends CommonObject
 								'messagetext' => $messagetext,
 								'subject' => $subject,
 								'header' => $header,
+								'email_threading' => $hookThread,
 								'attachments' => $attachments,
 								'new' => $isnewobject,
 								'cc' => (getDolGlobalInt('MAIN_IMAP_USE_PHPIMAP') && is_object($imapemail) ? $imapemail->get('cc') : null),
