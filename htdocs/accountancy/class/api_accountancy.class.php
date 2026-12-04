@@ -82,6 +82,7 @@ class Accountancy extends DolibarrApi
 	 *
 	 * @url		GET exportdata
 	 *
+	 * @throws	RestException	400		Accountancy export start or end date is not a valid date
 	 * @throws	RestException	401		Insufficient rights
 	 * @throws	RestException	404		Accountancy export period not found
 	 * @throws	RestException	404		Accountancy export start or end date not defined
@@ -105,6 +106,12 @@ class Accountancy extends DolibarrApi
 		if ($period == 'custom') {
 			if ($date_min == '' && $date_max == '') {
 				throw new RestException(404, 'Accountancy export start and end date for custom period not defined');
+			}
+			// Reject dates that cannot be parsed: ignoring them would drop the filter and export (and flag) every movement
+			foreach (array('date_min' => $date_min, 'date_max' => $date_max) as $date_param => $date_value) {
+				if ($date_value != '' && !self::isValidExportDate($date_value)) {
+					throw new RestException(400, 'Accountancy export '.$date_param.' is not a valid date, expected format is YYYY-MM-DD');
+				}
 			}
 		}
 		if ($format == '') {
@@ -291,5 +298,20 @@ class Accountancy extends DolibarrApi
 				);
 			}
 		}
+	}
+
+	/**
+	 * Check that a date given to the export is a real calendar date in format YYYY-MM-DD
+	 *
+	 * @param	string	$date	Date to check
+	 * @return	bool			True if the date is valid
+	 */
+	private static function isValidExportDate($date)
+	{
+		if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $reg)) {
+			return false;
+		}
+
+		return checkdate((int) $reg[2], (int) $reg[3], (int) $reg[1]) && strtotime($date) !== false;
 	}
 }
