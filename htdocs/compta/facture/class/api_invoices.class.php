@@ -72,7 +72,7 @@ class Invoices extends DolibarrApi
 	 *
 	 * @since	3.8.0	Initial implementation
 	 *
-	 * @param	int		$id				ID of invoice
+	 * @param	int		$id				ID of invoice (use 0 to get a specimen record)
 	 * @param   int     $contact_list	0:Return array contains all properties, 1:Return array contains just id, -1: Do not return contacts/adddesses
 	 * @param 	string 	$properties 	Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param 	bool 	$withLines 		true or false to display or hide lines
@@ -149,10 +149,14 @@ class Invoices extends DolibarrApi
 		if (!DolibarrApiAccess::$user->hasRight('facture', 'lire')) {
 			throw new RestException(403);
 		}
-		if (empty($id) && empty($ref) && empty($ref_ext)) {
-			throw new RestException(400, 'No invoice can be found with no criteria');
+		if ($id == 0 && $ref == '' && $ref_ext == '') {
+			$result = $this->invoice->initAsSpecimen();
+		} else {
+			if (empty($id) && empty($ref) && empty($ref_ext)) {
+				throw new RestException(400, 'No invoice can be found with no criteria');
+			}
+			$result = $this->invoice->fetch($id, $ref, $ref_ext);
 		}
-		$result = $this->invoice->fetch($id, $ref, $ref_ext);
 		if (!$result) {
 			throw new RestException(404, 'Invoice not found');
 		}

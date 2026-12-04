@@ -76,7 +76,7 @@ class Categories extends DolibarrApi
 	 * @since	5.0.0	Initial implementation
 	 * @since	11.0.0	Added include_childs parameter
 	 *
-	 * @param	int		$id ID of category
+	 * @param	int		$id ID of category (use 0 to get a specimen record)
 	 * @param	bool	$include_childs Include child categories list (true or false)
 	 * @return	array   Data without useless information
 	 * @phan-return Categorie
@@ -90,10 +90,11 @@ class Categories extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		if (empty($id)) {
-			throw new RestException(404, 'category not found');
+		if ($id == 0) {
+			$result = $this->category->initAsSpecimen();
+		} else {
+			$result = $this->category->fetch($id);
 		}
-		$result = $this->category->fetch($id);
 		if ($result < 0) {
 			throw new RestException(500, 'Error when fetching category', array_merge(array($this->category->error), $this->category->errors));
 		} elseif ($result == 0) {
@@ -104,7 +105,7 @@ class Categories extends DolibarrApi
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
-		if ($include_childs) {
+		if ($include_childs && $id > 0) {
 			$cats = $this->category->get_filles();
 			if (!is_array($cats)) {
 				throw new RestException(500, 'Error when fetching child categories', array_merge(array($this->category->error), $this->category->errors));

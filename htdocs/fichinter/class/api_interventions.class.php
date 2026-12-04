@@ -79,7 +79,7 @@ class Interventions extends DolibarrApi
 	 *
 	 * @since	7.0.0	Initial implementation
 	 *
-	 * @param	int			$id				ID of intervention
+	 * @param	int			$id				ID of intervention (use 0 to get a specimen record)
 	 * @param	string		$ref			Ref of object
 	 * @param	string		$ref_ext		External reference of object
 	 * @param   int         $contact_list	0: Returned array of contacts/addresses contains all properties, 1: Return array contains just id, -1: Do not return contacts/adddesses
@@ -93,7 +93,11 @@ class Interventions extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->fichinter->fetch($id, $ref, $ref_ext);
+		if ($id == 0 && $ref == '' && $ref_ext == '') {
+			$result = $this->fichinter->initAsSpecimen();
+		} else {
+			$result = $this->fichinter->fetch($id, $ref, $ref_ext);
+		}
 		if ($result < 0) {
 			throw new RestException(500, 'Error when retrieving intervention : '.$this->fichinter->errorsToString());
 		} elseif ($result == 0) {
