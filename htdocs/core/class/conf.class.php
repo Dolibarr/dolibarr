@@ -6,6 +6,7 @@
  * Copyright (C) 2006 	    Jean Heimburger         <jean@tiaris.info>
  * Copyright (C) 2024-2025  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026		Nick Fragoulis
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -706,6 +707,9 @@ class Conf extends stdClass
 			}
 			if (!isset($this->global->FACTURE_TVAOPTION)) {
 				$this->global->FACTURE_TVAOPTION = 1;
+			}
+			if (!getDolGlobalString('MAIN_IMAP_USE_PHPIMAP') && !function_exists('imap_open')) {
+				$this->global->MAIN_IMAP_USE_PHPIMAP = 1;	// No imap extension (removed from PHP 8.4): use the bundled IMAP library
 			}
 			/*if (!isset($this->global->INVOICE_CHECK_POSTERIOR_DATE)) {
 				$this->global->INVOICE_CHECK_POSTERIOR_DATE = 1;

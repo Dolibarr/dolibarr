@@ -409,14 +409,14 @@ class RestAPIHolidayTest extends AbstractRestAPITest
 		$id = $this->createCanceledHoliday($test, $employeeid, $approverid);
 
 		// Can read all leave requests and write, but is not a supervisor of the employee
-		$this->getUrl('holidays/'.$id.'/reopen', "$test (user not in hierarchy)", 'POST', array(), 403, $otherkey);
+		$this->getUrl('holidays/'.$id.'/reopen', "$test (user not in hierarchy)", 'POST', array("notrigger" => 0), 403, $otherkey);
 
-		$result = $this->getUrl('holidays/'.$id.'/reopen', "$test (owner)", 'POST', array(), 0, $employeekey);
+		$result = $this->getUrl('holidays/'.$id.'/reopen', "$test (owner)", 'POST', array("notrigger" => 0), 0, $employeekey);
 		$this->assertEquals($id, (int) $result['content']['id'], "$test (owner) Wrong leave request");
 
 		$id = $this->createCanceledHoliday($test, $employeeid, $approverid);
 
-		$result = $this->getUrl('holidays/'.$id.'/reopen', "$test (supervisor)", 'POST', array(), 0, $managerkey);
+		$result = $this->getUrl('holidays/'.$id.'/reopen', "$test (supervisor)", 'POST', array("notrigger" => 0), 0, $managerkey);
 		$this->assertEquals($id, (int) $result['content']['id'], "$test (supervisor) Wrong leave request");
 	}
 }
