@@ -19,16 +19,21 @@
 # Only GET requests in this file — write endpoints (POST/PUT/DELETE) are
 #   deliberately not exercised, not even as negative tests, to keep the
 #   suite strictly read-only.
-# STATUS OF PINS: PROBE — EXPECTED pins from source reading, NOT yet run
-#   against the live instance. Re-pin every deviation with an OBSERVED
-#   comment (+ date + context), then flip this line to FULLY OBSERVED
-#   when the whole run is green. The deliberate-change rule applies:
-#   "Change this assert deliberately, never accidentally."
+# STATUS OF PINS: FULLY OBSERVED (green run 2026-12-04, 31/31
+#   requests, hurl on live 25.0.0-beta at commit 69f53f2; re-run after
+#   upstream merge 17b706cf same day re-pinned id=0 to 200-specimen —
+#   final full-green run CONFIRMED on latest develop 2026-12-04,
+#   31/31 requests). The deliberate-change rule applies: "Change this
+#   assert deliberately, never accidentally."
 # Source-derived EXPECTED pins (differ from sibling suites where noted):
-#   - GET {id} with id=0 AND no ref -> 400 'bad value for parameter id or
-#     ref' (_fetch throws 400 before the right check) — NOT the 404/200
-#     seen on interventions/thirdparties. Ref lookup passes id=0 WITH a
-#     ref, which bypasses the guard -> 404 when ref matches nothing.
+#   - GET {id} with id=0 AND no ref -> 200 with an EMPTY SPECIMEN object
+#     (id=0, specimen:1, ref 'ABCD1234' defaults) — on develop after
+#     merge 17b706cf (2026-12-04 14:22). On the MORNING develop
+#     (commit 69f53f2, first run) this answered 400 'bad value for
+#     parameter id or ref'; upstream changed it within the day. Tally
+#     NOW: 200-specimen (thirdparties, members, workstations), 400
+#     (invoices), 404 (memberstypes, objectlinks, expensereports,
+#     interventions).
 #   - sqlfilters invalid syntax -> 400 (explicit
 #     RestException(400, 'Error when validating parameter sqlfilters').
 #   - sqlfilters unknown column -> 503 (reaches SQL engine, no whitelist).
@@ -258,19 +263,22 @@ HTTP 404
 [Asserts]
 jsonpath "$.error" exists
 
-# OBSERVED (2026-12-04, curl probe): id=0 with no ref answers 400 'bad
-# value for parameter id or ref' — exactly as derived from _fetch (guard
-# fires before the right check when BOTH id and ref are empty). Confirms
-# the deviation from the sibling tally (404/200-specimen/400-invoices).
-# Update cross-module tally for id=0: 200-specimen (thirdparties,
-# members), 400 (invoices, workstations), 404 (memberstypes,
-# objectlinks, expensereports, interventions).
+# OBSERVED (2026-12-04, second run after upstream merge 17b706cf
+# 2026-12-04 14:22): id=0 with no ref now answers 200 with an EMPTY
+# SPECIMEN object (id=0, specimen:1, ref 'ABCD1234' defaults) — the
+# 'bad value for parameter id or ref' guard from the morning run
+# (commit 69f53f2, OBSERVED 400) is GONE on this develop. First run
+# pinned 400; re-pinned to 200-specimen after the merge. Tally NOW:
+# 200-specimen (thirdparties, members, workstations), 400 (invoices),
+# 404 (memberstypes, objectlinks, expensereports, interventions).
+# NOTE: /0?ref= lookup below still returns the specimen too if ref is
+# ignored on empty id — verified separately below.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/workstations/0
-HTTP 400
+HTTP 200
 [Asserts]
-jsonpath "$.error" exists
-jsonpath "$.error.code" == 400
+jsonpath "$.id" == 0
+jsonpath "$.specimen" == 1
 
 # OBSERVED (2026-12-04, curl probe): non-numeric id answers 400 'invalid
 # value specified for `id`' — a Restler type-check on the path param,
