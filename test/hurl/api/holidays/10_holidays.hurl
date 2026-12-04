@@ -672,26 +672,39 @@ jsonpath "$.error.code" == 400
 
 # HOL1: id=0. PIN HISTORY: (i) 2026-11-28 pinned 404 BY-PASTE — the
 #   explorer's OWN curl example documents 404 "Leave not found" for
-#   /holidays/0; (ii) OBSERVED/flip at run 1. A 200 here would widen
-#   the fetch(0)-anomaly (#43634) into holiday's fetch — wrong-row
-#   shape NEVER to be body-asserted.
+#   /holidays/0; (ii) OBSERVED 2026-11-28 run (on commit 1c819c2b):
+#   404 — the 404-envelope camp held; (iii) OBSERVED 2026-12-04
+#   (on commit 17b706cf): **200 with the ALL-NULL SPECIMEN body**
+#   (id 0, specimen 1, description "SPECIMEN description") — the
+#   fetch(0) behaviour CHANGED UPSTREAM between 1c819c2b and
+#   17b706cf: /0 now joins the 200-all-null-SPECIMEN camp
+#   (productlots/bankaccounts shape), NOT the paiements
+#   wrong-row shape and NOT the earlier 404 envelope. NEVER assert
+#   the specimen body's data (id 0 is fake by construction); this
+#   pin asserts STATUS ONLY, and the specimen-shape record lives
+#   in the header HOL5 note (#43661 extension: three distinct
+#   unset-renderings in ONE response).
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/holidays/0
-HTTP 404
-[Asserts]
-jsonpath "$.error" exists
+HTTP 200
 
-# HOL1: negative family, /-1 — pinned by 404-envelope analogy (the
-#   paste favours that camp); OBSERVED/flip at run 1. NEVER assert the
-#   body: a wrong-row answer (PAI9 shape) is body-silent by design.
+# HOL1: negative family, /-1 — PIN HISTORY: (i) 2026-11-28 pinned
+#   404 (paste-favoured envelope camp); (ii) OBSERVED 404 on
+#   1c819c2b; (iii) 2026-12-04 briefly pinned 200 BY-SHAPE (assumed
+#   the whole non-positive family moved with the /0 change) —
+#   REFUTED same day by run: /-1 STAYS 404 ("Leave not found").
+#   THE /0 SPECIMEN IS ZERO-ONLY: the fetch(0) change does NOT
+#   extend to negative ids. Final camp map on 17b706cf: /0 ->
+#   200 all-null SPECIMEN; /-1, /-22 -> 404; /99999999 -> 404.
+#   (The PAI9 wrong-row shape remains absent from holiday's fetch.)
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/holidays/-1
 HTTP 404
 [Asserts]
 jsonpath "$.error" exists
 
-# HOL1: negative family, /-22 — same camp pin as /-1 (PAI9 family
-#   discipline: probe the WHOLE non-positive family).
+# HOL1: negative family, /-22 — pinned 404 with /-1 (zero-only /0:
+#   negatives keep the envelope). OBSERVED/flip at run.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/holidays/-22
 HTTP 404
