@@ -100,19 +100,20 @@ class EmailCleaner
 
 		if (trim($rawBody) === '') return array();
 
-		$msgid = self::extractMessageIdFromHeader($header);
+		$msgid = isset($parameters['email_threading']) ? (string) $parameters['email_threading']['message_id'] : self::extractMessageIdFromHeader($header);
 		if ($msgid === '') {
 			$msgid = sha1($subject."\n".$from."\n".dol_substr($rawBody, 0, 4000, '8bit'));
 		}
 		$messageScopes = self::buildMessageScopesBasic($rawBody, $subject, $from, $headerDate, $msgid, $inReplyTo, $references);
 		$replyOnly = (string) ($messageScopes['reply_only'] ?? '');
 		$quotedContext = (string) ($messageScopes['quoted_context'] ?? '');
-		$normalizedMessageId = self::normalizeMessageId($msgid);
-		$normalizedInReplyTo = self::normalizeMessageId($inReplyTo);
-		$normalizedReferences = self::normalizeMessageIdList($references);
-		$ancestorMessageIds = self::normalizeMessageIdList(array_merge($normalizedReferences, ($normalizedInReplyTo !== '' ? array($normalizedInReplyTo) : array())));
-		$emailContext = array(
-			'threading' => array(
+		$threading = $parameters['email_threading'] ?? null;
+		if ($threading === null) {
+			$normalizedMessageId = self::normalizeMessageId($msgid);
+			$normalizedInReplyTo = self::normalizeMessageId($inReplyTo);
+			$normalizedReferences = self::normalizeMessageIdList($references);
+			$ancestorMessageIds = self::normalizeMessageIdList(array_merge($normalizedReferences, ($normalizedInReplyTo !== '' ? array($normalizedInReplyTo) : array())));
+			$threading = array(
 				'message_id' => ($normalizedMessageId !== '' ? $normalizedMessageId : $msgid),
 				'in_reply_to' => ($normalizedInReplyTo !== '' ? $normalizedInReplyTo : null),
 				'references' => $normalizedReferences,
@@ -120,7 +121,10 @@ class EmailCleaner
 				'thread_depth' => count($ancestorMessageIds),
 				'thread_key' => self::buildThreadKey($normalizedMessageId, $normalizedInReplyTo, $normalizedReferences),
 				'link_type' => ($normalizedInReplyTo !== '' ? 'direct_reply' : (!empty($normalizedReferences) ? 'referenced_thread' : 'standalone')),
-			),
+			);
+		}
+		$emailContext = array(
+			'threading' => $threading,
 			'addresses' => array(
 				'from' => $from,
 				'to' => ($to !== '' ? $to : null),
@@ -253,7 +257,7 @@ class EmailCleaner
 			'date_cleaning_gmt' => dol_print_date(dol_now('gmt'), '%Y-%m-%d %H:%M:%S'),
 		);
 
-		$actioncommId = $this->findActionCommIdByMessageId($entity, $msgid);
+		$actioncommId = isset($parameters['email_threading']) ? (int) $parameters['email_threading']['event_id'] : $this->findActionCommIdByMessageId($entity, $msgid);
 		$payload['fk_actioncomm'] = ($actioncommId > 0 ? $actioncommId : null);
 
 		$aiRequestLogId = $this->insertAiRequestLogRow(
