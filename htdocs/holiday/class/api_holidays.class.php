@@ -671,7 +671,8 @@ class Holidays extends DolibarrApi
 	 */
 	public function cancel($id, $notrigger = 0)
 	{
-		if (!DolibarrApiAccess::$user->hasRight('holiday', 'write')) {
+		// Same rights as holiday/card.php: an approver can cancel a leave without the write right. The access to this leave is checked after the fetch.
+		if (!DolibarrApiAccess::$user->hasRight('holiday', 'write') && !DolibarrApiAccess::$user->hasRight('holiday', 'writeall') && !DolibarrApiAccess::$user->hasRight('holiday', 'approve')) {
 			throw new RestException(403, "Insufficient rights");
 		}
 

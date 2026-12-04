@@ -34,6 +34,7 @@ require_once dirname(__FILE__).'/../../htdocs/fourn/class/fournisseur.facture.cl
 require_once dirname(__FILE__).'/../../htdocs/core/class/html.form.class.php';
 require_once dirname(__FILE__).'/../../htdocs/projet/class/project.class.php';
 require_once dirname(__FILE__).'/../../htdocs/core/class/defaultvalues.class.php';
+require_once dirname(__FILE__).'/../../htdocs/cron/class/cronjob.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -1963,6 +1964,46 @@ class CommonObjectTest extends CommonClassTest
 		// No packaging: quantity unchanged
 		$this->assertEquals(7, $localobject->roundQtyToPackaging(7, 0), '7 with packaging 0');
 		$this->assertEquals(7, $localobject->roundQtyToPackaging(7, null), '7 with packaging null');
+
+		print __METHOD__." OK\n";
+	}
+
+	/**
+	 *  testFetchCount
+	 *  fetchCount() must return the same number of records than a direct SQL count, with or without a USF filter.
+	 *
+	 *  @return void
+	 */
+	public function testFetchCount()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		// Object without entity management
+		$localobject = new Cronjob($db);
+
+		$resql = $db->query("SELECT COUNT(rowid) as nb FROM ".$db->prefix()."cronjob");
+		$obj = $db->fetch_object($resql);
+		$this->assertEquals((int) $obj->nb, $localobject->fetchCount(), 'Count of cronjob without filter');
+
+		$resql = $db->query("SELECT COUNT(rowid) as nb FROM ".$db->prefix()."cronjob WHERE status = 1");
+		$obj = $db->fetch_object($resql);
+		$this->assertEquals((int) $obj->nb, $localobject->fetchCount('(t.status:=:1)'), 'Count of cronjob with filter on status');
+
+		$this->assertEquals(0, $localobject->fetchCount('(t.rowid:=:0)'), 'Count of cronjob with filter matching nothing');
+
+		// Bad syntax of filter must return an error
+		$this->assertLessThan(0, $localobject->fetchCount('(t.status:=:1'), 'Count of cronjob with bad filter');
+
+		// Object with entity management
+		$localobject = new Commande($db);
+
+		$resql = $db->query("SELECT COUNT(rowid) as nb FROM ".$db->prefix()."commande WHERE entity IN (".getEntity('commande').")");
+		$obj = $db->fetch_object($resql);
+		$this->assertEquals((int) $obj->nb, $localobject->fetchCount(), 'Count of commande without filter');
 
 		print __METHOD__." OK\n";
 	}
