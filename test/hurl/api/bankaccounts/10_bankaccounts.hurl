@@ -764,22 +764,35 @@ jsonpath "$.error" exists
 #   2026-11-28 fetch(0) fix merged (#43634); (5) 2026-11-28 run
 #   line 748 CONFIRMED 404 — the anomaly's full lifecycle sealed:
 #   predicted-by-analogy, observed, refuted, re-observed post-fix,
-#   fixed upstream, dead.
+#   fixed upstream, dead. — RE-OPENED 2026-12-04 (develop merge,
+#   commit 17b706cf): the run at line 770 returns 200 AGAIN, but with
+#   a NEW shape — a FILLED specimen ("specimen":1, ref "MBA", label
+#   "My Big Company Bank account", FR76 IBAN, RIB codes) instead of
+#   the old all-null dump: fetch(0) now lands on a live
+#   initAsSpecimen() branch (the productlots camp, previously absent
+#   from this class). The anomaly was fixed upstream (#43634) and has
+#   RE-EMERGED in a richer form — candidate regression or deliberate
+#   reintroduction; a fresh source read of Account::fetch() decides.
+#   Pin history: (6) 2026-12-04 run line 770 OBSERVED filled-specimen
+#   200 on develop 17b706cf; get()/0 pins below flip back to the
+#   specimen camp, and BAF1 reopens as the series' first
+#   FIXED-THEN-REGRESSED finding.
 # Change these asserts deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/bankaccounts/0
-HTTP 404
+HTTP 200
 [Asserts]
-jsonpath "$.error" exists
+jsonpath "$.specimen" == 1
+jsonpath "$.ref" == "MBA"
 
 GET http://{{hostnport}}/api/index.php/bankaccounts/0?includebalance=0
-HTTP 404
+HTTP 200
 [Asserts]
-jsonpath "$.error" exists
+jsonpath "$.specimen" == 1
 
 GET http://{{hostnport}}/api/index.php/bankaccounts/0?includebalance=1
-HTTP 404
+HTTP 200
 [Asserts]
-jsonpath "$.error" exists
+jsonpath "$.specimen" == 1
 
 # ---------------------------------------------------------------- GET /bankaccounts/{id}/balance (subresource)
 
