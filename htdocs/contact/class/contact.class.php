@@ -13,6 +13,7 @@
  * Copyright (C) 2020-2026  Open-Dsi                    <support@open-dsi.fr>
  * Copyright (C) 2024-2025  Frédéric France             <frederic.france@free.fr>
  * Copyright (C) 2024-2026	MDW							<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026		Nick Fragoulis
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -1425,6 +1426,26 @@ class Contact extends CommonObject
 			$result = $this->deleteObjectLinked();
 			if ($result < 0) {
 				$error++;
+			}
+		}
+
+		if (!$error) {
+			// Unlink the events of the contact (the events are kept)
+			$sql = "UPDATE ".MAIN_DB_PREFIX."actioncomm SET fk_contact = NULL WHERE fk_contact = ".((int) $this->id);
+			dol_syslog(__METHOD__, LOG_DEBUG);
+			$resql = $this->db->query($sql);
+			if (!$resql) {
+				$error++;
+				$this->error .= $this->db->lasterror();
+			}
+		}
+		if (!$error) {
+			$sql = "DELETE FROM ".MAIN_DB_PREFIX."actioncomm_resources WHERE element_type = 'socpeople' AND fk_element = ".((int) $this->id);
+			dol_syslog(__METHOD__, LOG_DEBUG);
+			$resql = $this->db->query($sql);
+			if (!$resql) {
+				$error++;
+				$this->error .= $this->db->lasterror();
 			}
 		}
 
