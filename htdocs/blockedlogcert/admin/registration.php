@@ -36,7 +36,7 @@ require '../../main.inc.php';
  * @var User $user
  */
 require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/lib/blockedlog.lib.php';
-require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlog.class.php';
+require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlogcert.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/modules/modBlockedLogCert.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/profid.lib.php';
@@ -260,7 +260,7 @@ if ($action == 'update') {
 		unset($_SESSION['obfuscationkeycert_'.((int) $conf->entity)]);
 		unset($conf->cache['obfuscationkeycert_'.((int) $conf->entity)]);
 
-		require_once DOL_DOCUMENT_ROOT . '/blockedlogcert/class/blockedlog.class.php';
+		require_once DOL_DOCUMENT_ROOT . '/blockedlogcert/class/blockedlogcert.class.php';
 		$b = new BlockedLogCert($db);
 
 		$hmac_encoded_secret_key = getDolGlobalString('BLOCKEDLOGCERT_HMAC_KEY');

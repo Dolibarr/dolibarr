@@ -28,6 +28,9 @@ return [
 
     // Currently, file_suppressions and directory_suppressions are the only supported suppressions
     'file_suppressions' => [
+        'htdocs/blockedlog/ajax/block-info.php' => ['PhanRedefineFunction'],
+        'htdocs/blockedlogcert/admin/blockedlog_archives.php' => ['PhanTypeMismatchArgumentProbablyReal'],
+        'htdocs/blockedlogcert/ajax/block-info.php' => ['PhanRedefineFunction'],
         'htdocs/core/actions_addupdatedelete.inc.php' => ['PhanUndeclaredProperty'],
         'htdocs/core/actions_massactions.inc.php' => ['PhanUndeclaredProperty'],
         'htdocs/core/actions_sendmails.inc.php' => ['PhanUndeclaredProperty'],
