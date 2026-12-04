@@ -36,7 +36,7 @@ and uses `skill-doli-code-review` for the code review.
    to come back to it after each PR.
    If the branch is `develop`, check whether it is in **feature freeze** (value `1`, NEW and QUAL PRs
    are then refused by the CI): `gh api repos/Dolibarr/dolibarr/actions/variables/DEVELOP_FEATURE_FREEZE --jq .value`
-2. List the open PRs targeting this branch, most recent first, draft PRs excluded. By default, PRs
+2. List the open PRs targeting this branch, oldest first, draft PRs excluded. By default, PRs
    with the label `PR defered - Not priority` are excluded too (include them only if the user asks).
    PRs with the label `PR to fix - Conflict or CI error to solve` that are in conflict (`mergeable`
    is `CONFLICTING`) are excluded too: the author already has to solve the conflict.
@@ -45,7 +45,7 @@ and uses `skill-doli-code-review` for the code review.
    ```bash
    gh pr list -R Dolibarr/dolibarr --base BRANCH --state open --limit 200 \
      --json number,title,author,url,isDraft,createdAt,labels,mergeable \
-     --jq '[.[] | select(.isDraft | not) | select([.labels[].name] | index("PR defered - Not priority") | not) | select(([.labels[].name] | index("PR to fix - Conflict or CI error to solve")) and .mergeable == "CONFLICTING" | not)] | sort_by(.createdAt) | reverse | .[] | "#\(.number) \(.author.login) - \(.title) \(.url)"'
+     --jq '[.[] | select(.isDraft | not) | select([.labels[].name] | index("PR defered - Not priority") | not) | select(([.labels[].name] | index("PR to fix - Conflict or CI error to solve")) and .mergeable == "CONFLICTING" | not)] | sort_by(.createdAt) | .[] | "#\(.number) \(.author.login) - \(.title) \(.url)"'
    ```
 
    The `mergeable` value returned by the list can be `UNKNOWN` (not computed yet by GitHub): when
@@ -54,7 +54,7 @@ and uses `skill-doli-code-review` for the code review.
 
    (during a feature freeze, add `| select([.labels[].name] | index("PR postponed") | not)` to the filter)
 
-3. Take the most recent PR not yet proposed in this session. Display its number, title, author,
+3. Take the oldest PR not yet proposed in this session. Display its number, title, author,
    **link**, its **mergeable status** (mergeable / not mergeable, from `mergeable` and
    `mergeStateStatus`) and its **CI status** (OK / running / error, and if error, the name of each
    failing check), using `gh pr view N -R Dolibarr/dolibarr --json baseRefName,createdAt,changedFiles,labels,mergeable,mergeStateStatus,statusCheckRollup`
