@@ -37,7 +37,7 @@ require '../../main.inc.php';
  * @var User $user
  */
 require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/lib/blockedlog.lib.php';
-require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlog.class.php';
+require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlogcert.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
 
 // Load translation files required by the page
@@ -197,7 +197,7 @@ print '<td></td>';
 print "</tr>\n";
 
 // Initial signature
-// Generated randomly when doing the first insert by blockedlog.class.php, and saved into BLOCKEDLOGCERT_ENTITY_FINGERPRINT
+// Generated randomly when doing the first insert by blockedlogcert.class.php, and saved into BLOCKEDLOGCERT_ENTITY_FINGERPRINT
 print '<tr class="oddeven">';
 print '<td class="titlefieldmiddle" title="Parameter BLOCKEDLOGCERT_ENTITY_FINGERPRINT">';
 print $langs->trans("CompanyInitialKey").'</td><td title="Parameter BLOCKEDLOGCERT_ENTITY_FINGERPRINT">';

@@ -26,7 +26,7 @@ The other workflows are:
 - ci-on-closepr-cache-clean-pr 		to clean cache when closing a PR.
 - ci-on-pushpull-checkfiltesetlock 	to check we do not modify a file that is locked by a signature in dev/lockedfiles.txt
 - ci-on-pull-checkpr 				to check the title of a PR starts with a valid keyword (Fix, Close, New, Perf, Doc, Qual, Sec) and its description does not contain the mention @eldy
-- ci-on-pull-checkprquota			to close a PR if its author exceeds the quota of PR created per day (10), of open PR in CI error (20) or of open draft PR (10).
+- ci-on-pull-checkprquota			to close a PR if its author exceeds the quota of PR created per day (10), of open PR in CI error (10) or of open draft PR (10).
 - ci-on-comment-moderation			to experiment automatic moderation of comments (bot).
 - ci-on-comment-unstale 			to remove the stale label of an issue when a comment is added.
 - ci-on-issue-autolabel 			to add the label Bug or Feature request on new issues created without the web form (gh CLI, API, ...).
