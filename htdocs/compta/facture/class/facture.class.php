@@ -539,7 +539,9 @@ class Facture extends CommonInvoice
 			// Multicurrency (test on $this->multicurrency_tx because we should take the default rate of multicurrency_code only if not using original rate)
 			if (empty($this->multicurrency_tx)) {
 				// If original rate is not set, we take a default value from date
-				list($this->fk_multicurrency, $this->multicurrency_tx) = MultiCurrency::getIdAndTxFromCode($this->db, $this->multicurrency_code, $this->date);
+				$tmparray = MultiCurrency::getIdAndTxFromCode($this->db, $this->multicurrency_code, $this->date);
+				$this->fk_multicurrency = $tmparray[0];
+				$this->multicurrency_tx = $tmparray[1];
 			} else {
 				// original rate multicurrency_tx and multicurrency_code are already known, so we keep them and we catch only the ID of the currency.
 				$this->fk_multicurrency = MultiCurrency::getIdFromCode($this->db, $this->multicurrency_code);
@@ -1973,7 +1975,7 @@ class Facture extends CommonInvoice
 				$tva, // vat rate
 				0, // localtax1_tx
 				0, // localtax2_tx
-				(!getDolGlobalString('INVOICE_PRODUCTID_DEPOSIT') ? 0 : $conf->global->INVOICE_PRODUCTID_DEPOSIT), // fk_product
+				(!getDolGlobalString('INVOICE_PRODUCTID_DEPOSIT') ? 0 : getDolGlobalString('INVOICE_PRODUCTID_DEPOSIT')), // fk_product
 				0, // remise_percent
 				0, // date_start
 				0, // date_end
@@ -3013,7 +3015,7 @@ class Facture extends CommonInvoice
 				$this->db->rollback();
 				return -6;
 			}
-			if ($remise->fk_facture) {	// Protection against multiple submission
+			if ($remise->fk_facture || $remise->fk_facture_line) {	// Protection against multiple submission: the discount must not be used yet, as a payment or as a line
 				$this->error = $langs->trans("ErrorDiscountAlreadyUsed");
 				$this->db->rollback();
 				return -5;
@@ -4830,11 +4832,12 @@ class Facture extends CommonInvoice
 					if (!empty($fk_parent_line)) {
 						// Always reorder if child line
 						$this->line_order(true, 'DESC');
-					} elseif ($ranktouse > 0 && $ranktouse <= count($this->lines)) {
-						// Update all rank of all other lines starting from the same $ranktouse
-						$linecount = count($this->lines);
-						for ($ii = $ranktouse; $ii <= $linecount; $ii++) {
-							$this->updateRangOfLine($this->lines[$ii - 1]->id, $ii + 1);
+					} elseif ($ranktouse > 0 && is_array($this->lines)) {
+						// Shift on rank value, not array index: discount lines use rank -1
+						foreach ($this->lines as $tmpline) {
+							if ($tmpline->rang >= $ranktouse) {
+								$this->updateRangOfLine($tmpline->id, $tmpline->rang + 1);
+							}
 						}
 					}
 

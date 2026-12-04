@@ -25,6 +25,7 @@ use Luracast\Restler\RestException;
 require_once DOL_DOCUMENT_ROOT . '/fourn/class/fournisseur.facture.class.php';
 require_once DOL_DOCUMENT_ROOT . '/fourn/class/paiementfourn.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
+require_once DOL_DOCUMENT_ROOT . '/societe/class/societe.class.php';
 
 /**
  * API class for supplier invoices
@@ -102,6 +103,7 @@ class SupplierInvoices extends DolibarrApi
 	 * @since	5.0.0	Initial implementation
 	 * @since	19.0.0	Added properties parameter
 	 * @since	21.0.0	Added pagination_data parameter
+	 * @since	25.0.0	Parameter count
 	 *
 	 * @param string	$sortfield		  Sort field
 	 * @param string	$sortorder		  Sort order
@@ -112,13 +114,14 @@ class SupplierInvoices extends DolibarrApi
 	 * @param string    $sqlfilters       Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.datec:<:'20160101')"
 	 * @param string    $properties		  Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool      $pagination_data  If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
+	 * @param int		$count			Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return array                      Array of invoice objects
-	 * @phan-return FactureFournisseur[]|array{data:FactureFournisseur[],pagination:array{total:int,page:int,page_count:int,limit:int}}
-	 * @phpstan-return FactureFournisseur[]|array{data:FactureFournisseur[],pagination:array{total:int,page:int,page_count:int,limit:int}}
+	 * @phan-return FactureFournisseur[]|array{data:FactureFournisseur[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
+	 * @phpstan-return FactureFournisseur[]|array{data:FactureFournisseur[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
 	 *
 	 * @throws RestException
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $thirdparty_ids = '', $status = '', $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $thirdparty_ids = '', $status = '', $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		if (!DolibarrApiAccess::$user->hasRight("fournisseur", "facture", "lire")) {
 			throw new RestException(403);
@@ -180,6 +183,11 @@ class SupplierInvoices extends DolibarrApi
 
 		//this query will return total supplier invoices with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -322,6 +330,18 @@ class SupplierInvoices extends DolibarrApi
 				// Add a mention of caller so on trigger called after action, we can filter to avoid a loop if we try to sync back again with the caller
 				$this->invoice->context['caller'] = sanitizeVal($request_data['caller'], 'aZ09');
 				continue;
+			}
+			if ($field == 'socid' && (int) $value != $this->invoice->socid) {
+				// Check access to the new thirdparty to avoid a cross-customer supplier invoice reassignment
+				$new_socid = (int) $value;
+				$thirdparty = new Societe($this->db);
+				$result = $thirdparty->fetch($new_socid);
+				if ($result < 1) {
+					throw new RestException(404, 'Thirdparty with id='.$new_socid.' not found or not allowed');
+				}
+				if (!DolibarrApi::_checkAccessToResource('societe', $new_socid)) {
+					throw new RestException(403, 'Access to new thirdparty='.$new_socid.' is not allowed for login '.DolibarrApiAccess::$user->login);
+				}
 			}
 			if ($field == 'array_options' && is_array($value)) {
 				foreach ($value as $index => $val) {
@@ -1143,30 +1163,35 @@ class SupplierInvoices extends DolibarrApi
 
 		$request_data = (object) $request_data;
 
-		$request_data->description = sanitizeVal($request_data->description, 'restricthtml');
-		$request_data->ref_supplier = sanitizeVal($request_data->ref_supplier);
+		if (isset($request_data->description)) {
+			$request_data->description = sanitizeVal($request_data->description, 'restricthtml');
+		}
+		if (isset($request_data->ref_supplier)) {
+			$request_data->ref_supplier = sanitizeVal($request_data->ref_supplier);
+		}
 
+		// A field absent from the request keeps the value of the line
 		$updateRes = $this->invoice->updateline(
 			$lineid,
-			$request_data->description,
-			$request_data->pu_ht,
-			$request_data->tva_tx,
-			$request_data->localtax1_tx,
-			$request_data->localtax2_tx,
-			$request_data->qty,
-			$request_data->fk_product,
-			$request_data->price_base_type ? $request_data->price_base_type : 'HT',
-			$request_data->info_bits,
-			$request_data->product_type,
-			$request_data->remise_percent,
+			$request_data->description ?? $invoiceline->description,
+			$request_data->pu_ht ?? $invoiceline->subprice,
+			$request_data->tva_tx ?? $invoiceline->tva_tx,
+			$request_data->localtax1_tx ?? $invoiceline->localtax1_tx,
+			$request_data->localtax2_tx ?? $invoiceline->localtax2_tx,
+			$request_data->qty ?? $invoiceline->qty,
+			$request_data->fk_product ?? 0,
+			!empty($request_data->price_base_type) ? $request_data->price_base_type : 'HT',
+			$request_data->info_bits ?? $invoiceline->info_bits,
+			$request_data->product_type ?? $invoiceline->product_type,
+			$request_data->remise_percent ?? $invoiceline->remise_percent,
 			0,
-			$request_data->date_start,
-			$request_data->date_end,
-			$request_data->array_options,
-			$request_data->fk_unit,
-			$request_data->multicurrency_subprice,
-			$request_data->ref_supplier,
-			$request_data->rang
+			$request_data->date_start ?? $this->db->jdate($invoiceline->date_start),
+			$request_data->date_end ?? $this->db->jdate($invoiceline->date_end),
+			$request_data->array_options ?? array(),
+			$request_data->fk_unit ?? $invoiceline->fk_unit,
+			$request_data->multicurrency_subprice ?? 0,
+			$request_data->ref_supplier ?? $invoiceline->ref_supplier,
+			$request_data->rang ?? $invoiceline->rang
 		);
 
 		if ($updateRes > 0) {

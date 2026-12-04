@@ -82,6 +82,13 @@ class ExpenseReports extends DolibarrApi
 		'ref', 'entity',
 	);
 
+	/**
+	 * @var string[]	Properties never taken from the request by addPayment(): set from the route or by the server
+	 */
+	public static $FIELDSPAYMENTNOTUPDATABLE = array(
+		'id', 'rowid', 'fk_expensereport', 'fk_bank', 'fk_user_creat', 'fk_user_modif', 'datec', 'tms',
+	);
+
 
 	/**
 	 * Constructor
@@ -113,6 +120,9 @@ class ExpenseReports extends DolibarrApi
 		}
 
 		$result = $this->expensereport->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving expense report: '.$this->expensereport->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Expense report not found');
 		}
@@ -133,6 +143,7 @@ class ExpenseReports extends DolibarrApi
 	 * @since	5.0.0	Initial implementation
 	 * @since	19.0.0	Added parameter $properties
 	 * @since	21.0.0	Added parameter $pagination_data
+	 * @since	25.0.0	Parameter count
 	 *
 	 * @param	string		$sortfield			Sort field
 	 * @param	string		$sortorder			Sort order
@@ -142,13 +153,14 @@ class ExpenseReports extends DolibarrApi
 	 * @param	string		$sqlfilters 		Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
 	 * @param	string		$properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param	bool		$pagination_data	If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
+	 * @param	int			$count				Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return	array							Array of order objects
-	 * @phan-return ExpenseReport[]
-	 * @phpstan-return ExpenseReport[]
+	 * @phan-return ExpenseReport[]|array{count:int}
+	 * @phpstan-return ExpenseReport[]|array{count:int}
 	 *
 	 * @throws RestException
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $user_ids = '', $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $user_ids = '', $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		if (!DolibarrApiAccess::$user->hasRight('expensereport', 'lire')) {
 			throw new RestException(403);
@@ -185,6 +197,11 @@ class ExpenseReports extends DolibarrApi
 		//this query will return total orders with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
 
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
+
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
 			if ($page < 0) {
@@ -204,7 +221,7 @@ class ExpenseReports extends DolibarrApi
 			while ($i < $min) {
 				$obj = $this->db->fetch_object($result);
 				$expensereport_static = new ExpenseReport($this->db);
-				if ($expensereport_static->fetch($obj->rowid)) {
+				if ($expensereport_static->fetch($obj->rowid) > 0) {
 					$obj_ret[] = $this->_filterObjectProperties($this->_cleanObjectDatas($expensereport_static), $properties);
 				}
 				$i++;
@@ -254,12 +271,9 @@ class ExpenseReports extends DolibarrApi
 		// Check mandatory fields
 		$result = $this->_validate($request_data);
 
-		// Same rule as expensereport/card.php: a report can be created only for the user or a user of his hierarchy
 		$fk_user_author = (int) ($request_data['fk_user_author'] ?? 0);
-		if ($fk_user_author > 0 && $fk_user_author != DolibarrApiAccess::$user->id
-			&& (!getDolGlobalString('MAIN_USE_ADVANCED_PERMS') || !DolibarrApiAccess::$user->hasRight('expensereport', 'writeall_advance'))
-			&& !in_array($fk_user_author, DolibarrApiAccess::$user->getAllChildIds(1))) {
-			throw new RestException(403, 'User '.$fk_user_author.' is not in the hierarchy of login '.DolibarrApiAccess::$user->login);
+		if ($fk_user_author > 0) {
+			$this->checkUserAuthorAllowed($fk_user_author);
 		}
 		// Exclude properties that must be set by the workflow methods or computed from the lines
 		foreach (ExpenseReports::$FIELDSNOTUPDATABLE as $field) {
@@ -321,6 +335,9 @@ class ExpenseReports extends DolibarrApi
 		}
 
 		$result = $this->expensereport->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving expense report: '.$this->expensereport->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Expense report not found');
 		}
@@ -361,6 +378,9 @@ class ExpenseReports extends DolibarrApi
 		$result = $this->_validateLine($request_data);
 
 		$result = $this->expensereport->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving expense report: '.$this->expensereport->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Expense report not found');
 		}
@@ -375,7 +395,7 @@ class ExpenseReports extends DolibarrApi
 
 		$request_data = (object) $request_data;
 
-		$request_data->comments = sanitizeVal($request_data->comments, 'restricthtml');
+		$request_data->comments = sanitizeVal($request_data->comments ?? '', 'restricthtml');
 
 		$result = $this->expensereport->addline(
 			$request_data->qty,
@@ -384,10 +404,10 @@ class ExpenseReports extends DolibarrApi
 			$request_data->vatrate,
 			$request_data->date,
 			$request_data->comments,
-			$request_data->fk_project,
-			(int) $request_data->fk_c_exp_tax_cat,
-			$request_data->type,
-			$request_data->fk_ecm_files
+			$request_data->fk_project ?? 0,
+			(int) ($request_data->fk_c_exp_tax_cat ?? 0),
+			$request_data->type ?? 0,
+			$request_data->fk_ecm_files ?? 0
 		);
 
 		if ($result > 0) {
@@ -410,7 +430,7 @@ class ExpenseReports extends DolibarrApi
 	 *
 	 * @url	PUT {id}/lines/{lineid}
 	 *
-	 * @return	Object|false			Object with cleaned properties
+	 * @return	Object					Object with cleaned properties
 	 *
 	 * @throws RestException 403
 	 * @throws RestException 404
@@ -423,6 +443,9 @@ class ExpenseReports extends DolibarrApi
 		}
 
 		$result = $this->expensereport->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving expense report: '.$this->expensereport->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Expense report not found');
 		}
@@ -437,32 +460,31 @@ class ExpenseReports extends DolibarrApi
 
 		$line = new ExpenseReportLine($this->db);
 		$result = $line->fetch($lineid);
-		if ($result <= 0) {
+		if ($result <= 0 || (int) $line->fk_expensereport != (int) $this->expensereport->id) {
 			throw new RestException(404, 'Expense report line not found');
 		}
 
+		// Fields not sent in the request keep the current value of the line
 		$request_data = (object) $request_data;
 
-		$request_data->comments = sanitizeVal($request_data->comments, 'restricthtml');
+		$comments = isset($request_data->comments) ? sanitizeVal($request_data->comments, 'restricthtml') : $line->comments;
 
 		$updateRes = $this->expensereport->updateline(
 			$lineid,
-			(int) $request_data->fk_c_type_fees,
-			$request_data->fk_project,
-			$request_data->vatrate,
-			$request_data->comments,
-			$request_data->qty,
-			$request_data->value_unit,
-			$request_data->date,
+			(int) ($request_data->fk_c_type_fees ?? $line->fk_c_type_fees),
+			(int) ($request_data->fk_project ?? $line->fk_project),
+			$request_data->vatrate ?? $line->vatrate.(empty($line->vat_src_code) ? '' : ' ('.$line->vat_src_code.')'),
+			$comments,
+			$request_data->qty ?? $line->qty,
+			$request_data->value_unit ?? $line->value_unit,
+			$request_data->date ?? $line->dates,
 			$id,
-			(int) $request_data->fk_c_exp_tax_cat,
-			$request_data->fk_ecm_files
+			(int) ($request_data->fk_c_exp_tax_cat ?? $line->fk_c_exp_tax_cat),
+			(int) ($request_data->fk_ecm_files ?? $line->fk_ecm_files)
 		);
 
 		if ($updateRes > 0) {
-			$result = $this->get($id);
-			unset($result->line);
-			return $this->_cleanObjectDatas($result);
+			return $this->get($id);
 		} else {
 			throw new RestException(500, 'Error updating line: '.$this->expensereport->errorsToString());
 		}
@@ -491,6 +513,9 @@ class ExpenseReports extends DolibarrApi
 		}
 
 		$result = $this->expensereport->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving expense report: '.$this->expensereport->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Expense report not found');
 		}
@@ -499,27 +524,16 @@ class ExpenseReports extends DolibarrApi
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
-		// Check if line exists
-		$lineExists = false;
-		$this->expensereport->fetch_lines();
-		foreach ($this->expensereport->lines as $line) {
-			if ($line->id == $lineid) {
-				$lineExists = true;
-				break;
-			}
-		}
-
-		if (!$lineExists) {
-			throw new RestException(404, 'Line not found');
-		}
-
 		if ($this->expensereport->status != ExpenseReport::STATUS_DRAFT) {
 			throw new RestException(403, 'Expense report must be in draft status to delete lines');
 		}
 
-		$result = $this->expensereport->deleteLine($lineid);
+		// deleteLine() checks that the line belongs to this expense report
+		$result = $this->expensereport->deleteLine($lineid, DolibarrApiAccess::$user);
 		if ($result > 0) {
 			return $this->get($id);
+		} elseif ($this->expensereport->error == 'ErrorLineIDDoesNotMatchWithObjectID') {
+			throw new RestException(404, 'Line not found');
 		} else {
 			throw new RestException(500, 'Error deleting line: '.$this->expensereport->errorsToString());
 		}
@@ -536,19 +550,24 @@ class ExpenseReports extends DolibarrApi
 	 * @param	array	$request_data		Expense report data
 	 * @phan-param ?array<string,string> $request_data
 	 * @phpstan-param ?array<string,string> $request_data
+	 * @param	int		$notrigger			1=Does not execute triggers, 0=Execute triggers
 	 * @return	Object						Updated object
 	 *
-	 * @throws	RestException	401		Not allowed
+	 * @throws	RestException	400		User given in fk_user_author not found
+	 * @throws	RestException	403		Not allowed
 	 * @throws  RestException	404		Expense report not found
 	 * @throws	RestException	500		System error
 	 */
-	public function put($id, $request_data = null)
+	public function put($id, $request_data = null, $notrigger = 0)
 	{
 		if (!DolibarrApiAccess::$user->hasRight('expensereport', 'creer')) {
 			throw new RestException(403);
 		}
 
 		$result = $this->expensereport->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving expense report: '.$this->expensereport->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Expense report not found');
 		}
@@ -560,12 +579,22 @@ class ExpenseReports extends DolibarrApi
 		if (!in_array($this->expensereport->status, array(ExpenseReport::STATUS_DRAFT, ExpenseReport::STATUS_REFUSED))) {
 			throw new RestException(403, 'Only a draft or refused expense report can be modified');
 		}
+		// The user the expense report is for can be changed only to a user allowed by the same rule as post()
+		$userofexpensereport = null;
+		$fk_user_author = (int) ($request_data['fk_user_author'] ?? 0);
+		if ($fk_user_author > 0 && $fk_user_author != $this->expensereport->fk_user_author) {
+			$userofexpensereport = new User($this->db);
+			if ($userofexpensereport->fetch($fk_user_author) <= 0) {
+				throw new RestException(400, 'User '.$fk_user_author.' not found');
+			}
+			$this->checkUserAuthorAllowed($fk_user_author);
+		}
 		// Exclude properties that must be set by the workflow methods or computed from the lines
 		foreach (ExpenseReports::$FIELDSNOTUPDATABLE as $field) {
 			unset($request_data[$field]);
 		}
 		foreach ($request_data as $field => $value) {
-			if ($field == 'id') {
+			if ($field == 'id' || $field == 'notrigger') {
 				continue;
 			}
 			if ($field === 'caller') {
@@ -581,15 +610,32 @@ class ExpenseReports extends DolibarrApi
 				continue;
 			}
 
-			if (!in_array($field, array('fk_statut', 'fk_user_approve'))) {	// Exclude properties that must be set by other workflow methods
-				$this->expensereport->$field = $this->_checkValForAPI($field, $value, $this->expensereport);
-			}
+			$this->expensereport->$field = $this->_checkValForAPI($field, $value, $this->expensereport);
 		}
 
-		if ($this->expensereport->update(DolibarrApiAccess::$user) > 0) {
+		if ($this->expensereport->update(DolibarrApiAccess::$user, $notrigger, $userofexpensereport) > 0) {
 			return $this->get($id);
 		} else {
 			throw new RestException(500, $this->expensereport->errorsToString());
+		}
+	}
+
+	/**
+	 * Check the API user can have an expense report for a given user.
+	 * Same rule as expensereport/card.php: the user himself or a user of his hierarchy,
+	 * or anybody with the advanced permission to write the expense reports of everybody.
+	 *
+	 * @param	int		$fk_user_author		Id of the user the expense report is for
+	 * @return	void
+	 *
+	 * @throws	RestException	403		User not allowed
+	 */
+	private function checkUserAuthorAllowed($fk_user_author)
+	{
+		if ($fk_user_author != DolibarrApiAccess::$user->id
+			&& (!getDolGlobalString('MAIN_USE_ADVANCED_PERMS') || !DolibarrApiAccess::$user->hasRight('expensereport', 'writeall_advance'))
+			&& !in_array($fk_user_author, DolibarrApiAccess::$user->getAllChildIds(1))) {
+			throw new RestException(403, 'User '.$fk_user_author.' is not in the hierarchy of login '.DolibarrApiAccess::$user->login);
 		}
 	}
 
@@ -612,6 +658,9 @@ class ExpenseReports extends DolibarrApi
 		}
 
 		$result = $this->expensereport->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving expense report: '.$this->expensereport->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Expense report not found');
 		}
@@ -653,12 +702,21 @@ class ExpenseReports extends DolibarrApi
 			throw new RestException(403, "Insufficiant rights");
 		}
 		$result = $this->expensereport->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving expense report: '.$this->expensereport->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Expense report not found');
 		}
 
 		if (!DolibarrApi::_checkAccessToResource('expensereport', $this->expensereport)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
+		// Same users as the confirm_setdraft action of expensereport/card.php: the author, the user who validated the report, or a supervisor of the author
+		$apiuser = DolibarrApiAccess::$user;
+		if ($apiuser->id != $this->expensereport->fk_user_author && $apiuser->id != $this->expensereport->fk_user_valid && !in_array($this->expensereport->fk_user_author, $apiuser->getAllChildIds(1))) {
+			throw new RestException(403, 'Only the author of the expense report, the user who validated it or a supervisor of the author can set it to draft');
 		}
 
 		// Same source statuses as the confirm_setdraft action of expensereport/card.php (a draft report is left to the 304 below)
@@ -706,6 +764,9 @@ class ExpenseReports extends DolibarrApi
 			throw new RestException(403, "Insufficiant rights");
 		}
 		$result = $this->expensereport->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving expense report: '.$this->expensereport->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Expense report not found');
 		}
@@ -756,6 +817,9 @@ class ExpenseReports extends DolibarrApi
 			throw new RestException(403, "Insufficiant rights");
 		}
 		$result = $this->expensereport->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving expense report: '.$this->expensereport->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Expense report not found');
 		}
@@ -807,6 +871,9 @@ class ExpenseReports extends DolibarrApi
 			throw new RestException(403, "Insufficiant rights");
 		}
 		$result = $this->expensereport->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving expense report: '.$this->expensereport->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Expense report not found');
 		}
@@ -858,6 +925,9 @@ class ExpenseReports extends DolibarrApi
 			throw new RestException(403, "Insufficiant rights");
 		}
 		$result = $this->expensereport->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving expense report: '.$this->expensereport->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Expense report not found');
 		}
@@ -900,12 +970,21 @@ class ExpenseReports extends DolibarrApi
 			throw new RestException(403, "Insufficiant rights");
 		}
 		$result = $this->expensereport->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving expense report: '.$this->expensereport->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Expense report not found');
 		}
 
 		if (!DolibarrApi::_checkAccessToResource('expensereport', $this->expensereport)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
+		// Same users as the confirm_cancel action of expensereport/card.php: the author or the user who validated the report
+		$apiuser = DolibarrApiAccess::$user;
+		if ($apiuser->id != $this->expensereport->fk_user_author && $apiuser->id != $this->expensereport->fk_user_valid) {
+			throw new RestException(403, 'Only the author of the expense report or the user who validated it can cancel it');
 		}
 
 		if ($this->expensereport->status == ExpenseReport::STATUS_CANCELED) {
@@ -1013,12 +1092,18 @@ class ExpenseReports extends DolibarrApi
 
 		$paymentExpenseReport = new PaymentExpenseReport($this->db);
 		$result = $paymentExpenseReport->fetch($pid);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving payment of expense report: '.$paymentExpenseReport->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'paymentExpenseReport not found');
 		}
 
 		// Check access to the parent expense report
 		$result = $this->expensereport->fetch($paymentExpenseReport->fk_expensereport);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving expense report: '.$this->expensereport->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Expense report not found');
 		}
@@ -1066,11 +1151,16 @@ class ExpenseReports extends DolibarrApi
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		// Exclude properties set from the route or by the server, so the payment is always created on the report checked above
+		foreach (ExpenseReports::$FIELDSPAYMENTNOTUPDATABLE as $field) {
+			unset($request_data[$field]);
+		}
+
 		$paymentExpenseReport = new PaymentExpenseReport($this->db);
-		$paymentExpenseReport->fk_expensereport = $id;
 		foreach ($request_data as $field => $value) {
 			$paymentExpenseReport->$field = $this->_checkValForAPI($field, $value, $paymentExpenseReport);
 		}
+		$paymentExpenseReport->fk_expensereport = $this->expensereport->id;
 
 		// Same checks as expensereport/payment/payment.php: only an approved report is paid, never more than the remainder
 		if ($this->expensereport->status != ExpenseReport::STATUS_APPROVED) {
@@ -1142,6 +1232,9 @@ class ExpenseReports extends DolibarrApi
 
 		$paymentExpenseReport = new PaymentExpenseReport($this->db);
 		$result = $paymentExpenseReport->fetch($idp);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving payment of expense report: '.$paymentExpenseReport->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Payment of expense report not found');
 		}
@@ -1153,6 +1246,9 @@ class ExpenseReports extends DolibarrApi
 
 		// Check access to the parent expense report
 		$result = $this->expensereport->fetch($paymentExpenseReport->fk_expensereport);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving expense report: '.$this->expensereport->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Expense report not found');
 		}
@@ -1161,30 +1257,36 @@ class ExpenseReports extends DolibarrApi
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
-		// Check access to the parent expense report
-		$result = $this->expensereport->fetch($paymentExpenseReport->fk_expensereport);
-		if (!$result) {
-			throw new RestException(404, 'Expense report not found');
-		}
-
-		if (!DolibarrApi::_checkAccessToResource('expensereport', $this->expensereport)) {
-			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
-		}
-
+		// The payment card (expensereport/payment/card.php) edits nothing once the payment is created.
+		// Only the date, the number and the note can change here. The amount and the payment type are also
+		// on the bank line and decide the paid status of the report, so a change of them is refused.
+		// Other fields (fk_bank, fk_user_creat, datec...) are set by the server and are ignored.
+		$notepublic = $paymentExpenseReport->note_public;
 		foreach ($request_data as $field => $value) {
-			if ($field == 'id' || $field == 'fk_expensereport') {	// A payment can't be moved to another report
+			if ($field == 'amount') {
+				if ((float) price2num($value, 'MT') != (float) price2num($paymentExpenseReport->amount, 'MT')) {
+					throw new RestException(400, 'The amount of a payment can not be changed, delete the payment and create a new one');
+				}
+				continue;
+			}
+			if ($field == 'fk_typepayment') {
+				if ((int) $value != (int) $paymentExpenseReport->fk_typepayment) {
+					throw new RestException(400, 'The type of a payment can not be changed, delete the payment and create a new one');
+				}
+				continue;
+			}
+			if ($field == 'note' || $field == 'note_public') {	// fetch() loads the note into note_public, update() saves note
+				$notepublic = $this->_checkValForAPI($field, $value, $paymentExpenseReport);
+				continue;
+			}
+			if (!in_array($field, array('datep', 'num_payment'))) {
 				continue;
 			}
 			$paymentExpenseReport->$field = $this->_checkValForAPI($field, $value, $paymentExpenseReport);
 		}
-
-		// The payments of the report can't exceed its total
-		$oldpayment = new PaymentExpenseReport($this->db);
-		$oldpayment->fetch($paymentExpenseReport->id);
-		$remaintopay = (float) price2num($this->expensereport->total_ttc - $this->expensereport->getSumPayments() + (float) $oldpayment->amount, 'MT');
-		if ((float) price2num($paymentExpenseReport->amount, 'MT') > $remaintopay) {
-			throw new RestException(400, 'Payment higher than remainder to pay ('.$remaintopay.')');
-		}
+		$paymentExpenseReport->note_public = $notepublic;
+		$paymentExpenseReport->note = $notepublic;
+		$paymentExpenseReport->fk_user_modif = DolibarrApiAccess::$user->id;
 
 		if ($paymentExpenseReport->update(DolibarrApiAccess::$user) > 0) {
 			return $this->getPayment($idp);
@@ -1279,6 +1381,7 @@ class ExpenseReports extends DolibarrApi
 		unset($object->country_code);
 
 		unset($object->note); // We already use note_public and note_pricate
+		unset($object->line); // Work buffer of addline()/updateline(), it embeds the db handler (a resource with pgsql)
 
 		return $object;
 	}

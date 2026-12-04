@@ -19,6 +19,8 @@
 # its README.md file is not "# DOLIBARR ERP & CRM"), the directory dolibarr_dev or dolibarr found
 # next to the current directory is also mounted into the container, so the
 # Dolibarr sources are available into the container at the same path as on the host.
+# Set DOLIBARR_SOURCES_DIR to their full path instead when they are not named dolibarr_dev
+# or dolibarr, or are not next to the current directory.
 # When it is the Dolibarr core sources without a documents directory, the directory
 # dolibarr_documents found next to it (when it exists) is mounted as its documents directory.
 
@@ -53,8 +55,13 @@ Options:
 
 Environment variables:
   DOCKER_ALLOW_SMTP=1      Start the container without the block of the outbound SMTP ports.
+  DOLIBARR_SOURCES_DIR     Full path to the Dolibarr core sources, used when the current directory is not
+                           the Dolibarr core (a module for example). Overrides the automatic detection of
+                           a sibling directory dolibarr_dev or dolibarr next to the current directory.
   DOL_CTI_ADMIN_LOGIN      Login used by the Dolibarr PHPUnit REST API and login tests.
   DOL_CTI_ADMIN_PASSWORD   Password used by the Dolibarr PHPUnit REST API and login tests.
+  DOLISTORE_API_KEY        API key used to call the DoliStore API.
+  DOLISTORE_API_URL        URL of the DoliStore API.
 EOF
 }
 
@@ -195,10 +202,12 @@ set -o nounset
 set -o pipefail
 
 # Build image (only when the image is missing or built from another build context, see CONTEXT_HASH above)
+# The RUN steps use the network of the host (--network=host), like the container at run time: the default bridge
+# network (docker0) may have no DNS nor outbound access (VPN like NetBird, firewall rules reset, ...).
 if [ "${#BUILD_ARGS[@]}" -eq 0 ] && [ "$IMAGE_HASH" = "$CONTEXT_HASH" ]; then
     echo "The image docker-vibe is up to date with the build context (${CONTEXT_HASH:0:12}), it is used without build."
     echo "Use --no-cache to rebuild it."
-elif ! build_context | sudo docker build -t docker-vibe --label "$VIBES_LABEL=1" --label "$VIBES_HASH_LABEL=$CONTEXT_HASH" "${BUILD_ARGS[@]}" -; then
+elif ! build_context | sudo docker build --network=host -t docker-vibe --label "$VIBES_LABEL=1" --label "$VIBES_HASH_LABEL=$CONTEXT_HASH" "${BUILD_ARGS[@]}" -; then
     echo "ERROR: Build of the docker-vibe image failed."
     echo "The container is not started to avoid running an outdated image."
     exit 1
@@ -225,18 +234,30 @@ for HOME_FILE in .gitconfig .bash_history; do
     fi
 done
 
-# When working on something else than the Dolibarr core (a module for example),
-# also mount the sibling directory dolibarr_dev or dolibarr (in this order of
-# preference) when it exists next to the current directory.
+# When working on something else than the Dolibarr core (a module for example), also mount the
+# Dolibarr core sources into the container, so they are available at the same path as on the host.
+# DOLIBARR_SOURCES_DIR gives their full path directly. Without it, the sibling
+# directory dolibarr_dev or dolibarr (in this order of preference) is used when it exists next to
+# the current directory.
 EXTRA_MOUNTS=()
 if [ "$IS_DOLIBARR_CORE" -eq 0 ]; then
     PARENT_DIR=$(dirname "$PWD")
-    for DOLIBARR_DIR in dolibarr_dev dolibarr; do
-        if [ -d "$PARENT_DIR/$DOLIBARR_DIR" ]; then
-            EXTRA_MOUNTS+=(--mount "type=bind,src=$PARENT_DIR/$DOLIBARR_DIR,dst=$PARENT_DIR/dolibarr")
-            break
+    if [ -n "${DOLIBARR_SOURCES_DIR:-}" ]; then
+        if [ ! -d "$DOLIBARR_SOURCES_DIR" ]; then
+            echo "ERROR: DOLIBARR_SOURCES_DIR=$DOLIBARR_SOURCES_DIR does not exist or is not a directory."
+            exit 1
         fi
-    done
+        # docker --mount requires an absolute path: resolve a relative DOLIBARR_SOURCES_DIR.
+        DOLIBARR_SOURCES_DIR=$(cd "$DOLIBARR_SOURCES_DIR" && pwd)
+        EXTRA_MOUNTS+=(--mount "type=bind,src=$DOLIBARR_SOURCES_DIR,dst=$PARENT_DIR/dolibarr")
+    else
+        for DOLIBARR_DIR in dolibarr_dev dolibarr; do
+            if [ -d "$PARENT_DIR/$DOLIBARR_DIR" ]; then
+                EXTRA_MOUNTS+=(--mount "type=bind,src=$PARENT_DIR/$DOLIBARR_DIR,dst=$PARENT_DIR/dolibarr")
+                break
+            fi
+        done
+    fi
 fi
 
 # When working on the Dolibarr core without a documents directory into the working directory,
@@ -314,9 +335,10 @@ fi
 # Pass the Dolibarr PHPUnit credentials to the container: the REST API tests
 # (test/phpunit/AbstractRestAPITest.php) and SecurityLoginTest.php use them to
 # log in with a dedicated account instead of the admin/admin default.
+# The DoliStore API key and URL are also passed, to call the DoliStore API from the container.
 # Nothing is added when the variables are not set on the host.
 TEST_ARGS=()
-for VAR in DOL_CTI_ADMIN_LOGIN DOL_CTI_ADMIN_PASSWORD; do
+for VAR in DOL_CTI_ADMIN_LOGIN DOL_CTI_ADMIN_PASSWORD DOLISTORE_API_KEY DOLISTORE_API_URL; do
     VAR_VALUE=$(printenv "$VAR" || true)
     if [ -n "$VAR_VALUE" ]; then
         TEST_ARGS+=(-e "$VAR=$VAR_VALUE")
@@ -367,6 +389,12 @@ if [ "$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null)" = "Y" ]; then
     SECURITY_ARGS+=(--security-opt apparmor=unconfined)
 fi
 
+# The cgroup path of the container must be seen the same way from inside the container
+# and by the kernel, so docker-entrypoint.sh can install an iptables rule scoped to the
+# only container instead of blocking the SMTP ports of the whole machine (see smtpblock.sh).
+# --cgroupns=host is required for that: with the private cgroup namespace of docker, the
+# path read from /proc/self/cgroup into the container is not the one known by the kernel.
+
 sudo docker run --rm -it \
   -e HOST_UID="$(id -u)" \
   -e HOST_GID="$(id -g)" \
@@ -380,6 +408,7 @@ sudo docker run --rm -it \
   "${TX_ARGS[@]}" \
   "${SECURITY_ARGS[@]}" \
   --network=host \
+  --cgroupns=host \
   --cap-add=NET_ADMIN \
   --mount "type=bind,src=/var/run/mysqld/mysqld.sock,dst=/var/run/mysqld/mysqld.sock" \
   --mount "type=bind,src=$WORK_DIR,dst=$WORK_DIR" \

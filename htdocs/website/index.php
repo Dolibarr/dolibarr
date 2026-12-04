@@ -1113,7 +1113,7 @@ if ($action == 'addcontainer' && $usercanedit) {
 
 						// We try to convert the CSS we got by adding a prefix .bodywebsite with lessc to avoid conflict with CSS of Dolibarr.
 						include_once DOL_DOCUMENT_ROOT.'/core/class/lessc.class.php';
-						$lesscobj = new Lessc();
+						$lesscobj = new lessC();
 						try {
 							$contentforlessc = ".bodywebsite {\n".$tmpgeturl['content']."\n}\n";
 							//print '<pre>'.$contentforlessc.'</pre>';
@@ -2369,7 +2369,7 @@ if ((($action == 'updatesource' || $action == 'updatecontent' || $action == 'con
 		$db->begin();
 
 		$objectnew = new Website($db);
-		$result = $objectnew->createFromClone($user, GETPOSTINT('id'), GETPOST('siteref'), (GETPOSTINT('newlang') ? GETPOSTINT('newlang') : ''));
+		$result = $objectnew->createFromClone($user, GETPOSTINT('id'), GETPOST('siteref'), GETPOST('newlang'));
 
 		if ($result < 0) {
 			$error++;
@@ -4348,7 +4348,7 @@ if ($action == 'editcss') {
 	if ($maxmin > 0) {
 		print '<input type="hidden" name="MAX_FILE_SIZE" value="'.($maxmin * 1024).'">';	// MAX_FILE_SIZE must precede the field type=file
 	}
-	print '<input type="file" class="flat minwidth300" name="addedfile" id="addedfile"/>';
+	print '<input type="file" class="flat minwidth300 maxwidthinputfileonsmartphone" name="addedfile" id="addedfile"/>';
 
 	$uploadfolder = $conf->website->dir_output.'/'.$websitekey;
 	if (dol_is_file($uploadfolder.'/favicon.png')) {
@@ -4793,7 +4793,7 @@ if ($action == 'importsite') {
 		$menudolibarrsetupmax = $langs->transnoentitiesnoconv("Home").' - '.$langs->transnoentitiesnoconv("Setup").' - '.$langs->transnoentitiesnoconv("Security");
 		$tooltiptext = $langs->trans("ThisLimitIsDefinedInSetupAt", $menudolibarrsetupmax, $maxfilesizearray['max'], $maxfilesizearray['maxphptoshowparam'], $maxfilesizearray['maxphptoshow']);
 
-		print '<input class="flat minwidth400" type="file" name="userfile[]" accept=".zip">';
+		print '<input class="flat minwidth400 maxwidthinputfileonsmartphone" type="file" name="userfile[]" accept=".zip">';
 		print '<input type="submit" class="button small classfortooltip" name="buttonsubmitimportfile" value="'.dol_escape_htmltag($langs->trans("Upload")).'" title="'.dolPrintHTMLForAttribute($tooltiptext).'" data-delayfortooltip="1000">';
 		print '<input type="submit" class="button button-cancel small" name="preview" value="'.dol_escape_htmltag($langs->trans("Cancel")).'">';
 		print '<br><br><br>';
@@ -5384,7 +5384,7 @@ if ($action == 'editmeta' || $action == 'createcontainer') {	// Edit properties 
 		print $form->selectarray('grabimagesinto', $arraygrabimagesinto, GETPOSTISSET('grabimagesinto') ? GETPOST('grabimagesinto') : 'root', 0, 0, 0, '', 0, 0, 0, '', 'minwidth75 valignmiddle', 1);
 		print '</div>';
 
-		print '<input class="button small" style="margin-top: 5px" type="submit" name="fetchexternalurl" value="'.dol_escape_htmltag($langs->trans("FetchAndCreate")).'">';
+		print '<input class="button small nomarginleft" style="margin-top: 5px" type="submit" name="fetchexternalurl" value="'.dol_escape_htmltag($langs->trans("FetchAndCreate")).'">';
 		print '<input class="button button-cancel small" type="submit" name="preview" value="'.$langs->trans("Cancel").'">';
 
 		print '</td></tr>';

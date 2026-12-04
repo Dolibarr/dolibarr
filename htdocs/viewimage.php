@@ -87,8 +87,10 @@ if (isset($_GET["modulepart"])) {
 		$needlogin = 0;
 	}
 }
-// For direct external download link (when files was shared for download using a hash link), we don't need to load/check we are into a login session
-if (isset($_GET["hashp"])) {
+// For direct external download link (when files was shared for download using a hash link), we don't need to load/check we are into a login session.
+// The parameter is sanitized later with GETPOST('hashp', 'aZ09'), so we check here that the value is not
+// empty once sanitized: a value cleaned to '' must not allow to continue with an anonymous user.
+if (isset($_GET["hashp"]) && preg_replace('/[^a-zA-Z0-9]/', '', $_GET["hashp"]) !== '') {
 	$needlogin = 0;
 }
 // If nologin required
@@ -472,6 +474,7 @@ if ($modulepart == 'barcode') {
 	if (!dol_is_file($fullpath_original_file) && !GETPOSTINT("noalt", 1)) {
 		// This test is to replace error images with a nice "notfound image" when image is not available (for example when thumbs not yet generated).
 		$fullpath_original_file = DOL_DOCUMENT_ROOT.'/public/theme/common/nophoto.png';
+		$type = 'image/png';	// The replacement image is a PNG, so we must not keep the mime type of the requested file (svg, ...)
 		/*$error='Error: File '.$_GET["file"].' does not exists or filesystems permissions are not allowed';
 		print $error;
 		exit;*/

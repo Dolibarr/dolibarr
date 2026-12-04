@@ -618,10 +618,19 @@ class PaymentSocialContribution extends CommonObject
 				$total = -$total;
 			}
 
+			$paymentcode = $this->paiementtype;
+			if (is_numeric($paymentcode)) {
+				$paymentcode = dol_getIdFromCode($this->db, (int) $paymentcode, 'c_paiement', 'id', 'code', 1);
+				if ($paymentcode === -1) {
+					$this->error = $this->db->lasterror();
+					return -1;
+				}
+			}
+
 			// Insert payment into llx_bank
 			$bank_line_id = $acc->addline(
 				$this->datepaye,
-				$this->paiementtype, // Payment mode id or code ("CHQ or VIR for example")
+				(string) $paymentcode,
 				$label,
 				$total,
 				$this->num_payment,
