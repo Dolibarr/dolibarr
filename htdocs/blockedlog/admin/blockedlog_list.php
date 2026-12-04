@@ -1129,7 +1129,7 @@ jQuery(document).ready(function () {
 		$.ajax({
 			method: "GET",
 			data: { token: \''.currentToken().'\' },
-			url: "'.DOL_URL_ROOT.'/blockedlog/ajax/block-info.php?id="+fk_block,
+			url: "'.DOL_URL_ROOT.'/core/ajax/block-info.php?id="+fk_block+"&module=blockedlog",
 			dataType: "html"
 		}).done(function(data) {
 			jQuery("#dialogforpopup").html(data);
