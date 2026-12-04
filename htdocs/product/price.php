@@ -15,6 +15,7 @@
  * Copyright (C) 2018		Nicolas ZABOURI			<info@inovea-conseil.com>
  * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2025		Mélina Joum				<melina.joum@altairis.fr>
+ * Copyright (C) 2026		Clarisse Ferand			<clarisse.ferand@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -223,6 +224,11 @@ if (empty($reshook)) {
 		$object->localtax1_type = $localtax1_type;
 		$object->localtax2_type = $localtax2_type;
 		$object->price_label = $price_label;
+
+		// The user can choose to not propagate the changes of a parent product to its variants
+		if (GETPOSTISSET('propagatetovariants_shown') && !GETPOSTINT('propagatetovariants')) {
+			$object->context['variants_nopropagate'] = 1;
+		}
 
 		$db->begin();
 
@@ -572,6 +578,11 @@ if (empty($reshook)) {
 					}
 				}
 			}
+		}
+
+		// The user can choose to not propagate the changes of a parent product to its variants
+		if (GETPOSTISSET('propagatetovariants_shown') && !GETPOSTINT('propagatetovariants')) {
+			$object->context['variants_nopropagate'] = 1;
 		}
 
 		if (!$error && $object->update($object->id, $user) < 0) {
@@ -1681,6 +1692,8 @@ if ($action == 'edit_vat' && ($user->hasRight('produit', 'creer') || $user->hasR
 
 	print dol_get_fiche_end();
 
+	print getPropagateToVariantsCheckbox($object);
+
 	print $form->buttonsSaveCancel();
 
 	print '<br></form><br>';
@@ -1810,6 +1823,8 @@ if (($action == 'edit_price' || $action == 'edit_level_price') && $permissiontoa
 		print '</div>';
 
 		print dol_get_fiche_end();
+
+		print getPropagateToVariantsCheckbox($object);
 
 		print $form->buttonsSaveCancel();
 
@@ -1983,6 +1998,8 @@ if (($action == 'edit_price' || $action == 'edit_level_price') && $permissiontoa
 		print '</div>';
 
 		//print dol_get_fiche_end();
+
+		print getPropagateToVariantsCheckbox($object);
 
 		print $form->buttonsSaveCancel();
 
