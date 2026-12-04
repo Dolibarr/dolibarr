@@ -634,16 +634,16 @@ class Cronjob extends CommonObject
 	/**
 	 * Load list of cron jobs in a memory array from the database
 	 *
-	 * @param	string			$sortorder		Sort order
-	 * @param	string			$sortfield		Sort field
-	 * @param	int				$limit			Max number of records to return (0=no limit)
-	 * @param	int				$offset			Offset of the first record to return (used only if limit > 0)
-	 * @param	int<-1,2>		$status			Display active or not (-1=no filter, 0=not active, 1=active, 2=archived)
-	 * @param	string|array<string,string>	$filter	Filter USF.
-	 * @param	int<-1,1>		$processing		Processing or not (-1=all, 0=not in progress, 1=in progress)
-	 * @return	int								if KO: <0 || if OK: >0
+	 * @param	string			$sortorder			Sort order
+	 * @param	string			$sortfield			Sort field
+	 * @param	int				$limit				Max number of records to return (0=no limit)
+	 * @param	int				$offset				Offset of the first record to return (used only if limit > 0)
+	 * @param	int<-1,2>		$status				Display active or not (-1=no filter, 0=not active, 1=active, 2=archived)
+	 * @param	string			$filter				Filter USF. Example: '(t.rowid:=:1)'
+	 * @param	int<-1,1>		$processing			Processing or not (-1=all, 0=not in progress, 1=in progress)
+	 * @return	int									if KO: <0 || if OK: >0
 	 */
-	public function fetchAll(string $sortorder = 'DESC', string $sortfield = 't.rowid', int $limit = 0, int $offset = 0, int $status = 1, $filter = '', int $processing = -1)
+	public function fetchAll(string $sortorder = 'DESC', string $sortfield = 't.rowid', int $limit = 0, int $offset = 0, int $status = 1, string $filter = '', int $processing = -1)
 	{
 		$this->lines = array();
 
@@ -691,21 +691,6 @@ class Cronjob extends CommonObject
 			$sql .= " AND t.status = ".(empty($status) ? '0' : '1');
 		} elseif ($status == 2) {
 			$sql .= " AND t.status = 2";
-		}
-
-		// Manage filter
-		if (is_array($filter)) {
-			if (count($filter) > 0) {
-				foreach ($filter as $key => $value) {
-					if ($key == 't.rowid') {
-						$sql .= " AND ".$this->db->sanitize($key)." = ".((int) $value);
-					} else {
-						$sql .= " AND ".$this->db->sanitize($key)." LIKE '%".$this->db->escape($this->db->escapeforlike($value))."%'";
-					}
-				}
-			}
-
-			$filter = '';
 		}
 
 		// Manage filter
