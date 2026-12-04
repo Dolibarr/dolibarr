@@ -1113,8 +1113,8 @@ class Invoices extends DolibarrApi
 
 		$request_data = (object) $request_data;
 
-		$request_data->desc = sanitizeVal($request_data->desc, 'restricthtml');
-		$request_data->label = sanitizeVal($request_data->label);
+		$request_data->desc = sanitizeVal($request_data->desc ?? '', 'restricthtml');
+		$request_data->label = sanitizeVal($request_data->label ?? '');
 
 		// Reset fk_parent_line for no child products and special product
 		if (($request_data->product_type != 9 && empty($request_data->fk_parent_line)) || $request_data->product_type == 9) {
@@ -1122,7 +1122,7 @@ class Invoices extends DolibarrApi
 		}
 
 		// calculate pa_ht
-		$marginInfos = getMarginInfos($request_data->subprice, $request_data->remise_percent, $request_data->tva_tx, $request_data->localtax1_tx, $request_data->localtax2_tx, $request_data->fk_fournprice, $request_data->pa_ht);
+		$marginInfos = getMarginInfos($request_data->subprice, $request_data->remise_percent ?? 0, $request_data->tva_tx, $request_data->localtax1_tx, $request_data->localtax2_tx, $request_data->fk_fournprice ?? 0, $request_data->pa_ht ?? 0);
 		$pa_ht = $marginInfos[0];
 
 		$updateRes = $this->invoice->addline(
@@ -1132,30 +1132,30 @@ class Invoices extends DolibarrApi
 			$request_data->tva_tx,
 			$request_data->localtax1_tx,
 			$request_data->localtax2_tx,
-			$request_data->fk_product,
-			$request_data->remise_percent,
-			$request_data->date_start,
-			$request_data->date_end,
-			$request_data->fk_code_ventilation,
-			$request_data->info_bits,
-			$request_data->fk_remise_except,
-			$request_data->price_base_type ? $request_data->price_base_type : 'HT',
+			$request_data->fk_product ?? 0,
+			$request_data->remise_percent ?? 0,
+			$request_data->date_start ?? '',
+			$request_data->date_end ?? '',
+			$request_data->fk_code_ventilation ?? 0,
+			$request_data->info_bits ?? 0,
+			$request_data->fk_remise_except ?? 0,
+			!empty($request_data->price_base_type) ? $request_data->price_base_type : 'HT',
 			$request_data->subprice,
 			$request_data->product_type,
-			$request_data->rang,
-			$request_data->special_code,
-			$request_data->origin,
-			$request_data->origin_id,
+			$request_data->rang ?? -1,
+			$request_data->special_code ?? 0,
+			$request_data->origin ?? '',
+			$request_data->origin_id ?? 0,
 			$request_data->fk_parent_line,
 			empty($request_data->fk_fournprice) ? null : $request_data->fk_fournprice,
 			$pa_ht,
 			$request_data->label,
-			$request_data->array_options,
-			$request_data->situation_percent,
-			$request_data->fk_prev_id,
-			$request_data->fk_unit,
+			$request_data->array_options ?? array(),
+			$request_data->situation_percent ?? 100,
+			$request_data->fk_prev_id ?? 0,
+			$request_data->fk_unit ?? null,
 			0,
-			$request_data->ref_ext
+			$request_data->ref_ext ?? ''
 		);
 
 		if ($updateRes < 0) {
