@@ -198,4 +198,24 @@ class ApiListCountTest extends CommonClassTest
 			$this->assertSame(400, $e->getCode());
 		}
 	}
+
+	/**
+	 * Cron jobs: limit is applied and pagination.total is the total of matching records, not the size of the page (issue #43875).
+	 *
+	 * @return void
+	 */
+	public function testCronjobsLimitAndPaginationTotal()
+	{
+		$all = $this->callList('Cronjobs', 'index', array('limit' => 0, 'status' => -1));
+		$total = count($all);
+		if ($total < 2) {
+			$this->markTestSkipped('At least 2 cron jobs are needed');
+		}
+
+		$result = $this->callList('Cronjobs', 'index', array('limit' => 1, 'status' => -1, 'pagination_data' => true));
+		$this->assertCount(1, $result['data'], 'limit=1 must return 1 record');
+		$this->assertSame($total, $result['pagination']['total']);
+		$this->assertSame($total, $result['pagination']['page_count']);
+		$this->assertSame(1, $result['pagination']['limit']);
+	}
 }
