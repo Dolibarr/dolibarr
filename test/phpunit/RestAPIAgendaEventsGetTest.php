@@ -132,6 +132,65 @@ class RestAPIAgendaEventsGetTest extends AbstractRestAPITest
 	}
 
 	/**
+	 * Native mail triggers, the collector and manual tasks share the same agenda table.
+	 *
+	 * @return void
+	 */
+	public function testRecordedEmailsInMixedAgenda()
+	{
+		$label = 'AgendaMail'.mt_rand();
+		$base = array('userownerid' => 1, 'type_code' => 'AC_OTH_AUTO', 'label' => $label, 'datep' => dol_now());
+		$envelope = array('email_from' => 'sender@example.test', 'email_to' => 'buyer@example.test', 'email_subject' => 'Delivery date');
+		$cases = array(
+			array(array('code' => 'AC_EMAIL_IN'), 'incoming'),
+			array(array('type_code' => 'AC_EMAIL_IN', 'code' => 'AC_OTH_AUTO'), 'incoming'),
+			array(array('code' => 'AC_ORDER_SUPPLIER_SENTBYMAIL'), 'outgoing'),
+			array(array('type_code' => 'AC_TEL', 'note_private' => 'Call about the email') + $envelope, null),
+			array(array('code' => 'AC_PROPAL_SENTBYMAIL'), 'outgoing'),
+			array(array('code' => 'AC_EMAIL'), 'outgoing'),
+			array(array('type_code' => 'AC_EMAIL', 'percentage' => 100), 'outgoing'),
+			array($envelope, 'unknown'),
+			array(array('type_code' => 'AC_EMAIL', 'percentage' => 0) + $envelope, null),
+			array(array('email_msgid' => 'manual-record-19', 'email_subject' => 'Email confirmation'), null),
+			array(array('code' => 'AC_ORDER_SUPPLIER_VALIDATE') + $envelope, null),
+		);
+		$created = array();
+		$recorded = array();
+		$expected = array();
+		try {
+			foreach ($cases as $case) {
+				list($fields, $direction) = $case;
+				$id = (int) $this->getUrl('agendaevents', $label, 'POST', $fields + $base)['content'];
+				$this->assertGreaterThan(0, $id);
+				$created[] = $id;
+				$event = $this->getUrl('agendaevents/'.$id, $label)['content'];
+				$this->assertSame($direction !== null, $event['is_email']);
+				$this->assertSame($direction, $event['email_direction']);
+				if ($direction !== null) {
+					$recorded[] = $id;
+					$expected[$direction][] = $id;
+				}
+			}
+			$query = array('sqlfilters' => "(t.label:=:'".$label."')", 'properties' => 'id,is_email,email_direction', 'pagination_data' => 1);
+			$mails = $this->getUrl('agendaevents', $label, 'GET', array('email_direction' => 'any', 'limit' => 2, 'page' => 1) + $query)['content'];
+			$this->assertSame(7, $mails['pagination']['total']);
+			$this->assertSame(array_slice($recorded, 2, 2), array_map('intval', array_column($mails['data'], 'id')));
+			foreach ($expected as $direction => $ids) {
+				$rows = $this->getUrl('agendaevents', $label, 'GET', array('email_direction' => $direction) + $query)['content'];
+				$this->assertSame($ids, array_map('intval', array_column($rows['data'], 'id')));
+				$this->assertSame(array($direction), array_values(array_unique(array_column($rows['data'], 'email_direction'))));
+			}
+			$count = $this->getUrl('agendaevents', $label, 'GET', array('email_direction' => 'outgoing', 'count' => 1) + $query)['content'];
+			$this->assertEquals(4, $count['count']);
+			$this->getUrl('agendaevents', $label, 'GET', array('email_direction' => 'invalid') + $query, 400);
+		} finally {
+			foreach ($created as $id) {
+				$this->getUrl('agendaevents/'.$id, $label.' cleanup', 'DELETE');
+			}
+		}
+	}
+
+	/**
 	 * testRestAgendaEventGetNotFound
 	 *
 	 * @return void

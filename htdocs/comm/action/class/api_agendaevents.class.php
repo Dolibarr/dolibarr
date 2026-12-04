@@ -62,7 +62,8 @@ class AgendaEvents extends DolibarrApi
 	/**
 	 * Get agenda event
 	 *
-	 * Return an array with agenda event information
+	 * Includes is_email and email_direction. The stored email subject, envelope and note_private
+	 * (message content as recorded) are available on the same event.
 	 *
 	 * @since	5.0.0	Initial implementation
 	 *
@@ -120,13 +121,14 @@ class AgendaEvents extends DolibarrApi
 	 * @param	string	$properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param	bool	$pagination_data	If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
 	 * @param	int		$count				Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
-	 * @return	array						Array of order objects
+	 * @param	string	$email_direction	Limit to recorded emails: any, incoming, outgoing or unknown. Omit for all agenda events.
+	 * @return	array						Agenda events, optionally with pagination
 	 * @phan-return ActionComm[]|array{data:ActionComm[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
 	 * @phpstan-return ActionComm[]|array{data:ActionComm[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
 	 *
 	 * @throws RestException
 	 */
-	public function index($sortfield = "t.id", $sortorder = 'ASC', $limit = 100, $page = 0, $user_ids = '', $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
+	public function index($sortfield = "t.id", $sortorder = 'ASC', $limit = 100, $page = 0, $user_ids = '', $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0, $email_direction = '')
 	{
 		$obj_ret = array();
 
@@ -149,7 +151,16 @@ class AgendaEvents extends DolibarrApi
 		$sql = "SELECT t.id";
 		$sql .= " FROM ".MAIN_DB_PREFIX."actioncomm AS t";
 		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."actioncomm_extrafields AS ef ON (ef.fk_object = t.id)"; // Modification VMR Global Solutions to include extrafields as search parameters in the API GET call, so we will be able to filter on extrafields
+		if ($email_direction !== '') {
+			if (!in_array($email_direction, array('any', 'incoming', 'outgoing', 'unknown'), true)) {
+				throw new RestException(400, 'email_direction must be any, incoming, outgoing or unknown');
+			}
+			$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."c_actioncomm c ON c.id=t.fk_action";
+		}
 		$sql .= ' WHERE t.entity IN ('.getEntity('agenda').')';
+		if ($email_direction !== '') {
+			$sql .= ' AND '.ActionComm::getEmailDirectionSql('t').($email_direction === 'any' ? ' IS NOT NULL' : " = '".$this->db->escape($email_direction)."'");
+		}
 		if ($user_ids) {
 			$sql .= " AND t.fk_user_action IN (".$this->db->sanitize($user_ids).")";
 		}
