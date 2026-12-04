@@ -1046,7 +1046,7 @@ class FormWebPortal extends Form
 		} elseif ($type == 'radio') {
 			$value = (string) $param['options'][$value];
 		} elseif ($type == 'checkbox') {
-			$value_arr = explode(',', $value);
+			$value_arr = explode(',', (string) $value);
 			$value = '';
 			if (is_array($value_arr) && count($value_arr) > 0) {
 				$toprint = array();
@@ -1060,7 +1060,7 @@ class FormWebPortal extends Form
 				}
 			}
 		} elseif ($type == 'chkbxlst') {
-			$value_arr = explode(',', $value);
+			$value_arr = explode(',', (string) $value);
 
 			$param_list = array_keys($param['options']);
 			$InfoFieldList = explode(":", $param_list[0]);
