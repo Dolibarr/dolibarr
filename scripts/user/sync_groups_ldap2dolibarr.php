@@ -213,9 +213,15 @@ if ($result >= 0) {
 						$userKey = false;
 						$rdnParts = explode('=', preg_split('/(?<!\\\\),/', $userdn, 2)[0], 2);
 						if (count($rdnParts) == 2) {
-							$rdnValue = preg_replace_callback('/\\\\([0-9A-Fa-f]{2}|.)/', /** @param array<int,string> $m */ function (array $m) {
-								return strlen($m[1]) == 2 ? chr((int) hexdec($m[1])) : $m[1];
-							}, $rdnParts[1]);
+							$rdnValue = '';
+							$rdnTokens = preg_split('/(\\\\[0-9A-Fa-f]{2}|\\\\.)/s', $rdnParts[1], -1, PREG_SPLIT_DELIM_CAPTURE);
+							foreach ((array) $rdnTokens as $rdnIndex => $rdnToken) {
+								// Odd tokens are the escape sequences: '\XX' (hex code of a byte) or '\c' (char c)
+								if ($rdnIndex % 2 == 1 && preg_match('/^\\\\(?:([0-9A-Fa-f]{2})|(.))$/s', $rdnToken, $rdnReg)) {
+									$rdnToken = (isset($rdnReg[2]) ? $rdnReg[2] : chr((int) hexdec($rdnReg[1])));
+								}
+								$rdnValue .= $rdnToken;
+							}
 							$userKey = $ldap->getAttributeValues('('.$rdnParts[0].'='.ldap_escape((string) $rdnValue, '', LDAP_ESCAPE_FILTER).')', getDolGlobalString('LDAP_KEY_USERS'));
 						}
 					}
