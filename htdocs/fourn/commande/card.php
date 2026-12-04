@@ -235,6 +235,14 @@ if (empty($reshook)) {
 		if ($result < 0) {
 			setEventMessages($object->error, $object->errors, 'errors');
 		}
+	} elseif ($action == 'setlabel' && $usercancreate) {
+		// Set label
+		$object->fetch($id);
+		$object->label = GETPOST('label');
+		$result = $object->update($user);
+		if ($result < 0) {
+			setEventMessages($object->error, $object->errors, 'errors');
+		}
 	}
 
 	// Set incoterm
@@ -1683,6 +1691,8 @@ if (empty($reshook)) {
 
 			// Creation commande
 			$object->ref_supplier = GETPOST('refsupplier');
+			$object->label   = GETPOST('label', 'alphanohtml');
+			$object->libelle = $object->label; // deprecated
 			$object->socid = $socid;
 			$object->cond_reglement_id = GETPOSTINT('cond_reglement_id');
 			$object->deposit_percent = GETPOSTFLOAT('cond_reglement_id_deposit_percent');
@@ -2176,6 +2186,9 @@ if ($action == 'create') {
 			print '</td><td><input name="refsupplier" type="text"></td>';
 			print '</tr>';
 		}
+
+		// Label
+		print '<tr><td>'.$langs->trans('Label').'</td><td><input class="minwidth300" name="label" value="'.dol_escape_htmltag(GETPOST('label')).'" type="text"></td></tr>';
 
 		if (!empty($societe->id) && $societe->id > 0) {
 			// Discounts for third party
@@ -2692,6 +2705,12 @@ if ($action == 'create') {
 		print '<div class="underbanner clearboth"></div>';
 
 		print '<table class="border tableforfield centpercent">';
+
+		// Label
+		print '<tr>';
+		print '<td>'.$form->editfieldkey("Label", 'label', $object->label, $object, (int) $usercancreate).'</td>';
+		print '<td>'.$form->editfieldval("Label", 'label', $object->label, $object, (int) $usercancreate, 'string', '', null, null, '', 0).'</td>';
+		print '</tr>';
 
 		// Date
 		if ($object->methode_commande_id > 0) {
