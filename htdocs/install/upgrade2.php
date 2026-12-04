@@ -206,6 +206,11 @@ if (!GETPOST('action', 'aZ09') || preg_match('/upgrade/i', GETPOST('action', 'aZ
 	// Load global conf
 	$conf->setValues($db);
 
+	// Init $mysoc, needed by the init() of some modules (e.g. BlockedLog)
+	require_once $dolibarr_main_document_root.'/societe/class/societe.class.php';
+	$mysoc = new Societe($db);
+	$mysoc->setMysoc($conf);
+
 
 	// Reforce log activation (samecode than into the inc.php)
 	$conf->global->MAIN_ENABLE_LOG_TO_HTML = 1;
@@ -345,7 +350,7 @@ if (!GETPOST('action', 'aZ09') || preg_match('/upgrade/i', GETPOST('action', 'aZ
 			if (versioncompare($versiontoarray, $afterversionarray) >= 0 && versioncompare($versiontoarray, $beforeversionarray) <= 0) {
 				dol_syslog("Run migrate_... versionto is between ".json_encode($afterversionarray)." and ".json_encode($beforeversionarray));
 
-				// Script pour V2 -> V2.1
+				// Script for V2 -> V2.1
 				migrate_paiements($db, $langs, $conf);
 
 				migrate_contracts_det($db, $langs, $conf);
@@ -371,7 +376,7 @@ if (!GETPOST('action', 'aZ09') || preg_match('/upgrade/i', GETPOST('action', 'aZ
 				migrate_paiementfourn_facturefourn($db, $langs, $conf);
 
 
-				// Script pour V2.1 -> V2.2
+				// Script for V2.1 -> V2.2
 				migrate_paiements_orphelins_1($db, $langs, $conf);
 
 				migrate_paiements_orphelins_2($db, $langs, $conf);
@@ -379,7 +384,7 @@ if (!GETPOST('action', 'aZ09') || preg_match('/upgrade/i', GETPOST('action', 'aZ
 				migrate_links_transfert($db, $langs, $conf);
 
 
-				// Script pour V2.2 -> V2.4
+				// Script for V2.2 -> V2.4
 				migrate_commande_expedition($db, $langs, $conf);
 
 				migrate_commande_livraison($db, $langs, $conf);
@@ -387,11 +392,11 @@ if (!GETPOST('action', 'aZ09') || preg_match('/upgrade/i', GETPOST('action', 'aZ
 				migrate_detail_livraison($db, $langs, $conf);
 
 
-				// Script pour V2.5 -> V2.6
+				// Script for V2.5 -> V2.6
 				migrate_stocks($db, $langs, $conf);
 
 
-				// Script pour V2.6 -> V2.7
+				// Script for V2.6 -> V2.7
 				migrate_menus($db, $langs, $conf);
 
 				migrate_commande_deliveryaddress($db, $langs, $conf);
@@ -531,20 +536,13 @@ if (!GETPOST('action', 'aZ09') || preg_match('/upgrade/i', GETPOST('action', 'aZ
 			$afterversionarray = explode('.', '5.0.9');
 			$beforeversionarray = explode('.', '6.0.9');
 			if (versioncompare($versiontoarray, $afterversionarray) >= 0 && versioncompare($versiontoarray, $beforeversionarray) <= 0) {
-				if (isModEnabled('multicompany')) {
-					global $multicompany_transverse_mode;
+				dol_syslog("Run migrate_... versionto is between ".json_encode($afterversionarray)." and ".json_encode($beforeversionarray));
 
-					// Only if the transverse mode is not used
-					if (empty($multicompany_transverse_mode)) {
-						dol_syslog("Run migrate_... versionto is between ".json_encode($afterversionarray)." and ".json_encode($beforeversionarray));
+				// Migrate to add entity value into llx_user_rights
+				migrate_user_rights_entity($db, $langs, $conf);
 
-						// Migrate to add entity value into llx_user_rights
-						migrate_user_rights_entity($db, $langs, $conf);
-
-						// Migrate to add entity value into llx_usergroup_rights
-						migrate_usergroup_rights_entity($db, $langs, $conf);
-					}
-				}
+				// Migrate to add entity value into llx_usergroup_rights
+				migrate_usergroup_rights_entity($db, $langs, $conf);
 			}
 
 			// Scripts for 7.0
@@ -696,6 +694,7 @@ if (!GETPOST('action', 'aZ09') || preg_match('/upgrade/i', GETPOST('action', 'aZ
 				'MAIN_MODULE_ACCOUNTING' => 'newboxdefonly',
 				'MAIN_MODULE_AGENDA' => 'newboxdefonly',
 				'MAIN_MODULE_BOM' => 'menuonly',
+				'MAIN_MODULE_BOOKCAL' => 'menuonly',
 				'MAIN_MODULE_BANQUE' => 'menuonly',
 				'MAIN_MODULE_BARCODE' => 'newboxdefonly',
 				'MAIN_MODULE_CRON' => 'newboxdefonly',
@@ -709,6 +708,7 @@ if (!GETPOST('action', 'aZ09') || preg_match('/upgrade/i', GETPOST('action', 'aZ
 				'MAIN_MODULE_FOURNISSEUR' => 'newboxdefonly',
 				'MAIN_MODULE_FICHEINTER' => 'newboxdefonly',
 				'MAIN_MODULE_HOLIDAY' => 'newboxdefonly',
+				'MAIN_MODULE_KNOWLEDGEMANAGEMENT' => 'newboxdefonly',
 				'MAIN_MODULE_LOAN' => 'newboxdefonly',
 				'MAIN_MODULE_MARGIN' => 'menuonly',
 				'MAIN_MODULE_MRP' => 'menuonly',
@@ -716,6 +716,7 @@ if (!GETPOST('action', 'aZ09') || preg_match('/upgrade/i', GETPOST('action', 'aZ
 				'MAIN_MODULE_PARTNERSHIP' => 'newboxdefonly',
 				'MAIN_MODULE_PRINTING' => 'newboxdefonly',
 				'MAIN_MODULE_PRODUIT' => 'newboxdefonly',
+				'MAIN_MODULE_QUICKMEMO' => 'menuonly',
 				'MAIN_MODULE_RECRUITMENT' => 'menuonly',
 				'MAIN_MODULE_RESOURCE' => 'noboxes',
 				'MAIN_MODULE_SALARIES' => 'newboxdefonly',
@@ -723,11 +724,13 @@ if (!GETPOST('action', 'aZ09') || preg_match('/upgrade/i', GETPOST('action', 'aZ
 				//'MAIN_MODULE_SYSLOG' => 'newboxdefonly',		This enabled the module syslog, but we don't want to do that.
 				'MAIN_MODULE_SOCIETE' => 'newboxdefonly',
 				'MAIN_MODULE_STRIPE' => 'menuonly',
+				'MAIN_MODULE_SUBTOTALS' => 'menuonly',
 				'MAIN_MODULE_TICKET' => 'newboxdefonly',
 				'MAIN_MODULE_TAKEPOS' => 'newboxdefonly',
 				'MAIN_MODULE_USER' => 'newboxdefonly', //This one must be always done and only into last targeted version)
 				'MAIN_MODULE_VARIANTS' => 'newboxdefonly',
 				'MAIN_MODULE_WEBSITE' => 'newboxdefonly',
+				'MAIN_MODULE_WORKSTATION' => 'newboxdefonly',
 			);
 
 			$result = migrate_reload_modules($db, $langs, $conf, $listofmodule);
@@ -1138,7 +1141,7 @@ function migrate_paiements_orphelins_2($db, $langs, $conf)
 	$result = $db->DDLDescTable(MAIN_DB_PREFIX."paiement", "fk_facture");
 	$obj = $db->fetch_object($result);
 	if ($obj) {
-		// Tous les enregistrements qui sortent de cette requete devrait avoir un pere dans llx_paiement_facture
+		// All records returned by this query should have a parent in llx_paiement_facture
 		$sql = "SELECT DISTINCT p.rowid, p.datec, p.amount as pamount, bu.fk_bank, b.amount as bamount,";
 		$sql .= " bu2.url_id as socid";
 		$sql .= " FROM (".MAIN_DB_PREFIX."paiement as p, ".MAIN_DB_PREFIX."bank_url as bu, ".MAIN_DB_PREFIX."bank as b)";
@@ -1750,7 +1753,7 @@ function migrate_price_facture($db, $langs, $conf)
 				$total_ttc_f = $obj->total_ttc_f;
 				$info_bits = $obj->info_bits;
 
-				// On met a jour les 3 nouveaux champs
+				// We update the 3 new fields
 				$facligne = new FactureLigne($db);
 				$facligne->fetch($rowid);
 
@@ -1934,9 +1937,9 @@ function migrate_price_contrat($db, $langs, $conf)
 				$remise_percent = $obj->remise_percent;
 				$info_bits = $obj->info_bits;
 
-				// On met a jour les 3 nouveaux champs
+				// We update the 3 new fields
 				$contratligne = new ContratLigne($db);
-				//$contratligne->fetch($rowid); Non requis car le update_total ne met a jour que chp redefinis
+				//$contratligne->fetch($rowid); Not required because update_total only updates redefined fields
 				$contratligne->fetch($rowid);
 
 				$result = calcul_price_total($qty, $pu, $remise_percent, $vatrate, 0, 0, 0, 'HT', $info_bits, $contratligne->product_type, $tmpmysoc);
@@ -2016,7 +2019,7 @@ function migrate_price_commande($db, $langs, $conf)
 				$remise_percent_global = $obj->remise_percent_global;
 				$info_bits = $obj->info_bits;
 
-				// On met a jour les 3 nouveaux champs
+				// We update the 3 new fields
 				$commandeligne = new OrderLine($db);
 				$commandeligne->fetch($rowid);
 
@@ -2109,7 +2112,7 @@ function migrate_price_commande_fournisseur($db, $langs, $conf)
 				$remise_percent_global = $obj->remise_percent_global;
 				$info_bits = $obj->info_bits;
 
-				// On met a jour les 3 nouveaux champs
+				// We update the 3 new fields
 				$commandeligne = new CommandeFournisseurLigne($db);
 				$commandeligne->fetch($rowid);
 
@@ -2838,7 +2841,7 @@ function migrate_project_user_resp($db, $langs, $conf)
 					$obj = $db->fetch_object($resql);
 
 					$sql2 = "INSERT INTO ".MAIN_DB_PREFIX."element_contact (";
-					$sql2 .= "datecreate";
+					$sql2 .= "date_creation";
 					$sql2 .= ", statut";
 					$sql2 .= ", element_id";
 					$sql2 .= ", fk_c_type_contact";
@@ -2917,7 +2920,7 @@ function migrate_project_task_actors($db, $langs, $conf)
 					$obj = $db->fetch_object($resql);
 
 					$sql2 = "INSERT INTO ".MAIN_DB_PREFIX."element_contact (";
-					$sql2 .= "datecreate";
+					$sql2 .= "date_creation";
 					$sql2 .= ", statut";
 					$sql2 .= ", element_id";
 					$sql2 .= ", fk_c_type_contact";
@@ -3083,7 +3086,9 @@ function migrate_element_time($db, $langs, $conf)
 				if ($obj->element_duration > 0) {
 					// convert to second
 					// only for int time and float time ex: 1.75 for 1h45
-					list($hour, $min) = explode('.', $obj->element_duration);
+					$tmparray = explode('.', $obj->element_duration);
+					$hour = $tmparray[0];
+					$min = $tmparray[1];
 					$hour = (int) $hour * 60 * 60;
 					$min = (int) ((float) ('.'.$min)) * 3600;
 					$newtime = $hour + $min;
@@ -4227,7 +4232,7 @@ function migrate_user_rights_entity($db, $langs, $conf)
 
 				$sqlUpdate = "UPDATE ".MAIN_DB_PREFIX."user_rights SET";
 				$sqlUpdate .= " entity = ".((int) $obj->entity);
-				$sqlUpdate .= " WHERE fk_user = ".((int) $obj->rowid);
+				$sqlUpdate .= " WHERE fk_user = ".((int) $obj->rowid)." AND entity IS NULL";
 
 				$result = $db->query($sqlUpdate);
 				if (!$result) {
@@ -4292,7 +4297,7 @@ function migrate_usergroup_rights_entity($db, $langs, $conf)
 
 				$sqlUpdate = "UPDATE ".MAIN_DB_PREFIX."usergroup_rights SET";
 				$sqlUpdate .= " entity = ".((int) $obj->entity);
-				$sqlUpdate .= " WHERE fk_usergroup = ".((int) $obj->rowid);
+				$sqlUpdate .= " WHERE fk_usergroup = ".((int) $obj->rowid)." AND entity IS NULL";
 
 				$result = $db->query($sqlUpdate);
 				if (!$result) {
@@ -4390,7 +4395,13 @@ function migrate_delete_old_files($db, $langs, $conf)
 		'/core/modules/export/exportcsv.modules.php',
 		'/core/modules/export/export_excel2007new.modules.php',
 		'/core/modules/facture/pdf_crabe.modules.php',
+		'/core/modules/commande/doc/pdf_einstein.modules.php',
+		'/core/modules/expedition/doc/pdf_rouget.modules.php',
+		'/core/modules/propale/doc/pdf_azur.modules.php',
+		'/core/modules/supplier_order/doc/pdf_muscadet.modules.php',
+		'/core/modules/supplier_proposal/doc/pdf_aurore.modules.php',
 		'/core/modules/facture/pdf_oursin.modules.php',
+		'/core/modules/cheque/doc/pdf_blochet.class.php',		// renamed into pdf_blochet.modules.php
 		'/core/modules/mailings/contacts2.modules.php',
 		'/core/modules/mailings/contacts3.modules.php',
 		'/core/modules/mailings/contacts4.modules.php',
@@ -4403,6 +4414,7 @@ function migrate_delete_old_files($db, $langs, $conf)
 		'/core/modules/syslog/mod_syslog_firephp.php',
 		'/core/modules/syslog/logHandlerInterface.php',
 		'/core/boxes/box_members.php',
+		'/core/boxes/box_last_modified_knowledgerecord.php',	// merged into box_last_knowledgerecord.php in v25
 
 		'/includes/restler/framework/Luracast/Restler/Data/Object.php',
 		'/includes/nusoap/lib/class.*',
@@ -4413,6 +4425,7 @@ function migrate_delete_old_files($db, $langs, $conf)
 		'/asterisk/cidlookup.php',
 		'/categories/class/api_category.class.php',
 		'/categories/class/api_deprecated_category.class.php',
+		'/comm/prospect/index.php',
 		'/compta/facture/class/api_invoice.class.php',
 		'/commande/class/api_commande.class.php',
 		'/partnership/class/api_partnership.class.php',
@@ -4532,6 +4545,8 @@ function migrate_reload_modules($db, $langs, $conf, $listofmodule = array(), $fo
 		'MAIN_MODULE_API' => array('class' => 'modApi'),
 		'MAIN_MODULE_BARCODE' => array('class' => 'modBarcode', 'remove' => 1),
 		'MAIN_MODULE_BLOCKEDLOG' => array('class' => 'modBlockedLog', 'deleteinsertmenus' => 1),
+		'MAIN_MODULE_BOOKCAL' => array('class' => 'modBookCal', 'deleteinsertmenus' => 1),
+		'MAIN_MODULE_QUICKMEMO' => array('class' => 'modQuickMemo', 'deleteinsertmenus' => 1),
 		'MAIN_MODULE_CRON' => array('class' => 'modCron', 'remove' => 1),
 		'MAIN_MODULE_SOCIETE' => array('class' => 'modSociete', 'remove' => 1),
 		'MAIN_MODULE_PRODUIT' => array('class' => 'modProduct'),
@@ -4658,8 +4673,7 @@ function migrate_reload_menu($db, $langs, $conf)
 
 	// Define list of menu handlers to initialize
 	$listofmenuhandler = array();
-	if (getDolGlobalString('MAIN_MENU_STANDARD') == 'auguria_menu' || getDolGlobalString('MAIN_MENU_SMARTPHONE') == 'auguria_menu'
-		|| getDolGlobalString('MAIN_MENUFRONT_STANDARD') == 'auguria_menu' || getDolGlobalString('MAIN_MENUFRONT_SMARTPHONE') == 'auguria_menu') {
+	if (getDolGlobalString('MAIN_MENU_STANDARD') == 'auguria_menu' || getDolGlobalString('MAIN_MENUFRONT_STANDARD') == 'auguria_menu') {
 		$listofmenuhandler['auguria'] = 1; // We set here only dynamic menu handlers
 	}
 

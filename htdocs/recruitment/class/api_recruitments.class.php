@@ -21,6 +21,7 @@ use Luracast\Restler\RestException;
 
 dol_include_once('/recruitment/class/recruitmentjobposition.class.php');
 dol_include_once('/recruitment/class/recruitmentcandidature.class.php');
+require_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
 dol_include_once('/societe/class/societe.class.php');
 
 
@@ -68,7 +69,7 @@ class Recruitments extends DolibarrApi
 	 *
 	 * Return an array with jobposition information
 	 *
-	 * @param	int			$id		ID of jobposition
+	 * @param	int			$id		ID of jobposition (use 0 to get a specimen record)
 	 * @return  Object				Object with cleaned properties
 	 *
 	 * @url	GET jobposition/{id}
@@ -82,8 +83,12 @@ class Recruitments extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->jobposition->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->jobposition->initAsSpecimen();
+		} else {
+			$result = $this->jobposition->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'JobPosition not found');
 		}
 
@@ -102,7 +107,7 @@ class Recruitments extends DolibarrApi
 	 *
 	 * Return an array with candidature information
 	 *
-	 * @param	int		$id		ID of candidature
+	 * @param	int		$id		ID of candidature (use 0 to get a specimen record)
 	 * @return  Object          Object with cleaned properties
 	 *
 	 * @url	GET candidature/{id}
@@ -116,8 +121,12 @@ class Recruitments extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->candidature->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->candidature->initAsSpecimen();
+		} else {
+			$result = $this->candidature->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'Candidature not found');
 		}
 
@@ -136,6 +145,8 @@ class Recruitments extends DolibarrApi
 	 *
 	 * Get a list of jobpositions
 	 *
+	 * @since 25.0.0 Parameter count
+	 *
 	 * @param string		   $sortfield			Sort field
 	 * @param string		   $sortorder			Sort order
 	 * @param int			   $limit				Limit for list
@@ -143,15 +154,16 @@ class Recruitments extends DolibarrApi
 	 * @param string           $sqlfilters          Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
 	 * @param string    $properties	Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool             $pagination_data     If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
+	 * @param int			$count					Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array                               Array of order objects
-	 * @phan-return array<string,mixed>
-	 * @phpstan-return array<string,mixed>
+	 * @phan-return array<string,mixed>|array{count:int}
+	 * @phpstan-return array<string,mixed>|array{count:int}
 	 *
 	 * @throws RestException
 	 *
 	 * @url	GET /jobposition/
 	 */
-	public function indexJobPosition($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function indexJobPosition($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		$obj_ret = array();
 		$tmpobject = new RecruitmentJobPosition($this->db);
@@ -183,12 +195,9 @@ class Recruitments extends DolibarrApi
 		// Search on sale representative
 		if ($search_sale && $search_sale != '-1') {
 			if ($search_sale == -2) {
-				$sql .= " AND NOT EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = t.fk_soc)";
+				$sql .= " AND ".getSalesRepresentativeSqlFilter('t.fk_soc', 0, 1);
 			} elseif ($search_sale > 0) {
-				// fk_soc is optional on RecruitmentJobPosition (a position isn't necessarily tied to a
-				// customer's site), so a row with no linked thirdparty must still be visible to the sales
-				// rep rather than being hidden by an EXISTS check that can never match a null fk_soc.
-				$sql .= " AND (t.fk_soc IS NULL OR EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = t.fk_soc AND sc.fk_user = ".((int) $search_sale)."))";
+				$sql .= " AND ".getSalesRepresentativeSqlFilter('t.fk_soc', (int) $search_sale, 0, 1);
 			}
 		}
 		if ($sqlfilters) {
@@ -201,6 +210,11 @@ class Recruitments extends DolibarrApi
 
 		//this query will return total orders with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -241,7 +255,7 @@ class Recruitments extends DolibarrApi
 			$obj_ret['pagination'] = [
 				'total' => (int) $total,
 				'page' => $page, //count starts from 0
-				'page_count' => ceil((int) $total / $limit),
+				'page_count' => ($limit > 0 ? (int) ceil((int) $total / $limit) : 1),
 				'limit' => $limit
 			];
 		}
@@ -254,6 +268,8 @@ class Recruitments extends DolibarrApi
 	 *
 	 * Get a list of candidatures
 	 *
+	 * @since 25.0.0 Parameter count
+	 *
 	 * @param string		   $sortfield			Sort field
 	 * @param string		   $sortorder			Sort order
 	 * @param int			   $limit				Limit for list
@@ -261,15 +277,16 @@ class Recruitments extends DolibarrApi
 	 * @param string           $sqlfilters          Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
 	 * @param string		   $properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool             $pagination_data     If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
+	 * @param int			$count					Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array                               Array of order objects
-	 * @phan-return array<string,mixed>
-	 * @phpstan-return array<string,mixed>
+	 * @phan-return array<string,mixed>|array{count:int}
+	 * @phpstan-return array<string,mixed>|array{count:int}
 	 *
 	 * @throws RestException
 	 *
 	 * @url	GET /candidature/
 	 */
-	public function indexCandidature($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function indexCandidature($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		global $db, $conf;
 
@@ -306,11 +323,11 @@ class Recruitments extends DolibarrApi
 		// Search on sale representative
 		if ($search_sale && $search_sale != '-1') {
 			if ($search_sale == -2) {
-				$sql .= " AND NOT EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = t2.fk_soc)";
+				$sql .= " AND ".getSalesRepresentativeSqlFilter('t2.fk_soc', 0, 1);
 			} elseif ($search_sale > 0) {
 				// fk_soc is optional on the parent jobposition, so a candidature without customer
 				// stays visible to internal users rather than being hidden by an EXISTS that can never match
-				$sql .= " AND (t2.fk_soc IS NULL OR EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = t2.fk_soc AND sc.fk_user = ".((int) $search_sale)."))";
+				$sql .= " AND ".getSalesRepresentativeSqlFilter('t2.fk_soc', (int) $search_sale, 0, 1);
 			}
 		}
 		if ($sqlfilters) {
@@ -323,6 +340,11 @@ class Recruitments extends DolibarrApi
 
 		//this query will return total orders with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -363,7 +385,7 @@ class Recruitments extends DolibarrApi
 			$obj_ret['pagination'] = [
 				'total' => (int) $total,
 				'page' => $page, //count starts from 0
-				'page_count' => ceil((int) $total / $limit),
+				'page_count' => ($limit > 0 ? (int) ceil((int) $total / $limit) : 1),
 				'limit' => $limit
 			];
 		}
@@ -515,7 +537,7 @@ class Recruitments extends DolibarrApi
 		if ($this->jobposition->update(DolibarrApiAccess::$user, 0) > 0) {
 			return $this->getJobPosition($id);
 		} else {
-			throw new RestException(500, $this->jobposition->error);
+			throw new RestException(500, $this->jobposition->errorsToString());
 		}
 	}
 
@@ -575,7 +597,7 @@ class Recruitments extends DolibarrApi
 		if ($this->candidature->update(DolibarrApiAccess::$user, 0) > 0) {
 			return $this->getCandidature($id);
 		} else {
-			throw new RestException(500, $this->candidature->error);
+			throw new RestException(500, $this->candidature->errorsToString());
 		}
 	}
 
@@ -610,7 +632,7 @@ class Recruitments extends DolibarrApi
 		$this->_checkAccessToThirdpartyOfJobPosition($this->jobposition->fk_soc);
 
 		if (!$this->jobposition->delete(DolibarrApiAccess::$user)) {
-			throw new RestException(500, 'Error when deleting jobposition : '.$this->jobposition->error);
+			throw new RestException(500, 'Error when deleting jobposition : '.$this->jobposition->errorsToString());
 		}
 
 		return array(
@@ -651,7 +673,7 @@ class Recruitments extends DolibarrApi
 		$this->_checkAccessToJobPositionOfCandidature($this->candidature->fk_recruitmentjobposition);
 
 		if (!$this->candidature->delete(DolibarrApiAccess::$user)) {
-			throw new RestException(500, 'Error when deleting candidature : '.$this->candidature->error);
+			throw new RestException(500, 'Error when deleting candidature : '.$this->candidature->errorsToString());
 		}
 
 		return array(

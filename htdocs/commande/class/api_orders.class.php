@@ -22,6 +22,7 @@
 use Luracast\Restler\RestException;
 
 require_once DOL_DOCUMENT_ROOT.'/commande/class/commande.class.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
 
 /**
  * API class for orders
@@ -62,9 +63,9 @@ class Orders extends DolibarrApi
 	 * Return an array with order information
 	 *
 	 * @since	4.0.0	Initial implementation
-	 * @param       int         $id            ID of order
-	 * @param       int         $contact_list  0: Returned array of contacts/addresses contains all properties, 1: Return array contains just id, -1: Do not return contacts/adddesses
-	 * @return	array|mixed data without useless information
+	 * @param   int         $id            	ID of order (use 0 to get a specimen record)
+	 * @param   int         $contact_list  	0: Returned array of contacts/addresses contains all properties, 1: Return array contains just id, -1: Do not return contacts/adddesses
+	 * @return	array|mixed 				Properties of order
 	 *
 	 * @throws	RestException
 	 */
@@ -79,9 +80,9 @@ class Orders extends DolibarrApi
 	 * Return an array with order information
 	 *
 	 * @since	10.0.0	Initial implementation
-	 * @param       string		$ref			Ref of object
-	 * @param       int         $contact_list  0: Returned array of contacts/addresses contains all properties, 1: Return array contains just id, -1: Do not return contacts/adddesses
-	 * @return	array|mixed data without useless information
+	 * @param   string		$ref			Ref of object
+	 * @param   int         $contact_list	0: Returned array of contacts/addresses contains all properties, 1: Return array contains just id, -1: Do not return contacts/adddesses
+	 * @return	array|mixed 				Properties of order
 	 *
 	 * @url GET    ref/{ref}
 	 *
@@ -98,9 +99,9 @@ class Orders extends DolibarrApi
 	 * Return an array with order information
 	 *
 	 * @since	10.0.0	Initial implementation
-	 * @param       string		$ref_ext			External reference of object
-	 * @param       int         $contact_list  0: Returned array of contacts/addresses contains all properties, 1: Return array contains just id, -1: Do not return contacts/adddesses
-	 * @return	array|mixed data without useless information
+	 * @param   string		$ref_ext		External reference of object
+	 * @param   int         $contact_list  	0: Returned array of contacts/addresses contains all properties, 1: Return array contains just id, -1: Do not return contacts/adddesses
+	 * @return	array|mixed 				Properties of order
 	 *
 	 * @url GET    ref_ext/{ref_ext}
 	 *
@@ -129,10 +130,14 @@ class Orders extends DolibarrApi
 		if (!DolibarrApiAccess::$user->hasRight('commande', 'lire')) {
 			throw new RestException(403);
 		}
-		if (empty($id) && empty($ref) && empty($ref_ext)) {
-			throw new RestException(400, 'No ID or Ref provided');
+		if ($id == 0 && $ref == '' && $ref_ext == '') {
+			$result = $this->commande->initAsSpecimen();
+		} else {
+			if (empty($id) && empty($ref) && empty($ref_ext)) {
+				throw new RestException(400, 'No ID or Ref provided');
+			}
+			$result = $this->commande->fetch($id, $ref, $ref_ext);
 		}
-		$result = $this->commande->fetch($id, $ref, $ref_ext);
 		if (!$result) {
 			throw new RestException(404, 'Order not found');
 		}
@@ -169,6 +174,7 @@ class Orders extends DolibarrApi
 	 *
 	 * @since	4.0.0	Initial implementation
 	 * @since	20.0.0	Return pagination data
+	 * @since	25.0.0	Parameter count
 	 * @param string		   $sortfield			Sort field
 	 * @param string		   $sortorder			Sort order
 	 * @param int			   $limit				Limit for list
@@ -179,14 +185,15 @@ class Orders extends DolibarrApi
 	 * @param string		   $properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool             $pagination_data     If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
 	 * @param int			   $loadlinkedobjects	Load also linked object
+	 * @param int			$count					Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array                               Array of order objects
-	 * @phan-return Commande[]|array{data:Commande[],pagination:array{total:int,page:int,page_count:int,limit:int}}
-	 * @phpstan-return Commande[]|array{data:Commande[],pagination:array{total:int,page:int,page_count:int,limit:int}}
+	 * @phan-return Commande[]|array{data:Commande[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
+	 * @phpstan-return Commande[]|array{data:Commande[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
 	 *
 	 * @throws RestException 404 Not found
 	 * @throws RestException 503 Error
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $thirdparty_ids = '', $sqlfilters = '', $sqlfilterlines = '', $properties = '', $pagination_data = false, $loadlinkedobjects = 0)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $thirdparty_ids = '', $sqlfilters = '', $sqlfilterlines = '', $properties = '', $pagination_data = false, $loadlinkedobjects = 0, $count = 0)
 	{
 		global $hookmanager;
 
@@ -218,9 +225,9 @@ class Orders extends DolibarrApi
 		// Search on sale representative
 		if ($search_sale && $search_sale != '-1') {
 			if ($search_sale == -2) {
-				$sql .= " AND NOT EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = t.fk_soc)";
+				$sql .= " AND ".getSalesRepresentativeSqlFilter('t.fk_soc', 0, 1);
 			} elseif ($search_sale > 0) {
-				$sql .= " AND EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = t.fk_soc AND sc.fk_user = ".((int) $search_sale).")";
+				$sql .= " AND ".getSalesRepresentativeSqlFilter('t.fk_soc', (int) $search_sale);
 			}
 		}
 		$parameters = array();
@@ -247,6 +254,11 @@ class Orders extends DolibarrApi
 
 		//this query will return total orders with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -289,7 +301,7 @@ class Orders extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve commande list : '.$this->db->lasterror());
+			throw new RestException(503, 'Error when retrieving sale order list : '.$this->db->lasterror());
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
@@ -304,7 +316,7 @@ class Orders extends DolibarrApi
 			$obj_ret['pagination'] = [
 				'total' => (int) $total,
 				'page' => $page, //count starts from 0
-				'page_count' => ceil((int) $total / $limit),
+				'page_count' => ($limit > 0 ? (int) ceil((int) $total / $limit) : 1),
 				'limit' => $limit
 			];
 		}
@@ -362,13 +374,6 @@ class Orders extends DolibarrApi
 
 			$this->commande->$field = $this->_checkValForAPI($field, $value, $this->commande);
 		}
-		/*if (isset($request_data["lines"])) {
-		  $lines = array();
-		  foreach ($request_data["lines"] as $line) {
-			array_push($lines, (object) $line);
-		  }
-		  $this->commande->lines = $lines;
-		}*/
 
 		if ($this->commande->create(DolibarrApiAccess::$user) < 0) {
 			throw new RestException(500, "Error creating order", array_merge(array($this->commande->error), $this->commande->errors));
@@ -507,13 +512,15 @@ class Orders extends DolibarrApi
 			$request_data->origin,
 			$request_data->origin_id,
 			$request_data->multicurrency_subprice,
-			$request_data->ref_ext
+			$request_data->ref_ext,
+			0,
+			(empty($request_data->ref_customer) ? '' : (string) $request_data->ref_customer)
 		);
 
 		if ($updateRes > 0) {
 			return $updateRes;
 		} else {
-			throw new RestException(400, $this->commande->error);
+			throw new RestException(400, $this->commande->errorsToString());
 		}
 	}
 
@@ -628,7 +635,7 @@ class Orders extends DolibarrApi
 		if ($updateRes > 0) {
 			return $this->get($id);
 		} else {
-			throw new RestException(405, $this->commande->error);
+			throw new RestException(405, $this->commande->errorsToString());
 		}
 	}
 
@@ -902,7 +909,7 @@ class Orders extends DolibarrApi
 		if ($this->commande->update(DolibarrApiAccess::$user) > 0) {
 			return $this->get($id);
 		} else {
-			throw new RestException(500, $this->commande->error);
+			throw new RestException(500, $this->commande->errorsToString());
 		}
 	}
 
@@ -933,7 +940,7 @@ class Orders extends DolibarrApi
 		}
 
 		if ($this->commande->delete(DolibarrApiAccess::$user) <= 0) {
-			throw new RestException(500, 'Error when deleting order : '.$this->commande->error);
+			throw new RestException(500, 'Error when deleting order : '.$this->commande->errorsToString());
 		}
 
 		return array(
@@ -987,7 +994,7 @@ class Orders extends DolibarrApi
 			throw new RestException(304, 'Error nothing done. May be object is already validated');
 		}
 		if ($result < 0) {
-			throw new RestException(500, 'Error when validating Order: '.$this->commande->error);
+			throw new RestException(500, 'Error when validating Order: '.$this->commande->errorsToString());
 		}
 		$result = $this->commande->fetch($id);
 
@@ -1037,7 +1044,7 @@ class Orders extends DolibarrApi
 
 		$result = $this->commande->set_reopen(DolibarrApiAccess::$user);
 		if ($result < 0) {
-			throw new RestException(405, $this->commande->error);
+			throw new RestException(405, $this->commande->errorsToString());
 		} elseif ($result == 0) {
 			throw new RestException(304);
 		}
@@ -1078,7 +1085,7 @@ class Orders extends DolibarrApi
 
 		$result = $this->commande->classifyBilled(DolibarrApiAccess::$user);
 		if ($result < 0) {
-			throw new RestException(400, $this->commande->error);
+			throw new RestException(400, $this->commande->errorsToString());
 		}
 
 		$this->commande->fetchObjectLinked();
@@ -1115,7 +1122,7 @@ class Orders extends DolibarrApi
 			throw new RestException(304, 'Error nothing done. May be object is already closed');
 		}
 		if ($result < 0) {
-			throw new RestException(500, 'Error when closing Order: '.$this->commande->error);
+			throw new RestException(500, 'Error when closing Order: '.$this->commande->errorsToString());
 		}
 
 		$result = $this->commande->fetch($id);
@@ -1162,7 +1169,7 @@ class Orders extends DolibarrApi
 			throw new RestException(304, 'Nothing done. May be object is already closed');
 		}
 		if ($result < 0) {
-			throw new RestException(500, 'Error when closing Order: '.$this->commande->error);
+			throw new RestException(500, 'Error when closing Order: '.$this->commande->errorsToString());
 		}
 
 		$result = $this->commande->fetch($id);
@@ -1221,7 +1228,7 @@ class Orders extends DolibarrApi
 
 		$result = $this->commande->createFromProposal($propal, DolibarrApiAccess::$user);
 		if ($result < 0) {
-			throw new RestException(405, $this->commande->error);
+			throw new RestException(405, $this->commande->errorsToString());
 		}
 		$this->commande->fetchObjectLinked();
 
@@ -1370,6 +1377,20 @@ class Orders extends DolibarrApi
 		unset($object->barcode_type_code);
 		unset($object->barcode_type_label);
 		unset($object->barcode_type_coder);
+		unset($object->fk_remise_except);
+		unset($object->line);
+		unset($object->user);
+		unset($object->country_id);
+		unset($object->country_code);
+		unset($object->state_id);
+		unset($object->region_id);
+		unset($object->name);
+		unset($object->lastname);
+		unset($object->firstname);
+		unset($object->civility_id);
+		unset($object->civility_code);
+		unset($object->tms);
+		unset($object->actiontypecode);
 
 		return $object;
 	}

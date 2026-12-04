@@ -125,7 +125,7 @@ class mailing_xinputfile extends MailingTargets
 		if ($maxmin > 0) {
 			$s .= '<input type="hidden" name="MAX_FILE_SIZE" value="'.($maxmin * 1024).'">';	// MAX_FILE_SIZE must precede the field type=file
 		}
-		$s .= '<input type="file" name="username" class="flat">';
+		$s .= '<input type="file" name="username" class="flat maxwidthinputfileonsmartphone">';
 		return $s;
 	}
 
@@ -215,9 +215,7 @@ class mailing_xinputfile extends MailingTargets
 				$langs->load("errors");
 				if ($resupload < 0) {	// Unknown error
 					$this->error = '<div class="error">'.$langs->trans("ErrorFileNotUploaded").'</div>';
-				} elseif (preg_match('/ErrorFileIsInfectedWithAVirus/', $resupload)) {	// Files infected by a virus
-					$this->error = '<div class="error">'.$langs->trans("ErrorFileIsInfectedWithAVirus").'</div>';
-				} else { // Known error
+				} else { // Known error, $resupload is a translation key
 					$this->error = '<div class="error">'.$langs->trans($resupload).'</div>';
 				}
 			}

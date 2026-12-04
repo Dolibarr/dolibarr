@@ -61,7 +61,7 @@ class Paiements extends DolibarrApi
 	 *
 	 * Return an array with paiement information
 	 *
-	 * @param	int		$id				ID of paiement
+	 * @param	int		$id				ID of paiement (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 * @phan-return	Paiement			Object with cleaned properties
 	 * @phpstan-return	Paiement			Object with cleaned properties
@@ -78,11 +78,15 @@ class Paiements extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->paiement->fetch($id);
+		if ($id == 0) {
+			$result = $this->paiement->initAsSpecimen();
+		} else {
+			$result = $this->paiement->fetch($id);
+		}
 		if (!$result) {
 			throw new RestException(404, 'Paiement not found');
 		}
-		if (!$this->_checkAccessToPaymentForExternalUser((int) $this->paiement->id)) {
+		if ($id > 0 && !$this->_checkAccessToPaymentForExternalUser((int) $this->paiement->id)) {
 			throw new RestException(403, 'Access to this payment not allowed for this user');
 		}
 
@@ -95,21 +99,24 @@ class Paiements extends DolibarrApi
 	 *
 	 * Get a list of paiements
 	 *
+	 * @since 25.0.0 Parameter count
+	 *
 	 * @param string		   $sortfield			Sort field
 	 * @param string		   $sortorder			Sort order
 	 * @param int			   $limit				Limit for list
 	 * @param int			   $page				Page number
 	 * @param string           $sqlfilters          Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
 	 * @param string		   $properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
+	 * @param int			$count					Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array                               Array of paiements objects
-	 * @phan-return array<int,Paiement>
-	 * @phpstan-return array<int,Paiement>
+	 * @phan-return array<int,Paiement>|array{count:int}
+	 * @phpstan-return array<int,Paiement>|array{count:int}
 	 *
 	 * @throws RestException 403 Not allowed
 	 * @throws RestException 503 System error
 	 *
 	*/
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '')
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $count = 0)
 	{
 		$obj_ret = array();
 		$tmpobject = new Paiement($this->db);
@@ -138,6 +145,11 @@ class Paiements extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+		}
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
 		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
@@ -220,7 +232,7 @@ class Paiements extends DolibarrApi
 		if ($this->paiement->update(DolibarrApiAccess::$user, 0) > 0) {
 			return $this->get($id);
 		} else {
-			throw new RestException(500, $this->paiement->error);
+			throw new RestException(500, $this->paiement->errorsToString());
 		}
 	}
 
@@ -252,10 +264,11 @@ class Paiements extends DolibarrApi
 			throw new RestException(403, 'Access to this payment not allowed for this user');
 		}
 
-		if ($this->paiement->delete(DolibarrApiAccess::$user) == 0) {
-			throw new RestException(409, 'Error when deleting Paiement : '.$this->paiement->error);
-		} elseif ($this->paiement->delete(DolibarrApiAccess::$user) < 0) {
-			throw new RestException(500, 'Error when deleting Paiement : '.$this->paiement->error);
+		$result = $this->paiement->delete(DolibarrApiAccess::$user);
+		if ($result == 0) {
+			throw new RestException(409, 'Error when deleting Paiement : '.$this->paiement->errorsToString());
+		} elseif ($result < 0) {
+			throw new RestException(500, 'Error when deleting Paiement : '.$this->paiement->errorsToString());
 		}
 
 		return array(

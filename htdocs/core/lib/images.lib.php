@@ -203,6 +203,7 @@ function dol_imageResizeOrCrop($file, $mode, $newWidth, $newHeight, $src_x = 0, 
 		return 'Bad parameter file';
 	} elseif (!file_exists($file)) {
 		// Si le fichier passe en parameter n'existe pas
+		$langs->load("errors");
 		return $langs->trans("ErrorFileNotFound", $file);
 	} elseif (image_format_supported($file) < 0) {
 		return 'This filename '.$file.' does not seem to be an image filename.';
@@ -420,9 +421,11 @@ function dol_imageResizeOrCrop($file, $mode, $newWidth, $newHeight, $src_x = 0, 
 	dolChmod($imgTargetName);
 
 	// Free memory. This does not delete image.
-	imagedestroy($img);	// $img can't be null or false here, the function has already returned in that case
-	if ($imgTarget) {
-		imagedestroy($imgTarget);
+	if (PHP_VERSION_ID < 80000) {
+		imagedestroy($img);	// No effect since PHP 8.0, deprecated since PHP 8.5 @phan-suppress-current-line PhanDeprecatedFunctionInternal
+		if ($imgTarget) {
+			imagedestroy($imgTarget);	// No effect since PHP 8.0, deprecated since PHP 8.5 @phan-suppress-current-line PhanDeprecatedFunctionInternal
+		}
 	}
 
 	clearstatcache(); // File was replaced by a modified one, so we clear file caches.
@@ -517,7 +520,9 @@ function correctExifImageOrientation($fileSource, $fileDest, $quality = 95)
 					}
 
 					// Free up memory (imagedestroy does not delete files):
-					@imagedestroy($img);
+					if (PHP_VERSION_ID < 80000) {
+						@imagedestroy($img);	// No effect since PHP 8.0, deprecated since PHP 8.5 @phan-suppress-current-line PhanDeprecatedFunctionInternal
+					}
 
 					return $image;
 				}
@@ -574,6 +579,7 @@ function vignette($file, $maxWidth = 160, $maxHeight = 120, $extName = '_small',
 
 	if (!file_exists($filetoread)) {
 		// If the file passed in parameter does not exist
+		$langs->load("errors");
 		dol_syslog($langs->trans("ErrorFileNotFound", $filetoread), LOG_ERR);
 		return $langs->trans("ErrorFileNotFound", $filetoread);
 	}
@@ -674,7 +680,9 @@ function vignette($file, $maxWidth = 160, $maxHeight = 120, $extName = '_small',
 			$extImg = '.webp';
 			break;
 		case 19:	// 19 TYPEIMAGE_AVIF constant don't exists with php < 8.1
-			$img = imagecreatefromavif($filetoread);
+			if (function_exists('imagecreatefromavif')) {    // If PHP < 8.1 or AVIF support not available into GD
+				$img = imagecreatefromavif($filetoread); // @phan-suppress-current-line PhanUndeclaredFunction
+			}
 			$extImg = '.avif';
 			break;
 	}
@@ -858,7 +866,9 @@ function vignette($file, $maxWidth = 160, $maxHeight = 120, $extName = '_small',
 			imagewebp($imgThumb, $imgThumbName, $newquality); // @phan-suppress-current-line PhanTypeMismatchArgumentNullableInternal,PhanPossiblyUndeclaredVariable
 			break;
 		case 19:    // 19 TYPEIMAGE_AVIF constant don't exists with php < 8.1
-			imageavif($imgThumb, $imgThumbName, $newquality); // @phan-suppress-current-line PhanTypeMismatchArgumentNullableInternal,PhanPossiblyUndeclaredVariable
+			if (function_exists('imageavif')) {    // If PHP < 8.1 or AVIF support not available into GD
+				imageavif($imgThumb, $imgThumbName, $newquality); // @phan-suppress-current-line PhanUndeclaredFunction,PhanTypeMismatchArgumentNullableInternal,PhanPossiblyUndeclaredVariable
+			}
 			break;
 	}
 
@@ -866,8 +876,10 @@ function vignette($file, $maxWidth = 160, $maxHeight = 120, $extName = '_small',
 	dolChmod($imgThumbName);
 
 	// Free memory. This does not delete image.
-	imagedestroy($img);
-	imagedestroy($imgThumb);
+	if (PHP_VERSION_ID < 80000) {
+		imagedestroy($img);	// No effect since PHP 8.0, deprecated since PHP 8.5 @phan-suppress-current-line PhanDeprecatedFunctionInternal
+		imagedestroy($imgThumb);	// No effect since PHP 8.0, deprecated since PHP 8.5 @phan-suppress-current-line PhanDeprecatedFunctionInternal
+	}
 
 	return $imgThumbName;
 }

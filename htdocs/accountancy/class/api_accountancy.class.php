@@ -2,7 +2,7 @@
 /* Copyright (C) 2015		Jean-François Ferry		<jfefe@aternatik.fr>
  * Copyright (C) 2019		Cedric Ancelin			<icedo.anc@gmail.com>
  * Copyright (C) 2023		Lionel Vessiller		<lvessiller@open-dsi.fr>
- * Copyright (C) 2024		MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -82,6 +82,7 @@ class Accountancy extends DolibarrApi
 	 *
 	 * @url		GET exportdata
 	 *
+	 * @throws	RestException	400		Accountancy export start or end date is not a valid date
 	 * @throws	RestException	401		Insufficient rights
 	 * @throws	RestException	404		Accountancy export period not found
 	 * @throws	RestException	404		Accountancy export start or end date not defined
@@ -105,6 +106,12 @@ class Accountancy extends DolibarrApi
 		if ($period == 'custom') {
 			if ($date_min == '' && $date_max == '') {
 				throw new RestException(404, 'Accountancy export start and end date for custom period not defined');
+			}
+			// Reject dates that cannot be parsed: ignoring them would drop the filter and export (and flag) every movement
+			foreach (array('date_min' => $date_min, 'date_max' => $date_max) as $date_param => $date_value) {
+				if ($date_value != '' && !self::isValidExportDate($date_value)) {
+					throw new RestException(400, 'Accountancy export '.$date_param.' is not a valid date, expected format is YYYY-MM-DD');
+				}
 			}
 		}
 		if ($format == '') {
@@ -185,7 +192,7 @@ class Accountancy extends DolibarrApi
 			}
 			$doc_date_start = dol_mktime(0, 0, 0, 1, 1, $period_year); // first day of year
 			$doc_date_end = dol_mktime(23, 59, 59, 12, 31, $period_year); // last day of year
-		} elseif ($period == 'fiscalyear' || $period == 'lastfiscalyear' || $period == 'actualandlastfiscalyear') {
+		} elseif (in_array($period, array('fiscalyear', 'lastfiscalyear', 'actualandlastfiscalyear'))) {
 			// find actual fiscal year
 			$cur_fiscal_period = getCurrentPeriodOfFiscalYear($this->db, $conf);
 			$cur_fiscal_date_start = $cur_fiscal_period['date_start'];
@@ -285,11 +292,26 @@ class Accountancy extends DolibarrApi
 
 				return array(
 					'modulepart' => 'accounting',
-					'relative_path' => substr($filedata['downloadFilePath'], strlen($outputdir)),
+					'relative_path' => dol_substr($filedata['downloadFilePath'], dol_strlen($outputdir)),
 					'filename' => basename($filedata['downloadFileFullName']),
 					'mimetype' => $filedata['downloadFileMimeType'],
 				);
 			}
 		}
+	}
+
+	/**
+	 * Check that a date given to the export is a real calendar date in format YYYY-MM-DD
+	 *
+	 * @param	string	$date	Date to check
+	 * @return	bool			True if the date is valid
+	 */
+	private static function isValidExportDate($date)
+	{
+		if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $reg)) {
+			return false;
+		}
+
+		return checkdate((int) $reg[2], (int) $reg[3], (int) $reg[1]) && strtotime($date) !== false;
 	}
 }

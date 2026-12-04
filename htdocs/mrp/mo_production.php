@@ -52,7 +52,7 @@ require_once DOL_DOCUMENT_ROOT.'/product/stock/class/mouvementstock.class.php';
 require_once DOL_DOCUMENT_ROOT.'/workstation/class/workstation.class.php';
 
 // Load translation files required by the page
-$langs->loadLangs(array("mrp", "stocks", "other", "product", "productbatch"));
+$langs->loadLangs(array("mrp", "stocks", "other", "products", "productbatch"));
 
 // Get parameters
 $id = GETPOSTINT('id');
@@ -151,6 +151,7 @@ if (empty($reshook)) {
 		}
 	} elseif ($action == 'confirm_delete' && $confirm == 'yes' && !empty($permissiontodelete)) {
 		$also_cancel_consumed_and_produced_lines = (GETPOST('alsoCancelConsumedAndProducedLines', 'alpha') ? 1 : 0);
+		$object->oldcopy = dol_clone($object, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty
 		$result = $object->delete($user, 0, (bool) $also_cancel_consumed_and_produced_lines);
 		if ($result > 0) {
 			header("Location: " . $backurlforlist);
@@ -792,7 +793,7 @@ if ($object->id > 0 && (empty($action) || ($action != 'edit' && $action != 'crea
 	print dol_get_fiche_end();
 
 
-	if (!in_array($action, array('consumeorproduce', 'consumeandproduceall'))) {
+	if (!in_array($action, array('consumeorproduce', 'consumeandproduceall', 'editline'))) {
 		print '<div class="tabsAction">';
 
 		$parameters = array();
@@ -1376,12 +1377,14 @@ if ($object->id > 0 && (empty($action) || ($action != 'edit' && $action != 'crea
 						}
 
 						// Action delete line, if no consumption has occurred for this product
-						if ($permissiontodelete && empty($arrayoflines)) {
-							$href = $_SERVER["PHP_SELF"] . '?id=' . ((int) $object->id) . '&action=deleteline&token=' . newToken() . '&lineid=' . ((int) $line->id);
+						if ($permissiontodelete) {
 							print '<td class="center">';
-							print '<a class="reposition" href="' . $href . '">';
-							print img_picto($langs->trans('TooltipDeleteAndRevertStockMovement'), 'delete');
-							print '</a>';
+							if (empty($arrayoflines) && !in_array($object->status, array(Mo::STATUS_PRODUCED, Mo::STATUS_CANCELED))) {
+								$href = $_SERVER["PHP_SELF"] . '?id=' . ((int) $object->id) . '&action=deleteline&token=' . newToken() . '&lineid=' . ((int) $line->id);
+								print '<a class="reposition" href="' . $href . '">';
+								print img_picto($langs->trans('TooltipDeleteAndRevertStockMovement'), 'delete');
+								print '</a>';
+							}
 							print '</td>';
 						}
 
@@ -1862,7 +1865,7 @@ if ($object->id > 0 && (empty($action) || ($action != 'edit' && $action != 'crea
 					}
 					// Delete, if nothing was produced for this line
 					if ($permissiontodelete) {
-						if ($line->origin_type == 'free' && empty($arrayoflines)) {
+						if ($line->origin_type == 'free' && empty($arrayoflines) && !in_array($object->status, array(Mo::STATUS_PRODUCED, Mo::STATUS_CANCELED))) {
 							$href = $_SERVER["PHP_SELF"];
 							$href .= '?id='.$object->id;
 							$href .= '&action=deleteline';
@@ -2058,7 +2061,7 @@ if ($object->id > 0 && (empty($action) || ($action != 'edit' && $action != 'crea
 		print "</form>\n";
 	} ?>
 
-		<script  type="text/javascript" language="javascript">
+		<script type="text/javascript">
 
 			$(document).ready(function() {
 				//Consumption : When a warehouse is selected, only the lot/serial numbers that are available in it are offered

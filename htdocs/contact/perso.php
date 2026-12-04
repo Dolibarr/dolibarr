@@ -217,7 +217,7 @@ if ($action == 'edit') {
 		if ($maxmin > 0) {
 			print '<input type="hidden" name="MAX_FILE_SIZE" value="'.($maxmin * 1024).'">';	// MAX_FILE_SIZE must precede the field type=file
 		}
-		print '<input type="file" class="flat" name="photo" id="photoinput">';
+		print '<input type="file" class="flat maxwidthinputfileonsmartphone" name="photo" id="photoinput">';
 		print '</td></tr>';
 		print '</table>';
 	}
@@ -252,7 +252,7 @@ if ($action == 'edit') {
 
 	$linkback = '<a href="'.DOL_URL_ROOT.'/contact/list.php?restore_lastsearch_values=1">'.$langs->trans("BackToList").'</a>';
 
-	$morehtmlref = '<a href="'.DOL_URL_ROOT.'/contact/vcard.php?id='.$object->id.'" class="refid">';
+	$morehtmlref = '<a href="'.DOL_URL_ROOT.'/contact/vcard.php?id='.$object->id.'" class="refid" tabindex="-1">';
 	$morehtmlref .= img_picto($langs->trans("Download").' '.$langs->trans("VCard"), 'vcard', 'class="valignmiddle marginleftonly paddingrightonly"');
 	$morehtmlref .= '</a>';
 
@@ -355,7 +355,7 @@ if ($action != 'edit') {
 		print '<div class="tabsAction">';
 
 		if ($user->hasRight('societe', 'contact', 'creer')) {
-			print '<a class="butAction" href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=edit&token='.newToken().'">'.$langs->trans('Modify').'</a>';
+			print dolGetButtonAction($langs->trans('Modify'), '', 'edit', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=edit&token='.newToken());
 		}
 
 		print "</div>";

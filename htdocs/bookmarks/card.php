@@ -190,32 +190,35 @@ if ($action == 'create') {
 
 	print '<table class="border centpercent tableforfieldcreate">';
 
-	print '<tr><td class="titlefieldcreate fieldrequired">'.$langs->trans("BookmarkTitle").'</td><td><input id="titlebookmark" class="flat minwidth250" name="title" value="'.dol_escape_htmltag($title).'"></td><td class="hideonsmartphone"><span class="opacitymedium">'.$langs->trans("SetHereATitleForLink").'</span></td></tr>';
+	print '<tr><td class="fieldrequired">'.$form->textwithpicto($langs->trans("BookmarkTitle"), $langs->trans("SetHereATitleForLink")).'</td><td><input id="titlebookmark" class="flat minwidth300" name="title" value="'.dolPrintHTMLForAttribute($title).'"></td></tr>';
 	dol_set_focus('#titlebookmark');
 
 	// URL
-	print '<tr><td class="fieldrequired">'.$langs->trans("UrlOrLink").'</td><td><input class="flat quatrevingtpercent minwidth500" name="url" value="'.dol_escape_htmltag($url).'"></td><td class="hideonsmartphone"><span class="opacitymedium">'.$langs->trans("UseAnExternalHttpLinkOrRelativeDolibarrLink").'</span></td></tr>';
+	print '<tr><td class="fieldrequired">'.$form->textwithpicto($langs->trans("UrlOrLink"), $langs->trans("UseAnExternalHttpLinkOrRelativeDolibarrLink")).'</td><td><input class="flat quatrevingtpercent minwidth500" name="url" value="'.dolPrintHTMLForAttribute($url).'"></td></tr>';
 
 	// Target
-	print '<tr><td>'.$langs->trans("BehaviourOnClick").'</td><td>';
-	$liste = array(0 => $langs->trans("ReplaceWindow"), 1 => $langs->trans("OpenANewWindow"));
+	print '<tr><td>'.$form->textwithpicto($langs->trans("BehaviourOnClick"), $langs->trans("ChooseIfANewWindowMustBeOpenedOnClickOnBookmark")).'</td><td>';
+	$liste = array(
+		0 => array('label' => $langs->trans("ReplaceWindow"), 'data-html' => img_picto('', 'fa-window-maximize', 'class="pictofixedwidth opacitymedium"').$langs->trans("ReplaceWindow")),
+		1 => array('label' => $langs->trans("OpenANewWindow"), 'data-html' => img_picto('', 'fa-window-restore', 'class="pictofixedwidth opacitymedium"').$langs->trans("OpenANewWindow")),
+	);
 	$defaulttarget = 1;
 	if ($url && !preg_match('/^http/i', $url)) {
 		$defaulttarget = 0;
 	}
-	print $form->selectarray('target', $liste, GETPOSTISSET('target') ? GETPOSTINT('target') : $defaulttarget, 0, 0, 0, '', 0, 0, 0, '', 'maxwidth300');
-	print '</td><td class="hideonsmartphone"><span class="opacitymedium">'.$langs->trans("ChooseIfANewWindowMustBeOpenedOnClickOnBookmark").'</span></td></tr>';
+	print $form->selectarray('target', $liste, GETPOSTISSET('target') ? GETPOSTINT('target') : $defaulttarget, 0, 0, 0, '', 0, 0, 0, '', 'minwidth300 maxwidth300', 1);
+	print '</td></tr>';
 
 	// Visibility / Owner
 	print '<tr><td>'.$langs->trans("Visibility").'</td><td>';
 	print img_picto('', 'user', 'class="pictofixedwidth"');
 	print $form->select_dolusers(GETPOSTISSET('userid') ? GETPOSTINT('userid') : $user->id, 'userid', 0, null, 0, ($user->admin ? '' : array($user->id)), '', '0', 0, 0, '', ($user->admin) ? 1 : 0, '', 'maxwidth300 widthcentpercentminusx');
-	print '</td><td class="hideonsmartphone"></td></tr>';
+	print '</td></tr>';
 
 	// Position
 	print '<tr><td>'.$langs->trans("Position").'</td><td>';
 	print '<input class="flat width50" name="position" value="'.(GETPOSTISSET("position") ? GETPOSTINT("position") : $object->position).'">';
-	print '</td><td class="hideonsmartphone"></td></tr>';
+	print '</td></tr>';
 
 	print '</table>';
 
@@ -241,7 +244,13 @@ if ($id > 0 && !preg_match('/^add/i', $action)) {
 
 	$linkback = '<a href="'.DOL_URL_ROOT.'/bookmarks/list.php?restore_lastsearch_values=1">'.$langs->trans("BackToList").'</a>';
 
-	dol_banner_tab($object, 'id', $linkback, 1, 'rowid', 'ref', '', '', 0, '', '', 0);
+	// Show title of bookmark under the ref, like the label of a product
+	$morehtmlref = '';
+	if (!empty($object->title)) {
+		$morehtmlref .= '<div class="refidno banner-object-label">'.dolPrintLabel($object->title).'</div>';
+	}
+
+	dol_banner_tab($object, 'id', $linkback, 1, 'rowid', 'ref', $morehtmlref, '', 0, '', '', 0);
 
 	print '<div class="fichecenter">';
 
@@ -290,14 +299,17 @@ if ($id > 0 && !preg_match('/^add/i', $action)) {
 
 	print '<tr><td>'.$langs->trans("BehaviourOnClick").'</td><td>';
 	if ($action == 'edit') {
-		$liste = array(1 => $langs->trans("OpenANewWindow"), 0 => $langs->trans("ReplaceWindow"));
-		print $form->selectarray('target', $liste, GETPOSTISSET("target") ? GETPOST("target") : $object->target);
+		$liste = array(
+			1 => array('label' => $langs->trans("OpenANewWindow"), 'data-html' => img_picto('', 'fa-window-restore', 'class="pictofixedwidth opacitymedium"').$langs->trans("OpenANewWindow")),
+			0 => array('label' => $langs->trans("ReplaceWindow"), 'data-html' => img_picto('', 'fa-window-maximize', 'class="pictofixedwidth opacitymedium"').$langs->trans("ReplaceWindow")),
+		);
+		print $form->selectarray('target', $liste, GETPOSTISSET("target") ? GETPOST("target") : $object->target, 0, 0, 0, '', 0, 0, 0, '', 'minwidth300', 1);
 	} else {
 		if ($object->target == '0') {
-			print $langs->trans("ReplaceWindow");
+			print img_picto('', 'fa-window-maximize', 'class="pictofixedwidth opacitymedium"').$langs->trans("ReplaceWindow");
 		}
 		if ($object->target == '1') {
-			print $langs->trans("OpenANewWindow");
+			print img_picto('', 'fa-window-restore', 'class="pictofixedwidth opacitymedium"').$langs->trans("OpenANewWindow");
 		}
 	}
 	print '</td></tr>';
@@ -349,12 +361,12 @@ if ($id > 0 && !preg_match('/^add/i', $action)) {
 
 	// Edit
 	if ($permissiontoadd && $action != 'edit') {
-		print '<a class="butAction" href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&action=edit&token='.newToken().'">'.$langs->trans("Edit").'</a>'."\n";
+		print dolGetButtonAction($langs->trans("Edit"), '', 'edit', $_SERVER["PHP_SELF"].'?id='.$object->id.'&action=edit&token='.newToken());
 	}
 
 	// Remove
 	if ($permissiontodelete && $action != 'edit') {
-		print '<a class="butActionDelete" href="list.php?id='.$object->id.'&action=delete&token='.newToken().'">'.$langs->trans("Delete").'</a>'."\n";
+		print dolGetButtonAction($langs->trans("Delete"), $langs->trans("Delete"), 'delete', 'list.php?id='.$object->id.'&action=delete&token='.newToken(), '', true, array('attr' => array('class' => 'reposition')))."\n";
 	}
 
 	print '</div>';

@@ -111,7 +111,7 @@ $ini_path = php_ini_loaded_file();
 print 'TZ server = '.getServerTimeZoneString()." - set in PHP ini ".$ini_path."\n";
 
 // Check security key
-if ($key != getDolGlobalString('CRON_KEY')) {
+if (!hash_equals(getDolGlobalString('CRON_KEY'), (string) $key)) {
 	print "Error: securitykey provided ".substr($key, 0, 5)."... does not match securitykey in setup.\n";
 	exit(1);
 }
@@ -176,14 +176,14 @@ if (isset($argv[4]) && $argv[4] == '--force') {
 // Create a jobs object
 $object = new Cronjob($db);
 
-$filter = array();
+$filter = '';
 if (!empty($id)) {
 	if (!is_numeric($id)) {
 		echo "Error: Bad value for parameter job id\n";
 		dol_syslog("cron_run_jobs.php Bad value for parameter job id", LOG_WARNING);
 		exit(2);
 	}
-	$filter['t.rowid'] = $id;
+	$filter = '(t.rowid:=:'.((int) $id).')';
 }
 
 
@@ -196,7 +196,9 @@ $db->query($sql);
 
 // Also unlock jobs that have a PID but the process does not exist anymore (SIGKILL, crash, segfault, ...).
 // Without this, such a job remains stuck in processing=1 until CRON_MAX_DELAY_FOR_JOBS kicks in.
-if (function_exists('posix_kill') && function_exists('posix_get_last_error')) {
+// Disable with CRON_DISABLE_AUTO_UNLOCK when jobs can run in another process namespace (containers, web server
+// and cron runner on different hosts): the PID is not visible here, so a running job would be unlocked and run twice.
+if (!getDolGlobalInt('CRON_DISABLE_AUTO_UNLOCK') && function_exists('posix_kill') && function_exists('posix_get_last_error')) {
 	$sql = "SELECT rowid, pid";
 	$sql .= " FROM ".MAIN_DB_PREFIX."cronjob";
 	$sql .= " WHERE processing = 1";
@@ -278,7 +280,7 @@ if (is_array($object->lines) && (count($object->lines) > 0)) {
 			// Check module cron is activated
 			$cronenabledinentity = isModEnabled('cron');
 			if (!$cronenabledinentity) {
-				print "Canceled - Module Scheduled jobs (cron) not activated into entity ".$line->entity."\n";
+				print "\nCanceled - Module Scheduled jobs (cron) not activated into entity ".$line->entity."\n";
 				dol_syslog("cron_run_jobs.php: Canceled - Module Scheduled jobs (cron) not activated into entity ".$line->entity, LOG_INFO);
 				continue;
 			}

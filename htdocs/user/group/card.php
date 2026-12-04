@@ -126,9 +126,14 @@ if (empty($reshook)) {
 	// Action remove group
 	if ($action == 'confirm_delete' && $confirm == "yes" && $permissiontodisable) {
 		$object->fetch($id);
-		$object->delete($user);
-		header("Location: ".DOL_URL_ROOT."/user/group/list.php?restore_lastsearch_values=1");
-		exit;
+		$object->oldcopy = dol_clone($object, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty
+		$result = $object->delete($user);
+		if ($result > 0) {
+			header("Location: ".DOL_URL_ROOT."/user/group/list.php?restore_lastsearch_values=1");
+			exit;
+		} else {
+			setEventMessages($object->error, $object->errors, 'errors');
+		}
 	}
 
 	// Action add group
@@ -185,10 +190,10 @@ if (empty($reshook)) {
 			$edituser = new User($db);
 			$edituser->fetch($userid);
 			if ($action == 'adduser') {		// Test on permission already done
-				$result = $edituser->SetInGroup($object->id, $object->entity);
+				$result = $edituser->setInGroup($object->id, $object->entity);
 			}
 			if ($action == 'removeuser') {	// Test on permission already done
-				$result = $edituser->RemoveFromGroup($object->id, $object->entity);
+				$result = $edituser->removeFromGroup($object->id, $object->entity);
 			}
 
 			if ($result > 0) {
@@ -396,7 +401,7 @@ if ($action == 'create') {
 			}
 
 			if ($permissiontoedit) {
-				print '<a class="butAction" href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=edit&token='.newToken().'">'.$langs->trans("Modify").'</a>';
+				print dolGetButtonAction($langs->trans("Modify"), '', 'edit', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=edit&token='.newToken());
 			}
 
 			if ($permissiontodisable) {
@@ -458,6 +463,10 @@ if ($action == 'create') {
 				print "</tr>\n";
 
 				$object->fetch($object->id, '', true);	// true to force load of all users, member of the group
+
+				// Allow modules to filter the members shown (the members of the group are not changed)
+				$parameters = array('members' => &$object->members);
+				$reshook = $hookmanager->executeHooks('filterGroupMembers', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 
 				if (!empty($object->members)) {
 					foreach ($object->members as $useringroup) {

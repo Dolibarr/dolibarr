@@ -1,10 +1,12 @@
 <?php
 /* Copyright (C) 2015       Jean-François Ferry     <jfefe@aternatik.fr>
  * Copyright (C) 2019		Cedric Ancelin			<icedo.anc@gmail.com>
- * Copyright (C) 2024-2025  Frédéric France			<frederic.france@free.fr>
+ * Copyright (C) 2024-2026  Frédéric France			<frederic.france@free.fr>
  * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2025		William Mead			<william@m34d.com>
  * Copyright (C) 2025		Charlene Benke			<charlene@patas-monkey.com>
+ * Copyright (C) 2025		Noé Cendrier			<noe.cendrier@altairis.fr>
+ * Copyright (C) 2026		Nick Fragoulis
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -29,6 +31,7 @@ require_once DOL_DOCUMENT_ROOT . '/variants/class/ProductAttribute.class.php';
 require_once DOL_DOCUMENT_ROOT . '/variants/class/ProductAttributeValue.class.php';
 require_once DOL_DOCUMENT_ROOT . '/variants/class/ProductCombination.class.php';
 require_once DOL_DOCUMENT_ROOT . '/variants/class/ProductCombination2ValuePair.class.php';
+require_once DOL_DOCUMENT_ROOT . '/core/lib/memory.lib.php';
 
 /**
  * API class for products
@@ -47,6 +50,16 @@ class Products extends DolibarrApi
 		'ref',
 		'label'
 	);
+
+	/**
+	 * Shared-cache key holding the current "generation" stamp of the product API
+	 * read cache. It is bumped by the trigger
+	 * core/triggers/interface_99_modProduct_ApiCache.class.php on every product
+	 * write (PRODUCT_CREATE / PRODUCT_MODIFY / PRODUCT_DELETE / PRODUCT_PRICE_MODIFY),
+	 * which transparently invalidates every cached entry at once (memcached/shmop
+	 * offer no delete-by-pattern).
+	 */
+	const CACHE_GENERATION_KEY = 'productapicache_generation';
 
 	/**
 	 * @var Product {@type Product}
@@ -77,7 +90,7 @@ class Products extends DolibarrApi
 	 *
 	 * @since	4.0.0	Initial implementation
 	 *
-	 * @param  int    $id                  ID of product
+	 * @param  int    $id                  ID of product (use 0 to get a specimen record)
 	 * @param  int    $includestockdata    Load also information about stock (slower)
 	 * @param  bool   $includesubproducts  Load information about subproducts
 	 * @param  bool   $includeparentid     Load also ID of parent product (if product is a variant of a parent product)
@@ -91,6 +104,13 @@ class Products extends DolibarrApi
 	 */
 	public function get($id, $includestockdata = 0, $includesubproducts = false, $includeparentid = false, $includetrans = false)
 	{
+		if ($id == 0) {
+			if (!DolibarrApiAccess::$user->hasRight('produit', 'lire')) {
+				throw new RestException(403);
+			}
+			$this->product->initAsSpecimen();
+			return $this->_cleanObjectDatas($this->product);
+		}
 		if ($id < 1) {
 			throw new RestException(400, 'No Product with id<1 can exist');
 		}
@@ -181,6 +201,7 @@ class Products extends DolibarrApi
 	 * Get a list of products
 	 *
 	 * @since	4.0.0	Initial implementation
+	 * @since	25.0.0	Parameter count
 	 *
 	 * @param  string $sortfield			Sort field
 	 * @param  string $sortorder			Sort order
@@ -194,13 +215,14 @@ class Products extends DolibarrApi
 	 * @param  bool   $pagination_data		If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0
 	 * @param  int    $includestockdata		Load also information about stock (slower)
 	 * @param string  $properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
+	 * @param int	$count					Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return array						Array of product objects
-	 * @phan-return Product[]|array{data:Product[],pagination:array{total:int,page:int,page_count:int,limit:int}}
-	 * @phpstan-return Product[]|array{data:Product[],pagination:array{total:int,page:int,page_count:int,limit:int}}
+	 * @phan-return Product[]|array{data:Product[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
+	 * @phpstan-return Product[]|array{data:Product[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
 	 *
 	 * @throws RestException
 	 */
-	public function index($sortfield = "t.ref", $sortorder = 'ASC', $limit = 100, $page = 0, $mode = 0, $category = 0, $sqlfilters = '', $ids_only = false, $variant_filter = 0, $pagination_data = false, $includestockdata = 0, $properties = '')
+	public function index($sortfield = "t.ref", $sortorder = 'ASC', $limit = 100, $page = 0, $mode = 0, $category = 0, $sqlfilters = '', $ids_only = false, $variant_filter = 0, $pagination_data = false, $includestockdata = 0, $properties = '', $count = 0)
 	{
 		if (!DolibarrApiAccess::$user->hasRight('produit', 'lire')) {
 			throw new RestException(403);
@@ -253,6 +275,11 @@ class Products extends DolibarrApi
 
 		//this query will return total products with the filters given
 		$sqlTotals =  str_replace('SELECT t.rowid, t.ref, t.ref_ext', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -312,7 +339,7 @@ class Products extends DolibarrApi
 			$obj_ret['pagination'] = array(
 				'total' => (int) $total,
 				'page' => $page, //count starts from 0
-				'page_count' => ceil((int) $total / $limit),
+				'page_count' => ($limit > 0 ? (int) ceil((int) $total / $limit) : 1),
 				'limit' => $limit
 			);
 		}
@@ -322,6 +349,8 @@ class Products extends DolibarrApi
 
 	/**
 	 * Create a product
+	 *
+	 * If no VAT rate (tva_tx) is provided, the default VAT rate of the company is used.
 	 *
 	 * @since	4.0.0	Initial implementation
 	 *
@@ -348,6 +377,16 @@ class Products extends DolibarrApi
 			}
 
 			$this->product->$field = $this->_checkValForAPI($field, $value, $this->product);
+		}
+		// No VAT rate provided: use the default one, as preselected on the product creation page
+		if (!isset($request_data['tva_tx']) || $request_data['tva_tx'] === '') {
+			global $mysoc;
+			$defaultvat = (string) get_default_tva($mysoc, $mysoc);
+			if (preg_match('/\((.*)\)/', $defaultvat, $reg) && empty($this->product->default_vat_code)) {
+				$this->product->default_vat_code = $reg[1];
+			}
+			$defaultvat = (float) price2num(preg_replace('/\s*\(.*\)/', '', $defaultvat));
+			$this->product->tva_tx = ($defaultvat > 0 ? $defaultvat : 0);
 		}
 		if ($this->product->create(DolibarrApiAccess::$user) < 0) {
 			throw new RestException(500, "Error creating product", array_merge(array($this->product->error), $this->product->errors));
@@ -446,6 +485,8 @@ class Products extends DolibarrApi
 		if ($this->product->type != $oldproduct->type && ($this->product->isProduct() || $this->product->isService())) {
 			$updatetype = true;
 		}
+
+		$this->db->begin();
 
 		$result = $this->product->update($id, DolibarrApiAccess::$user, 0, 'update', $updatetype);
 
@@ -548,8 +589,11 @@ class Products extends DolibarrApi
 		}
 
 		if ($result <= 0) {
+			$this->db->rollback();
 			throw new RestException(500, "Error updating product", array_merge(array($this->product->error), $this->product->errors));
 		}
+
+		$this->db->commit();
 
 		return $this->get($id);
 	}
@@ -881,8 +925,8 @@ class Products extends DolibarrApi
 		}
 
 		return array(
-			'prices_by_qty' => $this->product->prices_by_qty[0], // 1 if price by quantity was activated for the product
-			'prices_by_qty_list' => $this->product->prices_by_qty_list[0]
+			'prices_by_qty' => $this->product->prices_by_qty[0] ?? null, // 1 if price by quantity was activated for the product
+			'prices_by_qty_list' => $this->product->prices_by_qty_list[0] ?? null
 		);
 	}
 
@@ -1104,7 +1148,6 @@ class Products extends DolibarrApi
 					$this->_cleanObjectDatas($tmpobj);
 				}
 
-				//var_dump($product_fourn_list->db);exit;
 				$obj_ret[$obj->rowid] = $product_fourn_list;
 
 				$i++;
@@ -1172,7 +1215,7 @@ class Products extends DolibarrApi
 			$this->_cleanObjectDatas($tmpobj);
 		}
 
-		return $this->_cleanObjectDatas($product_fourn_list);
+		return $product_fourn_list;
 	}
 
 	/**
@@ -2457,6 +2500,53 @@ class Products extends DolibarrApi
 		}
 
 		unset($object->module);
+
+		// Document/line totals carried by CommonObject: always empty for a standalone product
+		unset($object->total_ht);
+		unset($object->total_tva);
+		unset($object->total_ttc);
+		unset($object->total_localtax1);
+		unset($object->total_localtax2);
+		unset($object->multicurrency_total_ht);
+		unset($object->multicurrency_total_tva);
+		unset($object->multicurrency_total_ttc);
+		unset($object->multicurrency_total_localtax1);
+		unset($object->multicurrency_total_localtax2);
+		unset($object->totalpaid);
+		unset($object->totalpaid_multicurrency);
+
+		// Validation/closure workflow fields: a product is never validated or closed
+		unset($object->date_validation);
+		unset($object->date_cloture);
+		unset($object->user_validation_id);
+		unset($object->user_closing_id);
+
+		// Supplier buying-price context: only filled after get_buyprice(), not by a plain read
+		// (complements fourn_pu / fourn_socid / ref_fourn / product_fourn_id already removed above).
+		// Kept on the ProductFournisseur objects returned by the purchase price routes, where they
+		// carry the price id, minimum quantity, supplier description and multicurrency prices.
+		if (!($object instanceof ProductFournisseur)) {
+			unset($object->buyprice);
+			unset($object->fourn_qty);
+			unset($object->fourn_multicurrency_price);
+			unset($object->fourn_multicurrency_unitprice);
+			unset($object->fourn_multicurrency_tx);
+			unset($object->fourn_multicurrency_id);
+			unset($object->fourn_multicurrency_code);
+			unset($object->vatrate_supplier);
+			unset($object->desc_supplier);
+			unset($object->default_vat_code_supplier);
+			unset($object->product_fourn_price_id);
+		}
+
+		// Transient scaffolding not related to the product record
+		unset($object->specimen);
+		unset($object->canvas);
+		unset($object->res);
+		unset($object->other);
+		unset($object->warehouse);
+		unset($object->warehouse_id);
+
 		return $object;
 	}
 
@@ -2513,6 +2603,30 @@ class Products extends DolibarrApi
 			throw new RestException(403);
 		}
 
+		// Optional shared read cache (disabled by default, enabled with constant PRODUCT_API_CACHE_ENABLE).
+		// Only successful reads are cached. The cache key embeds the caller identity (entity, user,
+		// relevant permissions) so a cached hit can safely bypass the checks below, and a generation
+		// stamp bumped by the product trigger so writes invalidate every entry.
+		$usecache = $this->isApiCacheEnabled();
+		$cachekey = '';
+		if ($usecache) {
+			$cachekey = $this->getApiCacheKey(array(
+				'id' => (int) $id,
+				'ref' => (string) $ref,
+				'ref_ext' => (string) $ref_ext,
+				'barcode' => (string) $barcode,
+				'includestockdata' => (int) $includestockdata,
+				'includesubproducts' => $includesubproducts ? 1 : 0,
+				'includeparentid' => $includeparentid ? 1 : 0,
+				'includeifobjectisused' => $includeifobjectisused ? 1 : 0,
+				'includetrans' => $includetrans ? 1 : 0,
+			));
+			$cached = dol_getcache($cachekey, 1);
+			if (is_array($cached)) {
+				return $cached;
+			}
+		}
+
 		$result = $this->product->fetch($id, $ref, $ref_ext, $barcode, 0, 0, ($includetrans ? 0 : 1));
 		if (!$result) {
 			throw new RestException(404, 'Product not found');
@@ -2549,10 +2663,12 @@ class Products extends DolibarrApi
 		}
 
 		if ($includeparentid) {
-			$prodcomb = new ProductCombination($this->db);
 			$this->product->fk_product_parent = null;
-			if (($fk_product_parent = $prodcomb->fetchByFkProductChild($this->product->id)) > 0) {
-				$this->product->fk_product_parent = $fk_product_parent;
+			if (isModEnabled('variants')) {
+				$prodcomb = new ProductCombination($this->db);
+				if (($fk_product_parent = $prodcomb->fetchByFkProductChild($this->product->id)) > 0) {
+					$this->product->fk_product_parent = $fk_product_parent;
+				}
 			}
 		}
 
@@ -2560,6 +2676,69 @@ class Products extends DolibarrApi
 			$this->product->is_object_used = ($this->product->isObjectUsed() > 0);
 		}
 
-		return $this->_cleanObjectDatas($this->product);
+		$objectcleaned = $this->_cleanObjectDatas($this->product);
+
+		if ($usecache) {
+			// Normalize to a plain array so the payload is safely serializable in the
+			// shared cache (and identical to what the API would encode to JSON anyway).
+			$encoded = json_encode($objectcleaned);
+			if ($encoded !== false) {
+				$arrayresult = json_decode($encoded, true);
+				dol_setcache($cachekey, $arrayresult, getDolGlobalInt('PRODUCT_API_CACHE_TTL', 300), 1, 1);
+				return $arrayresult;
+			}
+		}
+
+		return $objectcleaned;
+	}
+
+	/**
+	 * Return whether the product API shared read cache is enabled.
+	 *
+	 * @return bool
+	 */
+	private function isApiCacheEnabled()
+	{
+		return getDolGlobalString('PRODUCT_API_CACHE_ENABLE') ? true : false;
+	}
+
+	/**
+	 * Return the current generation stamp of the product API read cache.
+	 * Any product write bumps it (see the ApiCache trigger), which invalidates
+	 * every previously cached entry.
+	 *
+	 * @return string
+	 */
+	private function getApiCacheGeneration()
+	{
+		$generation = dol_getcache(self::CACHE_GENERATION_KEY, 1);
+		return is_scalar($generation) ? (string) $generation : '0';
+	}
+
+	/**
+	 * Build a shared-cache key for a product read.
+	 * The key isolates every dimension that changes the returned payload or the
+	 * visibility of its content: cache generation, entity, caller, caller rights,
+	 * default language and the read parameters.
+	 *
+	 * @param  array<string,int|string>  $params  Read parameters
+	 * @return string
+	 */
+	private function getApiCacheKey($params)
+	{
+		global $conf, $langs;
+
+		$signature = array(
+			'v' => 1,
+			'generation' => $this->getApiCacheGeneration(),
+			'entity' => (int) $conf->entity,
+			'user' => (int) DolibarrApiAccess::$user->id,
+			'right_produit_lire' => DolibarrApiAccess::$user->hasRight('produit', 'lire') ? 1 : 0,
+			'right_stock_lire' => DolibarrApiAccess::$user->hasRight('stock', 'lire') ? 1 : 0,
+			'lang' => $langs->defaultlang,
+			'params' => $params,
+		);
+
+		return 'productapicache_'.md5(json_encode($signature));
 	}
 }

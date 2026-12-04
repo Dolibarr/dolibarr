@@ -2,6 +2,7 @@
 /* Copyright (C) 2017       ATM Consulting          <contact@atm-consulting.fr>
  * Copyright (C) 2017-2018  Laurent Destailleur	    <eldy@users.sourceforge.net>
  * Copyright (C) 2025-2026  Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2026		MDW						<mdeweerd@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -64,19 +65,6 @@ class InterfaceActionsBlockedLog extends DolibarrTriggers
 			return 0; // Module not active, we do nothing
 		}
 
-		// Protect against modification of data that should be immutable on a validated invoice (memory test only, no database access)
-		// Not required, invoice is already protected by the status Validated
-		/*
-		if ($action === 'LINEBILL_INSERT' && in_array($object->element, array('invoiceline', 'facturedet'))) {
-			$invoice = new Facture($this->db);
-			$invoice->fetch($object->fk_facture);
-
-			var_dump($invoice->status, $invoice->posmodule);exit;
-			$this->errors[] = 'Modifying the lines of invoice is not allowed';
-			return -2;
-		}
-		var_dump($object->element);exit;
-		*/
 		if ($action === 'CASHCONTROL_DELETE') {
 			// Test is status of cashcontrol is closed
 			include_once DOL_DOCUMENT_ROOT.'/compta/cashcontrol/class/cashcontrol.class.php';
@@ -133,16 +121,16 @@ class InterfaceActionsBlockedLog extends DolibarrTriggers
 			return -1;
 		}
 
+		/** @var Facture|Don|Paiement|PaymentDonation|Subscription|PaymentVarious|CashControl $object */
+		'@phan-var-force Facture|Don|Paiement|PaymentDonation|Subscription|PaymentVarious|CashControl $object';
+
 		if ($action === 'BILL_UNVALIDATE') {
-			/** @var Facture $object */
-			'@phan-var-force Facture $object';
 			if ($object->isEditable() <= 0) {
 				$this->errors[] = 'Modifying this invoice is not allowed';
 				return -2;
 			}
 		}
 
-		/** @var Facture|Don|Paiement|PaymentDonation|Subscription|PaymentVarious|CashControl $object */
 		dol_syslog("Trigger '".$this->name."' for action '".$action."' launched by ".__FILE__.". id=".$object->id);
 
 		require_once DOL_DOCUMENT_ROOT.'/blockedlog/class/blockedlog.class.php';

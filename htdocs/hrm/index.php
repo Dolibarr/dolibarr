@@ -90,6 +90,9 @@ if (isModEnabled('holiday') && !empty($setupcompanynotcomplete)) {
 	$result = $holidaystatic->updateBalance();
 }
 
+// Add box (when submit is done from a form when ajax disabled)
+include DOL_DOCUMENT_ROOT.'/core/actions_addbox.inc.php';
+
 
 /*
  * View
@@ -102,9 +105,12 @@ $childids[] = $user->id;
 
 $title = $langs->trans('HRMArea');
 
+// Load $resultboxes
+$resultboxes = FormOther::getBoxesArea($user, "10");
+
 llxHeader('', $title, '');
 
-print load_fiche_titre($langs->trans("HRMArea"), '', 'hrm');
+print load_fiche_titre($langs->trans("HRMArea"), $resultboxes['selectboxlist'], 'hrm');
 
 
 if (!empty($setupcompanynotcomplete)) {
@@ -195,6 +201,8 @@ if (isModEnabled('holiday')) {
 }
 
 
+print $resultboxes['boxlista'];
+
 print '</div><div class="secondcolumn fichehalfright boxhalfright" id="boxhalfright">';
 
 
@@ -275,12 +283,12 @@ if (isModEnabled('holiday') && $user->hasRight('holiday', 'read')) {
 				$starthalfday = ($obj->halfday == -1 || $obj->halfday == 2) ? 'afternoon' : 'morning';
 				$endhalfday = ($obj->halfday == 1 || $obj->halfday == 2) ? 'morning' : 'afternoon';
 
-				print '<td class="tdoverflowmax125 center lineheightsmall">'.dol_print_date($db->jdate($obj->date_start), 'dayreduceformat');
+				print '<td class="tdoverflowmax125 center tdlineheightsmall lineheightsmall">'.dol_print_date($db->jdate($obj->date_start), 'dayreduceformat');
 				print '<br><span class="opacitymedium small" title="'.dolPrintHTML($langs->trans($listhalfday[$starthalfday])).'">';
 				$labelshort = $langs->trans($listhalfday[$starthalfday.'short']) != $listhalfday[$starthalfday.'short'] ? $langs->trans($listhalfday[$starthalfday.'short']) : $langs->trans($listhalfday[$starthalfday]);
 				print $labelshort;
 				print '</span>';
-				print '<td class="tdoverflowmax125 center lineheightsmall">'.dol_print_date($db->jdate($obj->date_end), 'dayreduceformat');
+				print '<td class="tdoverflowmax125 center tdlineheightsmall lineheightsmall">'.dol_print_date($db->jdate($obj->date_end), 'dayreduceformat');
 				print '<br><span class="opacitymedium small" title="'.dolPrintHTML($langs->trans($listhalfday[$endhalfday])).'">';
 				$labelshort = $langs->trans($listhalfday[$endhalfday.'short']) != $listhalfday[$endhalfday.'short'] ? $langs->trans($listhalfday[$endhalfday.'short']) : $langs->trans($listhalfday[$starthalfday]);
 				print $labelshort;
@@ -462,6 +470,8 @@ if (isModEnabled('recruitment') && $user->hasRight('recruitment', 'recruitmentjo
 		dol_print_error($db);
 	}
 }
+
+print $resultboxes['boxlistb'];
 
 print '</div></div></div>';
 

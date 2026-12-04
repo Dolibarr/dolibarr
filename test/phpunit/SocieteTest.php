@@ -27,12 +27,11 @@
  *      \remarks    To run this script as CLI:  phpunit filename.php
  */
 
-global $conf,$user,$langs,$db;
+global $conf,$user,$langs,$db,$mysoc;
 //define('TEST_DB_FORCE_TYPE','mysql'); // This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
-require_once dirname(__FILE__).'/../../htdocs/societe/class/societe.class.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
+require_once dirname(__FILE__).'/../../htdocs/societe/class/societe.class.php';
 
 $langs->load("dict");
 
@@ -64,17 +63,17 @@ class SocieteTest extends CommonClassTest
 
 		if (getDolGlobalString('SOCIETE_CODECLIENT_ADDON') != 'mod_codeclient_monkey') {
 			print "\n".__METHOD__." third party ref checker must be setup to 'mod_codeclient_monkey' not to '" . getDolGlobalString('SOCIETE_CODECLIENT_ADDON')."'.\n";
-			die(1);
+			exit(1);
 		}
 
 		if (getDolGlobalString('MAIN_DISABLEPROFIDRULES')) {
-			print "\n".__METHOD__." constant MAIN_DISABLEPROFIDRULES must be empty (if a module set it, disable module).\n";
-			die(1);
+			print "\n".__METHOD__." constant MAIN_DISABLEPROFIDRULES must be empty (if a module set it, disable the module).\n";
+			exit(1);
 		}
 
 		if ($langs->defaultlang != 'en_US') {
 			print "\n".__METHOD__." default language of company must be set to autodetect.\n";
-			die(1);
+			exit(1);
 		}
 
 		$db->begin();    // This is to have all actions inside a transaction even if test launched without suite.
@@ -321,6 +320,19 @@ class SocieteTest extends CommonClassTest
 		print __METHOD__." localobject->date_creation=".$localobject->date_creation."\n";
 		$this->assertNotEquals($localobject->date_creation, '');
 
+		// Sales representatives loaded for several thirdparties with one request must be the same than with getSalesRepresentatives()
+		$result = $localobject->add_commercial($user, $user->id);
+		print __METHOD__." id=".$localobject->id." add_commercial result=".$result."\n";
+		$this->assertGreaterThan(0, $result);
+
+		$result = $localobject->getSalesRepresentativesOfThirdparties(array($localobject->id, 0));
+		print __METHOD__." id=".$localobject->id." getSalesRepresentativesOfThirdparties result=".var_export($result, true)."\n";
+		$this->assertEquals(array($localobject->id => $localobject->getSalesRepresentatives($user)), $result);
+		$this->assertCount(1, $result[$localobject->id]);
+
+		$result = $localobject->getSalesRepresentativesOfThirdparties(array());
+		$this->assertEquals(array(), $result);
+
 		return $localobject->id;
 	}
 
@@ -508,12 +520,13 @@ class SocieteTest extends CommonClassTest
 		$soc1->code_client = -1;
 		$soc1->code_fournisseur = -1;
 		$soc1_id = $soc1->create($user);
+		$this->assertGreaterThan(0, $soc1_id, 'Failed to create soc1: '.$soc1->error);
 
 		$result = $localobject->findNearest($soc1_id);
 		$this->assertEquals($soc1_id, $result);
 
 		// Test on bad values
-		$result = $localobject->findNearest(0, 'Bad REF', 'Bad REF EXT', 'bad idprof1', 'bad idprof2', 'bad idprof3', 'bad idprof4', 'bad idprof5', 'bad idprof6', 'bad email', 'BAD REF ALIAS', 0, 0);
+		$result = $localobject->findNearest(0, 'Bad REF', 'Bad REF EXT', 'bad barcode', 'bad idprof1', 'bad idprof2', 'bad idprof3', 'bad idprof4', 'bad idprof5', 'bad idprof6', 'bad email', 'BAD REF ALIAS', 0, 0);
 		$this->assertEquals(0, $result);
 
 		// Test on good values
@@ -555,10 +568,21 @@ class SocieteTest extends CommonClassTest
 		$soc2->name = "Thirdparty Name Specimen";
 		$soc2->code_client = -1;
 		$soc2->code_fournisseur = -1;
+		// Only the name must be shared with soc1, so creation does not fail when SOCIETE_*_UNIQUE options are set
+		$soc2->idprof1 = 'idprof1soc2';
+		$soc2->idprof2 = 'idprof2soc2';
+		$soc2->idprof3 = 'idprof3soc2';
+		$soc2->idprof4 = 'idprof4soc2';
+		$soc2->idprof5 = 'idprof5soc2';
+		$soc2->idprof6 = 'idprof6soc2';
+		$soc2->email = 'specimensoc2@specimen.com';
+		$soc2->tva_intra = 'FR7654321';
+		$soc2->euid = 'FR-RCSXXXX-idprof1soc2';
 		$soc2_id = $soc2->create($user);
+		$this->assertGreaterThan(0, $soc2_id, 'Failed to create soc2: '.$soc2->error);
 
 		// Test on values not precise enough
-		$result = $localobject->findNearest(0, 'Thirdparty Name Specimen', '', '', '', '', '', '', '', '', '', $soc1->client, $soc1->fournisseur);
+		$result = $localobject->findNearest(0, 'Thirdparty Name Specimen', '', '', '', '', '', '', '', '', '', '', $soc1->client, $soc1->fournisseur);
 		$this->assertEquals(-2, $result);
 
 		// Clean data for next tests

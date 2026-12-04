@@ -64,7 +64,7 @@ if (!isModEnabled('incoterm')) {
  * View
  */
 
-// Ajout directives pour resoudre bug IE
+// Add directives to fix IE bug
 //header('Cache-Control: Public, must-revalidate');
 //header('Pragma: public');
 
@@ -107,7 +107,7 @@ if (GETPOST('location_incoterms')) {
 	if ($resql) {
 		$row_array = array();
 		while ($row = $db->fetch_array($resql)) {
-			$row_array['label'] = $row['location_incoterms'].($row['label'] ? ' - '.$row['label'] : '');
+			$row_array['label'] = $row['location_incoterms'].(!empty($row['label']) ? ' - '.$row['label'] : '');	// label is selected only from the dictionary
 			if ($location_incoterms) {
 				$row_array['value'] = $row['location_incoterms'];
 			}

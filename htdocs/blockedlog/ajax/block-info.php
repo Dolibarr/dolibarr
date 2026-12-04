@@ -94,7 +94,7 @@ $db->close();
  * @param	string	$parentelement	Element type ('facture', 'payment', ...)
  * @return	string					String formatted
  */
-function formatObject($objtoshow, $prefix, $parentelement = '')
+function formatObject($objtoshow, $prefix, $parentelement = '')  // @phan-suppress-current-line PhanRedefineFunction
 {
 	global $db, $langs, $mysoc;
 
@@ -220,7 +220,7 @@ function formatObject($objtoshow, $prefix, $parentelement = '')
 		//var_dump($newobjtoshow);
 		foreach ($newobjtoshow as $key => $val) {
 			if (!is_object($val) && !is_array($val)) {
-				// TODO $val can be '__PHP_Incomplete_Class', the is_object return false
+				// $val can be '__PHP_Incomplete_Class', the is_object return false
 				$s .= '<tr>';
 
 				// Field code

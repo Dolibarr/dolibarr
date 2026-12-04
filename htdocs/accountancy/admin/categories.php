@@ -450,7 +450,7 @@ if ($useNewSystem) {
 			print '<td>'.dol_escape_htmltag($cpt->label).'</td>';
 			print '<td class="right">';
 			print '<a class="reposition" href="'.$_SERVER["PHP_SELF"].'?id='.$id.'&action=clean&token='.newToken().'&cpt='.((int) $cpt->rowid).'">';
-			print img_picto($langs->trans("DeleteFromCat"), 'unlink');
+			print img_picto($langs->trans("DeleteFromAccountingGroup"), 'unlink');
 			print '</a>';
 			print "</td>";
 			print "</tr>\n";

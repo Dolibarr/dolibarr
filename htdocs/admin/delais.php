@@ -236,7 +236,7 @@ print "<br>\n";
 print "<br>\n";
 
 if ($action == 'edit') {
-	print '<form method="post" action="'.$_SERVER['PHP_SELF'].'" name="form_index">';
+	print '<form method="post" action="'.$_SERVER['PHP_SELF'].'" name="form_index" spellcheck="false">';
 	print '<input type="hidden" name="token" value="'.newToken().'">';
 	print '<input type="hidden" name="action" value="update">';
 
@@ -476,7 +476,7 @@ if ($action == 'edit') {
 	print '</form>';
 } else {
 	print '<br><br><div class="tabsAction">';
-	print '<a class="butAction reposition" href="delais.php?action=edit&token='.newToken().'">'.$langs->trans("Modify").'</a>';
+	print dolGetButtonAction($langs->trans("Modify"), '', 'edit', 'delais.php?action=edit&token='.newToken(), '', true, ['attr' => ['class' => 'reposition']]);
 	print '</div>';
 }
 

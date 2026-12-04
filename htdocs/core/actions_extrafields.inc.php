@@ -1,6 +1,6 @@
 <?php
 /* Copyright (C) 2011-2020  Laurent Destailleur     <eldy@users.sourceforge.net>
- * Copyright (C) 2024		Frédéric France			<frederic.france@free.fr>
+ * Copyright (C) 2024-2026  Frédéric France			<frederic.france@free.fr>
  * Copyright (C) 2025-2026	MDW						<mdeweerd@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
@@ -33,13 +33,20 @@
  *
  * @var int $error
  * @var string $action
+ * @var ?string $pagekey
  * @var string $elementtype
  * @var string $value
  */
 '@phan-var-force int $error';
 '@phan-var-force string $action';
+'@phan-var-force ?string $pagekey';
 '@phan-var-force string $elementtype';
 '@phan-var-force string $value';
+
+// Prefer $pagekey (the whitelisted request key used by the unified admin/extrafields.php
+// controller) for self-referencing redirects; fall back to $elementtype for any other,
+// older-style caller of this shared include that only defines $elementtype.
+$pagekeyforredirect = isset($pagekey) ? $pagekey : $elementtype;
 
 $maxsizestring = 255;
 $maxsizeint = 10;
@@ -216,7 +223,9 @@ if ($action == 'add') {
 					// Else it's separated key/value and coma list
 					foreach ($parameters_array as $param_ligne) {
 						if (strpos($param_ligne, ',') !== false) {
-							list($key, $value) = explode(',', $param_ligne);
+							$tmparray = explode(',', $param_ligne);
+							$key = $tmparray[0];
+							$value = $tmparray[1];
 							if (!array_key_exists('options', $params)) {
 								$params['options'] = array();
 							}
@@ -249,7 +258,7 @@ if ($action == 'add') {
 					(GETPOST('perms', 'alpha') ? GETPOST('perms', 'alpha') : ''),
 					$visibility,
 					GETPOST('help', 'alpha'),
-					GETPOST('computed_value', 'alpha'),
+					GETPOST('computed_value', 'alphanohtmlquote'),
 					(GETPOST('entitycurrentorall', 'alpha') ? 0 : ''),
 					GETPOST('langfile', 'alpha'),
 					'1',
@@ -263,7 +272,7 @@ if ($action == 'add') {
 				);
 				if ($result > 0) {
 					setEventMessages($langs->trans('SetupSaved'), null, 'mesgs');
-					header("Location: ".$_SERVER["PHP_SELF"]);
+					header("Location: ".$_SERVER["PHP_SELF"].(empty($pagekeyforredirect) ? '' : '?elementtype='.urlencode($pagekeyforredirect)));
 					exit;
 				} else {
 					$error++;
@@ -431,7 +440,8 @@ if ($action == 'update') {
 				}
 
 				// Example: is_object($object) ? ($object->id < 10 ? round($object->id / 2, 2) : (2 * $user->id) * (int) substr($mysoc->zip, 1, 2)) : 'objnotdefined'
-				$computedvalue = GETPOST('computed_value', 'alphanohtml');
+				// Example: isModEnabled('sellyoursaas')
+				$computedvalue = GETPOST('computed_value', 'alphanohtmlquote');
 
 				$result = $extrafields->update(
 					GETPOST('attrname', 'aZ09'),
@@ -451,7 +461,7 @@ if ($action == 'update') {
 					$computedvalue,
 					(GETPOST('entitycurrentorall', 'alpha') ? 0 : ''),
 					GETPOST('langfile'),
-					GETPOST('enabled', 'alphanohtml'),
+					GETPOST('enabled', 'alphanohtmlquote'),
 					(GETPOST('totalizable', 'alpha') ? 1 : 0),
 					GETPOSTINT('printable'),
 					array('css' => $css, 'cssview' => $cssview, 'csslist' => $csslist),
@@ -462,7 +472,7 @@ if ($action == 'update') {
 				);
 				if ($result > 0) {
 					setEventMessages($langs->trans('SetupSaved'), null, 'mesgs');
-					header("Location: ".$_SERVER["PHP_SELF"]);
+					header("Location: ".$_SERVER["PHP_SELF"].(empty($pagekeyforredirect) ? '' : '?elementtype='.urlencode($pagekeyforredirect)));
 					exit;
 				} else {
 					$error++;
@@ -491,7 +501,7 @@ if ($action == 'confirm_delete' && $confirm == "yes") {
 		if ($result >= 0) {
 			setEventMessages($langs->trans("ExtrafieldsDeleted", $attributekey), null, 'mesgs');
 
-			header("Location: ".$_SERVER["PHP_SELF"]);
+			header("Location: ".$_SERVER["PHP_SELF"].(empty($pagekeyforredirect) ? '' : '?elementtype='.urlencode($pagekeyforredirect)));
 			exit;
 		} else {
 			$mesg = $extrafields->error;

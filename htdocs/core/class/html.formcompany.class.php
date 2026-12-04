@@ -299,7 +299,7 @@ class FormCompany extends Form
 
 		$out = '';
 
-		// Search departements/cantons/province active d'une region et pays actif
+		// Search active departments/cantons/provinces of a region and active country
 		$sql = "SELECT d.rowid, d.code_departement as code, d.nom as name, d.active, c.label as country, c.code as country_code, r.nom as region_name FROM";
 		$sql .= " " . $this->db->prefix() . "c_departements as d, " . $this->db->prefix() . "c_regions as r," . $this->db->prefix() . "c_country as c";
 		$sql .= " WHERE d.fk_region=r.code_region and r.fk_pays=c.rowid";
@@ -677,7 +677,7 @@ class FormCompany extends Form
 
 		if (!empty($conf->use_javascript_ajax) && getDolGlobalString('COMPANY_USE_SEARCH_TO_SELECT')) {
 			// Use Ajax search
-			$minLength = (is_numeric(getDolGlobalString('COMPANY_USE_SEARCH_TO_SELECT')) ? $conf->global->COMPANY_USE_SEARCH_TO_SELECT : 2);
+			$minLength = (is_numeric(getDolGlobalString('COMPANY_USE_SEARCH_TO_SELECT')) ? getDolGlobalString('COMPANY_USE_SEARCH_TO_SELECT') : 2);
 
 			$socid = 0;
 			$name = '';
@@ -795,7 +795,7 @@ class FormCompany extends Form
 			if ($resql) {
 				print '<select class="flat' . ($morecss ? ' ' . $morecss : '') . '" id="' . $htmlname . '" name="' . $htmlname . '"';
 				if ($conf->use_javascript_ajax) {
-					$javaScript = "window.location='" . dol_escape_js($_SERVER['PHP_SELF']) . "?" . $var_id . "=" . ($forceid > 0 ? $forceid : $object->id) . $moreparam . "&" . $htmlname . "=' + form." . $htmlname . ".options[form." . $htmlname . ".selectedIndex].value;";
+					$javaScript = "window.location='" . dol_escape_js($_SERVER['PHP_SELF']) . "?" . $var_id . "=" . ($forceid > 0 ? $forceid : $object->id) . $moreparam . "&" . $htmlname . "=' + form." . $htmlname . ".options[form." . $htmlname . ".selectedIndex].value;";   // Quoting for dol_escape_js is ok @phan-suppress-current-line FunctionMissingSingleQuoteWrapping
 					print ' onChange="' . $javaScript . '"';
 				}
 				print '>';
@@ -898,7 +898,7 @@ class FormCompany extends Form
 	 * @param 	string 		$htmlname 		Html component name and id
 	 * @param 	Contact 	$contact 		Contact Object
 	 * @param 	string 		$rendermode 	view, edit
-	 * @param 	array<array{id:int}>	$selected 	$key=>$val $val is selected Roles for input mode
+	 * @param 	array<array{id:int}>|array<int|string>	$selected 	Selected roles for input mode: array of roles (with key 'id') or array of role ids
 	 * @param	string		$morecss		More css
 	 * @param	string		$placeholder	Placeholder text (used when $rendermode is 'edit')
 	 * @return 	string   					String with contacts roles
@@ -918,14 +918,16 @@ class FormCompany extends Form
 			if (count($selected) > 0) {
 				$newselected = array();
 				foreach ($selected as $key => $val) {
-					if (is_array($val) && array_key_exists('id', $val) && in_array($val['id'], array_keys($contactType))) {
-						$newselected[] = $val['id'];
-					} else {
-						break;
+					// $val may be a role array (from $contact->roles) or a role id (from a GETPOST array)
+					$roleid = (is_array($val) ? (array_key_exists('id', $val) ? $val['id'] : '') : $val);
+					if ($roleid !== '' && in_array($roleid, array_keys($contactType))) {
+						$newselected[] = $roleid;
 					}
 				}
 				if (count($newselected) > 0) {
 					$selected = $newselected;
+				} else {
+					$selected = array();
 				}
 			}
 			return $this->multiselectarray($htmlname, $contactType, $selected, 0, 0, $morecss, 0, '90%', '', '', $placeholder);
@@ -1012,17 +1014,6 @@ class FormCompany extends Form
 		}
 
 		$selected = $preselected;
-		if (!$selected) {
-			if ($idprof == 1 && !empty($this->idprof1)) {
-				$selected = $this->idprof1;
-			} elseif ($idprof == 2 && !empty($this->idprof2)) {
-				$selected = $this->idprof2;
-			} elseif ($idprof == 3 && !empty($this->idprof3)) {
-				$selected = $this->idprof3;
-			} elseif ($idprof == 4 && !empty($this->idprof4)) {
-				$selected = $this->idprof4;
-			}
-		}
 
 		$maxlength = $formlength;
 		$maxlength += getDolGlobalInt("MAIN_PROFID_MAXLENGTH_PLUS");
@@ -1202,20 +1193,20 @@ class FormCompany extends Form
 	 *  @param	Contact|Client|null	$prospectstatic Prospect object
 	 *  @param  int					$statusprospect	status of prospect
 	 *  @param  int					$idprospect     id of prospect
-	 *  @param  'html'|'js'			$mode      		select whether to activate the HTML part or JS
+	 *  @param  'html'|'htmlnojs'|'js'	$mode      	'html'=Select with its combo, 'htmlnojs'=Select only (for lists, combo is enabled for all selects by mode 'js'), 'js'=JS code to call once after all the selects
 	 *  @return	void
 	 */
 	public function selectProspectStatus($htmlname, $prospectstatic, $statusprospect, $idprospect, $mode = "html")
 	{
 		global $user, $langs;
 
-		if ($mode === "html") {
+		if ($mode === "html" || $mode === "htmlnojs") {
 			$actioncode = empty($prospectstatic->cacheprospectstatus[$statusprospect]) ? '' : $prospectstatic->cacheprospectstatus[$statusprospect]['code'];
 			$actionpicto = empty($prospectstatic->cacheprospectstatus[$statusprospect]['picto']) ? '' : $prospectstatic->cacheprospectstatus[$statusprospect]['picto'];
 
 			//print $prospectstatic->LibProspCommStatut($statusprospect, 2, $prospectstatic->cacheprospectstatus[$statusprospect]['label'], $prospectstatic->cacheprospectstatus[$statusprospect]['picto']);
 			print img_action('', $actioncode, $actionpicto, 'class="inline-block valignmiddle paddingright pictoprospectstatus"');
-			print '<select class="flat selectprospectstatus maxwidth150" id="'. $htmlname.$idprospect .'" data-socid="'.$idprospect.'" name="' . $htmlname .'"';
+			print '<select class="flat selectprospectstatus'.($mode === "htmlnojs" ? ' selectprospectstatusnojs' : '').' maxwidth150" id="'. $htmlname.$idprospect .'" data-socid="'.$idprospect.'" name="' . $htmlname .'"';
 			if (!$user->hasRight('societe', 'creer')) {
 				print ' disabled';
 			}
@@ -1234,8 +1225,12 @@ class FormCompany extends Form
 				print '</option>';
 			}
 			print '</select>';
-			print ajax_combobox($htmlname.$idprospect);
+			if ($mode === "html") {
+				print ajax_combobox($htmlname.$idprospect);
+			}
 		} elseif ($mode === "js") {
+			// Convert into combo, with one script instead of one per select (slow on long lists), the selects output with mode 'htmlnojs'
+			print ajax_combobox('.selectprospectstatusnojs');
 			print '<script>
 				jQuery(document).ready(function() {
 					$(".selectprospectstatus").on("change", function() {

@@ -166,9 +166,9 @@ $listofchoices = array(
 //$reshook = $hookmanager->executeHooks('doActions', $parameters, $object); // Note that $object may have been modified by some hooks
 //if ($reshook < 0) setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
 
+/** @var array<?string,array{id:string,entity:string,date:string,date_due:string,paid:float|int,amount_ht:float|int,amount_ttc:float|int,amount_vat:float|int,amount_localtax1:float|int,amount_localtax2:float|int,amount_revenuestamp:float|int,ref:string,fk:string,item:string,thirdparty_name:string,thirdparty_code:string,country_code:string,vatnum:string,sens:string,currency:string,line?:string,name?:string,files?:mixed}> $filesarray */
 $filesarray = array();
-
-'@phan-var-force array<string,array{id:string,entity:string,date:string,date_due:string,paid:float|int,amount_ht:float|int,amount_ttc:float|int,amount_vat:float|int,amount_localtax1:float|int,amount_localtax2:float|int,amount_revenuestamp:float|int,ref:string,fk:string,item:string,thirdparty_name:string,thirdparty_code:string,country_code:string,vatnum:string,sens:string,currency:string,line?:string,name?:string,files?:mixed}> $filesarray';
+'@phan-var-force array<?string,array{id:string,entity:string,date:string,date_due:string,paid:float|int,amount_ht:float|int,amount_ttc:float|int,amount_vat:float|int,amount_localtax1:float|int,amount_localtax2:float|int,amount_revenuestamp:float|int,ref:string,fk:string,item:string,thirdparty_name:string,thirdparty_code:string,country_code:string,vatnum:string,sens:string,currency:string,line?:string,name?:string,files?:mixed}> $filesarray';
 
 $result = false;
 if ($action == 'searchfiles' || $action == 'dl') {	// Test on permission not required here. Test is done per object type later.
@@ -520,6 +520,46 @@ if ($result && $action == "dl" && !$error) {	// Test on permission not required 
 	} else {
 		dol_mkdir($dirfortmpfile);
 
+		// Tags of the exported documents, read with one query per document type for the whole
+		// batch: a month of activity holds hundreds of documents and one query per document
+		// would make the export crawl. Only customer and supplier invoices can carry tags,
+		// the other items of the export (various payments, expense reports, salaries,
+		// donations, social contributions, loan payments) have no category type in Dolibarr
+		// and keep an empty column.
+		$tagsofdocuments = array();
+		foreach (array('Invoice' => 'invoice', 'SupplierInvoice' => 'supplier_invoice') as $itemfortags => $tablefortags) {
+			$idsfortags = array();
+			foreach ($filesarray as $filefortags) {
+				if ($filefortags['item'] == $itemfortags) {
+					$idsfortags[] = (int) $filefortags['id'];
+				}
+			}
+			if (empty($idsfortags)) {
+				continue;
+			}
+
+			$sqltags = "SELECT ct.fk_".$db->sanitize($tablefortags)." as fk_object, c.label";
+			$sqltags .= " FROM ".MAIN_DB_PREFIX."categorie_".$db->sanitize($tablefortags)." as ct, ".MAIN_DB_PREFIX."categorie as c";
+			$sqltags .= " WHERE ct.fk_categorie = c.rowid";
+			$sqltags .= " AND ct.fk_".$db->sanitize($tablefortags)." IN (".$db->sanitize(implode(',', $idsfortags)).")";
+			$sqltags .= " AND c.entity IN (".getEntity('category').")";
+			$sqltags .= " ORDER BY c.label";
+
+			$resqltags = $db->query($sqltags);
+			if ($resqltags) {
+				while ($objtags = $db->fetch_object($resqltags)) {
+					$keyfortags = $itemfortags.'_'.$objtags->fk_object;
+					if (empty($tagsofdocuments[$keyfortags])) {
+						$tagsofdocuments[$keyfortags] = array();
+					}
+					$tagsofdocuments[$keyfortags][] = $objtags->label;
+				}
+				$db->free($resqltags);
+			} else {
+				dol_print_error($db);
+			}
+		}
+
 		$log = $langs->transnoentitiesnoconv("Type");
 		if (isModEnabled('multicompany') && isset($mc) && is_object($mc)) {
 			$log .= ','.$langs->transnoentitiesnoconv("Entity");
@@ -540,7 +580,8 @@ if ($result && $action == "dl" && !$error) {	// Test on permission not required 
 		$log .= ','.$langs->transnoentitiesnoconv("Code");
 		$log .= ','.$langs->transnoentitiesnoconv("Country");
 		$log .= ','.$langs->transnoentitiesnoconv("VATIntra");
-		$log .= ','.$langs->transnoentitiesnoconv("Sens")."\n";
+		$log .= ','.$langs->transnoentitiesnoconv("Sens");
+		$log .= ','.$langs->transnoentitiesnoconv("Categories")."\n";
 		$zipname = $dirfortmpfile.'/'.dol_print_date($date_start, 'dayrfc', 'tzuserrel')."-".dol_print_date($date_stop, 'dayrfc', 'tzuserrel');
 		if (!empty($projectid)) {
 			$project = new Project($db);
@@ -586,6 +627,8 @@ if ($result && $action == "dl" && !$error) {	// Test on permission not required 
 				$log .= ',"'.$file['country_code'].'"';
 				$log .= ',"'.$file['vatnum'].'"';
 				$log .= ',"'.$file['sens'].'"';
+				$keyfortags = $file['item'].'_'.$file['id'];
+				$log .= ',"'.(empty($tagsofdocuments[$keyfortags]) ? '' : implode(',', $tagsofdocuments[$keyfortags])).'"';
 				$log .= "\n";
 			}
 			$zip->addFromString('transactions.csv', $log);
@@ -765,17 +808,16 @@ if (!empty($date_start) && !empty($date_stop)) {
 	print '<table class="noborder centpercent">';
 	print '<tr class="liste_titre">';
 	print_liste_field_titre($arrayfields['type']['label'], $_SERVER["PHP_SELF"], "item", "", $param, '', $sortfield, $sortorder, 'nowrap ');
-	print_liste_field_titre($arrayfields['date']['label'], $_SERVER["PHP_SELF"], "date", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
-	print_liste_field_titre($arrayfields['date_due']['label'], $_SERVER["PHP_SELF"], "date_due", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
 	print_liste_field_titre($arrayfields['ref']['label'], $_SERVER["PHP_SELF"], "", "", $param, '', $sortfield, $sortorder, 'nowraponall ');
 	print '<th>'.$langs->trans("Document").'</th>';
+	print_liste_field_titre($arrayfields['date']['label'], $_SERVER["PHP_SELF"], "date", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
+	print_liste_field_titre($arrayfields['date_due']['label'], $_SERVER["PHP_SELF"], "date_due", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
 	print '<th>'.$langs->trans("Paid").'</th>';
 	print '<th class="right">'.$langs->trans("TotalHT").(isModEnabled('multicurrency') ? ' ('.$langs->getCurrencySymbol($conf->currency).')' : '').'</th>';
 	print '<th class="right">'.$langs->trans("TotalTTC").(isModEnabled('multicurrency') ? ' ('.$langs->getCurrencySymbol($conf->currency).')' : '').'</th>';
 	print '<th class="right">'.$langs->trans("TotalVAT").(isModEnabled('multicurrency') ? ' ('.$langs->getCurrencySymbol($conf->currency).')' : '').'</th>';
 
 	print '<th>'.$langs->trans("ThirdParty").'</th>';
-	print '<th class="center">'.$langs->trans("Code").'</th>';
 	print '<th class="center">'.$langs->trans("Country").'</th>';
 	print '<th class="center">'.$langs->trans("VATIntra").'</th>';
 	if (isModEnabled('multicurrency')) {
@@ -784,7 +826,7 @@ if (!empty($date_start) && !empty($date_stop)) {
 	print '</tr>';
 
 	if (empty($TData)) {
-		print '<tr class="oddeven"><td colspan="13"><span class="opacitymedium">'.$langs->trans("NoRecordFound").'</span></td>';
+		print '<tr class="oddeven"><td colspan="12"><span class="opacitymedium">'.$langs->trans("NoRecordFound").'</span></td>';
 		if (isModEnabled('multicurrency')) {
 			print '<td></td>';
 		}
@@ -808,16 +850,6 @@ if (!empty($date_start) && !empty($date_stop)) {
 
 			// Type
 			print '<td class="tdoverflowmax150" title="'.dol_escape_htmltag($langs->trans($data['item'])).'">'.$langs->trans($data['item']).'</td>';
-
-			// Date
-			print '<td class="center">';
-			print dol_print_date($data['date'], 'day');
-			print "</td>\n";
-
-			// Date due
-			print '<td class="center">';
-			print dol_print_date($data['date_due'], 'day');
-			print "</td>\n";
 
 			// Ref
 			print '<td class="nowraponall tdoverflowmax150">';
@@ -877,19 +909,22 @@ if (!empty($date_start) && !empty($date_stop)) {
 			print '<td class="tdoverflowmax150">';
 			if (!empty($data['files'])) {
 				foreach ($data['files'] as $id => $filecursor) {
-					$tmppreview = $formfile->showPreview($filecursor, $filecursor['modulepart'], $filecursor['subdir'].'/'.$filecursor['name'], 0);
-					if ($tmppreview) {
-						print $tmppreview;
-					}
 					$filename = ($filecursor['name'] ? $filecursor['name'] : $filecursor['ref']);
-					print '<a href='.DOL_URL_ROOT.'/'.$filecursor['link'].' target="_blank" rel="noopener noreferrer" title="'.dol_escape_htmltag($filename).'">';
-					if (empty($tmppreview)) {
-						print img_picto('', 'generic', '', 0, 0, 0, '', 'pictonopreview pictofixedwidth paddingright');
-					}
-					print $filename;
-					print '</a><br>';
+					print '<a href='.DOL_URL_ROOT.'/'.$filecursor['link'].' target="_blank" rel="noopener noreferrer" title="'.dolPrintHTMLForAttribute($filename).'">';
+					print img_mime($filecursor['subdir'].'/'.$filecursor['name'], $filename, 'pictofixedwidth');
+					print '</a>';
 				}
 			}
+			print "</td>\n";
+
+			// Date
+			print '<td class="center">';
+			print dol_print_date($data['date'], 'day');
+			print "</td>\n";
+
+			// Date due
+			print '<td class="center">';
+			print dol_print_date($data['date_due'], 'day');
 			print "</td>\n";
 
 			// Paid
@@ -914,9 +949,11 @@ if (!empty($date_start) && !empty($date_stop)) {
 			// Total VAT
 			print '<td class="right"><span class="amount">'.price(price2num($data['sens'] ? $data['amount_vat'] : -$data['amount_vat'], 'MT'))."</span></td>\n";
 
-			print '<td class="tdoverflowmax150" title="'.dol_escape_htmltag($data['thirdparty_name']).'">'.dol_escape_htmltag($data['thirdparty_name'])."</td>\n";
-
-			print '<td class="center">'.$data['thirdparty_code']."</td>\n";
+			print '<td class="tdlineheightsmall tdoverflowmax150" title="'.dol_escape_htmltag($data['thirdparty_name']).'">'.dol_escape_htmltag($data['thirdparty_name']);
+			if (!empty($data['thirdparty_code'])) {
+				print '<br><span class="opacitymedium small">'.dol_escape_htmltag($data['thirdparty_code']).'</span>';
+			}
+			print "</td>\n";
 
 			print '<td class="center">'.$data['country_code']."</td>\n";
 
@@ -946,7 +983,7 @@ if (!empty($date_start) && !empty($date_stop)) {
 		print '<td class="right">'.price(price2num($totalET_credit, 'MT')).'</td>';
 		print '<td class="right">'.price(price2num($totalIT_credit, 'MT')).'</td>';
 		print '<td class="right">'.price(price2num($totalVAT_credit, 'MT')).'</td>';
-		print '<td colspan="4"></td>';
+		print '<td colspan="3"></td>';
 		if (isModEnabled('multicurrency')) {
 			print '<td></td>';
 		}
@@ -957,7 +994,7 @@ if (!empty($date_start) && !empty($date_stop)) {
 		print '<td class="right">'.price(price2num($totalET_debit, 'MT')).'</td>';
 		print '<td class="right">'.price(price2num($totalIT_debit, 'MT')).'</td>';
 		print '<td class="right">'.price(price2num($totalVAT_debit, 'MT')).'</td>';
-		print '<td colspan="4"></td>';
+		print '<td colspan="3"></td>';
 		if (isModEnabled('multicurrency')) {
 			print '<td></td>';
 		}
@@ -968,7 +1005,7 @@ if (!empty($date_start) && !empty($date_stop)) {
 		print '<td class="right">'.price(price2num($totalET_credit + $totalET_debit, 'MT')).'</td>';
 		print '<td class="right">'.price(price2num($totalIT_credit + $totalIT_debit, 'MT')).'</td>';
 		print '<td class="right">'.price(price2num($totalVAT_credit + $totalVAT_debit, 'MT')).'</td>';
-		print '<td colspan="4"></td>';
+		print '<td colspan="3"></td>';
 		if (isModEnabled('multicurrency')) {
 			print '<td></td>';
 		}

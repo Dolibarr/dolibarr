@@ -781,7 +781,9 @@ class dolReceiptPrinter extends Printer
 
 		$p = xml_parser_create();
 		xml_parse_into_struct($p, $this->template, $vals, $index);
-		xml_parser_free($p);
+		if (PHP_VERSION_ID < 80000) {
+			xml_parser_free($p);	// No effect since PHP 8.0, deprecated since PHP 8.5 @phan-suppress-current-line PhanDeprecatedFunctionInternal
+		}
 
 		//print '<pre>'.print_r($index, true).'</pre>';
 		//print '<pre>'.print_r($vals, true).'</pre>';
@@ -979,7 +981,9 @@ class dolReceiptPrinter extends Printer
 						break;
 					case 'DOL_PRINT_ORDER_LINES':
 						foreach ($object->lines as $line) {
-							if ($line->special_code == $this->orderprinter) {
+							/** @var FactureLigne $line */
+							'@phan-var-force FactureLigne $line';
+							if ($line->pos_printer_id == -$this->orderprinter) {
 								$spacestoadd = $nbcharactbyline - strlen($line->ref) - strlen((string) $line->qty) - 10 - 1;
 								$spaces = str_repeat(' ', $spacestoadd > 0 ? $spacestoadd : 0);
 								$this->printer->text($line->ref.$spaces.$line->qty.' '.str_pad(price($line->total_ttc), 10, ' ', STR_PAD_LEFT)."\n");

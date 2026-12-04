@@ -57,7 +57,7 @@ class Donations extends DolibarrApi
 	 *
 	 * Return an array with donation information
 	 *
-	 * @param   int         $id         ID of order
+	 * @param   int         $id         ID of donation (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @throws	RestException
@@ -68,8 +68,12 @@ class Donations extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->don->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->don->initAsSpecimen();
+		} else {
+			$result = $this->don->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'Donation not found');
 		}
 
@@ -84,9 +88,72 @@ class Donations extends DolibarrApi
 	}
 
 	/**
+	 * Get list of payments of a given donation.
+	 *
+	 * @param int $id Donation ID
+	 * @return array<int,array{rowid:int,datep:int|string,amount:float,fk_bank:int,num_payment:?string}> List of donation payments
+	 *
+	 * @url GET {id}/payments
+	 *
+	 * @throws RestException 400 Donation ID is mandatory
+	 * @throws RestException 403 Access denied
+	 * @throws RestException 404 Donation not found
+	 * @throws RestException 503 Error when retrieving donation payments
+	 */
+	public function getPayments($id)
+	{
+		if (!DolibarrApiAccess::$user->hasRight('don', 'lire')) {
+			throw new RestException(403);
+		}
+		if (empty($id)) {
+			throw new RestException(400, 'Donation ID is mandatory');
+		}
+
+		$result = $this->don->fetch($id);
+		if ($result < 0) {
+			throw new RestException(503, 'Error when retrieving donation: '.$this->don->error);
+		}
+		if (empty($this->don->id)) {
+			throw new RestException(404, 'Donation not found');
+		}
+
+		if (!DolibarrApi::_checkAccessToResource('don', $this->don->id)) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
+		$sql = "SELECT pd.rowid, pd.datep, pd.amount, pd.fk_bank, pd.num_payment";
+		$sql .= " FROM ".MAIN_DB_PREFIX."payment_donation AS pd";
+		$sql .= " INNER JOIN ".MAIN_DB_PREFIX."don AS d ON d.rowid = pd.fk_donation";
+		$sql .= " WHERE pd.fk_donation = ".((int) $id);
+		$sql .= " AND d.entity IN (".getEntity('donation').")";
+		$sql .= " ORDER BY pd.datep ASC, pd.rowid ASC";
+
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			throw new RestException(503, 'Error when retrieving donation payments: '.$this->db->lasterror());
+		}
+
+		$payments = array();
+		while ($obj = $this->db->fetch_object($resql)) {
+			$payments[] = array(
+				'rowid' => (int) $obj->rowid,
+				'datep' => $this->db->jdate($obj->datep),
+				'amount' => (float) $obj->amount,
+				'fk_bank' => (int) $obj->fk_bank,
+				'num_payment' => $obj->num_payment
+			);
+		}
+		$this->db->free($resql);
+
+		return $payments;
+	}
+
+	/**
 	 * List donations
 	 *
 	 * Get a list of donations
+	 *
+	 * @since 25.0.0 Parameter count
 	 *
 	 * @param string    $sortfield          Sort field
 	 * @param string    $sortorder          Sort order
@@ -96,13 +163,14 @@ class Donations extends DolibarrApi
 	 * @param string    $sqlfilters         Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
 	 * @param string    $properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool             $pagination_data     If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
+	 * @param int			$count					Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array                       Array of order objects
-	 * @phan-return Don[]|array{data:Don[],pagination:array{total:int,page:int,page_count:int,limit:int}}
-	 * @phpstan-return Don[]|array{data:Don[],pagination:array{total:int,page:int,page_count:int,limit:int}}
+	 * @phan-return Don[]|array{data:Don[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
+	 * @phpstan-return Don[]|array{data:Don[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
 	 *
 	 * @throws RestException
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $thirdparty_ids = '', $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $thirdparty_ids = '', $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		if (!DolibarrApiAccess::$user->hasRight('don', 'lire')) {
 			throw new RestException(403);
@@ -149,6 +217,11 @@ class Donations extends DolibarrApi
 		//this query will return total orders with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
 
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
+
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
 			if ($page < 0) {
@@ -192,7 +265,7 @@ class Donations extends DolibarrApi
 			$obj_ret['pagination'] = [
 				'total' => (int) $total,
 				'page' => $page, //count starts from 0
-				'page_count' => ceil((int) $total / $limit),
+				'page_count' => ($limit > 0 ? (int) ceil((int) $total / $limit) : 1),
 				'limit' => $limit
 			];
 		}
@@ -257,7 +330,7 @@ class Donations extends DolibarrApi
 		}
 
 		$result = $this->don->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Donation not found');
 		}
 
@@ -287,7 +360,7 @@ class Donations extends DolibarrApi
 		if ($this->don->update(DolibarrApiAccess::$user) > 0) {
 			return $this->get($id);
 		} else {
-			throw new RestException(500, $this->don->error);
+			throw new RestException(500, $this->don->errorsToString());
 		}
 	}
 
@@ -306,7 +379,7 @@ class Donations extends DolibarrApi
 		}
 
 		$result = $this->don->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Donation not found');
 		}
 
@@ -315,7 +388,7 @@ class Donations extends DolibarrApi
 		}
 
 		if (!$this->don->delete(DolibarrApiAccess::$user)) {
-			throw new RestException(500, 'Error when delete donation : '.$this->don->error);
+			throw new RestException(500, 'Error when delete donation : '.$this->don->errorsToString());
 		}
 
 		return array(
@@ -355,7 +428,7 @@ class Donations extends DolibarrApi
 		}
 
 		$result = $this->don->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Donation not found');
 		}
 
@@ -369,10 +442,10 @@ class Donations extends DolibarrApi
 			throw new RestException(304, 'Error nothing done. May be object is already validated');
 		}
 		if ($result < 0) {
-			throw new RestException(500, 'Error when validating Order: '.$this->don->error);
+			throw new RestException(500, 'Error when validating Order: '.$this->don->errorsToString());
 		}
 		$result = $this->don->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Order not found');
 		}
 

@@ -89,7 +89,7 @@ function isValidSiret($siret, $lengthonly = 0)
 
 	if ($lengthonly || isValidLuhn($siret)) {
 		return true;
-	} elseif ((substr($siret, 0, 9) == "356000000") && (array_sum(str_split($siret)) % 5 == 0)) {
+	} elseif ((substr($siret, 0, 9) == "356000000") && (((int) array_sum(str_split($siret))) % 5 == 0)) {
 		/**
 		 *  Specific case of "La Poste" businesses (SIRET such as "356 000 000 XXXXX"),
 		 *  for which the rule becomes: the sum of the 14 digits must be a multiple of 5.
@@ -271,7 +271,7 @@ function isProfIdWithoutSpace($idprof, $country_code)
 		'FR' => array(1, 2),
 		'ES' => array(1),
 		'PT' => array(1),
-		'DZ' => array(1),
+		'DZ' => array(3),
 		'BE' => array(1),
 	);
 
@@ -344,7 +344,7 @@ function isValidProfIds($idprof, $thirdparty, $lenghtonly = 0)
 	}
 
 	// Verify NIF if country is DZ
-	if ($idprof == 1 && $thirdparty->country_code == 'DZ' && !isValidTinForDZ($thirdparty->idprof1)) {
+	if ($idprof == 3 && $thirdparty->country_code == 'DZ' && !isValidTinForDZ($thirdparty->idprof3)) {
 		return -1;
 	}
 

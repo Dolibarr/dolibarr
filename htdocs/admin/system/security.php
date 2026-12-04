@@ -43,6 +43,7 @@ require '../../main.inc.php';
  * @var string		$dolibarr_main_db_encrypted_pass
  * @var string		$dolibarr_website_allow_custom_php
  * @var string		$dolibarr_nocsrfcheck
+ * @var string		$dolibarr_main_disable_totp
  * @var string|string[]		$dolibarr_main_stream_to_disable
  */
 require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
@@ -55,7 +56,7 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/security2.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/events.class.php';
 
 // Load translation files required by the page
-$langs->loadLangs(array("install", "other", "admin", "errors", "website"));
+$langs->loadLangs(array("install", "other", "admin", "website"));
 
 if (!$user->admin) {
 	accessforbidden();
@@ -136,6 +137,7 @@ print (ini_get('session.cookie_samesite') ? img_picto('', 'tick', 'class="pictof
 if (!ini_get('session.cookie_samesite') || ini_get('session.cookie_samesite') == 'Lax') {
 	print ' &nbsp; <span class="opacitymedium">('.$langs->trans("RecommendedValueIs", 'Lax').")</span>";
 } elseif (ini_get('session.cookie_samesite') == 'Strict') {
+	$langs->load('errors');
 	print ' &nbsp; '.img_warning().' <span class="opacitymedium">'.$langs->trans("WarningPaypalPaymentNotCompatibleWithStrict")."</span>";
 }
 print "<br>\n";
@@ -348,6 +350,7 @@ if ($test) {
 		print img_picto('', 'tick').' '.$langs->trans("InstallAndUpgradeLockedBy", $installlock);
 	}
 } else {
+	$langs->load('errors');
 	print img_warning().' '.$langs->trans("WarningLockFileDoesNotExists", DOL_DATA_ROOT);
 }
 
@@ -358,6 +361,7 @@ print '<br>';
 if (file_exists($installlock)) {	// If install not locked, no need to show this.
 	if (file_exists($upgradeunlock)) {
 		print '<strong>'.$langs->trans("DolibarrUpgrade").'</strong>: ';
+		$langs->load('errors');
 		print img_warning().' '.$langs->trans("WarningUpgradeHasBeenUnlocked", $upgradeunlock);
 		print '<br>';
 		print '<br>';
@@ -396,6 +400,12 @@ if (!empty($dolibarr_nocsrfcheck)) {
 	print '<br>';
 }
 
+if (!empty($dolibarr_main_disable_totp)) {
+	print '<strong>$dolibarr_main_disable_totp</strong>: '.dolPrintLabel($dolibarr_main_disable_totp);
+	print ' &nbsp; &nbsp;'.img_picto('', 'error').' '.$langs->trans("IfYouAreOnAProductionSetThis", 0);
+	print '<br>';
+}
+
 print '<strong>$dolibarr_main_restrict_ip</strong>: ';
 if (empty($dolibarr_main_restrict_ip)) {
 	print $langs->trans("None");
@@ -427,7 +437,7 @@ print '<br>';
 
 
 print '<strong>$dolibarr_website_allow_custom_php</strong>: ';
-if (!empty($dolibarr_website_allow_custom_php) && $dolibarr_website_allow_custom_php == 2) {
+if (!empty($dolibarr_website_allow_custom_php) && $dolibarr_website_allow_custom_php >= 2) {
 	print img_picto('', 'warning').' ';
 }
 if (empty($dolibarr_website_allow_custom_php)) {
@@ -682,7 +692,7 @@ print '<br>';
 print '<strong>MAIN_SECURITY_FORCESTS</strong> = '.getDolGlobalString('MAIN_SECURITY_FORCESTS', '<span class="opacitymedium">'.$langs->trans("Undefined").'</span>').' &nbsp; <span class="opacitymedium">('.$langs->trans("Recommended").": max-age=31536000; includeSubDomains)</span><br>";
 print '<br>';
 
-print '<strong>MAIN_SECURITY_FORCEPP</strong> = '.getDolGlobalString('MAIN_SECURITY_FORCEPP', '<span class="opacitymedium">'.$langs->trans("Undefined").'</span>').' &nbsp; <span class="opacitymedium">('.$langs->trans("Recommended").": camera=*, microphone=(), geolocation=*)</span><br>";
+print '<strong>MAIN_SECURITY_FORCEPP</strong> = '.getDolGlobalString('MAIN_SECURITY_FORCEPP', '<span class="opacitymedium">'.$langs->trans("Undefined").'</span>').' &nbsp; <span class="opacitymedium">('.$langs->trans("Recommended").": camera=*, microphone=(self), geolocation=*)</span><br>";
 print '<br>';
 
 if (getDolGlobalString('MAIN_SECURITY_FORCECSPRO')) {
@@ -820,7 +830,7 @@ print '<br>';
 print '<strong>MAIN_SECURITY_ANTI_SSRF_SERVER_IP</strong> = '.getDolGlobalString('MAIN_SECURITY_ANTI_SSRF_SERVER_IP', '<span class="opacitymedium">'.$langs->trans("Undefined").'</span> &nbsp; <span class="opacitymedium">('.$langs->trans("Recommended").': List of static IPs of server separated with coma - '.$langs->trans("Note").': common loopback ip like 127.*.*.*, [::1] are already added)</span>')."<br>";
 print '<br>';
 
-print '<strong>MAIN_SECURITY_CSRF_WITH_TOKEN</strong> = '.getDolGlobalString('MAIN_SECURITY_CSRF_WITH_TOKEN', '<span class="opacitymedium">'.$langs->trans("Undefined").'</span>').' &nbsp; <span class="opacitymedium">('.$langs->trans("Recommended").': '.$langs->trans("Undefined").' '.$langs->trans("or").' 2)</span>'."<br>";
+print '<strong>MAIN_SECURITY_CSRF_WITH_TOKEN</strong> = '.getDolGlobalString('MAIN_SECURITY_CSRF_WITH_TOKEN', '<span class="opacitymedium">'.$langs->trans("Undefined").'</span>').' &nbsp; <span class="opacitymedium">('.$langs->trans("Recommended").': '.$langs->trans("Undefined").' '.$langs->trans("or").' 3)</span>'."<br>";
 
 print '</div>';
 
@@ -875,23 +885,29 @@ if ($action == 'doldecrypt' && $user->admin && $exampletodecrypt) {
 	usleep(200);
 	$decryptedstring = $exampletodecrypt;
 	if (preg_match('/^dolobfuscationv1/', $exampletodecrypt)) {
+		// The remote obfuscation key is used only by the module BlockedLogCert (the module BlockedLog uses only dolcrypt)
 		// Clear cache
-		unset($_SESSION['obfuscationkey_'.((int) $conf->entity)]);
-		unset($conf->cache['obfuscationkey_'.((int) $conf->entity)]);
+		unset($_SESSION['obfuscationkeycert_'.((int) $conf->entity)]);
+		unset($conf->cache['obfuscationkeycert_'.((int) $conf->entity)]);
 		// Reload obfuscationkey
-		require_once DOL_DOCUMENT_ROOT.'/blockedlog/class/blockedlog.class.php';
-		$b = new BlockedLog($db);
-		$obfuscationkey = $b->getObfuscationKey();
+		require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlogcert.class.php';
+		$b = new BlockedLogCert($db);
+		$obfuscationkey = '';
+		try {
+			$obfuscationkey = $b->getObfuscationKey();	// On network trouble, an Exception is thrown
+		} catch (Exception $e) {
+			print '<br><span class="error">'.dolPrintHTML($e->getMessage()).'</span>';
+		}
 
-		include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
-		$registrationnumber = getHashUniqueIdOfRegistration();
+		include_once DOL_DOCUMENT_ROOT.'/blockedlogcert/lib/blockedlog.lib.php';
+		$registrationnumber = getHashUniqueIdOfRegistrationCert();
 		print '<!-- registrationnumber '.$registrationnumber.' -->'."\n";
 		print '<!-- mysoc->idprof1 = '.$mysoc->idprof1.' -->'."\n";
-		print '<!-- session '.$_SESSION['obfuscationkey_'.((int) $conf->entity)].' -->'."\n";
-		print '<!-- conf->cache = '. (string) $conf->cache['obfuscationkey_'.((int) $conf->entity)].' -->'."\n";
+		print '<!-- session '.($_SESSION['obfuscationkeycert_'.((int) $conf->entity)] ?? '').' -->'."\n";
+		print '<!-- conf->cache = '. (string) ($conf->cache['obfuscationkeycert_'.((int) $conf->entity)] ?? '').' -->'."\n";
 		print '<!-- obfuscationkey => '.$obfuscationkey.' -->'."\n";	// For debug only
 
-		$decryptedstring = dolDecrypt($exampletodecrypt, $obfuscationkey);
+		$decryptedstring = dolDecryptCert($exampletodecrypt, $obfuscationkey);
 	} elseif (preg_match('/^dolcrypt/', $exampletodecrypt)) {
 		$decryptedstring = dolDecrypt($exampletodecrypt);
 	}

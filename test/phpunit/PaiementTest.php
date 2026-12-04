@@ -28,8 +28,8 @@
 
 //define('TEST_DB_FORCE_TYPE','mysql');	// This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-global $conf, $user, $langs, $db;
-require_once dirname(__FILE__) . '/../../htdocs/master.inc.php';
+global $conf, $user, $langs, $db, $mysoc;
+require_once dirname(__FILE__) . '/CommonClassTest.class.php';
 /**
  * @var DoliDB $db
  * @var Conf $conf
@@ -39,7 +39,6 @@ require_once dirname(__FILE__) . '/../../htdocs/master.inc.php';
 require_once dirname(__FILE__) . '/../../htdocs/compta/paiement/class/paiement.class.php';
 require_once dirname(__FILE__) . '/../../htdocs/compta/facture/class/facture.class.php';
 require_once dirname(__FILE__) . '/../../htdocs/compta/bank/class/account.class.php';
-require_once dirname(__FILE__) . '/CommonClassTest.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -295,6 +294,44 @@ class PaiementTest extends CommonClassTest
 		$invoice->fetch($data['invoiceid']);
 		$sum = (float) price2num($invoice->getSommePaiement(), 'MT');
 		$this->assertEquals(0, $sum, 'Invoice still reports a paid amount after payment deletion');
+	}
+
+	/**
+	 * Without id, ref or bank line, fetch() must find nothing, not the first payment of the entity.
+	 *
+	 * @return	void
+	 */
+	public function testPaiementFetchWithoutIdentifier()
+	{
+		global $conf, $user, $langs, $db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		// A payment must exist, otherwise there is no first row to load by mistake
+		$sql = "INSERT INTO ".MAIN_DB_PREFIX."paiement (ref, entity, datec, datep, amount, fk_paiement, fk_bank, note)";
+		$sql .= " VALUES ('PHPUNIT-FETCH0', ".((int) $conf->entity).", '".$db->idate(dol_now())."', '".$db->idate(dol_now())."', 1,";
+		$sql .= " ".((int) dol_getIdFromCode($db, 'VIR', 'c_paiement', 'code', 'id', 1)).", 987654, 'PHPUnit fetch without identifier')";
+		$this->assertNotFalse($db->query($sql), $db->lasterror());
+		$rowid = (int) $db->last_insert_id(MAIN_DB_PREFIX.'paiement');
+		$this->assertGreaterThan(0, $rowid);
+
+		$payment = new Paiement($db);
+		$this->assertSame(0, $payment->fetch(0), 'fetch(0) must not load a payment');
+		$this->assertSame(0, $payment->fetch(-1), 'fetch(-1) must not load a payment');
+
+		// The lookups by id, by ref and by bank line must still work
+		$this->assertGreaterThan(0, $payment->fetch($rowid));
+		$this->assertEquals($rowid, $payment->id);
+		$payment = new Paiement($db);
+		$this->assertGreaterThan(0, $payment->fetch(0, 'PHPUNIT-FETCH0'));
+		$this->assertEquals($rowid, $payment->id);
+		$payment = new Paiement($db);
+		$this->assertGreaterThan(0, $payment->fetch(0, '', 987654));
+		$this->assertEquals($rowid, $payment->id);
+
+		$this->assertNotFalse($db->query("DELETE FROM ".MAIN_DB_PREFIX."paiement WHERE rowid = ".((int) $rowid)), $db->lasterror());
 	}
 
 	/**

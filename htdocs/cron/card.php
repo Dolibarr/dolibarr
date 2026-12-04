@@ -96,6 +96,7 @@ if (!empty($cancel)) {
 
 // Delete jobs
 if ($action == 'confirm_delete' && $confirm == "yes" && $permissiontodelete) {
+	$object->oldcopy = dol_clone($object, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty
 	$result = $object->delete($user);
 
 	if ($result < 0) {
@@ -810,7 +811,7 @@ if (($action == "create") || ($action == "edit")) {
 
 
 	print "\n\n".'<div class="tabsAction">'."\n";
-	print '<a class="butAction" href="'.$_SERVER['PHP_SELF'].'?action=edit&token='.newToken().'&id='.$object->id.'">'.$langs->trans("Edit").'</a>';
+	print dolGetButtonAction($langs->trans("Edit"), '', 'edit', $_SERVER['PHP_SELF'].'?action=edit&token='.newToken().'&id='.$object->id);
 
 	if (!$permissiontoexecute) {
 		print '<a class="butActionRefused classfortooltip" href="#" title="'.dol_escape_htmltag($langs->transnoentitiesnoconv("NotEnoughPermissions")).'">'.$langs->trans("CronExecute").'</a>';
@@ -821,7 +822,7 @@ if (($action == "create") || ($action == "edit")) {
 	}
 
 
-	print '<a class="butAction butActionClone" href="'.$_SERVER['PHP_SELF'].'?action=clone&token='.newToken().'&id='.$object->id.'">'.$langs->trans("ToClone").'</a>';
+	print dolGetButtonAction($langs->trans("ToClone"), $langs->trans("ToClone"), 'clone', $_SERVER['PHP_SELF'].'?action=clone&token='.newToken().'&id='.$object->id, '', $permissiontoadd, array('attr' => array('class' => 'reposition')));
 
 	if (empty($object->status)) {
 		print '<a class="butAction" href="'.$_SERVER['PHP_SELF'].'?action=activate&token='.newToken().'&id='.$object->id.'">'.$langs->trans("CronStatusActiveBtn").'</a>';
@@ -831,9 +832,9 @@ if (($action == "create") || ($action == "edit")) {
 
 
 	if (!$permissiontodelete) {
-		print '<a class="butActionDeleteRefused" href="#" title="'.dol_escape_htmltag($langs->transnoentitiesnoconv("NotEnoughPermissions")).'">'.$langs->trans("Delete").'</a>';
+		print dolGetButtonAction('', $langs->trans("Delete"), 'delete', '', '', 0);
 	} else {
-		print '<a class="butActionDelete" href="'.$_SERVER['PHP_SELF'].'?action=delete&token='.newToken().'&id='.$object->id.'">'.$langs->trans("Delete").'</a>';
+		print dolGetButtonAction($langs->trans("Delete"), $langs->trans("Delete"), 'delete', $_SERVER['PHP_SELF'].'?action=delete&token='.newToken().'&id='.$object->id, '', true, array('attr' => array('class' => 'reposition')))."\n";
 	}
 	print '</div>';
 

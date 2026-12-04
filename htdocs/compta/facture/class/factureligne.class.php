@@ -22,6 +22,7 @@
  * Copyright (C) 2023		Nick Fragoulis
  * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2024-2025  Frédéric France             <frederic.france@free.fr>
+ * Copyright (C) 2026		Lionel Vessiller		<lvessiller@open-dsi.fr>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -127,7 +128,7 @@ class FactureLigne extends CommonInvoiceLine
 	public $tva_npr;
 
 	/**
-	 * @var float
+	 * @var float		Percent of discount
 	 */
 	public $remise_percent;
 
@@ -139,6 +140,10 @@ class FactureLigne extends CommonInvoiceLine
 	 * @var int		To store the warehouse where to consume stock when using a POS module
 	 */
 	public $fk_warehouse;
+	/**
+	 * @var int|null	To store the order printer of line when using a POS module (-N=to print on printer N, N=printed on printer N)
+	 */
+	public $pos_printer_id;
 
 
 	/**
@@ -223,11 +228,11 @@ class FactureLigne extends CommonInvoiceLine
 		}
 
 		$sql = 'SELECT fd.rowid, fd.fk_facture, fd.fk_parent_line, fd.fk_product, fd.product_type, fd.label as custom_label, fd.description, fd.price, fd.qty, fd.vat_src_code, fd.tva_tx,';
-		$sql .= ' fd.localtax1_tx, fd. localtax2_tx, fd.remise, fd.remise_percent, fd.fk_remise_except, fd.subprice, fd.ref_ext,';
+		$sql .= ' fd.localtax1_tx, fd. localtax2_tx, fd.remise, fd.remise_percent, fd.fk_remise_except, fd.subprice, fd.subprice_ttc, fd.ref_ext,';
 		$sql .= ' fd.date_start as date_start, fd.date_end as date_end, fd.fk_product_fournisseur_price as fk_fournprice, fd.buy_price_ht as pa_ht,';
 		$sql .= ' fd.info_bits, fd.special_code, fd.total_ht, fd.total_tva, fd.total_ttc, fd.total_localtax1, fd.total_localtax2, fd.rang,';
 		$sql .= ' fd.fk_code_ventilation,';
-		$sql .= ' fd.batch, fd.fk_warehouse,';
+		$sql .= ' fd.batch, fd.fk_warehouse, fd.pos_printer_id,';
 		$sql .= ' fd.fk_unit, fd.fk_user_author, fd.fk_user_modif,';
 		$sql .= ' fd.situation_percent, fd.fk_prev_id, fd.extraparams,';
 		$sql .= ' fd.multicurrency_subprice,';
@@ -280,6 +285,7 @@ class FactureLigne extends CommonInvoiceLine
 			$this->desc					= $objp->description;
 			$this->qty = $objp->qty;
 			$this->subprice = $objp->subprice;
+			$this->subprice_ttc = $objp->subprice_ttc;
 			$this->ref_ext = $objp->ref_ext;
 			$this->vat_src_code = $objp->vat_src_code;
 			$this->tva_tx = $objp->tva_tx;
@@ -302,6 +308,7 @@ class FactureLigne extends CommonInvoiceLine
 			$this->fk_code_ventilation  = $objp->fk_code_ventilation;
 			$this->batch                = $objp->batch;
 			$this->fk_warehouse         = $objp->fk_warehouse;
+			$this->pos_printer_id       = $objp->pos_printer_id;
 			$this->rang					= $objp->rang;
 			$this->fk_fournprice = $objp->fk_fournprice;
 			$marginInfos				= getMarginInfos($objp->subprice, $objp->remise_percent, $objp->tva_tx, $objp->localtax1_tx, $objp->localtax2_tx, $this->fk_fournprice, $objp->pa_ht);
@@ -436,6 +443,9 @@ class FactureLigne extends CommonInvoiceLine
 		if (empty($this->subprice)) {
 			$this->subprice = 0;
 		}
+		if (empty($this->subprice_ttc)) {
+			$this->subprice_ttc = 0;
+		}
 		if (empty($this->ref_ext)) {
 			$this->ref_ext = '';
 		}
@@ -496,7 +506,7 @@ class FactureLigne extends CommonInvoiceLine
 		$sql = 'INSERT INTO '.MAIN_DB_PREFIX.'facturedet';
 		$sql .= ' (fk_facture, fk_parent_line, label, description, qty,';
 		$sql .= ' vat_src_code, tva_tx, localtax1_tx, localtax2_tx, localtax1_type, localtax2_type,';
-		$sql .= ' fk_product, product_type, remise_percent, subprice, ref_ext, fk_remise_except,';
+		$sql .= ' fk_product, product_type, remise_percent, subprice, subprice_ttc, ref_ext, fk_remise_except,';
 		$sql .= ' date_start, date_end, fk_code_ventilation,';
 		$sql .= ' rang, special_code, fk_product_fournisseur_price, buy_price_ht,';
 		$sql .= ' info_bits, total_ht, total_tva, total_ttc, total_localtax1, total_localtax2,';
@@ -504,6 +514,9 @@ class FactureLigne extends CommonInvoiceLine
 		$sql .= ' fk_unit, fk_user_author, fk_user_modif,';
 		$sql .= ' fk_multicurrency, multicurrency_code, multicurrency_subprice, multicurrency_total_ht, multicurrency_total_tva, multicurrency_total_ttc,';
 		$sql .= ' batch, fk_warehouse';
+		if (!empty($this->extraparams)) {
+			$sql .= ', extraparams';
+		}
 		$sql .= ')';
 		$sql .= " VALUES (".((int) $this->fk_facture).",";
 		$sql .= " ".($this->fk_parent_line > 0 ? ((int) $this->fk_parent_line) : "null").",";
@@ -520,6 +533,7 @@ class FactureLigne extends CommonInvoiceLine
 		$sql .= " ".((int) $this->product_type).",";
 		$sql .= " ".price2num($this->remise_percent).",";
 		$sql .= " ".price2num($this->subprice).",";
+		$sql .= " ".price2num($this->subprice_ttc).",";
 		$sql .= " '".$this->db->escape($this->ref_ext)."',";
 		$sql .= ' '.(!empty($this->fk_remise_except) ? ((int) $this->fk_remise_except) : "null").',';
 		$sql .= " ".(!empty($this->date_start) ? "'".$this->db->idate($this->date_start)."'" : "null").",";
@@ -548,6 +562,9 @@ class FactureLigne extends CommonInvoiceLine
 		$sql .= ", ".price2num($this->multicurrency_total_ttc);
 		$sql .= ", '".$this->db->escape($this->batch)."'";
 		$sql .= ", ".((int) $this->fk_warehouse);
+		if (!empty($this->extraparams)) {
+			$sql .= ", '".$this->db->escape(dol_trunc(json_encode($this->extraparams), 250))."'";
+		}
 		$sql .= ')';
 
 		dol_syslog(get_class($this)."::insert", LOG_DEBUG);
@@ -650,6 +667,9 @@ class FactureLigne extends CommonInvoiceLine
 		if (empty($this->ref_ext)) {
 			$this->ref_ext = '';
 		}
+		if (empty($this->subprice_ttc)) {
+			$this->subprice_ttc = 0;
+		}
 		if (empty($this->tva_tx)) {
 			$this->tva_tx = 0;
 		}
@@ -730,6 +750,7 @@ class FactureLigne extends CommonInvoiceLine
 		$sql .= ", ref_ext='".$this->db->escape($this->ref_ext)."'";
 		$sql .= ", label=".(!empty($this->label) ? "'".$this->db->escape($this->label)."'" : "null");
 		$sql .= ", subprice=".price2num($this->subprice);
+		$sql .= ", subprice_ttc=".price2num($this->subprice_ttc);
 		$sql .= ", remise_percent=".price2num($this->remise_percent);
 		if ($this->fk_remise_except) {
 			$sql .= ", fk_remise_except = ".((int) $this->fk_remise_except);
@@ -995,12 +1016,13 @@ class FactureLigne extends CommonInvoiceLine
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
 	/**
-	 * Returns cumulated situation_percent of all the previous lines. Used when INVOICE_USE_SITUATION = 2.
+	 * Returns cumulated situation_percent of all the previous lines excluding itself.
+	 * Used for all standard cases (so when INVOICE_USE_SITUATION != 1).
 	 * Warning: If invoice is a replacement invoice, this->fk_prev_id is id of the replaced line.
 	 *
-	 * @param  int     $invoiceid      Invoice id
+	 * @param  int     $invoiceid      			Invoice id
 	 * @param  bool    $include_credit_note		Include credit note or not
-	 * @return float                   >= 0
+	 * @return float                   			Return percent progress (usually should be between 0 and 100)
 	 * @see get_prev_progress()
 	 */
 	public function getAllPrevProgress($invoiceid, $include_credit_note = true)
@@ -1025,19 +1047,27 @@ class FactureLigne extends CommonInvoiceLine
 			$cumulated_percent = 0.0;
 
 			while (!$all_found) {
-				$sql = "SELECT situation_percent, fk_prev_id FROM ".MAIN_DB_PREFIX."facturedet WHERE rowid = ".((int) $lastprevid);
+				$sql = "SELECT fd.situation_percent, fd.fk_prev_id, f.situation_cycle_ref";
+				$sql .= " FROM ".$this->db->prefix()."facturedet as fd";
+				$sql .= " INNER JOIN ".$this->db->prefix()."facture as f ON f.rowid = fd.fk_facture";
+				$sql .= " WHERE fd.rowid = ".((int) $lastprevid);
 				$resql = $this->db->query($sql);
 
 				if ($resql && $this->db->num_rows($resql) > 0) {
 					$obj = $this->db->fetch_object($resql);
+					// A line of another cycle (invoice removed from its cycle) is not part of the progress of this cycle
+					if ((int) $obj->situation_cycle_ref != (int) $invoicecache[$invoiceid]->situation_cycle_ref) {
+						break;
+					}
 					$cumulated_percent += (float) $obj->situation_percent;
 
-					if ($include_credit_note) {
+					if ($include_credit_note) {	// Includes previous credit notes too (previous one only, not itself)
 						$sql_credit_note = 'SELECT fd.situation_percent FROM '.MAIN_DB_PREFIX.'facturedet fd';
 						$sql_credit_note .= ' JOIN '.MAIN_DB_PREFIX.'facture f ON (f.rowid = fd.fk_facture) ';
 						$sql_credit_note .= " WHERE fd.fk_prev_id = ".((int) $lastprevid);
 						$sql_credit_note .= " AND f.situation_cycle_ref = ".((int) $invoicecache[$invoiceid]->situation_cycle_ref); // Prevent cycle outed
 						$sql_credit_note .= " AND f.type = ".Facture::TYPE_CREDIT_NOTE;
+						$sql_credit_note .= " AND f.rowid <> ".((int) $invoiceid);	// When invoice is a credit note, its own progress is not a previous one
 
 						$res_credit_note = $this->db->query($sql_credit_note);
 						if ($res_credit_note) {
@@ -1095,7 +1125,7 @@ class FactureLigne extends CommonInvoiceLine
 
 			return ($this->situation_percent - $prevProgress) / $this->situation_percent;
 		}
-		// new mode (INVOICE_USE_SITUATION == 2):
+		// new mode (INVOICE_USE_SITUATION != 1):
 		// no ratio needed (data stored on line is already a delta)
 		// or not a situation invoice: no ratio needed either
 		return 1;

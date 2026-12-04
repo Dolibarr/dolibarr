@@ -353,7 +353,7 @@ if ($action == 'create_updater' || $action == 'edit_updater') {
 	//Interval
 	print '<tr>';
 	print '<td class="fieldrequired">'.$langs->trans("UpdateInterval").'</td>';
-	print '<td class="valeur"><input type="text" name="update_interval" size="10" value="'.(empty($price_updaters->update_interval) ? '' : $price_updaters->update_interval).'"></td>';
+	print '<td class="valeur"><input type="text" name="update_interval" size="10" value="'.dol_escape_htmltag((string) (empty($price_updaters->update_interval) ? '' : $price_updaters->update_interval)).'"></td>';
 	print '</tr>';
 	print '</table>';
 

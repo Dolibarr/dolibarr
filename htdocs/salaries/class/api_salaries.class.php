@@ -64,18 +64,21 @@ class Salaries extends DolibarrApi
 	/**
 	 * Get the list of salaries.
 	 *
+	 * @since 25.0.0 Parameter count
+	 *
 	 * @param string    $sortfield  Sort field
 	 * @param string    $sortorder  Sort order
 	 * @param int       $limit      Limit for list
 	 * @param int       $page       Page number
 	 * @param string    $sqlfilters Other criteria to filter answers separated by a comma. Syntax example "(t.fk_user:=:6) and (t.datep:>:'20250101')"
+	 * @param int		$count		Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return array                List of salary objects
-	 * @phan-return Salary[]
-	 * @phpstan-return Salary[]
+	 * @phan-return Salary[]|array{count:int}
+	 * @phpstan-return Salary[]|array{count:int}
 	 *
 	 * @throws RestException
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '')
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $count = 0)
 	{
 		$list = array();
 
@@ -103,6 +106,11 @@ class Salaries extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+		}
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
 		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
@@ -138,7 +146,7 @@ class Salaries extends DolibarrApi
 	/**
 	 * Get salary by ID.
 	 *
-	 * @param 	int    $id    	ID of salary
+	 * @param 	int    $id    	ID of salary (use 0 to get a specimen record)
 	 * @return 	Object			Salary object
 	 *
 	 * @throws RestException
@@ -152,12 +160,16 @@ class Salaries extends DolibarrApi
 		}
 
 		$salary = new Salary($this->db);
-		$result = $salary->fetch($id);
+		if ($id == 0) {
+			$result = $salary->initAsSpecimen();
+		} else {
+			$result = $salary->fetch($id);
+		}
 		if (!$result) {
 			throw new RestException(404, 'salary not found');
 		}
 
-		if (!DolibarrApiAccess::$user->hasRight('salaries', 'readall')) {
+		if ($id > 0 && !DolibarrApiAccess::$user->hasRight('salaries', 'readall')) {
 			if (!DolibarrApiAccess::$user->hasRight('salaries', 'readchild')) {
 				if ($salary->fk_user != DolibarrApiAccess::$user->id) {
 					throw new RestException(404, 'salary not found');
@@ -237,7 +249,7 @@ class Salaries extends DolibarrApi
 		if ($salary->update(DolibarrApiAccess::$user) > 0) {
 			return $this->get($id);
 		} else {
-			throw new RestException(500, $salary->error);
+			throw new RestException(500, $salary->errorsToString());
 		}
 	}
 
@@ -300,7 +312,7 @@ class Salaries extends DolibarrApi
 		$sql .= ' WHERE s.rowid = t.fk_salary AND t.entity IN ('.getEntity('salary').')';
 		if (!DolibarrApiAccess::$user->hasRight('salaries', 'readall')) {
 			if (!DolibarrApiAccess::$user->hasRight('salaries', 'readchild')) {
-				$sql .= ' AND s.fk_user = '.((int) DolibarrApiAccess::$user->id).')';
+				$sql .= ' AND s.fk_user = '.((int) DolibarrApiAccess::$user->id);
 			} else {
 				$childids = DolibarrApiAccess::$user->getAllChildIds(1);
 				$sql .= ' AND s.fk_user IN ('.$this->db->sanitize(implode(',', $childids)).')';
@@ -360,7 +372,7 @@ class Salaries extends DolibarrApi
 
 		$paymentsalary = new PaymentSalary($this->db);
 		$result = $paymentsalary->fetch($pid);
-		if (!$result) {
+		if ($result <= 0 || empty($paymentsalary->id)) {
 			throw new RestException(404, 'paymentsalary not found');
 		}
 
@@ -487,7 +499,7 @@ class Salaries extends DolibarrApi
 		if ($paymentsalary->update(DolibarrApiAccess::$user) > 0) {
 			return $this->_cleanObjectDatas($paymentsalary);
 		} else {
-			throw new RestException(500, $paymentsalary->error);
+			throw new RestException(500, $paymentsalary->errorsToString());
 		}
 	}
 

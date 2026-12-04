@@ -3,8 +3,8 @@
 /* Copyright (C) 2008-2021  Laurent Destailleur     <eldy@users.sourceforge.net>
  * Copyright (C) 2008-2021  Regis Houssin           <regis.houssin@inodbox.com>
  * Copyright (C) 2020	    Ferran Marcet           <fmarcet@2byte.es>
- * Copyright (C) 2024-2025	MDW						<mdeweerd@users.noreply.github.com>
- * Copyright (C) 2025       Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2025-2026  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2026		William Mead			<william@m34d.com>
  *
  * This program is free software; you can redistribute it and/or modify
@@ -40,19 +40,20 @@ include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/securitycore.lib.php';
  *	@param   string		$key		rule to use for delta ('0', '1' or 'myownkey')
  *	@return  string					encoded string with format 'passcrypted'
  *  @see dol_decode(), dolEncrypt()
+ *  @phan-suppress DolibarrForbiddenFunctionPlugin
  */
 function dol_encode($chain, $key = '1')
 {
 	if (is_numeric($key) && $key == '1') {	// rule 1 is offset of 17 for char
 		$output_tab = array();
-		$strlength = dol_strlen($chain);
+		$strlength = strlen($chain);
 		for ($i = 0; $i < $strlength; $i++) {
 			$output_tab[$i] = chr(ord(substr($chain, $i, 1)) + 17);
 		}
 		$chain = implode("", $output_tab);
 	} elseif ($key) {
 		$result = '';
-		$strlength = dol_strlen($chain);
+		$strlength = strlen($chain);
 		for ($i = 0; $i < $strlength; $i++) {
 			$keychar = substr($key, ($i % strlen($key)) - 1, 1);
 			$result .= chr(ord(substr($chain, $i, 1)) + (ord($keychar) - 65));
@@ -71,6 +72,7 @@ function dol_encode($chain, $key = '1')
  *	@param   string		$key		rule to use for delta ('0', '1' or 'myownkey')
  *	@return  string					decoded string
  *  @see dol_encode(), dolDecrypt
+ *  @phan-suppress DolibarrForbiddenFunctionPlugin
  */
 function dol_decode($chain, $key = '1')
 {
@@ -78,7 +80,7 @@ function dol_decode($chain, $key = '1')
 
 	if (is_numeric($key) && $key == '1') {	// rule 1 is offset of 17 for char
 		$output_tab = array();
-		$strlength = dol_strlen($chain);
+		$strlength = strlen($chain);
 		for ($i = 0; $i < $strlength; $i++) {
 			$output_tab[$i] = chr(ord(substr($chain, $i, 1)) - 17);
 		}
@@ -86,7 +88,7 @@ function dol_decode($chain, $key = '1')
 		$chain = implode("", $output_tab);
 	} elseif ($key) {
 		$result = '';
-		$strlength = dol_strlen($chain);
+		$strlength = strlen($chain);
 		for ($i = 0; $i < $strlength; $i++) {
 			$keychar = substr($key, ($i % strlen($key)) - 1, 1);
 			$result .= chr(ord(substr($chain, $i, 1)) - (ord($keychar) - 65));
@@ -118,6 +120,7 @@ function dolGetRandomBytes($length)
  * 	@param 		string		$password	Password to hash
  * 	@param		'md5'|'md5frommd5'|'smd5'|'sha'|'ssha'|'sha256'|'ssha256'|'sha384'|'ssha384'|'sha512'|'ssha512'|'crypt'|'clear'		$type		Type of hash
  * 	@return		string					Hash of password
+ *  @phan-suppress DolibarrForbiddenFunctionPlugin
  */
 function dolGetLdapPasswordHash($password, $type = 'md5')
 {
@@ -816,6 +819,23 @@ function restrictedArea(User $user, $features, $object = 0, $tableandshare = '',
  */
 function fetchObjectOfDocument($modulepart, $original_file)
 {
+	// Same split than into dol_check_secure_access_document(): for a modulepart with a dash like 'module-myobject',
+	// the modulepart is 'module' and the directory 'myobject' is prefixed to the file.
+	$tmpmodulepart = explode('-', $modulepart);
+	if (!empty($tmpmodulepart[1]) && !preg_match('/^tax-/', $modulepart)) {
+		$modulepart = $tmpmodulepart[0];
+		$original_file = $tmpmodulepart[1].'/'.$original_file;
+	}
+	// Same fix than into dol_check_secure_access_document(): documents of supplier orders and supplier invoices are
+	// into the directory of the modulepart 'fournisseur', into a subdirectory 'commande/' or 'facture/'.
+	if ($modulepart == 'fournisseur' && strpos($original_file, 'commande/') === 0) {
+		$modulepart = 'commande_fournisseur';
+		$original_file = preg_replace('/^commande\//', '', $original_file);
+	} elseif ($modulepart == 'fournisseur' && strpos($original_file, 'facture/') === 0) {
+		$modulepart = 'facture_fournisseur';
+		$original_file = preg_replace('/^facture\//', '', $original_file);
+	}
+
 	// Moduleparts of documents linked to a thirdparty: modulepart => array(element used to fetch the object, feature for restrictedArea(), [table for restrictedArea(), [feature2 for restrictedArea()]])
 	$modulepartlinkedtothirdparty = array(
 		'societe' => array('societe', 'societe'),
@@ -878,7 +898,7 @@ function fetchObjectOfDocument($modulepart, $original_file)
 
 	// Find the subdirectory name as the reference
 	$refname = basename(dirname($original_file)."/");
-	if ($refname == 'thumbs' || $refname == 'temp') {
+	if ($refname == 'thumbs' || $refname == 'temp' || $refname == '.versions') {	// .versions: previous versions of the files of the object
 		$refname = basename(dirname(dirname($original_file))."/");
 	}
 
@@ -900,7 +920,7 @@ function fetchObjectOfDocument($modulepart, $original_file)
 
 /**
  * Check that a user can access the object a document is attached to. The permission on the module must have been checked
- * before with dol_check_secure_access_document().
+ * before with dol_check_secure_access_document() with $mode as parameter.
  * This function adds the check per object (thirdparties of a restricted sales representative, ...) by calling restrictedArea().
  *
  * @param	User		$user			User to check
@@ -921,8 +941,15 @@ function checkUserAccessToDocumentObject(User $user, $modulepart, $original_file
 
 	if (empty($linkedtothirdparty)) {
 		if (is_object($object)) {
+			// Same than generic case of dol_check_secure_access_document(): file 'myobject/REF/file' may be protected by permission modulepart->myobject->read
+			$feature2 = '';
+			$tmparray = explode('/', ltrim($original_file, '/'));
+			if (count($tmparray) > 2 && ($user->hasRight($modulepart, $tmparray[0], $mode))) {
+				$feature2 = $tmparray[0];
+			}
 			// The table of the object must be provided, the default table guessed from $modulepart may not exist (llx_bom instead of llx_bom_bom, ...)
-			return restrictedArea($user, $modulepart, $object, (string) $object->table_element, '', 'fk_soc', 'rowid', 0, 1, $mode);
+			// Call checkUserAccessToObject() directly (module permission already checked by dol_check_secure_access_document())
+			return checkUserAccessToObject($user, array($modulepart), $object, (string) $object->table_element, $feature2, 'fk_soc', 'rowid') ? 1 : 0;
 		}
 		// If $modulepart is not an object type (userphoto, companylogo, memberphoto, apercuxxx, systemtools...), there is no object to check
 		return 1;
@@ -931,7 +958,8 @@ function checkUserAccessToDocumentObject(User $user, $modulepart, $original_file
 	if (is_object($object) && $object->id > 0) {
 		$tableandshare = (empty($linkedtothirdparty[2]) ? '' : $linkedtothirdparty[2]);
 		$feature2 = (empty($linkedtothirdparty[3]) ? '' : $linkedtothirdparty[3]);
-		return restrictedArea($user, $linkedtothirdparty[1], $object, $tableandshare, $feature2, 'fk_soc', 'rowid', 0, 1, $mode);
+		// Call checkUserAccessToObject() directly (module permission already checked by dol_check_secure_access_document())
+		return checkUserAccessToObject($user, array($linkedtothirdparty[1]), $object, $tableandshare, $feature2, 'fk_soc', 'rowid') ? 1 : 0;
 	}
 
 	// Object not found (file outside the directory of an object or faked path like 'REF/./file'): refused to users restricted to some thirdparties
@@ -950,7 +978,7 @@ function checkUserAccessToDocumentObject(User $user, $modulepart, $original_file
  * @param 	User				$user					User to check
  * @param 	string[]			$featuresarray			Features/modules to check. Example: ('user','service','member','project','task',...)
  * @param 	int|string|Object	$object					Object (recommended) or Object ID or list of Object id. For example if we want to check a particular record (optional) is linked to a owned thirdparty (optional).
- * @param 	string				$tableandshare			'TableName&SharedElement' with Tablename is table where object is stored. SharedElement is an optional key to define where to check entity for multicompany modume. Param not used if objectid is null (optional).
+ * @param 	string				$tableandshare			'TableName&SharedElement' with Tablename is table where object is stored. SharedElement is an optional key to define where to check entity for multicompany module. Param not used if objectid is null (optional).
  * @param 	string[]|string		$feature2				Feature to check, second level of permission (optional). Can be or check with 'level1|level2'.
  * @param 	string				$dbt_keyfield			Field name for socid foreign key if not fk_soc. Not used if objectid is null (optional). Can use '' if NA.
  * @param 	string				$dbt_select				Field name for select if not rowid. Not used if objectid is null (optional).
@@ -984,7 +1012,7 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 
 		//var_dump($feature);exit;
 
-		// For backward compatibility
+		// Normalize table and feature name for compatibility
 		if ($feature == 'societe' && !empty($feature2) && is_array($feature2) && in_array('contact', $feature2)) {
 			$feature = 'contact';
 			$feature2 = '';
@@ -995,15 +1023,43 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 		if ($feature == 'category') {
 			$feature = 'categorie';
 		}
+		if ($feature == 'bank') {
+			$feature = 'banque';
+		}
+		if (!$tablegivenbycaller && $feature == 'contract') {
+			$dbtablename = 'contrat';
+		}
+		if (!$tablegivenbycaller && $feature == 'bom') {
+			$dbtablename = 'bom_bom';
+		}
+		if (!$tablegivenbycaller && $feature == 'mrp') {
+			$dbtablename = 'mrp_mo';
+		}
+		if (!$tablegivenbycaller && ($feature == 'order_supplier' || ($feature == 'fournisseur' && is_object($object) && $object->element == 'order_supplier'))) {
+			$dbtablename = 'commande_fournisseur';
+		}
+		if (!$tablegivenbycaller && ($feature == 'invoice_supplier' || ($feature == 'fournisseur' && is_object($object) && $object->element == 'invoice_supplier'))) {
+			$dbtablename = 'facture_fourn';
+		}
 		if (!$tablegivenbycaller && $feature == 'produit') {
 			// The module (and its permissions) is named 'produit', but the table of the product object is 'llx_product'
 			$dbtablename = 'product';
+		}
+		if (!$tablegivenbycaller && $feature == 'ficheinter') {
+			$dbtablename = 'fichinter';
+		}
+		if (!$tablegivenbycaller && $feature == 'banque') {
+			// The module name (and permission name) is 'banque', but the table of the bank account object is 'bank_account'
+			$dbtablename = 'bank_account';
 		}
 		if ($feature == 'project') {
 			$feature = 'projet';
 		}
 		if ($feature == 'projet' && !empty($feature2) && is_array($feature2) && !empty(array_intersect(array('project_task', 'projet_task'), $feature2))) {
 			$feature = 'project_task';
+		}
+		if (!$tablegivenbycaller && $feature == 'stock') {
+			$dbtablename = 'entrepot';
 		}
 		if ($feature == 'task' || $feature == 'projet_task') {
 			$feature = 'project_task';
@@ -1020,18 +1076,30 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 			$feature = "chargesociales";
 			$objectid = (string) $object->fk_charge;
 		}
+		if (!$tablegivenbycaller && $feature == 'workstation') {
+			$dbtablename = 'workstation_workstation';
+		}
 
 		$checkonentityready = 0;
 
 		// Array to define rules of checks to do
-		$check = array('adherent', 'banque', 'bom', 'don', 'mrp', 'user', 'usergroup', 'payment', 'payment_supplier', 'payment_sc', 'payment_vat', 'payment_donation', 'product', 'produit', 'service', 'produit|service', 'categorie', 'resource', 'expensereport', 'holiday', 'salaries', 'website', 'recruitment', 'chargesociales', 'knowledgemanagement', 'stock', 'stockmovement'); // Test on entity only (Objects with no link to company)
-		$checksoc = array('societe'); // Test for object Societe
-		$checkparentsoc = array('agenda', 'contact', 'contrat', 'ticket', 'stocktransfer'); // Test on entity + link to third party on field $dbt_keyfield. Allowed if link is empty (Ex: contacts...).
-		$checkproject = array('projet', 'project'); // Test for project object
-		$checktask = array('projet_task', 'project_task'); // Test for task object
-		$checkhierarchy = array('expensereport', 'holiday', 'hrm');	// check permission among the hierarchy of user
-		$checkuser = array('bookmark');	// check permission among the fk_user (must be myself or null)
-		$nocheck = array('barcode', 'webhook'); // No test
+
+		// Test on entity only (Objects with no link to company)
+		$check = array('adherent', 'banque', 'bom', 'don', 'mrp', 'user', 'usergroup', 'payment', 'payment_supplier', 'payment_sc', 'payment_vat', 'payment_donation', 'product', 'produit', 'service', 'produit|service', 'categorie', 'resource', 'expensereport', 'holiday', 'salaries', 'website', 'recruitment', 'chargesociales', 'knowledgemanagement', 'stock', 'stockmovement', 'workstation');
+		// Test for object Societe
+		$checksoc = array('societe');
+		// Test on entity + link to third party on field $dbt_keyfield. Allowed if link is empty (Ex: contacts...).
+		$checkparentsoc = array('agenda', 'contact', 'contrat', 'ticket', 'stocktransfer');
+		// Test for project object
+		$checkproject = array('projet', 'project');
+		// Test for task object
+		$checktask = array('projet_task', 'project_task');
+		// Check permission among the hierarchy of user
+		$checkhierarchy = array('expensereport', 'holiday', 'hrm');
+		// Check permission among the fk_user (must be myself or null)
+		$checkuser = array('bookmark');
+		// No test
+		$nocheck = array('barcode', 'webhook');
 
 		//$checkdefault = 'all other not already defined'; // Test on entity + link to third party on field $dbt_keyfield. Not allowed if link is empty (Ex: invoice, orders...).
 
@@ -1046,7 +1114,7 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 		// to the users that this rule applies to.
 		// The rule is selected on the table and not on the element of the object, because $object is an id and not
 		// an object for most of the callers, the card of an asset and the card of a workstation included.
-		if (!empty($objectid) && in_array($dbtablename, array('asset', 'paiement', 'paiementfourn', 'workstation_workstation', 'hrm_job', 'hrm_job_user', 'hrm_skill', 'tva', 'localtax', 'chargesociales', 'loan'))) {
+		if (!empty($objectid) && in_array($dbtablename, array('asset', 'loan', 'localtax', 'paiement', 'paiementfourn', 'pos_cash_fence', 'tva', 'workstation_workstation', 'hrm_job', 'hrm_job_user', 'hrm_skill', 'chargesociales'))) {
 			// None of these objects is linked to a third party, so an external user can own none of them. The
 			// default rule refused him through a link that does not exist, we must refuse him explicitly instead,
 			// otherwise the rules below, which do not look at the third party of the user at all, would grant it.
@@ -1070,6 +1138,8 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 		if ($dbt_select != 'rowid' && $dbt_select != 'id') {
 			$objectid = "'".$objectid."'";
 		}
+
+		//var_dump($feature, $dbtablename, $parenttableforentity);
 
 		// Check permission for objectid on entity only
 		if (in_array($feature, $check) && !empty($objectid)) {		// For $objectid = 0, no check
@@ -1103,6 +1173,7 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 				}
 			}
 			$checkonentityready = 1;
+			//var_dump($checkonentityready, $sql);
 		}
 
 		if (in_array($feature, $checksoc) && !empty($objectid)) {	// We check feature = checksoc. For $objectid = 0, no check
@@ -1123,7 +1194,9 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 				$sql .= " AND (sc.fk_user = ".((int) $user->id);
 				if (getDolGlobalInt('MAIN_SEE_SUBORDINATES')) {
 					$userschilds = $user->getAllChildIds();
-					if (!empty($userschilds)) $sql .= " OR sc.fk_user IN (".$db->sanitize(implode(',', $userschilds)).")";
+					if (!empty($userschilds)) {
+						$sql .= " OR sc.fk_user IN (".$db->sanitize(implode(',', $userschilds)).")";
+					}
 				}
 				$sql .= ")";
 				$sql .= " AND sc.fk_soc = s.rowid";
@@ -1138,6 +1211,7 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 
 			$checkonentityready = 1;
 		}
+
 		if (in_array($feature, $checkparentsoc) && !empty($objectid)) {	// Test on entity + link to thirdparty. Allowed if link is empty (Ex: contacts...).
 			if ($user->socid > 0) {
 				// If external user: Check permission for external users (limtited to their company, even object with company link that is null must remain not visible)
@@ -1164,6 +1238,7 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 
 			$checkonentityready = 1;
 		}
+
 		if (in_array($feature, $checkproject) && !empty($objectid)) {
 			if (isModEnabled('project') && !$user->hasRight('projet', 'all', 'lire')) {
 				$projectid = $objectid;	// Note that if $objectid is a string list of id; the test later will return false
@@ -1184,6 +1259,7 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 			}
 			$checkonentityready = 1;
 		}
+
 		if (in_array($feature, $checktask) && !empty($objectid)) {
 			if (isModEnabled('project') && !$user->hasRight('projet', 'all', 'lire')) {
 				if (preg_match('/,/', $objectid)) {		// if this is a list of id
@@ -1211,7 +1287,7 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 
 			$checkonentityready = 1;
 		}
-		//var_dump($sql);
+		//var_dump($checkonentityready, $sql);
 
 		if (!$checkonentityready && !in_array($feature, $nocheck) && !empty($objectid)) {		// By default (case of $checkdefault), we check on object entity + link to third party on field $dbt_keyfield
 			// If external user: Check permission for external users
@@ -1238,7 +1314,9 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 					$sql .= " AND (sc.fk_user = ".((int) $user->id);
 					if (getDolGlobalInt('MAIN_SEE_SUBORDINATES')) {
 						$userschilds = $user->getAllChildIds();
-						if (!empty($userschilds)) $sql .= " OR sc.fk_user IN (".$db->sanitize(implode(',', $userschilds)).")";
+						if (!empty($userschilds)) {
+							$sql .= " OR sc.fk_user IN (".$db->sanitize(implode(',', $userschilds)).")";
+						}
 					}
 					$sql .= ')';
 				} else {
@@ -1359,7 +1437,8 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
  * with the same rules as checkUserAccessToObject(): entity, third parties of the sales representative when the user can not
  * see all third parties, projects the user can see... It is used by the mass actions of the lists, where the ids come from
  * the request and not from the list (the list only showed the objects the user can see, the request can contain any id).
- * Only the types of objects linked to a third party or to a project are checked, an empty array is returned for the others.
+ * Expense reports, leave requests and salaries are checked on the hierarchy of the user. For the other types of objects unknown by
+ * checkUserAccessToObject(), only the entity is checked, if the object is multi-entity managed.
  *
  * @param	User			$user		User
  * @param	CommonObject	$object		An instance of the class of the objects (used for its element and table_element)
@@ -1370,6 +1449,7 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 function getObjectIdsRefusedToUser(User $user, $object, array $ids)
 {
 	$feature = '';
+	$sharedelement = $object->element;	// Key used by getEntity() to check the entity, when it differs from the element
 	switch ($object->element) {
 		case 'societe':
 		case 'contact':
@@ -1384,6 +1464,13 @@ function getObjectIdsRefusedToUser(User $user, $object, array $ids)
 		case 'reception':
 		case 'order_supplier':
 		case 'invoice_supplier':
+		case 'product':
+		case 'don':
+		case 'stock':
+		case 'user':
+		case 'usergroup':
+		case 'website':
+		case 'payment':
 			$feature = $object->element;
 			break;
 		case 'action':
@@ -1396,9 +1483,170 @@ function getObjectIdsRefusedToUser(User $user, $object, array $ids)
 			include_once DOL_DOCUMENT_ROOT.'/projet/class/task.class.php';
 			$feature = 'project_task';
 			break;
+		case 'member':
+			$feature = 'adherent';
+			break;
+		case 'mo':
+			$feature = 'mrp';
+			break;
+		case 'chargesociales':
+			$feature = 'chargesociales';
+			$sharedelement = 'tax';
+			break;
+		case 'bank_account':
+			$feature = 'banque';
+			break;
+		case 'category':
+			$feature = 'categorie';
+			break;
+		case 'dolresource':
+			$feature = 'resource';
+			break;
+		case 'knowledgerecord':
+			$feature = 'knowledgemanagement';
+			break;
+		case 'expensereport':
+			// Not linked to a third party but to its author, who must be in the hierarchy of the user unless he can read
+			// all expense reports (same rule as checkUserAccessToObject() with the object, and expensereport/card.php).
+			// checkUserAccessToObject() can't check it with an id only, so all ids are checked with one request.
+			global $db;
+			$sanitizedids = [];
+			foreach ($ids as $id) {
+				if ((int) $id > 0) {
+					$sanitizedids[] = (int) $id;
+				}
+			}
+			if (empty($sanitizedids)) {
+				return [];
+			}
+			$sql = "SELECT t.rowid FROM ".MAIN_DB_PREFIX."expensereport as t";
+			$sql .= " WHERE t.rowid IN (".$db->sanitize(implode(',', $sanitizedids)).")";
+			$sql .= " AND (t.entity NOT IN (".getEntity('expensereport', 1).")";
+			if (!$user->hasRight('expensereport', 'readall')) {
+				$sql .= " OR t.fk_user_author NOT IN (".$db->sanitize(implode(',', $user->getAllChildIds(1))).")";
+			}
+			$sql .= ")";
+			$resql = $db->query($sql);
+			if (!$resql) {
+				dol_syslog(__FUNCTION__." ".$db->lasterror(), LOG_ERR);
+				return $sanitizedids;
+			}
+			$refusedids = [];
+			while ($obj = $db->fetch_object($resql)) {
+				$refusedids[] = (int) $obj->rowid;
+			}
+			$db->free($resql);
+			return $refusedids;
+		case 'holiday':
+			// Not linked to a third party but to its employee, who must be in the hierarchy of the user unless he can read all
+			// leave requests or is the approver of the request (same rule as holiday/card.php). All ids are checked with one request.
+			global $db;
+			$sanitizedids = [];
+			foreach ($ids as $id) {
+				if ((int) $id > 0) {
+					$sanitizedids[] = (int) $id;
+				}
+			}
+			if (empty($sanitizedids)) {
+				return [];
+			}
+			$sql = "SELECT t.rowid FROM ".MAIN_DB_PREFIX."holiday as t";
+			$sql .= " WHERE t.rowid IN (".$db->sanitize(implode(',', $sanitizedids)).")";
+			$sql .= " AND (t.entity NOT IN (".getEntity('holiday', 1).")";
+			if (!$user->hasRight('holiday', 'readall')) {
+				$sql .= " OR (t.fk_user NOT IN (".$db->sanitize(implode(',', $user->getAllChildIds(1))).")";
+				if ($user->hasRight('holiday', 'approve') && !getDolGlobalString('HOLIDAY_CAN_APPROVE_ONLY_THE_SUBORDINATES')) {
+					$sql .= " AND t.fk_validator <> ".((int) $user->id);
+				}
+				$sql .= ")";
+			}
+			$sql .= ")";
+			$resql = $db->query($sql);
+			if (!$resql) {
+				dol_syslog(__FUNCTION__." ".$db->lasterror(), LOG_ERR);
+				return $sanitizedids;
+			}
+			$refusedids = [];
+			while ($obj = $db->fetch_object($resql)) {
+				$refusedids[] = (int) $obj->rowid;
+			}
+			$db->free($resql);
+			return $refusedids;
+		case 'salary':
+			// Not linked to a third party but to its employee, who must be the user, or in his hierarchy if he can read the salaries of
+			// his subordinates, unless he can read all salaries (same rule as salaries/list.php). All ids are checked with one request.
+			global $db;
+			$sanitizedids = [];
+			foreach ($ids as $id) {
+				if ((int) $id > 0) {
+					$sanitizedids[] = (int) $id;
+				}
+			}
+			if (empty($sanitizedids)) {
+				return [];
+			}
+			$sql = "SELECT t.rowid FROM ".MAIN_DB_PREFIX."salary as t";
+			$sql .= " WHERE t.rowid IN (".$db->sanitize(implode(',', $sanitizedids)).")";
+			$sql .= " AND (t.entity NOT IN (".getEntity('salary', 1).")";
+			if (!$user->hasRight('salaries', 'readall')) {
+				if ($user->hasRight('salaries', 'read') && $user->hasRight('salaries', 'readchild')) {
+					$sql .= " OR t.fk_user IS NULL OR t.fk_user NOT IN (".$db->sanitize(implode(',', $user->getAllChildIds(1))).")";
+				} elseif ($user->hasRight('salaries', 'read')) {
+					$sql .= " OR t.fk_user IS NULL OR t.fk_user <> ".((int) $user->id);
+				} else {
+					$sql .= " OR 1 = 1";
+				}
+			}
+			$sql .= ")";
+			$resql = $db->query($sql);
+			if (!$resql) {
+				dol_syslog(__FUNCTION__." ".$db->lasterror(), LOG_ERR);
+				return $sanitizedids;
+			}
+			$refusedids = [];
+			while ($obj = $db->fetch_object($resql)) {
+				$refusedids[] = (int) $obj->rowid;
+			}
+			$db->free($resql);
+			return $refusedids;
 	}
 	if (empty($feature)) {
-		return [];
+		// No rule known by checkUserAccessToObject() for this type of object (other modules, external modules...): we check
+		// only the entity, with the same rule as the fetch of the object (field entity of the table or of its parent table).
+		if (empty($object->table_element) || empty($object->ismultientitymanaged)) {
+			return [];
+		}
+		global $db;
+		$sanitizedids = [];
+		foreach ($ids as $id) {
+			if ((int) $id > 0) {
+				$sanitizedids[] = (int) $id;
+			}
+		}
+		if (empty($sanitizedids)) {
+			return [];
+		}
+		$sql = "SELECT t.rowid FROM ".MAIN_DB_PREFIX.$db->sanitize($object->table_element)." as t";
+		if (is_numeric($object->ismultientitymanaged)) {
+			$sql .= " WHERE t.entity NOT IN (".getEntity($object->element, 1).")";
+		} else {
+			// Entity is on a parent table, for example 'fk_soc@societe'
+			$tmparray = explode('@', $object->ismultientitymanaged);
+			$sql .= " LEFT JOIN ".MAIN_DB_PREFIX.$db->sanitize($tmparray[1])." as tp ON t.".$db->sanitize($tmparray[0])." = tp.rowid";
+			$sql .= " WHERE (tp.rowid IS NULL OR tp.entity NOT IN (".getEntity($object->element, 1)."))";
+		}
+		$sql .= " AND t.rowid IN (".$db->sanitize(implode(',', $sanitizedids)).")";
+		$resql = $db->query($sql);
+		if (!$resql) {
+			dol_syslog(__FUNCTION__." ".$db->lasterror(), LOG_ERR);
+			return $sanitizedids;
+		}
+		$refusedids = [];
+		while ($obj = $db->fetch_object($resql)) {
+			$refusedids[] = (int) $obj->rowid;
+		}
+		$db->free($resql);
+		return $refusedids;
 	}
 
 	$refusedids = [];
@@ -1407,7 +1655,7 @@ function getObjectIdsRefusedToUser(User $user, $object, array $ids)
 		if ($id <= 0) {
 			continue;
 		}
-		if (!checkUserAccessToObject($user, [$feature], $id, $object->table_element.'&'.$object->element, '', 'fk_soc', 'rowid')) {
+		if (!checkUserAccessToObject($user, [$feature], $id, $object->table_element.'&'.$sharedelement, '', 'fk_soc', 'rowid')) {
 			$refusedids[] = $id;
 		}
 	}
@@ -1586,10 +1834,13 @@ function getMaxFileSizeArray()
  * @param	string		$ip			IP address to check (ex: 192.168.0.50, 2001:db8:3333:4444::5555:6666)
  * @param	string		$cidr		Network IP CIDR notation (ex: 192.168.0.0/24, 2001:db8:3333:4444::/64)
  * @return	int						1 if IP is in CIDR range, 0 if IP out of CIDR range, -1 if check error
+ * @phan-suppress DolibarrForbiddenFunctionPlugin
  */
 function checkIPInCidr($ip, $cidr)
 {
-	list($network, $prefix) = explode('/', $cidr, 2);
+	$tmparray = explode('/', $cidr, 2);
+	$network = $tmparray[0];
+	$prefix = $tmparray[1];
 
 	// Convert IPs to binary format
 	$ip_bin = @inet_pton($ip);
@@ -1599,7 +1850,7 @@ function checkIPInCidr($ip, $cidr)
 	}
 
 	// Require same address IPvX family
-	if (strlen($ip_bin) !== strlen($net_bin)) {
+	if (strlen($ip_bin) !== strlen($net_bin)) {  // @phan-suppress-current-line  DolibarrForbiddenFunctionPlugin
 		return -1;
 	}
 
@@ -1611,7 +1862,7 @@ function checkIPInCidr($ip, $cidr)
 
 	// Compare full bytes and partial bytes
 	if ($full_bytes > 0) {
-		if (substr($ip_bin, 0, $full_bytes) !== substr($net_bin, 0, $full_bytes)) {
+		if (substr($ip_bin, 0, $full_bytes) !== substr($net_bin, 0, $full_bytes)) {  // @phan-suppress-current-line  DolibarrForbiddenFunctionPlugin
 			return 0;
 		}
 	}

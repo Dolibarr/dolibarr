@@ -27,11 +27,10 @@
 global $conf,$user,$langs,$db,$mysoc;
 //define('TEST_DB_FORCE_TYPE','mysql');	// This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
+require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/exports/class/export.class.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/files.lib.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/functions2.lib.php';
-require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
 if (! defined('NOREQUIREUSER')) {
 	define('NOREQUIREUSER', '1');
@@ -373,8 +372,17 @@ class ExportTest extends CommonClassTest
 	public function testExportModulesDatasets()
 	{
 		global $conf,$user,$langs,$db,$mysoc;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+		$mysoc = $this->savmysoc;
 
 		$model = 'csviso';
+
+		print "ccccccccccccccccc\n";
+		print var_export($db, true);
+		print var_export($mysoc->db, true);
 
 		$filterdatatoexport = '';
 		//$filterdatatoexport='';
@@ -455,7 +463,10 @@ class ExportTest extends CommonClassTest
 		$user = $restricteduser;
 
 		foreach ($datasets as $modulefile => $datasetdef) {
-			list($exportcode, $modulename, $expectedclause, $expectedtable) = $datasetdef;
+			$exportcode = $datasetdef[0];
+			$modulename = $datasetdef[1];
+			$expectedclause = $datasetdef[2];
+			$expectedtable = $datasetdef[3];
 			$expectedclause = str_replace('ID', (string) $restricteduser->id, $expectedclause);
 
 			require_once DOL_DOCUMENT_ROOT.'/core/modules/'.$modulefile.'.class.php';
@@ -485,7 +496,10 @@ class ExportTest extends CommonClassTest
 		$user = $fulluser;
 
 		foreach ($datasets as $modulefile => $datasetdef) {
-			list($exportcode, $modulename, $expectedclause, $expectedtable) = $datasetdef;
+			$exportcode = $datasetdef[0];
+			$modulename = $datasetdef[1];
+			$expectedclause = $datasetdef[2];
+			$expectedtable = $datasetdef[3];
 			$expectedclause = str_replace('ID', (string) $fulluser->id, $expectedclause);
 
 			if (!isModEnabled($modulename) || !isModEnabled('societe')) {

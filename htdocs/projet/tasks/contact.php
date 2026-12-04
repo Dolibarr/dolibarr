@@ -96,7 +96,7 @@ if (empty($reshook)) {
 				$typeid = GETPOST('typecontact');
 			}
 			if ($idfortaskuser == -2) {
-				$result = $projectstatic->fetch($object->fk_project);
+				$result = $projectstatic->fetch((int) $object->fk_project);
 				if ($result <= 0) {
 					dol_print_error($db, $projectstatic->error, $projectstatic->errors);
 				} else {
@@ -166,7 +166,7 @@ $form = new Form($db);
 $formcompany   = new FormCompany($db);
 $contactstatic = new Contact($db);
 $userstatic = new User($db);
-$result = $projectstatic->fetch($object->fk_project);
+$result = $projectstatic->fetch((int) $object->fk_project);
 
 $title = $object->ref . ' - ' . $langs->trans("Contacts");
 if (!empty($withproject)) {
@@ -215,7 +215,7 @@ if ($id > 0 || !empty($ref)) {
 
 			$morehtmlref = '<div class="refidno">';
 			// Title
-			$morehtmlref .= $projectstatic->title;
+			$morehtmlref .= '<span class="banner-object-name-alias">'.$projectstatic->title.'</span>';
 			// Thirdparty
 			if (isset($projectstatic->thirdparty->id) && $projectstatic->thirdparty->id > 0) {
 				$morehtmlref .= '<br>'.$projectstatic->thirdparty->getNomUrl(1, 'project');
@@ -365,7 +365,7 @@ if ($id > 0 || !empty($ref)) {
 
 		// Project
 		if (empty($withproject)) {
-			$result = $projectstatic->fetch($object->fk_project);
+			$result = $projectstatic->fetch((int) $object->fk_project);
 			$morehtmlref .= '<div class="refidno">';
 			$morehtmlref .= $langs->trans("Project").': ';
 			$morehtmlref .= $projectstatic->getNomUrl(1);
@@ -433,7 +433,7 @@ if ($id > 0 || !empty($ref)) {
 			print '</td>';
 
 			print '<td>';
-			// On recupere les id des users deja selectionnes
+			// Retrieve ids of already selected users
 			if ($object->project->public) {
 				$contactsofproject = ''; // Everybody
 			} else {

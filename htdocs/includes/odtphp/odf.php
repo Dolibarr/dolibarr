@@ -226,7 +226,8 @@ class Odf
 		$value = html_entity_decode($value, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401);
 
 		// fix breaklines.
-		$value = preg_replace('/<br\s*\/?>/', "<br />", $value);
+		// A newline that follows a <br> (as stored by the WYSIWYG editor) belongs to the same line break, so it is removed too.
+		$value = preg_replace('/<br\s*\/?>(\r\n|\r|\n)?/', "<br />", $value);
 		$convertedValue = $value;
 
 		// Check if the value includes html tags
@@ -896,7 +897,7 @@ IMG;
 		if (getDolGlobalString('MAIN_ODT_AS_PDF') == 'libreoffice') {
 			dol_mkdir($conf->user->dir_temp);	// We must be sure the directory exists and is writable
 
-			// We delete and recreate a subdir because the soffice may have change pemrissions on it
+			// We delete and recreate a subdir because the soffice may have change permissions on it
 			// The cleanup is best effort: on Windows, a soffice still exiting from the previous conversion keeps
 			// a lock on its profile (extensions.pmap), and each file it holds raised an unlink/rmdir warning
 			$countdeleted = 0;

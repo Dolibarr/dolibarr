@@ -2,7 +2,7 @@
 /* Copyright (C) 2007-2022 Laurent Destailleur  <eldy@users.sourceforge.net>
  * Copyright (C) 2013      Florian Henry        <florian.henry@open-concept.pro>
  * Copyright (C) 2023-2024	William Mead		<william.mead@manchenumerique.fr>
- * Copyright (C) 2024-2025  Frédéric France             <frederic.france@free.fr>
+ * Copyright (C) 2024-2026  Frédéric France             <frederic.france@free.fr>
  * Copyright (C) 2024-2026	MDW							<mdeweerd@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
@@ -499,6 +499,15 @@ class Cronjob extends CommonObject
 			$this->id = $this->db->last_insert_id(MAIN_DB_PREFIX."cronjob");
 		}
 
+		if (!$error && !$notrigger) {
+			// Call trigger
+			$result = $this->call_trigger('CRONJOB_CREATE', $user);
+			if ($result < 0) {
+				$error++;
+			}
+			// End call triggers
+		}
+
 		// Commit or rollback
 		if ($error) {
 			$this->db->rollback();
@@ -609,10 +618,13 @@ class Cronjob extends CommonObject
 				$this->maxrun = $obj->maxrun;
 				$this->libname = $obj->libname;
 				$this->test = $obj->test;
+
+				$this->db->free($resql);
+				return 1;
 			}
 			$this->db->free($resql);
 
-			return 1;
+			return 0;
 		} else {
 			$this->error = "Error ".$this->db->lasterror();
 			return -1;
@@ -622,16 +634,16 @@ class Cronjob extends CommonObject
 	/**
 	 * Load list of cron jobs in a memory array from the database
 	 *
-	 * @param	string			$sortorder		Sort order
-	 * @param	string			$sortfield		Sort field
-	 * @param	int				$limit			Limit page
-	 * @param	int				$offset			Offset ppage
-	 * @param	int<-1,2>		$status			Display active or not (-1=no filter, 0=not active, 1=active, 2=archived)
-	 * @param	string|array<string,string>	$filter	Filter USF.
-	 * @param	int<-1,1>		$processing		Processing or not (-1=all, 0=not in progress, 1=in progress)
-	 * @return	int								if KO: <0 || if OK: >0
+	 * @param	string			$sortorder			Sort order
+	 * @param	string			$sortfield			Sort field
+	 * @param	int				$limit				Max number of records to return (0=no limit)
+	 * @param	int				$offset				Offset of the first record to return (used only if limit > 0)
+	 * @param	int<-1,2>		$status				Display active or not (-1=no filter, 0=not active, 1=active, 2=archived)
+	 * @param	string			$filter				Filter USF. Example: '(t.rowid:=:1)'
+	 * @param	int<-1,1>		$processing			Processing or not (-1=all, 0=not in progress, 1=in progress)
+	 * @return	int									if KO: <0 || if OK: >0
 	 */
-	public function fetchAll(string $sortorder = 'DESC', string $sortfield = 't.rowid', int $limit = 0, int $offset = 0, int $status = 1, $filter = '', int $processing = -1)
+	public function fetchAll(string $sortorder = 'DESC', string $sortfield = 't.rowid', int $limit = 0, int $offset = 0, int $status = 1, string $filter = '', int $processing = -1)
 	{
 		$this->lines = array();
 
@@ -682,21 +694,6 @@ class Cronjob extends CommonObject
 		}
 
 		// Manage filter
-		if (is_array($filter)) {
-			if (count($filter) > 0) {
-				foreach ($filter as $key => $value) {
-					if ($key == 't.rowid') {
-						$sql .= " AND ".$this->db->sanitize($key)." = ".((int) $value);
-					} else {
-						$sql .= " AND ".$this->db->sanitize($key)." LIKE '%".$this->db->escape($this->db->escapeforlike($value))."%'";
-					}
-				}
-			}
-
-			$filter = '';
-		}
-
-		// Manage filter
 		$errormessage = '';
 		$sql .= forgeSQLFromUniversalSearchCriteria($filter, $errormessage);
 		if ($errormessage) {
@@ -706,8 +703,8 @@ class Cronjob extends CommonObject
 		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
-		if (!empty($limit) && !empty($offset)) {
-			$sql .= $this->db->plimit($limit + 1, $offset);
+		if (!empty($limit)) {
+			$sql .= $this->db->plimit($limit, $offset);
 		}
 
 		dol_syslog(get_class($this)."::fetchAll", LOG_DEBUG);
@@ -947,6 +944,15 @@ class Cronjob extends CommonObject
 			$this->errors[] = "Error ".$this->db->lasterror();
 		}
 
+		if (!$error && $user && !$notrigger) {
+			// Call trigger
+			$result = $this->call_trigger('CRONJOB_MODIFY', $user);
+			if ($result < 0) {
+				$error++;
+			}
+			// End call triggers
+		}
+
 		// Commit or rollback
 		if ($error) {
 			foreach ($this->errors as $errmsg) {
@@ -983,6 +989,15 @@ class Cronjob extends CommonObject
 		if (!$resql) {
 			$error++;
 			$this->errors[] = "Error ".$this->db->lasterror();
+		}
+
+		if (!$error && !$notrigger) {
+			// Call trigger
+			$result = $this->call_trigger('CRONJOB_DELETE', $user);
+			if ($result < 0) {
+				$error++;
+			}
+			// End call triggers
 		}
 
 		// Commit or rollback
@@ -1391,7 +1406,12 @@ class Cronjob extends CommonObject
 			}
 
 			$sql = "UPDATE ".MAIN_DB_PREFIX."cronjob";
-			$sql .= " SET processing = 0, pid = NULL, datelastresult = '".$dbs->idate($now)."', lastresult = '-1', lastoutput = '".$dbs->escape($lastoutput)."'";
+			if (getDolGlobalInt('CRON_DISABLE_AUTO_UNLOCK')) {
+				// Keep the job locked (no automatic rerun), only record the error
+				$sql .= " SET lastoutput = '".$dbs->escape($lastoutput)."'";
+			} else {
+				$sql .= " SET processing = 0, pid = NULL, datelastresult = '".$dbs->idate($now)."', lastresult = '-1', lastoutput = '".$dbs->escape($lastoutput)."'";
+			}
 			$sql .= " WHERE rowid = ".((int) $cronjobid)." AND processing = 1 AND datelastresult IS NULL";
 			$dbs->query($sql);
 		});
@@ -1441,8 +1461,10 @@ class Cronjob extends CommonObject
 				}
 			}
 
-			// Load langs
-			if (!$error) {
+			// Load langs (module_name is optional for a 'method' job, e.g. one targeting a core
+			// class such as Utils, so only attempt this when one was actually set - Translate::load()
+			// rejects an empty domain and prints a hard error otherwise)
+			if (!$error && !empty($this->module_name)) {
 				$result = $langs->load($this->module_name);
 				$result = $langs->load($this->module_name.'@'.$this->module_name, 0, 0, '', 0, 1);
 
@@ -1616,9 +1638,16 @@ class Cronjob extends CommonObject
 			}
 			$labeltoshow = $langs->transnoentitiesnoconv(preg_replace('/:.*$/', '', $this->label));
 			$subject = $langs->transnoentitiesnoconv("ErrorInBatch", $labeltoshow);
-			$msg = $langs->transnoentitiesnoconv("ErrorInBatch", $labeltoshow);
+			// The body gives what the job returned, so the cause can be read without opening the job
+			$msg = $langs->transnoentitiesnoconv("ErrorInBatch", $labeltoshow)."\n\n";
+			$msg .= $langs->transnoentitiesnoconv("CronDtLastResult").': '.dol_print_date($this->datelastresult, 'dayhourtext')."\n";
+			$msg .= $langs->transnoentitiesnoconv("CronLastResult").': '.$this->lastresult."\n";
+			$msg .= $langs->transnoentitiesnoconv("CronLastOutput").":\n".$this->lastoutput."\n";
+			if (!empty($this->error) && strpos((string) $this->lastoutput, (string) $this->error) === false) {
+				$msg .= "\n".$this->error."\n";
+			}
 			$from = getDolGlobalString('MAIN_MAIL_EMAIL_FROM');
-			$cmailfile = new CMailFile($subject, $this->email_alert, $from, $msg);
+			$cmailfile = new CMailFile($subject, $this->email_alert, $from, $msg);	// Sent as text, the output of a job is not rendered as HTML
 			$result = $cmailfile->sendfile();	// Do not test result
 		}
 

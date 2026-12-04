@@ -133,8 +133,21 @@ class Routes
             }
             foreach ($params as $param) {
                 $children = array();
-                $type =
-                    $param->isArray() ? 'array' : $param->getClass();
+                // @CHANGE DOL isArray() and getClass() are deprecated since PHP 8.0: read the parameter type instead
+                $paramType = $param->getType();
+                if ($paramType instanceof \ReflectionNamedType && !$paramType->isBuiltin()) {
+                    $typeName = $paramType->getName();
+                    if ($typeName === 'self') {
+                        $typeName = $param->getDeclaringClass()->getName();
+                    } elseif ($typeName === 'parent') {
+                        $typeName = $param->getDeclaringClass()->getParentClass()->getName();
+                    }
+                    $type = new ReflectionClass($typeName);
+                } elseif ($paramType instanceof \ReflectionNamedType && $paramType->getName() === 'array') {
+                    $type = 'array';
+                } else {
+                    $type = null;
+                }
                 $arguments[$param->getName()] = $position;
                 $defaults[$position] = $param->isDefaultValueAvailable() ?
                     $param->getDefaultValue() : null;

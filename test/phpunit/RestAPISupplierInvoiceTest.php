@@ -1,0 +1,351 @@
+<?php
+/* Copyright (C) 2026 William Mead <william@m34d.com>
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ * or see https://www.gnu.org/
+ */
+
+/**
+ *      \file       test/phpunit/RestAPISupplierInvoiceTest.php
+ *      \ingroup    test
+ *      \brief      PHPUnit test
+ *      \remarks    To run this script as CLI:  phpunit filename.php
+ */
+
+require_once __DIR__."/AbstractRestAPITest.php";
+
+/**
+ * Class for PHPUnit tests
+ *
+ * @backupGlobals disabled
+ * @backupStaticAttributes enabled
+ * @remarks	backupGlobals must be disabled to have db,conf,user and lang not erased.
+ */
+class RestAPISupplierInvoiceTest extends AbstractRestAPITest
+{
+	/**
+	 * setUpBeforeClass
+	 *
+	 * @return void
+	 */
+	public static function setUpBeforeClass(): void
+	{
+		self::assertTrue(isModEnabled('supplier_invoice'), 'module supplier invoice must be enabled');
+		parent::setUpBeforeClass();
+	}
+
+	/**
+	 * Call the API and check the error code
+	 *
+	 * @param string		$endpoint 	Endpoint - "supplierinvoices/id"
+	 * @param string		$test_title	Text to be added to output
+	 * @param 'GET'|'POST'|'PUT'|'DELETE'	$method		Call Method
+	 * @param mixed			$data		Data that will be JSON encoded (POST/PUT) or sent as query params (GET/DELETE)
+	 * @param int			$expected_error	Expected error code
+	 *
+	 * @return mixed	Decodes JSON value returned by the service
+	 */
+	private function getUrl($endpoint, $test_title = "", $method = "GET", $data = null, $expected_error = 0)
+	{
+		$params = '';
+		$body = null;
+		if ($method === 'POST' || $method === 'PUT') {
+			$body = json_encode($data);
+		} elseif (!empty($data)) {
+			$params = '?'.http_build_query($data);
+		}
+
+		$addheaders = array(
+			'Content-Type: application/json', 'Accept: application/json', "DOLAPIKEY: {$this->api_key}"
+		);
+
+		$url = $this->api_url.'/'.$endpoint.$params;
+
+		$httpmethod = ($method === 'PUT') ? 'PUTALREADYFORMATED' : $method;
+		$result = getURLContent($url, $httpmethod, $body, 1, $addheaders, array('http', 'https'), 2);
+
+		$this->assertEquals(0, $result['curl_error_no'], $test_title." Should not have a curl error");
+
+		$object = json_decode($result['content'], true);
+
+		$dbg_info = PHP_EOL.json_encode($result, JSON_PRETTY_PRINT);
+
+		$this->assertNotNull($object, $test_title." - Parsing of JSON result must not be null ".$dbg_info);
+
+		$result['content'] = $object;
+		$dbg_info = PHP_EOL.json_encode($result, JSON_PRETTY_PRINT);
+
+		$resultcode = (empty($object['error']['code']) ? 0 : $object['error']['code']);
+		$this->assertEquals($expected_error, $resultcode, $test_title." Error code is ".$resultcode." so not ".$expected_error.$dbg_info);
+
+		return $result;
+	}
+
+	/**
+	 * Create a draft supplier invoice
+	 *
+	 * @param string	$test	Text to be added to output
+	 *
+	 * @return int		Id of the invoice
+	 */
+	private function createInvoice($test)
+	{
+		$data = array(
+			"socid" => 1,
+			"ref_supplier" => "TEST".mt_rand(0, 99999999),
+		);
+		$result = $this->getUrl('supplierinvoices', $test, 'POST', $data);
+		$invoice_id = (int) $result['content'];
+		$this->assertGreaterThan(0, $invoice_id, "$test Id of invoice is not > 0");
+
+		return $invoice_id;
+	}
+
+	/**
+	 * Get the data of a line, with a unit price of 10 and no VAT, to POST or PUT
+	 *
+	 * @param float		$qty	Quantity
+	 *
+	 * @return array<string,mixed>	Data of the line
+	 */
+	private function getLineData($qty)
+	{
+		return array(
+			"description" => "RestAPISupplierInvoiceTest line",
+			"pu_ht" => 10,
+			"tva_tx" => 0,
+			"localtax1_tx" => 0,
+			"localtax2_tx" => 0,
+			"qty" => $qty,
+			"fk_product" => 0,
+			"remise_percent" => 0,
+			"date_start" => "",
+			"date_end" => "",
+			"fk_code_ventilation" => 0,
+			"info_bits" => 0,
+			"price_base_type" => "HT",
+			"product_type" => 0,
+			"rang" => 1,
+			"array_options" => array(),
+			"fk_unit" => null,
+			"origin_id" => 0,
+			"multicurrency_subprice" => 0,
+			"ref_supplier" => "",
+			"special_code" => 0,
+		);
+	}
+
+	/**
+	 * Add a line to a supplier invoice
+	 *
+	 * @param string	$test		Text to be added to output
+	 * @param int		$invoice_id	Id of the invoice
+	 * @param float		$qty		Quantity
+	 *
+	 * @return int		Id of the line
+	 */
+	private function addLine($test, $invoice_id, $qty)
+	{
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id.'/lines', $test, 'POST', $this->getLineData($qty));
+		$line_id = (int) $result['content'];
+		$this->assertGreaterThan(0, $line_id, "$test Id of line is not > 0");
+
+		return $line_id;
+	}
+
+	/**
+	 * testRestSupplierInvoiceGetLines
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceGetLines()
+	{
+		$test = "Get lines of supplier invoice";
+
+		$data = array(
+			"socid" => 1,
+			"ref_supplier" => "TEST".mt_rand(0, 99999999),
+		);
+		$result = $this->getUrl('supplierinvoices', $test, 'POST', $data);
+		$invoice_id = (int) $result['content'];
+		$this->assertGreaterThan(0, $invoice_id, "$test Id of invoice is not > 0");
+
+		$data = array(
+			"description" => "testRestSupplierInvoiceGetLines line",
+			"pu_ht" => 10,
+			"tva_tx" => 0,
+			"localtax1_tx" => 0,
+			"localtax2_tx" => 0,
+			"qty" => 2,
+			"fk_product" => 0,
+			"remise_percent" => 0,
+			"date_start" => 0,
+			"date_end" => 0,
+			"fk_code_ventilation" => 0,
+			"info_bits" => 0,
+			"price_base_type" => "HT",
+			"product_type" => 0,
+			"rang" => -1,
+			"array_options" => array(),
+			"fk_unit" => null,
+			"origin_id" => 0,
+			"multicurrency_subprice" => 0,
+			"ref_supplier" => "",
+			"special_code" => 0,
+		);
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id.'/lines', $test, 'POST', $data);
+		$line_id = (int) $result['content'];
+		$this->assertGreaterThan(0, $line_id, "$test Id of line is not > 0");
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id.'/lines', $test, 'GET');
+		$this->assertIsArray($result['content'], "$test Lines must be an array");
+		$this->assertCount(1, $result['content'], "$test Invoice must have one line");
+		$this->assertEquals($line_id, $result['content'][0]['id'] ?? null, "$test Line returned must be the line added");
+		$this->assertEquals(2, $result['content'][0]['qty'] ?? null, "$test Quantity of line");
+	}
+
+	/**
+	 * testRestSupplierInvoiceGetLinesNotFound
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceGetLinesNotFound()
+	{
+		$test = "Get lines of a supplier invoice that does not exist";
+
+		$this->getUrl('supplierinvoices/999999999/lines', $test, 'GET', null, 404);
+	}
+
+	/**
+	 * testRestSupplierInvoiceDraftLinesCanBeChanged
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceDraftLinesCanBeChanged()
+	{
+		$test = "Change the lines of a draft supplier invoice";
+
+		$invoice_id = $this->createInvoice($test);
+		$line_id = $this->addLine($test, $invoice_id, 2);
+		$other_line_id = $this->addLine($test, $invoice_id, 1);
+
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/lines/'.$line_id, $test, 'PUT', $this->getLineData(3));
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id, $test, 'GET');
+		$this->assertEquals(40, $result['content']['total_ht'] ?? null, "$test Total after updating a line");
+
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/lines/'.$other_line_id, $test, 'DELETE');
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id.'/lines', $test, 'GET');
+		$this->assertCount(1, $result['content'], "$test Invoice must have one line left");
+		$this->assertEquals($line_id, $result['content'][0]['id'] ?? null, "$test Line left must be the line updated");
+		$this->assertEquals(3, $result['content'][0]['qty'] ?? null, "$test Quantity of line");
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id, $test, 'GET');
+		$this->assertEquals(30, $result['content']['total_ht'] ?? null, "$test Total after deleting a line");
+	}
+
+	/**
+	 * testRestSupplierInvoicePartialLineUpdateKeepsOtherFields
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoicePartialLineUpdateKeepsOtherFields()
+	{
+		global $db;
+
+		$test = "Update only some fields of a supplier invoice line";
+
+		$invoice_id = $this->createInvoice($test);
+		$data = array_merge($this->getLineData(3), array(
+			"description" => "Line to update",
+			"ref_supplier" => "REF-A",
+			"tva_tx" => 20,
+			"remise_percent" => 10,
+			"date_start" => 1700000000,
+			"date_end" => 1700086400,
+			"info_bits" => 2,
+			"product_type" => 1,
+			"fk_unit" => 5,
+		));
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id.'/lines', $test, 'POST', $data);
+		$line_id = (int) $result['content'];
+		$this->assertGreaterThan(0, $line_id, "$test Id of line is not > 0");
+
+		// The line is created with no local tax, as the company has none: set them by SQL, committed because the API server does not see the transaction of the test class
+		$db->query("UPDATE ".MAIN_DB_PREFIX."facture_fourn_det SET localtax1_tx = 5, localtax2_tx = 3 WHERE rowid = ".((int) $line_id));
+		$db->commit();
+
+		// Only the quantity is sent: all the other fields keep the value of the line
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/lines/'.$line_id, $test, 'PUT', array("qty" => 2));
+		$db->begin();
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id.'/lines', $test, 'GET');
+		$this->assertCount(1, $result['content'], "$test Invoice must have one line");
+		$line = $result['content'][0];
+		$this->assertEquals(2, $line['qty'] ?? null, "$test Quantity must be updated");
+		$this->assertEquals(10, $line['subprice'] ?? null, "$test Unit price not sent must not change");
+		$this->assertEquals(10, $line['remise_percent'] ?? null, "$test Discount not sent must not change");
+		$this->assertEquals(20, $line['tva_tx'] ?? null, "$test VAT rate not sent must not change");
+		$this->assertEquals(5, $line['localtax1_tx'] ?? null, "$test Local tax 1 not sent must not change");
+		$this->assertEquals(3, $line['localtax2_tx'] ?? null, "$test Local tax 2 not sent must not change");
+		$this->assertEquals(18, $line['total_ht'] ?? null, "$test Total of the line");
+		$this->assertEquals("Line to update", $line['description'] ?? null, "$test Description not sent must not change");
+		$this->assertEquals("REF-A", $line['ref_supplier'] ?? null, "$test Supplier reference not sent must not change");
+		$this->assertEquals(1700000000, $line['date_start'] ?? null, "$test Start date not sent must not change");
+		$this->assertEquals(1700086400, $line['date_end'] ?? null, "$test End date not sent must not change");
+		$this->assertEquals(2, $line['info_bits'] ?? null, "$test Info bits not sent must not change");
+		$this->assertEquals(1, $line['product_type'] ?? null, "$test Product type not sent must not change");
+		$this->assertEquals(5, $line['fk_unit'] ?? null, "$test Unit not sent must not change");
+
+		// A value sent is used, even 0
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/lines/'.$line_id, $test, 'PUT', array("pu_ht" => 100, "remise_percent" => 0));
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id.'/lines', $test, 'GET');
+		$line = $result['content'][0];
+		$this->assertEquals(100, $line['subprice'] ?? null, "$test Unit price must be updated");
+		$this->assertEquals(0, $line['remise_percent'] ?? null, "$test Discount sent as 0 must be 0");
+		$this->assertEquals(2, $line['qty'] ?? null, "$test Quantity not sent must not change");
+		$this->assertEquals(200, $line['total_ht'] ?? null, "$test Total of the line");
+
+		$this->getUrl('supplierinvoices/'.$invoice_id, $test, 'DELETE');
+	}
+
+	/**
+	 * testRestSupplierInvoiceValidatedLinesCannotBeChanged
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceValidatedLinesCannotBeChanged()
+	{
+		$test = "Change the lines of a validated supplier invoice";
+
+		$invoice_id = $this->createInvoice($test);
+		$line_id = $this->addLine($test, $invoice_id, 2);
+
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/validate', $test, 'POST', array("idwarehouse" => 0, "notrigger" => 0));
+
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/lines/'.$line_id, "$test (update)", 'PUT', $this->getLineData(3), 405);
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/lines/'.$line_id, "$test (delete)", 'DELETE', null, 405);
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id.'/lines', $test, 'GET');
+		$this->assertCount(1, $result['content'], "$test Invoice must still have its line");
+		$this->assertEquals($line_id, $result['content'][0]['id'] ?? null, "$test Line must be unchanged");
+		$this->assertEquals(2, $result['content'][0]['qty'] ?? null, "$test Quantity of line must be unchanged");
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id, $test, 'GET');
+		$this->assertEquals(20, $result['content']['total_ht'] ?? null, "$test Total must be unchanged");
+		$this->assertEquals(20, $result['content']['total_ttc'] ?? null, "$test Total with tax must be unchanged");
+	}
+}

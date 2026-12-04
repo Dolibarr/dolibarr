@@ -113,7 +113,6 @@ if (empty($reshook)) {
 			$qty = price2num(GETPOST("prod_qty_" . $i, 'alpha'), 'MS');
 			if ($qty > 0) {
 				if ($object->add_sousproduit($id, GETPOSTINT("prod_id_" . $i), (float) $qty, GETPOSTINT("prod_incdec_" . $i)) > 0) {
-					//var_dump($i.' '.GETPOST("prod_id_".$i, 'int'), $qty, GETPOST("prod_incdec_".$i, 'int'));
 					$action = 'edit';
 				} else {
 					$error++;
@@ -274,7 +273,7 @@ if ($id > 0 || !empty($ref)) {
 			if (($object->isProduct() || getDolGlobalInt('STOCK_SUPPORTS_SERVICES')) && isModEnabled('stock')) {	// Do not use isStockManaged here.We must sow info even if stock not managed
 				print '<tr><td>' . $form->textwithpicto($langs->trans("StockableProduct"), $langs->trans('StockableProductDescription')) . '</td>';
 				print '<td>';
-				if ($iskit) {
+				if ($iskit && !getDolGlobalInt('PRODUIT_SOUSPRODUITS_ALSO_ENABLE_PARENT_STOCK_MOVE')) {
 					print '<input type="checkbox" readonly disabled> <span class="opacitymedium">' . $langs->trans("NotSupportedOnKits").'</span>';
 				} else {
 					print '<input type="checkbox" readonly disabled '.($object->stockable_product == 1 ? 'checked' : '').'>';
@@ -613,6 +612,7 @@ if ($id > 0 || !empty($ref)) {
 
 		$totalsell = 0;
 		$total = 0;
+		$potential_kit_stock = null;
 		if (count($prods_arbo)) {
 			foreach ($prods_arbo as $value) {
 				$productstatic->fetch($value['id']);
@@ -681,7 +681,20 @@ if ($id > 0 || !empty($ref)) {
 					if (isModEnabled('stock')) {
 						print '<td class="right">'.$value['stock'].'</td>'; // Real stock
 					}
-
+					// Only components with a managed stock can limit the number of kits (services without stock are ignored).
+					if ($productstatic->isProduct() || getDolGlobalString('STOCK_SUPPORTS_SERVICES')) {
+						if ($value['nb'] > 0 && is_numeric($value['stock'])) {
+							// Calculate how many full kits this component can support.
+							$possible_with_this = max(0, (int) floor($value['stock'] / $value['nb']));
+						} else {
+							// If a component has no required quantity or its stock is not available, no kit can be made.
+							$possible_with_this = 0;
+						}
+						// Keep the smallest value across all components (the limiting factor).
+						if ($potential_kit_stock === null || $possible_with_this < $potential_kit_stock) {
+							$potential_kit_stock = $possible_with_this;
+						}
+					}
 					// Hook fields
 					$parameters = array();
 					$reshook = $hookmanager->executeHooks('printFieldListValue', $parameters, $productstatic); // Note that $action and $object may have been modified by hook
@@ -798,17 +811,26 @@ if ($id > 0 || !empty($ref)) {
 				print '<td class="liste_total right">&nbsp;</td>';
 			}
 
-			print '<td></td>';
+			print '<td class="liste_total"></td>';
 
-			print '<td class="center">';
+			print '<td class="liste_total center">';
 			if ($user->hasRight('produit', 'creer') || $user->hasRight('service', 'creer')) {
 				print '<input type="submit" class="button button-save" value="'.$langs->trans("Save").'">';
 			}
 			print '</td>';
 
-			print '<td></td>';
+			print '<td class="liste_total"></td>';
 
 			print '</tr>'."\n";
+
+			// Potential kits from stock (only when at least one component has a managed stock)
+			if (isModEnabled('stock') && $potential_kit_stock !== null) {
+				print '<tr class="liste_total">';
+				print '<td class="liste_total right" colspan="7">'.$langs->trans("PotentialKitsFromStock").'</td>';
+				print '<td class="liste_total right">'.((int) $potential_kit_stock).'</td>';
+				print '<td class="liste_total" colspan="3"></td>';
+				print '</tr>'."\n";
+			}
 		} else {
 			$colspan = 10;
 			if (isModEnabled('stock')) {

@@ -147,7 +147,7 @@ class CActionComm
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
 	/**
-	 *  Return list of event types: array(id=>label) or array(code=>label)
+	 *  Return list of event types
 	 *
 	 *  @param  ''|int<0,1>  $active         1 or 0 to filter on event state active or not ('' by default = no filter)
 	 *  @param  'id'|'code'|'all'      $idorcode       'id' or 'code' or 'all'
@@ -286,7 +286,7 @@ class CActionComm
 						} elseif ($onlyautoornot > 0 && $typecalendar == 'systemauto') {
 							$code = 'AC_AUTO';
 						} elseif ($onlyautoornot > 0) {
-							$code = 'AC_'.strtoupper($obj->module);
+							$code = 'AC_'.strtoupper((string) $obj->module);
 						}
 
 						if ($shortlabel) {
@@ -321,7 +321,7 @@ class CActionComm
 							}
 
 							if ($typecalendar == 'module') {
-								$module = preg_replace('/^[^@]+@/', '', $obj->module);
+								$module = preg_replace('/^[^@]+@/', '', (string) $obj->module);
 								//$label = '&nbsp;&nbsp; '.$label;
 								if (!isset($TModule['id'][-1 * $idforallfornewmodule])) {	// If first time for this module
 									$idforallfornewmodule--;
@@ -340,7 +340,7 @@ class CActionComm
 							$TSystemAuto['code'][$obj->code] = $label;
 							$TSystemAuto['all'][$obj->code] = array('id' => $label, 'label' => $label, 'type' => $typecalendar, 'color' => $obj->color, 'picto' => $obj->picto);
 						} elseif ($typecalendar == 'module') {	// Can be automatic or manual
-							$module = preg_replace('/^[^@]+@/', '', $obj->module);
+							$module = preg_replace('/^[^@]+@/', '', (string) $obj->module);
 							$TModule['id'][$obj->id] = $label;
 							$TModule['code'][$obj->code] = $label;
 							$TModule['all'][$obj->code] = array('id' => $label, 'label' => $langs->trans("Module").' '.ucfirst($module).' - '.$label, 'type' => $typecalendar, 'color' => $obj->color, 'picto' => $obj->picto);

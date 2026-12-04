@@ -169,7 +169,7 @@ class Website extends CommonObject
 			$this->date_modification = $now;
 		}
 		// Remove spaces and be sure we have main language only
-		$this->lang = preg_replace('/[_-].*$/', '', trim($this->lang)); // en_US or en-US -> en
+		$this->lang = preg_replace('/[_-].*$/', '', trim((string) $this->lang)); // en_US or en-US -> en
 		$tmparray = explode(',', $this->otherlang);
 		if (is_array($tmparray)) {
 			foreach ($tmparray as $key => $val) {
@@ -510,7 +510,7 @@ class Website extends CommonObject
 		}
 
 		// Remove spaces and be sure we have main language only
-		$this->lang = preg_replace('/[_-].*$/', '', trim($this->lang)); // en_US or en-US -> en
+		$this->lang = preg_replace('/[_-].*$/', '', trim((string) $this->lang)); // en_US or en-US -> en
 		$tmparray = explode(',', $this->otherlang);
 		if (is_array($tmparray)) {
 			foreach ($tmparray as $key => $val) {
@@ -834,19 +834,23 @@ class Website extends CommonObject
 					// Save page alias
 					$result = dolSavePageAlias($filealias, $object, $objectpagenew);
 					if (!$result) {
-						setEventMessages('Failed to write file '.$filealias, null, 'errors');
+						$this->error = 'Failed to write file '.$filealias;
+						$this->errors[] = $this->error;
+						$error++;
 					}
 
 					$result = dolSavePageContent($filetplnew, $object, $objectpagenew);
 					if (!$result) {
-						setEventMessages('Failed to write file '.$filetplnew, null, 'errors');
+						$this->error = 'Failed to write file '.$filetplnew;
+						$this->errors[] = $this->error;
+						$error++;
 					}
 
 					if ($pageid == $oldidforhome) {
 						$newidforhome = $objectpagenew->id;
 					}
 				} else {
-					setEventMessages($objectpageold->error, $objectpageold->errors, 'errors');
+					$this->setErrorsFromObject($objectpageold);
 					$error++;
 				}
 			}
@@ -858,7 +862,7 @@ class Website extends CommonObject
 			$res = $object->update($user);
 			if (!($res > 0)) {
 				$error++;
-				setEventMessages($object->error, $object->errors, 'errors');
+				$this->setErrorsFromObject($object);
 			}
 
 			if (!$error) {
@@ -1014,14 +1018,16 @@ class Website extends CommonObject
 		$website = $this;
 
 		if (empty($website->id) || empty($website->ref)) {
-			setEventMessages("Website id or ref is not defined", null, 'errors');
+			$this->error = "Website id or ref is not defined";
+			$this->errors[] = $this->error;
 			return '';
 		}
 
 		dol_syslog("Create temp dir ".$conf->website->dir_temp);
 		dol_mkdir($conf->website->dir_temp);
 		if (!is_writable($conf->website->dir_temp)) {
-			setEventMessages("Temporary dir ".$conf->website->dir_temp." is not writable", null, 'errors');
+			$this->error = "Temporary dir ".$conf->website->dir_temp." is not writable";
+			$this->errors[] = $this->error;
 			return '';
 		}
 
@@ -1031,7 +1037,8 @@ class Website extends CommonObject
 		$countreallydeleted = 0;
 		$counttodelete = dol_delete_dir_recursive($destdir, $count, 1, 0, $countreallydeleted);
 		if ($counttodelete != $countreallydeleted) {
-			setEventMessages("Failed to clean temp directory ".$destdir, null, 'errors');
+			$this->error = "Failed to clean temp directory ".$destdir;
+			$this->errors[] = $this->error;
 			return '';
 		}
 
@@ -1066,6 +1073,15 @@ class Website extends CommonObject
 
 		// Remove non required files (will be re-generated during the import)
 		dol_delete_file($conf->website->dir_temp.'/'.$website->ref.'/containers/master.inc.php');
+		if (!getDolGlobalInt('WEBSITE_EXPORT_KEEP_FILES_OF_PAGES')) {
+			// Remove all pageX.tpl.php, including orphan files of pages no longer in database, so they are not exported
+			dol_delete_file($conf->website->dir_temp.'/'.$website->ref.'/containers/page*.tpl.php', 0, 0, 0, null, false, 0);
+		}
+		// Do not export an empty manifest.json (the import works without it)
+		$manifestjsonintemp = $conf->website->dir_temp.'/'.$website->ref.'/containers/manifest.json';
+		if (dol_is_file($manifestjsonintemp) && trim((string) file_get_contents(dol_osencode($manifestjsonintemp))) === '') {
+			dol_delete_file($manifestjsonintemp, 1, 0, 0, null, false, 0);
+		}
 
 		// Copy file README.md and LICENSE from directory containers into directory root
 		if (dol_is_file($conf->website->dir_temp.'/'.$website->ref.'/containers/README.md')) {
@@ -1104,7 +1120,8 @@ class Website extends CommonObject
 		$filesql_path = $conf->website->dir_temp.'/'.$website->ref.'/website_pages.sql';
 		$fp = fopen($filesql_path, "w");
 		if (empty($fp)) {
-			setEventMessages("Failed to create file ".$filesql_path, null, 'errors');
+			$this->error = "Failed to create file ".$filesql_path;
+			$this->errors[] = $this->error;
 			return '';
 		}
 
@@ -1277,7 +1294,7 @@ class Website extends CommonObject
 	 */
 	public function importWebSite($pathtofile)
 	{
-		global $conf, $mysoc, $user;
+		global $conf, $langs, $mysoc, $user;
 
 		$error = 0;
 
@@ -1320,7 +1337,7 @@ class Website extends CommonObject
 		$arrayreplacement['__LOGO_KEY__'] = $this->db->escape($mysoc->logo);
 
 
-		// Make replacement into css
+		// Make replacement into css (replace dolSaveCssFile)
 		$cssinsrcdir = $conf->website->dir_temp.'/'.$object->ref.'/containers/styles.css.php';
 		$result = dolReplaceInFile($cssinsrcdir, $arrayreplacement);
 
@@ -1338,6 +1355,7 @@ class Website extends CommonObject
 				return -1;
 			}
 		}
+		dol_copy($conf->website->dir_temp.'/'.$object->ref.'/containers/styles.css.php', $conf->website->dir_output.'/'.$object->ref.'/styles.css.php', '0', 1);
 
 
 		// Make replacement in htmlheader.html (replace dolSaveHtmlHeader)
@@ -1358,10 +1376,62 @@ class Website extends CommonObject
 				return -1;
 			}
 		}
+		dol_copy($conf->website->dir_temp.'/'.$object->ref.'/containers/htmlheader.html', $conf->website->dir_output.'/'.$object->ref.'/htmlheader.html', '0', 1);
 
 
-		// Copy tmp containers directory
-		dolCopyDir($conf->website->dir_temp.'/'.$object->ref.'/containers', $conf->website->dir_output.'/'.$object->ref, '0', 1); // Overwrite if exists
+		//dolCopyDir($conf->website->dir_temp.'/'.$object->ref.'/containers', $conf->website->dir_output.'/'.$object->ref, '0', 1); // Overwrite if exists
+
+
+		// Copy special files (replace dolSaveLicense and dolSaveHtaccessFile)
+		foreach (array('robots.txt', '.dolibarr', '.htaccess', 'LICENSE', 'README.md') as $filename) {
+			// Test if imported file contains dynamic PHP content
+			$newpathofsrcfile = dol_osencode($conf->website->dir_temp.'/'.$object->ref.'/containers/'.$filename);
+			$filecontent = file_get_contents($newpathofsrcfile);
+
+			// Check there is no PHP content into the imported file (must be only HTML + JS)
+			$phpcontent = dolKeepOnlyPhpCode($filecontent);
+
+			if ($phpcontent) {
+				$this->error = 'Error: you try to import a website with a page with PHP dynamic content in '.$filename.'.';
+				$this->errors[] = $this->error;
+				return -1;
+			}
+
+			dol_copy($conf->website->dir_temp.'/'.$object->ref.'/containers/'.$filename, $conf->website->dir_output.'/'.$object->ref.'/'.$filename, '0', 1);
+		}
+
+		// Now generate the javascript.js.php
+		$filejs = dol_osencode($conf->website->dir_temp.'/'.$object->ref.'/containers/javascript.js.php');
+		$jscontent = @file_get_contents($filejs);
+		// Clean the php js file to remove php code and get only js part
+		$jscontent = preg_replace('/<\?php \/\/ BEGIN PHP[^\?]*END PHP( \?>)?\n*/ims', '', $jscontent);
+		$phpcontent = dolKeepOnlyPhpCode($jscontent);
+		if ($phpcontent) {
+			$this->error = 'Error: you try to import a website with a page with PHP dynamic content in '.$filename.'.';
+			$this->errors[] = $this->error;
+			return -1;
+		}
+		dolSaveJsFile($conf->website->dir_output.'/'.$object->ref.'/javascript.js.php', $jscontent);
+
+
+		// Now generate the manifest.json (old templates provide a manifest.json.php with a PHP wrapper around the JSON content)
+		$filemanifestjson = dol_osencode($conf->website->dir_temp.'/'.$object->ref.'/containers/manifest.json');
+		if (!dol_is_file($conf->website->dir_temp.'/'.$object->ref.'/containers/manifest.json')) {
+			$filemanifestjson = dol_osencode($conf->website->dir_temp.'/'.$object->ref.'/containers/manifest.json.php');
+		}
+		$manifestjsoncontent = @file_get_contents($filemanifestjson);
+		// Clean the manifestjson file to remove php code and get only html part
+		$manifestjsoncontent = preg_replace('/<\?php \/\/ BEGIN PHP[^\?]*END PHP( \?>)?\n*/ims', '', $manifestjsoncontent);
+		// Check there is no PHP content into the imported file (must be only JSON)
+		$phpcontent = dolKeepOnlyPhpCode($manifestjsoncontent);
+		if ($phpcontent) {
+			$this->error = 'Error: you try to import a website with a page with PHP dynamic content in manifest.json.';
+			$this->errors[] = $this->error;
+			return -1;
+		}
+		$manifestjsoncontent = trim($manifestjsoncontent);
+		dolSaveManifestJson($conf->website->dir_output.'/'.$object->ref.'/manifest.json', ($manifestjsoncontent ? $manifestjsoncontent."\n" : ''));
+		dol_delete_file($conf->website->dir_output.'/'.$object->ref.'/manifest.json.php');
 
 
 		// Now generate the master.inc.php page
@@ -1398,6 +1468,42 @@ class Website extends CommonObject
 		$sqlfile = $conf->website->dir_temp."/".$object->ref.'/website_pages.sql';
 
 		$result = dolReplaceInFile($sqlfile, $arrayreplacement);
+
+		// Warn if source contains 4-byte UTF-8 chars (emojis...) but the target MySQL table or connection charset (utf8/utf8mb3) can't store them
+		if (in_array($this->db->type, array('mysql', 'mysqli'))) {
+			$sqlfilecontent = (string) file_get_contents($sqlfile);
+			if (preg_match('/[\xF0-\xF4][\x80-\xBF]{3}/', $sqlfilecontent)) {
+				$collation = '';
+				$infotable = $this->db->DDLInfoTable(MAIN_DB_PREFIX.'website_page');
+				foreach ($infotable as $infocolumn) {
+					if ($infocolumn[0] == 'content') {
+						$collation = (string) $infocolumn[2];
+						break;
+					}
+				}
+				if ($collation && !preg_match('/^utf8mb4/i', $collation)) {
+					$langs->load("website");
+					$this->warnings[] = $langs->trans("WarningWebsiteTemplateHas4BytesCharsButDatabaseNotUtf8mb4", MAIN_DB_PREFIX.'website_page', $collation);
+					dol_syslog(__METHOD__." The sql file contains 4-byte UTF-8 chars but table collation is ".$collation, LOG_WARNING);
+				}
+				// The connection charset must also be utf8mb4, else 4-byte chars are rejected before reaching the table
+				$connectioncharset = '';
+				$resqlcharset = $this->db->query("SHOW SESSION VARIABLES LIKE 'character_set_connection'");
+				if ($resqlcharset) {
+					$objcharset = $this->db->fetch_object($resqlcharset);
+					if ($objcharset) {
+						$connectioncharset = (string) $objcharset->Value;
+					}
+					$this->db->free($resqlcharset);
+				}
+				if ($connectioncharset && !preg_match('/^utf8mb4/i', $connectioncharset)) {
+					$langs->load("website");
+					$this->warnings[] = $langs->trans("WarningWebsiteTemplateHas4BytesCharsButConnectionNotUtf8mb4", $connectioncharset);
+					dol_syslog(__METHOD__." The sql file contains 4-byte UTF-8 chars but database connection charset is ".$connectioncharset, LOG_WARNING);
+				}
+			}
+			unset($sqlfilecontent);
+		}
 
 		$this->db->begin();
 
@@ -1619,6 +1725,21 @@ class Website extends CommonObject
 			}
 			$filewrapper = $pathofwebsite.'/wrapper.php';
 			dolSaveIndexPage($pathofwebsite, $fileindex, $filetpl, $filewrapper, $object);	// This includes also a version of index.php into sublanguage directories
+
+			// Migrate the old manifest.json.php (JSON with a PHP wrapper) into a static manifest.json now that pages link to manifest.json
+			$filemanifestjsonold = $pathofwebsite.'/manifest.json.php';
+			if (dol_is_file($filemanifestjsonold)) {
+				require_once DOL_DOCUMENT_ROOT.'/core/lib/website.lib.php';
+				require_once DOL_DOCUMENT_ROOT.'/core/lib/website2.lib.php';
+				if (!dol_is_file($pathofwebsite.'/manifest.json')) {
+					$manifestjsoncontent = (string) @file_get_contents($filemanifestjsonold);
+					$manifestjsoncontent = trim(preg_replace('/<\?php \/\/ BEGIN PHP[^\?]*END PHP( \?>)?\n*/ims', '', $manifestjsoncontent));
+					if (!dolKeepOnlyPhpCode($manifestjsoncontent)) {	// Never copy PHP code into the static file
+						dolSaveManifestJson($pathofwebsite.'/manifest.json', ($manifestjsoncontent ? $manifestjsoncontent."\n" : ''));
+					}
+				}
+				dol_delete_file($filemanifestjsonold);
+			}
 		}
 
 		// Erase cache files
@@ -1840,63 +1961,72 @@ class Website extends CommonObject
 
 		$website = $this;
 		if (empty($website->id) || empty($website->ref)) {
-			setEventMessages("Website id or ref is not defined", null, 'errors');
+			$this->error = "Website id or ref is not defined";
+			$this->errors[] = $this->error;
 			return -1;
 		}
 		if (empty($website->name_template) && empty($exportPath)) {
-			setEventMessages("To export the website template into a directory of the server, the name of the directory/template must be provided.", null, 'errors');
+			$this->error = "To export the website template into a directory of the server, the name of the directory/template must be provided.";
+			$this->errors[] = $this->error;
 			return -1;
 		}
 		if (!is_writable($conf->website->dir_temp)) {
-			setEventMessages("Temporary dir ".$conf->website->dir_temp." is not writable", null, 'errors');
+			$this->error = "Temporary dir ".$conf->website->dir_temp." is not writable";
+			$this->errors[] = $this->error;
 			return -1;
 		}
 
-		$destdir = null;  // Otherwise only set when 'WEBSITE_ALLOW_OVERWRITE_GIT_SOURCE' is not falsy.
-		$destdirrel = '';  // Otherwise only set when 'WEBSITE_ALLOW_OVERWRITE_GIT_SOURCE' is not falsy.
+		$destdir = null;  // Filled later with the resolved export path
+		$destdirrel = '';
 		// Replace modified files into the doctemplates directory.
-		if (getDolGlobalString('WEBSITE_ALLOW_OVERWRITE_GIT_SOURCE')) {
-			// If the user has not specified a path
-			if (empty($exportPath)) {
-				$destdirrel = 'install/doctemplates/websites/'.$website->name_template;
-				$destdir = DOL_DOCUMENT_ROOT.'/'.$destdirrel;
-			} else {
-				$exportPath = rtrim($exportPath, '/');
-				if (strpos($exportPath, '..') !== false) {
-					setEventMessages("Invalid path.", null, 'errors');
+		// If the user has not specified a path
+		if (empty($exportPath)) {
+			$destdirrel = 'install/doctemplates/websites/'.$website->name_template;
+			$destdir = DOL_DOCUMENT_ROOT.'/'.$destdirrel;
+		} else {
+			$exportPath = rtrim($exportPath, '/');
+			if (strpos($exportPath, '..') !== false) {
+				$this->error = "Invalid path.";
+				$this->errors[] = $this->error;
+				return -1;
+			}
+			// if path start with / (absolute path)
+			if (strpos($exportPath, '/') === 0 || preg_match('/^[a-zA-Z]:/', $exportPath)) {
+				if (!is_dir($exportPath)) {
+					$this->error = "The specified absolute path does not exist.";
+					$this->errors[] = $this->error;
 					return -1;
 				}
-				// if path start with / (absolute path)
-				if (strpos($exportPath, '/') === 0 || preg_match('/^[a-zA-Z]:/', $exportPath)) {
-					if (!is_dir($exportPath)) {
-						setEventMessages("The specified absolute path does not exist.", null, 'errors');
-						return -1;
-					}
 
-					if (!is_writable($exportPath)) {
-						setEventMessages("The specified absolute path is not writable.", null, 'errors');
-						return -1;
-					}
-					$destdirrel = $exportPath;
-					$destdir = $exportPath;
-				} else {
-					// relatif path
-					$destdirrel = 'install/doctemplates/websites/'.$exportPath;
-					$destdir = DOL_DOCUMENT_ROOT.'/'.$destdirrel;
+				if (!is_writable($exportPath)) {
+					$this->error = "The specified absolute path is not writable.";
+					$this->errors[] = $this->error;
+					return -1;
 				}
+				$destdirrel = $exportPath;
+				$destdir = $exportPath;
+			} else {
+				// relatif path
+				$destdirrel = 'install/doctemplates/websites/'.$exportPath;
+				$destdir = DOL_DOCUMENT_ROOT.'/'.$destdirrel;
 			}
-		}
-
-		if ($destdir === null) {
-			setEventMessages("The destination path is not determined.", null, 'errors');
-			return -1;
 		}
 
 		dol_mkdir($destdir);
 
 		if (!is_writable($destdir)) {
-			setEventMessages("The specified path ".$destdir." is not writable.", null, 'errors');
+			$this->error = "The specified path ".$destdir." is not writable.";
+			$this->errors[] = $this->error;
 			return -1;
+		}
+
+		if (!getDolGlobalInt('WEBSITE_EXPORT_KEEP_FILES_OF_PAGES')) {
+			// Remove old pageX.tpl.php of the target: they are not into the export so they would stay as orphan files
+			dol_delete_file($destdir.'/containers/page*.tpl.php', 0, 0, 0, null, false, 0);
+		}
+		// Remove the obsolete manifest.json.php of the target (replaced by manifest.json). If the export still contains one, the uncompress restores it.
+		if (dol_is_file($destdir.'/containers/manifest.json.php')) {
+			dol_delete_file($destdir.'/containers/manifest.json.php', 1, 0, 0, null, false, 0);
 		}
 
 		// Export on target sources
@@ -1924,10 +2054,12 @@ class Website extends CommonObject
 		// TODO
 
 		if (!empty($resultarray)) {
-			setEventMessages("Error, failed to unzip the export into target dir ".$destdir.": ".implode(',', $resultarray), null, 'errors');
-		} else {
-			setEventMessages("Website content written into ".$destdirrel, null, 'mesgs');
+			$this->error = "Error, failed to unzip the export into target dir ".$destdir.": ".implode(',', $resultarray);
+			$this->errors[] = $this->error;
+			return -1;
 		}
+
+		setEventMessages("Website content written into ".$destdirrel, null, 'mesgs');
 
 		header("Location: ".$_SERVER["PHP_SELF"].'?website='.$website->ref);
 		exit();

@@ -1271,7 +1271,7 @@ class Ldap
 			}
 		} while ($cookie !== '' && $cookie !== $prevcookie);	// A repeated cookie would loop forever
 
-		// Warning: Dans info, les noms d'attributs sont en minuscule meme si passe
+		// Warning: In info, attribute names are lowercase even if passed
 		// a ldap_search en majuscule !!!
 		//print_r($info);
 
@@ -1359,7 +1359,7 @@ class Ldap
 			$entry = ldap_first_entry($this->connection, $ldapSearchResult);
 
 			if (!$entry) {
-				// Si pas de resultat on cherche dans le domaine
+				// If no result, search in the domain
 				$searchDN = $this->domain;
 				$i++;
 			} else {
@@ -1476,7 +1476,7 @@ class Ldap
 			}
 
 			if (!$result) {
-				// Si pas de resultat on cherche dans le domaine
+				// If no result, search in the domain
 				$searchDN = $this->domain;
 				$i++;
 			} else {
@@ -1573,7 +1573,9 @@ class Ldap
 
 		//Parse flags to text
 		$retval = array();
-		//while (list($flag, $val) = each($flags)) {
+		//while ($tmparray = each($flags)) {
+		//	$flag = $tmparray[0];
+		//	$val = $tmparray[1];
 		foreach ($flags as $flag => $val) {
 			if ($uacf >= $val) {
 				$uacf -= $val;

@@ -6,7 +6,7 @@
  * Copyright (C) 2003       Jean-Louis Bergamo          <jlb@j1b.org>
  * Copyright (C) 2004-2015  Laurent Destailleur         <eldy@users.sourceforge.net>
  * Copyright (C) 2005-2012  Regis Houssin               <regis.houssin@inodbox.com>
- * Copyright (C) 2019-2025  Frédéric France             <frederic.france@free.fr>
+ * Copyright (C) 2019-2026  Frédéric France             <frederic.france@free.fr>
  * Copyright (C) 2024-2026	MDW							<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2025       Joachim Kueter              <git-jk@bloxera.com>
  *
@@ -605,11 +605,7 @@ class CMailFile
 				$msg = $this->checkIfHTML($msg);		// This add a header and a body including custom CSS to the HTML content
 			}
 
-			if ($msg === '.') {
-				$msg = "\n.\n";
-			}
-			// Replace . alone on a new line with .. to avoid to have SMTP interpret this as end of message
-			$msg = preg_replace('/(\r|\n)\.(\r|\n)/ims', '\1..\2', $msg);
+			// Note: lines starting with a "." are escaped by SMTPs::sendMsg() (dot-stuffing)
 
 			if ($this->msgishtml) {
 				$smtps->setBodyContent($msg, 'html');
@@ -920,7 +916,7 @@ class CMailFile
 				$conf->global->MAIL_MAX_NB_OF_RECIPIENTS_TO_IN_SAME_EMAIL = 10;
 			}
 			$tmparray1 = explode(',', $this->addr_to);
-			if (count($tmparray1) > $conf->global->MAIL_MAX_NB_OF_RECIPIENTS_TO_IN_SAME_EMAIL) {
+			if (count($tmparray1) > getDolGlobalInt('MAIL_MAX_NB_OF_RECIPIENTS_TO_IN_SAME_EMAIL')) {
 				$this->error = 'Too much recipients in to:';
 				dol_syslog("CMailFile::sendfile: mail end error=".$this->error, LOG_WARNING);
 				return false;
@@ -929,7 +925,7 @@ class CMailFile
 				$conf->global->MAIL_MAX_NB_OF_RECIPIENTS_CC_IN_SAME_EMAIL = 10;
 			}
 			$tmparray2 = explode(',', $this->addr_cc);
-			if (count($tmparray2) > $conf->global->MAIL_MAX_NB_OF_RECIPIENTS_CC_IN_SAME_EMAIL) {
+			if (count($tmparray2) > getDolGlobalInt('MAIL_MAX_NB_OF_RECIPIENTS_CC_IN_SAME_EMAIL')) {
 				$this->error = 'Too much recipients in cc:';
 				dol_syslog("CMailFile::sendfile: mail end error=".$this->error, LOG_WARNING);
 				return false;
@@ -938,7 +934,7 @@ class CMailFile
 				$conf->global->MAIL_MAX_NB_OF_RECIPIENTS_BCC_IN_SAME_EMAIL = 10;
 			}
 			$tmparray3 = explode(',', $this->addr_bcc);
-			if (count($tmparray3) > $conf->global->MAIL_MAX_NB_OF_RECIPIENTS_BCC_IN_SAME_EMAIL) {
+			if (count($tmparray3) > getDolGlobalInt('MAIL_MAX_NB_OF_RECIPIENTS_BCC_IN_SAME_EMAIL')) {
 				$this->error = 'Too much recipients in bcc:';
 				dol_syslog("CMailFile::sendfile: mail end error=".$this->error, LOG_WARNING);
 				return false;
@@ -946,7 +942,7 @@ class CMailFile
 			if (!getDolGlobalString('MAIL_MAX_NB_OF_RECIPIENTS_IN_SAME_EMAIL')) {
 				$conf->global->MAIL_MAX_NB_OF_RECIPIENTS_IN_SAME_EMAIL = 10;
 			}
-			if ((count($tmparray1) + count($tmparray2) + count($tmparray3)) > $conf->global->MAIL_MAX_NB_OF_RECIPIENTS_IN_SAME_EMAIL) {
+			if ((count($tmparray1) + count($tmparray2) + count($tmparray3)) > getDolGlobalInt('MAIL_MAX_NB_OF_RECIPIENTS_IN_SAME_EMAIL')) {
 				$this->error = 'Too much recipients in to:, cc:, bcc:';
 				dol_syslog("CMailFile::sendfile: mail end error=".$this->error, LOG_WARNING);
 				return false;
@@ -1023,7 +1019,7 @@ class CMailFile
 						// So forcing using the option -f of sendmail is possible if constant MAIN_MAIL_ALLOW_SENDMAIL_F is defined.
 						// Having this variable defined may create problems with some sendmail (option -f refused)
 						// Having this variable not defined may create problems with some other sendmail (option -f required)
-						$additionnalparam .= ($additionnalparam ? ' ' : '').(getDolGlobalString('MAIN_MAIL_ERRORS_TO') ? '-f'.$this->getValidAddress($conf->global->MAIN_MAIL_ERRORS_TO, 2) : ($this->addr_from != '' ? '-f'.$this->getValidAddress($this->addr_from, 2) : ''));
+						$additionnalparam .= ($additionnalparam ? ' ' : '').(getDolGlobalString('MAIN_MAIL_ERRORS_TO') ? '-f'.$this->getValidAddress(getDolGlobalString('MAIN_MAIL_ERRORS_TO'), 2) : ($this->addr_from != '' ? '-f'.$this->getValidAddress($this->addr_from, 2) : ''));
 					}
 					if (getDolGlobalString('MAIN_MAIL_SENDMAIL_FORCE_BA')) {    // To force usage of -ba option. This option tells sendmail to read From: or Sender: to setup sender
 						$additionnalparam .= ($additionnalparam ? ' ' : '').'-ba';
@@ -1102,10 +1098,10 @@ class CMailFile
 				$this->smtps->setTransportType(0); // Only this method is coded in SMTPs library
 
 				// Clean parameters
-				if (empty($conf->global->$keyforsmtpserver)) {
+				if (!getDolGlobalString($keyforsmtpserver)) {
 					$conf->global->$keyforsmtpserver = ini_get('SMTP');
 				}
-				if (empty($conf->global->$keyforsmtpport)) {
+				if (!getDolGlobalString($keyforsmtpport)) {
 					$conf->global->$keyforsmtpport = ini_get('smtp_port');
 				}
 
@@ -1121,6 +1117,14 @@ class CMailFile
 				$server = ($secure ? $secure.'://' : '').$server;
 
 				$port = getDolGlobalInt($keyforsmtpport);
+
+				$tmpresult = $this->checkSmtpTargetAllowed($server, $port);
+				if ($tmpresult) {
+					$this->error = $tmpresult;
+					$this->errors[] = $this->error;
+					dol_syslog("CMailFile::sendfile: mail end error=".$this->error, LOG_WARNING);
+					return false;
+				}
 
 				$this->smtps->setHost($server);
 				$this->smtps->setPort($port); // 25, 465...;
@@ -1171,6 +1175,7 @@ class CMailFile
 						$expire = false;
 						// Is token expired or will token expire in the next 30 seconds
 						if (is_object($tokenobj)) {
+							// time() is used in tokenobj @phan-suppress-next-line DolibarrForbiddenFunctionPlugin
 							$expire = ($tokenobj->getEndOfLife() !== -9002 && $tokenobj->getEndOfLife() !== -9001 && time() > ($tokenobj->getEndOfLife() - 30));
 						}
 						// Token expired so we refresh it
@@ -1220,7 +1225,8 @@ class CMailFile
 						if (is_object($tokenobj)) {
 							$this->smtps->setToken($tokenobj->getAccessToken());
 						} else {
-							$this->error = "Token not found";
+							$this->error = "OAuth2 token not found for service '".$OAUTH_SERVICENAME."' (setup constant ".$keyforsmtpoauthservice.", send context '".$this->sendcontext."'). Compare it with the service column of llx_oauth_token.";
+							dol_syslog("CMailFile::sendfile: ".$this->error, LOG_ERR);
 						}
 					} catch (Exception $e) {
 						// Return an error if token not found
@@ -1301,10 +1307,10 @@ class CMailFile
 				require_once DOL_DOCUMENT_ROOT.'/includes/swiftmailer/lib/swift_required.php';
 
 				// Clean parameters
-				if (empty($conf->global->$keyforsmtpserver)) {
+				if (!getDolGlobalString($keyforsmtpserver)) {
 					$conf->global->$keyforsmtpserver = ini_get('SMTP');
 				}
-				if (empty($conf->global->$keyforsmtpport)) {
+				if (!getDolGlobalString($keyforsmtpport)) {
 					$conf->global->$keyforsmtpport = ini_get('smtp_port');
 				}
 
@@ -1316,6 +1322,14 @@ class CMailFile
 				}
 				if (getDolGlobalString($keyforstarttls) && function_exists('openssl_open')) {
 					$secure = 'tls';
+				}
+
+				$tmpresult = $this->checkSmtpTargetAllowed($server, getDolGlobalInt($keyforsmtpport));
+				if ($tmpresult) {
+					$this->error = $tmpresult;
+					$this->errors[] = $this->error;
+					dol_syslog("CMailFile::sendfile: mail end error=".$this->error, LOG_WARNING);
+					return false;
 				}
 
 				$this->transport = new Swift_SmtpTransport($server, getDolGlobalInt($keyforsmtpport), $secure);
@@ -1361,6 +1375,7 @@ class CMailFile
 						$expire = false;
 						// Is token expired or will token expire in the next 30 seconds
 						if (is_object($tokenobj)) {
+							// time() is used in tokenobj @phan-suppress-next-line DolibarrForbiddenFunctionPlugin
 							$expire = ($tokenobj->getEndOfLife() !== -9002 && $tokenobj->getEndOfLife() !== -9001 && time() > ($tokenobj->getEndOfLife() - 30));
 						}
 						// Token expired so we refresh it
@@ -1408,8 +1423,8 @@ class CMailFile
 							$this->transport->setAuthMode('XOAUTH2');
 							$this->transport->setPassword($tokenobj->getAccessToken());
 						} else {
-							$this->errors[] = "Token not found";
-							dol_syslog("CMailFile::sendfile: OAuth2 token object is not valid", LOG_ERR);
+							$this->errors[] = "OAuth2 token not found for service '".$OAUTH_SERVICENAME."' (setup constant ".$keyforsmtpoauthservice.", send context '".$this->sendcontext."'). Compare it with the service column of llx_oauth_token.";
+							dol_syslog("CMailFile::sendfile: ".end($this->errors), LOG_ERR);
 						}
 					} catch (Exception $e) {
 						// Return an error if token not found
@@ -1450,7 +1465,8 @@ class CMailFile
 
 				// send mail
 				$failedRecipients = array();
-				$result = null;
+
+				$result = false;
 				try {
 					$result = $this->mailer->send($this->message, $failedRecipients);
 				} catch (Exception $e) {
@@ -1975,33 +1991,44 @@ class CMailFile
 		return $out;
 	}
 
-	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
 	/**
-	 * Try to create a socket connection
+	 * Check that the SMTP target (host and port) is allowed.
+	 * Only standard SMTP ports are allowed and private or reserved IPs are refused, unless the
+	 * variable $dolibarr_mail_allow_unrestricted_smtp_target is defined into the conf.php file
+	 * (for example to use an internal SMTP relay).
+	 * This is used to prevent the email setup to be used to scan the internal network.
 	 *
-	 * @param 	string							$host		Add ssl:// for SSL/TLS.
-	 * @param 	int								$port		Example: 25, 465
-	 * @return	int|array<string,int|string>				Socket id if OK, = 0 if KO
+	 * @param	string		$host		Host name or IP. Can contain a protocol prefix like ssl:// and a port is not expected here.
+	 * @param	int|string	$port		Port number, example: 25, 465
+	 * @return	string					Empty string if allowed, error message if refused
 	 */
-	public function check_server_port($host, $port)
+	public function checkSmtpTargetAllowed($host, $port)
 	{
 		include_once DOL_DOCUMENT_ROOT.'/core/lib/geturl.lib.php';
 
-		// phpcs:enable
-		$_retVal = 0;
-		$timeout = 5; // Timeout in seconds
+		global $dolibarr_mail_allow_unrestricted_smtp_target;
 
-		// Parse $newUrl
-		$newUrlArray = parse_url($host);
+		if (!empty($dolibarr_mail_allow_unrestricted_smtp_target)) {
+			return '';
+		}
+
+		$listofallowedports = array('25', '465', '587', '2525');
+		if ($host && !in_array((string) $port, $listofallowedports)) {
+			return 'Error bad SMTP port. Only ports '.implode(', ', $listofallowedports).' are allowed. You can set the parameter dolibarr_mail_allow_unrestricted_smtp_target into the conf.php file to remove this restriction.';
+		}
+
+		// Parse $host
+		$newUrlArray = parse_url((string) $host);
 		$hosttocheck = $newUrlArray['host'] ?? ($newUrlArray['path'] ?? '');
 		$hosttocheck = str_replace(array('[', ']'), '', $hosttocheck); // Remove brackets of IPv6
 
+		if (empty($hosttocheck)) {
+			return '';
+		}
+
 		// Deny some reserved host names
 		if (in_array($hosttocheck, array('metadata.google.internal'))) {
-			$info = array();
-			$info['http_code'] = 400;
-			$info['content'] = 'Error bad hostname '.$hosttocheck.' (Used by Google metadata). This value for hostname is not allowed.';
-			return $info;
+			return 'Error bad hostname '.$hosttocheck.' (Used by Google metadata). This value for hostname is not allowed.';
 		}
 
 		// Clean host name $hosttocheck to convert it into an IP $iptocheck
@@ -2024,11 +2051,33 @@ class CMailFile
 			$tmpresult = isIPAllowed($iptocheck, $localurl);
 
 			if ($tmpresult) {
-				$info = array();
-				$info['http_code'] = 400;
-				$info['content'] = $tmpresult;
-				return $info;
+				return $tmpresult;
 			}
+		}
+
+		return '';
+	}
+
+	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
+	/**
+	 * Try to create a socket connection
+	 *
+	 * @param 	string							$host		Add ssl:// for SSL/TLS.
+	 * @param 	int								$port		Example: 25, 465
+	 * @return	int|array<string,int|string>				Socket id if OK, = 0 if KO
+	 */
+	public function check_server_port($host, $port)
+	{
+		// phpcs:enable
+		$_retVal = 0;
+		$timeout = 5; // Timeout in seconds
+
+		$tmpresult = $this->checkSmtpTargetAllowed((string) $host, (int) $port);
+		if ($tmpresult) {
+			$info = array();
+			$info['http_code'] = 400;
+			$info['content'] = $tmpresult;
+			return $info;
 		}
 
 		if (function_exists('fsockopen')) {
@@ -2193,7 +2242,7 @@ class CMailFile
 					if (!in_array($fullpath, $inline)) {
 						// Read image file
 						if ($image = file_get_contents($fullpath)) {
-							// On garde que le nom de l'image
+							// Keep only the image name
 							$regs = array();
 							preg_match('/([A-Za-z0-9_-]+[\.]?[A-Za-z0-9]+)?$/i', $img["name"], $regs);
 							$imgName = $regs[1];
@@ -2349,6 +2398,7 @@ class CMailFile
 	{
 		$ret = '';
 
+		$address = trim(str_replace(array("\r", "\n", "\0"), '', (string) $address));
 		$arrayaddress = (!empty($address) ? explode(',', $address) : array());
 
 		// Loop over every component of the address

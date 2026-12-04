@@ -223,11 +223,11 @@ class ImportCsv extends ModeleImports
 			$this->error = $langs->trans("ErrorFailToOpenFile", $file);
 			$ret = -1;
 		} else {
-			$this->handle = $handle;
 			// Skip the UTF-8 BOM that Excel adds at the beginning of a file, or it would be part of the first value
-			if (fread($this->handle, 3) !== "\xEF\xBB\xBF") {
-				rewind($this->handle);
+			if (fread($handle, 3) !== "\xEF\xBB\xBF") {
+				rewind($handle);
 			}
+			$this->handle = $handle;
 			$this->file = $file;
 		}
 
@@ -266,7 +266,7 @@ class ImportCsv extends ModeleImports
 	/**
 	 * 	Return array of next record in input file.
 	 *
-	 * 	@return		array|boolean		Array of field values. Data are UTF8 encoded. [fieldpos] => (['val']=>val, ['type']=>-1=null,0=blank,1=not empty string)
+	 * 	@return		array<int,array{val:string,type:int<-1,1>}>|false		Array of field values. Data are UTF8 encoded. [fieldpos] => (['val']=>val, ['type']=>-1=null,0=blank,1=not empty string)
 	 */
 	public function import_read_record()
 	{

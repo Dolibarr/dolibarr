@@ -222,7 +222,7 @@ llxHeader('', $langs->trans("Boxes"), '', '', 0, 0, '', '', '', 'mod-admin page-
 
 print load_fiche_titre($langs->trans("Boxes"), '', 'title_setup');
 
-print '<span class="opacitymedium">'.$langs->trans("BoxesDesc")." ".$langs->trans("OnlyActiveElementsAreShown")."</span><br>\n";
+print '<div class="info">'.$langs->trans("BoxesDesc")." ".$langs->trans("OnlyActiveElementsAreShown", 'modules.php')."</div>\n";
 print '<br>';
 
 /*
@@ -311,7 +311,7 @@ $boxtoadd = InfoBox::listBoxes($db, 'available', -1, null, $actives);
 // Activated boxes
 $boxactivated = InfoBox::listBoxes($db, 'activated', -1, null);
 
-print '<form action="'.$_SERVER["PHP_SELF"].'" method="POST">'."\n";
+print '<form action="'.$_SERVER["PHP_SELF"].'" method="POST" spellcheck="false">'."\n";
 print '<input type="hidden" name="token" value="'.newToken().'">'."\n";
 print '<input type="hidden" name="action" value="add">'."\n";
 
@@ -445,7 +445,7 @@ print '</form>';
 
 print "\n\n".'<!-- Other Const -->'."\n";
 print load_fiche_titre($langs->trans("Other"), '', '');
-print '<form action="'.$_SERVER["PHP_SELF"].'" method="POST">';
+print '<form action="'.$_SERVER["PHP_SELF"].'" method="POST" spellcheck="false">';
 print '<input type="hidden" name="token" value="'.newToken().'">';
 print '<input type="hidden" name="action" value="addconst">';
 print '<input type="hidden" name="page_y" value="">';

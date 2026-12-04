@@ -5,6 +5,7 @@
  * Copyright (C) 2023       Joachim Kueter          <git-jk@bloxera.com>
  * Copyright (C) 2024-2025  MDW                     <mdeweerd@users.noreply.github.com>
  * Copyright (C) 2026		Solution Libre SAS      <contact@solution-libre.fr>
+ * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -46,6 +47,7 @@ require_once DOL_DOCUMENT_ROOT.'/compta/bank/class/account.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/html.formaccounting.class.php';
 require_once DOL_DOCUMENT_ROOT.'/accountancy/class/accountingaccount.class.php';
 require_once DOL_DOCUMENT_ROOT.'/accountancy/class/accountingjournal.class.php';
+require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
 if (isModEnabled('project')) {
 	require_once DOL_DOCUMENT_ROOT.'/projet/class/project.class.php';
 	require_once DOL_DOCUMENT_ROOT.'/core/class/html.formprojet.class.php';
@@ -67,6 +69,7 @@ $sens = GETPOSTINT("sens");
 $amount = GETPOST("amount");
 $paymenttype = GETPOST("paymenttype", "aZ09");
 $accountancy_code = GETPOST("accountancy_code", "alpha");
+$fk_soc = GETPOSTINT('fk_soc');
 $projectid = GETPOSTINT('projectid') ? GETPOSTINT('projectid') : GETPOSTINT('fk_project');
 if (isModEnabled('accounting') && getDolGlobalString('ACCOUNTANCY_AUXACCOUNT_USE_SEARCH_TO_SELECT') > 0) {
 	$subledger_account = GETPOST("subledger_account", "alpha") > 0 ? GETPOST("subledger_account", "alpha") : '';
@@ -95,6 +98,9 @@ if ($id > 0) {
 
 $object = new PaymentVarious($db);
 
+// Load object
+include DOL_DOCUMENT_ROOT.'/core/actions_fetchobject.inc.php'; // Must be 'include', not 'include_once'.
+
 $extrafields->fetch_name_optionals_label($object->table_element);
 
 $permissiontoadd = $user->hasRight('banque', 'modifier');
@@ -118,15 +124,11 @@ if (empty($reshook)) {
 			header("Location: ".$urltogo);
 			exit;
 		}
-		if ($id > 0) {
-			$ret = $object->fetch($id);
-		}
 		$action = '';
 	}
 
 	// Link to a project
 	if ($action == 'classin' && $permissiontoadd) {
-		$object->fetch($id);
 		$object->setProject(GETPOSTINT('projectid'));
 	}
 
@@ -160,6 +162,11 @@ if (empty($reshook)) {
 
 		$object->sens = GETPOSTINT('sens');
 		$object->fk_project = GETPOSTINT('fk_project');
+
+		if (getDolGlobalString('BANK_VARIOUS_PAYMENT_USE_THIRDPARTY')) {
+			$object->fk_soc = ($fk_soc > 0 ? $fk_soc : 0);
+			$object->socid = $object->fk_soc;
+		}
 
 		// Fill array 'array_options' with data from add form
 		$ret = $extrafields->setOptionalsFromPost(null, $object);
@@ -237,11 +244,10 @@ if (empty($reshook)) {
 	}
 
 	if ($action == 'confirm_delete' && $confirm == 'yes' && $permissiontodelete) {
-		$result = $object->fetch($id);
-
 		if ($object->rappro == 0) {
 			$db->begin();
 
+			$object->oldcopy = dol_clone($object, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty
 			$ret = $object->delete($user);
 			if ($ret > 0) {
 				$accountline = null;
@@ -274,8 +280,6 @@ if (empty($reshook)) {
 	if ($action == 'setaccountancy_code' && $permissiontodelete) {
 		$db->begin();
 
-		$result = $object->fetch($id);
-
 		$object->accountancy_code = GETPOST('accountancy_code', 'alphanohtml');
 
 		$res = $object->update($user);
@@ -289,8 +293,6 @@ if (empty($reshook)) {
 
 	if ($action == 'setsubledger_account' && $permissiontodelete) {
 		$db->begin();
-
-		$result = $object->fetch($id);
 
 		$object->subledger_account = $subledger_account;
 
@@ -313,8 +315,6 @@ if ($action == 'confirm_clone' && $confirm == 'yes' && $permissiontoadd) {
 	$db->begin();
 
 	$originalId = $id;
-
-	$object->fetch($id);
 
 	if ($object->id > 0) {
 		unset($object->id);
@@ -395,13 +395,8 @@ if (isModEnabled('project')) {
 	$formproject = null;
 }
 
-if ($id) {
-	$object = new PaymentVarious($db);
-	$result = $object->fetch($id);
-	if ($result <= 0) {
-		dol_print_error($db);
-		exit;
-	}
+if ($action != 'create' && ! $object->id) {
+	recordNotFound();
 }
 
 $title = $object->ref." - ".$langs->trans('Card');
@@ -541,6 +536,14 @@ if ($action == 'create') {
 		print '<td><input id="chqbank" name="chqbank" size="30" type="text" value="'.GETPOST('chqbank', 'alphanohtml').'"></td></tr>';
 	}
 
+	// Third party
+	if (getDolGlobalString('BANK_VARIOUS_PAYMENT_USE_THIRDPARTY')) {
+		print '<tr><td>'.$langs->trans("ThirdParty").'</td><td>';
+		print img_picto('', 'company', 'class="pictofixedwidth"');
+		print $form->select_company($fk_soc, 'fk_soc', '', 'SelectThirdParty', 0, 0, array(), 0, 'minwidth300 widthcentpercentminusx maxwidth500');
+		print '</td></tr>';
+	}
+
 	// Project
 	if (isModEnabled('project')) {
 		$formproject = new FormProjets($db);
@@ -624,10 +627,12 @@ if ($action == 'create') {
 }
 
 // View in read or edit mode
-if ($id) {
+if ($object->id > 0) {
 	$alreadyaccounted = $object->getVentilExportCompta();
 
 	$head = various_payment_prepare_head($object);
+
+	$formconfirm = '';
 
 	// Clone confirmation
 	if ($action === 'clone') {
@@ -643,16 +648,28 @@ if ($id) {
 			array('type' => 'select', 'name' => 'clone_sens', 'label' => $langs->trans("Sens").' ' . $set_value_help, 'values' => $sensarray, 'default' => (string) $object->sens),
 		);
 
-		print $form->formconfirm(dolBuildUrl($_SERVER["PHP_SELF"], ['id' => $object->id]), $langs->trans('ToClone'), $langs->trans('ConfirmCloneVariousPayment', $object->ref), 'confirm_clone', $formquestion, 'yes', 1, 350);
+		$formconfirm = $form->formconfirm(dolBuildUrl($_SERVER["PHP_SELF"], ['id' => $object->id]), $langs->trans('ToClone'), $langs->trans('ConfirmCloneVariousPayment', $object->ref), 'confirm_clone', $formquestion, 'yes', 1, 350);
 	}
 
 	// Confirmation of the removal of the Various Payment
 	if ($action == 'delete') {
 		$text = $langs->trans('ConfirmDeleteVariousPayment');
-		print $form->formconfirm(dolBuildUrl($_SERVER["PHP_SELF"], ['id' => $object->id]), $langs->trans('DeleteVariousPayment'), $text, 'confirm_delete', '', '', 2);
+		$formconfirm = $form->formconfirm(dolBuildUrl($_SERVER["PHP_SELF"], ['id' => $object->id]), $langs->trans('DeleteVariousPayment'), $text, 'confirm_delete', '', '', 2);
 	}
 
-	print dol_get_fiche_head($head, 'card', $langs->trans("VariousPayment"), -1, $object->picto);
+	// Call Hook formConfirm
+	$parameters = array('formConfirm' => $formconfirm);
+	$reshook = $hookmanager->executeHooks('formConfirm', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
+	if (empty($reshook)) {
+		$formconfirm .= $hookmanager->resPrint;
+	} elseif ($reshook > 0) {
+		$formconfirm = $hookmanager->resPrint;
+	}
+
+	// Print form confirm
+	print $formconfirm;
+
+	print dol_get_fiche_head($head, 'card', $langs->trans("VariousPayment"), -1, $object->picto, 0, '', '', 0, '', 1);
 
 	$morehtmlref = '<div class="refidno">';
 	// Project
@@ -673,7 +690,7 @@ if ($id) {
 				$morehtmlref .= '<input type="submit" class="button valignmiddle" value="'.$langs->trans("Modify").'">';
 				$morehtmlref .= '</form>';
 			} else {
-				$morehtmlref .= $form->form_project($_SERVER['PHP_SELF'].'?id='.$object->id, (property_exists($object, 'socid') ? $object->socid : 0), (string) $object->fk_project, ($action == 'classify' ? 'projectid' : 'none'), 0, 0, 0, 1, '', 'maxwidth300');
+				$morehtmlref .= $form->form_project($_SERVER['PHP_SELF'].'?id='.$object->id, (int) $object->socid, (string) $object->fk_project, ($action == 'classify' ? 'projectid' : 'none'), 0, 0, 0, 1, '', 'maxwidth300');
 			}
 		} else {
 			if (!empty($object->fk_project)) {
@@ -701,6 +718,18 @@ if ($id) {
 
 	// Label
 	print '<tr><td class="titlefield">'.$langs->trans("Label").'</td><td>'.$object->label.'</td></tr>';
+
+	// Thirdparty - optional
+	if (getDolGlobalString('BANK_VARIOUS_PAYMENT_USE_THIRDPARTY')) {
+		print '<tr><td>'.$langs->trans("ThirdParty").'</td><td>';
+		if ($object->fk_soc > 0) {
+			$thirdparty = new Societe($db);
+			if ($thirdparty->fetch($object->fk_soc) > 0) {
+				print $thirdparty->getNomUrl(1);
+			}
+		}
+		print '</td></tr>';
+	}
 
 	// Payment date
 	print "<tr>";
@@ -806,27 +835,35 @@ if ($id) {
 	 */
 	print '<div class="tabsAction">' . "\n";
 
-	// TODO
-	// Add button modify
-
-	// Clone
-	if ($permissiontoadd) {
-		print '<div class="inline-block divButAction"><a class="butAction butActionClone" href="' . dolBuildUrl(DOL_URL_ROOT."/compta/bank/various_payment/card.php", ['id' => $object->id, 'action' => 'clone'], true).'">'.$langs->trans("ToClone") . "</a></div>";
+	$parameters = array();
+	$reshook = $hookmanager->executeHooks('addMoreActionsButtons', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
+	if ($reshook < 0) {
+		setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
 	}
 
-	// Delete
-	if (empty($object->rappro) || $bankaccountnotfound) {
+	if (empty($reshook)) {
+		// TODO
+		// Add button modify
+
+		// Clone
 		if ($permissiontoadd) {
-			if ($alreadyaccounted) {
-				print '<div class="inline-block divButAction"><a class="butActionRefused classfortooltip" href="#" title="'.$langs->trans("Accounted").'">'.$langs->trans("Delete").'</a></div>';
+			print '<div class="inline-block divButAction">'.dolGetButtonAction($langs->trans("ToClone"), $langs->trans("ToClone"), 'clone', dolBuildUrl(DOL_URL_ROOT."/compta/bank/various_payment/card.php", ['id' => $object->id, 'action' => 'clone'], true), '', true, array('attr' => array('class' => 'reposition'))).'</div>';
+		}
+
+		// Delete
+		if (empty($object->rappro) || $bankaccountnotfound) {
+			if ($permissiontoadd) {
+				if ($alreadyaccounted) {
+					print dolGetButtonAction($langs->trans("Accounted"), $langs->trans("Delete"), 'delete', '', '', -1);
+				} else {
+					print '<div class="inline-block divButAction">'.dolGetButtonAction($langs->trans("Delete"), $langs->trans("Delete"), 'delete', 'card.php?id='.$object->id.'&action=delete&token=' . newToken(), '', true, array('attr' => array('class' => 'reposition'))).'</div>'."\n";
+				}
 			} else {
-				print '<div class="inline-block divButAction"><a class="butActionDelete" href="card.php?id='.$object->id.'&action=delete&token=' . newToken().'">'.$langs->trans("Delete").'</a></div>';
+				print dolGetButtonAction($langs->trans("NotAllowed"), $langs->trans("Delete"), 'delete', '', '', -1);
 			}
 		} else {
-			print '<div class="inline-block divButAction"><a class="butActionRefused classfortooltip" href="#" title="'.(dol_escape_htmltag($langs->trans("NotAllowed"))).'">'.$langs->trans("Delete").'</a></div>';
+			print dolGetButtonAction($langs->trans("LinkedToAConciliatedTransaction"), $langs->trans("Delete"), 'delete', '', '', -1);
 		}
-	} else {
-		print '<div class="inline-block divButAction"><a class="butActionRefused classfortooltip" href="#" title="'.$langs->trans("LinkedToAConciliatedTransaction").'">'.$langs->trans("Delete").'</a></div>';
 	}
 
 	print "</div>";

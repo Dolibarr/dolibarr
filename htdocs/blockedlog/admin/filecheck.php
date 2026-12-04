@@ -53,7 +53,7 @@ $error = 0;
 
 // Version blockedlog
 $versionbadge = '<span class="badge-text badge-secondary">'.getBlockedLogVersionToShow();
-if ($mysoc->country_code == 'FR' && !constant('CERTIF_LNE')) {
+if ($mysoc->country_code == 'FR' && (!defined('CERTIF_LNE') || !constant('CERTIF_LNE'))) {
 	// Can add an edditional mention
 	$langs->load("blockedlog");
 	$versionbadge .= ' - '.$langs->trans("NeedAThirdPartyStatement");
@@ -111,9 +111,6 @@ $showblockedlogversion = 0;
 if ($mysoc->country_code == 'FR') {
 	$showblockedlogversion = 1;
 }
-if (isALNERunningVersion()) {
-	$showblockedlogversion = 1;
-}
 
 if ($showblockedlogversion) {
 	print '<tr class="oddeven nohover">';
@@ -129,17 +126,7 @@ print '</div>';
 // Add a complementary optional information
 $infotoshow = '';
 if ($mysoc->country_code == 'FR') {
-	$islne = isALNEQualifiedVersion(1, 1);
-	if ($islne) {
-		if (preg_match('/\-/', getBlockedLogVersionToShow())) {
-			// This is an alpha or beta version
-			$infotoshow = $langs->trans("LNECandidateVersionForCertificationFR", getBlockedLogVersionToShow());
-		} else {
-			$infotoshow = $langs->trans("LNECertifiedVersionFR", getBlockedLogVersionToShow());
-		}
-	} else {
-		$infotoshow = $langs->trans("NotCertifiedVersionFR", getBlockedLogVersionToShow());
-	}
+	$infotoshow = $langs->trans("NotCertifiedVersionNeedStatementFR", getBlockedLogVersionToShow());
 }
 if ($infotoshow) {
 	print info_admin($infotoshow, 0, 0, 'info');
@@ -522,26 +509,31 @@ if (empty($error) && !empty($xml)) {
 		$out .= '</div>';
 
 		// Ajax loader for the per-file diff against the original version
-		$out .= '<script>'."\n";
-		$out .= 'jQuery(document).ready(function() {'."\n";
-		$out .= '	jQuery(".showfilediff").on("click", function(e) {'."\n";
-		$out .= '		e.preventDefault();'."\n";
-		$out .= '		var link = jQuery(this);'."\n";
-		$out .= '		var row = link.closest("tr");'."\n";
-		$out .= '		var existing = row.next(".filediffrow");'."\n";
-		$out .= '		if (existing.length) { existing.toggle(); return false; }'."\n";
-		$out .= '		var colspan = row.children("td").length;'."\n";
-		$out .= '		var newrow = jQuery(\'<tr class="filediffrow"><td colspan="\'+colspan+\'"><div class="filediffcontent opacitymedium">'.dol_escape_js($langs->trans("Loading")).'...</div></td></tr>\');'."\n";
-		$out .= '		row.after(newrow);'."\n";
-		$out .= '		jQuery.get("'.dol_escape_js(DOL_URL_ROOT).'/blockedlog/admin/filecheck_diff.php", { file: link.attr("data-file"), algo: link.attr("data-algo"), expectedhash: link.attr("data-hash"), token: "'.newToken().'" }, function(data) {'."\n";
-		$out .= '			newrow.find(".filediffcontent").removeClass("opacitymedium").html(data);'."\n";
-		$out .= '		}).fail(function() {'."\n";
-		$out .= '			newrow.find(".filediffcontent").html("'.dol_escape_js($langs->trans("Error")).'");'."\n";
-		$out .= '		});'."\n";
-		$out .= '		return false;'."\n";
-		$out .= '	});'."\n";
-		$out .= '});'."\n";
-		$out .= '</script>'."\n";
+		$out .= "<script>\n";
+		$out .= "jQuery(document).ready(function() {\n";
+		$out .= "	jQuery(\".showfilediff\").on(\"click\", function(e) {\n";
+		$out .= "		e.preventDefault();\n";
+		$out .= "		var link = jQuery(this);\n";
+		$out .= "		var row = link.closest(\"tr\");\n";
+		$out .= "		var existing = row.next(\".filediffrow\");\n";
+		$out .= "		if (existing.length) { existing.toggle(); return false; }\n";
+		$out .= "		var colspan = row.children(\"td\").length;\n";
+		$out .= "		var newrowstring = '';\n";
+		$out .= "		newrowstring = newrowstring + '<tr class=\"filediffrow\"><td colspan=\"'+colspan+'\"><div class=\"filediffcontent opacitymedium\">';\n";
+		$out .= "		newrowstring = newrowstring + '".dol_escape_js($langs->trans("Loading")."...")."';\n";
+		$out .= "		newrowstring = newrowstring + '</div></td></tr>';\n";
+		$out .= "		newrow = jQuery(newrowstring);\n";
+		$out .= "		row.after(newrow);\n";
+		$out .= "		jQuery.get('".dol_escape_js(DOL_URL_ROOT.'/core/ajax/filecheck_diff.php')."', ";
+		$out .= '			{ file: link.attr("data-file"), algo: link.attr("data-algo"), expectedhash: link.attr("data-hash"), token: \''.newToken().'\' }, function(data) {'."\n";
+		$out .= "			newrow.find(\".filediffcontent\").removeClass(\"opacitymedium\").html(data);\n";
+		$out .= "		}).fail(function() {\n";
+		$out .= "			newrow.find(\".filediffcontent\").html('".dol_escape_js($langs->trans("Error"))."');\n";
+		$out .= "		});\n";
+		$out .= "		return false;\n";
+		$out .= "	});\n";
+		$out .= "});\n";
+		$out .= "</script>\n";
 
 		$out .= '<br>';
 

@@ -27,6 +27,7 @@
  *		\brief      File to load import files with Excel format
  */
 
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Reader\Xlsx;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
@@ -319,9 +320,7 @@ class ImportXlsx extends ModeleImports
 		// phpcs:enable
 		// This is not called by the import code !!!
 		$this->headers = array();
-		$xlsx = new Xlsx();
-		$info = $xlsx->listWorksheetinfo($this->file);
-		$countcolumns = $info[0]['totalColumns'];
+		$countcolumns = Coordinate::columnIndexFromString($this->workbook->getActiveSheet()->getHighestDataColumn());
 		for ($col = 1; $col <= $countcolumns; $col++) {
 			$this->headers[$col] = $this->workbook->getActiveSheet()->getCellByColumnAndRow($col, 1)->getValue();
 		}
@@ -333,7 +332,7 @@ class ImportXlsx extends ModeleImports
 	/**
 	 * 	Return array of next record in input file.
 	 *
-	 * 	@return		array|boolean		Array of field values. Data are UTF8 encoded. [fieldpos] => (['val']=>val, ['type']=>-1=null,0=blank,1=not empty string)
+	 * 	@return		array<int,array{val:string,type:int<-1,1>}>|false		Array of field values. Data are UTF8 encoded. [fieldpos] => (['val']=>val, ['type']=>-1=null,0=blank,1=not empty string)
 	 */
 	public function import_read_record()
 	{
@@ -345,10 +344,7 @@ class ImportXlsx extends ModeleImports
 		$array = array();
 
 		if (empty($this->countcolumns)) {
-			$xlsx = new Xlsx();
-			$info = $xlsx->listWorksheetinfo($this->file);
-			$this->countcolumns = $info[0]['totalColumns'];
-			unset($xlsx);
+			$this->countcolumns = Coordinate::columnIndexFromString($this->workbook->getActiveSheet()->getHighestDataColumn());
 		}
 		$countcolumns = $this->countcolumns;
 

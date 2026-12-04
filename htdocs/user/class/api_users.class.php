@@ -68,6 +68,7 @@ class Users extends DolibarrApi
 	 * Get a list of Users
 	 *
 	 * @since	5.0.0	Initial implementation
+	 * @since	25.0.0	Parameter count
 	 *
 	 * @param string	$sortfield	Sort field
 	 * @param string	$sortorder	Sort order
@@ -77,13 +78,14 @@ class Users extends DolibarrApi
 	 * @param int       $category   Use this param to filter list by category
 	 * @param string    $sqlfilters Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
 	 * @param string    $properties	Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
+	 * @param int		$count		Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array               Array of User objects
-	 * @phan-return Object[]
-	 * @phpstan-return Object[]
+	 * @phan-return Object[]|array{count:int}
+	 * @phpstan-return Object[]|array{count:int}
 	 *
 	 * @throws RestException
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $user_ids = '0', $category = 0, $sqlfilters = '', $properties = '')
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $user_ids = '0', $category = 0, $sqlfilters = '', $properties = '', $count = 0)
 	{
 		if (!DolibarrApiAccess::$user->hasRight('user', 'user', 'lire') && empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(403, "You are not allowed to read list of users");
@@ -163,6 +165,11 @@ class Users extends DolibarrApi
 			}
 		}
 
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
+
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
 			if ($page < 0) {
@@ -199,22 +206,18 @@ class Users extends DolibarrApi
 	 *
 	 * @since	5.0.0	Initial implementation
 	 *
-	 * @param	int		$id						ID of user
+	 * @param	int		$id						ID of user (use 0 to get a specimen record)
 	 * @param	int		$includepermissions		Set this to 1 to have the array of permissions loaded (not done by default for performance purpose)
+	 * @param	int		$includegroups			Set this to 1 to have the list of groups of the user loaded into user_group_list (not done by default)
 	 * @return	array|mixed						data without useless information
 	 * @phan-return Object
 	 * @phpstan-return Object
 	 *
-	 * @throws RestException 400 Bad request
 	 * @throws RestException 401 Insufficient rights
 	 * @throws RestException 404 User or group not found
 	 */
-	public function get($id, $includepermissions = 0)
+	public function get($id, $includepermissions = 0, $includegroups = 0)
 	{
-		if ($id == 0) {
-			throw new RestException(400, 'No user with id=0 can exist');
-		}
-
 		if (!DolibarrApiAccess::$user->hasRight('user', 'user', 'lire') && empty(DolibarrApiAccess::$user->admin) && DolibarrApiAccess::$user->id != $id) {
 			throw new RestException(403, 'Not allowed');
 		}
@@ -235,6 +238,9 @@ class Users extends DolibarrApi
 		if ($includepermissions) {
 			$this->useraccount->loadRights();
 		}
+		if ($includegroups) {
+			$this->_loadUserGroupList();
+		}
 
 		return $this->_cleanObjectDatas($this->useraccount);
 	}
@@ -246,6 +252,7 @@ class Users extends DolibarrApi
 	 *
 	 * @param	string	$login					Login of user
 	 * @param	int		$includepermissions		Set this to 1 to have the array of permissions loaded (not done by default for performance purpose)
+	 * @param	int		$includegroups			Set this to 1 to have the list of groups of the user loaded into user_group_list (not done by default)
 	 * @return	array|mixed						Data without useless information
 	 * @phan-return Object
 	 * @phpstan-return Object
@@ -256,7 +263,7 @@ class Users extends DolibarrApi
 	 * @throws RestException 401	Insufficient rights
 	 * @throws RestException 404	User or group not found
 	 */
-	public function getByLogin($login, $includepermissions = 0)
+	public function getByLogin($login, $includepermissions = 0, $includegroups = 0)
 	{
 		if (empty($login)) {
 			throw new RestException(400, 'Bad parameters');
@@ -278,6 +285,9 @@ class Users extends DolibarrApi
 		if ($includepermissions) {
 			$this->useraccount->loadRights();
 		}
+		if ($includegroups) {
+			$this->_loadUserGroupList();
+		}
 
 		return $this->_cleanObjectDatas($this->useraccount);
 	}
@@ -289,6 +299,7 @@ class Users extends DolibarrApi
 	 *
 	 * @param	string	$email					Email of user
 	 * @param	int		$includepermissions		Set this to 1 to have the array of permissions loaded (not done by default for performance purpose)
+	 * @param	int		$includegroups			Set this to 1 to have the list of groups of the user loaded into user_group_list (not done by default)
 	 * @return	array|mixed						Data without useless information
 	 * @phan-return Object
 	 * @phpstan-return Object
@@ -299,7 +310,7 @@ class Users extends DolibarrApi
 	 * @throws RestException 401     Insufficient rights
 	 * @throws RestException 404     User or group not found
 	 */
-	public function getByEmail($email, $includepermissions = 0)
+	public function getByEmail($email, $includepermissions = 0, $includegroups = 0)
 	{
 		if (empty($email)) {
 			throw new RestException(400, 'Bad parameters');
@@ -320,6 +331,9 @@ class Users extends DolibarrApi
 
 		if ($includepermissions) {
 			$this->useraccount->loadRights();
+		}
+		if ($includegroups) {
+			$this->_loadUserGroupList();
 		}
 
 		return $this->_cleanObjectDatas($this->useraccount);
@@ -560,7 +574,7 @@ class Users extends DolibarrApi
 			if ($field == 'statut' || $field == 'status') {
 				$result = $this->useraccount->setstatus($value);
 				if ($result < 0) {
-					throw new RestException(500, 'Error when updating status of user: '.$this->useraccount->error);
+					throw new RestException(500, 'Error when updating status of user: '.$this->useraccount->errorsToString());
 				}
 			} else {
 				$this->useraccount->$field = $this->_checkValForAPI($field, $value, $this->useraccount);
@@ -572,7 +586,7 @@ class Users extends DolibarrApi
 		if ($this->useraccount->update(DolibarrApiAccess::$user) >= 0) {
 			return $this->get($id);
 		} else {
-			throw new RestException(500, $this->useraccount->error);
+			throw new RestException(500, $this->useraccount->errorsToString());
 		}
 	}
 
@@ -619,14 +633,14 @@ class Users extends DolibarrApi
 
 		$newpassword = $this->useraccount->setPassword($this->useraccount, '');	// This will generate a new password
 		if (is_int($newpassword) && $newpassword < 0) {
-			throw new RestException(500, 'ErrorFailedToSetNewPassword'.$this->useraccount->error);
+			throw new RestException(500, 'ErrorFailedToSetNewPassword'.$this->useraccount->errorsToString());
 		} else {
 			// Success
 			if ($send_password) {
 				if ($this->useraccount->send_password($this->useraccount, $newpassword) > 0) {
 					return 2;
 				} else {
-					throw new RestException(500, 'ErrorFailedSendingNewPassword - '.$this->useraccount->error);
+					throw new RestException(500, 'ErrorFailedSendingNewPassword - '.$this->useraccount->errorsToString());
 				}
 			} else {
 				return 1;
@@ -720,9 +734,9 @@ class Users extends DolibarrApi
 			$entity = (((int) DolibarrApiAccess::$user->entity) > 0 ? (int) DolibarrApiAccess::$user->entity : $conf->entity);
 		}
 
-		$result = $this->useraccount->SetInGroup($group, $entity);
+		$result = $this->useraccount->setInGroup($group, $entity);
 		if (!($result > 0)) {
-			throw new RestException(500, $this->useraccount->error);
+			throw new RestException(500, $this->useraccount->errorsToString());
 		}
 
 		return 1;
@@ -824,7 +838,7 @@ class Users extends DolibarrApi
 		if ($usergroup->update() >= 0) {
 			return $this->infoGroups($group);
 		} else {
-			throw new RestException(500, $usergroup->error);
+			throw new RestException(500, $usergroup->errorsToString());
 		}
 	}
 
@@ -864,7 +878,7 @@ class Users extends DolibarrApi
 			$entity = (((int) DolibarrApiAccess::$user->entity) > 0 ? (int) DolibarrApiAccess::$user->entity : $conf->entity);
 		}
 
-		$result = $this->useraccount->RemoveFromGroup($group, $entity);
+		$result = $this->useraccount->removeFromGroup($group, $entity);
 		if (!($result > 0)) {
 			throw new RestException(500, $this->useraccount->error);
 		}
@@ -881,6 +895,7 @@ class Users extends DolibarrApi
 	 * Return an array with a list of Groups
 	 *
 	 * @since	11.0.0	Initial implementation
+	 * @since	25.0.0	Parameter count
 	 *
 	 * @url	GET /groups
 	 *
@@ -891,15 +906,16 @@ class Users extends DolibarrApi
 	 * @param string	$group_ids   Groups ids filter field. Example: '1' or '1,2,3'          {@pattern /^[0-9,]*$/i}
 	 * @param string    $sqlfilters Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
 	 * @param string    $properties	Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
+	 * @param int		$count		Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array               Array of User objects
-	 * @phan-return Object[]
-	 * @phpstan-return Object[]
+	 * @phan-return Object[]|array{count:int}
+	 * @phpstan-return Object[]|array{count:int}
 	 *
 	 * @throws RestException 403 Not allowed
 	 * @throws RestException 404 User not found
 	 * @throws RestException 503 Error
 	 */
-	public function listGroups($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $group_ids = '0', $sqlfilters = '', $properties = '')
+	public function listGroups($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $group_ids = '0', $sqlfilters = '', $properties = '', $count = 0)
 	{
 		$obj_ret = array();
 
@@ -924,6 +940,11 @@ class Users extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+		}
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
 		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
@@ -1424,6 +1445,7 @@ class Users extends DolibarrApi
 		unset($object->search_sid);
 		unset($object->ldap_sid);
 		unset($object->clicktodial_loaded);
+		unset($object->flagdelsessionsbefore);	// Technical date used to invalidate the sessions of the user
 
 		unset($object->lines);
 		unset($object->model_pdf);
@@ -1554,6 +1576,24 @@ class Users extends DolibarrApi
 		unset($object->warehouse_id);
 
 		return $object;
+	}
+
+	/**
+	 * Load the cleaned list of groups of the fetched user into user_group_list
+	 *
+	 * @return	void
+	 *
+	 * @throws RestException 404 User group not found
+	 */
+	private function _loadUserGroupList()
+	{
+		$usergroup = new UserGroup($this->db);
+		$userGroupList = $usergroup->listGroupsForUser($this->useraccount->id, false);
+		if (!is_array($userGroupList)) {
+			throw new RestException(404, 'User group not found');
+		}
+
+		$this->useraccount->user_group_list = $this->_cleanUserGroupListDatas($userGroupList);
 	}
 
 	/**
