@@ -346,7 +346,7 @@ if ($action == "view_ticket" || $action == "presend" || $action == "close" || $a
 
 		// User assigned
 		if ($object->dao->fk_user_assign > 0) {
-			print '<tr><td>'.$langs->trans("AssignedTo").'aaaa</td><td>';
+			print '<tr><td>'.$langs->trans("AssignedTo").'</td><td>';
 			$fuser = new User($db);
 			$fuser->fetch($object->dao->fk_user_assign);
 			print img_picto('', 'user', 'class="pictofixedwidth"');

@@ -182,6 +182,12 @@ class Tickets extends DolibarrApi
 					$user_action = null;
 				}
 
+				// Private messages must not be visible by external users (like the public ticket view does)
+				if (!empty($this->ticket->cache_msgs_ticket[$i]['private']) && !empty(DolibarrApiAccess::$user->socid)) {
+					$i++;
+					continue;
+				}
+
 				// Now define messages
 				$messages[] = array(
 					'id' => $this->ticket->cache_msgs_ticket[$i]['id'],

@@ -38,7 +38,7 @@ require '../../main.inc.php';
  * @var string $dolibarr_main_db_name
  */
 require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/lib/blockedlog.lib.php';
-require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlog.class.php';
+require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlogcert.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
@@ -691,7 +691,7 @@ if ($action == 'export' && $user->hasRight('blockedlogcert', 'read')) {		// read
 				setEventMessages($langs->trans("ErrorPeriodMustBePastToAllowExport"), null, "warnings");
 			} else {
 				// We record the export as a new line into the unalterable logs
-				require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlog.class.php';
+				require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlogcert.class.php';
 				$b = new BlockedLogCert($db);
 
 				$object = new stdClass();
