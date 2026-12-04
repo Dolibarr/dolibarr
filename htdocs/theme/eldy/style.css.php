@@ -4112,7 +4112,7 @@ if (getDolGlobalString('MAIN_LOGIN_BACKGROUND')) {
 	box-shadow: 0 2px 23px 2px rgba(0, 0, 0, <?php print getDolGlobalInt('THEME_DARKMODEENABLED') ? 0.4 : 0.2; ?>), 0 2px 6px rgba(60, 60, 60, 0.15);
 	border-radius: 5px;
 }
-.login_table input#username, .login_table input#password, .login_table input#securitycode, .login_table input#totpcode {
+.login_table input#username, .login_table input#password, .login_table input#securitycode, .login_table input#totpcode, .login_table input#newpassword, .login_table input#newpassword2 {
 	/* border: none; */
 	border-bottom: solid 1px rgba(160,160,160,.4);
 	padding: 8px;
@@ -4122,7 +4122,7 @@ if (getDolGlobalString('MAIN_LOGIN_BACKGROUND')) {
 	margin-bottom: 5px;
 	margin-right: 10px;
 }
-.login_table input#username:focus, .login_table input#password:focus, .login_table input#securitycode:focus, .login_table input#totpcode:focus {
+.login_table input#username:focus, .login_table input#password:focus, .login_table input#securitycode:focus, .login_table input#totpcode:focus, .login_table input#newpassword:focus, .login_table input#newpassword2:focus {
 	outline: none !important;
 }
 .login_table .trinputlogin {
@@ -4139,7 +4139,7 @@ if (getDolGlobalString('MAIN_LOGIN_BACKGROUND')) {
 	padding-left: 10px;
 	width: 14px;
 }
-.login_table .tdinputlogin input#username, .login_table .tdinputlogin input#password, .login_table .tdinputlogin input#securitycode, .login_table .tdinputlogin input#totpcode {
+.login_table .tdinputlogin input#username, .login_table .tdinputlogin input#password, .login_table .tdinputlogin input#securitycode, .login_table .tdinputlogin input#totpcode, .login_table .tdinputlogin input#newpassword, .login_table .tdinputlogin input#newpassword2 {
 	font-size: 1.1em;
 }
 /* Serve as reference for icon that toggles showing the password */
@@ -4616,7 +4616,7 @@ div.blockvmenusearch
 	color: #000000;
 	text-align: <?php print $left; ?>;
 	text-decoration: none;
-	margin: 1px 0px 0px 2px;
+	margin: 1px 0px 0px 4px;
 	background: var(--colorbackvmenu1);
 }
 
@@ -8720,6 +8720,26 @@ li.select2-selection__choice {
 	border-bottom: solid 1px var(--inputbordercolor);
 	border-radius: 0;
 	box-shadow: none !important;
+}
+/* Combo to add a widget: when closed, only a picto is visible (no border, no arrow) */
+.select2-container--default.combowidget .select2-selection--single.selectwidget,
+.select2-container--default.combowidget .select2-selection--single.selectwidget:hover,
+.select2-container--default.combowidget .select2-selection--single.selectwidget:focus {
+	border: none !important;	/* !important to cancel the border-bottom of rule .select2-container--focus (combo still focused after close) */
+	background: transparent;
+	cursor: pointer;
+}
+.select2-container--default.combowidget .select2-selection--single .select2-selection__rendered {
+	padding: 0;
+	text-align: center;
+	text-overflow: clip;
+}
+.select2-container--default.combowidget .select2-selection--single .select2-selection__arrow {
+	display: none;
+}
+.pictoaddwidget {
+	font-size: 1.3em;
+	vertical-align: middle;
 }
 .select2-container--default .select2-selection--multiple {
 	border<?php echo getDolGlobalString('THEME_SHOW_BORDER_ON_INPUT') ? '' : '-bottom'; ?>: solid 1px var(--inputbordercolor);

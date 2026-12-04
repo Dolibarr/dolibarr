@@ -2671,7 +2671,7 @@ select.widthcentpercentminusxx, span.widthcentpercentminusxx:not(.select2-select
 	.login_vertical_align {
 		padding-left: 0;
 	}
-	.login_table input#username, .login_table input#password, .login_table input#securitycode, .login_table input#totpcode {
+	.login_table input#username, .login_table input#password, .login_table input#securitycode, .login_table input#totpcode, .login_table input#newpassword, .login_table input#newpassword2 {
 		margin-left: 5px !important;
 	}
 	div#login_left, div#login_right {
@@ -3834,7 +3834,7 @@ form#login {
 
 	border-top:solid 1px #f8f8f8;
 }
-.login_table input#username, .login_table input#password, .login_table input#securitycode, .login_table input#totpcode{
+.login_table input#username, .login_table input#password, .login_table input#securitycode, .login_table input#totpcode, .login_table input#newpassword, .login_table input#newpassword2 {
 	/* border: none; */
 	/* border-bottom: solid 1px rgba(180,180,180,.4); */
 	padding: 5px;
@@ -3843,7 +3843,7 @@ form#login {
 	margin-top: 5px;
 	margin-bottom: 5px;
 }
-.login_table input#username:focus, .login_table input#password:focus, .login_table input#securitycode:focus, .login_table input#totpcode:focus {
+.login_table input#username:focus, .login_table input#password:focus, .login_table input#securitycode:focus, .login_table input#totpcode:focus, .login_table input#newpassword:focus, .login_table input#newpassword2:focus {
 	outline: none !important;
 }
 .login_table .trinputlogin {
@@ -8141,6 +8141,26 @@ li.select2-selection__choice {
 	border-bottom: solid 1px var(--inputbordercolor);
 	border-radius: 0;
 	box-shadow: none !important;
+}
+/* Combo to add a widget: when closed, only a picto is visible (no border, no arrow) */
+.select2-container--default.combowidget .select2-selection--single.selectwidget,
+.select2-container--default.combowidget .select2-selection--single.selectwidget:hover,
+.select2-container--default.combowidget .select2-selection--single.selectwidget:focus {
+	border: none !important;	/* !important to cancel the border-bottom of rule .select2-container--focus (combo still focused after close) */
+	background: transparent;
+	cursor: pointer;
+}
+.select2-container--default.combowidget .select2-selection--single .select2-selection__rendered {
+	padding: 0;
+	text-align: center;
+	text-overflow: clip;
+}
+.select2-container--default.combowidget .select2-selection--single .select2-selection__arrow {
+	display: none;
+}
+.pictoaddwidget {
+	font-size: 1.3em;
+	vertical-align: middle;
 }
 <?php if (!getDolGlobalString('THEME_SHOW_BORDER_ON_INPUT')) { ?>
 .select2-container--default.select2-container--focus .select2-selection--multiple {

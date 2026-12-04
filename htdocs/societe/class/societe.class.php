@@ -2717,6 +2717,27 @@ class Societe extends CommonObject
 				}
 			}
 
+			// Delete the events through ActionComm, so their attendees, links, files and triggers are handled too
+			if (!$error) {
+				require_once DOL_DOCUMENT_ROOT.'/comm/action/class/actioncomm.class.php';
+				$sql = "SELECT id FROM ".MAIN_DB_PREFIX."actioncomm WHERE fk_soc = ".((int) $id);
+				$resql = $this->db->query($sql);
+				if ($resql) {
+					$actioncomm = new ActionComm($this->db);
+					while ($obj = $this->db->fetch_object($resql)) {
+						if ($actioncomm->fetch($obj->id) > 0 && $actioncomm->delete($fuser) < 0) {
+							$error++;
+							$this->errors[] = $actioncomm->error;
+							break;
+						}
+					}
+					$this->db->free($resql);
+				} else {
+					$error++;
+					$this->errors[] = $this->db->lasterror();
+				}
+			}
+
 			if (!$error) {
 				foreach ($this->childtablesoncascade as $tabletodelete) {
 					$deleteFromObject = explode(':', $tabletodelete, 4);
