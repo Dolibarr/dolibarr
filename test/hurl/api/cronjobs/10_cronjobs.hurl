@@ -555,14 +555,24 @@ HTTP 400
 [Asserts]
 jsonpath "$.error" exists
 
-# count still consumes sortfield: junk sortfield + count=1 can hit the
-#   503 error path INSIDE the count branch (source-confirmed: fetchAll
-#   is called with $sortfield there too).
+# count still consumes sortfield? PIN HISTORY: pinned 503 OBSERVED
+#   2026-12-03 (commit 4a14edff5d: junk sortfield hit the fetchAll
+#   ORDER BY in the count branch); re-pinned **200** OBSERVED 2026-12-04
+#   after a develop merge (commit hash pending user confirmation):
+#   ?sortfield=t.abc&...&count=1 now answers 200 {"count": 21} — the
+#   count branch no longer feeds junk sortfield into a failing ORDER BY
+#   (upstream evidently rebuilt the count path, e.g. a dedicated COUNT
+#   query without ORDER BY; consistent with the #43875 fix direction of
+#   not loading rows in count mode). NOTE the asymmetry OBSERVED the
+#   same day: junk sortfield in LIST mode (count=0) still answers 503
+#   "Unknown column 't.abc' in 'ORDER BY'" (raw SQL text, #43388
+#   family) — so sortfield validation now differs BETWEEN the two
+#   branches of the same endpoint. Both pins below kept as guards.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/cronjobs?sortfield=t.nosuchfield&count=1
-HTTP 503
+HTTP 200
 [Asserts]
-jsonpath "$.error" exists
+jsonpath "$.count" >= 0
 
 # ---------------------------------------------------------------- GET /cronjobs/{id}
 
