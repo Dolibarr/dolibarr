@@ -789,3 +789,12 @@ ALTER TABLE llx_workstation_workstation ADD COLUMN last_main_doc varchar(255) AF
 --noqa:disable=PRS
 DELETE FROM llx_const WHERE __DECRYPT('name')__ = 'AI_INTENT_PROMPT';
 --noqa:enable=PRS
+
+-- Add label/title field (libelle) on all customer and supplier documents
+-- See issue https://github.com/Dolibarr/dolibarr/issues/37900
+ALTER TABLE llx_propal ADD COLUMN libelle varchar(255) AFTER ref_client;
+ALTER TABLE llx_commande ADD COLUMN libelle varchar(255) AFTER ref_client;
+ALTER TABLE llx_facture ADD COLUMN libelle varchar(255) AFTER ref_client;
+ALTER TABLE llx_commande_fournisseur ADD COLUMN libelle varchar(255) AFTER ref_supplier;
+ALTER TABLE llx_expedition ADD COLUMN libelle varchar(255) AFTER ref_customer;
+ALTER TABLE llx_contrat ADD COLUMN libelle varchar(255) AFTER ref_supplier;
