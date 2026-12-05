@@ -952,6 +952,7 @@ if (empty($reshook)) {
 					$update_done = false;
 					$line = new ExpeditionLigne($db);
 					$line->fk_expedition = $object->id;
+					$line->origin_id = $origin_id;
 
 					// Extrafields Lines
 					$line->array_options = $extrafields->getOptionalsFromPost($object->table_element_line);
