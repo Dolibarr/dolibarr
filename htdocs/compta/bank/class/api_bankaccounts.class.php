@@ -138,7 +138,7 @@ class BankAccounts extends DolibarrApi
 	/**
 	 * Get account by ID.
 	 *
-	 * @param	int			$id				ID of account
+	 * @param	int			$id				ID of account (use 0 to get a specimen record)
 	 * @param	int			$includebalance	1 to also return the current balance of the account into the property 'balance'
 	 * @return  Object						Object with cleaned properties
 	 *
@@ -151,7 +151,11 @@ class BankAccounts extends DolibarrApi
 		}
 
 		$account = new Account($this->db);
-		$result = $account->fetch($id);
+		if ($id == 0) {
+			$result = $account->initAsSpecimen();
+		} else {
+			$result = $account->fetch($id);
+		}
 		if ($result <= 0) {
 			throw new RestException(404, 'account not found');
 		}

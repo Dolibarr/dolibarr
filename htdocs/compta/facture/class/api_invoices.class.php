@@ -72,7 +72,7 @@ class Invoices extends DolibarrApi
 	 *
 	 * @since	3.8.0	Initial implementation
 	 *
-	 * @param	int		$id				ID of invoice
+	 * @param	int		$id				ID of invoice (use 0 to get a specimen record)
 	 * @param   int     $contact_list	0:Return array contains all properties, 1:Return array contains just id, -1: Do not return contacts/adddesses
 	 * @param 	string 	$properties 	Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param 	bool 	$withLines 		true or false to display or hide lines
@@ -149,10 +149,14 @@ class Invoices extends DolibarrApi
 		if (!DolibarrApiAccess::$user->hasRight('facture', 'lire')) {
 			throw new RestException(403);
 		}
-		if (empty($id) && empty($ref) && empty($ref_ext)) {
-			throw new RestException(400, 'No invoice can be found with no criteria');
+		if ($id == 0 && $ref == '' && $ref_ext == '') {
+			$result = $this->invoice->initAsSpecimen();
+		} else {
+			if (empty($id) && empty($ref) && empty($ref_ext)) {
+				throw new RestException(400, 'No invoice can be found with no criteria');
+			}
+			$result = $this->invoice->fetch($id, $ref, $ref_ext);
 		}
-		$result = $this->invoice->fetch($id, $ref, $ref_ext);
 		if (!$result) {
 			throw new RestException(404, 'Invoice not found');
 		}
@@ -820,14 +824,15 @@ class Invoices extends DolibarrApi
 	 * @since	10.0.0	Initial implementation
 	 *
 	 * @param	int    $id             Id of invoice to update
-	 * @param	int    $contactid      Row key of the contact in the array contact_ids.
-	 * @param	string $type           Type of the contact (BILLING, SHIPPING, CUSTOMER).
+	 * @param	int    $contactid      Id of the contact (llx_socpeople) or of the user (llx_user) linked to the invoice
+	 * @param	string $type           Type of the contact (BILLING, SHIPPING, CUSTOMER, SALESREPFOLL...)
 	 * @return	Object				   Object with cleaned properties
 	 *
 	 * @url	DELETE {id}/contact/{contactid}/{type}
 	 *
 	 * @throws RestException 401
-	 * @throws RestException 404
+	 * @throws RestException 403
+	 * @throws RestException 404 Invoice not found, or no contact linked to the invoice with this id and type
 	 * @throws RestException 500 System error
 	 */
 	public function deleteContact($id, $contactid, $type)
@@ -842,20 +847,32 @@ class Invoices extends DolibarrApi
 			throw new RestException(404, 'Invoice not found');
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('invoice', $this->invoice->id)) {
+		if (!DolibarrApi::_checkAccessToResource('facture', $this->invoice->id)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
-		$contacts = $this->invoice->liste_contact();
+		// Search external contacts (llx_socpeople) and internal contacts (llx_user)
+		$found = false;
+		foreach (array('external', 'internal') as $source) {
+			$contacts = $this->invoice->liste_contact(-1, $source, 0, $type);
+			if (!is_array($contacts)) {
+				throw new RestException(500, 'Error when retrieving the contacts of the invoice: '.$this->invoice->error);
+			}
 
-		foreach ($contacts as $contact) {
-			if ($contact['id'] == $contactid && $contact['code'] == $type) {
-				$result = $this->invoice->delete_contact($contact['rowid']);
+			foreach ($contacts as $contact) {
+				if ($contact['id'] == $contactid && $contact['code'] == $type) {
+					$found = true;
+					$result = $this->invoice->delete_contact($contact['rowid']);
 
-				if (!$result) {
-					throw new RestException(500, 'Error when deleted the contact');
+					if ($result <= 0) {
+						throw new RestException(500, 'Error when deleting the contact: '.$this->invoice->errorsToString());
+					}
 				}
 			}
+		}
+
+		if (!$found) {
+			throw new RestException(404, 'Contact='.$contactid.' with type='.$type.' not found on the invoice='.$id);
 		}
 
 		return $this->_cleanObjectDatas($this->invoice);
@@ -1113,8 +1130,8 @@ class Invoices extends DolibarrApi
 
 		$request_data = (object) $request_data;
 
-		$request_data->desc = sanitizeVal($request_data->desc, 'restricthtml');
-		$request_data->label = sanitizeVal($request_data->label);
+		$request_data->desc = sanitizeVal($request_data->desc ?? '', 'restricthtml');
+		$request_data->label = sanitizeVal($request_data->label ?? '');
 
 		// Reset fk_parent_line for no child products and special product
 		if (($request_data->product_type != 9 && empty($request_data->fk_parent_line)) || $request_data->product_type == 9) {
@@ -1122,7 +1139,7 @@ class Invoices extends DolibarrApi
 		}
 
 		// calculate pa_ht
-		$marginInfos = getMarginInfos($request_data->subprice, $request_data->remise_percent, $request_data->tva_tx, $request_data->localtax1_tx, $request_data->localtax2_tx, $request_data->fk_fournprice, $request_data->pa_ht);
+		$marginInfos = getMarginInfos($request_data->subprice, $request_data->remise_percent ?? 0, $request_data->tva_tx, $request_data->localtax1_tx, $request_data->localtax2_tx, $request_data->fk_fournprice ?? 0, $request_data->pa_ht ?? 0);
 		$pa_ht = $marginInfos[0];
 
 		$updateRes = $this->invoice->addline(
@@ -1132,30 +1149,30 @@ class Invoices extends DolibarrApi
 			$request_data->tva_tx,
 			$request_data->localtax1_tx,
 			$request_data->localtax2_tx,
-			$request_data->fk_product,
-			$request_data->remise_percent,
-			$request_data->date_start,
-			$request_data->date_end,
-			$request_data->fk_code_ventilation,
-			$request_data->info_bits,
-			$request_data->fk_remise_except,
-			$request_data->price_base_type ? $request_data->price_base_type : 'HT',
+			$request_data->fk_product ?? 0,
+			$request_data->remise_percent ?? 0,
+			$request_data->date_start ?? '',
+			$request_data->date_end ?? '',
+			$request_data->fk_code_ventilation ?? 0,
+			$request_data->info_bits ?? 0,
+			$request_data->fk_remise_except ?? 0,
+			!empty($request_data->price_base_type) ? $request_data->price_base_type : 'HT',
 			$request_data->subprice,
 			$request_data->product_type,
-			$request_data->rang,
-			$request_data->special_code,
-			$request_data->origin,
-			$request_data->origin_id,
+			$request_data->rang ?? -1,
+			$request_data->special_code ?? 0,
+			$request_data->origin ?? '',
+			$request_data->origin_id ?? 0,
 			$request_data->fk_parent_line,
 			empty($request_data->fk_fournprice) ? null : $request_data->fk_fournprice,
 			$pa_ht,
 			$request_data->label,
-			$request_data->array_options,
-			$request_data->situation_percent,
-			$request_data->fk_prev_id,
-			$request_data->fk_unit,
+			$request_data->array_options ?? array(),
+			$request_data->situation_percent ?? 100,
+			$request_data->fk_prev_id ?? 0,
+			$request_data->fk_unit ?? null,
 			0,
-			$request_data->ref_ext
+			$request_data->ref_ext ?? ''
 		);
 
 		if ($updateRes < 0) {
