@@ -2810,6 +2810,12 @@ abstract class CommonInvoiceLine extends CommonObjectLine
 	public $fk_code_ventilation;
 
 	/**
+	 * Position of the line (rank) into the list of lines. Can be -1 for discount lines added before others.
+	 * @var int
+	 */
+	public $rang;
+
+	/**
 	 * @var float 		Situation advance percentage (default 100 for standard invoices)
 	 */
 	public $situation_percent = 100;
