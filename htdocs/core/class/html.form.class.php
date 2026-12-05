@@ -3397,6 +3397,11 @@ class Form
 										html.append(tag);
 									});
 
+									// The price loaded for the parent is not the price of the variant: clear it so the variant price is used
+									html.on(\'change\', function () {
+										jQuery(\'#price_ht, #price_ttc, #multicurrency_price_ht, #multicurrency_price_ttc\').val(\'\');
+									});
+
 									span.append(html);
 									jQuery(\'div#attributes_box\').append(span);
 								});
@@ -3491,6 +3496,11 @@ class Form
 										}
 
 										html.append(tag);
+									});
+
+									// The price loaded for the parent is not the price of the variant: clear it so the variant price is used
+									html.on(\'change\', function () {
+										jQuery(\'#price_ht, #price_ttc, #multicurrency_price_ht, #multicurrency_price_ttc\').val(\'\');
 									});
 
 									span.append(html);
