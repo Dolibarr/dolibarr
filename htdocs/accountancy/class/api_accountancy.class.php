@@ -283,18 +283,21 @@ class Accountancy extends DolibarrApi
 				$this->db->rollback();
 				throw new RestException(500, 'Error accountancy export : '.implode(',', $accountancyexport->errors));
 			} else {
-				$this->db->commit();
-
+				// Check the generated file before commit, so movements are not marked as exported when no valid file is returned
 				$filedata = $accountancyexport->generatedfiledata;
 				if (empty($filedata['downloadFilePath']) || empty($filedata['downloadFileFullName'])) {
+					$this->db->rollback();
 					throw new RestException(500, 'Accounting export generated no downloadable file');
 				}
 
 				$outputdir = !empty($conf->accounting->multidir_output[$conf->entity]) ? $conf->accounting->multidir_output[$conf->entity] : $conf->accounting->dir_output;
 				$outputdir = rtrim($outputdir, '/').'/';
 				if (strpos($filedata['downloadFilePath'], $outputdir) !== 0) {
+					$this->db->rollback();
 					throw new RestException(500, 'Accounting export generated a file outside the accounting output directory');
 				}
+
+				$this->db->commit();
 
 				return array(
 					'modulepart' => 'accounting',
