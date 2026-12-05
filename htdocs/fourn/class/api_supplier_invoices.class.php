@@ -79,7 +79,7 @@ class SupplierInvoices extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('fournisseur', $id, 'facture_fourn', 'facture')) {
+		if (!DolibarrApi::_checkAccessToResource('fournisseur', $id, 'facture_fourn', 'facture') && $id > 0) {
 			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
 		}
 

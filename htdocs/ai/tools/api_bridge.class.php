@@ -2905,6 +2905,7 @@ class ToolApiBridge extends McpTool
 			$this->enrichments[$key]['methods']['delete'] = $this->deleteMethod($d[0], $d[1], $d[2]);
 		}
 
+		$receiptRight = isModEnabled('reception') ? array('reception', 'creer') : array('fournisseur', 'commande', 'receptionner');
 		foreach (array('makeOrder' => 'make_order', 'receiveOrder' => 'receive_order') as $method => $suffix) {
 			$receive = $method === 'receiveOrder';
 			$this->enrichments['supplier_orders']['methods'][$method] = array(
@@ -2913,8 +2914,8 @@ class ToolApiBridge extends McpTool
 				'write' => array(
 					'kind' => 'action', 'supplier_workflow' => $method, 'object' => 'CommandeFournisseur',
 					'label' => 'supplier order', 'target' => 'id', 'lookup' => 'ref',
-					'right' => array('fournisseur', 'commande', 'creer'), 'read_right' => array('fournisseur', 'commande', 'lire'),
-					'additional_rights' => array($receive && isModEnabled('reception') ? array('reception', 'creer') : array('fournisseur', 'commande', $receive ? 'receptionner' : 'commander')),
+					'right' => array('fournisseur', 'commande', $receive ? 'creer' : 'commander'), 'read_right' => array('fournisseur', 'commande', 'lire'),
+					'additional_rights' => $receive ? array($receiptRight) : array(),
 					'access' => array('fournisseur', 'commande_fournisseur', 'commande'),
 					'states' => $receive ? array(3, 4) : array(2),
 					'state_error' => $receive ? 'AIReceiveSupplierOrderStatus' : 'AIMakeSupplierOrderStatus',
