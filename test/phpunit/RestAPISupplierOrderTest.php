@@ -165,6 +165,21 @@ class RestAPISupplierOrderTest extends AbstractRestAPITest
 	}
 
 	/**
+	 * testRestSupplierOrderIdZero
+	 *
+	 * Id 0 returns a specimen order, as for members, thirdparties or users.
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierOrderIdZero()
+	{
+		$test = "Supplier order with id 0";
+
+		$result = $this->getUrl('supplierorders/0', $test, 'GET');
+		$this->assertEquals('SPECIMEN', $result['content']['ref'], $test." must return the specimen");
+	}
+
+	/**
 	 * testRestSupplierOrderMakeOrder
 	 *
 	 * @return int	Id of the ordered supplier order

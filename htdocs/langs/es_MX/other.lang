@@ -10,7 +10,6 @@ FailedToGetFile=Error al obtener archivos %s
 BookmarksManagement =Gestor de marcadores
 BookmarksMenuShortCut =Ctrl + Mayús + m
 ChooseIfANewWindowMustBeOpenedOnClickOnBookmark =Elija si la página vinculada debe abrirse en la pestaña actual o en una pestaña nueva
-ListOfBookmarks =Lista de marcadores
 ReplaceWindow =Reemplazar pestaña actual
 SetHereATitleForLink =Asignar nombre para el marcador
 ShowBookmark =Ver marcador

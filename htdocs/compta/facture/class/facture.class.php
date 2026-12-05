@@ -993,6 +993,14 @@ class Facture extends CommonInvoice
 							break;
 						}
 
+						// Keep the extra parameters of the source line (for example the options of subtotal lines)
+						if ($result > 0 && !empty($newinvoiceline->extraparams)) {
+							$newline = new FactureLigne($this->db);
+							$newline->id = $result;
+							$newline->extraparams = $newinvoiceline->extraparams;
+							$newline->setExtraParameters();
+						}
+
 						// Defined the new fk_parent_line
 						if ($result > 0 && $newinvoiceline->product_type == 9) {
 							$fk_parent_line = $result;
@@ -1556,6 +1564,9 @@ class Facture extends CommonInvoice
 			$line->fk_fournprice = $src_line->fk_fournprice;
 			$marginInfos			= getMarginInfos($src_line->subprice, $src_line->remise_percent, $src_line->tva_tx, $src_line->localtax1_tx, $src_line->localtax2_tx, $src_line->fk_fournprice, $src_line->pa_ht);
 			$line->pa_ht			= $marginInfos[0];
+
+			// Keep the extra parameters of the original line (for example the options of subtotal lines)
+			$line->extraparams		= $src_line->extraparams;
 
 			// get extrafields from original line
 			$src_line->fetch_optionals();
@@ -3010,7 +3021,7 @@ class Facture extends CommonInvoice
 		$result = $remise->fetch($idremise);
 
 		if ($result > 0) {
-			if ($this->socid > 0 && $remise->fk_soc != $this->socid) {	// The discount must belong to the thirdparty of the invoice
+			if ($this->socid > 0 && $remise->socid != $this->socid) {	// The discount must belong to the thirdparty of the invoice
 				$this->error = $langs->trans("ErrorDiscountNotSameCompany");
 				$this->db->rollback();
 				return -6;

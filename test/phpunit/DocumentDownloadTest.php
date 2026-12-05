@@ -185,6 +185,32 @@ class DocumentDownloadTest extends \PHPUnit\Framework\TestCase
 	}
 
 	/** @return void */
+	public function testInvoiceRegenerationUsesNativeModulesAndLanguage()
+	{
+		$scenarios = array(
+			array('modules' => array(), 'expectedlang' => null),
+			array('modules' => array('blockedlog'), 'expectedlang' => 'en_US'),
+			array('modules' => array('blockedlogcert'), 'multilang' => true, 'thirdpartylang' => 'fr_FR', 'expectedlang' => 'fr_FR'),
+			array('modules' => array('blockedlog'), 'multilang' => true, 'thirdpartylang' => '', 'expectedlang' => 'en_US'),
+			array('modules' => array('blockedlog'), 'multilang' => true, 'thirdpartylang' => 'fr_FR', 'lang' => 'de_DE', 'expectedlang' => 'de_DE'),
+		);
+		foreach (array(false, true) as $batch) {
+			foreach ($scenarios as $scenario) {
+				file_put_contents($this->directory.'/documents/A/report.pdf', 'First document');
+				$state = $this->runDownload(array_merge($scenario, array(
+					'selection' => $batch ? array(array('modulepart' => 'facture', 'file' => 'A/report.pdf', 'entity' => 2)) : null,
+					'post' => array('action' => $batch ? 'downloadselected' : '', 'modulepart' => 'facture', 'file' => 'A/report.pdf', 'lang' => isset($scenario['lang']) ? $scenario['lang'] : ''),
+				)));
+				$this->assertSame(200, $state['status']);
+				$this->assertSame($scenario['expectedlang'] === null ? 0 : 1, $state['regenerations']);
+				$this->assertSame($scenario['expectedlang'], isset($state['regenerationlang']) ? $state['regenerationlang'] : null);
+				$this->assertSame(1, $state['counterupdates']);
+				$this->assertSame(array('DOC_DOWNLOAD'), $state['triggers']);
+			}
+		}
+	}
+
+	/** @return void */
 	public function testMalformedSelectionIsRejectedWithoutWarnings()
 	{
 		foreach (array(array('file' => array()), array('file' => 'A/report.pdf', 'modulepart' => array()), array('file' => 'A/report.pdf', 'entity' => '2')) as $selection) {

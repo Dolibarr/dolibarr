@@ -1449,8 +1449,6 @@ class BlockedLog
 				$this->id = $id;
 
 				// Check and store the signature of this new line in the .end flag.
-				// Disabled: the protection of the end of chain is not required for this module (it is managed by module blockedlogcert).
-				/*
 				try {
 					$finalsignature = $this->signature;
 					$finalnote = '';
@@ -1486,6 +1484,7 @@ class BlockedLog
 					} else {
 						$sql = "SELECT value from ".MAIN_DB_PREFIX."const";
 						$sql .= " WHERE name = '".$this->db->escape(basename($lockfile))."' AND entity = ".((int) $conf->entity);
+						$sql .= " FOR UPDATE";  // Locking read: get last committed flag like the FOR UPDATE on last blockedlog line (avoids false EndOfChainDeletionDetected under REPEATABLE READ)
 						$resql = $this->db->query($sql);
 						if ($resql) {
 							$obj = $this->db->fetch_object($resql);
@@ -1530,7 +1529,7 @@ class BlockedLog
 						// Check the signature of the previous line
 						if ($previousid < $previousidheadflag || $previoushash != $previoushashheadflag) {
 							// We detect that old record were removed. We force a non valid signature on the new record.
-							$this->note = 'EndOfChainDeletionDetected ['.dol_print_date($previousdatecreation, 'dayhourrfc', 'gmt').' - '.dol_print_date(dol_stringtotime($previousdatecreationheadflag, true), 'dayhourrfc', 'gmt').']';
+							$this->note = 'EndOfChainDeletionDetected ['.dol_print_date($previousdatecreation, 'dayhourrfc', 'gmt').' - '.dol_print_date(dol_stringtotime($previousdatecreationheadflag, 'gmt'), 'dayhourrfc', 'gmt').']';
 
 							// The string of line to sign
 							$concatenateddata = $this->buildKeyForSignature();	// All the information for the hash (meta data + data saved)
@@ -1603,7 +1602,6 @@ class BlockedLog
 					$this->db->rollback();
 					return -1;
 				}
-				*/
 
 				$this->db->commit();
 

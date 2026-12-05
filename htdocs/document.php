@@ -331,7 +331,7 @@ function dol_document_resolve_secure_file($modulepart, $original_file, $entity, 
  */
 function dol_document_prepare_download($resolvedfile, $modulepart, $entity, &$action, $ecmfile = '')
 {
-	global $db, $conf, $user, $hookmanager;
+	global $db, $conf, $user, $hookmanager, $langs;
 
 	$original_file = $resolvedfile['original_file'];
 	$refname = $resolvedfile['refname'];
@@ -382,9 +382,18 @@ function dol_document_prepare_download($resolvedfile, $modulepart, $entity, &$ac
 
 				// When we reach the second print, we must regenerate the document to have the mention duplicata on PDF)
 				// No need if we are at print 3, 4 or more. The PDF was regenerated when counter was 2,
-				if ($invoice->pos_print_counter == 2) {
+				// Regeneration is needed only when a blocked-log module adds the DUPLICATA mention.
+				if ($invoice->pos_print_counter == 2 && (isModEnabled('blockedlog') || isModEnabled('blockedlogcert'))) {
+					// Keep the document language, including the thirdparty language when multilingual support is enabled.
+					$newlang = GETPOST('lang', 'aZ09');
+					if (getDolGlobalInt('MAIN_MULTILANGS') && empty($newlang)) {
+						$invoice->fetch_thirdparty();
+						if (is_object($invoice->thirdparty) && !empty($invoice->thirdparty->default_lang)) {
+							$newlang = $invoice->thirdparty->default_lang;
+						}
+					}
 					$outputlangs = new Translate('', $conf);
-					$outputlangs->setDefaultLang(GETPOST('lang'));
+					$outputlangs->setDefaultLang(empty($newlang) ? $langs->defaultlang : $newlang);
 					$outputlangs->loadLangs(array("admin", "blockedlog"));
 
 					$hidedetails = 0;

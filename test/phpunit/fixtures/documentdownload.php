@@ -115,6 +115,7 @@ class User
 class Translate
 {
 	public $charset_output = 'UTF-8';
+	public $defaultlang = 'en_US';
 	/**
 	 * Service double for trans.
 	 *
@@ -134,6 +135,7 @@ class Translate
 	 */
 	public function setDefaultLang($lang)
 	{
+		$this->defaultlang = $lang;
 	}
 
 	/**
@@ -158,6 +160,16 @@ class Facture
 	public $pos_print_counter = 1;
 	public $model_pdf = 'fixture';
 	public $ref;
+	public $thirdparty;
+	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps -- Native API name.
+	/** @return void */
+	public function fetch_thirdparty()
+	{
+		global $scenario;
+		$this->thirdparty = (object) array('default_lang' => isset($scenario['thirdpartylang']) ? $scenario['thirdpartylang'] : '');
+	}
+	// phpcs:enable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
+
 	/**
 	 * Service double for generateDocument.
 	 *
@@ -176,6 +188,7 @@ class Facture
 			throw new \InvalidArgumentException('Document parameters must match the native invoice contract.');
 		}
 		$state['regenerations']++;
+		$state['regenerationlang'] = $langs->defaultlang;
 		file_put_contents(DOL_DATA_ROOT.'/A/report.pdf', 'DUPLICATA');
 		return 1;
 	}
@@ -520,5 +533,28 @@ function readfileLowMemory($path)
 {
 	return readfile($path);
 }
+/**
+ * Service double for module availability.
+ * @param string $module Module name
+ * @return bool
+ */
+function isModEnabled($module)
+{
+	global $scenario;
+	$modules = isset($scenario['modules']) ? $scenario['modules'] : array('blockedlog');
+	return in_array($module, $modules, true);
+}
+
+/**
+ * Service double for integer configuration.
+ * @param string $key Constant name
+ * @return int
+ */
+function getDolGlobalInt($key)
+{
+	global $scenario;
+	return $key === 'MAIN_MULTILANGS' && !empty($scenario['multilang']) ? 1 : 0;
+}
+
 require $directory.'/documentaccess.php';
 require DOL_DOCUMENT_ROOT.'/document.php';

@@ -108,7 +108,7 @@ class ExpenseReports extends DolibarrApi
 	 *
 	 * @since	5.0.0	Initial implementation
 	 *
-	 * @param	int		$id		ID of Expense Report
+	 * @param	int		$id		ID of Expense Report (use 0 to get a specimen record)
 	 * @return	Object			Object with cleaned properties
 	 *
 	 * @throws	RestException
@@ -119,7 +119,11 @@ class ExpenseReports extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->expensereport->fetch($id);
+		if ($id == 0) {
+			$result = $this->expensereport->initAsSpecimen();
+		} else {
+			$result = $this->expensereport->fetch($id);
+		}
 		if ($result < 0) {
 			throw new RestException(500, 'Error when retrieving expense report: '.$this->expensereport->errorsToString());
 		}
@@ -395,7 +399,7 @@ class ExpenseReports extends DolibarrApi
 
 		$request_data = (object) $request_data;
 
-		$request_data->comments = sanitizeVal($request_data->comments, 'restricthtml');
+		$request_data->comments = sanitizeVal($request_data->comments ?? '', 'restricthtml');
 
 		$result = $this->expensereport->addline(
 			$request_data->qty,
@@ -404,10 +408,10 @@ class ExpenseReports extends DolibarrApi
 			$request_data->vatrate,
 			$request_data->date,
 			$request_data->comments,
-			$request_data->fk_project,
-			(int) $request_data->fk_c_exp_tax_cat,
-			$request_data->type,
-			$request_data->fk_ecm_files
+			$request_data->fk_project ?? 0,
+			(int) ($request_data->fk_c_exp_tax_cat ?? 0),
+			$request_data->type ?? 0,
+			$request_data->fk_ecm_files ?? 0
 		);
 
 		if ($result > 0) {

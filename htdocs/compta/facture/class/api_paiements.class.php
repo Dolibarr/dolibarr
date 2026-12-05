@@ -61,7 +61,7 @@ class Paiements extends DolibarrApi
 	 *
 	 * Return an array with paiement information
 	 *
-	 * @param	int		$id				ID of paiement
+	 * @param	int		$id				ID of paiement (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 * @phan-return	Paiement			Object with cleaned properties
 	 * @phpstan-return	Paiement			Object with cleaned properties
@@ -78,11 +78,15 @@ class Paiements extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->paiement->fetch($id);
+		if ($id == 0) {
+			$result = $this->paiement->initAsSpecimen();
+		} else {
+			$result = $this->paiement->fetch($id);
+		}
 		if (!$result) {
 			throw new RestException(404, 'Paiement not found');
 		}
-		if (!$this->_checkAccessToPaymentForExternalUser((int) $this->paiement->id)) {
+		if ($id > 0 && !$this->_checkAccessToPaymentForExternalUser((int) $this->paiement->id)) {
 			throw new RestException(403, 'Access to this payment not allowed for this user');
 		}
 
