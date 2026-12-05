@@ -1398,16 +1398,17 @@ if ($id > 0) {
 		DICT_HRM_PUBLIC_HOLIDAY => 'a.code',
 		DICT_UNITS => 'r.code',
 		DICT_SOCIALNETWORKS => 's.code',
-		45 => 'f.code',
-		46 => 'f.code',
-		47 => 'f.code',
-		48 => 'f.code',
 	);
+	$reg = array();
 	if (!empty($tableprefixarray[$id])) {
 		$tablecode = $tableprefixarray[$id];
 		$tableprefix = preg_replace('/\..*$/', '.', $tablecode);
+	} elseif (preg_match('/^\s*SELECT\s+(\w+)\./i', $sqlfields, $reg)) {
+		// Dictionary not known by the core (module dictionary): use the table alias of the first selected column
+		$tablecode = $reg[1].'.code';
+	} else {
+		$tablecode = 'code';	// No alias in the SQL request
 	}
-	$reg = array();
 	if (empty($tableprefix) && preg_match('/SELECT ([a-z]\.)rowid/i', $sqlfields, $reg)) {
 		$tableprefix = $reg[1];
 	}
