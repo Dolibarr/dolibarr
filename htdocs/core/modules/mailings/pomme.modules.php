@@ -76,11 +76,10 @@ class mailing_pomme extends MailingTargets
 	private function getSqlUserEntityFilter()
 	{
 		if (isModEnabled('multicompany') && getDolGlobalInt('MULTICOMPANY_TRANSVERSE_MODE')) {
-			// Centralized users are assigned to entities through group memberships.
-			$sql = " AND (u.entity = 0 OR EXISTS (";
-			$sql .= "SELECT 1 FROM ".MAIN_DB_PREFIX."usergroup_user as ug";
-			$sql .= " WHERE ug.fk_user = u.rowid";
-			$sql .= " AND ug.entity IN (".$this->db->sanitize(getEntity('usergroup')).")))";
+			// In centralized mode, the entity scope applies to group memberships.
+			$sql = " AND (u.entity = 0 OR u.rowid IN (";
+			$sql .= "SELECT ug.fk_user FROM ".MAIN_DB_PREFIX."usergroup_user as ug";
+			$sql .= " WHERE ug.entity IN (".$this->db->sanitize(getEntity('usergroup')).")))";
 			return $sql;
 		}
 
