@@ -68,7 +68,7 @@ class Tasks extends DolibarrApi
 	 *
 	 * @since	5.0.0	Initial implementation
 	 *
-	 * @param   int         $id                     ID of task
+	 * @param   int         $id                     ID of task (use 0 to get a specimen record)
 	 * @param   int         $includetimespent       0=Return only task. 1=Include a summary of time spent, 2=Include details of time spent lines
 	 * @return	array|mixed                         data without useless information
 	 *
@@ -80,7 +80,11 @@ class Tasks extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->task->fetch($id);
+		if ($id == 0) {
+			$result = $this->task->initAsSpecimen();
+		} else {
+			$result = $this->task->fetch($id);
+		}
 		if (!$result) {
 			throw new RestException(404, 'Task not found');
 		}
@@ -648,7 +652,7 @@ class Tasks extends DolibarrApi
 
 		$timespent = new TimeSpent($this->db);
 		$timeresult = $timespent->fetch($timespent_id);
-		if (!$timeresult ) {
+		if ($timeresult <= 0 || $timespent->elementtype !== 'task' || $timespent->fk_element != $this->task->id) {
 			throw new RestException(404, 'Timespent with id='.$timespent_id.' not found');
 		}
 		if (!DolibarrApi::_checkAccessToResource('time', $timespent->id)) {

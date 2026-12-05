@@ -74,7 +74,7 @@ class Tickets extends DolibarrApi
 	 *
 	 * @since	8.0.0	Initial implementation
 	 *
-	 * @param	int				$id				ID of ticket
+	 * @param	int				$id				ID of ticket (use 0 to get a specimen record)
 	 * @param   int         	$contact_list	0: Returned array of contacts/addresses contains all properties, 1: Return array contains just id, -1: Do not return contacts/adddesses
 	 * @return  Object							Object with cleaned properties
 	 *
@@ -151,10 +151,14 @@ class Tickets extends DolibarrApi
 		}
 
 		// Check parameters
-		if (($id <= 0) && !$track_id && !$ref) {
-			throw new RestException(400, 'Wrong parameters');
+		if ($id == 0 && $track_id == '' && $ref == '') {
+			$result = $this->ticket->initAsSpecimen();
+		} else {
+			if (($id <= 0) && !$track_id && !$ref) {
+				throw new RestException(400, 'Wrong parameters');
+			}
+			$result = $this->ticket->fetch($id, $ref, $track_id);
 		}
-		$result = $this->ticket->fetch($id, $ref, $track_id);
 		if ($result <= 0) {
 			throw new RestException(404, 'Ticket not found');
 		}
@@ -180,6 +184,12 @@ class Tickets extends DolibarrApi
 					}
 				} else {
 					$user_action = null;
+				}
+
+				// Private messages must not be visible by external users (like the public ticket view does)
+				if (!empty($this->ticket->cache_msgs_ticket[$i]['private']) && !empty(DolibarrApiAccess::$user->socid)) {
+					$i++;
+					continue;
 				}
 
 				// Now define messages

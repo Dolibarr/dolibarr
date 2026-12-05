@@ -64,7 +64,7 @@ class Shipments extends DolibarrApi
 	 *
 	 * Return an array with shipment information
 	 *
-	 * @param   int         $id         ID of shipment
+	 * @param   int         $id         ID of shipment (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @throws	RestException
@@ -75,12 +75,16 @@ class Shipments extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->shipment->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->shipment->initAsSpecimen();
+		} else {
+			$result = $this->shipment->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'Shipment not found');
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('expedition', $this->shipment->id)) {
+		if (!DolibarrApi::_checkAccessToResource('expedition', $this->shipment->id) && $id > 0) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
@@ -791,7 +795,10 @@ class Shipments extends DolibarrApi
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
-		if (!$this->shipment->delete(DolibarrApiAccess::$user)) {
+		// delete() returns a negative value on error, which !$result never caught. 0 means
+		// the shipment is deleted but its document directory could not be removed.
+		$result = $this->shipment->delete(DolibarrApiAccess::$user);
+		if ($result < 0) {
 			throw new RestException(500, 'Error when deleting shipment : '.$this->shipment->errorsToString());
 		}
 

@@ -48,6 +48,10 @@ ALTER TABLE llx_product_lot ADD COLUMN entity integer DEFAULT 1;
 DELETE FROM llx_boxes WHERE box_id IN (SELECT rowid FROM llx_boxes_def WHERE file = 'box_members.php');
 DELETE FROM llx_boxes_def WHERE file = 'box_members.php';
 
+-- Widget box_last_modified_knowledgerecord.php merged into box_last_knowledgerecord.php in v25
+DELETE FROM llx_boxes WHERE box_id IN (SELECT rowid FROM llx_boxes_def WHERE file = 'box_last_modified_knowledgerecord.php');
+DELETE FROM llx_boxes_def WHERE file = 'box_last_modified_knowledgerecord.php';
+
 -- Forgotten in previous versions: sequences of renamed tables were not renamed with pgsql
 -- VPGSQL8.2 ALTER SEQUENCE IF EXISTS llx_c_methode_commande_fournisseur_rowid_seq RENAME TO llx_c_input_method_rowid_seq;
 -- VPGSQL8.2 ALTER SEQUENCE IF EXISTS llx_adherent_options_label_rowid_seq RENAME TO llx_extrafields_rowid_seq;
@@ -788,3 +792,8 @@ DELETE FROM llx_const WHERE __DECRYPT('name')__ = 'AI_INTENT_PROMPT';
 
 -- The workflow option on vendor proposals now closes them when the purchase order is placed
 UPDATE llx_const SET name = __ENCRYPT('WORKFLOW_SUPPLIER_ORDER_CLOSE_SUPPLIER_PROPOSAL')__ WHERE __DECRYPT('name')__ = 'WORKFLOW_ORDER_CLASSIFY_BILLED_SUPPLIER_PROPOSAL';
+
+-- Remove MAIN_JS_GRAPH: jflot was removed in v12 and a value other than 'chart' kept from older versions disables all charts (#13773)
+--noqa:disable=PRS
+DELETE FROM llx_const WHERE __DECRYPT('name')__ = 'MAIN_JS_GRAPH';
+--noqa:enable=PRS

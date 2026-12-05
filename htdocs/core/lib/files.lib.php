@@ -490,7 +490,8 @@ function completeFileArrayWithDatabaseInfo(&$filearray, $relativedir, $object = 
 				$samename = true;
 			}
 			if ($samepath && $samename) {
-				$filearray[$key]['position_name'] = ($filearrayindatabase[$key2]['position'] ? $filearrayindatabase[$key2]['position'] : '0').'_'.$filearrayindatabase[$key2]['name'];
+				// Position is left padded so the string sort on position_name sorts on position, then on name
+				$filearray[$key]['position_name'] = sprintf('%010d', (int) $filearrayindatabase[$key2]['position']).'_'.$filearrayindatabase[$key2]['name'];
 				$filearray[$key]['position'] = $filearrayindatabase[$key2]['position'];
 				$filearray[$key]['cover'] = $filearrayindatabase[$key2]['cover'];
 				$filearray[$key]['keywords'] = $filearrayindatabase[$key2]['keywords'];
@@ -505,6 +506,7 @@ function completeFileArrayWithDatabaseInfo(&$filearray, $relativedir, $object = 
 
 		if (!$found) {    // This happen in transition toward version 6, or if files were added manually into os dir.
 			$filearray[$key]['position'] = '999999'; // File not indexed are at end. So if we add a file, it will not replace an existing position
+			$filearray[$key]['position_name'] = sprintf('%010d', 999999).'_'.$tmpfilename;
 			$filearray[$key]['cover'] = 0;
 			$filearray[$key]['acl'] = '';
 			$filearray[$key]['share'] = 0;
@@ -3183,12 +3185,32 @@ function dol_check_secure_access_document($modulepart, $original_file, $entity, 
 	} elseif ($modulepart == 'intervention' && empty($conf->$modulepart->dir_output)) {
 		// Aliases of the REST API are not used if a module with this name has its own directory
 		$modulepart = 'fichinter';
+	} elseif ($modulepart == 'fournisseur' && strpos($original_file, 'commande/') === 0) {
+		// Documents of supplier orders are into fournisseur/commande/, so we use the dedicated branch of the
+		// supplier orders, with its protection on the object, instead of the generic case.
+		$modulepart = 'commande_fournisseur';
+		$original_file = preg_replace('/^commande\//', '', $original_file);
+	} elseif ($modulepart == 'fournisseur' && strpos($original_file, 'facture/') === 0) {
+		// Documents of supplier invoices are into fournisseur/facture/, so we use the dedicated branch of the
+		// supplier invoices, with its protection on the object, instead of the generic case.
+		$modulepart = 'facture_fournisseur';
+		$original_file = preg_replace('/^facture\//', '', $original_file);
 	}
 
 	// If modulepart is composed of an objectpart@modulepart, we keep modulepart.
 	$reg = array();
 	if (preg_match('/(\w+)@(\w+)$/', $modulepart, $reg)) {
 		$modulepart = $reg[2];
+	}
+
+	// For external modules, we can have (modulepart=mymodule and original_file=myobject/...) or (modulepart=mymodule-myobject
+	// and original_file=...). The split of a modulepart with a dash is made here, before the dedicated branches, so a value
+	// like 'societe-3' is handled by the dedicated branch of the module 'societe', with its protection on the object, and not
+	// by the generic case that only checks the permission of the module. Exception for the dedicated values like 'tax-vat'.
+	$tmpmodulepart = explode('-', $modulepart);
+	if (!empty($tmpmodulepart[1]) && !preg_match('/^tax-/', $modulepart)) {
+		$modulepart = $tmpmodulepart[0];
+		$original_file = $tmpmodulepart[1].'/'.$original_file;
 	}
 
 	//print 'dol_check_secure_access_document modulepart='.$modulepart.' original_file='.$original_file.' entity='.$entity;
@@ -3577,9 +3599,9 @@ function dol_check_secure_access_document($modulepart, $original_file, $entity, 
 	} elseif ($modulepart == 'user' && !empty($conf->user->dir_output)) {
 		// Wrapping for users
 		$canreaduser = (!empty($fuser->admin) || $fuser->hasRight('user', 'user', $lire));
-		if ($fuser->id == (int) $refname) {
+		if ($fuser->id > 0 && $fuser->id == (int) $refname) {
 			$canreaduser = 1;
-		} // A user can always read its own card
+		} // A user can always read its own card. We must have a real user: with an anonymous user (NOLOGIN) the id is 0
 		if ($canreaduser || preg_match('/^specimen/i', $original_file)) {
 			$accessallowed = 1;
 		}

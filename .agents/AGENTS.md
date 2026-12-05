@@ -1,6 +1,6 @@
 # AGENTS.md (English Version)
 
-AGENTS.md version: 2.1 (any modification of this file must increase this version number)
+AGENTS.md version: 2.2 (any modification of this file must increase this version number)
 
 ## Objective
 
@@ -150,7 +150,7 @@ Before writing any code, the agent **must**:
 | **Buttons** | `dolGetButtonAction($label, $text, $type)` | `<?php echo dolGetButtonAction('Save', '', 'default'); ?>` |
 | **Messages** | `setEventMessages($msg, $msgs)` | `setEventMessages('Saved successfully', array('Message 1', 'Message 2'))` |
 | **Formatted** | `yn($yesno)` | `<?php echo yn($obj->active); ?>` |
-| **Formatted** | `dolOutputDates($start, $end)` | `<?php echo dolOutputDates($date_start, $date_end); ?>` |
+| **Formatted** | `dolPrintDates($start, $end)` | `<?php echo dolPrintDates($date_start, $date_end); ?>` |
 
 ### When to Use
 

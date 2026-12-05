@@ -20,8 +20,10 @@ services:
 - postgresql
 
 
-addons:
-  mariadb: '10.6'
+# MariaDB 10.6 is installed from the Ubuntu archive in before_install, after the checks that can stop the build early.
+# The addon was slow (from 45s to more than 3 minutes) because of the keyserver, the MariaDB mirror and an apt update of all repositories.
+#addons:
+#  mariadb: '10.6'
 
 
 env:
@@ -152,19 +154,37 @@ before_install:
   echo 'Dpkg::Progress-Fancy "0";' | sudo tee /etc/apt/apt.conf.d/99noprogressbar > /dev/null
   #sudo add-apt-repository -y ppa:ondrej/php
   #sudo apt update
-  echo "Run apt update to discover all PHP versions"
-  sudo add-apt-repository -y -n ppa:ondrej/php
-  mkdir -p /tmp/ppa-only
-  cp /etc/apt/sources.list.d/ondrej-ubuntu-php-* /tmp/ppa-only/
+  #echo "Run apt update to discover all PHP versions"
+  #sudo add-apt-repository -y -n ppa:ondrej/php
+  #mkdir -p /tmp/ppa-only
+  #cp /etc/apt/sources.list.d/ondrej-ubuntu-php-* /tmp/ppa-only/
+  #sudo apt-get -q update \
+  #  -o Dir::Etc::sourcelist=/dev/null \
+  #  -o Dir::Etc::sourceparts=/tmp/ppa-only \
+  #  -o APT::Get::List-Cleanup=0
+  # The PPA ondrej/php is frozen, its packages are now published on packages.sury.org. We add this repository
+  # directly: add-apt-repository calls the Launchpad API that takes from 25s to 4 minutes.
+  echo "Add the repository packages.sury.org/php"
+  curl -sSL --retry 3 https://packages.sury.org/debsuryorg-archive-keyring.deb -o /tmp/debsuryorg-archive-keyring.deb
+  sudo dpkg -i /tmp/debsuryorg-archive-keyring.deb
+  printf 'Types: deb\nURIs: https://packages.sury.org/php/\nSuites: %s\nComponents: main\nSigned-By: /usr/share/keyrings/debsuryorg-archive-keyring.gpg\n' "$(lsb_release -sc)" | sudo tee /etc/apt/sources.list.d/php.sources > /dev/null
+  echo "Run apt update on the Ubuntu archive (for MariaDB) and on packages.sury.org only, not on the other repositories of the Travis image"
+  mkdir -p /tmp/apt-sourceparts
+  for f in /etc/apt/sources.list.d/*; do
+    if grep -qE 'ubuntu\.com/ubuntu|packages\.sury\.org' "$f"; then cp "$f" /tmp/apt-sourceparts/; fi
+  done
   sudo apt-get -q update \
-    -o Dir::Etc::sourcelist=/dev/null \
-    -o Dir::Etc::sourceparts=/tmp/ppa-only \
+    -o Dir::Etc::sourceparts=/tmp/apt-sourceparts \
     -o APT::Get::List-Cleanup=0
   echo TRAVIS_PHP_VERSION=$TRAVIS_PHP_VERSION
   echo TRAVIS_TYPE=$TRAVIS_TYPE
 
 - |
-  echo ===== $(date) Install packages for PHP
+  echo ===== $(date) Install packages for MariaDB and PHP
+  # MariaDB is required also when DB=postgresql: the SQL dump is loaded into MariaDB, then copied into PostgreSQL by pgloader.
+  # The package mariadb-server-10.6 replaces the MySQL 8 server of the Travis image.
+  sudo apt-get -q install -y --no-install-recommends -o Dpkg::Options::='--force-confnew' mariadb-server-10.6
+  mysql --version
   if [ "$DB" = 'postgresql' ]; then
     sudo apt -q install --no-install-recommends -y pgloader memcached
   fi
@@ -425,8 +445,8 @@ before_script:
     echo '$'dolibarr_main_data_root=\'$TRAVIS_BUILD_DIR/documents\'';' >> $CONF_FILE
     echo '$'dolibarr_main_db_host=\'127.0.0.1\'';' >> $CONF_FILE
     echo '$'dolibarr_main_db_name=\'travis\'';' >> $CONF_FILE
-    echo '$'dolibarr_main_db_character=\'utf8mb4\'';' >> $CONF_FILE
-    #echo '$'dolibarr_main_db_collation=\'travis\'';' >> $CONF_FILE
+    echo '$'dolibarr_main_db_character_set=\'utf8mb4\'';' >> $CONF_FILE
+    echo '$'dolibarr_main_db_collation=\'utf8mb4_unicode_ci\'';' >> $CONF_FILE
     echo '$'dolibarr_main_instance_unique_id=\'travis1234567890\'';' >> $CONF_FILE
     if [ "$DB" = 'mysql' ] || [ "$DB" = 'mariadb' ]; then
       echo '$'dolibarr_main_db_type=\'mysqli\'';' >> $CONF_FILE
@@ -666,10 +686,11 @@ script:
     # The step still fails because the last command returns the phpunit result.
     set +e
     # Execute phpunit, check its exit status and that the phpunit output shows a test summary
+    # The junit file gives the duration of each test, the slowest ones are shown in after_script
     if [ "x$TRAVIS_RUN_PHPUNIT_SOURCE_SCAN" = "xyes" ]; then
-      phpunit -d memory_limit=-1 -c test/phpunit/phpunittest.xml test/phpunit/AllTests.php | tee /dev/tty | grep -qE "(OK .*[0-9]+ tests.*[0-9]+ assertions|Tests: [0-9]+)" ; phpunitresult=$((PIPESTATUS[0]?PIPESTATUS[0]:PIPESTATUS[2]))
+      phpunit -d memory_limit=-1 -c test/phpunit/phpunittest.xml --log-junit $TRAVIS_BUILD_DIR/phpunit-junit.xml test/phpunit/AllTests.php | tee /dev/tty | grep -qE "(OK .*[0-9]+ tests.*[0-9]+ assertions|Tests: [0-9]+)" ; phpunitresult=$((PIPESTATUS[0]?PIPESTATUS[0]:PIPESTATUS[2]))
     else
-      PHPUNIT_DISABLE_SOURCE_SCAN=1 phpunit -d memory_limit=-1 -c test/phpunit/phpunittest.xml test/phpunit/AllTests.php | tee /dev/tty | grep -qE "(OK .*[0-9]+ tests.*[0-9]+ assertions|Tests: [0-9]+)" ; phpunitresult=$((PIPESTATUS[0]?PIPESTATUS[0]:PIPESTATUS[2]))
+      PHPUNIT_DISABLE_SOURCE_SCAN=1 phpunit -d memory_limit=-1 -c test/phpunit/phpunittest.xml --log-junit $TRAVIS_BUILD_DIR/phpunit-junit.xml test/phpunit/AllTests.php | tee /dev/tty | grep -qE "(OK .*[0-9]+ tests.*[0-9]+ assertions|Tests: [0-9]+)" ; phpunitresult=$((PIPESTATUS[0]?PIPESTATUS[0]:PIPESTATUS[2]))
     fi
     echo "Phpunit return code = $phpunitresult"
     echo "Content of end of apache error.log"
@@ -686,6 +707,26 @@ after_script:
     echo "After script - Output last lines of apache error.log"
     sudo ls /var/log/apache2
     sudo tail -n 200 /var/log/apache2/travis_error_log
+
+  - |
+    echo ===== $(date) After script - The 20 slowest phpunit tests and test classes
+    if [ -s $TRAVIS_BUILD_DIR/phpunit-junit.xml ]; then
+      php -r '
+        $xml = @simplexml_load_file($argv[1]);
+        if ($xml === false) { echo "Can not read the junit file of phpunit\n"; exit(0); }
+        $tests = array(); $classes = array();
+        foreach ($xml->xpath("//testcase") as $testcase) {
+          $class = (string) $testcase["class"];
+          $tests[$class."::".$testcase["name"]] = (float) $testcase["time"];
+          $classes[$class] = (isset($classes[$class]) ? $classes[$class] : 0) + (float) $testcase["time"];
+        }
+        foreach (array("Slowest tests" => $tests, "Slowest test classes" => $classes) as $label => $list) {
+          arsort($list);
+          echo $label.":\n";
+          foreach (array_slice($list, 0, 20, true) as $name => $seconds) { printf("%8.2fs %s\n", $seconds, $name); }
+        }
+      ' $TRAVIS_BUILD_DIR/phpunit-junit.xml
+    fi
 
 after_success:
   - |
