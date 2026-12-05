@@ -89,12 +89,14 @@
 #   OUTSIDE this file (GET-only suite creates nothing). Tom instans =
 #   "query didn't return any result" paa foerste request = MANGLENDE
 #   FIXTURE, ikke pin-fejl.
-# Instance: INSTANS: commit 4a14edff5d83b36188510df7f7678b5543000a69
-#   (HEAD -> develop, merge PR #42895 "Force password change", L.
-#   Destailleur, 2026-12-03 22:08:47 +0100). First run began against
-#   this commit (2026-12-03, user-reported hurl failures at lines
-#   190 and 415/439 resolved the same evening). Pin-history rule: all
-#   OBSERVED pins refer to this commit unless a comment cites another.
+# Instance: INSTANS: commit c0ba3988b3d6ec3aafdc0701aedf2e97b088443c
+#   (HEAD -> develop, merge PR #43895 "hurl_tests_get_tasks_api", L.
+#   Destailleur, 2026-12-05 19:29:00 +0100). Episode history: first
+#   runs on 4a14edff5d (2026-12-03, pin fixes at lines 190/415/439);
+#   post-merge re-run (2026-12-04, sortfield-count-mode re-pin 503 ->
+#   200); current HEAD c0ba3988b3 (2026-12-05, CRJ1 /0 re-pin 404 ->
+#   200). Pin-history rule: all OBSERVED pins refer to this commit
+#   unless a comment cites another.
 #
 # ENVIRONMENT / VARIABLES:
 #   - All requests: http://{{hostnport}}/api/index.php/... (runner env)
@@ -583,16 +585,30 @@ HTTP 200
 [Asserts]
 jsonpath "$.id" exists
 
-# CRJ1 — id=0 camp (PER ROUTE, single-route class). USER-OBSERVED
-#   2026-12-03 on the live instance: 404 "Not Found: Cron job not
-#   found" (the source camp; get() throws on falsy fetch($id)).
-#   Pinned 404; if the instance ever flips to a 200-specimen
-#   (receptions lesson), that flip is a deliberate re-pin.
+# CRJ1 — id=0 camp (PER ROUTE, single-route class). PIN HISTORY:
+#   pinned 404 (source camp; get() throws RestException(404,'Cron job
+#   not found') on falsy fetch($id); also user-observed 404 on
+#   2026-12-03 at commit 4a14edff5d); re-pinned **200** OBSERVED
+#   2026-12-05 on commit c0ba3988b3 (develop, merge PR #43895): the
+#   instance now answers GET /cronjobs/0 with 200 — the falsy-id
+#   200-camp (RCP1 receptions precedent: fetch(0) evidently yields a
+#   truthy specimen state, so the 404 branch is never reached).
+#   Observation beats both analogy and source reading. Body shape
+#   INSPECTED 2026-12-05 (user-pasted): the all-null SPECIMEN object —
+#   "id": 0, "specimen": 0, empty strings for jobtype/label/command/
+#   classesname/methodename/params/module_name, "maxrun": 100,
+#   "unitfrequency": "86400" (string!), frequency 0, status 0, plus the
+#   full generic-object padding (array_options, contacts_ids,
+#   multicurrency_*, totals, dates). Same camp as receptions
+#   (/receptions/0 -> 200 all-null specimen). Asserts below pin BOTH
+#   the specimen marker and the id=0 marker.
+#   Tally evidence for #43307 (route: get(); camp flip documented).
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/cronjobs/0
-HTTP 404
+HTTP 200
 [Asserts]
-jsonpath "$.error" exists
+jsonpath "$.specimen" exists
+jsonpath "$.id" == 0
 
 # Negative: nonexistent id -> 404
 GET http://{{hostnport}}/api/index.php/cronjobs/99999999
