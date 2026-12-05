@@ -106,6 +106,11 @@ class Product extends CommonObject
 	public $picto = 'product';
 
 	/**
+	 * @var array<int,array{role:string,parent:int,parentref:string,nb:int}>	Role of products in the module Variants, cached for the request (see getVariantRole())
+	 */
+	private static $variantRoleCache = array();
+
+	/**
 	 * {@inheritdoc}
 	 */
 	protected $table_ref_field = 'ref';
@@ -6024,6 +6029,49 @@ class Product extends CommonObject
 	}
 
 	/**
+	 * Return the role of the product in the module Variants: parent of variants, variant, or none.
+	 * One query per product, cached for the request, so it can be called for every product of a page
+	 * (picto of getNomUrl(), tooltip).
+	 *
+	 * @return array{role:string,parent:int,parentref:string,nb:int}	'role' is 'parent', 'variant' or '' ; 'parent' and 'parentref' are the parent of a variant ; 'nb' is the number of variants of a parent
+	 */
+	public function getVariantRole()
+	{
+		$result = array('role' => '', 'parent' => 0, 'parentref' => '', 'nb' => 0);
+		if (!isModEnabled('variants') || empty($this->id)) {
+			return $result;
+		}
+		if (isset(self::$variantRoleCache[$this->id])) {
+			return self::$variantRoleCache[$this->id];
+		}
+
+		$entity = getEntity('product');
+		$sql = "SELECT (SELECT COUNT(pac.rowid) FROM ".$this->db->prefix()."product_attribute_combination as pac";
+		$sql .= " WHERE pac.fk_product_parent = ".((int) $this->id)." AND pac.entity IN (".$entity.")) as nb,";
+		$sql .= " (SELECT pac2.fk_product_parent FROM ".$this->db->prefix()."product_attribute_combination as pac2";
+		$sql .= " WHERE pac2.fk_product_child = ".((int) $this->id)." AND pac2.entity IN (".$entity.") LIMIT 1) as fk_parent,";
+		$sql .= " (SELECT p.ref FROM ".$this->db->prefix()."product_attribute_combination as pac3";
+		$sql .= " INNER JOIN ".$this->db->prefix()."product as p ON p.rowid = pac3.fk_product_parent";
+		$sql .= " WHERE pac3.fk_product_child = ".((int) $this->id)." AND pac3.entity IN (".$entity.") LIMIT 1) as parentref";
+
+		$resql = $this->db->query($sql);
+		if ($resql) {
+			$obj = $this->db->fetch_object($resql);
+			if ($obj && (int) $obj->nb > 0) {
+				$result = array('role' => 'parent', 'parent' => 0, 'parentref' => '', 'nb' => (int) $obj->nb);
+			} elseif ($obj && (int) $obj->fk_parent > 0) {
+				$result = array('role' => 'variant', 'parent' => (int) $obj->fk_parent, 'parentref' => (string) $obj->parentref, 'nb' => 0);
+			}
+			$this->db->free($resql);
+		} else {
+			dol_syslog(get_class($this).'::getVariantRole '.$this->db->lasterror(), LOG_ERR);
+		}
+
+		self::$variantRoleCache[$this->id] = $result;
+		return $result;
+	}
+
+	/**
 	 *  Return all parent products for current product (first level only)
 	 *
 	 * @return array<int,array{id:int,ref:string,label:string,qty:float,incdec:int<0,1>,fk_product_type:int,entity:int,status:int,status_buy:int}>|int<-1,-1>		Array of product
@@ -6190,13 +6238,20 @@ class Product extends CommonObject
 			}
 		}
 
+		$variantrole = $this->getVariantRole();
 		if ($this->isProduct()) {
-			$datas['picto'] = img_picto('', 'product').' <u class="paddingrightonly">'.$langs->trans("Product").'</u>';
+			$picto = ($variantrole['role'] == 'parent' ? 'product_variant_parent' : ($variantrole['role'] == 'variant' ? 'product_variant' : 'product'));
+			$datas['picto'] = img_picto('', $picto).' <u class="paddingrightonly">'.$langs->trans("Product").'</u>';
 		} elseif ($this->isService()) {
 			$datas['picto'] = img_picto('', 'service').' <u class="paddingrightonly">'.$langs->trans("Service").'</u>';
 		}
 		if (isset($this->status) && isset($this->status_buy)) {
 			$datas['status'] = ' '.$this->getLibStatut(5, 0) . ' '.$this->getLibStatut(5, 1);
+		}
+		if ($variantrole['role'] == 'parent') {
+			$datas['variant'] = '<br>'.$langs->trans('ProductParentOfNVariants', $variantrole['nb']);
+		} elseif ($variantrole['role'] == 'variant') {
+			$datas['variant'] = '<br>'.$langs->trans('ProductVariantOf', dol_escape_htmltag($variantrole['parentref']));
 		}
 
 		if (!empty($this->ref)) {
@@ -6387,7 +6442,10 @@ class Product extends CommonObject
 		$result .= $linkstart;
 		if ($withpicto) {
 			if ($this->isProduct()) {
-				$result .= (img_object(($notooltip ? '' : $label), 'product', 'class="paddingright"', 0, 0, $notooltip ? 0 : 1));
+				// A parent of variants and a variant have their own picto (module Variants)
+				$variantrole = $this->getVariantRole();
+				$picto = ($variantrole['role'] == 'parent' ? 'product_variant_parent' : ($variantrole['role'] == 'variant' ? 'product_variant' : 'product'));
+				$result .= (img_object(($notooltip ? '' : $label), $picto, 'class="paddingright"', 0, 0, $notooltip ? 0 : 1));
 			}
 			if ($this->isService()) {
 				$result .= (img_object(($notooltip ? '' : $label), 'service', 'class="paddingright"', 0, 0, $notooltip ? 0 : 1));
