@@ -309,6 +309,9 @@ class AllTests
 		require_once dirname(__FILE__).'/DolReceiptPrinterTest.php';
 		$suite->addTestSuite('DolReceiptPrinterTest');
 
+		require_once dirname(__FILE__).'/CUnitsTest.php';
+		$suite->addTestSuite('CUnitsTest');
+
 		require_once dirname(__FILE__).'/CommonObjectTest.php';
 		$suite->addTestSuite('CommonObjectTest');
 
