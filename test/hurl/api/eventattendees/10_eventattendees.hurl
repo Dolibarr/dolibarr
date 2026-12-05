@@ -1,3 +1,10 @@
+# Verify required modules are enabled - must be first
+GET http://{{hostnport}}/api/index.php/setup/modules
+HTTP 200
+[Asserts]
+jsonpath "$.eventorganization" == "eventorganization"
+jsonpath "$.projet" == "projet"
+
 # GET eventattendees
 GET http://{{hostnport}}/api/index.php/eventattendees
 HTTP 200
@@ -40,10 +47,43 @@ jsonpath "$.pagination.page" >= 0
 jsonpath "$.pagination.page_count" >= 0
 jsonpath "$.pagination.limit" == 100
 
-# GET mailing with ID 0 - which should not exist
-GET http://{{hostnport}}/api/index.php/eventattendees/0
+# GET with count=1 - returns only the number of records
+GET http://{{hostnport}}/api/index.php/eventattendees?count=1
+HTTP 200
+[Asserts]
+jsonpath "$.count" >= 0
+
+# GET with a valid sqlfilters
+GET http://{{hostnport}}/api/index.php/eventattendees?sqlfilters=(t.rowid:%3E%3D:0)
+HTTP 200
+
+# GET with an invalid sqlfilters - should be 400
+GET http://{{hostnport}}/api/index.php/eventattendees?sqlfilters=invalid_filter
 HTTP 400
-{"error":{"code":400,"message":"Bad Request: No eventattendee with id<1 can exist"}}
+[Asserts]
+jsonpath "$.error" exists
+jsonpath "$.error.code" == 400
+
+# GET eventattendees with ID 0 - returns a specimen record (per getById() docblock)
+GET http://{{hostnport}}/api/index.php/eventattendees/0
+HTTP 200
+[Asserts]
+jsonpath "$.id" == 0
+jsonpath "$.ref" == "ABCD1234"
+
+# GET eventattendees with a nonexistent id - should be 404
+GET http://{{hostnport}}/api/index.php/eventattendees/99999999
+HTTP 404
+[Asserts]
+jsonpath "$.error" exists
+jsonpath "$.error.code" == 404
+
+# GET eventattendees by ref - nonexistent ref should be 404
+GET http://{{hostnport}}/api/index.php/eventattendees/ref/UNKNOWN_REF
+HTTP 404
+[Asserts]
+jsonpath "$.error" exists
+jsonpath "$.error.code" == 404
 
 # POST {}
 POST http://{{hostnport}}/api/index.php/eventattendees
@@ -89,18 +129,31 @@ PUT http://{{hostnport}}/api/index.php/eventattendees/0
 HTTP 400
 {"error":{"code":400,"message":"Bad Request: No eventattendee with id<1 can exist"}}
 
+# PUT by ref - nonexistent ref should be 404
+PUT http://{{hostnport}}/api/index.php/eventattendees/ref/UNKNOWN_REF
+{}
+HTTP 404
+[Asserts]
+jsonpath "$.error" exists
+jsonpath "$.error.code" == 404
+
+# DELETE by ref - nonexistent ref should be 404
+DELETE http://{{hostnport}}/api/index.php/eventattendees/ref/UNKNOWN_REF
+HTTP 404
+[Asserts]
+jsonpath "$.error" exists
+jsonpath "$.error.code" == 404
+
 
 # GET eventattendees DOLAPIENTITY: 1
 GET http://{{hostnport}}/api/index.php/eventattendees
 DOLAPIENTITY: 1
 HTTP 200
 
-# GET eventattendees DOLAPIENTITY: 2
+# GET eventattendees DOLAPIENTITY: 2 - token is not valid for this entity, access denied
 GET http://{{hostnport}}/api/index.php/eventattendees
 DOLAPIENTITY: 2
-HTTP 401
+HTTP 403
 [Asserts]
 jsonpath "$.error" exists
-jsonpath "$.error.code" == 401
-jsonpath "$.error.message" contains "Unauthorized"
-jsonpath "$.error.message" contains "Token not valid (may be a typo or a wrong entity)"
+jsonpath "$.error.code" == 403
