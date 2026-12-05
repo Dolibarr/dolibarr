@@ -1375,6 +1375,9 @@ class ActionComm extends CommonObject
 				$sql .= " (SELECT r.rowid FROM ".MAIN_DB_PREFIX."actioncomm_resources as r WHERE";
 				$sql .= " r.element_type = 'user' AND r.fk_element = ".((int) $fk_element).' AND r.fk_actioncomm = a.id)';
 				$sql .= ")";
+			} elseif ($elementtype == 'bom@bom') {
+				// Events of BOM created before the module suffix was added are stored with elementtype 'bom'
+				$sql .= " AND a.fk_element = ".((int) $fk_element)." AND a.elementtype IN ('bom', 'bom@bom')";
 			} else {
 				$sql .= " AND a.fk_element = ".((int) $fk_element)." AND a.elementtype = '".$this->db->escape($elementtype)."'";
 			}
