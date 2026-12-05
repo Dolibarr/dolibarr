@@ -545,6 +545,7 @@ class Tasks extends DolibarrApi
 		if (!DolibarrApi::_checkAccessToResource('task', $this->task->id)) {
 			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
 		}
+		$previous_project_id = $this->task->fk_project;
 		foreach ($request_data as $field => $value) {
 			if ($field == 'id') {
 				continue;
@@ -562,6 +563,16 @@ class Tasks extends DolibarrApi
 			}
 
 			$this->task->$field = $this->_checkValForAPI($field, $value, $this->task);
+		}
+
+		// Check access also to the new project when it was changed
+		if ($this->task->fk_project != $previous_project_id) {
+			if ((int) $this->task->fk_project < 1) {
+				throw new RestException(400, 'fk_project must be a valid project id');
+			}
+			if (!DolibarrApi::_checkAccessToResource('project', (int) $this->task->fk_project)) {
+				throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
+			}
 		}
 
 		if ($this->task->update(DolibarrApiAccess::$user) > 0) {
