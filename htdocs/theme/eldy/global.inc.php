@@ -3,6 +3,7 @@
  * Copyright (C) 2024-2026  Frédéric France             <frederic.france@free.fr>
  * Copyright (C) 2024-2026	MDW							<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2025		Marc de Lima Lucio			<marc-dll@user.noreply.github.com>
+ * Copyright (C) 2026		Liam Esteffe		<49373092+Liam-Esteffe@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -1205,6 +1206,14 @@ textarea.centpercent {
 	   so a table header stuck at 0 is painted underneath it and stays invisible. Offset it by the
 	   height of the top menu, the same value .side-nav is offset by when it is made sticky. */
 	top: <?php echo(getDolGlobalString('THEME_STICKY_TOPMENU') != 'disabled' ? '50px' : '0'); ?>;
+	z-index: 2;
+}
+.liste_titre.stickyagenda {
+	position: sticky;
+	/* The agenda month grid scrolls inside div.div-table-responsive-no-min, not the viewport.
+	   A 50px top offset (as on .liste_titre.sticky) would be applied against that wrapper
+	   and paint over the first week row. */
+	top: 0;
 	z-index: 2;
 }
 
