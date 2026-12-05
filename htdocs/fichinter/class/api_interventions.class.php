@@ -149,6 +149,11 @@ class Interventions extends DolibarrApi
 			throw new RestException(403);
 		}
 
+		$contact_type = dol_strtolower(trim($contact_type ?? ''));
+		if ($contact_type !== '' && !in_array($contact_type, array('internal', 'external', 'thirdparty'), true)) {
+			throw new RestException(400, 'Invalid contact_type. Use internal, external or thirdparty.');
+		}
+
 		global $hookmanager;
 
 		$obj_ret = array();
@@ -322,6 +327,7 @@ class Interventions extends DolibarrApi
 		if (!DolibarrApi::_checkAccessToResource('fichinter', $this->fichinter->id)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
+		$previous_project_id = $this->fichinter->fk_project;
 		foreach ($request_data as $field => $value) {
 			if ($field == 'id') {
 				continue;
@@ -339,6 +345,13 @@ class Interventions extends DolibarrApi
 			}
 
 			$this->fichinter->$field = $this->_checkValForAPI($field, $value, $this->fichinter);
+		}
+
+		// Check access also to the new project when it was changed
+		if ($this->fichinter->fk_project != $previous_project_id && (int) $this->fichinter->fk_project > 0) {
+			if (!DolibarrApi::_checkAccessToResource('project', (int) $this->fichinter->fk_project)) {
+				throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+			}
 		}
 
 		if ($this->fichinter->update(DolibarrApiAccess::$user) > 0) {

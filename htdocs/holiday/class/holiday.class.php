@@ -113,7 +113,7 @@ class Holiday extends CommonObject
 	public $fk_validator;
 
 	/**
-	 * @var int 	Date of validation or approval. TODO: Use date_valid instead for validation.
+	 * @var int|''|null	Date of validation or approval. TODO: Use date_valid instead for validation.
 	 */
 	public $date_valid = 0;
 
@@ -123,7 +123,7 @@ class Holiday extends CommonObject
 	public $fk_user_valid;
 
 	/**
-	 * @var int 	Date approval
+	 * @var int|''|null	Date approval
 	 */
 	public $date_approval;
 
@@ -138,7 +138,7 @@ class Holiday extends CommonObject
 	public $user_approve_id;
 
 	/**
-	 * @var int 	Date for refuse
+	 * @var int|''|null	Date for refuse
 	 */
 	public $date_refuse = 0;
 
@@ -148,7 +148,7 @@ class Holiday extends CommonObject
 	public $fk_user_refuse;
 
 	/**
-	 * @var int 	Date for cancellation
+	 * @var int|''|null	Date for cancellation
 	 */
 	public $date_cancel = 0;
 
