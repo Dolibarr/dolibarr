@@ -362,6 +362,7 @@ class Interventions extends DolibarrApi
 		if (!is_array($request_data) || empty($request_data)) {
 			throw new RestException(400, 'A non-empty object of intervention changes is required');
 		}
+		$previous_project_id = $this->fichinter->fk_project;
 		foreach ($request_data as $field => $value) {
 			if ($field == 'id') {
 				continue;
@@ -379,6 +380,13 @@ class Interventions extends DolibarrApi
 			}
 
 			$this->fichinter->$field = $this->_checkValForAPI($field, $value, $this->fichinter);
+		}
+
+		// Check access also to the new project when it was changed
+		if ($this->fichinter->fk_project != $previous_project_id && (int) $this->fichinter->fk_project > 0) {
+			if (!DolibarrApi::_checkAccessToResource('project', (int) $this->fichinter->fk_project)) {
+				throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+			}
 		}
 
 		if ($this->fichinter->update(DolibarrApiAccess::$user) > 0) {
