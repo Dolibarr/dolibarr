@@ -267,6 +267,13 @@ class AgendaEvents extends DolibarrApi
 		  $this->expensereport->lines = $lines;
 		}*/
 
+		// Check access to the project the event is attached to before creating it (when a project is provided)
+		if (!empty($this->actioncomm->fk_project)) {
+			if (!DolibarrApi::_checkAccessToResource('project', (int) $this->actioncomm->fk_project)) {
+				throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+			}
+		}
+
 		if ($this->actioncomm->create(DolibarrApiAccess::$user) < 0) {
 			throw new RestException(500, "Error creating event", array_merge(array($this->actioncomm->error), $this->actioncomm->errors));
 		}
