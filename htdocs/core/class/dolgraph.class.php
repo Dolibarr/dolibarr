@@ -246,6 +246,11 @@ class DolGraph
 		if ($this->_library == 'auto') {
 			$this->_library = (!getDolGlobalString('MAIN_JS_GRAPH') ? 'chart' : getDolGlobalString('MAIN_JS_GRAPH'));
 		}
+		// The jflot library was removed in v12, so chart.js is the only one shipped: use it for any other value
+		if ($this->_library != 'chart') {
+			dol_syslog(get_class($this)."::__construct library ".$this->_library." is not available, chart is used instead", LOG_WARNING);
+			$this->_library = 'chart';
+		}
 	}
 
 
