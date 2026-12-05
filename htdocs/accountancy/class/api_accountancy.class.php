@@ -248,7 +248,13 @@ class Accountancy extends DolibarrApi
 
 			if (empty($notnotifiedasexport)) {
 				if (is_array($bookkeeping->lines)) {
+					$reexport = getDolGlobalString('ACCOUNTING_REEXPORT');
 					foreach ($bookkeeping->lines as $movement) {
+						// Keep the original export date, like the web export does, unless re-export is enabled
+						if (!empty($movement->date_export) && empty($reexport)) {
+							continue;
+						}
+
 						$now = dol_now();
 
 						$sql = " UPDATE " . MAIN_DB_PREFIX . "accounting_bookkeeping";
@@ -277,18 +283,21 @@ class Accountancy extends DolibarrApi
 				$this->db->rollback();
 				throw new RestException(500, 'Error accountancy export : '.implode(',', $accountancyexport->errors));
 			} else {
-				$this->db->commit();
-
+				// Check the generated file before commit, so movements are not marked as exported when no valid file is returned
 				$filedata = $accountancyexport->generatedfiledata;
 				if (empty($filedata['downloadFilePath']) || empty($filedata['downloadFileFullName'])) {
+					$this->db->rollback();
 					throw new RestException(500, 'Accounting export generated no downloadable file');
 				}
 
 				$outputdir = !empty($conf->accounting->multidir_output[$conf->entity]) ? $conf->accounting->multidir_output[$conf->entity] : $conf->accounting->dir_output;
 				$outputdir = rtrim($outputdir, '/').'/';
 				if (strpos($filedata['downloadFilePath'], $outputdir) !== 0) {
+					$this->db->rollback();
 					throw new RestException(500, 'Accounting export generated a file outside the accounting output directory');
 				}
+
+				$this->db->commit();
 
 				return array(
 					'modulepart' => 'accounting',

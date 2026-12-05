@@ -156,6 +156,11 @@ class Interventions extends DolibarrApi
 			throw new RestException(403);
 		}
 
+		// liste_contact() only builds a valid query for these sources, any other value broke the SQL
+		if ((string) $contact_type !== '' && !in_array($contact_type, array('thirdparty', 'internal', 'external'), true)) {
+			throw new RestException(400, "Bad value for parameter contact_type. Expected one of: thirdparty, internal, external");
+		}
+
 		global $hookmanager;
 
 		$obj_ret = array();
