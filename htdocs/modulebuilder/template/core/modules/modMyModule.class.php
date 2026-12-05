@@ -232,6 +232,7 @@ class modMyModule extends DolibarrModules
 		// 'product'          to add a tab in product view
 		// 'propal'           to add a tab in propal view
 		// 'project'          to add a tab in project view
+		// 'replenishment'    to add a tab in the replenishment pages
 		// 'stock'            to add a tab in stock view
 		// 'thirdparty'       to add a tab in third party view
 		// 'user'             to add a tab in user view
