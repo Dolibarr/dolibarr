@@ -824,14 +824,15 @@ class Invoices extends DolibarrApi
 	 * @since	10.0.0	Initial implementation
 	 *
 	 * @param	int    $id             Id of invoice to update
-	 * @param	int    $contactid      Row key of the contact in the array contact_ids.
-	 * @param	string $type           Type of the contact (BILLING, SHIPPING, CUSTOMER).
+	 * @param	int    $contactid      Id of the contact (llx_socpeople) or of the user (llx_user) linked to the invoice
+	 * @param	string $type           Type of the contact (BILLING, SHIPPING, CUSTOMER, SALESREPFOLL...)
 	 * @return	Object				   Object with cleaned properties
 	 *
 	 * @url	DELETE {id}/contact/{contactid}/{type}
 	 *
 	 * @throws RestException 401
-	 * @throws RestException 404
+	 * @throws RestException 403
+	 * @throws RestException 404 Invoice not found, or no contact linked to the invoice with this id and type
 	 * @throws RestException 500 System error
 	 */
 	public function deleteContact($id, $contactid, $type)
@@ -846,20 +847,32 @@ class Invoices extends DolibarrApi
 			throw new RestException(404, 'Invoice not found');
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('invoice', $this->invoice->id)) {
+		if (!DolibarrApi::_checkAccessToResource('facture', $this->invoice->id)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
-		$contacts = $this->invoice->liste_contact();
+		// Search external contacts (llx_socpeople) and internal contacts (llx_user)
+		$found = false;
+		foreach (array('external', 'internal') as $source) {
+			$contacts = $this->invoice->liste_contact(-1, $source, 0, $type);
+			if (!is_array($contacts)) {
+				throw new RestException(500, 'Error when retrieving the contacts of the invoice: '.$this->invoice->error);
+			}
 
-		foreach ($contacts as $contact) {
-			if ($contact['id'] == $contactid && $contact['code'] == $type) {
-				$result = $this->invoice->delete_contact($contact['rowid']);
+			foreach ($contacts as $contact) {
+				if ($contact['id'] == $contactid && $contact['code'] == $type) {
+					$found = true;
+					$result = $this->invoice->delete_contact($contact['rowid']);
 
-				if (!$result) {
-					throw new RestException(500, 'Error when deleted the contact');
+					if ($result <= 0) {
+						throw new RestException(500, 'Error when deleting the contact: '.$this->invoice->errorsToString());
+					}
 				}
 			}
+		}
+
+		if (!$found) {
+			throw new RestException(404, 'Contact='.$contactid.' with type='.$type.' not found on the invoice='.$id);
 		}
 
 		return $this->_cleanObjectDatas($this->invoice);
