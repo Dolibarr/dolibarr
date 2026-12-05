@@ -228,6 +228,21 @@ class RestAPISupplierInvoiceTest extends AbstractRestAPITest
 	}
 
 	/**
+	 * testRestSupplierInvoiceIdZero
+	 *
+	 * Id 0 returns a specimen invoice, as for members, thirdparties or users.
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceIdZero()
+	{
+		$test = "Supplier invoice with id 0";
+
+		$result = $this->getUrl('supplierinvoices/0', $test, 'GET');
+		$this->assertEquals('SPECIMEN', $result['content']['ref'], $test." must return the specimen");
+	}
+
+	/**
 	 * testRestSupplierInvoiceDraftLinesCanBeChanged
 	 *
 	 * @return void
