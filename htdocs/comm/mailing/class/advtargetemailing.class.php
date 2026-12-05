@@ -637,15 +637,15 @@ class AdvanceTargetingMailing extends CommonObject
 							$sqlwhere[] = " (te.".$key." >= '".$this->db->idate($arrayquery["options_".$key."_st_dt"])."' AND te.".$key." <= '".$this->db->idate($arrayquery["options_".$key."_end_dt"])."')";
 						}
 					} elseif ($extrafields->attributes[$elementtype]['type'][$key] == 'boolean') {
-						if ($arrayquery['options_'.$key] != '') {
+						if (($arrayquery['options_'.$key] ?? '') != '') {
 							$sqlwhere[] = " (te.".$key." = ".((int) $arrayquery["options_".$key]).")";
 						}
 					} elseif ($extrafields->attributes[$elementtype]['type'][$key] == 'link') {
-						if ($arrayquery['options_'.$key] > 0) {
+						if (($arrayquery['options_'.$key] ?? 0) > 0) {
 							$sqlwhere[] = " (te.".$key." = ".((int) $arrayquery["options_".$key]).")";
 						}
 					} elseif ($extrafields->attributes[$elementtype]['type'][$key] == 'chkbxlst'
-						&& is_array($arrayquery['options_'.$key])) {
+						&& is_array($arrayquery['options_'.$key] ?? null)) {
 						if (count($arrayquery['options_'.$key])) {
 							$i2 = 0;
 							$field = "te.".$key;
@@ -666,7 +666,7 @@ class AdvanceTargetingMailing extends CommonObject
 							}
 						}
 					} else {
-						if (is_array($arrayquery['options_'.$key])) {
+						if (is_array($arrayquery['options_'.$key] ?? null)) {
 							$sqlwhere[] = " (te.".$key." IN (".$this->db->sanitize("'".implode("','", $arrayquery["options_".$key])."'", 1)."))";
 						} elseif (!empty($arrayquery['options_'.$key])) {
 							$sqlwhere[] = " (te.".$key." LIKE '".$this->db->escape($arrayquery["options_".$key])."')";
@@ -804,7 +804,7 @@ class AdvanceTargetingMailing extends CommonObject
 							$sqlwhere[] = " (te.".$key." >= '".$this->db->idate($arrayquery["options_".$key."_st_dt_cnct"])."' AND te.".$key." <= '".$this->db->idate($arrayquery["options_".$key."_end_dt_cnct"])."')";
 						}
 					} elseif ($extrafields->attributes[$elementtype]['type'][$key] == 'boolean') {
-						if ($arrayquery['options_'.$key.'_cnct'] != '') {
+						if (($arrayquery['options_'.$key.'_cnct'] ?? '') != '') {
 							if ($arrayquery['options_'.$key.'_cnct'] == 0) {
 								$sqlwhere[] = " (te.".$key." = ".((int) $arrayquery["options_".$key."_cnct"])." OR ((te.".$key." IS NULL) AND (te.fk_object IS NOT NULL)))";
 							} else {
@@ -812,11 +812,11 @@ class AdvanceTargetingMailing extends CommonObject
 							}
 						}
 					} elseif ($extrafields->attributes[$elementtype]['type'][$key] == 'link') {
-						if ($arrayquery['options_'.$key."_cnct"] > 0) {
+						if (($arrayquery['options_'.$key."_cnct"] ?? 0) > 0) {
 							$sqlwhere[]= " (te.".$key." = ".((int) $arrayquery["options_".$key."_cnct"]).")";
 						}
 					} elseif ($extrafields->attributes[$elementtype]['type'][$key] == 'chkbxlst'
-						&& is_array($arrayquery['options_'.$key.'_cnct'])) {
+						&& is_array($arrayquery['options_'.$key.'_cnct'] ?? null)) {
 						if (count($arrayquery['options_'.$key.'_cnct'])) {
 							$i2 = 0;
 							$field = "te.".$key;
@@ -837,7 +837,7 @@ class AdvanceTargetingMailing extends CommonObject
 							}
 						}
 					} else {
-						if (is_array($arrayquery['options_'.$key.'_cnct'])) {
+						if (is_array($arrayquery['options_'.$key.'_cnct'] ?? null)) {
 							$sqlwhere[] = " (te.".$key." IN (".$this->db->sanitize("'".implode("','", $arrayquery["options_".$key."_cnct"])."'", 1)."))";
 						} elseif (!empty($arrayquery['options_'.$key.'_cnct'])) {
 							$sqlwhere[] = " (te.".$key." LIKE '".$this->db->escape($arrayquery["options_".$key."_cnct"])."')";
@@ -940,15 +940,15 @@ class AdvanceTargetingMailing extends CommonObject
 									$sqlwhere[] = " (tse.".$key." >= '".$this->db->idate($arrayquery["options_".$key."_st_dt"])."' AND tse.".$key." <= '".$this->db->idate($arrayquery["options_".$key."_end_dt"])."')";
 								}
 							} elseif ($extrafields->attributes[$elementtype]['type'][$key] == 'boolean') {
-								if ($arrayquery['options_'.$key] != '') {
+								if (($arrayquery['options_'.$key] ?? '') != '') {
 									$sqlwhere[] = " (tse.".$key." = ".((int) $arrayquery["options_".$key]).")";
 								}
 							} elseif ($extrafields->attributes[$elementtype]['type'][$key] == 'link') {
-								if ($arrayquery['options_'.$key] > 0) {
+								if (($arrayquery['options_'.$key] ?? 0) > 0) {
 									$sqlwhere[]= " (te.".$key." = ".((int) $arrayquery["options_".$key]).")";
 								}
 							} elseif ($extrafields->attributes[$elementtype]['type'][$key] == 'chkbxlst'
-								&& is_array($arrayquery['options_'.$key])) {
+								&& is_array($arrayquery['options_'.$key] ?? null)) {
 								if (count($arrayquery['options_'.$key])) {
 									$i2 = 0;
 									$field = "tse.".$key;
@@ -969,7 +969,7 @@ class AdvanceTargetingMailing extends CommonObject
 									}
 								}
 							} else {
-								if (is_array($arrayquery['options_'.$key])) {
+								if (is_array($arrayquery['options_'.$key] ?? null)) {
 									$sqlwhere[] = " (tse.".$key." IN (".$this->db->sanitize("'".implode("','", $arrayquery["options_".$key])."'", 1)."))";
 								} elseif (!empty($arrayquery['options_'.$key])) {
 									$sqlwhere[] = " (tse.".$key." LIKE '".$this->db->escape($arrayquery["options_".$key])."')";
