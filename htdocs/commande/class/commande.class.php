@@ -2161,7 +2161,7 @@ class Commande extends CommonOrder
 				}
 				return 1;
 			} else {
-				$this->error = 'Order with id '.$id.' not found sql='.$sql;
+				$this->error = 'Order with id '.$id.' not found';
 				return 0;
 			}
 		} else {

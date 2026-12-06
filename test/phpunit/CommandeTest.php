@@ -428,4 +428,24 @@ class CommandeTest extends CommonClassTest
 		print __METHOD__." result=".json_encode($result)."\n";
 		$this->assertEquals(array('update 0.5' => 0.5, 'update 1' => 1, 'update 2.2' => 2.2, 'update 0.25' => 0.3), $result, 'Quantities with a packaging of 0.1');
 	}
+
+	/**
+	 * testCommandeFetchNotFoundDoesNotLeakSql
+	 *
+	 * The error of a failed fetch can be shown to anonymous users (public payment page), so it must not contain the SQL.
+	 *
+	 * @return void
+	 */
+	public function testCommandeFetchNotFoundDoesNotLeakSql()
+	{
+		global $db;
+		$db = $this->savdb;
+
+		$localobject = new Commande($db);
+		$result = $localobject->fetch(0, 'NOEXISTE');
+
+		$this->assertEquals(0, $result);
+		$this->assertStringNotContainsString('sql=', $localobject->error);
+		$this->assertStringNotContainsString('SELECT', $localobject->error);
+	}
 }
