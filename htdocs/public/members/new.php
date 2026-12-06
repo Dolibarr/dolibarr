@@ -559,7 +559,7 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 						$to,
 						$email_from,
 						$adh->makeSubstitution(getDolGlobalString('ADHERENT_AUTOREGISTER_NOTIF_MAIL')),
-						array(),
+						array(),$email_from = !empty($arraydefaultmessage) && !empty($arraydefaultmessage->email_from) ? $arraydefaultmessage->email_from : getDolGlobalString('ADHERENT_MAIL_FROM', getDolGlobalString('MAIN_MAIL_EMAIL_FROM', $conf->email_from));
 						array(),
 						array(),
 						"",
