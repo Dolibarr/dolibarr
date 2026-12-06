@@ -271,40 +271,40 @@ $arraypricelevel = array();
 $arrayfields = array(
 	'p.rowid' => array('type' => 'integer', 'label' => 'TechnicalID', 'enabled' => '1', 'visible' => -2, 'noteditable' => 1, 'notnull' => 1, 'index' => 1, 'position' => 1, 'comment' => 'Id', 'css' => 'left'),
 	'p.ref' => array('label' => 'ProductRef', 'checked' => '1', 'position' => 5),
-	'p.label' => array('label' => "Label", 'checked' => '1', 'position' => 6),
+	'p.label' => array('label' => "Label", 'checked' => '1', 'position' => 10),
 	'p.ref_ext' => array('label' => 'RefExt', 'checked' => '-1', 'position' => 7, 'visible' => -1, 'enabled' => getDolGlobalInt('MAIN_LIST_SHOW_REF_EXT')),
 	//'pfp.ref_fourn'=>array('label'=>$langs->trans("RefSupplier"), 'checked'=>1, 'enabled'=>(isModEnabled('barcode'))),
-	'thumbnail' => array('label' => 'Photo', 'checked' => '0', 'position' => 10),
-	'p.description' => array('label' => 'Description', 'checked' => '0', 'position' => 10),
+	'thumbnail' => array('label' => 'Photo', 'checked' => '0', 'position' => 9),
+	'p.description' => array('label' => 'Description', 'checked' => '0', 'position' => 12),
 	'p.fk_product_type' => array('label' => "Type", 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && isModEnabled("service")), 'position' => 11),
-	'p.barcode' => array('label' => "Gencod", 'checked' => '1', 'enabled' => (string) (int) (isModEnabled('barcode')), 'position' => 12),
-	'p.duration' => array('label' => "Duration", 'checked' => ($contextpage != 'productlist'), 'enabled' => (string) (int) (isModEnabled("service") && (string) $type == '1'), 'position' => 13),
-	'pac.fk_product_parent' => array('label' => "ParentProductOfVariant", 'checked' => '-1', 'enabled' => (string) (int) (isModEnabled('variants')), 'position' => 14),
-	'p.finished' => array('label' => "Nature", 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && $type != '1'), 'position' => 19),
-	'p.weight' => array('label' => 'Weight', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && $type != '1'), 'position' => 20),
-	'p.weight_units' => array('label' => 'WeightUnits', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && $type != '1'), 'position' => 21),
-	'p.length' => array('label' => 'Length', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && !getDolGlobalString('PRODUCT_DISABLE_SIZE') && $type != '1'), 'position' => 22),
-	'p.length_units' => array('label' => 'LengthUnits', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && !getDolGlobalString('PRODUCT_DISABLE_SIZE') && $type != '1'), 'position' => 23),
-	'p.width' => array('label' => 'Width', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && !getDolGlobalString('PRODUCT_DISABLE_SIZE') && $type != '1'), 'position' => 24),
-	'p.width_units' => array('label' => 'WidthUnits', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && !getDolGlobalString('PRODUCT_DISABLE_SIZE') && $type != '1'), 'position' => 25),
-	'p.height' => array('label' => 'Height', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && !getDolGlobalString('PRODUCT_DISABLE_SIZE') && $type != '1'), 'position' => 26),
-	'p.height_units' => array('label' => 'HeightUnits', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && !getDolGlobalString('PRODUCT_DISABLE_SIZE') && $type != '1'), 'position' => 27),
-	'p.surface' => array('label' => 'Surface', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && !getDolGlobalString('PRODUCT_DISABLE_SURFACE') && $type != '1'), 'position' => 28),
-	'p.surface_units' => array('label' => 'SurfaceUnits', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && !getDolGlobalString('PRODUCT_DISABLE_SURFACE') && $type != '1'), 'position' => 29),
-	'p.volume' => array('label' => 'Volume', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && !getDolGlobalString('PRODUCT_DISABLE_VOLUME') && $type != '1'), 'position' => 30),
-	'p.volume_units' => array('label' => 'VolumeUnits', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && !getDolGlobalString('PRODUCT_DISABLE_VOLUME') && $type != '1'), 'position' => 31),
-	'cu.label' => array('label' => "DefaultUnitToShow", 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && getDolGlobalString('PRODUCT_USE_UNITS')), 'position' => 32),
-	'p.fk_default_workstation' => array('label' => 'DefaultWorkstation', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled('workstation') && $type == 1), 'position' => 33),
+	'p.barcode' => array('label' => "Gencod", 'checked' => '1', 'enabled' => (string) (int) (isModEnabled('barcode')), 'position' => 13),
+	'p.duration' => array('label' => "Duration", 'checked' => ($contextpage != 'productlist'), 'enabled' => (string) (int) (isModEnabled("service") && (string) $type == '1'), 'position' => 14),
+	'pac.fk_product_parent' => array('label' => "ParentProductOfVariant", 'checked' => '-1', 'enabled' => (string) (int) (isModEnabled('variants')), 'position' => 15),
+	'p.finished' => array('label' => "Nature", 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && $type != '1'), 'position' => 16),
+	'p.weight' => array('label' => 'Weight', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && $type != '1'), 'position' => 17),
+	'p.weight_units' => array('label' => 'WeightUnits', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && $type != '1'), 'position' => 18),
+	'p.length' => array('label' => 'Length', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && !getDolGlobalString('PRODUCT_DISABLE_SIZE') && $type != '1'), 'position' => 19),
+	'p.length_units' => array('label' => 'LengthUnits', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && !getDolGlobalString('PRODUCT_DISABLE_SIZE') && $type != '1'), 'position' => 20),
+	'p.width' => array('label' => 'Width', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && !getDolGlobalString('PRODUCT_DISABLE_SIZE') && $type != '1'), 'position' => 21),
+	'p.width_units' => array('label' => 'WidthUnits', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && !getDolGlobalString('PRODUCT_DISABLE_SIZE') && $type != '1'), 'position' => 22),
+	'p.height' => array('label' => 'Height', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && !getDolGlobalString('PRODUCT_DISABLE_SIZE') && $type != '1'), 'position' => 23),
+	'p.height_units' => array('label' => 'HeightUnits', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && !getDolGlobalString('PRODUCT_DISABLE_SIZE') && $type != '1'), 'position' => 24),
+	'p.surface' => array('label' => 'Surface', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && !getDolGlobalString('PRODUCT_DISABLE_SURFACE') && $type != '1'), 'position' => 25),
+	'p.surface_units' => array('label' => 'SurfaceUnits', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && !getDolGlobalString('PRODUCT_DISABLE_SURFACE') && $type != '1'), 'position' => 26),
+	'p.volume' => array('label' => 'Volume', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && !getDolGlobalString('PRODUCT_DISABLE_VOLUME') && $type != '1'), 'position' => 27),
+	'p.volume_units' => array('label' => 'VolumeUnits', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && !getDolGlobalString('PRODUCT_DISABLE_VOLUME') && $type != '1'), 'position' => 28),
+	'cu.label' => array('label' => "DefaultUnitToShow", 'checked' => '0', 'enabled' => (string) (int) (isModEnabled("product") && getDolGlobalString('PRODUCT_USE_UNITS')), 'position' => 29),
+	'p.fk_default_workstation' => array('label' => 'DefaultWorkstation', 'checked' => '0', 'enabled' => (string) (int) (isModEnabled('workstation') && $type == 1), 'position' => 30),
 	'p.sellprice' => array('label' => "SellingPrice", 'checked' => '1', 'enabled' => (string) (int) (!getDolGlobalString('PRODUIT_MULTIPRICES') && !getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES')), 'position' => 40),
-	'p.tva_tx' => array('label' => "VATRate", 'checked' => '0', 'enabled' => (string) (int) (!getDolGlobalString('PRODUIT_MULTIPRICES') && !getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES')), 'position' => 41),
+	'p.tva_tx' => array('label' => "VATRate", 'checked' => '0', 'enabled' => (string) (int) (!getDolGlobalString('PRODUIT_MULTIPRICES') && !getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES')), 'position' => 44),
 	'p.minbuyprice' => array('label' => "BuyingPriceMinShort", 'checked' => '1', 'enabled' => (string) (int) ($user->hasRight('fournisseur', 'lire')), 'position' => 42),
 	'p.numbuyprice' => array('label' => "BuyingPriceNumShort", 'checked' => '0', 'enabled' => (string) (int) ($user->hasRight('fournisseur', 'lire')), 'position' => 43),
-	'p.pmp' => array('label' => "PMPValueShort", 'checked' => '0', 'enabled' => (string) (int) ($user->hasRight('fournisseur', 'lire')), 'position' => 44),
-	'p.cost_price' => array('label' => "CostPrice", 'checked' => '0', 'enabled' => (string) (int) ($user->hasRight('fournisseur', 'lire')), 'position' => 45),
+	'p.pmp' => array('label' => "PMPValueShort", 'checked' => '0', 'enabled' => (string) (int) ($user->hasRight('fournisseur', 'lire')), 'position' => 45),
+	'p.cost_price' => array('label' => "CostPrice", 'checked' => '0', 'enabled' => (string) (int) ($user->hasRight('fournisseur', 'lire')), 'position' => 46),
 	'p.seuil_stock_alerte' => array('label' => "StockLimit", 'checked' => '0', 'enabled' => (string) (int) (isModEnabled('stock') && $user->hasRight('stock', 'lire') && ($contextpage != 'servicelist' || getDolGlobalString('STOCK_SUPPORTS_SERVICES'))), 'position' => 50),
-	'p.desiredstock' => array('label' => "DesiredStock", 'checked' => '1', 'enabled' => (string) (int) (isModEnabled('stock') && $user->hasRight('stock', 'lire') && ($contextpage != 'servicelist' || getDolGlobalString('STOCK_SUPPORTS_SERVICES'))), 'position' => 51),
-	'p.stock' => array('label' => "PhysicalStock", 'checked' => '1', 'enabled' => (string) (int) (isModEnabled('stock') && $user->hasRight('stock', 'lire') && ($contextpage != 'servicelist' || getDolGlobalString('STOCK_SUPPORTS_SERVICES'))), 'position' => 52),
-	'stock_virtual' => array('label' => "VirtualStock", 'checked' => '1', 'enabled' => (string) (int) (isModEnabled('stock') && $user->hasRight('stock', 'lire') && ($contextpage != 'servicelist' || getDolGlobalString('STOCK_SUPPORTS_SERVICES')) && $virtualdiffersfromphysical), 'position' => 53),
+	'p.desiredstock' => array('label' => "DesiredStock", 'checked' => '1', 'enabled' => (string) (int) (isModEnabled('stock') && $user->hasRight('stock', 'lire') && ($contextpage != 'servicelist' || getDolGlobalString('STOCK_SUPPORTS_SERVICES'))), 'position' => 52),
+	'p.stock' => array('label' => "PhysicalStock", 'checked' => '1', 'enabled' => (string) (int) (isModEnabled('stock') && $user->hasRight('stock', 'lire') && ($contextpage != 'servicelist' || getDolGlobalString('STOCK_SUPPORTS_SERVICES'))), 'position' => 53),
+	'stock_virtual' => array('label' => "VirtualStock", 'checked' => '1', 'enabled' => (string) (int) (isModEnabled('stock') && $user->hasRight('stock', 'lire') && ($contextpage != 'servicelist' || getDolGlobalString('STOCK_SUPPORTS_SERVICES')) && $virtualdiffersfromphysical), 'position' => 54),
 	'p.tobatch' => array('label' => "ManageLotSerial", 'checked' => '0', 'enabled' => (string) (int) (isModEnabled('productbatch')), 'position' => 60),
 	'p.fk_country' => array('label' => "Country", 'checked' => '0', 'position' => 100),
 	'p.fk_state' => array('label' => "State", 'checked' => '0', 'position' => 101),
@@ -315,23 +315,23 @@ $arrayfields = array(
 	$alias_product_perentity . '.accountancy_code_buy_intra' => array('label' => "ProductAccountancyBuyIntraCode", 'checked' => '0', 'enabled' => (string) (int) ($isInEEC && !getDolGlobalString('PRODUCT_DISABLE_ACCOUNTING')), 'position' => 404),
 	$alias_product_perentity . '.accountancy_code_buy_export' => array('label' => "ProductAccountancyBuyExportCode", 'checked' => '0', 'enabled' => (string) (int) !getDolGlobalString('PRODUCT_DISABLE_ACCOUNTING'), 'position' => 405),
 	'p.datec' => array('label' => "DateCreation", 'checked' => '0', 'position' => 500),
-	'p.tms' => array('label' => "DateModificationShort", 'checked' => '0', 'position' => 500),
-	'p.note_public' => array('label' => 'NotePublic', 'checked' => '0', 'position' => 520, 'enabled' => (string) (int) (!getDolGlobalString('MAIN_LIST_HIDE_PUBLIC_NOTES'))),
-	'p.note_private' => array('label' => 'NotePrivate', 'checked' => '0', 'position' => 521, 'enabled' => (string) (int) (!getDolGlobalString('MAIN_LIST_HIDE_PRIVATE_NOTES'))),
+	'p.tms' => array('label' => "DateModificationShort", 'checked' => '0', 'position' => 505),
+	'p.note_public' => array('label' => 'NotePublic', 'checked' => '0', 'position' => 31, 'enabled' => (string) (int) (!getDolGlobalString('MAIN_LIST_HIDE_PUBLIC_NOTES'))),
+	'p.note_private' => array('label' => 'NotePrivate', 'checked' => '0', 'position' => 32, 'enabled' => (string) (int) (!getDolGlobalString('MAIN_LIST_HIDE_PRIVATE_NOTES'))),
 	'p.tosell' => array('label' => $langs->transnoentitiesnoconv("Status").' ('.$langs->transnoentitiesnoconv("Sell").')', 'checked' => '1', 'position' => 1000),
-	'p.tobuy' => array('label' => $langs->transnoentitiesnoconv("Status").' ('.$langs->transnoentitiesnoconv("Buy").')', 'checked' => '1', 'position' => 1000),
-	'p.import_key'    => array('type' => 'varchar(14)', 'label' => 'ImportId', 'enabled' => '1', 'visible' => -2, 'notnull' => -1, 'index' => 0, 'checked' => '-1', 'position' => 1100),
+	'p.tobuy' => array('label' => $langs->transnoentitiesnoconv("Status").' ('.$langs->transnoentitiesnoconv("Buy").')', 'checked' => '1', 'position' => 1001),
+	'p.import_key'    => array('type' => 'varchar(14)', 'label' => 'ImportId', 'enabled' => '1', 'visible' => -2, 'notnull' => -1, 'index' => 0, 'checked' => '-1', 'position' => 510),
 );
 
 if (! empty($conf->stock->enabled)) {
 	// service
 	if ($type == 1) {
 		if (getDolGlobalString('STOCK_SUPPORTS_SERVICES')) {
-			$arrayfields['p.stockable_product'] = array('label' => $langs->trans('StockableProduct'), 'checked' => '0', 'position' => 1001);
+			$arrayfields['p.stockable_product'] = array('label' => $langs->trans('StockableProduct'), 'checked' => '0', 'position' => 51);
 		}
 	} else {
 		//product
-		$arrayfields['p.stockable_product'] = array('label' => $langs->trans('StockableProduct'), 'checked' => '0', 'position' => 1001);
+		$arrayfields['p.stockable_product'] = array('label' => $langs->trans('StockableProduct'), 'checked' => '0', 'position' => 51);
 	}
 }
 if (!getDolGlobalString('PRODUCT_DISABLE_CUSTOMS_INFO') && empty($type)) {
@@ -367,11 +367,15 @@ if (getDolGlobalString('PRODUIT_MULTIPRICES')) {
 	}
 }
 
+$extrafieldspositionoffset = 450;	// To keep extrafields after the hardcoded fields by default
 // Extra fields
 include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_array_fields.tpl.php';
 // Add hook to complete $arrayfield
 $parameters = array('arrayfields' => &$arrayfields);
 $reshook = $hookmanager->executeHooks('completeArrayFields', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
+
+// Change position of fields in arrayfield and object
+include DOL_DOCUMENT_ROOT.'/core/tpl/arrayfield_object_position_fields.tpl.php';
 
 $object->fields = dol_sort_array($object->fields, 'position');
 $arrayfields = dol_sort_array($arrayfields, 'position');
@@ -549,7 +553,7 @@ if ($search_type != '' && $search_type != '-1') {
 }
 
 $varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
-$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column);  // This also change content of $arrayfields with user setup
+$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column, 1);  // This also change content of $arrayfields with user setup
 
 // Build and execute select
 // --------------------------------------------------------------------
@@ -1219,319 +1223,332 @@ if ($conf->main_checkbox_left_column) {
 	print $searchpicto;
 	print '</td>';
 }
-if (!empty($arrayfields['p.rowid']['checked'])) {
-	print '<td class="liste_titre center">';
-	print '<input class="searchstring width50" type="text" name="search_id" value="'.dolPrintLabelForAttribute($search_id).'">';
-	print '</td>';
-}
-if (!empty($arrayfields['p.ref']['checked'])) {
-	print '<td class="liste_titre left" data-key="ref">';
-	print '<input class="flat width75" type="text" name="search_ref" value="'.dol_escape_htmltag($search_ref).'">';
-	print '</td>';
-}
-if (!empty($arrayfields['p.ref_ext']['checked'])) {
-	print '<td class="liste_titre left">';
-	print '<input class="flat width75" type="text" name="search_ref_ext" value="'.dol_escape_htmltag($search_ref_ext).'">';
-	print '</td>';
-}
-if (!empty($arrayfields['pfp.ref_fourn']['checked'])) {
-	print '<td class="liste_titre left">';
-	print '<input class="flat width75" type="text" name="search_ref_supplier" value="'.dol_escape_htmltag($search_ref_supplier).'">';
-	print '</td>';
-}
-// Thumbnail
-if (!empty($arrayfields['thumbnail']['checked'])) {
-	print '<td class="liste_titre center">';
-	print '</td>';
-}
-if (!empty($arrayfields['p.label']['checked'])) {
-	print '<td class="liste_titre left">';
-	print '<input class="flat width100" type="text" name="search_label" value="'.dol_escape_htmltag($search_label).'">';
-	print '</td>';
-}
-// Type
-if (!empty($arrayfields['p.fk_product_type']['checked'])) {
-	print '<td class="liste_titre center">';
-	$array = array('-1' => '&nbsp;', '0' => $langs->trans('Product'), '1' => $langs->trans('Service'));
-	print $form->selectarray('search_type', $array, $search_type);
-	print '</td>';
-}
-// Description
-if (!empty($arrayfields['p.description']['checked'])) {
-	print '<td class="liste_titre left">';
-	print '</td>';
-}
-// Barcode
-if (!empty($arrayfields['p.barcode']['checked'])) {
-	print '<td class="liste_titre">';
-	print '<input class="flat" type="text" name="search_barcode" size="6" value="'.dol_escape_htmltag($search_barcode).'">';
-	print '</td>';
-}
-// Duration
-if (!empty($arrayfields['p.duration']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
-// Parent
-if (!empty($arrayfields['pac.fk_product_parent']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
-// Finished
-if (!empty($arrayfields['p.finished']['checked'])) {
-	print '<td class="liste_titre">';
-	print $formproduct->selectProductNature('search_finished', $search_finished);
-	print '</td>';
-}
-// Weight
-if (!empty($arrayfields['p.weight']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
-// Weight units
-if (!empty($arrayfields['p.weight_units']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
-// Length
-if (!empty($arrayfields['p.length']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
-// Length units
-if (!empty($arrayfields['p.length_units']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
-// Width
-if (!empty($arrayfields['p.width']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
-// Width units
-if (!empty($arrayfields['p.width_units']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
-// Height
-if (!empty($arrayfields['p.height']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
-// Height units
-if (!empty($arrayfields['p.height_units']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
-// Surface
-if (!empty($arrayfields['p.surface']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
-// Surface units
-if (!empty($arrayfields['p.surface_units']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
-// Volume
-if (!empty($arrayfields['p.volume']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
-// Volume units
-if (!empty($arrayfields['p.volume_units']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
+// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $key => $val) {
+	if (empty($val['checked'])) {
+		continue;
+	}
+	// Extra fields
+	$regkey = array();
+	if (preg_match('/^ef\.(.+)$/', $key, $regkey)) {
+		$extrafieldsonlykey = $regkey[1];
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
+		$extrafieldsonlykey = '';
+		continue;
+	}
+	// Multiprices
+	$regkey = array();
+	if (preg_match('/^p\.sellprice(\d+)$/', $key, $regkey)) {
+		print '<td class="liste_titre right">';
+		print '</td>';
+		continue;
+	}
+	switch ($key) {
+		case 'p.rowid':
+			print '<td class="liste_titre center">';
+			print '<input class="searchstring width50" type="text" name="search_id" value="'.dolPrintLabelForAttribute($search_id).'">';
+			print '</td>';
+		break;
+		case 'p.ref':
+			print '<td class="liste_titre left" data-key="ref">';
+			print '<input class="flat width75" type="text" name="search_ref" value="'.dol_escape_htmltag($search_ref).'">';
+			print '</td>';
+		break;
+		case 'p.ref_ext':
+			print '<td class="liste_titre left">';
+			print '<input class="flat width75" type="text" name="search_ref_ext" value="'.dol_escape_htmltag($search_ref_ext).'">';
+			print '</td>';
+		break;
+		case 'pfp.ref_fourn':
+			print '<td class="liste_titre left">';
+			print '<input class="flat width75" type="text" name="search_ref_supplier" value="'.dol_escape_htmltag($search_ref_supplier).'">';
+			print '</td>';
+		break;
+		// Thumbnail
+		case 'thumbnail':
+			print '<td class="liste_titre center">';
+			print '</td>';
+		break;
+		case 'p.label':
+			print '<td class="liste_titre left">';
+			print '<input class="flat width100" type="text" name="search_label" value="'.dol_escape_htmltag($search_label).'">';
+			print '</td>';
+		break;
+		// Type
+		case 'p.fk_product_type':
+			print '<td class="liste_titre center">';
+			$array = array('-1' => '&nbsp;', '0' => $langs->trans('Product'), '1' => $langs->trans('Service'));
+			print $form->selectarray('search_type', $array, $search_type);
+			print '</td>';
+		break;
+		// Description
+		case 'p.description':
+			print '<td class="liste_titre left">';
+			print '</td>';
+		break;
+		// Barcode
+		case 'p.barcode':
+			print '<td class="liste_titre">';
+			print '<input class="flat" type="text" name="search_barcode" size="6" value="'.dol_escape_htmltag($search_barcode).'">';
+			print '</td>';
+		break;
+		// Duration
+		case 'p.duration':
+			print '<td class="liste_titre">';
+			print '</td>';
+		break;
+		// Parent
+		case 'pac.fk_product_parent':
+			print '<td class="liste_titre">';
+			print '</td>';
+		break;
+		// Finished
+		case 'p.finished':
+			print '<td class="liste_titre">';
+			print $formproduct->selectProductNature('search_finished', $search_finished);
+			print '</td>';
+		break;
+		// Weight
+		case 'p.weight':
+			print '<td class="liste_titre">';
+			print '</td>';
+		break;
+		// Weight units
+		case 'p.weight_units':
+			print '<td class="liste_titre">';
+			print '</td>';
+		break;
+		// Length
+		case 'p.length':
+			print '<td class="liste_titre">';
+			print '</td>';
+		break;
+		// Length units
+		case 'p.length_units':
+			print '<td class="liste_titre">';
+			print '</td>';
+		break;
+		// Width
+		case 'p.width':
+			print '<td class="liste_titre">';
+			print '</td>';
+		break;
+		// Width units
+		case 'p.width_units':
+			print '<td class="liste_titre">';
+			print '</td>';
+		break;
+		// Height
+		case 'p.height':
+			print '<td class="liste_titre">';
+			print '</td>';
+		break;
+		// Height units
+		case 'p.height_units':
+			print '<td class="liste_titre">';
+			print '</td>';
+		break;
+		// Surface
+		case 'p.surface':
+			print '<td class="liste_titre">';
+			print '</td>';
+		break;
+		// Surface units
+		case 'p.surface_units':
+			print '<td class="liste_titre">';
+			print '</td>';
+		break;
+		// Volume
+		case 'p.volume':
+			print '<td class="liste_titre">';
+			print '</td>';
+		break;
+		// Volume units
+		case 'p.volume_units':
+			print '<td class="liste_titre">';
+			print '</td>';
+		break;
 
-// Unit
-if (!empty($arrayfields['cu.label']['checked'])) {
-	print '<td class="liste_titre">';
-	print $form->selectUnits($search_units, 'search_units', 1);
-	print '</td>';
-}
+		// Unit
+		case 'cu.label':
+			print '<td class="liste_titre">';
+			print $form->selectUnits($search_units, 'search_units', 1);
+			print '</td>';
+		break;
 
-// Default workstation
-if (!empty($arrayfields['p.fk_default_workstation']['checked'])) {
-	print '<td class="liste_titre">';
-	print '<input class="flat width75" type="text" name="search_default_workstation" value="'.dol_escape_htmltag($search_default_workstation).'">';
-	print '</td>';
-}
-// Note public
-if (!empty($arrayfields['p.note_public']['checked'])) {
-	print '<td class="liste_titre">';
-	print '<input class="flat width75" type="text" name="search_note_public" value="'.dolPrintHTMLForAttribute($search_note_public).'">';
-	print '</td>';
-}
-// Note private
-if (!empty($arrayfields['p.note_private']['checked'])) {
-	print '<td class="liste_titre">';
-	print '<input class="flat width75" type="text" name="search_note_private" value="'.dolPrintHTMLForAttribute($search_note_private).'">';
-	print '</td>';
-}
+		// Default workstation
+		case 'p.fk_default_workstation':
+			print '<td class="liste_titre">';
+			print '<input class="flat width75" type="text" name="search_default_workstation" value="'.dol_escape_htmltag($search_default_workstation).'">';
+			print '</td>';
+		break;
+		// Note public
+		case 'p.note_public':
+			print '<td class="liste_titre">';
+			print '<input class="flat width75" type="text" name="search_note_public" value="'.dolPrintHTMLForAttribute($search_note_public).'">';
+			print '</td>';
+		break;
+		// Note private
+		case 'p.note_private':
+			print '<td class="liste_titre">';
+			print '<input class="flat width75" type="text" name="search_note_private" value="'.dolPrintHTMLForAttribute($search_note_private).'">';
+			print '</td>';
+		break;
 
-// Sell price
-if (!empty($arrayfields['p.sellprice']['checked'])) {
-	print '<td class="liste_titre right">';
-	print '</td>';
-}
-
-// Multiprice
-if (getDolGlobalString('PRODUIT_MULTIPRICES')) {
-	foreach ($arraypricelevel as $key => $value) {
-		if (!empty($arrayfields['p.sellprice'.$key]['checked'])) {
+		// Sell price
+		case 'p.sellprice':
 			print '<td class="liste_titre right">';
 			print '</td>';
-		}
+		break;
+
+
+		// Minimum buying Price
+		case 'p.minbuyprice':
+			print '<td class="liste_titre">';
+			print '&nbsp;';
+			print '</td>';
+		break;
+		// Number buying Price
+		case 'p.numbuyprice':
+			print '<td class="liste_titre">';
+			print '&nbsp;';
+			print '</td>';
+		break;
+		// VAT or Sell Tax Rate
+		case 'p.tva_tx':
+			print '<td class="liste_titre right">';
+			print '<input class="right flat maxwidth50" placeholder="%" type="text" name="search_vatrate" size="1" value="'.dol_escape_htmltag($search_vatrate).'">';
+			print '</td>';
+		break;
+		// WAP
+		case 'p.pmp':
+			print '<td class="liste_titre">';
+			print '&nbsp;';
+			print '</td>';
+		break;
+		// cost_price
+		case 'p.cost_price':
+			print '<td class="liste_titre">';
+			print '&nbsp;';
+			print '</td>';
+		break;
+		// Limit for alert
+		case 'p.seuil_stock_alerte':
+			print '<td class="liste_titre">';
+			print '&nbsp;';
+			print '</td>';
+		break;
+		// Managed_in_stock
+		case 'p.stockable_product':
+			$array = array('-1' => '&nbsp;', '0' => $langs->trans('No'), '1' => $langs->trans('Yes'));
+			print '<td class="liste_titre center">'.Form::selectarray('search_stockable_product', $array, $search_stockable_product).'</td>';
+			break;
+		// Desired stock
+		case 'p.desiredstock':
+			print '<td class="liste_titre">';
+			print '&nbsp;';
+			print '</td>';
+		break;
+		// Stock
+		case 'p.stock':
+			print '<td class="liste_titre">&nbsp;</td>';
+		break;
+		// Stock
+		case 'stock_virtual':
+			print '<td class="liste_titre">&nbsp;</td>';
+		break;
+		// To batch
+		case 'p.tobatch':
+			print '<td class="liste_titre center">';
+			$statutarray = array(
+				'-1' => '',
+				'0' => $langs->trans("ProductStatusNotOnBatchShort"),
+				'1' => $langs->trans("ProductStatusOnBatchShort"),
+				'2' => $langs->trans("ProductStatusOnSerialShort")
+			);
+			print $form->selectarray('search_tobatch', $statutarray, $search_tobatch);
+			print '</td>';
+		break;
+		// Customs code
+		case 'p.customcode':
+			print '<td class="liste_titre"><input class="flat maxwidth75" type="text" name="search_customscode" value="'.dol_escape_htmltag($search_customscode).'"></td>';
+		break;
+		// Country
+		case 'p.fk_country':
+			print '<td class="liste_titre center">';
+			print $form->select_country($search_country, 'search_country', '', 0, 'maxwidth125');
+			print '</td>';
+		break;
+		// State
+		case 'p.fk_state':
+			print '<td class="liste_titre center">';
+			print $formcompany->select_state((int) $search_state, $search_country, 'state_id', 'maxwidth200onsmartphone  minwidth300', 1);
+			print '</td>';
+		break;
+		// Accountancy code sell
+		case $alias_product_perentity . '.accountancy_code_sell':
+			print '<td class="liste_titre"><input class="flat maxwidth75" type="text" name="search_accountancy_code_sell" value="'.dol_escape_htmltag($search_accountancy_code_sell).'"></td>';
+		break;
+		case $alias_product_perentity . '.accountancy_code_sell_intra':
+			print '<td class="liste_titre"><input class="flat maxwidth75" type="text" name="search_accountancy_code_sell_intra" value="'.dol_escape_htmltag($search_accountancy_code_sell_intra).'"></td>';
+		break;
+		case $alias_product_perentity . '.accountancy_code_sell_export':
+			print '<td class="liste_titre"><input class="flat maxwidth75" type="text" name="search_accountancy_code_sell_export" value="'.dol_escape_htmltag($search_accountancy_code_sell_export).'"></td>';
+		break;
+		// Accountancy code buy
+		case $alias_product_perentity . '.accountancy_code_buy':
+			print '<td class="liste_titre"><input class="flat maxwidth75" type="text" name="search_accountancy_code_buy" value="'.dol_escape_htmltag($search_accountancy_code_buy).'"></td>';
+		break;
+		case $alias_product_perentity . '.accountancy_code_buy_intra':
+			print '<td class="liste_titre"><input class="flat maxwidth75" type="text" name="search_accountancy_code_buy_intra" value="'.dol_escape_htmltag($search_accountancy_code_buy_intra).'"></td>';
+		break;
+		case $alias_product_perentity . '.accountancy_code_buy_export':
+			print '<td class="liste_titre"><input class="flat maxwidth75" type="text" name="search_accountancy_code_buy_export" value="'.dol_escape_htmltag($search_accountancy_code_buy_export).'"></td>';
+		break;
+		// Date creation
+		case 'p.datec':
+			print '<td class="liste_titre center nowraponall">';
+			print '<div class="nowrapfordate">';
+			print $form->selectDate($search_date_creation_start ? $search_date_creation_start : -1, 'search_date_creation_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From'));
+			print '</div>';
+			print '<div class="nowrapfordate">';
+			print $form->selectDate($search_date_creation_end ? $search_date_creation_end : -1, 'search_date_creation_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to'));
+			print '</div>';
+			print '</td>';
+		break;
+		// Date modification
+		case 'p.tms':
+			print '<td class="liste_titre center nowraponall">';
+			print '<div class="nowrapfordate">';
+			print $form->selectDate($search_date_modif_start ? $search_date_modif_start : -1, 'search_date_modif_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From'));
+			print '</div>';
+			print '<div class="nowrapfordate">';
+			print $form->selectDate($search_date_modif_end ? $search_date_modif_end : -1, 'search_date_modif_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to'));
+			print '</div>';
+			print '</td>';
+		break;
+		case 'p.import_key':
+			print '<td class="liste_titre center">';
+			print '<input class="flat maxwidth75" type="text" name="search_import_key" value="'.dol_escape_htmltag($search_import_key).'">';
+			print '</td>';
+		break;
+		case 'p.tosell':
+			print '<td class="liste_titre center parentonrightofpage">';
+			print $form->selectarray('search_tosell', array('0' => $langs->trans('ProductStatusNotOnSellShort'), '1' => $langs->trans('ProductStatusOnSellShort')), $search_tosell, 1, 0, 0, '', 0, 0, 0, '', 'search_status width100 onrightofpage');
+			print '</td>';
+		break;
+		case 'p.tobuy':
+			print '<td class="liste_titre center parentonrightofpage">';
+			print $form->selectarray('search_tobuy', array('0' => $langs->trans('ProductStatusNotOnBuyShort'), '1' => $langs->trans('ProductStatusOnBuyShort')), $search_tobuy, 1, 0, 0, '', 0, 0, 0, '', 'search_status width100 onrightofpage');
+			print '</td>';
+		break;
 	}
 }
 
-// Minimum buying Price
-if (!empty($arrayfields['p.minbuyprice']['checked'])) {
-	print '<td class="liste_titre">';
-	print '&nbsp;';
-	print '</td>';
-}
-// Number buying Price
-if (!empty($arrayfields['p.numbuyprice']['checked'])) {
-	print '<td class="liste_titre">';
-	print '&nbsp;';
-	print '</td>';
-}
-// VAT or Sell Tax Rate
-if (!empty($arrayfields['p.tva_tx']['checked'])) {
-	print '<td class="liste_titre right">';
-	print '<input class="right flat maxwidth50" placeholder="%" type="text" name="search_vatrate" size="1" value="'.dol_escape_htmltag($search_vatrate).'">';
-	print '</td>';
-}
-// WAP
-if (!empty($arrayfields['p.pmp']['checked'])) {
-	print '<td class="liste_titre">';
-	print '&nbsp;';
-	print '</td>';
-}
-// cost_price
-if (!empty($arrayfields['p.cost_price']['checked'])) {
-	print '<td class="liste_titre">';
-	print '&nbsp;';
-	print '</td>';
-}
-// Limit for alert
-if (!empty($arrayfields['p.seuil_stock_alerte']['checked'])) {
-	print '<td class="liste_titre">';
-	print '&nbsp;';
-	print '</td>';
-}
-// Managed_in_stock
-$array = array('-1' => '&nbsp;', '0' => $langs->trans('No'), '1' => $langs->trans('Yes'));
-if (!empty($arrayfields['p.stockable_product']['checked'])) {
-	print '<td class="liste_titre center">'.Form::selectarray('search_stockable_product', $array, $search_stockable_product).'</td>';
-}
-// Desired stock
-if (!empty($arrayfields['p.desiredstock']['checked'])) {
-	print '<td class="liste_titre">';
-	print '&nbsp;';
-	print '</td>';
-}
-// Stock
-if (!empty($arrayfields['p.stock']['checked'])) {
-	print '<td class="liste_titre">&nbsp;</td>';
-}
-// Stock
-if (!empty($arrayfields['stock_virtual']['checked'])) {
-	print '<td class="liste_titre">&nbsp;</td>';
-}
-// To batch
-if (!empty($arrayfields['p.tobatch']['checked'])) {
-	print '<td class="liste_titre center">';
-	$statutarray = array(
-		'-1' => '',
-		'0' => $langs->trans("ProductStatusNotOnBatchShort"),
-		'1' => $langs->trans("ProductStatusOnBatchShort"),
-		'2' => $langs->trans("ProductStatusOnSerialShort")
-	);
-	print $form->selectarray('search_tobatch', $statutarray, $search_tobatch);
-	print '</td>';
-}
-// Customs code
-if (!empty($arrayfields['p.customcode']['checked'])) {
-	print '<td class="liste_titre"><input class="flat maxwidth75" type="text" name="search_customscode" value="'.dol_escape_htmltag($search_customscode).'"></td>';
-}
-// Country
-if (!empty($arrayfields['p.fk_country']['checked'])) {
-	print '<td class="liste_titre center">';
-	print $form->select_country($search_country, 'search_country', '', 0, 'maxwidth125');
-	print '</td>';
-}
-// State
-if (!empty($arrayfields['p.fk_state']['checked'])) {
-	print '<td class="liste_titre center">';
-	print $formcompany->select_state((int) $search_state, $search_country, 'state_id', 'maxwidth200onsmartphone  minwidth300', 1);
-	print '</td>';
-}
-// Accountancy code sell
-if (!empty($arrayfields[$alias_product_perentity . '.accountancy_code_sell']['checked'])) {
-	print '<td class="liste_titre"><input class="flat maxwidth75" type="text" name="search_accountancy_code_sell" value="'.dol_escape_htmltag($search_accountancy_code_sell).'"></td>';
-}
-if (!empty($arrayfields[$alias_product_perentity . '.accountancy_code_sell_intra']['checked'])) {
-	print '<td class="liste_titre"><input class="flat maxwidth75" type="text" name="search_accountancy_code_sell_intra" value="'.dol_escape_htmltag($search_accountancy_code_sell_intra).'"></td>';
-}
-if (!empty($arrayfields[$alias_product_perentity . '.accountancy_code_sell_export']['checked'])) {
-	print '<td class="liste_titre"><input class="flat maxwidth75" type="text" name="search_accountancy_code_sell_export" value="'.dol_escape_htmltag($search_accountancy_code_sell_export).'"></td>';
-}
-// Accountancy code buy
-if (!empty($arrayfields[$alias_product_perentity . '.accountancy_code_buy']['checked'])) {
-	print '<td class="liste_titre"><input class="flat maxwidth75" type="text" name="search_accountancy_code_buy" value="'.dol_escape_htmltag($search_accountancy_code_buy).'"></td>';
-}
-if (!empty($arrayfields[$alias_product_perentity . '.accountancy_code_buy_intra']['checked'])) {
-	print '<td class="liste_titre"><input class="flat maxwidth75" type="text" name="search_accountancy_code_buy_intra" value="'.dol_escape_htmltag($search_accountancy_code_buy_intra).'"></td>';
-}
-if (!empty($arrayfields[$alias_product_perentity . '.accountancy_code_buy_export']['checked'])) {
-	print '<td class="liste_titre"><input class="flat maxwidth75" type="text" name="search_accountancy_code_buy_export" value="'.dol_escape_htmltag($search_accountancy_code_buy_export).'"></td>';
-}
-// Extra fields
-include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
 // Fields from hook
 $parameters = array('arrayfields' => $arrayfields);
 $reshook = $hookmanager->executeHooks('printFieldListOption', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 print $hookmanager->resPrint;
-// Date creation
-if (!empty($arrayfields['p.datec']['checked'])) {
-	print '<td class="liste_titre center nowraponall">';
-	print '<div class="nowrapfordate">';
-	print $form->selectDate($search_date_creation_start ? $search_date_creation_start : -1, 'search_date_creation_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From'));
-	print '</div>';
-	print '<div class="nowrapfordate">';
-	print $form->selectDate($search_date_creation_end ? $search_date_creation_end : -1, 'search_date_creation_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to'));
-	print '</div>';
-	print '</td>';
-}
-// Date modification
-if (!empty($arrayfields['p.tms']['checked'])) {
-	print '<td class="liste_titre center nowraponall">';
-	print '<div class="nowrapfordate">';
-	print $form->selectDate($search_date_modif_start ? $search_date_modif_start : -1, 'search_date_modif_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From'));
-	print '</div>';
-	print '<div class="nowrapfordate">';
-	print $form->selectDate($search_date_modif_end ? $search_date_modif_end : -1, 'search_date_modif_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to'));
-	print '</div>';
-	print '</td>';
-}
-if (!empty($arrayfields['p.import_key']['checked'])) {
-	print '<td class="liste_titre center">';
-	print '<input class="flat maxwidth75" type="text" name="search_import_key" value="'.dol_escape_htmltag($search_import_key).'">';
-	print '</td>';
-}
-if (!empty($arrayfields['p.tosell']['checked'])) {
-	print '<td class="liste_titre center parentonrightofpage">';
-	print $form->selectarray('search_tosell', array('0' => $langs->trans('ProductStatusNotOnSellShort'), '1' => $langs->trans('ProductStatusOnSellShort')), $search_tosell, 1, 0, 0, '', 0, 0, 0, '', 'search_status width100 onrightofpage');
-	print '</td>';
-}
-if (!empty($arrayfields['p.tobuy']['checked'])) {
-	print '<td class="liste_titre center parentonrightofpage">';
-	print $form->selectarray('search_tobuy', array('0' => $langs->trans('ProductStatusNotOnBuyShort'), '1' => $langs->trans('ProductStatusOnBuyShort')), $search_tobuy, 1, 0, 0, '', 0, 0, 0, '', 'search_status width100 onrightofpage');
-	print '</td>';
-}
 // Action column
 if (!$conf->main_checkbox_left_column) {
 	print '<td class="liste_titre center maxwidthsearch">';
@@ -1552,239 +1569,252 @@ if ($conf->main_checkbox_left_column) {
 	print_liste_field_titre($selectedfields, $_SERVER["PHP_SELF"], "", '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ');
 	$totalarray['nbfield']++;
 }
-if (!empty($arrayfields['p.rowid']['checked'])) {
-	print_liste_field_titre($arrayfields['p.rowid']['label'], $_SERVER["PHP_SELF"], "p.rowid", "", $param, "", $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.ref']['checked'])) {
-	print_liste_field_titre($arrayfields['p.ref']['label'], $_SERVER["PHP_SELF"], "p.ref", "", $param, ' data-key="ref"', $sortfield, $sortorder, ' ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.ref_ext']['checked'])) {
-	print_liste_field_titre($arrayfields['p.ref_ext']['label'], $_SERVER["PHP_SELF"], "p.ref_ext", "", $param, "", $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['pfp.ref_fourn']['checked'])) {
-	print_liste_field_titre($arrayfields['pfp.ref_fourn']['label'], $_SERVER["PHP_SELF"], "pfp.ref_fourn", "", $param, "", $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['thumbnail']['checked'])) {
-	print_liste_field_titre($arrayfields['thumbnail']['label'], $_SERVER["PHP_SELF"], '', '', $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.label']['checked'])) {
-	print_liste_field_titre($arrayfields['p.label']['label'], $_SERVER["PHP_SELF"], "p.label", "", $param, "", $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.fk_product_type']['checked'])) {
-	// @phan-suppress-next-line PhanTypeInvalidDimOffset
-	print_liste_field_titre($arrayfields['p.fk_product_type']['label'], $_SERVER["PHP_SELF"], "p.fk_product_type", "", $param, "", $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.description']['checked'])) {
-	print_liste_field_titre($arrayfields['p.description']['label'], $_SERVER["PHP_SELF"], "p.description", "", $param, "", $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.barcode']['checked'])) {
-	print_liste_field_titre($arrayfields['p.barcode']['label'], $_SERVER["PHP_SELF"], "p.barcode", "", $param, "", $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.duration']['checked'])) {
-	print_liste_field_titre($arrayfields['p.duration']['label'], $_SERVER["PHP_SELF"], "p.duration", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['pac.fk_product_parent']['checked'])) {
-	print_liste_field_titre($arrayfields['pac.fk_product_parent']['label'], $_SERVER["PHP_SELF"], "pac.fk_product_parent", "", $param, '', $sortfield, $sortorder, '', empty($arrayfields['pac.fk_product_parent']['help']) ? '' : $arrayfields['pac.fk_product_parent']['help']);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.finished']['checked'])) {
-	print_liste_field_titre($arrayfields['p.finished']['label'], $_SERVER["PHP_SELF"], "p.finished", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.weight']['checked'])) {
-	print_liste_field_titre($arrayfields['p.weight']['label'], $_SERVER['PHP_SELF'], 'p.weight', '', $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.weight_units']['checked'])) {
-	print_liste_field_titre($arrayfields['p.weight_units']['label'], $_SERVER['PHP_SELF'], 'p.weight_units', '', $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.length']['checked'])) {
-	print_liste_field_titre($arrayfields['p.length']['label'], $_SERVER['PHP_SELF'], 'p.length', '', $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.length_units']['checked'])) {
-	print_liste_field_titre($arrayfields['p.length_units']['label'], $_SERVER['PHP_SELF'], 'p.length_units', '', $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.width']['checked'])) {
-	print_liste_field_titre($arrayfields['p.width']['label'], $_SERVER['PHP_SELF'], 'p.width', '', $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.width_units']['checked'])) {
-	print_liste_field_titre($arrayfields['p.width_units']['label'], $_SERVER['PHP_SELF'], 'p.width_units', '', $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.height']['checked'])) {
-	print_liste_field_titre($arrayfields['p.height']['label'], $_SERVER['PHP_SELF'], 'p.height', '', $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.height_units']['checked'])) {
-	print_liste_field_titre($arrayfields['p.height_units']['label'], $_SERVER['PHP_SELF'], 'p.height_units', '', $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.surface']['checked'])) {
-	print_liste_field_titre($arrayfields['p.surface']['label'], $_SERVER['PHP_SELF'], "p.surface", '', $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.surface_units']['checked'])) {
-	print_liste_field_titre($arrayfields['p.surface_units']['label'], $_SERVER['PHP_SELF'], 'p.surface_units', '', $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.volume']['checked'])) {
-	print_liste_field_titre($arrayfields['p.volume']['label'], $_SERVER['PHP_SELF'], 'p.volume', '', $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.volume_units']['checked'])) {
-	print_liste_field_titre($arrayfields['p.volume_units']['label'], $_SERVER['PHP_SELF'], 'p.volume_units', '', $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['cu.label']['checked'])) {
-	print_liste_field_titre($arrayfields['cu.label']['label'], $_SERVER['PHP_SELF'], '', '', $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.fk_default_workstation']['checked'])) {
-	print_liste_field_titre($arrayfields['p.fk_default_workstation']['label'], $_SERVER['PHP_SELF'], 'ws.ref', '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.note_public']['checked'])) {
-	print_liste_field_titre($arrayfields['p.note_public']['label'], $_SERVER["PHP_SELF"], "p.note_public", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.note_private']['checked'])) {
-	print_liste_field_titre($arrayfields['p.note_private']['label'], $_SERVER["PHP_SELF"], "p.note", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.sellprice']['checked'])) {
-	print_liste_field_titre($arrayfields['p.sellprice']['label'], $_SERVER["PHP_SELF"], "", "", $param, '', $sortfield, $sortorder, 'right ');
-	$totalarray['nbfield']++;
-}
-
-// Multiprices
-if (getDolGlobalString('PRODUIT_MULTIPRICES')) {
-	foreach ($arraypricelevel as $key => $value) {
-		if (!empty($arrayfields['p.sellprice'.$key]['checked'])) {
-			print_liste_field_titre($arrayfields['p.sellprice'.$key]['label'], $_SERVER["PHP_SELF"], "", "", $param, '', $sortfield, $sortorder, 'right ');
+// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $key => $val) {
+	if (empty($val['checked'])) {
+		continue;
+	}
+	// Extra fields
+	$regkey = array();
+	if (preg_match('/^ef\.(.+)$/', $key, $regkey)) {
+		$extrafieldsonlykey = $regkey[1];
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
+		$extrafieldsonlykey = '';
+		continue;
+	}
+	// Multiprices
+	$regkey = array();
+	if (preg_match('/^p\.sellprice(\d+)$/', $key, $regkey)) {
+		print_liste_field_titre($val['label'], $_SERVER["PHP_SELF"], "", "", $param, '', $sortfield, $sortorder, 'right ');
+		$totalarray['nbfield']++;
+		continue;
+	}
+	switch ($key) {
+		case 'p.rowid':
+			print_liste_field_titre($arrayfields['p.rowid']['label'], $_SERVER["PHP_SELF"], "p.rowid", "", $param, "", $sortfield, $sortorder, 'center ');
 			$totalarray['nbfield']++;
-		}
+		break;
+		case 'p.ref':
+			print_liste_field_titre($arrayfields['p.ref']['label'], $_SERVER["PHP_SELF"], "p.ref", "", $param, ' data-key="ref"', $sortfield, $sortorder, ' ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.ref_ext':
+			print_liste_field_titre($arrayfields['p.ref_ext']['label'], $_SERVER["PHP_SELF"], "p.ref_ext", "", $param, "", $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+		break;
+		case 'pfp.ref_fourn':
+			print_liste_field_titre($arrayfields['pfp.ref_fourn']['label'], $_SERVER["PHP_SELF"], "pfp.ref_fourn", "", $param, "", $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+		break;
+		case 'thumbnail':
+			print_liste_field_titre($arrayfields['thumbnail']['label'], $_SERVER["PHP_SELF"], '', '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.label':
+			print_liste_field_titre($arrayfields['p.label']['label'], $_SERVER["PHP_SELF"], "p.label", "", $param, "", $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+		break;
+		case 'p.fk_product_type':
+			// @phan-suppress-next-line PhanTypeInvalidDimOffset
+			print_liste_field_titre($arrayfields['p.fk_product_type']['label'], $_SERVER["PHP_SELF"], "p.fk_product_type", "", $param, "", $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.description':
+			print_liste_field_titre($arrayfields['p.description']['label'], $_SERVER["PHP_SELF"], "p.description", "", $param, "", $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+		break;
+		case 'p.barcode':
+			print_liste_field_titre($arrayfields['p.barcode']['label'], $_SERVER["PHP_SELF"], "p.barcode", "", $param, "", $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+		break;
+		case 'p.duration':
+			print_liste_field_titre($arrayfields['p.duration']['label'], $_SERVER["PHP_SELF"], "p.duration", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+		break;
+		case 'pac.fk_product_parent':
+			print_liste_field_titre($arrayfields['pac.fk_product_parent']['label'], $_SERVER["PHP_SELF"], "pac.fk_product_parent", "", $param, '', $sortfield, $sortorder, '', empty($arrayfields['pac.fk_product_parent']['help']) ? '' : $arrayfields['pac.fk_product_parent']['help']);
+			$totalarray['nbfield']++;
+		break;
+		case 'p.finished':
+			print_liste_field_titre($arrayfields['p.finished']['label'], $_SERVER["PHP_SELF"], "p.finished", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.weight':
+			print_liste_field_titre($arrayfields['p.weight']['label'], $_SERVER['PHP_SELF'], 'p.weight', '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.weight_units':
+			print_liste_field_titre($arrayfields['p.weight_units']['label'], $_SERVER['PHP_SELF'], 'p.weight_units', '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.length':
+			print_liste_field_titre($arrayfields['p.length']['label'], $_SERVER['PHP_SELF'], 'p.length', '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.length_units':
+			print_liste_field_titre($arrayfields['p.length_units']['label'], $_SERVER['PHP_SELF'], 'p.length_units', '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.width':
+			print_liste_field_titre($arrayfields['p.width']['label'], $_SERVER['PHP_SELF'], 'p.width', '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.width_units':
+			print_liste_field_titre($arrayfields['p.width_units']['label'], $_SERVER['PHP_SELF'], 'p.width_units', '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.height':
+			print_liste_field_titre($arrayfields['p.height']['label'], $_SERVER['PHP_SELF'], 'p.height', '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.height_units':
+			print_liste_field_titre($arrayfields['p.height_units']['label'], $_SERVER['PHP_SELF'], 'p.height_units', '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.surface':
+			print_liste_field_titre($arrayfields['p.surface']['label'], $_SERVER['PHP_SELF'], "p.surface", '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.surface_units':
+			print_liste_field_titre($arrayfields['p.surface_units']['label'], $_SERVER['PHP_SELF'], 'p.surface_units', '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.volume':
+			print_liste_field_titre($arrayfields['p.volume']['label'], $_SERVER['PHP_SELF'], 'p.volume', '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.volume_units':
+			print_liste_field_titre($arrayfields['p.volume_units']['label'], $_SERVER['PHP_SELF'], 'p.volume_units', '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+		break;
+		case 'cu.label':
+			print_liste_field_titre($arrayfields['cu.label']['label'], $_SERVER['PHP_SELF'], '', '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.fk_default_workstation':
+			print_liste_field_titre($arrayfields['p.fk_default_workstation']['label'], $_SERVER['PHP_SELF'], 'ws.ref', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+		break;
+		case 'p.note_public':
+			print_liste_field_titre($arrayfields['p.note_public']['label'], $_SERVER["PHP_SELF"], "p.note_public", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.note_private':
+			print_liste_field_titre($arrayfields['p.note_private']['label'], $_SERVER["PHP_SELF"], "p.note", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.sellprice':
+			print_liste_field_titre($arrayfields['p.sellprice']['label'], $_SERVER["PHP_SELF"], "", "", $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+		break;
+
+
+		case 'p.minbuyprice':
+			print_liste_field_titre($arrayfields['p.minbuyprice']['label'], $_SERVER["PHP_SELF"], "", "", $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.numbuyprice':
+			print_liste_field_titre($arrayfields['p.numbuyprice']['label'], $_SERVER["PHP_SELF"], "", "", $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.tva_tx':
+			print_liste_field_titre($arrayfields['p.tva_tx']['label'], $_SERVER["PHP_SELF"], 'p.tva_tx', "", $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.pmp':
+			print_liste_field_titre($arrayfields['p.pmp']['label'], $_SERVER["PHP_SELF"], "", "", $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.cost_price':
+			print_liste_field_titre($arrayfields['p.cost_price']['label'], $_SERVER["PHP_SELF"], "", "", $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.seuil_stock_alerte':
+			print_liste_field_titre($arrayfields['p.seuil_stock_alerte']['label'], $_SERVER["PHP_SELF"], "p.seuil_stock_alerte", "", $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.stockable_product':
+			print_liste_field_titre($arrayfields['p.stockable_product']['label'], $_SERVER['PHP_SELF'], 'p.stockable_product', '', $param, '', $sortfield, $sortorder, 'center ');
+		break;
+		case 'p.desiredstock':
+			print_liste_field_titre($arrayfields['p.desiredstock']['label'], $_SERVER["PHP_SELF"], "p.desiredstock", "", $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.stock':
+			print_liste_field_titre($arrayfields['p.stock']['label'], $_SERVER["PHP_SELF"], "p.stock", "", $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+		break;
+		case 'stock_virtual':
+			print_liste_field_titre($arrayfields['stock_virtual']['label'], $_SERVER["PHP_SELF"], "", "", $param, '', $sortfield, $sortorder, 'right ', 'VirtualStockDesc');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.tobatch':
+			print_liste_field_titre($arrayfields['p.tobatch']['label'], $_SERVER["PHP_SELF"], "p.tobatch", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.customcode':
+			print_liste_field_titre($arrayfields['p.customcode']['label'], $_SERVER["PHP_SELF"], "p.customcode", "", $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+		break;
+		case 'p.fk_country':
+			print_liste_field_titre($arrayfields['p.fk_country']['label'], $_SERVER["PHP_SELF"], "p.fk_country", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.fk_state':
+			print_liste_field_titre($arrayfields['p.fk_state']['label'], $_SERVER["PHP_SELF"], "p.fk_state", "", $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+		break;
+		case $alias_product_perentity . '.accountancy_code_sell':
+			print_liste_field_titre($arrayfields[$alias_product_perentity . '.accountancy_code_sell']['label'], $_SERVER["PHP_SELF"], $alias_product_perentity . ".accountancy_code_sell", "", $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+		break;
+		case $alias_product_perentity . '.accountancy_code_sell_intra':
+			print_liste_field_titre($arrayfields[$alias_product_perentity . '.accountancy_code_sell_intra']['label'], $_SERVER["PHP_SELF"], $alias_product_perentity . ".accountancy_code_sell_intra", "", $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+		break;
+		case $alias_product_perentity . '.accountancy_code_sell_export':
+			print_liste_field_titre($arrayfields[$alias_product_perentity . '.accountancy_code_sell_export']['label'], $_SERVER["PHP_SELF"], $alias_product_perentity . ".accountancy_code_sell_export", "", $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+		break;
+		case $alias_product_perentity . '.accountancy_code_buy':
+			print_liste_field_titre($arrayfields[$alias_product_perentity . '.accountancy_code_buy']['label'], $_SERVER["PHP_SELF"], $alias_product_perentity . ".accountancy_code_buy", "", $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+		break;
+		case $alias_product_perentity . '.accountancy_code_buy_intra':
+			print_liste_field_titre($arrayfields[$alias_product_perentity . '.accountancy_code_buy_intra']['label'], $_SERVER["PHP_SELF"], $alias_product_perentity . ".accountancy_code_buy_intra", "", $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+		break;
+		case $alias_product_perentity . '.accountancy_code_buy_export':
+			print_liste_field_titre($arrayfields[$alias_product_perentity . '.accountancy_code_buy_export']['label'], $_SERVER["PHP_SELF"], $alias_product_perentity . ".accountancy_code_buy_export", "", $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+		break;
+		case 'p.datec':
+			print_liste_field_titre($arrayfields['p.datec']['label'], $_SERVER["PHP_SELF"], "p.datec", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.tms':
+			print_liste_field_titre($arrayfields['p.tms']['label'], $_SERVER["PHP_SELF"], "p.tms", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.import_key':
+			print_liste_field_titre($arrayfields['p.import_key']['label'], $_SERVER["PHP_SELF"], "p.import_key", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.tosell':
+			print_liste_field_titre($arrayfields['p.tosell']['label'], $_SERVER["PHP_SELF"], "p.tosell", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+		break;
+		case 'p.tobuy':
+			print_liste_field_titre($arrayfields['p.tobuy']['label'], $_SERVER["PHP_SELF"], "p.tobuy", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+		break;
 	}
 }
 
-if (!empty($arrayfields['p.minbuyprice']['checked'])) {
-	print_liste_field_titre($arrayfields['p.minbuyprice']['label'], $_SERVER["PHP_SELF"], "", "", $param, '', $sortfield, $sortorder, 'right ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.numbuyprice']['checked'])) {
-	print_liste_field_titre($arrayfields['p.numbuyprice']['label'], $_SERVER["PHP_SELF"], "", "", $param, '', $sortfield, $sortorder, 'right ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.tva_tx']['checked'])) {
-	print_liste_field_titre($arrayfields['p.tva_tx']['label'], $_SERVER["PHP_SELF"], 'p.tva_tx', "", $param, '', $sortfield, $sortorder, 'right ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.pmp']['checked'])) {
-	print_liste_field_titre($arrayfields['p.pmp']['label'], $_SERVER["PHP_SELF"], "", "", $param, '', $sortfield, $sortorder, 'right ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.cost_price']['checked'])) {
-	print_liste_field_titre($arrayfields['p.cost_price']['label'], $_SERVER["PHP_SELF"], "", "", $param, '', $sortfield, $sortorder, 'right ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.seuil_stock_alerte']['checked'])) {
-	print_liste_field_titre($arrayfields['p.seuil_stock_alerte']['label'], $_SERVER["PHP_SELF"], "p.seuil_stock_alerte", "", $param, '', $sortfield, $sortorder, 'right ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.stockable_product']['checked'])) {
-	print_liste_field_titre($arrayfields['p.stockable_product']['label'], $_SERVER['PHP_SELF'], 'p.stockable_product', '', $param, '', $sortfield, $sortorder, 'center ');
-}
-if (!empty($arrayfields['p.desiredstock']['checked'])) {
-	print_liste_field_titre($arrayfields['p.desiredstock']['label'], $_SERVER["PHP_SELF"], "p.desiredstock", "", $param, '', $sortfield, $sortorder, 'right ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.stock']['checked'])) {
-	print_liste_field_titre($arrayfields['p.stock']['label'], $_SERVER["PHP_SELF"], "p.stock", "", $param, '', $sortfield, $sortorder, 'right ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['stock_virtual']['checked'])) {
-	print_liste_field_titre($arrayfields['stock_virtual']['label'], $_SERVER["PHP_SELF"], "", "", $param, '', $sortfield, $sortorder, 'right ', 'VirtualStockDesc');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.tobatch']['checked'])) {
-	print_liste_field_titre($arrayfields['p.tobatch']['label'], $_SERVER["PHP_SELF"], "p.tobatch", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.customcode']['checked'])) {
-	print_liste_field_titre($arrayfields['p.customcode']['label'], $_SERVER["PHP_SELF"], "p.customcode", "", $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.fk_country']['checked'])) {
-	print_liste_field_titre($arrayfields['p.fk_country']['label'], $_SERVER["PHP_SELF"], "p.fk_country", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.fk_state']['checked'])) {
-	print_liste_field_titre($arrayfields['p.fk_state']['label'], $_SERVER["PHP_SELF"], "p.fk_state", "", $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields[$alias_product_perentity . '.accountancy_code_sell']['checked'])) {
-	print_liste_field_titre($arrayfields[$alias_product_perentity . '.accountancy_code_sell']['label'], $_SERVER["PHP_SELF"], $alias_product_perentity . ".accountancy_code_sell", "", $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields[$alias_product_perentity . '.accountancy_code_sell_intra']['checked'])) {
-	print_liste_field_titre($arrayfields[$alias_product_perentity . '.accountancy_code_sell_intra']['label'], $_SERVER["PHP_SELF"], $alias_product_perentity . ".accountancy_code_sell_intra", "", $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields[$alias_product_perentity . '.accountancy_code_sell_export']['checked'])) {
-	print_liste_field_titre($arrayfields[$alias_product_perentity . '.accountancy_code_sell_export']['label'], $_SERVER["PHP_SELF"], $alias_product_perentity . ".accountancy_code_sell_export", "", $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields[$alias_product_perentity . '.accountancy_code_buy']['checked'])) {
-	print_liste_field_titre($arrayfields[$alias_product_perentity . '.accountancy_code_buy']['label'], $_SERVER["PHP_SELF"], $alias_product_perentity . ".accountancy_code_buy", "", $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields[$alias_product_perentity . '.accountancy_code_buy_intra']['checked'])) {
-	print_liste_field_titre($arrayfields[$alias_product_perentity . '.accountancy_code_buy_intra']['label'], $_SERVER["PHP_SELF"], $alias_product_perentity . ".accountancy_code_buy_intra", "", $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields[$alias_product_perentity . '.accountancy_code_buy_export']['checked'])) {
-	print_liste_field_titre($arrayfields[$alias_product_perentity . '.accountancy_code_buy_export']['label'], $_SERVER["PHP_SELF"], $alias_product_perentity . ".accountancy_code_buy_export", "", $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-// Extra fields
-include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
 // Hook fields
 $parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder, 'totalarray' => &$totalarray);
 $reshook = $hookmanager->executeHooks('printFieldListTitle', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 print $hookmanager->resPrint;
-if (!empty($arrayfields['p.datec']['checked'])) {
-	print_liste_field_titre($arrayfields['p.datec']['label'], $_SERVER["PHP_SELF"], "p.datec", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.tms']['checked'])) {
-	print_liste_field_titre($arrayfields['p.tms']['label'], $_SERVER["PHP_SELF"], "p.tms", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.import_key']['checked'])) {
-	print_liste_field_titre($arrayfields['p.import_key']['label'], $_SERVER["PHP_SELF"], "p.import_key", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.tosell']['checked'])) {
-	print_liste_field_titre($arrayfields['p.tosell']['label'], $_SERVER["PHP_SELF"], "p.tosell", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.tobuy']['checked'])) {
-	print_liste_field_titre($arrayfields['p.tobuy']['label'], $_SERVER["PHP_SELF"], "p.tobuy", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
 // Action column
 if (!$conf->main_checkbox_left_column) {
 	print_liste_field_titre($selectedfields, $_SERVER["PHP_SELF"], "", '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ');
@@ -1967,659 +1997,672 @@ while ($i < $imaxinloop) {
 				$totalarray['nbfield']++;
 			}
 		}
-		// Rowid
-		if (!empty($arrayfields['p.rowid']['checked'])) {
-			print '<td class="center nowraponall">';
-			print $product_static->id;
-			print "</td>\n";
-			if (!$i) {
-				$totalarray['nbfield']++;
+		// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+		foreach ($arrayfields as $key => $val) {
+			if (empty($val['checked'])) {
+				continue;
 			}
-		}
-
-		// Ref
-		if (!empty($arrayfields['p.ref']['checked'])) {
-			print '<td class="tdlineheightsmall" data-key="ref">';
-			print '<div class="tdoverflowmax250 inline-block lineheightsmall">';
-			print $product_static->getNomUrl(1, '', 0, -1, 0, '', 0, ' - ', 1);
-			if (empty($arrayfields['p.label']['checked'])) {
-				print '<br><span class="spantitle">'.dolPrintHTML($product_static->label).'</span>';
+			// Extra fields
+			$regkey = array();
+			if (preg_match('/^ef\.(.+)$/', $key, $regkey)) {
+				$extrafieldsonlykey = $regkey[1];
+				include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_print_fields.tpl.php';
+				$extrafieldsonlykey = '';
+				continue;
 			}
-			print '</div>';
-			print "</td>\n";
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Ref ext
-		if (!empty($arrayfields['p.ref_ext']['checked'])) {
-			print '<td class="tdoverflowmax250" title="'.dolPrintHTMLForAttribute($product_static->ref_ext).'">';
-			print dolPrintHTML($product_static->ref_ext);
-			print "</td>\n";
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Ref supplier
-		if (!empty($arrayfields['pfp.ref_fourn']['checked'])) {
-			print '<td class="tdoverflowmax200">';
-			print $product_static->getNomUrl(1);
-			print "</td>\n";
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Thumbnail
-		if (!empty($arrayfields['thumbnail']['checked'])) {
-			$product_thumbnail_html = '';
-			if (!empty($product_static->entity)) {
-				$product_thumbnail = $product_static->show_photos('product', $conf->product->multidir_output[$product_static->entity ?? $conf->entity], 1, 1, 0, 0, 0, 80);
-				if ($product_static->nbphoto > 0) {
-					$product_thumbnail_html = $product_thumbnail;
+			// Multiprices
+			$regkey = array();
+			if (preg_match('/^p\.sellprice(\d+)$/', $key, $regkey)) {
+				// Multiprices (prices of all products of the page were loaded into $productpricescache before the loop)
+				print '<td class="right nowraponall">';
+				if ($product_static->status && $usercancreadprice && !empty($productpricescache[$obj->rowid]) && isset($productpricescache[$obj->rowid][(int) $regkey[1]]['price_base_type'])) {
+					if ($productpricescache[$obj->rowid][(int) $regkey[1]]['price_base_type'] == 'TTC') {
+						print '<span class="amount">'.price($productpricescache[$obj->rowid][(int) $regkey[1]]['price_ttc']).' '.$langs->trans("TTC").'</span>';
+					} else {
+						print '<span class="amount">'.price($productpricescache[$obj->rowid][(int) $regkey[1]]['price']).' '.$langs->trans("HT").'</span>';
+					}
 				}
-			}
-
-			print '<td class="center">' . $product_thumbnail_html . '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Label
-		if (!empty($arrayfields['p.label']['checked'])) {
-			print '<td class="tdoverflowmax250" title="'.dolPrintHTMLForAttribute($product_static->label).'">';
-			print '<span class="spantitle">';
-			print dolPrintHTML($product_static->label);
-			print '</span>';
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Type
-		if (!empty($arrayfields['p.fk_product_type']['checked'])) {
-			print '<td class="center">';
-			$s = '';
-			if ($product_static->type == 0) {
-				$s .= img_picto($langs->trans("Product"), 'product', 'class="paddingleftonly paddingrightonly colorgrey"');
-			} else {
-				$s .= img_picto($langs->trans("Service"), 'service', 'class="paddingleftonly paddingrightonly colorgrey"');
-			}
-			print $s;
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Description
-		if (!empty($arrayfields['p.description']['checked'])) {
-			print '<td class="left">';
-			// Since description can be very large (several pages of HTML-
-			// code) we limit to the first two rows
-			print '<div class="twolinesmax-normallineheight minwidth200onall maxwidth300 classfortooltip" title="'.dolPrintHTMLForAttribute(dolGetFirstLineOfText($product_static->description, 25)).'">';
-			print dolGetFirstLineOfText($product_static->description, 2);
-			print '</div>';
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Barcode
-		if (!empty($arrayfields['p.barcode']['checked'])) {
-			print '<td class="tdoverflowmax125" title="'.dol_escape_htmltag($product_static->barcode).'">'.dol_escape_htmltag($product_static->barcode).'</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Duration
-		if (!empty($arrayfields['p.duration']['checked'])) {
-			print '<td class="center nowraponall">';
-
-			if (preg_match('/([^a-z]+)[a-z]$/i', $obj->duration)) {
-				$duration_value = substr($obj->duration, 0, dol_strlen($obj->duration) - 1);
-				$duration_unit = substr($obj->duration, -1);
-
-				if ((float) $duration_value > 1) {
-					$dur = array("i" => $langs->trans("Minutes"), "h" => $langs->trans("Hours"), "d" => $langs->trans("Days"), "w" => $langs->trans("Weeks"), "m" => $langs->trans("Months"), "y" => $langs->trans("Years"));
-				} elseif ((float) $duration_value > 0) {
-					$dur = array("i" => $langs->trans("Minute"), "h" => $langs->trans("Hour"), "d" => $langs->trans("Day"), "w" => $langs->trans("Week"), "m" => $langs->trans("Month"), "y" => $langs->trans("Year"));
+				print '</td>';
+				if (!$i) {
+					$totalarray['nbfield']++;
 				}
-				print $duration_value;
-				print((!empty($duration_unit) && isset($dur[$duration_unit]) && $duration_value != '') ? ' '.$langs->trans($dur[$duration_unit]) : '');
-			} elseif (!preg_match('/^[a-z]$/i', $obj->duration)) {		// If duration is a simple char (like 's' of 'm'), we do not show value
-				print $obj->duration;
+				continue;
 			}
+			switch ($key) {
+				// Rowid
+				case 'p.rowid':
+					print '<td class="center nowraponall">';
+					print $product_static->id;
+					print "</td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
 
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
+				// Ref
+				case 'p.ref':
+					print '<td class="tdlineheightsmall" data-key="ref">';
+					print '<div class="tdoverflowmax250 inline-block lineheightsmall">';
+					print $product_static->getNomUrl(1, '', 0, -1, 0, '', 0, ' - ', 1);
+					if (empty($arrayfields['p.label']['checked'])) {
+						print '<br><span class="spantitle">'.dolPrintHTML($product_static->label).'</span>';
+					}
+					print '</div>';
+					print "</td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
 
-		if (!empty($arrayfields['pac.fk_product_parent']['checked'])) {
-			print '<td class="nowraponall">';
-			if ($obj->fk_product_parent > 0) {
-				if (!empty($conf->cache['product'][$obj->fk_product_parent])) {
-					$product_parent_static = $conf->cache['product'][$obj->fk_product_parent];
-				} else {
-					$product_parent_static = new Product($db);
-					$product_parent_static->fetch($obj->fk_product_parent);
-					$conf->cache['product'][$obj->fk_product_parent] = $product_parent_static;
-				}
-				print $product_parent_static->getNomUrl(1);
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Finished
-		if (!empty($arrayfields['p.finished']['checked'])) {
-			print '<td class="center">';
-			print $product_static->getLibFinished();
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Weight
-		if (!empty($arrayfields['p.weight']['checked'])) {
-			print '<td class="center">';
-			print $product_static->weight;
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Weight units
-		if (!empty($arrayfields['p.weight_units']['checked'])) {
-			print '<td class="center">';
-			if ($product_static->weight != '') {
-				print measuringUnitString(0, 'weight', $product_static->weight_units);
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Length
-		if (!empty($arrayfields['p.length']['checked'])) {
-			print '<td class="center">';
-			print $product_static->length;
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Length units
-		if (!empty($arrayfields['p.length_units']['checked'])) {
-			print '<td class="center">';
-			if ($product_static->length != '') {
-				print measuringUnitString(0, 'size', $product_static->length_units);
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Width
-		if (!empty($arrayfields['p.width']['checked'])) {
-			print '<td align="center">';
-			print $product_static->width;
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Width units
-		if (!empty($arrayfields['p.width_units']['checked'])) {
-			print '<td class="center">';
-			if ($product_static->width != '') {
-				print measuringUnitString(0, 'size', $product_static->width_units);
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Height
-		if (!empty($arrayfields['p.height']['checked'])) {
-			print '<td align="center">';
-			print $product_static->height;
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Height units
-		if (!empty($arrayfields['p.height_units']['checked'])) {
-			print '<td class="center">';
-			if ($product_static->height != '') {
-				print measuringUnitString(0, 'size', $product_static->height_units);
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Surface
-		if (!empty($arrayfields['p.surface']['checked'])) {
-			print '<td class="center">';
-			print $product_static->surface;
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Surface units
-		if (!empty($arrayfields['p.surface_units']['checked'])) {
-			print '<td class="center">';
-			if ($product_static->surface != '') {
-				print measuringUnitString(0, 'surface', $product_static->surface_units);
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Volume
-		if (!empty($arrayfields['p.volume']['checked'])) {
-			print '<td class="center">';
-			print $product_static->volume;
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Volume units
-		if (!empty($arrayfields['p.volume_units']['checked'])) {
-			print '<td class="center">';
-			if ($product_static->volume != '') {
-				print measuringUnitString(0, 'volume', $product_static->volume_units);
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Unit
-		if (!empty($arrayfields['cu.label']['checked'])) {
-			print '<td align="center">';
-			if (!empty($obj->cu_label)) {
-				print $langs->trans($obj->cu_label);
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
+				// Ref ext
+				case 'p.ref_ext':
+					print '<td class="tdoverflowmax250" title="'.dolPrintHTMLForAttribute($product_static->ref_ext).'">';
+					print dolPrintHTML($product_static->ref_ext);
+					print "</td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
 
-		// Default Workstation
-		if (!empty($arrayfields['p.fk_default_workstation']['checked'])) {
-			print '<td align="left">';
-			if (isModEnabled('workstation') && !empty($obj->fk_default_workstation) && $workstation_static !== null) {
-				$workstation_static->id = $obj->fk_default_workstation;
-				$workstation_static->ref = $obj->ref_workstation;
-				$workstation_static->status = $obj->status_workstation;
+				// Ref supplier
+				case 'pfp.ref_fourn':
+					print '<td class="tdoverflowmax200">';
+					print $product_static->getNomUrl(1);
+					print "</td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
 
-				print $workstation_static->getNomUrl(1);
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
+				// Thumbnail
+				case 'thumbnail':
+					$product_thumbnail_html = '';
+					if (!empty($product_static->entity)) {
+						$product_thumbnail = $product_static->show_photos('product', $conf->product->multidir_output[$product_static->entity ?? $conf->entity], 1, 1, 0, 0, 0, 80);
+						if ($product_static->nbphoto > 0) {
+							$product_thumbnail_html = $product_thumbnail;
+						}
+					}
 
-		// Note public
-		if (!empty($arrayfields['p.note_public']['checked'])) {
-			print '<td class="flat maxwidth250imp">';
-			print '<div class="small lineheightsmall twolinesmax-normallineheight">'.dolPrintHTML(dolGetFirstLineOfText($obj->note_public, 5)).'</div>';
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Note private
-		if (!empty($arrayfields['p.note_private']['checked'])) {
-			print '<td class="flat maxwidth250imp">';
-			print '<div class="small lineheightsmall twolinesmax-normallineheight">'.dolPrintHTML(dolGetFirstLineOfText($obj->note_private, 5)).'</div>';
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
+					print '<td class="center">' . $product_thumbnail_html . '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
 
-		// Sell price
-		if (!empty($arrayfields['p.sellprice']['checked'])) {
-			print '<td class="right nowraponall">';
-			if ($product_static->status && $usercancreadprice) {
-				if ($obj->price_base_type == 'TTC') {
-					print '<span class="amount">'.price($obj->price_ttc).' '.$langs->trans("TTC").'</span>';
-				} else {
-					print '<span class="amount">'.price($obj->price).' '.$langs->trans("HT").'</span>';
-				}
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
+				// Label
+				case 'p.label':
+					print '<td class="tdoverflowmax250" title="'.dolPrintHTMLForAttribute($product_static->label).'">';
+					print '<span class="spantitle">';
+					print dolPrintHTML($product_static->label);
+					print '</span>';
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
 
-		// Multiprices (prices of all products of the page were loaded into $productpricescache before the loop)
-		if (getDolGlobalString('PRODUIT_MULTIPRICES')) {
-			foreach ($arraypricelevel as $key => $value) {
-				if (!empty($arrayfields['p.sellprice'.$key]['checked'])) {
-					print '<td class="right nowraponall">';
-					if ($product_static->status && $usercancreadprice && !empty($productpricescache[$obj->rowid]) && isset($productpricescache[$obj->rowid][$key]['price_base_type'])) {
-						if ($productpricescache[$obj->rowid][$key]['price_base_type'] == 'TTC') {
-							print '<span class="amount">'.price($productpricescache[$obj->rowid][$key]['price_ttc']).' '.$langs->trans("TTC").'</span>';
+				// Type
+				case 'p.fk_product_type':
+					print '<td class="center">';
+					$s = '';
+					if ($product_static->type == 0) {
+						$s .= img_picto($langs->trans("Product"), 'product', 'class="paddingleftonly paddingrightonly colorgrey"');
+					} else {
+						$s .= img_picto($langs->trans("Service"), 'service', 'class="paddingleftonly paddingrightonly colorgrey"');
+					}
+					print $s;
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+
+				// Description
+				case 'p.description':
+					print '<td class="left">';
+					// Since description can be very large (several pages of HTML-
+					// code) we limit to the first two rows
+					print '<div class="twolinesmax-normallineheight minwidth200onall maxwidth300 classfortooltip" title="'.dolPrintHTMLForAttribute(dolGetFirstLineOfText($product_static->description, 25)).'">';
+					print dolGetFirstLineOfText($product_static->description, 2);
+					print '</div>';
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+
+				// Barcode
+				case 'p.barcode':
+					print '<td class="tdoverflowmax125" title="'.dol_escape_htmltag($product_static->barcode).'">'.dol_escape_htmltag($product_static->barcode).'</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+
+				// Duration
+				case 'p.duration':
+					print '<td class="center nowraponall">';
+
+					if (preg_match('/([^a-z]+)[a-z]$/i', $obj->duration)) {
+						$duration_value = substr($obj->duration, 0, dol_strlen($obj->duration) - 1);
+						$duration_unit = substr($obj->duration, -1);
+
+						if ((float) $duration_value > 1) {
+							$dur = array("i" => $langs->trans("Minutes"), "h" => $langs->trans("Hours"), "d" => $langs->trans("Days"), "w" => $langs->trans("Weeks"), "m" => $langs->trans("Months"), "y" => $langs->trans("Years"));
+						} elseif ((float) $duration_value > 0) {
+							$dur = array("i" => $langs->trans("Minute"), "h" => $langs->trans("Hour"), "d" => $langs->trans("Day"), "w" => $langs->trans("Week"), "m" => $langs->trans("Month"), "y" => $langs->trans("Year"));
+						}
+						print $duration_value;
+						print((!empty($duration_unit) && isset($dur[$duration_unit]) && $duration_value != '') ? ' '.$langs->trans($dur[$duration_unit]) : '');
+					} elseif (!preg_match('/^[a-z]$/i', $obj->duration)) {		// If duration is a simple char (like 's' of 'm'), we do not show value
+						print $obj->duration;
+					}
+
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+
+				case 'pac.fk_product_parent':
+					print '<td class="nowraponall">';
+					if ($obj->fk_product_parent > 0) {
+						if (!empty($conf->cache['product'][$obj->fk_product_parent])) {
+							$product_parent_static = $conf->cache['product'][$obj->fk_product_parent];
 						} else {
-							print '<span class="amount">'.price($productpricescache[$obj->rowid][$key]['price']).' '.$langs->trans("HT").'</span>';
+							$product_parent_static = new Product($db);
+							$product_parent_static->fetch($obj->fk_product_parent);
+							$conf->cache['product'][$obj->fk_product_parent] = $product_parent_static;
+						}
+						print $product_parent_static->getNomUrl(1);
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Finished
+				case 'p.finished':
+					print '<td class="center">';
+					print $product_static->getLibFinished();
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Weight
+				case 'p.weight':
+					print '<td class="center">';
+					print $product_static->weight;
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Weight units
+				case 'p.weight_units':
+					print '<td class="center">';
+					if ($product_static->weight != '') {
+						print measuringUnitString(0, 'weight', $product_static->weight_units);
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Length
+				case 'p.length':
+					print '<td class="center">';
+					print $product_static->length;
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Length units
+				case 'p.length_units':
+					print '<td class="center">';
+					if ($product_static->length != '') {
+						print measuringUnitString(0, 'size', $product_static->length_units);
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Width
+				case 'p.width':
+					print '<td align="center">';
+					print $product_static->width;
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Width units
+				case 'p.width_units':
+					print '<td class="center">';
+					if ($product_static->width != '') {
+						print measuringUnitString(0, 'size', $product_static->width_units);
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Height
+				case 'p.height':
+					print '<td align="center">';
+					print $product_static->height;
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Height units
+				case 'p.height_units':
+					print '<td class="center">';
+					if ($product_static->height != '') {
+						print measuringUnitString(0, 'size', $product_static->height_units);
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Surface
+				case 'p.surface':
+					print '<td class="center">';
+					print $product_static->surface;
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Surface units
+				case 'p.surface_units':
+					print '<td class="center">';
+					if ($product_static->surface != '') {
+						print measuringUnitString(0, 'surface', $product_static->surface_units);
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Volume
+				case 'p.volume':
+					print '<td class="center">';
+					print $product_static->volume;
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Volume units
+				case 'p.volume_units':
+					print '<td class="center">';
+					if ($product_static->volume != '') {
+						print measuringUnitString(0, 'volume', $product_static->volume_units);
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Unit
+				case 'cu.label':
+					print '<td align="center">';
+					if (!empty($obj->cu_label)) {
+						print $langs->trans($obj->cu_label);
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+
+				// Default Workstation
+				case 'p.fk_default_workstation':
+					print '<td align="left">';
+					if (isModEnabled('workstation') && !empty($obj->fk_default_workstation) && $workstation_static !== null) {
+						$workstation_static->id = $obj->fk_default_workstation;
+						$workstation_static->ref = $obj->ref_workstation;
+						$workstation_static->status = $obj->status_workstation;
+
+						print $workstation_static->getNomUrl(1);
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+
+				// Note public
+				case 'p.note_public':
+					print '<td class="flat maxwidth250imp">';
+					print '<div class="small lineheightsmall twolinesmax-normallineheight">'.dolPrintHTML(dolGetFirstLineOfText($obj->note_public, 5)).'</div>';
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Note private
+				case 'p.note_private':
+					print '<td class="flat maxwidth250imp">';
+					print '<div class="small lineheightsmall twolinesmax-normallineheight">'.dolPrintHTML(dolGetFirstLineOfText($obj->note_private, 5)).'</div>';
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+
+				// Sell price
+				case 'p.sellprice':
+					print '<td class="right nowraponall">';
+					if ($product_static->status && $usercancreadprice) {
+						if ($obj->price_base_type == 'TTC') {
+							print '<span class="amount">'.price($obj->price_ttc).' '.$langs->trans("TTC").'</span>';
+						} else {
+							print '<span class="amount">'.price($obj->price).' '.$langs->trans("HT").'</span>';
 						}
 					}
 					print '</td>';
 					if (!$i) {
 						$totalarray['nbfield']++;
 					}
-				}
-			}
-		}
+				break;
 
-		// Better buy price
-		if (!empty($arrayfields['p.minbuyprice']['checked'])) {
-			print  '<td class="right nowraponall">';
-			if ($product_static->status_buy && $obj->bestpurchaseprice != '' && $usercancreadsupplierprice) {
-				if ($product_fourn->find_min_price_product_fournisseur($obj->rowid) > 0) {
-					if ($product_fourn->product_fourn_price_id > 0) {
-						if ((isModEnabled("fournisseur") && $user->hasRight('fournisseur', 'lire') && !getDolGlobalString('MAIN_USE_NEW_SUPPLIERMOD')) || (isModEnabled("supplier_order") && $user->hasRight('supplier_order', 'lire')) || (isModEnabled("supplier_invoice") && $user->hasRight('supplier_invoice', 'lire'))) {
-							$htmltext = $product_fourn->display_price_product_fournisseur(1, 1, 0, 1);
-							print '<span class="amount">'.$form->textwithpicto(price($product_fourn->fourn_unitprice * (1 - $product_fourn->fourn_remise_percent / 100) - $product_fourn->fourn_remise).' '.$langs->trans("HT"), $htmltext).'</span>';
-						} else {
-							print '<span class="amount">'.price($product_fourn->fourn_unitprice).' '.$langs->trans("HT").'</span>';
+
+				// Better buy price
+				case 'p.minbuyprice':
+					print  '<td class="right nowraponall">';
+					if ($product_static->status_buy && $obj->bestpurchaseprice != '' && $usercancreadsupplierprice) {
+						if ($product_fourn->find_min_price_product_fournisseur($obj->rowid) > 0) {
+							if ($product_fourn->product_fourn_price_id > 0) {
+								if ((isModEnabled("fournisseur") && $user->hasRight('fournisseur', 'lire') && !getDolGlobalString('MAIN_USE_NEW_SUPPLIERMOD')) || (isModEnabled("supplier_order") && $user->hasRight('supplier_order', 'lire')) || (isModEnabled("supplier_invoice") && $user->hasRight('supplier_invoice', 'lire'))) {
+									$htmltext = $product_fourn->display_price_product_fournisseur(1, 1, 0, 1);
+									print '<span class="amount">'.$form->textwithpicto(price($product_fourn->fourn_unitprice * (1 - $product_fourn->fourn_remise_percent / 100) - $product_fourn->fourn_remise).' '.$langs->trans("HT"), $htmltext).'</span>';
+								} else {
+									print '<span class="amount">'.price($product_fourn->fourn_unitprice).' '.$langs->trans("HT").'</span>';
+								}
+							}
 						}
 					}
-				}
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+
+				// Number of buy prices - Vendor prices
+				case 'p.numbuyprice':
+					print  '<td class="right">';
+					if ($product_static->status_buy && $usercancreadsupplierprice) {
+						if (count($productFournList = $product_fourn->list_product_fournisseur_price($obj->rowid)) > 0) {
+							$htmltext = $product_fourn->display_price_product_fournisseur(1, 1, 0, 1, $productFournList);
+							print $form->textwithpicto((string) count($productFournList), $htmltext);
+						}
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+
+				// VAT or Sell Tax Rate
+				case 'p.tva_tx':
+					print '<td class="right">';
+					print vatrate($obj->tva_tx, true);
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+
+				// WAP
+				case 'p.pmp':
+					print '<td class="nowrap right">';
+					if ($usercancreadsupplierprice) {
+						print '<span class="amount">'.price($product_static->pmp, 1, $langs)."</span>";
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Cost price
+				case 'p.cost_price':
+					print '<td class="nowrap right">';
+					//print $obj->cost_price;
+					if ($usercancreadsupplierprice) {
+						print '<span class="amount">'.price($obj->cost_price).' '.$langs->trans("HT").'</span>';
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+
+				// Limit alert
+				case 'p.seuil_stock_alerte':
+					print '<td class="right">';
+					if ($product_static->type != 1) {
+						print $obj->seuil_stock_alerte;
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+
+				// not managed in stock
+				case 'p.stockable_product':
+					print '<td class="nowrap center">';
+					print ($product_static->stockable_product == '1') ? $langs->trans('Yes') : $langs->trans('No');
+					print '</td>';
+				break;
+
+				// Desired stock
+				case 'p.desiredstock':
+					print '<td class="right">';
+					if ($product_static->type != 1) {
+						print $obj->desiredstock;
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Stock real
+				case 'p.stock':
+					print '<td class="right">';
+					if ($product_static->type != 1) {
+						if ($obj->seuil_stock_alerte != '' && $product_static->stock_reel < (float) $obj->seuil_stock_alerte) {
+							print img_warning($langs->trans("StockLowerThanLimit", $obj->seuil_stock_alerte)).' ';
+						}
+						/* why ? if ($usercancreadprice) { */
+						if ($product_static->stock_reel < 0) {
+							print '<span class="warning">';
+						}
+							print price(price2num($product_static->stock_reel, 'MS'), 0, $langs, 1, 0);
+						if ($product_static->stock_reel < 0) {
+							print '</span>';
+						}
+						/* } */
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Stock virtual
+				case 'stock_virtual':
+					print '<td class="right">';
+					if ($product_static->type != 1) {
+						if ($obj->seuil_stock_alerte != '' && $product_static->stock_theorique < (float) $obj->seuil_stock_alerte) {
+							print img_warning($langs->trans("StockLowerThanLimit", $obj->seuil_stock_alerte)).' ';
+						}
+						/* why ? if ($usercancreadprice) { */
+						if ($product_static->stock_theorique < 0) {
+							print '<span class="warning">';
+						}
+							print price(price2num($product_static->stock_theorique, 'MS'), 0, $langs, 1, 0);
+						if ($product_static->stock_theorique < 0) {
+							print '</span>';
+						}
+						/* } */
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Lot/Serial
+				case 'p.tobatch':
+					print '<td class="center">';
+					print $product_static->getLibStatut(1, 2);
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Custom's code
+				case 'p.customcode':
+					print '<td>'.dol_escape_htmltag($obj->customcode).'</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Country
+				case 'p.fk_country':
+					print '<td class="center">';
+					if (!isset($conf->cache['country'][(int) $obj->fk_country])) {	// Cache to avoid a request per line
+						$conf->cache['country'][(int) $obj->fk_country] = getCountry($obj->fk_country, 'all', $db);
+					}
+					$tmparray = $conf->cache['country'][(int) $obj->fk_country];
+					if (!empty($tmparray['code']) && !$showcountrylabelinlist) {
+						print picto_from_langcode($tmparray['code'], 'title="'.dolPrintHTMLForAttribute($tmparray['label']).'"', 1);
+					} else {
+						print dolPrintHTML($tmparray['label']);
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// State
+				case 'p.fk_state':
+					print '<td>';
+					if (!empty($obj->fk_state)) {
+						print  getState($obj->fk_state, '0', $db);
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Accountancy code sell
+				case $alias_product_perentity . '.accountancy_code_sell':
+					print '<td>'.length_accountg($product_static->accountancy_code_sell).'</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				case $alias_product_perentity . '.accountancy_code_sell_intra':
+					print '<td>'.length_accountg($product_static->accountancy_code_sell_intra).'</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				case $alias_product_perentity . '.accountancy_code_sell_export':
+					print '<td>'.length_accountg($product_static->accountancy_code_sell_export).'</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Accountancy code buy
+				case $alias_product_perentity . '.accountancy_code_buy':
+					print '<td>'.length_accountg($product_static->accountancy_code_buy).'</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				case $alias_product_perentity . '.accountancy_code_buy_intra':
+					print '<td>'.length_accountg($product_static->accountancy_code_buy_intra).'</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				case $alias_product_perentity . '.accountancy_code_buy_export':
+					print '<td>'.length_accountg($product_static->accountancy_code_buy_export).'</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Date creation
+				case 'p.datec':
+					print '<td class="center nowraponall celldateheight">';
+					print dolPrintDates($db->jdate($obj->date_creation));
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Date modification
+				case 'p.tms':
+					print '<td class="center nowraponall celldateheight">';
+					print dolPrintDates($db->jdate($obj->date_modification));
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+
+				// Import ID
+				case 'p.import_key':
+					print '<td class="center nowrap">';
+					print dol_escape_htmltag((string) $product_static->import_key);
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+
+				// Status (to sell)
+				case 'p.tosell':
+					print '<td class="center nowrap">';
+					if (!empty($conf->use_javascript_ajax) && $user->hasRight("produit", "creer") && getDolGlobalString('MAIN_DIRECT_STATUS_UPDATE')) {
+						print ajax_object_onoff($product_static, 'status', 'status', 'ProductStatusOnSell', 'ProductStatusNotOnSell');
+					} else {
+						print $product_static->LibStatut($product_static->status, 5, 0);
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
+				// Status (to buy)
+				case 'p.tobuy':
+					print '<td class="center nowrap">';
+					if (!empty($conf->use_javascript_ajax) && $user->hasRight("produit", "creer") && getDolGlobalString('MAIN_DIRECT_STATUS_UPDATE')) {
+						print ajax_object_onoff($product_static, 'status_buy', 'status_buy', 'ProductStatusOnBuy', 'ProductStatusNotOnBuy');
+					} else {
+						print $product_static->LibStatut($product_static->status_buy, 5, 1);
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+				break;
 			}
 		}
 
-		// Number of buy prices - Vendor prices
-		if (!empty($arrayfields['p.numbuyprice']['checked'])) {
-			print  '<td class="right">';
-			if ($product_static->status_buy && $usercancreadsupplierprice) {
-				if (count($productFournList = $product_fourn->list_product_fournisseur_price($obj->rowid)) > 0) {
-					$htmltext = $product_fourn->display_price_product_fournisseur(1, 1, 0, 1, $productFournList);
-					print $form->textwithpicto((string) count($productFournList), $htmltext);
-				}
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// VAT or Sell Tax Rate
-		if (!empty($arrayfields['p.tva_tx']['checked'])) {
-			print '<td class="right">';
-			print vatrate($obj->tva_tx, true);
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// WAP
-		if (!empty($arrayfields['p.pmp']['checked'])) {
-			print '<td class="nowrap right">';
-			if ($usercancreadsupplierprice) {
-				print '<span class="amount">'.price($product_static->pmp, 1, $langs)."</span>";
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Cost price
-		if (!empty($arrayfields['p.cost_price']['checked'])) {
-			print '<td class="nowrap right">';
-			//print $obj->cost_price;
-			if ($usercancreadsupplierprice) {
-				print '<span class="amount">'.price($obj->cost_price).' '.$langs->trans("HT").'</span>';
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Limit alert
-		if (!empty($arrayfields['p.seuil_stock_alerte']['checked'])) {
-			print '<td class="right">';
-			if ($product_static->type != 1) {
-				print $obj->seuil_stock_alerte;
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// not managed in stock
-		if (! empty($arrayfields['p.stockable_product']['checked'])) {
-			print '<td class="nowrap center">';
-			print ($product_static->stockable_product == '1') ? $langs->trans('Yes') : $langs->trans('No');
-			print '</td>';
-		}
-
-		// Desired stock
-		if (!empty($arrayfields['p.desiredstock']['checked'])) {
-			print '<td class="right">';
-			if ($product_static->type != 1) {
-				print $obj->desiredstock;
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Stock real
-		if (!empty($arrayfields['p.stock']['checked'])) {
-			print '<td class="right">';
-			if ($product_static->type != 1) {
-				if ($obj->seuil_stock_alerte != '' && $product_static->stock_reel < (float) $obj->seuil_stock_alerte) {
-					print img_warning($langs->trans("StockLowerThanLimit", $obj->seuil_stock_alerte)).' ';
-				}
-				/* why ? if ($usercancreadprice) { */
-				if ($product_static->stock_reel < 0) {
-					print '<span class="warning">';
-				}
-					print price(price2num($product_static->stock_reel, 'MS'), 0, $langs, 1, 0);
-				if ($product_static->stock_reel < 0) {
-					print '</span>';
-				}
-				/* } */
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Stock virtual
-		if (!empty($arrayfields['stock_virtual']['checked'])) {
-			print '<td class="right">';
-			if ($product_static->type != 1) {
-				if ($obj->seuil_stock_alerte != '' && $product_static->stock_theorique < (float) $obj->seuil_stock_alerte) {
-					print img_warning($langs->trans("StockLowerThanLimit", $obj->seuil_stock_alerte)).' ';
-				}
-				/* why ? if ($usercancreadprice) { */
-				if ($product_static->stock_theorique < 0) {
-					print '<span class="warning">';
-				}
-					print price(price2num($product_static->stock_theorique, 'MS'), 0, $langs, 1, 0);
-				if ($product_static->stock_theorique < 0) {
-					print '</span>';
-				}
-				/* } */
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Lot/Serial
-		if (!empty($arrayfields['p.tobatch']['checked'])) {
-			print '<td class="center">';
-			print $product_static->getLibStatut(1, 2);
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Custom's code
-		if (!empty($arrayfields['p.customcode']['checked'])) {
-			print '<td>'.dol_escape_htmltag($obj->customcode).'</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Country
-		if (!empty($arrayfields['p.fk_country']['checked'])) {
-			print '<td class="center">';
-			if (!isset($conf->cache['country'][(int) $obj->fk_country])) {	// Cache to avoid a request per line
-				$conf->cache['country'][(int) $obj->fk_country] = getCountry($obj->fk_country, 'all', $db);
-			}
-			$tmparray = $conf->cache['country'][(int) $obj->fk_country];
-			if (!empty($tmparray['code']) && !$showcountrylabelinlist) {
-				print picto_from_langcode($tmparray['code'], 'title="'.dolPrintHTMLForAttribute($tmparray['label']).'"', 1);
-			} else {
-				print dolPrintHTML($tmparray['label']);
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// State
-		if (!empty($arrayfields['p.fk_state']['checked'])) {
-			print '<td>';
-			if (!empty($obj->fk_state)) {
-				print  getState($obj->fk_state, '0', $db);
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Accountancy code sell
-		if (!empty($arrayfields[$alias_product_perentity . '.accountancy_code_sell']['checked'])) {
-			print '<td>'.length_accountg($product_static->accountancy_code_sell).'</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		if (!empty($arrayfields[$alias_product_perentity . '.accountancy_code_sell_intra']['checked'])) {
-			print '<td>'.length_accountg($product_static->accountancy_code_sell_intra).'</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		if (!empty($arrayfields[$alias_product_perentity . '.accountancy_code_sell_export']['checked'])) {
-			print '<td>'.length_accountg($product_static->accountancy_code_sell_export).'</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Accountancy code buy
-		if (!empty($arrayfields[$alias_product_perentity . '.accountancy_code_buy']['checked'])) {
-			print '<td>'.length_accountg($product_static->accountancy_code_buy).'</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		if (!empty($arrayfields[$alias_product_perentity . '.accountancy_code_buy_intra']['checked'])) {
-			print '<td>'.length_accountg($product_static->accountancy_code_buy_intra).'</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		if (!empty($arrayfields[$alias_product_perentity . '.accountancy_code_buy_export']['checked'])) {
-			print '<td>'.length_accountg($product_static->accountancy_code_buy_export).'</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Extra fields
-		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_print_fields.tpl.php';
 		// Fields from hook
 		$parameters = array('arrayfields' => $arrayfields, 'obj' => $obj, 'i' => $i, 'totalarray' => &$totalarray);
 		$reshook = $hookmanager->executeHooks('printFieldListValue', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 		print $hookmanager->resPrint;
-		// Date creation
-		if (!empty($arrayfields['p.datec']['checked'])) {
-			print '<td class="center nowraponall">';
-			print dol_print_date($db->jdate($obj->date_creation), 'dayhour', 'tzuser');
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Date modification
-		if (!empty($arrayfields['p.tms']['checked'])) {
-			print '<td class="center nowraponall">';
-			print dol_print_date($db->jdate($obj->date_modification), 'dayhour', 'tzuser');
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Import ID
-		if (!empty($arrayfields['p.import_key']['checked'])) {
-			print '<td class="center nowrap">';
-			print dol_escape_htmltag((string) $product_static->import_key);
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Status (to sell)
-		if (!empty($arrayfields['p.tosell']['checked'])) {
-			print '<td class="center nowrap">';
-			if (!empty($conf->use_javascript_ajax) && $user->hasRight("produit", "creer") && getDolGlobalString('MAIN_DIRECT_STATUS_UPDATE')) {
-				print ajax_object_onoff($product_static, 'status', 'status', 'ProductStatusOnSell', 'ProductStatusNotOnSell');
-			} else {
-				print $product_static->LibStatut($product_static->status, 5, 0);
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Status (to buy)
-		if (!empty($arrayfields['p.tobuy']['checked'])) {
-			print '<td class="center nowrap">';
-			if (!empty($conf->use_javascript_ajax) && $user->hasRight("produit", "creer") && getDolGlobalString('MAIN_DIRECT_STATUS_UPDATE')) {
-				print ajax_object_onoff($product_static, 'status_buy', 'status_buy', 'ProductStatusOnBuy', 'ProductStatusNotOnBuy');
-			} else {
-				print $product_static->LibStatut($product_static->status_buy, 5, 1);
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
 		// Action column
 		if (!$conf->main_checkbox_left_column) {
 			print '<td class="nowrap center">';

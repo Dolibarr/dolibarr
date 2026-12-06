@@ -92,7 +92,24 @@ class CoreTest extends CommonClassTest
 		global $dolibarr_main_db_type;
 		global $dolibarr_main_db_prefix;
 
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+
 		$testtodo = 0;
+
+		$server = array();
+		$realdocumentroot = str_replace('\\', '/', realpath($dolibarr_main_document_root));
+
+		// Case 0 (automatic, no setup required):
+		// Test for subdir htdocs in a root directory that is the parent of htdocs (like case 2, using the current document root)
+		// URL: http://localhost/htdocs/admin/system/phpinfo.php
+		if ($testtodo == 0) {
+			$server["HTTPS"] = '';
+			$server["SERVER_NAME"] = 'localhost';
+			$server["SERVER_PORT"] = '80';
+			$server["DOCUMENT_ROOT"] = dirname($realdocumentroot);
+			$server["SCRIPT_NAME"] = '/'.dol_basename($realdocumentroot).'/admin/system/phpinfo.php';
+			$expectedresult = '/'.dol_basename($realdocumentroot);
+		}
 
 		// Case 1:
 		// Test for subdir dolibarrnew (that point to htdocs) in root directory /var/www
@@ -101,11 +118,11 @@ class CoreTest extends CommonClassTest
 		// - Create link from htdocs to /var/www/dolibarrnew
 		// - Put into conf.php $dolibarr_main_document_root='/var/www/dolibarrnew';
 		if ($testtodo == 1) {
-			$_SERVER["HTTPS"] = '';
-			$_SERVER["SERVER_NAME"] = 'localhost';
-			$_SERVER["SERVER_PORT"] = '80';
-			$_SERVER["DOCUMENT_ROOT"] = '/var/www';
-			$_SERVER["SCRIPT_NAME"] = '/dolibarrnew/admin/system/phpinfo.php';
+			$server["HTTPS"] = '';
+			$server["SERVER_NAME"] = 'localhost';
+			$server["SERVER_PORT"] = '80';
+			$server["DOCUMENT_ROOT"] = '/var/www';
+			$server["SCRIPT_NAME"] = '/dolibarrnew/admin/system/phpinfo.php';
 			$expectedresult = '/dolibarrnew';
 		}
 
@@ -116,11 +133,11 @@ class CoreTest extends CommonClassTest
 		// - Create link from dolibarr to /var/www/aaa
 		// - Put into conf.php $dolibarr_main_document_root='/var/www/aaa/htdocs';
 		if ($testtodo == 2) {
-			$_SERVER["HTTPS"] = '';
-			$_SERVER["SERVER_NAME"] = 'localhost';
-			$_SERVER["SERVER_PORT"] = '80';
-			$_SERVER["DOCUMENT_ROOT"] = '/var/www';
-			$_SERVER["SCRIPT_NAME"] = '/aaa/htdocs/admin/system/phpinfo.php';
+			$server["HTTPS"] = '';
+			$server["SERVER_NAME"] = 'localhost';
+			$server["SERVER_PORT"] = '80';
+			$server["DOCUMENT_ROOT"] = '/var/www';
+			$server["SCRIPT_NAME"] = '/aaa/htdocs/admin/system/phpinfo.php';
 			$expectedresult = '/aaa/htdocs';
 		}
 
@@ -132,11 +149,11 @@ class CoreTest extends CommonClassTest
 		// - Create virtual host localhostdolibarrnew that point to /home/ldestailleur/git/dolibarr/htdocs
 		// - Put into conf.php $dolibarr_main_document_root='/home/ldestailleur/git/dolibarr/htdocs';
 		if ($testtodo == 3) {
-			$_SERVER["HTTPS"] = '';
-			$_SERVER["SERVER_NAME"] = 'localhostdolibarrnew';
-			$_SERVER["SERVER_PORT"] = '80';
-			$_SERVER["DOCUMENT_ROOT"] = '/home/ldestailleur/git/dolibarr/htdocs';
-			$_SERVER["SCRIPT_NAME"] = '/admin/system/phpinfo.php';
+			$server["HTTPS"] = '';
+			$server["SERVER_NAME"] = 'localhostdolibarrnew';
+			$server["SERVER_PORT"] = '80';
+			$server["DOCUMENT_ROOT"] = '/home/ldestailleur/git/dolibarr/htdocs';
+			$server["SCRIPT_NAME"] = '/admin/system/phpinfo.php';
 			$expectedresult = '';
 		}
 
@@ -145,11 +162,11 @@ class CoreTest extends CommonClassTest
 		// a symbolic link
 		// URL: http://localhostdolibarrnew/admin/system/phpinfo.php
 		if ($testtodo == 4) {
-			$_SERVER["HTTPS"] = '';
-			$_SERVER["SERVER_NAME"] = 'localhostdolibarrnew';
-			$_SERVER["SERVER_PORT"] = '80';
-			$_SERVER["DOCUMENT_ROOT"] = '/var/www/dolibarr';	// This is a link that point to /home/ldestail/workspace/dolibarr/htdocs
-			$_SERVER["SCRIPT_NAME"] = '/admin/system/phpinfo.php';
+			$server["HTTPS"] = '';
+			$server["SERVER_NAME"] = 'localhostdolibarrnew';
+			$server["SERVER_PORT"] = '80';
+			$server["DOCUMENT_ROOT"] = '/var/www/dolibarr';	// This is a link that point to /home/ldestail/workspace/dolibarr/htdocs
+			$server["SCRIPT_NAME"] = '/admin/system/phpinfo.php';
 			$expectedresult = '';
 		}
 
@@ -161,22 +178,36 @@ class CoreTest extends CommonClassTest
 		// - Put into conf.php $dolibarr_main_document_root='/var/www/dolibarr/htdocs';
 		// - Put into conf.php $dolibarr_main_url_root='http://localhost/dolibarralias';  (because autodetect will fails in this case)
 		if ($testtodo == 5) {
-			$_SERVER["HTTPS"] = '';
-			$_SERVER["SERVER_NAME"] = 'localhost';
-			$_SERVER["SERVER_PORT"] = '80';
-			$_SERVER["DOCUMENT_ROOT"] = '/var/www';
-			$_SERVER["SCRIPT_NAME"] = '/dolibarralias/admin/system/phpinfo.php';
+			$server["HTTPS"] = '';
+			$server["SERVER_NAME"] = 'localhost';
+			$server["SERVER_PORT"] = '80';
+			$server["DOCUMENT_ROOT"] = '/var/www';
+			$server["SCRIPT_NAME"] = '/dolibarralias/admin/system/phpinfo.php';
 			$expectedresult = '/dolibarralias';
 		}
 
-		// Force to rerun filefunc.inc.php
-		include dirname(__FILE__).'/../../htdocs/filefunc.inc.php';
+		// Rerun filefunc.inc.php into a new PHP process: it can't be included twice (functions and constants already defined)
+		$tmpdir = DOL_DATA_ROOT.'/admin/temp';
+		dol_mkdir($tmpdir);
+		$tmpscript = $tmpdir.'/phpunit_coretest_detecturlroot.php';
+		$content = "<?php\n";
+		$content .= '$_SERVER = array_merge($_SERVER, '.var_export($server, true).");\n";
+		$content .= 'include '.var_export($realdocumentroot.'/filefunc.inc.php', true).";\n";
+		$content .= "print json_encode(array('DOL_MAIN_URL_ROOT' => DOL_MAIN_URL_ROOT, 'DOL_URL_ROOT' => DOL_URL_ROOT));\n";
+		file_put_contents($tmpscript, $content);
 
-		if ($testtodo != 0) {
-			print __METHOD__." DOL_MAIN_URL_ROOT=".DOL_MAIN_URL_ROOT."\n";
-			print __METHOD__." DOL_URL_ROOT=".DOL_URL_ROOT."\n";
-			$this->assertEquals($expectedresult, DOL_URL_ROOT);
-		}
+		$output = array();
+		$exitcode = 0;
+		$lastline = $this->runPhpScript(escapeshellarg($tmpscript), $output, $exitcode);
+		dol_delete_file($tmpscript);
+
+		$this->assertEquals(0, $exitcode, 'Failed to run filefunc.inc.php into a new process: '.implode("\n", $output));
+		$result = json_decode((string) $lastline, true);
+		$this->assertIsArray($result, 'Bad output of filefunc.inc.php run: '.implode("\n", $output));
+
+		print __METHOD__." DOL_MAIN_URL_ROOT=".$result['DOL_MAIN_URL_ROOT']."\n";
+		print __METHOD__." DOL_URL_ROOT=".$result['DOL_URL_ROOT']."\n";
+		$this->assertEquals($expectedresult, $result['DOL_URL_ROOT']);
 
 		return true;
 	}

@@ -11,6 +11,7 @@
  * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2026		Anthony Berton		<anthony.berton@bb2a.fr>
  * Copyright (C) 2026		Joachim Kueter			<git-jk@bloxera.com>
+ * Copyright (C) 2026		Liam Esteffe		<49373092+Liam-Esteffe@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -1357,8 +1358,8 @@ if (count($listofextcals)) {
 							$newevent = $icalevent;
 							unset($newevent['RRULE']);
 							if (!empty($icalevent['DTSTART;VALUE=DATE'])) {
-								$newevent['DTSTART;VALUE=DATE'] = dol_print_date($occurrencestart, '%Y%m%d');
-								$newevent['DTEND;VALUE=DATE'] = dol_print_date($occurrenceend + 1, '%Y%m%d');
+								$newevent['DTSTART;VALUE=DATE'] = dol_print_date($occurrencestart, '%Y%m%d', 'gmt');
+								$newevent['DTEND;VALUE=DATE'] = dol_print_date($occurrenceend + 1, '%Y%m%d', 'gmt');
 							} else {
 								$newevent['DTSTART'] = $occurrencestart;
 								$newevent['DTEND'] = $occurrenceend;
@@ -1454,10 +1455,13 @@ if (count($listofextcals)) {
 				$event = new ActionComm($db);
 				$addevent = false;
 				if (isset($icalevent['DTSTART;VALUE=DATE'])) { // fullday event
-					// For full day events, date are also GMT but they won't but converted using tz during output
-					$datestart = dol_stringtotime($icalevent['DTSTART;VALUE=DATE'], 1);
+					// A DATE value has no time and no timezone: we anchor it to midnight in the user timezone
+					// so the calendar day box matches the date written in the file whatever the user timezone
+					// (otherwise users in a timezone west of UTC see the event one day before).
+					$tmpdatearray = dol_getdate(dol_stringtotime($icalevent['DTSTART;VALUE=DATE'], 1), true, 'gmt');
+					$datestart = dol_mktime(0, 0, 0, $tmpdatearray['mon'], $tmpdatearray['mday'], $tmpdatearray['year'], 'tzuserrel');
 					if (empty($icalevent['DTEND;VALUE=DATE'])) {
-						$dateend = $datestart + 86400 - 1;
+						$dateend = dol_stringtotime($icalevent['DTSTART;VALUE=DATE'], 1) + 86400 - 1;
 					} else {
 						$dateend = dol_stringtotime($icalevent['DTEND;VALUE=DATE'], 1) - 1; // We remove one second to get last second of day
 					}

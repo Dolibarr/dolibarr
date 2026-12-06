@@ -82,6 +82,7 @@ class Accountancy extends DolibarrApi
 	 *
 	 * @url		GET exportdata
 	 *
+	 * @throws	RestException	400		Accountancy export start or end date is not a valid date
 	 * @throws	RestException	401		Insufficient rights
 	 * @throws	RestException	404		Accountancy export period not found
 	 * @throws	RestException	404		Accountancy export start or end date not defined
@@ -105,6 +106,12 @@ class Accountancy extends DolibarrApi
 		if ($period == 'custom') {
 			if ($date_min == '' && $date_max == '') {
 				throw new RestException(404, 'Accountancy export start and end date for custom period not defined');
+			}
+			// Reject dates that cannot be parsed: ignoring them would drop the filter and export (and flag) every movement
+			foreach (array('date_min' => $date_min, 'date_max' => $date_max) as $date_param => $date_value) {
+				if ($date_value != '' && !self::isValidExportDate($date_value)) {
+					throw new RestException(400, 'Accountancy export '.$date_param.' is not a valid date, expected format is YYYY-MM-DD');
+				}
 			}
 		}
 		if ($format == '') {
@@ -241,7 +248,13 @@ class Accountancy extends DolibarrApi
 
 			if (empty($notnotifiedasexport)) {
 				if (is_array($bookkeeping->lines)) {
+					$reexport = getDolGlobalString('ACCOUNTING_REEXPORT');
 					foreach ($bookkeeping->lines as $movement) {
+						// Keep the original export date, like the web export does, unless re-export is enabled
+						if (!empty($movement->date_export) && empty($reexport)) {
+							continue;
+						}
+
 						$now = dol_now();
 
 						$sql = " UPDATE " . MAIN_DB_PREFIX . "accounting_bookkeeping";
@@ -270,18 +283,21 @@ class Accountancy extends DolibarrApi
 				$this->db->rollback();
 				throw new RestException(500, 'Error accountancy export : '.implode(',', $accountancyexport->errors));
 			} else {
-				$this->db->commit();
-
+				// Check the generated file before commit, so movements are not marked as exported when no valid file is returned
 				$filedata = $accountancyexport->generatedfiledata;
 				if (empty($filedata['downloadFilePath']) || empty($filedata['downloadFileFullName'])) {
+					$this->db->rollback();
 					throw new RestException(500, 'Accounting export generated no downloadable file');
 				}
 
 				$outputdir = !empty($conf->accounting->multidir_output[$conf->entity]) ? $conf->accounting->multidir_output[$conf->entity] : $conf->accounting->dir_output;
 				$outputdir = rtrim($outputdir, '/').'/';
 				if (strpos($filedata['downloadFilePath'], $outputdir) !== 0) {
+					$this->db->rollback();
 					throw new RestException(500, 'Accounting export generated a file outside the accounting output directory');
 				}
+
+				$this->db->commit();
 
 				return array(
 					'modulepart' => 'accounting',
@@ -291,5 +307,20 @@ class Accountancy extends DolibarrApi
 				);
 			}
 		}
+	}
+
+	/**
+	 * Check that a date given to the export is a real calendar date in format YYYY-MM-DD
+	 *
+	 * @param	string	$date	Date to check
+	 * @return	bool			True if the date is valid
+	 */
+	private static function isValidExportDate($date)
+	{
+		if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $reg)) {
+			return false;
+		}
+
+		return checkdate((int) $reg[2], (int) $reg[3], (int) $reg[1]) && strtotime($date) !== false;
 	}
 }

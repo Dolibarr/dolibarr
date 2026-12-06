@@ -2176,6 +2176,10 @@ function dolGetElementUrl($objectid, $objecttype, $withpicto = 0, $option = '')
 		$classpath = 'product/stock/class';
 		$module = 'stock';
 		$myobject = 'productlot';
+	} elseif ($objecttype == 'stocktransfer') {
+		$classpath = 'product/stock/stocktransfer/class';
+		$module = 'stocktransfer';
+		$myobject = 'stocktransfer';
 	}
 
 	// Generic case for $classfile and $classname
@@ -2222,7 +2226,7 @@ function dolGetElementUrl($objectid, $objecttype, $withpicto = 0, $option = '')
 				if ($res > 0) {
 					$ret = $object->getNomUrl($withpicto, $option);
 				} elseif ($res == 0) {
-					$ret = $langs->trans('Deleted');
+					$ret = '<span class="opacitymedium">'.$langs->trans('Deleted').'</span>';
 				}
 				unset($object);
 			} else {

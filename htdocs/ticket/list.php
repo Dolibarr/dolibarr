@@ -171,6 +171,9 @@ include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_array_fields.tpl.php';
 $parameters = array('arrayfields' => &$arrayfields);
 $reshook = $hookmanager->executeHooks('completeArrayFields', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 
+// Change position of fields in arrayfield and object
+include DOL_DOCUMENT_ROOT.'/core/tpl/arrayfield_object_position_fields.tpl.php';
+
 $object->fields = dol_sort_array($object->fields, 'position');
 $arrayfields = dol_sort_array($arrayfields, 'position');
 
@@ -876,7 +879,7 @@ if (!empty($moreforfilter)) {
 }
 
 $varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
-$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column); // This also change content of $arrayfields
+$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column, 1); // This also change content of $arrayfields
 $selectedfields = ($mode != 'kanban' ? $htmlofselectarray : '');
 $selectedfields .= (count($arrayofmassactions) ? $form->showCheckAddButtons('checkforselect', 1) : '');
 
@@ -895,7 +898,30 @@ if ($conf->main_checkbox_left_column) {
 	print $searchpicto;
 	print '</td>';
 }
-foreach ($object->fields as $key => $val) {
+// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $keyfield => $valfield) {
+	if (empty($valfield['checked'])) {
+		continue;
+	}
+	$regkey = array();
+	// Extra fields
+	if (preg_match('/^ef\.(.+)$/', $keyfield, $regkey)) {
+		$extrafieldsonlykey = $regkey[1];
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
+		$extrafieldsonlykey = '';
+		continue;
+	}
+	// Alias of thirdparty
+	if ($keyfield == 's.name_alias') {
+		print '<td class="liste_titre"><input type="text" class="flat maxwidth75" name="search_alias" value="'.dolPrintHTMLForAttribute($search_alias).'"></td>';
+		continue;
+	}
+	// Fields of object
+	if (!preg_match('/^t\.(.+)$/', $keyfield, $regkey) || !isset($object->fields[$regkey[1]])) {
+		continue;
+	}
+	$key = $regkey[1];
+	$val = $object->fields[$key];
 	$searchkey = empty($search[$key]) ? '' : $search[$key];
 	$cssforfield = (empty($val['csslist']) ? (empty($val['css']) ? '' : $val['css']) : $val['csslist']);
 	if ($key == 'fk_statut') {
@@ -993,12 +1019,7 @@ foreach ($object->fields as $key => $val) {
 			print '</td>';
 		}
 	}
-	if ($key == 'fk_soc' && !empty($arrayfields['s.name_alias']['checked'])) {
-		print '<td class="liste_titre"><input type="text" class="flat maxwidth75" name="search_alias" value="'.dolPrintHTMLForAttribute($search_alias).'"></td>';
-	}
 }
-// Extra fields
-include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
 
 // Fields from hook
 $parameters = array('arrayfields' => $arrayfields);
@@ -1023,7 +1044,31 @@ if ($conf->main_checkbox_left_column) {
 	print getTitleFieldOfList(($mode != 'kanban' ? $selectedfields : ''), 0, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ')."\n";
 	$totalarray['nbfield']++;
 }
-foreach ($object->fields as $key => $val) {
+// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $keyfield => $valfield) {
+	if (empty($valfield['checked'])) {
+		continue;
+	}
+	$regkey = array();
+	// Extra fields
+	if (preg_match('/^ef\.(.+)$/', $keyfield, $regkey)) {
+		$extrafieldsonlykey = $regkey[1];
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
+		$extrafieldsonlykey = '';
+		continue;
+	}
+	// Alias of thirdparty
+	if ($keyfield == 's.name_alias') {
+		print getTitleFieldOfList($arrayfields['s.name_alias']['label'], 0, $_SERVER['PHP_SELF'], 's.name_alias', '', $param, '', $sortfield, $sortorder)."\n";
+		$totalarray['nbfield']++;
+		continue;
+	}
+	// Fields of object
+	if (!preg_match('/^t\.(.+)$/', $keyfield, $regkey) || !isset($object->fields[$regkey[1]])) {
+		continue;
+	}
+	$key = $regkey[1];
+	$val = $object->fields[$key];
 	$cssforfield = (empty($val['csslist']) ? (empty($val['css']) ? '' : $val['css']) : $val['csslist']);
 	if ($key == 'fk_statut' || $key == 'severity_code') {
 		$cssforfield .= ($cssforfield ? ' ' : '').'center';
@@ -1039,13 +1084,7 @@ foreach ($object->fields as $key => $val) {
 		print getTitleFieldOfList($arrayfields['t.'.$key]['label'], 0, $_SERVER['PHP_SELF'], 't.'.$key, '', $param, ($cssforfield ? 'class="'.$cssforfield.'"' : ''), $sortfield, $sortorder, ($cssforfield ? $cssforfield.' ' : ''), 0, (empty($val['helplist']) ? '' : $val['helplist']))."\n";
 		$totalarray['nbfield']++;
 	}
-	if ($key == 'fk_soc' && !empty($arrayfields['s.name_alias']['checked'])) {
-		print getTitleFieldOfList($arrayfields['s.name_alias']['label'], 0, $_SERVER['PHP_SELF'], 's.name_alias', '', $param, '', $sortfield, $sortorder)."\n";
-		$totalarray['nbfield']++;
-	}
 }
-// Extra fields
-include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
 // Hook fields
 $parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder, 'totalarray' => &$totalarray);
 $reshook = $hookmanager->executeHooks('printFieldListTitle', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
@@ -1129,7 +1168,35 @@ while ($i < $imaxinloop) {
 			}
 		}
 		// Fields
-		foreach ($object->fields as $key => $val) {
+		// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+		foreach ($arrayfields as $keyfield => $valfield) {
+			if (empty($valfield['checked'])) {
+				continue;
+			}
+			$regkey = array();
+			// Extra fields
+			if (preg_match('/^ef\.(.+)$/', $keyfield, $regkey)) {
+				$extrafieldsonlykey = $regkey[1];
+				include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_print_fields.tpl.php';
+				$extrafieldsonlykey = '';
+				continue;
+			}
+			// Alias of thirdparty
+			if ($keyfield == 's.name_alias') {
+				print '<td class="tdoverflowmax150" title="'.dolPrintHTMLForAttribute($obj->thirdparty_alias).'">';
+				print '<span class="spantitle">'.dolPrintHTML($obj->thirdparty_alias).'</span>';
+				print '</td>';
+				if (!$i) {
+					$totalarray['nbfield']++;
+				}
+				continue;
+			}
+			// Fields of object
+			if (!preg_match('/^t\.(.+)$/', $keyfield, $regkey) || !isset($object->fields[$regkey[1]])) {
+				continue;
+			}
+			$key = $regkey[1];
+			$val = $object->fields[$key];
 			$cssforfield = (empty($val['csslist']) ? (empty($val['css']) ? '' : $val['css']) : $val['csslist']);
 			if (in_array($val['type'], array('date', 'datetime', 'timestamp'))) {
 				$cssforfield .= ($cssforfield ? ' ' : '').'center';
@@ -1137,6 +1204,9 @@ while ($i < $imaxinloop) {
 
 			if (in_array($val['type'], array('timestamp'))) {
 				$cssforfield .= ($cssforfield ? ' ' : '').'nowrap';
+			}
+			if ($key == 'tms') {
+				$cssforfield .= ($cssforfield ? ' ' : '').'celldateheight';
 			}
 			if (in_array($key, array('ref', 'fk_project'))) {
 				$cssforfield .= ($cssforfield ? ' ' : '').'nowraponall';
@@ -1176,7 +1246,7 @@ while ($i < $imaxinloop) {
 					print $s;
 					print '</span>';
 				} elseif ($key == 'tms') {
-					print dol_print_date($db->jdate($obj->$key), 'dayhour', 'tzuser');
+					print dolPrintDates($db->jdate($obj->$key));
 				} elseif ($key == 'fk_user_create') {
 					if ($object->fk_user_create > 0) {
 						if (isset($conf->cache['user'][$object->fk_user_create])) {
@@ -1255,17 +1325,7 @@ while ($i < $imaxinloop) {
 					$totalarray['val']['t.'.$key] += $object->$key;
 				}
 			}
-			if ($key == 'fk_soc' && !empty($arrayfields['s.name_alias']['checked'])) {
-				print '<td class="tdoverflowmax150" title="'.dolPrintHTMLForAttribute($obj->thirdparty_alias).'">';
-				print '<span class="spantitle">'.dolPrintHTML($obj->thirdparty_alias).'</span>';
-				print '</td>';
-				if (!$i) {
-					$totalarray['nbfield']++;
-				}
-			}
 		}
-		// Extra fields
-		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_print_fields.tpl.php';
 		// Fields from hook
 		$parameters = array('arrayfields' => $arrayfields, 'object' => $object, 'obj' => $obj, 'i' => $i, 'totalarray' => &$totalarray);
 		$reshook = $hookmanager->executeHooks('printFieldListValue', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
