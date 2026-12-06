@@ -316,6 +316,7 @@ class MembersTypes extends DolibarrApi
 		unset($object->array_options);
 		unset($object->linkedObjectsIds);
 		unset($object->context);
+		unset($object->members);
 		unset($object->canvas);
 		unset($object->fk_project);
 		unset($object->contact);

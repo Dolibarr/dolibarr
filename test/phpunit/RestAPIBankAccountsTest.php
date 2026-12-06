@@ -310,4 +310,35 @@ class RestAPIBankAccountsTest extends AbstractRestAPITest
 		// Last, as it destroys data when the guard is missing
 		$this->getUrl('bankaccounts/0', $test, 'DELETE', null, 404);
 	}
+
+	/**
+	 * testRestBankAccountDuplicateRef
+	 *
+	 * @return void
+	 */
+	public function testRestBankAccountDuplicateRef()
+	{
+		$test = "Create bank account with duplicate ref or label";
+
+		$ref = "TD".mt_rand(0, 99999999);
+		$data = array(
+			"ref" => $ref,
+			"label" => "testRestBankDuplicate ".$ref,
+			"type" => 1,
+			"currency_code" => "EUR",
+			"country_id" => 1,
+		);
+		$result = $this->getUrl('bankaccounts', $test, 'POST', $data);
+		$this->assertGreaterThan(0, (int) $result['content'], "$test Initial bank account creation must succeed");
+
+		// Exact same POST (duplicate ref and label) must return 400
+		$dup = $this->getUrl('bankaccounts', "$test (exact duplicate)", 'POST', $data, 400);
+		$this->assertStringContainsString('already exists', strtolower($dup['content']['error']['message'] ?? ''));
+
+		// Same ref with a different label must also return 400
+		$dupRef = $data;
+		$dupRef['label'] = "testRestBankDuplicateOther ".$ref;
+		$resRef = $this->getUrl('bankaccounts', "$test (duplicate ref)", 'POST', $dupRef, 400);
+		$this->assertStringContainsString('already exists', strtolower($resRef['content']['error']['message'] ?? ''));
+	}
 }
