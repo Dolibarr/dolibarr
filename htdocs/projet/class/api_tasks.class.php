@@ -145,6 +145,12 @@ class Tasks extends DolibarrApi
 		if ($socids) {
 			$sql .= " AND p.fk_soc IN (" . $this->db->sanitize((string) $socids) . ")";
 		}
+		// If user has no permission to see all projects, we force the search on tasks of projects he is allowed to see only (public projects or projects he is a contact of), like the api_projects list does
+		if (!DolibarrApiAccess::$user->hasRight('projet', 'all', 'lire')) {
+			$project_static = new Project($this->db);
+			$projectsListId = $project_static->getProjectsAuthorizedForUser(DolibarrApiAccess::$user, 0, 1, 0);
+			$sql .= " AND p.rowid IN (" . $this->db->sanitize($projectsListId) . ")";
+		}
 		// Search on sale representative
 		if ($search_sale && $search_sale != '-1') {
 			if ($search_sale == -2) {
