@@ -314,7 +314,7 @@ class InterfaceWorkflowManager extends DolibarrTriggers
 			return $ret;
 		}
 
-		// classify billed order & billed proposal
+		// classify billed order & close proposal
 		if ($action == 'BILL_SUPPLIER_VALIDATE') {
 			dol_syslog("Trigger '".$this->name."' for action '$action' launched by ".__FILE__.". id=".$object->id);
 
@@ -348,7 +348,8 @@ class InterfaceWorkflowManager extends DolibarrTriggers
 				}
 			}
 
-			// Secondly, we set to linked Proposal to "Billed" if WORKFLOW_INVOICE_CLASSIFY_BILLED_SUPPLIER_PROPOSAL is set.
+			// Secondly, we close the linked signed vendor proposals if WORKFLOW_INVOICE_CLASSIFY_BILLED_SUPPLIER_PROPOSAL is set.
+			// A vendor proposal has no "Billed" status, so it is set to "Closed".
 			if (isModEnabled('supplier_proposal') && getDolGlobalString('WORKFLOW_INVOICE_CLASSIFY_BILLED_SUPPLIER_PROPOSAL')) {
 				$object->fetchObjectLinked(0, 'supplier_proposal', $object->id, $object->element);
 				if (!empty($object->linkedObjects['supplier_proposal'])) {
@@ -363,9 +364,13 @@ class InterfaceWorkflowManager extends DolibarrTriggers
 					if ($this->shouldClassify($conf, $totalonlinkedelements, (float) $object->total_ht)) {
 						foreach ($object->linkedObjects['supplier_proposal'] as $element) {
 							/** @var SupplierProposal $element */
-							$ret = $element->classifyBilled($user);
-							if ($ret < 0) {
-								return $ret;
+							if ($element->status == SupplierProposal::STATUS_SIGNED) {
+								$element->fetch_thirdparty();
+								// cloture() overwrites the private note, so we give it the current one
+								$ret = $element->cloture($user, SupplierProposal::STATUS_CLOSE, (string) $element->note_private);
+								if ($ret < 0) {
+									return $ret;
+								}
 							}
 						}
 					}
