@@ -63,9 +63,6 @@ class Partnerships extends DolibarrApi
 	 * @param	int		$id				ID of partnership (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
-	 * @url	GET partnerships/{id}
-	 * @url	GET {id}
-	 *
 	 * @throws RestException 403 Not allowed
 	 * @throws RestException 404 Not found
 	 */
