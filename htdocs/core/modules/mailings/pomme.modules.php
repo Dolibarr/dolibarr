@@ -68,6 +68,23 @@ class mailing_pomme extends MailingTargets
 		$this->db = $db;
 	}
 
+	/**
+	 * Return the shared entity filter for the recipient queries (user alias u).
+	 *
+	 * @return string SQL condition
+	 */
+	private function getSqlUserEntityFilter()
+	{
+		if (isModEnabled('multicompany') && getDolGlobalInt('MULTICOMPANY_TRANSVERSE_MODE')) {
+			// In centralized mode, the entity scope applies to group memberships.
+			$sql = " AND (u.entity = 0 OR u.rowid IN (";
+			$sql .= "SELECT ug.fk_user FROM ".MAIN_DB_PREFIX."usergroup_user as ug";
+			$sql .= " WHERE ug.entity IN (".$this->db->sanitize(getEntity('usergroup')).")))";
+			return $sql;
+		}
+
+		return " AND u.entity IN (".$this->db->sanitize(getEntity('user')).")";
+	}
 
 	/**
 	 *	On the main mailing area, there is a box with statistics.
@@ -79,7 +96,7 @@ class mailing_pomme extends MailingTargets
 	 */
 	public function getSqlArrayForStats()
 	{
-		global $conf, $langs;
+		global $langs;
 
 		$langs->load("users");
 
@@ -88,7 +105,7 @@ class mailing_pomme extends MailingTargets
 		$sql .= " count(distinct(u.email)) as nb";
 		$sql .= " FROM ".MAIN_DB_PREFIX."user as u";
 		$sql .= " WHERE u.email != ''"; // u.email IS NOT NULL est implicit dans ce test
-		$sql .= " AND u.entity IN (0,".((int) $conf->entity).")";
+		$sql .= $this->getSqlUserEntityFilter();
 
 		$statssql[0] = $sql;
 
@@ -111,7 +128,7 @@ class mailing_pomme extends MailingTargets
 		$sql = "SELECT count(distinct(u.email)) as nb";
 		$sql .= " FROM ".MAIN_DB_PREFIX."user as u";
 		$sql .= " WHERE u.email != ''"; // u.email IS NOT NULL est implicit dans ce test
-		$sql .= " AND u.entity IN (0,".((int) $conf->entity).")";
+		$sql .= $this->getSqlUserEntityFilter();
 		if (empty($this->evenunsubscribe)) {
 			$sql .= " AND NOT EXISTS (SELECT rowid FROM ".MAIN_DB_PREFIX."mailing_unsubscribe as mu WHERE mu.email = u.email and mu.entity = ".((int) $conf->entity).")";
 		}
@@ -184,7 +201,7 @@ class mailing_pomme extends MailingTargets
 		$sql .= " u.lastname, u.firstname as firstname, u.civility as civility_id, u.login, u.office_phone";
 		$sql .= " FROM ".MAIN_DB_PREFIX."user as u";
 		$sql .= " WHERE u.email <> ''"; // u.email IS NOT NULL est implicit dans ce test
-		$sql .= " AND u.entity IN (0,".((int) $conf->entity).")";
+		$sql .= $this->getSqlUserEntityFilter();
 		$sql .= " AND u.email NOT IN (SELECT email FROM ".MAIN_DB_PREFIX."mailing_cibles WHERE fk_mailing=".((int) $mailing_id).")";
 		if (GETPOSTISSET("filter") && GETPOST("filter") == '1') {
 			$sql .= " AND u.statut=1";
