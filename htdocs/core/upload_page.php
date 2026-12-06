@@ -754,7 +754,7 @@ if (empty($action)) {
 		$langs->load("salaries");
 		$uploadform .= '
 		<div id="userpayroll" class="flex-item flex-item-uploadfile">'.img_picto('', 'salary', 'class="fa-2x"').'<br>
-		<div>'.$langs->trans("UserPaySlip").'<br><br>';
+		<div>'.$langs->trans("Salaries").'<br><br>';
 
 		$uploadform .= img_picto('', 'user', 'class="pictofixedwidth"');
 		$uploadform .= $form->select_dolusers(GETPOSTINT('usersalaryid') > 0 ? GETPOSTINT('usersalaryid') : -1, 'usersalaryid', $langs->transnoentitiesnoconv("Employee"), null, 0, 'hierarchyme', '', '', 0, 0, '', 0, '', 'maxwidth200 disableautoopen', 1);
@@ -1156,15 +1156,16 @@ if ($action == 'showsummary') {
 		// Thirdparty
 		$tmpthirdparty = new Societe($db);
 		print img_picto('', 'company', 'class="pictofixedwidth"').$langs->trans("ThirdParty").'<br>';
+		$resultfindthirdparty = 0;
 		if (GETPOSTINT('socid')) {
 			$tmpthirdparty->fetch(GETPOSTINT('socid'));
 			// TODO We can show a warning if we find a diff with autodetected value $nameindoc
 		} else {
 			// Try to find thirdparty
-			$result = $tmpthirdparty->findNearest(0, $nameindoc, '', '', $idprof1indoc, $idprof2indoc, '', '', '', '', $emailindoc, $nameindoc, 0, 0, $vatnumberindoc);
+			$resultfindthirdparty = $tmpthirdparty->findNearest(0, $nameindoc, '', '', $idprof1indoc, $idprof2indoc, '', '', '', '', $emailindoc, $nameindoc, 0, 1, $vatnumberindoc);	// Filter on supplier only (is_client not filtered) because we are importing a supplier invoice
 
-			if ($result > 0) {
-				$tmpthirdparty->fetch($result);
+			if ($resultfindthirdparty > 0) {
+				$tmpthirdparty->fetch($resultfindthirdparty);
 			}
 		}
 
@@ -1179,7 +1180,10 @@ if ($action == 'showsummary') {
 		print $s;
 		print '<br><br>';
 		if (empty($tmpthirdparty->id)) {
-			if ($s) {
+			if ($resultfindthirdparty == -2) {
+				// Several thirdparties match the data extracted from the document (often a duplicate name, the search is case-insensitive)
+				print '<span class="warning">'.dolPrintHTML($langs->trans("SeveralThirdPartiesMatchDataFoundInDocument", $nameindoc)).'</span><br>';
+			} elseif ($s) {
 				print '<span class="warning">'.$langs->trans("NotFoundInDatabase").'</span><br>';
 			}
 			print $form->select_company($socid, 'socid', '((s.fournisseur:=:1) AND (s.status:=:1))', 'ChooseTheThirdPartyTouse', 1, 0, array(), 0, 'minwidth300 maxwidth400 disableautoopen', '', '', 1, array(), false, array(), 'supplier');

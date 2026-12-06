@@ -52,7 +52,7 @@ class VariousPayments extends DolibarrApi
 	 *
 	 * Return an array with the various payment information.
 	 *
-	 * @param	int		$id		ID of the various payment
+	 * @param	int		$id		ID of the various payment (use 0 to get a specimen record)
 	 * @return  Object			Object with cleaned properties
 	 *
 	 * @throws RestException 403 Access denied
@@ -65,10 +65,14 @@ class VariousPayments extends DolibarrApi
 		}
 
 		$payment = new PaymentVarious($this->db);
-		$result = $payment->fetch($id);
+		if ($id == 0) {
+			$result = $payment->initAsSpecimen();
+		} else {
+			$result = $payment->fetch($id);
+		}
 		// PaymentVarious::fetch() returns 1 even when the record does not exist,
 		// so also check that the id was actually loaded.
-		if ($result <= 0 || empty($payment->id)) {
+		if ($result <= 0 || ($id != 0 && empty($payment->id))) {
 			throw new RestException(404, 'Various payment not found');
 		}
 

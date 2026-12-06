@@ -2901,6 +2901,8 @@ class Expedition extends CommonObject
 
 		dol_syslog(get_class($this)."::initAsSpecimen");
 
+		// The class is loaded at top of file only when module order is enabled
+		require_once DOL_DOCUMENT_ROOT.'/commande/class/commande.class.php';
 		$order = new Commande($this->db);
 		$order->initAsSpecimen();
 

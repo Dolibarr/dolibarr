@@ -132,14 +132,14 @@ $id = GETPOST('id', 'alpha'); // We accept non numeric id. We will filter later.
 // create a jobs object
 $object = new Cronjob($db);
 
-$filter = array();
+$filter = '';
 if (!empty($id)) {
 	if (!is_numeric($id)) {
 		echo "Error: Bad value for parameter job id";
 		dol_syslog("cron_run_jobs.php Bad value for parameter job id", LOG_WARNING);
 		exit;
 	}
-	$filter['t.rowid'] = $id;
+	$filter = '(t.rowid:=:'.((int) $id).')';
 }
 
 // Update old jobs that were not closed correctly so processing is moved from 1 to 0 (otherwise task stopped with fatal error are always in status "in progress")

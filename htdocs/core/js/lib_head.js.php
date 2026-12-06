@@ -1854,6 +1854,34 @@ $(document).on('select2:open', (e) => {
 }
 ?>
 
+/**
+ * For rtl languages, align the right edge of the dropdown of a select2 combo with the right edge of the combo.
+ * select2 always positions the dropdown from the left edge of the combo, so a dropdown larger than the combo overflows on the right.
+ */
+if (typeof jQuery.fn.on === 'function') {
+	var select2RtlScrollX = 0;
+	$(document).on('select2:opening', function () {
+		select2RtlScrollX = window.scrollX;
+	});
+	$(document).on('select2:open', function (e) {
+		if (window.getComputedStyle(document.body).direction !== 'rtl') {
+			return;
+		}
+		var select2 = $(e.target).data('select2');
+		if (!select2 || !select2.$dropdown || !select2.$container) {
+			return;
+		}
+		/* Here, select2 has already positioned the dropdown and focused its search field (that may have scrolled the page horizontally) */
+		var $dropdown = select2.$dropdown.find('.select2-dropdown');
+		if (!$dropdown.length) {
+			return;
+		}
+		var delta = $dropdown[0].getBoundingClientRect().right - select2.$container[0].getBoundingClientRect().right;
+		$dropdown.css('margin-left', (parseFloat($dropdown.css('margin-left')) || 0) - delta);
+		window.scrollTo(select2RtlScrollX, window.scrollY);
+	});
+}
+
 
 /**
  * Code to manage drag and drop inside kanban group by view - handles sortable columns and item movement between status columns

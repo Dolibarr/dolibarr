@@ -132,7 +132,7 @@ $fieldstosearchall = array(
 
 $arrayfields = array(
 	'cp.rowid' => array('label' => $langs->trans("TechnicalID"), 'checked' => '-1', 'enabled' => '1', 'position' => 1),
-	'cp.ref' => array('label' => $langs->trans("Ref"), 'checked' => '1'),
+	'cp.ref' => array('label' => $langs->trans("Ref"), 'checked' => '1', 'position' => 10),
 	'cp.fk_user' => array('label' => $langs->trans("Employee"), 'checked' => '1', 'position' => 20),
 	'cp.fk_validator' => array('label' => $langs->trans("ValidatorCP"), 'checked' => '1', 'position' => 30),
 	'cp.fk_type' => array('label' => $langs->trans("Type"), 'checked' => '1', 'position' => 35),
@@ -150,6 +150,11 @@ include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_array_fields.tpl.php';
 // Add hook to complete $arrayfield
 $parameters = array('arrayfields' => &$arrayfields);
 $reshook = $hookmanager->executeHooks('completeArrayFields', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
+
+// Change position of fields in arrayfield and object
+include DOL_DOCUMENT_ROOT.'/core/tpl/arrayfield_object_position_fields.tpl.php';
+
+$arrayfields = dol_sort_array($arrayfields, 'position');
 
 
 // Security check
@@ -618,7 +623,7 @@ if (!empty($moreforfilter)) {
 }
 
 $varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
-$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column);  // This also change content of $arrayfields with user setup
+$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column, 1);  // This also change content of $arrayfields with user setup
 $selectedfields = ($mode != 'kanban' ? $htmlofselectarray : '');
 $selectedfields .= (count($arrayofmassactions) ? $form->showCheckAddButtons('checkforselect', 1) : '');
 
@@ -640,136 +645,136 @@ if ($conf->main_checkbox_left_column) {
 	print $searchpicto;
 	print '</td>';
 }
-if (!empty($arrayfields['cp.rowid']['checked'])) {
-	print '<td class="liste_titre center">';
-	print '<input class="flat width50" type="text" name="search_id" value="'.dolPrintHTMLForAttribute($search_id).'">';
-	print '</td>';
-}
-if (!empty($arrayfields['cp.ref']['checked'])) {
-	print '<td class="liste_titre">';
-	print '<input class="flat maxwidth50" type="text" name="search_ref" value="'.dol_escape_htmltag($search_ref).'">';
-	print '</td>';
-}
-
 $morefilter = '';
-if (!empty($arrayfields['cp.fk_user']['checked'])) {
-	if (getDolGlobalString('HOLIDAY_HIDE_FOR_NON_SALARIES')) {
-		$morefilter = 'AND employee = 1';
+// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $key => $val) {
+	if (empty($val['checked'])) {
+		continue;
 	}
-
-	// User
-	$disabled = 0;
-	// If into the tab holiday of a user ($id is set in such a case)
-	if ($id && !GETPOSTISSET('search_employee')) {
-		$search_employee = $id;
-		$disabled = 1;
+	// Extra fields
+	$regkey = array();
+	if (preg_match('/^ef\.(.+)$/', $key, $regkey)) {
+		$extrafieldsonlykey = $regkey[1];
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
+		$extrafieldsonlykey = '';
+		continue;
 	}
+	switch ($key) {
+		case 'cp.rowid':
+			print '<td class="liste_titre center">';
+			print '<input class="flat width50" type="text" name="search_id" value="'.dolPrintHTMLForAttribute($search_id).'">';
+			print '</td>';
+			break;
+		case 'cp.ref':
+			print '<td class="liste_titre">';
+			print '<input class="flat maxwidth50" type="text" name="search_ref" value="'.dol_escape_htmltag($search_ref).'">';
+			print '</td>';
+			break;
+		case 'cp.fk_user':
+			if (getDolGlobalString('HOLIDAY_HIDE_FOR_NON_SALARIES')) {
+				$morefilter = 'AND employee = 1';
+			}
 
-	print '<td class="liste_titre maxwidthonsmartphone left">';
-	print $form->select_dolusers($search_employee, "search_employee", 1, null, $disabled, $include, '', '0', 0, 0, $morefilter, 0, '', 'maxwidth125');
-	print '</td>';
-}
+			// User
+			$disabled = 0;
+			// If into the tab holiday of a user ($id is set in such a case)
+			if ($id && !GETPOSTISSET('search_employee')) {
+				$search_employee = $id;
+				$disabled = 1;
+			}
 
-// Approver
-if (!empty($arrayfields['cp.fk_validator']['checked'])) {
-	if ($user->hasRight('holiday', 'readall')) {
-		print '<td class="liste_titre maxwidthonsmartphone left">';
-		$validator = new UserGroup($db);
-		$excludefilter = $user->admin ? '' : 'u.rowid <> '.((int) $user->id);
-		$valideurobjects = $validator->listUsersForGroup($excludefilter, 1);
-		$valideurarray = array();
-		foreach ($valideurobjects as $val) {
-			$valideurarray[$val] = $val;
-		}
-		print $form->select_dolusers($search_valideur, "search_valideur", 1, null, 0, $valideurarray, '', '0', 0, 0, $morefilter, 0, '', 'maxwidth125');
-		print '</td>';
-	} else {
-		print '<td class="liste_titre">&nbsp;</td>';
+			print '<td class="liste_titre maxwidthonsmartphone left">';
+			print $form->select_dolusers($search_employee, "search_employee", 1, null, $disabled, $include, '', '0', 0, 0, $morefilter, 0, '', 'maxwidth125');
+			print '</td>';
+			break;
+		// Approver
+		case 'cp.fk_validator':
+			if ($user->hasRight('holiday', 'readall')) {
+				print '<td class="liste_titre maxwidthonsmartphone left">';
+				$validator = new UserGroup($db);
+				$excludefilter = $user->admin ? '' : 'u.rowid <> '.((int) $user->id);
+				$valideurobjects = $validator->listUsersForGroup($excludefilter, 1);
+				$valideurarray = array();
+				foreach ($valideurobjects as $valideurid) {
+					$valideurarray[$valideurid] = $valideurid;
+				}
+				print $form->select_dolusers($search_valideur, "search_valideur", 1, null, 0, $valideurarray, '', '0', 0, 0, $morefilter, 0, '', 'maxwidth125');
+				print '</td>';
+			} else {
+				print '<td class="liste_titre">&nbsp;</td>';
+			}
+			break;
+		// Type
+		case 'cp.fk_type':
+			print '<td class="liste_titre">';
+			if (empty($mysoc->country_id)) {
+				setEventMessages(null, array($langs->trans("ErrorSetACountryFirst"), $langs->trans("CompanyFoundation")), 'errors');
+			} else {
+				$typeleaves = $holidaystatic->getTypes(1, -1);
+				$arraytypeleaves = array();
+				foreach ($typeleaves as $typeleave) {
+					$labeltoshow = ($langs->trans($typeleave['code']) != $typeleave['code'] ? $langs->trans($typeleave['code']) : $typeleave['label']);
+					//$labeltoshow .= ($typeleave['delay'] > 0 ? ' ('.$langs->trans("NoticePeriod").': '.$typeleave['delay'].' '.$langs->trans("days").')':'');
+					$arraytypeleaves[$typeleave['rowid']] = $labeltoshow;
+				}
+				print $form->selectarray('search_type', $arraytypeleaves, $search_type, 1, 0, 0, '', 0, 0, 0, '', 'maxwidth100', 1);
+			}
+			print '</td>';
+			break;
+		// Duration
+		case 'duration':
+			print '<td class="liste_titre">&nbsp;</td>';
+			break;
+		// Start date
+		case 'cp.date_debut':
+			print '<td class="liste_titre center nowraponall">';
+			print '<input class="flat valignmiddle maxwidth25" type="text" maxlength="2" name="search_month_start" value="'.dol_escape_htmltag($search_month_start).'">';
+			print $formother->selectyear($search_year_start, 'search_year_start', 1, $min_year, $max_year);
+			print '</td>';
+			break;
+		// End date
+		case 'cp.date_fin':
+			print '<td class="liste_titre center nowraponall">';
+			print '<input class="flat valignmiddle maxwidth25" type="text" maxlength="2" name="search_month_end" value="'.dol_escape_htmltag($search_month_end).'">';
+			print $formother->selectyear($search_year_end, 'search_year_end', 1, $min_year, $max_year);
+			print '</td>';
+			break;
+		// Date validation
+		case 'cp.date_valid':
+			print '<td class="liste_titre center nowraponall">';
+			print '</td>';
+			break;
+		// Date approval
+		case 'cp.date_approval':
+			print '<td class="liste_titre center nowraponall">';
+			print '</td>';
+			break;
+		// Create date
+		case 'cp.date_creation':
+			print '<td class="liste_titre center width200">';
+			print '<input class="flat valignmiddle maxwidth25" type="text" maxlength="2" name="search_month_create" value="'.dol_escape_htmltag($search_month_create).'">';
+			print $formother->selectyear($search_year_create, 'search_year_create', 1, $min_year, 0);
+			print '</td>';
+			break;
+		// Create date
+		case 'cp.tms':
+			print '<td class="liste_titre center width200">';
+			print '<input class="flat valignmiddle maxwidth25" type="text" maxlength="2" name="search_month_update" value="'.dol_escape_htmltag($search_month_update).'">';
+			print $formother->selectyear($search_year_update, 'search_year_update', 1, $min_year, 0);
+			print '</td>';
+			break;
+		// Status
+		case 'cp.statut':
+			print '<td class="liste_titre center parentonrightofpage">';
+			print $object->selectStatutCP($search_status, 'search_status', 'search_status width100 onrightofpage');
+			print '</td>';
+			break;
 	}
 }
-
-// Type
-if (!empty($arrayfields['cp.fk_type']['checked'])) {
-	print '<td class="liste_titre">';
-	if (empty($mysoc->country_id)) {
-		setEventMessages(null, array($langs->trans("ErrorSetACountryFirst"), $langs->trans("CompanyFoundation")), 'errors');
-	} else {
-		$typeleaves = $holidaystatic->getTypes(1, -1);
-		$arraytypeleaves = array();
-		foreach ($typeleaves as $key => $val) {
-			$labeltoshow = ($langs->trans($val['code']) != $val['code'] ? $langs->trans($val['code']) : $val['label']);
-			//$labeltoshow .= ($val['delay'] > 0 ? ' ('.$langs->trans("NoticePeriod").': '.$val['delay'].' '.$langs->trans("days").')':'');
-			$arraytypeleaves[$val['rowid']] = $labeltoshow;
-		}
-		print $form->selectarray('search_type', $arraytypeleaves, $search_type, 1, 0, 0, '', 0, 0, 0, '', 'maxwidth100', 1);
-	}
-	print '</td>';
-}
-
-// Duration
-if (!empty($arrayfields['duration']['checked'])) {
-	print '<td class="liste_titre">&nbsp;</td>';
-}
-
-// Start date
-if (!empty($arrayfields['cp.date_debut']['checked'])) {
-	print '<td class="liste_titre center nowraponall">';
-	print '<input class="flat valignmiddle maxwidth25" type="text" maxlength="2" name="search_month_start" value="'.dol_escape_htmltag($search_month_start).'">';
-	print $formother->selectyear($search_year_start, 'search_year_start', 1, $min_year, $max_year);
-	print '</td>';
-}
-
-// End date
-if (!empty($arrayfields['cp.date_fin']['checked'])) {
-	print '<td class="liste_titre center nowraponall">';
-	print '<input class="flat valignmiddle maxwidth25" type="text" maxlength="2" name="search_month_end" value="'.dol_escape_htmltag($search_month_end).'">';
-	print $formother->selectyear($search_year_end, 'search_year_end', 1, $min_year, $max_year);
-	print '</td>';
-}
-
-// Date validation
-if (!empty($arrayfields['cp.date_valid']['checked'])) {
-	print '<td class="liste_titre center nowraponall">';
-	print '</td>';
-}
-
-// Date approval
-if (!empty($arrayfields['cp.date_approval']['checked'])) {
-	print '<td class="liste_titre center nowraponall">';
-	print '</td>';
-}
-
-// Extra fields
-include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
-
 // Fields from hook
 $parameters = array('arrayfields' => $arrayfields);
 $reshook = $hookmanager->executeHooks('printFieldListOption', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 print $hookmanager->resPrint;
-
-// Create date
-if (!empty($arrayfields['cp.date_creation']['checked'])) {
-	print '<td class="liste_titre center width200">';
-	print '<input class="flat valignmiddle maxwidth25" type="text" maxlength="2" name="search_month_create" value="'.dol_escape_htmltag($search_month_create).'">';
-	print $formother->selectyear($search_year_create, 'search_year_create', 1, $min_year, 0);
-	print '</td>';
-}
-
-// Create date
-if (!empty($arrayfields['cp.tms']['checked'])) {
-	print '<td class="liste_titre center width200">';
-	print '<input class="flat valignmiddle maxwidth25" type="text" maxlength="2" name="search_month_update" value="'.dol_escape_htmltag($search_month_update).'">';
-	print $formother->selectyear($search_year_update, 'search_year_update', 1, $min_year, 0);
-	print '</td>';
-}
-
-// Status
-if (!empty($arrayfields['cp.statut']['checked'])) {
-	print '<td class="liste_titre center parentonrightofpage">';
-	print $object->selectStatutCP($search_status, 'search_status', 'search_status width100 onrightofpage');
-	print '</td>';
-}
-
 // Action column
 if (!$conf->main_checkbox_left_column) {
 	print '<td class="liste_titre center maxwidthsearch">';
@@ -790,64 +795,78 @@ if ($conf->main_checkbox_left_column) {
 	print getTitleFieldOfList($selectedfields, 0, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ')."\n";
 	$totalarray['nbfield']++;
 }
-if (!empty($arrayfields['cp.rowid']['checked'])) {
-	print_liste_field_titre($arrayfields['cp.rowid']['label'], $_SERVER["PHP_SELF"], "cp.rowid", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
+// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $key => $val) {
+	if (empty($val['checked'])) {
+		continue;
+	}
+	// Extra fields
+	$regkey = array();
+	if (preg_match('/^ef\.(.+)$/', $key, $regkey)) {
+		$extrafieldsonlykey = $regkey[1];
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
+		$extrafieldsonlykey = '';
+		continue;
+	}
+	switch ($key) {
+		case 'cp.rowid':
+			print_liste_field_titre($arrayfields['cp.rowid']['label'], $_SERVER["PHP_SELF"], "cp.rowid", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'cp.ref':
+			print_liste_field_titre($arrayfields['cp.ref']['label'], $_SERVER["PHP_SELF"], "cp.ref", "", $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'cp.fk_user':
+			print_liste_field_titre($arrayfields['cp.fk_user']['label'], $_SERVER["PHP_SELF"], "cp.fk_user", "", $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'cp.fk_validator':
+			print_liste_field_titre($arrayfields['cp.fk_validator']['label'], $_SERVER["PHP_SELF"], "cp.fk_validator", "", $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'cp.fk_type':
+			print_liste_field_titre($arrayfields['cp.fk_type']['label'], $_SERVER["PHP_SELF"], '', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'duration':
+			print_liste_field_titre($arrayfields['duration']['label'], $_SERVER["PHP_SELF"], '', '', $param, '', $sortfield, $sortorder, 'right maxwidth100');
+			$totalarray['nbfield']++;
+			break;
+		case 'cp.date_debut':
+			print_liste_field_titre($arrayfields['cp.date_debut']['label'], $_SERVER["PHP_SELF"], "cp.date_debut", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'cp.date_fin':
+			print_liste_field_titre($arrayfields['cp.date_fin']['label'], $_SERVER["PHP_SELF"], "cp.date_fin", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'cp.date_valid':
+			print_liste_field_titre($arrayfields['cp.date_valid']['label'], $_SERVER["PHP_SELF"], "cp.date_valid", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'cp.date_approval':
+			print_liste_field_titre($arrayfields['cp.date_approval']['label'], $_SERVER["PHP_SELF"], "cp.date_approval", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'cp.date_creation':
+			print_liste_field_titre($arrayfields['cp.date_creation']['label'], $_SERVER["PHP_SELF"], "cp.date_creation", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'cp.tms':
+			print_liste_field_titre($arrayfields['cp.tms']['label'], $_SERVER["PHP_SELF"], "cp.tms", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'cp.statut':
+			print_liste_field_titre("Status", $_SERVER["PHP_SELF"], "cp.statut", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+	}
 }
-if (!empty($arrayfields['cp.ref']['checked'])) {
-	print_liste_field_titre($arrayfields['cp.ref']['label'], $_SERVER["PHP_SELF"], "cp.ref", "", $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['cp.fk_user']['checked'])) {
-	print_liste_field_titre($arrayfields['cp.fk_user']['label'], $_SERVER["PHP_SELF"], "cp.fk_user", "", $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['cp.fk_validator']['checked'])) {
-	print_liste_field_titre($arrayfields['cp.fk_validator']['label'], $_SERVER["PHP_SELF"], "cp.fk_validator", "", $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['cp.fk_type']['checked'])) {
-	print_liste_field_titre($arrayfields['cp.fk_type']['label'], $_SERVER["PHP_SELF"], '', '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['duration']['checked'])) {
-	print_liste_field_titre($arrayfields['duration']['label'], $_SERVER["PHP_SELF"], '', '', $param, '', $sortfield, $sortorder, 'right maxwidth100');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['cp.date_debut']['checked'])) {
-	print_liste_field_titre($arrayfields['cp.date_debut']['label'], $_SERVER["PHP_SELF"], "cp.date_debut", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['cp.date_fin']['checked'])) {
-	print_liste_field_titre($arrayfields['cp.date_fin']['label'], $_SERVER["PHP_SELF"], "cp.date_fin", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['cp.date_valid']['checked'])) {
-	print_liste_field_titre($arrayfields['cp.date_valid']['label'], $_SERVER["PHP_SELF"], "cp.date_valid", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['cp.date_approval']['checked'])) {
-	print_liste_field_titre($arrayfields['cp.date_approval']['label'], $_SERVER["PHP_SELF"], "cp.date_approval", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-// Extra fields
-include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
 // Hook fields
 $parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder, 'totalarray' => &$totalarray);
 $reshook = $hookmanager->executeHooks('printFieldListTitle', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 print $hookmanager->resPrint;
-if (!empty($arrayfields['cp.date_creation']['checked'])) {
-	print_liste_field_titre($arrayfields['cp.date_creation']['label'], $_SERVER["PHP_SELF"], "cp.date_creation", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['cp.tms']['checked'])) {
-	print_liste_field_titre($arrayfields['cp.tms']['label'], $_SERVER["PHP_SELF"], "cp.tms", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['cp.statut']['checked'])) {
-	print_liste_field_titre("Status", $_SERVER["PHP_SELF"], "cp.statut", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
 // Action column
 if (!$conf->main_checkbox_left_column) {
 	print getTitleFieldOfList($selectedfields, 0, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ')."\n";
@@ -971,121 +990,132 @@ if ($id && !$user->hasRight('holiday', 'readall') && !in_array($id, $childids)) 
 					$totalarray['nbfield']++;
 				}
 			}
-			// Technical ID
-			if (!empty($arrayfields['cp.rowid']['checked'])) {
-				print '<td class="center">'.((int) $obj->rowid).'</td>';
-				if (!$i) {
-					$totalarray['nbfield']++;
+			// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+			foreach ($arrayfields as $key => $val) {
+				if (empty($val['checked'])) {
+					continue;
 				}
-			}
-			if (!empty($arrayfields['cp.ref']['checked'])) {
-				print '<td class="nowraponall">';
-				print $holidaystatic->getNomUrl(1, 1);
-				print '</td>';
-				if (!$i) {
-					$totalarray['nbfield']++;
+				// Extra fields
+				$regkey = array();
+				if (preg_match('/^ef\.(.+)$/', $key, $regkey)) {
+					$extrafieldsonlykey = $regkey[1];
+					include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_print_fields.tpl.php';
+					$extrafieldsonlykey = '';
+					continue;
 				}
-			}
-			if (!empty($arrayfields['cp.fk_user']['checked'])) {
-				print '<td class="tdoverflowmax125">'.$userstatic->getNomUrl(-1, 'leave').'</td>';
-				if (!$i) {
-					$totalarray['nbfield']++;
-				}
-			}
-			if (!empty($arrayfields['cp.fk_validator']['checked'])) {
-				print '<td class="tdoverflowmax125">'.$approbatorstatic->getNomUrl(-1).'</td>';
-				if (!$i) {
-					$totalarray['nbfield']++;
-				}
-			}
-			if (!empty($arrayfields['cp.fk_type']['checked'])) {
-				if (empty($typeleaves[$obj->fk_type])) {
-					$labeltypeleavetoshow = $langs->trans("TypeWasDisabledOrRemoved", $obj->fk_type);
-				} else {
-					$labeltypeleavetoshow = ($langs->trans($typeleaves[$obj->fk_type]['code']) != $typeleaves[$obj->fk_type]['code'] ? $langs->trans($typeleaves[$obj->fk_type]['code']) : $typeleaves[$obj->fk_type]['label']);
-				}
+				switch ($key) {
+					// Technical ID
+					case 'cp.rowid':
+						print '<td class="center">'.((int) $obj->rowid).'</td>';
+						if (!$i) {
+							$totalarray['nbfield']++;
+						}
+						break;
+					case 'cp.ref':
+						print '<td class="nowraponall">';
+						print $holidaystatic->getNomUrl(1, 1);
+						print '</td>';
+						if (!$i) {
+							$totalarray['nbfield']++;
+						}
+						break;
+					case 'cp.fk_user':
+						print '<td class="tdoverflowmax125">'.$userstatic->getNomUrl(-1, 'leave').'</td>';
+						if (!$i) {
+							$totalarray['nbfield']++;
+						}
+						break;
+					case 'cp.fk_validator':
+						print '<td class="tdoverflowmax125">'.$approbatorstatic->getNomUrl(-1).'</td>';
+						if (!$i) {
+							$totalarray['nbfield']++;
+						}
+						break;
+					case 'cp.fk_type':
+						if (empty($typeleaves[$obj->fk_type])) {
+							$labeltypeleavetoshow = $langs->trans("TypeWasDisabledOrRemoved", $obj->fk_type);
+						} else {
+							$labeltypeleavetoshow = ($langs->trans($typeleaves[$obj->fk_type]['code']) != $typeleaves[$obj->fk_type]['code'] ? $langs->trans($typeleaves[$obj->fk_type]['code']) : $typeleaves[$obj->fk_type]['label']);
+						}
 
-				print '<td class="tdoverflowmax100" title="'.dol_escape_htmltag($labeltypeleavetoshow).'">';
-				print $labeltypeleavetoshow;
-				print '</td>';
-				if (!$i) {
-					$totalarray['nbfield']++;
+						print '<td class="tdoverflowmax100" title="'.dol_escape_htmltag($labeltypeleavetoshow).'">';
+						print $labeltypeleavetoshow;
+						print '</td>';
+						if (!$i) {
+							$totalarray['nbfield']++;
+						}
+						break;
+					case 'duration':
+						print '<td class="right">';
+						print $nbopenedday;
+						//print ' '.$langs->trans('DurationDays');
+						print '</td>';
+						if (!$i) {
+							$totalarray['nbfield']++;
+						}
+						break;
+					case 'cp.date_debut':
+						print '<td class="center">';
+						print dol_print_date($db->jdate($obj->date_debut), 'day');
+						print ' <span class="opacitymedium nowraponall">('.$langs->trans($listhalfday[$starthalfday]).')</span>';
+						print '</td>';
+						if (!$i) {
+							$totalarray['nbfield']++;
+						}
+						break;
+					case 'cp.date_fin':
+						print '<td class="center">';
+						print dol_print_date($db->jdate($obj->date_fin), 'day');
+						print ' <span class="opacitymedium nowraponall">('.$langs->trans($listhalfday[$endhalfday]).')</span>';
+						print '</td>';
+						if (!$i) {
+							$totalarray['nbfield']++;
+						}
+						break;
+					// Date validation (date_valid is both date_valid but also date_approval)
+					case 'cp.date_valid':
+						print '<td class="center celldateheight">';
+						print dolPrintDates($db->jdate($obj->date_valid));
+						print '</td>';
+						if (!$i) {
+							$totalarray['nbfield']++;
+						}
+						break;
+					// Date approval
+					case 'cp.date_approval':
+						print '<td class="center celldateheight">';
+						print dolPrintDates($db->jdate($obj->date_approval));
+						print '</td>';
+						if (!$i) {
+							$totalarray['nbfield']++;
+						}
+						break;
+					// Date creation
+					case 'cp.date_creation':
+						print '<td class="center celldateheight">'.dolPrintDates($date).'</td>';
+						if (!$i) {
+							$totalarray['nbfield']++;
+						}
+						break;
+					case 'cp.tms':
+						print '<td class="center celldateheight">'.dolPrintDates($date_modif).'</td>';
+						if (!$i) {
+							$totalarray['nbfield']++;
+						}
+						break;
+					// Status
+					case 'cp.statut':
+						print '<td class="center nowrap">'.$holidaystatic->getLibStatut(5).'</td>';
+						if (!$i) {
+							$totalarray['nbfield']++;
+						}
+						break;
 				}
 			}
-			if (!empty($arrayfields['duration']['checked'])) {
-				print '<td class="right">';
-				print $nbopenedday;
-				//print ' '.$langs->trans('DurationDays');
-				print '</td>';
-				if (!$i) {
-					$totalarray['nbfield']++;
-				}
-			}
-			if (!empty($arrayfields['cp.date_debut']['checked'])) {
-				print '<td class="center">';
-				print dol_print_date($db->jdate($obj->date_debut), 'day');
-				print ' <span class="opacitymedium nowraponall">('.$langs->trans($listhalfday[$starthalfday]).')</span>';
-				print '</td>';
-				if (!$i) {
-					$totalarray['nbfield']++;
-				}
-			}
-			if (!empty($arrayfields['cp.date_fin']['checked'])) {
-				print '<td class="center">';
-				print dol_print_date($db->jdate($obj->date_fin), 'day');
-				print ' <span class="opacitymedium nowraponall">('.$langs->trans($listhalfday[$endhalfday]).')</span>';
-				print '</td>';
-				if (!$i) {
-					$totalarray['nbfield']++;
-				}
-			}
-			// Date validation
-			if (!empty($arrayfields['cp.date_valid']['checked'])) {		// date_valid is both date_valid but also date_approval
-				print '<td class="center" title="'.dol_print_date($db->jdate($obj->date_valid), 'dayhour').'">';
-				print dol_print_date($db->jdate($obj->date_valid), 'day');
-				print '</td>';
-				if (!$i) {
-					$totalarray['nbfield']++;
-				}
-			}
-			// Date approval
-			if (!empty($arrayfields['cp.date_approval']['checked'])) {
-				print '<td class="center" title="'.dol_print_date($db->jdate($obj->date_approval), 'dayhour').'">';
-				print dol_print_date($db->jdate($obj->date_approval), 'day');
-				print '</td>';
-				if (!$i) {
-					$totalarray['nbfield']++;
-				}
-			}
-
-			// Extra fields
-			include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_print_fields.tpl.php';
 			// Fields from hook
 			$parameters = array('arrayfields' => $arrayfields, 'object' => $object, 'obj' => $obj, 'i' => $i, 'totalarray' => &$totalarray);
 			$reshook = $hookmanager->executeHooks('printFieldListValue', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 			print $hookmanager->resPrint;
-
-			// Date creation
-			if (!empty($arrayfields['cp.date_creation']['checked'])) {
-				print '<td style="text-align: center;">'.dol_print_date($date, 'dayhour').'</td>';
-				if (!$i) {
-					$totalarray['nbfield']++;
-				}
-			}
-			if (!empty($arrayfields['cp.tms']['checked'])) {
-				print '<td style="text-align: center;">'.dol_print_date($date_modif, 'dayhour').'</td>';
-				if (!$i) {
-					$totalarray['nbfield']++;
-				}
-			}
-			// Status
-			if (!empty($arrayfields['cp.statut']['checked'])) {
-				print '<td class="center nowrap">'.$holidaystatic->getLibStatut(5).'</td>';
-				if (!$i) {
-					$totalarray['nbfield']++;
-				}
-			}
-
 			// Action column
 			if (!$conf->main_checkbox_left_column) {
 				print '<td class="nowrap center">';

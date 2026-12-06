@@ -130,6 +130,7 @@ if (preg_match('/set_(.*)/', $action, $reg)) {
 		$cachedelay = (GETPOSTINT('AGENDA_EXT_CACHE'.$i) > 0 ? (string) GETPOSTINT('AGENDA_EXT_CACHE'.$i) : '');
 
 		if (!empty($src) && !dol_is_url($src)) {
+			$langs->load("errors");
 			setEventMessages($langs->trans("ErrorParamMustBeAnUrl"), null, 'errors');
 			$error++;
 			$errorsaved++;
