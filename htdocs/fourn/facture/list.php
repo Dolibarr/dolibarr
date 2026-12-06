@@ -2040,7 +2040,7 @@ while ($i < $imaxinloop) {
 					$subdir = get_exdir($obj->facid, 2, 0, 0, $facturestatic, 'invoice_supplier').dol_sanitizeFileName($obj->ref);
 					print $formfile->getDocumentsLink('facture_fournisseur', $subdir, $filedir);
 					if ($showrefsupplierunderref) {
-						print '<br><div class="tdoverflowmax200 inline-block"><span class="spantitle" title="'.dolPrintHTMLForAttribute($obj->ref_supplier).'">'.dolPrintHTML($obj->ref_supplier).'</span></div>';
+						print '<div class="tdoverflowmax200"><span class="spantitle" title="'.dolPrintHTMLForAttribute($obj->ref_supplier).'">'.dolPrintHTML($obj->ref_supplier).'</span></div>';
 					}
 					print '</div>';
 
@@ -2242,7 +2242,7 @@ while ($i < $imaxinloop) {
 					break;
 				// Bank account
 				case 'ba.label':
-					print '<td>';
+					print '<td class="tdoverflowmax150">';
 					if (!empty($obj->bid)) {
 						$accountstatic->id = $obj->bid;
 						$accountstatic->ref = $obj->bref;

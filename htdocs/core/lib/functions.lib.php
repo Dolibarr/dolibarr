@@ -12383,9 +12383,10 @@ function getListLimitFromScreenHeight()
 	*/
 	$screenheight = empty($_SESSION['dol_screenheight']) ? 0 : (int) $_SESSION['dol_screenheight'];
 	if ($screenheight > 0) {
-		// Height of viewport, minus the area used by menu, title, buttons, filters and pagination, divided by the height of one line
-		$heightoverhead = 430;
-		$heightline = 37;
+		// Height of viewport, minus the area used by menu, title, buttons, filters, total line, pagination and horizontal scrollbar, divided by the height of one line
+		// A line is 49px (td of table.liste has height 32px + padding 2x8px + border 1px). Overhead measured up to 376px on the customer invoice list.
+		$heightoverhead = 385;
+		$heightline = 49;
 		$nblines = (int) floor(($screenheight - $heightoverhead) / $heightline);
 		// Round down to the nearest allowed value, so the list still fits into the screen
 		$allowedvalues = array(5, 6, 8, 10, 12, 15, 20, 25);
