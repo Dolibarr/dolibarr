@@ -536,7 +536,7 @@ if (empty($reshook)) {
 	}
 
 	if ($action == 'confirm_close' && $confirm == 'yes' && $permissiontoadd) {
-		$result = $object->setClose($user);
+		$result = $object->setClose($user, GETPOSTINT('opp_status'));
 		if ($result < 0) {
 			setEventMessages($object->error, $object->errors, 'errors');
 		}
@@ -1044,7 +1044,17 @@ if ($action == 'create' && $user->hasRight('projet', 'creer')) {
 	// Confirmation close
 	if ($action == 'close') {
 		$text = $langs->trans("ConfirmCloseAProject");
-		$formconfirm = $form->formconfirm($_SERVER["PHP_SELF"]."?id=".$object->id, $langs->trans("CloseAProject"), $text, "confirm_close", '', '', 1);
+		$formquestion = array();
+		// Empty choice keeps the current opportunity status.
+		if (getDolGlobalString('PROJECT_USE_OPPORTUNITIES') && !empty($object->usage_opportunity)) {
+			$formquestion[] = array(
+				'type' => 'other',
+				'name' => 'opp_status',
+				'label' => $langs->trans("OpportunityStatus"),
+				'value' => $formproject->selectOpportunityStatus('opp_status', -1, 1, 0, 0, 0, '', 0, 0, 1)
+			);
+		}
+		$formconfirm = $form->formconfirm($_SERVER["PHP_SELF"]."?id=".$object->id, $langs->trans("CloseAProject"), $text, "confirm_close", $formquestion, '', 1);
 	}
 	// Confirmation reopen
 	if ($action == 'reopen') {
@@ -1730,8 +1740,11 @@ if ($action == 'create' && $user->hasRight('projet', 'creer')) {
 			// Close
 			if ($object->status == Project::STATUS_VALIDATED && $user->hasRight('projet', 'creer')) {
 				if ($userWrite > 0) {
-					//print dolGetButtonAction('', $langs->trans('Close'), 'default', $_SERVER["PHP_SELF"].'?action=close&amp;token='.newToken().'&amp;id='.$object->id, '');
-					print dolGetButtonAction('', $langs->trans('Close'), 'default', $_SERVER["PHP_SELF"].'?action=confirm_close&confirm=yes&token='.newToken().'&id='.$object->id, '');
+					if (getDolGlobalString('PROJECT_USE_OPPORTUNITIES') && !empty($object->usage_opportunity)) {
+						print dolGetButtonAction('', $langs->trans('Close'), 'default', $_SERVER["PHP_SELF"].'?action=close&token='.newToken().'&id='.$object->id, '');
+					} else {
+						print dolGetButtonAction('', $langs->trans('Close'), 'default', $_SERVER["PHP_SELF"].'?action=confirm_close&confirm=yes&token='.newToken().'&id='.$object->id, '');
+					}
 				} else {
 					print dolGetButtonAction($langs->trans('NotOwnerOfProject'), $langs->trans('Close'), 'default', $_SERVER['PHP_SELF']. '#', '', false);
 				}
