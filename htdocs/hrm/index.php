@@ -243,13 +243,11 @@ if (isModEnabled('holiday') && $user->hasRight('holiday', 'read')) {
 		print '<div class="div-table-responsive-no-min">';
 		print '<table class="noborder centpercent">';
 		print '<tr class="liste_titre">';
-		print '<th colspan="3">'.$langs->trans("BoxTitleLastLeaveRequests", min($max, $num));
+		print '<th colspan="5">'.$langs->trans("BoxTitleLastLeaveRequests", min($max, $num));
 		print '<a href="'.DOL_URL_ROOT.'/holiday/list.php?sortfield=cp.tms&sortorder=DESC" title="'.$langs->trans("FullList").'">';
 		print '<span class="badge marginleftonlyshort">...</span>';
 		print '</a>';
 		print '</th>';
-		print '<th></th>';
-		print '<th></th>';
 		print '<th></th>';
 		print '<th class="right">';
 		print '</th>';
@@ -336,7 +334,7 @@ if (isModEnabled('expensereport') && $user->hasRight('expensereport', 'read')) {
 		print '<div class="div-table-responsive-no-min">';
 		print '<table class="noborder centpercent">';
 		print '<tr class="liste_titre">';
-		print '<th colspan="2">'.$langs->trans("BoxTitleLastModifiedExpenses", min($max, $num));
+		print '<th colspan="3">'.$langs->trans("BoxTitleLastModifiedExpenses", min($max, $num));
 		print '<a href="'.DOL_URL_ROOT.'/expensereport/list.php?sortfield=d.tms&sortorder=DESC" title="'.$langs->trans("FullList").'">';
 		print '<span class="badge marginleftonlyshort">...</span>';
 		//print img_picto($langs->trans("FullList"), 'expensereport');
@@ -344,7 +342,6 @@ if (isModEnabled('expensereport') && $user->hasRight('expensereport', 'read')) {
 		print '</th>';
 		print '<th class="right">'.$langs->trans("AmountHT").'</th>';
 		print '<th class="right">'.$langs->trans("AmountTTC").'</th>';
-		print '<th></th>';
 		print '<th class="right">';
 		print '</th>';
 		print '</tr>';
@@ -372,16 +369,16 @@ if (isModEnabled('expensereport') && $user->hasRight('expensereport', 'read')) {
 				print '<tr class="oddeven">';
 				print '<td class="tdoverflowmax200">'.$expensereportstatic->getNomUrl(1).'</td>';
 				print '<td class="tdoverflowmax150">'.$userstatic->getNomUrl(-1).'</td>';
+				print '<td class="right" title="'.$langs->trans("DateModification").': '.dol_print_date($db->jdate($obj->dm), 'dayhour').'">'.dol_print_date($db->jdate($obj->dm), 'dayreduceformat').'</td>';
 				print '<td class="right amount">'.price($obj->total_ht).'</td>';
 				print '<td class="right amount">'.price($obj->total_ttc).'</td>';
-				print '<td class="right" title="'.$langs->trans("DateModification").': '.dol_print_date($db->jdate($obj->dm), 'dayhour').'">'.dol_print_date($db->jdate($obj->dm), 'dayreduceformat').'</td>';
 				print '<td class="right nowraponall" width="16">'.$expensereportstatic->LibStatut($obj->status, 3).'</td>';
 				print '</tr>';
 
 				$i++;
 			}
 		} else {
-			print '<tr class="oddeven"><td colspan="5"><span class="opacitymedium">'.$langs->trans("None").'</span></td></tr>';
+			print '<tr class="oddeven"><td colspan="6"><span class="opacitymedium">'.$langs->trans("None").'</span></td></tr>';
 		}
 		print '</table>';
 		print '</div>';
