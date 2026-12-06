@@ -64,6 +64,7 @@ class Partnerships extends DolibarrApi
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @url	GET partnerships/{id}
+	 * @url	GET {id}
 	 *
 	 * @throws RestException 403 Not allowed
 	 * @throws RestException 404 Not found
@@ -112,6 +113,7 @@ class Partnerships extends DolibarrApi
 	 * @throws RestException
 	 *
 	 * @url	GET /partnerships/
+	 * @url	GET /
 	 */
 	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $count = 0)
 	{
@@ -205,6 +207,7 @@ class Partnerships extends DolibarrApi
 	 * @throws RestException
 	 *
 	 * @url	POST partnerships/
+	 * @url	POST /
 	 */
 	public function post($request_data = null)
 	{
@@ -246,6 +249,7 @@ class Partnerships extends DolibarrApi
 	 * @throws RestException
 	 *
 	 * @url	PUT partnerships/{id}
+	 * @url	PUT {id}
 	 */
 	public function put($id, $request_data = null)
 	{
@@ -302,6 +306,7 @@ class Partnerships extends DolibarrApi
 	 * @throws RestException
 	 *
 	 * @url	DELETE partnerships/{id}
+	 * @url	DELETE {id}
 	 */
 	public function delete($id)
 	{
