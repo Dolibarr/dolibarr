@@ -662,4 +662,24 @@ class CommandeTest extends CommonClassTest
 		}
 		$customer->delete($customer->id, $user);
 	}
+
+	/**
+	 * testCommandeFetchNotFoundDoesNotLeakSql
+	 *
+	 * The error of a failed fetch can be shown to anonymous users (public payment page), so it must not contain the SQL.
+	 *
+	 * @return void
+	 */
+	public function testCommandeFetchNotFoundDoesNotLeakSql()
+	{
+		global $db;
+		$db = $this->savdb;
+
+		$localobject = new Commande($db);
+		$result = $localobject->fetch(0, 'NOEXISTE');
+
+		$this->assertEquals(0, $result);
+		$this->assertStringNotContainsString('sql=', $localobject->error);
+		$this->assertStringNotContainsString('SELECT', $localobject->error);
+	}
 }
