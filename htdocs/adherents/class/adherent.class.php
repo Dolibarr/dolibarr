@@ -505,7 +505,7 @@ class Adherent extends CommonObject
 		}
 
 		// Send mail confirmation
-		$email_from = getDolGlobalString('ADHERENT_MAIL_FROM', $conf->email_from);
+		$email_from = !empty($arraydefaultmessage) && !empty($arraydefaultmessage->email_from) ? $arraydefaultmessage->email_from : getDolGlobalString('ADHERENT_MAIL_FROM', getDolGlobalString('MAIN_MAIL_EMAIL_FROM', $conf->email_from));
 
 		$trackid = 'mem'.$this->id;
 
@@ -3438,7 +3438,8 @@ class Adherent extends CommonObject
 
 							$subject = make_substitutions($arraydefaultmessage->topic, $substitutionarray, $outputlangs);
 							$msg = make_substitutions($arraydefaultmessage->content, $substitutionarray, $outputlangs);
-							$email_from = getDolGlobalString('ADHERENT_MAIL_FROM', $conf->email_from);
+							$email_from = !empty($arraydefaultmessage) && !empty($arraydefaultmessage->email_from) ? $arraydefaultmessage->email_from : getDolGlobalString('ADHERENT_MAIL_FROM', getDolGlobalString('MAIN_MAIL_EMAIL_FROM', $conf->email_from));
+
 							$to = $adherent->email;
 							$cc = getDolGlobalString('ADHERENT_CC_MAIL_FROM');
 
