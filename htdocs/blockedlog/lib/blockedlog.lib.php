@@ -183,6 +183,7 @@ function isRegistrationDataSavedAndPushed()
 
 /**
  * Return a hash unique identifier of the registration (used to identify the registration of instance without disclosing personal data)
+ * If module BlockedLogCert is enabled, this is a bridge to getHashUniqueIdOfRegistrationCert().
  *
  * @param	string	$algo		Algorithm to use for hash key
  * @return 	string				Hash unique ID
@@ -191,73 +192,95 @@ function getHashUniqueIdOfRegistration($algo = 'sha256')
 {
 	global $conf;
 
+	if (isModEnabled('blockedlogcert')) {
+		include_once DOL_DOCUMENT_ROOT.'/blockedlogcert/lib/blockedlog.lib.php';
+
+		return getHashUniqueIdOfRegistrationCert($algo);
+	}
+
 	return dol_hash('dolibarr'.$conf->file->instance_unique_id.($conf->entity > 1 ? $conf->entity : ''), $algo, 1);
 }
 
 
 /**
- * Return if the version is a candidate version to get the LNE certification and if the prerequisites are OK in production to be switched to LNE certified mode.
- * The difference with isALNERunningVersion() is that isALNEQualifiedVersion() just checks if it has a sense or not to activate
- * the restrictions (it is not a check to say if we are or not in a mode with restrictions activated, but if we are in a context that has a sense to activate them).
- * It can be used to show warnings or alerts to end users.
+ * Return if the version is a candidate version to get the LNE certification (see isALNEQualifiedVersionCert()).
+ * This module is not the LNE certified one, so this is a bridge to the module BlockedLogCert, used by the core.
  *
  * @param   int<0,1>	$ignoredev			Set this to 1 to ignore the fact the version is an alpha or beta version (to avoid return false on such version)
- * @param   int<0,1>	$ignoremodule		Set this to 1 to not take into account if module BlockedLog is on, so function can be used during module activation.
- * @return 	string							'' if false, or a string if true
+ * @param   int<0,1>	$ignoremodule		Set this to 1 to not take into account if module BlockedLogCert is on, so function can be used during module activation.
+ * @return 	string							'' if false (always if module BlockedLogCert is not enabled), or a string if true
  */
 function isALNEQualifiedVersion($ignoredev = 0, $ignoremodule = 0)
 {
-	global $mysoc;
+	if (!isModEnabled('blockedlogcert')) {
+		return '';
+	}
+	include_once DOL_DOCUMENT_ROOT.'/blockedlogcert/lib/blockedlog.lib.php';
 
-	// For Dev/Debug purpose: Constant set by developer to force all LNE restrictions even if country is not France so we can test them on any dev instance.
-	// Note that you can force, with this option, the enabling of the LNE restrictions, but there is no way to force the disabling of the LNE restriction.
-	if (defined('CERTIF_LNE') && (int) constant('CERTIF_LNE') === 2) {
-		return 'CERTIF_LNE_IS_2';
-	}
-
-	if (!$ignoredev && preg_match('/\-/', DOL_VERSION)) {	// This is not a stable version (dev version), it can't be the certified versions.
-		return '';
-	}
-	if (empty($mysoc) || $mysoc->country_code != 'FR') {
-		return '';
-	}
-	if (!defined('CERTIF_LNE') || (int) constant('CERTIF_LNE') === 0) {
-		return '';
-	}
-	if (!$ignoremodule && !isModEnabled('blockedlog')) {
-		return '';
-	}
-
-	// All conditions are ok to become a LNE certified version
-	return ($ignoredev ? '' : 'NOT_BETA+').'FR+CERTIF_LNE_IS_1'.($ignoremodule ? '' : '+MODENABLED');
+	return isALNEQualifiedVersionCert($ignoredev, $ignoremodule);
 }
 
-
 /**
- * Return if the application is executed with the LNE requirements on.
- * This function can be used to block some features like custom receipts, or to enable others like showing the information "Certified LNE".
+ * Return if the application is executed with the LNE requirements on (see isALNERunningVersionCert()).
+ * This module is not the LNE certified one, so this is a bridge to the module BlockedLogCert, used by the core.
  *
  * @param	int		$blockedlogusagealreadychecked		Test on blockedlog used already done and we suppose it is true.
  * @param	int		$blockedlogmoduleonalreadychecked	Test on blockedlog module already done and we suppose it is true.
- * @return 	boolean										True or false
+ * @return 	boolean										True or false (always false if module BlockedLogCert is not enabled)
  */
 function isALNERunningVersion($blockedlogusagealreadychecked = 0, $blockedlogmoduleonalreadychecked = 0)
 {
-	// For Debug help: Constant CERTIF_LNE can be set 2 by developers get mode 1 compliant with dev env.
-	// Note that you can force, with this constant, the enabling of the restrictions,
-	// but there is no way to force the disabling of a restriction.
-	if (defined('CERTIF_LNE') && (int) constant('CERTIF_LNE') === 2		// Value is 2 for debug purpose to enable restriction except https for dev env.
-		&& ($blockedlogmoduleonalreadychecked || isModEnabled('blockedlog'))
-		&& ($blockedlogusagealreadychecked || isBlockedLogUsed())) {
-		return true;
+	if (!isModEnabled('blockedlogcert')) {
+		return false;
 	}
-	if (defined('CERTIF_LNE') && (int) constant('CERTIF_LNE') === 1		// Value is 1 when version is certified
-		&& ($blockedlogmoduleonalreadychecked || isModEnabled('blockedlog'))
-		&& ($blockedlogusagealreadychecked || isBlockedLogUsed())) {
-		return true;
-	}
+	include_once DOL_DOCUMENT_ROOT.'/blockedlogcert/lib/blockedlog.lib.php';
 
-	return false;
+	return isALNERunningVersionCert($blockedlogusagealreadychecked, $blockedlogmoduleonalreadychecked);
+}
+
+/**
+ *      Add legal mention (see pdfCertifMentionblockedLogCert()).
+ *      This module is not the LNE certified one, so this is a bridge to the module BlockedLogCert, used by the core.
+ *
+ *      @param	TCPDF      			$pdf            	Object PDF
+ *      @param  Translate			$outputlangs		Object lang
+ *      @param  Societe				$seller         	Seller company
+ *      @param  int					$default_font_size  Default font size
+ *      @param  float				$posy            	Y position
+ *      @param  CommonDocGenerator	$pdftemplate    	PDF template
+ *      @return	int                                 	0 if nothing done (always if module BlockedLogCert is not enabled), 1 if a mention was printed
+ */
+function pdfCertifMentionblockedLog(&$pdf, $outputlangs, $seller, $default_font_size, &$posy, $pdftemplate)
+{
+	if (!isModEnabled('blockedlogcert')) {
+		return 0;
+	}
+	include_once DOL_DOCUMENT_ROOT.'/blockedlogcert/lib/blockedlog.lib.php';
+
+	return pdfCertifMentionblockedLogCert($pdf, $outputlangs, $seller, $default_font_size, $posy, $pdftemplate);
+}
+
+/**
+ *   	Add some information from the blockedlog module (see pdfWriteBlockedLogCertSignature()).
+ *      This module is not the LNE certified one, so this is a bridge to the module BlockedLogCert, kept for compatibility.
+ *
+ *   	@param	TCPDF		$pdf     		Object PDF
+ *      @param	Translate	$outputlangs	Object lang for output
+ * 		@param	float		$page_height	Height of page
+ * 		@param	Facture		$object			Object invoice
+ * 		@param	int			$w				Width for text
+ * 		@param	float		$posx			Pos x
+ * 		@param	float		$posy			Pos y
+ *      @return	void
+ */
+function pdfWriteBlockedLogSignature(&$pdf, $outputlangs, $page_height, $object, &$w, &$posx, &$posy)
+{
+	if (!isModEnabled('blockedlogcert')) {
+		return;
+	}
+	include_once DOL_DOCUMENT_ROOT.'/blockedlogcert/lib/blockedlog.lib.php';
+
+	pdfWriteBlockedLogCertSignature($pdf, $outputlangs, $page_height, $object, $w, $posx, $posy);
 }
 
 /**
@@ -304,44 +327,6 @@ function isBlockedLogUsed($ignoresystem = 0)
 	return $result;
 }
 
-
-/**
- *      Add legal mention
- *
- *      @param	TCPDF      			$pdf            	Object PDF
- *      @param  Translate			$outputlangs		Object lang
- *      @param  Societe				$seller         	Seller company
- *      @param  int					$default_font_size  Default font size
- *      @param  float				$posy            	Y position
- *      @param  CommonDocGenerator	$pdftemplate    	PDF template
- *      @return	int                                 	0 if nothing done, 1 if a mention was printed
- */
-function pdfCertifMentionblockedLog(&$pdf, $outputlangs, $seller, $default_font_size, &$posy, $pdftemplate)
-{
-	$result = 0;
-
-	if (in_array($seller->country_code, array('FR'))) {
-		$outputlangs->load("blockedlog");
-		$blockedlog_mention = '';
-
-		$isalne = isALNEQualifiedVersion(); // If necessary, we could replace with "if isALNERunningVersion()"
-		if ($isalne == 'CERTIF_LNE_IS_2') {
-			$blockedlog_mention = $outputlangs->transnoentitiesnoconv("InvoiceGeneratedWithLNECandidatePOSSystem");
-		} elseif ($isalne) {
-			$blockedlog_mention = $outputlangs->transnoentitiesnoconv("InvoiceGeneratedWithLNECertifiedPOSSystem");
-		}
-
-		if ($blockedlog_mention) {
-			$pdf->SetFont('', '', $default_font_size - 2);
-			$pdf->SetXY($pdftemplate->marge_gauche, $posy);
-			$pdf->MultiCell(100, 3, $blockedlog_mention, 0, 'L', false);
-			$posy = $pdf->GetY();
-			$result = 1;
-		}
-	}
-
-	return $result;
-}
 
 /**
  *      sumAmountsForUnalterableEvent
@@ -405,220 +390,6 @@ function sumAmountsForUnalterableEvent($block, &$refinvoicefound, &$totalhtamoun
 
 
 /**
- * Call remote API service to get the obfuscation key.
- * This function is only called by blockedlog->getObfuscationKey();
- *
- * @param 	string	$idprof1				Counter ID/value of ne record
- * @param 	string	$registrationnumber		Registration number
- * @param	boolean	$force					False. Use true for tests.
- * @return	string							Obfuscationkey or 'ERROR ...' if error.
- */
-function callApiToGetObfuscationKey($idprof1, $registrationnumber, $force = false)
-{
-	global $mysoc, $conf;
-
-	$obfuscationkey = 'ERROR';
-
-	if (empty($idprof1)) {
-		dol_syslog("callApiToGetObfuscationKey was called with empty idprof1", LOG_DEBUG);
-		return 'ERROR callApiToGetObfuscationKey was called with empty idprof1';
-	}
-
-	//if ((isALNERunningVersion(1) || $force) && $mysoc->country_code == 'FR') {
-		$url_for_ping = getDolGlobalString('MAIN_URL_FOR_PING', "https://ping.dolibarr.org/");
-
-		$algo = 'sha256';
-		$hash_unique_id = getHashUniqueIdOfRegistration($algo);		// The hash of the unique IDof instance
-
-		$t = microtime(true);
-		$micro = sprintf("%06d", (int) (($t - floor($t)) * 1000000));
-
-		$data = '';
-		$data .= 'hash_algo=dol_hash-'.urlencode($algo);
-		$data .= '&hash_unique_id='.urlencode($hash_unique_id);
-		$data .= '&action=dolibarrgetkeyobfuscation';
-		$data .= '&datesys='.urlencode(dol_print_date(dol_now('gmt'), 'standard', 'gmt').'.'.$micro);
-		$data .= '&version='.(float) DOL_VERSION;
-		$data .= '&version_full='.urlencode(DOL_VERSION);
-		$data .= '&versionblockedlog='.(float) getBlockedLogVersionToShow();
-		$data .= '&versionblockedlog_full='.urlencode(getBlockedLogVersionToShow());
-
-		$data .= '&entity='.(int) $conf->entity;
-
-		$data .= '&company_idprof1='.urlencode(dol_sanitizeKeyCode($idprof1));
-		$data .= '&registrationnumber='.urlencode(dol_sanitizeKeyCode($registrationnumber));
-
-		$addheaders = array();
-		$timeoutconnect = 3;
-		$timeoutresponse = 3;
-
-		dol_syslog("callApiToGetObfuscationKey call remote URL idprod1=".dol_sanitizeKeyCode($idprof1), LOG_DEBUG);
-		dol_syslog("callApiToGetObfuscationKey call remote URL idprod1=".dol_sanitizeKeyCode($idprof1), LOG_DEBUG, 0, '_dolibarrgetkeyobfuscation');
-
-		include_once DOL_DOCUMENT_ROOT.'/core/lib/geturl.lib.php';
-
-		$maxretry = getDolGlobalInt('BLOCKEDLOG_MAX_TRY_FOR_REMOTE_OBFUSCATION_KEY', 2);
-		$retrydelay = 300000;	// 300ms, in microseconds
-
-	for ($tryid = 1; $tryid <= $maxretry; $tryid++) {
-		$retryable = false;
-
-		try {
-			$tmpresult = getURLContent($url_for_ping, 'POST', $data, 1, $addheaders, array('https'), 0, -1, $timeoutconnect, $timeoutresponse, array());
-			usleep(10000);
-
-			// Add a warning in log in case of error
-			if ($tmpresult['http_code'] == 0 && !empty($tmpresult['curl_error_msg'])) {
-				$logerrormessage = 'Error: '.$tmpresult['curl_error_msg'];
-				$obfuscationkey = 'ERROR '.$tmpresult['curl_error_msg'];
-				dol_syslog("callApiToGetObfuscationKey result error when getting obfuscation key (try ".$tryid."/".$maxretry."): ".$logerrormessage, LOG_WARNING);
-				dol_syslog("callApiToGetObfuscationKey result error when getting obfuscation key (try ".$tryid."/".$maxretry."): ".$logerrormessage, LOG_WARNING, 0, '_dolibarrgetkeyobfuscation');
-				$retryable = true;	// No connection / timeout, worth retrying
-			} elseif ($tmpresult['http_code'] >= 500) {
-				$logerrormessage = 'Error: '.$tmpresult['http_code'].' '.$tmpresult['content'];
-				$obfuscationkey = 'ERROR '.$tmpresult['http_code'].' '.$tmpresult['content'];
-				dol_syslog("callApiToGetObfuscationKey result error when getting obfuscation key (try ".$tryid."/".$maxretry."): ".$logerrormessage, LOG_WARNING);
-				dol_syslog("callApiToGetObfuscationKey result error when getting obfuscation key (try ".$tryid."/".$maxretry."): ".$logerrormessage, LOG_WARNING, 0, '_dolibarrgetkeyobfuscation');
-				$retryable = true;	// Remote server error, may be transient
-			} elseif ($tmpresult['http_code'] == 403) {
-				$logerrormessage = 'Error: '.$tmpresult['http_code'].' '.$tmpresult['content'];
-				$obfuscationkey = 'ERROR '.$tmpresult['http_code'].' '.$tmpresult['content'];
-				dol_syslog("callApiToGetObfuscationKey result error when getting obfuscation key (try ".$tryid."/".$maxretry."): ".$logerrormessage, LOG_WARNING);
-				dol_syslog("callApiToGetObfuscationKey result error when getting obfuscation key (try ".$tryid."/".$maxretry."): ".$logerrormessage, LOG_WARNING, 0, '_dolibarrgetkeyobfuscation');
-				$retryable = true;	// ping.dolibarr.org is Cloudflare-fronted; a 403 from a
-									// shared/CI IP is far more likely bot-mitigation on that
-									// specific request than a permanent application-level
-									// rejection, so it is worth a retry too
-			} elseif ($tmpresult['http_code'] != 200) {
-				$logerrormessage = 'Error: '.$tmpresult['http_code'].' '.$tmpresult['content'];
-				$obfuscationkey = 'ERROR '.$tmpresult['http_code'].' '.$tmpresult['content'];
-				dol_syslog("callApiToGetObfuscationKey result error when getting obfuscation key: ".$logerrormessage, LOG_WARNING);
-				dol_syslog("callApiToGetObfuscationKey result error when getting obfuscation key: ".$logerrormessage, LOG_WARNING, 0, '_dolibarrgetkeyobfuscation');
-			} else {
-				$reg = array();
-				if (preg_match('/(DOLOBFUSCKEY.*)/', $tmpresult['content'], $reg)) {		// gitleaks:allow  $tmpresult['content'] may contains text comments before the line 'DOLOBFUSCKEY1...,DOLOBFUSCKEY2...'
-					$obfuscationkey = $reg[1];
-					dol_syslog("callApiToGetObfuscationKey we got the remote obfuscation key", LOG_DEBUG);
-					dol_syslog("callApiToGetObfuscationKey we got the remote obfuscation key", LOG_DEBUG, 0, '_dolibarrgetkeyobfuscation');
-				} else {
-					$obfuscationkey = 'ERROR '.$tmpresult['content'];
-					dol_syslog("callApiToGetObfuscationKey result error when getting obfuscation key: ".$tmpresult['content'], LOG_WARNING);
-					dol_syslog("callApiToGetObfuscationKey result error when getting obfuscation key: ".$tmpresult['content'], LOG_WARNING, 0, '_dolibarrgetkeyobfuscation');
-				}
-			}
-		} catch (Exception $e) {
-			$obfuscationkey = 'ERROR '.$e->getMessage();
-			dol_syslog("callApiToGetObfuscationKey result error (try ".$tryid."/".$maxretry."): ".$e->getMessage(), LOG_ERR);
-			dol_syslog("callApiToGetObfuscationKey result error (try ".$tryid."/".$maxretry."): ".$e->getMessage(), LOG_ERR, 0, '_dolibarrgetkeyobfuscation');
-			$retryable = true;	// Network exception, worth retrying
-		}
-
-		if (!$retryable || $tryid == $maxretry) {
-			break;
-		}
-
-		usleep($retrydelay);
-	}
-
-	return $obfuscationkey;
-}
-
-
-/**
- * Call remote API service to push the last counter and signature
- *
- * @param 	int		$id						Counter ID/value of ne record
- * @param 	string	$signature				Signature of new record
- * @param	int		$datecreation			Date creation of new record
- * @param	int		$test					Add property test to 1 if it is for test
- * @param 	int		$previousid				Counter ID/value of previous record
- * @param 	string	$previoussignature		Signature of previous record
- * @param	int		$previousdatecreation	Date creation of previous record
- * @return	int								Return <0 if KO, 0 if nothing done, >0 if OK
- */
-/*
-function callApiToPushCounter($id, $signature, $datecreation, $test, $previousid, $previoussignature, $previousdatecreation)
-{
-	global $mysoc, $conf;
-
-	if (isALNERunningVersion(1) && $mysoc->country_code == 'FR') {
-		// Push last rowid + signature to remote dolibarr server
-		// Do it only for selected events: BILL_VALIDATE ?
-
-		// Code here is similar to the one into printCodeForPing(), except that message code/properties/fields may differ.
-		$url_for_ping = getDolGlobalString('MAIN_URL_FOR_PING', "https://ping.dolibarr.org/");
-
-		$algo = 'sha256';
-		$hash_unique_id = getHashUniqueIdOfRegistration($algo);		// The hash of the unique IDof instance
-
-		$t = microtime(true);
-		$micro = sprintf("%06d", (int) (($t - floor($t)) * 1000000));
-
-		$data = '';
-		$data .= 'hash_algo=dol_hash-'.urlencode($algo);
-		$data .= '&hash_unique_id='.urlencode($hash_unique_id);
-		$data .= '&action=dolibarrpushcounter';
-		$data .= '&datesys='.urlencode(dol_print_date(dol_now('gmt'), 'standard', 'gmt').'.'.$micro);
-		$data .= '&version='.(float) DOL_VERSION;
-		$data .= '&version_full='.urlencode(DOL_VERSION);
-		$data .= '&versionblockedlog='.(float) getBlockedLogVersionToShow();
-		$data .= '&versionblockedlog_full='.urlencode(getBlockedLogVersionToShow());
-
-		$data .= '&entity='.(int) $conf->entity;
-
-		$data .= '&lastrowid='.(int) $id;
-		$data .= '&lastsignature='.urlencode($signature);
-		$data .= '&lastdatecreation='.urlencode(dol_print_date($datecreation, 'standard', 'gmt'));
-		$data .= '&previousrowid='.(int) $previousid;
-		$data .= '&previoussignature='.urlencode($previoussignature);
-		$data .= '&previousdatecreation='.urlencode(dol_print_date($previousdatecreation, 'standard', 'gmt'));
-		if ($test) {
-			$data .= '&test=1';
-		}
-
-		$addheaders = array();
-		$timeoutconnect = 1;
-		$timeoutresponse = 1;
-
-		$conf->global->BLOCKEDLOG_RANDOMRANGE_FOR_TRACKING = 1;		// Force probability to 1
-
-		// Probability will be between 1/10 by default and 1/1 if const BLOCKEDLOG_RANDOMRANGE_FOR_TRACKING is set to 1. Can't be lower than 1/10.
-		$BLOCKEDLOG_RANDOMRANGE_FOR_TRACKING = min(10, getDolGlobalInt('BLOCKEDLOG_RANDOMRANGE_FOR_TRACKING', 10));
-		$random = 1;
-		//$BLOCKEDLOG_RANDOMRANGE_FOR_TRACKING = 1;	// To force track at every call
-		if ($BLOCKEDLOG_RANDOMRANGE_FOR_TRACKING > 1) {
-			$random = random_int(1, (int) $BLOCKEDLOG_RANDOMRANGE_FOR_TRACKING);
-		}
-
-		if ($random == 1) {	// 1 chance on BLOCKEDLOG_RANDOMRANGE_FOR_TRACKING
-			dol_syslog("callApiToPushCounter create Record is selected to be remotely pushed for tracking", LOG_DEBUG);
-
-			include_once DOL_DOCUMENT_ROOT.'/core/lib/geturl.lib.php';
-			try {
-				$tmpresult = getURLContent($url_for_ping, 'POST', $data, 1, $addheaders, array('https'), 0, -1, $timeoutconnect, $timeoutresponse, array(), '_dolibarrpushcounter');
-				usleep(1000);
-
-				// Add a warning in log in case of error
-				if ($tmpresult['http_code'] != 200) {
-					$logerrormessage = 'Error: '.$tmpresult['http_code'].' '.$tmpresult['content'];
-					dol_syslog("callApiToPushCounter create Error when pushing track info: ".$logerrormessage, LOG_WARNING);
-				}
-			} catch (Exception $e) {
-				dol_syslog("callApiToPushCounter create Error ".$e->getMessage(), LOG_ERR);
-			}
-		} else {
-			dol_syslog("callApiToPushCounter create Record is NOT selected to be remotely pushed for tracking", LOG_DEBUG);
-		}
-
-		return 1;
-	}
-
-	return 0;
-}
-*/
-
-
-/**
  * Return if user is a tax auditor.
  * Must be an external user and BLOCKEDLOG_FOR_TAX_AUDITOR must be set to 1 OR
  * BLOCKEDLOG_FOR_TAX_AUDITOR must be set to 2
@@ -631,68 +402,6 @@ function userIsTaxAuditor()
 
 	return (((getDolGlobalString('BLOCKEDLOG_FOR_TAX_AUDITOR') && $user->socid) || getDolGlobalString('BLOCKEDLOG_FOR_TAX_AUDITOR') == '2') ? 1 : 0);
 }
-
-
-
-/**
- *   	Add some information from the blockedlog module
- *
- *   	@param	TCPDF		$pdf     		Object PDF
- *      @param	Translate	$outputlangs	Object lang for output
- * 		@param	float		$page_height	Height of page
- * 		@param	Facture		$object			Object invoice
- * 		@param	int			$w				Width for text
- * 		@param	float		$posx			Pos x
- * 		@param	float		$posy			Pos y
- *      @return	void
- */
-function pdfWriteBlockedLogSignature(&$pdf, $outputlangs, $page_height, $object, &$w, &$posx, &$posy)
-{
-	global $db;
-
-	// Transaction ID
-	if (isALNERunningVersion() && isModEnabled('blockedlog')) {
-		if ($object->status > $object::STATUS_DRAFT) {
-			$unalterablelogid = 'UNDEFINED'; // By default
-
-			$sql = "SELECT signature FROM ".MAIN_DB_PREFIX."blockedlog";
-			$sql .= " WHERE action = 'BILL_VALIDATE' AND element = 'facture' AND ref_object = '".$db->escape($object->ref)."'";
-			$sql .= $db->order('rowid', 'DESC');
-			$sql .= $db->plimit(1);
-
-			$resql = $db->query($sql);
-			if ($resql) {
-				$obj = $db->fetch_object($resql);
-				if ($obj) {
-					$unalterablelogid = $obj->signature;
-				}
-			}
-
-			if ($unalterablelogid != 'UNDEFINED') {
-				$pdf->SetXY($posx, $posy);
-				$pdf->SetTextColor(0, 0, 60);
-				$pdf->MultiCell($w, 3, $outputlangs->transnoentities("SignatureID")." : ".dol_trunc(strtoupper($unalterablelogid), 10), '', 'R');
-				$posy += 3;
-			}
-
-			$isADuplicata = ($object->pos_print_counter >= 2);
-			if ($isADuplicata) {
-				$pdf->SetXY($posx, $posy);
-				$pdf->SetTextColor(0, 0, 60);
-				$pdf->MultiCell($w, 3, '*** '.$outputlangs->trans("DUPLICATA").(getDolGlobalString('TAKEPOS_SHOW_PRINT_COUNTER_ON_RECEIPT') ? ' (no '.($object->pos_print_counter - 1).')' : '').' ***', '', 'R');
-				$posy += 3;
-			}
-		}
-
-		if ($object->status == $object::STATUS_DRAFT) {
-			$pdf->SetXY($posx, $posy);
-			$pdf->SetTextColor(0, 0, 60);
-			$pdf->MultiCell($w, 3, '*** '.strtoupper($outputlangs->trans("TemporaryReceipt")).' ***', '', 'R');
-			$posy += 3;
-		}
-	}
-}
-
 
 
 /**
@@ -754,18 +463,7 @@ function migrate_blockedlog_add_end_file()
 		// Lock acquired, we can now write the new .end file
 		$stringtowrite = 'BLOCKEDLOGHEAD '.$blocklog_static->id." ".dol_print_date($blocklog_static->date_creation, 'dayhourrfc', 'gmt')." ".(string) $blocklog_static->signature;
 
-		if (isALNERunningVersion(1) && $mysoc->country_code == 'FR') {
-			$remoteobfuscationkey = $blocklog_static->getObfuscationKey();
-			if (empty($remoteobfuscationkey)) {
-				print "Error: Failed to get the remote obfuscation key. We can't record the end of chain flag file so we abort the transaction.";
-				print '</td></tr>';
-				return -1;
-			}
-
-			$stringtowriteencoded = dolEncrypt($stringtowrite, $remoteobfuscationkey, '', '', 'dolobfuscationv1-'.$mysoc->idprof1.'-'.$blocklog_static->id);
-		} else {
-			$stringtowriteencoded = dolEncrypt($stringtowrite, '', '', '', 'dolcrypt-'.$mysoc->idprof1.'-'.$blocklog_static->id);
-		}
+		$stringtowriteencoded = dolEncrypt($stringtowrite, '', '', '', 'dolcrypt-'.$mysoc->idprof1.'-'.$blocklog_static->id);
 
 		// Update or create the .end flag file.
 		if (defined('BLOCKEDLOG_END_FLAG_IN_A_FILE')) {		// If we want to store the .end flag into a files instead of database (not used, may be for a future need)

@@ -36,7 +36,7 @@ and uses `skill-doli-code-review` for the code review.
    to come back to it after each PR.
    If the branch is `develop`, check whether it is in **feature freeze** (value `1`, NEW and QUAL PRs
    are then refused by the CI): `gh api repos/Dolibarr/dolibarr/actions/variables/DEVELOP_FEATURE_FREEZE --jq .value`
-2. List the open PRs targeting this branch, most recent first, draft PRs excluded. By default, PRs
+2. List the open PRs targeting this branch, oldest first, draft PRs excluded. By default, PRs
    with the label `PR defered - Not priority` are excluded too (include them only if the user asks).
    PRs with the label `PR to fix - Conflict or CI error to solve` that are in conflict (`mergeable`
    is `CONFLICTING`) are excluded too: the author already has to solve the conflict.
@@ -45,7 +45,7 @@ and uses `skill-doli-code-review` for the code review.
    ```bash
    gh pr list -R Dolibarr/dolibarr --base BRANCH --state open --limit 200 \
      --json number,title,author,url,isDraft,createdAt,labels,mergeable \
-     --jq '[.[] | select(.isDraft | not) | select([.labels[].name] | index("PR defered - Not priority") | not) | select(([.labels[].name] | index("PR to fix - Conflict or CI error to solve")) and .mergeable == "CONFLICTING" | not)] | sort_by(.createdAt) | reverse | .[] | "#\(.number) \(.author.login) - \(.title) \(.url)"'
+     --jq '[.[] | select(.isDraft | not) | select([.labels[].name] | index("PR defered - Not priority") | not) | select(([.labels[].name] | index("PR to fix - Conflict or CI error to solve")) and .mergeable == "CONFLICTING" | not)] | sort_by(.createdAt) | .[] | "#\(.number) \(.author.login) - \(.title) \(.url)"'
    ```
 
    The `mergeable` value returned by the list can be `UNKNOWN` (not computed yet by GitHub): when
@@ -54,7 +54,7 @@ and uses `skill-doli-code-review` for the code review.
 
    (during a feature freeze, add `| select([.labels[].name] | index("PR postponed") | not)` to the filter)
 
-3. Take the most recent PR not yet proposed in this session. Display its number, title, author,
+3. Take the oldest PR not yet proposed in this session. Display its number, title, author,
    **link**, its **mergeable status** (mergeable / not mergeable, from `mergeable` and
    `mergeStateStatus`) and its **CI status** (OK / running / error, and if error, the name of each
    failing check), using `gh pr view N -R Dolibarr/dolibarr --json baseRefName,createdAt,changedFiles,labels,mergeable,mergeStateStatus,statusCheckRollup`
@@ -97,7 +97,11 @@ and uses `skill-doli-code-review` for the code review.
      - the Travis status is `ACTION_REQUIRED` (it can not be restarted from here) and all the
        other checks are OK;
      - no CI ran at all on the head commit (empty `statusCheckRollup` and no run returned by
-       `gh run list --commit HEADREFOID`).
+       `gh run list --commit HEADREFOID`);
+     - a check is in error only on files not modified by the PR (the error comes from the old base
+       branch), or the logs have expired and the PR branch is behind its base branch
+       (`gh api repos/Dolibarr/dolibarr/compare/BRANCH...OWNER:HEADREFOID --jq .behind_by`).
+       Re-running the CI would not help, as it reuses the same merge commit with the old base.
 
      Updating the branch pushes a new commit, so the whole CI, Travis included, runs again.
      Run the action **Update branch**, then display the same PR again with its choices.
@@ -146,7 +150,8 @@ run the action **Update branch** (no confirmation).
     `curl -s https://api.travis-ci.com/v3/job/JOBID/log.txt`.
   - Tell apart: error introduced by the PR (to fix), error already existing on the base branch,
     infrastructure error (timeout, network). Fix only the errors introduced by the PR. For other
-    cases, report them to the user.
+    cases, report them to the user, and for an error coming from the base branch, propose the
+    action **Update branch** instead.
   - Make the smallest fix possible, respecting the rules of `AGENTS.md`. Do not change the
     behaviour intended by the PR.
 - **Other failing checks** (e.g. `Check PR quota per user`, PR description check):
