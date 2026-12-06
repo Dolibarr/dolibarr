@@ -208,8 +208,22 @@ if ($result >= 0) {
 					if (getDolGlobalString('LDAP_GROUP_FIELD_GROUPMEMBERS') === 'memberUid') {
 						$userKey = array($userdn);
 					} else { // Pour les autres schémas, les membres sont listés sous forme de DN completes
-						$userFilter = explode(',', $userdn);
-						$userKey = $ldap->getAttributeValues('('.$userFilter[0].')', getDolGlobalString('LDAP_KEY_USERS'));
+						// Build the filter from the first RDN of the DN. The RDN value uses DN escaping (ex: 'CN=\+ Group',
+						// 'CN=Doe\, John') which is not valid in a search filter, so unescape it and escape it again for a filter.
+						$userKey = false;
+						$rdnParts = explode('=', preg_split('/(?<!\\\\),/', $userdn, 2)[0], 2);
+						if (count($rdnParts) == 2) {
+							$rdnValue = '';
+							$rdnTokens = preg_split('/(\\\\[0-9A-Fa-f]{2}|\\\\.)/s', $rdnParts[1], -1, PREG_SPLIT_DELIM_CAPTURE);
+							foreach ((array) $rdnTokens as $rdnIndex => $rdnToken) {
+								// Odd tokens are the escape sequences: '\XX' (hex code of a byte) or '\c' (char c)
+								if ($rdnIndex % 2 == 1 && preg_match('/^\\\\(?:([0-9A-Fa-f]{2})|(.))$/s', $rdnToken, $rdnReg)) {
+									$rdnToken = (isset($rdnReg[2]) ? $rdnReg[2] : chr((int) hexdec($rdnReg[1])));
+								}
+								$rdnValue .= $rdnToken;
+							}
+							$userKey = $ldap->getAttributeValues('('.$rdnParts[0].'='.ldap_escape((string) $rdnValue, '', LDAP_ESCAPE_FILTER).')', getDolGlobalString('LDAP_KEY_USERS'));
+						}
 					}
 					if (!is_array($userKey)) {
 						continue;
