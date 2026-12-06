@@ -179,9 +179,15 @@ class BankAccounts extends DolibarrApi
 	 * @phan-param ?array<string,string> $request_data
 	 * @phpstan-param ?array<string,string> $request_data
 	 * @return	int						ID of account
+	 *
+	 * @throws RestException 400 Bad Request: Duplicate ref or label
+	 * @throws RestException 403 Forbidden: User does not have permission to configure bank accounts
+	 * @throws RestException 500 Internal Server Error: Error creating bank account
 	 */
 	public function post($request_data = null)
 	{
+		global $langs;
+
 		if (!DolibarrApiAccess::$user->hasRight('banque', 'configurer')) {
 			throw new RestException(403);
 		}
@@ -201,7 +207,21 @@ class BankAccounts extends DolibarrApi
 			$account->$field = $this->_checkValForAPI($field, $value, $account);
 		}
 
+		if (!empty($account->ref)) {
+			$existingaccount = new Account($this->db);
+			$checkexisting = $existingaccount->fetch(0, $account->ref);
+			if ($checkexisting > 0) {
+				throw new RestException(400, 'Bank account with ref '.$account->ref.' already exists');
+			}
+		}
+
+		if (is_object($langs)) {
+			$langs->load('banks');
+		}
 		if ($account->create(DolibarrApiAccess::$user) < 0) {
+			if ($this->db->lasterrno() === 'DB_ERROR_RECORD_ALREADY_EXISTS') {
+				throw new RestException(400, !empty($account->error) ? $account->error : 'Bank account already exists');
+			}
 			throw new RestException(500, 'Error creating bank account', array_merge(array($account->error), $account->errors));
 		}
 		return $account->id;
