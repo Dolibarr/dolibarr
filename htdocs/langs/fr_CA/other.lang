@@ -228,7 +228,6 @@ BookmarkTargetReplaceWindowShort =Onglet actuel
 BookmarkTitle =Nom du signet
 BookmarksMenuShortCut =Ctrl + Maj + M
 ChooseIfANewWindowMustBeOpenedOnClickOnBookmark =Choisissez si la page liée doit s'ouvrir dans l'onglet actuel ou dans un nouvel onglet
-NoBookmarks =Aucun signet défini
 OpenANewWindow =Ouvrir un nouvel onglet
 ReplaceWindow =Remplacer l'onglet actuel
 SetHereATitleForLink =Définir un nom pour le signet

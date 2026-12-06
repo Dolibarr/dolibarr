@@ -1,0 +1,21 @@
+# Dolibarr language file - Source file is en_US - knowledgemanagement
+ModuleKnowledgeManagementName =Sistema de gestão do conhecimento
+ModuleKnowledgeManagementDesc=Gerir uma base de gestão do conhecimento (KM) ou de apoio ao utilizador
+KnowledgeManagementSetup =Configuração do sistema de gestão do conhecimento
+KnowledgeManagementSetupPage =Página de configuração do sistema de gestão do conhecimento
+KnowledgeManagementAbout =Sobre a gestão do conhecimento
+KnowledgeManagementAboutPage =Página sobre a gestão do conhecimento
+KnowledgeManagementArea =Gestão do conhecimento
+MenuKnowledgeRecord =Base de conhecimento
+MenuKnowledgeRecordShort =Base de conhecimento
+KnowledgeRecordExtraFields =Campos adicionais do artigo
+GroupOfTicket=Grupo de tickets
+YouCanLinkArticleToATicketCategory=Pode associar o artigo a um grupo de tickets (assim, o artigo será destacado em todos os tickets desse grupo)
+SuggestedForTicketsInGroup=Sugerido ao criar tickets
+ConfirmCloseKM=Confirma que pretende encerrar este artigo e marcá-lo como obsoleto?
+ConfirmReopenKM=Pretende repor este artigo no estado "Validado"?
+BoxLastKnowledgerecordDescription=Últimos %s artigos
+BoxLastKnowledgerecordModifiedContent=Últimos artigos modificados
+BoxLastModifiedKnowledgerecordDescription=Últimos %s artigos modificados
+BoxLastModifiedKnowledgerecord=Últimos artigos modificados
+SuggestAnswerToQuestion=Sugerir uma resposta à pergunta
