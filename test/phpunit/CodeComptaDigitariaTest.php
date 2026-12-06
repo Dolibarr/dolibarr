@@ -60,14 +60,25 @@ class InMemoryDigitaria extends mod_codecompta_digitaria
 			$this->error = 'SQL error simulated';
 			return -2;
 		}
-		return in_array($code, $this->usedcodes, true) ? -1 : 0;
+		// Case-insensitive, like the SQL '=' on MySQL/MariaDB (_ci collation)
+		foreach ($this->usedcodes as $c) {
+			if (strcasecmp($c, $code) === 0) {
+				return -1;
+			}
+		}
+		return 0;
 	}
 
 	/**
+	 * Same contract as the SQL implementation, written as its definition: return the stored codes
+	 * not longer than the code length whose value, once padded with trailing zeros up to that
+	 * length (like length_accounta()), starts with the family prefix. Case-insensitive, like the
+	 * SQL LIKE on MySQL/MariaDB (_ci collation), so lowercase stored codes are returned too.
+	 *
 	 * @param	DoliDB	$db				Database handler (unused here)
 	 * @param	string	$type			'customer' or 'supplier'
-	 * @param	string	$familyprefix	Prefix the codes must start with
-	 * @param	int		$codelen		Exact length of the codes to return
+	 * @param	string	$familyprefix	Prefix the padded codes must start with
+	 * @param	int		$codelen		Length of the codes of the family
 	 * @return	string[]|false			Matching codes, or false on simulated SQL error
 	 */
 	protected function fetchUsedAccountancyCodes($db, $type, $familyprefix, $codelen)
@@ -78,7 +89,7 @@ class InMemoryDigitaria extends mod_codecompta_digitaria
 		}
 		$res = array();
 		foreach ($this->usedcodes as $c) {
-			if (strlen($c) === (int) $codelen && strpos($c, $familyprefix) === 0) {
+			if ($c !== '' && strlen($c) <= (int) $codelen && stripos(str_pad($c, (int) $codelen, '0', STR_PAD_RIGHT), $familyprefix) === 0) {
 				$res[] = $c;
 			}
 		}
@@ -142,6 +153,27 @@ class CodeComptaDigitariaTest extends CommonClassTest
 		unset($conf->global->ACCOUNTING_MANAGE_ZERO);
 
 		return new InMemoryDigitaria();
+	}
+
+	/**
+	 * Assert that a new code does not take, once padded by the general ledger (length_accounta()),
+	 * the auxiliary account of any other stored code.
+	 *
+	 * @param	InMemoryDigitaria	$model	Model holding the stored codes (the new code included)
+	 * @param	string				$code	The new code
+	 * @return	void
+	 */
+	private function assertNoLedgerCollision($model, $code)
+	{
+		$this->assertNotFalse($code, 'get_code() failed');
+		$others = $model->usedcodes;
+		$pos = array_search($code, $others, true);
+		if ($pos !== false) {
+			unset($others[$pos]);
+		}
+		foreach ($others as $other) {
+			$this->assertNotSame(length_accounta($other), length_accounta($code), 'New code '.$code.' collides in the ledger with stored code '.$other);
+		}
 	}
 
 	/**
@@ -443,5 +475,186 @@ class CodeComptaDigitariaTest extends CommonClassTest
 		$soc = new stdClass();
 		$soc->name = '123456';
 		$this->assertSame(0, $model->get_code($db, $soc, 'customer'));
+	}
+
+	/**
+	 * Legacy short code (MLG case): 411CDA is stored, padded to 411CDA000 by the ledger. A new
+	 * "Cda" must not get 411CDA000 (same auxiliary account) but the next counter.
+	 *
+	 * @return void
+	 */
+	public function testLegacyShortCodeTakesItsPaddedValue()
+	{
+		$model = $this->makeModel('411', 6, 9);
+		$model->usedcodes = array('411CDA');
+
+		$code = $model->assign('Cda');
+		$this->assertSame('411CDA001', $code, 'Legacy 411CDA (= 411CDA000 in the ledger) was not seen as taken');
+		$this->assertNoLedgerCollision($model, $code);
+	}
+
+	/**
+	 * Several legacy short codes of a family each take their padded counter value
+	 * (411CDA -> 000, 411CDA1 -> 100), holes are still filled in order.
+	 *
+	 * @return void
+	 */
+	public function testSeveralLegacyShortCodesAreSkipped()
+	{
+		$model = $this->makeModel('411', 6, 9);
+		$seed = array('411CDA', '411CDA1');
+		for ($i = 1; $i <= 99; $i++) {
+			$seed[] = '411CDA'.str_pad((string) $i, 3, '0', STR_PAD_LEFT);
+		}
+		$model->usedcodes = $seed;
+
+		$code = $model->assign('Cda');
+		$this->assertSame('411CDA101', $code, 'Counters 000 (411CDA) and 100 (411CDA1) were not skipped');
+		$this->assertNoLedgerCollision($model, $code);
+	}
+
+	/**
+	 * Same rule for suppliers (MLG case 401CMD).
+	 *
+	 * @return void
+	 */
+	public function testLegacyShortSupplierCode()
+	{
+		$model = $this->makeModel('411', 6, 9, '401', 6);
+		$model->usedcodes = array('401CMD');
+
+		$code = $model->assign('CMD', 'supplier');
+		$this->assertSame('401CMD001', $code, 'Legacy supplier 401CMD (= 401CMD000) was not seen as taken');
+		$this->assertNoLedgerCollision($model, $code);
+	}
+
+	/**
+	 * Long root whose bare code ends with zeros: a legacy shorter code with the same padded value
+	 * (411AB1 = 411AB1000) makes the bare code unavailable, and also takes counter 0 of the
+	 * next depth (family 411AB100).
+	 *
+	 * @return void
+	 */
+	public function testLongRootBareCodeRefusedByLegacyPaddedValue()
+	{
+		$model = $this->makeModel('411', 6, 9);
+
+		// Without legacy code the bare code is kept (no false positive of the trailing-zero check).
+		$this->assertSame('411AB1000', $model->assign('AB1000'), 'Bare code wrongly refused without legacy code');
+
+		foreach (array('411AB1', '411AB10', '411AB100') as $legacy) {
+			$model->usedcodes = array($legacy);
+			$code = $model->assign('AB1000');
+			$this->assertSame('411AB1001', $code, 'Legacy '.$legacy.' (= 411AB1000) did not block the bare code and counter 0');
+			$this->assertNoLedgerCollision($model, $code);
+		}
+	}
+
+	/**
+	 * Name containing zeros: the family prefix (411A00) only extends a legacy shorter code with
+	 * zeros (411A, 411A0 = 411A00000), which therefore takes counter 000 of that family.
+	 *
+	 * @return void
+	 */
+	public function testFamilyPrefixExtendedWithZeros()
+	{
+		foreach (array('411A', '411A0') as $legacy) {
+			$model = $this->makeModel('411', 6, 9);
+			$model->usedcodes = array($legacy, '411A001'); // 411A001 = 411A00100 (counter 100)
+
+			$code = $model->assign('A00');
+			$this->assertSame('411A00001', $code, 'Legacy '.$legacy.' (= 411A00000) was not seen as taken');
+			$this->assertNoLedgerCollision($model, $code);
+		}
+	}
+
+	/**
+	 * The padded value is used even when the ledger does not pad (ACCOUNTING_MANAGE_ZERO):
+	 * at worst one value is skipped, never a collision.
+	 *
+	 * @return void
+	 */
+	public function testLegacyRuleAppliesWithoutLedgerPadding()
+	{
+		global $conf;
+		$model = $this->makeModel('411', 6, 9);
+		$conf->global->ACCOUNTING_MANAGE_ZERO = '1';
+		$model->usedcodes = array('411CDA');
+
+		$this->assertSame('411CDA001', $model->assign('Cda'));
+		unset($conf->global->ACCOUNTING_MANAGE_ZERO);
+	}
+
+	/**
+	 * A stored code in lowercase (manual input, import) is the same code for MySQL/MariaDB
+	 * (case-insensitive LIKE and =): it must stay taken, padded or not.
+	 *
+	 * @return void
+	 */
+	public function testLowercaseStoredCodeIsTaken()
+	{
+		foreach (array('411cda000', '411cda') as $legacy) {
+			$model = $this->makeModel('411', 6, 9);
+			$model->usedcodes = array($legacy);
+
+			$code = $model->assign('Cda');
+			$this->assertSame('411CDA001', $code, 'Lowercase stored code '.$legacy.' was not seen as taken');
+		}
+
+		// Long root: lowercase counter code of depth 1.
+		$model = $this->makeModel('411', 6, 9);
+		$model->usedcodes = array('411MARTIN', '411marti0');
+		$this->assertSame('411MARTI1', $model->assign('MARTIN'), 'Lowercase 411marti0 was not seen as taken');
+	}
+
+	/**
+	 * Long root, depth >= 2: a legacy short code takes its padded value only when it falls in the
+	 * counter range of the depth (411MART = 411MART00 is below 10, ignored; 411MART1 = 411MART10 is taken).
+	 *
+	 * @return void
+	 */
+	public function testLegacyShortCodeInDeeperLongRootFamily()
+	{
+		$model = $this->makeModel('411', 6, 9);
+		$seed = array('411MARTIN', '411MART', '411MART1');
+		for ($i = 0; $i <= 9; $i++) {
+			$seed[] = '411MARTI'.$i; // depth 1 full
+		}
+		$model->usedcodes = $seed;
+
+		$code = $model->assign('MARTIN');
+		$this->assertSame('411MART11', $code, 'Depth 2 must skip 10 (411MART1) and ignore 411MART (value 00, out of range)');
+		$this->assertNoLedgerCollision($model, $code);
+	}
+
+	/**
+	 * Empty root (purely numeric code): a bare prefix stored as a thirdparty code (411, i.e. the
+	 * general account typed as auxiliary code) takes 411000000 once padded.
+	 *
+	 * @return void
+	 */
+	public function testEmptyRootSkipsStoredBarePrefix()
+	{
+		$model = $this->makeModel('411', 6, 9);
+		$model->usedcodes = array('411');
+
+		$code = $model->assign('!!!');
+		$this->assertSame('411000001', $code, 'Stored 411 (= 411000000 in the ledger) was not seen as taken');
+		$this->assertNoLedgerCollision($model, $code);
+	}
+
+	/**
+	 * Without legacy short code the sequences are unchanged (short root, long root, homonym
+	 * of a longer stored code which is not padded by the ledger).
+	 *
+	 * @return void
+	 */
+	public function testSequenceUnchangedWithoutLegacyShortCode()
+	{
+		$model = $this->makeModel('411', 6, 9);
+		$model->usedcodes = array('411CDA0001'); // longer than the code length: ignored, as before
+
+		$this->assertSame(array('411CDA000', '411CDA001'), array($model->assign('Cda'), $model->assign('Cda')));
+		$this->assertSame(array('411MARTIN', '411MARTI0'), array($model->assign('MARTIN'), $model->assign('MARTIN')));
 	}
 }

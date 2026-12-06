@@ -103,16 +103,20 @@ then `gh pr create --base <target-branch>` against the upstream repository).
 PR title format:
 
 ```
-SEC: <short description of the fix> - credit to <reporter name>
+<PREFIX>: <short description of the fix> - credit to <reporter name>
 ```
 
-- `SEC` prefix because it fixes a security vulnerability (AGENTS.md Git
-  Workflow). Keep the first line under 70 characters where possible.
+- The prefix depends on the target branch:
+  - PR against `develop`: use `FIX`.
+  - PR against a stable branch (`NN.0`): use `SEC` (security fix, AGENTS.md Git
+    Workflow).
+- Keep the first line under 70 characters where possible.
 - The suffix ` - credit to <reporter name>` is mandatory and always at the end
   of the title. Use the reporter's name from the report (e.g.
   ` - credit to Aditay Kumar`).
 - Commit message: `FIX #<issue> ...` format if an issue number exists,
-  otherwise `FIX <short description>`.
+  otherwise `FIX <short description>` (same format for develop and stable
+  branches; Dolibarr commit types have no SEC entry).
 - PR description: short (under 80 lines), mention the vulnerability (what,
   where, severity/CVSS when known), and end with:
   `Submitted with Mistral Vibe using AGENTS.md version <version>` (the version

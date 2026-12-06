@@ -742,6 +742,13 @@ class SecurityTest extends CommonClassTest
 		$langs = $this->savlangs;
 		$db = $this->savdb;
 
+		// The test uses third parties and contacts, interventions and BOMs
+		foreach (array('societe', 'ficheinter', 'bom') as $modulename) {
+			if (!isModEnabled($modulename)) {
+				$this->markTestSkipped('Module '.$modulename.' must be enabled for this test.');
+			}
+		}
+
 		require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
 		require_once DOL_DOCUMENT_ROOT.'/contact/class/contact.class.php';
 		require_once DOL_DOCUMENT_ROOT.'/fichinter/class/fichinter.class.php';
@@ -2082,6 +2089,10 @@ class SecurityTest extends CommonClassTest
 			$saved[$constname] = getDolGlobalString($constname);
 			$conf->global->$constname = '';
 		}
+		// The rescue option of conf.php may be set on the test instance: the test starts with the 2FA enabled by conf.php
+		global $dolibarr_main_disable_totp;
+		$savdisabletotp = isset($dolibarr_main_disable_totp) ? $dolibarr_main_disable_totp : null;
+		$dolibarr_main_disable_totp = '0';
 		// Without an encryption key no TOTP can be saved, so none is ever required
 		$canstore = (strpos(dolEncrypt('totp'), 'dolcrypt:') === 0);
 
@@ -2105,11 +2116,9 @@ class SecurityTest extends CommonClassTest
 		$this->assertEquals($canstore, dolTotpIsRequired($db, $external), 'Required for an external user');
 
 		// The rescue option of conf.php refuses any enrollment: requiring one would lock the user on the setup page
-		global $dolibarr_main_disable_totp;
-		$savdisabletotp = isset($dolibarr_main_disable_totp) ? $dolibarr_main_disable_totp : null;
 		$dolibarr_main_disable_totp = '1';
 		$this->assertFalse(dolTotpIsRequired($db, $external), 'Never required while the 2FA is disabled by dolibarr_main_disable_totp');
-		$dolibarr_main_disable_totp = $savdisabletotp;
+		$dolibarr_main_disable_totp = '0';
 
 		$conf->global->MAIN_SECURITY_TOTP_REQUIRED_FOR_EXTERNAL = 0;
 		$conf->global->MAIN_SECURITY_TOTP_REQUIRED_FOR_GROUPS = '-1,abc';
@@ -2118,6 +2127,7 @@ class SecurityTest extends CommonClassTest
 		foreach ($saved as $constname => $value) {
 			$conf->global->$constname = $value;
 		}
+		$dolibarr_main_disable_totp = $savdisabletotp;
 
 		return 0;
 	}

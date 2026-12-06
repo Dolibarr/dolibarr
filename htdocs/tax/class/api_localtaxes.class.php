@@ -52,7 +52,7 @@ class LocalTaxes extends DolibarrApi
 	/**
 	 * Get properties of a local tax object.
 	 *
-	 * @param	int		$id		ID of the local tax
+	 * @param	int		$id		ID of the local tax (use 0 to get a specimen record)
 	 * @return  Object			Object with cleaned properties
 	 *
 	 * @throws RestException 403 Access denied
@@ -65,10 +65,14 @@ class LocalTaxes extends DolibarrApi
 		}
 
 		$localtax = new Localtax($this->db);
-		$result = $localtax->fetch($id);
+		if ($id == 0) {
+			$result = $localtax->initAsSpecimen();
+		} else {
+			$result = $localtax->fetch($id);
+		}
 		// Localtax::fetch() returns 1 even when the record does not exist,
 		// so also check that the id was actually loaded.
-		if ($result <= 0 || empty($localtax->id)) {
+		if ($result <= 0 || ($id != 0 && empty($localtax->id))) {
 			throw new RestException(404, 'Local tax not found');
 		}
 

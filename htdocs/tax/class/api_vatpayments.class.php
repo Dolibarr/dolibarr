@@ -65,7 +65,7 @@ class VatPayments extends DolibarrApi
 	/**
 	 * Get properties of a VAT payment (declaration) object.
 	 *
-	 * @param	int		$id		ID of the VAT declaration
+	 * @param	int		$id		ID of the VAT declaration (use 0 to get a specimen record)
 	 * @return  Object			Object with cleaned properties
 	 *
 	 * @throws RestException 403 Access denied
@@ -78,10 +78,14 @@ class VatPayments extends DolibarrApi
 		}
 
 		$vat = new Tva($this->db);
-		$result = $vat->fetch($id);
+		if ($id == 0) {
+			$result = $vat->initAsSpecimen();
+		} else {
+			$result = $vat->fetch($id);
+		}
 		// Tva::fetch() returns 1 even when the record does not exist,
 		// so also check that the id was actually loaded.
-		if ($result <= 0 || empty($vat->id)) {
+		if ($result <= 0 || ($id != 0 && empty($vat->id))) {
 			throw new RestException(404, 'VAT payment not found');
 		}
 

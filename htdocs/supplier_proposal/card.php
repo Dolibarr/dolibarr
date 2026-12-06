@@ -2421,7 +2421,7 @@ if ($action == 'create') {
 
 					$url_button[] = array(
 						'lang' => 'subtotals',
-						'enabled' => $object->status == SupplierProposal::STATUS_DRAFT,
+						'enabled' => $object->status == SupplierProposal::STATUS_DRAFT && getDolGlobalString('SUBTOTAL_TITLE_'.strtoupper($object->element)),
 						'perm' => (bool) $usercancreate,
 						'label' => $langs->trans('AddTitleLine'),
 						'url' => dolBuildUrl('/supplier_proposal/card.php', ['id' => $object->id, 'action' => 'add_title_line'], true)
@@ -2429,7 +2429,7 @@ if ($action == 'create') {
 
 					$url_button[] = array(
 						'lang' => 'subtotals',
-						'enabled' => $object->status == SupplierProposal::STATUS_DRAFT,
+						'enabled' => $object->status == SupplierProposal::STATUS_DRAFT && getDolGlobalString('SUBTOTAL_'.strtoupper($object->element)),
 						'perm' => (bool) $usercancreate,
 						'label' => $langs->trans('AddSubtotalLine'),
 						'url' => dolBuildUrl('/supplier_proposal/card.php', ['id' => $object->id, 'action' => 'add_subtotal_line'], true)
@@ -2437,7 +2437,7 @@ if ($action == 'create') {
 
 					$url_button[] = array(
 						'lang' => 'subtotals',
-						'enabled' => $object->status == SupplierProposal::STATUS_DRAFT,
+						'enabled' => $object->status == SupplierProposal::STATUS_DRAFT && getDolGlobalString('SUBTOTAL_TEXT_'.strtoupper($object->element)),
 						'perm' => (bool) $usercancreate,
 						'label' => $langs->trans('AddTextLine'),
 						'url' => dolBuildUrl($_SERVER['PHP_SELF'], ['id' => $object->id, 'action' => 'add_text_line'], true)
