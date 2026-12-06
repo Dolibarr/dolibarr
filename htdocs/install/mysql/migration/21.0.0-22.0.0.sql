@@ -335,4 +335,7 @@ UPDATE llx_c_socialnetworks SET icon = 'fa-mastodon' WHERE icon = '' AND code = 
 
 ALTER TABLE llx_adherent MODIFY COLUMN societe VARCHAR(128);
 
+-- Events of BOM are now stored with elementtype 'bom@bom'
+UPDATE llx_actioncomm SET elementtype = 'bom@bom' WHERE elementtype = 'bom';
+
 -- end of migration
