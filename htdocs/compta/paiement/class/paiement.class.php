@@ -14,6 +14,7 @@
  * Copyright (C) 2023       Joachim Kueter			<git-jk@bloxera.com>
  * Copyright (C) 2023       Sylvain Legrand			<technique@infras.fr>
  * Copyright (C) 2024-2025	MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026       Tanguy Chénier            <22911157+tanguychenier@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -43,6 +44,9 @@ require_once DOL_DOCUMENT_ROOT.'/multicurrency/class/multicurrency.class.php';
  */
 class Paiement extends CommonObject
 {
+	/** @var int The linked bank transaction is reconciled or posted. */
+	public const DATE_UPDATE_BLOCKED = -3;
+
 	/**
 	 * @var string ID to identify managed object
 	 */
@@ -1046,9 +1050,27 @@ class Paiement extends CommonObject
 		$error = 0;
 
 		if (!empty($date) && $this->statut != 1) {
-			$this->db->begin();
+			if (!$this->db->begin()) {
+				$this->error = $this->db->lasterror();
+				return -2;
+			}
 
 			dol_syslog(get_class($this)."::update_date with date = ".$date, LOG_DEBUG);
+
+			$bankLineIds = $this->fetchLinkedBankLineIds();
+			if ($bankLineIds === false) {
+				$this->db->rollback();
+				return -2;
+			}
+
+			$sqlBankLineIds = implode(',', $bankLineIds);
+			if ($sqlBankLineIds !== '') {
+				$bankCheck = $this->checkBankLinesForDateUpdate($sqlBankLineIds);
+				if ($bankCheck < 0) {
+					$this->db->rollback();
+					return $bankCheck;
+				}
+			}
 
 			$sql = "UPDATE ".MAIN_DB_PREFIX.$this->table_element;
 			$sql .= " SET datep = '".$this->db->idate($date)."'";
@@ -1060,31 +1082,101 @@ class Paiement extends CommonObject
 				$this->error = 'Error -1 '.$this->db->error();
 			}
 
-			$type = $this->element;
+			if ($sqlBankLineIds !== '') {
+				$sql = "UPDATE ".MAIN_DB_PREFIX.'bank';
+				$sql .= " SET dateo = '".$this->db->idate($date)."', datev = '".$this->db->idate($date)."'";
+				$sql .= " WHERE rowid IN (".$sqlBankLineIds.")";
 
-			$sql = "UPDATE ".MAIN_DB_PREFIX.'bank';
-			$sql .= " SET dateo = '".$this->db->idate($date)."', datev = '".$this->db->idate($date)."'";
-			$sql .= " WHERE rowid IN (SELECT fk_bank FROM ".MAIN_DB_PREFIX."bank_url WHERE type = '".$this->db->escape($type)."' AND url_id = ".((int) $this->id).")";
-			$sql .= " AND rappro = 0";
-
-			$result = $this->db->query($sql);
-			if (!$result) {
-				$error++;
-				$this->error = 'Error -1 '.$this->db->error();
+				$result = $this->db->query($sql);
+				if (!$result) {
+					$error++;
+					$this->error = 'Error -1 '.$this->db->error();
+				}
 			}
 
-			if (!$error) {
+			if (!$error && $this->db->commit()) {
 				$this->datepaye = $date;
 				$this->date = $date;
 
-				$this->db->commit();
 				return 0;
-			} else {
-				$this->db->rollback();
-				return -2;
 			}
+			if (!$error) {
+				$this->error = $this->db->lasterror();
+			}
+			$this->db->rollback();
+			return -2;
 		}
 		return -1; //no date given or already validated
+	}
+
+	/**
+	 * Lock the linked bank transactions and check whether their dates may change.
+	 *
+	 * @param string $sqlBankLineIds Comma-separated list of integer bank transaction IDs
+	 * @return int 0 if allowed, DATE_UPDATE_BLOCKED if protected, -2 on database error
+	 */
+	private function checkBankLinesForDateUpdate($sqlBankLineIds)
+	{
+		$sql = "SELECT b.rappro FROM ".$this->db->prefix()."bank AS b";
+		$sql .= " WHERE b.rowid IN (".$sqlBankLineIds.") ORDER BY b.rowid FOR UPDATE";
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			return -2;
+		}
+		while ($bankLine = $this->db->fetch_object($resql)) {
+			if ($bankLine->rappro) {
+				$this->error = 'PaymentDateUpdateBlocked';
+				return self::DATE_UPDATE_BLOCKED;
+			}
+		}
+
+		// Read the current ledger entries after acquiring the bank locks.
+		$sql = "SELECT ab.rowid FROM ".$this->db->prefix()."accounting_bookkeeping AS ab";
+		$sql .= " WHERE ab.doc_type = 'bank' AND ab.fk_doc IN (".$sqlBankLineIds.")";
+		$sql .= $this->db->plimit(1)." FOR UPDATE";
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			return -2;
+		}
+		if ($this->db->fetch_object($resql)) {
+			$this->error = 'PaymentDateUpdateBlocked';
+			return self::DATE_UPDATE_BLOCKED;
+		}
+
+		return 0;
+	}
+
+	/**
+	 * Find the bank transaction IDs linked to this payment.
+	 *
+	 * @return int[]|false Bank transaction IDs or false on database error
+	 */
+	private function fetchLinkedBankLineIds()
+	{
+		$sql = "SELECT p.fk_bank AS payment_bank, bu.fk_bank AS linked_bank";
+		$sql .= " FROM ".$this->db->prefix().$this->table_element." AS p";
+		$sql .= " LEFT JOIN ".$this->db->prefix()."bank_url AS bu ON bu.url_id = p.rowid";
+		$sql .= " AND bu.type = '".$this->db->escape($this->element)."' AND bu.fk_bank > 0";
+		$sql .= " WHERE p.rowid = ".((int) $this->id);
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			return false;
+		}
+
+		$bankLineIds = array();
+		while ($bankLink = $this->db->fetch_object($resql)) {
+			if ($bankLink->payment_bank > 0) {
+				$bankLineIds[] = (int) $bankLink->payment_bank;
+			}
+			if ($bankLink->linked_bank > 0) {
+				$bankLineIds[] = (int) $bankLink->linked_bank;
+			}
+		}
+
+		return array_unique($bankLineIds);
 	}
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
