@@ -374,14 +374,18 @@ class PaymentVarious extends CommonObject
 				$this->fk_type              = $obj->fk_type;
 				$this->rappro               = $obj->rappro;
 				$this->bank_num_releve      = $obj->bank_num_releve;
+
+				// Fetch extrafields
+				$this->fetch_optionals();
+
+				$this->db->free($resql);
+
+				return 1;
+			} else {
+				$this->db->free($resql);
+
+				return 0;
 			}
-
-			// Fetch extrafields
-			$this->fetch_optionals();
-
-			$this->db->free($resql);
-
-			return 1;
 		} else {
 			$this->error = "Error ".$this->db->lasterror();
 			return -1;
