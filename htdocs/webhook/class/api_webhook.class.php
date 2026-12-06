@@ -58,7 +58,7 @@ class Webhook extends DolibarrApi
 	 *
 	 * Return an array with target information
 	 *
-	 * @param	int		$id				Id of target to load
+	 * @param	int		$id				Id of target to load (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @throws	RestException

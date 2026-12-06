@@ -9,6 +9,7 @@
  * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2024		William Mead			<william.mead@manchenumerique.fr>
  * Copyright (C) 2026		Joachim Kueter			<git-jk@bloxera.com>
+ * Copyright (C) 2026		Nick Fragoulis
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -1243,6 +1244,8 @@ class ActionComm extends CommonObject
 	 */
 	public function delete($user, $notrigger = 0)
 	{
+		global $conf;
+
 		$error = 0;
 
 		dol_syslog(get_class($this)."::delete", LOG_DEBUG);
@@ -1293,6 +1296,14 @@ class ActionComm extends CommonObject
 			}
 		}
 
+		// Remove the links with other objects
+		if (!$error) {
+			$result = $this->deleteObjectLinked();
+			if ($result < 0) {
+				$error++;
+			}
+		}
+
 		// remove actioncomm
 		if (!$error) {
 			$sql = "DELETE FROM ".MAIN_DB_PREFIX."actioncomm";
@@ -1317,6 +1328,16 @@ class ActionComm extends CommonObject
 
 			if (!$error) {
 				$this->db->commit();
+
+				// Delete the directory of the documents of the event
+				if ($this->id > 0 && !empty($conf->agenda->dir_output)) {
+					$dirofdocuments = $conf->agenda->dir_output.'/'.dol_sanitizeFileName((string) $this->id);
+					require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+					if (dol_is_dir($dirofdocuments)) {
+						dol_delete_dir_recursive($dirofdocuments);
+					}
+				}
+
 				return 1;
 			} else {
 				$this->db->rollback();

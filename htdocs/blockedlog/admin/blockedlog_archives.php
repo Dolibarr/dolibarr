@@ -199,15 +199,6 @@ if ($action == 'export' && $user->hasRight('blockedlog', 'read')) {		// read is 
 		// This is a security requirement for certification. We do this check before any other to avoid any risk of logging an event that should be blocked because of non respect of certification rules.
 		include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
 		include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/securitycore.lib.php';
-
-		$isqualified = isALNERunningVersion(1);
-		if ($isqualified && (defined('CERTIF_LNE') && (int) constant('CERTIF_LNE') == 1) && !isHTTPS() && !in_array($action, array('DOC_PREVIEW', 'DOC_DOWNLOAD'))) {
-			$errmsg = 'Error: You are using Dolibarr with the module to be compliant with the French Law Finance certification. In this version, the HTTPS is mandatory to be allowed to record any event (Your hosting does not match the install requirements).';
-			dol_syslog($errmsg, LOG_ERR);
-
-			setEventMessages($errmsg, null, 'errors');
-			$error++;
-		}
 	}
 
 	$dates = dol_get_first_day(GETPOSTINT('yeartoexport'), GETPOSTINT('monthtoexport') > 0 ? GETPOSTINT('monthtoexport') : 1);
@@ -280,17 +271,6 @@ if ($action == 'export' && $user->hasRight('blockedlog', 'read')) {		// read is 
 
 		// Check we can validate the status of each line by getting the HMAC key in memory
 		$remoteobfuscationkey = '';
-		if (isALNERunningVersion(1) && $mysoc->country_code == 'FR') {
-			try {
-				$remoteobfuscationkey = $block_static->getObfuscationKey();
-				// Note: To emulate a pb in getting the obfuscation key, there is some code to uncomment into the method
-			} catch (Exception $e) {
-				$error++;
-
-				setEventMessages($e->getMessage(), null, 'errors');
-				setEventMessages('<a class="" href="'.$_SERVER["PHP_SELF"].'?clearcache=1">'.$langs->trans("Retry").'</a>', null, 'errors');
-			}
-		}
 
 		// Now restart request with all data, so without the limit(1) in sql request
 		$sql = "SELECT rowid, entity, date_creation, tms, user_fullname, action, module_source, pos_source, amounts_taxexcl, amounts, element, fk_object, date_object, ref_object,";
@@ -528,20 +508,6 @@ if ($action == 'export' && $user->hasRight('blockedlog', 'read')) {		// read is 
 						$headstring = '';
 						if (preg_match('/^dolcrypt/', $lockline)) {
 							$headstring = dolDecrypt($lockline, '', 'BLOCKEDLOGHEAD');
-						} elseif (preg_match('/^dolobfuscation/', $lockline)) {
-							try {
-								$remoteobfuscationkey = $block_static->getObfuscationKey();
-								if (empty($remoteobfuscationkey)) {
-									throw new Exception('Remote obfuscation key is empty');
-								}
-							} catch (Exception $e) {
-								$error++;
-
-								$url_for_ping = getDolGlobalString('MAIN_URL_FOR_PING', "https://ping.dolibarr.org/");
-								setEventMessages($langs->trans("FailedToGetRemoteObfuscationKeyReTryLater", $url_for_ping), null, 'errors');
-								setEventMessages($langs->trans("CantValidateEndOfChain"), null, 'errors');
-							}
-							$headstring = dolDecrypt($lockline, $remoteobfuscationkey, 'BLOCKEDLOGHEAD');
 						}
 
 						$reg = array();
