@@ -505,7 +505,7 @@ class Adherent extends CommonObject
 		}
 
 		// Send mail confirmation
-		$email_from = !empty($arraydefaultmessage) && !empty($arraydefaultmessage->email_from) ? $arraydefaultmessage->email_from : getDolGlobalString('ADHERENT_MAIL_FROM', getDolGlobalString('MAIN_MAIL_EMAIL_FROM', $conf->email_from));
+		$email_from = getDolGlobalString('ADHERENT_MAIL_FROM', getDolGlobalString('MAIN_MAIL_EMAIL_FROM', $conf->email_from));
 
 		$trackid = 'mem'.$this->id;
 
