@@ -146,7 +146,7 @@ class Salaries extends DolibarrApi
 	/**
 	 * Get salary by ID.
 	 *
-	 * @param 	int    $id    	ID of salary
+	 * @param 	int    $id    	ID of salary (use 0 to get a specimen record)
 	 * @return 	Object			Salary object
 	 *
 	 * @throws RestException
@@ -160,12 +160,16 @@ class Salaries extends DolibarrApi
 		}
 
 		$salary = new Salary($this->db);
-		$result = $salary->fetch($id);
+		if ($id == 0) {
+			$result = $salary->initAsSpecimen();
+		} else {
+			$result = $salary->fetch($id);
+		}
 		if (!$result) {
 			throw new RestException(404, 'salary not found');
 		}
 
-		if (!DolibarrApiAccess::$user->hasRight('salaries', 'readall')) {
+		if ($id > 0 && !DolibarrApiAccess::$user->hasRight('salaries', 'readall')) {
 			if (!DolibarrApiAccess::$user->hasRight('salaries', 'readchild')) {
 				if ($salary->fk_user != DolibarrApiAccess::$user->id) {
 					throw new RestException(404, 'salary not found');

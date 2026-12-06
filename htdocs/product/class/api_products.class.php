@@ -90,7 +90,7 @@ class Products extends DolibarrApi
 	 *
 	 * @since	4.0.0	Initial implementation
 	 *
-	 * @param  int    $id                  ID of product
+	 * @param  int    $id                  ID of product (use 0 to get a specimen record)
 	 * @param  int    $includestockdata    Load also information about stock (slower)
 	 * @param  bool   $includesubproducts  Load information about subproducts
 	 * @param  bool   $includeparentid     Load also ID of parent product (if product is a variant of a parent product)
@@ -104,6 +104,13 @@ class Products extends DolibarrApi
 	 */
 	public function get($id, $includestockdata = 0, $includesubproducts = false, $includeparentid = false, $includetrans = false)
 	{
+		if ($id == 0) {
+			if (!DolibarrApiAccess::$user->hasRight('produit', 'lire')) {
+				throw new RestException(403);
+			}
+			$this->product->initAsSpecimen();
+			return $this->_cleanObjectDatas($this->product);
+		}
 		if ($id < 1) {
 			throw new RestException(400, 'No Product with id<1 can exist');
 		}
