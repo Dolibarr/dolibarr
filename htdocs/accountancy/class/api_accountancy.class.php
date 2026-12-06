@@ -273,6 +273,10 @@ class Accountancy extends DolibarrApi
 
 			// export and only write file without downloading
 			if (!$error) {
+				// The FEC filename (export_journal.tpl.php) is built from the global $search_date_end: use the end of the exported period
+				global $search_date_end;
+				$search_date_end = is_numeric($doc_date_end) ? $doc_date_end : '';
+
 				$result = $accountancyexport->export($bookkeeping->lines, $format_number, 0, 1, 2);
 				if ($result < 0) {
 					$error++;
