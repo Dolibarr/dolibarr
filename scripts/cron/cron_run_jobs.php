@@ -176,14 +176,14 @@ if (isset($argv[4]) && $argv[4] == '--force') {
 // Create a jobs object
 $object = new Cronjob($db);
 
-$filter = array();
+$filter = '';
 if (!empty($id)) {
 	if (!is_numeric($id)) {
 		echo "Error: Bad value for parameter job id\n";
 		dol_syslog("cron_run_jobs.php Bad value for parameter job id", LOG_WARNING);
 		exit(2);
 	}
-	$filter['t.rowid'] = $id;
+	$filter = '(t.rowid:=:'.((int) $id).')';
 }
 
 

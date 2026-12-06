@@ -106,27 +106,21 @@ if ($action == 'update') {
 	if (!empty($tmparray['id'])) {
 		// Check we can change country
 		include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
-		if ($mysoc->country_code == 'FR' && $tmparray['code'] != $mysoc->country_code && isALNERunningVersion()) {
-			// Trying to change the country. We refuse.
-			$langs->load("blockedlog");
-			setEventMessages($langs->trans("BlockedLogCountryChangeNotAllowedFR"), null, 'errors');
-			$error++;
-		} else {
-			$mysoc->country_id   = $tmparray['id'];
-			$mysoc->country_code = $tmparray['code'];
-			$mysoc->country_label = $tmparray['label'];
 
-			$s = $mysoc->country_id.':'.$mysoc->country_code.':'.$mysoc->country_label;
-			dolibarr_set_const($db, "MAIN_INFO_SOCIETE_COUNTRY", $s, 'chaine', 0, '', $conf->entity);
+		$mysoc->country_id   = $tmparray['id'];
+		$mysoc->country_code = $tmparray['code'];
+		$mysoc->country_label = $tmparray['label'];
 
-			$tmpthirdparty->country_code = $mysoc->country_code;
-			$tmpthirdparty->country_id = $mysoc->country_id;
-			$tmpthirdparty->country_label = $mysoc->country_label;
-			$tmpthirdparty->idprof1 = GETPOST("BLOCKEDLOG_REGISTRATION_IDPROF1");
-			$tmpthirdparty->idprof2 = GETPOST("BLOCKEDLOG_REGISTRATION_IDPROF2");
+		$s = $mysoc->country_id.':'.$mysoc->country_code.':'.$mysoc->country_label;
+		dolibarr_set_const($db, "MAIN_INFO_SOCIETE_COUNTRY", $s, 'chaine', 0, '', $conf->entity);
 
-			activateModulesRequiredByCountry($mysoc->country_code);
-		}
+		$tmpthirdparty->country_code = $mysoc->country_code;
+		$tmpthirdparty->country_id = $mysoc->country_id;
+		$tmpthirdparty->country_label = $mysoc->country_label;
+		$tmpthirdparty->idprof1 = GETPOST("BLOCKEDLOG_REGISTRATION_IDPROF1");
+		$tmpthirdparty->idprof2 = GETPOST("BLOCKEDLOG_REGISTRATION_IDPROF2");
+
+		activateModulesRequiredByCountry($mysoc->country_code);
 	}
 
 	// ProfId2 is the SIRET, it is mandatory for France only (check on the submitted country)
@@ -150,13 +144,6 @@ if ($action == 'update') {
 	if ($tmpthirdparty->idprof2 && GETPOST('BLOCKEDLOG_REGISTRATION_IDPROF2') != $tmpthirdparty->idprof2 && isValidProfIds(2, $tmpthirdparty, 1) <= 0) {
 		$langs->loadLangs(array("errors", "companies"));
 		setEventMessages($langs->trans("ErrorBadValueForParameter", $tmpthirdparty->idprof2, $langs->transcountry("ProfId2Short", $tmpthirdparty->country_code)), null, 'errors');
-		$error++;
-	}
-
-	// Check that we don't change the SIREN. A new Dolibarr instance must be created to change SIREN.
-	if ($mysoc->country_code == 'FR' && $tmpthirdparty->idprof1 && $tmpthirdparty->idprof1 != $mysoc->idprof1 && isALNERunningVersion()) {
-		$langs->load("blockedlog");
-		setEventMessages($langs->trans("BlockedLogProfID1ChangeNotAllowedFR"), null, 'errors');
 		$error++;
 	}
 
@@ -273,36 +260,10 @@ if ($action == 'update') {
 			$hmac_secret_key = 'BLOCKEDLOGHMAC'.$randomsecret;		// Example: 'BLOCKEDLOGHMACY3Ewx37RXbSd8gL9JV8p7Wqw7qvq2K2A'
 			//$hmac_secret_key = 'BLOCKEDLOGHMACY3Ewx37RXbSd8gL9JV8p7Wqw7qvq2K2A';
 
-			$obfuscationkey = '';
-			if (isALNERunningVersion(1) && $mysoc->country_code == 'FR') {	// Note we are here if registration page requested, so for all french users ($mysoc->country_code is always 'FR'), even if not assujeti.
-				try {
-					$obfuscationkey = $b->getObfuscationKey();	// Get the obfuscation key from memory or remote server. If not found, we retrieve it.
-					//$obfuscationkey = '';		// Uncomment this to test if obfuscation key can't be retrieved.
-				} catch (Exception $e) {
-					$error++;
-					setEventMessages($e->getMessage(), null, 'errors');
-					$obfuscationkey = '';
-				}
-				if (empty($obfuscationkey)) {
-					$error++;
-					$url_for_ping = getDolGlobalString('MAIN_URL_FOR_PING', "https://ping.dolibarr.org/");
-					setEventMessages($langs->trans('FailedToGetRemoteObfuscationKeyReTryLater', $url_for_ping), null, 'errors');
-				}
-
-				if (!$error) {
-					// Save HMAC key obfuscating it with remote $obfuscationkey
-					$result = $b->saveHMACSecretKey($hmac_secret_key, 'dolobfuscationv1-'.$mysoc->idprof1, $obfuscationkey); 	// gitleaks:allow
-					if ($result < 0) {
-						$error++;
-						setEventMessages($b->error, $b->errors, 'errors');
-					}
-				}
-			} else {
-				$result = $b->saveHMACSecretKey($hmac_secret_key, 'dolcrypt', $obfuscationkey); 	// gitleaks:allow
-				if ($result < 0) {
-					$error++;
-					setEventMessages($b->error, $b->errors, 'errors');
-				}
+			$result = $b->saveHMACSecretKey($hmac_secret_key, 'dolcrypt'); 	// gitleaks:allow
+			if ($result < 0) {
+				$error++;
+				setEventMessages($b->error, $b->errors, 'errors');
 			}
 		} else {
 			// If a HMAC key already exists, we don't need to create one.
@@ -374,7 +335,14 @@ if ($withtab) {
 	print '<br>';
 }
 
-print '<span class="opacitymedium">'.$langs->trans("BlockedLogDesc")."</span><br>\n";
+print '<div class="justify">';
+print '<span class="opacitymedium">';
+print $langs->trans("BlockedLogDesc")."<br>\n";
+print $langs->trans("FilesIntegrityDesc").': ';
+print '</span>';
+print '<a href="'.DOL_URL_ROOT.'/blockedlog/admin/filecheck.php">'.img_picto('', 'url', 'class="pictofixedwidth"').$langs->trans("FileCheck").'</a>';
+print '<br>';
+print "</div>\n";
 
 
 // Version
@@ -384,21 +352,7 @@ $versionbadge = '<span class="badge-text badge-secondary">'.getBlockedLogVersion
 // Special additional message for FR only
 $infotoshow = '';
 if ($mysoc->country_code == 'FR') {
-	$islne = isALNEQualifiedVersion(1, 1);
-	if ($islne) {
-		if (preg_match('/\-/', getBlockedLogVersionToShow())) {
-			// This is an alpha or beta version
-			$infotoshow = $langs->trans("LNECandidateVersionForCertificationFR", $versionbadge);
-		} else {
-			$infotoshow = $langs->trans("LNECertifiedVersionFR", $versionbadge);
-		}
-		$infotoshow .= ' - ';
-	} else {
-		$infotoshow = $langs->trans("NotCertifiedVersionFR", $versionbadge);
-		$infotoshow .= '<br>';
-	}
-
-	$infotoshow .= '<a href="'.DOL_URL_ROOT.'/blockedlog/admin/filecheck.php">'.img_picto('', 'url', 'class="pictofixedwidth"').$langs->trans("FileCheck").'</a>';
+	$infotoshow = $langs->trans("NotCertifiedVersionNeedStatementFR", $versionbadge);
 }
 
 // Show generic message (for countries that need registration) to explain we need registration to collect data and why

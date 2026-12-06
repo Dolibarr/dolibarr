@@ -63,7 +63,7 @@ class Productlots extends DolibarrApi
 	 *
 	 * @since	5.0.0	Initial implementation
 	 *
-	 * @param	int			$id			ID of Product lot to get
+	 * @param	int			$id			ID of Product lot to get (use 0 to get a specimen record)
 	 * @return	Object					Object with cleaned properties
 	 *
 	 * @throws	RestException

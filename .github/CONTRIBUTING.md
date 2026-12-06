@@ -44,11 +44,27 @@ As the Developer:
 7. Commit your changes - follow rules of [Commits](#commits).
 8. Make your pull requests - follow rules of [Pull Requests](#pull-requests). See also [Make a pull request](https://help.github.com/articles/creating-a-pull-request).
 
+As a consequence of point 6, Pull Requests submitted by a web AI agent (an AI chat or an online AI service that generates code or PRs from a browser) are not accepted, when this agent is not a harness able to load and follow the file `.agents/AGENTS.md` and the skills of the directory `.agents/skills` of your local clone. Such tools do not read the Dolibarr rules for AI, so the code they produce does not comply with them.
+
+If you are using AI, only the following models are recommended:
+- GLM 5.3+,
+- Claude Opus 5.5+,
+- Codex GPT-5.6+,
+- Mistral Large 4+
+
+Do not use the "flash" models or other cheap models: the code they produce does not reach the quality expected by the project.
+
 If a CI error is thrown, the developer must fix it (The maintainer will not process it). This is true even if the CI error is reported an another line of code than the one you modified. This is the principle of solidarity of Dolibarr project.
 
 If a conflict is reported (so PR is not mergeable, status "Mergeable" appear on the PR itself), the developer must fix it too, also if the conflict is not the fault of yourself. Again the principle of solidarity rules.
 
-Note also that, to fight against excessive AI reports, there is a quota of PR per day and per user (defined into the CI).
+Note also that, to fight against excessive AI reports, there are quotas of PR per user (defined into the CI):
+- 10 PR created during the last 24 hours (rolling window; all PR are counted, whatever their state, drafts included),
+- 10 other open PR with a CI error (fix or close your PR in error before submitting a new one),
+- 10 open draft PR.
+
+These quotas are checked for the author of the PR only, whoever the authors of its commits are. A PR that exceeds a quota is closed automatically with the label "PR quota exceeded".
+Any violation of these quotas is a breach of the rules of the project, and may lead to the blocking of your account.
 
 
 As the PR Maintainer:

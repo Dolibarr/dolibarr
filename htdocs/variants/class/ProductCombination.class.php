@@ -966,6 +966,21 @@ class ProductCombination
 		require_once DOL_DOCUMENT_ROOT.'/variants/class/ProductAttribute.class.php';
 		require_once DOL_DOCUMENT_ROOT.'/variants/class/ProductAttributeValue.class.php';
 
+		// Attribute values used by the variants (which are to sell) of this parent product
+		$usedvalues = array();
+		$sql = "SELECT DISTINCT c2v.fk_prod_attr_val";
+		$sql .= " FROM ".MAIN_DB_PREFIX."product_attribute_combination2val c2v";
+		$sql .= " INNER JOIN ".MAIN_DB_PREFIX."product_attribute_combination c ON c2v.fk_prod_combination = c.rowid";
+		$sql .= " INNER JOIN ".MAIN_DB_PREFIX."product p ON p.rowid = c.fk_product_child";
+		$sql .= " WHERE c.fk_product_parent = ".((int) $productid);
+		$sql .= " AND p.tosell = 1";
+		$resql = $this->db->query($sql);
+		if ($resql) {
+			while ($obj = $this->db->fetch_object($resql)) {
+				$usedvalues[(int) $obj->fk_prod_attr_val] = true;
+			}
+		}
+
 		// Attributes
 		// Select all unique attributes of the variants (which are to sell) of a given parent product.
 		$sql = "SELECT DISTINCT c2v.fk_prod_attr, a.position";
@@ -997,6 +1012,9 @@ class ProductCombination
 			$attrval = new ProductAttributeValue($this->db);
 			// fetch only the used values of this attribute
 			foreach ($attrval->fetchAllByProductAttribute($attr->id, true) as $val) {
+				if (empty($usedvalues[(int) $val->id])) {
+					continue;
+				}
 				$tmpValue = new stdClass();
 				$tmpValue->id = $val->id;
 				$tmpValue->fk_product_attribute = $val->fk_product_attribute;

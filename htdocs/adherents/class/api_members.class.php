@@ -65,7 +65,7 @@ class Members extends DolibarrApi
 	 *
 	 * Return an array with member information
 	 *
-	 * @param   int     $id				ID of member
+	 * @param   int     $id				ID of member (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @throws	RestException	403		Access denied
@@ -812,7 +812,7 @@ class Members extends DolibarrApi
 	 *
 	 * Return an array with member type information
 	 *
-	 * @param   int     $id				ID of member type
+	 * @param   int     $id				ID of member type (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @url GET /types/{id}
@@ -827,7 +827,11 @@ class Members extends DolibarrApi
 		}
 
 		$membertype = new AdherentType($this->db);
-		$result = $membertype->fetch($id);
+		if ($id == 0) {
+			$result = $membertype->initAsSpecimen();
+		} else {
+			$result = $membertype->fetch($id);
+		}
 		if (!$result) {
 			throw new RestException(404, 'member type not found');
 		}

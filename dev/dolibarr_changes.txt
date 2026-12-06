@@ -184,6 +184,17 @@ modified lines.
         -   case (is_float($val) || is_double($val) || $type == 'float'):
         +   case (is_float($val) || $type == 'float'):
 
+==> FILE   : nusoap.php (around lines 1249, 5006, 6813, 6872)
+    REASON : Remove deprecated PHP 8.4 usages. xml_set_object() is deprecated since PHP 8.4, and so is
+             passing a handler method name as a string to xml_set_*_handler(). Four xml_set_object() calls
+             are removed and ten string handlers become array($this, 'method') callables.
+    DIFF   :
+        -   xml_set_object($this->parser, $this);
+        -   xml_set_element_handler($this->parser, 'start_element', 'end_element');
+        -   xml_set_character_data_handler($this->parser, 'character_data');
+        +   xml_set_element_handler($this->parser, [$this, 'start_element'], [$this, 'end_element']);
+        +   xml_set_character_data_handler($this->parser, [$this, 'character_data']);
+
 
 
 ####################################################################################################
@@ -660,6 +671,17 @@ NOTES   :
         -   (loop that unregisters all the autoloaders but the one of Restler)
         +   // @CHANGE DOL The other autoloaders are not unregistered anymore
         +   return static::$instance;
+
+==> FILE   : Routes.php, function addAPIClass()
+    REASON : ReflectionParameter::isArray() and getClass() are deprecated since PHP 8.0 (removed in PHP 9).
+             Routes are rebuilt on each API call, so this logged one deprecation per API parameter and call.
+             Read the type with getType() instead (same result, including ?array, self and parent).
+    DIFF   :
+        -   $type =
+        -       $param->isArray() ? 'array' : $param->getClass();
+        +   // @CHANGE DOL isArray() and getClass() are deprecated since PHP 8.0: read the parameter type instead
+        +   $paramType = $param->getType();
+        +   (ReflectionClass of the named type, self and parent resolved; 'array'; or null)
 
 ==> FILE   : explorer/index.html
     REASON : Use swagger 2 provided into /explorer.

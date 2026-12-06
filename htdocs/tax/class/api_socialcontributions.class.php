@@ -66,7 +66,7 @@ class SocialContributions extends DolibarrApi
 	/**
 	 * Get properties of a social contribution object.
 	 *
-	 * @param	int		$id		ID of the social contribution
+	 * @param	int		$id		ID of the social contribution (use 0 to get a specimen record)
 	 * @return  Object			Object with cleaned properties
 	 *
 	 * @throws RestException 403 Access denied
@@ -79,8 +79,12 @@ class SocialContributions extends DolibarrApi
 		}
 
 		$contrib = new ChargeSociales($this->db);
-		$result = $contrib->fetch($id);
-		if ($result <= 0 || empty($contrib->id)) {
+		if ($id == 0) {
+			$result = $contrib->initAsSpecimen();
+		} else {
+			$result = $contrib->fetch($id);
+		}
+		if ($result <= 0 || ($id != 0 && empty($contrib->id))) {
 			throw new RestException(404, 'Social contribution not found');
 		}
 
