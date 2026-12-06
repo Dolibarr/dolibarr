@@ -1916,6 +1916,103 @@ class BlockedLog
 
 
 	/**
+	 * Inspect per-entity HMAC and database chain-marker readability.
+	 *
+	 * @return array<int, array<string, int|string|array<int, int>>> Entity status overview
+	 */
+	public function getDolcryptMigrationOverview()
+	{
+		global $conf;
+
+		$overview = array();
+		$overview[0] = array('log_count' => 0, 'anomaly_count' => 0, 'marker_count' => 0, 'marker_unreadable' => 0);	// Entity 0 (global key) is always shown, even when empty
+		$overview[(int) $conf->entity] = array('log_count' => 0, 'anomaly_count' => 0, 'marker_count' => 0, 'marker_unreadable' => 0);
+		$sql = "SELECT entity, COUNT(rowid) as log_count, SUM(CASE WHEN note LIKE '%EndOfChainDeletionDetected%' THEN 1 ELSE 0 END) as anomaly_count";
+		$sql .= " FROM ".MAIN_DB_PREFIX."blockedlog GROUP BY entity";
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			return array();
+		}
+		while ($row = $this->db->fetch_object($resql)) {
+			$entity = (int) $row->entity;
+			$overview[$entity] = array('log_count' => (int) $row->log_count, 'anomaly_count' => (int) $row->anomaly_count, 'marker_count' => 0, 'marker_unreadable' => 0);
+		}
+
+		$hmacvalues = array();
+		$sql = "SELECT entity, value FROM ".MAIN_DB_PREFIX."const WHERE name = 'BLOCKEDLOG_HMAC_KEY' ORDER BY entity";
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			return array();
+		}
+		while ($row = $this->db->fetch_object($resql)) {
+			$entity = (int) $row->entity;
+			if (!isset($overview[$entity])) {
+				$overview[$entity] = array('log_count' => 0, 'anomaly_count' => 0, 'marker_count' => 0, 'marker_unreadable' => 0);
+			}
+			$hmacvalues[$entity] = (string) $row->value;
+		}
+
+		$sql = "SELECT entity, value FROM ".MAIN_DB_PREFIX."const WHERE name LIKE 'blockedlog-%' AND name LIKE '%.end'";
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			return array();
+		}
+		while ($row = $this->db->fetch_object($resql)) {
+			$entity = (int) $row->entity;
+			if (!isset($overview[$entity])) {
+				$overview[$entity] = array('log_count' => 0, 'anomaly_count' => 0, 'marker_count' => 0, 'marker_unreadable' => 0);
+			}
+			$overview[$entity]['marker_count']++;
+			if ($this->getDolcryptMigrationValueStatus($row->value, 'head') === 'unreadable') {
+				$overview[$entity]['marker_unreadable']++;
+			}
+		}
+
+		ksort($overview);
+		$fallbackusers = array();
+		foreach ($overview as $entity => &$status) {
+			$hasOwnHmac = isset($hmacvalues[$entity]);
+			$hmacentity = ($hasOwnHmac ? $entity : 0);
+			$status['hmac_entity'] = $hmacentity;
+			$status['hmac_scope'] = ($entity === 0 ? 'global' : ($hasOwnHmac ? 'entity' : 'fallback'));
+			$status['hmac_status'] = (isset($hmacvalues[$hmacentity]) ? $this->getDolcryptMigrationValueStatus($hmacvalues[$hmacentity], 'hmac') : 'missing');
+			if ($entity > 0 && !$hasOwnHmac && isset($hmacvalues[0])) {
+				$fallbackusers[] = (int) $entity;
+			}
+		}
+		unset($status);
+		if (isset($overview[0])) {
+			$overview[0]['fallback_users'] = $fallbackusers;
+		}
+
+		return $overview;
+	}
+
+	/**
+	 * Classify a BlockedLog value encrypted with Dolibarr's local reversible key.
+	 *
+	 * @param string $value Encoded value
+	 * @param string $type Expected plaintext type
+	 * @return string readable, unreadable or other
+	 */
+	private function getDolcryptMigrationValueStatus($value, $type)
+	{
+		if ($type === 'hmac' && preg_match('/^BLOCKEDLOGHMAC/', (string) $value)) {
+			return 'readable';
+		}
+		if (!preg_match('/^dolcrypt[^:]*:/', (string) $value)) {
+			return 'other';
+		}
+		$clear = dolDecrypt($value);
+		$valid = ($type === 'hmac' ? preg_match('/^BLOCKEDLOGHMAC/', (string) $clear) : preg_match('/^BLOCKEDLOGHEAD \\d+ /', (string) $clear));
+
+		return ($valid ? 'readable' : 'unreadable');
+	}
+
+	/**
 	 * Get the encoded HMAC secret key.
 	 * Use a memory cache to avoid repeated db access.
 	 *
