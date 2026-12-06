@@ -143,6 +143,16 @@ Draft content (write in the language of the report, usually English):
    tag or release of the target branch (`git describe --tags --abbrev=0`
    or the released versions directory), not from a guess.
 4. Mention that the reporter is credited in the PR description.
+5. Give your own CVSS v3.1 evaluation of the vulnerability: the vector string
+   (e.g. `CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:N/A:N`) and the base score,
+   based on your analysis of the code (privileges required, user interaction,
+   real impact), not on the reporter's claim. If the reporter gave a different
+   score, briefly explain the difference (e.g. admin permission required).
+6. Recall the rules of `SECURITY.md`: Dolibarr is a community project, so no
+   bounty or reward is granted, and we do not create or publish CVE reports
+   ourselves (we have no CNA number). The reporter is free to request a CVE
+   themselves, on condition that the CVSS score given in the CVE is not higher
+   than the score evaluated in point 5.
 
 Skip this step for reports that were skipped (no PR): they get no reply, only
 a note in the final summary.
