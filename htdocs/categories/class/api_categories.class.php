@@ -1109,7 +1109,7 @@ class Categories extends DolibarrApi
 	 * @since	10.0.0	Initial implementation
 	 *
 	 * @param int        $id         ID of category
-	 * @param string     $type       Type of category ('member', 'customer', 'supplier', 'product', 'contact', 'project')
+	 * @param string     $type       Type of object ('member', 'customer', 'supplier', 'product', 'contact', 'project', 'ticket')
 	 * @param int        $onlyids    Return only ids of objects (consume less memory)
 	 *
 	 * @return mixed
@@ -1153,6 +1153,9 @@ class Categories extends DolibarrApi
 			'project' => array(DolibarrApiAccess::$user->hasRight('projet', 'lire'), 'project', ''),
 			'ticket' => array(DolibarrApiAccess::$user->hasRight('ticket', 'read'), 'ticket', ''),
 		);
+		if (!isset($readaccess[$type])) {
+			throw new RestException(400, "this type is not recognized yet.");
+		}
 		if (isset($readaccess[$type]) && !$readaccess[$type][0]) {
 			throw new RestException(403, 'Access to the objects of type '.$type.' not allowed for login '.DolibarrApiAccess::$user->login);
 		}
