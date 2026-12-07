@@ -2749,7 +2749,7 @@ function getModuleDirForApiClass($moduleobject)
 		$moduledirforclass = 'don';
 	} elseif ($moduleobject == 'banque' || $moduleobject == 'bankaccounts' || $moduleobject == 'variouspayments') {
 		$moduledirforclass = 'compta/bank';
-	} elseif (in_array($moduleobject, array('vatpayments', 'localtaxes', 'socialcontributions'))) {
+	} elseif (in_array($moduleobject, array('vatdeclarations', 'localtaxes', 'socialcontributions'))) {
 		// The tax module exposes its API classes from htdocs/tax/class/ (its module dir),
 		// even though the business classes live under compta/tva, compta/localtax and
 		// compta/sociales. The API Explorer discovers them there via the default 'tax' dir.
