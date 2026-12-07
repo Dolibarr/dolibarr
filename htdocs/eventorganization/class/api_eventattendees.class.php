@@ -89,7 +89,7 @@ class EventAttendees extends DolibarrApi
 		}
 		$allowaccess = $this->_checkAccessRights('delete', 0);
 		if (!$allowaccess) {
-			throw new RestException(403, 'denied read access to Event attendees');
+			throw new RestException(403, 'denied delete access to Event attendees');
 		}
 
 		$result = $this->event_attendees->fetch($id, '');
@@ -133,7 +133,7 @@ class EventAttendees extends DolibarrApi
 	{
 		$allowaccess = $this->_checkAccessRights('delete', 0);
 		if (!$allowaccess) {
-			throw new RestException(403, 'denied read access to Event attendees');
+			throw new RestException(403, 'denied delete access to Event attendees');
 		}
 
 		$result = $this->event_attendees->fetch(0, $ref);
