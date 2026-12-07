@@ -149,7 +149,8 @@ function members_card_pdf_create($db, $arrayofmembers, $modele, $outputlangs, $o
 		// output format that does not support UTF8.
 		$sav_charset_output = $outputlangs->charset_output;
 
-		if ($obj->write_file($arrayofmembers, $outputlangs, $srctemplatepath, 'member', 0, $filename) > 0) {
+		// The loaded class is a member cards template (see pdf_standard_member) whose write_file() accepts the array of members.
+		if ($obj->write_file($arrayofmembers, $outputlangs, $srctemplatepath, 'member', 0, $filename) > 0) {  // @phan-suppress-current-line PhanTypeMismatchArgument
 			$outputlangs->charset_output = $sav_charset_output;
 			return 1;
 		} else {

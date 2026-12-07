@@ -80,7 +80,7 @@ class Thirdparties extends DolibarrApi
 	 *
 	 * @since	3.8.0	Initial implementation
 	 *
-	 * @param	int		$id				ID of the third party to load
+	 * @param	int		$id				ID of the third party to load (use 0 to get a specimen record)
 	 * @return	Object					Object with cleaned properties
 	 *
 	 * @throws	RestException

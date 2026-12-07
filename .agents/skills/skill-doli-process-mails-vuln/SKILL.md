@@ -103,16 +103,20 @@ then `gh pr create --base <target-branch>` against the upstream repository).
 PR title format:
 
 ```
-SEC: <short description of the fix> - credit to <reporter name>
+<PREFIX>: <short description of the fix> - credit to <reporter name>
 ```
 
-- `SEC` prefix because it fixes a security vulnerability (AGENTS.md Git
-  Workflow). Keep the first line under 70 characters where possible.
+- The prefix depends on the target branch:
+  - PR against `develop`: use `FIX`.
+  - PR against a stable branch (`NN.0`): use `SEC` (security fix, AGENTS.md Git
+    Workflow).
+- Keep the first line under 70 characters where possible.
 - The suffix ` - credit to <reporter name>` is mandatory and always at the end
   of the title. Use the reporter's name from the report (e.g.
   ` - credit to Aditay Kumar`).
 - Commit message: `FIX #<issue> ...` format if an issue number exists,
-  otherwise `FIX <short description>`.
+  otherwise `FIX <short description>` (same format for develop and stable
+  branches; Dolibarr commit types have no SEC entry).
 - PR description: short (under 80 lines), mention the vulnerability (what,
   where, severity/CVSS when known), and end with:
   `Submitted with Mistral Vibe using AGENTS.md version <version>` (the version
@@ -139,6 +143,20 @@ Draft content (write in the language of the report, usually English):
    tag or release of the target branch (`git describe --tags --abbrev=0`
    or the released versions directory), not from a guess.
 4. Mention that the reporter is credited in the PR description.
+5. Evaluate the CVSS v3.1 score of the vulnerability yourself: the vector
+   string (e.g. `CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:N/A:N`) and the base
+   score, based on your analysis of the code (privileges required, user
+   interaction, real impact), not on the reporter's claim. Give it in the
+   reply only if the reporter gave no CVSS score, or if your score is lower
+   than the reporter's one; in that last case, briefly explain the difference
+   (e.g. admin permission required). If the reporter's score is equal to or
+   lower than yours, do not mention CVSS in the reply.
+6. Recall the rules of `SECURITY.md`: Dolibarr is a community project, so no
+   bounty or reward is granted, and we do not create or publish CVE reports
+   ourselves (we have no CNA number). The reporter is free to request a CVE
+   themselves, on condition that the CVSS score given in the CVE is not higher
+   than the score given in point 5 (or, if no score was given in point 5, than
+   the reporter's own score).
 
 Skip this step for reports that were skipped (no PR): they get no reply, only
 a note in the final summary.

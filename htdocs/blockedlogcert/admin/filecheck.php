@@ -537,7 +537,7 @@ if (empty($error) && !empty($xml)) {
 		$out .= "		newrowstring = newrowstring + '</div></td></tr>';\n";
 		$out .= "		newrow = jQuery(newrowstring);\n";
 		$out .= "		row.after(newrow);\n";
-		$out .= "		jQuery.get('".dol_escape_js(DOL_URL_ROOT.'/blockedlogcert/admin/filecheck_diff.php')."', ";
+		$out .= "		jQuery.get('".dol_escape_js(DOL_URL_ROOT.'/core/ajax/filecheck_diff.php')."', ";
 		$out .= '			{ file: link.attr("data-file"), algo: link.attr("data-algo"), expectedhash: link.attr("data-hash"), token: \''.newToken().'\' }, function(data) {'."\n";
 		$out .= "			newrow.find(\".filediffcontent\").removeClass(\"opacitymedium\").html(data);\n";
 		$out .= "		}).fail(function() {\n";

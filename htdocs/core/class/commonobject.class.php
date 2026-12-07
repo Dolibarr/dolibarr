@@ -1013,14 +1013,14 @@ abstract class CommonObject
 			$sql .= " AND ref_ext = '".$db->escape($ref_ext)."'";
 		} else {
 			$error = 'ErrorWrongParameters';
-			dol_syslog(get_class()."::isExistingObject ".$error, LOG_ERR);
+			dol_syslog(self::class."::isExistingObject ".$error, LOG_ERR);
 			return -1;
 		}
 		if ($ref || $ref_ext) {		// Because the same ref can exists in 2 different entities, we force the current one in priority
 			$sql .= " AND entity = ".((int) $conf->entity);
 		}
 
-		dol_syslog(get_class()."::isExistingObject", LOG_DEBUG);
+		dol_syslog(self::class."::isExistingObject", LOG_DEBUG);
 		$resql = $db->query($sql);
 		if ($resql) {
 			$num = $db->num_rows($resql);
@@ -5851,7 +5851,8 @@ abstract class CommonObject
 		if (!empty($this->table_element_line) && ($this->table_element_line != 'expeditiondet')) {
 			$total_discount = 0.00;
 
-			$sql = "SELECT subprice as pu_ht, qty, remise_percent, total_ht";
+			// Lines of supplier invoices store the unit price into pu_ht, other lines into subprice
+			$sql = "SELECT ".($this->table_element_line == 'facture_fourn_det' ? 'pu_ht' : 'subprice')." as pu_ht, qty, remise_percent, total_ht";
 			$sql .= " FROM ".$this->db->prefix().$this->table_element_line;
 			$sql .= " WHERE ".$this->db->sanitize($this->fk_element)." = ".((int) $this->id);
 
@@ -12223,6 +12224,66 @@ abstract class CommonObject
 		}
 	}
 
+
+	/**
+	 * Count the records of the object table matching a filter.
+	 * The table of the object is aliased 't' and its extrafields table, if any, 'te'.
+	 *
+	 * @param	string		$filter		Filter USF (Universal Search Filter). Example: '(t.status:=:1) AND (t.label:like:%abc%)'
+	 * @return	int<-1,max>				Return integer <0 if KO, number of records found if OK
+	 */
+	public function fetchCount(string $filter = '')
+	{
+		dol_syslog(__METHOD__, LOG_DEBUG);
+
+		if (empty($this->table_element)) {
+			$this->error = 'Error, property table_element not defined for object '.get_class($this);
+			$this->errors[] = $this->error;
+			return -1;
+		}
+
+		$sql = "SELECT COUNT(t.rowid) as nb";
+		$sql .= " FROM ".$this->db->prefix().$this->table_element." as t";
+		// Join on extrafields only if the filter needs it
+		if (!empty($this->isextrafieldmanaged) && $this->isextrafieldmanaged == 1 && preg_match('/\bte\./', $filter)) {
+			$sql .= " LEFT JOIN ".$this->db->prefix().$this->table_element."_extrafields as te ON te.fk_object = t.rowid";
+		}
+		if (!empty($this->ismultientitymanaged) && (int) $this->ismultientitymanaged == 1) {
+			$sql .= " WHERE t.entity IN (".getEntity($this->element).")";
+		} elseif (preg_match('/^\w+@\w+$/', (string) $this->ismultientitymanaged)) {
+			$tmparray = explode('@', (string) $this->ismultientitymanaged);
+			$sql .= " LEFT JOIN ".$this->db->prefix().$this->db->sanitize($tmparray[1])." as pt ON t.".$this->db->sanitize($tmparray[0])." = pt.rowid";
+			$sql .= " WHERE pt.entity IN (".getEntity($this->element).")";
+		} else {
+			$sql .= " WHERE 1 = 1";
+		}
+
+		// Manage filter
+		$errormessage = '';
+		$sql .= forgeSQLFromUniversalSearchCriteria($filter, $errormessage);
+		if ($errormessage) {
+			$this->error = $errormessage;
+			$this->errors[] = $this->error;
+			dol_syslog(__METHOD__.' '.$this->error, LOG_ERR);
+			return -1;
+		}
+
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			$this->errors[] = $this->error;
+			return -1;
+		}
+
+		$nb = 0;
+		$obj = $this->db->fetch_object($resql);
+		if ($obj) {
+			$nb = (int) $obj->nb;
+		}
+		$this->db->free($resql);
+
+		return $nb;
+	}
 
 	/**
 	 * Load object in memory from the database. This does not load line. This is done by parent fetch() that call fetchCommon
