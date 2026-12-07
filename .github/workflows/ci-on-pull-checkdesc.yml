@@ -13,6 +13,7 @@
 # User Interface if its title starts with the keyword UXUI or it modifies UI files (.tpl, .css, .scss, .html,
 # .js, .vue and htdocs/theme/, except into htdocs/includes and dev directories). The second job runs only when
 # the first job is green. This check is skipped if the title of the PR contains "No visual change".
+# A missing screenshot is also accepted if the run is triggered by a maintainer (defined into MAINTAINERS file).
 name: Check PR title and description
 
 # Note: pull_request_target gives a write token even for PRs from forks. This is safe because
@@ -97,6 +98,7 @@ jobs:
           echo "Type of PR is allowed on develop during the feature freeze: '$PR_TITLE'"
 
       - name: Check PR description mentions
+        id: mentions
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           GH_TOKEN: ${{ github.token }}
@@ -109,6 +111,8 @@ jobs:
           MAINTAINERS=$(gh api -H "Accept: application/vnd.github.raw" "repos/${GH_REPO}/contents/MAINTAINERS?ref=${PR_TARGET_BRANCH}" \
             | grep -E '^[[:space:]]*M:.*<[^>]*@[^>]*>[[:space:]]*/[[:space:]]*[A-Za-z0-9-]+[[:space:]]*$' \
             | sed -E 's|.*/[[:space:]]*([A-Za-z0-9-]+)[[:space:]]*$|\1|' | sort -u | paste -sd '|' - || true)
+          # Share the list of maintainers with the next steps (logins separated by '|')
+          echo "maintainers=${MAINTAINERS}" >> "$GITHUB_OUTPUT"
           if [ -z "$MAINTAINERS" ]; then
             echo "No maintainer found into the MAINTAINERS file. Check of mentions skipped."
             exit 0
@@ -130,6 +134,10 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
+          # Logins of maintainers separated by '|', read from the MAINTAINERS file of the target branch by the previous step
+          MAINTAINERS: ${{ steps.mentions.outputs.maintainers }}
+          # User that triggered the run (the one that opened, edited or reopened the PR, pushed on it or re-ran the job)
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
         run: |
           # Exception: the author declares into the title of the PR that the PR has no visual change
           if printf '%s' "$PR_TITLE" | grep -Fiq 'No visual change'; then
@@ -169,6 +177,14 @@ jobs:
           if printf '%s' "$CONTENT" | grep -Eiq '!\[[^]]*\]\(|user-attachments' \
             || printf '%s' "$CONTENT" | grep -Eiq '\.(png|jpe?g|gif|webp|bmp)([?#)]|[[:space:]]|$)'; then
             echo "Screenshot found into the description or the comments of the PR."
+            exit 0
+          fi
+
+          # If the run is triggered by a maintainer (a github login found on a line "M: Name <email> / login" of the
+          # MAINTAINERS file of the target branch, never read from the PR), the missing screenshot is accepted.
+          echo "Run triggered by: ${TRIGGERING_ACTOR:-unknown}"
+          if [ -n "${TRIGGERING_ACTOR}" ] && tr '|' '\n' <<< "${MAINTAINERS}" | grep -qixF -- "${TRIGGERING_ACTOR}"; then
+            echo "No screenshot found, but the run is triggered by ${TRIGGERING_ACTOR}, a maintainer found into the MAINTAINERS file. Check of the screenshot skipped. OK."
             exit 0
           fi
 
