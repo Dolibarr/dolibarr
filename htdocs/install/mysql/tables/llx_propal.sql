@@ -27,7 +27,7 @@ create table llx_propal
 
   ref_ext				varchar(255),					-- reference into an external system (not used by dolibarr)
   ref_client			varchar(255),					-- customer proposal number
-  libelle				varchar(255),					-- label/title of the proposal
+  label					varchar(255),					-- label/title of the proposal
 
   fk_soc				integer,
   fk_projet				integer     DEFAULT NULL,		-- projet auquel est rattache la propale

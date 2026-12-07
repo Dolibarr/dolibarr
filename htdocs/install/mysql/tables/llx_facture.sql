@@ -31,7 +31,7 @@ create table llx_facture
 
   ref_ext				varchar(255),							-- reference into an external system (not used by dolibarr)
   ref_client			varchar(255),							-- reference of invoice on customer side
-  libelle				varchar(255),							-- label/title of the invoice
+  label					varchar(255),							-- label/title of the invoice
 
   type					smallint DEFAULT 0 NOT NULL,			-- type of invoice (standard, credit note, ...)
   subtype				smallint DEFAULT NULL,					-- subtype of invoice (some countries need a subtype to classify invoices)
