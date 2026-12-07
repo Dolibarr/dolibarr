@@ -1464,6 +1464,10 @@ class Invoices extends DolibarrApi
 			throw new RestException(403);
 		}
 
+		if (empty($id)) {
+			throw new RestException(400, 'Invoice ID is mandatory');
+		}
+
 		$result = $this->invoice->fetch($id);
 		if (!$result) {
 			throw new RestException(404, 'Invoice not found');

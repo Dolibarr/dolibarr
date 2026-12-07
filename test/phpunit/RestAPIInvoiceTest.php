@@ -223,6 +223,18 @@ class RestAPIInvoiceTest extends AbstractRestAPITest
 	}
 
 	/**
+	 * Getting the discount of an invoice with id 0 returns a 400 error, not a 500
+	 *
+	 * @return void
+	 */
+	public function testRestInvoiceGetDiscountWithIdZeroIsRefused()
+	{
+		$test = "Get discount of invoice 0";
+
+		$this->getUrl('invoices/0/discount', $test, 'GET', null, 400);
+	}
+
+	/**
 	 * External and internal contacts are removed, and a contact that is not linked to the invoice is not found
 	 *
 	 * @return void
