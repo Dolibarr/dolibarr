@@ -136,9 +136,6 @@ class Propal extends CommonObject
 	 * Label/title of the proposal
 	 * @var ?string
 	 */
-	public $libelle;
-
-	/** @var ?string Alias for $libelle */
 	public $label;
 
 	/**
@@ -1288,7 +1285,7 @@ class Propal extends CommonObject
 		$sql .= ", fk_mode_reglement";
 		$sql .= ", fk_account";
 		$sql .= ", ref_client";
-		$sql .= ", libelle";
+		$sql .= ", label";
 		$sql .= ", ref_ext";
 		$sql .= ", date_livraison";
 		$sql .= ", fk_shipping_method";
@@ -1747,7 +1744,7 @@ class Propal extends CommonObject
 		$sql .= ", p.datep as dp";
 		$sql .= ", p.fin_validite as dfv";
 		$sql .= ", p.date_livraison as delivery_date";
-		$sql .= ", p.model_pdf, p.last_main_doc, p.ref_client, p.libelle, ref_ext, p.extraparams";
+		$sql .= ", p.model_pdf, p.last_main_doc, p.ref_client, p.label, ref_ext, p.extraparams";
 		$sql .= ", p.note_private, p.note_public";
 		$sql .= ", p.fk_projet as fk_project, p.fk_statut";
 		$sql .= ", p.fk_user_author, p.fk_user_valid, p.fk_user_cloture";
@@ -1800,8 +1797,7 @@ class Propal extends CommonObject
 				$this->ref                  = $obj->ref;
 				$this->ref_client           = $obj->ref_client;
 				$this->ref_customer         = $obj->ref_client;
-				$this->libelle              = $obj->libelle;
-				$this->label                = $obj->libelle;
+				$this->label                = $obj->label;
 				$this->ref_ext              = $obj->ref_ext;
 
 				$this->total                = $obj->total_ttc;			// TODO deprecated
@@ -1944,7 +1940,7 @@ class Propal extends CommonObject
 		$sql = "UPDATE ".MAIN_DB_PREFIX."propal SET";
 		$sql .= " ref = ".(isset($this->ref) ? "'".$this->db->escape($this->ref)."'" : "null").",";
 		$sql .= " ref_client = ".(isset($this->ref_client) ? "'".$this->db->escape($this->ref_client)."'" : "null").",";
-		$sql .= " libelle = ".(isset($this->label) ? "'".$this->db->escape($this->label)."'" : "null").",";
+		$sql .= " label = ".(isset($this->label) ? "'".$this->db->escape($this->label)."'" : "null").",";
 		$sql .= " ref_ext = ".(isset($this->ref_ext) ? "'".$this->db->escape($this->ref_ext)."'" : "null").",";
 		$sql .= " fk_soc = ".(!empty($this->socid) ? (int) $this->socid : "null").",";
 		$sql .= " datep = ".(strval($this->date) != '' ? "'".$this->db->idate($this->date)."'" : 'null').",";
