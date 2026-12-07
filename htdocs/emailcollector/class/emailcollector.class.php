@@ -4013,11 +4013,14 @@ class EmailCollector extends CommonObject
 				// Error for email or not ?
 				// Note: we must test also $errorforemail (set for example by an error of SQL request to find the object linked to the
 				// email), because the transaction of the email is rolled back if $errorforemail is set, so the email must not be moved.
-				// Queue the move only after the actions have been committed.
-				if (!$errorforactions && !$errorforemail && empty($mode) && !$this->db->commit()) {
+				// Close the transaction for this email before queuing the move.
+				if ($errorforactions || $errorforemail || !empty($mode)) {
+					$this->db->rollback();
+				} elseif (!$this->db->commit()) {
 					$errorforemail++;
 					$this->error = $this->db->lasterror() ?: $langs->trans('ErrorFailedToUpdateRecord');
 					$this->errors[] = $this->error;
+					$this->db->rollback();
 				}
 
 				if (!$errorforactions && !$errorforemail) {
@@ -4062,10 +4065,6 @@ class EmailCollector extends CommonObject
 					$nbactiondone += $nbactiondoneforemail;
 					$nbemailok++;
 
-					if (!empty($mode)) {
-						$this->db->rollback();
-					}
-
 					// Stop the loop to process email if we reach maximum collected per collect
 					if ($this->maxemailpercollect > 0 && $nbemailok >= $this->maxemailpercollect) {
 						dol_syslog("EmailCollect::doCollectOneCollector We reach maximum of ".$nbemailok." collected with success, so we stop this collector now.");
@@ -4074,8 +4073,6 @@ class EmailCollector extends CommonObject
 					}
 				} else {
 					$error++;
-
-					$this->db->rollback();
 				}
 			}
 
