@@ -43,12 +43,10 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
 class Interventions extends DolibarrApi
 {
 	/**
-	 * @var string[]	Mandatory fields, checked when create and update object
+	 * @var string[]	Mandatory fields, checked when creating an intervention
 	 */
 	public static $FIELDS = array(
 		'socid',
-		'fk_project',
-		'description',
 	);
 
 	/**
@@ -81,7 +79,7 @@ class Interventions extends DolibarrApi
 	 *
 	 * @since	7.0.0	Initial implementation
 	 *
-	 * @param	int			$id				ID of intervention
+	 * @param	int			$id				ID of intervention (use 0 to get a specimen record)
 	 * @param	string		$ref			Ref of object
 	 * @param	string		$ref_ext		External reference of object
 	 * @param   int         $contact_list	0: Returned array of contacts/addresses contains all properties, 1: Return array contains just id, -1: Do not return contacts/adddesses
@@ -95,7 +93,11 @@ class Interventions extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->fichinter->fetch($id, $ref, $ref_ext);
+		if ($id == 0 && $ref == '' && $ref_ext == '') {
+			$result = $this->fichinter->initAsSpecimen();
+		} else {
+			$result = $this->fichinter->fetch($id, $ref, $ref_ext);
+		}
 		if ($result < 0) {
 			throw new RestException(500, 'Error when retrieving intervention : '.$this->fichinter->errorsToString());
 		} elseif ($result == 0) {
@@ -152,6 +154,11 @@ class Interventions extends DolibarrApi
 	{
 		if (!DolibarrApiAccess::$user->hasRight('ficheinter', 'lire')) {
 			throw new RestException(403);
+		}
+
+		// liste_contact() only builds a valid query for these sources, any other value broke the SQL
+		if ((string) $contact_type !== '' && !in_array($contact_type, array('thirdparty', 'internal', 'external'), true)) {
+			throw new RestException(400, "Bad value for parameter contact_type. Expected one of: thirdparty, internal, external");
 		}
 
 		global $hookmanager;
@@ -283,7 +290,9 @@ class Interventions extends DolibarrApi
 	 * @phpstan-param	?array<string,string>	$request_data
 	 * @return			int						ID of created intervention
 	 *
-	 * @throws RestException
+	 * @throws	RestException	400		Mandatory field missing or parameter not allowed
+	 * @throws	RestException	403		Access denied
+	 * @throws	RestException	500		Error when creating the intervention
 	 */
 	public function post($request_data = null)
 	{
@@ -296,6 +305,15 @@ class Interventions extends DolibarrApi
 			if ($field === 'caller') {
 				// Add a mention of caller so on trigger called after action, we can filter to avoid a loop if we try to sync back again with the caller
 				$this->fichinter->context['caller'] = sanitizeVal($request_data['caller'], 'aZ09');
+				continue;
+			}
+
+			if ($field == 'array_options' && is_array($value)) {
+				$this->fichinter->fetch_optionals();	// To force the load of the extrafields definition by fetch_name_optionals_label()
+
+				foreach ($value as $index => $val) {
+					$this->fichinter->array_options[$index] = $this->_checkValExtrafieldsForAPI($index, $val, $this->fichinter);
+				}
 				continue;
 			}
 
@@ -344,6 +362,7 @@ class Interventions extends DolibarrApi
 		if (!is_array($request_data) || empty($request_data)) {
 			throw new RestException(400, 'A non-empty object of intervention changes is required');
 		}
+		$previous_project_id = $this->fichinter->fk_project;
 		foreach ($request_data as $field => $value) {
 			if ($field == 'id') {
 				continue;
@@ -361,6 +380,13 @@ class Interventions extends DolibarrApi
 			}
 
 			$this->fichinter->$field = $this->_checkValForAPI($field, $value, $this->fichinter);
+		}
+
+		// Check access also to the new project when it was changed
+		if ($this->fichinter->fk_project != $previous_project_id && (int) $this->fichinter->fk_project > 0) {
+			if (!DolibarrApi::_checkAccessToResource('project', (int) $this->fichinter->fk_project)) {
+				throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+			}
 		}
 
 		if ($this->fichinter->update(DolibarrApiAccess::$user) > 0) {
@@ -993,7 +1019,7 @@ class Interventions extends DolibarrApi
 
 
 	/**
-	 * Validate fields before create or update object
+	 * Validate fields before creating an intervention
 	 *
 	 * @param ?array<null|int|float|string> $data   Data to validate
 	 * @return array<string,null|int|float|string>

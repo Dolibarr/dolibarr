@@ -34,6 +34,11 @@ require_once DOL_DOCUMENT_ROOT.'/user/class/user.class.php';
 class DolibarrApi
 {
 	/**
+	 * @var \Luracast\Restler\Restler	Set by Restler (Scope::get()) on each API class instance
+	 */
+	public $restler;
+
+	/**
 	 * @var DoliDB        Database object
 	 */
 	protected $db;
@@ -123,6 +128,11 @@ class DolibarrApi
 			if (in_array($field, array('specimen'))) {
 				// Allowed but not used
 				dol_syslog('Debug API _checkValForAPI, found use of field specimen', LOG_DEBUG, 0, '_api');
+			}
+
+			// Never allow to change the entity of an existing record with the API
+			if ($field == 'entity' && !empty($object->entity) && (int) $value != (int) $object->entity) {
+				throw new RestException(403, 'Changing entity of an object using the APIs is not possible');
 			}
 
 			// Sanitize the value using its type declared into ->fields of $object

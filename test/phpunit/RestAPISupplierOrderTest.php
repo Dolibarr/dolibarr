@@ -165,6 +165,21 @@ class RestAPISupplierOrderTest extends AbstractRestAPITest
 	}
 
 	/**
+	 * testRestSupplierOrderIdZero
+	 *
+	 * Id 0 returns a specimen order, as for members, thirdparties or users.
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierOrderIdZero()
+	{
+		$test = "Supplier order with id 0";
+
+		$result = $this->getUrl('supplierorders/0', $test, 'GET');
+		$this->assertEquals('SPECIMEN', $result['content']['ref'], $test." must return the specimen");
+	}
+
+	/**
 	 * testRestSupplierOrderMakeOrder
 	 *
 	 * @return int	Id of the ordered supplier order
@@ -460,6 +475,27 @@ class RestAPISupplierOrderTest extends AbstractRestAPITest
 
 		// The contact is no longer linked
 		$this->getUrl('supplierorders/'.$order_id.'/contact/1/SALESREPFOLL/internal', "$test (again)", 'DELETE', null, 404);
+	}
+
+	/**
+	 * testRestSupplierOrderAddContactRejected
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierOrderAddContactRejected()
+	{
+		$test = "Link a contact to a supplier order that is not accepted";
+
+		$order_id = $this->createOrder($test);
+
+		// BILLING exists in the dictionary for external contacts only, so this link can never be created
+		$this->getUrl('supplierorders/'.$order_id.'/contact/1/BILLING/internal', "$test (unknown type)", 'POST', array(), 400);
+
+		$this->getUrl('supplierorders/'.$order_id.'/contact/1/SALESREPFOLL/internal', $test, 'POST', array());
+
+		$this->getUrl('supplierorders/'.$order_id.'/contact/1/SALESREPFOLL/internal', "$test (already linked)", 'POST', array(), 400);
+
+		$this->getUrl('supplierorders/'.$order_id, $test, 'DELETE');
 	}
 
 	/**

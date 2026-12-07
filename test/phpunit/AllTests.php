@@ -309,6 +309,9 @@ class AllTests
 		require_once dirname(__FILE__).'/DolReceiptPrinterTest.php';
 		$suite->addTestSuite('DolReceiptPrinterTest');
 
+		require_once dirname(__FILE__).'/CUnitsTest.php';
+		$suite->addTestSuite('CUnitsTest');
+
 		require_once dirname(__FILE__).'/CommonObjectTest.php';
 		$suite->addTestSuite('CommonObjectTest');
 
@@ -475,6 +478,8 @@ class AllTests
 		$suite->addTestSuite('AccountancyCategoryTest');
 		require_once dirname(__FILE__).'/AssetModelTest.php';
 		$suite->addTestSuite('AssetModelTest');
+		require_once dirname(__FILE__).'/AssetTest.php';
+		$suite->addTestSuite('AssetTest');
 
 		require_once dirname(__FILE__).'/BlockedLogAndLNETest.php';
 		$suite->addTestSuite('BlockedLogAndLNETest');
@@ -501,20 +506,34 @@ class AllTests
 			$suite->addTestSuite('RestAPIBankAccountsTest');
 			require_once dirname(__FILE__).'/RestAPISupplierOrderTest.php';
 			$suite->addTestSuite('RestAPISupplierOrderTest');
+			require_once dirname(__FILE__).'/RestAPIInvoiceTest.php';
+			$suite->addTestSuite('RestAPIInvoiceTest');
 			require_once dirname(__FILE__).'/RestAPISupplierInvoiceTest.php';
 			$suite->addTestSuite('RestAPISupplierInvoiceTest');
+			require_once dirname(__FILE__).'/RestAPIInvoicePaymentTest.php';
+			$suite->addTestSuite('RestAPIInvoicePaymentTest');
 			require_once dirname(__FILE__).'/RestAPICategoriesTest.php';
 			$suite->addTestSuite('RestAPICategoriesTest');
+			require_once dirname(__FILE__).'/RestAPIInvoiceUseCreditNoteTest.php';
+			$suite->addTestSuite('RestAPIInvoiceUseCreditNoteTest');
 			require_once dirname(__FILE__).'/RestAPIInterventionTest.php';
 			$suite->addTestSuite('RestAPIInterventionTest');
+			require_once dirname(__FILE__).'/RestAPIInvoiceCreditAvailableTest.php';
+			$suite->addTestSuite('RestAPIInvoiceCreditAvailableTest');
 			require_once dirname(__FILE__).'/RestAPIExpenseReportTest.php';
 			$suite->addTestSuite('RestAPIExpenseReportTest');
+			require_once dirname(__FILE__).'/RestAPIInvoicePutTest.php';
+			$suite->addTestSuite('RestAPIInvoicePutTest');
+			require_once dirname(__FILE__).'/RestAPIHolidayTest.php';
+			$suite->addTestSuite('RestAPIHolidayTest');
 			require_once dirname(__FILE__).'/RestAPIAgendaEventsTest.php';
 			$suite->addTestSuite('RestAPIAgendaEventsTest');
 			require_once dirname(__FILE__).'/RestAPIContractTest.php';
 			$suite->addTestSuite('RestAPIContractTest');
 			require_once dirname(__FILE__).'/RestAPITicketTest.php';
 			$suite->addTestSuite('RestAPITicketTest');
+			require_once dirname(__FILE__).'/RestAPIWebsiteTest.php';
+			$suite->addTestSuite('RestAPIWebsiteTest');
 
 			// Old WS
 			require_once dirname(__FILE__).'/WebservicesProductsTest.php';
@@ -586,6 +605,9 @@ class AllTests
 		} else {
 			print "Check on source code has been disabled by parameter or env var 'PHPUNIT_DISABLE_SOURCE_SCAN'.\n";
 		}
+
+		require_once dirname(__FILE__).'/CheckVatGrTest.php';
+		$suite->addTestSuite('CheckVatGrTest');
 
 		// --- At very end, the LAST ONE.
 

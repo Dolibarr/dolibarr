@@ -1,0 +1,23 @@
+# Dolibarr language file - Source file is en_US - blockedlogcert
+# Keys needed only when CERTIF_LNE is defined. This file is loaded only by the module BlockedLogCert.
+BlockedLogCert=Uforanderlige logfiler (certificeret)
+BlockedLogCountryChangeNotAllowedFR=I Frankrig kan du ikke ændre din virksomheds land, når du bruger en certificeret version, når modulet Immutable Logs er blevet brugt.
+BlockedLogProfID1ChangeNotAllowedFR=I Frankrig kan du ikke ændre din virksomheds SIREN, når du bruger en certificeret version, når modulet Immutable Logs er blevet brugt, fordi SIREN bruges til at skjule krypteringsnøglen for uforanderlige logs. Du bør oprette en ny instans.
+LNECertifiedVersionFR=Versionen %s af modulet 'Immutable Logs (certified)' er en certificeret version. Mere information på https://www.dolibarr.org/certifications.php
+LNECandidateVersionForCertificationFR=Versionen %s af modulet 'Immutable Logs (certified)' er en kandidatversion til at blive en LNE-certificeret version. Ikke certificeret endnu.
+LNECertifiedPOSSystem=LNE-certificeret POS-system
+LNECandidatePOSSystem=POS-systemkandidat til LNE-certificering
+InvoiceGeneratedWithLNECertifiedPOSSystem=Faktura genereret med et LNE-certificeret POS-system
+InvoiceGeneratedWithLNECandidatePOSSystem=Faktura genereret med en kandidat til det LNE-certificerede POS-system
+FailedToGetRemoteObfuscationKeyReTryLater=Kunne ikke hente nøglen til fjernobfuskation. Serveren %s er muligvis ikke tilgængelig. Prøv igen senere.
+CantValidateEndOfChain=Validering af integriteten af slutningen af kæden er ikke mulig.
+# Labels of the setup parameters of the module BlockedLogCert
+BLOCKEDLOGCERT_REGISTRATION_NAME=Firmanavn
+BLOCKEDLOGCERT_REGISTRATION_EMAIL=Firma e-mail
+BLOCKEDLOGCERT_REGISTRATION_COUNTRY_CODE=Virksomhedens land
+BLOCKEDLOGCERT_REGISTRATION_IDPROF1=Virksomhedsprofessor-ID 1 (SIREN)
+BLOCKEDLOGCERT_REGISTRATION_IDPROF2=Virksomhedsprofessor-ID 2 (SIRET)
+BLOCKEDLOGCERT_REGISTRATION_ADDRESS=Firmaadresse
+BLOCKEDLOGCERT_REGISTRATION_STATE=Virksomhedens stat/provins
+BLOCKEDLOGCERT_REGISTRATION_ZIP=Firmaets postnummer
+BLOCKEDLOGCERT_REGISTRATION_TOWN=Virksomhedsby
