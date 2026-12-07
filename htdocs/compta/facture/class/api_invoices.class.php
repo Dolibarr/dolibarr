@@ -705,7 +705,7 @@ class Invoices extends DolibarrApi
 		if (!$result) {
 			throw new RestException(404, 'Invoice not found');
 		}
-		if (!DolibarrApi::_checkAccessToResource('invoice', $this->invoice->id)) {
+		if (!DolibarrApi::_checkAccessToResource('facture', $this->invoice->id)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
@@ -803,7 +803,7 @@ class Invoices extends DolibarrApi
 			throw new RestException(404, 'Invoice not found');
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('invoice', $this->invoice->id)) {
+		if (!DolibarrApi::_checkAccessToResource('facture', $this->invoice->id)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
@@ -2234,7 +2234,7 @@ class Invoices extends DolibarrApi
 			throw new RestException(404, 'Template invoice not found');
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('facturerec', $this->template_invoice->id)) {
+		if (!DolibarrApi::_checkAccessToResource('facture', $this->template_invoice->id, 'facture_rec')) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
