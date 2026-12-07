@@ -631,9 +631,33 @@ if (!defined('NOLOGIN')) {
 			$error++;
 		}
 
+		// Get the username to test, whatever its source (POST, GET or the login_dolibarr cookie), so that
+		// the captcha check below can not be bypassed by sending the username outside the POST body.
+		$allowedmethodtopostusername = 3;
+		if (defined('MAIN_AUTHENTICATION_POST_METHOD')) {
+			$allowedmethodtopostusername = constant('MAIN_AUTHENTICATION_POST_METHOD');	// Note a value of 2 is not compatible with some authentication methods that put username as GET parameter
+		}
+		// Here, we are not already logged
+		// TODO Remove use of $_COOKIE['login_dolibarr'] by replacing line with $usertotest = GETPOST("username", "alpha", $allowedmethodtopostusername); ?
+		$usertotest = (!empty($_COOKIE['login_dolibarr']) ? preg_replace('/[^a-zA-Z0-9_@\-\.]/', '', $_COOKIE['login_dolibarr']) : GETPOST("username", "alpha", $allowedmethodtopostusername));
+		if (!is_string($usertotest)) {
+			// An array-shaped username (ex: ?username[]=x) is not sanitized by GETPOST('alpha')
+			// (sanitizeVal only processes scalars for this check) and would otherwise flow unchanged into
+			// checkLoginPassEntity() -> User::fetch(), crashing on trim() with a TypeError (see user.class.php).
+			$usertotest = '';
+		}
+
+		// True when this request is the return of an OAuth login and the identity has already been validated
+		// by the OAuth provider callback page (google_oauthcallback.php or generic_oauthcallback.php).
+		$validatedbyoauthprovider = false;
+		if (GETPOST('afteroauthloginreturn')) {
+			$validatedbyoauthprovider = (!empty($_SESSION['googleoauth_receivedlogin']) && dol_verifyHash($conf->file->instance_unique_id.$usertotest, $_SESSION['googleoauth_receivedlogin'], '0'))
+				|| (!empty($_SESSION['genericoauth_receivedlogin']) && dol_verifyHash($conf->file->instance_unique_id.$usertotest, $_SESSION['genericoauth_receivedlogin'], '0'));
+		}
+
 		// Verification security graphic code
 		// Not done for the return of a passkey login: only the mode 'passkey' is then tested (see later), with a login already validated by the passkey.
-		if ($test && GETPOST('actionlogin', 'aZ09') == 'login' && GETPOST("username", "alpha", 2) && !(GETPOSTINT('afterpasskeyloginreturn') && in_array('passkey', $authmode)) && getDolGlobalString('MAIN_SECURITY_ENABLECAPTCHA') && !isset($_SESSION['dol_bypass_antispam'])) {
+		if ($test && GETPOST('actionlogin', 'aZ09') == 'login' && $usertotest && !$validatedbyoauthprovider && !(GETPOSTINT('afterpasskeyloginreturn') && in_array('passkey', $authmode)) && getDolGlobalString('MAIN_SECURITY_ENABLECAPTCHA') && !isset($_SESSION['dol_bypass_antispam'])) {
 			$ok = false;
 
 			// Use the captcha handler to validate
@@ -690,7 +714,7 @@ if (!defined('NOLOGIN')) {
 				$test = false;
 
 				// Call trigger for the "security events" log
-				$user->context['audit'] = 'ErrorBadValueForCode - login='.GETPOST("username", "alpha", 2);
+				$user->context['audit'] = 'ErrorBadValueForCode - login='.$usertotest;
 
 				// Call trigger
 				$result = $user->call_trigger('USER_LOGIN_FAILED', $user);
@@ -712,19 +736,6 @@ if (!defined('NOLOGIN')) {
 			}
 		}
 
-		$allowedmethodtopostusername = 3;
-		if (defined('MAIN_AUTHENTICATION_POST_METHOD')) {
-			$allowedmethodtopostusername = constant('MAIN_AUTHENTICATION_POST_METHOD');	// Note a value of 2 is not compatible with some authentication methods that put username as GET parameter
-		}
-		// Here, we are not already logged
-		// TODO Remove use of $_COOKIE['login_dolibarr'] by replacing line with $usertotest = GETPOST("username", "alpha", $allowedmethodtopostusername); ?
-		$usertotest = (!empty($_COOKIE['login_dolibarr']) ? preg_replace('/[^a-zA-Z0-9_@\-\.]/', '', $_COOKIE['login_dolibarr']) : GETPOST("username", "alpha", $allowedmethodtopostusername));
-		if (!is_string($usertotest)) {
-			// An array-shaped username (ex: ?username[]=x) is not sanitized by GETPOST('alpha')
-			// (sanitizeVal only processes scalars for this check) and would otherwise flow unchanged into
-			// checkLoginPassEntity() -> User::fetch(), crashing on trim() with a TypeError (see user.class.php).
-			$usertotest = '';
-		}
 		$passwordtotest = GETPOST('password', 'password', $allowedmethodtopostusername);
 		$entitytotest = (GETPOSTINT('entity') ? GETPOSTINT('entity') : (!empty($conf->entity) ? $conf->entity : 1));
 
@@ -1172,6 +1183,17 @@ if (!defined('NOLOGIN')) {
 
 		dol_syslog("This is a new started user session. _SESSION['dol_login']=".$_SESSION["dol_login"]." Session id=".session_id());
 
+		// With sessions stored in database nothing locks the session during a request (the file handler
+		// of PHP does). The id of this session is new, and the browser gets it with the first bytes of
+		// the page: the stylesheets and scripts of the page are then asked with it while this request
+		// still runs. If the login is only saved at the end of the request, they read a session that is
+		// not authenticated yet and may save it back after this request has saved the login, which
+		// logs the user out on the next page. So save the authenticated session now, before any output.
+		if (!empty($php_session_save_handler) && $php_session_save_handler == 'db' && session_status() === PHP_SESSION_ACTIVE) {
+			session_write_close();
+			dol_session_start();
+		}
+
 		// Enforce the max number of concurrent sessions per user (only when sessions are stored in database).
 		// Opening this new session evicts the user's oldest sessions above the limit, logging those browsers out.
 		if (!empty($php_session_save_handler) && $php_session_save_handler == 'db' && !empty($conf->file->main_limit_sessions_per_user) && (int) $conf->file->main_limit_sessions_per_user > 0) {
@@ -1225,11 +1247,11 @@ if (!defined('NOLOGIN')) {
 		}
 	}
 
-	// Check if user must change password at next login
-	if (!empty($user->force_pass_change) && $dol_authmode == 'dolibarr') {
+	// Check if user must change password at next login. The mode is read from the session: $dol_authmode is set only by the login request.
+	if (!empty($user->force_pass_change) && (empty($_SESSION['dol_authmode']) ? '' : $_SESSION['dol_authmode']) == 'dolibarr') {
 		// redirect to a simple page with only one action is possible : change your password
 		$allowedpages = array('/user/changepassword.php', '/user/logout.php');
-		$currentpage = $_SERVER['PHP_SELF'];
+		$currentpage = $_SERVER['SCRIPT_NAME'];	// Not PHP_SELF, which ends with the path info anybody can add to the URL (/societe/list.php/user/logout.php)
 		$isallowed = false;
 		foreach ($allowedpages as $page) {
 			if (preg_match('/'.preg_quote($page, '/').'$/', $currentpage)) {
@@ -1855,6 +1877,10 @@ function top_htmlhead($head, $title = '', $disablejs = 0, $disablehead = 0, $arr
 		if (getDolGlobalInt('MAIN_FEATURES_LEVEL')) {
 			print '<meta name="MAIN_FEATURES_LEVEL" content="'.getDolGlobalInt('MAIN_FEATURES_LEVEL').'">'."\n";
 		}
+		// Read by lib_head.js.php, which is cached by the browser so can't contain the value of the option
+		if (getDolGlobalInt('MAIN_ROW_SINGLECLICK_TOSELECT')) {
+			print '<meta name="MAIN_ROW_SINGLECLICK_TOSELECT" content="1">'."\n";
+		}
 		// Favicon
 		$favicon = DOL_URL_ROOT.'/theme/dolibarr_256x256_color.png';
 		$appletouchicon = DOL_URL_ROOT.'/theme/apple-touch-icon.png';
@@ -1911,7 +1937,10 @@ function top_htmlhead($head, $title = '', $disablejs = 0, $disablehead = 0, $arr
 			$titletoshow = dol_htmlentities($appli);
 		}
 
-		$parameters = array('title' => $titletoshow);
+		// Name of some modules are added into title of login and home pages only (used by native applications to detect them)
+		$showmodulesintitle = ((!empty($disableforlogin) || $_SERVER["PHP_SELF"] == DOL_URL_ROOT.'/index.php') ? 1 : 0);
+
+		$parameters = array('title' => $titletoshow, 'showmodulesintitle' => $showmodulesintitle);
 		$result = $hookmanager->executeHooks('setHtmlTitle', $parameters); // Note that $action and $object may have been modified by some hooks
 		if ($result > 0) {
 			$titletoshow = $hookmanager->resPrint; // Replace Title to show
@@ -1919,8 +1948,8 @@ function top_htmlhead($head, $title = '', $disablejs = 0, $disablehead = 0, $arr
 			$titletoshow .= $hookmanager->resPrint; // Concat to Title to show
 		}
 
-		// Add ' + ai' to the title if the AI module is enabled (like multicompany module does with its own hook)
-		if (isModEnabled('ai')) {
+		// Add ' + ai' to the title of login and home pages if the AI module is enabled (like multicompany module does with its own hook)
+		if ($showmodulesintitle && isModEnabled('ai')) {
 			$titletoshow .= ' + ai';
 		}
 
@@ -3204,12 +3233,12 @@ function top_menu_importfile()
                 event.preventDefault();
                 console.log("Click on #topmenu-uploadfile-link while the AI module is not enabled, we show a popup");
                 jQuery("#topmenu-uploadfile-dialog").dialog({
-                    title: "'.dol_escape_js($langs->transnoentitiesnoconv('UploadFile')).'",
+                    title: \''.dol_escape_js($langs->transnoentitiesnoconv('UploadFile')).'\',
                     modal: true,
                     resizable: false,
                     width: Math.min(500, jQuery(window).width() - 20),
                     buttons: [{
-                        text: "'.dol_escape_js($langs->transnoentitiesnoconv('Close')).'",
+                        text: \''.dol_escape_js($langs->transnoentitiesnoconv('Close')).'\',
                         click: function() { jQuery(this).dialog("close"); }
                     }]
                 });
@@ -4107,8 +4136,8 @@ if (!function_exists("llxFooter")) {
 		}
 
 		// Global html output events ($mesgs, $errors, $warnings)
-		// A page loaded in background by an ajax tool (noflusheventmessages=1, ex: Dolibarr.tools.card) keeps them in session
-		// for the next page, its html is not displayed.
+		// A page loaded in background by an ajax tool (noflusheventmessages=1) keeps them in session:
+		// they are returned to the ajax tool by the next JsonResponse (JsonResponse::addSessionEventMessages()).
 		if (!GETPOSTINT('noflusheventmessages')) {
 			dol_htmloutput_events($disabledoutputofmessages);
 		}
@@ -4134,7 +4163,6 @@ if (!function_exists("llxFooter")) {
 				}
 			}
 		}
-
 
 		$relativepathstring = $_SERVER["PHP_SELF"];
 		// Clean $relativepathstring
@@ -4222,12 +4250,15 @@ if (!function_exists("llxFooter")) {
 
 		// Add code for the asynchronous anonymous first ping (for telemetry)
 		// You can use &forceping=1 in parameters to force the ping if the ping was already sent.
-		$forceping = GETPOSTINT('forceping');
+		// The ping prints the hash of the instance unique id, so forcing it is reserved to a logged admin
+		// and is ignored for anonymous visitors, for example on public pages.
+		$forceping = (GETPOSTINT('forceping') && !empty($user->id) && !empty($user->admin)) ? 1 : 0;
 
 		if (($_SERVER["PHP_SELF"] == DOL_URL_ROOT.'/index.php') || $forceping) {
 			require_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
 
 			$hash_unique_id_ping = getHashUniqueIdOfRegistration('sha256');
+
 			$constanttosavelastko = 'MAIN_LAST_PING_KO_DATE';
 			$constanttosavefirstok = 'MAIN_FIRST_PING_OK_DATE';
 			$constanttosavefirstokid = 'MAIN_FIRST_PING_OK_ID';
@@ -4265,10 +4296,10 @@ if (!function_exists("llxFooter")) {
 		// You can use &forceregistration=1 in parameters to force also the recall if the call was already sent.
 		$forceregistration = GETPOSTINT('forceregistration');
 
-		if (isModEnabled('blockedlog') && (($_SERVER["PHP_SELF"] == DOL_URL_ROOT.'/index.php') || $forceregistration)) {
+		if ((isModEnabled('blockedlog') || isModEnabled('blockedlogcert')) && (($_SERVER["PHP_SELF"] == DOL_URL_ROOT.'/index.php') || $forceregistration)) {
 			require_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
 
-			if (!isALNEQualifiedVersion()) {
+			if (!isALNEQualifiedVersion(1)) {
 				print "\n<!-- NO JS CODE TO ENABLE the registration. Not a LNE qualified version -->\n";
 			} elseif (!isRegistrationDataSaved()) {
 				print "\n<!-- NO JS CODE TO ENABLE the registration. Registration data not saved -->\n";
@@ -4332,7 +4363,7 @@ if (!function_exists("llxFooter")) {
 		/*
 		$forcepushcounter = GETPOSTINT('forcepushcounter');
 
-		if (isModEnabled('blockedlog') && ($_SERVER["PHP_SELF"] == DOL_URL_ROOT.'/index.php') && $forcepushcounter) {
+		if (isModEnabled('blockedlogcert') && ($_SERVER["PHP_SELF"] == DOL_URL_ROOT.'/index.php') && $forcepushcounter) {
 			include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
 			$islne = isALNEQualifiedVersion(1, 1);
 			if (!$islne) {

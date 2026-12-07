@@ -440,7 +440,7 @@ if ($action == 'createtask' && $user->hasRight('projet', 'creer')) {
 					foreach ($contactlist as $key => $contact) {
 						$result = $task->add_contact(((int) $contact["id"]), ($contact["code"] == "PROJECTLEADER" ? 'TASKEXECUTIVE' : "TASKCONTRIBUTOR"), $contact["source"]);
 					}
-				} else {
+				} elseif ($userid > 0) {
 					$result = $task->add_contact(GETPOSTINT("userid"), 'TASKEXECUTIVE', 'internal');
 				}
 			} else {
@@ -667,7 +667,7 @@ if ($id > 0 || !empty($ref)) {
 
 	$morehtmlref = '<div class="refidno">';
 	// Title
-	$morehtmlref .= $object->title;
+	$morehtmlref .= '<span class="banner-object-name-alias">'.$object->title.'</span>';
 	// Thirdparty
 	if (!empty($object->thirdparty->id) && $object->thirdparty->id > 0) {
 		$morehtmlref .= '<br>'.$object->thirdparty->getNomUrl(1, 'project');

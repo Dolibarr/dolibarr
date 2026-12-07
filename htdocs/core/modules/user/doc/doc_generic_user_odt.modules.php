@@ -211,7 +211,7 @@ class doc_generic_user_odt extends ModelePDFUser
 		if ($maxmin > 0) {
 			$out .= '<input type="hidden" name="MAX_FILE_SIZE" value="'.($maxmin * 1024).'">';	// MAX_FILE_SIZE must precede the field type=file
 		}
-		$out .= ' <input type="file" name="uploadfile">';
+		$out .= ' <input type="file" class="maxwidthinputfileonsmartphone" name="uploadfile">';
 		$out .= '<input type="hidden" value="USER_ADDON_PDF_ODT_PATH" name="keyforuploaddir">';
 		$out .= '<input type="submit" class="button smallpaddingimp reposition" value="'.dol_escape_htmltag($langs->trans("Upload")).'" name="upload">';
 		$out .= '</div>';
@@ -338,7 +338,7 @@ class doc_generic_user_odt extends ModelePDFUser
 				$contactobject = null;
 				// Recipient name
 				if (!empty($usecontact)) {
-					if ($object->contact->socid != $object->thirdparty->id && (!isset($conf->global->MAIN_USE_COMPANY_NAME_OF_CONTACT) || getDolGlobalString('MAIN_USE_COMPANY_NAME_OF_CONTACT'))) {
+					if ($object->contact->socid != $object->thirdparty->id && getDolGlobalString('MAIN_USE_COMPANY_NAME_OF_CONTACT', '1')) {
 						$socobject = $object->contact;
 					} else {
 						$socobject = $object->thirdparty;
