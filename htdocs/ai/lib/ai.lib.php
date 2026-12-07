@@ -2729,7 +2729,7 @@ function aiPaletteToolTitle($langs, $name, $route)
 		'partnerships' => array('partnership', 'Partnership', 'Partnerships'),
 		'multicurrencies' => array('main', 'Currency', ''),
 		'socialcontributions' => array('compta', 'SocialContribution', 'SocialContributions'),
-		'vatpayments' => array('compta', 'VATDeclaration', 'VATDeclarations'),
+		'vatdeclarations' => array('compta', 'VATDeclaration', 'VATDeclarations'),
 		'variouspayments' => array('banks', 'VariousPayment', 'VariousPayments')
 	);
 	$endpoint = (string) $route['endpoint'];

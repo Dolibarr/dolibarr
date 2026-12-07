@@ -110,7 +110,7 @@ class ToolApiBridge extends McpTool
 		'bankaccounts' => array('billing', 'reporting'),
 		'variouspayments' => array('billing', 'reporting'),
 		'socialcontributions' => array('billing', 'reporting'),
-		'vatpayments' => array('billing', 'reporting'),
+		'vatdeclarations' => array('billing', 'reporting'),
 		'donations' => array('billing', 'thirdparty'),
 		'holidays' => array('project', 'reporting'),
 		'boms' => array('stock'),
@@ -1965,7 +1965,7 @@ class ToolApiBridge extends McpTool
 			)
 		);
 
-		$this->enrichments['vatpayments'] = array(
+		$this->enrichments['vatdeclarations'] = array(
 			'label' => 'VAT declarations and payments',
 			'langs' => array('compta', 'main'),
 			'keys' => array('VATDeclaration', 'VATDeclarations', 'VATPayment', 'VAT'),
@@ -8473,7 +8473,7 @@ class ToolApiBridge extends McpTool
 			'workstations' => 'workstation_workstation',
 			'socialcontributions' => 'chargesociales',
 			'variouspayments' => 'payment_various',
-			'vatpayments' => 'tva'
+			'vatdeclarations' => 'tva'
 		);
 
 		return $map[$key] ?? '';

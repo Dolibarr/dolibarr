@@ -26,13 +26,13 @@ require_once DOL_DOCUMENT_ROOT.'/compta/bank/class/account.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
 
 /**
- * API class for VAT payments (declarations of VAT to pay/collect) and their payments
+ * API class for VAT declarations (VAT to pay or to refund for a period) and their payments
  *
  * @property DoliDB $db
  * @access protected
  * @class DolibarrApiAccess {@requires user,external}
  */
-class VatPayments extends DolibarrApi
+class VatDeclarations extends DolibarrApi
 {
 	/**
 	 * @var string[] Mandatory fields, checked when creating a VAT declaration
@@ -63,13 +63,13 @@ class VatPayments extends DolibarrApi
 	}
 
 	/**
-	 * Get properties of a VAT payment (declaration) object.
+	 * Get properties of a VAT declaration object.
 	 *
 	 * @param	int		$id		ID of the VAT declaration (use 0 to get a specimen record)
 	 * @return  Object			Object with cleaned properties
 	 *
 	 * @throws RestException 403 Access denied
-	 * @throws RestException 404 VAT payment not found
+	 * @throws RestException 404 VAT declaration not found
 	 */
 	public function get($id)
 	{
@@ -86,14 +86,14 @@ class VatPayments extends DolibarrApi
 		// Tva::fetch() returns 1 even when the record does not exist,
 		// so also check that the id was actually loaded.
 		if ($result <= 0 || ($id != 0 && empty($vat->id))) {
-			throw new RestException(404, 'VAT payment not found');
+			throw new RestException(404, 'VAT declaration not found');
 		}
 
 		return $this->_cleanObjectDatas($vat);
 	}
 
 	/**
-	 * List VAT payments (declarations).
+	 * List VAT declarations.
 	 *
 	 * @since 25.0.0 Parameter count
 	 *
@@ -105,7 +105,7 @@ class VatPayments extends DolibarrApi
 	 * @param string	$properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool		$pagination_data	If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0
 	 * @param int		$count				Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
-	 * @return array						Array of VAT payment objects
+	 * @return array						Array of VAT declaration objects
 	 * @phan-return Tva[]|array{data:Tva[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
 	 * @phpstan-return Tva[]|array{data:Tva[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
 	 *
@@ -156,7 +156,7 @@ class VatPayments extends DolibarrApi
 		$result = $this->db->query($sql);
 
 		if (!$result) {
-			throw new RestException(503, 'Error when retrieving list of VAT payments: '.$this->db->lasterror());
+			throw new RestException(503, 'Error when retrieving list of VAT declarations: '.$this->db->lasterror());
 		}
 
 		$num = $this->db->num_rows($result);
@@ -191,16 +191,16 @@ class VatPayments extends DolibarrApi
 	}
 
 	/**
-	 * Create a VAT payment (declaration).
+	 * Create a VAT declaration.
 	 *
 	 * @param	array	$request_data	Request data
 	 * @phan-param ?array<string,string> $request_data
 	 * @phpstan-param ?array<string,string> $request_data
-	 * @return	int						ID of the created VAT payment
+	 * @return	int						ID of the created VAT declaration
 	 *
 	 * @throws RestException 400 Missing mandatory field
 	 * @throws RestException 403 Access denied
-	 * @throws RestException 500 Error when creating the VAT payment
+	 * @throws RestException 500 Error when creating the VAT declaration
 	 */
 	public function post($request_data = null)
 	{
@@ -223,14 +223,14 @@ class VatPayments extends DolibarrApi
 		}
 
 		if ($vat->create(DolibarrApiAccess::$user) < 0) {
-			throw new RestException(500, 'Error when creating VAT payment: '.$vat->errorsToString());
+			throw new RestException(500, 'Error when creating VAT declaration: '.$vat->errorsToString());
 		}
 
 		return $vat->id;
 	}
 
 	/**
-	 * Update a VAT payment (declaration).
+	 * Update a VAT declaration.
 	 *
 	 * @param	int		$id				ID of the VAT declaration
 	 * @param	array	$request_data	Request data
@@ -239,8 +239,8 @@ class VatPayments extends DolibarrApi
 	 * @return  Object					Updated object with cleaned properties
 	 *
 	 * @throws RestException 403 Access denied
-	 * @throws RestException 404 VAT payment not found
-	 * @throws RestException 500 Error when updating the VAT payment
+	 * @throws RestException 404 VAT declaration not found
+	 * @throws RestException 500 Error when updating the VAT declaration
 	 */
 	public function put($id, $request_data = null)
 	{
@@ -253,7 +253,7 @@ class VatPayments extends DolibarrApi
 		// Tva::fetch() returns 1 even when the record does not exist,
 		// so also check that the id was actually loaded.
 		if ($result <= 0 || empty($vat->id)) {
-			throw new RestException(404, 'VAT payment not found');
+			throw new RestException(404, 'VAT declaration not found');
 		}
 
 		foreach ($request_data as $field => $value) {
@@ -278,12 +278,12 @@ class VatPayments extends DolibarrApi
 		if ($vat->update(DolibarrApiAccess::$user) > 0) {
 			return $this->get($id);
 		} else {
-			throw new RestException(500, 'Error when updating VAT payment: '.$vat->errorsToString());
+			throw new RestException(500, 'Error when updating VAT declaration: '.$vat->errorsToString());
 		}
 	}
 
 	/**
-	 * Delete a VAT payment (declaration).
+	 * Delete a VAT declaration.
 	 *
 	 * @param	int		$id		ID of the VAT declaration
 	 * @return  array
@@ -291,8 +291,8 @@ class VatPayments extends DolibarrApi
 	 * @phpstan-return array{success:array{code:int,message:string}}
 	 *
 	 * @throws RestException 403 Access denied, or VAT declaration with payments
-	 * @throws RestException 404 VAT payment not found
-	 * @throws RestException 500 Error when deleting the VAT payment
+	 * @throws RestException 404 VAT declaration not found
+	 * @throws RestException 500 Error when deleting the VAT declaration
 	 */
 	public function delete($id)
 	{
@@ -305,7 +305,7 @@ class VatPayments extends DolibarrApi
 		// Tva::fetch() returns 1 even when the record does not exist,
 		// so also check that the id was actually loaded.
 		if ($result <= 0 || empty($vat->id)) {
-			throw new RestException(404, 'VAT payment not found');
+			throw new RestException(404, 'VAT declaration not found');
 		}
 
 		// As the card does, and as DELETE /invoices/{id}: not once something is paid
@@ -314,13 +314,13 @@ class VatPayments extends DolibarrApi
 		}
 
 		if ($vat->delete(DolibarrApiAccess::$user) < 0) {
-			throw new RestException(500, 'Error when deleting VAT payment: '.$vat->errorsToString());
+			throw new RestException(500, 'Error when deleting VAT declaration: '.$vat->errorsToString());
 		}
 
 		return array(
 			'success' => array(
 				'code' => 200,
-				'message' => 'VAT payment deleted'
+				'message' => 'VAT declaration deleted'
 			)
 		);
 	}
@@ -569,7 +569,7 @@ class VatPayments extends DolibarrApi
 			$data = array();
 		}
 		$vat = array();
-		foreach (VatPayments::$FIELDS as $field) {
+		foreach (VatDeclarations::$FIELDS as $field) {
 			if (!isset($data[$field])) {
 				throw new RestException(400, "$field field missing");
 			}
@@ -592,7 +592,7 @@ class VatPayments extends DolibarrApi
 			$data = array();
 		}
 		$payment = array();
-		foreach (VatPayments::$PAYMENT_FIELDS as $field) {
+		foreach (VatDeclarations::$PAYMENT_FIELDS as $field) {
 			if (!isset($data[$field])) {
 				throw new RestException(400, "$field field missing");
 			}
