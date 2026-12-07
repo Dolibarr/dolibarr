@@ -8428,6 +8428,15 @@ select.multiselectononeline {
 		/* border-top: 1px solid #aaaaaa; */
 	}
 }
+/* On smartphone, the dropdown list to add a widget must not be reduced to the width of the picto (text displayed one char per line) */
+@media only screen and (max-width: 766px)
+{
+	.combowidget.select2-container.select2-container--open .select2-dropdown.select2-dropdown--below,
+	.combowidget.select2-container.select2-container--open .select2-dropdown.select2-dropdown--above {
+		min-width: 250px !important;
+		max-width: calc(100vw - 20px);
+	}
+}
 /* The dropdown list to add a widget is larger when there is enough space (no reduction 3). Must be after the rule with min-width 300px (same specificity). */
 @media only screen and (min-width: 767px) and (min-width: <?php echo(getDolGlobalInt('THEME_ELDY_WITDHOFFSET_FOR_REDUC3', (int) round($nbtopmenuentries * 44, 0) + 320) + 1); ?>px)	/* no reduction 3 */
 {
