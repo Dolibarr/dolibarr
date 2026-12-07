@@ -55,6 +55,6 @@ class ProjectLeadNumberingTest extends CommonClassTest
 		$ref = $model->getNextValue(null, $project);
 
 		$this->assertStringStartsWith('OPP', $ref);
-		$this->assertMatchesRegularExpression('/^OPP[0-9]{4}-[0-9]{4}$/', $ref);
+		$this->assertSame(1, preg_match('/^OPP[0-9]{4}-[0-9]{4}$/', $ref));
 	}
 }
