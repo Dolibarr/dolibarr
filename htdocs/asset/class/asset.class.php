@@ -887,6 +887,38 @@ class Asset extends CommonObject
 	}
 
 	/**
+	 * Return the number of calendar days between two dates, both bounds included.
+	 *
+	 * The dates are civil dates of the server calendar. The count is a pure calendar arithmetic:
+	 * each day is decomposed in the server timezone, then anchored on GMT midnights so the
+	 * difference is a whole number of days whatever the UTC offset and the daylight saving time
+	 * changes (a raw timestamp difference, like num_between_day() does, would overcount by one
+	 * day any period crossing a clock change).
+	 *
+	 * @param	int|string	$datestart	First date, a timestamp in memory (UTC instant of the server civil datetime)
+	 * @param	int|string	$dateend	Second date, a timestamp in memory (UTC instant of the server civil datetime)
+	 * @return	int						Number of calendar days, second bound included, 0 if a bound is not a timestamp
+	 */
+	protected function numCalendarDaysBetween($datestart, $dateend)
+	{
+		if (!is_numeric($datestart) || empty($datestart) || !is_numeric($dateend) || empty($dateend)) {
+			return 0;
+		}
+
+		$startparts = dol_getdate((int) $datestart);
+		$endparts = dol_getdate((int) $dateend);
+
+		$startmidnight = dol_mktime(0, 0, 0, $startparts['mon'], $startparts['mday'], $startparts['year'], 'gmt');
+		$endmidnight = dol_mktime(0, 0, 0, $endparts['mon'], $endparts['mday'], $endparts['year'], 'gmt');
+
+		if ($endmidnight < $startmidnight) {
+			return 0;
+		}
+
+		return (int) (($endmidnight - $startmidnight) / 86400) + 1;
+	}
+
+	/**
 	 * Calculation depreciation lines (reversal and future) for each mode
 	 *
 	 * @return	int							Return integer <0 if KO, Id of created object if OK
@@ -956,6 +988,13 @@ class Asset extends CommonObject
 			// Get fiscal period
 			require_once DOL_DOCUMENT_ROOT . '/core/lib/date.lib.php';
 			require_once DOL_DOCUMENT_ROOT . '/core/lib/accounting.lib.php';
+
+			// Every date of the plan follows the Dolibarr date convention: in memory a date is the
+			// UTC instant of the civil datetime of the server timezone, and every period bound is
+			// anchored on the server calendar (fiscal years, months). The day counts are computed
+			// with numCalendarDaysBetween(), a pure calendar arithmetic insensitive to the daylight
+			// saving time changes, contrary to num_between_day() which overcounts by one day any
+			// period crossing a clock change.
 
 			// @FIXME getCurrentPeriodOfFiscalYear return the first period found. What if there is several ? And what if not closed ? And what if end date not yet defined.
 			$dates = getCurrentPeriodOfFiscalYear($this->db, $conf, $this->date_start > $this->date_acquisition ? $this->date_start : $this->date_acquisition);
@@ -1041,7 +1080,7 @@ class Asset extends CommonObject
 
 				// Get depreciation period
 				$depreciation_date_start = $this->date_start > $this->date_acquisition ? $this->date_start : $this->date_acquisition;
-				$depreciation_date_end = dol_time_plus_duree(dol_time_plus_duree((int) $depreciation_date_start, (float) $fields['duration'], $fields['duration_type'] == 1 ? 'm' : ($fields['duration_type'] == 2 ? 'd' : 'y')), -1, 'd');
+				$depreciation_date_end = dol_time_plus_duree(dol_time_plus_duree((int) $depreciation_date_start, (float) $fields['duration'], $fields['duration_type'] == 1 ? 'm' : ($fields['duration_type'] == 2 ? 'd' : 'y'), 0, 'tzserver'), -1, 'd', 0, 'tzserver');
 				$depreciation_amount = $fields['amount_base_depreciation_ht'];
 				if ($fields['duration_type'] == 2) { // Daily
 					$fiscal_period_start = $depreciation_date_start;
@@ -1135,7 +1174,7 @@ class Asset extends CommonObject
 						if ($fields['duration_type'] == 2) { // Daily
 							$depreciation_ht = $period_amount;
 						} elseif ($fields['duration_type'] == 1) { // Monthly
-							$nb_days = min($nb_days_in_month, num_between_day($begin_date, $end_date, 1));
+							$nb_days = min($nb_days_in_month, $this->numCalendarDaysBetween($begin_date, $end_date));
 							if ($nb_days >= 28) {
 								$date_temp = dol_getdate($begin_date);
 								if ($date_temp['mon'] == 2) {
@@ -1144,8 +1183,8 @@ class Asset extends CommonObject
 							}
 							$depreciation_ht = (float) price2num($period_amount * $nb_days / $nb_days_in_month, 'MT');
 						} else { // Annually, taking care for adjustments to shortened or extended periods (e.g., fiscal years of 9 or 15 months)
-							$nb_days_real = num_between_day($begin_date, $end_date, 1);
-							if (($nb_days_real > 366) || (num_between_day($fiscal_period_start, $fiscal_period_end, 1) < $nb_days_in_year)) { // FY Period changed
+							$nb_days_real = $this->numCalendarDaysBetween($begin_date, $end_date);
+							if (($nb_days_real > 366) || ($this->numCalendarDaysBetween($fiscal_period_start, $fiscal_period_end) < $nb_days_in_year)) { // FY Period changed
 								$nb_days = $nb_days_real;
 							} else {
 								$nb_days = min($nb_days_in_year, $nb_days_real);
@@ -1173,11 +1212,11 @@ class Asset extends CommonObject
 					}
 
 					// Next fiscal period (+1 day/month/year)
-					$fiscal_period_start = dol_time_plus_duree($fiscal_period_end, 1, 'd');
+					$fiscal_period_start = dol_time_plus_duree($fiscal_period_end, 1, 'd', 0, 'tzserver');
 
 					if ($fields['duration_type'] == 0) { // Annually - use fiscal year-end
 						// Search for the NEXT fiscal year
-						$next_fy = getNextFiscalYear($this->db, $fiscal_period_end, 'gmt');
+						$next_fy = getNextFiscalYear($this->db, $fiscal_period_end);
 
 						if ($next_fy !== null) {
 							// Exercise found in database
@@ -1189,13 +1228,13 @@ class Asset extends CommonObject
 							$current_fy_start_parts = dol_getdate($fiscal_period_start);
 
 							// Calculate the end: 1 year minus 1 day from the start
-							$fiscal_period_end = dol_time_plus_duree(dol_time_plus_duree($fiscal_period_start, 1, 'y'), -1, 'd');
+							$fiscal_period_end = dol_time_plus_duree(dol_time_plus_duree($fiscal_period_start, 1, 'y', 0, 'tzserver'), -1, 'd', 0, 'tzserver');
 
 							// If the amortization end date is exceeded, there is no need to continue after that.
 							// The loop will end naturally with the while condition.
 						}
 					} elseif ($fields['duration_type'] == 1) { // Monthly
-						$fiscal_period_end = dol_time_plus_duree(dol_time_plus_duree($fiscal_period_start, 1, 'm'), -1, 'd');
+						$fiscal_period_end = dol_time_plus_duree(dol_time_plus_duree($fiscal_period_start, 1, 'm', 0, 'tzserver'), -1, 'd', 0, 'tzserver');
 					} else { // Daily
 						$fiscal_period_end = $fiscal_period_start;
 					}

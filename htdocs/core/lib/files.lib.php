@@ -3493,9 +3493,9 @@ function dol_check_secure_access_document($modulepart, $original_file, $entity, 
 	} elseif ($modulepart == 'user' && !empty($conf->user->dir_output)) {
 		// Wrapping for users
 		$canreaduser = (!empty($fuser->admin) || $fuser->hasRight('user', 'user', $lire));
-		if ($fuser->id == (int) $refname) {
+		if ($fuser->id > 0 && $fuser->id == (int) $refname) {
 			$canreaduser = 1;
-		} // A user can always read its own card
+		} // A user can always read its own card. We must have a real user: with an anonymous user (NOLOGIN) the id is 0
 		if ($canreaduser || preg_match('/^specimen/i', $original_file)) {
 			$accessallowed = 1;
 		}

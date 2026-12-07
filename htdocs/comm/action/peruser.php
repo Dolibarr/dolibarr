@@ -1309,8 +1309,8 @@ if (count($listofextcals)) {
 							$newevent = $icalevent;
 							unset($newevent['RRULE']);
 							if ($icalevent['DTSTART;VALUE=DATE']) {
-								$newevent['DTSTART;VALUE=DATE'] = dol_print_date($datecurstart, '%Y%m%d');
-								$newevent['DTEND;VALUE=DATE'] = dol_print_date($datecurend + 1, '%Y%m%d');
+								$newevent['DTSTART;VALUE=DATE'] = dol_print_date($datecurstart, '%Y%m%d', 'gmt');
+								$newevent['DTEND;VALUE=DATE'] = dol_print_date($datecurend + 1, '%Y%m%d', 'gmt');
 							} else {
 								$newevent['DTSTART'] = $datecurstart;
 								$newevent['DTEND'] = $datecurend;
@@ -1361,10 +1361,13 @@ if (count($listofextcals)) {
 				$datestart = null;
 				$dateend = null;
 				if (isset($icalevent['DTSTART;VALUE=DATE'])) { // fullday event
-					// For full day events, date are also GMT but they won't but converted using tz during output
-					$datestart = dol_stringtotime($icalevent['DTSTART;VALUE=DATE'], 1);
+					// A DATE value has no time and no timezone: we anchor it to midnight in the user timezone
+					// so the calendar day box matches the date written in the file whatever the user timezone
+					// (otherwise users in a timezone west of UTC see the event one day before).
+					$tmpdatearray = dol_getdate(dol_stringtotime($icalevent['DTSTART;VALUE=DATE'], 1), true, 'gmt');
+					$datestart = dol_mktime(0, 0, 0, $tmpdatearray['mon'], $tmpdatearray['mday'], $tmpdatearray['year'], 'tzuserrel');
 					if (empty($icalevent['DTEND;VALUE=DATE'])) {
-						$dateend = $datestart + 86400 - 1;
+						$dateend = dol_stringtotime($icalevent['DTSTART;VALUE=DATE'], 1) + 86400 - 1;
 					} else {
 						$dateend = dol_stringtotime($icalevent['DTEND;VALUE=DATE'], 1) - 1; // We remove one second to get last second of day
 					}
@@ -2027,7 +2030,7 @@ function show_day_events2($username, $day, $month, $year, $monthshown, $style, &
 				if (in_array($user->id, $keysofuserassigned)) {
 					$cssclass = 'family_mytasks';
 
-					if (empty($cacheusers[$event->userownerid])) {
+					if ($event->userownerid > 0 && empty($cacheusers[$event->userownerid])) {
 						$newuser = new User($db);
 						$newuser->fetch($event->userownerid);
 						$cacheusers[$event->userownerid] = $newuser;
@@ -2063,7 +2066,7 @@ function show_day_events2($username, $day, $month, $year, $monthshown, $style, &
 					$color = ($event->icalcolor ? $event->icalcolor : -1);
 					$cssclass = (!empty($event->icalname) ? 'family_ext'.md5($event->icalname) : 'family_other');
 
-					if (empty($cacheusers[$event->userownerid])) {
+					if ($event->userownerid > 0 && empty($cacheusers[$event->userownerid])) {
 						$newuser = new User($db);
 						$newuser->fetch($event->userownerid);
 						$cacheusers[$event->userownerid] = $newuser;

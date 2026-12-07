@@ -1082,6 +1082,7 @@ if ($result > 0) {
 
 	print "</form>\n";
 } else {
+	$langs->load("errors");
 	print '<div class="error">'.$langs->trans("ErrorRecordNotFound").'</div>';
 }
 

@@ -299,7 +299,7 @@ class CommandeTest extends CommonClassTest
 		$conf->global->PRODUCT_USE_CUSTOMER_PACKAGING = 1;
 
 		$product = new Product($db);
-		$product->ref = 'PHPUNIT-PACKAGING-'.dol_print_date(dol_now(), 'dayhourlog').'-'.mt_rand(100, 999);
+		$product->ref = 'PHPUNIT-PACKAGING-'.dol_print_date(dol_now(), 'dayhourlog').'-'.uniqid();
 		$product->label = 'Product sold by packaging of 6';
 		$product->type = Product::TYPE_PRODUCT;
 		$product->price = 10;
@@ -343,7 +343,7 @@ class CommandeTest extends CommonClassTest
 		$conf->global->PRODUCT_USE_CUSTOMER_PACKAGING = 1;
 
 		$product = new Product($db);
-		$product->ref = 'PHPUNIT-PACKAGING-'.dol_print_date(dol_now(), 'dayhourlog').'-'.mt_rand(100, 999);
+		$product->ref = 'PHPUNIT-PACKAGING-'.dol_print_date(dol_now(), 'dayhourlog').'-'.uniqid();
 		$product->label = 'Product sold by packaging of '.$packaging;
 		$product->type = Product::TYPE_PRODUCT;
 		$product->price = 10;
@@ -427,5 +427,25 @@ class CommandeTest extends CommonClassTest
 
 		print __METHOD__." result=".json_encode($result)."\n";
 		$this->assertEquals(array('update 0.5' => 0.5, 'update 1' => 1, 'update 2.2' => 2.2, 'update 0.25' => 0.3), $result, 'Quantities with a packaging of 0.1');
+	}
+
+	/**
+	 * testCommandeFetchNotFoundDoesNotLeakSql
+	 *
+	 * The error of a failed fetch can be shown to anonymous users (public payment page), so it must not contain the SQL.
+	 *
+	 * @return void
+	 */
+	public function testCommandeFetchNotFoundDoesNotLeakSql()
+	{
+		global $db;
+		$db = $this->savdb;
+
+		$localobject = new Commande($db);
+		$result = $localobject->fetch(0, 'NOEXISTE');
+
+		$this->assertEquals(0, $result);
+		$this->assertStringNotContainsString('sql=', $localobject->error);
+		$this->assertStringNotContainsString('SELECT', $localobject->error);
 	}
 }

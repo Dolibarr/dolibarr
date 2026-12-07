@@ -103,11 +103,19 @@ class Mos extends DolibarrApi
 	 * @url GET {id}/categories
 	 *
 	 * @throws RestException
+	 * @throws RestException 404 MO not found for a user with MO read permission
 	 */
 	public function getCategories($id, $sortfield = "s.rowid", $sortorder = 'ASC', $limit = 0, $page = 0)
 	{
 		if (!DolibarrApiAccess::$user->hasRight('categorie', 'lire')) {
 			throw new RestException(403);
+		}
+
+		if (DolibarrApiAccess::$user->hasRight('mrp', 'read')) {
+			$result = $this->mo->fetch($id);
+			if ($result <= 0 || !DolibarrApi::_checkAccessToResource('mrp', $this->mo->id, 'mrp_mo')) {
+				throw new RestException(404, 'MO not found');
+			}
 		}
 
 		$categories = new Categorie($this->db);

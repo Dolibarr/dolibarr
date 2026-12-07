@@ -705,6 +705,14 @@ class Facture extends CommonInvoice
 				dol_syslog(__METHOD__ . ' Error in calculate_date_lim_reglement. We got ' . $duedate, LOG_ERR);
 				return -1;
 			}*/
+			if (is_string($duedate) && !is_numeric($duedate)) {
+				// The payment term returned an error message instead of a date
+				$langs->load('errors');
+				$this->error = $langs->trans('ErrorPaymentTermCannotComputeDueDate');
+				dol_syslog(__METHOD__.' Error in calculate_date_lim_reglement. We got '.$duedate, LOG_ERR);
+				$this->db->rollback();
+				return -1;
+			}
 			$this->date_lim_reglement = $duedate;
 		} else {
 			$this->date_lim_reglement = $forceduedate;
@@ -952,6 +960,14 @@ class Facture extends CommonInvoice
 							$this->setErrorsFromObject($newinvoiceline);
 							$error++;
 							break;
+						}
+
+						// Keep the extra parameters of the source line (for example the options of subtotal lines)
+						if ($result > 0 && !empty($newinvoiceline->extraparams)) {
+							$newline = new FactureLigne($this->db);
+							$newline->id = $result;
+							$newline->extraparams = $newinvoiceline->extraparams;
+							$newline->setExtraParameters();
 						}
 
 						// Defined the new fk_parent_line
@@ -1516,6 +1532,9 @@ class Facture extends CommonInvoice
 			$line->fk_fournprice = $src_line->fk_fournprice;
 			$marginInfos			= getMarginInfos($src_line->subprice, $src_line->remise_percent, $src_line->tva_tx, $src_line->localtax1_tx, $src_line->localtax2_tx, $src_line->fk_fournprice, $src_line->pa_ht);
 			$line->pa_ht			= $marginInfos[0];
+
+			// Keep the extra parameters of the original line (for example the options of subtotal lines)
+			$line->extraparams		= $src_line->extraparams;
 
 			// get extrafields from original line
 			$src_line->fetch_optionals();
@@ -4554,11 +4573,12 @@ class Facture extends CommonInvoice
 					if (!empty($fk_parent_line)) {
 						// Always reorder if child line
 						$this->line_order(true, 'DESC');
-					} elseif ($ranktouse > 0 && $ranktouse <= count($this->lines)) {
-						// Update all rank of all other lines starting from the same $ranktouse
-						$linecount = count($this->lines);
-						for ($ii = $ranktouse; $ii <= $linecount; $ii++) {
-							$this->updateRangOfLine($this->lines[$ii - 1]->id, $ii + 1);
+					} elseif ($ranktouse > 0 && is_array($this->lines)) {
+						// Shift on rank value, not array index: discount lines use rank -1
+						foreach ($this->lines as $tmpline) {
+							if ($tmpline->rang >= $ranktouse) {
+								$this->updateRangOfLine($tmpline->id, $tmpline->rang + 1);
+							}
 						}
 					}
 
