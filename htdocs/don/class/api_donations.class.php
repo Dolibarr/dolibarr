@@ -69,7 +69,7 @@ class Donations extends DolibarrApi
 		}
 
 		$result = $this->don->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Donation not found');
 		}
 
@@ -257,7 +257,7 @@ class Donations extends DolibarrApi
 		}
 
 		$result = $this->don->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Donation not found');
 		}
 
@@ -306,7 +306,7 @@ class Donations extends DolibarrApi
 		}
 
 		$result = $this->don->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Donation not found');
 		}
 
@@ -355,7 +355,7 @@ class Donations extends DolibarrApi
 		}
 
 		$result = $this->don->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Donation not found');
 		}
 
@@ -372,7 +372,7 @@ class Donations extends DolibarrApi
 			throw new RestException(500, 'Error when validating Order: '.$this->don->error);
 		}
 		$result = $this->don->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Order not found');
 		}
 
