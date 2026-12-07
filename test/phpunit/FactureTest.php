@@ -166,10 +166,16 @@ class FactureTest extends CommonClassTest
 	{
 		global $conf, $db, $langs, $user;
 
-		$sql = "INSERT INTO ".$db->prefix()."c_payment_term (entity, code, libelle, type_cdr, nbjour, decalage)";
-		$sql .= " VALUES (".((int) $conf->entity).", 'TESTDUEDATE', 'Day of month without a day', 2, 7, 0)";
+		// On PostgreSQL, the rowid of a dictionary table created by pgloader has no default value, so we must provide it
+		$sql = "SELECT MAX(rowid) as maxrowid FROM ".$db->prefix()."c_payment_term";
+		$resql = $db->query($sql);
+		$this->assertNotFalse($resql);
+		$obj = $db->fetch_object($resql);
+		$paymenttermid = ((int) $obj->maxrowid) + 1;
+
+		$sql = "INSERT INTO ".$db->prefix()."c_payment_term (rowid, entity, code, libelle, type_cdr, nbjour, decalage)";
+		$sql .= " VALUES (".((int) $paymenttermid).", ".((int) $conf->entity).", 'TESTDUEDATE', 'Day of month without a day', 2, 7, 0)";
 		$this->assertNotFalse($db->query($sql));
-		$paymenttermid = (int) $db->last_insert_id($db->prefix()."c_payment_term");
 		$this->assertGreaterThan(0, $paymenttermid);
 
 		try {
