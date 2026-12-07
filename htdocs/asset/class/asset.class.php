@@ -836,7 +836,7 @@ class Asset extends CommonObject
 	 *
 	 * @param	string		$mode							Depreciation mode (economic, accelerated_depreciation, ...)
 	 * @param	string		$ref							Ref line
-	 * @param	int			$depreciation_date				Depreciation date, anchored on GMT
+	 * @param	int			$depreciation_date				Depreciation date
 	 * @param	float		$depreciation_ht				Depreciation amount HT
 	 * @param	float		$cumulative_depreciation_ht		Depreciation cumulative amount HT
 	 * @param	string		$accountancy_code_debit			Accountancy code Debit
@@ -870,10 +870,7 @@ class Asset extends CommonObject
 		$sql .= " " . (int) $this->id;
 		$sql .= ", '" . $this->db->escape($mode) . "'";
 		$sql .= ", '" . $this->db->escape($ref) . "'";
-		// The period bounds are anchored on GMT, but a datetime column must store an instant of
-		// the server timezone (Dolibarr storage convention), so the bound is converted back to the
-		// same calendar day and time anchored on the server timezone before writing it.
-		$sql .= ", '" . $this->db->idate($this->dateFromGmtToServer($depreciation_date)) . "'";
+		$sql .= ", '" . $this->db->idate($depreciation_date) . "'";
 		$sql .= ", " . (float) $depreciation_ht;
 		$sql .= ", " . (float) $cumulative_depreciation_ht;
 		$sql .= ", '" . $this->db->escape($accountancy_code_debit) . "'";
@@ -915,9 +912,9 @@ class Asset extends CommonObject
 	 * Return the timestamp of the same calendar day and time anchored on the server timezone
 	 * from a timestamp anchored on GMT.
 	 *
-	 * The depreciation plan is computed on GMT anchored period bounds, but a datetime column
-	 * must store an instant of the server timezone, so addDepreciationLine() converts its date
-	 * back to the server timezone before writing it.
+	 * The depreciation plan is computed on GMT anchored period bounds, but a date in memory must
+	 * be the UTC instant of the server civil datetime (Dolibarr date convention), so the GMT
+	 * anchored bounds are converted to the server timezone before calling addDepreciationLine().
 	 *
 	 * @param	int|string	$timestamp	Timestamp anchored on GMT
 	 * @return	int|string				Same day and time in the server timezone, input returned as is if not a timestamp
@@ -1139,7 +1136,10 @@ class Asset extends CommonObject
 						}
 
 						$start_date = $reversal_date;
-						$result = $this->addDepreciationLine($mode_key, '', $start_date, (float) $this->reversal_amount_ht, (float) $this->reversal_amount_ht, $accountancy_code_depreciation_debit, $accountancy_code_credit);
+						// The plan is computed on GMT anchored bounds, but a date in memory must be
+						// the UTC instant of the server civil datetime (Dolibarr date convention),
+						// so the bound is converted to the server timezone before being stored.
+						$result = $this->addDepreciationLine($mode_key, '', $this->dateFromGmtToServer($start_date), (float) $this->reversal_amount_ht, (float) $this->reversal_amount_ht, $accountancy_code_depreciation_debit, $accountancy_code_credit);
 						if ($result < 0) {
 							$error++;
 							break;
@@ -1226,7 +1226,10 @@ class Asset extends CommonObject
 							$cumulative_depreciation_ht += $depreciation_ht;
 						}
 
-						$result = $this->addDepreciationLine($mode_key, $ref, $fiscal_period_end, $depreciation_ht, (float) $cumulative_depreciation_ht, $accountancy_code_depreciation_debit, $accountancy_code_credit);
+						// The plan is computed on GMT anchored bounds, but a date in memory must be the
+						// UTC instant of the server civil datetime (Dolibarr date convention), so the
+						// bound is converted to the server timezone before being stored.
+						$result = $this->addDepreciationLine($mode_key, $ref, $this->dateFromGmtToServer($fiscal_period_end), $depreciation_ht, (float) $cumulative_depreciation_ht, $accountancy_code_depreciation_debit, $accountancy_code_credit);
 						if ($result < 0) {
 							$error++;
 							break;
