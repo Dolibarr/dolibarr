@@ -813,7 +813,7 @@ $selectedfields = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfi
 // Build and execute select
 // --------------------------------------------------------------------
 $sql = 'SELECT';
-$sql .= ' f.rowid as id, f.ref, f.ref_client, f.libelle as label, f.fk_soc, f.type, f.subtype, f.note_private, f.note_public, f.increment, f.fk_mode_reglement, f.fk_cond_reglement, ba.rowid as bid, ba.ref as bref, ba.label as blabel, ba.number as bnumber, ba.account_number as baccount_number, ba.fk_accountancy_journal as baccountancy_journal, f.total_ht, f.total_tva, f.total_ttc,';
+$sql .= ' f.rowid as id, f.ref, f.ref_client, f.label, f.fk_soc, f.type, f.subtype, f.note_private, f.note_public, f.increment, f.fk_mode_reglement, f.fk_cond_reglement, ba.rowid as bid, ba.ref as bref, ba.label as blabel, ba.number as bnumber, ba.account_number as baccount_number, ba.fk_accountancy_journal as baccountancy_journal, f.total_ht, f.total_tva, f.total_ttc,';
 $sql .= ' f.localtax1 as total_localtax1, f.localtax2 as total_localtax2,';
 $sql .= ' f.fk_user_author,';
 $sql .= ' f.fk_multicurrency, f.multicurrency_code, f.multicurrency_tx, f.multicurrency_total_ht, f.multicurrency_total_tva as multicurrency_total_vat, f.multicurrency_total_ttc,';
@@ -914,7 +914,7 @@ if ($search_refcustomer) {
 	$sql .= natural_search('f.ref_client', $search_refcustomer);
 }
 if ($search_label) {
-	$sql .= natural_search('f.libelle', $search_label);
+	$sql .= natural_search('f.label', $search_label);
 }
 if ($search_type != '' && $search_type != '-1') {
 	$sql .= " AND f.type IN (".$db->sanitize($db->escape($search_type)).")";
@@ -2184,7 +2184,7 @@ foreach ($arrayfields as $key => $val) {
 			$totalarray['nbfield']++;
 			break;
 		case 'f.label':
-			print_liste_field_titre($arrayfields['f.label']['label'], $_SERVER['PHP_SELF'], "f.libelle,f.rowid", '', $param, '', $sortfield, $sortorder);
+			print_liste_field_titre($arrayfields['f.label']['label'], $_SERVER['PHP_SELF'], "f.label,f.rowid", '', $param, '', $sortfield, $sortorder);
 			$totalarray['nbfield']++;
 			break;
 		case 'f.type':

@@ -695,7 +695,7 @@ $sql = 'SELECT';
 if ($search_all || $search_user > 0) {
 	$sql = 'SELECT DISTINCT';
 }
-$sql .= " e.rowid, e.ref, e.ref_customer, e.libelle as label, e.date_expedition as date_expedition, e.weight, e.weight_units, e.date_expedition, e.date_delivery as delivery_date, e.fk_statut, e.signed_status, e.billed, e.tracking_number, e.fk_shipping_method,";
+$sql .= " e.rowid, e.ref, e.ref_customer, e.label, e.date_expedition as date_expedition, e.weight, e.weight_units, e.date_expedition, e.date_delivery as delivery_date, e.fk_statut, e.signed_status, e.billed, e.tracking_number, e.fk_shipping_method,";
 if (getDolGlobalInt('MAIN_SUBMODULE_DELIVERY')) {
 	// Link for delivery fields ref and date. Does not duplicate the line because we should always have only 1 link or 0 per shipment
 	$sql .= " l.date_delivery as date_reception,";
@@ -766,7 +766,7 @@ if ($search_ref_customer != '') {
 	$sql .= natural_search('e.ref_customer', $search_ref_customer);
 }
 if ($search_label) {
-	$sql .= natural_search('e.libelle', $search_label);
+	$sql .= natural_search('e.label', $search_label);
 }
 if ($search_billed != '' && $search_billed >= 0) {
 	$sql .= " AND e.billed = ".((int) $search_billed);
@@ -1480,7 +1480,7 @@ foreach ($arrayfields as $key => $val) {
 			$totalarray['nbfield']++;
 			break;
 		case 'e.label':
-			print_liste_field_titre($arrayfields['e.label']['label'], $_SERVER['PHP_SELF'], "e.libelle,e.rowid", '', $param, '', $sortfield, $sortorder);
+			print_liste_field_titre($arrayfields['e.label']['label'], $_SERVER['PHP_SELF'], "e.label,e.rowid", '', $param, '', $sortfield, $sortorder);
 			$totalarray['nbfield']++;
 			break;
 		case 's.nom':

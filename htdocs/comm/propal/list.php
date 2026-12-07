@@ -610,7 +610,7 @@ $sql .= " typent.code as typent_code,";
 $sql .= " ava.rowid as availability,";
 $sql .= " country.code as country_code,";
 $sql .= " state.code_departement as state_code, state.nom as state_name,";
-$sql .= ' p.rowid, p.entity, p.note_private, p.total_ht, p.total_tva, p.total_ttc, p.localtax1, p.localtax2, p.ref, p.ref_client, p.libelle as label, p.fk_statut as status, p.import_key, p.fk_user_author, p.datep as dp, p.fin_validite as dfv, p.date_livraison as ddelivery,';
+$sql .= ' p.rowid, p.entity, p.note_private, p.total_ht, p.total_tva, p.total_ttc, p.localtax1, p.localtax2, p.ref, p.ref_client, p.label, p.fk_statut as status, p.import_key, p.fk_user_author, p.datep as dp, p.fin_validite as dfv, p.date_livraison as ddelivery,';
 $sql .= ' p.fk_multicurrency, p.multicurrency_code, p.multicurrency_tx, p.multicurrency_total_ht, p.multicurrency_total_tva, p.multicurrency_total_ttc,';
 $sql .= ' p.datec as date_creation, p.tms as date_modification, p.date_cloture as date_cloture,';
 $sql .= ' p.date_signature as dsignature,';
@@ -676,7 +676,7 @@ if ($search_refcustomer) {
 	$sql .= natural_search('p.ref_client', $search_refcustomer);
 }
 if ($search_label) {
-	$sql .= natural_search('p.libelle', $search_label);
+	$sql .= natural_search('p.label', $search_label);
 }
 if ($search_refproject) {
 	if (empty($arrayfields['pr.title']['checked'])) {
@@ -1708,7 +1708,7 @@ foreach ($arrayfields as $key => $val) {
 			$totalarray['nbfield']++;
 			break;
 		case 'p.label':
-			print_liste_field_titre($arrayfields['p.label']['label'], $_SERVER['PHP_SELF'], "p.libelle,p.rowid", '', $param, '', $sortfield, $sortorder);
+			print_liste_field_titre($arrayfields['p.label']['label'], $_SERVER['PHP_SELF'], "p.label,p.rowid", '', $param, '', $sortfield, $sortorder);
 			$totalarray['nbfield']++;
 			break;
 		case 'pr.ref':
