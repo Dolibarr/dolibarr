@@ -53,6 +53,7 @@ ErrorPHPDoesNotSupport=Your PHP installation does not support functions %s.
 ErrorSupportedFormatAre=Supported formats are: %s
 ErrorBadDateFormat=Value '%s' has wrong date format
 ErrorWrongDate=Date is not correct!
+ErrorPaymentTermCannotComputeDueDate=The due date cannot be computed with this payment term. Check the setup of the payment term or choose another one.
 ErrorFailedToWriteInDir=Failed to write in directory %s
 ErrorFailedToBuildArchive=Failed to build archive file %s
 ErrorFoundBadEmailInFile=Found incorrect email syntax for %s lines in file (example line %s with email=%s)
