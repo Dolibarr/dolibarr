@@ -660,10 +660,6 @@ class Tasks extends DolibarrApi
 		if ($timeresult <= 0 || $timespent->elementtype !== 'task' || $timespent->fk_element != $this->task->id) {
 			throw new RestException(404, 'Timespent with id='.$timespent_id.' not found');
 		}
-		if (!DolibarrApi::_checkAccessToResource('time', $timespent->id)) {
-			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
-		}
-
 		return $this->_cleanTimeSpentObjectDatas($timespent);
 	}
 

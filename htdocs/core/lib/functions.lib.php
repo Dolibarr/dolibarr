@@ -9550,7 +9550,7 @@ function dolGetFirstLineOfText($text, $nboflines = 1, $charset = 'UTF-8')
 			$repTable = array("\t" => " ", "\n" => "<br>", "\r" => " ", "\0" => " ", "\x0B" => " ");
 		}
 
-		$text = strtr($text, $repTable);
+		$text = strtr((string) $text, $repTable);
 		if ($charset == 'UTF-8') {
 			$pattern = '/(<br[^>]*>)/Uu';
 		} else {
