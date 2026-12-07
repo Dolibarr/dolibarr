@@ -231,9 +231,17 @@ class EmailCollectorTest extends CommonClassTest
 		}
 		$source = stream_get_meta_data($file)['uri'];
 		for ($i = 1; $i <= $count; $i++) {
-			fwrite($file, "From hotel@example.test Mon Jan  1 10:00:00 2001\n"
-				."Date: Mon, 1 Jan 2001 10:00:00 +0000\nFrom: hotel@example.test\nTo: orders@example.test\n"
-				."Subject: Booking\nMessage-ID: <booking-".$i."@example.test>\nMIME-Version: 1.0\n".$mime."\n\n");
+			$message = implode("\n", array(
+				'From hotel@example.test Mon Jan  1 10:00:00 2001',
+				'Date: Mon, 1 Jan 2001 10:00:00 +0000',
+				'From: hotel@example.test',
+				'To: orders@example.test',
+				'Subject: Booking',
+				"Message-ID: <booking-{$i}@example.test>",
+				'MIME-Version: 1.0',
+				$mime,
+			));
+			fwrite($file, $message."\n\n");
 		}
 		fflush($file);
 		$messageCount = $this->countLocalMessages($source, 'ALL');
@@ -288,5 +296,4 @@ class EmailCollectorTest extends CommonClassTest
 			imap_close($mailbox);
 		}
 	}
-
 }
