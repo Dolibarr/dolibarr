@@ -174,9 +174,9 @@ if ($action == 'add' && !$cancel && $permissiontoaddbankaccount) {
 
 	$result = $account->create($user);
 
-	if (!$result) {
+	if ($result <= 0) {
 		setEventMessages($account->error, $account->errors, 'errors');
-		$action = 'edit'; // Force chargement page edition
+		$action = 'create'; // Force chargement page edition
 	} else {
 		setEventMessages($langs->trans('RecordSaved'), null, 'mesgs');
 		$action = '';
@@ -206,7 +206,7 @@ if ($action == 'update' && !$cancel && $permissiontoaddbankaccount) {
 
 	$result = $account->update($user);
 
-	if (!$result) {
+	if ($result <= 0) {
 		setEventMessages($account->error, $account->errors, 'errors');
 		$action = 'edit'; // Force chargement page edition
 	} else {
