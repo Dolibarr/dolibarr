@@ -70,9 +70,7 @@ class VariousPayments extends DolibarrApi
 		} else {
 			$result = $payment->fetch($id);
 		}
-		// PaymentVarious::fetch() returns 1 even when the record does not exist,
-		// so also check that the id was actually loaded.
-		if ($result <= 0 || ($id != 0 && empty($payment->id))) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Various payment not found');
 		}
 
@@ -239,9 +237,7 @@ class VariousPayments extends DolibarrApi
 
 		$payment = new PaymentVarious($this->db);
 		$result = $payment->fetch($id);
-		// PaymentVarious::fetch() returns 1 even when the record does not exist,
-		// so also check that the id was actually loaded.
-		if ($result <= 0 || empty($payment->id)) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Various payment not found');
 		}
 
@@ -291,9 +287,7 @@ class VariousPayments extends DolibarrApi
 
 		$payment = new PaymentVarious($this->db);
 		$result = $payment->fetch($id);
-		// PaymentVarious::fetch() returns 1 even when the record does not exist,
-		// so also check that the id was actually loaded.
-		if ($result <= 0 || empty($payment->id)) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Various payment not found');
 		}
 
