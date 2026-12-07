@@ -120,7 +120,7 @@ class Asset extends CommonObject
 		'date_acquisition' => array('type' => 'date', 'label' => 'AssetDateAcquisition', 'enabled' => 1, 'position' => 90, 'notnull' => 1, 'visible' => 1,),
 		'date_start' => array('type' => 'date', 'label' => 'AssetDateStart', 'enabled' => 1, 'position' => 100, 'notnull' => 0, 'visible' => -1,),
 		'acquisition_value_ht' => array('type' => 'price', 'label' => 'AssetAcquisitionValueHT', 'enabled' => 1, 'position' => 110, 'notnull' => 1, 'visible' => 1, 'isameasure' => 1, 'validate' => 1,),
-		'recovered_vat' => array('type' => 'price', 'label' => 'AssetRecoveredVAT', 'enabled' => 1, 'position' => 120, 'notnull' => 0, 'visible' => 1, 'isameasure' => 1, 'validate' => 1,),
+		'recovered_vat' => array('type' => 'price', 'label' => 'AssetRecoveredVAT', 'enabled' => 1, 'position' => 120, 'notnull' => 0, 'visible' => -1, 'isameasure' => 1, 'validate' => 1,),
 		'reversal_date' => array('type' => 'date', 'label' => 'AssetReversalDate', 'enabled' => 1, 'position' => 130, 'notnull' => 0, 'visible' => 1,),
 		'reversal_amount_ht' => array('type' => 'price', 'label' => 'AssetReversalAmountHT', 'enabled' => 1, 'position' => 140, 'notnull' => 0, 'visible' => 1, 'isameasure' => 1, 'validate' => 1, 'csslist' => 'maxwidth50'),
 		'disposal_date' => array('type' => 'date', 'label' => 'AssetDisposalDate', 'enabled' => 1, 'position' => 200, 'notnull' => 0, 'visible' => -2,),
@@ -1254,17 +1254,22 @@ class Asset extends CommonObject
 						// Search for the NEXT fiscal year
 						$next_fy = getNextFiscalYear($this->db, $fiscal_period_end, 'gmt');
 
-						if ($next_fy !== null) {
-							// Exercise found in database
+						if ($next_fy !== null && $next_fy['date_start'] <= $fiscal_period_start) {
+							// Contiguous exercise found in database
 							$fiscal_period_start = $next_fy['date_start'];
 							$fiscal_period_end = $next_fy['date_end'];
 						} else {
-							// If there is no subsequent fiscal year in the database, a one-year fiscal year is automatically generated.
+							// If there is no subsequent contiguous fiscal year in the database, a one-year fiscal year is automatically generated.
 							// based on the structure of the current fiscal year
 							$current_fy_start_parts = dol_getdate($fiscal_period_start);
 
 							// Calculate the end: 1 year minus 1 day from the start
 							$fiscal_period_end = dol_time_plus_duree(dol_time_plus_duree($fiscal_period_start, 1, 'y'), -1, 'd');
+
+							// If a later fiscal year exists before the generated end date, stop right before it to avoid overlap
+							if ($next_fy !== null && $next_fy['date_start'] <= $fiscal_period_end) {
+								$fiscal_period_end = dol_get_last_hour(dol_time_plus_duree($next_fy['date_start'], -1, 'd'), 'gmt');
+							}
 
 							// If the amortization end date is exceeded, there is no need to continue after that.
 							// The loop will end naturally with the while condition.
@@ -1564,7 +1569,9 @@ class Asset extends CommonObject
 			if ($withpicto) {
 				require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 
-				list($class, $module) = explode('@', $this->picto);
+				$tmparray = explode('@', $this->picto);
+				$class = $tmparray[0];
+				$module = $tmparray[1];
 				$upload_dir = $conf->$module->multidir_output[$conf->entity]."/$class/".dol_sanitizeFileName($this->ref);
 				$filearray = dol_dir_list($upload_dir, "files");
 				$filename = $filearray[0]['name'];

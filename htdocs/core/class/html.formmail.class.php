@@ -572,7 +572,9 @@ class FormMail extends Form
 				$out .= '<form method="POST" name="mailform" id="mailform" enctype="multipart/form-data" action="'.$this->param["returnurl"].'#formmail">'."\n";
 
 				$out .= '<a id="formmail" name="formmail"></a>';
-				$out .= '<input style="display:none" type="submit" id="sendmailhidden" name="sendmail">';
+				// Disabled default button: pressing Enter into a field must not submit the form. Without it, Enter would
+				// click the first submit button of the form (Add file, Apply template...), and an enabled one would send the email.
+				$out .= '<input style="display:none" type="submit" id="sendmailhidden" disabled="disabled">';
 				$out .= '<input type="hidden" name="token" value="'.newToken().'" />';
 				$out .= '<input type="hidden" name="page_y" value="" />';
 				$out .= '<input type="hidden" name="trackid" value="'.$this->trackid.'" />';
@@ -1017,9 +1019,9 @@ class FormMail extends Form
 						}
 						// Can add other files
 						if (!getDolGlobalString('FROM_MAIL_DONT_USE_INPUT_FILE_MULTIPLE')) {
-							$out .= '<input type="file" class="flat" id="addedfile" name="addedfile[]" value="'.$langs->trans("Upload").'" multiple />';
+							$out .= '<input type="file" class="flat maxwidthinputfileonsmartphone" id="addedfile" name="addedfile[]" value="'.$langs->trans("Upload").'" multiple />';
 						} else {
-							$out .= '<input type="file" class="flat" id="addedfile" name="addedfile" value="'.$langs->trans("Upload").'" />';
+							$out .= '<input type="file" class="flat maxwidthinputfileonsmartphone" id="addedfile" name="addedfile" value="'.$langs->trans("Upload").'" />';
 						}
 						$out .= ' ';
 						$out .= '<input type="submit" class="button smallpaddingimp" id="'.$addfileaction.'" name="'.$addfileaction.'" value="'.$langs->trans("MailingAddFile").'" />';
@@ -1905,7 +1907,7 @@ class FormMail extends Form
 			$out .= '<!-- select component for selection of blog posts -->'."\n";
 			// TODO WARNING: multiselectarray is ok only for very small list
 			$out .= self::multiselectarray('blogpost-select', $blogArray, array(), 0, 0, 'minwidth200 select-template');
-			$out .= ' <input type="submit" class="smallpaddingimp button reposition" name="submit" id="post-submit" value="'.dolPrintHTMLForAttribute($langs->trans("Select")).'">';
+			$out .= ' <input type="button" class="smallpaddingimp button reposition" id="post-submit" value="'.dolPrintHTMLForAttribute($langs->trans("Select")).'">';
 			$out .= '</div>';
 		}
 		if (in_array('product', array_keys($layouts)) && (isModEnabled('product') || isModEnabled('service'))) {
@@ -1914,10 +1916,10 @@ class FormMail extends Form
 			$out .= '<div id="product-dropdown-container" class="email-layout-container hidden" style="margin-top: 8px; display:none;">';
 			$out .= '<label for="product-select">'.img_picto('', 'product', 'class="pictofixedwidth"').$langs->trans("Product").' : </label>';
 			$out .= '<!-- select component for selection of product -->'."\n";
-			$out .= $form->select_produits(0, 'product-select', '', 0, 0, -1, 2, '', 0, array(), 0, '1', 0, 'inline-block valignmiddle', 0, '', null, 1);
+			$out .= $form->select_produits(0, 'product-select', '', 0, 0, -1, 2, '', 0, array(), 0, '1', 0, 'minwidth125 inline-block valignmiddle', 0, '', null, 1);
 			// TODO multiselectarray is ok only for very small list but is ok for multiselect. We need a multiselect ok with ajax for long list
 			//$out .= self::multiselectarray('product-select', $productArray, array(), 0, 0, 'minwidth200 select-template');
-			$out .= ' <input type="submit" class="smallpaddingimp button reposition" name="submit" id="product-submit" value="'.dolPrintHTMLForAttribute($langs->trans("Select")).'">';
+			$out .= ' <input type="button" class="smallpaddingimp button reposition" id="product-submit" value="'.dolPrintHTMLForAttribute($langs->trans("Select")).'">';
 			$out .= '</div>';
 		}
 
@@ -1991,6 +1993,13 @@ class FormMail extends Form
 				var contentHtml = $(".template-option.selected").data("content");
 
 				updateSelectedPostsContent(contentHtml, selectedIds);
+			});
+
+			/* Content is already updated when choosing in the list, so button Select just closes the layout selector (no form submit) */
+			$("#post-submit, #product-submit").click(function(event) {
+				console.log("We click on Select of the email layout, we close the layout selector");
+				event.preventDefault();
+				jQuery(".template-selector").hide();
 			});
 
 			function updateSelectedPostsContent(contentHtml, selectedIds) {

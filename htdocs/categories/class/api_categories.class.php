@@ -76,7 +76,7 @@ class Categories extends DolibarrApi
 	 * @since	5.0.0	Initial implementation
 	 * @since	11.0.0	Added include_childs parameter
 	 *
-	 * @param	int		$id ID of category
+	 * @param	int		$id ID of category (use 0 to get a specimen record)
 	 * @param	bool	$include_childs Include child categories list (true or false)
 	 * @return	array   Data without useless information
 	 * @phan-return Categorie
@@ -90,7 +90,11 @@ class Categories extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->category->fetch($id);
+		if ($id == 0) {
+			$result = $this->category->initAsSpecimen();
+		} else {
+			$result = $this->category->fetch($id);
+		}
 		if ($result < 0) {
 			throw new RestException(500, 'Error when fetching category', array_merge(array($this->category->error), $this->category->errors));
 		} elseif ($result == 0) {
@@ -101,7 +105,7 @@ class Categories extends DolibarrApi
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
-		if ($include_childs) {
+		if ($include_childs && $id > 0) {
 			$cats = $this->category->get_filles();
 			if (!is_array($cats)) {
 				throw new RestException(500, 'Error when fetching child categories', array_merge(array($this->category->error), $this->category->errors));
@@ -123,6 +127,7 @@ class Categories extends DolibarrApi
 	 * @since	5.0.0	Initial implementation
 	 * @since	19.0.0	Added properties parameter
 	 * @since	25.0.0	Added pagination_data parameter
+	 * @since	25.0.0	Parameter count
 	 *
 	 * @param string	$sortfield	Sort field
 	 * @param string	$sortorder	Sort order
@@ -132,13 +137,14 @@ class Categories extends DolibarrApi
 	 * @param string    $sqlfilters Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
 	 * @param string    $properties	Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool		$pagination_data	If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0
+	 * @param int		$count				Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return array                Array of category objects
-	 * @phan-return Categorie[]|array{data:Categorie[],pagination:array{total:int,page:int,page_count:int,limit:int}}
-	 * @phpstan-return Categorie[]|array{data:Categorie[],pagination:array{total:int,page:int,page_count:int,limit:int}}
+	 * @phan-return Categorie[]|array{data:Categorie[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
+	 * @phpstan-return Categorie[]|array{data:Categorie[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
 	 *
 	 * @throws RestException
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $type = '', $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $type = '', $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		$obj_ret = array();
 
@@ -169,6 +175,11 @@ class Categories extends DolibarrApi
 
 		//this query will return total categories with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -251,6 +262,8 @@ class Categories extends DolibarrApi
 	 * @phan-param ?array<string,string> $request_data
 	 * @phpstan-param ?array<string,string> $request_data
 	 * @return int  ID of category
+	 *
+	 * @throws	RestException	409	A category with this label already exists at the same level for this type
 	 */
 	public function post($request_data = null)
 	{
@@ -284,7 +297,10 @@ class Categories extends DolibarrApi
 
 			$this->category->$field = $this->_checkValForAPI($field, $value, $this->category);
 		}
-		if ($this->category->create(DolibarrApiAccess::$user) < 0) {
+		$result = $this->category->create(DolibarrApiAccess::$user);
+		if ($result == -4) {
+			throw new RestException(409, 'A category with this label already exists at the same level for this type');
+		} elseif ($result < 0) {
 			throw new RestException(500, 'Error when creating category', array_merge(array($this->category->error), $this->category->errors));
 		}
 		return $this->category->id;
@@ -292,6 +308,8 @@ class Categories extends DolibarrApi
 
 	/**
 	 * Update category
+	 *
+	 * The type of a category cannot be changed. A 'type' field is accepted only if it matches the current type.
 	 *
 	 * @since	5.0.0	Initial implementation
 	 *
@@ -302,6 +320,8 @@ class Categories extends DolibarrApi
 	 * @return 	Object						Updated object
 	 * @phan-return Categorie
 	 * @phpstan-return Categorie
+	 *
+	 * @throws	RestException	409	A category with this label already exists at the same level for this type
 	 */
 	public function put($id, $request_data = null)
 	{
@@ -309,6 +329,9 @@ class Categories extends DolibarrApi
 			throw new RestException(403);
 		}
 
+		if (empty($id)) {
+			throw new RestException(404, 'category not found');
+		}
 		$result = $this->category->fetch($id);
 		if ($result < 0) {
 			throw new RestException(500, 'Error when fetching category', array_merge(array($this->category->error), $this->category->errors));
@@ -331,7 +354,11 @@ class Categories extends DolibarrApi
 			}
 
 			if ($field == 'type') {
-				$this->category->type = $this->_getTypeId($value);
+				$type_id = $this->_getTypeId($value);
+				if ((string) (int) $type_id !== (string) (int) $this->category->type) {
+					throw new RestException(400, 'The type of a category cannot be changed');
+				}
+				$this->category->type = $type_id;
 				continue;
 			}
 
@@ -345,8 +372,11 @@ class Categories extends DolibarrApi
 			$this->category->$field = $this->_checkValForAPI($field, $value, $this->category);
 		}
 
-		if ($this->category->update(DolibarrApiAccess::$user) > 0) {
+		$result = $this->category->update(DolibarrApiAccess::$user);
+		if ($result > 0) {
 			return $this->get($id);
+		} elseif ($result == -3) {
+			throw new RestException(409, 'A category with this label already exists at the same level for this type');
 		} else {
 			throw new RestException(500, $this->category->errorsToString());
 		}
@@ -367,6 +397,9 @@ class Categories extends DolibarrApi
 	{
 		if (!DolibarrApiAccess::$user->hasRight('categorie', 'supprimer')) {
 			throw new RestException(403);
+		}
+		if (empty($id)) {
+			throw new RestException(404, 'category not found');
 		}
 		$result = $this->category->fetch($id);
 		if ($result < 0) {
@@ -525,6 +558,9 @@ class Categories extends DolibarrApi
 			throw new RestException(403);
 		}
 
+		if (empty($id)) {
+			throw new RestException(404, 'category not found');
+		}
 		$result = $this->category->fetch($id);
 		if ($result < 0) {
 			throw new RestException(500, 'Error when fetching category', array_merge(array($this->category->error), $this->category->errors));
@@ -595,6 +631,8 @@ class Categories extends DolibarrApi
 					throw new RestException(500, 'Error when linking object', array_merge(array($this->category->error), $this->category->errors));
 				}
 			}
+		} elseif ($result == 0) {
+			throw new RestException(404, 'object not found');
 		} else {
 			throw new RestException(500, 'Error when fetching object', array_merge(array($object->error), $object->errors));
 		}
@@ -614,7 +652,7 @@ class Categories extends DolibarrApi
 	 *
 	 * @param int 		$id  		ID of category
 	 * @param string   	$type 		Type of category ('member', 'customer', 'supplier', 'product', 'contact')
-	 * @param string   	$object_ref Reference of object (product, thirdparty, member, ...)
+	 * @param string   	$object_ref Reference of object (product, thirdparty, member, ...). For a contact, its external reference (ref_ext)
 	 *
 	 * @return array
 	 * @phan-return array{success:array{code:int,message:string}}
@@ -633,6 +671,9 @@ class Categories extends DolibarrApi
 			throw new RestException(403);
 		}
 
+		if (empty($id)) {
+			throw new RestException(404, 'category not found');
+		}
 		$result = $this->category->fetch($id);
 		if ($result < 0) {
 			throw new RestException(500, 'Error when fetching category', array_merge(array($this->category->error), $this->category->errors));
@@ -689,7 +730,12 @@ class Categories extends DolibarrApi
 			throw new RestException(400, "this type is not recognized yet.");
 		}
 
-		$result = $object->fetch(0, $object_ref);
+		if ($object instanceof Contact) {
+			// Contacts have no ref, so they are found by their external ref (ref_ext)
+			$result = $object->fetch(0, null, (string) $object_ref);
+		} else {
+			$result = $object->fetch(0, (string) $object_ref);
+		}
 		if ($result > 0) {
 			$this->_checkAccessToLinkedObject($type, $object);
 			$result = $this->category->add_type($object, $type);
@@ -698,6 +744,8 @@ class Categories extends DolibarrApi
 					throw new RestException(500, 'Error when linking object', array_merge(array($this->category->error), $this->category->errors));
 				}
 			}
+		} elseif ($result == 0) {
+			throw new RestException(404, 'object not found');
 		} else {
 			throw new RestException(500, 'Error when fetching object', array_merge(array($object->error), $object->errors));
 		}
@@ -736,6 +784,9 @@ class Categories extends DolibarrApi
 			throw new RestException(403);
 		}
 
+		if (empty($id)) {
+			throw new RestException(404, 'category not found');
+		}
 		$result = $this->category->fetch($id);
 		if ($result < 0) {
 			throw new RestException(500, 'Error when fetching category', array_merge(array($this->category->error), $this->category->errors));
@@ -799,6 +850,8 @@ class Categories extends DolibarrApi
 			if ($result < 0) {
 				throw new RestException(500, 'Error when unlinking object', array_merge(array($this->category->error), $this->category->errors));
 			}
+		} elseif ($result == 0) {
+			throw new RestException(404, 'object not found');
 		} else {
 			throw new RestException(500, 'Error when fetching object', array_merge(array($object->error), $object->errors));
 		}
@@ -818,7 +871,7 @@ class Categories extends DolibarrApi
 	 *
 	 * @param int      $id         	ID of category
 	 * @param string   $type 		Type  of category ('member', 'customer', 'supplier', 'product', 'contact', 'actioncomm')
-	 * @param string   $object_ref 	Reference of the object (product, thirdparty, member, ...)
+	 * @param string   $object_ref 	Reference of the object (product, thirdparty, member, ...). For a contact, its external reference (ref_ext)
 	 *
 	 * @return array
 	 * @phan-return array{success:array{code:int,message:string}}
@@ -837,6 +890,9 @@ class Categories extends DolibarrApi
 			throw new RestException(403);
 		}
 
+		if (empty($id)) {
+			throw new RestException(404, 'category not found');
+		}
 		$result = $this->category->fetch($id);
 		if ($result < 0) {
 			throw new RestException(500, 'Error when fetching category', array_merge(array($this->category->error), $this->category->errors));
@@ -893,13 +949,20 @@ class Categories extends DolibarrApi
 			throw new RestException(400, "this type is not recognized yet.");
 		}
 
-		$result = $object->fetch(0, (string) $object_ref);
+		if ($object instanceof Contact) {
+			// Contacts have no ref, so they are found by their external ref (ref_ext)
+			$result = $object->fetch(0, null, (string) $object_ref);
+		} else {
+			$result = $object->fetch(0, (string) $object_ref);
+		}
 		if ($result > 0) {
 			$this->_checkAccessToLinkedObject($type, $object);
 			$result = $this->category->del_type($object, $type);
 			if ($result < 0) {
 				throw new RestException(500, 'Error when unlinking object', array_merge(array($this->category->error), $this->category->errors));
 			}
+		} elseif ($result == 0) {
+			throw new RestException(404, 'object not found');
 		} else {
 			throw new RestException(500, 'Error when fetching object', array_merge(array($object->error), $object->errors));
 		}
@@ -1065,6 +1128,9 @@ class Categories extends DolibarrApi
 			throw new RestException(400, 'The "type" parameter is required.');
 		}
 
+		if (empty($id)) {
+			throw new RestException(404, 'category not found');
+		}
 		$result = $this->category->fetch($id);
 		if ($result < 0) {
 			throw new RestException(500, 'Error when fetching category', array_merge(array($this->category->error), $this->category->errors));

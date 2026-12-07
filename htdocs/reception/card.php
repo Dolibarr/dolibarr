@@ -15,7 +15,7 @@
  * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2024-2026  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2025		Nick Fragoulis
- * Copyright (C) 2026		Jose MARTINEZ			<jose.martinez@pichinov.com>
+ * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -77,9 +77,6 @@ if (isModEnabled('project')) {
 
 $langs->loadLangs(array("receptions", "companies", "bills", 'orders', 'stocks', 'other', 'propal', 'sendings', 'productbatch'));
 
-if (isModEnabled('incoterm')) {
-	$langs->load('incoterm');
-}
 if (isModEnabled('productbatch')) {
 	$langs->load('productbatch');
 }
@@ -356,10 +353,10 @@ if (empty($reshook)) {
 			$object->origin_type = $origin;
 			$object->origin_id = $origin_id;
 			$object->fk_project = GETPOSTINT('projectid');
-			$object->weight = GETPOSTINT('weight') == '' ? null : GETPOSTINT('weight');
-			$object->trueHeight = GETPOSTINT('trueHeight') == '' ? null : GETPOSTINT('trueHeight');
-			$object->trueWidth = GETPOSTINT('trueWidth') == '' ? null : GETPOSTINT('trueWidth');
-			$object->trueDepth = GETPOSTINT('trueDepth') == '' ? null : GETPOSTINT('trueDepth');
+			$object->weight = GETPOST('weight') == '' ? null : GETPOSTFLOAT('weight');
+			$object->trueHeight = GETPOST('trueHeight') == '' ? null : GETPOSTFLOAT('trueHeight');
+			$object->trueWidth = GETPOST('trueWidth') == '' ? null : GETPOSTFLOAT('trueWidth');
+			$object->trueDepth = GETPOST('trueDepth') == '' ? null : GETPOSTFLOAT('trueDepth');
 			$object->size_units = GETPOSTINT('size_units');
 			$object->weight_units = GETPOSTINT('weight_units');
 			$object->ref_supplier = GETPOST('ref_supplier', 'alpha');
@@ -397,10 +394,10 @@ if (empty($reshook)) {
 			$object->origin_type = $origin;
 			$object->origin_id = $origin_id;
 			$object->fk_project = GETPOSTINT('projectid');
-			$object->weight = GETPOST('weight') == '' ? null : GETPOSTINT('weight');
-			$object->trueHeight = GETPOST('trueHeight') == '' ? null : GETPOSTINT('trueHeight');
-			$object->trueWidth = GETPOST('trueWidth') == '' ? null : GETPOSTINT('trueWidth');
-			$object->trueDepth = GETPOST('trueDepth') == '' ? null : GETPOSTINT('trueDepth');
+			$object->weight = GETPOST('weight') == '' ? null : GETPOSTFLOAT('weight');
+			$object->trueHeight = GETPOST('trueHeight') == '' ? null : GETPOSTFLOAT('trueHeight');
+			$object->trueWidth = GETPOST('trueWidth') == '' ? null : GETPOSTFLOAT('trueWidth');
+			$object->trueDepth = GETPOST('trueDepth') == '' ? null : GETPOSTFLOAT('trueDepth');
 			$object->size_units = GETPOSTINT('size_units');
 			$object->weight_units = GETPOSTINT('weight_units');
 
@@ -772,7 +769,11 @@ if (empty($reshook)) {
 			setEventMessages($object->error, $object->errors, 'errors');
 			$action = '';
 		}
-	} elseif ($action == 'deleteline' && !empty($line_id) && $permissiontoread) {
+	} elseif (($action == 'deleteline' || ($action == 'updateline' && GETPOST('save'))) && $permissiontoadd && $object->status != Reception::STATUS_DRAFT) {
+		// Lines can be modified or deleted only on a draft reception (stock may have been moved after validation)
+		setEventMessages($langs->trans('StatusOfRefMustBe', $object->ref, $langs->transnoentitiesnoconv('StatusReceptionDraftShort')), null, 'errors');
+		$action = '';
+	} elseif ($action == 'deleteline' && !empty($line_id) && $permissiontoadd) {
 		// delete a line
 		$lines = $object->lines;
 		$line = new CommandeFournisseurDispatch($db);
@@ -1031,7 +1032,7 @@ if (empty($reshook)) {
 		}
 
 		if (!$error && isModEnabled('variants') && $prod_entry_mode != 'free') {
-			if ($combinations = GETPOST('combinations', 'array')) {
+			if ($combinations = array_filter(GETPOST('combinations', 'array'))) {
 				// Check if there is a product with the given combination
 				$prodcomb = new ProductCombination($db);
 
@@ -1159,6 +1160,11 @@ if (empty($reshook)) {
 							$outputlangs->setDefaultLang($newlang);
 						}
 						$object->generateDocument($object->model_pdf, $outputlangs, $hidedetails, $hidedesc, $hideref);
+					}
+					// Empty the add line form, as on supplier orders: otherwise the supplier price id is shown again
+					// as a product id (wrong product in the field) and the batch number stays. The warehouse is kept.
+					foreach (array('prod_entry_mode', 'idprod', 'idprodfournprice', 'search_idprodfournprice', 'qty', 'price_ht', 'cost_price', 'fourn_ref', 'batch', 'dp_desc', 'type', 'units') as $tmpkey) {
+						unset($_POST[$tmpkey]);
 					}
 				} else {
 					header('Location: '.$_SERVER['PHP_SELF'].'?id='.$object->id); // To redisplay the form being edited
@@ -1459,7 +1465,7 @@ if ($action == 'create' && $permissiontoadd) {
 				print $langs->trans("RefOrder").'</td><td colspan="3"><a href="'.DOL_URL_ROOT.'/fourn/commande/card.php?id='.$objectsrc->id.'">'.img_object($langs->trans("ShowOrder"), 'order').' '.$objectsrc->ref;
 			}
 			if ($origin == 'propal' && isModEnabled("propal")) {
-				print $langs->trans("RefProposal").'</td><td colspan="3"><a href="'.DOL_URL_ROOT.'/comm/card.php?id='.$objectsrc->id.'">'.img_object($langs->trans("ShowProposal"), 'propal').' '.$objectsrc->ref;
+				print $langs->trans("RefProposal").'</td><td colspan="3"><a href="'.DOL_URL_ROOT.'/comm/card.php?id='.$objectsrc->id.'">'.img_object($langs->trans("ShowPropal"), 'propal').' '.$objectsrc->ref;
 			}
 			print '</a></td>';
 			print "</tr>\n";
@@ -3016,9 +3022,9 @@ if ($action == 'create' && $permissiontoadd) {
 			if (empty($user->socid)) {
 				if ($object->statut > 0) {
 					if (!getDolGlobalString('MAIN_USE_ADVANCED_PERMS') || $user->hasRight('reception', 'reception_advance', 'send')) {
-						print '<a class="butAction" href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&action=presend&mode=init#formmailbeforetitle">'.$langs->trans('SendByMail').'</a>';
+						print dolGetButtonAction('', $langs->trans('SendByMail'), 'email', $_SERVER["PHP_SELF"].'?id='.$object->id.'&action=presend&mode=init#formmailbeforetitle');
 					} else {
-						print '<a class="butActionRefused" href="#">'.$langs->trans('SendByMail').'</a>';
+						print dolGetButtonAction('', $langs->trans('SendByMail'), 'email', '', '', 0);
 					}
 				}
 			}

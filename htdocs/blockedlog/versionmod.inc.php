@@ -33,13 +33,8 @@ if (!defined('DOLCERT_VERSION')) {
 	define('DOLCERT_VERSION', DOL_VERSION);
 }
 
-// 1 was used for beta version candidate for certification, or for stable version that has been certified.
-// 2 to force LNE features for debug purposes (integrity of files will be broken). It just has one difference with 1: https is not required in this mode helping to work in development environment.
-// 0 was used for old version, for version not certified but compliant with the law by using an attestation of an IT provider that guarantee
-//     the the software is compliant. WARNING: In this case, you must find an IT company that give you the attestation of conformity.
-if (!defined('CERTIF_LNE')) {
-	define('CERTIF_LNE', '0');
-}
+// Note: The constant CERTIF_LNE is no more defined here. It is defined by htdocs/blockedlogcert/versionmod.inc.php.
+// When it is not defined, the LNE features are disabled (same behaviour than CERTIF_LNE = '0').
 
 // Array of dir/files to include in the signature of the scope of the certification files.
 // This array will be used by the script: dev/buikd/generate_filelist_xml.php release=auto

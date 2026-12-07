@@ -56,7 +56,7 @@ if (!empty($this->control->tpl['action_delete'])) {
 
 <tr>
 	<td width="20%"><?php echo $langs->trans("Lastname"); ?></td>
-	<td width="30%"><?php echo $this->control->tpl['name']; ?></td>
+	<td width="30%"><?php echo $this->control->tpl['lastname']; ?></td>
 	<td width="25%"><?php echo $langs->trans("Firstname"); ?></td>
 	<td width="25%"><?php echo $this->control->tpl['firstname']; ?></td>
 </tr>
@@ -150,7 +150,7 @@ if (!empty($this->control->tpl['action_delete'])) {
 if (empty($user->socid)) {
 	print '<div class="tabsAction">';
 	if ($user->hasRight('societe', 'contact', 'creer')) {
-		print '<a class="butAction" href="'.$_SERVER["PHP_SELF"].'?id='.$this->control->tpl['id'].'&action=edit&token='.newToken().'&canvas='.$canvas.'">'.$langs->trans('Modify').'</a>';
+		print dolGetButtonAction($langs->trans('Modify'), '', 'edit', $_SERVER["PHP_SELF"].'?id='.$this->control->tpl['id'].'&action=edit&token='.newToken().'&canvas='.$canvas);
 	}
 
 	if (!$this->control->tpl['user_id'] && $user->hasRight('user', 'user', 'creer')) {

@@ -181,18 +181,28 @@ class AllTests
 		$suite->addTestSuite('ApiEndpointDiscoveryTest');
 		require_once dirname(__FILE__).'/ApiEndpointDiscoveryEquivalenceTest.php';
 		$suite->addTestSuite('ApiEndpointDiscoveryEquivalenceTest');
+		require_once dirname(__FILE__).'/AiLibTest.php';
+		$suite->addTestSuite('AiLibTest');
 		require_once dirname(__FILE__).'/AiMcpApiBridgeTest.php';
 		$suite->addTestSuite('AiMcpApiBridgeTest');
 		require_once dirname(__FILE__).'/AiMcpApiBridgeDocumentsTest.php';
 		$suite->addTestSuite('AiMcpApiBridgeDocumentsTest');
 		require_once dirname(__FILE__).'/AiMcpApiBridgeProjectsTest.php';
 		$suite->addTestSuite('AiMcpApiBridgeProjectsTest');
+		require_once dirname(__FILE__).'/AiMcpApiBridgeSupplierOrderLinesTest.php';
+		$suite->addTestSuite('AiMcpApiBridgeSupplierOrderLinesTest');
+		require_once dirname(__FILE__).'/AiMcpApiBridgeSupplierOrderWorkflowTest.php';
+		$suite->addTestSuite('AiMcpApiBridgeSupplierOrderWorkflowTest');
 		require_once dirname(__FILE__).'/AiMcpApiBridgeSupplierOrderDeleteLineTest.php';
 		$suite->addTestSuite('AiMcpApiBridgeSupplierOrderDeleteLineTest');
+		require_once dirname(__FILE__).'/AiMcpCacheHintsTest.php';
+		$suite->addTestSuite('AiMcpCacheHintsTest');
 		require_once dirname(__FILE__).'/ApiExplorerAccessControlTest.php';
 		$suite->addTestSuite('ApiExplorerAccessControlTest');
 		require_once dirname(__FILE__).'/ApiListStatusFilterTest.php';
 		$suite->addTestSuite('ApiListStatusFilterTest');
+		require_once dirname(__FILE__).'/ApiListCountTest.php';
+		$suite->addTestSuite('ApiListCountTest');
 		require_once dirname(__FILE__).'/ApiSupplierOrderHeaderUpdateTest.php';
 		$suite->addTestSuite('ApiSupplierOrderHeaderUpdateTest');
 		//require_once dirname(__FILE__).'/AiMcpWireTest.php';
@@ -233,6 +243,8 @@ class AllTests
 		$suite->addTestSuite('GetUrlLibTest');
 		require_once dirname(__FILE__).'/JsonLibTest.php';
 		$suite->addTestSuite('JsonLibTest');
+		require_once dirname(__FILE__).'/PasskeyLibTest.php';
+		$suite->addTestSuite('PasskeyLibTest');
 		require_once dirname(__FILE__).'/LoadBoardTest.php';
 		$suite->addTestSuite('LoadBoardTest');
 		require_once dirname(__FILE__).'/ImagesLibTest.php';
@@ -294,6 +306,11 @@ class AllTests
 		$suite->addTestSuite('DAVLibTest');
 		require_once dirname(__FILE__).'/CMailFileTest.php';
 		$suite->addTestSuite('CMailFileTest');
+		require_once dirname(__FILE__).'/DolReceiptPrinterTest.php';
+		$suite->addTestSuite('DolReceiptPrinterTest');
+
+		require_once dirname(__FILE__).'/CUnitsTest.php';
+		$suite->addTestSuite('CUnitsTest');
 
 		require_once dirname(__FILE__).'/CommonObjectTest.php';
 		$suite->addTestSuite('CommonObjectTest');
@@ -457,6 +474,8 @@ class AllTests
 
 		require_once dirname(__FILE__).'/AccountingAccountTest.php';
 		$suite->addTestSuite('AccountingAccountTest');
+		require_once dirname(__FILE__).'/AccountancyCategoryTest.php';
+		$suite->addTestSuite('AccountancyCategoryTest');
 		require_once dirname(__FILE__).'/AssetModelTest.php';
 		$suite->addTestSuite('AssetModelTest');
 
@@ -485,16 +504,32 @@ class AllTests
 			$suite->addTestSuite('RestAPIBankAccountsTest');
 			require_once dirname(__FILE__).'/RestAPISupplierOrderTest.php';
 			$suite->addTestSuite('RestAPISupplierOrderTest');
+			require_once dirname(__FILE__).'/RestAPIInvoiceTest.php';
+			$suite->addTestSuite('RestAPIInvoiceTest');
 			require_once dirname(__FILE__).'/RestAPISupplierInvoiceTest.php';
 			$suite->addTestSuite('RestAPISupplierInvoiceTest');
+			require_once dirname(__FILE__).'/RestAPIInvoicePaymentTest.php';
+			$suite->addTestSuite('RestAPIInvoicePaymentTest');
 			require_once dirname(__FILE__).'/RestAPICategoriesTest.php';
 			$suite->addTestSuite('RestAPICategoriesTest');
+			require_once dirname(__FILE__).'/RestAPIInvoiceUseCreditNoteTest.php';
+			$suite->addTestSuite('RestAPIInvoiceUseCreditNoteTest');
 			require_once dirname(__FILE__).'/RestAPIInterventionTest.php';
 			$suite->addTestSuite('RestAPIInterventionTest');
+			require_once dirname(__FILE__).'/RestAPIInvoiceCreditAvailableTest.php';
+			$suite->addTestSuite('RestAPIInvoiceCreditAvailableTest');
+			require_once dirname(__FILE__).'/RestAPIExpenseReportTest.php';
+			$suite->addTestSuite('RestAPIExpenseReportTest');
+			require_once dirname(__FILE__).'/RestAPIInvoicePutTest.php';
+			$suite->addTestSuite('RestAPIInvoicePutTest');
+			require_once dirname(__FILE__).'/RestAPIHolidayTest.php';
+			$suite->addTestSuite('RestAPIHolidayTest');
 			require_once dirname(__FILE__).'/RestAPIAgendaEventsTest.php';
 			$suite->addTestSuite('RestAPIAgendaEventsTest');
 			require_once dirname(__FILE__).'/RestAPIContractTest.php';
 			$suite->addTestSuite('RestAPIContractTest');
+			require_once dirname(__FILE__).'/RestAPITicketTest.php';
+			$suite->addTestSuite('RestAPITicketTest');
 
 			// Old WS
 			require_once dirname(__FILE__).'/WebservicesProductsTest.php';
@@ -566,6 +601,9 @@ class AllTests
 		} else {
 			print "Check on source code has been disabled by parameter or env var 'PHPUNIT_DISABLE_SOURCE_SCAN'.\n";
 		}
+
+		require_once dirname(__FILE__).'/CheckVatGrTest.php';
+		$suite->addTestSuite('CheckVatGrTest');
 
 		// --- At very end, the LAST ONE.
 

@@ -347,7 +347,8 @@ class PaymentVarious extends CommonObject
 		dol_syslog(get_class($this)."::fetch", LOG_DEBUG);
 		$resql = $this->db->query($sql);
 		if ($resql) {
-			if ($this->db->num_rows($resql)) {
+			$numrows = $this->db->num_rows($resql);
+			if ($numrows) {
 				$obj = $this->db->fetch_object($resql);
 
 				$this->id                   = $obj->rowid;
@@ -374,12 +375,16 @@ class PaymentVarious extends CommonObject
 				$this->fk_type              = $obj->fk_type;
 				$this->rappro               = $obj->rappro;
 				$this->bank_num_releve      = $obj->bank_num_releve;
+
+				// Fetch extrafields
+				$this->fetch_optionals();
 			}
 
-			// Fetch extrafields
-			$this->fetch_optionals();
-
 			$this->db->free($resql);
+
+			if (!$numrows) {
+				return 0;
+			}
 
 			return 1;
 		} else {

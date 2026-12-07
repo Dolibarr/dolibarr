@@ -176,14 +176,14 @@ if (isset($argv[4]) && $argv[4] == '--force') {
 // Create a jobs object
 $object = new Cronjob($db);
 
-$filter = array();
+$filter = '';
 if (!empty($id)) {
 	if (!is_numeric($id)) {
 		echo "Error: Bad value for parameter job id\n";
 		dol_syslog("cron_run_jobs.php Bad value for parameter job id", LOG_WARNING);
 		exit(2);
 	}
-	$filter['t.rowid'] = $id;
+	$filter = '(t.rowid:=:'.((int) $id).')';
 }
 
 
@@ -196,7 +196,9 @@ $db->query($sql);
 
 // Also unlock jobs that have a PID but the process does not exist anymore (SIGKILL, crash, segfault, ...).
 // Without this, such a job remains stuck in processing=1 until CRON_MAX_DELAY_FOR_JOBS kicks in.
-if (function_exists('posix_kill') && function_exists('posix_get_last_error')) {
+// Disable with CRON_DISABLE_AUTO_UNLOCK when jobs can run in another process namespace (containers, web server
+// and cron runner on different hosts): the PID is not visible here, so a running job would be unlocked and run twice.
+if (!getDolGlobalInt('CRON_DISABLE_AUTO_UNLOCK') && function_exists('posix_kill') && function_exists('posix_get_last_error')) {
 	$sql = "SELECT rowid, pid";
 	$sql .= " FROM ".MAIN_DB_PREFIX."cronjob";
 	$sql .= " WHERE processing = 1";
@@ -250,6 +252,9 @@ $nbofjobslaunchedko = 0;
 if (is_array($object->lines) && (count($object->lines) > 0)) {
 	$savconf = dol_clone($conf, 1); // Native mode 2 (default) drops object properties like $conf->db, so restoring $conf from it later would leave those undefined
 
+	// Is module cron activated into the entity of $conf ? Updated each time we switch to another entity.
+	$cronenabledinentity = isModEnabled('cron');
+
 	// Loop over job
 	foreach ($object->lines as $line) {
 		/** @var Cronjob $line */
@@ -273,8 +278,9 @@ if (is_array($object->lines) && (count($object->lines) > 0)) {
 			$mysoc->setMysoc($conf);
 
 			// Check module cron is activated
-			if (!isModEnabled('cron')) {
-				print "Canceled - Module Scheduled jobs (cron) not activated into entity ".$line->entity."\n";
+			$cronenabledinentity = isModEnabled('cron');
+			if (!$cronenabledinentity) {
+				print "\nCanceled - Module Scheduled jobs (cron) not activated into entity ".$line->entity."\n";
 				dol_syslog("cron_run_jobs.php: Canceled - Module Scheduled jobs (cron) not activated into entity ".$line->entity, LOG_INFO);
 				continue;
 			}
@@ -306,6 +312,11 @@ if (is_array($object->lines) && (count($object->lines) > 0)) {
 				$langs->setDefaultLang($langcode);
 				$langs->loadLangs(array('main', 'admin', 'cron', 'dict'));
 			}
+		} elseif (!$cronenabledinentity) {
+			// Same entity as the previous job (or first entity of the loop), and module cron is not activated into it
+			print " - Canceled - Module Scheduled jobs (cron) not activated into entity ".$conf->entity."\n";
+			dol_syslog("cron_run_jobs.php: Canceled - Module Scheduled jobs (cron) not activated into entity ".$conf->entity, LOG_INFO);
+			continue;
 		}
 
 		if (!verifCond($line->test)) {

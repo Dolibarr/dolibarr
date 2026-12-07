@@ -179,7 +179,7 @@ if (empty($reshook)) {
 		$currentchart = getDolGlobalInt('CHARTOFACCOUNTS');
 		if ($currentchart > 0 && $chartofaccounts != $currentchart && $action != 'confirm_change_chart') {
 			foreach (array('facturedet', 'facture_fourn_det', 'expensereport_det') as $tablebound) {
-				$sql = "SELECT COUNT(d.rowid) as nb FROM ".MAIN_DB_PREFIX.$tablebound." as d";
+				$sql = "SELECT COUNT(d.rowid) as nb FROM ".MAIN_DB_PREFIX.$db->sanitize($tablebound)." as d";
 				$sql .= " INNER JOIN ".MAIN_DB_PREFIX."accounting_account as aa ON aa.rowid = d.fk_code_ventilation";
 				$sql .= " INNER JOIN ".MAIN_DB_PREFIX."accounting_system as s ON s.pcg_version = aa.fk_pcg_version";
 				$sql .= " WHERE s.rowid = ".((int) $currentchart)." AND aa.entity = ".((int) $conf->entity);
@@ -436,6 +436,15 @@ if ($resql) {
 	if ($search_pcgtype) {
 		$param .= '&search_pcgtype='.urlencode($search_pcgtype);
 	}
+	if ($search_active != '' && $search_active != '-1') {
+		$param .= '&search_active='.urlencode((string) $search_active);
+	}
+	if ($search_reconcilable != '' && $search_reconcilable != '-1') {
+		$param .= '&search_reconcilable='.urlencode((string) $search_reconcilable);
+	}
+	if ($search_centralized != '' && $search_centralized != '-1') {
+		$param .= '&search_centralized='.urlencode((string) $search_centralized);
+	}
 	if ($search_import_key) {
 		$param .= '&search_import_key='.urlencode($search_import_key);
 	}
@@ -676,7 +685,7 @@ if ($resql) {
 	}
 
 	// Hook fields
-	$parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder);
+	$parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder, 'totalarray' => &$totalarray);
 	$reshook = $hookmanager->executeHooks('printFieldListTitle', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 	print $hookmanager->resPrint;
 
