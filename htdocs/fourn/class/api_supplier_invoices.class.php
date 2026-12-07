@@ -297,6 +297,7 @@ class SupplierInvoices extends DolibarrApi
 	 * @phpstan-param ?array<string,string> $request_data
 	 * @return 	Object|false				Updated object
 	 *
+	 * @throws RestException 400	A protected or locked field was changed
 	 * @throws RestException 403
 	 * @throws RestException 404
 	 */
@@ -322,6 +323,23 @@ class SupplierInvoices extends DolibarrApi
 		// Keep the previous values so triggers on BILL_SUPPLIER_MODIFY can see what changed
 		$this->invoice->oldcopy = dol_clone($this->invoice, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty
 
+		// Fields that are computed, or changed by dedicated routes, with the property of the invoice that holds them.
+		// They can be sent back unchanged (for example from the result of a GET), but not changed.
+		$protectedfields = array(
+			'ref' => 'ref', 'status' => 'status', 'statut' => 'status', 'fk_statut' => 'status', 'paid' => 'paid', 'paye' => 'paid',
+			'total_ht' => 'total_ht', 'total_tva' => 'total_tva', 'total_localtax1' => 'total_localtax1', 'total_localtax2' => 'total_localtax2', 'total_ttc' => 'total_ttc',
+			'multicurrency_total_ht' => 'multicurrency_total_ht', 'multicurrency_total_tva' => 'multicurrency_total_tva', 'multicurrency_total_ttc' => 'multicurrency_total_ttc',
+			'multicurrency_total_localtax1' => 'multicurrency_total_localtax1', 'multicurrency_total_localtax2' => 'multicurrency_total_localtax2',
+		);
+		// Fields that can't be changed once the invoice is validated, as on the supplier invoice card (the date stays editable until the invoice is closed)
+		$fieldslockedifnotdraft = array('socid' => 'socid', 'type' => 'type', 'fk_facture_source' => 'fk_facture_source');
+		if ($this->invoice->status >= FactureFournisseur::STATUS_CLOSED) {
+			$fieldslockedifnotdraft = array_merge($fieldslockedifnotdraft, array('date' => 'date', 'datef' => 'date'));
+		}
+		if ($this->invoice->status != FactureFournisseur::STATUS_DRAFT) {
+			$protectedfields = array_merge($protectedfields, $fieldslockedifnotdraft);
+		}
+
 		foreach ($request_data as $field => $value) {
 			if ($field == 'id') {
 				continue;
@@ -329,6 +347,28 @@ class SupplierInvoices extends DolibarrApi
 			if ($field === 'caller') {
 				// Add a mention of caller so on trigger called after action, we can filter to avoid a loop if we try to sync back again with the caller
 				$this->invoice->context['caller'] = sanitizeVal($request_data['caller'], 'aZ09');
+				continue;
+			}
+			if ($field == 'lines') {
+				// Lines are not saved by update(), they are changed with the routes of lines
+				continue;
+			}
+			if (array_key_exists($field, $protectedfields)) {
+				$property = $protectedfields[$field];
+				$currentvalue = $this->invoice->$property ?? null;
+				if ($property == 'date') {
+					$newdate = is_numeric($value) ? (int) $value : (int) dol_stringtotime((string) $value);
+					$changed = ($newdate != (int) $currentvalue);
+				} elseif (empty($value) && empty($currentvalue)) {
+					$changed = false;	// For example 0 sent for a property that is null
+				} elseif (is_numeric($value) && is_numeric($currentvalue)) {
+					$changed = ((float) price2num($value, 'MT') != (float) price2num($currentvalue, 'MT'));
+				} else {
+					$changed = ((string) $value !== (string) $currentvalue);
+				}
+				if ($changed) {
+					throw new RestException(400, "Field '".$field."' can't be changed with this method".(array_key_exists($field, $fieldslockedifnotdraft) ? ' once the invoice is validated' : ''));
+				}
 				continue;
 			}
 			if ($field == 'socid' && (int) $value != $this->invoice->socid) {
