@@ -1789,7 +1789,7 @@ class SMTPs
 						$content .= 'Content-Type: '.$_data['mimeType'].'; name="'.$_data['imageName'].'"'."\r\n"
 						. 'Content-Transfer-Encoding: base64'."\r\n"
 						. 'Content-Disposition: inline; filename="'.$_data['imageName'].'"'."\r\n"
-						. 'Content-ID: <'.$_data['cid'].'> '."\r\n";
+						. 'Content-ID: <'.$_data['cid'].'>'."\r\n";
 
 						if ($this->getMD5flag()) {
 							$content .= 'Content-MD5: '.$_data['md5']."\r\n";
@@ -1809,7 +1809,7 @@ class SMTPs
 						$content .= 'Content-Transfer-Encoding: '.$this->_getTextTransferEncoding($_content['dataText'] ? $_content['dataText'] : strip_tags($_content['data']))."\r\n";
 						$content .= "\r\n".($_content['dataText'] ? $_content['dataText'] : strip_tags($_content['data']))."\r\n"; // Add plain text message
 						$content .= "--".$this->_getBoundary('alternative')."\r\n";
-						$content .= 'Content-Type: multipart/related; boundary="'.$this->_getBoundary('related').'"'."\r\n";
+						$content .= 'Content-Type: multipart/related; type="'.$_content['mimeType'].'"; boundary="'.$this->_getBoundary('related').'"'."\r\n";
 						$content .= "\r\n";
 						$content .= "--".$this->_getBoundary('related')."\r\n";
 					}

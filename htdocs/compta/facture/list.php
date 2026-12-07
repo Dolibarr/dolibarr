@@ -905,7 +905,8 @@ if ($search_id != '') {
 	$sql .= natural_search('f.rowid', $search_id, 1);
 }
 if ($search_ref) {
-	$sql .= natural_search('f.ref', $search_ref);
+	// When the customer ref column is hidden, the customer ref is shown under the ref, so the search applies to both ($arrayfields already contains the user selection)
+	$sql .= natural_search(empty($arrayfields['f.ref_client']['checked']) ? array('f.ref', 'f.ref_client') : 'f.ref', $search_ref);
 }
 if ($search_refcustomer) {
 	$sql .= natural_search('f.ref_client', $search_refcustomer);
@@ -2648,11 +2649,12 @@ if ($num > 0) {
 						break;
 					// Ref
 					case 'f.ref':
-						print '<td class="nowraponall">';
+						// When the customer ref column is not displayed, we show the customer ref under the ref
+						$showrefcustomerunderref = (empty($arrayfields['f.ref_client']['checked']) && (string) $obj->ref_client !== '');
+						print '<td class="nowraponall'.($showrefcustomerunderref ? ' tdlineheightsmall' : '').'">';
 
-						print '<table class="nobordernopadding"><tr class="nocellnopadd">';
-
-						print '<td class="nobordernopadding nowraponall">';
+						// No overflow hidden on this div, so the dropdown of documents is not cut. Only the customer ref is truncated.
+						print '<div class="inline-block lineheightsmall">';
 						if ($contextpage == 'poslist') {
 							print dolPrintHTML($obj->ref);
 						} else {
@@ -2665,9 +2667,10 @@ if ($num > 0) {
 
 						$urlsource = $_SERVER['PHP_SELF'].'?id='.$obj->id;
 						print $formfile->getDocumentsLink($facturestatic->element, $filename, $filedir);
-						print '</td>';
-						print '</tr>';
-						print '</table>';
+						if ($showrefcustomerunderref) {
+							print '<div class="tdoverflowmax200"><span class="spantitle" title="'.dolPrintHTMLForAttribute($obj->ref_client).'">'.dolPrintHTML($obj->ref_client).'</span></div>';
+						}
+						print '</div>';
 
 						print "</td>\n";
 						if (!$i) {
@@ -2902,7 +2905,7 @@ if ($num > 0) {
 						break;
 					// Bank account
 					case 'ba.label':
-						print '<td>';
+						print '<td class="tdoverflowmax150">';
 						if (!empty($obj->bid)) {
 							$accountstatic->id = $obj->bid;
 							$accountstatic->ref = $obj->bref;
@@ -3027,7 +3030,7 @@ if ($num > 0) {
 						break;
 					case 'sale_representative':
 						// Sales representatives
-						print '<td>';
+						print '<td class="nowraponall">';
 						if ($obj->socid > 0) {
 							$listsalesrepresentatives = $companystatic->getSalesRepresentatives($user);
 							if ($listsalesrepresentatives < 0) {

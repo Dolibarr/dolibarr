@@ -54,9 +54,11 @@ if (!defined('NOREQUIREAJAX')) {
 // Note that only directory logo is free to access without login.
 $needlogin = 1;
 // For direct external download link, we don't need to load/check we are into a login session.
-// The parameter is sanitized later with GETPOST('hashp', 'aZ09'), so we check here that the value is
-// not empty once sanitized: a value cleaned to '' must not allow to continue with an anonymous user.
-if (isset($_GET["hashp"]) && preg_replace('/[^a-zA-Z0-9]/', '', $_GET["hashp"]) !== '' && !defined("NOLOGIN")) {
+// The parameter is sanitized later with GETPOST('hashp', 'aZ09'), so we check here with the same rules
+// that the value will not be cleaned to '': a value with an unexpected char, or the value 'shared',
+// is forced to '' by GETPOST and must not allow to continue with an anonymous user.
+$tmphashp = (isset($_GET["hashp"]) && is_string($_GET["hashp"]) ? trim($_GET["hashp"]) : '');
+if ($tmphashp !== '' && $tmphashp != 'shared' && !preg_match('/[^a-z0-9_\-\.]/i', $tmphashp) && !defined("NOLOGIN")) {
 	$needlogin = 0;
 }
 // Some value of modulepart can be used to get resources that are public so no login are required.
@@ -437,9 +439,18 @@ if ($modulepart == 'facture') {
 
 			// When we reach the second print, we must regenerate the document to have the mention duplicata on PDF)
 			// No need if we are at print 3, 4 or more. The PDF was regenerated when counter was 2,
-			if ($invoice->pos_print_counter == 2) {
+			// The mention DUPLICATA is only added when module blockedlog is enabled, so no need to regenerate otherwise.
+			if ($invoice->pos_print_counter == 2 && (isModEnabled('blockedlog') || isModEnabled('blockedlogcert'))) {
+				// Use the same language as when the document was generated, not the language of the browser
+				$newlang = GETPOST('lang', 'aZ09');
+				if (getDolGlobalInt('MAIN_MULTILANGS') && empty($newlang)) {
+					$invoice->fetch_thirdparty();
+					if (is_object($invoice->thirdparty) && !empty($invoice->thirdparty->default_lang)) {
+						$newlang = $invoice->thirdparty->default_lang;
+					}
+				}
 				$outputlangs = new Translate('', $conf);
-				$outputlangs->setDefaultLang(GETPOST('lang'));
+				$outputlangs->setDefaultLang(empty($newlang) ? $langs->defaultlang : $newlang);
 				$outputlangs->loadLangs(array("admin", "blockedlog"));
 
 				$hidedetails = 0;

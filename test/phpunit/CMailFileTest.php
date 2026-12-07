@@ -50,6 +50,39 @@ $conf->global->MAIN_DISABLE_ALL_MAILS = 1;
 class CMailFileTest extends CommonClassTest
 {
 	/**
+	 * Verify an inline PNG is related to the SMTP HTML part.
+	 *
+	 * @return void
+	 */
+	public function testSmtpInlineImageMime()
+	{
+		global $conf;
+
+		$conf = clone $this->savconf;
+		$conf->global = clone $this->savconf->global;
+		$conf->global->MAIN_MAIL_SENDMODE_STANDARD = 'smtps';
+		$conf->global->MAIN_MAIL_ADD_INLINE_IMAGES_IF_DATA = 1;
+		$tmpdir = $conf->admin->dir_temp.'/'.uniqid(__FUNCTION__, true);
+		try {
+			$contents = file_get_contents(__DIR__.'/img250x20.png');
+			$this->assertIsString($contents);
+			$png = base64_encode($contents);
+			$html = '<img src="data:image/png;base64,'.$png.'" alt="Logo">';
+			$mail = new CMailFile('Inline image test', 'to@example.org', 'from@example.org', $html, array(), array(), array(), '', '', 0, 1, '', '', '', '', 'standard', '', $tmpdir);
+			$this->assertInstanceOf(SMTPs::class, $mail->smtps);
+			$mime = $mail->smtps->getBodyContent();
+			$this->assertSame(1, preg_match('/^Content-ID: <([a-z0-9]+@[a-z0-9.-]+)>\r?$/mi', $mime, $matches));
+			$this->assertStringContainsString('src="cid:'.$matches[1].'"', $mime);
+			$this->assertStringContainsString('Content-Type: multipart/related; type="text/html";', $mime);
+			$this->assertSame(1, substr_count($mime, 'Content-Type: image/png;'));
+			$this->assertStringNotContainsString('Content-Disposition: attachment;', $mime);
+		} finally {
+			dol_delete_dir_recursive($tmpdir);
+			$conf = $this->savconf;
+		}
+	}
+
+	/**
 	 * testCMailFileText
 	 *
 	 * @return void

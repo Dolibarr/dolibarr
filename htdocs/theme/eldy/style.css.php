@@ -5166,7 +5166,7 @@ table.noborder:not(.paymenttable):not(.margintable):not(.tableforcontact) > thea
 table.formdoc > tbody > tr > td:first-child, table.formdoc > tbody > tr > th:first-child,
 table.formdoc > thead > tr > td:first-child, table.formdoc > thead > tr > th:first-child,
 div.noborder:not(.paymenttable):not(.margintable):not(.tableforcontact) {
-	border-left: 1px solid var(--colortopbordertitle1);
+	border-<?php echo $left; ?>: 1px solid var(--colortopbordertitle1);
 }
 table.liste > tbody > tr > td:last-child, table.liste > tbody > tr > th:last-child,
 table.liste > thead > tr > td:last-child, table.liste > thead > tr > th:last-child,
@@ -5176,7 +5176,7 @@ table.noborder:not(.paymenttable):not(.margintable):not(.tableforcontact) > thea
 table.formdoc > tbody > tr > td:last-child, table.formdoc > tbody > tr > th:last-child,
 table.formdoc > thead > tr > td:last-child, table.formdoc > thead > tr > th:last-child,
 div.noborder:not(.paymenttable):not(.margintable):not(.tableforcontact) {
-	border-right: 1px solid var(--colortopbordertitle1);
+	border-<?php echo $right; ?>: 1px solid var(--colortopbordertitle1);
 }
 <?php } ?>
 table.liste, table.noborder, table.formdoc, div.noborder {
@@ -5267,7 +5267,7 @@ table.noborder:not(.listwithfilterbefore, .paymenttable, .margintable, .cal_mont
 table.noborder:not(.listwithfilterbefore, .paymenttable, .margintable, .cal_month) > *:first-child > tr:first-child > th:first-child,
 table.formdoc > *:first-child > tr:first-child > td:first-child,
 table.formdoc > *:first-child > tr:first-child > th:first-child {
-	border-top-left-radius: <?php echo $borderradius; ?>px;
+	border-top-<?php echo $left; ?>-radius: <?php echo $borderradius; ?>px;
 }
 table.noborder:not(.listwithfilterbefore, .paymenttable, .margintable) tr.liste_titre:first-child td:last-child,
 table.noborder:not(.listwithfilterbefore, .paymenttable, .margintable) tr.liste_titre:first-child th:last-child,
@@ -5279,25 +5279,25 @@ table.noborder:not(.listwithfilterbefore, .paymenttable, .margintable, .cal_mont
 table.noborder:not(.listwithfilterbefore, .paymenttable, .margintable, .cal_month) > *:first-child > tr:first-child > th:last-child,
 table.formdoc > *:first-child > tr:first-child > td:last-child,
 table.formdoc > *:first-child > tr:first-child > th:last-child {
-	border-top-right-radius: <?php echo $borderradius; ?>px;
+	border-top-<?php echo $right; ?>-radius: <?php echo $borderradius; ?>px;
 }
 table.noborder:not(.listwithfilterbefore, .paymenttable, .margintable) tr:last-child td:first-child,
 table.noborder:not(.listwithfilterbefore, .paymenttable, .margintable) tr.lastvisible td:first-child,
 table.noborder:not(.listwithfilterbefore, .paymenttable, .margintable) tr:last-child th:first-child {
-	border-bottom-left-radius: <?php echo $borderradius; ?>px;
+	border-bottom-<?php echo $left; ?>-radius: <?php echo $borderradius; ?>px;
 }
 table.noborder:not(.listwithfilterbefore, .paymenttable, .margintable) tr:last-child td:last-child,
 table.noborder:not(.listwithfilterbefore, .paymenttable, .margintable) tr.lastvisible td:last-child,
 table.noborder:not(.listwithfilterbefore, .paymenttable, .margintable) tr:last-child th:last-child {
-	border-bottom-right-radius: <?php echo $borderradius; ?>px;
+	border-bottom-<?php echo $right; ?>-radius: <?php echo $borderradius; ?>px;
 }
 table.noborder thead tr:last-child td:first-child,
 table.noborder thead tr:last-child th:first-child {
-	border-bottom-left-radius: unset !important;
+	border-bottom-<?php echo $left; ?>-radius: unset !important;
 }
 table.noborder thead tr:last-child td:last-child,
 table.noborder thead tr:last-child th:last-child {
-	border-bottom-right-radius: unset !important;
+	border-bottom-<?php echo $right; ?>-radius: unset !important;
 }
 
 table.liste:not(.listwithfilterbefore) {
@@ -5311,11 +5311,11 @@ table.liste {
 }
 table.liste:not(.listwithfilterbefore) tr.liste_titre_filter:first-child td:first-child,
 table.liste:not(.listwithfilterbefore) tr.liste_titre_filter:first-child th:first-child {
-	border-top-left-radius: <?php echo $borderradius; ?>px;
+	border-top-<?php echo $left; ?>-radius: <?php echo $borderradius; ?>px;
 }
 table.liste:not(.listwithfilterbefore) tr.liste_titre_filter:first-child td:last-child,
 table.liste:not(.listwithfilterbefore) tr.liste_titre_filter:first-child th:last-child {
-	border-top-right-radius: <?php echo $borderradius; ?>px;
+	border-top-<?php echo $right; ?>-radius: <?php echo $borderradius; ?>px;
 }
 div.liste_titre_bydiv {
 	border-top-left-radius: <?php echo $borderradius; ?>px;
@@ -5330,20 +5330,20 @@ div.liste_titre_bydiv_nothingafter {
 }
 table.liste tr:last-child td:first-child, table.liste tr.lastvisible td:first-child,
 table.liste > tr:last-child th:first-child, table.liste tfoot tr:last-child th:first-child {
-	border-bottom-left-radius: <?php echo $borderradius; ?>px;
+	border-bottom-<?php echo $left; ?>-radius: <?php echo $borderradius; ?>px;
 }
 table.liste tr:last-child td:last-child, table.liste tr.lastvisible td:last-child,
 table.liste > tr:last-child th:last-child, table.liste tfoot tr:last-child th:last-child {
-	border-bottom-right-radius: <?php echo $borderradius; ?>px;
+	border-bottom-<?php echo $right; ?>-radius: <?php echo $borderradius; ?>px;
 }
 
 table#tablelines tr:last-of-type td:first-child, table#tablelines tr#trlinefordates, table#tablelines tr#trlinefordates td,
 table#tablelinesservice tr:last-of-type td:first-child, table#tablelinesservice tr#trlinefordates, table#tablelinesservice tr#trlinefordates td {
-	border-bottom-left-radius: <?php echo $borderradius; ?>px;
+	border-bottom-<?php echo $left; ?>-radius: <?php echo $borderradius; ?>px;
 }
 table#tablelines tr:last-of-type td:last-child, table#tablelines tr#trlinefordates, table#tablelines tr#trlinefordates td,
 table#tablelinesservice tr:last-of-type td:last-child, table#tablelinesservice tr#trlinefordates, table#tablelinesservice tr#trlinefordates td {
-	border-bottom-right-radius: <?php echo $borderradius; ?>px;
+	border-bottom-<?php echo $right; ?>-radius: <?php echo $borderradius; ?>px;
 }
 
 
@@ -8980,6 +8980,14 @@ span.select2-dropdown--below {
 span.select2-dropdown--above {
 	margin-bottom: -1px;
 	min-width: 200px;
+}
+/* The dropdown of the combo to select the number of records per page has the width of the combo, so its right edge is aligned with the combo */
+.limit.select2-container--open span.select2-dropdown--below,
+.limit.select2-container--open span.select2-dropdown--above {
+	min-width: unset;
+}
+.limit.select2-container--default .select2-results>.select2-results__options {
+	max-height: 420px;
 }
 
 .parentonrightofpage {
