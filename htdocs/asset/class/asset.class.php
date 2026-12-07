@@ -836,7 +836,7 @@ class Asset extends CommonObject
 	 *
 	 * @param	string		$mode							Depreciation mode (economic, accelerated_depreciation, ...)
 	 * @param	string		$ref							Ref line
-	 * @param	int			$depreciation_date				Depreciation date, anchored on GMT
+	 * @param	int			$depreciation_date				Depreciation date
 	 * @param	float		$depreciation_ht				Depreciation amount HT
 	 * @param	float		$cumulative_depreciation_ht		Depreciation cumulative amount HT
 	 * @param	string		$accountancy_code_debit			Accountancy code Debit
@@ -870,10 +870,7 @@ class Asset extends CommonObject
 		$sql .= " " . (int) $this->id;
 		$sql .= ", '" . $this->db->escape($mode) . "'";
 		$sql .= ", '" . $this->db->escape($ref) . "'";
-		// The period bounds are anchored on GMT, but a datetime column must store an instant of
-		// the server timezone (Dolibarr storage convention), so the bound is converted back to the
-		// same calendar day and time anchored on the server timezone before writing it.
-		$sql .= ", '" . $this->db->idate($this->dateFromGmtToServer($depreciation_date)) . "'";
+		$sql .= ", '" . $this->db->idate($depreciation_date) . "'";
 		$sql .= ", " . (float) $depreciation_ht;
 		$sql .= ", " . (float) $cumulative_depreciation_ht;
 		$sql .= ", '" . $this->db->escape($accountancy_code_debit) . "'";
@@ -890,47 +887,35 @@ class Asset extends CommonObject
 	}
 
 	/**
-	 * Return the timestamp of the GMT midnight of the calendar day of a timestamp read from a date
-	 * column with the timezone of the server.
+	 * Return the number of calendar days between two dates, both bounds included.
 	 *
-	 * A date column carries no hour, so the only meaningful information of such a timestamp is its
-	 * calendar day. Re-anchoring it on GMT midnight makes every comparison and every calendar
-	 * decomposition of the depreciation plan independent from the timezone of the server.
+	 * The dates are civil dates of the server calendar. The count is a pure calendar arithmetic:
+	 * each day is decomposed in the server timezone, then anchored on GMT midnights so the
+	 * difference is a whole number of days whatever the UTC offset and the daylight saving time
+	 * changes (a raw timestamp difference, like num_between_day() does, would overcount by one
+	 * day any period crossing a clock change).
 	 *
-	 * @param	int|string	$timestamp	Timestamp to re-anchor
-	 * @return	int|string				GMT midnight of the same day, input returned as is if not a timestamp
+	 * @param	int|string	$datestart	First date, a timestamp in memory (UTC instant of the server civil datetime)
+	 * @param	int|string	$dateend	Second date, a timestamp in memory (UTC instant of the server civil datetime)
+	 * @return	int						Number of calendar days, second bound included, 0 if a bound is not a timestamp
 	 */
-	protected function dateToGmtMidnight($timestamp)
+	protected function numCalendarDaysBetween($datestart, $dateend)
 	{
-		if (!is_numeric($timestamp) || empty($timestamp)) {
-			return $timestamp;
+		if (!is_numeric($datestart) || empty($datestart) || !is_numeric($dateend) || empty($dateend)) {
+			return 0;
 		}
 
-		$parts = dol_getdate((int) $timestamp);
+		$startparts = dol_getdate((int) $datestart);
+		$endparts = dol_getdate((int) $dateend);
 
-		return dol_mktime(0, 0, 0, $parts['mon'], $parts['mday'], $parts['year'], 'gmt');
-	}
+		$startmidnight = dol_mktime(0, 0, 0, $startparts['mon'], $startparts['mday'], $startparts['year'], 'gmt');
+		$endmidnight = dol_mktime(0, 0, 0, $endparts['mon'], $endparts['mday'], $endparts['year'], 'gmt');
 
-	/**
-	 * Return the timestamp of the same calendar day and time anchored on the server timezone
-	 * from a timestamp anchored on GMT.
-	 *
-	 * The depreciation plan is computed on GMT anchored period bounds, but a datetime column
-	 * must store an instant of the server timezone, so addDepreciationLine() converts its date
-	 * back to the server timezone before writing it.
-	 *
-	 * @param	int|string	$timestamp	Timestamp anchored on GMT
-	 * @return	int|string				Same day and time in the server timezone, input returned as is if not a timestamp
-	 */
-	protected function dateFromGmtToServer($timestamp)
-	{
-		if (!is_numeric($timestamp) || empty($timestamp)) {
-			return $timestamp;
+		if ($endmidnight < $startmidnight) {
+			return 0;
 		}
 
-		$parts = dol_getdate((int) $timestamp, false, 'gmt');
-
-		return dol_mktime($parts['hours'], $parts['minutes'], $parts['seconds'], $parts['mon'], $parts['mday'], $parts['year'], 'tzserver');
+		return (int) (($endmidnight - $startmidnight) / 86400) + 1;
 	}
 
 	/**
@@ -1004,19 +989,15 @@ class Asset extends CommonObject
 			require_once DOL_DOCUMENT_ROOT . '/core/lib/date.lib.php';
 			require_once DOL_DOCUMENT_ROOT . '/core/lib/accounting.lib.php';
 
-			// The depreciation plan compares and decomposes dates that do not come from the same
-			// anchoring: the date fields of the asset are read from date columns with the timezone of
-			// the server, the fiscal periods after the first one are read with GMT
-			// (getNextFiscalYear() below), and the end of a fiscal period carries 23:59:59. Mixing them
-			// shifts a calendar day as soon as the UTC offset of the server is not zero, which prorates
-			// a partial period on the wrong number of days and, on a negative offset, makes the loop
-			// skip a whole fiscal period. Everything is therefore brought back to GMT midnight here.
-			$date_start = $this->dateToGmtMidnight($this->date_start);
-			$date_acquisition = $this->dateToGmtMidnight($this->date_acquisition);
-			$reversal_date = is_numeric($this->reversal_date) ? $this->dateToGmtMidnight($this->reversal_date) : $this->reversal_date;
+			// Every date of the plan follows the Dolibarr date convention: in memory a date is the
+			// UTC instant of the civil datetime of the server timezone, and every period bound is
+			// anchored on the server calendar (fiscal years, months). The day counts are computed
+			// with numCalendarDaysBetween(), a pure calendar arithmetic insensitive to the daylight
+			// saving time changes, contrary to num_between_day() which overcounts by one day any
+			// period crossing a clock change.
 
 			// @FIXME getCurrentPeriodOfFiscalYear return the first period found. What if there is several ? And what if not closed ? And what if end date not yet defined.
-			$dates = getCurrentPeriodOfFiscalYear($this->db, $conf, $date_start > $date_acquisition ? $date_start : $date_acquisition, 'gmt');
+			$dates = getCurrentPeriodOfFiscalYear($this->db, $conf, $this->date_start > $this->date_acquisition ? $this->date_start : $this->date_acquisition);
 			$init_fiscal_period_start = $dates['date_start'];
 			$init_fiscal_period_end = $dates['date_end'];
 			/*
@@ -1098,16 +1079,16 @@ class Asset extends CommonObject
 				}
 
 				// Get depreciation period
-				$depreciation_date_start = $date_start > $date_acquisition ? $date_start : $date_acquisition;
-				$depreciation_date_end = dol_time_plus_duree(dol_time_plus_duree((int) $depreciation_date_start, (float) $fields['duration'], $fields['duration_type'] == 1 ? 'm' : ($fields['duration_type'] == 2 ? 'd' : 'y')), -1, 'd');
+				$depreciation_date_start = $this->date_start > $this->date_acquisition ? $this->date_start : $this->date_acquisition;
+				$depreciation_date_end = dol_time_plus_duree(dol_time_plus_duree((int) $depreciation_date_start, (float) $fields['duration'], $fields['duration_type'] == 1 ? 'm' : ($fields['duration_type'] == 2 ? 'd' : 'y'), 0, 'tzserver'), -1, 'd', 0, 'tzserver');
 				$depreciation_amount = $fields['amount_base_depreciation_ht'];
 				if ($fields['duration_type'] == 2) { // Daily
 					$fiscal_period_start = $depreciation_date_start;
 					$fiscal_period_end = $depreciation_date_start;
 				} elseif ($fields['duration_type'] == 1) { // Monthly
-					$date_temp = dol_getdate((int) $depreciation_date_start, false, 'gmt');
-					$fiscal_period_start = dol_get_first_day($date_temp['year'], $date_temp['mon'], true);
-					$fiscal_period_end = dol_get_last_day($date_temp['year'], $date_temp['mon'], true);
+					$date_temp = dol_getdate((int) $depreciation_date_start);
+					$fiscal_period_start = dol_get_first_day($date_temp['year'], $date_temp['mon'], false);
+					$fiscal_period_end = dol_get_last_day($date_temp['year'], $date_temp['mon'], false);
 				} else { // Annually
 					$fiscal_period_start = $init_fiscal_period_start;
 					$fiscal_period_end = $init_fiscal_period_end;
@@ -1115,7 +1096,7 @@ class Asset extends CommonObject
 				$cumulative_depreciation_ht = (float) $last_cumulative_depreciation_ht;
 				$depreciation_period_amount = $depreciation_amount - (float) $this->reversal_amount_ht;
 				$start_date = $depreciation_date_start;
-				$disposal_date = isset($this->disposal_date) && $this->disposal_date !== "" ? $this->dateToGmtMidnight($this->disposal_date) : "";
+				$disposal_date = isset($this->disposal_date) && $this->disposal_date !== "" ? $this->disposal_date : "";
 				$finish_date = $disposal_date !== "" ? $disposal_date : $depreciation_date_end;
 				$accountancy_code_depreciation_debit_key = $accountancy_codes->accountancy_codes_fields[$mode_key]['depreciation_debit'];
 				$accountancy_code_depreciation_debit = $accountancy_codes->accountancy_codes[$mode_key][$accountancy_code_depreciation_debit_key] ?? '';
@@ -1124,9 +1105,9 @@ class Asset extends CommonObject
 
 				// Reversal depreciation line
 				//-----------------------------------------------------
-				if ($last_depreciation_date === "" && ($depreciation_date_start < $fiscal_period_start || is_numeric($reversal_date))) {
-					if (is_numeric($reversal_date)) {
-						if ($reversal_date < $fiscal_period_start) {
+				if ($last_depreciation_date === "" && ($depreciation_date_start < $fiscal_period_start || is_numeric($this->reversal_date))) {
+					if (is_numeric($this->reversal_date)) {
+						if ($this->reversal_date < $fiscal_period_start) {
 							$this->errors[] = $langs->trans('AssetErrorReversalDateNotGreaterThanCurrentBeginFiscalDateForMode', $mode_key);
 							$error++;
 							break;
@@ -1138,7 +1119,7 @@ class Asset extends CommonObject
 							break;
 						}
 
-						$start_date = $reversal_date;
+						$start_date = $this->reversal_date;
 						$result = $this->addDepreciationLine($mode_key, '', $start_date, (float) $this->reversal_amount_ht, (float) $this->reversal_amount_ht, $accountancy_code_depreciation_debit, $accountancy_code_credit);
 						if ($result < 0) {
 							$error++;
@@ -1181,11 +1162,8 @@ class Asset extends CommonObject
 
 						$first_period_found = true;
 
-						// The bounds are anchored on GMT midnight, so the label of the period must be
-						// rendered in GMT too, otherwise it names the previous day or month on a server
-						// whose UTC offset is negative.
-						$period_begin = dol_print_date($fiscal_period_start, $ref_date_format, 'gmt');
-						$period_end = dol_print_date($fiscal_period_end, $ref_date_format, 'gmt');
+						$period_begin = dol_print_date($fiscal_period_start, $ref_date_format);
+						$period_end = dol_print_date($fiscal_period_end, $ref_date_format);
 						$ref = $period_begin . ($period_begin != $period_end ? ' - ' . $period_end : '');
 						if ($fiscal_period_start <= $disposal_date && $disposal_date <= $fiscal_period_end) {
 							$ref .= ' - ' . $langs->transnoentitiesnoconv('AssetDisposal');
@@ -1196,17 +1174,17 @@ class Asset extends CommonObject
 						if ($fields['duration_type'] == 2) { // Daily
 							$depreciation_ht = $period_amount;
 						} elseif ($fields['duration_type'] == 1) { // Monthly
-							$nb_days = min($nb_days_in_month, num_between_day($begin_date, $end_date, 1));
+							$nb_days = min($nb_days_in_month, $this->numCalendarDaysBetween($begin_date, $end_date));
 							if ($nb_days >= 28) {
-								$date_temp = dol_getdate($begin_date, false, 'gmt');
+								$date_temp = dol_getdate($begin_date);
 								if ($date_temp['mon'] == 2) {
 									$nb_days = 30;
 								}
 							}
 							$depreciation_ht = (float) price2num($period_amount * $nb_days / $nb_days_in_month, 'MT');
 						} else { // Annually, taking care for adjustments to shortened or extended periods (e.g., fiscal years of 9 or 15 months)
-							$nb_days_real = num_between_day($begin_date, $end_date, 1);
-							if (($nb_days_real > 366) || (num_between_day($fiscal_period_start, $fiscal_period_end, 1) < $nb_days_in_year)) { // FY Period changed
+							$nb_days_real = $this->numCalendarDaysBetween($begin_date, $end_date);
+							if (($nb_days_real > 366) || ($this->numCalendarDaysBetween($fiscal_period_start, $fiscal_period_end) < $nb_days_in_year)) { // FY Period changed
 								$nb_days = $nb_days_real;
 							} else {
 								$nb_days = min($nb_days_in_year, $nb_days_real);
@@ -1234,11 +1212,11 @@ class Asset extends CommonObject
 					}
 
 					// Next fiscal period (+1 day/month/year)
-					$fiscal_period_start = dol_time_plus_duree($fiscal_period_end, 1, 'd');
+					$fiscal_period_start = dol_time_plus_duree($fiscal_period_end, 1, 'd', 0, 'tzserver');
 
 					if ($fields['duration_type'] == 0) { // Annually - use fiscal year-end
 						// Search for the NEXT fiscal year
-						$next_fy = getNextFiscalYear($this->db, $fiscal_period_end, 'gmt');
+						$next_fy = getNextFiscalYear($this->db, $fiscal_period_end);
 
 						if ($next_fy !== null) {
 							// Exercise found in database
@@ -1250,13 +1228,13 @@ class Asset extends CommonObject
 							$current_fy_start_parts = dol_getdate($fiscal_period_start);
 
 							// Calculate the end: 1 year minus 1 day from the start
-							$fiscal_period_end = dol_time_plus_duree(dol_time_plus_duree($fiscal_period_start, 1, 'y'), -1, 'd');
+							$fiscal_period_end = dol_time_plus_duree(dol_time_plus_duree($fiscal_period_start, 1, 'y', 0, 'tzserver'), -1, 'd', 0, 'tzserver');
 
 							// If the amortization end date is exceeded, there is no need to continue after that.
 							// The loop will end naturally with the while condition.
 						}
 					} elseif ($fields['duration_type'] == 1) { // Monthly
-						$fiscal_period_end = dol_time_plus_duree(dol_time_plus_duree($fiscal_period_start, 1, 'm'), -1, 'd');
+						$fiscal_period_end = dol_time_plus_duree(dol_time_plus_duree($fiscal_period_start, 1, 'm', 0, 'tzserver'), -1, 'd', 0, 'tzserver');
 					} else { // Daily
 						$fiscal_period_end = $fiscal_period_start;
 					}
