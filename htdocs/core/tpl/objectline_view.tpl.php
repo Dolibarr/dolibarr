@@ -577,10 +577,10 @@ if ($object->element == 'commande' && isModEnabled('stock') && isModEnabled('shi
 	}
 	print '</td>';
 }
-// Received / to receive on an open supplier order (not on a closed one: nothing is left to receive):
-// quantities of the validated or closed receptions (and of the dispatches without reception), drafts shown apart.
-// One query per order, cached for the other lines.
-if ($object->element == 'order_supplier' && isModEnabled('stock') && in_array((int) $object->status, array(CommandeFournisseur::STATUS_ORDERSENT, CommandeFournisseur::STATUS_RECEIVED_PARTIALLY))) {
+// Received / to receive on a supplier order being or already received (received completely too, so a quantity
+// received over the ordered one stays visible): quantities of the validated or closed receptions (and of the
+// dispatches without reception), drafts shown apart. One query per order, cached for the other lines.
+if ($object->element == 'order_supplier' && isModEnabled('stock') && in_array((int) $object->status, array(CommandeFournisseur::STATUS_ORDERSENT, CommandeFournisseur::STATUS_RECEIVED_PARTIALLY, CommandeFournisseur::STATUS_RECEIVED_COMPLETELY))) {
 	$coldisplay++;
 	print '<td class="linecolreceived right nowraponall">';
 	if ($line->fk_product > 0 && $line->product_type == 0 && !($line->info_bits & 2) && $line->qty > 0) {
@@ -609,6 +609,9 @@ if ($object->element == 'order_supplier' && isModEnabled('stock') && in_array((i
 		print '<span title="'.dol_escape_htmltag($langs->trans("QtyReceived")).'">'.price2num($qtyreceived, 'MS').'</span>';
 		if ($qtytoreceive > 0) {
 			print '<br><span class="small warning nowraponall">'.$langs->trans("QtyToReceive").' : '.price2num($qtytoreceive, 'MS').'</span>';
+		} elseif ($qtytoreceive < 0) {
+			// More received than ordered (a reception line may go over the order line): shown, nothing is blocked
+			print '<br><span class="small warning nowraponall">'.$langs->trans("QtyReceivedInExcess", price2num(-$qtytoreceive, 'MS')).'</span>';
 		} else {
 			print ' '.img_picto($langs->trans("Received"), 'check', 'class="valignmiddle opacitymedium"');
 		}
