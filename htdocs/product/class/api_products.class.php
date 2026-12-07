@@ -2039,6 +2039,10 @@ class Products extends DolibarrApi
 			throw new RestException(404, 'Product not found');
 		}
 
+		if (!DolibarrApi::_checkAccessToResource('product', $this->product->id)) {
+			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
+		}
+
 		$prodcomb = new ProductCombination($this->db);
 
 		$result = $prodcomb->createProductCombination(DolibarrApiAccess::$user, $this->product, $cleanedFeatures, array(), $price_impact_is_percent, (is_numeric($price_impact) ? (float) $price_impact : false), (is_numeric($weight_impact) ? (float) $weight_impact : false), $reference, $ref_ext);
@@ -2102,6 +2106,10 @@ class Products extends DolibarrApi
 			throw new RestException(404, 'Product not found');
 		}
 
+		if (!DolibarrApi::_checkAccessToResource('product', $this->product->id)) {
+			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
+		}
+
 		$prodcomb = new ProductCombination($this->db);
 		if (!$prodcomb->fetchByProductCombination2ValuePairs($this->product->id, $cleanedFeatures)) {
 			$result = $prodcomb->createProductCombination(DolibarrApiAccess::$user, $this->product, $cleanedFeatures, array(), $price_impact_is_percent, (is_numeric($price_impact) ? (float) $price_impact : false), (is_numeric($weight_impact) ? (float) $weight_impact : false));
@@ -2141,6 +2149,10 @@ class Products extends DolibarrApi
 		$prodcomb = new ProductCombination($this->db);
 		if ($prodcomb->fetch((int) $id) <= 0) {
 			throw new RestException(404, "Variant not found");
+		}
+
+		if (!DolibarrApi::_checkAccessToResource('product', $prodcomb->fk_product_parent)) {
+			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
 		}
 
 		foreach ($request_data as $field => $value) {
@@ -2186,6 +2198,9 @@ class Products extends DolibarrApi
 		$prodcomb = new ProductCombination($this->db);
 		if ($prodcomb->fetch((int) $id) <= 0) {
 			throw new RestException(404, "Variant not found");
+		}
+		if (!DolibarrApi::_checkAccessToResource('product', $prodcomb->fk_product_parent)) {
+			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
 		}
 		$result = $prodcomb->delete(DolibarrApiAccess::$user);
 		if ($result <= 0) {

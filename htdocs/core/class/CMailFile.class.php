@@ -785,16 +785,14 @@ class CMailFile
 			}
 
 			if ($this->atleastoneimage) {
-				foreach ($this->html_images as $img) {
+				// An image is in both ->html_images and ->images_encoded: embed it once per cid, as the other send modes do
+				$embeddedcids = array();
+				foreach (array_merge($this->html_images, $this->images_encoded) as $img) {
 					// $img['fullpath'],$img['image_encoded'],$img['name'],$img['content_type'],$img['cid']
-					$attachment = Swift_Image::fromPath($img['fullpath']);
-					// embed image
-					$imgcid = $this->message->embed($attachment);
-					// replace cid by the one created by swiftmail in html message
-					$msg = str_replace("cid:".$img['cid'], $imgcid, $msg);
-				}
-				foreach ($this->images_encoded as $img) {
-					//$img['fullpath'],$img['image_encoded'],$img['name'],$img['content_type'],$img['cid']
+					if (empty($img['fullpath']) || isset($embeddedcids[$img['cid']])) {
+						continue;
+					}
+					$embeddedcids[$img['cid']] = 1;
 					$attachment = Swift_Image::fromPath($img['fullpath']);
 					// embed image
 					$imgcid = $this->message->embed($attachment);
@@ -815,6 +813,9 @@ class CMailFile
 
 			if (!empty($this->atleastonefile)) {
 				foreach ($filename_list as $i => $val) {
+					if (!empty($cid_list[$i])) {
+						continue;	// A pasted image (src="data:..."), already embedded above for its cid: link, as the smtps mode does
+					}
 					//$this->message->attach(Swift_Attachment::fromPath($filename_list[$i],$mimetype_list[$i]));
 					$attachment = Swift_Attachment::fromPath($filename_list[$i], $mimetype_list[$i]);
 					if (!empty($mimefilename_list[$i])) {
@@ -2256,7 +2257,10 @@ class CMailFile
 		// For example when:
 		// <img alt="" src="/src="data:image....;base64,...." />
 		$matches = array();
-		preg_match_all('/src="data:image\/('.implode('|', $extensions).');base64,([^"]+)"/Ui', $this->html, $matches); // If "xxx.ext" or 'xxx.ext' found
+		// Optional MIME parameters may come before ";base64", for example when a screenshot is pasted into the WYSIWYG editor:
+		// src="data:image/png;filename=Screenshot%202024-10-09.png;base64,...". Without them in the regex, the image stays
+		// inline into the HTML body as one very long line that SMTP relays refuse ("line too long").
+		preg_match_all('/src="data:image\/('.implode('|', $extensions).')(?:;[a-z0-9_.+-]+=[^;",]*)*;base64,([^"]+)"/Ui', $this->html, $matches); // If "xxx.ext" or 'xxx.ext' found
 
 		if (!empty($matches) && !empty($matches[1])) {
 			if (empty($images_dir)) {
@@ -2299,7 +2303,7 @@ class CMailFile
 					// type
 					$this->html_images[$i]["type"] = 'cidfromdata';
 
-					$this->html = str_replace('src="data:image/'.$ext.';base64,'.$filecontent.'"', 'src="cid:'.$this->html_images[$i]["cid"].'"', $this->html);
+					$this->html = str_replace($matches[0][$key], 'src="cid:'.$this->html_images[$i]["cid"].'"', $this->html);
 				}
 				$i++;
 			}

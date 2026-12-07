@@ -186,6 +186,13 @@ $permissiontodelete = $user->hasRight('partnership', 'delete');
 // Security check - Protection if external user
 //if ($user->socid > 0) accessforbidden();
 //if ($user->socid > 0) $socid = $user->socid;
+// External user is limited to his own thirdparty, and has no access to partnerships of members
+if ($user->socid > 0) {
+	if ($managedfor == 'member') {
+		accessforbidden();
+	}
+	$socid = $user->socid;
+}
 //restrictedArea($user, 'partnership', $object->id);
 if (empty($conf->partnership->enabled)) {
 	accessforbidden();
@@ -398,6 +405,11 @@ if ($managedfor == 'member') {
 		$sql .= " AND t.fk_soc > 0";
 	}
 }
+// If internal user has no permission to see all thirdparties, restrict on thirdparties he is sale representative for
+// (not in member mode: a partnership of a member has no thirdparty to restrict on)
+if ($managedfor != 'member' && empty($user->socid) && !$user->hasRight('societe', 'client', 'voir')) {
+	$sql .= " AND EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = t.fk_soc AND sc.fk_user = ".((int) $user->id).")";
+}
 foreach ($search as $key => $val) {
 	if (array_key_exists($key, $object->fields)) {
 		if ($key == 'status' && $search[$key] == -1) {
@@ -446,7 +458,7 @@ if ($managedfor == 'member' || ($managedfor == 'thirdparty' && isModEnabled('mem
 		$sql .= " AND (d.datefin IS NULL)";
 	}
 	if ($search_filter == 'waitingsubscription') {
-		$sql .= " AND (d.datefin IS NULL AND t.subscription = '1')";
+		$sql .= " AND (d.datefin IS NULL AND dty.subscription = '1')";
 	}
 	if ($search_filter == 'uptodate') {
 		$sql .= " AND (d.datefin >= '".$db->idate($now)."' OR dty.subscription = '0')";
@@ -830,7 +842,7 @@ foreach ($all_fields_list as $key => $val) {
 		} elseif ($val['type'] === 'boolean') {
 			print $form->selectyesno('search_' . $key, $search[$key] ?? '', 1, false, 1);
 		} elseif ($key == 'country') {
-			print $form->select_country(in_array($key, $search) ? $search[$key] : 0, 'search_country', '', 0, 'minwidth100imp maxwidth100');
+			print $form->select_country(isset($search[$key]) ? $search[$key] : 0, 'search_country', '', 0, 'minwidth100imp maxwidth100');
 		} elseif ($key == 'fk_soc_member') {
 			print '';
 		} elseif ($key == 'fk_soc_dateend') {	// End of subscription date
@@ -882,7 +894,12 @@ foreach ($all_fields_list as $key => $val) {
 	$cssforfield = preg_replace('/small\s*/', '', $cssforfield);	// the 'small' css must not be used for the title label
 	if (!empty($arrayfields['t.'.$key]['checked'])) {
 		$tmpfield = 't.'.$key;
-		if ($key == 'fk_soc_member') {
+		// Town and country are fields of the joined thirdparty or member, not of the partnership table
+		if ($key == 'town') {
+			$tmpfield = ($managedfor == 'member' ? 'd.town' : 's.town');
+		} elseif ($key == 'country') {
+			$tmpfield = ($managedfor == 'member' ? 'd.country' : 's.fk_pays');
+		} elseif ($key == 'fk_soc_member') {
 			$tmpfield = '';
 		} elseif ($key == 'fk_soc_dateend') {	// End of subscription date
 			$tmpfield = 'd.datefin';

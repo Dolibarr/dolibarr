@@ -10,9 +10,10 @@
  * Copyright (C) 2013       Juanjo Menent	 	        <jmenent@2byte.es>
  * Copyright (C) 2015       Marcos García               <marcosgdf@gmail.com>
  * Copyright (C) 2019       Nicolas ZABOURI             <info@inovea-conseil.com>
- * Copyright (C) 2020       Open-Dsi                    <support@open-dsi.fr>
- * Copyright (C) 2024-2025  Frédéric France             <frederic.france@free.fr>
+ * Copyright (C) 2020-2026  Open-Dsi                    <support@open-dsi.fr>
+ * Copyright (C) 2024-2026  Frédéric France             <frederic.france@free.fr>
  * Copyright (C) 2024-2026	MDW							<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026		Nick Fragoulis
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -101,7 +102,7 @@ class Contact extends CommonObject
 		'ref_ext' => array('type' => 'varchar(255)', 'label' => 'RefExt', 'enabled' => 1, 'visible' => 0, 'position' => 35),
 		'civility' => array('type' => 'varchar(6)', 'label' => 'Civility', 'enabled' => 1, 'visible' => 3, 'position' => 40),
 		'lastname' => array('type' => 'varchar(50)', 'label' => 'Lastname', 'enabled' => 1, 'visible' => 1, 'position' => 45, 'showoncombobox' => 1, 'searchall' => 1),
-		'name_alias' => array('type' => 'varchar(255)', 'label' => 'Name alias', 'enabled' => 1, 'visible' => -1, 'position' => 46, 'searchall' => 1),
+		'name_alias' => array('type' => 'varchar(255)', 'label' => 'Name alias', 'enabled' => 1, 'visible' => 0, 'position' => 46, 'searchall' => 1),
 		'firstname' => array('type' => 'varchar(50)', 'label' => 'Firstname', 'enabled' => 1, 'visible' => 1, 'position' => 50, 'showoncombobox' => 1, 'searchall' => 1),
 		'poste' => array('type' => 'varchar(80)', 'label' => 'PostOrFunction', 'enabled' => 1, 'visible' => -1, 'position' => 52),
 		'address' => array('type' => 'varchar(255)', 'label' => 'Address', 'enabled' => 1, 'visible' => -1, 'position' => 55),
@@ -120,7 +121,7 @@ class Contact extends CommonObject
 		'photo' => array('type' => 'varchar(255)', 'label' => 'Photo', 'enabled' => 1, 'visible' => 3, 'position' => 170),
 		'priv' => array('type' => 'smallint(6)', 'label' => 'ContactVisibility', 'enabled' => 1, 'visible' => 1, 'notnull' => 1, 'position' => 175),
 		'fk_stcommcontact' => array('type' => 'integer', 'label' => 'ProspectStatus', 'enabled' => 1, 'visible' => -1, 'notnull' => 1, 'position' => 220),
-		'fk_prospectcontactlevel' => array('type' => 'varchar(12)', 'label' => 'ProspectLevel', 'enabled' => 1, 'visible' => -1, 'position' => 255),
+		'fk_prospectlevel' => array('type' => 'varchar(12)', 'label' => 'ProspectLevel', 'enabled' => 1, 'visible' => -1, 'position' => 255),
 		//no more used. Replace by a scan of email into mailing_unsubscribe. 'no_email' =>array('type'=>'smallint(6)', 'label'=>'No_Email', 'enabled'=>1, 'visible'=>-1, 'notnull'=>1, 'position'=>180),
 		'note_private' => array('type' => 'html', 'label' => 'NotePrivate', 'enabled' => 1, 'visible' => 0, 'position' => 195, 'searchall' => 1),
 		'note_public' => array('type' => 'html', 'label' => 'NotePublic', 'enabled' => 1, 'visible' => 0, 'position' => 200, 'searchall' => 1),
@@ -403,7 +404,7 @@ class Contact extends CommonObject
 		// If THIRDPARTY_ENABLE_PROSPECTION_ON_ALTERNATIVE_ADRESSES not set, there is no prospect level on contact level, only on thirdparty
 		if (getDolGlobalString('SOCIETE_DISABLE_PROSPECTS') || !getDolGlobalString('THIRDPARTY_ENABLE_PROSPECTION_ON_ALTERNATIVE_ADRESSES')) {	// Default behaviour
 			$this->fields['fk_stcommcontact']['enabled'] = 0;
-			$this->fields['fk_prospectcontactlevel']['enabled'] = 0;
+			$this->fields['fk_prospectlevel']['enabled'] = 0;
 		}
 
 		// Unset fields that are disabled
@@ -496,9 +497,9 @@ class Contact extends CommonObject
 		$this->db->begin();
 
 		// Clean parameters
-		$this->name_alias = trim($this->name_alias);
-		$this->lastname = $this->lastname ? trim($this->lastname) : trim($this->name);
-		$this->firstname = trim($this->firstname);
+		$this->name_alias = trim((string) $this->name_alias);
+		$this->lastname = $this->lastname ? trim((string) $this->lastname) : trim((string) $this->name);
+		$this->firstname = trim((string) $this->firstname);
 		$this->setUpperOrLowerCase();
 		if (empty($this->socid)) {
 			$this->socid = 0;
@@ -624,18 +625,18 @@ class Contact extends CommonObject
 		$this->entity = ((isset($this->entity) && is_numeric($this->entity)) ? $this->entity : $conf->entity);
 
 		// Clean parameters
-		$this->ref_ext = (empty($this->ref_ext) ? '' : trim($this->ref_ext));
-		$this->name_alias = trim($this->name_alias);
-		$this->lastname = trim($this->lastname) ? trim($this->lastname) : trim($this->lastname);
-		$this->firstname = trim($this->firstname);
+		$this->ref_ext = (empty($this->ref_ext) ? '' : trim((string) $this->ref_ext));
+		$this->name_alias = trim((string) $this->name_alias);
+		$this->lastname = $this->lastname ? trim((string) $this->lastname) : trim((string) $this->name);
+		$this->firstname = trim((string) $this->firstname);
 		$this->email = trim($this->email ?? '');
-		$this->phone_pro = trim($this->phone_pro);
-		$this->phone_perso = trim($this->phone_perso);
-		$this->phone_mobile = trim($this->phone_mobile);
-		$this->photo = trim($this->photo);
-		$this->fax = trim($this->fax);
-		$this->zip = (empty($this->zip) ? '' : trim($this->zip));
-		$this->town = (empty($this->town) ? '' : trim($this->town));
+		$this->phone_pro = trim((string) $this->phone_pro);
+		$this->phone_perso = trim((string) $this->phone_perso);
+		$this->phone_mobile = trim((string) $this->phone_mobile);
+		$this->photo = trim((string) $this->photo);
+		$this->fax = trim((string) $this->fax);
+		$this->zip = (empty($this->zip) ? '' : trim((string) $this->zip));
+		$this->town = (empty($this->town) ? '' : trim((string) $this->town));
 		$this->country_id = (empty($this->country_id) || $this->country_id < 0) ? 0 : $this->country_id;
 		if (!empty($this->statut) && empty($this->status)) {
 			$this->status = 1;
@@ -1026,7 +1027,9 @@ class Contact extends CommonObject
 			return -1;
 		}
 
-		$langs->loadLangs(array("dict", "companies"));
+		if (is_object($langs)) {	// $langs is not defined on pages with NOREQUIRETRAN
+			$langs->loadLangs(array("dict", "companies"));
+		}
 
 		$sql = "SELECT c.rowid, c.entity, c.fk_soc, c.ref_ext, c.civility as civility_code, c.name_alias, c.lastname, c.firstname,";
 		$sql .= " c.address, c.statut as status, c.zip, c.town,";
@@ -1083,7 +1086,7 @@ class Contact extends CommonObject
 				$this->ref_ext = $obj->ref_ext;
 
 				$this->civility_code = $obj->civility_code;
-				$this->civility = $obj->civility_code ? ($langs->trans("Civility".$obj->civility_code) != "Civility".$obj->civility_code ? $langs->trans("Civility".$obj->civility_code) : $obj->civility_code) : '';
+				$this->civility = $obj->civility_code ? ((is_object($langs) && $langs->trans("Civility".$obj->civility_code) != "Civility".$obj->civility_code) ? $langs->trans("Civility".$obj->civility_code) : $obj->civility_code) : '';
 
 				$this->name_alias	= $obj->name_alias;
 				$this->lastname		= $obj->lastname;
@@ -1103,7 +1106,7 @@ class Contact extends CommonObject
 
 				$this->country_id	= $obj->country_id;
 				$this->country_code	= $obj->country_id ? $obj->country_code : '';
-				$this->country		= $obj->country_id ? ($langs->trans('Country'.$obj->country_code) != 'Country'.$obj->country_code ? $langs->transnoentities('Country'.$obj->country_code) : $obj->country) : '';
+				$this->country		= $obj->country_id ? ((is_object($langs) && $langs->trans('Country'.$obj->country_code) != 'Country'.$obj->country_code) ? $langs->transnoentities('Country'.$obj->country_code) : $obj->country) : '';
 
 				$this->fk_soc		= $obj->fk_soc;		// Both fk_soc and socid are used
 				$this->socid		= $obj->fk_soc;		// Both fk_soc and socid are used
@@ -1114,16 +1117,16 @@ class Contact extends CommonObject
 
 				$this->fk_prospectlevel = $obj->fk_prospectlevel;
 
-				$transcode = $langs->trans('StatusProspect'.$obj->fk_stcommcontact);
+				$transcode = (is_object($langs) ? $langs->trans('StatusProspect'.$obj->fk_stcommcontact) : 'StatusProspect'.$obj->fk_stcommcontact);
 				$libelle = ($transcode != 'StatusProspect'.$obj->fk_stcommcontact ? $transcode : $obj->stcomm);
 				$this->stcomm_id = $obj->fk_stcommcontact; // id statut commercial
 				$this->statut_commercial = $libelle; // libelle statut commercial
 				$this->stcomm_picto = $obj->stcomm_picto; // Picto statut commercial
 
-				$this->phone_pro = trim($obj->phone);
-				$this->fax = trim($obj->fax);
-				$this->phone_perso = trim($obj->phone_perso);
-				$this->phone_mobile = trim($obj->phone_mobile);
+				$this->phone_pro = trim((string) $obj->phone);
+				$this->fax = trim((string) $obj->fax);
+				$this->phone_perso = trim((string) $obj->phone_perso);
+				$this->phone_mobile = trim((string) $obj->phone_mobile);
 
 				$this->email			= $obj->email;
 				$this->socialnetworks	= ($obj->socialnetworks ? (array) json_decode($obj->socialnetworks, true) : array());
@@ -1197,8 +1200,7 @@ class Contact extends CommonObject
 
 				return $this->id;
 			} else {
-				$langs->load('errors');
-				$this->error = $langs->trans("ErrorRecordNotFound");
+				$this->error = 'ErrorRecordNotFound';		// We return a technical error code. We must not translate it.
 				return 0;
 			}
 		} else {
@@ -1424,6 +1426,26 @@ class Contact extends CommonObject
 			$result = $this->deleteObjectLinked();
 			if ($result < 0) {
 				$error++;
+			}
+		}
+
+		if (!$error) {
+			// Unlink the events of the contact (the events are kept)
+			$sql = "UPDATE ".MAIN_DB_PREFIX."actioncomm SET fk_contact = NULL WHERE fk_contact = ".((int) $this->id);
+			dol_syslog(__METHOD__, LOG_DEBUG);
+			$resql = $this->db->query($sql);
+			if (!$resql) {
+				$error++;
+				$this->error .= $this->db->lasterror();
+			}
+		}
+		if (!$error) {
+			$sql = "DELETE FROM ".MAIN_DB_PREFIX."actioncomm_resources WHERE element_type = 'socpeople' AND fk_element = ".((int) $this->id);
+			dol_syslog(__METHOD__, LOG_DEBUG);
+			$resql = $this->db->query($sql);
+			if (!$resql) {
+				$error++;
+				$this->error .= $this->db->lasterror();
 			}
 		}
 
@@ -1909,6 +1931,8 @@ class Contact extends CommonObject
 
 	/**
 	 * Function used to replace a thirdparty id with another one.
+	 * The roles of llx_societe_contacts that the new thirdparty already has are deleted before the update,
+	 * so the update cannot violate the unique index of the table.
 	 *
 	 * @param 	DoliDB 	$dbs 		Database handler, because function is static we name it $dbs not $db to avoid breaking coding test
 	 * @param 	int 	$origin_id 	Old thirdparty id
@@ -1917,6 +1941,19 @@ class Contact extends CommonObject
 	 */
 	public static function replaceThirdparty(DoliDB $dbs, $origin_id, $dest_id)
 	{
+		// llx_societe_contacts: UNIQUE(entity, fk_soc, fk_c_type_contact, fk_socpeople).
+		// Delete the roles of the old thirdparty that the new thirdparty already has, then move the remaining ones.
+		$sql = 'DELETE FROM '.$dbs->prefix().'societe_contacts WHERE rowid IN (';
+		$sql .= ' SELECT x.rowid FROM (';
+		$sql .= '  SELECT origin.rowid FROM '.$dbs->prefix().'societe_contacts as origin';
+		$sql .= '  INNER JOIN '.$dbs->prefix().'societe_contacts as dest ON dest.entity = origin.entity';
+		$sql .= '   AND dest.fk_c_type_contact = origin.fk_c_type_contact AND dest.fk_socpeople = origin.fk_socpeople';
+		$sql .= '  WHERE origin.fk_soc = '.((int) $origin_id).' AND dest.fk_soc = '.((int) $dest_id);
+		$sql .= ' ) as x)';
+		if (!$dbs->query($sql)) {
+			return false;
+		}
+
 		$tables = array(
 			'socpeople', 'societe_contacts'
 		);

@@ -1467,7 +1467,8 @@ abstract class CommonObject
 		// phpcs:enable
 		$contacts = $objFrom->liste_contact(-1, $source);
 		foreach ($contacts as $contact) {
-			if ($this->add_contact($contact['id'], $contact['fk_c_type_contact'], $contact['source']) < 0) {
+			// Type code, not id: the type id belongs to the source element and is wrong on another element type
+			if ($this->add_contact($contact['id'], $contact['code'], $contact['source']) < 0) {
 				return -1;
 			}
 		}
@@ -3570,6 +3571,15 @@ abstract class CommonObject
 			// The goal of this part is to reorder all lines, with all children lines sharing the same counter that parents.
 			$rows = array();
 
+			// Some line tables have no fk_parent_line field (contratdet, expensereport_det...). The line class tells it
+			// (declared property or entry in $fields), read without instantiating it. No DDL request (forbidden inside a transaction).
+			if ($fk_parent_line && !empty($this->class_element_line) && class_exists($this->class_element_line)) {
+				$classvars = get_class_vars($this->class_element_line);
+				if (!property_exists($this->class_element_line, 'fk_parent_line') && empty($classvars['fields']['fk_parent_line'])) {
+					$fk_parent_line = false;
+				}
+			}
+
 			// We first search all lines that are parent lines (for multilevel details lines)
 			$sql = "SELECT rowid FROM ".$this->db->prefix().$this->db->sanitize($this->table_element_line);
 			$sql .= " WHERE ".$this->db->sanitize($this->fk_element)." = ".((int) $this->id);
@@ -3884,7 +3894,7 @@ abstract class CommonObject
 		if ($absqty < (float) $packaging) {
 			return $sign * (float) $packaging;
 		}
-		if ((float) price2num(fmod($absqty, (float) $packaging), 'MS')) {
+		if ((float) price2num($absqty - round($absqty / (float) $packaging) * (float) $packaging, 'MS') != 0) {	// Not a multiple of the packaging (do not use fmod, it fails with decimal packaging)
 			$coeff = intval($absqty / (float) $packaging) + 1;
 			return $sign * (float) price2num((float) $packaging * $coeff, 'MS');
 		}
@@ -5386,7 +5396,8 @@ abstract class CommonObject
 		if (!empty($this->table_element_line) && ($this->table_element_line != 'expeditiondet')) {
 			$total_discount = 0.00;
 
-			$sql = "SELECT subprice as pu_ht, qty, remise_percent, total_ht";
+			// Lines of supplier invoices store the unit price into pu_ht, other lines into subprice
+			$sql = "SELECT ".($this->table_element_line == 'facture_fourn_det' ? 'pu_ht' : 'subprice')." as pu_ht, qty, remise_percent, total_ht";
 			$sql .= " FROM ".$this->db->prefix().$this->table_element_line;
 			$sql .= " WHERE ".$this->db->sanitize($this->fk_element)." = ".((int) $this->id);
 
@@ -6918,10 +6929,16 @@ abstract class CommonObject
 					/**
 					 * We are in a situation where the current object has no values in its extra fields.
 					 * We want to initialize all the values to null so that the array_option is accessible in other contexts (especially in document generation).
+					 * An empty date gets the same value as when the line exists with an empty date (jdate() of NULL returns ''),
+					 * so insertExtraFields() does not call strtotime(null) (deprecated since PHP 8.1) on the next update.
 					 **/
 					if (is_array($extrafields->attributes[$this->table_element]['label'])) {
 						foreach ($extrafields->attributes[$this->table_element]['label'] as $key => $val) {
-							$this->array_options['options_' . $key] = null;
+							if (in_array($extrafields->attributes[$this->table_element]['type'][$key], array('date', 'datetime'))) {
+								$this->array_options['options_' . $key] = '';
+							} else {
+								$this->array_options['options_' . $key] = null;
+							}
 						}
 					}
 				}
@@ -10205,7 +10222,7 @@ abstract class CommonObject
 						$result = $productFournisseur->find_min_price_product_fournisseur($fk_product);
 					}
 					if ($result > 0) {
-						$buyPrice = $productFournisseur->fourn_unitprice;
+						$buyPrice = $productFournisseur->fourn_unitprice_with_discount;
 					} elseif ($result < 0) {
 						$this->errors[] = $productFournisseur->error;
 						return -2;
@@ -10921,7 +10938,7 @@ abstract class CommonObject
 
 		if (array_key_exists('date_creation', $fieldvalues) && empty($fieldvalues['date_creation'])) {
 			$fieldvalues['date_creation'] = $this->db->idate($now);
-			$this->date_creation = $this->db->idate($now);
+			$this->date_creation = $now;
 		}
 		// For backward compatibility, if a property ->fk_user_creat exists and not filled.
 		if (array_key_exists('fk_user_creat', $fieldvalues) && !($fieldvalues['fk_user_creat'] > 0)) {
@@ -11041,7 +11058,8 @@ abstract class CommonObject
 				if ($resqlupdate === false) {
 					$error++;
 					$this->errors[] = $this->db->lasterror();
-				} else {
+				} elseif ((string) $this->ref === '' || $this->ref === '(PROV)') {
+					// Same condition as the WHERE above: an object created with its final ref keeps it in memory too
 					$this->ref = '(PROV'.$this->id.')';
 				}
 			}

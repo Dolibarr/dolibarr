@@ -149,6 +149,11 @@ class Interventions extends DolibarrApi
 			throw new RestException(403);
 		}
 
+		$contact_type = dol_strtolower(trim($contact_type ?? ''));
+		if ($contact_type !== '' && !in_array($contact_type, array('internal', 'external', 'thirdparty'), true)) {
+			throw new RestException(400, 'Invalid contact_type. Use internal, external or thirdparty.');
+		}
+
 		global $hookmanager;
 
 		$obj_ret = array();
@@ -156,9 +161,11 @@ class Interventions extends DolibarrApi
 		// case of external user, $thirdparty_ids param is ignored and replaced by user's socid
 		$socids = DolibarrApiAccess::$user->socid ?: $thirdparty_ids;
 
-		// If the internal user must only see his customers, force searching by him
+		// If the internal user must only see his customers, force searching by him.
+		// The filter also applies when the caller provides thirdparty_ids, so the requested
+		// thirdparties are intersected with the customers of the sale representative.
 		$search_sale = 0;
-		if (!DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir') && !$socids) {
+		if (!DolibarrApiAccess::$user->socid && !DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir')) {
 			$search_sale = DolibarrApiAccess::$user->id;
 		}
 
@@ -166,7 +173,7 @@ class Interventions extends DolibarrApi
 		$sql .= " FROM ".MAIN_DB_PREFIX."fichinter AS t";
 		$sql .= " INNER JOIN ".MAIN_DB_PREFIX."societe AS s ON (s.rowid = t.fk_soc)";
 		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."fichinter_extrafields AS ef ON (ef.fk_object = t.rowid)"; // Modification VMR Global Solutions to include extrafields as search parameters in the API GET call, so we will be able to filter on extrafields
-		$sql .= ' WHERE t.entity IN ('.getEntity('intervention').')';
+		$sql .= ' WHERE t.entity IN ('.getEntity('fichinter').')';
 		if ($socids) {
 			$sql .= " AND t.fk_soc IN (".$this->db->sanitize($socids).")";
 		}
@@ -320,6 +327,7 @@ class Interventions extends DolibarrApi
 		if (!DolibarrApi::_checkAccessToResource('fichinter', $this->fichinter->id)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
+		$previous_project_id = $this->fichinter->fk_project;
 		foreach ($request_data as $field => $value) {
 			if ($field == 'id') {
 				continue;
@@ -337,6 +345,13 @@ class Interventions extends DolibarrApi
 			}
 
 			$this->fichinter->$field = $this->_checkValForAPI($field, $value, $this->fichinter);
+		}
+
+		// Check access also to the new project when it was changed
+		if ($this->fichinter->fk_project != $previous_project_id && (int) $this->fichinter->fk_project > 0) {
+			if (!DolibarrApi::_checkAccessToResource('project', (int) $this->fichinter->fk_project)) {
+				throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+			}
 		}
 
 		if ($this->fichinter->update(DolibarrApiAccess::$user) > 0) {
