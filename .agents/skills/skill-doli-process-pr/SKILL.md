@@ -78,7 +78,7 @@ and uses `skill-doli-code-review` for the code review.
 
    End the message with the choices below and wait for the user to reply with a letter:
    - **a) Code review**. When the current branch is not `develop` and the PR is mergeable with the
-     CI OK, this choice becomes **a) Code review and check if it is already fixed in develop (must
+     CI OK, this choice becomes **a) Code and comments review and check if it is already fixed in develop (must
      be a backport in this case)**.
    - **m) Merge** → proposed as soon as the PR is mergeable and no check is in error: checks still
      running (QUEUED, IN_PROGRESS, PENDING) do not block the choice, the merge does not wait for
@@ -97,7 +97,11 @@ and uses `skill-doli-code-review` for the code review.
      - the Travis status is `ACTION_REQUIRED` (it can not be restarted from here) and all the
        other checks are OK;
      - no CI ran at all on the head commit (empty `statusCheckRollup` and no run returned by
-       `gh run list --commit HEADREFOID`).
+       `gh run list --commit HEADREFOID`);
+     - a check is in error only on files not modified by the PR (the error comes from the old base
+       branch), or the logs have expired and the PR branch is behind its base branch
+       (`gh api repos/Dolibarr/dolibarr/compare/BRANCH...OWNER:HEADREFOID --jq .behind_by`).
+       Re-running the CI would not help, as it reuses the same merge commit with the old base.
 
      Updating the branch pushes a new commit, so the whole CI, Travis included, runs again.
      Run the action **Update branch**, then display the same PR again with its choices.
@@ -146,7 +150,8 @@ run the action **Update branch** (no confirmation).
     `curl -s https://api.travis-ci.com/v3/job/JOBID/log.txt`.
   - Tell apart: error introduced by the PR (to fix), error already existing on the base branch,
     infrastructure error (timeout, network). Fix only the errors introduced by the PR. For other
-    cases, report them to the user.
+    cases, report them to the user, and for an error coming from the base branch, propose the
+    action **Update branch** instead.
   - Make the smallest fix possible, respecting the rules of `AGENTS.md`. Do not change the
     behaviour intended by the PR.
 - **Other failing checks** (e.g. `Check PR quota per user`, PR description check):

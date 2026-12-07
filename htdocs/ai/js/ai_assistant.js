@@ -3078,7 +3078,17 @@ export function initAiAssistant(container) {
             for (let round = startRound; round < 3; round++) {
                 if (round > startRound) { appendTyping(); state.loadingMsg = chat.lastElementChild; }
                 state.round = round;
-                const intent = (round === startRound && receivedIntent) ? receivedIntent : await fetchIntent(state, chosenModel, pinned);
+                let intent = (round === startRound && receivedIntent) ? receivedIntent : await fetchIntent(state, chosenModel, pinned);
+                if (intent.tool === 'load_tools' && !state.loadedObjects && intent.arguments && Array.isArray(intent.arguments.objects)) {
+                    // Same round again: loading the tools is not a followup round.
+                    state.loadedObjects = intent.arguments.objects;
+                    intent = await fetchIntent(state, chosenModel, pinned);
+                }
+                if (intent.tool === 'load_tools') {
+                    if (state.loadingMsg.parentNode) state.loadingMsg.remove();
+                    handleResponse(t('AIFunctionalityNotAvailable'), false);
+                    break;
+                }
                 if (await handleIntent(intent, state) !== 'continue') break;
             }
         } catch (e) {
@@ -3115,7 +3125,7 @@ export function initAiAssistant(container) {
         pendingSave({
             key: requestKey, query: state.query, sentQuery: sentQuery, round: round,
             followupSnippets: followupSnippets, followupResult: followupResult, sentChoices: sentChoices,
-            pageContext: pageContext, conversationId: conversationId, startedAt: Date.now()
+            pageContext: pageContext, loadedObjects: state.loadedObjects || null, conversationId: conversationId, startedAt: Date.now()
         });
         try {
             const intentRes = await fetch(epUrl('parse_intent.php'), {
@@ -3127,6 +3137,7 @@ export function initAiAssistant(container) {
                     { request_key: requestKey },
                     chosenModel ? { query: sentQuery, model: chosenModel } : { query: sentQuery },
                     Object.keys(sentChoices).length ? { thirdparty_choices: sentChoices } : {},
+                    state.loadedObjects ? { objects: state.loadedObjects } : {},
                     (function () {
                         // followup_result: only to name the object in the confirmation, never sent to the model.
                         // All the search results in one assistant turn, followup is the number of the round.
@@ -3256,7 +3267,8 @@ export function initAiAssistant(container) {
             followupSnippets: Array.isArray(pending.followupSnippets) ? pending.followupSnippets : [],
             followupResult: pending.followupResult || null,
             sentChoices: (pending.sentChoices && typeof pending.sentChoices === 'object') ? pending.sentChoices : {},
-            pageContext: lastSent.pageContext, loadingMsg: waiting
+            pageContext: lastSent.pageContext, loadingMsg: waiting,
+            loadedObjects: Array.isArray(pending.loadedObjects) ? pending.loadedObjects : null
         };
         const round = Math.min(Math.max(parseInt(pending.round, 10) || 0, 0), 2);
         await runRounds(round, state, outcome);

@@ -69,7 +69,7 @@ class Recruitments extends DolibarrApi
 	 *
 	 * Return an array with jobposition information
 	 *
-	 * @param	int			$id		ID of jobposition
+	 * @param	int			$id		ID of jobposition (use 0 to get a specimen record)
 	 * @return  Object				Object with cleaned properties
 	 *
 	 * @url	GET jobposition/{id}
@@ -83,8 +83,12 @@ class Recruitments extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->jobposition->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->jobposition->initAsSpecimen();
+		} else {
+			$result = $this->jobposition->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'JobPosition not found');
 		}
 
@@ -103,7 +107,7 @@ class Recruitments extends DolibarrApi
 	 *
 	 * Return an array with candidature information
 	 *
-	 * @param	int		$id		ID of candidature
+	 * @param	int		$id		ID of candidature (use 0 to get a specimen record)
 	 * @return  Object          Object with cleaned properties
 	 *
 	 * @url	GET candidature/{id}
@@ -117,8 +121,12 @@ class Recruitments extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->candidature->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->candidature->initAsSpecimen();
+		} else {
+			$result = $this->candidature->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'Candidature not found');
 		}
 
@@ -304,7 +312,7 @@ class Recruitments extends DolibarrApi
 		$sql = "SELECT t.rowid";
 		$sql .= " FROM ".MAIN_DB_PREFIX.$tmpobject->table_element." AS t";
 		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX.$tmpobject->table_element."_extrafields AS ef ON (ef.fk_object = t.rowid)"; // Modification VMR Global Solutions to include extrafields as search parameters in the API GET call, so we will be able to filter on extrafields
-		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."recruitment_jobposition AS t2 ON (t2.rowid = t.fk_recruitmentjobposition)"; // The customer of a candidature is the one of its parent jobposition
+		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX.$this->jobposition->table_element." AS t2 ON (t2.rowid = t.fk_recruitmentjobposition)"; // The customer of a candidature is the one of its parent jobposition
 		$sql .= " WHERE 1 = 1";
 		if ($tmpobject->ismultientitymanaged) {
 			$sql .= ' AND t.entity IN ('.getEntity($tmpobject->element).')';
