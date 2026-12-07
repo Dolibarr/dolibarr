@@ -672,8 +672,6 @@ if (empty($reshook)) {
 	$sql = $hookmanager->resPrint;
 }
 
-$sql .= $db->order($sortfield, $sortorder);
-
 // Count total nb of records
 $nbtotalofrecords = '';
 if (!getDolGlobalInt('MAIN_DISABLE_FULL_SCANLIST')) {
@@ -691,6 +689,7 @@ if (!getDolGlobalInt('MAIN_DISABLE_FULL_SCANLIST')) {
 	}
 }
 
+$sql .= $db->order($sortfield, $sortorder);
 $sql .= $db->plimit($limit + 1, $offset);
 //print $sql;
 $resql = $db->query($sqlSelect . $sql);
@@ -853,7 +852,7 @@ if ($resql) {
 	}
 	if (!empty($search_product_category_array)) {
 		foreach ($search_product_category_array as $tmpval) {
-			$param .= '&search_categegory_product_list[]='.urlencode($tmpval);
+			$param .= '&search_category_product_list[]='.urlencode($tmpval);
 		}
 	}
 	if (($search_categ_cus > 0) || ($search_categ_cus == -2)) {
@@ -1778,7 +1777,7 @@ if ($resql) {
 			if (empty($typenArray)) {
 				$typenArray = $formcompany->typent_array(1);
 			}
-			print $typenArray[$obj->typent_code];
+			print $typenArray[$obj->typent_code] ?? '';
 			print '</td>';
 			if (!$i) {
 				$totalarray['nbfield']++;

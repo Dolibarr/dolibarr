@@ -483,6 +483,160 @@ class SecurityTest extends CommonClassTest
 
 
 	/**
+	 * testGetObjectIdsRefusedToUser
+	 *
+	 * The mass actions of the lists get the ids to process from the request. getObjectIdsRefusedToUser() must refuse the
+	 * objects of the third parties that are not assigned to a user who can not see all third parties, and accept them once
+	 * the user is a sales representative of the third party, like the lists and the cards do.
+	 *
+	 * @return void
+	 */
+	public function testGetObjectIdsRefusedToUser()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/bookmarks/class/bookmark.class.php';
+
+		$soc = new Societe($db);
+		$soc->name = 'testGetObjectIdsRefusedToUser '.mt_rand(0, 99999);
+		$soc->client = 1;
+		$soc->code_client = -1;
+		$socid = $soc->create($user);
+		$this->assertGreaterThan(0, $socid, 'Third party must be created');
+
+		$invoice = new Facture($db);
+		$invoice->socid = $socid;
+		$invoice->date = dol_now();
+		$invoice->type = Facture::TYPE_STANDARD;
+		$invoiceid = $invoice->create($user);
+		$this->assertGreaterThan(0, $invoiceid, 'Invoice must be created');
+
+		try {
+			// A user who can see the third parties, but only the ones assigned to him: he is not assigned to this one
+			$restricteduser = new User($db);
+			$restricteduser->id = $user->id;
+			$restricteduser->entity = $user->entity;
+			$restricteduser->socid = 0;
+			$restricteduser->rights = new stdClass();
+			$restricteduser->rights->societe = new stdClass();
+			$restricteduser->rights->societe->lire = 1;
+			$restricteduser->rights->societe->client = new stdClass();
+			$restricteduser->rights->societe->client->voir = 0;
+
+			$this->assertSame(array($invoiceid), getObjectIdsRefusedToUser($restricteduser, new Facture($db), array($invoiceid)), 'The invoice of a third party not assigned to the restricted user must be refused');
+			$this->assertSame(array($socid), getObjectIdsRefusedToUser($restricteduser, new Societe($db), array($socid)), 'The third party not assigned to the restricted user must be refused');
+			$this->assertSame(array(), getObjectIdsRefusedToUser($restricteduser, new Bookmark($db), array(1, 2)), 'A type of object without third party is not checked');
+
+			// The same user with the permission to see all third parties
+			$restricteduser->rights->societe->client->voir = 1;
+			$this->assertSame(array(), getObjectIdsRefusedToUser($restricteduser, new Facture($db), array($invoiceid)), 'A user who sees all third parties can access the invoice');
+			$this->assertSame(array(), getObjectIdsRefusedToUser($restricteduser, new Societe($db), array($socid)), 'A user who sees all third parties can access the third party');
+
+			// The restricted user, once he is a sales representative of the third party
+			$restricteduser->rights->societe->client->voir = 0;
+			$this->assertGreaterThanOrEqual(0, $soc->add_commercial($user, $restricteduser->id), 'User must be added as sales representative');
+			$this->assertSame(array(), getObjectIdsRefusedToUser($restricteduser, new Facture($db), array($invoiceid)), 'The sales representative of the third party can access its invoice');
+			$this->assertSame(array(), getObjectIdsRefusedToUser($restricteduser, new Societe($db), array($socid)), 'The sales representative can access the third party');
+		} finally {
+			$invoice->delete($user);
+			$soc->delete($socid, $user);
+		}
+	}
+
+	/**
+	 * testCheckUserAccessToDocumentObject
+	 *
+	 * Non regression test: checkUserAccessToDocumentObject() must give to restrictedArea() the table of the object when it differs
+	 * from the modulepart (llx_socpeople for contact, llx_fichinter for ficheinter, llx_bom_bom for bom). If not, the check was done
+	 * on a table that does not exist, so the access to the documents was always refused.
+	 *
+	 * @return void
+	 */
+	public function testCheckUserAccessToDocumentObject()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/contact/class/contact.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/fichinter/class/fichinter.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/bom/class/bom.class.php';
+
+		$soc = new Societe($db);
+		$soc->name = 'testCheckUserAccessToDocumentObject '.mt_rand(0, 99999);
+		$soc->client = 1;
+		$soc->code_client = -1;
+		$socid = $soc->create($user);
+		$this->assertGreaterThan(0, $socid, 'Third party must be created');
+
+		$contact = new Contact($db);
+		$contact->initAsSpecimen();
+		$contact->socid = $socid;
+		$contactid = $contact->create($user);
+		$this->assertGreaterThan(0, $contactid, 'Contact must be created');
+
+		$fichinter = new Fichinter($db);
+		$fichinter->initAsSpecimen();
+		$fichinter->socid = $socid;
+		$fichinterid = $fichinter->create($user);
+		$this->assertGreaterThan(0, $fichinterid, 'Intervention must be created');
+		$fichinter->fetch($fichinterid);
+
+		$bom = new BOM($db);
+		$bom->initAsSpecimen();
+		$bom->ref = 'BOMTESTACCESS'.mt_rand(0, 99999);
+		$bomid = $bom->create($user);
+		$this->assertGreaterThan(0, $bomid, 'BOM must be created');
+		$bom->fetch($bomid);
+
+		try {
+			// A user with the permissions of the admin user, but who can see only the third parties assigned to him
+			$restricteduser = new User($db);
+			$restricteduser->fetch($user->id);
+			$restricteduser->loadRights();
+			$restricteduser->admin = 0;
+			$restricteduser->socid = 0;
+			$restricteduser->rights->societe->client->voir = 0;
+
+			// The object of a document is found from its subdirectory (ref, or id for contacts), also for previews
+			$documentobject = fetchObjectOfDocument('apercuficheinter', $fichinter->ref.'/'.$fichinter->ref.'.pdf_preview.png');
+			$this->assertEquals('ficheinter', $documentobject['modulepart'], 'The prefix apercu must be removed from the modulepart');
+			$this->assertEquals($fichinterid, (is_object($documentobject['object']) ? $documentobject['object']->id : 0), 'The intervention of the preview must be found');
+			$documentobject = fetchObjectOfDocument('contact', $contactid.'/./photo.jpg');
+			$this->assertEquals($contactid.'/photo.jpg', $documentobject['original_file'], 'The path must be normalized');
+			$this->assertEquals($contactid, (is_object($documentobject['object']) ? $documentobject['object']->id : 0), 'The contact must be found from its id');
+			$documentobject = fetchObjectOfDocument('ficheinter', 'NOTEXISTINGREF/NOTEXISTINGREF.pdf');
+			$this->assertNull($documentobject['object'], 'No object must be found for an unknown ref');
+
+			$this->assertEquals(0, checkUserAccessToDocumentObject($restricteduser, 'contact', $contactid.'/photo.jpg', 'read'), 'The contact of a third party not assigned to the restricted user must be refused');
+			$this->assertEquals(0, checkUserAccessToDocumentObject($restricteduser, 'fichinter', $fichinter->ref.'/'.$fichinter->ref.'.pdf', 'read'), 'The intervention of a third party not assigned to the restricted user must be refused');
+
+			// The restricted user, once he is a sales representative of the third party
+			$this->assertGreaterThanOrEqual(0, $soc->add_commercial($user, $restricteduser->id), 'User must be added as sales representative');
+			$this->assertEquals(1, checkUserAccessToDocumentObject($restricteduser, 'contact', $contactid.'/photo.jpg', 'read'), 'The sales representative can access the documents of the contact (table llx_socpeople)');
+			$this->assertEquals(1, checkUserAccessToDocumentObject($restricteduser, 'fichinter', $fichinter->ref.'/'.$fichinter->ref.'.pdf', 'read'), 'The sales representative can access the documents of the intervention (table llx_fichinter)');
+
+			// A BOM is not linked to a third party, only its entity is checked
+			$this->assertEquals(1, checkUserAccessToDocumentObject($restricteduser, 'bom', $bom->ref.'/'.$bom->ref.'.pdf', 'read'), 'The documents of a BOM must be allowed (table llx_bom_bom)');
+			$this->assertEquals(1, checkUserAccessToDocumentObject($user, 'bom', $bom->ref.'/'.$bom->ref.'.pdf', 'read'), 'The documents of a BOM must be allowed to the admin user (table llx_bom_bom)');
+		} finally {
+			$bom->delete($user);
+			$fichinter->delete($user);
+			$contact->delete($user);
+			$soc->delete($socid, $user);
+		}
+	}
+
+	/**
 	 * testDolSanitizeUrl
 	 *
 	 * @return void

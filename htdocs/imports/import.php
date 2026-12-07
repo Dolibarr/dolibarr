@@ -155,8 +155,8 @@ $excludefirstline = (GETPOST('excludefirstline', 'alphanohtml', 3) ? GETPOST('ex
 $endatlinenb = (GETPOST('endatlinenb', 'alphanohtml', 3) ? GETPOST('endatlinenb', 'alphanohtml', 3) : '');
 $updatekeys			= (GETPOST('updatekeys', 'array', 3) ? GETPOST('updatekeys', 'array', 3) : array());
 $importtriggermode = GETPOST('importtriggermode', 'alpha', 3);
-$separator			= (GETPOST('separator', 'nohtml') ? GETPOST('separator', 'nohtml', 3) : '');
-$enclosure			= (GETPOST('enclosure', 'nohtml') ? GETPOST('enclosure', 'nohtml') : '"');	// We must use 'nohtml' and not 'alphanohtml' because we must accept "
+$separator			= (GETPOST('separator', 'nohtml') ? GETPOST('separator', 'nohtml', 3) : '');	// We must use 'nohtml' and not 'alphanohtml' because we must accept "
+$enclosure			= (GETPOST('enclosure', 'nohtml') ? GETPOST('enclosure', 'nohtml') : '"');		// We must use 'nohtml' and not 'alphanohtml' because we must accept "
 $charset            = GETPOST('charset', 'aZ09');
 $separator_used     = str_replace('\t', "\t", $separator);
 $relativepath = '';
@@ -170,6 +170,11 @@ if (!in_array($importtriggermode, array('strict_line', 'fast_bulk'), true)) {
 
 $objimport = new Import($db);
 $objimport->load_arrays($user, ($step == 1 ? '' : $datatoimport));
+
+// Check permission on the requested dataset
+if ($step != 1 && $datatoimport && empty($objimport->array_import_perms[0])) {
+	accessforbidden();
+}
 
 if (empty($updatekeys) && !empty($objimport->array_import_preselected_updatekeys[0])) {
 	$updatekeys = $objimport->array_import_preselected_updatekeys[0];

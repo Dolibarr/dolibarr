@@ -159,6 +159,11 @@ class Commande extends CommonOrder
 	public $cond_reglement_doc;
 
 	/**
+	 * @var string Label of the payment terms, used when there is no label for documents
+	 */
+	public $cond_reglement_label;
+
+	/**
 	 * @var string|float 	Deposit percent for payment terms. Populated by $CommonObject->setPaymentTerms().
 	 * @see setPaymentTerms()
 	 */
@@ -1467,6 +1472,9 @@ class Commande extends CommonOrder
 			$line->origin           = $object->element;
 			$line->origin_id        = $object->lines[$i]->id;
 
+			// Keep the extra parameters of the original line (for example the options of subtotal lines)
+			$line->extraparams      = $object->lines[$i]->extraparams;
+
 			// get extrafields from original line
 			$object->lines[$i]->fetch_optionals();
 			foreach ($object->lines[$i]->array_options as $options_key => $value) {
@@ -2107,6 +2115,7 @@ class Commande extends CommonOrder
 				$this->cond_reglement_id	= $obj->fk_cond_reglement;
 				$this->cond_reglement_code	= $obj->cond_reglement_code;
 				$this->cond_reglement		= $obj->cond_reglement_libelle;
+				$this->cond_reglement_label = $obj->cond_reglement_libelle;
 				$this->cond_reglement_doc = $obj->cond_reglement_libelle_doc;
 				$this->deposit_percent = $obj->deposit_percent;
 				$this->fk_account = $obj->fk_account;
@@ -2152,7 +2161,7 @@ class Commande extends CommonOrder
 				}
 				return 1;
 			} else {
-				$this->error = 'Order with id '.$id.' not found sql='.$sql;
+				$this->error = 'Order with id '.$id.' not found';
 				return 0;
 			}
 		} else {

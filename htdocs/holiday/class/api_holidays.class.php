@@ -156,8 +156,27 @@ class Holidays extends DolibarrApi
 
 		// Add sql filters
 		if ($sqlfilters) {
+			// List of properties we can't filter on, whatever are permissions (to avoid guess by search binary attack).
+			// This includes sensitive properties of table llx_user joined by the request
+			$forbiddenfilterfields = array(
+				'pass',
+				'pass_crypted',
+				'pass_temp',
+				'api_key',
+				'openid',
+				'national_registration_number',
+				'salary',
+				'salaryextra',
+				'birth',
+				'address',
+				'personal_mobile',
+				'personal_email',
+				'note_private',
+				'iplastlogin',
+				'ippreviouslogin'
+			);
 			$errormessage = '';
-			$sql .= forgeSQLFromUniversalSearchCriteria($sqlfilters, $errormessage);
+			$sql .= forgeSQLFromUniversalSearchCriteria($sqlfilters, $errormessage, 0, 0, 0, $forbiddenfilterfields);
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
@@ -788,6 +807,12 @@ class Holidays extends DolibarrApi
 		unset($object->totalpaid_multicurrency);
 
 		unset($object->note); // We already use note_public and note_pricate
+
+		foreach (array('date_valid', 'date_approval', 'date_refuse', 'date_cancel') as $field) {
+			if ($object->$field === '') {
+				$object->$field = null;
+			}
+		}
 
 		return $object;
 	}

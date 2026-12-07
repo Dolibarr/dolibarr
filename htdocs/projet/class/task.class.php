@@ -1634,6 +1634,10 @@ class Task extends CommonObjectLine
 			dol_print_error(null, "Method addTimeSpent was called with wrong parameter user");
 			return -1;
 		}
+		if ($this->timespent_date == '') {
+			$this->error = $langs->trans("ErrorFieldRequired", $langs->transnoentities("Date"));
+			return -1;
+		}
 
 		// Clean parameters
 		if (isset($this->timespent_note)) {
@@ -1705,19 +1709,17 @@ class Task extends CommonObjectLine
 			$sql .= " SET duration_effective = (SELECT SUM(element_duration) FROM ".MAIN_DB_PREFIX."element_time as ptt where ptt.elementtype = 'task' AND ptt.fk_element = ".((int) $this->id).")";
 			if (isset($this->progress)) {
 				$sql .= ", progress = ".((float) $this->progress); // Do not overwrite value if not provided
-				if ($this->progress == 100) {
-					$this->status = Task::STATUS_CLOSED;
-				} elseif ($this->progress != 0) {
-					$this->status = Task::STATUS_ONGOING;
-				} else {
-					$this->status = Task::STATUS_VALIDATED;
-				}
-				$sql .= ", fk_statut = ".((int) $this->status);
-			} else {
-				$this->status = Task::STATUS_ONGOING;
-				$sql .= ", fk_statut = ".((int) $this->status);
 			}
+			// Recording time spent means work has started: a draft, validated or ongoing task becomes ongoing,
+			// or closed if progress is 100%. A task already closed, transferred or canceled keeps its status,
+			// so time can still be recorded on it without reopening it.
+			$statusestokeep = array(Task::STATUS_CLOSED, Task::STATUS_TRANSFERRED, Task::STATUS_CANCELED);
+			$newstatus = ((isset($this->progress) && $this->progress == 100) ? Task::STATUS_CLOSED : Task::STATUS_ONGOING);
+			$sql .= ", fk_statut = ".$this->db->ifsql("fk_statut IN (".$this->db->sanitize(implode(',', $statusestokeep)).")", "fk_statut", (string) ((int) $newstatus));
 			$sql .= " WHERE rowid = ".((int) $this->id);
+			if (!in_array((int) $this->status, $statusestokeep)) {
+				$this->status = $newstatus;
+			}
 
 			dol_syslog(get_class($this)."::addTimeSpent", LOG_DEBUG);
 			if (!$this->db->query($sql)) {
@@ -2021,7 +2023,7 @@ class Task extends CommonObjectLine
 		$sql .= " p.rowid as project_id,";
 		$sql .= " p.ref as project_ref,";
 		$sql .= " p.title as project_label,";
-		$sql .= " p.public as public";
+		$sql .= " p.public as project_public";
 		$sql .= " FROM ".MAIN_DB_PREFIX."element_time as ptt, ".MAIN_DB_PREFIX."projet_task as pt, ".MAIN_DB_PREFIX."projet as p";
 		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."societe as s ON p.fk_soc = s.rowid";
 		$sql .= " WHERE ptt.fk_element = pt.rowid AND pt.fk_projet = p.rowid";
@@ -2050,7 +2052,8 @@ class Task extends CommonObjectLine
 				$newobj->fk_project			= $obj->project_id;
 				$newobj->project_ref		= $obj->project_ref;
 				$newobj->project_label = $obj->project_label;
-				$newobj->public				= $obj->project_public;
+				$newobj->project_public		= $obj->project_public;
+				$newobj->public				= $obj->project_public;		// deprecated
 
 				$newobj->fk_task			= $obj->task_id;
 				$newobj->task_ref = $obj->task_ref;
@@ -2255,7 +2258,7 @@ class Task extends CommonObjectLine
 
 		$error = 0;
 
-		if (getDolGlobalInt('PROJECT_TIMESHEET_PREVENT_AFTER_MONTHS')) {
+		if (getDolGlobalInt('PROJECT_TIMESHEET_PREVENT_AFTER_MONTHS') && $this->timespent_date != '') {
 			require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
 			$restrictBefore = dol_time_plus_duree(dol_now(), - getDolGlobalInt('PROJECT_TIMESHEET_PREVENT_AFTER_MONTHS'), 'm');
 
@@ -2700,6 +2703,7 @@ class Task extends CommonObjectLine
 			} else {
 				$response->url = DOL_URL_ROOT.'/projet/tasks/list.php?mode=mine&amp;mainmenu=project';
 			}
+			$response->url_late = DOL_URL_ROOT.'/projet/tasks/list.php?search_option=late&amp;mainmenu=project';
 			$response->img = img_object('', "task");
 
 			// This assignment in condition is not a bug. It allows walking the results.

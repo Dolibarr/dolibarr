@@ -104,7 +104,7 @@ $hookmanager->initHooks(array('cli'));
 $now = dol_now();
 
 @set_time_limit(0);
-print "***** ".$script_file." (".$version.") pid=".dol_getmypid()." - userlogin=".$userlogin." - ".dol_print_date($now, 'dayhourrfc', 'gmt')." - ".gethostname()." *****\n";
+print "***** ".$script_file." (".$version.") pid=".dol_getmypid()." - userlogin=".substr($userlogin, 0, 3)."... - ".$userlogin." - ".dol_print_date($now, 'dayhourrfc', 'gmt')." - ".gethostname()." *****\n";
 
 // Show TZ of the serveur when ran from command line.
 $ini_path = php_ini_loaded_file();
@@ -157,8 +157,8 @@ if (getDolUserString('MAIN_LANG_DEFAULT')) {
 	$langcode = getDolUserString('MAIN_LANG_DEFAULT');
 }
 if ($langs->getDefaultLang() != $langcode) {
+	$langs = new Translate('', $conf);
 	$langs->setDefaultLang($langcode);
-	$langs->tab_translate = array();
 }
 // Language Management
 $langs->loadLangs(array('main', 'admin', 'cron', 'dict'));
@@ -250,6 +250,9 @@ $nbofjobslaunchedko = 0;
 if (is_array($object->lines) && (count($object->lines) > 0)) {
 	$savconf = dol_clone($conf, 1); // Native mode 2 (default) drops object properties like $conf->db, so restoring $conf from it later would leave those undefined
 
+	// Is module cron activated into the entity of $conf ? Updated each time we switch to another entity.
+	$cronenabledinentity = isModEnabled('cron');
+
 	// Loop over job
 	foreach ($object->lines as $line) {
 		/** @var Cronjob $line */
@@ -273,7 +276,8 @@ if (is_array($object->lines) && (count($object->lines) > 0)) {
 			$mysoc->setMysoc($conf);
 
 			// Check module cron is activated
-			if (!isModEnabled('cron')) {
+			$cronenabledinentity = isModEnabled('cron');
+			if (!$cronenabledinentity) {
 				print "Canceled - Module Scheduled jobs (cron) not activated into entity ".$line->entity."\n";
 				dol_syslog("cron_run_jobs.php: Canceled - Module Scheduled jobs (cron) not activated into entity ".$line->entity, LOG_INFO);
 				continue;
@@ -302,13 +306,19 @@ if (is_array($object->lines) && (count($object->lines) > 0)) {
 				$langcode = $user->conf->MAIN_LANG_DEFAULT;
 			}
 			if ($langs->getDefaultLang() != $langcode) {
+				$langs = new Translate('', $conf);
 				$langs->setDefaultLang($langcode);
-				$langs->tab_translate = array();
 				$langs->loadLangs(array('main', 'admin', 'cron', 'dict'));
 			}
+		} elseif (!$cronenabledinentity) {
+			// Same entity as the previous job (or first entity of the loop), and module cron is not activated into it
+			print " - Canceled - Module Scheduled jobs (cron) not activated into entity ".$conf->entity."\n";
+			dol_syslog("cron_run_jobs.php: Canceled - Module Scheduled jobs (cron) not activated into entity ".$conf->entity, LOG_INFO);
+			continue;
 		}
 
 		if (!verifCond($line->test)) {
+			echo " - not qualified (testok=0)\n";
 			continue;
 		}
 

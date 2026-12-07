@@ -79,6 +79,11 @@ class Mos extends DolibarrApi
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		// Check permission on the thirdparty the MO is linked to
+		if ($this->mo->fk_soc > 0 && !DolibarrApi::_checkAccessToResource('societe', $this->mo->fk_soc)) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
 		return $this->_cleanObjectDatas($this->mo);
 	}
 
@@ -145,11 +150,11 @@ class Mos extends DolibarrApi
 
 		$socid = DolibarrApiAccess::$user->socid ?: 0;
 
-		$restrictonsocid = 1; // Mo::$fields has a 'fk_soc' field
+		// Mo::$fields has a 'fk_soc' field, so the list is restricted on the thirdparty
 
 		// If the internal user must only see his customers, force searching by him
 		$search_sale = 0;
-		if ($restrictonsocid && !DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir') && !$socid) {
+		if (!DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir') && !$socid) {
 			$search_sale = DolibarrApiAccess::$user->id;
 		}
 
@@ -160,7 +165,7 @@ class Mos extends DolibarrApi
 		if ($tmpobject->ismultientitymanaged) {
 			$sql .= ' AND t.entity IN ('.getEntity($tmpobject->element).')';
 		}
-		if ($restrictonsocid && $socid) {
+		if ($socid) {
 			$sql .= " AND t.fk_soc = ".((int) $socid);
 		}
 		// Search on sale representative
@@ -239,6 +244,11 @@ class Mos extends DolibarrApi
 			$this->mo->$field = $this->_checkValForAPI($field, $value, $this->mo);
 		}
 
+		// Check permission on the thirdparty the new MO is linked to
+		if ($this->mo->fk_soc > 0 && !DolibarrApi::_checkAccessToResource('societe', $this->mo->fk_soc)) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
 		$this->checkRefNumbering();
 
 		$result = $this->mo->create(DolibarrApiAccess::$user);
@@ -274,6 +284,11 @@ class Mos extends DolibarrApi
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		// Check permission on the thirdparty the MO is linked to
+		if ($this->mo->fk_soc > 0 && !DolibarrApi::_checkAccessToResource('societe', $this->mo->fk_soc)) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
 		foreach ($request_data as $field => $value) {
 			if ($field == 'id') {
 				continue;
@@ -289,6 +304,10 @@ class Mos extends DolibarrApi
 					$this->mo->array_options[$index] = $this->_checkValExtrafieldsForAPI($index, $val, $this->mo);
 				}
 				continue;
+			}
+
+			if ($field == 'fk_soc' && (int) $value > 0 && !DolibarrApi::_checkAccessToResource('societe', (int) $value)) {
+				throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 			}
 
 			$this->mo->$field = $this->_checkValForAPI($field, $value, $this->mo);
@@ -332,6 +351,11 @@ class Mos extends DolibarrApi
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		// Check permission on the thirdparty the MO is linked to
+		if ($this->mo->fk_soc > 0 && !DolibarrApi::_checkAccessToResource('societe', $this->mo->fk_soc)) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
 		$result = $this->mo->validate(DolibarrApiAccess::$user, $notrigger);
 		if ($result == 0) {
 			throw new RestException(304, 'Error nothing done. May be object is already validated');
@@ -363,6 +387,11 @@ class Mos extends DolibarrApi
 		}
 
 		if (!DolibarrApi::_checkAccessToResource('mrp', $this->mo->id, 'mrp_mo')) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
+		// Check permission on the thirdparty the MO is linked to
+		if ($this->mo->fk_soc > 0 && !DolibarrApi::_checkAccessToResource('societe', $this->mo->fk_soc)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
@@ -423,6 +452,15 @@ class Mos extends DolibarrApi
 		$result = $this->mo->fetch($id);
 		if (!$result) {
 			throw new RestException(404, 'MO not found');
+		}
+
+		if (!DolibarrApi::_checkAccessToResource('mrp', $this->mo->id, 'mrp_mo')) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
+		// Check permission on the thirdparty the MO is linked to
+		if ($this->mo->fk_soc > 0 && !DolibarrApi::_checkAccessToResource('societe', $this->mo->fk_soc)) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
 		if ($this->mo->status != Mo::STATUS_VALIDATED && $this->mo->status != Mo::STATUS_INPROGRESS) {
@@ -510,9 +548,9 @@ class Mos extends DolibarrApi
 							// Record the stock movement first: the line below stores its ID, and
 							// llx_mrp_production.fk_stock_movement is a foreign key on llx_stock_mouvement.
 							if ($arrayname == 'arraytoconsume') {
-								$idstockmove = $stockmove->livraison(DolibarrApiAccess::$user, $value["objectid"], $value["fk_warehouse"], $qtytoprocess, 0, $labelmovement, dol_now(), '', '', (string) $tmpproduct->status_batch, $id_product_batch, $codemovement);
+								$idstockmove = $stockmove->livraison(DolibarrApiAccess::$user, $value["objectid"], $value["fk_warehouse"], $qtytoprocess, 0, $labelmovement, dol_now(), '', '', '', $id_product_batch, $codemovement);
 							} else {
-								$idstockmove = $stockmove->reception(DolibarrApiAccess::$user, $value["objectid"], $value["fk_warehouse"], $qtytoprocess, 0, $labelmovement, '', '', (string) $tmpproduct->status_batch, dol_now(), $id_product_batch, $codemovement);
+								$idstockmove = $stockmove->reception(DolibarrApiAccess::$user, $value["objectid"], $value["fk_warehouse"], $qtytoprocess, 0, $labelmovement, '', '', '', dol_now(), $id_product_batch, $codemovement);
 							}
 							if ($idstockmove < 0) {
 								$error++;
@@ -525,7 +563,7 @@ class Mos extends DolibarrApi
 							$moline->fk_product = $value["objectid"];
 							$moline->fk_warehouse = (int) $value["fk_warehouse"];
 							$moline->qty = $qtytoprocess;
-							$moline->batch = (string) $tmpproduct->status_batch;
+							$moline->batch = '';
 							$moline->role = ($arrayname == 'arraytoconsume' ? 'toproduce' : 'toconsume');
 							$moline->fk_mrp_production = 0;
 							$moline->fk_stock_movement = $idstockmove > 0 ? $idstockmove : null;
@@ -545,7 +583,7 @@ class Mos extends DolibarrApi
 							$moline->fk_product = $value["objectid"];
 							$moline->fk_warehouse = $value["fk_warehouse"];
 							$moline->qty = $qtytoprocess;
-							$moline->batch = (string) $tmpproduct->status_batch;
+							$moline->batch = '';
 							if ($arrayname == "arraytoconsume") {
 								$moline->role = 'consumed';
 							} else {
@@ -599,9 +637,9 @@ class Mos extends DolibarrApi
 							$stockmove->origin_type = 'mo';
 							$stockmove->origin_id = $this->mo->id;
 							if ($qtytoprocess >= 0) {
-								$idstockmove = $stockmove->livraison(DolibarrApiAccess::$user, $line->fk_product, (int) $line->fk_warehouse, $qtytoprocess, 0, $labelmovement, dol_now(), '', '', (string) $tmpproduct->status_batch, $id_product_batch, $codemovement);
+								$idstockmove = $stockmove->livraison(DolibarrApiAccess::$user, $line->fk_product, (int) $line->fk_warehouse, $qtytoprocess, 0, $labelmovement, dol_now(), '', '', '', $id_product_batch, $codemovement);
 							} else {
-								$idstockmove = $stockmove->reception(DolibarrApiAccess::$user, $line->fk_product, (int) $line->fk_warehouse, $qtytoprocess, 0, $labelmovement, '', '', (string) $tmpproduct->status_batch, dol_now(), $id_product_batch, $codemovement);
+								$idstockmove = $stockmove->reception(DolibarrApiAccess::$user, $line->fk_product, (int) $line->fk_warehouse, $qtytoprocess * -1, 0, $labelmovement, '', '', '', dol_now(), $id_product_batch, $codemovement);
 							}
 							if ($idstockmove < 0) {
 								$error++;
@@ -616,7 +654,7 @@ class Mos extends DolibarrApi
 							$moline->fk_product = $line->fk_product;
 							$moline->fk_warehouse = $line->fk_warehouse;
 							$moline->qty = $qtytoprocess;
-							$moline->batch = (string) $tmpproduct->status_batch;
+							$moline->batch = '';
 							$moline->role = 'consumed';
 							$moline->fk_mrp_production = $line->id;
 							$moline->fk_stock_movement = $idstockmove;
@@ -682,9 +720,9 @@ class Mos extends DolibarrApi
 									}
 								}
 								$mfgcost = (float) price2num($mfgcost, 'MU');
-								$idstockmove = $stockmove->reception(DolibarrApiAccess::$user, $line->fk_product, (int) $line->fk_warehouse, $qtytoprocess, $mfgcost, $labelmovement, '', '', (string) $tmpproduct->status_batch, dol_now(), $id_product_batch, $codemovement);
+								$idstockmove = $stockmove->reception(DolibarrApiAccess::$user, $line->fk_product, (int) $line->fk_warehouse, $qtytoprocess, $mfgcost, $labelmovement, '', '', '', dol_now(), $id_product_batch, $codemovement);
 							} else {
-								$idstockmove = $stockmove->livraison(DolibarrApiAccess::$user, $line->fk_product, (int) $line->fk_warehouse, $qtytoprocess, 0, $labelmovement, dol_now(), '', '', (string) $tmpproduct->status_batch, $id_product_batch, $codemovement);
+								$idstockmove = $stockmove->livraison(DolibarrApiAccess::$user, $line->fk_product, (int) $line->fk_warehouse, $qtytoprocess * -1, 0, $labelmovement, dol_now(), '', '', '', $id_product_batch, $codemovement);
 							}
 							if ($idstockmove < 0) {
 								$error++;
@@ -699,7 +737,7 @@ class Mos extends DolibarrApi
 							$moline->fk_product = $line->fk_product;
 							$moline->fk_warehouse = $line->fk_warehouse;
 							$moline->qty = $qtytoprocess;
-							$moline->batch = (string) $tmpproduct->status_batch;
+							$moline->batch = '';
 							$moline->role = 'produced';
 							$moline->fk_mrp_production = $line->id;
 							$moline->fk_stock_movement = $idstockmove;
@@ -808,6 +846,15 @@ class Mos extends DolibarrApi
 			throw new RestException(404, 'MO not found');
 		}
 
+		if (!DolibarrApi::_checkAccessToResource('mrp', $this->mo->id, 'mrp_mo')) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
+		// Check permission on the thirdparty the MO is linked to
+		if ($this->mo->fk_soc > 0 && !DolibarrApi::_checkAccessToResource('societe', $this->mo->fk_soc)) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
 		if ($this->mo->status != Mo::STATUS_VALIDATED && $this->mo->status != Mo::STATUS_INPROGRESS) {
 			throw new RestException(405, 'Error bad status of MO');
 		}
@@ -908,15 +955,15 @@ class Mos extends DolibarrApi
 					$stockmove->origin_id = $this->mo->id;
 					if ($arrayname == "arraytoconsume") {
 						if ($qtytoprocess >= 0) {
-							$idstockmove = $stockmove->livraison(DolibarrApiAccess::$user, $molinetoprocess->fk_product, $fk_warehousetoprocess, $qtytoprocess, 0, $labelmovement, dol_now(), '', '', (string) $tmpproduct->status_batch, $id_product_batch, $codemovement);
+							$idstockmove = $stockmove->livraison(DolibarrApiAccess::$user, $molinetoprocess->fk_product, $fk_warehousetoprocess, $qtytoprocess, 0, $labelmovement, dol_now(), '', '', '', $id_product_batch, $codemovement);
 						} else {
-							$idstockmove = $stockmove->reception(DolibarrApiAccess::$user, $molinetoprocess->fk_product, $fk_warehousetoprocess, $qtytoprocess, 0, $labelmovement, '', '', (string) $tmpproduct->status_batch, dol_now(), $id_product_batch, $codemovement);
+							$idstockmove = $stockmove->reception(DolibarrApiAccess::$user, $molinetoprocess->fk_product, $fk_warehousetoprocess, $qtytoprocess * -1, 0, $labelmovement, '', '', '', dol_now(), $id_product_batch, $codemovement);
 						}
 					} else {
 						if ($qtytoprocess >= 0) {
-							$idstockmove = $stockmove->reception(DolibarrApiAccess::$user, $molinetoprocess->fk_product, $fk_warehousetoprocess, $qtytoprocess, $pricetoproduce, $labelmovement, '', '', (string) $tmpproduct->status_batch, dol_now(), $id_product_batch, $codemovement);
+							$idstockmove = $stockmove->reception(DolibarrApiAccess::$user, $molinetoprocess->fk_product, $fk_warehousetoprocess, $qtytoprocess, $pricetoproduce, $labelmovement, '', '', '', dol_now(), $id_product_batch, $codemovement);
 						} else {
-							$idstockmove = $stockmove->livraison(DolibarrApiAccess::$user, $molinetoprocess->fk_product, $fk_warehousetoprocess, $qtytoprocess, 0, $labelmovement, dol_now(), '', '', (string) $tmpproduct->status_batch, $id_product_batch, $codemovement);
+							$idstockmove = $stockmove->livraison(DolibarrApiAccess::$user, $molinetoprocess->fk_product, $fk_warehousetoprocess, $qtytoprocess * -1, 0, $labelmovement, dol_now(), '', '', '', $id_product_batch, $codemovement);
 						}
 					}
 					if ($idstockmove <= 0) {

@@ -721,7 +721,7 @@ class ExtraFields
 	 */
 	public function update($attrname, $label, $type, $length, $elementtype, $unique = 0, $required = 0, $pos = 0, $param = array(), $alwayseditable = 0, $perms = '', $list = '', $help = '', $default = '', $computed = '', $entity = '', $langfile = '', $enabled = '1', $totalizable = 0, $printable = 0, $moreparams = array(), $aiprompt = "", $emptyonclone = 0, $showintooltip = 0, $personal_data = 0)
 	{
-		global $action, $hookmanager;
+		global $action, $conf, $hookmanager;
 
 		$result = 0;
 
@@ -815,26 +815,43 @@ class ExtraFields
 				$result = $this->db->DDLUpdateField($this->db->prefix().$table, $attrname, $field_desc);
 			}
 			if ($result > 0 || $type == 'separate') {
+				// Get the current unique flag before update_label() rewrites the record
+				$oldunique = 0;
+				$sql = "SELECT fieldunique FROM ".$this->db->prefix()."extrafields";
+				$sql .= " WHERE name = '".$this->db->escape($attrname)."'";
+				$sql .= " AND entity IN (0, ".($entity === '' ? ((int) $conf->entity) : ((int) $entity)).")";
+				$sql .= " AND elementtype = '".$this->db->escape($elementtype)."'";
+				$resql = $this->db->query($sql);
+				if ($resql) {
+					$obj = $this->db->fetch_object($resql);
+					if ($obj) {
+						$oldunique = (int) $obj->fieldunique;
+					}
+					$this->db->free($resql);
+				}
+
 				if ($label) {
 					dol_syslog(get_class($this).'::update_label', LOG_DEBUG);
 					$result = $this->update_label($attrname, $label, $type, $length, $elementtype, $unique, $required, $pos, $param, $alwayseditable, $perms, $list, $help, $default, $computed, $entity, $langfile, $enabled, $totalizable, $printable, $moreparams, $aiprompt, $emptyonclone, $showintooltip, $personal_data);
 				}
 				if ($result > 0) {
-					// Add or remove the unique index
+					// Add or remove the unique index, only when the unique flag changes (otherwise the ALTER fails: duplicate key name or index not found)
 					$sql = '';
-					if ($unique) {
+					if ($unique && !$oldunique) {
 						dol_syslog(get_class($this).'::update_unique', LOG_DEBUG);
 						$sql = "ALTER TABLE ".$this->db->prefix().$table." ADD UNIQUE INDEX uk_".$table."_".$this->db->sanitize($attrname)." (".$this->db->sanitize($attrname).")";
-					} else {
+					} elseif (!$unique && $oldunique) {
 						dol_syslog(get_class($this).'::update_common', LOG_DEBUG);
 						$sql = "ALTER TABLE ".$this->db->prefix().$table." DROP INDEX uk_".$table."_".$this->db->sanitize($attrname);
 					}
-					dol_syslog(get_class($this).'::update', LOG_DEBUG);
-					$resql = $this->db->query($sql, 1, 'dml');
-					/*if ($resql < 0) {
-					 $this->error = $this->db->lasterror();
-					 return -1;
-					 }*/
+					if ($sql) {
+						dol_syslog(get_class($this).'::update', LOG_DEBUG);
+						$resql = $this->db->query($sql, 1, 'dml');
+						/*if ($resql < 0) {
+						 $this->error = $this->db->lasterror();
+						 return -1;
+						 }*/
+					}
 					return 1;
 				} else {
 					$this->error = $this->db->lasterror();
@@ -1642,7 +1659,7 @@ class ExtraFields
 								// In filters of list views, we do not want $ID$ replaced by 0. So we remove the '=' condition.
 								// Do nothing if condition is using 'IN' keyword
 
-								// Replace 'column = $ID$' by an always true test, the parent object is unknown in a list
+								// Replace 'column = $ID$' by an always true test, the parent object is unknown in a list. Written '1:=:1' because a '1 = 1' is rejected by forgeSQLFromUniversalSearchCriteria()
 								$word = '#\b([a-zA-Z0-9-\.-_]+)\b *= *\$ID\$#';
 								$InfoFieldList[4] = preg_replace($word, '1:=:1', $InfoFieldList[4]);
 								// Replace '$ID$ = column' by an always true test
@@ -2463,7 +2480,7 @@ class ExtraFields
 				} else {
 					$toprint = array();
 					$obj = $this->db->fetch_object($resql);
-					if ($obj->rowid) {
+					if ($obj && $obj->rowid) {	// fetch_object() returns null when the query returned no row, for example when the field has no value
 						require_once DOL_DOCUMENT_ROOT . '/categories/class/categorie.class.php';
 						$c = new Categorie($this->db);
 						$result = $c->fetch($obj->rowid);
@@ -2687,10 +2704,11 @@ class ExtraFields
 		} elseif ($type == 'password') {
 			$value = dol_trunc(preg_replace('/./i', '*', $value), 8, 'right', 'UTF-8', 1);
 		} elseif ($type == 'stars') {
-			$objectid = (int) $object->id;
+			// Called without object, for example from CommonObject::getTooltipContentArray()
+			$objectid = is_object($object) ? (int) $object->id : 0;
 			$nbstars = (int) $value;
 			if ($showValueInsteadOfInputField == 1) {
-				$value = '<span style="display:none;" id="'.$key.$object->id.'">'.dol_escape_htmltag($value).'</span>';
+				$value = '<span style="display:none;" id="'.$key.$objectid.'">'.dol_escape_htmltag($value).'</span>';
 			} else {
 				$value = '<input type="hidden" class="flat" name="'.$key.'" id="'.$key.$objectid.'" value="'.dol_escape_htmltag($value).'"'.($moreparam ? $moreparam : '').'>';
 			}
@@ -3056,16 +3074,13 @@ class ExtraFields
 						$value_key = '';
 					}
 				} elseif (in_array($key_type, array('text'))) {
-					$label_security_check = 'alphanohtml';
-					// by default 'alphanohtml' (better security); hidden conf MAIN_SECURITY_ALLOW_UNSECURED_LABELS_WITH_HTML allows basic html
-					if (getDolGlobalString('MAIN_SECURITY_ALLOW_UNSECURED_REF_LABELS')) {
-						$label_security_check = 'nohtml';
-					} else {
-						$label_security_check = !getDolGlobalString('MAIN_SECURITY_ALLOW_UNSECURED_LABELS_WITH_HTML') ? 'alphanohtml' : 'restricthtml';
+					$security_check = 'nohtml';	// Default for text
+					if (getDolGlobalString('MAIN_SECURITY_DISALLOW_UNSECURED_TEXT')) {
+						$security_check = 'alphanohtml';
 					}
-					$value_key = GETPOST("options_".$key, $label_security_check);
+					$value_key = GETPOST("options_".$key, $security_check);
 				} else {
-					$value_key = GETPOST("options_".$key);
+					$value_key = GETPOST("options_".$key);	// Default: 'alphanohtml'
 					if (in_array($key_type, array('link')) && $value_key == '-1') {
 						$value_key = '';
 					}
@@ -3309,6 +3324,9 @@ class ExtraFields
 		}
 		if ($type == 'sellist') {
 			return ($v == '0');
+		}
+		if (in_array($type, array('int', 'double', 'price'))) {
+			return false;
 		}
 		return empty($v);  // Note empty('0') is also true, tested 7.0 up to 8.3.12
 	}

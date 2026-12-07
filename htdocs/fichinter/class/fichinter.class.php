@@ -274,7 +274,7 @@ class Fichinter extends CommonObject
 			$sql .= " WHERE sc.fk_user = ".((int) $user->id);
 			$clause = "AND";
 		}
-		$sql .= " ".$clause." fi.entity IN (".getEntity('intervention').")";
+		$sql .= " ".$clause." fi.entity IN (".getEntity('fichinter').")";
 
 		$resql = $this->db->query($sql);
 		if ($resql) {
@@ -373,6 +373,7 @@ class Fichinter extends CommonObject
 		$result = $this->db->query($sql);
 		if ($result) {
 			$this->id = $this->db->last_insert_id(MAIN_DB_PREFIX."fichinter");
+			$this->datec = $now;
 
 			if ($this->id) {
 				$this->ref = '(PROV'.$this->id.')';
@@ -455,6 +456,9 @@ class Fichinter extends CommonObject
 		$sql .= "description  = '".$this->db->escape($this->description)."'";
 		$sql .= ", duree = ".((int) $this->duration);
 		$sql .= ", ref_client = ".($this->ref_client ? "'".$this->db->escape($this->ref_client)."'" : "null");
+		if ((int) $this->socid > 0) {
+			$sql .= ", fk_soc = ".((int) $this->socid);
+		}
 		if ((int) $this->fk_project > 0) {
 			$sql .= ", fk_projet = ".((int) $this->fk_project);
 		}
@@ -516,7 +520,7 @@ class Fichinter extends CommonObject
 		$sql .= " f.fk_user_author, f.fk_user_modif,";
 		$sql .= " f.duree, f.fk_projet as fk_project, f.note_public, f.note_private, f.model_pdf, f.last_main_doc, f.extraparams, fk_contrat, f.entity as entity";
 		$sql .= " FROM ".MAIN_DB_PREFIX."fichinter as f";
-		$sql .= " WHERE f.entity IN (".getEntity('intervention').")";
+		$sql .= " WHERE f.entity IN (".getEntity('fichinter').")";
 		if ($ref) {
 			$sql .= " AND f.ref = '".$this->db->escape($ref)."'";
 		} elseif ($ref_ext) {
@@ -665,7 +669,7 @@ class Fichinter extends CommonObject
 			$sql .= ", date_valid = '".$this->db->idate($now)."'";
 			$sql .= ", fk_user_valid = ".($user->id > 0 ? (int) $user->id : "null");
 			$sql .= " WHERE rowid = ".((int) $this->id);
-			$sql .= " AND entity IN (".getEntity('intervention').")";
+			$sql .= " AND entity IN (".getEntity('fichinter').")";
 
 			$sql .= " AND fk_statut = 0";
 
@@ -776,7 +780,7 @@ class Fichinter extends CommonObject
 			$sql .= " fk_user_modif = " . ((int) $user->id);
 			$sql .= " WHERE rowid = " . ((int) $this->id);
 			$sql .= " AND fk_statut > " . self::STATUS_DRAFT;
-			$sql .= " AND entity IN (".getEntity('intervention').")";
+			$sql .= " AND entity IN (".getEntity('fichinter').")";
 
 			if ($this->db->query($sql)) {
 				if (!$notrigger) {

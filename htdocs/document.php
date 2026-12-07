@@ -50,8 +50,14 @@ if (!defined('NOREQUIREAJAX')) {
 	define('NOREQUIREAJAX', '1');
 }
 
-// For direct external download link, we don't need to load/check we are into a login session
-if (isset($_GET["hashp"]) && !defined("NOLOGIN")) {
+$needlogin = 1;
+// For direct external download link, we don't need to load/check we are into a login session.
+// The parameter is sanitized later with GETPOST('hashp', 'aZ09'), so we check here with the same rules
+// that the value will not be cleaned to '': a value with an unexpected char, or the value 'shared',
+// is forced to '' by GETPOST and must not allow to continue with an anonymous user.
+$tmphashp = (isset($_GET["hashp"]) && is_string($_GET["hashp"]) ? trim($_GET["hashp"]) : '');
+if ($tmphashp !== '' && $tmphashp != 'shared' && !preg_match('/[^a-z0-9_\-\.]/i', $tmphashp) && !defined("NOLOGIN")) {
+	$needlogin = 0;
 	if (!defined("NOLOGIN")) {
 		define("NOLOGIN", 1);
 	}
@@ -65,6 +71,7 @@ if (isset($_GET["hashp"]) && !defined("NOLOGIN")) {
 // Some value of modulepart can be used to get resources that are public so no login are required.
 // Keep $_GET here, GETPOST is not available yet
 if ((isset($_GET["modulepart"]) && $_GET["modulepart"] == 'medias')) {
+	$needlogin = 0;
 	if (!defined("NOLOGIN")) {
 		define("NOLOGIN", 1);
 	}
@@ -288,6 +295,7 @@ if (empty($modulepart)) {
 }
 
 // Check security and set return info with full path of file
+$hookmanager->initHooks(array('document'));
 $check_access = dol_check_secure_access_document($modulepart, $original_file, (int) $entity, $user, '', 'read');
 $accessallowed              = $check_access['accessallowed'];
 $sqlprotectagainstexternals = $check_access['sqlprotectagainstexternals'];
@@ -334,6 +342,13 @@ if (!empty($hashp) && $hashp != 'shared') {
 	*/
 }
 
+// Check permission on per object basis
+if ($accessallowed && (empty($hashp) || $hashp == 'shared') && $needlogin) {
+	// If $modulepart is not an object type (userphoto, companylogo, memberphoto, apercuxxx, systemtools...), there is no object to check
+	// a permission on: we keep the result of dol_check_secure_access_document(), that has checked the permission for this modulepart.
+	$accessallowed = checkUserAccessToDocumentObject($user, $modulepart, $original_file, 'read');
+}
+
 // Security:
 // Limit access if permissions are wrong
 if (!$accessallowed) {
@@ -366,7 +381,6 @@ if (!file_exists($fullpath_original_file_osencoded)) {
 }
 
 // Hooks
-$hookmanager->initHooks(array('document'));
 $parameters = array('ecmfile' => $ecmfile, 'modulepart' => $modulepart, 'original_file' => $original_file,
 	'entity' => $entity, 'fullpath_original_file' => $fullpath_original_file,
 	'filename' => $filename, 'fullpath_original_file_osencoded' => $fullpath_original_file_osencoded);
@@ -416,9 +430,18 @@ if ($modulepart == 'facture') {
 
 			// When we reach the second print, we must regenerate the document to have the mention duplicata on PDF)
 			// No need if we are at print 3, 4 or more. The PDF was regenerated when counter was 2,
-			if ($invoice->pos_print_counter == 2) {
+			// The mention DUPLICATA is only added when module blockedlog is enabled, so no need to regenerate otherwise.
+			if ($invoice->pos_print_counter == 2 && isModEnabled('blockedlog')) {
+				// Use the same language as when the document was generated, not the language of the browser
+				$newlang = GETPOST('lang', 'aZ09');
+				if (getDolGlobalInt('MAIN_MULTILANGS') && empty($newlang)) {
+					$invoice->fetch_thirdparty();
+					if (is_object($invoice->thirdparty) && !empty($invoice->thirdparty->default_lang)) {
+						$newlang = $invoice->thirdparty->default_lang;
+					}
+				}
 				$outputlangs = new Translate('', $conf);
-				$outputlangs->setDefaultLang(GETPOST('lang'));
+				$outputlangs->setDefaultLang(empty($newlang) ? $langs->defaultlang : $newlang);
 				$outputlangs->loadLangs(array("admin", "blockedlog"));
 
 				$hidedetails = 0;

@@ -617,6 +617,9 @@ if ($nboftargetok) {
 			@mkdir("$BUILDROOT/$PROJECT", 0777, true);
 			echo "Copy $SOURCE/. into $BUILDROOT/$PROJECT\n";
 			run("cp -pr \"$SOURCE/.\" \"$BUILDROOT/$PROJECT\"");
+			// Keep only real files: symbolic links are local (not tracked by git) and may become broken once their target is cleaned
+			echo "Remove symbolic links from $BUILDROOT/$PROJECT\n";
+			run("find \"$BUILDROOT/$PROJECT\" -type l -delete");
 		}
 
 		echo "Clean $BUILDROOT\n";
@@ -624,6 +627,7 @@ if ($nboftargetok) {
 		run("rm -f  $BUILDROOT/$PROJECT/.agentsignore");
 		run("rm -f  $BUILDROOT/$PROJECT/.buildpath");
 		run("rm -fr $BUILDROOT/$PROJECT/.cache");
+		run("rm -fr $BUILDROOT/$PROJECT/.claude");
 		run("rm -fr $BUILDROOT/$PROJECT/.codeclimate.yml");
 		run("rm -fr $BUILDROOT/$PROJECT/.editorconfig");
 		run("rm -fr $BUILDROOT/$PROJECT/.externalToolBuilders");
@@ -1282,6 +1286,9 @@ if ($nboftargetok) {
 			echo "Remove target $NEWDESTI/$FILENAMEEXEDOLIWAMP.exe...\n";
 			@unlink("$NEWDESTI/$FILENAMEEXEDOLIWAMP.exe");
 
+			echo "Remove tmp file $SOURCE/dev/build/exe/doliwamp/doliwamp.tmp.iss\n";
+			@unlink("$SOURCE/dev/build/exe/doliwamp/doliwamp.tmp.iss");
+
 			if ($OS === 'windows') {
 				echo "Check that ISCC.exe is in your PATH.\n";
 			} else {
@@ -1305,6 +1312,9 @@ if ($nboftargetok) {
 			$cmd = '';
 			if ($OS === 'windows') {
 				$cmd = "ISCC.exe \"$SOURCEBACK\\dev\\build\\exe\\doliwamp\\doliwamp.tmp.iss\"";
+			} else {
+				// On Linux or macOS, ISCC.exe must be a wrapper script into the PATH that calls Wine (Z: drive must point to /)
+				$cmd = "ISCC.exe \"Z:$SOURCEBACK\\dev\\build\\exe\\doliwamp\\doliwamp.tmp.iss\"";
 			}
 			if ($cmd) {
 				echo "$cmd\n";
@@ -1315,9 +1325,6 @@ if ($nboftargetok) {
 			// Move to final dir
 			echo "Move \"$SOURCE/dev/build/$FILENAMEEXEDOLIWAMP.exe\" to $NEWDESTI/$FILENAMEEXEDOLIWAMP.exe\n";
 			@rename("$SOURCE/dev/build/$FILENAMEEXEDOLIWAMP.exe", "$NEWDESTI/$FILENAMEEXEDOLIWAMP.exe");
-
-			echo "Remove tmp file $SOURCE/dev/build/exe/doliwamp/doliwamp.tmp.iss\n";
-			@unlink("$SOURCE/dev/build/exe/doliwamp/doliwamp.tmp.iss");
 
 			continue;
 		}
