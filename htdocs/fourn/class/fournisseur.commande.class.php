@@ -2784,6 +2784,7 @@ class CommandeFournisseur extends CommonOrder
 					$old_statut = $this->status;
 					$this->status = $statut;
 					$this->context['actionmsg2'] = $comment;
+					$this->context['supplier_order_receipt_date'] = ($type === 'par' || $type === 'tot') ? $date : 0;
 
 					// Call trigger
 					$result_trigger = $this->call_trigger('ORDER_SUPPLIER_RECEIVE', $user);

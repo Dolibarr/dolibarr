@@ -917,8 +917,8 @@ abstract class CommonInvoice extends CommonObject
 	 *  If invoice has a definitive ref, is not last in ref -> no (-2)
 	 *  If invoice has a definitive ref, is not last in a situation cycle -> no (-3)
 	 *  If there is one payment -> no (-4)
-	 *  If already sent by email -> no (-5)
-	 *  If already printed -> no (-6)
+	 *  If already sent by email and no INVOICE_CAN_BE_REMOVED_EVEN_IF_SENT_BY_EMAIL -> no (-5)
+	 *  If already printed and INVOICE_CANT_BE_REMOVED_IF_PRINTED_OR_DOWNLOADED -> no (-6)
 	 *  If running a LNE version and customer invoice was validated -> no (-7)
 	 *  Other value (may be returned by a hook -10, -11, ...)
 	 *  Otherwise -> yes (2)
@@ -945,18 +945,19 @@ abstract class CommonInvoice extends CommonObject
 		if ($tmppart !== 'PROV') {
 			if ($this instanceof Facture) {
 				/* @var Facture $this */
+				include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
+
 				// If sent by email, we refuse
-				if ((int) $this->email_sent_counter > 0) {
+				if (!getDolGlobalString('INVOICE_CAN_BE_REMOVED_EVEN_IF_SENT_BY_EMAIL') && (int) $this->email_sent_counter > 0) {
 					return -5;
 				}
-
 				// If printed, we refuse
-				if ((int) $this->pos_print_counter > 0) {
+				if (getDolGlobalString('INVOICE_CANT_BE_REMOVED_IF_PRINTED_OR_DOWNLOADED') && (int) $this->pos_print_counter > 0) {
 					return -6;
 				}
 
-				include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
 				if (isALNERunningVersion()) {
+					// If on a certified version, we refuse
 					$this->error = 'Action not allowed on the certified version (or candidate for certification)';
 					return -7;
 				}
@@ -1390,14 +1391,20 @@ abstract class CommonInvoice extends CommonObject
 
 		/* Define date limit */
 
+		include_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
+
+		// Note: $this->date is midnight in the server timezone, so the delay must be added as calendar days and not as
+		// a number of seconds. A day is not always 24 hours long: when the delay crosses a daylight saving time change,
+		// adding 86400 seconds per day shifts the result by one hour and can move it to the previous day.
+
 		// 0 : adding the number of days
 		if ($cdr_type == 0) {
-			$datelim = $this->date + ($cdr_nbjour * 3600 * 24);
+			$datelim = dol_time_plus_duree($this->date, $cdr_nbjour, 'd', 0, 'tzserver');
 
-			$datelim += ($cdr_decalage * 3600 * 24);
+			$datelim = dol_time_plus_duree($datelim, $cdr_decalage, 'd', 0, 'tzserver');
 		} elseif ($cdr_type == 1) {
 			// 1 : application of the "end of the month" rule
-			$datelim = $this->date + ($cdr_nbjour * 3600 * 24);
+			$datelim = dol_time_plus_duree($this->date, $cdr_nbjour, 'd', 0, 'tzserver');
 
 			$mois = date('m', $datelim);
 			$annee = date('Y', $datelim);
@@ -1414,8 +1421,7 @@ abstract class CommonInvoice extends CommonObject
 			$datelim += ($cdr_decalage * 3600 * 24);
 		} elseif ($cdr_type == 2 && !empty($cdr_decalage)) {
 			// 2 : application of the rule, the N of the current or next month
-			include_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
-			$datelim = $this->date + ($cdr_nbjour * 3600 * 24);
+			$datelim = dol_time_plus_duree($this->date, $cdr_nbjour, 'd', 0, 'tzserver');
 
 			$date_piece = dol_mktime(0, 0, 0, (int) date('m', $datelim), (int) date('d', $datelim), (int) date('Y', $datelim), 'gmt'); // without hours, minutes and seconds
 			$date_lim_current = dol_mktime(0, 0, 0, (int) date('m', $datelim), (int) $cdr_decalage, (int) date('Y', $datelim), 'gmt'); // without hours, minutes and seconds

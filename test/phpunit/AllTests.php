@@ -156,6 +156,8 @@ class AllTests
 		$suite->addTestSuite('ImagesLibTest');
 		require_once dirname(__FILE__).'/FunctionsLibTest.php';
 		$suite->addTestSuite('FunctionsLibTest');
+		require_once dirname(__FILE__).'/TaxLibTest.php';
+		$suite->addTestSuite('TaxLibTest');
 		require_once dirname(__FILE__).'/Functions2LibTest.php';
 		$suite->addTestSuite('Functions2LibTest');
 		require_once dirname(__FILE__).'/FunctionsBELibTest.php';
@@ -188,6 +190,11 @@ class AllTests
 		$suite->addTestSuite('BuildDocTest');
 		require_once dirname(__FILE__).'/CMailFileTest.php';
 		$suite->addTestSuite('CMailFileTest');
+		require_once dirname(__FILE__).'/DolReceiptPrinterTest.php';
+		$suite->addTestSuite('DolReceiptPrinterTest');
+
+		require_once dirname(__FILE__).'/CUnitsTest.php';
+		$suite->addTestSuite('CUnitsTest');
 
 		require_once dirname(__FILE__).'/CommonObjectTest.php';
 		$suite->addTestSuite('CommonObjectTest');
@@ -290,6 +297,8 @@ class AllTests
 		$suite->addTestSuite('AccountingAccountTest');
 		require_once dirname(__FILE__).'/AssetModelTest.php';
 		$suite->addTestSuite('AssetModelTest');
+		require_once dirname(__FILE__).'/AssetTest.php';
+		$suite->addTestSuite('AssetTest');
 
 		require_once dirname(__FILE__).'/BlockedLogAndLNETest.php';
 		$suite->addTestSuite('BlockedLogAndLNETest');

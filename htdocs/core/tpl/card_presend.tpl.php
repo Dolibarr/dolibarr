@@ -150,9 +150,9 @@ if ($action == 'presend') {
 
 	if ($forcebuilddoc) {    // If there is no default value for supplier invoice, we do not generate file, even if modelpdf was set by a manual generation
 		if ((!$file || !is_readable($file)) && method_exists($object, 'generateDocument')) {
-			$hidedetails = empty($hidedetails) ? '' : $hidedetails;
-			$hidedesc = empty($hidedesc) ? '' : $hidedesc;
-			$hideref = empty($hideref) ? '' : $hideref;
+			$hidedetails = empty($hidedetails) ? 0 : (int) $hidedetails;
+			$hidedesc = empty($hidedesc) ? 0 : (int) $hidedesc;
+			$hideref = empty($hideref) ? 0 : (int) $hideref;
 
 			$result = $object->generateDocument(GETPOST('model') ? GETPOST('model') : $object->model_pdf, $outputlangs, $hidedetails, $hidedesc, $hideref);
 			if ($result < 0) {

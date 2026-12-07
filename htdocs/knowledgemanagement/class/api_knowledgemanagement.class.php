@@ -77,7 +77,7 @@ class KnowledgeManagement extends DolibarrApi
 		}
 
 		$result = $this->knowledgerecord->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'KnowledgeRecord not found');
 		}
 
@@ -100,11 +100,20 @@ class KnowledgeManagement extends DolibarrApi
 	 * @return mixed
 	 *
 	 * @url GET /knowledgerecords/{id}/categories
+	 * @throws RestException 404 Knowledge record not found for a user with knowledge record read permission
 	 */
 	public function getCategories($id, $sortfield = "s.rowid", $sortorder = 'ASC', $limit = 0, $page = 0)
 	{
 		if (!DolibarrApiAccess::$user->hasRight('categorie', 'lire')) {
 			throw new RestException(403);
+		}
+
+		if (DolibarrApiAccess::$user->hasRight('knowledgemanagement', 'knowledgerecord', 'read')) {
+			$record = $this->knowledgerecord;
+			$result = $record->fetch($id);
+			if ($result <= 0 || !DolibarrApi::_checkAccessToResource($record->module, $record->id, $record->table_element.'&'.$record->element)) {
+				throw new RestException(404, 'KnowledgeRecord not found');
+			}
 		}
 
 		$categories = new Categorie($this->db);
@@ -470,6 +479,10 @@ class KnowledgeManagement extends DolibarrApi
 		}
 
 
+		if (!DolibarrApi::_checkAccessToResource('knowledgerecord', $this->knowledgerecord->id, 'knowledgemanagement_knowledgerecord')) {
+			throw new RestException(403, 'Access to instance id='.$this->knowledgerecord->id.' of object not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
 		$result = $this->knowledgerecord->validate(DolibarrApiAccess::$user, $notrigger);
 		if ($result == 0) {
 			throw new RestException(304, 'Error nothing done. May be object is already validated');
@@ -506,6 +519,10 @@ class KnowledgeManagement extends DolibarrApi
 			throw new RestException(404, 'knowledgerecord not found');
 		}
 
+
+		if (!DolibarrApi::_checkAccessToResource('knowledgerecord', $this->knowledgerecord->id, 'knowledgemanagement_knowledgerecord')) {
+			throw new RestException(403, 'Access to instance id='.$this->knowledgerecord->id.' of object not allowed for login '.DolibarrApiAccess::$user->login);
+		}
 
 		$result = $this->knowledgerecord->cancel(DolibarrApiAccess::$user, $notrigger);
 		if ($result == 0) {

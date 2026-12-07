@@ -134,9 +134,10 @@ if (empty($reshook)) {
 
 		$result = $object->delete($user);
 		if ($result > 0) {
-			$db->commit();
-
-			if ($backtopage) {
+			if (!$db->commit()) {
+				setEventMessages($db->lasterror(), null, 'errors');
+				$db->rollback();
+			} elseif ($backtopage) {
 				header("Location: ".$backtopage);
 				exit;
 			} else {
@@ -158,12 +159,6 @@ if (empty($reshook)) {
 
 			// Loop on each invoice linked to this payment to rebuild PDF
 			if (!getDolGlobalString('MAIN_DISABLE_PDF_AUTOUPDATE')) {
-				$outputlangs = $langs;
-				if (GETPOST('lang_id', 'aZ09')) {
-					$outputlangs = new Translate("", $conf);
-					$outputlangs->setDefaultLang(GETPOST('lang_id', 'aZ09'));
-				}
-
 				$hidedetails = getDolGlobalString('MAIN_GENERATE_DOCUMENTS_HIDE_DETAILS') ? 1 : 0;
 				$hidedesc = getDolGlobalString('MAIN_GENERATE_DOCUMENTS_HIDE_DESC') ? 1 : 0;
 				$hideref = getDolGlobalString('MAIN_GENERATE_DOCUMENTS_HIDE_REF') ? 1 : 0;
@@ -189,6 +184,20 @@ if (empty($reshook)) {
 								$error++;
 								setEventMessages($invoice->error, $invoice->errors, 'errors');
 								break;
+							}
+
+							// Use the language of the thirdparty, as when the document is generated from the invoice card
+							$outputlangs = $langs;
+							$newlang = GETPOST('lang_id', 'aZ09');
+							if (getDolGlobalInt('MAIN_MULTILANGS') && empty($newlang)) {
+								$invoice->fetch_thirdparty();
+								if (is_object($invoice->thirdparty) && !empty($invoice->thirdparty->default_lang)) {
+									$newlang = $invoice->thirdparty->default_lang;
+								}
+							}
+							if (!empty($newlang)) {
+								$outputlangs = new Translate("", $conf);
+								$outputlangs->setDefaultLang($newlang);
 							}
 
 							if ($invoice->generateDocument($invoice->model_pdf, $outputlangs, $hidedetails, $hidedesc, $hideref) < 0) {

@@ -21,6 +21,7 @@ use Luracast\Restler\RestException;
 
 dol_include_once('/recruitment/class/recruitmentjobposition.class.php');
 dol_include_once('/recruitment/class/recruitmentcandidature.class.php');
+dol_include_once('/societe/class/societe.class.php');
 
 
 
@@ -90,6 +91,9 @@ class Recruitments extends DolibarrApi
 			throw new RestException(403, 'Access to instance id='.$this->jobposition->id.' of object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		// Check access to the thirdparty of the job position, if there is one
+		$this->_checkAccessToThirdpartyOfJobPosition($this->jobposition->fk_soc);
+
 		return $this->_cleanObjectDatas($this->jobposition);
 	}
 
@@ -120,6 +124,9 @@ class Recruitments extends DolibarrApi
 		if (!DolibarrApi::_checkAccessToResource('recruitment', $this->candidature->id, 'recruitment_recruitmentcandidature')) {
 			throw new RestException(403, 'Access to instance id='.$this->candidature->id.' of object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
+
+		// Check access to the job position, and so to its thirdparty, the candidature is linked to
+		$this->_checkAccessToJobPositionOfCandidature($this->candidature->fk_recruitmentjobposition);
 
 		return $this->_cleanObjectDatas($this->candidature);
 	}
@@ -278,27 +285,32 @@ class Recruitments extends DolibarrApi
 		$restrictonsocid = 0; // Set to 1 if there is a field socid in table of object
 
 		// If the internal user must only see his customers, force searching by him
+		// The candidature table has no fk_soc field so $restrictonsocid stays 0, but the
+		// customer of a candidature is the one of its parent jobposition (see the JOIN on t2 below)
 		$search_sale = 0;
-		if ($restrictonsocid && !DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir') && !$socid) {
+		if (!DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir') && !$socid) {
 			$search_sale = DolibarrApiAccess::$user->id;
 		}
 
 		$sql = "SELECT t.rowid";
 		$sql .= " FROM ".MAIN_DB_PREFIX.$tmpobject->table_element." AS t";
 		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX.$tmpobject->table_element."_extrafields AS ef ON (ef.fk_object = t.rowid)"; // Modification VMR Global Solutions to include extrafields as search parameters in the API GET call, so we will be able to filter on extrafields
+		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."recruitment_jobposition AS t2 ON (t2.rowid = t.fk_recruitmentjobposition)"; // The customer of a candidature is the one of its parent jobposition
 		$sql .= " WHERE 1 = 1";
 		if ($tmpobject->ismultientitymanaged) {
 			$sql .= ' AND t.entity IN ('.getEntity($tmpobject->element).')';
 		}
-		if ($restrictonsocid && $socid) {
-			$sql .= " AND t.fk_soc = ".((int) $socid);
+		if ($socid) {
+			$sql .= " AND t2.fk_soc = ".((int) $socid);
 		}
 		// Search on sale representative
 		if ($search_sale && $search_sale != '-1') {
 			if ($search_sale == -2) {
-				$sql .= " AND NOT EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = t.fk_soc)";
+				$sql .= " AND NOT EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = t2.fk_soc)";
 			} elseif ($search_sale > 0) {
-				$sql .= " AND EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = t.fk_soc AND sc.fk_user = ".((int) $search_sale).")";
+				// fk_soc is optional on the parent jobposition, so a candidature without customer
+				// stays visible to internal users rather than being hidden by an EXISTS that can never match
+				$sql .= " AND (t2.fk_soc IS NULL OR EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = t2.fk_soc AND sc.fk_user = ".((int) $search_sale)."))";
 			}
 		}
 		if ($sqlfilters) {
@@ -393,6 +405,9 @@ class Recruitments extends DolibarrApi
 		// Clean data
 		// $this->jobposition->abc = sanitizeVal($this->jobposition->abc, 'alphanohtml');
 
+		// Check access to the thirdparty the job position is located at, if there is one
+		$this->_checkAccessToThirdpartyOfJobPosition($this->jobposition->fk_soc);
+
 		if ($this->jobposition->create(DolibarrApiAccess::$user) < 0) {
 			throw new RestException(500, "Error creating jobposition", array_merge(array($this->jobposition->error), $this->jobposition->errors));
 		}
@@ -435,6 +450,9 @@ class Recruitments extends DolibarrApi
 		// Clean data
 		// $this->jobposition->abc = sanitizeVal($this->jobposition->abc, 'alphanohtml');
 
+		// Check access to the job position, and so to its thirdparty, the candidature is linked to
+		$this->_checkAccessToJobPositionOfCandidature($this->candidature->fk_recruitmentjobposition);
+
 		if ($this->candidature->create(DolibarrApiAccess::$user) < 0) {
 			throw new RestException(500, "Error creating candidature", array_merge(array($this->candidature->error), $this->candidature->errors));
 		}
@@ -469,6 +487,10 @@ class Recruitments extends DolibarrApi
 			throw new RestException(403, 'Access to instance id='.$this->jobposition->id.' of object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		// Check access to the current thirdparty of the job position, if there is one
+		$oldfk_soc = $this->jobposition->fk_soc;
+		$this->_checkAccessToThirdpartyOfJobPosition($oldfk_soc);
+
 		foreach ($request_data as $field => $value) {
 			if ($field == 'id') {
 				continue;
@@ -480,6 +502,11 @@ class Recruitments extends DolibarrApi
 			}
 
 			$this->jobposition->$field = $this->_checkValForAPI($field, $value, $this->jobposition);
+		}
+
+		// Check access to the new thirdparty when the thirdparty is changed
+		if ($this->jobposition->fk_soc != $oldfk_soc) {
+			$this->_checkAccessToThirdpartyOfJobPosition($this->jobposition->fk_soc);
 		}
 
 		// Clean data
@@ -520,6 +547,10 @@ class Recruitments extends DolibarrApi
 			throw new RestException(403, 'Access to instance id='.$this->candidature->id.' of object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		// Check access to the job position, and so to its thirdparty, the candidature is currently linked to
+		$oldfk_recruitmentjobposition = $this->candidature->fk_recruitmentjobposition;
+		$this->_checkAccessToJobPositionOfCandidature($oldfk_recruitmentjobposition);
+
 		foreach ($request_data as $field => $value) {
 			if ($field == 'id') {
 				continue;
@@ -531,6 +562,11 @@ class Recruitments extends DolibarrApi
 			}
 
 			$this->candidature->$field = $this->_checkValForAPI($field, $value, $this->candidature);
+		}
+
+		// Check access to the new job position when the job position is changed
+		if ($this->candidature->fk_recruitmentjobposition != $oldfk_recruitmentjobposition) {
+			$this->_checkAccessToJobPositionOfCandidature($this->candidature->fk_recruitmentjobposition);
 		}
 
 		// Clean data
@@ -570,6 +606,9 @@ class Recruitments extends DolibarrApi
 			throw new RestException(403, 'Access to instance id='.$this->jobposition->id.' of object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		// Check access to the thirdparty of the job position, if there is one
+		$this->_checkAccessToThirdpartyOfJobPosition($this->jobposition->fk_soc);
+
 		if (!$this->jobposition->delete(DolibarrApiAccess::$user)) {
 			throw new RestException(500, 'Error when deleting jobposition : '.$this->jobposition->error);
 		}
@@ -607,6 +646,9 @@ class Recruitments extends DolibarrApi
 		if (!DolibarrApi::_checkAccessToResource('recruitment', $this->candidature->id, 'recruitment_recruitmentcandidature')) {
 			throw new RestException(403, 'Access to instance id='.$this->candidature->id.' of object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
+
+		// Check access to the job position, and so to its thirdparty, the candidature is linked to
+		$this->_checkAccessToJobPositionOfCandidature($this->candidature->fk_recruitmentjobposition);
 
 		if (!$this->candidature->delete(DolibarrApiAccess::$user)) {
 			throw new RestException(500, 'Error when deleting candidature : '.$this->candidature->error);
@@ -685,6 +727,64 @@ class Recruitments extends DolibarrApi
 		}
 
 		return $object;
+	}
+
+	/**
+	 * Check that the current API user has access to the thirdparty of a job position.
+	 * External users are limited to their own thirdparty, sales representatives without
+	 * the "societe > client > voir" right are limited to the thirdparties they are assigned to.
+	 * A job position not linked to a thirdparty stays accessible to internal users.
+	 *
+	 * @param   int     $socid      Id of thirdparty of the job position (0 if not linked to a thirdparty)
+	 * @return  void
+	 *
+	 * @throws RestException 403 Access to object not allowed
+	 * @throws RestException 404 Thirdparty not found
+	 */
+	private function _checkAccessToThirdpartyOfJobPosition($socid)
+	{
+		if (empty($socid)) {
+			// A job position is not necessarily located at a thirdparty: it stays visible to internal
+			// users, but a record not linked to any thirdparty can not belong to an external user
+			if (!empty(DolibarrApiAccess::$user->socid)) {
+				throw new RestException(403, 'Access to object not linked to any thirdparty not allowed for external login '.DolibarrApiAccess::$user->login);
+			}
+			return;
+		}
+
+		$thirdpartytmp = new Societe($this->db);
+		$thirdparty_result = $thirdpartytmp->fetch((int) $socid);
+		if ($thirdparty_result < 1) {
+			throw new RestException(404, 'Thirdparty with id='.((int) $socid).' not found or not allowed');
+		}
+		if (!DolibarrApi::_checkAccessToResource('societe', $thirdpartytmp->id)) {
+			throw new RestException(403, 'Access to thirdparty id='.((int) $socid).' of object not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+	}
+
+	/**
+	 * Check that the current API user has access to the job position of a candidature
+	 * (the customer scope of a candidature is the one of its parent job position).
+	 *
+	 * @param   int     $jobpositionid     Id of the job position of the candidature (0 if not linked to a job position)
+	 * @return  void
+	 *
+	 * @throws RestException 403 Access to object not allowed
+	 */
+	private function _checkAccessToJobPositionOfCandidature($jobpositionid)
+	{
+		if (((int) $jobpositionid) > 0) {
+			$jobpositiontmp = new RecruitmentJobPosition($this->db);
+			if ($jobpositiontmp->fetch((int) $jobpositionid) > 0) {
+				$this->_checkAccessToThirdpartyOfJobPosition($jobpositiontmp->fk_soc);
+				return;
+			}
+		}
+		// Parent job position not found (can have been deleted): no link to any customer to
+		// check for internal users, but a record without job position can not belong to an external user
+		if (!empty(DolibarrApiAccess::$user->socid)) {
+			throw new RestException(403, 'Access to object not linked to any job position not allowed for external login '.DolibarrApiAccess::$user->login);
+		}
 	}
 
 	/**
