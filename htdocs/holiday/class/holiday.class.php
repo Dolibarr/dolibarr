@@ -2905,6 +2905,80 @@ class Holiday extends CommonObject
 		}
 		$outputarrayleaves .= '</table>';
 
+		// Build the array of expense reports of previous month
+		include_once DOL_DOCUMENT_ROOT.'/expensereport/class/expensereport.class.php';
+		$arrayfieldsexpensereports = array(
+			'user' => 'Employee',
+			'ref' => 'Ref',
+			'date_start' => 'DateStart',
+			'date_end' => 'DateEnd',
+			'amount' => 'Amount',
+		);
+
+		$arrayexpensereports = array(); // Array of expense reports of previous month, grouped by user id
+
+		$sql = "SELECT ex.rowid, ex.ref, ex.fk_user_author, ex.date_debut, ex.date_fin, ex.total_ttc";
+		$sql .= " FROM ".MAIN_DB_PREFIX."expensereport ex";
+		$sql .= " WHERE ex.entity IN (".getEntity('expensereport').") AND ex.rowid > 0";
+		$sql .= " AND ex.fk_statut IN (".ExpenseReport::STATUS_APPROVED.", ".ExpenseReport::STATUS_CLOSED.")";
+		$sql .= " AND date_format(ex.date_fin, '%Y-%m') = '".$this->db->escape($year_month)."'";
+		$sql .= $this->db->order("ex.fk_user_author, ex.date_debut", "ASC");
+		$resqlex = $this->db->query($sql);
+		if (empty($resqlex)) {
+			$this->errors[] = $this->db->lasterror();
+			return 1;
+		}
+		$numex = $this->db->num_rows($resqlex);
+		if ($numex > 0) {
+			$usercache = array();
+			$tmpuserex = new User($this->db);
+			while ($objex = $this->db->fetch_object($resqlex)) {
+				if (empty($usercache[$objex->fk_user_author])) {
+					$tmpuserex->fetch($objex->fk_user_author);
+					$usercache[$objex->fk_user_author] = $tmpuserex->getNomUrl(0, 'nolink', 0, 0, 24, 1);
+				}
+				$arrayexpensereports[] = array(
+					"user" => $usercache[$objex->fk_user_author],
+					"ref" => $objex->ref,
+					"date_start" => dol_print_date($this->db->jdate($objex->date_debut), 'day'),
+					"date_end" => dol_print_date($this->db->jdate($objex->date_fin), 'day'),
+					"amount" => price($objex->total_ttc, 1, $outputlangs, 1, -1, -1, $conf->currency),
+				);
+			}
+		}
+		$this->db->free($resqlex);
+
+		$outputarrayexpensereports = '<br><table style="width: 100%;border-collapse: separate !important;border-spacing: 0px;border-top: 1px solid #b6b6b6;border-left: 1px solid #b6b6b6;border-right: 1px solid #b6b6b6;margin: 0px 0px 20px 0px;">';
+		$outputarrayexpensereports .= '<tr>';
+		foreach ($arrayfieldsexpensereports as $key => $label) {
+			$outputarrayexpensereports .= '<td style="border-bottom:1px solid #b6b6b6;padding: 6px 10px 6px 12px;">';
+			$outputarrayexpensereports .= $outputlangs->trans($label);
+			if ($key == 'date_end') {
+				$outputarrayexpensereports .= " (".$outputlangs->trans("Included").")";
+			}
+			$outputarrayexpensereports .= '</td>';
+		}
+		$outputarrayexpensereports .= '</tr>';
+
+		if (!empty($arrayexpensereports)) {
+			foreach ($arrayexpensereports as $fields) {
+				$outputarrayexpensereports .= '<tr>';
+				foreach ($fields as $field => $value) {
+					$outputarrayexpensereports .= '<td style="border-bottom:1px solid #b6b6b6;padding: 6px 10px 6px 12px;" id="'.$field.'">';
+					$outputarrayexpensereports .= $value;
+					$outputarrayexpensereports .= '</td>';
+				}
+				$outputarrayexpensereports .= '</tr>';
+			}
+		} else {
+			$outputarrayexpensereports .= '<tr>';
+			$outputarrayexpensereports .= '<td style="border-bottom:1px solid #b6b6b6;padding: 6px 10px 6px 12px;" colspan="5">';
+			$outputarrayexpensereports .= $outputlangs->trans("None");
+			$outputarrayexpensereports .= '</td>';
+			$outputarrayexpensereports .= '</tr>';
+		}
+		$outputarrayexpensereports .= '</table>';
+
 		include_once DOL_DOCUMENT_ROOT.'/core/class/html.formmail.class.php';
 		include_once DOL_DOCUMENT_ROOT.'/core/class/CMailFile.class.php';
 
@@ -2936,6 +3010,7 @@ class Holiday extends CommonObject
 			$from = dol_string_nospecial(getDolGlobalString('MAIN_INFO_SOCIETE_NOM'), ' ', array(",")).' <' . getDolGlobalString('MAIN_INFO_SOCIETE_MAIL').'>';
 
 			$msg = preg_replace('/__HOLIDAY_ARRAY_PER_EMPLOYEE_FOR_PERIOD__/', $outputarrayleaves, $msg);
+			$msg = preg_replace('/__EXPENSEREPORT_ARRAY_PER_EMPLOYEE_FOR_PERIOD__/', $outputarrayexpensereports, $msg);
 			$cmail = new CMailFile($subject, $mailto, $from, $msg, array(), array(), array(), '', '', 0, 1);
 			$result = $cmail->sendfile();
 			if (!$result || !empty($cmail->error) || !empty($cmail->errors)) {
