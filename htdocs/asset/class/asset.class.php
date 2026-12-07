@@ -836,7 +836,7 @@ class Asset extends CommonObject
 	 *
 	 * @param	string		$mode							Depreciation mode (economic, accelerated_depreciation, ...)
 	 * @param	string		$ref							Ref line
-	 * @param	int			$depreciation_date				Depreciation date
+	 * @param	int			$depreciation_date				Depreciation date, anchored on GMT
 	 * @param	float		$depreciation_ht				Depreciation amount HT
 	 * @param	float		$cumulative_depreciation_ht		Depreciation cumulative amount HT
 	 * @param	string		$accountancy_code_debit			Accountancy code Debit
@@ -870,10 +870,10 @@ class Asset extends CommonObject
 		$sql .= " " . (int) $this->id;
 		$sql .= ", '" . $this->db->escape($mode) . "'";
 		$sql .= ", '" . $this->db->escape($ref) . "'";
-		// The period bounds are anchored on GMT midnight, so the date must be written in GMT too.
-		// Formatting it in the server timezone would store the next calendar day for any server
-		// east of UTC, since the bound is the last second of the period.
-		$sql .= ", '" . $this->db->idate($depreciation_date, 'gmt') . "'";
+		// The period bounds are anchored on GMT, but a datetime column must store an instant of
+		// the server timezone (Dolibarr storage convention), so the bound is converted back to the
+		// same calendar day and time anchored on the server timezone before writing it.
+		$sql .= ", '" . $this->db->idate($this->dateFromGmtToServer($depreciation_date)) . "'";
 		$sql .= ", " . (float) $depreciation_ht;
 		$sql .= ", " . (float) $cumulative_depreciation_ht;
 		$sql .= ", '" . $this->db->escape($accountancy_code_debit) . "'";
@@ -909,6 +909,28 @@ class Asset extends CommonObject
 		$parts = dol_getdate((int) $timestamp);
 
 		return dol_mktime(0, 0, 0, $parts['mon'], $parts['mday'], $parts['year'], 'gmt');
+	}
+
+	/**
+	 * Return the timestamp of the same calendar day and time anchored on the server timezone
+	 * from a timestamp anchored on GMT.
+	 *
+	 * The depreciation plan is computed on GMT anchored period bounds, but a datetime column
+	 * must store an instant of the server timezone, so addDepreciationLine() converts its date
+	 * back to the server timezone before writing it.
+	 *
+	 * @param	int|string	$timestamp	Timestamp anchored on GMT
+	 * @return	int|string				Same day and time in the server timezone, input returned as is if not a timestamp
+	 */
+	protected function dateFromGmtToServer($timestamp)
+	{
+		if (!is_numeric($timestamp) || empty($timestamp)) {
+			return $timestamp;
+		}
+
+		$parts = dol_getdate((int) $timestamp, false, 'gmt');
+
+		return dol_mktime($parts['hours'], $parts['minutes'], $parts['seconds'], $parts['mon'], $parts['mday'], $parts['year'], 'tzserver');
 	}
 
 	/**
