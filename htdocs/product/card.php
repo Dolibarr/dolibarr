@@ -937,6 +937,18 @@ if (empty($reshook)) {
 					$error++;
 				}
 
+				// The lot/serial fields are not in the form when module productbatch is disabled: keep their values,
+				// an empty status_batch would switch the product to "no lot" and move all its stock out of its lots.
+				if (!GETPOSTISSET('status_batch')) {
+					$object->status_batch = $object->oldcopy->status_batch;
+				}
+				if (!GETPOSTISSET('sell_or_eat_by_mandatory')) {
+					$object->sell_or_eat_by_mandatory = $object->oldcopy->sell_or_eat_by_mandatory;
+				}
+				if (!GETPOSTISSET('batch_mask')) {
+					$object->batch_mask = $object->oldcopy->batch_mask;
+				}
+
 				if (!$error && $object->check()) {
 					if ($object->update($object->id, $user) > 0) {
 						// Category association
@@ -2364,7 +2376,8 @@ if (is_object($objcanvas) && $objcanvas->displayCanvasExists($canvasdisplayactio
 
 				if (!$object->isService() && isModEnabled('bom')) {
 					print '<tr><td>'.$form->textwithpicto($langs->trans("DefaultBOM"), $langs->trans("DefaultBOMDesc", $langs->transnoentitiesnoconv("Finished"))).'</td><td>';
-					$bomkey = "Bom:bom/class/bom.class.php:0:(t.status:=:1) AND (t.fk_product:=:".((int) $object->id).')';
+					// Validated BOMs, plus the current default BOM whatever its status, so saving the product does not clear it
+					$bomkey = "Bom:bom/class/bom.class.php:0:((t.status:=:1) OR (t.rowid:=:".((int) $object->fk_default_bom).")) AND (t.fk_product:=:".((int) $object->id).')';
 					print img_picto($langs->trans("DefaultBOM"), 'bom', 'class="pictofixedwidth"');
 					print $form->selectForForms($bomkey, 'fk_default_bom', (GETPOSTISSET('fk_default_bom') ? GETPOST('fk_default_bom') : $object->fk_default_bom), 1);
 					print '</td></tr>';
@@ -2693,7 +2706,7 @@ if (is_object($objcanvas) && $objcanvas->displayCanvasExists($canvasdisplayactio
 				if (($object->isProduct() || getDolGlobalInt('STOCK_SUPPORTS_SERVICES')) && isModEnabled('stock')) {	// Do not use isStockManaged here.We must sow info even if stock not managed
 					print '<tr><td>' . $form->textwithpicto($langs->trans("StockableProduct"), $langs->trans('StockableProductDescription')) . '</td>';
 					print '<td>';
-					if ($iskit) {
+					if ($iskit && !getDolGlobalInt('PRODUIT_SOUSPRODUITS_ALSO_ENABLE_PARENT_STOCK_MOVE')) {
 						print '<input type="checkbox" readonly disabled> <span class="opacitymedium">' . $langs->trans("NotSupportedOnKits").'</span>';
 					} else {
 						print '<input type="checkbox" readonly disabled '.($object->stockable_product == 1 ? 'checked' : '').'>';

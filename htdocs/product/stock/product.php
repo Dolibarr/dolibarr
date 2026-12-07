@@ -531,37 +531,6 @@ if ($action == "transfert_stock" && !$cancel && $usercanupdatestock) {
 	}
 }
 
-// Update batch information
-if ($action == 'updateline' && GETPOST('save') == $langs->trans("Save") && $usercancreate) {
-	$pdluo = new Productbatch($db);
-	$result = $pdluo->fetch(GETPOSTINT('pdluoid'));
-
-	if ($result > 0) {
-		if ($pdluo->id) {
-			if ((!GETPOST("sellby")) && (!GETPOST("eatby")) && (!$batchnumber)) {
-				setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("atleast1batchfield")), null, 'errors');
-			} else {
-				$d_eatby = dol_mktime(0, 0, 0, GETPOSTINT('eatbymonth'), GETPOSTINT('eatbyday'), GETPOSTINT('eatbyyear'));
-				$d_sellby = dol_mktime(0, 0, 0, GETPOSTINT('sellbymonth'), GETPOSTINT('sellbyday'), GETPOSTINT('sellbyyear'));
-				$pdluo->batch = $batchnumber;
-				$pdluo->eatby = $d_eatby;
-				$pdluo->sellby = $d_sellby;
-				$result = $pdluo->update($user);
-				if ($result < 0) {
-					setEventMessages($pdluo->error, $pdluo->errors, 'errors');
-				}
-			}
-		} else {
-			setEventMessages($langs->trans('BatchInformationNotfound'), null, 'errors');
-		}
-	} else {
-		setEventMessages($pdluo->error, null, 'errors');
-	}
-	header("Location: product.php?id=".$id);
-	exit;
-}
-
-
 /*
  * View
  */
@@ -686,7 +655,7 @@ if ($id > 0 || $ref) {
 			if (($object->isProduct() || getDolGlobalInt('STOCK_SUPPORTS_SERVICES')) && isModEnabled('stock')) {	// Do not use isStockManaged here.We must sow info even if stock not managed
 				print '<tr><td>' . $form->textwithpicto($langs->trans("StockableProduct"), $langs->trans('StockableProductDescription')) . '</td>';
 				print '<td>';
-				if ($iskit) {
+				if ($iskit && !getDolGlobalInt('PRODUIT_SOUSPRODUITS_ALSO_ENABLE_PARENT_STOCK_MOVE')) {
 					print '<input type="checkbox" readonly disabled> <span class="opacitymedium">' . $langs->trans("NotSupportedOnKits").'</span>';
 				} else {
 					print '<input type="checkbox" readonly disabled '.($object->stockable_product == 1 ? 'checked' : '').'>';

@@ -956,6 +956,12 @@ if (empty($reshook)) {
 		if ($id == DICT_TVA && GETPOSTISSET("code")) {  // Spaces are not allowed into code for tax dictionary
 			$_POST["code"] = preg_replace('/[^a-zA-Z0-9_\-\+]/', '', GETPOST("code"));
 		}
+		// Checked after the cleaning above, so that a code shortened by it is not refused. The column c_tva.code
+		// is a varchar(10) and a longer value ended in a fatal SQL error instead of a message on the form.
+		if ($id == DICT_TVA && strlen(GETPOST("code")) > 10) {
+			$ok = 0;
+			setEventMessages($langs->transnoentities("ErrorFieldMustHaveLessThanXChar", $langs->transnoentities("Code"), '10'), null, 'errors');
+		}
 
 		$tablename = $tabname[$id];
 		$tablename = preg_replace('/^'.preg_quote(MAIN_DB_PREFIX, '/').'/', '', $tablename);
@@ -1465,16 +1471,17 @@ if ($id > 0) {
 		DICT_HRM_PUBLIC_HOLIDAY => 'a.code',
 		DICT_UNITS => 'r.code',
 		DICT_SOCIALNETWORKS => 's.code',
-		45 => 'f.code',
-		46 => 'f.code',
-		47 => 'f.code',
-		48 => 'f.code',
 	);
+	$reg = array();
 	if (!empty($tableprefixarray[$id])) {
 		$tablecode = $tableprefixarray[$id];
 		$tableprefix = preg_replace('/\..*$/', '.', $tablecode);
+	} elseif (preg_match('/^\s*SELECT\s+(\w+)\./i', $sqlfields, $reg)) {
+		// Dictionary not known by the core (module dictionary): use the table alias of the first selected column
+		$tablecode = $reg[1].'.code';
+	} else {
+		$tablecode = 'code';	// No alias in the SQL request
 	}
-	$reg = array();
 	if (empty($tableprefix) && preg_match('/SELECT ([a-z]\.)rowid/i', $sqlfields, $reg)) {
 		$tableprefix = $reg[1];
 	}
@@ -2996,7 +3003,7 @@ function dictFieldList($fieldlist, $obj = null, $tabname = '', $context = '')
 			print '<td><input type="text" class="flat minwidth75" value="'.price((!empty($obj->{$value}) ? $obj->{$value} : '')).'" name="'. $value .'"></td>';
 		} elseif ($value == 'code' && isset($obj->{$value})) {
 			print '<td>';
-			if ($tabname == 'c_paiement' && in_array($obj->{$value}, array('LIQ', 'CB', 'CHQ', 'VIR'))) {
+			if ($tabname == 'c_paiement' && in_array($obj->{$value}, array('LIQ', 'CB', 'CHQ', 'VIR', 'PRE'))) {
 				// Case of code that should not be modified
 				print '<input type="hidden" class="flat minwidth75 maxwidth100" value="'.(empty($obj->{$value}) ? '' : $obj->{$value}).'" name="'. $value .'">';
 				print $obj->{$value};

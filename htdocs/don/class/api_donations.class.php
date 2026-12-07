@@ -251,7 +251,7 @@ class Donations extends DolibarrApi
 			throw new RestException(404, 'Donation not found');
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('donation', $this->don->id)) {
+		if (!DolibarrApi::_checkAccessToResource('don', $this->don->id)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 		foreach ($request_data as $field => $value) {
@@ -300,7 +300,7 @@ class Donations extends DolibarrApi
 			throw new RestException(404, 'Donation not found');
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('donation', $this->don->id)) {
+		if (!DolibarrApi::_checkAccessToResource('don', $this->don->id)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
