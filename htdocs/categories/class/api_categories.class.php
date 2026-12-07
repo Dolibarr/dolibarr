@@ -1156,7 +1156,7 @@ class Categories extends DolibarrApi
 		if (!isset($readaccess[$type])) {
 			throw new RestException(400, "this type is not recognized yet.");
 		}
-		if (isset($readaccess[$type]) && !$readaccess[$type][0]) {
+		if (!$readaccess[$type][0]) {
 			throw new RestException(403, 'Access to the objects of type '.$type.' not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
