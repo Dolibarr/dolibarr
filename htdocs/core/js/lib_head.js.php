@@ -1854,6 +1854,34 @@ $(document).on('select2:open', (e) => {
 }
 ?>
 
+/**
+ * For rtl languages, align the right edge of the dropdown of a select2 combo with the right edge of the combo.
+ * select2 always positions the dropdown from the left edge of the combo, so a dropdown larger than the combo overflows on the right.
+ */
+if (typeof jQuery.fn.on === 'function') {
+	var select2RtlScrollX = 0;
+	$(document).on('select2:opening', function () {
+		select2RtlScrollX = window.scrollX;
+	});
+	$(document).on('select2:open', function (e) {
+		if (window.getComputedStyle(document.body).direction !== 'rtl') {
+			return;
+		}
+		var select2 = $(e.target).data('select2');
+		if (!select2 || !select2.$dropdown || !select2.$container) {
+			return;
+		}
+		/* Here, select2 has already positioned the dropdown and focused its search field (that may have scrolled the page horizontally) */
+		var $dropdown = select2.$dropdown.find('.select2-dropdown');
+		if (!$dropdown.length) {
+			return;
+		}
+		var delta = $dropdown[0].getBoundingClientRect().right - select2.$container[0].getBoundingClientRect().right;
+		$dropdown.css('margin-left', (parseFloat($dropdown.css('margin-left')) || 0) - delta);
+		window.scrollTo(select2RtlScrollX, window.scrollY);
+	});
+}
+
 
 /**
  * Code to manage drag and drop inside kanban group by view - handles sortable columns and item movement between status columns
@@ -1959,7 +1987,8 @@ $(function() {
 	// MAIN_ROW_SINGLECLICK_TOSELECT: when enabled, a plain click anywhere on
 	// a .row-with-select row (not on a link/button/field) also toggles its
 	// checkbox, in addition to the Ctrl/Shift+click behaviour below.
-	let rowSingleClickToSelect = <?php echo getDolGlobalInt('MAIN_ROW_SINGLECLICK_TOSELECT') ? 'true' : 'false'; ?>;
+	// Option is read from a meta tag of the page because this file is cached by the browser.
+	let rowSingleClickToSelect = (jQuery('meta[name="MAIN_ROW_SINGLECLICK_TOSELECT"]').length > 0);
 
 	/**
 	 * @param {jQuery}  el
@@ -2133,5 +2162,59 @@ $(function() {
 });
 
 }
+
+/*
+ * Allow the drag and drop of jQuery UI sortable components on touch devices (smartphone, webview):
+ * the touch events done on a drag handle (class boxhandle) are converted into the mouse events expected by jQuery UI.
+ */
+(function () {
+	var dolTouchDragInProgress = false;
+
+	function dolTouchToMouseEvent(event, mouseEventType) {
+		var touch = event.changedTouches[0];
+		var mouseEvent = new MouseEvent(mouseEventType, {
+			bubbles: true,
+			cancelable: true,
+			view: window,
+			detail: 1,
+			screenX: touch.screenX,
+			screenY: touch.screenY,
+			clientX: touch.clientX,
+			clientY: touch.clientY,
+			button: 0,
+			buttons: (mouseEventType === 'mouseup' ? 0 : 1)
+		});
+		touch.target.dispatchEvent(mouseEvent);
+	}
+
+	document.addEventListener('touchstart', function (event) {
+		if (event.touches.length !== 1 || !event.target.closest || !event.target.closest('.boxhandle')) {
+			return;
+		}
+		dolTouchDragInProgress = true;
+		event.preventDefault();		/* Avoid the scroll of the page and the mouse events emulated by the browser */
+		dolTouchToMouseEvent(event, 'mouseover');
+		dolTouchToMouseEvent(event, 'mousemove');
+		dolTouchToMouseEvent(event, 'mousedown');
+	}, {passive: false});
+
+	document.addEventListener('touchmove', function (event) {
+		if (!dolTouchDragInProgress) {
+			return;
+		}
+		event.preventDefault();
+		dolTouchToMouseEvent(event, 'mousemove');
+	}, {passive: false});
+
+	function dolTouchEnd(event) {
+		if (!dolTouchDragInProgress) {
+			return;
+		}
+		dolTouchDragInProgress = false;
+		dolTouchToMouseEvent(event, 'mouseup');
+	}
+	document.addEventListener('touchend', dolTouchEnd);
+	document.addEventListener('touchcancel', dolTouchEnd);
+})();
 
 // End of lib_head.js.php

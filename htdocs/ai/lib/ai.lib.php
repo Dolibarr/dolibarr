@@ -27,6 +27,74 @@
  */
 
 include_once DOL_DOCUMENT_ROOT.'/ai/class/ai.class.php';
+include_once DOL_DOCUMENT_ROOT.'/ai/class/privacy_guard.class.php';
+
+/**
+ * Max number of objects whose tools the model of the AI assistant may ask with load_tools for one question.
+ * A set of objects this small, asked or found by the code, is sent whatever the size budget (aiToolsFitBudget()).
+ *
+ * @return int
+ */
+function aiLoadToolsMaxObjects(): int
+{
+	return 4;
+}
+
+/**
+ * Max number of messages of past turns sent back to the AI as context with one question.
+ * Hard cap applied server-side, whatever the client sends (pins, "All" mode).
+ *
+ * @return int
+ */
+function aiChatContextMaxMessages()
+{
+	return 20;
+}
+
+/**
+ * Text of the past turns sent with a question of the AI assistant: a saved turn, sent by its id, is read from the conversations
+ * of the user in the current entity (dropped when not found there); a turn not saved yet keeps the text sent by the chat.
+ *
+ * @param	DoliDB		$db		Database handler
+ * @param	User		$user	Current user
+ * @param	array<mixed>	$turns	Turns sent by the chat: {id} or {role, text}
+ * @return	array<int,array{role:string,text:string}>	Turns in the same order, role 'user' or 'assistant'
+ */
+function aiChatHistoryTurns(DoliDB $db, User $user, array $turns): array
+{
+	$ids = array();
+	foreach ($turns as $turn) {
+		if (is_array($turn) && !empty($turn['id']) && (int) $turn['id'] > 0) {
+			$ids[] = (int) $turn['id'];
+		}
+	}
+	$rows = array();
+	if (!empty($ids)) {
+		$sql = "SELECT m.rowid, m.role, m.content_raw FROM ".$db->prefix()."ai_chat_message as m";
+		$sql .= " INNER JOIN ".$db->prefix()."ai_chat_conversation as c ON c.rowid = m.fk_conversation";
+		$sql .= " AND c.fk_user = ".((int) $user->id)." AND c.entity = ".((int) getEntity('ai'));
+		$sql .= " WHERE m.rowid IN (".$db->sanitize(implode(',', $ids)).")";
+		$resql = $db->query($sql);
+		if ($resql) {
+			while ($obj = $db->fetch_object($resql)) {
+				$rows[(int) $obj->rowid] = array('role' => (string) $obj->role, 'text' => (string) $obj->content_raw);
+			}
+		}
+	}
+
+	$resolved = array();
+	foreach ($turns as $turn) {
+		if (is_array($turn) && !empty($turn['id'])) {
+			$turn = $rows[(int) $turn['id']] ?? null;
+		}
+		if (!is_array($turn) || empty($turn['text']) || !is_string($turn['text'])) {
+			continue;
+		}
+		$resolved[] = array('role' => (($turn['role'] ?? '') === 'assistant') ? 'assistant' : 'user', 'text' => $turn['text']);
+	}
+
+	return $resolved;
+}
 
 
 /**
@@ -59,6 +127,56 @@ function getListOfAIFeatures()
 	);
 
 	return $arrayofaifeatures;
+}
+
+/**
+ * Return the values accepted for the reasoning effort of OpenAI-compatible APIs
+ *
+ * @return string[]
+ */
+function getListOfAiReasoningEfforts(): array
+{
+	return array('none', 'minimal', 'low', 'medium', 'high', 'xhigh');
+}
+
+/**
+ * Return the reasoning effort to send to an OpenAI-compatible API of a service, from the constant AI_API_<SERVICE>_REASONING_EFFORT
+ *
+ * @param	string	$service	Code of the AI service ('custom', 'chatgpt', ...)
+ * @return	string				One value of getListOfAiReasoningEfforts(), or '' to let the model decide
+ */
+function getAiReasoningEffort(string $service): string
+{
+	$effort = strtolower(getDolGlobalString('AI_API_'.strtoupper($service).'_REASONING_EFFORT'));
+	if ($effort === '') {
+		return '';
+	}
+	if (!in_array($effort, getListOfAiReasoningEfforts(), true)) {
+		dol_syslog("getAiReasoningEffort: unknown value '".$effort."' for service ".$service.", ignored", LOG_WARNING);
+		return '';
+	}
+
+	return $effort;
+}
+
+/**
+ * Return the temperature to send to an OpenAI-compatible API of a service, from the constant AI_API_<SERVICE>_TEMPERATURE
+ *
+ * @param	string		$service	Code of the AI service ('custom', 'chatgpt', ...)
+ * @return	float|null				A number from 0 to 2, or null to keep the default of the model
+ */
+function getAiTemperature(string $service): ?float
+{
+	$temperature = str_replace(',', '.', trim(getDolGlobalString('AI_API_'.strtoupper($service).'_TEMPERATURE')));
+	if ($temperature === '') {
+		return null;
+	}
+	if (!is_numeric($temperature) || (float) $temperature < 0 || (float) $temperature > 2) {
+		dol_syslog("getAiTemperature: invalid value '".$temperature."' for service ".$service.", ignored", LOG_WARNING);
+		return null;
+	}
+
+	return (float) $temperature;
 }
 
 /**
@@ -459,7 +577,7 @@ function ai_convert_office_attachment_to_text($mime, $base64, &$error)
 	}
 
 	$text = '';
-	$maxsize = getDolGlobalInt('AI_CHAT_CONTEXT_MAX_SIZE', 200000);
+	$maxsize = getDolGlobalInt('AI_CHAT_CONTEXT_MAX_SIZE', 250000);
 	try {
 		if ($type == 'docx' || $type == 'odt') {
 			// Text is in one XML entry of the zip: paragraph ends and tabs are kept, other tags are removed
@@ -1062,6 +1180,25 @@ function getAiAssistantDefaultModel()
 }
 
 /**
+ * Return the default system prompt of the AI Assistant, used when the constant AI_INTENT_PROMPT is empty.
+ *
+ * @return string	The default system prompt
+ */
+function getAiAssistantDefaultPrompt()
+{
+	return "ROLE: Dolibarr ERP AI.
+GOAL: Map user intent to specific JSON commands, or answer directly when no Dolibarr data or action is needed.
+
+CONSTRAINTS:
+1. OUTPUT: Single valid JSON object ONLY. No text outside the JSON.
+   Format: {\"tool\": \"tool_name\", \"arguments\": {\"argument_name\": \"argument_value\", ...}} or {\"type\": \"message\", \"content\": \"...\"}
+2. TOOLS: For Dolibarr data or actions, use ONLY provided tools. If no tool or thirdparty fits, you must first use 'respond_to_user' to inform user. For a request that needs no Dolibarr data (writing a text, translating, summarizing, general question), answer it yourself with {\"type\": \"message\", \"content\": \"...\"}.
+3. ARGS: strict adherence to schema. Do not invent parameters.
+4. MISSING INFO: If a required argument (like an ID) is missing, use 'ask_for_clarification'.
+5. SAFETY: For DELETE/UPDATE actions, you MUST use 'ask_for_confirmation'.";
+}
+
+/**
  * Resolve the API URL used by the AI Assistant for the configured provider
  * (same resolution order as assistant/parse_intent.php).
  *
@@ -1215,7 +1352,7 @@ function getAiChatAssistantConfig()
 		'AIAttachmentBlockedByPrivacy', 'AIAttachmentMustBeConvertedToText', 'AIAttachmentTypeNotAllowed', 'AIAttachmentHeicUnsupported', 'AIAttachmentTooMany', 'MissingInformation', 'CouldYouClarify',
 		'Ref', 'Label', 'ThirdParty', 'Customer', 'Paid', 'Status', 'Type', 'Email', 'Town', 'Date',
 		'DateInvoice', 'DateMaxPayment', 'AmountHT', 'AmountTTC', 'AmountVAT', 'RemainderToPay',
-		'Price', 'PriceTTC', 'VATRate', 'CustomerCode', 'SupplierCode', 'Supplier', 'TotalHT', 'TotalTTC',
+		'Price', 'PriceTTC', 'VATRate', 'CustomerCode', 'SupplierCode', 'Supplier', 'TotalHT', 'TotalTTC', 'UserGroups', 'Group',
 		// General UI
 		'NoDataAvailable',
 		'Error',
@@ -1266,12 +1403,14 @@ function getAiChatAssistantConfig()
 		'NetworkError',
 		'AIError',
 		'EmptyAIResponse',
+		'AIFunctionalityNotAvailable',
 		'BrowserNotSupported',
 		'AISessionExpiredReload',
 
 		// Context pins
 		'AIContextPinOn',
 		'AIContextPinOff',
+		'AIContextPinTokens',
 		'AIContextCounter',
 		'AIContextLabel',
 		'AIContextLabelHelp',
@@ -1370,6 +1509,7 @@ function getAiChatAssistantConfig()
 	$ai_translations['AIContextCounter'] = $langs->transnoentitiesnoconv('AIContextCounter', '%s', '%s', '%s');
 	$ai_translations['AIContextAuto'] = $langs->transnoentitiesnoconv('AIContextAuto', '%s');
 	$ai_translations['AIContextTokens'] = $langs->transnoentitiesnoconv('AIContextTokens', '%s');
+	$ai_translations['AIContextPinTokens'] = $langs->transnoentitiesnoconv('AIContextPinTokens', '%s');
 	$ai_translations['AIContextAutoTitle'] = $langs->transnoentitiesnoconv('AIContextAutoTitle', '%s');
 	$ai_translations['AIAttachmentTooMany'] = $langs->transnoentitiesnoconv('AIAttachmentTooMany', '%s');
 	$ai_translations['ErrorFieldRequired'] = $langs->transnoentitiesnoconv('ErrorFieldRequired', '%s');
@@ -1421,13 +1561,12 @@ function getAiChatAssistantConfig()
 		// Attachment count cap, so the client mirrors the server-side guard
 		// of ai_validate_attachments() instead of hardcoding its own.
 		'maxAttachments' => getDolGlobalInt('AI_ATTACHMENT_MAX_FILES', 5),
-		// Recent exchanges that follow the model by default (sliding window).
-		// Off (0) until an administrator decides otherwise: past answers carry
-		// business content the privacy masking does not cover, so sending them
-		// back on every request is not a default the module takes by itself.
-		'autoContext' => getDolGlobalInt('AI_CHAT_CONTEXT_AUTO_EXCHANGES', 2),
+		// Recent messages that follow the model by default (sliding window).
+		// 4 by default, 0 to disable: past answers carry business content the
+		// privacy masking does not cover, so the administrator can turn it off.
+		'autoContext' => min(aiChatContextMaxMessages(), getDolGlobalInt('AI_CHAT_CONTEXT_AUTO_MESSAGES', 4)),
 		// Max size (in characters) of the context sent back to the model, also the cap of one tool result.
-		'contextMaxSize' => getDolGlobalInt('AI_CHAT_CONTEXT_MAX_SIZE', 200000),
+		'contextMaxSize' => getDolGlobalInt('AI_CHAT_CONTEXT_MAX_SIZE', 250000),
 		// The "/" palette of the chat input, always on.
 		'palette' => 1,
 		// The raw API tools in the "/" palette (testing, advanced use); the commands are always there.
@@ -2687,8 +2826,8 @@ function cleanToolSchemaForLLM(array $tools, bool $isLargeSchema = false)
 		// them, even when the schema is large. Truncating to 3 words ("Create documents
 		// other", "Add a single") breaks tool selection. If the schema really is too
 		// big for the chosen model, the right answer is to filter the toolset before
-		// it reaches the LLM (which is what filterToolsProfessional() already does
-		// upstream of this function), not to mutilate each tool's description.
+		// it reaches the LLM (which is what filterToolsByObjects() and filterToolsProfessional()
+		// already do upstream of this function), not to mutilate each tool's description.
 		// Parameter-level compression (stripping defaults, descriptions of optional
 		// fields, etc.) remains gated on $isLargeSchema below.
 		$desc = $tool['description'];
@@ -2696,7 +2835,10 @@ function cleanToolSchemaForLLM(array $tools, bool $isLargeSchema = false)
 		// Get parameters
 		$toolParams = $tool['parameters'] ?? $tool['inputSchema'] ?? [];
 		// requestState is set by the chat after the user confirmed a write, never by the model.
-		unset($toolParams['properties']['requestState']);
+		// The properties of a tool without parameter may be an empty object (encoded as {} in JSON) instead of an array.
+		if (isset($toolParams['properties']) && is_array($toolParams['properties'])) {
+			unset($toolParams['properties']['requestState']);
+		}
 
 		if ($isLargeSchema && isset($toolParams['properties']) && is_array($toolParams['properties'])) {
 			$requiredList = $toolParams['required'] ?? [];
@@ -2713,7 +2855,11 @@ function cleanToolSchemaForLLM(array $tools, bool $isLargeSchema = false)
 				// from the prompt entirely. This saves massive amounts of tokens
 				// on list/search functions (limit, sortorder, sqlfilters, etc).
 				// -----------------------------------------------------------
-				if (!$isRequired && isset($propData['default'])) {
+				// Paging, sort and filter params of list tools are kept (without description): without them,
+				// the model can't answer "the last 5 ..." or filter a list, and gets the 25 first records.
+				// count is kept so a "how many ..." question is answered without loading the records.
+				// subdir, search and recursive are kept so the file tools can list another directory than the root.
+				if (!$isRequired && isset($propData['default']) && !in_array($propKey, array('limit', 'sortfield', 'sortorder', 'sqlfilters', 'count', 'subdir', 'search', 'recursive'))) {
 					continue;
 				}
 
@@ -2760,4 +2906,613 @@ function cleanToolSchemaForLLM(array $tools, bool $isLargeSchema = false)
 	}
 
 	return $cleaned;
+}
+
+/**
+ * Return a turn of the AI assistant history as sent to the model
+ *
+ * @param	string	$text	Text of the turn as stored, "[api_x_create result] {...}" for the result of a tool
+ * @return	string	The text of the turn as sent to the model
+ */
+function aiHistoryTurnForModel(string $text): string
+{
+	// A small model copies "[api_x result] {...}" as its own answer instead of calling the tool.
+	return (string) preg_replace('/^\[([^\]\s]+) result\] */m', 'Done: $1 returned ', $text);
+}
+
+/**
+ * Words naming the objects of the AI assistant tools, from the 'vocabulary' each tool carries (the 'langs', 'keys', 'synonyms', 'combines', 'element', 'fields' and 'label' of its ToolApiBridge::$enrichments entry)
+ *
+ * @param	array<int,array<string,mixed>>	$tools	Tools
+ * @return	array<string,array{langs?:string[],keys?:string[],synonyms?:string[],combines?:array<string,string[]>,element?:string,fields?:array{keys?:string[],synonyms?:string[]},label?:string}>	Words by object
+ */
+function getAiToolsVocabulary(array $tools): array
+{
+	$vocabulary = array();
+	foreach ($tools as $tool) {
+		$vocabulary += (array) ($tool['vocabulary'] ?? array());
+	}
+
+	return $vocabulary;
+}
+
+/**
+ * Return the en_US translator used to match the English words a user types on any install
+ *
+ * @param	string[]	$langfiles	Language files to load
+ * @return	Translate	The en_US translator (cached static instance)
+ */
+function getAiTranslatorEnUs(array $langfiles): Translate
+{
+	global $conf;
+
+	static $langsEnUs = null;
+	if ($langsEnUs === null) {
+		$langsEnUs = new Translate('', $conf);
+		$langsEnUs->setDefaultLang('en_US');
+	}
+	$langsEnUs->loadLangs($langfiles);
+
+	return $langsEnUs;
+}
+
+/**
+ * Return the words to look for in a query of the AI assistant: translation keys in the language of the user and in en_US, and synonyms
+ *
+ * @param	string[]	$keys		Translation keys
+ * @param	string[]	$synonyms	Words matched as they are
+ * @param	Translate	$langs		Language of the user
+ * @param	Translate	$langsEnUs	Translator en_US (getAiTranslatorEnUs())
+ * @param	bool		$isLatin	True to return the words lowercase and without accents
+ * @return	string[]
+ */
+function getAiQueryKeywords(array $keys, array $synonyms, Translate $langs, Translate $langsEnUs, bool $isLatin): array
+{
+	$keywords = array();
+	foreach ($keys as $key) {
+		foreach (array($langs->transnoentities($key), $langsEnUs->transnoentities($key)) as $trans) {
+			// An untranslated composite key ('BillStatusUnpaid') is not a word of the user; a plain word equal to its key ('Customer') is.
+			if ($trans !== '' && !($trans === $key && preg_match('/[A-Z]/', dol_substr($key, 1, 200)))) {
+				$keywords[] = $trans;
+			}
+		}
+	}
+	$keywords = array_merge($keywords, $synonyms);
+	if ($isLatin) {
+		$keywords = array_map(static function (string $word): string {
+			return strtolower(dol_string_unaccent($word));
+		}, $keywords);
+	}
+
+	return array_values(array_unique(array_filter($keywords, static function (string $word): bool {
+		return $word !== '';
+	})));
+}
+
+/**
+ * Return whether a query names one of the words
+ *
+ * @param	string		$searchQuery	Query, lowercase and without accents
+ * @param	string[]	$words			Words, lowercase and without accents (getAiQueryKeywords())
+ * @return	bool	True if the search query names one of the words
+ */
+function aiQueryNamesOneOf(string $searchQuery, array $words): bool
+{
+	foreach ($words as $word) {
+		// Each word may be singular or plural ("leave" for "Leaves", "parties" for "party"); "don" must not match "don't".
+		$pattern = implode('\s+', array_map(static function (string $part): string {
+			return preg_replace('/y$/', '(?:y|ies)', preg_quote(preg_replace('/(?<=\w\w)s$/', '', $part), '/')).'s?';
+		}, preg_split('/\s+/', $word)));
+		if (preg_match('/\b'.$pattern.'\b(?![\'’]t\b)/u', $searchQuery)) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/**
+ * Load the language files of the words naming the objects of the AI assistant tools, for the user and in en_US
+ *
+ * @param	array<string,array<string,mixed>>	$vocabularies	Words by object (getAiToolsVocabulary())
+ * @param	Translate							$langs			Language of the user
+ * @return	Translate											Translator en_US
+ */
+function aiLoadVocabularyLangs(array $vocabularies, Translate $langs): Translate
+{
+	$langfiles = array('main');
+	foreach ($vocabularies as $vocabulary) {
+		$langfiles = array_merge($langfiles, (array) ($vocabulary['langs'] ?? array()));
+	}
+	$langfiles = array_values(array_unique($langfiles));
+	$langs->loadLangs($langfiles);
+
+	return getAiTranslatorEnUs($langfiles);
+}
+
+/**
+ * Return the objects of the AI assistant tools named in a query written in a Latin script
+ *
+ * @param	string							$query	Query of the user
+ * @param	Translate						$langs	Language of the user
+ * @param	array<int,array<string,mixed>>	$tools	Tools, with the words naming their objects
+ * @return	string[]								Objects named in the query
+ */
+function classifyQueryObjects(string $query, Translate $langs, array $tools): array
+{
+	$vocabularies = getAiToolsVocabulary($tools);
+	$langsEnUs = aiLoadVocabularyLangs($vocabularies, $langs);
+
+	$searchQuery = strtolower(dol_string_unaccent($query));
+	$objects = array();
+	foreach ($vocabularies as $object => $vocabulary) {
+		if (aiQueryNamesOneOf($searchQuery, getAiQueryKeywords((array) ($vocabulary['keys'] ?? array()), (array) ($vocabulary['synonyms'] ?? array()), $langs, $langsEnUs, true))) {
+			$objects[] = $object;
+		}
+	}
+	// Under privacy guard level 2, the name of a third party became socid:N.
+	if (isset($vocabularies['thirdparties']) && !in_array('thirdparties', $objects, true) && preg_match('/\bsocid:\d+/', $searchQuery)) {
+		$objects[] = 'thirdparties';
+	}
+	foreach ($vocabularies as $object => $vocabulary) {
+		foreach ((array) ($vocabulary['combines'] ?? array()) as $named => $keys) {
+			if (!in_array($object, $objects, true) && in_array($named, $objects, true) && aiQueryNamesOneOf($searchQuery, getAiQueryKeywords((array) $keys, array(), $langs, $langsEnUs, true))) {
+				$objects[] = $object;
+			}
+		}
+	}
+
+	return $objects;
+}
+
+/**
+ * Return the objects of the past turns of a conversation with the AI assistant: the object of the tool whose result an answer is,
+ * and the objects named in a question
+ *
+ * @param	array<int,array{role:string,text:string}>	$turns	Past turns (aiChatHistoryTurns())
+ * @param	Translate						$langs	Language of the user
+ * @param	array<int,array<string,mixed>>	$tools	Tools the user may use, with the words naming their objects
+ * @return	string[]								Objects of the past turns
+ */
+function aiHistoryObjects(array $turns, Translate $langs, array $tools): array
+{
+	$knownObjects = array_keys(getAiToolsVocabulary($tools));
+	$objectsByTool = array();
+	foreach ($tools as $tool) {
+		if (empty($tool['name'])) {
+			continue;
+		}
+		$objectsByTool[(string) $tool['name']] = array_values((array) ($tool['objects'] ?? array()));
+	}
+
+	$objects = array();
+	foreach ($turns as $turn) {
+		if ($turn['role'] === 'assistant') {
+			// The chat saves an answer as "[<tool name> result] <json>", one line per result on a followup; a tool of several objects tells nothing.
+			preg_match_all('/^\[([a-z0-9_]+) result\]/m', $turn['text'], $matches);
+			foreach ($matches[1] as $toolName) {
+				if (count($objectsByTool[$toolName] ?? array()) === 1) {
+					$objects = array_merge($objects, array_intersect($objectsByTool[$toolName], $knownObjects));
+				}
+			}
+		} else {
+			$objects = array_merge($objects, classifyQueryObjects($turn['text'], $langs, $tools));
+		}
+	}
+
+	return array_values(array_unique($objects));
+}
+
+/**
+ * Return the objects of the AI assistant tools whose fields a query names (phone, email, address) or gives a value of
+ * (an email address, a phone number, or the token the privacy guard put in its place)
+ *
+ * @param	string							$query		Query of the user
+ * @param	Translate						$langs		Language of the user
+ * @param	array<int,array<string,mixed>>	$tools		Tools the user may use, with the words naming their objects
+ * @param	bool							$byWords	False to look only for the values, when the query is not in a Latin script
+ * @return	string[]									Objects with these fields
+ */
+function aiQueryFieldObjects(string $query, Translate $langs, array $tools, bool $byWords = true): array
+{
+	$vocabularies = array_filter(getAiToolsVocabulary($tools), /** @param array<string,mixed> $vocabulary */ static function (array $vocabulary): bool {
+		return !empty($vocabulary['fields']);
+	});
+	if (empty($vocabularies)) {
+		return array();
+	}
+
+	$shapePattern = '/\[\[(?:EMAIL|PHONE|ADDR)_/';
+	if (preg_match($shapePattern, $query) || preg_match($shapePattern, (new PrivacyGuard())->mask($query))) {
+		return array_keys($vocabularies);
+	}
+	if (!$byWords) {
+		return array();
+	}
+
+	$langsEnUs = aiLoadVocabularyLangs($vocabularies + array('' => array('langs' => array('companies'))), $langs);
+	$searchQuery = strtolower(dol_string_unaccent($query));
+	$objects = array();
+	foreach ($vocabularies as $object => $vocabulary) {
+		$fields = (array) $vocabulary['fields'];
+		if (aiQueryNamesOneOf($searchQuery, getAiQueryKeywords((array) ($fields['keys'] ?? array()), (array) ($fields['synonyms'] ?? array()), $langs, $langsEnUs, true))) {
+			$objects[] = $object;
+		}
+	}
+
+	return $objects;
+}
+
+/**
+ * Return the objects of the AI assistant tools a query is about: those it names, the one of the open card, those of the past turns,
+ * or, when none of them gives one, those whose fields it names
+ *
+ * @param	string							$query		Query of the user
+ * @param	string							$element	Element of the card open in the page, validated (empty when none)
+ * @param	array<int,array{role:string,text:string}>	$turns	Past turns (aiChatHistoryTurns())
+ * @param	Translate						$langs		Language of the user
+ * @param	array<int,array<string,mixed>>	$tools		Tools the user may use, with the words naming their objects
+ * @param	bool							$isLatin	False when the query is not in a Latin script: only the open card, the past turns and the values it gives count
+ * @return	string[]									Objects of the query
+ */
+function aiQueryObjects(string $query, string $element, array $turns, Translate $langs, array $tools, bool $isLatin = true): array
+{
+	$objects = array_values(array_unique(array_merge(
+		$isLatin ? classifyQueryObjects($query, $langs, $tools) : array(),
+		aiPageContextObjects($element, $tools),
+		aiHistoryObjects($turns, $langs, $tools)
+	)));
+
+	// Field words are weak: a phone or an address also belongs to an object named elsewhere.
+	return empty($objects) ? aiQueryFieldObjects($query, $langs, $tools, $isLatin) : $objects;
+}
+
+/**
+ * Return the objects of the card open in the page, from the 'element' of the words naming the objects of the tools
+ *
+ * @param	string							$element	Element of the card, validated (empty when none)
+ * @param	array<int,array<string,mixed>>	$tools		Tools the user may use, with the words naming their objects
+ * @return	string[]									Objects of the card
+ */
+function aiPageContextObjects(string $element, array $tools): array
+{
+	$objects = array();
+	if ($element === '') {
+		return $objects;
+	}
+	foreach (getAiToolsVocabulary($tools) as $object => $vocabulary) {
+		if (($vocabulary['element'] ?? '') === $element) {
+			$objects[] = $object;
+		}
+	}
+
+	return $objects;
+}
+
+/**
+ * Keep the AI assistant tools of the objects named in the query, the tools they name ("look the rowid up with api_thirdparties_list")
+ * and the tools that find the rowids they take.
+ * A tool whose objects have no words (another tool class, an endpoint of an external module that gives none) is kept by its categories.
+ *
+ * @param	array<int,array<string,mixed>>	$tools		Tools, with their 'objects', 'vocabulary' and 'categories'
+ * @param	string[]						$objects	Objects named in the query (classifyQueryObjects())
+ * @param	string[]						$categories	Categories of the query (classifyIntentUniversal())
+ * @return	array<int,array<string,mixed>>				Tools kept, or an empty array when no tool works on the objects named
+ */
+function filterToolsByObjects(array $tools, array $objects, array $categories): array
+{
+	$knownObjects = array_keys(getAiToolsVocabulary($tools));
+	$targetCategories = array_merge(array('global'), $categories);
+	$kept = array();
+	$nbForObjects = 0;
+	foreach ($tools as $tool) {
+		$toolObjects = (array) ($tool['objects'] ?? array());
+		if (count(array_intersect($toolObjects, $objects)) > 0) {
+			$kept[] = $tool;
+			$nbForObjects++;
+		} elseif (aiToolKeptByCategories($tool, $knownObjects, $targetCategories)) {
+			$kept[] = $tool;
+		}
+	}
+
+	if ($nbForObjects === 0) {
+		return array();
+	}
+
+	// A rowid argument needs the tool that finds the rowid from a name.
+	$lookupTools = array('thirdparty_ids' => 'api_thirdparties_list', 'socid' => 'api_thirdparties_list', 'user_ids' => 'api_users_list');
+	$keptNames = array_column($kept, 'name');
+	$named = array();
+	foreach ($kept as $tool) {
+		$schema = (array) ($tool['inputSchema'] ?? $tool['parameters'] ?? array());
+		$text = json_encode(array($tool['description'] ?? '', $schema), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+		if (preg_match_all('/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/', (string) $text, $matches)) {
+			$named = array_merge($named, $matches[0]);
+		}
+		$named = array_merge($named, array_values(array_intersect_key($lookupTools, (array) ($schema['properties'] ?? array()))));
+	}
+	foreach ($tools as $tool) {
+		if (in_array($tool['name'] ?? '', $named, true) && !in_array($tool['name'], $keptNames, true)) {
+			$kept[] = $tool;
+			$keptNames[] = $tool['name'];
+		}
+	}
+
+	return $kept;
+}
+
+/**
+ * Order AI assistant tools by block of object: hub objects first, then the other objects by key, then the tools of several objects, then the tools of no object.
+ * A local model reuses only the longest common prefix of the prompt: the same set gives the same bytes, and adding an object keeps the hub blocks in front.
+ *
+ * @param	array<int,array<string,mixed>>	$tools	Tools, with their 'objects'
+ * @return	array<int,array<string,mixed>>			Tools ordered by block, then by name
+ */
+function sortAiToolsByObjectBlock(array $tools): array
+{
+	$hubObjects = array('thirdparties', 'contacts', 'products', 'users');
+	$sortKeys = array();
+	foreach ($tools as $index => $tool) {
+		$toolObjects = array_values((array) ($tool['objects'] ?? array()));
+		$object = '';
+		if (count($toolObjects) === 1) {
+			$hubRank = array_search($toolObjects[0], $hubObjects, true);
+			if ($hubRank !== false) {
+				$rank = (int) $hubRank;
+			} else {
+				$rank = count($hubObjects);
+				$object = (string) $toolObjects[0];
+			}
+		} else {
+			$rank = count($hubObjects) + (count($toolObjects) > 1 ? 1 : 2);
+		}
+		$sortKeys[$index] = array('rank' => $rank, 'object' => $object, 'name' => (string) ($tool['name'] ?? ''));
+	}
+	uksort($tools, static function (int $a, int $b) use ($sortKeys): int {
+		$keyA = $sortKeys[$a];
+		$keyB = $sortKeys[$b];
+		if ($keyA['rank'] !== $keyB['rank']) {
+			return $keyA['rank'] <=> $keyB['rank'];
+		}
+		return strcmp($keyA['object'], $keyB['object']) ?: strcmp($keyA['name'], $keyB['name']);
+	});
+
+	return array_values($tools);
+}
+
+/**
+ * Filter a list of tools based on active intent categories.
+ *
+ * This function narrows down the available tools by matching their assigned
+ * categories against the detected intent categories. Tools tagged as "global"
+ * (the default of McpTool::getCategories()) are always kept, as they apply to
+ * any object (navigation, tools of external modules without categories, ...).
+ *
+ * Behavior:
+ * - If no categories are provided, or only "global" is present, all tools are returned.
+ * - Tools are included if they share at least one category with the target categories.
+ * - Tools with the "global" category are always included.
+ * - If fewer than 3 tools match a detected category, the full tool list is returned as a fallback.
+ *
+ *
+ * @param array<int,array<string,mixed>> $allTools          List of all available tools.
+ * @param string[] $activeCategories  Detected intent categories (e.g., ['billing', 'stock']).
+ *
+ * @return array<int,array<string,mixed>> Filtered list of tools matching the active categories.
+ */
+function filterToolsProfessional(array $allTools, array $activeCategories)
+{
+	if (empty($activeCategories) || (count($activeCategories) === 1 && $activeCategories[0] === 'global')) {
+		return $allTools;
+	}
+
+	$targetCategories = array_merge(['global'], $activeCategories);
+	$filtered = [];
+	$nbMatchingCategory = 0;	// Tools kept for a detected category, not only because they are global
+
+	foreach ($allTools as $tool) {
+		$toolCats = $tool['categories'] ?? ['global'];
+		if (count(array_intersect($toolCats, $targetCategories)) > 0) {
+			$filtered[] = $tool;
+			if (count(array_intersect($toolCats, $activeCategories)) > 0) {
+				$nbMatchingCategory++;
+			}
+		}
+	}
+
+	if ($nbMatchingCategory < 3) {
+		dol_syslog("AI Filter: Too few tools (" . $nbMatchingCategory . ") for the detected categories. Reverting to full schema.", LOG_WARNING);
+		return $allTools;
+	}
+
+	return $filtered;
+}
+
+/**
+ * Return the size of the tools as written in the prompt of the AI assistant, in bytes of their JSON
+ *
+ * @param	array<int,array<string,mixed>>	$tools	Tools
+ * @return	int
+ */
+function aiToolsSize(array $tools): int
+{
+	return strlen((string) json_encode(cleanToolSchemaForLLM($tools, aiToolsAreLargeSchema($tools)), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+}
+
+/**
+ * Return whether so many tools are sent to the model of the AI assistant that their schema is compressed (cleanToolSchemaForLLM())
+ *
+ * @param	array<int,array<string,mixed>>	$tools	Tools
+ * @return	bool
+ */
+function aiToolsAreLargeSchema(array $tools): bool
+{
+	return count($tools) > 100;
+}
+
+/**
+ * Return whether a tool works on no object of the vocabulary, so is kept by its categories
+ *
+ * @param	array<string,mixed>	$tool				Tool
+ * @param	string[]			$knownObjects		Objects of the vocabulary (getAiToolsVocabulary())
+ * @param	string[]			$targetCategories	Categories kept, 'global' included
+ * @return	bool
+ */
+function aiToolKeptByCategories(array $tool, array $knownObjects, array $targetCategories): bool
+{
+	return count(array_intersect((array) ($tool['objects'] ?? array()), $knownObjects)) === 0
+		&& count(array_intersect((array) ($tool['categories'] ?? array('global')), $targetCategories)) > 0;
+}
+
+/**
+ * Choose the tools sent to the model of the AI assistant: those of the objects of the question, else those of its categories,
+ * else, when they are over the size budget, only the tools of no object, the model asking the others with load_tools (aiToolsCatalogPrompt())
+ *
+ * @param	array<int,array<string,mixed>>	$tools		Tools the user may use, with their 'objects', 'vocabulary' and 'categories'
+ * @param	array{query?:string,element?:string,turns?:array<int,array{role:string,text:string}>,latin?:bool,requested?:string[]}	$signals	Question, element of the open card, past turns (aiChatHistoryTurns()), false when the question is not in a Latin script, objects asked with load_tools (aiLoadToolsObjects())
+ * @param	string[]						$categories	Categories of the question (classifyIntentUniversal())
+ * @param	int								$maxSize	Size budget of the tools in bytes (aiToolsSize()), it applies to more than aiLoadToolsMaxObjects() objects and to the categories, 0 for no budget
+ * @param	Translate						$langs		Language of the user
+ * @return	array{tools:array<int,array<string,mixed>>,objects:string[],mode:string}	Tools, objects they were chosen for, and mode: 'objects', 'categories' or 'catalog'
+ */
+function aiSelectTools(array $tools, array $signals, array $categories, int $maxSize, Translate $langs): array
+{
+	// No catalog can be offered without objects.
+	if (empty(getAiToolsVocabulary($tools))) {
+		$maxSize = 0;
+	}
+	$requested = (array) ($signals['requested'] ?? array());
+	if (!empty($requested)) {
+		$kept = filterToolsByObjects($tools, $requested, $categories);
+		if (!empty($kept)) {
+			return array('tools' => $kept, 'objects' => $requested, 'mode' => 'objects');
+		}
+	}
+
+	if (!getDolGlobalString('AI_DISABLE_TOOLS_BY_OBJECT')) {
+		$query = (string) ($signals['query'] ?? '');
+		$element = (string) ($signals['element'] ?? '');
+		$isLatin = (bool) ($signals['latin'] ?? true);
+		$turns = (array) ($signals['turns'] ?? array());
+		$baseObjects = null;
+		while (true) {
+			$objects = aiQueryObjects($query, $element, $turns, $langs, $tools, $isLatin);
+			$kept = filterToolsByObjects($tools, $objects, $categories);
+			if (!empty($kept) && aiToolsFitBudget($kept, $objects, $maxSize)) {
+				return array('tools' => $kept, 'objects' => $objects, 'mode' => 'objects');
+			}
+			if (empty($turns)) {
+				break;
+			}
+			// Without the past turns the set is not smaller: dropping them cannot help.
+			$baseObjects = $baseObjects ?? aiQueryObjects($query, $element, array(), $langs, $tools, $isLatin);
+			if (empty(array_diff($objects, $baseObjects))) {
+				break;
+			}
+			// Over budget: the objects of the past turns go first, the oldest first.
+			array_shift($turns);
+		}
+		if (!empty($kept)) {
+			return array('tools' => aiCatalogModeTools($tools, $categories, $maxSize), 'objects' => array(), 'mode' => 'catalog');
+		}
+	}
+
+	$kept = filterToolsProfessional($tools, $categories);
+	if ($maxSize > 0 && aiToolsSize($kept) > $maxSize) {
+		return array('tools' => aiCatalogModeTools($tools, $categories, $maxSize), 'objects' => array(), 'mode' => 'catalog');
+	}
+
+	return array('tools' => $kept, 'objects' => array(), 'mode' => 'categories');
+}
+
+/**
+ * Return whether the tools of objects found for a question may be sent: a set of at most aiLoadToolsMaxObjects() objects always is
+ *
+ * @param	array<int,array<string,mixed>>	$tools		Tools of the objects
+ * @param	string[]						$objects	Objects
+ * @param	int								$maxSize	Size budget of the tools in bytes (aiToolsSize()), 0 for no budget
+ * @return	bool
+ */
+function aiToolsFitBudget(array $tools, array $objects, int $maxSize): bool
+{
+	return $maxSize <= 0 || count($objects) <= aiLoadToolsMaxObjects() || aiToolsSize($tools) <= $maxSize;
+}
+
+/**
+ * Return the tools of no object of the catalog (those filterToolsByObjects() keeps by their categories), none when they are over the size budget
+ *
+ * @param	array<int,array<string,mixed>>	$tools		Tools the user may use
+ * @param	string[]						$categories	Categories of the question
+ * @param	int								$maxSize	Size budget of the tools in bytes
+ * @return	array<int,array<string,mixed>>
+ */
+function aiCatalogModeTools(array $tools, array $categories, int $maxSize): array
+{
+	$knownObjects = array_keys(getAiToolsVocabulary($tools));
+	$targetCategories = array_merge(array('global'), $categories);
+	$kept = array_values(array_filter($tools, /** @param array<string,mixed> $tool */ static function (array $tool) use ($knownObjects, $targetCategories): bool {
+		return aiToolKeptByCategories($tool, $knownObjects, $targetCategories);
+	}));
+
+	return aiToolsSize($kept) > $maxSize ? array() : $kept;
+}
+
+/**
+ * Return the catalog of the objects of the AI assistant tools: one line "key: label" per object having a tool in the list
+ *
+ * @param	array<int,array<string,mixed>>	$tools	Tools, with the words naming their objects
+ * @return	string							The catalog, one line "key: label" per object having a tool in the list
+ */
+function aiToolsCatalog(array $tools): string
+{
+	$lines = array();
+	foreach (getAiToolsVocabulary($tools) as $object => $vocabulary) {
+		$label = (string) ($vocabulary['label'] ?? '');
+		$lines[] = $object.($label !== '' ? ': '.$label : '');
+	}
+
+	return implode("\n", $lines);
+}
+
+/**
+ * Return the part of the prompt of the AI assistant that lists the objects whose tools the model may ask with load_tools
+ *
+ * @param	array<int,array<string,mixed>>	$tools	Tools the user may use, with the words naming their objects
+ * @return	string									Empty when no tool has an object
+ */
+function aiToolsCatalogPrompt(array $tools): string
+{
+	$catalog = aiToolsCatalog($tools);
+	if ($catalog === '') {
+		return '';
+	}
+
+	$prompt = "## Objects\n";
+	$prompt .= "Only the tools of some objects are listed in ## Tools. When the request needs Dolibarr data or a Dolibarr action on objects whose tools are not listed, answer only {\"tool\": \"load_tools\", \"arguments\": {\"objects\": [\"key\", ...]}} with at most ".aiLoadToolsMaxObjects()." keys of this list: the question is then sent again with their tools. Do it at most once per question.\n";
+	$prompt .= "This comes before any rule above about a missing tool: a tool is missing only when no object of this list can do it.\n";
+	$prompt .= "When you hesitate between objects (is a name a contact, a user or a third party?), ask the user with {\"tool\": \"ask_for_clarification\", \"arguments\": {\"question\": \"...\"}}.\n";
+	$prompt .= $catalog."\n\n";
+
+	return $prompt;
+}
+
+/**
+ * Validate the objects a load_tools answer of the model, or the chat, asks the tools of: keys of objects the user has tools of, aiLoadToolsMaxObjects() at most
+ *
+ * @param	mixed							$requested		Objects asked
+ * @param	array<int,array<string,mixed>>	$tools			Tools the user may use, with the words naming their objects
+ * @param	bool							$alreadyLoaded	True when the tools of the question were already asked once
+ * @return	string[]										Objects accepted, empty when the request is refused
+ */
+function aiLoadToolsObjects($requested, array $tools, bool $alreadyLoaded): array
+{
+	if ($alreadyLoaded || !is_array($requested)) {
+		return array();
+	}
+	$knownObjects = array_keys(getAiToolsVocabulary($tools));
+	$objects = array_values(array_unique(array_filter($requested, /** @param mixed $object */ static function ($object) use ($knownObjects): bool {
+		return is_string($object) && in_array($object, $knownObjects, true);
+	})));
+
+	return array_slice($objects, 0, aiLoadToolsMaxObjects());
 }

@@ -66,7 +66,7 @@ class SocialContributions extends DolibarrApi
 	/**
 	 * Get properties of a social contribution object.
 	 *
-	 * @param	int		$id		ID of the social contribution
+	 * @param	int		$id		ID of the social contribution (use 0 to get a specimen record)
 	 * @return  Object			Object with cleaned properties
 	 *
 	 * @throws RestException 403 Access denied
@@ -79,8 +79,12 @@ class SocialContributions extends DolibarrApi
 		}
 
 		$contrib = new ChargeSociales($this->db);
-		$result = $contrib->fetch($id);
-		if ($result <= 0 || empty($contrib->id)) {
+		if ($id == 0) {
+			$result = $contrib->initAsSpecimen();
+		} else {
+			$result = $contrib->fetch($id);
+		}
+		if ($result <= 0 || ($id != 0 && empty($contrib->id))) {
 			throw new RestException(404, 'Social contribution not found');
 		}
 
@@ -90,6 +94,8 @@ class SocialContributions extends DolibarrApi
 	/**
 	 * List social contributions.
 	 *
+	 * @since 25.0.0 Parameter count
+	 *
 	 * @param string	$sortfield			Sort field
 	 * @param string	$sortorder			Sort order
 	 * @param int		$limit				Limit for list
@@ -97,15 +103,16 @@ class SocialContributions extends DolibarrApi
 	 * @param string	$sqlfilters			Other criteria to filter answers separated by a comma. Syntax example "(t.date_ech:>=:'20240101') and (t.amount:<:100)"
 	 * @param string	$properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool		$pagination_data	If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0
+	 * @param int		$count				Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return array						Array of social contribution objects
-	 * @phan-return ChargeSociales[]|array{data:ChargeSociales[],pagination:array{total:int,page:int,page_count:int,limit:int}}
-	 * @phpstan-return ChargeSociales[]|array{data:ChargeSociales[],pagination:array{total:int,page:int,page_count:int,limit:int}}
+	 * @phan-return ChargeSociales[]|array{data:ChargeSociales[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
+	 * @phpstan-return ChargeSociales[]|array{data:ChargeSociales[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
 	 *
 	 * @throws RestException 400 Bad value for sqlfilters
 	 * @throws RestException 403 Access denied
 	 * @throws RestException 503 Error when retrieving list
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		if (!DolibarrApiAccess::$user->hasRight('tax', 'charges', 'lire')) {
 			throw new RestException(403);
@@ -128,6 +135,11 @@ class SocialContributions extends DolibarrApi
 
 		// This query will count total records matching the filters (before pagination)
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {

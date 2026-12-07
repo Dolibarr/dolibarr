@@ -63,7 +63,7 @@ class MyModuleApi extends DolibarrApi
 	 *
 	 * Return an array with myobject information
 	 *
-	 * @param	int		$id				ID of myobject
+	 * @param	int		$id				ID of myobject (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 * @phan-return	MyObject			Object with cleaned properties
 	 * @phpstan-return	MyObject			Object with cleaned properties
@@ -84,8 +84,12 @@ class MyModuleApi extends DolibarrApi
 			throw new RestException(403, 'Access to instance id='.$id.' of object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
-		$result = $this->myobject->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->myobject->initAsSpecimen();
+		} else {
+			$result = $this->myobject->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'MyObject not found');
 		}
 
@@ -104,16 +108,17 @@ class MyModuleApi extends DolibarrApi
 	 * @param 	int			   $page				Page number
 	 * @param 	string         $sqlfilters          Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
 	 * @param 	string		   $properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
+	 * @param 	int			$count					Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array                               Array of MyObject objects
-	 * @phan-return array<int,MyObject>
-	 * @phpstan-return array<int,MyObject>
+	 * @phan-return array<int,MyObject>|array{count:int}
+	 * @phpstan-return array<int,MyObject>|array{count:int}
 	 *
 	 * @throws RestException 403 Not allowed
 	 * @throws RestException 503 System error
 	 *
 	 * @url	GET /myobjects/
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '')
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $count = 0)
 	{
 		global $hookmanager;
 
@@ -178,6 +183,11 @@ class MyModuleApi extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+		}
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
 		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);

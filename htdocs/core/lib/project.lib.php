@@ -7,6 +7,7 @@
  * Copyright (C) 2023      Gauthier VERDOL      <gauthier.verdol@atm-consulting.fr>
  * Copyright (C) 2024-2026	MDW					<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2024		Vincent de Grandpré	<vincent@de-grandpre.quebec>
+ * Copyright (C) 2026		Liam Esteffe		<49373092+Liam-Esteffe@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -830,7 +831,7 @@ function projectLinesa(&$inc, $parent, &$lines, &$level, $var, $showproject, &$t
 					if ($showlineingray) {
 						$labeltoshow .= '</i>';
 					}
-					print '<td class="tdoverflowmax200" title="'.dol_escape_htmltag($labeltoshow).'">';
+					print '<td class="tdoverflowmax200" title="'.dol_escape_htmltag($lines[$i]->label).'">';
 					print $labeltoshow;
 					print "</td>\n";
 				}
@@ -863,7 +864,7 @@ function projectLinesa(&$inc, $parent, &$lines, &$level, $var, $showproject, &$t
 				if (getDolGlobalString('PROJECT_PLANNED_WORKLOAD_FORMAT')) {
 					$plannedworkloadoutputformat = getDolGlobalString('PROJECT_PLANNED_WORKLOAD_FORMAT');
 				}
-				if (getDolGlobalString('PROJECT_TIMES_SPENT_FORMAT')) {
+				if (getDolGlobalString('PROJECT_TIME_SPENT_FORMAT')) {
 					$timespentoutputformat = getDolGlobalString('PROJECT_TIME_SPENT_FORMAT');
 				}
 
@@ -2900,8 +2901,8 @@ function print_projecttasks_array($db, $form, $socid, $projectsListId, $mytasks 
 
 				print '<td class="tdlineheightsmall tdoverflowmax150">';
 				print $projectstatic->getNomUrl(1, '', 0, '', '-', 0, -1, 'nowraponall');
-				if (!in_array('projectlabel', $hiddenfields)) {
-					print '<br><span class="opacitymedium small">'.dol_escape_htmltag($objp->title).'</span>';
+				if (!in_array('projectlabel', $hiddenfields) && (string) $objp->title !== '') {
+					print '<br><span class="spantitle">'.dol_escape_htmltag($objp->title).'</span>';
 				}
 				print '</td>';
 
@@ -3097,7 +3098,7 @@ function getTaskProgressView($task, $label = true, $progressNumber = true, $hide
 	if (getDolGlobalString('PROJECT_PLANNED_WORKLOAD_FORMAT')) {
 		$plannedworkloadoutputformat = getDolGlobalString('PROJECT_PLANNED_WORKLOAD_FORMAT');
 	}
-	if (getDolGlobalString('PROJECT_TIMES_SPENT_FORMAT')) {
+	if (getDolGlobalString('PROJECT_TIME_SPENT_FORMAT')) {
 		$timespentoutputformat = getDolGlobalString('PROJECT_TIME_SPENT_FORMAT');
 	}
 
