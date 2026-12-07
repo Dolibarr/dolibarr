@@ -2471,6 +2471,7 @@ class CommandeFournisseur extends CommonOrder
 		if (!empty($this->linkedObjects) && array_key_exists('reception', $this->linkedObjects)) {
 			foreach ($this->linkedObjects['reception'] as $element) {
 				if ($element->statut >= 0) {
+					$langs->load('receptions');
 					$this->errors[] = $langs->trans('ReceptionExist');
 					$error++;
 					break;
