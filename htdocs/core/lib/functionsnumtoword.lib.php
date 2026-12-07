@@ -55,6 +55,9 @@ function dol_convertToWord($num, $langs, $currency = '', $centimes = false)
 	if (isModEnabled('numberwords')) {
 		$concatWords = $langs->getLabelFromNumber((string) $num, $currency);
 		return $concatWords;
+	} elseif (preg_match('/^es(?:[_-]|$)/i', (string) $langcode)) {
+		// Dedicated converter for Spanish (agreement of hundreds, "y" between tens and units, long scale)
+		return dolConvertToWordSpanish($num, $langs, $currency, $centimes);
 	} else {
 		$TNum = explode('.', (string) $num);
 
@@ -398,6 +401,111 @@ function dolConvertToWordFrench($num, $langs, $currency = '', $centimes = false)
 	}
 	if ($negative) {
 		$result = 'moins '.$result;
+	}
+
+	return $result;
+}
+
+
+/**
+ * Convert a non-negative integer into Spanish words, with the long scale (a billón is a million of millions).
+ *
+ * @param	int		$n				Integer to convert
+ * @param	bool	$beforenoun		true = form used before a masculine noun (un, veintiún instead of uno, veintiuno)
+ * @return	string					Number written in Spanish words
+ */
+function dolConvertIntToSpanishWords($n, $beforenoun = false)
+{
+	$n = (int) $n;
+	if ($n === 0) {
+		return 'cero';
+	}
+
+	$scales = array(
+		array(1000000000000000000, 'trillón', 'trillones'),
+		array(1000000000000, 'billón', 'billones'),
+		array(1000000, 'millón', 'millones'),
+	);
+	foreach ($scales as $scale) {
+		if ($n >= $scale[0]) {
+			$quotient = intdiv($n, $scale[0]);
+			$remainder = $n % $scale[0];
+			$words = dolConvertIntToSpanishWords($quotient, true).' '.($quotient === 1 ? $scale[1] : $scale[2]);
+			return $words.($remainder > 0 ? ' '.dolConvertIntToSpanishWords($remainder, $beforenoun) : '');
+		}
+	}
+
+	if ($n >= 1000) {
+		$thousands = intdiv($n, 1000);
+		$remainder = $n % 1000;
+		$words = ($thousands === 1 ? '' : dolConvertIntToSpanishWords($thousands, true).' ').'mil';
+		return $words.($remainder > 0 ? ' '.dolConvertIntToSpanishWords($remainder, $beforenoun) : '');
+	}
+
+	// hundreds2text() returns upper case words with HTML entities (for es_MX dolNumberToWord())
+	$words = hundreds2text(intdiv($n, 100), intdiv($n % 100, 10), $n % 10);
+	$words = strtr(dol_strtolower($words), array('&oacute' => 'ó', '&eacute' => 'é'));
+	$words = trim(preg_replace('/ +/', ' ', $words));
+	if ($beforenoun) {
+		return (string) preg_replace('/veintiun$/', 'veintiún', $words);
+	}
+
+	return (string) preg_replace('/un$/', 'uno', $words);
+}
+
+
+/**
+ * Convert a number into Spanish words. Used by dol_convertToWord() for Spanish languages.
+ *
+ * @param	float		$num		Number to convert
+ * @param	Translate	$langs		Language object (used for the "and"/"centime"/"centimes" labels)
+ * @param	string		$currency	'' = no currency word, otherwise a currency string appended after the integer part
+ * @param	bool		$centimes	true = spell the decimal part as cents, followed by the label of cents
+ * @return	string					Number written in Spanish words
+ */
+function dolConvertToWordSpanish($num, $langs, $currency = '', $centimes = false)
+{
+	$numstr = number_format((float) $num, 2, '.', '');
+	$negative = false;
+	if (strpos($numstr, '-') === 0) {
+		$negative = true;
+		$numstr = substr($numstr, 1);
+	}
+	$tmptab = explode('.', $numstr);
+	$intpart = (int) $tmptab[0];
+	$cents = isset($tmptab[1]) ? (int) $tmptab[1] : 0;
+
+	$result = ($intpart === 0) ? '' : dolConvertIntToSpanishWords($intpart, !empty($currency));
+
+	if (!empty($currency)) {
+		if ($result === '') {
+			$result = 'cero';
+		}
+		// "de" before the noun after a round number of millions (un millón de euros)
+		$result .= ($intpart >= 1000000 && $intpart % 1000000 === 0 ? ' de ' : ' ').$currency;
+	}
+
+	if ($cents > 0) {
+		if ($centimes) {
+			$label = $langs->transnoentitiesnoconv($cents === 1 ? 'centime' : 'centimes');
+			$and = $langs->transnoentitiesnoconv('and');
+			$centtext = dolConvertIntToSpanishWords($cents, true).' '.$label;
+			if ($result === '') {
+				$result = $centtext;
+			} else {
+				$result .= ' '.$and.' '.$centtext;
+			}
+		} else {
+			// Not an amount: spell the decimal part after "coma"
+			$result = ($result === '' ? 'cero' : $result).' coma '.($cents < 10 ? 'cero ' : '').dolConvertIntToSpanishWords($cents);
+		}
+	}
+
+	if ($result === '') {
+		$result = 'cero';
+	}
+	if ($negative) {
+		$result = 'menos '.$result;
 	}
 
 	return $result;

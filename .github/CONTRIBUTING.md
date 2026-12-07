@@ -66,6 +66,8 @@ Note also that, to fight against excessive AI reports, there are quotas of PR pe
 These quotas are checked for the author of the PR only, whoever the authors of its commits are. A PR that exceeds a quota is closed automatically with the label "PR quota exceeded".
 Any violation of these quotas is a breach of the rules of the project, and may lead to the blocking of your account.
 
+Sending pull requests or commits in bursts (many of them submitted or pushed within a short time, typically by a script or an AI agent) is also forbidden, even below these quotas, and may lead to the blocking of your account too.
+
 
 As the PR Maintainer:
 

@@ -149,6 +149,26 @@ class PaymentSalaryTest extends CommonClassTest
 	}
 
 	/**
+	 * testPaymentSalaryFetchNotFound
+	 *
+	 * @return	void
+	 */
+	public function testPaymentSalaryFetchNotFound()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$localobject = new PaymentSalary($db);
+		$result = $localobject->fetch(999999999);
+
+		$this->assertSame(0, $result, 'fetch() of a missing id must return 0');
+		$this->assertEmpty($localobject->id);
+	}
+
+	/**
 	 * testPaymentSalaryUpdate
 	 *
 	 * @param	PaymentSalary	$localobject	Salary payment

@@ -63,7 +63,7 @@ class Websites extends DolibarrApi
 	 *
 	 * Return an array with website information.
 	 *
-	 * @param   int     $id             ID of website
+	 * @param   int     $id             ID of website (use 0 to get a specimen record)
 	 * @return  array|mixed             Properties of website
 	 * @phan-return Website
 	 * @phpstan-return Website
@@ -75,6 +75,13 @@ class Websites extends DolibarrApi
 	 */
 	public function get($id)
 	{
+		if ($id == 0) {
+			if (!DolibarrApiAccess::$user->hasRight('website', 'read')) {
+				throw new RestException(403);
+			}
+			$this->website->initAsSpecimen();
+			return $this->_cleanObjectDatas($this->website);
+		}
 		return $this->_fetchWebsite($id);
 	}
 
