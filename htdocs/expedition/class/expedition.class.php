@@ -2314,21 +2314,21 @@ class Expedition extends CommonObject
 		// Lines linked to a source object line. The element_type column must be checked, so a line is never
 		// resolved against a source table of a different type (a propaldet rowid is not a commandedet rowid).
 		$srctablearray = array(
-			'cd' => array('table' => 'commandedet', 'types' => "('commande', 'order')"),
-			'pd' => array('table' => 'propaldet', 'types' => "('propal')")
+			'cd' => array('table' => 'commandedet', 'types' => "'commande','order'"),
+			'pd' => array('table' => 'propaldet', 'types' => "'propal'")
 		);
 		foreach ($srctablearray as $alias => $srcinfo) {
-			$sqlsrc = "SELECT ".$alias.".rowid, ".$alias.".fk_product, ".$alias.".label as custom_label, ".$alias.".description, ".$alias.".qty as qty_asked, ".$alias.".product_type, ".$alias.".fk_unit";
-			$sqlsrc .= ", ".$alias.".total_ht, ".$alias.".total_localtax1, ".$alias.".total_localtax2, ".$alias.".total_ttc, ".$alias.".total_tva";
-			$sqlsrc .= ", ".$alias.".fk_remise_except, ".$alias.".fk_product_fournisseur_price as fk_fournprice";
-			$sqlsrc .= ", ".$alias.".vat_src_code, ".$alias.".tva_tx, ".$alias.".localtax1_tx, ".$alias.".localtax2_tx, ".$alias.".localtax1_type, ".$alias.".localtax2_type, ".$alias.".info_bits, ".$alias.".price, ".$alias.".subprice, ".$alias.".remise_percent, ".$alias.".buy_price_ht as pa_ht";
-			$sqlsrc .= ", ".$alias.".fk_multicurrency, ".$alias.".multicurrency_code, ".$alias.".multicurrency_subprice, ".$alias.".multicurrency_total_ht, ".$alias.".multicurrency_total_tva, ".$alias.".multicurrency_total_ttc, ".$alias.".rang, ".$alias.".date_start, ".$alias.".date_end, ".$alias.".special_code";
+			$sqlsrc = "SELECT ".$this->db->sanitize($alias).".rowid, ".$this->db->sanitize($alias).".fk_product, ".$this->db->sanitize($alias).".label as custom_label, ".$this->db->sanitize($alias).".description, ".$this->db->sanitize($alias).".qty as qty_asked, ".$this->db->sanitize($alias).".product_type, ".$this->db->sanitize($alias).".fk_unit";
+			$sqlsrc .= ", ".$this->db->sanitize($alias).".total_ht, ".$this->db->sanitize($alias).".total_localtax1, ".$this->db->sanitize($alias).".total_localtax2, ".$this->db->sanitize($alias).".total_ttc, ".$this->db->sanitize($alias).".total_tva";
+			$sqlsrc .= ", ".$this->db->sanitize($alias).".fk_remise_except, ".$this->db->sanitize($alias).".fk_product_fournisseur_price as fk_fournprice";
+			$sqlsrc .= ", ".$this->db->sanitize($alias).".vat_src_code, ".$this->db->sanitize($alias).".tva_tx, ".$this->db->sanitize($alias).".localtax1_tx, ".$this->db->sanitize($alias).".localtax2_tx, ".$this->db->sanitize($alias).".localtax1_type, ".$this->db->sanitize($alias).".localtax2_type, ".$this->db->sanitize($alias).".info_bits, ".$this->db->sanitize($alias).".price, ".$this->db->sanitize($alias).".subprice, ".$this->db->sanitize($alias).".remise_percent, ".$this->db->sanitize($alias).".buy_price_ht as pa_ht";
+			$sqlsrc .= ", ".$this->db->sanitize($alias).".fk_multicurrency, ".$this->db->sanitize($alias).".multicurrency_code, ".$this->db->sanitize($alias).".multicurrency_subprice, ".$this->db->sanitize($alias).".multicurrency_total_ht, ".$this->db->sanitize($alias).".multicurrency_total_tva, ".$this->db->sanitize($alias).".multicurrency_total_ttc, ".$this->db->sanitize($alias).".rang, ".$this->db->sanitize($alias).".date_start, ".$this->db->sanitize($alias).".date_end, ".$this->db->sanitize($alias).".special_code";
 			$sqlsrc .= $sqlcommon;
-			$sqlsrc .= ", CASE WHEN ed.rang IS NULL OR ed.rang = 0 THEN ".$alias.".rang ELSE ed.rang END as sortorder";
+			$sqlsrc .= ", CASE WHEN ed.rang IS NULL OR ed.rang = 0 THEN ".$this->db->sanitize($alias).".rang ELSE ed.rang END as sortorder";
 			$sqlsrc .= ", ed.fk_elementdet as sortgroup";
 			$sqlsrc .= " FROM ".MAIN_DB_PREFIX."expeditiondet as ed";
-			$sqlsrc .= " INNER JOIN ".MAIN_DB_PREFIX.$srcinfo['table']." as ".$alias." ON ed.fk_elementdet = ".$alias.".rowid AND ed.element_type IN ".$srcinfo['types'];
-			$sqlsrc .= " LEFT JOIN ".MAIN_DB_PREFIX."product as p ON p.rowid = ".$alias.".fk_product";
+			$sqlsrc .= " INNER JOIN ".MAIN_DB_PREFIX.$this->db->sanitize($srcinfo['table'])." as ".$this->db->sanitize($alias)." ON ed.fk_elementdet = ".$this->db->sanitize($alias).".rowid AND ed.element_type IN (".$this->db->sanitize($srcinfo['types'], 1).")";
+			$sqlsrc .= " LEFT JOIN ".MAIN_DB_PREFIX."product as p ON p.rowid = ".$this->db->sanitize($alias).".fk_product";
 			$sqlsrc .= " WHERE ed.fk_expedition = ".((int) $this->id);
 			$sqlunion[] = $sqlsrc;
 		}
