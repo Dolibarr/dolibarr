@@ -281,4 +281,62 @@ class PricesTest extends CommonClassTest
 		//$this->assertEquals(0.25,$newlocalobject->total_tva);
 		//$this->assertEquals(2.73,$newlocalobject->total_ttc);
 	}
+
+	/**
+	 * Test that a float residue of a computation does not extend the decimals shown by price()
+	 *
+	 * @return void
+	 */
+	public function testPriceFloatResidue()
+	{
+		global $conf;
+
+		$savmaxdecimalsshown = getDolGlobalString('MAIN_MAX_DECIMALS_SHOWN');
+		$savmaxdecimalsunit = getDolGlobalString('MAIN_MAX_DECIMALS_UNIT');
+		$savprecision = ini_get('precision');
+
+		try {
+			$conf->global->MAIN_MAX_DECIMALS_SHOWN = '8';
+			$this->assertSame('0.00', price(0.1 + 0.7 - 0.8, 0, 'none'), 'residue of a null result');
+			$this->assertSame('0.00', price(0.8 - 0.7 - 0.1, 0, 'none'), 'residue of a null result has no sign');
+			$this->assertSame('0.00', price(1000.20 - 1000.00 - 0.20, 0, 'none'), 'residue of a null result with larger operands');
+			$this->assertSame('0.20', price(1000.20 - 1000.00, 0, 'none'), 'residue of a non null result');
+			$this->assertSame('-0.20', price(1000.00 - 1000.20, 0, 'none'), 'residue of a negative result');
+			$this->assertSame('0.20', price(100000.20 - 100000.00, 0, 'none'), 'residue of a non null result with larger operands');
+			$this->assertSame('0.20', price((5000000 + 0.2) - 5000000, 0, 'none'), 'residue of a result with operands of 5 millions');
+			$this->assertSame('0.00', price((10000000 + 0.2) - 10000000 - 0.2, 0, 'none'), 'residue of a null result with operands of 10 millions');
+			$this->assertSame('5000000.20', price(5000000.20, 0, 'none'), 'amount above 5 millions');
+			$this->assertSame('123456789012.34', price(123456789012.34, 0, 'none'), 'large amount');
+			$this->assertSame('-123456789012.34', price(-123456789012.34, 0, 'none'), 'large negative amount');
+			$this->assertSame('0.0035', price(0.0035, 0, 'none'), 'significant decimals below the limit are kept');
+			$this->assertSame('-0.0035', price(-0.0035, 0, 'none'), 'significant negative decimals below the limit are kept');
+			$this->assertSame('1.23456789', price(1.23456789, 0, 'none'), 'significant decimals up to the limit are kept');
+			$this->assertSame('0.33333333', price(1 / 3, 0, 'none'), 'decimals above the limit are truncated');
+			$this->assertSame('0.00001235', price(0.0000123456789, 0, 'none'), 'small amount above the limit is truncated');
+			$this->assertSame('-0.33333333', price(-1 / 3, 0, 'none'), 'negative decimals above the limit are truncated');
+			$this->assertSame('1000.20', price('1000.20000000', 0, 'none'), 'amount read from database');
+			$this->assertSame('5000000.20', price(price2num('5000000.20000000' - 0), 0, 'none'), 'residue of a total cleaned by price2num()');
+			$this->assertSame('1000000000000000.00', price('1000000000000000.00000000', 0, 'none'), 'very large amount read from database');
+			$this->assertSame('0.20000000000005', price(1000.20 - 1000.00, 0, 'none', 0), 'no change when truncation is disabled');
+
+			$conf->global->MAIN_MAX_DECIMALS_UNIT = '8';
+			$this->assertSame('1.23456789', price(1.23456789, 0, 'none', 1, -1, 'MU'), 'unit price with the decimals allowed for unit prices');
+			$this->assertSame('0.00001234', price('0.00001234', 0, 'none'), 'small unit price read from database');
+
+			$conf->global->MAIN_MAX_DECIMALS_SHOWN = '8...';
+			$this->assertSame('0.33333333...', price(1 / 3, 0, 'none'), 'truncation of significant decimals is still flagged');
+			$this->assertSame('0.00000001...', price(0.00000001234567, 0, 'none'), 'truncation of a small amount is still flagged');
+			$this->assertSame('0.12345679...', price('0.123456789', 0, 'none'), 'truncation of a string amount is still flagged');
+			$this->assertSame('0.00', price(1000.20 - 1000.00 - 0.20, 0, 'none'), 'residue of a null result with truncation flag');
+			$this->assertSame('0.00', price((string) (1000.20 - 1000.00 - 0.20), 0, 'none'), 'residue of a total converted into a string');
+
+			ini_set('precision', '-1');
+			$conf->global->MAIN_MAX_DECIMALS_SHOWN = '8';
+			$this->assertSame('0.30', price(0.1 + 0.2, 0, 'none'), 'residue shown with a full float precision');
+		} finally {
+			ini_set('precision', $savprecision);
+			$conf->global->MAIN_MAX_DECIMALS_SHOWN = $savmaxdecimalsshown;
+			$conf->global->MAIN_MAX_DECIMALS_UNIT = $savmaxdecimalsunit;
+		}
+	}
 }

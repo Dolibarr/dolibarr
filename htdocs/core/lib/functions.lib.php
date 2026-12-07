@@ -7790,16 +7790,29 @@ function price($amount, $form = 0, $outlangs = '', $trunc = 1, $rounding = -1, $
 	//print "decpart=".$decpart."<br>";
 	$end = '';
 
+	$maxdecimalsshown = getDolGlobalString('MAIN_MAX_DECIMALS_SHOWN');
+	$nbdecimalmaxshown = (int) str_replace('...', '', $maxdecimalsshown);
+	$showtruncation = preg_match('/\.\.\./i', $maxdecimalsshown);
+
+	// Decimals beyond the max to show are rounded, so a float residue (ie 0.1 + 0.7 - 0.8) does not extend the decimals shown.
+	// With "...", only a residue is rounded, so the truncation of significant decimals is still flagged.
+	if ($trunc && dol_strlen($decpart) > $nbdecimalmaxshown) {
+		$roundedamount = round((float) $amount, $nbdecimalmaxshown);
+		if (!$showtruncation || abs($roundedamount - (float) $amount) < pow(10, -$nbdecimalmaxshown - 2)) {
+			$amount = ($roundedamount == 0 ? 0 : $roundedamount);
+			$decpart = preg_replace('/0+$/', '', (string) dol_substr(number_format($roundedamount, $nbdecimalmaxshown, '.', ''), -$nbdecimalmaxshown));
+		}
+	}
+
 	// We increase nbdecimal if there is more decimal than asked (to not loose information)
 	if (dol_strlen($decpart) > $nbdecimal) {
 		$nbdecimal = dol_strlen($decpart);
 	}
 
 	// If nbdecimal is higher than max to show
-	$nbdecimalmaxshown = (int) str_replace('...', '', getDolGlobalString('MAIN_MAX_DECIMALS_SHOWN'));
 	if ($trunc && $nbdecimal > $nbdecimalmaxshown) {
 		$nbdecimal = $nbdecimalmaxshown;
-		if (preg_match('/\.\.\./i', getDolGlobalString('MAIN_MAX_DECIMALS_SHOWN'))) {
+		if ($showtruncation) {
 			// If output is truncated, we show ...
 			$end = '...';
 		}
