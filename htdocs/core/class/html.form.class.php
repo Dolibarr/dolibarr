@@ -7062,7 +7062,7 @@ class Form
 	 * @param 	string 	$selectedchoice 	"" or "no" or "yes"
 	 * @param 	int<0,2>|string $useajax 		0=No, 1=Yes use Ajax to show the popup, 2=Yes and also submit page with &confirm=no if choice is No, 'xxx'=Yes and preoutput confirm box with div id=dialog-confirm-xxx
 	 * @param 	int 	$height 			Force height of box
-	 * @param 	int 	$width 				Force width of box
+	 * @param 	int|string 	$width 				Force width of box
 	 * @return	void
 	 * @deprecated
 	 * @see formconfirm()
@@ -7094,7 +7094,7 @@ class Form
 	 * @param int<0,1>|''|'no'|'yes'|'1'|'0'	$selectedchoice 	'' or 'no', or 'yes' or '1', 1, '0' or 0
 	 * @param int<0,2>|string	$useajax 			0=No, 1=Yes use Ajax to show the popup, 2=Yes and also submit page with &confirm=no if choice is No, 'xxx'=Yes and preoutput confirm box with div id=dialog-confirm-xxx
 	 * @param int|string 	$height 			Min height of box (0 = calculated automatically). Box grows if content is higher.
-	 * @param int 			$width 				Force width of box ('999' or '90%'). Ignored and forced to 90% on smartphones.
+	 * @param int|string 	$width 				Force width of box ('999' or '90%'). Ignored and forced to 95% on smartphones.
 	 * @param int 			$disableformtag 	1=Disable form tag. Can be used if we are already inside a <form> section.
 	 * @param string 		$labelbuttonyes 	Label for Yes
 	 * @param string 		$labelbuttonno 		Label for No
