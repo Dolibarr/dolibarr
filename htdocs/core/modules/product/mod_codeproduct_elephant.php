@@ -264,7 +264,7 @@ class mod_codeproduct_elephant extends ModeleProductCode
 		require_once DOL_DOCUMENT_ROOT.'/core/lib/functions2.lib.php';
 
 		$result = 0;
-		$code = strtoupper(trim($code));
+		$code = strtoupper(trim((string) $code));
 
 		if (empty($code) && $this->code_null && !getDolGlobalString('MAIN_COMPANY_CODE_ALWAYS_REQUIRED')) {
 			$result = 0;
