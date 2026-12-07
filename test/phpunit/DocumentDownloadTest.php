@@ -242,7 +242,7 @@ class DocumentDownloadTest extends \PHPUnit\Framework\TestCase
 	/** @return void */
 	public function testEmptyPublicHashKeepsAuthenticationRequired()
 	{
-		foreach (array('', '!!!') as $hash) {
+		foreach (array('', '!!!', 'public!key', 'shared', array('publickey')) as $hash) {
 			$state = $this->runDownload(array('selection' => null, 'post' => array(), 'get' => array('hashp' => $hash), 'anonymous' => true));
 			$this->assertFalse($state['nologin']);
 			$this->assertFalse($state['nocsrfcheck']);

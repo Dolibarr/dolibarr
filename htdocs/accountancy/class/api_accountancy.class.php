@@ -82,11 +82,11 @@ class Accountancy extends DolibarrApi
 	 *
 	 * @url		GET exportdata
 	 *
+	 * @throws	RestException	400		Accountancy export period not found
+	 * @throws	RestException	400		Accountancy export start or end date not defined
 	 * @throws	RestException	400		Accountancy export start or end date is not a valid date
-	 * @throws	RestException	401		Insufficient rights
-	 * @throws	RestException	404		Accountancy export period not found
-	 * @throws	RestException	404		Accountancy export start or end date not defined
-	 * @throws	RestException	404		Accountancy export format not found
+	 * @throws	RestException	400		Accountancy export format not found
+	 * @throws	RestException	403		Insufficient rights
 	 * @throws	RestException	500		Error on accountancy export
 	 */
 	public function exportData($period, $date_min = '', $date_max = '', $format = '', $lettering = 0, $alreadyexport = 0, $notnotifiedasexport = 0)
@@ -101,11 +101,11 @@ class Accountancy extends DolibarrApi
 		// check parameters
 		$period_available_list = array('lastmonth', 'currentmonth', 'last3months', 'last6months', 'currentyear', 'lastyear', 'fiscalyear', 'lastfiscalyear', 'actualandlastfiscalyear', 'custom');
 		if (!in_array($period, $period_available_list)) {
-			throw new RestException(404, 'Accountancy export period not found');
+			throw new RestException(400, 'Accountancy export period not found');
 		}
 		if ($period == 'custom') {
 			if ($date_min == '' && $date_max == '') {
-				throw new RestException(404, 'Accountancy export start and end date for custom period not defined');
+				throw new RestException(400, 'Accountancy export start and end date for custom period not defined');
 			}
 			// Reject dates that cannot be parsed: ignoring them would drop the filter and export (and flag) every movement
 			foreach (array('date_min' => $date_min, 'date_max' => $date_max) as $date_param => $date_value) {
@@ -136,7 +136,7 @@ class Accountancy extends DolibarrApi
 
 		// get all format available and check if exists
 		if (!array_key_exists($format_number, $format_number_available_list)) {
-			throw new RestException(404, 'Accountancy export format not found');
+			throw new RestException(400, 'Accountancy export format not found');
 		}
 
 		$sortorder = 'ASC'; // by default
@@ -273,6 +273,10 @@ class Accountancy extends DolibarrApi
 
 			// export and only write file without downloading
 			if (!$error) {
+				// The FEC filename (export_journal.tpl.php) is built from the global $search_date_end: use the end of the exported period
+				global $search_date_end;
+				$search_date_end = is_numeric($doc_date_end) ? $doc_date_end : '';
+
 				$result = $accountancyexport->export($bookkeeping->lines, $format_number, 0, 1, 2);
 				if ($result < 0) {
 					$error++;

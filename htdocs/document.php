@@ -58,8 +58,12 @@ $isbatchdownloadrequest = (isset($_POST['action']) && is_string($_POST['action']
 // Some value of modulepart can be used to get resources that are public so no login are required.
 // Note that only directory logo is free to access without login.
 $needlogin = 1;
-// For direct external download link, we don't need to load/check we are into a login session
-if (!$isbatchdownloadrequest && isset($_GET["hashp"]) && preg_replace('/[^a-zA-Z0-9]/', '', $_GET["hashp"]) !== '' && !defined("NOLOGIN")) {
+// For direct external download link, we don't need to load/check we are into a login session.
+// The parameter is sanitized later with GETPOST('hashp', 'aZ09'), so we check here with the same rules
+// that the value will not be cleaned to '': a value with an unexpected char, or the value 'shared',
+// is forced to '' by GETPOST and must not allow to continue with an anonymous user.
+$tmphashp = (isset($_GET["hashp"]) && is_string($_GET["hashp"]) ? trim($_GET["hashp"]) : '');
+if (!$isbatchdownloadrequest && $tmphashp !== '' && $tmphashp != 'shared' && !preg_match('/[^a-z0-9_\-\.]/i', $tmphashp) && !defined("NOLOGIN")) {
 	$needlogin = 0;
 }
 // Some value of modulepart can be used to get resources that are public so no login are required.

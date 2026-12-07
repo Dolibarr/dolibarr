@@ -78,7 +78,7 @@ and uses `skill-doli-code-review` for the code review.
 
    End the message with the choices below and wait for the user to reply with a letter:
    - **a) Code review**. When the current branch is not `develop` and the PR is mergeable with the
-     CI OK, this choice becomes **a) Code review and check if it is already fixed in develop (must
+     CI OK, this choice becomes **a) Code and comments review and check if it is already fixed in develop (must
      be a backport in this case)**.
    - **m) Merge** → proposed as soon as the PR is mergeable and no check is in error: checks still
      running (QUEUED, IN_PROGRESS, PENDING) do not block the choice, the merge does not wait for
