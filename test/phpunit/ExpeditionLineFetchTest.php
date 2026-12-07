@@ -347,10 +347,11 @@ class ExpeditionLineFetchTest extends CommonClassTest
 		$propalRow = $this->createSourceRow(52, 'propal', 24, 1);
 
 		$db = $this->createMock(Database::class);
+		$db->method('sanitize')->willReturnArgument(0);
 		$db->expects($this->once())->method('query')->willReturnCallback(function ($sql) {
 			// One union query must cover all source types and filter on element_type
 			$this->assertStringContainsString('UNION ALL', $sql);
-			$this->assertStringContainsString("ed.element_type IN ('commande', 'order')", $sql);
+			$this->assertStringContainsString("ed.element_type IN ('commande','order')", $sql);
 			$this->assertStringContainsString("ed.element_type IN ('propal')", $sql);
 			$this->assertStringContainsString('INNER JOIN', $sql);
 			return true;
