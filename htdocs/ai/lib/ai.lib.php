@@ -3503,7 +3503,7 @@ function aiCatalogModeTools(array $tools, array $categories, int $maxSize): arra
  *
  * @param	array<int,array<string,mixed>>	$tools			Tools, with the words naming their objects
  * @param	bool							$withActions	True to add the actions of each object: the end of the names "api_<key>_<action>", or the full name of a tool named otherwise, and a last line "other" with the tools of no object that are not always sent (aiCatalogModeTools())
- * @return	string
+ * @return	string							The catalog, one line "key: label" per object having a tool in the list
  */
 function aiToolsCatalog(array $tools, bool $withActions = false): string
 {
