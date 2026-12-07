@@ -1292,6 +1292,8 @@ class Project extends CommonObject
 		if ($this->status != self::STATUS_CLOSED) {
 			$setoppstatussql = '';
 			$targetoppstatus = (int) $opp_status;
+			$idoppstatuswon = 0;
+			$idoppstatuslost = 0;
 
 			if ($targetoppstatus > 0) {
 				$idoppstatuswon = (int) dol_getIdFromCode($this->db, 'WON', 'c_lead_status', 'code', 'rowid');
@@ -1306,7 +1308,7 @@ class Project extends CommonObject
 					return -1;
 				}
 
-				$setoppstatussql = ", fk_opp_status = ".$targetoppstatus.", opp_percent = ".(($targetoppstatus == $idoppstatuswon) ? 100 : 0);
+				$setoppstatussql = ", fk_opp_status = ".((int) $targetoppstatus).", opp_percent = ".(($targetoppstatus == $idoppstatuswon) ? 100 : 0);
 			}
 
 			$this->db->begin();
