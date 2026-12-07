@@ -11363,7 +11363,7 @@ class Form
 				$listoffieldsforselection .= '</label>';
 				if (!empty($draganddrop)) {
 					// Picto of drag and drop, at the end of the line
-					$listoffieldsforselection .= img_picto($langs->trans("MoveField", !empty($key) ? $key : 'none'), 'grip', 'class="opacitymedium boxhandle hideonsmartphone cursormove"');
+					$listoffieldsforselection .= img_picto($langs->trans("MoveField", !empty($key) ? $key : 'none'), 'grip', 'class="opacitymedium boxhandle cursormove"');
 				}
 				$listoffieldsforselection .= '</li>';
 				$listcheckedstring .= (empty($val['checked']) ? '' : $key . ',');

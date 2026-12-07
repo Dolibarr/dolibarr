@@ -2163,4 +2163,58 @@ $(function() {
 
 }
 
+/*
+ * Allow the drag and drop of jQuery UI sortable components on touch devices (smartphone, webview):
+ * the touch events done on a drag handle (class boxhandle) are converted into the mouse events expected by jQuery UI.
+ */
+(function () {
+	var dolTouchDragInProgress = false;
+
+	function dolTouchToMouseEvent(event, mouseEventType) {
+		var touch = event.changedTouches[0];
+		var mouseEvent = new MouseEvent(mouseEventType, {
+			bubbles: true,
+			cancelable: true,
+			view: window,
+			detail: 1,
+			screenX: touch.screenX,
+			screenY: touch.screenY,
+			clientX: touch.clientX,
+			clientY: touch.clientY,
+			button: 0,
+			buttons: (mouseEventType === 'mouseup' ? 0 : 1)
+		});
+		touch.target.dispatchEvent(mouseEvent);
+	}
+
+	document.addEventListener('touchstart', function (event) {
+		if (event.touches.length !== 1 || !event.target.closest || !event.target.closest('.boxhandle')) {
+			return;
+		}
+		dolTouchDragInProgress = true;
+		event.preventDefault();		/* Avoid the scroll of the page and the mouse events emulated by the browser */
+		dolTouchToMouseEvent(event, 'mouseover');
+		dolTouchToMouseEvent(event, 'mousemove');
+		dolTouchToMouseEvent(event, 'mousedown');
+	}, {passive: false});
+
+	document.addEventListener('touchmove', function (event) {
+		if (!dolTouchDragInProgress) {
+			return;
+		}
+		event.preventDefault();
+		dolTouchToMouseEvent(event, 'mousemove');
+	}, {passive: false});
+
+	function dolTouchEnd(event) {
+		if (!dolTouchDragInProgress) {
+			return;
+		}
+		dolTouchDragInProgress = false;
+		dolTouchToMouseEvent(event, 'mouseup');
+	}
+	document.addEventListener('touchend', dolTouchEnd);
+	document.addEventListener('touchcancel', dolTouchEnd);
+})();
+
 // End of lib_head.js.php
