@@ -4013,6 +4013,13 @@ class EmailCollector extends CommonObject
 				// Error for email or not ?
 				// Note: we must test also $errorforemail (set for example by an error of SQL request to find the object linked to the
 				// email), because the transaction of the email is rolled back if $errorforemail is set, so the email must not be moved.
+				// Queue the move only after the actions have been committed.
+				if (!$errorforactions && !$errorforemail && empty($mode) && !$this->db->commit()) {
+					$errorforemail++;
+					$this->error = $this->db->lasterror() ?: $langs->trans('ErrorFailedToUpdateRecord');
+					$this->errors[] = $this->error;
+				}
+
 				if (!$errorforactions && !$errorforemail) {
 					if (!empty($targetdir)) {
 						if (getDolGlobalString('MAIN_IMAP_USE_PHPIMAP')) {
@@ -4055,9 +4062,7 @@ class EmailCollector extends CommonObject
 					$nbactiondone += $nbactiondoneforemail;
 					$nbemailok++;
 
-					if (empty($mode)) {
-						$this->db->commit();
-					} else {
+					if (!empty($mode)) {
 						$this->db->rollback();
 					}
 
