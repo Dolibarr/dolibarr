@@ -606,17 +606,26 @@ if ($object->element == 'order_supplier' && isModEnabled('stock') && in_array((i
 		$qtyreceived = isset($receivedcache[$object->id][$line->id]) ? $receivedcache[$object->id][$line->id]['received'] : 0;
 		$qtydraft = isset($receivedcache[$object->id][$line->id]) ? $receivedcache[$object->id][$line->id]['draft'] : 0;
 		$qtytoreceive = $line->qty - $qtyreceived;
-		print '<span title="'.dol_escape_htmltag($langs->trans("QtyReceived")).'">'.price2num($qtyreceived, 'MS').'</span>';
-		if ($qtytoreceive > 0) {
-			print '<br><span class="small warning nowraponall">'.$langs->trans("QtyToReceive").' : '.price2num($qtytoreceive, 'MS').'</span>';
-		} elseif ($qtytoreceive < 0) {
-			// More received than ordered (a reception line may go over the order line): shown, nothing is blocked
-			print '<br><span class="small warning nowraponall">'.$langs->trans("QtyReceivedInExcess", price2num(-$qtytoreceive, 'MS')).'</span>';
+		$receivedcompletely = ((int) $object->status == CommandeFournisseur::STATUS_RECEIVED_COMPLETELY);
+		if ($receivedcompletely && empty($receivedcache[$object->id])) {
+			// Order set received completely without any reception or dispatch recorded (e.g. imported): nothing to say
+			print '&nbsp;';
 		} else {
-			print ' '.img_picto($langs->trans("Received"), 'check', 'class="valignmiddle opacitymedium"');
-		}
-		if ($qtydraft > 0) {
-			print '<br><span class="small opacitymedium nowraponall">+'.price2num($qtydraft, 'MS').' ('.$langs->trans("Draft").')</span>';
+			print '<span title="'.dol_escape_htmltag($langs->trans("QtyReceived")).'">'.price2num($qtyreceived, 'MS').'</span>';
+			if ($qtytoreceive > 0) {
+				// Nothing is expected any more on an order received completely
+				if (!$receivedcompletely) {
+					print '<br><span class="small warning nowraponall">'.$langs->trans("QtyToReceive").' : '.price2num($qtytoreceive, 'MS').'</span>';
+				}
+			} elseif ($qtytoreceive < 0) {
+				// More received than ordered (a reception line may go over the order line): shown, nothing is blocked
+				print '<br><span class="small warning nowraponall">'.$langs->trans("QtyReceivedInExcess", price2num(-$qtytoreceive, 'MS')).'</span>';
+			} else {
+				print ' '.img_picto($langs->trans("Received"), 'check', 'class="valignmiddle opacitymedium"');
+			}
+			if ($qtydraft > 0) {
+				print '<br><span class="small opacitymedium nowraponall">+'.price2num($qtydraft, 'MS').' ('.$langs->trans("Draft").')</span>';
+			}
 		}
 	} else {
 		print '&nbsp;';
