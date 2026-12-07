@@ -3461,7 +3461,7 @@ function aiCatalogModeTools(array $tools, array $categories, int $maxSize): arra
  * Return the catalog of the objects of the AI assistant tools: one line "key: label" per object having a tool in the list
  *
  * @param	array<int,array<string,mixed>>	$tools	Tools, with the words naming their objects
- * @return	string
+ * @return	string							The catalog, one line "key: label" per object having a tool in the list
  */
 function aiToolsCatalog(array $tools): string
 {
