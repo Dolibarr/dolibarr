@@ -1,7 +1,8 @@
 <?php
-/* Copyright (C) 2026	Laurent Destailleur			<eldy@users.sourceforge.net>
- * Copyright (C) 2026       Frédéric France         <frederic.france@free.fr>
- * Copyright (C) 2026		MDW							<mdeweerd@users.noreply.github.com>
+/* Copyright (C) 2026	Laurent Destailleur		<eldy@users.sourceforge.net>
+ * Copyright (C) 2026   Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2026	MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026	Charlene Benke			<charlene@patas.ch>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -77,6 +78,20 @@ function dolPrintText($s)
 }
 
 /**
+ * Return a text string (possibly on several lines and that should not contain any HTML) ready to be output into a textarea,
+ * as its content or as its placeholder attribute. HTML tags are removed, line feeds are kept and special chars, including double quotes, are escaped.
+ *
+ * @param	string	$s		String to print
+ * @return	string			String ready for HTML output into a textarea or its placeholder
+ * @see dolPrintText(), dolPrintHTMLForTextArea()
+ * @example <textarea placeholder="<?php echo dolPrintTextForTextArea($defaulttext); ?>"><?php echo dolPrintTextForTextArea($text); ?></textarea>
+ */
+function dolPrintTextForTextArea($s)
+{
+	return dol_escape_htmltag(dol_string_nohtmltag($s, 2, 'UTF-8', 0, 0), 0, 1, '', 0, 1);
+}
+
+/**
  * Return a string (that can be on several lines) ready to be output on a HTML page.
  * To output a text inside an attribute, you can use dolPrintHTMLForAttribute() or dolPrintHTMLForTextArea() inside a textarea
  * With dolPrintHTML(), only content not already in HTML is encoded with HTML.
@@ -85,7 +100,7 @@ function dolPrintText($s)
  * @param	int					$allowiframe		Allow iframe tags
  * @param 	string[] 			$moreallowedtags 	Array of extra allowed tags (in addition to 'common' list)
  * @return	string									String ready for HTML output (sanitized and escape)
- * @see dolPrintHTMLForAttribute(), dolPrintHTMLFortextArea(), dolPrintText()
+ * @see dolPrintHTMLForAttribute(), dolPrintHTMLForTextArea(), dolPrintText()
  * @example <div class="rich-text"><?php echo dolPrintHTML($object->note); ?></div>
  */
 function dolPrintHTML($s, $allowiframe = 0, $moreallowedtags = array())
@@ -112,7 +127,7 @@ function dolPrintHTML($s, $allowiframe = 0, $moreallowedtags = array())
  * @param	int			$escapeonlyhtmltags		1=Escape only html tags, not the special chars like accents.
  * @param	string[]	$allowothertags			List of other tags allowed
  * @return	string								String ready for HTML output
- * @see dolPrintHTML(), dolPrintHTMLFortextArea()
+ * @see dolPrintHTML(), dolPrintHTMLForTextArea()
  * @example <span title="<?php echo dolPrintHTMLForAttribute($tooltip); ?>">?</span>
  */
 function dolPrintHTMLForAttribute($s, $escapeonlyhtmltags = 0, $allowothertags = array())
@@ -140,7 +155,7 @@ function dolPrintHTMLForAttribute($s, $escapeonlyhtmltags = 0, $allowothertags =
  *
  * @param	string	$s		String to print
  * @return	string			String ready for HTML output
- * @see dolPrintHTML(), dolPrintHTMLFortextArea()
+ * @see dolPrintHTML(), dolPrintHTMLForTextArea()
  * @example <a href="<?php echo dolPrintHTMLForAttributeUrl($url); ?>">Link</a>
  */
 function dolPrintHTMLForAttributeUrl($s)
@@ -155,7 +170,7 @@ function dolPrintHTMLForAttributeUrl($s)
  * Return a string ready to be output on input textarea.
  * Differs from dolPrintHTML because all tags are escape. With dolPrintHTML, all tags except common one are escaped.
  * If the content is for a textare that need to edit a text string (not HTML), you can also use
- * dolPrintText() for the textarea.
+ * dolPrintTextForTextArea() for the textarea.
  *
  * @param	string	$s				String to print
  * @param	int		$allowiframe	Allow iframe tags
@@ -178,6 +193,88 @@ function dolPrintHTMLForTextArea($s, $allowiframe = 0)
 function dolPrintPassword($s)
 {
 	return htmlspecialchars($s, ENT_HTML5, 'UTF-8');
+}
+
+/**
+ * Print decorated date-hour (date on one line, hours on a second line in gray)
+ *
+ * @param	int|''|null	$datep			Date ('' or null when there is no start date, as $db->jdate() of an empty field)
+ * @param	int|null	$datef			Second date
+ * @param	int			$fullday		Set to 1 for full day (hours are hidden)
+ * @param	int			$addseconds		Add also seconds
+ * @param	string		$pictotoadd		Picto to add
+ * @param	string|bool	$tzoutput		true or 'gmt' => string is for Greenwich location
+ * 										false or 'tzserver' => output string is for local PHP server TZ usage
+ * 										'tzuser' => output string is for user TZ (current browser TZ with current dst) => In a future, we should have same behaviour than 'tzuserrel'
+ *                                      'tzuserrel' => output string is for user TZ (current browser TZ with dst or not, depending on date position)
+ * @param	int 		$reduceformat	Use 1 to use a reduce format
+ * @return	string						Decorated date
+ * @see dol_print_date()
+ * Note: When output into a table cell, the td must also have the css celldateheight.
+ * @example <td class="center celldateheight"><?php echo dolPrintDates($object->date_creation); ?></td>
+ */
+function dolPrintDates($datep, $datef = null, $fullday = 0, $addseconds = 0, $pictotoadd = '', $tzoutput = 'tzuserrel', $reduceformat = 0)
+{
+	// An event may have no start date (a to-do, for example): dol_getdate() would return an empty array to compare
+	if ($datep === '' || $datep === null) {
+		return $pictotoadd;
+	}
+
+	$tmpa = dol_getdate($datep);
+	if (empty($datef)) {
+		$tmpb = $tmpa;
+	} else {
+		$tmpb = dol_getdate($datef);
+	}
+
+	$s = '';
+
+	if ($tmpa['mday'] == $tmpb['mday'] && $tmpa['mon'] == $tmpb['mon'] && $tmpa['year'] == $tmpb['year']) {
+		// The same day
+		$s .= '<div class="center inline-block">';
+		if ($tmpa['hours'] != $tmpb['hours'] || $tmpa['minutes'] != $tmpb['minutes']) {
+			// Not the same hour
+			$s .=  dol_print_date($datep, 'day'.($reduceformat ? 'reduceformat' : ''), $tzoutput);
+			$s .= $pictotoadd;
+			if (empty($fullday)) {
+				$s .=  '<br><span class="small opacitymedium">';
+				$s .=  dol_print_date($datep, 'hour'.($addseconds ? 'sec' : '').'reduceformat', $tzoutput);
+				$s .=  '-'.dol_print_date($datef, 'hour'.($addseconds ? 'sec' : '').'reduceformat', $tzoutput);
+				$s .=  '</span>';
+			}
+		} else {
+			// The same hour
+			$s .=  dol_print_date($datep, 'day'.($reduceformat ? 'reduceformat' : ''), 'tzuserrel');
+			$s .= $pictotoadd;
+			if (empty($fullday)) {
+				$s .=  '<br><span class="small opacitymedium">';
+				$s .=  dol_print_date($datep, 'hour'.($addseconds ? 'sec' : '').'reduceformat', $tzoutput);
+				$s .=  '</span>';
+			}
+		}
+		$s .=  '</div>';
+	} else {
+		// Not the same day
+		$s .=  '<div class="center inline-block dateborderright">';
+		$s .=  dol_print_date($datep, 'day'.($reduceformat ? 'reduceformat' : ''), $tzoutput);
+		if (empty($fullday)) {
+			$s .=  '<br><span class="small opacitymedium">';
+			$s .=  dol_print_date($datep, 'hour'.($addseconds ? 'sec' : '').'reduceformat', $tzoutput);
+			$s .=  '</span>';
+		}
+		$s .=  '</div>';
+		$s .=  '<div class="center inline-block dateborderleft">';
+		$s .=  dol_print_date($datef, 'day'.($reduceformat ? 'reduceformat' : ''), 'tzuserrel');
+		$s .= $pictotoadd;
+		if (empty($fullday)) {
+			$s .=  '<br><span class="small opacitymedium">';
+			$s .=  dol_print_date($datef, 'hour'.($addseconds ? 'sec' : '').'reduceformat', $tzoutput);
+			$s .=  '</span>';
+		}
+		$s .=  '</div>';
+	}
+
+	return $s;
 }
 
 
@@ -1166,7 +1263,7 @@ function dol_banner_tab($object, $paramid, $morehtml = '', $shownav = 1, $fieldi
 	if (!empty($object->name_alias)) {
 		/** @var Societe $object */
 		'@phan-var-force Societe $object';
-		$morehtmlref .= '<div class="refidno opacitymedium banner-object-name-alias">' . dol_escape_htmltag($object->name_alias) . '</div>';
+		$morehtmlref .= '<div class="refidno banner-object-name-alias">' . dol_escape_htmltag($object->name_alias) . '</div>';
 	}
 
 	// Add label
@@ -1236,8 +1333,9 @@ function fieldLabel($langkey, $fieldkey, $fieldrequired = 0)
 
 /**
  * Print decorated date-hour
+ * Deprecated, kept for backward compatibility. Use dolPrintDates() instead.
  *
- * @param	int			$datep			Date
+ * @param	int|''|null	$datep			Date ('' or null when there is no start date, as $db->jdate() of an empty field)
  * @param	int|null	$datef			Second date
  * @param	int			$fullday		Set to 1 for full day (hours are hidden)
  * @param	int			$addseconds		Add also seconds
@@ -1248,64 +1346,11 @@ function fieldLabel($langkey, $fieldkey, $fieldrequired = 0)
  *                                 	    'tzuserrel' => output string is for user TZ (current browser TZ with dst or not, depending on date position)
  * @param	int 		$reduceformat	Use 1 to use a reduce format
  * @return	string						Decorated date
+ * @see dolPrintDates()
  */
 function dolOutputDates($datep, $datef = null, $fullday = 0, $addseconds = 0, $pictotoadd = '', $tzoutput = 'tzuserrel', $reduceformat = 0)
 {
-	$tmpa = dol_getdate($datep);
-	if (empty($datef)) {
-		$tmpb = $tmpa;
-	} else {
-		$tmpb = dol_getdate($datef);
-	}
-
-	$s = '';
-
-	if ($tmpa['mday'] == $tmpb['mday'] && $tmpa['mon'] == $tmpb['mon'] && $tmpa['year'] == $tmpb['year']) {
-		// The same day
-		$s .= '<div class="center inline-block">';
-		if ($tmpa['hours'] != $tmpb['hours'] || $tmpa['minutes'] != $tmpb['minutes']) {
-			// Not the same hour
-			$s .=  dol_print_date($datep, 'day'.($reduceformat ? 'reduceformat' : ''), $tzoutput);
-			$s .= $pictotoadd;
-			if (empty($fullday)) {
-				$s .=  '<br><span class="small opacitymedium">';
-				$s .=  dol_print_date($datep, 'hour'.($addseconds ? 'sec' : '').'reduceformat', $tzoutput);
-				$s .=  '-'.dol_print_date($datef, 'hour'.($addseconds ? 'sec' : '').'reduceformat', $tzoutput);
-				$s .=  '</span>';
-			}
-		} else {
-			// The same hour
-			$s .=  dol_print_date($datep, 'day'.($reduceformat ? 'reduceformat' : ''), 'tzuserrel');
-			$s .= $pictotoadd;
-			if (empty($fullday)) {
-				$s .=  '<br><span class="small opacitymedium">';
-				$s .=  dol_print_date($datep, 'hour'.($addseconds ? 'sec' : '').'reduceformat', $tzoutput);
-				$s .=  '</span>';
-			}
-		}
-		$s .=  '</div>';
-	} else {
-		// Not the same day
-		$s .=  '<div class="center inline-block dateborderright">';
-		$s .=  dol_print_date($datep, 'day'.($reduceformat ? 'reduceformat' : ''), $tzoutput);
-		if (empty($fullday)) {
-			$s .=  '<br><span class="small opacitymedium">';
-			$s .=  dol_print_date($datep, 'hour'.($addseconds ? 'sec' : '').'reduceformat', $tzoutput);
-			$s .=  '</span>';
-		}
-		$s .=  '</div>';
-		$s .=  '<div class="center inline-block dateborderleft">';
-		$s .=  dol_print_date($datef, 'day'.($reduceformat ? 'reduceformat' : ''), 'tzuserrel');
-		$s .= $pictotoadd;
-		if (empty($fullday)) {
-			$s .=  '<br><span class="small opacitymedium">';
-			$s .=  dol_print_date($datef, 'hour'.($addseconds ? 'sec' : '').'reduceformat', $tzoutput);
-			$s .=  '</span>';
-		}
-		$s .=  '</div>';
-	}
-
-	return $s;
+	return dolPrintDates($datep, $datef, $fullday, $addseconds, $pictotoadd, $tzoutput, $reduceformat);
 }
 
 
@@ -1655,6 +1700,7 @@ function img_picto($titlealt, $picto, $moreatt = '', $pictoisfullpath = 0, $srco
 				'vat' => 'infobox-bank_account',
 				'webportal' => 'infobox-portal',
 				'website' => 'infobox-portal',
+				'window-maximize' => 'opacitymedium',
 				//'title_setup'=>'infobox-action', 'tools'=>'infobox-action',
 				'list-alt' => 'imgforviewmode',
 				'calendar' => 'imgforviewmode',
@@ -1873,7 +1919,7 @@ function getImgPictoConv($mode = 'fa')
 			'entity' => 'globe',
 			'graph' => 'chart-line',
 			'grip_title' => 'arrows-alt',
-			'grip' => 'arrows-alt',
+			'grip' => 'grip-lines',
 			'help' => 'question-circle',
 			'generic' => 'file',
 			'holiday' => 'umbrella-beach',
@@ -1950,6 +1996,7 @@ function getImgPictoConv($mode = 'fa')
 			'reception' => 'dolly',
 			'recruitmentjobposition' => 'id-card-alt',
 			'recruitmentcandidature' => 'id-badge',
+			'recycle' => 'recycle',
 			'resize' => 'crop',
 			'supplier_order' => 'dol-order_supplier',
 			'supplier_proposal' => 'file-signature',
@@ -3319,7 +3366,7 @@ function print_fleche_navigation($page, $file, $options = '', $nextpage = 0, $be
 				print '<datalist id="limitlist">';
 			} else {
 				print '<li class="paginationcombolimit valignmiddle">';
-				print '<select id="limit' . (is_numeric($selectlimitsuffix) ? '' : $selectlimitsuffix) . '" name="'.(is_numeric($selectlimitsuffix) ? 'limit' : $selectlimitsuffix).'" class="flat selectlimit nopadding maxwidth75 center' . (is_numeric($selectlimitsuffix) ? '' : ' ' . $selectlimitsuffix) . '" title="' . dol_escape_htmltag($langs->trans("MaxNbOfRecordPerPage")) . '">';
+				print '<select id="limit' . (is_numeric($selectlimitsuffix) ? '' : $selectlimitsuffix) . '" name="'.((is_numeric($selectlimitsuffix) || empty($selectlimitsuffix)) ? 'limit' : $selectlimitsuffix).'" class="flat selectlimit nopadding maxwidth75 center' . (is_numeric($selectlimitsuffix) ? '' : ' ' . $selectlimitsuffix) . '" title="' . dol_escape_htmltag($langs->trans("MaxNbOfRecordPerPage")) . '">';
 			}
 			$tmpchoice = explode(',', $pagesizechoices);
 			$tmpkey = $limit . ':' . $limit;
@@ -3516,13 +3563,18 @@ function yn($yesno, $format = 1, $color = 0)
  *  @param  ''|'mesgs'|'warnings'|'errors'   $style		Which style to use ('mesgs' by default, 'warnings', 'errors')
  *  @param	int				$noduplicate	1 means we do not add the message if already present in session stack
  *  @param	int				$attop			Add the message in the top of the stack (at bottom by default)
+ *  @param	int<0,1>		$closeonlybybutton	1 means the popup of messages of this style can be closed only with its close button, not by a click anywhere on it
  *  @return	void
  *  @see	dol_htmloutput_events()
  *  @example <?php setEventMessage($langs->trans("RecordSaved"), 'mesgs', 0, 0); ?>
  */
-function setEventMessage($mesgs, $style = 'mesgs', $noduplicate = 0, $attop = 0)
+function setEventMessage($mesgs, $style = 'mesgs', $noduplicate = 0, $attop = 0, $closeonlybybutton = 0)
 {
 	//dol_syslog(__FUNCTION__ . " is deprecated", LOG_WARNING);		This is not deprecated, it is used by setEventMessages function
+	if (!empty($closeonlybybutton) && !empty($mesgs)) {
+		// Messages of a same style are shown into one popup, so the option applies to the whole popup of this style
+		$_SESSION['dol_events_closeonlybybutton'][$style] = 1;
+	}
 	if (!is_array($mesgs)) {
 		$mesgs = trim((string) $mesgs);
 		// If mesgs is a not an empty string
@@ -3564,11 +3616,12 @@ function setEventMessage($mesgs, $style = 'mesgs', $noduplicate = 0, $attop = 0)
  *  @param	string			$messagekey		A key to be used to allow the feature "Never show this message during this session again"
  *  @param	int				$noduplicate	1 means we do not add the message if already present in session stack
  *  @param	int				$attop			Add the message in the top of the stack (at bottom by default)
+ *  @param	int<0,1>		$closeonlybybutton	1 means the popup of messages of this style can be closed only with its close button, not by a click anywhere on it
  *  @return	void
  *  @see	dol_htmloutput_events()
  *  @example <?php setEventMessages($langs->trans("Saved"), [], 'mesgs'); ?>
  */
-function setEventMessages($mesg, $mesgs, $style = 'mesgs', $messagekey = '', $noduplicate = 0, $attop = 0)
+function setEventMessages($mesg, $mesgs, $style = 'mesgs', $messagekey = '', $noduplicate = 0, $attop = 0, $closeonlybybutton = 0)
 {
 	if (empty($mesg) && empty($mesgs)) {
 		dol_syslog("Try to add a message in stack, but value to add is empty message" . getCallerInfoString(), LOG_WARNING);
@@ -3583,12 +3636,12 @@ function setEventMessages($mesg, $mesgs, $style = 'mesgs', $messagekey = '', $no
 				dol_print_error(null, 'Bad parameter style=' . $style . ' for setEventMessages');
 			}
 			if (empty($mesgs)) {
-				setEventMessage((string) $mesg, $style, $noduplicate, $attop);
+				setEventMessage((string) $mesg, $style, $noduplicate, $attop, $closeonlybybutton);
 			} else {
 				if (!empty($mesg) && !in_array($mesg, $mesgs)) {
-					setEventMessage($mesg, $style, $noduplicate, $attop); // Add message string if not already into array
+					setEventMessage($mesg, $style, $noduplicate, $attop, $closeonlybybutton); // Add message string if not already into array
 				}
-				setEventMessage($mesgs, $style, $noduplicate, $attop);
+				setEventMessage($mesgs, $style, $noduplicate, $attop, $closeonlybybutton);
 			}
 		}
 	}
@@ -3608,14 +3661,14 @@ function dol_htmloutput_events($disabledoutputofmessages = 0)
 	// Show mesgs
 	if (isset($_SESSION['dol_events']['mesgs'])) {
 		if (empty($disabledoutputofmessages)) {
-			dol_htmloutput_mesg('', $_SESSION['dol_events']['mesgs']);
+			dol_htmloutput_mesg('', $_SESSION['dol_events']['mesgs'], 'ok', 0, empty($_SESSION['dol_events_closeonlybybutton']['mesgs']) ? 0 : 1);
 		}
 		unset($_SESSION['dol_events']['mesgs']);
 	}
 	// Show errors
 	if (isset($_SESSION['dol_events']['errors'])) {
 		if (empty($disabledoutputofmessages)) {
-			dol_htmloutput_mesg('', $_SESSION['dol_events']['errors'], 'error');
+			dol_htmloutput_mesg('', $_SESSION['dol_events']['errors'], 'error', 0, empty($_SESSION['dol_events_closeonlybybutton']['errors']) ? 0 : 1);
 		}
 		unset($_SESSION['dol_events']['errors']);
 	}
@@ -3623,10 +3676,12 @@ function dol_htmloutput_events($disabledoutputofmessages = 0)
 	// Show warnings
 	if (isset($_SESSION['dol_events']['warnings'])) {
 		if (empty($disabledoutputofmessages)) {
-			dol_htmloutput_mesg('', $_SESSION['dol_events']['warnings'], 'warning');
+			dol_htmloutput_mesg('', $_SESSION['dol_events']['warnings'], 'warning', 0, empty($_SESSION['dol_events_closeonlybybutton']['warnings']) ? 0 : 1);
 		}
 		unset($_SESSION['dol_events']['warnings']);
 	}
+
+	unset($_SESSION['dol_events_closeonlybybutton']);
 }
 
 /**
@@ -3637,13 +3692,14 @@ function dol_htmloutput_events($disabledoutputofmessages = 0)
  *	@param	string[]	$mesgarray      Array of message strings or message keys
  *  @param  string		$style          Style of message output ('ok', 'warning' or 'error')
  *  @param  int			$keepembedded   Set to 1 in error message must be kept embedded into its html place (this disable jnotify)
+ *  @param  int<0,1>	$closeonlybybutton	1 means the jnotify popup can't be closed by a click anywhere on it, but only with its close button
  *	@return	string						Return html output
  *
  *  @see    dol_print_error()
  *  @see    dol_htmloutput_errors()
  *  @see    setEventMessages()
  */
-function get_htmloutput_mesg($mesgstring = '', $mesgarray = [], $style = 'ok', $keepembedded = 0)
+function get_htmloutput_mesg($mesgstring = '', $mesgarray = [], $style = 'ok', $keepembedded = 0, $closeonlybybutton = 0)
 {
 	global $conf, $langs;
 
@@ -3679,7 +3735,7 @@ function get_htmloutput_mesg($mesgstring = '', $mesgarray = [], $style = 'ok', $
 
 	if ($out) {
 		if (!empty($conf->use_javascript_ajax) && !getDolGlobalString('MAIN_DISABLE_JQUERY_JNOTIFY') && !defined('DISABLE_JQUERY_JNOTIFY') && empty($keepembedded)) {
-			if ($style == "ok") {
+			if ($style == "ok" && empty($closeonlybybutton)) {
 				// For success messages (green), allow manual click to close immediately without fade
 				$return = '<script nonce="' . getNonce() . '">
 					/* jnotify(message, params) */
@@ -3697,8 +3753,20 @@ function get_htmloutput_mesg($mesgstring = '', $mesgarray = [], $style = 'ok', $
 						});
 					});
 				</script>';
-			} else {
-				// For error and warning messages, close immediately on click without fade
+			} elseif ($style == "ok") {
+				// For success messages (green) with $closeonlybybutton, no close on click (no close button for a non sticky message), the message fades out after the delay
+				$return = '<script nonce="' . getNonce() . '">
+					/* jnotify(message, params) */
+					$(document).ready(function() {
+						$.jnotify(\'' . dol_escape_js($out) . '\', {
+							delay: 3000,
+							type: \'' . dol_escape_js($style) . '\',
+							sticky: false
+						});
+					});
+				</script>';
+			} elseif (!empty($closeonlybybutton)) {
+				// For error and warning messages with $closeonlybybutton, close immediately without fade but only on click on the close button
 				$return = '<script nonce="' . getNonce() . '">
 					$(document).ready(function() {
 						$.jnotify(\'' . dol_escape_js($out) . '\', {
@@ -3707,6 +3775,27 @@ function get_htmloutput_mesg($mesgstring = '', $mesgarray = [], $style = 'ok', $
 							sticky: true,
 							create: function($note) {
 								$note.find("a.jnotify-close").click(function(e) {
+									e.stopPropagation();
+									$note.remove();
+								});
+							}
+						});
+					});
+				</script>';
+			} else {
+				// For error and warning messages, close immediately on click anywhere on the message (except when text is selected) without fade
+				$return = '<script nonce="' . getNonce() . '">
+					$(document).ready(function() {
+						$.jnotify(\'' . dol_escape_js($out) . '\', {
+							delay: 3000,
+							type: \'' . dol_escape_js($style) . '\',
+							sticky: true,
+							showClose: false,
+							create: function($note) {
+								$note.css("cursor", "pointer").click(function(e) {
+									if (window.getSelection && window.getSelection().toString() !== "") {
+										return;
+									}
 									e.stopPropagation();
 									$note.remove();
 								});
@@ -3746,13 +3835,14 @@ function get_htmloutput_errors($mesgstring = '', $mesgarray = array(), $keepembe
  *	@param	string[]	$mesgarray      Array of message strings or message keys
  *	@param  string      $style          Which style to use ('ok', 'warning', 'error')
  *	@param  int         $keepembedded   Set to 1 if message must be kept embedded into its html place (this disable jnotify)
+ *	@param  int<0,1>    $closeonlybybutton	1 means the jnotify popup can't be closed by a click anywhere on it, but only with its close button
  *	@return	void
  *
  *	@see    dol_print_error()
  *	@see    dol_htmloutput_errors()
  *	@see    setEventMessages()
  */
-function dol_htmloutput_mesg($mesgstring = '', $mesgarray = array(), $style = 'ok', $keepembedded = 0)
+function dol_htmloutput_mesg($mesgstring = '', $mesgarray = array(), $style = 'ok', $keepembedded = 0, $closeonlybybutton = 0)
 {
 	if (empty($mesgstring) && (!is_array($mesgarray) || count($mesgarray) == 0)) {
 		return;
@@ -3803,9 +3893,9 @@ function dol_htmloutput_mesg($mesgstring = '', $mesgarray = array(), $style = 'o
 			}
 			$mesgarray = $newmesgarray;
 		}
-		print get_htmloutput_mesg($mesgstring, $mesgarray, ($iserror ? 'error' : 'warning'), $keepembedded);
+		print get_htmloutput_mesg($mesgstring, $mesgarray, ($iserror ? 'error' : 'warning'), $keepembedded, $closeonlybybutton);
 	} else {
-		print get_htmloutput_mesg($mesgstring, $mesgarray, 'ok', $keepembedded);
+		print get_htmloutput_mesg($mesgstring, $mesgarray, 'ok', $keepembedded, $closeonlybybutton);
 	}
 }
 
@@ -4004,6 +4094,12 @@ function printCommonFooter($zone = 'private')
 								// Solution 1: Add handler on submit to check if mandatory fields are empty
 								print 'var form = $(\'[name="'.dol_escape_js($paramkey).'"]\').closest("form");'."\n";
 								print "form.on('submit', function(event) {
+										// Submit done by javascript to reload the page (for example after a change of thirdparty), not to save
+										if (\$(this).find('input[name=\"changecompany\"]').val() == '1') {
+											console.log('Submit is a reload of page after a change of company, so we accept submit with no need to check mandatory fields');
+											return true;
+										}
+
 										var submitter = \$(this).find(':submit:focus').get(0);
 										var buttonName = submitter ? \$(submitter).attr('name') : 'save';
 
@@ -4672,19 +4768,21 @@ function dolGetButtonAction($label, $text = '', $actionType = 'default', $url = 
 		$class = "dropdown-item";
 	} else {
 		$class = 'butAction';
-		if ($actionType == 'edit') {
-			$class = 'butAction butActionEdit';
-		} elseif ($actionType == 'email') {
-			$class = 'butAction butActionEmail';
-		} elseif ($actionType == 'clone') {
-			$class = 'butAction butActionClone';
-		} elseif ($actionType == 'cancel') {
-			$class = 'butAction butActionDelete';
-		} elseif ($actionType == 'danger' || $actionType == 'delete') {
-			$class = 'butAction butActionDelete';
-			if (!empty($url) && strpos($url, 'token=') === false) {
-				$url .= '&token=' . newToken();
+		if (!getDolGlobalString('MAIN_BUTTON_SHOW_FULL_TITLE')) {
+			if ($actionType == 'edit') {
+				$class = 'butAction butActionEdit';
+			} elseif ($actionType == 'email') {
+				$class = 'butAction butActionEmail';
+			} elseif ($actionType == 'clone') {
+				$class = 'butAction butActionClone';
+			} elseif ($actionType == 'cancel') {
+				$class = 'butAction butActionDelete';
+			} elseif ($actionType == 'danger' || $actionType == 'delete') {
+				$class = 'butAction butActionDelete';
 			}
+		}
+		if (($actionType == 'danger' || $actionType == 'delete') && !empty($url) && strpos($url, 'token=') === false) {
+			$url .= '&token=' . newToken();
 		}
 	}
 	if (empty($label) && !empty($userRight) && $userRight > 0 && in_array($actionType, array('email', 'clone', 'delete', 'danger', 'cancel'))) {
@@ -5287,7 +5385,7 @@ function show_actions_messaging($conf, $langs, $db, $filterobj, $objcon = null, 
 {
 	dol_syslog('show_actions_messaging::begin', LOG_DEBUG);
 	global $user, $conf;
-	global $form;
+	global $form, $hookmanager;
 
 	global $param, $massactionbutton;
 
@@ -5299,7 +5397,7 @@ function show_actions_messaging($conf, $langs, $db, $filterobj, $objcon = null, 
 	}
 
 	$histo = array();
-	'@phan-var-force array<int,array{type:string,tododone:string,id:string,datestart:int|string,dateend:int|string,fulldayevent:int,note:string,message:string,percent:string,userid:string,login:string,userfirstname:string,userlastname:string,userphoto:string,msg_from?:string,contact_id?:string,socpeopleassigned?:int[],lastname?:string,firstname?:string,fk_element?:int,elementtype?:string,acode:string,alabel?:string,libelle?:string,apicto?:string}> $histo';
+	'@phan-var-force array<int,array{type:string,tododone:string,id:string,datestart:int|string,dateend:int|string,fulldayevent:int,note:string,message:string,percent:string,userid:string,login:string,userfirstname:string,userlastname:string,userphoto:string,msg_from?:string,msg_to?:string,msg_tocc?:string,contact_id?:string,socpeopleassigned?:int[],lastname?:string,firstname?:string,fk_element?:int,elementtype?:string,acode:string,alabel?:string,libelle?:string,apicto?:string}> $histo';
 
 	$numaction = 0;
 	$now = dol_now();
@@ -5328,7 +5426,7 @@ function show_actions_messaging($conf, $langs, $db, $filterobj, $objcon = null, 
 		$sql .= " a.percent as percent, 'action' as type,";
 		$sql .= " a.fk_element, a.elementtype,";
 		$sql .= " a.fk_contact, a.fulldayevent,";
-		$sql .= " a.email_from as msg_from,";
+		$sql .= " a.email_from as msg_from, a.email_to as msg_to, a.email_tocc as msg_tocc,";
 		$sql .= " c.code as acode, c.libelle as alabel, c.picto as apicto,";
 		$sql .= " u.rowid as user_id, u.login as user_login, u.photo as user_photo, u.firstname as user_firstname, u.lastname as user_lastname";
 		if (is_object($filterobj) && get_class($filterobj) == 'Societe') {
@@ -5590,6 +5688,8 @@ function show_actions_messaging($conf, $langs, $db, $filterobj, $objcon = null, 
 						'userlastname' => $obj->user_lastname,
 						'userphoto' => $obj->user_photo,
 						'msg_from' => $obj->msg_from,
+						'msg_to' => $obj->msg_to,
+						'msg_tocc' => $obj->msg_tocc,
 
 						'contact_id' => $obj->fk_contact,
 						'socpeopleassigned' => $contactaction->socpeopleassigned,
@@ -5990,6 +6090,14 @@ function show_actions_messaging($conf, $langs, $db, $filterobj, $objcon = null, 
 					$out .=  dolPrintHTML($newmess, 0, array('pre', 'code'));
 				}
 				$out .= '</div>';
+			}
+
+			if (is_object($hookmanager)) {
+				$parameters = array('histo' => $histo[$key]);
+				$reshook = $hookmanager->executeHooks('printActionMessagingAfterMessage', $parameters, $actionstatic);
+				if ($reshook >= 0) {
+					$out .= $hookmanager->resPrint;
+				}
 			}
 
 			// Timeline footer

@@ -113,7 +113,7 @@ class Holiday extends CommonObject
 	public $fk_validator;
 
 	/**
-	 * @var int 	Date of validation or approval. TODO: Use date_valid instead for validation.
+	 * @var int|''|null	Date of validation or approval. TODO: Use date_valid instead for validation.
 	 */
 	public $date_valid = 0;
 
@@ -123,7 +123,7 @@ class Holiday extends CommonObject
 	public $fk_user_valid;
 
 	/**
-	 * @var int 	Date approval
+	 * @var int|''|null	Date approval
 	 */
 	public $date_approval;
 
@@ -138,7 +138,7 @@ class Holiday extends CommonObject
 	public $user_approve_id;
 
 	/**
-	 * @var int 	Date for refuse
+	 * @var int|''|null	Date for refuse
 	 */
 	public $date_refuse = 0;
 
@@ -148,7 +148,7 @@ class Holiday extends CommonObject
 	public $fk_user_refuse;
 
 	/**
-	 * @var int 	Date for cancellation
+	 * @var int|''|null	Date for cancellation
 	 */
 	public $date_cancel = 0;
 
@@ -238,7 +238,7 @@ class Holiday extends CommonObject
 	public function getNextNumRef($objsoc)
 	{
 		global $langs, $conf;
-		$langs->load("order");
+		$langs->load("orders");
 
 		if (!getDolGlobalString('HOLIDAY_ADDON')) {
 			$conf->global->HOLIDAY_ADDON = 'mod_holiday_madonna';
@@ -2230,15 +2230,18 @@ class Holiday extends CommonObject
 	public function fetch_users_approver_holiday()
 	{
 		// phpcs:enable
+		global $conf;
 		$users_validator = array();
 
 		$sql = "SELECT DISTINCT ur.fk_user";
 		$sql .= " FROM ".MAIN_DB_PREFIX."user_rights as ur, ".MAIN_DB_PREFIX."rights_def as rd";
 		$sql .= " WHERE ur.fk_id = rd.id and rd.module = 'holiday' AND rd.perms = 'approve'"; // Permission 'Approve';
-		$sql .= "UNION";
+		$sql .= " AND ur.entity = " . (int) $conf->entity;
+		$sql .= " UNION";
 		$sql .= " SELECT DISTINCT ugu.fk_user";
 		$sql .= " FROM ".MAIN_DB_PREFIX."usergroup_user as ugu, ".MAIN_DB_PREFIX."usergroup_rights as ur, ".MAIN_DB_PREFIX."rights_def as rd";
 		$sql .= " WHERE ugu.fk_usergroup = ur.fk_usergroup AND ur.fk_id = rd.id and rd.module = 'holiday' AND rd.perms = 'approve'"; // Permission 'Approve';
+		$sql .= " AND ur.entity = " . (int) $conf->entity;
 		//print $sql;
 
 		dol_syslog(get_class($this)."::fetch_users_approver_holiday sql=".$sql);

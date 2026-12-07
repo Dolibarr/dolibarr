@@ -17,6 +17,7 @@
  * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2025		Nick Fragoulis
  * Copyright (C) 2025       Charlene Benke          <charlene@patas-monkey.com>
+ * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -76,9 +77,6 @@ if (isModEnabled('project')) {
 // Load translation files required by the page
 $langs->loadLangs(array("sendings", "companies", "bills", 'orders', 'stocks', 'other', 'propal', 'productbatch'));
 
-if (isModEnabled('incoterm')) {
-	$langs->load('incoterm');
-}
 if (isModEnabled('productbatch')) {
 	$langs->load('productbatch');
 }
@@ -973,6 +971,7 @@ if (empty($reshook)) {
 					$update_done = false;
 					$line = new ExpeditionLigne($db);
 					$line->fk_expedition = $object->id;
+					$line->origin_id = $origin_id;
 
 					// Extrafields Lines
 					$line->array_options = $extrafields->getOptionalsFromPost($object->table_element_line);
@@ -1264,7 +1263,7 @@ if (empty($reshook)) {
 		}
 
 		if (!$error && isModEnabled('variants') && $prod_entry_mode != 'free') {
-			if ($combinations = GETPOST('combinations', 'array')) {
+			if ($combinations = array_filter(GETPOST('combinations', 'array'))) {
 				// Check if there is a product with the given combination
 				$prodcomb = new ProductCombination($db);
 
@@ -2319,7 +2318,7 @@ if ($action == 'create' && $usercancreate) {
 									}
 									$alreadyQtyBatchSetted[$line->fk_product][$dbatch->batch][intval($warehouse_id)] = $deliverableQty + $alreadyQtyBatchSetted[$line->fk_product][$dbatch->batch][intval($warehouse_id)];
 
-									print '<!-- subj=' . $subj . '/' . $nbofsuggested . ' --><tr ' . ((($subj + 1) == $nbofsuggested) ? 'oddeven' : '') . '>';
+									print '<!-- subj=' . $subj . '/' . $nbofsuggested . ' --><tr' . ((($subj + 1) == $nbofsuggested) ? ' class="oddeven"' : '') . '>';
 									print '<td colspan="3" ></td><td class="center">';
 									$qtylValue = $deliverableQty;
 									if (getDolGlobalBool('SHIPMENT_DONT_PREFILL_QTY', false)) {
@@ -2409,7 +2408,7 @@ if ($action == 'create' && $usercancreate) {
 									$deliverableQty = min($quantityToBeDelivered, $stock);
 									$deliverableQty = max(0, $deliverableQty);
 									// Quantity to send
-									print '<!-- subj=' . $subj . '/' . $nbofsuggested . ' --><tr ' . ((($subj + 1) == $nbofsuggested) ? 'oddeven' : '') . '>';
+									print '<!-- subj=' . $subj . '/' . $nbofsuggested . ' --><tr' . ((($subj + 1) == $nbofsuggested) ? ' class="oddeven"' : '') . '>';
 									print '<td colspan="3" ></td><td class="center"><!-- qty to ship (no lot management for product line indiceAsked=' . $indiceAsked . ') -->';
 									if ($line->product_type == Product::TYPE_PRODUCT || getDolGlobalString('STOCK_SUPPORTS_SERVICES') || getDolGlobalString('SHIPMENT_SUPPORTS_SERVICES')) {
 										// For a virtual product (kit), $deliverableQty is already min($quantityToBeDelivered, $stock) computed above
@@ -2501,7 +2500,7 @@ if ($action == 'create' && $usercancreate) {
 										if ($value['stock'] < $value['stock_alert']) {
 											$img = img_warning($langs->trans("StockTooLow"));
 										}
-										print '<tr class"oddeven"><td>';
+										print '<tr class="oddeven"><td>';
 										print "&nbsp; &nbsp; &nbsp; ->
 											<a href=\"" . DOL_URL_ROOT . "/product/card.php?id=" . $value['id'] . "\">" . $value['fullpath'] . "
 											</a> (" . $value['nb'] . ")</td><td class=\"center\"> " . $value['nb_total'] . "</td><td>&nbsp;</td><td>&nbsp;</td>
@@ -2578,7 +2577,7 @@ if ($action == 'create' && $usercancreate) {
 										}
 										$alreadyQtyBatchSetted[$line->fk_product][$dbatch->batch][intval($warehouse_id)] = $deliverableQty + $alreadyQtyBatchSetted[$line->fk_product][$dbatch->batch][intval($warehouse_id)];
 
-										print '<!-- subj=' . $subj . '/' . $nbofsuggested . ' --><tr ' . ((($subj + 1) == $nbofsuggested) ? 'oddeven' : '') . '><td colspan="3"></td><td class="center">';
+										print '<!-- subj=' . $subj . '/' . $nbofsuggested . ' --><tr' . ((($subj + 1) == $nbofsuggested) ? ' class="oddeven"' : '') . '><td colspan="3"></td><td class="center">';
 										$qtylValue = $deliverableQty;
 										if (getDolGlobalBool('SHIPMENT_DONT_PREFILL_QTY', false)) {
 											$qtylValue = '';
@@ -3948,11 +3947,15 @@ if ($action == 'create' && $usercancreate) {
 			}
 
 			// Set Billed and Closed
-			if ($object->status == Expedition::STATUS_VALIDATED) {
+			if ($object->status == Expedition::STATUS_VALIDATED || $object->status == Expedition::STATUS_CLOSED) {
 				if ($user->hasRight('expedition', 'creer') && $object->status > 0) {
 					if (!$object->billed && getDolGlobalString('WORKFLOW_BILL_ON_SHIPMENT') !== '0') {
 						print dolGetButtonAction('', $langs->trans('ClassifyBilled'), 'default', $_SERVER["PHP_SELF"] . '?action=classifybilled&token=' . newToken() . '&id=' . $object->id, '');
 					}
+				}
+			}
+			if ($object->status == Expedition::STATUS_VALIDATED) {
+				if ($user->hasRight('expedition', 'creer') && $object->status > 0) {
 					print dolGetButtonAction('', $langs->trans("Close"), 'default', $_SERVER["PHP_SELF"] . '?action=classifyclosed&token=' . newToken() . '&id=' . $object->id, '');
 				}
 			}

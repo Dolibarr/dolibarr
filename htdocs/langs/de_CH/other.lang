@@ -39,7 +39,6 @@ FailedToGetFile=Folgende Dateien konnten nicht geladen werden: %s
 BookmarkTitle =Name des Lesezeichens
 BookmarksManagement =Lesezeichen - Verwaltung
 ChooseIfANewWindowMustBeOpenedOnClickOnBookmark =Gib an, ob der Link im selben- oder einem neuen Fenster geladen werden soll.
-ListOfBookmarks =Liste der Lesezeichen
 OpenANewWindow =Neuen Tab öffnen
 SetHereATitleForLink =Gib dem Lesezeichen einen Namen
 UrlOrLink =Link

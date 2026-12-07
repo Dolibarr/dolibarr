@@ -52,7 +52,7 @@ class VariousPayments extends DolibarrApi
 	 *
 	 * Return an array with the various payment information.
 	 *
-	 * @param	int		$id		ID of the various payment
+	 * @param	int		$id		ID of the various payment (use 0 to get a specimen record)
 	 * @return  Object			Object with cleaned properties
 	 *
 	 * @throws RestException 403 Access denied
@@ -65,10 +65,12 @@ class VariousPayments extends DolibarrApi
 		}
 
 		$payment = new PaymentVarious($this->db);
-		$result = $payment->fetch($id);
-		// PaymentVarious::fetch() returns 1 even when the record does not exist,
-		// so also check that the id was actually loaded.
-		if ($result <= 0 || empty($payment->id)) {
+		if ($id == 0) {
+			$result = $payment->initAsSpecimen();
+		} else {
+			$result = $payment->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'Various payment not found');
 		}
 
@@ -80,6 +82,8 @@ class VariousPayments extends DolibarrApi
 	 *
 	 * Get a list of various payments.
 	 *
+	 * @since 25.0.0 Parameter count
+	 *
 	 * @param string	$sortfield	Sort field
 	 * @param string	$sortorder	Sort order
 	 * @param int		$limit		Limit for list
@@ -87,15 +91,16 @@ class VariousPayments extends DolibarrApi
 	 * @param string	$sqlfilters			Other criteria to filter answers separated by a comma. Syntax example "(t.datep:>=:'20240101') and (t.amount:<:100)"
 	 * @param string	$properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool		$pagination_data	If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0
+	 * @param int		$count				Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return array						Array of various payment objects
-	 * @phan-return PaymentVarious[]|array{data:PaymentVarious[],pagination:array{total:int,page:int,page_count:int,limit:int}}
-	 * @phpstan-return PaymentVarious[]|array{data:PaymentVarious[],pagination:array{total:int,page:int,page_count:int,limit:int}}
+	 * @phan-return PaymentVarious[]|array{data:PaymentVarious[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
+	 * @phpstan-return PaymentVarious[]|array{data:PaymentVarious[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
 	 *
 	 * @throws RestException 400 Bad value for sqlfilters
 	 * @throws RestException 403 Access denied
 	 * @throws RestException 503 Error when retrieving list
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		if (!DolibarrApiAccess::$user->hasRight('banque', 'lire')) {
 			throw new RestException(403);
@@ -118,6 +123,11 @@ class VariousPayments extends DolibarrApi
 
 		// This query will count total records matching the filters (before pagination)
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -227,9 +237,7 @@ class VariousPayments extends DolibarrApi
 
 		$payment = new PaymentVarious($this->db);
 		$result = $payment->fetch($id);
-		// PaymentVarious::fetch() returns 1 even when the record does not exist,
-		// so also check that the id was actually loaded.
-		if ($result <= 0 || empty($payment->id)) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Various payment not found');
 		}
 
@@ -279,9 +287,7 @@ class VariousPayments extends DolibarrApi
 
 		$payment = new PaymentVarious($this->db);
 		$result = $payment->fetch($id);
-		// PaymentVarious::fetch() returns 1 even when the record does not exist,
-		// so also check that the id was actually loaded.
-		if ($result <= 0 || empty($payment->id)) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Various payment not found');
 		}
 

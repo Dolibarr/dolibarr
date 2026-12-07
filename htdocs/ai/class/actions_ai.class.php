@@ -24,25 +24,17 @@
  *          page and receives the page's main object when one is loaded.
  */
 
+require_once DOL_DOCUMENT_ROOT.'/core/class/commonhookactions.class.php';
+
 /**
  * Class ActionsAi
  */
-class ActionsAi
+class ActionsAi extends CommonHookActions
 {
 	/**
 	 * @var DoliDB
 	 */
 	public $db;
-
-	/**
-	 * @var string
-	 */
-	public $error = '';
-
-	/**
-	 * @var array<string,mixed>
-	 */
-	public $results = array();
 
 	/**
 	 * Constructor.
@@ -73,7 +65,7 @@ class ActionsAi
 		if (!getDolGlobalInt('AI_EMAILCLEANER_EXPOSE_OPERATION', 0)) return 0;
 
 		$arrayoftypes = (!empty($parameters['arrayoftypes']) && is_array($parameters['arrayoftypes'])) ? $parameters['arrayoftypes'] : array();
-		$langs->load('ai');
+		$langs->load('admin');
 		$arrayoftypes['hook_ai_emailcleaner'] = $langs->trans('AIEmailCleanerOperation');
 		$this->results = $arrayoftypes;
 
