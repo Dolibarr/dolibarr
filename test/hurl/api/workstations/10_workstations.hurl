@@ -19,12 +19,11 @@
 # Only GET requests in this file — write endpoints (POST/PUT/DELETE) are
 #   deliberately not exercised, not even as negative tests, to keep the
 #   suite strictly read-only.
-# STATUS OF PINS: FULLY OBSERVED (green run 2026-12-04, 31/31
-#   requests, hurl on live 25.0.0-beta at commit 69f53f2; re-run after
-#   upstream merge 17b706cf same day re-pinned id=0 to 200-specimen —
-#   final full-green run CONFIRMED on latest develop 2026-12-04,
-#   31/31 requests). The deliberate-change rule applies: "Change this
-#   assert deliberately, never accidentally."
+# STATUS OF PINS: FULLY OBSERVED (green runs 2026-12-04, 31/31 on
+#   commits 69f53f2 and 17b706cf; sqlfilters re-pinned to 200 after
+#   upstream WHERE fix 517b781c on 2026-12-07 — final confirmation
+#   run pending on this develop). The deliberate-change rule applies:
+#   "Change this assert deliberately, never accidentally."
 # Source-derived EXPECTED pins (differ from sibling suites where noted):
 #   - GET {id} with id=0 AND no ref -> 200 with an EMPTY SPECIMEN object
 #     (id=0, specimen:1, ref 'ABCD1234' defaults) — on develop after
@@ -40,20 +39,13 @@
 #   - unknown sortfield -> 503 (same ORDER BY flow as members/
 #     interventions), VERIFY at probe time.
 #   - no read right -> 403; not found -> 404 'Workstation not found'.
-# FINDING 1 (OBSERVED 2026-12-04, hurl run + curl + server log): EVERY
-#   valid sqlfilters query on /workstations answers 503 — index() builds
-#   "FROM llx_workstation_workstation as t AND ((...))" with no WHERE
-#   clause before appending the forged filter, so the SQL is syntactically
-#   invalid. Evidence: 503 'Error when retrieve workstation list : You
-#   have an error in your SQL syntax ... near 'AND ((t.rowid > '0'))';
-#   server log DB_ERROR_SYNTAX from
-#   /var/www/html/workstation/class/api_workstations.class.php:156.
-#   Upstream-report candidate: "Workstations API: sqlfilters produces
-#   invalid SQL (missing WHERE clause) -> 503 on every valid filter".
-#   Until fixed, the positive sqlfilters pins below document the bug
-#   (503), and the unknown-column pin is MASKED by it (cannot be
-#   verified separately). Re-flip the positive pins to 200 when the
-#   WHERE fix lands on develop.
+# FINDING 1 (RESOLVED 2026-12-07): sqlfilters 503 on every valid filter
+#   (missing WHERE clause before the appended filter, DB_ERROR_SYNTAX from
+#   api_workstations.class.php:156) — OBSERVED 2026-12-04 on commit
+#   69f53f2, filed upstream as #43898, FIXED on develop by commit
+#   517b781c (2026-12-07). Positive sqlfilters pins re-flipped to 200.
+#   The unknown-column pin is now UNMASKED (expects 503 on its own
+#   merits — verify on run).
 
 # ---------------------------------------------------------------- MODULE-ENABLED GAUGE (fail fast, readable)
 
@@ -146,24 +138,24 @@ jsonpath "$.error.code" == 400
 
 # ---------------------------------------------------------------- sqlfilters
 
-# OBSERVED (2026-12-04, hurl run + curl + server log): valid filter still
-# answers 503 — masked by FINDING 1 (missing WHERE clause before the
-# appended sqlfilters). Was pinned EXPECTED 200 pre-run. Re-flip to 200
-# when the WHERE fix lands on develop.
+# OBSERVED (2026-12-07, hurl run + curl): the WHERE-clause fix has
+# landed on develop (commit 517b781c, 2026-12-07) — valid sqlfilters
+# now answers 200 with the filtered collection. Upstream issue #43898
+# resolved. Was pinned 503 documenting the bug (OBSERVED 2026-12-04).
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/workstations?sqlfilters=(t.rowid%3A%3E%3A%270%27)&limit=10
-HTTP 503
+HTTP 200
 [Asserts]
-jsonpath "$.error" exists
-jsonpath "$.error.code" == 503
+jsonpath "$" isCollection
 
-# OBSERVED (2026-12-04): always-false filter — same FINDING 1 mask, 503
-# instead of the sibling-consistent 200-empty-collection.
+# OBSERVED (2026-12-07): always-false filter — 200 with valid (empty)
+# collection again after the WHERE fix (commit 517b781c). Was 503 via
+# the bug on 2026-12-04.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/workstations?sqlfilters=(t.rowid%3A%3C%3A%270%27)&limit=10
-HTTP 503
+HTTP 200
 [Asserts]
-jsonpath "$.error.code" == 503
+jsonpath "$" isCollection
 
 # sqlfilters — empty value: filter ignored, list still served
 GET http://{{hostnport}}/api/index.php/workstations?sqlfilters=&limit=5
@@ -171,18 +163,18 @@ HTTP 200
 [Asserts]
 jsonpath "$" count <= 5
 
-# OBSERVED (2026-12-04): LIKE that matches nothing — 503 via FINDING 1,
-# not the 200-empty-collection seen on siblings.
+# OBSERVED (2026-12-07): LIKE that matches nothing — 200 with an empty
+# collection again after the WHERE fix (commit 517b781c). Was 503 via
+# the bug on 2026-12-04.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/workstations?sqlfilters=(t.ref%3Alike%3A%27ZZZ-NO-SUCH-%25%27)&limit=10
-HTTP 503
+HTTP 200
 [Asserts]
-jsonpath "$.error.code" == 503
+jsonpath "$" isCollection
 
-# MASKED (2026-12-04): the 503 here is produced by FINDING 1 (missing
-# WHERE clause), NOT by unknown-column handling — every valid-syntax
-# filter 503s identically until the fix. Pin kept at 503 so the run
-# stays green, but column-whitelist behaviour is unverifiable until then.
+# UNMASKED (2026-12-07): with the WHERE fix landed (commit 517b781c),
+# this now tests unknown-column handling alone. Expected 503 (column
+# not whitelisted, reaches SQL engine) per siblings — VERIFY on run.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/workstations?sqlfilters=(t.nosuchcolumn%3A%3D%3A%271%27)&limit=10
 HTTP 503
@@ -218,14 +210,13 @@ HTTP 200
 [Asserts]
 jsonpath "$" isCollection
 
-# OBSERVED (2026-12-04): combined with a valid sqlfilter answers 503 via
-# FINDING 1 (missing WHERE clause). Was EXPECTED 200 pre-run. Re-flip to
-# 200 isCollection when the fix lands.
+# OBSERVED (2026-12-07): combined with a valid sqlfilter answers 200
+# again after the WHERE fix (commit 517b781c). Was 503 via the bug.
 # Change this assert deliberately, never accidentally.
 GET http://{{hostnport}}/api/index.php/workstations?sortfield=t.rowid&sortorder=DESC&sqlfilters=(t.rowid%3A%3E%3A%270%27)&properties=id%2Cref&limit=2&page=0
-HTTP 503
+HTTP 200
 [Asserts]
-jsonpath "$.error.code" == 503
+jsonpath "$" isCollection
 
 # Combined anchor-request with envelope: page=1 triggers the envelope
 GET http://{{hostnport}}/api/index.php/workstations?sortfield=t.rowid&sortorder=DESC&properties=id%2Cref&limit=2&page=1
