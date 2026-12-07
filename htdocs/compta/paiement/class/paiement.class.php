@@ -1085,7 +1085,7 @@ class Paiement extends CommonObject
 			if ($sqlBankLineIds !== '') {
 				$sql = "UPDATE ".MAIN_DB_PREFIX.'bank';
 				$sql .= " SET dateo = '".$this->db->idate($date)."', datev = '".$this->db->idate($date)."'";
-				$sql .= " WHERE rowid IN (".$sqlBankLineIds.")";
+				$sql .= " WHERE rowid IN (".$this->db->sanitize($sqlBankLineIds).")";
 
 				$result = $this->db->query($sql);
 				if (!$result) {
@@ -1118,7 +1118,7 @@ class Paiement extends CommonObject
 	private function checkBankLinesForDateUpdate($sqlBankLineIds)
 	{
 		$sql = "SELECT b.rappro FROM ".$this->db->prefix()."bank AS b";
-		$sql .= " WHERE b.rowid IN (".$sqlBankLineIds.") ORDER BY b.rowid FOR UPDATE";
+		$sql .= " WHERE b.rowid IN (".$this->db->sanitize($sqlBankLineIds).") ORDER BY b.rowid FOR UPDATE";
 		$resql = $this->db->query($sql);
 		if (!$resql) {
 			$this->error = $this->db->lasterror();
@@ -1133,7 +1133,7 @@ class Paiement extends CommonObject
 
 		// Read the current ledger entries after acquiring the bank locks.
 		$sql = "SELECT ab.rowid FROM ".$this->db->prefix()."accounting_bookkeeping AS ab";
-		$sql .= " WHERE ab.doc_type = 'bank' AND ab.fk_doc IN (".$sqlBankLineIds.")";
+		$sql .= " WHERE ab.doc_type = 'bank' AND ab.fk_doc IN (".$this->db->sanitize($sqlBankLineIds).")";
 		$sql .= $this->db->plimit(1)." FOR UPDATE";
 		$resql = $this->db->query($sql);
 		if (!$resql) {
