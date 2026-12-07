@@ -8981,11 +8981,14 @@ span.select2-dropdown--above {
 	margin-bottom: -1px;
 	min-width: 200px;
 }
-/* The dropdown of the combo to select the number of records per page has the width of the combo, so its right edge is aligned with the combo */
+/* The dropdown of the combo to select the number of records per page has the width of the combo, so its right edge is aligned with the combo,
+   but with a minimum width so the values (5000...) are not truncated when the combo is reduced (on smartphone) */
 .limit.select2-container--open span.select2-dropdown--below,
 .limit.select2-container--open span.select2-dropdown--above {
-	min-width: unset;
+	min-width: 75px;
 }
+/* The max-height of the container .select2-results must be the same than the one of the list, otherwise the last option is out of the dropdown */
+.limit.select2-container--default .select2-results,
 .limit.select2-container--default .select2-results>.select2-results__options {
 	max-height: 420px;
 }
@@ -9044,6 +9047,15 @@ select.multiselectononeline {
 	.select2-container--open .select2-dropdown--below {
 		border-top: 1px solid var(--inputbordercolor);
 		/* border-top: 1px solid #aaaaaa; */
+	}
+}
+/* On smartphone, the dropdown list to add a widget must not be reduced to the width of the picto (text displayed one char per line) */
+@media only screen and (max-width: 767px)
+{
+	.combowidget.select2-container.select2-container--open .select2-dropdown.select2-dropdown--below,
+	.combowidget.select2-container.select2-container--open .select2-dropdown.select2-dropdown--above {
+		min-width: 250px !important;
+		max-width: calc(100vw - 20px);
 	}
 }
 /* The dropdown list to add a widget is larger when there is enough space (no reduction 3). Must be after the rule with min-width 300px (same specificity). */
