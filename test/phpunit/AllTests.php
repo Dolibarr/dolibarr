@@ -297,6 +297,8 @@ class AllTests
 		$suite->addTestSuite('AccountingAccountTest');
 		require_once dirname(__FILE__).'/AssetModelTest.php';
 		$suite->addTestSuite('AssetModelTest');
+		require_once dirname(__FILE__).'/AssetTest.php';
+		$suite->addTestSuite('AssetTest');
 
 		require_once dirname(__FILE__).'/BlockedLogAndLNETest.php';
 		$suite->addTestSuite('BlockedLogAndLNETest');
