@@ -13,6 +13,7 @@
  * Copyright (C) 2020-2026  Open-Dsi                    <support@open-dsi.fr>
  * Copyright (C) 2024-2026  Frédéric France             <frederic.france@free.fr>
  * Copyright (C) 2024-2026	MDW							<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026		Nick Fragoulis
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -1449,6 +1450,26 @@ class Contact extends CommonObject
 			}
 		}
 
+		if (!$error) {
+			// Unlink the events of the contact (the events are kept)
+			$sql = "UPDATE ".MAIN_DB_PREFIX."actioncomm SET fk_contact = NULL WHERE fk_contact = ".((int) $this->id);
+			dol_syslog(__METHOD__, LOG_DEBUG);
+			$resql = $this->db->query($sql);
+			if (!$resql) {
+				$error++;
+				$this->error .= $this->db->lasterror();
+			}
+		}
+		if (!$error) {
+			$sql = "DELETE FROM ".MAIN_DB_PREFIX."actioncomm_resources WHERE element_type = 'socpeople' AND fk_element = ".((int) $this->id);
+			dol_syslog(__METHOD__, LOG_DEBUG);
+			$resql = $this->db->query($sql);
+			if (!$resql) {
+				$error++;
+				$this->error .= $this->db->lasterror();
+			}
+		}
+
 		// Remove the index of the documents of the contact (the files are removed after the commit).
 		// Nothing is done when $nodeletefiles is set: the caller moves the documents elsewhere.
 		$dirofdocuments = '';
@@ -2704,7 +2725,7 @@ class Contact extends CommonObject
 			$i = 0;
 			while ($i < $num) {
 				$obj = $this->db->fetch_object($resql);
-				$tab[$obj->id] = array('fk_socpeople' => $obj->id, 'type_contact' => $obj->fk_c_type_contact);
+				$tab[$obj->id.'_'.$obj->fk_c_type_contact] = array('fk_socpeople' => $obj->id, 'type_contact' => $obj->fk_c_type_contact);
 
 				$i++;
 			}

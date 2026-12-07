@@ -2930,7 +2930,8 @@ class BookKeeping extends CommonObject
 				while ($obj = $this->db->fetch_object($resql)) {
 					$date_start = $this->db->jdate($obj->date_start);
 					$date_end_base = $this->db->jdate($obj->date_end);
-					$date_end = dol_get_last_hour($date_end_base);
+					// A fiscal period may have no end date (open period)
+					$date_end = ($date_end_base === '' ? '' : dol_get_last_hour($date_end_base));
 					$list[] = array(
 						'date_start' => $date_start,
 						'date_end' => $date_end,
@@ -2956,7 +2957,8 @@ class BookKeeping extends CommonObject
 				while ($obj = $this->db->fetch_object($resql)) {
 					$date_start = $this->db->jdate($obj->date_start);
 					$date_end_base = $this->db->jdate($obj->date_end);
-					$date_end = dol_get_last_hour($date_end_base);
+					// A fiscal period may have no end date (open period)
+					$date_end = ($date_end_base === '' ? '' : dol_get_last_hour($date_end_base));
 
 					$list[] = array(
 						'date_start' => $date_start,

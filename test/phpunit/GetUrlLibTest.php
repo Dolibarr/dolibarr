@@ -86,6 +86,12 @@ class GetUrlLibTest extends CommonClassTest
 			print __METHOD__." anamethatdoesnotexist123really mode ".$mode." result=".$result."\n";
 			$this->assertTrue(in_array($result, array('anamethatdoesnotexist123really')), 'Test resolveDNS 4 mode '.$mode);
 
+			// A name the DNS gives no answer for, but the resolver of the system resolves (a short IPv4 notation here), is
+			// resolved: the system resolver is used when dns_get_record() fails, as it does when the DNS cache has just expired.
+			$result = resolveDns('127.1');
+			print __METHOD__." 127.1 mode ".$mode." result=".$result."\n";
+			$this->assertEquals('127.0.0.1', $result, 'Test resolveDNS 7 mode '.$mode);
+
 			// name if ip that resolve both on ipv4and ipv6
 
 			$result = resolveDns('www.dolimed.com');

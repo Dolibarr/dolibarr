@@ -185,7 +185,7 @@ class doc_generic_stock_odt extends ModelePDFStock
 		if ($maxmin > 0) {
 			$texte .= '<input type="hidden" name="MAX_FILE_SIZE" value="'.($maxmin * 1024).'">';	// MAX_FILE_SIZE must precede the field type=file
 		}
-		$texte .= ' <input type="file" name="uploadfile">';
+		$texte .= ' <input type="file" class="maxwidthinputfileonsmartphone" name="uploadfile">';
 		$texte .= '<input type="hidden" value="STOCK_ADDON_PDF_ODT_PATH" name="keyforuploaddir">';
 		$texte .= '<input type="submit" class="button smallpaddingimp reposition" value="'.dol_escape_htmltag($langs->trans("Upload")).'" name="upload">';
 		$texte .= '</div>';
@@ -250,9 +250,6 @@ class doc_generic_stock_odt extends ModelePDFStock
 					return -1;
 				}
 			}
-
-			$stockFournisseur = new ProductFournisseur($this->db);
-			$supplierprices = $stockFournisseur->list_stock_fournisseur_price($object->id);
 
 			$dir = $conf->product->dir_output;
 			$objectref = dol_sanitizeFileName($object->ref);
@@ -414,40 +411,6 @@ class doc_generic_stock_odt extends ModelePDFStock
 						dol_syslog($e->getMessage(), LOG_INFO);
 					}
 				}
-				// Replace tags of lines
-				$foundtagforlines = 1;
-				try {
-					$listlines = $odfHandler->setSegment('supplierprices');
-				} catch (OdfExceptionSegmentNotFound $e) {
-					// We may arrive here if tags for lines not present into template
-					$foundtagforlines = 0;
-					dol_syslog($e->getMessage(), LOG_INFO);
-				}
-				if ($foundtagforlines && !empty($supplierprices)) {
-					foreach ($supplierprices as $supplierprice) {
-						$array_lines = $this->get_substitutionarray_each_var_object($supplierprice, $outputlangs);
-						complete_substitutions_array($array_lines, $outputlangs, $object, $supplierprice, "completesubstitutionarray_lines");
-						// Call the ODTSubstitutionLine hook
-						$parameters = array('odfHandler' => &$odfHandler, 'file' => $file, 'object' => $object, 'outputlangs' => $outputlangs, 'substitutionarray' => &$array_lines, 'line' => $supplierprice);
-						$reshook = $hookmanager->executeHooks('ODTSubstitutionLine', $parameters, $this, $action); // Note that $action and $object may have been modified by some hooks
-						foreach ($array_lines as $key => $val) {
-							try {
-								$listlines->setVars($key, $val, true, 'UTF-8');
-							} catch (SegmentException $e) {
-								dol_syslog($e->getMessage(), LOG_INFO);
-							}
-						}
-						$listlines->merge();
-					}
-					try {
-						$odfHandler->mergeSegment($listlines);
-					} catch (OdfException $e) {
-						$this->error = $e->getMessage();
-						dol_syslog($this->error, LOG_WARNING);
-						return -1;
-					}
-				}
-
 				// Replace labels translated
 				$tmparray = $outputlangs->get_translations_for_substitutions();
 				foreach ($tmparray as $key => $value) {
