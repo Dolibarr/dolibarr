@@ -1811,8 +1811,10 @@ class Product extends CommonObject
 
 						$comb = new ProductCombination($this->db);
 
+						// With VARIANT_INDEPENDENT_PRICES, each variant keeps its own prices, VAT rate and sale/purchase status
+						$keepchildprices = getDolGlobalInt('VARIANT_INDEPENDENT_PRICES');
 						foreach ($comb->fetchAllByFkProductParent($this->id) as $currcomb) {
-							$currcomb->updateProperties($this, $user);
+							$currcomb->updateProperties($this, $user, $keepchildprices);
 						}
 					}
 

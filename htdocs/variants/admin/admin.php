@@ -1,6 +1,7 @@
 <?php
 /* Copyright (C) 2016   	Marcos García   	<marcosgdf@gmail.com>
  * Copyright (C) 2018-2025  Frédéric France 	<frederic.france@free.fr>
+ * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -65,6 +66,11 @@ if ($action) {
 		$error++;
 	}
 
+	if (!dolibarr_set_const($db, 'VARIANT_INDEPENDENT_PRICES', GETPOSTINT('VARIANT_INDEPENDENT_PRICES'), 'chaine', 0, '', $conf->entity)) {
+		setEventMessages($langs->trans('CoreErrorMessage'), null, 'errors');
+		$error++;
+	}
+
 	if (!$error) {
 		setEventMessages($langs->trans('RecordSaved'), null, 'mesgs');
 	}
@@ -102,6 +108,9 @@ print '<td class="right"><input size="3" type="text" class="flat center" name="P
 
 print '<tr class="oddeven"><td>'.$form->textwithpicto($langs->trans('AllowStockMovementVariantParent'), $langs->trans('AllowStockMovementVariantParentHelp')).'</td><td>';
 print $form->selectyesno("VARIANT_ALLOW_STOCK_MOVEMENT_ON_VARIANT_PARENT", getDolGlobalString('VARIANT_ALLOW_STOCK_MOVEMENT_ON_VARIANT_PARENT'), 1).'</td></tr>';
+
+print '<tr class="oddeven"><td>'.$form->textwithpicto($langs->trans('VariantIndependentPrices'), $langs->trans('VariantIndependentPricesHelp')).'</td><td>';
+print $form->selectyesno("VARIANT_INDEPENDENT_PRICES", getDolGlobalInt('VARIANT_INDEPENDENT_PRICES'), 1).'</td></tr>';
 
 print '</table>';
 
