@@ -70,6 +70,11 @@ gh auth login -h github.com -p https -w
 gh auth status
 ````
 
+When vibes.sh is launched by another unix user than the one logged in to gh (root for example,
+which has no gh token), add `--unix-user <unix_user>` to share the gh token of this user instead.
+By default, when vibes.sh is launched by root and root has no gh token, the token of the user who
+ran sudo (SUDO_USER) is used.
+
 ## Run vibe into a container
 ````
 alias vibes='dev/build/docker-vibe/vibes.sh'

@@ -57,7 +57,7 @@ function blockedlogcertadmin_prepare_head($withtabsetup)
 
 	$langs->loadLangs(array("blockedlog", "blockedlogcert"));
 
-	require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlog.class.php';
+	require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlogcert.class.php';
 
 	$param = '';
 	$param .= ($withtabsetup? "?withtab=".$withtabsetup : "");
@@ -709,7 +709,7 @@ function migrate_blockedlogcert_add_end_file()
 {
 	global $conf, $db, $langs, $mysoc;
 
-	include_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlog.class.php';
+	include_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlogcert.class.php';
 
 	$blocklog_static = new BlockedLogCert($db);
 

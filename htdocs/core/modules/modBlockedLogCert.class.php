@@ -197,7 +197,7 @@ class modBlockedLogCert extends DolibarrModules
 			return 0;
 		}
 
-		require_once DOL_DOCUMENT_ROOT . '/blockedlogcert/class/blockedlog.class.php';
+		require_once DOL_DOCUMENT_ROOT . '/blockedlogcert/class/blockedlogcert.class.php';
 		$b = new BlockedLogCert($this->db);
 
 		// Check the context of running company is defined
@@ -445,7 +445,7 @@ class modBlockedLogCert extends DolibarrModules
 		$sql = array();
 
 		// If already used, we add an entry to show we enable module
-		require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlog.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlogcert.class.php';
 		$b = new BlockedLogCert($this->db);
 
 		dol_syslog("modBlockedLogCert::remove option=".$options, LOG_DEBUG);

@@ -216,6 +216,32 @@ class RestAPISupplierInvoiceTest extends AbstractRestAPITest
 	}
 
 	/**
+	 * testRestSupplierInvoiceCreateThirdpartyChecks
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceCreateThirdpartyChecks()
+	{
+		global $conf;
+
+		$test = "Create a supplier invoice with an invalid thirdparty";
+
+		$data = array(
+			"socid" => 999999999,
+			"ref_supplier" => "TEST".mt_rand(0, 99999999),
+		);
+		$this->getUrl('supplierinvoices', "$test (thirdparty not found)", 'POST', $data, 404);
+
+		// Thirdparty 4 of the demo data is a prospect, not a supplier
+		$data["socid"] = 4;
+		$this->getUrl('supplierinvoices', "$test (thirdparty not a supplier)", 'POST', $data, 400);
+
+		$data["socid"] = 1;
+		$this->getUrl('supplierinvoices', "$test (id field)", 'POST', array_merge($data, array("id" => 999999999)), 400);
+		$this->getUrl('supplierinvoices', "$test (other entity)", 'POST', array_merge($data, array("entity" => ((int) $conf->entity) + 1)), 403);
+	}
+
+	/**
 	 * testRestSupplierInvoiceGetLinesNotFound
 	 *
 	 * @return void
@@ -225,6 +251,21 @@ class RestAPISupplierInvoiceTest extends AbstractRestAPITest
 		$test = "Get lines of a supplier invoice that does not exist";
 
 		$this->getUrl('supplierinvoices/999999999/lines', $test, 'GET', null, 404);
+	}
+
+	/**
+	 * testRestSupplierInvoiceIdZero
+	 *
+	 * Id 0 returns a specimen invoice, as for members, thirdparties or users.
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceIdZero()
+	{
+		$test = "Supplier invoice with id 0";
+
+		$result = $this->getUrl('supplierinvoices/0', $test, 'GET');
+		$this->assertEquals('SPECIMEN', $result['content']['ref'], $test." must return the specimen");
 	}
 
 	/**
