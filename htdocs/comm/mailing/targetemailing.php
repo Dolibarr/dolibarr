@@ -125,10 +125,10 @@ if (GETPOST('cancel', 'alpha')) {
 if (!GETPOST('confirmmassaction', 'alpha')) {
 	$massaction = '';
 }
-$module = GETPOST("module", 'alpha');
-$buttonadd = GETPOST('button_'.$module, 'aZ09');
-$buttondelete = GETPOST('button_delete_'.$module, 'aZ09');
 if ($action == 'change' && $permissiontocreate) {		// Change recipients
+	$module = GETPOST("module", 'alpha');
+	$buttonadd = GETPOSTISSET('button_'.$module);
+	$buttondelete = GETPOSTISSET('button_delete_'.$module) && $object->status == $object::STATUS_DRAFT;
 	$result = -1;
 	$obj = null;
 
@@ -187,16 +187,11 @@ if ($action == 'change' && $permissiontocreate) {		// Change recipients
 	}
 	if ($buttondelete) {
 		if ($result > 0) {
-			// If status of emailing is sent completely, change to to send partially
-			if ($object->status == $object::STATUS_SENTCOMPLETELY) {
-				$object->setStatut($object::STATUS_SENTPARTIALY);
-			}
-
-			setEventMessages($langs->trans("RemoveRecipient").': '.$result.' '.$langs->trans("ItemsCount"), null, 'mesgs');
+			setEventMessages($langs->trans("XTargetsRemoved", $result), null, 'mesgs');
 			$action = '';
 		}
 		if ($result == 0) {
-			setEventMessages($langs->trans("NothingToDelete", $result), null, 'warnings');
+			setEventMessages($langs->trans("NothingToDelete"), null, 'warnings');
 		}
 		if ($result < 0 && is_object($obj)) {
 			setEventMessages($langs->trans("Error").($obj->error ? ' '.$obj->error : ''), null, 'errors');
@@ -530,7 +525,6 @@ if ($object->fetch($id) >= 0) {
 
 	$newcardbutton = '';
 	$allowaddtarget = ($object->status == $object::STATUS_DRAFT);
-	$allowdeletetarget = ($object->status == $object::STATUS_DRAFT);
 	if (GETPOST('allowaddtarget')) {
 		$allowaddtarget = 1;
 	}
@@ -697,14 +691,14 @@ if ($object->fetch($id) >= 0) {
 
 					print '<div class="tagtd right valignmiddle">';
 					if ($allowaddtarget) {
-						print '<input type="submit" class="butAction button-add small reposition" name="button_'.$modulename.'" value="'.$langs->trans("Add").'">';
-						if ($allowdeletetarget && $modulename == 'eventorganization') {
-							print '<input type="submit" class="butActionDelete button-delete small reposition" name="button_delete_'.$modulename.'" value="'.$langs->trans("Delete").'">';
+						print '<input type="submit" class="button button-add small reposition" name="button_'.$modulename.'" value="'.$langs->trans("Add").'">';
+						if (!empty($obj->candeletetargets)) {
+							print '<input type="submit" class="button button-delete small reposition" name="button_delete_'.$modulename.'" value="'.$langs->trans("Delete").'">';
 						}
 					} else {
-						print '<input type="submit" class="butAction small disabled" disabled="disabled" name="button_'.$modulename.'" value="'.$langs->trans("Add").'">';
-						if ($allowdeletetarget && $modulename == 'eventorganization') {
-							print '<input type="submit" class="butActionDelete button-delete small disabled" disabled="disabled" name="button_delete_'.$modulename.'" value="'.$langs->trans("Delete").'">';
+						print '<input type="submit" class="button small disabled" disabled="disabled" name="button_'.$modulename.'" value="'.$langs->trans("Add").'">';
+						if (!empty($obj->candeletetargets)) {
+							print '<input type="submit" class="button button-delete small disabled" disabled="disabled" name="button_delete_'.$modulename.'" value="'.$langs->trans("Delete").'">';
 						}
 						//print $langs->trans("MailNoChangePossible");
 						print "&nbsp;";

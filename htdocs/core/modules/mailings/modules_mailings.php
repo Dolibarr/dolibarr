@@ -79,6 +79,11 @@ class MailingTargets // This can't be abstract as it is used for some method
 	public $evenunsubscribe = 0;
 
 	/**
+	 * @var int<0,1> 1 if this selector allows deleting its targets from the emailing (button shown on target page), 0 otherwise
+	 */
+	public $candeletetargets = 0;
+
+	/**
 	 * @var string[] List of module names that must be enabled for this selector to be active
 	 */
 	public $require_module = array();
@@ -320,48 +325,30 @@ class MailingTargets // This can't be abstract as it is used for some method
 	}
 
 	/**
-	 * Delete a list of targets from the database
+	 * Delete the targets of an emailing matching the emails provided by a sub-select
 	 *
 	 * @param	int		$mailing_id    Id of emailing
-	 * @param	array<array{lastname:string,firstname:string,email:string,source_type:string}>		$cibles		Array with targets
-	 * @return  int      			   Return integer < 0 if error, nb added if OK
+	 * @param	string	$sqlSubSelect  SQL SELECT (already fully forged and secured) returning the 'email' of targets to delete
+	 * @return  int     			   Return integer < 0 if error, nb of rows deleted if OK
 	 */
-	public function deleteTargetsFromDatabase($mailing_id, $cibles)
+	public function deleteTargetsFromDatabase($mailing_id, $sqlSubSelect)
 	{
-		global $conf;
+		$sql = "DELETE FROM ".$this->db->prefix()."mailing_cibles";
+		$sql .= " WHERE fk_mailing = ".((int) $mailing_id);
+		$sql .= " AND email IN (".$sqlSubSelect.")";
 
-		$this->db->begin();
-
-		// Insert emailing targets from array into database
-		$j = 0;
-		$num = count($cibles);
-		foreach ($cibles as $targetarray) {
-			if (!empty($targetarray['email'])) {
-				$sql = "DELETE FROM ".$this->db->prefix()."mailing_cibles WHERE";
-				$sql .= " fk_mailing = ".((int) $mailing_id);
-				$sql .= " AND ";
-				$sql .= " email = '".((string) $targetarray['email'])."'";
-				$sql .= " AND ";
-				$sql .= " firstname = '".((string) $targetarray['firstname'])."'";
-				$sql .= " AND ";
-				$sql .= " lastname = '".((string) $targetarray['lastname'])."'";
-				$sql .= " AND ";
-				$sql .= " source_type = '".((string) $targetarray['source_type'])."'";
-
-				dol_syslog(__METHOD__, LOG_DEBUG);
-				$result = $this->db->query($sql);
-				if ($result) {
-					$j++;
-				} else {
-					dol_syslog($this->db->error().' : '.$targetarray['email']);
-					$this->error = $this->db->error().' : '.$targetarray['email'];
-					$this->db->rollback();
-					return -1;
-				}
-			}
+		dol_syslog(__METHOD__, LOG_DEBUG);
+		$result = $this->db->query($sql);
+		if (!$result) {
+			dol_syslog($this->db->lasterror());
+			$this->error = $this->db->lasterror();
+			return -1;
 		}
 
-		$this->db->commit();
+		$j = (int) $this->db->affected_rows($result);
+
+		// Update number of recipients into emailing record
+		$this->update_nb($mailing_id);
 
 		return $j;
 	}
