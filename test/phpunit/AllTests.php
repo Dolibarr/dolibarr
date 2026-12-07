@@ -532,6 +532,8 @@ class AllTests
 			$suite->addTestSuite('RestAPIContractTest');
 			require_once dirname(__FILE__).'/RestAPITicketTest.php';
 			$suite->addTestSuite('RestAPITicketTest');
+			require_once dirname(__FILE__).'/RestAPIWebsiteTest.php';
+			$suite->addTestSuite('RestAPIWebsiteTest');
 
 			// Old WS
 			require_once dirname(__FILE__).'/WebservicesProductsTest.php';
