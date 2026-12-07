@@ -1186,7 +1186,7 @@ class Categories extends DolibarrApi
 		if (is_object($objects_api)) {
 			foreach ($objects as $obj) {
 				$objid = is_object($obj) ? (int) $obj->id : (int) $obj;
-				if (isset($readaccess[$type]) && !DolibarrApi::_checkAccessToResource($readaccess[$type][1], $objid, $readaccess[$type][2])) {
+				if (!DolibarrApi::_checkAccessToResource($readaccess[$type][1], $objid, $readaccess[$type][2])) {
 					continue;
 				}
 				$cleaned_objects[] = $objects_api->_cleanObjectDatas($obj);
