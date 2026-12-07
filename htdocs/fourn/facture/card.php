@@ -1468,6 +1468,12 @@ if (empty($reshook)) {
 				// Auto calculation of date due if not filled by user
 				if (empty($object->date_echeance)) {
 					$object->date_echeance = $object->calculate_date_lim_reglement();
+					if (is_string($object->date_echeance) && !is_numeric($object->date_echeance)) {
+						// The payment term returned an error message instead of a date
+						$langs->load('errors');
+						$object->error = $langs->trans('ErrorPaymentTermCannotComputeDueDate');
+						$error++;
+					}
 				}
 
 				$object->fetch_thirdparty();
