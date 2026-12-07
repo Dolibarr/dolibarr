@@ -1013,14 +1013,14 @@ abstract class CommonObject
 			$sql .= " AND ref_ext = '".$db->escape($ref_ext)."'";
 		} else {
 			$error = 'ErrorWrongParameters';
-			dol_syslog(get_class()."::isExistingObject ".$error, LOG_ERR);
+			dol_syslog(self::class."::isExistingObject ".$error, LOG_ERR);
 			return -1;
 		}
 		if ($ref || $ref_ext) {		// Because the same ref can exists in 2 different entities, we force the current one in priority
 			$sql .= " AND entity = ".((int) $conf->entity);
 		}
 
-		dol_syslog(get_class()."::isExistingObject", LOG_DEBUG);
+		dol_syslog(self::class."::isExistingObject", LOG_DEBUG);
 		$resql = $db->query($sql);
 		if ($resql) {
 			$num = $db->num_rows($resql);
@@ -5851,7 +5851,8 @@ abstract class CommonObject
 		if (!empty($this->table_element_line) && ($this->table_element_line != 'expeditiondet')) {
 			$total_discount = 0.00;
 
-			$sql = "SELECT subprice as pu_ht, qty, remise_percent, total_ht";
+			// Lines of supplier invoices store the unit price into pu_ht, other lines into subprice
+			$sql = "SELECT ".($this->table_element_line == 'facture_fourn_det' ? 'pu_ht' : 'subprice')." as pu_ht, qty, remise_percent, total_ht";
 			$sql .= " FROM ".$this->db->prefix().$this->table_element_line;
 			$sql .= " WHERE ".$this->db->sanitize($this->fk_element)." = ".((int) $this->id);
 

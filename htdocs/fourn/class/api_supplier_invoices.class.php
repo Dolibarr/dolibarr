@@ -255,11 +255,15 @@ class SupplierInvoices extends DolibarrApi
 	 *
 	 * @return int  ID of supplier invoice
 	 *
-	 * @throws RestException 403
+	 * @throws RestException 400	Mandatory field missing, id field given or thirdparty is not a supplier
+	 * @throws RestException 403	Insufficient rights or entity not allowed
+	 * @throws RestException 404	Thirdparty not found or not allowed
 	 * @throws RestException 500	System error
 	 */
 	public function post($request_data = null)
 	{
+		global $conf;
+
 		if (!DolibarrApiAccess::$user->hasRight("fournisseur", "facture", "creer")) {
 			throw new RestException(403, "Insufficiant rights");
 		}
@@ -271,11 +275,27 @@ class SupplierInvoices extends DolibarrApi
 		// Check mandatory fields (not using output, only possible exception is important)
 		$this->_validate($request_data);
 
+		// Check thirdparty validity and access, with the same answer in both cases to not leak its existence
+		$socid = (int) $request_data['socid'];
+		$thirdparty = new Societe($this->db);
+		if ($thirdparty->fetch($socid) < 1 || !DolibarrApi::_checkAccessToResource('societe', $thirdparty->id)) {
+			throw new RestException(404, 'Thirdparty with id='.$socid.' not found or not allowed');
+		}
+		if (empty($thirdparty->fournisseur)) {
+			throw new RestException(400, 'Thirdparty with id='.$socid.' is not a supplier');
+		}
+
 		foreach ($request_data as $field => $value) {
 			if ($field === 'caller') {
 				// Add a mention of caller so on trigger called after action, we can filter to avoid a loop if we try to sync back again with the caller
 				$this->invoice->context['caller'] = sanitizeVal($request_data['caller'], 'aZ09');
 				continue;
+			}
+			if ($field == 'id') {
+				throw new RestException(400, 'Creating with id field is forbidden');
+			}
+			if ($field == 'entity' && ((int) $value) != ((int) $conf->entity)) {
+				throw new RestException(403, 'Creating with entity='.((int) $value).' MUST be the same entity='.((int) $conf->entity).' as your API user/key belongs to');
 			}
 
 			$this->invoice->$field = $this->_checkValForAPI($field, $value, $this->invoice);
