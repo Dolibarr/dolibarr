@@ -256,9 +256,9 @@ if ($action == 'export' && $user->hasRight('blockedlogcert', 'read')) {		// read
 	$yearmonthdateofexport = dol_print_date(dol_now(), 'dayhourrfc', 'gmt');
 	$yearmonthdateofexportstandard = dol_print_date(dol_now(), 'dayhourlog', 'gmt');
 
-	$nameofdownoadedfile = "unalterable-log-archive-".$dolibarr_main_db_name."-".str_replace('-', '', $yearmonthtoexport).'-'.$yearmonthdateofexportstandard.'UTC-'.$suffixperiod.'.csv';
+	$nameofdownoadedfile = "immutable-log-archive-".$dolibarr_main_db_name."-".str_replace('-', '', $yearmonthtoexport).'-'.$yearmonthdateofexportstandard.'UTC-'.$suffixperiod.'.csv';
 
-	//$tmpfile = $conf->admin->dir_temp.'/unalterable-log-archive-tmp-'.$user->id.'.csv';
+	//$tmpfile = $conf->admin->dir_temp.'/immutable-log-archive-tmp-'.$user->id.'.csv';
 	$tmpfileshort = 'blockedlogcert/archives/'.$nameofdownoadedfile;
 	$tmpfile = getMultidirOutput($block_static, 'blockedlogcert').'/archives/'.$nameofdownoadedfile;
 
@@ -708,7 +708,7 @@ if ($action == 'export' && $user->hasRight('blockedlogcert', 'read')) {		// read
 
 				// There is no trigger for export of archive files, so we force the action code here
 
-				$action = 'BLOCKEDLOG_EXPORT';
+				$action = 'BLOCKEDLOGCERT_EXPORT';
 
 				$result = $b->setObjectData($object, $action, 0, $user, 0);
 

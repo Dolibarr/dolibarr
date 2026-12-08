@@ -349,7 +349,7 @@ class BlockedLogCert
 			$sep++;
 			$this->trackedevents['separator_'.$sep] = array('id' => 'separator_'.$sep, 'label' => '----------', 'labelhtml' => '<span class="opacitymedium">----- '.$langs->trans("Other").'</span>', 'disabled' => 1);
 		}
-		$this->trackedevents['BLOCKEDLOG_EXPORT'] = array('id' => 'BLOCKEDLOG_EXPORT', 'label' => 'logBLOCKEDLOG_EXPORT', 'labelhtml' => img_picto('', $this->picto, 'class="pictofixedwidth").').$langs->trans('logBLOCKEDLOG_EXPORT'));
+		$this->trackedevents['BLOCKEDLOGCERT_EXPORT'] = array('id' => 'BLOCKEDLOGCERT_EXPORT', 'label' => 'logBLOCKEDLOGCERT_EXPORT', 'labelhtml' => img_picto('', $this->picto, 'class="pictofixedwidth").').$langs->trans('logBLOCKEDLOG_EXPORT'));
 
 		return 1;
 	}
@@ -463,8 +463,8 @@ class BlockedLogCert
 			} else {
 				$this->error = (string) (((int) $this->error) + 1);
 			}
-		} elseif ($this->action == 'BLOCKEDLOG_EXPORT') {
-			return '<i class="opacitymedium">'.$langs->trans("logBLOCKEDLOG_EXPORT").'</i>';
+		} elseif ($this->action == 'BLOCKEDLOGCERT_EXPORT') {
+			return '<i class="opacitymedium">'.$langs->trans("logBLOCKEDLOGCERT_EXPORT").'</i>';
 		} elseif ($this->action == 'MODULE_SET') {
 			return '<i class="opacitymedium">'.$langs->trans("BlockedLogEnabled").'</i>';
 		} elseif ($this->action == 'MODULE_RESET') {	// This case should not happen. Paranoiac protection against possible bug that forces a record that will return a non valid entry.

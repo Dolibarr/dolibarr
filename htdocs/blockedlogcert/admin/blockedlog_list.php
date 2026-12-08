@@ -731,7 +731,7 @@ if (is_array($blocks)) {
 
 			// Amount
 			print '<td class="right nowraponall"><span class="amount">';
-			if (!in_array($block->action, array('BLOCKEDLOG_EXPORT', 'CASHCONTROL_CLOSE', 'MODULE_SET', 'MODULE_RESET'))) {
+			if (!in_array($block->action, array('BLOCKEDLOGCERT_EXPORT', 'CASHCONTROL_CLOSE', 'MODULE_SET', 'MODULE_RESET'))) {
 				$showamount = in_array($block->action, array('BILL_VALIDATE', 'PAYMENT_CUSTOMER_CREATE', 'PAYMENT_CUSTOMER_DELETE'));
 				if ($showamount) {
 					print price($total_ttc);
