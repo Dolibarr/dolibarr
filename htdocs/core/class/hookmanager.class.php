@@ -32,6 +32,9 @@
  */
 class HookManager
 {
+	/** @var int Number of hook dispatches that returned an error in this request. */
+	public static $failedCalls = 0;
+
 	/**
 	 * @var DoliDB Database handler.
 	 */
@@ -420,6 +423,10 @@ class HookManager
 		$this->resPrint = $localResPrint;
 		$this->resArray = $localResArray;
 
-		return ($error ? -1 : $resaction);
+		if ($error) {
+			self::$failedCalls++;
+			return -1;
+		}
+		return $resaction;
 	}
 }

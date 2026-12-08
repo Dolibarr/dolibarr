@@ -1125,6 +1125,8 @@ class EmailCollector extends CommonObject
 		//$conf->global->SYSLOG_FILE = 'DOL_DATA_ROOT/dolibarr_mydedicatedlofile.log';
 
 		require_once DOL_DOCUMENT_ROOT.'/comm/action/class/actioncomm.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/core/class/hookmanager.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/core/class/interfaces.class.php';
 		if (getDolGlobalString('MAIN_IMAP_USE_PHPIMAP')) {
 			require_once DOL_DOCUMENT_ROOT.'/includes/webklex/php-imap/vendor/autoload.php';
 		}
@@ -2133,6 +2135,10 @@ class EmailCollector extends CommonObject
 				$nbactiondoneforemail = 0;
 				$errorforemail = 0;
 				$errorforactions = 0;
+				$failedHooksBefore = HookManager::$failedCalls;
+				$failedTriggersBefore = Interfaces::$failedCalls;
+				// The native body fetch sets Seen. The overview contains the flag from before that fetch.
+				$unreadUid = (!is_object($imapemail) && isset($overview[0]->seen) && !$overview[0]->seen) ? (string) $imapemail : '';
 				$thirdpartyfoundby = '';
 				$contactfoundby = '';
 				$projectfoundby = '';
@@ -3989,6 +3995,7 @@ class EmailCollector extends CommonObject
 							$reshook = $hookmanager->executeHooks('doCollectImapOneCollector', $parameters, $this, $operation['type']);
 
 							if ($reshook < 0) {
+								$unreadUid = ''; // The module owns this failure and can change the IMAP flags itself.
 								$errorforthisaction++;
 								$this->error = $hookmanager->resPrint;
 								$this->errors[] = (!empty($hookmanager->resPrint) ? $hookmanager->resPrint : 'Hook doCollectImapOneCollector returned an error');
@@ -4038,6 +4045,13 @@ class EmailCollector extends CommonObject
 					}
 				} else {
 					// This email is not moved into the target directory, so it stays into the source directory and will be processed again by next collect
+					if ($unreadUid !== '' && $failedHooksBefore === HookManager::$failedCalls && $failedTriggersBefore === Interfaces::$failedCalls) {
+						imap_clearflag_full($connection, $unreadUid, '\\Seen', ST_UID);
+						$flags = imap_fetch_overview($connection, $unreadUid, FT_UID);
+						if (!isset($flags[0]->seen) || $flags[0]->seen) {
+							$this->errors[] = $langs->trans('ErrorFailedToMarkEmailAsUnread', $unreadUid);
+						}
+					}
 					$errorforemail++;
 					$this->errors[] = 'Error during processing of email with MsgId '.dol_escape_htmltag($msgid).', the email stays into the source directory';
 					$operationslog .= '<br>Error during processing of email, the email stays into the source directory';
