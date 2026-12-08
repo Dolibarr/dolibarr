@@ -1058,7 +1058,7 @@ class pdf_eratosthene extends ModelePDFCommandes
 		$diffsizetitle = getDolGlobalInt('PDF_DIFFSIZE_TITLE', 3);
 
 		// Show payments conditions
-		if ($object->cond_reglement_code || $object->cond_reglement) {
+		if (!empty($object->cond_reglement_code)) {
 			$pdf->SetFont('', 'B', $default_font_size - $diffsizetitle);
 			$pdf->SetXY($this->marge_gauche, $posy);
 			$titre = $outputlangs->transnoentities("PaymentConditions").':';
