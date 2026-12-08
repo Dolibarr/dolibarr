@@ -10089,7 +10089,7 @@ function natural_search($fields, $value, $mode = 0, $nofirstand = 0, $sqltoadd =
 						if (isset($extrafields->attributes['product']['type'][$extrafieldName]) && $extrafields->attributes['product']['type'][$extrafieldName] === 'sellist') {
 							$isSellist = true;
 							$paramArray = $extrafields->attributes['product']['param'][$extrafieldName]['options'] ?? [];
-							$param = array_key_first($paramArray);
+							$param = (string) (array_keys($paramArray)[0] ?? '');	// array_key_first() needs PHP 7.3
 							$tmparray = explode(':', $param);
 							$table = $tmparray[0];
 							$label = $tmparray[1];
