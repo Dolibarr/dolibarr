@@ -753,13 +753,17 @@ class SupplierInvoices extends DolibarrApi
 	 *
 	 * @url POST {id}/settounpaid
 	 *
-	 * @throws RestException 304
+	 * @throws RestException 304 Invoice is already validated and unpaid
+	 * @throws RestException 400 Invoice is a draft, is replaced or closed as replaced, or its type can't be reopened
 	 * @throws RestException 403
 	 * @throws RestException 404
+	 * @throws RestException 409 A credit (discount) was already created from this credit note or deposit
 	 * @throws RestException 500 System error
 	 */
 	public function settounpaid($id)
 	{
+		require_once DOL_DOCUMENT_ROOT.'/core/class/discount.class.php';
+
 		if (!DolibarrApiAccess::$user->hasRight('fournisseur', 'facture', 'creer')) {
 			throw new RestException(403);
 		}
@@ -771,6 +775,30 @@ class SupplierInvoices extends DolibarrApi
 
 		if (!DolibarrApi::_checkAccessToResource('fournisseur', $this->invoice->id, 'facture_fourn', 'facture')) {
 			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
+		}
+
+		// Same conditions as the button "Reopen" of the supplier invoice card
+		if ($this->invoice->status == FactureFournisseur::STATUS_VALIDATED) {
+			throw new RestException(304, 'Supplier invoice is already validated and unpaid');
+		}
+		if ($this->invoice->status != FactureFournisseur::STATUS_CLOSED && $this->invoice->status != FactureFournisseur::STATUS_ABANDONED) {
+			throw new RestException(400, 'Supplier invoice must be paid or abandoned to be reopened');
+		}
+		$idreplacinginvoice = $this->invoice->getIdReplacingInvoice();
+		if ($idreplacinginvoice < 0) {
+			throw new RestException(500, 'Error: ' . $this->db->lasterror());
+		}
+		if ($this->invoice->close_code == 'replaced' || $idreplacinginvoice > 0) {
+			throw new RestException(400, 'Supplier invoice is replaced by another invoice and cannot be reopened');
+		}
+		if ($this->invoice->type == FactureFournisseur::TYPE_CREDIT_NOTE || $this->invoice->type == FactureFournisseur::TYPE_DEPOSIT) {
+			$discountcheck = new DiscountAbsolute($this->db);
+			$discountcheck->fetch(0, 0, $this->invoice->id);
+			if (!empty($discountcheck->id)) {
+				throw new RestException(409, 'A credit was already created from this supplier invoice');
+			}
+		} elseif ($this->invoice->type != FactureFournisseur::TYPE_STANDARD && $this->invoice->type != FactureFournisseur::TYPE_REPLACEMENT) {
+			throw new RestException(400, 'Cannot reopen a supplier invoice of this type');
 		}
 
 		$result = $this->invoice->setUnpaid(DolibarrApiAccess::$user);
