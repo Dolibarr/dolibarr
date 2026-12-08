@@ -391,7 +391,7 @@ class Documents extends DolibarrApi
 		// Define $object
 		$object = fetchObjectByElement($id, $modulepart, $ref);		// Note that we don't mind id and ref, we want to get a valid instantiated $object but not necessarily initialized
 		if (!is_object($object)) {
-			throw new RestException(404, 'Module for modulepart = '.$modulepart." is not enabled (or not yet supported by API");
+			throw new RestException(404, 'Object not found, or module for modulepart = '.$modulepart.' is not enabled (or not yet supported by API)');
 		}
 
 		// Define $upload_dir to scan
@@ -551,12 +551,24 @@ class Documents extends DolibarrApi
 
 		$filearray = dol_dir_list($upload_dir, $type, $recursive, '', '(\.meta|_preview.*\.png)$', $sortfield, (strtolower($sortorder) == 'desc' ? SORT_DESC : SORT_ASC), 1);
 
-		$countarray = is_array($filearray) ? count($filearray) : 0;
-
 		if (empty($filearray)) {
 			throw new RestException(404, 'Search for modulepart '.$modulepart.' with Id '.$id.(!empty($ref) ? ' or Ref '.$ref : '').' does not return any document.');
 		} else {
-			$filearray = array_slice($filearray, $limit * $page, $limit);
+			// Set the content-type of all files and filter on $content_type before the pagination, so pages and total are right
+			// even if the files are not indexed into the ECM table
+			$arraycontenttype = explode(",", $content_type);
+			foreach ($filearray as $tmpkey => $tmpval) {
+				$filearray[$tmpkey]['content-type'] = dol_mimetype((string) $tmpval['relativename']);
+				if (!empty($content_type) && !in_array(($filearray[$tmpkey]['content-type'] ?: 'UNKNOWN'), $arraycontenttype)) {
+					unset($filearray[$tmpkey]);
+				}
+			}
+			$filearray = array_values($filearray);	// Keep a JSON list and not an object after the unset
+			$countarray = count($filearray);
+
+			if ($limit > 0) {
+				$filearray = array_slice($filearray, $limit * $page, $limit);
+			}
 			if (($object->id) > 0 && !empty($modulepart)) {
 				require_once DOL_DOCUMENT_ROOT.'/ecm/class/ecmfiles.class.php';
 				$ecmfile = new EcmFiles($this->db);
@@ -591,25 +603,8 @@ class Documents extends DolibarrApi
 								$fileitem['note_public'] = $line->note_public;
 							}
 						}
-						if (isset($fileitem['relativename'])) {
-							$fileitem['content-type'] = dol_mimetype((string) $fileitem['relativename']);
-						}
 					}
-
-					// Select only files that match the requested $content_type, if provided
-					$arraycontenttype = explode(",", $content_type);
-					if (!empty($content_type)) {
-						$filearray = array_filter(
-							$filearray,
-							/**
-							 * @param array{name:string,path:string,level1name:string,relativename:string,fullname:string,date:string,size:int,perm:int,type:string,content-type?:string} $fileitem  Item to check for content type (for filtering)
-							 * @return bool True if file matches a content type
-							 */
-							static function ($fileitem) use (&$arraycontenttype) {
-								return in_array(($fileitem['content-type'] ?: 'UNKNOWN'), $arraycontenttype);
-							}
-						);
-					}
+					unset($fileitem);
 				}
 			}
 		}
@@ -695,7 +690,9 @@ class Documents extends DolibarrApi
 		$filearray = dol_dir_list($dir, 'all', $recursive ? 1 : 0, $filter, $excludefilter, $sortfield, (strtolower($sortorder) == 'desc' ? SORT_DESC : SORT_ASC), 1);
 
 		$countarray = count($filearray);
-		$filearray = array_slice($filearray, $limit * $page, $limit);
+		if ($limit > 0) {
+			$filearray = array_slice($filearray, $limit * $page, $limit);
+		}
 
 		// Return paths relative to the root of the area, so they can be used as original_file of /download
 		$result = array();
