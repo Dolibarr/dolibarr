@@ -253,13 +253,13 @@ class PasskeyLibTest extends CommonClassTest
 		$owner = new User($this->savdb);
 		$owner->entity = 3;
 
-		$this->assertEquals(2, passkeyGetLoginEntity($owner, 2), 'The entity chosen on the login page is used');
+		$this->assertEquals(2, passkeyGetLoginEntity($this->savdb, $owner, 2), 'The entity chosen on the login page is used');
 		if (!isModEnabled('multicompany')) {
-			$this->assertEquals(1, passkeyGetLoginEntity($owner, 0), 'Without multicompany, the current entity is used');
+			$this->assertEquals(1, passkeyGetLoginEntity($this->savdb, $owner, 0), 'Without multicompany, the current entity is used');
 		} elseif (!getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
-			$this->assertEquals(3, passkeyGetLoginEntity($owner, 0), 'Without entity chosen, the entity of the owner is used');
+			$this->assertEquals(3, passkeyGetLoginEntity($this->savdb, $owner, 0), 'Without entity chosen, the entity of the owner is used');
 		} else {
-			$this->assertEquals(1, passkeyGetLoginEntity($owner, 0), 'In transverse mode, without group found, the current entity is used');
+			$this->assertEquals(1, passkeyGetLoginEntity($this->savdb, $owner, 0), 'In transverse mode, without group found, the current entity is used');
 		}
 
 		$conf->entity = $savedentity;

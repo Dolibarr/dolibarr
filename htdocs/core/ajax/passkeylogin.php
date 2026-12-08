@@ -162,7 +162,7 @@ try {
 		if ($tmpuser->fetch($passkey->fk_user) > 0) {
 			$tmpuserlogin = $tmpuser->login;
 		}
-		$entitytotest = passkeyGetLoginEntity($tmpuser, GETPOSTINT('entity'));
+		$entitytotest = passkeyGetLoginEntity($db, $tmpuser, GETPOSTINT('entity'));
 		$loginuser = new User($db);
 		if ($tmpuserlogin === '' || $loginuser->fetch(0, $tmpuserlogin, '', 0, ($entitytotest > 0 ? $entitytotest : -1)) <= 0 || $loginuser->id != $passkey->fk_user) {
 			throw new Exception($langs->transnoentitiesnoconv("PasskeyErrorUnknown"));
