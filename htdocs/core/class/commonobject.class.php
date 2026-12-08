@@ -967,6 +967,36 @@ abstract class CommonObject
 	 */
 	public $trackid;
 
+	/**
+	 * @var string	Message-ID of the last email sent for this object, set by actions_sendmails.inc.php for the triggers
+	 */
+	public $email_msgid;
+
+	/**
+	 * @var string	Sender of the last email sent for this object, set by actions_sendmails.inc.php for the triggers
+	 */
+	public $email_from;
+
+	/**
+	 * @var string	Subject of the last email sent for this object, set by actions_sendmails.inc.php for the triggers
+	 */
+	public $email_subject;
+
+	/**
+	 * @var string	Recipients of the last email sent for this object, set by actions_sendmails.inc.php for the triggers
+	 */
+	public $email_to;
+
+	/**
+	 * @var string	CC recipients of the last email sent for this object, set by actions_sendmails.inc.php for the triggers
+	 */
+	public $email_tocc;
+
+	/**
+	 * @var string	BCC recipients of the last email sent for this object, set by actions_sendmails.inc.php for the triggers
+	 */
+	public $email_tobcc;
+
 
 
 	// No constructor as it is an abstract class
