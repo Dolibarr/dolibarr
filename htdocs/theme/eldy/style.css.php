@@ -2911,7 +2911,7 @@ datalist {
 		max-width: 180px;
 	}
 	.vmenu .searchform input {
-		max-width: 138px;	/* length of input text in the quick search box when using a smartphone and without dolidroid */
+		max-width: 175px;	/* length of input text in the quick search box when using a smartphone and without dolidroid */
 	}
 
 	.noenlargeonsmartphone { width : 50px !important; display: inline !important; }

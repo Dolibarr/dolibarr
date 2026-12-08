@@ -110,7 +110,7 @@ class ToolApiBridge extends McpTool
 		'bankaccounts' => array('billing', 'reporting'),
 		'variouspayments' => array('billing', 'reporting'),
 		'socialcontributions' => array('billing', 'reporting'),
-		'vatpayments' => array('billing', 'reporting'),
+		'vatdeclarations' => array('billing', 'reporting'),
 		'donations' => array('billing', 'thirdparty'),
 		'holidays' => array('project', 'reporting'),
 		'boms' => array('stock'),
@@ -291,6 +291,7 @@ class ToolApiBridge extends McpTool
 	 * (per-parameter doc overriding what the docblock parser guessed),
 	 * 'fixed_params' (arguments forced on the call and hidden from the schema).
 	 * 'get_by' (argument => API method: a get by rowid also reachable by ref, email...).
+	 * 'dispatch_by' (argument => (value => API method): one tool for several API methods, the first value is the default).
 	 * 'param_defaults' (argument => value used when the caller omits it, instead of the API default).
 	 * An entry may set 'endpoint' to call the REST class of another key, so
 	 * several groups of tools can share one REST class (documents_*).
@@ -303,7 +304,7 @@ class ToolApiBridge extends McpTool
 	 * endpoint absent from this map is still exposed, with the description and
 	 * parameter docs reflection gives — that is the whole point of scanning.
 	 *
-	 * @var array<string, array{endpoint?:string, label?:string, methods?:array<string, array{suffix?:string, description?:string, params?:array<string,string>, fixed_params?:array<string,string>, get_by?:array<string,string>, param_defaults?:array<string,mixed>}>}>
+	 * @var array<string, array{endpoint?:string, label?:string, methods?:array<string, array{suffix?:string, description?:string, params?:array<string,string>, fixed_params?:array<string,string>, get_by?:array<string,string>, dispatch_by?:array<string,array<string,string>>, param_defaults?:array<string,mixed>}>}>
 	 */
 	private $enrichments = [];
 
@@ -473,20 +474,15 @@ class ToolApiBridge extends McpTool
 						'barcode' => "Barcode value of the third party, alternative to id."
 					]
 				],
+				// One tool for the 3 outstanding amounts: 'nature' selects the API method to call.
 				'getOutStandingInvoices' => [
-					'suffix' => 'outstanding_invoices',
-					'description' => "Total amount still due on validated, unpaid invoices of one third party. Returns {opened: amount} in the company currency.",
-					'params' => ['mode' => "'customer' (default) for customer invoices, 'supplier' for supplier invoices."]
-				],
-				'getOutStandingOrder' => [
-					'suffix' => 'outstanding_orders',
-					'description' => "Total amount of open (not yet invoiced) orders of one third party. Returns {opened: amount}.",
-					'params' => ['mode' => "'customer' (default) for sales orders, 'supplier' for purchase orders."]
-				],
-				'getOutStandingProposals' => [
-					'suffix' => 'outstanding_proposals',
-					'description' => "Total amount of open commercial proposals of one third party. Returns {opened: amount}.",
-					'params' => ['mode' => "'customer' (default) or 'supplier'."]
+					'suffix' => 'outstanding',
+					'description' => "Outstanding amount of one third party, in the company currency. Returns {opened: amount}. Use 'nature' to choose what is summed: 'invoices' (default) = amount still due on validated unpaid invoices, 'orders' = open orders not yet invoiced, 'proposals' = open commercial proposals.",
+					'dispatch_by' => ['nature' => ['invoices' => 'getOutStandingInvoices', 'orders' => 'getOutStandingOrder', 'proposals' => 'getOutStandingProposals']],
+					'params' => [
+						'nature' => "What is summed: 'invoices' (default), 'orders' or 'proposals'.",
+						'mode' => "'customer' (default) for customer documents, 'supplier' for supplier documents."
+					]
 				]
 			]
 		];
@@ -1965,7 +1961,7 @@ class ToolApiBridge extends McpTool
 			)
 		);
 
-		$this->enrichments['vatpayments'] = array(
+		$this->enrichments['vatdeclarations'] = array(
 			'label' => 'VAT declarations and payments',
 			'langs' => array('compta', 'main'),
 			'keys' => array('VATDeclaration', 'VATDeclarations', 'VATPayment', 'VAT'),
@@ -3898,6 +3894,7 @@ class ToolApiBridge extends McpTool
 		$viaobjects = array();
 		if ($viadef !== null) {
 			foreach ($viaconf['objects'] as $obj => $typeandmodule) {
+				// @phan-suppress-next-line PhanTypeInvalidDimOffset
 				if (!isset($merged[$obj]) && isModEnabled($typeandmodule[1])) {
 					$viaobjects[] = $obj;
 				}
@@ -3986,6 +3983,7 @@ class ToolApiBridge extends McpTool
 		if (empty($this->routes[$target])) {
 			// No tool of its own: the 'via' tool, when it serves this object.
 			$via = self::MERGED_TOOLS[$name]['via'] ?? array();
+			// @phan-suppress-next-line PhanTypeInvalidDimOffset
 			if (!empty($via['objects'][$object]) && isModEnabled($via['objects'][$object][1]) && !empty($this->routes[$via['tool']])) {
 				return $via['tool'];
 			}
@@ -4335,6 +4333,16 @@ class ToolApiBridge extends McpTool
 					$properties[$bypname] = ['type' => $bytype, 'description' => (string) ($meta['params'][$bypname] ?? "Exact ".$bypname.", alternative to id.")];
 				}
 			}
+		}
+
+		// One tool for several API methods ('dispatch_by'): the argument choosing the method is an enum, first value by default.
+		foreach ((array) ($meta['dispatch_by'] ?? array()) as $byarg => $bymethods) {
+			$properties[$byarg] = [
+				'type' => 'string',
+				'description' => (string) ($meta['params'][$byarg] ?? ''),
+				'enum' => array_map('strval', array_keys((array) $bymethods)),
+				'default' => (string) (array_keys((array) $bymethods)[0] ?? '')
+			];
 		}
 
 		// Defaults of the bridge replacing the API ones (also for the parameters of a 'get_by' method).
@@ -8473,7 +8481,7 @@ class ToolApiBridge extends McpTool
 			'workstations' => 'workstation_workstation',
 			'socialcontributions' => 'chargesociales',
 			'variouspayments' => 'payment_various',
-			'vatpayments' => 'tva'
+			'vatdeclarations' => 'tva'
 		);
 
 		return $map[$key] ?? '';
@@ -8655,6 +8663,7 @@ class ToolApiBridge extends McpTool
 			// The 'via' tool gets its argument (e.g. the category type) from 'object'.
 			$via = self::MERGED_TOOLS[$name]['via'] ?? array();
 			if (!empty($via) && $target === $via['tool']) {
+				// @phan-suppress-next-line PhanTypeInvalidDimOffset
 				$args[$via['arg']] = $via['objects'][(string) $args['object']][0];
 			}
 			unset($args['object']);
@@ -8717,6 +8726,18 @@ class ToolApiBridge extends McpTool
 				unset($args['id']);
 				break;
 			}
+		}
+		// One tool for several API methods: the value of the 'dispatch_by' argument chooses the method (first one by default).
+		foreach ((array) ($methodmeta['dispatch_by'] ?? array()) as $byarg => $bymethods) {
+			$byvalue = (string) ($args[$byarg] ?? '');
+			if ($byvalue === '') {
+				$byvalue = (string) (array_keys((array) $bymethods)[0] ?? '');
+			}
+			if (!isset($bymethods[$byvalue])) {
+				return ['error' => "Unknown value '".$byvalue."' for '".$byarg."'. Allowed values: ".implode(', ', array_keys((array) $bymethods))."."];
+			}
+			$method = (string) $bymethods[$byvalue];
+			unset($args[$byarg]);
 		}
 		if (!empty($methodmeta['default_properties']) && !array_key_exists('properties', $args)) {
 			$args['properties'] = $methodmeta['default_properties'];
