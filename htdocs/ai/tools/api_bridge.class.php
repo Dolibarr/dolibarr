@@ -3898,6 +3898,7 @@ class ToolApiBridge extends McpTool
 		$viaobjects = array();
 		if ($viadef !== null) {
 			foreach ($viaconf['objects'] as $obj => $typeandmodule) {
+				// @phan-suppress-next-line PhanTypeInvalidDimOffset
 				if (!isset($merged[$obj]) && isModEnabled($typeandmodule[1])) {
 					$viaobjects[] = $obj;
 				}
@@ -3986,6 +3987,7 @@ class ToolApiBridge extends McpTool
 		if (empty($this->routes[$target])) {
 			// No tool of its own: the 'via' tool, when it serves this object.
 			$via = self::MERGED_TOOLS[$name]['via'] ?? array();
+			// @phan-suppress-next-line PhanTypeInvalidDimOffset
 			if (!empty($via['objects'][$object]) && isModEnabled($via['objects'][$object][1]) && !empty($this->routes[$via['tool']])) {
 				return $via['tool'];
 			}
@@ -8655,6 +8657,7 @@ class ToolApiBridge extends McpTool
 			// The 'via' tool gets its argument (e.g. the category type) from 'object'.
 			$via = self::MERGED_TOOLS[$name]['via'] ?? array();
 			if (!empty($via) && $target === $via['tool']) {
+				// @phan-suppress-next-line PhanTypeInvalidDimOffset
 				$args[$via['arg']] = $via['objects'][(string) $args['object']][0];
 			}
 			unset($args['object']);
