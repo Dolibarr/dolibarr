@@ -304,7 +304,6 @@ class Partnerships extends DolibarrApi
 	 *
 	 * @throws RestException
 	 *
-	 * @url	DELETE partnerships/{id}
 	 * @url	DELETE {id}
 	 */
 	public function delete($id)
