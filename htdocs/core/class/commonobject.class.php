@@ -962,6 +962,11 @@ abstract class CommonObject
 	 */
 	public $attachedfiles;
 
+	/**
+	 * @var string	Tracking id of the last email sent for this object, set by actions_sendmails.inc.php
+	 */
+	public $trackid;
+
 
 
 	// No constructor as it is an abstract class

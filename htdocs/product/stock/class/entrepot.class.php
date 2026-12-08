@@ -195,6 +195,16 @@ class Entrepot extends CommonObject
 	);
 	// END MODULEBUILDER PROPERTIES
 
+	/**
+	 * @var int		Country id (field fk_pays), set by the generic code that loads $fields. See also $country_id.
+	 */
+	public $fk_pays;
+
+	/**
+	 * @var int|string	Creation date (field datec)
+	 */
+	public $datec;
+
 
 	/**
 	 * Warehouse closed, inactive

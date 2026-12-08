@@ -151,6 +151,10 @@ abstract class CommonInvoice extends CommonObject
 	 */
 	public $totaldeposits;
 	/**
+	 * @var int|float	Same as $totaldeposits, in the invoice currency
+	 */
+	public $totaldeposits_multicurrency;
+	/**
 	 * @var int|float
 	 */
 	public $totalcreditnotes;
