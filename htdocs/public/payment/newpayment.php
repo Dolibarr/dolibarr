@@ -340,18 +340,28 @@ if ((empty($paymentmethod) || $paymentmethod == 'paypal') && isModEnabled('paypa
 	if ($urlko) {
 		$PAYPAL_API_KO = $urlko;
 	}
-	if (empty($PAYPAL_API_USER)) {
-		print 'Paypal parameter PAYPAL_API_USER is not defined. Please <a href="'.DOL_URL_ROOT.'/paypal/admin/paypal.php">complete the setup of module PayPal first</a>.';
-		exit;
+	if (empty($PAYPAL_API_USER) || empty($PAYPAL_API_PASSWORD) || empty($PAYPAL_API_SIGNATURE)) {
+		$missingparam = 'PAYPAL_API_USER';
+		if (empty($PAYPAL_API_PASSWORD)) {
+			$missingparam = 'PAYPAL_API_PASSWORD';
+		}
+		if (empty($PAYPAL_API_SIGNATURE)) {
+			$missingparam = 'PAYPAL_API_SIGNATURE';
+		}
+		dol_syslog('Paypal parameter '.$missingparam.' is not defined. Please complete the setup of module PayPal first.', LOG_ERR, 0, '_payment');
+		// Do not kill the whole page: another payment method (e.g. Stripe) may still be usable.
+		// Exit with the generic message only when PayPal was explicitly requested.
+		if ($paymentmethod == 'paypal') {
+			$langs->load('other');
+			print $langs->trans('OnlinePaymentTemporarilyUnavailable');
+			exit;
+		}
+		$paypalsetupok = false; // Mark PayPal as unusable so it is removed from the valid payment methods
+	} else {
+		$paypalsetupok = true; // All required PayPal parameters are defined
 	}
-	if (empty($PAYPAL_API_PASSWORD)) {
-		print 'Paypal parameter PAYPAL_API_PASSWORD is not defined. Please <a href="'.DOL_URL_ROOT.'/paypal/admin/paypal.php">complete the setup of module PayPal first</a>.';
-		exit;
-	}
-	if (empty($PAYPAL_API_SIGNATURE)) {
-		print 'Paypal parameter PAYPAL_API_SIGNATURE is not defined. Please <a href="'.DOL_URL_ROOT.'/paypal/admin/paypal.php">complete the setup of module PayPal first</a>.';
-		exit;
-	}
+} else {
+	$paypalsetupok = false;
 }
 if ((empty($paymentmethod) || $paymentmethod == 'stripe') && isModEnabled('stripe')) {
 	require_once DOL_DOCUMENT_ROOT.'/stripe/config.php'; // This include also /stripe/lib/stripe.lib.php, /includes/stripe/stripe-php/init.php, ...
@@ -359,11 +369,26 @@ if ((empty($paymentmethod) || $paymentmethod == 'stripe') && isModEnabled('strip
 	 * @var array<string,mixed>		$stripearrayofkeys
 	 * @var array<int,mixed>		$stripearrayofkeysbyenv
 	 */
+	$servicestatus = getDolGlobalString('STRIPE_LIVE') ? 1 : 0;
+	$stripesetupok = (!empty($stripearrayofkeysbyenv[$servicestatus]['secret_key']));
+	if (!$stripesetupok) {
+		dol_syslog('Stripe secret key is not defined for the '.($servicestatus ? 'live' : 'test').' environment. Please complete the setup of module Stripe first.', LOG_ERR, 0, '_payment');
+	}
+} else {
+	$stripesetupok = false;
 }
 
 // Initialize $validpaymentmethod
 // The list can be complete by the hook 'doValidatePayment' executed inside getValidOnlinePaymentMethods()
 $validpaymentmethod = getValidOnlinePaymentMethods($paymentmethod);
+
+// Remove payment methods that are enabled but not correctly set up, so a working method can still be offered
+if (empty($paypalsetupok) && !empty($validpaymentmethod['paypal'])) {
+	unset($validpaymentmethod['paypal']);
+}
+if (empty($stripesetupok) && !empty($validpaymentmethod['stripe'])) {
+	unset($validpaymentmethod['stripe']);
+}
 
 // Check security token
 $tmpsource = $source;
@@ -403,11 +428,15 @@ if (getDolGlobalString('PAYMENT_SECURITY_TOKEN')) {
 }
 
 if (!empty($paymentmethod) && empty($validpaymentmethod[$paymentmethod])) {
-	print 'Payment module for payment method '.$paymentmethod.' is not active';
+	dol_syslog('Payment module for payment method '.$paymentmethod.' is not active', LOG_ERR, 0, '_payment');
+	$langs->load('other');
+	print $langs->trans('OnlinePaymentTemporarilyUnavailable');
 	exit;
 }
 if (empty($validpaymentmethod)) {
-	print 'No active payment module (Paypal, Stripe, Paybox, ...)';
+	dol_syslog('No active payment module (Paypal, Stripe, Paybox, ...)', LOG_ERR, 0, '_payment');
+	$langs->load('other');
+	print $langs->trans('OnlinePaymentTemporarilyUnavailable');
 	exit;
 }
 
@@ -765,12 +794,12 @@ if ($source && in_array($ref, array('member_ref', 'contractline_ref', 'invoice_r
 }
 
 
-// Show sandbox warning
+// Show sandbox warning (never on public unauthenticated page: log it server-side instead)
 if ((empty($paymentmethod) || $paymentmethod == 'paypal') && isModEnabled('paypal') && (getDolGlobalString('PAYPAL_API_SANDBOX')/* || GETPOSTINT('forcesandbox')*/)) {		// We can force sand box with param 'forcesandbox'
-	dol_htmloutput_mesg($langs->trans('YouAreCurrentlyInSandboxMode', 'Paypal'), array(), 'warning');
+	dol_syslog('Paypal sandbox mode is active on the public payment page', LOG_NOTICE, 0, '_payment');
 }
 if ((empty($paymentmethod) || $paymentmethod == 'stripe') && isModEnabled('stripe') && (!getDolGlobalString('STRIPE_LIVE')/* || GETPOSTINT('forcesandbox')*/)) {
-	dol_htmloutput_mesg($langs->trans('YouAreCurrentlyInSandboxMode', 'Stripe'), array(), 'warning');
+	dol_syslog('Stripe sandbox mode is active on the public payment page', LOG_NOTICE, 0, '_payment');
 }
 
 
@@ -849,14 +878,12 @@ if (getDolGlobalString('MAIN_IMAGE_PUBLIC_PAYMENT')) {
 
 print '<!-- Form to send a payment -->'."\n";
 print '<!-- creditor = '.dol_escape_htmltag((string) $creditor).' -->'."\n";
-// Additional information for each payment system
+// Log payment module configuration instead of exposing it in HTML comments on the public page
 if (isModEnabled('paypal')) {
-	print '<!-- PAYPAL_API_SANDBOX = '.getDolGlobalString('PAYPAL_API_SANDBOX').' -->'."\n";
-	print '<!-- PAYPAL_API_INTEGRAL_OR_PAYPALONLY = '.getDolGlobalString('PAYPAL_API_INTEGRAL_OR_PAYPALONLY').' -->'."\n";
+	dol_syslog('PAYPAL_API_SANDBOX = '.getDolGlobalString('PAYPAL_API_SANDBOX').', PAYPAL_API_INTEGRAL_OR_PAYPALONLY = '.getDolGlobalString('PAYPAL_API_INTEGRAL_OR_PAYPALONLY'), LOG_DEBUG, 0, '_payment');
 }
 if (isModEnabled('stripe')) {
-	print '<!-- STRIPE_LIVE = '.getDolGlobalString('STRIPE_LIVE').' -->'."\n";
-	print '<!-- STRIPE_USE_INTENT_WITH_AUTOMATIC_CONFIRMATION = '.getDolGlobalString('STRIPE_USE_INTENT_WITH_AUTOMATIC_CONFIRMATION').' -->'."\n";
+	dol_syslog('STRIPE_LIVE = '.getDolGlobalString('STRIPE_LIVE').', STRIPE_USE_INTENT_WITH_AUTOMATIC_CONFIRMATION = '.getDolGlobalString('STRIPE_USE_INTENT_WITH_AUTOMATIC_CONFIRMATION'), LOG_DEBUG, 0, '_payment');
 }
 print '<!-- urlok = '.$urlok.' -->'."\n";
 print '<!-- urlko = '.$urlko.' -->'."\n";

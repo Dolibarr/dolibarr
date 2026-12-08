@@ -828,3 +828,4 @@ AIPreviewSupplierReceiptOptions=Close if fully received: %s. Comment: %s. Update
 AISupplierReceiptStockRequired=Enable the stock module before receiving supplier order products.
 AISupplierReceiptTransactionFailed=The supplier receipt transaction could not be completed.
 AIWriteInvalidLineDeletionArgument=Invalid argument for deleting a line: %s. Give the order and exactly one line identifier, position or product reference.
+OnlinePaymentTemporarilyUnavailable=Online payment is temporarily unavailable, please contact the creditor
