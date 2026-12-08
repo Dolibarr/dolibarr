@@ -87,6 +87,12 @@ class mailing_eventorganization extends MailingTargets
 		$cibles = array();
 		$addDescription = '';
 
+		// An organized event must be selected in the filter, otherwise the whole entity would be added
+		if (GETPOSTINT('filter_eventorganization') <= 0) {
+			$this->error = $langs->trans("ErrorFieldRequired", $langs->transnoentities("OrganizedEvent"));
+			return -1;
+		}
+
 		$sql = "SELECT p.ref, p.entity, e.rowid as id, e.fk_project, e.email as email, e.email_company as company_name, e.firstname as firstname, e.lastname as lastname,";
 		$sql .= " 'eventorganizationattendee' as source";
 		$sql .= " FROM ".MAIN_DB_PREFIX."eventorganization_conferenceorboothattendee as e,";
@@ -155,6 +161,12 @@ class mailing_eventorganization extends MailingTargets
 	{
 		// phpcs:enable
 		global $conf, $langs;
+
+		// An organized event must be selected in the filter, otherwise the whole entity would be deleted
+		if (GETPOSTINT('filter_eventorganization') <= 0) {
+			$this->error = $langs->trans("ErrorFieldRequired", $langs->transnoentities("OrganizedEvent"));
+			return -1;
+		}
 
 		$sql = "SELECT e.email FROM ".$this->db->prefix()."eventorganization_conferenceorboothattendee as e";
 		$sql .= " INNER JOIN ".$this->db->prefix()."projet as p ON p.rowid = e.fk_project";
