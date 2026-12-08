@@ -175,6 +175,10 @@ class Contracts extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+			$columnerrormessage = $this->validateSqlFiltersColumns($sqlfilters, array('t' => 'contrat', 's' => 'societe', 'ef' => 'contrat_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
+			}
 		}
 
 		//this query will return total orders with the filters given
@@ -213,7 +217,8 @@ class Contracts extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve contrat list : '.$this->db->lasterror());
+			dol_syslog(__METHOD__.' SQL error when retrieving contrat list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving contrat list');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
@@ -371,6 +376,10 @@ class Contracts extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+			$columnerrormessage = $this->validateSqlFiltersColumns($sqlfilters, array('d' => 'contratdet', 'c' => 'contrat', 'ef' => 'contratdet_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
+			}
 		}
 
 		$sqlTotals = str_replace('SELECT d.rowid', 'SELECT count(d.rowid) as total', $sql);
@@ -399,7 +408,8 @@ class Contracts extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve contratdet list : '.$this->db->lasterror());
+			dol_syslog(__METHOD__.' SQL error when retrieving contratdet list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving contratdet list');
 		}
 
 		if ($pagination_data) {
