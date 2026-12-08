@@ -326,20 +326,6 @@ if (GETPOST('clearcache')) {
 // Get the remoteobfuscation key
 // Show an error to ask to retry later if we can't get it because it means we can't decode the HMAC KEY later so we can't validate record.
 $remoteobfuscationkey = '';
-if (isALNERunningVersion(1) && $mysoc->country_code == 'FR') {
-	try {
-		$remoteobfuscationkey = $block_static->getObfuscationKey();
-		// Note: To emulate a pb in getting the obfuscation key, there is some code to uncomment into the method
-	} catch (Exception $e) {
-		$error++;
-
-		print '<div class="error mess1">';
-		print $e->getMessage();
-		print '<br>';
-		print '<a class="" href="'.$_SERVER["PHP_SELF"].'?clearcache=1">'.$langs->trans("Retry").'</a>';
-		print '</div>';
-	}
-}
 
 // Get the encoded HMAC key.
 $hmac_encoded_secret_key = $block_static->getEncodedHMACSecretKey();	// Can be old 'dolcrypt:...' if migration not yet complete but should be 'dolobfuscationv1...'
@@ -392,7 +378,7 @@ if ($conf->main_checkbox_left_column) {
 	print '</td>';
 }
 
-print '<td class="liste_titre"><input type="text" class="maxwidth50" name="search_id" value="'.dol_escape_htmltag($search_id).'"></td>';
+print '<td class="liste_titre center"><input class="searchstring width50" type="text" name="search_id" value="'.dol_escape_htmltag($search_id).'"></td>';
 
 print '<td class="liste_titre">';
 //print $langs->trans("from").': ';
@@ -410,7 +396,7 @@ print '</td>';
 // Module source
 print '<td class="liste_titre">';
 //print $form->multiselectarray('search_module_source', $block_static->trackedmodules, $search_module_source, 0, 0, 'minwidth75 maxwidth200', 1);
-print '<input type="text" class="maxwidth100" name="search_module_source" list="search_module_sources" value="'.dol_escape_htmltag($search_module_source[0]).'">';
+print '<input type="text" class="maxwidth100" name="search_module_source" list="search_module_sources" value="'.dol_escape_htmltag($search_module_source[0] ?? '').'">';
 if (isModEnabled('takepos')) {
 	print '<datalist id="search_module_sources">
 	    <option value="takepos">
@@ -486,7 +472,7 @@ print '<tr class="liste_titre">';
 if ($conf->main_checkbox_left_column) {
 	print getTitleFieldOfList('<span id="blockchainstatus"></span>', 0, $_SERVER["PHP_SELF"], '', '', $param, 'class="center"', $sortfield, $sortorder, '')."\n";
 }
-print getTitleFieldOfList($langs->trans('#'), 0, $_SERVER["PHP_SELF"], 'rowid', '', $param, '', $sortfield, $sortorder, 'minwidth50 ')."\n";
+print getTitleFieldOfList($langs->trans('#'), 0, $_SERVER["PHP_SELF"], 'rowid', '', $param, '', $sortfield, $sortorder, 'center minwidth50 ')."\n";
 print getTitleFieldOfList($langs->trans('Date'), 0, $_SERVER["PHP_SELF"], 'date_creation', '', $param, '', $sortfield, $sortorder, '')."\n";
 print getTitleFieldOfList($langs->trans('Author'), 0, $_SERVER["PHP_SELF"], 'user_fullname', '', $param, '', $sortfield, $sortorder, '')."\n";
 print getTitleFieldOfList($langs->trans('POS'), 0, $_SERVER["PHP_SELF"], '', '', $param, '', $sortfield, $sortorder, '')."\n";
@@ -608,23 +594,6 @@ if (is_array($blocks)) {
 		$headstring = '';
 		if (preg_match('/^dolcrypt/', $lockline)) {
 			$headstring = dolDecrypt($lockline, '', 'BLOCKEDLOGHEAD');
-		} elseif (preg_match('/^dolobfuscation/', $lockline)) {
-			try {
-				$remoteobfuscationkey = $block_static->getObfuscationKey();
-				if (empty($remoteobfuscationkey)) {
-					throw new Exception('Remote obfuscation key is empty');
-				}
-			} catch (Exception $e) {
-				$error++;
-
-				print '<tr><td class="center" colspan="'.$colspan.'">';
-				$url_for_ping = getDolGlobalString('MAIN_URL_FOR_PING', "https://ping.dolibarr.org/");
-				print '<span class="warning">'.$langs->trans("FailedToGetRemoteObfuscationKeyReTryLater", $url_for_ping).'</span>';
-				print ' ';
-				print '<span class="warning">'.$langs->trans("CantValidateEndOfChain").'</span>';
-				print '</td></tr>';
-			}
-			$headstring = dolDecrypt($lockline, $remoteobfuscationkey, 'BLOCKEDLOGHEAD');
 		}
 
 		$reg = array();
@@ -676,7 +645,7 @@ if (is_array($blocks)) {
 			}
 
 			// ID
-			print '<td>'.dolPrintHTML((string) $block->id).'</td>';
+			print '<td class="center">'.dolPrintHTML((string) $block->id).'</td>';
 
 			// Date
 			print '<td class="nowraponall">'.dol_print_date($block->date_creation, 'dayhour', 'tzuserrel').'</td>';
@@ -749,6 +718,10 @@ if (is_array($blocks)) {
 			$texttoshow .= '<br><br>'.$langs->trans("Fingerprint").' - Recalculated hash_hmac(\'sha256\', '.strtolower($langs->trans("PreviousHash").' on previous line').' + data, secret key) =<br>'.$checkdetail[$block->id]['calculatedsignature'];
 			$texttoshow .= '<br><span class="opacitymedium">'.$langs->trans("PreviousHash").'='.$checkdetail[$block->id]['previoushash'].'</span>';
 			$texttoshow .= '<br><span class="opacitymedium">'.$langs->trans("SecretKey").'=Not available from interface</span>';
+			if (!empty($block->note)) {
+				$notetoshow = str_replace('EndOfChainDeletionDetected', $langs->trans("EndOfChainDeletionDetected"), $block->note);
+				$texttoshow .= '<br><br>'.$langs->trans("AddtionalInformation").': '.$notetoshow;
+			}
 			//$texttoshow .= '<br>keyforsignature='.$checkdetail[$block->id]['keyforsignature'];
 			print $form->textwithpicto(dol_trunc($block->signature, 8), $texttoshow, 1, 'help', '', 0, 2, 'fingerprint'.$block->id);
 			print '</td>';
@@ -763,7 +736,7 @@ if (is_array($blocks)) {
 					// Old action code on old version.
 					print '<span class="badge badge-status8 badge-status" title="'.dolPrintHTMLForAttribute('Module has been disabled').'">OK</span>';
 				} else {
-					print '<span class="badge badge-status8 badge-status" title="';
+					print '<span class="badge badge-status8 badge-status classfortooltip" title="';
 					if (!empty($checkerror[$block->id])) {
 						print dolPrintHTMLForAttribute($checkerror[$block->id])."\n";
 					}
@@ -974,6 +947,15 @@ if (is_array($blocks)) {
 			include DOL_DOCUMENT_ROOT.'/blockedlog/admin/lifetimeamount.inc.php';
 			'@phan-var-force array<string,array<string,float>> $totalamountlifetime';
 			'@phan-var-force array<string,array<string,float>> $totalhtamountlifetime';
+			// A source with invoices but no payment yet (or the reverse) has no lifetime entry for the missing code
+			foreach (array('BILL_VALIDATE', 'PAYMENT_CUSTOMER_CREATE', 'PAYMENT_CUSTOMER_DELETE') as $tmpactioncode) {
+				if (empty($totalamountlifetime[$tmpactioncode][$source])) {
+					$totalamountlifetime[$tmpactioncode][$source] = 0;
+				}
+				if (empty($totalhtamountlifetime[$tmpactioncode][$source])) {
+					$totalhtamountlifetime[$tmpactioncode][$source] = 0;
+				}
+			}
 
 			print '<tr class="liste_titre totalblockedlog" style="border-top: 1px solid #222">';
 			print '<td colspan="'.$colspan.'"';

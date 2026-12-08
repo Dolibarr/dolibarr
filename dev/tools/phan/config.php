@@ -21,6 +21,7 @@ $sanitizeRegex
 			'alpha',
 			'alphawithlgt',
 			'alphanohtml',
+			'alphanohtmlquote',
 			'MS',
 			'aZ',
 			'aZ09',
@@ -77,6 +78,7 @@ $VALID_MODULE_MAPPING = array(
 	'bank' => 'Banque',
 	'barcode' => 'Barcode',
 	'blockedlog' => 'BlockedLog',
+	'blockedlogcert' => 'BlockedLogCert',
 	'bom' => 'Bom',
 	'bookcal' => 'BookCal',
 	'bookmark' => 'Bookmark',
@@ -370,7 +372,6 @@ return [
 		'dev/tools/',
 		'htdocs/includes/',
 		'htdocs/install/doctemplates/',
-		'htdocs/core/class/lessc.class.php', // External library
 		'htdocs/admin/tools/ui/',
 		PHAN_DIR . '/stubs/',
 	],

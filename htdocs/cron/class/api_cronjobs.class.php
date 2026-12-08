@@ -55,7 +55,7 @@ class Cronjobs extends DolibarrApi
 	 *
 	 * Return an array with cron job information
 	 *
-	 * @param	int		$id		ID of cron job
+	 * @param	int		$id		ID of cron job (use 0 to get a specimen record)
 	 * @return	Object			Object with cleaned properties
 	 *
 	 * @throws	RestException
@@ -66,7 +66,11 @@ class Cronjobs extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->cronjob->fetch($id);
+		if ($id == 0) {
+			$result = $this->cronjob->initAsSpecimen();
+		} else {
+			$result = $this->cronjob->fetch($id);
+		}
 		if (!$result) {
 			throw new RestException(404, 'Cron job not found');
 		}
@@ -83,6 +87,8 @@ class Cronjobs extends DolibarrApi
 	 *
 	 * Get a list of cron jobs
 	 *
+	 * @since	25.0.0	Parameter count
+	 *
 	 * @param	string	$sortfield		Sort field
 	 * @param	string	$sortorder		Sort order
 	 * @param	int		$limit			Limit for list
@@ -91,19 +97,38 @@ class Cronjobs extends DolibarrApi
 	 * @param	string	$sqlfilters		Other criteria to filter answers separated by a comma. Syntax example "(t.label:like:'%foo%')"
 	 * @param	string	$properties		Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param	bool	$pagination_data	If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0
+	 * @param	int		$count			Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return	array					Array of cron job objects
-	 * @phan-return Cronjob[]|array{data:Cronjob[],pagination:array{total:int,page:int,page_count:int,limit:int}}
-	 * @phpstan-return Cronjob[]|array{data:Cronjob[],pagination:array{total:int,page:int,page_count:int,limit:int}}
+	 * @phan-return Cronjob[]|array{data:Cronjob[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
+	 * @phpstan-return Cronjob[]|array{data:Cronjob[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
 	 *
 	 * @throws RestException
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $status = -1, $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $status = -1, $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		if (!DolibarrApiAccess::$user->hasRight('cron', 'read')) {
 			throw new RestException(403);
 		}
 
 		$obj_ret = array();
+
+		// USF filter for fetchCount(), with the same criteria as fetchAll() on $status and $sqlfilters
+		$countfilter = '';
+		if ($status >= 0 && $status <= 2) {
+			$countfilter = '(t.status:=:'.((int) $status).')';
+		}
+		if ($sqlfilters) {
+			$countfilter .= ($countfilter ? ' AND ' : '').'('.$sqlfilters.')';
+		}
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			$total = $this->cronjob->fetchCount($countfilter);
+			if ($total < 0) {
+				throw new RestException(503, 'Error when retrieving cron job list: '.$this->cronjob->errorsToString());
+			}
+			return array('count' => $total);
+		}
 
 		if ($page < 0) {
 			$page = 0;
@@ -123,11 +148,17 @@ class Cronjobs extends DolibarrApi
 			$tmp = $obj_ret;
 			$obj_ret = [];
 
+			// Total of records matching the filters, whatever the page
+			$total = $this->cronjob->fetchCount($countfilter);
+			if ($total < 0) {
+				throw new RestException(503, 'Error when retrieving cron job list: '.$this->cronjob->errorsToString());
+			}
+
 			$obj_ret['data'] = $tmp;
 			$obj_ret['pagination'] = [
-				'total' => count($tmp),
+				'total' => $total,
 				'page' => $page,
-				'page_count' => ceil(count($tmp) / $limit),
+				'page_count' => ($limit > 0 ? (int) ceil($total / $limit) : 1),
 				'limit' => $limit
 			];
 		}

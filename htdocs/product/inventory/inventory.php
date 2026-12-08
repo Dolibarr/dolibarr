@@ -123,9 +123,10 @@ if ($limit > 0 && $limit != $conf->liste_limit) {
 	$paramwithsearch .= '&limit='.((int) $limit);
 }
 
-// Sort by warehouse/product or product/warehouse
-$sortfield .= ',' . ($sortfield == 'e.ref' ? 'p.ref' : 'e.ref') . ',id.batch,id.rowid';
-$sortorder .= ',' . $sortorder.",ASC,ASC";
+// Sort by warehouse/product or product/warehouse, in the SQL requests only: the form sends back $sortfield and $sortorder,
+// so adding the secondary sort to them would add it again at each submit.
+$sortfieldforsql = $sortfield . ',' . ($sortfield == 'e.ref' ? 'p.ref' : 'e.ref') . ',id.batch,id.rowid';
+$sortorderforsql = $sortorder . ',' . $sortorder.",ASC,ASC";
 
 if (!getDolGlobalString('MAIN_USE_ADVANCED_PERMS')) {
 	$permissiontoadd = $user->hasRight('stock', 'creer');
@@ -314,8 +315,8 @@ if (empty($reshook)) {
 		$sql .= ' LEFT JOIN ' . $db->prefix() . 'product as p ON id.fk_product = p.rowid';
 		$sql .= ' LEFT JOIN ' . $db->prefix() . 'entrepot as e ON id.fk_warehouse = e.rowid';
 		$sql .= ' WHERE id.fk_inventory = '.((int) $object->id);
-		$sql .= $db->order($sortfield, $sortorder);
-		$sql .= $db->plimit($limit, $offset);
+		// No limit: the posted lines may come from a page sliced with another limit (the limit combo submits this form)
+		$sql .= $db->order($sortfieldforsql, $sortorderforsql);
 
 		$db->begin();
 
@@ -412,7 +413,7 @@ if (empty($reshook)) {
 	$trackid='stockinv'.$object->id;
 	include DOL_DOCUMENT_ROOT.'/core/actions_sendmails.inc.php';*/
 
-	if (GETPOST('addline', 'alpha')) {
+	if (GETPOST('addline', 'alpha') && $permissiontoupdatestock && ($object->status == $object::STATUS_DRAFT || $object->status == $object::STATUS_VALIDATED)) {
 		$qty = (GETPOST('qtytoadd') != '' ? ((float) price2num(GETPOST('qtytoadd'), 'MS')) : null);
 		if ($fk_warehouse <= 0) {
 			$error++;
@@ -633,8 +634,6 @@ print '<input type="hidden" name="action" value="updateinventorylines">';
 print '<input type="hidden" name="id" value="'.$object->id.'">';
 print '<input type="hidden" name="sortfield" value="' . $sortfield . '">';
 print '<input type="hidden" name="sortorder" value="' . $sortorder . '">';
-// Keep the same limit as the displayed page, otherwise the save reads a different page slice
-// (plimit($limit, $offset)) than the one shown and quantities of the extra rows are lost (#35207).
 print '<input type="hidden" name="limit" value="' . ((int) $limit) . '">';
 if ($backtopage) {
 	print '<input type="hidden" name="backtopage" value="'.$backtopage.'">';
@@ -1088,7 +1087,7 @@ $sql .= ' FROM ' . $db->prefix() . 'inventorydet as id';
 $sql .= ' LEFT JOIN ' . $db->prefix() . 'product as p ON id.fk_product = p.rowid';
 $sql .= ' LEFT JOIN ' . $db->prefix() . 'entrepot as e ON id.fk_warehouse = e.rowid';
 $sql .= ' WHERE id.fk_inventory = ' . ((int) $object->id);
-$sql .= $db->order($sortfield, $sortorder);
+$sql .= $db->order($sortfieldforsql, $sortorderforsql);
 $sql .= $db->plimit($limit, $offset);
 
 $cacheOfProducts = array();

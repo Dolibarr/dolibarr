@@ -130,11 +130,14 @@ if (GETPOST('attribute', 'aZ09') && isset($extrafields->attributes[$object->tabl
 }
 
 $candelete = 0;
-if ($user->hasRight('holiday', 'delete')) {
-	$candelete = 1;
-}
-if (($object->status == Holiday::STATUS_DRAFT || $object->status == Holiday::STATUS_CANCELED || $object->status == Holiday::STATUS_REFUSED) && $user->hasRight('holiday', 'write') && in_array($object->fk_user, $childids)) {
-	$candelete = 1;
+// Deletion is allowed only for a leave request that is draft, canceled or refused, whatever the permission is
+if (in_array($object->status, array(Holiday::STATUS_DRAFT, Holiday::STATUS_CANCELED, Holiday::STATUS_REFUSED))) {
+	if ($user->hasRight('holiday', 'delete')) {
+		$candelete = 1;
+	}
+	if ($user->hasRight('holiday', 'write') && in_array($object->fk_user, $childids)) {
+		$candelete = 1;
+	}
 }
 
 // Protection if external user
@@ -229,6 +232,13 @@ if (empty($reshook)) {
 		// If no type
 		if ($type <= 0) {
 			setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("Type")), null, 'errors');
+			$error++;
+			$action = 'create';
+		}
+
+		// If description is longer than its column (varchar 255), instead of a SQL error on save
+		if (dol_strlen($description) > 255) {
+			setEventMessages($langs->trans("ErrorFieldTooLong", $langs->transnoentitiesnoconv("Description")), null, 'errors');
 			$error++;
 			$action = 'create';
 		}
@@ -384,6 +394,13 @@ if (empty($reshook)) {
 
 				$description = trim(GETPOST('description', 'restricthtml'));
 
+				// If description is longer than its column (varchar 255), instead of a SQL error on save
+				if (dol_strlen($description) > 255) {
+					setEventMessages($langs->trans("ErrorFieldTooLong", $langs->transnoentitiesnoconv("Description")), null, 'warnings');
+					$error++;
+					$action = 'edit';
+				}
+
 				// If no end date
 				if (!GETPOST('date_fin_')) {
 					setEventMessages($langs->trans('NoDateFin'), null, 'warnings');
@@ -471,9 +488,11 @@ if (empty($reshook)) {
 				$action = '';
 			}
 		} else {
-			$error++;
-			setEventMessages($langs->trans('BadStatusOfObject'), null, 'errors');
-			$action = '';
+			// Status does not allow deletion, we return to the leave request card with the error message
+			setEventMessages($langs->trans('ErrorLeaveRequestMustBeDraftCanceledOrRefusedToBeDeleted', $object->ref), null, 'errors');
+			$db->rollback();
+			header('Location: '.$_SERVER["PHP_SELF"].'?id='.$object->id);
+			exit;
 		}
 
 		if (!$error) {
@@ -983,12 +1002,12 @@ if (empty($reshook)) {
 	 $autocopy='MAIN_MAIL_AUTOCOPY_HOLIDAY_TO';
 	 $trackid='leav'.$object->id;
 	 include DOL_DOCUMENT_ROOT.'/core/actions_sendmails.inc.php';
-
-	 // Actions to build doc
-	 $upload_dir = $conf->holiday->dir_output;
-	 $permissiontoadd = $user->rights->holiday->creer;
-	 include DOL_DOCUMENT_ROOT.'/core/actions_builddoc.inc.php';
 	 */
+
+	// Actions to build doc
+	$upload_dir = $conf->holiday->dir_output;
+	$permissiontoadd = ($user->hasRight('holiday', 'write') && $object->fk_user == $user->id) || $user->hasRight('holiday', 'writeall');
+	include DOL_DOCUMENT_ROOT.'/core/actions_builddoc.inc.php';
 }
 
 
@@ -1537,7 +1556,7 @@ if ((empty($id) && empty($ref)) || $action == 'create' || $action == 'add') {
 
 				print '<tr>';
 				print '<td>'.$langs->trans('DateCreation').'</td>';
-				print '<td>'.dol_print_date($object->date_create, 'dayhour', 'tzuser').'</td>';
+				print '<td>'.dol_print_date($object->date_creation, 'dayhour', 'tzuser').'</td>';
 				print '</tr>';
 				if ($object->status == Holiday::STATUS_APPROVED || $object->status == Holiday::STATUS_CANCELED) {
 					print '<tr>';
@@ -1664,6 +1683,10 @@ if ((empty($id) && empty($ref)) || $action == 'create' || $action == 'add') {
 					}
 					if ($candelete) {	// If draft or canceled or refused
 						print '<a href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&action=delete&token='.newToken().'" class="butActionDelete">'.$langs->trans("DeleteCP").'</a>';
+					} elseif ($user->hasRight('holiday', 'delete')) {
+						// Button disabled with an ajax tooltip explaining why, content depends on the status
+						$deletebuttonparams = array('id' => $object->id, 'objecttype' => $object->element, 'option' => 'delete');
+						print '<a href="#" class="classforajaxtooltip butActionRefused" data-params="'.dol_escape_htmltag(json_encode($deletebuttonparams)).'" title="">'.$langs->trans("DeleteCP").'</a>';
 					}
 
 					print '</div>';
@@ -1692,16 +1715,12 @@ if ((empty($id) && empty($ref)) || $action == 'create' || $action == 'add') {
 			print '<a name="builddoc"></a>'; // ancre
 
 			// Documents
-			/* $includedocgeneration = 0;
-			if ($includedocgeneration) {
-				$objref = dol_sanitizeFileName($object->ref);
-				$relativepath = $objref.'/'.$objref.'.pdf';
-				$filedir = $conf->holiday->dir_output.'/'.$object->element.'/'.$objref;
-				$urlsource = $_SERVER["PHP_SELF"]."?id=".$object->id;
-				$genallowed = ($user->hasRight('holiday', 'read') && $object->fk_user == $user->id) || $user->hasRight('holiday', 'readall'); // If you can read, you can build the PDF to read content
-				$delallowed = ($user->hasRight('holiday', 'write') && $object->fk_user == $user->id) || $user->hasRight('holiday', 'writeall'); // If you can create/edit, you can remove a file on card
-				print $formfile->showdocuments('holiday:Holiday', $object->element.'/'.$objref, $filedir, $urlsource, $genallowed, $delallowed, $object->model_pdf, 1, 0, 0, 28, 0, '', '', '', $langs->defaultlang);
-			} */
+			$objref = dol_sanitizeFileName($object->ref);
+			$filedir = $conf->holiday->dir_output.'/'.$objref;
+			$urlsource = $_SERVER["PHP_SELF"]."?id=".$object->id;
+			$genallowed = (int) (($user->hasRight('holiday', 'read') && $object->fk_user == $user->id) || $user->hasRight('holiday', 'readall')); // If you can read, you can build the PDF to read content
+			$delallowed = (int) (($user->hasRight('holiday', 'write') && $object->fk_user == $user->id) || $user->hasRight('holiday', 'writeall')); // If you can create/edit, you can remove a file on card
+			print $formfile->showdocuments('holiday:Holiday', $objref, $filedir, $urlsource, $genallowed, $delallowed, $object->model_pdf, 1, 0, 0, 28, 0, '', '', '', $langs->defaultlang);
 
 			// Show links to link elements
 			//$tmparray = $form->showLinkToObjectBlock($object, null, array('myobject'), 1);

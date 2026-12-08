@@ -3,6 +3,7 @@
  * Copyright (C) 2016	Laurent Destailleur		<eldy@users.sourceforge.net>
  * Copyright (C) 2023	Ferran Marcet			<fmarcet@2byte.es>
  * Copyright (C) 2024-2026	MDW					<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026       Frédéric France         <frederic.france@free.fr>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -69,6 +70,11 @@ class DolibarrApiAccess implements iAuthenticate
 	 */
 	public static $user = null;
 
+	/**
+	 * @var \Luracast\Restler\Restler	Restler instance, set by Restler Scope::get() on each API call
+	 */
+	public $restler;
+
 
 	/**
 	 * Constructor
@@ -77,6 +83,16 @@ class DolibarrApiAccess implements iAuthenticate
 	{
 		global $db;
 		$this->db = $db;
+
+		// Tell the engine which function says whether the authenticated caller may use a route, so that
+		// the published documentation lists only the routes they can call.
+		// Routes::verifyAccess(), the one the API explorer goes through, reads
+		// Defaults::$accessControlFunction. Resources::$accessControlFunction belongs to the Swagger 1.x
+		// listing, which is not registered here, so setting that one alone filtered nothing and the
+		// documentation showed every route to every authenticated caller.
+		// verifyAccess() reads static::$role when it is called, that is after __isAllowed() has set it.
+		Defaults::$accessControlFunction = 'DolibarrApiAccess::verifyAccess';
+		Resources::$accessControlFunction = 'DolibarrApiAccess::verifyAccess';
 	}
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName
@@ -127,7 +143,7 @@ class DolibarrApiAccess implements iAuthenticate
 		if (isset($_SERVER['HTTP_DOLAPIKEY'])) {        // HTTP Header entry "DOLAPIKEY: ..." can be read with $_SERVER["HTTP_DOLAPIKEY"]
 			$api_key = $_SERVER['HTTP_DOLAPIKEY']; 		// With header method (recommended)
 		} elseif (empty($api_key)) {
-			$headers = getallheaders();					// HTTP Header entry "Authorization: Bearer ..." can be read with getallheaders
+			$headers = dolGetRequestHeaders();			// HTTP Header entry "Authorization: Bearer ..." is read from the request headers
 			$api_key = preg_replace('/^Bearer\s+/i', '', empty($headers['Authorization']) ? '' : $headers['Authorization']);
 		};
 
@@ -209,7 +225,7 @@ class DolibarrApiAccess implements iAuthenticate
 							$conf->global->MAIN_INVERT_SENDER_RECIPIENT = 1;
 						}
 						if ($fmysoc->country_code == 'FR' && !isset($conf->global->INVOICE_CATEGORY_OF_OPERATION)) {
-							// For FR, default value of option to show category of operations is on by default. Decret n°2099-1299 2022-10-07
+							// For FR, default value of option to show category of operations is on by default. Decret n°2022-1299 2022-10-07
 							$conf->global->INVOICE_CATEGORY_OF_OPERATION = 1;
 						}
 						if ($fmysoc->country_code == 'FR' && !isset($conf->global->INVOICE_DISABLE_REPLACEMENT)) {
@@ -248,7 +264,8 @@ class DolibarrApiAccess implements iAuthenticate
 						}
 					}
 
-					if ($conf->entity != ($token_entity ? $token_entity : 1)) {
+					// A user with entity 0 has access on all entities, so we check the entity only when the token or the user is tied to an entity.
+					if ($token_entity > 0 && $conf->entity != $token_entity) {
 						throw new RestException(401, "functions_isallowed::check_user_api_key Authentication KO for '".$login."': Token not valid (may be a typo or a wrong entity)");
 					}
 				} elseif ($nbrows > 1) {
@@ -287,7 +304,9 @@ class DolibarrApiAccess implements iAuthenticate
 				throw new RestException(401, $genericmessageerroruser);
 			}
 
-			// Check if session was unvalidated by a password change
+			// Check if session was unvalidated by a password change.
+			// Note: api/index.php defines NOSESSION, so this test is effective only for a caller running with a session. A stateless
+			// API key is a credential independent of the password: it is not revoked by a password change but by changing the key.
 			if (($fuser->flagdelsessionsbefore && !empty($_SESSION["dol_logindate"]) && $fuser->flagdelsessionsbefore > $_SESSION["dol_logindate"])) {
 				// Session is no more valid
 				dol_syslog("functions_isallowed::check_user_api_key Authentication KO for '".$login."': The user has a date for session invalidation = ".$fuser->flagdelsessionsbefore." and a session date = ".$_SESSION["dol_logindate"].". We must invalidate its sessions.");
@@ -348,7 +367,6 @@ class DolibarrApiAccess implements iAuthenticate
 
 		$userClass::setCacheIdentifier(static::$role);
 
-		Resources::$accessControlFunction = 'DolibarrApiAccess::verifyAccess';
 		$requirefortest = static::$requires;
 		if (!is_array($requirefortest)) {
 			$requirefortest = explode(',', $requirefortest);
@@ -369,7 +387,7 @@ class DolibarrApiAccess implements iAuthenticate
 	/**
 	 * Check that the role of user is among a the given list defined into static::$requires
 	 *
-	 * @param   array{class:array{DolibarrApiAccess:array{properties:array{requires?:bool}}}} $m Properties of method
+	 * @param   array{class?:array{DolibarrApiAccess?:array{properties?:array{requires?:string|string[]}}}} $m Properties of method
 	 *
 	 * @access private
 	 * @return bool
@@ -380,9 +398,18 @@ class DolibarrApiAccess implements iAuthenticate
 				? $m['class']['DolibarrApiAccess']['properties']['requires']
 				: false;
 
+		if (empty($requires)) {
+			return true;
+		}
 
-		return $requires
-			? static::$role == 'admin' || in_array(static::$role, (array) $requires)
-			: true;
+		// The comment parser hands the roles over as they were written, so "{@requires user,external}"
+		// arrives as the single string 'user,external'. Comparing a role to it as it stands matches
+		// nobody. __isAllowed() splits it the same way before comparing.
+		if (!is_array($requires)) {
+			$requires = explode(',', $requires);
+		}
+		$requires = array_map('trim', $requires);
+
+		return static::$role == 'admin' || in_array(static::$role, $requires);
 	}
 }

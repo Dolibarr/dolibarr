@@ -33,7 +33,7 @@ function showOnlineSignatureUrl($type, $ref, $obj = null, $mode = '')
 	global $langs;
 
 	// Load translation files required by the page
-	$langs->loadLangs(array("payment", "stripe"));
+	$langs->loadLangs(array("commercial", "stripe"));
 
 	$servicename = 'Online';
 
@@ -73,13 +73,15 @@ function getOnlineSignatureUrl($mode, $type, $ref = '', $localorexternal = 1, $o
 	if (empty($obj)) {
 		// For compatibility with 15.0 -> 19.0
 		global $object;
-		if (empty($object)) {
+		if (empty($object) || !is_object($object)) {
 			$obj = new stdClass();
 		} else {
 			dol_syslog(__FUNCTION__." using global object is deprecated, please give obj as argument", LOG_WARNING);
 			$obj = $object;
 		}
 	}
+	// @phan-var-force CommonObject $obj - the deprecated global $object may be inferred as "static" by phan
+	'@phan-var-force \\CommonObject $obj';
 
 	$out = '';
 
@@ -94,7 +96,9 @@ function getOnlineSignatureUrl($mode, $type, $ref = '', $localorexternal = 1, $o
 	}
 
 	global $dolibarr_main_instance_unique_id;
-	$defaultsalt = substr(dol_hash('dolibarr'.$dolibarr_main_instance_unique_id, 'sha256'), 0, 32);		// Fallback if no specific salt was set
+	// Fallback if no specific salt was set. It must not be the hash printed by the Ping (getHashUniqueIdOfRegistration()),
+	// that is visible to any visitor with forceping=1, so we use a different string to forge this default salt.
+	$defaultsalt = substr(dol_hash('onlinesignature'.$dolibarr_main_instance_unique_id, 'sha256'), 0, 32);
 
 	$securekeyseed = '';
 

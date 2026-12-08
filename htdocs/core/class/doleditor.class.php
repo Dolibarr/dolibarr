@@ -174,7 +174,7 @@ class DolEditor
 			$this->htmlname 			= $htmlname;
 			$this->toolbarname = $shorttoolbarname;
 			$this->toolbarstartexpanded = $toolbarstartexpanded;
-			$this->rows					= max(ROWS_3, $rows);
+			$this->rows					= max((defined('ROWS_3') ? ROWS_3 : 3), $rows);	// ROWS_3 is defined by main.inc.php only
 			$this->cols					= (preg_match('/%/', $cols) ? $cols : max(40, $cols)); // If $cols is a percent, we keep it, otherwise, we take max
 			$this->height               = $height;
 			$this->width				= $width;
@@ -331,6 +331,10 @@ class DolEditor
                                                         breakAfterClose : true
                                                     });
                                                 },
+												contentDom : function(ev) {
+													/* Use the same font than the Dolibarr page into the editable area (also called after switching back from Source mode) */
+													this.document.appendStyleText(\'.cke_editable { font-size: \' + jQuery(\'body\').css(\'font-size\') + \'; font-family: \' + jQuery(\'body\').css(\'font-family\') + \'; }\');
+												},
 										},
 									disableNativeSpellChecker: '.(getDolGlobalString('CKEDITOR_NATIVE_SPELLCHECKER') ? 'false' : 'true');
 

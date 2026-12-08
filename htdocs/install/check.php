@@ -8,6 +8,7 @@
  * Copyright (C) 2015-2016  Raphaël Doursenaud      <rdoursenaud@gpcsolutions.fr>
  * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2024-2025  Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2026		Nick Fragoulis
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -171,12 +172,16 @@ if (!extension_loaded("mbstring")) {
 	$extensionok[] = 'MBString';
 }
 
-// Check for json extension
+// Check for json extension. Dolibarr calls json_encode() and json_decode() in hundreds of places
+// and has no fallback for them, so without this extension nothing runs at all: this one is blocking.
 if (!extension_loaded("json")) {
-	$extensionko[] = 'JSON';
-	// $checksok = 0; // If ko, just warning. So check must still be 1 (otherwise no way to install)
+	$langs->load("errors");
+	print img_picto('', 'warning', 'class="pictofixedwidth error"');
+	print $langs->trans("ErrorPHPDoesNotSupport", '<b>JSON</b>')."<br>\n";
+	$checksok = 0;
 } else {
-	$extensionok[] = 'JSON';
+	print img_picto('', 'tick', 'class="pictofixedwidth"');
+	print $langs->trans("PHPSupport", '<b>JSON</b>')."<br>\n";
 }
 
 // Check if GD is supported (we need GD for image conversion)
@@ -213,10 +218,12 @@ if (!function_exists("simplexml_load_string")) {
 // Check if Dom is supported. Dolibarr uses DOMDocument to sanitize html, so a page can not even be rendered without it.
 if (!extension_loaded("dom")) {
 	$langs->load("errors");
-	print '<img src="../theme/eldy/img/warning.png" alt="Error" class="valignmiddle paddingright"> '.$langs->trans("ErrorPHPDoesNotSupport", "Dom")."<br>\n";
+	print img_picto('', 'warning', 'class="pictofixedwidth warning"');
+	print $langs->trans("ErrorPHPDoesNotSupport", "Dom")."<br>\n";
 	// $checksok = 0;	// If ko, just warning. So check must still be 1 (otherwise no way to install)
 } else {
-	print '<img src="../theme/eldy/img/tick.png" alt="Ok" class="valignmiddle paddingright"> '.$langs->trans("PHPSupport", "Dom")."<br>\n";
+	print img_picto('', 'tick', 'class="pictofixedwidth"');
+	print $langs->trans("PHPSupport", "Dom")."<br>\n";
 }
 
 // Check if UTF8 is supported
@@ -237,8 +244,8 @@ if (empty($_SERVER["SERVER_ADMIN"]) || $_SERVER["SERVER_ADMIN"] != 'doliwamp@loc
 	}
 }
 
-// Check if Imap is supported
-if (PHP_VERSION_ID <= 80300) {
+// Check if Imap is supported (not in PHP 8.4+, the bundled IMAP library is used instead)
+if (PHP_VERSION_ID < 80400) {
 	if (!function_exists("imap_open")) {
 		$extensionko[] = 'IMAP';
 		// $checksok = 0;       // If ko, just warning. So check must still be 1 (otherwise no way to install)

@@ -53,8 +53,12 @@ if (!defined('NOREQUIREAJAX')) {
 // Some value of modulepart can be used to get resources that are public so no login are required.
 // Note that only directory logo is free to access without login.
 $needlogin = 1;
-// For direct external download link, we don't need to load/check we are into a login session
-if (isset($_GET["hashp"]) && !defined("NOLOGIN")) {
+// For direct external download link, we don't need to load/check we are into a login session.
+// The parameter is sanitized later with GETPOST('hashp', 'aZ09'), so we check here with the same rules
+// that the value will not be cleaned to '': a value with an unexpected char, or the value 'shared',
+// is forced to '' by GETPOST and must not allow to continue with an anonymous user.
+$tmphashp = (isset($_GET["hashp"]) && is_string($_GET["hashp"]) ? trim($_GET["hashp"]) : '');
+if ($tmphashp !== '' && $tmphashp != 'shared' && !preg_match('/[^a-z0-9_\-\.]/i', $tmphashp) && !defined("NOLOGIN")) {
 	$needlogin = 0;
 }
 // Some value of modulepart can be used to get resources that are public so no login are required.
@@ -262,18 +266,28 @@ if (getDolGlobalString('MAIN_DISABLE_FORCE_SAVEAS')) {
 	$attachment = false;
 }
 
+// A previous version of a file, kept when the file was replaced (.versions/file.ext.v<timestamp>): its type and its name
+// on download are the ones of the file, so it can be opened
+$original_file_for_type = $original_file;
+$versiontimestamp = 0;
+$reg = array();
+if (preg_match('/(^|\/)\.versions\/[^\/]+(\.v(\d+))$/', $original_file, $reg)) {
+	$original_file_for_type = substr($original_file, 0, -strlen($reg[2]));
+	$versiontimestamp = (int) $reg[3];
+}
+
 // Define mime type
 $type = 'application/octet-stream'; // By default
 $type = GETPOST('type', 'alpha');
 // Security: The type given into the URL must not turn a file (like a .txt or a .png that a user can upload) into a page (html, xhtml, svg, xml)
 // that the browser displays instead of downloading it. For such a file, the type is the one of the file extension.
 if (empty($type) || preg_match('/(html|xml|svg)/i', $type)) {
-	$type = dol_mimetype($original_file);
+	$type = dol_mimetype($original_file_for_type);
 }
 // Security: Force to octet-stream if file is a dangerous file. For example when it is a .noexe file
 // We do not force if file is a javascript to be able to get js from website module with <script src="
 // Note: Force whatever is $modulepart seems ok.
-if (!in_array($type, array('text/x-javascript')) && !dolIsAllowedForPreview($original_file)) {
+if (!in_array($type, array('text/x-javascript')) && !dolIsAllowedForPreview($original_file_for_type)) {
 	$type = 'application/octet-stream';
 }
 
@@ -282,9 +296,20 @@ $original_file = preg_replace('/\.\.+/', '..', $original_file);	// Replace '... 
 $original_file = str_replace('../', '/', $original_file);
 $original_file = str_replace('..\\', '/', $original_file);
 
+// Security: Remove remaining '.', '..' and empty segments ('//' -> '/'), like done into viewimage.php and
+// dol_check_secure_access_document(), so the reference of the object extracted from the subdirectory
+// can not be faked with a path like 'REF/./file' or 'REF//file'.
+$pathsegments = explode('/', $original_file);
+foreach ($pathsegments as $key => $pathsegment) {
+	if ($pathsegment === '.' || $pathsegment === '..' || $pathsegment === '') {
+		unset($pathsegments[$key]);
+	}
+}
+$original_file = implode('/', $pathsegments);
+
 // Find the subdirectory name as the reference
 $refname = basename(dirname($original_file)."/");
-if ($refname == 'thumbs' || $refname == 'temp') {
+if ($refname == 'thumbs' || $refname == 'temp' || $refname == '.versions') {	// .versions: previous versions of the files of the object
 	// If we get the thumbs directory, we must go one step higher. For example original_file='10/thumbs/myfile_small.jpg' -> refname='10'
 	$refname = basename(dirname(dirname($original_file))."/");
 }
@@ -352,6 +377,12 @@ if (preg_match('/\.\./', $fullpath_original_file) || preg_match('/[<>|]/', $full
 clearstatcache();
 
 $filename = basename($fullpath_original_file);
+if ($versiontimestamp) {
+	// Previous version: file.ext.v<timestamp> is downloaded as "file (date of the version).ext"
+	$filename = basename($original_file_for_type);
+	$fileext = pathinfo($filename, PATHINFO_EXTENSION);
+	$filename = ($fileext !== '' ? substr($filename, 0, -strlen($fileext) - 1) : $filename).' ('.dol_print_date($versiontimestamp, '%Y-%m-%d %H%M', 'tzuser').')'.($fileext !== '' ? '.'.$fileext : '');
+}
 $filename = preg_replace('/\.noexe$/i', '', $filename);
 
 // Output file on browser
@@ -374,8 +405,7 @@ $reshook = $hookmanager->executeHooks('downloadDocument', $parameters, $object, 
 if ($reshook < 0) {
 	$errors = $hookmanager->error.(is_array($hookmanager->errors) ? (!empty($hookmanager->error) ? ', ' : '').implode(', ', $hookmanager->errors) : '');
 	dol_syslog("document.php - Errors when executing the hook 'downloadDocument' : ".$errors);
-	print "ErrorDownloadDocumentHooks: ".$errors;
-	exit;
+	httponly_accessforbidden("ErrorDownloadDocumentHooks: ".$errors, 403);
 }
 
 // Set this for test
@@ -409,9 +439,18 @@ if ($modulepart == 'facture') {
 
 			// When we reach the second print, we must regenerate the document to have the mention duplicata on PDF)
 			// No need if we are at print 3, 4 or more. The PDF was regenerated when counter was 2,
-			if ($invoice->pos_print_counter == 2) {
+			// The mention DUPLICATA is only added when module blockedlog is enabled, so no need to regenerate otherwise.
+			if ($invoice->pos_print_counter == 2 && (isModEnabled('blockedlog') || isModEnabled('blockedlogcert'))) {
+				// Use the same language as when the document was generated, not the language of the browser
+				$newlang = GETPOST('lang', 'aZ09');
+				if (getDolGlobalInt('MAIN_MULTILANGS') && empty($newlang)) {
+					$invoice->fetch_thirdparty();
+					if (is_object($invoice->thirdparty) && !empty($invoice->thirdparty->default_lang)) {
+						$newlang = $invoice->thirdparty->default_lang;
+					}
+				}
 				$outputlangs = new Translate('', $conf);
-				$outputlangs->setDefaultLang(GETPOST('lang'));
+				$outputlangs->setDefaultLang(empty($newlang) ? $langs->defaultlang : $newlang);
 				$outputlangs->loadLangs(array("admin", "blockedlog"));
 
 				$hidedetails = 0;

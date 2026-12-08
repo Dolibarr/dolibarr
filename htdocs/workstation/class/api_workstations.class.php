@@ -59,7 +59,7 @@ class Workstations extends DolibarrApi
 	 *
 	 * Return an array with workstation information.
 	 *
-	 * @param  int    $id                  ID of workstation
+	 * @param  int    $id                  ID of workstation (use 0 to get a specimen record)
 	 * @return array|mixed                 Data without useless information
 	 *
 	 * @url    GET {id}
@@ -70,6 +70,13 @@ class Workstations extends DolibarrApi
 	 */
 	public function get($id)
 	{
+		if ($id == 0) {
+			if (!DolibarrApiAccess::$user->hasRight('workstation', 'workstation', 'read')) {
+				throw new RestException(403);
+			}
+			$this->workstation->initAsSpecimen();
+			return $this->_cleanObjectDatas($this->workstation);
+		}
 		return $this->_fetch($id);
 	}
 
@@ -98,17 +105,20 @@ class Workstations extends DolibarrApi
 	 *
 	 * Get a list of workstations
 	 *
+	 * @since  25.0.0  Parameter count
+	 *
 	 * @param  string $sortfield			Sort field
 	 * @param  string $sortorder			Sort order
 	 * @param  int    $limit				Limit for list
 	 * @param  int    $page					Page number
 	 * @param  string $sqlfilters			Other criteria to filter answers separated by a comma. Syntax example "(t.tobuy:=:0) and (t.tosell:=:1)"
 	 * @param string  $properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
+	 * @param int	$count					Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return array						Array of workstation objects
-	 * @phan-return Workstation[]|array{data:Workstation[],pagination:array{total:int,page:int,pagecount:int,limit:int}}
-	 * @phpstan-return Workstation[]|array{data:Workstation[],pagination:array{total:int,page:int,pagecount:int,limit:int}}
+	 * @phan-return Workstation[]|array{data:Workstation[],pagination:array{total:int,page:int,pagecount:int,limit:int}}|array{count:int}
+	 * @phpstan-return Workstation[]|array{data:Workstation[],pagination:array{total:int,page:int,pagecount:int,limit:int}}|array{count:int}
 	 */
-	public function index($sortfield = "t.ref", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '')
+	public function index($sortfield = "t.ref", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $count = 0)
 	{
 		global $db, $conf;
 
@@ -122,6 +132,7 @@ class Workstations extends DolibarrApi
 
 		$sql = "SELECT t.rowid, t.ref";
 		$sql .= " FROM ".$this->db->prefix()."workstation_workstation as t";
+		$sql .= " WHERE t.entity IN (".getEntity('workstation').")";
 
 		// Add sql filters
 		if ($sqlfilters) {
@@ -134,6 +145,11 @@ class Workstations extends DolibarrApi
 
 		// this query will return total products with the filters given
 		$sqlTotals =  str_replace('SELECT t.rowid, t.ref', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -174,7 +190,7 @@ class Workstations extends DolibarrApi
 			$obj_ret['pagination'] = array(
 				'total' => (int) $total,
 				'page' => $page, //count starts from 0
-				'page_count' => (int) ceil((int) $total / $limit),
+				'page_count' => ($limit > 0 ? (int) ceil((int) $total / $limit) : 1),
 				'limit' => $limit
 			);
 		}

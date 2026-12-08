@@ -9,7 +9,7 @@
  * Copyright (C) 2013		Florian Henry			<florian.henry@open-concept.pro>
  * Copyright (C) 2013		Cédric Salvador			<csalvador@gpcsolutions.fr>
  * Copyright (C) 2018		Nicolas ZABOURI			<info@inovea-conseil.com>
- * Copyright (C) 2018-2025  Frédéric France			<frederic.france@free.fr>
+ * Copyright (C) 2018-2026  Frédéric France			<frederic.france@free.fr>
  * Copyright (C) 2018-2022	Ferran Marcet			<fmarcet@2byte.es>
  * Copyright (C) 2021		Josep Lluís Amador		<joseplluis@lliuretic.cat>
  * Copyright (C) 2022		Gauthier VERDOL			<gauthier.verdol@atm-consulting.fr>
@@ -1163,7 +1163,7 @@ class CommandeFournisseur extends CommonOrder
 			if ($txttoshow) {
 				$notetoshow = $langs->trans("ViewPrivateNote").':<br>'.dol_string_nohtmltag($txttoshow, 1);
 				$result .= ' <span class="note inline-block">';
-				$result .= '<a href="'.DOL_URL_ROOT.'/fourn/commande/note.php?id='.$this->id.'" class="classfortooltip" title="'.dol_escape_htmltag($notetoshow).'">';
+				$result .= '<a href="'.DOL_URL_ROOT.'/core/note.php?element=fourn_commande&id='.$this->id.'" class="classfortooltip" title="'.dol_escape_htmltag($notetoshow).'">';
 				$result .= img_picto('', 'note');
 				$result .= '</a>';
 				//$result.=img_picto($langs->trans("ViewNote"),'object_generic');
@@ -1624,7 +1624,7 @@ class CommandeFournisseur extends CommonOrder
 	}
 
 	/**
-	 * 	Save the price of the predefined product lines as supplier price (with its history) and as cost price of the products
+	 * 	Save the price of the predefined product lines as supplier price (with its history, created if the supplier has none for the product) and as cost price of the products
 	 *
 	 * 	@param		User	$user		User making change
 	 * 	@return		int					Return integer <0 if KO, number of prices updated if OK
@@ -1641,6 +1641,19 @@ class CommandeFournisseur extends CommonOrder
 		} else {
 			$canproduct = $user->hasRight('produit', 'creer');
 			$canservice = $user->hasRight('service', 'creer');
+		}
+
+		// Products for which the supplier already has a price, whatever its ref
+		$withprice = array();
+		$productids = array(0);
+		foreach ($this->lines as $line) {
+			$productids[] = (int) $line->fk_product;
+		}
+		$sql = "SELECT DISTINCT fk_product FROM ".$this->db->prefix()."product_fournisseur_price";
+		$sql .= " WHERE fk_soc = ".((int) $this->socid)." AND entity IN (".getEntity('productsupplierprice').") AND fk_product IN (".$this->db->sanitize(implode(',', $productids)).")";
+		$resql = $this->db->query($sql);
+		while ($resql && $obj = $this->db->fetch_object($resql)) {
+			$withprice[(int) $obj->fk_product] = 1;
 		}
 
 		$nbupdated = 0;
@@ -1663,6 +1676,23 @@ class CommandeFournisseur extends CommonOrder
 					return -1;
 				}
 				$nbupdated++;
+			}
+
+			// The supplier has no price for this product: create it for the quantity 1, like the buying prices tab of the product does.
+			// The supplier ref is the one of the line or else the ref of the product, as it must be unique for a supplier and a quantity.
+			$newprice = new ProductFournisseur($this->db);
+			if (empty($productsupplier->product_fourn_price_id) && empty($withprice[$line->fk_product]) && $newprice->fetch($line->fk_product) > 0) {
+				$ref = ($line->ref_supplier ? (string) $line->ref_supplier : $newprice->ref);
+				$result = $newprice->add_fournisseur($user, (int) $this->socid, $ref, 1);	// -3 if this supplier ref is used by another product
+				if ($result > 0) {
+					$withprice[$line->fk_product] = 1;
+					$result = $newprice->update_buyprice(1, (float) $line->subprice, $user, 'HT', $this->thirdparty, 0, $ref, (float) $line->tva_tx, 0, $line->remise_percent, 0, 0, 0, '', array(), (string) $line->vat_src_code, (float) ($line->multicurrency_subprice ?: $line->subprice), 'HT', (float) $this->multicurrency_tx, $this->multicurrency_code);
+					$nbupdated++;
+				}
+				if ($result < 0 && $result != -3) {
+					$this->setErrorsFromObject($newprice);
+					return -1;
+				}
 			}
 
 			// Cost price (net unit price of the line)
@@ -1711,7 +1741,9 @@ class CommandeFournisseur extends CommonOrder
 
 		// Multicurrency (test on $this->multicurrency_tx because we should take the default rate only if not using origin rate)
 		if (!empty($this->multicurrency_code) && empty($this->multicurrency_tx)) {
-			list($this->fk_multicurrency, $this->multicurrency_tx) = MultiCurrency::getIdAndTxFromCode($this->db, $this->multicurrency_code, $date);
+			$tmparray = MultiCurrency::getIdAndTxFromCode($this->db, $this->multicurrency_code, $date);
+			$this->fk_multicurrency = $tmparray[0];
+			$this->multicurrency_tx = $tmparray[1];
 		} else {
 			$this->fk_multicurrency = MultiCurrency::getIdFromCode($this->db, $this->multicurrency_code);
 		}
@@ -2225,6 +2257,7 @@ class CommandeFournisseur extends CommonOrder
 
 						// We use 'none' instead of $ref_supplier, because fourn_ref may not exists anymore. So we will take the first supplier price ok.
 						// If we want a dedicated supplier price, we must provide $fk_prod_fourn_price.
+						// fk_soc is not declared but an API call or a module may set it: @phan-suppress-next-line PhanUndeclaredProperty
 						$result = $prod->get_buyprice($fk_prod_fourn_price, (float) $qty, $fk_product, 'none', (isset($this->fk_soc) ? $this->fk_soc : $this->socid)); // Search on couple $fk_prod_fourn_price/$qty first, then on triplet $qty/$fk_product/$ref_supplier/$this->fk_soc
 
 						// If supplier order created from sales order, we take best supplier price
@@ -2269,6 +2302,7 @@ class CommandeFournisseur extends CommonOrder
 				// Predefine quantity according to packaging
 				if (getDolGlobalString('PRODUCT_USE_SUPPLIER_PACKAGING')) {
 					$prod = new Product($this->db);
+					// fk_soc is not declared but an API call or a module may set it: @phan-suppress-next-line PhanUndeclaredProperty
 					$prod->get_buyprice($fk_prod_fourn_price, (float) $qty, $fk_product, 'none', (empty($this->fk_soc) ? $this->socid : $this->fk_soc));
 
 					// Align messaging, type and float-safety with the customer-order path at commande.class.php:1720
@@ -2890,6 +2924,7 @@ class CommandeFournisseur extends CommonOrder
 					$old_statut = $this->status;
 					$this->status = $statut;
 					$this->context['actionmsg2'] = $comment;
+					$this->context['supplier_order_receipt_date'] = ($type === 'par' || $type === 'tot') ? $date : 0;
 
 					// Call trigger
 					$result_trigger = $this->call_trigger('ORDER_SUPPLIER_RECEIVE', $user);
@@ -3010,12 +3045,9 @@ class CommandeFournisseur extends CommonOrder
 				$newStatus = 2; // Ordered->Approved
 			} elseif ($this->status == 4) {
 				$newStatus = 3;
-			} elseif ($this->status == 5) {
-				//$newstatus=2;    // Ordered
-				// TODO Can we set it to submitted ?
-				//$newstatus=3;  // Submitted
-				// TODO If there is at least one reception, we can set to Received->Received partially
-				$newStatus = 4; // Received partially
+			} elseif ($this->status == self::STATUS_RECEIVED_COMPLETELY) {
+				// Only the dispatched quantities may qualify an order as partially received
+				$newStatus = ($this->getStatusFromDispatchedQty() == self::STATUS_RECEIVED_PARTIALLY) ? self::STATUS_RECEIVED_PARTIALLY : self::STATUS_ORDERSENT;
 			} elseif ($this->status == 6) {
 				$newStatus = 2; // Canceled->Approved
 			} elseif ($this->status == 7) {
@@ -3889,6 +3921,91 @@ class CommandeFournisseur extends CommonOrder
 
 
 	/**
+	 * Compute the reception status of the order from the dispatched quantities. Nothing is saved.
+	 *
+	 * @return		int						Return integer <0 if KO, 0 if nothing dispatched, self::STATUS_RECEIVED_PARTIALLY or self::STATUS_RECEIVED_COMPLETELY
+	 */
+	public function getStatusFromDispatchedQty(): int
+	{
+		require_once DOL_DOCUMENT_ROOT.'/fourn/class/fournisseur.commande.dispatch.class.php';
+
+		$supplierorderdispatch = new CommandeFournisseurDispatch($this->db);
+
+		$filter = array('t.fk_element' => $this->id);
+		if (getDolGlobalString('SUPPLIER_ORDER_USE_DISPATCH_STATUS')) {
+			$filter['t.status'] = 1; // Restrict to lines with status validated
+		}
+
+		$ret = $supplierorderdispatch->fetchAll('', '', 0, 0, $filter);
+		if ($ret < 0) {
+			$this->error = $supplierorderdispatch->error;
+			$this->errors = $supplierorderdispatch->errors;
+			return $ret;
+		}
+
+		if (!is_array($supplierorderdispatch->lines) || count($supplierorderdispatch->lines) == 0) {
+			return 0;
+		}
+
+		if (empty($this->lines) && $this->fetch_lines() < 0) {
+			return -1;
+		}
+
+		$qtydelivered = array();
+		$qtywished = array();
+
+		// Build array with quantity delivered by product
+		foreach ($supplierorderdispatch->lines as $line) {
+			if (array_key_exists($line->fk_product, $qtydelivered)) {
+				$qtydelivered[$line->fk_product] += $line->qty;
+			} else {
+				$qtydelivered[$line->fk_product] = $line->qty;
+			}
+		}
+		foreach ($this->lines as $line) {
+			// Free lines have no product and cannot be dispatched to stock.
+			if (empty($line->fk_product)) {
+				continue;
+			}
+			// Exclude lines not qualified for shipment, similar code is found into interface_20_modWrokflow for customers
+			if ($line->product_type > 0 && (!getDolGlobalString('STOCK_SUPPORTS_SERVICES') || empty($line->stockable_product))) {
+				continue;
+			}
+			if (array_key_exists($line->fk_product, $qtywished)) {
+				$qtywished[$line->fk_product] += $line->qty;
+			} else {
+				$qtywished[$line->fk_product] = $line->qty;
+			}
+		}
+
+		// Compare array
+		$diff_array = array_diff_assoc($qtydelivered, $qtywished); // Warning: $diff_array is done only on common keys.
+		$keysinwishednotindelivered = array_diff(array_keys($qtywished), array_keys($qtydelivered)); // To check we also have same number of keys
+		$keysindeliverednotinwished = array_diff(array_keys($qtydelivered), array_keys($qtywished)); // To check we also have same number of keys
+
+		if (count($diff_array) == 0 && count($keysinwishednotindelivered) == 0 && count($keysindeliverednotinwished) == 0) {
+			return self::STATUS_RECEIVED_COMPLETELY;
+		}
+
+		if (getDolGlobalString('SUPPLIER_ORDER_MORE_THAN_WISHED')) {
+			// Set to received if more products received than wished
+			$close = 0;
+			foreach ($diff_array as $key => $value) {
+				// If the quantity delivered is greater or equal to wish quantity  @phan-suppress-next-line PhanTypeInvalidDimOffset
+				if ($qtydelivered[$key] >= $qtywished[$key]) {
+					$close++;
+				}
+			}
+
+			if ($close == count($diff_array)) {
+				return self::STATUS_RECEIVED_COMPLETELY;
+			}
+		}
+
+		return self::STATUS_RECEIVED_PARTIALLY;
+	}
+
+	/**
 	 * Calc status regarding to dispatched stock
 	 *
 	 * @param 		User 	$user                   User action
@@ -3898,136 +4015,33 @@ class CommandeFournisseur extends CommonOrder
 	 */
 	public function calcAndSetStatusDispatch(User $user, $closeopenorder = 1, $comment = '')
 	{
-		if (isModEnabled("supplier_order")) {
-			require_once DOL_DOCUMENT_ROOT.'/fourn/class/fournisseur.commande.dispatch.class.php';
-
-			$qtydelivered = array();
-			$qtywished = array();
-
-			$supplierorderdispatch = new CommandeFournisseurDispatch($this->db);
-
-			$filter = array('t.fk_element' => $this->id);
-			if (getDolGlobalString('SUPPLIER_ORDER_USE_DISPATCH_STATUS')) {
-				$filter['t.status'] = 1; // Restrict to lines with status validated
-			}
-
-			$ret = $supplierorderdispatch->fetchAll('', '', 0, 0, $filter);
-			if ($ret < 0) {
-				$this->error = $supplierorderdispatch->error;
-				$this->errors = $supplierorderdispatch->errors;
-				return $ret;
-			} else {
-				if (is_array($supplierorderdispatch->lines) && count($supplierorderdispatch->lines) > 0) {
-					require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
-					$date_liv = dol_now();
-
-					// Build array with quantity deliverd by product
-					foreach ($supplierorderdispatch->lines as $line) {
-						if (array_key_exists($line->fk_product, $qtydelivered)) {
-							$qtydelivered[$line->fk_product] += $line->qty;
-						} else {
-							$qtydelivered[$line->fk_product] = $line->qty;
-						}
-					}
-					foreach ($this->lines as $line) {
-						// Free lines have no product and cannot be dispatched to stock.
-						if (empty($line->fk_product)) {
-							continue;
-						}
-						// Exclude lines not qualified for shipment, similar code is found into interface_20_modWrokflow for customers
-						if ($line->product_type > 0 && (!getDolGlobalString('STOCK_SUPPORTS_SERVICES') || empty($line->stockable_product))) {
-							continue;
-						}
-						if (array_key_exists($line->fk_product, $qtywished)) {
-							$qtywished[$line->fk_product] += $line->qty;
-						} else {
-							$qtywished[$line->fk_product] = $line->qty;
-						}
-					}
-
-					//Compare array
-					$diff_array = array_diff_assoc($qtydelivered, $qtywished); // Warning: $diff_array is done only on common keys.
-					$keysinwishednotindelivered = array_diff(array_keys($qtywished), array_keys($qtydelivered)); // To check we also have same number of keys
-					$keysindeliverednotinwished = array_diff(array_keys($qtydelivered), array_keys($qtywished)); // To check we also have same number of keys
-					//var_dump(array_keys($qtydelivered));
-					//var_dump(array_keys($qtywished));
-					//var_dump($diff_array);
-					//var_dump($keysinwishednotindelivered);
-					//var_dump($keysindeliverednotinwished);
-					//exit;
-
-					if (count($diff_array) == 0 && count($keysinwishednotindelivered) == 0 && count($keysindeliverednotinwished) == 0) { //No diff => mean everything is received
-						if ($closeopenorder) {
-							//$ret=$this->setStatus($user,5);
-							$ret = $this->Livraison($user, $date_liv, 'tot', $comment); // $type is 'tot', 'par', 'nev', 'can'
-							if ($ret < 0) {
-								return -1;
-							}
-							return 5;
-						} else {
-							//Diff => received partially
-							//$ret=$this->setStatus($user,4);
-							$ret = $this->Livraison($user, $date_liv, 'par', $comment); // $type is 'tot', 'par', 'nev', 'can'
-							if ($ret < 0) {
-								return -1;
-							}
-							return 4;
-						}
-					} elseif (getDolGlobalString('SUPPLIER_ORDER_MORE_THAN_WISHED')) {
-						//set livraison to 'tot' if more products received than wished. (and if $closeopenorder is set to 1 of course...)
-
-						$close = 0;
-
-						if (count($diff_array) > 0) {
-							//there are some difference between  the two arrays
-
-							//scan the array of results
-							foreach ($diff_array as $key => $value) {
-								//if the quantity delivered is greater or equal to wish quantity  @phan-suppress-next-line PhanTypeInvalidDimOffset
-								if ($qtydelivered[$key] >= $qtywished[$key]) {
-									$close++;
-								}
-							}
-						}
-
-
-						if ($close == count($diff_array)) {
-							//all the products are received equal or more than the wished quantity
-							if ($closeopenorder) {
-								$ret = $this->Livraison($user, $date_liv, 'tot', $comment); // $type is 'tot', 'par', 'nev', 'can'
-								if ($ret < 0) {
-									return -1;
-								}
-								return 5;
-							} else {
-								//Diff => received partially
-								$ret = $this->Livraison($user, $date_liv, 'par', $comment); // $type is 'tot', 'par', 'nev', 'can'
-								if ($ret < 0) {
-									return -1;
-								}
-								return 4;
-							}
-						} else {
-							//all the products are not received
-							$ret = $this->Livraison($user, $date_liv, 'par', $comment); // $type is 'tot', 'par', 'nev', 'can'
-							if ($ret < 0) {
-								return -1;
-							}
-							return 4;
-						}
-					} else {
-						//Diff => received partially
-						$ret = $this->Livraison($user, $date_liv, 'par', $comment); // $type is 'tot', 'par', 'nev', 'can'
-						if ($ret < 0) {
-							return -1;
-						}
-						return 4;
-					}
-				}
-				return 1;
-			}
+		if (!isModEnabled("supplier_order")) {
+			return 0;
 		}
-		return 0;
+
+		$statusfromdispatch = $this->getStatusFromDispatchedQty();
+		if ($statusfromdispatch < 0) {
+			return $statusfromdispatch;
+		}
+		if ($statusfromdispatch == 0) {
+			return 1; // Nothing dispatched yet, status is left untouched
+		}
+
+		$date_liv = dol_now();
+
+		if ($statusfromdispatch == self::STATUS_RECEIVED_COMPLETELY && $closeopenorder) {
+			$ret = $this->Livraison($user, $date_liv, 'tot', $comment); // $type is 'tot', 'par', 'nev', 'can'
+			if ($ret < 0) {
+				return -1;
+			}
+			return 5;
+		}
+
+		$ret = $this->Livraison($user, $date_liv, 'par', $comment); // $type is 'tot', 'par', 'nev', 'can'
+		if ($ret < 0) {
+			return -1;
+		}
+		return 4;
 	}
 
 	/**
