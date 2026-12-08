@@ -506,6 +506,11 @@ class DolibarrApi
 	 * unknown column with a clean 400 error instead of leaking a raw database
 	 * error to API clients.
 	 *
+	 * Note: not an API route. The "@access private" tag keeps Restler from
+	 * publishing this helper as GET /<class>/validatesqlfilterscolumns.
+	 *
+	 * @access private
+	 *
 	 * @param  string               $sqlfilters  Sql filters string
 	 * @param  array<string,string> $aliasTables Map of SQL alias => table name (without prefix)
 	 * @return string                            '' if all columns are valid, else a message like "Unknown column 't.xxx'"
