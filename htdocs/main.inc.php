@@ -834,12 +834,15 @@ if (!defined('NOLOGIN')) {
 				$totpsecondstepfailed = ($login ? 0 : 1);
 			} else {
 				unset($_SESSION['dol_totp_pending']);	// A new password step cancels any pending second step
+				// A login function of a mode declared with a password sets it to 1 when it validated the login without any password typed,
+				// e.g. with a single-use token given to a session already opened with all its factors: no second factor is asked then.
+				$GLOBALS['login_without_password'] = 0;
 				$login = checkLoginPassEntity($usertotest, $passwordtotest, $entitytotest, $authmode);
 				if ($login === '--bad-login-validity--') {
 					$login = '';
 				}
-				if ($login && in_array($conf->authmode, array('dolibarr', 'ldap'))) {
-					// The password is right, but a user with a two-factor authentication needs a code before any session is opened. Only the modes with a password typed in the form are concerned.
+				if ($login && in_array($conf->authmode, dolGetAuthModesWithPassword()) && empty($GLOBALS['login_without_password'])) {
+					// The password is right, but a user with a two-factor authentication needs a code before any session is opened. Only the modes with a password typed in the form are concerned (dolibarr, ldap and the modes declared by modules, see dolGetAuthModesWithPassword()).
 					$login = dolTotpStartSecondFactor($db, $login, $entitytotest);
 					$totpaskingforcode = ($login ? 0 : 1);
 				}
