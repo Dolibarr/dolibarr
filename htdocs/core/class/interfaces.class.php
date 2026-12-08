@@ -33,9 +33,6 @@ require_once DOL_DOCUMENT_ROOT.'/core/triggers/dolibarrtriggers.class.php';
  */
 class Interfaces
 {
-	/** @var int Number of trigger dispatches that returned a module error in this request. */
-	public static $failedCalls = 0;
-
 	/**
 	 * @var DoliDB Database handler.
 	 */
@@ -246,7 +243,6 @@ class Interfaces
 		}
 
 		if ($nbko) {
-			self::$failedCalls++;
 			dol_syslog(get_class($this)."::run_triggers action=".$action." Files found: ".$nbfile.", Files launched: ".$nbtotal.", Done: ".$nbok.", Failed: ".$nbko.($this->lastmoduleerror ? " - Last module in error: ".$this->lastmoduleerror : "")." - Nb of error string returned in this->errors = ".count($this->errors), LOG_ERR);
 			return -$nbko;
 		} else {
