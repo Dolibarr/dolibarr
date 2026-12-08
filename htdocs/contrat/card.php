@@ -90,6 +90,10 @@ $hideref = (GETPOSTINT('hideref') ? GETPOSTINT('hideref') : (getDolGlobalString(
 
 
 $datecontrat = '';
+$date_start = '';
+$date_end = '';
+$frequency_billing = '';
+$tacit_renewal = 0;
 $moreparam = '';
 $note_public = '';
 $note_private = '';
@@ -274,6 +278,14 @@ if (empty($reshook)) {
 		$datecontrat = dol_mktime(GETPOSTINT('rehour'), GETPOSTINT('remin'), 0, GETPOSTINT('remonth'), GETPOSTINT('reday'), GETPOSTINT('reyear'));
 	}
 
+	if (GETPOST('date_startmonth') && GETPOST('date_startday') && GETPOST('date_startyear')) {
+		$date_start = dol_mktime(GETPOSTINT('date_starthour'), GETPOSTINT('date_startmin'), 0, GETPOSTINT('date_startmonth'), GETPOSTINT('date_startday'), GETPOSTINT('date_startyear'));
+	}
+	if (GETPOST('date_endmonth') && GETPOST('date_endday') && GETPOST('date_endyear')) {
+		$date_end = dol_mktime(GETPOSTINT('date_endhour'), GETPOSTINT('date_endmin'), 0, GETPOSTINT('date_endmonth'), GETPOSTINT('date_endday'), GETPOSTINT('date_endyear'));
+	}
+	$frequency_billing = GETPOST('frequency_billing', 'alpha');
+	$tacit_renewal = GETPOSTINT('tacit_renewal');
 	// Add contract
 	if ($action == 'add' && $user->hasRight('contrat', 'creer')) {
 		// Check
@@ -299,6 +311,10 @@ if (empty($reshook)) {
 		if (!$error) {
 			$object->socid = $socid;
 			$object->date_contrat = $datecontrat;
+			$object->date_start = $date_start;
+			$object->date_end = $date_end;
+			$object->frequency_billing = $frequency_billing;
+			$object->tacit_renewal = $tacit_renewal;
 
 			$object->commercial_suivi_id = GETPOSTINT('commercial_suivi_id');
 			$object->commercial_signature_id = GETPOSTINT('commercial_signature_id');
@@ -1046,6 +1062,20 @@ if (empty($reshook)) {
 			header("Location: ".$_SERVER['PHP_SELF']."?id=".$id);
 			exit;
 		}
+	} elseif ($action == 'setdate_start' && $permissiontoadd) {
+		$datestart = dol_mktime(GETPOSTINT('date_starthour'), GETPOSTINT('date_startmin'), 0, GETPOSTINT('date_startmonth'), GETPOSTINT('date_startday'), GETPOSTINT('date_startyear'));
+		$result = $object->setValueFrom('date_start', $datestart, '', null, 'date', '', $user, 'CONTRACT_MODIFY');
+		if ($result < 0) { $error++; $action = 'editdate_start'; }
+	} elseif ($action == 'setdate_end' && $permissiontoadd) {
+		$dateend = dol_mktime(GETPOSTINT('date_endhour'), GETPOSTINT('date_endmin'), 0, GETPOSTINT('date_endmonth'), GETPOSTINT('date_endday'), GETPOSTINT('date_endyear'));
+		$result = $object->setValueFrom('date_end', $dateend, '', null, 'date', '', $user, 'CONTRACT_MODIFY');
+		if ($result < 0) { $error++; $action = 'editdate_end'; }
+	} elseif ($action == 'setfrequency_billing' && $permissiontoadd) {
+		$result = $object->setValueFrom('frequency_billing', GETPOST('frequency_billing', 'alpha'), '', null, 'varchar', '', $user, 'CONTRACT_MODIFY');
+		if ($result < 0) { $error++; $action = 'editfrequency_billing'; }
+	} elseif ($action == 'settacit_renewal' && $permissiontoadd) {
+		$result = $object->setValueFrom('tacit_renewal', GETPOSTINT('tacit_renewal'), '', null, 'int', '', $user, 'CONTRACT_MODIFY');
+		if ($result < 0) { $error++; $action = 'edittacit_renewal'; }
 	} elseif ($action == 'setdate_contrat' && $permissiontoadd) {
 		if (!$cancel) {
 			$result = $object->fetch($id);
@@ -1313,6 +1343,36 @@ if ($action == 'create') {
 	print '<tr><td><span class="fieldrequired">'.$langs->trans("Date").'</span></td><td>';
 	print img_picto('', 'action', 'class="pictofixedwidth"');
 	print $form->selectDate($datecontrat, '', 0, 0, 0, "contrat");
+	print "</td></tr>";
+
+	// Date de début du contrat
+	print '<tr><td>'.$langs->trans("DateStartContract").'</td><td>';
+	print img_picto('', 'action', 'class="pictofixedwidth"');
+	print $form->selectDate($date_start, 'date_start', 0, 0, 0, "contrat");
+	print "</td></tr>";
+
+	// Date de fin du contrat
+	print '<tr><td>'.$langs->trans("DateEndContract").'</td><td>';
+	print img_picto('', 'action', 'class="pictofixedwidth"');
+	print $form->selectDate($date_end, 'date_end', 0, 0, 0, "contrat");
+	print "</td></tr>";
+
+	// Fréquence de facturation
+	$frequency_options = array(
+		'' => '',
+		'monthly' => $langs->trans('Monthly'),
+		'bimonthly' => $langs->trans('Bimonthly'),
+		'quarterly' => $langs->trans('Quarterly'),
+		'semiannual' => $langs->trans('Semiannual'),
+		'annual' => $langs->trans('Annual'),
+	);
+	print '<tr><td>'.$langs->trans("FrequencyBilling").'</td><td>';
+	print $form->selectarray('frequency_billing', $frequency_options, $frequency_billing, 1, 0, 0, '', 0, 0, 0, '', 'minwidth200');
+	print "</td></tr>";
+
+	// Tacite reconduction
+	print '<tr><td>'.$langs->trans("TacitRenewal").'</td><td>';
+	print $form->selectyesno('tacit_renewal', $tacit_renewal, 1);
 	print "</td></tr>";
 
 	// Multicurrency

@@ -30,6 +30,10 @@ create table llx_contrat
   tms						timestamp DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   datec						datetime,                   	-- creation date
   date_contrat				datetime,
+  date_start				datetime,						-- contract start date
+  date_end					datetime,						-- contract end date
+  frequency_billing			varchar(20),					-- billing frequency: monthly, bimonthly, quarterly, semiannual, annual
+  tacit_renewal				smallint DEFAULT 0,				-- tacit renewal: 0=no, 1=yes
   statut					smallint DEFAULT 0,				-- not used. deprecated
 
   fin_validite				datetime,	-- not used

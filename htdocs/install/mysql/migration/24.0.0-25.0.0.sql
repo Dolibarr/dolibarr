@@ -800,3 +800,9 @@ DELETE FROM llx_const WHERE __DECRYPT('name')__ = 'MAIN_JS_GRAPH';
 UPDATE llx_const SET name = __ENCRYPT('WORKFLOW_SUPPLIER_INVOICE_CLASSIFY_BILLED_SUPPLIER_PROPOSAL')__ WHERE __DECRYPT('name')__ = 'WORKFLOW_ORDER_CLASSIFY_BILLED_SUPPLIER_PROPOSAL';
 UPDATE llx_const SET name = __ENCRYPT('WORKFLOW_SUPPLIER_INVOICE_CLASSIFY_BILLED_SUPPLIER_PROPOSAL')__ WHERE __DECRYPT('name')__ = 'WORKFLOW_INVOICE_CLASSIFY_BILLED_SUPPLIER_PROPOSAL';
 --noqa:enable=PRS
+
+-- Add fields for contract lifecycle management (#34766)
+ALTER TABLE llx_contrat ADD COLUMN date_start datetime AFTER date_contrat;
+ALTER TABLE llx_contrat ADD COLUMN date_end datetime AFTER date_start;
+ALTER TABLE llx_contrat ADD COLUMN frequency_billing varchar(20) AFTER date_end;
+ALTER TABLE llx_contrat ADD COLUMN tacit_renewal smallint DEFAULT 0 AFTER frequency_billing;
