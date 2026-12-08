@@ -800,3 +800,6 @@ DELETE FROM llx_const WHERE __DECRYPT('name')__ = 'MAIN_JS_GRAPH';
 UPDATE llx_const SET name = __ENCRYPT('WORKFLOW_SUPPLIER_INVOICE_CLASSIFY_BILLED_SUPPLIER_PROPOSAL')__ WHERE __DECRYPT('name')__ = 'WORKFLOW_ORDER_CLASSIFY_BILLED_SUPPLIER_PROPOSAL';
 UPDATE llx_const SET name = __ENCRYPT('WORKFLOW_SUPPLIER_INVOICE_CLASSIFY_BILLED_SUPPLIER_PROPOSAL')__ WHERE __DECRYPT('name')__ = 'WORKFLOW_INVOICE_CLASSIFY_BILLED_SUPPLIER_PROPOSAL';
 --noqa:enable=PRS
+
+-- Index on the date of the stock movements: lists and widgets of latest movements are sorted on it
+ALTER TABLE llx_stock_mouvement ADD INDEX idx_stock_mouvement_datem (datem);
