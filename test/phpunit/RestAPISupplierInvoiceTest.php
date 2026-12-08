@@ -398,7 +398,7 @@ class RestAPISupplierInvoiceTest extends AbstractRestAPITest
 		$this->getUrl('supplierinvoices/'.$invoice_id.'/validate', $test, 'POST', array("idwarehouse" => 0, "notrigger" => 0));
 		$before = $this->getUrl('supplierinvoices/'.$invoice_id, $test, 'GET')['content'];
 
-		$result = $this->getUrl('thirdparties', "$test (create third party)", 'POST', array("name" => "RestAPISupplierInvoiceTest".mt_rand(), "fournisseur" => 1));
+		$result = $this->getUrl('thirdparties', "$test (create third party)", 'POST', array("name" => "RestAPISupplierInvoiceTest".mt_rand()));
 		$othersocid = (int) $result['content'];
 		$this->assertGreaterThan(0, $othersocid, "$test Id of third party is not > 0");
 
