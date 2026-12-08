@@ -52,6 +52,7 @@ function check_user_password_passkey($usertotest, $passwordtotest, $entitytotest
 
 	if (!empty($receivedlogin['login']) && is_string($usertotest) && $usertotest !== ''
 		&& hash_equals((string) $receivedlogin['login'], $usertotest)
+		&& (empty($receivedlogin['entity']) || (int) $receivedlogin['entity'] == (int) $entitytotest)
 		&& $receivedlogin['date'] >= (dol_now() - 60)) {
 		dol_syslog("Login validated by a passkey and saved into session. This login is ".$usertotest);
 		$login = $usertotest;
