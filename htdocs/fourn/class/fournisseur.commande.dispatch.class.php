@@ -54,6 +54,26 @@ class CommandeFournisseurDispatch extends ReceptionLineBatch
 	 */
 	public $detail_batch = array();
 
+	/**
+	 * @var float|string	Local tax 1 rate of the supplier order line, set by Reception::fetch_lines()
+	 */
+	public $localtax1_tx;
+
+	/**
+	 * @var float|string	Local tax 2 rate of the supplier order line, set by Reception::fetch_lines()
+	 */
+	public $localtax2_tx;
+
+	/**
+	 * @var int|''	Start date of the supplier order line (service), set by Reception::fetch_lines()
+	 */
+	public $date_start;
+
+	/**
+	 * @var int|''	End date of the supplier order line (service), set by Reception::fetch_lines()
+	 */
+	public $date_end;
+
 
 	/**
 	 *  Create object into database

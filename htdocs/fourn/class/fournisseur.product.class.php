@@ -136,6 +136,16 @@ class ProductFournisseur extends Product
 	public $fourn_price;
 
 	/**
+	 * @var int|''	Creation date of the supplier price, set by list_product_fournisseur_price()
+	 */
+	public $fourn_date_creation;
+
+	/**
+	 * @var int|''	Last modification date of the supplier price, set by list_product_fournisseur_price()
+	 */
+	public $fourn_date_modification;
+
+	/**
 	 * @var ?float		The discount in percentage for a given Minimum Order Quantity (MOQ).
 	 */
 	public $fourn_remise_percent;

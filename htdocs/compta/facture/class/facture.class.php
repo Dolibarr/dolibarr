@@ -165,6 +165,11 @@ class Facture extends CommonInvoice
 	public $paye;
 
 	/**
+	 * @var int<0,1>	1 if invoice paid completely, 0 otherwise. Set by list pages and boxes from field paye, as for FactureFournisseur
+	 */
+	public $paid;
+
+	/**
 	 * @var ?string 	key of module source when invoice generated from a dedicated module ('cashdesk', 'takepos', 'marketplace', ...)
 	 */
 	public $module_source;
