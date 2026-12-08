@@ -195,6 +195,8 @@ class AllTests
 		$suite->addTestSuite('AiMcpApiBridgeSupplierOrderWorkflowTest');
 		require_once dirname(__FILE__).'/AiMcpApiBridgeSupplierOrderDeleteLineTest.php';
 		$suite->addTestSuite('AiMcpApiBridgeSupplierOrderDeleteLineTest');
+		require_once dirname(__FILE__).'/AiMcpApiBridgeOutstandingTest.php';
+		$suite->addTestSuite('AiMcpApiBridgeOutstandingTest');
 		require_once dirname(__FILE__).'/AiMcpCacheHintsTest.php';
 		$suite->addTestSuite('AiMcpCacheHintsTest');
 		require_once dirname(__FILE__).'/ApiExplorerAccessControlTest.php';
@@ -478,9 +480,13 @@ class AllTests
 		$suite->addTestSuite('AccountancyCategoryTest');
 		require_once dirname(__FILE__).'/AssetModelTest.php';
 		$suite->addTestSuite('AssetModelTest');
+		require_once dirname(__FILE__).'/AssetTest.php';
+		$suite->addTestSuite('AssetTest');
 
-		require_once dirname(__FILE__).'/BlockedLogAndLNETest.php';
-		$suite->addTestSuite('BlockedLogAndLNETest');
+		require_once dirname(__FILE__).'/BlockedLogTest.php';
+		$suite->addTestSuite('BlockedLogTest');
+		require_once dirname(__FILE__).'/BlockedLogCertTest.php';
+		$suite->addTestSuite('BlockedLogCertTest');
 
 		if ($filter !== 'PHPUNIT_DISABLE_API' && !getenv('PHPUNIT_DISABLE_API')) {
 			print "Run test on APIs.\n";
@@ -530,6 +536,8 @@ class AllTests
 			$suite->addTestSuite('RestAPIContractTest');
 			require_once dirname(__FILE__).'/RestAPITicketTest.php';
 			$suite->addTestSuite('RestAPITicketTest');
+			require_once dirname(__FILE__).'/RestAPIWebsiteTest.php';
+			$suite->addTestSuite('RestAPIWebsiteTest');
 
 			// Old WS
 			require_once dirname(__FILE__).'/WebservicesProductsTest.php';

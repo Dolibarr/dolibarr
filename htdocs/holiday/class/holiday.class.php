@@ -1494,6 +1494,12 @@ class Holiday extends CommonObject
 		$nofetch = !empty($params['nofetch']);
 
 		$datas = array();
+		// Tooltip for the disabled Delete button: explain why the leave request can not be deleted, depending on its status
+		if (!empty($params['option']) && $params['option'] == 'delete') {
+			$datas['picto'] = img_picto('', $this->picto).' <u class="paddingrightonly">'.$langs->trans("DeleteCP").'</u> '.$this->getLibStatut(5);
+			$datas['reason'] = '<br>'.$langs->trans('ErrorLeaveRequestMustBeDraftCanceledOrRefusedToBeDeleted', $this->ref);
+			return $datas;
+		}
 		$datas['picto'] = img_picto('', $this->picto).' <u class="paddingrightonly">'.$langs->trans("Holiday").'</u>';
 		if (isset($this->status)) {
 			$datas['picto'] .= ' '.$this->getLibStatut(5);

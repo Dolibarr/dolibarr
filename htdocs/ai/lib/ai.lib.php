@@ -2729,7 +2729,7 @@ function aiPaletteToolTitle($langs, $name, $route)
 		'partnerships' => array('partnership', 'Partnership', 'Partnerships'),
 		'multicurrencies' => array('main', 'Currency', ''),
 		'socialcontributions' => array('compta', 'SocialContribution', 'SocialContributions'),
-		'vatpayments' => array('compta', 'VATDeclaration', 'VATDeclarations'),
+		'vatdeclarations' => array('compta', 'VATDeclaration', 'VATDeclarations'),
 		'variouspayments' => array('banks', 'VariousPayment', 'VariousPayments')
 	);
 	$endpoint = (string) $route['endpoint'];
@@ -3332,7 +3332,7 @@ function filterToolsProfessional(array $allTools, array $activeCategories)
  * Return the size of the tools as written in the prompt of the AI assistant, in bytes of their JSON
  *
  * @param	array<int,array<string,mixed>>	$tools	Tools
- * @return	int
+ * @return	int	Size of the JSON encoding of the tools in bytes
  */
 function aiToolsSize(array $tools): int
 {
@@ -3343,7 +3343,7 @@ function aiToolsSize(array $tools): int
  * Return whether so many tools are sent to the model of the AI assistant that their schema is compressed (cleanToolSchemaForLLM())
  *
  * @param	array<int,array<string,mixed>>	$tools	Tools
- * @return	bool
+ * @return	bool	True if so many tools are sent to the model that their schema must be compressed
  */
 function aiToolsAreLargeSchema(array $tools): bool
 {
