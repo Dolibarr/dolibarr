@@ -796,6 +796,9 @@ class Documents extends DolibarrApi
 		}
 
 		$original_file = dol_sanitizeFileName($filename);
+		if ($original_file === '') {
+			throw new RestException(400, 'Bad value for parameter filename');
+		}
 		$relativefile = 'UNSET';
 
 		// Define $uploadir
@@ -1028,30 +1031,13 @@ class Documents extends DolibarrApi
 		}
 
 		$destfile = $upload_dir.'/'.$original_file;
-		$destfiletmp = DOL_DATA_ROOT.'/admin/temp/'.$original_file;
-		dol_delete_file($destfiletmp);
+		// The temporary file has a unique name, so 2 concurrent uploads of files with the same name can't delete or overwrite the content of each other
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/security2.lib.php';
+		$destfiletmp = DOL_DATA_ROOT.'/admin/temp/apiupload-'.getRandomPassword(true, null, 16).'-'.$original_file;
 		//var_dump($original_file);exit;
 
 		if (!dol_is_dir(dirname($destfile))) {
 			throw new RestException(400, 'Directory does not exists : '.dirname($destfile));
-		}
-
-		if (!$overwriteifexists && dol_is_file($destfile)) {
-			throw new RestException(400, "File with name '".$original_file."' already exists.");
-		}
-
-		// in case temporary directory admin/temp doesn't exist
-		if (!dol_is_dir(dirname($destfiletmp))) {
-			dol_mkdir(dirname($destfiletmp));
-		}
-
-		$fhandle = @fopen($destfiletmp, 'w');
-		if ($fhandle) {
-			$nbofbyteswrote = fwrite($fhandle, $newfilecontent);
-			fclose($fhandle);
-			dolChmod($destfiletmp);
-		} else {
-			throw new RestException(500, "Failed to open file '".$destfiletmp."' for write");
 		}
 
 		$disablevirusscan = 0;
@@ -1059,34 +1045,16 @@ class Documents extends DolibarrApi
 		$dest_file = $destfile;
 
 		// Security:
-		// If we need to make a virus scan
-		if (empty($disablevirusscan) && file_exists($src_file)) {
-			$checkvirusarray = dolCheckVirus($src_file, $dest_file);
-			if (count($checkvirusarray)) {
-				dol_syslog('Files.lib::dol_move_uploaded_file File "'.$src_file.'" (target name "'.$dest_file.'") KO with antivirus: errors='.implode(',', $checkvirusarray), LOG_WARNING);
-				// Differentiate based on the error key in the array
-				$errorkey = array_keys($checkvirusarray)[0];
-				$langs->load('errors');
-				if (in_array($errorkey, array('ErrorFileIsInfectedKnownVirus', 'ErrorAntivirusNotAvailable', 'ErrorFileIsInfectedWithAVirus'))) {
-					$restmsg = $langs->trans($errorkey);
-				} else {
-					$restmsg = $langs->trans('ErrorFileIsInfectedWithAVirus'); // fallback
-				}
-				throw new RestException(500, $restmsg . ': ' . implode(',', $checkvirusarray));
-			}
-		}
-
-		// Security:
 		// Disallow file with some extensions. We rename them.
 		// Because if we put the documents directory into a directory inside web root (very bad), this allows to execute on demand arbitrary code.
 		if (isAFileWithExecutableContent($dest_file) && !getDolGlobalString('MAIN_DOCUMENT_IS_OUTSIDE_WEBROOT_SO_NOEXE_NOT_REQUIRED')) {
-			// $upload_dir ends with a slash, so be must be sure the medias dir to compare to ends with slash too.
+			// $upload_dir does not end with a slash, so we add one to compare it to the medias dir that must end with a slash too.
 			$publicmediasdirwithslash = $conf->medias->multidir_output[$conf->entity];
 			if (!preg_match('/\/$/', $publicmediasdirwithslash)) {
 				$publicmediasdirwithslash .= '/';
 			}
 
-			if (strpos($upload_dir, $publicmediasdirwithslash) !== 0 || !getDolGlobalInt("MAIN_DOCUMENT_DISABLE_NOEXE_IN_MEDIAS_DIR")) {	// We never add .noexe on files into media directory
+			if (strpos($upload_dir.'/', $publicmediasdirwithslash) !== 0 || !getDolGlobalInt("MAIN_DOCUMENT_DISABLE_NOEXE_IN_MEDIAS_DIR")) {	// We never add .noexe on files into media directory
 				$dest_file .= '.noexe';
 			}
 		}
@@ -1103,6 +1071,45 @@ class Documents extends DolibarrApi
 		if (preg_match('/^\./', basename($dest_file)) || preg_match('/\.\./', $dest_file) || preg_match('/[<>|]/', $dest_file)) {
 			dol_syslog("Refused to deliver file ".$dest_file, LOG_WARNING);
 			throw new RestException(500, "Refused to deliver file ".$dest_file);
+		}
+
+		// Test the name of the file really stored, that may have been renamed with .noexe
+		if (!$overwriteifexists && dol_is_file($dest_file)) {
+			throw new RestException(400, "File with name '".dol_basename($dest_file)."' already exists.");
+		}
+
+		// in case temporary directory admin/temp doesn't exist
+		if (!dol_is_dir(dirname($destfiletmp))) {
+			dol_mkdir(dirname($destfiletmp));
+		}
+
+		$fhandle = @fopen($destfiletmp, 'w');
+		if ($fhandle) {
+			$nbofbyteswrote = fwrite($fhandle, $newfilecontent);
+			fclose($fhandle);
+			dolChmod($destfiletmp);
+		} else {
+			throw new RestException(500, "Failed to open file '".$destfiletmp."' for write");
+		}
+
+		// Security:
+		// If we need to make a virus scan
+		if (empty($disablevirusscan) && file_exists($src_file)) {
+			$checkvirusarray = dolCheckVirus($src_file, $destfile);
+			if (count($checkvirusarray)) {
+				dol_syslog('Files.lib::dol_move_uploaded_file File "'.$src_file.'" (target name "'.$dest_file.'") KO with antivirus: errors='.implode(',', $checkvirusarray), LOG_WARNING);
+				// Never keep a refused file into the temporary directory
+				dol_delete_file($destfiletmp, 1, 1);
+				// Differentiate based on the error key in the array
+				$errorkey = array_keys($checkvirusarray)[0];
+				$langs->load('errors');
+				if (in_array($errorkey, array('ErrorFileIsInfectedKnownVirus', 'ErrorAntivirusNotAvailable', 'ErrorFileIsInfectedWithAVirus'))) {
+					$restmsg = $langs->trans($errorkey);
+				} else {
+					$restmsg = $langs->trans('ErrorFileIsInfectedWithAVirus'); // fallback
+				}
+				throw new RestException(500, $restmsg . ': ' . implode(',', $checkvirusarray));
+			}
 		}
 
 		$moreinfo = array('note_private' => 'File uploaded using API /documents from IP '.getUserRemoteIP());
@@ -1129,6 +1136,7 @@ class Documents extends DolibarrApi
 		// Move the temporary file at its final emplacement
 		$result = dol_move($destfiletmp, $dest_file, '0', $overwriteifexists, 1, 1, $moreinfo);
 		if (!$result) {
+			dol_delete_file($destfiletmp, 1, 1);
 			throw new RestException(500, "Failed to move file into '".$dest_file."'");
 		}
 
