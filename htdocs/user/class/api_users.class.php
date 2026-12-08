@@ -400,10 +400,14 @@ class Users extends DolibarrApi
 	 */
 	public function post($request_data = null)
 	{
+		global $conf;
+
 		// Check user authorization
 		if (!DolibarrApiAccess::$user->hasRight('user', 'user', 'creer') && empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(403, "User creation not allowed for login ".DolibarrApiAccess::$user->login);
 		}
+
+		$cansetentity = (!empty(DolibarrApiAccess::$user->admin) && empty(DolibarrApiAccess::$user->entity));
 
 		// check mandatory fields
 		if (!isset($request_data["login"]))
@@ -447,6 +451,16 @@ class Users extends DolibarrApi
 				continue;
 			}
 
+			// Same rule as the web form (user/card.php): only a superadmin (admin with no entity) can choose the entity.
+			// Others can only send the entity the user would get by default (the current one).
+			if ($field == 'entity') {
+				if (!$cansetentity && (!is_numeric($value) || (int) $value != (int) $conf->entity)) {
+					throw new RestException(403, 'Only a superadmin user can set the entity of a new user');
+				}
+				$this->useraccount->entity = (int) $value;
+				continue;
+			}
+
 			if (DolibarrApiAccess::$user->admin) {	// If user for API is admin
 				if ($field == 'admin' && $value != $this->useraccount->admin && empty($value)) {
 					throw new RestException(403, 'Reseting the admin status of a user is not possible using the API');
@@ -458,6 +472,11 @@ class Users extends DolibarrApi
 			}
 
 			$this->useraccount->$field = $this->_checkValForAPI($field, $value, $this->useraccount);
+		}
+
+		// Creating a superadmin (admin with entity 0) is reserved to a superadmin
+		if (isset($this->useraccount->entity) && empty($this->useraccount->entity) && !empty($this->useraccount->admin) && !$cansetentity) {
+			throw new RestException(403, 'Only a superadmin user can create a superadmin user');
 		}
 
 		if ($this->useraccount->create(DolibarrApiAccess::$user) < 0) {
