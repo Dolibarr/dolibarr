@@ -409,9 +409,12 @@ class Users extends DolibarrApi
 
 		$cansetentity = (!empty(DolibarrApiAccess::$user->admin) && empty(DolibarrApiAccess::$user->entity));
 
+		if (!is_array($request_data)) {
+			throw new RestException(400, "Request body is empty or invalid");
+		}
+
 		// check mandatory fields
-		if (!isset($request_data["login"]))
-			throw new RestException(500, "login field missing");
+		$this->_validate($request_data);
 		/*if (!isset($request_data["password"]))
 			throw new RestException(400, "password field missing");
 		if (!isset($request_data["lastname"]))
@@ -458,6 +461,12 @@ class Users extends DolibarrApi
 					throw new RestException(403, 'Only a superadmin user can set the entity of a new user');
 				}
 				$this->useraccount->entity = (int) $value;
+				continue;
+			}
+			if ($field == 'array_options' && is_array($value)) {
+				foreach ($value as $index => $val) {
+					$this->useraccount->array_options[$index] = $this->_checkValExtrafieldsForAPI($index, $val, $this->useraccount);
+				}
 				continue;
 			}
 
