@@ -1234,6 +1234,13 @@ class Contact extends CommonObject
 		// Then search ref_ext or alias with a OR
 		$tmpcontact = new Contact($this->db);
 		$result = $tmpcontact->fetch($id, null, $ref_ext, $email, 0, $socid);
+		if ($result > 0) {
+			if (empty($tmpcontact->id)) {
+				// fetch() returns 2 without loading a record when several contacts match
+				return -2;
+			}
+			return (int) $tmpcontact->id;
+		}
 
 		return $result;
 	}
