@@ -1092,7 +1092,7 @@ if ($id && ($action == 'edit' || $action == 'create') && $permissiontoaddbankacc
 			print $langs->trans($bankaccount->getBankFieldLabel($val));
 		}
 		print '</td>';
-		print '<td><input size="'.$size.'" type="text" class="flat" name="'.$name.'" value="'.$content.'"></td>';
+		print '<td><input size="'.$size.'" type="text" class="flat" name="'.$name.'"'.(in_array($name, array('iban', 'bic')) ? ' data-pastenospace="1"' : '').' value="'.$content.'"></td>';
 		print '</tr>';
 	}
 

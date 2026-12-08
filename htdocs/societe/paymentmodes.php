@@ -2124,7 +2124,7 @@ if ($socid && $action == 'edit' && $permissiontoaddupdatepaymentinformation) {
 			print $langs->trans($bankaccount->getBankFieldLabel($val));
 		}
 		print '</td>';
-		print '<td><input type="text" class="'.$class.'"'.($size > 0 ? ' size="'.$size.'"' : '').' name="'.$name.'" value="'.dol_escape_htmltag($content).'"></td>';
+		print '<td><input type="text" class="'.$class.'"'.($size > 0 ? ' size="'.$size.'"' : '').' name="'.$name.'"'.(in_array($name, array('iban', 'bic')) ? ' data-pastenospace="1"' : '').' value="'.dol_escape_htmltag($content).'"></td>';
 		print '</tr>';
 	}
 
@@ -2362,7 +2362,7 @@ if ($socid && $action == 'create' && $permissiontoaddupdatepaymentinformation) {
 			print $langs->trans($companybankaccount->getBankFieldLabel($val));
 		}
 		print '</td>';
-		print '<td><input type="text" class="'.$class.'"'.($size > 0 ? ' size="'.$size.'"' : '').' name="'.$name.'" id="'.$name.'" value="'.dol_escape_htmltag($content).'" spellcheck="false"></td>';
+		print '<td><input type="text" class="'.$class.'"'.($size > 0 ? ' size="'.$size.'"' : '').' name="'.$name.'"'.(in_array($name, array('iban', 'bic')) ? ' data-pastenospace="1"' : '').' id="'.$name.'" value="'.dol_escape_htmltag($content).'" spellcheck="false"></td>';
 		print '</tr>';
 	}
 
