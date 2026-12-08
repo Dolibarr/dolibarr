@@ -281,6 +281,10 @@ class Invoices extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+			$columnerrormessage = $this->validateSqlFiltersColumns($sqlfilters, array('t' => 'facture', 's' => 'societe', 'ef' => 'facture_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
+			}
 		}
 
 		//this query will return total invoices with the filters given
@@ -343,7 +347,8 @@ class Invoices extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve invoice list : '.$this->db->lasterror());
+			dol_syslog(__METHOD__.' SQL error when retrieving invoice list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving invoice list');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
@@ -2472,6 +2477,10 @@ class Invoices extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+			$columnerrormessage = $this->validateSqlFiltersColumns($sqlfilters, array('t' => 'facture_rec'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
+			}
 		}
 
 		//this query will return total template invoices with the filters given
@@ -2515,7 +2524,8 @@ class Invoices extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieving recurring invoice templates: '.$this->db->lasterror());
+			dol_syslog(__METHOD__.' SQL error when retrieving recurring invoice templates: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving recurring invoice templates');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
