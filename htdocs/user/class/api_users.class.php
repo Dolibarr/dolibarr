@@ -1007,7 +1007,7 @@ class Users extends DolibarrApi
 			}
 		}
 
-		return $this->_cleanUserGroup($group_static);
+		return $this->_cleanUserGroup($group_static, (bool) $includepermissions);
 	}
 
 	/**
@@ -1458,10 +1458,11 @@ class Users extends DolibarrApi
 	/**
 	 * Clean sensible usergroup object datas
 	 *
-	 * @param   Object	$object		Object to clean
-	 * @return  Object				Object with cleaned properties
+	 * @param   Object	$object			Object to clean
+	 * @param   bool	$keeprights		True to keep the rights property (when permissions were requested)
+	 * @return  Object					Object with cleaned properties
 	 */
-	private function _cleanUserGroup($object)
+	private function _cleanUserGroup($object, $keeprights = false)
 	{
 		// phpcs:enable
 		$object = parent::_cleanObjectDatas($object);
@@ -1528,7 +1529,9 @@ class Users extends DolibarrApi
 		unset($object->ref);
 		unset($object->region_id);
 		unset($object->retained_warranty_fk_cond_reglement);
-		unset($object->rights);
+		if (!$keeprights) {
+			unset($object->rights);
+		}
 		unset($object->search_sid);
 		unset($object->shipping_method_id);
 		unset($object->shipping_method);
