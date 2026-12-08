@@ -7,10 +7,14 @@ on:
     branches:
       - "24.0"
       - develop
+    paths-ignore:
+      - '.agents/**'
   pull_request_target:
     branches:
       - "24.0"
       - develop
+    paths-ignore:
+      - '.agents/**'
 
 concurrency:
   group: check-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}

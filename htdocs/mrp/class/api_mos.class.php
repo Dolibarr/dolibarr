@@ -59,7 +59,7 @@ class Mos extends DolibarrApi
 	 *
 	 * Return an array with MO information
 	 *
-	 * @param	int		$id				ID of MO
+	 * @param	int		$id				ID of MO (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @url	GET {id}
@@ -71,8 +71,12 @@ class Mos extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->mo->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->mo->initAsSpecimen();
+		} else {
+			$result = $this->mo->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'MO not found');
 		}
 
@@ -128,19 +132,22 @@ class Mos extends DolibarrApi
 	 *
 	 * Get a list of MOs
 	 *
+	 * @since 25.0.0 Parameter count
+	 *
 	 * @param string		   $sortfield			Sort field
 	 * @param string		   $sortorder			Sort order
 	 * @param int			   $limit				Limit for list
 	 * @param int			   $page				Page number
 	 * @param string           $sqlfilters          Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
 	 * @param string		   $properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
+	 * @param int			$count					Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array                               Array of order objects
-	 * @phan-return Mo[]
-	 * @phpstan-return Mo[]
+	 * @phan-return Mo[]|array{count:int}
+	 * @phpstan-return Mo[]|array{count:int}
 	 *
 	 * @throws RestException
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '')
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $count = 0)
 	{
 		if (!DolibarrApiAccess::$user->hasRight('mrp', 'read')) {
 			throw new RestException(403);
@@ -185,6 +192,11 @@ class Mos extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+		}
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
 		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);

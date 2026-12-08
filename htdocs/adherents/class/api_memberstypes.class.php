@@ -50,7 +50,7 @@ class MembersTypes extends DolibarrApi
 	 *
 	 * Return an array with member type information
 	 *
-	 * @param   int     $id				ID of member type
+	 * @param   int     $id				ID of member type (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @throws  RestException
@@ -62,7 +62,11 @@ class MembersTypes extends DolibarrApi
 		}
 
 		$membertype = new AdherentType($this->db);
-		$result = $membertype->fetch($id);
+		if ($id == 0) {
+			$result = $membertype->initAsSpecimen();
+		} else {
+			$result = $membertype->fetch($id);
+		}
 		if (!$result) {
 			throw new RestException(404, 'member type not found');
 		}
@@ -79,19 +83,22 @@ class MembersTypes extends DolibarrApi
 	 *
 	 * Get a list of members types
 	 *
+	 * @since 25.0.0 Parameter count
+	 *
 	 * @param string    $sortfield  Sort field
 	 * @param string    $sortorder  Sort order
 	 * @param int       $limit      Limit for list
 	 * @param int       $page       Page number
 	 * @param string    $sqlfilters Other criteria to filter answers separated by a comma. Syntax example "(t.libelle:like:'SO-%') and (t.subscription:=:'1')"
 	 * @param string    $properties	Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
+	 * @param int		$count		Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return array                Array of member type objects
-	 * @phan-return AdherentType[]
-	 * @phpstan-return AdherentType[]
+	 * @phan-return AdherentType[]|array{count:int}
+	 * @phpstan-return AdherentType[]|array{count:int}
 	 *
 	 * @throws RestException
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '')
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $count = 0)
 	{
 		$obj_ret = array();
 
@@ -110,6 +117,11 @@ class MembersTypes extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(503, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+		}
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
 		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
@@ -304,6 +316,7 @@ class MembersTypes extends DolibarrApi
 		unset($object->array_options);
 		unset($object->linkedObjectsIds);
 		unset($object->context);
+		unset($object->members);
 		unset($object->canvas);
 		unset($object->fk_project);
 		unset($object->contact);

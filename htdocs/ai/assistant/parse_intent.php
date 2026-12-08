@@ -139,6 +139,7 @@ try {
 	// one-line description is added to the system prompt so the model can
 	// resolve "this invoice" into real tool arguments.
 	$aiPageContextLine = '';
+	$aiPageContextElement = '';
 	$ctxNamesToMask = array();
 	if (!empty($data['context']) && is_array($data['context'])) {
 		$ctxElement = isset($data['context']['element']) ? (string) $data['context']['element'] : '';
@@ -253,6 +254,9 @@ try {
 						$aiPageContextLine = "The user is currently viewing the page with alias \"".$ctxObj->pageurl."\" (page id ".(int) $ctxObj->id.") of the website with ref \"".$ctxWebsite->ref."\" (website id ".(int) $ctxWebsite->id.").";
 						$aiPageContextLine .= " When the user says \"this page\"/\"it\", use this page id as the pageid argument and this website id as the id argument of the website tools. NEVER ask the user for ids already given here.";
 					}
+				}
+				if ($aiPageContextLine !== '') {
+					$aiPageContextElement = $ctxElement;
 				}
 				if (getDolGlobalString("AI_DEBUG")) {
 					dol_syslog("AI Pro: page context accepted: ".$ctxElement." #".$ctxId, LOG_INFO, 0, '_ai');
@@ -662,40 +666,24 @@ try {
 			$s .= '</ul>';
 		}
 
-		// Detect if query is in a Non-Latin language (Russian, Greek, Chinese, Arabic, etc.)
-		$isComplex = isComplexScript($queryForIntent);
+		$histTurns = (!empty($data['history']) && is_array($data['history'])) ? aiChatHistoryTurns($db, $user, array_slice($data['history'], -aiChatContextMaxMessages())) : array();
 
-		$toolsSchema = [];
+		// Set by the chat after a load_tools answer, for every round of the question
+		$loadedObjects = aiLoadToolsObjects($data['objects'] ?? null, $llmToolsBase, false);
+		// Bytes of the JSON of the tools over which only the catalog of objects is sent (aiSelectTools()), 0 for no budget
+		$toolsMaxSize = getDolGlobalInt('AI_ASSISTANT_TOOLS_MAX_SIZE', 32000);
+		$detectedCategories = classifyIntentUniversal($queryForIntent, $langs);
+		$toolSelection = aiSelectTools($llmToolsBase, array(
+			'query' => $queryForIntent,
+			'element' => $aiPageContextElement,
+			'turns' => $histTurns,
+			'latin' => !isComplexScript($queryForIntent),
+			'requested' => $loadedObjects
+		), $detectedCategories, $toolsMaxSize, $langs);
+		$toolsSchema = $toolSelection['tools'];
 
-		if ($isComplex) {
-			// Non-Latin: the classifier matches translated keys (user language
-			// + en_US reference), so try to narrow the schema here too - a Greek
-			// query otherwise always ships all tools, which is the largest
-			// prompt this module can build (documents + full schema overflow
-			// small-context models). No categories detected = full schema, as
-			// before.
-			$detectedCategories = classifyIntentUniversal($queryForIntent, $langs);
-			if (!empty($detectedCategories)) {
-				if (getDolGlobalString("AI_DEBUG")) {
-					dol_syslog("AI Pro: Non-Latin query classified into ".implode(',', $detectedCategories).". Filtering schema.", LOG_DEBUG, 0, '_ai');
-				}
-				$toolsSchema = filterToolsProfessional($llmToolsBase, $detectedCategories);
-			} else {
-				if (getDolGlobalString("AI_DEBUG")) {
-					dol_syslog("AI Pro: Non-Latin language detected, no category match. Sending full (cleaned) schema.", LOG_DEBUG, 0, '_ai');
-				}
-				$toolsSchema = $llmToolsBase;
-			}
-		} else {
-			// Detect in which business family the query is using Hybrid (Translations + Synonyms)
-			$detectedCategories = classifyIntentUniversal($queryForIntent, $langs);
-
-			// Category filter applied to $llmToolsBase — system tools already excluded
-			$toolsSchema = filterToolsProfessional($llmToolsBase, $detectedCategories);
-
-			if (getDolGlobalString("AI_DEBUG")) {
-				dol_syslog("AI Pro: Latin script. Detected: " . json_encode($detectedCategories) . ". Filtered to " . count($toolsSchema) . " tools.", LOG_DEBUG, 0, '_ai');
-			}
+		if (getDolGlobalString("AI_DEBUG")) {
+			dol_syslog("AI Pro: categories ".json_encode($detectedCategories).", mode ".$toolSelection['mode'].", objects ".json_encode($toolSelection['objects']).". Filtered to ".count($toolsSchema)." tools.", LOG_DEBUG, 0, '_ai');
 		}
 
 		// If we are sending a lot of tools (Non-Latin or Fallback), we strip descriptions.
@@ -708,7 +696,8 @@ try {
 		// We raise the threshold to 100 to effectively disable compression for the
 		// default install (~30 tools), while still leaving a safety net for very large
 		// custom installs that register dozens of additional addMcpTools hooks.
-		$isLargeSchema = count($toolsSchema) > 100;
+		$toolsSchema = sortAiToolsByObjectBlock($toolsSchema);
+		$isLargeSchema = aiToolsAreLargeSchema($toolsSchema);
 		$toolsForLLM = cleanToolSchemaForLLM($toolsSchema, $isLargeSchema);
 
 
@@ -716,6 +705,7 @@ try {
 		if ($query == '/tools') {
 			// Then the tools as sent to the LLM, one folded block per tool, its
 			// parameters as indented JSON.
+			$s .= '<div><strong>Selection</strong> <span class="small">mode '.dol_escape_htmltag($toolSelection['mode']).', objects: '.dol_escape_htmltag(implode(', ', $toolSelection['objects']) ?: '-').'</span></div>';
 			$s .= '<strong>Tools sent to the LLM ('.count($toolsForLLM).')</strong>';
 			foreach ($toolsForLLM as $toolDef) {
 				$toolName = (string) ($toolDef['name'] ?? '');
@@ -752,7 +742,7 @@ try {
 
 
 		// Build System Prompt
-		$systemPrompt = getDolGlobalString('AI_INTENT_PROMPT') ?: "You are an Assistant for Dolibarr ERP CRM ".DOL_VERSION." with access to a set of tools.";
+		$systemPrompt = getDolGlobalString('AI_INTENT_PROMPT') ?: getAiAssistantDefaultPrompt();
 		$systemPrompt .= "\n\n";
 
 		$systemRules = "## Rules:\n";
@@ -760,18 +750,20 @@ try {
 		$systemRules .= '* Answer a JSON message: {"type": "message", "content": "..."} or {"tool":..., "arguments":{...}}'."\n";
 		$systemRules .= "* ALWAYS write user-facing text (the message/question/answer argument values) in the SAME LANGUAGE as the user's message. English context notes, tool names, or schemas never change the response language.\n";
 		$systemRules .= "* When a tool matches the user request, use it to fulfill the user's request - never explain limitations, and never claim a capability is missing while a matching tool is listed.\n";
-		if (!$isFollowup) {
-			// The chat runs the search, then calls back with its result so the action can follow.
-			$systemRules .= "* If you need to do a search before performing the action the user asked, answer with a search tool `api_theobjecttosearch_list` and add \"needs_followup\": true at the top level of the JSON, next to \"tool\", the result of the search is then sent back to you to perform the action. Do not add it if the requested search is itself the FINAL answer.\n";
-		}
-		$systemRules .= "* Only when genuinely NO tool can fulfill the request, use `respond_to_user` to say so plainly instead of guessing a business reason.\n";
+		// Pure LLM tasks need no tool: without this rule, the model refuses them because no tool "generates text".
+		$systemRules .= "* When the request needs no Dolibarr data and no Dolibarr action (write or rewrite a text, an article or an email, translate, summarize, explain, answer a general question...), do it yourself and answer directly with {\"type\": \"message\", \"content\": \"...\"}. Never refuse such a request because no tool matches it.\n";
+		$systemRules .= "* Only when the request needs Dolibarr data or a Dolibarr action that genuinely NO tool can do, use `respond_to_user` to say so plainly instead of guessing a business reason.\n";
 		$systemRules .= "\n";
 
 		$systemPrompt .= $systemRules;
 
 		// If option is on, we disable all tools
+		$catalogPrompt = '';
 		if (getDolGlobalString('AI_ASSISTANT_DISABLE_TOOLS')) {
 			$toolsForLLM = array();
+		} elseif ($toolsMaxSize > 0) {
+			$catalogPrompt = aiToolsCatalogPrompt($llmToolsBase);
+			$systemPrompt .= $catalogPrompt;
 		}
 
 		$systemPrompt .= "## Tools:\n" . json_encode($toolsForLLM, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)."\n";
@@ -809,12 +801,12 @@ try {
 			$systemPrompt .= "\n";
 		}
 
-		// A bare date is not enough for weaker models: state explicitly that
-		// relative periods are the assistant's job to resolve, not the user's.
-		// Use date ISO 8601
+		// What changes on every call goes after the history, at the end of the last user message:
+		// a local model reuses only the prompt prefix shared with its previous call.
 		$date = new DateTime('now', new DateTimeZone('UTC'));
+		$promptTail = "\n\n## Date\n";
+		$promptTail .= "Current UTC date: " . $date->format('Y-m-d\TH:i:sP')." and User timezone: ".($_SESSION['dol_tz_string'] ?? 'UTC').".\n";
 		$systemPrompt .= "## Context\n";
-		$systemPrompt .= "Current UTC date: " . $date->format('Y-m-d\TH:i:sP')." and User timezone: ".($_SESSION['dol_tz_string'] ?? 'UTC').".\n";
 		if (!empty($aiPageContextLine)) {
 			// Masked like the query itself: under enforced redaction the ref
 			// becomes a placeholder that is restored server-side in tool
@@ -832,6 +824,8 @@ try {
 		// 'me' in sqlfilters (__USER_ID__ covers it too) and in user fields of
 		// write calls — no personal data sent to the provider for this.
 		$systemPrompt .= "Current user rowid: ".((int) $user->id)."\n";
+		// A bare date is not enough for weaker models: state explicitly that
+		// relative periods are the assistant's job to resolve, not the user's.
 		$systemPrompt .= "Resolve relative periods yourself from the current date — today, yesterday, this week, this month, last month, this quarter, this year — into explicit YYYY-MM-DD values for date parameters (e.g. this month = first day of the current month to the current date). Never ask the user for dates you can compute.\n";
 
 		// Get API configuration
@@ -888,6 +882,7 @@ try {
 
 		if (!empty($apiKey)) {
 			$adapter = new UniversalLLMAdapter($adapterType, $apiKey, $url, $model, $timeout);
+			$adapter->setReasoningEffort(getAiReasoningEffort($serviceKey));
 
 			dol_syslog("parse_intent.php Prepare call AI API for model=".$model, LOG_DEBUG);
 			if (getDolGlobalString("AI_DEBUG")) {
@@ -913,44 +908,11 @@ try {
 			// roles constrained, embedded attachment payloads stripped (attachments
 			// stay one-shot), per-turn and global caps, privacy redaction applied.
 			$history = array();
-			if (!empty($data['history']) && is_array($data['history'])) {
-				$histTurns = array_slice($data['history'], 0, 12);
-
-				// Persisted turns arrive as ids only: the text is rebuilt here from
-				// the stored conversation (llx_ai_chat_message.content_raw), so the
-				// client is not trusted for what the conversation was. Only rows of
-				// conversations owned by the current user resolve; anything else
-				// silently drops. Turns of a not-yet-persisted message (history
-				// disabled, save still in flight) keep the inline text fallback.
-				$histIds = array();
-				foreach ($histTurns as $turn) {
-					if (is_array($turn) && !empty($turn['id']) && (int) $turn['id'] > 0) {
-						$histIds[] = (int) $turn['id'];
-					}
-				}
-				$histRows = array();
-				if (!empty($histIds)) {
-					$sqlh = "SELECT m.rowid, m.role, m.content_raw FROM ".$db->prefix()."ai_chat_message as m";
-					$sqlh .= " INNER JOIN ".$db->prefix()."ai_chat_conversation as c ON c.rowid = m.fk_conversation";
-					$sqlh .= " AND c.fk_user = ".((int) $user->id)." AND c.entity = ".((int) getEntity('ai'));
-					$sqlh .= " WHERE m.rowid IN (".$db->sanitize(implode(',', $histIds)).")";
-					$resqlh = $db->query($sqlh);
-					if ($resqlh) {
-						while ($objh = $db->fetch_object($resqlh)) {
-							$histRows[(int) $objh->rowid] = array('role' => (string) $objh->role, 'text' => (string) $objh->content_raw);
-						}
-					}
-				}
-
-				$histBudget = getDolGlobalInt('AI_CHAT_CONTEXT_MAX_SIZE', 200000);	// in characters
+			if (!empty($histTurns)) {
+				$histBudget = getDolGlobalInt('AI_CHAT_CONTEXT_MAX_SIZE', 250000);	// in characters
 				$histTurnMaxSize = $histBudget;	// cap of one turn, same as the whole budget
-				foreach ($histTurns as $turn) {
-					if (is_array($turn) && !empty($turn['id'])) {
-						$turn = $histRows[(int) $turn['id']] ?? null;
-					}
-					if (!is_array($turn) || empty($turn['text']) || !is_string($turn['text'])) {
-						continue;
-					}
+				// Newest first, so the budget drops the oldest turns; put back in chronological order after.
+				foreach (array_reverse($histTurns) as $turn) {
 					$htext = preg_replace('/__FILE_ATTACHMENT__\[[^\]]*\]::[^\s]+/', '[attachment removed]', $turn['text']);
 					$htext = trim((string) $htext);
 					if ($htext === '') {
@@ -971,7 +933,14 @@ try {
 					if ($histBudget < 0) {
 						break;
 					}
-					$history[] = array('role' => ((($turn['role'] ?? '') === 'assistant') ? 'assistant' : 'user'), 'text' => $htext);
+					$history[] = array('role' => $turn['role'], 'text' => ($turn['role'] === 'assistant' ? aiHistoryTurnForModel($htext) : $htext));
+				}
+				$history = array_reverse($history);
+
+				// The cut may start the history on an answer whose question was dropped: remove such
+				// orphan answers (some providers want a user turn first), but never the search result of a followup.
+				while (count($history) > ($isFollowup ? 1 : 0) && $history[0]['role'] === 'assistant') {
+					array_shift($history);
 				}
 			}
 
@@ -1011,7 +980,7 @@ try {
 						if ($memBudget < 0) {
 							break;
 						}
-						$memHistory[] = array('role' => ((string) $mobj->role === 'assistant' ? 'assistant' : 'user'), 'text' => '[earlier conversation] '.$mtext);
+						$memHistory[] = ((string) $mobj->role === 'assistant') ? array('role' => 'assistant', 'text' => '[earlier conversation] '.aiHistoryTurnForModel($mtext)) : array('role' => 'user', 'text' => '[earlier conversation] '.$mtext);
 					}
 					// Older context goes first: cross-conversation turns before pinned.
 					$history = array_merge($memHistory, $history);
@@ -1027,14 +996,17 @@ try {
 			if (!empty($history)) {
 				$systemPrompt .= "\n\nCONVERSATION CONTEXT: the earlier turns are context only, to resolve references needed for final action. The ONLY request to act on is the LAST user message. Never resume, redo or complete an earlier request, even one that looks unanswered or unfinished.";
 			}
-			if ($isFollowup && !$isLastFollowup) {
-				$systemPrompt .= "\n\nSTEP 2: the tool you chose for the last user message was already executed; its result is the last assistant turn. Now perform the action the user asked for in the last user message, with the ids found in that result.";
-				$systemPrompt .= " Run another search only in these 2 cases: to find a DIFFERENT kind of object still needed for the action, or to retry ONE time a search that returned nothing, with less restrictive criteria. A search for the same objects must never be run more than 2 times in total, even with other or less restrictive criteria.";
-				$systemPrompt .= " Add \"needs_followup\": true to such a search only if it is a step toward the action asked, not if it is itself the FINAL answer.";
-				$systemPrompt .= " If the result does not identify one object with certainty, or the action cannot be done, answer with respond_to_user and say why.";
-			} elseif ($isLastFollowup) {
-				$systemPrompt .= "\n\nSTEP 3 (LAST STEP): the searches you chose for the last user message were already executed; their results are the last assistant turn. Now perform the action the user asked for in the last user message, with the ids found in these results, or give your final answer with respond_to_user.";
-				$systemPrompt .= " Do NOT run any search again, even with other or less restrictive criteria, and do not add needs_followup. If the results do not identify one object with certainty, are empty, or the action cannot be done, answer with respond_to_user and say why.";
+			if (!$isFollowup) {
+				// The chat runs the search, then calls back with its result so the action can follow.
+				$promptTail .= "\n## Rules\n* If you need to do a search before performing the action the user asked, answer with a search tool `api_theobjecttosearch_list` and add \"needs_followup\": true at the top level of the JSON, next to \"tool\", the result of the search is then sent back to you to perform the action. Do not add it if the requested search is itself the FINAL answer.\n";
+			} elseif (!$isLastFollowup) {
+				$promptTail .= "\n\nSTEP 2: the tool you chose for the last user message was already executed; its result is the last assistant turn. Now perform the action the user asked for in the last user message, with the ids found in that result.";
+				$promptTail .= " Run another search only in these 2 cases: to find a DIFFERENT kind of object still needed for the action, or to retry ONE time a search that returned nothing, with less restrictive criteria. A search for the same objects must never be run more than 2 times in total, even with other or less restrictive criteria.";
+				$promptTail .= " Add \"needs_followup\": true to such a search only if it is a step toward the action asked, not if it is itself the FINAL answer.";
+				$promptTail .= " If the result does not identify one object with certainty, or the action cannot be done, answer with respond_to_user and say why.";
+			} else {
+				$promptTail .= "\n\nSTEP 3 (LAST STEP): the searches you chose for the last user message were already executed; their results are the last assistant turn. Now perform the action the user asked for in the last user message, with the ids found in these results, or give your final answer with respond_to_user.";
+				$promptTail .= " Do NOT run any search again, even with other or less restrictive criteria, and do not add needs_followup. If the results do not identify one object with certainty, are empty, or the action cannot be done, answer with respond_to_user and say why.";
 			}
 
 			// The rules come before the long tools list. Small models weigh what is
@@ -1044,7 +1016,7 @@ try {
 
 			if (getDolGlobalString("AI_DEBUG")) {
 				dol_syslog('parse_intent.php systemPrompt = '.$systemPrompt, LOG_DEBUG, 0, '_ai');
-				dol_syslog('parse_intent.php query = '.$query, LOG_DEBUG, 0, '_ai');
+				dol_syslog('parse_intent.php query = '.$query.$promptTail, LOG_DEBUG, 0, '_ai');
 			}
 
 			// Sent as separate messages, so not in the systemPrompt (masked when privacy masking is on).
@@ -1063,17 +1035,25 @@ try {
 				$query .= $aiAttachmentsHiddenNote;
 			}
 			$attachments = $attachmentsForModel;	// Only what is sent, for the error messages below
-			$rawResponse = $adapter->generate($systemPrompt, $query, 'text', $attachmentsForModel, $history);
+			// Releases the session lock during the long AI call: $_SESSION changes after this line are not saved unless the session is reopened.
+			$sessionReleased = session_write_close();
+			$rawResponse = $adapter->generate($systemPrompt, $query.$promptTail, 'text', $attachmentsForModel, $history);
 			// The provider rejected the attachments (e.g. "Image input is not enabled for this model"):
 			// remember it for the session and ask again without them, the model still has their references.
 			if (!empty($attachmentsForModel) && is_string($rawResponse) && strpos($rawResponse, 'Error:') === 0
 				&& !UniversalLLMAdapter::isModelUnavailableError($rawResponse)
 				&& preg_match('/\b(?:file|files|pdf|document|image_url|image|images|attachment|content.?type|mime|multimodal|vision)\b/i', $rawResponse)) {
 				dol_syslog("parse_intent.php attachments rejected by ".$serviceKey."/".$model.", ask again without them: ".dol_trunc($rawResponse, 200), LOG_WARNING);
+				if ($sessionReleased) {
+					dol_session_start();
+				}
 				ai_attachment_mark_rejected_by_model($attachmentsForModel, $serviceKey, $model);
+				if ($sessionReleased) {
+					session_write_close();
+				}
 				$attachments = array();
 				$query .= $aiAttachmentsHiddenNote;
-				$rawResponse = $adapter->generate($systemPrompt, $query, 'text', array(), $history);
+				$rawResponse = $adapter->generate($systemPrompt, $query.$promptTail, 'text', array(), $history);
 			}
 
 			// $rawResponse should be a json string with format '{"tool":..., "arguments":{text answer}}' but sometimes it is just 'text answer'
@@ -1121,9 +1101,6 @@ try {
 					$clean = $guard->unmaskAiResponse($clean);
 				}
 
-				// Removed carriage returns and newlines
-				$clean = preg_replace('/[\r\n]/', ' ', $clean);
-
 				if (getDolGlobalString("AI_DEBUG")) {
 					dol_syslog('parse_intent.php response var clean='.$clean, LOG_DEBUG, 0, '_ai');
 				}
@@ -1136,6 +1113,22 @@ try {
 					// [ "type": "function", "function": "name": "api_...", "arguments": { ... } ]
 
 					$intentJSON = json_decode($clean, true);
+					if ($intentJSON === null) {
+						// Some models write real control characters (newlines, tabs...) inside the json strings, which is not valid: escape them
+						// (and not remove them, the markdown of the answer needs its lines) and try again.
+						$cleanescaped = preg_replace_callback(
+							'/"(?:[^"\\\\]++|\\\\.)*+"/s',
+							/**
+							 * @param string[] $reg Matches
+							 * @return string
+							 */
+							static function ($reg) {
+								return (string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', strtr($reg[0], array("\r\n" => '\n', "\r" => '\n', "\n" => '\n', "\t" => '\t')));
+							},
+							$clean
+						);
+						$intentJSON = json_decode((string) $cleanescaped, true);
+					}
 					if (getDolGlobalString("AI_DEBUG")) {
 						dol_syslog('parse_intent.php intentJSON = '.var_export($intentJSON, true), LOG_DEBUG, 0, '_ai');
 					}
@@ -1228,12 +1221,23 @@ try {
 							dol_syslog('parse_intent.php clean response is array', LOG_DEBUG, 0, '_ai');
 						}
 
+						// Only one tool runs per answer. When the model sent several calls, run the
+						// first and ask a followup round, so the model can do the next one with its result.
+						$nbFunctionCalls = 0;
+						foreach ($intentJSON as $f) {
+							if (is_array($f) && ($f['type'] ?? '') === 'function' && !empty($f['function']['name'])) {
+								$nbFunctionCalls++;
+							}
+						}
 						foreach ($intentJSON as $f) {
 							if (($f['type'] ?? '') === 'function' && isset($f['function']) && !empty($f['function']['name']) && !empty($f['function']['arguments'])) {
 								$intentJSON = [
 									"tool" => $f['function']['name'] ?? '',
 									'arguments' => json_decode($f['function']['arguments'], true) ?? []
 								];
+								if ($nbFunctionCalls > 1) {
+									$intentJSON['needs_followup'] = true;
+								}
 								break;
 							}
 						}
@@ -1250,6 +1254,18 @@ try {
 				// Ensure no placeholders remain in the data structure.
 				if ($guard && isset($intentJSON['arguments'])) {
 					$intentJSON['arguments'] = recursiveUnmaskValues($intentJSON['arguments'], $guard);
+				}
+
+				if ($catalogPrompt !== '' && is_array($intentJSON) && ($intentJSON['tool'] ?? '') === 'load_tools') {
+					$askedObjects = aiLoadToolsObjects($intentJSON['arguments']['objects'] ?? null, $llmToolsBase, !empty($loadedObjects));
+					if (!empty($askedObjects)) {
+						// The chat posts the question again with these objects, without counting a followup round.
+						$finalResponse = array('tool' => 'load_tools', 'arguments' => array('objects' => $askedObjects));
+						ai_log_request($db, $user, $query, $finalResponse, $providerUsed, microtime(true) - $startTime, 1.0, 'load_tools', $errorDetails, $rawRequestLog, $rawResponseLog, $usageContext);
+						ob_end_clean();
+						echo json_encode($finalResponse);
+						exit;
+					}
 				}
 
 				// Validation check: Check if the AI selected a tool that actually exists in our filtered schema.
@@ -1275,11 +1291,10 @@ try {
 					if (!in_array($intentJSON['tool'], $validToolNames)) {
 						dol_syslog("parse_intent.php AI Validation: Tool '" . $intentJSON['tool'] . "' not found in filtered schema. Send error message via respond_to_user.", LOG_WARNING);
 
-						// Force the standard response for non-existent functionality
 						$intentJSON = [
 							"tool" => "respond_to_user",
 							"arguments" => [
-								"message" => "I apologize, but the requested functionality is not currently available in the system."
+								"message" => $mcp->isToolDeniedByRights((string) $intentJSON['tool']) ? $langs->transnoentitiesnoconv('NotEnoughPermissions') : "I apologize, but the requested functionality is not currently available in the system."
 							]
 						];
 						$confidence = 1.0;
@@ -1611,9 +1626,10 @@ function aiQueryAsksForWrite($query, $langs)
 		}
 	}
 	$verbs = array_merge($verbs, array(
-		'create', 'add', 'modify', 'update', 'delete', 'remove', 'validate', 'send', 'change', 'set', 'edit', 'rename', 'close', 'cancel',
+		'create', 'add', 'modify', 'update', 'delete', 'remove', 'validate', 'send', 'change', 'set', 'edit', 'rename', 'close', 'cancel', 'push', 'publish',
 		'crée', 'cree', 'créer', 'creer', 'ajoute', 'ajouter', 'modifie', 'modifier', 'mets', 'met', 'mettre', 'change', 'changer', 'passe', 'passer',
-		'supprime', 'supprimer', 'efface', 'effacer', 'retire', 'retirer', 'valide', 'valider', 'envoie', 'envoyer', 'enregistre', 'enregistrer', 'renomme', 'renommer', 'clôture', 'cloture', 'annule', 'annuler'
+		'supprime', 'supprimer', 'efface', 'effacer', 'retire', 'retirer', 'valide', 'valider', 'envoie', 'envoyer', 'enregistre', 'enregistrer', 'renomme', 'renommer', 'clôture', 'cloture', 'annule', 'annuler',
+		'pousse', 'pousser', 'publie', 'publier'
 	));
 	$escaped = array();
 	foreach (array_unique(array_filter($verbs)) as $verb) {
@@ -1874,7 +1890,8 @@ function classifyIntentUniversal(string $query, Translate $langs)
 			// Member/Subscription: members and subscriptions tools are
 			// categorized ['thirdparty', 'billing'].
 			'keys'     => ['Bill', 'Invoice', 'Payment', 'Cheque', 'VAT', 'BillStatusUnpaid', 'BillStatusPaid', 'BillStatusDraft', 'Member', 'Subscription'],
-			'synonyms' => ['paid', 'unpaid', 'pay', 'money', 'cost', 'amount', 'overdue', 'member', 'membership', 'subscription', 'cotisation', 'adhesion']
+			// 'bill' and 'vat': their keys translate to 'Invoice' and 'Sales tax' in en_US.
+			'synonyms' => ['paid', 'unpaid', 'pay', 'money', 'cost', 'amount', 'overdue', 'member', 'membership', 'subscription', 'cotisation', 'adhesion', 'bill', 'vat']
 		],
 		'commercial' => [
 			// 'Reception' and 'Shipment' matter: create_other_document (the tool
@@ -1885,7 +1902,8 @@ function classifyIntentUniversal(string $query, Translate $langs)
 			// Intervention: interventions tools are ['project', 'commercial'].
 			// WebSite/WebsitePage/BlogPost: websites tools (pages, blog posts) are ['commercial'].
 			'keys'     => ['Order', 'Proposal', 'Quote', 'SupplierOrder', 'OrderStatusDraft', 'Reception', 'Shipment', 'Delivery', 'Intervention', 'WebSite', 'WebsitePage', 'BlogPost'],
-			'synonyms' => ['sale', 'buy', 'purchase', 'contract', 'shipping', 'quote', 'reception', 'shipment', 'delivery', 'receive', 'intervention', 'website', 'webpage', 'blog']
+			// 'Proposal' translates to a 2-word label ("commercial proposal"), so the short words users type are listed too.
+			'synonyms' => ['sale', 'buy', 'purchase', 'contract', 'shipping', 'quote', 'reception', 'shipment', 'delivery', 'receive', 'intervention', 'website', 'webpage', 'blog', 'proposal', 'propal', 'propale', 'proposition', 'devis']
 		],
 		'thirdparty' => [
 			// Ticket and agenda-event tools are ['thirdparty', 'project'];
@@ -1894,7 +1912,8 @@ function classifyIntentUniversal(string $query, Translate $langs)
 			// UI key translates to 'Tag/category' - unusable as a keyword,
 			// hence plain synonyms).
 			'keys'     => ['ThirdParty', 'Customer', 'Supplier', 'Contact', 'Company', 'Ticket', 'Member', 'Subscription', 'Event', 'Agenda'],
-			'synonyms' => ['client', 'partner', 'address', 'phone', 'vendor', 'ticket', 'support', 'incident', 'member', 'adherent', 'membership', 'meeting', 'appointment', 'rdv', 'category', 'categorie', 'tag']
+			// 'supplier' and 'contact': their keys translate to 'Vendor' and 'Contact/Address' in en_US.
+			'synonyms' => ['client', 'partner', 'address', 'phone', 'vendor', 'ticket', 'support', 'incident', 'member', 'adherent', 'membership', 'meeting', 'appointment', 'rdv', 'category', 'categorie', 'tag', 'supplier', 'contact']
 		],
 		'stock' => [
 			'keys'     => ['Product', 'Service', 'Stock', 'Warehouse'],
@@ -1910,45 +1929,11 @@ function classifyIntentUniversal(string $query, Translate $langs)
 		]
 	];
 
-	// en_US reference translator (loaded once; Translate caches files)
-	static $langsEnUs = null;
-	if ($langsEnUs === null) {
-		global $conf;
-		$langsEnUs = new Translate('', $conf);
-		$langsEnUs->setDefaultLang('en_US');
-		$langsEnUs->loadLangs(array('main', 'bills', 'companies', 'products', 'projects', 'orders', 'propal', 'stocks', 'other', 'ticket', 'members', 'agenda', 'interventions', 'website'));
-	}
+	$langsEnUs = getAiTranslatorEnUs(array('main', 'bills', 'companies', 'products', 'projects', 'orders', 'propal', 'stocks', 'other', 'ticket', 'members', 'agenda', 'interventions', 'website'));
 
 	$detectedCategories = [];
 	foreach ($intentMap as $category => $data) {
-		$keywords = [];
-		foreach ($data['keys'] as $key) {
-			// Matched in the user's language AND in the en_US reference: keys
-			// translate to the UI language only, but users routinely type
-			// English terms on non-English installs. One mechanism, no
-			// separate synonym lists to translate.
-			foreach (array($langs->transnoentities($key), $langsEnUs->transnoentities($key)) as $trans) {
-				if ($trans === '' || ($trans === $key && preg_match('/[A-Z]/', dol_substr($key, 1, 200)))) {
-					// Untranslated composite key (e.g. 'BillStatusUnpaid'):
-					// matching it would be noise. A plain word equal to its
-					// key ('Customer' in en_US) is a real keyword - keep it.
-					continue;
-				}
-				if ($isLatin) {
-					$trans = strtolower(dol_string_unaccent($trans));
-				}
-				$keywords[] = $trans;
-			}
-		}
-		$keywords = array_unique($keywords);
-
-		// Hardcoded English colloquialisms (words no UI key carries) - words no
-		// UI key carries; translated vocabulary already arrives through the
-		// dual-language keys above.
-		foreach ($data['synonyms'] as $syn) {
-			$keywords[] = $isLatin ? strtolower(dol_string_unaccent($syn)) : $syn;
-		}
-		$keywords = array_unique($keywords);
+		$keywords = getAiQueryKeywords($data['keys'], $data['synonyms'], $langs, $langsEnUs, $isLatin);
 
 		$normalizedQuery = aiNormalizeForMatch($searchQuery, false);
 		foreach ($keywords as $word) {
@@ -1973,54 +1958,6 @@ function classifyIntentUniversal(string $query, Translate $langs)
 		}
 	}
 	return $detectedCategories;
-}
-
-/**
- * Filter a list of tools based on active intent categories.
- *
- * This function narrows down the available tools by matching their assigned
- * categories against the detected intent categories. Tools tagged as "global"
- * (the default of McpTool::getCategories()) are always kept, as they apply to
- * any object (navigation, tools of external modules without categories, ...).
- *
- * Behavior:
- * - If no categories are provided, or only "global" is present, all tools are returned.
- * - Tools are included if they share at least one category with the target categories.
- * - Tools with the "global" category are always included.
- * - If fewer than 3 tools match a detected category, the full tool list is returned as a fallback.
- *
- *
- * @param array<int,array<string,mixed>> $allTools          List of all available tools.
- * @param string[] $activeCategories  Detected intent categories (e.g., ['billing', 'stock']).
- *
- * @return array<int,array<string,mixed>> Filtered list of tools matching the active categories.
- */
-function filterToolsProfessional(array $allTools, array $activeCategories)
-{
-	if (empty($activeCategories) || (count($activeCategories) === 1 && $activeCategories[0] === 'global')) {
-		return $allTools;
-	}
-
-	$targetCategories = array_merge(['global'], $activeCategories);
-	$filtered = [];
-	$nbMatchingCategory = 0;	// Tools kept for a detected category, not only because they are global
-
-	foreach ($allTools as $tool) {
-		$toolCats = $tool['categories'] ?? ['global'];
-		if (count(array_intersect($toolCats, $targetCategories)) > 0) {
-			$filtered[] = $tool;
-			if (count(array_intersect($toolCats, $activeCategories)) > 0) {
-				$nbMatchingCategory++;
-			}
-		}
-	}
-
-	if ($nbMatchingCategory < 3) {
-		dol_syslog("AI Filter: Too few tools (" . $nbMatchingCategory . ") for the detected categories. Reverting to full schema.", LOG_WARNING);
-		return $allTools;
-	}
-
-	return $filtered;
 }
 
 /**
