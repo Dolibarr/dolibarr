@@ -108,7 +108,7 @@ class ExpenseReports extends DolibarrApi
 	 *
 	 * @since	5.0.0	Initial implementation
 	 *
-	 * @param	int		$id		ID of Expense Report
+	 * @param	int		$id		ID of Expense Report (use 0 to get a specimen record)
 	 * @return	Object			Object with cleaned properties
 	 *
 	 * @throws	RestException
@@ -119,7 +119,11 @@ class ExpenseReports extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->expensereport->fetch($id);
+		if ($id == 0) {
+			$result = $this->expensereport->initAsSpecimen();
+		} else {
+			$result = $this->expensereport->fetch($id);
+		}
 		if ($result < 0) {
 			throw new RestException(500, 'Error when retrieving expense report: '.$this->expensereport->errorsToString());
 		}

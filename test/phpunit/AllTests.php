@@ -195,6 +195,8 @@ class AllTests
 		$suite->addTestSuite('AiMcpApiBridgeSupplierOrderWorkflowTest');
 		require_once dirname(__FILE__).'/AiMcpApiBridgeSupplierOrderDeleteLineTest.php';
 		$suite->addTestSuite('AiMcpApiBridgeSupplierOrderDeleteLineTest');
+		require_once dirname(__FILE__).'/AiMcpApiBridgeOutstandingTest.php';
+		$suite->addTestSuite('AiMcpApiBridgeOutstandingTest');
 		require_once dirname(__FILE__).'/AiMcpCacheHintsTest.php';
 		$suite->addTestSuite('AiMcpCacheHintsTest');
 		require_once dirname(__FILE__).'/ApiExplorerAccessControlTest.php';
@@ -308,6 +310,9 @@ class AllTests
 		$suite->addTestSuite('CMailFileTest');
 		require_once dirname(__FILE__).'/DolReceiptPrinterTest.php';
 		$suite->addTestSuite('DolReceiptPrinterTest');
+
+		require_once dirname(__FILE__).'/CUnitsTest.php';
+		$suite->addTestSuite('CUnitsTest');
 
 		require_once dirname(__FILE__).'/CommonObjectTest.php';
 		$suite->addTestSuite('CommonObjectTest');
@@ -475,6 +480,8 @@ class AllTests
 		$suite->addTestSuite('AccountancyCategoryTest');
 		require_once dirname(__FILE__).'/AssetModelTest.php';
 		$suite->addTestSuite('AssetModelTest');
+		require_once dirname(__FILE__).'/AssetTest.php';
+		$suite->addTestSuite('AssetTest');
 
 		require_once dirname(__FILE__).'/BlockedLogAndLNETest.php';
 		$suite->addTestSuite('BlockedLogAndLNETest');
@@ -501,6 +508,8 @@ class AllTests
 			$suite->addTestSuite('RestAPIBankAccountsTest');
 			require_once dirname(__FILE__).'/RestAPISupplierOrderTest.php';
 			$suite->addTestSuite('RestAPISupplierOrderTest');
+			require_once dirname(__FILE__).'/RestAPIInvoiceTest.php';
+			$suite->addTestSuite('RestAPIInvoiceTest');
 			require_once dirname(__FILE__).'/RestAPISupplierInvoiceTest.php';
 			$suite->addTestSuite('RestAPISupplierInvoiceTest');
 			require_once dirname(__FILE__).'/RestAPIInvoicePaymentTest.php';
@@ -525,6 +534,8 @@ class AllTests
 			$suite->addTestSuite('RestAPIContractTest');
 			require_once dirname(__FILE__).'/RestAPITicketTest.php';
 			$suite->addTestSuite('RestAPITicketTest');
+			require_once dirname(__FILE__).'/RestAPIWebsiteTest.php';
+			$suite->addTestSuite('RestAPIWebsiteTest');
 
 			// Old WS
 			require_once dirname(__FILE__).'/WebservicesProductsTest.php';

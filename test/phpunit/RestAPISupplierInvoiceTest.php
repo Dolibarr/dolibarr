@@ -216,6 +216,32 @@ class RestAPISupplierInvoiceTest extends AbstractRestAPITest
 	}
 
 	/**
+	 * testRestSupplierInvoiceCreateThirdpartyChecks
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceCreateThirdpartyChecks()
+	{
+		global $conf;
+
+		$test = "Create a supplier invoice with an invalid thirdparty";
+
+		$data = array(
+			"socid" => 999999999,
+			"ref_supplier" => "TEST".mt_rand(0, 99999999),
+		);
+		$this->getUrl('supplierinvoices', "$test (thirdparty not found)", 'POST', $data, 404);
+
+		// Thirdparty 4 of the demo data is a prospect, not a supplier
+		$data["socid"] = 4;
+		$this->getUrl('supplierinvoices', "$test (thirdparty not a supplier)", 'POST', $data, 400);
+
+		$data["socid"] = 1;
+		$this->getUrl('supplierinvoices', "$test (id field)", 'POST', array_merge($data, array("id" => 999999999)), 400);
+		$this->getUrl('supplierinvoices', "$test (other entity)", 'POST', array_merge($data, array("entity" => ((int) $conf->entity) + 1)), 403);
+	}
+
+	/**
 	 * testRestSupplierInvoiceGetLinesNotFound
 	 *
 	 * @return void
@@ -225,6 +251,21 @@ class RestAPISupplierInvoiceTest extends AbstractRestAPITest
 		$test = "Get lines of a supplier invoice that does not exist";
 
 		$this->getUrl('supplierinvoices/999999999/lines', $test, 'GET', null, 404);
+	}
+
+	/**
+	 * testRestSupplierInvoiceIdZero
+	 *
+	 * Id 0 returns a specimen invoice, as for members, thirdparties or users.
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceIdZero()
+	{
+		$test = "Supplier invoice with id 0";
+
+		$result = $this->getUrl('supplierinvoices/0', $test, 'GET');
+		$this->assertEquals('SPECIMEN', $result['content']['ref'], $test." must return the specimen");
 	}
 
 	/**
@@ -426,5 +467,71 @@ class RestAPISupplierInvoiceTest extends AbstractRestAPITest
 		foreach (array('ref', 'status', 'socid', 'type', 'total_ttc') as $field) {
 			$this->assertEquals($before[$field] ?? null, $after[$field] ?? null, "$test Field $field must be unchanged");
 		}
+	}
+
+	/**
+	 * testRestSupplierInvoiceSetToUnpaidDraftIsRefused
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceSetToUnpaidDraftIsRefused()
+	{
+		$test = "Reopen a draft supplier invoice";
+
+		$invoice_id = $this->createInvoice($test);
+		$this->addLine($test, $invoice_id, 1);
+
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/settounpaid', $test, 'POST', array(), 400);
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id, $test, 'GET');
+		$this->assertEquals(0, $result['content']['status'] ?? null, "$test Invoice must still be a draft");
+	}
+
+	/**
+	 * testRestSupplierInvoiceSetToUnpaidPaidInvoice
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceSetToUnpaidPaidInvoice()
+	{
+		$test = "Reopen a paid supplier invoice";
+
+		$invoice_id = $this->createInvoice($test);
+		$this->addLine($test, $invoice_id, 1);
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/validate', $test, 'POST', array("idwarehouse" => 0, "notrigger" => 0));
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/settopaid', $test, 'POST', array());
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id.'/settounpaid', $test, 'POST', array());
+		$this->assertEquals(1, $result['content']['status'] ?? null, "$test Invoice must be validated again");
+		$this->assertEmpty($result['content']['paid'] ?? null, "$test Invoice must be unpaid");
+	}
+
+	/**
+	 * testRestSupplierInvoiceSetToUnpaidDepositWithCreditIsRefused
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceSetToUnpaidDepositWithCreditIsRefused()
+	{
+		$test = "Reopen a supplier deposit converted into a credit";
+
+		$data = array(
+			"socid" => 1,
+			"ref_supplier" => "TEST".mt_rand(0, 99999999),
+			"type" => 3,
+		);
+		$result = $this->getUrl('supplierinvoices', $test, 'POST', $data);
+		$invoice_id = (int) $result['content'];
+		$this->assertGreaterThan(0, $invoice_id, "$test Id of invoice is not > 0");
+
+		$this->addLine($test, $invoice_id, 1);
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/validate', $test, 'POST', array("idwarehouse" => 0, "notrigger" => 0));
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/settopaid', $test, 'POST', array());
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/markAsCreditAvailable', $test, 'POST', array());
+
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/settounpaid', $test, 'POST', array(), 409);
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id, $test, 'GET');
+		$this->assertEquals(2, $result['content']['status'] ?? null, "$test Deposit must stay paid");
 	}
 }

@@ -2430,6 +2430,9 @@ class pdf_octopus extends ModelePDFFactures
 	{
 		global $hookmanager;
 
+		'@phan-var-force Facture $object';
+		/** @var Facture $object */	// This invoice template is only used for invoices, so $object is always a Facture
+
 		// Default field style for content
 		$this->defaultContentsFieldsStyle = array(
 			'align' => 'R', // R,C,L

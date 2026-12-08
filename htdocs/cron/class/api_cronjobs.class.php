@@ -55,7 +55,7 @@ class Cronjobs extends DolibarrApi
 	 *
 	 * Return an array with cron job information
 	 *
-	 * @param	int		$id		ID of cron job
+	 * @param	int		$id		ID of cron job (use 0 to get a specimen record)
 	 * @return	Object			Object with cleaned properties
 	 *
 	 * @throws	RestException
@@ -66,7 +66,11 @@ class Cronjobs extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->cronjob->fetch($id);
+		if ($id == 0) {
+			$result = $this->cronjob->initAsSpecimen();
+		} else {
+			$result = $this->cronjob->fetch($id);
+		}
 		if (!$result) {
 			throw new RestException(404, 'Cron job not found');
 		}

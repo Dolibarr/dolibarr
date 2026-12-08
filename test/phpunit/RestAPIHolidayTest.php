@@ -409,4 +409,62 @@ class RestAPIHolidayTest extends AbstractRestAPITest
 		$result = $this->getUrl('holidays/'.$id.'/reopen', "$test (supervisor)", 'POST', array("notrigger" => 0), 0, $managerkey);
 		$this->assertEquals($id, (int) $result['content']['id'], "$test (supervisor) Wrong leave request");
 	}
+
+	/**
+	 * An approved leave that is already over can be canceled only by an approver (same rule as holiday/card.php)
+	 *
+	 * @return void
+	 */
+	public function testRestHolidayCancelPastApprovedLeave()
+	{
+		$test = "Cancel an approved leave request that is over";
+
+		list($employeeid, $employeekey) = $this->createUserWithRights($test, array(array('holiday', 'write')));
+		list($approverid, $approverkey) = $this->createUserWithRights($test, array(array('holiday', 'write')));
+
+		// Noon, so it is the same day in the timezone of the API server
+		$pastid = $this->createApprovedHoliday($test, $employeeid, $approverid, dol_mktime(12, 0, 0, 1, 6, 2020), dol_mktime(12, 0, 0, 1, 10, 2020));
+		$futureid = $this->createApprovedHoliday($test, $employeeid, $approverid, dol_mktime(12, 0, 0, 1, 7, 2030), dol_mktime(12, 0, 0, 1, 11, 2030));
+
+		$this->getUrl('holidays/'.$pastid.'/cancel', "$test (employee)", 'POST', array('notrigger' => 0), 403, $employeekey);
+
+		$result = $this->getUrl('holidays/'.$futureid.'/cancel', "Cancel an approved leave request not over (employee)", 'POST', array('notrigger' => 0), 0, $employeekey);
+		$this->assertEquals(Holiday::STATUS_CANCELED, (int) $result['content']['status'], "Cancel an approved leave request not over (employee) Wrong status");
+
+		// The user who approved the leave request
+		$result = $this->getUrl('holidays/'.$pastid.'/cancel', "$test (approver)", 'POST', array('notrigger' => 0), 0, $approverkey);
+		$this->assertEquals(Holiday::STATUS_CANCELED, (int) $result['content']['status'], "$test (approver) Wrong status");
+	}
+
+	/**
+	 * Canceling an approved leave request credits its working days back to the balance of the employee
+	 *
+	 * @return void
+	 */
+	public function testRestHolidayCancelCreditsBalance()
+	{
+		global $db;
+
+		$test = "Cancel an approved leave request";
+
+		list($employeeid, $employeekey) = $this->createUserWithRights($test, array(array('holiday', 'write')));
+		list($approverid) = $this->createUserWithRights($test, array(array('holiday', 'approve')));
+
+		// From Monday to Friday, at noon so it is the same day in the timezone of the API server
+		$id = $this->createApprovedHoliday($test, $employeeid, $approverid, dol_mktime(12, 0, 0, 3, 11, 2030), dol_mktime(12, 0, 0, 3, 15, 2030));
+
+		$holiday = new Holiday($db);
+		$holiday->fetch($id);
+		$balancebefore = (float) $holiday->getCPforUser($employeeid, $holiday->fk_type);
+
+		$result = $this->getUrl('holidays/'.$id.'/cancel', $test, 'POST', array('notrigger' => 0), 0, $employeekey);
+		$this->assertEquals(Holiday::STATUS_CANCELED, (int) $result['content']['status'], "$test Wrong status");
+
+		// The balance was updated by the API server, so it is read out of the transaction of the test class
+		$db->commit();
+		$balanceafter = (float) $holiday->getCPforUser($employeeid, $holiday->fk_type);
+		$db->begin();
+
+		$this->assertEquals($balancebefore + 5, $balanceafter, "$test The 5 days of the leave must be credited back");
+	}
 }

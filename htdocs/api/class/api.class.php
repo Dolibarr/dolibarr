@@ -34,6 +34,11 @@ require_once DOL_DOCUMENT_ROOT.'/user/class/user.class.php';
 class DolibarrApi
 {
 	/**
+	 * @var \Luracast\Restler\Restler	Set by Restler (Scope::get()) on each API class instance
+	 */
+	public $restler;
+
+	/**
 	 * @var DoliDB        Database object
 	 */
 	protected $db;

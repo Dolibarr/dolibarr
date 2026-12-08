@@ -269,7 +269,8 @@ class RestAPIBankAccountsTest extends AbstractRestAPITest
 	/**
 	 * testRestBankAccountIdZero
 	 *
-	 * An account or a line with id 0 does not exist: every route must answer 404, as for any unknown id.
+	 * An account or a line with id 0 does not exist: every route must answer 404, as for any unknown id,
+	 * except GET /bankaccounts/0 that returns a specimen record, like the other API objects with id 0.
 	 * An existing line is used with the account 0, and an existing account with the line 0, so that the
 	 * test of the account and the test of the line cannot hide each other.
 	 *
@@ -285,7 +286,9 @@ class RestAPIBankAccountsTest extends AbstractRestAPITest
 
 		$this->getUrl('bankaccounts/'.$account_id, "$test (existing account)", 'GET');
 
-		$this->getUrl('bankaccounts/0', $test, 'GET', null, 404);
+		// Get with the account 0 returns a specimen record, like for the other API objects
+		$result = $this->getUrl('bankaccounts/0', $test, 'GET');
+		$this->assertEquals(1, $result['content']['specimen'], $test.' - the account 0 must return a specimen record');
 		$this->getUrl('bankaccounts/0/balance', $test, 'GET', null, 404);
 		$this->getUrl('bankaccounts/0', $test, 'PUT', array("label" => "testRestBankIdZero"), 404);
 		$this->getUrl('bankaccounts/0/lines', $test, 'GET', null, 404);
@@ -306,5 +309,36 @@ class RestAPIBankAccountsTest extends AbstractRestAPITest
 
 		// Last, as it destroys data when the guard is missing
 		$this->getUrl('bankaccounts/0', $test, 'DELETE', null, 404);
+	}
+
+	/**
+	 * testRestBankAccountDuplicateRef
+	 *
+	 * @return void
+	 */
+	public function testRestBankAccountDuplicateRef()
+	{
+		$test = "Create bank account with duplicate ref or label";
+
+		$ref = "TD".mt_rand(0, 99999999);
+		$data = array(
+			"ref" => $ref,
+			"label" => "testRestBankDuplicate ".$ref,
+			"type" => 1,
+			"currency_code" => "EUR",
+			"country_id" => 1,
+		);
+		$result = $this->getUrl('bankaccounts', $test, 'POST', $data);
+		$this->assertGreaterThan(0, (int) $result['content'], "$test Initial bank account creation must succeed");
+
+		// Exact same POST (duplicate ref and label) must return 400
+		$dup = $this->getUrl('bankaccounts', "$test (exact duplicate)", 'POST', $data, 400);
+		$this->assertStringContainsString('already exists', strtolower($dup['content']['error']['message'] ?? ''));
+
+		// Same ref with a different label must also return 400
+		$dupRef = $data;
+		$dupRef['label'] = "testRestBankDuplicateOther ".$ref;
+		$resRef = $this->getUrl('bankaccounts', "$test (duplicate ref)", 'POST', $dupRef, 400);
+		$this->assertStringContainsString('already exists', strtolower($resRef['content']['error']['message'] ?? ''));
 	}
 }

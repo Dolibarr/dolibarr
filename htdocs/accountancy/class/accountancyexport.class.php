@@ -566,7 +566,13 @@ class AccountancyExport
 				// file contents will be created in the hooked function via print and name will be returned.
 				$reshook = $hookmanager->executeHooks('export', $parameters, $TData);
 				if ($reshook != 1) {
+					// No module handled this format: remove the empty export file created above and report failure
 					$this->errors[] = $langs->trans('accountancy_error_modelnotfound');
+					if ($exportFile) {
+						fclose($exportFile);
+						dol_delete_file($exportFilePath, 1, 0, 1, null, false, 0);
+					}
+					return -1;
 				} elseif (!empty($hookmanager->resArray['downloadFileFullName']) && !empty($hookmanager->resArray['downloadFilePath'])) {
 					$exportFileFullName = $hookmanager->resArray['downloadFileFullName'];
 					$exportFilePath = $hookmanager->resArray['downloadFilePath'];

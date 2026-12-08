@@ -254,6 +254,23 @@ if ($permissiontosetup) {
 $massactionbutton = $form->selectMassAction('', $arrayofmassactions);
 
 
+$param = '';
+if (!empty($contextpage) && $contextpage != $_SERVER["PHP_SELF"]) {
+	$param .= '&contextpage='.urlencode($contextpage);
+}
+if ($limit > 0 && $limit != $conf->liste_limit) {
+	$param .= '&limit='.((int) $limit);
+}
+if ($optioncss != '') {
+	$param .= '&optioncss='.urlencode($optioncss);
+}
+if ($search_name != '') {
+	$param .= '&search_name='.urlencode($search_name);
+}
+if ($search_supervisor > 0) {
+	$param .= '&search_supervisor='.urlencode((string) $search_supervisor);
+}
+
 print '<form method="POST" id="searchFormList" action="'.dolBuildUrl($_SERVER["PHP_SELF"]).'">';
 if ($optioncss != '') {
 	print '<input type="hidden" name="optioncss" value="'.$optioncss.'">';
@@ -267,7 +284,7 @@ print '<input type="hidden" name="page" value="'.$page.'">';
 print '<input type="hidden" name="contextpage" value="'.$contextpage.'">';
 
 $title = $langs->trans("MenuConfCP");
-print_barre_liste($title, $page, $_SERVER["PHP_SELF"], '', $sortfield, $sortorder, $massactionbutton, 0, '', 'title_hrm', 0, '', '', $limit, 0, 0, 1);
+print_barre_liste($title, $page, $_SERVER["PHP_SELF"], $param, $sortfield, $sortorder, $massactionbutton, 0, '', 'title_hrm', 0, '', '', $limit, 0, 0, 1);
 
 include DOL_DOCUMENT_ROOT.'/core/tpl/massactions_pre.tpl.php';
 
@@ -407,10 +424,10 @@ if (count($typeleaves) == 0) {
 		print getTitleFieldOfList($selectedfields, 0, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ')."\n";
 	}
 	if (!empty($arrayfields['cp.rowid']['checked'])) {
-		print_liste_field_titre('Employee', $_SERVER["PHP_SELF"], 'rowid', '', '', '', $sortfield, $sortorder);
+		print_liste_field_titre('Employee', $_SERVER["PHP_SELF"], 'rowid', '', $param, '', $sortfield, $sortorder);
 	}
 	if (!empty($arrayfields['cp.fk_user']['checked'])) {
-		print_liste_field_titre('Supervisor', $_SERVER["PHP_SELF"], 'fk_user', '', '', '', $sortfield, $sortorder);
+		print_liste_field_titre('Supervisor', $_SERVER["PHP_SELF"], 'fk_user', '', $param, '', $sortfield, $sortorder);
 	}
 	if (!empty($arrayfields['cp.nbHoliday']['checked'])) {
 		if (count($typeleaves)) {
