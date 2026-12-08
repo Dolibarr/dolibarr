@@ -145,6 +145,11 @@ abstract class CommonObjectLine extends CommonObject
 	public $multilangs;
 
 	/**
+	 * @var ?bool	Set to true by PDF models (sponge, cyan, eratosthene, octopus) when a page break must be inserted before this line. Tested with isset().
+	 */
+	public $pagebreak;
+
+	/**
 	 * @var int type in line
 	 */
 	public $product_type;
