@@ -1043,6 +1043,7 @@ class Users extends DolibarrApi
 	 *
 	 * @throws RestException 403 Not allowed
 	 * @throws RestException 404 User not found
+	 * @throws RestException 500 Error when fetching or deleting the user
 	 */
 	public function delete($id)
 	{
@@ -1050,7 +1051,10 @@ class Users extends DolibarrApi
 			throw new RestException(403, 'Not allowed');
 		}
 		$result = $this->useraccount->fetch($id);
-		if (!$result) {
+		if ($result < 0) {
+			throw new RestException(500, 'Error when fetching user: '.$this->useraccount->errorsToString());
+		}
+		if ($result == 0) {
 			throw new RestException(404, 'User not found');
 		}
 
@@ -1067,8 +1071,9 @@ class Users extends DolibarrApi
 
 		$this->useraccount->oldcopy = clone $this->useraccount; // @phan-suppress-current-line PhanTypeMismatchProperty
 
-		if (!$this->useraccount->delete(DolibarrApiAccess::$user)) {
-			throw new RestException(500);
+		// User::delete() returns -1 on error, which is truthy, so test the sign
+		if ($this->useraccount->delete(DolibarrApiAccess::$user) <= 0) {
+			throw new RestException(500, 'Error when deleting user: '.$this->useraccount->errorsToString());
 		}
 
 		return array(
