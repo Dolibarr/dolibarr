@@ -607,7 +607,7 @@ if (is_array($blocks)) {
 	if (! $error) {
 		$headstring = '';
 		if (preg_match('/^dolcrypt/', $lockline)) {
-			$headstring = dolDecryptCert($lockline, '', 'BLOCKEDLOGHEAD');
+			$headstring = dolDecryptCert($lockline, '', 'BLOCKEDLOGCERTHEAD');
 		} elseif (preg_match('/^dolobfuscation/', $lockline)) {
 			try {
 				$remoteobfuscationkey = $block_static->getObfuscationKey();
@@ -624,11 +624,11 @@ if (is_array($blocks)) {
 				print '<span class="warning">'.$langs->trans("CantValidateEndOfChain").'</span>';
 				print '</td></tr>';
 			}
-			$headstring = dolDecryptCert($lockline, $remoteobfuscationkey, 'BLOCKEDLOGHEAD');
+			$headstring = dolDecryptCert($lockline, $remoteobfuscationkey, 'BLOCKEDLOGCERTHEAD');
 		}
 
 		$reg = array();
-		if (preg_match('/^BLOCKEDLOGHEAD (\d+) ([^\s]+) ([a-zA-Z0-9\-]+)/', $headstring, $reg)) {	// Failed to decypt the head
+		if (preg_match('/^BLOCKEDLOGCERTHEAD (\d+) ([^\s]+) ([a-zA-Z0-9\-]+)/', $headstring, $reg)) {	// Failed to decypt the head
 			// Compare with last line
 			$lastrecordid = $lastrecord['id'];
 			$lastrecorddate = $lastrecord['date'];

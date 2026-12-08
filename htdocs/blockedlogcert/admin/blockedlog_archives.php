@@ -527,7 +527,7 @@ if ($action == 'export' && $user->hasRight('blockedlogcert', 'read')) {		// read
 					if (! $error) {
 						$headstring = '';
 						if (preg_match('/^dolcrypt/', $lockline)) {
-							$headstring = dolDecryptCert($lockline, '', 'BLOCKEDLOGHEAD');
+							$headstring = dolDecryptCert($lockline, '', 'BLOCKEDLOGCERTHEAD');
 						} elseif (preg_match('/^dolobfuscation/', $lockline)) {
 							try {
 								$remoteobfuscationkey = $block_static->getObfuscationKey();
@@ -541,11 +541,11 @@ if ($action == 'export' && $user->hasRight('blockedlogcert', 'read')) {		// read
 								setEventMessages($langs->trans("FailedToGetRemoteObfuscationKeyReTryLater", $url_for_ping), null, 'errors');
 								setEventMessages($langs->trans("CantValidateEndOfChain"), null, 'errors');
 							}
-							$headstring = dolDecryptCert($lockline, $remoteobfuscationkey, 'BLOCKEDLOGHEAD');
+							$headstring = dolDecryptCert($lockline, $remoteobfuscationkey, 'BLOCKEDLOGCERTHEAD');
 						}
 
 						$reg = array();
-						if (preg_match('/^BLOCKEDLOGHEAD (\d+) ([^\s]+) ([a-zA-Z0-9\-]+)/', (string) $headstring, $reg)) {	// Failed to decypt the head
+						if (preg_match('/^BLOCKEDLOGCERTHEAD (\d+) ([^\s]+) ([a-zA-Z0-9\-]+)/', (string) $headstring, $reg)) {	// Failed to decypt the head
 							// Compare with last line
 							$lastrecordid = $lastrecord['id'];
 							$lastrecorddate = $lastrecord['date'];
