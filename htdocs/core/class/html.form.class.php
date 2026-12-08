@@ -4312,17 +4312,17 @@ class Form
 		// The preselected product is put first so it is not cut by the limit (for example a product just created with the + button of the line form)
 		// A product whose ref or barcode is exactly the searched text is put first too, so it is not cut by the limit
 		// (for example a short numeric ref also found inside thousands of other refs, labels and barcodes)
-		$sqlorderfirst = '';
+		$sqlorder = '';
 		if ((int) $selected > 0) {
-			$sqlorderfirst .= " CASE WHEN p.rowid = ".((int) $selected)." THEN 0 ELSE 1 END,";
+			$sqlorder .= " CASE WHEN p.rowid = ".((int) $selected)." THEN 0 ELSE 1 END,";
 		}
 		if ($filterkey != '') {
-			$sqlorderfirst .= " CASE WHEN p.ref = '".$this->db->escape($filterkey)."'".(isModEnabled('barcode') ? " OR p.barcode = '".$this->db->escape($filterkey)."'" : "")." THEN 0 ELSE 1 END,";
+			$sqlorder .= " CASE WHEN p.ref = '".$this->db->escape($filterkey)."'".(isModEnabled('barcode') ? " OR p.barcode = '".$this->db->escape($filterkey)."'" : "")." THEN 0 ELSE 1 END,";
 		}
 		if (getDolGlobalString('PRODUCT_SORT_BY_CATEGORY')) {
-			$sql .= " ORDER BY".$sqlorderfirst." categorie_product_id ".(getDolGlobalInt('PRODUCT_SORT_BY_CATEGORY') == 1 ? "ASC" : "DESC");
-		} elseif ($sqlorderfirst != '') {
-			$sql .= " ORDER BY".$sqlorderfirst." p.ref ASC";
+			$sql .= " ORDER BY".$sqlorder." categorie_product_id ".(getDolGlobalInt('PRODUCT_SORT_BY_CATEGORY') == 1 ? "ASC" : "DESC");
+		} elseif ($sqlorder != '') {
+			$sql .= " ORDER BY".$sqlorder." p.ref ASC";
 		} else {
 			$sql .= $this->db->order("p.ref");
 		}
