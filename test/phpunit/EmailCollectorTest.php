@@ -230,6 +230,28 @@ class EmailCollectorTest extends CommonClassTest
 		return $localobject->id;
 	}
 
+	/** @return void */
+	public function testFailedCommitDoesNotArchiveTheMessage()
+	{
+		$file = tmpfile();
+		$archive = tmpfile();
+		$collector = $this->createNativeCollector($file);
+		$collector->target_directory = stream_get_meta_data($archive)['uri'];
+		$collector->datelastok = 123456789;
+		$database = $this->getMockBuilder(get_class($this->savdb))->disableOriginalConstructor()
+			->onlyMethods(array('begin', 'commit', 'rollback'))->getMock();
+		$database->db = $this->savdb->db;
+		$database->method('begin')->willReturn(1);
+		$database->expects($this->once())->method('commit')->willReturn(0);
+		$database->expects($this->once())->method('rollback')->willReturn(1);
+		$collector->db = $database;
+		$this->assertLessThan(0, $collector->doCollectOneCollector());
+		$this->assertSame('KO', $collector->codelastresult);
+		$this->assertSame(123456789, $collector->datelastok);
+		$this->assertSame(1, $this->countLocalMessages($collector->source_directory, 'ALL'));
+		$this->assertSame(0, $this->countLocalMessages($collector->target_directory, 'ALL'));
+	}
+
 	/**
 	 * testEmailCollectorExtractBodyKeepsUtf8
 	 *
