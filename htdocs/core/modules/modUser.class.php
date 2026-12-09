@@ -40,7 +40,7 @@ class modUser extends DolibarrModules
 	 */
 	public function __construct($db)
 	{
-		global $conf;
+		global $conf, $user;
 
 		$this->db = $db;
 		$this->numero = 0;
@@ -268,10 +268,14 @@ class modUser extends DolibarrModules
 		$this->export_sql_start[$r] = 'SELECT DISTINCT ';
 		$this->export_sql_end[$r]  = ' FROM '.MAIN_DB_PREFIX.'user as u';
 		$this->export_sql_end[$r] .= ' LEFT JOIN '.MAIN_DB_PREFIX.'user_extrafields as extra ON u.rowid = extra.fk_object';
-		$this->export_sql_end[$r] .= ' LEFT JOIN '.MAIN_DB_PREFIX.'usergroup_user as ug ON u.rowid = ug.fk_user';
+		$this->export_sql_end[$r] .= ' LEFT JOIN '.MAIN_DB_PREFIX.'usergroup_user as ug ON u.rowid = ug.fk_user AND ug.entity IN ('.getEntity('usergroup').')';
 		$this->export_sql_end[$r] .= ' LEFT JOIN '.MAIN_DB_PREFIX.'usergroup as g ON ug.fk_usergroup = g.rowid';
 		$this->export_sql_end[$r] .= ' LEFT JOIN '.MAIN_DB_PREFIX.'adherent as a ON u.fk_member = a.rowid';
 		$this->export_sql_end[$r] .= ' WHERE u.entity IN ('.getEntity('user').')';
+		if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && !(!empty($user->admin) && empty($user->entity) && $conf->entity == 1)) {
+			// In transverse mode, all users are in entity 1, so filter on the membership to the current entity (same as User::fetchAll)
+			$this->export_sql_end[$r] .= ' AND (u.entity = 0 OR EXISTS (SELECT ug2.rowid FROM '.MAIN_DB_PREFIX.'usergroup_user as ug2 WHERE ug2.fk_user = u.rowid AND ug2.entity IN ('.getEntity('usergroup').')))';
+		}
 
 
 		$r++;

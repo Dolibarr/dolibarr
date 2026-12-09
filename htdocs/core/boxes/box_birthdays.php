@@ -80,10 +80,15 @@ class box_birthdays extends ModeleBoxes
 			$data = array();
 
 			$tmparray = dol_getdate(dol_now(), true);
+			// In transverse mode, all users are in entity 1, so filter on the membership to the current entity (same as User::fetchAll)
+			$filteronmembership = (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && !(!empty($user->admin) && empty($user->entity) && $conf->entity == 1));
 
 			$sql = "SELECT u.rowid, u.firstname, u.lastname, u.birth as datea, date_format(u.birth, '%d') as daya, 'birth' as typea, u.email, u.statut as status";
 			$sql .= " FROM ".MAIN_DB_PREFIX."user as u";
 			$sql .= " WHERE u.entity IN (".getEntity('user').")";
+			if ($filteronmembership) {
+				$sql .= " AND (u.entity = 0 OR EXISTS (SELECT ug.rowid FROM ".MAIN_DB_PREFIX."usergroup_user as ug WHERE ug.fk_user = u.rowid AND ug.entity IN (".getEntity('usergroup').")))";
+			}
 			$sql .= " AND u.statut = ".User::STATUS_ENABLED;
 			$sql .= dolSqlDateFilter('u.birth', 0, $tmparray['mon'], 0);
 			$sql .= " AND u.birth < '".$this->db->idate(dol_get_first_day($tmparray['year']))."'";
@@ -91,6 +96,9 @@ class box_birthdays extends ModeleBoxes
 			$sql .= "SELECT u.rowid, u.firstname, u.lastname, u.dateemployment as datea, date_format(u.dateemployment, '%d') as daya, 'employment' as typea, u.email, u.statut as status";
 			$sql .= " FROM ".MAIN_DB_PREFIX."user as u";
 			$sql .= " WHERE u.entity IN (".getEntity('user').")";
+			if ($filteronmembership) {
+				$sql .= " AND (u.entity = 0 OR EXISTS (SELECT ug.rowid FROM ".MAIN_DB_PREFIX."usergroup_user as ug WHERE ug.fk_user = u.rowid AND ug.entity IN (".getEntity('usergroup').")))";
+			}
 			$sql .= " AND u.statut = ".User::STATUS_ENABLED;
 			$sql .= dolSqlDateFilter('u.dateemployment', 0, $tmparray['mon'], 0);
 			$sql .= " AND u.dateemployment < '".$this->db->idate(dol_get_first_day($tmparray['year']))."'";

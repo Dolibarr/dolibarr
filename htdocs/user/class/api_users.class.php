@@ -84,6 +84,8 @@ class Users extends DolibarrApi
 	 */
 	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $user_ids = '0', $category = 0, $sqlfilters = '', $properties = '')
 	{
+		global $conf;
+
 		if (!DolibarrApiAccess::$user->hasRight('user', 'user', 'lire') && empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(403, "You are not allowed to read list of users");
 		}
@@ -99,6 +101,10 @@ class Users extends DolibarrApi
 			$sql .= ", ".$this->db->prefix()."categorie_user as c";
 		}
 		$sql .= ' WHERE t.entity IN ('.getEntity('user').')';
+		if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && !(!empty(DolibarrApiAccess::$user->admin) && empty(DolibarrApiAccess::$user->entity) && $conf->entity == 1)) {
+			// In transverse mode, all users are in entity 1, so filter on the membership to the current entity (same as User::fetchAll)
+			$sql .= " AND (t.entity = 0 OR EXISTS (SELECT ug.rowid FROM ".MAIN_DB_PREFIX."usergroup_user as ug WHERE ug.fk_user = t.rowid AND ug.entity IN (".getEntity('usergroup').")))";
+		}
 		if ($user_ids) {
 			$sql .= " AND t.rowid IN (".$this->db->sanitize($user_ids).")";
 		}
@@ -838,7 +844,7 @@ class Users extends DolibarrApi
 
 		$sql = "SELECT t.rowid";
 		$sql .= " FROM ".MAIN_DB_PREFIX."usergroup AS t LEFT JOIN ".MAIN_DB_PREFIX."usergroup_extrafields AS ef ON (ef.fk_object = t.rowid)"; // Modification VMR Global Solutions to include extrafields as search parameters in the API GET call, so we will be able to filter on extrafields
-		$sql .= ' WHERE t.entity IN ('.getEntity('user').')';
+		$sql .= ' WHERE t.entity IN ('.getEntity('usergroup').')';
 		if ($group_ids) {
 			$sql .= " AND t.rowid IN (".$this->db->sanitize($group_ids).")";
 		}
