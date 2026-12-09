@@ -88,7 +88,12 @@ class mailing_pomme extends MailingTargets
 		$sql .= " count(distinct(u.email)) as nb";
 		$sql .= " FROM ".MAIN_DB_PREFIX."user as u";
 		$sql .= " WHERE u.email != ''"; // u.email IS NOT NULL est implicit dans ce test
-		$sql .= " AND u.entity IN (0,".((int) $conf->entity).")";
+		if (isModEnabled('multicompany') && getDolGlobalInt('MULTICOMPANY_TRANSVERSE_MODE')) {
+			// In transverse mode, users are in entity 1, so we filter on the entity of their group membership
+			$sql .= " AND (u.entity = 0 OR u.rowid IN (SELECT ug.fk_user FROM ".MAIN_DB_PREFIX."usergroup_user as ug WHERE ug.entity IN (".getEntity('usergroup').")))";
+		} else {
+			$sql .= " AND u.entity IN (0,".((int) $conf->entity).")";
+		}
 
 		$statssql[0] = $sql;
 
@@ -111,7 +116,12 @@ class mailing_pomme extends MailingTargets
 		$sql = "SELECT count(distinct(u.email)) as nb";
 		$sql .= " FROM ".MAIN_DB_PREFIX."user as u";
 		$sql .= " WHERE u.email != ''"; // u.email IS NOT NULL est implicit dans ce test
-		$sql .= " AND u.entity IN (0,".((int) $conf->entity).")";
+		if (isModEnabled('multicompany') && getDolGlobalInt('MULTICOMPANY_TRANSVERSE_MODE')) {
+			// In transverse mode, users are in entity 1, so we filter on the entity of their group membership
+			$sql .= " AND (u.entity = 0 OR u.rowid IN (SELECT ug.fk_user FROM ".MAIN_DB_PREFIX."usergroup_user as ug WHERE ug.entity IN (".getEntity('usergroup').")))";
+		} else {
+			$sql .= " AND u.entity IN (0,".((int) $conf->entity).")";
+		}
 		$sql .= $this->getSqlToExcludeUnsubscribed('u.email');
 
 		// The query must return a field "nb" to be understood by parent::getNbOfRecipients
@@ -182,7 +192,12 @@ class mailing_pomme extends MailingTargets
 		$sql .= " u.lastname, u.firstname as firstname, u.civility as civility_id, u.login, u.office_phone";
 		$sql .= " FROM ".MAIN_DB_PREFIX."user as u";
 		$sql .= " WHERE u.email <> ''"; // u.email IS NOT NULL est implicit dans ce test
-		$sql .= " AND u.entity IN (0,".((int) $conf->entity).")";
+		if (isModEnabled('multicompany') && getDolGlobalInt('MULTICOMPANY_TRANSVERSE_MODE')) {
+			// In transverse mode, users are in entity 1, so we filter on the entity of their group membership
+			$sql .= " AND (u.entity = 0 OR u.rowid IN (SELECT ug.fk_user FROM ".MAIN_DB_PREFIX."usergroup_user as ug WHERE ug.entity IN (".getEntity('usergroup').")))";
+		} else {
+			$sql .= " AND u.entity IN (0,".((int) $conf->entity).")";
+		}
 		$sql .= " AND u.email NOT IN (SELECT email FROM ".MAIN_DB_PREFIX."mailing_cibles WHERE fk_mailing=".((int) $mailing_id).")";
 		if (GETPOSTISSET("filter") && GETPOST("filter") == '1') {
 			$sql .= " AND u.statut=1";
