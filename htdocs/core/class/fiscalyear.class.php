@@ -129,9 +129,16 @@ class Fiscalyear extends CommonObject
 	 */
 	public function create($user)
 	{
-		global $conf;
+		global $conf, $langs;
 
 		$now = dol_now();
+
+		// Check the end date is not before the start date
+		if (!empty($this->date_start) && !empty($this->date_end) && $this->date_end < $this->date_start) {
+			$langs->load("errors");
+			$this->error = $langs->trans("ErrorStartDateGreaterEnd");
+			return -1;
+		}
 
 		// Check for date overlaps with existing fiscal years
 		$checkresult = $this->checkOverlap();
@@ -180,9 +187,18 @@ class Fiscalyear extends CommonObject
 	 */
 	public function update($user)
 	{
+		global $langs;
+
 		// Check parameters
 		if (empty($this->date_start) && empty($this->date_end)) {
 			$this->error = 'ErrorBadParameter';
+			return -1;
+		}
+
+		// Check the end date is not before the start date
+		if (!empty($this->date_start) && !empty($this->date_end) && $this->date_end < $this->date_start) {
+			$langs->load("errors");
+			$this->error = $langs->trans("ErrorStartDateGreaterEnd");
 			return -1;
 		}
 
