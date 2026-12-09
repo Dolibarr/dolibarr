@@ -451,6 +451,8 @@ class ProductCombination
 	 */
 	public function delete(User $user)
 	{
+		require_once DOL_DOCUMENT_ROOT.'/variants/class/ProductCombination2ValuePair.class.php';
+
 		$this->db->begin();
 
 		$comb2val = new ProductCombination2ValuePair($this->db);
