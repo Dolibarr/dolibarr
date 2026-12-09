@@ -501,83 +501,69 @@ class DolibarrApi
 	}
 
 	/**
-	 * Validate that all column references (alias.column) used in a sqlfilters
-	 * string exist in the lists of allowed columns mapped to each alias.
-	 * Allows to reject an unknown column with a clean 400 error instead of
-	 * leaking a raw database error to API clients.
+	 * Check the columns referenced in a sqlfilters string (alias.column)
+	 * against the real database, using one zero-row SELECT per involved
+	 * table (LIMIT 0 costs nothing: the planner stops immediately, see
+	 * EXPLAIN "Zero limit"). Used when a list query has failed to decide
+	 * whether the failure was caused by an unknown column in sqlfilters
+	 * (client error, answer 400) instead of leaking the raw database
+	 * error (server error, answer 503).
 	 *
 	 * Note: not an API route. The "@access private" tag keeps Restler from
-	 * publishing this helper as GET /<class>/validatesqlfilterscolumns.
-	 *
-	 * The allowed columns are provided by the caller (usually built from the
-	 * ->fields array of the object plus the extrafields definitions, see
-	 * buildAllowedColumnsForObject()). Using in-code field definitions keeps
-	 * this check portable between databases, working inside transactions and
-	 * allowed for restricted database users, unlike querying
-	 * information_schema or SHOW COLUMNS.
+	 * publishing this helper as GET /<class>/checksqlfilterscolumnsagainstdb.
+	 * This helper uses a plain SELECT on the application tables like any
+	 * other endpoint does: no information_schema metadata access, no
+	 * special privileges, portable between databases and safe inside a
+	 * transaction.
 	 *
 	 * @access private
 	 *
-	 * @param  string                    $sqlfilters   Sql filters string
-	 * @param  array<string,string[]>    $aliasColumns Map of SQL alias => list of allowed column names (without prefix)
-	 * @return string                                  '' if all columns are valid, else a message like "Unknown column 't.xxx'"
+	 * @param  string               $sqlfilters  The sqlfilters string as received from the client
+	 * @param  array<string,string> $aliasTables Map of SQL alias => table name (without MAIN_DB_PREFIX), e.g. array('t' => 'product', 'ef' => 'product_extrafields')
+	 * @return string                            '' when every referenced column exists (the failure had another cause),
+	 *                                           else a message like "Unknown column 't.xxx'"
 	 */
-	protected function validateSqlFiltersColumns($sqlfilters, array $aliasColumns)
+	protected function checkSqlFiltersColumnsAgainstDb($sqlfilters, array $aliasTables)
 	{
 		$matches = array();
 		if (!preg_match_all('/\b([a-zA-Z][a-zA-Z0-9_]*)\.([a-zA-Z][a-zA-Z0-9_]*)/', (string) $sqlfilters, $matches)) {
 			return '';
 		}
 
+		// Collect alias => list of referenced columns, ignoring unknown aliases
+		$aliasColumns = array();
 		$nb = count($matches[1]);
 		for ($i = 0; $i < $nb; $i++) {
 			$alias = strtolower($matches[1][$i]);
-			$column = strtolower($matches[2][$i]);
-
-			if (!isset($aliasColumns[$alias])) {
+			if (!isset($aliasTables[$alias])) {
 				continue; // Alias not managed by this endpoint
 			}
-			if (!in_array($column, $aliasColumns[$alias], true)) {
-				return "Unknown column '".$matches[1][$i].'.'.$matches[2][$i]."'";
+			$aliasColumns[$alias][] = $matches[2][$i];
+		}
+
+		// One zero-row probe per involved table
+		foreach ($aliasColumns as $alias => $columns) {
+			$sql = 'SELECT '.$alias.'.'.implode(', '.$alias.'.', array_unique($columns));
+			$sql .= ' FROM '.$this->db->prefix().$aliasTables[$alias].' AS '.$alias;
+			$sql .= ' LIMIT 0';
+
+			$resql = $this->db->query($sql);
+			if ($resql) {
+				$this->db->free($resql);
+				continue; // All referenced columns of this alias exist
 			}
+
+			// The probe failed: extract the offending column from the database error
+			$lasterror = $this->db->lasterror();
+			if (preg_match("/Unknown column '".$alias."\.([^']+)'/", $lasterror, $reg)) {
+				return "Unknown column '".$alias.'.'.$reg[1]."'";
+			}
+			// Unexpected probe error (not an unknown-column problem): do not block, let the caller report the original failure
+			dol_syslog(__METHOD__.' Probe query failed on table '.$aliasTables[$alias].': '.$lasterror, LOG_WARNING);
+			return '';
 		}
 
 		return '';
-	}
-
-	/**
-	 * Build the list of allowed column names for an object, for use with
-	 * validateSqlFiltersColumns(). Contains the ->fields properties of the
-	 * object and, when requested, the names of its extrafields.
-	 *
-	 * Note: not an API route. The "@access private" tag keeps Restler from
-	 * publishing this helper as GET /<class>/buildallowedcolumnsforobject.
-	 *
-	 * @access private
-	 *
-	 * @param   CommonObject $object             Object whose fields define the allowed columns
-	 * @param   bool         $includeExtrafields True to also allow the extrafields of the object
-	 * @return  string[]                         List of allowed column names (lowercase)
-	 */
-	protected function buildAllowedColumnsForObject($object, $includeExtrafields = false)
-	{
-		$columns = array();
-		if (!empty($object->fields) && is_array($object->fields)) {
-			foreach ($object->fields as $fieldname => $fieldprop) {
-				$columns[] = strtolower((string) $fieldname);
-			}
-		}
-		if ($includeExtrafields && !empty($object->table_element)) {
-			global $extrafields;
-			if (!empty($extrafields->attributes[$object->table_element]['label'])
-				&& is_array($extrafields->attributes[$object->table_element]['label'])) {
-				foreach ($extrafields->attributes[$object->table_element]['label'] as $extraname => $extralabel) {
-					$columns[] = strtolower((string) $extraname);
-				}
-			}
-		}
-
-		return array_values(array_unique($columns));
 	}
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.PublicUnderscore
