@@ -621,7 +621,7 @@ function getSkillForJob($fk_job)
 			$Tab[$num]->fk_object = $obj->fk_object;
 			$Tab[$num]->objectType = SkillRank::SKILLRANK_TYPE_JOB;
 			$Tab[$num]->rankorder = $obj->rankorder;
-			$Tab[$num]->how_many_max = $obj->how_many_max;
+			$Tab[$num]->how_many_max = 0;
 
 			$num++;
 		}
