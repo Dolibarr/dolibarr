@@ -5411,7 +5411,7 @@ table.liste th, table.noborder th, table.noborder tr.liste_titre td, table.nobor
 	padding: 6px 10px 6px 12px;			/* t r b l */
 }
 td.linecoldescription {
-	padding: 6px 10px 6px 12px !important;			/* t r b l */
+	padding: 10px 10px 6px 12px !important;			/* t r b l */
 }
 table.tableforfield td, .tagtr.table-border-row .tagtd, table.border.margintable .trforfield td {
 	padding: 2px 8px 2px 10px;			/* t r b l */
@@ -8015,6 +8015,11 @@ body > div.cke_screen_reader_only {
 	.cke_inner:not(.cke_maximized) .cke_button:not(.cke_button__maximize) {
 		display: none;
 	}
+}
+
+td.linecoldescription #cke_dp_desc, td.linecoldescription #cke_product_desc {
+	margin-bottom: 0px;
+	margin-top: 10px;
 }
 
 
