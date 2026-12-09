@@ -204,7 +204,6 @@ if (!empty($search_group)) {
 if ($search_all) {
 	$sql .= natural_search(array("g.nom", "g.note"), $search_all);
 }
-$sql .= " GROUP BY g.rowid, g.nom, g.note, g.entity, g.datec, g.tms";
 
 // Count total nb of records
 $nbtotalofrecords = '';
