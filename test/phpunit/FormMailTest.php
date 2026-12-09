@@ -181,6 +181,54 @@ class FormMailTest extends CommonClassTest
 	}
 
 	/**
+	 * Check the message shown to the sender after rendering the template for each order line.
+	 *
+	 * @return void
+	 */
+	public function testGetFormRendersSupplierOrderLines()
+	{
+		$db = $this->savdb;
+		$template = new CEmailTemplate($db);
+		$fm = $this->getMockBuilder(FormMail::class)->setConstructorArgs(array($db))->onlyMethods(array('getEMailTemplate'))->getMock();
+		$fm->method('getEMailTemplate')->willReturn($template);
+		$fm->withfrom = 0;
+		$fm->withto = 0;
+		$fm->withtocc = 0;
+		$fm->withtopic = 0;
+		$fm->withfckeditor = 0;
+		$fm->param = array('models' => 'order_supplier_send', 'returnurl' => '');
+		$fm->substit = array('__USER_SIGNATURE__' => '', '__SENDEREMAIL_SIGNATURE__' => '');
+
+		$lineTag = '__DESCRIPTION__';
+		$twoLines = array('A', 'B');
+		$cases = array(
+			'plain text' => array('__LINES__', $lineTag, $twoLines, "A\n\nB\n"),
+			'plain lines in HTML' => array('<p>Order</p>__LINES__', $lineTag, $twoLines, "<p>Order</p>A<br>\n<br>\nB<br>\n"),
+			'inline HTML in a plain body' => array("Order\n__LINES__", '<b>'.$lineTag.'</b>', $twoLines, "Order<br>\n<b>A</b><br><br>\n<b>B</b>\n"),
+			'HTML from a line value' => array('__LINES__', $lineTag, array('A', '<b>B</b>'), "A<br><br>\n<b>B</b>\n"),
+			'table rows' => array('<table>__LINES__</table>', '<tr><td>'.$lineTag.'</td></tr>', $twoLines, "<table><tr><td>A</td></tr>\n<tr><td>B</td></tr>\n</table>"),
+			'list items' => array("<ul>\n__LINES__</ul>", '<li>'.$lineTag.'</li>', $twoLines, "<ul>\n<li>A</li>\n<li>B</li>\n</ul>"),
+			'one line' => array('__LINES__', $lineTag, array('A'), "A\n"),
+			'no lines' => array('Order: __LINES__', $lineTag, array(), 'Order: '),
+			'empty line template' => array('Order: __LINES__', '', $twoLines, 'Order: '),
+		);
+		foreach ($cases as $name => $case) {
+			list($template->content, $template->content_lines, $values, $expected) = $case;
+			$fm->substit_lines = array();
+			foreach ($values as $value) {
+				$fm->substit_lines[] = array($lineTag => $value);
+			}
+			$this->assertStringContainsString('>'.htmlspecialchars($expected).'</textarea>', $fm->get_form(), $name);
+		}
+
+		$fm->param['models'] = 'order_send';
+		$template->content = '__LINES__';
+		$template->content_lines = $lineTag;
+		$fm->substit_lines = array(array($lineTag => 'A'), array($lineTag => 'B'));
+		$this->assertStringContainsString(">A\nB\n</textarea>", $fm->get_form(), 'customer order');
+	}
+
+	/**
 	 * testGetEMailTemplateFindsTemplatesForNotificationObjectTypes
 	 *
 	 * Notifications look for the email template of an event with the object type of the event. For an event of the

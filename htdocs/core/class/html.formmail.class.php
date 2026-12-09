@@ -1083,19 +1083,36 @@ class FormMail extends Form
 				$this->substit['__ONLINE_INTERVIEW_SCHEDULER_TEXT_AND_URL__'] = '';
 
 				// Generate the string with the template for lines repeated and filled for each line
-				$lines = '';
-				$defaultlines = $arraydefaultmessage->content_lines;
-				if (isset($defaultlines)) {
-					foreach ($this->substit_lines as $lineid => $substit_line) {
-						$lines .= make_substitutions($defaultlines, $substit_line, $outputlangs)."\n";
+				$renderedlines = array();
+				$isSupplierOrder = ($this->param['models'] === 'order_supplier_send');
+				$defaultlines = $arraydefaultmessage->content_lines ?? null;
+				if (isset($defaultlines) && (!$isSupplierOrder || $defaultlines !== '')) {
+					foreach ($this->substit_lines as $substit_line) {
+						$renderedlines[] = make_substitutions($defaultlines, $substit_line, $outputlangs);
 					}
 				}
-				$this->substit['__LINES__'] = $lines;
+				$lines = implode("\n", $renderedlines);
+				$linesAreHtml = dol_textishtml($lines);
+				if ($isSupplierOrder && $renderedlines) {
+					if (preg_match('/^\s*<(?:tr|td|th|thead|tbody|tfoot|li|dt|dd)\b/i', $lines)) {
+						// Table rows and list items must remain adjacent in their parent element.
+						$linesAreHtml = true;
+					} else {
+						$lines = implode($linesAreHtml ? "<br><br>\n" : "\n\n", $renderedlines);
+					}
+				}
+				$this->substit['__LINES__'] = $renderedlines ? $lines."\n" : '';
 
 				$defaultmessage = str_replace('\n', "\n", $defaultmessage);
 
 				// Deal with format differences between message and some substitution variables (text / HTML)
 				$atleastonecomponentishtml = 0;
+				$messageIsHtml = dol_textishtml($defaultmessage);
+				if ($isSupplierOrder && $linesAreHtml && strpos($defaultmessage, '__LINES__') !== false) {
+					$atleastonecomponentishtml++;
+					// A list whose items come from __LINES__ can contain only the list container at this point.
+					$messageIsHtml = $messageIsHtml || preg_match('/<(?:ul|ol)\b/i', $defaultmessage);
+				}
 				if (strpos($defaultmessage, '__USER_SIGNATURE__') !== false && dol_textishtml($this->substit['__USER_SIGNATURE__'])) {
 					$atleastonecomponentishtml++;
 				}
@@ -1108,7 +1125,7 @@ class FormMail extends Form
 				if (strpos($defaultmessage, '__ONLINE_INTERVIEW_SCHEDULER_TEXT_AND_URL__') !== false && dol_textishtml($this->substit['__ONLINE_INTERVIEW_SCHEDULER_TEXT_AND_URL__'])) {
 					$atleastonecomponentishtml++;
 				}
-				if (dol_textishtml($defaultmessage)) {
+				if ($messageIsHtml) {
 					$atleastonecomponentishtml++;
 				}
 				if ($atleastonecomponentishtml) {
@@ -1118,13 +1135,13 @@ class FormMail extends Form
 					if (!dol_textishtml($this->substit['__SENDEREMAIL_SIGNATURE__'])) {
 						$this->substit['__SENDEREMAIL_SIGNATURE__'] = dol_nl2br($this->substit['__SENDEREMAIL_SIGNATURE__']);
 					}
-					if (!dol_textishtml($this->substit['__LINES__'])) {
+					if (!$linesAreHtml) {
 						$this->substit['__LINES__'] = dol_nl2br($this->substit['__LINES__']);
 					}
 					if (!dol_textishtml($this->substit['__ONLINE_PAYMENT_TEXT_AND_URL__'])) {
 						$this->substit['__ONLINE_PAYMENT_TEXT_AND_URL__'] = dol_nl2br($this->substit['__ONLINE_PAYMENT_TEXT_AND_URL__']);
 					}
-					if (!dol_textishtml($defaultmessage)) {
+					if (!$messageIsHtml) {
 						$defaultmessage = dol_nl2br($defaultmessage);
 					}
 				}
