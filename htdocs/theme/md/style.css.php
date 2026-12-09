@@ -7119,6 +7119,19 @@ td.peruser_holiday_imp {
 		 }
 .ui-autocomplete-input { margin: 0; padding: 4px; }
 
+/* On smartphones, the combo list must take the full width and wrap long labels, */
+/* because the width set inline by jQuery UI according to the content can be larger than the screen */
+@media only screen and (max-width: 570px) {
+	.ui-autocomplete {
+		left: 10px !important;
+		right: 10px !important;
+		width: auto !important;
+	}
+	.ui-autocomplete ul li {
+		height: auto;
+	}
+}
+
 
 /* ============================================================================== */
 /* Gantt                                                                          */
