@@ -714,6 +714,10 @@ class Users extends DolibarrApi
 
 		if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && !empty(DolibarrApiAccess::$user->admin) && empty(DolibarrApiAccess::$user->entity)) {
 			$entity = (!empty($entity) ? (int) $entity : $conf->entity);
+		} elseif (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
+			// In transverse mode, all users are in entity 1, so we must use the current entity
+			// to avoid creating a membership into another entity than the one the API is called into.
+			$entity = $conf->entity;
 		} else {
 			// When using API, action is done on entity of logged user because a user of entity X with permission to create user should not be able to
 			// hack the security by giving himself permissions on another entity.
@@ -858,7 +862,9 @@ class Users extends DolibarrApi
 
 		// Same entity resolution as setGroup(): the action is done on the entity of the logged user, so an
 		// admin of one entity can not remove the group link of a user in another entity.
-		if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && empty(DolibarrApiAccess::$user->entity)) {
+		if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
+			// In transverse mode, all users are in entity 1, so we must use the current entity
+			// to avoid removing a membership into another entity than the one the API is called into.
 			$entity = $conf->entity;
 		} else {
 			$entity = (((int) DolibarrApiAccess::$user->entity) > 0 ? (int) DolibarrApiAccess::$user->entity : $conf->entity);
