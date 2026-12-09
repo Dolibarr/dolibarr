@@ -502,58 +502,82 @@ class DolibarrApi
 
 	/**
 	 * Validate that all column references (alias.column) used in a sqlfilters
-	 * string exist in the tables mapped to each alias. Allows to reject an
-	 * unknown column with a clean 400 error instead of leaking a raw database
-	 * error to API clients.
+	 * string exist in the lists of allowed columns mapped to each alias.
+	 * Allows to reject an unknown column with a clean 400 error instead of
+	 * leaking a raw database error to API clients.
 	 *
 	 * Note: not an API route. The "@access private" tag keeps Restler from
 	 * publishing this helper as GET /<class>/validatesqlfilterscolumns.
 	 *
+	 * The allowed columns are provided by the caller (usually built from the
+	 * ->fields array of the object plus the extrafields definitions, see
+	 * buildAllowedColumnsForObject()). Using in-code field definitions keeps
+	 * this check portable between databases, working inside transactions and
+	 * allowed for restricted database users, unlike querying
+	 * information_schema or SHOW COLUMNS.
+	 *
 	 * @access private
 	 *
-	 * @param  string               $sqlfilters  Sql filters string
-	 * @param  array<string,string> $aliasTables Map of SQL alias => table name (without prefix)
-	 * @return string                            '' if all columns are valid, else a message like "Unknown column 't.xxx'"
+	 * @param  string                    $sqlfilters   Sql filters string
+	 * @param  array<string,string[]>    $aliasColumns Map of SQL alias => list of allowed column names (without prefix)
+	 * @return string                                  '' if all columns are valid, else a message like "Unknown column 't.xxx'"
 	 */
-	protected function validateSqlFiltersColumns($sqlfilters, array $aliasTables)
+	protected function validateSqlFiltersColumns($sqlfilters, array $aliasColumns)
 	{
 		$matches = array();
 		if (!preg_match_all('/\b([a-zA-Z][a-zA-Z0-9_]*)\.([a-zA-Z][a-zA-Z0-9_]*)/', (string) $sqlfilters, $matches)) {
 			return '';
 		}
 
-		static $columnsCache = array();
-
 		$nb = count($matches[1]);
 		for ($i = 0; $i < $nb; $i++) {
 			$alias = strtolower($matches[1][$i]);
 			$column = strtolower($matches[2][$i]);
 
-			if (!isset($aliasTables[$alias])) {
+			if (!isset($aliasColumns[$alias])) {
 				continue; // Alias not managed by this endpoint
 			}
-			$table = $this->db->prefix().$aliasTables[$alias];
-
-			if (!isset($columnsCache[$table])) {
-				// Get list of columns once per table, from information_schema (works for MySQL and PostgreSQL)
-				$sql = "SELECT LOWER(column_name) as cname FROM information_schema.columns";
-				$sql .= " WHERE table_name = '".$this->db->escape($table)."'";
-				$resql = $this->db->query($sql);
-				if (!$resql) {
-					dol_syslog(__METHOD__.' Could not list columns of '.$table.': '.$this->db->lasterror(), LOG_WARNING);
-					return ''; // Do not block valid queries if the column list cannot be fetched
-				}
-				$columnsCache[$table] = array();
-				while ($obj = $this->db->fetch_object($resql)) {
-					$columnsCache[$table][] = $obj->cname;
-				}
-			}
-			if (!in_array($column, $columnsCache[$table], true)) {
+			if (!in_array($column, $aliasColumns[$alias], true)) {
 				return "Unknown column '".$matches[1][$i].'.'.$matches[2][$i]."'";
 			}
 		}
 
 		return '';
+	}
+
+	/**
+	 * Build the list of allowed column names for an object, for use with
+	 * validateSqlFiltersColumns(). Contains the ->fields properties of the
+	 * object and, when requested, the names of its extrafields.
+	 *
+	 * Note: not an API route. The "@access private" tag keeps Restler from
+	 * publishing this helper as GET /<class>/buildallowedcolumnsforobject.
+	 *
+	 * @access private
+	 *
+	 * @param   CommonObject $object             Object whose fields define the allowed columns
+	 * @param   bool         $includeExtrafields True to also allow the extrafields of the object
+	 * @return  string[]                         List of allowed column names (lowercase)
+	 */
+	protected function buildAllowedColumnsForObject($object, $includeExtrafields = false)
+	{
+		$columns = array();
+		if (!empty($object->fields) && is_array($object->fields)) {
+			foreach ($object->fields as $fieldname => $fieldprop) {
+				$columns[] = strtolower((string) $fieldname);
+			}
+		}
+		if ($includeExtrafields && !empty($object->table_element)) {
+			global $extrafields;
+			if (!empty($extrafields->attributes[$object->table_element]['label'])
+				&& is_array($extrafields->attributes[$object->table_element]['label'])) {
+				foreach ($extrafields->attributes[$object->table_element]['label'] as $extraname => $extralabel) {
+					$columns[] = strtolower((string) $extraname);
+				}
+			}
+		}
+
+		return array_values(array_unique($columns));
 	}
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.PublicUnderscore

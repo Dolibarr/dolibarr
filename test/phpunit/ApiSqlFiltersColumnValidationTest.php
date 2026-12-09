@@ -27,6 +27,7 @@ global $conf, $user, $langs, $db;
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once DOL_DOCUMENT_ROOT.'/api/class/api.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/functions2.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -90,7 +91,7 @@ class ApiSqlFiltersColumnValidationTest extends CommonClassTest
 
 
 	/**
-	 * A valid column of the mapped table returns '' (no error).
+	 * A valid column of the allowed list returns '' (no error).
 	 *
 	 * @return void
 	 */
@@ -99,14 +100,14 @@ class ApiSqlFiltersColumnValidationTest extends CommonClassTest
 		$result = CommonClassTest::callMethod(
 			$this->api,
 			'validateSqlFiltersColumns',
-			array("(t.rowid:=:'1')", array('t' => 'product'))
+			array("(t.rowid:=:'1')", array('t' => array('rowid', 'ref')))
 		);
 
 		$this->assertSame('', $result);
 	}
 
 	/**
-	 * An unknown column of a mapped table returns the unknown-column message.
+	 * An unknown column of a mapped alias returns the unknown-column message.
 	 *
 	 * @return void
 	 */
@@ -115,7 +116,7 @@ class ApiSqlFiltersColumnValidationTest extends CommonClassTest
 		$result = CommonClassTest::callMethod(
 			$this->api,
 			'validateSqlFiltersColumns',
-			array("(t.nosuchcolumn:=:'1')", array('t' => 'product'))
+			array("(t.nosuchcolumn:=:'1')", array('t' => array('rowid', 'ref')))
 		);
 
 		$this->assertSame("Unknown column 't.nosuchcolumn'", $result);
@@ -131,7 +132,7 @@ class ApiSqlFiltersColumnValidationTest extends CommonClassTest
 		$result = CommonClassTest::callMethod(
 			$this->api,
 			'validateSqlFiltersColumns',
-			array("((t.ref:like:'X%') and (t.nosuchcolumn:=:'1'))", array('t' => 'product'))
+			array("((t.ref:like:'X%') and (t.nosuchcolumn:=:'1'))", array('t' => array('rowid', 'ref')))
 		);
 
 		$this->assertSame("Unknown column 't.nosuchcolumn'", $result);
@@ -139,17 +140,17 @@ class ApiSqlFiltersColumnValidationTest extends CommonClassTest
 
 	/**
 	 * The extrafields alias (ef, joined by API list endpoints) is validated
-	 * on its own table: an extrafield column that exists passes, an unknown
-	 * one fails.
+	 * on its own column list: an extrafield column that is allowed passes,
+	 * an unknown one fails.
 	 *
 	 * @return void
 	 */
-	public function testAliasMapForExtrafieldsTable()
+	public function testAliasMapForExtrafieldsColumns()
 	{
 		$result = CommonClassTest::callMethod(
 			$this->api,
 			'validateSqlFiltersColumns',
-			array("(ef.nosuchcolumn:=:'1')", array('t' => 'product', 'ef' => 'product_extrafields'))
+			array("(ef.nosuchcolumn:=:'1')", array('t' => array('rowid'), 'ef' => array('fk_object', 'myoptionalfield')))
 		);
 
 		$this->assertSame("Unknown column 'ef.nosuchcolumn'", $result);
@@ -166,7 +167,7 @@ class ApiSqlFiltersColumnValidationTest extends CommonClassTest
 		$result = CommonClassTest::callMethod(
 			$this->api,
 			'validateSqlFiltersColumns',
-			array("(zzz.nosuchcolumn:=:'1')", array('t' => 'product'))
+			array("(zzz.nosuchcolumn:=:'1')", array('t' => array('rowid')))
 		);
 
 		$this->assertSame('', $result);
@@ -182,7 +183,7 @@ class ApiSqlFiltersColumnValidationTest extends CommonClassTest
 		$result = CommonClassTest::callMethod(
 			$this->api,
 			'validateSqlFiltersColumns',
-			array('(1:=:1)', array('t' => 'product'))
+			array('(1:=:1)', array('t' => array('rowid')))
 		);
 
 		$this->assertSame('', $result);
@@ -199,9 +200,34 @@ class ApiSqlFiltersColumnValidationTest extends CommonClassTest
 		$result = CommonClassTest::callMethod(
 			$this->api,
 			'validateSqlFiltersColumns',
-			array("(t.ROWID:=:'1')", array('t' => 'product'))
+			array("(t.ROWID:=:'1')", array('t' => array('rowid', 'ref')))
 		);
 
 		$this->assertSame('', $result);
+	}
+
+	/**
+	 * buildAllowedColumnsForObject() must return the ->fields keys of the
+	 * object, lowercased, including extrafields when requested.
+	 *
+	 * @return void
+	 */
+	public function testBuildAllowedColumnsForObject()
+	{
+		global $db;
+		$product = new Product($db);
+		$product->initAsSpecimen();
+
+		$columns = CommonClassTest::callMethod(
+			$this->api,
+			'buildAllowedColumnsForObject',
+			array($product, false)
+		);
+
+		$this->assertNotEmpty($columns);
+		$this->assertContains('rowid', $columns);
+		$this->assertContains('ref', $columns);
+		// No extrafields unless requested
+		$this->assertNotContains('findesikke', $columns);
 	}
 }
