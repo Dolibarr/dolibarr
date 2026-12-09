@@ -5051,7 +5051,7 @@ tr#trlinefordates td {
 }
 
 td.linecoldescription {
-	padding: 6px 10px 6px 12px !important;			/* t r b l */
+	padding: 10px 10px 6px 12px !important;			/* t r b l */
 }
 
 table.liste th, table.noborder th, table.noborder tr.liste_titre td, table.noborder tr.box_titre td {
@@ -7465,6 +7465,11 @@ body > div.cke_screen_reader_only {
 	.cke_inner:not(.cke_maximized) .cke_button:not(.cke_button__maximize) {
 		display: none;
 	}
+}
+
+td.linecoldescription #cke_dp_desc {
+	margin-bottom: 0px;
+	margin-top: 10px;
 }
 
 
