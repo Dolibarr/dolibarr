@@ -497,15 +497,16 @@ class SupplierInvoices extends DolibarrApi
 	 * @since	22.0.0	Initial implementation
 	 *
 	 * @param   int     $id             Id of supplier invoice
-	 * @param   int     $idwarehouse    Warehouse ID
+	 * @param   int     $idwarehouse    Warehouse ID used to reverse the stock movements. Mandatory when stock is changed on supplier invoice validation and the invoice has products
 	 * @param   int     $notrigger      1=Does not execute triggers, 0= execute triggers
 	 * @return  Object                  Object with cleaned properties
 	 *
 	 * @url POST    {id}/settodraft
 	 *
-	 * @throws RestException 304
+	 * @throws RestException 304	Invoice already draft
+	 * @throws RestException 400	Invoice not validated, with payments, exported to accounting, or warehouse missing
 	 * @throws RestException 403
-	 * @throws RestException 404
+	 * @throws RestException 404	Invoice or warehouse not found
 	 * @throws RestException 500 System error
 	 */
 	public function settodraft($id, $idwarehouse = -1, $notrigger = 0)
@@ -520,6 +521,34 @@ class SupplierInvoices extends DolibarrApi
 
 		if (!DolibarrApi::_checkAccessToResource('fournisseur', $id, 'facture_fourn', 'facture')) {
 			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
+		}
+
+		// Same checks as action confirm_edit of fourn/facture/card.php
+		if ($this->invoice->status == FactureFournisseur::STATUS_DRAFT) {
+			throw new RestException(304, 'Nothing done. The invoice is already draft');
+		}
+		if ($this->invoice->status != FactureFournisseur::STATUS_VALIDATED) {
+			throw new RestException(400, 'Only a validated invoice can be set back to draft');
+		}
+		if (price2num($this->invoice->getSommePaiement(), 'MT') != 0) {
+			throw new RestException(400, 'An invoice with payments can not be set back to draft');
+		}
+		if ($this->invoice->getVentilExportCompta()) {
+			throw new RestException(400, 'An invoice with lines exported in accountancy can not be set back to draft');
+		}
+
+		if (isModEnabled('stock') && getDolGlobalString('STOCK_CALCULATE_ON_SUPPLIER_BILL')) {
+			$qualified_for_stock_change = $this->invoice->hasProductsOrServices(getDolGlobalString('STOCK_SUPPORTS_SERVICES') ? 1 : 2);
+			if ($qualified_for_stock_change) {
+				if ($idwarehouse <= 0) {
+					throw new RestException(400, 'Warehouse ID is mandatory to reverse stock movements');
+				}
+				require_once DOL_DOCUMENT_ROOT.'/product/stock/class/entrepot.class.php';
+				$warehouse = new Entrepot($this->db);
+				if ($warehouse->fetch((int) $idwarehouse) <= 0) {
+					throw new RestException(404, 'Warehouse not found');
+				}
+			}
 		}
 
 		$result = $this->invoice->setDraft(DolibarrApiAccess::$user, $idwarehouse, $notrigger);
