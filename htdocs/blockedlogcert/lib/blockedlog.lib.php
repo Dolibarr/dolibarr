@@ -588,11 +588,11 @@ function callApiToPushCounterCert($id, $signature, $datecreation, $test, $previo
 		$conf->global->BLOCKEDLOGCERT_RANDOMRANGE_FOR_TRACKING = 1;		// Force probability to 1
 
 		// Probability will be between 1/10 by default and 1/1 if const BLOCKEDLOGCERT_RANDOMRANGE_FOR_TRACKING is set to 1. Can't be lower than 1/10.
-		$BLOCKEDLOG_RANDOMRANGE_FOR_TRACKING = min(10, getDolGlobalInt('BLOCKEDLOGCERT_RANDOMRANGE_FOR_TRACKING', 10));
+		$BLOCKEDLOGCERT_RANDOMRANGE_FOR_TRACKING = min(10, getDolGlobalInt('BLOCKEDLOGCERT_RANDOMRANGE_FOR_TRACKING', 10));
 		$random = 1;
-		//$BLOCKEDLOG_RANDOMRANGE_FOR_TRACKING = 1;	// To force track at every call
-		if ($BLOCKEDLOG_RANDOMRANGE_FOR_TRACKING > 1) {
-			$random = random_int(1, (int) $BLOCKEDLOG_RANDOMRANGE_FOR_TRACKING);
+		//$BLOCKEDLOGCERT_RANDOMRANGE_FOR_TRACKING = 1;	// To force track at every call
+		if ($BLOCKEDLOGCERT_RANDOMRANGE_FOR_TRACKING > 1) {
+			$random = random_int(1, (int) $BLOCKEDLOGCERT_RANDOMRANGE_FOR_TRACKING);
 		}
 
 		if ($random == 1) {	// 1 chance on BLOCKEDLOGCERT_RANDOMRANGE_FOR_TRACKING
@@ -757,7 +757,7 @@ function migrate_blockedlogcert_add_end_file()
 		$lockfile = $blocklog_static->getEndOfChainFlagFile();
 
 		// Lock acquired, we can now write the new .end file
-		$stringtowrite = 'BLOCKEDLOGHEAD '.$blocklog_static->id." ".dol_print_date($blocklog_static->date_creation, 'dayhourrfc', 'gmt')." ".(string) $blocklog_static->signature;
+		$stringtowrite = 'BLOCKEDLOGCERTHEAD '.$blocklog_static->id." ".dol_print_date($blocklog_static->date_creation, 'dayhourrfc', 'gmt')." ".(string) $blocklog_static->signature;
 
 		if (isALNERunningVersionCert(1) && $mysoc->country_code == 'FR') {
 			$remoteobfuscationkey = $blocklog_static->getObfuscationKey();

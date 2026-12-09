@@ -483,8 +483,10 @@ class AllTests
 		require_once dirname(__FILE__).'/AssetTest.php';
 		$suite->addTestSuite('AssetTest');
 
-		require_once dirname(__FILE__).'/BlockedLogAndLNETest.php';
-		$suite->addTestSuite('BlockedLogAndLNETest');
+		require_once dirname(__FILE__).'/BlockedLogTest.php';
+		$suite->addTestSuite('BlockedLogTest');
+		require_once dirname(__FILE__).'/BlockedLogCertTest.php';
+		$suite->addTestSuite('BlockedLogCertTest');
 
 		if ($filter !== 'PHPUNIT_DISABLE_API' && !getenv('PHPUNIT_DISABLE_API')) {
 			print "Run test on APIs.\n";
@@ -604,6 +606,8 @@ class AllTests
 			$suite->addTestSuite('CodingSqlTest');
 			require_once dirname(__FILE__).'/CodingPhpTest.php';
 			$suite->addTestSuite('CodingPhpTest');
+			require_once dirname(__FILE__).'/HiddenConfListTest.php';
+			$suite->addTestSuite('HiddenConfListTest');
 		} else {
 			print "Check on source code has been disabled by parameter or env var 'PHPUNIT_DISABLE_SOURCE_SCAN'.\n";
 		}

@@ -6823,11 +6823,14 @@ abstract class CommonObject
 			return -1;
 		}
 
-		// Increase limit for PDF build
-		$err = error_reporting();
-		error_reporting(0);
-		@set_time_limit(120);
-		error_reporting($err);
+		// Increase limit for PDF build. Never reduce a higher or unlimited (0) limit: on Windows, the limit counts the real time.
+		$max_execution_time = (int) ini_get('max_execution_time');
+		if ($max_execution_time > 0) {
+			$err = error_reporting();
+			error_reporting(0);
+			@set_time_limit(max(120, $max_execution_time));
+			error_reporting($err);
+		}
 
 		// If selected model is a filename template (then $modele="modelname" or "modelname:filename")
 		$tmp = explode(':', $modele, 2);

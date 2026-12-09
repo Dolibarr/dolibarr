@@ -270,8 +270,8 @@ if ($action == 'update') {
 			// No HMAC key yet, we generate one.
 			$randomsecret = bin2hex(random_bytes(32)); 	// 64 char hex - 256 bits
 
-			$hmac_secret_key = 'BLOCKEDLOGHMAC'.$randomsecret;		// Example: 'BLOCKEDLOGHMACY3Ewx37RXbSd8gL9JV8p7Wqw7qvq2K2A'
-			//$hmac_secret_key = 'BLOCKEDLOGHMACY3Ewx37RXbSd8gL9JV8p7Wqw7qvq2K2A';
+			$hmac_secret_key = 'BLOCKEDLOGCERTHMAC'.$randomsecret;		// Example: 'BLOCKEDLOGCERTHMACY3Ewx37RXbSd8gL9JV8p7Wqw7qvq2K2A'
+			//$hmac_secret_key = 'BLOCKEDLOGCERTHMACY3Ewx37RXbSd8gL9JV8p7Wqw7qvq2K2A';
 
 			$obfuscationkey = '';
 			if (isALNERunningVersionCert(1) && $mysoc->country_code == 'FR') {	// Note we are here if registration page requested, so for all french users ($mysoc->country_code is always 'FR'), even if not assujeti.
