@@ -297,6 +297,7 @@ if (is_array($object->lines) && (count($object->lines) > 0)) {
 						exit(1);
 					}
 				}
+				$user->clearrights(); // We clear rights loaded for the previous entity, otherwise rights of previous entities are added to the current ones
 				$user->loadRights('', 1); // We force rights reload to have the correct permissions for user in the entity we just switched in
 			}
 
