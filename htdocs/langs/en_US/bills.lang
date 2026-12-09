@@ -257,6 +257,7 @@ SituationInvoiceModeHelp=Cumulative mode (value 1) is the legacy implementation,
 SituationInvoiceModeWarning=Do not change this mode once situation invoices exist: amounts already stored would be interpreted differently.
 SituationInvoiceProgressDecimals=Max. decimals for progress
 INVOICE_SITUATION_PROGRESS_DECIMALS=Number of decimals for the progress percentage of situation invoices
+SituationInvoiceModeLocked=cannot be changed: %s situation invoice(s) already exist
 RetainedWarranty=Retained warranty
 RetainedWarrantyShort=Ret. warranty
 AllowedInvoiceForRetainedWarranty=Retained warranty usable on the following types of invoices

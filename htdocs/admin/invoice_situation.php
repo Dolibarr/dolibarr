@@ -83,6 +83,30 @@ $situationModeHelp = $langs->trans('SituationInvoiceModeHelp')
 	.'<br><b>'.$langs->trans('SituationInvoiceModeWarning').'</b>';
 $item->nameText = $langs->trans('SituationInvoiceMode').info_admin($situationModeHelp, 0, 0, 'warning', 'clearboth');
 
+// The mode changes how amounts already stored on situation invoice lines are read (cumulative or progressive),
+// so it must not be changed once a situation invoice exists.
+$nbSituationInvoices = 0;
+$sql = "SELECT COUNT(rowid) as nb FROM ".MAIN_DB_PREFIX."facture";
+$sql .= " WHERE type = ".Facture::TYPE_SITUATION;
+$sql .= " AND entity IN (".getEntity('invoice').")";
+$resql = $db->query($sql);
+if ($resql) {
+	$obj = $db->fetch_object($resql);
+	$nbSituationInvoices = (int) $obj->nb;
+}
+if ($nbSituationInvoices > 0) {
+	$modeLabels = array(
+		0 => $langs->trans('Disabled'),
+		1 => $langs->trans('SituationInvoiceModeCumulative'),
+		2 => $langs->trans('SituationInvoiceModeProgressive'),
+	);
+	$item->fieldInputOverride = $modeLabels[getDolGlobalInt('INVOICE_USE_SITUATION')]
+		.' <span class="opacitymedium">('.$langs->trans('SituationInvoiceModeLocked', $nbSituationInvoices).')</span>';
+	$item->setValueFromPostCallBack(function () {
+		return 0; // Mode is locked: never save it
+	});
+}
+
 $item = $formSetup->newItem('INVOICE_USE_SITUATION_CREDIT_NOTE')
 	->setAsYesNo()
 	->nameText = $langs->trans('UseSituationInvoicesCreditNote');
