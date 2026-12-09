@@ -217,6 +217,9 @@ if ($action == 'uploadfile') {	// Test on permission not required here. Done lat
 	if (!empty($_FILES['userfile']['name'])) {
 		$uploadedfilename = $_FILES['userfile']['name'];
 		$fullnewname = $fileprefix.'-'.$_FILES['userfile']['name'];
+		// Use the same name than the one used by dol_add_file_process() to save the file (sanitized, with a lowercase extension)
+		$tmpfileinfo = pathinfo($fullnewname);
+		$fullnewname = dol_sanitizeFileName($tmpfileinfo['filename'].(empty($tmpfileinfo['extension']) ? '' : '.'.strtolower($tmpfileinfo['extension'])));
 		$_FILES['userfile']['name'] = $fullnewname;
 
 		// Delete the JSON cache file of a previous import of the same file, so the AI service result is always refreshed

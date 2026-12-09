@@ -695,7 +695,12 @@ class Ai
 		}
 
 		$mimetype = dol_mimetype($filepath);
-		$filecontentb64 = base64_encode((string) file_get_contents(dol_osencode($filepath)));
+		$filecontent = (string) @file_get_contents(dol_osencode($filepath));
+		if ($filecontent === '') {
+			dol_syslog("ai->getPayloadToConvertRawFileIntoText File ".$filepath." not found or empty", LOG_WARNING);
+			return array('error' => true, 'message' => 'File '.dol_basename($filepath).' not found or empty');
+		}
+		$filecontentb64 = base64_encode($filecontent);
 
 		if ($this->apiService == 'mistral') {
 			// Mistral OCR endpoint: it accepts images and PDF files as a base64 into a data URI
