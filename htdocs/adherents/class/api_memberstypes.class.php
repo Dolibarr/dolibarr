@@ -115,7 +115,11 @@ class MembersTypes extends DolibarrApi
 			$errormessage = '';
 			$sql .= forgeSQLFromUniversalSearchCriteria($sqlfilters, $errormessage);
 			if ($errormessage) {
-				throw new RestException(503, 'Error when validating parameter sqlfilters -> '.$errormessage);
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
+			}
+			$columnerrormessage = $this->validateSqlFiltersColumns($sqlfilters, array('t' => 'adherent_type', 'ef' => 'adherent_type_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
 			}
 		}
 
