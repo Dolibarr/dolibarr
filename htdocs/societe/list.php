@@ -594,6 +594,10 @@ $sql .= " s.fk_forme_juridique as legalform_code,";
 $sql .= " country.code as country_code, country.label as country_label,";
 $sql .= " state.code_departement as state_code, state.nom as state_name,";
 $sql .= " region.code_region as region_code, region.nom as region_name";
+// Flag of global unsubscription from mass emailings, loaded only when the column is shown
+if (!empty($arrayfields['su.noemail']['checked'])) {
+	$sql .= ", (SELECT COUNT(mu.rowid) FROM ".MAIN_DB_PREFIX."mailing_unsubscribe as mu WHERE mu.email = s.email AND mu.unsubscribegroup = '' AND mu.entity IN (".getEntity('mailing').")) as noemail";
+}
 // Add fields from extrafields
 if (!empty($extrafields->attributes[$object->table_element]['label'])) {
 	foreach ($extrafields->attributes[$object->table_element]['label'] as $key => $val) {
@@ -771,7 +775,7 @@ if ($search_email) {
 	$sql .= natural_search("s.email", $search_email);
 }
 if ($search_noemail) {
-	$sql .= " AND EXISTS (SELECT rowid FROM ".MAIN_DB_PREFIX."mailing_unsubscribe as mu WHERE mu.email = '".$db->escape($search_email)."' AND unsubscribegroup = '' AND entity IN (".getEntity('societe')."))";
+	$sql .= " AND EXISTS (SELECT mu.rowid FROM ".MAIN_DB_PREFIX."mailing_unsubscribe as mu WHERE mu.email = s.email AND mu.unsubscribegroup = '' AND mu.entity IN (".getEntity('mailing')."))";
 }
 if (strlen($search_phone)) {
 	$sql .= natural_search("s.phone", $search_phone);
@@ -1497,7 +1501,7 @@ if (!empty($arrayfields['s.email']['checked'])) {
 if (!empty($arrayfields['su.noemail']['checked'])) {
 	// Email
 	print '<td class="liste_titre center">';
-	print '<input class="flat searchemail maxwidth50imp" type="checkbox" name="search_noemail" '.($search_noemail ? ' checked="checked"' : '').'">';
+	print '<input class="flat searchemail maxwidth50imp" type="checkbox" name="search_noemail"'.($search_noemail ? ' checked="checked"' : '').'>';
 	print '</td>';
 }
 if (!empty($arrayfields['s.phone']['checked'])) {
@@ -2174,7 +2178,7 @@ while ($i < $imaxinloop) {
 		}
 		// Unsubscribe to ML list
 		if (!empty($arrayfields['su.noemail']['checked'])) {
-			print '<td class="center">'.yn($obj->noemail)."</td>\n";
+			print '<td class="center">'.yn(empty($obj->noemail) ? 0 : 1)."</td>\n";
 			if (!$i) {
 				$totalarray['nbfield']++;
 			}
