@@ -3021,6 +3021,10 @@ td.showDragHandle {
 	white-space: nowrap;
 	min-width: 10px;
 }
+/* Disable native scroll when touching the drag handle, so drag and drop works on touch screens */
+td.tdlineupdown:has(.linegripimg) {
+	touch-action: none;
+}
 
 
 /* ============================================================================== */
