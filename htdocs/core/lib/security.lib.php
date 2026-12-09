@@ -1093,6 +1093,12 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 					if ($conf->entity == 1 && $user->admin && !$user->entity) {
 						$sql .= " WHERE dbt.".$dbt_select." IN (".$db->sanitize($objectid, 1).")";
 						$sql .= " AND dbt.entity IS NOT NULL";
+					} elseif ($dbtablename == 'usergroup') {
+						// Groups are shared: a group is allowed from the master entity, or from an entity where it has members
+						$sql .= " WHERE dbt.".$dbt_select." IN (".$db->sanitize($objectid, 1).")";
+						if ($conf->entity > 1) {
+							$sql .= " AND EXISTS (SELECT ug.rowid FROM ".MAIN_DB_PREFIX."usergroup_user as ug WHERE ug.fk_usergroup = dbt.rowid AND ug.entity IN (".getEntity('usergroup')."))";
+						}
 					} else {
 						$sql .= ",".MAIN_DB_PREFIX."usergroup_user as ug";
 						$sql .= " WHERE dbt.".$dbt_select." IN (".$db->sanitize($objectid, 1).")";
