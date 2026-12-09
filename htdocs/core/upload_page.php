@@ -228,7 +228,12 @@ if ($action == 'uploadfile') {	// Test on permission not required here. Done lat
 		// $dir_output = output dir of object
 		// $dir_temp = temp dir of object
 		// $upload_dir is "users/temp/import"
+		$result = 0;
 		include DOL_DOCUMENT_ROOT.'/core/actions_linkedfiles.inc.php';		// Save uploaded file into $upload_dir (with overwrite if file already exists)
+		// The file may have been refused (antivirus not available, virus found, ...): the error is already shown, we must not analyze it
+		if ($result <= 0 || !dol_is_file($upload_dir.'/'.$fullnewname)) {
+			$error++;
+		}
 
 		// Call AI to decrypt the file
 		// Use AJAX call instead of redirect
