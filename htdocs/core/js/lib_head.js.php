@@ -1215,6 +1215,23 @@ function getParameterByName(name, valueifnotfound)
 }
 
 /*
+ * Fix of the tableDnD plugin for touch screens: it returns viewport coordinates (clientY) for touch events but page coordinates for
+ * mouse events, so drag is wrong and its autoscroll keeps scrolling up. We return page coordinates for touch events too.
+ */
+if (typeof jQuery !== 'undefined' && jQuery.tableDnD && typeof jQuery.tableDnD.mouseCoords === 'function') {
+	var dolTableDnDMouseCoordsOrig = jQuery.tableDnD.mouseCoords;
+	jQuery.tableDnD.mouseCoords = function(e) {
+		if (e.originalEvent && e.originalEvent.changedTouches && e.originalEvent.changedTouches.length > 0) {
+			return {
+				x: e.originalEvent.changedTouches[0].pageX,
+				y: e.originalEvent.changedTouches[0].pageY
+			};
+		}
+		return dolTableDnDMouseCoordsOrig.call(this, e);
+	};
+}
+
+/*
  * Return the element that scrolls the main area of the page: #id-right when the theme makes it scrollable, else the document
  *
  * @return	Element				Element to use with jQuery scrollTop()
