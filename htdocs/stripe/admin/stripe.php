@@ -119,6 +119,10 @@ if ($action == 'setvalue' && $user->admin) {
 			$error++;
 		}
 	}
+	$result = dolibarr_set_const($db, "STRIPE_PAYMENT_METHODS", GETPOST('STRIPE_PAYMENT_METHODS', 'alphanohtml'), 'chaine', 0, '', $conf->entity);
+	if (!($result > 0)) {
+		$error++;
+	}
 	$result = dolibarr_set_const($db, "ONLINE_PAYMENT_CREDITOR", GETPOST('ONLINE_PAYMENT_CREDITOR', 'alpha'), 'chaine', 0, '', $conf->entity);
 	if (!($result > 0)) {
 		$error++;
@@ -416,6 +420,12 @@ print '<tr class="liste_titre">';
 print '<td>'.$langs->trans("UsageParameter").'</td>';
 print '<td></td>';
 print "</tr>\n";
+
+print '<tr class="oddeven"><td>';
+print $langs->trans("StripePaymentMethods").' <span class="opacitymedium">('.$langs->trans("Experimental").')</span></td><td>';
+print '<input class="minwidth300" type="text" name="STRIPE_PAYMENT_METHODS" value="'.dolPrintHTMLForAttribute(getDolGlobalString('STRIPE_PAYMENT_METHODS')).'" placeholder="card,twint,bancontact,link,paypal">';
+print ' &nbsp; <span class="opacitymedium">'.$langs->trans("StripePaymentMethodsHelp").'</span>';
+print '</td></tr>';
 
 print '<tr class="oddeven"><td>';
 print $langs->trans("PublicVendorName").'</td><td>';

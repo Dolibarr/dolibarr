@@ -90,6 +90,53 @@ class Stripe extends CommonObject
 		$this->db = $db;
 	}
 
+	/**
+	 * Get configured Stripe payment method types, falling back to legacy constants.
+	 *
+	 * @param bool $forSetupIntent Whether the methods are used for a SetupIntent
+	 * @return array<string> Payment method types
+	 */
+	public function getPaymentMethodTypes($forSetupIntent = false)
+	{
+		$configuredtypes = trim(getDolGlobalString('STRIPE_PAYMENT_METHODS'));
+		if ($configuredtypes !== '') {
+			$paymentmethodtypes = array();
+			foreach (explode(',', strtolower($configuredtypes)) as $paymentmethodtype) {
+				$paymentmethodtype = trim($paymentmethodtype);
+				if ($paymentmethodtype !== '' && preg_match('/^[a-z0-9_]+$/', $paymentmethodtype)) {
+					$paymentmethodtypes[] = $paymentmethodtype;
+				}
+			}
+			$paymentmethodtypes = array_values(array_unique($paymentmethodtypes));
+			if (!in_array('card', $paymentmethodtypes, true)) {
+				array_unshift($paymentmethodtypes, 'card');
+			}
+			return $paymentmethodtypes;
+		}
+
+		$paymentmethodtypes = array('card');
+		if (getDolGlobalInt('STRIPE_SEPA_DIRECT_DEBIT')) {
+			$paymentmethodtypes[] = 'sepa_debit';
+		}
+		if (!$forSetupIntent && getDolGlobalInt('STRIPE_KLARNA')) {
+			$paymentmethodtypes[] = 'klarna';
+		}
+		if (getDolGlobalInt('STRIPE_BANCONTACT')) {
+			$paymentmethodtypes[] = 'bancontact';
+		}
+		if (getDolGlobalInt('STRIPE_IDEAL')) {
+			$paymentmethodtypes[] = 'ideal';
+		}
+		if (!$forSetupIntent && getDolGlobalInt('STRIPE_GIROPAY')) {
+			$paymentmethodtypes[] = 'giropay';
+		}
+		if (getDolGlobalInt('STRIPE_SOFORT')) {
+			$paymentmethodtypes[] = 'sofort';
+		}
+
+		return $paymentmethodtypes;
+	}
+
 
 	/**
 	 * Return main company OAuth Connect stripe account
@@ -482,27 +529,12 @@ class Stripe extends CommonObject
 
 			$stripemode = $mode;
 
-			// list of payment method types
-			$paymentmethodtypes = array("card");
+			// List of payment method types; the experimental setting takes precedence over legacy switches.
+			$paymentmethodtypes = $this->getPaymentMethodTypes();
+			if ($mode == 'terminal') {
+				$paymentmethodtypes = getDolGlobalInt('STRIPE_CARD_PRESENT') ? array('card_present') : array('card');
+			}
 			$descriptor = dol_trunc($tag, 10, 'right', 'UTF-8', 1);
-			if (getDolGlobalInt('STRIPE_SEPA_DIRECT_DEBIT')) {
-				$paymentmethodtypes[] = "sepa_debit";
-			}
-			if (getDolGlobalInt('STRIPE_KLARNA')) {
-				$paymentmethodtypes[] = "klarna";
-			}
-			if (getDolGlobalInt('STRIPE_BANCONTACT')) {
-				$paymentmethodtypes[] = "bancontact";
-			}
-			if (getDolGlobalInt('STRIPE_IDEAL')) {
-				$paymentmethodtypes[] = "ideal";
-			}
-			if (getDolGlobalInt('STRIPE_GIROPAY')) {
-				$paymentmethodtypes[] = "giropay";
-			}
-			if (getDolGlobalInt('STRIPE_SOFORT')) {
-				$paymentmethodtypes[] = "sofort";
-			}
 			if ($mode == 'terminal') {
 				if (getDolGlobalInt('STRIPE_CARD_PRESENT')) {
 					$paymentmethodtypes = array("card_present");
@@ -515,7 +547,7 @@ class Stripe extends CommonObject
 			// so Stripe Dashboard controls active methods (Klarna, Bancontact, Link, etc.)
 			// and return_url redirect flow works correctly.
 			// In terminal mode, automatic methods are not supported — fallback to manual list.
-			$useautomaticmethods = (getDolGlobalInt('STRIPE_USE_INTENT_WITH_AUTOMATIC_CONFIRMATION') == 2 && $mode != 'terminal');
+			$useautomaticmethods = (getDolGlobalInt('STRIPE_USE_INTENT_WITH_AUTOMATIC_CONFIRMATION') == 2 && $mode != 'terminal' && trim(getDolGlobalString('STRIPE_PAYMENT_METHODS')) === '');
 			$dataforintent = array_merge(
 				array(
 					"confirm"     => $confirmnow,
@@ -551,10 +583,7 @@ class Stripe extends CommonObject
 				//$dataforintent["setup_future_usage"] = "off_session";
 				$dataforintent["off_session"] = true;
 			}
-			if (getDolGlobalInt('STRIPE_GIROPAY')) {
-				unset($dataforintent['setup_future_usage']);
-			}
-			if (getDolGlobalInt('STRIPE_KLARNA')) {
+			if (in_array('giropay', $paymentmethodtypes, true) || in_array('klarna', $paymentmethodtypes, true)) {
 				unset($dataforintent['setup_future_usage']);
 			}
 			if (getDolGlobalInt('STRIPE_CARD_PRESENT') && $mode == 'terminal') {
@@ -763,21 +792,8 @@ class Stripe extends CommonObject
 				}
 			}
 
-			// list of payment method types
-			$paymentmethodtypes = array("card");
-			if (getDolGlobalString('STRIPE_SEPA_DIRECT_DEBIT')) {
-				$paymentmethodtypes[] = "sepa_debit"; //&& ($object->thirdparty->isInEEC())
-			}
-			if (getDolGlobalString('STRIPE_BANCONTACT')) {
-				$paymentmethodtypes[] = "bancontact";
-			}
-			if (getDolGlobalString('STRIPE_IDEAL')) {
-				$paymentmethodtypes[] = "ideal";
-			}
-			// Giropay not possible for setup intent
-			if (getDolGlobalString('STRIPE_SOFORT')) {
-				$paymentmethodtypes[] = "sofort";
-			}
+			// List of payment method types compatible with the legacy SetupIntent flow.
+			$paymentmethodtypes = $this->getPaymentMethodTypes(true);
 
 			global $dolibarr_main_url_root;
 
