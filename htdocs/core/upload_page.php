@@ -1375,20 +1375,6 @@ if ($action == 'showsummary') {
 
 		print img_picto('', 'supplier_invoice', 'class="pictofixedwidth"').$langs->trans("SupplierInvoice").'<br>';
 
-		print '<span class="opacitymedium">'.$langs->trans("KeyDataFoundInDocument").' :</span> ';
-		$tmpvalue = array();
-		$invoiceindoc['supplierref'] ? $tmpvalue[] = $langs->transnoentitiesnoconv("InvoiceRef").': '.$invoiceindoc['supplierref'] : '';
-		$invoiceindoc['issue_date'] ? $tmpvalue[] = $langs->transnoentitiesnoconv("DateInvoice").': '.dol_print_date($invoiceindoc['issue_date'], 'day', 'tzuserrel') : '';
-		$invoiceindoc['due_date'] ? $tmpvalue[] = $langs->transnoentitiesnoconv("DateDue").': '.dol_print_date($invoiceindoc['due_date'], 'day', 'tzuserrel') : '';
-		$invoiceindoc['currency_code'] ? $tmpvalue[] = $langs->transnoentitiesnoconv("Currency").': '.$invoiceindoc['currency_code'] : '';
-		$invoiceindoc['invoice_label'] ? $tmpvalue[] = $langs->transnoentitiesnoconv("Label").': '.$invoiceindoc['invoice_label'] : '';
-
-		$s = implode(', ', $tmpvalue);
-		if (!$s) {
-			print '<span class="warning">'.$langs->trans("NoDataRelatedTo").'</span>';
-		}
-		print $s;
-		print '<br><br>';
 		if (!empty($invoiceindoc['supplierref'])) {
 			// Try to find supplier invoice
 
@@ -1409,10 +1395,25 @@ if ($action == 'showsummary') {
 			}
 		}
 
+		print '<span class="opacitymedium">'.$langs->trans("KeyDataFoundInDocument").' :</span> ';
+		$tmpvalue = array();
+		(!empty($invoiceindoc['supplierref']) && !empty($tmpinvoice->id)) ? $tmpvalue[] = $langs->transnoentitiesnoconv("InvoiceRef").': '.$invoiceindoc['supplierref'] : '';
+		$invoiceindoc['issue_date'] ? $tmpvalue[] = $langs->transnoentitiesnoconv("DateInvoice").': '.dol_print_date($invoiceindoc['issue_date'], 'day', 'tzuserrel') : '';
+		$invoiceindoc['due_date'] ? $tmpvalue[] = $langs->transnoentitiesnoconv("DateDue").': '.dol_print_date($invoiceindoc['due_date'], 'day', 'tzuserrel') : '';
+		$invoiceindoc['currency_code'] ? $tmpvalue[] = $langs->transnoentitiesnoconv("Currency").': '.$invoiceindoc['currency_code'] : '';
+		$invoiceindoc['invoice_label'] ? $tmpvalue[] = $langs->transnoentitiesnoconv("Label").': '.$invoiceindoc['invoice_label'] : '';
+
+		$s = implode(', ', $tmpvalue);
+		// No warning if the only data found is the supplier ref, displayed below for edition
+		if (!$s && empty($invoiceindoc['supplierref'])) {
+			print '<span class="warning">'.$langs->trans("NoDataRelatedTo").'</span>';
+		}
+		print $s;
+		print '<br><br>';
+
 		print "\n";
 		print "\n";
 		if (empty($tmpinvoice->id)) {
-			print $langs->trans("InvoiceWillBeCreated");
 			// Supplier ref is editable, prefilled with the posted value (when back after an error) or with the value detected in document
 			$supplierref = (GETPOSTISSET('supplierref') ? GETPOST('supplierref', 'alphanohtml') : (string) $invoiceindoc['supplierref']);
 
