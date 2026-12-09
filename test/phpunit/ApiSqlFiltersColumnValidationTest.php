@@ -19,15 +19,15 @@
 /**
  *      \file       test/phpunit/ApiSqlFiltersColumnValidationTest.php
  *      \ingroup    test
- *      \brief      PHPUnit test of the shared DolibarrApi::validateSqlFiltersColumns()
- *                  helper that rejects unknown columns in API sqlfilters parameters.
+ *      \brief      PHPUnit test of the shared DolibarrApi::checkSqlFiltersColumnsAgainstDb()
+ *                  helper that probes sqlfilters columns against the real database with
+ *                  zero-row SELECT queries.
  */
 
 global $conf, $user, $langs, $db;
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once DOL_DOCUMENT_ROOT.'/api/class/api.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/functions2.lib.php';
-require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -39,7 +39,7 @@ $conf->global->MAIN_DISABLE_ALL_MAILS = 1;
 
 /**
  * Minimal concrete DolibarrApi used to expose the protected
- * validateSqlFiltersColumns() method for direct testing. It overrides the
+ * checkSqlFiltersColumnsAgainstDb() method for direct testing. It overrides the
  * heavy Restler-based constructor: the helper under test only relies on
  * $this->db (provided by the base class), so a plain instance with the
  * test database handler is enough.
@@ -60,12 +60,14 @@ class ApiSqlFiltersColumnValidationTestInstance extends DolibarrApi
 /**
  * Class ApiSqlFiltersColumnValidationTest
  *
- * Tests of DolibarrApi::validateSqlFiltersColumns(): it must return ''
- * when every alias.column reference of a sqlfilters string exists in the
- * tables mapped to each alias, and return a "Unknown column" message
- * otherwise. Aliases not present in the map are ignored (they belong to
- * joins managed elsewhere), and a failure to list the columns of a table
- * must not block valid filters.
+ * Tests of DolibarrApi::checkSqlFiltersColumnsAgainstDb(): it must return ''
+ * when every alias.column reference of a sqlfilters string exists in the real
+ * tables mapped to each alias (verified with a zero-row SELECT probe), and
+ * return a "Unknown column" message otherwise. Aliases not present in the map
+ * are ignored, and an unexpected probe failure must not block (fail open).
+ *
+ * Unlike the previous in-code-definition variant, this probe needs a live
+ * database connection, which the PHPUnit test setup provides in $db.
  *
  * @backupGlobals disabled
  * @backupStaticAttributes disabled
@@ -91,7 +93,7 @@ class ApiSqlFiltersColumnValidationTest extends CommonClassTest
 
 
 	/**
-	 * A valid column of the allowed list returns '' (no error).
+	 * A valid column of the mapped table returns '' (no error).
 	 *
 	 * @return void
 	 */
@@ -99,15 +101,15 @@ class ApiSqlFiltersColumnValidationTest extends CommonClassTest
 	{
 		$result = CommonClassTest::callMethod(
 			$this->api,
-			'validateSqlFiltersColumns',
-			array("(t.rowid:=:'1')", array('t' => array('rowid', 'ref')))
+			'checkSqlFiltersColumnsAgainstDb',
+			array("(t.rowid:=:'1')", array('t' => 'product'))
 		);
 
 		$this->assertSame('', $result);
 	}
 
 	/**
-	 * An unknown column of a mapped alias returns the unknown-column message.
+	 * An unknown column of a mapped table returns the unknown-column message.
 	 *
 	 * @return void
 	 */
@@ -115,8 +117,8 @@ class ApiSqlFiltersColumnValidationTest extends CommonClassTest
 	{
 		$result = CommonClassTest::callMethod(
 			$this->api,
-			'validateSqlFiltersColumns',
-			array("(t.nosuchcolumn:=:'1')", array('t' => array('rowid', 'ref')))
+			'checkSqlFiltersColumnsAgainstDb',
+			array("(t.nosuchcolumn:=:'1')", array('t' => 'product'))
 		);
 
 		$this->assertSame("Unknown column 't.nosuchcolumn'", $result);
@@ -131,34 +133,33 @@ class ApiSqlFiltersColumnValidationTest extends CommonClassTest
 	{
 		$result = CommonClassTest::callMethod(
 			$this->api,
-			'validateSqlFiltersColumns',
-			array("((t.ref:like:'X%') and (t.nosuchcolumn:=:'1'))", array('t' => array('rowid', 'ref')))
+			'checkSqlFiltersColumnsAgainstDb',
+			array("((t.ref:like:'X%') and (t.nosuchcolumn:=:'1'))", array('t' => 'product'))
 		);
 
 		$this->assertSame("Unknown column 't.nosuchcolumn'", $result);
 	}
 
 	/**
-	 * The extrafields alias (ef, joined by API list endpoints) is validated
-	 * on its own column list: an extrafield column that is allowed passes,
-	 * an unknown one fails.
+	 * The extrafields alias (ef, joined by API list endpoints) is probed on
+	 * its own table: an unknown extrafield column fails with its alias named.
 	 *
 	 * @return void
 	 */
-	public function testAliasMapForExtrafieldsColumns()
+	public function testAliasMapForExtrafieldsTable()
 	{
 		$result = CommonClassTest::callMethod(
 			$this->api,
-			'validateSqlFiltersColumns',
-			array("(ef.nosuchcolumn:=:'1')", array('t' => array('rowid'), 'ef' => array('fk_object', 'myoptionalfield')))
+			'checkSqlFiltersColumnsAgainstDb',
+			array("(ef.nosuchcolumn:=:'1')", array('t' => 'product', 'ef' => 'product_extrafields'))
 		);
 
 		$this->assertSame("Unknown column 'ef.nosuchcolumn'", $result);
 	}
 
 	/**
-	 * An alias that is not in the map is ignored: the checker must not
-	 * validate columns of tables this endpoint does not manage.
+	 * An alias that is not in the map is ignored: the checker must not probe
+	 * tables this endpoint does not manage.
 	 *
 	 * @return void
 	 */
@@ -166,15 +167,15 @@ class ApiSqlFiltersColumnValidationTest extends CommonClassTest
 	{
 		$result = CommonClassTest::callMethod(
 			$this->api,
-			'validateSqlFiltersColumns',
-			array("(zzz.nosuchcolumn:=:'1')", array('t' => array('rowid')))
+			'checkSqlFiltersColumnsAgainstDb',
+			array("(zzz.nosuchcolumn:=:'1')", array('t' => 'product'))
 		);
 
 		$this->assertSame('', $result);
 	}
 
 	/**
-	 * A filter with no alias.column reference at all returns ''.
+	 * A filter with no alias.column reference at all returns '' without any probe.
 	 *
 	 * @return void
 	 */
@@ -182,52 +183,44 @@ class ApiSqlFiltersColumnValidationTest extends CommonClassTest
 	{
 		$result = CommonClassTest::callMethod(
 			$this->api,
-			'validateSqlFiltersColumns',
-			array('(1:=:1)', array('t' => array('rowid')))
+			'checkSqlFiltersColumnsAgainstDb',
+			array('(1:=:1)', array('t' => 'product'))
 		);
 
 		$this->assertSame('', $result);
 	}
 
 	/**
-	 * Column names are case-insensitive (like SQL): an uppercase spelling of
-	 * an existing column passes.
+	 * Several columns of the same alias are probed with one single query and
+	 * all pass when they exist.
 	 *
 	 * @return void
 	 */
-	public function testColumnNameCaseInsensitive()
+	public function testMultipleValidColumnsOfSameAliasReturnEmpty()
 	{
 		$result = CommonClassTest::callMethod(
 			$this->api,
-			'validateSqlFiltersColumns',
-			array("(t.ROWID:=:'1')", array('t' => array('rowid', 'ref')))
+			'checkSqlFiltersColumnsAgainstDb',
+			array("((t.ref:like:'X%') and (t.label:like:'Y%'))", array('t' => 'product'))
 		);
 
 		$this->assertSame('', $result);
 	}
 
 	/**
-	 * buildAllowedColumnsForObject() must return the ->fields keys of the
-	 * object, lowercased, including extrafields when requested.
+	 * A mapped table that does not exist makes the probe fail with an
+	 * unexpected error: the helper must fail open and return ''.
 	 *
 	 * @return void
 	 */
-	public function testBuildAllowedColumnsForObject()
+	public function testUnexpectedProbeFailureFailsOpen()
 	{
-		global $db;
-		$product = new Product($db);
-		$product->initAsSpecimen();
-
-		$columns = CommonClassTest::callMethod(
+		$result = CommonClassTest::callMethod(
 			$this->api,
-			'buildAllowedColumnsForObject',
-			array($product, false)
+			'checkSqlFiltersColumnsAgainstDb',
+			array("(t.rowid:=:'1')", array('t' => 'table_that_does_not_exist_anywhere'))
 		);
 
-		$this->assertNotEmpty($columns);
-		$this->assertContains('rowid', $columns);
-		$this->assertContains('ref', $columns);
-		// No extrafields unless requested
-		$this->assertNotContains('findesikke', $columns);
+		$this->assertSame('', $result);
 	}
 }
