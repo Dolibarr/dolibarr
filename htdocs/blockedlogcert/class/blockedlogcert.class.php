@@ -1570,7 +1570,7 @@ class BlockedLogCert
 
 
 					// We can now write the new .end flag (Note: BLOCKEDLOGCERTHEAD means end of chain)
-					$stringtowrite = 'BLOCKEDLOGCERTHEADCERT '.$this->id." ".dol_print_date($this->date_creation, 'dayhourrfc', 'gmt')." ".(string) $finalsignature;
+					$stringtowrite = 'BLOCKEDLOGCERTHEAD '.$this->id." ".dol_print_date($this->date_creation, 'dayhourrfc', 'gmt')." ".(string) $finalsignature;
 
 					if (isALNERunningVersionCert(1, ($this->action == 'MODULE_SET' ? 1 : 0)) && $mysoc->country_code == 'FR') {
 						$remoteobfuscationkey = $this->getObfuscationKey();
@@ -1835,7 +1835,7 @@ class BlockedLogCert
 			}
 
 			// Last check on validity of key
-			if (!preg_match('/^BLOCKEDLOGHMAC/', (string) $hmac_secret_key)) {
+			if (!preg_match('/^BLOCKEDLOGCERTHMAC/', (string) $hmac_secret_key)) {
 				//throw new Exception('Error: Failed to decode the crypted value of the parameter BLOCKEDLOGCERT_HMAC_KEY using the crypted or obfuscation key. A value was found but decoding failed. May be the database data were restored onto another environment and the coding/decoding key $dolibarr_main_dolcrypt_key or $dolibarr_main_instance_unique_id was not restored with the same value in conf.php file.');
 				throw new Exception('buildFinalSignatureHash Error: Failed to decode the crypted value of the parameter BLOCKEDLOGCERT_HMAC_KEY '.$hmac_encoded_secret_key.' using the crypted or obfuscation key. A value was found in database but decoding failed. May be you modified the SIREN used to get the obfuscation key from ping.dolibarr.org (or old config key $dolibarr_main_instance_unique_id).');
 			}
@@ -2085,7 +2085,7 @@ class BlockedLogCert
 			// Example with the old demo sample database:
 			//  dolcrypt:AES-256-CTR:46cb611f00c4cff8:XVfEh15vX/JOYmpiw2QPNamcTQwdbBZJTcXBh9rMpzYJOpVPZubIWcgA8wHMXA==
 			//  instance_unique_id=11f3c81e86fc9e3b3fd11d81c9a31bd0
-			//  HMAC key=BLOCKEDLOGHMACY3Ewx37RXbSd8gL9JV8p7Wqw7qvq2K2A
+			//  HMAC key=BLOCKEDLOGCERTHMACY3Ewx37RXbSd8gL9JV8p7Wqw7qvq2K2A
 
 			$hmac_secret_key = dolDecryptCert($hmac_encoded_secret_key);	// Decode the encrypted parameter using the obfuscation key from ping.dolibarr.org to decode HMAC key
 		}

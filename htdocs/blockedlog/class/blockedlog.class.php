@@ -1514,8 +1514,7 @@ class BlockedLog
 
 					// Check the .end flag file.
 					$headstring = '';
-					$remoteobfuscationkey = '';
-					if (preg_match('/^dolcrypt/', $line)) {		// Old method (does not happen after migration to a certified version)
+					if (preg_match('/^dolcrypt/', $line)) {		// The .end flag is encrypted with the local dolcrypt key (see dolEncrypt() when writing the flag below)
 						$headstring = dolDecrypt($line);
 					}
 
@@ -1540,7 +1539,7 @@ class BlockedLog
 						}
 					} elseif ($headstring != '') {
 						// Failed to decrypt the head
-						throw new Exception("Failed to decode the content of the .end flag ".basename($lockfile).", content = ".$line." (remote obfuscation key = ".$remoteobfuscationkey."), so we can't record the head file so we abort the transaction.");
+						throw new Exception("Failed to decode the content of the .end flag ".basename($lockfile).", content = ".$line.", so we can't record the head file so we abort the transaction.");
 					}
 
 					// If a note has been added to track an anomaly (signature is also different in this case).
@@ -1969,19 +1968,19 @@ class BlockedLog
 	 */
 	public function getClearHMACSecretKey($hmac_encoded_secret_key)
 	{
-		// Here we have the obfuscated value of BLOCKEDLOG_HMAC_KEY in $hmac_encoded_secret_key. We need to unobfuscate it.
+		// Here we have the encrypted value of BLOCKEDLOG_HMAC_KEY in $hmac_encoded_secret_key. We need to decrypt it.
 		$hmac_secret_key = '';
 		$errormsg = '';
 
 		if (preg_match('/^dolcrypt/', $hmac_encoded_secret_key)) {
-			// Failed to get the clear HMAC value. May be we are using an old obfuscated HMAC key, so we retry with the old method (used by webhosting providers using the attestation with old versions).
-			// We test this. Note: we force a migration of data to use the new storage if this is the case in method buildFinalSignatureHash().
+			// The HMAC key is stored encrypted with the local dolcrypt key (the normal storage of this module).
+			// Note: a key not yet stored this way is migrated to dolcrypt storage in method buildFinalSignatureHash().
 			// Example with the old demo sample database:
 			//  dolcrypt:AES-256-CTR:46cb611f00c4cff8:XVfEh15vX/JOYmpiw2QPNamcTQwdbBZJTcXBh9rMpzYJOpVPZubIWcgA8wHMXA==
 			//  instance_unique_id=11f3c81e86fc9e3b3fd11d81c9a31bd0
 			//  HMAC key=BLOCKEDLOGHMACY3Ewx37RXbSd8gL9JV8p7Wqw7qvq2K2A
 
-			$hmac_secret_key = dolDecrypt($hmac_encoded_secret_key);	// Decode the encrypted parameter using the obfuscation key from ping.dolibarr.org to decode HMAC key
+			$hmac_secret_key = dolDecrypt($hmac_encoded_secret_key);	// Decode the encrypted parameter using the local dolcrypt key to get the HMAC key
 		}
 
 		if (preg_match('/^BLOCKEDLOGHMAC/', $hmac_encoded_secret_key)) {
