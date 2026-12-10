@@ -13,6 +13,7 @@
  * Copyright (C) 2018       Nicolas ZABOURI			<info@inovea-conseil.com>
  * Copyright (C) 2018-2022  Frédéric France         <frederic.france@netlogic.fr>
  * Copyright (C) 2020       Lenin Rivas         	<lenin@leninrivas.com>
+ * Copyright (C) 2026       Lionel Vessiller        <lvessiller@open-dsi.fr>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -2394,8 +2395,7 @@ class Expedition extends CommonObject
 
 		$this->db->begin();
 
-		$oldbilled = $this->billed;
-
+		// The billed flag is kept: reopening a shipment does not unbill it (like Dolibarr 19+)
 		$sql = 'UPDATE '.MAIN_DB_PREFIX.'expedition SET fk_statut = 1';
 		$sql .= " WHERE rowid = ".((int) $this->id).' AND fk_statut = '.self::STATUS_CLOSED;
 
@@ -2410,7 +2410,6 @@ class Expedition extends CommonObject
 		}
 		if ($resql) {
 			$this->statut = self::STATUS_VALIDATED;
-			$this->billed = 0;
 
 			// If stock increment is done on closing
 			if (!$error && isModEnabled('stock') && !empty($conf->global->STOCK_CALCULATE_ON_SHIPMENT_CLOSE)) {
@@ -2497,7 +2496,6 @@ class Expedition extends CommonObject
 			return 1;
 		} else {
 			$this->statut = self::STATUS_CLOSED;
-			$this->billed = $oldbilled;
 			$this->db->rollback();
 			return -1;
 		}

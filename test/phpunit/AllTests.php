@@ -173,6 +173,9 @@ class AllTests
 		require_once dirname(__FILE__).'/CommandeTest.php';
 		$suite->addTestSuite('CommandeTest');
 
+		require_once dirname(__FILE__).'/ExpeditionTest.php';
+		$suite->addTestSuite('ExpeditionTest');
+
 		require_once dirname(__FILE__).'/CommandeFournisseurTest.php';
 		$suite->addTestSuite('CommandeFournisseurTest');
 
