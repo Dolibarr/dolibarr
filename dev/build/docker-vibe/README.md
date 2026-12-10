@@ -1,5 +1,44 @@
 # How to run an IA Agent into a container.
 
+## Windows users
+
+Use `vibes.ps1`, the Windows equivalent of `vibes.sh`. Otherwise skip this section.
+
+1. Install **Docker Desktop** (Linux containers) from https://www.docker.com/products/docker-desktop/ if not already installed. The script starts it when it is not running.
+2. From PowerShell, at the root of your project:
+````
+powershell -ExecutionPolicy Bypass -File dev\build\docker-vibe\vibes.ps1
+````
+
+The first launch builds the image and takes some time. The configuration of Vibe (including the `.env` file with
+your API keys, see below) is kept into `%USERPROFILE%\.vibe-docker`, mounted as `~/.vibe` into the container.
+
+The options `--no-yolo`, `--no-exit`, `--no-cache`, `--clean-images` and `--help` are available. The rest of this
+file describes `vibes.sh`.
+
+Differences with Linux:
+- To reach a service of Windows (MySQL or Apache of WAMP) from the container, use the host `host.docker.internal`
+  instead of `localhost`. The service must accept this connection (MySQL user rights, Apache access rules, firewall).
+- `gh` is optional: when it is installed and logged in on Windows, its token is passed to the container.
+- The documents produced by the agent are into `%USERPROFILE%\agents_documents`.
+- If the container stops with `Failed to block the outbound SMTP ports`, you can set `$env:DOCKER_ALLOW_SMTP=1`
+  before the launch. Emails can then really be sent from the container (by default, the block is there precisely to
+  prevent the agent from sending real emails from inside the container).
+- When running from a module repository, set `$env:DOLIBARR_SOURCES_DIR` to the full path of the Dolibarr core
+  sources if they are not named `dolibarr_dev` or `dolibarr` next to the current directory (see above).
+
+### Create an alias for the launch command
+
+Add a function to your PowerShell profile (`$PROFILE`; the file is created if it does not exist, edit it with `notepad $PROFILE`):
+````
+function vibes { & '.\dev\build\docker-vibe\vibes.ps1' @args }
+````
+Once saved into `$PROFILE`, the function persists across restarts: it is loaded automatically by every new PowerShell
+session. It is lost only if it was typed directly into a console instead of being saved into the profile file.
+Open a new PowerShell window: running `vibes` from the root of the project now launches `vibes.ps1`, with the
+arguments passed through (`vibes --no-yolo`, `vibes --no-cache`, ...), the same way the alias
+`alias vibes='dev/build/docker-vibe/vibes.sh'` works on Linux (see above).
+
 ## Prepare AI api key
 With the payment mode of Mistral, the credential is stored into the OS system and not into the .vibe/.env directory so is not available into another docker container.
 So you must first get it from your OS system keystore with:
@@ -31,6 +70,11 @@ gh auth login -h github.com -p https -w
 gh auth status
 ````
 
+When vibes.sh is launched by another unix user than the one logged in to gh (root for example,
+which has no gh token), add `--unix-user <unix_user>` to share the gh token of this user instead.
+By default, when vibes.sh is launched by root and root has no gh token, the token of the user who
+ran sudo (SUDO_USER) is used.
+
 ## Run vibe into a container
 ````
 alias vibes='dev/build/docker-vibe/vibes.sh'
@@ -40,6 +84,24 @@ dev/build/docker-vibe/vibes.sh
 
 
 This script will build the docker image, and then run it with the current directory mounted into the container and launch vibe.
+
+### Running from a module repository (not the Dolibarr core)
+
+When the current directory is not the Dolibarr core sources (the first line of its `README.md` file is not
+`# DOLIBARR ERP & CRM`), the Dolibarr core sources are also mounted into the container, at the same path as on
+the host, so they are available for development and tests. By default, `vibes.sh` looks for a sibling
+directory named `dolibarr_dev` or `dolibarr` (in this order of preference) next to the current directory.
+
+If your Dolibarr core sources are not named `dolibarr_dev` or `dolibarr`, or are not next to the current
+directory, set `DOLIBARR_SOURCES_DIR` to their full path instead:
+````
+DOLIBARR_SOURCES_DIR=/path/to/your/dolibarr/sources vibes.sh
+````
+On Windows (PowerShell), with `vibes.ps1`:
+````
+$env:DOLIBARR_SOURCES_DIR = 'C:\wamp64\www\erp\develop'
+dev\build\docker-vibe\vibes.ps1
+````
 
 Vibe is launched with the option `--yolo` by default. If you want to run vibe without this option, you can run
 ````
@@ -156,20 +218,22 @@ Known limits (this is a protection against accidental emails, not a security san
 - Only the sendmail path is intercepted into the image itself. The Dolibarr send modes "SMTP socket" and "SwiftMailer" (see `htdocs/core/class/smtps.class.php`) use the network: they are closed by the block of the outbound SMTP ports of the VM, installed at each container start (see next section).
 - The emails sent through HTTP APIs (SendGrid, Mailjet, ...) on the port 443 are not concerned: they are indistinguishable from any other HTTPS call.
 
-### Block the outbound SMTP ports of the VM
+### Block the outbound SMTP ports of the container
 
-The containers are run with `--network=host`, so their network connections are the ones of the machine that runs them: the image can not block them itself, it must be done at the level of the machine (the VM) with iptables. The script `smtpblock.sh` does it. It is installed into the image (`/usr/local/bin/smtpblock.sh`) and called by `docker-entrypoint.sh` at the start of each container, so the protection is always active and nothing has to be remembered:
+The containers are run with `--network=host` (and `--cgroupns=host`), so their network connections are the ones of the machine that runs them: the image can not block them itself, it must be done at the level of the machine with iptables. The script `smtpblock.sh` does it. It is installed into the image (`/usr/local/bin/smtpblock.sh`) and called by `docker-entrypoint.sh` at the start of each container, so the protection is always active and nothing has to be remembered:
 
 ````
-sudo dev/build/docker-vibe/smtpblock.sh            Install the block (also done automatically at each container start)
-sudo dev/build/docker-vibe/smtpblock.sh --status   Show the state
-sudo dev/build/docker-vibe/smtpblock.sh --remove   Remove the block
+sudo dev/build/docker-vibe/smtpblock.sh                        Install the block (also done automatically at each container start)
+sudo dev/build/docker-vibe/smtpblock.sh --status               Show the state
+sudo dev/build/docker-vibe/smtpblock.sh --remove               Remove the block
 ````
 
-The script rejects the connections to the ports 25, 465 and 587 for the whole VM (IPv4 and IPv6), inserted at the top of the OUTPUT chain so they take precedence over any existing ACCEPT rule. The connections fail immediately (REJECT) instead of hanging.
+The script rejects the connections to the ports 25, 465 and 587 (IPv4 and IPv6), inserted at the top of the OUTPUT chain so they take precedence over any existing ACCEPT rule. The connections fail immediately (REJECT) instead of hanging.
+
+On a machine with the unified cgroup v2 hierarchy (the default on the current distributions, Ubuntu 21.10+), the block installed at the container start is **scoped to the only container** (`--cgroup`, with the cgroup path seen from the host thanks to `--cgroupns=host`): the other processes of the machine can still connect to these ports. Without the unified hierarchy (cgroup v1 on the VM), the block used at the start is the one of the whole machine, and the same is then true when the script is run by hand without `--cgroup`.
 
 Requirements and notes:
 - The container must be run with the capability `--cap-add=NET_ADMIN` (done by `vibes.sh`), otherwise the block can not be installed and the container refuses to start. To start a container that is allowed to send emails (for example to test the SMTP features of Dolibarr), run it with `DOCKER_ALLOW_SMTP=1 vibes` (the variable is passed to the container by `vibes.sh`).
-- The block stays on the VM when the container stops (it is reinstalled at the next start anyway). Use `--remove` to remove it.
-- The rules are not persistent: they are lost at the next reboot of the VM (and reinstalled at the next container start). To have them permanent, save them with `iptables-persistent` (`sudo apt-get install iptables-persistent` then `sudo netfilter-persistent save`).
-- The block applies to all the processes of the VM, not only to the containers: an MTA running on the VM can no longer deliver its queue either, and the local submission to a MTA of the VM through the port 25 is also blocked (this is one of the paths to close).
+- The container must be run with `--cgroupns=host` (done by `vibes.sh`) so the scoped block can identify its cgroup, otherwise it refuses to start (there is no safe way to scope the block when the cgroup of the container is not seen from inside as the kernel sees it).
+- The rules are not persistent: they are lost at the next reboot of the VM (and the scoped one reinstalled at the next container start). A scoped rule left behind by a stopped container does not match anything anymore (its cgroup no longer exists), it can be cleaned with `--remove`. To have a block of the whole machine permanent, save it with `iptables-persistent` (`sudo apt-get install iptables-persistent` then `sudo netfilter-persistent save`).
+- On cgroup v1, the block applies to all the processes of the machine, not only to the containers (this is one of the paths to close).

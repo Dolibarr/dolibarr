@@ -25,6 +25,7 @@ use Luracast\Restler\RestException;
 require_once DOL_DOCUMENT_ROOT . '/fourn/class/fournisseur.facture.class.php';
 require_once DOL_DOCUMENT_ROOT . '/fourn/class/paiementfourn.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
+require_once DOL_DOCUMENT_ROOT . '/societe/class/societe.class.php';
 
 /**
  * API class for supplier invoices
@@ -66,7 +67,7 @@ class SupplierInvoices extends DolibarrApi
 	 *
 	 * @since	5.0.0	Initial implementation
 	 *
-	 * @param	int		$id				ID of supplier invoice
+	 * @param	int		$id				ID of supplier invoice (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @throws 	RestException 403
@@ -78,12 +79,16 @@ class SupplierInvoices extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('fournisseur', $id, 'facture_fourn', 'facture')) {
+		if (!DolibarrApi::_checkAccessToResource('fournisseur', $id, 'facture_fourn', 'facture') && $id > 0) {
 			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
 		}
 
-		$result = $this->invoice->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->invoice->initAsSpecimen();
+		} else {
+			$result = $this->invoice->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'Supplier invoice not found');
 		}
 
@@ -102,6 +107,7 @@ class SupplierInvoices extends DolibarrApi
 	 * @since	5.0.0	Initial implementation
 	 * @since	19.0.0	Added properties parameter
 	 * @since	21.0.0	Added pagination_data parameter
+	 * @since	25.0.0	Parameter count
 	 *
 	 * @param string	$sortfield		  Sort field
 	 * @param string	$sortorder		  Sort order
@@ -112,13 +118,14 @@ class SupplierInvoices extends DolibarrApi
 	 * @param string    $sqlfilters       Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.datec:<:'20160101')"
 	 * @param string    $properties		  Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool      $pagination_data  If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
+	 * @param int		$count			Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return array                      Array of invoice objects
-	 * @phan-return FactureFournisseur[]|array{data:FactureFournisseur[],pagination:array{total:int,page:int,page_count:int,limit:int}}
-	 * @phpstan-return FactureFournisseur[]|array{data:FactureFournisseur[],pagination:array{total:int,page:int,page_count:int,limit:int}}
+	 * @phan-return FactureFournisseur[]|array{data:FactureFournisseur[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
+	 * @phpstan-return FactureFournisseur[]|array{data:FactureFournisseur[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
 	 *
 	 * @throws RestException
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $thirdparty_ids = '', $status = '', $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $thirdparty_ids = '', $status = '', $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		if (!DolibarrApiAccess::$user->hasRight("fournisseur", "facture", "lire")) {
 			throw new RestException(403);
@@ -129,9 +136,11 @@ class SupplierInvoices extends DolibarrApi
 		// case of external user, $thirdparty_ids param is ignored and replaced by user's socid
 		$socids = DolibarrApiAccess::$user->socid ?: $thirdparty_ids;
 
-		// If the internal user must only see his customers, force searching by him
+		// If the internal user must only see his customers, force searching by him.
+		// The filter also applies when the caller provides thirdparty_ids, so the requested
+		// thirdparties are intersected with the customers of the sale representative.
 		$search_sale = 0;
-		if (!DolibarrApiAccess::$user->hasRight("societe", "client", "voir")) {
+		if (!DolibarrApiAccess::$user->socid && !DolibarrApiAccess::$user->hasRight("societe", "client", "voir")) {
 			$search_sale = DolibarrApiAccess::$user->id;
 		}
 
@@ -178,6 +187,11 @@ class SupplierInvoices extends DolibarrApi
 
 		//this query will return total supplier invoices with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -241,11 +255,15 @@ class SupplierInvoices extends DolibarrApi
 	 *
 	 * @return int  ID of supplier invoice
 	 *
-	 * @throws RestException 403
+	 * @throws RestException 400	Mandatory field missing, id field given or thirdparty is not a supplier
+	 * @throws RestException 403	Insufficient rights or entity not allowed
+	 * @throws RestException 404	Thirdparty not found or not allowed
 	 * @throws RestException 500	System error
 	 */
 	public function post($request_data = null)
 	{
+		global $conf;
+
 		if (!DolibarrApiAccess::$user->hasRight("fournisseur", "facture", "creer")) {
 			throw new RestException(403, "Insufficiant rights");
 		}
@@ -257,11 +275,27 @@ class SupplierInvoices extends DolibarrApi
 		// Check mandatory fields (not using output, only possible exception is important)
 		$this->_validate($request_data);
 
+		// Check thirdparty validity and access, with the same answer in both cases to not leak its existence
+		$socid = (int) $request_data['socid'];
+		$thirdparty = new Societe($this->db);
+		if ($thirdparty->fetch($socid) < 1 || !DolibarrApi::_checkAccessToResource('societe', $thirdparty->id)) {
+			throw new RestException(404, 'Thirdparty with id='.$socid.' not found or not allowed');
+		}
+		if (empty($thirdparty->fournisseur)) {
+			throw new RestException(400, 'Thirdparty with id='.$socid.' is not a supplier');
+		}
+
 		foreach ($request_data as $field => $value) {
 			if ($field === 'caller') {
 				// Add a mention of caller so on trigger called after action, we can filter to avoid a loop if we try to sync back again with the caller
 				$this->invoice->context['caller'] = sanitizeVal($request_data['caller'], 'aZ09');
 				continue;
+			}
+			if ($field == 'id') {
+				throw new RestException(400, 'Creating with id field is forbidden');
+			}
+			if ($field == 'entity' && ((int) $value) != ((int) $conf->entity)) {
+				throw new RestException(403, 'Creating with entity='.((int) $value).' MUST be the same entity='.((int) $conf->entity).' as your API user/key belongs to');
 			}
 
 			$this->invoice->$field = $this->_checkValForAPI($field, $value, $this->invoice);
@@ -287,6 +321,7 @@ class SupplierInvoices extends DolibarrApi
 	 * @phpstan-param ?array<string,string> $request_data
 	 * @return 	Object|false				Updated object
 	 *
+	 * @throws RestException 400	A protected or locked field was changed
 	 * @throws RestException 403
 	 * @throws RestException 404
 	 */
@@ -312,6 +347,23 @@ class SupplierInvoices extends DolibarrApi
 		// Keep the previous values so triggers on BILL_SUPPLIER_MODIFY can see what changed
 		$this->invoice->oldcopy = dol_clone($this->invoice, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty
 
+		// Fields that are computed, or changed by dedicated routes, with the property of the invoice that holds them.
+		// They can be sent back unchanged (for example from the result of a GET), but not changed.
+		$protectedfields = array(
+			'ref' => 'ref', 'status' => 'status', 'statut' => 'status', 'fk_statut' => 'status', 'paid' => 'paid', 'paye' => 'paid',
+			'total_ht' => 'total_ht', 'total_tva' => 'total_tva', 'total_localtax1' => 'total_localtax1', 'total_localtax2' => 'total_localtax2', 'total_ttc' => 'total_ttc',
+			'multicurrency_total_ht' => 'multicurrency_total_ht', 'multicurrency_total_tva' => 'multicurrency_total_tva', 'multicurrency_total_ttc' => 'multicurrency_total_ttc',
+			'multicurrency_total_localtax1' => 'multicurrency_total_localtax1', 'multicurrency_total_localtax2' => 'multicurrency_total_localtax2',
+		);
+		// Fields that can't be changed once the invoice is validated, as on the supplier invoice card (the date stays editable until the invoice is closed)
+		$fieldslockedifnotdraft = array('socid' => 'socid', 'type' => 'type', 'fk_facture_source' => 'fk_facture_source');
+		if ($this->invoice->status >= FactureFournisseur::STATUS_CLOSED) {
+			$fieldslockedifnotdraft = array_merge($fieldslockedifnotdraft, array('date' => 'date', 'datef' => 'date'));
+		}
+		if ($this->invoice->status != FactureFournisseur::STATUS_DRAFT) {
+			$protectedfields = array_merge($protectedfields, $fieldslockedifnotdraft);
+		}
+
 		foreach ($request_data as $field => $value) {
 			if ($field == 'id') {
 				continue;
@@ -320,6 +372,40 @@ class SupplierInvoices extends DolibarrApi
 				// Add a mention of caller so on trigger called after action, we can filter to avoid a loop if we try to sync back again with the caller
 				$this->invoice->context['caller'] = sanitizeVal($request_data['caller'], 'aZ09');
 				continue;
+			}
+			if ($field == 'lines') {
+				// Lines are not saved by update(), they are changed with the routes of lines
+				continue;
+			}
+			if (array_key_exists($field, $protectedfields)) {
+				$property = $protectedfields[$field];
+				$currentvalue = $this->invoice->$property ?? null;
+				if ($property == 'date') {
+					$newdate = is_numeric($value) ? (int) $value : (int) dol_stringtotime((string) $value);
+					$changed = ($newdate != (int) $currentvalue);
+				} elseif (empty($value) && empty($currentvalue)) {
+					$changed = false;	// For example 0 sent for a property that is null
+				} elseif (is_numeric($value) && is_numeric($currentvalue)) {
+					$changed = ((float) price2num($value, 'MT') != (float) price2num($currentvalue, 'MT'));
+				} else {
+					$changed = ((string) $value !== (string) $currentvalue);
+				}
+				if ($changed) {
+					throw new RestException(400, "Field '".$field."' can't be changed with this method".(array_key_exists($field, $fieldslockedifnotdraft) ? ' once the invoice is validated' : ''));
+				}
+				continue;
+			}
+			if ($field == 'socid' && (int) $value != $this->invoice->socid) {
+				// Check access to the new thirdparty to avoid a cross-customer supplier invoice reassignment
+				$new_socid = (int) $value;
+				$thirdparty = new Societe($this->db);
+				$result = $thirdparty->fetch($new_socid);
+				if ($result < 1) {
+					throw new RestException(404, 'Thirdparty with id='.$new_socid.' not found or not allowed');
+				}
+				if (!DolibarrApi::_checkAccessToResource('societe', $new_socid)) {
+					throw new RestException(403, 'Access to new thirdparty='.$new_socid.' is not allowed for login '.DolibarrApiAccess::$user->login);
+				}
 			}
 			if ($field == 'array_options' && is_array($value)) {
 				foreach ($value as $index => $val) {
@@ -707,13 +793,17 @@ class SupplierInvoices extends DolibarrApi
 	 *
 	 * @url POST {id}/settounpaid
 	 *
-	 * @throws RestException 304
+	 * @throws RestException 304 Invoice is already validated and unpaid
+	 * @throws RestException 400 Invoice is a draft, is replaced or closed as replaced, or its type can't be reopened
 	 * @throws RestException 403
 	 * @throws RestException 404
+	 * @throws RestException 409 A credit (discount) was already created from this credit note or deposit
 	 * @throws RestException 500 System error
 	 */
 	public function settounpaid($id)
 	{
+		require_once DOL_DOCUMENT_ROOT.'/core/class/discount.class.php';
+
 		if (!DolibarrApiAccess::$user->hasRight('fournisseur', 'facture', 'creer')) {
 			throw new RestException(403);
 		}
@@ -725,6 +815,30 @@ class SupplierInvoices extends DolibarrApi
 
 		if (!DolibarrApi::_checkAccessToResource('fournisseur', $this->invoice->id, 'facture_fourn', 'facture')) {
 			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
+		}
+
+		// Same conditions as the button "Reopen" of the supplier invoice card
+		if ($this->invoice->status == FactureFournisseur::STATUS_VALIDATED) {
+			throw new RestException(304, 'Supplier invoice is already validated and unpaid');
+		}
+		if ($this->invoice->status != FactureFournisseur::STATUS_CLOSED && $this->invoice->status != FactureFournisseur::STATUS_ABANDONED) {
+			throw new RestException(400, 'Supplier invoice must be paid or abandoned to be reopened');
+		}
+		$idreplacinginvoice = $this->invoice->getIdReplacingInvoice();
+		if ($idreplacinginvoice < 0) {
+			throw new RestException(500, 'Error: ' . $this->db->lasterror());
+		}
+		if ($this->invoice->close_code == 'replaced' || $idreplacinginvoice > 0) {
+			throw new RestException(400, 'Supplier invoice is replaced by another invoice and cannot be reopened');
+		}
+		if ($this->invoice->type == FactureFournisseur::TYPE_CREDIT_NOTE || $this->invoice->type == FactureFournisseur::TYPE_DEPOSIT) {
+			$discountcheck = new DiscountAbsolute($this->db);
+			$discountcheck->fetch(0, 0, $this->invoice->id);
+			if (!empty($discountcheck->id)) {
+				throw new RestException(409, 'A credit was already created from this supplier invoice');
+			}
+		} elseif ($this->invoice->type != FactureFournisseur::TYPE_STANDARD && $this->invoice->type != FactureFournisseur::TYPE_REPLACEMENT) {
+			throw new RestException(400, 'Cannot reopen a supplier invoice of this type');
 		}
 
 		$result = $this->invoice->setUnpaid(DolibarrApiAccess::$user);
@@ -1141,30 +1255,35 @@ class SupplierInvoices extends DolibarrApi
 
 		$request_data = (object) $request_data;
 
-		$request_data->description = sanitizeVal($request_data->description, 'restricthtml');
-		$request_data->ref_supplier = sanitizeVal($request_data->ref_supplier);
+		if (isset($request_data->description)) {
+			$request_data->description = sanitizeVal($request_data->description, 'restricthtml');
+		}
+		if (isset($request_data->ref_supplier)) {
+			$request_data->ref_supplier = sanitizeVal($request_data->ref_supplier);
+		}
 
+		// A field absent from the request keeps the value of the line
 		$updateRes = $this->invoice->updateline(
 			$lineid,
-			$request_data->description,
-			$request_data->pu_ht,
-			$request_data->tva_tx,
-			$request_data->localtax1_tx,
-			$request_data->localtax2_tx,
-			$request_data->qty,
-			$request_data->fk_product,
-			$request_data->price_base_type ? $request_data->price_base_type : 'HT',
-			$request_data->info_bits,
-			$request_data->product_type,
-			$request_data->remise_percent,
+			$request_data->description ?? $invoiceline->description,
+			$request_data->pu_ht ?? $invoiceline->subprice,
+			$request_data->tva_tx ?? $invoiceline->tva_tx,
+			$request_data->localtax1_tx ?? $invoiceline->localtax1_tx,
+			$request_data->localtax2_tx ?? $invoiceline->localtax2_tx,
+			$request_data->qty ?? $invoiceline->qty,
+			$request_data->fk_product ?? 0,
+			!empty($request_data->price_base_type) ? $request_data->price_base_type : 'HT',
+			$request_data->info_bits ?? $invoiceline->info_bits,
+			$request_data->product_type ?? $invoiceline->product_type,
+			$request_data->remise_percent ?? $invoiceline->remise_percent,
 			0,
-			$request_data->date_start,
-			$request_data->date_end,
-			$request_data->array_options,
-			$request_data->fk_unit,
-			$request_data->multicurrency_subprice,
-			$request_data->ref_supplier,
-			$request_data->rang
+			$request_data->date_start ?? $this->db->jdate($invoiceline->date_start),
+			$request_data->date_end ?? $this->db->jdate($invoiceline->date_end),
+			$request_data->array_options ?? array(),
+			$request_data->fk_unit ?? $invoiceline->fk_unit,
+			$request_data->multicurrency_subprice ?? 0,
+			$request_data->ref_supplier ?? $invoiceline->ref_supplier,
+			$request_data->rang ?? $invoiceline->rang
 		);
 
 		if ($updateRes > 0) {

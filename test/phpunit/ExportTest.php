@@ -463,7 +463,10 @@ class ExportTest extends CommonClassTest
 		$user = $restricteduser;
 
 		foreach ($datasets as $modulefile => $datasetdef) {
-			list($exportcode, $modulename, $expectedclause, $expectedtable) = $datasetdef;
+			$exportcode = $datasetdef[0];
+			$modulename = $datasetdef[1];
+			$expectedclause = $datasetdef[2];
+			$expectedtable = $datasetdef[3];
 			$expectedclause = str_replace('ID', (string) $restricteduser->id, $expectedclause);
 
 			require_once DOL_DOCUMENT_ROOT.'/core/modules/'.$modulefile.'.class.php';
@@ -493,7 +496,10 @@ class ExportTest extends CommonClassTest
 		$user = $fulluser;
 
 		foreach ($datasets as $modulefile => $datasetdef) {
-			list($exportcode, $modulename, $expectedclause, $expectedtable) = $datasetdef;
+			$exportcode = $datasetdef[0];
+			$modulename = $datasetdef[1];
+			$expectedclause = $datasetdef[2];
+			$expectedtable = $datasetdef[3];
 			$expectedclause = str_replace('ID', (string) $fulluser->id, $expectedclause);
 
 			if (!isModEnabled($modulename) || !isModEnabled('societe')) {
@@ -568,7 +574,7 @@ class ExportTest extends CommonClassTest
 		require_once DOL_DOCUMENT_ROOT.'/core/modules/export/export_csvutf8.modules.php';
 		$objmodel = new ExportCsvUtf8($db);
 
-		$file = tempnam(sys_get_temp_dir(), 'csv');
+		$file = tempnam(self::getTempDir(), 'csv');
 		$this->assertGreaterThanOrEqual(0, $objmodel->open_file($file, $langs));
 
 		$fields = array('s.status as status' => 'Status', 's.name as name' => 'Name');

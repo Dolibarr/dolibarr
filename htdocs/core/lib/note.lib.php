@@ -466,7 +466,7 @@ function noteLoadProjet()
 	$notemorehtmlref = function (Project $object, Form $form, string $action): string {
 		$morehtmlref = '<div class="refidno">';
 		// Title
-		$morehtmlref .= $object->title;
+		$morehtmlref .= '<span class="banner-object-name-alias">'.$object->title.'</span>';
 		// Thirdparty
 		if (!empty($object->thirdparty->id) && $object->thirdparty->id > 0) {
 			$morehtmlref .= '<br>'.$object->thirdparty->getNomUrl(1, 'project');
@@ -2051,7 +2051,7 @@ function noteLoadMailing()
 
 	// Security check
 	$isdraft = (($object->status == $object::STATUS_DRAFT) ? 1 : 0);
-	restrictedArea($user, $object->module, $object->id, $object->table_element, '', '', 'rowid', $isdraft);
+	restrictedArea($user, 'mailing', $object->id, $object->table_element, '', '', 'rowid', $isdraft);
 
 	$notemorehtmlref = function (Mailing $object, Form $form, string $action) use ($user): string {
 		$morehtmlref = '<div class="refidno">';
@@ -2512,8 +2512,11 @@ function noteLoadExpenseReport()
 	}
 	$object->info($object->id);
 
-	// An expense report can be modified only if it is for the user or one of his subordinates, or with the permission to write the expense reports of everybody
-	$permissionnote = $user->hasRight('expensereport', 'creer') && (in_array($object->fk_user_author, $childids) || (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && $user->hasRight('expensereport', 'writeall_advance'))); // Used by the include of actions_setnotes.inc.php
+	// An expense report can be modified only if it is for the user or one of his subordinates, by the user designated to approve it,
+	// or with the permission to write the expense reports of everybody
+	$permissionnote = $user->hasRight('expensereport', 'creer') && (in_array($object->fk_user_author, $childids)
+		|| ($user->hasRight('expensereport', 'approve') && $object->fk_user_validator == $user->id)
+		|| (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && $user->hasRight('expensereport', 'writeall_advance'))); // Used by the include of actions_setnotes.inc.php
 
 	if ($object->id > 0) {
 		// Check current user can read this expense report

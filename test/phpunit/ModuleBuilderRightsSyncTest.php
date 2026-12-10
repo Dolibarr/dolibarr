@@ -54,7 +54,7 @@ class ModuleBuilderRightsSyncTest extends CommonClassTest
 	 */
 	private function makeDescriptorFixture(string $inner): string
 	{
-		$dir = sys_get_temp_dir().'/mbrightssync'.getmypid();
+		$dir = self::getTempDir().'/mbrightssync'.getmypid();
 		if (!is_dir($dir)) {
 			dol_mkdir($dir);
 		}
@@ -102,7 +102,7 @@ class ModuleBuilderRightsSyncTest extends CommonClassTest
 		if (!function_exists('exec')) {
 			$this->markTestSkipped('exec() is disabled, cannot lint the generated block');
 		}
-		$dir = sys_get_temp_dir().'/mbrightssync'.getmypid();
+		$dir = self::getTempDir().'/mbrightssync'.getmypid();
 		if (!is_dir($dir)) {
 			dol_mkdir($dir);
 		}
@@ -143,7 +143,7 @@ class ModuleBuilderRightsSyncTest extends CommonClassTest
 	 */
 	public function testPermissionsBlockRefusesFileWithoutMarkers()
 	{
-		$dir = sys_get_temp_dir().'/mbrightssync'.getmypid();
+		$dir = self::getTempDir().'/mbrightssync'.getmypid();
 		if (!is_dir($dir)) {
 			dol_mkdir($dir);
 		}
@@ -403,7 +403,7 @@ class ModuleBuilderRightsSyncTest extends CommonClassTest
 			"x'; echo 'pwned",
 		);
 
-		$dir = sys_get_temp_dir().'/mbrightssync'.getmypid();
+		$dir = self::getTempDir().'/mbrightssync'.getmypid();
 		if (!is_dir($dir)) {
 			dol_mkdir($dir);
 		}
@@ -595,7 +595,7 @@ class ModuleBuilderRightsSyncTest extends CommonClassTest
 	 */
 	public function testMissingBlockIsReportedWithoutWriting()
 	{
-		$dir = sys_get_temp_dir().'/mbrightssync'.getmypid();
+		$dir = self::getTempDir().'/mbrightssync'.getmypid();
 		if (!is_dir($dir)) {
 			dol_mkdir($dir);
 		}
@@ -707,7 +707,7 @@ class ModuleBuilderRightsSyncTest extends CommonClassTest
 		$this->assertSame(1, substr_count($after, PermissionsBlock::BEGIN_MARKER));
 
 		// A descriptor without the END marker is reported, not looped over
-		$dir = sys_get_temp_dir().'/mbrightssync'.getmypid();
+		$dir = self::getTempDir().'/mbrightssync'.getmypid();
 		if (!is_dir($dir)) {
 			dol_mkdir($dir);
 		}
