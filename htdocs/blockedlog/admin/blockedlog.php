@@ -132,6 +132,38 @@ print "</div>\n";
 
 $versionbadge = '<span class="badge-text badge-secondary">'.getBlockedLogVersionToShow().'</span>';
 
+$migrationOverview = $block_static->getDolcryptMigrationOverview();
+if (!empty($user->entity)) {
+	// Only a superadmin may see the status of other entities
+	$migrationOverview = array_intersect_key($migrationOverview, array(0 => 1, (int) $conf->entity => 1));
+	unset($migrationOverview[0]['fallback_users']);
+}
+print '<h3>'.$langs->trans('BlockedLogEntityStatus').'</h3>';
+print info_admin($langs->trans('BlockedLogEntityStatusInfo'));
+print '<div class="div-table-responsive"><table class="noborder centpercent">';
+print '<tr class="liste_titre"><td>'.$langs->trans('BlockedLogMigrationEntity').'</td><td>'.$langs->trans('BlockedLogMigrationLogRows').'</td><td>'.$langs->trans('BlockedLogMigrationAnomalyCount').'</td><td>'.$langs->trans('BlockedLogMigrationHmac').'</td><td>'.$langs->trans('BlockedLogMigrationMarker').'</td></tr>';
+foreach ($migrationOverview as $entity => $entityStatus) {
+	$entityLabel = ($entity === 0 ? $langs->trans('BlockedLogMigrationEntity0') : $langs->trans('BlockedLogMigrationEntityNumber', (int) $entity));
+	$hmacScope = ($entityStatus['hmac_scope'] === 'global' ? $langs->trans('BlockedLogMigrationGlobalKey') : ($entityStatus['hmac_scope'] === 'fallback' ? $langs->trans('BlockedLogMigrationFallbackKey') : $langs->trans('BlockedLogMigrationEntityKey')));
+	$hmacStatus = $langs->trans('BlockedLogMigrationStatus'.dol_ucfirst($entityStatus['hmac_status']));
+	if ($entityStatus['hmac_scope'] === 'global' && !empty($entityStatus['fallback_users'])) {
+		$hmacScope .= ' ('.$langs->trans('BlockedLogMigrationUsedBy').': '.implode(', ', $entityStatus['fallback_users']).')';
+	}
+	$markerStatus = ((int) $entityStatus['marker_count'] === 0 ? $langs->trans('BlockedLogMigrationNoMarker') : ((int) $entityStatus['marker_unreadable'] > 0 ? $langs->trans('BlockedLogMigrationStatusUnreadable') : $langs->trans('BlockedLogMigrationStatusReadable')));
+	$markerWhere = array();
+	if (!empty($entityStatus['marker_db'])) {
+		$markerWhere[] = $langs->trans('BlockedLogMigrationMarkerDatabase');
+	}
+	if (!empty($entityStatus['marker_file'])) {
+		$markerWhere[] = $langs->trans('BlockedLogMigrationMarkerFile');
+	}
+	if (!empty($markerWhere)) {
+		$markerStatus .= ' ('.implode(' + ', $markerWhere).')';
+	}
+	print '<tr class="oddeven"><td>'.dol_escape_htmltag($entityLabel).'</td><td>'.(int) $entityStatus['log_count'].'</td><td>'.(int) $entityStatus['anomaly_count'].'</td><td>'.dol_escape_htmltag($hmacScope.' — '.$hmacStatus).'</td><td>'.(int) $entityStatus['marker_count'].' — '.dol_escape_htmltag($markerStatus).'</td></tr>';
+}
+print '</table></div>';
+
 
 // Special additional message for FR only
 $infotoshow = '';
