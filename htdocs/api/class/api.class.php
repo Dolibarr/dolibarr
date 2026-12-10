@@ -546,9 +546,9 @@ class DolibarrApi
 			$tablename = $aliasTables[$tablealiastouse];
 			// $tablealiastouse is matched by [a-zA-Z0-9_]+ and must be a key of the in-code $aliasTables allowlist;
 			// $tablename comes exclusively from that in-code map, never from user input.
-			// @phan-suppress-current-line SqlInjection
-			// @phan-suppress-current-line SqlInjection
-			$sql = "SELECT ".$tablealiastouse.".".implode(", ".$tablealiastouse.".", array_unique($columns));
+			$sql = "SELECT ";
+			// @phan-suppress-next-line SqlInjection
+			$sql .= $tablealiastouse.".".implode(", ".$tablealiastouse.".", array_unique($columns));
 			// @phan-suppress-next-line SqlInjection
 			$sql .= " FROM ".$this->db->prefix().$tablename." AS ".$tablealiastouse;
 			$sql .= ' LIMIT 0';
