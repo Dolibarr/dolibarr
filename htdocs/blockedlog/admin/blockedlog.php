@@ -150,6 +150,16 @@ foreach ($migrationOverview as $entity => $entityStatus) {
 		$hmacScope .= ' ('.$langs->trans('BlockedLogMigrationUsedBy').': '.implode(', ', $entityStatus['fallback_users']).')';
 	}
 	$markerStatus = ((int) $entityStatus['marker_count'] === 0 ? $langs->trans('BlockedLogMigrationNoMarker') : ((int) $entityStatus['marker_unreadable'] > 0 ? $langs->trans('BlockedLogMigrationStatusUnreadable') : $langs->trans('BlockedLogMigrationStatusReadable')));
+	$markerWhere = array();
+	if (!empty($entityStatus['marker_db'])) {
+		$markerWhere[] = $langs->trans('BlockedLogMigrationMarkerDatabase');
+	}
+	if (!empty($entityStatus['marker_file'])) {
+		$markerWhere[] = $langs->trans('BlockedLogMigrationMarkerFile');
+	}
+	if (!empty($markerWhere)) {
+		$markerStatus .= ' ('.implode(' + ', $markerWhere).')';
+	}
 	print '<tr class="oddeven"><td>'.dol_escape_htmltag($entityLabel).'</td><td>'.(int) $entityStatus['log_count'].'</td><td>'.(int) $entityStatus['anomaly_count'].'</td><td>'.dol_escape_htmltag($hmacScope.' — '.$hmacStatus).'</td><td>'.(int) $entityStatus['marker_count'].' — '.dol_escape_htmltag($markerStatus).'</td></tr>';
 }
 print '</table></div>';

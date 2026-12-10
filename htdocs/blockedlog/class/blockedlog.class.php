@@ -1965,6 +1965,7 @@ class BlockedLog
 				$overview[$entity] = array('log_count' => 0, 'anomaly_count' => 0, 'marker_count' => 0, 'marker_unreadable' => 0);
 			}
 			$overview[$entity]['marker_count']++;
+			$overview[$entity]['marker_db'] = (int) ($overview[$entity]['marker_db'] ?? 0) + 1;
 			if ($this->getDolcryptMigrationValueStatus($row->value, 'head') === 'unreadable') {
 				$overview[$entity]['marker_unreadable']++;
 			}
@@ -1984,6 +1985,7 @@ class BlockedLog
 					$overview[$entity] = array('log_count' => 0, 'anomaly_count' => 0, 'marker_count' => 0, 'marker_unreadable' => 0);
 				}
 				$overview[$entity]['marker_count']++;
+				$overview[$entity]['marker_file'] = (int) ($overview[$entity]['marker_file'] ?? 0) + 1;
 				if ($this->getDolcryptMigrationValueStatus(trim((string) file_get_contents($markerfile['fullname'])), 'head') === 'unreadable') {
 					$overview[$entity]['marker_unreadable']++;
 				}
