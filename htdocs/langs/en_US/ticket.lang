@@ -209,6 +209,7 @@ TicketMarkedAsClosed=Ticket marked as closed
 TicketDurationAuto=Duration of interventions
 TicketDurationAutoInfos=Duration calculated automatically from related interventions
 TicketTimeSpentNotInIntervention=Time spent not yet in an intervention
+TicketFollowTimeSpent=Follow time spent
 TicketTimeSpentList=Time spent on ticket
 TicketNoTimeSpent=No time recorded on this ticket
 TicketTimeSpentLineNotFound=Time record not found for this ticket

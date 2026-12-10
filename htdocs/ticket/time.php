@@ -116,6 +116,10 @@ restrictedArea($user, 'ticket', $object->id);
 if (!empty($user->socid)) {
 	accessforbidden();
 }
+// Time spent is followed only on tickets where the option is on; recorded time is kept when it is turned off
+if (empty($object->usage_time_spent)) {
+	accessforbidden();
+}
 
 $permissiontoadd = $user->hasRight('ticket', 'write');
 // Same expression as ticket/card.php, not the one of the other tabs of the module (wrong right)

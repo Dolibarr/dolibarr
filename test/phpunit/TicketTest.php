@@ -215,6 +215,39 @@ class TicketTest extends CommonClassTest
 	}
 
 	/**
+	 * Time spent is not followed by default, and the option survives update() and fetch().
+	 *
+	 * @param	Ticket		$localobject		Ticket
+	 * @return	Ticket
+	 *
+	 * @depends	testTicketFetch
+	 */
+	public function testTicketUsageTimeSpent($localobject)
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$this->assertSame(0, (int) $localobject->usage_time_spent);
+
+		$localobject->usage_time_spent = 1;
+		$this->assertGreaterThan(0, $localobject->update($user));
+
+		$reloaded = new Ticket($db);
+		$this->assertGreaterThan(0, $reloaded->fetch($localobject->id));
+		$this->assertSame(1, $reloaded->usage_time_spent);
+
+		$localobject->usage_time_spent = 0;
+		$this->assertGreaterThan(0, $localobject->update($user));
+		$this->assertGreaterThan(0, $reloaded->fetch($localobject->id));
+		$this->assertSame(0, $reloaded->usage_time_spent);
+
+		return $localobject;
+	}
+
+	/**
 	 * testTicketassignUser
 	 *
 	 * @param	Ticket		$localobject		Ticket

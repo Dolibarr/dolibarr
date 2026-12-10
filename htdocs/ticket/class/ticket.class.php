@@ -139,6 +139,11 @@ class Ticket extends CommonObject
 	public $progress;
 
 	/**
+	 * @var int 1 if time spent is followed on this ticket (Time spent tab and time rows of the card)
+	 */
+	public $usage_time_spent = 0;
+
+	/**
 	 * @var string Duration for ticket
 	 */
 	public $timing;
@@ -323,6 +328,7 @@ class Ticket extends CommonObject
 		'email_msgid' => array('type' => 'varchar(255)', 'label' => 'EmailMsgID', 'visible' => -2, 'enabled' => 1, 'position' => 540, 'notnull' => -1, 'help' => 'EmailMsgIDDesc', 'csslist' => 'tdoverflowmax100'),
 		'email_date' => array('type' => 'datetime', 'label' => 'EmailDate', 'visible' => -2, 'enabled' => 1, 'position' => 541),
 		'progress' => array('type' => 'integer', 'label' => 'Progression', 'visible' => -1, 'enabled' => 1, 'position' => 540, 'notnull' => -1, 'css' => 'right', 'help' => "", 'isameasure' => 1, 'csslist' => 'width50'),
+		'usage_time_spent' => array('type' => 'integer', 'label' => 'TicketFollowTimeSpent', 'visible' => -1, 'enabled' => 1, 'position' => 545, 'notnull' => -1),
 		'resolution' => array('type' => 'integer', 'label' => 'Resolution', 'visible' => -1, 'enabled' => 'getDolGlobalString("TICKET_ENABLE_RESOLUTION")', 'position' => 550, 'notnull' => 1),
 		'model_pdf' => array('type' => 'varchar(255)', 'label' => 'PDFTemplate', 'enabled' => 1, 'visible' => 0, 'position' => 560),
 		'extraparams' => array('type' => 'varchar(255)', 'label' => 'Extraparams', 'enabled' => 1, 'visible' => 0, 'position' => 570),
@@ -537,6 +543,7 @@ class Ticket extends CommonObject
 			$sql .= "fk_statut,";
 			$sql .= "resolution,";
 			$sql .= "progress,";
+			$sql .= "usage_time_spent,";
 			$sql .= "timing,";
 			$sql .= "type_code,";
 			$sql .= "category_code,";
@@ -568,6 +575,7 @@ class Ticket extends CommonObject
 			$sql .= " ".(!isset($this->status) ? '0' : ((int) $this->status)).",";
 			$sql .= " ".(!isset($this->resolution) ? 'NULL' : ((int) $this->resolution)).",";
 			$sql .= " ".(!isset($this->progress) ? '0' : ((int) $this->progress)).",";
+			$sql .= " ".(empty($this->usage_time_spent) ? '0' : '1').",";
 			$sql .= " ".(!isset($this->timing) ? 'NULL' : "'".$this->db->escape($this->timing)."'").",";
 			$sql .= " ".(!isset($this->type_code) ? 'NULL' : "'".$this->db->escape($this->type_code)."'").",";
 			$sql .= " ".(empty($this->category_code) || $this->category_code == '-1' ? 'NULL' : "'".$this->db->escape($this->category_code)."'").",";
@@ -696,6 +704,7 @@ class Ticket extends CommonObject
 		$sql .= " t.fk_statut as status,";
 		$sql .= " t.resolution,";
 		$sql .= " t.progress,";
+		$sql .= " t.usage_time_spent,";
 		$sql .= " t.timing,";
 		$sql .= " t.type_code,";
 		$sql .= " t.category_code,";
@@ -761,6 +770,7 @@ class Ticket extends CommonObject
 
 				$this->resolution = $obj->resolution;
 				$this->progress = $obj->progress;
+				$this->usage_time_spent = (int) $obj->usage_time_spent;
 				$this->timing = $obj->timing;
 
 				$this->type_code = $obj->type_code;
@@ -837,6 +847,7 @@ class Ticket extends CommonObject
 		$sql .= " t.fk_statut as status,";
 		$sql .= " t.resolution,";
 		$sql .= " t.progress,";
+		$sql .= " t.usage_time_spent,";
 		$sql .= " t.timing,";
 		$sql .= " t.type_code,";
 		$sql .= " t.category_code,";
@@ -961,6 +972,7 @@ class Ticket extends CommonObject
 					$line->status = $obj->status;
 					$line->resolution = $obj->resolution;
 					$line->progress = $obj->progress;
+					$line->usage_time_spent = (int) $obj->usage_time_spent;
 					$line->timing = $obj->timing;
 
 					$label_type = ($langs->trans("TicketTypeShort".$obj->type_code) != "TicketTypeShort".$obj->type_code ? $langs->trans("TicketTypeShort".$obj->type_code) : ($obj->type_label != '-' ? $obj->type_label : ''));
@@ -1118,6 +1130,7 @@ class Ticket extends CommonObject
 		$sql .= " fk_statut=".(isset($this->status) ? (int) $this->status : "0").",";
 		$sql .= " resolution=".(isset($this->resolution) ? (int) $this->resolution : "null").",";
 		$sql .= " progress=".(isset($this->progress) ? "'".$this->db->escape((string) $this->progress)."'" : "null").",";
+		$sql .= " usage_time_spent=".(empty($this->usage_time_spent) ? '0' : '1').",";
 		$sql .= " timing=".(isset($this->timing) ? "'".$this->db->escape($this->timing)."'" : "null").",";
 		$sql .= " type_code=".(isset($this->type_code) ? "'".$this->db->escape($this->type_code)."'" : "null").",";
 		$sql .= " category_code=".(isset($this->category_code) ? "'".$this->db->escape($this->category_code)."'" : "null").",";

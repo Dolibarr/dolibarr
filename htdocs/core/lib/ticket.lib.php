@@ -122,7 +122,7 @@ function ticket_prepare_head($object)
 	}
 
 	// Time spent. Internal only: element_time carries the cost rate of the contributors.
-	if (empty($user->socid) && $user->hasRight('ticket', 'read')) {
+	if (empty($user->socid) && $user->hasRight('ticket', 'read') && !empty($object->usage_time_spent)) {
 		require_once DOL_DOCUMENT_ROOT.'/core/lib/memory.lib.php';
 		$langs->load('projects');	// TimeSpent
 
