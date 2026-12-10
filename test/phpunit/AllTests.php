@@ -195,6 +195,8 @@ class AllTests
 		$suite->addTestSuite('AiMcpApiBridgeSupplierOrderWorkflowTest');
 		require_once dirname(__FILE__).'/AiMcpApiBridgeSupplierOrderDeleteLineTest.php';
 		$suite->addTestSuite('AiMcpApiBridgeSupplierOrderDeleteLineTest');
+		require_once dirname(__FILE__).'/AiMcpApiBridgeOutstandingTest.php';
+		$suite->addTestSuite('AiMcpApiBridgeOutstandingTest');
 		require_once dirname(__FILE__).'/AiMcpCacheHintsTest.php';
 		$suite->addTestSuite('AiMcpCacheHintsTest');
 		require_once dirname(__FILE__).'/ApiExplorerAccessControlTest.php';
@@ -308,6 +310,9 @@ class AllTests
 		$suite->addTestSuite('CMailFileTest');
 		require_once dirname(__FILE__).'/DolReceiptPrinterTest.php';
 		$suite->addTestSuite('DolReceiptPrinterTest');
+
+		require_once dirname(__FILE__).'/CUnitsTest.php';
+		$suite->addTestSuite('CUnitsTest');
 
 		require_once dirname(__FILE__).'/CommonObjectTest.php';
 		$suite->addTestSuite('CommonObjectTest');
@@ -475,9 +480,13 @@ class AllTests
 		$suite->addTestSuite('AccountancyCategoryTest');
 		require_once dirname(__FILE__).'/AssetModelTest.php';
 		$suite->addTestSuite('AssetModelTest');
+		require_once dirname(__FILE__).'/AssetTest.php';
+		$suite->addTestSuite('AssetTest');
 
-		require_once dirname(__FILE__).'/BlockedLogAndLNETest.php';
-		$suite->addTestSuite('BlockedLogAndLNETest');
+		require_once dirname(__FILE__).'/BlockedLogTest.php';
+		$suite->addTestSuite('BlockedLogTest');
+		require_once dirname(__FILE__).'/BlockedLogCertTest.php';
+		$suite->addTestSuite('BlockedLogCertTest');
 
 		if ($filter !== 'PHPUNIT_DISABLE_API' && !getenv('PHPUNIT_DISABLE_API')) {
 			print "Run test on APIs.\n";
@@ -527,6 +536,8 @@ class AllTests
 			$suite->addTestSuite('RestAPIContractTest');
 			require_once dirname(__FILE__).'/RestAPITicketTest.php';
 			$suite->addTestSuite('RestAPITicketTest');
+			require_once dirname(__FILE__).'/RestAPIWebsiteTest.php';
+			$suite->addTestSuite('RestAPIWebsiteTest');
 
 			// Old WS
 			require_once dirname(__FILE__).'/WebservicesProductsTest.php';
@@ -595,6 +606,8 @@ class AllTests
 			$suite->addTestSuite('CodingSqlTest');
 			require_once dirname(__FILE__).'/CodingPhpTest.php';
 			$suite->addTestSuite('CodingPhpTest');
+			require_once dirname(__FILE__).'/HiddenConfListTest.php';
+			$suite->addTestSuite('HiddenConfListTest');
 		} else {
 			print "Check on source code has been disabled by parameter or env var 'PHPUNIT_DISABLE_SOURCE_SCAN'.\n";
 		}

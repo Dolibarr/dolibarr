@@ -4277,7 +4277,8 @@ if (!function_exists("llxFooter")) {
 						'action' => 'dolibarrping',
 						'datesys' => dol_print_date(dol_now(), 'standard', 'gmt'),
 
-						'country_code' => ($mysoc->country_code ? $mysoc->country_code : 'unknown')
+						'country_code' => ($mysoc->country_code ? $mysoc->country_code : 'unknown'),
+						'company_state' => ($mysoc->state ? $mysoc->state : '')		// Label of the state/department, not its id
 					);
 					printCodeForPing($constanttosavelastko, $constanttosavefirstok, $arrayofmoredata, $forceping);
 				} else {

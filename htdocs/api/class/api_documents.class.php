@@ -139,13 +139,14 @@ class Documents extends DolibarrApi
 		$filename = basename($original_file);
 		$original_file_osencoded = dol_osencode($original_file); // New file name encoded in OS encoding charset
 
-		if (!file_exists($original_file_osencoded)) {
+		// A directory (as returned by GET /documents/directory) is not a file that can be downloaded
+		if (!dol_is_file($original_file)) {
 			dol_syslog("Try to download not found file ".$original_file_osencoded, LOG_WARNING);
 			throw new RestException(404, 'File not found');
 		}
 
 		$file_content = file_get_contents($original_file_osencoded);
-		return array('filename' => $filename, 'content-type' => dol_mimetype($filename), 'filesize' => filesize($original_file), 'content' => base64_encode($file_content), 'encoding' => 'base64');
+		return array('filename' => $filename, 'content-type' => dol_mimetype($filename), 'filesize' => dol_filesize($original_file), 'content' => base64_encode($file_content), 'encoding' => 'base64');
 	}
 
 
@@ -318,12 +319,12 @@ class Documents extends DolibarrApi
 		$filename = basename($original_file);
 		$original_file_osencoded = dol_osencode($original_file); // New file name encoded in OS encoding charset
 
-		if (!file_exists($original_file_osencoded)) {
+		if (!dol_is_file($original_file)) {
 			throw new RestException(404, 'File not found');
 		}
 
 		$file_content = file_get_contents($original_file_osencoded);
-		return array('filename' => $filename, 'content-type' => dol_mimetype($filename), 'filesize' => filesize($original_file), 'content' => base64_encode($file_content), 'langcode' => $outputlangs->defaultlang, 'template' => $templateused, 'encoding' => 'base64');
+		return array('filename' => $filename, 'content-type' => dol_mimetype($filename), 'filesize' => dol_filesize($original_file), 'content' => base64_encode($file_content), 'langcode' => $outputlangs->defaultlang, 'template' => $templateused, 'encoding' => 'base64');
 	}
 
 	/**
@@ -391,7 +392,7 @@ class Documents extends DolibarrApi
 		// Define $object
 		$object = fetchObjectByElement($id, $modulepart, $ref);		// Note that we don't mind id and ref, we want to get a valid instantiated $object but not necessarily initialized
 		if (!is_object($object)) {
-			throw new RestException(404, 'Module for modulepart = '.$modulepart." is not enabled (or not yet supported by API");
+			throw new RestException(404, 'Object not found, or module for modulepart = '.$modulepart.' is not enabled (or not yet supported by API)');
 		}
 
 		// Define $upload_dir to scan
@@ -551,12 +552,24 @@ class Documents extends DolibarrApi
 
 		$filearray = dol_dir_list($upload_dir, $type, $recursive, '', '(\.meta|_preview.*\.png)$', $sortfield, (strtolower($sortorder) == 'desc' ? SORT_DESC : SORT_ASC), 1);
 
-		$countarray = is_array($filearray) ? count($filearray) : 0;
-
 		if (empty($filearray)) {
 			throw new RestException(404, 'Search for modulepart '.$modulepart.' with Id '.$id.(!empty($ref) ? ' or Ref '.$ref : '').' does not return any document.');
 		} else {
-			$filearray = array_slice($filearray, $limit * $page, $limit);
+			// Set the content-type of all files and filter on $content_type before the pagination, so pages and total are right
+			// even if the files are not indexed into the ECM table
+			$arraycontenttype = explode(",", $content_type);
+			foreach ($filearray as $tmpkey => $tmpval) {
+				$filearray[$tmpkey]['content-type'] = dol_mimetype((string) $tmpval['relativename']);
+				if (!empty($content_type) && !in_array(($filearray[$tmpkey]['content-type'] ?: 'UNKNOWN'), $arraycontenttype)) {
+					unset($filearray[$tmpkey]);
+				}
+			}
+			$filearray = array_values($filearray);	// Keep a JSON list and not an object after the unset
+			$countarray = count($filearray);
+
+			if ($limit > 0) {
+				$filearray = array_slice($filearray, $limit * $page, $limit);
+			}
 			if (($object->id) > 0 && !empty($modulepart)) {
 				require_once DOL_DOCUMENT_ROOT.'/ecm/class/ecmfiles.class.php';
 				$ecmfile = new EcmFiles($this->db);
@@ -591,25 +604,8 @@ class Documents extends DolibarrApi
 								$fileitem['note_public'] = $line->note_public;
 							}
 						}
-						if (isset($fileitem['relativename'])) {
-							$fileitem['content-type'] = dol_mimetype((string) $fileitem['relativename']);
-						}
 					}
-
-					// Select only files that match the requested $content_type, if provided
-					$arraycontenttype = explode(",", $content_type);
-					if (!empty($content_type)) {
-						$filearray = array_filter(
-							$filearray,
-							/**
-							 * @param array{name:string,path:string,level1name:string,relativename:string,fullname:string,date:string,size:int,perm:int,type:string,content-type?:string} $fileitem  Item to check for content type (for filtering)
-							 * @return bool True if file matches a content type
-							 */
-							static function ($fileitem) use (&$arraycontenttype) {
-								return in_array(($fileitem['content-type'] ?: 'UNKNOWN'), $arraycontenttype);
-							}
-						);
-					}
+					unset($fileitem);
 				}
 			}
 		}
@@ -695,7 +691,9 @@ class Documents extends DolibarrApi
 		$filearray = dol_dir_list($dir, 'all', $recursive ? 1 : 0, $filter, $excludefilter, $sortfield, (strtolower($sortorder) == 'desc' ? SORT_DESC : SORT_ASC), 1);
 
 		$countarray = count($filearray);
-		$filearray = array_slice($filearray, $limit * $page, $limit);
+		if ($limit > 0) {
+			$filearray = array_slice($filearray, $limit * $page, $limit);
+		}
 
 		// Return paths relative to the root of the area, so they can be used as original_file of /download
 		$result = array();
@@ -796,6 +794,9 @@ class Documents extends DolibarrApi
 		}
 
 		$original_file = dol_sanitizeFileName($filename);
+		if ($original_file === '') {
+			throw new RestException(400, 'Bad value for parameter filename');
+		}
 		$relativefile = 'UNSET';
 
 		// Define $uploadir
@@ -1028,30 +1029,13 @@ class Documents extends DolibarrApi
 		}
 
 		$destfile = $upload_dir.'/'.$original_file;
-		$destfiletmp = DOL_DATA_ROOT.'/admin/temp/'.$original_file;
-		dol_delete_file($destfiletmp);
+		// The temporary file has a unique name, so 2 concurrent uploads of files with the same name can't delete or overwrite the content of each other
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/security2.lib.php';
+		$destfiletmp = DOL_DATA_ROOT.'/admin/temp/apiupload-'.getRandomPassword(true, null, 16).'-'.$original_file;
 		//var_dump($original_file);exit;
 
 		if (!dol_is_dir(dirname($destfile))) {
 			throw new RestException(400, 'Directory does not exists : '.dirname($destfile));
-		}
-
-		if (!$overwriteifexists && dol_is_file($destfile)) {
-			throw new RestException(400, "File with name '".$original_file."' already exists.");
-		}
-
-		// in case temporary directory admin/temp doesn't exist
-		if (!dol_is_dir(dirname($destfiletmp))) {
-			dol_mkdir(dirname($destfiletmp));
-		}
-
-		$fhandle = @fopen($destfiletmp, 'w');
-		if ($fhandle) {
-			$nbofbyteswrote = fwrite($fhandle, $newfilecontent);
-			fclose($fhandle);
-			dolChmod($destfiletmp);
-		} else {
-			throw new RestException(500, "Failed to open file '".$destfiletmp."' for write");
 		}
 
 		$disablevirusscan = 0;
@@ -1059,34 +1043,16 @@ class Documents extends DolibarrApi
 		$dest_file = $destfile;
 
 		// Security:
-		// If we need to make a virus scan
-		if (empty($disablevirusscan) && file_exists($src_file)) {
-			$checkvirusarray = dolCheckVirus($src_file, $dest_file);
-			if (count($checkvirusarray)) {
-				dol_syslog('Files.lib::dol_move_uploaded_file File "'.$src_file.'" (target name "'.$dest_file.'") KO with antivirus: errors='.implode(',', $checkvirusarray), LOG_WARNING);
-				// Differentiate based on the error key in the array
-				$errorkey = array_keys($checkvirusarray)[0];
-				$langs->load('errors');
-				if (in_array($errorkey, array('ErrorFileIsInfectedKnownVirus', 'ErrorAntivirusNotAvailable', 'ErrorFileIsInfectedWithAVirus'))) {
-					$restmsg = $langs->trans($errorkey);
-				} else {
-					$restmsg = $langs->trans('ErrorFileIsInfectedWithAVirus'); // fallback
-				}
-				throw new RestException(500, $restmsg . ': ' . implode(',', $checkvirusarray));
-			}
-		}
-
-		// Security:
 		// Disallow file with some extensions. We rename them.
 		// Because if we put the documents directory into a directory inside web root (very bad), this allows to execute on demand arbitrary code.
 		if (isAFileWithExecutableContent($dest_file) && !getDolGlobalString('MAIN_DOCUMENT_IS_OUTSIDE_WEBROOT_SO_NOEXE_NOT_REQUIRED')) {
-			// $upload_dir ends with a slash, so be must be sure the medias dir to compare to ends with slash too.
+			// $upload_dir does not end with a slash, so we add one to compare it to the medias dir that must end with a slash too.
 			$publicmediasdirwithslash = $conf->medias->multidir_output[$conf->entity];
 			if (!preg_match('/\/$/', $publicmediasdirwithslash)) {
 				$publicmediasdirwithslash .= '/';
 			}
 
-			if (strpos($upload_dir, $publicmediasdirwithslash) !== 0 || !getDolGlobalInt("MAIN_DOCUMENT_DISABLE_NOEXE_IN_MEDIAS_DIR")) {	// We never add .noexe on files into media directory
+			if (strpos($upload_dir.'/', $publicmediasdirwithslash) !== 0 || !getDolGlobalInt("MAIN_DOCUMENT_DISABLE_NOEXE_IN_MEDIAS_DIR")) {	// We never add .noexe on files into media directory
 				$dest_file .= '.noexe';
 			}
 		}
@@ -1103,6 +1069,45 @@ class Documents extends DolibarrApi
 		if (preg_match('/^\./', basename($dest_file)) || preg_match('/\.\./', $dest_file) || preg_match('/[<>|]/', $dest_file)) {
 			dol_syslog("Refused to deliver file ".$dest_file, LOG_WARNING);
 			throw new RestException(500, "Refused to deliver file ".$dest_file);
+		}
+
+		// Test the name of the file really stored, that may have been renamed with .noexe
+		if (!$overwriteifexists && dol_is_file($dest_file)) {
+			throw new RestException(400, "File with name '".dol_basename($dest_file)."' already exists.");
+		}
+
+		// in case temporary directory admin/temp doesn't exist
+		if (!dol_is_dir(dirname($destfiletmp))) {
+			dol_mkdir(dirname($destfiletmp));
+		}
+
+		$fhandle = @fopen($destfiletmp, 'w');
+		if ($fhandle) {
+			$nbofbyteswrote = fwrite($fhandle, $newfilecontent);
+			fclose($fhandle);
+			dolChmod($destfiletmp);
+		} else {
+			throw new RestException(500, "Failed to open file '".$destfiletmp."' for write");
+		}
+
+		// Security:
+		// If we need to make a virus scan
+		if (empty($disablevirusscan) && file_exists($src_file)) {
+			$checkvirusarray = dolCheckVirus($src_file, $destfile);
+			if (count($checkvirusarray)) {
+				dol_syslog('Files.lib::dol_move_uploaded_file File "'.$src_file.'" (target name "'.$dest_file.'") KO with antivirus: errors='.implode(',', $checkvirusarray), LOG_WARNING);
+				// Never keep a refused file into the temporary directory
+				dol_delete_file($destfiletmp, 1, 1);
+				// Differentiate based on the error key in the array
+				$errorkey = array_keys($checkvirusarray)[0];
+				$langs->load('errors');
+				if (in_array($errorkey, array('ErrorFileIsInfectedKnownVirus', 'ErrorAntivirusNotAvailable', 'ErrorFileIsInfectedWithAVirus'))) {
+					$restmsg = $langs->trans($errorkey);
+				} else {
+					$restmsg = $langs->trans('ErrorFileIsInfectedWithAVirus'); // fallback
+				}
+				throw new RestException(500, $restmsg . ': ' . implode(',', $checkvirusarray));
+			}
 		}
 
 		$moreinfo = array('note_private' => 'File uploaded using API /documents from IP '.getUserRemoteIP());
@@ -1129,6 +1134,7 @@ class Documents extends DolibarrApi
 		// Move the temporary file at its final emplacement
 		$result = dol_move($destfiletmp, $dest_file, '0', $overwriteifexists, 1, 1, $moreinfo);
 		if (!$result) {
+			dol_delete_file($destfiletmp, 1, 1);
 			throw new RestException(500, "Failed to move file into '".$dest_file."'");
 		}
 
@@ -1233,12 +1239,20 @@ class Documents extends DolibarrApi
 		$filename = basename($original_file);
 		$original_file_osencoded = dol_osencode($original_file); // New file name encoded in OS encoding charset
 
-		if (!file_exists($original_file_osencoded)) {
-			dol_syslog("Try to download not found file ".$original_file_osencoded, LOG_WARNING);
+		if (!dol_is_file($original_file)) {
+			dol_syslog("Try to delete not found file ".$original_file_osencoded, LOG_WARNING);
 			throw new RestException(404, 'File not found');
 		}
 
-		if (@unlink($original_file_osencoded)) {
+		// Use dol_delete_file() with glob disabled, so the entry into the ECM index and the old versions of the file are also removed
+		if (dol_delete_file($original_file, 1, 1)) {
+			// Remove the thumbs of an image, like when a file is deleted from the tab Documents of an object
+			foreach (array('_small', '_mini') as $thumbsize) {
+				$thumbfile = getImageFileNameForSize($original_file, $thumbsize);
+				if ($thumbfile != $original_file && dol_is_file($thumbfile)) {
+					dol_delete_file($thumbfile, 1, 1);
+				}
+			}
 			return array(
 				'success' => array(
 					'code' => 200,
@@ -1247,6 +1261,6 @@ class Documents extends DolibarrApi
 			);
 		}
 
-		throw new RestException(403);
+		throw new RestException(500, 'Error when deleting the file');
 	}
 }
