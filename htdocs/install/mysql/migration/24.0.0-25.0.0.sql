@@ -803,3 +803,19 @@ UPDATE llx_const SET name = __ENCRYPT('WORKFLOW_SUPPLIER_INVOICE_CLASSIFY_BILLED
 
 -- Index on the date of the stock movements: lists and widgets of latest movements are sorted on it
 ALTER TABLE llx_stock_mouvement ADD INDEX idx_stock_mouvement_datem (datem);
+
+-- Fix sign of multicurrency amounts of supplier invoice lines. Updating a line of a supplier credit note stored the multicurrency amounts
+-- without the sign forced on the other amounts, so the multicurrency totals of the invoice were wrong.
+-- Same rule as the fix of lines in repair.sql: the multicurrency amount of a line must have the same sign as the same amount in main currency.
+-- Totals of invoices having at least one inconsistent line are recalculated first, like update_price() does (lines with product_type 9
+-- excluded), using the fixed sign of lines: inverting the sign of the total like in repair.sql is not enough when only some lines were wrong.
+-- Can be replayed: once lines are consistent, no line nor invoice matches anymore.
+UPDATE llx_facture_fourn SET
+  multicurrency_total_ht = (SELECT SUM(CASE WHEN d.total_ht * d.multicurrency_total_ht < 0 THEN -d.multicurrency_total_ht ELSE d.multicurrency_total_ht END) FROM llx_facture_fourn_det AS d WHERE d.fk_facture_fourn = llx_facture_fourn.rowid AND d.product_type <> 9),
+  multicurrency_total_tva = (SELECT SUM(CASE WHEN d.tva * d.multicurrency_total_tva < 0 THEN -d.multicurrency_total_tva ELSE d.multicurrency_total_tva END) FROM llx_facture_fourn_det AS d WHERE d.fk_facture_fourn = llx_facture_fourn.rowid AND d.product_type <> 9),
+  multicurrency_total_ttc = (SELECT SUM(CASE WHEN d.total_ttc * d.multicurrency_total_ttc < 0 THEN -d.multicurrency_total_ttc ELSE d.multicurrency_total_ttc END) FROM llx_facture_fourn_det AS d WHERE d.fk_facture_fourn = llx_facture_fourn.rowid AND d.product_type <> 9)
+  WHERE rowid IN (SELECT d.fk_facture_fourn FROM llx_facture_fourn_det AS d WHERE d.product_type <> 9 AND (d.total_ht * d.multicurrency_total_ht < 0 OR d.tva * d.multicurrency_total_tva < 0 OR d.total_ttc * d.multicurrency_total_ttc < 0));
+UPDATE llx_facture_fourn_det SET multicurrency_subprice = -multicurrency_subprice WHERE pu_ht * multicurrency_subprice < 0;
+UPDATE llx_facture_fourn_det SET multicurrency_total_ht = -multicurrency_total_ht WHERE total_ht * multicurrency_total_ht < 0;
+UPDATE llx_facture_fourn_det SET multicurrency_total_tva = -multicurrency_total_tva WHERE tva * multicurrency_total_tva < 0;
+UPDATE llx_facture_fourn_det SET multicurrency_total_ttc = -multicurrency_total_ttc WHERE total_ttc * multicurrency_total_ttc < 0;
