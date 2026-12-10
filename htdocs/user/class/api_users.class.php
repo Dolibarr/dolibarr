@@ -189,8 +189,11 @@ class Users extends DolibarrApi
 			while ($i < $min) {
 				$obj = $this->db->fetch_object($result);
 				$user_static = new User($this->db);
-				if ($user_static->fetch($obj->rowid)) {
+				$resultfetch = $user_static->fetch($obj->rowid);
+				if ($resultfetch > 0) {
 					$obj_ret[] = $this->_filterObjectProperties($this->_cleanObjectDatas($user_static), $properties);
+				} elseif ($resultfetch < 0) {
+					throw new RestException(500, 'Error when fetching user id '.((int) $obj->rowid).': '.$user_static->errorsToString());
 				}
 				$i++;
 			}
