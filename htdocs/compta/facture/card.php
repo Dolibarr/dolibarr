@@ -1693,6 +1693,10 @@ if (empty($reshook)) {
 					if ($element == 'shipping') {
 						$element = $subelement = 'expedition';
 					}
+					if ($element == 'facture') {
+						$element = 'compta/facture';
+						$subelement = 'facture';
+					}
 
 					$object->origin = $origin;		// deprecated
 					$object->origin_type = $origin;
@@ -3736,6 +3740,10 @@ if ($action == 'create') {
 			}
 			if ($element == 'shipping') {
 				$element = $subelement = 'expedition';
+			}
+			if ($element == 'facture') {
+				$element = 'compta/facture';
+				$subelement = 'facture';
 			}
 
 			dol_include_once('/'.$element.'/class/'.$subelement.'.class.php');
