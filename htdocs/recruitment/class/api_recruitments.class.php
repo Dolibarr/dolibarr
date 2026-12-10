@@ -295,7 +295,7 @@ class Recruitments extends DolibarrApi
 		$sql = "SELECT t.rowid";
 		$sql .= " FROM ".MAIN_DB_PREFIX.$tmpobject->table_element." AS t";
 		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX.$tmpobject->table_element."_extrafields AS ef ON (ef.fk_object = t.rowid)"; // Modification VMR Global Solutions to include extrafields as search parameters in the API GET call, so we will be able to filter on extrafields
-		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."recruitment_jobposition AS t2 ON (t2.rowid = t.fk_recruitmentjobposition)"; // The customer of a candidature is the one of its parent jobposition
+		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX.$this->jobposition->table_element." AS t2 ON (t2.rowid = t.fk_recruitmentjobposition)"; // The customer of a candidature is the one of its parent jobposition
 		$sql .= " WHERE 1 = 1";
 		if ($tmpobject->ismultientitymanaged) {
 			$sql .= ' AND t.entity IN ('.getEntity($tmpobject->element).')';
