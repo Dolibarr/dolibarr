@@ -1970,6 +1970,26 @@ class BlockedLog
 			}
 		}
 
+		// The chain-end marker can also be stored in a file (one file per entity)
+		if (defined('BLOCKEDLOG_END_FLAG_IN_A_FILE')) {
+			include_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+			$markerfiles = dol_dir_list(DOL_DATA_ROOT.'/blockedlog', 'files', 0, '^blockedlog-[0-9]+\.end$');
+			foreach ($markerfiles as $markerfile) {
+				$reg = array();
+				if (!preg_match('/^blockedlog-(\d+)\.end$/', $markerfile['name'], $reg)) {
+					continue;
+				}
+				$entity = (int) $reg[1];
+				if (!isset($overview[$entity])) {
+					$overview[$entity] = array('log_count' => 0, 'anomaly_count' => 0, 'marker_count' => 0, 'marker_unreadable' => 0);
+				}
+				$overview[$entity]['marker_count']++;
+				if ($this->getDolcryptMigrationValueStatus(trim((string) file_get_contents($markerfile['fullname'])), 'head') === 'unreadable') {
+					$overview[$entity]['marker_unreadable']++;
+				}
+			}
+		}
+
 		ksort($overview);
 		$fallbackusers = array();
 		foreach ($overview as $entity => &$status) {
