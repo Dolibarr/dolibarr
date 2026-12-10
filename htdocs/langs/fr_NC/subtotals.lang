@@ -1,0 +1,4 @@
+# Dolibarr language file - Source file is en_US - subtotals
+ShowTotalExludingVATOnPDF=Afficher le total hors TGC sur le PDF
+SelectVATRate=Sélectionnez le taux de TGC
+ApplyVATForBlock=Appliquer la TGC pour ce bloc

@@ -68,6 +68,7 @@ class Users extends DolibarrApi
 	 * Get a list of Users
 	 *
 	 * @since	5.0.0	Initial implementation
+	 * @since	25.0.0	Parameter count
 	 *
 	 * @param string	$sortfield	Sort field
 	 * @param string	$sortorder	Sort order
@@ -77,13 +78,14 @@ class Users extends DolibarrApi
 	 * @param int       $category   Use this param to filter list by category
 	 * @param string    $sqlfilters Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
 	 * @param string    $properties	Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
+	 * @param int		$count		Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array               Array of User objects
-	 * @phan-return Object[]
-	 * @phpstan-return Object[]
+	 * @phan-return Object[]|array{count:int}
+	 * @phpstan-return Object[]|array{count:int}
 	 *
 	 * @throws RestException
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $user_ids = '0', $category = 0, $sqlfilters = '', $properties = '')
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $user_ids = '0', $category = 0, $sqlfilters = '', $properties = '', $count = 0)
 	{
 		if (!DolibarrApiAccess::$user->hasRight('user', 'user', 'lire') && empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(403, "You are not allowed to read list of users");
@@ -140,11 +142,32 @@ class Users extends DolibarrApi
 
 		// Add sql filters
 		if ($sqlfilters) {
+			// List of properties we can't filter on, whatever are permissions (to avoid guess by search binary attack)
+			$forbiddenfilterfields = array(
+				'pass',
+				'pass_crypted',
+				'pass_temp',
+				'api_key',
+				'openid'
+			);
+			$canreadsalary = ((isModEnabled('salaries') && DolibarrApiAccess::$user->hasRight('salaries', 'read')) || !isModEnabled('salaries'));
+			if (!$canreadsalary) {
+				$forbiddenfilterfields[] = 'salary';
+				$forbiddenfilterfields[] = 'salaryextra';
+				$forbiddenfilterfields[] = 'thm';
+				$forbiddenfilterfields[] = 'tjm';
+			}
+
 			$errormessage = '';
 			$sql .= forgeSQLFromUniversalSearchCriteria($sqlfilters, $errormessage, 0, 0, 0, $forbiddenfilterfields);
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+		}
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
 		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
@@ -183,23 +206,18 @@ class Users extends DolibarrApi
 	 *
 	 * @since	5.0.0	Initial implementation
 	 *
-	 * @param	int		$id						ID of user
+	 * @param	int		$id						ID of user (use 0 to get a specimen record)
 	 * @param	int		$includepermissions		Set this to 1 to have the array of permissions loaded (not done by default for performance purpose)
 	 * @param	int		$includegroups			Set this to 1 to have the list of groups of the user loaded into user_group_list (not done by default)
 	 * @return	array|mixed						data without useless information
 	 * @phan-return Object
 	 * @phpstan-return Object
 	 *
-	 * @throws RestException 400 Bad request
 	 * @throws RestException 401 Insufficient rights
 	 * @throws RestException 404 User or group not found
 	 */
 	public function get($id, $includepermissions = 0, $includegroups = 0)
 	{
-		if ($id == 0) {
-			throw new RestException(400, 'No user with id=0 can exist');
-		}
-
 		if (!DolibarrApiAccess::$user->hasRight('user', 'user', 'lire') && empty(DolibarrApiAccess::$user->admin) && DolibarrApiAccess::$user->id != $id) {
 			throw new RestException(403, 'Not allowed');
 		}
@@ -382,14 +400,21 @@ class Users extends DolibarrApi
 	 */
 	public function post($request_data = null)
 	{
+		global $conf;
+
 		// Check user authorization
 		if (!DolibarrApiAccess::$user->hasRight('user', 'user', 'creer') && empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(403, "User creation not allowed for login ".DolibarrApiAccess::$user->login);
 		}
 
+		$cansetentity = (!empty(DolibarrApiAccess::$user->admin) && empty(DolibarrApiAccess::$user->entity));
+
+		if (!is_array($request_data)) {
+			throw new RestException(400, "Request body is empty or invalid");
+		}
+
 		// check mandatory fields
-		if (!isset($request_data["login"]))
-			throw new RestException(500, "login field missing");
+		$this->_validate($request_data);
 		/*if (!isset($request_data["password"]))
 			throw new RestException(400, "password field missing");
 		if (!isset($request_data["lastname"]))
@@ -429,6 +454,22 @@ class Users extends DolibarrApi
 				continue;
 			}
 
+			// Same rule as the web form (user/card.php): only a superadmin (admin with no entity) can choose the entity.
+			// Others can only send the entity the user would get by default (the current one).
+			if ($field == 'entity') {
+				if (!$cansetentity && (!is_numeric($value) || (int) $value != (int) $conf->entity)) {
+					throw new RestException(403, 'Only a superadmin user can set the entity of a new user');
+				}
+				$this->useraccount->entity = (int) $value;
+				continue;
+			}
+			if ($field == 'array_options' && is_array($value)) {
+				foreach ($value as $index => $val) {
+					$this->useraccount->array_options[$index] = $this->_checkValExtrafieldsForAPI($index, $val, $this->useraccount);
+				}
+				continue;
+			}
+
 			if (DolibarrApiAccess::$user->admin) {	// If user for API is admin
 				if ($field == 'admin' && $value != $this->useraccount->admin && empty($value)) {
 					throw new RestException(403, 'Reseting the admin status of a user is not possible using the API');
@@ -440,6 +481,11 @@ class Users extends DolibarrApi
 			}
 
 			$this->useraccount->$field = $this->_checkValForAPI($field, $value, $this->useraccount);
+		}
+
+		// Creating a superadmin (admin with entity 0) is reserved to a superadmin
+		if (isset($this->useraccount->entity) && empty($this->useraccount->entity) && !empty($this->useraccount->admin) && !$cansetentity) {
+			throw new RestException(403, 'Only a superadmin user can create a superadmin user');
 		}
 
 		if ($this->useraccount->create(DolibarrApiAccess::$user) < 0) {
@@ -877,6 +923,7 @@ class Users extends DolibarrApi
 	 * Return an array with a list of Groups
 	 *
 	 * @since	11.0.0	Initial implementation
+	 * @since	25.0.0	Parameter count
 	 *
 	 * @url	GET /groups
 	 *
@@ -887,15 +934,16 @@ class Users extends DolibarrApi
 	 * @param string	$group_ids   Groups ids filter field. Example: '1' or '1,2,3'          {@pattern /^[0-9,]*$/i}
 	 * @param string    $sqlfilters Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
 	 * @param string    $properties	Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
+	 * @param int		$count		Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array               Array of User objects
-	 * @phan-return Object[]
-	 * @phpstan-return Object[]
+	 * @phan-return Object[]|array{count:int}
+	 * @phpstan-return Object[]|array{count:int}
 	 *
 	 * @throws RestException 403 Not allowed
 	 * @throws RestException 404 User not found
 	 * @throws RestException 503 Error
 	 */
-	public function listGroups($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $group_ids = '0', $sqlfilters = '', $properties = '')
+	public function listGroups($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $group_ids = '0', $sqlfilters = '', $properties = '', $count = 0)
 	{
 		$obj_ret = array();
 
@@ -920,6 +968,11 @@ class Users extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+		}
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
 		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
@@ -1018,6 +1071,7 @@ class Users extends DolibarrApi
 	 *
 	 * @throws RestException 403 Not allowed
 	 * @throws RestException 404 User not found
+	 * @throws RestException 500 Error when fetching or deleting the user
 	 */
 	public function delete($id)
 	{
@@ -1025,7 +1079,10 @@ class Users extends DolibarrApi
 			throw new RestException(403, 'Not allowed');
 		}
 		$result = $this->useraccount->fetch($id);
-		if (!$result) {
+		if ($result < 0) {
+			throw new RestException(500, 'Error when fetching user: '.$this->useraccount->errorsToString());
+		}
+		if ($result == 0) {
 			throw new RestException(404, 'User not found');
 		}
 
@@ -1042,8 +1099,9 @@ class Users extends DolibarrApi
 
 		$this->useraccount->oldcopy = clone $this->useraccount; // @phan-suppress-current-line PhanTypeMismatchProperty
 
-		if (!$this->useraccount->delete(DolibarrApiAccess::$user)) {
-			throw new RestException(500);
+		// User::delete() returns -1 on error, which is truthy, so test the sign
+		if ($this->useraccount->delete(DolibarrApiAccess::$user) <= 0) {
+			throw new RestException(500, 'Error when deleting user: '.$this->useraccount->errorsToString());
 		}
 
 		return array(
@@ -1420,6 +1478,7 @@ class Users extends DolibarrApi
 		unset($object->search_sid);
 		unset($object->ldap_sid);
 		unset($object->clicktodial_loaded);
+		unset($object->flagdelsessionsbefore);	// Technical date used to invalidate the sessions of the user
 
 		unset($object->lines);
 		unset($object->model_pdf);

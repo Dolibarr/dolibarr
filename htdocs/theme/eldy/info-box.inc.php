@@ -400,6 +400,7 @@ if (GETPOSTISSET('THEME_SATURATE_RATIO')) {
 
 .spannature {
 	line-height: 30px;
+	white-space: nowrap;
 /*
 	padding-top: 6px !important;
 	padding-bottom: 6px !important;
@@ -447,6 +448,22 @@ if (GETPOSTISSET('THEME_SATURATE_RATIO')) {
 	padding: 2px;
 	margin: 2px;
 	border-radius: 5px;
+}
+/* Badge around a phone number, border and text have same color than the phone picto (.fa-phone) */
+.phone-border {
+	border: 1px solid var(--colorphone);
+	color: var(--colorphone);
+	padding: 1px 4px 1px 3px;
+	margin: 2px;
+	border-radius: 5px;
+	white-space: nowrap;
+}
+.phone-border a:link, .phone-border a:visited, .phone-border a:hover, .phone-border a:active {
+	color: var(--colorphone);
+}
+.phone-border .fa-phone, .phone-border .fa-mobile-alt, .phone-border .fa-fax {
+	color: var(--colorphone);
+	opacity: 1;
 }
 
 .bg-infobox-project{

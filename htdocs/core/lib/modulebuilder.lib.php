@@ -1296,7 +1296,7 @@ function createNewDictionnary($modulename, $file, $namedic, $dictionnaires = nul
 			break;
 		}
 		if (!array_key_exists('rowid', $columns)) {
-			$primaryKey = array_key_first($columns);
+			$primaryKey = (string) (array_keys($columns)[0] ?? 'rowid');	// array_key_first() needs PHP 7.3
 			break;
 		}
 	}

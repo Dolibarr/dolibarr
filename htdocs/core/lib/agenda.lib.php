@@ -669,7 +669,7 @@ function show_day_events($db, $day, $month, $year, $monthshown, $style, &$eventa
 	// Line with td contains all div of each events
 	if ($hourlybuckets === null) {
 		print '<div class="tagtr">';
-		print '<div class="tagtd centpercent agendacell sortable">';
+		print '<div class="tagtd centpercent agendacell sortable nopaddingtopimp">';
 	}
 
 	//$curtime = dol_mktime (0, 0, 0, $month, $day, $year);
@@ -709,7 +709,7 @@ function show_day_events($db, $day, $month, $year, $monthshown, $style, &$eventa
 					if (in_array($user->id, $keysofuserassigned)) {
 						$cssclass = 'family_mytasks';
 
-						if (empty($cacheusers[$event->userownerid])) {
+						if ($event->userownerid > 0 && empty($cacheusers[$event->userownerid])) {
 							$newuser = new User($db);
 							$newuser->fetch($event->userownerid);
 							$cacheusers[$event->userownerid] = $newuser;
@@ -750,7 +750,7 @@ function show_day_events($db, $day, $month, $year, $monthshown, $style, &$eventa
 						$color = ($event->icalcolor ? $event->icalcolor : -1);
 						$cssclass = (!empty($event->icalname) ? 'family_ext'.md5($event->icalname) : 'family_other');
 
-						if (empty($cacheusers[$event->userownerid])) {
+						if ($event->userownerid > 0 && empty($cacheusers[$event->userownerid])) {
 							$newuser = new User($db);
 							$newuser->fetch($event->userownerid);
 							$cacheusers[$event->userownerid] = $newuser;

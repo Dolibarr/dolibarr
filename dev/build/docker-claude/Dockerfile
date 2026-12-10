@@ -4,6 +4,7 @@ FROM ubuntu:26.04
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
+		ansible \
 		bash \
 		bash-completion \
 		ca-certificates \
@@ -45,6 +46,7 @@ RUN apt-get update \
 		postgresql-client \
 		python3 \
 		python3-pip \
+		rsync \
 		shellcheck \
 		sox \
 		sshpass \

@@ -207,7 +207,8 @@ class CommandeTest extends CommonClassTest
 		$langs = $this->savlangs;
 		$db = $this->savdb;
 
-		list($localobject, $lineid) = $params;
+		$localobject = $params[0];
+		$lineid = $params[1];
 		$beforelinecount = count($localobject->lines);
 		$beforetotalht = (float) $localobject->total_ht;
 
@@ -241,7 +242,8 @@ class CommandeTest extends CommonClassTest
 		$langs = $this->savlangs;
 		$db = $this->savdb;
 
-		list($localobject, $lineid) = $params;
+		$localobject = $params[0];
+		$lineid = $params[1];
 		$beforelinecount = count($localobject->lines);
 		$beforetotalht = (float) $localobject->total_ht;
 
@@ -428,7 +430,7 @@ class CommandeTest extends CommonClassTest
 		$conf->global->PRODUCT_USE_CUSTOMER_PACKAGING = 1;
 
 		$product = new Product($db);
-		$product->ref = 'PHPUNIT-PACKAGING-'.dol_print_date(dol_now(), 'dayhourlog').'-'.mt_rand(100, 999);
+		$product->ref = 'PHPUNIT-PACKAGING-'.dol_print_date(dol_now(), 'dayhourlog').'-'.uniqid();
 		$product->label = 'Product sold by packaging of 6';
 		$product->type = Product::TYPE_PRODUCT;
 		$product->price = 10;
@@ -472,7 +474,7 @@ class CommandeTest extends CommonClassTest
 		$conf->global->PRODUCT_USE_CUSTOMER_PACKAGING = 1;
 
 		$product = new Product($db);
-		$product->ref = 'PHPUNIT-PACKAGING-'.dol_print_date(dol_now(), 'dayhourlog').'-'.mt_rand(100, 999);
+		$product->ref = 'PHPUNIT-PACKAGING-'.dol_print_date(dol_now(), 'dayhourlog').'-'.uniqid();
 		$product->label = 'Product sold by packaging of '.$packaging;
 		$product->type = Product::TYPE_PRODUCT;
 		$product->price = 10;
@@ -505,7 +507,10 @@ class CommandeTest extends CommonClassTest
 		$langs = $this->savlangs;
 		$db = $this->savdb;
 
-		list($localobject, $productid, $savconst) = $this->initPackagingOrder(6);
+		$tmparray = $this->initPackagingOrder(6);
+		$localobject = $tmparray[0];
+		$productid = $tmparray[1];
+		$savconst = $tmparray[2];
 
 		$result = array();
 		foreach (array(-4, -7, -12) as $qty) {
@@ -541,7 +546,10 @@ class CommandeTest extends CommonClassTest
 		$langs = $this->savlangs;
 		$db = $this->savdb;
 
-		list($localobject, $productid, $savconst) = $this->initPackagingOrder(0.1);
+		$tmparray = $this->initPackagingOrder(0.1);
+		$localobject = $tmparray[0];
+		$productid = $tmparray[1];
+		$savconst = $tmparray[2];
 
 		$lineid = $localobject->addline('Line', 10, 0.1, 20, 0, 0, $productid);
 		$this->assertGreaterThan(0, $lineid, (string) $localobject->error);
@@ -653,5 +661,25 @@ class CommandeTest extends CommonClassTest
 			$supplier->delete($supplier->id, $user);
 		}
 		$customer->delete($customer->id, $user);
+	}
+
+	/**
+	 * testCommandeFetchNotFoundDoesNotLeakSql
+	 *
+	 * The error of a failed fetch can be shown to anonymous users (public payment page), so it must not contain the SQL.
+	 *
+	 * @return void
+	 */
+	public function testCommandeFetchNotFoundDoesNotLeakSql()
+	{
+		global $db;
+		$db = $this->savdb;
+
+		$localobject = new Commande($db);
+		$result = $localobject->fetch(0, 'NOEXISTE');
+
+		$this->assertEquals(0, $result);
+		$this->assertStringNotContainsString('sql=', $localobject->error);
+		$this->assertStringNotContainsString('SELECT', $localobject->error);
 	}
 }

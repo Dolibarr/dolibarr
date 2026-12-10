@@ -566,7 +566,13 @@ class AccountancyExport
 				// file contents will be created in the hooked function via print and name will be returned.
 				$reshook = $hookmanager->executeHooks('export', $parameters, $TData);
 				if ($reshook != 1) {
+					// No module handled this format: remove the empty export file created above and report failure
 					$this->errors[] = $langs->trans('accountancy_error_modelnotfound');
+					if ($exportFile) {
+						fclose($exportFile);
+						dol_delete_file($exportFilePath, 1, 0, 1, null, false, 0);
+					}
+					return -1;
 				} elseif (!empty($hookmanager->resArray['downloadFileFullName']) && !empty($hookmanager->resArray['downloadFilePath'])) {
 					$exportFileFullName = $hookmanager->resArray['downloadFileFullName'];
 					$exportFilePath = $hookmanager->resArray['downloadFilePath'];
@@ -936,6 +942,15 @@ class AccountancyExport
 			$line->subledger_label = str_replace(array("- ", "…", "..."), "", $line->subledger_label);
 			$line->subledger_label = dol_string_unaccent($line->subledger_label);
 
+			// Quadratus is a fixed-width format: keep only printable ASCII so multibyte chars do not shift the next fields
+			$line->doc_ref = dol_string_nounprintableascii($line->doc_ref, 1, 1);
+			$line->label_operation = dol_string_nounprintableascii($line->label_operation, 1, 1);
+			$line->numero_compte = dol_string_nounprintableascii($line->numero_compte, 1, 1);
+			$line->label_compte = dol_string_nounprintableascii($line->label_compte, 1, 1);
+			$line->subledger_account = dol_string_nounprintableascii($line->subledger_account, 1, 1);
+			$line->subledger_label = dol_string_nounprintableascii($line->subledger_label, 1, 1);
+			$line->code_journal = dol_string_nounprintableascii($line->code_journal, 1, 1);
+
 			$code_compta = $line->numero_compte;
 			if (!empty($line->subledger_account)) {
 				$code_compta = $line->subledger_account;
@@ -948,12 +963,19 @@ class AccountancyExport
 				$tab['num_compte'] = str_pad(self::trunc($line->subledger_account, 8), 8);
 				$tab['lib_compte'] = str_pad(self::trunc($line->subledger_label, 30), 30);
 
+				// Field "Cle alpha" (7 chars). Old behaviour (before v23) prefixed it with 'C' (customer) or 'F' (supplier)
+				// followed by the 6 first chars of the thirdparty name. Set ACCOUNTING_EXPORT_QUADRATUS_LIBALPHA_PREFIX to keep it.
+				$libalpha_prefix = '';
+				if (getDolGlobalString('ACCOUNTING_EXPORT_QUADRATUS_LIBALPHA_PREFIX')) {
+					$libalpha_prefix = ($line->doc_type == 'supplier_invoice' ? 'F' : 'C');
+				}
+
 				if ($line->doc_type == 'customer_invoice') {
-					$tab['lib_alpha'] = strtoupper(self::trunc(dol_string_unaccent($line->subledger_label), 7));
+					$tab['lib_alpha'] = str_pad(strtoupper($libalpha_prefix.self::trunc(dol_string_unaccent($line->subledger_label), 7 - strlen($libalpha_prefix))), 7);
 					$tab['filler'] = str_repeat(' ', 52);
 					$tab['coll_compte'] = str_pad(self::trunc(getDolGlobalString('ACCOUNTING_ACCOUNT_CUSTOMER'), 8), 8);
 				} elseif ($line->doc_type == 'supplier_invoice') {
-					$tab['lib_alpha'] = strtoupper(self::trunc(dol_string_unaccent($line->subledger_label), 7));
+					$tab['lib_alpha'] = str_pad(strtoupper($libalpha_prefix.self::trunc(dol_string_unaccent($line->subledger_label), 7 - strlen($libalpha_prefix))), 7);
 					$tab['filler'] = str_repeat(' ', 52);
 					$tab['coll_compte'] = str_pad(self::trunc(getDolGlobalString('ACCOUNTING_ACCOUNT_SUPPLIER'), 8), 8);
 				} else {
