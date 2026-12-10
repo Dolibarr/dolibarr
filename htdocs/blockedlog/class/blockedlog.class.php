@@ -1622,6 +1622,16 @@ class BlockedLog
 					return -3;
 				}
 				*/
+
+				// Trigger BLOCKEDLOG_CREATE. It is called after the commit, so the record and the chain are final and a trigger can't cancel them.
+				// $this has the id, date_creation, date_object, action, element, ref_object, signature, fk_user and entity of the new record.
+				include_once DOL_DOCUMENT_ROOT.'/core/class/interfaces.class.php';
+				$interface = new Interfaces($this->db);
+				$resulttrigger = $interface->run_triggers('BLOCKEDLOG_CREATE', $this, $user, $langs, $conf);
+				if ($resulttrigger < 0) {
+					dol_syslog(get_class($this).'::create trigger BLOCKEDLOG_CREATE failed for record '.$this->id.': '.implode(', ', $interface->errors), LOG_WARNING);
+				}
+
 				return $this->id;
 			} else {
 				$this->db->rollback();
