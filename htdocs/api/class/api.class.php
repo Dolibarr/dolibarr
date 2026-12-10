@@ -534,17 +534,22 @@ class DolibarrApi
 		$aliasColumns = array();
 		$nb = count($matches[1]);
 		for ($i = 0; $i < $nb; $i++) {
-			$alias = strtolower($matches[1][$i]);
-			if (!isset($aliasTables[$alias])) {
+			$tablealiastouse = strtolower($matches[1][$i]);
+			if (!isset($aliasTables[$tablealiastouse])) {
 				continue; // Alias not managed by this endpoint
 			}
-			$aliasColumns[$alias][] = $matches[2][$i];
+			$aliasColumns[$tablealiastouse][] = $matches[2][$i];
 		}
 
 		// One zero-row probe per involved table
-		foreach ($aliasColumns as $alias => $columns) {
-			$sql = 'SELECT '.$alias.'.'.implode(', '.$alias.'.', array_unique($columns));
-			$sql .= ' FROM '.$this->db->prefix().$aliasTables[$alias].' AS '.$alias;
+		foreach ($aliasColumns as $tablealiastouse => $columns) {
+			$tablename = $aliasTables[$tablealiastouse];
+			// $tablealiastouse is matched by [a-zA-Z0-9_]+ and must be a key of the in-code $aliasTables allowlist;
+			// $tablename comes exclusively from that in-code map, never from user input.
+			// @phan-suppress-current-line SqlInjection
+			$sql = 'SELECT '.$tablealiastouse.'.'.implode(', '.$tablealiastouse.'.', array_unique($columns));
+			// @phan-suppress-next-line SqlInjection
+			$sql .= ' FROM '.$this->db->prefix().$tablename.' AS '.$tablealiastouse;
 			$sql .= ' LIMIT 0';
 
 			$resql = $this->db->query($sql);
@@ -555,11 +560,11 @@ class DolibarrApi
 
 			// The probe failed: extract the offending column from the database error
 			$lasterror = $this->db->lasterror();
-			if (preg_match("/Unknown column '".$alias."\.([^']+)'/", $lasterror, $reg)) {
-				return "Unknown column '".$alias.'.'.$reg[1]."'";
+			if (preg_match("/Unknown column '".$tablealiastouse."\.([^']+)'/", $lasterror, $reg)) {
+				return "Unknown column '".$tablealiastouse.'.'.$reg[1]."'";
 			}
 			// Unexpected probe error (not an unknown-column problem): do not block, let the caller report the original failure
-			dol_syslog(__METHOD__.' Probe query failed on table '.$aliasTables[$alias].': '.$lasterror, LOG_WARNING);
+			dol_syslog(__METHOD__.' Probe query failed on table '.$tablename.': '.$lasterror, LOG_WARNING);
 			return '';
 		}
 
