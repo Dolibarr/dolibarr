@@ -6045,14 +6045,13 @@ class Product extends CommonObject
 			return self::$variantRoleCache[$this->id];
 		}
 
-		$entity = getEntity('product');
 		$sql = "SELECT (SELECT COUNT(pac.rowid) FROM ".$this->db->prefix()."product_attribute_combination as pac";
-		$sql .= " WHERE pac.fk_product_parent = ".((int) $this->id)." AND pac.entity IN (".$entity.")) as nb,";
+		$sql .= " WHERE pac.fk_product_parent = ".((int) $this->id)." AND pac.entity IN (".getEntity('product').")) as nb,";
 		$sql .= " (SELECT pac2.fk_product_parent FROM ".$this->db->prefix()."product_attribute_combination as pac2";
-		$sql .= " WHERE pac2.fk_product_child = ".((int) $this->id)." AND pac2.entity IN (".$entity.") LIMIT 1) as fk_parent,";
+		$sql .= " WHERE pac2.fk_product_child = ".((int) $this->id)." AND pac2.entity IN (".getEntity('product').") LIMIT 1) as fk_parent,";
 		$sql .= " (SELECT p.ref FROM ".$this->db->prefix()."product_attribute_combination as pac3";
 		$sql .= " INNER JOIN ".$this->db->prefix()."product as p ON p.rowid = pac3.fk_product_parent";
-		$sql .= " WHERE pac3.fk_product_child = ".((int) $this->id)." AND pac3.entity IN (".$entity.") LIMIT 1) as parentref";
+		$sql .= " WHERE pac3.fk_product_child = ".((int) $this->id)." AND pac3.entity IN (".getEntity('product').") LIMIT 1) as parentref";
 
 		$resql = $this->db->query($sql);
 		if ($resql) {
