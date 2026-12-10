@@ -460,6 +460,8 @@ class AllTests
 
 		require_once dirname(__FILE__).'/ProjectTest.php';
 		$suite->addTestSuite('ProjectTest');
+		require_once dirname(__FILE__).'/ProjectLeadNumberingTest.php';
+		$suite->addTestSuite('ProjectLeadNumberingTest');
 		require_once dirname(__FILE__).'/CommentTest.php';
 		$suite->addTestSuite('CommentTest');
 

@@ -231,8 +231,8 @@ if ($action == 'updateMaskTask') {
 
 	dolibarr_set_const($db, "PROJECT_ADDON", $value, 'chaine', 0, '', $conf->entity);
 } elseif ($action == 'setleadmod') {
-	// TODO Verifier si module numerotation choisi peut etre active
-	// par appel methode canBeActivated
+	// TODO Check that the chosen numbering module can be activated
+	// by calling the method canBeActivated
 
 	dolibarr_set_const($db, "PROJECT_LEAD_ADDON", $value, 'chaine', 0, '', $conf->entity);
 } elseif ($action == 'setmodtask') {
