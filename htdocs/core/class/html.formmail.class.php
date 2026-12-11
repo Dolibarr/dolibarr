@@ -1084,22 +1084,25 @@ class FormMail extends Form
 
 				// Generate the string with the template for lines repeated and filled for each line
 				$renderedlines = array();
-				$isSupplierOrder = ($this->param['models'] === 'order_supplier_send');
-				$defaultlines = $arraydefaultmessage->content_lines ?? null;
-				if (isset($defaultlines) && (!$isSupplierOrder || $defaultlines !== '')) {
+				$defaultlines = $arraydefaultmessage->content_lines ?? '';
+				if ($defaultlines !== '') {
 					foreach ($this->substit_lines as $substit_line) {
 						$renderedlines[] = make_substitutions($defaultlines, $substit_line, $outputlangs);
 					}
 				}
 				$lines = implode("\n", $renderedlines);
-				$linesAreHtml = dol_textishtml($lines);
-				if ($isSupplierOrder && $renderedlines) {
-					if (preg_match('/^\s*<(?:tr|td|th|thead|tbody|tfoot|li|dt|dd)\b/i', $lines)) {
-						// Table rows and list items must remain adjacent in their parent element.
-						$linesAreHtml = true;
-					} else {
-						$lines = implode($linesAreHtml ? "<br><br>\n" : "\n\n", $renderedlines);
+				$blockTags = 'address|blockquote|br|caption|dd|div|dl|dt|h[1-6]|hr|li|ol|p|pre|section|table|tbody|td|tfoot|th|thead|tr|ul';
+				$startsBlock = '/^\s*<(?:'.$blockTags.')\b/i';
+				$endsBlock = '/(?:<\/(?:'.$blockTags.')>|<(?:br|hr)\b[^>]*>)\s*$/i';
+				$linesAreHtml = dol_textishtml($lines) || preg_match('/<(?:'.$blockTags.')\b/i', $lines);
+				if ($linesAreHtml) {
+					// HTML collapses source newlines between inline items. Blocks and explicit breaks provide their own separation.
+					foreach ($renderedlines as $i => $line) {
+						if ($i > 0 && !preg_match($endsBlock, $renderedlines[$i - 1]) && !preg_match($startsBlock, $line)) {
+							$renderedlines[$i - 1] .= '<br>';
+						}
 					}
+					$lines = implode("\n", $renderedlines);
 				}
 				$this->substit['__LINES__'] = $renderedlines ? $lines."\n" : '';
 
@@ -1108,10 +1111,10 @@ class FormMail extends Form
 				// Deal with format differences between message and some substitution variables (text / HTML)
 				$atleastonecomponentishtml = 0;
 				$messageIsHtml = dol_textishtml($defaultmessage);
-				if ($isSupplierOrder && $linesAreHtml && strpos($defaultmessage, '__LINES__') !== false) {
+				if ($linesAreHtml && strpos($defaultmessage, '__LINES__') !== false) {
 					$atleastonecomponentishtml++;
-					// A list whose items come from __LINES__ can contain only the list container at this point.
-					$messageIsHtml = $messageIsHtml || preg_match('/<(?:ul|ol)\b/i', $defaultmessage);
+					// A body containing only a list around __LINES__ is already HTML.
+					$messageIsHtml = $messageIsHtml || preg_match('/<(?:'.$blockTags.')\b/i', $defaultmessage);
 				}
 				if (strpos($defaultmessage, '__USER_SIGNATURE__') !== false && dol_textishtml($this->substit['__USER_SIGNATURE__'])) {
 					$atleastonecomponentishtml++;

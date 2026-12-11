@@ -185,7 +185,7 @@ class FormMailTest extends CommonClassTest
 	 *
 	 * @return void
 	 */
-	public function testGetFormRendersSupplierOrderLines()
+	public function testGetFormRendersTemplateLines()
 	{
 		$db = $this->savdb;
 		$template = new CEmailTemplate($db);
@@ -196,36 +196,37 @@ class FormMailTest extends CommonClassTest
 		$fm->withtocc = 0;
 		$fm->withtopic = 0;
 		$fm->withfckeditor = 0;
-		$fm->param = array('models' => 'order_supplier_send', 'returnurl' => '');
+		$fm->param = array('returnurl' => '');
 		$fm->substit = array('__USER_SIGNATURE__' => '', '__SENDEREMAIL_SIGNATURE__' => '');
 
 		$lineTag = '__DESCRIPTION__';
 		$twoLines = array('A', 'B');
 		$cases = array(
-			'plain text' => array('__LINES__', $lineTag, $twoLines, "A\n\nB\n"),
-			'plain lines in HTML' => array('<p>Order</p>__LINES__', $lineTag, $twoLines, "<p>Order</p>A<br>\n<br>\nB<br>\n"),
-			'inline HTML in a plain body' => array("Order\n__LINES__", '<b>'.$lineTag.'</b>', $twoLines, "Order<br>\n<b>A</b><br><br>\n<b>B</b>\n"),
-			'HTML from a line value' => array('__LINES__', $lineTag, array('A', '<b>B</b>'), "A<br><br>\n<b>B</b>\n"),
+			'plain text' => array('__LINES__', $lineTag, $twoLines, "A\nB\n"),
+			'plain lines in HTML' => array('<p>Order</p>__LINES__', $lineTag, $twoLines, "<p>Order</p>A<br>\nB<br>\n"),
+			'inline HTML in a plain body' => array("Order\n__LINES__", '<b>'.$lineTag.'</b>', $twoLines, "Order<br>\n<b>A</b><br>\n<b>B</b>\n"),
+			'HTML from a line value' => array('__LINES__', $lineTag, array('A', '<b>B</b>'), "A<br>\n<b>B</b>\n"),
 			'table rows' => array('<table>__LINES__</table>', '<tr><td>'.$lineTag.'</td></tr>', $twoLines, "<table><tr><td>A</td></tr>\n<tr><td>B</td></tr>\n</table>"),
 			'list items' => array("<ul>\n__LINES__</ul>", '<li>'.$lineTag.'</li>', $twoLines, "<ul>\n<li>A</li>\n<li>B</li>\n</ul>"),
+			'paragraphs' => array('__LINES__', '<p>'.$lineTag.'</p>', $twoLines, "<p>A</p>\n<p>B</p>\n"),
+			'explicit break' => array('__LINES__', '<b>'.$lineTag.'</b><br />', $twoLines, "<b>A</b><br />\n<b>B</b><br />\n"),
+			'mixed layouts from values' => array('__LINES__', $lineTag, array('<b>A</b>', '<p>B</p>', '<b>C</b>', '<b>D</b>'), "<b>A</b>\n<p>B</p>\n<b>C</b><br>\n<b>D</b>\n"),
+			'untouched body' => array("Order\nFooter", '<b>'.$lineTag.'</b>', $twoLines, "Order\nFooter"),
 			'one line' => array('__LINES__', $lineTag, array('A'), "A\n"),
 			'no lines' => array('Order: __LINES__', $lineTag, array(), 'Order: '),
 			'empty line template' => array('Order: __LINES__', '', $twoLines, 'Order: '),
 		);
-		foreach ($cases as $name => $case) {
-			list($template->content, $template->content_lines, $values, $expected) = $case;
-			$fm->substit_lines = array();
-			foreach ($values as $value) {
-				$fm->substit_lines[] = array($lineTag => $value);
+		foreach (array('order_supplier_send', 'order_send', 'facture_send') as $model) {
+			$fm->param['models'] = $model;
+			foreach ($cases as $name => $case) {
+				list($template->content, $template->content_lines, $values, $expected) = $case;
+				$fm->substit_lines = array();
+				foreach ($values as $value) {
+					$fm->substit_lines[] = array($lineTag => $value);
+				}
+				$this->assertStringContainsString('>'.htmlspecialchars($expected).'</textarea>', $fm->get_form(), $model.' '.$name);
 			}
-			$this->assertStringContainsString('>'.htmlspecialchars($expected).'</textarea>', $fm->get_form(), $name);
 		}
-
-		$fm->param['models'] = 'order_send';
-		$template->content = '__LINES__';
-		$template->content_lines = $lineTag;
-		$fm->substit_lines = array(array($lineTag => 'A'), array($lineTag => 'B'));
-		$this->assertStringContainsString(">A\nB\n</textarea>", $fm->get_form(), 'customer order');
 	}
 
 	/**
