@@ -347,6 +347,10 @@ class Invoices extends DolibarrApi
 				$i++;
 			}
 		} else {
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('t' => 'facture', 's' => 'societe', 'ef' => 'facture_extrafields'));
+			if ($errorcol !== '') {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
 			dol_syslog(__METHOD__.' SQL error when retrieving invoice list: '.$this->db->lasterror(), LOG_ERR);
 			throw new RestException(503, 'Error when retrieving invoice list');
 		}
@@ -2524,6 +2528,10 @@ class Invoices extends DolibarrApi
 				$i++;
 			}
 		} else {
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('t' => 'facture_rec', 's' => 'societe', 'ef' => 'facture_rec_extrafields'));
+			if ($errorcol !== '') {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
 			dol_syslog(__METHOD__.' SQL error when retrieving recurring invoice templates: '.$this->db->lasterror(), LOG_ERR);
 			throw new RestException(503, 'Error when retrieving recurring invoice templates');
 		}
