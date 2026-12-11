@@ -33,7 +33,7 @@ include_once DOL_DOCUMENT_ROOT.'/ai/class/privacy_guard.class.php';
  * Max number of objects whose tools the model of the AI assistant may ask with load_tools for one question.
  * A set of objects this small, asked or found by the code, is sent whatever the size budget (aiToolsFitBudget()).
  *
- * @return int
+ * @return int Max number of objects whose tools may be loaded for one question.
  */
 function aiLoadToolsMaxObjects(): int
 {

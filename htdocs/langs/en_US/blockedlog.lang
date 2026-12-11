@@ -179,3 +179,5 @@ FailedToDecodeTheHeadFlagEndOfChainIsNotReliable=Failed to decode the flag that 
 EndOfChainDeletionDetected=Deletion of record at the end of chain (before this record) has been detected
 TotalForThePeriod=Total for the period
 TotalForLifetime=Total for lifetime
+DeleteHMACKey=Delete key
+ErrorHMACKeyEncodedForAnotherModule=The HMAC key BLOCKEDLOG_HMAC_KEY is encoded with a format dedicated to another module (BlockedLogCert), so it can not be used by module BlockedLog.
