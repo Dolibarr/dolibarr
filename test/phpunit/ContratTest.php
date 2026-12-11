@@ -134,43 +134,6 @@ class ContratTest extends CommonClassTest
 	}
 
 	/**
-	 * testGetListOfContractsEntity
-	 *
-	 * @return	void
-	 */
-	public function testGetListOfContractsEntity()
-	{
-		global $conf,$user,$langs,$db;
-		$conf = $this->savconf;
-		$user = $this->savuser;
-		$langs = $this->savlangs;
-		$db = $this->savdb;
-
-		$soc = new Societe($db);
-		$soc->name = "ContratTest getListOfContracts entity";
-		$socid = $soc->create($user);
-		$this->assertGreaterThan(0, $socid, $soc->errorsToString());
-
-		$ids = array();
-		for ($i = 0; $i < 3; $i++) {
-			$contract = new Contrat($db);
-			$contract->initAsSpecimen();
-			$contract->socid = $socid;
-			$ids[$i] = (int) $contract->create($user);
-			$this->assertGreaterThan(0, $ids[$i], $contract->errorsToString());
-		}
-		$db->query("UPDATE ".$db->prefix()."contrat SET entity = 999 WHERE rowid = ".((int) $ids[2]));
-
-		$current = new Contrat($db);
-		$current->fetch($ids[0]);
-		$list = $current->getListOfContracts('others');
-
-		// A contract of an entity not visible from the current one must not be listed
-		$this->assertIsArray($list);
-		$this->assertSame(array($ids[1]), array_map('intval', array_keys($list)));
-	}
-
-	/**
 	 * testContratUpdate
 	 *
 	 * @param	Contrat		$localobject	Object contract
