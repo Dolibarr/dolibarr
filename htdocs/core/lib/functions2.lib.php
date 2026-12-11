@@ -2176,6 +2176,10 @@ function dolGetElementUrl($objectid, $objecttype, $withpicto = 0, $option = '')
 		$classpath = 'product/stock/class';
 		$module = 'stock';
 		$myobject = 'productlot';
+	} elseif ($objecttype == 'stocktransfer') {
+		$classpath = 'product/stock/stocktransfer/class';
+		$module = 'stocktransfer';
+		$myobject = 'stocktransfer';
 	}
 
 	// Generic case for $classfile and $classname
@@ -2745,7 +2749,7 @@ function getModuleDirForApiClass($moduleobject)
 		$moduledirforclass = 'don';
 	} elseif ($moduleobject == 'banque' || $moduleobject == 'bankaccounts' || $moduleobject == 'variouspayments') {
 		$moduledirforclass = 'compta/bank';
-	} elseif (in_array($moduleobject, array('vatpayments', 'localtaxes', 'socialcontributions'))) {
+	} elseif (in_array($moduleobject, array('vatdeclarations', 'localtaxes', 'socialcontributions'))) {
 		// The tax module exposes its API classes from htdocs/tax/class/ (its module dir),
 		// even though the business classes live under compta/tva, compta/localtax and
 		// compta/sociales. The API Explorer discovers them there via the default 'tax' dir.
@@ -3312,7 +3316,7 @@ function printCodeForPing($constanttosavelastko, $constanttosavefirstok, $arrayo
  */
 function validateZipFile($zip, $originalfilename, $zipfile, $langs)
 {
-	global $count, $results;
+	global $conf, $count, $results;
 
 	$error = 0;
 	$return = array(
@@ -3324,8 +3328,9 @@ function validateZipFile($zip, $originalfilename, $zipfile, $langs)
 	dol_syslog("Validate zip file " . $originalfilename);
 	$subdir = basename($zipfile);
 	//$dir='/home/dolibarr/dolistore.com/tmp/'.$subdir;
-	$dir = sys_get_temp_dir().'/unzip-dir-'.$subdir;
-	mkdir($dir, 0777, true);
+	// Use the Dolibarr temp dir, the system temp dir may be outside of open_basedir
+	$dir = $conf->admin->dir_temp.'/unzip-dir-'.$subdir;
+	dol_mkdir($dir);
 	$zip->extractTo($dir.'/');
 	$zip->close();
 

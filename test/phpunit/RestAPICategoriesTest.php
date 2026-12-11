@@ -293,6 +293,23 @@ class RestAPICategoriesTest extends AbstractRestAPITest
 	}
 
 	/**
+	 * testRestCategoryObjectsBadType
+	 *
+	 * @return void
+	 */
+	public function testRestCategoryObjectsBadType()
+	{
+		$test = "List objects of a category with an unsupported type";
+		$category_id = $this->createCategory($test, 'customer');
+
+		$this->getUrl('categories/'.$category_id.'/objects', $test, 'GET', array("type" => "notatype"), 400);
+		// Types known by Categorie but whose objects are not returned by this endpoint
+		$this->getUrl('categories/'.$category_id.'/objects', $test, 'GET', array("type" => "invoice"), 400);
+		$this->getUrl('categories/'.$category_id.'/objects', $test, 'GET', array("type" => "warehouse"), 400);
+		$this->getUrl('categories/'.$category_id.'/objects', $test, 'GET', array("type" => "customer"), 0);
+	}
+
+	/**
 	 * testRestCategoryListForObjectContact
 	 *
 	 * @return void

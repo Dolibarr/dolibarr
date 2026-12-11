@@ -65,7 +65,7 @@ class Members extends DolibarrApi
 	 *
 	 * Return an array with member information
 	 *
-	 * @param   int     $id				ID of member
+	 * @param   int     $id				ID of member (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @throws	RestException	403		Access denied
@@ -322,6 +322,10 @@ class Members extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+			$columnerrormessage = $this->validateSqlFiltersColumns($sqlfilters, array('t' => 'adherent', 'ef' => 'adherent_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
+			}
 		}
 
 		//this query will return total orders with the filters given
@@ -356,7 +360,8 @@ class Members extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve member list : '.$this->db->lasterror());
+			dol_syslog(__METHOD__.' SQL error when retrieving member list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving member list');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
@@ -812,7 +817,7 @@ class Members extends DolibarrApi
 	 *
 	 * Return an array with member type information
 	 *
-	 * @param   int     $id				ID of member type
+	 * @param   int     $id				ID of member type (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @url GET /types/{id}
@@ -827,7 +832,11 @@ class Members extends DolibarrApi
 		}
 
 		$membertype = new AdherentType($this->db);
-		$result = $membertype->fetch($id);
+		if ($id == 0) {
+			$result = $membertype->initAsSpecimen();
+		} else {
+			$result = $membertype->fetch($id);
+		}
 		if (!$result) {
 			throw new RestException(404, 'member type not found');
 		}
@@ -881,7 +890,11 @@ class Members extends DolibarrApi
 			$errormessage = '';
 			$sql .= forgeSQLFromUniversalSearchCriteria($sqlfilters, $errormessage);
 			if ($errormessage) {
-				throw new RestException(503, 'Error when validating parameter sqlfilters -> '.$errormessage);
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
+			}
+			$columnerrormessage = $this->validateSqlFiltersColumns($sqlfilters, array('t' => 'adherent_type', 'ef' => 'adherent_type_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
 			}
 		}
 
@@ -917,7 +930,8 @@ class Members extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve member type list : '.$this->db->lasterror());
+			dol_syslog(__METHOD__.' SQL error when retrieving member type list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving member type list');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)

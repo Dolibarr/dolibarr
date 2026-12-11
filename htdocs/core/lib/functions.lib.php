@@ -147,7 +147,7 @@ function formatLogObject($data)
  * Return the full path of the directory where a module (or an object of a module) stores its files.
  * Path may depends on the entity if a multicompany module is enabled.
  *
- * @param 	CommonObject|BlockedLog|null	$object 	Dolibarr common object.
+ * @param 	CommonObject|BlockedLog|BlockedLogCert|null	$object 	Dolibarr common object.
  * @param 	string 							$module 	Override object element, for example to use 'mycompany' instead of 'societe'
  * @param	int								$forobject	Use 1 to return the more complete path for the given object (including ref) instead of for the module only.
  * @param	string							$mode		'output' (full main dir) or 'outputrel' (relative dir) or 'temp' (full dir for temporary files) or 'version' (full dir for archived files)
@@ -6609,7 +6609,7 @@ function dolGetFirstLineOfText($text, $nboflines = 1, $charset = 'UTF-8')
 			$repTable = array("\t" => " ", "\n" => "<br>", "\r" => " ", "\0" => " ", "\x0B" => " ");
 		}
 
-		$text = strtr($text, $repTable);
+		$text = strtr((string) $text, $repTable);
 		if ($charset == 'UTF-8') {
 			$pattern = '/(<br[^>]*>)/Uu';
 		} else {
@@ -10089,7 +10089,7 @@ function natural_search($fields, $value, $mode = 0, $nofirstand = 0, $sqltoadd =
 						if (isset($extrafields->attributes['product']['type'][$extrafieldName]) && $extrafields->attributes['product']['type'][$extrafieldName] === 'sellist') {
 							$isSellist = true;
 							$paramArray = $extrafields->attributes['product']['param'][$extrafieldName]['options'] ?? [];
-							$param = array_key_first($paramArray);
+							$param = (string) (array_keys($paramArray)[0] ?? '');	// array_key_first() needs PHP 7.3
 							$tmparray = explode(':', $param);
 							$table = $tmparray[0];
 							$label = $tmparray[1];
@@ -12383,9 +12383,10 @@ function getListLimitFromScreenHeight()
 	*/
 	$screenheight = empty($_SESSION['dol_screenheight']) ? 0 : (int) $_SESSION['dol_screenheight'];
 	if ($screenheight > 0) {
-		// Height of viewport, minus the area used by menu, title, buttons, filters and pagination, divided by the height of one line
-		$heightoverhead = 430;
-		$heightline = 37;
+		// Height of viewport, minus the area used by menu, title, buttons, filters, total line, pagination and horizontal scrollbar, divided by the height of one line
+		// A line is 49px (td of table.liste has height 32px + padding 2x8px + border 1px). Overhead measured up to 376px on the customer invoice list.
+		$heightoverhead = 385;
+		$heightline = 49;
 		$nblines = (int) floor(($screenheight - $heightoverhead) / $heightline);
 		// Round down to the nearest allowed value, so the list still fits into the screen
 		$allowedvalues = array(5, 6, 8, 10, 12, 15, 20, 25);

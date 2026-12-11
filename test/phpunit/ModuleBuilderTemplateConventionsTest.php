@@ -138,7 +138,7 @@ class ModuleBuilderTemplateConventionsTest extends CommonClassTest
 	 */
 	private function assertPhpSourceIsParsable($content, $message)
 	{
-		$tmpfile = tempnam(sys_get_temp_dir(), 'mbcardaction').'.php';
+		$tmpfile = $this->createTempPhpFile();
 		file_put_contents($tmpfile, $content);
 
 		$output = array();
@@ -276,7 +276,7 @@ class ModuleBuilderTemplateConventionsTest extends CommonClassTest
 			$this->assertNotNull($stripped, 'Lines pattern failed on '.basename($tpl));
 			$this->assertStringNotContainsString('MODULEBUILDER LINES', $stripped, 'Leftover marker in '.basename($tpl));
 
-			$tmpfile = tempnam(sys_get_temp_dir(), 'mbnolines').'.php';
+			$tmpfile = $this->createTempPhpFile();
 			file_put_contents($tmpfile, $stripped);
 			$output = array();
 			$returncode = 0;
@@ -307,7 +307,7 @@ class ModuleBuilderTemplateConventionsTest extends CommonClassTest
 	 */
 	private function createTempPhpFile()
 	{
-		$basefile = tempnam(sys_get_temp_dir(), 'mbaccesspolicy');
+		$basefile = tempnam(self::getTempDir(), 'mbaccesspolicy');
 		unlink($basefile);
 		return $basefile.'.php';
 	}

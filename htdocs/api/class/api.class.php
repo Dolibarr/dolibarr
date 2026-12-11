@@ -34,6 +34,11 @@ require_once DOL_DOCUMENT_ROOT.'/user/class/user.class.php';
 class DolibarrApi
 {
 	/**
+	 * @var \Luracast\Restler\Restler	Set by Restler (Scope::get()) on each API class instance
+	 */
+	public $restler;
+
+	/**
 	 * @var DoliDB        Database object
 	 */
 	protected $db;
@@ -493,6 +498,62 @@ class DolibarrApi
 		}
 
 		return $object;
+	}
+
+	/**
+	 * Validate that all column references (alias.column) used in a sqlfilters
+	 * string exist in the tables mapped to each alias. Allows to reject an
+	 * unknown column with a clean 400 error instead of leaking a raw database
+	 * error to API clients.
+	 *
+	 * Note: not an API route. The "@access private" tag keeps Restler from
+	 * publishing this helper as GET /<class>/validatesqlfilterscolumns.
+	 *
+	 * @access private
+	 *
+	 * @param  string               $sqlfilters  Sql filters string
+	 * @param  array<string,string> $aliasTables Map of SQL alias => table name (without prefix)
+	 * @return string                            '' if all columns are valid, else a message like "Unknown column 't.xxx'"
+	 */
+	protected function validateSqlFiltersColumns($sqlfilters, array $aliasTables)
+	{
+		$matches = array();
+		if (!preg_match_all('/\b([a-zA-Z][a-zA-Z0-9_]*)\.([a-zA-Z][a-zA-Z0-9_]*)/', (string) $sqlfilters, $matches)) {
+			return '';
+		}
+
+		static $columnsCache = array();
+
+		$nb = count($matches[1]);
+		for ($i = 0; $i < $nb; $i++) {
+			$alias = strtolower($matches[1][$i]);
+			$column = strtolower($matches[2][$i]);
+
+			if (!isset($aliasTables[$alias])) {
+				continue; // Alias not managed by this endpoint
+			}
+			$table = $this->db->prefix().$aliasTables[$alias];
+
+			if (!isset($columnsCache[$table])) {
+				// Get list of columns once per table, from information_schema (works for MySQL and PostgreSQL)
+				$sql = "SELECT LOWER(column_name) as cname FROM information_schema.columns";
+				$sql .= " WHERE table_name = '".$this->db->escape($table)."'";
+				$resql = $this->db->query($sql);
+				if (!$resql) {
+					dol_syslog(__METHOD__.' Could not list columns of '.$table.': '.$this->db->lasterror(), LOG_WARNING);
+					return ''; // Do not block valid queries if the column list cannot be fetched
+				}
+				$columnsCache[$table] = array();
+				while ($obj = $this->db->fetch_object($resql)) {
+					$columnsCache[$table][] = $obj->cname;
+				}
+			}
+			if (!in_array($column, $columnsCache[$table], true)) {
+				return "Unknown column '".$matches[1][$i].'.'.$matches[2][$i]."'";
+			}
+		}
+
+		return '';
 	}
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.PublicUnderscore

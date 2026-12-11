@@ -47,6 +47,8 @@ require_once '../main.inc.php';
  * @var HookManager $hookmanager
  * @var Translate $langs
  * @var User $user
+ *
+ * @var ActionsMulticompany	$mc		May be defined into conf.class.php
  */
 
 $action = GETPOST('action', 'aZ');
@@ -61,9 +63,6 @@ if (GETPOST('lang', 'aZ09')) {
 }
 
 $langs->load("main");
-
-$right = ($langs->trans("DIRECTION") == 'rtl' ? 'left' : 'right');
-$left = ($langs->trans("DIRECTION") == 'rtl' ? 'right' : 'left');
 
 if (!isModEnabled('multicompany') && $action) {
 	httponly_accessforbidden('No multicompany module enabled');

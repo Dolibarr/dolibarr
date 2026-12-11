@@ -49,7 +49,7 @@ class InstallRepairImagesTest extends PHPUnit\Framework\TestCase
 		global $conf;
 		$this->previousconf = $conf ?? null;
 		$conf = new Conf();
-		$this->documentroot = sys_get_temp_dir().'/dolibarr-image-repair-'.bin2hex(random_bytes(8));
+		$this->documentroot = DOL_DATA_ROOT.'/admin/temp/dolibarr-image-repair-'.bin2hex(random_bytes(8));
 		foreach (array('/societe', '/2/societe', '/2/produit', '/2/produit-extra') as $directory) {
 			$this->assertGreaterThanOrEqual(0, dol_mkdir($this->documentroot.$directory));
 		}

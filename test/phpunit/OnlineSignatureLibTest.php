@@ -46,7 +46,7 @@ class OnlineSignatureLibTest extends PHPUnit\Framework\TestCase
 				$dolibarr_main_instance_unique_id = $instanceid;
 				foreach (array('', 'global-salt') as $salt) {
 					$conf->global->MAIN_SECURITY_SALT = $salt;
-					$expecteddefault = substr(dol_hash('dolibarr'.$instanceid, 'sha256'), 0, 32);
+					$expecteddefault = substr(dol_hash('onlinesignature'.$instanceid, 'sha256'), 0, 32);
 					$this->assertSame($expecteddefault, getOnlineSignatureDefaultSecuritySeed());
 					foreach (array('proposal', 'contract', 'fichinter', 'societe_rib', 'order', 'expedition', 'propale', 'unknown') as $source) {
 						$key = dol_strtoupper($source).'_ONLINE_SIGNATURE_SECURITY_TOKEN';

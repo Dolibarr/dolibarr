@@ -18,7 +18,7 @@
 /**
  *      \file       test/phpunit/AiLibTest.php
  *      \ingroup    test
- *      \brief      PHPUnit test for ai/lib/ai.lib.php
+ *      \brief      PHPUnit test for ai/lib/ai.lib.php and the payload options of the Ai class
  */
 
 global $conf, $user, $langs, $db;
@@ -71,6 +71,68 @@ class AiLibTest extends CommonClassTest
 	}
 
 	/**
+	 * testGetAiTemperature
+	 *
+	 * @return void
+	 */
+	public function testGetAiTemperature()
+	{
+		global $conf;
+
+		unset($conf->global->AI_API_CUSTOM_TEMPERATURE);
+		$this->assertNull(getAiTemperature('custom'));
+
+		$conf->global->AI_API_CUSTOM_TEMPERATURE = '0.2';
+		$this->assertSame(0.2, getAiTemperature('custom'));
+		$this->assertNull(getAiTemperature('chatgpt'), 'The value of a service must not apply to another one');
+
+		$conf->global->AI_API_CUSTOM_TEMPERATURE = '0,6';
+		$this->assertSame(0.6, getAiTemperature('custom'), 'A decimal comma is accepted');
+		$conf->global->AI_API_CUSTOM_TEMPERATURE = '0';
+		$this->assertSame(0.0, getAiTemperature('custom'));
+		$conf->global->AI_API_CUSTOM_TEMPERATURE = '2';
+		$this->assertSame(2.0, getAiTemperature('custom'));
+
+		foreach (array('2.0000001', '-0.5', 'low') as $invalid) {
+			$conf->global->AI_API_CUSTOM_TEMPERATURE = $invalid;
+			$this->assertNull(getAiTemperature('custom'), 'Invalid value '.$invalid);
+		}
+
+		unset($conf->global->AI_API_CUSTOM_TEMPERATURE);
+	}
+
+	/**
+	 * testBuildPayloadSendsServiceOptions
+	 *
+	 * @return void
+	 */
+	public function testBuildPayloadSendsServiceOptions()
+	{
+		global $conf, $db;
+
+		$previousService = getDolGlobalString('AI_API_SERVICE');
+		$conf->global->AI_API_SERVICE = 'custom';
+		unset($conf->global->AI_API_CUSTOM_TEMPERATURE, $conf->global->AI_API_CUSTOM_REASONING_EFFORT);
+		$ai = new Ai($db);
+		$result = $ai->buildPayload('Hello', 'model', 'textgenerationemail');
+		$this->assertArrayNotHasKey('temperature', $result['arrayforpayload']);
+		$this->assertArrayNotHasKey('reasoning_effort', $result['arrayforpayload']);
+
+		$conf->global->AI_API_CUSTOM_TEMPERATURE = '0.2';
+		$conf->global->AI_API_CUSTOM_REASONING_EFFORT = 'none';
+		$result = $ai->buildPayload('Hello', 'model', 'textgenerationemail');
+		$this->assertSame(0.2, $result['arrayforpayload']['temperature']);
+		$this->assertSame('none', $result['arrayforpayload']['reasoning_effort']);
+
+		if ($previousService === '') {
+			unset($conf->global->AI_API_SERVICE);
+		} else {
+			$conf->global->AI_API_SERVICE = $previousService;
+		}
+		unset($conf->global->AI_API_CUSTOM_TEMPERATURE, $conf->global->AI_API_CUSTOM_REASONING_EFFORT);
+	}
+
+	/**
 	 * testClassifyQueryObjects
 	 *
 	 * @return void
@@ -108,6 +170,176 @@ class AiLibTest extends CommonClassTest
 
 		$leaveTool = array('name' => 'api_holidays_list', 'objects' => array('holidays'), 'vocabulary' => array('holidays' => array('langs' => array('holiday'), 'keys' => array('Holidays'))));
 		$this->assertSame(array('holidays'), classifyQueryObjects('qui est en congé demain', $langs, array($leaveTool)), 'A word translated in the plural matches its singular');
+	}
+
+	/**
+	 * testClassifyQueryObjectsSocid
+	 *
+	 * @return void
+	 */
+	public function testClassifyQueryObjectsSocid()
+	{
+		global $conf, $db, $user;
+
+		$bridge = new ToolApiBridge($db, $user, $conf);
+		$tools = $bridge->getDefinitions();
+		$langs = new Translate('', $conf);
+		$langs->setDefaultLang('fr_FR');
+
+		$this->assertSame(array('thirdparties'), classifyQueryObjects('combien me doit socid:12 ?', $langs, $tools), 'A third party replaced by the privacy guard is still a third party');
+		$this->assertSame(array(), classifyQueryObjects('combien me doit socid:12 ?', $langs, array()), 'No thirdparty tool given, no object');
+	}
+
+	/**
+	 * testAiHistoryObjects
+	 *
+	 * @return void
+	 */
+	public function testAiHistoryObjects()
+	{
+		global $conf, $db, $user;
+
+		$bridge = new ToolApiBridge($db, $user, $conf);
+		$tools = $bridge->getDefinitions();
+		$langs = new Translate('', $conf);
+		$langs->setDefaultLang('fr_FR');
+
+		$this->assertSame(array('contacts'), aiHistoryObjects(array(array('role' => 'assistant', 'text' => '[api_contacts_create result] {"id":5}')), $langs, $tools));
+		$this->assertSame(array(), aiHistoryObjects(array(array('role' => 'assistant', 'text' => '[api_unknown_tool result] {}')), $langs, $tools), 'An unknown tool name gives nothing');
+		$this->assertSame(array(), aiHistoryObjects(array(array('role' => 'assistant', 'text' => '[api_objects_contacts_list result] []')), $langs, $tools), 'A tool of several objects gives nothing');
+		$this->assertSame(array(), aiHistoryObjects(array(array('role' => 'assistant', 'text' => 'Voici les contacts du tiers.')), $langs, $tools), 'Only the tool name of an answer counts');
+		$this->assertSame(array(), aiHistoryObjects(array(array('role' => 'assistant', 'text' => '[api_contacts_create result] {}')), $langs, array()), 'A tool the user may not use gives nothing');
+		$this->assertSame(array('thirdparties', 'contacts'), aiHistoryObjects(array(array('role' => 'assistant', 'text' => "[api_thirdparties_list result] []\n[api_contacts_create result] {\"id\":5}")), $langs, $tools), 'Each result of a followup answer counts');
+
+		$turns = array(
+			array('role' => 'user', 'text' => 'ajoute le contacts Jean Martin au tier devcamp'),
+			array('role' => 'assistant', 'text' => '[api_contacts_create result] {"id":5}'),
+		);
+		$objects = aiHistoryObjects($turns, $langs, $tools);
+		sort($objects);
+		$this->assertSame(array('contacts', 'thirdparties'), $objects, 'The question of the previous turn is classified too');
+	}
+
+	/**
+	 * testAiPageContextObjects
+	 *
+	 * @return void
+	 */
+	public function testAiPageContextObjects()
+	{
+		global $conf, $db, $user;
+
+		$bridge = new ToolApiBridge($db, $user, $conf);
+		$tools = $bridge->getDefinitions();
+
+		$this->assertSame(array('thirdparties'), aiPageContextObjects('societe', $tools));
+		$this->assertSame(array('contacts'), aiPageContextObjects('contact', $tools));
+		$this->assertSame(array('invoices'), aiPageContextObjects('facture', $tools));
+		$this->assertSame(array('supplier_orders'), aiPageContextObjects('order_supplier', $tools));
+		$this->assertSame(array(), aiPageContextObjects('user', $tools), 'An element of no object gives nothing');
+		$this->assertSame(array(), aiPageContextObjects('', $tools));
+
+		$moduleTool = array('name' => 'api_trainings_list', 'objects' => array('trainings'), 'vocabulary' => array('trainings' => array('keys' => array('Training'), 'element' => 'training')));
+		$this->assertSame(array('trainings'), aiPageContextObjects('training', array($moduleTool)), 'A module maps its card to its object with the element of its tools');
+	}
+
+	/**
+	 * testAiQueryFieldObjects
+	 *
+	 * @return void
+	 */
+	public function testAiQueryFieldObjects()
+	{
+		global $conf, $db, $user;
+
+		$bridge = new ToolApiBridge($db, $user, $conf);
+		$tools = $bridge->getDefinitions();
+		$both = array('contacts', 'thirdparties');
+		$byLang = array();
+		foreach (array('fr_FR', 'es_ES', 'de_DE', 'it_IT', 'nl_NL') as $lang) {
+			$byLang[$lang] = new Translate('', $conf);
+			$byLang[$lang]->setDefaultLang($lang);
+		}
+		$sorted = static function (array $objects): array {
+			sort($objects);
+			return $objects;
+		};
+
+		$this->assertSame($both, $sorted(aiQueryFieldObjects('ajoute le numero de telephone 06 12 34 56 78 et le mail jean@example.com a Jean Martin de devcamp', $byLang['fr_FR'], $tools)));
+		$this->assertSame($both, $sorted(aiQueryFieldObjects('ajoute son numéro de téléphone', $byLang['fr_FR'], $tools)), 'A field word alone is enough');
+		$this->assertSame($both, $sorted(aiQueryFieldObjects('ajoute son mail', $byLang['fr_FR'], $tools)));
+		$this->assertSame($both, $sorted(aiQueryFieldObjects('set the phone of Jean Martin', $byLang['fr_FR'], $tools)), 'English words work on any install');
+		$this->assertSame($both, $sorted(aiQueryFieldObjects('cambia el teléfono de Jean', $byLang['es_ES'], $tools)));
+		$this->assertSame($both, $sorted(aiQueryFieldObjects('ändere das Telefon von Jean', $byLang['de_DE'], $tools)));
+		$this->assertSame($both, $sorted(aiQueryFieldObjects('aggiorna il telefono di Jean', $byLang['it_IT'], $tools)));
+		$this->assertSame($both, $sorted(aiQueryFieldObjects('wijzig het telefoonnummer van Jean', $byLang['nl_NL'], $tools)));
+		$this->assertSame($both, $sorted(aiQueryFieldObjects('jean@example.com', $byLang['fr_FR'], $tools)), 'An email address names the fields without a word');
+		$this->assertSame($both, $sorted(aiQueryFieldObjects('ajoute +33 6 12 34 56 78 a Jean', $byLang['fr_FR'], $tools)));
+		$this->assertSame($both, $sorted(aiQueryFieldObjects('ajoute [[PHONE_11c8e]] a Jean', $byLang['fr_FR'], $tools)), 'A value masked by the privacy guard keeps its shape');
+		$this->assertSame($both, $sorted(aiQueryFieldObjects('ajoute [[EMAIL_2a1b3]] a Jean', $byLang['fr_FR'], $tools)));
+		$this->assertSame($both, $sorted(aiQueryFieldObjects('remplace par [[ADDR_37f0d]] pour Jean', $byLang['fr_FR'], $tools)));
+		$this->assertSame($both, $sorted(aiQueryFieldObjects('combien pour 2101234567 ?', $byLang['fr_FR'], $tools)), 'Accepted false positive: 10 digits starting with 2x are a Greek phone for the guard');
+		$this->assertSame(array(), aiQueryFieldObjects('bonjour', $byLang['fr_FR'], $tools));
+		$this->assertSame(array(), aiQueryFieldObjects('quel est le total du 2026-11-27 pour FA2611-0042 ?', $byLang['fr_FR'], $tools), 'A date or a reference is not a phone');
+		$this->assertSame(array(), aiQueryFieldObjects('jean@example.com', $byLang['fr_FR'], array()), 'No tool with fields, no object');
+
+		$moduleTool = array('name' => 'api_members_list', 'objects' => array('members'), 'vocabulary' => array('members' => array('keys' => array('Member'), 'fields' => array('keys' => array('Phone')))));
+		$langsFresh = new Translate('', $conf);
+		$langsFresh->setDefaultLang('fr_FR');
+		$this->assertSame(array('members'), aiQueryFieldObjects('change le téléphone de Jean', $langsFresh, array($moduleTool)), 'Field keys resolve without companies in the langs of the object');
+
+		$this->assertSame(array('contacts'), aiQueryObjects('ajoute le téléphone du contact Jean Martin', '', array(), $byLang['fr_FR'], $tools), 'A named object wins over the field words');
+		$this->assertSame(array('thirdparties'), aiQueryObjects('ajoute son téléphone', 'societe', array(), $byLang['fr_FR'], $tools), 'The open card wins over the field words');
+		$this->assertSame($both, $sorted(aiQueryObjects('ajoute son téléphone', '', array(), $byLang['fr_FR'], $tools)));
+	}
+
+	/**
+	 * testAiChatHistoryTurns
+	 *
+	 * @return void
+	 */
+	public function testAiChatHistoryTurns()
+	{
+		global $db, $user;
+
+		$idOwn = $this->createAiChatMessage((int) $user->id, 'assistant', '[api_contacts_create result] {"id":5}');
+		$idOther = $this->createAiChatMessage((int) $user->id + 1000, 'user', 'question of another user');
+		$idSystem = $this->createAiChatMessage((int) $user->id, 'system', 'stored with another role');
+
+		$turns = aiChatHistoryTurns($db, $user, array(
+			array('id' => $idOwn, 'role' => 'user', 'text' => 'sent by the client'),
+			array('id' => $idOther),
+			array('role' => 'user', 'text' => 'not yet saved'),
+			'garbage',
+		));
+		$this->assertSame(array(
+			array('role' => 'assistant', 'text' => '[api_contacts_create result] {"id":5}'),
+			array('role' => 'user', 'text' => 'not yet saved'),
+		), $turns, 'A saved turn is read from the database, only from a conversation of the user');
+
+		$this->assertSame(array(array('role' => 'user', 'text' => 'stored with another role')), aiChatHistoryTurns($db, $user, array(array('id' => $idSystem))), 'A role other than assistant comes back as user');
+	}
+
+	/**
+	 * Create a message of a chat conversation
+	 *
+	 * @param	int		$fkUser		Owner of the conversation
+	 * @param	string	$role		user or assistant
+	 * @param	string	$text		Content
+	 * @return	int					Id of the message
+	 */
+	private function createAiChatMessage(int $fkUser, string $role, string $text): int
+	{
+		global $db;
+
+		$now = $db->idate(dol_now());
+		$db->query("INSERT INTO ".$db->prefix()."ai_chat_conversation (entity, fk_user, title, date_creation) VALUES (".((int) getEntity('ai')).", ".$fkUser.", 'test', '".$now."')");
+		$fkConversation = $db->last_insert_id($db->prefix().'ai_chat_conversation');
+		$db->query("INSERT INTO ".$db->prefix()."ai_chat_message (fk_conversation, role, content_raw, datec) VALUES (".((int) $fkConversation).", '".$db->escape($role)."', '".$db->escape($text)."', '".$now."')");
+		$id = $db->last_insert_id($db->prefix().'ai_chat_message');
+		$this->assertGreaterThan(0, $id);
+
+		return (int) $id;
 	}
 
 	/**
@@ -176,5 +408,149 @@ class AiLibTest extends CommonClassTest
 		$thirdpartiesBlockJson = rtrim((string) json_encode(array_slice($thirdparties, 0, $nbThirdpartiesBlock)), ']');
 		$withContacts = cleanToolSchemaForLLM(sortAiToolsByObjectBlock(filterToolsByObjects($tools, array('contacts', 'thirdparties'), array())));
 		$this->assertStringStartsWith($thirdpartiesBlockJson.',', (string) json_encode($withContacts), 'Adding an object keeps the thirdparties block first, so the prompt cache still holds it');
+	}
+	/**
+	 * testAiSelectTools
+	 *
+	 * @return void
+	 */
+	public function testAiSelectTools()
+	{
+		global $conf, $db, $user;
+
+		$bridge = new ToolApiBridge($db, $user, $conf);
+		$tools = array_merge($bridge->getDefinitions(), array(array('name' => 'navigate_to_page', 'description' => 'Open a page', 'categories' => array('global'))));
+		$langs = new Translate('', $conf);
+		$langs->setDefaultLang('fr_FR');
+		$knownObjects = array_keys(getAiToolsVocabulary($tools));
+		$objectToolsOf = static function (array $selected) use ($knownObjects): array {
+			return array_values(array_filter(array_column($selected, 'objects'), static function ($objects) use ($knownObjects): bool {
+				return count(array_intersect((array) $objects, $knownObjects)) > 0;
+			}));
+		};
+
+		$selection = aiSelectTools($tools, array('query' => 'bonjour'), array(), 32000, $langs);
+		$this->assertSame('catalog', $selection['mode'], 'A question of no object never sends the whole catalog');
+		$this->assertSame(array(), $selection['objects']);
+		$this->assertSame(array(), $objectToolsOf($selection['tools']));
+		$this->assertSame(array('navigate_to_page'), array_column($selection['tools'], 'name'), 'Tools of no object stay');
+
+		$selection = aiSelectTools($tools, array('query' => 'bonjour'), array(), 0, $langs);
+		$this->assertSame('categories', $selection['mode'], 'Size 0 keeps the behaviour without a budget');
+		$this->assertSame(array_column(filterToolsProfessional($tools, array()), 'name'), array_column($selection['tools'], 'name'));
+
+		$selection = aiSelectTools($tools, array('query' => 'crée le tiers devcamp'), array('thirdparty'), 32000, $langs);
+		$this->assertSame('objects', $selection['mode']);
+		$this->assertSame(array('thirdparties'), $selection['objects']);
+		$this->assertSame(array_column(filterToolsByObjects($tools, array('thirdparties'), array('thirdparty')), 'name'), array_column($selection['tools'], 'name'));
+
+		$selection = aiSelectTools($tools, array('query' => 'les commandes du client devcamp'), array(), 32000, $langs);
+		$this->assertGreaterThan(32000, aiToolsSize($selection['tools']));
+		$this->assertSame('objects', $selection['mode'], 'At most aiLoadToolsMaxObjects() objects found by the code are sent whatever their size');
+		$this->assertSame(array('thirdparties', 'orders'), $selection['objects']);
+
+		$oldTurn = array('role' => 'assistant', 'text' => "[api_invoices_list result] []\n[api_orders_list result] []\n[api_proposals_list result] []\n[api_products_list result] []");
+		$newTurn = array('role' => 'assistant', 'text' => '[api_contacts_list result] []');
+		$contactsSize = aiToolsSize(filterToolsByObjects($tools, array('contacts'), array()));
+		$selection = aiSelectTools($tools, array('query' => '', 'turns' => array($oldTurn, $newTurn)), array(), $contactsSize, $langs);
+		$this->assertSame('objects', $selection['mode']);
+		$this->assertSame(array('contacts'), $selection['objects'], 'Over budget the objects of the past turns go first, the oldest first, even when the question names none');
+		$selection = aiSelectTools($tools, array('query' => '', 'turns' => array($oldTurn, $newTurn)), array(), 0, $langs);
+		$this->assertCount(5, $selection['objects'], 'Without budget the past turns all count');
+
+		$selection = aiSelectTools($tools, array('query' => 'factures, commandes, propositions commerciales, produits et contacts'), array(), 1000, $langs);
+		$this->assertGreaterThan(aiLoadToolsMaxObjects(), count(classifyQueryObjects('factures, commandes, propositions commerciales, produits et contacts', $langs, $tools)));
+		$this->assertSame('catalog', $selection['mode'], 'More objects than load_tools may ask, over budget, give the catalog');
+		$this->assertSame(array('navigate_to_page'), array_column($selection['tools'], 'name'));
+
+		$selection = aiSelectTools($tools, array('query' => 'factures, commandes, propositions commerciales, produits et contacts', 'turns' => array(array('role' => 'assistant', 'text' => '[api_invoices_list result] []'))), array(), 1000, $langs);
+		$this->assertSame('catalog', $selection['mode'], 'Past turns that add no object are not dropped one by one');
+
+		$noVocabularyTools = array(array('name' => 'navigate_to_page', 'description' => 'Open a page', 'categories' => array('global')), array('name' => 'make_coffee', 'description' => 'Coffee', 'categories' => array('office')));
+		$selection = aiSelectTools($noVocabularyTools, array('query' => 'bonjour'), array(), 10, $langs);
+		$this->assertSame('categories', $selection['mode'], 'Without any object known, no catalog can be offered: the budget is skipped');
+		$this->assertSame(array_column($noVocabularyTools, 'name'), array_column($selection['tools'], 'name'));
+
+		$selection = aiSelectTools($tools, array('query' => 'bonjour'), array(), 10, $langs);
+		$this->assertSame(array('tools' => array(), 'objects' => array(), 'mode' => 'catalog'), $selection, 'Tools of no object over budget are not sent either');
+
+		$selection = aiSelectTools($tools, array('query' => 'bonjour', 'requested' => array('contacts')), array(), 1000, $langs);
+		$this->assertSame('objects', $selection['mode'], 'Objects asked with load_tools are sent whatever their size');
+		$this->assertSame(array('contacts'), $selection['objects']);
+
+		$selection = aiSelectTools($tools, array('query' => 'Γεια σου', 'latin' => false), array(), 32000, $langs);
+		$this->assertSame('catalog', $selection['mode']);
+		$selection = aiSelectTools($tools, array('query' => 'Γεια σου jean@example.com', 'latin' => false), array(), 32000, $langs);
+		$objects = $selection['objects'];
+		sort($objects);
+		$this->assertSame(array('contacts', 'thirdparties'), $objects, 'A value shape gives its objects in any script');
+		$selection = aiSelectTools($tools, array('query' => 'téléphone', 'latin' => false), array(), 32000, $langs);
+		$this->assertSame('catalog', $selection['mode'], 'Field words are matched in a Latin script only');
+		$selection = aiSelectTools($tools, array('query' => 'Γεια σου', 'latin' => false, 'element' => 'societe'), array(), 32000, $langs);
+		$this->assertSame(array('thirdparties'), $selection['objects'], 'The open card gives its object in any script');
+
+		$smallTools = array(
+			array('name' => 'bill_a', 'description' => 'A', 'categories' => array('billing')),
+			array('name' => 'bill_b', 'description' => 'B', 'categories' => array('billing')),
+			array('name' => 'bill_c', 'description' => 'C', 'categories' => array('billing')),
+			array('name' => 'stock_a', 'description' => 'D', 'categories' => array('stock')),
+		);
+		$selection = aiSelectTools($smallTools, array('query' => 'facture'), array('billing'), 32000, $langs);
+		$this->assertSame('categories', $selection['mode'], 'A category under budget still passes');
+		$this->assertSame(array('bill_a', 'bill_b', 'bill_c'), array_column($selection['tools'], 'name'));
+
+		$conf->global->AI_DISABLE_TOOLS_BY_OBJECT = 1;
+		$selectionNoBudget = aiSelectTools($tools, array('query' => 'crée le tiers devcamp'), array('thirdparty'), 0, $langs);
+		$selection = aiSelectTools($tools, array('query' => 'crée le tiers devcamp'), array('thirdparty'), 32000, $langs);
+		unset($conf->global->AI_DISABLE_TOOLS_BY_OBJECT);
+		$this->assertSame('categories', $selectionNoBudget['mode'], 'AI_DISABLE_TOOLS_BY_OBJECT still sends the tools by category');
+		$this->assertSame('catalog', $selection['mode'], 'AI_DISABLE_TOOLS_BY_OBJECT keeps the budget: a category over it gives the catalog');
+	}
+
+	/**
+	 * testAiToolsCatalog
+	 *
+	 * @return void
+	 */
+	public function testAiToolsCatalog()
+	{
+		global $conf, $db, $user;
+
+		$bridge = new ToolApiBridge($db, $user, $conf);
+		$thirdpartyTools = filterToolsByObjects($bridge->getDefinitions(), array('thirdparties'), array());
+		$catalog = aiToolsCatalog($thirdpartyTools);
+		$lines = explode("\n", $catalog);
+		$this->assertCount(count(getAiToolsVocabulary($thirdpartyTools)), $lines, 'One line per object');
+		$this->assertContains('thirdparties: third parties (customers, prospects, suppliers)', $lines);
+		$this->assertStringNotContainsString('invoices', $catalog, 'Only the objects of the tools given');
+
+		$moduleTool = array('name' => 'api_trainings_list', 'objects' => array('trainings'), 'vocabulary' => array('trainings' => array('keys' => array('Training'))));
+		$this->assertSame('trainings', aiToolsCatalog(array($moduleTool)), 'An object without label is listed by its key');
+		$this->assertSame('', aiToolsCatalog(array(array('name' => 'navigate_to_page'))));
+
+		$prompt = aiToolsCatalogPrompt($thirdpartyTools);
+		$this->assertStringContainsString('load_tools', $prompt);
+		$this->assertStringContainsString('ask_for_clarification', $prompt, 'The model may ask the user which object a name is');
+		$this->assertStringContainsString('comes before any rule above about a missing tool', $prompt, 'A small model must ask for tools before saying one is missing');
+		$this->assertStringContainsString($catalog, $prompt);
+	}
+
+	/**
+	 * testAiLoadToolsObjects
+	 *
+	 * @return void
+	 */
+	public function testAiLoadToolsObjects()
+	{
+		global $conf, $db, $user;
+
+		$bridge = new ToolApiBridge($db, $user, $conf);
+		$tools = $bridge->getDefinitions();
+
+		$this->assertSame(array('contacts', 'thirdparties'), aiLoadToolsObjects(array('contacts', 'unknown', 'thirdparties', 'contacts', 12, array('x')), $tools, false), 'Unknown keys are dropped');
+		$this->assertSame(array('contacts', 'thirdparties', 'invoices', 'products'), aiLoadToolsObjects(array('contacts', 'thirdparties', 'invoices', 'products', 'users', 'proposals'), $tools, false), 'At most 4 objects');
+		$this->assertSame(array(), aiLoadToolsObjects(array('contacts'), $tools, true), 'One load_tools per question');
+		$this->assertSame(array(), aiLoadToolsObjects('contacts', $tools, false));
+		$this->assertSame(array(), aiLoadToolsObjects(array('contacts'), array(), false), 'An object of no tool the user may use is refused');
 	}
 }

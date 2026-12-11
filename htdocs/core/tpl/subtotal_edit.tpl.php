@@ -93,6 +93,11 @@ if (getDolGlobalString('PRODUCT_USE_UNITS')) {
 	$colspan += 1;
 }
 
+// Handling colspan if supplier object
+if (in_array($object->element, ['supplier_proposal', 'order_supplier', 'invoice_supplier', 'invoice_supplier_rec'])) {
+	$colspan += 1;
+}
+
 ?>
 
 <td class="linecoldesc minwidth250onall">

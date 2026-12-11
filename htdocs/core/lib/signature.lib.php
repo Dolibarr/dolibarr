@@ -28,7 +28,8 @@ function getOnlineSignatureDefaultSecuritySeed()
 {
 	global $dolibarr_main_instance_unique_id;
 
-	return substr(dol_hash('dolibarr'.$dolibarr_main_instance_unique_id, 'sha256'), 0, 32);
+	// Keep this fallback distinct from the registration hash exposed by the public ping.
+	return substr(dol_hash('onlinesignature'.$dolibarr_main_instance_unique_id, 'sha256'), 0, 32);
 }
 
 /**
