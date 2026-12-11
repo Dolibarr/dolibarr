@@ -469,7 +469,7 @@ if ($mode == "forceregistration") {
 		$company_state = getState(getDolGlobalInt('BLOCKEDLOGCERT_REGISTRATION_STATE'));
 	}
 	$arrayofdata = array(
-		'action' => 'dolibarrregistration',
+		'action' => 'dolibarrregistrationcert',	// To distinguish registrations done from module BlockedLogCert from those of module BlockedLog
 
 		'company_name' => getDolGlobalString('BLOCKEDLOGCERT_REGISTRATION_NAME', $mysoc->name),
 		'company_email' => getDolGlobalString('BLOCKEDLOGCERT_REGISTRATION_EMAIL', $mysoc->email),
