@@ -62,12 +62,11 @@ class Warehouses extends DolibarrApi
 	 *
 	 * @since	5.0.0	Initial implementation
 	 *
-	 * @param	int		$id				ID of warehouse
+	 * @param	int		$id				ID of warehouse (use 0 to get a specimen record)
 	 * @return	Object					Object with cleaned properties
 	 *
 	 * @url	GET {id}
 	 *
-	 * @throws RestException 400 Bad Request
 	 * @throws RestException 403 Not allowed
 	 * @throws RestException 404 Not found
 	 */
@@ -77,9 +76,10 @@ class Warehouses extends DolibarrApi
 			throw new RestException(403);
 		}
 		if ($id == 0) {
-			throw new RestException(400, 'No warehouse with id=0 can exist');
+			$result = $this->warehouse->initAsSpecimen();
+		} else {
+			$result = $this->warehouse->fetch($id);
 		}
-		$result = $this->warehouse->fetch($id);
 		if (!$result) {
 			throw new RestException(404, 'warehouse not found');
 		}
@@ -145,6 +145,10 @@ class Warehouses extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('t' => 'entrepot', 'ef' => 'entrepot_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
+			}
 		}
 
 		//this query will return total warehouses with the filters given
@@ -179,7 +183,8 @@ class Warehouses extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve warehouse list : '.$this->db->lasterror());
+			dol_syslog(__METHOD__.' SQL error when retrieving warehouse list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving warehouse list');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)

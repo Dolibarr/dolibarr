@@ -162,6 +162,18 @@ class ApiListCountTest extends CommonClassTest
 	}
 
 	/**
+	 * pagination_data=true returns, into pagination.total, the number of records of the full list of timespent.
+	 *
+	 * @return void
+	 */
+	public function testPaginationTotalOfTimespent()
+	{
+		$expected = count($this->callList('Projects', 'listTimespent', array('limit' => 0)));
+		$result = $this->callList('Projects', 'listTimespent', array('limit' => 1, 'pagination_data' => true));
+		$this->assertSame($expected, $result['pagination']['total']);
+	}
+
+	/**
 	 * A filter that matches nothing is a count of 0, not the 404 of the list.
 	 *
 	 * @return void
@@ -185,5 +197,25 @@ class ApiListCountTest extends CommonClassTest
 		} catch (RestException $e) {
 			$this->assertSame(400, $e->getCode());
 		}
+	}
+
+	/**
+	 * Cron jobs: limit is applied and pagination.total is the total of matching records, not the size of the page (issue #43875).
+	 *
+	 * @return void
+	 */
+	public function testCronjobsLimitAndPaginationTotal()
+	{
+		$all = $this->callList('Cronjobs', 'index', array('limit' => 0, 'status' => -1));
+		$total = count($all);
+		if ($total < 2) {
+			$this->markTestSkipped('At least 2 cron jobs are needed');
+		}
+
+		$result = $this->callList('Cronjobs', 'index', array('limit' => 1, 'status' => -1, 'pagination_data' => true));
+		$this->assertCount(1, $result['data'], 'limit=1 must return 1 record');
+		$this->assertSame($total, $result['pagination']['total']);
+		$this->assertSame($total, $result['pagination']['page_count']);
+		$this->assertSame(1, $result['pagination']['limit']);
 	}
 }

@@ -66,7 +66,7 @@ class AgendaEvents extends DolibarrApi
 	 *
 	 * @since	5.0.0	Initial implementation
 	 *
-	 * @param	int			$id			ID of Agenda Event to get
+	 * @param	int			$id			ID of Agenda Event to get (use 0 to get a specimen record)
 	 * @return	Object					Object with cleaned properties
 	 *
 	 * @throws	RestException
@@ -177,6 +177,10 @@ class AgendaEvents extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('t' => 'actioncomm', 'ef' => 'actioncomm_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
+			}
 		}
 
 		//this query will return total orders with the filters given
@@ -212,14 +216,16 @@ class AgendaEvents extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve Agenda Event list : '.$this->db->lasterror());
+			dol_syslog(__METHOD__.' SQL error when retrieving Agenda Event list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving Agenda Event list');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
 		if ($pagination_data) {
 			$totalsResult = $this->db->query($sqlTotals);
 			if (!$totalsResult) {
-				throw new RestException(503, 'Error when retrieve Agenda Event list : '.$this->db->lasterror());
+				dol_syslog(__METHOD__.' SQL error when counting Agenda Event list: '.$this->db->lasterror(), LOG_ERR);
+				throw new RestException(503, 'Error when retrieving Agenda Event list');
 			}
 			$total = $this->db->fetch_object($totalsResult)->total;
 
@@ -298,6 +304,13 @@ class AgendaEvents extends DolibarrApi
 		  $this->expensereport->lines = $lines;
 		}*/
 
+		// Check access to the project the event is attached to before creating it (when a project is provided)
+		if (!empty($this->actioncomm->fk_project)) {
+			if (!DolibarrApi::_checkAccessToResource('project', (int) $this->actioncomm->fk_project)) {
+				throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+			}
+		}
+
 		if ($this->actioncomm->create(DolibarrApiAccess::$user) < 0) {
 			throw new RestException(500, "Error creating event", array_merge(array($this->actioncomm->error), $this->actioncomm->errors));
 		}
@@ -350,6 +363,7 @@ class AgendaEvents extends DolibarrApi
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		$previous_project_id = $this->actioncomm->fk_project;
 		foreach ($request_data as $field => $value) {
 			if ($field == 'id') {
 				continue;
@@ -369,6 +383,13 @@ class AgendaEvents extends DolibarrApi
 			$this->actioncomm->$field = $this->_checkValForAPI($field, $value, $this->actioncomm);
 		}
 
+		// Check access also to the new project when it was changed
+		if ($this->actioncomm->fk_project != $previous_project_id && !empty($this->actioncomm->fk_project)) {
+			if (!DolibarrApi::_checkAccessToResource('project', (int) $this->actioncomm->fk_project)) {
+				throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+			}
+		}
+
 		// Returning false sent back an HTTP 200 with a body of false, so a refused update looked like a
 		// success to the caller. update() returns <= 0 on an error, which is an error for the API too.
 		if ($this->actioncomm->update(DolibarrApiAccess::$user, 1) <= 0) {
@@ -376,6 +397,81 @@ class AgendaEvents extends DolibarrApi
 		}
 
 		return $this->get($id);
+	}
+
+	/**
+	 * Add a reminder to an agenda event
+	 *
+	 * Like on the event card, a reminder is created for each user assigned to the event,
+	 * and replaces the reminder of the same type not sent yet. It is sent only if its type
+	 * is enabled in the agenda setup.
+	 *
+	 * @since	25.0.0	Initial implementation
+	 *
+	 * @param	int		$id					ID of Agenda Event
+	 * @param	string	$typeremind			{@from body} Type of reminder {@choice email,browser,sms}
+	 * @param	int		$offsetvalue		{@from body} Delay before the event date {@min 0}
+	 * @param	string	$offsetunit			{@from body} Unit of the delay: i=minute, h=hour, d=day, w=week {@choice i,h,d,w}
+	 * @param	int		$fk_email_template	{@from body} ID of the email template, for an email reminder (optional)
+	 * @return	int[]						IDs of the created reminders
+	 *
+	 * @url	POST {id}/reminders
+	 *
+	 * @throws RestException
+	 */
+	public function postReminder($id, $typeremind, $offsetvalue, $offsetunit, $fk_email_template = 0)
+	{
+		if (!DolibarrApiAccess::$user->hasRight('agenda', 'myactions', 'create')) {
+			throw new RestException(403, "Insufficient rights to update your Agenda Event");
+		}
+
+		$result = $this->actioncomm->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when fetching Agenda Event : '.$this->actioncomm->errorsToString());
+		}
+		if (!$result) {
+			throw new RestException(404, 'Agenda Event not found');
+		}
+		$this->actioncomm->fetch_userassigned();
+
+		if (!DolibarrApiAccess::$user->hasRight('agenda', 'allactions', 'create') && DolibarrApiAccess::$user->id != $this->actioncomm->userownerid) {
+			throw new RestException(403, "Insufficient rights to update an Agenda Event of owner id ".$this->actioncomm->userownerid.' Your id is '.DolibarrApiAccess::$user->id);
+		}
+
+		if (!DolibarrApi::_checkAccessToResource('agenda', $this->actioncomm->id, 'actioncomm', '', 'fk_soc', 'id')) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
+		$reminder = new ActionCommReminder($this->db);
+		$reminder->dateremind = dol_time_plus_duree((int) $this->actioncomm->datep, -1 * $offsetvalue, $offsetunit);
+		$reminder->typeremind = $typeremind;
+		$reminder->offsetvalue = $offsetvalue;
+		$reminder->offsetunit = $offsetunit;
+		$reminder->status = ActionCommReminder::STATUS_TODO;
+		$reminder->fk_actioncomm = $this->actioncomm->id;
+		if ($typeremind == 'email') {
+			$reminder->fk_email_template = $fk_email_template;
+		}
+
+		$reminderids = array();
+		$this->db->begin();
+		$sqldelete = "DELETE FROM ".$this->db->prefix()."actioncomm_reminder";
+		$sqldelete .= " WHERE fk_actioncomm = ".((int) $this->actioncomm->id)." AND typeremind = '".$this->db->escape($typeremind)."' AND status = ".((int) ActionCommReminder::STATUS_TODO);
+		if (!$this->db->query($sqldelete)) {
+			$this->db->rollback();
+			throw new RestException(500, 'Error when replacing the reminder : '.$this->db->lasterror());
+		}
+		foreach ($this->actioncomm->userassigned as $userassigned) {
+			$reminder->fk_user = $userassigned['id'];
+			if ($reminder->create(DolibarrApiAccess::$user) <= 0) {
+				$this->db->rollback();
+				throw new RestException(500, 'Error when creating the reminder : '.$reminder->errorsToString());
+			}
+			$reminderids[] = (int) $reminder->id;
+		}
+		$this->db->commit();
+
+		return $reminderids;
 	}
 
 	/**

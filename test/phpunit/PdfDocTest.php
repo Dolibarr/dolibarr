@@ -276,7 +276,7 @@ class PdfDocTest extends CommonClassTest
 				6 => "<< /Type /FontDescriptor /FontName /Helvetica /Flags 32 /Style ".$style." /ItalicAngle 0 >>",
 			));
 
-			$file = tempnam(sys_get_temp_dir(), 'tcpdi').'.pdf';
+			$file = self::getTempDir().'/tcpdi-'.getmypid().'-'.$case.'.pdf';
 			file_put_contents($file, $pdf);
 
 			$tcpdi = new TCPDI();
@@ -318,7 +318,7 @@ class PdfDocTest extends CommonClassTest
 
 		$sizes = array();
 		foreach (array('name' => '/FlateDecode', 'array' => '[/FlateDecode]') as $case => $filter) {
-			$file = tempnam(sys_get_temp_dir(), 'tcpdi').'.pdf';
+			$file = self::getTempDir().'/tcpdi-'.getmypid().'-'.$case.'.pdf';
 			file_put_contents($file, $this->buildPdfWithObjectStream($objects, $content, ' ', $filter));
 
 			$tcpdi = new TCPDI();
@@ -355,7 +355,7 @@ class PdfDocTest extends CommonClassTest
 
 		$sizes = array();
 		foreach (array('space' => ' ', 'spaces' => '    ', 'newline' => "\n", 'tab' => "\t") as $case => $sep) {
-			$file = tempnam(sys_get_temp_dir(), 'tcpdi').'.pdf';
+			$file = self::getTempDir().'/tcpdi-'.getmypid().'-'.$case.'.pdf';
 			file_put_contents($file, $this->buildPdf($objects, $sep));
 
 			$tcpdi = new TCPDI();
@@ -401,7 +401,7 @@ class PdfDocTest extends CommonClassTest
 		);
 
 		foreach ($documents as $case => $document) {
-			$file = tempnam(sys_get_temp_dir(), 'tcpdi').'.pdf';
+			$file = self::getTempDir().'/tcpdi-'.getmypid().'-'.$case.'.pdf';
 			file_put_contents($file, $document);
 
 			$message = '';
@@ -441,7 +441,7 @@ class PdfDocTest extends CommonClassTest
 
 		$sizes = array();
 		foreach ($streams as $case => $stream) {
-			$file = tempnam(sys_get_temp_dir(), 'tcpdi').'.pdf';
+			$file = self::getTempDir().'/tcpdi-'.getmypid().'-'.$case.'.pdf';
 			$object = "<< /Filter /FlateDecode /Length ".strlen($stream)." >>\nstream\n".$stream."\nendstream";
 			file_put_contents($file, $this->buildPdf($objects + array(4 => $object)));
 
@@ -479,7 +479,7 @@ class PdfDocTest extends CommonClassTest
 
 		$sizes = array();
 		foreach (array('space' => ' ', 'crlf' => "\r\n", 'spaces' => '  ', 'newline' => "\n") as $case => $sep) {
-			$file = tempnam(sys_get_temp_dir(), 'tcpdi').'.pdf';
+			$file = self::getTempDir().'/tcpdi-'.getmypid().'-'.$case.'.pdf';
 			file_put_contents($file, $this->buildPdfWithObjectStream($objects, $content, $sep));
 
 			$tcpdi = new TCPDI();
@@ -527,7 +527,7 @@ class PdfDocTest extends CommonClassTest
 
 		$sizes = array();
 		foreach ($documents as $case => $data) {
-			$file = tempnam(sys_get_temp_dir(), 'tcpdi').'.pdf';
+			$file = self::getTempDir().'/tcpdi-'.getmypid().'-'.$case.'.pdf';
 			file_put_contents($file, $data);
 
 			$tcpdi = new TCPDI();
@@ -570,7 +570,7 @@ class PdfDocTest extends CommonClassTest
 		// the number of bytes read after that dictionary.
 		$sizes = array();
 		foreach (array('small' => 123456789, 'huge' => 268435456) as $case => $length) {
-			$file = tempnam(sys_get_temp_dir(), 'tcpdi').'.pdf';
+			$file = self::getTempDir().'/tcpdi-'.getmypid().'-'.$case.'.pdf';
 			file_put_contents($file, $this->buildPdf($objects + array(6 => "<< /Length ".$length." /Kind /Layer >>")));
 
 			$tcpdi = new TCPDI();
@@ -608,7 +608,7 @@ class PdfDocTest extends CommonClassTest
 
 		$sizes = array();
 		foreach ($lengths as $case => $length) {
-			$file = tempnam(sys_get_temp_dir(), 'tcpdi').'.pdf';
+			$file = self::getTempDir().'/tcpdi-'.getmypid().'-'.$case.'.pdf';
 			$object = "<< /Length ".$length." >>\nstream\n".$content."\nendstream";
 			file_put_contents($file, $this->buildPdf($objects + array(4 => $object)));
 
@@ -666,7 +666,7 @@ class PdfDocTest extends CommonClassTest
 
 		$sizes = array();
 		foreach ($cases as $case => $objects) {
-			$file = tempnam(sys_get_temp_dir(), 'tcpdi').'.pdf';
+			$file = self::getTempDir().'/tcpdi-'.getmypid().'-'.$case.'.pdf';
 			file_put_contents($file, $this->buildPdf($objects));
 
 			$tcpdi = new TCPDI();

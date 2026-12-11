@@ -375,6 +375,7 @@ abstract class CommonClassTest extends TestCase
 		'bank' => 'Banque',
 		'barcode' => 'Barcode',
 		'blockedlog' => 'BlockedLog',
+		'blockedlogcert' => null,  // Init not tested by ModulesTest: it defines CERTIF_LNE=1 for the whole process and needs the remote obfuscation key
 		'bom' => 'Bom',
 		'bookcal' => 'BookCal',
 		'bookmark' => 'Bookmark',
@@ -556,6 +557,19 @@ abstract class CommonClassTest extends TestCase
 			// @phan-suppress-next-line PhanUndeclaredMethod
 			$this->assertFileDoesNotExist($file, $message);
 		}
+	}
+
+	/**
+	 * Return the directory for temporary files of tests, created if not found.
+	 * Never use sys_get_temp_dir(): it may be outside of open_basedir (it is on the Windows CI).
+	 *
+	 * @return string	Path of the temporary directory
+	 */
+	protected static function getTempDir()
+	{
+		$dir = DOL_DATA_ROOT.'/admin/temp';
+		dol_mkdir($dir);
+		return $dir;
 	}
 
 

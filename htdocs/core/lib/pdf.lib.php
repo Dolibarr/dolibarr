@@ -476,10 +476,9 @@ function pdfBuildThirdpartyName($thirdparty, Translate $outputlangs, $includeali
  * 		@param	int			          $usecontact		    Use contact instead of company
  * 		@param	string  	          $mode				    Address type ('source', 'target', 'targetshipping', 'targetwithdetails', 'targetwithdetails_xxx': target but include also phone/fax/email/url)
  *      @param  ?CommonObject         $object               Object we want to build document for
- *      @param   string               $type                 Type of address ('BILLING' or 'SHIPPING')
  * 		@return	string|int				    		        String with full address or -1 if KO
  */
-function pdf_build_address($outputlangs, $sourcecompany, $targetcompany = '', $targetcontact = '', $usecontact = 0, $mode = 'source', $object = null, $type = 'BILLING')
+function pdf_build_address($outputlangs, $sourcecompany, $targetcompany = '', $targetcontact = '', $usecontact = 0, $mode = 'source', $object = null)
 {
 	global $hookmanager;
 
@@ -489,6 +488,9 @@ function pdf_build_address($outputlangs, $sourcecompany, $targetcompany = '', $t
 	if (($mode == 'target' || $mode == 'targetshipping') && !is_object($targetcompany)) {
 		return -1;
 	}
+
+	// Intra-community VAT and professional ids are shown only on billing address, not on shipping address
+	$type = ($mode == 'targetshipping' ? 'SHIPPING' : 'BILLING');
 
 	if (!empty($sourcecompany->state_id) && empty($sourcecompany->state)) {
 		$sourcecompany->state = getState($sourcecompany->state_id);
@@ -1098,6 +1100,8 @@ function pdfWriteVATArray($docgenerator, &$index, $pdf, $outputlangs, $outputlan
 function pdfWriteAlreadyPaid($docgenerator, &$index, $pdf, $outputlangs, $outputlangsbis, $object, $col1x, $col2x, $largcol2, $tab2_top, $tab2_hl, $deja_regle, $creditnoteamount, $depositsamount, $resteapayer, $resteapayer_origin)
 {
 	global $mysoc;
+
+	include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';	// For isALNERunningVersion()
 
 	$useborder = 0;
 
@@ -2997,8 +3001,10 @@ function pdf_getlinetotalexcltax($object, $i, $outputlangs, $hidedetails = 0)
 		} elseif (empty($hidedetails) || $hidedetails > 1) {
 			$total_ht = (isModEnabled("multicurrency") && $object->multicurrency_tx != 1 ? $object->lines[$i]->multicurrency_total_ht : $object->lines[$i]->total_ht);
 			// The property situation_percent and the method getSituationRatio() exist only on invoice lines (FactureLigne)
-			if ($object->lines[$i] instanceof FactureLigne && !empty($object->lines[$i]->situation_percent) && $object->lines[$i]->situation_percent > 0) {
-				$total_ht *= $object->lines[$i]->getSituationRatio();
+			$line = $object->lines[$i];
+			// @phan-suppress-next-line PhanUndeclaredProperty
+			if ($line instanceof FactureLigne && !empty($line->situation_percent) && $line->situation_percent > 0) {
+				$total_ht *= $line->getSituationRatio();
 			}
 			$result .= price($sign * $total_ht, 0, $outputlangs);
 		}
@@ -3047,6 +3053,7 @@ function pdf_getlinetotalwithtax($object, $i, $outputlangs, $hidedetails = 0)
 			$total_ttc = (isModEnabled("multicurrency") && $object->multicurrency_tx != 1 ? $object->lines[$i]->multicurrency_total_ttc : $object->lines[$i]->total_ttc);
 			// The property situation_percent and the method getSituationRatio() exist only on invoice lines (FactureLigne)
 			$line = $object->lines[$i];
+			// @phan-suppress-next-line PhanUndeclaredProperty
 			if ($line instanceof FactureLigne && !empty($line->situation_percent) && $line->situation_percent > 0) {
 				$total_ttc *= $line->getSituationRatio();
 			}
@@ -3458,6 +3465,13 @@ function pdf_render_subtotals(
 		while ($pdf->getNumPages() < $pageAfter) {
 			$pdf->AddPage();
 		}
+
+		for ($p = $savePage + 1; $p < $pageAfter; $p++) {
+			$pdf->setPage($p);
+			$pdf->SetXY($generator->marge_gauche, $pdf->getMargins()['top']);
+			$pdf->MultiCell($width, $pdf->getPageHeight() - $pdf->getBreakMargin() - $pdf->getMargins()['top'], '', 0, '', true);
+		}
+
 		$pdf->setPage($pageAfter);
 		$pdf->SetXY($generator->marge_gauche, $pdf->getMargins()['top']);
 		$pdf->MultiCell($width, max(0, $yAfter - $pdf->getMargins()['top']), '', 0, '', true);

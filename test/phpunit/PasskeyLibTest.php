@@ -28,6 +28,7 @@ global $conf,$user,$langs,$db;
 //require_once 'PHPUnit/Autoload.php';
 require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/passkey.lib.php';
+require_once dirname(__FILE__).'/../../htdocs/core/lib/ldap.lib.php';
 require_once dirname(__FILE__).'/../../htdocs/user/class/user.class.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
@@ -215,5 +216,25 @@ class PasskeyLibTest extends CommonClassTest
 		$conf->file->main_authentication = 'dolibarr,passkey';
 		$this->assertFalse(passkeyUserHasPasskey($db, 0), 'False without user');
 		$this->assertFalse(passkeyUserHasPasskey($db, 999999999), 'False for a user without passkey');
+	}
+
+	/**
+	 * testLdapEvaluateAccountEntry
+	 *
+	 * @return  void
+	 */
+	public function testLdapEvaluateAccountEntry()
+	{
+		$this->assertEquals('ok', ldapEvaluateAccountEntry(array('dn' => 'uid=a'))['status'], 'An entry without attribute of state is valid');
+		$this->assertEquals('ok', ldapEvaluateAccountEntry(array('useraccountcontrol' => array('512')))['status'], 'Active Directory normal account');
+		$this->assertEquals('disabled', ldapEvaluateAccountEntry(array('useraccountcontrol' => array('514')))['status'], 'Active Directory ACCOUNTDISABLE');
+		$this->assertEquals('locked', ldapEvaluateAccountEntry(array('lockouttime' => array('133500000000000000')))['status'], 'Active Directory lockoutTime without the computed value');
+		$this->assertEquals('ok', ldapEvaluateAccountEntry(array('lockouttime' => array('133500000000000000')), 0)['status'], 'Active Directory lockout over, from the computed value');
+		$this->assertEquals('locked', ldapEvaluateAccountEntry(array('lockouttime' => array('0')), 16)['status'], 'Active Directory UF_LOCKOUT');
+		$this->assertEquals('ok', ldapEvaluateAccountEntry(array('accountexpires' => array('9223372036854775807')))['status'], 'Active Directory account that never expires');
+		$this->assertEquals('expired', ldapEvaluateAccountEntry(array('accountexpires' => array('130000000000000000')))['status'], 'Active Directory account expired in 2012');
+		$this->assertEquals('locked', ldapEvaluateAccountEntry(array('pwdaccountlockedtime' => array('000001010000Z')))['status'], 'OpenLDAP ppolicy lock');
+		$this->assertEquals('disabled', ldapEvaluateAccountEntry(array('nsaccountlock' => array('TRUE')))['status'], '389 Directory Server lock');
+		$this->assertEquals('ok', ldapEvaluateAccountEntry(array('nsaccountlock' => array('false')))['status'], '389 Directory Server unlocked');
 	}
 }

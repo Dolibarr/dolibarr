@@ -3158,8 +3158,14 @@ class Form
 		}
 		if (getDolGlobalString('USER_HIDE_INACTIVE_IN_COMBOBOX') || $notdisabled) {
 			$sql .= " AND (u.statut <> 0";
-			if (!empty($selected)) {
-				$sql .= " OR u.rowid IN (".$this->db->sanitize(implode(',', $selected)).")";	// We must always keep the selected users to avoid to loose it/them when updating
+			$selectedids = array();
+			foreach ((array) $selected as $tmpselectedid) {
+				if ((int) $tmpselectedid > 0) {
+					$selectedids[] = (int) $tmpselectedid;
+				}
+			}
+			if (!empty($selectedids)) {
+				$sql .= " OR u.rowid IN (".$this->db->sanitize(implode(',', $selectedids)).")";	// We must always keep the selected users to avoid to loose it/them when updating
 			}
 			$sql .= ")";
 		}
@@ -3813,6 +3819,11 @@ class Form
 										html.append(tag);
 									});
 
+									// The price loaded for the parent is not the price of the variant: clear it so the variant price is used
+									html.on(\'change\', function () {
+										jQuery(\'#price_ht, #price_ttc, #multicurrency_price_ht, #multicurrency_price_ttc\').val(\'\');
+									});
+
 									span.append(html);
 									jQuery(\'div#attributes_box\').append(span);
 								});
@@ -3907,6 +3918,11 @@ class Form
 										}
 
 										html.append(tag);
+									});
+
+									// The price loaded for the parent is not the price of the variant: clear it so the variant price is used
+									html.on(\'change\', function () {
+										jQuery(\'#price_ht, #price_ttc, #multicurrency_price_ht, #multicurrency_price_ttc\').val(\'\');
 									});
 
 									span.append(html);
@@ -4515,8 +4531,8 @@ class Form
 		$outpbq = empty($objp->price_by_qty_rowid) ? '' : $objp->price_by_qty_rowid;
 
 		$outtype = $objp->fk_product_type;
-		$outdurationvalue = $outtype == Product::TYPE_SERVICE ? substr($objp->duration, 0, dol_strlen($objp->duration) - 1) : '';
-		$outdurationunit = $outtype == Product::TYPE_SERVICE ? substr($objp->duration, -1) : '';
+		$outdurationvalue = $outtype == Product::TYPE_SERVICE ? substr((string) $objp->duration, 0, dol_strlen((string) $objp->duration) - 1) : '';
+		$outdurationunit = $outtype == Product::TYPE_SERVICE ? substr((string) $objp->duration, -1) : '';
 
 		if ($outorigin && getDolGlobalString('PRODUCT_SHOW_ORIGIN_IN_COMBO')) {
 			require_once DOL_DOCUMENT_ROOT . '/core/lib/company.lib.php';
@@ -5051,8 +5067,8 @@ class Form
 				$outqty = 1;
 				$outdiscount = 0;
 				$outtype = $objp->fk_product_type;
-				$outdurationvalue = $outtype == Product::TYPE_SERVICE ? substr($objp->duration, 0, dol_strlen($objp->duration) - 1) : '';
-				$outdurationunit = $outtype == Product::TYPE_SERVICE ? substr($objp->duration, -1) : '';
+				$outdurationvalue = $outtype == Product::TYPE_SERVICE ? substr((string) $objp->duration, 0, dol_strlen((string) $objp->duration) - 1) : '';
+				$outdurationunit = $outtype == Product::TYPE_SERVICE ? substr((string) $objp->duration, -1) : '';
 
 				// Units
 				$outvalUnits = '';
@@ -5094,7 +5110,7 @@ class Form
 				if ($filterkey && $filterkey != '') {
 					$objRef = preg_replace('/(' . preg_quote($filterkey, '/') . ')/i', '<strong>$1</strong>', $objRef, 1);
 				}
-				$objRefFourn = $objp->ref_fourn;
+				$objRefFourn = (string) $objp->ref_fourn;
 				if ($filterkey && $filterkey != '') {
 					$objRefFourn = preg_replace('/(' . preg_quote($filterkey, '/') . ')/i', '<strong>$1</strong>', $objRefFourn, 1);
 				}
@@ -11343,11 +11359,11 @@ class Form
 				// Note: $val['checked'] <> 0 means we must show the field into the combo list  @phan-suppress-next-line PhanTypePossiblyInvalidDimOffset
 				$listoffieldsforselection .= '<li '.(!empty($draganddrop) ? 'class="fieldsortable" id="'.$key : '').'"><input type="checkbox" id="checkbox' . $key . '" value="' . $key . '"' . ((!array_key_exists('checked', $val) || empty($val['checked']) || $val['checked'] == '-1') ? '' : ' checked="checked"') . ' data-position="'.(empty($val['position']) ? '' : $val['position']).'" />';
 				$listoffieldsforselection .= '<label for="checkbox' . $key . '" class="paddingleft">';
-				$listoffieldsforselection .= dolPrintHTML(dol_string_nohtmltag($langs->trans($val['label'])));
+				$listoffieldsforselection .= dolPrintHTML(dol_string_nohtmltag($langs->transnoentitiesnoconv($val['label'])));
 				$listoffieldsforselection .= '</label>';
 				if (!empty($draganddrop)) {
 					// Picto of drag and drop, at the end of the line
-					$listoffieldsforselection .= img_picto($langs->trans("MoveField", !empty($key) ? $key : 'none'), 'grip', 'class="opacitymedium boxhandle hideonsmartphone cursormove"');
+					$listoffieldsforselection .= img_picto($langs->trans("MoveField", !empty($key) ? $key : 'none'), 'grip', 'class="opacitymedium boxhandle cursormove"');
 				}
 				$listoffieldsforselection .= '</li>';
 				$listcheckedstring .= (empty($val['checked']) ? '' : $key . ',');
@@ -12659,7 +12675,7 @@ class Form
 				if ($maxmin > 0) {
 					$ret .= '<input type="hidden" name="MAX_FILE_SIZE" value="' . ($maxmin * 1024) . '">';    // MAX_FILE_SIZE must precede the field type=file
 				}
-				$ret .= '<input type="file" class="flat maxwidth200onsmartphone" name="photo" id="photoinput" accept="image/*"' . ($capture ? ' capture="' . dolPrintHTMLForAttribute($capture) . '"' : '') . '>';
+				$ret .= '<input type="file" class="flat maxwidth200onsmartphone maxwidthinputfileonsmartphone" name="photo" id="photoinput" accept="image/*"' . ($capture ? ' capture="' . dolPrintHTMLForAttribute($capture) . '"' : '') . '>';
 				$ret .= '</td></tr>';
 				$ret .= '</table>';
 			}

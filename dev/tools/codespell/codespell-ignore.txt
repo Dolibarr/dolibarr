@@ -7,6 +7,9 @@ provid
 # PostgreSQL
 postgresql
 
+# Field of the GitHub GraphQL API
+pullrequests
+
 # ZAR currency
 zar
 

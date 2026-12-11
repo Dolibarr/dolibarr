@@ -125,7 +125,7 @@ class mailing_xinputfile extends MailingTargets
 		if ($maxmin > 0) {
 			$s .= '<input type="hidden" name="MAX_FILE_SIZE" value="'.($maxmin * 1024).'">';	// MAX_FILE_SIZE must precede the field type=file
 		}
-		$s .= '<input type="file" name="username" class="flat">';
+		$s .= '<input type="file" name="username" class="flat maxwidthinputfileonsmartphone">';
 		return $s;
 	}
 

@@ -1693,7 +1693,7 @@ class Societe extends CommonObject
 
 			if ($this->localtax2_assuj == 1) {
 				if ($this->localtax2_value != '') {
-					$sql .= ",localtax2_value = ".((float) $this->localtax2_value);
+					$sql .= ", localtax2_value = ".((float) $this->localtax2_value);
 				} else {
 					$sql .= ",localtax2_value = 0.000";
 				}
@@ -2714,6 +2714,27 @@ class Societe extends CommonObject
 					foreach ($categs_type as $cat) {
 						$cat->del_type($this, $type);
 					}
+				}
+			}
+
+			// Delete the events through ActionComm, so their attendees, links, files and triggers are handled too
+			if (!$error) {
+				require_once DOL_DOCUMENT_ROOT.'/comm/action/class/actioncomm.class.php';
+				$sql = "SELECT id FROM ".MAIN_DB_PREFIX."actioncomm WHERE fk_soc = ".((int) $id);
+				$resql = $this->db->query($sql);
+				if ($resql) {
+					$actioncomm = new ActionComm($this->db);
+					while ($obj = $this->db->fetch_object($resql)) {
+						if ($actioncomm->fetch($obj->id) > 0 && $actioncomm->delete($fuser) < 0) {
+							$error++;
+							$this->errors[] = $actioncomm->error;
+							break;
+						}
+					}
+					$this->db->free($resql);
+				} else {
+					$error++;
+					$this->errors[] = $this->db->lasterror();
 				}
 			}
 
@@ -4814,7 +4835,7 @@ class Societe extends CommonObject
 			$isACompany = 3;
 		} else {
 			if (!getDolGlobalString('MAIN_CUSTOMERS_ARE_COMPANIES_EVEN_IF_SET_AS_INDIVIDUAL')) {	// never or rarely set
-				if (preg_match('/^TE_PRIVATE/', $this->typent_code)) {	// TODO Add a field is_a_company into dictionary
+				if (preg_match('/^TE_PRIVATE/', (string) $this->typent_code)) {	// TODO Add a field is_a_company into dictionary
 					$isACompany = 0;
 				}
 			} else {
@@ -4856,20 +4877,21 @@ class Societe extends CommonObject
 	public function LoadSupplierCateg()
 	{
 		// phpcs:enable
-		$this->supplierCategories = array();
-		$sql = "SELECT rowid, label";
-		$sql .= " FROM ".MAIN_DB_PREFIX."categorie";
-		$sql .= " WHERE type = ".Categorie::TYPE_SUPPLIER;
+		require_once DOL_DOCUMENT_ROOT.'/categories/class/categorie.class.php';
 
-		$resql = $this->db->query($sql);
-		if ($resql) {
-			while ($obj = $this->db->fetch_object($resql)) {
-				$this->supplierCategories[$obj->rowid] = $obj->label;
-			}
-			return 0;
-		} else {
+		$this->supplierCategories = array();
+
+		$categstatic = new Categorie($this->db);
+		$categories = $categstatic->get_all_categories(Categorie::TYPE_SUPPLIER);
+		if (!is_array($categories)) {
+			$this->error = $categstatic->error;
+			$this->errors = $categstatic->errors;
 			return -1;
 		}
+		foreach ($categories as $categ) {
+			$this->supplierCategories[$categ->id] = $categ->label;
+		}
+		return 0;
 	}
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps

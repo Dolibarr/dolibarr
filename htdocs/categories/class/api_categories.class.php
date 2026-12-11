@@ -76,7 +76,7 @@ class Categories extends DolibarrApi
 	 * @since	5.0.0	Initial implementation
 	 * @since	11.0.0	Added include_childs parameter
 	 *
-	 * @param	int		$id ID of category
+	 * @param	int		$id ID of category (use 0 to get a specimen record)
 	 * @param	bool	$include_childs Include child categories list (true or false)
 	 * @return	array   Data without useless information
 	 * @phan-return Categorie
@@ -90,7 +90,11 @@ class Categories extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->category->fetch($id);
+		if ($id == 0) {
+			$result = $this->category->initAsSpecimen();
+		} else {
+			$result = $this->category->fetch($id);
+		}
 		if ($result < 0) {
 			throw new RestException(500, 'Error when fetching category', array_merge(array($this->category->error), $this->category->errors));
 		} elseif ($result == 0) {
@@ -101,7 +105,7 @@ class Categories extends DolibarrApi
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
-		if ($include_childs) {
+		if ($include_childs && $id > 0) {
 			$cats = $this->category->get_filles();
 			if (!is_array($cats)) {
 				throw new RestException(500, 'Error when fetching child categories', array_merge(array($this->category->error), $this->category->errors));
@@ -325,6 +329,9 @@ class Categories extends DolibarrApi
 			throw new RestException(403);
 		}
 
+		if (empty($id)) {
+			throw new RestException(404, 'category not found');
+		}
 		$result = $this->category->fetch($id);
 		if ($result < 0) {
 			throw new RestException(500, 'Error when fetching category', array_merge(array($this->category->error), $this->category->errors));
@@ -390,6 +397,9 @@ class Categories extends DolibarrApi
 	{
 		if (!DolibarrApiAccess::$user->hasRight('categorie', 'supprimer')) {
 			throw new RestException(403);
+		}
+		if (empty($id)) {
+			throw new RestException(404, 'category not found');
 		}
 		$result = $this->category->fetch($id);
 		if ($result < 0) {
@@ -548,6 +558,9 @@ class Categories extends DolibarrApi
 			throw new RestException(403);
 		}
 
+		if (empty($id)) {
+			throw new RestException(404, 'category not found');
+		}
 		$result = $this->category->fetch($id);
 		if ($result < 0) {
 			throw new RestException(500, 'Error when fetching category', array_merge(array($this->category->error), $this->category->errors));
@@ -658,6 +671,9 @@ class Categories extends DolibarrApi
 			throw new RestException(403);
 		}
 
+		if (empty($id)) {
+			throw new RestException(404, 'category not found');
+		}
 		$result = $this->category->fetch($id);
 		if ($result < 0) {
 			throw new RestException(500, 'Error when fetching category', array_merge(array($this->category->error), $this->category->errors));
@@ -768,6 +784,9 @@ class Categories extends DolibarrApi
 			throw new RestException(403);
 		}
 
+		if (empty($id)) {
+			throw new RestException(404, 'category not found');
+		}
 		$result = $this->category->fetch($id);
 		if ($result < 0) {
 			throw new RestException(500, 'Error when fetching category', array_merge(array($this->category->error), $this->category->errors));
@@ -871,6 +890,9 @@ class Categories extends DolibarrApi
 			throw new RestException(403);
 		}
 
+		if (empty($id)) {
+			throw new RestException(404, 'category not found');
+		}
 		$result = $this->category->fetch($id);
 		if ($result < 0) {
 			throw new RestException(500, 'Error when fetching category', array_merge(array($this->category->error), $this->category->errors));
@@ -1087,7 +1109,7 @@ class Categories extends DolibarrApi
 	 * @since	10.0.0	Initial implementation
 	 *
 	 * @param int        $id         ID of category
-	 * @param string     $type       Type of category ('member', 'customer', 'supplier', 'product', 'contact', 'project')
+	 * @param string     $type       Type of object ('member', 'customer', 'supplier', 'product', 'contact', 'project', 'ticket')
 	 * @param int        $onlyids    Return only ids of objects (consume less memory)
 	 *
 	 * @return mixed
@@ -1106,6 +1128,9 @@ class Categories extends DolibarrApi
 			throw new RestException(400, 'The "type" parameter is required.');
 		}
 
+		if (empty($id)) {
+			throw new RestException(404, 'category not found');
+		}
 		$result = $this->category->fetch($id);
 		if ($result < 0) {
 			throw new RestException(500, 'Error when fetching category', array_merge(array($this->category->error), $this->category->errors));
@@ -1128,7 +1153,10 @@ class Categories extends DolibarrApi
 			'project' => array(DolibarrApiAccess::$user->hasRight('projet', 'lire'), 'project', ''),
 			'ticket' => array(DolibarrApiAccess::$user->hasRight('ticket', 'read'), 'ticket', ''),
 		);
-		if (isset($readaccess[$type]) && !$readaccess[$type][0]) {
+		if (!isset($readaccess[$type])) {
+			throw new RestException(400, "this type is not recognized yet.");
+		}
+		if (!$readaccess[$type][0]) {
 			throw new RestException(403, 'Access to the objects of type '.$type.' not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
@@ -1158,7 +1186,7 @@ class Categories extends DolibarrApi
 		if (is_object($objects_api)) {
 			foreach ($objects as $obj) {
 				$objid = is_object($obj) ? (int) $obj->id : (int) $obj;
-				if (isset($readaccess[$type]) && !DolibarrApi::_checkAccessToResource($readaccess[$type][1], $objid, $readaccess[$type][2])) {
+				if (!DolibarrApi::_checkAccessToResource($readaccess[$type][1], $objid, $readaccess[$type][2])) {
 					continue;
 				}
 				$cleaned_objects[] = $objects_api->_cleanObjectDatas($obj);

@@ -91,6 +91,9 @@ if (empty($senderissupplier)) {
 if (empty($inputalsopricewithtax)) {
 	$inputalsopricewithtax = 0;
 }
+if (!isset($usehm)) {
+	$usehm = getDolGlobalInt('MAIN_USE_HOURMIN_IN_DATE_RANGE'); // Not visible when this template is included by formAddObjectLine()
+}
 // Define colspan for the button 'Add'
 $colspan = 3; // Columns: total ht + col edit + col delete
 if (isModEnabled("multicurrency") && $this->multicurrency_code && $this->multicurrency_code != $conf->currency) {
@@ -675,9 +678,9 @@ if ((isModEnabled("service") || ($object->element == 'contrat')) && $dateSelecto
 		print ' &nbsp; '.$langs->trans("DateEndPlanned").' ';
 		print $form->selectDate($date_end, "date_end", $usehm, $usehm, 1, "addproduct");
 	} else {
-		print $langs->trans('ServiceLimitedDuration').' '.$langs->trans('From').' ';
+		print '<span class="opacitymedium" title="'.dolPrintHTMLForAttribute($langs->transnoentities('ServiceLimitedDuration')).'">'.$langs->trans('From').'</span> ';
 		print $form->selectDate($date_start, 'date_start', getDolGlobalInt('MAIN_USE_HOURMIN_IN_DATE_RANGE'), getDolGlobalInt('MAIN_USE_HOURMIN_IN_DATE_RANGE'), 1, "addproduct", 1, 0);
-		print ' '.$langs->trans('to').' ';
+		print ' <span class="opacitymedium" title="'.dolPrintHTMLForAttribute($langs->transnoentities('ServiceLimitedDuration')).'">'.$langs->trans('to').'</span> ';
 		print $form->selectDate($date_end, 'date_end', getDolGlobalInt('MAIN_USE_HOURMIN_IN_DATE_RANGE'), getDolGlobalInt('MAIN_USE_HOURMIN_IN_DATE_RANGE'), 1, "addproduct", 1, 0);
 	}
 

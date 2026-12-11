@@ -57,7 +57,7 @@ class Donations extends DolibarrApi
 	 *
 	 * Return an array with donation information
 	 *
-	 * @param   int         $id         ID of order
+	 * @param   int         $id         ID of donation (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @throws	RestException
@@ -68,8 +68,12 @@ class Donations extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->don->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->don->initAsSpecimen();
+		} else {
+			$result = $this->don->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'Donation not found');
 		}
 
@@ -208,6 +212,10 @@ class Donations extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('t' => 'don', 'ef' => 'don_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
+			}
 		}
 
 		//this query will return total orders with the filters given
@@ -246,7 +254,8 @@ class Donations extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve donation list : '.$this->db->lasterror());
+			dol_syslog(__METHOD__.' SQL error when retrieving donation list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving donation list');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
@@ -326,11 +335,11 @@ class Donations extends DolibarrApi
 		}
 
 		$result = $this->don->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Donation not found');
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('donation', $this->don->id)) {
+		if (!DolibarrApi::_checkAccessToResource('don', $this->don->id)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 		foreach ($request_data as $field => $value) {
@@ -375,11 +384,11 @@ class Donations extends DolibarrApi
 		}
 
 		$result = $this->don->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Donation not found');
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('donation', $this->don->id)) {
+		if (!DolibarrApi::_checkAccessToResource('don', $this->don->id)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
@@ -424,7 +433,7 @@ class Donations extends DolibarrApi
 		}
 
 		$result = $this->don->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Donation not found');
 		}
 
@@ -441,7 +450,7 @@ class Donations extends DolibarrApi
 			throw new RestException(500, 'Error when validating Order: '.$this->don->errorsToString());
 		}
 		$result = $this->don->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Order not found');
 		}
 
