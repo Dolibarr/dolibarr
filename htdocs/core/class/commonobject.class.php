@@ -5140,7 +5140,8 @@ abstract class CommonObject
 		if (!empty($this->table_element_line) && ($this->table_element_line != 'expeditiondet')) {
 			$total_discount = 0.00;
 
-			$sql = "SELECT subprice as pu_ht, qty, remise_percent, total_ht";
+			// Lines of supplier invoices store the unit price into pu_ht, other lines into subprice
+			$sql = "SELECT ".($this->table_element_line == 'facture_fourn_det' ? 'pu_ht' : 'subprice')." as pu_ht, qty, remise_percent, total_ht";
 			$sql .= " FROM ".$this->db->prefix().$this->table_element_line;
 			$sql .= " WHERE ".$this->fk_element." = ".((int) $this->id);
 
@@ -6253,11 +6254,12 @@ abstract class CommonObject
 	 */
 	public function addThumbs($file, $quality = 50)
 	{
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/images.lib.php';
+
 		$file_osencoded = dol_osencode($file);
 
-		if (file_exists($file_osencoded)) {
-			require_once DOL_DOCUMENT_ROOT.'/core/lib/images.lib.php';
-
+		// Not an image file name (e.g. a PDF renamed on a Documents tab): nothing to do
+		if (file_exists($file_osencoded) && image_format_supported($file) >= 0) {
 			$tmparraysize = getDefaultImageSizes();
 			$maxwidthsmall = $tmparraysize['maxwidthsmall'];
 			$maxheightsmall = $tmparraysize['maxheightsmall'];
