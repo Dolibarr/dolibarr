@@ -2232,6 +2232,40 @@ $(function() {
 	}
 	document.addEventListener('touchend', dolTouchEnd);
 	document.addEventListener('touchcancel', dolTouchEnd);
+
+	/* In the DoliDroid webview, a move down on a page at top starts the native "swipe to refresh" that reloads the page.
+	   We disable it during a touch on a drag handle or into an inner area already scrolled. */
+	var dolSwipeRefreshDisabled = false;
+
+	function dolIsInScrolledArea(element) {
+		while (element && element !== document.body && element !== document.documentElement) {
+			if (element.scrollTop > 0) {
+				return true;
+			}
+			element = element.parentElement;
+		}
+		return false;
+	}
+
+	document.addEventListener('touchstart', function (event) {
+		if (typeof window.HTMLOUT === 'undefined' || typeof window.HTMLOUT.setSwipeRefreshAllowed === 'undefined') {
+			return;
+		}
+		var target = event.target;
+		if ((target.closest && target.closest('.boxhandle')) || dolIsInScrolledArea(target)) {
+			dolSwipeRefreshDisabled = true;
+			window.HTMLOUT.setSwipeRefreshAllowed(false);
+		}
+	}, {passive: true, capture: true});
+
+	function dolTouchEndSwipe() {
+		if (dolSwipeRefreshDisabled) {
+			dolSwipeRefreshDisabled = false;
+			window.HTMLOUT.setSwipeRefreshAllowed(true);
+		}
+	}
+	document.addEventListener('touchend', dolTouchEndSwipe);
+	document.addEventListener('touchcancel', dolTouchEndSwipe);
 })();
 
 // End of lib_head.js.php
