@@ -211,6 +211,8 @@ if ($action == "delete" && $permissiontodelete) {
 		if ($result == 0) {
 			header("Location: ".$_SERVER['PHP_SELF']."?id=".$object->id);
 			exit;
+		} else {
+			setEventMessages($object->error, $object->errors, 'errors');
 		}
 	}
 }

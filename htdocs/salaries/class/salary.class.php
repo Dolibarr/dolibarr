@@ -1107,10 +1107,24 @@ class Salary extends CommonObject
 	public function demande_prelevement_delete($fuser, $did)
 	{
 		// phpcs:enable
+		if (empty($this->id) || (int) $did <= 0) {
+			$this->error = 'ErrorBadParameters';
+			dol_syslog(get_class($this).'::demande_prelevement_delete Error '.$this->error);
+			return -1;
+		}
+
 		$sql = 'DELETE FROM '.$this->db->prefix().'prelevement_demande';
 		$sql .= ' WHERE rowid = '.((int) $did);
 		$sql .= ' AND traite = 0';
-		if ($this->db->query($sql)) {
+		// Add a protection to not delete a payment request of another salary than current one
+		$sql .= ' AND fk_salary = '.((int) $this->id);
+		$resql = $this->db->query($sql);
+		if ($resql) {
+			if ($this->db->affected_rows($resql) <= 0) {
+				$this->error = 'ErrorRecordNotFound';
+				dol_syslog(get_class($this).'::demande_prelevement_delete Error '.$this->error);
+				return -1;
+			}
 			return 0;
 		} else {
 			$this->error = $this->db->lasterror();
