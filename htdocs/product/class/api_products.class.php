@@ -271,6 +271,10 @@ class Products extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> ' . $errormessage);
 			}
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('t' => 'product', 'ef' => 'product_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> ' . $columnerrormessage);
+			}
 		}
 
 		//this query will return total products with the filters given
@@ -324,7 +328,8 @@ class Products extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve product list : ' . $this->db->lasterror());
+			dol_syslog(__METHOD__ . ' SQL error when retrieving product list: ' . $this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving product list');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
@@ -1124,6 +1129,10 @@ class Products extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> ' . $errormessage);
 			}
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('t' => 'product', 'ef' => 'product_extrafields', 'c' => 'categorie_product', 's' => 'product_fournisseur_price'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> ' . $columnerrormessage);
+			}
 		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
@@ -1153,7 +1162,8 @@ class Products extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve product list : ' . $this->db->lasterror());
+			dol_syslog(__METHOD__ . ' SQL error when retrieving supplier product list: ' . $this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving supplier product list');
 		}
 
 		return $obj_ret;
@@ -1299,6 +1309,10 @@ class Products extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> ' . $errormessage);
 			}
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('t' => 'product_attribute'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> ' . $columnerrormessage);
+			}
 		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
@@ -1314,7 +1328,8 @@ class Products extends DolibarrApi
 		$resql = $this->db->query($sql);
 
 		if (!$resql) {
-			throw new RestException(503, 'Error when retrieving product attribute list : ' . $this->db->lasterror());
+			dol_syslog(__METHOD__ . ' SQL error when retrieving product attribute list: ' . $this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving product attribute list');
 		}
 
 		$return = array();
