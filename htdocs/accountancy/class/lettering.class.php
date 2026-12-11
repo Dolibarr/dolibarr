@@ -394,7 +394,7 @@ class Lettering extends BookKeeping
 		$sql .= " INNER JOIN " . MAIN_DB_PREFIX . "accounting_fiscalyear AS fy";
 		$sql .= "   ON ab.doc_date BETWEEN fy.date_start AND fy.date_end";
 		$sql .= "   AND fy.entity = " . (int) $conf->entity;
-		$sql .= " WHERE ab.rowid = " . $id;
+		$sql .= " WHERE ab.rowid = " . (int) $id;
 
 		$resql = $this->db->query($sql);
 		if (!$resql) {
