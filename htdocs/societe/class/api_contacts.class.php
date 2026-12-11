@@ -328,7 +328,12 @@ class Contacts extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve contacts : '.$sql);
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('t' => 'socpeople', 'te' => 'socpeople_extrafields', 's' => 'societe'));
+			if ($errorcol !== '') {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
+			dol_syslog(__METHOD__.' SQL error when retrieving contacts: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieve contacts');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)

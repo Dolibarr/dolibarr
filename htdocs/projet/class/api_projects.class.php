@@ -306,7 +306,12 @@ class Projects extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve project list : ' . $this->db->lasterror());
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('t' => 'projet', 's' => 'societe', 'ef' => 'projet_extrafields'));
+			if ($errorcol !== '') {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
+			dol_syslog(__METHOD__.' SQL error when retrieving project list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieve project list');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
@@ -1001,7 +1006,12 @@ class Projects extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve timestamp list : '.$this->db->lasterror());
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('t' => 'projet_task', 'p' => 'projet', 'et' => 'element_time', 's' => 'societe', 'u' => 'user'));
+			if ($errorcol !== '') {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
+			dol_syslog(__METHOD__.' SQL error when retrieving timestamp list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieve timestamp list');
 		}
 
 
