@@ -185,13 +185,13 @@ class AssetTest extends CommonClassTest
 		global $conf, $db;
 
 		$sql = "INSERT INTO ".MAIN_DB_PREFIX."asset (entity, ref, label, qty, acquisition_type, asset_type, not_depreciated, date_acquisition, date_start, acquisition_value_ht, disposal_date, disposal_depreciated, status, date_creation, tms, fk_user_creat)";
-		$sql .= " VALUES (".((int) $conf->entity).", 'TESTASSET-1', 'Test asset for depreciation plan', 1, 0, 1, 0, '2022-03-10', '2022-03-10', 13000, '2025-02-23', 1, 1, '".$db->idate(dol_now())."', '".$db->idate(dol_now())."', 1)";
+		$sql .= " VALUES (".((int) $conf->entity).", 'TESTASSET-1', 'Test asset for depreciation plan', 1, 0, 1, false, '2022-03-10', '2022-03-10', 13000, '2025-02-23', true, 1, '".$db->idate(dol_now())."', '".$db->idate(dol_now())."', 1)";
 		$result = $db->query($sql);
 		$this->assertNotFalse($result, (string) $db->lasterror());
 		$assetid = (int) $db->last_insert_id(MAIN_DB_PREFIX."asset");
 
 		$sql = "INSERT INTO ".MAIN_DB_PREFIX."asset_depreciation_options_economic (fk_asset, depreciation_type, accelerated_depreciation_option, degressive_coefficient, duration, duration_type, amount_base_depreciation_ht, amount_base_deductible_ht)";
-		$sql .= " VALUES (".$assetid.", 0, 0, 0, 5, 0, 13000, 0)";
+		$sql .= " VALUES (".$assetid.", 0, false, 0, 5, 0, 13000, 0)";
 		$result = $db->query($sql);
 		$this->assertNotFalse($result, (string) $db->lasterror());
 
