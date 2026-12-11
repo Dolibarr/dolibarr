@@ -4320,18 +4320,26 @@ if (!function_exists("llxFooter")) {
 						// Output code for ping
 						include_once DOL_DOCUMENT_ROOT.'/core/lib/functions2.lib.php';
 
+						// Registration data are saved into BLOCKEDLOGCERT_REGISTRATION_* by module BlockedLogCert and into BLOCKEDLOG_REGISTRATION_* by module BlockedLog
+						$prefixregistration = (isModEnabled('blockedlogcert') ? 'BLOCKEDLOGCERT_REGISTRATION_' : 'BLOCKEDLOG_REGISTRATION_');
+						$company_state = $mysoc->state;
+						if (getDolGlobalString($prefixregistration.'STATE')) {	// The state is saved as an id
+							include_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
+							$company_state = getState(getDolGlobalInt($prefixregistration.'STATE'));
+						}
+
 						$arrayofdata = array(
-							'action' => 'dolibarrregistration',
+							'action' => (isModEnabled('blockedlogcert') ? 'dolibarrregistrationcert' : 'dolibarrregistration'),	// To distinguish registrations of module BlockedLogCert from those of BlockedLog
 							'datesys' => dol_print_date(dol_now(), 'standard', 'gmt'),
 
-							'company_name' => getDolGlobalString('BLOCKEDLOG_REGISTRATION_NAME', $mysoc->name),
-							'company_email' => getDolGlobalString('BLOCKEDLOG_REGISTRATION_EMAIL', $mysoc->email),
+							'company_name' => getDolGlobalString($prefixregistration.'NAME', $mysoc->name),
+							'company_email' => getDolGlobalString($prefixregistration.'EMAIL', $mysoc->email),
 							'company_idprof1' => getDolGlobalString('MAIN_INFO_SIREN', $mysoc->idprof1),
 							'company_idprof2' => getDolGlobalString('MAIN_INFO_SIRET', $mysoc->idprof2),
-							'company_address' => getDolGlobalString('BLOCKEDLOG_REGISTRATION_ADDRESS', $mysoc->address),
-							'company_state' => getDolGlobalString('BLOCKEDLOG_REGISTRATION_STATE', $mysoc->state),
-							'company_zip' => getDolGlobalString('BLOCKEDLOG_REGISTRATION_ZIP', $mysoc->zip),
-							'company_town' => getDolGlobalString('BLOCKEDLOG_REGISTRATION_TOWN', $mysoc->town),
+							'company_address' => getDolGlobalString($prefixregistration.'ADDRESS', $mysoc->address),
+							'company_state' => $company_state,
+							'company_zip' => getDolGlobalString($prefixregistration.'ZIP', $mysoc->zip),
+							'company_town' => getDolGlobalString($prefixregistration.'TOWN', $mysoc->town),
 							'country_code' => $mysoc->country_code,
 
 							'provider_name' => getDolGlobalString('MAIN_INFO_ITPROVIDER_NAME'),

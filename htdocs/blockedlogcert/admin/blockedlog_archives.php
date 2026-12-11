@@ -876,7 +876,7 @@ if ($action == 'check' || $action == 'checkconfirmed') {
 				// Here module "captureserver" is on. We can search the full registration number and prefill value
 				$sql = "SELECT registerid from ".MAIN_DB_PREFIX."captureserver_captureserver";
 				$sql .= " WHERE registerid LIKE '".$db->escape($regnumber)."%'";
-				$sql .= " AND type = 'dolibarrregistration'";
+				$sql .= " AND type = 'dolibarrregistrationcert'";
 				$sql .= " LIMIT 1";
 
 				$resql = $db->query($sql);
