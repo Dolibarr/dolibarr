@@ -2349,7 +2349,7 @@ class Contrat extends CommonObject
 			return -1;
 		}
 		$sql .= " AND c.fk_soc = s.rowid";
-		$sql .= " AND c.entity = ".((int) $conf->entity);
+		$sql .= " AND c.entity IN (".getEntity('contract').")";
 		if ($user->socid) {
 			$sql .= " AND c.fk_soc = ".((int) $user->socid);
 		}
@@ -2426,7 +2426,7 @@ class Contrat extends CommonObject
 			$sql .= " WHERE sc.fk_user = ".((int) $user->id);
 			$sanitizedclause = "AND";
 		}
-		$sql .= " ".$sanitizedclause." c.entity = ".((int) $conf->entity);
+		$sql .= " ".$sanitizedclause." c.entity IN (".getEntity('contract').")";
 
 		$resql = $this->db->query($sql);
 		if ($resql) {
