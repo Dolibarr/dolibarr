@@ -17,7 +17,7 @@
  */
 
 /**
- *      \file       test/phpunit/ApiSqlFiltersColumnValidationTest.php
+ *      \file       test/phpunit/ApiColumnValidationTest.php
  *      \ingroup    test
  *      \brief      PHPUnit test of the shared DolibarrApi::checkSqlFiltersColumnsAgainstDb()
  *                  helper that probes sqlfilters columns against the real database with
@@ -44,7 +44,7 @@ $conf->global->MAIN_DISABLE_ALL_MAILS = 1;
  * $this->db (provided by the base class), so a plain instance with the
  * test database handler is enough.
  */
-class ApiSqlFiltersColumnValidationTestInstance extends DolibarrApi
+class ApiColumnValidationTestInstance extends DolibarrApi
 {
 	/**
 	 * Constructor (only sets the database handler of the base class)
@@ -58,7 +58,7 @@ class ApiSqlFiltersColumnValidationTestInstance extends DolibarrApi
 
 
 /**
- * Class ApiSqlFiltersColumnValidationTest
+ * Class ApiColumnValidationTest
  *
  * Tests of DolibarrApi::checkSqlFiltersColumnsAgainstDb(): it must return ''
  * when every alias.column reference of a sqlfilters string exists in the real
@@ -72,10 +72,10 @@ class ApiSqlFiltersColumnValidationTestInstance extends DolibarrApi
  * @backupGlobals disabled
  * @backupStaticAttributes disabled
  */
-class ApiSqlFiltersColumnValidationTest extends CommonClassTest
+class ApiColumnValidationTest extends CommonClassTest
 {
 	/**
-	 * @var ApiSqlFiltersColumnValidationTestInstance API instance used for the calls
+	 * @var ApiColumnValidationTestInstance API instance used for the calls
 	 */
 	private $api;
 
@@ -88,7 +88,7 @@ class ApiSqlFiltersColumnValidationTest extends CommonClassTest
 	{
 		parent::setUp();
 
-		$this->api = new ApiSqlFiltersColumnValidationTestInstance();
+		$this->api = new ApiColumnValidationTestInstance();
 	}
 
 
@@ -219,6 +219,106 @@ class ApiSqlFiltersColumnValidationTest extends CommonClassTest
 			$this->api,
 			'checkSqlFiltersColumnsAgainstDb',
 			array("(t.rowid:=:'1')", array('t' => 'table_that_does_not_exist_anywhere'))
+		);
+
+		$this->assertSame('', $result);
+	}
+
+	/**
+	 * A valid sortfield column of the mapped table returns '' (no error).
+	 *
+	 * @return void
+	 */
+	public function testSortFieldValidColumnReturnsEmpty()
+	{
+		$result = CommonClassTest::callMethod(
+			$this->api,
+			'checkSortFieldColumnsAgainstDb',
+			array('t.rowid', array('t' => 'product'))
+		);
+
+		$this->assertSame('', $result);
+	}
+
+	/**
+	 * An unknown sortfield column returns the unknown-column message.
+	 *
+	 * @return void
+	 */
+	public function testSortFieldUnknownColumnReturnsMessage()
+	{
+		$result = CommonClassTest::callMethod(
+			$this->api,
+			'checkSortFieldColumnsAgainstDb',
+			array('t.nosuchcolumn', array('t' => 'product'))
+		);
+
+		$this->assertSame("Unknown column 't.nosuchcolumn'", $result);
+	}
+
+	/**
+	 * A comma separated sortfield is validated as a whole: one unknown
+	 * column among valid ones is enough to fail.
+	 *
+	 * @return void
+	 */
+	public function testSortFieldMixedColumnsWithUnknownColumnFail()
+	{
+		$result = CommonClassTest::callMethod(
+			$this->api,
+			'checkSortFieldColumnsAgainstDb',
+			array('t.ref, t.nosuchcolumn', array('t' => 'product'))
+		);
+
+		$this->assertSame("Unknown column 't.nosuchcolumn'", $result);
+	}
+
+	/**
+	 * Sortfield entries on an alias not in the map can never be honored by
+	 * the query and are reported as client errors.
+	 *
+	 * @return void
+	 */
+	public function testSortFieldUnmappedAliasReturnsMessage()
+	{
+		$result = CommonClassTest::callMethod(
+			$this->api,
+			'checkSortFieldColumnsAgainstDb',
+			array('t.ref, zzz.nosuchcolumn', array('t' => 'product'))
+		);
+
+		$this->assertSame("Unknown column 'zzz.nosuchcolumn'", $result);
+	}
+
+	/**
+	 * A malformed sortfield entry (no alias.column form) can never be
+	 * honored by the query and is reported as a client error.
+	 *
+	 * @return void
+	 */
+	public function testSortFieldMalformedEntryReturnsMessage()
+	{
+		$result = CommonClassTest::callMethod(
+			$this->api,
+			'checkSortFieldColumnsAgainstDb',
+			array('t.ref, garbage-with-no-dot', array('t' => 'product'))
+		);
+
+		$this->assertSame("Unknown column 'garbage-with-no-dot'", $result);
+	}
+
+	/**
+	 * A mapped table that does not exist makes the sortfield probe fail
+	 * with an unexpected error: the helper must fail open and return ''.
+	 *
+	 * @return void
+	 */
+	public function testSortFieldUnexpectedProbeFailureFailsOpen()
+	{
+		$result = CommonClassTest::callMethod(
+			$this->api,
+			'checkSortFieldColumnsAgainstDb',
+			array('t.rowid', array('t' => 'table_that_does_not_exist_anywhere'))
 		);
 
 		$this->assertSame('', $result);

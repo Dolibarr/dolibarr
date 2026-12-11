@@ -261,7 +261,12 @@ class Thirdparties extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve third parties : '.$this->db->lasterror());
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('t' => 'societe'));
+			if ($errorcol !== '') {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
+			dol_syslog(__METHOD__.' SQL error when retrieving third parties list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieve third parties');
 		}
 		if (!count($obj_ret)) {
 			$message = '';
