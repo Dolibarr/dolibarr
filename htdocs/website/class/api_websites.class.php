@@ -178,7 +178,12 @@ class Websites extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve website list : '.$this->db->lasterror());
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('t' => 'website'));
+			if ($errorcol !== '') {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
+			dol_syslog(__METHOD__.' SQL error when retrieving website list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieve website list');
 		}
 
 		// If pagination data is requested (page > 0), the response will contain element data with all values and element pagination with pagination data
@@ -287,7 +292,12 @@ class Websites extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve page list : '.$this->db->lasterror());
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('t' => 'website_page'));
+			if ($errorcol !== '') {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
+			dol_syslog(__METHOD__.' SQL error when retrieving website page list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieve page list');
 		}
 
 		if ($page > 0) {
@@ -433,7 +443,12 @@ class Websites extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve page list : '.$this->db->lasterror());
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('t' => 'website_page', 'w' => 'website'));
+			if ($errorcol !== '') {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
+			dol_syslog(__METHOD__.' SQL error when retrieving website page list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieve page list');
 		}
 
 		if ($page > 0) {
