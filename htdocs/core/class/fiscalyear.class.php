@@ -139,6 +139,13 @@ class Fiscalyear extends CommonObject
 			return -5; // Overlap error detected
 		}
 
+		if (!empty($this->date_start) && !empty($this->date_end) && $this->date_end < $this->date_start) {
+			$this->error = 'ErrorDateEndBeforeDateStart';
+			$this->errors[] = $this->error;
+			dol_syslog(get_class($this)."::create ".$this->error, LOG_WARNING);
+			return -1;
+		}
+
 		$this->db->begin();
 
 		$sql = "INSERT INTO ".$this->db->prefix()."accounting_fiscalyear (";
@@ -199,6 +206,13 @@ class Fiscalyear extends CommonObject
 		$checkresult = $this->checkOverlap();
 		if ($checkresult < 0) {
 			return -5; // Overlap error detected
+		}
+
+		if (!empty($this->date_start) && !empty($this->date_end) && $this->date_end < $this->date_start) {
+			$this->error = 'ErrorDateEndBeforeDateStart';
+			$this->errors[] = $this->error;
+			dol_syslog(get_class($this)."::update ".$this->error, LOG_WARNING);
+			return -1;
 		}
 
 		$this->db->begin();

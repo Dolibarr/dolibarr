@@ -113,6 +113,10 @@ if ($reshook == 0) {
 				setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("Label")), null, 'errors');
 				$error++;
 			}
+			if (!empty($object->date_start) && !empty($object->date_end) && $object->date_end < $object->date_start) {
+				setEventMessages($langs->trans("ErrorDateEndBeforeDateStart"), null, 'errors');
+				$error++;
+			}
 
 			if (!$error) {
 				$db->begin();
@@ -152,17 +156,21 @@ if ($reshook == 0) {
 			$object->label = GETPOST('label', 'alpha');
 			$object->status = GETPOSTINT('status');
 
-			$result = $object->update($user);
-
-			if ($result > 0) {
-				header("Location: ".$_SERVER["PHP_SELF"]."?id=".$id);
-				exit;
+			if (!empty($object->date_start) && !empty($object->date_end) && $object->date_end < $object->date_start) {
+				setEventMessages($langs->trans("ErrorDateEndBeforeDateStart"), null, 'errors');
 			} else {
-				// Handle overlap error
-				if ($result == -5 && !empty($object->errors[0])) {
-					setEventMessages($langs->trans($object->error, $object->errors[0]), null, 'errors');
+				$result = $object->update($user);
+
+				if ($result > 0) {
+					header("Location: ".$_SERVER["PHP_SELF"]."?id=".$id);
+					exit;
 				} else {
-					setEventMessages($object->error, $object->errors, 'errors');
+					// Handle overlap error
+					if ($result == -5 && !empty($object->errors[0])) {
+						setEventMessages($langs->trans($object->error, $object->errors[0]), null, 'errors');
+					} else {
+						setEventMessages($object->error, $object->errors, 'errors');
+					}
 				}
 			}
 		} else {
