@@ -552,7 +552,7 @@ class McpHandler
 	 * Tell whether a tool exists in this tool context but the acting user lacks a right it declares.
 	 *
 	 * @param string $toolName Tool name.
-	 * @return bool
+	 * @return bool True if the tool exists but the acting user lacks a right it declares.
 	 */
 	public function isToolDeniedByRights(string $toolName): bool
 	{
