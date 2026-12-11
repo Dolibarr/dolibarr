@@ -129,7 +129,20 @@ function displayRankInfos($selected_rank, $fk_skill, $inputname = 'TNote', $mode
 	$ret .= $langs->trans('NA');
 	$ret .= '</span>';
 	if (is_array($Lines) && !empty($Lines)) {
+		// Always show level 0, even if no skilldet line exists for rankorder 0
+		$descriptionRank0 = '';
 		foreach ($Lines as $line) {
+			if ($line->rankorder == 0) {
+				$descriptionRank0 = $line->description;
+				break;
+			}
+		}
+		$ret .= '<span title="' . dolPrintHTMLForAttribute($descriptionRank0) . '" class="radio_js_bloc_number ' . $inputname . '_' . $fk_skill . ($selected_rank == 0 && $selected_rank !== '' && $selected_rank !== null ? ' selected' : '') . '">0</span>';
+
+		foreach ($Lines as $line) {
+			if ($line->rankorder == 0) {
+				continue; // Level 0 is always rendered before, do not duplicate it
+			}
 			$MaxNumberSkill = getDolGlobalInt('HRM_MAXRANK', Skill::DEFAULT_MAX_RANK_PER_SKILL);
 			if ($line->rankorder > $MaxNumberSkill) {
 				continue;
