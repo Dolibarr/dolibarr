@@ -1,8 +1,9 @@
 name: "Temp phan scan (to be deleted)"
 
-# Temporary workflow: reproduces the Phan analysis of https://cti.dolibarr.org/
-# (same command as dev/tools/apstats.php) and commits the ordered result list
-# into the file phan_scan_result.txt on this same temporary branch.
+# Temporary workflow of the temporary branch tmp-phan-scan-20261211 (to be deleted with the branch).
+# It reproduces the Phan analysis of https://cti.dolibarr.org/ (same options as
+# dev/tools/apstats.php) and commits the ordered result list into the file
+# phan_scan_result.txt on this same branch.
 
 on:
   push:
@@ -33,30 +34,7 @@ jobs:
 
       - name: Extract first rows of the technical debt list
         run: |
-          php > phan_scan_result.txt <<'EOPHP'
-          <?php
-          $issues = json_decode((string) file_get_contents('phan_out.json'), true);
-          if (!is_array($issues)) {
-              echo "ERROR: phan_out.json is not a valid JSON array
-";
-              exit(0);
-          }
-          echo "TOTAL ISSUES: ".count($issues)."
-";
-          $i = 0;
-          foreach ($issues as $iss) {
-              if (empty($iss['location']) || ($iss['location']['path'] ?? '') === 'internal') {
-                  continue;
-              }
-              $i++;
-              $desc = preg_replace('/\s+/', ' ', (string) ($iss['description'] ?? ''));
-              echo $i."|".($iss['location']['path'] ?? '')."|".($iss['location']['lines']['begin'] ?? 0)."|".($iss['check_name'] ?? '')."|".$desc."
-";
-              if ($i >= 60) {
-                  break;
-              }
-          }
-          EOPHP
+          php parse_phan.php
           cat phan_scan_result.txt
 
       - name: Commit and push the result file
