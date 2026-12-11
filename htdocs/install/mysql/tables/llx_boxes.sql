@@ -20,6 +20,7 @@
 
 --
 -- position  : 0=Home page index.php
+-- fk_user / fk_usergroup : 0/0 = global layout, user id = personal layout, usergroup id = default layout of a user group
 -- box_order : Box sort order
 --
 
@@ -31,6 +32,7 @@ create table llx_boxes
   position		smallint NOT NULL,
   box_order		varchar(3) NOT NULL,
   fk_user		integer default 0 NOT NULL,
+  fk_usergroup	integer default 0 NOT NULL,
   maxline		integer NULL,
   params		varchar(255)
 )ENGINE=innodb;

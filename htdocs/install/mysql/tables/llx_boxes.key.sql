@@ -18,7 +18,7 @@
 -- ===================================================================
 
 
-ALTER TABLE llx_boxes ADD UNIQUE INDEX uk_boxes (entity, box_id, position, fk_user);
+ALTER TABLE llx_boxes ADD UNIQUE INDEX uk_boxes (entity, box_id, position, fk_user, fk_usergroup);
 
 -- Supprime orphelins pour permettre montee de la cle
 -- MYSQL V4 DELETE llx_boxes FROM llx_boxes LEFT JOIN llx_boxes_def ON llx_boxes.box_id = llx_boxes_def.rowid WHERE llx_boxes_def.rowid IS NULL;
@@ -28,3 +28,4 @@ ALTER TABLE llx_boxes ADD INDEX idx_boxes_boxid (box_id);
 ALTER TABLE llx_boxes ADD CONSTRAINT fk_boxes_box_id FOREIGN KEY (box_id) REFERENCES llx_boxes_def (rowid);
 
 ALTER TABLE llx_boxes ADD INDEX idx_boxes_fk_user (fk_user);
+ALTER TABLE llx_boxes ADD INDEX idx_boxes_fk_usergroup (fk_usergroup);
