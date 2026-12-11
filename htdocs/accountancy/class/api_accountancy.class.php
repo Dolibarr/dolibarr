@@ -227,89 +227,96 @@ class Accountancy extends DolibarrApi
 			$filter['t.doc_date<='] = $doc_date_end;
 		}
 
-		// @FIXME Critical bugged. Never use fetchAll without limit !
-		$result = $bookkeeping->fetchAll($sortorder, $sortfield, 0, 0, $filter, 'AND', $alreadyexport);
-
-		if ($result < 0) {
-			throw new RestException(500, 'Error bookkeeping fetch all : '.$bookkeeping->errorsToString());
-		} else {
-			// export files then exit
-			if (empty($lettering)) {
-				if (is_array($bookkeeping->lines)) {
-					foreach ($bookkeeping->lines as $k => $movement) {
-						unset($bookkeeping->lines[$k]->lettering_code);
-						unset($bookkeeping->lines[$k]->date_lettering);
-					}
-				}
+		// Fetch bookkeeping movements in chunks to avoid loading the whole ledger with a single unbounded query
+		$movementList = array();
+		$chunkSize = getDolGlobalInt('ACCOUNTING_API_EXPORT_CHUNK_SIZE', 1000);
+		$offset = 0;
+		$chunkIndex = 0;
+		do {
+			$result = $bookkeeping->fetchAll($sortorder, $sortfield, $chunkSize, $offset, $filter, 'AND', $alreadyexport);
+			if ($result < 0) {
+				throw new RestException(500, 'Error bookkeeping fetch all : '.$bookkeeping->errorsToString());
 			}
-
-			$error = 0;
-			$this->db->begin();
-
-			if (empty($notnotifiedasexport)) {
-				if (is_array($bookkeeping->lines)) {
-					$reexport = getDolGlobalString('ACCOUNTING_REEXPORT');
-					foreach ($bookkeeping->lines as $movement) {
-						// Keep the original export date, like the web export does, unless re-export is enabled
-						if (!empty($movement->date_export) && empty($reexport)) {
-							continue;
-						}
-
-						$now = dol_now();
-
-						$sql = " UPDATE " . MAIN_DB_PREFIX . "accounting_bookkeeping";
-						$sql .= " SET date_export = '" . $this->db->idate($now) . "'";
-						$sql .= " WHERE rowid = " . ((int) $movement->id);
-
-						$result = $this->db->query($sql);
-						if (!$result) {
-							$accountancyexport->errors[] = $langs->trans('NotAllExportedMovementsCouldBeRecordedAsExportedOrValidated');
-							$error++;
-							break;
-						}
-					}
-				}
+			dol_syslog(__METHOD__.' chunk '.($chunkIndex + 1).': fetched '.$result.' movements (offset '.$offset.', chunk size '.$chunkSize.')', LOG_DEBUG);
+			if (is_array($bookkeeping->lines)) {
+				$movementList = array_merge($movementList, $bookkeeping->lines);
 			}
+			$offset += $chunkSize;
+			$chunkIndex++;
+		} while ($result > $chunkSize); // fetchAll requests limit+1 rows, so a result above the chunk size means more movements remain
 
-			// export and only write file without downloading
-			if (!$error) {
-				// The FEC filename (export_journal.tpl.php) is built from the global $search_date_end: use the end of the exported period
-				global $search_date_end;
-				$search_date_end = is_numeric($doc_date_end) ? $doc_date_end : '';
+		// export files then exit
+		if (empty($lettering)) {
+			foreach ($movementList as $k => $movement) {
+				unset($movementList[$k]->lettering_code);
+				unset($movementList[$k]->date_lettering);
+			}
+		}
 
-				$result = $accountancyexport->export($bookkeeping->lines, $format_number, 0, 1, 2);
-				if ($result < 0) {
+		$error = 0;
+		$this->db->begin();
+
+		if (empty($notnotifiedasexport)) {
+			$reexport = getDolGlobalString('ACCOUNTING_REEXPORT');
+			foreach ($movementList as $movement) {
+				// Keep the original export date, like the web export does, unless re-export is enabled
+				if (!empty($movement->date_export) && empty($reexport)) {
+					continue;
+				}
+
+				$now = dol_now();
+
+				$sql = " UPDATE " . MAIN_DB_PREFIX . "accounting_bookkeeping";
+				$sql .= " SET date_export = '" . $this->db->idate($now) . "'";
+				$sql .= " WHERE rowid = " . ((int) $movement->id);
+
+				$result = $this->db->query($sql);
+				if (!$result) {
+					$accountancyexport->errors[] = $langs->trans('NotAllExportedMovementsCouldBeRecordedAsExportedOrValidated');
 					$error++;
+					break;
 				}
 			}
+		}
 
-			if ($error) {
+		// export and only write file without downloading
+		if (!$error) {
+			// The FEC filename (export_journal.tpl.php) is built from the global $search_date_end: use the end of the exported period
+			global $search_date_end;
+			$search_date_end = is_numeric($doc_date_end) ? $doc_date_end : '';
+
+			$result = $accountancyexport->export($movementList, $format_number, 0, 1, 2);
+			if ($result < 0) {
+				$error++;
+			}
+		}
+
+		if ($error) {
+			$this->db->rollback();
+			throw new RestException(500, 'Error accountancy export : '.implode(',', $accountancyexport->errors));
+		} else {
+			// Check the generated file before commit, so movements are not marked as exported when no valid file is returned
+			$filedata = $accountancyexport->generatedfiledata;
+			if (empty($filedata['downloadFilePath']) || empty($filedata['downloadFileFullName'])) {
 				$this->db->rollback();
-				throw new RestException(500, 'Error accountancy export : '.implode(',', $accountancyexport->errors));
-			} else {
-				// Check the generated file before commit, so movements are not marked as exported when no valid file is returned
-				$filedata = $accountancyexport->generatedfiledata;
-				if (empty($filedata['downloadFilePath']) || empty($filedata['downloadFileFullName'])) {
-					$this->db->rollback();
-					throw new RestException(500, 'Accounting export generated no downloadable file');
-				}
-
-				$outputdir = !empty($conf->accounting->multidir_output[$conf->entity]) ? $conf->accounting->multidir_output[$conf->entity] : $conf->accounting->dir_output;
-				$outputdir = rtrim($outputdir, '/').'/';
-				if (strpos($filedata['downloadFilePath'], $outputdir) !== 0) {
-					$this->db->rollback();
-					throw new RestException(500, 'Accounting export generated a file outside the accounting output directory');
-				}
-
-				$this->db->commit();
-
-				return array(
-					'modulepart' => 'accounting',
-					'relative_path' => dol_substr($filedata['downloadFilePath'], dol_strlen($outputdir)),
-					'filename' => basename($filedata['downloadFileFullName']),
-					'mimetype' => $filedata['downloadFileMimeType'],
-				);
+				throw new RestException(500, 'Accounting export generated no downloadable file');
 			}
+
+			$outputdir = !empty($conf->accounting->multidir_output[$conf->entity]) ? $conf->accounting->multidir_output[$conf->entity] : $conf->accounting->dir_output;
+			$outputdir = rtrim($outputdir, '/').'/';
+			if (strpos($filedata['downloadFilePath'], $outputdir) !== 0) {
+				$this->db->rollback();
+				throw new RestException(500, 'Accounting export generated a file outside the accounting output directory');
+			}
+
+			$this->db->commit();
+
+			return array(
+				'modulepart' => 'accounting',
+				'relative_path' => dol_substr($filedata['downloadFilePath'], dol_strlen($outputdir)),
+				'filename' => basename($filedata['downloadFileFullName']),
+				'mimetype' => $filedata['downloadFileMimeType'],
+			);
 		}
 	}
 
