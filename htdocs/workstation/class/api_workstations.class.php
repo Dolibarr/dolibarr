@@ -122,6 +122,7 @@ class Workstations extends DolibarrApi
 
 		$sql = "SELECT t.rowid, t.ref";
 		$sql .= " FROM ".$this->db->prefix()."workstation_workstation as t";
+		$sql .= " WHERE t.entity IN (".getEntity('workstation').")";
 
 		// Add sql filters
 		if ($sqlfilters) {

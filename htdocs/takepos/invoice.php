@@ -1018,7 +1018,7 @@ if (empty($reshook)) {
 			$invoice->fetch($placeid);
 		}
 
-		if (count($invoice->lines) == 0) {
+		if ($invoice->id > 0 && count($invoice->lines) == 0) {	// No invoice yet (empty ticket): nothing to delete
 			// Keep an empty draft invoice alive when a non-default customer was
 			// already attached so deleting the last line does not silently lose
 			// the customer that was just selected (#38219). Only drop the invoice
