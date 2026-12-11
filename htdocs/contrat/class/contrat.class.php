@@ -1547,7 +1547,7 @@ class Contrat extends CommonObject
 				$txlocaltax2 = 0;
 			}
 
-			if ($price_base_type == 'HT') {
+			if ($price_base_type != 'TTC') {
 				$pu = $pu_ht;
 			} else {
 				$pu = $pu_ttc;

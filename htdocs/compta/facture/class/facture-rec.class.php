@@ -1027,7 +1027,7 @@ class FactureRec extends CommonInvoice
 			$info_bits = 0;
 		}
 
-		if ($price_base_type == 'HT') {
+		if ($price_base_type != 'TTC') {
 			$pu = $pu_ht;
 		} else {
 			$pu = $pu_ttc;
@@ -1236,7 +1236,7 @@ class FactureRec extends CommonInvoice
 			$this->multicurrency_total_ttc = 0;
 		}
 
-		if ($price_base_type == 'HT') {
+		if ($price_base_type != 'TTC') {
 			$pu = $pu_ht;
 		} else {
 			$pu = $pu_ttc;
