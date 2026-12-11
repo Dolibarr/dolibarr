@@ -2595,7 +2595,7 @@ class ToolApiBridge extends McpTool
 				),
 				// One tool for both statistics: per year, or per month of the year when one is given
 				'getAmountByYear' => array(
-					'suffix' => 'subscriptions_amount',
+					'suffix' => 'subscriptions_count',
 					'description' => "Amount of the subscriptions of members: per year (with the number of subscriptions, the total, the average and the change in % from the year before), or per month of one year when 'year' is given.",
 					'get_by' => array('year' => 'getAmountByMonth'),
 					'params' => array(
