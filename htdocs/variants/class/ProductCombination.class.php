@@ -622,8 +622,8 @@ class ProductCombination
 	 * @param	Product $parent 		Parent product
 	 * @param	User	$user			Object user
 	 * @param	int		$keepchildprices	1 to keep the prices, the VAT rate and the sale/purchase status of the child product:
-	 *									only its weight (and its label at creation) follow the parent. Used by Product::update()
-	 *									when the option VARIANT_INDEPENDENT_PRICES is enabled.
+	 *										only its weight (and its label at creation) follow the parent. Used by Product::update()
+	 *										when the option VARIANT_INDEPENDENT_PRICES is enabled.
 	 * @return 	int 					>0 if OK, <0 if KO
 	 */
 	public function updateProperties(Product $parent, User $user, $keepchildprices = 0)
