@@ -129,7 +129,12 @@ class BankAccounts extends DolibarrApi
 				}
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieving list of accounts: ' . $this->db->lasterror());
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('t' => 'bank_account', 'ef' => 'bank_account_extrafields', 'c' => 'categorie_account'));
+			if ($errorcol !== '') {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
+			dol_syslog(__METHOD__.' SQL error when retrieving list of accounts: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving list of accounts');
 		}
 
 		return $list;

@@ -143,7 +143,12 @@ class VariousPayments extends DolibarrApi
 		$result = $this->db->query($sql);
 
 		if (!$result) {
-			throw new RestException(503, 'Error when retrieving list of various payments: '.$this->db->lasterror());
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('t' => 'payment_various'));
+			if ($errorcol !== '') {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
+			dol_syslog(__METHOD__.' SQL error when retrieving list of various payments: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving list of various payments');
 		}
 
 		$num = $this->db->num_rows($result);

@@ -212,7 +212,12 @@ class Paiements extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieving Paiement list: '.$this->db->lasterror());
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('t' => 'paiement'));
+			if ($errorcol !== '') {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
+			dol_syslog(__METHOD__.' SQL error when retrieving Paiement list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving Paiement list');
 		}
 
 		return $obj_ret;
