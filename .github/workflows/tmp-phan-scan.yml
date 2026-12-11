@@ -1,0 +1,72 @@
+name: "Temp phan scan (to be deleted)"
+
+# Temporary workflow: reproduces the Phan analysis of https://cti.dolibarr.org/
+# (same command as dev/tools/apstats.php) and commits the ordered result list
+# into the file phan_scan_result.txt on this same temporary branch.
+
+on:
+  push:
+    branches: [tmp-phan-scan-20261211]
+
+permissions:
+  contents: write
+
+jobs:
+  scan:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: 8.4
+          coverage: none
+          extensions: ast
+          tools: phan:5.5.2
+
+      - name: Run Phan extended analysis (same options as apstats.php)
+        run: |
+          phan --output-mode json --memory-limit 5G -k dev/tools/phan/config_extended.php -B dev/tools/phan/baseline_extended.txt --analyze-twice --minimum-target-php-version 7.2 -o phan_out.json || true
+          ls -la phan_out.json
+
+      - name: Extract first rows of the technical debt list
+        run: |
+          php > phan_scan_result.txt <<'EOPHP'
+          <?php
+          $issues = json_decode((string) file_get_contents('phan_out.json'), true);
+          if (!is_array($issues)) {
+              echo "ERROR: phan_out.json is not a valid JSON array
+";
+              exit(0);
+          }
+          echo "TOTAL ISSUES: ".count($issues)."
+";
+          $i = 0;
+          foreach ($issues as $iss) {
+              if (empty($iss['location']) || ($iss['location']['path'] ?? '') === 'internal') {
+                  continue;
+              }
+              $i++;
+              $desc = preg_replace('/\s+/', ' ', (string) ($iss['description'] ?? ''));
+              echo $i."|".($iss['location']['path'] ?? '')."|".($iss['location']['lines']['begin'] ?? 0)."|".($iss['check_name'] ?? '')."|".$desc."
+";
+              if ($i >= 60) {
+                  break;
+              }
+          }
+          EOPHP
+          cat phan_scan_result.txt
+
+      - name: Commit and push the result file
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add phan_scan_result.txt
+          if git diff --cached --quiet; then
+            echo "Nothing to commit"
+          else
+            git commit -m "Add phan scan result (temporary branch)"
+            git push
+          fi
