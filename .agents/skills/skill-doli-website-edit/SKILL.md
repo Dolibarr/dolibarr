@@ -43,7 +43,9 @@ UPDATE llx_website_page SET content = '...new html...' WHERE rowid = <pageid>;
 
 * The `type_container` column can be `page` (common page), `banner` if this is just a part of a page included into a main page, `blogpost` if the page is a news article (fulle page or included into another page),
   or `library` if page contains only PHP functions, or `setup` for a page never shown to visitor but used to offer a form to setup the website, or `other` (usually a part of page included into a main `page` type page)
-* The content of each page must be organized using `<section conteneditable="true" id="a unique id">` tags to separate each independant block of content.
+* The content of each page must be organized using `<section contenteditable="true" id="a unique id">` tags to separate each independent block of content.
+* The HTML of a page or an article must be valid HTML5: never use obsolete tags or attributes (`<center>`, `<font>`, `<big>`, `<strike>`, `<tt>`, `align=`, `bgcolor=`...), use CSS instead (for example `<div style="text-align: center">` instead of `<center>`).
+  The CKEditor of the website editor removes or rewrites such tags, so they would be lost or changed after saving.
 * When generating the text of an article to publish (for example a `blogpost`), add a few emojis to make it livelier (a few only, related to the topic, not one per sentence).
 
 
