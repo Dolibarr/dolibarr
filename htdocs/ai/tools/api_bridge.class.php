@@ -2476,6 +2476,8 @@ class ToolApiBridge extends McpTool
 			'products' => array(
 				'getSubproducts' => array(
 					'suffix' => 'subproducts',
+					// Only when the kit (virtual product) feature is on
+					'setup' => array('PRODUIT_SOUSPRODUITS'),
 					'description' => "Components of a kit (virtual product): each sub-product with its quantity.",
 					'params' => array('id' => "Rowid of the kit product.")
 				),
