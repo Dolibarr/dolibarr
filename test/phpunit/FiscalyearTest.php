@@ -105,7 +105,7 @@ class FiscalyearTest extends CommonClassTest
 		$result = $localobject->create($user);
 
 		print __METHOD__." result=".$result."\n";
-		$this->assertLessThan($result, 0);
+		$this->assertGreaterThan($result, 0);
 		$this->assertEquals('ErrorDateEndBeforeDateStart', $localobject->error);
 	}
 
@@ -130,7 +130,7 @@ class FiscalyearTest extends CommonClassTest
 		$result = $localobject->fetch($id);
 
 		print __METHOD__." fetch result=".$result."\n";
-		$this->assertGreaterThan($result, 0);
+		$this->assertLessThan($result, 0);
 
 		$oldstart = $localobject->date_start;
 		$oldend = $localobject->date_end;
@@ -140,7 +140,7 @@ class FiscalyearTest extends CommonClassTest
 		$result = $localobject->update($user);
 
 		print __METHOD__." result=".$result."\n";
-		$this->assertLessThan($result, 0);
+		$this->assertGreaterThan($result, 0);
 		$this->assertEquals('ErrorDateEndBeforeDateStart', $localobject->error);
 
 		$localobject->date_start = $oldstart;
@@ -148,7 +148,7 @@ class FiscalyearTest extends CommonClassTest
 		$result = $localobject->update($user);
 
 		print __METHOD__." result=".$result."\n";
-		$this->assertGreaterThan($result, 0);
+		$this->assertLessThan($result, 0);
 	}
 
 	/**
@@ -172,11 +172,11 @@ class FiscalyearTest extends CommonClassTest
 		$result = $localobject->fetch($id);
 
 		print __METHOD__." fetch result=".$result."\n";
-		$this->assertGreaterThan($result, 0);
+		$this->assertLessThan($result, 0);
 
 		$result = $localobject->delete($user);
 
 		print __METHOD__." result=".$result."\n";
-		$this->assertGreaterThan($result, 0);
+		$this->assertLessThan($result, 0);
 	}
 }
