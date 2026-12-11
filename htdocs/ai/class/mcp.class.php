@@ -238,6 +238,10 @@ class McpHandler
 					if ($basename == 'reports' && !getDolGlobalBool('AI_ENABLE_PREDEFINED_REPORTS')) {
 						continue;
 					}
+					// The EmailCollector AI cleaner tools are loaded only when their option is set
+					if ($basename == 'email_cleaner' && (!isModEnabled('emailcollector') || !getDolGlobalInt('AI_EMAILCLEANER_ENABLED'))) {
+						continue;
+					}
 					$this->registerTool($basename, $toolInstance);
 				} else {
 					dol_syslog("[McpHandler] Tool class '{$className}' does not extend McpTool.", LOG_ERR);
