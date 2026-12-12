@@ -148,6 +148,15 @@ if (getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && $conf->entity > 1) {
 	$permissiontocloneuser = false;
 }
 
+// Can manage users only in master entity if transverse mode is used (except superadmin), like the user list and the group card do
+if (getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && $conf->entity > 1 && !empty($user->entity)) {
+	$permissiontoadd = false;
+	$permissiontoedit = false;
+	$permissiontodisable = false;
+	$permissiontoreadgroup = false;
+	$permissiontoeditgroup = false;
+}
+
 if ($user->id != $id && !$permissiontoread) {
 	accessforbidden();
 }
