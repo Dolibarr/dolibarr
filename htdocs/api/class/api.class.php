@@ -501,20 +501,14 @@ class DolibarrApi
 	}
 
 	/**
-	 * Check the columns referenced in a sqlfilters string (alias.column)
-	 * against the real database, using one zero-row SELECT per involved
-	 * table (LIMIT 0 costs nothing: the planner stops immediately, see
-	 * EXPLAIN "Zero limit"). Used when a list query has failed to decide
-	 * whether the failure was caused by an unknown column in sqlfilters
-	 * (client error, answer 400) instead of leaking the raw database
+	 * Check the columns referenced in a sqlfilters string (alias.column) against the real database, using one zero-row SELECT per involved
+	 * table (LIMIT 0 costs nothing: the planner stops immediately, see EXPLAIN "Zero limit"). Used when a list query has failed to decide
+	 * whether the failure was caused by an unknown column in sqlfilters (client error, answer 400) instead of leaking the raw database
 	 * error (server error, answer 503).
 	 *
-	 * Note: not an API route. The "@access private" tag keeps Restler from
-	 * publishing this helper as GET /<class>/checksqlfilterscolumnsagainstdb.
-	 * This helper uses a plain SELECT on the application tables like any
-	 * other endpoint does: no information_schema metadata access, no
-	 * special privileges, portable between databases and safe inside a
-	 * transaction.
+	 * Note: not an API route. The "@access private" tag keeps Restler from publishing this helper as GET /<class>/checksqlfilterscolumnsagainstdb.
+	 * This helper uses a plain SELECT on the application tables like any other endpoint does: no information_schema metadata access, no
+	 * special privileges, portable between databases and safe inside a transaction.
 	 *
 	 * @access private
 	 *
@@ -525,6 +519,13 @@ class DolibarrApi
 	 */
 	protected function checkSqlFiltersColumnsAgainstDb($sqlfilters, array $aliasTables)
 	{
+		// If a column is wrong, an error will already be reported by the main query.
+		// No need to add several extra calls for nothing (when call is correct this is useless and when call is not, the error will already be reported)
+		// So test is added only if API_CHECK_DB_COLUMNS_AT_EACH_CALL is set.
+		if (!getDolGlobalString('API_CHECK_DB_COLUMNS_AT_EACH_CALL')) {
+			return '';
+		}
+
 		$matches = array();
 		if (!preg_match_all('/\b([a-zA-Z][a-zA-Z0-9_]*)\.([a-zA-Z][a-zA-Z0-9_]*)/', (string) $sqlfilters, $matches)) {
 			return '';
