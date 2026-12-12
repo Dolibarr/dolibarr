@@ -130,11 +130,22 @@ class RestAPIWebsiteTest extends AbstractRestAPITest
 	 */
 	public function testRestWebsitePageCreate()
 	{
+		global $db, $user;
+
 		$test = "Create a page";
 
 		$result = $this->getUrl('websites', $test, 'GET', array('sortfield' => 't.rowid', 'sortorder' => 'ASC', 'limit' => 1));
-		$this->assertNotEmpty($result['content'][0]['id'] ?? null, $test." At least one website is required");
-		$websiteid = (int) $result['content'][0]['id'];
+		$websiteid = (int) ($result['content'][0]['id'] ?? 0);
+		if (empty($websiteid)) {
+			// The database can be without any website (like the one migrated from an old dump), so create one to test the pages on
+			require_once DOL_DOCUMENT_ROOT.'/website/class/website.class.php';
+			$website = new Website($db);
+			$website->ref = 'restapiwebsitetest-'.mt_rand(1, 999999);
+			$website->title = 'Website of RestAPIWebsiteTest';
+			$website->lang = 'en';
+			$websiteid = $website->create($user);
+			$this->assertGreaterThan(0, $websiteid, $test." At least one website is required and the creation failed: ".$website->errorsToString());
+		}
 
 		$title = 'Page of RestAPIWebsiteTest';
 		$data = array(
