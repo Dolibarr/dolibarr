@@ -119,8 +119,16 @@ class InstallRepairImagesTest extends PHPUnit\Framework\TestCase
 			$this->markTestSkipped('Creating directory links requires additional privileges on this platform.');
 		}
 		$this->assertFalse(repairImagePathIsSafe($this->documentroot.'/linked-owner/logo.png', $this->documentroot.'/linked-owner', $this->documentroot));
+	}
+
+	/** @return void */
+	public function testBrokenLinksAreRefused()
+	{
 		$directory = $this->documentroot.'/2/societe';
-		$this->assertTrue(symlink($this->documentroot.'/missing.png', $directory.'/broken.png'));
+		// Windows needs the target of a link to exist (to know if the link is for a file or a directory)
+		if (!@symlink($this->documentroot.'/missing.png', $directory.'/broken.png')) {
+			$this->markTestSkipped('Creating links to a missing target is not possible on this platform.');
+		}
 		$this->assertFalse(repairImagePathIsSafe($directory.'/broken.png', $directory, $this->documentroot));
 	}
 }

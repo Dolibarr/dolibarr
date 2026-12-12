@@ -501,20 +501,14 @@ class DolibarrApi
 	}
 
 	/**
-	 * Check the columns referenced in a sqlfilters string (alias.column)
-	 * against the real database, using one zero-row SELECT per involved
-	 * table (LIMIT 0 costs nothing: the planner stops immediately, see
-	 * EXPLAIN "Zero limit"). Used when a list query has failed to decide
-	 * whether the failure was caused by an unknown column in sqlfilters
-	 * (client error, answer 400) instead of leaking the raw database
+	 * Check the columns referenced in a sqlfilters string (alias.column) against the real database, using one zero-row SELECT per involved
+	 * table (LIMIT 0 costs nothing: the planner stops immediately, see EXPLAIN "Zero limit"). Used when a list query has failed to decide
+	 * whether the failure was caused by an unknown column in sqlfilters (client error, answer 400) instead of leaking the raw database
 	 * error (server error, answer 503).
 	 *
-	 * Note: not an API route. The "@access private" tag keeps Restler from
-	 * publishing this helper as GET /<class>/checksqlfilterscolumnsagainstdb.
-	 * This helper uses a plain SELECT on the application tables like any
-	 * other endpoint does: no information_schema metadata access, no
-	 * special privileges, portable between databases and safe inside a
-	 * transaction.
+	 * Note: not an API route. The "@access private" tag keeps Restler from publishing this helper as GET /<class>/checksqlfilterscolumnsagainstdb.
+	 * This helper uses a plain SELECT on the application tables like any other endpoint does: no information_schema metadata access, no
+	 * special privileges, portable between databases and safe inside a transaction.
 	 *
 	 * @access private
 	 *
@@ -525,6 +519,13 @@ class DolibarrApi
 	 */
 	protected function checkSqlFiltersColumnsAgainstDb($sqlfilters, array $aliasTables)
 	{
+		// If a column is wrong, an error will already be reported by the main query.
+		// No need to add several extra calls for nothing (when call is correct this is useless and when call is not, the error will already be reported)
+		// So test is added only if API_CHECK_DB_COLUMNS_AT_EACH_CALL is set.
+		if (!getDolGlobalString('API_CHECK_DB_COLUMNS_AT_EACH_CALL')) {
+			return '';
+		}
+
 		$matches = array();
 		if (!preg_match_all('/\b([a-zA-Z][a-zA-Z0-9_]*)\.([a-zA-Z][a-zA-Z0-9_]*)/', (string) $sqlfilters, $matches)) {
 			return '';
@@ -541,6 +542,74 @@ class DolibarrApi
 			$aliasColumns[$tablealiastouse][] = $matches[2][$i];
 		}
 
+		return $this->probeColumnsAgainstDb($aliasColumns, $aliasTables);
+	}
+
+	/**
+	 * Check the columns referenced in a sortfield string (alias.column)
+	 * against the real database, using one zero-row SELECT per involved
+	 * table (LIMIT 0 costs nothing: the planner stops immediately, see
+	 * EXPLAIN "Zero limit"). Used when a list query has failed to decide
+	 * whether the failure was caused by an unknown column in sortfield
+	 * (client error, answer 400) instead of leaking the raw database
+	 * error (server error, answer 503).
+	 *
+	 * Unlike sqlfilters, every entry of a sortfield is an explicit
+	 * alias.column reference, so an alias not managed by the endpoint or
+	 * a malformed entry can never be honored by the query and is reported
+	 * as a client error.
+	 *
+	 * Note: not an API route. The "@access private" tag keeps Restler from
+	 * publishing this helper as GET /<class>/checksortfieldcolumnsagainstdb.
+	 * This helper uses a plain SELECT on the application tables like any
+	 * other endpoint does: no information_schema metadata access, no
+	 * special privileges, portable between databases and safe inside a
+	 * transaction.
+	 *
+	 * @access private
+	 *
+	 * @param  string               $sortfield   The sortfield string as received from the client, e.g. "t.rowid" or "t.ref, t.date_creation"
+	 * @param  array<string,string> $aliasTables Map of SQL alias => table name (without MAIN_DB_PREFIX), e.g. array('t' => 'societe', 'ef' => 'societe_extrafields')
+	 * @return string                            '' when every referenced column exists (the failure had another cause),
+	 *                                           else a message like "Unknown column 't.xxx'"
+	 */
+	protected function checkSortFieldColumnsAgainstDb($sortfield, array $aliasTables)
+	{
+		// Collect alias => list of referenced columns; unmapped aliases and malformed entries are client errors
+		$aliasColumns = array();
+		$parts = explode(',', (string) $sortfield);
+		foreach ($parts as $part) {
+			$part = trim($part);
+			if (preg_match('/^([a-zA-Z][a-zA-Z0-9_]*)\.([a-zA-Z][a-zA-Z0-9_]*)$/', $part, $reg)) {
+				$tablealiastouse = strtolower($reg[1]);
+				if (!isset($aliasTables[$tablealiastouse])) {
+					return "Unknown column '".$tablealiastouse.'.'.$reg[2]."'";
+				}
+				$aliasColumns[$tablealiastouse][] = $reg[2];
+			} else {
+				return "Unknown column '".$part."'";
+			}
+		}
+
+		return $this->probeColumnsAgainstDb($aliasColumns, $aliasTables);
+	}
+
+	/**
+	 * Zero-row probe of columns for a set of SQL aliases. Shared core of
+	 * checkSqlFiltersColumnsAgainstDb() and checkSortFieldColumnsAgainstDb().
+	 * Runs one zero-row SELECT per involved table (LIMIT 0 costs nothing:
+	 * the planner stops immediately, see EXPLAIN "Zero limit") and reports
+	 * the first unknown column it finds.
+	 *
+	 * @access private
+	 *
+	 * @param  array<string,string[]> $aliasColumns Map of SQL alias => list of referenced column names
+	 * @param  array<string,string>   $aliasTables  Map of SQL alias => table name (without MAIN_DB_PREFIX)
+	 * @return string                               '' when every referenced column exists (the failure had another cause),
+	 *                                              else a message like "Unknown column 't.xxx'"
+	 */
+	private function probeColumnsAgainstDb(array $aliasColumns, array $aliasTables)
+	{
 		// One zero-row probe per involved table
 		foreach ($aliasColumns as $tablealiastouse => $columns) {
 			$tablename = $aliasTables[$tablealiastouse];

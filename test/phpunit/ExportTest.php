@@ -588,7 +588,8 @@ class ExportTest extends CommonClassTest
 		}
 		$objmodel->close_file();
 
-		$lines = explode("\n", trim((string) file_get_contents($file)));
+		// The file is opened in text mode, so lines end with \r\n on Windows
+		$lines = preg_split('/\r?\n/', trim((string) file_get_contents($file)));
 		unlink($file);
 
 		$this->assertEquals('Status,Name,Status_label,', $lines[0]);

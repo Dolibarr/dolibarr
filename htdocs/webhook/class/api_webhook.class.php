@@ -97,7 +97,7 @@ class Webhook extends DolibarrApi
 
 		$sql = "SELECT t.rowid";
 		$sql .= " FROM ".MAIN_DB_PREFIX."webhook_target as t";
-		$sql .= " WHERE 1 = 1";
+		$sql .= " WHERE t.entity IN (".getEntity($this->target->element).")";
 
 		// Add sql filters
 		if ($sqlfilters) {
@@ -188,6 +188,9 @@ class Webhook extends DolibarrApi
 		$this->_validate($request_data);
 
 		foreach ($request_data as $field => $value) {
+			if ($field == 'entity') {
+				continue;
+			}
 			$this->target->$field = $this->_checkValForAPI($field, $value, $this->target);
 		}
 
@@ -222,12 +225,12 @@ class Webhook extends DolibarrApi
 		}
 
 		$result = $this->target->fetch($id);
-		if (!$result) {
+		if (!$result || (isModEnabled('multicompany') && !in_array($this->target->entity, explode(',', getEntity($this->target->element))))) {
 			throw new RestException(404, 'Target not found');
 		}
 
 		foreach ($request_data as $field => $value) {
-			if ($field == 'id') {
+			if ($field == 'id' || $field == 'entity') {
 				continue;
 			}
 			$this->target->$field = $this->_checkValForAPI($field, $value, $this->target);
@@ -255,7 +258,7 @@ class Webhook extends DolibarrApi
 		}
 
 		$result = $this->target->fetch($id);
-		if (!$result) {
+		if (!$result || (isModEnabled('multicompany') && !in_array($this->target->entity, explode(',', getEntity($this->target->element))))) {
 			throw new RestException(404, 'Target not found');
 		}
 
@@ -432,7 +435,7 @@ class Webhook extends DolibarrApi
 			$result = $this->target->fetch($rowid, $ref);
 		}
 
-		if (!$result) {
+		if (!$result || ($rowid !== 0 && isModEnabled('multicompany') && !in_array($this->target->entity, explode(',', getEntity($this->target->element))))) {
 			throw new RestException(404, 'Target not found');
 		}
 

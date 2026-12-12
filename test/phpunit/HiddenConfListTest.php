@@ -64,12 +64,14 @@ class HiddenConfListTest extends CommonClassTest
 	private function getCodeTokens(): array
 	{
 		$tokens = array();
-		$excluded = array(DOL_DOCUMENT_ROOT.'/includes/', DOL_DOCUMENT_ROOT.'/custom/', DOL_DOCUMENT_ROOT.'/admin/tools/ui/resources/');
+		// Paths are compared with / as separator, because on Windows they are built with \ (and DOL_DOCUMENT_ROOT may contain some too)
+		$root = str_replace('\\', '/', DOL_DOCUMENT_ROOT);
+		$excluded = array($root.'/includes/', $root.'/custom/', $root.'/admin/tools/ui/resources/');
 
 		$iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(DOL_DOCUMENT_ROOT, FilesystemIterator::SKIP_DOTS));
 		foreach ($iterator as $file) {
 			/** @var SplFileInfo $file */
-			$path = $file->getPathname();
+			$path = str_replace('\\', '/', $file->getPathname());
 			if (!preg_match('/\.(php|js)$/', $path)) {
 				continue;
 			}

@@ -5,6 +5,8 @@ includes:
 parameters:
 	bootstrapFiles:
 		- dev/build/phpstan/bootstrap_action.php
+	scanFiles:		# Declare classes of external modules used by the core (stubs shared with phan)
+		- dev/tools/phan/stubs/multicompany.php
 	#autoload_files:
 	#	- dev/build/phpstan/bootstrap_action.php
 	phpVersion: 80200 # PHP 8.2
