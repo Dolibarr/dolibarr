@@ -533,9 +533,11 @@ class pdf_canelle extends ModelePDFSuppliersInvoices
 						$this->tva[$vatrate] = 0;
 					}
 					if (empty($this->localtax1[$localtax1rate])) {
+						// The local taxes are stored in a 1-dimensional array (rate => amount), unlike the 2-dimensional type declared for CommonDocGenerator::localtax1: @phan-suppress-next-line PhanTypeMismatchProperty
 						$this->localtax1[$localtax1rate] = 0.0;
 					}
 					if (empty($this->localtax2[$localtax2rate])) {
+						// The local taxes are stored in a 1-dimensional array (rate => amount), unlike the 2-dimensional type declared for CommonDocGenerator::localtax2: @phan-suppress-next-line PhanTypeMismatchProperty
 						$this->localtax2[$localtax2rate] = 0.0;
 					}
 					$this->tva[$vatrate] += $tvaligne;
