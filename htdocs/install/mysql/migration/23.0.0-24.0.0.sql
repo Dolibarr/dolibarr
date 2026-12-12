@@ -579,4 +579,7 @@ DELETE FROM llx_rights_def WHERE module= 'cron' AND perms = 'execute';
 -- Quick memo: date_archived is a plain data field, not an auto-updated column, so it must be datetime and not timestamp
 ALTER TABLE llx_quickmemo_memo MODIFY COLUMN date_archived datetime DEFAULT NULL;
 
+-- Column is boolean on fresh installs but stayed integer on PostgreSQL databases migrated before v19 (broken VPGSQL line in migration 18.0.0-19.0.0), align the type so the boolean field can be written
+-- VPGSQL8.2 ALTER TABLE llx_asset_depreciation_options_economic ALTER COLUMN accelerated_depreciation_option DROP DEFAULT, ALTER COLUMN accelerated_depreciation_option TYPE boolean USING accelerated_depreciation_option::integer <> 0, ALTER COLUMN accelerated_depreciation_option SET DEFAULT false;
+
 -- end of migration

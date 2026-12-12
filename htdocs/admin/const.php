@@ -43,6 +43,9 @@ $langs->load("admin");
 
 $rowid = GETPOSTINT('rowid');
 $entity = GETPOSTINT('entity');
+if (!empty($user->entity)) {
+	$entity = $conf->entity;	// Only a superadmin can manage the constants of another entity
+}
 $action = GETPOST('action', 'aZ09');
 $massaction = GETPOST('massaction', 'aZ09');
 
@@ -123,7 +126,7 @@ if (!empty($consts) && $action == 'update') {
 	$nbmodified = 0;
 	foreach ($consts as $const) {
 		if (!empty($const["check"])) {
-			if (dolibarr_set_const($db, $const["name"], $const["value"], $const["type"], 1, $const["note"], $const["entity"]) >= 0) {
+			if (dolibarr_set_const($db, $const["name"], $const["value"], $const["type"], 1, $const["note"], (empty($user->entity) ? $const["entity"] : $conf->entity)) >= 0) {
 				$nbmodified++;
 			} else {
 				dol_print_error($db);
@@ -141,7 +144,7 @@ if (!empty($consts) && $action == 'delete') {
 	$nbdeleted = 0;
 	foreach ($consts as $const) {
 		if (!empty($const["check"])) {	// Is checkbox checked
-			if (dolibarr_del_const($db, $const["rowid"], -1) >= 0) {
+			if (dolibarr_del_const($db, $const["rowid"], (empty($user->entity) ? -1 : $conf->entity)) >= 0) {
 				$nbdeleted++;
 			} else {
 				dol_print_error($db);
@@ -260,7 +263,7 @@ $sql .= ", note";
 $sql .= ", tms";
 $sql .= ", entity";
 $sql .= " FROM ".MAIN_DB_PREFIX."const";
-$sql .= " WHERE entity IN (".$db->sanitize($user->entity.",".((int) $conf->entity)).")";
+$sql .= " WHERE entity IN (".$db->sanitize((empty($user->entity) ? '0,' : '').((int) $conf->entity)).")";
 if ((empty($user->entity)/*  || $user->admin */) && $debug) {
 	// empty
 } elseif (!GETPOST('visible') || GETPOST('visible') != 'all') {
