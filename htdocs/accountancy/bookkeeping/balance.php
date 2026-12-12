@@ -301,17 +301,21 @@ llxHeader('', $title_page, $help_url, '', 0, 0, '', '', '', 'mod-accountancy acc
 
 if ($action != 'export') {
 	// List
+	// Every account is loaded, whatever MAIN_DISABLE_FULL_SCANLIST is: the total row must be the total of the
+	// whole balance, not only of the current page (same as the export).
+	if ($type == 'sub') {
+		$resultall = $object->fetchAllBalance($sortorder, $sortfield, 0, 0, $filter, 'AND', 1);
+	} else {
+		$resultall = $object->fetchAllBalance($sortorder, $sortfield, 0, 0, $filter);
+	}
+	if ($resultall < 0) {
+		setEventMessages($object->error, $object->errors, 'errors');
+	}
+	$alllines = $object->lines;
+
 	$nbtotalofrecords = '';
 	if (!getDolGlobalInt('MAIN_DISABLE_FULL_SCANLIST')) {
-		if ($type == 'sub') {
-			$nbtotalofrecords = $object->fetchAllBalance($sortorder, $sortfield, 0, 0, $filter, 'AND', 1);
-		} else {
-			$nbtotalofrecords = $object->fetchAllBalance($sortorder, $sortfield, 0, 0, $filter);
-		}
-
-		if ($nbtotalofrecords < 0) {
-			setEventMessages($object->error, $object->errors, 'errors');
-		}
+		$nbtotalofrecords = $resultall;
 	}
 
 	if ($type == 'sub') {
@@ -544,6 +548,13 @@ if ($action != 'export') {
 		}
 	}
 
+	// Totals of the whole balance, not only of the accounts shown on the current page
+	foreach ($alllines as $tmpline) {
+		$total_debit += $tmpline->debit;
+		$total_credit += $tmpline->credit;
+		$total_opening_balance += isset($opening_balances["'".$tmpline->numero_compte."'"]) ? $opening_balances["'".$tmpline->numero_compte."'"] : 0;
+	}
+
 	foreach ($object->lines as $line) {
 		// reset before the fetch (in case of the fetch fails)
 		$accountingaccountstatic->id = 0;
@@ -560,10 +571,7 @@ if ($action != 'export') {
 		}
 
 		$link = '';
-		$total_debit += $line->debit;
-		$total_credit += $line->credit;
 		$opening_balance = isset($opening_balances["'".$line->numero_compte."'"]) ? $opening_balances["'".$line->numero_compte."'"] : 0;
-		$total_opening_balance += $opening_balance;
 
 		$tmparrayforrootaccount = $object->getRootAccount($line->numero_compte);
 		$root_account_description = $tmparrayforrootaccount['label'];

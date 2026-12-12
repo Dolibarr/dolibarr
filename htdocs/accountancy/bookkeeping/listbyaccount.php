@@ -90,7 +90,7 @@ $search_date_export_start = GETPOSTDATE('search_date_export_start', 'getpost');
 $search_date_export_endyear = GETPOSTINT('search_date_export_endyear');
 $search_date_export_endmonth = GETPOSTINT('search_date_export_endmonth');
 $search_date_export_endday = GETPOSTINT('search_date_export_endday');
-$search_date_export_end = GETPOSTDATE('search_date_export_start', 'getpostend');
+$search_date_export_end = GETPOSTDATE('search_date_export_end', 'getpostend');
 
 $search_date_validation_startyear = GETPOSTINT('search_date_validation_startyear');
 $search_date_validation_startmonth = GETPOSTINT('search_date_validation_startmonth');
