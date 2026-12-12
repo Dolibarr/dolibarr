@@ -159,6 +159,7 @@ $entitytolang = array(
 
 $array_selected = isset($_SESSION["export_selected_fields"]) ? $_SESSION["export_selected_fields"] : array();
 $array_filtervalue = isset($_SESSION["export_filtered_fields"]) ? $_SESSION["export_filtered_fields"] : array();
+$array_anonymize = isset($_SESSION["export_anonymize_fields"]) ? $_SESSION["export_anonymize_fields"] : array();
 $datatoexport = GETPOST("datatoexport", "aZ09");
 $action = GETPOST('action', 'aZ09');
 $confirm = GETPOST('confirm', 'alpha');
@@ -250,8 +251,11 @@ if ($action == 'unselectfield' && $user->hasRight('export', 'creer')) {
 	if (GETPOST("field") == 'all') {
 		$array_selected = array();
 		$_SESSION["export_selected_fields"] = $array_selected;
+		$array_anonymize = array();
+		$_SESSION["export_anonymize_fields"] = $array_anonymize;
 	} else {
 		unset($array_selected[GETPOST("field")]);
+		unset($array_anonymize[GETPOST("field")]);
 		// Renumber fields of array_selected (from 1 to nb_elements)
 		asort($array_selected);
 		$i = 0;
@@ -262,6 +266,7 @@ if ($action == 'unselectfield' && $user->hasRight('export', 'creer')) {
 			//print "x $code x $i y<br>";
 		}
 		$_SESSION["export_selected_fields"] = $array_selected;
+		$_SESSION["export_anonymize_fields"] = $array_anonymize;
 	}
 }
 
@@ -321,11 +326,25 @@ if ($action == 'movefield' && $user->hasRight('export', 'creer')) {
 	$_SESSION["export_selected_fields"] = $array_selected;
 }
 
+// Toggle anonymization of a field (non reversible, GDPR), only available when module DataPolicy is enabled
+if (($action == 'anonymizefield' || $action == 'unanonymizefield') && $user->hasRight('export', 'creer')) {
+	if (isModEnabled('datapolicy')) {
+		if ($action == 'anonymizefield') {
+			$array_anonymize[$field] = 1;
+		} else {
+			unset($array_anonymize[$field]);
+		}
+		$_SESSION["export_anonymize_fields"] = $array_anonymize;
+	}
+}
+
 if ($step == 1 || $action == 'cleanselect') {	// Test on permission here not required
 	$_SESSION["export_selected_fields"] = array();
 	$_SESSION["export_filtered_fields"] = array();
+	$_SESSION["export_anonymize_fields"] = array();
 	$array_selected = array();
 	$array_filtervalue = array();
+	$array_anonymize = array();
 }
 
 if ($action == 'builddoc' && $user->hasRight('export', 'lire')) {
@@ -343,7 +362,7 @@ if ($action == 'builddoc' && $user->hasRight('export', 'lire')) {
 	}
 
 	// Build export file
-	$result = $objexport->build_file($user, GETPOST('model', 'alpha'), $datatoexport, $array_selected, $array_filtervalue, '', $separator);
+	$result = $objexport->build_file($user, GETPOST('model', 'alpha'), $datatoexport, $array_selected, $array_filtervalue, '', $separator, $array_anonymize);
 	if ($result < 0) {
 		setEventMessages($objexport->error, $objexport->errors, 'errors');
 		$sqlusedforexport = $objexport->sqlusedforexport;
@@ -442,6 +461,7 @@ if ($action == 'add_export_model' && $user->hasRight('export', 'lire')) {
 if ($step == 2 && $action == 'select_model' && $user->hasRight('export', 'lire')) {
 	$_SESSION["export_selected_fields"] = array();
 	$_SESSION["export_filtered_fields"] = array();
+	$_SESSION["export_anonymize_fields"] = array();
 
 	$array_selected = array();
 	$array_filtervalue = array();
@@ -1113,6 +1133,9 @@ if ($step == 4 && $datatoexport) {
 	print '<tr class="liste_titre nodrag nodrop">';
 	print '<td>'.$langs->trans("Entities").'</td>';
 	print '<td>'.$langs->trans("ExportedFields").'</td>';
+	if (isModEnabled('datapolicy')) {
+		print '<td class="center">'.$langs->trans("Anonymize").'</td>';
+	}
 	print '<td class="right" colspan="2">'.$langs->trans("Position").'</td>';
 	//print '<td>&nbsp;</td>';
 	//print '<td>'.$langs->trans("FieldsTitle").'</td>';
@@ -1178,6 +1201,18 @@ if ($step == 4 && $datatoexport) {
 		//print ' ('.$code.')';
 		print '</td>';
 
+		// Anonymize field (non reversible, GDPR) - only when module DataPolicy is enabled
+		if (isModEnabled('datapolicy')) {
+			print '<td class="center nowrap">';
+			if (empty($objexport->array_export_special[0][$code])) {
+				if (!empty($array_anonymize[$code])) {
+					print '<a class="reposition" href="'.$_SERVER["PHP_SELF"].'?step='.$step.'&datatoexport='.$datatoexport.'&action=unanonymizefield&token='.newToken().'&field='.urlencode($code).'">'.img_picto($langs->trans("Anonymize").' : '.$langs->trans("Enabled"), 'switch_on').'</a>';
+				} else {
+					print '<a class="reposition" href="'.$_SERVER["PHP_SELF"].'?step='.$step.'&datatoexport='.$datatoexport.'&action=anonymizefield&token='.newToken().'&field='.urlencode($code).'">'.img_picto($langs->trans("Anonymize").' : '.$langs->trans("Disabled"), 'switch_off').'</a>';
+				}
+			}
+			print '</td>';
+		}
 		print '<td class="right" width="100">';
 		print $value.' ';
 		print '</td><td class="center nowraponall tdlineupdown" width="40">';
