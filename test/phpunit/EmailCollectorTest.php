@@ -89,6 +89,97 @@ class EmailCollectorTest extends CommonClassTest
 		return $result;
 	}
 
+	/** @return void */
+	public function testCollectorErrorLeavesOnlyPreviouslyUnreadMailEligibleForRetry()
+	{
+		$file = tmpfile();
+		$archive = tmpfile();
+		$collector = $this->createNativeCollector($file, "Content-Type: text/plain; charset=UTF-8\n\nConfirmed.", 2);
+		$collector->target_directory = stream_get_meta_data($archive)['uri'];
+		$mailbox = imap_open($collector->source_directory, '', '');
+		$this->assertNotFalse($mailbox);
+		try {
+			imap_setflag_full($mailbox, '1', '\\Seen');
+		} finally {
+			imap_close($mailbox);
+		}
+
+		$unseenFilter = $collector->filters;
+		$collector->filters = array();
+		$collector->actions = array(array('type' => 'loadandcreatecontact', 'actionparam' => '', 'status' => 1));
+		$this->assertLessThan(0, $collector->doCollectOneCollector());
+		$this->assertSame(1, $this->countLocalMessages($collector->source_directory, 'UNSEEN'));
+		$this->assertSame(1, $this->countLocalMessages($collector->source_directory, 'SEEN'));
+		$this->assertSame(0, $this->countLocalMessages($collector->target_directory, 'ALL'));
+
+		$collector->filters = $unseenFilter;
+		$collector->actions = array();
+		$this->assertGreaterThan(0, $collector->doCollectOneCollector());
+		$this->assertSame(1, $this->countLocalMessages($collector->source_directory, 'ALL'));
+		$mailbox = imap_open($collector->target_directory, '', '', OP_READONLY);
+		$this->assertNotFalse($mailbox);
+		try {
+			$this->assertSame(1, imap_num_msg($mailbox));
+			$this->assertSame('<booking-2@example.test>', imap_headerinfo($mailbox, 1)->message_id);
+		} finally {
+			imap_close($mailbox);
+		}
+	}
+
+	/** @return void */
+	public function testFailedModuleActionLeavesTheMessageFlagAlone()
+	{
+		global $hookmanager;
+		$file = tmpfile();
+		$collector = $this->createNativeCollector($file, "Content-Type: text/plain; charset=UTF-8\n\nConfirmed.", 2);
+		$collector->actions = array(array('type' => 'hookTest', 'actionparam' => '', 'status' => 1));
+		require_once DOL_DOCUMENT_ROOT.'/core/class/commonhookactions.class.php';
+		$module = new class extends CommonHookActions {
+			/**
+			 * @param array<string,mixed> $parameters Collector hook parameters
+			 * @return int
+			 */
+			public function doCollectImapOneCollector($parameters)
+			{
+				if ($parameters['overview'][0]->message_id === '<booking-2@example.test>') {
+					imap_clearflag_full($parameters['connection'], (string) $parameters['imapemail'], '\\Seen', ST_UID);
+				}
+				$this->resprints = 'Test module failed';
+				return -1;
+			}
+		};
+		$originalHookManager = $hookmanager;
+		$hookmanager = new HookManager($this->savdb);
+		$hookmanager->hooks['emailcollector']['test'] = $module;
+		$hookmanager->hooksSorted['emailcollector']['50:test'] = $module;
+		try {
+			$this->assertLessThan(0, $collector->doCollectOneCollector());
+			$this->assertContains('Test module failed', $collector->errors);
+			$this->assertSame(1, $this->countLocalMessages($collector->source_directory, 'SEEN'));
+			$this->assertSame(1, $this->countLocalMessages($collector->source_directory, 'UNSEEN'));
+		} finally {
+			$hookmanager = $originalHookManager;
+		}
+	}
+
+	/** @return void */
+	public function testFailedAgendaTriggerKeepsItsMessageRead()
+	{
+		global $conf;
+		$file = tmpfile();
+		$collector = $this->createNativeCollector($file);
+		$collector->actions = array(array('type' => 'recordevent', 'actionparam' => '', 'status' => 1));
+		$originalTriggers = $conf->modules_parts['triggers'];
+		$conf->modules_parts['triggers'][] = '/../test/phpunit/fixtures/emailcollector';
+		try {
+			$this->assertLessThan(0, $collector->doCollectOneCollector());
+			$this->assertContains('Test module refused the collected event', $collector->errors);
+			$this->assertSame(1, $this->countLocalMessages($collector->source_directory, 'SEEN'));
+		} finally {
+			$conf->modules_parts['triggers'] = $originalTriggers;
+		}
+	}
+
 
 	/**
 	 * testEmailCollectorFetch

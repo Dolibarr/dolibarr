@@ -2133,6 +2133,7 @@ class EmailCollector extends CommonObject
 				$nbactiondoneforemail = 0;
 				$errorforemail = 0;
 				$errorforactions = 0;
+				$collectorActionErrors = 0;
 				$thirdpartyfoundby = '';
 				$contactfoundby = '';
 				$projectfoundby = '';
@@ -2854,6 +2855,7 @@ class EmailCollector extends CommonObject
 								$operationslog .= '<br>We already have found a related thirdparty id, so we bypass the action loadthirdparty and use idtouseforthirdparty='.$idtouseforthirdparty;
 							} elseif (empty($operation['actionparam'])) {
 								$errorforactions++;
+								$collectorActionErrors++;
 								$this->error = "Action loadthirdparty or loadandcreatethirdparty has empty parameter. Must be a rule like 'name=HEADER:^From:(.*);' or 'name=SET:xxx' or 'name=EXTRACT:(body|subject):regex where 'name' can be replaced with 'id' or 'email' to define how to set or extract data. More properties can also be set, for example client=SET:2;";
 								$this->errors[] = $this->error;
 							} else {
@@ -2926,6 +2928,7 @@ class EmailCollector extends CommonObject
 										} else {
 											// Nothing can be done for this param
 											$errorforactions++;
+											$collectorActionErrors++;
 											$this->error = 'The extract rule to use to load thirdparty for email '.$msgid.' has an unknown source (must be HEADER, SUBJECT or BODY)';
 											$this->errors[] = $this->error;
 
@@ -2954,6 +2957,7 @@ class EmailCollector extends CommonObject
 										}
 									} else {
 										$errorforactions++;
+										$collectorActionErrors++;
 										$this->error = 'Bad syntax for description of action parameters: '.$actionparam;
 										$this->errors[] = $this->error;
 										break;
@@ -3050,6 +3054,7 @@ class EmailCollector extends CommonObject
 
 											if ($errorforthisaction) {
 												$errorforactions++;
+												$collectorActionErrors++;
 											} else {
 												$result = $thirdpartystatic->create($user);
 												if ($result <= 0) {
@@ -3073,6 +3078,7 @@ class EmailCollector extends CommonObject
 						} elseif ($operation['type'] == 'loadandcreatecontact') { // Search and create contact
 							if (empty($operation['actionparam'])) {
 								$errorforactions++;
+								$collectorActionErrors++;
 								$this->error = "Action loadandcreatecontact has empty parameter. Must be 'SET:xxx' or 'EXTRACT:(body|subject):regex' to define how to extract data";
 								$this->errors[] = $this->error;
 							} else {
@@ -3081,6 +3087,7 @@ class EmailCollector extends CommonObject
 								$errorforthisaction = $this->overwritePropertiesOfObject($contact_static, $operation['actionparam'], $messagetext, $subject, $header, $operationslog);
 								if ($errorforthisaction) {
 									$errorforactions++;
+									$collectorActionErrors++;
 								} else {
 									if (!empty($contact_static->email) && $contact_static->email != $email_from) {
 										$email_from = $contact_static->email;
@@ -3108,6 +3115,7 @@ class EmailCollector extends CommonObject
 
 										if ($errorforthisaction) {
 											$errorforactions++;
+											$collectorActionErrors++;
 										} else {
 											// Search country by name or code
 											if (!empty($contactstatic->country)) {
@@ -3261,6 +3269,7 @@ class EmailCollector extends CommonObject
 
 								if ($errorforthisaction) {
 									$errorforactions++;
+									$collectorActionErrors++;
 								} else {
 									$result = $actioncomm->create($user);
 									if ($result <= 0) {
@@ -3609,6 +3618,7 @@ class EmailCollector extends CommonObject
 										if ($savesocid > 0) {
 											if ($savesocid != $projecttocreate->socid) {
 												$errorforactions++;
+												$collectorActionErrors++;
 												$this->error = 'You loaded a thirdparty (id='.$savesocid.') and you force another thirdparty id (id='.$projecttocreate->socid.') by setting socid in operation with a different value';
 												$this->errors[] = $this->error;
 											}
@@ -3629,6 +3639,7 @@ class EmailCollector extends CommonObject
 
 								if ($errorforthisaction) {
 									$errorforactions++;
+									$collectorActionErrors++;
 								} else {
 									if (empty($projecttocreate->ref) || (is_numeric($projecttocreate->ref) && $projecttocreate->ref <= 0)) {
 										$errorforactions++;
@@ -3670,6 +3681,7 @@ class EmailCollector extends CommonObject
 													if ($getMsg < 0) {
 														// Error for this email only (the IMAP error was already added by getmsg()): its transaction is rolled back and it stays into the source directory
 														$errorforactions++;
+														$collectorActionErrors++;
 													}
 												}
 
@@ -3772,6 +3784,7 @@ class EmailCollector extends CommonObject
 										if ($savesocid > 0) {
 											if ($savesocid != $tickettocreate->socid) {
 												$errorforactions++;
+												$collectorActionErrors++;
 												$this->error = 'You loaded a thirdparty (id='.$savesocid.') and you force another thirdparty id (id='.$tickettocreate->socid.') by setting socid in operation with a different value';
 												$this->errors[] = $this->error;
 											}
@@ -3791,6 +3804,7 @@ class EmailCollector extends CommonObject
 
 								if ($errorforthisaction) {
 									$errorforactions++;
+									$collectorActionErrors++;
 								} else {
 									if (is_numeric($tickettocreate->ref) && $tickettocreate->ref <= 0) {
 										$errorforactions++;
@@ -3842,6 +3856,7 @@ class EmailCollector extends CommonObject
 													if ($getMsg < 0) {
 														// Error for this email only (the IMAP error was already added by getmsg()): its transaction is rolled back and it stays into the source directory
 														$errorforactions++;
+														$collectorActionErrors++;
 													}
 												}
 
@@ -3942,6 +3957,7 @@ class EmailCollector extends CommonObject
 
 								if ($errorforthisaction) {
 									$errorforactions++;
+									$collectorActionErrors++;
 								} else {
 									// Create project
 									$result = $candidaturetocreate->create($user);
@@ -4048,6 +4064,15 @@ class EmailCollector extends CommonObject
 					}
 				} else {
 					// This email is not moved into the target directory, so it stays into the source directory and will be processed again by next collect
+					// Only retry errors the collector can identify. An object or module may manage its own flags.
+					if ($errorforactions === $collectorActionErrors && !is_object($imapemail) && isset($overview[0]->seen) && !$overview[0]->seen) {
+						$uid = (string) $imapemail;
+						imap_clearflag_full($connection, $uid, '\\Seen', ST_UID);
+						$flags = imap_fetch_overview($connection, $uid, FT_UID);
+						if (!isset($flags[0]->seen) || $flags[0]->seen) {
+							$this->errors[] = $langs->trans('ErrorFailedToMarkEmailAsUnread', $uid);
+						}
+					}
 					$errorforemail++;
 					$this->errors[] = 'Error during processing of email with MsgId '.dol_escape_htmltag($msgid).', the email stays into the source directory';
 					$operationslog .= '<br>Error during processing of email, the email stays into the source directory';
