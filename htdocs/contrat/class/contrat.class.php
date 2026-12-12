@@ -1590,7 +1590,7 @@ class Contrat extends CommonObject
 				$txlocaltax2 = 0;
 			}
 
-			if ($price_base_type == 'HT') {
+			if ($price_base_type != 'TTC') {
 				$pu = $pu_ht;
 			} else {
 				$pu = $pu_ttc;
@@ -2346,13 +2346,14 @@ class Contrat extends CommonObject
 	 *	@param	int[]		$status					sort contracts having these status
 	 *	@param  string[]	$product_categories		sort contracts containing these product categories
 	 *	@param	int[]		$line_status			sort contracts where lines have these status
+	 *	@param	int<0,1>	$nofetch				1 = return objects with only id, ref, status and socid loaded, without fetch()
 	 *  @return array<int,Contrat>|int<min,-1>					Array of contracts id or <0 if error
 	 */
-	public function getListOfContracts($option = 'all', $status = [], $product_categories = [], $line_status = [])
+	public function getListOfContracts($option = 'all', $status = [], $product_categories = [], $line_status = [], $nofetch = 0)
 	{
 		$tab = array();
 
-		$sql = "SELECT c.rowid";
+		$sql = "SELECT c.rowid, c.ref, c.statut as status, c.fk_soc";
 		$sql .= " FROM ".MAIN_DB_PREFIX."contrat as c";
 		if (!empty($product_categories) || !empty($line_status)) {
 			$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."contratdet as cd ON cd.fk_contrat = c.rowid";
@@ -2361,10 +2362,11 @@ class Contrat extends CommonObject
 			$sql .= " INNER JOIN ".MAIN_DB_PREFIX."categorie_product as cp ON cp.fk_product = cd.fk_product AND cp.fk_categorie IN (".$this->db->sanitize(implode(', ', $product_categories)).")";
 		}
 		$sql .= " WHERE c.fk_soc =".((int) $this->socid);
+		$sql .= " AND c.entity IN (".getEntity('contract').")";
 		$sql .= ($option == 'others') ? " AND c.rowid <> ".((int) $this->id) : "";
 		$sql .= (!empty($status)) ? " AND c.statut IN (".$this->db->sanitize(implode(', ', $status)).")" : "";
 		$sql .= (!empty($line_status)) ? " AND cd.statut IN (".$this->db->sanitize(implode(', ', $line_status)).")" : "";
-		$sql .= " GROUP BY c.rowid";
+		$sql .= " GROUP BY c.rowid, c.ref, c.statut, c.fk_soc";
 
 		dol_syslog(get_class($this)."::getOtherContracts()", LOG_DEBUG);
 		$resql = $this->db->query($sql);
@@ -2374,10 +2376,20 @@ class Contrat extends CommonObject
 			while ($i < $num) {
 				$obj = $this->db->fetch_object($resql);
 				$contrat = new Contrat($this->db);
-				$contrat->fetch($obj->rowid);
+				if ($nofetch) {
+					$contrat->id = (int) $obj->rowid;
+					$contrat->ref = $obj->ref;
+					$contrat->status = (int) $obj->status;
+					$contrat->statut = (int) $obj->status;
+					$contrat->socid = (int) $obj->fk_soc;
+					$contrat->fk_soc = (int) $obj->fk_soc;
+				} else {
+					$contrat->fetch($obj->rowid);
+				}
 				$tab[$contrat->id] = $contrat;
 				$i++;
 			}
+			$this->db->free($resql);
 			return $tab;
 		} else {
 			$this->error = $this->db->lasterror();
@@ -2440,7 +2452,7 @@ class Contrat extends CommonObject
 			$sql .= " AND cd.statut = 4";
 		}
 		$sql .= " AND c.fk_soc = s.rowid";
-		$sql .= " AND c.entity = ".((int) $conf->entity);
+		$sql .= " AND c.entity IN (".getEntity('contract').")";
 		if ($user->socid) {
 			$sql .= " AND c.fk_soc = ".((int) $user->socid);
 		}
@@ -2511,7 +2523,7 @@ class Contrat extends CommonObject
 			$sql .= " WHERE sc.fk_user = ".((int) $user->id);
 			$sanitizedclause = "AND";
 		}
-		$sql .= " ".$sanitizedclause." c.entity = ".((int) $conf->entity);
+		$sql .= " ".$sanitizedclause." c.entity IN (".getEntity('contract').")";
 
 		$resql = $this->db->query($sql);
 		if ($resql) {

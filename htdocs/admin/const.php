@@ -42,6 +42,9 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/security.lib.php';
 $langs->load("admin");
 
 $entity = GETPOSTINT('entity');
+if (!empty($user->entity)) {
+	$entity = $conf->entity;	// Only a superadmin can manage the constants of another entity
+}
 $action = GETPOST('action', 'aZ09');
 $massaction = GETPOST('massaction', 'aZ09');
 $toselect = GETPOST('toselect', 'array:int');
@@ -134,7 +137,7 @@ if (!empty($consts) && $action == 'update') {
 	$nbmodified = 0;
 	foreach ($consts as $const) {
 		if (!empty($const["rowid"]) && in_array((int) $const["rowid"], $toselect)) {	// Only records checked
-			if (dolibarr_set_const($db, $const["name"], $const["value"], $const["type"], 1, $const["note"], $const["entity"]) >= 0) {
+			if (dolibarr_set_const($db, $const["name"], $const["value"], $const["type"], 1, $const["note"], (empty($user->entity) ? $const["entity"] : $conf->entity)) >= 0) {
 				$nbmodified++;
 			} else {
 				dol_print_error($db);
@@ -151,7 +154,7 @@ if (!empty($consts) && $action == 'update') {
 if ($massaction == 'delete' || ($action == 'delete' && $confirm == 'yes')) {
 	$nbdeleted = 0;
 	foreach ($toselect as $constrowid) {
-		if (dolibarr_del_const($db, $constrowid, -1) >= 0) {
+		if (dolibarr_del_const($db, $constrowid, (empty($user->entity) ? -1 : $conf->entity)) >= 0) {
 			$nbdeleted++;
 		} else {
 			dol_print_error($db);
@@ -362,7 +365,7 @@ $sql .= ", note";
 $sql .= ", tms";
 $sql .= ", entity";
 $sql .= " FROM ".MAIN_DB_PREFIX."const";
-$sql .= " WHERE entity IN (".$db->sanitize($user->entity.",".((int) $conf->entity)).")";
+$sql .= " WHERE entity IN (".$db->sanitize((empty($user->entity) ? '0,' : '').((int) $conf->entity)).")";
 if ((empty($user->entity)/*  || $user->admin */) && $debug) {
 	// empty
 } elseif (!GETPOST('visible') || GETPOST('visible') != 'all') {

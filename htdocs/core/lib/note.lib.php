@@ -3537,6 +3537,7 @@ function noteLoadTriggerHistory()
 	global $db, $langs, $user, $conf, $extrafields;
 
 	require_once DOL_DOCUMENT_ROOT.'/webhook/class/triggerhistory.class.php';
+	require_once DOL_DOCUMENT_ROOT.'/webhook/class/target.class.php';
 	require_once DOL_DOCUMENT_ROOT.'/webhook/lib/webhook_triggerhistory.lib.php';
 
 	// Load translation files required by the page
@@ -3572,6 +3573,13 @@ function noteLoadTriggerHistory()
 	}
 	if (!$permissiontoread) {
 		accessforbidden();
+	}
+	// The history has no entity, it follows the entity of its target
+	if ($object->id > 0 && isModEnabled('multicompany')) {
+		$tmptarget = new Target($db);
+		if ($tmptarget->fetch($object->fk_target) <= 0 || !in_array($tmptarget->entity, explode(',', getEntity($tmptarget->element)))) {
+			accessforbidden();
+		}
 	}
 
 	$query = array('restore_lastsearch_values' => 1);
