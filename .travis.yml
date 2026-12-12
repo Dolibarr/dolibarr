@@ -186,7 +186,8 @@ before_install:
   sudo apt-get -q install -y --no-install-recommends -o Dpkg::Options::='--force-confnew' mariadb-server-10.6
   mysql --version
   if [ "$DB" = 'postgresql' ]; then
-    sudo apt -q install --no-install-recommends -y pgloader memcached
+    # Retry the download, the Ubuntu mirror sometimes closes the connection during the download of pgloader
+    travis_retry sudo apt -q install --no-install-recommends -y -o Acquire::Retries=3 pgloader memcached
   fi
   if [ "$TRAVIS_PHP_VERSION" = '7.1' ]; then
     sudo apt -q install --no-install-recommends unzip apache2 php7.1 php7.1-cli php7.1-curl php7.1-mysql php7.1-pgsql php7.1-gd php7.1-imap php7.1-intl php7.1-ldap php7.1-xml php7.1-mbstring php7.1-xml php7.1-zip php7.1-tidy php7.1-opcache libapache2-mod-php7.1
@@ -218,7 +219,10 @@ before_install:
   echo ===== $(date) Install pgsql if run is for pgsql
   if [ "$DB" = 'postgresql' ]; then
     echo "Check pgloader version"
-    pgloader --version
+    if ! pgloader --version; then
+      echo "pgloader is not installed (failure of its download ?), the database can't be loaded into PostgreSQL, so we stop here"
+      travis_terminate 1
+    fi
     #ps fauxww | grep postgres
     ls /etc/postgresql/13/main/
 
