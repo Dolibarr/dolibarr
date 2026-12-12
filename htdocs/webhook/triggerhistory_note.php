@@ -34,6 +34,7 @@ require '../main.inc.php';
  * @var User $user
  */
 require_once DOL_DOCUMENT_ROOT.'/webhook/class/triggerhistory.class.php';
+require_once DOL_DOCUMENT_ROOT.'/webhook/class/target.class.php';
 require_once DOL_DOCUMENT_ROOT.'/webhook/lib/webhook_triggerhistory.lib.php';
 
 
@@ -75,6 +76,13 @@ if (!isModEnabled("webhook")) {
 }
 if (!$permissiontoread) {
 	accessforbidden();
+}
+// The history has no entity, it follows the entity of its target
+if ($object->id > 0 && isModEnabled('multicompany')) {
+	$tmptarget = new Target($db);
+	if ($tmptarget->fetch($object->fk_target) <= 0 || !in_array($tmptarget->entity, explode(',', getEntity($tmptarget->element)))) {
+		accessforbidden();
+	}
 }
 
 
