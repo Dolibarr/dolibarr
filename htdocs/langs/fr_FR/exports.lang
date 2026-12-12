@@ -170,3 +170,5 @@ ImportTriggerModeSummaryStrict=Mode sécurisé (actions automatiques sur chaque 
 ImportTriggerModeSummaryHint=Utilisez le mode rapide pour les volumes élevés, si le mode sécurisé est trop lent ou si vous souhaitez éviter le déclenchement de Evénement commercial.
 ImportTriggerModeFastBulkFinalWarningTitle=Mode rapide
 ImportTriggerModeFastBulkFinalWarning=Lors de cette importation, les actions automatiques ne seront pas exécutées ligne par ligne.
+Anonymize=Anonymiser
+AnonymizedField=Valeur anonymisée lors de l'export

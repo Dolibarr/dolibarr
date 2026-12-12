@@ -686,9 +686,10 @@ class Export
 	 *      @param      array<string,string>	$array_filterValue  Filter on array of fields with a filter
 	 *      @param		string		$sqlquery			If set, transmit the sql request for select (otherwise, sql request is generated from arrays)
 	 * 		@param		string		$separator			separator to fill $objmodel->separator with the new separator
+	 * 		@param		array<string,int>	$array_anonymize	Array of fields to anonymize (non reversible), used for example when module DataPolicy is enabled. Key = field code, Value = 1
 	 *      @return		int								Return integer <0 if KO, >0 if OK
 	 */
-	public function build_file($user, $model, $datatoexport, $array_selected, $array_filterValue, $sqlquery = '', $separator = '')
+	public function build_file($user, $model, $datatoexport, $array_selected, $array_filterValue, $sqlquery = '', $separator = '', $array_anonymize = array())
 	{
 		// phpcs:enable
 		global $conf, $langs, $mysoc;
@@ -895,6 +896,29 @@ class Export
 						}
 					}
 					// end of special operation processing
+
+					// Anonymization of personal data (non reversible, for GDPR compliance when DataPolicy module is enabled)
+					if (!empty($array_anonymize)) {
+						foreach ($array_anonymize as $keyanonymize => $valanonymize) {
+							if (!array_key_exists($keyanonymize, $array_selected)) {
+								continue; // Field not selected
+						}
+							$alias = str_replace(array('.', '-', '(', ')'), '_', $keyanonymize);
+							if (!property_exists($obj, $alias)) {
+								continue;
+							}
+							$typefield = (isset($this->array_export_TypeFields[$indice][$keyanonymize]) ? $this->array_export_TypeFields[$indice][$keyanonymize] : '');
+							$fieldname = preg_replace('/^.*\./', '', $keyanonymize);
+							if (preg_match('/^(Number|Amount|Price|Integer|Int|Float|Real|Percent)/i', $typefield)) {
+								// Numeric field: replace with a random value
+								$obj->$alias = mt_rand(1, 1000000);
+							} else {
+								// String field: replace with a non reversible generic value including the field name and the id of the record into the export
+								$obj->$alias = $fieldname.'-anon-'.$counterlineexported;
+							}
+						}
+					}
+
 					$objmodel->write_record($array_selected, $obj, $outputlangs, isset($this->array_export_TypeFields[$indice]) ? $this->array_export_TypeFields[$indice] : null);
 				}
 
