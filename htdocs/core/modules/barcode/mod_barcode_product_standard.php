@@ -256,7 +256,7 @@ class mod_barcode_product_standard extends ModeleNumRefBarCode
 		require_once DOL_DOCUMENT_ROOT.'/core/lib/functions2.lib.php';
 
 		$result = 0;
-		$code = strtoupper(trim($code));
+		$code = strtoupper(trim((string) $code));
 		if (empty($code) && $this->code_null) {
 			$result = 0;
 		} elseif (empty($code) && !$this->code_null && getDolGlobalString('BARCODE_STANDARD_PRODUCT_MASK')) {
