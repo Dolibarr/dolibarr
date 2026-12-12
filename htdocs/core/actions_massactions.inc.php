@@ -748,7 +748,11 @@ if (!$error && $massaction == 'confirm_presend') {
 								if (getDolGlobalString('MAIN_MAIL_REPLACE_EVENT_TITLE_BY_EMAIL_SUBJECT')) {
 									$objectobj2->actionmsg2 = $subjectreplaced; // Short text
 								}
-
+								// Files of this object attached to the email, as done in actions_sendmails.inc.php, so triggers know what was sent
+								if (!empty($attachedfilesThirdpartyObj[$thirdparty->id][$objid2])) {
+									$objectobj2->attachedfiles = $attachedfilesThirdpartyObj[$thirdparty->id][$objid2];
+								}
+								
 								$triggername = strtoupper(get_class($objectobj2)).'_SENTBYMAIL';
 								if ($triggername == 'SOCIETE_SENTBYMAIL') {
 									$triggername = 'COMPANY_SENTBYMAIL';
