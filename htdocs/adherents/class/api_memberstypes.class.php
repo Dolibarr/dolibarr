@@ -117,7 +117,7 @@ class MembersTypes extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
-			$columnerrormessage = $this->validateSqlFiltersColumns($sqlfilters, array('t' => 'adherent_type', 'ef' => 'adherent_type_extrafields'));
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('t' => 'adherent_type', 'ef' => 'adherent_type_extrafields'));
 			if ($columnerrormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
 			}
