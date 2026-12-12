@@ -745,11 +745,76 @@ class pdf_sponge extends ModelePDFFactures
 				$pageposbeforeprintlines = $pdf->getPage();
 				$pagenb = $pageposbeforeprintlines;
 
-				// If option is on, load linked shipments once so we can print lots/serials below each line description
+				// If option is on, give to each invoice line the lots/serials of the linked shipments,
+				// so pdf_getlinedesc() shows them below the line description, as it does on shipments
 				if (getDolGlobalInt('INVOICE_INCLUDE_DETAILS_OF_LOTS_SERIALS')) {
 					$outputlangs->load('productbatch');
 					if (empty($object->linkedObjects)) {
 						$object->fetchObjectLinked();
+					}
+
+					// Shipments linked to the invoice, or to the orders linked to the invoice (invoice created from an order)
+					$shipments = array();
+					if (!empty($object->linkedObjects['shipping'])) {
+						foreach ($object->linkedObjects['shipping'] as $shipment) {
+							$shipments[$shipment->id] = $shipment;
+						}
+					}
+					if (!empty($object->linkedObjects['commande'])) {
+						foreach ($object->linkedObjects['commande'] as $order) {
+							$order->fetchObjectLinked();
+							if (!empty($order->linkedObjects['shipping'])) {
+								foreach ($order->linkedObjects['shipping'] as $shipment) {
+									if (!isset($shipments[$shipment->id])) {
+										$shipments[$shipment->id] = $shipment;
+									}
+								}
+							}
+						}
+					}
+
+					// Lots/serials shipped, by product, with the quantity not yet given to an invoice line
+					$batchesbyproduct = array();
+					foreach ($shipments as $shipment) {
+						// A draft or canceled shipment has not shipped its lots
+						if ($shipment->status <= Expedition::STATUS_DRAFT || empty($shipment->lines)) {
+							continue;
+						}
+						foreach ($shipment->lines as $shipmentline) {
+							if (empty($shipmentline->fk_product) || empty($shipmentline->detail_batch)) {
+								continue;
+							}
+							foreach ($shipmentline->detail_batch as $linebatch) {
+								if (!empty($linebatch->batch) && $linebatch->qty > 0) {
+									$batchesbyproduct[$shipmentline->fk_product][] = clone $linebatch;
+								}
+							}
+						}
+					}
+
+					// Give the shipped quantities to the invoice lines in their order, up to the quantity of each line,
+					// so a product found on several lines does not show the same lots/serials on each of them
+					foreach ($object->lines as $line) {
+						$line->detail_batch = null;
+						if ($line->special_code == SUBTOTALS_SPECIAL_CODE || empty($line->fk_product) || empty($batchesbyproduct[$line->fk_product])) {
+							continue;
+						}
+						$line->detail_batch = array();
+						$qtytogive = abs((float) $line->qty);
+						while ($qtytogive > 0 && !empty($batchesbyproduct[$line->fk_product])) {
+							$linebatch = $batchesbyproduct[$line->fk_product][0];
+							$qtygiven = min($qtytogive, (float) $linebatch->qty);
+
+							$givenbatch = clone $linebatch;
+							$givenbatch->qty = $qtygiven;
+							$line->detail_batch[] = $givenbatch;
+
+							$qtytogive = round($qtytogive - $qtygiven, 8);
+							$linebatch->qty = round($linebatch->qty - $qtygiven, 8);
+							if ($linebatch->qty <= 0) {
+								array_shift($batchesbyproduct[$line->fk_product]);
+							}
+						}
 					}
 				}
 
@@ -875,38 +940,6 @@ class pdf_sponge extends ModelePDFFactures
 
 						// restore Page orientation for text
 						$pdf->setPageOrientation('', true, $this->heightforfooter); // The only function to edit the bottom margin of current page to set it.
-
-						// If option is on, append the lots/serials of linked shipments to the line description
-						// so they are rendered in the normal description flow (row height is recomputed accordingly)
-						if (getDolGlobalInt('INVOICE_INCLUDE_DETAILS_OF_LOTS_SERIALS')
-							&& $object->lines[$i]->special_code != SUBTOTALS_SPECIAL_CODE
-							&& !empty($object->lines[$i]->fk_product)
-							&& !empty($object->linkedObjects['shipping'])) {
-							$batch_content = '';
-							foreach ($object->linkedObjects['shipping'] as $ship) {
-								if (empty($ship->lines)) {
-									continue;
-								}
-								foreach ($ship->lines as $shipline) {
-									if ($object->lines[$i]->fk_product != $shipline->fk_product) {
-										continue;
-									}
-									if (empty($shipline->detail_batch)) {
-										continue;
-									}
-									foreach ($shipline->detail_batch as $linebatch) {
-										if (empty($linebatch->batch)) {
-											continue;
-										}
-										$batch_content .= '<br>'.$outputlangs->transnoentities('Batch').': '.$linebatch->batch;
-										$batch_content .= ' - '.$outputlangs->transnoentities('Qty').': '.$linebatch->qty;
-									}
-								}
-							}
-							if ($batch_content !== '') {
-								$object->lines[$i]->desc .= $batch_content;
-							}
-						}
 
 						// Description of product line
 						if ($this->getColumnStatus('desc')) {
