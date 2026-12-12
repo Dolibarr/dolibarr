@@ -1,0 +1,40 @@
+TOTAL ISSUES: 39
+1|htdocs/core/modules/supplier_invoice/doc/pdf_canelle.modules.php|544|PhanTypeMismatchProperty|TypeError PhanTypeMismatchProperty Assigning ($this->localtax1 as a field) of type array<string,float>|array<string,int> to property but \pdf_canelle->localtax1 is array<string,float>[]
+2|htdocs/core/modules/supplier_invoice/doc/pdf_canelle.modules.php|545|PhanTypeMismatchProperty|TypeError PhanTypeMismatchProperty Assigning ($this->localtax2 as a field) of type array<string,float>|array<string,int> to property but \pdf_canelle->localtax2 is array<string,float>[]
+3|htdocs/core/modules/supplier_order/doc/pdf_cornas.modules.php|747|PhanTypeMismatchProperty|TypeError PhanTypeMismatchProperty Assigning ($localtax1ligne as a field) of type array<string,array<int,float>>|array<string,array<int,non-zero-int>> to property but \pdf_cornas->localtax1 is array<string,float>[]
+4|htdocs/core/modules/supplier_order/doc/pdf_cornas.modules.php|754|PhanTypeMismatchProperty|TypeError PhanTypeMismatchProperty Assigning ($localtax2ligne as a field) of type array<string,array<int,float>>|array<string,array<int,non-zero-int>> to property but \pdf_cornas->localtax2 is array<string,float>[]
+5|htdocs/core/tpl/ajaxrow.tpl.php|57|FunctionMissingSingleQuoteWrapping|Plugin FunctionMissingSingleQuoteWrapping Function dol_escape_js(\$_SERVER['QUERY_STRING']) output (not standalone PHP code) must be wrapped in single quotes
+6|htdocs/core/tpl/massactions_pre.tpl.php|250|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \CommonObject->fk_user_author
+7|htdocs/core/tpl/massactions_pre.tpl.php|292|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \CommonObject->fk_member
+8|htdocs/core/tpl/massactions_pre.tpl.php|412|PhanTypeMismatchArgumentNullable|TypeError PhanTypeMismatchArgumentNullable Argument 7 ($object) is $objecttmp of type ?\CommonObject|?\CommonTrigger|?\DolDeprecationHandler but \ExtraFields::showInputField() takes \CommonObject|int defined at htdocs/core/class/extrafields.class.php:1265 (expected type to be non-nullable)
+9|htdocs/core/tpl/objectline_view.tpl.php|598|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \CommonObject->situation_cycle_ref
+10|htdocs/core/tpl/objectline_view.tpl.php|608|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \OrderLine->tva
+11|htdocs/core/tpl/objectline_view.tpl.php|609|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \OrderLine->pu
+12|htdocs/core/tpl/objectline_view.tpl.php|609|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \OrderLine->txtva
+13|htdocs/core/tpl/objectline_view.tpl.php|614|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \OrderLine->tva
+14|htdocs/core/tpl/objectline_view.tpl.php|615|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \OrderLine->pu
+15|htdocs/core/tpl/objectline_view.tpl.php|615|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \OrderLine->txtva
+16|htdocs/core/tpl/objectline_view.tpl.php|729|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \CommonObject->situation_counter
+17|htdocs/core/tpl/objectline_view.tpl.php|729|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \CommonObject->situation_cycle_ref
+18|htdocs/core/tpl/passwordreset.tpl.php|230|PhanUndeclaredGlobalVariable|UndefError PhanUndeclaredGlobalVariable Global variable $newpass1 is undeclared
+19|htdocs/core/tpl/passwordreset.tpl.php|237|PhanUndeclaredGlobalVariable|UndefError PhanUndeclaredGlobalVariable Global variable $newpass2 is undeclared
+20|htdocs/emailcollector/class/emailcollector.class.php|2579|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \Societe->fk_socpeople
+21|htdocs/expedition/card.php|455|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \FactureLigne->product_tobatch
+22|htdocs/expedition/class/expedition.class.php|1707|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \CommonObjectLine->rang
+23|htdocs/fourn/facture/tpl/linkedobjectblock.tpl.php|55|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \CommonObject->ref_supplier
+24|htdocs/fourn/facture/tpl/linkedobjectblock.tpl.php|71|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \CommonObject->ref_supplier
+25|htdocs/fourn/facture/tpl/linkedobjectblock.tpl.php|72|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \CommonObject->date
+26|htdocs/loan/class/paymentloan.class.php|578|PhanTypeMismatchArgument|TypeError PhanTypeMismatchArgument Argument 2 ($oper) is $this->paymenttype of type int but \Account::addline() takes string defined at htdocs/compta/bank/class/account.class.php:688
+27|htdocs/product/class/api_products.class.php|1989|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \ProductCombination->attributes
+28|htdocs/product/class/api_products.class.php|1996|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \ProductCombination->stock_warehouse
+29|htdocs/product/class/api_products.class.php|2034|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \ProductCombination->attributes
+30|htdocs/product/stock/list.php|927|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \Entrepot->fk_pays
+31|htdocs/product/stock/list.php|952|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \Entrepot->rowid
+32|htdocs/product/stock/movement_list.php|1206|PhanPluginUndeclaredVariableIsset|Plugin PhanPluginUndeclaredVariableIsset undeclared variable $fieldstosearchall in isset()
+33|htdocs/projet/admin/project.php|169|PhanTypeMismatchArgumentProbablyReal|TypeError PhanTypeMismatchArgumentProbablyReal Argument 1 ($object) is $project of type \CommonObject|\CommonTrigger|\DolDeprecationHandler|\Project but \ModelePDFTask::write_file() takes \Task (no real type) defined at htdocs/core/modules/project/task/modules_task.php:71 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
+34|htdocs/projet/tasks/tpl/linkedobjectblock.tpl.php|71|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \CommonObject->date_start
+35|htdocs/projet/tasks/tpl/linkedobjectblock.tpl.php|72|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \CommonObject->date_end
+36|htdocs/projet/tasks/tpl/linkedobjectblock.tpl.php|74|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \CommonObject->budget_amount
+37|htdocs/projet/tasks/tpl/linkedobjectblock.tpl.php|75|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \CommonObject->budget_amount
+38|htdocs/societe/ajax/company.php|96|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \Societe->type
+39|htdocs/supplier_proposal/card.php|474|PhanUndeclaredProperty|UndefError PhanUndeclaredProperty Reference to undeclared property \OrderLine->ref_supplier
