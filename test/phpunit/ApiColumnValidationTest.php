@@ -65,6 +65,7 @@ class ApiColumnValidationTestInstance extends DolibarrApi
  * tables mapped to each alias (verified with a zero-row SELECT probe), and
  * return a "Unknown column" message otherwise. Aliases not present in the map
  * are ignored, and an unexpected probe failure must not block (fail open).
+ * The sqlfilters probe runs only when API_CHECK_DB_COLUMNS_AT_EACH_CALL is set, so setUp() sets it.
  *
  * Unlike the previous in-code-definition variant, this probe needs a live
  * database connection, which the PHPUnit test setup provides in $db.
@@ -86,11 +87,51 @@ class ApiColumnValidationTest extends CommonClassTest
 	 */
 	protected function setUp(): void
 	{
+		global $conf;
+
 		parent::setUp();
+
+		// The sqlfilters probe is done only when this option is set
+		$conf->global->API_CHECK_DB_COLUMNS_AT_EACH_CALL = 1;
 
 		$this->api = new ApiColumnValidationTestInstance();
 	}
 
+	/**
+	 * End test
+	 *
+	 * @return void
+	 */
+	protected function tearDown(): void
+	{
+		global $conf;
+
+		unset($conf->global->API_CHECK_DB_COLUMNS_AT_EACH_CALL);
+
+		parent::tearDown();
+	}
+
+
+	/**
+	 * Without API_CHECK_DB_COLUMNS_AT_EACH_CALL, the sqlfilters probe is skipped and returns ''
+	 * even for an unknown column (the error is then reported by the main query).
+	 *
+	 * @return void
+	 */
+	public function testDisabledCheckReturnsEmpty()
+	{
+		global $conf;
+
+		unset($conf->global->API_CHECK_DB_COLUMNS_AT_EACH_CALL);
+
+		$result = CommonClassTest::callMethod(
+			$this->api,
+			'checkSqlFiltersColumnsAgainstDb',
+			array("(t.nosuchcolumn:=:'1')", array('t' => 'product'))
+		);
+
+		$this->assertSame('', $result);
+	}
 
 	/**
 	 * A valid column of the mapped table returns '' (no error).
