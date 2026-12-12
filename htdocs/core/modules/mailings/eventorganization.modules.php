@@ -48,6 +48,11 @@ class mailing_eventorganization extends MailingTargets
 	public $picto = 'conferenceorbooth';
 
 	/**
+	 * @var int<0,1> 1 if this selector allows deleting its targets from the emailing (button shown on target page), 0 otherwise
+	 */
+	public $candeletetargets = 1;
+
+	/**
 	 * @var string condition to enable module
 	 */
 	public $enabled = 'isModEnabled("eventorganization")';
@@ -69,7 +74,7 @@ class mailing_eventorganization extends MailingTargets
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
 	/**
-	 *    This is the main function that returns the array of emails
+	 *    This is the main function that returns the array of emails to add
 	 *
 	 *    @param	int		$mailing_id    	Id of mailing. No need to use it.
 	 *    @return   int 					Return integer <0 if error, number of emails added if ok
@@ -81,6 +86,12 @@ class mailing_eventorganization extends MailingTargets
 
 		$cibles = array();
 		$addDescription = '';
+
+		// An organized event must be selected in the filter, otherwise the whole entity would be added
+		if (GETPOSTINT('filter_eventorganization') <= 0) {
+			$this->error = $langs->trans("ErrorFieldRequired", $langs->transnoentities("OrganizedEvent"));
+			return -1;
+		}
 
 		$sql = "SELECT p.ref, p.entity, e.rowid as id, e.fk_project, e.email as email, e.email_company as company_name, e.firstname as firstname, e.lastname as lastname,";
 		$sql .= " 'eventorganizationattendee' as source";
@@ -139,6 +150,33 @@ class mailing_eventorganization extends MailingTargets
 		return parent::addTargetsToDatabase($mailing_id, $cibles);
 	}
 
+	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
+	/**
+	 *    This is the main function that returns the array of emails to delete
+	 *
+	 *    @param	int		$mailing_id    	Id of mailing. No need to use it.
+	 *    @return   int 					Return integer <0 if error, number of emails deleted if ok
+	 */
+	public function delete_from_target($mailing_id)
+	{
+		// phpcs:enable
+		global $conf, $langs;
+
+		// An organized event must be selected in the filter, otherwise the whole entity would be deleted
+		if (GETPOSTINT('filter_eventorganization') <= 0) {
+			$this->error = $langs->trans("ErrorFieldRequired", $langs->transnoentities("OrganizedEvent"));
+			return -1;
+		}
+
+		$sql = "SELECT e.email FROM ".$this->db->prefix()."eventorganization_conferenceorboothattendee as e";
+		$sql .= " INNER JOIN ".$this->db->prefix()."projet as p ON p.rowid = e.fk_project";
+		$sql .= " WHERE p.entity IN (".getEntity('project').")";
+		if (GETPOSTINT('filter_eventorganization') > 0) {
+			$sql .= " AND e.fk_project = ".((int) GETPOSTINT('filter_eventorganization'));
+		}
+
+		return parent::deleteTargetsFromDatabase($mailing_id, $sql);
+	}
 
 	/**
 	 *	On the main mailing area, there is a box with statistics.
