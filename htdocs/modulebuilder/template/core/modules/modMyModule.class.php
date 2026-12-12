@@ -512,8 +512,10 @@ class modMyModule extends DolibarrModules
 		// Document templates
 		$moduledir = dol_sanitizeFileName('mymodule');
 		$myTmpObjects = array();
-		$myTmpObjects['MyObject'] = array('includerefgeneration' => 0, 'includedocgeneration' => 0);
+		/* BEGIN MODULEBUILDER DOCUMENT MODELS */
+		/* END MODULEBUILDER DOCUMENT MODELS */
 
+		// @phan-suppress-next-line PhanEmptyForeach
 		foreach ($myTmpObjects as $myTmpObjectKey => $myTmpObjectArray) {
 			if ($myTmpObjectArray['includedocgeneration']) {
 				$src = DOL_DOCUMENT_ROOT.'/install/doctemplates/'.$moduledir.'/template_myobjects.odt';
