@@ -5,6 +5,7 @@
  * Copyright (C) 2014-2015 Marcos García        <marcosgdf@gmail.com>
  * Copyright (C) 2024       Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2025		MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026		Lionel Vessiller		<lvessiller@open-dsi.fr>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -76,7 +77,7 @@ if (empty($mode) || $mode != 'gettasks') {
 	top_httphead('application/json');
 
 	// When used from jQuery, the search term is added as GET param "term".
-	$searchkey = (GETPOSTISSET($htmlname) ? GETPOST($htmlname, 'aZ09') : '');
+	$searchkey = (GETPOSTISSET($htmlname) ? GETPOST($htmlname, 'alphanohtml') : '');
 
 	$formproject = new FormProjets($db);
 	$arrayresult = $formproject->select_projects_list($socid, 0, '', 0, 0, 1, $discard_closed, 0, 0, 1, $searchkey);
