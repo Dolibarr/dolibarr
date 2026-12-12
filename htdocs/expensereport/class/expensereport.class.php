@@ -2839,12 +2839,12 @@ class ExpenseReport extends CommonObject
 				for ($i = 0; $i < $num; $i++) {
 					if ($i < ($num - 1)) {
 						// @phan-suppress-next-line PhanTypeInvalidDimOffset
-						if ($qty > $ranges[$i]->range_ik && $qty < $ranges[$i + 1]->range_ik) {
+						if ($qty >= $ranges[$i]->range_ik && $qty < $ranges[$i + 1]->range_ik) {
 							$coef = $ranges[$i]->coef;
 							$offset = $ranges[$i]->ikoffset;
 						}
 					} else {
-						if ($qty > $ranges[$i]->range_ik) {
+						if ($qty >= $ranges[$i]->range_ik) {
 							$coef = $ranges[$i]->coef;
 							$offset = $ranges[$i]->ikoffset;
 						}
