@@ -97,6 +97,7 @@ class Webhook extends DolibarrApi
 
 		$sql = "SELECT t.rowid";
 		$sql .= " FROM ".MAIN_DB_PREFIX."webhook_target as t";
+		$sql .= " WHERE 1 = 1";
 
 		// Add sql filters
 		if ($sqlfilters) {

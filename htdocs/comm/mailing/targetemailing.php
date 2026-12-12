@@ -207,17 +207,17 @@ if (GETPOSTINT('exportcsv') && $permissiontoread) {	// @phpstan-ignore-line
 		$sep = ',';
 
 		while ($obj = $db->fetch_object($resql)) {
-			print $obj->rowid.$sep;
-			print '"'.$obj->lastname.'"'.$sep;
-			print '"'.$obj->firstname.'"'.$sep;
-			print $obj->email.$sep;
-			print $obj->other.$sep;
-			print $obj->tms.$sep;
-			print $obj->source_type.$sep;
-			print $obj->source_id.$sep;
-			print $obj->date_envoi.$sep;
-			print $obj->status.$sep;
-			print '"'.$obj->error_text.'"'.$sep;
+			print csvClean($obj->rowid, 'UTF-8', $sep).$sep;
+			print csvClean($obj->lastname, 'UTF-8', $sep).$sep;
+			print csvClean($obj->firstname, 'UTF-8', $sep).$sep;
+			print csvClean($obj->email, 'UTF-8', $sep).$sep;
+			print csvClean($obj->other, 'UTF-8', $sep).$sep;
+			print csvClean($obj->tms, 'UTF-8', $sep).$sep;
+			print csvClean($obj->source_type, 'UTF-8', $sep).$sep;
+			print csvClean($obj->source_id, 'UTF-8', $sep).$sep;
+			print csvClean($obj->date_envoi, 'UTF-8', $sep).$sep;
+			print csvClean($obj->status, 'UTF-8', $sep).$sep;
+			print csvClean($obj->error_text, 'UTF-8', $sep).$sep;
 			print "\n";
 		}
 

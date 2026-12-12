@@ -551,7 +551,7 @@ if ($result) {
 		$userstatic->employee = $objp->employee;
 		$userstatic->photo = $objp->photo;
 
-		$accountingaccountstatic->rowid = $objp->fk_compte;
+		$accountingaccountstatic->rowid = $objp->fk_code_ventilation;
 		$accountingaccountstatic->label = $objp->label;
 		$accountingaccountstatic->labelshort = $objp->labelshort;
 		$accountingaccountstatic->account_number = $objp->account_number;

@@ -155,6 +155,8 @@ if (empty($reshook)) {
 			if ($result == 0) {
 				header("Location: ".$_SERVER['PHP_SELF']."?id=".$object->id.'&type='.$type);
 				exit;
+			} else {
+				setEventMessages($object->error, $object->errors, 'errors');
 			}
 		}
 	}

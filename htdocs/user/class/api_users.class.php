@@ -520,13 +520,23 @@ class Users extends DolibarrApi
 		}
 
 		$result = $this->useraccount->fetch($id);
-		if (!$result) {
+		if ($result < 0) {
+			throw new RestException(500, 'Error when fetching user: '.$this->useraccount->errorsToString());
+		}
+		if ($result == 0) {
 			throw new RestException(404, 'Account not found');
 		}
 
 		if (!DolibarrApi::_checkAccessToResource('user', $this->useraccount->id, 'user')) {
 			throw new RestException(403, 'Access on this object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
+
+		if (!is_array($request_data) || empty($request_data)) {
+			throw new RestException(400, 'No data provided to update the user');
+		}
+
+		// The status change is stored here and applied only once all fields are validated
+		$newstatus = null;
 
 		foreach ($request_data as $field => $value) {
 			if (in_array($field, array('pass_crypted', 'pass_indatabase', 'pass_indatabase_crypted', 'pass_temp', 'api_key', 'openid'))) {
@@ -589,20 +599,30 @@ class Users extends DolibarrApi
 			// The status must be updated using setstatus() because it
 			// is not handled by the update() method.
 			if ($field == 'statut' || $field == 'status') {
-				$result = $this->useraccount->setstatus($value);
-				if ($result < 0) {
-					throw new RestException(500, 'Error when updating status of user: '.$this->useraccount->errorsToString());
-				}
+				$newstatus = (int) $value;
 			} else {
 				$this->useraccount->$field = $this->_checkValForAPI($field, $value, $this->useraccount);
+			}
+		}
+
+		// All fields are valid: save the status and the other fields in one transaction
+		$this->db->begin();
+
+		if ($newstatus !== null) {
+			$result = $this->useraccount->setstatus($newstatus);
+			if ($result < 0) {
+				$this->db->rollback();
+				throw new RestException(500, 'Error when updating status of user: '.$this->useraccount->errorsToString());
 			}
 		}
 
 		// If there is no error, update() returns the number of affected
 		// rows so if the update is a no op, the return value is zezo.
 		if ($this->useraccount->update(DolibarrApiAccess::$user) >= 0) {
+			$this->db->commit();
 			return $this->get($id);
 		} else {
+			$this->db->rollback();
 			throw new RestException(500, $this->useraccount->errorsToString());
 		}
 	}
@@ -745,6 +765,10 @@ class Users extends DolibarrApi
 
 		if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && !empty(DolibarrApiAccess::$user->admin) && empty(DolibarrApiAccess::$user->entity)) {
 			$entity = (!empty($entity) ? (int) $entity : $conf->entity);
+		} elseif (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
+			// In transverse mode, all users are in entity 1, so we must use the current entity
+			// to avoid creating a membership into another entity than the one the API is called into.
+			$entity = $conf->entity;
 		} else {
 			// When using API, action is done on entity of logged user because a user of entity X with permission to create user should not be able to
 			// hack the security by giving himself permissions on another entity.
@@ -889,7 +913,9 @@ class Users extends DolibarrApi
 
 		// Same entity resolution as setGroup(): the action is done on the entity of the logged user, so an
 		// admin of one entity can not remove the group link of a user in another entity.
-		if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && empty(DolibarrApiAccess::$user->entity)) {
+		if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
+			// In transverse mode, all users are in entity 1, so we must use the current entity
+			// to avoid removing a membership into another entity than the one the API is called into.
 			$entity = $conf->entity;
 		} else {
 			$entity = (((int) DolibarrApiAccess::$user->entity) > 0 ? (int) DolibarrApiAccess::$user->entity : $conf->entity);
@@ -1010,7 +1036,7 @@ class Users extends DolibarrApi
 	 * @return  Object				        object of User objects
 	 *
 	 * @throws RestException 400 Bad Request
-	 * @throws RestException 403 Not allowed
+	 * @throws RestException 403 Not allowed (also when load_members=1 without permission to read users)
 	 * @throws RestException 404 User not found
 	 */
 	public function infoGroups($group, $load_members = 0, $includepermissions = 0)
@@ -1022,6 +1048,11 @@ class Users extends DolibarrApi
 		if ((!getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && !DolibarrApiAccess::$user->hasRight('user', 'user', 'lire') && empty(DolibarrApiAccess::$user->admin)) ||
 			getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && !DolibarrApiAccess::$user->hasRight('user', 'group_advance', 'read') && empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(403, "You are not allowed to read groups");
+		}
+
+		// Members are users, so reading them also requires the permission to read users
+		if ($load_members && !DolibarrApiAccess::$user->hasRight('user', 'user', 'lire') && empty(DolibarrApiAccess::$user->admin)) {
+			throw new RestException(403, "You are not allowed to read the members of the group without permission to read users");
 		}
 
 		$group_static = new UserGroup($this->db);
@@ -1043,9 +1074,10 @@ class Users extends DolibarrApi
 			foreach ($group_static->members as &$member) {
 				$member = $this->_cleanObjectDatas($member);
 			}
+			unset($member);
 		}
 
-		return $this->_cleanUserGroup($group_static);
+		return $this->_cleanUserGroup($group_static, (bool) $includepermissions, (bool) $load_members);
 	}
 
 	/**
@@ -1502,10 +1534,12 @@ class Users extends DolibarrApi
 	/**
 	 * Clean sensible usergroup object datas
 	 *
-	 * @param   Object	$object		Object to clean
-	 * @return  Object				Object with cleaned properties
+	 * @param   Object	$object			Object to clean
+	 * @param   bool	$keeprights		True to keep the rights property (when permissions were requested)
+	 * @param   bool	$keepmembers	True to keep the members property (when members were requested)
+	 * @return  Object					Object with cleaned properties
 	 */
-	private function _cleanUserGroup($object)
+	private function _cleanUserGroup($object, $keeprights = false, $keepmembers = false)
 	{
 		// phpcs:enable
 		$object = parent::_cleanObjectDatas($object);
@@ -1552,7 +1586,9 @@ class Users extends DolibarrApi
 		unset($object->lines);
 		unset($object->linkedObjectsIds);
 		unset($object->location_incoterms);
-		unset($object->members);
+		if (!$keepmembers) {
+			unset($object->members);
+		}
 		unset($object->mode_reglement_id);
 		unset($object->module);
 		unset($object->multicurrency_code);
@@ -1572,7 +1608,9 @@ class Users extends DolibarrApi
 		unset($object->ref);
 		unset($object->region_id);
 		unset($object->retained_warranty_fk_cond_reglement);
-		unset($object->rights);
+		if (!$keeprights) {
+			unset($object->rights);
+		}
 		unset($object->search_sid);
 		unset($object->shipping_method_id);
 		unset($object->shipping_method);

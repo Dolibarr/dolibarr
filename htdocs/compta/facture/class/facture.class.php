@@ -4656,7 +4656,7 @@ class Facture extends CommonInvoice
 			$txlocaltax1 = (float) price2num($txlocaltax1);
 			$txlocaltax2 = (float) price2num($txlocaltax2);
 
-			if ($price_base_type == 'HT') {
+			if ($price_base_type != 'TTC') {
 				$pu = $pu_ht;
 			} else {
 				$pu = $pu_ttc;
