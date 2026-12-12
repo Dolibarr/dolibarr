@@ -1096,11 +1096,19 @@ class Setup extends DolibarrApi
 	 */
 	public function getListOfHolidayTypes($sortfield = "sortorder", $sortorder = 'ASC', $limit = 100, $page = 0, $fk_country = '', $active = 1, $lang = '', $sqlfilters = '')
 	{
-		global $langs;
+		global $conf, $langs;
 		$langs->loadLangs(array('holiday'));
 
 		if (!DolibarrApiAccess::$user->hasRight('holiday', 'read')) {
 			throw new RestException(403);
+		}
+
+		// Labels are translated into the requested language, or into the API user language by default
+		$outputlangs = $langs;
+		if (!empty($lang) && $lang != $langs->getDefaultLang()) {
+			$outputlangs = new Translate('', $conf);
+			$outputlangs->setDefaultLang($lang);
+			$outputlangs->loadLangs(array('holiday'));
 		}
 
 		$list = array();
@@ -1140,7 +1148,7 @@ class Setup extends DolibarrApi
 			$min = min($num, ($limit <= 0 ? $num : $limit));
 			for ($i = 0; $i < $min; $i++) {
 				$holiday = $this->db->fetch_object($result);
-				$tmplabel = $langs->trans($holiday->code);
+				$tmplabel = $outputlangs->transnoentitiesnoconv($holiday->code);
 				if ($tmplabel != $holiday->code) {
 					$holiday->label = $tmplabel;
 				}
