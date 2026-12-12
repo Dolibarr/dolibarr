@@ -1011,6 +1011,14 @@ if (empty($reshook)) {
 		if ($result < 0) {
 			setEventMessages($object->error, $object->errors, 'errors');
 		}
+	} elseif ($action == 'setlabel' && $usercancreate) {
+		// Set label
+		$object->fetch($id);
+		$object->label = GETPOST('label');
+		$result = $object->update($user);
+		if ($result < 0) {
+			setEventMessages($object->error, $object->errors, 'errors');
+		}
 	} elseif ($action == 'setdemandreason' && $usercancreate) {
 		$result = $object->setInputReason($inputReasonId);
 		if ($result < 0) {
@@ -1583,6 +1591,8 @@ if (empty($reshook)) {
 				$object->note_private		= trim(GETPOST('note_private', 'restricthtml'));
 				$object->ref_client			= GETPOST('ref_client', 'alphanohtml');
 				$object->ref_customer		= GETPOST('ref_client', 'alphanohtml');
+				$object->label   = GETPOST('label', 'alphanohtml');
+				$object->libelle = $object->label; // deprecated
 				$object->model_pdf          = GETPOST('model', 'alphanohtml');
 				$object->fk_project			= GETPOSTINT('projectid');
 				$object->cond_reglement_id	= GETPOSTINT('cond_reglement_id');
@@ -1652,6 +1662,8 @@ if (empty($reshook)) {
 				$object->note_private		= trim(GETPOST('note_private', 'restricthtml'));
 				$object->ref_client			= GETPOST('ref_client', 'alphanohtml');
 				$object->ref_customer		= GETPOST('ref_client', 'alphanohtml');
+				$object->label   = GETPOST('label', 'alphanohtml');
+				$object->libelle = $object->label; // deprecated
 				$object->model_pdf          = GETPOST('model');
 				$object->fk_project			= GETPOSTINT('projectid');
 				$object->cond_reglement_id	= 0;		// No payment term for a credit note
@@ -1899,6 +1911,8 @@ if (empty($reshook)) {
 				$object->note_private       = trim(GETPOST('note_private', 'restricthtml'));
 
 				$object->ref_customer       = GETPOST('ref_client');
+				$object->label   = GETPOST('label', 'alphanohtml');
+				$object->libelle = $object->label; // deprecated
 
 				$object->model_pdf          = GETPOST('model');
 				$object->fk_project         = GETPOSTINT('projectid');
@@ -1996,6 +2010,8 @@ if (empty($reshook)) {
 				$object->note_private       = trim(GETPOST('note_private', 'restricthtml'));
 				$object->ref_client			= GETPOST('ref_client');
 				$object->ref_customer		= GETPOST('ref_client');
+				$object->label   = GETPOST('label', 'alphanohtml');
+				$object->libelle = $object->label; // deprecated
 				$object->model_pdf          = GETPOST('model');
 				$object->fk_project			= GETPOSTINT('projectid');
 				$object->cond_reglement_id	= (GETPOSTINT('type') == 3 ? 1 : GETPOST('cond_reglement_id'));
@@ -2664,6 +2680,8 @@ if (empty($reshook)) {
 				$object->note_private = trim(GETPOST('note', 'restricthtml'));
 				$object->ref_client = GETPOST('ref_client', 'alpha');
 				$object->ref_customer = GETPOST('ref_client', 'alpha');
+				$object->label   = GETPOST('label', 'alphanohtml');
+				$object->libelle = $object->label; // deprecated
 				$object->model_pdf = GETPOST('model', 'alpha');
 				$object->fk_project = GETPOSTINT('projectid');
 				$object->cond_reglement_id = GETPOSTINT('cond_reglement_id');
@@ -5043,6 +5061,9 @@ if ($action == 'create') {
 		$newdateinvoice = dol_mktime(0, 0, 0, GETPOSTINT('remonth'), GETPOSTINT('reday'), GETPOSTINT('reyear'), 'tzserver');
 		$date_pointoftax = dol_mktime(0, 0, 0, GETPOSTINT('date_pointoftaxmonth'), GETPOSTINT('date_pointoftaxday'), GETPOSTINT('date_pointoftaxyear'), 'tzserver');
 
+		// Label
+		print '<tr><td>'.$langs->trans('Label').'</td><td><input class="minwidth300" name="label" value="'.dol_escape_htmltag(GETPOST('label')).'" type="text"></td></tr>';
+
 		// Date invoice
 		print '<tr><td class="fieldrequired">'.$langs->trans('DateInvoice').'</td><td colspan="2">';
 		print img_picto('', 'action', 'class="pictofixedwidth"');
@@ -6091,6 +6112,12 @@ if ($action == 'create') {
 		}
 
 		print '</td></tr>';
+
+		// Label
+		print '<tr>';
+		print '<td>'.$form->editfieldkey("Label", 'label', $object->label, $object, (int) $usercancreate).'</td>';
+		print '<td>'.$form->editfieldval("Label", 'label', $object->label, $object, (int) $usercancreate, 'string', '', null, null, '', 0).'</td>';
+		print '</tr>';
 
 		// Date invoice
 		print '<tr><td>';
