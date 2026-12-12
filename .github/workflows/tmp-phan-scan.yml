@@ -1,0 +1,50 @@
+name: "Temp phan scan (to be deleted)"
+
+# Temporary workflow of the temporary branch tmp-phan-scan-20261212b (to be deleted with the branch).
+# It reproduces the Phan analysis of https://cti.dolibarr.org/ (same options as
+# dev/tools/apstats.php) and commits the ordered result list into the file
+# phan_scan_result.txt on this same branch.
+
+on:
+  push:
+    branches: [tmp-phan-scan-20261212b]
+
+permissions:
+  contents: write
+
+jobs:
+  scan:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: 8.4
+          coverage: none
+          extensions: ast
+          tools: phan:5.5.2
+
+      - name: Run Phan extended analysis (same options as apstats.php)
+        run: |
+          phan --output-mode json --memory-limit 5G -k dev/tools/phan/config_extended.php -B dev/tools/phan/baseline_extended.txt --analyze-twice --minimum-target-php-version 7.2 -o phan_out.json || true
+          ls -la phan_out.json
+
+      - name: Extract first rows of the technical debt list
+        run: |
+          php parse_phan.php
+          cat phan_scan_result.txt
+
+      - name: Commit and push the result file
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add phan_scan_result.txt
+          if git diff --cached --quiet; then
+            echo "Nothing to commit"
+          else
+            git commit -m "Add phan scan result (temporary branch)"
+            git push
+          fi
