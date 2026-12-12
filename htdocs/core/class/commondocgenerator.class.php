@@ -997,7 +997,14 @@ abstract class CommonDocGenerator
 
 				if ($columns != "") {
 					$columns = substr($columns, 0, strlen($columns) - 2);
-					$resql = $this->db->query("SELECT ".$columns." FROM ".$this->db->prefix()."product_fournisseur_price_extrafields AS ex INNER JOIN ".$this->db->prefix()."product_fournisseur_price AS f ON ex.fk_object = f.rowid WHERE f.ref_fourn = '".$this->db->escape($line->ref_supplier)."'");
+					// The supplier ref is unique only for a product and a supplier: also filter on the product of the line and the supplier of the order
+					$sql = "SELECT ".$columns." FROM ".$this->db->prefix()."product_fournisseur_price_extrafields AS ex";
+					$sql .= " INNER JOIN ".$this->db->prefix()."product_fournisseur_price AS f ON ex.fk_object = f.rowid";
+					$sql .= " INNER JOIN ".$this->db->prefix()."commande_fournisseur AS cf ON cf.fk_soc = f.fk_soc";
+					$sql .= " WHERE f.ref_fourn = '".$this->db->escape($line->ref_supplier)."'";
+					$sql .= " AND f.fk_product = ".((int) $line->fk_product);
+					$sql .= " AND cf.rowid = ".((int) $line->fk_commande);
+					$resql = $this->db->query($sql);
 
 					if ($this->db->num_rows($resql) > 0) {
 						$resql = $this->db->fetch_object($resql);
