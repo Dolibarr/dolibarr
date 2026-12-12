@@ -277,7 +277,8 @@ if ($user->hasRight('banque', 'consolidate') && ($action == 'num_releve' || $act
 
 		dol_syslog("line.php update bank line to set the new bank receipt number", LOG_DEBUG);
 
-		$result = $db->query($sql);
+		$invalidTransfer = $rappro && $object->checkReconciliation() < 0;
+		$result = !$invalidTransfer && $db->query($sql);
 
 		// We must not rename the directory of the bank receipt when we change 1 line of bank receipt. Other lines may share the same old ref.
 		// Renaming can be done when we rename globally a bank receipt but not when changing 1 line from one receipt into another one.
@@ -306,7 +307,10 @@ if ($user->hasRight('banque', 'consolidate') && ($action == 'num_releve' || $act
 		}
 		*/
 
-		if ($result && $updatePathFile && $update_dir) {
+		if ($invalidTransfer) {
+			setEventMessages($object->error, $object->errors, 'errors');
+			$db->rollback();
+		} elseif ($result && $updatePathFile && $update_dir) {
 			setEventMessages($langs->trans("RecordSaved"), null, 'mesgs');
 			$db->commit();
 		} else {

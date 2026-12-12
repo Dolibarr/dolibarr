@@ -230,4 +230,63 @@ class BankAccountTest extends CommonClassTest
 		$this->assertLessThan($result, 0);
 		return $result;
 	}
+
+	/**
+	 * Check that a bank transfer cannot be split or reconciled with a missing peer.
+	 *
+	 * @return void
+	 */
+	public function testInternalTransferIntegrity()
+	{
+		global $db, $user;
+		$db = $this->savdb;
+		$user = $this->savuser;
+		$db->begin();
+		try {
+			$accounts = array();
+			$lines = array();
+			foreach (array(-25, 25) as $index => $amount) {
+				$account = new Account($db);
+				$account->initAsSpecimen();
+				$account->ref = 'TRTEST'.$index;
+				$account->date_solde = dol_now();
+				$account->rappro = 1;
+				$this->assertGreaterThan(0, $account->create($user));
+				$accounts[] = $account;
+				$id = $account->addline(dol_now(), 'VIR', 'Internal transfer test', $amount, '', 0, $user);
+				$this->assertGreaterThan(0, $id);
+				$line = new AccountLine($db);
+				$this->assertGreaterThan(0, $line->fetch($id));
+				$lines[] = $line;
+			}
+			$debit = $lines[0];
+			$credit = $lines[1];
+			$this->assertSame(0, $debit->getTransferPeerId());
+			foreach ($lines as $index => $line) {
+				$this->assertGreaterThan(0, $accounts[$index]->add_url_line($line->id, $lines[1 - $index]->id, '/compta/bank/line.php?rowid=', '(banktransfert)', 'banktransfert'));
+			}
+			$this->assertSame((int) $credit->id, $debit->getTransferPeerId());
+			$this->assertLessThan(0, $debit->delete($user));
+			$credit->num_releve = '202601';
+			$this->assertGreaterThan(0, $credit->update_conciliation($user, 0));
+			$this->assertLessThan(0, $debit->deleteTransfer($user, $credit->id));
+			$this->assertGreaterThan(0, $debit->fetch($debit->id));
+			$this->assertGreaterThan(0, $credit->update_conciliation($user, 0, 0));
+			$this->assertGreaterThan(0, $debit->deleteTransfer($user, $credit->id));
+			$this->assertSame(0, $credit->fetch($credit->id));
+			$this->assertSame(0, $debit->fetch($debit->id));
+
+			// Simulate the surviving link left by an older one-sided deletion.
+			$id = $accounts[0]->addline(dol_now(), 'VIR', 'Orphan test', -25, '', 0, $user);
+			$this->assertGreaterThan(0, $id);
+			$this->assertGreaterThan(0, $accounts[0]->add_url_line($id, $credit->id, '/compta/bank/line.php?rowid=', '(banktransfert)', 'banktransfert'));
+			$this->assertGreaterThan(0, $debit->fetch($id));
+			$debit->num_releve = '202601';
+			$this->assertLessThan(0, $debit->update_conciliation($user, 0));
+			$this->assertGreaterThan(0, $debit->fetch($id));
+			$this->assertSame(0, $debit->rappro);
+		} finally {
+			$db->rollback();
+		}
+	}
 }
