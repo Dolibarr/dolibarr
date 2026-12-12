@@ -311,7 +311,11 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 		if (!$error) {
 			$contact = new Contact($db);
 			$resultcontact = $contact->fetch(0, null, '', $email);
-			if ($resultcontact <= 0) {
+			if ($resultcontact == 2) {
+				// Several contacts use this email, so none was loaded: restrict to the thirdparty
+				$resultcontact = $contact->fetch(0, null, '', $email, 0, $thirdparty->id);
+			}
+			if ($resultcontact <= 0 || $resultcontact == 2) {
 				// Need to create a contact
 				$contact->socid = $thirdparty->id;
 				$contact->lastname = (string) GETPOST("lastname", 'alpha');
