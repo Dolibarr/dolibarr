@@ -313,6 +313,9 @@ if ($action != 'export') {
 			setEventMessages($object->error, $object->errors, 'errors');
 		}
 	}
+	// The full scan loaded every line of the balance: keep them to print the totals of the whole balance,
+	// not only of the current page (a trial balance is read to check that total debit = total credit).
+	$alllines = (is_numeric($nbtotalofrecords) && $nbtotalofrecords >= 0) ? $object->lines : null;
 
 	if ($type == 'sub') {
 		$result = $object->fetchAllBalance($sortorder, $sortfield, $limit, $offset, $filter, 'AND', 1);
@@ -710,6 +713,17 @@ if ($action != 'export') {
 			print "<td></td>\n";
 		}
 		print '</tr>';
+	}
+
+	if (is_array($alllines) && count($alllines) > count($object->lines)) {
+		$total_debit = 0;
+		$total_credit = 0;
+		$total_opening_balance = 0;
+		foreach ($alllines as $line) {
+			$total_debit += $line->debit;
+			$total_credit += $line->credit;
+			$total_opening_balance += isset($opening_balances["'".$line->numero_compte."'"]) ? $opening_balances["'".$line->numero_compte."'"] : 0;
+		}
 	}
 
 	print '<tr class="liste_total">';
