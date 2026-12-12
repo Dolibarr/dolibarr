@@ -28,6 +28,8 @@
 # or dolibarr, or are not next to the current directory.
 # When it is the Dolibarr core sources without a documents directory, the directory
 # dolibarr_documents found next to it (when it exists) is mounted as its documents directory.
+# The Vibe update check is disabled into the container (VIBE_ENABLE_UPDATE_CHECKS=false): the
+# version of the vibe binary is the one of the image, updating it from inside is not intended.
 
 # Label set on the images built by vibes.sh, so --clean-images can find them
 VIBES_LABEL="org.dolibarr.docker-vibe"
@@ -447,6 +449,7 @@ sudo docker run --rm -it \
   -e HOST_USER="$(id -un)" \
   -e HOST_GROUP="$(id -un)" \
   -e GH_TOKEN="$GH_TOKEN" \
+  -e "VIBE_ENABLE_UPDATE_CHECKS=false" \
   "${GRAPHIC_ARGS[@]}" \
   "${AUDIO_ARGS[@]}" \
   "${TEST_ARGS[@]}" \
