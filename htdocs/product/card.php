@@ -24,6 +24,7 @@
  * Copyright (C) 2025		William Mead			<william@m34d.com>
  * Copyright (C) 2026		Jose MARTINEZ			<jose.martinez@pichinov.com>
  * Copyright (C) 2026		Mélina Joum		        <melina.joum@altairis.fr>
+ * Copyright (C) 2026		Clarisse Ferand			<clarisse.ferand@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -809,6 +810,11 @@ if (empty($reshook)) {
 				}
 				if (!GETPOSTISSET('batch_mask')) {
 					$object->batch_mask = $object->oldcopy->batch_mask;
+				}
+
+				// The user can choose to not propagate the changes of a parent product to its variants
+				if (GETPOSTISSET('propagatetovariants_shown') && !GETPOSTINT('propagatetovariants')) {
+					$object->context['variants_nopropagate'] = 1;
 				}
 
 				if (!$error && $object->check()) {
@@ -2490,6 +2496,9 @@ if (is_object($objcanvas) && $objcanvas->displayCanvasExists($canvasdisplayactio
 
 
 			print dol_get_fiche_end();
+
+			// Ask whether the changes must be propagated to the variants of the product
+			print getPropagateToVariantsCheckbox($object);
 
 			print $form->buttonsSaveCancel();
 

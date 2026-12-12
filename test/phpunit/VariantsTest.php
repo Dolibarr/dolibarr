@@ -1,6 +1,7 @@
 <?php
 /* Copyright (C) 2026 ATM Consulting          <contact@atm-consulting.fr>
  * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
+ * Copyright (C) 2026		Clarisse Ferand			<clarisse.ferand@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -1244,5 +1245,45 @@ class VariantsTest extends CommonClassTest
 		$blueproduct->fetch($blueproduct->id);
 		$this->assertEquals(105, (float) $blueproduct->multiprices[1], 'level 1 of blue is unchanged');
 		$this->assertEquals(80, (float) $blueproduct->multiprices[2], 'the price set on level 2 of blue survives an update of the parent');
+	}
+
+	/**
+	 * An update of the parent with the context variants_nopropagate leaves its variants unchanged,
+	 * an update without it still propagates.
+	 *
+	 * @return void
+	 */
+	public function testUpdateOfParentWithoutPropagationToVariants()
+	{
+		global $user;
+
+		$parent = $this->createParentProduct('PHPUNITNOPROPAG');	// 100 HT, 2 kg
+		$colour = $this->createAttribute('PHPUNITC21', 'Colour');
+		$blue = $this->createValue($colour->id, 'PHPUNITBLUE21', 'Blue');
+
+		$combination = new ProductCombination($this->savdb);
+		$res = $combination->createProductCombination($user, $parent, array($colour->id => $blue->id), array(), array(1 => false), array(1 => 5), 0.0, 'PHPUNITNOPROPAG_BLUE');
+		$this->assertGreaterThan(0, $res, 'create blue '.$combination->error);
+		$blueproduct = new Product($this->savdb);
+		$blueproduct->fetch(0, 'PHPUNITNOPROPAG_BLUE');
+		$this->assertEquals(105, (float) $blueproduct->price, 'blue starts at the price of the parent plus its impact');
+
+		// New price and weight of the parent, saved without propagation
+		$this->assertGreaterThan(0, $parent->updatePrice(200, 'HT', $user, 20), 'update price of parent '.$parent->error);
+		$parent->fetch($parent->id);
+		$parent->weight = 3;
+		$parent->context['variants_nopropagate'] = 1;
+		$this->assertGreaterThan(0, $parent->update($parent->id, $user), 'update of parent '.$parent->error);
+		$blueproduct->fetch($blueproduct->id);
+		$this->assertEquals(105, (float) $blueproduct->price, 'the price of blue is not propagated');
+		$this->assertEquals(2, (float) $blueproduct->weight, 'the weight of blue is not propagated');
+
+		// Same update with propagation: blue follows
+		unset($parent->context['variants_nopropagate']);
+		$parent->fetch($parent->id);
+		$this->assertGreaterThan(0, $parent->update($parent->id, $user), 'update of parent '.$parent->error);
+		$blueproduct->fetch($blueproduct->id);
+		$this->assertEquals(205, (float) $blueproduct->price, 'the price of blue is propagated with its impact');
+		$this->assertEquals(3, (float) $blueproduct->weight, 'the weight of blue is propagated');
 	}
 }

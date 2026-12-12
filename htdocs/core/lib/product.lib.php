@@ -9,6 +9,7 @@
  * Copyright (C) 2024-2025	MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2024		Mélina Joum				<melina.joum@altairis.fr>
  * Copyright (C) 2024-2026  Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2026		Clarisse Ferand			<clarisse.ferand@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -1200,4 +1201,35 @@ function getBatchLotNomUrl(DoliDB $db, Form $form, Translate $langs, int $produc
 	}
 
 	return $form->textwithtooltip(img_picto('', 'object_barcode').' '.dol_escape_htmltag($batch), $batchinfo);
+}
+
+/**
+ * Return the checkbox to choose whether saving a product also updates its variants.
+ * Nothing is returned when the product has no variant. The choice is read with GETPOSTISSET('propagatetovariants_shown')
+ * and GETPOSTINT('propagatetovariants'), and is given to Product::update() with the context 'variants_nopropagate'.
+ *
+ * @param	Product		$object		Product being edited
+ * @return	string					HTML code of the checkbox, or '' if the product has no variant
+ */
+function getPropagateToVariantsCheckbox($object)
+{
+	global $form, $langs;
+
+	if ($object->hasVariants() <= 0) {
+		return '';
+	}
+
+	if (!is_object($form)) {
+		$form = new Form($object->db);
+	}
+
+	$propagatetovariants = (GETPOSTISSET('propagatetovariants_shown') ? GETPOSTINT('propagatetovariants') : 1);
+
+	$out = '<div class="center">';
+	$out .= '<input type="hidden" name="propagatetovariants_shown" value="1">';
+	$out .= '<input type="checkbox" id="propagatetovariants" name="propagatetovariants" value="1"'.($propagatetovariants ? ' checked' : '').'>';
+	$out .= ' <label for="propagatetovariants">'.$form->textwithpicto($langs->trans("PropagateChangesToVariants"), $langs->trans("PropagateChangesToVariantsHelp")).'</label>';
+	$out .= '</div>';
+
+	return $out;
 }
