@@ -549,8 +549,11 @@
 
 
 
-// Auto-show help when console is opened
-	Dolibarr.tools.showConsoleHelp();
+// Auto-show help only in debug mode, so the console stays quiet on normal pages.
+	// The help is still available on demand with Dolibarr.tools.showConsoleHelp();
+	if (Dolibarr.getDebugMode()) {
+		Dolibarr.tools.showConsoleHelp();
+	}
 
 	return Dolibarr;
 });
