@@ -132,7 +132,6 @@ try {
 		$authenticatordata = passkeyBase64UrlDecode(GETPOST('authenticatorData', 'aZ09'));
 		$signature = passkeyBase64UrlDecode(GETPOST('signature', 'aZ09'));
 		$userhandle = passkeyBase64UrlDecode(GETPOST('userHandle', 'aZ09'));
-		$entitytotest = (GETPOSTINT('entity') ? GETPOSTINT('entity') : (!empty($conf->entity) ? $conf->entity : 1));
 		if ($credentialid === '' || $clientdatajson === '' || $authenticatordata === '' || $signature === '' || $userhandle === '') {
 			throw new Exception($langs->transnoentitiesnoconv("ErrorBadParameters"));
 		}
@@ -163,9 +162,18 @@ try {
 		if ($tmpuser->fetch($passkey->fk_user) > 0) {
 			$tmpuserlogin = $tmpuser->login;
 		}
+		$entitytotest = passkeyGetLoginEntity($db, $tmpuser, GETPOSTINT('entity'));
 		$loginuser = new User($db);
 		if ($tmpuserlogin === '' || $loginuser->fetch(0, $tmpuserlogin, '', 0, ($entitytotest > 0 ? $entitytotest : -1)) <= 0 || $loginuser->id != $passkey->fk_user) {
 			throw new Exception($langs->transnoentitiesnoconv("PasskeyErrorUnknown"));
+		}
+		// Same check of the entity as the authentication mode 'dolibarr': the user must be allowed in the entity he logs in
+		if (isModEnabled('multicompany')) {
+			global $mc;
+			if (!isset($mc) || !is_object($mc) || $mc->checkRight($loginuser->id, (string) $entitytotest) < 0) {
+				dol_syslog("passkeylogin entity ".$entitytotest." not allowed for user id ".$loginuser->id, LOG_NOTICE);
+				throw new Exception($langs->transnoentitiesnoconv("PasskeyErrorUnknown"));
+			}
 		}
 		if ($loginuser->status != User::STATUS_ENABLED || $loginuser->isNotIntoValidityDateRange()) {
 			throw new Exception($langs->transnoentitiesnoconv("ErrorLoginDisabled"));
@@ -179,12 +187,13 @@ try {
 		// The login page will now submit this login to the authentication mode 'passkey' that will accept it once
 		$_SESSION['passkey_receivedlogin'] = array(
 			'login' => $loginuser->login,
+			'entity' => $entitytotest,
 			'date' => dol_now(),
 		);
 
 		dol_syslog("Passkey id=".$passkey->id." validated for login ".$loginuser->login, LOG_NOTICE);
 
-		$result = array('success' => true, 'login' => $loginuser->login);
+		$result = array('success' => true, 'login' => $loginuser->login, 'entity' => $entitytotest);
 	} else {
 		throw new Exception($langs->transnoentitiesnoconv("ErrorBadParameters"));
 	}
