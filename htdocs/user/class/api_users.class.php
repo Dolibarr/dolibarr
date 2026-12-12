@@ -97,7 +97,8 @@ class Users extends DolibarrApi
 			'api_key',
 			'openid'
 		);
-		$canreadsalary = ((isModEnabled('salaries') && DolibarrApiAccess::$user->hasRight('salaries', 'read')) || !isModEnabled('salaries'));
+		// The salary fields must stay protected even when the Salaries module is disabled
+		$canreadsalary = (isModEnabled('salaries') && DolibarrApiAccess::$user->hasRight('salaries', 'read'));
 		if (!$canreadsalary) {
 			$forbiddenfilterfields[] = 'salary';
 			$forbiddenfilterfields[] = 'salaryextra';
@@ -107,6 +108,12 @@ class Users extends DolibarrApi
 		$canreadhrpersonalinformation = (isModEnabled('hrm') && (DolibarrApiAccess::$user->hasRight('hrm', 'read_personal_information', 'read') || DolibarrApiAccess::$user->hasRight('hrm', 'write_personal_information', 'write')));
 		if (!$canreadhrpersonalinformation) {
 			$forbiddenfilterfields[] = 'national_registration_number';
+			$forbiddenfilterfields[] = 'birth';
+			$forbiddenfilterfields[] = 'birth_place';
+			$forbiddenfilterfields[] = 'personal_email';
+			$forbiddenfilterfields[] = 'personal_mobile';
+			$forbiddenfilterfields[] = 'iplastlogin';
+			$forbiddenfilterfields[] = 'ippreviouslogin';
 		}
 
 		// Test that sort fields are not forbidden fields
@@ -140,21 +147,7 @@ class Users extends DolibarrApi
 
 		// Add sql filters
 		if ($sqlfilters) {
-			// List of properties we can't filter on, whatever are permissions (to avoid guess by search binary attack)
-			$forbiddenfilterfields = array(
-				'pass',
-				'pass_crypted',
-				'pass_temp',
-				'api_key',
-				'openid'
-			);
-			$canreadsalary = ((isModEnabled('salaries') && DolibarrApiAccess::$user->hasRight('salaries', 'read')) || !isModEnabled('salaries'));
-			if (!$canreadsalary) {
-				$forbiddenfilterfields[] = 'salary';
-				$forbiddenfilterfields[] = 'salaryextra';
-				$forbiddenfilterfields[] = 'thm';
-				$forbiddenfilterfields[] = 'tjm';
-			}
+			// Use the same $forbiddenfilterfields as the sort check above (including salary and HR personal information fields)
 
 			$errormessage = '';
 			$sql .= forgeSQLFromUniversalSearchCriteria($sqlfilters, $errormessage, 0, 0, 0, $forbiddenfilterfields);
@@ -1454,7 +1447,8 @@ class Users extends DolibarrApi
 		unset($object->clicktodial_password);
 		unset($object->openid);
 
-		$canreadsalary = ((isModEnabled('salaries') && DolibarrApiAccess::$user->hasRight('salaries', 'read')) || !isModEnabled('salaries'));
+		// The salary fields must stay protected even when the Salaries module is disabled
+		$canreadsalary = (isModEnabled('salaries') && DolibarrApiAccess::$user->hasRight('salaries', 'read'));
 		if (!$canreadsalary) {
 			unset($object->salary);
 			unset($object->salaryextra);
@@ -1462,10 +1456,15 @@ class Users extends DolibarrApi
 			unset($object->tjm);
 		}
 
-		// The national registration number is an HR personal information
+		// The personal information fields are HR personal information. They are visible only to the record owner
+		// or to the holders of the HRM read/write personal information right.
 		$canreadhrpersonalinformation = (isModEnabled('hrm') && (DolibarrApiAccess::$user->hasRight('hrm', 'read_personal_information', 'read') || DolibarrApiAccess::$user->hasRight('hrm', 'write_personal_information', 'write')));
-		if (!$canreadhrpersonalinformation) {
+		if (!$canreadhrpersonalinformation && $object->id != DolibarrApiAccess::$user->id) {
 			unset($object->national_registration_number);
+			unset($object->birth);
+			unset($object->birth_place);
+			unset($object->personal_email);
+			unset($object->personal_mobile);
 		}
 
 		return $object;
