@@ -235,7 +235,7 @@ if (!isModEnabled('multicompany')) {
 } else {
 	// If multicompany mode, superadmin (user->entity=0) can see everything, admin are limited to their entities.
 	if ($user->entity) {
-		$sql .= " WHERE entity IN (".$db->sanitize($user->entity.",".$conf->entity).")";
+		$sql .= " WHERE entity = ".((int) $conf->entity);
 	}
 }
 $sql .= " ORDER BY entity, name ASC";

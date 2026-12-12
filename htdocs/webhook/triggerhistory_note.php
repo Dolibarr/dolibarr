@@ -48,6 +48,7 @@
 // Load Dolibarr environment
 require '../main.inc.php';
 dol_include_once('/webhook/class/triggerhistory.class.php');
+require_once DOL_DOCUMENT_ROOT.'/webhook/class/target.class.php';
 dol_include_once('/webhook/lib/webhook_triggerhistory.lib.php');
 
 /**
@@ -97,6 +98,13 @@ if (!isModEnabled("webhook")) {
 }
 if (!$permissiontoread) {
 	accessforbidden();
+}
+// The history has no entity, it follows the entity of its target
+if ($object->id > 0 && isModEnabled('multicompany')) {
+	$tmptarget = new Target($db);
+	if ($tmptarget->fetch($object->fk_target) <= 0 || !in_array($tmptarget->entity, explode(',', getEntity($tmptarget->element)))) {
+		accessforbidden();
+	}
 }
 
 
