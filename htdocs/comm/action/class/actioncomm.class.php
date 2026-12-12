@@ -345,6 +345,12 @@ class ActionComm extends CommonObject
 	 * @var string Email msgid
 	 */
 	public $email_msgid;
+	/** @var bool Whether the stored event records an email message */
+	public $is_email = false;
+
+	/** @var ?string Recorded email direction (incoming, outgoing, unknown), or null for other events */
+	public $email_direction;
+
 
 	/**
 	 * @var string Email from
@@ -937,6 +943,37 @@ class ActionComm extends CommonObject
 	}
 
 	/**
+	 * Classify existing agenda rows for both reads and filtering before pagination.
+	 * The dictionary type (alias c) and the event/trigger code are separate fields.
+	 *
+	 * @param  'a'|'t' $alias Internal SQL alias for the actioncomm table
+	 * @return string SQL expression returning incoming, outgoing, unknown or NULL
+	 */
+	public static function getEmailDirectionSql($alias)
+	{
+		$alias = ($alias === 't' ? 't' : 'a');
+		$code = "COALESCE(".$alias.".code, '')";
+		$generic = "('', 'AC_OTH', 'AC_OTH_AUTO')";
+		$from = $alias.".email_from LIKE '%@%'";
+		$to = $alias.".email_to LIKE '%@%'";
+		$messageId = $alias.".email_msgid LIKE '%@%'";
+		$withId = "(".$messageId." AND (".$from." OR ".$to."))";
+
+		// A manual email task needs a recorded message or completion. The collector also records sent mail as AC_OTH_AUTO.
+		return "(CASE
+			WHEN $code = 'AC_EMAIL_IN' THEN 'incoming'
+			WHEN $code LIKE 'AC!_%!_SENTBYMAIL' ESCAPE '!' OR $code = 'AC_EMAILING' THEN 'outgoing'
+			WHEN $code IN $generic AND c.code = 'AC_EMAIL_IN' THEN 'incoming'
+			WHEN $code IN $generic AND c.code = 'AC_EMAILING' THEN 'outgoing'
+			WHEN $code = 'AC_EMAIL' AND c.code = 'AC_OTH_AUTO' THEN 'outgoing'
+			WHEN ($code = 'AC_EMAIL' OR ($code IN $generic AND c.code = 'AC_EMAIL'))
+				AND ($alias.percent = 100 OR $withId) THEN 'outgoing'
+			WHEN $code IN $generic AND COALESCE(c.code, '') IN $generic
+				AND ($withId OR ($from AND $to AND COALESCE($alias.email_subject, '') <> '')) THEN 'unknown'
+			ELSE NULL END)";
+	}
+
+	/**
 	 *  Load object from database
 	 *
 	 *  @param  int			$id     			Id of action to get
@@ -964,6 +1001,7 @@ class ActionComm extends CommonObject
 		$sql .= " a.datec,";
 		$sql .= " a.tms as datem,";
 		$sql .= " a.code, a.label, a.note as note_private,";
+		$sql .= " ".self::getEmailDirectionSql('a')." as email_direction,";
 		$sql .= " a.fk_soc,";
 		$sql .= " a.fk_project,";
 		$sql .= " a.fk_user_author, a.fk_user_mod,";
@@ -1082,6 +1120,8 @@ class ActionComm extends CommonObject
 
 				//email information
 				$this->email_msgid = $obj->email_msgid;
+				$this->email_direction = $obj->email_direction;
+				$this->is_email = ($obj->email_direction !== null);
 				$this->email_from = $obj->email_from;
 				$this->email_sender = $obj->email_sender;
 				$this->email_to = $obj->email_to;
