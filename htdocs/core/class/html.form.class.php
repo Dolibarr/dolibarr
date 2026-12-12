@@ -11745,7 +11745,7 @@ class Form
 	 */
 	public function showLinkToObjectBlock($object, $restrictlinksto = array(), $excludelinksto = array(), $nooutput = 0)
 	{
-		global $conf, $langs, $hookmanager, $form;
+		global $conf, $langs, $hookmanager, $form, $user;
 		global $action;
 
 		dol_syslog(__METHOD__, LOG_DEBUG);
@@ -11900,6 +11900,14 @@ class Form
 			$possiblelinks['mo']['sql'] = "SELECT s.rowid as socid, s.nom as name, s.client, t.rowid, t.ref, t.rowid, '0' as total_ht FROM ".$this->db->prefix()."societe as s INNER JOIN ".$this->db->prefix().'mrp_mo as t ON t.fk_soc = s.rowid  WHERE t.entity IN ('.getEntity('mo').')'.($dontIncludeCompletedItems ? ' AND t.status < 3' : '');
 		} elseif ($object->table_element == 'mrp_mo') {
 			$possiblelinks['order_supplier']['sql'] = "SELECT s.rowid as socid, s.nom as name, s.client, t.rowid, t.ref, t.ref_supplier, t.total_ht FROM ".$this->db->prefix()."societe as s, ".$this->db->prefix().'commande_fournisseur as t WHERE t.fk_soc = s.rowid AND t.entity IN ('.getEntity('commande_fournisseur').')'.($dontIncludeCompletedItems ? ' AND t.billed < 1' : '');
+		} elseif ($object->table_element == 'facture_fourn') {
+			// An asset has no thirdparty, so every asset of the entity can be linked to the vendor invoice that bought it
+			$possiblelinks['asset'] = array(
+				'enabled' => isModEnabled('asset'),
+				'perms' => $user->hasRight('asset', 'read'),
+				'label' => 'LinkToAsset',
+				'sql' => "SELECT t.rowid, t.ref, '' as ref_supplier, t.acquisition_value_ht as total_ht, '' as name FROM ".$this->db->prefix()."asset as t WHERE t.entity IN (".getEntity('asset').")".($dontIncludeCompletedItems ? ' AND t.status <> 9' : ''),
+			);
 		}
 
 		$reshook = 0; // Ensure $reshook is defined for static analysis
