@@ -22,6 +22,7 @@ QtyPreparedOrShipped=Qty prepared or shipped
 QtyToShip=Qty to ship
 QtyToReceive=Qty to receive
 QtyReceived=Qty received
+QtyReceivedInExcess=+%s in excess
 QtyInOtherShipments=Qty in other shipments
 KeepToShip=Remain to ship
 KeepToShipShort=Remain
