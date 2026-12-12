@@ -2441,14 +2441,16 @@ class AccountLine extends CommonObjectLine
 		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."bank as b ON b.rowid = u.url_id";
 		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."bank_account as a ON a.rowid = b.fk_account";
 		$sql .= " AND a.entity IN (".getEntity('bank_account').")";
-		$sql .= " WHERE u.type = 'banktransfert' AND (u.fk_bank = ".$id." OR u.url_id = ".$id.")";
+		$sql .= " WHERE u.type = 'banktransfert' AND (u.fk_bank = ".((int) $id)." OR u.url_id = ".((int) $id).")";
 		$resql = $this->db->query($sql);
 		if (!$resql) {
 			$this->error = $this->db->lasterror();
 			return -1;
 		}
 
-		$from = $to = $count = 0;
+		$from = 0;
+		$to = 0;
+		$count = 0;
 		while ($link = $this->db->fetch_object($resql)) {
 			$count++;
 			if (empty($link->accountid)) {
@@ -2491,7 +2493,7 @@ class AccountLine extends CommonObjectLine
 
 		$this->db->begin();
 		$sql = "SELECT rowid, rappro, fk_account FROM ".MAIN_DB_PREFIX."bank";
-		$sql .= " WHERE rowid IN (".$id.", ".$peerId.") ORDER BY rowid";
+		$sql .= " WHERE rowid IN (".((int) $id).", ".((int) $peerId).") ORDER BY rowid";
 		if ($this->db->type != 'sqlite3') {
 			$sql .= " FOR UPDATE";
 		}
