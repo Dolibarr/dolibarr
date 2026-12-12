@@ -975,13 +975,13 @@ abstract class CommonDocGenerator
 				$columns = "";
 
 				foreach ($extralabels as $key => $label) {
-					$columns .= "$key, ";
+					$columns .= "ex.$key, ";
 				}
 
 				if ($columns != "") {
 					$columns = substr($columns, 0, strlen($columns) - 2);
 					// The supplier ref is unique only for a product and a supplier: also filter on the product of the line and the supplier of the order
-					$sql = "SELECT ".$columns." FROM ".$this->db->prefix()."product_fournisseur_price_extrafields AS ex";
+					$sql = "SELECT ".$this->db->sanitize($columns, 0, 0, 1)." FROM ".$this->db->prefix()."product_fournisseur_price_extrafields AS ex";
 					$sql .= " INNER JOIN ".$this->db->prefix()."product_fournisseur_price AS f ON ex.fk_object = f.rowid";
 					$sql .= " INNER JOIN ".$this->db->prefix()."commande_fournisseur AS cf ON cf.fk_soc = f.fk_soc";
 					$sql .= " WHERE f.ref_fourn = '".$this->db->escape($line->ref_supplier)."'";
