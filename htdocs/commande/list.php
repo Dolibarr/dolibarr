@@ -119,6 +119,7 @@ $search_id = GETPOST('search_id', 'alpha');
 $search_ref = GETPOST('search_ref', 'alpha') != '' ? GETPOST('search_ref', 'alpha') : GETPOST('sref', 'alpha');
 $search_ref_ext = GETPOST('search_ref_ext', 'alpha');
 $search_ref_customer = GETPOST('search_ref_customer', 'alpha');
+$search_label = GETPOST('search_label', 'alpha');
 $search_company = GETPOST('search_company', 'alpha');
 $search_company_alias = GETPOST('search_company_alias', 'alpha');
 $search_parent_name = trim(GETPOST('search_parent_name', 'alphanohtml'));
@@ -219,6 +220,7 @@ $arrayfields = array(
 	'c.ref' => array('label' => "Ref", 'checked' => '1', 'position' => 5, 'searchall' => 1),
 	'c.ref_ext' => array('label' => "RefExt", 'checked' => '1', 'position' => 5, 'visible' => 0, 'searchall' => 1),
 	'c.ref_client' => array('label' => "RefCustomerOrder", 'checked' => '-1', 'position' => 10, 'searchall' => 1),
+	'c.label' => array('label' => "Label", 'checked' => '0', 'position' => 11),
 	'p.ref' => array('label' => "ProjectRef", 'langfile' => 'projects', 'checked' => '-1', 'enabled' => (!isModEnabled('project') ? '0' : '1'), 'position' => 20),
 	'p.title' => array('label' => "ProjectLabel", 'langfile' => 'projects', 'checked' => '0', 'enabled' => (!isModEnabled('project') ? '0' : '1'), 'position' => 25),
 	's.nom' => array('label' => "ThirdParty", 'checked' => '1', 'position' => 30, 'searchall' => 1),
@@ -358,6 +360,7 @@ if (empty($reshook)) {
 		$search_ref = '';
 		$search_ref_ext = '';
 		$search_ref_customer = '';
+		$search_label = '';
 		$search_company = '';
 		$search_company_alias = '';
 		$search_parent_name = '';
@@ -999,7 +1002,7 @@ $sql .= " s2.nom as name2,";
 $sql .= " typent.code as typent_code,";
 $sql .= " state.code_departement as state_code, state.nom as state_name,";
 $sql .= " country.code as country_code,";
-$sql .= ' c.rowid, c.ref, c.ref_ext, c.total_ht, c.total_tva, c.total_ttc, c.ref_client, c.fk_user_author,';
+$sql .= ' c.rowid, c.ref, c.ref_ext, c.total_ht, c.total_tva, c.total_ttc, c.ref_client, c.label, c.fk_user_author,';
 $sql .= ' c.fk_multicurrency, c.multicurrency_code, c.multicurrency_tx, c.multicurrency_total_ht, c.multicurrency_total_tva as multicurrency_total_vat, c.multicurrency_total_ttc,';
 $sql .= ' c.date_valid, c.date_commande, c.note_public, c.note_private, c.date_livraison as delivery_date, c.fk_statut, c.facture as billed,';
 $sql .= ' c.date_creation as date_creation, c.tms as date_modification, c.date_cloture as date_cloture,';
@@ -1065,6 +1068,9 @@ if ($search_ref_ext) {
 }
 if ($search_ref_customer) {
 	$sql .= natural_search('c.ref_client', $search_ref_customer);
+}
+if ($search_label) {
+	$sql .= natural_search('c.label', $search_label);
 }
 if ($search_billed != '' && $search_billed >= 0) {
 	$sql .= ' AND c.facture = '.((int) $search_billed);
@@ -1509,6 +1515,9 @@ if ($search_parent_name != '') {
 if ($search_ref_customer) {
 	$param .= '&search_ref_customer='.urlencode($search_ref_customer);
 }
+if ($search_label) {
+	$param .= '&search_label='.urlencode($search_label);
+}
 if ($search_user > 0) {
 	$param .= '&search_user='.urlencode((string) ($search_user));
 }
@@ -1875,6 +1884,9 @@ foreach ($arrayfields as $key => $val) {
 			print '<input class="flat" type="text" size="6" name="search_ref_customer" value="'.dol_escape_htmltag($search_ref_customer).'">';
 			print '</td>';
 			break;
+		case 'c.label':
+			print '<td class="liste_titre"><input class="flat maxwidth75imp" type="text" name="search_label" value="'.dol_escape_htmltag($search_label).'"></td>';
+			break;
 		// Project ref
 		case 'p.ref':
 			print '<td class="liste_titre"><input type="text" class="flat" size="6" name="search_project_ref" value="'.dol_escape_htmltag($search_project_ref).'"></td>';
@@ -2194,6 +2206,10 @@ foreach ($arrayfields as $key => $val) {
 			break;
 		case 'c.ref_client':
 			print_liste_field_titre($arrayfields['c.ref_client']['label'], $_SERVER["PHP_SELF"], 'c.ref_client', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'c.label':
+			print_liste_field_titre($arrayfields['c.label']['label'], $_SERVER['PHP_SELF'], "c.label,c.rowid", '', $param, '', $sortfield, $sortorder);
 			$totalarray['nbfield']++;
 			break;
 		case 'p.ref':
@@ -2566,6 +2582,14 @@ while ($i < $imaxinloop) {
 				case 'c.ref_client':
 					print '<td class="nowrap tdoverflowmax150" title="'.dol_escape_htmltag($obj->ref_client).'">';
 					print dol_escape_htmltag($obj->ref_client);
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				case 'c.label':
+					print '<td class="nowrap tdoverflowmax125" title="'.dol_escape_htmltag($obj->label).'">';
+					print dol_escape_htmltag($obj->label);
 					print '</td>';
 					if (!$i) {
 						$totalarray['nbfield']++;
