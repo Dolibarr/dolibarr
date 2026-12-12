@@ -185,13 +185,14 @@ $morecss = array();
 
 // Build and execute select
 // --------------------------------------------------------------------
-$sql = "SELECT g.rowid, g.nom as name, g.note, g.entity, g.datec, g.tms, COUNT(DISTINCT ugu.fk_user) as nb, COUNT(DISTINCT ugr.fk_id) as nbpermissions";
+// Count with subqueries: joining both tables would multiply the members of each group by its permissions
+$sql = "SELECT g.rowid, g.nom as name, g.note, g.entity, g.datec, g.tms,";
+$sql .= " (SELECT COUNT(DISTINCT ugu.fk_user) FROM ".MAIN_DB_PREFIX."usergroup_user as ugu WHERE ugu.fk_usergroup = g.rowid) as nb,";
+$sql .= " (SELECT COUNT(DISTINCT ugr.fk_id) FROM ".MAIN_DB_PREFIX."usergroup_rights as ugr WHERE ugr.fk_usergroup = g.rowid) as nbpermissions";
 
 $sqlfields = $sql;
 
 $sql .= " FROM ".MAIN_DB_PREFIX."usergroup as g";
-$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."usergroup_user as ugu ON ugu.fk_usergroup = g.rowid";
-$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."usergroup_rights as ugr ON ugr.fk_usergroup = g.rowid";
 if (isModEnabled('multicompany') && $conf->entity == 1 && (getDolGlobalInt('MULTICOMPANY_TRANSVERSE_MODE') || ($user->admin && !$user->entity))) {
 	$sql .= " WHERE g.entity IS NOT NULL";
 } else {
@@ -203,7 +204,6 @@ if (!empty($search_group)) {
 if ($search_all) {
 	$sql .= natural_search(array("g.nom", "g.note"), $search_all);
 }
-$sql .= " GROUP BY g.rowid, g.nom, g.note, g.entity, g.datec, g.tms";
 
 // Count total nb of records
 $nbtotalofrecords = '';
