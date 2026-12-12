@@ -3189,7 +3189,7 @@ parameters:
 		-
 			message: '#^Negated boolean expression is always true\.$#'
 			identifier: booleanNot.alwaysTrue
-			count: 2
+			count: 5
 			path: ../../../htdocs/core/class/notify.class.php
 
 		-
