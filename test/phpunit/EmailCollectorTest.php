@@ -190,6 +190,85 @@ class EmailCollectorTest extends CommonClassTest
 	}
 
 	/**
+	 * Keep inline replies while dropping quoted text from plain and HTML messages.
+	 *
+	 * @return void
+	 */
+	public function testAuthoredReplyKeepsTheSendersOwnWords()
+	{
+		$body = "Both dates are confirmed.\n> Can you confirm the dates?\nUse the side entrance.";
+		$this->assertSame("Both dates are confirmed.\nUse the side entrance.", EmailCollector::extractReplyOnlyTextBasic($body));
+		$this->assertSame('Please keep the literal <div> tag.', EmailCollector::extractReplyOnlyTextBasic('Please keep the literal <div> tag.'));
+		$this->assertSame('', EmailCollector::extractReplyOnlyTextBasic('> Previous request'));
+		$html = '<div>Both dates are confirmed.</div><blockquote>Previous request</blockquote><div>Use the side entrance.</div>';
+		$this->assertSame("Both dates are confirmed.\nUse the side entrance.", EmailCollector::extractReplyOnlyTextBasic($html, true));
+	}
+
+	/**
+	 * @return void
+	 */
+	public function testThreadHeadersSelectOneDirectParent()
+	{
+		$header = "Message-ID: <Me@example.test>\r\niN-rEpLy-to: <Earlier@example.test>\r\nReferences: <Root@example.test>\r\n\t<Latest@example.test>";
+		$t = EmailCollector::getThreadingFromHeader($header."\r\n\r\nIn-Reply-To: <Body@example.test>");
+		$this->assertSame('Me@example.test', $t['message_id']);
+		$this->assertSame('Earlier@example.test', $t['parent_message_id']);
+		$this->assertSame(array('Root@example.test', 'Latest@example.test'), $t['references']);
+		$this->assertSame('direct_reply', $t['link_type']);
+		$this->assertSame(array('Root@example.test', 'Latest@example.test', 'Earlier@example.test'), $t['ancestor_message_ids']);
+		$this->assertSame('rfc822:'.hash('sha256', 'Root@example.test'), $t['thread_key']);
+		$this->assertSame('unresolved', EmailCollector::getThreadingFromHeader("In-Reply-To: <a@example.test> <b@example.test>")['link_type']);
+		$this->assertSame('Latest@example.test', EmailCollector::getThreadingFromHeader("References: <Root@example.test> <Latest@example.test>")['parent_message_id']);
+		$this->assertSame(null, EmailCollector::getThreadingFromHeader($header."\r\nIn-Reply-To: <Other@example.test>")['parent_message_id']);
+		$this->assertSame(null, EmailCollector::getThreadingFromHeader("In-Reply-To: <a@example.test> <b@example.test>\nReferences: <a@example.test>")['parent_message_id']);
+		$this->assertSame(null, EmailCollector::getThreadingFromHeader("Message-ID: <me@example.test>\nIn-Reply-To: <me@example.test>")['parent_message_id']);
+		$this->assertSame(null, EmailCollector::getThreadingFromHeader("References: <Root@example.test> invalid")['parent_message_id']);
+		$this->assertSame(null, EmailCollector::getThreadingFromHeader($header."\r\nMessage-ID: <Other@example.test>", 'Me@example.test')['message_id']);
+	}
+
+	/**
+	 * @return void
+	 */
+	public function testCollectedThreadUsesAUniqueVisibleEventInTheSameContext()
+	{
+		global $conf, $db, $user;
+		require_once DOL_DOCUMENT_ROOT.'/comm/action/class/actioncomm.class.php';
+		$collector = new EmailCollector($db);
+		$tag = uniqid('thread-');
+		$root = $tag.'@example.test';
+		$thread = EmailCollector::getThreadingFromHeader("Message-ID: <child-".$root.">\nIn-Reply-To: <".$root.">");
+		$db->begin();
+		try {
+			$ids = array();
+			foreach (array($root, 'child-'.$root, $root) as $i => $mid) {
+				$event = new ActionComm($db);
+				$event->type_code = 'AC_OTH_AUTO';
+				$event->code = 'AC_EMAIL_IN';
+				$event->userownerid = $user->id;
+				$event->datep = dol_now();
+				$event->label = 'Collected message';
+				$event->email_msgid = '<'.$mid.'>';
+				$ids[] = $event->create($user);
+				$this->assertGreaterThan(0, $event->id);
+				if ($i === 1) {
+					$this->assertGreaterThan(0, $event->setValueFrom('fk_parent', $ids[0], '', null, 'int', 'id', 'none'));
+				}
+				$t = $collector->getCollectedThreadContext($thread, $user, 0, '', 0);
+				$this->assertSame($i > 0 ? $ids[1] : null, $t['event_id']);
+				$this->assertSame($i === 2 ? null : $ids[0], $t['parent_event_id']);
+				$other = $collector->getCollectedThreadContext($thread, $user, 0, 'project', 42);
+				$this->assertSame(null, $other['parent_event_id']);
+				$this->assertSame(null, $other['event_id']);
+				$hidden = $collector->getCollectedThreadContext($thread, new User($db), 0, '', 0);
+				$this->assertSame(null, $hidden['event_id']);
+				$this->assertSame(null, $hidden['parent_event_id']);
+			}
+		} finally {
+			$db->rollback();
+		}
+	}
+
+	/**
 	 * testEmailCollectorDelete
 	 *
 	 * @param   int $id     Id of order
