@@ -65,6 +65,11 @@ if (!empty($extrafieldsobjectkey) && !empty($extrafields->attributes[$extrafield
 				$cssclasstd = $extrafields->getCSSClass($key, $extrafieldsobjectkey, 'csslist');
 				$cssclassview = $extrafields->getCSSClass($key, $extrafieldsobjectkey, 'cssview');
 
+				if ($extrafields->attributes[$extrafieldsobjectkey]['type'][$key] == 'datetime') {
+					// Add the css classes of the "Date creation" column: cell height fits the two-line date rendering
+					$cssclasstd = ($cssclasstd ? $cssclasstd.' ' : 'center ').'nowraponall celldateheight';
+				}
+
 				$tmpkey = 'options_'.$key;
 
 				if (in_array($extrafields->attributes[$extrafieldsobjectkey]['type'][$key], array('date', 'datetime', 'timestamp')) && isset($obj->$tmpkey) && !is_numeric($obj->$tmpkey)) {
@@ -91,7 +96,12 @@ if (!empty($extrafieldsobjectkey) && !empty($extrafields->attributes[$extrafield
 					}
 				}
 
-				$valuetoshow = $extrafields->showOutputField($key, $value, '', $extrafieldsobjectkey, null, $object ?? null, 'list');
+				// Render datetime extrafields like the "Date creation" column of list pages (hour shown below, in small gray)
+				if ($extrafields->attributes[$extrafieldsobjectkey]['type'][$key] == 'datetime' && is_numeric($value)) {
+					$valuetoshow = dolPrintDates((int) $value);
+				} else {
+					$valuetoshow = $extrafields->showOutputField($key, $value, '', $extrafieldsobjectkey, null, $object ?? null, 'list');
+				}
 
 				$title = dol_string_nohtmltag($valuetoshow);
 

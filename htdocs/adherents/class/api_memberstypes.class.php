@@ -152,7 +152,8 @@ class MembersTypes extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve member type list : '.$this->db->lasterror());
+			dol_syslog(__METHOD__.' SQL error when retrieving member type list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving member type list');
 		}
 
 		return $obj_ret;

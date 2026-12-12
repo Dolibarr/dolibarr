@@ -158,6 +158,10 @@ class Boms extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('t' => $tmpobject->table_element, 'ef' => $tmpobject->table_element.'_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
+			}
 		}
 
 		// Return only the number of records matching the filters
@@ -189,7 +193,8 @@ class Boms extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve bom list');
+			dol_syslog(__METHOD__.' SQL error when retrieving bom list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving bom list');
 		}
 
 		return $obj_ret;
