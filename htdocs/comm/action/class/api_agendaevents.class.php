@@ -177,6 +177,10 @@ class AgendaEvents extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('t' => 'actioncomm', 'ef' => 'actioncomm_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
+			}
 		}
 
 		//this query will return total orders with the filters given
@@ -212,14 +216,16 @@ class AgendaEvents extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve Agenda Event list : '.$this->db->lasterror());
+			dol_syslog(__METHOD__.' SQL error when retrieving Agenda Event list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving Agenda Event list');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
 		if ($pagination_data) {
 			$totalsResult = $this->db->query($sqlTotals);
 			if (!$totalsResult) {
-				throw new RestException(503, 'Error when retrieve Agenda Event list : '.$this->db->lasterror());
+				dol_syslog(__METHOD__.' SQL error when counting Agenda Event list: '.$this->db->lasterror(), LOG_ERR);
+				throw new RestException(503, 'Error when retrieving Agenda Event list');
 			}
 			$total = $this->db->fetch_object($totalsResult)->total;
 
@@ -298,6 +304,13 @@ class AgendaEvents extends DolibarrApi
 		  $this->expensereport->lines = $lines;
 		}*/
 
+		// Check access to the project the event is attached to before creating it (when a project is provided)
+		if (!empty($this->actioncomm->fk_project)) {
+			if (!DolibarrApi::_checkAccessToResource('project', (int) $this->actioncomm->fk_project)) {
+				throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+			}
+		}
+
 		if ($this->actioncomm->create(DolibarrApiAccess::$user) < 0) {
 			throw new RestException(500, "Error creating event", array_merge(array($this->actioncomm->error), $this->actioncomm->errors));
 		}
@@ -350,6 +363,7 @@ class AgendaEvents extends DolibarrApi
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		$previous_project_id = $this->actioncomm->fk_project;
 		foreach ($request_data as $field => $value) {
 			if ($field == 'id') {
 				continue;
@@ -367,6 +381,13 @@ class AgendaEvents extends DolibarrApi
 				continue;
 			}
 			$this->actioncomm->$field = $this->_checkValForAPI($field, $value, $this->actioncomm);
+		}
+
+		// Check access also to the new project when it was changed
+		if ($this->actioncomm->fk_project != $previous_project_id && !empty($this->actioncomm->fk_project)) {
+			if (!DolibarrApi::_checkAccessToResource('project', (int) $this->actioncomm->fk_project)) {
+				throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+			}
 		}
 
 		// Returning false sent back an HTTP 200 with a body of false, so a refused update looked like a

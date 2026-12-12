@@ -250,15 +250,21 @@ class ImportXlsx extends ModeleImports
 	public function write_footer_example($outputlangs)
 	{
 		// phpcs:enable
+		global $conf;
+
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+
 		// return the file content as a string
-		$tempfile = tempnam(sys_get_temp_dir(), 'dol');
+		// The temporary file is created into the Dolibarr temp dir, the system temp dir may be outside of open_basedir
+		dol_mkdir($conf->import->dir_temp);
+		$tempfile = tempnam($conf->import->dir_temp, 'dol');
 		$objWriter = new PhpOffice\PhpSpreadsheet\Writer\Xlsx($this->workbook);
 		$objWriter->save($tempfile);
 		$this->workbook->disconnectWorksheets();
 		unset($this->workbook);
 
 		$content = file_get_contents($tempfile);
-		unlink($tempfile);
+		dol_delete_file($tempfile, 1, 0, 1);
 		return $content;
 	}
 

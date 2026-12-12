@@ -1307,6 +1307,7 @@ if (empty($reshook)) {
 							$line->total_ttc = -$line->total_ttc;
 							$line->total_localtax1 = -$line->total_localtax1;
 							$line->total_localtax2 = -$line->total_localtax2;
+							$line->multicurrency_subprice = -$line->multicurrency_subprice;
 							$line->multicurrency_total_ht = -$line->multicurrency_total_ht;
 							$line->multicurrency_total_tva = -$line->multicurrency_total_tva;
 							$line->multicurrency_total_ttc = -$line->multicurrency_total_ttc;
@@ -1468,6 +1469,12 @@ if (empty($reshook)) {
 				// Auto calculation of date due if not filled by user
 				if (empty($object->date_echeance)) {
 					$object->date_echeance = $object->calculate_date_lim_reglement();
+					if (is_string($object->date_echeance) && !is_numeric($object->date_echeance)) {
+						// The payment term returned an error message instead of a date
+						$langs->load('errors');
+						$object->error = $langs->trans('ErrorPaymentTermCannotComputeDueDate');
+						$error++;
+					}
 				}
 
 				$object->fetch_thirdparty();
@@ -2131,7 +2138,7 @@ if (empty($reshook)) {
 		}
 
 		if (!$error && isModEnabled('variants') && $prod_entry_mode != 'free') {
-			if ($combinations = GETPOST('combinations', 'array:alphanohtml')) {
+			if ($combinations = array_filter(GETPOST('combinations', 'array:alphanohtml'))) {
 				//Check if there is a product with the given combination
 				$prodcomb = new ProductCombination($db);
 
@@ -4672,7 +4679,7 @@ if ($action == 'create') {
 
 					$url_button[] = array(
 						'lang' => 'subtotals',
-						'enabled' => true,
+						'enabled' => (bool) getDolGlobalString('SUBTOTAL_TITLE_'.strtoupper($object->element)),
 						'perm' => (bool) $usercancreate,
 						'label' => $langs->trans('AddTitleLine'),
 						'url' => dolBuildUrl('/fourn/facture/card.php', ['id' => $object->id, 'action' => 'add_title_line'], true)
@@ -4680,7 +4687,7 @@ if ($action == 'create') {
 
 					$url_button[] = array(
 						'lang' => 'subtotals',
-						'enabled' => true,
+						'enabled' => (bool) getDolGlobalString('SUBTOTAL_'.strtoupper($object->element)),
 						'perm' => (bool) $usercancreate,
 						'label' => $langs->trans('AddSubtotalLine'),
 						'url' => dolBuildUrl('/fourn/facture/card.php', ['id' => $object->id, 'action' => 'add_subtotal_line'], true)
@@ -4688,7 +4695,7 @@ if ($action == 'create') {
 
 					$url_button[] = array(
 						'lang' => 'subtotals',
-						'enabled' => true,
+						'enabled' => (bool) getDolGlobalString('SUBTOTAL_TEXT_'.strtoupper($object->element)),
 						'perm' => (bool) $usercancreate,
 						'label' => $langs->trans('AddTextLine'),
 						'url' => dolBuildUrl($_SERVER['PHP_SELF'], ['id' => $object->id, 'action' => 'add_text_line'], true)

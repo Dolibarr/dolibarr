@@ -1,0 +1,5 @@
+# Dolibarr language file - Source file is en_US - assets
+AssetRecoveredVAT=TGC récupérée
+AssetDisposalSubjectToVat=Cession soumise à TGC
+AssetAccountancyCodeVatCollected=TGC collectée
+AssetAccountancyCodeVatDeductible=TGC récupérée sur immobilisation

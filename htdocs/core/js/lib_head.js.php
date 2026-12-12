@@ -1215,6 +1215,23 @@ function getParameterByName(name, valueifnotfound)
 }
 
 /*
+ * Fix of the tableDnD plugin for touch screens: it returns viewport coordinates (clientY) for touch events but page coordinates for
+ * mouse events, so drag is wrong and its autoscroll keeps scrolling up. We return page coordinates for touch events too.
+ */
+if (typeof jQuery !== 'undefined' && jQuery.tableDnD && typeof jQuery.tableDnD.mouseCoords === 'function') {
+	var dolTableDnDMouseCoordsOrig = jQuery.tableDnD.mouseCoords;
+	jQuery.tableDnD.mouseCoords = function(e) {
+		if (e.originalEvent && e.originalEvent.changedTouches && e.originalEvent.changedTouches.length > 0) {
+			return {
+				x: e.originalEvent.changedTouches[0].pageX,
+				y: e.originalEvent.changedTouches[0].pageY
+			};
+		}
+		return dolTableDnDMouseCoordsOrig.call(this, e);
+	};
+}
+
+/*
  * Return the element that scrolls the main area of the page: #id-right when the theme makes it scrollable, else the document
  *
  * @return	Element				Element to use with jQuery scrollTop()
@@ -1854,6 +1871,35 @@ $(document).on('select2:open', (e) => {
 }
 ?>
 
+/**
+ * For rtl languages, and for the combo of number of records per page with ltr languages (on the right of the page), align the right edge
+ * of the dropdown of a select2 combo with the right edge of the combo. select2 always positions the dropdown from the left edge of the combo,
+ * so a dropdown larger than the combo overflows on the right. With rtl, the combo of number of records is on the left so we keep this.
+ */
+if (typeof jQuery.fn.on === 'function') {
+	var select2RtlScrollX = 0;
+	$(document).on('select2:opening', function () {
+		select2RtlScrollX = window.scrollX;
+	});
+	$(document).on('select2:open', function (e) {
+		var select2 = $(e.target).data('select2');
+		if (!select2 || !select2.$dropdown || !select2.$container) {
+			return;
+		}
+		if ((window.getComputedStyle(document.body).direction === 'rtl') === select2.$container.hasClass('limit')) {
+			return;
+		}
+		/* Here, select2 has already positioned the dropdown and focused its search field (that may have scrolled the page horizontally) */
+		var $dropdown = select2.$dropdown.find('.select2-dropdown');
+		if (!$dropdown.length) {
+			return;
+		}
+		var delta = $dropdown[0].getBoundingClientRect().right - select2.$container[0].getBoundingClientRect().right;
+		$dropdown.css('margin-left', (parseFloat($dropdown.css('margin-left')) || 0) - delta);
+		window.scrollTo(select2RtlScrollX, window.scrollY);
+	});
+}
+
 
 /**
  * Code to manage drag and drop inside kanban group by view - handles sortable columns and item movement between status columns
@@ -2134,5 +2180,93 @@ $(function() {
 });
 
 }
+
+/*
+ * Allow the drag and drop of jQuery UI sortable components on touch devices (smartphone, webview):
+ * the touch events done on a drag handle (class boxhandle) are converted into the mouse events expected by jQuery UI.
+ */
+(function () {
+	var dolTouchDragInProgress = false;
+
+	function dolTouchToMouseEvent(event, mouseEventType) {
+		var touch = event.changedTouches[0];
+		var mouseEvent = new MouseEvent(mouseEventType, {
+			bubbles: true,
+			cancelable: true,
+			view: window,
+			detail: 1,
+			screenX: touch.screenX,
+			screenY: touch.screenY,
+			clientX: touch.clientX,
+			clientY: touch.clientY,
+			button: 0,
+			buttons: (mouseEventType === 'mouseup' ? 0 : 1)
+		});
+		touch.target.dispatchEvent(mouseEvent);
+	}
+
+	document.addEventListener('touchstart', function (event) {
+		if (event.touches.length !== 1 || !event.target.closest || !event.target.closest('.boxhandle')) {
+			return;
+		}
+		dolTouchDragInProgress = true;
+		event.preventDefault();		/* Avoid the scroll of the page and the mouse events emulated by the browser */
+		dolTouchToMouseEvent(event, 'mouseover');
+		dolTouchToMouseEvent(event, 'mousemove');
+		dolTouchToMouseEvent(event, 'mousedown');
+	}, {passive: false});
+
+	document.addEventListener('touchmove', function (event) {
+		if (!dolTouchDragInProgress) {
+			return;
+		}
+		event.preventDefault();
+		dolTouchToMouseEvent(event, 'mousemove');
+	}, {passive: false});
+
+	function dolTouchEnd(event) {
+		if (!dolTouchDragInProgress) {
+			return;
+		}
+		dolTouchDragInProgress = false;
+		dolTouchToMouseEvent(event, 'mouseup');
+	}
+	document.addEventListener('touchend', dolTouchEnd);
+	document.addEventListener('touchcancel', dolTouchEnd);
+
+	/* In the DoliDroid webview, a move down on a page at top starts the native "swipe to refresh" that reloads the page.
+	   We disable it during a touch on a drag handle or into an inner area already scrolled. */
+	var dolSwipeRefreshDisabled = false;
+
+	function dolIsInScrolledArea(element) {
+		while (element && element !== document.body && element !== document.documentElement) {
+			if (element.scrollTop > 0) {
+				return true;
+			}
+			element = element.parentElement;
+		}
+		return false;
+	}
+
+	document.addEventListener('touchstart', function (event) {
+		if (typeof window.HTMLOUT === 'undefined' || typeof window.HTMLOUT.setSwipeRefreshAllowed === 'undefined') {
+			return;
+		}
+		var target = event.target;
+		if ((target.closest && target.closest('.boxhandle')) || dolIsInScrolledArea(target)) {
+			dolSwipeRefreshDisabled = true;
+			window.HTMLOUT.setSwipeRefreshAllowed(false);
+		}
+	}, {passive: true, capture: true});
+
+	function dolTouchEndSwipe() {
+		if (dolSwipeRefreshDisabled) {
+			dolSwipeRefreshDisabled = false;
+			window.HTMLOUT.setSwipeRefreshAllowed(true);
+		}
+	}
+	document.addEventListener('touchend', dolTouchEndSwipe);
+	document.addEventListener('touchcancel', dolTouchEndSwipe);
+})();
 
 // End of lib_head.js.php

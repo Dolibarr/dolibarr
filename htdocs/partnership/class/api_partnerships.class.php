@@ -63,7 +63,7 @@ class Partnerships extends DolibarrApi
 	 * @param	int		$id				ID of partnership (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
-	 * @url	GET partnerships/{id}
+	 * @url	GET {id}
 	 *
 	 * @throws RestException 403 Not allowed
 	 * @throws RestException 404 Not found
@@ -83,7 +83,7 @@ class Partnerships extends DolibarrApi
 			throw new RestException(404, 'Partnership not found');
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('partnership', $this->partnership->id, 'partnership')) {
+		if (!DolibarrApi::_checkAccessToResource('partnership', $this->partnership->id, 'partnership') && $id > 0) {
 			throw new RestException(403, 'Access to instance id='.$this->partnership->id.' of object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
@@ -112,6 +112,7 @@ class Partnerships extends DolibarrApi
 	 * @throws RestException
 	 *
 	 * @url	GET /partnerships/
+	 * @url	GET /
 	 */
 	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $count = 0)
 	{
@@ -205,6 +206,7 @@ class Partnerships extends DolibarrApi
 	 * @throws RestException
 	 *
 	 * @url	POST partnerships/
+	 * @url	POST /
 	 */
 	public function post($request_data = null)
 	{
@@ -246,6 +248,7 @@ class Partnerships extends DolibarrApi
 	 * @throws RestException
 	 *
 	 * @url	PUT partnerships/{id}
+	 * @url	PUT {id}
 	 */
 	public function put($id, $request_data = null)
 	{
@@ -301,7 +304,7 @@ class Partnerships extends DolibarrApi
 	 *
 	 * @throws RestException
 	 *
-	 * @url	DELETE partnerships/{id}
+	 * @url	DELETE {id}
 	 */
 	public function delete($id)
 	{

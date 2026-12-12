@@ -349,7 +349,7 @@ class BlockedLogCert
 			$sep++;
 			$this->trackedevents['separator_'.$sep] = array('id' => 'separator_'.$sep, 'label' => '----------', 'labelhtml' => '<span class="opacitymedium">----- '.$langs->trans("Other").'</span>', 'disabled' => 1);
 		}
-		$this->trackedevents['BLOCKEDLOG_EXPORT'] = array('id' => 'BLOCKEDLOG_EXPORT', 'label' => 'logBLOCKEDLOG_EXPORT', 'labelhtml' => img_picto('', $this->picto, 'class="pictofixedwidth").').$langs->trans('logBLOCKEDLOG_EXPORT'));
+		$this->trackedevents['BLOCKEDLOGCERT_EXPORT'] = array('id' => 'BLOCKEDLOGCERT_EXPORT', 'label' => 'logBLOCKEDLOGCERT_EXPORT', 'labelhtml' => img_picto('', $this->picto, 'class="pictofixedwidth").').$langs->trans('logBLOCKEDLOG_EXPORT'));
 
 		return 1;
 	}
@@ -463,8 +463,8 @@ class BlockedLogCert
 			} else {
 				$this->error = (string) (((int) $this->error) + 1);
 			}
-		} elseif ($this->action == 'BLOCKEDLOG_EXPORT') {
-			return '<i class="opacitymedium">'.$langs->trans("logBLOCKEDLOG_EXPORT").'</i>';
+		} elseif ($this->action == 'BLOCKEDLOGCERT_EXPORT') {
+			return '<i class="opacitymedium">'.$langs->trans("logBLOCKEDLOGCERT_EXPORT").'</i>';
 		} elseif ($this->action == 'MODULE_SET') {
 			return '<i class="opacitymedium">'.$langs->trans("BlockedLogEnabled").'</i>';
 		} elseif ($this->action == 'MODULE_RESET') {	// This case should not happen. Paranoiac protection against possible bug that forces a record that will return a non valid entry.
@@ -1526,7 +1526,7 @@ class BlockedLogCert
 					}
 
 					$reg = array();
-					if (preg_match('/^BLOCKEDLOGHEAD (\d+) ([^\s]+) ([a-zA-Z0-9\-]+)/', $headstring, $reg)) {
+					if (preg_match('/^BLOCKEDLOGCERTHEAD (\d+) ([^\s]+) ([a-zA-Z0-9\-]+)/', $headstring, $reg)) {
 						// We succeed in decypting the head
 						$previousidheadflag = $reg[1];
 						$previousdatecreationheadflag = $reg[2];
@@ -1569,8 +1569,8 @@ class BlockedLogCert
 					}
 
 
-					// We can now write the new .end flag (Note: BLOCKEDLOGHEAD means end of chain)
-					$stringtowrite = 'BLOCKEDLOGHEAD '.$this->id." ".dol_print_date($this->date_creation, 'dayhourrfc', 'gmt')." ".(string) $finalsignature;
+					// We can now write the new .end flag (Note: BLOCKEDLOGCERTHEAD means end of chain)
+					$stringtowrite = 'BLOCKEDLOGCERTHEAD '.$this->id." ".dol_print_date($this->date_creation, 'dayhourrfc', 'gmt')." ".(string) $finalsignature;
 
 					if (isALNERunningVersionCert(1, ($this->action == 'MODULE_SET' ? 1 : 0)) && $mysoc->country_code == 'FR') {
 						$remoteobfuscationkey = $this->getObfuscationKey();
@@ -1803,7 +1803,7 @@ class BlockedLogCert
 		} elseif ($format == 'V1') {
 			return dol_hashCert($clearstring, '5');
 		} elseif ($format == 'V2') {
-			// BLOCKEDLOGCERT_HMAC_KEY is a HMAC key starting with 'BLOCKEDLOGHMAC....'. It is not stored as a clear data but
+			// BLOCKEDLOGCERT_HMAC_KEY is a HMAC key starting with 'BLOCKEDLOGCERTHMAC....'. It is not stored as a clear data but
 			// is a string dolcrypt:... or dolobfuscationv1... It will be decrypted later.
 			$hmac_encoded_secret_key = $this->getEncodedHMACSecretKey();
 
@@ -1823,7 +1823,7 @@ class BlockedLogCert
 				if (!empty($hmac_encoded_secret_key_alt)) {
 					try {
 						$hmac_secret_key_alt = $this->getClearHMACSecretKey($hmac_encoded_secret_key_alt);		// Note: On network trouble, an Exception is thrown to the caller
-						if (preg_match('/^BLOCKEDLOGHMAC/', (string) $hmac_secret_key_alt)) {	// Alternative is ok
+						if (preg_match('/^BLOCKEDLOGCERTHMAC/', (string) $hmac_secret_key_alt)) {	// Alternative is ok
 							$hmac_secret_key = $hmac_secret_key_alt;
 						}
 					} catch (Exception $e) {
@@ -1835,7 +1835,7 @@ class BlockedLogCert
 			}
 
 			// Last check on validity of key
-			if (!preg_match('/^BLOCKEDLOGHMAC/', (string) $hmac_secret_key)) {
+			if (!preg_match('/^BLOCKEDLOGCERTHMAC/', (string) $hmac_secret_key)) {
 				//throw new Exception('Error: Failed to decode the crypted value of the parameter BLOCKEDLOGCERT_HMAC_KEY using the crypted or obfuscation key. A value was found but decoding failed. May be the database data were restored onto another environment and the coding/decoding key $dolibarr_main_dolcrypt_key or $dolibarr_main_instance_unique_id was not restored with the same value in conf.php file.');
 				throw new Exception('buildFinalSignatureHash Error: Failed to decode the crypted value of the parameter BLOCKEDLOGCERT_HMAC_KEY '.$hmac_encoded_secret_key.' using the crypted or obfuscation key. A value was found in database but decoding failed. May be you modified the SIREN used to get the obfuscation key from ping.dolibarr.org (or old config key $dolibarr_main_instance_unique_id).');
 			}
@@ -1861,7 +1861,7 @@ class BlockedLogCert
 				$this->saveHMACSecretKey((string) $hmac_secret_key, 'dolcrypt');	// gitleaks:allow
 			}
 
-			// Here HMAC secret key is a long string starting with BLOCKEDLOGHMAC..., we can use it to sign the data.
+			// Here HMAC secret key is a long string starting with BLOCKEDLOGCERTHMAC..., we can use it to sign the data.
 			return hash_hmac('sha256', $clearstring, $hmac_secret_key);
 		} else {
 			throw new Exception('Error bad value "'.$this->object_format.'" for object_format');
@@ -2085,17 +2085,17 @@ class BlockedLogCert
 			// Example with the old demo sample database:
 			//  dolcrypt:AES-256-CTR:46cb611f00c4cff8:XVfEh15vX/JOYmpiw2QPNamcTQwdbBZJTcXBh9rMpzYJOpVPZubIWcgA8wHMXA==
 			//  instance_unique_id=11f3c81e86fc9e3b3fd11d81c9a31bd0
-			//  HMAC key=BLOCKEDLOGHMACY3Ewx37RXbSd8gL9JV8p7Wqw7qvq2K2A
+			//  HMAC key=BLOCKEDLOGCERTHMACY3Ewx37RXbSd8gL9JV8p7Wqw7qvq2K2A
 
 			$hmac_secret_key = dolDecryptCert($hmac_encoded_secret_key);	// Decode the encrypted parameter using the obfuscation key from ping.dolibarr.org to decode HMAC key
 		}
 
-		if (preg_match('/^BLOCKEDLOGHMAC/', $hmac_encoded_secret_key)) {
+		if (preg_match('/^BLOCKEDLOGCERTHMAC/', $hmac_encoded_secret_key)) {
 			// If key was not encoded in db yet (old version before migration)
 			$hmac_secret_key = $hmac_encoded_secret_key;
 		}
 
-		if (!preg_match('/^BLOCKEDLOGHMAC/', (string) $hmac_secret_key)) {
+		if (!preg_match('/^BLOCKEDLOGCERTHMAC/', (string) $hmac_secret_key)) {
 			throw new Exception('getClearHMACSecretKey Error: Failed to decode the crypted value of the parameter BLOCKEDLOGCERT_HMAC_KEY '.$hmac_encoded_secret_key.' using the decrypt or obfuscation key. A value was found in database but decoding failed. May be you modified the SIREN used to get the obfuscation key from ping.dolibarr.org (or old config key $dolibarr_main_instance_unique_id).'.($errormsg ? ' Additional message: '.$errormsg : ''));
 		}
 

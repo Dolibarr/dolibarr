@@ -73,6 +73,16 @@ Environment variables:
   DOL_CTI_ADMIN_PASSWORD   Password used by the Dolibarr PHPUnit REST API and login tests.
   DOLISTORE_API_KEY        API key used to call the DoliStore API.
   DOLISTORE_API_URL        URL of the DoliStore API.
+
+Tip:
+  This script runs docker with sudo, so it asks for your password (once per terminal, until sudo
+  forgets it). To avoid it, allow your user to run docker with sudo without password:
+    echo '$(id -un) ALL=(root) NOPASSWD: $(command -v docker || echo /usr/bin/docker)' > /tmp/docker-nopasswd
+    visudo -c -f /tmp/docker-nopasswd && sudo install -m 0440 -o root -g root /tmp/docker-nopasswd /etc/sudoers.d/docker-nopasswd
+  Check it with: sudo -n docker ps
+  Warning: running docker as root is the same as being root, so your user can then become root
+  without password (same level of access as the docker group).
+  To undo it: sudo rm /etc/sudoers.d/docker-nopasswd
 EOF
 }
 

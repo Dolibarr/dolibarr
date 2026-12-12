@@ -574,7 +574,7 @@ class ExportTest extends CommonClassTest
 		require_once DOL_DOCUMENT_ROOT.'/core/modules/export/export_csvutf8.modules.php';
 		$objmodel = new ExportCsvUtf8($db);
 
-		$file = tempnam(sys_get_temp_dir(), 'csv');
+		$file = tempnam(self::getTempDir(), 'csv');
 		$this->assertGreaterThanOrEqual(0, $objmodel->open_file($file, $langs));
 
 		$fields = array('s.status as status' => 'Status', 's.name as name' => 'Name');

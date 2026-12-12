@@ -16,6 +16,5 @@ ExternalSiteModuleNotComplete=Module ExternalSite werd niet correct geconfiguree
 FailedToGetFile=Mislukt om de bestanden te ontvangen %s
 BookmarksManagement =Bladwijzerbeheer
 CreateBookmark =Bladwijzer aanmaken
-ListOfBookmarks =Lijst van bladwijzers
 NewBookmark =Nieuwe bladwijzer
 ShowBookmark =Toon bladwijzer

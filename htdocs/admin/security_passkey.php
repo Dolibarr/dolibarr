@@ -115,18 +115,18 @@ print '<div class="div-table-responsive-no-min">';
 print '<table class="tagtable noborder liste nobottomiftotal">';
 print '<tr class="liste_titre">';
 print '<th class="liste_titre">'.$langs->trans("Parameters").'</th>'."\n";
-print '<th class="liste_titre">'.$langs->trans("Value").'</th>'."\n";
+print '<th class="liste_titre">&nbsp;</th>'."\n";
 print "</tr>\n";
 
 // Origin, from the conf.php file
 print '<tr class="oddeven">';
-print '<td>'.$form->textwithpicto($langs->trans("PasskeyOrigin"), $langs->trans("PasskeyOriginHelp", '$dolibarr_main_url_root')).'</td>';
+print '<td class="nowraponall">'.$form->textwithpicto($langs->trans("PasskeyOrigin"), $langs->trans("PasskeyOriginHelp", '$dolibarr_main_url_root')).'</td>';
 print '<td>'.dol_escape_htmltag(passkeyGetOrigin()).'</td>';
 print '</tr>';
 
 // Relying party ID
 print '<tr class="oddeven">';
-print '<td>'.$form->textwithpicto($langs->trans("PasskeyRpId"), $langs->trans("PasskeyRpIdHelp")).'</td>';
+print '<td class="nowraponall">'.$form->textwithpicto($langs->trans("PasskeyRpId"), $langs->trans("PasskeyRpIdHelp")).'</td>';
 print '<td>';
 print '<input type="text" name="MAIN_AUTHENTICATION_PASSKEY_RPID" class="minwidth300" value="'.dolPrintHTMLForAttribute(getDolGlobalString('MAIN_AUTHENTICATION_PASSKEY_RPID')).'" placeholder="'.dolPrintHTMLForAttribute(strtolower((string) parse_url(passkeyGetOrigin(), PHP_URL_HOST))).'">';
 print '</td>';
@@ -134,7 +134,7 @@ print '</tr>';
 
 // Requirements
 print '<tr class="oddeven">';
-print '<td>'.$langs->trans("PasskeyRequirements").'</td>';
+print '<td class="nowraponall">'.$langs->trans("PasskeyRequirements").'</td>';
 print '<td>';
 print 'PHP '.PHP_VERSION.' '.(PHP_VERSION_ID >= 80000 ? img_picto('', 'tick') : img_warning());
 print ' &nbsp; openssl '.(extension_loaded('openssl') ? img_picto('', 'tick') : img_warning());

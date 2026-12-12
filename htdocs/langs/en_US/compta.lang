@@ -306,6 +306,7 @@ FiscalYearClosed=Fiscal year closed
 FiscalYearOpenedShort=Opened
 FiscalYearClosedShort=Closed
 ErrorFiscalYearOverlapWithFiscalYear=Fiscal year dates overlap with fiscal year: %s
+ErrorDateEndBeforeDateStart=End date cannot be before start date
 ListSocialContributionAssociatedProject=List of social contributions associated with the project
 DeleteFromAccountingGroup=Remove from accounting group
 AccountingAffectation=Accounting assignment

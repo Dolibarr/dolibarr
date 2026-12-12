@@ -607,7 +607,7 @@ if (is_array($blocks)) {
 	if (! $error) {
 		$headstring = '';
 		if (preg_match('/^dolcrypt/', $lockline)) {
-			$headstring = dolDecryptCert($lockline, '', 'BLOCKEDLOGHEAD');
+			$headstring = dolDecryptCert($lockline, '', 'BLOCKEDLOGCERTHEAD');
 		} elseif (preg_match('/^dolobfuscation/', $lockline)) {
 			try {
 				$remoteobfuscationkey = $block_static->getObfuscationKey();
@@ -624,11 +624,11 @@ if (is_array($blocks)) {
 				print '<span class="warning">'.$langs->trans("CantValidateEndOfChain").'</span>';
 				print '</td></tr>';
 			}
-			$headstring = dolDecryptCert($lockline, $remoteobfuscationkey, 'BLOCKEDLOGHEAD');
+			$headstring = dolDecryptCert($lockline, $remoteobfuscationkey, 'BLOCKEDLOGCERTHEAD');
 		}
 
 		$reg = array();
-		if (preg_match('/^BLOCKEDLOGHEAD (\d+) ([^\s]+) ([a-zA-Z0-9\-]+)/', $headstring, $reg)) {	// Failed to decypt the head
+		if (preg_match('/^BLOCKEDLOGCERTHEAD (\d+) ([^\s]+) ([a-zA-Z0-9\-]+)/', $headstring, $reg)) {	// Failed to decypt the head
 			// Compare with last line
 			$lastrecordid = $lastrecord['id'];
 			$lastrecorddate = $lastrecord['date'];
@@ -731,7 +731,7 @@ if (is_array($blocks)) {
 
 			// Amount
 			print '<td class="right nowraponall"><span class="amount">';
-			if (!in_array($block->action, array('BLOCKEDLOG_EXPORT', 'CASHCONTROL_CLOSE', 'MODULE_SET', 'MODULE_RESET'))) {
+			if (!in_array($block->action, array('BLOCKEDLOGCERT_EXPORT', 'CASHCONTROL_CLOSE', 'MODULE_SET', 'MODULE_RESET'))) {
 				$showamount = in_array($block->action, array('BILL_VALIDATE', 'PAYMENT_CUSTOMER_CREATE', 'PAYMENT_CUSTOMER_DELETE'));
 				if ($showamount) {
 					print price($total_ttc);
@@ -775,7 +775,7 @@ if (is_array($blocks)) {
 					if ($block->note) {
 						$notetoshow = $block->note;
 						$notetoshow = str_replace('EndOfChainDeletionDetected', $langs->trans("EndOfChainDeletionDetected"), $notetoshow);
-						$alt .= "\n".' '.$langs->trans("AddtionalInformation").': '.$notetoshow;
+						$alt .= '<br><br>'.$langs->trans("AddtionalInformation").': '.$notetoshow;
 					}
 
 					print dolPrintHTMLForAttribute($alt).'">KO</span>';

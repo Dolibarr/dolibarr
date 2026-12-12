@@ -2274,6 +2274,8 @@ if (($id > 0 || !empty($ref)) || $projectidforalltimes > 0 || $allprojectforuser
 			$(document).on("keydown", "tr.liste_titre_filter input", function (e) {
 				if (e.which === 13) {
 					e.preventDefault();
+					// preventDefault() also cancels the change event fired by Enter, so fire it (it fills the hidden day/month/year fields of dates)
+					$(this).trigger("change");
 					$(this).closest("form").find("button[name=\"button_search_x\"]").first().trigger("click");
 				}
 			});
