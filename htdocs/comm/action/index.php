@@ -1193,6 +1193,8 @@ if ($user->hasRight("holiday", "read")) {
 	$sql .= " WHERE u.rowid = x.fk_user";
 	$sql .= " AND u.statut = '1'"; // Show only active users  (0 = inactive user, 1 = active user)
 	$sql .= " AND (x.statut = '2' OR x.statut = '3')"; // Show only public leaves (2 = leave wait for approval, 3 = leave approved)
+	$sql .= " AND x.entity IN (".getEntity('holiday').")"; // Must stay into current entity
+	$sql .= " AND x.entity IN (".getEntity('holiday).")"; // Must stay in current entity
 	if ($mode == 'show_day') {
 		// Request only leaves for the current selected day
 		$sql .= " AND '".$db->escape($year."-".$month."-".$day)."' BETWEEN x.date_debut AND x.date_fin";	// date_debut and date_fin are date without time
