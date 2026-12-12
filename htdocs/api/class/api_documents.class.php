@@ -135,13 +135,14 @@ class Documents extends DolibarrApi
 		$filename = basename($original_file);
 		$original_file_osencoded = dol_osencode($original_file); // New file name encoded in OS encoding charset
 
-		if (!file_exists($original_file_osencoded)) {
+		// A directory (as returned by GET /documents/directory) is not a file that can be downloaded
+		if (!dol_is_file($original_file)) {
 			dol_syslog("Try to download not found file ".$original_file_osencoded, LOG_WARNING);
 			throw new RestException(404, 'File not found');
 		}
 
 		$file_content = file_get_contents($original_file_osencoded);
-		return array('filename' => $filename, 'content-type' => dol_mimetype($filename), 'filesize' => filesize($original_file), 'content' => base64_encode($file_content), 'encoding' => 'base64');
+		return array('filename' => $filename, 'content-type' => dol_mimetype($filename), 'filesize' => dol_filesize($original_file), 'content' => base64_encode($file_content), 'encoding' => 'base64');
 	}
 
 
@@ -431,12 +432,12 @@ class Documents extends DolibarrApi
 		$filename = basename($original_file);
 		$original_file_osencoded = dol_osencode($original_file); // New file name encoded in OS encoding charset
 
-		if (!file_exists($original_file_osencoded)) {
+		if (!dol_is_file($original_file)) {
 			throw new RestException(404, 'File not found');
 		}
 
 		$file_content = file_get_contents($original_file_osencoded);
-		return array('filename' => $filename, 'content-type' => dol_mimetype($filename), 'filesize' => filesize($original_file), 'content' => base64_encode($file_content), 'langcode' => $outputlangs->defaultlang, 'template' => $templateused, 'encoding' => 'base64');
+		return array('filename' => $filename, 'content-type' => dol_mimetype($filename), 'filesize' => dol_filesize($original_file), 'content' => base64_encode($file_content), 'langcode' => $outputlangs->defaultlang, 'template' => $templateused, 'encoding' => 'base64');
 	}
 
 	/**
@@ -1190,12 +1191,20 @@ class Documents extends DolibarrApi
 		$filename = basename($original_file);
 		$original_file_osencoded = dol_osencode($original_file); // New file name encoded in OS encoding charset
 
-		if (!file_exists($original_file_osencoded)) {
-			dol_syslog("Try to download not found file ".$original_file_osencoded, LOG_WARNING);
+		if (!dol_is_file($original_file)) {
+			dol_syslog("Try to delete not found file ".$original_file_osencoded, LOG_WARNING);
 			throw new RestException(404, 'File not found');
 		}
 
-		if (@unlink($original_file_osencoded)) {
+		// Use dol_delete_file() with glob disabled, so the entry into the ECM index and the old versions of the file are also removed
+		if (dol_delete_file($original_file, 1, 1)) {
+			// Remove the thumbs of an image, like when a file is deleted from the tab Documents of an object
+			foreach (array('_small', '_mini') as $thumbsize) {
+				$thumbfile = getImageFileNameForSize($original_file, $thumbsize);
+				if ($thumbfile != $original_file && dol_is_file($thumbfile)) {
+					dol_delete_file($thumbfile, 1, 1);
+				}
+			}
 			return array(
 				'success' => array(
 					'code' => 200,
@@ -1204,6 +1213,6 @@ class Documents extends DolibarrApi
 			);
 		}
 
-		throw new RestException(403);
+		throw new RestException(500, 'Error when deleting the file');
 	}
 }
