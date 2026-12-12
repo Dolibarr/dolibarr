@@ -133,6 +133,13 @@ $search_status = GETPOST('search_status', 'array:intcomma');
 // } elseif (is_array($search_status) && count($search_status) == 0) {
 // 	$search_status = '';
 // }
+// Accept the legacy default only if no status was selected or configured.
+if (empty($search_status) && !GETPOSTISSET('search_status')) {
+	$legacyStatus = GETPOST('search_statut', 'int');
+	if ($legacyStatus !== '' && $legacyStatus !== '-1') {
+		$search_status = array($legacyStatus);
+	}
+}
 $search_paymentmode = GETPOST('search_paymentmode', 'intcomma');
 $search_paymentterms = GETPOST('search_paymentterms', 'intcomma');
 $search_bankaccount = GETPOST('search_bankaccount', 'intcomma');
