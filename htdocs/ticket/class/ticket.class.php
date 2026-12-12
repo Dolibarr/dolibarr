@@ -33,6 +33,7 @@
 require_once DOL_DOCUMENT_ROOT."/core/class/commonobject.class.php";
 require_once DOL_DOCUMENT_ROOT.'/fichinter/class/fichinter.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/ticket.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/core/class/timespent.class.php';
 
 
 /**
@@ -136,6 +137,11 @@ class Ticket extends CommonObject
 	 * @var ?int Progress in percent
 	 */
 	public $progress;
+
+	/**
+	 * @var int 1 if time spent is followed on this ticket (Time spent tab and time rows of the card)
+	 */
+	public $usage_time_spent = 0;
 
 	/**
 	 * @var string Duration for ticket
@@ -243,6 +249,11 @@ class Ticket extends CommonObject
 	public $lines;
 
 	/**
+	 * @var int		Id of the time spent record concerned by the TICKET_TIMESPENT_* trigger being run
+	 */
+	public $timespent_id;
+
+	/**
 	 * @var string Regex pour les images
 	 */
 	public $regeximgext = '\.gif|\.jpg|\.jpeg|\.png|\.bmp|\.webp|\.xpm|\.xbm'; // See also into images.lib.php
@@ -317,6 +328,7 @@ class Ticket extends CommonObject
 		'email_msgid' => array('type' => 'varchar(255)', 'label' => 'EmailMsgID', 'visible' => -2, 'enabled' => 1, 'position' => 540, 'notnull' => -1, 'help' => 'EmailMsgIDDesc', 'csslist' => 'tdoverflowmax100'),
 		'email_date' => array('type' => 'datetime', 'label' => 'EmailDate', 'visible' => -2, 'enabled' => 1, 'position' => 541),
 		'progress' => array('type' => 'integer', 'label' => 'Progression', 'visible' => -1, 'enabled' => 1, 'position' => 540, 'notnull' => -1, 'css' => 'right', 'help' => "", 'isameasure' => 1, 'csslist' => 'width50'),
+		'usage_time_spent' => array('type' => 'integer', 'label' => 'TicketFollowTimeSpent', 'visible' => -1, 'enabled' => 1, 'position' => 545, 'notnull' => -1),
 		'resolution' => array('type' => 'integer', 'label' => 'Resolution', 'visible' => -1, 'enabled' => 'getDolGlobalString("TICKET_ENABLE_RESOLUTION")', 'position' => 550, 'notnull' => 1),
 		'model_pdf' => array('type' => 'varchar(255)', 'label' => 'PDFTemplate', 'enabled' => 1, 'visible' => 0, 'position' => 560),
 		'extraparams' => array('type' => 'varchar(255)', 'label' => 'Extraparams', 'enabled' => 1, 'visible' => 0, 'position' => 570),
@@ -531,6 +543,7 @@ class Ticket extends CommonObject
 			$sql .= "fk_statut,";
 			$sql .= "resolution,";
 			$sql .= "progress,";
+			$sql .= "usage_time_spent,";
 			$sql .= "timing,";
 			$sql .= "type_code,";
 			$sql .= "category_code,";
@@ -562,6 +575,7 @@ class Ticket extends CommonObject
 			$sql .= " ".(!isset($this->status) ? '0' : ((int) $this->status)).",";
 			$sql .= " ".(!isset($this->resolution) ? 'NULL' : ((int) $this->resolution)).",";
 			$sql .= " ".(!isset($this->progress) ? '0' : ((int) $this->progress)).",";
+			$sql .= " ".(empty($this->usage_time_spent) ? '0' : '1').",";
 			$sql .= " ".(!isset($this->timing) ? 'NULL' : "'".$this->db->escape($this->timing)."'").",";
 			$sql .= " ".(!isset($this->type_code) ? 'NULL' : "'".$this->db->escape($this->type_code)."'").",";
 			$sql .= " ".(empty($this->category_code) || $this->category_code == '-1' ? 'NULL' : "'".$this->db->escape($this->category_code)."'").",";
@@ -690,6 +704,7 @@ class Ticket extends CommonObject
 		$sql .= " t.fk_statut as status,";
 		$sql .= " t.resolution,";
 		$sql .= " t.progress,";
+		$sql .= " t.usage_time_spent,";
 		$sql .= " t.timing,";
 		$sql .= " t.type_code,";
 		$sql .= " t.category_code,";
@@ -755,6 +770,7 @@ class Ticket extends CommonObject
 
 				$this->resolution = $obj->resolution;
 				$this->progress = $obj->progress;
+				$this->usage_time_spent = (int) $obj->usage_time_spent;
 				$this->timing = $obj->timing;
 
 				$this->type_code = $obj->type_code;
@@ -831,6 +847,7 @@ class Ticket extends CommonObject
 		$sql .= " t.fk_statut as status,";
 		$sql .= " t.resolution,";
 		$sql .= " t.progress,";
+		$sql .= " t.usage_time_spent,";
 		$sql .= " t.timing,";
 		$sql .= " t.type_code,";
 		$sql .= " t.category_code,";
@@ -955,6 +972,7 @@ class Ticket extends CommonObject
 					$line->status = $obj->status;
 					$line->resolution = $obj->resolution;
 					$line->progress = $obj->progress;
+					$line->usage_time_spent = (int) $obj->usage_time_spent;
 					$line->timing = $obj->timing;
 
 					$label_type = ($langs->trans("TicketTypeShort".$obj->type_code) != "TicketTypeShort".$obj->type_code ? $langs->trans("TicketTypeShort".$obj->type_code) : ($obj->type_label != '-' ? $obj->type_label : ''));
@@ -1112,6 +1130,7 @@ class Ticket extends CommonObject
 		$sql .= " fk_statut=".(isset($this->status) ? (int) $this->status : "0").",";
 		$sql .= " resolution=".(isset($this->resolution) ? (int) $this->resolution : "null").",";
 		$sql .= " progress=".(isset($this->progress) ? "'".$this->db->escape((string) $this->progress)."'" : "null").",";
+		$sql .= " usage_time_spent=".(empty($this->usage_time_spent) ? '0' : '1').",";
 		$sql .= " timing=".(isset($this->timing) ? "'".$this->db->escape($this->timing)."'" : "null").",";
 		$sql .= " type_code=".(isset($this->type_code) ? "'".$this->db->escape($this->type_code)."'" : "null").",";
 		$sql .= " category_code=".(isset($this->category_code) ? "'".$this->db->escape($this->category_code)."'" : "null").",";
@@ -1215,6 +1234,38 @@ class Ticket extends CommonObject
 		if (!$error) {
 			$sql = "DELETE FROM ".MAIN_DB_PREFIX."categorie_ticket";
 			$sql .= " WHERE fk_ticket = ".(int) $this->id;
+
+			$result = $this->db->query($sql);
+			if (!$result) {
+				$error++;
+				$this->errors[] = $this->db->lasterror();
+			}
+		}
+
+		if (!$error) {
+			$sql = "SELECT t.rowid, t.invoice_id";
+			$sql .= " FROM ".$this->db->prefix()."element_time as t";
+			$sql .= " WHERE t.elementtype = '".$this->db->escape($this->element)."'";
+			$sql .= " AND t.fk_element = ".((int) $this->id);
+			$sql .= " AND t.invoice_id > 0";
+
+			$resql = $this->db->query($sql);
+			if (!$resql) {
+				$error++;
+				$this->errors[] = $this->db->lasterror();
+			} else {
+				while ($obj = $this->db->fetch_object($resql)) {
+					dol_syslog(get_class($this)."::delete dropping time spent record ".$obj->rowid." still linked to invoice ".$obj->invoice_id, LOG_WARNING);
+				}
+				$this->db->free($resql);
+			}
+		}
+
+		// The filter on elementtype is mandatory: a task may carry the same fk_element
+		if (!$error) {
+			$sql = "DELETE FROM ".$this->db->prefix()."element_time";
+			$sql .= " WHERE elementtype = '".$this->db->escape($this->element)."'";
+			$sql .= " AND fk_element = ".((int) $this->id);
 
 			$result = $this->db->query($sql);
 			if (!$result) {
@@ -3979,5 +4030,97 @@ class Ticket extends CommonObject
 			return 1;
 		}
 		return 0;
+	}
+
+	/**
+	 * Return the number of time spent records attached to this ticket
+	 *
+	 * @return	int		Number of records, or -1 if KO
+	 */
+	public function countTimeSpent(): int
+	{
+		$timespent = new TimeSpent($this->db);
+
+		$result = $timespent->countForElement($this->element, (int) $this->id);
+		if ($result < 0) {
+			$this->error = $timespent->error;
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Record time spent on this ticket
+	 *
+	 * @param	User		$user		User doing the creation
+	 * @param	TimeSpent	$timespent	Time spent record to create. fk_element and elementtype are set by this method.
+	 * @param	int			$notrigger	0=launch trigger, 1=disable trigger
+	 * @return	int						Return integer <0 if KO, id of the created record if OK
+	 */
+	public function addTimeSpent(User $user, TimeSpent $timespent, int $notrigger = 0): int
+	{
+		$result = $timespent->createForElement($this, $this->element, $user, 'TICKET_TIMESPENT_CREATE', $notrigger);
+		if ($result < 0) {
+			$this->error = $timespent->error;
+			$this->errors = $timespent->errors;
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Update a time spent record of this ticket
+	 *
+	 * @param	User		$user		User doing the update
+	 * @param	TimeSpent	$timespent	Time spent record, loaded with fetch() then updated. A record that does not belong to this ticket is refused.
+	 * @param	int			$notrigger	0=launch trigger, 1=disable trigger
+	 * @return	int						Return integer <0 if KO, >0 if OK
+	 */
+	public function updateTimeSpent(User $user, TimeSpent $timespent, int $notrigger = 0): int
+	{
+		$result = $timespent->updateForElement($this, $this->element, $user, 'TICKET_TIMESPENT_MODIFY', $notrigger);
+		if ($result < 0) {
+			$this->error = $timespent->error;
+			$this->errors = $timespent->errors;
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Delete a time spent record of this ticket
+	 *
+	 * @param	User		$user		User doing the deletion
+	 * @param	TimeSpent	$timespent	Time spent record, loaded with fetch(). A record that does not belong to this ticket is refused.
+	 * @param	int			$notrigger	0=launch trigger, 1=disable trigger
+	 * @return	int						Return integer <0 if KO, >0 if OK
+	 */
+	public function delTimeSpent(User $user, TimeSpent $timespent, int $notrigger = 0): int
+	{
+		$result = $timespent->deleteForElement($this, $this->element, $user, 'TICKET_TIMESPENT_DELETE', $notrigger);
+		if ($result < 0) {
+			$this->error = $timespent->error;
+			$this->errors = $timespent->errors;
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Load a summary of the time spent on this ticket
+	 *
+	 * @param	User|null	$userobj	Restrict the summary to the time spent by this user
+	 * @return	array{min_date:int,max_date:int,total_duration:float,total_amount:float,nblines:int,nblinesnull:int}	Zeroed summary if KO, with $this->error set
+	 */
+	public function getSummaryOfTimeSpent(?User $userobj = null): array
+	{
+		$timespent = new TimeSpent($this->db);
+
+		$result = $timespent->getSummaryForElement($this->element, (int) $this->id, $userobj);
+		if (!empty($timespent->error)) {
+			$this->error = $timespent->error;
+		}
+
+		return $result;
 	}
 }
