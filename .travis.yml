@@ -2,6 +2,10 @@
 # from Dolibarr GitHub repository.
 # For syntax, see https://docs.travis-ci.com/user/languages/php/
 
+# Build only develop and x.y branches. For a pull request, branch is the target branch, so pull requests to develop or x.y are still built.
+# Other branches (fix branches, tmp branches, dependabot, release tags...) are not built.
+if: branch = develop OR branch =~ /^[0-9]+\.[0-9]+$/
+
 # We use dist: focal = 20.04, jammy = 22.04
 os: linux
 dist: jammy
