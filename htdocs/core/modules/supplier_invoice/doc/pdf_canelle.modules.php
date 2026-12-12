@@ -539,8 +539,8 @@ class pdf_canelle extends ModelePDFSuppliersInvoices
 						$this->localtax2[$localtax2rate] = 0.0;
 					}
 					$this->tva[$vatrate] += $tvaligne;
-					$this->localtax1[$localtax1rate] += $localtax1ligne;
-					$this->localtax2[$localtax2rate] += $localtax2ligne;
+					$this->localtax1[$localtax1rate] += (float) $localtax1ligne;
+					$this->localtax2[$localtax2rate] += (float) $localtax2ligne;
 
 					if ($posYAfterImage > $posYAfterDescription) {
 						$nexY = $posYAfterImage;
