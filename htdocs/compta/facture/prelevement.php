@@ -839,9 +839,13 @@ if ($object->id > 0) {
 					$selectedRib = $companyBankAccount->id;
 				}
 			}
-			$selectedRib = $form->selectRib($selectedRib, 'accountcustomerid', '(fk_soc:=:'.$object->socid.")", $langs->trans("CustomerIBAN"), '', 1, 'maxwidth500 maxwidth250onsmartphone');
+			// otherwise we preselect the default rib of the thirdparty
 			$defaultRibId = $object->thirdparty->getDefaultRib();
-			if ($defaultRibId) {
+			if (empty($selectedRib) && $defaultRibId > 0) {
+				$selectedRib = (int) $defaultRibId;
+			}
+			$selectedRib = $form->selectRib($selectedRib, 'accountcustomerid', '(fk_soc:=:'.$object->socid.")", $langs->trans("CustomerIBAN"), '', 1, 'maxwidth500 maxwidth250onsmartphone');
+			if ($defaultRibId > 0) {
 				$companyBankAccount = new CompanyBankAccount($db);
 				$res = $companyBankAccount->fetch($defaultRibId);
 				if ($res > 0 && !$companyBankAccount->verif()) {

@@ -130,11 +130,14 @@ if (GETPOST('attribute', 'aZ09') && isset($extrafields->attributes[$object->tabl
 }
 
 $candelete = 0;
-if ($user->hasRight('holiday', 'delete')) {
-	$candelete = 1;
-}
-if (($object->status == Holiday::STATUS_DRAFT || $object->status == Holiday::STATUS_CANCELED || $object->status == Holiday::STATUS_REFUSED) && $user->hasRight('holiday', 'write') && in_array($object->fk_user, $childids)) {
-	$candelete = 1;
+// Deletion is allowed only for a leave request that is draft, canceled or refused, whatever the permission is
+if (in_array($object->status, array(Holiday::STATUS_DRAFT, Holiday::STATUS_CANCELED, Holiday::STATUS_REFUSED))) {
+	if ($user->hasRight('holiday', 'delete')) {
+		$candelete = 1;
+	}
+	if ($user->hasRight('holiday', 'write') && in_array($object->fk_user, $childids)) {
+		$candelete = 1;
+	}
 }
 
 // Protection if external user
@@ -229,6 +232,13 @@ if (empty($reshook)) {
 		// If no type
 		if ($type <= 0) {
 			setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("Type")), null, 'errors');
+			$error++;
+			$action = 'create';
+		}
+
+		// If description is longer than its column (varchar 255), instead of a SQL error on save
+		if (dol_strlen($description) > 255) {
+			setEventMessages($langs->trans("ErrorFieldTooLong", $langs->transnoentitiesnoconv("Description")), null, 'errors');
 			$error++;
 			$action = 'create';
 		}
@@ -384,6 +394,13 @@ if (empty($reshook)) {
 
 				$description = trim(GETPOST('description', 'restricthtml'));
 
+				// If description is longer than its column (varchar 255), instead of a SQL error on save
+				if (dol_strlen($description) > 255) {
+					setEventMessages($langs->trans("ErrorFieldTooLong", $langs->transnoentitiesnoconv("Description")), null, 'warnings');
+					$error++;
+					$action = 'edit';
+				}
+
 				// If no end date
 				if (!GETPOST('date_fin_')) {
 					setEventMessages($langs->trans('NoDateFin'), null, 'warnings');
@@ -471,9 +488,11 @@ if (empty($reshook)) {
 				$action = '';
 			}
 		} else {
-			$error++;
-			setEventMessages($langs->trans('BadStatusOfObject'), null, 'errors');
-			$action = '';
+			// Status does not allow deletion, we return to the leave request card with the error message
+			setEventMessages($langs->trans('ErrorLeaveRequestMustBeDraftCanceledOrRefusedToBeDeleted', $object->ref), null, 'errors');
+			$db->rollback();
+			header('Location: '.$_SERVER["PHP_SELF"].'?id='.$object->id);
+			exit;
 		}
 
 		if (!$error) {
@@ -1664,6 +1683,10 @@ if ((empty($id) && empty($ref)) || $action == 'create' || $action == 'add') {
 					}
 					if ($candelete) {	// If draft or canceled or refused
 						print '<a href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&action=delete&token='.newToken().'" class="butActionDelete">'.$langs->trans("DeleteCP").'</a>';
+					} elseif ($user->hasRight('holiday', 'delete')) {
+						// Button disabled with an ajax tooltip explaining why, content depends on the status
+						$deletebuttonparams = array('id' => $object->id, 'objecttype' => $object->element, 'option' => 'delete');
+						print '<a href="#" class="classforajaxtooltip butActionRefused" data-params="'.dol_escape_htmltag(json_encode($deletebuttonparams)).'" title="">'.$langs->trans("DeleteCP").'</a>';
 					}
 
 					print '</div>';

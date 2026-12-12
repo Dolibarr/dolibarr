@@ -147,7 +147,7 @@ function formatLogObject($data)
  * Return the full path of the directory where a module (or an object of a module) stores its files.
  * Path may depends on the entity if a multicompany module is enabled.
  *
- * @param 	CommonObject|BlockedLog|null	$object 	Dolibarr common object.
+ * @param 	CommonObject|BlockedLog|BlockedLogCert|null	$object 	Dolibarr common object.
  * @param 	string 							$module 	Override object element, for example to use 'mycompany' instead of 'societe'
  * @param	int								$forobject	Use 1 to return the more complete path for the given object (including ref) instead of for the module only.
  * @param	string							$mode		'output' (full main dir) or 'outputrel' (relative dir) or 'temp' (full dir for temporary files) or 'version' (full dir for archived files)
@@ -1151,7 +1151,7 @@ function GETPOSTDATE($prefix, $hourTime = '', $gm = 'auto', $saverestore = '')
  *      $check is 'int' ? numeric-string|'' :
  *      $check is 'array:int' ? numeric-string[]|array{} :
  *      $check is 'array' | 'array:aZ09' | 'array:alpha' | 'array:intcomma' | 'array:restricthtml' ? string[] :
- *      $check is 'alpha' | 'aZ' | 'aZ09' | 'aZ09arobase' | 'aZ09comma' | 'password' | 'email' | 'url' | 'alphanohtml' | 'alphanohtmlquote' |'nohtml' | 'restricthtml' | 'alphawithlgt' | 'intcomma' | 'restricthtmlallowclass' | 'restricthtmlallowunvalid' | 'restricthtmlallowiframe' | 'restricthtmlallowlinkscript' ? string : string|array<mixed>
+ *      $check is 'alpha' | 'aZ' | 'aZ09' | 'aZ09arobase' | 'aZ09comma' | 'password' | 'email' | 'url' | 'alphanohtml' | 'alphanohtmlquote' | 'nohtml' | 'restricthtml' | 'alphawithlgt' | 'intcomma' | 'restricthtmlallowclass' | 'restricthtmlallowunvalid' | 'restricthtmlallowiframe' | 'restricthtmlallowlinkscript' ? string : string|array<mixed>
  *  )
  */
 function GETPOST($paramname, $check = 'alphanohtml', $method = 0, $filter = null, $options = null, $noreplace = 0, $nodefault = 0)
@@ -1463,7 +1463,12 @@ function sanitizeVal($out = '', $check = 'alphanohtml', $filter = null, $options
 			break;
 		case 'san_alpha':
 			dol_syslog("Use of parameter value 'san_alpha' in GETPOST is deprecated. Use 'alphanohtml', 'aZ09comma', ...", LOG_WARNING);
-			$out = filter_var($out, FILTER_SANITIZE_STRING);
+			if (PHP_VERSION_ID < 80100) {
+				$out = filter_var($out, FILTER_SANITIZE_STRING);	// @phan-suppress-current-line PhanDeprecatedGlobalConstant
+			} else {
+				// Replacement of the deprecated FILTER_SANITIZE_STRING: remove tags and remaining '<', encode quotes
+				$out = str_replace(array('<', "'", '"'), array('', '&#39;', '&#34;'), strip_tags((string) $out));
+			}
 			break;
 		case 'email':
 			$out = filter_var($out, FILTER_SANITIZE_EMAIL);
@@ -2321,12 +2326,36 @@ function dol_string_nospecial($str, $newstr = '_', $badcharstoreplace = '', $bad
  *                                 4 bytes are: byte 1 \xf0-\xf7, byte 2 = \x80-\xbf, byte 3 = \x80-\xbf, byte 4 = \x80-\xbf
  *	@param	string	$str            	String to clean
  *  @param	int		$removetabcrlf		Remove also CR-LF
+ *  @param	int<0,1>	$allnonascii	0=Keep UTF8 chars (default), 1=Remove also all chars that are not ASCII, after converting
+ *                                      them into their ASCII equivalent when there is one ("’" -> "'", "Œ" -> "OE", "€" -> "EUR"...).
+ *                                      Useful for fixed-width formats, where a multibyte char shifts the next fields.
  * 	@return string          			Cleaned string
  *
  * 	@see    		dol_sanitizeFilename(), dol_string_unaccent(), dol_string_nospecial()
  */
-function dol_string_nounprintableascii($str, $removetabcrlf = 1)
+function dol_string_nounprintableascii($str, $removetabcrlf = 1, $allnonascii = 0)
 {
+	if ($allnonascii) {
+		// Convert each non ASCII char into its ASCII equivalent, or remove it when there is none.
+		// Done char by char because iconv returns "?" for a char it can't convert ("°"), and it can't be distinguished from a real "?".
+		$chars = preg_split('//u', (string) $str, -1, PREG_SPLIT_NO_EMPTY);
+		if ($chars === false) {
+			// String is not valid UTF8: remove all non ASCII bytes
+			$str = preg_replace('/[\x80-\xFF]/', '', (string) $str);
+		} else {
+			$str = '';
+			foreach ($chars as $char) {
+				if (ord($char) > 0x7F) {
+					$char = function_exists('iconv') ? @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $char) : false;
+					if ($char === false || strpos($char, '?') !== false) {
+						$char = '';
+					}
+				}
+				$str .= $char;
+			}
+		}
+	}
+
 	if ($removetabcrlf) {
 		return preg_replace('/[\x00-\x1F\x7F]/u', '', $str); // /u operator makes UTF8 valid characters being ignored so are not included into the replace
 	} else {
@@ -5742,7 +5771,8 @@ function get_default_tva(Societe $thirdparty_seller, Societe $thirdparty_buyer, 
 			// TODO This is the case of VAT exemption 'VATEX-EU-IC'
 			// If entry for the VAT exemption code exists in llx_vat, we can return '0 (VATEX-EU-IC)'
 			// If not, we add it and we return '0 (VATEX-EU-IC)'
-			$vatvalue = 0;
+			$vatcode = getDolGlobalString('MAIN_VATRULE6_CODE');
+			$vatvalue = !empty($vatcode) ? '0 (' . $vatcode . ')' : 0;
 			$vatrule = 'VATRULE 6';
 		}
 	}
@@ -5764,6 +5794,12 @@ function get_default_tva(Societe $thirdparty_seller, Societe $thirdparty_buyer, 
 	// TODO This is the case of VAT exemption 'VATEX-EU-G'
 	// If entry for the VAT exemption code exists in llx_vat, we can return '0 (VATEX-xxx)'
 	// If not, we add it and we return '0 (VATEX-xxx)'
+	if (empty($vatrule)) {
+		//print 'VATRULE 7';
+		$vatcode = getDolGlobalString('MAIN_VATRULE7_CODE');
+		$vatvalue = !empty($vatcode) ? '0 (' . $vatcode . ')' : 0;
+		$vatrule = 'VATRULE 7';
+	}
 
 	// Allow an external module to bypass the calculation of prices
 	$parameters = array('vatvalue' => $vatvalue, 'vatrule' => $vatrule);
@@ -6257,7 +6293,7 @@ function dol_string_onlythesehtmltags($stringtoclean, $cleanalsosomestyles = 1, 
 	$allowed_tags_string = implode("><", $allowed_tags);
 	$allowed_tags_string = '<' . $allowed_tags_string . '>';
 
-	$stringtoclean = str_replace('<!DOCTYPE html>', '__!DOCTYPE_HTML__', $stringtoclean);	// Replace DOCTYPE to avoid to have it removed by the strip_tags
+	$stringtoclean = str_replace('<!DOCTYPE html>', '__!DOCTYPE_HTML__', (string) $stringtoclean);	// Replace DOCTYPE to avoid to have it removed by the strip_tags
 
 	$stringtoclean = dol_string_nounprintableascii($stringtoclean, 0);
 
@@ -6573,7 +6609,7 @@ function dolGetFirstLineOfText($text, $nboflines = 1, $charset = 'UTF-8')
 			$repTable = array("\t" => " ", "\n" => "<br>", "\r" => " ", "\0" => " ", "\x0B" => " ");
 		}
 
-		$text = strtr($text, $repTable);
+		$text = strtr((string) $text, $repTable);
 		if ($charset == 'UTF-8') {
 			$pattern = '/(<br[^>]*>)/Uu';
 		} else {
@@ -7039,7 +7075,7 @@ function dol_htmlentitiesbr_decode($stringtodecode, $pagecodeto = 'UTF-8')
  */
 function dol_htmlcleanlastbr($stringtodecode)
 {
-	$ret = preg_replace('/&nbsp;$/i', "", $stringtodecode);		// Because wysiwyg editor may add a &nbsp; at end of last line
+	$ret = preg_replace('/&nbsp;$/i', "", (string) $stringtodecode);		// Because wysiwyg editor may add a &nbsp; at end of last line
 	$ret = preg_replace('/(<br>|<br(\s[\sa-zA-Z_="]*)?\/?>|' . "\n" . '|' . "\r" . ')+$/i', "", $ret);
 	return $ret;
 }
@@ -7079,7 +7115,7 @@ function dol_html_entity_decode($a, $b, $c = 'UTF-8', $keepsomeentities = 0)
  */
 function dol_htmlentities($string, $flags = ENT_QUOTES | ENT_SUBSTITUTE, $encoding = 'UTF-8', $double_encode = false)
 {
-	return htmlentities($string, $flags, $encoding, $double_encode);
+	return htmlentities((string) $string, $flags, $encoding, $double_encode);
 }
 
 /**
@@ -7719,13 +7755,18 @@ function getCommonSubstitutionArray($outputlangs, $onlykey = 0, $exclude = null,
 					if (!empty($object->fk_project) && $object->fk_project > 0) {
 						$project_id = $object->fk_project;
 					} elseif (!empty($object->fk_projet) && $object->fk_projet > 0) {
-						$project_id = $object->fk_project;
+						$project_id = $object->fk_projet;
 					}
 					if ($project_id > 0) {
 						// path:class:method:id
 						$substitutionarray['__PROJECT_ID__@lazyload'] = '/projet/class/project.class.php:Project:fetchAndSetSubstitution:' . $project_id;
 						$substitutionarray['__PROJECT_REF__@lazyload'] = '/projet/class/project.class.php:Project:fetchAndSetSubstitution:' . $project_id;
 						$substitutionarray['__PROJECT_NAME__@lazyload'] = '/projet/class/project.class.php:Project:fetchAndSetSubstitution:' . $project_id;
+					} else {
+						// Object is not linked to a project: substitute with an empty value instead of leaving the keys in the text
+						$substitutionarray['__PROJECT_ID__'] = '';
+						$substitutionarray['__PROJECT_REF__'] = '';
+						$substitutionarray['__PROJECT_NAME__'] = '';
 					}
 				}
 			}
@@ -8099,7 +8140,7 @@ function getCommonSubstitutionArray($outputlangs, $onlykey = 0, $exclude = null,
 			if ($mysocuselocaltax1) {
 				$substitutionarray['__AMOUNT_TAX2_FORMATED__'] = $substitutionarray['__AMOUNT_TAX2_FORMATTED__'];
 			}
-			if ($mysoc->useLocalTax2) {
+			if ($mysocuselocaltax2) {
 				$substitutionarray['__AMOUNT_TAX3_FORMATED__'] = $substitutionarray['__AMOUNT_TAX3_FORMATTED__'];
 			}
 		}
@@ -8338,6 +8379,7 @@ function make_substitutions($text, $substitutionarray, $outputlangs = null, $con
 
 						// load class file and init object list in memory
 						if (!isset($memory_object_list[$class])) {
+							require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';	// For dol_is_file(), not loaded by master.inc.php (CLI scripts, cron jobs)
 							if (dol_is_file(DOL_DOCUMENT_ROOT . $path)) {
 								require_once DOL_DOCUMENT_ROOT . $path;
 								if (class_exists($class)) {
@@ -10047,7 +10089,7 @@ function natural_search($fields, $value, $mode = 0, $nofirstand = 0, $sqltoadd =
 						if (isset($extrafields->attributes['product']['type'][$extrafieldName]) && $extrafields->attributes['product']['type'][$extrafieldName] === 'sellist') {
 							$isSellist = true;
 							$paramArray = $extrafields->attributes['product']['param'][$extrafieldName]['options'] ?? [];
-							$param = array_key_first($paramArray);
+							$param = (string) (array_keys($paramArray)[0] ?? '');	// array_key_first() needs PHP 7.3
 							$tmparray = explode(':', $param);
 							$table = $tmparray[0];
 							$label = $tmparray[1];
@@ -10688,7 +10730,7 @@ function isVisibleToUserType($type_user, &$menuentry, &$listofmodulesforexternal
  */
 function roundUpToNextMultiple($n, $x = 5)
 {
-	$result = (ceil($n) % $x === 0) ? ceil($n) : (round(($n + $x / 2) / $x) * $x);
+	$result = (((int) ceil($n)) % $x === 0) ? ceil($n) : (round(($n + $x / 2) / $x) * $x);
 	return (int) $result;
 }
 
@@ -12330,12 +12372,30 @@ function getObjectSocId($obj)
 function getListLimitFromScreenHeight()
 {
 	$default = 10;
+	/*
 	if (!empty($_SESSION['dol_screenheight']) && $_SESSION['dol_screenheight'] < 700) {
 		$default = 8;
 	} elseif (!empty($_SESSION['dol_screenheight']) && $_SESSION['dol_screenheight'] < 950) {
 		$default = 10;
 	} elseif (!empty($_SESSION['dol_screenheight']) && $_SESSION['dol_screenheight'] > 1130) {
 		$default = 15;
+	}
+	*/
+	$screenheight = empty($_SESSION['dol_screenheight']) ? 0 : (int) $_SESSION['dol_screenheight'];
+	if ($screenheight > 0) {
+		// Height of viewport, minus the area used by menu, title, buttons, filters, total line, pagination and horizontal scrollbar, divided by the height of one line
+		// A line is 49px (td of table.liste has height 32px + padding 2x8px + border 1px). Overhead measured up to 376px on the customer invoice list.
+		$heightoverhead = 385;
+		$heightline = 49;
+		$nblines = (int) floor(($screenheight - $heightoverhead) / $heightline);
+		// Round down to the nearest allowed value, so the list still fits into the screen
+		$allowedvalues = array(5, 6, 8, 10, 12, 15, 20, 25);
+		$default = $allowedvalues[0];
+		foreach ($allowedvalues as $allowedvalue) {
+			if ($allowedvalue <= $nblines) {
+				$default = $allowedvalue;
+			}
+		}
 	}
 
 	return $default;

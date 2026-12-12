@@ -217,6 +217,9 @@ if ($action == 'uploadfile') {	// Test on permission not required here. Done lat
 	if (!empty($_FILES['userfile']['name'])) {
 		$uploadedfilename = $_FILES['userfile']['name'];
 		$fullnewname = $fileprefix.'-'.$_FILES['userfile']['name'];
+		// Use the same name than the one used by dol_add_file_process() to save the file (sanitized, with a lowercase extension)
+		$tmpfileinfo = pathinfo($fullnewname);
+		$fullnewname = dol_sanitizeFileName($tmpfileinfo['filename'].(empty($tmpfileinfo['extension']) ? '' : '.'.strtolower($tmpfileinfo['extension'])));
 		$_FILES['userfile']['name'] = $fullnewname;
 
 		// Delete the JSON cache file of a previous import of the same file, so the AI service result is always refreshed
@@ -225,7 +228,12 @@ if ($action == 'uploadfile') {	// Test on permission not required here. Done lat
 		// $dir_output = output dir of object
 		// $dir_temp = temp dir of object
 		// $upload_dir is "users/temp/import"
+		$result = 0;
 		include DOL_DOCUMENT_ROOT.'/core/actions_linkedfiles.inc.php';		// Save uploaded file into $upload_dir (with overwrite if file already exists)
+		// The file may have been refused (antivirus not available, virus found, ...): the error is already shown, we must not analyze it
+		if ($result <= 0 || !dol_is_file($upload_dir.'/'.$fullnewname)) {
+			$error++;
+		}
 
 		// Call AI to decrypt the file
 		// Use AJAX call instead of redirect
@@ -754,7 +762,7 @@ if (empty($action)) {
 		$langs->load("salaries");
 		$uploadform .= '
 		<div id="userpayroll" class="flex-item flex-item-uploadfile">'.img_picto('', 'salary', 'class="fa-2x"').'<br>
-		<div>'.$langs->trans("UserPaySlip").'<br><br>';
+		<div>'.$langs->trans("Salaries").'<br><br>';
 
 		$uploadform .= img_picto('', 'user', 'class="pictofixedwidth"');
 		$uploadform .= $form->select_dolusers(GETPOSTINT('usersalaryid') > 0 ? GETPOSTINT('usersalaryid') : -1, 'usersalaryid', $langs->transnoentitiesnoconv("Employee"), null, 0, 'hierarchyme', '', '', 0, 0, '', 0, '', 'maxwidth200 disableautoopen', 1);
@@ -1072,9 +1080,14 @@ if ($action == 'showsummary') {
 	// On wide screens (>= 1280), the summary and the preview of the file are shown side by side,
 	// both stretched to the height of the tallest one
 	print '<style>
-@media (min-width: 1280px) {
+@media (min-width: 1600px) {
 	#summary-result { display: flex; flex-wrap: wrap; align-items: stretch; }
 	#divsummary { flex: 1 1 58%; display: flex; }
+	#divpreview { flex: 1 1 40%; }
+}
+@media (min-width: 1280px) {
+	#summary-result { display: flex; flex-wrap: wrap; align-items: stretch; }
+	#divsummary { flex: 1 1 35%; display: flex; }
 	#divpreview { flex: 1 1 40%; }
 }
 </style>';
@@ -1151,15 +1164,16 @@ if ($action == 'showsummary') {
 		// Thirdparty
 		$tmpthirdparty = new Societe($db);
 		print img_picto('', 'company', 'class="pictofixedwidth"').$langs->trans("ThirdParty").'<br>';
+		$resultfindthirdparty = 0;
 		if (GETPOSTINT('socid')) {
 			$tmpthirdparty->fetch(GETPOSTINT('socid'));
 			// TODO We can show a warning if we find a diff with autodetected value $nameindoc
 		} else {
 			// Try to find thirdparty
-			$result = $tmpthirdparty->findNearest(0, $nameindoc, '', '', $idprof1indoc, $idprof2indoc, '', '', '', '', $emailindoc, $nameindoc, 0, 0, $vatnumberindoc);
+			$resultfindthirdparty = $tmpthirdparty->findNearest(0, $nameindoc, '', '', $idprof1indoc, $idprof2indoc, '', '', '', '', $emailindoc, $nameindoc, 0, 1, $vatnumberindoc);	// Filter on supplier only (is_client not filtered) because we are importing a supplier invoice
 
-			if ($result > 0) {
-				$tmpthirdparty->fetch($result);
+			if ($resultfindthirdparty > 0) {
+				$tmpthirdparty->fetch($resultfindthirdparty);
 			}
 		}
 
@@ -1174,7 +1188,10 @@ if ($action == 'showsummary') {
 		print $s;
 		print '<br><br>';
 		if (empty($tmpthirdparty->id)) {
-			if ($s) {
+			if ($resultfindthirdparty == -2) {
+				// Several thirdparties match the data extracted from the document (often a duplicate name, the search is case-insensitive)
+				print '<span class="warning">'.dolPrintHTML($langs->trans("SeveralThirdPartiesMatchDataFoundInDocument", $nameindoc)).'</span><br>';
+			} elseif ($s) {
 				print '<span class="warning">'.$langs->trans("NotFoundInDatabase").'</span><br>';
 			}
 			print $form->select_company($socid, 'socid', '((s.fournisseur:=:1) AND (s.status:=:1))', 'ChooseTheThirdPartyTouse', 1, 0, array(), 0, 'minwidth300 maxwidth400 disableautoopen', '', '', 1, array(), false, array(), 'supplier');
@@ -1358,20 +1375,6 @@ if ($action == 'showsummary') {
 
 		print img_picto('', 'supplier_invoice', 'class="pictofixedwidth"').$langs->trans("SupplierInvoice").'<br>';
 
-		print '<span class="opacitymedium">'.$langs->trans("KeyDataFoundInDocument").' :</span> ';
-		$tmpvalue = array();
-		$invoiceindoc['supplierref'] ? $tmpvalue[] = $langs->transnoentitiesnoconv("InvoiceRef").': '.$invoiceindoc['supplierref'] : '';
-		$invoiceindoc['issue_date'] ? $tmpvalue[] = $langs->transnoentitiesnoconv("DateInvoice").': '.dol_print_date($invoiceindoc['issue_date'], 'day', 'tzuserrel') : '';
-		$invoiceindoc['due_date'] ? $tmpvalue[] = $langs->transnoentitiesnoconv("DateDue").': '.dol_print_date($invoiceindoc['due_date'], 'day', 'tzuserrel') : '';
-		$invoiceindoc['currency_code'] ? $tmpvalue[] = $langs->transnoentitiesnoconv("Currency").': '.$invoiceindoc['currency_code'] : '';
-		$invoiceindoc['invoice_label'] ? $tmpvalue[] = $langs->transnoentitiesnoconv("Label").': '.$invoiceindoc['invoice_label'] : '';
-
-		$s = implode(', ', $tmpvalue);
-		if (!$s) {
-			print '<span class="warning">'.$langs->trans("NoDataRelatedTo").'</span>';
-		}
-		print $s;
-		print '<br><br>';
 		if (!empty($invoiceindoc['supplierref'])) {
 			// Try to find supplier invoice
 
@@ -1392,10 +1395,25 @@ if ($action == 'showsummary') {
 			}
 		}
 
+		print '<span class="opacitymedium">'.$langs->trans("KeyDataFoundInDocument").' :</span> ';
+		$tmpvalue = array();
+		(!empty($invoiceindoc['supplierref']) && !empty($tmpinvoice->id)) ? $tmpvalue[] = $langs->transnoentitiesnoconv("InvoiceRef").': '.$invoiceindoc['supplierref'] : '';
+		$invoiceindoc['issue_date'] ? $tmpvalue[] = $langs->transnoentitiesnoconv("DateInvoice").': '.dol_print_date($invoiceindoc['issue_date'], 'day', 'tzuserrel') : '';
+		$invoiceindoc['due_date'] ? $tmpvalue[] = $langs->transnoentitiesnoconv("DateDue").': '.dol_print_date($invoiceindoc['due_date'], 'day', 'tzuserrel') : '';
+		$invoiceindoc['currency_code'] ? $tmpvalue[] = $langs->transnoentitiesnoconv("Currency").': '.$invoiceindoc['currency_code'] : '';
+		$invoiceindoc['invoice_label'] ? $tmpvalue[] = $langs->transnoentitiesnoconv("Label").': '.$invoiceindoc['invoice_label'] : '';
+
+		$s = implode(', ', $tmpvalue);
+		// No warning if the only data found is the supplier ref, displayed below for edition
+		if (!$s && empty($invoiceindoc['supplierref'])) {
+			print '<span class="warning">'.$langs->trans("NoDataRelatedTo").'</span>';
+		}
+		print $s;
+		print '<br><br>';
+
 		print "\n";
 		print "\n";
 		if (empty($tmpinvoice->id)) {
-			print $langs->trans("InvoiceWillBeCreated");
 			// Supplier ref is editable, prefilled with the posted value (when back after an error) or with the value detected in document
 			$supplierref = (GETPOSTISSET('supplierref') ? GETPOST('supplierref', 'alphanohtml') : (string) $invoiceindoc['supplierref']);
 

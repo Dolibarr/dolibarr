@@ -668,6 +668,12 @@ if ($search_status != '') {
 if ($search_categ > 0) {
 	$param .= '&search_categ='.urlencode((string) ($search_categ));
 }
+if ($search_thirdparty != '') {
+	$param .= '&search_thirdparty='.urlencode((string) $search_thirdparty);
+}
+if ($search_job != '') {
+	$param .= '&search_job='.urlencode((string) $search_job);
+}
 if ($search_warehouse > 0) {
 	$param .= '&search_warehouse='.urlencode($search_warehouse);
 }
@@ -1479,8 +1485,8 @@ while ($i < $imaxinloop) {
 
 				// Date creation
 				case 'u.datec':
-					print '<td class="center nowraponall">';
-					print dol_print_date($db->jdate($obj->date_creation), 'dayhour', 'tzuser');
+					print '<td class="center nowraponall celldateheight">';
+					print dolPrintDates($db->jdate($obj->date_creation));
 					print '</td>';
 					if (!$i) {
 						$totalarray['nbfield']++;
@@ -1488,8 +1494,8 @@ while ($i < $imaxinloop) {
 					break;
 				// Date modification
 				case 'date_modification':
-					print '<td class="center nowraponall">';
-					print dol_print_date($db->jdate($obj->date_modification), 'dayhour', 'tzuser');
+					print '<td class="center nowraponall celldateheight">';
+					print dolPrintDates($db->jdate($obj->date_modification));
 					print '</td>';
 					if (!$i) {
 						$totalarray['nbfield']++;

@@ -34,6 +34,11 @@ require_once DOL_DOCUMENT_ROOT.'/user/class/user.class.php';
 class DolibarrApi
 {
 	/**
+	 * @var \Luracast\Restler\Restler	Set by Restler (Scope::get()) on each API class instance
+	 */
+	public $restler;
+
+	/**
 	 * @var DoliDB        Database object
 	 */
 	protected $db;
@@ -123,6 +128,11 @@ class DolibarrApi
 			if (in_array($field, array('specimen'))) {
 				// Allowed but not used
 				dol_syslog('Debug API _checkValForAPI, found use of field specimen', LOG_DEBUG, 0, '_api');
+			}
+
+			// Never allow to change the entity of an existing record with the API
+			if ($field == 'entity' && !empty($object->entity) && (int) $value != (int) $object->entity) {
+				throw new RestException(403, 'Changing entity of an object using the APIs is not possible');
 			}
 
 			// Sanitize the value using its type declared into ->fields of $object
@@ -304,6 +314,9 @@ class DolibarrApi
 	protected function _cleanObjectDatas($object)
 	{
 		// phpcs:enable
+		// Keep table_element before it is removed, to know later if comments must be kept
+		$tableelement = isset($object->table_element) ? $object->table_element : '';
+
 		// Remove $db object property for object
 		unset($object->db);
 		unset($object->isextrafieldmanaged);
@@ -423,7 +436,7 @@ class DolibarrApi
 
 		unset($object->prefix_comm);
 
-		if (!isset($object->table_element) || ! in_array($object->table_element, array('expensereport_det', 'ticket'))) {
+		if (!in_array($tableelement, array('expensereport_det', 'ticket'))) {
 			unset($object->comments);
 		}
 
@@ -485,6 +498,102 @@ class DolibarrApi
 		}
 
 		return $object;
+	}
+
+	/**
+	 * Check the columns referenced in a sqlfilters string (alias.column)
+	 * against the real database, using one zero-row SELECT per involved
+	 * table (LIMIT 0 costs nothing: the planner stops immediately, see
+	 * EXPLAIN "Zero limit"). Used when a list query has failed to decide
+	 * whether the failure was caused by an unknown column in sqlfilters
+	 * (client error, answer 400) instead of leaking the raw database
+	 * error (server error, answer 503).
+	 *
+	 * Note: not an API route. The "@access private" tag keeps Restler from
+	 * publishing this helper as GET /<class>/checksqlfilterscolumnsagainstdb.
+	 * This helper uses a plain SELECT on the application tables like any
+	 * other endpoint does: no information_schema metadata access, no
+	 * special privileges, portable between databases and safe inside a
+	 * transaction.
+	 *
+	 * @access private
+	 *
+	 * @param  string               $sqlfilters  The sqlfilters string as received from the client
+	 * @param  array<string,string> $aliasTables Map of SQL alias => table name (without MAIN_DB_PREFIX), e.g. array('t' => 'product', 'ef' => 'product_extrafields')
+	 * @return string                            '' when every referenced column exists (the failure had another cause),
+	 *                                           else a message like "Unknown column 't.xxx'"
+	 */
+	protected function checkSqlFiltersColumnsAgainstDb($sqlfilters, array $aliasTables)
+	{
+		$matches = array();
+		if (!preg_match_all('/\b([a-zA-Z][a-zA-Z0-9_]*)\.([a-zA-Z][a-zA-Z0-9_]*)/', (string) $sqlfilters, $matches)) {
+			return '';
+		}
+
+		// Collect alias => list of referenced columns, ignoring unknown aliases
+		$aliasColumns = array();
+		$nb = count($matches[1]);
+		for ($i = 0; $i < $nb; $i++) {
+			$tablealiastouse = strtolower($matches[1][$i]);
+			if (!isset($aliasTables[$tablealiastouse])) {
+				continue; // Alias not managed by this endpoint
+			}
+			$aliasColumns[$tablealiastouse][] = $matches[2][$i];
+		}
+
+		// One zero-row probe per involved table
+		foreach ($aliasColumns as $tablealiastouse => $columns) {
+			$tablename = $aliasTables[$tablealiastouse];
+			// $tablealiastouse is matched by [a-zA-Z0-9_]+ and must be a key of the in-code $aliasTables allowlist;
+			// $tablename comes exclusively from that in-code map, never from user input.
+			$sql = "SELECT ";
+			// @phan-suppress-next-line SqlInjection
+			$sql .= $tablealiastouse.".".implode(", ".$tablealiastouse.".", array_unique($columns));
+			// @phan-suppress-next-line SqlInjection
+			$sql .= " FROM ".$this->db->prefix().$tablename." AS ".$tablealiastouse;
+			$sql .= ' LIMIT 0';
+
+			$resql = $this->db->query($sql);
+			if ($resql) {
+				$this->db->free($resql);
+				continue; // All referenced columns of this alias exist
+			}
+
+			// The probe failed: extract the offending column from the database error
+			$lasterror = $this->db->lasterror();
+			if (preg_match("/Unknown column '".$tablealiastouse."\.([^']+)'/", $lasterror, $reg)) {
+				return "Unknown column '".$tablealiastouse.'.'.$reg[1]."'";
+			}
+			// Unexpected probe error (not an unknown-column problem): do not block, let the caller report the original failure
+			dol_syslog(__METHOD__.' Probe query failed on table '.$tablename.': '.$lasterror, LOG_WARNING);
+			return '';
+		}
+
+		return '';
+	}
+
+	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.PublicUnderscore
+	/**
+	 * Return the number of records found by the SQL request of a list method. Used by list methods called with count=1.
+	 *
+	 * @param	string		$sql	SQL request of the list, with its filters but without its ORDER BY and LIMIT
+	 * @return	array{count:int}	Array with the number of records found into the key 'count'
+	 * @throws	RestException 503
+	 */
+	protected function _getCountOfRecords($sql)
+	{
+		// phpcs:enable
+		// A sub-request counts the records whatever the SELECT of the list is (several fields, DISTINCT, GROUP BY)
+		$sqlcount = "SELECT COUNT(*) as total FROM (".$sql.") as tmpcount";
+
+		$resql = $this->db->query($sqlcount);
+		if (!$resql) {
+			throw new RestException(503, 'Error when counting records: '.$this->db->lasterror());
+		}
+		$obj = $this->db->fetch_object($resql);
+		$this->db->free($resql);
+
+		return array('count' => ($obj ? (int) $obj->total : 0));
 	}
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.PublicUnderscore

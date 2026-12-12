@@ -164,7 +164,7 @@ class EventAttendees extends DolibarrApi
 	 *
 	 * Return an array with event attendee information
 	 *
-	 * @param   int         $id		ID of event attendee
+	 * @param   int         $id		ID of event attendee (use 0 to get a specimen record)
 	 * @return  Object				Object with cleaned properties
 	 * @phan-return		ConferenceOrBoothAttendee
 	 * @phpstan-return	ConferenceOrBoothAttendee
@@ -176,6 +176,13 @@ class EventAttendees extends DolibarrApi
 	 */
 	public function getById($id)
 	{
+		if ($id == 0) {
+			if (!$this->_checkAccessRights('read', 0)) {
+				throw new RestException(403, 'denied read access to Event attendees');
+			}
+			$this->event_attendees->initAsSpecimen();
+			return $this->_cleanObjectDatas($this->event_attendees);
+		}
 		return $this->_fetch($id, '');
 	}
 
@@ -204,6 +211,8 @@ class EventAttendees extends DolibarrApi
 	 *
 	 * Get a list of Event attendees
 	 *
+	 * @since 25.0.0 Parameter count
+	 *
 	 * @param string	$sortfield			Sort field
 	 * @param string	$sortorder			Sort order
 	 * @param int		$limit				Limit for list
@@ -212,16 +221,17 @@ class EventAttendees extends DolibarrApi
 	 * @param string	$properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool		$pagination_data	If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
 	 * @param int		$loadlinkedobjects	Load also linked object. 0 (default), 1 load linked objects
+	 * @param int		$count				Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	* @return  array						Array of order objects
-	 * @phan-return ConferenceOrBoothAttendee[]|array{data:ConferenceOrBoothAttendee[],pagination:array{total:int,page:int,page_count:int,limit:int}}
-	 * @phpstan-return ConferenceOrBoothAttendee[]|array{data:ConferenceOrBoothAttendee[],pagination:array{total:int,page:int,page_count:int,limit:int}}
+	 * @phan-return ConferenceOrBoothAttendee[]|array{data:ConferenceOrBoothAttendee[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
+	 * @phpstan-return ConferenceOrBoothAttendee[]|array{data:ConferenceOrBoothAttendee[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
 	 *
 	 * @url GET
 	 *
 	 * @throws RestException 403 Access denied
 	 * @throws RestException 503 Error
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false, $loadlinkedobjects = 0)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false, $loadlinkedobjects = 0, $count = 0)
 	{
 		$allowaccess = $this->_checkAccessRights('read', 0);
 		if (!$allowaccess) {
@@ -262,6 +272,11 @@ class EventAttendees extends DolibarrApi
 
 		//this query will return total orders with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {

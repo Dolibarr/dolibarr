@@ -275,7 +275,16 @@ class Lettering extends BookKeeping
 				}
 
 				if (count($ids) > 1) {
-					$result = $this->updateLettering($ids);
+					if (!getDolGlobalInt('ACCOUNTING_LETTERING_ALLOW_CROSS_FISCAL_YEAR', 0)) {
+						$fiscalYearCheck = $this->checkSameFiscalYearForBookkeepingIds($ids, true);
+						if ($fiscalYearCheck < 0) {
+							$error++;
+						} elseif ($fiscalYearCheck > 0) {
+							$result = $this->updateLettering($ids);
+						}
+					} else {
+						$result = $this->updateLettering($ids);
+					}
 				}
 			}
 			$this->db->free($resql);
@@ -292,6 +301,113 @@ class Lettering extends BookKeeping
 	}
 
 	/**
+	 * Check whether all given bookkeeping IDs belong to the same fiscal year.
+	 * Assumes fiscal years do not overlap and never blocks if no fiscal year is defined.
+	 *
+	 * Return values:
+	 * - 1 : all lines belong to the same fiscal year (or no fiscal year is defined for them)
+	 * - 0 : lines span different fiscal years (or only part of the lines match a fiscal year)
+	 * - -1 : SQL error
+	 *
+	 * @param	int[]		$ids		Bookkeeping rowids
+	 * @param	bool		$silent		If true, do not append error messages to $this->errors
+	 * @return	int						1 if OK, 0 if cross-fiscal-year, -1 on SQL error
+	 */
+	protected function checkSameFiscalYearForBookkeepingIds(array $ids, $silent = false)
+	{
+		global $conf, $langs;
+
+		$ids = array_unique(array_filter(array_map('intval', $ids)));
+		if (empty($ids)) {
+			return 1;
+		}
+
+		$idlist = implode(',', $ids);
+		$sql = "SELECT ab.rowid, fy.rowid AS fy_id, fy.date_start, fy.date_end";
+		$sql .= " FROM " . MAIN_DB_PREFIX . "accounting_bookkeeping AS ab";
+		$sql .= " LEFT JOIN " . MAIN_DB_PREFIX . "accounting_fiscalyear AS fy";
+		$sql .= "   ON ab.doc_date BETWEEN fy.date_start AND fy.date_end";
+		$sql .= "   AND fy.entity = " . (int) $conf->entity;
+		$sql .= " WHERE ab.rowid IN (" . $this->db->sanitize($idlist) . ")";
+
+		dol_syslog(__METHOD__ . " - Check fiscal year for bookkeeping ids", LOG_DEBUG);
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->errors[] = 'Error ' . $this->db->lasterror();
+			return -1;
+		}
+
+		$fiscalYears = array();
+		$hasMissingFiscalYear = false;
+		while ($obj = $this->db->fetch_object($resql)) {
+			if (empty($obj->fy_id)) {
+				$hasMissingFiscalYear = true;
+			} else {
+				$fiscalYears[(int) $obj->fy_id] = $obj;
+			}
+		}
+		$this->db->free($resql);
+
+		// Never block if no fiscal year is defined at all
+		if (empty($fiscalYears)) {
+			return 1;
+		}
+
+		// If some lines have a fiscal year and others do not, or lines span multiple fiscal years
+		if ($hasMissingFiscalYear || count($fiscalYears) > 1) {
+			if (!$silent) {
+				$periods = array_map(
+				/**
+				 * @param object $row
+				 * @return string
+				 */
+					function ($row) {
+						return dol_print_date($this->db->jdate($row->date_start), 'day') . ' – ' . dol_print_date($this->db->jdate($row->date_end), 'day');
+					},
+					$fiscalYears
+				);
+				$this->errors[] = $langs->transnoentitiesnoconv('ErrorMatchingCrossFiscalYear', implode(', ', $periods));
+			}
+			return 0;
+		}
+
+		return 1;
+	}
+
+	/**
+	 * Retrieve fiscal year date bounds for a given bookkeeping ID if defined.
+	 *
+	 * @param	int		$id		Bookkeeping rowid
+	 * @return	object|null		Object with date_start and date_end, or null if none found
+	 */
+	protected function getFiscalYearForBookkeepingId($id)
+	{
+		global $conf;
+
+		$id = (int) $id;
+		if ($id <= 0) {
+			return null;
+		}
+
+		$sql = "SELECT fy.date_start, fy.date_end";
+		$sql .= " FROM " . MAIN_DB_PREFIX . "accounting_bookkeeping AS ab";
+		$sql .= " INNER JOIN " . MAIN_DB_PREFIX . "accounting_fiscalyear AS fy";
+		$sql .= "   ON ab.doc_date BETWEEN fy.date_start AND fy.date_end";
+		$sql .= "   AND fy.entity = " . (int) $conf->entity;
+		$sql .= " WHERE ab.rowid = " . (int) $id;
+
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			return null;
+		}
+
+		$fy = $this->db->fetch_object($resql);
+		$this->db->free($resql);
+
+		return $fy ?: null;
+	}
+
+	/**
 	 * @param	int[]		$ids			ids array
 	 * @param	int			$notrigger		no trigger
 	 * @param	bool		$partial		Partial lettering
@@ -305,17 +421,31 @@ class Lettering extends BookKeeping
 		$error = 0;
 		$affected_rows = 0;
 
-		// Generate a string with n char 'A' (for manual/auto reconcile) or 'a' (for partial reconcile) where n is ACCOUNTING_LETTERING_NBLETTERS (So 'AA'/'aa', 'AAA'/'aaa', ...) @phan-suppress-next-line PhanParamSuspiciousOrder
+		$restrictFiscalYear = !getDolGlobalInt('ACCOUNTING_LETTERING_ALLOW_CROSS_FISCAL_YEAR', 0);
+		$fiscalYearBounds = null;
+		if ($restrictFiscalYear && !empty($ids)) {
+			$check = $this->checkSameFiscalYearForBookkeepingIds($ids, false);
+			if ($check <= 0) {
+				return -1;
+			}
+			$cleanIds = array_values(array_unique(array_filter(array_map('intval', (array) $ids))));
+			if (!empty($cleanIds)) {
+				$fiscalYearBounds = $this->getFiscalYearForBookkeepingId($cleanIds[0]);
+			}
+		}
+
+		// Generate a string with n char 'A' (for manual/auto reconcile) or 'a' (for partial reconcile) where n is ACCOUNTING_LETTERING_NBLETTERS (So 'AA'/'aa', 'AAA'/'aaa', ...)
+		// @phan-suppress-next-line PhanParamSuspiciousOrder
 		$letter = str_pad("", getDolGlobalInt('ACCOUNTING_LETTERING_NBLETTERS', 3), $partial ? 'a' : 'A');
 
 		$this->db->begin();
 
 		// Check partial / normal lettering case
 		$idlist = implode(',', array_map('intval', $ids));
-		$sql = "SELECT ab.lettering_code, GROUP_CONCAT(DISTINCT ab.rowid SEPARATOR ',') AS bookkeeping_ids";
+		$sql = "SELECT ab.lettering_code, ab.subledger_account, GROUP_CONCAT(DISTINCT ab.rowid SEPARATOR ',') AS bookkeeping_ids";
 		$sql .= " FROM " . MAIN_DB_PREFIX . "accounting_bookkeeping AS ab";
 		$sql .= " WHERE ab.rowid IN (" . $this->db->sanitize($idlist) . ")";
-		$sql .= " GROUP BY ab.lettering_code";
+		$sql .= " GROUP BY ab.lettering_code, ab.subledger_account";
 		$sql .= " ORDER BY ab.lettering_code DESC";
 
 		dol_syslog(__METHOD__ . " - Check partial / normal lettering case", LOG_DEBUG);
@@ -339,6 +469,8 @@ class Lettering extends BookKeeping
 					$sql2 .= ", date_lettering = NULL";
 					$sql2 .= " WHERE entity IN (" . getEntity('accountancy') . ")";
 					$sql2 .= " AND lettering_code = '" . $this->db->escape($obj->lettering_code) . "'";
+					$sql2 .= " AND subledger_account = '" . $this->db->escape($obj->subledger_account) . "'";
+					$sql2 .= " AND matching_general = 0";
 
 					dol_syslog(__METHOD__ . " - Remove partial lettering", LOG_DEBUG);
 					$resql2 = $this->db->query($sql2);
@@ -364,6 +496,9 @@ class Lettering extends BookKeeping
 			$sql .= " WHERE ab.rowid IN (" . $this->db->sanitize($idlist) . ")";
 			$sql .= " AND ab2.lettering_code != ''";
 			$sql .= " AND ab2.matching_general = 0";
+			if ($restrictFiscalYear && is_object($fiscalYearBounds)) {
+				$sql .= " AND ab2.doc_date BETWEEN '" . $this->db->escape($fiscalYearBounds->date_start) . "' AND '" . $this->db->escape($fiscalYearBounds->date_end) . "'";
+			}
 			$sql .= " ORDER BY ab2.lettering_code DESC";
 
 			dol_syslog(__METHOD__ . " - Get next code", LOG_DEBUG);
@@ -447,39 +582,82 @@ class Lettering extends BookKeeping
 	}
 
 	/**
+	 * Delete lettering code on subledger account.
+	 * Deletes all lines sharing the same lettering_code and subledger_account to keep lettering balanced.
+	 *
 	 * @param	int[]		$ids			ids array
 	 * @param	int			$notrigger		no trigger
-	 * @return	int							Nb of affectd rows or <0 if error
+	 * @return	int							Nb of affected rows or <0 if error
 	 */
 	public function deleteLettering($ids, $notrigger = 0)
 	{
 		$error = 0;
 
-		$idlist = implode(',', array_map('intval', $ids));
-		$sql = "UPDATE ".MAIN_DB_PREFIX."accounting_bookkeeping SET";
-		$sql .= " matching_general = 0";
-		$sql .= ", lettering_code = NULL";
-		$sql .= ", date_lettering = NULL";
-		$sql .= " WHERE rowid IN (" . $this->db->sanitize($idlist) . ")";
-		$sql .= " AND subledger_account != ''";
+		if (empty($ids)) {
+			return 0;
+		}
 
-		dol_syslog(get_class($this)."::update", LOG_DEBUG);
+		// Step 1: collect all (lettering_code, subledger_account) groups from selected ids
+		$idlist = implode(',', array_map('intval', $ids));
+		$sql = "SELECT DISTINCT ab.lettering_code, ab.subledger_account";
+		$sql .= " FROM " . MAIN_DB_PREFIX . "accounting_bookkeeping AS ab";
+		$sql .= " WHERE ab.rowid IN (" . $this->db->sanitize($idlist) . ")";
+		$sql .= " AND ab.entity IN (" . getEntity('accountancy') . ")";
+		$sql .= " AND ab.subledger_account != ''";
+		$sql .= " AND ab.matching_general = 0";
+		$sql .= " AND ab.lettering_code IS NOT NULL AND ab.lettering_code != ''";
+
+		dol_syslog(__METHOD__ . " - Collect lettering groups to delete", LOG_DEBUG);
 		$resql = $this->db->query($sql);
 		if (!$resql) {
-			$error++;
-			$this->errors[] = "Error ".$this->db->lasterror();
+			$this->errors[] = "Error " . $this->db->lasterror();
+			return -1;
 		}
 
-		// Commit or rollback
+		$groups = array();
+		while ($obj = $this->db->fetch_object($resql)) {
+			$groups[] = array(
+				'code' => $obj->lettering_code,
+				'subledger_account' => $obj->subledger_account,
+			);
+		}
+		$this->db->free($resql);
+
+		if (empty($groups)) {
+			return 0;
+		}
+
+		// Step 2: for each group, delete lettering on all lines sharing the same code and subledger account
+		$affected = 0;
+		foreach ($groups as $group) {
+			$sql = "UPDATE " . MAIN_DB_PREFIX . "accounting_bookkeeping SET";
+			$sql .= " matching_general = 0";
+			$sql .= ", lettering_code = NULL";
+			$sql .= ", date_lettering = NULL";
+			$sql .= " WHERE entity IN (" . getEntity('accountancy') . ")";
+			$sql .= " AND subledger_account = '" . $this->db->escape($group['subledger_account']) . "'";
+			$sql .= " AND lettering_code = '" . $this->db->escape($group['code']) . "'";
+			$sql .= " AND matching_general = 0";
+
+			dol_syslog(__METHOD__ . " - Delete lettering group " . $group['code'] . "/" . $group['subledger_account'], LOG_DEBUG);
+			$resql = $this->db->query($sql);
+			if (!$resql) {
+				$error++;
+				$this->errors[] = "Error " . $this->db->lasterror();
+				break;
+			}
+			$affected += $this->db->affected_rows($resql);
+		}
+
 		if ($error) {
 			foreach ($this->errors as $errmsg) {
-				dol_syslog(get_class($this)."::update ".$errmsg, LOG_ERR);
-				$this->error .= ($this->error ? ', '.$errmsg : $errmsg);
+				dol_syslog(get_class($this) . "::deleteLettering " . $errmsg, LOG_ERR);
+				$this->error .= ($this->error ? ', ' . $errmsg : $errmsg);
 			}
 			return -1 * $error;
-		} else {
-			return $this->db->affected_rows($resql);
 		}
+
+		return $affected;
 	}
 
 	/**
@@ -595,10 +773,10 @@ class Lettering extends BookKeeping
 		// Cross-fiscal-year matching is forbidden
 		if (count($fiscalYearRows) > 1) {
 			$periods = array_map(
-				/**
-				 * @param object $row
-				 * @return string
-				 */
+			/**
+			 * @param object $row
+			 * @return string
+			 */
 				function ($row) {
 					return dol_print_date($this->db->jdate($row->date_start), 'day') . ' – ' . dol_print_date($this->db->jdate($row->date_end), 'day');
 				},
@@ -885,6 +1063,16 @@ class Lettering extends BookKeeping
 			if (!$group_error && !$unlettering && price2num($total) != 0) {
 				$this->errors[] = $langs->trans('AccountancyErrorMismatchBalanceAmount', $total);
 				$group_error++;
+			}
+
+			// Silently skip groups spanning different fiscal years when option is enabled
+			if (!$group_error && !$unlettering && $do_it && !getDolGlobalInt('ACCOUNTING_LETTERING_ALLOW_CROSS_FISCAL_YEAR', 0)) {
+				$fiscalYearCheck = $this->checkSameFiscalYearForBookkeepingIds($bookkeeping_lines, true);
+				if ($fiscalYearCheck < 0) {
+					$group_error++;
+				} elseif ($fiscalYearCheck === 0) {
+					$do_it = false;
+				}
 			}
 
 			// Matching/Unmatching the group of bookkeeping lines

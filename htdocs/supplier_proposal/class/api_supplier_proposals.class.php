@@ -93,7 +93,7 @@ class SupplierProposals extends DolibarrApi
 	 *
 	 * Return an array with supplier proposal information
 	 *
-	 * @param       int         $id         ID of supplier proposal
+	 * @param       int         $id         ID of supplier proposal (use 0 to get a specimen record)
 	 * @return		Object					Object with cleaned properties
 	 *
 	 * @throws	RestException
@@ -104,7 +104,11 @@ class SupplierProposals extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->supplier_proposal->fetch($id);
+		if ($id == 0) {
+			$result = $this->supplier_proposal->initAsSpecimen();
+		} else {
+			$result = $this->supplier_proposal->fetch($id);
+		}
 		if (!$result) {
 			throw new RestException(404, 'Supplier Proposal not found');
 		}
@@ -291,6 +295,8 @@ class SupplierProposals extends DolibarrApi
 	 *
 	 * Get a list of supplier proposals
 	 *
+	 * @since 25.0.0 Parameter count
+	 *
 	 * @param string	$sortfield			Sort field
 	 * @param string	$sortorder			Sort order
 	 * @param int		$limit				Limit for list
@@ -299,11 +305,12 @@ class SupplierProposals extends DolibarrApi
 	 * @param string    $sqlfilters         Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.datec:<:'20160101')"
 	 * @param string    $properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool      $pagination_data    If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
+	 * @param int		$count				Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array                       Array of order objects
-	 * @phan-return SupplierProposal[]|array{data:SupplierProposal[],pagination:array{total:int,page:int,page_count:int,limit:int}}
-	 * @phpstan-return SupplierProposal[]|array{data:SupplierProposal[],pagination:array{total:int,page:int,page_count:int,limit:int}}
+	 * @phan-return SupplierProposal[]|array{data:SupplierProposal[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
+	 * @phpstan-return SupplierProposal[]|array{data:SupplierProposal[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $thirdparty_ids = '', $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $thirdparty_ids = '', $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		if (!DolibarrApiAccess::$user->hasRight('supplier_proposal', 'lire')) {
 			throw new RestException(403);
@@ -348,6 +355,11 @@ class SupplierProposals extends DolibarrApi
 
 		//this query will return total supplier proposals with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
