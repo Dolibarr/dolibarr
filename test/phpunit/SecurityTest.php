@@ -2131,4 +2131,42 @@ class SecurityTest extends CommonClassTest
 
 		return 0;
 	}
+
+	/**
+	 * testDolGetAuthModesWithPassword
+	 *
+	 * @return	int
+	 */
+	public function testDolGetAuthModesWithPassword()
+	{
+		global $conf, $db;
+
+		$saved = (isset($conf->modules_parts['loginpasswordmodes']) ? $conf->modules_parts['loginpasswordmodes'] : null);
+		$savedmode = (isset($_SESSION['dol_authmode']) ? $_SESSION['dol_authmode'] : null);
+
+		unset($conf->modules_parts['loginpasswordmodes']);
+		$this->assertEquals(array('dolibarr', 'ldap'), dolGetAuthModesWithPassword(), 'Only the modes of Dolibarr when no module declares one');
+
+		$conf->modules_parts['loginpasswordmodes'] = array('mymodule' => array('mymode', 'ldap', 'bad mode', ''), 'othermodule' => 'othermode');
+		$this->assertEquals(array('dolibarr', 'ldap', 'mymode', 'othermode'), dolGetAuthModesWithPassword(), 'Modes declared by modules are added once, invalid values are ignored');
+
+		// A session opened by a mode not declared never has to set up a TOTP
+		$tmpuser = new User($db);
+		$tmpuser->id = 1;
+		$_SESSION['dol_authmode'] = 'notdeclared';
+		$this->assertFalse(dolTotpMustEnroll($db, $tmpuser), 'No enrollment asked after a mode that is not a password mode');
+
+		if ($saved === null) {
+			unset($conf->modules_parts['loginpasswordmodes']);
+		} else {
+			$conf->modules_parts['loginpasswordmodes'] = $saved;
+		}
+		if ($savedmode === null) {
+			unset($_SESSION['dol_authmode']);
+		} else {
+			$_SESSION['dol_authmode'] = $savedmode;
+		}
+
+		return 0;
+	}
 }
