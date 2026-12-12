@@ -819,3 +819,10 @@ UPDATE llx_facture_fourn_det SET multicurrency_subprice = -multicurrency_subpric
 UPDATE llx_facture_fourn_det SET multicurrency_total_ht = -multicurrency_total_ht WHERE total_ht * multicurrency_total_ht < 0;
 UPDATE llx_facture_fourn_det SET multicurrency_total_tva = -multicurrency_total_tva WHERE tva * multicurrency_total_tva < 0;
 UPDATE llx_facture_fourn_det SET multicurrency_total_ttc = -multicurrency_total_ttc WHERE total_ttc * multicurrency_total_ttc < 0;
+
+-- Column is boolean on fresh installs but stayed integer on PostgreSQL databases migrated before v19 (broken VPGSQL line in migration 18.0.0-19.0.0), align the type so the boolean field can be written
+-- VPGSQL8.2 ALTER TABLE llx_asset_depreciation_options_economic ALTER COLUMN accelerated_depreciation_option DROP DEFAULT, ALTER COLUMN accelerated_depreciation_option TYPE boolean USING accelerated_depreciation_option::integer <> 0, ALTER COLUMN accelerated_depreciation_option SET DEFAULT false;
+
+-- An analytic account code is unique within its axis, not across axes: the same code (e.g. an overhead code) can exist on several axes
+ALTER TABLE llx_accounting_analytic_account DROP INDEX uk_accounting_analytic_account;
+ALTER TABLE llx_accounting_analytic_account ADD UNIQUE INDEX uk_accounting_analytic_account(fk_axis, code, entity);

@@ -142,21 +142,7 @@ class Users extends DolibarrApi
 
 		// Add sql filters
 		if ($sqlfilters) {
-			// List of properties we can't filter on, whatever are permissions (to avoid guess by search binary attack)
-			$forbiddenfilterfields = array(
-				'pass',
-				'pass_crypted',
-				'pass_temp',
-				'api_key',
-				'openid'
-			);
-			$canreadsalary = ((isModEnabled('salaries') && DolibarrApiAccess::$user->hasRight('salaries', 'read')) || !isModEnabled('salaries'));
-			if (!$canreadsalary) {
-				$forbiddenfilterfields[] = 'salary';
-				$forbiddenfilterfields[] = 'salaryextra';
-				$forbiddenfilterfields[] = 'thm';
-				$forbiddenfilterfields[] = 'tjm';
-			}
+			// Use the same $forbiddenfilterfields as the sort check above (incl. national_registration_number without HR right)
 
 			$errormessage = '';
 			$sql .= forgeSQLFromUniversalSearchCriteria($sqlfilters, $errormessage, 0, 0, 0, $forbiddenfilterfields);
@@ -189,8 +175,11 @@ class Users extends DolibarrApi
 			while ($i < $min) {
 				$obj = $this->db->fetch_object($result);
 				$user_static = new User($this->db);
-				if ($user_static->fetch($obj->rowid)) {
+				$resultfetch = $user_static->fetch($obj->rowid);
+				if ($resultfetch > 0) {
 					$obj_ret[] = $this->_filterObjectProperties($this->_cleanObjectDatas($user_static), $properties);
+				} elseif ($resultfetch < 0) {
+					throw new RestException(500, 'Error when fetching user id '.((int) $obj->rowid).': '.$user_static->errorsToString());
 				}
 				$i++;
 			}
@@ -531,13 +520,23 @@ class Users extends DolibarrApi
 		}
 
 		$result = $this->useraccount->fetch($id);
-		if (!$result) {
+		if ($result < 0) {
+			throw new RestException(500, 'Error when fetching user: '.$this->useraccount->errorsToString());
+		}
+		if ($result == 0) {
 			throw new RestException(404, 'Account not found');
 		}
 
 		if (!DolibarrApi::_checkAccessToResource('user', $this->useraccount->id, 'user')) {
 			throw new RestException(403, 'Access on this object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
+
+		if (!is_array($request_data) || empty($request_data)) {
+			throw new RestException(400, 'No data provided to update the user');
+		}
+
+		// The status change is stored here and applied only once all fields are validated
+		$newstatus = null;
 
 		foreach ($request_data as $field => $value) {
 			if (in_array($field, array('pass_crypted', 'pass_indatabase', 'pass_indatabase_crypted', 'pass_temp', 'api_key', 'openid'))) {
@@ -600,20 +599,30 @@ class Users extends DolibarrApi
 			// The status must be updated using setstatus() because it
 			// is not handled by the update() method.
 			if ($field == 'statut' || $field == 'status') {
-				$result = $this->useraccount->setstatus($value);
-				if ($result < 0) {
-					throw new RestException(500, 'Error when updating status of user: '.$this->useraccount->errorsToString());
-				}
+				$newstatus = (int) $value;
 			} else {
 				$this->useraccount->$field = $this->_checkValForAPI($field, $value, $this->useraccount);
+			}
+		}
+
+		// All fields are valid: save the status and the other fields in one transaction
+		$this->db->begin();
+
+		if ($newstatus !== null) {
+			$result = $this->useraccount->setstatus($newstatus);
+			if ($result < 0) {
+				$this->db->rollback();
+				throw new RestException(500, 'Error when updating status of user: '.$this->useraccount->errorsToString());
 			}
 		}
 
 		// If there is no error, update() returns the number of affected
 		// rows so if the update is a no op, the return value is zezo.
 		if ($this->useraccount->update(DolibarrApiAccess::$user) >= 0) {
+			$this->db->commit();
 			return $this->get($id);
 		} else {
+			$this->db->rollback();
 			throw new RestException(500, $this->useraccount->errorsToString());
 		}
 	}

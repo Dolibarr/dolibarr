@@ -33,7 +33,7 @@ include_once DOL_DOCUMENT_ROOT.'/ai/class/privacy_guard.class.php';
  * Max number of objects whose tools the model of the AI assistant may ask with load_tools for one question.
  * A set of objects this small, asked or found by the code, is sent whatever the size budget (aiToolsFitBudget()).
  *
- * @return int
+ * @return int Max number of objects whose tools may be loaded for one question.
  */
 function aiLoadToolsMaxObjects(): int
 {
@@ -3356,7 +3356,7 @@ function aiToolsAreLargeSchema(array $tools): bool
  * @param	array<string,mixed>	$tool				Tool
  * @param	string[]			$knownObjects		Objects of the vocabulary (getAiToolsVocabulary())
  * @param	string[]			$targetCategories	Categories kept, 'global' included
- * @return	bool
+ * @return	bool	True if the tool works on no object of the vocabulary and is kept by its categories
  */
 function aiToolKeptByCategories(array $tool, array $knownObjects, array $targetCategories): bool
 {
@@ -3431,7 +3431,7 @@ function aiSelectTools(array $tools, array $signals, array $categories, int $max
  * @param	array<int,array<string,mixed>>	$tools		Tools of the objects
  * @param	string[]						$objects	Objects
  * @param	int								$maxSize	Size budget of the tools in bytes (aiToolsSize()), 0 for no budget
- * @return	bool
+ * @return	bool	True if the tools are under the size budget
  */
 function aiToolsFitBudget(array $tools, array $objects, int $maxSize): bool
 {

@@ -164,6 +164,22 @@ if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x'
 	$search_array_options = array();
 }
 
+// Delete a HMAC key encoded with the format dedicated to module BlockedLogCert (it can't be decoded by this module)
+if ($action == 'deletehmackey' && $user->admin) {
+	$sql = "DELETE FROM ".MAIN_DB_PREFIX."const WHERE name = 'BLOCKEDLOG_HMAC_KEY'";
+	$sql .= " AND value LIKE 'dolobfuscation%'";
+	$sql .= " AND entity IN (0, ".((int) $conf->entity).")";
+	$resql = $db->query($sql);
+	if ($resql) {
+		dol_syslog("blockedlog_list.php The BLOCKEDLOG_HMAC_KEY encoded with the format of module BlockedLogCert was deleted", LOG_WARNING);
+		unset($conf->cache['hmac_encoded_secret_key_'.((int) $conf->entity)]);
+		setEventMessages($langs->trans("RecordDeleted"), null, 'mesgs');
+	} else {
+		setEventMessages($db->lasterror(), null, 'errors');
+	}
+	$action = '';
+}
+
 if (userIsTaxAuditor()) {
 	// When this hidden option is on, open another tab as the tab by default
 	header("Location: ".DOL_URL_ROOT."/blockedlog/admin/blockedlog_archives.php");
@@ -346,6 +362,10 @@ if (!$error) {
 		print $e->getMessage();
 		print '<br>';
 		print '<a class="" href="'.$_SERVER["PHP_SELF"].'?clearcache=1">'.$langs->trans("Retry").'</a>';
+		if (preg_match('/^dolobfuscation/', $hmac_encoded_secret_key) && $user->admin) {
+			print ' &nbsp; - &nbsp; ';
+			print '<a class="" href="'.$_SERVER["PHP_SELF"].'?action=deletehmackey&token='.newToken().($withtab ? '&withtab='.((int) $withtab) : '').'">'.$langs->trans("DeleteHMACKey").'</a>';
+		}
 		print '</div>';
 	}
 }
@@ -744,7 +764,7 @@ if (is_array($blocks)) {
 					if ($block->note) {
 						$notetoshow = $block->note;
 						$notetoshow = str_replace('EndOfChainDeletionDetected', $langs->trans("EndOfChainDeletionDetected"), $notetoshow);
-						$alt .= "\n".' '.$langs->trans("AddtionalInformation").': '.$notetoshow;
+						$alt .= '<br><br>'.$langs->trans("AddtionalInformation").': '.$notetoshow;
 					}
 
 					print dolPrintHTMLForAttribute($alt).'">KO</span>';

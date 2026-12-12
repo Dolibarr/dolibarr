@@ -74,6 +74,10 @@ Each page is rendered from a generated file `documents/website/<site-ref>/page<p
 - When the page is created or updated with the MCP tools `api_websites_pages_create` / `api_websites_pages_update` (or from the website editor UI), this file is regenerated automatically: nothing more to do.
 - Only if the `content` column was changed directly in database by SQL, regenerate it by calling `dolSavePageContent($filetpl, $website, $objectpage, 1)` (it archives the old file, see below). Never write the `content` value raw into the .tpl.php file.
 
+The `<head>` generated into this file contains `<meta name="dolibarr:websiteid" content="<siteid>" />` (`llx_website.rowid`) and `<meta name="dolibarr:websitepageid" content="<pageid>" />` (`llx_website_page.rowid`).
+They are informative only (not read by the Dolibarr code), but useful to find the website and the page to edit from the HTML source of a rendered page.
+Pages generated before Dolibarr v25 contain instead `<meta name="dolibarr:pageid" content="<pageid>" />` (no website id).
+
 
 ## Archiving the previous version
 

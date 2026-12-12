@@ -1983,6 +1983,11 @@ class BlockedLog
 			$hmac_secret_key = dolDecrypt($hmac_encoded_secret_key);	// Decode the encrypted parameter using the local dolcrypt key to get the HMAC key
 		}
 
+		if (preg_match('/^dolobfuscation/', $hmac_encoded_secret_key)) {
+			// The HMAC key is encoded with the format dedicated to module BlockedLogCert, it can't be decoded by this module.
+			$errormsg = 'The key is encoded with a format dedicated to another module (BlockedLogCert), so it can not be used by module BlockedLog.';
+		}
+
 		if (preg_match('/^BLOCKEDLOGHMAC/', $hmac_encoded_secret_key)) {
 			// If key was not encoded in db yet (old version before migration)
 			$hmac_secret_key = $hmac_encoded_secret_key;
