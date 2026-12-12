@@ -619,24 +619,29 @@ class ProductCombination
 	 * Updates the weight of the child product. The price must be updated using Product::updatePrices.
 	 * This method is called by the update() of a product.
 	 *
-	 * @param	Product $parent 	Parent product
-	 * @param	User	$user		Object user
-	 * @return 	int 				>0 if OK, <0 if KO
+	 * @param	Product $parent 		Parent product
+	 * @param	User	$user			Object user
+	 * @param	int		$keepchildprices	1 to keep the prices, the VAT rate and the sale/purchase status of the child product:
+	 *										only its weight (and its label at creation) follow the parent. Used by Product::update()
+	 *										when the option VARIANT_INDEPENDENT_PRICES is enabled.
+	 * @return 	int 					>0 if OK, <0 if KO
 	 */
-	public function updateProperties(Product $parent, User $user)
+	public function updateProperties(Product $parent, User $user, $keepchildprices = 0)
 	{
 		$this->db->begin();
 
 		$child = new Product($this->db);
 		$child->fetch($this->fk_product_child);
 
-		$child->price_autogen = $parent->price_autogen;
+		if (!$keepchildprices) {
+			$child->price_autogen = $parent->price_autogen;
+		}
 		$child->weight = $parent->weight;
-		// Only when Parent Status are updated
-		if (is_object($parent->oldcopy) && !empty($parent->oldcopy->id) && ($parent->status != $parent->oldcopy->status)) {
+		// Only when Parent Status are updated, and not when the variant keeps its own prices and status
+		if (!$keepchildprices && is_object($parent->oldcopy) && !empty($parent->oldcopy->id) && ($parent->status != $parent->oldcopy->status)) {
 			$child->status = $parent->status;
 		}
-		if (is_object($parent->oldcopy) && !empty($parent->oldcopy->id) && ($parent->status_buy != $parent->oldcopy->status_buy)) {
+		if (!$keepchildprices && is_object($parent->oldcopy) && !empty($parent->oldcopy->id) && ($parent->status_buy != $parent->oldcopy->status_buy)) {
 			$child->status_buy = $parent->status_buy;
 		}
 
@@ -654,6 +659,12 @@ class ProductCombination
 
 
 		if ($child->update($child->id, $user) > 0) {
+			// The variant keeps its own prices and VAT rate (option VARIANT_INDEPENDENT_PRICES): nothing is recalculated from the parent
+			if ($keepchildprices) {
+				$this->db->commit();
+				return 1;
+			}
+
 			// The price of the variant is calculated here from its parent, so its price impact must not be recalculated from it
 			$child->context['variant_price_set_by_parent'] = 1;
 
