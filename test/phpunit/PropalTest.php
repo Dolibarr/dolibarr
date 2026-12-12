@@ -436,4 +436,37 @@ class PropalTest extends CommonClassTest
 		// Best supplier price net of the supplier discount: 50 * (1 - 20%)
 		$this->assertEquals(40, (float) $clone->lines[0]->pa_ht);
 	}
+
+	/**
+	 * testPropalEmailSentCounter
+	 *
+	 * @return	void
+	 */
+	public function testPropalEmailSentCounter()
+	{
+		global $conf, $user, $langs, $db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$localobject = new Propal($db);
+		$localobject->initAsSpecimen();
+		$id = $localobject->create($user);
+		$this->assertGreaterThan(0, $id, (string) $localobject->error);
+
+		$resql = $db->query("UPDATE ".$db->prefix()."propal SET email_sent_counter = 3 WHERE rowid = ".((int) $id));
+		$this->assertNotFalse($resql, $db->lasterror());
+
+		$localobject = new Propal($db);
+		$localobject->fetch($id);
+		$this->assertSame(3, $localobject->email_sent_counter, 'fetch() must load email_sent_counter');
+
+		// A copy has never been sent
+		$cloneid = $localobject->createFromClone($user);
+		$this->assertGreaterThan(0, $cloneid, (string) $localobject->error);
+		$clone = new Propal($db);
+		$clone->fetch($cloneid);
+		$this->assertSame(0, $clone->email_sent_counter, 'A clone must not inherit email_sent_counter');
+	}
 }
