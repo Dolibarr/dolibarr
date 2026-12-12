@@ -33,6 +33,7 @@ require_once DOL_DOCUMENT_ROOT.'/contact/class/contact.class.php';
 require_once DOL_DOCUMENT_ROOT.'/contrat/class/contrat.class.php';
 require_once DOL_DOCUMENT_ROOT.'/fichinter/class/fichinter.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/commonhookactions.class.php';
+require_once DOL_DOCUMENT_ROOT.'/ecm/class/ecmfiles.class.php';
 
 // TODO Only the last method emailElementlist is a hook method. Other must be moved into standard ticket.class.php
 
@@ -293,6 +294,65 @@ class ActionsTicket extends CommonHookActions
 	}
 
 	/**
+	 * Return the URL to download a file of a ticket from the public interface.
+	 *
+	 * @param 	string	$modulepart			Module part
+	 * @param 	string	$file_relative_path	Relative path of the file
+	 * @return	string						URL of the public download wrapper, with its securekey
+	 */
+	protected function getPublicDocumentUrl($modulepart, $file_relative_path)
+	{
+		global $dolibarr_main_instance_unique_id;
+
+		$downloadwrapper = getDolGlobalString('TICKET_URL_PUBLIC_INTERFACE') ? getDolGlobalString('TICKET_URL_PUBLIC_INTERFACE') . 'document.php' : dol_buildpath('/public/ticket/document.php', 2);
+		$securekey = dol_hash('dolibarr-'.$file_relative_path.'-'.$dolibarr_main_instance_unique_id, 'sha256');
+
+		return $downloadwrapper.'?modulepart='.$modulepart.'&attachment=0&entity='.getEntity('ticket', 0).'&securekey='.urlencode($securekey).'&file='.urlencode($file_relative_path);
+	}
+
+	/**
+	 * View the files attached to the ticket when it was created (not linked to a message).
+	 *
+	 * @param	Ticket	$object		Object ticket
+	 * @return	void
+	 */
+	public function viewTicketCreationFiles($object)
+	{
+		global $langs;
+
+		$ecmfile = new EcmFiles($this->db);
+		$result = $ecmfile->fetchAll('ASC', 't.position', 0, 0, array('t.src_object_type' => 'ticket', 't.src_object_id' => $object->id));
+		if ($result < 0) {
+			setEventMessages($ecmfile->error, $ecmfile->errors, 'errors');
+			return;
+		}
+
+		$footer = '';
+		foreach ($ecmfile->lines as $obj) {
+			// Only files saved at creation by Ticket::copyFilesForTicket() (no agenda event), not the files that the staff added in the Documents tab
+			if (!empty($obj->agenda_id) || $obj->description != 'File saved by copyFilesForTicket') {
+				continue;
+			}
+
+			$filePath = DOL_DATA_ROOT.'/ticket/'.$object->ref.'/'.$obj->filename;
+			$mime = dol_mimetype($filePath);
+			$class = in_array($mime, array('image/png', 'image/jpeg', 'application/pdf')) ? ' documentpreview' : '';
+			$url = $this->getPublicDocumentUrl('ticket', $object->ref.'/'.$obj->filename);
+
+			$footer .= '<span id="document_'.$obj->id.'" class="timeline-documents">';
+			$footer .= '<a href="'.$url.'" class="btn-link'.$class.'" target="_blank" mime="'.$mime.'">';
+			$footer .= img_mime($filePath).' '.dol_escape_htmltag($obj->filename);
+			$footer .= '</a></span> ';
+		}
+
+		if ($footer) {
+			print '<div class="timeline-documents-container margintoponly">';
+			print '<span class="opacitymedium">'.$langs->trans('Documents').' : </span>'.$footer;
+			print '</div>';
+		}
+	}
+
+	/**
 	 * View html list of message for ticket
 	 *
 	 * @param 	bool 	$show_private 	Show private messages
@@ -314,6 +374,7 @@ class ActionsTicket extends CommonHookActions
 
 		print '<div class="ticketpublicarea ticketlargemargin" style="padding-top: 0">';
 		$this->viewTicketOriginalMessage($user, $action, $object);
+		$this->viewTicketCreationFiles($object);
 		print '</div>';
 
 		if (is_array($this->dao->cache_msgs_ticket) && count($this->dao->cache_msgs_ticket) > 0) {
@@ -427,11 +488,7 @@ class ActionsTicket extends CommonHookActions
 								if (!empty($doc->share)) {
 									$doclink = DOL_URL_ROOT.'/document.php?hashp='.urlencode($doc->share);
 								} elseif ($doc->src_object_type == 'ticket') {
-									$downloadwrapper = getDolGlobalString('TICKET_URL_PUBLIC_INTERFACE') ? getDolGlobalString('TICKET_URL_PUBLIC_INTERFACE') . 'document.php' : dol_buildpath('/public/ticket/document.php', 2);
-
-									global $dolibarr_main_instance_unique_id;
-									$securekey = dol_hash('dolibarr-'.$file_relative_path.'-'.$dolibarr_main_instance_unique_id, 'sha256');
-									$doclink = $downloadwrapper.'?modulepart='.$modulepart.'&attachment=0&entity='.getEntity('ticket', 0).'&securekey='.urlencode($securekey).'&file='.urlencode($file_relative_path);
+									$doclink = $this->getPublicDocumentUrl($modulepart, $file_relative_path);
 								}
 
 								$mimeAttr = ' mime="'.$mime.'" ';
