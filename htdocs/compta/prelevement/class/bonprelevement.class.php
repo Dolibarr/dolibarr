@@ -34,9 +34,12 @@
 
 require_once DOL_DOCUMENT_ROOT . '/core/class/commonobject.class.php';
 require_once DOL_DOCUMENT_ROOT . '/core/lib/bank.lib.php';
+require_once DOL_DOCUMENT_ROOT . '/core/lib/company.lib.php';
 require_once DOL_DOCUMENT_ROOT . '/compta/bank/class/account.class.php';
 require_once DOL_DOCUMENT_ROOT . '/compta/facture/class/facture.class.php';
 require_once DOL_DOCUMENT_ROOT . '/compta/paiement/class/paiement.class.php';
+require_once DOL_DOCUMENT_ROOT . '/expensereport/class/expensereport.class.php';
+require_once DOL_DOCUMENT_ROOT . '/expensereport/class/paymentexpensereport.class.php';
 require_once DOL_DOCUMENT_ROOT . '/fourn/class/fournisseur.facture.class.php';
 require_once DOL_DOCUMENT_ROOT . '/fourn/class/paiementfourn.class.php';
 require_once DOL_DOCUMENT_ROOT . '/salaries/class/salary.class.php';
@@ -346,7 +349,7 @@ class BonPrelevement extends CommonObject
 	/**
 	 * Add invoice to withdrawal
 	 *
-	 * @param	int		$invoice_id 	ID of invoice to add or ID of salary to add
+	 * @param	int		$invoice_id 	ID of invoice to add or ID of salary or expense report to add
 	 * @param	int		$client_id  	id invoice customer
 	 * @param	string	$client_nom 	customer name
 	 * @param	float	$amount 		amount of invoice
@@ -355,7 +358,7 @@ class BonPrelevement extends CommonObject
 	 * @param	string	$number bank 	account number
 	 * @param	string	$number_key 	number key of account number
 	 * @param	string	$type			'debit-order' or 'bank-transfer'
-	 * @param   string  $sourcetype     'salary' for salary, '' for invoices
+	 * @param   string  $sourcetype     'salary' for salary, 'expensereport' for expense report, '' for invoices
 	 * @param	string	$bic			BIC used
 	 * @param	string	$iban			IBAN used
 	 * @param	string	$rum			RUM
@@ -382,6 +385,8 @@ class BonPrelevement extends CommonObject
 				} else {
 					if ($sourcetype == 'salary') {
 						$sql .= "fk_salary";
+					} elseif ($sourcetype == 'expensereport') {
+						$sql .= "fk_expensereport";
 					} else {
 						$sql .= "fk_facture_fourn";
 					}
@@ -416,14 +421,14 @@ class BonPrelevement extends CommonObject
 	 *	Add line to withdrawal
 	 *
 	 *	@param	int		$line_id 		ID of line added (returned parameter)
-	 *	@param	int		$client_id  	ID of thirdparty for invoices, ID of user for salaries
+	 *	@param	int		$client_id  	ID of thirdparty for invoices, ID of user for salaries and expense reports
 	 *	@param	string	$client_nom 	customer name
 	 *	@param	float	$amount 		amount of invoice
 	 *	@param	string	$code_banque 	code of bank withdrawal (Deprecated, not used)
 	 *	@param	string	$code_guichet 	code of bank's office (Deprecated, not used)
 	 *	@param	string	$number 		bank account number (Deprecated, not used)
 	 *	@param  string	$number_key 	number key of account number (Deprecated, not used)
-	 *  @param  string  $sourcetype     'salary' for salary, '' for invoices
+	 *  @param  string  $sourcetype     'salary' for salary, 'expensereport' for expense report, '' for invoices
 	 *  @param	string	$bic			BIC used
 	 *  @param	string	$iban			IBAN used
 	 *  @param	string	$rum			RUM used
@@ -462,20 +467,21 @@ class BonPrelevement extends CommonObject
 			/*
 			 * No aggregate, use 1 line per request of invoice/salary to pay
 			 */
+			$forusers = in_array($sourcetype, array('salary', 'expensereport'));
 			$sql = "INSERT INTO " . MAIN_DB_PREFIX . "prelevement_lignes (";
 			$sql .= "fk_prelevement_bons";
 			$sql .= ", fk_soc";
 			$sql .= ", client_nom";
 			$sql .= ", amount";
 			$sql .= ", fk_prelevement_demande";
-			$sql .= ($sourcetype == 'salary' ? ", fk_user" : "");
+			$sql .= ($forusers ? ", fk_user" : "");
 			$sql .= ") VALUES (";
 			$sql .= ((int) $this->id);
-			$sql .= ", " . (($sourcetype != 'salary') ? ((int) $client_id) : "0");	// fk_soc can't be null
+			$sql .= ", " . (!$forusers ? ((int) $client_id) : "0");	// fk_soc can't be null
 			$sql .= ", '" . $this->db->escape($client_nom) . "'";
 			$sql .= ", " . ((float) price2num($amount));
 			$sql .= ", " . ((int) $id_prelevement_demande);
-			$sql .= (($sourcetype == 'salary') ? ", " . ((int) $client_id) : '');
+			$sql .= ($forusers ? ", " . ((int) $client_id) : '');
 			$sql .= ")";
 			if ($this->db->query($sql)) {
 				$line_id = $this->db->last_insert_id(MAIN_DB_PREFIX . "prelevement_lignes");
@@ -589,11 +595,11 @@ class BonPrelevement extends CommonObject
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
 	/**
 	 *	Set direct debit or credit transfer order to "paid" status.
-	 *  Then create the payment for each invoice or salary of the prelemevement_bon.
+	 *  Then create the payment for each invoice, salary or expense report of the prelemevement_bon.
 	 *
 	 *	@param	User	$user			Id of user
 	 *	@param 	int		$date			date of action
-	 *  @param  string  $type        	'salary' for type=salary
+	 *  @param  string  $type        	'salary' for type=salary, 'expensereport' for type=expensereport
 	 *	@return	int						>0 if OK, <0 if KO
 	 */
 	public function set_infocredit($user, $date, $type = '')
@@ -635,6 +641,7 @@ class BonPrelevement extends CommonObject
 
 				$amounts = array();
 				$amountsperthirdparty = array();
+				$multicurrencyamountsperthirdparty = array();
 
 				$facs = $this->getListInvoices(1, $type);
 				if ($this->error) {
@@ -642,12 +649,14 @@ class BonPrelevement extends CommonObject
 				}
 
 				// Loop on each invoice or salary.
-				// $facs should be array(0=>id, 1=>amount requested)
+				// $facs should be array(0=>id, 1=>amount requested, 2=>amount requested in the currency of the document)
 				$num = count($facs);
 				for ($i = 0; $i < $num; $i++) {
 					if ($this->type == 'bank-transfer') {
 						if ($type == 'salary') {
 							$fac = new Salary($this->db);
+						} elseif ($type == 'expensereport') {
+							$fac = new ExpenseReport($this->db);
 						} else {
 							$fac = new FactureFournisseur($this->db);
 						}
@@ -658,9 +667,16 @@ class BonPrelevement extends CommonObject
 					$result = $fac->fetch($facs[$i][0]);
 
 					$amounts[$fac->id] = $facs[$i][1];
+					$requestedamountincurrency = $facs[$i][2];
+					$amountincurrency = null;
 					if ($this->type == 'bank-transfer') {
 						if ($type == 'salary') {
 							$amountsperthirdparty[$fac->fk_user][$fac->id] = $facs[$i][1];
+						} elseif ($fac instanceof ExpenseReport) {
+							$amountsperthirdparty[$fac->id][$fac->fk_user_author] = $facs[$i][1];
+						} elseif ($requestedamountincurrency !== null && !empty($fac->multicurrency_code) && $fac->multicurrency_code != getDolCurrency()) {
+							$amountincurrency = (float) $requestedamountincurrency;
+							$multicurrencyamountsperthirdparty[$fac->socid.'-'.$fac->multicurrency_code][$fac->id] = $amountincurrency;
 						} else {
 							$amountsperthirdparty[$fac->socid][$fac->id] = $facs[$i][1];
 						}
@@ -668,7 +684,11 @@ class BonPrelevement extends CommonObject
 						$amountsperthirdparty[$fac->socid][$fac->id] = $facs[$i][1];
 					}
 
-					$totalpaid = $fac->getSommePaiement();
+					if ($fac instanceof ExpenseReport) {
+						$totalpaid = $fac->getSumPayments();
+					} else {
+						$totalpaid = $fac->getSommePaiement();
+					}
 					$totalcreditnotes = 0;
 					if (method_exists($fac, 'getSumCreditNotesUsed')) {
 						$totalcreditnotes = $fac->getSumCreditNotesUsed();
@@ -685,8 +705,17 @@ class BonPrelevement extends CommonObject
 					if ($type == 'salary') {
 						$amountofdocument = $fac->amount;
 					}
-					if (price2num($alreadypayed + $facs[$i][1], 'MT') == price2num($amountofdocument, 'MT')) {
-						$result = $fac->setPaid($user);
+					if ($amountincurrency !== null) {
+						$documentpaid = (price2num($fac->getRemainToPay(1) - $amountincurrency, 'MT') == 0);
+					} else {
+						$documentpaid = (price2num($alreadypayed + $facs[$i][1], 'MT') == price2num($amountofdocument, 'MT'));
+					}
+					if ($documentpaid) {
+						if ($fac instanceof ExpenseReport) {
+							$result = $fac->setPaid($fac->id, $user);
+						} else {
+							$result = $fac->setPaid($user);
+						}
 						if ($result < 0) {
 							$this->error = $fac->error;
 							$this->errors = $fac->errors;
@@ -694,11 +723,21 @@ class BonPrelevement extends CommonObject
 					}
 				}
 
-				// Make one payment per customer or employee
-				foreach ($amountsperthirdparty as $thirdpartyid => $cursoramounts) {
+				// Make one payment per customer or employee, and per supplier and currency for invoices in another currency than the company one
+				$paymentsamounts = array();
+				foreach ($amountsperthirdparty as $key => $cursoramounts) {
+					$paymentsamounts[] = array('key' => $key, 'amounts' => $cursoramounts, 'multicurrency_amounts' => array());
+				}
+				foreach ($multicurrencyamountsperthirdparty as $cursoramounts) {
+					$paymentsamounts[] = array('key' => 0, 'amounts' => array(), 'multicurrency_amounts' => $cursoramounts);
+				}
+				foreach ($paymentsamounts as $paymentamounts) {
 					if ($this->type == 'bank-transfer') {
 						if ($type == 'salary') {
 							$paiement = new PaymentSalary($this->db);
+						} elseif ($type == 'expensereport') {
+							$paiement = new PaymentExpenseReport($this->db);
+							$paiement->fk_expensereport = $paymentamounts['key'];
 						} else {
 							$paiement = new PaiementFourn($this->db);
 						}
@@ -706,10 +745,13 @@ class BonPrelevement extends CommonObject
 						$paiement = new Paiement($this->db);
 					}
 					$paiement->datepaye = $date;
-					$paiement->amounts = $cursoramounts; // Array with detail of dispatching of payments for each invoice
+					$paiement->amounts = $paymentamounts['amounts']; // Array with detail of dispatching of payments for each invoice
+					if ($paiement instanceof Paiement) {
+						$paiement->multicurrency_amounts = $paymentamounts['multicurrency_amounts'];
+					}
 
 					if ($this->type == 'bank-transfer') {
-						if ($type == 'salary') {
+						if ($type == 'salary' || $type == 'expensereport') {
 							$paiement->datep = $date;
 
 							$paiement->paiementid = 2;
@@ -740,6 +782,10 @@ class BonPrelevement extends CommonObject
 								$modeforaddpayment = 'payment_salary';
 								$labelforaddpayment = '(SalaryPayment)';
 								$addbankurl = 'credit-transfer';
+							} elseif ($type == 'expensereport') {
+								$modeforaddpayment = 'payment_expensereport';
+								$labelforaddpayment = '(ExpenseReportPayment)';
+								$addbankurl = 'credit-transfer';
 							} else {
 								$modeforaddpayment = 'payment_supplier';
 								$labelforaddpayment = '(SupplierInvoicePayment)';
@@ -752,8 +798,8 @@ class BonPrelevement extends CommonObject
 						}
 
 
-						if ($paiement instanceof PaymentSalary) {
-							// Only 6 arguments for PaymentSalary
+						if ($paiement instanceof PaymentSalary || $paiement instanceof PaymentExpenseReport) {
+							// Only 6 arguments for PaymentSalary and PaymentExpenseReport
 							$result = $paiement->addPaymentToBank($user, $modeforaddpayment, $labelforaddpayment, $fk_bank_account, '', '');
 						} else {
 							$result = $paiement->addPaymentToBank($user, $modeforaddpayment, $labelforaddpayment, $fk_bank_account, '', '', 0, '', $addbankurl);
@@ -865,12 +911,12 @@ class BonPrelevement extends CommonObject
 	}
 
 	/**
-	 *	Get invoice or salary list (with amount or not)
+	 *	Get invoice, salary or expense report list (with amount or not)
 	 *
-	 *  @param	int<0,1>	$amounts 		If you want to get the amount of the order for each invoice or salary
-	 *  @param	'bank-transfer'|'salary'|'' $type	'salary' for type=salary (default = supplier invoice
-	 *	@return	array<array{int,float}>|int[]	Array(Id of invoices/salary, Amount to pay)
-	 *	@phpstan-return	($amounts is 0 ? int[] : array<array{int,float}>)
+	 *  @param	int<0,1>	$amounts 		If you want to get the amount of the order for each invoice, salary or expense report
+	 *  @param	'bank-transfer'|'salary'|'expensereport'|'' $type	'salary' for type=salary, 'expensereport' for type=expensereport (default = supplier invoice
+	 *	@return	array<array{0:int,1:float,2:?float}>|int[]	Array(Id of invoices/salary/expense report, Amount to pay, Amount to pay in the currency of the document)
+	 *	@phpstan-return	($amounts is 0 ? int[] : array<array{0:int,1:float,2:?float}>)
 	 */
 	private function getListInvoices($amounts = 0, $type = '')
 	{
@@ -885,6 +931,8 @@ class BonPrelevement extends CommonObject
 		if ($this->type == 'bank-transfer') {
 			if ($type == 'salary') {
 				$sql .= " p.fk_salary";
+			} elseif ($type == 'expensereport') {
+				$sql .= " p.fk_expensereport";
 			} else {
 				$sql .= " p.fk_facture_fourn";
 			}
@@ -893,6 +941,7 @@ class BonPrelevement extends CommonObject
 		}
 		if ($amounts) {
 			$sql .= ", SUM(pl.amount)";
+			$sql .= ", SUM((SELECT pd.multicurrency_amount FROM " . MAIN_DB_PREFIX . "prelevement_demande as pd WHERE pd.rowid = pl.fk_prelevement_demande))";
 		}
 		$sql .= " FROM " . MAIN_DB_PREFIX . "prelevement_bons as pb,";
 		$sql .= " " . MAIN_DB_PREFIX . "prelevement_lignes as pl,";
@@ -905,6 +954,8 @@ class BonPrelevement extends CommonObject
 			if ($this->type == 'bank-transfer') {
 				if ($type == 'salary') {
 					$sql .= " GROUP BY p.fk_salary";
+				} elseif ($type == 'expensereport') {
+					$sql .= " GROUP BY p.fk_expensereport";
 				} else {
 					$sql .= " GROUP BY p.fk_facture_fourn";
 				}
@@ -926,7 +977,8 @@ class BonPrelevement extends CommonObject
 					} else {
 						$arr[$i] = array(
 							$row[0],
-							$row[1]
+							$row[1],
+							$row[2]
 						);
 					}
 					$i++;
@@ -945,12 +997,36 @@ class BonPrelevement extends CommonObject
 	 *	Returns amount waiting for direct debit payment or credit transfer payment
 	 *
 	 *	@param	string	$mode		'direct-debit' or 'bank-transfer'
-	 *  @param  string  $type      	for type=salary
+	 *  @param  string  $type      	'salary' for type=salary, 'expensereport' for type=expensereport
 	 *	@return	float 	 			Return integer <O if KO, Total amount
 	 */
 	public function SommeAPrelever($mode = 'direct-debit', $type = '')
 	{
 		// phpcs:enable
+		if ($type === 'expensereport') {
+			$sql = "SELECT sum(pd.amount) as nb";
+			$sql .= " FROM " . MAIN_DB_PREFIX . "expensereport as e,";
+			$sql .= " " . MAIN_DB_PREFIX . "prelevement_demande as pd";
+			$sql .= " WHERE e.entity IN (" . getEntity('expensereport') . ")";
+			if (!getDolGlobalString('WITHDRAWAL_ALLOW_ANY_INVOICE_STATUS')) {
+				$sql .= " AND e.fk_statut = " . ExpenseReport::STATUS_APPROVED;
+			}
+			$sql .= " AND e.rowid = pd.fk_expensereport";
+			$sql .= " AND e.paid = 0";
+			$sql .= " AND pd.traite = 0";
+			$sql .= " AND pd.ext_payment_id IS NULL";
+
+			$resql = $this->db->query($sql);
+			if (!$resql) {
+				dol_syslog(get_class($this) . "::SommeAPrelever Erreur -1 " . $this->db->error());
+				return -1;
+			}
+			$obj = $this->db->fetch_object($resql);
+			$this->db->free($resql);
+
+			return (float) $obj->nb;
+		}
+
 		$sql = "SELECT sum(pd.amount) as nb";
 		if ($type !== 'salary') {
 			if ($mode != 'bank-transfer') {
@@ -1000,12 +1076,34 @@ class BonPrelevement extends CommonObject
 	 *	Get number of invoices waiting for payment
 	 *
 	 *	@param	'direct-debit'|'bank-transfer'	$mode	'direct-debit' or 'bank-transfer'
-	 *  @param  string  $type        for salary invoice
+	 *  @param  string  $type        'salary' for salary invoice, 'expensereport' for expense report
 	 *	@return	int					Return integer <O if KO, number of invoices if OK
 	 */
 	public function nbOfInvoiceToPay($mode = 'direct-debit', $type = '')
 	{
-		if ($type === 'salary') {
+		if ($type === 'expensereport') {
+			$sql = "SELECT count(e.rowid) as nb";
+			$sql .= " FROM " . MAIN_DB_PREFIX . "expensereport as e";
+			$sql .= ", " . MAIN_DB_PREFIX . "prelevement_demande as pd";
+			$sql .= " WHERE e.entity IN (" . getEntity('expensereport') . ")";
+			if (!getDolGlobalString('WITHDRAWAL_ALLOW_ANY_INVOICE_STATUS')) {
+				$sql .= " AND e.fk_statut = " . ExpenseReport::STATUS_APPROVED;
+			}
+			$sql .= " AND e.rowid = pd.fk_expensereport";
+			$sql .= " AND e.paid = 0";
+			$sql .= " AND pd.traite = 0";
+			$sql .= " AND pd.ext_payment_id IS NULL";
+
+			$resql = $this->db->query($sql);
+			if (!$resql) {
+				$this->error = get_class($this) . "::nbOfInvoiceToPay Erreur -1 sql=" . $this->db->error();
+				return -1;
+			}
+			$obj = $this->db->fetch_object($resql);
+			$this->db->free($resql);
+
+			return (int) $obj->nb;
+		} elseif ($type === 'salary') {
 			return $this->NbFactureAPrelever($mode, 1);
 		} else {
 			return $this->NbFactureAPrelever($mode);
@@ -1100,7 +1198,7 @@ class BonPrelevement extends CommonObject
 	 * 										- If $dids is an int > 0, we use the existing payment request.
 	 * 										- If $dids is an array, the created BonsPrelevement will include these payment requests.
 	 *  @param	int		$fk_bank_account	Bank account ID the receipt is generated for. Will use the ID into the setup of module Direct Debit or Credit Transfer if 0.
-	 *  @param	string	$sourcetype			Source is 'invoice' or 'supplier_invoice' or 'salary'
+	 *  @param	string	$sourcetype			Source is 'invoice' or 'supplier_invoice' or 'salary' or 'expensereport'
 	 *	@return	int							Return integer <0 if KO, No of invoice included into file if OK
 	 */
 	public function create($banque = '', $agence = '', $mode = 'real', $format = 'FRST', $executiondate = 0, $notrigger = 0, $type = 'direct-debit', $dids = 0, $fk_bank_account = 0, $sourcetype = 'invoice')
@@ -1141,11 +1239,17 @@ class BonPrelevement extends CommonObject
 
 		$error = 0;
 		// Pre-store some values into variables to simplify following sql requests
-		if ($sourcetype != 'salary') {
+		$forusers = in_array($sourcetype, array('salary', 'expensereport'));
+		if (!$forusers) {
 			$entity = $type != 'bank-transfer' ? getEntity('invoice', 1) : getEntity('supplier_invoice', 1);	// Return entity
 			$sqlTable = $type != 'bank-transfer' ? "facture" : "facture_fourn";
 			$socOrUser = 'fk_soc';
 			$societeOrUser = 'societe';
+		} elseif ($sourcetype == 'expensereport') {
+			$entity = getEntity('expensereport', 1);		// Return entity
+			$sqlTable = 'expensereport';
+			$socOrUser = 'fk_user_author';
+			$societeOrUser = 'user';
 		} else {
 			$entity = getEntity('salary', 1);		// Return entity
 			$sqlTable = 'salary';
@@ -1201,10 +1305,10 @@ class BonPrelevement extends CommonObject
 		dol_syslog(__METHOD__ . " Read invoices/salaries for dids=" . implode(', ', $dids), LOG_DEBUG);
 
 		$sql = "SELECT f.rowid, pd.rowid as pfdrowid";
-		$sql .= ", f.".$this->db->sanitize($socOrUser);		// fk_soc or fk_user
+		$sql .= ", f.".$this->db->sanitize($socOrUser);		// fk_soc, fk_user or fk_user_author
 		$sql .= ", pd.code_banque, pd.code_guichet, pd.number, pd.cle_rib";
 		$sql .= ", pd.amount";
-		if ($sourcetype != 'salary') {
+		if (!$forusers) {
 			$sql .= ", s.nom as name";
 			$sql .= ", f.ref";
 			$sql .= ", sr.bic, sr.iban_prefix, sr.frstrecur, sr.default_rib, sr.rum";
@@ -1214,28 +1318,32 @@ class BonPrelevement extends CommonObject
 			$sql .= ", sr.bic, sr.iban_prefix, 'FRST' as frstrecur, sr.default_rib, '' as rum";
 		}
 		$sql .= ", pd.fk_societe_rib as soc_rib_id";		// Forced payment IBAN to use in priority
-		$sql .= " FROM " . $this->db->prefix() . $sqlTable . " as f";	// f is salary, facture or facture_fourn
+		$sql .= " FROM " . $this->db->prefix() . $sqlTable . " as f";	// f is salary, expensereport, facture or facture_fourn
 		$sql .= " INNER JOIN " . $this->db->prefix() . "prelevement_demande as pd ON f.rowid = pd.fk_".$this->db->sanitize($sqlTable);
 		$sql .= " LEFT JOIN " . $this->db->prefix() . $this->db->sanitize($societeOrUser)." as s ON s.rowid = f.".$this->db->sanitize($socOrUser);
-		$sql .= " LEFT JOIN " . $this->db->prefix() . $this->db->sanitize($societeOrUser."_rib")." as sr ON s.rowid = sr.".$this->db->sanitize($socOrUser);	// To get the default BAN of thirdparty
-		if ($sourcetype != 'salary') {
+		$sql .= " LEFT JOIN " . $this->db->prefix() . $this->db->sanitize($societeOrUser."_rib")." as sr ON s.rowid = sr.".($forusers ? "fk_user" : "fk_soc");	// To get the default BAN of thirdparty
+		if (!$forusers) {
 			$sql .= " AND sr.default_rib = 1";
 			$sql .= " AND sr.type = 'ban'";
 		} else {
 			//$sql .= " AND sr.type = 'ban'";		// TODO Add AND sr.type = 'ban' for users too
-			// TODO Add 'AND sr.default_rib = 1' in sourcetype salary too
+			// TODO Add 'AND sr.default_rib = 1' in sourcetype salary and expensereport too
 			// Note: the column has been created in v21 in llx_user_rib and default to 0
 			// If we add a test on sr.default_rib = 1, we must also check we have a correct error management to stop if no default BAN is found.
 			// Also it may be found for on thirdparty and not for the other.
 		}
 		$sql .= " WHERE f.entity IN (".((int) $entity).')';
-		if ($sourcetype != 'salary') {
+		if (!$forusers) {
 			$sql .= " AND f.fk_statut = ".Facture::STATUS_VALIDATED; // Invoice validated
 			$sql .= " AND f.paye = 0";
 			$sql .= " AND f.total_ttc > 0";
 			/*if ($socid > 0) {
 				$sql .= " AND f.fk_soc = ".((int) $socid);
 			}*/
+		} elseif ($sourcetype == 'expensereport') {
+			$sql .= " AND f.fk_statut = ".ExpenseReport::STATUS_APPROVED;
+			$sql .= " AND f.paid = 0";
+			$sql .= " AND f.total_ttc > 0";
 		} else {
 			//$sql .= " AND f.fk_statut = 1"; // Invoice validated
 			$sql .= " AND f.paye = 0";
@@ -1354,12 +1462,20 @@ class BonPrelevement extends CommonObject
 								$this->thirdparty_in_error[$tmpsoc->id] = "Error on default bank number IBAN/BIC for invoice " . $invoice_url . " for thirdparty " . $tmpsoc->getNomUrl(0);
 								$error++;
 							}
-							if ($type == 'bank-transfer' && $sourcetype != 'salary') {
+							if ($type == 'bank-transfer' && !$forusers) {
 								$tmpsoc->id = (int) $fac[2];
 								$tmpsoc->name = $fac[8];
 								$invoice_url = "<a href='" . DOL_URL_ROOT . '/fourn/facture/card.php?facid=' . $fac[0] . "'>" . $fac[9] . "</a>";
 								$this->invoice_in_error[$fac[0]] = "Error incomplete properties of the default bank number ".$baninloop." IBAN/BIC for invoice " . $invoice_url . " for thirdparty " . $tmpsoc->getNomUrl(0);
 								$this->thirdparty_in_error[$tmpsoc->id] = "Error on default bank number IBAN/BIC for invoice " . $invoice_url . " for thirdparty " . $tmpsoc->getNomUrl(0);
+								$error++;
+							}
+							if ($type == 'bank-transfer' && $sourcetype == 'expensereport') {
+								$tmpuser->id = (int) $fac[2];
+								$tmpuser->firstname = $fac[8];
+								$expensereport_url = "<a href='" . DOL_URL_ROOT . '/expensereport/card.php?id=' . $fac[0] . "'>" . $fac[9] . "</a>";
+								$this->invoice_in_error[$fac[0]] = "Error incomplete properties of the default bank number ".$baninloop." IBAN/BIC for expense report " . $expensereport_url . " for employee " . $tmpuser->getNomUrl(0);
+								$this->thirdparty_in_error[$tmpuser->id] = "Error on default bank number IBAN/BIC for expense report " . $expensereport_url . " for employee " . $tmpuser->getNomUrl(0);
 								$error++;
 							}
 							if ($type == 'bank-transfer' && $sourcetype == 'salary') {
@@ -1581,7 +1697,7 @@ class BonPrelevement extends CommonObject
 					// Generation of direct debit or credit transfer file $this->filename (May be a SEPA file for european countries)
 					// This also set the property $this->total with amount that is included into file
 					$userid = 0;
-					if ($sourcetype == 'salary') {
+					if ($forusers) {
 						$userid = $this->context['factures_prev'][0][2];
 					}
 					$result = $this->generate($format, $executiondate, $type, $fk_bank_account, $userid, 0);
@@ -1893,7 +2009,7 @@ class BonPrelevement extends CommonObject
 	 * @param 	int 	$executiondate		Timestamp date to execute transfer
 	 * @param	string	$type				'direct-debit' or 'bank-transfer'
 	 * @param   int     $fk_bank_account	Bank account ID the receipt is generated for. Will use the ID into the setup of module Direct Debit or Credit Transfer if 0.
-	 * @param   int  	$forsalary          If the SEPA is to pay salaries
+	 * @param   int  	$forsalary          If the SEPA is to pay salaries or expense reports
 	 * @param   int  	$thirdpartyBANId	If defined, will use this ID to get the RIB. Otherwise, the BAN of request will be used. If not defined, the first default BAN of thirdparty will be taken.
 	 * @return	int							>=0 if OK, <0 if KO
 	 */
@@ -2119,32 +2235,43 @@ class BonPrelevement extends CommonObject
 				$dateTime_YMD = dol_print_date($date_actu, '%Y%m%d');
 				$dateTime_YMDHMS = dol_print_date($date_actu, '%Y%m%d%H%M%S');
 				$fileCrediteurSection = '';
-				$fileEmetteurSection = '';
+				$paymentgroups = array();
+				$controlsum = 0;
 				$i = 0;
 
 				/*
 				 * Section Creditor (sepa Crediteurs block lines)
 				 */
 				if (!empty($forsalary)) {
+					if ($this->checkIfExpenseReportBonPrelevement()) {
+						$documenttable = 'expensereport';
+						$documentuserfield = 'fk_user_author';
+						$documenturl = '/expensereport/card.php?id=';
+					} else {
+						$documenttable = 'salary';
+						$documentuserfield = 'fk_user';
+						$documenturl = '/salaries/card.php?id=';
+					}
 					$sql = "SELECT u.rowid as userId, u.address, u.zip, u.town, c.code as country_code, CONCAT(u.firstname,' ',u.lastname) as nom,";
 					//$sql .= " pl.code_banque as cb, pl.code_guichet as cg, pl.number as cc, ";
 					$sql .= " pl.client_nom as nom, pl.amount as somme, pl.fk_prelevement_demande,";
 					$sql .= " s.ref as reffac,";
-					$sql .= " p.fk_salary as idfac, '' as code, '' as fac_ref_supplier,";	// code and fac_ref_supplier are read for supplier invoices only
+					$sql .= " p.fk_" . $this->db->sanitize($documenttable) . " as idfac, '' as code, '' as fac_ref_supplier,";	// code and fac_ref_supplier are read for supplier invoices only
 					$sql .= " rib.rowid, rib.datec, rib.iban_prefix as iban, rib.bic as bic, rib.rowid as drum, '' as rum, '' as date_rum";
 					$sql .= " FROM";
 					$sql .= " " . MAIN_DB_PREFIX . "prelevement_lignes as pl,";
-					$sql .= " " . MAIN_DB_PREFIX . "salary as s,";
+					$sql .= " " . MAIN_DB_PREFIX . $this->db->sanitize($documenttable) . " as s,";
 					$sql .= " " . MAIN_DB_PREFIX . "prelevement as p,";
 					$sql .= " " . MAIN_DB_PREFIX . "user as u";
 					$sql .= " LEFT JOIN " . MAIN_DB_PREFIX . "c_country as c ON u.fk_country = c.rowid,";
 					$sql .= " " . MAIN_DB_PREFIX . "user_rib as rib";
 					$sql .= " WHERE pl.fk_prelevement_bons=" . ((int) $this->id);
 					$sql .= " AND pl.rowid = p.fk_prelevement_lignes";
-					$sql .= " AND p.fk_salary = s.rowid";
-					$sql .= " AND s.fk_user = u.rowid";
-					$sql .= " AND rib.fk_user = s.fk_user";
+					$sql .= " AND p.fk_" . $this->db->sanitize($documenttable) . " = s.rowid";
+					$sql .= " AND s." . $this->db->sanitize($documentuserfield) . " = u.rowid";
+					$sql .= " AND rib.fk_user = s." . $this->db->sanitize($documentuserfield);
 				} else {
+					$documenturl = '/fourn/facture/card.php?facid=';
 					$sql = "SELECT soc.rowid as socid, soc.code_client as code, soc.address, soc.zip, soc.town, c.code as country_code,";
 					//$sql .= " pl.code_banque as cb, pl.code_guichet as cg, pl.number as cc, ";
 					$sql .= " pl.client_nom as nom, pl.amount as somme, pl.fk_prelevement_demande,";
@@ -2207,12 +2334,14 @@ class BonPrelevement extends CommonObject
 						$drum = $obj->drum;
 						$rum = $obj->rum;
 						$ribpaymentref = (string) ($obj->rib_payment_reference ?? '');
+						$requestcurrency = '';
+						$requestamountincurrency = 0;
 
 						// But if a force bank account is defined, we use it instead
 						if (!empty($obj->fk_prelevement_demande)) {
 							$companybankaccountid = 0;
 
-							$sqltmp = "SELECT fk_societe_rib FROM ".MAIN_DB_PREFIX."prelevement_demande";
+							$sqltmp = "SELECT fk_societe_rib, multicurrency_code, multicurrency_amount FROM ".MAIN_DB_PREFIX."prelevement_demande";
 							$sqltmp .= " WHERE rowid = ".((int) $obj->fk_prelevement_demande);
 
 							$resqltmp = $this->db->query($sqltmp);
@@ -2220,6 +2349,8 @@ class BonPrelevement extends CommonObject
 							$objtmp = $this->db->fetch_object($resqltmp);
 							if ($objtmp) {
 								$companybankaccountid = (int) $objtmp->fk_societe_rib;
+								$requestcurrency = (string) $objtmp->multicurrency_code;
+								$requestamountincurrency = (float) $objtmp->multicurrency_amount;
 							}
 
 							$bankaccount = new CompanyBankAccount($this->db);
@@ -2234,6 +2365,15 @@ class BonPrelevement extends CommonObject
 							}
 						}
 
+						$currency = getDolCurrency();
+						$amountincurrency = (float) $obj->somme;
+						if ($requestcurrency !== '') {
+							$currency = $requestcurrency;
+							$amountincurrency = $requestamountincurrency;
+						}
+						$sepapayment = ($this->sepa_schema_version != '9' || ($currency == 'EUR' && in_array(strtoupper(substr(preg_replace('/\s/', '', $iban), 0, 2)), getCountriesInSEPA())));
+						$paymentgroup = ($sepapayment ? 'SEPA' : $currency);
+
 						$refobj = $obj->reffac;
 						if (empty($refobj) && !empty($forsalary)) {	// If ref of salary not defined, we force a value
 							$refobj = "SAL" . $obj->idfac;
@@ -2244,30 +2384,41 @@ class BonPrelevement extends CommonObject
 							$paymentref = (string) (empty($obj->payment_reference) ? $ribpaymentref : $obj->payment_reference);
 						}
 
-						$errorsofline = $this->getCreditTransferLineErrors($obj, $iban, $paymentref, !empty($forsalary));
+						$errorsofline = $this->getCreditTransferLineErrors($obj, $iban, $paymentref, !empty($forsalary), $currency, $documenturl);
 						if (count($errorsofline)) {
 							$this->invoice_in_error = array_merge($this->invoice_in_error, $errorsofline);
 							$result = -2;
 						}
 
-						$fileCrediteurSection .= $this->EnregDestinataireSEPA($obj->code, $obj->nom, $obj->address, $obj->zip, $obj->town, $obj->country_code, '', '', '', $obj->somme, $refobj, $obj->idfac, $iban, $bic, $daterum, (string) $drum, $rum, $type, $obj->fac_ref_supplier, $paymentref);
+						if (empty($paymentgroups[$paymentgroup])) {
+							$paymentgroups[$paymentgroup] = array('xml' => '', 'nb' => 0, 'total' => 0);
+						}
+						$paymentgroups[$paymentgroup]['xml'] .= $this->EnregDestinataireSEPA($obj->code, $obj->nom, $obj->address, $obj->zip, $obj->town, $obj->country_code, '', '', '', $amountincurrency, $refobj, $obj->idfac, $iban, $bic, $daterum, (string) $drum, $rum, $type, $obj->fac_ref_supplier, $paymentref, $currency, $sepapayment);
+						$paymentgroups[$paymentgroup]['nb']++;
+						$paymentgroups[$paymentgroup]['total'] += $amountincurrency;
 
 						$this->total += $obj->somme;
+						$controlsum += $amountincurrency;
 						$i++;
 					}
-					$nbtotalDrctDbtTxInf = $i;
 				} else {
 					$this->error = $this->db->lasterror();
 					fwrite($this->file, 'ERROR CREDITOR ' . $sql . $CrLf); // CREDITORS = Suppliers
 					$result = -2;
 				}
-				// Define $fileEmetteurSection. Start of block PmtInf. Will contains all $nbtotalDrctDbtTxInf
+				// One block PmtInf per group of payments: the SEPA payments, then one per currency for the others
 				if ($result != -2) {
-					$fileEmetteurSection .= $this->EnregEmetteurSEPA($conf, $date_actu, $nbtotalDrctDbtTxInf, $this->total, $CrLf, $format, $type);
+					foreach ($paymentgroups as $paymentgroup => $paymentsofgroup) {
+						$fileCrediteurSection .= $this->EnregEmetteurSEPA($conf, $date_actu, $paymentsofgroup['nb'], $paymentsofgroup['total'], $CrLf, $format, $type, $fk_bank_account, $paymentgroup);
+						$fileCrediteurSection .= $paymentsofgroup['xml'];
+						$fileCrediteurSection .= '		</PmtInf>' . $CrLf;
+					}
 				}
 
+				$controlsum = price2num($controlsum, 'MT');
 				if (getDolGlobalString('SEPA_FORCE_TWO_DECIMAL')) {
 					$this->total = number_format((float) price2num($this->total, 'MT'), 2, ".", "");
+					$controlsum = number_format((float) $controlsum, 2, ".", "");
 				}
 
 				/**
@@ -2282,14 +2433,14 @@ class BonPrelevement extends CommonObject
 				fwrite($this->file, '			<MsgId>' . ('DOL/' . $dateTime_YMD . '/CT' . $this->id) . '</MsgId>' . $CrLf);
 				fwrite($this->file, '			<CreDtTm>' . $dateTime_ECMA . '</CreDtTm>' . $CrLf);
 				fwrite($this->file, '			<NbOfTxs>' . $i . '</NbOfTxs>' . $CrLf);
-				fwrite($this->file, '			<CtrlSum>' . $this->total . '</CtrlSum>' . $CrLf);
+				fwrite($this->file, '			<CtrlSum>' . $controlsum . '</CtrlSum>' . $CrLf);
 				fwrite($this->file, '			<InitgPty>' . $CrLf);
 				$initiatingpartyname = strtoupper(dol_string_nospecial(dol_string_unaccent($this->raison_sociale), ' '));
 				if ($this->sepa_schema_version == '9') {
 					$initiatingpartyname = dol_trunc($initiatingpartyname, 70, 'right', 'UTF-8', 1);
 				}
 				fwrite($this->file, '				<Nm>' . self::sepaEscapeXML($initiatingpartyname) . '</Nm>' . $CrLf);
-				if ($this->sepa_schema_version != '9' || !empty($this->emetteur_ics)) {
+				if (!empty($this->emetteur_ics)) {
 					fwrite($this->file, '				<Id>' . $CrLf);
 					fwrite($this->file, '				    <PrvtId>' . $CrLf);
 					fwrite($this->file, '					<Othr>' . $CrLf);
@@ -2300,16 +2451,11 @@ class BonPrelevement extends CommonObject
 				}
 				fwrite($this->file, '			</InitgPty>' . $CrLf);
 				fwrite($this->file, '		</GrpHdr>' . $CrLf);
-				// SEPA File Emetteur (mycompany)
-				if ($result != -2) {
-					fwrite($this->file, $fileEmetteurSection);
-				}
-				// SEPA File Creditors
+				// SEPA File Emetteur (mycompany) and Creditors
 				if ($result != -2) {
 					fwrite($this->file, $fileCrediteurSection);
 				}
 				// SEPA FILE FOOTER
-				fwrite($this->file, '		</PmtInf>' . $CrLf);
 				fwrite($this->file, '	</CstmrCdtTrfInitn>' . $CrLf);
 				fwrite($this->file, '</Document>' . $CrLf);
 			}
@@ -2499,10 +2645,12 @@ class BonPrelevement extends CommonObject
 	 *	@param	stdClass	$obj			Line read by generate()
 	 *	@param	string		$iban			IBAN of the beneficiary
 	 *	@param	string		$paymentref		Payment reference given by the beneficiary
-	 *	@param	bool		$forsalary		True when the line pays a salary
+	 *	@param	bool		$forsalary		True when the line pays a salary or an expense report
+	 *	@param	string		$currency		Currency of the line
+	 *	@param	string		$documenturl	Url of the card of the paid document, without the id
 	 *	@return	array<string,string>		Error messages with a link to the record to fix
 	 */
-	private function getCreditTransferLineErrors($obj, $iban, $paymentref, $forsalary)
+	private function getCreditTransferLineErrors($obj, $iban, $paymentref, $forsalary, $currency, $documenturl)
 	{
 		global $langs;
 
@@ -2523,8 +2671,13 @@ class BonPrelevement extends CommonObject
 			}
 		}
 
+		if ($this->sepa_schema_version != '9' && $currency != 'EUR') {
+			$link = '<a href="'.DOL_URL_ROOT.$documenturl.((int) $obj->idfac).'">'.dol_escape_htmltag($obj->reffac).'</a>';
+			$errors['currency'.$obj->idfac] = str_replace('{s}', $link, $langs->trans('ErrorCreditTransferCurrencyNeedsVersion9', '{s}', $currency));
+		}
+
 		if (!$forsalary) {
-			$link = '<a href="'.DOL_URL_ROOT.'/fourn/facture/card.php?facid='.((int) $obj->idfac).'">'.dol_escape_htmltag($obj->reffac).'</a>';
+			$link = '<a href="'.DOL_URL_ROOT.$documenturl.((int) $obj->idfac).'">'.dol_escape_htmltag($obj->reffac).'</a>';
 			if (dolCHIsQRIBAN($iban) && !dolCHQRReferenceIsValid($paymentref)) {
 				$errors['invoice'.$obj->idfac] = str_replace('{s}', $link, $langs->trans('ErrorCreditTransferQRIBANNeedsQRReference', '{s}'));
 			} elseif (!dolCHIsQRIBAN($iban) && dolPayRefDetectScheme($paymentref) == 'QRR') {
@@ -2634,10 +2787,12 @@ class BonPrelevement extends CommonObject
 	 *  @param	string		$type				'direct-debit' or 'bank-transfer'
 	 *  @param  string      $row_comment		A free text string for the Unstructured data field
 	 *  @param  string      $row_paymentref		Structured reference (QRR or RF) given by the beneficiary of a credit transfer
+	 *  @param  string      $row_currency		Currency of the amount of a credit transfer
+	 *  @param  bool        $row_sepa			False when the credit transfer is not a SEPA payment (not EUR or to an IBAN outside SEPA)
 	 *	@return	string							Return string with SEPA part DrctDbtTxInf
 	 *  @see EnregDestinataire()
 	 */
-	public function EnregDestinataireSEPA($row_code_client, $row_nom, $row_address, $row_zip, $row_town, $row_country_code, $row_cb, $row_cg, $row_cc, $row_somme, $row_ref, $row_idfac, $row_iban, $row_bic, $row_datec, $row_drum, $row_rum, $type = 'direct-debit', $row_comment = '', $row_paymentref = '')
+	public function EnregDestinataireSEPA($row_code_client, $row_nom, $row_address, $row_zip, $row_town, $row_country_code, $row_cb, $row_cg, $row_cc, $row_somme, $row_ref, $row_idfac, $row_iban, $row_bic, $row_datec, $row_drum, $row_rum, $type = 'direct-debit', $row_comment = '', $row_paymentref = '', $row_currency = 'EUR', $row_sepa = true)
 	{
 		// phpcs:enable
 		global $conf, $mysoc, $hookmanager;
@@ -2783,16 +2938,18 @@ class BonPrelevement extends CommonObject
 					$categoryPurpose = getDolGlobalString('PAYMENTBYBANKTRANSFER_CUSTOM_CATEGORY_PURPOSE', 'CORE');
 
 					$XML_CREDITOR .= '					<InstrPrty>' . $instrprty . '</InstrPrty>' . $CrLf;
-					$XML_CREDITOR .= '					<SvcLvl>' . $CrLf;
-					$XML_CREDITOR .= '						<Cd>SEPA</Cd>' . $CrLf;
-					$XML_CREDITOR .= '					</SvcLvl>' . $CrLf;
+					if ($row_sepa) {
+						$XML_CREDITOR .= '					<SvcLvl>' . $CrLf;
+						$XML_CREDITOR .= '						<Cd>SEPA</Cd>' . $CrLf;
+						$XML_CREDITOR .= '					</SvcLvl>' . $CrLf;
+					}
 					$XML_CREDITOR .= '					<CtgyPurp>' . $CrLf;
 					$XML_CREDITOR .= '						<Cd>' . $categoryPurpose . '</Cd>' . $CrLf;
 					$XML_CREDITOR .= '					</CtgyPurp>' . $CrLf;
 					$XML_CREDITOR .= '				</PmtTpInf>' . $CrLf;
 				}
 				$XML_CREDITOR .= '				<Amt>' . $CrLf;
-				$XML_CREDITOR .= '				<InstdAmt Ccy="EUR">' . round((float) $row_somme, 2) . '</InstdAmt>' . $CrLf;
+				$XML_CREDITOR .= '				<InstdAmt Ccy="' . dolEscapeXML($row_currency) . '">' . round((float) $row_somme, 2) . '</InstdAmt>' . $CrLf;
 				$XML_CREDITOR .= '				</Amt>' . $CrLf;
 				/*
 				 $XML_CREDITOR .= '				<DrctDbtTx>'.$CrLf;
@@ -2952,9 +3109,10 @@ class BonPrelevement extends CommonObject
 	 *  @param	string	$format				FRST, RCUR, OOFF or FNAL
 	 *  @param	string	$type				'direct-debit' or 'bank-transfer'
 	 *  @param	int		$fk_bank_account	Bank account ID the receipt is generated for. Will use the ID into the setup of module Direct Debit or Credit Transfer if 0.
+	 *  @param	string	$paymentgroup		Credit transfer only: 'SEPA' for the SEPA payments, else the currency of the payments of the block
 	 *	@return	string						String with SEPA Sender
 	 */
-	public function EnregEmetteurSEPA($configuration, $ladate, $nombre, $total, $CrLf = '\n', $format = 'FRST', $type = 'direct-debit', $fk_bank_account = 0)
+	public function EnregEmetteurSEPA($configuration, $ladate, $nombre, $total, $CrLf = '\n', $format = 'FRST', $type = 'direct-debit', $fk_bank_account = 0, $paymentgroup = 'SEPA')
 	{
 		// phpcs:enable
 
@@ -3063,12 +3221,12 @@ class BonPrelevement extends CommonObject
 				// SEPA Paiement Information of my company for Credit Transfer
 				$XML_SEPA_INFO = '';
 				$XML_SEPA_INFO .= '		<PmtInf>' . $CrLf;
-				$XML_SEPA_INFO .= '			<PmtInfId>' . ('DOL/' . $dateTime_YMD . '/CT' . $IdBon . '-' . $RefBon) . '</PmtInfId>' . $CrLf;
+				$XML_SEPA_INFO .= '			<PmtInfId>' . ('DOL/' . $dateTime_YMD . '/CT' . $IdBon . '-' . $RefBon . ($paymentgroup == 'SEPA' ? '' : '-' . $paymentgroup)) . '</PmtInfId>' . $CrLf;
 				$XML_SEPA_INFO .= '			<PmtMtd>TRF</PmtMtd>' . $CrLf;
 				//$XML_SEPA_INFO .= '			<BtchBookg>False</BtchBookg>'.$CrLf;
 				$XML_SEPA_INFO .= '			<NbOfTxs>' . $nombre . '</NbOfTxs>' . $CrLf;
 				$XML_SEPA_INFO .= '			<CtrlSum>' . $total . '</CtrlSum>' . $CrLf;
-				if (empty($this->sepa_xml_pti_in_ctti)) {	// Empty = at PmtInf, Set = at CdtTrfTxInf
+				if (empty($this->sepa_xml_pti_in_ctti) && $paymentgroup == 'SEPA') {	// Empty = at PmtInf, Set = at CdtTrfTxInf
 					$XML_SEPA_INFO .= '			<PmtTpInf>' . $CrLf;
 					$XML_SEPA_INFO .= '				<SvcLvl>' . $CrLf;
 					$XML_SEPA_INFO .= '					<Cd>SEPA</Cd>' . $CrLf;
@@ -3118,7 +3276,7 @@ class BonPrelevement extends CommonObject
 				 $XML_SEPA_INFO .= '					<AdrLine>'.self::sepaEscapeXML(dol_trunc(dol_string_nospecial(dol_string_unaccent(getDolGlobalString('MAIN_INFO_SOCIETE_ZIP').' '.getDolGlobalString('MAIN_INFO_SOCIETE_TOWN')), ' '), 70, 'right', 'UTF-8', 1)).'</AdrLine>'.$CrLf;
 				 $XML_SEPA_INFO .= '				</PstlAdr>'.$CrLf;
 				 $XML_SEPA_INFO .= '			</UltmtCdtr>'.$CrLf;*/
-				$XML_SEPA_INFO .= '			<ChrgBr>SLEV</ChrgBr>' . $CrLf; // Field "Responsible of fees". Must be SLEV
+				$XML_SEPA_INFO .= '			<ChrgBr>' . ($paymentgroup == 'SEPA' ? 'SLEV' : $account->getSepaChargeBearer()) . '</ChrgBr>' . $CrLf; // Field "Responsible of fees". Must be SLEV for SEPA payments
 				/*$XML_SEPA_INFO .= '			<CdtrSchmeId>'.$CrLf;
 				 $XML_SEPA_INFO .= '				<Id>'.$CrLf;
 				 $XML_SEPA_INFO .= '					<PrvtId>'.$CrLf;
@@ -3378,6 +3536,28 @@ class BonPrelevement extends CommonObject
 		$return .= '</div>';
 		$return .= '</div>';
 		return $return;
+	}
+
+	/**
+	 * Check if is bon prelevement for expense reports
+	 *
+	 * @return  int  	1 if OK, O if K0
+	 */
+	public function checkIfExpenseReportBonPrelevement(): int
+	{
+		$sql = "SELECT COUNT(*) AS nb FROM " . MAIN_DB_PREFIX . "prelevement as p";
+		$sql .= " INNER JOIN " . MAIN_DB_PREFIX . "prelevement_lignes as pl ON pl.rowid = p.fk_prelevement_lignes";
+		$sql .= " WHERE pl.fk_prelevement_bons = " . ((int) $this->id);
+		$sql .= " AND p.fk_expensereport IS NOT NULL";
+
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			dol_print_error($this->db);
+			return 0;
+		}
+		$obj = $this->db->fetch_object($resql);
+
+		return ($obj->nb > 0 ? 1 : 0);
 	}
 
 	/**
