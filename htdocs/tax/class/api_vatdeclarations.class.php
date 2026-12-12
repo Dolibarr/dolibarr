@@ -156,7 +156,12 @@ class VatDeclarations extends DolibarrApi
 		$result = $this->db->query($sql);
 
 		if (!$result) {
-			throw new RestException(503, 'Error when retrieving list of VAT declarations: '.$this->db->lasterror());
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('t' => 'tva'));
+			if ($errorcol) {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
+			dol_syslog(__METHOD__.' SQL error when retrieving list of VAT declarations: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving list of VAT declarations');
 		}
 
 		$num = $this->db->num_rows($result);
@@ -362,7 +367,12 @@ class VatDeclarations extends DolibarrApi
 
 		$result = $this->db->query($sql);
 		if (!$result) {
-			throw new RestException(503, 'Error when retrieving list of VAT payments: '.$this->db->lasterror());
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('t' => 'payment_vat', 's' => 'tva'));
+			if ($errorcol) {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
+			dol_syslog(__METHOD__.' SQL error when retrieving list of VAT payments: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving list of VAT payments');
 		}
 
 		$num = $this->db->num_rows($result);

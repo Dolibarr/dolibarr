@@ -254,6 +254,10 @@ class Donations extends DolibarrApi
 				$i++;
 			}
 		} else {
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('t' => 'don', 'ef' => 'don_extrafields'));
+			if ($errorcol) {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
 			dol_syslog(__METHOD__.' SQL error when retrieving donation list: '.$this->db->lasterror(), LOG_ERR);
 			throw new RestException(503, 'Error when retrieving donation list');
 		}
