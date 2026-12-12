@@ -106,6 +106,13 @@ if (empty($search_status) && GETPOSTISSET('search_status')) {
 } elseif (is_array($search_status) && count($search_status) == 0) {
 	$search_status = '';
 }
+// Accept the legacy default filter only when no status was submitted or configured.
+if ($search_status === '' && !GETPOSTISSET('search_status')) {
+	$legacyStatus = GETPOST('search_statut', 'int');
+	if ($legacyStatus !== '' && $legacyStatus !== '-1') {
+		$search_status = array($legacyStatus);
+	}
+}
 $search_paymentmode = GETPOST('search_paymentmode', 'intcomma');
 $search_paymentcond = GETPOST('search_paymentcond') ? GETPOSTINT('search_paymentcond') : '';
 $search_bankaccount = GETPOST('search_bankaccount', 'intcomma');
