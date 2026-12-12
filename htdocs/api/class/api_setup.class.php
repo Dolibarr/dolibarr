@@ -663,7 +663,7 @@ class Setup extends DolibarrApi
 		if ($id < 1) {
 			throw new RestException(400, 'Error: id < 1');
 		}
-		return $this->_fetchCcountry($id, '', '', $lang = '', $loadregions, $loadstates);
+		return $this->_fetchCcountry($id, '', '', $lang, $loadregions, $loadstates);
 	}
 
 	/**
@@ -685,7 +685,7 @@ class Setup extends DolibarrApi
 	 */
 	public function getCountryByCode($code, $lang = '', $loadregions = 0, $loadstates = 0)
 	{
-		return $this->_fetchCcountry(0, $code, '', $lang = '', $loadregions, $loadstates);
+		return $this->_fetchCcountry(0, $code, '', $lang, $loadregions, $loadstates);
 	}
 
 	/**
@@ -706,7 +706,7 @@ class Setup extends DolibarrApi
 	 */
 	public function getCountryByISO($iso, $lang = '', $loadregions = 0, $loadstates = 0)
 	{
-		return $this->_fetchCcountry(0, '', $iso, $lang = '', $loadregions, $loadstates);
+		return $this->_fetchCcountry(0, '', $iso, $lang, $loadregions, $loadstates);
 	}
 
 	/**
