@@ -352,7 +352,9 @@ class ICal
 			$text = trim($text); // trim one line
 			if (!empty($text)) {
 				// get Key and Value VCALENDAR:Begin -> Key = VCALENDAR, Value = begin
-				list($key, $value) = $this->retun_key_value($text);
+				$tmparray = $this->retun_key_value($text);
+				$key = $tmparray[0];
+				$value = $tmparray[1];
 				//var_dump($text.' -> '.$key.' - '.$value);
 
 				switch ($text) { // search special string
@@ -648,7 +650,9 @@ class ICal
 				$key = strtoupper($reg[1]).';VALUE=DATE';
 			} else {
 				// Date and time (the parameter VALUE=DATE-TIME, if any, is the default type and is ignored)
-				list($key, $value) = $this->ical_dt_date($key, $value);
+				$tmparray = $this->ical_dt_date($key, $value);
+				$key = $tmparray[0];
+				$value = $tmparray[1];
 			}
 		}
 
@@ -1014,7 +1018,7 @@ class ICal
 				$index = $i + ($skip ? max(0, intdiv($from - $dtstart, $step) - 1) : 0);
 				$time = $dtstart + $index * $step;
 				$periodstart = $time;
-				$day = $time - ((($time % 86400) + 86400) % 86400);
+				$day = $time - (((((int) $time) % 86400) + 86400) % 86400);
 				$ok = (empty($bymonth) || in_array((int) gmdate('n', $day), $bymonth));
 				if ($ok && !empty($bymonthday)) {
 					$nbdays = (int) gmdate('t', $day);
@@ -1070,7 +1074,7 @@ class ICal
 						$weekdays[] = $dayofweek0;
 					}
 					foreach ($weekdays as $weekday) {
-						$day = $periodstart + ((($weekday - $wkst + 7) % 7) * 86400);
+						$day = $periodstart + ((((int) ($weekday - $wkst + 7)) % 7) * 86400);
 						if (empty($bymonth) || in_array((int) gmdate('n', $day), $bymonth)) {
 							$days[] = $day;
 						}
@@ -1082,7 +1086,7 @@ class ICal
 						$monthindex += max(0, intdiv($monthsfrom, $interval) - 1) * $interval;
 					}
 					$year = $year0 + intdiv($monthindex, 12);
-					$month = $monthindex % 12 + 1;
+					$month = ((int) $monthindex) % 12 + 1;
 					$periodstart = gmmktime(0, 0, 0, $month, 1, $year);
 					if (empty($bymonth) || in_array($month, $bymonth)) {
 						$days = $this->getDaysOfMonth($year, $month, $byday, $bymonthday, $day0);
@@ -1108,7 +1112,7 @@ class ICal
 								continue;
 							}
 							foreach ($weekdays as $weekday) {
-								$days[] = $firstweek + ($number - 1) * 7 * 86400 + ((($weekday - $wkst + 7) % 7) * 86400);
+								$days[] = $firstweek + ($number - 1) * 7 * 86400 + ((((int) ($weekday - $wkst + 7)) % 7) * 86400);
 							}
 						}
 					} elseif (!empty($byyearday)) {
