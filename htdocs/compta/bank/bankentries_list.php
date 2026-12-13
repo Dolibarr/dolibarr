@@ -181,8 +181,9 @@ $object->fields = dol_sort_array($object->fields, 'position');
 $arrayfields = dol_sort_array($arrayfields, 'position');
 
 // Security check
-$fieldvalue = (!empty($id) ? $id : (!empty($ref) ? $ref : ''));
-$fieldtype = (!empty($ref) ? 'ref' : 'rowid');
+// The access check by ref keeps only digits of the ref, so we check on the id of the account found with the ref
+$fieldvalue = (!empty($id) ? $id : (!empty($ref) ? $object->id : ''));
+$fieldtype = 'rowid';
 if ($fieldvalue) {
 	if ($user->socid) {
 		$socid = $user->socid;
@@ -247,6 +248,21 @@ if (empty($reshook)) {
 	$permissiontodelete = $user->hasRight('banque', 'modifier');
 	$uploaddir = $conf->bank->dir_output;
 	include DOL_DOCUMENT_ROOT.'/core/actions_massactions.inc.php';
+}
+
+// Keep in sync with core/ajax/bankconciliate.php
+if (in_array($action, ['doprev', 'donext', 'dvprev', 'dvnext']) && ($user->hasRight('banque', 'modifier') || $user->hasRight('banque', 'consolidate'))) {
+	$bankline = new AccountLine($db);
+	$lineid = GETPOSTINT('rowid');
+	if ($action == 'doprev') {	// Test on permission already done
+		$bankline->dateo_previous($lineid);
+	} elseif ($action == 'donext') {	// Test on permission already done
+		$bankline->dateo_next($lineid);
+	} elseif ($action == 'dvprev') {	// Test on permission already done
+		$bankline->datev_previous($lineid);
+	} else {
+		$bankline->datev_next($lineid);
+	}
 }
 
 $rowids = GETPOST('rowid', 'array:int');
@@ -483,7 +499,7 @@ if (!empty($search_description)) {
 	$param .= '&search_description='.urlencode($search_description);
 }
 if (!empty($search_type)) {
-	$param .= '&type='.urlencode($search_type);
+	$param .= '&search_type='.urlencode($search_type);
 }
 if (!empty($search_thirdparty_user)) {
 	$param .= '&search_thirdparty='.urlencode($search_thirdparty_user);
@@ -1006,13 +1022,19 @@ if ($resql) {
 		print '<!-- Last bank statements -->'."\n";
 		print $langs->trans("LastAccountStatements").' : ';
 
+		$nbmaxlinks = (empty($conf->dol_optimize_smallscreen) ? 5 : 2);	// Number of links of last statements to show
+		$j = 0;
 		foreach ($last_receipts as $num_releve) {
-			$newentreyinlist = '<a target="_blank" href="'.DOL_URL_ROOT.'/compta/bank/releve.php?account='.((int) $id).'&num='.urlencode($num_releve).'">';
+			if ($j >= $nbmaxlinks) {
+				break;
+			}
+			$newentreyinlist = '<a target="releve'.dol_escape_htmltag(dol_sanitizeFileName($id.'_'.$num_releve)).'" href="'.DOL_URL_ROOT.'/compta/bank/releve.php?account='.((int) $id).'&num='.urlencode($num_releve).'">';
 			$newentreyinlist .= img_picto($num_releve, 'generic', 'class="paddingright"');
 			$newentreyinlist .= dol_escape_htmltag($num_releve).'</a> &nbsp; ';
 			$listoflastreceipts = $newentreyinlist.$listoflastreceipts;
+			$j++;
 		}
-		if ($numr >= $nbmax) {
+		if ($numr > $nbmaxlinks) {
 			$listoflastreceipts = "... &nbsp; ".$listoflastreceipts;
 		}
 		print $listoflastreceipts;
@@ -1116,7 +1138,7 @@ if ($resql) {
 	}
 	if (!empty($arrayfields['b.rowid']['checked'])) {
 		print '<td class="liste_titre">';
-		print '<input type="text" class="flat" name="search_ref" size="2" value="'.dol_escape_htmltag($search_ref).'">';
+		print '<input type="text" class="flat" name="search_ref" size="2" value="'.dolPrintLabelForAttribute($search_ref).'">';
 		print '</td>';
 	}
 	if (!empty($arrayfields['b.label']['checked'])) {
@@ -1634,9 +1656,9 @@ if ($resql) {
 			print "</span>";
 			print '&nbsp;';
 			print '<span class="inline-block">';
-			print '<a class="ajaxforbankoperationchange" href="'.$_SERVER['PHP_SELF'].'?action=doprev&amp;account='.$objp->bankid.'&amp;rowid='.$objp->rowid.'">';
+			print '<a class="ajaxforbankoperationchange" href="'.$_SERVER['PHP_SELF'].'?action=doprev&amp;token='.newToken().'&amp;account='.$objp->bankid.'&amp;rowid='.$objp->rowid.'">';
 			print img_edit_remove()."</a> ";
-			print '<a class="ajaxforbankoperationchange" href="'.$_SERVER['PHP_SELF'].'?action=donext&amp;account='.$objp->bankid.'&amp;rowid='.$objp->rowid.'">';
+			print '<a class="ajaxforbankoperationchange" href="'.$_SERVER['PHP_SELF'].'?action=donext&amp;token='.newToken().'&amp;account='.$objp->bankid.'&amp;rowid='.$objp->rowid.'">';
 			print img_edit_add()."</a>";
 			print '</span>';
 			print "</td>\n";
@@ -1653,9 +1675,9 @@ if ($resql) {
 			print "</span>";
 			print '&nbsp;';
 			print '<span class="inline-block">';
-			print '<a class="ajaxforbankoperationchange" href="'.$_SERVER['PHP_SELF'].'?action=dvprev&amp;account='.$objp->bankid.'&amp;rowid='.$objp->rowid.'">';
+			print '<a class="ajaxforbankoperationchange" href="'.$_SERVER['PHP_SELF'].'?action=dvprev&amp;token='.newToken().'&amp;account='.$objp->bankid.'&amp;rowid='.$objp->rowid.'">';
 			print img_edit_remove()."</a> ";
-			print '<a class="ajaxforbankoperationchange" href="'.$_SERVER['PHP_SELF'].'?action=dvnext&amp;account='.$objp->bankid.'&amp;rowid='.$objp->rowid.'">';
+			print '<a class="ajaxforbankoperationchange" href="'.$_SERVER['PHP_SELF'].'?action=dvnext&amp;token='.newToken().'&amp;account='.$objp->bankid.'&amp;rowid='.$objp->rowid.'">';
 			print img_edit_add()."</a>";
 			print '</span>';
 			print "</td>\n";
@@ -1761,7 +1783,7 @@ if ($resql) {
 				}
 				print $tmpuser->getNomUrl(-1);
 			} elseif ($thirdstr) {
-				print $thirdstr;
+				print dolPrintLabel($thirdstr);
 			} else {
 				print '&nbsp;';
 			}
@@ -1879,18 +1901,6 @@ if ($resql) {
 			}
 		}
 
-		if (!empty($arrayfields['b.fk_bordereau']['checked'])) {
-			print '<td class="nowraponall center">';
-			if ($objp->fk_bordereau > 0) {
-				$bordereaustatic->fetch($objp->fk_bordereau);
-				print $bordereaustatic->getNomUrl();
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
 		// Extra fields
 		$obj = $objp; // Because extrafield template use $obj and not $objp as object variable name
 		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_print_fields.tpl.php';
@@ -1954,31 +1964,36 @@ if ($resql) {
 
 	// Show total line
 	if (isset($totalarray['totaldebfield']) || isset($totalarray['totalcredfield'])) {
-		print '<tr class="liste_total">';
-		$i = 0;
-		while ($i < $totalarray['nbfield']) {
-			$i++;
-			if ($i == 1) {
-				if ($num < $limit && empty($offset)) {
-					print '<td class="left">'.$langs->trans("Total").'</td>';
+		$nbcurrencies = (empty($totalarray['totalpercurrency']) ? 0 : count($totalarray['totalpercurrency']));
+
+		// Show the global total line only when all lines are in the same currency (otherwise amounts would be mixed)
+		if ($nbcurrencies <= 1) {
+			print '<tr class="liste_total">';
+			$i = 0;
+			while ($i < $totalarray['nbfield']) {
+				$i++;
+				if ($i == 1) {
+					if ($num < $limit && empty($offset)) {
+						print '<td class="left">'.$langs->trans("Total").'</td>';
+					} else {
+						print '<td class="left tdoverflowmax50" title="'.$langs->trans("Totalforthispage").'">'.$langs->trans("Totalforthispage").'</td>';
+					}
+				} elseif ($totalarray['totaldebfield'] == $i) {
+					print '<td class="right"><span class="amount">'.price(-1 * $totalarray['totaldeb']).'</span></td>';
+				} elseif ($totalarray['totalcredfield'] == $i) {
+					print '<td class="right"><span class="amount">'.price($totalarray['totalcred']).'</span></td>';
+				} elseif ($i == $posconciliatecol) {
+					print '<td class="center">';
+					print '</td>';
 				} else {
-					print '<td class="left tdoverflowmax50" title="'.$langs->trans("Totalforthispage").'">'.$langs->trans("Totalforthispage").'</td>';
+					print '<td></td>';
 				}
-			} elseif ($totalarray['totaldebfield'] == $i) {
-				print '<td class="right"><span class="amount">'.price(-1 * $totalarray['totaldeb']).'</span></td>';
-			} elseif ($totalarray['totalcredfield'] == $i) {
-				print '<td class="right"><span class="amount">'.price($totalarray['totalcred']).'</span></td>';
-			} elseif ($i == $posconciliatecol) {
-				print '<td class="center">';
-				print '</td>';
-			} else {
-				print '<td></td>';
 			}
+			print '</tr>';
 		}
-		print '</tr>';
 
 		// Show one line per currency when the list holds accounts in several currencies
-		if (count($totalarray['totalpercurrency']) > 1) {
+		if ($nbcurrencies > 1) {
 			foreach ($totalarray['totalpercurrency'] as $currencycode => $totalpercurrency) {
 				print '<tr class="liste_total">';
 				$i = 0;

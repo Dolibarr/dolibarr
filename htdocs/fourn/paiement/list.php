@@ -351,7 +351,7 @@ if ($search_company) {
 	$param .= '&search_company='.urlencode($search_company);
 }
 if ($search_payment_type) {
-	$param .= '&search_company='.urlencode($search_payment_type);
+	$param .= '&search_payment_type='.urlencode($search_payment_type);
 }
 if ($search_cheque_num) {
 	$param .= '&search_cheque_num='.urlencode($search_cheque_num);
@@ -557,7 +557,7 @@ if (!empty($arrayfields['p.amount']['checked'])) {
 }
 
 // Hook fields
-$parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder);
+$parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder, 'totalarray' => &$totalarray);
 $reshook = $hookmanager->executeHooks('printFieldListTitle', $parameters); // Note that $action and $object may have been modified by hook
 print $hookmanager->resPrint;
 

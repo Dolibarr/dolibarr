@@ -1073,6 +1073,15 @@ class Website extends CommonObject
 
 		// Remove non required files (will be re-generated during the import)
 		dol_delete_file($conf->website->dir_temp.'/'.$website->ref.'/containers/master.inc.php');
+		if (!getDolGlobalInt('WEBSITE_EXPORT_KEEP_FILES_OF_PAGES')) {
+			// Remove all pageX.tpl.php, including orphan files of pages no longer in database, so they are not exported
+			dol_delete_file($conf->website->dir_temp.'/'.$website->ref.'/containers/page*.tpl.php', 0, 0, 0, null, false, 0);
+		}
+		// Do not export an empty manifest.json (the import works without it)
+		$manifestjsonintemp = $conf->website->dir_temp.'/'.$website->ref.'/containers/manifest.json';
+		if (dol_is_file($manifestjsonintemp) && trim((string) file_get_contents(dol_osencode($manifestjsonintemp))) === '') {
+			dol_delete_file($manifestjsonintemp, 1, 0, 0, null, false, 0);
+		}
 
 		// Copy file README.md and LICENSE from directory containers into directory root
 		if (dol_is_file($conf->website->dir_temp.'/'.$website->ref.'/containers/README.md')) {
@@ -1285,7 +1294,7 @@ class Website extends CommonObject
 	 */
 	public function importWebSite($pathtofile)
 	{
-		global $conf, $mysoc, $user;
+		global $conf, $langs, $mysoc, $user;
 
 		$error = 0;
 
@@ -1405,19 +1414,24 @@ class Website extends CommonObject
 		dolSaveJsFile($conf->website->dir_output.'/'.$object->ref.'/javascript.js.php', $jscontent);
 
 
-		// Now generate the manifest.json.php
-		$filemanifestjson = dol_osencode($conf->website->dir_temp.'/'.$object->ref.'/containers/manifest.json.php');
+		// Now generate the manifest.json (old templates provide a manifest.json.php with a PHP wrapper around the JSON content)
+		$filemanifestjson = dol_osencode($conf->website->dir_temp.'/'.$object->ref.'/containers/manifest.json');
+		if (!dol_is_file($conf->website->dir_temp.'/'.$object->ref.'/containers/manifest.json')) {
+			$filemanifestjson = dol_osencode($conf->website->dir_temp.'/'.$object->ref.'/containers/manifest.json.php');
+		}
 		$manifestjsoncontent = @file_get_contents($filemanifestjson);
 		// Clean the manifestjson file to remove php code and get only html part
 		$manifestjsoncontent = preg_replace('/<\?php \/\/ BEGIN PHP[^\?]*END PHP( \?>)?\n*/ims', '', $manifestjsoncontent);
-		// Check there is no PHP content into the imported file (must be only HTML + JS)
+		// Check there is no PHP content into the imported file (must be only JSON)
 		$phpcontent = dolKeepOnlyPhpCode($manifestjsoncontent);
 		if ($phpcontent) {
-			$this->error = 'Error: you try to import a website with a page with PHP dynamic content in '.$filename.'.';
+			$this->error = 'Error: you try to import a website with a page with PHP dynamic content in manifest.json.';
 			$this->errors[] = $this->error;
 			return -1;
 		}
-		dolSaveManifestJson($conf->website->dir_output.'/'.$object->ref.'/manifest.json.php', $manifestjsoncontent);
+		$manifestjsoncontent = trim($manifestjsoncontent);
+		dolSaveManifestJson($conf->website->dir_output.'/'.$object->ref.'/manifest.json', ($manifestjsoncontent ? $manifestjsoncontent."\n" : ''));
+		dol_delete_file($conf->website->dir_output.'/'.$object->ref.'/manifest.json.php');
 
 
 		// Now generate the master.inc.php page
@@ -1433,7 +1447,7 @@ class Website extends CommonObject
 		if (dol_is_dir($conf->website->dir_temp.'/'.$object->ref.'/medias/image/websitekey')) {
 			$result = dolCopyDir($conf->website->dir_temp.'/'.$object->ref.'/medias/image/websitekey', $conf->website->dir_output.'/'.$object->ref.'/medias/image/'.$object->ref, '0', 1);
 			if ($result < 0) {
-				$this->error = 'Failed to copy files into '.$conf->website->dir_output.'/'.$object->ref.'/medias/image/'.$object->ref.'.';
+				$this->error = 'Failed to copy medias images from '.$conf->website->dir_temp.'/'.$object->ref.'/medias/image/websitekey into '.$conf->website->dir_output.'/'.$object->ref.'/medias/image/'.$object->ref.'.';
 				dol_syslog($this->error, LOG_WARNING);
 				$this->errors[] = $this->error;
 				return -5;
@@ -1444,7 +1458,7 @@ class Website extends CommonObject
 		if (dol_is_dir($conf->website->dir_temp.'/'.$object->ref.'/medias/js/websitekey')) {
 			$result = dolCopyDir($conf->website->dir_temp.'/'.$object->ref.'/medias/js/websitekey', $conf->website->dir_output.'/'.$object->ref.'/medias/js/'.$object->ref, '0', 1);
 			if ($result < 0) {
-				$this->error = 'Failed to copy files into '.$conf->website->dir_output.'/'.$object->ref.'/medias/js/'.$object->ref.'.';
+				$this->error = 'Failed to copy medias js into '.$conf->website->dir_output.'/'.$object->ref.'/medias/js/'.$object->ref.'.';
 				dol_syslog($this->error, LOG_WARNING);
 				$this->errors[] = $this->error;
 				return -6;
@@ -1454,6 +1468,42 @@ class Website extends CommonObject
 		$sqlfile = $conf->website->dir_temp."/".$object->ref.'/website_pages.sql';
 
 		$result = dolReplaceInFile($sqlfile, $arrayreplacement);
+
+		// Warn if source contains 4-byte UTF-8 chars (emojis...) but the target MySQL table or connection charset (utf8/utf8mb3) can't store them
+		if (in_array($this->db->type, array('mysql', 'mysqli'))) {
+			$sqlfilecontent = (string) file_get_contents($sqlfile);
+			if (preg_match('/[\xF0-\xF4][\x80-\xBF]{3}/', $sqlfilecontent)) {
+				$collation = '';
+				$infotable = $this->db->DDLInfoTable(MAIN_DB_PREFIX.'website_page');
+				foreach ($infotable as $infocolumn) {
+					if ($infocolumn[0] == 'content') {
+						$collation = (string) $infocolumn[2];
+						break;
+					}
+				}
+				if ($collation && !preg_match('/^utf8mb4/i', $collation)) {
+					$langs->load("website");
+					$this->warnings[] = $langs->trans("WarningWebsiteTemplateHas4BytesCharsButDatabaseNotUtf8mb4", MAIN_DB_PREFIX.'website_page', $collation);
+					dol_syslog(__METHOD__." The sql file contains 4-byte UTF-8 chars but table collation is ".$collation, LOG_WARNING);
+				}
+				// The connection charset must also be utf8mb4, else 4-byte chars are rejected before reaching the table
+				$connectioncharset = '';
+				$resqlcharset = $this->db->query("SHOW SESSION VARIABLES LIKE 'character_set_connection'");
+				if ($resqlcharset) {
+					$objcharset = $this->db->fetch_object($resqlcharset);
+					if ($objcharset) {
+						$connectioncharset = (string) $objcharset->Value;
+					}
+					$this->db->free($resqlcharset);
+				}
+				if ($connectioncharset && !preg_match('/^utf8mb4/i', $connectioncharset)) {
+					$langs->load("website");
+					$this->warnings[] = $langs->trans("WarningWebsiteTemplateHas4BytesCharsButConnectionNotUtf8mb4", $connectioncharset);
+					dol_syslog(__METHOD__." The sql file contains 4-byte UTF-8 chars but database connection charset is ".$connectioncharset, LOG_WARNING);
+				}
+			}
+			unset($sqlfilecontent);
+		}
 
 		$this->db->begin();
 
@@ -1675,6 +1725,21 @@ class Website extends CommonObject
 			}
 			$filewrapper = $pathofwebsite.'/wrapper.php';
 			dolSaveIndexPage($pathofwebsite, $fileindex, $filetpl, $filewrapper, $object);	// This includes also a version of index.php into sublanguage directories
+
+			// Migrate the old manifest.json.php (JSON with a PHP wrapper) into a static manifest.json now that pages link to manifest.json
+			$filemanifestjsonold = $pathofwebsite.'/manifest.json.php';
+			if (dol_is_file($filemanifestjsonold)) {
+				require_once DOL_DOCUMENT_ROOT.'/core/lib/website.lib.php';
+				require_once DOL_DOCUMENT_ROOT.'/core/lib/website2.lib.php';
+				if (!dol_is_file($pathofwebsite.'/manifest.json')) {
+					$manifestjsoncontent = (string) @file_get_contents($filemanifestjsonold);
+					$manifestjsoncontent = trim(preg_replace('/<\?php \/\/ BEGIN PHP[^\?]*END PHP( \?>)?\n*/ims', '', $manifestjsoncontent));
+					if (!dolKeepOnlyPhpCode($manifestjsoncontent)) {	// Never copy PHP code into the static file
+						dolSaveManifestJson($pathofwebsite.'/manifest.json', ($manifestjsoncontent ? $manifestjsoncontent."\n" : ''));
+					}
+				}
+				dol_delete_file($filemanifestjsonold);
+			}
 		}
 
 		// Erase cache files
@@ -1911,48 +1976,40 @@ class Website extends CommonObject
 			return -1;
 		}
 
-		$destdir = null;  // Otherwise only set when 'WEBSITE_ALLOW_OVERWRITE_GIT_SOURCE' is not falsy.
-		$destdirrel = '';  // Otherwise only set when 'WEBSITE_ALLOW_OVERWRITE_GIT_SOURCE' is not falsy.
+		$destdir = null;  // Filled later with the resolved export path
+		$destdirrel = '';
 		// Replace modified files into the doctemplates directory.
-		if (getDolGlobalString('WEBSITE_ALLOW_OVERWRITE_GIT_SOURCE')) {
-			// If the user has not specified a path
-			if (empty($exportPath)) {
-				$destdirrel = 'install/doctemplates/websites/'.$website->name_template;
-				$destdir = DOL_DOCUMENT_ROOT.'/'.$destdirrel;
-			} else {
-				$exportPath = rtrim($exportPath, '/');
-				if (strpos($exportPath, '..') !== false) {
-					$this->error = "Invalid path.";
+		// If the user has not specified a path
+		if (empty($exportPath)) {
+			$destdirrel = 'install/doctemplates/websites/'.$website->name_template;
+			$destdir = DOL_DOCUMENT_ROOT.'/'.$destdirrel;
+		} else {
+			$exportPath = rtrim($exportPath, '/');
+			if (strpos($exportPath, '..') !== false) {
+				$this->error = "Invalid path.";
+				$this->errors[] = $this->error;
+				return -1;
+			}
+			// if path start with / (absolute path)
+			if (strpos($exportPath, '/') === 0 || preg_match('/^[a-zA-Z]:/', $exportPath)) {
+				if (!is_dir($exportPath)) {
+					$this->error = "The specified absolute path does not exist.";
 					$this->errors[] = $this->error;
 					return -1;
 				}
-				// if path start with / (absolute path)
-				if (strpos($exportPath, '/') === 0 || preg_match('/^[a-zA-Z]:/', $exportPath)) {
-					if (!is_dir($exportPath)) {
-						$this->error = "The specified absolute path does not exist.";
-						$this->errors[] = $this->error;
-						return -1;
-					}
 
-					if (!is_writable($exportPath)) {
-						$this->error = "The specified absolute path is not writable.";
-						$this->errors[] = $this->error;
-						return -1;
-					}
-					$destdirrel = $exportPath;
-					$destdir = $exportPath;
-				} else {
-					// relatif path
-					$destdirrel = 'install/doctemplates/websites/'.$exportPath;
-					$destdir = DOL_DOCUMENT_ROOT.'/'.$destdirrel;
+				if (!is_writable($exportPath)) {
+					$this->error = "The specified absolute path is not writable.";
+					$this->errors[] = $this->error;
+					return -1;
 				}
+				$destdirrel = $exportPath;
+				$destdir = $exportPath;
+			} else {
+				// relatif path
+				$destdirrel = 'install/doctemplates/websites/'.$exportPath;
+				$destdir = DOL_DOCUMENT_ROOT.'/'.$destdirrel;
 			}
-		}
-
-		if ($destdir === null) {
-			$this->error = "The destination path is not determined.";
-			$this->errors[] = $this->error;
-			return -1;
 		}
 
 		dol_mkdir($destdir);
@@ -1961,6 +2018,15 @@ class Website extends CommonObject
 			$this->error = "The specified path ".$destdir." is not writable.";
 			$this->errors[] = $this->error;
 			return -1;
+		}
+
+		if (!getDolGlobalInt('WEBSITE_EXPORT_KEEP_FILES_OF_PAGES')) {
+			// Remove old pageX.tpl.php of the target: they are not into the export so they would stay as orphan files
+			dol_delete_file($destdir.'/containers/page*.tpl.php', 0, 0, 0, null, false, 0);
+		}
+		// Remove the obsolete manifest.json.php of the target (replaced by manifest.json). If the export still contains one, the uncompress restores it.
+		if (dol_is_file($destdir.'/containers/manifest.json.php')) {
+			dol_delete_file($destdir.'/containers/manifest.json.php', 1, 0, 0, null, false, 0);
 		}
 
 		// Export on target sources
@@ -2034,248 +2100,5 @@ class Website extends CommonObject
 			$this->db->rollback();
 			return -1;
 		}
-	}
-
-	/**
-	 * Compare two files has not same name but same content
-	 * @param  string   $dossierSource        filepath of folder source
-	 * @param  string   $dossierDestination   filepath of folder dest
-	 * @param  array{fullname:string}   $fichierModifie       files modified
-	 * @return array<mixed,mixed|mixed>    empty if KO, array if OK
-	 */
-	public function compareFichierModifie($dossierSource, $dossierDestination, $fichierModifie)
-	{
-
-		$fichiersSource = [];
-		$fichiersDestination = [];
-
-		$fichierWithNoPage = [];
-		$fichierWithNoPageInDest = [];
-
-		// Filter source files
-		foreach (dol_dir_list($dossierSource, "files") as $file) {
-			if (preg_match('/^page\d+/', $file['name']) && !str_contains($file['name'], '.old')) {
-				$fichiersSource[] = $file;
-			} else {
-				$fichierWithNoPage[] = $file;
-			}
-		}
-
-		// Filter destination files
-		foreach (dol_dir_list($dossierDestination, "all", 1) as $file) {
-			if (preg_match('/^page\d+/', $file['name']) && !str_contains($file['name'], '.old')) {
-				$fichiersDestination[] = $file;
-			} else {
-				$fichierWithNoPageInDest[] = $file;
-			}
-		}
-
-		// find index source and search it in folder destination
-		$numOfPageSource = 0;
-		foreach ($fichiersSource as $index => $file) {
-			if ($file['name'] == basename($fichierModifie['fullname'])) {
-				$numOfPageSource = $this->extractNumberFromFilename($file['name']);
-				break;
-			}
-		}
-
-		//search numPage where was declared
-		$filesFound = array();
-		foreach ($fichierWithNoPage as $filesource) {
-			$fileContent = file_get_contents($filesource['fullname']);
-			if (strpos($fileContent, "require './page".$numOfPageSource.".tpl.php'") !== false) {
-				$filesFound = $filesource;
-				break;
-			}
-		}
-		// find file with same name and extract num page in destination folder
-		$numPagesFound = '';
-		foreach ($fichierWithNoPageInDest as $filedest) {
-			if ($filedest['name'] === $filesFound['name']) {
-				$fileContent = file_get_contents($filedest['fullname']);
-				if (preg_match("/page\d+\.tpl\.php/", $fileContent, $matches)) {
-					$numPagesFound = $matches[0];
-					break;
-				}
-			}
-		}
-		//search file with the number of pages found
-		$fileNeeded = array();
-		foreach ($fichiersDestination as $index => $file) {
-			if ($file['name'] == $numPagesFound) {
-				$fileNeeded = $file;
-				break;
-			}
-		}
-
-		if (isset($fileNeeded)) {
-			$sourceContent = file_get_contents($fichierModifie['fullname']);
-			if (file_exists($fileNeeded['fullname'])) {
-				$destContent = file_get_contents($fileNeeded['fullname']);
-
-				$numOfPageDest = $this->extractNumberFromFilename($fileNeeded['name']);
-				$differences = $this->showDifferences($destContent, $sourceContent, array($numOfPageDest,$numOfPageSource));
-				$differences['file_destination'] = $fileNeeded;
-			} else {
-				$differences = array();
-			}
-			return $differences;
-		}
-		return array();
-	}
-
-	/**
-	 * Remove spaces in string
-	 * @param   string   $str    string
-	 * @return string
-	 */
-	private function normalizeString($str)
-	{
-		$str = str_replace("\r\n", "\n", $str);
-		$str = str_replace("\r", "\n", $str);
-		return $str;
-	}
-
-	/**
-	 * show difference between to string
-	 * @param string  $str1   first string
-	 * @param string  $str2   second string
-	 * @param int[]  $exceptNumPge    num of page files we don't want to change
-	 * @return array<mixed,mixed|mixed>      Array
-	 */
-	protected function showDifferences($str1, $str2, $exceptNumPge = array())
-	{
-		$diff = array();
-		$str1 = $this->normalizeString($str1);
-		$str2 = $this->normalizeString($str2);
-
-		$lines1 = explode("\n", $str1);
-		$lines2 = explode("\n", $str2);
-
-		$linesShouldChange = array();
-		$linesShouldNotChange = array();
-		$linefound = array();
-		$countNumPage = count($exceptNumPge);
-
-		for ($i = 0;$i < $countNumPage; $i++) {
-			$linefound[$i] = array();
-			$linefound[$i]['meta'] = '/content="' . preg_quote((string) $exceptNumPge[$i], '/') . '" \/>/';
-			$linefound[$i]['output'] = '/dolWebsiteOutput\(\$tmp, "html", ' . preg_quote((string) $exceptNumPge[$i], '/') . '\);/';
-		}
-
-		if (isset($linefound[1])) {
-			$maxLines = max(count($lines1), count($lines2));
-			for ($lineNum = 0; $lineNum < $maxLines; $lineNum++) {
-				$lineContent1 = $lines1[$lineNum] ?? '';
-				$lineContent2 = $lines2[$lineNum] ?? '';
-				if (preg_match($linefound[0]['output'], $lineContent1)) {
-					$linesShouldChange[] = $lineContent1;
-				}
-				if (preg_match($linefound[0]['meta'], $lineContent1)) {
-					$linesShouldChange[] = $lineContent1;
-				}
-				if (preg_match($linefound[1]['output'], $lineContent2)) {
-					$linesShouldNotChange[] = $lineContent2;
-				}
-				if (preg_match($linefound[1]['meta'], $lineContent2)) {
-					$linesShouldNotChange[] = $lineContent2;
-				}
-				if ($lineContent1 !== $lineContent2) {
-					if (isset($lines1[$lineNum]) && !isset($lines2[$lineNum])) {
-						// Line deleted from the source
-						$diff["Supprimée à la ligne " . ($lineNum + 1)] = $lineContent1;
-					} elseif (!isset($lines1[$lineNum]) && isset($lines2[$lineNum])) {
-						// New line added to the target
-						$diff["Ajoutée à la ligne " . ($lineNum + 1)] = $lineContent2;
-					} else {
-						// Found a difference
-						$diff["Modifiée à la ligne " . ($lineNum + 1)] = $lineContent2;
-					}
-				}
-			}
-		}
-
-
-		if (empty($linesShouldChange)) {
-			$linesShouldChange[0] = '<meta name="dolibarr:pageid" content="'.$exceptNumPge[0].'" />';
-			$linesShouldChange[1] = '$tmp = ob_get_contents(); ob_end_clean(); dolWebsiteOutput($tmp, "html", '.$exceptNumPge[0].');';
-		}
-
-		$replacementMapping = array();
-		if (!empty($linesShouldNotChange)) {
-			$i = 0;
-			foreach ($linesShouldNotChange as $numLigne => $ligneRemplacement) {
-				if (isset($linesShouldChange[$numLigne])) {
-					$replacementMapping[$ligneRemplacement] = $linesShouldChange[$numLigne];
-				} else {
-					$replacementMapping[$ligneRemplacement] = $linesShouldChange[$i];
-				}
-				$i++;
-			}
-			$diff['lignes_dont_change'] = $replacementMapping;
-		}
-		// search path of image and replace it with the correct path
-		$pattern = '/medias\/image\/'.preg_quote($this->ref, '/').'\/([^\'"\s]+)/';
-
-		foreach ($diff as $key => $value) {
-			// Ensure the value is a string
-			if (is_string($value)) {
-				if (preg_match($pattern, $value)) {
-					$newValue = preg_replace($pattern, 'medias/image/'.$this->name_template.'/$1', $value);
-					$diff[$key] = $newValue;
-				}
-			}
-		}
-		return $diff;
-	}
-
-	/**
-	 * Replace line by line in file using numbers of the lines
-	 *
-	 * @param 	string 		$inplaceFile	path of file to modify in place
-	 * @param 	array<int|string,string|array<string,string>> 	$differences 	array of differences between files
-	 * @return 	int<-2,0>					Return 0 if we can replace, <0 if not (-2=not writable)
-	 */
-	protected function replaceLineUsingNum($inplaceFile, $differences)
-	{
-		if (file_exists($inplaceFile)) {
-			dolChmod($inplaceFile, '0664');
-		}
-		if (!is_writable($inplaceFile)) {
-			return -2;
-		}
-
-		unset($differences['file_destination']);
-		$contentDest = file($inplaceFile, FILE_IGNORE_NEW_LINES);
-		foreach ($differences as $key => $ligneSource) {
-			$matches = array();
-			if (preg_match('/(Ajoutée|Modifiée) à la ligne (\d+)/', $key, $matches)) {
-				$typeModification = $matches[1];
-				$numLigne = (int) $matches[2] - 1;
-
-				if ($typeModification === 'Ajoutée') {
-					array_splice($contentDest, $numLigne, 0, $ligneSource);
-				} elseif ($typeModification === 'Modifiée') {
-					$contentDest[$numLigne] = $ligneSource;
-				}
-			} elseif (preg_match('/Supprimée à la ligne (\d+)/', $key, $matches)) {
-				$numLigne = (int) $matches[1] - 1;
-				unset($contentDest[$numLigne]);
-			}
-		}
-		// Reindex the table keys
-		$contentDest = array_values($contentDest);
-		$stringreplacement = implode("\n", $contentDest);
-
-		file_put_contents($inplaceFile, $stringreplacement);
-		dolChmod($inplaceFile);
-
-		foreach ($differences['lignes_dont_change'] as $linechanged => $line) {
-			if (in_array($linechanged, $contentDest)) {
-				dolReplaceInFile($inplaceFile, array($linechanged => $line));
-			}
-		}
-
-		return 0;
 	}
 }
