@@ -164,6 +164,16 @@ if ($id > 0) {
 	$permissiontoeditpasswordandsee = ((($user->id == $id) && $user->hasRight("user", "self", "password")) || (($user->id != $id) && $user->hasRight("user", "user", "password") && $user->admin))&& (empty($user->socid) || $user->socid == $object->socid);
 	$permissiontoeditpasswordandsend = ((($user->id == $id) && $user->hasRight("user", "self", "password")) || (($user->id != $id) && $user->hasRight("user", "user", "password")))&& (empty($user->socid) || $user->socid == $object->socid);
 }
+// Users are shared in transverse mode, so other users can be managed only from the master entity (same rule as user/list.php)
+if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && $conf->entity > 1 && !empty($user->entity)) {
+	$permissiontoadd = false;
+	$permissiontodisable = false;
+	if ($user->id != $id) {
+		$permissiontoedit = false;
+		$permissiontoeditpasswordandsee = false;
+		$permissiontoeditpasswordandsend = false;
+	}
+}
 
 $permissiontoeditextra = $permissiontoedit;
 if (GETPOST('attribute', 'aZ09') && !empty($extrafields->attributes[$object->table_element]['perms'][GETPOST('attribute', 'aZ09')])) {
