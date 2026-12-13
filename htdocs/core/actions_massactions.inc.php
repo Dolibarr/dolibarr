@@ -5,6 +5,7 @@
  * Copyright (C) 2019 	    Ferran Marcet           <fmarcet@2byte.es>
  * Copyright (C) 2019-2026  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -62,6 +63,7 @@
  * @var ?string $permissiontoread
  * @var ?string $permissiontodelete
  * @var ?string $permissiontoclose
+ * @var ?string $permissiontocancel
  * @var ?string $permissiontoapprove
  * @var ?string $option
  * @var int $deliveryreceipt
@@ -79,6 +81,7 @@
 @phan-var-force ?string $permissiontoread
 @phan-var-force ?string $permissiontodelete
 @phan-var-force ?string $permissiontoclose
+@phan-var-force ?string $permissiontocancel
 @phan-var-force ?string $permissiontoapprove
 @phan-var-force ?int[] $toselect
 @phan-var-force ?string $diroutputmassaction
@@ -199,6 +202,7 @@ if (!$error && $massaction == 'confirm_presend') {
 				$listofobjectid[$toselectid] = $toselectid;
 
 				// Set $tmpobjectid that is ID of parent object (thirdparty or user in most cases)
+				// fk_soc and socid are declared in child classes: @phan-suppress-next-line PhanUndeclaredProperty
 				$tmpobjectid = ($objecttmp->fk_soc ? $objecttmp->fk_soc : $objecttmp->socid);
 				if ($objecttmp->element == 'societe') {
 					'@phan-var-force Societe $objecttmp';
@@ -375,6 +379,17 @@ if (!$error && $massaction == 'confirm_presend') {
 
 				// Test recipient
 				if (empty($sendto)) { 	// For the case, no recipient were set (multi thirdparties send)
+					// Hook to allow an external module to define the recipient of an object (for example a thirdparty in charge instead of the thirdparty of the object)
+					$parameters = array('objectid' => $objectid, 'thirdpartyid' => $thirdpartyid, 'listofobjectcontacts' => $listofobjectcontacts);
+					$reshook = $hookmanager->executeHooks('getMassActionRecipient', $parameters, $objectobj, $action); // Note that $action and $objectobj may have been modified by some hooks
+					if ($reshook < 0) {
+						setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
+					} elseif ($reshook > 0 && !empty($hookmanager->resArray['sendto'])) {
+						$sendto = $hookmanager->resArray['sendto'];
+						$contactidtosend = (empty($hookmanager->resArray['sendtoid']) ? array() : (array) $hookmanager->resArray['sendtoid']);
+					}
+				}
+				if (empty($sendto)) {
 					if ($objectobj->element == 'societe') {
 						$sendto = $objectobj->email;
 					} elseif ($objectobj->element == 'expensereport') {
@@ -818,7 +833,7 @@ if (!$error && $massaction == 'confirm_presend') {
 }
 
 
-if (!$error && $massaction == 'cancelorders') {
+if (!$error && $massaction == 'cancelorders' && !empty($permissiontocancel)) {
 	$db->begin();
 
 	$nbok = 0;
@@ -828,6 +843,12 @@ if (!$error && $massaction == 'cancelorders') {
 		$cmd = new Commande($db);
 		if ($cmd->fetch($id_order) <= 0) {
 			continue;
+		}
+		// Check the user can access this order (external users, sales representatives restrictions)
+		if (!checkUserAccessToObject($user, array('commande'), $cmd, 'commande', '', 'fk_soc', 'rowid')) {
+			setEventMessages($langs->trans("ErrorForbidden"), null, 'errors');
+			$error++;
+			break;
 		}
 
 		if ($cmd->status != Commande::STATUS_VALIDATED) {
@@ -1434,7 +1455,7 @@ if (!$error && ($action == 'updateprice' && $confirm == 'yes') && $permissiontoa
 	$nbok = 0;
 	$db->begin();
 	if (GETPOSTISSET('pricerate')) {
-		$pricepercentage = GETPOSTINT('pricerate');
+		$pricepercentage = GETPOSTFLOAT('pricerate');
 		if ($pricepercentage == 0) {
 			setEventMessages($langs->trans("RecordsModified", 0), null);
 		} else {
@@ -1529,6 +1550,7 @@ if (!$error && ($action == 'setsupervisor' && $confirm == 'yes') && $permissiont
 }
 
 if (!$error && ($action == 'affectuser' && $confirm == 'yes') && $permissiontoadd) {
+	'@phan-var-force Project $object';
 	$nbok = 0;
 	$db->begin();
 
@@ -1668,10 +1690,17 @@ if (!$error && $action == 'confirm_edit_value_extrafields' && $confirm == 'yes' 
 		$objecttmp = new $objectclass($db); // to avoid ghost data
 		$result = $objecttmp->fetch($toselectid);
 		if ($result > 0) {
+			$objecttmp->oldcopy = dol_clone($objecttmp, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty
 			// Fill array 'array_options' with data from add form
 			$ret = $e->setOptionalsFromPost(null, $objecttmp, $extrafieldKeyToUpdate);
 			if ($ret > 0) {
-				$objecttmp->insertExtraFields();
+				// Call the MODIFY trigger of the object, like the card does for 'update_extras', so modules are told of the change
+				$result = $objecttmp->insertExtraFields(empty($objecttmp->TRIGGER_PREFIX) ? '' : $objecttmp->TRIGGER_PREFIX.'_MODIFY', $user);
+				if ($result < 0) {
+					$error++;
+					setEventMessages($objecttmp->error, $objecttmp->errors, 'errors');
+					break;
+				}
 				$nbok++;
 			} else {
 				$error++;

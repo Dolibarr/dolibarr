@@ -319,7 +319,7 @@ class mod_codeclient_elephant extends ModeleThirdPartyCode
 		require_once DOL_DOCUMENT_ROOT.'/core/lib/functions2.lib.php';
 
 		$result = 0;
-		$code = strtoupper(trim($code));
+		$code = strtoupper(trim((string) $code));
 
 		if (getDolGlobalString('COMPANY_ELEPHANT_DATE_START_ENABLE') && $soc->date_creation < getDolGlobalString('COMPANY_ELEPHANT_DATE_START')) {
 			return -5;

@@ -159,7 +159,7 @@ window.onload = function()
 					<td class="nowrap valignmiddle">
 						<table width="100%" class="inline-block valignmiddle">
 							<tr>
-								<td><input id="NewFile" name="NewFile" type="file"></td>
+								<td><input id="NewFile" name="NewFile" type="file" class="maxwidthinputfileonsmartphone"></td>
 								<td class="nowrap">&nbsp;<input id="btnUpload" type="submit" value="Upload" class="flat button"></td>
 							</tr>
 						</table>
