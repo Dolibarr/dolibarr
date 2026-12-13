@@ -105,7 +105,8 @@ class Users extends DolibarrApi
 			$forbiddenfilterfields[] = 'thm';
 			$forbiddenfilterfields[] = 'tjm';
 		}
-		$canreadhrpersonalinformation = (isModEnabled('hrm') && (DolibarrApiAccess::$user->hasRight('hrm', 'read_personal_information', 'read') || DolibarrApiAccess::$user->hasRight('hrm', 'write_personal_information', 'write')));
+		// When the HRM module is disabled, the HR personal information fields are governed by the user module permissions
+		$canreadhrpersonalinformation = (isModEnabled('hrm') && (DolibarrApiAccess::$user->hasRight('hrm', 'read_personal_information', 'read') || DolibarrApiAccess::$user->hasRight('hrm', 'write_personal_information', 'write'))) || (!isModEnabled('hrm') && (DolibarrApiAccess::$user->hasRight('user', 'user', 'lire') || !empty(DolibarrApiAccess::$user->admin)));
 		if (!$canreadhrpersonalinformation) {
 			$forbiddenfilterfields[] = 'national_registration_number';
 			$forbiddenfilterfields[] = 'birth';
@@ -1457,8 +1458,9 @@ class Users extends DolibarrApi
 		}
 
 		// The personal information fields are HR personal information. They are visible only to the record owner
-		// or to the holders of the HRM read/write personal information right.
-		$canreadhrpersonalinformation = (isModEnabled('hrm') && (DolibarrApiAccess::$user->hasRight('hrm', 'read_personal_information', 'read') || DolibarrApiAccess::$user->hasRight('hrm', 'write_personal_information', 'write')));
+		// or to the holders of the HRM read/write personal information right. When the HRM module is disabled,
+		// they are governed by the user module permissions.
+		$canreadhrpersonalinformation = (isModEnabled('hrm') && (DolibarrApiAccess::$user->hasRight('hrm', 'read_personal_information', 'read') || DolibarrApiAccess::$user->hasRight('hrm', 'write_personal_information', 'write'))) || (!isModEnabled('hrm') && (DolibarrApiAccess::$user->hasRight('user', 'user', 'lire') || !empty(DolibarrApiAccess::$user->admin)));
 		if (!$canreadhrpersonalinformation && $object->id != DolibarrApiAccess::$user->id) {
 			unset($object->national_registration_number);
 			unset($object->birth);
