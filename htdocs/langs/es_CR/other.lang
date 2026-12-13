@@ -183,7 +183,6 @@ NoSupportedModulesHaveBeenActivated=La herramienta de reportes puede generar inf
 TryAnotherConnectionMode=Pruebe con otro modo de conexión
 BehaviourOnClick =Comportamiento al seleccionar una URL de marcador
 ChooseIfANewWindowMustBeOpenedOnClickOnBookmark =Elija si la página vinculada debe abrirse en la pestaña actual o en una nueva pestaña
-ListOfBookmarks =Lista de marcadores
 OpenANewWindow =Abrir en nueva pestaña
 ReplaceWindow =Reemplazar pestaña actual
 SetHereATitleForLink =Establezca un nombre para el marcador

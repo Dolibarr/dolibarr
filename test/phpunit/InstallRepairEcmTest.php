@@ -58,7 +58,7 @@ class InstallRepairEcmTest extends PHPUnit\Framework\TestCase
 		global $conf, $main_data_dir;
 		$this->previousconf = $conf ?? null;
 		$conf = new Conf();
-		$this->documentroot = sys_get_temp_dir().'/dolibarr-ecm-repair-'.bin2hex(random_bytes(8));
+		$this->documentroot = DOL_DATA_ROOT.'/admin/temp/dolibarr-ecm-repair-'.bin2hex(random_bytes(8));
 		$this->assertGreaterThanOrEqual(0, dol_mkdir($this->documentroot.'/invoice'));
 		$this->assertGreaterThanOrEqual(0, dol_mkdir($this->documentroot.'/2/invoice'));
 		$previousdatadir = $main_data_dir ?? null;
