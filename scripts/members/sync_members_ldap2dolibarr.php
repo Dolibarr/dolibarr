@@ -71,7 +71,7 @@ $hookmanager->initHooks(array('cli'));
 
 @set_time_limit(0);
 print "***** ".$script_file." (".$version.") pid=".dol_getmypid()." *****\n";
-dol_syslog($script_file." launched with arg ".implode(',', $argv));
+dol_syslog($script_file." launched with arg ".implode(',', isset($argv) ? $argv : array()));
 
 // List of fields to get from LDAP
 $required_fields = array(

@@ -72,7 +72,7 @@ if ($id > 0 || !empty($ref)) {
 if (!$error) {
 	$object->fetch_thirdparty();
 } else {
-	header('Location: '.dol_buildpath('/stocktransfer/stocktransfer_list.php', 1));
+	header('Location: '.dol_buildpath('/product/stock/stocktransfer/stocktransfer_list.php', 1));
 	exit;
 }
 
@@ -155,7 +155,7 @@ if ($object->id > 0) {
 
 	// Proposal card
 
-	$linkback = '<a href="'.DOL_URL_ROOT.'/comm/propal/list.php?restore_lastsearch_values=1'.(!empty($socid) ? '&socid='.$socid : '').'">'.$langs->trans("BackToList").'</a>';
+	$linkback = '<a href="'.dol_buildpath('/product/stock/stocktransfer/stocktransfer_list.php', 1).'?restore_lastsearch_values=1'.(!empty($socid) ? '&socid='.$socid : '').'">'.$langs->trans("BackToList").'</a>';
 
 
 	$morehtmlref = '<div class="refidno">';
