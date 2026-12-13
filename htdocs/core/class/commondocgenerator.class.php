@@ -891,8 +891,9 @@ abstract class CommonDocGenerator
 			'line_up_locale' => price($line->subprice, 0, $outputlangs),
 			'line_total_up' => price2num($line->subprice * (float) $line->qty),
 			'line_total_up_locale' => price($line->subprice * (float) $line->qty, 0, $outputlangs),
-			'line_qty' => $line->qty,
-			'line_qty_locale' => price($line->qty),
+			// A title or subtotal line of the Subtotals module (special_code 3) carries the level in qty, not a quantity. The PDF hides it, see pdf_getlineqty().
+			'line_qty' => (empty($line->special_code) || $line->special_code != 3) ? $line->qty : '',
+			'line_qty_locale' => (empty($line->special_code) || $line->special_code != 3) ? price($line->qty) : '',
 			'line_discount_percent' => ($line->remise_percent ? $line->remise_percent.'%' : ''),
 			'line_price_ht' => price2num($line->total_ht),
 			'line_price_ttc' => price2num($line->total_ttc),
@@ -975,12 +976,19 @@ abstract class CommonDocGenerator
 				$columns = "";
 
 				foreach ($extralabels as $key => $label) {
-					$columns .= "$key, ";
+					$columns .= "ex.$key, ";
 				}
 
 				if ($columns != "") {
 					$columns = substr($columns, 0, strlen($columns) - 2);
-					$resql = $this->db->query("SELECT ".$columns." FROM ".$this->db->prefix()."product_fournisseur_price_extrafields AS ex INNER JOIN ".$this->db->prefix()."product_fournisseur_price AS f ON ex.fk_object = f.rowid WHERE f.ref_fourn = '".$this->db->escape($line->ref_supplier)."'");
+					// The supplier ref is unique only for a product and a supplier: also filter on the product of the line and the supplier of the order
+					$sql = "SELECT ".$this->db->sanitize($columns, 0, 0, 1)." FROM ".$this->db->prefix()."product_fournisseur_price_extrafields AS ex";
+					$sql .= " INNER JOIN ".$this->db->prefix()."product_fournisseur_price AS f ON ex.fk_object = f.rowid";
+					$sql .= " INNER JOIN ".$this->db->prefix()."commande_fournisseur AS cf ON cf.fk_soc = f.fk_soc";
+					$sql .= " WHERE f.ref_fourn = '".$this->db->escape($line->ref_supplier)."'";
+					$sql .= " AND f.fk_product = ".((int) $line->fk_product);
+					$sql .= " AND cf.rowid = ".((int) $line->fk_commande);
+					$resql = $this->db->query($sql);
 
 					if ($this->db->num_rows($resql) > 0) {
 						$resql = $this->db->fetch_object($resql);

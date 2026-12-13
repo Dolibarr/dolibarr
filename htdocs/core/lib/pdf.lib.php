@@ -917,7 +917,7 @@ function pdfWriteVATArray($docgenerator, &$index, $pdf, $outputlangs, $outputlan
 	if (!getDolGlobalInt('PDF_INVOICE_SHOW_VAT_ANALYSIS')) {	// by default, we show detail of vat here
 		// VAT
 		foreach ($docgenerator->tva_array as $tvakey => $tvaval) {
-			if ($tvakey != 0 || getDolGlobalString('INVOICE_SHOW_ALSO_VAT_LINE_IF_ZERO')) {
+			if ((float) $tvakey != 0 || getDolGlobalString('INVOICE_SHOW_ALSO_VAT_LINE_IF_ZERO')) {	// $tvakey can be 'rate (code)', for example '0 (C+S-18)'
 				$tmpatleastoneratenotnull++;
 
 				$index++;
@@ -2718,7 +2718,7 @@ function pdf_getlineqty_keeptoship($object, $i, $outputlangs, $hidedetails = 0)
 /**
  *	Return line unit
  *
- *	@param	SupplierProposal|CommandeFournisseur|Propal|Facture|FactureFournisseur|Commande|StockTransfer	$object	Object
+ *	@param	SupplierProposal|CommandeFournisseur|Propal|Facture|FactureFournisseur|Commande|StockTransfer|Expedition	$object	Object
  *	@param	int			$i					Current line number
  *  @param  Translate	$outputlangs		Object langs for output
  *  @param	int<0,2>	$hidedetails		Hide details (0=no, 1=yes, 2=just special lines)
@@ -3030,10 +3030,12 @@ function pdf_getLinkedObjects($object, $outputlangs)
 			$outputlangs->load('propal');
 
 			foreach ($objects as $elementobject) {
-				$linkedobjects[$objecttype]['ref_title'] = $outputlangs->transnoentities("RefProposal");
-				$linkedobjects[$objecttype]['ref_value'] = $outputlangs->transnoentities($elementobject->ref);
-				$linkedobjects[$objecttype]['date_title'] = $outputlangs->transnoentities("DatePropal");
-				$linkedobjects[$objecttype]['date_value'] = dol_print_date($elementobject->date, 'day', '', $outputlangs);
+				if (canDisplayLinkedObjectInPDF($object, $elementobject)) {
+					$linkedobjects[$objecttype]['ref_title'] = $outputlangs->transnoentities("RefProposal");
+					$linkedobjects[$objecttype]['ref_value'] = $outputlangs->transnoentities($elementobject->ref);
+					$linkedobjects[$objecttype]['date_title'] = $outputlangs->transnoentities("DatePropal");
+					$linkedobjects[$objecttype]['date_value'] = dol_print_date($elementobject->date, 'day', '', $outputlangs);
+				}
 			}
 		} elseif ($objecttype == 'commande' || $objecttype == 'supplier_order' || $objecttype == 'order_supplier') {
 			$optiontohidelinkedorders = "PDF_HIDE_LINKED_ORDERS_ON_SAME_THIRDPARTY";
@@ -3260,12 +3262,21 @@ function pdfGetLineTotalDiscountAmount($object, $i, $outputlangs, $hidedetails =
 
 		if (empty($hidedetails) || $hidedetails > 1) {
 			if (empty($multicurrency)) {
-				$diff = (float) price2num($sign * $object->lines[$i]->subprice * (float) $object->lines[$i]->qty, 'MT', 1) - $object->lines[$i]->total_ht;
-				return (float) price2num($diff, 'MT', 1);
+				$amountBeforeDiscount = $sign * $object->lines[$i]->subprice * (float) $object->lines[$i]->qty;
+				$totalHt = $object->lines[$i]->total_ht;
+				$unitPriceDecimals = getDolGlobalInt('MAIN_MAX_DECIMALS_UNIT');
 			} else {
-				$diff = (float) price2num($sign * $object->lines[$i]->multicurrency_subprice * (float) $object->lines[$i]->qty, 'MT', 1) - $object->lines[$i]->multicurrency_total_ht;
-				return (float) price2num($diff, 'MT', 1);
+				$amountBeforeDiscount = $sign * $object->lines[$i]->multicurrency_subprice * (float) $object->lines[$i]->qty;
+				$totalHt = $object->lines[$i]->multicurrency_total_ht;
+				$unitPriceDecimals = getDolGlobalInt('MAIN_MAX_DECIMALS_CURRENCY_UNIT', getDolGlobalInt('MAIN_MAX_DECIMALS_UNIT'));
 			}
+			// The total is computed with the unit price before it is stored rounded, so qty * subprice may drift from it by this much
+			$roundingDrift = abs((float) $object->lines[$i]->qty) * 0.5 * pow(10, -$unitPriceDecimals) + 0.5 * pow(10, -getDolGlobalInt('MAIN_MAX_DECIMALS_TOT'));
+			if (abs($amountBeforeDiscount - $totalHt) <= $roundingDrift) {
+				return 0;
+			}
+			$diff = (float) price2num($amountBeforeDiscount, 'MT', 1) - $totalHt;
+			return (float) price2num($diff, 'MT', 1);
 		}
 	}
 	return 0;
@@ -3365,6 +3376,13 @@ function pdf_render_subtotals(
 		while ($pdf->getNumPages() < $pageAfter) {
 			$pdf->AddPage();
 		}
+
+		for ($p = $savePage + 1; $p < $pageAfter; $p++) {
+			$pdf->setPage($p);
+			$pdf->SetXY($generator->marge_gauche, $pdf->getMargins()['top']);
+			$pdf->MultiCell($width, $pdf->getPageHeight() - $pdf->getBreakMargin() - $pdf->getMargins()['top'], '', 0, '', true);
+		}
+
 		$pdf->setPage($pageAfter);
 		$pdf->SetXY($generator->marge_gauche, $pdf->getMargins()['top']);
 		$pdf->MultiCell($width, max(0, $yAfter - $pdf->getMargins()['top']), '', 0, '', true);
@@ -3372,7 +3390,9 @@ function pdf_render_subtotals(
 		$pdf->setPage($savePage);
 	}
 
-	$pdf->SetTextColor(colorIsLight(implode(',', $bgColor)));
+	// Dark text on a light background, white text on a dark one (a single argument of SetTextColor() is a gray level 0-255)
+	$textGray = (colorIsLight(implode(',', $bgColor)) === 0) ? 255 : 0;
+	$pdf->SetTextColor($textGray);
 	$pdf->SetXY($saveX, $curY);
 	$generator->printColDescContent($pdf, $curY, 'desc', $object, $i, $outputlangs, $hideref, $hidedesc);
 	$generator->setAfterColsLinePositionsData('desc', $pdf->GetY(), $pdf->getPage());

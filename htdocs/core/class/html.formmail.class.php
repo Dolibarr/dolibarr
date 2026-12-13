@@ -519,7 +519,8 @@ class FormMail extends Form
 			if (!empty($newlang)) {
 				$outputlangs = new Translate("", $conf);
 				$outputlangs->setDefaultLang($newlang);
-				$outputlangs->load('other');
+				// Same files as the language of the recipient in card_presend.tpl.php, so that the __(Key)__ of the templates are translated
+				$outputlangs->loadLangs(array('other', 'commercial', 'bills', 'orders', 'contracts', 'main', 'members', 'propal', 'products', 'supplier_proposal', 'interventions', 'receptions', 'sendings'));
 			}
 
 			// Get message template for $this->param["models"] into c_email_templates
@@ -565,7 +566,9 @@ class FormMail extends Form
 				$out .= '<form method="POST" name="mailform" id="mailform" enctype="multipart/form-data" action="'.$this->param["returnurl"].'#formmail">'."\n";
 
 				$out .= '<a id="formmail" name="formmail"></a>';
-				$out .= '<input style="display:none" type="submit" id="sendmailhidden" name="sendmail">';
+				// Disabled default button: pressing Enter into a field must not submit the form. Without it, Enter would
+				// click the first submit button of the form (Add file, Apply template...), and an enabled one would send the email.
+				$out .= '<input style="display:none" type="submit" id="sendmailhidden" disabled="disabled">';
 				$out .= '<input type="hidden" name="token" value="'.newToken().'" />';
 				$out .= '<input type="hidden" name="page_y" value="" />';
 				$out .= '<input type="hidden" name="trackid" value="'.$this->trackid.'" />';
@@ -1527,7 +1530,7 @@ class FormMail extends Form
 		if (is_object($arraydefaultmessage) && !empty($arraydefaultmessage->lang)) {
 			$outputlangs = new Translate("", $conf);
 			$outputlangs->setDefaultLang($arraydefaultmessage->lang);
-			$outputlangs->load('other');
+			$outputlangs->loadLangs(array('other', 'commercial', 'bills', 'orders', 'contracts', 'main', 'members', 'propal', 'products', 'supplier_proposal', 'interventions', 'receptions', 'sendings'));
 		}
 
 		$defaulttopic = make_substitutions($defaulttopic, $this->substit, $outputlangs);

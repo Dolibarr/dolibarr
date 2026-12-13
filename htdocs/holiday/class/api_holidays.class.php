@@ -225,7 +225,7 @@ class Holidays extends DolibarrApi
 			$obj_ret['pagination'] = [
 				'total' => (int) $total,
 				'page' => $page, //count starts from 0
-				'page_count' => ceil((int) $total / $limit),
+				'page_count' => ($limit > 0 ? (int) ceil((int) $total / $limit) : 1),
 				'limit' => $limit
 			];
 		}
@@ -807,6 +807,12 @@ class Holidays extends DolibarrApi
 		unset($object->totalpaid_multicurrency);
 
 		unset($object->note); // We already use note_public and note_pricate
+
+		foreach (array('date_valid', 'date_approval', 'date_refuse', 'date_cancel') as $field) {
+			if ($object->$field === '') {
+				$object->$field = null;
+			}
+		}
 
 		return $object;
 	}

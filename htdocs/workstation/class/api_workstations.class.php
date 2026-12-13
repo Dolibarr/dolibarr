@@ -122,6 +122,7 @@ class Workstations extends DolibarrApi
 
 		$sql = "SELECT t.rowid, t.ref";
 		$sql .= " FROM ".$this->db->prefix()."workstation_workstation as t";
+		$sql .= " WHERE t.entity IN (".getEntity('workstation').")";
 
 		// Add sql filters
 		if ($sqlfilters) {
@@ -174,7 +175,7 @@ class Workstations extends DolibarrApi
 			$obj_ret['pagination'] = array(
 				'total' => (int) $total,
 				'page' => $page, //count starts from 0
-				'page_count' => (int) ceil((int) $total / $limit),
+				'page_count' => ($limit > 0 ? (int) ceil((int) $total / $limit) : 1),
 				'limit' => $limit
 			);
 		}

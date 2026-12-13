@@ -32,6 +32,8 @@ global $conf,$user,$langs,$db;
 require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
 require_once dirname(__FILE__).'/../../htdocs/compta/facture/class/facture.class.php';
 require_once dirname(__FILE__).'/../../htdocs/product/class/product.class.php';
+require_once dirname(__FILE__).'/../../htdocs/comm/propal/class/propal.class.php';
+require_once dirname(__FILE__).'/../../htdocs/supplier_proposal/class/supplier_proposal.class.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/pdf.lib.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/doc.lib.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
@@ -110,5 +112,110 @@ class PdfDocTest extends CommonClassTest
 		$result = pdf_getHeightForLogo($file);
 		print __METHOD__." result=".$result."\n";
 		$this->assertEquals($result, 10.4);
+	}
+
+	/**
+	 * testPdfGetLinkedObjectsHidesSupplierProposalOfOtherThirdparty
+	 *
+	 * @return void
+	 */
+	public function testPdfGetLinkedObjectsHidesSupplierProposalOfOtherThirdparty()
+	{
+		global $conf, $db, $langs;
+
+		$hasAllowOtherSoc = isset($conf->global->PDF_ALLOW_DISPLAY_LINKED_OBJECT_FOR_OTHER_SOC);
+		$savedAllowOtherSoc = $hasAllowOtherSoc ? $conf->global->PDF_ALLOW_DISPLAY_LINKED_OBJECT_FOR_OTHER_SOC : null;
+		$conf->global->PDF_ALLOW_DISPLAY_LINKED_OBJECT_FOR_OTHER_SOC = 0;
+
+		$supplierProposal = new SupplierProposal($db);
+		$supplierProposal->ref = 'RQ0000-0001';
+		$supplierProposal->socid = 2;
+
+		$proposal = new class ($db) extends Propal {
+			/** @var array<string,array<int,CommonObject>> */
+			public $fakeLinkedObjects = array();
+
+			/**
+			 * @param ?int		$sourceid			Unused
+			 * @param string	$sourcetype			Unused
+			 * @param ?int		$targetid			Unused
+			 * @param string	$targettype			Unused
+			 * @param string	$clause				Unused
+			 * @param int		$alsosametype		Unused
+			 * @param string	$orderby			Unused
+			 * @param int		$loadalsoobjects	Unused
+			 * @return int
+			 */
+			public function fetchObjectLinked($sourceid = null, $sourcetype = '', $targetid = null, $targettype = '', $clause = 'OR', $alsosametype = 1, $orderby = 'sourcetype', $loadalsoobjects = 1)
+			{
+				$this->linkedObjects = $this->fakeLinkedObjects;
+				return 1;
+			}
+		};
+		$proposal->socid = 1;
+		$proposal->fakeLinkedObjects = array('supplier_proposal' => array(1 => $supplierProposal));
+
+		try {
+			$result = pdf_getLinkedObjects($proposal, $langs);
+			$this->assertArrayNotHasKey('supplier_proposal', $result);
+
+			$supplierProposal->socid = 1;
+			$result = pdf_getLinkedObjects($proposal, $langs);
+			$this->assertSame('RQ0000-0001', $result['supplier_proposal']['ref_value']);
+		} finally {
+			if ($hasAllowOtherSoc) {
+				$conf->global->PDF_ALLOW_DISPLAY_LINKED_OBJECT_FOR_OTHER_SOC = $savedAllowOtherSoc;
+			} else {
+				unset($conf->global->PDF_ALLOW_DISPLAY_LINKED_OBJECT_FOR_OTHER_SOC);
+			}
+		}
+	}
+
+	/**
+	 * testPdfGetLineTotalDiscountAmountIgnoresUnitPriceRounding
+	 *
+	 * @return void
+	 */
+	public function testPdfGetLineTotalDiscountAmountIgnoresUnitPriceRounding()
+	{
+		global $conf, $db, $langs;
+
+		$savedUnitDecimals = getDolGlobalString('MAIN_MAX_DECIMALS_UNIT');
+		$savedTotalDecimals = getDolGlobalString('MAIN_MAX_DECIMALS_TOT');
+		$conf->global->MAIN_MAX_DECIMALS_UNIT = 5;
+		$conf->global->MAIN_MAX_DECIMALS_TOT = 2;
+
+		$object = new Propal($db);
+		$object->lines = array();
+
+		// total_ht was computed from 6485 / 15300 before subprice was stored rounded to 5 decimals
+		$object->lines[0] = new PropaleLigne($db);
+		$object->lines[0]->qty = 15300;
+		$object->lines[0]->subprice = 0.42386;
+		$object->lines[0]->total_ht = 6485;
+		$object->lines[0]->multicurrency_subprice = 0.42386;
+		$object->lines[0]->multicurrency_total_ht = 6485;
+
+		$object->lines[1] = new PropaleLigne($db);
+		$object->lines[1]->qty = 3;
+		$object->lines[1]->subprice = 10;
+		$object->lines[1]->remise_percent = 10;
+		$object->lines[1]->total_ht = 27;
+
+		$object->lines[2] = new PropaleLigne($db);
+		$object->lines[2]->qty = 1;
+		$object->lines[2]->subprice = 0.99;
+		$object->lines[2]->remise_percent = 1;
+		$object->lines[2]->total_ht = 0.98;
+
+		try {
+			$this->assertEquals(0, pdfGetLineTotalDiscountAmount($object, 0, $langs, 2));
+			$this->assertEquals(0, pdfGetLineTotalDiscountAmount($object, 0, $langs, 2, 1));
+			$this->assertEquals(3, pdfGetLineTotalDiscountAmount($object, 1, $langs, 2));
+			$this->assertEquals(0.01, pdfGetLineTotalDiscountAmount($object, 2, $langs, 2));
+		} finally {
+			$conf->global->MAIN_MAX_DECIMALS_UNIT = $savedUnitDecimals;
+			$conf->global->MAIN_MAX_DECIMALS_TOT = $savedTotalDecimals;
+		}
 	}
 }

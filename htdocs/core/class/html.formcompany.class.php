@@ -344,21 +344,23 @@ class FormCompany extends Form
 							$out .= '<option value="' . $obj->rowid . '">';
 						}
 
-						// If a translation exists, we use it, else we take the default label
+						// If a translation exists, we use it, else we take the default label.
+						// The key is prefixed by 'State' so a state code (like 'OK') is not mixed with a generic key of the language files.
+						$statelabel = ($obj->code && $langs->trans('State' . $obj->code) != 'State' . $obj->code) ? $langs->trans('State' . $obj->code) : ($obj->name != '-' ? $obj->name : '');
 						if (
 							getDolGlobalString('MAIN_SHOW_STATE_CODE') &&
 							(getDolGlobalInt('MAIN_SHOW_STATE_CODE') == 1 || getDolGlobalInt('MAIN_SHOW_STATE_CODE') == 2 || getDolGlobalString('MAIN_SHOW_STATE_CODE') === 'all')
 						) {
 							if (getDolGlobalInt('MAIN_SHOW_REGION_IN_STATE_SELECT') == 1) {
-								$out .= $obj->region_name . ' - ' . $obj->code . ' - ' . ($langs->trans($obj->code) != $obj->code ? $langs->trans($obj->code) : ($obj->name != '-' ? $obj->name : ''));
+								$out .= $obj->region_name . ' - ' . $obj->code . ' - ' . $statelabel;
 							} else {
-								$out .= $obj->code . ' - ' . ($langs->trans($obj->code) != $obj->code ? $langs->trans($obj->code) : ($obj->name != '-' ? $obj->name : ''));
+								$out .= $obj->code . ' - ' . $statelabel;
 							}
 						} else {
 							if (getDolGlobalInt('MAIN_SHOW_REGION_IN_STATE_SELECT') == 1) {
-								$out .= $obj->region_name . ' - ' . ($langs->trans($obj->code) != $obj->code ? $langs->trans($obj->code) : ($obj->name != '-' ? $obj->name : ''));
+								$out .= $obj->region_name . ' - ' . $statelabel;
 							} else {
-								$out .= ($langs->trans($obj->code) != $obj->code ? $langs->trans($obj->code) : ($obj->name != '-' ? $obj->name : ''));
+								$out .= $statelabel;
 							}
 						}
 
@@ -719,11 +721,15 @@ class FormCompany extends Form
 						var htmlname = obj.htmlname;
 						var showempty = obj.showempty;
 						console.log("Run runJsCodeForEvent-' . $htmlname . ' from selectCompaniesForNewContact id="+id+" method="+method+" showempty="+showempty+" url="+url+" htmlname="+htmlname);
+						// Token required: with MAIN_SECURITY_CSRF_WITH_TOKEN >= 3 (the default), a GET with an "action" parameter is refused without it.
+						// currentToken() and not newToken() because the called pages set NOTOKENRENEWAL (same as ajax_combobox()).
 						$.getJSON(url,
 							{
 								action: method,
+								token: \'' . currentToken() . '\',
 								id: id,
-								htmlname: htmlname
+								htmlname: htmlname,
+								token: "' . currentToken() . '"
 							},
 							function(response) {
 								if (response != null)

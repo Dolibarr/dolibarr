@@ -30,6 +30,7 @@ global $conf,$user,$langs,$db;
 //require_once 'PHPUnit/Autoload.php';
 require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
 require_once dirname(__FILE__).'/../../htdocs/commande/class/commande.class.php';
+require_once dirname(__FILE__).'/../../htdocs/compta/facture/class/facture.class.php';
 require_once dirname(__FILE__).'/../../htdocs/projet/class/project.class.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
@@ -148,6 +149,70 @@ class CommonObjectTest extends CommonClassTest
 		$this->assertFalse($localobject->isInt(array('type' => 'double(24,8)')), 'double(24,8)');
 		$this->assertFalse($localobject->isInt(array('type' => 'date')), 'date');
 		$this->assertFalse($localobject->isInt(array('type' => 'sellist:llx_c_typent:libelle:id')), 'sellist:...');
+
+		print __METHOD__." OK\n";
+	}
+
+	/**
+	 *  testRoundQtyToPackaging
+	 *
+	 *  @return void
+	 */
+	public function testRoundQtyToPackaging()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$localobject = new Commande($db);
+
+		// Rounded up to the next multiple of the packaging, the sign is kept
+		$this->assertEquals(6, $localobject->roundQtyToPackaging(1, 6), '1 with packaging 6');
+		$this->assertEquals(12, $localobject->roundQtyToPackaging(7, 6), '7 with packaging 6');
+		$this->assertEquals(12, $localobject->roundQtyToPackaging(12, 6), '12 with packaging 6');
+		$this->assertEquals(-12, $localobject->roundQtyToPackaging(-7, 6), '-7 with packaging 6');
+		$this->assertEquals(0.3, $localobject->roundQtyToPackaging(0.25, 0.1), '0.25 with packaging 0.1');
+		// A multiple of a decimal packaging is kept (fmod(0.5, 0.1) is 0.0999..., not 0)
+		$this->assertEquals(3, $localobject->roundQtyToPackaging(3, 1.5), '3 with packaging 1.5');
+		$this->assertEquals(0.5, $localobject->roundQtyToPackaging(0.5, 0.1), '0.5 with packaging 0.1');
+		$this->assertEquals(1, $localobject->roundQtyToPackaging(1, 0.1), '1 with packaging 0.1');
+		$this->assertEquals(2.2, $localobject->roundQtyToPackaging(2.2, 0.1), '2.2 with packaging 0.1');
+		// No packaging: quantity unchanged
+		$this->assertEquals(7, $localobject->roundQtyToPackaging(7, 0), '7 with packaging 0');
+		$this->assertEquals(7, $localobject->roundQtyToPackaging(7, null), '7 with packaging null');
+
+		print __METHOD__." OK\n";
+	}
+
+	/**
+	 *  testCallTriggerDocPreviewNoPrefixError
+	 *
+	 *  DOC_PREVIEW and DOC_DOWNLOAD are called on invoices (BlockedLog) and must not log a trigger prefix error.
+	 *
+	 *  @return void
+	 */
+	public function testCallTriggerDocPreviewNoPrefixError()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$localobject = new Facture($db);
+
+		foreach (array('DOC_PREVIEW', 'DOC_DOWNLOAD') as $triggername) {
+			clearstatcache();
+			$logsize = file_exists($this->logfile) ? (int) filesize($this->logfile) : 0;
+
+			$localobject->call_trigger($triggername, $user);
+
+			clearstatcache();
+			$newlog = file_exists($this->logfile) ? (string) file_get_contents($this->logfile, false, null, $logsize) : '';
+			$this->assertStringNotContainsString('The trigger "'.$triggername.'" does not start with', $newlog, $triggername);
+		}
 
 		print __METHOD__." OK\n";
 	}

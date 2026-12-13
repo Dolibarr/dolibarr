@@ -2906,8 +2906,8 @@ if ($action == 'savefile' && empty($cancel) /* && $user->hasRight("modulebuilder
 		if ($srclang == 'md') {
 			$check = 'restricthtml';
 		}
-		if ($srclang == 'lang') {
-			$check = 'restricthtml';
+		if ($srclang == 'lang' || $srclang == 'sql') {
+			$check = 'none';	// Not HTML content, must be saved as typed
 		}
 		if ($srclang == 'php') {
 			$check = 'none';
