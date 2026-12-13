@@ -1,0 +1,23 @@
+# Dolibarr language file - Source file is en_US - blockedlogcert
+# Keys needed only when CERTIF_LNE is defined. This file is loaded only by the module BlockedLogCert.
+BlockedLogCert=Değiştirilemez Kayıtlar (sertifikalı)
+BlockedLogCountryChangeNotAllowedFR=Fransa'da, onaylı bir sürüm kullanırken ve Değişmez Kayıtlar modülü kullanıldıktan sonra şirketinizin ülkesini değiştiremezsiniz.
+BlockedLogProfID1ChangeNotAllowedFR=Fransa'da, sertifikalı bir sürüm kullanırken ve Değiştirilemez Günlükler modülü kullanıldıktan sonra şirketinizin SIREN'ini değiştiremezsiniz, çünkü SIREN, değiştirilemez günlükler için şifreleme anahtarını gizlemek için kullanılır. Yeni bir örnek oluşturmalısınız.
+LNECertifiedVersionFR=Değişmez Günlükler (sertifikalı)' modül %s sürümü sertifikalı bir sürümdür. Daha fazla bilgi için https://www.dolibarr.org/certifications.php adresini ziyaret edin.
+LNECandidateVersionForCertificationFR='Değişmez Kayıtlar (sertifikalı)' modül %s sürümü, LNE sertifikalı sürüm olma yolunda aday bir sürümdür. Henüz sertifikalandırılmamıştır.
+LNECertifiedPOSSystem=LNE Sertifikalı POS sistemi
+LNECandidatePOSSystem=LNE sertifikasyonu için POS sistemi adayı
+InvoiceGeneratedWithLNECertifiedPOSSystem=LNE onaylı bir POS sistemi ile oluşturulmuş fatura.
+InvoiceGeneratedWithLNECandidatePOSSystem=LNE sertifikalı POS sistemi adayı ile oluşturulan fatura.
+FailedToGetRemoteObfuscationKeyReTryLater=Failed to get the remote obfuscation key. Sunucuya %s ulaşılamıyor olabilir. Lütfen daha sonra tekrar deneyin.
+CantValidateEndOfChain=Tedarik zincirinin son aşamasının bütünlüğünün doğrulanması mümkün değildir.
+# Labels of the setup parameters of the module BlockedLogCert
+BLOCKEDLOGCERT_REGISTRATION_NAME=Firma adı
+BLOCKEDLOGCERT_REGISTRATION_EMAIL=Şirket e-postası
+BLOCKEDLOGCERT_REGISTRATION_COUNTRY_CODE=Şirketin ülkesi
+BLOCKEDLOGCERT_REGISTRATION_IDPROF1=Şirket Prof Id 1 (SIREN)
+BLOCKEDLOGCERT_REGISTRATION_IDPROF2=Şirket Prof Id 2 (SIRET)
+BLOCKEDLOGCERT_REGISTRATION_ADDRESS=Şirket adresi
+BLOCKEDLOGCERT_REGISTRATION_STATE=Şirketin eyaleti/ili
+BLOCKEDLOGCERT_REGISTRATION_ZIP=Şirketin posta kodu
+BLOCKEDLOGCERT_REGISTRATION_TOWN=Şirket bölgesi
