@@ -3227,6 +3227,7 @@ function printCodeForPing($constanttosavelastko, $constanttosavefirstok, $arrayo
 	global $db, $conf;
 
 	require_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
+	require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/lib/blockedlog.lib.php';		// For getBlockedLogCertVersionToShow() so the version of module BlockedLogCert is dissociated from the one of module BlockedLog
 
 	$algo = 'sha256';
 	$hash_unique_id = getHashUniqueIdOfRegistration($algo);
@@ -3269,6 +3270,8 @@ function printCodeForPing($constanttosavelastko, $constanttosavefirstok, $arrayo
 						version_full: '<?php echo DOL_VERSION; ?>',
 						versionblockedlog: '<?php echo (float) getBlockedLogVersionToShow(); ?>',
 						versionblockedlog_full: '<?php echo getBlockedLogVersionToShow(); ?>',
+						versionblockedlogcert: '<?php echo (float) getBlockedLogCertVersionToShow(); ?>',
+						versionblockedlogcert_full: '<?php echo getBlockedLogCertVersionToShow(); ?>',
 						instance_entity: '<?php echo (int) $conf->entity; ?>',
 						dbtype: <?php echo "'".dol_escape_js($db->type)."'"; ?>,
 						php_version: <?php echo "'".dol_escape_js(phpversion())."'"; ?>,

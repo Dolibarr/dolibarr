@@ -718,7 +718,7 @@ try {
 			// Then the complete list of tools, one folded block per tool, its parameters as indented JSON:
 			// the tools of the assistant, that may be sent to the LLM, then the system tools, that never are.
 			// The query '/tools' matches no business object, so the selection it would give is not shown.
-			$systemTools = array_values(array_filter($allToolsSchema, static function (array $toolDef): bool {
+			$systemTools = array_values(array_filter($allToolsSchema, /** @param array<string,mixed> $toolDef */ static function (array $toolDef): bool {
 				return !empty($toolDef['is_system']);
 			}));
 			$s .= '<strong>Tools of the assistant ('.count($llmToolsBase).')</strong>';

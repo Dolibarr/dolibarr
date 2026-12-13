@@ -191,7 +191,8 @@ class AssetTest extends CommonClassTest
 		$assetid = (int) $db->last_insert_id(MAIN_DB_PREFIX."asset");
 
 		$sql = "INSERT INTO ".MAIN_DB_PREFIX."asset_depreciation_options_economic (fk_asset, depreciation_type, accelerated_depreciation_option, degressive_coefficient, duration, duration_type, amount_base_depreciation_ht, amount_base_deductible_ht)";
-		$sql .= " VALUES (".$assetid.", 0, false, 0, 5, 0, 13000, 0)";
+		// The column is boolean on fresh installs but stayed integer on PostgreSQL databases migrated from before v19 (broken VPGSQL migration line), the string '0' is accepted by both
+		$sql .= " VALUES (".$assetid.", 0, '0', 0, 5, 0, 13000, 0)";
 		$result = $db->query($sql);
 		$this->assertNotFalse($result, (string) $db->lasterror());
 
