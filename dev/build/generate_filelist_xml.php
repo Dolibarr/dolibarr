@@ -197,7 +197,7 @@ if (empty($argv[1])) {
 	print "Usage:   ".$script_file." checklock=auto[-mybuild]|x.y.z[-mybuild] name_of_locked_scope\n";
 	print "\n";
 	print "Example: ".$script_file." release=6.0.0 includecustom=1 includeconstant=ES:CONST_XX_IS_ON includeconstant=all:MAILING_NO_USING_PHPMAIL:1\n";
-	print "Example: ".$script_file." checklock=auto unalterable_files\n";
+	print "Example: ".$script_file." checklock=auto unalterable_files_cert\n";
 	print "\n";
 	print "Generate the XML filelist-x.y.z[-mybuild].xml with the signature of files. ";
 	print "The XML always includes the following sections:\n";
@@ -208,7 +208,7 @@ if (empty($argv[1])) {
 	print "and if a specific setup/parameter need to be included into the signature:\n";
 	print "- dolibarr_constants\n";
 	print "\n";
-	print "If used with the parameter 'checklock' 'unalterable_files', it will validate that the signature generated is the same than the one for scope 'unalterable_files' found into dev/lockedfiles.txt\n";
+	print "If used with the parameter 'checklock' 'unalterable_files_cert', it will validate that the signature generated is the same than the one for scope 'unalterable_files_cert' found into dev/lockedfiles.txt\n";
 	print "\n";
 	exit(1);
 }
@@ -261,7 +261,7 @@ while ($i < $argc) {
 if (empty($release) && empty($checklock)) {
 	print "Error: Missing release or checklock parameter\n";
 	print "Usage: ".$script_file." release=auto[-mybuild]|x.y.z[-mybuild] [includecustom=1] [includeconstant=CC:MY_CONF_NAME:value]\n";
-	print "Usage: ".$script_file." checklock=auto[-mybuild]|x.y.z[-mybuild] unalterable_files\n";
+	print "Usage: ".$script_file." checklock=auto[-mybuild]|x.y.z[-mybuild] unalterable_files_cert\n";
 	print "\n";
 	exit(2);
 }
@@ -331,8 +331,8 @@ if ($release) {
 }
 
 if ($checklock && empty($checksource)) {
-	print 'Error:  When action "checklock" is set, second parameter must be the scope family to check, for example "unalterable_files"'."\n";
-	print "Usage:  ".$script_file." checklock=auto[-mybuild]|x.y.z[-mybuild] unalterable_files\n";
+	print 'Error:  When action "checklock" is set, second parameter must be the scope family to check, for example "unalterable_files_cert"'."\n";
+	print "Usage:  ".$script_file." checklock=auto[-mybuild]|x.y.z[-mybuild] unalterable_files_cert\n";
 	print "\n";
 	exit(6);
 }
@@ -579,7 +579,7 @@ if ($checklock) {
 		$arraylocked = file($lockedfile);
 		foreach ($arraylocked as $line) {
 			$tmparray = preg_split("/\s+/", $line, 4);
-			if ($tmparray[0] == $checklockmajorversion && $tmparray[2] == $algo) {
+			if (count($tmparray) >= 4 && $tmparray[0] == $checklockmajorversion && $tmparray[1] == $checksource && $tmparray[2] == $algo) {
 				$checksuminlockedfile = trim($tmparray[3]);
 			}
 		}
