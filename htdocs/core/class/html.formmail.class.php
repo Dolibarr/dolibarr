@@ -162,6 +162,11 @@ class FormMail extends Form
 	public $witherrorsto;
 
 	/**
+	 * @var string					Email used for the errors-to field (default value of the errorstomail input)
+	 */
+	public $errorstomail;
+
+	/**
 	 * @var int<0,2>|string 		0=No attaches files, 1=Show attached files, 2=Can add new attached files, 'text'=Show attached files and the text
 	 */
 	public $withfile;
@@ -520,7 +525,8 @@ class FormMail extends Form
 			if (!empty($newlang)) {
 				$outputlangs = new Translate("", $conf);
 				$outputlangs->setDefaultLang($newlang);
-				$outputlangs->load('other');
+				// Same files as the language of the recipient in card_presend.tpl.php, so that the __(Key)__ of the templates are translated
+				$outputlangs->loadLangs(array('other', 'commercial', 'bills', 'orders', 'contracts', 'main', 'members', 'propal', 'products', 'supplier_proposal', 'interventions', 'receptions', 'sendings'));
 			}
 
 			// Get message template for $this->param["models"] into c_email_templates
@@ -566,7 +572,9 @@ class FormMail extends Form
 				$out .= '<form method="POST" name="mailform" id="mailform" enctype="multipart/form-data" action="'.$this->param["returnurl"].'#formmail">'."\n";
 
 				$out .= '<a id="formmail" name="formmail"></a>';
-				$out .= '<input style="display:none" type="submit" id="sendmailhidden" name="sendmail">';
+				// Disabled default button: pressing Enter into a field must not submit the form. Without it, Enter would
+				// click the first submit button of the form (Add file, Apply template...), and an enabled one would send the email.
+				$out .= '<input style="display:none" type="submit" id="sendmailhidden" disabled="disabled">';
 				$out .= '<input type="hidden" name="token" value="'.newToken().'" />';
 				$out .= '<input type="hidden" name="page_y" value="" />';
 				$out .= '<input type="hidden" name="trackid" value="'.$this->trackid.'" />';
@@ -1011,9 +1019,9 @@ class FormMail extends Form
 						}
 						// Can add other files
 						if (!getDolGlobalString('FROM_MAIL_DONT_USE_INPUT_FILE_MULTIPLE')) {
-							$out .= '<input type="file" class="flat" id="addedfile" name="addedfile[]" value="'.$langs->trans("Upload").'" multiple />';
+							$out .= '<input type="file" class="flat maxwidthinputfileonsmartphone" id="addedfile" name="addedfile[]" value="'.$langs->trans("Upload").'" multiple />';
 						} else {
-							$out .= '<input type="file" class="flat" id="addedfile" name="addedfile" value="'.$langs->trans("Upload").'" />';
+							$out .= '<input type="file" class="flat maxwidthinputfileonsmartphone" id="addedfile" name="addedfile" value="'.$langs->trans("Upload").'" />';
 						}
 						$out .= ' ';
 						$out .= '<input type="submit" class="button smallpaddingimp" id="'.$addfileaction.'" name="'.$addfileaction.'" value="'.$langs->trans("MailingAddFile").'" />';
@@ -1075,19 +1083,39 @@ class FormMail extends Form
 				$this->substit['__ONLINE_INTERVIEW_SCHEDULER_TEXT_AND_URL__'] = '';
 
 				// Generate the string with the template for lines repeated and filled for each line
-				$lines = '';
-				$defaultlines = $arraydefaultmessage->content_lines;
-				if (isset($defaultlines)) {
-					foreach ($this->substit_lines as $lineid => $substit_line) {
-						$lines .= make_substitutions($defaultlines, $substit_line, $outputlangs)."\n";
+				$renderedlines = array();
+				$defaultlines = $arraydefaultmessage->content_lines ?? '';
+				if ($defaultlines !== '') {
+					foreach ($this->substit_lines as $substit_line) {
+						$renderedlines[] = make_substitutions($defaultlines, $substit_line, $outputlangs);
 					}
 				}
-				$this->substit['__LINES__'] = $lines;
+				$lines = implode("\n", $renderedlines);
+				$blockTags = 'address|blockquote|br|caption|dd|div|dl|dt|h[1-6]|hr|li|ol|p|pre|section|table|tbody|td|tfoot|th|thead|tr|ul';
+				$startsBlock = '/^\s*<(?:'.$blockTags.')\b/i';
+				$endsBlock = '/(?:<\/(?:'.$blockTags.')>|<(?:br|hr)\b[^>]*>)\s*$/i';
+				$linesAreHtml = dol_textishtml($lines) || preg_match('/<(?:'.$blockTags.')\b/i', $lines);
+				if ($linesAreHtml) {
+					// HTML collapses source newlines between inline items. Blocks and explicit breaks provide their own separation.
+					foreach ($renderedlines as $i => $line) {
+						if ($i > 0 && !preg_match($endsBlock, $renderedlines[$i - 1]) && !preg_match($startsBlock, $line)) {
+							$renderedlines[$i - 1] .= '<br>';
+						}
+					}
+					$lines = implode("\n", $renderedlines);
+				}
+				$this->substit['__LINES__'] = $renderedlines ? $lines."\n" : '';
 
 				$defaultmessage = str_replace('\n', "\n", $defaultmessage);
 
 				// Deal with format differences between message and some substitution variables (text / HTML)
 				$atleastonecomponentishtml = 0;
+				$messageIsHtml = dol_textishtml($defaultmessage);
+				if ($linesAreHtml && strpos($defaultmessage, '__LINES__') !== false) {
+					$atleastonecomponentishtml++;
+					// A body containing only a list around __LINES__ is already HTML.
+					$messageIsHtml = $messageIsHtml || preg_match('/<(?:'.$blockTags.')\b/i', $defaultmessage);
+				}
 				if (strpos($defaultmessage, '__USER_SIGNATURE__') !== false && dol_textishtml($this->substit['__USER_SIGNATURE__'])) {
 					$atleastonecomponentishtml++;
 				}
@@ -1100,7 +1128,7 @@ class FormMail extends Form
 				if (strpos($defaultmessage, '__ONLINE_INTERVIEW_SCHEDULER_TEXT_AND_URL__') !== false && dol_textishtml($this->substit['__ONLINE_INTERVIEW_SCHEDULER_TEXT_AND_URL__'])) {
 					$atleastonecomponentishtml++;
 				}
-				if (dol_textishtml($defaultmessage)) {
+				if ($messageIsHtml) {
 					$atleastonecomponentishtml++;
 				}
 				if ($atleastonecomponentishtml) {
@@ -1110,13 +1138,13 @@ class FormMail extends Form
 					if (!dol_textishtml($this->substit['__SENDEREMAIL_SIGNATURE__'])) {
 						$this->substit['__SENDEREMAIL_SIGNATURE__'] = dol_nl2br($this->substit['__SENDEREMAIL_SIGNATURE__']);
 					}
-					if (!dol_textishtml($this->substit['__LINES__'])) {
+					if (!$linesAreHtml) {
 						$this->substit['__LINES__'] = dol_nl2br($this->substit['__LINES__']);
 					}
 					if (!dol_textishtml($this->substit['__ONLINE_PAYMENT_TEXT_AND_URL__'])) {
 						$this->substit['__ONLINE_PAYMENT_TEXT_AND_URL__'] = dol_nl2br($this->substit['__ONLINE_PAYMENT_TEXT_AND_URL__']);
 					}
-					if (!dol_textishtml($defaultmessage)) {
+					if (!$messageIsHtml) {
 						$defaultmessage = dol_nl2br($defaultmessage);
 					}
 				}
@@ -1768,7 +1796,7 @@ class FormMail extends Form
 		if (is_object($arraydefaultmessage) && !empty($arraydefaultmessage->lang)) {
 			$outputlangs = new Translate("", $conf);
 			$outputlangs->setDefaultLang($arraydefaultmessage->lang);
-			$outputlangs->load('other');
+			$outputlangs->loadLangs(array('other', 'commercial', 'bills', 'orders', 'contracts', 'main', 'members', 'propal', 'products', 'supplier_proposal', 'interventions', 'receptions', 'sendings'));
 		}
 
 		$defaulttopic = make_substitutions($defaulttopic, $this->substit, $outputlangs);
@@ -1899,7 +1927,7 @@ class FormMail extends Form
 			$out .= '<!-- select component for selection of blog posts -->'."\n";
 			// TODO WARNING: multiselectarray is ok only for very small list
 			$out .= self::multiselectarray('blogpost-select', $blogArray, array(), 0, 0, 'minwidth200 select-template');
-			$out .= ' <input type="submit" class="smallpaddingimp button reposition" name="submit" id="post-submit" value="'.dolPrintHTMLForAttribute($langs->trans("Select")).'">';
+			$out .= ' <input type="button" class="smallpaddingimp button reposition" id="post-submit" value="'.dolPrintHTMLForAttribute($langs->trans("Select")).'">';
 			$out .= '</div>';
 		}
 		if (in_array('product', array_keys($layouts)) && (isModEnabled('product') || isModEnabled('service'))) {
@@ -1908,10 +1936,10 @@ class FormMail extends Form
 			$out .= '<div id="product-dropdown-container" class="email-layout-container hidden" style="margin-top: 8px; display:none;">';
 			$out .= '<label for="product-select">'.img_picto('', 'product', 'class="pictofixedwidth"').$langs->trans("Product").' : </label>';
 			$out .= '<!-- select component for selection of product -->'."\n";
-			$out .= $form->select_produits(0, 'product-select', '', 0, 0, -1, 2, '', 0, array(), 0, '1', 0, 'inline-block valignmiddle', 0, '', null, 1);
+			$out .= $form->select_produits(0, 'product-select', '', 0, 0, -1, 2, '', 0, array(), 0, '1', 0, 'minwidth125 inline-block valignmiddle', 0, '', null, 1);
 			// TODO multiselectarray is ok only for very small list but is ok for multiselect. We need a multiselect ok with ajax for long list
 			//$out .= self::multiselectarray('product-select', $productArray, array(), 0, 0, 'minwidth200 select-template');
-			$out .= ' <input type="submit" class="smallpaddingimp button reposition" name="submit" id="product-submit" value="'.dolPrintHTMLForAttribute($langs->trans("Select")).'">';
+			$out .= ' <input type="button" class="smallpaddingimp button reposition" id="product-submit" value="'.dolPrintHTMLForAttribute($langs->trans("Select")).'">';
 			$out .= '</div>';
 		}
 
@@ -1985,6 +2013,13 @@ class FormMail extends Form
 				var contentHtml = $(".template-option.selected").data("content");
 
 				updateSelectedPostsContent(contentHtml, selectedIds);
+			});
+
+			/* Content is already updated when choosing in the list, so button Select just closes the layout selector (no form submit) */
+			$("#post-submit, #product-submit").click(function(event) {
+				console.log("We click on Select of the email layout, we close the layout selector");
+				event.preventDefault();
+				jQuery(".template-selector").hide();
 			});
 
 			function updateSelectedPostsContent(contentHtml, selectedIds) {
