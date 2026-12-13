@@ -1,4 +1,16 @@
 /**
+ * Log a tooltip trace to the console, only when the Dolibarr JS debug mode is on
+ * (Dolibarr.debugMode(true) in the browser console).
+ *
+ * @param {string} msg
+ */
+function tooltipDebugLog(msg) {
+	if (typeof Dolibarr !== "undefined" && typeof Dolibarr.log === "function") {
+		Dolibarr.log(msg);
+	}
+}
+
+/**
  * Initialize standard tooltips.
  *
  * @param {HTMLElement|jQuery} root
@@ -65,7 +77,7 @@ function initAjaxTooltips(root, baseUrl) {
 		$el.off("mouseover.ajaxTooltip mouseout.ajaxTooltip");
 
 		$el.on("mouseover.ajaxTooltip", function (event) {
-			console.log("on mouseover.ajaxTooltip we will create timer for ajax call");
+			tooltipDebugLog("on mouseover.ajaxTooltip we will create timer for ajax call");
 
 			event.stopImmediatePropagation();
 			clearTimeout($storeElem.data("openTimeoutId"));
@@ -92,7 +104,7 @@ function initAjaxTooltips(root, baseUrl) {
 		});
 
 		$el.on("mouseout.ajaxTooltip", function (event) {
-			console.log("mouse out of a .classforajaxtooltip");
+			tooltipDebugLog("mouse out of a .classforajaxtooltip");
 
 			event.stopImmediatePropagation();
 			clearTimeout($storeElem.data("openTimeoutId"));
@@ -111,7 +123,7 @@ function initAjaxTooltips(root, baseUrl) {
 	$elements.off("mouseover mouseout");
 
 	$elements.on("mouseover", function(event) {
-		console.log("we will create timer for ajax call");
+		tooltipDebugLog("we will create timer for ajax call");
 		event.stopImmediatePropagation();
 		clearTimeout($storeElem.data("openTimeoutId"));
 
@@ -128,7 +140,7 @@ function initAjaxTooltips(root, baseUrl) {
 				data: params,
 				success: function(response){
 					// Setting content option
-					console.log("ajax success");
+					tooltipDebugLog("ajax success");
 					if (elemfortooltip.is(":hover")) {
 						elemfortooltip.tooltip("option","content",response);
 						elemfortooltip.tooltip("open");
@@ -138,7 +150,7 @@ function initAjaxTooltips(root, baseUrl) {
 		}, openDelay));
 	});
 	$elements.on("mouseout", function(event) {
-		console.log("mouse out of a .classforajaxtooltip");
+		tooltipDebugLog("mouse out of a .classforajaxtooltip");
 	    event.stopImmediatePropagation();
 	    clearTimeout($storeElem.data("openTimeoutId"));
 	    $elements.tooltip("close");
@@ -167,7 +179,7 @@ function initTooltipDialogs(root, dialogWidth) {
 			$dialog.dialog("destroy");
 		}
 
-		console.log("init .dialog() dialogWidth="+dialogWidth);
+		tooltipDebugLog("init .dialog() dialogWidth="+dialogWidth);
 		if (dialogWidth == undefined) {
 			dialogWidth = "auto";
 		}
@@ -196,7 +208,7 @@ function initTooltipDialogs(root, dialogWidth) {
 			const dolid = jQuery(this).attr("dolid");
 			if (!dolid) return false;
 
-			console.log("We click on tooltip for element with dolid="+dolid);
+			tooltipDebugLog("We click on tooltip for element with dolid="+dolid);
 
 			const $dialog = jQuery("#idfortooltiponclick_" + dolid);
 			if ($dialog.length && $dialog.data("ui-dialog")) {

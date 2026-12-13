@@ -12680,6 +12680,8 @@ function dol_eval_standard($s, $hideerrors = 1, $onlysimplestring = '1')
 			$forbiddenphpregex .= '}\s*\[';
 			$forbiddenphpregex .= '|';			// or
 			$forbiddenphpregex .= '\)\s*\(';
+			$forbiddenphpregex .= '|';		// or
+			$forbiddenphpregex .= '\]\s*\(';	// Forbid the call of a function or method through an array access, so a string like ['new User'](...) can not bypass the whitelist of allowed functions
 
 			// Now scan all forbidden patterns
 			do {
