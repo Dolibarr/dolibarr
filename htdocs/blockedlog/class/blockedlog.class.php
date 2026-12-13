@@ -1449,17 +1449,18 @@ class BlockedLog
 				// The new ID
 				$this->id = $id;
 
+				// Save previous state of the .end flag file, so we can restore it if the transaction is rolled back
+				$lockfile = $this->getEndOfChainFlagFile();
+				$endflagfileloaded = 0;			// 1 when we know the previous state of the .end flag file
+				$endflagfileexists = 0;			// 1 if the .end flag file exists
+				$endflagpreviouscontent = '';	// Previous content of the .end flag file
+
 				// Check and store the signature of this new line in the .end flag.
 				try {
 					$finalsignature = $this->signature;
 					$finalnote = '';
 
-					$lockfile = $this->getEndOfChainFlagFile();
 
-					// Save previous state of the .end flag file, so we can restore it if the transaction is rolled back
-					$endflagfileloaded = 0;			// 1 when we know the previous state of the .end flag file
-					$endflagfileexists = 0;			// 1 if the .end flag file exists
-					$endflagpreviouscontent = '';	// Previous content of the .end flag file
 
 					// Load the .end flag.
 					// If not found (has been removed), we track the record as error.
@@ -1686,9 +1687,9 @@ class BlockedLog
 	 *
 	 * @param	string	$filepath	Full path of the .end flag file
 	 * @param	string	$content	Raw content to write into the .end flag file
-	 * @return	int					<0 if KO (error message is in $this->error), >0 if OK
+	 * @return	int		Return <0 if KO (error message is in $this->error), >0 if OK
 	 */
-	public function writeEndOfChainFlagFile($filepath, $content)
+	public function writeEndOfChainFlagFile($filepath, $content): int
 	{
 		$result = 1;
 
