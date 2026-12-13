@@ -401,7 +401,7 @@ if (empty($error) && !empty($xml)) {
 	if ($mode == 'unalterable') {
 		$expectedsectionname = 'dolibarr_unalterable_files_cert';
 		$listoffilestoanalyze = $xml->dolibarr_unalterable_files_cert[0];
-		if (!is_object($listoffilestoanalyze) || $listoffilestoanalyze->count() == 0) {
+		if (!($listoffilestoanalyze instanceof SimpleXMLElement) || $listoffilestoanalyze->count() == 0) {
 			$listoffilestoanalyze = null;		// Section not found into the XML file
 		}
 		$onlymodifiedorremoved = 1;
