@@ -23,14 +23,14 @@
 
 // The name of the module to manage the Unalterable Log.
 // If you develop a different application, your can change this name.
-if (!defined('DOLCERT_NAME')) {
-	define('DOLCERT_NAME', 'BlockedLog');	// Blockedlog = "Log inalterables" in french.
+if (!defined('BLOCKEDLOG_NAME')) {
+	define('BLOCKEDLOG_NAME', 'BlockedLog');		// BlockedLog = "Log inalterable" in french.
 }
 
 // The version of the POS system (Immutable Log system)
 // This is the constant used to build answer of function getBlockedLogVersionToShow().
-if (!defined('DOLCERT_VERSION')) {
-	define('DOLCERT_VERSION', DOL_VERSION);
+if (!defined('BLOCKEDLOG_VERSION')) {
+	define('BLOCKEDLOG_VERSION', DOL_VERSION);
 }
 
 // Note: The constant CERTIF_LNE is no more defined here. It is defined by htdocs/blockedlogcert/versionmod.inc.php.

@@ -51,7 +51,7 @@ $releaseblockedlogcert = '';
 $arrayofunalterablefilescert = array();
 if (is_dir(DOL_DOCUMENT_ROOT."/blockedlogcert")) {
 	require_once DOL_DOCUMENT_ROOT."/blockedlogcert/versionmod.inc.php";
-	$releaseblockedlogcert = DOLCERT_VERSION;
+	$releaseblockedlogcert = BLOCKEDLOGCERT_VERSION;
 	/** @var array<array{dir:string,file:string,regextoinclude?:string,regextoexclude?:string}> $arrayofunalterablefiles */
 	$arrayofunalterablefilescert = $arrayofunalterablefiles;
 }

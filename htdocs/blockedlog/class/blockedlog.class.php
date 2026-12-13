@@ -24,6 +24,7 @@
 include_once DOL_DOCUMENT_ROOT.'/blockedlog/versionmod.inc.php';
 include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/securitycore.lib.php';
 include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';		// For dol_mkdir(), dol_delete_file() into the .end flag file management
 
 
 /**
@@ -1455,6 +1456,11 @@ class BlockedLog
 
 					$lockfile = $this->getEndOfChainFlagFile();
 
+					// Save previous state of the .end flag file, so we can restore it if the transaction is rolled back
+					$endflagfileloaded = 0;			// 1 when we know the previous state of the .end flag file
+					$endflagfileexists = 0;			// 1 if the .end flag file exists
+					$endflagpreviouscontent = '';	// Previous content of the .end flag file
+
 					// Load the .end flag.
 					// If not found (has been removed), we track the record as error.
 					if (defined('BLOCKEDLOG_END_FLAG_IN_A_FILE')) {
@@ -1474,9 +1480,13 @@ class BlockedLog
 								$finalnote = $this->note;
 							}
 
+							$endflagfileloaded = 1;
 							$line = '';
 						} elseif (is_writable($lockfile)) {
 							$line = file_get_contents($lockfile);
+							$endflagfileloaded = 1;
+							$endflagfileexists = 1;
+							$endflagpreviouscontent = $line;
 						} else {
 							// Go to the catch()
 							throw new Exception("Cannot write into the blockedlog .end flag ".$lockfile.' to update it. Is the file writable by the running user and not open by another process? Transaction aborted.');
@@ -1570,16 +1580,9 @@ class BlockedLog
 
 					// Update or create the .end file.
 					if (defined('BLOCKEDLOG_END_FLAG_IN_A_FILE')) {
-						$lockhandle = fopen($lockfile, 'w+');
-						if ($lockhandle) {
-							if (fwrite($lockhandle, $stringtowriteencoded."\n") === false) {
-								throw new Exception("Cannot write to the blockedlog .end file ".$lockfile);
-							}
-
-							fclose($lockhandle);	// Remove the lock
-							dolChmod($lockfile);
-						} else {
-							throw new Exception("Cannot open for writing the blockedlog .end file ".$lockfile);
+						$resultofwrite = $this->writeEndOfChainFlagFile($lockfile, $stringtowriteencoded."\n");
+						if ($resultofwrite < 0) {
+							throw new Exception($this->error);
 						}
 					} else {
 						$sql = "DELETE FROM ".MAIN_DB_PREFIX."const";
@@ -1598,11 +1601,38 @@ class BlockedLog
 
 					dol_syslog($this->error, LOG_ERR);
 
+					// Restore the .end flag file with its previous content: unlike the database, a write into a file is not reverted by the rollback
+					if (defined('BLOCKEDLOG_END_FLAG_IN_A_FILE') && $endflagfileloaded) {
+						if ($endflagfileexists) {
+							$this->writeEndOfChainFlagFile($lockfile, $endflagpreviouscontent);
+						} else {
+							dol_delete_file($lockfile, 0, 1);
+						}
+					}
+
 					$this->db->rollback();
 					return -1;
 				}
 
-				$this->db->commit();
+				$resultcommit = $this->db->commit();
+				if (empty($resultcommit)) {
+					// The transaction was not committed, so the new record does not exist.
+					// Like into the catch(), we restore the .end flag file: unlike the database, the write into a file is not reverted by the rollback.
+					$this->error = "Failed to commit the transaction to record the unalterable log record (id=".$this->id.")";
+
+					dol_syslog($this->error." - ".$this->db->lasterror(), LOG_ERR);
+
+					if (defined('BLOCKEDLOG_END_FLAG_IN_A_FILE') && $endflagfileloaded) {
+						if ($endflagfileexists) {
+							$this->writeEndOfChainFlagFile($lockfile, $endflagpreviouscontent);
+						} else {
+							dol_delete_file($lockfile, 0, 1);
+						}
+					}
+
+					$this->db->rollback();
+					return -1;
+				}
 
 				// Call remote API service to record the last counter
 				/*
@@ -1648,6 +1678,55 @@ class BlockedLog
 		// Note: We must not use $conf->blockedlog->dir_output because we need this
 		// function to work even when module not yet enabled.
 		return DOL_DATA_ROOT.'/blockedlog/blockedlog-'.((int) $conf->entity).'.end';
+	}
+
+	/**
+	 * Write content into the end of chain flag file.
+	 * The write is atomic: content is written into a temporary file that is then renamed, so a concurrent reader never sees an empty or a partial file.
+	 *
+	 * @param	string	$filepath	Full path of the .end flag file
+	 * @param	string	$content	Raw content to write into the .end flag file
+	 * @return	int					<0 if KO (error message is in $this->error), >0 if OK
+	 */
+	public function writeEndOfChainFlagFile($filepath, $content)
+	{
+		$result = 1;
+
+		$tmpfile = $filepath.'.tmp';
+
+		$lockhandle = @fopen($tmpfile, 'c+');
+		if ($lockhandle) {
+			if (flock($lockhandle, LOCK_EX)) {		// Avoid that 2 processes write at the same time into the temporary file
+				ftruncate($lockhandle, 0);
+				rewind($lockhandle);
+				if (@fwrite($lockhandle, $content) === false || @fflush($lockhandle) === false) {
+					$this->error = "Failed to write content into the blockedlog .end file ".$tmpfile;
+					$result = -1;
+				}
+				flock($lockhandle, LOCK_UN);
+			} else {
+				$this->error = "Failed to lock the blockedlog .end file ".$tmpfile;
+				$result = -2;
+			}
+			fclose($lockhandle);
+
+			if ($result > 0) {
+				if (@rename($tmpfile, $filepath)) {		// Rename is atomic, so a reader never sees a partially written file
+					dolChmod($filepath);
+				} else {
+					$this->error = "Failed to rename the blockedlog .end file ".$tmpfile." into ".$filepath;
+					$result = -3;
+				}
+			}
+			if ($result < 0) {
+				dol_delete_file($tmpfile, 0, 1);		// Clean the temporary file
+			}
+		} else {
+			$this->error = "Failed to open for writing the blockedlog .end file ".$tmpfile;
+			$result = -4;
+		}
+
+		return $result;
 	}
 
 	/**

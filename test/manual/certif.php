@@ -399,33 +399,93 @@ function action_status($params)
 	output("Server date: ".dol_print_date(dol_now(), 'dayhourrfc')." (this is the date seen by Dolibarr)");
 	output("Database: ".$db->database_name);
 	output("Documents dir: ".DOL_DATA_ROOT);
-	output("Module blockedlog: ".(isModEnabled('blockedlog') ? "enabled" : "disabled"));
-	output("Module blockedlogcert: ".(isModEnabled('blockedlogcert') ? "enabled" : "disabled"));
 	output("Module takepos: ".(isModEnabled('takepos') ? "enabled" : "disabled"));
 
-	// Blockedlog state
-	$block = new BlockedLog($db);
-	$nbofrecords = $block->countRecord();
-	output("Unalterable log: ".$nbofrecords." records");
-	if ($nbofrecords > 0) {
-		$lastrecord = $block->getLastRecord();
-		if (is_array($lastrecord) && $lastrecord['id'] > 0) {
-			output("Last record: rowid=".$lastrecord['id']." signature=".dol_trunc($lastrecord['signature'], 16)."...");
+	// State of the unalterable log modules
+	$arrayofmodules = array('blockedlog', 'blockedlogcert');
+	foreach ($arrayofmodules as $module) {
+		output("");
+		output("----- Module ".$module." -----");
+		output("Module ".$module.": ".(isModEnabled($module) ? "enabled" : "disabled"));
+
+		// Version of the unalterable log module (each module has its own constant, so the versions of the 2 modules are dissociated)
+		if ($module == 'blockedlogcert') {
+			include_once DOL_DOCUMENT_ROOT.'/blockedlogcert/versionmod.inc.php';
+			$versionofmodule = constant('BLOCKEDLOGCERT_VERSION');
+		} else {
+			include_once DOL_DOCUMENT_ROOT.'/blockedlog/versionmod.inc.php';
+			$versionofmodule = constant('BLOCKEDLOG_VERSION');
 		}
+		output("Version of module: ".($versionofmodule ?: 'unknown'));
+
+		if ($module == 'blockedlogcert') {
+			$block = new BlockedLogCert($db);
+		} else {
+			$block = new BlockedLog($db);
+		}
+
+		// Check the table of the module exists (it may not exist if module was never installed)
+		$sql = "SELECT COUNT(rowid) as nb FROM ".MAIN_DB_PREFIX.$module;
+		$resql = $db->query($sql);
+		if (!$resql) {
+			output("Unalterable log: table ".MAIN_DB_PREFIX.$module." does not exist (module never installed)");
+		} else {
+			$obj = $db->fetch_object($resql);
+			$nbofrecords = $obj->nb;
+			output("Unalterable log: ".$nbofrecords." records");
+			if ($nbofrecords > 0) {
+				$lastrecord = $block->getLastRecord();
+				if (is_array($lastrecord) && $lastrecord['id'] > 0) {
+					output("Last record: rowid=".$lastrecord['id']." signature=".dol_trunc($lastrecord['signature'], 16)."...");
+				}
+			}
+		}
+
 		$lockfile = $block->getEndOfChainFlagFile();
-		output("End of chain flag file: ".$lockfile." -> ".(dol_is_file($lockfile) ? "exists" : "does not exist"));
+		$lockcontent = '';
+		if (dol_is_file($lockfile)) {
+			$lockcontent = trim(file_get_contents($lockfile));
+		}
+		// The flag content is encrypted with the local dolcrypt key, so we decode it to make it readable
+		$lockdecoded = (preg_match('/^dolcrypt/', $lockcontent) ? dolDecrypt($lockcontent) : $lockcontent);
+		output("End of chain flag file: ".$lockfile." -> ".($lockcontent ? "exists, content: ".($lockdecoded ?: dol_trunc($lockcontent, 96)) : "does not exist"));
+
+		// The end of chain flag can be stored into the database instead of a file
+		$sql = "SELECT value FROM ".MAIN_DB_PREFIX."const";
+		$sql .= " WHERE name = '".$db->escape(basename($lockfile))."' AND entity = ".((int) $conf->entity);
+		$lockdbcontent = '';
+		$resql = $db->query($sql);
+		if ($resql) {
+			$obj = $db->fetch_object($resql);
+			if ($obj) {
+				$lockdbcontent = $obj->value;
+			}
+		}
+		$lockdbdecoded = (preg_match('/^dolcrypt/', $lockdbcontent) ? dolDecrypt($lockdbcontent) : $lockdbcontent);
+		output("End of chain flag db: ".($lockdbcontent ? "found, content: ".($lockdbdecoded ?: dol_trunc($lockdbcontent, 96)) : "not found"));
 	}
 
-	// Last cash fence
+	// Last cash controls
+	output("");
+	output("----- Cash controls -----");
 	$sql = "SELECT rowid, ref, status, year_close, month_close, day_close, date_creation";
 	$sql .= " FROM ".MAIN_DB_PREFIX."pos_cash_fence";
 	$sql .= " WHERE entity = ".((int) $conf->entity);
 	$sql .= " ORDER BY rowid DESC";
+	$sql .= $db->plimit(5);
 	$resql = $db->query($sql);
-	if ($resql && $db->num_rows($resql) > 0) {
-		$obj = $db->fetch_object($resql);
-		$period = $obj->year_close.(($obj->month_close > 0) ? '-'.sprintf("%02d", $obj->month_close) : '').(($obj->day_close > 0) ? '-'.sprintf("%02d", $obj->day_close) : '');
-		output("Last cash control: id=".$obj->rowid." period=".$period." status=".($obj->status ? "closed" : "draft"));
+	if (!$resql) {
+		output("Cash controls: table ".MAIN_DB_PREFIX."pos_cash_fence does not exist or is not readable");
+	} else {
+		$i = 0;
+		while ($obj = $db->fetch_object($resql)) {
+			$i++;
+			$period = $obj->year_close.(($obj->month_close > 0) ? '-'.sprintf("%02d", $obj->month_close) : '').(($obj->day_close > 0) ? '-'.sprintf("%02d", $obj->day_close) : '');
+			output("Cash control: id=".$obj->rowid." ref=".$obj->ref." period=".$period." status=".($obj->status ? "closed" : "draft")." date=".dol_print_date($db->jdate($obj->date_creation), 'dayhourrfc'));
+		}
+		if (!$i) {
+			output("No cash control found");
+		}
 	}
 
 	return 0;
