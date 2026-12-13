@@ -113,7 +113,7 @@ class RestAPIThirdpartyTest extends AbstractRestAPITest
 			// Update the thirdparty
 			$newname = $name.' Updated';
 			$body = json_encode(array('name' => $newname, 'note_public' => 'A public note'));
-			$result = getURLContent($this->api_url.'/thirdparties/'.$thirdpartyid.'?api_key='.$this->api_key, 'PUT', $body, 1, $addheaders, array('http', 'https'), 2);
+			$result = getURLContent($this->api_url.'/thirdparties/'.$thirdpartyid.'?api_key='.$this->api_key, 'PUTALREADYFORMATED', $body, 1, $addheaders, array('http', 'https'), 2);
 			$this->assertEquals(0, $result['curl_error_no']);
 			$object = json_decode($result['content'], true);
 			$this->assertNotNull($object, "Parsing of json result must not be null");
