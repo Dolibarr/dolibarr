@@ -768,7 +768,8 @@ function print_end_menu_array()
 
 /**
  * Return if the left menu must show the entries under a level 0 title only when the mouse is over this title.
- * This needs option MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER, javascript and a left menu shown as a column on a large screen.
+ * This needs javascript and a left menu shown as a column on a large screen.
+ * Enabled by default, it can be disabled with option MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER.
  *
  * @return	bool		True if entries of the left menu are expanded on hover of their title
  */
@@ -776,7 +777,7 @@ function isLeftMenuExpandOnHover()
 {
 	global $conf;
 
-	return (getDolGlobalString('MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER')
+	return (!getDolGlobalString('MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER')
 		&& !empty($conf->use_javascript_ajax)
 		&& empty($conf->dol_optimize_smallscreen)
 		&& !getDolGlobalString('MAIN_MENU_INVERT')
@@ -818,7 +819,7 @@ function print_left_eldy_menu($db, $menu_array_before, $menu_array_after, &$tabM
 	global $usemenuhider;
 	$usemenuhider = 0;
 
-	// With MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER, sub entries of all blocks are loaded, then shown only when mouse is over their title
+	// When the left menu is expanded on hover, sub entries of all blocks are loaded, then shown only when mouse is over their title
 	$expandonhover = (empty($noout) && isLeftMenuExpandOnHover());
 	if ($expandonhover) {
 		$usemenuhider = 1;
@@ -1143,7 +1144,7 @@ function print_left_eldy_menu($db, $menu_array_before, $menu_array_after, &$tabM
 							print $menu_array[$i]['prefix'];
 						}
 					}
-					print dol_ucfirst($menu_array[$i]['titre']);
+					print '<span class="vmenutext">'.dol_ucfirst($menu_array[$i]['titre']).'</span>';
 					if ($expandonhover && isset($blockswithsubentries[$i])) {	// Arrow shown at the end of line on the right of the left menu, rotated down when the block is expanded
 						print img_picto('', 'fa-chevron-right', '', 0, 0, 0, '', 'menuexpandarrow');
 					}
@@ -1165,7 +1166,7 @@ function print_left_eldy_menu($db, $menu_array_before, $menu_array_after, &$tabM
 							print $menu_array[$i]['prefix'];
 						}
 					}
-					print dol_ucfirst($menu_array[$i]['titre']);
+					print '<span class="vmenutext">'.dol_ucfirst($menu_array[$i]['titre']).'</span>';
 					print '</span>';
 					print '</div>'."\n";
 					$lastlevel0 = 'greyed';
@@ -1339,7 +1340,12 @@ function get_left_menu_home($mainmenu, &$newmenu, $usemenuhider = 1, $leftmenu =
 			if ($usemenuhider || empty($leftmenu) || $leftmenu == 'admintools_info') {
 				$newmenu->add(dolBuildUrl('/admin/system/modules.php', ['mainmenu' => 'home', 'leftmenu' => 'admintools_info']), $langs->trans('Modules'), 2);
 				$newmenu->add(dolBuildUrl('/admin/triggers.php', ['mainmenu' => 'home', 'leftmenu' => 'admintools_info']), $langs->trans('Triggers'), 2);
-				$newmenu->add(dolBuildUrl('/blockedlog/admin/filecheck.php', ['mainmenu' => 'home', 'leftmenu' => 'admintools_info']), $langs->trans('FileCheck'), 2);
+				// The page to check files integrity depends on the unalterable log module enabled
+				$pathtofilecheck = '/blockedlog/admin/filecheck.php';
+				if (isModEnabled('blockedlogcert')) {
+					$pathtofilecheck = '/blockedlogcert/admin/filecheck.php';
+				}
+				$newmenu->add(dolBuildUrl($pathtofilecheck, ['mainmenu' => 'home', 'leftmenu' => 'admintools_info']), $langs->trans('FileCheck'), 2);
 				$newmenu->add(dolBuildUrl('/admin/system/about.php', ['mainmenu' => 'home', 'leftmenu' => 'admintools_info']), $langs->trans('ExternalResources'), 2);
 			}
 			$newmenu->add(dolBuildUrl('/admin/system/browser.php', ['mainmenu' => 'home', 'leftmenu' => 'admintools']), $langs->trans('InfoBrowser'), 1);
@@ -1355,13 +1361,6 @@ function get_left_menu_home($mainmenu, &$newmenu, $usemenuhider = 1, $leftmenu =
 			$newmenu->add(dolBuildUrl('/admin/tools/dolibarr_import.php', ['mainmenu' => 'home', 'leftmenu' => 'admintools']), $langs->trans("Restore"), 1);
 			$newmenu->add(dolBuildUrl('/admin/tools/update.php', ['mainmenu' => 'home', 'leftmenu' => 'admintools']), $langs->trans("MenuUpgrade"), 1);
 			$newmenu->add(dolBuildUrl('/admin/tools/purge.php', ['mainmenu' => 'home', 'leftmenu' => 'admintools']), $langs->trans("Purge"), 1);
-
-			/* Already into menu Tools
-			if (isModEnabled('blockedlog')) {
-				$langs->load("blockedlog");
-				$newmenu->add(dolBuildUrl('/blockedlog/admin/blockedlog_list.php', ['mainmenu' => 'home', 'leftmenu' => 'admintools']), $langs->trans("BrowseBlockedLog"), 1, $user->admin);
-			}
-			*/
 
 			if (isModEnabled('product') || isModEnabled('service')) {
 				$langs->load("products");

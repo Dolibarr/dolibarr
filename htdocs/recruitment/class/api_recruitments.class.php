@@ -69,7 +69,7 @@ class Recruitments extends DolibarrApi
 	 *
 	 * Return an array with jobposition information
 	 *
-	 * @param	int			$id		ID of jobposition
+	 * @param	int			$id		ID of jobposition (use 0 to get a specimen record)
 	 * @return  Object				Object with cleaned properties
 	 *
 	 * @url	GET jobposition/{id}
@@ -83,8 +83,12 @@ class Recruitments extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->jobposition->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->jobposition->initAsSpecimen();
+		} else {
+			$result = $this->jobposition->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'JobPosition not found');
 		}
 
@@ -103,7 +107,7 @@ class Recruitments extends DolibarrApi
 	 *
 	 * Return an array with candidature information
 	 *
-	 * @param	int		$id		ID of candidature
+	 * @param	int		$id		ID of candidature (use 0 to get a specimen record)
 	 * @return  Object          Object with cleaned properties
 	 *
 	 * @url	GET candidature/{id}
@@ -117,8 +121,12 @@ class Recruitments extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->candidature->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->candidature->initAsSpecimen();
+		} else {
+			$result = $this->candidature->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'Candidature not found');
 		}
 
@@ -137,6 +145,8 @@ class Recruitments extends DolibarrApi
 	 *
 	 * Get a list of jobpositions
 	 *
+	 * @since 25.0.0 Parameter count
+	 *
 	 * @param string		   $sortfield			Sort field
 	 * @param string		   $sortorder			Sort order
 	 * @param int			   $limit				Limit for list
@@ -144,15 +154,16 @@ class Recruitments extends DolibarrApi
 	 * @param string           $sqlfilters          Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
 	 * @param string    $properties	Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool             $pagination_data     If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
+	 * @param int			$count					Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array                               Array of order objects
-	 * @phan-return array<string,mixed>
-	 * @phpstan-return array<string,mixed>
+	 * @phan-return array<string,mixed>|array{count:int}
+	 * @phpstan-return array<string,mixed>|array{count:int}
 	 *
 	 * @throws RestException
 	 *
 	 * @url	GET /jobposition/
 	 */
-	public function indexJobPosition($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function indexJobPosition($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		$obj_ret = array();
 		$tmpobject = new RecruitmentJobPosition($this->db);
@@ -199,6 +210,11 @@ class Recruitments extends DolibarrApi
 
 		//this query will return total orders with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -252,6 +268,8 @@ class Recruitments extends DolibarrApi
 	 *
 	 * Get a list of candidatures
 	 *
+	 * @since 25.0.0 Parameter count
+	 *
 	 * @param string		   $sortfield			Sort field
 	 * @param string		   $sortorder			Sort order
 	 * @param int			   $limit				Limit for list
@@ -259,15 +277,16 @@ class Recruitments extends DolibarrApi
 	 * @param string           $sqlfilters          Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
 	 * @param string		   $properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool             $pagination_data     If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
+	 * @param int			$count					Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array                               Array of order objects
-	 * @phan-return array<string,mixed>
-	 * @phpstan-return array<string,mixed>
+	 * @phan-return array<string,mixed>|array{count:int}
+	 * @phpstan-return array<string,mixed>|array{count:int}
 	 *
 	 * @throws RestException
 	 *
 	 * @url	GET /candidature/
 	 */
-	public function indexCandidature($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function indexCandidature($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		global $db, $conf;
 
@@ -283,27 +302,32 @@ class Recruitments extends DolibarrApi
 		$restrictonsocid = 0; // Set to 1 if there is a field socid in table of object
 
 		// If the internal user must only see his customers, force searching by him
+		// The candidature table has no fk_soc field so $restrictonsocid stays 0, but the
+		// customer of a candidature is the one of its parent jobposition (see the JOIN on t2 below)
 		$search_sale = 0;
-		if ($restrictonsocid && !DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir') && !$socid) {
+		if (!DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir') && !$socid) {
 			$search_sale = DolibarrApiAccess::$user->id;
 		}
 
 		$sql = "SELECT t.rowid";
 		$sql .= " FROM ".MAIN_DB_PREFIX.$tmpobject->table_element." AS t";
 		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX.$tmpobject->table_element."_extrafields AS ef ON (ef.fk_object = t.rowid)"; // Modification VMR Global Solutions to include extrafields as search parameters in the API GET call, so we will be able to filter on extrafields
+		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX.$this->jobposition->table_element." AS t2 ON (t2.rowid = t.fk_recruitmentjobposition)"; // The customer of a candidature is the one of its parent jobposition
 		$sql .= " WHERE 1 = 1";
 		if ($tmpobject->ismultientitymanaged) {
 			$sql .= ' AND t.entity IN ('.getEntity($tmpobject->element).')';
 		}
-		if ($restrictonsocid && $socid) {
-			$sql .= " AND t.fk_soc = ".((int) $socid);
+		if ($socid) {
+			$sql .= " AND t2.fk_soc = ".((int) $socid);
 		}
 		// Search on sale representative
 		if ($search_sale && $search_sale != '-1') {
 			if ($search_sale == -2) {
-				$sql .= " AND ".getSalesRepresentativeSqlFilter('t.fk_soc', 0, 1);
+				$sql .= " AND ".getSalesRepresentativeSqlFilter('t2.fk_soc', 0, 1);
 			} elseif ($search_sale > 0) {
-				$sql .= " AND ".getSalesRepresentativeSqlFilter('t.fk_soc', (int) $search_sale);
+				// fk_soc is optional on the parent jobposition, so a candidature without customer
+				// stays visible to internal users rather than being hidden by an EXISTS that can never match
+				$sql .= " AND ".getSalesRepresentativeSqlFilter('t2.fk_soc', (int) $search_sale, 0, 1);
 			}
 		}
 		if ($sqlfilters) {
@@ -316,6 +340,11 @@ class Recruitments extends DolibarrApi
 
 		//this query will return total orders with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {

@@ -2,8 +2,14 @@
 
 FROM ubuntu:26.04
 
+# The build has no controlling tty: tell debconf to use the noninteractive
+# frontend from the start, so it does not try Dialog/Readline and warn on
+# every apt-get install. An ARG does not leak into the built image.
+ARG DEBIAN_FRONTEND=noninteractive
+
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
+		ansible \
 		bash \
 		bash-completion \
 		ca-certificates \
@@ -31,6 +37,8 @@ RUN apt-get update \
 		memcached \
 		mariadb-client \
 		mariadb-server \
+		nodejs \
+		npm \
 		openssh-client \
 		php \
 		php-ast \
@@ -122,10 +130,14 @@ RUN mkdir -p /opt/php-tools \
 
 # Install pre-commit - tool to manage git hooks (see https://pre-commit.com and dev/setup/pre-commit/README.md)
 # Hooks configuration for Dolibarr is the file .pre-commit-config.yaml at repository root.
+# Also installed into the system python: the git hooks generated on the host by "pre-commit install"
+# run "/usr/bin/python3 -m pre_commit", which requires the module in the system python.
 RUN uv venv /opt/pre-commit \
     && uv pip install --python /opt/pre-commit/bin/python pre-commit \
     && ln -s /opt/pre-commit/bin/pre-commit /usr/local/bin/pre-commit \
     && pre-commit --version \
+    && uv pip install --system --break-system-packages pre-commit \
+    && /usr/bin/python3 -m pre_commit --version \
     && rm -rf /root/.cache/uv
 
 

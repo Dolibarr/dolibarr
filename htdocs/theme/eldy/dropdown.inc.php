@@ -184,7 +184,8 @@ div#topmenu-global-search-dropdown a::after, div#topmenu-quickadd-dropdown a::af
 
 
 .open>.dropdown-toggle::after {
-	transform: rotate(180deg);
+	/* Flip instead of rotate(180deg): the arrow box is 50px high, so a rotation makes it overflow the page width during the transition */
+	transform: scaleY(-1);
 }
 
 /*
@@ -316,6 +317,9 @@ a.top-menu-dropdown-link {
 #topmenu-bookmark-dropdown .dropdown-menu > .bookmark-body, #topmenu-bookmark-dropdown .dropdown-body {
 	max-height: 60vh ; /* fallback for browsers without support for calc() */
 	max-height: calc(90vh - 200px) ;
+}
+#topmenu-quickadd-dropdown .dropdown-body {
+	max-height: calc(100vh - 150px) ;	/* The quick add dropdown has no header nor footer, so it can use nearly all the height under the top menu */
 }
 
 
@@ -510,7 +514,7 @@ li.liinputsearch span.deletepositionfields_dropdownselectedfields::after {
 	height: 100%;
 	pointer-events: none;
 	background-image:
-		linear-gradient(160deg, transparent calc(50% - 0.5px), currentColor calc(50% - 0.5px), currentColor calc(50% + 0.5px), transparent calc(50% + 0.5px));
+		linear-gradient(135deg, transparent calc(50% - 0.5px), currentColor calc(50% - 0.5px), currentColor calc(50% + 0.5px), transparent calc(50% + 0.5px));
 }
 
 /* Column selector: the label of each field fills the row and the picto of

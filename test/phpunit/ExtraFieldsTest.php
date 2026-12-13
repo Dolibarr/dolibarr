@@ -27,9 +27,7 @@
 global $conf,$user,$langs,$db,$mysoc;
 //define('TEST_DB_FORCE_TYPE','mysql');	// This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-if (!defined('NOREQUIREDB')) {
-	define('NOREQUIREDB', '1');
-}
+// No NOREQUIREDB here: testShowInputFieldOnListIgnoresTheObjectIdFilter reads the database (sellist and chkbxlst)
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/core/class/extrafields.class.php';
 require_once dirname(__FILE__).'/../../htdocs/societe/class/societe.class.php';
@@ -242,7 +240,7 @@ class ExtraFieldsTest extends CommonClassTest
 
 		print __METHOD__." type=".$type." out=".$out."\n";
 		$this->assertStringNotContainsString('Error', $out);
-		$this->assertMatchesRegularExpression('/<option[^>]* value="1"/', $out);
+		$this->assertSame(1, preg_match('/<option[^>]* value="1"/', $out), 'The filter on $ID$ did not exclude the current record option');		// Not assertMatchesRegularExpression(), only available since PHPUnit 9.1
 	}
 
 	/**

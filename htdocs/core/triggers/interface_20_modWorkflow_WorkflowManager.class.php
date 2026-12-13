@@ -348,8 +348,8 @@ class InterfaceWorkflowManager extends DolibarrTriggers
 				}
 			}
 
-			// Secondly, we set to linked Proposal to "Billed" if WORKFLOW_INVOICE_CLASSIFY_BILLED_SUPPLIER_PROPOSAL is set.
-			if (isModEnabled('supplier_proposal') && getDolGlobalString('WORKFLOW_INVOICE_CLASSIFY_BILLED_SUPPLIER_PROPOSAL')) {
+			// Secondly, we set to linked Proposal to "Billed" if WORKFLOW_SUPPLIER_INVOICE_CLASSIFY_BILLED_SUPPLIER_PROPOSAL is set.
+			if (isModEnabled('supplier_proposal') && getDolGlobalString('WORKFLOW_SUPPLIER_INVOICE_CLASSIFY_BILLED_SUPPLIER_PROPOSAL')) {
 				$object->fetchObjectLinked(0, 'supplier_proposal', $object->id, $object->element);
 				if (!empty($object->linkedObjects['supplier_proposal'])) {
 					$totalonlinkedelements = 0;

@@ -78,6 +78,7 @@ $VALID_MODULE_MAPPING = array(
 	'bank' => 'Banque',
 	'barcode' => 'Barcode',
 	'blockedlog' => 'BlockedLog',
+	'blockedlogcert' => 'BlockedLogCert',
 	'bom' => 'Bom',
 	'bookcal' => 'BookCal',
 	'bookmark' => 'Bookmark',

@@ -205,6 +205,13 @@ class PaiementFourn extends Paiement
 				$this->error = $langs->trans('FailedToFoundTheConversionRateForInvoice');
 				return -1;
 			}
+			if ($way != 'dolibarr') {
+				$invoice = new FactureFournisseur($this->db);
+				$invoice->fetch($key);
+				if ((float) price2num($value, 'MT') == (float) $invoice->getRemainToPay(1)) {
+					$value_converted = (float) $invoice->getRemainToPay(0);
+				}
+			}
 			// Fallback: read invoice multicurrency code/tx if caller did not fill the arrays
 			$invoice_multicurrency_code = $this->multicurrency_code[$key] ?? '';
 			$invoice_multicurrency_tx = $this->multicurrency_tx[$key] ?? '';
@@ -577,7 +584,7 @@ class PaiementFourn extends Paiement
 	 */
 	public function info($id)
 	{
-		$sql = 'SELECT c.rowid, datec, fk_user_author as fk_user_creat, tms as fk_user_modif';
+		$sql = 'SELECT c.rowid, c.datec, c.fk_user_author as fk_user_creat, c.fk_user_modif, c.tms';
 		$sql .= ' FROM '.MAIN_DB_PREFIX.'paiementfourn as c';
 		$sql .= ' WHERE c.rowid = '.((int) $id);
 
