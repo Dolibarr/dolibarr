@@ -1236,6 +1236,11 @@ class Asset extends CommonObject
 								$fiscal_period_end = dol_get_last_hour(dol_time_plus_duree($next_fy['date_start'], -1, 'd', 0, 'tzserver'), 'tzserver');
 							}
 
+							// If a later fiscal year exists before the generated end date, stop right before it to avoid overlap
+							if ($next_fy !== null && $next_fy['date_start'] <= $fiscal_period_end) {
+								$fiscal_period_end = dol_get_last_hour(dol_time_plus_duree($next_fy['date_start'], -1, 'd'), 'gmt');
+							}
+
 							// If the amortization end date is exceeded, there is no need to continue after that.
 							// The loop will end naturally with the while condition.
 						}
