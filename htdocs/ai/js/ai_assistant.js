@@ -1875,26 +1875,26 @@ export function initAiAssistant(container) {
 
     // Run a command: no AI provider. A draft stops at the same confirmation as
     // the chat; a name that fits several third parties brings the choice card.
-    async function runCommand(cmd, text, choices, productChoices) {
+    async function runCommand(cmd, text, choices, productChoices, subtypeChoice) {
         paletteClose();
         input.value = '';
         autoResizeInput();
         if (welcome) welcome.style.display = 'none';
-        if (!choices && !productChoices) appendMsg('user', escapeHtml('/' + cmd + (text ? ' ' + text : '')), null, '/' + cmd + (text ? ' ' + text : ''));
+        if (!choices && !productChoices && !subtypeChoice) appendMsg('user', escapeHtml('/' + cmd + (text ? ' ' + text : '')), null, '/' + cmd + (text ? ' ' + text : ''));
         appendMsg('system', `<span class="fa fa-circle-notch fa-spin"></span> ${t('ExecutingTool')} /${escapeHtml(cmd)}...`);
         const loadingMsg = chat.lastElementChild;
         input.disabled = true;
         try {
             const res = await fetch(epUrl('command.php'), {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ command: cmd, text: text, context: paletteCommandContext(), thirdparty_choices: choices || {}, product_choices: productChoices || {} })
+                body: JSON.stringify({ command: cmd, text: text, context: paletteCommandContext(), thirdparty_choices: choices || {}, product_choices: productChoices || {}, subtype_choice: subtypeChoice || '' })
             });
             const r = await aiJson(res);
             loadingMsg.remove();
             if (r && r.arguments && r.arguments.thirdparty_choice) {
                 handleThirdpartyChoice(r.arguments.question || '', r.arguments.thirdparty_choice, (phrase, id) => {
                     if (!id) { appendMsg('system', t('ActionCancelled')); return; }
-                    runCommand(cmd, text, Object.assign({}, choices || {}, { [phrase]: id }), productChoices);
+                    runCommand(cmd, text, Object.assign({}, choices || {}, { [phrase]: id }), productChoices, subtypeChoice);
                 });
             } else if (r && r.arguments && r.arguments.product_choice) {
                 // A product the line does not name uniquely: pick it, or keep the words as free text.
@@ -1902,7 +1902,7 @@ export function initAiAssistant(container) {
                 const again = (id) => {
                     const msg = chat.lastElementChild;
                     if (msg && msg.classList.contains('clarification')) msg.remove();
-                    runCommand(cmd, text, choices || {}, Object.assign({}, productChoices || {}, { [pc.key]: id }));
+                    runCommand(cmd, text, choices || {}, Object.assign({}, productChoices || {}, { [pc.key]: id }), subtypeChoice);
                 };
                 const actions = (pc.options || []).map((o) => ({ text: escapeHtml(o.label), icon: 'fa-cube', onclick: () => again(o.id) }));
                 actions.push({ text: escapeHtml(t('AICmdFreeText')), icon: 'fa-font', onclick: () => again(0) });
@@ -1911,6 +1911,15 @@ export function initAiAssistant(container) {
                     if (msg && msg.classList.contains('clarification')) msg.remove();
                     appendMsg('system', t('ActionCancelled'));
                 } });
+                appendMsg('clarification', `<div style="font-weight:600">${escapeHtml(r.arguments.question || '')}</div>`, actions);
+            } else if (r && r.arguments && r.arguments.subtype_choice) {
+                // The invoice subtype, mandatory where the company uses them: pick it.
+                const drop = () => {
+                    const msg = chat.lastElementChild;
+                    if (msg && msg.classList.contains('clarification')) msg.remove();
+                };
+                const actions = (r.arguments.subtype_choice.options || []).map((o) => ({ text: escapeHtml(o.label), icon: 'fa-file-invoice', onclick: () => { drop(); runCommand(cmd, text, choices || {}, productChoices || {}, o.id); } }));
+                actions.push({ text: escapeHtml(t('Cancel')), icon: 'fa-times', onclick: () => { drop(); appendMsg('system', t('ActionCancelled')); } });
                 appendMsg('clarification', `<div style="font-weight:600">${escapeHtml(r.arguments.question || '')}</div>`, actions);
             } else if (r && r.error) {
                 appendMsg('error', escapeHtml(String(r.error)));
