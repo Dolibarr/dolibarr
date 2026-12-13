@@ -82,7 +82,9 @@ $response = "";
 $type = $mode;
 
 global $dolibarr_main_instance_unique_id;
-$defaultsalt = substr(dol_hash('dolibarr'.$dolibarr_main_instance_unique_id, 'sha256'), 0, 32);		// Fallback if no specific salt was set
+// Fallback if no specific salt was set. It must not be the hash printed by the Ping (getHashUniqueIdOfRegistration()),
+// that is visible to any visitor with forceping=1, so we use a different string to forge this default salt.
+$defaultsalt = substr(dol_hash('onlinesignature'.$dolibarr_main_instance_unique_id, 'sha256'), 0, 32);
 
 // Security check
 $securekeyseed = '';

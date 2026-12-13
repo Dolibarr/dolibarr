@@ -70,6 +70,11 @@ class DolibarrApiAccess implements iAuthenticate
 	 */
 	public static $user = null;
 
+	/**
+	 * @var \Luracast\Restler\Restler	Restler instance, set by Restler Scope::get() on each API call
+	 */
+	public $restler;
+
 
 	/**
 	 * Constructor
@@ -220,7 +225,7 @@ class DolibarrApiAccess implements iAuthenticate
 							$conf->global->MAIN_INVERT_SENDER_RECIPIENT = 1;
 						}
 						if ($fmysoc->country_code == 'FR' && !isset($conf->global->INVOICE_CATEGORY_OF_OPERATION)) {
-							// For FR, default value of option to show category of operations is on by default. Decret n°2099-1299 2022-10-07
+							// For FR, default value of option to show category of operations is on by default. Decret n°2022-1299 2022-10-07
 							$conf->global->INVOICE_CATEGORY_OF_OPERATION = 1;
 						}
 						if ($fmysoc->country_code == 'FR' && !isset($conf->global->INVOICE_DISABLE_REPLACEMENT)) {
@@ -259,7 +264,8 @@ class DolibarrApiAccess implements iAuthenticate
 						}
 					}
 
-					if ($conf->entity != ($token_entity ? $token_entity : 1)) {
+					// A user with entity 0 has access on all entities, so we check the entity only when the token or the user is tied to an entity.
+					if ($token_entity > 0 && $conf->entity != $token_entity) {
 						throw new RestException(401, "functions_isallowed::check_user_api_key Authentication KO for '".$login."': Token not valid (may be a typo or a wrong entity)");
 					}
 				} elseif ($nbrows > 1) {

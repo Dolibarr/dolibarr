@@ -1,0 +1,23 @@
+# Dolibarr language file - Source file is en_US - blockedlogcert
+# Keys needed only when CERTIF_LNE is defined. This file is loaded only by the module BlockedLogCert.
+BlockedLogCert=Onveranderbare logs (gecertificeerd)
+BlockedLogCountryChangeNotAllowedFR=In Frankrijk is het niet mogelijk om het land van uw onderneming te wijzigen wanneer u een gecertificeerde versie gebruikt en de module 'Immutable Logs' (onveranderbare logboeken) reeds in gebruik is genomen.
+BlockedLogProfID1ChangeNotAllowedFR=In Frankrijk is het bij gebruik van een gecertificeerde versie niet mogelijk om het SIREN-nummer van uw onderneming te wijzigen zodra de module voor onveranderlijke logs ('Immutable Logs') in gebruik is genomen; dit komt doordat het SIREN-nummer wordt gebruikt om de versleutelingssleutel voor deze logs te versluieren. U dient in dat geval een nieuwe instantie aan te maken.
+LNECertifiedVersionFR=De versie %s van de module 'Immutable Logs (certified)' is een gecertificeerde versie. Meer informatie is te vinden op https://www.dolibarr.org/certifications.php
+LNECandidateVersionForCertificationFR=De versie %s van de module 'Immutable Logs (certified)' is een kandidaat-versie om een ​​door LNE gecertificeerde versie te worden. Deze is nog niet gecertificeerd.
+LNECertifiedPOSSystem=LNE-gecertificeerd kassasysteem
+LNECandidatePOSSystem=POS-systeem kandidaat voor de LNE-certificering
+InvoiceGeneratedWithLNECertifiedPOSSystem=Factuur gegenereerd met een LNE-gecertificeerd kassasysteem
+InvoiceGeneratedWithLNECandidatePOSSystem=Factuur gegenereerd met een kandidaat voor het LNE-gecertificeerde kassasysteem
+FailedToGetRemoteObfuscationKeyReTryLater=Het ophalen van de externe obfuscatie sleutel is mislukt. Mogelijk is de server %s niet bereikbaar. Probeer het later opnieuw.
+CantValidateEndOfChain=Validatie van de integriteit van het einde van de keten is niet mogelijk.
+# Labels of the setup parameters of the module BlockedLogCert
+BLOCKEDLOGCERT_REGISTRATION_NAME=Bedrijfsnaam
+BLOCKEDLOGCERT_REGISTRATION_EMAIL=Bedrijfs-e-mail
+BLOCKEDLOGCERT_REGISTRATION_COUNTRY_CODE=Land van het bedrijf
+BLOCKEDLOGCERT_REGISTRATION_IDPROF1=Bedrijfsprofiel-ID 1 (SIREN)
+BLOCKEDLOGCERT_REGISTRATION_IDPROF2=Bedrijfsprofiel-ID 2 (SIRET)
+BLOCKEDLOGCERT_REGISTRATION_ADDRESS=Bedrijfsadres
+BLOCKEDLOGCERT_REGISTRATION_STATE=Staat/provincie van het bedrijf
+BLOCKEDLOGCERT_REGISTRATION_ZIP=Postcode van het bedrijf
+BLOCKEDLOGCERT_REGISTRATION_TOWN=Plaats bedrijf
