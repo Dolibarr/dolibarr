@@ -218,6 +218,10 @@ function restrictedArea(User $user, $features, $object = 0, $tableandshare = '',
 	} elseif ($features == 'supplier_invoicerec') {
 		$features = 'fournisseur';
 		$feature2 = 'facture';
+	} elseif ($features == 'fournisseur' && is_object($object) && $object->element == 'payment_supplier') {
+		// A caller that gives the module of the object (like core/ajax/fileupload.php) must get the same checks
+		// as the pages of a supplier payment, which give its element: permissions of the supplier invoices.
+		$features = 'payment_supplier';
 	} elseif ($features == 'company') {
 		$features = 'societe';
 	} elseif ($features == 'mo') {
@@ -1076,6 +1080,12 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 					if ($conf->entity == 1 && $user->admin && !$user->entity) {
 						$sql .= " WHERE dbt.".$db->sanitize($dbt_select)." IN (".$db->sanitize($objectid, 1).")";
 						$sql .= " AND dbt.entity IS NOT NULL";
+					} elseif ($feature == 'usergroup') {
+						// For a group, we can not compare the group id with a user id. In transverse mode, groups are
+						// shared and managed from the master entity only (like the user group card does), so we check
+						// the current entity is the master one to allow access to the group.
+						$sql .= " WHERE dbt.".$db->sanitize($dbt_select)." IN (".$db->sanitize($objectid, 1).")";
+						$sql .= " AND ".((int) $conf->entity)." = 1";
 					} else {
 						$sql .= ",".MAIN_DB_PREFIX."usergroup_user as ug";
 						$sql .= " WHERE dbt.".$db->sanitize($dbt_select)." IN (".$db->sanitize($objectid, 1).")";

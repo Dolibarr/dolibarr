@@ -223,7 +223,7 @@ class ExpenseReports extends DolibarrApi
 			$obj_ret['pagination'] = [
 				'total' => (int) $total,
 				'page' => $page, //count starts from 0
-				'page_count' => ceil((int) $total / $limit),
+				'page_count' => ($limit > 0 ? (int) ceil((int) $total / $limit) : 1),
 				'limit' => $limit
 			];
 		}
@@ -373,7 +373,7 @@ class ExpenseReports extends DolibarrApi
 
 		$request_data = (object) $request_data;
 
-		$request_data->comments = sanitizeVal($request_data->comments, 'restricthtml');
+		$request_data->comments = sanitizeVal($request_data->comments ?? '', 'restricthtml');
 
 		$result = $this->expensereport->addline(
 			$request_data->qty,
@@ -382,10 +382,10 @@ class ExpenseReports extends DolibarrApi
 			$request_data->vatrate,
 			$request_data->date,
 			$request_data->comments,
-			$request_data->fk_project,
-			(int) $request_data->fk_c_exp_tax_cat,
-			$request_data->type,
-			$request_data->fk_ecm_files
+			$request_data->fk_project ?? 0,
+			(int) ($request_data->fk_c_exp_tax_cat ?? 0),
+			$request_data->type ?? 0,
+			$request_data->fk_ecm_files ?? 0
 		);
 
 		if ($result > 0) {

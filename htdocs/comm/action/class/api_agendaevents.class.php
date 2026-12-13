@@ -22,6 +22,7 @@
 use Luracast\Restler\RestException;
 
 require_once DOL_DOCUMENT_ROOT.'/comm/action/class/actioncomm.class.php';
+require_once DOL_DOCUMENT_ROOT.'/projet/class/project.class.php';
 
 
 /**
@@ -95,6 +96,12 @@ class AgendaEvents extends DolibarrApi
 		if (!DolibarrApi::_checkAccessToResource('agenda', $this->actioncomm->id, 'actioncomm', '', 'fk_soc', 'id')) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
+		// Check access also to the project the event is attached to
+		if (!empty($this->actioncomm->fk_project)) {
+			if (!DolibarrApi::_checkAccessToResource('project', (int) $this->actioncomm->fk_project)) {
+				throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+			}
+		}
 		return $this->_cleanObjectDatas($this->actioncomm);
 	}
 
@@ -154,6 +161,13 @@ class AgendaEvents extends DolibarrApi
 		if (!DolibarrApiAccess::$user->hasRight('agenda', 'allactions', 'read')) {
 			$childids = DolibarrApiAccess::$user->getAllChildIds(1);
 			$sql .= " AND t.fk_user_action IN (".$this->db->sanitize(implode(',', $childids)).")";
+		}
+		// A user must not see the events linked to a project he has no access to,
+		// the list must apply the same rule than the get() method.
+		if (isModEnabled('project') && !DolibarrApiAccess::$user->hasRight('projet', 'all', 'lire')) {
+			$projectstatic = new Project($db);
+			$tmpprojects = $projectstatic->getProjectsAuthorizedForUser(DolibarrApiAccess::$user, 0, 1, 0);
+			$sql .= " AND (t.fk_project IS NULL OR t.fk_project = 0 OR t.fk_project IN (".$this->db->sanitize($tmpprojects)."))";
 		}
 		if ($socid > 0) {
 			$sql .= " AND t.fk_soc = ".((int) $socid);
@@ -267,6 +281,13 @@ class AgendaEvents extends DolibarrApi
 		  $this->expensereport->lines = $lines;
 		}*/
 
+		// Check access to the project the event is attached to before creating it (when a project is provided)
+		if (!empty($this->actioncomm->fk_project)) {
+			if (!DolibarrApi::_checkAccessToResource('project', (int) $this->actioncomm->fk_project)) {
+				throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+			}
+		}
+
 		if ($this->actioncomm->create(DolibarrApiAccess::$user) < 0) {
 			throw new RestException(500, "Error creating event", array_merge(array($this->actioncomm->error), $this->actioncomm->errors));
 		}
@@ -316,6 +337,13 @@ class AgendaEvents extends DolibarrApi
 		if (!DolibarrApiAccess::$user->hasRight('agenda', 'allactions', 'read') && $this->actioncomm->userownerid != DolibarrApiAccess::$user->id) {
 			throw new RestException(403, 'Insufficient rights to update event of this owner id. Your id is '.DolibarrApiAccess::$user->id);
 		}
+		$previous_project_id = $this->actioncomm->fk_project;
+		// Check access also to the current project of the event, even when the project is left unchanged
+		if (!empty($previous_project_id)) {
+			if (!DolibarrApi::_checkAccessToResource('project', (int) $previous_project_id)) {
+				throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+			}
+		}
 		foreach ($request_data as $field => $value) {
 			if ($field == 'id') {
 				continue;
@@ -333,6 +361,13 @@ class AgendaEvents extends DolibarrApi
 				continue;
 			}
 			$this->actioncomm->$field = $this->_checkValForAPI($field, $value, $this->actioncomm);
+		}
+
+		// Check access also to the new project when it was changed
+		if ($this->actioncomm->fk_project != $previous_project_id && !empty($this->actioncomm->fk_project)) {
+			if (!DolibarrApi::_checkAccessToResource('project', (int) $this->actioncomm->fk_project)) {
+				throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+			}
 		}
 
 		// Returning false sent back an HTTP 200 with a body of false, so a refused update looked like a
@@ -380,6 +415,12 @@ class AgendaEvents extends DolibarrApi
 
 		if (!DolibarrApi::_checkAccessToResource('actioncomm', $this->actioncomm->id, 'actioncomm', '', 'fk_soc', 'id')) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+		// Check access also to the project the event is attached to
+		if (!empty($this->actioncomm->fk_project)) {
+			if (!DolibarrApi::_checkAccessToResource('project', (int) $this->actioncomm->fk_project)) {
+				throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+			}
 		}
 
 		// delete() is documented int<-2,1> and returns -1 or -2 on an error, and !(-1) is false, so a failed

@@ -205,6 +205,13 @@ class PaiementFourn extends Paiement
 				$this->error = $langs->trans('FailedToFoundTheConversionRateForInvoice');
 				return -1;
 			}
+			if ($way != 'dolibarr') {
+				$invoice = new FactureFournisseur($this->db);
+				$invoice->fetch($key);
+				if ((float) price2num($value, 'MT') == (float) $invoice->getRemainToPay(1)) {
+					$value_converted = (float) $invoice->getRemainToPay(0);
+				}
+			}
 			// Fallback: read invoice multicurrency code/tx if caller did not fill the arrays
 			$invoice_multicurrency_code = $this->multicurrency_code[$key] ?? '';
 			$invoice_multicurrency_tx = $this->multicurrency_tx[$key] ?? '';
@@ -266,7 +273,7 @@ class PaiementFourn extends Paiement
 		$this->db->begin();
 
 		if ($totalamount != 0) { // On accepte les montants negatifs
-			$ref = $this->getNextNumRef(is_object($thirdparty) ? $thirdparty : '');
+			$this->ref = $this->getNextNumRef(is_object($thirdparty) ? $thirdparty : '');
 
 			if ($way == 'dolibarr') {
 				$total = $totalamount;
@@ -278,7 +285,7 @@ class PaiementFourn extends Paiement
 
 			$sql = 'INSERT INTO '.MAIN_DB_PREFIX.'paiementfourn (';
 			$sql .= 'ref, entity, datec, datep, amount, multicurrency_amount, fk_paiement, num_paiement, note, fk_user_author, fk_bank)';
-			$sql .= " VALUES ('".$this->db->escape($ref)."', ".((int) $conf->entity).", '".$this->db->idate($now)."',";
+			$sql .= " VALUES ('".$this->db->escape($this->ref)."', ".((int) $conf->entity).", '".$this->db->idate($now)."',";
 			$sql .= " '".$this->db->idate($this->datepaye)."', ".((float) $total).", ".((float) $mtotal).", ".((int) $this->paiementid).", '".$this->db->escape($this->num_payment)."', '".$this->db->escape($this->note_private)."', ".((int) $user->id).", 0)";
 
 			$resql = $this->db->query($sql);
@@ -575,7 +582,7 @@ class PaiementFourn extends Paiement
 	 */
 	public function info($id)
 	{
-		$sql = 'SELECT c.rowid, datec, fk_user_author as fk_user_creat, tms as fk_user_modif';
+		$sql = 'SELECT c.rowid, c.datec, c.fk_user_author as fk_user_creat, c.fk_user_modif, c.tms';
 		$sql .= ' FROM '.MAIN_DB_PREFIX.'paiementfourn as c';
 		$sql .= ' WHERE c.rowid = '.((int) $id);
 

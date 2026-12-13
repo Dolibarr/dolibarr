@@ -312,7 +312,7 @@ class Products extends DolibarrApi
 			$obj_ret['pagination'] = array(
 				'total' => (int) $total,
 				'page' => $page, //count starts from 0
-				'page_count' => ceil((int) $total / $limit),
+				'page_count' => ($limit > 0 ? (int) ceil((int) $total / $limit) : 1),
 				'limit' => $limit
 			);
 		}
@@ -2151,6 +2151,10 @@ class Products extends DolibarrApi
 			throw new RestException(404, "Variant not found");
 		}
 
+		if (!DolibarrApi::_checkAccessToResource('product', $prodcomb->fk_product_parent)) {
+			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
+		}
+
 		foreach ($request_data as $field => $value) {
 			if ($field == 'rowid') {
 				continue;
@@ -2194,6 +2198,9 @@ class Products extends DolibarrApi
 		$prodcomb = new ProductCombination($this->db);
 		if ($prodcomb->fetch((int) $id) <= 0) {
 			throw new RestException(404, "Variant not found");
+		}
+		if (!DolibarrApi::_checkAccessToResource('product', $prodcomb->fk_product_parent)) {
+			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
 		}
 		$result = $prodcomb->delete(DolibarrApiAccess::$user);
 		if ($result <= 0) {

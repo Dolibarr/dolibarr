@@ -3,6 +3,7 @@
  * Copyright (C) 2024-2025  Frédéric France     <frederic.france@free.fr>
  * Copyright (C) 2024-2026	MDW				<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2026		Vincent de Grandpré	<vincent@de-grandpre.quebec>
+ * Copyright (C) 2026       Nick Fragoulis
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -3339,6 +3340,7 @@ class EmailCollector extends CommonObject
 									'expedition' => array('table' => 'expedition',
 										'fields' => array('ref'),
 										'class' => 'expedition/class/expedition.class.php',
+										'dir' => 'expedition/sending',
 										'object' => 'Expedition'),
 									'contract' => array('table' => 'contrat',
 										'fields' => array('ref'),
@@ -3354,7 +3356,7 @@ class EmailCollector extends CommonObject
 										'object' => 'Ticket'),
 									'knowledgemanagement' => array('table' => 'knowledgemanagement_knowledgerecord',
 										'fields' => array('ref'),
-										'class' => 'knowledgemanagement/class/knowledgemanagement.class.php',
+										'class' => 'knowledgemanagement/class/knowledgerecord.class.php',
 										'object' => 'KnowledgeRecord'),
 									'supplier_proposal' => array('table' => 'supplier_proposal',
 										'fields' => array('ref'),
@@ -3363,13 +3365,13 @@ class EmailCollector extends CommonObject
 									'fournisseur/commande' => array('table' => 'commande_fournisseur',
 										'fields' => array('ref', 'ref_supplier'),
 										'class' => 'fourn/class/fournisseur.commande.class.php',
-										'object' => 'SupplierProposal'),
+										'object' => 'CommandeFournisseur'),
 									'facture' => array('table' => 'facture',
 										'fields' => array('ref'),
 										'class' => 'compta/facture/class/facture.class.php',
 										'object' => 'Facture'),
 									'fournisseur/facture' => array('table' => 'facture_fourn',
-										'fields' => array('ref', 'ref_client'),
+										'fields' => array('ref', 'ref_supplier'),
 										'class' => 'fourn/class/fournisseur.facture.class.php',
 										'object' => 'FactureFournisseur'),
 									'produit' => array('table' => 'product',
@@ -3382,7 +3384,7 @@ class EmailCollector extends CommonObject
 										'object' => 'Productlot'),
 									'projet' => array('table' => 'projet',
 										'fields' => array('ref'),
-										'class' => 'projet/class/projet.class.php',
+										'class' => 'projet/class/project.class.php',
 										'object' => 'Project'),
 									'projet_task' => array('table' => 'projet_task',
 										'fields' => array('ref'),
@@ -3390,7 +3392,8 @@ class EmailCollector extends CommonObject
 										'object' => 'Task'),
 									'ressource' => array('table' => 'resource',
 										'fields' => array('ref'),
-										'class' => 'ressource/class/dolressource.class.php',
+										'class' => 'resource/class/dolresource.class.php',
+										'dir' => 'resource',
 										'object' => 'Dolresource'),
 									'bom' => array('table' => 'bom_bom',
 										'fields' => array('ref'),
@@ -3434,15 +3437,28 @@ class EmailCollector extends CommonObject
 								$dirs = array();
 								foreach ($resultobj as $mod => $ids) {
 									$moddesc = $arrayobject[$mod];
-									$elementpath = $mod;
+									$elementpath = empty($moddesc['dir']) ? $mod : $moddesc['dir'];	// Folder under DOL_DATA_ROOT when getMultidirOutput() does not know the element
 									dol_include_once($moddesc['class']);
 									$objectmanaged = new $moddesc['object']($this->db);
 									'@phan-var-force CommonObject $objectmanaged';
 									foreach ($ids as $val) {
 										$res = $objectmanaged->fetch($val);
-										if ($res) {
-											$path = ($objectmanaged->entity > 1 ? "/" . $objectmanaged->entity : '');
-											$dirs[] = DOL_DATA_ROOT . $path . "/" . $elementpath . '/' . dol_sanitizeFileName($objectmanaged->ref) . '/';
+										if ($res > 0) {
+											// The record's own Documents folder, the one its Documents tab reads
+											$dir = getMultidirOutput($objectmanaged, '', 1);
+											if ($objectmanaged->element == 'project_task' && (empty($dir) || strpos($dir, 'error') === 0)) {
+												// A task's files are in its project's folder
+												$objectmanaged->fetchProject();
+												$dir = $conf->project->dir_output . '/' . dol_sanitizeFileName($objectmanaged->project->ref) . '/' . dol_sanitizeFileName($objectmanaged->ref);
+											} elseif (empty($dir) || strpos($dir, 'error') === 0) {
+												// Element not known by getMultidirOutput(): path from the key, as before
+												$path = ($objectmanaged->entity > 1 ? "/" . $objectmanaged->entity : '');
+												$dir = DOL_DATA_ROOT . $path . "/" . $elementpath . '/' . dol_sanitizeFileName($objectmanaged->ref);
+											} elseif ($objectmanaged->element == 'invoice_supplier') {
+												// get_exdir() gives only the sub-folders of the id for supplier invoices, the ref comes after
+												$dir .= dol_sanitizeFileName($objectmanaged->ref);
+											}
+											$dirs[] = rtrim($dir, '/') . '/';
 										} else {
 											$this->errors[] = 'object not found';
 										}
