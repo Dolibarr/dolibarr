@@ -188,6 +188,14 @@
 				input.name = 'afterpasskeyloginreturn';
 				input.value = '1';
 				form.appendChild(input);
+				// No entity selector on the login page: the entity the passkey was checked in is sent with the login
+				if (!entity && answer.success && answer.entity) {
+					var inputentity = document.createElement('input');
+					inputentity.type = 'hidden';
+					inputentity.name = 'entity';
+					inputentity.value = answer.entity;
+					form.appendChild(inputentity);
+				}
 				form.querySelector('[name=username]').value = (answer.success ? answer.login : '');
 				var password = form.querySelector('[name=password]');
 				if (password) {

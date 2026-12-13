@@ -353,7 +353,7 @@ if (!empty($_SESSION['pageforbacktolist']) && !empty($_SESSION['pageforbacktolis
 
 $morehtmlref = '<div class="refidno">';
 // Title
-$morehtmlref .= $object->title;
+$morehtmlref .= '<span class="banner-object-name-alias">'.$object->title.'</span>';
 // Thirdparty
 if (!empty($object->thirdparty->id) && $object->thirdparty->id > 0) {
 	$morehtmlref .= '<br>'.$object->thirdparty->getNomUrl(1, 'project');
@@ -1615,7 +1615,7 @@ foreach ($listofreferent as $key => $value) {
 				$total_time_by_line = 0;
 				if ($tablename == 'expensereport_det') {
 					'@phan-var-force ExpenseReportLine $element';
-					$date = $element->date; // No draft status on lines
+					$date = $element->dates; // No draft status on lines. ->date is the raw SQL string, ->dates the timestamp
 				} elseif ($tablename == 'stock_mouvement') {
 					'@phan-var-force MouvementStock $element';
 					$date = $element->datem;
