@@ -320,6 +320,13 @@ class Interventions extends DolibarrApi
 			$this->fichinter->$field = $this->_checkValForAPI($field, $value, $this->fichinter);
 		}
 
+		// Check access also to the project when one was provided into request data
+		if ((int) $this->fichinter->fk_project > 0) {
+			if (!DolibarrApi::_checkAccessToResource('project', (int) $this->fichinter->fk_project)) {
+				throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+			}
+		}
+
 		if ($this->fichinter->create(DolibarrApiAccess::$user) < 0) {
 			throw new RestException(500, "Error creating intervention", array_merge(array($this->fichinter->error), $this->fichinter->errors));
 		}
