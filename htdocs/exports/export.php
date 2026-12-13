@@ -329,7 +329,7 @@ if ($action == 'movefield' && $user->hasRight('export', 'creer')) {
 // Toggle anonymization of a field (non reversible, GDPR), only available when module DataPolicy is enabled
 if (($action == 'anonymizefield' || $action == 'unanonymizefield') && $user->hasRight('export', 'creer')) {
 	if (isModEnabled('datapolicy')) {
-		if ($action == 'anonymizefield') {
+		if ($action == 'anonymizefield') {	// Test on permission already done
 			$array_anonymize[$field] = 1;
 		} else {
 			unset($array_anonymize[$field]);
