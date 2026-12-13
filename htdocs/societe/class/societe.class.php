@@ -5642,8 +5642,9 @@ class Societe extends CommonObject
 				$arrayofref[$obj->rowid] = $obj->ref;
 				$outstandingTotal += $obj->total_ht;
 				$outstandingTotalIncTax += $obj->total_ttc;
-				if ($obj->status != 0) {
-					// Not a draft
+				// Customer order statuses: -1 is canceled, 0 is draft. Supplier order statuses 6, 7 and 9 are not handled here.
+				if (($mode == 'supplier' && $obj->status != 0) || ($mode != 'supplier' && $obj->status > 0)) {
+					// Not a draft and not a canceled order
 					$outstandingOpened += $obj->total_ttc;
 				}
 			}
