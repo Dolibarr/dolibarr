@@ -62,7 +62,7 @@ if ($user->socid) {
 // Initialize a technical object to manage hooks of page. Note that conf->hooks_modules contains an array of hook context
 $hookmanager->initHooks(array('localtaxvatcard', 'globalcard'));
 
-$result = restrictedArea($user, 'tax', '', '', 'charges');
+$result = restrictedArea($user, 'tax', $id, 'localtax', 'charges');
 
 $object = new Localtax($db);
 
@@ -297,7 +297,7 @@ if ($id) {
 	if ($object->rappro == 0) {
 		print dolGetButtonAction($langs->trans("Delete"), $langs->trans("Delete"), 'delete', 'card.php?id='.$object->id.'&action=delete&token='.newToken(), '', true, array('attr' => array('class' => 'reposition')))."\n";
 	} else {
-		print '<a class="butActionRefused classfortooltip" href="#" title="'.$langs->trans("LinkedToAConcialitedTransaction").'">'.$langs->trans("Delete").'</a>';
+		print dolGetButtonAction($langs->trans("LinkedToAConciliatedTransaction"), $langs->trans("Delete"), 'delete', '', '', -1);
 	}
 	print "</div>";
 }

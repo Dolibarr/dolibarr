@@ -259,7 +259,7 @@ class FichinterRec extends Fichinter
 						0,
 						$fichintsrc->lines[$i]->product_type,
 						$fichintsrc->lines[$i]->special_code,
-						!empty($fichintsrc->lines[$i]->label) ? $fichintsrc->lines[$i]->label : "",
+						"",
 						(string) $fichintsrc->lines[$i]->fk_unit
 					);
 
@@ -542,7 +542,7 @@ class FichinterRec extends Fichinter
 				$txtva = price2num($txtva); // $txtva can have format '5.0(XXX)' or '5'
 			}
 
-			if ($price_base_type == 'HT') {
+			if ($price_base_type != 'TTC') {
 				$pu = $pu_ht;
 			} else {
 				$pu = $pu_ttc;
