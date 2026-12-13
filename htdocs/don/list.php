@@ -131,13 +131,26 @@ $fieldstosearchall = array(
 	'd.firstname' => 'Firstname',
 );
 
-$arrayfields = array();
+$arrayfields = array(
+	'd.rowid' => array('label' => "Ref", 'checked' => '1', 'position' => 1, 'enabled' => '1'),
+	's.nom' => array('label' => "ThirdParty", 'checked' => '1', 'position' => 10, 'enabled' => (string) (int) getDolGlobalString('DONATION_USE_THIRDPARTIES')),
+	'd.societe' => array('label' => "Company", 'checked' => '1', 'position' => 10, 'enabled' => (string) (int) !getDolGlobalString('DONATION_USE_THIRDPARTIES')),
+	'd.lastname' => array('label' => "Name", 'checked' => '1', 'position' => 20, 'enabled' => '1'),
+	'd.datedon' => array('label' => "Date", 'checked' => '1', 'position' => 30, 'enabled' => '1'),
+	'd.fk_projet' => array('label' => "Project", 'checked' => '1', 'position' => 40, 'enabled' => (string) (int) isModEnabled('project')),
+	'd.amount' => array('label' => "Amount", 'checked' => '1', 'position' => 50, 'enabled' => '1'),
+	'd.fk_statut' => array('label' => "Status", 'checked' => '1', 'position' => 60, 'enabled' => '1'),
+);
 
 // Extra fields
+$extrafieldspositionoffset = 1000;	// To keep extrafields after the hardcoded fields by default
 include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_array_fields.tpl.php';
 // Add hook to complete $arrayfield
 $parameters = array('arrayfields' => &$arrayfields);
 $reshook = $hookmanager->executeHooks('completeArrayFields', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
+
+// Change position of fields in arrayfield and object
+include DOL_DOCUMENT_ROOT.'/core/tpl/arrayfield_object_position_fields.tpl.php';
 
 // Complete arrayfields with special fields
 /*$arrayfields = array_merge($arrayfields, array(
@@ -249,6 +262,12 @@ $morecss = array();
 $sql = "SELECT d.rowid, d.ref, d.datedon, d.fk_soc as socid, d.firstname, d.lastname, d.societe,";
 $sql .= " d.amount, d.fk_statut as status, s.nom,";
 $sql .= " p.rowid as pid, p.ref as pref, p.title, p.public";
+// Add fields from extrafields
+if (!empty($extrafields->attributes[$object->table_element]['label'])) {
+	foreach ($extrafields->attributes[$object->table_element]['label'] as $key => $val) {
+		$sql .= ($extrafields->attributes[$object->table_element]['type'][$key] != 'separate' ? ", ef.".$key." as options_".$key : '');
+	}
+}
 // Add fields from hooks
 $parameters = array();
 $reshook = $hookmanager->executeHooks('printFieldListSelect', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
@@ -260,6 +279,9 @@ $sqlfields = $sql; // $sql fields to remove for count total
 $sql .= " FROM ".MAIN_DB_PREFIX.$object->table_element." as d LEFT JOIN ".MAIN_DB_PREFIX."projet AS p";
 $sql .= " ON p.rowid = d.fk_projet";
 $sql .= " LEFT JOIN " . MAIN_DB_PREFIX . "societe AS s ON s.rowid = d.fk_soc";
+if (!empty($extrafields->attributes[$object->table_element]['label']) && is_array($extrafields->attributes[$object->table_element]['label']) && count($extrafields->attributes[$object->table_element]['label'])) {
+	$sql .= " LEFT JOIN ".MAIN_DB_PREFIX.$object->table_element."_extrafields as ef on (d.rowid = ef.fk_object)";
+}
 // Add table from hooks
 $parameters = array();
 $reshook = $hookmanager->executeHooks('printFieldListFrom', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
@@ -293,6 +315,8 @@ if ($search_date_start) {
 if ($search_date_end) {
 	$sql .= " AND d.datedon <= '".$db->idate($search_date_end)."'";
 }
+// Add where from extra fields
+include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_sql.tpl.php';
 // Add where from hooks
 $parameters = array();
 $reshook = $hookmanager->executeHooks('printFieldListWhere', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
@@ -487,7 +511,7 @@ if (!empty($moreforfilter)) {
 }
 
 $varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
-$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column ? 'left' : '');  // This also change content of $arrayfields with user setup
+$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column ? 'left' : '', 1);  // This also change content of $arrayfields with user setup
 $selectedfields = ($mode != 'kanban' ? $htmlofselectarray : '');
 $selectedfields .= (count($arrayofmassactions) ? $form->showCheckAddButtons('checkforselect', 1) : '');
 
@@ -504,46 +528,85 @@ if ($conf->main_checkbox_left_column) {
 	print $searchpicto;
 	print '</td>';
 }
-print '<td class="liste_titre">';
-print '<input class="flat" size="10" type="text" name="search_ref" value="'.$search_ref.'">';
-print '</td>';
-if (getDolGlobalString('DONATION_USE_THIRDPARTIES')) {
-	print '<td class="liste_titre">';
-	print '<input class="flat" size="10" type="text" name="search_thirdparty" value="'.$search_thirdparty.'">';
-	print '</td>';
-} else {
-	print '<td class="liste_titre">';
-	print '<input class="flat" size="10" type="text" name="search_company" value="'.$search_company.'">';
-	print '</td>';
+// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $key => $val) {
+	if (empty($val['checked'])) {
+		continue;
+	}
+	// Extra fields
+	$regkey = array();
+	if (preg_match('/^ef\.(.+)$/', $key, $regkey)) {
+		$extrafieldsonlykey = $regkey[1];
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
+		$extrafieldsonlykey = '';
+		continue;
+	}
+	switch ($key) {
+		// Ref
+		case 'd.rowid':
+			print '<td class="liste_titre">';
+			print '<input class="flat" size="10" type="text" name="search_ref" value="'.dolPrintHTMLForAttribute($search_ref).'">';
+			print '</td>';
+			break;
+		// ThirdParty
+		case 's.nom':
+			print '<td class="liste_titre">';
+			print '<input class="flat" size="10" type="text" name="search_thirdparty" value="'.dolPrintHTMLForAttribute($search_thirdparty).'">';
+			print '</td>';
+			break;
+		// Company
+		case 'd.societe':
+			print '<td class="liste_titre">';
+			print '<input class="flat" size="10" type="text" name="search_company" value="'.dolPrintHTMLForAttribute($search_company).'">';
+			print '</td>';
+			break;
+		// Name
+		case 'd.lastname':
+			print '<td class="liste_titre">';
+			print '<input class="flat" size="10" type="text" name="search_name" value="'.dolPrintHTMLForAttribute($search_name).'">';
+			print '</td>';
+			break;
+		// Date donation
+		case 'd.datedon':
+			print '<td class="liste_titre center">';
+			print '<div class="nowrapfordate">';
+			print $form->selectDate($search_date_start ? $search_date_start : -1, 'search_date_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From'));
+			print '</div>';
+			print '<div class="nowrapfordate">';
+			print $form->selectDate($search_date_end ? $search_date_end : -1, 'search_date_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to'));
+			print '</div>';
+			print '</td>';
+			break;
+		// Project
+		case 'd.fk_projet':
+			print '<td class="liste_titre right">';
+			print '&nbsp;';
+			print '</td>';
+			break;
+		// Amount
+		case 'd.amount':
+			print '<td class="liste_titre right"><input name="search_amount" class="flat" type="text" size="8" value="'.dolPrintHTMLForAttribute($search_amount).'"></td>';
+			break;
+		// Status
+		case 'd.fk_statut':
+			print '<td class="liste_titre center parentonrightofpage">';
+			$liststatus = array(
+				Don::STATUS_DRAFT => $langs->trans("DonationStatusPromiseNotValidated"),
+				Don::STATUS_VALIDATED => $langs->trans("DonationStatusPromiseValidated"),
+				Don::STATUS_PAID => $langs->trans("DonationStatusPaid"),
+				Don::STATUS_CANCELED => $langs->trans("Canceled")
+			);
+			// @phan-suppress-next-line PhanPluginSuspiciousParamOrder
+			print $form->selectarray('search_status', $liststatus, $search_status, -4, 0, 0, '', 0, 0, 0, '', 'search_status maxwidth100 onrightofpage');
+			print '</td>';
+			break;
+	}
 }
-print '<td class="liste_titre">';
-print '<input class="flat" size="10" type="text" name="search_name" value="'.$search_name.'">';
-print '</td>';
-// Date invoice
-print '<td class="liste_titre center">';
-print '<div class="nowrapfordate">';
-print $form->selectDate($search_date_start ? $search_date_start : -1, 'search_date_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From'));
-print '</div>';
-print '<div class="nowrapfordate">';
-print $form->selectDate($search_date_end ? $search_date_end : -1, 'search_date_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to'));
-print '</div>';
-print '</td>';
-if (isModEnabled('project')) {
-	print '<td class="liste_titre right">';
-	print '&nbsp;';
-	print '</td>';
-}
-print '<td class="liste_titre right"><input name="search_amount" class="flat" type="text" size="8" value="'.$search_amount.'"></td>';
-print '<td class="liste_titre center parentonrightofpage">';
-$liststatus = array(
-	Don::STATUS_DRAFT => $langs->trans("DonationStatusPromiseNotValidated"),
-	Don::STATUS_VALIDATED => $langs->trans("DonationStatusPromiseValidated"),
-	Don::STATUS_PAID => $langs->trans("DonationStatusPaid"),
-	Don::STATUS_CANCELED => $langs->trans("Canceled")
-);
-// @phan-suppress-next-line PhanPluginSuspiciousParamOrder
-print $form->selectarray('search_status', $liststatus, $search_status, -4, 0, 0, '', 0, 0, 0, '', 'search_status maxwidth100 onrightofpage');
-print '</td>';
+
+// Fields from hook
+$parameters = array('arrayfields' => $arrayfields);
+$reshook = $hookmanager->executeHooks('printFieldListOption', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
+print $hookmanager->resPrint;
 // Action column
 if (!$conf->main_checkbox_left_column) {
 	print '<td class="liste_titre center maxwidthsearch">';
@@ -564,28 +627,68 @@ if ($conf->main_checkbox_left_column) {
 	print getTitleFieldOfList($selectedfields, 0, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ')."\n";
 	$totalarray['nbfield']++;
 }
-print_liste_field_titre("Ref", $_SERVER["PHP_SELF"], "d.rowid", "", $param, "", $sortfield, $sortorder);
-$totalarray['nbfield']++;
-if (getDolGlobalString('DONATION_USE_THIRDPARTIES')) {
-	print_liste_field_titre("ThirdParty", $_SERVER["PHP_SELF"], "s.nom", "", $param, "", $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-} else {
-	print_liste_field_titre("Company", $_SERVER["PHP_SELF"], "d.societe", "", $param, "", $sortfield, $sortorder);
-	$totalarray['nbfield']++;
+// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $key => $val) {
+	if (empty($val['checked'])) {
+		continue;
+	}
+	// Extra fields
+	$regkey = array();
+	if (preg_match('/^ef\.(.+)$/', $key, $regkey)) {
+		$extrafieldsonlykey = $regkey[1];
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
+		$extrafieldsonlykey = '';
+		continue;
+	}
+	switch ($key) {
+		// Ref
+		case 'd.rowid':
+			print_liste_field_titre("Ref", $_SERVER["PHP_SELF"], "d.rowid", "", $param, "", $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		// ThirdParty
+		case 's.nom':
+			print_liste_field_titre("ThirdParty", $_SERVER["PHP_SELF"], "s.nom", "", $param, "", $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		// Company
+		case 'd.societe':
+			print_liste_field_titre("Company", $_SERVER["PHP_SELF"], "d.societe", "", $param, "", $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		// Name
+		case 'd.lastname':
+			print_liste_field_titre("Name", $_SERVER["PHP_SELF"], "d.lastname", "", $param, "", $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		// Date
+		case 'd.datedon':
+			print_liste_field_titre("Date", $_SERVER["PHP_SELF"], "d.datedon", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		// Project
+		case 'd.fk_projet':
+			$langs->load("projects");
+			print_liste_field_titre("Project", $_SERVER["PHP_SELF"], "d.fk_projet", "", $param, "", $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		// Amount
+		case 'd.amount':
+			print_liste_field_titre("Amount", $_SERVER["PHP_SELF"], "d.amount", "", $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+			break;
+		// Status
+		case 'd.fk_statut':
+			print_liste_field_titre("Status", $_SERVER["PHP_SELF"], "d.fk_statut", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+	}
 }
-print_liste_field_titre("Name", $_SERVER["PHP_SELF"], "d.lastname", "", $param, "", $sortfield, $sortorder);
-$totalarray['nbfield']++;
-print_liste_field_titre("Date", $_SERVER["PHP_SELF"], "d.datedon", "", $param, '', $sortfield, $sortorder, 'center ');
-$totalarray['nbfield']++;
-if (isModEnabled('project')) {
-	$langs->load("projects");
-	print_liste_field_titre("Project", $_SERVER["PHP_SELF"], "d.fk_projet", "", $param, "", $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-print_liste_field_titre("Amount", $_SERVER["PHP_SELF"], "d.amount", "", $param, '', $sortfield, $sortorder, 'right ');
-$totalarray['nbfield']++;
-print_liste_field_titre("Status", $_SERVER["PHP_SELF"], "d.fk_statut", "", $param, '', $sortfield, $sortorder, 'center ');
-$totalarray['nbfield']++;
+
+// Fields from hook
+$parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder, 'totalarray' => &$totalarray);
+$reshook = $hookmanager->executeHooks('printFieldListTitle', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
+print $hookmanager->resPrint;
 // Action column
 if (!$conf->main_checkbox_left_column) {
 	print getTitleFieldOfList($selectedfields, 0, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ')."\n";
@@ -667,44 +770,97 @@ while ($i < $imaxinloop) {
 			}
 		}
 
-		// Ref
-		print "<td>".$donationstatic->getNomUrl(1)."</td>";
-
-		// Company
-		if (getDolGlobalString('DONATION_USE_THIRDPARTIES')) {
-			if (!empty($obj->socid) && $company->id > 0) {
-				print "<td>".$company->getNomUrl(1)."</td>";
-			} else {
-				print "<td>".((string) $obj->societe)."</td>";
+		// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+		foreach ($arrayfields as $key => $val) {
+			if (empty($val['checked'])) {
+				continue;
 			}
-		} else {
-			print "<td>".((string) $obj->societe)."</td>";
+			// Extra fields
+			$regkey = array();
+			if (preg_match('/^ef\.(.+)$/', $key, $regkey)) {
+				$extrafieldsonlykey = $regkey[1];
+				include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_print_fields.tpl.php';
+				$extrafieldsonlykey = '';
+				continue;
+			}
+			switch ($key) {
+				// Ref
+				case 'd.rowid':
+					print "<td>".$donationstatic->getNomUrl(1)."</td>";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// ThirdParty
+				case 's.nom':
+					if (!empty($obj->socid) && $company->id > 0) {
+						print "<td>".$company->getNomUrl(1)."</td>";
+					} else {
+						print "<td>".((string) $obj->societe)."</td>";
+					}
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Company
+				case 'd.societe':
+					print "<td>".((string) $obj->societe)."</td>";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Donator
+				case 'd.lastname':
+					print "<td>".$donationstatic->getFullName($langs)."</td>";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Date donation
+				case 'd.datedon':
+					print '<td class="center">'.dol_print_date($db->jdate($obj->datedon), 'day').'</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Project
+				case 'd.fk_projet':
+					print "<td>";
+					if ($obj->pid) {
+						$projectstatic->id = $obj->pid;
+						$projectstatic->ref = $obj->pref;
+						$projectstatic->public = $obj->public;
+						$projectstatic->title = $obj->title;
+						print $projectstatic->getNomUrl(1);
+					} else {
+						print '&nbsp;';
+					}
+					print "</td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Amount
+				case 'd.amount':
+					print '<td class="right"><span class="amount">'.price($obj->amount).'</span></td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Status
+				case 'd.fk_statut':
+					print '<td class="center">'.$donationstatic->LibStatut($donationstatic->status, 5).'</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+			}
 		}
 
-		// Donator
-		print "<td>".$donationstatic->getFullName($langs)."</td>";
-
-		// Date donation
-		print '<td class="center">'.dol_print_date($db->jdate($obj->datedon), 'day').'</td>';
-
-		if (isModEnabled('project')) {
-			print "<td>";
-			if ($obj->pid) {
-				$projectstatic->id = $obj->pid;
-				$projectstatic->ref = $obj->pref;
-				$projectstatic->public = $obj->public;
-				$projectstatic->title = $obj->title;
-				print $projectstatic->getNomUrl(1);
-			} else {
-				print '&nbsp;';
-			}
-			print "</td>\n";
-		}
-		print '<td class="right"><span class="amount">'.price($obj->amount).'</span></td>';
-
-		// Status
-		print '<td class="center">'.$donationstatic->LibStatut($donationstatic->status, 5).'</td>';
-
+		// Fields from hook
+		$parameters = array('arrayfields' => $arrayfields, 'obj' => $obj, 'i' => $i, 'totalarray' => &$totalarray);
+		$reshook = $hookmanager->executeHooks('printFieldListValue', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
+		print $hookmanager->resPrint;
 		// Action column
 		if (empty($conf->main_checkbox_left_column)) {
 			print '<td class="nowrap center">';

@@ -8,6 +8,8 @@
  * Copyright (C) 2018-2026  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2024		William Mead			<william.mead@manchenumerique.fr>
+ * Copyright (C) 2026		Joachim Kueter			<git-jk@bloxera.com>
+ * Copyright (C) 2026		Nick Fragoulis
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -892,6 +894,7 @@ class ActionComm extends CommonObject
 		$this->fetchResources();
 
 		$this->id = 0;
+		$this->uid = '';	// The clone is a new event, create() gives it its own uid (the uid column is unique)
 		$this->recurid = '';
 		$this->recurrule = '';
 		$this->recurdateend = '';
@@ -1249,6 +1252,8 @@ class ActionComm extends CommonObject
 	 */
 	public function delete($user, $notrigger = 0)
 	{
+		global $conf;
+
 		$error = 0;
 
 		dol_syslog(get_class($this)."::delete", LOG_DEBUG);
@@ -1299,6 +1304,14 @@ class ActionComm extends CommonObject
 			}
 		}
 
+		// Remove the links with other objects
+		if (!$error) {
+			$result = $this->deleteObjectLinked();
+			if ($result < 0) {
+				$error++;
+			}
+		}
+
 		// remove actioncomm
 		if (!$error) {
 			$sql = "DELETE FROM ".MAIN_DB_PREFIX."actioncomm";
@@ -1323,6 +1336,16 @@ class ActionComm extends CommonObject
 
 			if (!$error) {
 				$this->db->commit();
+
+				// Delete the directory of the documents of the event
+				if ($this->id > 0 && !empty($conf->agenda->dir_output)) {
+					$dirofdocuments = $conf->agenda->dir_output.'/'.dol_sanitizeFileName((string) $this->id);
+					require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+					if (dol_is_dir($dirofdocuments)) {
+						dol_delete_dir_recursive($dirofdocuments);
+					}
+				}
+
 				return 1;
 			} else {
 				$this->db->rollback();
@@ -2680,6 +2703,7 @@ class ActionComm extends CommonObject
 				$sql = "SELECT u.rowid as uid, u.lastname, u.firstname, u.email, u.statut, x.rowid, x.date_debut as date_start, x.date_fin as date_end, x.halfday, x.statut as status";
 				$sql .= " FROM ".MAIN_DB_PREFIX."holiday as x, ".MAIN_DB_PREFIX."user as u";
 				$sql .= " WHERE u.rowid = x.fk_user";
+				$sql .= " AND x.entity IN (".getEntity('holiday').")";
 				$sql .= " AND u.statut = '1'"; // Show only active users  (0 = inactive user, 1 = active user)
 				$sql .= " AND (x.statut = '2' OR x.statut = '3')"; // Show only public leaves (2 = leave wait for approval, 3 = leave approved)
 
@@ -2852,6 +2876,7 @@ class ActionComm extends CommonObject
 
 	/**
 	 *  Function used to replace a thirdparty id with another one.
+	 *  Events whose linked object is the thirdparty itself (elementtype 'societe') are moved too.
 	 *
 	 * @param 	DoliDB 	$dbs 		Database handler, because function is static we name it $dbs not $db to avoid breaking coding test
 	 * @param 	int 	$origin_id 	Old thirdparty id
@@ -2864,7 +2889,19 @@ class ActionComm extends CommonObject
 			'actioncomm'
 		);
 
-		return CommonObject::commonReplaceThirdparty($dbs, $origin_id, $dest_id, $tables);
+		if (!CommonObject::commonReplaceThirdparty($dbs, $origin_id, $dest_id, $tables)) {
+			return false;
+		}
+
+		// Events linked to the thirdparty as object (automatic events COMPANY_CREATE, COMPANY_MODIFY, COMPANY_SENTBYMAIL...)
+		// must follow it too, otherwise they keep pointing to the deleted thirdparty.
+		$sql = 'UPDATE '.$dbs->prefix().'actioncomm SET fk_element = '.((int) $dest_id);
+		$sql .= " WHERE elementtype = 'societe' AND fk_element = ".((int) $origin_id);
+		if (!$dbs->query($sql)) {
+			return false;
+		}
+
+		return true;
 	}
 
 	/**
