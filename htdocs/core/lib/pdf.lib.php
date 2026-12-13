@@ -476,10 +476,9 @@ function pdfBuildThirdpartyName($thirdparty, Translate $outputlangs, $includeali
  * 		@param	int			          $usecontact		    Use contact instead of company
  * 		@param	string  	          $mode				    Address type ('source', 'target', 'targetshipping', 'targetwithdetails', 'targetwithdetails_xxx': target but include also phone/fax/email/url)
  *      @param  ?CommonObject         $object               Object we want to build document for
- *      @param   string               $type                 Type of address ('BILLING' or 'SHIPPING')
  * 		@return	string|int				    		        String with full address or -1 if KO
  */
-function pdf_build_address($outputlangs, $sourcecompany, $targetcompany = '', $targetcontact = '', $usecontact = 0, $mode = 'source', $object = null, $type = 'BILLING')
+function pdf_build_address($outputlangs, $sourcecompany, $targetcompany = '', $targetcontact = '', $usecontact = 0, $mode = 'source', $object = null)
 {
 	global $hookmanager;
 
@@ -489,6 +488,9 @@ function pdf_build_address($outputlangs, $sourcecompany, $targetcompany = '', $t
 	if (($mode == 'target' || $mode == 'targetshipping') && !is_object($targetcompany)) {
 		return -1;
 	}
+
+	// Intra-community VAT and professional ids are shown only on billing address, not on shipping address
+	$type = ($mode == 'targetshipping' ? 'SHIPPING' : 'BILLING');
 
 	if (!empty($sourcecompany->state_id) && empty($sourcecompany->state)) {
 		$sourcecompany->state = getState($sourcecompany->state_id);
@@ -1098,6 +1100,8 @@ function pdfWriteVATArray($docgenerator, &$index, $pdf, $outputlangs, $outputlan
 function pdfWriteAlreadyPaid($docgenerator, &$index, $pdf, $outputlangs, $outputlangsbis, $object, $col1x, $col2x, $largcol2, $tab2_top, $tab2_hl, $deja_regle, $creditnoteamount, $depositsamount, $resteapayer, $resteapayer_origin)
 {
 	global $mysoc;
+
+	include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';	// For isALNERunningVersion()
 
 	$useborder = 0;
 
@@ -2238,6 +2242,7 @@ function pdf_getlinedesc($object, $i, $outputlangs, $hideref = 0, $hidedesc = 0,
 
 			if (getDolGlobalString('PRODUIT_CUSTOMER_PRICES') || getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES')) {
 				$productCustomerPriceStatic = new ProductCustomerPrice($db);
+				// fk_soc and socid are declared in child classes: @phan-suppress-next-line PhanUndeclaredProperty
 				$filter = array('fk_product' => (string) $idprod, 'fk_soc' => (string) $object->socid);
 
 				$nbCustomerPrices = $productCustomerPriceStatic->fetchAll('', '', 1, 0, $filter);
@@ -2355,8 +2360,8 @@ function pdf_getlinedesc($object, $i, $outputlangs, $hideref = 0, $hidedesc = 0,
 			}
 
 			// Add also info of planned warehouse for lot
-			if ($object->element == 'shipping' && $detail->fk_origin_stock > 0 && getDolGlobalInt('PRODUCTBATCH_SHOW_WAREHOUSE_ON_SHIPMENT')) {
-				$resproductbatch = $tmpproductbatch->fetch($detail->fk_origin_stock);
+			if ($object->element == 'shipping' && $detail->fk_origin_stock > 0 && getDolGlobalInt('PRODUCTBATCH_SHOW_WAREHOUSE_ON_SHIPMENT')) {    // @phan-suppress-current-line PhanUndeclaredProperty    // $detail is an ExpeditionLineBatch that owns the property fk_origin_stock
+				$resproductbatch = $tmpproductbatch->fetch($detail->fk_origin_stock); // @phan-suppress-current-line PhanUndeclaredProperty
 				if ($resproductbatch > 0) {
 					$reswarehouse = $tmpwarehouse->fetch($tmpproductbatch->warehouseid);
 					if ($reswarehouse > 0) {
@@ -2477,6 +2482,7 @@ function pdf_getlineref_supplier($object, $i, $outputlangs, $hidedetails = 0)
 		$result .= $hookmanager->resPrint;
 	}
 	if (empty($reshook)) {
+		// ref_supplier is not defined on some object lines, for example on Contract lines @phan-suppress-next-line PhanUndeclaredProperty
 		$result .= dol_htmlentitiesbr($object->lines[$i]->ref_supplier);
 	}
 	return $result;
@@ -2792,7 +2798,7 @@ function pdf_getlineqty_keeptoship($object, $i, $outputlangs, $hidedetails = 0)
 /**
  *	Return line unit
  *
- *	@param	SupplierProposal|CommandeFournisseur|Propal|Facture|FactureFournisseur|Commande|StockTransfer	$object	Object
+ *	@param	SupplierProposal|CommandeFournisseur|Propal|Facture|FactureFournisseur|Commande|StockTransfer|Expedition	$object	Object
  *	@param	int			$i					Current line number
  *  @param  Translate	$outputlangs		Object langs for output
  *  @param	int<0,2>	$hidedetails		Hide details (0=no, 1=yes, 2=just special lines)
@@ -2994,10 +3000,11 @@ function pdf_getlinetotalexcltax($object, $i, $outputlangs, $hidedetails = 0)
 			$result .= $outputlangs->transnoentities("Option");
 		} elseif (empty($hidedetails) || $hidedetails > 1) {
 			$total_ht = (isModEnabled("multicurrency") && $object->multicurrency_tx != 1 ? $object->lines[$i]->multicurrency_total_ht : $object->lines[$i]->total_ht);
-			if (!empty($object->lines[$i]->situation_percent) && $object->lines[$i]->situation_percent > 0) {
-				if (method_exists($object->lines[$i], 'getSituationRatio')) {
-					$total_ht *= $object->lines[$i]->getSituationRatio();
-				}
+			// The property situation_percent and the method getSituationRatio() exist only on invoice lines (FactureLigne)
+			$line = $object->lines[$i];
+			// @phan-suppress-next-line PhanUndeclaredProperty
+			if ($line instanceof FactureLigne && !empty($line->situation_percent) && $line->situation_percent > 0) {
+				$total_ht *= $line->getSituationRatio();
 			}
 			$result .= price($sign * $total_ht, 0, $outputlangs);
 		}
@@ -3044,8 +3051,11 @@ function pdf_getlinetotalwithtax($object, $i, $outputlangs, $hidedetails = 0)
 			$result .= $outputlangs->transnoentities("Option");
 		} elseif (empty($hidedetails) || $hidedetails > 1) {
 			$total_ttc = (isModEnabled("multicurrency") && $object->multicurrency_tx != 1 ? $object->lines[$i]->multicurrency_total_ttc : $object->lines[$i]->total_ttc);
-			if (isset($object->lines[$i]->situation_percent) && $object->lines[$i]->situation_percent > 0) {
-				$total_ttc *= $object->lines[$i]->getSituationRatio();
+			// The property situation_percent and the method getSituationRatio() exist only on invoice lines (FactureLigne)
+			$line = $object->lines[$i];
+			// @phan-suppress-next-line PhanUndeclaredProperty
+			if ($line instanceof FactureLigne && !empty($line->situation_percent) && $line->situation_percent > 0) {
+				$total_ttc *= $line->getSituationRatio();
 			}
 			$result .= price($sign * $total_ttc, 0, $outputlangs);
 		}
@@ -3336,12 +3346,21 @@ function pdfGetLineTotalDiscountAmount($object, $i, $outputlangs, $hidedetails =
 
 		if (empty($hidedetails) || $hidedetails > 1) {
 			if (empty($multicurrency)) {
-				$diff = (float) price2num($sign * $object->lines[$i]->subprice * (float) $object->lines[$i]->qty, 'MT', 1) - $object->lines[$i]->total_ht;
-				return (float) price2num($diff, 'MT', 1);
+				$amountBeforeDiscount = $sign * $object->lines[$i]->subprice * (float) $object->lines[$i]->qty;
+				$totalHt = $object->lines[$i]->total_ht;
+				$unitPriceDecimals = getDolGlobalInt('MAIN_MAX_DECIMALS_UNIT');
 			} else {
-				$diff = (float) price2num($sign * $object->lines[$i]->multicurrency_subprice * (float) $object->lines[$i]->qty, 'MT', 1) - $object->lines[$i]->multicurrency_total_ht;
-				return (float) price2num($diff, 'MT', 1);
+				$amountBeforeDiscount = $sign * $object->lines[$i]->multicurrency_subprice * (float) $object->lines[$i]->qty;
+				$totalHt = $object->lines[$i]->multicurrency_total_ht;
+				$unitPriceDecimals = getDolGlobalInt('MAIN_MAX_DECIMALS_CURRENCY_UNIT', getDolGlobalInt('MAIN_MAX_DECIMALS_UNIT'));
 			}
+			// The total is computed with the unit price before it is stored rounded, so qty * subprice may drift from it by this much
+			$roundingDrift = abs((float) $object->lines[$i]->qty) * 0.5 * pow(10, -$unitPriceDecimals) + 0.5 * pow(10, -getDolGlobalInt('MAIN_MAX_DECIMALS_TOT'));
+			if (abs($amountBeforeDiscount - $totalHt) <= $roundingDrift) {
+				return 0;
+			}
+			$diff = (float) price2num($amountBeforeDiscount, 'MT', 1) - $totalHt;
+			return (float) price2num($diff, 'MT', 1);
 		}
 	}
 	return 0;
@@ -3455,6 +3474,13 @@ function pdf_render_subtotals(
 		while ($pdf->getNumPages() < $pageAfter) {
 			$pdf->AddPage();
 		}
+
+		for ($p = $savePage + 1; $p < $pageAfter; $p++) {
+			$pdf->setPage($p);
+			$pdf->SetXY($generator->marge_gauche, $pdf->getMargins()['top']);
+			$pdf->MultiCell($width, $pdf->getPageHeight() - $pdf->getBreakMargin() - $pdf->getMargins()['top'], '', 0, '', true);
+		}
+
 		$pdf->setPage($pageAfter);
 		$pdf->SetXY($generator->marge_gauche, $pdf->getMargins()['top']);
 		$pdf->MultiCell($width, max(0, $yAfter - $pdf->getMargins()['top']), '', 0, '', true);

@@ -226,6 +226,96 @@ class FunctionsNumToWordTest extends CommonClassTest
 	}
 
 	/**
+	 * Test the currency word of a French amount: a currency code is written with its French name,
+	 * in lower case and agreed in number (singular for 0 and 1, plural otherwise).
+	 *
+	 * @return	void
+	 */
+	public function testDolConvertToWordFrenchCurrencyAgreement()
+	{
+		global $conf, $langs;
+
+		$this->assertSame('un euro', dol_convertToWord(1, $langs, 'EUR', true));
+		$this->assertSame('un euro et un centime', dol_convertToWord(1.01, $langs, 'EUR', true));
+		$this->assertSame('zéro euro et cinquante centimes', dol_convertToWord(0.50, $langs, 'EUR', true));
+		$this->assertSame('dix euros et cinquante-six centimes', dol_convertToWord(10.56, $langs, 'EUR', true));
+		$this->assertSame('deux mille dollars US', dol_convertToWord(2000, $langs, 'USD', true));
+
+		// The label of the main currency, as given by the CERFA donation receipt, gets the same agreement
+		$savcurrency = $conf->currency;
+		$conf->currency = 'EUR';
+		$langs->load('dict');
+		$this->assertSame('un euro', dol_convertToWord(1, $langs, $langs->transnoentitiesnoconv('CurrencyEUR'), true));
+		$this->assertSame('dix euros', dol_convertToWord(10, $langs, $langs->transnoentitiesnoconv('CurrencyEUR'), true));
+		$conf->currency = $savcurrency;
+
+		// Any other text is kept as given
+		$this->assertSame('deux dirhams', dol_convertToWord(2, $langs, 'dirhams', true));
+	}
+
+	/**
+	 * Test dol_convertToWord() for Spanish numbers: agreement of hundreds, "y" between tens and units, long scale.
+	 *
+	 * @return	void
+	 */
+	public function testDolConvertToWordSpanishNumbers()
+	{
+		global $conf;
+
+		$outputlangs = new Translate('', $conf);
+		$outputlangs->setDefaultLang('es_ES');
+		$outputlangs->load('main');
+
+		$map = array(
+			'21' => 'veintiuno',
+			'22' => 'veintidós',
+			'100' => 'cien',
+			'526' => 'quinientos veintiséis',
+			'18498' => 'dieciocho mil cuatrocientos noventa y ocho',
+			'21101' => 'veintiún mil ciento uno',
+			'1001000000' => 'mil un millones',
+			'1000000000000' => 'un billón',
+			'-3.05' => 'menos tres coma cero cinco',
+		);
+		foreach ($map as $num => $expected) {
+			$this->assertSame($expected, dol_convertToWord((float) $num, $outputlangs), "Number conversion failed for $num");
+		}
+	}
+
+	/**
+	 * Test dol_convertToWord() for Spanish amounts, with and without a currency, and the $centimes parameter.
+	 *
+	 * @return	void
+	 */
+	public function testDolConvertToWordSpanishAmounts()
+	{
+		global $conf;
+
+		$outputlangs = new Translate('', $conf);
+		$outputlangs->setDefaultLang('es_ES');
+		$outputlangs->load('main');
+
+		$this->assertSame('dieciocho mil cuatrocientos noventa y ocho EUR y cuarenta y cinco céntimos', dol_convertToWord(18498.45, $outputlangs, 'EUR', true));
+		$this->assertSame('veintiún EUR y un céntimo', dol_convertToWord(21.01, $outputlangs, 'EUR', true));
+		$this->assertSame('cero EUR y siete céntimos', dol_convertToWord(0.07, $outputlangs, 'EUR', true));
+		$this->assertSame('un millón de EUR', dol_convertToWord(1000000, $outputlangs, 'EUR', true));
+		$this->assertSame('menos mil doscientos treinta y cuatro EUR y cincuenta y seis céntimos', dol_convertToWord(-1234.56, $outputlangs, 'EUR', true));
+
+		// $centimes = true without currency, as for __AMOUNT_TEXT__
+		$this->assertSame('dieciocho mil cuatrocientos noventa y ocho y cuarenta y cinco céntimos', dol_convertToWord(18498.45, $outputlangs, '', true));
+		$this->assertSame('cincuenta céntimos', dol_convertToWord(0.50, $outputlangs, '', true));
+
+		// $centimes = false with a currency, as for the supplier payment PDF
+		$this->assertSame('veintiún EUR coma cero uno', dol_convertToWord(21.01, $outputlangs, 'EUR'));
+
+		$outputlangs = new Translate('', $conf);
+		$outputlangs->setDefaultLang('es_CR');
+		$outputlangs->load('main');
+
+		$this->assertSame('dieciocho mil cuatrocientos noventa y ocho CRC y cuarenta y cinco centavos', dol_convertToWord(18498.45, $outputlangs, 'CRC', true));
+	}
+
+	/**
 	 * Non-regression test for the cents extraction bug (e.g. 0.07 must be 7 cents, not 70),
 	 * checked on the generic (non-French) path in English.
 	 *

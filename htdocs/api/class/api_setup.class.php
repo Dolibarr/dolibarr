@@ -27,7 +27,6 @@
 
 use Luracast\Restler\RestException;
 
-require_once DOL_DOCUMENT_ROOT.'/main.inc.php';
 require_once DOL_DOCUMENT_ROOT.'/api/class/api.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/cstate.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/cregion.class.php';
@@ -664,7 +663,7 @@ class Setup extends DolibarrApi
 		if ($id < 1) {
 			throw new RestException(400, 'Error: id < 1');
 		}
-		return $this->_fetchCcountry($id, '', '', $lang = '', $loadregions, $loadstates);
+		return $this->_fetchCcountry($id, '', '', $lang, $loadregions, $loadstates);
 	}
 
 	/**
@@ -686,7 +685,7 @@ class Setup extends DolibarrApi
 	 */
 	public function getCountryByCode($code, $lang = '', $loadregions = 0, $loadstates = 0)
 	{
-		return $this->_fetchCcountry(0, $code, '', $lang = '', $loadregions, $loadstates);
+		return $this->_fetchCcountry(0, $code, '', $lang, $loadregions, $loadstates);
 	}
 
 	/**
@@ -707,7 +706,21 @@ class Setup extends DolibarrApi
 	 */
 	public function getCountryByISO($iso, $lang = '', $loadregions = 0, $loadstates = 0)
 	{
-		return $this->_fetchCcountry(0, '', $iso, $lang = '', $loadregions, $loadstates);
+		return $this->_fetchCcountry(0, '', $iso, $lang, $loadregions, $loadstates);
+	}
+
+	/**
+	 * Check if login of the current API user is into the list of logins defined into a constant.
+	 * The list of logins is separated by ';' (like for MAIN_ONLY_LOGIN_ALLOWED).
+	 *
+	 * @param	string	$constname	Name of constant with the list of allowed logins
+	 * @return	bool				True if login of current API user is allowed
+	 */
+	private function _isLoginAllowedByConst($constname)
+	{
+		$listoflogins = array_filter(array_map('trim', explode(';', getDolGlobalString($constname))));
+
+		return in_array(DolibarrApiAccess::$user->login, $listoflogins, true);
 	}
 
 	/**
@@ -1083,11 +1096,19 @@ class Setup extends DolibarrApi
 	 */
 	public function getListOfHolidayTypes($sortfield = "sortorder", $sortorder = 'ASC', $limit = 100, $page = 0, $fk_country = '', $active = 1, $lang = '', $sqlfilters = '')
 	{
-		global $langs;
+		global $conf, $langs;
 		$langs->loadLangs(array('holiday'));
 
 		if (!DolibarrApiAccess::$user->hasRight('holiday', 'read')) {
 			throw new RestException(403);
+		}
+
+		// Labels are translated into the requested language, or into the API user language by default
+		$outputlangs = $langs;
+		if (!empty($lang) && $lang != $langs->getDefaultLang()) {
+			$outputlangs = new Translate('', $conf);
+			$outputlangs->setDefaultLang($lang);
+			$outputlangs->loadLangs(array('holiday'));
 		}
 
 		$list = array();
@@ -1127,7 +1148,7 @@ class Setup extends DolibarrApi
 			$min = min($num, ($limit <= 0 ? $num : $limit));
 			for ($i = 0; $i < $min; $i++) {
 				$holiday = $this->db->fetch_object($result);
-				$tmplabel = $langs->trans($holiday->code);
+				$tmplabel = $outputlangs->transnoentitiesnoconv($holiday->code);
 				if ($tmplabel != $holiday->code) {
 					$holiday->label = $tmplabel;
 				}
@@ -1166,7 +1187,7 @@ class Setup extends DolibarrApi
 		global $langs;
 		$langs->loadLangs(array('hrm'));
 
-		if (!DolibarrApiAccess::$user->hasRight('holiday', 'lire')) {
+		if (!DolibarrApiAccess::$user->hasRight('holiday', 'read')) {
 			throw new RestException(403);
 		}
 
@@ -1461,8 +1482,8 @@ class Setup extends DolibarrApi
 		$list = array();
 
 		if (!DolibarrApiAccess::$user->admin
-			&& (!getDolGlobalString('API_LOGINS_ALLOWED_FOR_GET_EXTRAFIELDS') || DolibarrApiAccess::$user->login != getDolGlobalString('API_LOGINS_ALLOWED_FOR_GET_EXTRAFIELDS'))) {
-			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_GET_EXTRAFIELDS');
+			&& !$this->_isLoginAllowedByConst('API_LOGINS_ALLOWED_FOR_GET_EXTRAFIELDS')) {
+			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_GET_EXTRAFIELDS (list of logins separated by ;)');
 		}
 
 		if ($elementtype == 'thirdparty') {
@@ -1586,8 +1607,8 @@ class Setup extends DolibarrApi
 		$answer = array();
 
 		if (!DolibarrApiAccess::$user->admin
-			&& (!getDolGlobalString('API_LOGINS_ALLOWED_FOR_GET_EXTRAFIELDS') || DolibarrApiAccess::$user->login != getDolGlobalString('API_LOGINS_ALLOWED_FOR_GET_EXTRAFIELDS'))) {
-			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_GET_EXTRAFIELDS');
+			&& !$this->_isLoginAllowedByConst('API_LOGINS_ALLOWED_FOR_GET_EXTRAFIELDS')) {
+			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_GET_EXTRAFIELDS (list of logins separated by ;)');
 		}
 
 		if ($elementtype == 'thirdparty') {
@@ -2692,8 +2713,8 @@ class Setup extends DolibarrApi
 		global $mysoc;
 
 		if (!DolibarrApiAccess::$user->admin
-			&& (!getDolGlobalString('API_LOGINS_ALLOWED_FOR_GET_COMPANY') || DolibarrApiAccess::$user->login != getDolGlobalString('API_LOGINS_ALLOWED_FOR_GET_COMPANY'))) {
-			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_GET_COMPANY');
+			&& !$this->_isLoginAllowedByConst('API_LOGINS_ALLOWED_FOR_GET_COMPANY')) {
+			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_GET_COMPANY (list of logins separated by ;)');
 		}
 
 		unset($mysoc->pays);
@@ -2828,8 +2849,8 @@ class Setup extends DolibarrApi
 		global $conf;
 
 		if (!DolibarrApiAccess::$user->admin
-			&& (!getDolGlobalString('API_LOGINS_ALLOWED_FOR_CONST_READ') || DolibarrApiAccess::$user->login != getDolGlobalString('API_LOGINS_ALLOWED_FOR_CONST_READ'))) {
-			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_CONST_READ');
+			&& !$this->_isLoginAllowedByConst('API_LOGINS_ALLOWED_FOR_CONST_READ')) {
+			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_CONST_READ (list of logins separated by ;)');
 		}
 
 		if (!preg_match('/^[a-zA-Z0-9_]+$/', $constantname) || !isset($conf->global->$constantname)) {
@@ -2861,8 +2882,8 @@ class Setup extends DolibarrApi
 		$list = array();
 
 		if (!DolibarrApiAccess::$user->admin
-			&& (!getDolGlobalString('API_LOGINS_ALLOWED_FOR_CONST_READ') || DolibarrApiAccess::$user->login != getDolGlobalString('API_LOGINS_ALLOWED_FOR_CONST_READ'))) {
-			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_CONST_READ');
+			&& !$this->_isLoginAllowedByConst('API_LOGINS_ALLOWED_FOR_CONST_READ')) {
+			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_CONST_READ (list of logins separated by ;)');
 		}
 
 		$sql = "select name, value";
@@ -2906,8 +2927,8 @@ class Setup extends DolibarrApi
 		global $langs, $conf;
 
 		if (!DolibarrApiAccess::$user->admin
-			&& (!getDolGlobalString('API_LOGINS_ALLOWED_FOR_INTEGRITY_CHECK') || DolibarrApiAccess::$user->login != getDolGlobalString('API_LOGINS_ALLOWED_FOR_INTEGRITY_CHECK'))) {
-			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_INTEGRITY_CHECK');
+			&& !$this->_isLoginAllowedByConst('API_LOGINS_ALLOWED_FOR_INTEGRITY_CHECK')) {
+			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_INTEGRITY_CHECK (list of logins separated by ;)');
 		}
 
 		require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
@@ -3219,8 +3240,8 @@ class Setup extends DolibarrApi
 		global $conf;
 
 		if (!DolibarrApiAccess::$user->admin
-			&& (!getDolGlobalString('API_LOGINS_ALLOWED_FOR_GET_MODULES') || DolibarrApiAccess::$user->login != getDolGlobalString('API_LOGINS_ALLOWED_FOR_GET_MODULES'))) {
-			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_GET_MODULES');
+			&& !$this->_isLoginAllowedByConst('API_LOGINS_ALLOWED_FOR_GET_MODULES')) {
+			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_GET_MODULES (list of logins separated by ;)');
 		}
 
 		$modules = $conf->modules;
@@ -3246,8 +3267,8 @@ class Setup extends DolibarrApi
 		$moduleObject = new DolibarrModules($this->db);
 
 		if (!DolibarrApiAccess::$user->admin
-			&& (!getDolGlobalString('API_LOGINS_ALLOWED_FOR_GET_MODULES') || DolibarrApiAccess::$user->login != getDolGlobalString('API_LOGINS_ALLOWED_FOR_GET_MODULES'))) {
-			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_GET_MODULES');
+			&& !$this->_isLoginAllowedByConst('API_LOGINS_ALLOWED_FOR_GET_MODULES')) {
+			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_GET_MODULES (list of logins separated by ;)');
 		}
 
 		$filename = array();
@@ -3345,9 +3366,10 @@ class Setup extends DolibarrApi
 	{
 		global $db;
 
-		if (!DolibarrApiAccess::$user->admin
-			&& (!getDolGlobalString('API_LOGINS_ALLOWED_FOR_GET_MODULES') || DolibarrApiAccess::$user->login != getDolGlobalString('API_LOGINS_ALLOWED_FOR_GET_MODULES'))) {
-			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_GET_MODULES');
+		// Enabling or disabling a module is an admin-only operation. The constant API_LOGINS_ALLOWED_FOR_GET_MODULES
+		// is a read-only allowlist for the module list and must not grant write access on modules.
+		if (empty(DolibarrApiAccess::$user->admin)) {
+			throw new RestException(403, 'Error API open to admin users only');
 		}
 
 		$modulesdir = dolGetModulesDirs();
