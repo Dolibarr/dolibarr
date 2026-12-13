@@ -51,6 +51,8 @@ $errmsg = '';
 
 $action = GETPOST("action", 'alpha');
 $rowid = GETPOSTINT("rowid") ? GETPOSTINT("rowid") : GETPOSTINT("id");
+$id = $rowid;
+// Variable $id is required by actions_dellink.inc.php (actions addlink, addlinkbyref and dellink)
 $typeid = GETPOSTINT("typeid");
 $cancel = GETPOST('cancel', 'alpha');
 $confirm = GETPOST('confirm');
@@ -413,9 +415,6 @@ if ($rowid && $action != 'edit') {
 	print $htmltoenteralink;
 
 	$compatibleImportElementsList = array();
-	$id = $object->fk_adherent;
-	include DOL_DOCUMENT_ROOT.'/core/actions_dellink.inc.php'; // Must be 'include', not 'include_once'
-	// without that include PHP Warning:  Undefined variable $id in /var/www/html/core/actions_dellink.inc.php on line 47
 	$somethingshown = $form->showLinkedObjectBlock($object, $linktoelem, $compatibleImportElementsList);
 
 	print '</div><div class="fichehalfright">';
