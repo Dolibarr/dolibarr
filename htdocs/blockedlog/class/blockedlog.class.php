@@ -24,6 +24,7 @@
 include_once DOL_DOCUMENT_ROOT.'/blockedlog/versionmod.inc.php';
 include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/securitycore.lib.php';
 include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';		// For dol_mkdir(), dol_delete_file() into the .end flag file management
 
 
 /**
@@ -1448,12 +1449,18 @@ class BlockedLog
 				// The new ID
 				$this->id = $id;
 
+				// Save previous state of the .end flag file, so we can restore it if the transaction is rolled back
+				$lockfile = $this->getEndOfChainFlagFile();
+				$endflagfileloaded = 0;			// 1 when we know the previous state of the .end flag file
+				$endflagfileexists = 0;			// 1 if the .end flag file exists
+				$endflagpreviouscontent = '';	// Previous content of the .end flag file
+
 				// Check and store the signature of this new line in the .end flag.
 				try {
 					$finalsignature = $this->signature;
 					$finalnote = '';
 
-					$lockfile = $this->getEndOfChainFlagFile();
+
 
 					// Load the .end flag.
 					// If not found (has been removed), we track the record as error.
@@ -1474,9 +1481,13 @@ class BlockedLog
 								$finalnote = $this->note;
 							}
 
+							$endflagfileloaded = 1;
 							$line = '';
 						} elseif (is_writable($lockfile)) {
 							$line = file_get_contents($lockfile);
+							$endflagfileloaded = 1;
+							$endflagfileexists = 1;
+							$endflagpreviouscontent = $line;
 						} else {
 							// Go to the catch()
 							throw new Exception("Cannot write into the blockedlog .end flag ".$lockfile.' to update it. Is the file writable by the running user and not open by another process? Transaction aborted.');
@@ -1514,8 +1525,7 @@ class BlockedLog
 
 					// Check the .end flag file.
 					$headstring = '';
-					$remoteobfuscationkey = '';
-					if (preg_match('/^dolcrypt/', $line)) {		// Old method (does not happen after migration to a certified version)
+					if (preg_match('/^dolcrypt/', $line)) {		// The .end flag is encrypted with the local dolcrypt key (see dolEncrypt() when writing the flag below)
 						$headstring = dolDecrypt($line);
 					}
 
@@ -1540,7 +1550,7 @@ class BlockedLog
 						}
 					} elseif ($headstring != '') {
 						// Failed to decrypt the head
-						throw new Exception("Failed to decode the content of the .end flag ".basename($lockfile).", content = ".$line." (remote obfuscation key = ".$remoteobfuscationkey."), so we can't record the head file so we abort the transaction.");
+						throw new Exception("Failed to decode the content of the .end flag ".basename($lockfile).", content = ".$line.", so we can't record the head file so we abort the transaction.");
 					}
 
 					// If a note has been added to track an anomaly (signature is also different in this case).
@@ -1571,16 +1581,9 @@ class BlockedLog
 
 					// Update or create the .end file.
 					if (defined('BLOCKEDLOG_END_FLAG_IN_A_FILE')) {
-						$lockhandle = fopen($lockfile, 'w+');
-						if ($lockhandle) {
-							if (fwrite($lockhandle, $stringtowriteencoded."\n") === false) {
-								throw new Exception("Cannot write to the blockedlog .end file ".$lockfile);
-							}
-
-							fclose($lockhandle);	// Remove the lock
-							dolChmod($lockfile);
-						} else {
-							throw new Exception("Cannot open for writing the blockedlog .end file ".$lockfile);
+						$resultofwrite = $this->writeEndOfChainFlagFile($lockfile, $stringtowriteencoded."\n");
+						if ($resultofwrite < 0) {
+							throw new Exception($this->error);
 						}
 					} else {
 						$sql = "DELETE FROM ".MAIN_DB_PREFIX."const";
@@ -1599,11 +1602,38 @@ class BlockedLog
 
 					dol_syslog($this->error, LOG_ERR);
 
+					// Restore the .end flag file with its previous content: unlike the database, a write into a file is not reverted by the rollback
+					if (defined('BLOCKEDLOG_END_FLAG_IN_A_FILE') && $endflagfileloaded) {
+						if ($endflagfileexists) {
+							$this->writeEndOfChainFlagFile($lockfile, $endflagpreviouscontent);
+						} else {
+							dol_delete_file($lockfile, 0, 1);
+						}
+					}
+
 					$this->db->rollback();
 					return -1;
 				}
 
-				$this->db->commit();
+				$resultcommit = $this->db->commit();
+				if (empty($resultcommit)) {
+					// The transaction was not committed, so the new record does not exist.
+					// Like into the catch(), we restore the .end flag file: unlike the database, the write into a file is not reverted by the rollback.
+					$this->error = "Failed to commit the transaction to record the unalterable log record (id=".$this->id.")";
+
+					dol_syslog($this->error." - ".$this->db->lasterror(), LOG_ERR);
+
+					if (defined('BLOCKEDLOG_END_FLAG_IN_A_FILE') && $endflagfileloaded) {
+						if ($endflagfileexists) {
+							$this->writeEndOfChainFlagFile($lockfile, $endflagpreviouscontent);
+						} else {
+							dol_delete_file($lockfile, 0, 1);
+						}
+					}
+
+					$this->db->rollback();
+					return -1;
+				}
 
 				// Call remote API service to record the last counter
 				/*
@@ -1649,6 +1679,55 @@ class BlockedLog
 		// Note: We must not use $conf->blockedlog->dir_output because we need this
 		// function to work even when module not yet enabled.
 		return DOL_DATA_ROOT.'/blockedlog/blockedlog-'.((int) $conf->entity).'.end';
+	}
+
+	/**
+	 * Write content into the end of chain flag file.
+	 * The write is atomic: content is written into a temporary file that is then renamed, so a concurrent reader never sees an empty or a partial file.
+	 *
+	 * @param	string	$filepath	Full path of the .end flag file
+	 * @param	string	$content	Raw content to write into the .end flag file
+	 * @return	int		Return <0 if KO (error message is in $this->error), >0 if OK
+	 */
+	public function writeEndOfChainFlagFile($filepath, $content): int
+	{
+		$result = 1;
+
+		$tmpfile = $filepath.'.tmp';
+
+		$lockhandle = @fopen($tmpfile, 'c+');
+		if ($lockhandle) {
+			if (flock($lockhandle, LOCK_EX)) {		// Avoid that 2 processes write at the same time into the temporary file
+				ftruncate($lockhandle, 0);
+				rewind($lockhandle);
+				if (@fwrite($lockhandle, $content) === false || !@fflush($lockhandle)) {
+					$this->error = "Failed to write content into the blockedlog .end file ".$tmpfile;
+					$result = -1;
+				}
+				flock($lockhandle, LOCK_UN);
+			} else {
+				$this->error = "Failed to lock the blockedlog .end file ".$tmpfile;
+				$result = -2;
+			}
+			fclose($lockhandle);
+
+			if ($result > 0) {
+				if (@rename($tmpfile, $filepath)) {		// Rename is atomic, so a reader never sees a partially written file
+					dolChmod($filepath);
+				} else {
+					$this->error = "Failed to rename the blockedlog .end file ".$tmpfile." into ".$filepath;
+					$result = -3;
+				}
+			}
+			if ($result < 0) {
+				dol_delete_file($tmpfile, 0, 1);		// Clean the temporary file
+			}
+		} else {
+			$this->error = "Failed to open for writing the blockedlog .end file ".$tmpfile;
+			$result = -4;
+		}
+
+		return $result;
 	}
 
 	/**
@@ -1969,19 +2048,24 @@ class BlockedLog
 	 */
 	public function getClearHMACSecretKey($hmac_encoded_secret_key)
 	{
-		// Here we have the obfuscated value of BLOCKEDLOG_HMAC_KEY in $hmac_encoded_secret_key. We need to unobfuscate it.
+		// Here we have the encrypted value of BLOCKEDLOG_HMAC_KEY in $hmac_encoded_secret_key. We need to decrypt it.
 		$hmac_secret_key = '';
 		$errormsg = '';
 
 		if (preg_match('/^dolcrypt/', $hmac_encoded_secret_key)) {
-			// Failed to get the clear HMAC value. May be we are using an old obfuscated HMAC key, so we retry with the old method (used by webhosting providers using the attestation with old versions).
-			// We test this. Note: we force a migration of data to use the new storage if this is the case in method buildFinalSignatureHash().
+			// The HMAC key is stored encrypted with the local dolcrypt key (the normal storage of this module).
+			// Note: a key not yet stored this way is migrated to dolcrypt storage in method buildFinalSignatureHash().
 			// Example with the old demo sample database:
 			//  dolcrypt:AES-256-CTR:46cb611f00c4cff8:XVfEh15vX/JOYmpiw2QPNamcTQwdbBZJTcXBh9rMpzYJOpVPZubIWcgA8wHMXA==
 			//  instance_unique_id=11f3c81e86fc9e3b3fd11d81c9a31bd0
 			//  HMAC key=BLOCKEDLOGHMACY3Ewx37RXbSd8gL9JV8p7Wqw7qvq2K2A
 
-			$hmac_secret_key = dolDecrypt($hmac_encoded_secret_key);	// Decode the encrypted parameter using the obfuscation key from ping.dolibarr.org to decode HMAC key
+			$hmac_secret_key = dolDecrypt($hmac_encoded_secret_key);	// Decode the encrypted parameter using the local dolcrypt key to get the HMAC key
+		}
+
+		if (preg_match('/^dolobfuscation/', $hmac_encoded_secret_key)) {
+			// The HMAC key is encoded with the format dedicated to module BlockedLogCert, it can't be decoded by this module.
+			$errormsg = 'The key is encoded with a format dedicated to another module (BlockedLogCert), so it can not be used by module BlockedLog.';
 		}
 
 		if (preg_match('/^BLOCKEDLOGHMAC/', $hmac_encoded_secret_key)) {
