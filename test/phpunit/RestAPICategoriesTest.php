@@ -166,8 +166,42 @@ class RestAPICategoriesTest extends AbstractRestAPITest
 
 		$this->getUrl('categories/'.$category_id_customer, $test, 'PUT', array("type" => "notatype"), 400);
 
+		// The type of a category cannot be changed
+		$this->getUrl('categories/'.$category_id_customer, $test, 'PUT', array("type" => "product"), 400);
+		$result = $this->getUrl('categories/'.$category_id_customer, $test, 'GET');
+		$this->assertEquals(2, $result['content']['type'], "$test Type must not be changed");
+
 		$this->getUrl('categories/'.$category_id_customer, $test, 'DELETE');
 		$this->getUrl('categories/'.$category_id_product, $test, 'DELETE');
+	}
+
+	/**
+	 * testRestCategoryDuplicateLabel
+	 *
+	 * @return void
+	 */
+	public function testRestCategoryDuplicateLabel()
+	{
+		$test = "Create or update a category with the label of another one";
+
+		$label = "API test duplicate ".mt_rand(0, 99999999);
+		$result = $this->getUrl('categories', $test, 'POST', array("label" => $label, "type" => 2));
+		$category_id = (int) $result['content'];
+		$this->assertGreaterThan(0, $category_id, "$test Id of category is not > 0");
+
+		// Same label at the same level of the same type
+		$this->getUrl('categories', $test, 'POST', array("label" => $label, "type" => 2), 409);
+
+		$result = $this->getUrl('categories', $test, 'POST', array("label" => $label." other", "type" => 2));
+		$category_id_other = (int) $result['content'];
+		$this->assertGreaterThan(0, $category_id_other, "$test Id of category is not > 0");
+
+		$this->getUrl('categories/'.$category_id_other, $test, 'PUT', array("label" => $label), 409);
+		$result = $this->getUrl('categories/'.$category_id_other, $test, 'GET');
+		$this->assertEquals($label." other", $result['content']['label'], "$test Label must not be changed");
+
+		$this->getUrl('categories/'.$category_id_other, $test, 'DELETE');
+		$this->getUrl('categories/'.$category_id, $test, 'DELETE');
 	}
 
 	/**
@@ -256,6 +290,23 @@ class RestAPICategoriesTest extends AbstractRestAPITest
 		$test = "List categories of an object with an unsupported type";
 
 		$this->getUrl('categories/object/notatype/1', $test, 'GET', null, 400);
+	}
+
+	/**
+	 * testRestCategoryObjectsBadType
+	 *
+	 * @return void
+	 */
+	public function testRestCategoryObjectsBadType()
+	{
+		$test = "List objects of a category with an unsupported type";
+		$category_id = $this->createCategory($test, 'customer');
+
+		$this->getUrl('categories/'.$category_id.'/objects', $test, 'GET', array("type" => "notatype"), 400);
+		// Types known by Categorie but whose objects are not returned by this endpoint
+		$this->getUrl('categories/'.$category_id.'/objects', $test, 'GET', array("type" => "invoice"), 400);
+		$this->getUrl('categories/'.$category_id.'/objects', $test, 'GET', array("type" => "warehouse"), 400);
+		$this->getUrl('categories/'.$category_id.'/objects', $test, 'GET', array("type" => "customer"), 0);
 	}
 
 	/**
