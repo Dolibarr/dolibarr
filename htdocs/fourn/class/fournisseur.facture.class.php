@@ -2608,10 +2608,10 @@ class FactureFournisseur extends CommonInvoice
 		}
 
 		// Multicurrency
-		$line->multicurrency_subprice = (float) $pu_ht_devise;
-		$line->multicurrency_total_ht = (float) $multicurrency_total_ht;
-		$line->multicurrency_total_tva = (float) $multicurrency_total_tva;
-		$line->multicurrency_total_ttc = (float) $multicurrency_total_ttc;
+		$line->multicurrency_subprice = ($apply_abs_price_on_credit_note ? -abs((float) $pu_ht_devise) : (float) $pu_ht_devise); // For credit note, unit price always negative, always positive otherwise
+		$line->multicurrency_total_ht = (($apply_abs_price_on_credit_note || $qty < 0) ? -abs((float) $multicurrency_total_ht) : (float) $multicurrency_total_ht); // For credit note and if qty is negative, total is negative
+		$line->multicurrency_total_tva = (($apply_abs_price_on_credit_note || $qty < 0) ? -abs((float) $multicurrency_total_tva) : (float) $multicurrency_total_tva);
+		$line->multicurrency_total_ttc = (($apply_abs_price_on_credit_note || $qty < 0) ? -abs((float) $multicurrency_total_ttc) : (float) $multicurrency_total_ttc);
 
 		$res = $line->update($notrigger);
 

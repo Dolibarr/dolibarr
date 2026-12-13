@@ -77,7 +77,7 @@ class modBlockedLog extends DolibarrModules
 		$this->hidden = false; // A condition to disable module
 		$this->depends = array('always' => 'modFacture'); // List of modules id that must be enabled if this module is enabled
 		$this->requiredby = array(); // List of modules id to disable if this one is disabled
-		$this->conflictwith = array('modBlockedLogCert'); // List of modules id this module is in conflict with
+		$this->conflictwith = array('modBlockedLogCert'); // List of modules id this module is in conflict with. Note: init() refuses the activation while it is enabled.
 		$this->langfiles = array('blockedlog');
 
 		$this->warnings_activation = array();
@@ -187,12 +187,10 @@ class modBlockedLog extends DolibarrModules
 		unset($_SESSION['obfuscationkey_'.((int) $conf->entity)]);
 		unset($conf->cache['obfuscationkey_'.((int) $conf->entity)]);
 
-		// Refuse activation if the conflicting module BlockedLogCert is enabled and can't be disabled (activateModule() ignores a failed unActivateModule()).
-		// Its rule (BlockedLogCert::canBeDisabled()) is reproduced here, because loading its files would define CERTIF_LNE for the rest of this request.
-		$certlne = defined('CERTIF_LNE') ? (int) constant('CERTIF_LNE') : 1;	// 1 is the value set by blockedlogcert/versionmod.inc.php
-		if (isModEnabled('blockedlogcert') && $certlne === 1 && !preg_match('/\-/', DOL_VERSION) && !empty($mysoc->country_code) && $mysoc->country_code == 'FR') {
+		// Refuse activation while the conflicting module BlockedLogCert is enabled. The user must disable it first (activateModule() ignores a failed unActivateModule()).
+		if (isModEnabled('blockedlogcert')) {
 			$langs->load("admin");
-			$this->error = $langs->trans("ErrorModuleConflictCantBeDisabled", $this->getName(), $langs->transnoentitiesnoconv("Module3210Name"));
+			$this->error = $langs->trans("ErrorModuleConflictMustBeDisabledFirst", $this->getName(), $langs->transnoentitiesnoconv("Module3210Name"), $langs->transnoentitiesnoconv("Module3210Name"));
 			dol_syslog(get_class($this)."::init ".$this->error, LOG_WARNING);
 			return 0;
 		}

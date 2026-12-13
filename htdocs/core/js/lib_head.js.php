@@ -1872,8 +1872,9 @@ $(document).on('select2:open', (e) => {
 ?>
 
 /**
- * For rtl languages, align the right edge of the dropdown of a select2 combo with the right edge of the combo.
- * select2 always positions the dropdown from the left edge of the combo, so a dropdown larger than the combo overflows on the right.
+ * For rtl languages, and for the combo of number of records per page with ltr languages (on the right of the page), align the right edge
+ * of the dropdown of a select2 combo with the right edge of the combo. select2 always positions the dropdown from the left edge of the combo,
+ * so a dropdown larger than the combo overflows on the right. With rtl, the combo of number of records is on the left so we keep this.
  */
 if (typeof jQuery.fn.on === 'function') {
 	var select2RtlScrollX = 0;
@@ -1881,11 +1882,11 @@ if (typeof jQuery.fn.on === 'function') {
 		select2RtlScrollX = window.scrollX;
 	});
 	$(document).on('select2:open', function (e) {
-		if (window.getComputedStyle(document.body).direction !== 'rtl') {
-			return;
-		}
 		var select2 = $(e.target).data('select2');
 		if (!select2 || !select2.$dropdown || !select2.$container) {
+			return;
+		}
+		if ((window.getComputedStyle(document.body).direction === 'rtl') === select2.$container.hasClass('limit')) {
 			return;
 		}
 		/* Here, select2 has already positioned the dropdown and focused its search field (that may have scrolled the page horizontally) */
@@ -2232,6 +2233,40 @@ $(function() {
 	}
 	document.addEventListener('touchend', dolTouchEnd);
 	document.addEventListener('touchcancel', dolTouchEnd);
+
+	/* In the DoliDroid webview, a move down on a page at top starts the native "swipe to refresh" that reloads the page.
+	   We disable it during a touch on a drag handle or into an inner area already scrolled. */
+	var dolSwipeRefreshDisabled = false;
+
+	function dolIsInScrolledArea(element) {
+		while (element && element !== document.body && element !== document.documentElement) {
+			if (element.scrollTop > 0) {
+				return true;
+			}
+			element = element.parentElement;
+		}
+		return false;
+	}
+
+	document.addEventListener('touchstart', function (event) {
+		if (typeof window.HTMLOUT === 'undefined' || typeof window.HTMLOUT.setSwipeRefreshAllowed === 'undefined') {
+			return;
+		}
+		var target = event.target;
+		if ((target.closest && target.closest('.boxhandle')) || dolIsInScrolledArea(target)) {
+			dolSwipeRefreshDisabled = true;
+			window.HTMLOUT.setSwipeRefreshAllowed(false);
+		}
+	}, {passive: true, capture: true});
+
+	function dolTouchEndSwipe() {
+		if (dolSwipeRefreshDisabled) {
+			dolSwipeRefreshDisabled = false;
+			window.HTMLOUT.setSwipeRefreshAllowed(true);
+		}
+	}
+	document.addEventListener('touchend', dolTouchEndSwipe);
+	document.addEventListener('touchcancel', dolTouchEndSwipe);
 })();
 
 // End of lib_head.js.php

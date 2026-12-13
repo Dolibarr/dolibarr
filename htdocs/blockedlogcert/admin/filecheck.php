@@ -397,8 +397,13 @@ if (empty($error) && !empty($xml)) {
 
 
 	$onlymodifiedorremoved = 0;
+	$expectedsectionname = 'dolibarr_htdocs_dir';
 	if ($mode == 'unalterable') {
-		$listoffilestoanalyze = $xml->dolibarr_unalterable_files[0];
+		$expectedsectionname = 'dolibarr_unalterable_files_cert';
+		$listoffilestoanalyze = $xml->dolibarr_unalterable_files_cert[0];
+		if (!is_object($listoffilestoanalyze) || $listoffilestoanalyze->count() == 0) {
+			$listoffilestoanalyze = null;		// Section not found into the XML file
+		}
 		$onlymodifiedorremoved = 1;
 	} else {
 		$listoffilestoanalyze = $xml->dolibarr_htdocs_dir[0];
@@ -602,7 +607,7 @@ if (empty($error) && !empty($xml)) {
 		}
 	} else {
 		print '<div class="error">';
-		print 'Error: Failed to found <b>dolibarr_htdocs_dir</b> into content of XML file:<br>'.dol_escape_htmltag(dol_trunc($xmlfile, 500));
+		print 'Error: Failed to found <b>'.$expectedsectionname.'</b> into content of XML file:<br>'.dol_escape_htmltag(dol_trunc($xmlfile, 500));
 		print '</div><br>';
 		$error++;
 	}
@@ -623,8 +628,8 @@ if (empty($error) && !empty($xml)) {
 	$checksumget = hash($algo, implode(',', $checksumconcat));
 
 	if ($mode == 'unalterable') {
-		$nameofsection = 'dolibarr_unalterable_files_checksum';
-		$checksumtoget = trim((string) $xml->dolibarr_unalterable_files_checksum);
+		$nameofsection = 'dolibarr_unalterable_files_cert_checksum';
+		$checksumtoget = trim((string) $xml->dolibarr_unalterable_files_cert_checksum);
 	} else {
 		$nameofsection = 'dolibarr_htdocs_dir_checksum';
 		$checksumtoget = trim((string) $xml->dolibarr_htdocs_dir_checksum);
