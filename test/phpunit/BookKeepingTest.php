@@ -316,6 +316,67 @@ class BookKeepingTest extends CommonClassTest
 	}
 
 	/**
+	 * A fiscal period without end date (open period) must be loaded without error, as an active or as a closed period.
+	 *
+	 * @return	void
+	 */
+	public function testLoadFiscalPeriodsWithoutEndDate()
+	{
+		global $conf, $user, $langs, $db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$periodwithoutend = $this->createFiscalPeriod('2095', '2095-01-01', '2095-12-31');
+		$db->query("UPDATE ".MAIN_DB_PREFIX."accounting_fiscalyear SET date_end = NULL WHERE rowid = ".((int) $periodwithoutend->id));
+		$datestart = dol_stringtotime('2095-01-01');
+		$bookkeeping = new BookKeeping($db);
+
+		try {
+			// Active period
+			$this->assertEquals(1, $bookkeeping->loadFiscalPeriods(true, 'active'), implode(',', $bookkeeping->errors));
+			$found = $this->findFiscalPeriodInCache('active_fiscal_period_cached', $datestart);
+			$this->assertNotNull($found, 'The active period without end date must be loaded');
+			$this->assertSame('', $found['date_end']);
+			if (getDolGlobalString('ACCOUNTANCY_FISCAL_PERIOD_MODE') != 'blockedonclosed') {
+				$this->assertEquals(1, $bookkeeping->validBookkeepingDate(dol_mktime(12, 0, 0, 6, 15, 2095)), 'A date after the start of an open period without end date must be valid');
+			}
+
+			// Closed period
+			$db->query("UPDATE ".MAIN_DB_PREFIX."accounting_fiscalyear SET statut = ".((int) Fiscalyear::STATUS_CLOSED)." WHERE rowid = ".((int) $periodwithoutend->id));
+			$this->assertEquals(1, $bookkeeping->loadFiscalPeriods(true, 'closed'), implode(',', $bookkeeping->errors));
+			$found = $this->findFiscalPeriodInCache('closed_fiscal_period_cached', $datestart);
+			$this->assertNotNull($found, 'The closed period without end date must be loaded');
+			$this->assertSame('', $found['date_end']);
+		} finally {
+			$periodwithoutend->delete($user);
+			$bookkeeping->loadFiscalPeriods(true, 'active');
+			$bookkeeping->loadFiscalPeriods(true, 'closed');
+		}
+	}
+
+	/**
+	 * Return the fiscal period of the cache that starts at a given date
+	 *
+	 * @param	string	$cachekey	Key of the cache into $conf->cache
+	 * @param	int		$datestart	Start date of the period
+	 * @return	?array{date_start:int|string,date_end:int|string}	The period found, or null
+	 */
+	private function findFiscalPeriodInCache($cachekey, $datestart)
+	{
+		global $conf;
+
+		foreach ($conf->cache[$cachekey] as $fiscalperiod) {
+			if ($fiscalperiod['date_start'] == $datestart) {
+				return $fiscalperiod;
+			}
+		}
+
+		return null;
+	}
+
+	/**
 	 * Create an open fiscal period.
 	 *
 	 * @param	string	$label		Label

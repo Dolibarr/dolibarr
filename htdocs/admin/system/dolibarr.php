@@ -49,7 +49,7 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
 
 // Load translation files required by the page
-$langs->loadLangs(array("blockedlog", "install", "other", "admin"));
+$langs->loadLangs(array("blockedlog", "blockedlogcert", "install", "other", "admin"));
 
 $action = GETPOST('action', 'aZ09');
 
@@ -212,12 +212,17 @@ if ($mysoc->country_code == 'FR') {
 if (isALNERunningVersion()) {
 	$showblockedlogversion = 1;
 }
+// The page to check files integrity depends on the unalterable log module enabled
+$pathtofilecheck = '/blockedlog/admin/filecheck.php';
+if (isModEnabled('blockedlogcert')) {
+	$pathtofilecheck = '/blockedlogcert/admin/filecheck.php';
+}
 if ($showblockedlogversion) {
 	print '<tr class="oddeven nohover">';
 	print '<td width="300">'.$langs->trans("VersionOfModule", $langs->transnoentitiesnoconv("BlockedLog")).'</td><td>';
 	print $versionbadge;
 
-	print ' &nbsp; <a href="'.DOL_URL_ROOT.'/blockedlog/admin/filecheck.php">'.img_picto('', 'url', 'class="pictofixedwidth"').$langs->trans("FileCheck").'</a>';
+	print ' &nbsp; <a href="'.DOL_URL_ROOT.$pathtofilecheck.'">'.img_picto('', 'url', 'class="pictofixedwidth"').$langs->trans("FileCheck").'</a>';
 
 	print '</td>';
 	print '</tr>';
@@ -319,7 +324,7 @@ if (getDolGlobalInt('MAIN_OPTIMIZE_SPEED') & 0x02) {
 print '<div class="div-table-responsive-no-min">';
 print '<table class="noborder centpercent">';
 print '<tr class="liste_titre"><td class="titlefieldcreate">'.$langs->trans("LocalisationDolibarrParameters").'</td><td></td></tr>'."\n";
-print '<tr class="oddeven"><td>'.$langs->trans("LanguageBrowserParameter", "HTTP_ACCEPT_LANGUAGE").'</td><td>'.$_SERVER["HTTP_ACCEPT_LANGUAGE"].'</td></tr>'."\n";
+print '<tr class="oddeven"><td>'.$langs->trans("LanguageBrowserParameter", "HTTP_ACCEPT_LANGUAGE").'</td><td>'.dol_escape_htmltag($_SERVER["HTTP_ACCEPT_LANGUAGE"] ?? '').'</td></tr>'."\n";
 print '<tr class="oddeven"><td>'.$langs->trans("CurrentUserLanguage").'</td><td>'.$langs->getDefaultLang().'</td></tr>'."\n";
 // Thousands
 $thousand = $langs->transnoentitiesnoconv("SeparatorThousand");
@@ -435,7 +440,6 @@ $configfileparameters = array(
 	'dolibarr_main_db_readonly' => $langs->trans("ReadOnlyMode"),
 	'separator2' => '',
 	'dolibarr_main_authentication' => $langs->trans("AuthenticationMode"),
-	'?multicompany_transverse_mode' =>  $langs->trans("MultiCompanyMode"),
 	'separator' => '',
 	'?dolibarr_main_auth_ldap_login_attribute' => 'dolibarr_main_auth_ldap_login_attribute',
 	'?dolibarr_main_auth_ldap_host' => 'dolibarr_main_auth_ldap_host',
@@ -469,7 +473,8 @@ $configfileparameters = array(
 	'?dolibarr_mailing_limit_sendbyday' => 'Limit nb of email sent per day',
 	'?dolibarr_mail_allow_unrestricted_smtp_target' => 'Allow unrestricted SMTP target for emails',
 	'?dolibarr_strict_mode' => 'Strict mode for php syntax is on/off',
-	'?dolibarr_nocsrfcheck' => 'Disable CSRF security checks'
+	'?dolibarr_nocsrfcheck' => 'Disable CSRF security checks',
+	'?dolibarr_main_disable_totp' => 'Disable two-factor authentication (TOTP)'
 );
 
 print '<div class="div-table-responsive-no-min">';
@@ -492,9 +497,7 @@ foreach ($configfileparameters as $key => $value) {
 		$newkey = preg_replace('/^\?/', '', $key);
 
 		if (preg_match('/^\?/', $key) && empty(${$newkey})) {
-			if ($newkey != 'multicompany_transverse_mode' || !isModEnabled('multicompany')) {
-				continue; // We discard parameters starting with ?
-			}
+			continue; // We discard parameters starting with ?
 		}
 		if (strpos($newkey, 'separator') !== false && $lastkeyshown == 'separator') {
 			continue;
@@ -562,7 +565,7 @@ foreach ($configfileparameters as $key => $value) {
 				if (empty($valuetoshow)) {
 					print img_warning($langs->trans('SwitchThisForABetterSecurity', 1));
 				}
-			} elseif ($newkey == 'dolibarr_nocsrfcheck') {
+			} elseif ($newkey == 'dolibarr_nocsrfcheck' || $newkey == 'dolibarr_main_disable_totp') {
 				print ${$newkey};
 
 				$valuetoshow = ${$newkey};
@@ -621,7 +624,7 @@ if (!isModEnabled('multicompany')) {
 } else {
 	// If multicompany mode, superadmin (user->entity=0) can see everything, admin are limited to their entities.
 	if ($user->entity) {
-		$sql .= " WHERE entity IN (".$db->sanitize($user->entity.",".((int) $conf->entity)).")";
+		$sql .= " WHERE entity = ".((int) $conf->entity);
 	}
 }
 $sql .= " ORDER BY entity, name ASC";

@@ -599,6 +599,15 @@ class CommandeFournisseurTest extends CommonClassTest
 
 		$optionbefore = getDolGlobalString('MARGIN_CAN_UPDATE_BUYINGPRICE_ON_LINKED_DOCUMENTS');
 		$conf->global->MARGIN_CAN_UPDATE_BUYINGPRICE_ON_LINKED_DOCUMENTS = 1;
+		// The module Margin may be disabled in the test database (like on Win CI), and then no right on margins is granted
+		$modmarginbefore = $conf->modules['margin'] ?? null;
+		$conf->modules['margin'] = 'margin';
+		// The user of the test must be allowed to change cost prices, whatever its permissions in database
+		$marginrightbefore = $user->hasRight('margins', 'creer');
+		if (!isset($user->rights->margins)) {
+			$user->rights->margins = new stdClass();
+		}
+		$user->rights->margins->creer = 1;
 
 		$societe = new Societe($db);
 		$societe->fetch(1);
@@ -612,6 +621,7 @@ class CommandeFournisseurTest extends CommonClassTest
 		// A customer order with a cost price of 10 on the product
 		$commande = new Commande($db);
 		$commande->initAsSpecimen();
+		$commande->ref = '';	// A draft ref, so the ref SPECIMEN of an order not deleted by another test is not a duplicate
 		$commande->lines = array();
 		$commande->socid = $societe->id;
 		$this->assertGreaterThan(0, $commande->create($user), 'Failed to create customer order: '.$commande->errorsToString());
@@ -648,6 +658,12 @@ class CommandeFournisseurTest extends CommonClassTest
 		$this->assertEquals(array(), $order->getLinkedBuyPriceDocuments($user, $lineid), 'Nothing is proposed once applied');
 
 		$conf->global->MARGIN_CAN_UPDATE_BUYINGPRICE_ON_LINKED_DOCUMENTS = $optionbefore;
+		$user->rights->margins->creer = $marginrightbefore;
+		if ($modmarginbefore === null) {
+			unset($conf->modules['margin']);
+		} else {
+			$conf->modules['margin'] = $modmarginbefore;
+		}
 
 		$order->delete($user);
 		$commande->delete($user);
@@ -671,6 +687,15 @@ class CommandeFournisseurTest extends CommonClassTest
 
 		$optionbefore = getDolGlobalString('MARGIN_CAN_UPDATE_BUYINGPRICE_ON_LINKED_DOCUMENTS');
 		$conf->global->MARGIN_CAN_UPDATE_BUYINGPRICE_ON_LINKED_DOCUMENTS = 1;
+		// The module Margin may be disabled in the test database (like on Win CI), and then no right on margins is granted
+		$modmarginbefore = $conf->modules['margin'] ?? null;
+		$conf->modules['margin'] = 'margin';
+		// The user of the test must be allowed to change cost prices, whatever its permissions in database
+		$marginrightbefore = $user->hasRight('margins', 'creer');
+		if (!isset($user->rights->margins)) {
+			$user->rights->margins = new stdClass();
+		}
+		$user->rights->margins->creer = 1;
 
 		$societe = new Societe($db);
 		$societe->fetch(1);
@@ -684,6 +709,7 @@ class CommandeFournisseurTest extends CommonClassTest
 		// A customer order with a cost price of 10 on the product
 		$commande = new Commande($db);
 		$commande->initAsSpecimen();
+		$commande->ref = '';	// A draft ref, so the ref SPECIMEN of an order not deleted by another test is not a duplicate
 		$commande->lines = array();
 		$commande->socid = $societe->id;
 		$this->assertGreaterThan(0, $commande->create($user), 'Failed to create customer order: '.$commande->errorsToString());
@@ -731,6 +757,12 @@ class CommandeFournisseurTest extends CommonClassTest
 		$this->assertEquals(11.85, price2num($documents['commande']['buyprice'], 'MU'), 'Average of 1 at 10.8, 3 at 12 and 4 at 12');
 
 		$conf->global->MARGIN_CAN_UPDATE_BUYINGPRICE_ON_LINKED_DOCUMENTS = $optionbefore;
+		$user->rights->margins->creer = $marginrightbefore;
+		if ($modmarginbefore === null) {
+			unset($conf->modules['margin']);
+		} else {
+			$conf->modules['margin'] = $modmarginbefore;
+		}
 
 		$db->query("UPDATE ".MAIN_DB_PREFIX."commande_fournisseur SET fk_statut = ".((int) CommandeFournisseur::STATUS_DRAFT)." WHERE rowid IN (".((int) $orders[0]->id).", ".((int) $orders[2]->id).")");
 		foreach ($orders as $order) {
