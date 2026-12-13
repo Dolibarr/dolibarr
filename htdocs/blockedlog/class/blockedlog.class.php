@@ -1699,7 +1699,7 @@ class BlockedLog
 			if (flock($lockhandle, LOCK_EX)) {		// Avoid that 2 processes write at the same time into the temporary file
 				ftruncate($lockhandle, 0);
 				rewind($lockhandle);
-				if (@fwrite($lockhandle, $content) === false || @fflush($lockhandle) === false) {
+				if (@fwrite($lockhandle, $content) === false || !@fflush($lockhandle)) {
 					$this->error = "Failed to write content into the blockedlog .end file ".$tmpfile;
 					$result = -1;
 				}
