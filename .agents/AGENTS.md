@@ -1,6 +1,6 @@
 # AGENTS.md (English Version)
 
-AGENTS.md version: 2.2 (any modification of this file must increase this version number)
+AGENTS.md version: 2.4 (any modification of this file must increase this version number)
 
 ## Objective
 
@@ -70,6 +70,7 @@ Before writing any code, the agent **must**:
 - Write short, readable, and testable functions
 - Avoid side effects
 - Prefer typed properties and return types when PHP version allows
+- Never index directly the return value of a function call, like `preg_split(...)[0]` or `explode(...)[1]`. Assign the result to a variable first, then index that variable
 - Loading and calling functions must be explicit to imported functions: Do not write dynamic closure functions, do not use `call_user_func` and `call_user_func_array` or `spl_autoload_functions`
 
 ---
@@ -249,6 +250,7 @@ Dolibarr requires a CSRF token and a session cookie. To access any authenticated
 - Branch strategy:
     - One branch per major version (bug fixes only)
     - `develop` branch for both fixes and new features
+- The last official release of a branch is the most recent tag reachable from this branch in its git repository (`git describe --tags --abbrev=0 origin/X.0`). The version of the code is `DOL_VERSION`, defined in `htdocs/filefunc.inc.php` (or `htdocs/version.inc.php` for versions >= 23).
 - Commit message format: `TYPE: #issueNumber Short description`
     - TYPE: `NEW`, `FIX`, `CLOSE`, `QUAL`, `PERF`, `UXUI` (uppercase, so it appears in the ChangeLog)
     - Example: `FIX #1234 Correct VAT calculation on credit notes`

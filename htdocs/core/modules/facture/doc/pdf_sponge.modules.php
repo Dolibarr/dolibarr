@@ -1631,7 +1631,8 @@ class pdf_sponge extends ModelePDFFactures
 				}
 
 
-				if ($object->status != Facture::STATUS_DRAFT && $useonlinepayment) {
+				// No online payment link once the invoice is fully paid: nothing is left to pay (same rule as for the EPC QR code)
+				if ($object->status != Facture::STATUS_DRAFT && $useonlinepayment && $object->getRemainToPay() > 0) {
 					require_once DOL_DOCUMENT_ROOT.'/core/lib/payments.lib.php';
 					global $langs;
 
