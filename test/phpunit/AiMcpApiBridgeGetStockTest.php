@@ -25,10 +25,9 @@
  */
 
 global $conf,$user,$langs,$db,$mysoc;
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
+require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/ai/class/mcptool.class.php';
 require_once dirname(__FILE__).'/../../htdocs/ai/tools/api_bridge.class.php';
-require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -105,7 +104,9 @@ class AiMcpApiBridgeGetStockTest extends CommonClassTest
 		$bridge = new ToolApiBridge($db, $user, $conf);
 
 		$prop = new ReflectionProperty('ToolApiBridge', 'enrichments');
-		$prop->setAccessible(true);
+		if (PHP_VERSION_ID < 80100) {
+			$prop->setAccessible(true);
+		}
 		$enrichments = $prop->getValue($bridge);
 		$enrichments['products']['methods']['fakeStockRead'] = array(
 			'suffix' => 'fake_stock_read',

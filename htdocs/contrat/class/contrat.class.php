@@ -69,6 +69,11 @@ class Contrat extends CommonObject
 	public $table_element_line = 'contratdet';
 
 	/**
+	 * @var string Name of class line
+	 */
+	public $class_element_line = 'ContratLigne';
+
+	/**
 	 * @var string Fieldname with ID of parent key if this field has a parent
 	 */
 	public $fk_element = 'fk_contrat';
@@ -282,8 +287,8 @@ class Contrat extends CommonObject
 		'signed_status' => array('type' => 'smallint(6)', 'label' => 'SignedStatus', 'enabled' => 1, 'visible' => -1, 'position' => 50, 'arrayofkeyval' => array(0 => 'NoSignature', 1 => 'SignedSender', 2 => 'SignedReceiver', 3 => 'SignedReceiverOnline', 9 => 'SignedAll')),
 		'fk_soc' => array('type' => 'integer:Societe:societe/class/societe.class.php', 'label' => 'ThirdParty', 'enabled' => 'isModEnabled("societe")', 'visible' => -1, 'notnull' => 1, 'position' => 70),
 		'fk_projet' => array('type' => 'integer:Project:projet/class/project.class.php:1:(fk_statut:=:1)', 'label' => 'Project', 'enabled' => "isModEnabled('project')", 'visible' => -1, 'position' => 75),
-		'fk_commercial_signature' => array('type' => 'integer:User:user/class/user.class.php', 'label' => 'SaleRepresentative Signature', 'enabled' => 1, 'visible' => -1, 'position' => 80),
-		'fk_commercial_suivi' => array('type' => 'integer:User:user/class/user.class.php', 'label' => 'SaleRepresentative follower', 'enabled' => 1, 'visible' => -1, 'position' => 85),
+		'fk_commercial_signature' => array('type' => 'integer:User:user/class/user.class.php', 'label' => 'SaleRepresentative Signature', 'enabled' => 1, 'visible' => -1, 'position' => 80, 'bi' => 0, 'comment' => 'Deprecated, replaced by a link into llx_element_contact'),
+		'fk_commercial_suivi' => array('type' => 'integer:User:user/class/user.class.php', 'label' => 'SaleRepresentative follower', 'enabled' => 1, 'visible' => -1, 'position' => 85, 'bi' => 0, 'comment' => 'Deprecated, replaced by a link into llx_element_contact'),
 		'fk_user_author' => array('type' => 'integer:User:user/class/user.class.php', 'label' => 'UserAuthor', 'enabled' => 1, 'visible' => -1, 'notnull' => 1, 'position' => 90),
 		'note_public' => array('type' => 'html', 'label' => 'NotePublic', 'enabled' => 1, 'visible' => 0, 'position' => 105, 'searchall' => 1),
 		'note_private' => array('type' => 'html', 'label' => 'NotePrivate', 'enabled' => 1, 'visible' => 0, 'position' => 110, 'searchall' => 1),
@@ -1066,23 +1071,7 @@ class Contrat extends CommonObject
 		global $conf, $langs;
 
 		// Check parameters
-		$paramsok = 1;
-		if ($this->commercial_signature_id <= 0) {
-			$langs->load("commercial");
-			$this->error .= $langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("SalesRepresentativeSignature"));
-			$paramsok = 0;
-		}
-		if ($this->commercial_suivi_id <= 0) {
-			$langs->load("commercial");
-			$this->error .= ($this->error ? "<br>" : '');
-			$this->error .= $langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("SalesRepresentativeFollowUp"));
-			$paramsok = 0;
-		}
 		$this->entity = setEntity($this);
-		if (!$paramsok) {
-			return -1;
-		}
-
 
 		$this->db->begin();
 
@@ -1090,7 +1079,9 @@ class Contrat extends CommonObject
 
 		// Multicurrency (test on $this->multicurrency_tx because we should take the default rate only if not using origin rate)
 		if (!empty($this->multicurrency_code) && empty($this->multicurrency_tx)) {
-			list($this->fk_multicurrency, $this->multicurrency_tx) = MultiCurrency::getIdAndTxFromCode($this->db, $this->multicurrency_code, $this->date_contrat);
+			$tmparray = MultiCurrency::getIdAndTxFromCode($this->db, $this->multicurrency_code, $this->date_contrat);
+			$this->fk_multicurrency = $tmparray[0];
+			$this->multicurrency_tx = $tmparray[1];
 		} else {
 			$this->fk_multicurrency = MultiCurrency::getIdFromCode($this->db, $this->multicurrency_code);
 		}
@@ -1158,16 +1149,16 @@ class Contrat extends CommonObject
 			}
 
 			// Insert business contacts ('SALESREPSIGN','contrat')
-			if (!$error && !empty($this->commercial_signature_id)) {
-				$result = $this->add_contact($this->commercial_signature_id, 'SALESREPSIGN', 'internal');
+			if (!$error && $this->commercial_signature_id > 0) {
+				$result = $this->add_contact((int) $this->commercial_signature_id, 'SALESREPSIGN', 'internal');
 				if ($result < 0) {
 					$error++;
 				}
 			}
 
 			// Insert business contacts ('SALESREPFOLL','contrat')
-			if (!$error && !empty($this->commercial_suivi_id)) {
-				$result = $this->add_contact($this->commercial_suivi_id, 'SALESREPFOLL', 'internal');
+			if (!$error && $this->commercial_suivi_id > 0) {
+				$result = $this->add_contact((int) $this->commercial_suivi_id, 'SALESREPFOLL', 'internal');
 				if ($result < 0) {
 					$error++;
 				}
@@ -1524,7 +1515,7 @@ class Contrat extends CommonObject
 	 *  Insert contract line into database
 	 *
 	 *  @param	string			$desc            	Description of line
-	 *  @param  float			$pu_ht              Unit price net
+	 *  @param  float			$pu_ht              Unit price excl tax
 	 *  @param  float	 		$qty             	Quantity
 	 *  @param  float|string	$txtva           	Vat rate. Can be '19.6' or '19.6 (CODE)'
 	 *  @param  float			$txlocaltax1        Local tax 1 rate
@@ -1534,7 +1525,7 @@ class Contrat extends CommonObject
 	 *  @param  int				$date_start      	Date de debut prevue
 	 *  @param  int				$date_end        	Date de fin prevue
 	 *	@param	string			$price_base_type	HT or TTC
-	 * 	@param  float			$pu_ttc             Prix unitaire TTC
+	 * 	@param  float			$pu_ttc             Unit price inc tax
 	 * 	@param  int				$info_bits			Bits of type of lines
 	 * 	@param  int				$fk_fournprice		Fourn price id
 	 *  @param  float|string			$pa_ht				Buying price HT (Can be '' to keep AWP unchanged or a float value)
@@ -1599,7 +1590,7 @@ class Contrat extends CommonObject
 				$txlocaltax2 = 0;
 			}
 
-			if ($price_base_type == 'HT') {
+			if ($price_base_type != 'TTC') {
 				$pu = $pu_ht;
 			} else {
 				$pu = $pu_ttc;
@@ -1627,7 +1618,7 @@ class Contrat extends CommonObject
 			// VERY IMPORTANT: It's at the time of line insertion that we must store the net, VAT, and gross amounts,
 			// and this is done at the line level, which has its own VAT rate
 
-			$tabprice = calcul_price_total($qty, $pu, $remise_percent, $txtva, $txlocaltax1, $txlocaltax2, 0, $price_base_type, $info_bits, 1, $mysoc, $localtaxes_type, 100, $this->multicurrency_tx, (float) $pu_ht_devise);
+			$tabprice = calcul_price_total($qty, $pu, $remise_percent, $txtva, $txlocaltax1, $txlocaltax2, 0, $price_base_type, $info_bits, 1, $mysoc, $localtaxes_type, 100, $this->multicurrency_tx, (float) $pu_ht_devise, $this->multicurrency_code);
 			$total_ht  = $tabprice[0];
 			$total_tva = $tabprice[1];
 			$total_ttc = $tabprice[2];
@@ -1831,7 +1822,7 @@ class Contrat extends CommonObject
 		$localtaxes_type = getLocalTaxesFromRate($tvatx, 0, $this->societe, $mysoc);
 		$tvatx = preg_replace('/\s*\(.*\)/', '', $tvatx); // Remove code into vatrate.
 
-		$tabprice = calcul_price_total((float) $qty, $pu, $remise_percent, (float) price2num($tvatx), (float) $localtax1tx, (float) $localtax2tx, 0, $price_base_type, $info_bits, 1, $mysoc, $localtaxes_type, 100, $this->multicurrency_tx, (float) $pu_ht_devise);
+		$tabprice = calcul_price_total((float) $qty, $pu, $remise_percent, (float) price2num($tvatx), (float) $localtax1tx, (float) $localtax2tx, 0, $price_base_type, $info_bits, 1, $mysoc, $localtaxes_type, 100, $this->multicurrency_tx, (float) $pu_ht_devise, $this->multicurrency_code);
 		$total_ht  = $tabprice[0];
 		$total_tva = $tabprice[1];
 		$total_ttc = $tabprice[2];
@@ -2177,7 +2168,7 @@ class Contrat extends CommonObject
 			}
 			$datas['refcustomer'] = '<br><b>'.$langs->trans('RefCustomer').':</b> '. $this->ref_customer;
 			if (!$nofetch) {
-				$langs->load('project');
+				$langs->load('projects');
 				if (is_null($this->project) || (is_object($this->project) && empty($this->project->id))) {
 					$res = $this->fetchProject();
 					if ($res > 0 && $this->project instanceof Project) {
@@ -2355,13 +2346,14 @@ class Contrat extends CommonObject
 	 *	@param	int[]		$status					sort contracts having these status
 	 *	@param  string[]	$product_categories		sort contracts containing these product categories
 	 *	@param	int[]		$line_status			sort contracts where lines have these status
+	 *	@param	int<0,1>	$nofetch				1 = return objects with only id, ref, status and socid loaded, without fetch()
 	 *  @return array<int,Contrat>|int<min,-1>					Array of contracts id or <0 if error
 	 */
-	public function getListOfContracts($option = 'all', $status = [], $product_categories = [], $line_status = [])
+	public function getListOfContracts($option = 'all', $status = [], $product_categories = [], $line_status = [], $nofetch = 0)
 	{
 		$tab = array();
 
-		$sql = "SELECT c.rowid";
+		$sql = "SELECT c.rowid, c.ref, c.statut as status, c.fk_soc";
 		$sql .= " FROM ".MAIN_DB_PREFIX."contrat as c";
 		if (!empty($product_categories) || !empty($line_status)) {
 			$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."contratdet as cd ON cd.fk_contrat = c.rowid";
@@ -2370,10 +2362,11 @@ class Contrat extends CommonObject
 			$sql .= " INNER JOIN ".MAIN_DB_PREFIX."categorie_product as cp ON cp.fk_product = cd.fk_product AND cp.fk_categorie IN (".$this->db->sanitize(implode(', ', $product_categories)).")";
 		}
 		$sql .= " WHERE c.fk_soc =".((int) $this->socid);
+		$sql .= " AND c.entity IN (".getEntity('contract').")";
 		$sql .= ($option == 'others') ? " AND c.rowid <> ".((int) $this->id) : "";
 		$sql .= (!empty($status)) ? " AND c.statut IN (".$this->db->sanitize(implode(', ', $status)).")" : "";
 		$sql .= (!empty($line_status)) ? " AND cd.statut IN (".$this->db->sanitize(implode(', ', $line_status)).")" : "";
-		$sql .= " GROUP BY c.rowid";
+		$sql .= " GROUP BY c.rowid, c.ref, c.statut, c.fk_soc";
 
 		dol_syslog(get_class($this)."::getOtherContracts()", LOG_DEBUG);
 		$resql = $this->db->query($sql);
@@ -2383,10 +2376,20 @@ class Contrat extends CommonObject
 			while ($i < $num) {
 				$obj = $this->db->fetch_object($resql);
 				$contrat = new Contrat($this->db);
-				$contrat->fetch($obj->rowid);
+				if ($nofetch) {
+					$contrat->id = (int) $obj->rowid;
+					$contrat->ref = $obj->ref;
+					$contrat->status = (int) $obj->status;
+					$contrat->statut = (int) $obj->status;
+					$contrat->socid = (int) $obj->fk_soc;
+					$contrat->fk_soc = (int) $obj->fk_soc;
+				} else {
+					$contrat->fetch($obj->rowid);
+				}
 				$tab[$contrat->id] = $contrat;
 				$i++;
 			}
+			$this->db->free($resql);
 			return $tab;
 		} else {
 			$this->error = $this->db->lasterror();
@@ -2449,7 +2452,7 @@ class Contrat extends CommonObject
 			$sql .= " AND cd.statut = 4";
 		}
 		$sql .= " AND c.fk_soc = s.rowid";
-		$sql .= " AND c.entity = ".((int) $conf->entity);
+		$sql .= " AND c.entity IN (".getEntity('contract').")";
 		if ($user->socid) {
 			$sql .= " AND c.fk_soc = ".((int) $user->socid);
 		}
@@ -2520,7 +2523,7 @@ class Contrat extends CommonObject
 			$sql .= " WHERE sc.fk_user = ".((int) $user->id);
 			$sanitizedclause = "AND";
 		}
-		$sql .= " ".$sanitizedclause." c.entity = ".((int) $conf->entity);
+		$sql .= " ".$sanitizedclause." c.entity IN (".getEntity('contract').")";
 
 		$resql = $this->db->query($sql);
 		if ($resql) {
