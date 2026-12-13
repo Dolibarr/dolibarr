@@ -51,7 +51,7 @@ jobs:
             # Get checks of last commit of PR
             CHECKS=$(gh pr checks "$PR_NUMBER" \
               --repo "$REPO" \
-              --json name,state 2>/dev/null) || 			  {
+              --json name,state) || 			  {
                 echo "Unable to retrieve checks for PR #$PR_NUMBER"
                 continue
             }
