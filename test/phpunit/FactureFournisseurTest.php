@@ -35,6 +35,7 @@ require_once dirname(__FILE__).'/../../htdocs/fourn/class/fournisseur.facture.cl
 require_once dirname(__FILE__).'/../../htdocs/fourn/class/fournisseur.facture-rec.class.php';
 require_once dirname(__FILE__).'/../../htdocs/societe/class/societe.class.php';
 require_once dirname(__FILE__).'/../../htdocs/comm/action/class/actioncomm.class.php';
+require_once dirname(__FILE__).'/../../htdocs/fourn/class/paiementfourn.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -53,6 +54,37 @@ $conf->global->MAIN_DISABLE_ALL_MAILS = 1;
  */
 class FactureFournisseurTest extends CommonClassTest
 {
+	/**
+	 * Create an index line (llx_ecm_files) for a file attached to an object
+	 *
+	 * @param	DoliDB		$db			Database handler
+	 * @param	User		$user		User
+	 * @param	string		$filepath	Path relative to DOL_DATA_ROOT, as stored by the index
+	 * @param	string		$filename	File name
+	 * @param	CommonObject	$object		Object the file is attached to
+	 * @return	int						Id of the index line
+	 */
+	private function createEcmFileIndex($db, $user, $filepath, $filename, $object)
+	{
+		global $conf;
+
+		require_once DOL_DOCUMENT_ROOT.'/ecm/class/ecmfiles.class.php';
+
+		$ecmfile = new EcmFiles($db);
+		$ecmfile->filepath = $filepath;
+		$ecmfile->filename = $filename;
+		$ecmfile->label = md5($filepath.'/'.$filename);
+		$ecmfile->fullpath_orig = $filename;
+		$ecmfile->gen_or_uploaded = 'uploaded';
+		$ecmfile->entity = $conf->entity;
+		$ecmfile->src_object_type = $object->table_element;
+		$ecmfile->src_object_id = $object->id;
+		$result = $ecmfile->create($user);
+		$this->assertGreaterThan(0, $result, $ecmfile->errorsToString());
+
+		return $result;
+	}
+
 	/**
 	 * testFactureFournisseurCreate
 	 *
@@ -147,6 +179,44 @@ class FactureFournisseurTest extends CommonClassTest
 
 		$this->assertLessThan($result, 0, $localobject->errorsToString());
 		return $localobject;
+	}
+
+	/**
+	 * Check the supplier payment reference at trigger time and after creation.
+	 *
+	 * @param	FactureFournisseur	$invoice	Validated supplier invoice
+	 * @return	void
+	 *
+	 * @depends testFactureFournisseurValid
+	 */
+	public function testSupplierPaymentCreateReference($invoice)
+	{
+		global $db, $user;
+
+		$triggerRef = null;
+		$payment = $this->createPartialMock(PaiementFourn::class, array('call_trigger'));
+		$payment->db = $db;
+		$payment->expects($this->once())->method('call_trigger')
+			->with('PAYMENT_SUPPLIER_CREATE', $user)
+			->willReturnCallback(function () use ($payment, &$triggerRef) {
+				$triggerRef = $payment->ref;
+				return 0;
+			});
+		$payment->datepaye = dol_now();
+		$payment->amounts = array($invoice->id => $invoice->total_ttc);
+		$payment->paiementid = dol_getIdFromCode($db, 'LIQ', 'c_paiement', 'code', 'id', 1);
+		$paymentid = $payment->create($user);
+		$this->assertGreaterThan(0, $paymentid, $payment->errorsToString());
+
+		try {
+			$storedPayment = new PaiementFourn($db);
+			$this->assertGreaterThan(0, $storedPayment->fetch($paymentid));
+			$this->assertNotEmpty($payment->ref);
+			$this->assertSame($storedPayment->ref, $payment->ref);
+			$this->assertSame($storedPayment->ref, $triggerRef);
+		} finally {
+			$payment->delete($user, 1);
+		}
 	}
 
 	/**
@@ -391,6 +461,122 @@ class FactureFournisseurTest extends CommonClassTest
 			}
 		} finally {
 			date_default_timezone_set($savtz);
+		}
+	}
+
+	/**
+	 * A payment in the invoice currency that settles its whole remaining amount closes the supplier invoice,
+	 * even when converting that amount gives one cent less than the sum of the converted lines.
+	 *
+	 * @return	void
+	 */
+	public function testFactureFournisseurPaidInInvoiceCurrencyIsClosed()
+	{
+		global $conf, $user, $langs, $db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		require_once DOL_DOCUMENT_ROOT.'/multicurrency/class/multicurrency.class.php';
+		$savmodmulticurrency = $conf->modules['multicurrency'] ?? null;
+		$conf->modules['multicurrency'] = 'multicurrency';
+		if (!MultiCurrency::getIdFromCode($db, 'USD')) {
+			$currency = new MultiCurrency($db);
+			$currency->code = 'USD';
+			$currency->name = 'US Dollar';
+			$this->assertGreaterThan(0, $currency->create($user), 'MultiCurrency::create failed: '.implode(',', $currency->errors));
+		}
+
+		$rate = 1.0862009;
+		$unitpriceininvoicecurrency = 100.10;
+
+		$invoice = new FactureFournisseur($db);
+		$invoice->initAsSpecimen();
+		$invoice->lines = array();
+		$invoice->ref_supplier = 'PAIDININVOICECURRENCY'.dol_now();
+		$invoice->multicurrency_code = 'USD';
+		$invoice->multicurrency_tx = $rate;
+		$this->assertLessThan($invoice->create($user), 0, 'FactureFournisseur::create failed: '.$invoice->error);
+		for ($i = 0; $i < 2; $i++) {
+			$result = $invoice->addline('Line in invoice currency', 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 'HT', 0, -1, 0, array(), null, 0, $unitpriceininvoicecurrency);
+			$this->assertLessThan($result, 0, 'FactureFournisseur::addline failed: '.$invoice->error);
+		}
+		$this->assertLessThan($invoice->validate($user), 0, 'FactureFournisseur::validate failed: '.$invoice->error);
+		$invoice->fetch($invoice->id);
+
+		$amountininvoicecurrency = (float) price2num($invoice->multicurrency_total_ttc, 'MT');
+		$this->assertNotEquals((float) price2num($amountininvoicecurrency / $rate, 'MT'), (float) price2num($invoice->total_ttc, 'MT'), 'Test needs lines whose converted sum differs from the converted total');
+
+		$payment = new PaiementFourn($db);
+		$payment->datepaye = dol_now();
+		$payment->multicurrency_amounts = array($invoice->id => $amountininvoicecurrency);
+		$payment->multicurrency_code = array($invoice->id => 'USD');
+		$payment->multicurrency_tx = array($invoice->id => $rate);
+		$payment->paiementcode = 'LIQ';
+		$payment->paiementid = dol_getIdFromCode($db, $payment->paiementcode, 'c_paiement', 'code', 'id', 1);
+		$paymentid = $payment->create($user, 1);
+		$this->assertLessThan($paymentid, 0, 'PaiementFourn::create failed: '.$payment->error);
+
+		$invoice->fetch($invoice->id);
+		$this->assertEquals((float) price2num($invoice->total_ttc, 'MT'), (float) price2num($payment->amount, 'MT'), 'Payment amount in company currency differs from the invoice total');
+		$this->assertEquals(FactureFournisseur::STATUS_CLOSED, $invoice->status, 'Supplier invoice fully paid in its currency is not closed');
+
+		if ($savmodmulticurrency === null) {
+			unset($conf->modules['multicurrency']);
+		} else {
+			$conf->modules['multicurrency'] = $savmodmulticurrency;
+		}
+	}
+
+	/**
+	 * Validating a draft supplier invoice must rename the index lines of its attached files,
+	 * also outside the first entity, where the indexed path starts with the entity number.
+	 *
+	 * @return	void
+	 */
+	public function testFactureFournisseurValidRenamesEcmFilesIndexOutsideFirstEntity()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		require_once DOL_DOCUMENT_ROOT.'/ecm/class/ecmfiles.class.php';
+
+		// Simulate an entity other than the first one: its documents are stored under DOL_DATA_ROOT/<entity>/
+		$savdiroutput = $conf->fournisseur->facture->dir_output;
+		$conf->fournisseur->facture->dir_output = DOL_DATA_ROOT.'/2/fournisseur/facture';
+
+		try {
+			$localobject = new FactureFournisseur($db);
+			$localobject->initAsSpecimen();
+			$localobject->ref_supplier = 'SUPPLIER_REF_ECM_INDEX_'.dol_print_date(dol_now(), 'dayhourlog');
+			$result = $localobject->create($user);
+			$this->assertGreaterThan(0, $result, $localobject->errorsToString());
+
+			$provref = $localobject->ref;
+			$exdir = get_exdir($localobject->id, 2, 0, 0, $localobject, 'invoice_supplier');
+			$idprefixed = $this->createEcmFileIndex($db, $user, '2/fournisseur/facture/'.$exdir.$provref, $provref.'-repro.txt', $localobject);
+			$idother = $this->createEcmFileIndex($db, $user, '2/fournisseur/facture/'.$exdir.$provref, 'other.txt', $localobject);
+
+			$result = $localobject->validate($user);
+			$this->assertGreaterThan(0, $result, $localobject->errorsToString());
+			$newref = $localobject->ref;
+			$this->assertNotEquals($provref, $newref);
+
+			$ecmfile = new EcmFiles($db);
+			$ecmfile->fetch($idprefixed);
+			$this->assertEquals('2/fournisseur/facture/'.$exdir.$newref, $ecmfile->filepath);
+			$this->assertEquals($newref.'-repro.txt', $ecmfile->filename);
+
+			$ecmfile = new EcmFiles($db);
+			$ecmfile->fetch($idother);
+			$this->assertEquals('2/fournisseur/facture/'.$exdir.$newref, $ecmfile->filepath);
+			$this->assertEquals('other.txt', $ecmfile->filename);
+		} finally {
+			$conf->fournisseur->facture->dir_output = $savdiroutput;
 		}
 	}
 }

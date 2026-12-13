@@ -290,6 +290,23 @@ if (in_array($action, array('deleteline', 'updateqty', 'updateprice', 'updatered
 	$action = '';
 }
 
+// A line already sent to an order printer can be deleted only with the "edit ordered lines" permission,
+// like updateqty and updateprice. A line sent is flagged with special_code = 4.
+if ($action == 'deleteline' && $placeid > 0 && !defined('INCLUDE_PHONEPAGE_FROM_PUBLIC_PAGE') && !$user->hasRight('takepos', 'editorderedlines')) {
+	$lineidtodelete = $idline;
+	if ($lineidtodelete <= 0) {	// No line selected: the last line of the invoice is deleted
+		foreach ($invoice->lines as $line) {
+			$lineidtodelete = max($lineidtodelete, (int) $line->id);
+		}
+	}
+	foreach ($invoice->lines as $line) {
+		if ($line->id == $lineidtodelete && $line->special_code == "4") {
+			dol_htmloutput_errors($langs->trans("NotEnoughPermissions", "TakePos").' - No permission to deleteline', array(), 1);
+			$action = '';
+		}
+	}
+}
+
 
 if (empty($reshook)) {
 	if ($action == 'cloneticket' && $user->hasRight('takepos', 'run')) {
@@ -1226,7 +1243,7 @@ if (empty($reshook)) {
 
 		$db->commit();
 
-		if (count($invoice->lines) == 0) {
+		if ($invoice->id > 0 && count($invoice->lines) == 0) {	// No invoice yet (empty ticket): nothing to delete
 			// Keep an empty draft invoice alive when a non-default customer was
 			// already attached so deleting the last line does not silently lose
 			// the customer that was just selected (#38219). Only drop the invoice
@@ -1723,6 +1740,9 @@ if (empty($reshook)) {
 			}
 		}
 	}
+} else {
+	// Standard actions replaced by a hook: the hook provides the section with the invoice link
+	$sectionwithinvoicelink = $hookmanager->resPrint;
 }
 
 
@@ -2370,6 +2390,16 @@ if ($placeid > 0) {
 		$tmplines = array_reverse($invoice->lines);
 		$htmlsupplements = array();
 		foreach ($tmplines as $line) {
+			// Allow external modules to replace the display of a line
+			$parameters = array('line' => $line, 'htmlsupplements' => $htmlsupplements, 'form' => $form);
+			$reshook = $hookmanager->executeHooks('takeposShowInvoiceLine', $parameters, $invoice, $action);    // Note that $action and $object may have been modified by some hooks
+			if ($reshook < 0) {
+				setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
+			} elseif ($reshook > 0) {
+				print $hookmanager->resPrint;
+				continue;
+			}
+
 			if ($line->fk_parent_line != false) {
 				if (!isset($htmlsupplements[$line->fk_parent_line])) {
 					$htmlsupplements[$line->fk_parent_line] = '';

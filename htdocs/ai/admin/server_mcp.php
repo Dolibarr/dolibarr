@@ -158,6 +158,18 @@ if ($action == 'update_external') {
 		}
 	}
 
+	// Cache duration (in seconds) returned as ttlMs by server/discover. Empty means default value.
+	if (GETPOSTISSET('AI_MCP_DISCOVER_TTL')) {
+		if (GETPOST('AI_MCP_DISCOVER_TTL', 'alphanohtml') !== '') {
+			$res = dolibarr_set_const($db, "AI_MCP_DISCOVER_TTL", max(0, GETPOSTINT('AI_MCP_DISCOVER_TTL')), 'int', 0, '', $conf->entity);
+		} else {
+			$res = dolibarr_del_const($db, "AI_MCP_DISCOVER_TTL", $conf->entity);
+		}
+		if ($res < 0) {
+			$error++;
+		}
+	}
+
 	// Checkbox has its own form, flagged by a hidden field because an unchecked checkbox is not posted
 	if (GETPOSTISSET('AI_MCP_BEHIND_BASIC_AUTH_FORM')) {
 		$res = dolibarr_set_const($db, "AI_MCP_BEHIND_BASIC_AUTH", GETPOSTINT("AI_MCP_BEHIND_BASIC_AUTH"), 'int', 0, '', $conf->entity);
@@ -221,16 +233,7 @@ $form = new Form($db);
 $apiKey = getDolGlobalString('AI_MCP_API_KEY');
 
 // Default Prompt Logic
-$defaultPromptText = " ROLE: Dolibarr ERP AI.
-GOAL: Map user intent to specific JSON commands.
-
-CONSTRAINTS:
-1. OUTPUT: Single valid JSON object ONLY. No Markdown. No text.
-   Format: {\"tool\": \"tool_name\", \"arguments\": {\"argument_name\": \"argument_value\", ...}}
-2. TOOLS: Use ONLY provided tools. If no tool or thirdparty fits, you must first use 'respond_to_user' to inform user.
-3. ARGS: strict adherence to schema. Do not invent parameters.
-4. MISSING INFO: If a required argument (like an ID) is missing, use 'ask_for_clarification'.
-5. SAFETY: For DELETE/UPDATE actions, you MUST use 'ask_for_confirmation'.";
+$defaultPromptText = getAiAssistantDefaultPrompt();
 
 $currentPrompt = getDolGlobalString('AI_INTENT_PROMPT', $defaultPromptText);
 
@@ -391,7 +394,7 @@ if (getDolGlobalString('AI_MCP_ENABLED')) {
 	// Use -1 when not set, so select_dolusers() does not preselect the current user
 	print $form->select_dolusers(getDolGlobalInt('AI_MCP_USER_ID', -1), 'AI_MCP_USER_ID', 1);
 	print '</div>';
-	print '<span class="opacitymedium small">' . $langs->trans("DedicatedUserRecommendation") . '</span>';
+	print '<span class="opacitymedium small hideonsmartphone">' . $langs->trans("DedicatedUserRecommendation") . '</span>';
 	print '</td>';
 	print '<td></td>';
 	print '</tr>';
@@ -404,7 +407,7 @@ if (getDolGlobalString('AI_MCP_ENABLED')) {
 	print '<input type="password" class="minwidth400 input-icon-password" id="AI_MCP_API_KEY" name="AI_MCP_API_KEY" value="'.dolPrintHTMLForAttribute($apiKey).'" autocomplete="new-password">';
 	print showEyeForField('eyeAI_MCP_API_KEY', 'AI_MCP_API_KEY');
 	if (!$apiKey) {
-		print ' <span class="opacitymedium">' . $langs->trans("NoKeyWarning") . '</span>';
+		print ' <span class="opacitymedium hideonsmartphone">' . $langs->trans("NoKeyWarning") . '</span>';
 	}
 	print '</td>';
 	print '<td class="right nowraponall">';
@@ -447,7 +450,9 @@ if (getDolGlobalString('AI_MCP_ENABLED')) {
 		if (!empty($_SERVER['PHP_AUTH_USER'])) {
 			$credentials = rawurlencode($_SERVER['PHP_AUTH_USER']).':'.rawurlencode(empty($_SERVER['PHP_AUTH_PW']) ? '' : $_SERVER['PHP_AUTH_PW']);
 		} elseif ($decoded !== false && strpos($decoded, ':') !== false) {
-			list($basiclogin, $basicpass) = explode(':', $decoded, 2);
+			$tmparray = explode(':', $decoded, 2);
+			$basiclogin = $tmparray[0];
+			$basicpass = $tmparray[1];
 			$credentials = rawurlencode($basiclogin).':'.rawurlencode($basicpass);
 		}
 		$vibeweburl = preg_replace('/^(https?:\/\/)/i', '${1}'.$credentials.'@', $endpoint);
@@ -463,12 +468,22 @@ if (getDolGlobalString('AI_MCP_ENABLED')) {
 	print '<td></td>';
 	print '</tr>';
 
+	// Cache duration of the server/discover answer
+	print '<tr class="oddeven">';
+	print '<td>'.$form->textwithpicto($langs->trans("McpDiscoverTtl"), $langs->trans("McpDiscoverTtlHelp")).'</td>';
+	print '<td>';
+	print '<input type="number" min="0" class="width75" id="AI_MCP_DISCOVER_TTL" name="AI_MCP_DISCOVER_TTL" value="'.getDolGlobalInt('AI_MCP_DISCOVER_TTL', 3600).'"> '.$langs->trans("Seconds");
+	print '</td>';
+	print '<td></td>';
+	print '</tr>';
+
 	print '</table>';
 	print '</div>';
 
-	print '<div class="center"><input type="submit" class="button" value="'.$langs->trans("Save").'"></div>';
+	print '<div class="center"><input type="submit" class="button" value="'.$langs->trans("Save").'"> &nbsp; </div>';
 
 	print '</form>';
+	print '<br>';
 
 	print '<br>';
 
