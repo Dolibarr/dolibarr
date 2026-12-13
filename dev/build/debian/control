@@ -10,11 +10,12 @@ Build-Depends: debhelper (>= 9), po-debconf
 
 Package: dolibarr
 Architecture: all
-# For debian 7 or 8 or 9
-Depends: libapache2-mod-php5 | libapache2-mod-php5filter | php5-cgi | php5-fpm | php5 | libapache2-mod-php | libapache2-mod-phpfilter | php-cgi | php-fpm | php,
-    php5-cli | php-cli,
+# Dolibarr refuses to install below PHP 7.1 (see htdocs/install/check.php), so the php5
+# alternatives that used to sit beside each of these can no longer be selected.
+Depends: libapache2-mod-php | libapache2-mod-phpfilter | php-cgi | php-fpm | php,
+    php-cli,
 # Required PHP extensions
-    php5-mysql | php5-mysqli | php-mysql | php-mysqli, php5-curl | php-curl, php5-gd | php-gd, php5-ldap | php-gd, php5-zip | php-zip,
+    php-mysql | php-mysqli, php-curl, php-gd, php-ldap | php-gd, php-zip,
 # Required PHP libraries
     php-pear, php-mail-mime,
 #    php-tcpdf,
@@ -33,7 +34,7 @@ Recommends: apache2 | lighttpd | httpd,
     mariadb-server | virtual-mysql-server,
 # Required PHP extensions for debian 9 but we can't add them into a Depends, it does not exists on debian 7 and 8
     php-xml, php-mbstring, php-intl
-Suggests: www-browser, php5-geoip
+Suggests: www-browser, php-geoip
 Description: Web based software to manage a company or foundation
  Dolibarr ERP & CRM is an easy to use open source/free software package for
  companies, foundations or freelances. It includes different

@@ -29,7 +29,7 @@
 //define('TEST_DB_FORCE_TYPE','mysql');	// This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
 global $conf, $user, $langs, $db, $mysoc;
-require_once dirname(__FILE__) . '/../../htdocs/master.inc.php';
+require_once dirname(__FILE__) . '/CommonClassTest.class.php';
 /**
  * @var DoliDB $db
  * @var Conf $conf
@@ -39,7 +39,6 @@ require_once dirname(__FILE__) . '/../../htdocs/master.inc.php';
 require_once dirname(__FILE__) . '/../../htdocs/compta/paiement/class/paiement.class.php';
 require_once dirname(__FILE__) . '/../../htdocs/compta/facture/class/facture.class.php';
 require_once dirname(__FILE__) . '/../../htdocs/compta/bank/class/account.class.php';
-require_once dirname(__FILE__) . '/CommonClassTest.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -295,5 +294,110 @@ class PaiementTest extends CommonClassTest
 		$invoice->fetch($data['invoiceid']);
 		$sum = (float) price2num($invoice->getSommePaiement(), 'MT');
 		$this->assertEquals(0, $sum, 'Invoice still reports a paid amount after payment deletion');
+	}
+
+	/**
+	 * Without id, ref or bank line, fetch() must find nothing, not the first payment of the entity.
+	 *
+	 * @return	void
+	 */
+	public function testPaiementFetchWithoutIdentifier()
+	{
+		global $conf, $user, $langs, $db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		// A payment must exist, otherwise there is no first row to load by mistake
+		$sql = "INSERT INTO ".MAIN_DB_PREFIX."paiement (ref, entity, datec, datep, amount, fk_paiement, fk_bank, note)";
+		$sql .= " VALUES ('PHPUNIT-FETCH0', ".((int) $conf->entity).", '".$db->idate(dol_now())."', '".$db->idate(dol_now())."', 1,";
+		$sql .= " ".((int) dol_getIdFromCode($db, 'VIR', 'c_paiement', 'code', 'id', 1)).", 987654, 'PHPUnit fetch without identifier')";
+		$this->assertNotFalse($db->query($sql), $db->lasterror());
+		$rowid = (int) $db->last_insert_id(MAIN_DB_PREFIX.'paiement');
+		$this->assertGreaterThan(0, $rowid);
+
+		$payment = new Paiement($db);
+		$this->assertSame(0, $payment->fetch(0), 'fetch(0) must not load a payment');
+		$this->assertSame(0, $payment->fetch(-1), 'fetch(-1) must not load a payment');
+
+		// The lookups by id, by ref and by bank line must still work
+		$this->assertGreaterThan(0, $payment->fetch($rowid));
+		$this->assertEquals($rowid, $payment->id);
+		$payment = new Paiement($db);
+		$this->assertGreaterThan(0, $payment->fetch(0, 'PHPUNIT-FETCH0'));
+		$this->assertEquals($rowid, $payment->id);
+		$payment = new Paiement($db);
+		$this->assertGreaterThan(0, $payment->fetch(0, '', 987654));
+		$this->assertEquals($rowid, $payment->id);
+
+		$this->assertNotFalse($db->query("DELETE FROM ".MAIN_DB_PREFIX."paiement WHERE rowid = ".((int) $rowid)), $db->lasterror());
+	}
+
+	/**
+	 * A payment in the invoice currency that settles its whole remaining amount closes the invoice,
+	 * even when converting that amount gives one cent less than the sum of the converted lines.
+	 *
+	 * @return	void
+	 */
+	public function testPaiementCreateInInvoiceCurrencyClosesInvoice()
+	{
+		global $conf, $user, $langs, $db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$conf->global->FAC_FORCE_DATE_VALIDATION = 0;
+		$conf->global->INVOICE_CHECK_POSTERIOR_DATE = 0;
+
+		// The test needs the multicurrency module and a currency USD declared
+		require_once DOL_DOCUMENT_ROOT.'/multicurrency/class/multicurrency.class.php';
+		$savmodmulticurrency = $conf->modules['multicurrency'] ?? null;
+		$conf->modules['multicurrency'] = 'multicurrency';
+		if (!MultiCurrency::getIdFromCode($db, 'USD')) {
+			$currency = new MultiCurrency($db);
+			$currency->code = 'USD';
+			$currency->name = 'US Dollar';
+			$this->assertGreaterThan(0, $currency->create($user), 'MultiCurrency::create failed: '.implode(',', $currency->errors));
+		}
+
+		$rate = 1.0862009;
+		$unitpriceininvoicecurrency = 100.10;
+
+		$invoice = new Facture($db);
+		$invoice->initAsSpecimen('nolines');
+		$invoice->multicurrency_code = 'USD';
+		$invoice->multicurrency_tx = $rate;
+		$this->assertLessThan($invoice->create($user), 0, 'Facture::create failed: '.$invoice->error);
+		for ($i = 0; $i < 2; $i++) {
+			$result = $invoice->addline('Line in invoice currency', 0, 1, 0, 0, 0, 0, 0, '', '', 0, 0, 0, 'HT', 0, Facture::TYPE_STANDARD, -1, 0, '', 0, 0, null, 0, '', array(), 100, 0, null, $unitpriceininvoicecurrency);
+			$this->assertLessThan($result, 0, 'Facture::addline failed: '.$invoice->error);
+		}
+		$this->assertLessThan($invoice->validate($user), 0, 'Facture::validate failed: '.$invoice->error);
+		$invoice->fetch($invoice->id);
+
+		$amountininvoicecurrency = (float) price2num($invoice->multicurrency_total_ttc, 'MT');
+		$this->assertNotEquals((float) price2num($amountininvoicecurrency / $rate, 'MT'), (float) price2num($invoice->total_ttc, 'MT'), 'Test needs lines whose converted sum differs from the converted total');
+
+		$payment = new Paiement($db);
+		$payment->datepaye = dol_now();
+		$payment->multicurrency_amounts = array($invoice->id => $amountininvoicecurrency);
+		$payment->multicurrency_code = array($invoice->id => 'USD');
+		$payment->multicurrency_tx = array($invoice->id => $rate);
+		$payment->paiementcode = 'LIQ';
+		$payment->paiementid = dol_getIdFromCode($db, $payment->paiementcode, 'c_paiement', 'code', 'id', 1);
+		$paymentid = $payment->create($user, 1);
+		$this->assertLessThan($paymentid, 0, 'Paiement::create failed: '.$payment->error);
+
+		$invoice->fetch($invoice->id);
+		$this->assertEquals((float) price2num($invoice->total_ttc, 'MT'), (float) price2num($payment->amount, 'MT'), 'Payment amount in company currency differs from the invoice total');
+		$this->assertEquals(Facture::STATUS_CLOSED, $invoice->status, 'Invoice fully paid in its currency is not closed');
+
+		if ($savmodmulticurrency === null) {
+			unset($conf->modules['multicurrency']);
+		} else {
+			$conf->modules['multicurrency'] = $savmodmulticurrency;
+		}
 	}
 }
