@@ -192,4 +192,53 @@ class CronjobTest extends CommonClassTest
 		print __METHOD__." id=".$id." result=".$result."\n";
 		return $result;
 	}
+
+	/**
+	 * testCronjobFetchAllLimit: the limit and offset of fetchAll() must be applied, also with offset 0 (issue #43875)
+	 *
+	 * @return void
+	 */
+	public function testCronjobFetchAllLimit()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		for ($i = 1; $i <= 3; $i++) {
+			$job = new Cronjob($db);
+			$job->label = 'PHPUnit limit job '.$i;
+			$job->jobtype = 'method';
+			$job->classesname = '/user/class/user.class.php';
+			$job->objectname = 'User';
+			$job->methodename = 'fetch';
+			$job->params = '1';
+			$job->datenextrun = dol_now();
+			$job->unitfrequency = '86400';
+			$job->status = Cronjob::STATUS_DISABLED;
+			$this->assertGreaterThan(0, $job->create($user), $job->errorsToString());
+		}
+
+		$cronjob = new Cronjob($db);
+
+		$this->assertGreaterThan(0, $cronjob->fetchAll('ASC', 't.rowid', 0, 0, -1));
+		$total = count($cronjob->lines);
+		$this->assertGreaterThanOrEqual(3, $total);
+
+		// limit without offset
+		$this->assertGreaterThan(0, $cronjob->fetchAll('ASC', 't.rowid', 2, 0, -1));
+		$this->assertCount(2, $cronjob->lines, 'limit=2 offset=0 must return 2 records');
+
+		// limit with offset: exactly limit records, disjoint from the first page
+		$firstpage = array();
+		foreach ($cronjob->lines as $line) {
+			$firstpage[] = $line->id;
+		}
+		$this->assertGreaterThan(0, $cronjob->fetchAll('ASC', 't.rowid', 2, 2, -1));
+		$this->assertCount(min(2, $total - 2), $cronjob->lines, 'limit=2 offset=2 must return at most 2 records');
+		foreach ($cronjob->lines as $line) {
+			$this->assertNotContains($line->id, $firstpage, 'pages must not overlap');
+		}
+	}
 }
