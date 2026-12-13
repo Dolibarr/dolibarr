@@ -674,12 +674,12 @@ class Facture extends CommonInvoice
 
 			// Array of possible substitutions (See also file mailing-send.php that should manage same substitutions)
 			$substitutionarray = getCommonSubstitutionArray($outputlangs, 0, null, $this);
-			$substitutionarray['__INVOICE_PREVIOUS_MONTH__'] = dol_print_date(dol_time_plus_duree($this->date, -1, 'm', 0, 'tzserver'), '%m');
+			$substitutionarray['__INVOICE_PREVIOUS_MONTH__'] = dol_print_date(dol_time_plus_duree($this->date, -1, 'm', 1, 'tzserver'), '%m');
 			$substitutionarray['__INVOICE_MONTH__'] = dol_print_date($this->date, '%m');
-			$substitutionarray['__INVOICE_NEXT_MONTH__'] = dol_print_date(dol_time_plus_duree($this->date, 1, 'm', 0, 'tzserver'), '%m');
-			$substitutionarray['__INVOICE_PREVIOUS_MONTH_TEXT__'] = dol_print_date(dol_time_plus_duree($this->date, -1, 'm', 0, 'tzserver'), '%B');
+			$substitutionarray['__INVOICE_NEXT_MONTH__'] = dol_print_date(dol_time_plus_duree($this->date, 1, 'm', 1, 'tzserver'), '%m');
+			$substitutionarray['__INVOICE_PREVIOUS_MONTH_TEXT__'] = dol_print_date(dol_time_plus_duree($this->date, -1, 'm', 1, 'tzserver'), '%B');
 			$substitutionarray['__INVOICE_MONTH_TEXT__'] = dol_print_date($this->date, '%B');
-			$substitutionarray['__INVOICE_NEXT_MONTH_TEXT__'] = dol_print_date(dol_time_plus_duree($this->date, 1, 'm', 0, 'tzserver'), '%B');
+			$substitutionarray['__INVOICE_NEXT_MONTH_TEXT__'] = dol_print_date(dol_time_plus_duree($this->date, 1, 'm', 1, 'tzserver'), '%B');
 			$substitutionarray['__INVOICE_PREVIOUS_YEAR__'] = dol_print_date(dol_time_plus_duree($this->date, -1, 'y', 0, 'tzserver'), '%Y');
 			$substitutionarray['__INVOICE_YEAR__'] = dol_print_date($this->date, '%Y');
 			$substitutionarray['__INVOICE_NEXT_YEAR__'] = dol_print_date(dol_time_plus_duree($this->date, 1, 'y', 0, 'tzserver'), '%Y');
@@ -705,6 +705,14 @@ class Facture extends CommonInvoice
 				dol_syslog(__METHOD__ . ' Error in calculate_date_lim_reglement. We got ' . $duedate, LOG_ERR);
 				return -1;
 			}*/
+			if (is_string($duedate) && !is_numeric($duedate)) {
+				// The payment term returned an error message instead of a date
+				$langs->load('errors');
+				$this->error = $langs->trans('ErrorPaymentTermCannotComputeDueDate');
+				dol_syslog(__METHOD__.' Error in calculate_date_lim_reglement. We got '.$duedate, LOG_ERR);
+				$this->db->rollback();
+				return -1;
+			}
 			$this->date_lim_reglement = $duedate;
 		} else {
 			$this->date_lim_reglement = $forceduedate;
@@ -868,23 +876,27 @@ class Facture extends CommonInvoice
 				$fk_parent_line = 0;
 
 				dol_syslog("There is ".count($this->lines)." lines into ->lines that are InvoiceLines");
-				foreach ($this->lines as $i => $val) {
-					$newinvoiceline = $this->lines[$i];
+				// Loop on a copy: addline() appends the inserted lines to $this->lines and uses
+				// count($this->lines) to shift ranks, so the input lines must not remain in it.
+				$linestoadd = $this->lines;
+				$this->lines = array();
+				foreach ($linestoadd as $i => $val) {
+					$newinvoiceline = $linestoadd[$i];
 					'@phan-var-force FactureLigne $newinvoiceline';
 
 					$newinvoiceline->context = $this->context;
 
 					$newinvoiceline->fk_facture = $this->id;
 
-					$newinvoiceline->origin = $this->lines[$i]->element;
-					$newinvoiceline->origin_type = $this->lines[$i]->element;
-					$newinvoiceline->origin_id = $this->lines[$i]->id;
+					$newinvoiceline->origin = $linestoadd[$i]->element;
+					$newinvoiceline->origin_type = $linestoadd[$i]->element;
+					$newinvoiceline->origin_id = $linestoadd[$i]->id;
 
 					// Auto set date of service ?
-					if ($this->lines[$i]->date_start_fill == 1 && $originaldatewhen) {		// $originaldatewhen is defined when generating from recurring invoice only
+					if ($linestoadd[$i]->date_start_fill == 1 && $originaldatewhen) {		// $originaldatewhen is defined when generating from recurring invoice only
 						$newinvoiceline->date_start = $originaldatewhen;
 					}
-					if ($this->lines[$i]->date_end_fill == 1 && $previousdaynextdatewhen) {	// $previousdaynextdatewhen is defined when generating from recurring invoice only
+					if ($linestoadd[$i]->date_end_fill == 1 && $previousdaynextdatewhen) {	// $previousdaynextdatewhen is defined when generating from recurring invoice only
 						$newinvoiceline->date_end = $previousdaynextdatewhen;
 					}
 
@@ -948,6 +960,14 @@ class Facture extends CommonInvoice
 							$this->setErrorsFromObject($newinvoiceline);
 							$error++;
 							break;
+						}
+
+						// Keep the extra parameters of the source line (for example the options of subtotal lines)
+						if ($result > 0 && !empty($newinvoiceline->extraparams)) {
+							$newline = new FactureLigne($this->db);
+							$newline->id = $result;
+							$newline->extraparams = $newinvoiceline->extraparams;
+							$newline->setExtraParameters();
 						}
 
 						// Defined the new fk_parent_line
@@ -1512,6 +1532,9 @@ class Facture extends CommonInvoice
 			$line->fk_fournprice = $src_line->fk_fournprice;
 			$marginInfos			= getMarginInfos($src_line->subprice, $src_line->remise_percent, $src_line->tva_tx, $src_line->localtax1_tx, $src_line->localtax2_tx, $src_line->fk_fournprice, $src_line->pa_ht);
 			$line->pa_ht			= $marginInfos[0];
+
+			// Keep the extra parameters of the original line (for example the options of subtotal lines)
+			$line->extraparams		= $src_line->extraparams;
 
 			// get extrafields from original line
 			$src_line->fetch_optionals();
@@ -3969,16 +3992,18 @@ class Facture extends CommonInvoice
 			if (!$error) {
 				// Rename directory in index entry if dir was a temporary ref
 				if (preg_match('/^[\(]?PROV/i', $this->ref)) {
-					// Now we rename also files into index
-					$sql = 'UPDATE '.MAIN_DB_PREFIX."ecm_files set filename = CONCAT('".$this->db->escape($this->newref)."', SUBSTR(filename, ".(strlen($this->ref) + 1).")), filepath = 'facture/".$this->db->escape($this->newref)."'";
-					$sql .= " WHERE filename LIKE '".$this->db->escape($this->ref)."%' AND filepath = 'facture/".$this->db->escape($this->ref)."' and entity = ".(int) $conf->entity;
+					// Now we rename also files into index.
+					// The index stores the path relative to DOL_DATA_ROOT, so it starts with the entity number outside the first entity.
+					$relativedir = preg_replace('/^'.preg_quote(DOL_DATA_ROOT, '/').'\//', '', $conf->invoice->dir_output).'/';
+					$sql = 'UPDATE '.MAIN_DB_PREFIX."ecm_files set filename = CONCAT('".$this->db->escape($this->newref)."', SUBSTR(filename, ".(strlen($this->ref) + 1).")), filepath = '".$this->db->escape($relativedir.$this->newref)."'";
+					$sql .= " WHERE filename LIKE '".$this->db->escape($this->ref)."%' AND filepath = '".$this->db->escape($relativedir.$this->ref)."' and entity = ".(int) $conf->entity;
 					$resql = $this->db->query($sql);
 					if (!$resql) {
 						$error++;
 						$this->error = $this->db->lasterror();
 					}
-					$sql = 'UPDATE '.MAIN_DB_PREFIX."ecm_files set filepath = 'facture/".$this->db->escape($this->newref)."'";
-					$sql .= " WHERE filepath = 'facture/".$this->db->escape($this->ref)."' and entity = ".(int) $conf->entity;
+					$sql = 'UPDATE '.MAIN_DB_PREFIX."ecm_files set filepath = '".$this->db->escape($relativedir.$this->newref)."'";
+					$sql .= " WHERE filepath = '".$this->db->escape($relativedir.$this->ref)."' and entity = ".(int) $conf->entity;
 					$resql = $this->db->query($sql);
 					if (!$resql) {
 						$error++;
@@ -4365,7 +4390,7 @@ class Facture extends CommonInvoice
 			$txlocaltax1 = (float) price2num($txlocaltax1);
 			$txlocaltax2 = (float) price2num($txlocaltax2);
 
-			if ($price_base_type == 'HT') {
+			if ($price_base_type != 'TTC') {
 				$pu = $pu_ht;
 			} else {
 				$pu = $pu_ttc;
@@ -4550,11 +4575,12 @@ class Facture extends CommonInvoice
 					if (!empty($fk_parent_line)) {
 						// Always reorder if child line
 						$this->line_order(true, 'DESC');
-					} elseif ($ranktouse > 0 && $ranktouse <= count($this->lines)) {
-						// Update all rank of all other lines starting from the same $ranktouse
-						$linecount = count($this->lines);
-						for ($ii = $ranktouse; $ii <= $linecount; $ii++) {
-							$this->updateRangOfLine($this->lines[$ii - 1]->id, $ii + 1);
+					} elseif ($ranktouse > 0 && is_array($this->lines)) {
+						// Shift on rank value, not array index: discount lines use rank -1
+						foreach ($this->lines as $tmpline) {
+							if ($tmpline->rang >= $ranktouse) {
+								$this->updateRangOfLine($tmpline->id, $tmpline->rang + 1);
+							}
 						}
 					}
 

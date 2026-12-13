@@ -529,9 +529,6 @@ while ($i < $imaxinloop) {
 	$companystatic->id = $obj->soc_id;
 	$companystatic->name = $obj->nom;
 
-	$company = new Societe($db);
-	$result = $company->fetch($obj->socid);
-
 	print '<tr class="oddeven">';
 	if ($conf->main_checkbox_left_column) {
 		print '<td class="nowrap center">';

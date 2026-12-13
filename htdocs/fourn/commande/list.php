@@ -246,11 +246,6 @@ $arrayfields = dol_sort_array($arrayfields, 'position');
 
 $error = 0;
 
-// Check only if it's an internal user
-if (empty($user->socid) && !$user->hasRight('societe', 'client', 'voir')) {
-	$search_sale = $user->isExternalUser();
-}
-
 // Security check
 $orderid = GETPOSTINT('orderid');
 if ($user->isExternalUser()) {
@@ -806,6 +801,11 @@ if (empty($reshook)) {
 	}
 }
 
+// Check only if it's an internal user
+if (empty($user->socid) && !$user->hasRight('societe', 'client', 'voir')) {
+	$search_sale = $user->id;
+}
+
 
 /*
  *	View
@@ -1277,6 +1277,21 @@ if ($resql) {
 	}
 	if ($search_type_thirdparty != '' && $search_type_thirdparty > 0) {
 		$param .= '&search_type_thirdparty='.urlencode((string) ($search_type_thirdparty));
+	}
+	if (!empty($search_product_category) && $search_product_category != '-1') {
+		$param .= '&search_product_category='.urlencode((string) $search_product_category);
+	}
+	if ($search_town) {
+		$param .= '&search_town='.urlencode((string) $search_town);
+	}
+	if ($search_zip) {
+		$param .= '&search_zip='.urlencode((string) $search_zip);
+	}
+	if ($search_state) {
+		$param .= '&search_state='.urlencode((string) $search_state);
+	}
+	if ($search_country) {
+		$param .= '&search_country='.urlencode((string) $search_country);
 	}
 
 	// Add $param from extra fields
@@ -2004,7 +2019,7 @@ if ($resql) {
 				if (empty($typenArray)) {
 					$typenArray = $formcompany->typent_array(1);
 				}
-				print $typenArray[$obj->typent_code];
+				print $typenArray[$obj->typent_code] ?? '';
 				print '</td>';
 				if (!$i) {
 					$totalarray['nbfield']++;

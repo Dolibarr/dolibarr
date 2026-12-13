@@ -174,6 +174,12 @@ class Tickets extends DolibarrApi
 					$user_action = null;
 				}
 
+				// Private messages must not be visible by external users (like the public ticket view does)
+				if (!empty($this->ticket->cache_msgs_ticket[$i]['private']) && !empty(DolibarrApiAccess::$user->socid)) {
+					$i++;
+					continue;
+				}
+
 				// Now define messages
 				$messages[] = array(
 					'id' => $this->ticket->cache_msgs_ticket[$i]['id'],
@@ -240,9 +246,11 @@ class Tickets extends DolibarrApi
 		$socid = DolibarrApiAccess::$user->socid ?: $socid;
 
 		$search_sale = null;
-		// If the internal user must only see his customers, force searching by him
+		// If the internal user must only see his customers, force searching by him.
+		// The filter also applies when the caller provides the socid filter, so the requested
+		// thirdparties are intersected with the customers of the sale representative.
 		$search_sale = 0;
-		if (!DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir') && !$socid) {
+		if (!DolibarrApiAccess::$user->socid && !DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir')) {
 			$search_sale = DolibarrApiAccess::$user->id;
 		}
 

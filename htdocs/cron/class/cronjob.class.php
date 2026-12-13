@@ -445,6 +445,7 @@ class Cronjob extends CommonObject
 		$sql .= "unitfrequency,";
 		$sql .= "frequency,";
 		$sql .= "status,";
+		$sql .= "email_alert,";
 		$sql .= "fk_user_author,";
 		$sql .= "fk_user_mod,";
 		$sql .= "note,";
@@ -475,6 +476,7 @@ class Cronjob extends CommonObject
 		$sql .= " ".(!isset($this->unitfrequency) ? 'NULL' : "'".$this->db->escape($this->unitfrequency)."'").",";
 		$sql .= " ".(!isset($this->frequency) ? '0' : ((int) $this->frequency)).",";
 		$sql .= " ".(!isset($this->status) ? '0' : ((int) $this->status)).",";
+		$sql .= " ".(!isset($this->email_alert) ? 'NULL' : "'".$this->db->escape($this->email_alert)."'").",";
 		$sql .= " ".($user->id ? (int) $user->id : "NULL").",";
 		$sql .= " ".($user->id ? (int) $user->id : "NULL").",";
 		$sql .= " ".(!isset($this->note_private) ? 'NULL' : "'".$this->db->escape($this->note_private)."'").",";
@@ -1477,11 +1479,14 @@ class Cronjob extends CommonObject
 				if ($result === false || (!is_bool($result) && $result != 0)) {
 					$langs->load("errors");
 
-					if (!is_array($object->errors) || !in_array($object->error, $object->errors)) {
-						$errmsg .= $object->error;
+					// The class of the job may not declare the properties error and errors
+					$objecterror = isset($object->error) ? $object->error : '';
+					$objecterrors = (isset($object->errors) && is_array($object->errors)) ? $object->errors : array();
+					if (!in_array($objecterror, $objecterrors)) {
+						$errmsg .= $objecterror;
 					}
-					if (is_array($object->errors) && count($object->errors)) {
-						$errmsg .= (($errmsg ? ', ' : '').implode(', ', $object->errors));
+					if (count($objecterrors)) {
+						$errmsg .= (($errmsg ? ', ' : '').implode(', ', $objecterrors));
 					}
 					if (empty($errmsg)) {
 						$errmsg = $langs->trans('ErrorUnknown');

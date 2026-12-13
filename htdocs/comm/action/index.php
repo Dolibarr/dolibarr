@@ -11,6 +11,7 @@
  * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2026		Anthony Berton		<anthony.berton@bb2a.fr>
  * Copyright (C) 2026		Joachim Kueter			<git-jk@bloxera.com>
+ * Copyright (C) 2026		Liam Esteffe		<49373092+Liam-Esteffe@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -1190,6 +1191,7 @@ if ($user->hasRight("holiday", "read")) {
 	$sql = "SELECT u.rowid as uid, u.lastname, u.firstname, u.statut, x.rowid, x.date_debut as date_start, x.date_fin as date_end, x.halfday, x.statut as status";
 	$sql .= " FROM ".MAIN_DB_PREFIX."holiday as x, ".MAIN_DB_PREFIX."user as u";
 	$sql .= " WHERE u.rowid = x.fk_user";
+	$sql .= " AND x.entity IN (".getEntity('holiday').")";
 	$sql .= " AND u.statut = '1'"; // Show only active users  (0 = inactive user, 1 = active user)
 	$sql .= " AND (x.statut = '2' OR x.statut = '3')"; // Show only public leaves (2 = leave wait for approval, 3 = leave approved)
 	if ($mode == 'show_day') {
@@ -1394,8 +1396,8 @@ if (count($listofextcals)) {
 							$newevent = $icalevent;
 							unset($newevent['RRULE']);
 							if ($icalevent['DTSTART;VALUE=DATE']) {
-								$newevent['DTSTART;VALUE=DATE'] = dol_print_date($datecurstart, '%Y%m%d');
-								$newevent['DTEND;VALUE=DATE'] = dol_print_date($datecurend + 1, '%Y%m%d');
+								$newevent['DTSTART;VALUE=DATE'] = dol_print_date($datecurstart, '%Y%m%d', 'gmt');
+								$newevent['DTEND;VALUE=DATE'] = dol_print_date($datecurend + 1, '%Y%m%d', 'gmt');
 							} else {
 								$newevent['DTSTART'] = $datecurstart;
 								$newevent['DTEND'] = $datecurend;
@@ -1444,10 +1446,13 @@ if (count($listofextcals)) {
 				$event = new ActionComm($db);
 				$addevent = false;
 				if (isset($icalevent['DTSTART;VALUE=DATE'])) { // fullday event
-					// For full day events, date are also GMT but they won't but converted using tz during output
-					$datestart = dol_stringtotime($icalevent['DTSTART;VALUE=DATE'], 1);
+					// A DATE value has no time and no timezone: we anchor it to midnight in the user timezone
+					// so the calendar day box matches the date written in the file whatever the user timezone
+					// (otherwise users in a timezone west of UTC see the event one day before).
+					$tmpdatearray = dol_getdate(dol_stringtotime($icalevent['DTSTART;VALUE=DATE'], 1), true, 'gmt');
+					$datestart = dol_mktime(0, 0, 0, $tmpdatearray['mon'], $tmpdatearray['mday'], $tmpdatearray['year'], 'tzuserrel');
 					if (empty($icalevent['DTEND;VALUE=DATE'])) {
-						$dateend = $datestart + 86400 - 1;
+						$dateend = dol_stringtotime($icalevent['DTSTART;VALUE=DATE'], 1) + 86400 - 1;
 					} else {
 						$dateend = dol_stringtotime($icalevent['DTEND;VALUE=DATE'], 1) - 1; // We remove one second to get last second of day
 					}
@@ -1678,7 +1683,7 @@ if (empty($mode) || $mode == 'show_month') {      // View by month
 
 	print '<div class="div-table-responsive-no-min sectioncalendarbymonth maxscreenheightless300">';
 	print '<table class="centpercent noborder nocellnopadd cal_pannel cal_month listwithfilterbefore">';
-	print ' <tr class="liste_titre sticky">';
+	print ' <tr class="liste_titre stickyagenda">';
 	// Column title of weeks numbers
 	echo '  <td class="center">#</td>';
 	$i = 0;
@@ -2065,7 +2070,7 @@ function show_day_events($db, $day, $month, $year, $monthshown, $style, &$eventa
 					if (in_array($user->id, $keysofuserassigned)) {
 						$cssclass = 'family_mytasks';
 
-						if (empty($cacheusers[$event->userownerid])) {
+						if ($event->userownerid > 0 && empty($cacheusers[$event->userownerid])) {
 							$newuser = new User($db);
 							$newuser->fetch($event->userownerid);
 							$cacheusers[$event->userownerid] = $newuser;
@@ -2106,7 +2111,7 @@ function show_day_events($db, $day, $month, $year, $monthshown, $style, &$eventa
 						$color = ($event->icalcolor ? $event->icalcolor : -1);
 						$cssclass = (!empty($event->icalname) ? 'family_ext'.md5($event->icalname) : 'family_other');
 
-						if (empty($cacheusers[$event->userownerid])) {
+						if ($event->userownerid > 0 && empty($cacheusers[$event->userownerid])) {
 							$newuser = new User($db);
 							$newuser->fetch($event->userownerid);
 							$cacheusers[$event->userownerid] = $newuser;
