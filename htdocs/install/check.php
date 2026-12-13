@@ -6,8 +6,9 @@
  * Copyright (C) 2013-2014  Juanjo Menent           <jmenent@2byte.es>
  * Copyright (C) 2014       Marcos García           <marcosgdf@gmail.com>
  * Copyright (C) 2015-2016  Raphaël Doursenaud      <rdoursenaud@gpcsolutions.fr>
- * Copyright (C) 2024-2025	MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2024-2025  Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2026		Nick Fragoulis
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -65,7 +66,7 @@ $checksok = 1;
 $setuplang = GETPOST("selectlang", 'aZ09', 3) ? GETPOST("selectlang", 'aZ09', 3) : $langs->getDefaultLang();
 $langs->setDefaultLang($setuplang);
 
-$langs->loadLangs(array("install", "errors"));
+$langs->loadLangs(array("install", "admin"));
 
 // Now we load forced/pre-set values from install.forced.php file.
 $useforcedwizard = false;
@@ -92,9 +93,9 @@ print '<h3><img class="valignmiddle inline-block paddingright" src="../public/th
 print '<span class="inline-block valignmiddle">'.$langs->trans("MiscellaneousChecks")."</span></h3>\n";
 
 // Check browser
-$useragent = $_SERVER['HTTP_USER_AGENT'];
+$useragent = $_SERVER['HTTP_USER_AGENT'] ?? '';
 if (!empty($useragent)) {
-	$tmp = getBrowserInfo($_SERVER["HTTP_USER_AGENT"]);
+	$tmp = getBrowserInfo($useragent);
 	$browserversion = $tmp['browserversion'];
 	$browsername = $tmp['browsername'];
 	if ($browsername == 'ie' && $browserversion < 7) {
@@ -128,7 +129,7 @@ if (empty($force_install_nophpinfo) && (!file_exists($lockfile) && !file_exists(
 print "<br>\n";
 
 // Check PHP version max
-$arrayphpmaxversionwarning = array(8, 4, 0);
+$arrayphpmaxversionwarning = array(8, 5, 0);
 if (versioncompare(versionphparray(), $arrayphpmaxversionwarning) > 0 && versioncompare(versionphparray(), $arrayphpmaxversionwarning) < 3) {        // Maximum to use (warning if higher)
 	print img_picto('', 'warning', 'class="pictofixedwidth error"');
 	print $langs->trans("ErrorPHPVersionTooHigh", versiontostring($arrayphpmaxversionwarning));
@@ -171,12 +172,16 @@ if (!extension_loaded("mbstring")) {
 	$extensionok[] = 'MBString';
 }
 
-// Check for json extension
+// Check for json extension. Dolibarr calls json_encode() and json_decode() in hundreds of places
+// and has no fallback for them, so without this extension nothing runs at all: this one is blocking.
 if (!extension_loaded("json")) {
-	$extensionko[] = 'JSON';
-	// $checksok = 0; // If ko, just warning. So check must still be 1 (otherwise no way to install)
+	$langs->load("errors");
+	print img_picto('', 'warning', 'class="pictofixedwidth error"');
+	print $langs->trans("ErrorPHPDoesNotSupport", '<b>JSON</b>')."<br>\n";
+	$checksok = 0;
 } else {
-	$extensionok[] = 'JSON';
+	print img_picto('', 'tick', 'class="pictofixedwidth"');
+	print $langs->trans("PHPSupport", '<b>JSON</b>')."<br>\n";
 }
 
 // Check if GD is supported (we need GD for image conversion)
@@ -210,6 +215,17 @@ if (!function_exists("simplexml_load_string")) {
 	$extensionok[] = 'Xml';
 }
 
+// Check if Dom is supported. Dolibarr uses DOMDocument to sanitize html, so a page can not even be rendered without it.
+if (!extension_loaded("dom")) {
+	$langs->load("errors");
+	print img_picto('', 'warning', 'class="pictofixedwidth warning"');
+	print $langs->trans("ErrorPHPDoesNotSupport", "Dom")."<br>\n";
+	// $checksok = 0;	// If ko, just warning. So check must still be 1 (otherwise no way to install)
+} else {
+	print img_picto('', 'tick', 'class="pictofixedwidth"');
+	print $langs->trans("PHPSupport", "Dom")."<br>\n";
+}
+
 // Check if UTF8 is supported
 if (!function_exists("utf8_encode")) {
 	$extensionko[] = 'UTF8';
@@ -228,8 +244,8 @@ if (empty($_SERVER["SERVER_ADMIN"]) || $_SERVER["SERVER_ADMIN"] != 'doliwamp@loc
 	}
 }
 
-// Check if Imap is supported
-if (PHP_VERSION_ID <= 80300) {
+// Check if Imap is supported (not in PHP 8.4+, the bundled IMAP library is used instead)
+if (PHP_VERSION_ID < 80400) {
 	if (!function_exists("imap_open")) {
 		$extensionko[] = 'IMAP';
 		// $checksok = 0;       // If ko, just warning. So check must still be 1 (otherwise no way to install)
@@ -253,6 +269,7 @@ if (!empty($extensionok)) {
 }
 if (!empty($extensionko)) {
 	//print '<img src="../theme/eldy/img/warning.png" alt="Error" class="valignmiddle pictofixedwidth"> ';
+	$langs->load('errors');
 	print img_picto('', 'warning', 'class="pictofixedwidth error"');
 	print $langs->trans("ErrorPHPDoesNotSupport", '<b>'.implode(', ', $extensionko).'</b>')."<br>\n";
 }
@@ -380,6 +397,8 @@ if (!file_exists($conffile)) {
 	// Requirements met/all ok: display the next step button
 	if ($checksok) {
 		$ok = false;
+		$db = null;
+		$validfoundconf = false;
 
 		// Try to create db connection
 		if (file_exists($conffile)) {
@@ -389,6 +408,8 @@ if (!file_exists($conffile)) {
 					print '<span class="error">A '.$conffiletoshow.' file exists with a dolibarr_main_document_root to '.$dolibarr_main_document_root.' that seems wrong. Try to fix or remove the '.$conffiletoshow.' file.</span><br>'."\n";
 					dol_syslog("A '".$conffiletoshow."' file exists with a dolibarr_main_document_root to ".$dolibarr_main_document_root." that seems wrong. Try to fix or remove the '".$conffiletoshow."' file.", LOG_WARNING);
 				} else {
+					$validfoundconf = true;
+
 					require_once $dolibarr_main_document_root.'/core/lib/admin.lib.php';
 
 					// If password is encoded, we decode it
@@ -423,7 +444,7 @@ if (!file_exists($conffile)) {
 
 		$dolibarrlastupgradeversionarray = array();
 		// If database access is available, we set more variables
-		if ($ok) {
+		if ($db !== null && $ok) {
 			if (empty($dolibarr_main_db_encryption)) {
 				$dolibarr_main_db_encryption = 0;
 			}
@@ -444,12 +465,14 @@ if (!file_exists($conffile)) {
 			// Version to install is DOL_VERSION
 			$dolibarrlastupgradeversionarray = preg_split('/[\.-]/', getDolGlobalString('MAIN_VERSION_LAST_UPGRADE', getDolGlobalString('MAIN_VERSION_LAST_INSTALL')));
 			$dolibarrversiontoinstallarray = versiondolibarrarray();
+		} elseif ($validfoundconf) {
+			print 'Failed to connect with data found in the current conf.php file.<br>';
 		}
 
 		// Show title
 		if (getDolGlobalString('MAIN_VERSION_LAST_UPGRADE') || getDolGlobalString('MAIN_VERSION_LAST_INSTALL')) {
-			print $langs->trans("VersionLastUpgrade").' <b><span class="badge-text badge-secondary okinversed">'.getDolGlobalString('MAIN_VERSION_LAST_UPGRADE', getDolGlobalString('MAIN_VERSION_LAST_INSTALL')).'</span></b> &nbsp; - &nbsp; ';
-			print $langs->trans("VersionProgram").' <b><span class="badge-text badge-secondary okinversed">'.DOL_VERSION.'</span></b>';
+			print $langs->trans("VersionLastUpgrade").' <b><span class="badge-text okinversed">'.getDolGlobalString('MAIN_VERSION_LAST_UPGRADE', getDolGlobalString('MAIN_VERSION_LAST_INSTALL')).'</span></b> &nbsp; - &nbsp; ';
+			print $langs->trans("VersionProgram").' <b><span class="badge-text okinversed">'.DOL_VERSION.'</span></b>';
 			//print ' '.img_warning($langs->trans("RunningUpdateProcessMayBeRequired"));
 			print '<br>';
 			print '<br>';
@@ -475,14 +498,15 @@ if (!file_exists($conffile)) {
 		$choice .= '<td class="nowrap center firstcolumn"><b>'.$langs->trans("FreshInstall").'</b>';
 		$choice .= '</td>';
 		$choice .= '<td class="listofchoicesdesc">';
-		$choice .= $langs->trans("FreshInstallDesc");
 		if (empty($dolibarr_main_db_host)) {	// This means install process was not run
-			$choice .= '<br>';
 			//print $langs->trans("InstallChoiceRecommanded",DOL_VERSION,$conf->global->MAIN_VERSION_LAST_UPGRADE);
-			$choice .= '<div class="><br>';
+			$choice .= '<div class=">';
 			$choice .= '<div class="ok suggestedchoice">'.$langs->trans("InstallChoiceSuggested").'</div>';
 			$choice .= '</div>';
+			$choice .= '<br><br>';
 		}
+
+		$choice .= '<span class="opacitymedium">'.$langs->trans("FreshInstallDesc").'</span>';
 
 		$choice .= '</td>';
 		$choice .= '<td class="center lastcolumn">';
@@ -574,18 +598,20 @@ if (!file_exists($conffile)) {
 			$choice .= '<tr'.($recommended_choice ? ' class="choiceselected"' : '').'>';
 			$choice .= '<td class="nowrap center firstcolumn"><span class="opacitymedium">'.$langs->trans("Upgrade").'</span><br><b>'.$newversionfrom.$newversionfrombis.' -> '.$newversionto.'</b></td>';
 			$choice .= '<td class="listofchoicesdesc">';
-			$choice .= $langs->trans("UpgradeDesc");
 
 			if ($recommended_choice) {
-				$choice .= '<br>';
 				//print $langs->trans("InstallChoiceRecommanded",DOL_VERSION,$conf->global->MAIN_VERSION_LAST_UPGRADE);
-				$choice .= '<div class=""><br>';
+				$choice .= '<div class="">';
 				$choice .= '<div class="ok suggestedchoice">'.$langs->trans("InstallChoiceSuggested").'</div>';
 				if ($count < count($migarray)) {	// There are other choices after
 					print $langs->trans("MigrateIsDoneStepByStep", DOL_VERSION);
 				}
-				$choice .= '</div>';
+				$choice .= '</div><br><br>';
 			}
+
+			$choice .= '<span class="opacitymedium">';
+			$choice .= $langs->trans("UpgradeDesc");
+			$choice .= '</span>';
 
 			$choice .= '</td>';
 			$choice .= '<td class="center lastcolumn">';
@@ -632,7 +658,7 @@ if (!file_exists($conffile)) {
 		// Array of install choices
 		krsort($available_choices, SORT_NATURAL);
 		print"\n";
-		print '<table width="100%" class="listofchoices">';
+		print '<table class="centpercent listofchoices">';
 		foreach ($available_choices as $choice) {
 			print $choice;
 		}
@@ -640,7 +666,7 @@ if (!file_exists($conffile)) {
 		print '</table>'."\n";
 
 		if (count($notavailable_choices)) {
-			print '<br><div id="AShowChoices" style="opacity: 0.5">';
+			print '<br><div id="AShowChoices" class="opacitymedium cursorpointer">';
 			print '> '.$langs->trans('ShowNotAvailableOptions').'...';
 			print '</div>';
 
@@ -664,16 +690,16 @@ $("div#AShowChoices").click(function() {
     $("div#navail_choices").toggle();
 
     if ($("div#navail_choices").css("display") == "none") {
-        $(this).text("> '.$langs->trans('ShowNotAvailableOptions').'...");
+        $(this).text(\'> '.dol_escape_js($langs->transnoentitiesnoconv('ShowNotAvailableOptions')).'...\');
     } else {
-        $(this).text("'.$langs->trans('HideNotAvailableOptions').'...");
+        $(this).text(\'> '.dol_escape_js($langs->transnoentitiesnoconv('HideNotAvailableOptions')).'...\');
     }
 
 });
 
 /*
 $(".runupgrade").click(function() {
-	return confirm("'.dol_escape_js($langs->transnoentitiesnoconv("WarningUpgrade"), 0, 1).'");
+	return confirm(\''.dol_escape_js($langs->transnoentitiesnoconv("WarningUpgrade"), 0, 1).'\');
 });
 */
 

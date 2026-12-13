@@ -52,6 +52,12 @@ button.dropdown-item.global-search-item {
 	min-width: <?php echo $WIDTHMENUDROPDOWN; ?>px;
 	max-width: <?php echo $WIDTHMENUDROPDOWN; ?>px;
 	width: <?php echo $WIDTHMENUDROPDOWN; ?>px;
+	border-bottom-left-radius: 6px;
+	border-bottom-right-radius: 6px;
+}
+
+#top-bookmark-search-nothing-found {
+	color: #444;
 }
 
 
@@ -129,7 +135,7 @@ button.dropdown-item.global-search-item {
 	display: none;
 	float: left;
 	min-width: 160px;
-	margin: 2px 0 0;
+	margin: 2px 0 0 !important;
 	font-size: 14px;
 	text-align: <?php echo $left; ?>;
 	list-style: none;
@@ -137,10 +143,14 @@ button.dropdown-item.global-search-item {
 	-webkit-background-clip: padding-box;
 	background-clip: padding-box;
 	border: 1px solid rgba(128, 128, 128, .15);
-	border-radius: 4px;
+	border-radius: 10px !important;
 	box-shadow: 0 6px 12px rgba(0,0,0,.175);
 }
 
+.ai_dropdown{
+	margin-top: 14px !important;
+	margin-left: -2px !important;
+}
 
 .dropdown-toggle{
 	text-decoration: none !important;
@@ -148,7 +158,7 @@ button.dropdown-item.global-search-item {
 
 
 /* CSS to hide the arrow to show open/close */
-div#topmenu-global-search-dropdown a::after, div#topmenu-quickadd-dropdown a::after, div#topmenu-bookmark-dropdown a::after {
+div#topmenu-global-search-dropdown a::after, div#topmenu-quickadd-dropdown a::after, div#topmenu-bookmark-dropdown a::after, div#topmenu-quickmemo-dropdown a.dropdown-toggle::after {
 	display: none;
 }
 
@@ -174,7 +184,8 @@ div#topmenu-global-search-dropdown a::after, div#topmenu-quickadd-dropdown a::af
 
 
 .open>.dropdown-toggle::after {
-	transform: rotate(180deg);
+	/* Flip instead of rotate(180deg): the arrow box is 50px high, so a rotation makes it overflow the page width during the transition */
+	transform: scaleY(-1);
 }
 
 /*
@@ -205,8 +216,9 @@ div#topmenu-global-search-dropdown a::after, div#topmenu-quickadd-dropdown a::af
 	border-top-right-radius: 0;
 	border-top-left-radius: 0;
 	padding: 0 0 0 0;
-	border-top-width: 0;
+	/* border-top-width: 0; */
 	width: <?php echo $WIDTHMENUDROPDOWN; ?>px;
+	border-radius: 6px;
 }
 .topnav .user-menu .dropdown-menu {
 	top: 50px;
@@ -225,13 +237,15 @@ div#topmenu-global-search-dropdown a::after, div#topmenu-quickadd-dropdown a::af
 }
 
 #topmenu-global-search-dropdown .dropdown-menu{
-	width: 310px;
-	max-width: 100%;
+	width: 370px;
+	max-width: 370px;
 }
 
 div#topmenu-global-search-dropdown, div#topmenu-bookmark-dropdown, div#topmenu-quickadd-dropdown {
 	<?php if (!$disableimages) { ?>
 		line-height: 46px;
+	<?php } else { ?>
+		margin-top: -2px;
 	<?php } ?>
 }
 a.top-menu-dropdown-link {
@@ -256,6 +270,8 @@ a.top-menu-dropdown-link {
 	color: var(--colortextbackhmenu); */
 	background: #f9f9f9;
 	color: #000;
+	border-top-left-radius: 6px;
+	border-top-right-radius: 6px;
 }
 
 .dropdown-menu .dropdown-header{
@@ -265,7 +281,9 @@ a.top-menu-dropdown-link {
 .dropdown-menu > .user-footer {
 	border-top: 1px solid #f0f0f0;
 	background-color: #f9f9f9;
-	padding: 10px;
+	padding: 20px;
+	border-bottom-left-radius: 6px;
+	border-bottom-right-radius: 6px;
 }
 
 .user-footer:after {
@@ -281,10 +299,12 @@ a.top-menu-dropdown-link {
 
 
 .dropdown-menu > .user-body, .dropdown-body {
-	padding: 15px;
+	padding: 20px;
 	border-bottom: 1px solid #f4f4f4;
 	border-top: 1px solid #f0f0f0;
 	white-space: normal;
+	border-bottom-left-radius: 6px;
+	border-bottom-right-radius: 6px;
 }
 
 .dropdown-menu > .bookmark-body, .dropdown-body {
@@ -297,6 +317,9 @@ a.top-menu-dropdown-link {
 #topmenu-bookmark-dropdown .dropdown-menu > .bookmark-body, #topmenu-bookmark-dropdown .dropdown-body {
 	max-height: 60vh ; /* fallback for browsers without support for calc() */
 	max-height: calc(90vh - 200px) ;
+}
+#topmenu-quickadd-dropdown .dropdown-body {
+	max-height: calc(100vh - 150px) ;	/* The quick add dropdown has no header nor footer, so it can use nearly all the height under the top menu */
 }
 
 
@@ -315,11 +338,17 @@ a.top-menu-dropdown-link {
 	border-radius: 0;
 }
 
-
+/* Any element (picto of a module added into the group of tools of the top right menu via the hook
+ * printTopRightMenu) can apply the class topmenu-any to get the same padding as the pictos of the core.
+ * The :hover is required, else .atoplogin:hover of the reduction 3 wins and the picto moves on hover. */
+.topmenu-any, .topmenu-any:hover,
+#topmenu-tool,
 #topmenu-global-search-dropdown,
+#topmenu-ai-dropdown,
 #topmenu-quickadd-dropdown,
 #topmenu-bookmark-dropdown,
 #topmenu-uploadfile-dropdown,
+#topmenu-quickmemo-dropdown,
 #topmenu-login-dropdown {
 	padding: 0 5px 0 5px;
 }
@@ -438,12 +467,67 @@ a.dropdown-item {
  * SELECT FIELDS
  */
 
-li.liinputsearch {
+li.liinputsearch, div.liinputsearch {
 	position: sticky;
-	display: block;
 	top: 0;
 	background: var(--colorbackbody);
 	z-index: 1;
+}
+div.liinputsearch {
+	display: block;
+}
+
+/* Column selector: the line of the search area is a row with the checkbox to check all,
+ * the picto of trash to delete the personalization of the position of the fields, and the search
+ * input that fills the remaining width */
+li.liinputsearch {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding-right: 10px;
+	/* The bar of the search area, on the full width of the row (under the checkbox and the picto of trash too) */
+	border-bottom: 1px solid var(--inputbordercolor);
+}
+li.liinputsearch input[type="checkbox"],
+li.liinputsearch span.fas {
+	flex: 0 0 auto;
+}
+li.liinputsearch input[type="text"] {
+	flex: 1 1 auto;
+	width: auto;
+	min-width: 140px;
+	/* The bar is that of the row, the input has none anymore */
+	border-bottom: 0 !important;
+}
+
+/* Picto to delete the personalization of the position of the fields: the picto of move of the
+ * fields, crossed with a thin rising diagonal bar */
+li.liinputsearch span.deletepositionfields_dropdownselectedfields {
+	position: relative;
+}
+li.liinputsearch span.deletepositionfields_dropdownselectedfields::after {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+	background-image:
+		linear-gradient(135deg, transparent calc(50% - 0.5px), currentColor calc(50% - 0.5px), currentColor calc(50% + 0.5px), transparent calc(50% + 0.5px));
+}
+
+/* Column selector: the label of each field fills the row and the picto of
+ * drag and drop is at the end of the row */
+.dropdown dd ul.sortable li {
+	display: flex;
+	align-items: center;
+}
+.dropdown dd ul.sortable li label {
+	flex: 1 1 auto;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 
@@ -531,10 +615,11 @@ div.quickaddblock:focus {
 	bottom: 0;
 	transform: translateY(100%);
 
-	background: #fff;
-	border: 1px solid #bbb;
 	text-align: <?php echo $left; ?>;
-	box-shadow: 5px 5px 0px rgba(0,0,0,0.1);
+	background: #fff;
+	/* border: 1px solid #bbb; */
+	border-radius: 6px;
+	box-shadow: 0 1px 10px rgb(0, 0, 0, 0.3);
 }
 
 /* dropdown --up variant */
@@ -559,7 +644,8 @@ div.quickaddblock:focus {
 	background: none;
 	color: #333 !important;
 }
-.dropdown-content a:is(.butAction,.butActionDelete,.butActionRefused) {
+.dropdown-content a:is(.butAction,.butActionDelete,.butActionRefused),
+.dropdown-content span:is(.butAction,.butActionDelete,.butActionRefused) {
 	display: flex;
 	border-radius: 0;
 }

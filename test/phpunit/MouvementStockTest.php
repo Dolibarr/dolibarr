@@ -25,14 +25,14 @@
  *		\remarks	To run this script as CLI:  phpunit filename.php
  */
 
-global $conf,$user,$langs,$db;
+global $conf,$user,$langs,$db,$mysoc;
 //define('TEST_DB_FORCE_TYPE','mysql');	// This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
+require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/product/stock/class/mouvementstock.class.php';
 require_once dirname(__FILE__).'/../../htdocs/product/stock/class/entrepot.class.php';
 require_once dirname(__FILE__).'/../../htdocs/product/class/product.class.php';
-require_once dirname(__FILE__).'/CommonClassTest.class.php';
+require_once dirname(__FILE__).'/../../htdocs/product/class/productbatch.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -48,6 +48,10 @@ $conf->global->MAIN_DISABLE_ALL_MAILS = 1;
  * @backupGlobals disabled
  * @backupStaticAttributes enabled
  * @remarks	backupGlobals must be disabled to have db,conf,user and lang not erased.
+ * @phan-file-suppress PhanUndeclaredClass
+ * @phan-file-suppress PhanUndeclaredExtendedClass
+ * @phan-file-suppress PhanUndeclaredMethod
+ * @phan-file-suppress PhanUndeclaredProperty
  */
 class MouvementStockTest extends CommonClassTest
 {
@@ -58,6 +62,8 @@ class MouvementStockTest extends CommonClassTest
 	 */
 	protected function setUp(): void
 	{
+		parent::setUp();
+
 		global $conf,$user,$langs,$db;
 		$conf = $this->savconf;
 		$user = $this->savuser;
@@ -207,6 +213,58 @@ class MouvementStockTest extends CommonClassTest
 	}
 
 	/**
+	 * testBatchLineRemovedWhenQtyIsNull
+	 *
+	 * @return	void
+	 */
+	public function testBatchLineRemovedWhenQtyIsNull()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$product = new Product($db);
+		$product->initAsSpecimen();
+		$product->ref .= ' phpunit batchnull';
+		$product->label .= ' phpunit batchnull';
+		$product->status_batch = 1;
+		$productid = $product->create($user);
+		$this->assertGreaterThan(0, $productid, 'Failed to create product');
+
+		$warehouse = new Entrepot($db);
+		$warehouse->initAsSpecimen();
+		$warehouse->label .= ' phpunit batchnull';
+		$warehouseid = $warehouse->create($user);
+		$this->assertGreaterThan(0, $warehouseid, 'Failed to create warehouse');
+
+		$movement = new MouvementStock($db);
+
+		// 0.3 - (0.7 - 0.4) leaves a float residue that must be seen as a null quantity
+		$this->assertGreaterThan(0, $movement->reception($user, $productid, $warehouseid, 0.3, 0, 'phpunit', '', '', 'LOTFLOAT'));
+		$this->assertGreaterThan(0, $movement->livraison($user, $productid, $warehouseid, 0.7 - 0.4, 0, 'phpunit', '', '', '', 'LOTFLOAT'));
+
+		$productbatch = new Productbatch($db);
+		$productbatch->find(0, '', '', 'LOTFLOAT', $warehouseid, $productid);
+		$this->assertEmpty($productbatch->id, 'Batch line with a null quantity must be deleted');
+
+		// The smallest quantity storable with MAIN_MAX_DECIMALS_STOCK must be kept
+		$this->assertGreaterThan(0, $movement->reception($user, $productid, $warehouseid, 1, 0, 'phpunit', '', '', 'LOTATPRECISION'));
+		$this->assertGreaterThan(0, $movement->livraison($user, $productid, $warehouseid, 0.99999, 0, 'phpunit', '', '', '', 'LOTATPRECISION'));
+
+		$productbatch = new Productbatch($db);
+		$productbatch->find(0, '', '', 'LOTATPRECISION', $warehouseid, $productid);
+		$this->assertNotEmpty($productbatch->id, 'Batch line with the smallest storable quantity must be kept');
+
+		$this->assertGreaterThan(0, $movement->reception($user, $productid, $warehouseid, 0, 0, 'phpunit', '', '', 'LOTZERO'));
+
+		$productbatch = new Productbatch($db);
+		$productbatch->find(0, '', '', 'LOTZERO', $warehouseid, $productid);
+		$this->assertEmpty($productbatch->id, 'Batch line must not be created with a null quantity');
+	}
+
+	/**
 	 * testMouvementCheck
 	 *
 	 * @param	MouvementStock		$localobject	Movement object we created
@@ -238,5 +296,41 @@ class MouvementStockTest extends CommonClassTest
 		$this->assertEquals($producttotest->pmp, 9.8);
 
 		return $localobject;
+	}
+
+	/**
+	 * testCalculateBalanceForProductBefore
+	 *
+	 * @return	void
+	 */
+	public function testCalculateBalanceForProductBefore()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$product = new Product($db);
+		$product->initAsSpecimen();
+		$product->ref .= ' phpunit balance';
+		$product->label .= ' phpunit balance';
+		$productid = $product->create($user);
+		$this->assertGreaterThan(0, $productid, 'Failed to create product');
+
+		$warehouse = new Entrepot($db);
+		$warehouse->initAsSpecimen();
+		$warehouse->label .= ' phpunit balance';
+		$warehouseid = $warehouse->create($user);
+		$this->assertGreaterThan(0, $warehouseid, 'Failed to create warehouse');
+
+		$movement = new MouvementStock($db);
+		$movementdate = dol_mktime(0, 0, 0, 1, 1, 2020);
+		$result = $movement->reception($user, $productid, $warehouseid, 2.5, 0, 'Fractional qty for unit test', '', '', '', $movementdate, 0, 'Inventory Code Balance');
+		$this->assertGreaterThan(0, $result, 'Failed to create fractional stock movement');
+
+		$balance = $movement->calculateBalanceForProductBefore($productid, dol_now());
+		print __METHOD__." balance=".$balance."\n";
+		$this->assertEquals(2.5, $balance, 'Fractional stock balance must not be truncated to an integer');
 	}
 }

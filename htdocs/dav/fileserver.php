@@ -2,7 +2,7 @@
 /* Copyright (C) 2018	Destailleur Laurent	<eldy@users.sourceforge.net>
  * Copyright (C) 2019	Regis Houssin		<regis.houssin@inodbox.com>
  * Copyright (C) 2024		MDW							<mdeweerd@users.noreply.github.com>
- * Copyright (C) 2024       Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2024-2026  Frédéric France         <frederic.france@free.fr>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -47,14 +47,6 @@ if (!defined('NOCSRFCHECK')) {
 }
 
 require "../main.inc.php";
-require_once DOL_DOCUMENT_ROOT.'/core/lib/security2.lib.php';
-require_once DOL_DOCUMENT_ROOT.'/core/class/html.formcompany.class.php';
-require_once DOL_DOCUMENT_ROOT.'/dav/dav.class.php';
-require_once DOL_DOCUMENT_ROOT.'/dav/dav.lib.php';
-
-require_once DOL_DOCUMENT_ROOT.'/includes/sabre/autoload.php';
-//require_once DOL_DOCUMENT_ROOT.'/includes/autoload.php';
-
 /**
  * @var Conf $conf
  * @var DoliDB $db
@@ -62,6 +54,13 @@ require_once DOL_DOCUMENT_ROOT.'/includes/sabre/autoload.php';
  * @var Translate $langs
  * @var User $user
  */
+require_once DOL_DOCUMENT_ROOT.'/core/lib/security2.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/core/class/html.formcompany.class.php';
+require_once DOL_DOCUMENT_ROOT.'/dav/dav.class.php';
+require_once DOL_DOCUMENT_ROOT.'/dav/dav.lib.php';
+
+require_once DOL_DOCUMENT_ROOT.'/includes/sabre/autoload.php';
+//require_once DOL_DOCUMENT_ROOT.'/includes/autoload.php';
 
 $user = new User($db);
 if (isset($_SERVER['PHP_AUTH_USER']) && $_SERVER['PHP_AUTH_USER'] != '') {
@@ -116,7 +115,7 @@ $authBackend = new \Sabre\DAV\Auth\Backend\BasicCallBack(
 	 * @return bool					True if login ok, false if not
 	 */
 	static function ($username, $password) {
-		global $user, $conf;
+		global $user, $conf, $db;
 		global $dolibarr_main_authentication, $dolibarr_auto_user;
 
 		if (empty($user->login)) {
@@ -155,8 +154,14 @@ $authBackend = new \Sabre\DAV\Auth\Backend\BasicCallBack(
 			return false;
 		}
 
+		// A password alone must not be enough for a user with a two-factor authentication, or who must set one up, and the DAV access has no other credential
+		if (!dolTotpIsDisabledByConf() && (dolTotpGetEnrollment($db, $user->id) !== null || dolTotpIsRequired($db, $user))) {
+			dol_syslog("DAV access refused for ".$username.": two-factor authentication is enabled or required", LOG_WARNING);
+			return false;
+		}
+
 		// Check if user status is enabled
-		if ($user->statut != $user::STATUS_ENABLED) {
+		if ($user->status != $user::STATUS_ENABLED) {
 			// Status is disabled
 			dol_syslog("The user has been disabled.");
 			return false;
@@ -227,16 +232,56 @@ $server = new \Sabre\DAV\Server($nodes);
 // If you want to run the SabreDAV server in a custom location (using mod_rewrite for instance)
 // You can override the baseUri here.
 $baseUri = DOL_URL_ROOT.'/dav/fileserver.php/';
-if (isset($baseUri)) {
-	$server->setBaseUri($baseUri);
-}
+$server->setBaseUri($baseUri);
 
 // Add authentication function
-if ((!getDolGlobalString('DAV_ALLOW_PUBLIC_DIR')
-	|| !preg_match('/'.preg_quote(DOL_URL_ROOT.'/dav/fileserver.php/public', '/').'/', $_SERVER["PHP_SELF"]))
-	&& !preg_match('/^sabreAction=asset&assetName=[a-zA-Z0-9%\-\/]+\.(png|css|woff|ico|ttf)$/', $_SERVER["QUERY_STRING"])	// URL for Sabre browser resources
+// Exception for URL of Sabre browser resources (assets of the browser view), so they can be served
+// without authentication. Allowed only for a GET request on the root of the file server, and only
+// when the public dir can be browsed anonymously, so the exception can not be used to bypass authentication.
+$browserAssetWithoutAuth = false;
+if (getDolGlobalString('DAV_ALLOW_PUBLIC_DIR')
+	&& !getDolGlobalString('DAV_DISABLE_BROWSER')
+	&& ($_SERVER['REQUEST_METHOD'] === 'GET')
+	&& preg_match('/^'.preg_quote(DOL_URL_ROOT.'/dav/fileserver.php', '/').'\/?$/', Sabre\Uri\normalize($_SERVER["PHP_SELF"]))
+	&& preg_match('/^sabreAction=asset&assetName=[a-zA-Z0-9%\-\/]+\.(png|css|woff|ico|ttf)$/', $_SERVER["QUERY_STRING"])
 ) {
-	//var_dump($_SERVER["QUERY_STRING"]);exit;
+	$browserAssetWithoutAuth = true;
+}
+
+// Decode the request path and the Destination header to get their canonical form before they are
+// resolved by Sabre: percent-encoded dot segments (%2e%2e) survive the Sabre normalization and are
+// decoded only when Sabre resolves the path into the tree, so they could else escape their directory.
+$decodedRequestPath = rawurldecode((string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH));
+$decodedDestinationPath = '';
+if (in_array($_SERVER['REQUEST_METHOD'], array('MOVE', 'COPY')) && !empty($_SERVER['HTTP_DESTINATION'])) {
+	$decodedDestinationPath = rawurldecode((string) parse_url((string) $_SERVER['HTTP_DESTINATION'], PHP_URL_PATH));
+}
+
+// Refuse any dot segment ('.' or '..') in the request path or in the Destination header, whatever
+// the authentication, so a path can not escape the directory of its node.
+if (preg_match('#(?:^|/)\.(?:\.)?(?:/|$)#', $decodedRequestPath)
+	|| ($decodedDestinationPath !== '' && preg_match('#(?:^|/)\.(?:\.)?(?:/|$)#', $decodedDestinationPath))
+) {
+	dol_syslog("Failed to process DAV request, the path or the destination contains a dot segment", LOG_WARNING);
+	header('HTTP/1.1 403 DAV request not allowed');
+	exit(0);
+}
+
+// Anonymous access is allowed only on the public directory: an anonymous request can not reach
+// another directory, and a MOVE or COPY made from the public directory can not write outside it.
+$publicPathPrefix = DOL_URL_ROOT.'/dav/fileserver.php/public';
+$anonymousRequestOnPublicDir = (getDolGlobalString('DAV_ALLOW_PUBLIC_DIR')
+	&& strpos($decodedRequestPath, $publicPathPrefix) === 0
+	&& (dol_strlen($decodedRequestPath) == dol_strlen($publicPathPrefix) || $decodedRequestPath[dol_strlen($publicPathPrefix)] == '/'));
+if ($anonymousRequestOnPublicDir && $decodedDestinationPath !== ''
+	&& !(strpos($decodedDestinationPath, $publicPathPrefix) === 0
+		&& (dol_strlen($decodedDestinationPath) == dol_strlen($publicPathPrefix) || $decodedDestinationPath[dol_strlen($publicPathPrefix)] == '/'))
+) {
+	dol_syslog("Failed to process DAV request anonymously, the destination is outside the public directory", LOG_WARNING);
+	header('HTTP/1.1 403 DAV request not allowed');
+	exit(0);
+}
+if (!$anonymousRequestOnPublicDir && !$browserAssetWithoutAuth) {	// URL for Sabre browser resources
 	$server->addPlugin(new \Sabre\DAV\Auth\Plugin($authBackend));
 }
 // Support for LOCK and UNLOCK

@@ -1,7 +1,7 @@
 <?php
 /* Copyright (C) 2010-2014 Laurent Destailleur  <eldy@users.sourceforge.net>
  * Copyright (C) 2023      Alexandre Janniaux   <alexandre.janniaux@gmail.com>
- * Copyright (C) 2024       Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2024-2026  Frédéric France         <frederic.france@free.fr>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -25,12 +25,11 @@
  *		\remarks	To run this script as CLI:  phpunit filename.php
  */
 
-global $conf,$user,$langs,$db;
+global $conf,$user,$langs,$db,$mysoc;
 //define('TEST_DB_FORCE_TYPE','mysql');	// This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
-require_once dirname(__FILE__).'/../../htdocs/contrat/class/contrat.class.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
+require_once dirname(__FILE__).'/../../htdocs/contrat/class/contrat.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -134,6 +133,48 @@ class ContratTest extends CommonClassTest
 	}
 
 	/**
+	 * testGetListOfContractsNoFetch
+	 *
+	 * @return	void
+	 */
+	public function testGetListOfContractsNoFetch()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$soc = new Societe($db);
+		$soc->name = "ContratTest getListOfContracts";
+		$socid = $soc->create($user);
+		$this->assertGreaterThan(0, $socid, $soc->errorsToString());
+
+		$ids = array();
+		for ($i = 0; $i < 2; $i++) {
+			$contract = new Contrat($db);
+			$contract->initAsSpecimen();
+			$contract->socid = $socid;
+			$ids[$i] = $contract->create($user);
+			$this->assertGreaterThan(0, $ids[$i], $contract->errorsToString());
+		}
+
+		$current = new Contrat($db);
+		$current->fetch($ids[0]);
+
+		$full = $current->getListOfContracts('others');
+		$light = $current->getListOfContracts('others', [], [], [], 1);
+
+		// nofetch mode must return the same contracts as full mode, with id and ref loaded
+		$this->assertIsArray($light);
+		$this->assertSame(array_keys($full), array_keys($light));
+		$this->assertSame(array($ids[1]), array_keys($light));
+		$this->assertSame($full[$ids[1]]->ref, $light[$ids[1]]->ref);
+		$this->assertSame($socid, $light[$ids[1]]->socid);
+		$this->assertEmpty($light[$ids[1]]->lines);
+	}
+
+	/**
 	 * testContratUpdate
 	 *
 	 * @param	Contrat		$localobject	Object contract
@@ -156,6 +197,13 @@ class ContratTest extends CommonClassTest
 
 		print __METHOD__." id=".$localobject->id." result=".$result."\n";
 		$this->assertLessThan($result, 0);
+
+		// Check that the user of last modification has been recorded
+		$sql = "SELECT fk_user_modif FROM ".MAIN_DB_PREFIX."contrat WHERE rowid = ".((int) $localobject->id);
+		$resql = $db->query($sql);
+		$objcheck = $db->fetch_object($resql);
+		$this->assertEquals($user->id, $objcheck->fk_user_modif, 'fk_user_modif must be set to the user doing the update');
+
 		return $result;
 	}
 

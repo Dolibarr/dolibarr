@@ -16,6 +16,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
+
 /**
  * @var Conf $conf
  * @var DoliDB $db
@@ -31,6 +32,10 @@ if (empty($conf) || !is_object($conf)) {
 	print "Error, template page can't be called as URL";
 	exit(1);
 }
+
+'
+@phan-var-force Societe $object
+';
 
 print '<!-- linesalesrepresentative.tpl.php -->';
 
@@ -52,13 +57,11 @@ if ($action == 'editsalesrepresentatives') {
 	print '<input type="hidden" name="action" value="set_salesrepresentatives" />';
 	print '<input type="hidden" name="token" value="'.newToken().'" />';
 	print '<input type="hidden" name="socid" value="'.$object->id.'" />';
-	$userlist = $form->select_dolusers('', '', 0, null, 0, '', '', 'default', 0, 0, '', 0, '', '', 0, 1);
-
 	$arrayselected = GETPOST('commercial', 'array');
 	if (empty($arrayselected)) {
 		$arrayselected = $object->getSalesRepresentatives($user, 1);
 	}
-	print $form->multiselectarray('commercial', $userlist, $arrayselected, 0, 0, '', 0, "90%");
+	print $form->select_dolusers($arrayselected, 'commercial', 0, null, 0, '', '', '0', 0, 0, '', 0, '', 'quatrevingtpercent widthcentpercentminusx', 1, 0, true);
 	print '<input type="submit" class="button valignmiddle smallpaddingimp" value="'.$langs->trans("Modify").'" />';
 	print '</form>';
 } else {
@@ -84,7 +87,7 @@ if ($action == 'editsalesrepresentatives') {
 			print ' ';
 		}
 	} else {
-		print '<span class="opacitymedium">'.$langs->trans("NoSalesRepresentativeAffected").'</span>';
+		//print '<span class="opacitymedium">'.$langs->trans("NoSalesRepresentativeAffected").'</span>';
 	}
 	print '</td></tr>';
 }
