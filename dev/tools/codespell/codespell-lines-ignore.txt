@@ -1719,9 +1719,12 @@
       | dolibar  |          |
       | dolibar  | pass     |
       | dolibar  | password |
+     --jq '[.[] | select(.isDraft | not) | select([.labels[].name] | index("PR defered - Not priority") | not) | select(([.labels[].name] | index("PR to fix - Conflict or CI error to solve")) and .mergeable == "CONFLICTING" | not)] | sort_by(.createdAt) | .[] | "#\(.number) \(.author.login) - \(.title) \(.url)"'
     - name: Chech Apache availability
     /* height of an item in any tree / collapsable table */
     dejavusans* (used by greek, arab, persan, romanian, turkish),
+   are neither clickable nor copyable) and do not open a browser with `xdg-open`. Display the PR in
+   with the label `PR defered - Not priority` are excluded too (include them only if the user asks).
   Replaced phplot and phplot5 librairies by artichow.
   for a personnal address book.
   fundation module.
