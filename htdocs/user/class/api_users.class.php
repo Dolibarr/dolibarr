@@ -97,8 +97,8 @@ class Users extends DolibarrApi
 			'api_key',
 			'openid'
 		);
-		// The salary fields must stay protected even when the Salaries module is disabled
-		$canreadsalary = (isModEnabled('salaries') && DolibarrApiAccess::$user->hasRight('salaries', 'read'));
+		// When the Salaries module is disabled, the salary fields are governed by the user module permissions
+		$canreadsalary = (isModEnabled('salaries') && DolibarrApiAccess::$user->hasRight('salaries', 'read')) || (!isModEnabled('salaries') && (DolibarrApiAccess::$user->hasRight('user', 'user', 'lire') || !empty(DolibarrApiAccess::$user->admin)));
 		if (!$canreadsalary) {
 			$forbiddenfilterfields[] = 'salary';
 			$forbiddenfilterfields[] = 'salaryextra';
@@ -1447,8 +1447,8 @@ class Users extends DolibarrApi
 		unset($object->clicktodial_password);
 		unset($object->openid);
 
-		// The salary fields must stay protected even when the Salaries module is disabled
-		$canreadsalary = (isModEnabled('salaries') && DolibarrApiAccess::$user->hasRight('salaries', 'read'));
+		// When the Salaries module is disabled, the salary fields are governed by the user module permissions
+		$canreadsalary = (isModEnabled('salaries') && DolibarrApiAccess::$user->hasRight('salaries', 'read')) || (!isModEnabled('salaries') && (DolibarrApiAccess::$user->hasRight('user', 'user', 'lire') || !empty(DolibarrApiAccess::$user->admin)));
 		if (!$canreadsalary) {
 			unset($object->salary);
 			unset($object->salaryextra);
