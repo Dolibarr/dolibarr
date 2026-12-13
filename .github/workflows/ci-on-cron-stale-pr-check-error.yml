@@ -46,7 +46,7 @@ jobs:
             echo "PR #$PR_NUMBER: $PR_TITLE"
             echo "Created:      $CREATED_AT"
             echo "Last updated: $UPDATED_AT"
-            echo "========================================"
+            echo "----------------------------------------"
 
             # Get checks of last commit of PR
             CHECKS=$(gh pr checks "$PR_NUMBER" \
