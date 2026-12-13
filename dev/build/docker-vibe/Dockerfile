@@ -37,6 +37,8 @@ RUN apt-get update \
 		memcached \
 		mariadb-client \
 		mariadb-server \
+		nodejs \
+		npm \
 		openssh-client \
 		php \
 		php-ast \
