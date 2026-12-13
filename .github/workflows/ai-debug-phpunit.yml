@@ -16,7 +16,7 @@ permissions:
 jobs:
   ai-debug:
     runs-on: ubuntu-22.04
-    timeout-minutes: 40
+    timeout-minutes: 90
     env:
       TRAVIS_BUILD_DIR: ${{ github.workspace }}
       DB: mysql
@@ -144,46 +144,35 @@ jobs:
           php upgrade2.php 0.0.0 0.0.0 MAIN_MODULE_RECEPTION,MAIN_MODULE_RECRUITMENT >> $TRAVIS_BUILD_DIR/enablemodule.log
           cd "$TRAVIS_BUILD_DIR"
 
-      - name: Unit testing of RestAPIThirdpartyTest only
+      - name: Unit testing (AllTests like travis)
         continue-on-error: true
         run: |
           set +e
           echo "===== $(date) Unit testing"
-          phpunit -d memory_limit=-1 -c test/phpunit/phpunittest.xml test/phpunit/RestAPIThirdpartyTest.php | tee $TRAVIS_BUILD_DIR/phpunit_output.log
+          phpunit -d memory_limit=-1 -c test/phpunit/phpunittest.xml test/phpunit/AllTests.php | tee $TRAVIS_BUILD_DIR/phpunit_output.log
           phpunitresult=${PIPESTATUS[0]}
           echo "Phpunit return code = $phpunitresult"
           exit 0
 
       - name: Comment the phpunit result on the pull request
         if: ${{ !cancelled() }}
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           {
-            echo "## Result of the AI diagnostic run of RestAPIThirdpartyTest"
+            echo "## Result of the AI diagnostic run of AllTests"
             echo ""
-            echo '```'
-            tail -n 200 "$TRAVIS_BUILD_DIR/phpunit_output.log" || echo "no phpunit output"
-            echo '```'
-            echo ""
-            echo "Last lines of documents/dolibarr.log:"
-            echo '```'
-            tail -n 30 "$TRAVIS_BUILD_DIR/documents/dolibarr.log" || true
-            echo '```'
-            echo ""
-            echo "Last lines of apache error log:"
-            echo '```'
-            sudo tail -n 30 /var/log/apache2/travis_error_log || true
-            echo '```'
-            echo ""
-            echo "Last lines of enablemodule.log:"
-            echo '```'
-            tail -n 20 "$TRAVIS_BUILD_DIR/enablemodule.log" || true
-            echo '```'
-            echo ""
-            echo "Last lines of upgrade24002500.log:"
-            echo '```'
-            tail -n 20 "$TRAVIS_BUILD_DIR/upgrade24002500.log" || true
+            echo "phpunit failures section:"
             echo '```'
           } > comment.md
+          awk '/There were [0-9]+ errors?|There were [0-9]+ failures?|FAILURES!|Tests: /,0' "$TRAVIS_BUILD_DIR/phpunit_output.log" | head -n 250 >> comment.md || true
+          {
+            echo '```'
+            echo ""
+            echo "tail of phpunit output:"
+            echo '```'
+            tail -n 120 "$TRAVIS_BUILD_DIR/phpunit_output.log" || echo "no phpunit output"
+            echo '```'
+          } >> comment.md
           gh pr comment --repo "$GITHUB_REPOSITORY" "${{ github.event.pull_request.number }}" --body-file comment.md || echo "Can not comment"
