@@ -941,7 +941,8 @@ class Asset extends CommonObject
 			return -1;
 		}
 
-		if (! empty($this->not_depreciated)) {
+		// not_depreciated is a boolean column, on PostgreSQL the value fetched is the string 't' or 'f', both truthy in PHP
+		if (! empty($this->not_depreciated) && $this->not_depreciated !== 'f') {
 			return 1;
 		}
 
@@ -1155,8 +1156,8 @@ class Asset extends CommonObject
 					}
 
 					if ($last_depreciation_date < $fiscal_period_end && ($first_period_date <= $start_date || $first_period_found)) {
-						// Disposal not depreciated
-						if ($fiscal_period_start <= $disposal_date && $disposal_date <= $fiscal_period_end && empty($this->disposal_depreciated)) {
+						// Disposal not depreciated (disposal_depreciated is a boolean column, on PostgreSQL the value fetched is the string 't' or 'f')
+						if ($fiscal_period_start <= $disposal_date && $disposal_date <= $fiscal_period_end && (empty($this->disposal_depreciated) || $this->disposal_depreciated === 'f')) {
 							break;
 						}
 
@@ -1218,17 +1219,22 @@ class Asset extends CommonObject
 						// Search for the NEXT fiscal year
 						$next_fy = getNextFiscalYear($this->db, $fiscal_period_end);
 
-						if ($next_fy !== null) {
-							// Exercise found in database
+						if ($next_fy !== null && $next_fy['date_start'] <= $fiscal_period_start) {
+							// Contiguous exercise found in database
 							$fiscal_period_start = $next_fy['date_start'];
 							$fiscal_period_end = $next_fy['date_end'];
 						} else {
-							// If there is no subsequent fiscal year in the database, a one-year fiscal year is automatically generated.
+							// If there is no subsequent contiguous fiscal year in the database, a one-year fiscal year is automatically generated.
 							// based on the structure of the current fiscal year
 							$current_fy_start_parts = dol_getdate($fiscal_period_start);
 
 							// Calculate the end: 1 year minus 1 day from the start
 							$fiscal_period_end = dol_time_plus_duree(dol_time_plus_duree($fiscal_period_start, 1, 'y', 0, 'tzserver'), -1, 'd', 0, 'tzserver');
+
+							// If a later fiscal year exists before the generated end date, stop right before it to avoid overlap
+							if ($next_fy !== null && $next_fy['date_start'] <= $fiscal_period_end) {
+								$fiscal_period_end = dol_get_last_hour(dol_time_plus_duree($next_fy['date_start'], -1, 'd', 0, 'tzserver'), 'tzserver');
+							}
 
 							// If the amortization end date is exceeded, there is no need to continue after that.
 							// The loop will end naturally with the while condition.
