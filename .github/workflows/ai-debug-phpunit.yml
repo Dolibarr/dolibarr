@@ -142,16 +142,29 @@ jobs:
           php upgrade2.php 0.0.0 0.0.0 MAIN_MODULE_API,MAIN_MODULE_ProductBatch,MAIN_MODULE_SupplierProposal,MAIN_MODULE_STRIPE,MAIN_MODULE_ExpenseReport > $TRAVIS_BUILD_DIR/enablemodule.log
           php upgrade2.php 0.0.0 0.0.0 MAIN_MODULE_WEBSITE,MAIN_MODULE_TICKET,MAIN_MODULE_ACCOUNTING,MAIN_MODULE_MRP >> $TRAVIS_BUILD_DIR/enablemodule.log
           php upgrade2.php 0.0.0 0.0.0 MAIN_MODULE_RECEPTION,MAIN_MODULE_RECRUITMENT >> $TRAVIS_BUILD_DIR/enablemodule.log
+          php upgrade2.php 0.0.0 0.0.0 MAIN_MODULE_KnowledgeManagement,MAIN_MODULE_EventOrganization,MAIN_MODULE_PARTNERSHIP >> $TRAVIS_BUILD_DIR/enablemodule.log
+          php upgrade2.php 0.0.0 0.0.0 MAIN_MODULE_EmailCollector >> $TRAVIS_BUILD_DIR/enablemodule.log
+          php upgrade2.php 0.0.0 0.0.0 MAIN_MODULE_BlockedLog >> $TRAVIS_BUILD_DIR/enablemodule.log
+          php upgrade2.php 0.0.0 0.0.0 MAIN_MODULE_MARGIN >> $TRAVIS_BUILD_DIR/enablemodule.log
+          sudo mysql -u root -h 127.0.0.1 -ppassword -D travis -e "INSERT INTO llx_const (name, value, type, visible, entity, tms) VALUES ('API_ENABLE_LOGIN_API','1','int',0,1,NOW()), ('BLOCKEDLOG_REGISTRATION_NAME','MyBigCompanyByPHPUnit','chaine',0,1,NOW()), ('BLOCKEDLOG_REGISTRATION_EMAIL','mybigcompany@example.com','chaine',0,1,NOW()), ('MAIN_INFO_SIREN','phpunit123','chaine',0,1,NOW()), ('MAIN_INFO_SIRET','phpunit12312345','chaine',0,1,NOW()) ON DUPLICATE KEY UPDATE value=VALUES(value);"
           cd "$TRAVIS_BUILD_DIR"
+
+      - name: Unit testing of RestAPIThirdpartyTest only
+        continue-on-error: true
+        run: |
+          set +e
+          echo "===== $(date) Unit testing of RestAPIThirdpartyTest"
+          phpunit -d memory_limit=-1 -c test/phpunit/phpunittest.xml test/phpunit/RestAPIThirdpartyTest.php | tee $TRAVIS_BUILD_DIR/phpunit_single.log
+          echo "Phpunit return code = ${PIPESTATUS[0]}"
+          exit 0
 
       - name: Unit testing (AllTests like travis)
         continue-on-error: true
         run: |
           set +e
-          echo "===== $(date) Unit testing"
+          echo "===== $(date) Unit testing AllTests"
           phpunit -d memory_limit=-1 -c test/phpunit/phpunittest.xml test/phpunit/AllTests.php | tee $TRAVIS_BUILD_DIR/phpunit_output.log
-          phpunitresult=${PIPESTATUS[0]}
-          echo "Phpunit return code = $phpunitresult"
+          echo "Phpunit return code = ${PIPESTATUS[0]}"
           exit 0
 
       - name: Comment the phpunit result on the pull request
@@ -161,11 +174,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           {
-            echo "## Result of the AI diagnostic run of AllTests"
+            echo "## Result of the AI diagnostic run"
             echo ""
-            echo "phpunit failures section:"
+            echo "Run of RestAPIThirdpartyTest alone:"
             echo '```'
           } > comment.md
+          tail -n 80 "$TRAVIS_BUILD_DIR/phpunit_single.log" >> comment.md || echo "no single run output" >> comment.md
+          {
+            echo '```'
+            echo ""
+            echo "Run of AllTests, failures section:"
+            echo '```'
+          } >> comment.md
           awk '/There were [0-9]+ errors?|There were [0-9]+ failures?|FAILURES!|Tests: /,0' "$TRAVIS_BUILD_DIR/phpunit_output.log" | head -n 250 >> comment.md || true
           {
             echo '```'
