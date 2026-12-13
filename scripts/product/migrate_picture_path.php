@@ -72,7 +72,7 @@ $hookmanager->initHooks(array('cli'));
  */
 
 print "***** ".$script_file." (".$version.") pid=".dol_getmypid()." *****\n";
-dol_syslog($script_file." launched with arg ".implode(',', $argv));
+dol_syslog($script_file." launched with arg ".implode(',', isset($argv) ? $argv : array()));
 
 if (!isset($argv[1]) || $argv[1] != 'product') {
 	print "Usage:  $script_file product\n";

@@ -81,9 +81,9 @@ if (in_array($object->element, array('propal', 'commande', 'facture', 'order_sup
 	if (GETPOST('mode', 'aZ09') == 'servicedateforalllines') {
 		print '&nbsp;&nbsp;<div class="classvatforalllines inline-block nowraponall">';
 		$hourmin = getDolGlobalInt('MAIN_USE_HOURMIN_IN_DATE_RANGE');
-		print $langs->trans('ServiceLimitedDuration').' '.$langs->trans('From').' ';
+		print '<span class="opacitymedium" title="'.dolPrintHTMLForAttribute($langs->transnoentities('ServiceLimitedDuration')).'">'.$langs->trans('From').'</span> ';
 		print $form->selectDate('', 'alldate_start', $hourmin, $hourmin, 1, "updatealllines", 1, 0);
-		print ' '.$langs->trans('to').' ';
+		print ' <span class="opacitymedium" title="'.dolPrintHTMLForAttribute($langs->transnoentities('ServiceLimitedDuration')).'">'.$langs->trans('to').'</span> ';
 		print $form->selectDate('', 'alldate_end', $hourmin, $hourmin, 1, "updatealllines", 1, 0);
 		print '<input class="inline-block button smallpaddingimp" type="submit" name="submitforalllines" value="'.$langs->trans("Update").'">';
 		print '</div>';

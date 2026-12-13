@@ -238,6 +238,10 @@ class McpHandler
 					if ($basename == 'reports' && !getDolGlobalBool('AI_ENABLE_PREDEFINED_REPORTS')) {
 						continue;
 					}
+					// The EmailCollector AI cleaner tools are loaded only when their option is set
+					if ($basename == 'email_cleaner' && (!isModEnabled('emailcollector') || !getDolGlobalInt('AI_EMAILCLEANER_ENABLED'))) {
+						continue;
+					}
 					$this->registerTool($basename, $toolInstance);
 				} else {
 					dol_syslog("[McpHandler] Tool class '{$className}' does not extend McpTool.", LOG_ERR);
@@ -548,7 +552,7 @@ class McpHandler
 	 * Tell whether a tool exists in this tool context but the acting user lacks a right it declares.
 	 *
 	 * @param string $toolName Tool name.
-	 * @return bool
+	 * @return bool True if the tool exists but the acting user lacks a right it declares.
 	 */
 	public function isToolDeniedByRights(string $toolName): bool
 	{
