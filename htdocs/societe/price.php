@@ -451,14 +451,14 @@ if (getDolGlobalString('PRODUIT_CUSTOMER_PRICES') || getDolGlobalString('PRODUIT
 		$text = $langs->trans('SellingPrice');
 		print $form->textwithpicto($text, $langs->trans("PrecisionUnitIsLimitedToXDecimals", getDolGlobalString('MAIN_MAX_DECIMALS_UNIT')), 1, 'help');
 		print '</td><td>';
-		print '<input name="price" size="10" value="'.GETPOSTINT('price').'">';
+		print '<input name="price" size="10" value="'.(GETPOSTISSET('price') ? dol_escape_htmltag(GETPOST('price', 'alpha')) : '0').'">';
 		print '</td></tr>';
 
 		// Price minimum
 		print '<tr><td>';
 		$text = $langs->trans('MinPrice');
 		print $form->textwithpicto($text, $langs->trans("PrecisionUnitIsLimitedToXDecimals", getDolGlobalString('MAIN_MAX_DECIMALS_UNIT')), 1, 'help');
-		print '<td><input name="price_min" size="10" value="'.GETPOSTINT('price_min').'">';
+		print '<td><input name="price_min" size="10" value="'.(GETPOSTISSET('price_min') ? dol_escape_htmltag(GETPOST('price_min', 'alpha')) : '0').'">';
 		print '</td></tr>';
 
 		// Discount

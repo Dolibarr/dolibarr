@@ -714,6 +714,10 @@ class Users extends DolibarrApi
 
 		if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && !empty(DolibarrApiAccess::$user->admin) && empty(DolibarrApiAccess::$user->entity)) {
 			$entity = (!empty($entity) ? (int) $entity : $conf->entity);
+		} elseif (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
+			// In transverse mode, all users are in entity 1, so we must use the current entity
+			// to avoid creating a membership into another entity than the one the API is called into.
+			$entity = $conf->entity;
 		} else {
 			// When using API, action is done on entity of logged user because a user of entity X with permission to create user should not be able to
 			// hack the security by giving himself permissions on another entity.
@@ -858,7 +862,9 @@ class Users extends DolibarrApi
 
 		// Same entity resolution as setGroup(): the action is done on the entity of the logged user, so an
 		// admin of one entity can not remove the group link of a user in another entity.
-		if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && empty(DolibarrApiAccess::$user->entity)) {
+		if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
+			// In transverse mode, all users are in entity 1, so we must use the current entity
+			// to avoid removing a membership into another entity than the one the API is called into.
 			$entity = $conf->entity;
 		} else {
 			$entity = (((int) DolibarrApiAccess::$user->entity) > 0 ? (int) DolibarrApiAccess::$user->entity : $conf->entity);
@@ -972,7 +978,7 @@ class Users extends DolibarrApi
 	 * @return  Object				        object of User objects
 	 *
 	 * @throws RestException 400 Bad Request
-	 * @throws RestException 403 Not allowed
+	 * @throws RestException 403 Not allowed (also when load_members=1 without permission to read users)
 	 * @throws RestException 404 User not found
 	 */
 	public function infoGroups($group, $load_members = 0, $includepermissions = 0)
@@ -984,6 +990,11 @@ class Users extends DolibarrApi
 		if ((!getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && !DolibarrApiAccess::$user->hasRight('user', 'user', 'lire') && empty(DolibarrApiAccess::$user->admin)) ||
 			getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && !DolibarrApiAccess::$user->hasRight('user', 'group_advance', 'read') && empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(403, "You are not allowed to read groups");
+		}
+
+		// Members are users, so reading them also requires the permission to read users
+		if ($load_members && !DolibarrApiAccess::$user->hasRight('user', 'user', 'lire') && empty(DolibarrApiAccess::$user->admin)) {
+			throw new RestException(403, "You are not allowed to read the members of the group without permission to read users");
 		}
 
 		$group_static = new UserGroup($this->db);
@@ -1005,9 +1016,10 @@ class Users extends DolibarrApi
 			foreach ($group_static->members as &$member) {
 				$member = $this->_cleanObjectDatas($member);
 			}
+			unset($member);
 		}
 
-		return $this->_cleanUserGroup($group_static, (bool) $includepermissions);
+		return $this->_cleanUserGroup($group_static, (bool) $includepermissions, (bool) $load_members);
 	}
 
 	/**
@@ -1022,6 +1034,7 @@ class Users extends DolibarrApi
 	 *
 	 * @throws RestException 403 Not allowed
 	 * @throws RestException 404 User not found
+	 * @throws RestException 500 Error when fetching or deleting the user
 	 */
 	public function delete($id)
 	{
@@ -1029,7 +1042,10 @@ class Users extends DolibarrApi
 			throw new RestException(403, 'Not allowed');
 		}
 		$result = $this->useraccount->fetch($id);
-		if (!$result) {
+		if ($result < 0) {
+			throw new RestException(500, 'Error when fetching user: '.$this->useraccount->errorsToString());
+		}
+		if ($result == 0) {
 			throw new RestException(404, 'User not found');
 		}
 
@@ -1046,8 +1062,9 @@ class Users extends DolibarrApi
 
 		$this->useraccount->oldcopy = clone $this->useraccount; // @phan-suppress-current-line PhanTypeMismatchProperty
 
-		if (!$this->useraccount->delete(DolibarrApiAccess::$user)) {
-			throw new RestException(500);
+		// User::delete() returns -1 on error, which is truthy, so test the sign
+		if ($this->useraccount->delete(DolibarrApiAccess::$user) <= 0) {
+			throw new RestException(500, 'Error when deleting user: '.$this->useraccount->errorsToString());
 		}
 
 		return array(
@@ -1460,9 +1477,10 @@ class Users extends DolibarrApi
 	 *
 	 * @param   Object	$object			Object to clean
 	 * @param   bool	$keeprights		True to keep the rights property (when permissions were requested)
+	 * @param   bool	$keepmembers	True to keep the members property (when members were requested)
 	 * @return  Object					Object with cleaned properties
 	 */
-	private function _cleanUserGroup($object, $keeprights = false)
+	private function _cleanUserGroup($object, $keeprights = false, $keepmembers = false)
 	{
 		// phpcs:enable
 		$object = parent::_cleanObjectDatas($object);
@@ -1509,7 +1527,9 @@ class Users extends DolibarrApi
 		unset($object->lines);
 		unset($object->linkedObjectsIds);
 		unset($object->location_incoterms);
-		unset($object->members);
+		if (!$keepmembers) {
+			unset($object->members);
+		}
 		unset($object->mode_reglement_id);
 		unset($object->module);
 		unset($object->multicurrency_code);

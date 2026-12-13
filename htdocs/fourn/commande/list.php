@@ -246,11 +246,6 @@ $arrayfields = dol_sort_array($arrayfields, 'position');
 
 $error = 0;
 
-// Check only if it's an internal user
-if (empty($user->socid) && !$user->hasRight('societe', 'client', 'voir')) {
-	$search_sale = $user->isExternalUser();
-}
-
 // Security check
 $orderid = GETPOSTINT('orderid');
 if ($user->isExternalUser()) {
@@ -804,6 +799,11 @@ if (empty($reshook)) {
 			$error++;
 		}
 	}
+}
+
+// Check only if it's an internal user
+if (empty($user->socid) && !$user->hasRight('societe', 'client', 'voir')) {
+	$search_sale = $user->id;
 }
 
 
