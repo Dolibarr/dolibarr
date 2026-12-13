@@ -43,7 +43,7 @@ require_once DOL_DOCUMENT_ROOT.'/website/class/website.class.php';
  */
 
 // Load translation files required by the page
-$langs->loadlangs(array('errors', 'admin', 'companies', 'website'));
+$langs->loadlangs(array('errors', 'admin', 'companies', 'other', 'website'));
 
 $action = GETPOST('action', 'alpha') ? GETPOST('action', 'alpha') : 'view';
 $confirm = GETPOST('confirm', 'alpha');
@@ -98,15 +98,15 @@ $tabsql[1] = "SELECT f.rowid as rowid, f.entity, f.ref, f.description, f.virtual
 $tabsqlsort = array();
 $tabsqlsort[1] = "ref ASC";
 
-// Nom des champs en resultat de select pour affichage du dictionnaire
+// Name of the fields in the result of select to display the dictionary
 $tabfield = array();
 $tabfield[1] = "ref,description,virtualhost,position,date_creation,lastaccess,pageviews_previous_month,pageviews_total";
 
-// Nom des champs d'edition pour modification d'un enregistrement
+// Name of editing fields for record modification
 $tabfieldvalue = array();
 $tabfieldvalue[1] = "ref,description,virtualhost,position,entity";
 
-// Nom des champs dans la table pour insertion d'un enregistrement
+// Name of the fields in the table for inserting a record
 $tabfieldinsert = array();
 $tabfieldinsert[1] = "ref,description,virtualhost,position,entity";
 
@@ -177,7 +177,7 @@ if (GETPOST('actionadd', 'alpha') || GETPOST('actionmodify', 'alpha')) {
 	if ($ok && GETPOST('actionadd', 'alpha')) {
 		if ($tabrowid[$id]) {
 			// Get free id for insert
-			$sql = "SELECT MAX(".$tabrowid[$id].") newid from ".$tabname[$id];
+			$sql = "SELECT MAX(".$db->sanitize($tabrowid[$id]).") newid FROM ".$db->sanitize($tabname[$id]);
 			$result = $db->query($sql);
 			if ($result) {
 				$obj = $db->fetch_object($result);
@@ -194,10 +194,10 @@ if (GETPOST('actionadd', 'alpha') || GETPOST('actionmodify', 'alpha')) {
 		$website->create($user); */
 
 		// Add new entry
-		$sql = "INSERT INTO ".$tabname[$id]." (";
+		$sql = "INSERT INTO ".$db->sanitize($tabname[$id])." (";
 		// List of fields
 		if ($tabrowid[$id] && !in_array($tabrowid[$id], $listfieldinsert)) {
-			$sql .= $tabrowid[$id].",";
+			$sql .= $db->sanitize($tabrowid[$id]).",";
 		}
 		$sql .= $tabfieldinsert[$id];
 		$sql .= ", status, date_creation)";
@@ -205,7 +205,7 @@ if (GETPOST('actionadd', 'alpha') || GETPOST('actionmodify', 'alpha')) {
 
 		// List of values
 		if ($tabrowid[$id] && !in_array($tabrowid[$id], $listfieldinsert)) {
-			$sql .= $newid.",";
+			$sql .= ((int) $newid).",";
 		}
 		$i = 0;
 		foreach ($listfieldinsert as $f => $value) {
@@ -256,10 +256,10 @@ if (GETPOST('actionadd', 'alpha') || GETPOST('actionmodify', 'alpha')) {
 		$website->fetch($rowid);
 
 		// Modify entry
-		$sql = "UPDATE ".$tabname[$id]." SET ";
+		$sql = "UPDATE ".$db->sanitize($tabname[$id])." SET ";
 		// Modify the field values
 		if ($tabrowid[$id] && !in_array($tabrowid[$id], $listfieldmodify)) {
-			$sql .= $tabrowid[$id]."=";
+			$sql .= $db->sanitize($tabrowid[$id])." = ";
 			$sql .= "'".$db->escape((string) $rowid)."', ";
 		}
 		$i = 0;
@@ -278,7 +278,7 @@ if (GETPOST('actionadd', 'alpha') || GETPOST('actionmodify', 'alpha')) {
 			}
 			$i++;
 		}
-		$sql .= " WHERE ".$rowidcol." = ".((int) $rowid);
+		$sql .= " WHERE ".$db->sanitize($rowidcol)." = ".((int) $rowid);
 
 		dol_syslog("actionmodify", LOG_DEBUG);
 		//print $sql;
@@ -363,7 +363,7 @@ if ($action == $acts[0]) {
 	}
 
 	if ($rowid) {
-		$sql = "UPDATE ".$tabname[$id]." SET status = 1 WHERE rowid = ".((int) $rowid);
+		$sql = "UPDATE ".$db->sanitize($tabname[$id])." SET status = 1 WHERE rowid = ".((int) $rowid);
 	} else {
 		$sql = null;
 	}
@@ -387,7 +387,7 @@ if ($action == $acts[1]) {
 	}
 
 	if ($rowid) {
-		$sql = "UPDATE ".$tabname[$id]." SET status = 0 WHERE rowid = ".((int) $rowid);
+		$sql = "UPDATE ".$db->sanitize($tabname[$id])." SET status = 0 WHERE rowid = ".((int) $rowid);
 	} else {
 		$sql = null;
 	}
@@ -438,7 +438,7 @@ $h++;
 print dol_get_fiche_head($head, 'website', '', -1);
 
 
-print '<span class="opacitymedium">'.$langs->trans("WebsiteSetupDesc").'</span><br>';
+print '<div class="info">'.$langs->trans("WebsiteSetupDesc").'</div>';
 print "<br>\n";
 
 
@@ -460,7 +460,7 @@ if ($id) {
 
 	$fieldlist = explode(',', $tabfield[$id]);
 
-	print '<form action="'.$_SERVER['PHP_SELF'].'" method="POST">';
+	print '<form action="'.$_SERVER['PHP_SELF'].'" method="POST" spellcheck="false">';
 	print '<input type="hidden" name="token" value="'.newToken().'">';
 
 	print '<div class="div-table-responsive-no-min">';
@@ -523,7 +523,7 @@ if ($id) {
 
 		print '<td colspan="3" class="right">';
 		if ($action != 'edit') {
-			print '<input type="submit" class="button button-add" name="actionadd" value="'.$langs->trans("Add").'">';
+			print '<input type="submit" class="button button-add smallpaddingimp" name="actionadd" value="'.$langs->trans("Add").'">';
 		}
 		print '</td>';
 		print "</tr>";
@@ -543,7 +543,7 @@ if ($id) {
 		if ($num) {
 			print '<br>';
 
-			print '<form action="'.$_SERVER['PHP_SELF'].'" method="POST">';
+			print '<form action="'.$_SERVER['PHP_SELF'].'" method="POST" spellcheck="false">';
 			print '<input type="hidden" name="token" value="'.newToken().'">';
 			print '<input type="hidden" name="page" value="'.$page.'">';
 			print '<input type="hidden" name="rowid" value="'.$rowid.'">';
@@ -624,9 +624,9 @@ if ($id) {
 					}
 
 					print '<td colspan="7" class="right"><a name="'.(!empty($obj->rowid) ? $obj->rowid : $obj->code).'">&nbsp;</a>';
-					print '<input type="submit" class="button button-edit small" name="actionmodify" value="'.$langs->trans("Modify").'">';
+					print '<input type="submit" class="button button-edit small smallpaddingimp" name="actionmodify" value="'.$langs->trans("Modify").'">';
 					print '&nbsp;';
-					print '<input type="submit" class="button button-cancel small" name="actioncancel" value="'.$langs->trans("Cancel").'">';
+					print '<input type="submit" class="button button-cancel small smallpaddingimp" name="actioncancel" value="'.$langs->trans("Cancel").'">';
 					print '</td>';
 				} else {
 					$tmpaction = 'view';
@@ -648,12 +648,23 @@ if ($id) {
 								$css = 'right';
 							}
 							if ($fieldlist[$field] == 'date_creation') {
-								$css .= ' nowraponall';
+								$css .= ' nowraponall tdlineheightsmall';
 							}
 							if ($fieldlist[$field] == 'lastaccess') {
-								$css .= ' nowraponall';
+								$css .= ' nowraponall tdlineheightsmall';
 							}
 							$valuetoshow = $obj->$fieldname;
+							if (in_array($fieldname, array('date_creation', 'lastaccess'))) {
+								// Same date format than the column "Date start" of the agenda list
+								$valuetoshow = '';
+								if (!empty($obj->$fieldname)) {
+									$tmpdate = $db->jdate($obj->$fieldname, ($fieldname == 'lastaccess' ? 'gmt' : 'tzserver'));	// lastaccess is stored in GMT by dolWebsiteIncrementCounter()
+									$valuetoshow = '<div class="center inline-block lineheightsmall">';
+									$valuetoshow .= dol_print_date($tmpdate, 'dayreduceformat', 'tzuserrel');
+									$valuetoshow .= '<br><span class="opacitymedium hourspan">'.dol_print_date($tmpdate, 'hourreduceformat', 'tzuserrel').'</span>';
+									$valuetoshow .= '</div>';
+								}
+							}
 
 							// Show value for field
 							if ($showfield) {
@@ -763,7 +774,11 @@ function fieldListWebsites($fieldlist, $obj = null, $tabname = '', $context = ''
 			if ($fieldlist[$field] == 'sortorder') {
 				$size = 'size="2" ';
 			}
-			print '<input type="text" '.$size.' class="flat" value="'.(isset($obj->$fieldname) ? $obj->$fieldname : '').'" name="'.$fieldlist[$field].'">';
+			$cssclass = 'flat';
+			if ($fieldlist[$field] == 'ref') {
+				$cssclass = 'maxwidth150';
+			}
+			print '<input type="text" '.$size.' class="'.$cssclass.'" value="'.(isset($obj->$fieldname) ? $obj->$fieldname : '').'" name="'.$fieldlist[$field].'">';
 			print '</td>';
 		}
 	}

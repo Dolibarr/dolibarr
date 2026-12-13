@@ -1,7 +1,8 @@
 <?php
-/* Copyright (C) 2017      ATM Consulting      <contact@atm-consulting.fr>
- * Copyright (C) 2017-2018 Laurent Destailleur <eldy@destailleur.fr>
- * Copyright (C) 2024      Frédéric France     <frederic.france@free.fr>
+/* Copyright (C) 2017      	ATM Consulting      <contact@atm-consulting.fr>
+ * Copyright (C) 2017-2026 	Laurent Destailleur <ldestailleur@dolicloud.com>
+ * Copyright (C) 2024-2026 	Frédéric France     <frederic.france@free.fr>
+ * Copyright (C) 2026		MDW					<mdeweerd@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -38,6 +39,7 @@ require_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/blockedlog/class/blockedlog.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/modules/modBlockedLog.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/profid.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/html.formcompany.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/html.formsetup.class.php';
 
@@ -47,6 +49,7 @@ $langs->loadLangs(array('admin', 'blockedlog', 'other'));
 // Get Parameters
 $action     = GETPOST('action', 'aZ09');
 $backtopage = GETPOST('backtopage', 'alpha');
+$cancel     = GETPOST('cancel');
 
 $withtab    = GETPOSTISSET('withtab') ? GETPOSTINT('withtab') : 1;
 $origin     = GETPOST('origin');
@@ -62,6 +65,19 @@ if (!$user->admin) {
  * Actions
  */
 
+if (getDolGlobalString('BLOCKEDLOG_FOR_TAX_AUDITOR') && userIsTaxAuditor()) {	// If we are in mode for tax auditor
+	header("Location: ".DOL_URL_ROOT.'/blockedlog/admin/blockedlog_archives.php');
+	exit;
+}
+
+if ($cancel && $origin == 'initmodule') {
+	header("Location: ".DOL_URL_ROOT."/admin/modules.php");
+	exit(0);
+}
+if ($cancel) {
+	$action = '';
+}
+
 if ($action == 'update') {
 	$error = 0;
 	$db->begin();
@@ -75,19 +91,67 @@ if ($action == 'update') {
 		setEventMessages($langs->trans("ErrorFieldRequired", $langs->trans("BLOCKEDLOG_REGISTRATION_EMAIL")), null, 'errors');
 		$error++;
 	}
-	if (!GETPOST("BLOCKEDLOG_REGISTRATION_COUNTRY_CODE")) {
+	if (!GETPOST("BLOCKEDLOG_REGISTRATION_COUNTRY_ID")) {
 		setEventMessages($langs->trans("ErrorFieldRequired", $langs->trans("BLOCKEDLOG_REGISTRATION_COUNTRY_CODE")), null, 'errors');
 		$error++;
 	}
 	if (!GETPOST("BLOCKEDLOG_REGISTRATION_IDPROF1")) {
-		setEventMessages($langs->trans("ErrorFieldRequired", $langs->trans("BLOCKEDLOG_REGISTRATION_IDPROF1")), null, 'errors');
+		setEventMessages($langs->trans("ErrorFieldRequired", $langs->transcountry("ProfId1", $mysoc->country_code)), null, 'errors');
+		$error++;
+	}
+
+	$tmpthirdparty = new Societe($db);
+
+	$tmparray = getCountry(GETPOSTINT('BLOCKEDLOG_REGISTRATION_COUNTRY_ID'), 'all', $db, $langs, 0);
+	if (!empty($tmparray['id'])) {
+		// Check we can change country
+		include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
+
+		$mysoc->country_id   = $tmparray['id'];
+		$mysoc->country_code = $tmparray['code'];
+		$mysoc->country_label = $tmparray['label'];
+
+		$s = $mysoc->country_id.':'.$mysoc->country_code.':'.$mysoc->country_label;
+		dolibarr_set_const($db, "MAIN_INFO_SOCIETE_COUNTRY", $s, 'chaine', 0, '', $conf->entity);
+
+		$tmpthirdparty->country_code = $mysoc->country_code;
+		$tmpthirdparty->country_id = $mysoc->country_id;
+		$tmpthirdparty->country_label = $mysoc->country_label;
+		$tmpthirdparty->idprof1 = GETPOST("BLOCKEDLOG_REGISTRATION_IDPROF1");
+		$tmpthirdparty->idprof2 = GETPOST("BLOCKEDLOG_REGISTRATION_IDPROF2");
+
+		activateModulesRequiredByCountry($mysoc->country_code);
+	}
+
+	// ProfId2 is the SIRET, it is mandatory for France only (check on the submitted country)
+	if (!empty($tmparray['code']) && $tmparray['code'] == 'FR' && !GETPOST("BLOCKEDLOG_REGISTRATION_IDPROF2")) {
+		setEventMessages($langs->trans("ErrorFieldRequired", $langs->transcountry("ProfId2", $tmparray['code'])), null, 'errors');
+		$error++;
+	}
+
+	// Check validity of email
+	if (!isValidEmail(GETPOST("BLOCKEDLOG_REGISTRATION_EMAIL"))) {
+		setEventMessages($langs->trans("ErrorBadEMail", GETPOST("BLOCKEDLOG_REGISTRATION_EMAIL")), null, 'errors');
+		$error++;
+	}
+
+	// Check validity of prof id if we try to save a new one
+	if ($tmpthirdparty->idprof1 && GETPOST('BLOCKEDLOG_REGISTRATION_IDPROF1') != $tmpthirdparty->idprof1 && isValidProfIds(1, $tmpthirdparty, 1) <= 0) {
+		$langs->loadLangs(array("errors", "companies"));
+		setEventMessages($langs->trans("ErrorBadValueForParameter", $tmpthirdparty->idprof1, $langs->transcountry("ProfId1Short", $tmpthirdparty->country_code)), null, 'errors');
+		$error++;
+	}
+	if ($tmpthirdparty->idprof2 && GETPOST('BLOCKEDLOG_REGISTRATION_IDPROF2') != $tmpthirdparty->idprof2 && isValidProfIds(2, $tmpthirdparty, 1) <= 0) {
+		$langs->loadLangs(array("errors", "companies"));
+		setEventMessages($langs->trans("ErrorBadValueForParameter", $tmpthirdparty->idprof2, $langs->transcountry("ProfId2Short", $tmpthirdparty->country_code)), null, 'errors');
 		$error++;
 	}
 
 	$company_name = GETPOST("BLOCKEDLOG_REGISTRATION_NAME");
 	$company_email = GETPOST("BLOCKEDLOG_REGISTRATION_EMAIL");
-	$company_country_code = GETPOST("BLOCKEDLOG_REGISTRATION_COUNTRY_CODE");
+	$company_country_code = $tmparray['code'];
 	$company_idprof1 = GETPOST("BLOCKEDLOG_REGISTRATION_IDPROF1");
+	$company_idprof2 = GETPOST("BLOCKEDLOG_REGISTRATION_IDPROF2");
 	$company_address = GETPOST("BLOCKEDLOG_REGISTRATION_ADDRESS");
 	$company_state = GETPOST("BLOCKEDLOG_REGISTRATION_STATE");
 	$company_zip = GETPOST("BLOCKEDLOG_REGISTRATION_ZIP");
@@ -97,6 +161,7 @@ if ($action == 'update') {
 	$provider_email = GETPOST("MAIN_INFO_ITPROVIDER_MAIL");
 	$provider_country_id = GETPOST("MAIN_INFO_ITPROVIDER_COUNTRY");
 	$provider_idprof1 = GETPOST("MAIN_INFO_ITPROVIDER_IDPROF1");
+	$provider_idprof2 = GETPOST("MAIN_INFO_ITPROVIDER_IDPROF2");
 	$provider_address = GETPOST("MAIN_INFO_ITPROVIDER_ADDRESS");
 	$provider_state = GETPOST("MAIN_INFO_ITPROVIDER_STATE");
 	$provider_zip = GETPOST("MAIN_INFO_ITPROVIDER_ZIP");
@@ -106,81 +171,122 @@ if ($action == 'update') {
 		//Company
 		$res = dolibarr_set_const($db, "BLOCKEDLOG_REGISTRATION_NAME", $company_name, 'chaine', 0, '', $conf->entity);
 		if ($res <= 0) {
-			$error ++;
+			$error++;
 		}
 		$res = dolibarr_set_const($db, "BLOCKEDLOG_REGISTRATION_EMAIL", $company_email, 'chaine', 0, '', $conf->entity);
 		if ($res <= 0) {
-			$error ++;
+			$error++;
 		}
-		$res = dolibarr_set_const($db, "BLOCKEDLOG_REGISTRATION_COUNTRY_CODE", $company_country_code, 'chaine', 0, '', $conf->entity);
+		$res = dolibarr_set_const($db, "MAIN_INFO_SIREN", $company_idprof1, 'chaine', 0, '', $conf->entity);
 		if ($res <= 0) {
-			$error ++;
+			$error++;
 		}
-		$res = dolibarr_set_const($db, "BLOCKEDLOG_REGISTRATION_IDPROF1", $company_idprof1, 'chaine', 0, '', $conf->entity);
+		$res = dolibarr_set_const($db, "MAIN_INFO_SIRET", $company_idprof2, 'chaine', 0, '', $conf->entity);
 		if ($res <= 0) {
-			$error ++;
+			$error++;
 		}
 		$res = dolibarr_set_const($db, "BLOCKEDLOG_REGISTRATION_ADDRESS", $company_address, 'chaine', 0, '', $conf->entity);
 		if ($res <= 0) {
-			$error ++;
+			$error++;
 		}
 		$res = dolibarr_set_const($db, "BLOCKEDLOG_REGISTRATION_STATE", $company_state, 'chaine', 0, '', $conf->entity);
 		if ($res <= 0) {
-			$error ++;
+			$error++;
 		}
 		$res = dolibarr_set_const($db, "BLOCKEDLOG_REGISTRATION_ZIP", $company_zip, 'chaine', 0, '', $conf->entity);
 		if ($res <= 0) {
-			$error ++;
+			$error++;
 		}
 		$res = dolibarr_set_const($db, "BLOCKEDLOG_REGISTRATION_TOWN", $company_town, 'chaine', 0, '', $conf->entity);
 		if ($res <= 0) {
-			$error ++;
+			$error++;
 		}
 
 		//IT Provider
 		$res = dolibarr_set_const($db, "MAIN_INFO_ITPROVIDER_NAME", $provider_name, 'chaine', 0, '', $conf->entity);
 		if ($res <= 0) {
-			$error ++;
+			$error++;
 		}
 		$res = dolibarr_set_const($db, "MAIN_INFO_ITPROVIDER_MAIL", $provider_email, 'chaine', 0, '', $conf->entity);
 		if ($res <= 0) {
-			$error ++;
+			$error++;
 		}
 		$res = dolibarr_set_const($db, "MAIN_INFO_ITPROVIDER_COUNTRY", $provider_country_id, 'chaine', 0, '', $conf->entity);
 		if ($res <= 0) {
-			$error ++;
+			$error++;
 		}
 		$res = dolibarr_set_const($db, "MAIN_INFO_ITPROVIDER_IDPROF1", $provider_idprof1, 'chaine', 0, '', $conf->entity);
 		if ($res <= 0) {
-			$error ++;
+			$error++;
+		}
+		$res = dolibarr_set_const($db, "MAIN_INFO_ITPROVIDER_IDPROF2", $provider_idprof1, 'chaine', 0, '', $conf->entity);
+		if ($res <= 0) {
+			$error++;
 		}
 		$res = dolibarr_set_const($db, "MAIN_INFO_ITPROVIDER_ADDRESS", $provider_address, 'chaine', 0, '', $conf->entity);
 		if ($res <= 0) {
-			$error ++;
+			$error++;
 		}
 		$res = dolibarr_set_const($db, "MAIN_INFO_ITPROVIDER_STATE", $provider_state, 'chaine', 0, '', $conf->entity);
 		if ($res <= 0) {
-			$error ++;
+			$error++;
 		}
 		$res = dolibarr_set_const($db, "MAIN_INFO_ITPROVIDER_ZIP", $provider_zip, 'chaine', 0, '', $conf->entity);
 		if ($res <= 0) {
-			$error ++;
+			$error++;
 		}
 		$res = dolibarr_set_const($db, "MAIN_INFO_ITPROVIDER_TOWN", $provider_town, 'chaine', 0, '', $conf->entity);
 		if ($res <= 0) {
-			$error ++;
+			$error++;
 		}
 	}
 	if (!$error) {
-		$db->commit();
+		// If HMAC key was not saved, we do it now
 
-		//setEventMessages("SetupSaved", null, 'mesgs');
-		$urltouse = $_SERVER["PHP_SELF"]."?mode=forceregistration";
-		$urltouse .= (($withtab && GETPOST('origin')) ? '&withtab='.$withtab: '');
-		$urltouse .= (GETPOST('origin') ? '&origin='.GETPOST('origin') : '');
+		// Clear cache
+		unset($_SESSION['obfuscationkey_'.((int) $conf->entity)]);
+		unset($conf->cache['obfuscationkey_'.((int) $conf->entity)]);
 
-		header("Location: ".$urltouse);
-		exit;
+		require_once DOL_DOCUMENT_ROOT . '/blockedlog/class/blockedlog.class.php';
+		$b = new BlockedLog($db);
+
+		$hmac_encoded_secret_key = getDolGlobalString('BLOCKEDLOG_HMAC_KEY');
+
+		// This code is similar to the code into the init of module.
+		if (empty($hmac_encoded_secret_key)) {
+			// No HMAC key yet, we generate one.
+			$randomsecret = bin2hex(random_bytes(32)); 	// 64 char hex - 256 bits
+
+			$hmac_secret_key = 'BLOCKEDLOGHMAC'.$randomsecret;		// Example: 'BLOCKEDLOGHMACY3Ewx37RXbSd8gL9JV8p7Wqw7qvq2K2A'
+			//$hmac_secret_key = 'BLOCKEDLOGHMACY3Ewx37RXbSd8gL9JV8p7Wqw7qvq2K2A';
+
+			$result = $b->saveHMACSecretKey($hmac_secret_key, 'dolcrypt'); 	// gitleaks:allow
+			if ($result < 0) {
+				$error++;
+				setEventMessages($b->error, $b->errors, 'errors');
+			}
+		} else {
+			// If a HMAC key already exists, we don't need to create one.
+			// If it was store using the old method "dolcrypt", it will be converted into the new method "dolobfuscationv1-<siret>" at next recording by buildFinalSignatureHash().
+			if (preg_match('/^dolobfuscation/', $hmac_encoded_secret_key)) {
+				// Key encoded with the format of module BlockedLogCert: it can't be used by this module. A warning with a link to delete it is shown in View.
+				dol_syslog("registration.php The BLOCKEDLOG_HMAC_KEY is encoded with a format dedicated to module BlockedLogCert", LOG_WARNING);
+			}
+		}
+
+		if ($error) {
+			$db->rollback();
+		} else {
+			$db->commit();
+
+			//setEventMessages("SetupSaved", null, 'mesgs');
+			$urltouse = $_SERVER["PHP_SELF"]."?mode=forceregistration";
+			$urltouse .= (($withtab && GETPOST('origin')) ? '&withtab='.$withtab : '');
+			$urltouse .= (GETPOST('origin') ? '&origin='.GETPOST('origin') : '');
+
+			header("Location: ".$urltouse);
+			exit;
+		}
 	} else {
 		$db->rollback();
 	}
@@ -197,61 +303,69 @@ $formcompany = new FormCompany($db);
 $block_static = new BlockedLog($db);
 $block_static->loadTrackedEvents();
 
-if (GETPOST('withtab', 'alpha')) {
+if ($withtab) {
 	$title = $langs->trans("ModuleSetup").' '.$langs->trans('BlockedLog');
 } else {
 	$title = $langs->trans("BrowseBlockedLog");
 }
 
-$help_url="EN:Module_Unalterable_Archives_-_Logs|FR:Module_Archives_-_Logs_Inaltérable";
+$help_url = "EN:Module_Unalterable_Archives_-_Logs|FR:Module_Archives_-_Logs_Inaltérable";
 
 llxHeader('', $title, $help_url, '', 0, 0, '', '', '', 'mod-blockedlog page-admin_blockedlog');
 
-if (GETPOST('withtab', 'alpha')) {
+if ($withtab) {
 	$linkback = '<a href="'.dolBuildUrl($backtopage ? $backtopage : DOL_URL_ROOT.'/admin/modules.php', ['restore_lastsearch_values' => 1]).'">'.img_picto($langs->trans("BackToModuleList"), 'back', 'class="pictofixedwidth"').'<span class="hideonsmartphone">'.$langs->trans("BackToModuleList").'</span></a>';
 } else {
-	$linkback='';
+	$linkback = '';
 }
 
 $morehtmlcenter = '';
+$texttop = '';
 
 $registrationnumber = getHashUniqueIdOfRegistration();
-$texttop = '<small class="opacitymedium">'.$langs->trans("RegistrationNumber").':</small> <small>'.dol_trunc($registrationnumber, 10).'</small>';
-if (!isRegistrationDataSavedAndPushed()) {
-	$texttop = '';
+if (!userIsTaxAuditor()) {
+	$texttop = '<small class="opacitymedium">'.$langs->trans("RegistrationNumber").':</small> <small>'.dol_trunc($registrationnumber, 10).'</small>';
+	if ((!isRegistrationDataSavedAndPushed() || !isModEnabled('blockedlog')) && $mode != "forceregistration") {
+		$texttop = '';
+	}
 }
 
 print load_fiche_titre($title.'<br>'.$texttop, $linkback, 'blockedlog', 0, '', '', $morehtmlcenter);
 
 if ($withtab) {
-	$head = blockedlogadmin_prepare_head(GETPOST('withtab', 'alpha'));
+	$head = blockedlogadmin_prepare_head($withtab);
 	print dol_get_fiche_head($head, 'registration', '', -1);
 } else {
 	print '<br>';
 }
 
-print '<span class="opacitymedium">'.$langs->trans("BlockedLogDesc")."</span><br>\n";
+// Warn if the HMAC key is encoded with the format of module BlockedLogCert (it can't be decoded by this module)
+if (preg_match('/^dolobfuscation/', $block_static->getEncodedHMACSecretKey())) {
+	print '<div class="error">';
+	print $langs->trans("ErrorHMACKeyEncodedForAnotherModule");
+	print '<br>';
+	print '<a class="" href="'.DOL_URL_ROOT.'/blockedlog/admin/blockedlog_list.php?action=deletehmackey&token='.newToken().'&withtab='.((int) $withtab).'">'.$langs->trans("DeleteHMACKey").'</a>';
+	print '</div>';
+}
 
+print '<div class="justify">';
+print '<span class="opacitymedium">';
+print $langs->trans("BlockedLogDesc")."<br>\n";
+print $langs->trans("FilesIntegrityDesc").': ';
+print '</span>';
+print '<a href="'.DOL_URL_ROOT.'/blockedlog/admin/filecheck.php">'.img_picto('', 'url', 'class="pictofixedwidth"').$langs->trans("FileCheck").'</a>';
 print '<br>';
+print "</div>\n";
 
-// Show version
-print '<div class="center"><span class="opacitymedium">'.$langs->trans("CurrentVersion").'</span> <span class="badge-text badge-secondary">'.DOL_VERSION.'</span></div>';
+
+// Version
+$versionbadge = '<span class="badge-text badge-secondary">'.getBlockedLogVersionToShow().'</span>';
 
 
 // Special additional message for FR only
 $infotoshow = '';
 if ($mysoc->country_code == 'FR') {
-	$islne = isALNEQualifiedVersion(1, 1);
-	if ($islne) {
-		if (preg_match('/\-/', DOL_VERSION)) {
-			// This is an alpha or beta version
-			$infotoshow = $langs->trans("LNECandidateVersionForCertificationFR");
-		} else {
-			$infotoshow = $langs->trans("LNECertifiedVersionFR");
-		}
-	} else {
-		$infotoshow = $langs->trans("NotCertifiedVersionFR");
-	}
+	$infotoshow = $langs->trans("NotCertifiedVersionNeedStatementFR", $versionbadge);
 }
 
 // Show generic message (for countries that need registration) to explain we need registration to collect data and why
@@ -264,15 +378,39 @@ if (in_array($mysoc->country_code, array('FR'))) {
 			print info_admin($infotoshow, 0, 0, 'info');
 		}
 
-		$htmltext = $langs->trans("UnalterableLogToolRegistrationFR").'<br>';
+		if ((!isRegistrationDataSavedAndPushed() || !isModEnabled('blockedlog')) && $mode != "forceregistration") {
+			print '<center><span class="error"><br>'.$langs->trans("RegistrationRequired").'<br><br></span></center>';
+		}
+
+		$htmltext = "";
+		$htmltext .= $langs->trans("UnalterableLogToolRegistrationFR").'<br>';
 		$htmltext .= $langs->trans("InformationWillBePublishedTo");
 		$htmltext .= '<br>'.$langs->trans("InformationWillBePublishedTo2", $organization_for_ping, $dataprivacy_url);
-		$htmltext .= '<br>'.$langs->trans("InformationWillBePublishedTo3");
+		if (!isRegistrationDataSavedAndPushed() || !isModEnabled('blockedlog')) {
+			$htmltext .= '<br>'.$langs->trans("InformationWillBePublishedTo3");
+			$color = 'warning';
+		} else {
+			$color = 'info';
+		}
+
+		print info_admin($htmltext, 0, 0, $color);
+
+		$htmltext = '';
+		// @phpstan-ignore-next-line  Country code is already FR because of in_array('FR') test above
+		if ($mysoc->country_code === 'FR') {
+			$htmltext .= $langs->trans("UnalterableLogTool1FR", $langs->transnoentitiesnoconv("Archives")).'<br>';
+		}
 
 		print info_admin($htmltext, 0, 0, 'warning');
+
+		if (isRegistrationDataSavedAndPushed() && isModEnabled('blockedlog') && $mode != "forceregistration") {
+			print '<center><span class="ok"><br>'.$langs->trans("ApplicationHasBeenRegistered").'<br><br></span></center>';
+		}
 	} else {
 		$htmltext = ($infotoshow ? $infotoshow.'<br>' : '');
-		$htmltext .= $langs->trans("ApplicationHasBeenRegistered").'<br>';
+		$htmltext .= $langs->trans("ApplicationHasBeenRegistered");
+		$htmltext .= ' '.$langs->trans("RegistrationNumber").': <span class="badge-text badge-secondary" title="Flag stored into MAIN_FIRST_REGISTRATION_OK_DATE. Registered data saved into BLOCKEDLOG_REGISTRATION_...">'.dol_trunc($registrationnumber, 10).'</span>';
+		$htmltext .= '<br>';
 		$htmltext .= $langs->trans("LastRegistrationDate").' : ';
 		//$htmltext .= dol_print_date(getDolGlobalString('MAIN_FIRST_REGISTRATION_OK_DATE'), 'dayhour', 'tzuserrel');
 		$htmltext .= getDolGlobalString('MAIN_FIRST_REGISTRATION_OK_DATE');
@@ -280,7 +418,7 @@ if (in_array($mysoc->country_code, array('FR'))) {
 		print info_admin($htmltext, 0, 0, 'info');
 
 		// Show remind on good practices related to archives
-		$htmltext = $langs->trans("UnalterableLogTool1FR").'<br>';
+		$htmltext = $langs->trans("UnalterableLogTool1FR", $langs->transnoentitiesnoconv("Archives")).'<br>';
 		print info_admin($htmltext, 0, 0, 'warning');
 	}
 }
@@ -299,12 +437,13 @@ if ($mode == "forceregistration") {
 
 		'company_name' => getDolGlobalString('BLOCKEDLOG_REGISTRATION_NAME', $mysoc->name),
 		'company_email' => getDolGlobalString('BLOCKEDLOG_REGISTRATION_EMAIL', $mysoc->email),
-		'company_idprof1' => getDolGlobalString('BLOCKEDLOG_REGISTRATION_IDPROF1', $mysoc->idprof1),
+		'company_idprof1' => getDolGlobalString('MAIN_INFO_SIREN', $mysoc->idprof1),
+		'company_idprof2' => getDolGlobalString('MAIN_INFO_SIRET', $mysoc->idprof2),
 		'company_address' => getDolGlobalString('BLOCKEDLOG_REGISTRATION_ADDRESS', $mysoc->address),
 		'company_state' => $company_state,
 		'company_zip' => getDolGlobalString('BLOCKEDLOG_REGISTRATION_ZIP', $mysoc->zip),
 		'company_town' => getDolGlobalString('BLOCKEDLOG_REGISTRATION_TOWN', $mysoc->town),
-		'country_code' => getDolGlobalString('BLOCKEDLOG_REGISTRATION_COUNTRY_CODE', $mysoc->country_code),
+		'country_code' => $mysoc->country_code,
 
 		'provider_name' => getDolGlobalString('MAIN_INFO_ITPROVIDER_NAME'),
 		'provider_email' => getDolGlobalString('MAIN_INFO_ITPROVIDER_MAIL'),
@@ -314,11 +453,12 @@ if ($mode == "forceregistration") {
 		'provider_zip' => getDolGlobalString('MAIN_INFO_ITPROVIDER_ZIP'),
 		'provider_town' => getDolGlobalString('MAIN_INFO_ITPROVIDER_TOWN'),
 		'provider_country' => getDolGlobalString('MAIN_INFO_ITPROVIDER_COUNTRY'),
-		'provider_idprof1' => getDolGlobalString('MAIN_INFO_ITPROVIDER_IDPROF1')
+		'provider_idprof1' => getDolGlobalString('MAIN_INFO_ITPROVIDER_IDPROF1'),
+		'provider_idprof2' => getDolGlobalString('MAIN_INFO_ITPROVIDER_IDPROF2')
 	);
 
 	// Output js code to register data.
-	// Note: You can force thereigstration message by calling page /index.php?foreceregistration=1
+	// Note: You can force the registration message by calling page /index.php?foreceregistration=1
 	printCodeForPing("MAIN_LAST_REGISTRATION_KO_DATE", "MAIN_FIRST_REGISTRATION_OK_DATE", $arrayofdata, 1);
 
 	if (!isModEnabled("blockedlog")) {
@@ -362,20 +502,31 @@ if (empty($mode)) {
 
 	//Company email
 	$item = $formSetup->newItem('BLOCKEDLOG_REGISTRATION_EMAIL');
-	$item->defaultFieldValue = getDolGlobalString('BLOCKEDLOG_REGISTRATION_EMAIL', $mysoc->email);
+	$item->defaultFieldValue = (GETPOSTISSET('BLOCKEDLOG_REGISTRATION_EMAIL') ? GETPOST('BLOCKEDLOG_REGISTRATION_EMAIL') : getDolGlobalString('BLOCKEDLOG_REGISTRATION_EMAIL', $mysoc->email));
 	$item->setAsEmail();
 	$item->fieldParams['isMandatory'] = 1;
 	$item->cssClass = "minwidth300 maxwidth500 widthcentpercentminusx";
 
 	//Company IDPROF1
 	$item = $formSetup->newItem('BLOCKEDLOG_REGISTRATION_IDPROF1');
-	$item->defaultFieldValue = getDolGlobalString('BLOCKEDLOG_REGISTRATION_IDPROF1', $mysoc->idprof1);
+	$item->defaultFieldValue = (GETPOSTISSET('MAIN_INFO_SIREN') ? GETPOST('MAIN_INFO_SIREN') : getDolGlobalString('MAIN_INFO_SIREN', $mysoc->idprof1));
+	$item->fieldValue = (GETPOSTISSET('MAIN_INFO_SIREN') ? GETPOST('MAIN_INFO_SIREN') : getDolGlobalString('MAIN_INFO_SIREN', $mysoc->idprof1));
+	$item->helpText = $langs->trans("Example").': 732 829 320';
 	$item->fieldParams['isMandatory'] = 1;
+	$item->nameText = $langs->transcountry("ProfId1", $mysoc->country_code);
+
+	//Company IDPROF2
+	$item = $formSetup->newItem('BLOCKEDLOG_REGISTRATION_IDPROF2');
+	$item->defaultFieldValue = (GETPOSTISSET('MAIN_INFO_SIRET') ? GETPOST('MAIN_INFO_SIRET') : getDolGlobalString('MAIN_INFO_SIRET', $mysoc->idprof2));
+	$item->fieldValue = (GETPOSTISSET('MAIN_INFO_SIRET') ? GETPOST('MAIN_INFO_SIRET') : getDolGlobalString('MAIN_INFO_SIRET', $mysoc->idprof2));
+	$item->helpText = $langs->trans("Example").': 732 829 320 00074';
+	$item->fieldParams['isMandatory'] = ($mysoc->country_code == 'FR' ? 1 : 0);
+	$item->nameText = $langs->transcountry("ProfId2", $mysoc->country_code);
 
 	//Company country code
-	$country_code = getDolGlobalString('BLOCKEDLOG_REGISTRATION_COUNTRY_CODE', $mysoc->country_code);
+	$country_id = getDolGlobalString('BLOCKEDLOG_REGISTRATION_COUNTRY_ID', $mysoc->country_id);
 	$item = $formSetup->newItem('BLOCKEDLOG_REGISTRATION_COUNTRY_CODE');
-	$item->fieldInputOverride = $form->select_country($country_code, "BLOCKEDLOG_REGISTRATION_COUNTRY_CODE", '', 0, 'minwidth300', 'code2');
+	$item->fieldInputOverride = $form->select_country($country_id, "BLOCKEDLOG_REGISTRATION_COUNTRY_ID", '', 0, 'minwidth300');
 	$item->fieldParams['isMandatory'] = 1;
 
 	//Company address
@@ -391,7 +542,7 @@ if (empty($mode)) {
 		$state_id = $tmp[0];
 	}
 	$stateid = getDolGlobalInt('BLOCKEDLOG_REGISTRATION_STATE', (int) $state_id);
-	$item->fieldInputOverride = $formcompany->select_state($stateid, $country_code, "BLOCKEDLOG_REGISTRATION_STATE");
+	$item->fieldInputOverride = $formcompany->select_state($stateid, $mysoc->country_code, "BLOCKEDLOG_REGISTRATION_STATE");
 
 	//Company zip
 	$item = $formSetup->newItem('BLOCKEDLOG_REGISTRATION_ZIP');
@@ -417,6 +568,10 @@ if (empty($mode)) {
 	//IT provider IDPROF1
 	$item = $formSetup->newItem('MAIN_INFO_ITPROVIDER_IDPROF1');
 	$item->defaultFieldValue = getDolGlobalString('MAIN_INFO_ITPROVIDER_IDPROF1');
+
+	//IT provider IDPROF1
+	$item = $formSetup->newItem('MAIN_INFO_ITPROVIDER_IDPROF2');
+	$item->defaultFieldValue = getDolGlobalString('MAIN_INFO_ITPROVIDER_IDPROF2');
 
 	//IT provider country code
 	$item = $formSetup->newItem('MAIN_INFO_ITPROVIDER_COUNTRY');
@@ -450,7 +605,7 @@ if (empty($mode)) {
 		$formSetup->htmlButtonLabel = 'SaveAndEnableModule';
 	}
 
-	print $formSetup->generateOutput(true, true, '', '');
+	print $formSetup->generateOutput(2, true, '', '');
 }
 
 if ($withtab) {

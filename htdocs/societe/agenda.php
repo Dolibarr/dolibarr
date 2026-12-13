@@ -62,6 +62,7 @@ if (GETPOSTISARRAY('actioncode')) {
 $search_rowid = GETPOST('search_rowid');
 $search_agenda_label = GETPOST('search_agenda_label');
 $search_complete = GETPOST('search_complete');
+$search_filtert = GETPOSTINT('search_filtert');
 $search_dateevent_start = GETPOSTDATE('dateevent_start');
 $search_dateevent_end = GETPOSTDATE('dateevent_end');
 
@@ -136,6 +137,7 @@ if (empty($reshook)) {
 		$search_rowid = '';
 		$search_agenda_label = '';
 		$search_complete = '';
+		$search_filtert = '';
 	}
 }
 
@@ -190,7 +192,12 @@ if ((!empty($objthirdparty->id) || !empty($objcon->id)) && $permok) {
 		$out .= '&originid='.$objthirdparty->id.($objthirdparty->id > 0 ? '&socid='.$objthirdparty->id : '').'&backtopage='.urlencode($_SERVER['PHP_SELF'].($objthirdparty->id > 0 ? '?socid='.$objthirdparty->id : ''));
 	}
 	$out .= (!empty($objcon->id) ? '&contactid='.$objcon->id : '');
-	$out .= '&datep='.dol_print_date(dol_now(), 'dayhourlog', 'tzuserrel');
+	// Use the documented &datep=now form (see comm/action/card.php:104) instead of
+	// a 14-digit YYYYMMDDHHMMSS which the consumer regex did not accept, leaving
+	// the date un-prefilled on the AddAction form (#34774). The consumer-side
+	// 14-digit fallback in the same PR keeps any other caller still emitting the
+	// old format working.
+	$out .= '&datep=now';
 }
 
 $morehtmlright = '';
@@ -229,7 +236,11 @@ if (isModEnabled('agenda') && ($user->hasRight('agenda', 'myactions', 'read') ||
 	if ($search_rowid) {
 		$param .= '&search_rowid='.urlencode($search_rowid);
 	}
-	if ($actioncode !== '' && $actioncode !== '-1') {
+	if (is_array($actioncode)) {
+		foreach ($actioncode as $str_action) {
+			$param .= '&actioncode[]='.urlencode($str_action);
+		}
+	} elseif ($actioncode !== '' && $actioncode !== '-1') {
 		$param .= '&actioncode='.urlencode($actioncode);
 	}
 	if ($search_agenda_label) {
@@ -237,6 +248,9 @@ if (isModEnabled('agenda') && ($user->hasRight('agenda', 'myactions', 'read') ||
 	}
 	if ($search_complete != '') {
 		$param .= '&search_complete='.urlencode($search_complete);
+	}
+	if ($search_filtert != '') {
+		$param .= '&search_filtert='.urlencode((string) $search_filtert);
 	}
 	if ($search_dateevent_start != '') {
 		$param .= '&dateevent_startyear='.GETPOSTINT('dateevent_startyear');
@@ -266,6 +280,7 @@ if (isModEnabled('agenda') && ($user->hasRight('agenda', 'myactions', 'read') ||
 	$filters['search_agenda_label'] = $search_agenda_label;
 	$filters['search_rowid'] = $search_rowid;
 	$filters['search_complete'] = $search_complete;		// Can be 'na', '0', '100', '50'
+	$filters['search_filtert'] = $search_filtert;
 
 	// TODO Replace this with the same code than into list.php
 	show_actions_done($conf, $langs, $db, $object, null, 0, $actioncode, '', $filters, $sortfield, $sortorder, $object->module);
@@ -274,4 +289,5 @@ if (isModEnabled('agenda') && ($user->hasRight('agenda', 'myactions', 'read') ||
 
 // End of page
 llxFooter();
+
 $db->close();

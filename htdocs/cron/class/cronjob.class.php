@@ -2,8 +2,8 @@
 /* Copyright (C) 2007-2022 Laurent Destailleur  <eldy@users.sourceforge.net>
  * Copyright (C) 2013      Florian Henry        <florian.henry@open-concept.pro>
  * Copyright (C) 2023-2024	William Mead		<william.mead@manchenumerique.fr>
- * Copyright (C) 2024-2025  Frédéric France             <frederic.france@free.fr>
- * Copyright (C) 2024		MDW							<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2024-2026  Frédéric France             <frederic.france@free.fr>
+ * Copyright (C) 2024-2026	MDW							<mdeweerd@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -221,7 +221,7 @@ class Cronjob extends CommonObject
 	 *  	'date', 'datetime', 'timestamp', 'duration',
 	 *  	'boolean', 'checkbox', 'radio', 'array',
 	 *  	'email', 'phone', 'url', 'password', 'ip'
-	 *		Note: Filter must be a Dolibarr Universal Filter syntax string. Example: "(t.ref:like:'SO-%') or (t.date_creation:<:'20160101') or (t.status:!=:0) or (t.nature:is:NULL)"
+	 *		Note: Filter must be a Dolibarr Universal Filter syntax string. Example: "(t.ref:like:'SO-%') or (t.date_creation:>:'20160101') or (t.status:!=:0) or (t.nature:is:NULL)"
 	 *  'length' the length of field. Example: 255, '24,8'
 	 *  'label' the translation key.
 	 *  'langfile' the key of the language file for translation.
@@ -445,6 +445,7 @@ class Cronjob extends CommonObject
 		$sql .= "unitfrequency,";
 		$sql .= "frequency,";
 		$sql .= "status,";
+		$sql .= "email_alert,";
 		$sql .= "fk_user_author,";
 		$sql .= "fk_user_mod,";
 		$sql .= "note,";
@@ -475,6 +476,7 @@ class Cronjob extends CommonObject
 		$sql .= " ".(!isset($this->unitfrequency) ? 'NULL' : "'".$this->db->escape($this->unitfrequency)."'").",";
 		$sql .= " ".(!isset($this->frequency) ? '0' : ((int) $this->frequency)).",";
 		$sql .= " ".(!isset($this->status) ? '0' : ((int) $this->status)).",";
+		$sql .= " ".(!isset($this->email_alert) ? 'NULL' : "'".$this->db->escape($this->email_alert)."'").",";
 		$sql .= " ".($user->id ? (int) $user->id : "NULL").",";
 		$sql .= " ".($user->id ? (int) $user->id : "NULL").",";
 		$sql .= " ".(!isset($this->note_private) ? 'NULL' : "'".$this->db->escape($this->note_private)."'").",";
@@ -495,6 +497,15 @@ class Cronjob extends CommonObject
 
 		if (!$error) {
 			$this->id = $this->db->last_insert_id(MAIN_DB_PREFIX."cronjob");
+		}
+
+		if (!$error && !$notrigger) {
+			// Call trigger
+			$result = $this->call_trigger('CRONJOB_CREATE', $user);
+			if ($result < 0) {
+				$error++;
+			}
+			// End call triggers
 		}
 
 		// Commit or rollback
@@ -607,10 +618,13 @@ class Cronjob extends CommonObject
 				$this->maxrun = $obj->maxrun;
 				$this->libname = $obj->libname;
 				$this->test = $obj->test;
+
+				$this->db->free($resql);
+				return 1;
 			}
 			$this->db->free($resql);
 
-			return 1;
+			return 0;
 		} else {
 			$this->error = "Error ".$this->db->lasterror();
 			return -1;
@@ -620,16 +634,16 @@ class Cronjob extends CommonObject
 	/**
 	 * Load list of cron jobs in a memory array from the database
 	 *
-	 * @param	string			$sortorder		Sort order
-	 * @param	string			$sortfield		Sort field
-	 * @param	int				$limit			Limit page
-	 * @param	int				$offset			Offset ppage
-	 * @param	int<-1,2>		$status			Display active or not (-1=no filter, 0=not active, 1=active, 2=archived)
-	 * @param	string|array<string,string>	$filter	Filter USF.
-	 * @param	int<-1,1>		$processing		Processing or not (-1=all, 0=not in progress, 1=in progress)
-	 * @return	int								if KO: <0 || if OK: >0
+	 * @param	string			$sortorder			Sort order
+	 * @param	string			$sortfield			Sort field
+	 * @param	int				$limit				Max number of records to return (0=no limit)
+	 * @param	int				$offset				Offset of the first record to return (used only if limit > 0)
+	 * @param	int<-1,2>		$status				Display active or not (-1=no filter, 0=not active, 1=active, 2=archived)
+	 * @param	string			$filter				Filter USF. Example: '(t.rowid:=:1)'
+	 * @param	int<-1,1>		$processing			Processing or not (-1=all, 0=not in progress, 1=in progress)
+	 * @return	int									if KO: <0 || if OK: >0
 	 */
-	public function fetchAll(string $sortorder = 'DESC', string $sortfield = 't.rowid', int $limit = 0, int $offset = 0, int $status = 1, $filter = '', int $processing = -1)
+	public function fetchAll(string $sortorder = 'DESC', string $sortfield = 't.rowid', int $limit = 0, int $offset = 0, int $status = 1, string $filter = '', int $processing = -1)
 	{
 		$this->lines = array();
 
@@ -680,21 +694,6 @@ class Cronjob extends CommonObject
 		}
 
 		// Manage filter
-		if (is_array($filter)) {
-			if (count($filter) > 0) {
-				foreach ($filter as $key => $value) {
-					if ($key == 't.rowid') {
-						$sql .= " AND ".$this->db->sanitize($key)." = ".((int) $value);
-					} else {
-						$sql .= " AND ".$this->db->sanitize($key)." LIKE '%".$this->db->escape($this->db->escapeforlike($value))."%'";
-					}
-				}
-			}
-
-			$filter = '';
-		}
-
-		// Manage filter
 		$errormessage = '';
 		$sql .= forgeSQLFromUniversalSearchCriteria($filter, $errormessage);
 		if ($errormessage) {
@@ -704,8 +703,8 @@ class Cronjob extends CommonObject
 		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
-		if (!empty($limit) && !empty($offset)) {
-			$sql .= $this->db->plimit($limit + 1, $offset);
+		if (!empty($limit)) {
+			$sql .= $this->db->plimit($limit, $offset);
 		}
 
 		dol_syslog(get_class($this)."::fetchAll", LOG_DEBUG);
@@ -904,7 +903,7 @@ class Cronjob extends CommonObject
 
 		// Update request
 		$sql = "UPDATE ".MAIN_DB_PREFIX."cronjob SET";
-		$sql .= " entity=".(isset($this->entity) ? ((int) $this->entity) : $conf->entity).",";
+		$sql .= " entity=".(isset($this->entity) ? ((int) $this->entity) : ((int) $conf->entity)).",";
 		$sql .= " label=".(isset($this->label) ? "'".$this->db->escape($this->label)."'" : "null").",";
 		$sql .= " jobtype=".(isset($this->jobtype) ? "'".$this->db->escape($this->jobtype)."'" : "null").",";
 		$sql .= " command=".(isset($this->command) ? "'".$this->db->escape($this->command)."'" : "null").",";
@@ -925,13 +924,13 @@ class Cronjob extends CommonObject
 		$sql .= " unitfrequency=".(isset($this->unitfrequency) ? "'".$this->db->escape($this->unitfrequency)."'" : "null").",";
 		$sql .= " frequency=".(isset($this->frequency) ? ((int) $this->frequency) : "null").",";
 		$sql .= " status=".(isset($this->status) ? ((int) $this->status) : "null").",";
-		$sql .= " processing=".((isset($this->processing) && $this->processing > 0) ? $this->processing : "0").",";
+		$sql .= " processing=".((isset($this->processing) && $this->processing > 0) ? ((int) $this->processing) : "0").",";
 		$sql .= " pid=".(isset($this->pid) ? ((int) $this->pid) : "null").",";
 		$sql .= " email_alert = ".(isset($this->email_alert) ? "'".$this->db->escape($this->email_alert)."'" : "null").",";
 		$sql .= " fk_user_mod = ".((int) $user->id).",";
 		$sql .= " note=".(isset($this->note_private) ? "'".$this->db->escape($this->note_private)."'" : "null").",";
-		$sql .= " nbrun=".((isset($this->nbrun) && $this->nbrun > 0) ? $this->nbrun : "null").",";
-		$sql .= " maxrun=".((isset($this->maxrun) && $this->maxrun > 0) ? $this->maxrun : "0").",";
+		$sql .= " nbrun=".((isset($this->nbrun) && $this->nbrun > 0) ? ((int) $this->nbrun) : "null").",";
+		$sql .= " maxrun=".((isset($this->maxrun) && $this->maxrun > 0) ? ((int) $this->maxrun) : "0").",";
 		$sql .= " libname=".(isset($this->libname) ? "'".$this->db->escape($this->libname)."'" : "null").",";
 		$sql .= " test=".(isset($this->test) ? "'".$this->db->escape($this->test)."'" : "null");
 		$sql .= " WHERE rowid=".((int) $this->id);
@@ -943,6 +942,15 @@ class Cronjob extends CommonObject
 		if (!$resql) {
 			$error++;
 			$this->errors[] = "Error ".$this->db->lasterror();
+		}
+
+		if (!$error && $user && !$notrigger) {
+			// Call trigger
+			$result = $this->call_trigger('CRONJOB_MODIFY', $user);
+			if ($result < 0) {
+				$error++;
+			}
+			// End call triggers
 		}
 
 		// Commit or rollback
@@ -981,6 +989,15 @@ class Cronjob extends CommonObject
 		if (!$resql) {
 			$error++;
 			$this->errors[] = "Error ".$this->db->lasterror();
+		}
+
+		if (!$error && !$notrigger) {
+			// Call trigger
+			$result = $this->call_trigger('CRONJOB_DELETE', $user);
+			if ($result < 0) {
+				$error++;
+			}
+			// End call triggers
 		}
 
 		// Commit or rollback
@@ -1341,6 +1358,64 @@ class Cronjob extends CommonObject
 			return -1;
 		}
 
+		// Safety net: If the job execution ends unexpectedly (fatal error, timeout, explicit exit, ...),
+		// the row may remain stuck with processing=1 and will never be selected again by runners
+		// (they fetch jobs with processing=0 by default). We register a shutdown handler to unlock it.
+		$cronjobid = (int) $this->id;
+		$cronjobpid = (int) $this->pid;
+		$dbs = $this->db;
+		register_shutdown_function(static function () use ($cronjobid, $cronjobpid, $dbs) {
+			// The job may have closed the connection before ending, and a shutdown handler runs after that.
+			// Querying a closed mysqli connection raises an Error, not an Exception, so it would escape the
+			// try/catch below and turn into a fatal error at every run (#39801).
+			if (empty($cronjobid) || empty($dbs) || empty($dbs->connected)) {
+				return;
+			}
+
+			try {
+				// Ensure we are not trapped into a transaction left open by the job.
+				$dbs->rollback('cron register_shutdown_function');
+			} catch (Throwable $e) {
+				// Ignore
+			}
+
+			// If job is already closed, do nothing.
+			$sql = "SELECT processing, pid, datelastresult FROM ".MAIN_DB_PREFIX."cronjob WHERE rowid = ".((int) $cronjobid);
+			$resql = $dbs->query($sql);
+			if (!$resql) {
+				return;
+			}
+			$obj = $dbs->fetch_object($resql);
+			$dbs->free($resql);
+
+			if (!$obj || (int) $obj->processing !== 1 || !empty($obj->datelastresult)) {
+				return;
+			}
+
+			// Protect against unlocking a job started by another PID (concurrent runner).
+			if (!empty($obj->pid) && (int) $obj->pid !== (int) $cronjobpid) {
+				return;
+			}
+
+			$now = dol_now();
+			$lastoutput = 'Cron job aborted unexpectedly (shutdown).';
+
+			$lastError = error_get_last();
+			if (is_array($lastError) && !empty($lastError['message'])) {
+				$lastoutput .= ' Last error: '.dol_trunc($lastError['message'], 2000, 'right', 'UTF-8', 1);
+			}
+
+			$sql = "UPDATE ".MAIN_DB_PREFIX."cronjob";
+			if (getDolGlobalInt('CRON_DISABLE_AUTO_UNLOCK')) {
+				// Keep the job locked (no automatic rerun), only record the error
+				$sql .= " SET lastoutput = '".$dbs->escape($lastoutput)."'";
+			} else {
+				$sql .= " SET processing = 0, pid = NULL, datelastresult = '".$dbs->idate($now)."', lastresult = '-1', lastoutput = '".$dbs->escape($lastoutput)."'";
+			}
+			$sql .= " WHERE rowid = ".((int) $cronjobid)." AND processing = 1 AND datelastresult IS NULL";
+			$dbs->query($sql);
+		});
+
 		// Run a method
 		if ($this->jobtype == 'method') {
 			// Deny to launch a method from a deactivated module
@@ -1386,8 +1461,10 @@ class Cronjob extends CommonObject
 				}
 			}
 
-			// Load langs
-			if (!$error) {
+			// Load langs (module_name is optional for a 'method' job, e.g. one targeting a core
+			// class such as Utils, so only attempt this when one was actually set - Translate::load()
+			// rejects an empty domain and prints a hard error otherwise)
+			if (!$error && !empty($this->module_name)) {
 				$result = $langs->load($this->module_name);
 				$result = $langs->load($this->module_name.'@'.$this->module_name, 0, 0, '', 0, 1);
 
@@ -1424,11 +1501,14 @@ class Cronjob extends CommonObject
 				if ($result === false || (!is_bool($result) && $result != 0)) {
 					$langs->load("errors");
 
-					if (!is_array($object->errors) || !in_array($object->error, $object->errors)) {
-						$errmsg .= $object->error;
+					// The class of the job may not declare the properties error and errors
+					$objecterror = isset($object->error) ? $object->error : '';
+					$objecterrors = (isset($object->errors) && is_array($object->errors)) ? $object->errors : array();
+					if (!in_array($objecterror, $objecterrors)) {
+						$errmsg .= $objecterror;
 					}
-					if (is_array($object->errors) && count($object->errors)) {
-						$errmsg .= (($errmsg ? ', ' : '').implode(', ', $object->errors));
+					if (count($objecterrors)) {
+						$errmsg .= (($errmsg ? ', ' : '').implode(', ', $objecterrors));
 					}
 					if (empty($errmsg)) {
 						$errmsg = $langs->trans('ErrorUnknown');
@@ -1551,10 +1631,23 @@ class Cronjob extends CommonObject
 
 		if ($error && !empty($this->email_alert)) {
 			include_once DOL_DOCUMENT_ROOT.'/core/class/CMailFile.class.php';
-			$subject = $langs->transnoentitiesnoconv("ErrorInBatch", $this->label);
-			$msg = $langs->transnoentitiesnoconv("ErrorInBatch", $this->label);
+			// The label of a job is a translation key, with the lang file to load after ':' (as in cron/list.php)
+			$reg = array();
+			if (preg_match('/:(.*)$/', $this->label, $reg)) {
+				$langs->load($reg[1]);
+			}
+			$labeltoshow = $langs->transnoentitiesnoconv(preg_replace('/:.*$/', '', $this->label));
+			$subject = $langs->transnoentitiesnoconv("ErrorInBatch", $labeltoshow);
+			// The body gives what the job returned, so the cause can be read without opening the job
+			$msg = $langs->transnoentitiesnoconv("ErrorInBatch", $labeltoshow)."\n\n";
+			$msg .= $langs->transnoentitiesnoconv("CronDtLastResult").': '.dol_print_date($this->datelastresult, 'dayhourtext')."\n";
+			$msg .= $langs->transnoentitiesnoconv("CronLastResult").': '.$this->lastresult."\n";
+			$msg .= $langs->transnoentitiesnoconv("CronLastOutput").":\n".$this->lastoutput."\n";
+			if (!empty($this->error) && strpos((string) $this->lastoutput, (string) $this->error) === false) {
+				$msg .= "\n".$this->error."\n";
+			}
 			$from = getDolGlobalString('MAIN_MAIL_EMAIL_FROM');
-			$cmailfile = new CMailFile($subject, $this->email_alert, $from, $msg);
+			$cmailfile = new CMailFile($subject, $this->email_alert, $from, $msg);	// Sent as text, the output of a job is not rendered as HTML
 			$result = $cmailfile->sendfile();	// Do not test result
 		}
 
@@ -1567,7 +1660,7 @@ class Cronjob extends CommonObject
 	 * Reprogram a job
 	 *
 	 * @param	string		$userlogin		User login
-	 * @param	integer		$now			Date returned by dol_now()
+	 * @param	int			$now			Date returned by dol_now()
 	 * @return	int							if KO: <0 || if OK: >0
 	 */
 	public function reprogram_jobs(string $userlogin, int $now)
@@ -1595,15 +1688,15 @@ class Cronjob extends CommonObject
 		if (empty($this->datenextrun)) {
 			if (empty($this->datestart)) {
 				if (!is_numeric($this->frequency) || (int) $this->unitfrequency == 2678400) {
-					$this->datenextrun = dol_time_plus_duree($now, $this->frequency, 'm');
+					$this->datenextrun = dol_time_plus_duree($now, $this->frequency, 'm', 0, 'tzserver');
 				} else {
-					$this->datenextrun = $now + ($this->frequency * (int) $this->unitfrequency);
+					$this->datenextrun = $this->addFrequency($now);
 				}
 			} else {
 				if (!is_numeric($this->frequency) || (int) $this->unitfrequency == 2678400) {
-					$this->datenextrun = dol_time_plus_duree($this->datestart, $this->frequency, 'm');
+					$this->datenextrun = dol_time_plus_duree($this->datestart, $this->frequency, 'm', 0, 'tzserver');
 				} else {
-					$this->datenextrun = $this->datestart + ($this->frequency * (int) $this->unitfrequency);
+					$this->datenextrun = $this->addFrequency($this->datestart);
 				}
 			}
 		}
@@ -1612,9 +1705,9 @@ class Cronjob extends CommonObject
 			// Loop until date is after future
 			while ($this->datenextrun < $now) {
 				if (!is_numeric($this->unitfrequency) || (int) $this->unitfrequency == 2678400 || (int) $this->unitfrequency <= 0) {
-					$this->datenextrun = dol_time_plus_duree($this->datenextrun, $this->frequency, 'm');
+					$this->datenextrun = dol_time_plus_duree($this->datenextrun, $this->frequency, 'm', 0, 'tzserver');
 				} else {
-					$this->datenextrun += ($this->frequency * (int) $this->unitfrequency);
+					$this->datenextrun = $this->addFrequency($this->datenextrun);
 				}
 			}
 		} else {
@@ -1638,6 +1731,23 @@ class Cronjob extends CommonObject
 		}
 
 		return 1;
+	}
+
+	/**
+	 * Add the frequency of the job to a date. A frequency in days or weeks is added in the server timezone, so the job
+	 * keeps its time of day when daylight saving time starts or ends.
+	 *
+	 * @param	int|string	$time		Date to add the frequency to
+	 * @return	int						Date plus the frequency
+	 */
+	private function addFrequency($time)
+	{
+		$unitfrequency = (int) $this->unitfrequency;
+		if ($unitfrequency > 0 && $unitfrequency % 86400 == 0) {
+			return dol_time_plus_duree((int) $time, (int) $this->frequency * intdiv($unitfrequency, 86400), 'd', 0, 'tzserver');
+		}
+
+		return (int) $time + ((int) $this->frequency * $unitfrequency);
 	}
 
 	/**

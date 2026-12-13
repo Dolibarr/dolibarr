@@ -64,8 +64,13 @@ $object = new CashControl($db);
 $object->fetch($id);
 
 //$limit = GETPOST('limit')?GETPOST('limit', 'int'):$conf->liste_limit;
-$sortorder = 'ASC';
-$sortfield = 'b.datev,b.dateo,b.rowid';
+// The SQL request always reads the lines by date then rowid (see below), the sort only applies to the display.
+$sortfields = array('f.ref', 'p.datep', 'ba.ref', 'cp.code', 'amount');
+$sortfield = GETPOST('sortfield', 'aZ09comma');
+$sortorder = (strtolower(GETPOST('sortorder', 'aZ09comma')) == 'desc' ? 'DESC' : 'ASC');
+if (!in_array($sortfield, $sortfields)) {
+	$sortfield = 'p.datep';
+}
 
 $arrayfields = array(
 	'b.rowid' => array('label' => $langs->trans("Ref"), 'checked' => 1),
@@ -106,47 +111,52 @@ $conf->dol_hide_leftmenu = 1;
 
 llxHeader('', $title, '', '', 0, 0, array(), array(), $param);
 
-print '<!-- Begin div id-container --><div id="id-container" class="id-container center">';
+print '<!-- Begin div id-container --><div id="id-container" class="id-container centpercent">';
 
 $dates = $datee = 0;
 
-if ($syear && !$smonth) {
-	$dates = dol_get_first_day($syear, 1); $datee = dol_get_last_day($syear, 12);
-} elseif ($syear && $smonth && !$sday) {
-	$dates = dol_get_first_day($syear, $smonth); $datee = dol_get_last_day($syear, $smonth);
-} elseif ($syear && $smonth && $sday) {
-	$dates = dol_mktime(0, 0, 0, $smonth, $sday, $syear); $datee = dol_mktime(23, 59, 59, $smonth, $sday, $syear);
+if ($syear) {
+	// The period is deduced from the end date stored in UTC in the 6 components year, month, day, hour, min and sec (same as cashcontrol_card.php)
+	$tmparray = $object->getPeriodStartAndEnd();
+	$dates = $tmparray[0];
+	$datee = $tmparray[1];
 } else {
 	dol_print_error(null, 'Year not defined');
 }
 $datefilter = 'p.datep';
+$datefiltertz = 'tzserver';		// Dates of llx_paiement are stored in the time zone of the server
 $modulesourcefilter = 'f.module_source';
 $amountfield = 'pf.amount';
+$possource = 'f.pos_source';
+$fieldentity = 'p.entity';
 $joinleft = 'LEFT ';
 if (isALNERunningVersion() && $mysoc->country_code == 'FR') {
+	// In this cases we are using dates stored in UTC in db.
 	$datefilter = 'bl.date_creation';	// By using this as a filter, it is like the LEFT JOIN is an INNER JOIN
+	$datefiltertz = 'gmt';			// Dates of llx_blockedlog are stored in UTC
 	$modulesourcefilter = 'bl.module_source';
 	$amountfield = 'bl.amounts';
+	$possource = 'bl.pos_source';
+	$fieldentity = 'bl.entity';
 	$joinleft = '';
 }
 
 // NOTE: This request must use similar fields and filters to the one into cashcontrol_card to count and sum amount
-$sql = "SELECT p.rowid, p.datep as datep, cp.code,";
+$sql = "SELECT p.rowid, p.ref as pref, p.datep as datep, cp.code,";
 $sql .= " f.rowid as facid, f.ref, f.datef as datef, ".$db->sanitize($amountfield)." as amount,";
 $sql .= " b.fk_account as bankid,";
 $sql .= " bl.signature";
 $sql .= " FROM ".MAIN_DB_PREFIX."paiement_facture as pf, ".MAIN_DB_PREFIX."facture as f,";
 $sql .= " ".MAIN_DB_PREFIX."paiement as p";
-//$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."blockedlog as bl ON bl.ref_object = p.ref AND bl.entity = ".((int) $conf->entity).",";
 $sql .= " ".$db->sanitize($joinleft)." JOIN ".MAIN_DB_PREFIX."blockedlog as bl ON bl.action = 'PAYMENT_CUSTOMER_CREATE'";
 $sql .= " AND bl.element = 'payment' AND bl.fk_object = p.rowid AND bl.entity = ".((int) $conf->entity);
 $sql .= " LEFT JOIN ".MAIN_DB_PREFIX."bank as b ON p.fk_bank = b.rowid,";
 $sql .= " ".MAIN_DB_PREFIX."c_paiement as cp";
 $sql .= " WHERE pf.fk_facture = f.rowid AND p.rowid = pf.fk_paiement AND cp.id = p.fk_paiement";
 $sql .= " AND ".$db->sanitize($modulesourcefilter)." = '".$db->escape($posmodule)."'";
-$sql .= " AND f.pos_source = '".$db->escape($terminalid)."'";
-$sql .= " AND p.entity = ".((int) $conf->entity); // Never share entities for features related to accountancy
-$sql .= " AND ".$db->sanitize($datefilter)." BETWEEN '".$db->idate($dates)."' AND '".$db->idate($datee)."'";
+$sql .= " AND ".$db->sanitize($possource)." = '".$db->escape($terminalid)."'";
+$sql .= " AND ".$db->sanitize($datefilter)." BETWEEN '".$db->idate($dates, $datefiltertz)."' AND '".$db->idate($datee, $datefiltertz)."'";
+$sql .= " AND ".$db->sanitize($fieldentity)." = ".((int) $conf->entity); // Never share entities for features related to accountancy
 $sql .= " ORDER BY ".$db->sanitize($datefilter)." ASC, rowid ASC"; // Required so later we can use the parameter $previoushash of checkSignature()
 
 $resql = $db->query($sql);
@@ -175,7 +185,7 @@ if ($resql) {
 	$uservalid = new User($db);
 	if ($userauthor > 0) {
 		$uservalid->fetch($userauthor);
-		print '<br>'.$langs->trans("Author").': '.$uservalid->getFullName($langs);
+		print ' - '.$langs->trans("Author").': '.$uservalid->getFullName($langs);
 	}
 	print '<br>'.$langs->trans("Period").': '.$object->year_close.($object->month_close ? '-'.sprintf("%02d", $object->month_close) : '').($object->day_close ? '-'.sprintf("%02d", $object->day_close) : '');
 	print '</center>';
@@ -190,7 +200,10 @@ if ($resql) {
 		print '<br>';
 	}
 
-	$param = '';
+	$param = '&id='.((int) $id);
+	if (GETPOST('contextpage', 'aZ09')) {
+		$param .= '&contextpage='.urlencode(GETPOST('contextpage', 'aZ09'));
+	}
 
 	if (!$summaryonly) {
 		print '<div class="div-table-responsive">';
@@ -198,12 +211,12 @@ if ($resql) {
 
 		// Fields title
 		print '<tr class="liste_titre">';
-		print_liste_field_titre($arrayfields['b.rowid']['label'], $_SERVER['PHP_SELF'], 'b.rowid', '', $param, '', $sortfield, $sortorder);
-		print_liste_field_titre($arrayfields['b.dateo']['label'], $_SERVER['PHP_SELF'], 'b.dateo', '', $param, '"', $sortfield, $sortorder, 'center ');
+		print_liste_field_titre($arrayfields['b.rowid']['label'], $_SERVER['PHP_SELF'], 'f.ref', '', $param, '', $sortfield, $sortorder);
+		print_liste_field_titre($arrayfields['b.dateo']['label'], $_SERVER['PHP_SELF'], 'p.datep', '', $param, '"', $sortfield, $sortorder, 'center ');
 		print_liste_field_titre($arrayfields['ba.ref']['label'], $_SERVER['PHP_SELF'], 'ba.ref', '', $param, '', $sortfield, $sortorder, '');
 		print_liste_field_titre($arrayfields['cp.code']['label'], $_SERVER['PHP_SELF'], 'cp.code', '', $param, '', $sortfield, $sortorder, 'right ');
-		print_liste_field_titre($arrayfields['b.debit']['label'], $_SERVER['PHP_SELF'], 'b.amount', '', $param, '', $sortfield, $sortorder, 'right ');
-		print_liste_field_titre($arrayfields['b.credit']['label'], $_SERVER['PHP_SELF'], 'b.amount', '', $param, '', $sortfield, $sortorder, 'right ');
+		print_liste_field_titre($arrayfields['b.debit']['label'], $_SERVER['PHP_SELF'], 'amount', '', $param, '', $sortfield, $sortorder, 'right ');
+		print_liste_field_titre($arrayfields['b.credit']['label'], $_SERVER['PHP_SELF'], 'amount', '', $param, '', $sortfield, $sortorder, 'right ');
 		print "</tr>\n";
 	}
 
@@ -222,6 +235,7 @@ if ($resql) {
 	$amountpertype = array();
 
 	$totalarray = array('nbfield' => 0, 'pos' => array(), 'val' => array('totaldebfield' => 0, 'totalcredfield' => 0));
+	$rowstoprint = array();
 	while ($i < $num) {
 		$objp = $db->fetch_object($resql);
 
@@ -273,6 +287,14 @@ if ($resql) {
 				$transactionspertype[$objp->code] = 0;
 			}
 			$transactionspertype[$objp->code] += 1;
+		} elseif ($objp->code == 'LIQ') {
+			$cash += $objp->amount;
+			// } elseif (getDolGlobalString($var2) == $bankaccount->id) $bank+=$objp->amount;
+			//elseif (getDolGlobalString($var3) == $bankaccount->id) $cheque+=$objp->amount;
+			if (empty($transactionspertype['CASH'])) {
+				$transactionspertype['CASH'] = 0;
+			}
+			$transactionspertype['CASH'] += 1;
 		} else {
 			if (getDolGlobalString($var1) == $bankaccount->id) {
 				$cash += $objp->amount;
@@ -302,7 +324,9 @@ if ($resql) {
 			$amountpertype[$objp->code] -= $objp->amount;
 		}
 
+		// List of all invoices
 		if (!$summaryonly) {
+			ob_start();
 			print '<tr class="oddeven">';
 
 			// Ref
@@ -367,13 +391,38 @@ if ($resql) {
 			}
 
 			print "</tr>";
+			$rowstoprint[] = array('html' => ob_get_clean(), 'pos' => $i, 'f.ref' => (string) $invoicetmp->ref, 'p.datep' => (int) $db->jdate($objp->datep),
+				'ba.ref' => (string) $bankaccount->ref, 'cp.code' => (string) $objp->code, 'amount' => (float) $objp->amount);
 		}
 
 		$i++;
 	}
 
 	if (!$summaryonly) {
+		// Lines sorted for the display only. Equal values keep the order of the request (chronological).
+		usort(
+			$rowstoprint,
+			/**
+			 * Compare two lines to print
+			 *
+			 * @param	array<string,mixed>	$a	First line
+			 * @param	array<string,mixed>	$b	Second line
+			 * @return	int						Result of the comparison
+			 */
+			function (array $a, array $b) use ($sortfield, $sortorder): int {
+				$cmp = is_string($a[$sortfield]) ? strnatcasecmp($a[$sortfield], $b[$sortfield]) : ($a[$sortfield] <=> $b[$sortfield]);
+				if ($sortorder == 'DESC') {
+					$cmp = -$cmp;
+				}
+				return $cmp ? $cmp : ($a['pos'] <=> $b['pos']);
+			}
+		);
+		foreach ($rowstoprint as $rowtoprint) {
+			print $rowtoprint['html'];
+		}
+
 		// Show total line
+		$moreinfoontotal = ' ('.$num.' '.$langs->trans($num > 1 ? "Invoices" : "Invoice").')';		// Used in the .tpl
 		include DOL_DOCUMENT_ROOT.'/core/tpl/list_print_total.tpl.php';
 
 		print "</table>";
@@ -386,44 +435,51 @@ if ($resql) {
 	print '<div style="text-align: right">';
 	print '<h2>';
 
-	print $langs->trans("Cash").(!empty($transactionspertype['CASH']) ? ' ('.$transactionspertype['CASH'].' '.$langs->trans("Articles").')' : '').' : ';
+	print $langs->trans("Cash").(!empty($transactionspertype['CASH']) ? ' ('.$transactionspertype['CASH'].' '.$langs->trans("Payments").')' : '').' : ';
 	if (!$summaryonly) {
-		print '<div class="inline-block amount width100">'.($cash >= 0 ? '+' : '').price($cash).'</div>';
+		// Cash is the only row where both boxes carry a value. width100 is set inside a min-width media
+		// query, so below that breakpoint the boxes shrink to their content and the two amounts touch.
+		print '<div class="inline-block amount width100 marginrightonly">'.($cash >= 0 ? '+' : '').price($cash).'</div>';
 		print '<div class="inline-block amount width100">'.price($newcash).'</div>';
 	} else {
 		print '<div class="inline-block amount width100"></div>';
 		print '<div class="inline-block amount width100">'.price($cash).'</div>';
 	}
 	if (!$summaryonly && $object->status == $object::STATUS_CLOSED && price2num($newcash) != price2num((float) $object->cash_declared)) {
-		print ' <div class="inline-block amountremaintopay fontsizeunset small"><> '.$langs->trans("Declared").': '.price($object->cash_declared).'</div>';
+		//$s = '<div class="inline-block amountremaintopay fontsizeunset small">';
+		$s = $langs->trans("Declared").': '.price($object->cash_declared);
+		print img_picto($s, 'warning');
 	}
 	print "<br>";
 
 	//print '<br>';
-	print $langs->trans("PaymentTypeCHQ").(!empty($transactionspertype['CHQ']) ? ' ('.$transactionspertype['CHQ'].' '.$langs->trans("Articles").')' : '').' : ';
+	print $langs->trans("PaymentTypeCHQ").(!empty($transactionspertype['CHQ']) ? ' ('.$transactionspertype['CHQ'].' '.$langs->trans("Payments").')' : '').' : ';
 	print '<div class="inline-block amount width100"></div>';
 	print '<div class="inline-block amount width100">'.price($cheque).'</div>';
 	if (!$summaryonly && $object->status == $object::STATUS_CLOSED && price2num($cheque) != price2num((float) $object->cheque_declared)) {
-		print ' <div class="inline-block amountremaintopay fontsizeunset small"><> '.$langs->trans("Declared").' : '.price($object->cheque_declared).'</div>';
+		//print ' <div class="inline-block amountremaintopay fontsizeunset small"><> '.$langs->trans("Declared").' : '.price($object->cheque_declared).'</div>';
+		$s = $langs->trans("Declared").': '.price($object->cheque_declared);
 	}
 	print "<br>";
 
 	//print '<br>';
-	print $langs->trans("PaymentTypeCB").(!empty($transactionspertype['CB']) ? ' ('.$transactionspertype['CB'].' '.$langs->trans("Articles").')' : '').' : ';
+	print $langs->trans("PaymentTypeCB").(!empty($transactionspertype['CB']) ? ' ('.$transactionspertype['CB'].' '.$langs->trans("Payments").')' : '').' : ';
 	print '<div class="inline-block amount width100"></div>';
 	print '<div class="inline-block amount width100">'.price($bank).'</div>';
 	if (!$summaryonly && $object->status == $object::STATUS_CLOSED && price2num($bank) != price2num((float) $object->card_declared)) {
-		print ' <div class="inline-block amountremaintopay fontsizeunset small"><> '.$langs->trans("Declared").': '.price($object->card_declared).'</div>';
+		//print ' <div class="inline-block amountremaintopay fontsizeunset small"><> '.$langs->trans("Declared").': '.price($object->card_declared).'</div>';
+		$s = $langs->trans("Declared").': '.price($object->card_declared);
 	}
 	print "<br>";
 
 	// print '<br>';
 	if ($other) {
-		print ''.$langs->trans("Other").(!empty($transactionspertype['OTHER']) ? ' ('.$transactionspertype['OTHER'].' '.$langs->trans("Articles").')' : '').' : ';
+		print ''.$langs->trans("Other").(!empty($transactionspertype['OTHER']) ? ' ('.$transactionspertype['OTHER'].' '.$langs->trans("Payments").')' : '').' : ';
 		print '<div class="inline-block amount width100"></div>';
 		print '<div class="inline-block amount width100">'.price($other)."</div>";
 		print '<br>';
 	}
+
 
 	print "<br>";
 

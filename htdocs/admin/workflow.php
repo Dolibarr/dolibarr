@@ -28,8 +28,6 @@
 
 // Load Dolibarr environment
 require '../main.inc.php';
-require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
-
 /**
  * @var Conf $conf
  * @var DoliDB $db
@@ -37,6 +35,7 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
  * @var Translate $langs
  * @var User $user
  */
+require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
 
 // security check
 if (!$user->admin) {
@@ -44,7 +43,7 @@ if (!$user->admin) {
 }
 
 // Load translation files required by the page
-$langs->loadLangs(array("admin", "workflow", "propal", "workflow", "orders", "supplier_proposal", "receptions", "errors", 'sendings'));
+$langs->loadLangs(array("admin", "workflow", "propal", "workflow", "orders", "supplier_proposal", "receptions", 'sendings'));
 
 $action = GETPOST('action', 'aZ09');
 
@@ -53,6 +52,7 @@ $action = GETPOST('action', 'aZ09');
  * Actions
  */
 
+$reg = array();
 if (preg_match('/set(.*)/', $action, $reg)) {
 	if (!dolibarr_set_const($db, $reg[1], '1', 'chaine', 0, '', $conf->entity) > 0) {
 		dol_print_error($db);
@@ -139,7 +139,7 @@ $workflowcodes = array(
 	), // For this option, if module invoice is disabled, it does not exists, so "Classify billed" for order must be done manually from order card.
 
 	// Automatic classification supplier proposal
-	'WORKFLOW_ORDER_CLASSIFY_BILLED_SUPPLIER_PROPOSAL' => array(
+	'WORKFLOW_SUPPLIER_INVOICE_CLASSIFY_BILLED_SUPPLIER_PROPOSAL' => array(
 		'family' => 'classify_supplier_proposal',
 		'position' => 60,
 		'enabled' => (isModEnabled('supplier_proposal') && (isModEnabled("supplier_order") || isModEnabled("supplier_invoice"))),
@@ -264,7 +264,7 @@ $linkback = '<a href="'.dolBuildUrl(DOL_URL_ROOT.'/admin/modules.php', ['restore
 
 print load_fiche_titre($langs->trans("WorkflowSetup"), $linkback, 'title_setup');
 
-print '<span class="opacitymedium">'.$langs->trans("WorkflowDesc").'</span>';
+print '<div class="info">'.$langs->trans("WorkflowDesc").'</div>';
 print '<br>';
 print '<br>';
 
@@ -280,7 +280,7 @@ if (count($workflowcodes) < 1) {
 // Sort on position
 $workflowcodes = dol_sort_array($workflowcodes, 'position');
 
-print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'" enctype="multipart/form-data" >';
+print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'" enctype="multipart/form-data"  spellcheck="false">';
 print '<input type="hidden" name="token" value="'.newToken().'">';
 print '<input type="hidden" name="action" value="setvarworkflow">';
 print '<input type="hidden" name="page_y" value="">';

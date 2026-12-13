@@ -25,12 +25,11 @@
  *		\remarks	To run this script as CLI:  phpunit filename.php
  */
 
-global $conf,$user,$langs,$db;
+global $conf,$user,$langs,$db,$mysoc;
 //define('TEST_DB_FORCE_TYPE','mysql');	// This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
-require_once dirname(__FILE__).'/../../htdocs/core/lib/admin.lib.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
+require_once dirname(__FILE__).'/../../htdocs/core/lib/admin.lib.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -91,25 +90,47 @@ class NumberingModulesTest extends CommonClassTest
 		print __METHOD__." result3=".$result."\n";
 		$this->assertEquals(1, $result3, 'Test that the validation of an invoice with the forced ref '.$newref.' is ok: '.$localobject->error);	// counter must start to 1
 
-		// Force enable of BlockedLog (not possible from application, but required to allow the test with sample data))
-		activateModule('modBlockedLog', 1, 1);
+		if (defined("CERTIF_LNE") && constant("CERTIF_LNE")) {
+			// If we are a not qualified certified version, we can add this use case test.
 
-		$result = $localobject->is_erasable();
-		print __METHOD__." is_erasable=".$result."\n";
-		$this->assertEquals(-7, $result, 'Test for is_erasable, 1st invoice without other invoice');			    // Can be deleted
+			// Force enable of BlockedLog (required to allow this use case)
+			activateModule('modBlockedLog', 1, 1);
+
+			$result = $localobject->is_erasable();
+			print __METHOD__." is_erasable=".$result."\n";
+			$this->assertEquals(-7, $result, 'Test for is_erasable, once module blockedlog is on, 1st invoice without other invoice');			    // Can be deleted
+		}
 
 		// Disable module BlockedLog (not possible from application, but required to allow the test with sample data))
-		unActivateModule('modBlockedLog');
+		unActivateModule('modBlockedLog', 1, 'forcedisable');
 
 		$result = $localobject->is_erasable();
 		print __METHOD__." is_erasable=".$result."\n";
-		$this->assertGreaterThanOrEqual(1, $result, 'Test for is_erasable, 1st invoice without other invoice');	    // Can be deleted
+		$this->assertGreaterThanOrEqual(1, $result, 'Test for is_erasable, once module blockedlog is off, 1st invoice without other invoice');	    // Can be deleted
 
 		// We emulate print on invoice 3 times
 		$localobject->pos_print_counter = 3;
 		$result = $localobject->is_erasable();
 		print __METHOD__." is_erasable=".$result."\n";
 		$this->assertGreaterThanOrEqual(-6, $result, 'Test for is_erasable, 1st invoice already printed');			// Can be deleted
+
+		$conf->global->INVOICE_CANT_BE_EDITED_OR_REMOVED_IF_PRINTED_OR_DOWNLOADED = 1;
+		$this->assertEquals(-6, $localobject->is_erasable(), 'Test for is_erasable, 1st invoice already printed, with option INVOICE_CANT_BE_EDITED_OR_REMOVED_IF_PRINTED_OR_DOWNLOADED');
+		$this->assertEquals(-6, $localobject->isEditable(), 'Test for isEditable, 1st invoice already printed, with option INVOICE_CANT_BE_EDITED_OR_REMOVED_IF_PRINTED_OR_DOWNLOADED');
+		$conf->global->INVOICE_CANT_BE_EDITED_OR_REMOVED_IF_PRINTED_OR_DOWNLOADED = 0;
+
+		$localobject->email_sent_counter = 1;
+		$conf->global->INVOICE_CAN_BE_EDITED_OR_REMOVED_EVEN_IF_SENT_BY_EMAIL = 1;
+		$result = $localobject->is_erasable();
+		print __METHOD__." is_erasable=".$result."\n";
+		$this->assertGreaterThanOrEqual(1, $result, 'Test for is_erasable, 1st invoice already printed and sent, with option INVOICE_CAN_BE_EDITED_OR_REMOVED_EVEN_IF_SENT_BY_EMAIL');
+		$result = $localobject->isEditable();
+		print __METHOD__." isEditable=".$result."\n";
+		$this->assertGreaterThanOrEqual(1, $result, 'Test for isEditable, 1st invoice already printed and sent, with option INVOICE_CAN_BE_EDITED_OR_REMOVED_EVEN_IF_SENT_BY_EMAIL');
+		$conf->global->INVOICE_CAN_BE_EDITED_OR_REMOVED_EVEN_IF_SENT_BY_EMAIL = 0;
+		$this->assertEquals(-5, $localobject->is_erasable(), 'Test for is_erasable, 1st invoice already sent, without option INVOICE_CAN_BE_EDITED_OR_REMOVED_EVEN_IF_SENT_BY_EMAIL');
+		$this->assertEquals(-5, $localobject->isEditable(), 'Test for isEditable, 1st invoice already sent, without option INVOICE_CAN_BE_EDITED_OR_REMOVED_EVEN_IF_SENT_BY_EMAIL');
+		$localobject->email_sent_counter = 0;
 
 		$localobject2 = new Facture($db);
 		$localobject2->initAsSpecimen();
