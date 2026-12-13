@@ -1,0 +1,2 @@
+# Dolibarr language file - Source file is en_US - errors
+ErrorLinesCantBeNegativeForOneVATRate=Le total des lignes (HT) ne peut pas être négatif pour un taux de TGC non null donné (Un total négatif pour le taux de <b>%s</b>%% a été trouvé).
