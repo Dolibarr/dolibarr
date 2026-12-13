@@ -174,7 +174,7 @@ class DolEditor
 			$this->htmlname 			= $htmlname;
 			$this->toolbarname = $shorttoolbarname;
 			$this->toolbarstartexpanded = $toolbarstartexpanded;
-			$this->rows					= max(ROWS_3, $rows);
+			$this->rows					= max((defined('ROWS_3') ? ROWS_3 : 3), $rows);	// ROWS_3 is defined by main.inc.php only
 			$this->cols					= (preg_match('/%/', $cols) ? $cols : max(40, $cols)); // If $cols is a percent, we keep it, otherwise, we take max
 			$this->height               = $height;
 			$this->width				= $width;

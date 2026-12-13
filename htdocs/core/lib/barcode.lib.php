@@ -191,7 +191,7 @@ function barcode_gen_ean_sum($ean)
 		}
 		$even = !$even;
 	}
-	return (10 - ((3 * $esum + $osum) % 10)) % 10;
+	return (10 - (((int) (3 * $esum + $osum)) % 10)) % 10;
 }
 
 

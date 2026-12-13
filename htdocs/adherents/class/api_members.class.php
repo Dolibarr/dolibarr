@@ -65,7 +65,7 @@ class Members extends DolibarrApi
 	 *
 	 * Return an array with member information
 	 *
-	 * @param   int     $id				ID of member
+	 * @param   int     $id				ID of member (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @throws	RestException	403		Access denied
@@ -259,6 +259,8 @@ class Members extends DolibarrApi
 	 *
 	 * Get a list of members
 	 *
+	 * @since 25.0.0 Parameter count
+	 *
 	 * @param string    $sortfield  		Sort field
 	 * @param string    $sortorder  		Sort order
 	 * @param int       $limit      		Limit for list
@@ -269,16 +271,17 @@ class Members extends DolibarrApi
 	 *                              		Example: "(t.ref:like:'SO-%') and ((t.date_creation:>:'20160101') or (t.nature:is:NULL))"
 	 * @param string	$properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool      $pagination_data    If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
+	 * @param int		$count				Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return array    					Array of member objects
-	 * @phan-return array<array<string,null|int|float|string>>
-	 * @phpstan-return array<array<string,null|int|float|string>>
+	 * @phan-return array<array<string,null|int|float|string>>|array{count:int}
+	 * @phpstan-return array<array<string,null|int|float|string>>|array{count:int}
 	 *
 	 * @throws	RestException	400		Error on SQL filters
 	 * @throws	RestException	403		Access denied
 	 * @throws	RestException	404		No Member found
 	 * @throws	RestException	503		Error when retrieving Member list
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $typeid = '', $category = 0, $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $typeid = '', $category = 0, $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		global $hookmanager;
 
@@ -319,10 +322,19 @@ class Members extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('t' => 'adherent', 'ef' => 'adherent_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
+			}
 		}
 
 		//this query will return total orders with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -348,7 +360,8 @@ class Members extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve member list : '.$this->db->lasterror());
+			dol_syslog(__METHOD__.' SQL error when retrieving member list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving member list');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
@@ -804,7 +817,7 @@ class Members extends DolibarrApi
 	 *
 	 * Return an array with member type information
 	 *
-	 * @param   int     $id				ID of member type
+	 * @param   int     $id				ID of member type (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @url GET /types/{id}
@@ -819,7 +832,11 @@ class Members extends DolibarrApi
 		}
 
 		$membertype = new AdherentType($this->db);
-		$result = $membertype->fetch($id);
+		if ($id == 0) {
+			$result = $membertype->initAsSpecimen();
+		} else {
+			$result = $membertype->fetch($id);
+		}
 		if (!$result) {
 			throw new RestException(404, 'member type not found');
 		}
@@ -836,6 +853,8 @@ class Members extends DolibarrApi
 	 *
 	 * Get a list of members types
 	 *
+	 * @since 25.0.0 Parameter count
+	 *
 	 * @param string    $sortfield  		Sort field
 	 * @param string    $sortorder  		Sort order
 	 * @param int       $limit      		Limit for list
@@ -843,9 +862,10 @@ class Members extends DolibarrApi
 	 * @param string    $sqlfilters 		Other criteria to filter answers separated by a comma. Syntax example "(t.libelle:like:'SO-%') and (t.subscription:=:'1')"
 	 * @param string	$properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool      $pagination_data    If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
+	 * @param int		$count				Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return array                		Array of member type objects
-	 * @phan-return array<array<string,null|int|float|string>>
-	 * @phpstan-return array<array<string,null|int|float|string>>
+	 * @phan-return array<array<string,null|int|float|string>>|array{count:int}
+	 * @phpstan-return array<array<string,null|int|float|string>>|array{count:int}
 	 *
 	 * @url GET /types/
 	 *
@@ -853,7 +873,7 @@ class Members extends DolibarrApi
 	 * @throws	RestException	404		No Member Type found
 	 * @throws	RestException	503		Error when retrieving Member list
 	 */
-	public function indexType($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function indexType($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		$obj_ret = array();
 
@@ -870,12 +890,21 @@ class Members extends DolibarrApi
 			$errormessage = '';
 			$sql .= forgeSQLFromUniversalSearchCriteria($sqlfilters, $errormessage);
 			if ($errormessage) {
-				throw new RestException(503, 'Error when validating parameter sqlfilters -> '.$errormessage);
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
+			}
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('t' => 'adherent_type', 'ef' => 'adherent_type_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
 			}
 		}
 
 		//this query will return total orders with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -901,7 +930,8 @@ class Members extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve member type list : '.$this->db->lasterror());
+			dol_syslog(__METHOD__.' SQL error when retrieving member type list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving member type list');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)

@@ -221,7 +221,8 @@ function dolSavePageContent($filetpl, Website $object, WebsitePage $objectpage, 
 		$tplcontent .= '<meta name="title" content="'.dol_string_nohtmltag($objectpage->title, 1, 'UTF-8').'" />'."\n";
 		$tplcontent .= '<meta name="description" content="'.dol_string_nohtmltag($objectpage->description, 1, 'UTF-8').'" />'."\n";
 		$tplcontent .= '<meta name="generator" content="'.DOL_APPLICATION_TITLE.' '.DOL_VERSION.' (https://www.dolibarr.org)" />'."\n";
-		$tplcontent .= '<meta name="dolibarr:pageid" content="'.((int) $objectpage->id).'" />'."\n";
+		$tplcontent .= '<meta name="dolibarr:websiteid" content="'.((int) $object->id).'" />'."\n";
+		$tplcontent .= '<meta name="dolibarr:websitepageid" content="'.((int) $objectpage->id).'" />'."\n";
 
 		// Add favicon if not already done in htmlheader
 		$htmldeaderindestdir = dol_sanitizePathName($conf->website->dir_temp.'/'.$object->ref.'/containers/htmlheader.html');
@@ -340,7 +341,7 @@ function dolSavePageContent($filetpl, Website $object, WebsitePage $objectpage, 
 
 		// Page content
 		$tplcontent .= '<!-- File content defined in Dolibarr website module editor -->'."\n";
-		$tplcontent .= '<body id="bodywebsite" class="bodywebsite bodywebpage-'.$objectpage->ref.'">'."\n";
+		$tplcontent .= '<body id="bodywebsite" class="bodywebsite bodywebpage-'.$objectpage->ref.' bodywebpagetype-'.dol_sanitizeKeyCode((string) $objectpage->type_container).'">'."\n";
 
 		// Import necessary environment for the config page
 		if ($objectpage->type_container == 'setup') {

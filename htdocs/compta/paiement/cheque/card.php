@@ -342,6 +342,9 @@ if ($action == 'create2') {
 	if ($result < 0) {
 		recordNotFound('', 0);
 	}
+	if (empty($object->id)) {
+		recordNotFound('', 0);
+	}
 
 	$h = 0;
 	$head = array();
