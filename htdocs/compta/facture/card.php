@@ -2285,8 +2285,6 @@ if (empty($reshook)) {
 				$object->type = Facture::TYPE_SITUATION;
 
 				if (!empty($origin) && !empty($originid)) {
-					include_once DOL_DOCUMENT_ROOT.'/core/lib/price.lib.php';
-
 					$object->origin = $origin;		// deprecated
 					$object->origin_type = $origin;
 					$object->origin_id = $originid;
@@ -2308,36 +2306,39 @@ if (empty($reshook)) {
 						}
 						$object->retained_warranty_date_limit = !empty($object->retained_warranty_date_limit) ? $object->retained_warranty_date_limit : $object->calculate_date_lim_reglement($object->retained_warranty_fk_cond_reglement);
 					}
+				}
 
-					foreach ($object->lines as $i => &$line) {
-						$line->fk_prev_id = $line->id;
-						$line->fetch_optionals();
-						if (getDolGlobalInt('INVOICE_USE_SITUATION') == 2) {
-							$line->situation_percent = 0;  // New situation percent must be 0 (No cumulative)
-						} else {
-							$line->situation_percent = $line->get_prev_progress($object->id); // get good progress including credit note
-						}
+				// Progress of the lines of the new situation and discounts already used: also when the previous situation
+				// is chosen in the form of a new invoice (no origin), otherwise the lines keep the progress and amounts of the previous one
+				include_once DOL_DOCUMENT_ROOT.'/core/lib/price.lib.php';
+				foreach ($object->lines as $i => &$line) {
+					$line->fk_prev_id = $line->id;
+					$line->fetch_optionals();
+					if (getDolGlobalInt('INVOICE_USE_SITUATION') == 2) {
+						$line->situation_percent = 0;  // New situation percent must be 0 (No cumulative)
+					} else {
+						$line->situation_percent = $line->get_prev_progress($object->id); // get good progress including credit note
+					}
 
-						// The $line->situation_percent has been modified, so we must recalculate all amounts
-						$tabprice = calcul_price_total($line->qty, $line->subprice, $line->remise_percent, $line->tva_tx, $line->localtax1_tx, $line->localtax2_tx, 0, 'HT', 0, $line->product_type, $mysoc, array(), $line->situation_percent);
-						$line->total_ht = (float) $tabprice[0];
-						$line->total_tva = (float) $tabprice[1];
-						$line->total_ttc = (float) $tabprice[2];
-						$line->total_localtax1 = (float) $tabprice[9];
-						$line->total_localtax2 = (float) $tabprice[10];
-						$line->multicurrency_total_ht  = (float) $tabprice[16];
-						$line->multicurrency_total_tva = (float) $tabprice[17];
-						$line->multicurrency_total_ttc = (float) $tabprice[18];
+					// The $line->situation_percent has been modified, so we must recalculate all amounts
+					$tabprice = calcul_price_total($line->qty, $line->subprice, $line->remise_percent, $line->tva_tx, $line->localtax1_tx, $line->localtax2_tx, 0, 'HT', 0, $line->product_type, $mysoc, array(), $line->situation_percent);
+					$line->total_ht = (float) $tabprice[0];
+					$line->total_tva = (float) $tabprice[1];
+					$line->total_ttc = (float) $tabprice[2];
+					$line->total_localtax1 = (float) $tabprice[9];
+					$line->total_localtax2 = (float) $tabprice[10];
+					$line->multicurrency_total_ht  = (float) $tabprice[16];
+					$line->multicurrency_total_tva = (float) $tabprice[17];
+					$line->multicurrency_total_ttc = (float) $tabprice[18];
 
-						// If fk_remise_except defined we check if the reduction has already been applied
-						if ($line->fk_remise_except) {
-							$discount = new DiscountAbsolute($line->db);
-							$result = $discount->fetch($line->fk_remise_except);
-							if ($result > 0) {
-								// Check if discount not already affected to another invoice
-								if ($discount->fk_facture_line > 0) {
-									$line->fk_remise_except = 0;
-								}
+					// If fk_remise_except defined we check if the reduction has already been applied
+					if ($line->fk_remise_except) {
+						$discount = new DiscountAbsolute($line->db);
+						$result = $discount->fetch($line->fk_remise_except);
+						if ($result > 0) {
+							// Check if discount not already affected to another invoice
+							if ($discount->fk_facture_line > 0) {
+								$line->fk_remise_except = 0;
 							}
 						}
 					}
