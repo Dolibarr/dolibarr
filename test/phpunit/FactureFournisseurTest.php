@@ -34,6 +34,8 @@ require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/fourn/class/fournisseur.facture.class.php';
 require_once dirname(__FILE__).'/../../htdocs/fourn/class/fournisseur.facture-rec.class.php';
 require_once dirname(__FILE__).'/../../htdocs/societe/class/societe.class.php';
+require_once dirname(__FILE__).'/../../htdocs/comm/action/class/actioncomm.class.php';
+require_once dirname(__FILE__).'/../../htdocs/fourn/class/paiementfourn.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -52,6 +54,37 @@ $conf->global->MAIN_DISABLE_ALL_MAILS = 1;
  */
 class FactureFournisseurTest extends CommonClassTest
 {
+	/**
+	 * Create an index line (llx_ecm_files) for a file attached to an object
+	 *
+	 * @param	DoliDB		$db			Database handler
+	 * @param	User		$user		User
+	 * @param	string		$filepath	Path relative to DOL_DATA_ROOT, as stored by the index
+	 * @param	string		$filename	File name
+	 * @param	CommonObject	$object		Object the file is attached to
+	 * @return	int						Id of the index line
+	 */
+	private function createEcmFileIndex($db, $user, $filepath, $filename, $object)
+	{
+		global $conf;
+
+		require_once DOL_DOCUMENT_ROOT.'/ecm/class/ecmfiles.class.php';
+
+		$ecmfile = new EcmFiles($db);
+		$ecmfile->filepath = $filepath;
+		$ecmfile->filename = $filename;
+		$ecmfile->label = md5($filepath.'/'.$filename);
+		$ecmfile->fullpath_orig = $filename;
+		$ecmfile->gen_or_uploaded = 'uploaded';
+		$ecmfile->entity = $conf->entity;
+		$ecmfile->src_object_type = $object->table_element;
+		$ecmfile->src_object_id = $object->id;
+		$result = $ecmfile->create($user);
+		$this->assertGreaterThan(0, $result, $ecmfile->errorsToString());
+
+		return $result;
+	}
+
 	/**
 	 * testFactureFournisseurCreate
 	 *
@@ -146,6 +179,44 @@ class FactureFournisseurTest extends CommonClassTest
 
 		$this->assertLessThan($result, 0, $localobject->errorsToString());
 		return $localobject;
+	}
+
+	/**
+	 * Check the supplier payment reference at trigger time and after creation.
+	 *
+	 * @param	FactureFournisseur	$invoice	Validated supplier invoice
+	 * @return	void
+	 *
+	 * @depends testFactureFournisseurValid
+	 */
+	public function testSupplierPaymentCreateReference($invoice)
+	{
+		global $db, $user;
+
+		$triggerRef = null;
+		$payment = $this->createPartialMock(PaiementFourn::class, array('call_trigger'));
+		$payment->db = $db;
+		$payment->expects($this->once())->method('call_trigger')
+			->with('PAYMENT_SUPPLIER_CREATE', $user)
+			->willReturnCallback(function () use ($payment, &$triggerRef) {
+				$triggerRef = $payment->ref;
+				return 0;
+			});
+		$payment->datepaye = dol_now();
+		$payment->amounts = array($invoice->id => $invoice->total_ttc);
+		$payment->paiementid = dol_getIdFromCode($db, 'LIQ', 'c_paiement', 'code', 'id', 1);
+		$paymentid = $payment->create($user);
+		$this->assertGreaterThan(0, $paymentid, $payment->errorsToString());
+
+		try {
+			$storedPayment = new PaiementFourn($db);
+			$this->assertGreaterThan(0, $storedPayment->fetch($paymentid));
+			$this->assertNotEmpty($payment->ref);
+			$this->assertSame($storedPayment->ref, $payment->ref);
+			$this->assertSame($storedPayment->ref, $triggerRef);
+		} finally {
+			$payment->delete($user, 1);
+		}
 	}
 
 	/**
@@ -264,6 +335,107 @@ class FactureFournisseurTest extends CommonClassTest
 	}
 
 	/**
+	 * testSendEmailsRemindersOncePerDay
+	 *
+	 * The reminder of a supplier invoice already sent today is not sent again, even if the label of its event is longer than 128 characters
+	 * (it is truncated when saved). A job that differs only by the recipient has its own memory.
+	 *
+	 * @return void
+	 */
+	public function testSendEmailsRemindersOncePerDay()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$savmailfrom = getDolGlobalString('MAIN_MAIL_EMAIL_FROM');
+		$conf->global->MAIN_MAIL_EMAIL_FROM = 'noreply@example.com';
+
+		$soc = new Societe($db);
+		$soc->name = 'Test supplier reminder '.dol_print_date(dol_now(), 'dayhourlog');
+		$soc->fournisseur = 1;
+		$soc->code_fournisseur = -1;
+		$this->assertGreaterThan(0, $soc->create($user), $soc->errorsToString());
+
+		// Validated and unpaid invoice, due 7 days ago
+		$invoice = new FactureFournisseur($db);
+		$invoice->socid = $soc->id;
+		$invoice->ref_supplier = 'SUPPLIER-REMINDER-'.dol_print_date(dol_now(), 'dayhourlog');
+		$invoice->type = FactureFournisseur::TYPE_STANDARD;
+		$invoice->date = dol_now();
+		$this->assertGreaterThan(0, $invoice->create($user), $invoice->errorsToString());
+		$this->assertGreaterThan(0, $invoice->addline('Service', 100, 19, 0, 0, 1), $invoice->errorsToString());
+		$this->assertGreaterThan(0, $invoice->validate($user), $invoice->errorsToString());
+		$duedate = dol_get_first_hour(dol_time_plus_duree(dol_now(), -7, 'd'), 'gmt');
+		$db->query("UPDATE ".MAIN_DB_PREFIX."facture_fourn SET paye = 0, date_lim_reglement = '".$db->idate($duedate, 'gmt')."' WHERE rowid = ".((int) $invoice->id));
+
+		// The reminder was already sent today: its event has a label longer than 128 characters, so it is truncated when saved, and with a quote, so it is sanitized
+		$template = '"Reminder" template with a very long name to check that the event of a reminder already sent is still found';
+		$db->query("INSERT INTO ".MAIN_DB_PREFIX."c_email_templates (entity, type_template, private, datec, label, position, enabled, active, topic, joinfiles, content) VALUES (1, 'invoice_supplier_send', 0, '".$db->idate(dol_now())."', '".$db->escape($template)."', 990, '1', 1, 'Topic', 0, 'Content')");
+		$event = new ActionComm($db);
+		$event->type_code = 'AC_OTH_AUTO';
+		$event->code = 'AC_EMAIL';
+		$event->label = 'sendEmailsRemindersOnInvoiceDueDateOK (nbdays=-7 paymentmode=all datetouse=duedate forcerecipient=a@b.co template='.$template.')';
+		$event->socid = $soc->id;
+		$event->elementtype = 'invoice_supplier';
+		$event->elementid = $invoice->id;
+		$event->datep = dol_now();
+		$event->datef = $event->datep;
+		$event->percentage = -1;
+		$event->authorid = $user->id;
+		$event->userownerid = $user->id;
+		$this->assertGreaterThan(128, dol_strlen($event->label));
+		$this->assertGreaterThan(0, $event->create($user), (string) $event->error);
+
+		// Mails are disabled here: a reminder sent again fails to be sent and the job returns the error
+		$localobject = new FactureFournisseur($db);
+		$localobject->sendEmailsRemindersOnSupplierInvoiceDueDate(-7, 'all', $template, 'duedate', 'a@b.co');
+		$this->assertEquals('', $localobject->error, 'The reminder was sent again');
+
+		// Another job that differs only by the recipient has its own memory, even if the label is truncated: its reminder is sent
+		$localobject->sendEmailsRemindersOnSupplierInvoiceDueDate(-7, 'all', $template, 'duedate', 'c@b.co');
+		$this->assertNotEquals('', $localobject->error, 'The reminder of a job with another recipient was not sent');
+
+		$db->query("DELETE FROM ".MAIN_DB_PREFIX."c_email_templates WHERE label = '".$db->escape($template)."'");
+		$conf->global->MAIN_MAIL_EMAIL_FROM = $savmailfrom;
+	}
+
+	/**
+	 * testFactureFournisseurPaymentReference
+	 *
+	 * The payment reference given by the supplier is checked (QR reference or RF), then stored and read back.
+	 *
+	 * @return void
+	 */
+	public function testFactureFournisseurPaymentReference()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$this->assertSame('', FactureFournisseur::checkPaymentReference(''));
+		$this->assertSame('', FactureFournisseur::checkPaymentReference('210000000003139471430009017'));
+		$this->assertSame('', FactureFournisseur::checkPaymentReference('RF18539007547034'));
+		$this->assertSame('ErrorQRReferenceNotValid', FactureFournisseur::checkPaymentReference('210000000003139471430009018'));
+		$this->assertSame('ErrorPaymentReferenceOfAccountNotValid', FactureFournisseur::checkPaymentReference('RF19539007547034'));
+
+		$localobject = new FactureFournisseur($db);
+		$localobject->initAsSpecimen();
+		$this->assertGreaterThan(0, $localobject->create($user), $localobject->errorsToString());
+		$localobject->fetch($localobject->id);
+
+		$localobject->payment_reference = '210000000003139471430009017';
+		$this->assertGreaterThan(0, $localobject->update($user), $localobject->errorsToString());
+
+		$localobject->fetch($localobject->id);
+		$this->assertSame('210000000003139471430009017', $localobject->payment_reference);
+	}
+
+	/**
 	 * testFactureFournisseurRecGetNextDate
 	 *
 	 * @return	void
@@ -289,6 +461,122 @@ class FactureFournisseurTest extends CommonClassTest
 			}
 		} finally {
 			date_default_timezone_set($savtz);
+		}
+	}
+
+	/**
+	 * A payment in the invoice currency that settles its whole remaining amount closes the supplier invoice,
+	 * even when converting that amount gives one cent less than the sum of the converted lines.
+	 *
+	 * @return	void
+	 */
+	public function testFactureFournisseurPaidInInvoiceCurrencyIsClosed()
+	{
+		global $conf, $user, $langs, $db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		require_once DOL_DOCUMENT_ROOT.'/multicurrency/class/multicurrency.class.php';
+		$savmodmulticurrency = $conf->modules['multicurrency'] ?? null;
+		$conf->modules['multicurrency'] = 'multicurrency';
+		if (!MultiCurrency::getIdFromCode($db, 'USD')) {
+			$currency = new MultiCurrency($db);
+			$currency->code = 'USD';
+			$currency->name = 'US Dollar';
+			$this->assertGreaterThan(0, $currency->create($user), 'MultiCurrency::create failed: '.implode(',', $currency->errors));
+		}
+
+		$rate = 1.0862009;
+		$unitpriceininvoicecurrency = 100.10;
+
+		$invoice = new FactureFournisseur($db);
+		$invoice->initAsSpecimen();
+		$invoice->lines = array();
+		$invoice->ref_supplier = 'PAIDININVOICECURRENCY'.dol_now();
+		$invoice->multicurrency_code = 'USD';
+		$invoice->multicurrency_tx = $rate;
+		$this->assertLessThan($invoice->create($user), 0, 'FactureFournisseur::create failed: '.$invoice->error);
+		for ($i = 0; $i < 2; $i++) {
+			$result = $invoice->addline('Line in invoice currency', 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 'HT', 0, -1, 0, array(), null, 0, $unitpriceininvoicecurrency);
+			$this->assertLessThan($result, 0, 'FactureFournisseur::addline failed: '.$invoice->error);
+		}
+		$this->assertLessThan($invoice->validate($user), 0, 'FactureFournisseur::validate failed: '.$invoice->error);
+		$invoice->fetch($invoice->id);
+
+		$amountininvoicecurrency = (float) price2num($invoice->multicurrency_total_ttc, 'MT');
+		$this->assertNotEquals((float) price2num($amountininvoicecurrency / $rate, 'MT'), (float) price2num($invoice->total_ttc, 'MT'), 'Test needs lines whose converted sum differs from the converted total');
+
+		$payment = new PaiementFourn($db);
+		$payment->datepaye = dol_now();
+		$payment->multicurrency_amounts = array($invoice->id => $amountininvoicecurrency);
+		$payment->multicurrency_code = array($invoice->id => 'USD');
+		$payment->multicurrency_tx = array($invoice->id => $rate);
+		$payment->paiementcode = 'LIQ';
+		$payment->paiementid = dol_getIdFromCode($db, $payment->paiementcode, 'c_paiement', 'code', 'id', 1);
+		$paymentid = $payment->create($user, 1);
+		$this->assertLessThan($paymentid, 0, 'PaiementFourn::create failed: '.$payment->error);
+
+		$invoice->fetch($invoice->id);
+		$this->assertEquals((float) price2num($invoice->total_ttc, 'MT'), (float) price2num($payment->amount, 'MT'), 'Payment amount in company currency differs from the invoice total');
+		$this->assertEquals(FactureFournisseur::STATUS_CLOSED, $invoice->status, 'Supplier invoice fully paid in its currency is not closed');
+
+		if ($savmodmulticurrency === null) {
+			unset($conf->modules['multicurrency']);
+		} else {
+			$conf->modules['multicurrency'] = $savmodmulticurrency;
+		}
+	}
+
+	/**
+	 * Validating a draft supplier invoice must rename the index lines of its attached files,
+	 * also outside the first entity, where the indexed path starts with the entity number.
+	 *
+	 * @return	void
+	 */
+	public function testFactureFournisseurValidRenamesEcmFilesIndexOutsideFirstEntity()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		require_once DOL_DOCUMENT_ROOT.'/ecm/class/ecmfiles.class.php';
+
+		// Simulate an entity other than the first one: its documents are stored under DOL_DATA_ROOT/<entity>/
+		$savdiroutput = $conf->fournisseur->facture->dir_output;
+		$conf->fournisseur->facture->dir_output = DOL_DATA_ROOT.'/2/fournisseur/facture';
+
+		try {
+			$localobject = new FactureFournisseur($db);
+			$localobject->initAsSpecimen();
+			$localobject->ref_supplier = 'SUPPLIER_REF_ECM_INDEX_'.dol_print_date(dol_now(), 'dayhourlog');
+			$result = $localobject->create($user);
+			$this->assertGreaterThan(0, $result, $localobject->errorsToString());
+
+			$provref = $localobject->ref;
+			$exdir = get_exdir($localobject->id, 2, 0, 0, $localobject, 'invoice_supplier');
+			$idprefixed = $this->createEcmFileIndex($db, $user, '2/fournisseur/facture/'.$exdir.$provref, $provref.'-repro.txt', $localobject);
+			$idother = $this->createEcmFileIndex($db, $user, '2/fournisseur/facture/'.$exdir.$provref, 'other.txt', $localobject);
+
+			$result = $localobject->validate($user);
+			$this->assertGreaterThan(0, $result, $localobject->errorsToString());
+			$newref = $localobject->ref;
+			$this->assertNotEquals($provref, $newref);
+
+			$ecmfile = new EcmFiles($db);
+			$ecmfile->fetch($idprefixed);
+			$this->assertEquals('2/fournisseur/facture/'.$exdir.$newref, $ecmfile->filepath);
+			$this->assertEquals($newref.'-repro.txt', $ecmfile->filename);
+
+			$ecmfile = new EcmFiles($db);
+			$ecmfile->fetch($idother);
+			$this->assertEquals('2/fournisseur/facture/'.$exdir.$newref, $ecmfile->filepath);
+			$this->assertEquals('other.txt', $ecmfile->filename);
+		} finally {
+			$conf->fournisseur->facture->dir_output = $savdiroutput;
 		}
 	}
 }

@@ -321,10 +321,15 @@ class PaymentLoan extends CommonObject
 
 				$this->bank_account = $obj->fk_account;
 				$this->bank_line = $obj->fk_bank;
-			}
-			$this->db->free($resql);
 
-			return 1;
+				$this->db->free($resql);
+
+				return 1;
+			} else {
+				$this->db->free($resql);
+
+				return 0;
+			}
 		} else {
 			$this->error = "Error ".$this->db->lasterror();
 			return -1;

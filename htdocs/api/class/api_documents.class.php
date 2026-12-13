@@ -4,7 +4,7 @@
  * Copyright (C) 2016		Laurent Destailleur		<eldy@users.sourceforge.net>
  * Copyright (C) 2016   	Jean-François Ferry     <jfefe@aternatik.fr>
  * Copyright (C) 2023   	Romain Neil             <contact@romain-neil.fr>
- * Copyright (C) 2024-2025  Frédéric France			<frederic.france@free.fr>
+ * Copyright (C) 2024-2026  Frédéric France			<frederic.france@free.fr>
  * Copyright (C) 2025-2026	MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2025		William Mead			<william@m34d.com>
  * Copyright (C) 2025-2026	Charlene Benke			<charlene@patas-monkey.com>
@@ -26,7 +26,6 @@
 
 use Luracast\Restler\RestException;
 
-require_once DOL_DOCUMENT_ROOT.'/main.inc.php';
 require_once DOL_DOCUMENT_ROOT.'/api/class/api.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 
@@ -85,6 +84,10 @@ class Documents extends DolibarrApi
 		if ($modulepart == 'task' || $modulepart == 'project_task') {
 			$modulepart = 'project_task';
 		}
+		// 'agenda' uses the generic case of dol_check_secure_access_document() that only allows admins. Other users need the agenda permissions of 'actions'.
+		if ($modulepart == 'agenda' && empty(DolibarrApiAccess::$user->admin)) {
+			$modulepart = 'actions';
+		}
 
 		//--- Finds and returns the document
 		$entity = $conf->entity;
@@ -136,13 +139,14 @@ class Documents extends DolibarrApi
 		$filename = basename($original_file);
 		$original_file_osencoded = dol_osencode($original_file); // New file name encoded in OS encoding charset
 
-		if (!file_exists($original_file_osencoded)) {
+		// A directory (as returned by GET /documents/directory) is not a file that can be downloaded
+		if (!dol_is_file($original_file)) {
 			dol_syslog("Try to download not found file ".$original_file_osencoded, LOG_WARNING);
 			throw new RestException(404, 'File not found');
 		}
 
 		$file_content = file_get_contents($original_file_osencoded);
-		return array('filename' => $filename, 'content-type' => dol_mimetype($filename), 'filesize' => filesize($original_file), 'content' => base64_encode($file_content), 'encoding' => 'base64');
+		return array('filename' => $filename, 'content-type' => dol_mimetype($filename), 'filesize' => dol_filesize($original_file), 'content' => base64_encode($file_content), 'encoding' => 'base64');
 	}
 
 
@@ -151,7 +155,7 @@ class Documents extends DolibarrApi
 	 *
 	 * Test sample 1: { "modulepart": "invoice", "original_file": "FA1701-001/FA1701-001.pdf", "doctemplate": "crabe", "langcode": "fr_FR" }.
 	 *
-	 * Supported modules: invoice, order, proposal, contract, supplier invoice, shipment, mrp
+	 * Supported modules: invoice, supplier_invoice, order, proposal, contract, shipment, mrp, expensereport, holiday, product, stock, intervention
 	 *
 	 * @since	7.0.0	Initial implementation, support for invoice, order and proposal documents
 	 * @since	18.0.0	Added support for contract and suppliers invoice documents
@@ -160,7 +164,7 @@ class Documents extends DolibarrApi
 	 * @since	23.0.0	Added support for expense report documents
 	 * @since	23.0.0	Added support for product documents
 	 *
-	 * @param   string  $modulepart		Name of module or area concerned by file download ('thirdparty', 'member', 'proposal', 'supplier_proposal', 'order', 'supplier_order', 'invoice', 'supplier_invoice', 'shipment', 'project',  ...)
+	 * @param   string  $modulepart		Name of module or area concerned by document generation ('invoice', 'supplier_invoice', 'order', 'proposal', 'contract', 'shipment', 'mrp', 'expensereport', 'holiday', 'product', 'stock', 'intervention')
 	 * @param   string  $original_file  Relative path with filename, relative to modulepart (for example: IN201701-999/IN201701-999.pdf).
 	 * @param	string	$doctemplate	Set here the doc template to use for document generation (If not set, use the default template).
 	 * @param	string	$langcode		Language code like 'en_US', 'fr_FR', 'es_ES', ... (If not set, use the default language).
@@ -172,7 +176,7 @@ class Documents extends DolibarrApi
 	 *
 	 * @throws	RestException	400		Bad value for parameter modulepart or original_file
 	 * @throws	RestException	403		Access denied
-	 * @throws	RestException	404		Invoice, Order, Proposal, Contract or Shipment not found
+	 * @throws	RestException	404		Object or generated file not found
 	 * @throws	RestException	500		Error generating document
 	 * @throws	RestException	501		File not found
 	 */
@@ -245,206 +249,89 @@ class Documents extends DolibarrApi
 		$hidedesc = !getDolGlobalString('MAIN_GENERATE_DOCUMENTS_HIDE_DESC') ? 0 : 1;
 		$hideref = !getDolGlobalString('MAIN_GENERATE_DOCUMENTS_HIDE_REF') ? 0 : 1;
 
-		$templateused = '';
-
+		// Find the object the document is generated for (its ref is the file name without extension)
 		if ($modulepart == 'facture' || $modulepart == 'invoice') {
 			require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
 			$tmpobject = new Facture($this->db);
-			$result = $tmpobject->fetch(0, preg_replace('/\.[^\.]+$/', '', basename($original_file)));
-			if (!$result) {
-				throw new RestException(404, 'Invoice not found');
-			}
-
-			$templateused = $doctemplate ? $doctemplate : $tmpobject->model_pdf;
-			$result = $tmpobject->generateDocument($templateused, $outputlangs, $hidedetails, $hidedesc, $hideref);
-			if ($result <= 0) {
-				throw new RestException(500, 'Error generating document');
-			}
-		} elseif ($modulepart == 'facture_fournisseur' || $modulepart == 'invoice_supplier') {
-			require_once DOL_DOCUMENT_ROOT . '/fourn/class/fournisseur.facture.class.php';
+			$objectlabel = 'Invoice';
+		} elseif ($modulepart == 'facture_fournisseur' || $modulepart == 'invoice_supplier' || $modulepart == 'supplier_invoice') {
+			require_once DOL_DOCUMENT_ROOT.'/fourn/class/fournisseur.facture.class.php';
 			$tmpobject = new FactureFournisseur($this->db);
-			$result = $tmpobject->fetch(0, preg_replace('/\.[^\.]+$/', '', basename($original_file)));
-			if (!$result) {
-				throw new RestException(404, 'Supplier invoice not found');
-			}
-
-			$templateused = $doctemplate ? $doctemplate : $tmpobject->model_pdf;
-			$result = $tmpobject->generateDocument($templateused, $outputlangs, $hidedetails, $hidedesc, $hideref);
-			if ($result < 0) {
-				throw new RestException(500, 'Error generating document');
-			}
+			$objectlabel = 'Supplier invoice';
 		} elseif ($modulepart == 'commande' || $modulepart == 'order') {
 			require_once DOL_DOCUMENT_ROOT.'/commande/class/commande.class.php';
 			$tmpobject = new Commande($this->db);
-			$result = $tmpobject->fetch(0, preg_replace('/\.[^\.]+$/', '', basename($original_file)));
-			if (!$result) {
-				throw new RestException(404, 'Order not found');
-			}
-			$templateused = $doctemplate ? $doctemplate : $tmpobject->model_pdf;
-			$result = $tmpobject->generateDocument($templateused, $outputlangs, $hidedetails, $hidedesc, $hideref);
-			if ($result <= 0) {
-				throw new RestException(500, 'Error generating document');
-			}
+			$objectlabel = 'Order';
 		} elseif ($modulepart == 'propal' || $modulepart == 'proposal') {
 			require_once DOL_DOCUMENT_ROOT.'/comm/propal/class/propal.class.php';
 			$tmpobject = new Propal($this->db);
-			$result = $tmpobject->fetch(0, preg_replace('/\.[^\.]+$/', '', basename($original_file)));
-			if (!$result) {
-				throw new RestException(404, 'Proposal not found');
-			}
-			$templateused = $doctemplate ? $doctemplate : $tmpobject->model_pdf;
-			$result = $tmpobject->generateDocument($templateused, $outputlangs, $hidedetails, $hidedesc, $hideref);
-			if ($result <= 0) {
-				throw new RestException(500, 'Error generating document');
-			}
+			$objectlabel = 'Proposal';
 		} elseif ($modulepart == 'contrat' || $modulepart == 'contract') {
-			require_once DOL_DOCUMENT_ROOT . '/contrat/class/contrat.class.php';
-
+			require_once DOL_DOCUMENT_ROOT.'/contrat/class/contrat.class.php';
 			$tmpobject = new Contrat($this->db);
-			$result = $tmpobject->fetch(0, preg_replace('/\.[^\.]+$/', '', basename($original_file)));
-
-			if (!$result) {
-				throw new RestException(404, 'Contract not found');
-			}
-
-			$templateused = $doctemplate ? $doctemplate : $tmpobject->model_pdf;
-			$result = $tmpobject->generateDocument($templateused, $outputlangs, $hidedetails, $hidedesc, $hideref);
-
-			if ($result <= 0) {
-				throw new RestException(500, 'Error generating document');
-			}
+			$objectlabel = 'Contract';
 		} elseif ($modulepart == 'expedition' || $modulepart == 'shipment') {
-			require_once DOL_DOCUMENT_ROOT . '/expedition/class/expedition.class.php';
-
+			require_once DOL_DOCUMENT_ROOT.'/expedition/class/expedition.class.php';
 			$tmpobject = new Expedition($this->db);
-			$result = $tmpobject->fetch(0, preg_replace('/\.[^\.]+$/', '', basename($original_file)));
-
-			if (!$result) {
-				throw new RestException(404, 'Shipment not found');
-			}
-
-			$templateused = $doctemplate ? $doctemplate : $tmpobject->model_pdf;
-			$result = $tmpobject->generateDocument($templateused, $outputlangs, $hidedetails, $hidedesc, $hideref);
-
-			if ($result <= 0) {
-				throw new RestException(500, 'Error generating document');
-			}
+			$objectlabel = 'Shipment';
 		} elseif ($modulepart == 'mrp') {
-			require_once DOL_DOCUMENT_ROOT . '/mrp/class/mo.class.php';
-
+			require_once DOL_DOCUMENT_ROOT.'/mrp/class/mo.class.php';
 			$tmpobject = new Mo($this->db);
-			$result = $tmpobject->fetch(0, preg_replace('/\.[^\.]+$/', '', basename($original_file)));
-
-			if (!$result) {
-				throw new RestException(404, 'MO not found');
-			}
-
-			$templateused = $doctemplate ? $doctemplate : $tmpobject->model_pdf;
-			$result = $tmpobject->generateDocument($templateused, $outputlangs, $hidedetails, $hidedesc, $hideref);
-
-			if ($result <= 0) {
-				throw new RestException(500, 'Error generating document');
-			}
+			$objectlabel = 'MO';
 		} elseif ($modulepart == 'expensereport') {
 			require_once DOL_DOCUMENT_ROOT.'/expensereport/class/expensereport.class.php';
-
 			$tmpobject = new ExpenseReport($this->db);
-			$result = $tmpobject->fetch(0, preg_replace('/\.[^\.]+$/', '', basename($original_file)));
-
-			if (!$result) {
-				throw new RestException(404, 'Expense report not found');
-			}
-
-			$templateused = $doctemplate ? $doctemplate : $tmpobject->model_pdf;
-			$result = $tmpobject->generateDocument($templateused, $outputlangs, $hidedetails, $hidedesc, $hideref);
-
-			if ($result <= 0) {
-				throw new RestException(500, 'Error generating document');
-			}
+			$objectlabel = 'Expense report';
 		} elseif ($modulepart == 'holiday') {
 			require_once DOL_DOCUMENT_ROOT.'/holiday/class/holiday.class.php';
-
 			$tmpobject = new Holiday($this->db);
-			$result = $tmpobject->fetch(0, preg_replace('/\.[^\.]+$/', '', basename($original_file)));
-
-			if (!$result) {
-				throw new RestException(404, 'Holiday not found');
-			}
-
-			$templateused = $doctemplate ? $doctemplate : $tmpobject->model_pdf;
-			$result = $tmpobject->generateDocument($templateused, $outputlangs, $hidedetails, $hidedesc, $hideref);
-
-			if ($result <= 0) {
-				throw new RestException(500, 'Error generating document');
-			}
+			$objectlabel = 'Holiday';
 		} elseif ($modulepart == 'product') {
-			require_once DOL_DOCUMENT_ROOT . '/product/class/product.class.php';
-
+			require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
 			$tmpobject = new Product($this->db);
-			$result = $tmpobject->fetch(0, preg_replace('/\.[^\.]+$/', '', basename($original_file)));
-
-			if (!$result) {
-				throw new RestException(404, 'Product not found');
-			}
-
-			$templateused = $doctemplate ? $doctemplate : $tmpobject->model_pdf;
-			$result = $tmpobject->generateDocument($templateused, $outputlangs, $hidedetails, $hidedesc, $hideref);
-
-			if ($result <= 0) {
-				throw new RestException(500, 'Error generating document');
-			}
+			$objectlabel = 'Product';
 		} elseif ($modulepart == 'stock' || $modulepart == 'entrepot') {
-			require_once DOL_DOCUMENT_ROOT . '/product/stock/class/entrepot.class.php';
-
+			require_once DOL_DOCUMENT_ROOT.'/product/stock/class/entrepot.class.php';
 			$tmpobject = new Entrepot($this->db);
-			$result = $tmpobject->fetch(0, preg_replace('/\.[^\.]+$/', '', basename($original_file)));
-
-			if (!$result) {
-				throw new RestException(404, 'Warehouse not found');
-			}
-
-			$templateused = $doctemplate ? $doctemplate : $tmpobject->model_pdf;
-			$result = $tmpobject->generateDocument($templateused, $outputlangs, $hidedetails, $hidedesc, $hideref);
-
-			if ($result <= 0) {
-				throw new RestException(500, 'Error generating document');
-			}
-		} elseif ($modulepart == 'fichinter' || $modulepart == 'intervention') {
-			require_once DOL_DOCUMENT_ROOT . '/fichinter/class/fichinter.class.php';
-
+			$objectlabel = 'Warehouse';
+		} elseif ($modulepart == 'fichinter' || $modulepart == 'ficheinter' || $modulepart == 'intervention') {
+			require_once DOL_DOCUMENT_ROOT.'/fichinter/class/fichinter.class.php';
 			$tmpobject = new Fichinter($this->db);
-			$result = $tmpobject->fetch(0, preg_replace('/\.[^\.]+$/', '', basename($original_file)));
-
-			if (!$result) {
-				throw new RestException(404, 'Intervention not found');
-			}
-
-			$templateused = $doctemplate ? $doctemplate : $tmpobject->model_pdf;
-			$result = $tmpobject->generateDocument($templateused, $outputlangs, $hidedetails, $hidedesc, $hideref);
-
-			if ($result <= 0) {
-				throw new RestException(500, 'Error generating document');
-			}
+			$objectlabel = 'Intervention';
 		} else {
 			throw new RestException(403, 'Generation not available for this modulepart');
+		}
+
+		$result = $tmpobject->fetch(0, preg_replace('/\.[^\.]+$/', '', basename($original_file)));
+		if ($result < 0) {
+			throw new RestException(500, 'Error when fetching '.$objectlabel);
+		}
+		if ($result == 0) {
+			throw new RestException(404, $objectlabel.' not found');
+		}
+
+		$templateused = $doctemplate ? $doctemplate : $tmpobject->model_pdf;
+		$result = $tmpobject->generateDocument($templateused, $outputlangs, $hidedetails, $hidedesc, $hideref);
+		if ($result <= 0) {
+			throw new RestException(500, 'Error generating document');
 		}
 
 		$filename = basename($original_file);
 		$original_file_osencoded = dol_osencode($original_file); // New file name encoded in OS encoding charset
 
-		if (!file_exists($original_file_osencoded)) {
+		if (!dol_is_file($original_file)) {
 			throw new RestException(404, 'File not found');
 		}
 
 		$file_content = file_get_contents($original_file_osencoded);
-		return array('filename' => $filename, 'content-type' => dol_mimetype($filename), 'filesize' => filesize($original_file), 'content' => base64_encode($file_content), 'langcode' => $outputlangs->defaultlang, 'template' => $templateused, 'encoding' => 'base64');
+		return array('filename' => $filename, 'content-type' => dol_mimetype($filename), 'filesize' => dol_filesize($original_file), 'content' => base64_encode($file_content), 'langcode' => $outputlangs->defaultlang, 'template' => $templateused, 'encoding' => 'base64');
 	}
 
 	/**
 	 * List all documents of an element
 	 *
 	 * Use element ID or Ref.
-	 * Supported modules: thirdparty, user, member, proposal, order, supplier_order, shipment, invoice, supplier_invoice, product, event, expensereport, knowledgemanagement, category, contract, project, project_task
+	 * Supported modules: thirdparty, user, member, proposal, order, supplier_order, shipment, invoice, supplier_invoice, product, event, expensereport, knowledgemanagement, category, contract, project, project_task, intervention, stock
 	 *
 	 * @since	7.0.0	Initial implementation
 	 *
@@ -481,26 +368,56 @@ class Documents extends DolibarrApi
 
 		$id = (empty($id) ? 0 : $id);
 
-		if ($modulepart == 'facture_fournisseur') {
-			$modulepart = 'supplier_invoice';	// Alias unknown by fetchObjectByElement()
-		}
+		// Aliases unknown by fetchObjectByElement() or by the check of permission on module below
+		$modulepartaliases = array(
+			'agenda' => 'action',
+			'event' => 'action',
+			'company' => 'societe',
+			'thirdparty' => 'societe',
+			'entrepot' => 'stock',
+			'facture_fournisseur' => 'supplier_invoice',
+			'invoice_supplier' => 'supplier_invoice',
+			'fichinter' => 'ficheinter',
+			'intervention' => 'ficheinter',
+			'order_supplier' => 'supplier_order',
+			'produit' => 'product',
+			'propale' => 'propal',
+			'proposal' => 'propal',
+			'shipping' => 'shipment',
+			'socpeople' => 'contact',
+			'task' => 'project_task',
+		);
+		$modulepart = $modulepartaliases[$modulepart] ?? $modulepart;
 
 		// Define $object
 		$object = fetchObjectByElement($id, $modulepart, $ref);		// Note that we don't mind id and ref, we want to get a valid instantiated $object but not necessarily initialized
 		if (!is_object($object)) {
-			throw new RestException(404, 'Module for modulepart = '.$modulepart." is not enabled (or not yet supported by API");
+			throw new RestException(404, 'Object not found, or module for modulepart = '.$modulepart.' is not enabled (or not yet supported by API)');
 		}
 
 		// Define $upload_dir to scan
 		if ($object->element == 'invoice_supplier' && $object->id > 0) {
 			// Supplier invoices are stored under a hashed subdir, as in the other methods of this file
 			$upload_dir = getMultidirOutput($object).'/'.get_exdir($object->id, 2, 0, 0, $object, 'invoice_supplier').dol_sanitizeFileName($object->ref);
+		} elseif ($object->element == 'mo') {
+			// The element of a manufacturing order is 'mo' but its module is 'mrp', as in mrp/mo_document.php
+			$upload_dir = (string) getMultidirOutput($object, 'mrp', 1);
+		} elseif ($object->element == 'contact' && $object->id > 0) {
+			// Contacts are stored into a subdir of the module of third parties, as in contact/document.php
+			$upload_dir = getMultidirOutput($object, 'societe').'/contact/'.dol_sanitizeFileName($object->ref);
 		} else {
 			$upload_dir = (string) getMultidirOutput($object, '', 1);
 		}
 
 		// Check object-level permissions
-		$ok = checkUserAccessToObject(DolibarrApiAccess::$user, array($object->element), $object, $object->table_element, '');
+		$feature = $object->element;
+		$dbt_select = 'rowid';
+		if ($object->element == 'action') {
+			// The check on owner and attendees of an event is done on feature 'agenda' only, and the primary key of its table is id
+			$feature = 'agenda';
+			$dbt_select = 'id';
+		}
+		$ok = checkUserAccessToObject(DolibarrApiAccess::$user, array($feature), $object, $object->table_element, '', 'fk_soc', $dbt_select);
 		if (empty($ok)) {
 			throw new RestException(403, 'Access not allowed to this object (refused by checkUserAccessToObject)');
 		}
@@ -512,7 +429,7 @@ class Documents extends DolibarrApi
 			}
 		} elseif ($modulepart == 'user') {
 			// Can get doc if has permission to read all user or if it is user itself
-			if (!DolibarrApiAccess::$user->hasRight('user', 'user', 'lire') && DolibarrApiAccess::$user->id != $id) {
+			if (!DolibarrApiAccess::$user->hasRight('user', 'user', 'lire') && DolibarrApiAccess::$user->id != $object->id) {
 				throw new RestException(403);
 			}
 		} elseif ($modulepart == 'adherent' || $modulepart == 'member') {
@@ -635,12 +552,24 @@ class Documents extends DolibarrApi
 
 		$filearray = dol_dir_list($upload_dir, $type, $recursive, '', '(\.meta|_preview.*\.png)$', $sortfield, (strtolower($sortorder) == 'desc' ? SORT_DESC : SORT_ASC), 1);
 
-		$countarray = is_array($filearray) ? count($filearray) : 0;
-
 		if (empty($filearray)) {
 			throw new RestException(404, 'Search for modulepart '.$modulepart.' with Id '.$id.(!empty($ref) ? ' or Ref '.$ref : '').' does not return any document.');
 		} else {
-			$filearray = array_slice($filearray, $limit * $page, $limit);
+			// Set the content-type of all files and filter on $content_type before the pagination, so pages and total are right
+			// even if the files are not indexed into the ECM table
+			$arraycontenttype = explode(",", $content_type);
+			foreach ($filearray as $tmpkey => $tmpval) {
+				$filearray[$tmpkey]['content-type'] = dol_mimetype((string) $tmpval['relativename']);
+				if (!empty($content_type) && !in_array(($filearray[$tmpkey]['content-type'] ?: 'UNKNOWN'), $arraycontenttype)) {
+					unset($filearray[$tmpkey]);
+				}
+			}
+			$filearray = array_values($filearray);	// Keep a JSON list and not an object after the unset
+			$countarray = count($filearray);
+
+			if ($limit > 0) {
+				$filearray = array_slice($filearray, $limit * $page, $limit);
+			}
 			if (($object->id) > 0 && !empty($modulepart)) {
 				require_once DOL_DOCUMENT_ROOT.'/ecm/class/ecmfiles.class.php';
 				$ecmfile = new EcmFiles($this->db);
@@ -664,7 +593,10 @@ class Documents extends DolibarrApi
 								$fileitem['keywords'] = $line->keywords;
 								$fileitem['cover'] = $line->cover;
 								$fileitem['share'] = $line->share;
-								$fileitem['date_c'] = $line->date_c;
+								// The property was renamed into date_creation; the key of the answer keeps its name,
+								// so that the clients already reading date_c are not broken a second time.
+								$fileitem['date_c'] = $line->date_creation;
+								$fileitem['date_creation'] = $line->date_creation;
 								$fileitem['agenda_id'] = $line->agenda_id;
 								$fileitem['fk_user_c'] = $line->fk_user_c;
 								$fileitem['fk_user_m'] = $line->fk_user_m;
@@ -672,25 +604,8 @@ class Documents extends DolibarrApi
 								$fileitem['note_public'] = $line->note_public;
 							}
 						}
-						if (isset($fileitem['relativename'])) {
-							$fileitem['content-type'] = dol_mimetype((string) $fileitem['relativename']);
-						}
 					}
-
-					// Select only files that match the requested $content_type, if provided
-					$arraycontenttype = explode(",", $content_type);
-					if (!empty($content_type)) {
-						$filearray = array_filter(
-							$filearray,
-							/**
-							 * @param array{name:string,path:string,level1name:string,relativename:string,fullname:string,date:string,size:int,perm:int,type:string,content-type?:string} $fileitem  Item to check for content type (for filtering)
-							 * @return bool True if file matches a content type
-							 */
-							static function ($fileitem) use (&$arraycontenttype) {
-								return in_array(($fileitem['content-type'] ?: 'UNKNOWN'), $arraycontenttype);
-							}
-						);
-					}
+					unset($fileitem);
 				}
 			}
 		}
@@ -708,7 +623,7 @@ class Documents extends DolibarrApi
 				'pagination' => [
 					'total' => (int) $countarray,
 					'page' => $page, // count starts from 0
-					'page_count' => (int) ceil((int) $countarray / $limit),
+					'page_count' => (int) ceil((int) $countarray / max(1, (int) $limit)),
 					'limit' => $limit
 				]
 			];
@@ -776,7 +691,9 @@ class Documents extends DolibarrApi
 		$filearray = dol_dir_list($dir, 'all', $recursive ? 1 : 0, $filter, $excludefilter, $sortfield, (strtolower($sortorder) == 'desc' ? SORT_DESC : SORT_ASC), 1);
 
 		$countarray = count($filearray);
-		$filearray = array_slice($filearray, $limit * $page, $limit);
+		if ($limit > 0) {
+			$filearray = array_slice($filearray, $limit * $page, $limit);
+		}
 
 		// Return paths relative to the root of the area, so they can be used as original_file of /download
 		$result = array();
@@ -837,7 +754,7 @@ class Documents extends DolibarrApi
 	 * @param   string  $subdir       			Subdirectory (Only if $ref is not provided)
 	 * @param   string  $filecontent        	File content (string with file content. An empty file will be created if this parameter is not provided)
 	 * @param   string  $fileencoding       	File encoding (''=no encoding, 'base64'=Base 64)
-	 * @param   int 	$overwriteifexists  	Overwrite file if exists (1 by default)
+	 * @param   int 	$overwriteifexists  	Overwrite file if exists (0 by default)
 	 * @param   int 	$createdirifnotexists  	Create subdirectories if they doesn't exists (1 by default)
 	 * @param   int     $position               Position
 	 * @param   string  $cover                  Cover info
@@ -868,23 +785,23 @@ class Documents extends DolibarrApi
 			throw new RestException(400, 'Modulepart not provided.');
 		}
 
-		$newfilecontent = '';
 		if (empty($fileencoding)) {
 			$newfilecontent = $filecontent;
-		}
-		if ($fileencoding == 'base64') {
+		} elseif ($fileencoding == 'base64') {
 			$newfilecontent = base64_decode($filecontent);
+		} else {
+			throw new RestException(400, 'Bad value for parameter fileencoding. Use \'\' or \'base64\'.');
 		}
 
 		$original_file = dol_sanitizeFileName($filename);
+		if ($original_file === '') {
+			throw new RestException(400, 'Bad value for parameter filename');
+		}
 		$relativefile = 'UNSET';
 
 		// Define $uploadir
 		$object = null;
-		$entity = DolibarrApiAccess::$user->entity;
-		if (empty($entity)) {
-			$entity = 1;
-		}
+		$entity = $conf->entity;
 
 		if ($ref) {
 			$tmpreldir = '';
@@ -928,6 +845,8 @@ class Documents extends DolibarrApi
 					if ($project_result >= 0) {
 						$tmpreldir = dol_sanitizeFileName((string) $object->project->ref).'/';
 					}
+				} elseif ($task_result == 0) {
+					throw new RestException(404, "Task with ref '".$ref."' was not found.");
 				} else {
 					throw new RestException(500, 'Error while fetching Task '.$ref);
 				}
@@ -940,7 +859,8 @@ class Documents extends DolibarrApi
 			} elseif ($modulepart == 'holiday') {
 				require_once DOL_DOCUMENT_ROOT.'/holiday/class/holiday.class.php';
 				$object = new Holiday($this->db);
-			} elseif ($modulepart == 'ficheinter' || $modulepart == 'intervention') {
+			} elseif ($modulepart == 'ficheinter' || $modulepart == 'fichinter' || $modulepart == 'intervention') {
+				$modulepart = 'ficheinter';
 				require_once DOL_DOCUMENT_ROOT.'/fichinter/class/fichinter.class.php';
 				$object = new Fichinter($this->db);
 			} elseif ($modulepart == 'shipment' || $modulepart == 'expedition') {
@@ -954,8 +874,9 @@ class Documents extends DolibarrApi
 				$modulepart = 'propale';
 				require_once DOL_DOCUMENT_ROOT.'/comm/propal/class/propal.class.php';
 				$object = new Propal($this->db);
-			} elseif ($modulepart == 'agenda' || $modulepart == 'action' || $modulepart == 'event') {
-				$modulepart = 'agenda';
+			} elseif ($modulepart == 'agenda' || $modulepart == 'action' || $modulepart == 'event' || $modulepart == 'actioncomm') {
+				// 'agenda' uses the generic case of dol_check_secure_access_document() that only allows admins. Other users need the agenda permissions of 'actions'.
+				$modulepart = (empty(DolibarrApiAccess::$user->admin) ? 'actions' : 'agenda');
 				require_once DOL_DOCUMENT_ROOT . '/comm/action/class/actioncomm.class.php';
 				$object = new ActionComm($this->db);
 			} elseif ($modulepart == 'contact' || $modulepart == 'socpeople') {
@@ -963,7 +884,7 @@ class Documents extends DolibarrApi
 				require_once DOL_DOCUMENT_ROOT.'/contact/class/contact.class.php';
 				$object = new Contact($this->db);
 				$fetchbyid = true;
-			} elseif ($modulepart == 'societe' || $modulepart == 'company') {
+			} elseif ($modulepart == 'societe' || $modulepart == 'company' || $modulepart == 'thirdparty') {
 				$modulepart = 'societe';
 				require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
 				$object = new Societe($this->db);
@@ -973,6 +894,9 @@ class Documents extends DolibarrApi
 				require_once DOL_DOCUMENT_ROOT.'/knowledgemanagement/class/knowledgerecord.class.php';
 				$object = new KnowledgeRecord($this->db);
 				$fetchbyid = true;
+				// Files of knowledge records are stored into knowledgemanagement/knowledgerecord/REF, as in knowledgerecord_document.php.
+				// This subdir is also the one checked against the permission knowledgemanagement->knowledgerecord->write.
+				$tmpreldir = 'knowledgerecord/';
 			} elseif ($modulepart == 'ticket') {
 				$modulepart = 'ticket';
 				require_once DOL_DOCUMENT_ROOT.'/ticket/class/ticket.class.php';
@@ -986,7 +910,7 @@ class Documents extends DolibarrApi
 				$modulepart = 'mrp';
 				require_once DOL_DOCUMENT_ROOT . '/mrp/class/mo.class.php';
 				$object = new Mo($this->db);
-			} elseif ($modulepart == 'stock') {
+			} elseif ($modulepart == 'stock' || $modulepart == 'entrepot') {
 				$modulepart = 'stock';
 				require_once DOL_DOCUMENT_ROOT . '/product/stock/class/entrepot.class.php';
 				$object = new Entrepot($this->db);
@@ -1054,6 +978,10 @@ class Documents extends DolibarrApi
 			if ($modulepart == 'member') {
 				$modulepart = 'adherent';
 			}
+			// 'agenda' uses the generic case of dol_check_secure_access_document() that only allows admins. Other users need the agenda permissions of 'actions'.
+			if ($modulepart == 'agenda' && empty(DolibarrApiAccess::$user->admin)) {
+				$modulepart = 'actions';
+			}
 
 			// Test on permissions
 			if ($modulepart != 'ecm') {
@@ -1101,30 +1029,13 @@ class Documents extends DolibarrApi
 		}
 
 		$destfile = $upload_dir.'/'.$original_file;
-		$destfiletmp = DOL_DATA_ROOT.'/admin/temp/'.$original_file;
-		dol_delete_file($destfiletmp);
+		// The temporary file has a unique name, so 2 concurrent uploads of files with the same name can't delete or overwrite the content of each other
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/security2.lib.php';
+		$destfiletmp = DOL_DATA_ROOT.'/admin/temp/apiupload-'.getRandomPassword(true, null, 16).'-'.$original_file;
 		//var_dump($original_file);exit;
 
 		if (!dol_is_dir(dirname($destfile))) {
 			throw new RestException(400, 'Directory does not exists : '.dirname($destfile));
-		}
-
-		if (!$overwriteifexists && dol_is_file($destfile)) {
-			throw new RestException(400, "File with name '".$original_file."' already exists.");
-		}
-
-		// in case temporary directory admin/temp doesn't exist
-		if (!dol_is_dir(dirname($destfiletmp))) {
-			dol_mkdir(dirname($destfiletmp));
-		}
-
-		$fhandle = @fopen($destfiletmp, 'w');
-		if ($fhandle) {
-			$nbofbyteswrote = fwrite($fhandle, $newfilecontent);
-			fclose($fhandle);
-			dolChmod($destfiletmp);
-		} else {
-			throw new RestException(500, "Failed to open file '".$destfiletmp."' for write");
 		}
 
 		$disablevirusscan = 0;
@@ -1132,34 +1043,16 @@ class Documents extends DolibarrApi
 		$dest_file = $destfile;
 
 		// Security:
-		// If we need to make a virus scan
-		if (empty($disablevirusscan) && file_exists($src_file)) {
-			$checkvirusarray = dolCheckVirus($src_file, $dest_file);
-			if (count($checkvirusarray)) {
-				dol_syslog('Files.lib::dol_move_uploaded_file File "'.$src_file.'" (target name "'.$dest_file.'") KO with antivirus: errors='.implode(',', $checkvirusarray), LOG_WARNING);
-				// Differentiate based on the error key in the array
-				$errorkey = array_keys($checkvirusarray)[0];
-				$langs->load('errors');
-				if (in_array($errorkey, array('ErrorFileIsInfectedKnownVirus', 'ErrorAntivirusNotAvailable', 'ErrorFileIsInfectedWithAVirus'))) {
-					$restmsg = $langs->trans($errorkey);
-				} else {
-					$restmsg = $langs->trans('ErrorFileIsInfectedWithAVirus'); // fallback
-				}
-				throw new RestException(500, $restmsg . ': ' . implode(',', $checkvirusarray));
-			}
-		}
-
-		// Security:
 		// Disallow file with some extensions. We rename them.
 		// Because if we put the documents directory into a directory inside web root (very bad), this allows to execute on demand arbitrary code.
 		if (isAFileWithExecutableContent($dest_file) && !getDolGlobalString('MAIN_DOCUMENT_IS_OUTSIDE_WEBROOT_SO_NOEXE_NOT_REQUIRED')) {
-			// $upload_dir ends with a slash, so be must be sure the medias dir to compare to ends with slash too.
+			// $upload_dir does not end with a slash, so we add one to compare it to the medias dir that must end with a slash too.
 			$publicmediasdirwithslash = $conf->medias->multidir_output[$conf->entity];
 			if (!preg_match('/\/$/', $publicmediasdirwithslash)) {
 				$publicmediasdirwithslash .= '/';
 			}
 
-			if (strpos($upload_dir, $publicmediasdirwithslash) !== 0 || !getDolGlobalInt("MAIN_DOCUMENT_DISABLE_NOEXE_IN_MEDIAS_DIR")) {	// We never add .noexe on files into media directory
+			if (strpos($upload_dir.'/', $publicmediasdirwithslash) !== 0 || !getDolGlobalInt("MAIN_DOCUMENT_DISABLE_NOEXE_IN_MEDIAS_DIR")) {	// We never add .noexe on files into media directory
 				$dest_file .= '.noexe';
 			}
 		}
@@ -1176,6 +1069,45 @@ class Documents extends DolibarrApi
 		if (preg_match('/^\./', basename($dest_file)) || preg_match('/\.\./', $dest_file) || preg_match('/[<>|]/', $dest_file)) {
 			dol_syslog("Refused to deliver file ".$dest_file, LOG_WARNING);
 			throw new RestException(500, "Refused to deliver file ".$dest_file);
+		}
+
+		// Test the name of the file really stored, that may have been renamed with .noexe
+		if (!$overwriteifexists && dol_is_file($dest_file)) {
+			throw new RestException(400, "File with name '".dol_basename($dest_file)."' already exists.");
+		}
+
+		// in case temporary directory admin/temp doesn't exist
+		if (!dol_is_dir(dirname($destfiletmp))) {
+			dol_mkdir(dirname($destfiletmp));
+		}
+
+		$fhandle = @fopen($destfiletmp, 'w');
+		if ($fhandle) {
+			$nbofbyteswrote = fwrite($fhandle, $newfilecontent);
+			fclose($fhandle);
+			dolChmod($destfiletmp);
+		} else {
+			throw new RestException(500, "Failed to open file '".$destfiletmp."' for write");
+		}
+
+		// Security:
+		// If we need to make a virus scan
+		if (empty($disablevirusscan) && file_exists($src_file)) {
+			$checkvirusarray = dolCheckVirus($src_file, $destfile);
+			if (count($checkvirusarray)) {
+				dol_syslog('Files.lib::dol_move_uploaded_file File "'.$src_file.'" (target name "'.$dest_file.'") KO with antivirus: errors='.implode(',', $checkvirusarray), LOG_WARNING);
+				// Never keep a refused file into the temporary directory
+				dol_delete_file($destfiletmp, 1, 1);
+				// Differentiate based on the error key in the array
+				$errorkey = array_keys($checkvirusarray)[0];
+				$langs->load('errors');
+				if (in_array($errorkey, array('ErrorFileIsInfectedKnownVirus', 'ErrorAntivirusNotAvailable', 'ErrorFileIsInfectedWithAVirus'))) {
+					$restmsg = $langs->trans($errorkey);
+				} else {
+					$restmsg = $langs->trans('ErrorFileIsInfectedWithAVirus'); // fallback
+				}
+				throw new RestException(500, $restmsg . ': ' . implode(',', $checkvirusarray));
+			}
 		}
 
 		$moreinfo = array('note_private' => 'File uploaded using API /documents from IP '.getUserRemoteIP());
@@ -1202,6 +1134,7 @@ class Documents extends DolibarrApi
 		// Move the temporary file at its final emplacement
 		$result = dol_move($destfiletmp, $dest_file, '0', $overwriteifexists, 1, 1, $moreinfo);
 		if (!$result) {
+			dol_delete_file($destfiletmp, 1, 1);
 			throw new RestException(500, "Failed to move file into '".$dest_file."'");
 		}
 
@@ -1213,7 +1146,8 @@ class Documents extends DolibarrApi
 			}
 		}
 
-		return dol_basename($destfile);
+		// Return the name of the file really stored, that may have been renamed with .noexe
+		return dol_basename($dest_file);
 	}
 
 	/**
@@ -1249,6 +1183,10 @@ class Documents extends DolibarrApi
 		// Normalize modulepart for project_task
 		if ($modulepart == 'task') {
 			$modulepart = 'project_task';
+		}
+		// 'agenda' uses the generic case of dol_check_secure_access_document() that only allows admins. Other users need the agenda permissions of 'actions'.
+		if ($modulepart == 'agenda' && empty(DolibarrApiAccess::$user->admin)) {
+			$modulepart = 'actions';
 		}
 
 		//--- Finds and returns the document
@@ -1301,12 +1239,20 @@ class Documents extends DolibarrApi
 		$filename = basename($original_file);
 		$original_file_osencoded = dol_osencode($original_file); // New file name encoded in OS encoding charset
 
-		if (!file_exists($original_file_osencoded)) {
-			dol_syslog("Try to download not found file ".$original_file_osencoded, LOG_WARNING);
+		if (!dol_is_file($original_file)) {
+			dol_syslog("Try to delete not found file ".$original_file_osencoded, LOG_WARNING);
 			throw new RestException(404, 'File not found');
 		}
 
-		if (@unlink($original_file_osencoded)) {
+		// Use dol_delete_file() with glob disabled, so the entry into the ECM index and the old versions of the file are also removed
+		if (dol_delete_file($original_file, 1, 1)) {
+			// Remove the thumbs of an image, like when a file is deleted from the tab Documents of an object
+			foreach (array('_small', '_mini') as $thumbsize) {
+				$thumbfile = getImageFileNameForSize($original_file, $thumbsize);
+				if ($thumbfile != $original_file && dol_is_file($thumbfile)) {
+					dol_delete_file($thumbfile, 1, 1);
+				}
+			}
 			return array(
 				'success' => array(
 					'code' => 200,
@@ -1315,6 +1261,6 @@ class Documents extends DolibarrApi
 			);
 		}
 
-		throw new RestException(403);
+		throw new RestException(500, 'Error when deleting the file');
 	}
 }

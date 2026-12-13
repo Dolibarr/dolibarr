@@ -149,6 +149,12 @@ if (empty($reshook)) {
 				$result = $edituser->fetch(0, '', '', 1, $conf->entity, $username);
 			}
 
+			// A disabled user must not receive a reset email
+			if ($result > 0 && $edituser->status == User::STATUS_DISABLED) {
+				$result = 0;
+				$edituser->error = 'USERNOTALLOWEDTOCHANGEPASS';
+			}
+
 			// If the user does not have the right to change his own password
 			if ($result > 0) {
 				$edituser->loadRights('user');
