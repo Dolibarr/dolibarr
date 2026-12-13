@@ -103,7 +103,7 @@ if ($action == 'confirm_rejet' && $permissiontoadd) {
 			setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("Date")), null, 'errors');
 		} elseif ($daterej > dol_now()) {
 			$error++;
-			$langs->load("error");
+			$langs->load("errors");
 			setEventMessages($langs->transnoentities("ErrorDateMustBeBeforeToday"), null, 'errors');
 		}
 
@@ -168,7 +168,7 @@ if ($id) {
 	$lipre = new LignePrelevement($db);
 	$bon = null;
 
-	if ($lipre->fetch($id) >= 0) {
+	if ($lipre->fetch($id) == 0) {	// fetch() returns 0 when found
 		$bon = new BonPrelevement($db);
 		$bon->fetch($lipre->bon_rowid);
 
@@ -179,7 +179,12 @@ if ($id) {
 		print '<tr><td class="titlefield">'.$langs->trans("Ref").'</td><td>';
 		print $id.'</td></tr>';
 
-		print '<tr><td class="titlefield">'.$langs->trans("WithdrawalsReceipts").'</td><td>';
+		if ($type == 'bank-transfer') {
+			print '<tr><td class="titlefield">'.$langs->trans("BankTransfers").'</td><td>';
+		} else {
+			print '<tr><td class="titlefield">'.$langs->trans("WithdrawalsReceipts").'</td><td>';
+		}
+
 		print $bon->getNomUrl(1).'</td></tr>';
 
 		print '<tr><td>'.$langs->trans("Date").'</td><td>'.dol_print_date($bon->datec, 'day').'</td></tr>';
@@ -212,7 +217,7 @@ if ($id) {
 		print '</table>';
 		print dol_get_fiche_end();
 	} else {
-		dol_print_error($db);
+		recordNotFound('', 0);
 	}
 
 	// Form to record a reject
@@ -336,7 +341,7 @@ if ($id) {
 			dol_print_error($db);
 		}
 
-		if (($page * $limit) > $nbtotalofrecords) {	// if total resultset is smaller than the paging size (filtering), goto and load page 0
+		if (($page * $limit) > (int) $nbtotalofrecords) {	// if total resultset is smaller than the paging size (filtering), goto and load page 0
 			$page = 0;
 			$offset = 0;
 		}

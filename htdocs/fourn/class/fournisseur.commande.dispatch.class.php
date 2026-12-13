@@ -1,9 +1,9 @@
 <?php
-/* Copyright (C) 2015 Laurent Destailleur <eldy@users.sourceforge.net>
- * Copyright (C) 2014 Juanjo Menent	      <jmenent@2byte.es>
- * Copyright (C) 2024       Frédéric France             <frederic.france@free.fr>
- * Copyright (C) 2024		MDW							<mdeweerd@users.noreply.github.com>
- * Copyright (C) 2024  Christophe Battarel	<christophe@altairis.fr>
+/* Copyright (C) 2015 Laurent Destailleur	<eldy@users.sourceforge.net>
+ * Copyright (C) 2014 Juanjo Menent			<jmenent@2byte.es>
+ * Copyright (C) 2024 Frédéric France		<frederic.france@free.fr>
+ * Copyright (C) 2024 MDW					<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2024 Christophe Battarel	<christophe@altairis.fr>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -48,6 +48,11 @@ class CommandeFournisseurDispatch extends ReceptionLineBatch
 	 * @var int ID
 	 */
 	public $fk_commandefourndet;
+
+	/**
+	 * @var stdClass[] Detail of lot of the line (eatby, sellby, batch, qty), filled by Reception::fetch_lines() and printed by PDF models
+	 */
+	public $detail_batch = array();
 
 
 	/**

@@ -55,7 +55,7 @@ class modGeoIPMaxmind extends DolibarrModules
 		// Name of image file used for this module.
 		// If file is in theme/yourtheme/img directory under name object_pictovalue.png, use this->picto='pictovalue'
 		// If file is in module/images directory, use this->picto=DOL_URL_ROOT.'/module/images/file.png'
-		$this->picto = 'geoip';
+		$this->picto = 'website';
 
 		// Data directories to create when module is enabled
 		$this->dirs = array("/geoipmaxmind");
@@ -72,6 +72,7 @@ class modGeoIPMaxmind extends DolibarrModules
 		$this->phpmax = array();
 		$this->need_dolibarr_version = array(2, 7, -1); // Minimum version of Dolibarr required by module
 		$this->need_javascript_ajax = 1;
+		$this->need_setup = 1; // The module can't work without a setup of the path to the GeoIP database file
 
 		// Constants
 		$this->const = array();

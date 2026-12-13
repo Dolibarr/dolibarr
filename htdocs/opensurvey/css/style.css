@@ -25,10 +25,7 @@
 }
 
 .corps {
-font-family: "Lucida Grande",Verdana,Arial,sans-serif;
-font-size: 14px;
 margin: auto;
-padding: 20px;
 overflow-x: auto;
 border: 2px solid #999999;
 background-color: #fff;
@@ -38,10 +35,18 @@ border-radius: 10px;
 }
 
 
+.opensurveywizardchoices {
+display: flex;
+flex-wrap: wrap;
+justify-content: center;
+gap: 30px;
+}
 .index_date, .index_sondage {
-float: left;
-width: 50%;
+flex: 1 1 280px;
 text-align: center;
+}
+img.opacity.imgopensurveywizard {
+max-width: 200px;
 }
 
 .orange {
@@ -248,15 +253,12 @@ span.sousbandeaulangue {
 	margin-right:6px;
 	float:right;
 }
-/*corps de la page index.php*/
+/* main part of the survey online vote page */
 div.corps{
-	font-size:12px;
-	font-family:arial, sans-serif;
 	position:static;
 	padding:15px;
 }
-div.corps  table{
-	font-family:arial, sans-serif;
+div.corps table {
 	font-size:12px;
 	font-weight:bold;
 }
@@ -328,7 +330,6 @@ div.presentationdatefin {
 div.cadre {
 	padding:10px;
 	font-family:arial, sans-serif;
-	font-size:12px;
 	position:static;
 	top:235px;
 	text-align:center;

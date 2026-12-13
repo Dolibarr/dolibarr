@@ -1,7 +1,7 @@
 <?php
 /* Copyright (C) 2014-2017  Laurent Destailleur     <eldy@users.sourceforge.net>
- * Copyright (C) 2024		MDW						<mdeweerd@users.noreply.github.com>
- * Copyright (C) 2024       Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2024-2026  Frédéric France         <frederic.france@free.fr>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -27,17 +27,19 @@
  * $object->fk_element or $fk_element must be defined
  * you must have ($nboflines or count($object->lines) or count($taskarray) > 0)
  * you must have $table_element_line = 'tablename' or $object->table_element_line with line to move
- *
  */
+
 /**
  * @var Conf $conf
  * @var CommonObject $object
  * @var Translate $langs
  *
+ * @var ?string	$table_element_line
  * @var ?string $filepath
  * @var ?string $fk_element
- * @var ?int $nboflines
+ * @var ?int 	$nboflines
  * @var ?string $tagidfortablednd
+ * @var ?string $urltorefreshaftermove
  */
 // Protection to avoid direct call of template
 if (empty($object) || !is_object($object)) {
@@ -45,6 +47,7 @@ if (empty($object) || !is_object($object)) {
 	exit;
 }
 '
+@phan-var-force CommonObject $object
 @phan-var-force ?string $fk_element
 @phan-var-force ?Task[] $tasksarray
 ';
@@ -57,7 +60,7 @@ $id = $object->id;
 $fk_element = empty($object->fk_element) ? $fk_element : $object->fk_element;
 $table_element_line = (empty($table_element_line) ? $object->table_element_line : $table_element_line);
 $nboflines = count($object->lines);
-$forcereloadpage = !getDolGlobalString('MAIN_FORCE_RELOAD_PAGE') ? 0 : 1;
+$forcereloadpage = getDolGlobalInt('MAIN_FORCE_RELOAD_PAGE');
 $tagidfortablednd = (empty($tagidfortablednd) ? 'tablelines' : $tagidfortablednd);
 $filepath = (empty($filepath) ? '' : $filepath);
 $langs->load("subtotals");
@@ -67,6 +70,7 @@ if (GETPOST('action', 'aZ09') != 'editline' && $nboflines > 1 && $conf->browser-
 <script>
 function openDialog() {
 	jQuery(function() {
+		console.log("open dialog");
 		jQuery("#notification-message").dialog({
 			resizable: false,
 			modal: true,
@@ -83,17 +87,17 @@ function init(){
 	$(".imgupforline").hide();
 	$(".imgdownforline").hide();
 	$(".lineupdown").removeAttr('href');
-	console.log($(".tdlineupdown"));
+
+	console.log("init() Prepare tableDnd for #<?php echo $tagidfortablednd; ?>");
+
 	$(".tdlineupdown").each(function (tdindex, tdline) {
-		var gripimg = tdline.dataset.gripimg ?? 'grip.png';
-		console.log(gripimg);
-		$(tdline).css("background-image",'url(<?php echo DOL_URL_ROOT.'/theme/'.$conf->theme.'/img/'; ?>' + gripimg + ')');
-		$(tdline).css("background-repeat","no-repeat");
-		$(tdline).css("background-position","center center");
-		console.log($(".tdlineupdown")[tdindex], tdline);
+		var gripimg = tdline.dataset.gripimg ?? 'grip';
+		<?php $gripHtml = img_picto('', 'grip', '', 0, 0, 0, '', 'linegripimg opacitymedium'); ?>
+		<?php $gripTitleHtml = img_picto('', 'grip_title', '', 0, 0, 0, '', 'linegripimg opacitymedium'); ?>
+		$(tdline).html(gripimg == 'grip_title.png' ? '<?php echo dol_escape_js($gripTitleHtml); ?>' : '<?php echo dol_escape_js($gripHtml); ?>');
+		/* console.log($(".tdlineupdown")[tdindex], tdline); */
 	})
 
-	console.log("Prepare tableDnd for #<?php echo $tagidfortablednd; ?>");
 	var inital_table = $("#<?php echo $tagidfortablednd; ?> .drag").map((_, el) => $(el)[0]).get();
 	var rowsToMove = [];
 	$("#<?php echo $tagidfortablednd; ?>").tableDnD({
@@ -142,6 +146,10 @@ function init(){
 			}
 			inital_table = $("#<?php echo $tagidfortablednd; ?> .drag").map((_, el) => $(el)[0]).get();
 
+			if (typeof subtotalRefreshRows === 'function') {
+				subtotalRefreshRows();	// The drag and drop may have shown lines of a collapsed block, so we apply the collapsed blocks again
+			}
+
 			var reloadpage = "<?php echo $forcereloadpage; ?>";
 			console.log("tableDND onDrop");
 			console.log(decodeURI($("#<?php echo $tagidfortablednd; ?>").tableDnDSerialize()));
@@ -167,11 +175,12 @@ function init(){
 					console.log(roworder, table_element_line, fk_element, element_id, filepath, token);
 					if (reloadpage == 1) {
 						<?php
-						$redirectURL = empty($urltorefreshaftermove) ? ($_SERVER['PHP_SELF'].'?'.dol_escape_js($_SERVER['QUERY_STRING'])) : $urltorefreshaftermove;
+						$redirectURL = empty($urltorefreshaftermove) ? ($_SERVER['PHP_SELF'].'?'.dol_string_nohtmltag($_SERVER['QUERY_STRING'])) : $urltorefreshaftermove;
 						// remove action parameter from URL
 						$redirectURL = preg_replace('/(&|\?)action=[^&#]*/', '', $redirectURL);
+						$redirectURL = dol_sanitizeUrl($redirectURL, 0);
 						?>
-						location.href = '<?php echo dol_escape_js($redirectURL); ?>';
+						location.href = <?php echo "'".dol_escape_js($redirectURL)."'"; ?>;
 					}
 				});
 		},

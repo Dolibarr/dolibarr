@@ -2,7 +2,7 @@
 /* Copyright (C) 2012      Charles-François BENKE <charles.fr@benke.fr>
  * Copyright (C) 2005-2015 Laurent Destailleur    <eldy@users.sourceforge.net>
  * Copyright (C) 2014-2024  Frédéric France        <frederic.france@free.fr>
- * Copyright (C) 2024		MDW							<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2024-2026	MDW							<mdeweerd@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -34,7 +34,7 @@ class box_activity extends ModeleBoxes
 	public $boxcode = "activity";
 	public $boximg = "object_bill";
 	public $boxlabel = 'BoxGlobalActivity';
-	public $depends = array("facture");
+	public $depends = array("invoice|propal|order");
 
 	public $enabled = 1;
 
@@ -44,7 +44,7 @@ class box_activity extends ModeleBoxes
 	 *  @param  DoliDB  $db         Database handler
 	 *  @param  string  $param      More parameters
 	 */
-	public function __construct($db, $param)
+	public function __construct($db, $param)  // @phpstan-ignore constructor.unusedParameter
 	{
 		global $conf, $user;
 
@@ -85,11 +85,14 @@ class box_activity extends ModeleBoxes
 		if (getDolGlobalString('MAIN_BOX_ACTIVITY_DURATION')) {
 			$nbofperiod = getDolGlobalString('MAIN_BOX_ACTIVITY_DURATION');
 		}
+		// Draft lines are hidden, except if hidden option MAIN_BOX_ACTIVITY_SHOW_DRAFT is set
+		$showdraft = getDolGlobalInt('MAIN_BOX_ACTIVITY_SHOW_DRAFT');
 
 		$textHead = $langs->trans("Activity").' - '.$langs->trans("LastXMonthRolling", $nbofperiod);
 		$this->info_box_head = array(
 			'text' => $textHead,
 			'limit' => dol_strlen($textHead),
+			'nbcol' => 5,
 		);
 
 		// compute the year limit to show
@@ -119,6 +122,9 @@ class box_activity extends ModeleBoxes
 			}
 			$sql .= " AND p.datep >= '".$this->db->idate($tmpdate)."'";
 			$sql .= " AND p.date_cloture IS NULL"; // just unclosed
+			if (!$showdraft) {
+				$sql .= " AND p.fk_statut <> ".Propal::STATUS_DRAFT;
+			}
 			$sql .= " GROUP BY p.fk_statut";
 			$sql .= " ORDER BY p.fk_statut DESC";
 
@@ -207,6 +213,9 @@ class box_activity extends ModeleBoxes
 				$sql .= " AND s.rowid = ".((int) $user->socid);
 			}
 			$sql .= " AND c.date_commande >= '".$this->db->idate($tmpdate)."'";
+			if (!$showdraft) {
+				$sql .= " AND c.fk_statut <> ".Commande::STATUS_DRAFT;
+			}
 			$sql .= " GROUP BY c.fk_statut";
 			$sql .= " ORDER BY c.fk_statut DESC";
 
@@ -363,6 +372,9 @@ class box_activity extends ModeleBoxes
 			$sql .= " WHERE f.entity IN (".getEntity('invoice').')';
 			$sql .= " AND f.fk_soc = s.rowid";
 			$sql .= " AND f.datef >= '".$this->db->idate($tmpdate)."' AND f.paye=0";
+			if (!$showdraft) {
+				$sql .= " AND f.fk_statut <> ".Facture::STATUS_DRAFT;
+			}
 			$sql .= " GROUP BY f.fk_statut";
 			$sql .= " ORDER BY f.fk_statut DESC";
 
@@ -427,11 +439,10 @@ class box_activity extends ModeleBoxes
 		}
 
 		// Add the sum in the bottom of the boxes
-		$this->info_box_contents[$line][0] = array('tr' => 'class="liste_total_wrap"');
-		$this->info_box_contents[$line][1] = array('td' => 'class="liste_total left" ', 'text' => $langs->trans("Total")."&nbsp;".$textHead);
-		$this->info_box_contents[$line][2] = array('td' => 'class="liste_total right" ', 'text' => $totalnb);
-		$this->info_box_contents[$line][3] = array('td' => 'class="liste_total right" ', 'text' => '');
-		$this->info_box_contents[$line][4] = array('td' => 'class="liste_total right" ', 'text' => "");
+		$this->info_box_contents[$line][0] = array('tr' => 'class="liste_total_wrap"', 'td' => 'class="liste_total left" colspan="2"', 'text' => $langs->trans("Total"));
+		$this->info_box_contents[$line][1] = array('td' => 'class="liste_total right" ', 'text' => (string) $totalnb);
+		$this->info_box_contents[$line][2] = array('td' => 'class="liste_total right" ', 'text' => '');
+		$this->info_box_contents[$line][3] = array('td' => 'class="liste_total right" ', 'text' => "");
 
 		$conf->global->MAIN_ACTIVATE_FILECACHE = $savMAIN_ACTIVATE_FILECACHE;
 	}

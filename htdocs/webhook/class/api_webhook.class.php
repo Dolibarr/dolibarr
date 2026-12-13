@@ -1,6 +1,7 @@
 <?php
 /* Copyright (C) 2024   	Florian Charlaix     <fcharlaix@easya.solutions>
  * Copyright (C) 2025		MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2025       Frédéric France         <frederic.france@free.fr>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -57,7 +58,7 @@ class Webhook extends DolibarrApi
 	 *
 	 * Return an array with target information
 	 *
-	 * @param	int		$id				Id of target to load
+	 * @param	int		$id				Id of target to load (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @throws	RestException
@@ -72,6 +73,8 @@ class Webhook extends DolibarrApi
 	 *
 	 * Get a list of targets
 	 *
+	 * @since   25.0.0   Parameter count
+	 *
 	 * @param   string  $sortfield  Sort field
 	 * @param   string  $sortorder  Sort order
 	 * @param   int     $limit      Limit for list
@@ -79,20 +82,22 @@ class Webhook extends DolibarrApi
 	 * @param   string  $sqlfilters Other criteria to filter answers separated by a comma. Syntax example "((t.nom:like:'TheCompany%') or (t.name_alias:like:'TheCompany%')) and (t.datec:<:'20160101')"
 	 * @param   string  $properties	Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool $pagination_data If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
+	 * @param int	$count			Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array               Array of target objects
-	 * @phan-return Target[]|array{data:Target[],pagination:array{total:int,page:int,page_count:int,limit:int}}
-	 * @phpstan-return Target[]|array{data:Target[],pagination:array{total:int,page:int,page_count:int,limit:int}}
+	 * @phan-return Target[]|array{data:Target[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
+	 * @phpstan-return Target[]|array{data:Target[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		$obj_ret = array();
 
-		if (!DolibarrApiAccess::$user->hasRight('webhook', 'webhook_target', 'read')) {
+		if (empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(403);
 		}
 
 		$sql = "SELECT t.rowid";
 		$sql .= " FROM ".MAIN_DB_PREFIX."webhook_target as t";
+		$sql .= " WHERE t.entity IN (".getEntity($this->target->element).")";
 
 		// Add sql filters
 		if ($sqlfilters) {
@@ -105,6 +110,11 @@ class Webhook extends DolibarrApi
 
 		//this query will return total target with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -132,9 +142,6 @@ class Webhook extends DolibarrApi
 		} else {
 			throw new RestException(503, 'Error when retrieve targets : '.$this->db->lasterror());
 		}
-		if (!count($obj_ret)) {
-			throw new RestException(404, 'Targets not found');
-		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
 		if ($pagination_data) {
@@ -148,7 +155,7 @@ class Webhook extends DolibarrApi
 			$obj_ret['pagination'] = [
 				'total' => (int) $total,
 				'page' => $page, //count starts from 0
-				'page_count' => ceil((int) $total / $limit),
+				'page_count' => ($limit > 0 ? (int) ceil((int) $total / $limit) : 1),
 				'limit' => $limit
 			];
 		}
@@ -166,7 +173,7 @@ class Webhook extends DolibarrApi
 	 */
 	public function post($request_data = null)
 	{
-		if (!DolibarrApiAccess::$user->hasRight('webhook', 'webhook_target', 'write')) {
+		if (empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(403);
 		}
 
@@ -178,6 +185,9 @@ class Webhook extends DolibarrApi
 		$this->_validate($request_data);
 
 		foreach ($request_data as $field => $value) {
+			if ($field == 'entity') {
+				continue;
+			}
 			$this->target->$field = $this->_checkValForAPI($field, $value, $this->target);
 		}
 
@@ -207,17 +217,17 @@ class Webhook extends DolibarrApi
 	 */
 	public function put($id, $request_data = null)
 	{
-		if (!DolibarrApiAccess::$user->hasRight('webhook', 'webhook_target', 'write')) {
+		if (empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(403);
 		}
 
 		$result = $this->target->fetch($id);
-		if (!$result) {
+		if (!$result || (isModEnabled('multicompany') && !in_array($this->target->entity, explode(',', getEntity($this->target->element))))) {
 			throw new RestException(404, 'Target not found');
 		}
 
 		foreach ($request_data as $field => $value) {
-			if ($field == 'id') {
+			if ($field == 'id' || $field == 'entity') {
 				continue;
 			}
 			$this->target->$field = $this->_checkValForAPI($field, $value, $this->target);
@@ -226,7 +236,7 @@ class Webhook extends DolibarrApi
 		if ($this->target->update(DolibarrApiAccess::$user, 1) > 0) {
 			return $this->get($id);
 		} else {
-			throw new RestException(500, $this->target->error);
+			throw new RestException(500, $this->target->errorsToString());
 		}
 	}
 
@@ -240,12 +250,12 @@ class Webhook extends DolibarrApi
 	 */
 	public function delete($id)
 	{
-		if (!DolibarrApiAccess::$user->hasRight('webhook', 'webhook_target', 'delete')) {
+		if (empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(403);
 		}
 
 		$result = $this->target->fetch($id);
-		if (!$result) {
+		if (!$result || (isModEnabled('multicompany') && !in_array($this->target->entity, explode(',', getEntity($this->target->element))))) {
 			throw new RestException(404, 'Target not found');
 		}
 
@@ -273,7 +283,7 @@ class Webhook extends DolibarrApi
 	 */
 	public function listOfTriggers()
 	{
-		if (!DolibarrApiAccess::$user->hasRight('webhook', 'webhook_target', 'read')) {
+		if (empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(403);
 		}
 
@@ -322,9 +332,12 @@ class Webhook extends DolibarrApi
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.PublicUnderscore
 	/**
 	 * Clean sensible object datas
+	 * @phpstan-template T
 	 *
 	 * @param   Object  $object     Object to clean
 	 * @return  Object				Object with cleaned properties
+	 * @phpstan-param T $object
+	 * @phpstan-return T
 	 */
 	protected function _cleanObjectDatas($object)
 	{
@@ -380,14 +393,9 @@ class Webhook extends DolibarrApi
 		unset($object->date_validation);
 		unset($object->date_modification);
 		unset($object->date_cloture);
-		unset($object->user_author);
-		unset($object->user_creation);
 		unset($object->user_creation_id);
-		unset($object->user_valid);
-		unset($object->user_validation);
 		unset($object->user_validation_id);
 		unset($object->user_closing_id);
-		unset($object->user_modification);
 		unset($object->user_modification_id);
 		unset($object->specimen);
 		unset($object->extraparams);
@@ -414,8 +422,8 @@ class Webhook extends DolibarrApi
 	 */
 	private function _fetch($rowid, $ref = '')
 	{
-		if (!DolibarrApiAccess::$user->hasRight('webhook', 'webhook_target', 'read')) {
-			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login.'. No read permission on target.');
+		if (empty(DolibarrApiAccess::$user->admin)) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login.'. Only administrators can manage webhooks.');
 		}
 
 		if ($rowid === 0) {
@@ -424,7 +432,7 @@ class Webhook extends DolibarrApi
 			$result = $this->target->fetch($rowid, $ref);
 		}
 
-		if (!$result) {
+		if (!$result || ($rowid !== 0 && isModEnabled('multicompany') && !in_array($this->target->entity, explode(',', getEntity($this->target->element))))) {
 			throw new RestException(404, 'Target not found');
 		}
 

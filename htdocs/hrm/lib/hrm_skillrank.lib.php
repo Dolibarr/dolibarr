@@ -4,6 +4,7 @@
  * Copyright (C) 2021 Jean-Pascal BOUDET <jean-pascal.boudet@atm-consulting.fr>
  * Copyright (C) 2021 Grégory BLEMAND <gregory.blemand@atm-consulting.fr>
  * Copyright (C) 2024		MDW					<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026       Frédéric France         <frederic.france@free.fr>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -112,7 +113,7 @@ function displayRankInfos($selected_rank, $fk_skill, $inputname = 'TNote', $mode
 	require_once DOL_DOCUMENT_ROOT . '/hrm/class/skill.class.php';
 	require_once DOL_DOCUMENT_ROOT . '/hrm/class/skilldet.class.php';
 
-	// On charge les différentes notes possibles pour la compétence $fk_skill
+	// Load the different possible ratings for skill $fk_skill
 	$skilldet = new Skilldet($db);
 	$Lines = $skilldet->fetchAll('ASC', 'rankorder', 0, 0, '(fk_skill:=:'.((int) $fk_skill).')');
 
@@ -123,12 +124,26 @@ function displayRankInfos($selected_rank, $fk_skill, $inputname = 'TNote', $mode
 		return $langs->trans('SkillHasNoLines');
 	}
 
-	$ret = '<!-- field jquery --><span title="'.$langs->trans('NA').'" class="radio_js_bloc_number '.$inputname.'_'.$fk_skill.($selected_rank == "-1" ? ' selected' : '').'">';
+	$ret = '<!-- field jquery -->';
+	$ret ='<span title="'.$langs->trans('NA').'" class="radio_js_bloc_number '.$inputname.'_'.$fk_skill.($selected_rank == "-1" ? ' selected' : '').'">';
 	$ret .= $langs->trans('NA');
 	$ret .= '</span>';
 	if (is_array($Lines) && !empty($Lines)) {
+		// Always show level 0, even if no skilldet line exists for rankorder 0
+		$descriptionRank0 = '';
 		foreach ($Lines as $line) {
-			$MaxNumberSkill = isset($conf->global->HRM_MAXRANK) ? $conf->global->HRM_MAXRANK : Skill::DEFAULT_MAX_RANK_PER_SKILL;
+			if ($line->rankorder == 0) {
+				$descriptionRank0 = $line->description;
+				break;
+			}
+		}
+		$ret .= '<span title="' . dolPrintHTMLForAttribute($descriptionRank0) . '" class="radio_js_bloc_number ' . $inputname . '_' . $fk_skill . ($selected_rank == 0 ? ' selected' : '') . '">0</span>';
+
+		foreach ($Lines as $line) {
+			if ($line->rankorder == 0) {
+				continue; // Level 0 is always rendered before, do not duplicate it
+			}
+			$MaxNumberSkill = getDolGlobalInt('HRM_MAXRANK', Skill::DEFAULT_MAX_RANK_PER_SKILL);
 			if ($line->rankorder > $MaxNumberSkill) {
 				continue;
 			}
@@ -152,11 +167,12 @@ function displayRankInfos($selected_rank, $fk_skill, $inputname = 'TNote', $mode
 					$(".' . $inputname . '_' . $fk_skill . '").removeClass("selected");
 					if(same)
 					{
-						$("#' . $inputname . '_' . $fk_skill . '").val("");
+						$("#' . $inputname . '_' . $fk_skill . '").val(0);
 					}else {
 						$(this).addClass("selected");
 						$("#' . $inputname . '_' . $fk_skill . '").val(val);
 					}
+					$("#' . $inputname . '_' . $fk_skill . '").trigger("change");	/* So pages can react to the new value (ajax save) */
 				});
 
 			});

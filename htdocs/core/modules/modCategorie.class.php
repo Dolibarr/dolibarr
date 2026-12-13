@@ -5,8 +5,9 @@
  * Copyright (C) 2020		Stéphane Lesage			<stephane.lesage@ateis.com>
  * Copyright (C) 2022-2025	Solution Libre SAS		<contact@solution-libre.fr>
  * Copyright (C) 2024		MDW						<mdeweerd@users.noreply.github.com>
- * Copyright (C) 2025		Frédéric France			<frederic.france@free.fr>
+ * Copyright (C) 2025-2026  Frédéric France			<frederic.france@free.fr>
  * Copyright (C) 2025		Alexandre Spangaro		<alexandre@inovea-conseil.com>
+ * Copyright (C) 2025		Charlene Benke		    <charlene@patas-monkey.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -92,24 +93,24 @@ class modCategorie extends DolibarrModules
 
 		$r = 0;
 
-		$this->rights[$r][0] = 241; // id de la permission
-		$this->rights[$r][1] = 'Lire les categories'; // libelle de la permission
-		$this->rights[$r][2] = 'r'; // type de la permission (deprecated)
-		$this->rights[$r][3] = 0; // La permission est-elle une permission par default
+		$this->rights[$r][0] = 241; // Permission id (must not be already used)
+		$this->rights[$r][1] = 'Lire les categories'; // Permission label
+		$this->rights[$r][2] = 'r'; // Permission type (deprecated)
+		$this->rights[$r][3] = 0; // Permission by default for new user (0/1)
 		$this->rights[$r][4] = 'lire';
 		$r++;
 
-		$this->rights[$r][0] = 242; // id de la permission
-		$this->rights[$r][1] = 'Creer/modifier les categories'; // libelle de la permission
-		$this->rights[$r][2] = 'w'; // type de la permission (deprecated)
-		$this->rights[$r][3] = 0; // La permission est-elle une permission par default
+		$this->rights[$r][0] = 242; // Permission id (must not be already used)
+		$this->rights[$r][1] = 'Creer/modifier les categories'; // Permission label
+		$this->rights[$r][2] = 'w'; // Permission type (deprecated)
+		$this->rights[$r][3] = 0; // Permission by default for new user (0/1)
 		$this->rights[$r][4] = 'creer';
 		$r++;
 
-		$this->rights[$r][0] = 243; // id de la permission
-		$this->rights[$r][1] = 'Supprimer les categories'; // libelle de la permission
-		$this->rights[$r][2] = 'd'; // type de la permission (deprecated)
-		$this->rights[$r][3] = 0; // La permission est-elle une permission par default
+		$this->rights[$r][0] = 243; // Permission id (must not be already used)
+		$this->rights[$r][1] = 'Supprimer les categories'; // Permission label
+		$this->rights[$r][2] = 'd'; // Permission type (deprecated)
+		$this->rights[$r][3] = 0; // Permission by default for new user (0/1)
 		$this->rights[$r][4] = 'supprimer';
 		$r++;
 
@@ -357,7 +358,8 @@ class modCategorie extends DolibarrModules
 		}
 
 		// 4 Contacts
-		if (isModEnabled("contact")) {
+		// Contacts belong to the societe module, there is no "contact" module to enable
+		if (isModEnabled("societe")) {
 			$categcode = 'contact';
 			$r++;
 			$this->export_code[$r] = $this->rights_class.'_4_'.$categcode;
@@ -600,7 +602,7 @@ class modCategorie extends DolibarrModules
 			$this->import_entities_array[$r] = array(); // We define here only fields that use another icon that the one defined into import_icon
 			$this->import_tables_array[$r] = array('cp' => MAIN_DB_PREFIX.'categorie_product');
 			$this->import_fields_array[$r] = array('cp.fk_categorie' => "Category*", 'cp.fk_product' => "Product*");
-			$this->import_regex_array[$r] = array('cp.fk_categorie' => 'rowid@'.MAIN_DB_PREFIX.'categorie:type=0');
+			$this->import_regex_array[$r] = array('cp.fk_categorie' => 'rowid@'.MAIN_DB_PREFIX.'categorie:(type:=:0)');
 
 			$this->import_convertvalue_array[$r] = array(
 					'cp.fk_categorie' => array('rule' => 'fetchidfromref', 'classfile' => '/categories/class/categorie.class.php', 'class' => 'Categorie', 'method' => 'fetch', 'element' => 'category'),
@@ -662,9 +664,9 @@ class modCategorie extends DolibarrModules
 			$this->import_label[$r] = "CatMembersLinks"; // Translation key
 			$this->import_icon[$r] = $this->picto;
 			$this->import_entities_array[$r] = array(); // We define here only fields that use another icon that the one defined into import_icon
-			$this->import_tables_array[$r] = array('cm' => MAIN_DB_PREFIX.'categorie_contact');
+			$this->import_tables_array[$r] = array('cm' => MAIN_DB_PREFIX.'categorie_member');
 			$this->import_fields_array[$r] = array('cm.fk_categorie' => "Category*", 'cm.fk_member' => "Member*");
-			$this->import_regex_array[$r] = array('cm.fk_categorie' => 'rowid@'.MAIN_DB_PREFIX.'categorie:type=3');
+			$this->import_regex_array[$r] = array('cm.fk_categorie' => 'rowid@'.MAIN_DB_PREFIX.'categorie:(type:=:3)');
 
 			$this->import_convertvalue_array[$r] = array(
 				'cs.fk_categorie' => array('rule' => 'fetchidfromref', 'classfile' => '/categories/class/categorie.class.php', 'class' => 'Categorie', 'method' => 'fetch', 'element' => 'category'),
@@ -707,7 +709,7 @@ class modCategorie extends DolibarrModules
 			$this->import_entities_array[$r] = array(); // We define here only fields that use another icon that the one defined into import_icon
 			$this->import_tables_array[$r] = array('cp' => MAIN_DB_PREFIX.'categorie_project');
 			$this->import_fields_array[$r] = array('cp.fk_categorie' => "Category*", 'cp.fk_project' => "Project*");
-			$this->import_regex_array[$r] = array('cp.fk_categorie' => 'rowid@'.MAIN_DB_PREFIX.'categorie:type=6');
+			$this->import_regex_array[$r] = array('cp.fk_categorie' => 'rowid@'.MAIN_DB_PREFIX.'categorie:(type:=:6)');
 
 			$this->import_convertvalue_array[$r] = array(
 				'cs.fk_categorie' => array('rule' => 'fetchidfromref', 'classfile' => '/categories/class/categorie.class.php', 'class' => 'Categorie', 'method' => 'fetch', 'element' => 'category'),
@@ -726,7 +728,7 @@ class modCategorie extends DolibarrModules
 			$this->import_entities_array[$r] = array(); // We define here only fields that use another icon that the one defined into import_icon
 			$this->import_tables_array[$r] = array('cu' => MAIN_DB_PREFIX.'categorie_user');
 			$this->import_fields_array[$r] = array('cu.fk_categorie' => "Category*", 'cu.fk_user' => "User*");
-			$this->import_regex_array[$r] = array('cu.fk_categorie' => 'rowid@'.MAIN_DB_PREFIX.'categorie:type=7');
+			$this->import_regex_array[$r] = array('cu.fk_categorie' => 'rowid@'.MAIN_DB_PREFIX.'categorie:(type:=:7)');
 
 			$this->import_convertvalue_array[$r] = array(
 				'cu.fk_categorie' => array('rule' => 'fetchidfromref', 'classfile' => '/categories/class/categorie.class.php', 'class' => 'Categorie', 'method' => 'fetch', 'element' => 'category'),
@@ -809,7 +811,7 @@ class modCategorie extends DolibarrModules
 		global $db,$conf;		// $conf is required into an include later
 
 		$categstatic = new Categorie($db);
-		$cat_id = array_search($categcode, $categstatic->MAP_ID);
+		$cat_id = $categstatic->MAP_ID[$categcode];
 
 		$this->export_code[$r] = $this->rights_class.'_'.$cat_id.'_'.$categcode;
 		$this->export_label[$r] = 'Cat'.ucfirst($categcode).'sLinks';
@@ -885,12 +887,12 @@ class modCategorie extends DolibarrModules
 		global $db;
 
 		$categstatic = new Categorie($db);
-		$cat_id = array_search($categcode, $categstatic->MAP_ID);
+		$cat_id = $categstatic->MAP_ID[$categcode];
 
 		$arrayofproperties = getElementProperties(strtolower($elementtype));
 
 		$class = $arrayofproperties['classname'];
-		$class_file = $arrayofproperties['classpath'].'/'.$arrayofproperties['classfile'];
+		$class_file = '/'.$arrayofproperties['classpath'].'/'.$arrayofproperties['classfile'].'.class.php';
 
 		$this->import_code[$r] = $this->rights_class.'_'.$cat_id.'_'.$categcode;
 		$this->import_label[$r] = 'Cat'.ucfirst($categcode).'sLinks'; // Translation key
@@ -901,7 +903,7 @@ class modCategorie extends DolibarrModules
 			'ci.fk_categorie'  => 'Category*',
 			'ci.fk_'.$categcode => ucfirst($categcode).'*'
 		];
-		$this->import_regex_array[$r] = ['ci.fk_categorie' => 'rowid@'.MAIN_DB_PREFIX.'categorie:type='.$cat_id];
+		$this->import_regex_array[$r] = ['ci.fk_categorie' => 'rowid@'.MAIN_DB_PREFIX.'categorie:(type:=:'.$cat_id.')'];
 
 		$this->import_convertvalue_array[$r] = [
 			'ci.fk_categorie' =>
@@ -937,6 +939,19 @@ class modCategorie extends DolibarrModules
 	 */
 	public function init($options = '')
 	{
+		if (isModEnabled("invoice")) {
+			$this->_load_tables('/install/mysql/', 'facture');
+		}
+		if (isModEnabled("order")) {
+			$this->_load_tables('/install/mysql/', 'commande');
+		}
+		if (isModEnabled("propal")) {
+			$this->_load_tables('/install/mysql/', 'propal');
+		}
+		if (isModEnabled("supplier_proposal")) {
+			$this->_load_tables('/install/mysql/', 'supplier_proposal');
+		}
+
 		// Permissions
 		$this->remove($options);
 

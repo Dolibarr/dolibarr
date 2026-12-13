@@ -1,15 +1,44 @@
-<div>
-    <div>
-        <img src="__LOGO_URL__" style="height: 100px; max-width: 400px; border-radius: 4px;">
-    </div>
-    <h2>__SUBJECT__</h2>
-    <div class="email-template-text">
-        <p>__CONTENTOFMAILHOLDER__</p>
-    </div>
+<div style="background-color: #F4F6F8; padding: 0; margin-top:-10px; margin-bottom:-20px; margin-left:-10px; margin-right:-10px;">
+<!-- Layout uses tables and inline styles only, so it is rendered the same way by all email readers -->
+<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#F4F6F8" style="width: 100%; background-color: #F4F6F8;">
+	<tr>
+		<td align="center" style="padding: 50px 10px 0 10px;">
 
-    <br>
-    <hr>
+		<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="680" bgcolor="#ffffff" style="width: 100%; max-width: 680px; background-color: #ffffff; border-radius: 20px; box-shadow: 0px 0px 20px #aaa;">
+			<tr>
+				<td align="center" style="padding: 30px 30px 10px 30px; text-align: center;">
+					<img src="__LOGO_URL__" height="75" style="height: 75px; width: auto; max-width: 100%; border-radius: 4px;">
+				</td>
+			</tr>
+			<tr>
+				<td align="left" style="padding: 10px 30px 30px 30px; font-family: Arial, Helvetica, sans-serif;">
 
-    __SENDEREMAIL_SIGNATURE__<br>
-    __CHECK_READ__
+					<h1 style="text-align: center;"><strong><span style="font-size:36px">__SUBJECT__</span></strong></h1>
+
+					<br><br>
+
+					<!-- PRODUCTS_START -->
+					<span style="font-size:16px">__CONTENTOFMAILHOLDER__</span>
+					<!-- PRODUCTS_END -->
+
+				</td>
+			</tr>
+			<tr>
+				<td align="left" style="padding: 30px; font-family: Arial, Helvetica, sans-serif;">
+					<strong>__MYCOMPANY_NAME__</strong><br>
+					__MYCOMPANY_ADDRESS_WITH_PICTO__<br>
+					__MYCOMPANY_EMAIL_WITH_PICTO__<br>
+					__MYCOMPANY_SOCIAL_NETWORKS__<br>
+				</td>
+			</tr>
+		</table>
+
+		</td>
+	</tr>
+	<tr>
+		<td align="center" height="100" style="height: 100px; text-align: center; color: #aaa; font-family: Arial, Helvetica, sans-serif;">
+		__CHECK_READ__
+		</td>
+	</tr>
+</table>
 </div>

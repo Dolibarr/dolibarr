@@ -1,7 +1,7 @@
 <?php
 /*
  * Copyright (C) 2025		Mohamed DAOUD       <mdaoud@dolicloud.com>
- * Copyright (C) 2025		MDW					<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2025-2026	MDW					<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2025       Frédéric France     <frederic.france@free.fr>
  *
  * This program is free software; you can redistribute it and/or modifyion 2.0 (the "License");
@@ -44,6 +44,11 @@ class ExternalModules
 	 */
 	public $search;
 
+	/**
+	 * @var string Sort of the list: 'datec_desc' (default), 'datec_asc', 'label_asc' or 'label_desc'
+	 */
+	public $sortby = 'datec_desc';
+
 	// setups
 	/**
 	 * @var string
@@ -58,6 +63,11 @@ class ExternalModules
 	 * @var string Cache file path for GitHub modules YAML file content (local)
 	 */
 	public $cache_file;
+
+	/**
+	 * @var array<string,array{label:string,description:string,url:string,branch:string,const_enable:string,raw_base_url:string,file_source_url:string,cache_file:string,status:int,error:string}> Additional GitHub mono repositories of modules (from MAIN_ADD_EXTERNAL_MODULES_SOURCE), indexed by a key
+	 */
+	public $custom_sources = array();
 
 	/**
 	 * // the url of this page
@@ -99,6 +109,16 @@ class ExternalModules
 	 * @var int
 	 */
 	public $githubFileStatus;
+
+	/**
+	 * @var string
+	 */
+	public $githubFileError;
+
+	/**
+	 * @var string
+	 */
+	public $error;
 
 	/**
 	 * @var int // number of online providers
@@ -147,6 +167,75 @@ class ExternalModules
 		$this->file_source_url = "https://raw.githubusercontent.com/Dolibarr/dolibarr-community-modules/refs/heads/main/index.yaml";
 		$this->cache_file = DOL_DATA_ROOT.'/admin/temp/remote_github_modules_file.yaml';
 
+		// For the additional modules repositories (GitHub mono repositories with same structure than the community repository)
+		// MAIN_ADD_EXTERNAL_MODULES_SOURCE is a semicolon separated list of 'Label:URL[:branch[:Description]]'
+		// Example: 'DoliMods:https://github.com/DoliCloud/dolimods:master:Modules of DoliCloud;My repo:https://github.com/owner/repo:develop:My modules'
+		// If the branch is not provided, 'main' is used. The old format, a comma separated list of 'URL[:branch]', is still supported.
+		$customsourceentries = array();
+		foreach (explode(';', getDolGlobalString('MAIN_ADD_EXTERNAL_MODULES_SOURCE')) as $customsource) {
+			$customsource = trim($customsource);
+			if (preg_match('/^https?:\/\//i', $customsource)) {
+				// Old format with no label: the entry may be a comma separated list of 'URL[:branch]'
+				$customsourceentries = array_merge($customsourceentries, explode(',', $customsource));
+			} else {
+				$customsourceentries[] = $customsource;
+			}
+		}
+
+		$i = 0;
+		foreach ($customsourceentries as $customsource) {
+			$customsource = trim($customsource);
+			if ($customsource === '') {
+				continue;
+			}
+			$i++;
+
+			$label = '';
+			$description = '';
+			$url = $customsource;
+			$branch = '';
+			$reg = array();
+			if (preg_match('/^([^:]*):(https?:\/\/[^:]+)(?::([^:]*)(?::(.*))?)?$/is', $customsource, $reg)) {
+				// New format 'Label:URL[:branch[:Description]]' (the URL contains no ':' except the one of its scheme)
+				$label = trim($reg[1]);
+				$url = trim($reg[2]);
+				$branch = trim($reg[3] ?? '');
+				$description = trim($reg[4] ?? '');
+			} elseif (preg_match('/^(.+):([\w.\/-]+)$/', $customsource, $reg) && strpos($reg[2], '/') === false) {
+				// Old format 'URL:branch': a ':' followed by a string with no '/' at the end is the branch (the ':' of 'https:' is never followed by such a string)
+				$url = $reg[1];
+				$branch = $reg[2];
+			}
+			$url = preg_replace('/\/+$/', '', $url);
+
+			$owner = '';
+			$repo = '';
+			// Accept 'https://github.com/owner/repo', 'https://github.com/owner/repo.git' or 'https://github.com/owner/repo/tree/branch'
+			if (preg_match('/^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/tree\/([\w.\/-]+))?$/', $url, $reg)) {
+				$owner = $reg[1];
+				$repo = $reg[2];
+				if (empty($branch)) {
+					$branch = empty($reg[3]) ? 'main' : $reg[3];
+				}
+			}
+
+			// The key is used to build the name of the constant to enable the source, so it must be stable
+			$key = ($owner ? strtoupper(preg_replace('/[^a-zA-Z0-9]/', '_', $owner.'_'.$repo)) : 'INVALID'.$i);
+
+			$this->custom_sources[$key] = array(
+				'label' => $label,
+				'description' => $description,
+				'url' => $url,
+				'branch' => $branch,
+				'const_enable' => 'MAIN_ENABLE_EXTERNALMODULES_CUSTOM_'.$key,
+				'raw_base_url' => ($owner ? 'https://github.com/'.$owner.'/'.$repo.'/raw/refs/heads/'.$branch : ''),
+				'file_source_url' => ($owner ? 'https://raw.githubusercontent.com/'.$owner.'/'.$repo.'/refs/heads/'.$branch.'/index.yaml' : ''),
+				'cache_file' => DOL_DATA_ROOT.'/admin/temp/remote_github_custom_modules_file_'.strtolower($key).'.yaml',
+				'status' => 0,
+				'error' => '',
+			);
+		}
+
 		$lang       = $langs->defaultlang;
 		$lang_array = array('en_US', 'fr_FR', 'es_ES', 'it_IT', 'de_DE');
 		if (!in_array($lang, $lang_array)) {
@@ -169,16 +258,37 @@ class ExternalModules
 
 			$this->getRemoteYamlFile($this->file_source_url, $cachedelayforgithubrepo);
 
+			$this->githubFileError = $this->error;
 			$this->githubFileStatus = dol_is_file($this->cache_file) ? 1 : 0;
 		}
 
-		// Check access to Dolistore API
+		// Check access to the additional repos
+		$nbcustomsourcesok = 0;
+		foreach ($this->custom_sources as $key => $customsource) {
+			if (!getDolGlobalString($customsource['const_enable'])) {
+				continue;
+			}
+			if ($customsource['file_source_url']) {
+				$cachedelayforgithubrepo = getDolGlobalInt('MAIN_REMOTE_GITHUBREPO_CACHE_DELAY', 86400);
+
+				$this->error = '';
+				$this->getRemoteYamlFile($customsource['file_source_url'], $cachedelayforgithubrepo, $customsource['cache_file']);
+
+				$this->custom_sources[$key]['error'] = (string) $this->error;
+				$this->custom_sources[$key]['status'] = dol_is_file($customsource['cache_file']) ? 1 : 0;
+				$nbcustomsourcesok += $this->custom_sources[$key]['status'];
+			} else {
+				$this->custom_sources[$key]['error'] = 'Each value of MAIN_ADD_EXTERNAL_MODULES_SOURCE must be like Label:https://github.com/owner/repo:branch:Description (the URL must be a GitHub repository URL)';
+			}
+		}
+
+		// Check access to Dolistore API /api/categories -> /api/index.php/marketplace/categories
 		if (getDolGlobalString('MAIN_ENABLE_EXTERNALMODULES_DOLISTORE')) {
 			$this->dolistoreApiStatus = $this->checkApiStatus();
 		}
 
 		// Count the number of online providers
-		$this->numberOfProviders = $this->dolistoreApiStatus + $this->githubFileStatus;
+		$this->numberOfProviders = (int) $this->dolistoreApiStatus + (int) $this->githubFileStatus + $nbcustomsourcesok;
 	}
 
 	/**
@@ -212,8 +322,7 @@ class ExternalModules
 			$url .= '?' . http_build_query($options);
 		}
 
-		$url .= (preg_match('/\?/', $url) ? '&' : '?').'apikey='.$this->dolistore_api_key;
-		$response = getURLContent($url, 'GET', '', 1, $httpheader);
+		$response = getURLContent($url, 'GET', '', 1, $httpheader, array('https'), 0, -1, 5, 5);
 
 		$status_code = $response['http_code'];
 		$body = 'Error';
@@ -221,25 +330,45 @@ class ExternalModules
 		if ($status_code == 200) {
 			$body = $response['content'];
 			$body = json_decode($body, true);
+			$returnarray = array(
+				'status_code' => $status_code,
+				'response' => $body
+			);
+		} else {
+			$returnarray = array(
+				'status_code' => $status_code,
+				'response' => $body
+			);
+			if (!empty($response['curl_error_no'])) {
+				$returnarray['curl_error_no'] = $response['curl_error_no'];
+			}
+			if (!empty($response['curl_error_msg'])) {
+				$returnarray['curl_error_msg'] = $response['curl_error_msg'];
+			}
 		}
 
-		return array('status_code' => $status_code, 'response' => $body);
+		return $returnarray;
 	}
 
 	/**
 	 * Fetch modules from a cache YAML file
-	 * @param array<string, mixed> $options Options for filter
+	 * @param array<string, mixed> 	$options 	Options for filter
+	 * @param string				$cache_file	Cache file to read. If empty, we use the cache file of the community repository.
 	 *
 	 * @return list<array<string, array<string, string|null>|string|null>> List of modules
 	 */
-	public function fetchModulesFromFile($options = array())
+	public function fetchModulesFromFile($options = array(), $cache_file = '')
 	{
 		$modules = array();
 
-		if (!empty($this->cache_file) && file_exists($this->cache_file)) {
-			dol_syslog(__METHOD__ . " - Loading cache file: " . $this->cache_file, LOG_DEBUG);
+		if (empty($cache_file)) {
+			$cache_file = $this->cache_file;
+		}
 
-			$content = file_get_contents($this->cache_file);
+		if (!empty($cache_file) && file_exists($cache_file)) {
+			dol_syslog(__METHOD__ . " - Loading cache file: " . $cache_file, LOG_DEBUG);
+
+			$content = file_get_contents($cache_file);
 			if ($content !== false) {
 				$modules = $this->readYaml($content);
 			} else {
@@ -267,6 +396,8 @@ class ExternalModules
 
 		$current = $active;
 
+		$sortparam = http_build_query($this->getSortParam());
+
 		$resCategories = $this->callApi('categories', $data);
 		if (isset($resCategories['response']) && is_array($resCategories['response'])) {
 			$organized_tree = $resCategories['response'];
@@ -278,13 +409,13 @@ class ExternalModules
 		foreach ($organized_tree as $key => $value) {
 			if ($value['label'] != "Versions" && $value['label'] != "Specials") {
 				$html .= '<li' . ($current == $value['rowid'] ? ' class="active"' : '') . '>';
-				$html .= '<a href="?mode=marketplace&categorie=' . $value['rowid'] . '">' . $value['label'] . '</a>';
+				$html .= '<a class="reposition" href="?mode=marketplace&categorie=' . $value['rowid'] . ($sortparam ? '&' . $sortparam : '') . '">' . $value['label'] . '</a>';
 				if (isset($value['children'])) {
 					$html .= '<ul>';
 					usort($value['children'], $this->buildSorter('position'));
 					foreach ($value['children'] as $key_children => $value_children) {
 						$html .= '<li' . ($current == $value_children['rowid'] ? ' class="active"' : '') . '>';
-						$html .= '<a href="?mode=marketplace&categorie=' . $value_children['rowid'] . '" title="' . dol_escape_htmltag(strip_tags($value_children['description'])) . '">' . $value_children['label'] . '</a>';
+						$html .= '<a class="reposition" href="?mode=marketplace&categorie=' . $value_children['rowid'] . ($sortparam ? '&' . $sortparam : '') . '" title="' . dol_escape_htmltag(strip_tags($value_children['description'])) . '">' . $value_children['label'] . '</a>';
 						$html .= '</li>';
 					}
 					$html .= '</ul>';
@@ -299,17 +430,35 @@ class ExternalModules
 	 * Generate HTML for products.
 	 *
 	 * @param 	array<string,mixed> 	$options 	Options for the request
+	 * @param 	array<string,DolibarrModules>	$modules	Array of locally installed modules (keyed by module class name)
 	 * @return 	string|null 						HTML string representing the products.
 	 */
-	public function getProducts($options)
+	public function getProducts($options, $modules = array())
 	{
 		global $langs;
+
+		$langs->load("products");
 
 		$html       = "";
 		$last_month = dol_now() - (30 * 24 * 60 * 60);
 		$dolibarrversiontouse = DOL_VERSION;	// full string with version
+		// On an alpha, beta or rc version, modules validated for the previous major version are not yet validated but can be installed
+		$isalphaorbeta = (bool) preg_match('/alpha|beta|rc/i', $dolibarrversiontouse);
+		$currentmajorversion = (int) $dolibarrversiontouse;
 
 		$this->products = array();
+
+		// Build a map of installed external module names to their versions (lowercase name => version)
+		$installedModules = array();
+		if (is_array($modules)) {
+			foreach ($modules as $objMod) {
+				if (is_object($objMod) && $objMod->isCoreOrExternalModule() != 'core') {
+					$moduleName = strtolower($objMod->name);
+					$moduleVersion = $objMod->getVersion(0);
+					$installedModules[$moduleName] = $moduleVersion;
+				}
+			}
+		}
 
 		$this->categorie = $options['categorie'] ?? 0;
 		$this->per_page  = $options['per_page'] ?? 11;
@@ -317,6 +466,11 @@ class ExternalModules
 		$this->search    = $options['search'] ?? '';
 
 		$this->per_page = 11;	// We fix number of products per page to 11
+
+		$this->sortby = $this->cleanSortBy($options['sortby'] ?? '');
+		$tmparray = explode('_', $this->sortby);
+		$sortfield = $tmparray[0];
+		$sortorder = ($tmparray[1] == 'asc' ? 'asc' : 'desc');
 
 		// Length of $search must be at least 2 characters
 		if (!empty($this->search) && strlen(str_replace(' ', '', (string) $this->search)) < 2) {
@@ -333,13 +487,34 @@ class ExternalModules
 			'limit' 		=> $this->per_page,
 			'page' 			=> $this->no_page,
 			'search' 		=> $this->search,
-			'lang' 			=> $this->lang
+			'lang' 			=> $this->lang,
+			'sortfield' 	=> ($sortfield == 'label' ? 'name' : 'datec'),		// Values known by the DoliStore API: 'name', 'reference', 'price', else 'datec'
+			'sortorder' 	=> $sortorder											// 'asc' or 'desc' (lower case for the DoliStore API)
 		];
 
+
+		$this->numberTotalOfProducts = 0;
+
+		// Special case of category goodies
+		if ($this->categorie == 87) {
+			$html = '<div class="shop-container">
+                            <div class="shop-image">
+								<a href="https://merch.dolibarr.org/" target="_blank">
+	                                <img src="https://www.dolistore.com/medias/image/marketplace/img/goodies-shop.jpg" width="50%" alt="DoliStore Merch and Gifts" />
+	                                <div class="shop-overlay">
+	                                    <button target="new" class="shop-button">'.$langs->trans("GoodiesButtonTitle").' <i class="icon-chevron-right"></i></button>
+	                                </div>
+                                </a>
+                            </div>
+                        </div>';
+
+			return $html;
+		}
+
 		// Fetch the products from Dolistore source
+
 		$dolistoreProducts = array();
 		$dolistoreProductsTotal = 0;
-		$this->numberTotalOfProducts = 0;
 		if ($this->dolistoreApiStatus > 0 && getDolGlobalInt('MAIN_ENABLE_EXTERNALMODULES_DOLISTORE')) {
 			$getDolistoreProducts = $this->callApi('products', $data);
 
@@ -348,12 +523,13 @@ class ExternalModules
 				$dolistoreProductsTotal = 0;
 			} else {
 				$dolistoreProducts = $this->adaptData($getDolistoreProducts['response']['products'], 'dolistore');
-				$dolistoreProductsTotal = $getDolistoreProducts['response']['total'];
+				$dolistoreProductsTotal = (int) $getDolistoreProducts['response']['total'];
 				$this->numberTotalOfProducts += $dolistoreProductsTotal;
 			}
 		}
 
 		// Fetch the products from the github repo
+
 		$fileProducts = array();
 		$fileProductsTotal = 0;
 		if (!empty($this->githubFileStatus) && getDolGlobalInt('MAIN_ENABLE_EXTERNALMODULES_COMMUNITY')) {
@@ -370,11 +546,45 @@ class ExternalModules
 			$fileProducts = $fileProducts['data'];
 		}
 
-		// Number of pages
-		$this->numberTotalOfPages = (int) ceil(max($fileProductsTotal / $this->per_page, $dolistoreProductsTotal / $this->per_page));
+		// Fetch the products from the additional github repos
 
-		// merge both sources
-		$this->products = array_values(array_merge($fileProducts, $dolistoreProducts));
+		$customFileProducts = array();
+		$customFileProductsTotalMax = 0;
+		foreach ($this->custom_sources as $key => $customsource) {
+			if (empty($customsource['status']) || !getDolGlobalInt($customsource['const_enable'])) {
+				continue;
+			}
+			$tmpProducts = $this->fetchModulesFromFile($data, $customsource['cache_file']);
+
+			$tmpProducts = $this->adaptData($tmpProducts, 'githubcustom', $key);
+
+			$tmpProducts = $this->applyFilters($tmpProducts, $data);
+
+			$customFileProductsTotalMax = max($customFileProductsTotalMax, $tmpProducts['total']);
+
+			$this->numberTotalOfProducts += $tmpProducts['total'];
+
+			$customFileProducts = array_merge($customFileProducts, $tmpProducts['data']);
+		}
+
+		// Number of pages
+		$this->numberTotalOfPages = (int) ceil(max($fileProductsTotal / $this->per_page, $customFileProductsTotalMax / $this->per_page, $dolistoreProductsTotal / $this->per_page));
+
+		// Merge all sources (github modules have priority on dolistore, the additional repos have priority on the community repo).
+		// The list is grouped by provider (additional repos, community repo, then DoliStore), each source being already sorted.
+		// Products are indexed with a string key (DoliStore id if known), so a product already added by a source with higher priority is not added twice.
+		$mergedProducts = array();
+		$nbproductswithoutid = 0;
+		foreach (array($customFileProducts, $fileProducts, $dolistoreProducts) as $sourceProducts) {
+			foreach ($sourceProducts as $sourceProduct) {
+				$key = ((int) $sourceProduct['id'] > 0) ? 'id'.((int) $sourceProduct['id']) : 'noid'.(++$nbproductswithoutid);
+				if (!isset($mergedProducts[$key])) {
+					$mergedProducts[$key] = $sourceProduct;
+				}
+			}
+		}
+		$this->products = array_values($mergedProducts);
+
 
 		$i = 0;
 		foreach ($this->products as $product) {
@@ -382,12 +592,12 @@ class ExternalModules
 
 			// check new product ?
 			$newapp = '';
-			if ($last_month < strtotime($product['datec'])) {
+			if ($last_month < strtotime($product['datec']) && $product["status"] != 'soon' && $product["status"] != 'development' && $product["status"] != 'experimental') {
 				$newapp .= '<span class="newApp" title="'.$product['tms'].'">'.$langs->trans('New').'</span> ';
 			}
 
 			// check updated ?
-			if ($last_month < strtotime($product['tms']) && $newapp == '') {
+			if ($newapp == '' && $last_month < strtotime($product['tms']) && $product["status"] != 'soon' && $product["status"] != 'development' && $product["status"] != 'experimental') {
 				$newapp .= '<span class="updatedApp" title="'.$product['tms'].'">'.$langs->trans('UpdatedRecently').'</span> ';
 			}
 
@@ -399,67 +609,19 @@ class ExternalModules
 				$images = '<img class="imgstore" src="'.DOL_URL_ROOT.'/public/theme/common/nophoto.png" />';
 			}
 
-			// free or pay ?
-			if ($product["price_ttc"] > 0) {
-				$price = '<h3>'.price(price2num($product["price_ttc"], 'MT'), 0, $langs, 1, -1, -1, 'EUR').' '.$langs->trans("TTC").'</h3>';
-				$download_link = '<a target="_blank" href="'.$this->shop_url.'/product.php?id='.((int) $product['id']).'"><img width="32" src="'.DOL_URL_ROOT.'/admin/remotestore/img/follow.png" /></a>';
-			} else {
-				$download_link = '#';
-				$price         = '<h3>'.$langs->trans('Free').'</h3>';
-
-				if ($product['source'] === 'githubcommunity') {
-					$download_link = '<a class="paddingleft paddingright" target="_blank" href="'.$product["link"].'"><img width="32" src="'.DOL_URL_ROOT.'/admin/remotestore/img/follow.png" /></a>';
-					if (!empty($product['direct-download']) && $product['direct-download'] == 'yes') {
-						$urldownload = $product["dolistore-download"];		// In a future, we will have the download to the zip file
-						$reg = array();
-						if (preg_match('/https:.*\?id=(\d+)$/', $urldownload, $reg)) {
-							$urldownload = 'https://www.dolistore.com/_service_download.php?t=free&p='.$reg[1];
-						}
-						$download_link .= '<a class="paddingleft paddingright" target="_blank" href="'.$urldownload.'" rel="noopener noreferrer"><img width="32" src="'.DOL_URL_ROOT.'/admin/remotestore/img/Download-128.png" /></a>';
-					}
-				}
-
-				if ($product['source'] === 'dolistore') {
-					$urldownload = 'https://www.dolistore.com/_service_download.php?t=free&p=' . $product['id'];
-					$download_link = '<a class="paddingleft paddingright" target="_blank" href="'.$this->shop_url.'/product.php?id='.((int) $product["id"]).'"><img width="32" src="'.DOL_URL_ROOT.'/admin/remotestore/img/follow.png" /></a>';
-					$download_link .= '<a class="paddingleft paddingright" target="_blank" href="'.$urldownload.'" rel="noopener noreferrer"><img width="32" src="'.DOL_URL_ROOT.'/admin/remotestore/img/Download-128.png" /></a>';
-				}
-			}
-
 			// Set and check version
 			$version = '';
-			if ($this->version_compare($product["dolibarr_min"], $dolibarrversiontouse) <= 0) {
-				if (!empty($product["dolibarr_max"]) && $product["dolibarr_max"] != 'auto' && $product["dolibarr_max"] != 'unknown' && $this->version_compare($product["dolibarr_max"], $dolibarrversiontouse) >= 0) {
-					//compatible
-					$version = '<span class="compatible">'.$langs->trans(
-						'CompatibleUpTo',
-						$dolibarrversiontouse,
-						$product["dolibarr_min"],
-						$product["dolibarr_max"]
-					).'</span>';
-					$compatible = '';
-				} else {
-					// never compatible, module expired
-					$version = '<span class="warning">'.$langs->trans(
-						'NotCompatible',
-						$dolibarrversiontouse,
-						$product["dolibarr_min"],
-						$product["dolibarr_max"]
-					).'</span>';
-					$compatible = 'NotCompatible';
-				}
+			$compatible = '';
+			if ($product["status"] == 'soon' || $product["status"] == 'development' || $product["status"] == 'experimental') {
+				$version = '<span class="warning">'.$langs->trans("NotYetAvailable").' - '.$langs->trans("StillInDevelopment").'</span>';
+				$compatible = 'NotCompatible';
 			} else {
-				if ($product["dolibarr_min"] == 'auto' || $product["dolibarr_min"] != 'unknown') {
-					// never compatible, module expired
-					$version = '<span class="warning">'.$langs->trans(
-						'NotCompatible',
-						$dolibarrversiontouse,
-						$product["dolibarr_min"],
-						$product["dolibarr_max"]
-					).'</span>';
-					$compatible = 'NotCompatible';
-				} else {
-					//need update
+				// A min or max version set to '', 'auto' or 'unknown' is an unknown version
+				$minknown = (!empty($product["dolibarr_min"]) && !in_array($product["dolibarr_min"], array('auto', 'unknown')));
+				$maxknown = (!empty($product["dolibarr_max"]) && !in_array($product["dolibarr_max"], array('auto', 'unknown')));
+
+				if ($minknown && $this->versionCompare($product["dolibarr_min"], $dolibarrversiontouse) > 0) {
+					// Need update of Dolibarr (current version is lower than min)
 					$version = '<span class="compatibleafterupdate">'.$langs->trans(
 						'CompatibleAfterUpdate',
 						$dolibarrversiontouse,
@@ -467,51 +629,308 @@ class ExternalModules
 						$product["dolibarr_max"]
 					).'</span>';
 					$compatible = 'NotCompatible';
+				} elseif ($maxknown && $this->versionCompare($product["dolibarr_max"], $dolibarrversiontouse) >= 0) {
+					// Compatible
+					$version = '<span class="compatible hideonsmartphone">'.$langs->trans(
+						'CompatibleUpTo',
+						$dolibarrversiontouse,
+						$product["dolibarr_min"],
+						$product["dolibarr_max"]
+					).'</span>';
+					$compatible = '';
+				} elseif ($maxknown && $isalphaorbeta && (int) str_replace(array('v', 'V'), '', $product["dolibarr_max"]) == ($currentmajorversion - 1)) {
+					// Not yet validated (current version is an alpha, beta or rc and max is the previous major version), but install is allowed
+					$version = '<span class="notvalidated">'.$langs->trans(
+						'NotValidatedWithYourVersion',
+						$dolibarrversiontouse,
+						$product["dolibarr_min"],
+						$product["dolibarr_max"]
+					).'</span>';
+					$compatible = '';
+				} else {
+					// Not compatible (current version is higher than max, or max is unknown)
+					$version = '<span class="warning">'.$langs->trans(
+						'NotCompatible',
+						$dolibarrversiontouse,
+						$product["dolibarr_min"],
+						$product["dolibarr_max"]
+					).'</span>';
+					$compatible = 'NotCompatible';
+				}
+			}
+
+			// free or pay ?
+			$install_link = '';
+			if (array_key_exists('price_ht', $product) && price2num($product["price_ht"]) > 0) {
+				$price = '<h3>'.price(price2num($product["price_ht"], 'MT'), 0, $langs, 1, -1, -1, 'EUR').' '.$langs->trans("HT").'</h3>';
+
+				$download_link = '<a class="paddingleft paddingright valignmiddle" target="_blank" title="'.$langs->trans("View").'" href="'.$this->shop_url.'/product.php?id='.((int) $product['id']).'">';
+				$download_link .= img_picto('', 'url', 'class="size2x paddingright"');
+				$download_link .= '</a>';
+			} else {
+				$download_link = '#';
+				if ($product['source'] === 'dolistore') {	// 0 on dolistore may mean 0 or a complementary fee to subscribe
+					$urlview = $this->shop_url.'/product.php?id='.((int) $product["id"]);
+					$price = '<h3><a href="'.$urlview.'" target="_blank">'.$langs->trans('SeeOnDoliStore').'</a></h3>';
+				} elseif (in_array($product['source'], array('githubcommunity', 'githubcustom'))) {
+					if (array_key_exists('price_ht', $product) && empty($product['price_ht'])) {
+						if ($product['status'] == 'soon') {
+							$price = '<h3>'.$langs->trans('StillInDevelopment').'</h3>';
+						} else {
+							$price = '<h3>'.$langs->trans('Free').'</h3>';
+						}
+					} else {
+						if ($product["dolistore-download"]) {
+							$price = '<h3><a href="'.$product["dolistore-download"].'" target="_blank">'.$langs->trans('SeeOnDoliStore').'</a></h3>';
+						} else {
+							$price = '<h3>'.$langs->trans('Unknown').'</h3>';
+						}
+					}
+				} else {
+					$price = '<h3>'.$langs->trans('Unknown').'</h3>';
+				}
+
+				if (in_array($product['source'], array('githubcommunity', 'githubcustom'))) {
+					$download_link = '<a class="paddingleft paddingright valignmiddle" target="_blank" title="'.$langs->trans("Sources").'"  href="'.$product["link"].'">';
+					$download_link .= img_picto('', 'file-code', 'class="size2x paddingright colorgrey"');
+					$download_link .= '</a>';
+
+					$urlview = $product["dolistore-download"];		// View on Dolistore
+					if ($urlview) {
+						$download_link .= '<a class="paddingleft paddingright valignmiddle" target="_blank" title="'.$langs->trans("View").'" href="'.$urlview.'" rel="noopener noreferrer">';
+						$download_link .= img_picto('', 'url', 'class="size2x"');
+						$download_link .= '</a>';
+					}
+
+					if (!empty($product['direct-download']) && $product['direct-download'] == 'yes') {
+						$reg = array();
+						if (preg_match('/https:.*\?id=(\d+)$/', $urlview, $reg)) {
+							$urldownload = 'https://www.dolistore.com/_service_download.php?t=free&p='.$reg[1];
+							$download_link .= '<a class="paddingleft paddingright valignmiddle" target="_blank" title="'.$langs->trans("Download").'" href="'.$urldownload.'" rel="noopener noreferrer">';
+							$download_link .= img_picto('', 'download', 'class="size2x paddingright"');
+							$download_link .= '</a>';
+						}
+					}
+				} elseif ($product['source'] === 'dolistore') {
+					$urlview = $this->shop_url.'/product.php?id='.((int) $product["id"]);
+					$urldownload = 'https://www.dolistore.com/_service_download.php?t=free&p=' . $product['id'];
+					$download_link = '<a class="paddingleft paddingright valignmiddle" target="_blank" title="'.$langs->trans("View").'" href="'.$urlview.'">';
+					$download_link .= img_picto('', 'url', 'class="size2x"');
+					$download_link .= '</a>';
+					$download_link .= '<a class="paddingleft paddingright valignmiddle" target="_blank" title="'.$langs->trans("Download").'" href="'.$urldownload.'" rel="noopener noreferrer">';
+					$download_link .= img_picto('', 'download', 'class="size2x paddingright"');
+					$download_link .= '</a>';
+				}
+
+				// Direct install
+				if ((!empty($product['direct-download']) && in_array($product['direct-download'], array('yes', 'dolistore'))) || $product['source'] === 'dolistore') {
+					$urldownload = '';
+
+					if (in_array($product['source'], array('githubcommunity', 'githubcustom'))) {
+						$current_version = $product['module_version'] ?? '';
+						$module_name = strtolower(preg_replace('/@.*$/', '', $product['ref'] ?? ''));
+
+						// Remove "-" followed by current version at the end of the string if it exists
+						$module_name = preg_replace('/-' . preg_quote($current_version, '/') . '$/', '', $module_name);
+
+						$urldownload = $this->getGithubRawBaseUrl($product['source'], $product['custom_source_key'] ?? '').'/dev/build/bin/module_' . $module_name . '-' . $current_version . '.zip';
+
+						$reg = array();
+						$urlview = $product["dolistore-download"];		// View on Dolistore
+
+						// For community modules, we download from community repo.
+						// But we can force to download from dolistore if MAIN_DOWNLOAD_FROM_DOLISTORE_IN_PRIORITY is set (less reliable, less up to date)
+						if (($product["direct-download"] ?? '') == 'dolistore' || getDolGlobalString("MAIN_DOWNLOAD_FROM_DOLISTORE_IN_PRIORITY")) {
+							if (preg_match('/https:.*\?id=(\d+)$/', $urlview, $reg)) {
+								$urldownload = 'https://www.dolistore.com/_service_download.php?t=free&p='.$reg[1];
+							}
+						}
+					}
+					if ($product['source'] === 'dolistore') {
+						$urldownload = 'https://www.dolistore.com/_service_download.php?t=free&p=' . $product['id'];
+					}
+
+
+					$disableInstall = ($compatible === 'NotCompatible') && !getDolGlobalInt('MAIN_FEATURES_LEVEL');
+					// $disableInstall = false; // TODO: remove this.
+					$disableInfo = $disableInstall ? dol_string_nohtmltag($version) : '';
+					$fields = ['action' => 'install', 'token' => newToken()];
+					foreach ($product as $key => $value) {
+						$fields['producttoinstall['.$key.']'] = $value;
+					}
+
+					$installConfirmMessage = $langs->transnoentities(
+							"extModuleConfirmInstallText",
+							$product['label'] ?? '',
+							$product['module_version'] ?? '',
+							$product['ref'] ?? '',
+							!empty($product['tms']) ? dol_print_date($product['tms'], '%d/%m/%Y') : ''
+						);
+					$installConfirmMessage .= $langs->trans("Path").' : '.$urldownload;
+
+					// Check if module is already installed locally to show "Upgrade" or "Re-install" instead of "Install"
+					$buttonLabel = $langs->trans("Install");
+					$remoteVersion = $product['module_version'] ?? '';
+					$remoteModuleName = strtolower(preg_replace('/@.*$/', '', $product['ref'] ?? ''));
+					// Remove "-" followed by current version at the end of the string if it exists
+					$remoteModuleName = preg_replace('/-' . preg_quote($remoteVersion, '/') . '$/', '', $remoteModuleName);
+					if (!empty($installedModules[$remoteModuleName]) && $remoteVersion && $remoteVersion != 'unknown') {
+						$localVersion = $installedModules[$remoteModuleName];
+						// $localVersion is guaranteed non-empty here (see !empty() test above), so only the 'unknown' value must be excluded
+						if ($localVersion != 'unknown') {
+							$versionDiff = $this->versionCompare($localVersion, $remoteVersion);
+							if ($versionDiff < 0) {
+								$buttonLabel = $langs->trans("Upgrade");
+							} elseif ($versionDiff == 0) {
+								$buttonLabel = $langs->trans("ReInstall");
+							}
+						}
+					}
+
+					$install_link = '<button class="valignmiddle ' . ($disableInstall ? 'butActionRefused' : 'butAction') . ' paddingleft paddingright"'
+						. ($disableInfo     ? ' title="' . dol_escape_htmltag($disableInfo) . '"' : '')
+						. (!$disableInstall ? ' data-confirm' : '')
+						. (!$disableInstall ? ' data-fields="' . dol_escape_htmltag(json_encode($fields)) . '"' : '')
+						. (!$disableInstall ? ' data-url="' . dol_escape_htmltag($this->url) . '"' : '')
+						. (!$disableInstall ? ' data-confirm-title="' . dol_escape_htmltag($langs->trans("extModuleConfirmInstallTitle")) . '"' : '')
+						. (!$disableInstall ? ' data-confirm-text="' . dol_escape_htmltag($installConfirmMessage) . '"' : '')
+						. (!$disableInstall ? ' data-confirm-label="' . dol_escape_htmltag($buttonLabel) . '"' : '')
+						. '>' . $buttonLabel . '</button>';
 				}
 			}
 
 			// Output the line
-			$html .= '<tr class="app oddeven nohover '.dol_escape_htmltag($compatible).'">';
+			$html .= '<tr class="'.(getDolOptimizeSmallScreen() ? 'app' : 'app app2').' oddeven nohover '.dol_escape_htmltag($compatible).'">';
+
+			// Logo
 			$html .= '<td class="center width150"><div class="newAppParent">';
 			$html .= $newapp.$images;	// No dol_escape_htmltag, it is already escape html
 			$html .= '</div></td>';
-			$html .= '<td class="margeCote"><h2 class="appTitle">';
-			$html .= dol_escape_htmltag(dol_string_nohtmltag($product["label"]));
-			$html .= '<br><small>';
-			$html .= $version;			// No dol_escape_htmltag, it is already escape html
-			$html .= '</small></h2>';
-			$html .= '<small> ';
-			if (empty($product['tms'])) {
-				$html .= '<span class="opacitymedium">'.$langs->trans("DateCreation").': '.$langs->trans("Unknown").'</span>';
-			} else {
-				$html .= '<span class="opacitymedium">'.dol_print_date(dol_stringtotime($product['tms']), 'day').'</span>';
+
+			// Description
+			$html .= '<td class="margeCote minwidth400imp"><h2 class="appTitle">';
+			$html .= dolPrintHTML(dol_string_nohtmltag(ucfirst($product["label"])));
+			if (!empty($product['author']) && $product['author'] != 'unkownauthor') {
+				$html .= '<span class="small"> &nbsp; - &nbsp; '.img_picto('', 'company', 'class="pictofixedwidth"');
+				if (!empty($product['author_url'])) {
+					$html .= '<a href="'.$product['author_url'].'" target="_blank">'.$product['author'].'</a>';
+				} else {
+					$html .= $product['author'];
+				}
+				$html .= '</span>';
 			}
-			$html .= ' - '.$langs->trans('Ref').' '.dol_escape_htmltag($product["ref"]);
-			//$html .= ' - '.dol_escape_htmltag($langs->trans('Id')).': '.((int) $product["id"]);
+			$html .= '<br><span class="small">';
+			$html .= $version;			// Version Dolibarr. No dol_escape_htmltag, it is already escape html
+			$html .= '</span>';
+			$html .= '</h2>';
+
+			$html .= '<small class="appDateCreation appRef"> ';
+			// We show the creation date (the one used for the sort by date), with the date of last update if it was done a later day
+			$datecreation = (!empty($product['datec']) ? dol_stringtotime($product['datec']) : 0);
+			$dateupdate = (!empty($product['tms']) ? dol_stringtotime($product['tms']) : 0);
+			$html .= img_picto($langs->trans('DateCreation'), 'calendar', 'class="pictofixedwidth"').'<span class="opacitymedium">';
+			$html .= ($datecreation ? dol_print_date($datecreation, 'day') : $langs->trans("Unknown"));
+			if ($dateupdate && (!$datecreation || dol_print_date($dateupdate, '%Y%m%d') > dol_print_date($datecreation, '%Y%m%d'))) {
+				$html .= ' ('.$langs->trans("MarketplaceLastUpdate").': '.dol_print_date($dateupdate, 'day').')';
+			}
+			$html .= '</span>';
+			$html .= ' &nbsp; &nbsp; ';
+
+			$html .= '<div class="appSource inline-block valigntop">';
+			if ($product["source"] == 'dolistore') {
+				$html .= '<img border="0" title="'.dolPrintHTML($langs->trans('Source').": DoliStore").'" class="imgautosize valignmiddle inline-block pictofixedwidth" style="height: 14px" src="'.DOL_URL_ROOT.'/theme/dolistore_squarred.svg">';
+			} elseif ($product["source"] == 'githubcommunity') {
+				$html .= img_picto($langs->trans('Source').': GitHub community repo', 'group', 'class="pictofixedwidth valignmiddle"');
+			} elseif ($product["source"] == 'githubcustom') {
+				$html .= img_picto($langs->trans('Source').': '.($this->custom_sources[$product['custom_source_key']]['url'] ?? ''), 'fa-code-branch', 'class="pictofixedwidth valignmiddle"');
+			} else {
+				$html .= img_picto($langs->trans('Source').': '.$langs->trans('Other'), 'generic', 'class="pictofixedwidth"');
+			}
+			$html .= '</div>';
+
+			$html .= $langs->trans('Ref').' '.dolPrintHTML(preg_replace('/@.*$/', '', $product["ref"]));
 			$html .= '</small><br>';
-			$html .= '<small>'.$langs->trans('Source').': '.$product["source"].'</small><br>';
-			$html .= '<br>'.dol_escape_htmltag(dol_string_nohtmltag($product["description"]));
+
+
+			if (!empty($product['phpmin']) && $product['phpmin'] != 'unknown') {
+				$html .= ' <span class="badge-secondary small" style="padding: 3px; border-radius: 5px">PHP min '.$product['phpmin'].'</span>';
+			}
+			if (!empty($product['phpmax']) && $product['phpmax'] != 'unknown') {
+				$html .= ' <span class="badge-secondary small" style="padding: 3px; border-radius: 5px">PHP max '.$product['phpmax'].'</span>';
+			}
+			$html .= '<br>';
+
+			$html .= '<br>';
+			$html .= '<div class="storedesc">'.dolPrintHTML(dol_string_nohtmltag($product["description"])).'</div>';
 			$html .= '</td>';
-			// do not load if display none
-			$html .= '<td class="margeCote center amount">';
+
+			if (getDolOptimizeSmallScreen()) {
+				$html .= '</tr><tr class="app2 oddeven nohover borderbottom '.dol_escape_htmltag($compatible).'">';
+			}
+
+			// Price - do not load if display none
+			$html .= '<td class="margeCote center amount'.(getDolOptimizeSmallScreen() ? ' left" colspan="2"' : '"').'>';
 			$html .= $price;
+			if ((!empty($product['direct-download']) && in_array($product['direct-download'], array('yes', 'dolistore'))) || ($product['source'] === 'dolistore' && empty((float) $product['price_ht']))) {
+				if ($install_link) {
+					$html .= $install_link;
+				}
+			}
+
+			if (!getDolOptimizeSmallScreen()) {
+				$html .= '</td>';
+				$html .= '<td class="margeCote nowraponall">';
+			}
+
+			// Links
+			$html .= $download_link;
 			$html .= '</td>';
-			$html .= '<td class="margeCote nowraponall">'.$download_link.'</td>';
+
 			$html .= '</tr>';
 		}
 
 		if (empty($this->products)) {
-			$html .= '<tr class=""><td colspan="3" class="center">';
-			$html .= '<br><br>';
+			$colspan = (getDolOptimizeSmallScreen() ? 1 : 3);
 			$langs->load("website");
+
+			$html .= '<tr class=""><td colspan="'.$colspan.'" class="center">';
+			$html .= '<br><br>';
 			$html .= $langs->trans("noResultsWereFound").'...';
 			$html .= '<br><br>';
 			$html .= '</td></tr>';
 		}
 
+		// JS for confirm install
+		$confirmLabel = $langs->trans("Install");
+		$cancelLabel = $langs->trans("Cancel");
+		$html .= '<script>
+		$(document).on("click","[data-confirm]",function(){
+			var button = $(this);
+			var confirmTitle = button.data("confirm-title");
+			var confirmText = button.data("confirm-text");
+			var buttons = {};
+			buttons[button.data("confirm-label")||\'' . dol_escape_js($confirmLabel) . '\'] = function(){
+				var form = $("<form method=\'POST\' style=\'display:none\'>").attr("action", button.data("url"));
+				$.each(button.data("fields"), function(name, value){
+					form.append($("<input type=\'hidden\'>").attr("name", name).val(value));
+				});
+				$("body").append(form);
+				form.submit();
+				$(this).dialog("close");
+			};
+			buttons[\'' . dol_escape_js($cancelLabel) . '\'] = function(){$(this).dialog("close");};
+			$("<div>").html(confirmText).dialog({
+				title: confirmTitle,
+				minWidth: 580,
+				modal: true,
+				buttons: buttons
+			});
+		});
+		</script>';
+
 		$this->numberOfProducts = count($this->products);
 
-		return $html ;
+		return $html;
 	}
 
 	/**
@@ -536,7 +955,6 @@ class ExternalModules
 		};
 	}
 
-	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
 	/**
 	 * version compare
 	 *
@@ -544,9 +962,12 @@ class ExternalModules
 	 * @param   string  $v2     version 2
 	 * @return int              result of compare
 	 */
-	public function version_compare($v1, $v2)
+	public function versionCompare($v1, $v2)
 	{
-		// phpcs:enable
+		// Clean v1 and v2
+		$v1 = str_replace(array('v', 'V'), '', $v1);
+		$v2 = str_replace(array('v', 'V'), '', $v2);
+
 		$v1       = explode('.', $v1);
 		$v2       = explode('.', $v2);
 		$ret      = 0;
@@ -622,6 +1043,7 @@ class ExternalModules
 		if ($this->categorie != 0) {
 			$param_array['categorie'] = $this->categorie;
 		}
+		$param_array = array_merge($param_array, $this->getSortParam());
 		$param = http_build_query($param_array);
 		return $this->url."&".$param;
 	}
@@ -648,6 +1070,7 @@ class ExternalModules
 		if ($this->categorie != 0) {
 			$param_array['categorie'] = $this->categorie;
 		}
+		$param_array = array_merge($param_array, $this->getSortParam());
 		$param = http_build_query($param_array);
 		return $this->url."&".$param;
 	}
@@ -689,7 +1112,19 @@ class ExternalModules
 				if ($this->categorie != 0) {
 					$pagelist .= '<input type="hidden" name="categorie" value="' . $this->categorie . '">';
 				}
-				$pagelist .= '<input type="text" id="page_input" name="no_page" value="'.($page).'" min="1" max="'.$nbpages.'" class="width40 page_input" oninput="if(this.value > '.$nbpages.') this.value='.$nbpages.'">';
+				// URL to go to another page (without no_page). Used when pressing Enter into the page input field.
+				$param_array = array();
+				if (!empty($this->search)) {
+					$param_array['search_keyword'] = $this->search;
+				}
+				if ($this->categorie != 0) {
+					$param_array['categorie'] = $this->categorie;
+				}
+				$param_array = array_merge($param_array, $this->getSortParam());
+				$urlforpage = $this->url.($param_array ? '&'.http_build_query($param_array) : '');
+				$pagelist .= '<input type="text" id="page_input" name="no_page" value="'.($page).'" min="1" max="'.$nbpages.'" class="width40 page_input right" data-url="'.dol_escape_htmltag($urlforpage).'"';
+				$pagelist .= ' oninput="if(this.value > '.$nbpages.') this.value='.$nbpages.'"';
+				$pagelist .= ' onkeydown="if (event.key === \'Enter\') { event.preventDefault(); var p = parseInt(this.value, 10); if (isNaN(p) || p < 1) { p = 1; } window.location.href = this.dataset.url + \'&no_page=\' + p; }">';
 				$pagelist .= ' / '.$nbpages;
 				$pagelist .= '</li>';
 
@@ -716,7 +1151,7 @@ class ExternalModules
 	/**
 	 * Check the status code of the request
 	 *
-	 * @param array{status_code:int,response:null|string|array{errors:array{code:int,message:string}[]}} $request Response elements of CURL request
+	 * @param array{status_code:int,response:null|string|array{curl_error_msg:string,errors:array{code:int,message:string}[]}} $request Response elements of CURL request
 	 * @return string|null
 	 */
 	protected function checkStatusCode($request)
@@ -746,8 +1181,28 @@ class ExternalModules
 			}
 		}
 
+		if (!empty($request['curl_error_msg'])) {
+			$error_message .= ' - ' . $request['curl_error_msg'];
+		}
+
 		// Return the formatted error message
 		return sprintf('This call to the API failed and returned an HTTP status of %d. That means: %s.', $request['status_code'], $error_message);
+	}
+
+	/**
+	 * Return the base URL to get raw files of a GitHub modules repository
+	 *
+	 * @param	string	$source		Source ('githubcommunity' or 'githubcustom')
+	 * @param	string	$sourcekey	Key of the additional repository into $this->custom_sources (when $source is 'githubcustom')
+	 * @return	string				Base URL (Example: 'https://github.com/Dolibarr/dolibarr-community-modules/raw/refs/heads/main')
+	 */
+	public function getGithubRawBaseUrl($source, $sourcekey = '')
+	{
+		if ($source === 'githubcustom') {
+			return $this->custom_sources[$sourcekey]['raw_base_url'] ?? '';
+		}
+
+		return 'https://github.com/Dolibarr/dolibarr-community-modules/raw/refs/heads/main';
 	}
 
 	/**
@@ -755,12 +1210,15 @@ class ExternalModules
 	 *
 	 * @param 	string 		$file_source_url 	URL of the remote source
 	 * @param 	int 		$cache_time 		Cache time
+	 * @param	string		$cache_file			Cache file to use. If empty, we use the cache file of the community repository.
 	 * @return 	bool|string 					File content
 	 */
-	public function getRemoteYamlFile($file_source_url, $cache_time)
+	public function getRemoteYamlFile($file_source_url, $cache_time, $cache_file = '')
 	{
 		$yaml = '';
-		$cache_file = $this->cache_file;
+		if (empty($cache_file)) {
+			$cache_file = $this->cache_file;
+		}
 		$cache_folder = dirname($cache_file);
 
 		// Check if cache directory exists
@@ -774,7 +1232,12 @@ class ExternalModules
 			$result = getURLContent($file_source_url, 'GET', '', 1, $addheaders);	// TODO Force timeout to 5 s on both connect and response.
 			if (!empty($result) && $result['http_code'] == 200) {
 				$yaml = $result['content'];
-				file_put_contents($cache_file, $yaml);
+				$result = file_put_contents($cache_file, $yaml);
+				if ($result === false) {
+					$this->error = 'Failed to create cache file: ' . $cache_file;
+				} else {
+					dolChmod($cache_file);
+				}
 			}
 		} else {
 			$yaml = file_get_contents($cache_file);
@@ -809,7 +1272,7 @@ class ExternalModules
 			if (preg_match('/^\s*-\s*modulename:\s*["\']?(.*?)["\']?$/', $trimmedLine, $matches)) {
 				if ($currentPackage !== null) {
 					// Add the package to $data
-					if (!empty($currentPackage['status']) && $currentPackage['status'] == 'enabled') {
+					if (!empty($currentPackage['status']) && in_array($currentPackage['status'], array('enabled', 'soon'))) {
 						$data[] = $currentPackage;
 					}
 				}
@@ -847,7 +1310,7 @@ class ExternalModules
 
 		// Add the last package if available
 		if ($currentPackage !== null) {
-			if (!empty($currentPackage['status']) && $currentPackage['status'] == 'enabled') {
+			if (!empty($currentPackage['status']) && in_array($currentPackage['status'], array('enabled', 'soon'))) {
 				$data[] = $currentPackage;
 			}
 		}
@@ -858,11 +1321,12 @@ class ExternalModules
 	/**
 	 * Adapter data fetched from github remote source to the expected format
 	 *
-	 * @param array<string, mixed>|list<array<string, array<string, string|null>|string|null>> $data Data fetched from github remote source
-	 * @param string $source Source of the data
+	 * @param array<string, mixed>|list<array<string, array<string, string|null>|string|null>> $data 	Data fetched from github remote source
+	 * @param string $source 	Source of the data
+	 * @param string $sourcekey	Key of the additional repository into $this->custom_sources (when $source is 'githubcustom')
 	 * @return list<array<string, array<string, string|null>|string|null>> Data adapted to the expected format
 	 */
-	public function adaptData($data, $source)
+	public function adaptData($data, $source, $sourcekey = '')
 	{
 		$adaptedData = [];
 
@@ -870,13 +1334,23 @@ class ExternalModules
 			return $adaptedData;
 		}
 
-		if ($source === 'githubcommunity') {
+		if (in_array($source, array('githubcommunity', 'githubcustom'))) {
 			foreach ($data as $package) {
 				if (empty($package['modulename'])) {
 					continue;
 				}
+
+				// Check if there is a known ID
+				$reg = array();
+				$id = 0;
+				if (!empty($package['dolistore-download']) && preg_match('/www\.dolistore\.com\/product\.php\?id=(\d+)/', (string) $package['dolistore-download'], $reg)) {
+					$id = $reg[1];
+				}
+
 				$adaptedPackage = [
-					'ref' => str_replace(' ', '', $package['modulename'].'-'.$package['current_version'].'@'.$package['author']),
+					'id' => $id,
+					'ref' => str_replace(' ', '', $package['modulename'] . '-' . $package['current_version'] . '@' .
+						(array_key_exists('author', $package) ? $package['author'] : 'unkownauthor')),
 					'label' => !empty($package['label'][substr($this->lang, 0, 2)])
 						? $package['label'][substr($this->lang, 0, 2)]
 						: (!empty($package['label']['en']) ? $package['label']['en'] : $package['modulename']),
@@ -889,7 +1363,8 @@ class ExternalModules
 					'tms' => (!empty($package['last_updated_at']) && is_string($package['last_updated_at']))
 						? date('Y-m-d H:i:s', strtotime($package['last_updated_at']))
 						: '',
-					'price_ttc' => 0,
+					'author' => array_key_exists('author', $package) ? $package['author'] : '',
+					'author_url' => array_key_exists('author_url', $package) ? $package['author_url'] : '',
 					'dolibarr_min' => !empty($package['dolibarrmin'])
 						? $package['dolibarrmin']
 						: 'unknown',
@@ -914,7 +1389,9 @@ class ExternalModules
 					'link' => !empty($package['git'])
 						? $package['git']
 						: '#',
-					'source' => 'githubcommunity',
+					'source' => $source,
+					'custom_source_key' => $sourcekey,
+					'status' => !empty($package['status']) ? $package['status'] : '',
 					'direct-download' => !empty($package['direct-download'])
 						? $package['direct-download']
 						: '',
@@ -922,6 +1399,11 @@ class ExternalModules
 						? $package['dolistore-download']
 						: '',
 				];
+
+				// If a price entry exists
+				if (array_key_exists('price', $package) && $package['price'] != null) {
+					$adaptedPackage['price_ht'] = $package['price'];
+				}
 
 				$adaptedData[] = $adaptedPackage;
 			}
@@ -942,17 +1424,22 @@ class ExternalModules
 					'description' => $package['description'],
 					'datec' => $package['datec'],
 					'tms' => $package['tms'],
+					'author' => array_key_exists('author', $package) ? $package['author'] : '',
+					'author_url' => array_key_exists('author_url', $package) ? $package['author_url'] : '',
 					'price_ttc' => $package['price_ttc'],
+					'price_ht' => $package['price_ht'],
 					'dolibarr_min' => $package['dolibarr_min'],
 					'dolibarr_max' => $package['dolibarr_max'],
-					'phpmin' => $package['phpmin'],
-					'phpmax' => $package['phpmax'],
+					'phpmin' => empty($package['phpmin']) ? '' : $package['phpmin'],
+					'phpmax' => empty($package['phpmax']) ? '' : $package['phpmax'],
 					'module_version' => $package['module_version'],
 					'cover_photo_url' => $urlphoto,
-					'source' => 'dolistore'
+					'source' => 'dolistore',
+					'status' => empty($package['status']) ? '' : $package['status'],
+					'direct-download' => '',
 				];
 
-				$adaptedData[] = $adaptedPackage;
+				$adaptedData[$package['id']] = $adaptedPackage;
 			}
 		}
 
@@ -970,20 +1457,8 @@ class ExternalModules
 	{
 		$filteredData = $list;
 
-		// Sort products list by datec
-		usort(
-			$filteredData,
-			/**
-			 * Compare creation times
-			 * @param array<string, mixed> $a First product for comparison.
-			 * @param array<string, mixed> $b Second product for comparison.
-			 *
-			 * @return int
-			 */
-			static function ($a, $b) {
-				return strtotime($b['datec'] ?? '0') - strtotime($a['datec'] ?? '0');
-			}
-		);
+		// Sort products list (by datec descending by default)
+		usort($filteredData, $this->getProductComparator($this->sortby));
 
 		if (!empty($options['search'])) {
 			$filteredData = array_filter(
@@ -1027,12 +1502,70 @@ class ExternalModules
 	}
 
 	/**
+	 * Return a valid sort of the list of products
+	 *
+	 * @param	string	$sortby		Sort asked ('datec_desc', 'datec_asc', 'label_asc' or 'label_desc')
+	 * @return	string				The sort asked if valid, else 'datec_desc'
+	 */
+	public function cleanSortBy($sortby)
+	{
+		return in_array($sortby, array('datec_desc', 'datec_asc', 'label_asc', 'label_desc')) ? $sortby : 'datec_desc';
+	}
+
+	/**
+	 * Return the URL parameter to keep the sort of the list in links (empty for the default sort)
+	 *
+	 * @return array<string,string>
+	 */
+	public function getSortParam()
+	{
+		return ($this->sortby != 'datec_desc') ? array('sortby' => $this->sortby) : array();
+	}
+
+	/**
+	 * Return a function to compare two products for the sort of the list
+	 *
+	 * @param	string	$sortby		Sort ('datec_desc', 'datec_asc', 'label_asc' or 'label_desc')
+	 * @return	callable(array<string,mixed>,array<string,mixed>):int
+	 */
+	public function getProductComparator($sortby)
+	{
+		$sortby = $this->cleanSortBy($sortby);
+		$desc = (substr($sortby, -5) == '_desc');
+		if (substr($sortby, 0, 6) == 'label_') {
+			/**
+			 * Compare labels
+			 * @param array<string, mixed> $a First product for comparison.
+			 * @param array<string, mixed> $b Second product for comparison.
+			 *
+			 * @return int
+			 */
+			return static function ($a, $b) use ($desc) {
+				$result = strcasecmp((string) ($a['label'] ?? ''), (string) ($b['label'] ?? ''));	// Same order as the DoliStore API (SQL order by label)
+				return $desc ? -$result : $result;
+			};
+		}
+		/**
+		 * Compare creation times
+		 * @param array<string, mixed> $a First product for comparison.
+		 * @param array<string, mixed> $b Second product for comparison.
+		 *
+		 * @return int
+		 */
+		return static function ($a, $b) use ($desc) {
+			$result = strtotime((string) ($a['datec'] ?? '0')) - strtotime((string) ($b['datec'] ?? '0'));
+			return $desc ? -$result : $result;
+		};
+	}
+
+	/**
 	 * Check if an Dolistore API is up
 	 *
 	 * @return int
 	 */
 	public function checkApiStatus()
 	{
+		// Call remote API
 		$testRequest = $this->callApi('categories');
 
 		if (!isset($testRequest['response']) || !is_array($testRequest['response']) || ($testRequest['status_code'] != 200 && $testRequest['status_code'] != 201)) {
@@ -1057,7 +1590,7 @@ class ExternalModules
 
 		$statusType = 'status4';
 		if ($status == 0) {
-			$statusType = 'status8';
+			$statusType = 'status3';
 		}
 
 		$labelStatus = [];
@@ -1069,5 +1602,154 @@ class ExternalModules
 		$labelStatusShort[1] = $langs->transnoentitiesnoconv("online");
 
 		return dolGetStatus($labelStatus[$status], $labelStatusShort[$status], '', $statusType, $mode, '', array('badgeParams' => array('attr' => array('class' => 'classfortooltip', 'title' => $labelStatusShort[$status].$moretext))));
+	}
+
+
+	/**
+	 * Download a Dolibarr module from a Git repository URL or Dolistore download URL.
+	 *
+	 * @param  array<string, mixed> 	$producttoinstall Product information array
+	 * @return string|false				Path to the final ZIP file, or false on error
+	 */
+	public function getModuleZIP($producttoinstall = array())
+	{
+		global $conf;
+
+		// Check if cURL is available
+		if (!function_exists('curl_init')) {
+			dol_syslog(__METHOD__ . ': cURL is not available', LOG_ERR);
+			return false;
+		}
+
+		// Check required fields
+		if (empty($producttoinstall['ref'])) {
+			dol_syslog(__METHOD__ . ': Missing producttoinstall', LOG_ERR);
+			return false;
+		}
+
+		$current_version = $producttoinstall['module_version'] ?? '';
+		$module_name = strtolower(preg_replace('/@.*$/', '', $producttoinstall['ref'] ?? ''));
+
+		// Remove "-" followed by current version at the end of the string if it exists
+		$module_name = preg_replace('/-' . preg_quote($current_version, '/') . '$/', '', $module_name);
+
+		if (empty($module_name) || empty($current_version) || $current_version == 'unknown') {
+			dol_syslog(__METHOD__ . ': Missing or unknown module name/version for product', LOG_ERR);
+			return false;
+		}
+
+		// Create a temporary directory for the download
+		$tmpdir = $conf->admin->dir_temp . '/remotestoredl';
+		dol_mkdir($tmpdir);
+
+		$downloaded = false;
+		switch ($producttoinstall['source']) {
+			case 'dolistore':
+				if ($producttoinstall['id'] > 0) {
+					$source_url = 'https://www.dolistore.com/_service_download.php?t=free&p=' . $producttoinstall['id'];
+					$downloaded = $this->_downloadFile($source_url, $tmpdir);
+					if (!$downloaded) {
+						dol_syslog(__METHOD__ . ': Dolistore download failed: ' . $source_url, LOG_ERR);
+						return false;
+					}
+				} else {
+					dol_syslog(__METHOD__ . ': Invalid product ID for Dolistore download: ' . $producttoinstall['id'], LOG_ERR);
+					return false;
+				}
+				break;
+			case 'githubcommunity':
+			case 'githubcustom':
+				$sourcekey = (string) ($producttoinstall['custom_source_key'] ?? '');
+				if ($producttoinstall['source'] == 'githubcustom' && (empty($this->custom_sources[$sourcekey]['raw_base_url']) || !getDolGlobalString($this->custom_sources[$sourcekey]['const_enable']))) {
+					dol_syslog(__METHOD__ . ': The additional modules repository '.$sourcekey.' is not enabled or not valid into MAIN_ADD_EXTERNAL_MODULES_SOURCE', LOG_ERR);
+					return false;
+				}
+				if (!empty($producttoinstall['direct-download']) && in_array($producttoinstall['direct-download'], array('yes', 'dolistore'))) {
+					$source_url = $this->getGithubRawBaseUrl($producttoinstall['source'], $sourcekey).'/dev/build/bin/module_' . $module_name . '-' . $current_version . '.zip';
+					$downloaded = $this->_downloadFile($source_url, $tmpdir);
+					if (!$downloaded) {
+						dol_syslog(__METHOD__ . ': GitHub community module download failed: ' . $source_url . ', Try to find a Dolistore link', LOG_WARNING);
+						if ($producttoinstall['id'] > 0) {
+							$source_url = 'https://www.dolistore.com/_service_download.php?t=free&p=' . $producttoinstall['id'];
+							$downloaded = $this->_downloadFile($source_url, $tmpdir);
+							if (!$downloaded) {
+								dol_syslog(__METHOD__ . ': Dolistore download failed: ' . $source_url, LOG_ERR);
+								return false;
+							}
+						} else {
+							dol_syslog(__METHOD__ . ': No direct download available for this GitHub community module', LOG_ERR);
+							return false;
+						}
+					}
+				} else {
+					dol_syslog(__METHOD__ . ': No direct download available for this GitHub community module', LOG_ERR);
+					return false;
+				}
+				break;
+			default:
+				dol_syslog(__METHOD__ . ': Unsupported source type: ' . $producttoinstall['source'], LOG_ERR);
+		}
+
+
+		dol_syslog(__METHOD__ . ': Module downloaded successfully to: ' . $downloaded, LOG_DEBUG);
+		return $downloaded;
+	}
+
+
+	/**
+	 * Download a remote URL to a local file using getURLContent (native Dolibarr).
+	 *
+	 * @param  string  $url         Remote URL to download
+	 * @param  string  $dest_path   Local path to write the downloaded file (directory, not including filename)
+	 * @return string|false         Full path of downloaded file on success, false on failure
+	 */
+	private function _downloadFile(string $url, string $dest_path)
+	{
+		// HEAD request to get real filename from Content-Disposition
+		$filename = '';
+		$head = getURLContent($url, 'HEAD');
+		// Try to extract filename from Content-Disposition header
+		if (!empty($head['header'])) {
+			if (preg_match_all('/Content-Disposition:.*filename=["\']?([^"\';\r\n]+)/i', $head['header'], $m)) {
+				$filename = trim(end($m[1]), " \t\"'");
+			}
+		}
+
+		// If filename is not found in headers, try to extract it from URL
+		if (empty($filename)) {
+			$filename = basename(parse_url($url, PHP_URL_PATH));
+		}
+
+		// If filename is still empty or file name ne match the expected pattern (module_modulename-version.zip), log error and return false
+		if (empty($filename) || !preg_match('/^module_[a-z0-9_]+-[0-9]+\.[0-9]+\.[0-9]+\.zip$/i', $filename)) {
+			dol_syslog(__METHOD__ . ': Cannot determine filename from URL: ' . $url, LOG_ERR);
+			return false;
+		}
+
+		// Download the file
+		$response = getURLContent($url, 'GET');
+		if (empty($response['content']) || (isset($response['http_code']) && $response['http_code'] !== 200)) {
+			dol_syslog(
+				__METHOD__ . ': Download failed — HTTP ' . ($response['http_code'] ?? 'unknown') . ' — ' . $url,
+				LOG_WARNING
+			);
+			return false;
+		}
+
+		// Write to destination
+		$dest_file = $dest_path . '/' . $filename;
+		if (file_exists(dol_osencode($dest_file))) { // If file already exists, try to delete it first
+			chmod(dol_osencode($dest_file), 0755);
+			@unlink(dol_osencode($dest_file));
+		}
+		$writtenfile = file_put_contents(dol_osencode($dest_file), $response['content']);
+		if ($writtenfile === false || $writtenfile === 0) {
+			dol_syslog(__METHOD__ . ': Cannot write file: ' . $dest_file, LOG_ERR);
+			@unlink(dol_osencode($dest_file));
+			return false;
+		}
+
+		dol_syslog(__METHOD__ . ': Downloaded successfully to: ' . $dest_file, LOG_DEBUG);
+		return $dest_file;
 	}
 }

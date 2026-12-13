@@ -27,12 +27,11 @@
  *      \remarks    To run this script as CLI:  phpunit filename.php
  */
 
-global $conf,$user,$langs,$db;
+global $conf,$user,$langs,$db,$mysoc;
 //define('TEST_DB_FORCE_TYPE','mysql'); // This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
-require_once dirname(__FILE__).'/../../htdocs/societe/class/societe.class.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
+require_once dirname(__FILE__).'/../../htdocs/societe/class/societe.class.php';
 
 $langs->load("dict");
 
@@ -62,19 +61,19 @@ class SocieteTest extends CommonClassTest
 	{
 		global $conf,$user,$langs,$db;
 
-		if ($conf->global->SOCIETE_CODECLIENT_ADDON != 'mod_codeclient_monkey') {
+		if (getDolGlobalString('SOCIETE_CODECLIENT_ADDON') != 'mod_codeclient_monkey') {
 			print "\n".__METHOD__." third party ref checker must be setup to 'mod_codeclient_monkey' not to '" . getDolGlobalString('SOCIETE_CODECLIENT_ADDON')."'.\n";
-			die(1);
+			exit(1);
 		}
 
 		if (getDolGlobalString('MAIN_DISABLEPROFIDRULES')) {
-			print "\n".__METHOD__." constant MAIN_DISABLEPROFIDRULES must be empty (if a module set it, disable module).\n";
-			die(1);
+			print "\n".__METHOD__." constant MAIN_DISABLEPROFIDRULES must be empty (if a module set it, disable the module).\n";
+			exit(1);
 		}
 
 		if ($langs->defaultlang != 'en_US') {
 			print "\n".__METHOD__." default language of company must be set to autodetect.\n";
-			die(1);
+			exit(1);
 		}
 
 		$db->begin();    // This is to have all actions inside a transaction even if test launched without suite.
@@ -174,7 +173,7 @@ class SocieteTest extends CommonClassTest
 
 		$result = $localobject->update($localobject->id, $user);
 		print __METHOD__." id=".$localobject->id." result=".$result."\n";
-		$this->assertLessThan($result, 0);
+		$this->assertLessThan($result, 0, __METHOD__." id=".$localobject->id." result=".$result);
 
 		$result = $localobject->update_note($localobject->note_private, '_private');
 		print __METHOD__." id=".$localobject->id." result=".$result."\n";
@@ -225,10 +224,10 @@ class SocieteTest extends CommonClassTest
 		$localobject->country_code = 'FR';
 		$localobject->idprof1 = 493861496;
 		$localobject->idprof2 = 49386149600021;
-		$result = $localobject->id_prof_check(1, $localobject);    // Must be > 0
+		$result = $localobject->id_prof_check(1);    // Must be > 0
 		print __METHOD__." OK FR idprof1 result=".$result."\n";
 		$this->assertGreaterThanOrEqual(1, $result);
-		$result = $localobject->id_prof_check(2, $localobject);    // Must be > 0
+		$result = $localobject->id_prof_check(2);    // Must be > 0
 		print __METHOD__." OK FR idprof2 result=".$result."\n";
 		$this->assertGreaterThanOrEqual(1, $result);
 
@@ -236,17 +235,17 @@ class SocieteTest extends CommonClassTest
 		$localobject->country_code = 'FR';
 		$localobject->idprof1 = 'id1ko';
 		$localobject->idprof2 = 'id2ko';
-		$result = $localobject->id_prof_check(1, $localobject);    // Must be <= 0
+		$result = $localobject->id_prof_check(1);    // Must be <= 0
 		print __METHOD__." KO FR idprof1 result=".$result."\n";
 		$this->assertLessThan(1, $result);
-		$result = $localobject->id_prof_check(2, $localobject);    // Must be <= 0
+		$result = $localobject->id_prof_check(2);    // Must be <= 0
 		print __METHOD__." KO FR idprof2 result=".$result."\n";
 		$this->assertLessThan(1, $result);
 
 		// KO ES
 		$localobject->country_code = 'ES';
 		$localobject->idprof1 = 'id1ko';
-		$result = $localobject->id_prof_check(1, $localobject);    // Must be <= 0
+		$result = $localobject->id_prof_check(1);    // Must be <= 0
 		print __METHOD__." KO ES idprof1 result=".$result."\n";
 		$this->assertLessThan(1, $result);
 
@@ -254,10 +253,10 @@ class SocieteTest extends CommonClassTest
 		$localobject->country_code = 'AR';
 		$localobject->idprof1 = 'id1ko';
 		$localobject->idprof2 = 'id2ko';
-		$result = $localobject->id_prof_check(1, $localobject);    // Must be > 0
+		$result = $localobject->id_prof_check(1);    // Must be > 0
 		print __METHOD__." OK AR idprof1 result=".$result."\n";
 		$this->assertGreaterThanOrEqual(0, $result);
-		$result = $localobject->id_prof_check(2, $localobject);    // Must be > 0
+		$result = $localobject->id_prof_check(2);    // Must be > 0
 		print __METHOD__." OK AR idprof2 result=".$result."\n";
 		$this->assertGreaterThanOrEqual(1, $result);
 
@@ -320,6 +319,19 @@ class SocieteTest extends CommonClassTest
 		$localobject->info($localobject->id);
 		print __METHOD__." localobject->date_creation=".$localobject->date_creation."\n";
 		$this->assertNotEquals($localobject->date_creation, '');
+
+		// Sales representatives loaded for several thirdparties with one request must be the same than with getSalesRepresentatives()
+		$result = $localobject->add_commercial($user, $user->id);
+		print __METHOD__." id=".$localobject->id." add_commercial result=".$result."\n";
+		$this->assertGreaterThan(0, $result);
+
+		$result = $localobject->getSalesRepresentativesOfThirdparties(array($localobject->id, 0));
+		print __METHOD__." id=".$localobject->id." getSalesRepresentativesOfThirdparties result=".var_export($result, true)."\n";
+		$this->assertEquals(array($localobject->id => $localobject->getSalesRepresentatives($user)), $result);
+		$this->assertCount(1, $result[$localobject->id]);
+
+		$result = $localobject->getSalesRepresentativesOfThirdparties(array());
+		$this->assertEquals(array(), $result);
 
 		return $localobject->id;
 	}
@@ -508,12 +520,13 @@ class SocieteTest extends CommonClassTest
 		$soc1->code_client = -1;
 		$soc1->code_fournisseur = -1;
 		$soc1_id = $soc1->create($user);
+		$this->assertGreaterThan(0, $soc1_id, 'Failed to create soc1: '.$soc1->error);
 
 		$result = $localobject->findNearest($soc1_id);
 		$this->assertEquals($soc1_id, $result);
 
 		// Test on bad values
-		$result = $localobject->findNearest(0, 'Bad REF', 'Bad REF EXT', 'bad idprof1', 'bad idprof2', 'bad idprof3', 'bad idprof4', 'bad idprof5', 'bad idprof6', 'bad email', 'BAD REF ALIAS', 0, 0);
+		$result = $localobject->findNearest(0, 'Bad REF', 'Bad REF EXT', 'bad barcode', 'bad idprof1', 'bad idprof2', 'bad idprof3', 'bad idprof4', 'bad idprof5', 'bad idprof6', 'bad email', 'BAD REF ALIAS', 0, 0);
 		$this->assertEquals(0, $result);
 
 		// Test on good values
@@ -555,10 +568,21 @@ class SocieteTest extends CommonClassTest
 		$soc2->name = "Thirdparty Name Specimen";
 		$soc2->code_client = -1;
 		$soc2->code_fournisseur = -1;
+		// Only the name must be shared with soc1, so creation does not fail when SOCIETE_*_UNIQUE options are set
+		$soc2->idprof1 = 'idprof1soc2';
+		$soc2->idprof2 = 'idprof2soc2';
+		$soc2->idprof3 = 'idprof3soc2';
+		$soc2->idprof4 = 'idprof4soc2';
+		$soc2->idprof5 = 'idprof5soc2';
+		$soc2->idprof6 = 'idprof6soc2';
+		$soc2->email = 'specimensoc2@specimen.com';
+		$soc2->tva_intra = 'FR7654321';
+		$soc2->euid = 'FR-RCSXXXX-idprof1soc2';
 		$soc2_id = $soc2->create($user);
+		$this->assertGreaterThan(0, $soc2_id, 'Failed to create soc2: '.$soc2->error);
 
 		// Test on values not precise enough
-		$result = $localobject->findNearest(0, 'Thirdparty Name Specimen', '', '', '', '', '', '', '', '', '', $soc1->client, $soc1->fournisseur);
+		$result = $localobject->findNearest(0, 'Thirdparty Name Specimen', '', '', '', '', '', '', '', '', '', '', $soc1->client, $soc1->fournisseur);
 		$this->assertEquals(-2, $result);
 
 		// Clean data for next tests
@@ -567,5 +591,51 @@ class SocieteTest extends CommonClassTest
 
 		print __METHOD__." result=".$result."\n";
 		return $result;
+	}
+
+	/**
+	 * Test that Societe::setMysoc() always resolves country_code to an ISO country code.
+	 *
+	 * Regression test for issue #37826: when MAIN_INFO_SOCIETE_COUNTRY uses the legacy
+	 * "id:label" (2-token) syntax, the second token is a country label (e.g. 'France'),
+	 * not an ISO code. setMysoc() must not leave that label in country_code (it would break
+	 * code-based lookups such as VAT rates and force a 0% rate), but rebuild it from the id.
+	 *
+	 * @return void
+	 */
+	public function testSetMysocCountryCode()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		require_once dirname(__FILE__).'/../../htdocs/core/lib/company.lib.php';
+
+		$frid = (int) getCountry('FR', '3', $db);
+		$this->assertGreaterThan(0, $frid, 'Country FR must exist in dictionary c_country');
+
+		$savcountryconst = getDolGlobalString('MAIN_INFO_SOCIETE_COUNTRY');
+
+		// Canonical 3-token syntax "id:code:label".
+		$conf->global->MAIN_INFO_SOCIETE_COUNTRY = $frid.':FR:France';
+		$soc3 = new Societe($db);
+		$soc3->setMysoc($conf);
+
+		// Legacy 2-token syntax "id:label" (the #37826 case), second token is a label not a code.
+		$conf->global->MAIN_INFO_SOCIETE_COUNTRY = $frid.':France';
+		$soc2 = new Societe($db);
+		$soc2->setMysoc($conf);
+
+		// Restore the constant before asserting so a failure does not leak state to other tests.
+		$conf->global->MAIN_INFO_SOCIETE_COUNTRY = $savcountryconst;
+
+		$this->assertEquals('FR', $soc3->country_code, 'country_code must be the ISO code from a 3-token constant');
+		$this->assertEquals($frid, $soc3->country_id);
+		$this->assertEquals('FR', $soc2->country_code, 'country_code must be an ISO code, not a label, from a legacy 2-token constant (#37826)');
+		$this->assertEquals($frid, $soc2->country_id);
+
+		print __METHOD__." ok\n";
 	}
 }
