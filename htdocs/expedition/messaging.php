@@ -65,14 +65,17 @@ $offset = $limit * $page;
 $pageprev = $page - 1;
 $pagenext = $page + 1;
 
-if (GETPOST('actioncode', 'array')) {
-	$actioncode = GETPOST('actioncode', 'array', 3);
+if (GETPOSTISARRAY('actioncode')) {
+	$actioncode = GETPOST('actioncode', 'array:alpha', 3);
 	if (!count($actioncode)) {
 		$actioncode = '0';
+	} else {
+		$actioncode = implode(',', $actioncode);
 	}
 } else {
 	$actioncode = GETPOST("actioncode", "alpha", 3) ? GETPOST("actioncode", "alpha", 3) : (GETPOST("actioncode") == '0' ? '0' : getDolGlobalString('AGENDA_DEFAULT_FILTER_TYPE_FOR_OBJECT'));
 }
+
 $search_rowid = GETPOST('search_rowid');
 $search_agenda_label = GETPOST('search_agenda_label');
 
@@ -82,8 +85,6 @@ $hookmanager->initHooks(array('shippingcardinfo', 'globalcard'));
 $id = GETPOSTINT("id");
 $socid = 0;
 // Shipping module doesn't typically have a draft status, so simplified restrictedArea
-$result = restrictedArea($user, 'expedition', $id, 'expedition&shipping');
-
 if (!$user->hasRight('expedition', 'lire')) {
 	accessforbidden();
 }
@@ -101,6 +102,10 @@ if ($id > 0 || !empty($ref)) {
 	$object->fetch_thirdparty();
 	//$object->info($object->id);
 }
+if ($object->id > 0) {
+	$id = $object->id;	// The page may be called with the ref only: the security check must be done on the object found
+}
+$result = restrictedArea($user, 'expedition', $id, 'expedition&shipping');
 
 $parameters = array('id' => $socid);
 $reshook = $hookmanager->executeHooks('doActions', $parameters, $object, $action); // Note that $action and $object may have been modified by some hooks

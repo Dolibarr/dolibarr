@@ -5,7 +5,7 @@
  * Copyright (C) 2005-2012	Regis Houssin           <regis.houssin@inodbox.com>
  * Copyright (C) 2015       Marcos García           <marcosgdf@gmail.com>
  * Copyright (C) 2016-2025  Charlene Benke          <charlene@patas-monkey.com>
- * Copyright (C) 2018-2025  Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2018-2026  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2020       Josep Lluís Amador      <joseplluis@lliuretic.cat>
  * Copyright (C) 2024-2025	MDW	                    <mdeweerd@users.noreply.github.com>
  * Copyright (C) 2024       Mélina Joum			    <melina.joum@altairis.fr>
@@ -59,6 +59,11 @@ abstract class CommonDocGenerator
 	public $errors = array();
 
 	/**
+	 * @var string[]    Array of warnings strings
+	 */
+	public $warnings = array();
+
+	/**
 	 * @var DoliDB Database handler.
 	 */
 	protected $db;
@@ -76,7 +81,7 @@ abstract class CommonDocGenerator
 	/**
 	 * @var string	The name of constant to use to scan ODT files (Example: 'COMMANDE_ADDON_PDF_ODT_PATH')
 	 */
-	public $scandir;
+	public $scandir = '';
 
 	/**
 	 * @var string model description (short text)
@@ -181,14 +186,14 @@ abstract class CommonDocGenerator
 	/**
 	 * Local tax rates Array[tax_type][tax_rate]
 	 *
-	 * @var array<int,array<string,float>>
+	 * @var array<int|string,array<string,float>>
 	 */
 	public $localtax1;
 
 	/**
 	 * Local tax rates Array[tax_type][tax_rate]
 	 *
-	 * @var array<int,array<string,float>>
+	 * @var array<int|string,array<string,float>>
 	 */
 	public $localtax2;
 
@@ -219,7 +224,7 @@ abstract class CommonDocGenerator
 	public $phpmin = array(7, 1);
 
 	/**
-	 * @var array<string,array{rank:int,width:float|false,status:bool|int<0,1>,border-left?:bool,title:array{textkey:string,label?:string,align?:string,padding?:array{0:float,1:float,2:float,3:float}},content?:array{align?:string,padding?:array{0:float,1:float,2:float,3:float}}}>	Array of document table columns
+	 * @var array<string,array{rank:int,width:float|int|false,status:bool|int<0,1>,border-left?:bool,title:array{textkey:string,label?:string,align?:string,padding?:array{0:float|int,1:float|int,2:float|int,3:float|int}},content?:array{align?:string,padding?:array{0:float|int,1:float|int,2:float|int,3:float|int}}}>	Array of document table columns
 	 */
 	public $cols;
 
@@ -333,28 +338,28 @@ abstract class CommonDocGenerator
 		$logotouse = $conf->user->dir_output . '/' . get_exdir(0, 0, 0, 0, $user, 'user') . 'photos/' . getImageFileNameForSize($user->photo, '_small');
 
 		$array_user = array(
-			'myuser_lastname' => $user->lastname,
-			'myuser_firstname' => $user->firstname,
+			'myuser_lastname' => (string) $user->lastname,
+			'myuser_firstname' => (string) $user->firstname,
 			'myuser_fullname' => $user->getFullName($outputlangs, 1),
-			'myuser_login' => $user->login,
-			'myuser_phone' => $user->office_phone,
-			'myuser_address' => $user->address,
-			'myuser_zip' => $user->zip,
-			'myuser_town' => $user->town,
-			'myuser_country' => $user->country,
-			'myuser_country_code' => $user->country_code,
-			'myuser_state' => $user->state,
-			'myuser_state_code' => $user->state_code,
-			'myuser_fax' => $user->office_fax,
-			'myuser_mobile' => $user->user_mobile,
-			'myuser_email' => $user->email,
-			'myuser_logo' => $logotouse,
-			'myuser_job' => $user->job,
+			'myuser_login' => (string) $user->login,
+			'myuser_phone' => (string) $user->office_phone,
+			'myuser_address' => (string) $user->address,
+			'myuser_zip' => (string) $user->zip,
+			'myuser_town' => (string) $user->town,
+			'myuser_country' => (string) $user->country,
+			'myuser_country_code' => (string) $user->country_code,
+			'myuser_state' => (string) $user->state,
+			'myuser_state_code' => (string) $user->state_code,
+			'myuser_fax' => (string) $user->office_fax,
+			'myuser_mobile' => (string) $user->user_mobile,
+			'myuser_email' => (string) $user->email,
+			'myuser_logo' => (string) $logotouse,
+			'myuser_job' => (string) $user->job,
 			'myuser_web' => '',	// url not exist in $user object
 			'myuser_birth' => dol_print_date($user->birth, 'day', 'gmt'),
 			'myuser_dateemployment' => dol_print_date($user->dateemployment, 'day', 'tzuser'),
 			'myuser_dateemploymentend' => dol_print_date($user->dateemploymentend, 'day', 'tzuser'),
-			'myuser_gender' => $user->gender,
+			'myuser_gender' => (string) $user->gender,
 		);
 		// Retrieve extrafields
 		if (is_array($user->array_options) && count($user->array_options)) {
@@ -385,25 +390,41 @@ abstract class CommonDocGenerator
 		}
 
 		$array_member = array(
-			'mymember_lastname' => $member->lastname,
-			'mymember_firstname' => $member->firstname,
+			'mymember_lastname' => (string) $member->lastname,
+			'mymember_firstname' => (string) $member->firstname,
 			'mymember_fullname' => $member->getFullName($outputlangs, 1),
-			'mymember_login' => $member->login,
-			'mymember_address' => $member->address,
-			'mymember_zip' => $member->zip,
-			'mymember_town' => $member->town,
-			'mymember_country_code' => $member->country_code,
-			'mymember_country' => $member->country,
-			'mymember_state_code' => $member->state_code,
-			'mymember_state' => $member->state,
-			'mymember_phone_perso' => $member->phone_perso,
-			'mymember_phone_pro' => $member->phone,
-			'mymember_phone_mobile' => $member->phone_mobile,
-			'mymember_email' => $member->email,
+			'mymember_login' => (string) $member->login,
+			'mymember_address' => (string) $member->address,
+			'mymember_zip' => (string) $member->zip,
+			'mymember_town' => (string) $member->town,
+			'mymember_country_code' => (string) $member->country_code,
+			'mymember_country' => (string) $member->country,
+			'mymember_state_code' => (string) $member->state_code,
+			'mymember_state' => (string) $member->state,
+			'mymember_phone_perso' => (string) $member->phone_perso,
+			'mymember_phone_pro' => (string) $member->phone,
+			'mymember_phone_mobile' => (string) $member->phone_mobile,
+			'mymember_email' => (string) $member->email,
 			'mymember_logo' => $logotouse,
-			'mymember_gender' => $member->gender,
+			'mymember_gender' => (string) $member->gender,
 			'mymember_birth_locale' => dol_print_date($member->birth, 'day', 'tzuser', $outputlangs),
 			'mymember_birth' => dol_print_date($member->birth, 'day', 'tzuser'),
+			'mymember_ref' => (string) $member->ref,
+			'mymember_civility' => (string) $member->civility,
+			'mymember_company' => (string) $member->company,
+			'mymember_morphy' => $member->getmorphylib((string) $member->morphy),
+			'mymember_type' => (string) $member->type,
+			'mymember_status' => $member->getLibStatut(1),
+			'mymember_note_public' => (string) $member->note_public,
+			'mymember_datevalid_locale' => dol_print_date($member->datevalid, 'day', 'tzuser', $outputlangs),
+			'mymember_datevalid' => dol_print_date($member->datevalid, 'day', 'tzuser'),
+			'mymember_datefin_locale' => dol_print_date($member->datefin, 'day', 'tzuser', $outputlangs),
+			'mymember_datefin' => dol_print_date($member->datefin, 'day', 'tzuser'),
+			'mymember_first_subscription_date_locale' => dol_print_date($member->first_subscription_date, 'day', 'tzuser', $outputlangs),
+			'mymember_first_subscription_date' => dol_print_date($member->first_subscription_date, 'day', 'tzuser'),
+			'mymember_last_subscription_date_locale' => dol_print_date($member->last_subscription_date, 'day', 'tzuser', $outputlangs),
+			'mymember_last_subscription_date' => dol_print_date($member->last_subscription_date, 'day', 'tzuser'),
+			'mymember_last_subscription_amount' => price($member->last_subscription_amount, 0, $outputlangs),
 		);
 		// Retrieve extrafields
 		if (is_array($member->array_options) && count($member->array_options)) {
@@ -499,39 +520,39 @@ abstract class CommonDocGenerator
 		}
 
 		$array_thirdparty = array(
-			'company_name' => $object->name,
-			'company_name_alias' => $object->name_alias,
-			'company_email' => $object->email,
-			'company_phone' => $object->phone,
-			'company_fax' => $object->fax,
-			'company_address' => $object->address,
-			'company_zip' => $object->zip,
-			'company_town' => $object->town,
-			'company_country' => $object->country,
-			'company_country_code' => $object->country_code,
-			'company_state' => $object->state,
-			'company_state_code' => $object->state_code,
-			'company_web' => $object->url,
-			'company_barcode' => $object->barcode,
-			'company_vatnumber' => $object->tva_intra,
-			'company_customercode' => $object->code_client,
-			'company_suppliercode' => $object->code_fournisseur,
-			'company_customeraccountancycode' => $object->code_compta_client,
-			'company_supplieraccountancycode' => $object->code_compta_fournisseur,
-			'company_juridicalstatus' => $object->forme_juridique,
-			'company_outstanding_limit' => $object->outstanding_limit,
-			'company_capital' => $object->capital,
+			'company_name' => (string) $object->name,
+			'company_name_alias' => (string) $object->name_alias,
+			'company_email' => (string) $object->email,
+			'company_phone' => (string) $object->phone,
+			'company_fax' => (string) $object->fax,
+			'company_address' => (string) $object->address,
+			'company_zip' => (string) $object->zip,
+			'company_town' => (string) $object->town,
+			'company_country' => (string) $object->country,
+			'company_country_code' => (string) $object->country_code,
+			'company_state' => (string) $object->state,
+			'company_state_code' => (string) $object->state_code,
+			'company_web' => (string) $object->url,
+			'company_barcode' => (string) $object->barcode,
+			'company_vatnumber' => (string) $object->tva_intra,
+			'company_customercode' => (string) $object->code_client,
+			'company_suppliercode' => (string) $object->code_fournisseur,
+			'company_customeraccountancycode' => (string) $object->code_compta_client,
+			'company_supplieraccountancycode' => (string) $object->code_compta_fournisseur,
+			'company_juridicalstatus' => (string) $object->forme_juridique,
+			'company_outstanding_limit' => (string) $object->outstanding_limit,
+			'company_capital' => (string) $object->capital,
 			'company_capital_formated' => price($object->capital, 0, '', 1, -1),
-			'company_idprof1' => $object->idprof1,
-			'company_idprof2' => $object->idprof2,
-			'company_idprof3' => $object->idprof3,
-			'company_idprof4' => $object->idprof4,
-			'company_idprof5' => $object->idprof5,
-			'company_idprof6' => $object->idprof6,
-			'company_note_public' => $object->note_public,
-			'company_note_private' => $object->note_private,
-			'company_default_bank_iban' => (is_object($object->bank_account) ? $object->bank_account->iban : ''),
-			'company_default_bank_bic' => (is_object($object->bank_account) ? $object->bank_account->bic : '')
+			'company_idprof1' => (string) $object->idprof1,
+			'company_idprof2' => (string) $object->idprof2,
+			'company_idprof3' => (string) $object->idprof3,
+			'company_idprof4' => (string) $object->idprof4,
+			'company_idprof5' => (string) $object->idprof5,
+			'company_idprof6' => (string) $object->idprof6,
+			'company_note_public' => (string) $object->note_public,
+			'company_note_private' => (string) $object->note_private,
+			'company_default_bank_iban' => (is_object($object->bank_account) ? (string) $object->bank_account->iban : ''),
+			'company_default_bank_bic' => (is_object($object->bank_account) ? (string) $object->bank_account->bic : '')
 		);
 
 		// Retrieve extrafields
@@ -555,7 +576,7 @@ abstract class CommonDocGenerator
 	public function get_substitutionarray_contact($object, $outputlangs, $array_key = 'object')
 	{
 		// phpcs:enable
-		global $conf, $extrafields;
+		global $extrafields;
 
 		if (empty($object->country) && !empty($object->country_code)) {
 			$object->country = $outputlangs->transnoentitiesnoconv("Country".$object->country_code);
@@ -580,13 +601,14 @@ abstract class CommonDocGenerator
 			$array_key.'_country' => $object->country,
 			$array_key.'_poste' => $object->poste,
 			$array_key.'_socid' => $object->socid,
-			$array_key.'_statut' => $object->statut,
+			$array_key.'_statut' => $object->statut ? $object->statut : $object->status,
 			$array_key.'_code' => $object->code,
 			$array_key.'_email' => $object->email,
 			$array_key.'_phone_pro' => $object->phone_pro,
 			$array_key.'_phone_perso' => $object->phone_perso,
 			$array_key.'_phone_mobile' => $object->phone_mobile,
 			$array_key.'_fax' => $object->fax,
+			$array_key.'_birthday_locale' => (!empty($object->birthday) ? dol_print_date($object->birthday, 'day', false, $outputlangs) : ''),
 			$array_key.'_birthday' => $object->birthday,
 			$array_key.'_default_lang' => $object->default_lang,
 			$array_key.'_note_public' => $object->note_public,
@@ -752,7 +774,7 @@ abstract class CommonDocGenerator
 			$array_key.'_remain_to_pay' => price2num($object->total_ttc - $already_payed_all, 'MT')
 		);
 
-		if (in_array($object->element, array('facture', 'invoice', 'supplier_invoice', 'facture_fournisseur'))) {
+		if (in_array($object->element, array('facture', 'invoice', 'supplier_invoice', 'facture_fournisseur', 'commande'))) {
 			$bank_account = null;
 
 			if (property_exists($object, 'fk_account') && $object->fk_account > 0) {
@@ -885,8 +907,9 @@ abstract class CommonDocGenerator
 			'line_up_locale' => price($line->subprice, 0, $outputlangs),
 			'line_total_up' => price2num($line->subprice * (float) $line->qty),
 			'line_total_up_locale' => price($line->subprice * (float) $line->qty, 0, $outputlangs),
-			'line_qty' => $line->qty,
-			'line_qty_locale' => price($line->qty),
+			// A title or subtotal line of the Subtotals module (special_code 3) carries the level in qty, not a quantity. The PDF hides it, see pdf_getlineqty().
+			'line_qty' => (empty($line->special_code) || $line->special_code != 3) ? $line->qty : '',
+			'line_qty_locale' => (empty($line->special_code) || $line->special_code != 3) ? price($line->qty) : '',
 			'line_discount_percent' => ($line->remise_percent ? $line->remise_percent.'%' : ''),
 			'line_price_ht' => price2num($line->total_ht),
 			'line_price_ttc' => price2num($line->total_ttc),
@@ -969,12 +992,19 @@ abstract class CommonDocGenerator
 				$columns = "";
 
 				foreach ($extralabels as $key => $label) {
-					$columns .= "$key, ";
+					$columns .= "ex.$key, ";
 				}
 
 				if ($columns != "") {
 					$columns = substr($columns, 0, strlen($columns) - 2);
-					$resql = $this->db->query("SELECT ".$columns." FROM ".$this->db->prefix()."product_fournisseur_price_extrafields AS ex INNER JOIN ".$this->db->prefix()."product_fournisseur_price AS f ON ex.fk_object = f.rowid WHERE f.ref_fourn = '".$this->db->escape($line->ref_supplier)."'");
+					// The supplier ref is unique only for a product and a supplier: also filter on the product of the line and the supplier of the order
+					$sql = "SELECT ".$this->db->sanitize($columns, 0, 0, 1)." FROM ".$this->db->prefix()."product_fournisseur_price_extrafields AS ex";
+					$sql .= " INNER JOIN ".$this->db->prefix()."product_fournisseur_price AS f ON ex.fk_object = f.rowid";
+					$sql .= " INNER JOIN ".$this->db->prefix()."commande_fournisseur AS cf ON cf.fk_soc = f.fk_soc";
+					$sql .= " WHERE f.ref_fourn = '".$this->db->escape($line->ref_supplier)."'";
+					$sql .= " AND f.fk_product = ".((int) $line->fk_product);
+					$sql .= " AND cf.rowid = ".((int) $line->fk_commande);
+					$resql = $this->db->query($sql);
 
 					if ($this->db->num_rows($resql) > 0) {
 						$resql = $this->db->fetch_object($resql);
@@ -1038,7 +1068,8 @@ abstract class CommonDocGenerator
 
 		include_once DOL_DOCUMENT_ROOT.'/core/lib/product.lib.php';
 
-		$object->list_delivery_methods($object->shipping_method_id);
+		$object->list_delivery_methods((int) $object->shipping_method_id);
+
 		$calculatedVolume = ((float) $object->trueWidth * (float) $object->trueHeight * (float) $object->trueDepth);
 
 		$array_shipment = array(
@@ -1105,7 +1136,7 @@ abstract class CommonDocGenerator
 		$array_shipment[$array_key.'_total_toship'] = (string) $totalToShip;
 
 		if ($object->trueWeight) {
-			$array_shipment[$array_key.'_total_weight'] = (empty($totalWeight)) ? '' : showDimensionInBestUnit($object->trueWeight, $object->weight_units, "weight", $outputlangs);
+			$array_shipment[$array_key.'_total_weight'] = (empty($totalWeight)) ? '' : showDimensionInBestUnit($object->trueWeight, (int) $object->weight_units, "weight", $outputlangs);
 		} elseif (!empty($totalWeight)) {
 			$array_shipment[$array_key.'_total_weight'] = showDimensionInBestUnit($totalWeight, 0, "weight", $outputlangs, -1, 'no', 1);
 		} else {
@@ -1181,12 +1212,12 @@ abstract class CommonDocGenerator
 	 *	Fill array with couple extrafield key => extrafield value
 	 *  Note that vars into substitutions array are formatted.
 	 *
-	 *	@param  CommonObject	$object				Object with extrafields (must have $object->array_options filled)
-	 *	@param  array<string,float|string>	$array_to_fill      Substitution array
-	 *  @param  ExtraFields		$extrafields        ExtraFields object
-	 *  @param  string			$array_key	        Prefix for name of the keys into returned array
-	 *  @param  Translate		$outputlangs        Lang object to use for output
-	 *	@return	array<string,float|string>				Substitution array
+	 *	@param  CommonObject						$object				Object with extrafields (must have $object->array_options filled)
+	 *	@param  array<string,null|int|float|string>	$array_to_fill      Substitution array
+	 *  @param  ExtraFields							$extrafields        ExtraFields object
+	 *  @param  string								$array_key	        Prefix for name of the keys into returned array
+	 *  @param  Translate							$outputlangs        Lang object to use for output
+	 *	@return	array<string,float|string>								Substitution array
 	 */
 	public function fill_substitutionarray_with_extrafields($object, $array_to_fill, $extrafields, $array_key, $outputlangs)
 	{
@@ -1575,15 +1606,20 @@ abstract class CommonDocGenerator
 
 		$parameters = array(
 			'curY' => &$curY,
-			'columnText' => $columnText,
+			'columnText' => &$columnText,
 			'colKey' => $colKey,
 			'pdf' => &$pdf,
 		);
 		$reshook = $hookmanager->executeHooks('printStdColumnContent', $parameters, $this); // Note that $action and $object may have been modified by hook
-		if ($reshook < 0) {
-			setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
+		if ($reshook > 0 && isset($hookmanager->resArray['columnText'])) {
+			$columnText = $hookmanager->resArray['columnText'];
 		}
-		if (!$reshook) {
+		if ($reshook < 0) {
+			$this->error = $hookmanager->error;
+			$this->errors = $hookmanager->errors;
+			dol_syslog(__METHOD__.' '.$this->error, LOG_ERR);
+		}
+		if (!$reshook || $reshook > 0) {
 			if (empty($columnText)) {
 				return 0;
 			}
@@ -1657,7 +1693,9 @@ abstract class CommonDocGenerator
 		);
 		$reshook = $hookmanager->executeHooks('printColDescContent', $parameters, $this); // Note that $action and $object may have been modified by hook
 		if ($reshook < 0) {
-			setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
+			$this->error = $hookmanager->error;
+			$this->errors = $hookmanager->errors;
+			dol_syslog(__METHOD__.' '.$this->error, LOG_ERR);
 		}
 	}
 
@@ -1725,7 +1763,9 @@ abstract class CommonDocGenerator
 		);
 		$reshook = $hookmanager->executeHooks('getPDFExtrafieldContent', $parameters, $this); // Note that $action and $object may have been modified by hook
 		if ($reshook < 0) {
-			setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
+			$this->error = $hookmanager->error;
+			$this->errors = $hookmanager->errors;
+			dol_syslog(__METHOD__.' '.$this->error, LOG_ERR);
 		}
 		if ($reshook) {
 			$extrafieldOutputContent = $hookmanager->resPrint;
@@ -1736,7 +1776,7 @@ abstract class CommonDocGenerator
 
 
 	/**
-	 *  display extrafields columns content
+	 *  Display extrafields columns content on documents
 	 *
 	 *  @param	CommonObject|CommonObjectLine	$object    		line of common object
 	 *  @param 	Translate 						$outputlangs    Output language
@@ -1753,6 +1793,7 @@ abstract class CommonDocGenerator
 
 		// Load extrafields if not already done
 		if (is_null($this->extrafieldsCache)) {
+			include_once DOL_DOCUMENT_ROOT.'/core/class/extrafields.class.php';
 			$this->extrafieldsCache = new ExtraFields($this->db);
 		}
 		if (empty($this->extrafieldsCache->attributes[$object->table_element])) {
@@ -1798,9 +1839,20 @@ abstract class CommonDocGenerator
 			foreach ($extrafields->attributes[$object->table_element]['label'] as $key => $label) {
 				// Enable extrafield ?
 				$enabled = 0;
+				if (!empty($extrafields->attributes[$object->table_element]['enabled'][$key])) {
+					$enabled = (int) dol_eval((string) $extrafields->attributes[$object->table_element]['enabled'][$key], 1, 1, '2');
+				}
+
+				if (!$enabled) {
+					continue;
+				}
+
+				// Reset enabled: only printable attribute determines PDF visibility
+				$enabled = 0;
 				$disableOnEmpty = 0;
+				$printable = 0;
 				if (!empty($extrafields->attributes[$object->table_element]['printable'][$key])) {
-					$printable = intval($extrafields->attributes[$object->table_element]['printable'][$key]);
+					$printable = (int) $extrafields->attributes[$object->table_element]['printable'][$key];
 					if (in_array($printable, $params['printableEnable']) || in_array($printable, $params['printableEnableNotEmpty'])) {
 						$enabled = 1;
 					}
@@ -1810,7 +1862,7 @@ abstract class CommonDocGenerator
 					}
 				}
 
-				if (empty($enabled)) {
+				if (empty($enabled) || empty($printable)) {
 					continue;
 				}
 
@@ -1951,7 +2003,7 @@ abstract class CommonDocGenerator
 	 * @param float			$tab_top        Tab top position
 	 * @param float			$tab_height     Default tab height
 	 * @param Translate		$outputlangs    Output language
-	 * @param int			$hidetop        Hide top
+	 * @param int<0,1>		$hidetop        Hide top
 	 * @return float						Height of col tab titles
 	 */
 	public function pdfTabTitles(&$pdf, $tab_top, $tab_height, $outputlangs, $hidetop = 0)
@@ -1970,7 +2022,9 @@ abstract class CommonDocGenerator
 
 			$reshook = $hookmanager->executeHooks('pdfTabTitles', $parameters, $this); // Note that $object may have been modified by hook
 			if ($reshook < 0) {
-				setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
+				$this->error = $hookmanager->error;
+				$this->errors = $hookmanager->errors;
+				dol_syslog(__METHOD__.' '.$this->error, LOG_ERR);
 			} elseif (empty($reshook)) {
 				if (!$this->getColumnStatus($colKey)) {
 					continue;
@@ -1990,6 +2044,9 @@ abstract class CommonDocGenerator
 
 					// Add space for lines (more if we need to show a second alternative language)
 					global $outputlangsbis;
+					/** @var Translate $outputlangsbis */
+					'@phan-var-force Translate $outputlangsbis';
+
 					if (is_object($outputlangsbis)) {
 						// set cell padding with column title definition
 						$pdf->setCellPaddings($colDef['title']['padding'][3], $colDef['title']['padding'][0], $colDef['title']['padding'][1], 0.5);
@@ -2161,5 +2218,26 @@ abstract class CommonDocGenerator
 			),
 		);
 		*/
+	}
+
+	/**
+	 * Return if the terms of sale file must be concatenated to the generated document.
+	 * Option MAIN_PDF_ADD_TERMSOFSALE_xxx: 0 = never, 1 = added by default, 2 = not added by default.
+	 * The choice made on the document generation form (moreparams 'addtermsofsale') overrides the default.
+	 *
+	 * @param	CommonObject	$object		Object the document is generated for
+	 * @param	string			$type		Type of document: 'PROPAL', 'ORDER', 'CONTRACT' or 'INVOICE'
+	 * @return	bool						True if the terms of sale file must be added
+	 */
+	public function mustAddTermsOfSale($object, $type)
+	{
+		$option = getDolGlobalInt('MAIN_PDF_ADD_TERMSOFSALE_'.$type);
+		if (empty($option)) {
+			return false;
+		}
+		if (isset($object->context['moreparams']['addtermsofsale'])) {
+			return !empty($object->context['moreparams']['addtermsofsale']);
+		}
+		return ($option == 1);
 	}
 }

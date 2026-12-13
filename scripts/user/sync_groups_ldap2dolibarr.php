@@ -4,7 +4,7 @@
  * Copyright (C) 2005 Rodolphe Quiedeville <rodolphe@quiedeville.org>
  * Copyright (C) 2006-2012 Laurent Destailleur <eldy@users.sourceforge.net>
  * Copyright (C) 2013 Maxime Kohlhaas <maxime@atm-consulting.fr>
- * Copyright (C) 2024       Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2024-2026  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2025		MDW						<mdeweerd@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
@@ -42,12 +42,6 @@ if (substr($sapi_type, 0, 3) == 'cgi') {
 }
 
 require_once $path."../../htdocs/master.inc.php";
-require_once DOL_DOCUMENT_ROOT.'/core/lib/functionscli.lib.php';
-require_once DOL_DOCUMENT_ROOT."/core/lib/date.lib.php";
-require_once DOL_DOCUMENT_ROOT."/core/class/ldap.class.php";
-require_once DOL_DOCUMENT_ROOT."/user/class/user.class.php";
-require_once DOL_DOCUMENT_ROOT."/user/class/usergroup.class.php";
-
 /**
  * @var Conf $conf
  * @var DoliDB $db
@@ -55,8 +49,13 @@ require_once DOL_DOCUMENT_ROOT."/user/class/usergroup.class.php";
  * @var Translate $langs
  * @var User $user
  */
+require_once DOL_DOCUMENT_ROOT.'/core/lib/functionscli.lib.php';
+require_once DOL_DOCUMENT_ROOT."/core/lib/date.lib.php";
+require_once DOL_DOCUMENT_ROOT."/core/class/ldap.class.php";
+require_once DOL_DOCUMENT_ROOT."/user/class/user.class.php";
+require_once DOL_DOCUMENT_ROOT."/user/class/usergroup.class.php";
 
-$langs->loadLangs(array("main", "errors"));
+$langs->loadLangs(array("main"));
 
 // Global variables
 $version = DOL_VERSION;
@@ -73,7 +72,7 @@ $hookmanager->initHooks(array('cli'));
 
 @set_time_limit(0);
 print "***** ".$script_file." (".$version.") pid=".dol_getmypid()." *****\n";
-dol_syslog($script_file." launched with arg ".implode(',', $argv));
+dol_syslog($script_file." launched with arg ".implode(',', isset($argv) ? $argv : array()));
 
 // List of fields to get from LDAP
 $required_fields = array(getDolGlobalString('LDAP_KEY_GROUPS'), getDolGlobalString('LDAP_GROUP_FIELD_FULLNAME'), getDolGlobalString('LDAP_GROUP_FIELD_DESCRIPTION'), getDolGlobalString('LDAP_GROUP_FIELD_GROUPMEMBERS'));
@@ -120,7 +119,7 @@ print "----- To Dolibarr database:\n";
 print "type=".$conf->db->type."\n";
 print "host=".$conf->db->host."\n";
 print "port=".$conf->db->port."\n";
-print "login=".$conf->db->user."\n";
+print "login=".(string) $conf->db->user."\n";
 print "database=".$conf->db->name."\n";
 print "----- Options:\n";
 print "commitiferror=".$forcecommit."\n";
@@ -152,7 +151,13 @@ if ($result >= 0) {
 		// Warning $ldapuser has a key in lowercase
 		foreach ($ldaprecords as $key => $ldapgroup) {
 			$group = new UserGroup($db);
+
 			$group->fetch(0, $ldapgroup[getDolGlobalString('LDAP_KEY_GROUPS')], true); // Fetch LDAP groups AND members
+			// fetch() searches by group name, but LDAP_KEY_GROUPS may not be the name (ex: 'member' on Active Directory).
+			// If the group was not found, try again with the name so that existing groups are updated, not created twice.
+			if (empty($group->id) && !empty($ldapgroup[getDolGlobalString('LDAP_GROUP_FIELD_FULLNAME')])) {
+				$group->fetch(0, $ldapgroup[getDolGlobalString('LDAP_GROUP_FIELD_FULLNAME')]);
+			}
 			$group->name = $ldapgroup[getDolGlobalString('LDAP_GROUP_FIELD_FULLNAME')] ?? '';
 			$group->nom = $group->name; // For backward compatibility
 			$group->note = $ldapgroup[getDolGlobalString('LDAP_GROUP_FIELD_DESCRIPTION')] ?? '';
@@ -198,13 +203,30 @@ if ($result >= 0) {
 				if ($tmpkey === 'count') {	// @phpstan-ignore-line
 					continue;
 				}
-				if (empty($userList[$userdn])) { // Récupération de l'utilisateur
-					// Schéma rfc2307: les membres sont listés dans l'attribut memberUid sous form de login uniquement
+				if (empty($userList[$userdn])) { // Fetch the user
+					// rfc2307 schema: members are listed in the memberUid attribute as login names only
 					if (getDolGlobalString('LDAP_GROUP_FIELD_GROUPMEMBERS') === 'memberUid') {
 						$userKey = array($userdn);
-					} else { // Pour les autres schémas, les membres sont listés sous forme de DN completes
-						$userFilter = explode(',', $userdn);
-						$userKey = $ldap->getAttributeValues('('.$userFilter[0].')', getDolGlobalString('LDAP_KEY_USERS'));
+					} else { // For other schemas, members are listed as full DNs
+						// Build the filter from the first RDN of the DN. The RDN value uses DN escaping (ex: 'CN=\+ Group',
+						// 'CN=Doe\, John') which is not valid in a search filter, so unescape it and escape it again for a filter.
+						$userKey = false;
+						// Split the DN on the first unescaped comma (preg_split with lookbehind) to isolate the first RDN
+						$dnParts = preg_split('/(?<!\\\\),/', $userdn, 2);
+						$rdnParts = explode('=', $dnParts[0], 2);
+						if (count($rdnParts) == 2) {
+							// Unescape the DN escaping of the first RDN value
+							$rdnValue = '';
+							$rdnTokens = preg_split('/(\\\\[0-9A-Fa-f]{2}|\\\\.)/s', $rdnParts[1], -1, PREG_SPLIT_DELIM_CAPTURE);
+							foreach ((array) $rdnTokens as $rdnIndex => $rdnToken) {
+								// Odd tokens are the escape sequences: '\XX' (hex code of a byte) or '\c' (char c)
+								if ($rdnIndex % 2 == 1 && preg_match('/^\\\\(?:([0-9A-Fa-f]{2})|(.))$/s', $rdnToken, $rdnReg)) {
+									$rdnToken = (isset($rdnReg[2]) ? $rdnReg[2] : chr((int) hexdec($rdnReg[1])));
+								}
+								$rdnValue .= $rdnToken;
+							}
+							$userKey = $ldap->getAttributeValues('('.$rdnParts[0].'='.ldap_escape((string) $rdnValue, '', LDAP_ESCAPE_FILTER).')', getDolGlobalString('LDAP_KEY_USERS'));
+						}
 					}
 					if (!is_array($userKey)) {
 						continue;
@@ -213,14 +235,19 @@ if ($result >= 0) {
 					$fuser = new User($db);
 
 					if (getDolGlobalString('LDAP_KEY_USERS') == getDolGlobalString('LDAP_FIELD_SID')) {
-						$fuser->fetch(0, '', $userKey[0]); // Chargement du user concerné par le SID
+						$fuser->fetch(0, '', $userKey[0]); // Load the user matched by SID
 					} elseif (getDolGlobalString('LDAP_KEY_USERS') == getDolGlobalString('LDAP_FIELD_LOGIN')) {
-						$fuser->fetch(0, $userKey[0]); // Chargement du user concerné par le login
+						$fuser->fetch(0, $userKey[0]); // Load the user matched by login
 					}
 
 					$userList[$userdn] = $fuser;
 				} else {
 					$fuser = &$userList[$userdn];
+				}
+
+				if (empty($fuser->id)) {
+					// Member of the LDAP group but not a Dolibarr user: nothing to link
+					continue;
 				}
 
 				$userIdList[$userdn] = $fuser->id;
@@ -242,6 +269,7 @@ if ($result >= 0) {
 		}
 
 		if (!$error || $forcecommit) {
+			$langs->load('errors');
 			if (!$error) {
 				print $langs->transnoentities("NoErrorCommitIsDone")."\n";
 			} else {

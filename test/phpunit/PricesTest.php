@@ -3,6 +3,7 @@
  * Copyright (C) 2015 Juanjo Menent			<jmenent@2byte.es>
  * Copyright (C) 2023 Alexandre Janniaux   <alexandre.janniaux@gmail.com>
  * Copyright (C) 2024       Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2026		MDW						<mdeweerd@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -26,13 +27,12 @@
  *		\remarks	To run this script as CLI:  phpunit filename.php
  */
 
-global $conf,$user,$langs,$db;
+global $conf,$user,$langs,$db,$mysoc;
 //define('TEST_DB_FORCE_TYPE','mysql');	// This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
+require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/price.lib.php';
 require_once dirname(__FILE__).'/../../htdocs/compta/facture/class/facture.class.php';
-require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -59,7 +59,7 @@ if (getDolGlobalString('MAIN_ROUNDING_RULE_TOT')) {
 class PricesTest extends CommonClassTest
 {
 	/**
-	 * Test function calcul_price_total
+	 * Test function for calculating price total
 	 *
 	 * @return 	boolean
 	 * @see		http://wiki.dolibarr.org/index.php/Draft:VAT_calculation_and_rounding#Standard_usage
@@ -67,10 +67,6 @@ class PricesTest extends CommonClassTest
 	public function testCalculPriceTotal()
 	{
 		global $conf,$user,$langs,$db;
-		$this->savconf = $conf;
-		$this->savuser = $user;
-		$this->savlangs = $langs;
-		$this->savdb = $db;
 
 		global $mysoc;
 		$mysoc = new Societe($db);
@@ -203,7 +199,7 @@ class PricesTest extends CommonClassTest
 
 
 		/*
-		 * Country Côte d'Ivoire
+		 * Country Ivory Coast
 		 */
 
 		// 10 * 10 HT - 0% discount with 18% vat, seller using localtax1 type 2, not localtax2 (method we provide value)
@@ -231,6 +227,40 @@ class PricesTest extends CommonClassTest
 		return true;
 	}
 
+	/**
+	 * Test function calcul_price_total with a NPR VAT (info_bits = 1) and MAIN_ROUNDING_RULE_TOT
+	 *
+	 * @return 	boolean
+	 */
+	public function testCalculPriceTotalNPRWithRoundingRule()
+	{
+		global $conf, $db;
+
+		global $mysoc;
+		$mysoc = new Societe($db);
+		$mysoc->country_code = 'FR';
+		$mysoc->country_id = 1;
+
+		$conf->global->MAIN_ROUNDING_RULE_TOT = '0.05';
+		try {
+			// Standard VAT: 10.03 HT, 8.5% => HT 10.05, VAT 0.85, TTC 10.90
+			$result = calcul_price_total(1, 10.03, 0, 8.5, 0, 0, 0, 'HT', 0, 0, $mysoc, array(0, 0, 0, 0));
+			$this->assertEquals(array(10.05, 0.85, 10.9), array($result[0], $result[1], $result[2]), 'Test standard VAT HT');
+
+			// NPR VAT: VAT is shown but not collected, so TTC must stay equal to HT
+			$result = calcul_price_total(1, 10.03, 0, 8.5, 0, 0, 0, 'HT', 1, 0, $mysoc, array(0, 0, 0, 0));
+			$this->assertEquals(array(10.05, 0.85, 10.05), array($result[0], $result[1], $result[2]), 'Test NPR VAT HT');
+
+			// NPR VAT with a price entered including tax: HT must stay equal to TTC
+			$result = calcul_price_total(1, 10.03, 0, 8.5, 0, 0, 0, 'TTC', 1, 0, $mysoc, array(0, 0, 0, 0));
+			$this->assertEquals(array(10.05, 0.8, 10.05), array($result[0], $result[1], $result[2]), 'Test NPR VAT TTC');
+		} finally {
+			$conf->global->MAIN_ROUNDING_RULE_TOT = '';
+		}
+
+		return true;
+	}
+
 
 	/**
 	 * Test function addline and update_price
@@ -242,10 +272,6 @@ class PricesTest extends CommonClassTest
 	{
 		//$this->sharedFixture
 		global $conf,$user,$langs,$db;
-		$this->savconf = $conf;
-		$this->savuser = $user;
-		$this->savlangs = $langs;
-		$this->savdb = $db;
 
 		$conf->global->MAIN_ROUNDOFTOTAL_NOT_TOTALOFROUND = 0;
 

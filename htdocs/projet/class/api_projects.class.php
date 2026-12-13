@@ -1,7 +1,7 @@
 <?php
 /* Copyright (C) 2015   Jean-François Ferry     <jfefe@aternatik.fr>
  * Copyright (C) 2016	Laurent Destailleur		<eldy@users.sourceforge.net>
- * Copyright (C) 2024-2025	MDW					<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2024-2026	MDW					<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2025	Charlene Benke			<charlene@patas-monkey.com>
  * Copyright (C) 2025       Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2025       Jessica Kowal        <jessicakowal69@gmail.com>
@@ -24,10 +24,12 @@ use Luracast\Restler\RestException;
 
 require_once DOL_DOCUMENT_ROOT . '/projet/class/project.class.php';
 require_once DOL_DOCUMENT_ROOT . '/projet/class/task.class.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
 
 /**
  * API class for projects
  *
+ * @since	5.0.0	Initial implementation
  * @access protected
  * @class  DolibarrApiAccess {@requires user,external}
  */
@@ -68,7 +70,8 @@ class Projects extends DolibarrApi
 	 *
 	 * Return an array with project information
 	 *
-	 * @param   int         $id         ID of project
+	 * @since	5.0.0	Initial implementation
+	 * @param   int         $id         ID of project (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @throws	RestException
@@ -79,8 +82,12 @@ class Projects extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->project->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->project->initAsSpecimen();
+		} else {
+			$result = $this->project->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'Project with supplied id not found');
 		}
 
@@ -97,6 +104,7 @@ class Projects extends DolibarrApi
 	 *
 	 * Return an array with project information
 	 *
+	 * @since	20.0.0	Initial implementation
 	 * @param	string	$ref			Ref of project
 	 * @return  Object					Object with cleaned properties
 	 *
@@ -111,7 +119,7 @@ class Projects extends DolibarrApi
 		}
 
 		$result = $this->project->fetch(0, $ref);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Project with supplied ref not found');
 		}
 
@@ -128,6 +136,7 @@ class Projects extends DolibarrApi
 	 *
 	 * Return an array with project information
 	 *
+	 * @since	20.0.0	Initial implementation
 	 * @param	string	$ref_ext			Ref_Ext of project
 	 * @return  Object					Object with cleaned properties
 	 *
@@ -142,7 +151,7 @@ class Projects extends DolibarrApi
 		}
 
 		$result = $this->project->fetch(0, '', $ref_ext);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Project with supplied ref_ext not found');
 		}
 
@@ -159,6 +168,7 @@ class Projects extends DolibarrApi
 	 *
 	 * Return an array with project information
 	 *
+	 * @since	20.0.0	Initial implementation
 	 * @param	string	$email_msgid	Email msgid of project
 	 * @return  Object					Object with cleaned properties
 	 *
@@ -173,7 +183,7 @@ class Projects extends DolibarrApi
 		}
 
 		$result = $this->project->fetch(0, '', '', $email_msgid);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Project with supplied email_msgid not found');
 		}
 
@@ -190,20 +200,23 @@ class Projects extends DolibarrApi
 	 *
 	 * Get a list of projects
 	 *
+	 * @since	5.0.0	Initial implementation
+	 * @since	25.0.0	Parameter count
 	 * @param string		   $sortfield			Sort field
 	 * @param string		   $sortorder			Sort order
 	 * @param int			   $limit				Limit for list
 	 * @param int			   $page				Page number
 	 * @param string		   $thirdparty_ids		Thirdparty ids to filter projects of (example '1' or '1,2,3') {@pattern /^[0-9,]*$/i}
 	 * @param  int    $category   Use this param to filter list by category
-	 * @param string           $sqlfilters          Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:<:'20160101')"
+	 * @param string           $sqlfilters          Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
 	 * @param string    $properties	Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool             $pagination_data     If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
+	 * @param int			$count					Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array                               Array of project objects
-	 * @phan-return array{data:Project[],pagination:array{total:int,page:int,page_count:int,limit:int}}
-	 * @phpstan-return array{data:Project[],pagination:array{total:int,page:int,page_count:int,limit:int}}
+	 * @phan-return array{data:Project[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
+	 * @phpstan-return array{data:Project[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $thirdparty_ids = '', $category = 0, $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $thirdparty_ids = '', $category = 0, $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		if (!DolibarrApiAccess::$user->hasRight('projet', 'lire')) {
 			throw new RestException(403);
@@ -214,9 +227,11 @@ class Projects extends DolibarrApi
 		// case of external user, $thirdparty_ids param is ignored and replaced by user's socid
 		$socids = DolibarrApiAccess::$user->socid ?: $thirdparty_ids;
 
-		// If the internal user must only see his customers, force searching by him
+		// If the internal user must only see his customers, force searching by him.
+		// The filter also applies when the caller provides thirdparty_ids, so the requested
+		// thirdparties are intersected with the customers of the sale representative.
 		$search_sale = 0;
-		if (!DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir') && !$socids) {
+		if (!DolibarrApiAccess::$user->socid && !DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir')) {
 			$search_sale = DolibarrApiAccess::$user->id;
 		}
 
@@ -231,12 +246,17 @@ class Projects extends DolibarrApi
 		if ($socids) {
 			$sql .= " AND t.fk_soc IN (" . $this->db->sanitize($socids) . ")";
 		}
+		// If user has no permission to see all projects, we force the search on projects he is allowed to see only (public projects or projects he is a contact of), like the list.php page does
+		if (!DolibarrApiAccess::$user->hasRight('projet', 'all', 'lire')) {
+			$projectsListId = $this->project->getProjectsAuthorizedForUser(DolibarrApiAccess::$user, 0, 1, 0);
+			$sql .= " AND t.rowid IN (" . $this->db->sanitize($projectsListId) . ")";
+		}
 		// Search on sale representative
 		if ($search_sale && $search_sale != '-1') {
 			if ($search_sale == -2) {
-				$sql .= " AND NOT EXISTS (SELECT sc.fk_soc FROM " . MAIN_DB_PREFIX . "societe_commerciaux as sc WHERE sc.fk_soc = t.fk_soc)";
+				$sql .= " AND ".getSalesRepresentativeSqlFilter('t.fk_soc', 0, 1);
 			} elseif ($search_sale > 0) {
-				$sql .= " AND EXISTS (SELECT sc.fk_soc FROM " . MAIN_DB_PREFIX . "societe_commerciaux as sc WHERE sc.fk_soc = t.fk_soc AND sc.fk_user = " . ((int) $search_sale) . ")";
+				$sql .= " AND ".getSalesRepresentativeSqlFilter('t.fk_soc', (int) $search_sale);
 			}
 		}
 		// Select projects of given category
@@ -254,6 +274,11 @@ class Projects extends DolibarrApi
 
 		//this query will return total orders with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -296,7 +321,7 @@ class Projects extends DolibarrApi
 			$obj_ret['pagination'] = [
 				'total' => (int) $total,
 				'page' => $page, //count starts from 0
-				'page_count' => ceil((int) $total / $limit),
+				'page_count' => ($limit > 0 ? (int) ceil((int) $total / $limit) : 1),
 				'limit' => $limit
 			];
 		}
@@ -307,6 +332,7 @@ class Projects extends DolibarrApi
 	/**
 	 * Create project object
 	 *
+	 * @since	5.0.0	Initial implementation
 	 * @param   array   $request_data   Request data
 	 * @phan-param array<string,mixed> $request_data
 	 * @phpstan-param array<string,mixed> $request_data
@@ -390,6 +416,7 @@ class Projects extends DolibarrApi
 	/**
 	 * Adds a contact to an project
 	 *
+	 * @since	23.0.0	Initial implementation
 	 * @param   int		$id					project ID
 	 * @param   int		$fk_socpeople		Id of thirdparty contact (if source = 'external') or id of user (if source = 'internal') to link
 	 * @param   string	$type_contact       Type of contact (code). Must a code found into table llx_c_type_contact. For example: BILLING
@@ -422,7 +449,7 @@ class Projects extends DolibarrApi
 
 		$result = $this->project->add_contact($fk_socpeople, $type_contact, $source, $notrigger);
 		if ($result < 0) {
-			throw new RestException(500, 'Error : ' . $this->project->error);
+			throw new RestException(500, 'Error : ' . $this->project->errorsToString());
 		}
 
 		return $this->_cleanObjectDatas($this->project);
@@ -431,6 +458,7 @@ class Projects extends DolibarrApi
 	/**
 	 * Delete a contact type of given project
 	 *
+	 * @since	23.0.0	Initial implementation
 	 * @param	int    $id             Id of project to update
 	 * @param	int    $contactid      Row key of the contact in the array contact_ids.
 	 * @param	string $type           Type of the contact (BILLING, SHIPPING, CUSTOMER).
@@ -475,6 +503,7 @@ class Projects extends DolibarrApi
 	 * Get tasks of a project.
 	 * See also API /tasks
 	 *
+	 * @since	5.0.0	Initial implementation
 	 * @param int   $id                     Id of project
 	 * @param int   $includetimespent       0=Return only list of tasks. 1=Include a summary of time spent, 2=Include details of time spent lines
 	 * @return array
@@ -490,7 +519,7 @@ class Projects extends DolibarrApi
 		}
 
 		$result = $this->project->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Project not found');
 		}
 
@@ -515,11 +544,12 @@ class Projects extends DolibarrApi
 	/**
 	 * Get roles a user is assigned to a project with
 	 *
+	 * @since	5.0.0	Initial implementation
 	 * @param   int   $id             Id of project
 	 * @param   int   $userid         Id of user (0 = connected user)
 	 * @return array
-	 * @phan-return Object[]
-	 * @phpstan-return Object[]
+	 * @phan-return string[]
+	 * @phpstan-return string[]
 	 *
 	 * @url	GET {id}/roles
 	 */
@@ -530,7 +560,7 @@ class Projects extends DolibarrApi
 		}
 
 		$result = $this->project->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Project not found');
 		}
 
@@ -693,6 +723,7 @@ class Projects extends DolibarrApi
 	/**
 	 * Update project general fields (won't touch lines of project)
 	 *
+	 * @since	5.0.0	Initial implementation
 	 * @param 	int   	$id             	Id of project to update
 	 * @param 	array 	$request_data   	Datas
 	 * @phan-param ?array<string,mixed> $request_data
@@ -726,7 +757,7 @@ class Projects extends DolibarrApi
 			}
 			if ($field == 'array_options' && is_array($value)) {
 				foreach ($value as $index => $val) {
-					$this->project->array_options[$index] = $this->_checkValForAPI($field, $val, $this->project);
+					$this->project->array_options[$index] = $this->_checkValExtrafieldsForAPI($index, $val, $this->project);
 				}
 				continue;
 			}
@@ -737,13 +768,14 @@ class Projects extends DolibarrApi
 		if ($this->project->update(DolibarrApiAccess::$user) >= 0) {
 			return $this->get($id);
 		} else {
-			throw new RestException(500, $this->project->error);
+			throw new RestException(500, $this->project->errorsToString());
 		}
 	}
 
 	/**
 	 * Delete project
 	 *
+	 * @since	5.0.0	Initial implementation
 	 * @param   int     $id         Project ID
 	 *
 	 * @return  array
@@ -756,7 +788,7 @@ class Projects extends DolibarrApi
 			throw new RestException(403);
 		}
 		$result = $this->project->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Project not found');
 		}
 
@@ -765,7 +797,7 @@ class Projects extends DolibarrApi
 		}
 
 		if (!$this->project->delete(DolibarrApiAccess::$user)) {
-			throw new RestException(500, 'Error when delete project : ' . $this->project->error);
+			throw new RestException(500, 'Error when delete project : ' . $this->project->errorsToString());
 		}
 
 		return array(
@@ -781,6 +813,7 @@ class Projects extends DolibarrApi
 	 * You can test this API with the following input message
 	 * { "notrigger": 0 }
 	 *
+	 * @since	5.0.0	Initial implementation
 	 * @param   int $id             Project ID
 	 * @param   int $notrigger      1=Does not execute triggers, 0= execute triggers
 	 * @phan-param int<0,1> $notrigger
@@ -804,7 +837,7 @@ class Projects extends DolibarrApi
 			throw new RestException(403);
 		}
 		$result = $this->project->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Project not found');
 		}
 
@@ -817,7 +850,7 @@ class Projects extends DolibarrApi
 			throw new RestException(304, 'Error nothing done. May be object is already validated');
 		}
 		if ($result < 0) {
-			throw new RestException(500, 'Error when validating Project: ' . $this->project->error);
+			throw new RestException(500, 'Error when validating Project: ' . $this->project->errorsToString());
 		}
 
 		return array(
@@ -831,21 +864,24 @@ class Projects extends DolibarrApi
 	/**
 	 * Get all timespent
 	 *
+	 * @since	23.0.0	Initial implementation
+	 * @since	25.0.0	Parameter count
 	 * @param string		   $sortfield			Sort field
 	 * @param string		   $sortorder			Sort order
 	 * @param int			   $limit				Limit for list
 	 * @param int			   $page				Page number
 	 * @param string		   $thirdparty_ids		Thirdparty ids to filter projects of (example '1' or '1,2,3') {@pattern /^[0-9,]*$/i}
 	 * @param  int    		   $category   		Use this param to filter list by category
-	 * @param string           $sqlfilters          Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:<:'20160101')"
+	 * @param string           $sqlfilters          Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
 	 * @param string    	   $properties		Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool             $pagination_data     If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
+	 * @param int			$count					Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array                               Array of project objects
-	 * @phan-return array{data:Project[],pagination:array{total:int,page:int,page_count:int,limit:int}}
-	 * @phpstan-return array{data:Project[],pagination:array{total:int,page:int,page_count:int,limit:int}}
+	 * @phan-return array{data:Project[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
+	 * @phpstan-return array{data:Project[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
 	 * @url	GET /alltimespent
 	 */
-	public function listTimespent($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $thirdparty_ids = '', $category = 0, $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function listTimespent($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $thirdparty_ids = '', $category = 0, $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		if (!DolibarrApiAccess::$user->hasRight('projet', 'lire')) {
 			throw new RestException(403);
@@ -854,13 +890,21 @@ class Projects extends DolibarrApi
 		// case of external user, $thirdparty_ids param is ignored and replaced by user's socid
 		$socids = DolibarrApiAccess::$user->socid ?: $thirdparty_ids;
 
-		// If the internal user must only see his customers, force searching by him
+		// If the internal user must only see his customers, force searching by him.
+		// The filter also applies when the caller provides thirdparty_ids, so the requested
+		// thirdparties are intersected with the customers of the sale representative.
 		$search_sale = 0;
-		if (!DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir') && !$socids) {
+		if (!DolibarrApiAccess::$user->socid && !DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir')) {
 			$search_sale = DolibarrApiAccess::$user->id;
 		}
 
-		$sql = "SELECT et.rowid, et.element_duration, et.element_datehour, et.fk_user, et.note as time_note, et.thm,";
+		// The hourly rate thm is sensitive payroll data, so it is returned only if the caller has permission to read salaries (same rule as for the users API)
+		$canreadsalary = ((isModEnabled('salaries') && DolibarrApiAccess::$user->hasRight('salaries', 'read')) || !isModEnabled('salaries'));
+
+		$sql = "SELECT et.rowid, et.element_duration, et.element_datehour, et.fk_user, et.note as time_note,";
+		if ($canreadsalary) {
+			$sql .= " et.thm,";
+		}
 		$sql .= " u.login as user_login, u.firstname as user_firstname, u.lastname as user_lastname,";
 		$sql .= " p.rowid as project_id, p.ref as project_ref, p.title as project_title,";
 		$sql .= " t.rowid as task_id, t.ref as task_ref, t.label as task_label,";
@@ -872,15 +916,20 @@ class Projects extends DolibarrApi
 		$sql .= " INNER JOIN ".MAIN_DB_PREFIX."user AS u ON (u.rowid = et.fk_user)";
 		$sql .= ' WHERE t.entity IN ('.getEntity('project').')';
 		if ($socids) {
-			$sql .= " AND t.fk_soc IN (".$this->db->sanitize($socids).")";
+			$sql .= " AND p.fk_soc IN (".$this->db->sanitize($socids).")";
+		}
+		// If user has no permission to see all projects, we force the search on projects he is allowed to see only (public projects or projects he is a contact of), like the list.php page does
+		if (!DolibarrApiAccess::$user->hasRight('projet', 'all', 'lire')) {
+			$projectsListId = $this->project->getProjectsAuthorizedForUser(DolibarrApiAccess::$user, 0, 1, 0);
+			$sql .= " AND p.rowid IN (".$this->db->sanitize($projectsListId).")";
 		}
 
 		// Search on sale representative
 		if ($search_sale && $search_sale != '-1') {
 			if ($search_sale == -2) {
-				$sql .= " AND NOT EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = t.fk_soc)";
+				$sql .= " AND ".getSalesRepresentativeSqlFilter('p.fk_soc', 0, 1);
 			} elseif ($search_sale > 0) {
-				$sql .= " AND EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = t.fk_soc AND sc.fk_user = ".((int) $search_sale).")";
+				$sql .= " AND ".getSalesRepresentativeSqlFilter('p.fk_soc', (int) $search_sale);
 			}
 		}
 		// Select projects of given category
@@ -890,15 +939,44 @@ class Projects extends DolibarrApi
 
 		// Add sql filters
 		if ($sqlfilters) {
+			// List of properties we can't filter on, whatever are permissions (to avoid guess by search binary attack).
+			// This includes sensitive properties of table llx_user joined by the request
+			$forbiddenfilterfields = array(
+				'pass',
+				'pass_crypted',
+				'pass_temp',
+				'api_key',
+				'openid',
+				'national_registration_number',
+				'birth',
+				'address',
+				'personal_mobile',
+				'personal_email',
+				'note_private',
+				'iplastlogin',
+				'ippreviouslogin'
+			);
+			// Salary data of user is sensitive payroll data, so it is forbidden if the caller has no permission to read salaries (same rule as for the users API)
+			if (!$canreadsalary) {
+				$forbiddenfilterfields[] = 'salary';
+				$forbiddenfilterfields[] = 'salaryextra';
+				$forbiddenfilterfields[] = 'thm';
+				$forbiddenfilterfields[] = 'tjm';
+			}
 			$errormessage = '';
-			$sql .= forgeSQLFromUniversalSearchCriteria($sqlfilters, $errormessage);
+			$sql .= forgeSQLFromUniversalSearchCriteria($sqlfilters, $errormessage, 0, 0, 0, $forbiddenfilterfields);
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
 		}
 
 		//this query will return total orders with the filters given
-		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+		$sqlTotals = $sql; // Without ORDER BY and LIMIT
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -929,15 +1007,15 @@ class Projects extends DolibarrApi
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
 		if ($pagination_data) {
-			$totalsResult = $this->db->query($sqlTotals);
-			$total = $this->db->fetch_object($totalsResult)->total;
+			$total = $this->_getCountOfRecords($sqlTotals)['count'];
 
 			$tmp = $obj_ret;
+			$obj_ret = [];
 			$obj_ret['data'] = $tmp;
 			$obj_ret['pagination'] = [
 				'total' => (int) $total,
 				'page' => $page, //count starts from 0
-				'page_count' => ceil((int) $total / $limit),
+				'page_count' => ($limit > 0 ? (int) ceil((int) $total / $limit) : 1),
 				'limit' => $limit
 			];
 		}
@@ -985,7 +1063,6 @@ class Projects extends DolibarrApi
 		unset($object->country_code);
 
 		unset($object->weekWorkLoad);
-		unset($object->weekWorkLoad);
 
 		//unset($object->lines);            // for task we use timespent_lines, but for project we use lines
 
@@ -1027,6 +1104,7 @@ class Projects extends DolibarrApi
 	 *
 	 * Return an array with contact information
 	 *
+	 * @since	23.0.0	Initial implementation
 	 * @param int    $id     ID of project
 	 * @param string $type   Type of the contact
 	 * @return array<int,mixed>         Array with cleaned properties
@@ -1061,6 +1139,7 @@ class Projects extends DolibarrApi
 	/**
 	 * Adds a contact to a project
 	 *
+	 * @since	23.0.0	Initial implementation
 	 * @param int    $id             Project ID
 	 * @param int    $fk_socpeople   Id of thirdparty contact (if source = 'external') or id of user (if source = 'internal') to link
 	 * @param string $type_contact   Type of contact (code). Must a code found into table llx_c_type_contact. For example: BILLING
@@ -1098,15 +1177,19 @@ class Projects extends DolibarrApi
 			throw new RestException(500, 'Error : ' . $this->project->error . 'result :' . $result);
 		}
 
-		// Si demandé, ajouter le contact aux tâches
+		// If requested, add the contact to tasks
 		if ($affect_to_tasks !== null) {
 			$this->project->getLinesArray(DolibarrApiAccess::$user);
+			$taskContactType = ($type_contact == 'PROJECTLEADER' ? 'TASKEXECUTIVE' : 'TASKCONTRIBUTOR');
 
 			foreach ($this->project->lines as $task) {
-				// Si $affect_to_tasks est vide, on affecte à toutes les tâches
-				// Sinon, on vérifie si la tâche est dans la liste
+				// If $affect_to_tasks is empty, assign to all tasks
+				// Otherwise, check if the task is in the list
 				if (empty($affect_to_tasks) || in_array($task->id, $affect_to_tasks)) {
-					$task->add_contact($fk_socpeople, $type_contact, $source, $notrigger);
+					$result = $task->add_contact($fk_socpeople, $taskContactType, $source, $notrigger);
+					if ($result < 0) {
+						throw new RestException(500, 'Error adding contact to task '.$task->id.': '.$task->errorsToString());
+					}
 				}
 			}
 		}
@@ -1121,6 +1204,7 @@ class Projects extends DolibarrApi
 	/**
 	 * Delete a contact type of given project
 	 *
+	 * @since	23.0.0	Initial implementation
 	 * @param int    $id         Id of project to update
 	 * @param int    $contactid  Row key of the contact in the array contact_ids.
 	 * @param string $type       Type of the contact (BILLING, SHIPPING, CUSTOMER).
@@ -1167,6 +1251,7 @@ class Projects extends DolibarrApi
 	/**
 	 * Get timespent of a project (from all its tasks)
 	 *
+	 * @since	23.0.0	Initial implementation
 	 * @param int   $id         ID of project
 	 * @return array<int,mixed>            Array of timespent objects
 	 *

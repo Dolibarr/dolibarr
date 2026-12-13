@@ -74,6 +74,12 @@ abstract class DolibarrTriggers
 	public $errors;
 
 	/**
+	 * Warnings reported by the trigger
+	 * @var string[]
+	 */
+	public $warnings;
+
+	/**
 	 * @var string module is in development
 	 * @deprecated Use self::VERSIONS
 	 * @see self::VERSIONS
@@ -164,7 +170,7 @@ abstract class DolibarrTriggers
 	/**
 	 * setErrorsFromObject
 	 *
-	 * @param	CommonObject|BlockedLog	$object		Object
+	 * @param	CommonObject|BlockedLog|BlockedLogCert	$object		Object
 	 * @return	void
 	 */
 	public function setErrorsFromObject($object)

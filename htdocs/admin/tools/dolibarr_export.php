@@ -27,23 +27,32 @@
 
 // Load Dolibarr environment
 require '../../main.inc.php';
-require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
-require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
-require_once DOL_DOCUMENT_ROOT.'/core/class/html.formfile.class.php';
-
 /**
  * @var string $dolibarr_main_db_name
  * @var string $dolibarr_main_db_user
+ * @var string $dolibarr_main_restrict_os_commands
+ * @var int $dolibarr_allow_download_app
+ *
  * @var Conf $conf
  * @var DoliDB $db
  * @var HookManager $hookmanager
  * @var Translate $langs
  * @var User $user
  */
+require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/core/class/html.formfile.class.php';
 
 $langs->load("admin");
 
 $action = GETPOST('action', 'aZ09');
+
+$allow_download_app = GETPOSTINT('allow_download_app');
+// The optional step to export the application files is shown only if the parameter allow_download_app is provided
+// and the option $dolibarr_allow_download_app is set into the conf/conf.php file.
+$allowdownloadapp = ($allow_download_app && !empty($dolibarr_allow_download_app));
+// Parameter to add to the URLs and forms of the page to keep the step to export the application files visible
+$paramallowdownloadapp = ($allowdownloadapp ? '&allow_download_app=1' : '');
 
 $sortfield = GETPOST('sortfield', 'aZ09comma');
 $sortorder = GETPOST('sortorder', 'aZ09comma');
@@ -78,6 +87,14 @@ if ($action == 'deletefile') {
 		} else {
 			setEventMessages($langs->trans("ErrorFailToDeleteFile", GETPOST('urlfile')), null, 'errors');
 		}
+	} elseif (preg_match('/^backupapp\//', GETPOST('urlfile', 'alpha'))) {
+		$file = $conf->admin->dir_output.'/backupapp/'.basename(GETPOST('urlfile', 'alpha'));
+		$ret = dol_delete_file($file, 1);
+		if ($ret) {
+			setEventMessages($langs->trans("FileWasRemoved", GETPOST('urlfile')), null, 'mesgs');
+		} else {
+			setEventMessages($langs->trans("ErrorFailToDeleteFile", GETPOST('urlfile')), null, 'errors');
+		}
 	} else {
 		$file = $conf->admin->dir_output.'/documents/'.basename(GETPOST('urlfile', 'alpha'));
 		$ret = dol_delete_file($file, 1);
@@ -101,6 +118,14 @@ $formfile = new FormFile($db);
 $label = $db::LABEL;
 $type = $db->type;
 //var_dump($db);
+
+require_once DOL_DOCUMENT_ROOT.'/core/class/utils.class.php';
+
+// The dump methods that use mysqldump or pg_dump, and the tar.gz, tar.bz2 and tar.zst archive formats,
+// are built by starting an OS command. When PHP is not allowed to start a command, they would produce
+// nothing without any error, so they must be shown unavailable and the pure PHP alternatives preselected.
+$cliunavailable = !Utils::isCliExecutionConfigured();
+$clireason = $cliunavailable ? $langs->trans("CliExecutionNotAvailable") : '';
 
 $help_url = 'EN:Backups|FR:Sauvegardes|ES:Copias_de_seguridad';
 llxHeader('', '', $help_url, '', 0, 0, '', '', '', 'mod-admin page-tools_dolibarr_export');
@@ -137,7 +162,8 @@ jQuery(document).ready(function() {';
 
 <?php
 if (in_array($type, array('mysql', 'mysqli'))) {
-	print 'jQuery("#radio_dump_mysql").click();';
+	// mysqldump needs an OS command, the PHP dump (mysqlnobin) does not.
+	print 'jQuery("'.($cliunavailable ? '#radio_dump_mysql_nobin' : '#radio_dump_mysql').'").click();';
 }
 if (in_array($type, array('pgsql'))) {
 	print 'jQuery("#radio_dump_postgresql").click();';
@@ -150,22 +176,25 @@ $title = $langs->trans("Backup");
 print load_fiche_titre($title, '', 'title_setup');
 
 print '<div class="center">';
-print $langs->trans("BackupDesc", 3);
+print $langs->trans("BackupDesc", $allowdownloadapp ? 4 : 3);
 print '</div>';
 print '<br>';
 
 print "<!-- Dump of a server -->\n";
-print '<form method="post" action="'.DOL_URL_ROOT.'/admin/tools/export.php" name="dump">';
+print '<form method="post" action="'.DOL_URL_ROOT.'/admin/tools/export.php" name="dump" spellcheck="false">';
 print '<input type="hidden" name="token" value="'.newToken().'" />';
 print '<input type="hidden" name="export_type" value="server" />';
 print '<input type="hidden" name="page_y" value="" />';
+if ($allowdownloadapp) {
+	print '<input type="hidden" name="allow_download_app" value="1" />';
+}
 
 print '<fieldset id="fieldsetexport"><legend class="legendforfieldsetstep" style="font-size: 3em">1</legend>';
 
-print '<span class="opacitymedium">';
+print '<div class="info">';
 print $langs->trans("BackupDesc3", $dolibarr_main_db_name).'<br>';
-//print $langs->trans("BackupDescY").'<br>';
-print '</span>';
+print $langs->trans("BackupDescY");
+print '</div>';
 
 print '<br>';
 
@@ -178,7 +207,6 @@ print load_fiche_titre($title);
 //print '<table class="liste nohover centpercent noborderbottom">';
 //print '<tr class="liste_titre">';
 //print '<td class="liste_titre">';
-print '<span class="opacitymedium">'.$langs->trans("DatabaseName").' : </span><b>'.$dolibarr_main_db_name.'</b><br><br>';
 //print '</td>';
 //print '</tr>';
 //print '<tr class="oddeven nohover"><td class="nohover">';
@@ -191,16 +219,24 @@ print '<td class="tdtop nopaddingleftimp">';
 print '<div id="div_container_exportoptions">';
 print '<fieldset id="exportoptions"><legend>'.$langs->trans("ExportMethod").'</legend>';
 if (in_array($type, array('mysql', 'mysqli'))) {
-	print '<div class="formelementrow"><input type="radio" name="what" value="mysql" id="radio_dump_mysql" />';
-	print '<label for="radio_dump_mysql">MySQL	Dump (mysqldump)</label>';
+	print '<div class="formelementrow"><input type="radio" name="what" value="mysql" id="radio_dump_mysql"'.($cliunavailable ? ' disabled' : '').' />';
+	if ($cliunavailable) {
+		print ' '.$form->textwithpicto('<label class="opacitymedium" for="radio_dump_mysql">MySQL	Dump (mysqldump)</label>', $clireason, 1, 'info', '');
+	} else {
+		print '<label for="radio_dump_mysql">MySQL	Dump (mysqldump)</label>';
+	}
 	print '</div>';
 	print '<br>';
 	print '<div class="formelementrow"><input type="radio" name="what" value="mysqlnobin" id="radio_dump_mysql_nobin" />';
 	print '<label for="radio_dump_mysql_nobin">MySQL Dump (php) '.img_warning($langs->trans('BackupPHPWarning')).'</label>';
 	print '</div>';
 } elseif (in_array($type, array('pgsql'))) {
-	print '<div class="formelementrow"><input type="radio" name="what" value="postgresql" id="radio_dump_postgresql" />';
-	print '<label for="radio_dump_postgresql">PostgreSQL Dump (pg_dump)</label>';
+	print '<div class="formelementrow"><input type="radio" name="what" value="postgresql" id="radio_dump_postgresql"'.($cliunavailable ? ' disabled' : '').' />';
+	if ($cliunavailable) {
+		print ' '.$form->textwithpicto('<label class="opacitymedium" for="radio_dump_postgresql">PostgreSQL Dump (pg_dump)</label>', $clireason, 1, 'info', '');
+	} else {
+		print '<label for="radio_dump_postgresql">PostgreSQL Dump (pg_dump)</label>';
+	}
 	print '</div>';
 } else {
 	print 'No method available with database '.dol_escape_htmltag($label);
@@ -215,7 +251,7 @@ print '<tr>';
 print '<td class="tdtop nopaddingleftimp">';
 
 print '<div class="centpercent center margintoponly marginbottomonly">';
-print img_picto('', 'setup', 'class="pictofixedwidth"').'<a class="classlink" id="lnk">'.$langs->trans("ShowAdvancedOptions").'...</a>';
+print img_picto('', 'setup', 'class="pictofixedwidth"').'<a class="classlink cursorpointer" id="lnk">'.$langs->trans("ShowAdvancedOptions").'...</a>';
 print '</div>';
 
 print '<script type="text/javascript">
@@ -231,10 +267,10 @@ function hideoptions(domelem) {
 
   	if (div.style.display === "none") {
     	div.style.display = "block";
-		domelem.innerText="'.dol_escape_js($langs->transnoentitiesnoconv("HideAdvancedoptions")).'";
+		domelem.innerText=\''.dol_escape_js($langs->transnoentitiesnoconv("HideAdvancedoptions")).'\';
   	} else {
     	div.style.display = "none";
-		domelem.innerText="'.dol_escape_js($langs->transnoentitiesnoconv("ShowAdvancedOptions")).'...";
+		domelem.innerText=\''.dol_escape_js($langs->transnoentitiesnoconv("ShowAdvancedOptions").'...').'\';
 	}
 }
 </script>';
@@ -559,8 +595,7 @@ foreach ($compression as $key => $val) {
 	} else {
 		// Disabled export format
 		print '<input type="radio" name="compression" value="'.$key.'" id="'.$val['id'].'" disabled>';
-		print ' <label for="'.$val['id'].'">'.$val['label'].'</label>';
-		print ' <span class="opacitymedium">('.$langs->trans("NotAvailable").')</span>';
+		print ' '.$form->textwithpicto('<label class="opacitymedium" for="'.$val['id'].'">'.$val['label'].'</label>', $langs->trans("NotAvailablePHPModuleNotInstalled"), 1, 'info', '');
 	}
 	print ' &nbsp; &nbsp; ';
 	$i++;
@@ -616,7 +651,7 @@ print "</div> 	<!-- end div fichehalfleft -->\n";
 print '<div id="backupdatabaseright" class="fichehalfright">';
 
 $filearray = dol_dir_list($conf->admin->dir_output.'/backup', 'files', 0, '', '', $sortfield, (strtolower($sortorder) == 'asc' ? SORT_ASC : SORT_DESC), 1);
-$result = $formfile->list_of_documents($filearray, null, 'systemtools', '', 1, 'backup/', 1, 3, $langs->trans("NoBackupFileAvailable"), 0, $langs->trans("PreviousDumpFiles"), '', 0, -1, '', '', 'ASC', 1, 0, -1, 'style="height:250px; overflow: auto;"');
+$result = $formfile->list_of_documents($filearray, null, 'systemtools', $paramallowdownloadapp, 1, 'backup/', 1, 3, $langs->trans("NoBackupFileAvailable"), 0, $langs->trans("PreviousDumpFiles"), '', 0, -1, '', '', 'ASC', 1, 0, -1, 'style="height:250px; overflow: auto; margin-top: 25px;"');
 print '<br>';
 
 print '</div>';
@@ -629,17 +664,20 @@ $title = $langs->trans("BackupZipWizard");
 print "<br>\n";
 print "<!-- Dump of a server -->\n";
 
-print '<form method="post" action="'.DOL_URL_ROOT.'/admin/tools/export_files.php" name="dump">';
+print '<form method="post" action="'.DOL_URL_ROOT.'/admin/tools/export_files.php" name="dump" spellcheck="false">';
 print '<input type="hidden" name="token" value="'.newToken().'" />';
 print '<input type="hidden" name="export_type" value="server" />';
 print '<input type="hidden" name="page_y" value="" />';
+if ($allowdownloadapp) {
+	print '<input type="hidden" name="allow_download_app" value="1" />';
+}
 
 print '<fieldset><legend class="legendforfieldsetstep" style="font-size: 3em">2</legend>';
 
-print '<span class="opacitymedium">';
+print '<div class="info">';
 print $langs->trans("BackupDesc2", DOL_DATA_ROOT).'<br>';
-print $langs->trans("BackupDescX").'<br><br>';
-print '</span>';
+print $langs->trans("BackupDescX");
+print '</div>';
 
 print '<div id="backupfilesleft" class="fichehalfleft">';
 
@@ -661,24 +699,60 @@ print "\n";
 print $langs->trans("Compression").': &nbsp; ';
 $filecompression = $compression;
 unset($filecompression['none']);
+// The gz, bz and zstd archives are built with OS commands, not with PHP functions, so no PHP function is required
+foreach (array('gz', 'bz', 'zstd') as $key) {
+	if (isset($filecompression[$key])) {
+		$filecompression[$key]['function'] = '';
+	}
+}
 $filecompression['zip'] = array('function' => 'dol_compress_dir', 'id' => 'radio_compression_zip', 'label' => $langs->trans("FormatZip"));
+
+// The gz, bz and zstd formats are built by export_files.php with OS commands (tar then a compressor). When
+// $dolibarr_main_restrict_os_commands is set (default since 24.0.1), Utils::executeCLI() refuses any command not in
+// the list, so a format whose commands are not allowed must not be offered. The same formats must not be offered
+// when PHP is not allowed to start a command at all (see $cliunavailable).
+$oscommandsforformat = array('gz' => array('tar', 'gzip'), 'bz' => array('tar', 'bzip2'), 'zstd' => array('tar', 'zstd'));
+$arrayofallowedcommand = array();
+if (!empty($dolibarr_main_restrict_os_commands)) {
+	$arrayofallowedcommand = array_map('trim', explode(',', $dolibarr_main_restrict_os_commands));
+}
+$disabledbyrestriction = array();
+foreach ($oscommandsforformat as $key => $commands) {
+	if (!empty($arrayofallowedcommand) && array_diff($commands, $arrayofallowedcommand)) {
+		$disabledbyrestriction[$key] = implode(', ', array_diff($commands, $arrayofallowedcommand));
+	}
+}
+$defaultcompression = 'gz';
+if ($cliunavailable || !empty($disabledbyrestriction['gz'])) {
+	$defaultcompression = 'zip';
+}
 
 $i = 0;
 foreach ($filecompression as $key => $val) {
-	if (!$val['function'] || function_exists($val['function'])) {	// Enabled export format
+	// A format is available only if its PHP function exists, its commands are allowed and PHP can start a command.
+	if ((!$val['function'] || function_exists($val['function'])) && empty($disabledbyrestriction[$key]) && !($cliunavailable && isset($oscommandsforformat[$key]))) {	// Enabled export format
 		$checked = '';
-		if ($key == 'gz') {
+		if ($key == $defaultcompression) {
 			$checked = ' checked';
 		}
 		print '<input type="radio" name="compression" value="'.$key.'" id="'.$val['id'].'2"'.$checked.'>';
 		print ' <label for="'.$val['id'].'2">'.$val['label'].'</label>';
 	} else { // Disabled export format
 		print '<input type="radio" name="compression" value="'.$key.'" id="'.$val['id'].'2" disabled>';
-		print ' <label for="'.$val['id'].'2">'.$val['label'].'</label>';
-		print ' <span class="opacitymedium">('.$langs->trans("NotAvailable").')</span>';
+		if ($cliunavailable && isset($oscommandsforformat[$key])) {
+			$reasonnotavailable = $clireason;
+		} elseif (!empty($disabledbyrestriction[$key])) {
+			$reasonnotavailable = $langs->trans("NotAvailableCommandNotAllowed", $disabledbyrestriction[$key]);
+		} else {
+			$reasonnotavailable = $langs->trans("NotAvailablePHPModuleNotInstalled");
+		}
+		print ' '.$form->textwithpicto('<label class="opacitymedium" for="'.$val['id'].'2">'.$val['label'].'</label>', $reasonnotavailable, 1, 'info', '');
 	}
 	print ' &nbsp; &nbsp; ';
 	$i++;
+}
+if (!empty($disabledbyrestriction)) {
+	print '<br><span class="opacitymedium small">'.$langs->trans("RestrictOsCommandsHelp", 'dolibarr_main_restrict_os_commands').'</span>';
 }
 
 print '</div>';
@@ -695,7 +769,7 @@ print '</div>';
 print '<div id="backupfileright" class="fichehalfright">';
 
 $filearray = dol_dir_list($conf->admin->dir_output.'/documents', 'files', 0, '', '', $sortfield, (strtolower($sortorder) == 'asc' ? SORT_ASC : SORT_DESC), 1);
-$result = $formfile->list_of_documents($filearray, null, 'systemtools', '', 1, 'documents/', 1, 3, $langs->trans("NoBackupFileAvailable"), 0, $langs->trans("PreviousArchiveFiles"), '', 0, -1, '', '', 'ASC', 1, 0, -1, 'style="height:250px; overflow: auto;"');
+$result = $formfile->list_of_documents($filearray, null, 'systemtools', $paramallowdownloadapp, 1, 'documents/', 1, 3, $langs->trans("NoBackupFileAvailable"), 0, $langs->trans("PreviousArchiveFiles"), '', 0, -1, '', '', 'ASC', 1, 0, -1, 'style="height:250px; overflow: auto; margin-top: 25px;"');
 print '<br>';
 
 print '</div>';
@@ -706,16 +780,103 @@ print '</form>';
 print '<br>';
 
 
+// Step 3 (optional): Export the application files (directory DOL_DOCUMENT_ROOT)
+if ($allowdownloadapp) {
+	print "<!-- Dump of the application directory -->\n";
+	print '<br>';
+
+	print '<form method="post" action="'.DOL_URL_ROOT.'/admin/tools/export_files.php" name="dumpapp" spellcheck="false">';
+	print '<input type="hidden" name="token" value="'.newToken().'" />';
+	print '<input type="hidden" name="export_type" value="app" />';
+	print '<input type="hidden" name="page_y" value="" />';
+
+	print '<fieldset><legend class="legendforfieldsetstep" style="font-size: 3em">3</legend>';
+
+	print '<div class="info">';
+	print $langs->trans("BackupDescApp", DOL_DOCUMENT_ROOT).'<br>';
+	print $langs->trans("BackupDescX");
+	print '</div>';
+
+	print '<div id="backupappfilesleft" class="fichehalfleft">';
+
+	$title = $langs->trans("BackupAppZipWizard");
+
+	print load_fiche_titre($title);
+
+	print '<label for="appfilename_template" class="line-height-large paddingbottom opacitymedium">'.$langs->trans("FileNameToGenerate").'</label><br>';
+	$prefix = 'application';
+	$file = $prefix.'_'.$dolibarr_main_db_name.'_'.dol_sanitizeFileName(DOL_VERSION).'_'.dol_print_date(dol_now('gmt'), "dayhourlogsmall", 'tzuser');
+	print '<input type="text" name="zipfilename_template" style="width: 90%" id="appfilename_template" value="'.$file.'" /> <br>';
+	print '<br>';
+
+	// Show compression choices (same choices than for the documents directory)
+	print '<div class="formelementrow">';
+	print "\n";
+	print $langs->trans("Compression").': &nbsp; ';
+	foreach ($filecompression as $key => $val) {
+		// A format is available only if its PHP function exists, its commands are allowed and PHP can start a command.
+		if ((empty($val['function']) || function_exists($val['function'])) && empty($disabledbyrestriction[$key]) && !($cliunavailable && isset($oscommandsforformat[$key]))) {	// Enabled export format
+			$checked = '';
+			if ($key == $defaultcompression) {
+				$checked = ' checked';
+			}
+			print '<input type="radio" name="compression" value="'.$key.'" id="'.$val['id'].'3"'.$checked.'>';
+			print ' <label for="'.$val['id'].'3">'.$val['label'].'</label>';
+		} else {	// Disabled export format
+			print '<input type="radio" name="compression" value="'.$key.'" id="'.$val['id'].'3" disabled>';
+			if ($cliunavailable && isset($oscommandsforformat[$key])) {
+				$reasonnotavailable = $clireason;
+			} elseif (!empty($disabledbyrestriction[$key])) {
+				$reasonnotavailable = $langs->trans("NotAvailableCommandNotAllowed", $disabledbyrestriction[$key]);
+			} else {
+				$reasonnotavailable = $langs->trans("NotAvailablePHPModuleNotInstalled");
+			}
+			print ' '.$form->textwithpicto('<label class="opacitymedium" for="'.$val['id'].'3">'.$val['label'].'</label>', $reasonnotavailable, 1, 'info', '');
+		}
+		print ' &nbsp; &nbsp; ';
+	}
+	if (!empty($disabledbyrestriction)) {
+		print '<br><span class="opacitymedium small">'.$langs->trans("RestrictOsCommandsHelp", 'dolibarr_main_restrict_os_commands').'</span>';
+	}
+	print '</div>';
+	print "\n";
+
+	print '<br>';
+	print '<div class="center">';
+	print '<input type="submit" class="button reposition" value="'.$langs->trans("GenerateBackup").'" id="buttonGo3" /><br>';
+	print '<br>';
+	print '</div>';
+
+	print '</div>';
+
+	print '<div id="backupappfilesright" class="fichehalfright">';
+
+	$filearray = dol_dir_list($conf->admin->dir_output.'/backupapp', 'files', 0, '', '', $sortfield, (strtolower($sortorder) == 'asc' ? SORT_ASC : SORT_DESC), 1);
+	$result = $formfile->list_of_documents($filearray, null, 'systemtools', $paramallowdownloadapp, 1, 'backupapp/', 1, 3, $langs->trans("NoBackupFileAvailable"), 0, $langs->trans("PreviousArchiveFiles"), '', 0, -1, '', '', 'ASC', 1, 0, -1, 'style="height:250px; overflow: auto; margin-top: 25px;"');
+	print '<br>';
+
+	print '</div>';
+
+	print '</fieldset>';
+	print '</form>';
+} elseif ($allow_download_app) {
+	// The parameter allow_download_app was provided but the option $dolibarr_allow_download_app
+	// is not set into the conf/conf.php file, so the step to export the application files is not shown.
+	print '<br>';
+	print '<div class="center"><span class="warning">'.$langs->trans("DownloadOfAppFileDisallowed").'</span></div>';
+	print '<br>';
+}
+
+
 print "<br>\n";
 print "<!-- Save setup conf -->\n";
 
-print '<fieldset><legend class="legendforfieldsetstep" style="font-size: 3em">3</legend>';
+print '<fieldset><legend class="legendforfieldsetstep" style="font-size: 3em">'.($allowdownloadapp ? 4 : 3).'</legend>';
 
-print '<br>';
 
-print '<span class="opacitymedium">';
-print $langs->trans("BackupDesc4", 'dolibarr_main_dolcrypt_key').'<br>';
-print '</span>';
+print '<div class="info">';
+print $langs->trans("BackupDesc4", 'dolibarr_main_dolcrypt_key '.$langs->transnoentitiesnoconv("or").' dolibarr_main_instance_unique_id');
+print '</div>';
 
 print '<br>';
 
@@ -731,6 +892,7 @@ print '</div>';
 
 print '</fieldset>';
 
+print '<br><br>';
 
 // End of page
 llxFooter();

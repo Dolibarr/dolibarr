@@ -2,7 +2,8 @@
 /* Copyright (C) 2015   Jean-François Ferry     <jfefe@aternatik.fr>
  * Copyright (C) 2016	Laurent Destailleur		<eldy@users.sourceforge.net>
  * Copyright (C) 2023	Ferran Marcet			<fmarcet@2byte.es>
- * Copyright (C) 2024-2025	MDW					<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2024-2026	MDW					<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026       Frédéric France         <frederic.france@free.fr>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -69,6 +70,11 @@ class DolibarrApiAccess implements iAuthenticate
 	 */
 	public static $user = null;
 
+	/**
+	 * @var \Luracast\Restler\Restler	Restler instance, set by Restler Scope::get() on each API call
+	 */
+	public $restler;
+
 
 	/**
 	 * Constructor
@@ -77,6 +83,16 @@ class DolibarrApiAccess implements iAuthenticate
 	{
 		global $db;
 		$this->db = $db;
+
+		// Tell the engine which function says whether the authenticated caller may use a route, so that
+		// the published documentation lists only the routes they can call.
+		// Routes::verifyAccess(), the one the API explorer goes through, reads
+		// Defaults::$accessControlFunction. Resources::$accessControlFunction belongs to the Swagger 1.x
+		// listing, which is not registered here, so setting that one alone filtered nothing and the
+		// documentation showed every route to every authenticated caller.
+		// verifyAccess() reads static::$role when it is called, that is after __isAllowed() has set it.
+		Defaults::$accessControlFunction = 'DolibarrApiAccess::verifyAccess';
+		Resources::$accessControlFunction = 'DolibarrApiAccess::verifyAccess';
 	}
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName
@@ -105,12 +121,19 @@ class DolibarrApiAccess implements iAuthenticate
 
 		// api key can be provided in url with parameter api_key=xxx or ni header with header DOLAPIKEY:xxx
 		$api_key = '';
+		if (isset($_GET['api_key']) || isset($_GET['DOLAPIKEY'])) {
+			// A key passed in the query string ends up in the web server access log, in proxy logs, in the
+			// browser history and in the Referer header of any outgoing link. Setting API_DISABLE_KEY_IN_URL
+			// refuses it instead of accepting it, so that a client still using that form is corrected rather
+			// than leaking the key silently. Off by default, for backward compatibility.
+			if (getDolGlobalString('API_DISABLE_KEY_IN_URL')) {
+				throw new RestException(401, 'The API key must be sent in the DOLAPIKEY header, not in the URL (API_DISABLE_KEY_IN_URL is set)');
+			}
+		}
 		if (isset($_GET['api_key'])) {	// For backward compatibility. Keep $_GET here.
-			// TODO Add option to disable use of api key on url. Return errors if used.
 			$api_key = $_GET['api_key'];
 		}
 		if (isset($_GET['DOLAPIKEY'])) {
-			// TODO Add option to disable use of api key on url. Return errors if used.
 			$api_key = $_GET['DOLAPIKEY']; // With GET method
 		}
 
@@ -120,7 +143,7 @@ class DolibarrApiAccess implements iAuthenticate
 		if (isset($_SERVER['HTTP_DOLAPIKEY'])) {        // HTTP Header entry "DOLAPIKEY: ..." can be read with $_SERVER["HTTP_DOLAPIKEY"]
 			$api_key = $_SERVER['HTTP_DOLAPIKEY']; 		// With header method (recommended)
 		} elseif (empty($api_key)) {
-			$headers = getallheaders();					// HTTP Header entry "Authorization: Bearer ..." can be read with getallheaders
+			$headers = dolGetRequestHeaders();			// HTTP Header entry "Authorization: Bearer ..." is read from the request headers
 			$api_key = preg_replace('/^Bearer\s+/i', '', empty($headers['Authorization']) ? '' : $headers['Authorization']);
 		};
 
@@ -135,18 +158,40 @@ class DolibarrApiAccess implements iAuthenticate
 			$token_rowid = 0;
 
 			if (!getDolGlobalString('API_IN_TOKEN_TABLE')) {
-				$sql = "SELECT u.login, u.datec, u.api_key as use_api, u.entity, u.api_key as api_key, u.entity as token_entity, 0 as token_rowid,";
-				$sql .= " u.tms as date_modification";
-				$sql .= " FROM ".MAIN_DB_PREFIX."user as u";
-				$sql .= " WHERE u.api_key = '".$this->db->escape($api_key)."' OR u.api_key = '".$this->db->escape(dolEncrypt($api_key, '', '', 'dolibarr'))."'";
+				if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && defined("DOLENTITY")) {
+					$sql = "SELECT DISTINCT u.login, u.datec, u.api_key as use_api, u.api_key as api_key, 0 as token_rowid,";
+					$sql .= " u.tms as date_modification,";
+					$sql .= " gu.entity, gu.entity as token_entity";
+					$sql .= " FROM ".$this->db->prefix()."user as u";
+					$sql .= " JOIN ".$this->db->prefix()."usergroup_user as gu ON u.rowid = gu.fk_user AND gu.entity = ".((int) $conf->entity);
+					$sql .= " WHERE u.api_key = '".$this->db->escape($api_key)."' OR u.api_key = '".$this->db->escape(dolEncrypt($api_key, '', '', 'dolibarr'))."'";
+				} else {
+					$sql = "SELECT u.login, u.datec, u.api_key as use_api, u.entity, u.api_key as api_key, u.entity as token_entity, 0 as token_rowid,";
+					$sql .= " u.tms as date_modification";
+					$sql .= " FROM ".$this->db->prefix()."user as u";
+					$sql .= " WHERE u.api_key = '".$this->db->escape($api_key)."' OR u.api_key = '".$this->db->escape(dolEncrypt($api_key, '', '', 'dolibarr'))."'";
+				}
 			} else {
-				$sql = "SELECT u.login, u.datec, u.api_key as use_api, u.entity, oat.tokenstring as api_key, oat.entity as token_entity, rowid as token_rowid,";
-				$sql .= " oat.tms as date_modification";
-				$sql .= " FROM ".MAIN_DB_PREFIX."oauth_token AS oat";
-				$sql .= " JOIN ".MAIN_DB_PREFIX."user AS u ON u.rowid = oat.fk_user";
-				$sql .= " WHERE (oat.tokenstring = '".$this->db->escape($api_key)."'";
-				$sql .= " OR oat.tokenstring = '".$this->db->escape(dolEncrypt($api_key, '', '', 'dolibarr'))."')";
-				$sql .= " AND oat.service = 'dolibarr_rest_api'";
+				if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && defined("DOLENTITY")) {
+					$sql = "SELECT DISTINCT u.login, u.datec, u.api_key as use_api, oat.tokenstring as api_key, oat.entity as token_entity, oat.rowid as token_rowid,";
+					$sql .= " oat.tms as date_modification,";
+					$sql .= " gu.entity";
+					$sql .= " FROM ".$this->db->prefix()."oauth_token AS oat";
+					$sql .= " JOIN ".$this->db->prefix()."user AS u ON u.rowid = oat.fk_user";
+					$sql .= " JOIN ".$this->db->prefix()."usergroup_user as gu ON u.rowid = gu.fk_user AND gu.entity = ".((int) $conf->entity);
+					$sql .= " WHERE (oat.tokenstring = '".$this->db->escape($api_key)."'";
+					$sql .= " OR oat.tokenstring = '".$this->db->escape(dolEncrypt($api_key, '', '', 'dolibarr'))."')";
+					$sql .= " AND gu.entity = oat.entity";
+					$sql .= " AND oat.service = 'dolibarr_rest_api'";
+				} else {
+					$sql = "SELECT u.login, u.datec, u.api_key as use_api, u.entity, oat.tokenstring as api_key, oat.entity as token_entity, oat.rowid as token_rowid,";
+					$sql .= " oat.tms as date_modification";
+					$sql .= " FROM ".$this->db->prefix()."oauth_token AS oat";
+					$sql .= " JOIN ".$this->db->prefix()."user AS u ON u.rowid = oat.fk_user";
+					$sql .= " WHERE (oat.tokenstring = '".$this->db->escape($api_key)."'";
+					$sql .= " OR oat.tokenstring = '".$this->db->escape(dolEncrypt($api_key, '', '', 'dolibarr'))."')";
+					$sql .= " AND oat.service = 'dolibarr_rest_api'";
+				}
 			}
 
 			$result = $this->db->query($sql);
@@ -180,7 +225,7 @@ class DolibarrApiAccess implements iAuthenticate
 							$conf->global->MAIN_INVERT_SENDER_RECIPIENT = 1;
 						}
 						if ($fmysoc->country_code == 'FR' && !isset($conf->global->INVOICE_CATEGORY_OF_OPERATION)) {
-							// For FR, default value of option to show category of operations is on by default. Decret n°2099-1299 2022-10-07
+							// For FR, default value of option to show category of operations is on by default. Decret n°2022-1299 2022-10-07
 							$conf->global->INVOICE_CATEGORY_OF_OPERATION = 1;
 						}
 						if ($fmysoc->country_code == 'FR' && !isset($conf->global->INVOICE_DISABLE_REPLACEMENT)) {
@@ -219,14 +264,15 @@ class DolibarrApiAccess implements iAuthenticate
 						}
 					}
 
-					if ($conf->entity != ($token_entity ? $token_entity : 1)) {
+					// A user with entity 0 has access on all entities, so we check the entity only when the token or the user is tied to an entity.
+					if ($token_entity > 0 && $conf->entity != $token_entity) {
 						throw new RestException(401, "functions_isallowed::check_user_api_key Authentication KO for '".$login."': Token not valid (may be a typo or a wrong entity)");
 					}
 				} elseif ($nbrows > 1) {
 					throw new RestException(503, 'Error when fetching user api_key : More than 1 user with this apikey');
 				}
 			} else {
-				throw new RestException(503, 'Error when fetching user api_key :'.$this->db->error);
+				throw new RestException(503, 'Error when fetching user api_key :'.$this->db->lasterror());
 			}
 
 			if ($login && $stored_key != $api_key) {		// This should not happen since we did a search on api_key
@@ -258,7 +304,9 @@ class DolibarrApiAccess implements iAuthenticate
 				throw new RestException(401, $genericmessageerroruser);
 			}
 
-			// Check if session was unvalidated by a password change
+			// Check if session was unvalidated by a password change.
+			// Note: api/index.php defines NOSESSION, so this test is effective only for a caller running with a session. A stateless
+			// API key is a credential independent of the password: it is not revoked by a password change but by changing the key.
 			if (($fuser->flagdelsessionsbefore && !empty($_SESSION["dol_logindate"]) && $fuser->flagdelsessionsbefore > $_SESSION["dol_logindate"])) {
 				// Session is no more valid
 				dol_syslog("functions_isallowed::check_user_api_key Authentication KO for '".$login."': The user has a date for session invalidation = ".$fuser->flagdelsessionsbefore." and a session date = ".$_SESSION["dol_logindate"].". We must invalidate its sessions.");
@@ -288,8 +336,8 @@ class DolibarrApiAccess implements iAuthenticate
 					$sqlforcounter = "UPDATE ".$this->db->prefix()."oauth_token SET ";
 					$sqlforcounter .= " apicount_total = apicount_total + 1,";
 					$sqlforcounter .= " apicount_month = apicount_month + 1,";
-					// if last access was done during previous month, we save pageview_month into pageviews_previous_month
-					$sqlforcounter .= " pageviews_previous_month = ".$this->db->ifsql("lastaccess < '".$this->db->idate(dol_mktime(0, 0, 0, $tmpnow['mon'], 1, $tmpnow['year'], 'gmt', 0), 'gmt')."'", 'apicount_month', 'apicount_previous_month').",";
+					// if last access was done during previous month, we save apicount_month into apicount_previous_month
+					$sqlforcounter .= " apicount_previous_month = ".$this->db->ifsql("lastaccess < '".$this->db->idate(dol_mktime(0, 0, 0, $tmpnow['mon'], 1, $tmpnow['year'], 'gmt', 0), 'gmt')."'", 'apicount_month', 'apicount_previous_month').",";
 					$sqlforcounter .= " lastaccess = '".$this->db->idate(dol_now('gmt'), 'gmt')."'";
 					$sqlforcounter .= " WHERE rowid = ".((int) $token_rowid);
 
@@ -318,7 +366,7 @@ class DolibarrApiAccess implements iAuthenticate
 		}
 
 		$userClass::setCacheIdentifier(static::$role);
-		Resources::$accessControlFunction = 'DolibarrApiAccess::verifyAccess';
+
 		$requirefortest = static::$requires;
 		if (!is_array($requirefortest)) {
 			$requirefortest = explode(',', $requirefortest);
@@ -337,9 +385,9 @@ class DolibarrApiAccess implements iAuthenticate
 	}
 
 	/**
-	 * Verify access
+	 * Check that the role of user is among a the given list defined into static::$requires
 	 *
-	 * @param   array{class:array{DolibarrApiAccess:array{properties:array{requires?:bool}}}} $m Properties of method
+	 * @param   array{class?:array{DolibarrApiAccess?:array{properties?:array{requires?:string|string[]}}}} $m Properties of method
 	 *
 	 * @access private
 	 * @return bool
@@ -350,9 +398,18 @@ class DolibarrApiAccess implements iAuthenticate
 				? $m['class']['DolibarrApiAccess']['properties']['requires']
 				: false;
 
+		if (empty($requires)) {
+			return true;
+		}
 
-		return $requires
-			? static::$role == 'admin' || in_array(static::$role, (array) $requires)
-			: true;
+		// The comment parser hands the roles over as they were written, so "{@requires user,external}"
+		// arrives as the single string 'user,external'. Comparing a role to it as it stands matches
+		// nobody. __isAllowed() splits it the same way before comparing.
+		if (!is_array($requires)) {
+			$requires = explode(',', $requires);
+		}
+		$requires = array_map('trim', $requires);
+
+		return static::$role == 'admin' || in_array(static::$role, $requires);
 	}
 }
