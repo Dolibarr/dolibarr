@@ -28,6 +28,7 @@ jobs:
           fetch-depth: 1
 
       - name: Install packages for PHP, Apache, MariaDB
+        continue-on-error: true
         run: |
           set -o pipefail
           sudo add-apt-repository -y ppa:ondrej/php
@@ -37,6 +38,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends mariadb-server memcached unzip apache2 php$PHP_APT_VERSION php$PHP_APT_VERSION-cli php$PHP_APT_VERSION-curl php$PHP_APT_VERSION-mysql php$PHP_APT_VERSION-gd php$PHP_APT_VERSION-imap php$PHP_APT_VERSION-intl php$PHP_APT_VERSION-ldap php$PHP_APT_VERSION-xml php$PHP_APT_VERSION-mbstring php$PHP_APT_VERSION-zip php$PHP_APT_VERSION-tidy libapache2-mod-php$PHP_APT_VERSION
 
       - name: Install phpunit
+        continue-on-error: true
         run: |
           set -o pipefail
           sudo update-alternatives --set php /usr/bin/php$PHP_APT_VERSION
@@ -49,6 +51,7 @@ jobs:
           echo "$TRAVIS_BUILD_DIR/htdocs/includes/bin" >> "$GITHUB_PATH"
 
       - name: Setting up database
+        continue-on-error: true
         run: |
           set -o pipefail
           sudo systemctl stop mariadb.service
@@ -63,6 +66,7 @@ jobs:
           sudo mysql -u root -h 127.0.0.1 -ppassword -D travis < dev/initdemo/mysqldump_dolibarr_24.0.0.sql
 
       - name: Generate dolibarr conf.php file
+        continue-on-error: true
         run: |
           set -o pipefail
           export CONF_FILE=htdocs/conf/conf.php
@@ -84,12 +88,14 @@ jobs:
           cat $CONF_FILE
 
       - name: Create documents directory and set permissions
+        continue-on-error: true
         run: |
           mkdir -p $TRAVIS_BUILD_DIR/documents/admin/temp
           sudo chmod -R a+rwx $TRAVIS_BUILD_DIR/documents
           echo "***** First line of dolibarr.log" > $TRAVIS_BUILD_DIR/documents/dolibarr.log
 
       - name: Setting up Apache
+        continue-on-error: true
         run: |
           set -o pipefail
           sudo sed -i -e "s,www-data,runner,g" /etc/apache2/envvars
@@ -98,6 +104,7 @@ jobs:
           sudo service apache2 restart
 
       - name: Setting up Dolibarr install.forced.php
+        continue-on-error: true
         run: |
           set -o pipefail
           export INSTALL_FORCED_FILE=htdocs/install/install.forced.php
@@ -118,6 +125,7 @@ jobs:
           cat $INSTALL_FORCED_FILE
 
       - name: Upgrading Dolibarr from the v24 dump
+        continue-on-error: true
         run: |
           set +e
           cd "$TRAVIS_BUILD_DIR/htdocs/install"
@@ -127,6 +135,7 @@ jobs:
           cd "$TRAVIS_BUILD_DIR"
 
       - name: Enabling new modules
+        continue-on-error: true
         run: |
           set -o pipefail
           cd "$TRAVIS_BUILD_DIR/htdocs/install"
@@ -136,6 +145,7 @@ jobs:
           cd "$TRAVIS_BUILD_DIR"
 
       - name: Unit testing of RestAPIThirdpartyTest only
+        continue-on-error: true
         run: |
           set +e
           echo "===== $(date) Unit testing"
@@ -158,7 +168,22 @@ jobs:
             echo ""
             echo "Last lines of documents/dolibarr.log:"
             echo '```'
-            tail -n 50 "$TRAVIS_BUILD_DIR/documents/dolibarr.log" || true
+            tail -n 30 "$TRAVIS_BUILD_DIR/documents/dolibarr.log" || true
+            echo '```'
+            echo ""
+            echo "Last lines of apache error log:"
+            echo '```'
+            sudo tail -n 30 /var/log/apache2/travis_error_log || true
+            echo '```'
+            echo ""
+            echo "Last lines of enablemodule.log:"
+            echo '```'
+            tail -n 20 "$TRAVIS_BUILD_DIR/enablemodule.log" || true
+            echo '```'
+            echo ""
+            echo "Last lines of upgrade24002500.log:"
+            echo '```'
+            tail -n 20 "$TRAVIS_BUILD_DIR/upgrade24002500.log" || true
             echo '```'
           } > comment.md
           gh pr comment --repo "$GITHUB_REPOSITORY" "${{ github.event.pull_request.number }}" --body-file comment.md || echo "Can not comment"
