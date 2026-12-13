@@ -51,6 +51,37 @@ $conf->global->MAIN_DISABLE_ALL_MAILS = 1;
 class FactureFournisseurTest extends CommonClassTest
 {
 	/**
+	 * Create an index line (llx_ecm_files) for a file attached to an object
+	 *
+	 * @param	DoliDB		$db			Database handler
+	 * @param	User		$user		User
+	 * @param	string		$filepath	Path relative to DOL_DATA_ROOT, as stored by the index
+	 * @param	string		$filename	File name
+	 * @param	CommonObject	$object		Object the file is attached to
+	 * @return	int						Id of the index line
+	 */
+	private function createEcmFileIndex($db, $user, $filepath, $filename, $object)
+	{
+		global $conf;
+
+		require_once DOL_DOCUMENT_ROOT.'/ecm/class/ecmfiles.class.php';
+
+		$ecmfile = new EcmFiles($db);
+		$ecmfile->filepath = $filepath;
+		$ecmfile->filename = $filename;
+		$ecmfile->label = md5($filepath.'/'.$filename);
+		$ecmfile->fullpath_orig = $filename;
+		$ecmfile->gen_or_uploaded = 'uploaded';
+		$ecmfile->entity = $conf->entity;
+		$ecmfile->src_object_type = $object->table_element;
+		$ecmfile->src_object_id = $object->id;
+		$result = $ecmfile->create($user);
+		$this->assertGreaterThan(0, $result, $ecmfile->errorsToString());
+
+		return $result;
+	}
+
+	/**
 	 * testFactureFournisseurCreate
 	 *
 	 * @return int
@@ -199,5 +230,56 @@ class FactureFournisseurTest extends CommonClassTest
 		print __METHOD__." id=".$id." result=".$result."\n";
 		$this->assertLessThan($result, 0, $localobject->errorsToString());
 		return $result;
+	}
+
+	/**
+	 * Validating a draft supplier invoice must rename the index lines of its attached files,
+	 * also outside the first entity, where the indexed path starts with the entity number.
+	 *
+	 * @return	void
+	 */
+	public function testFactureFournisseurValidRenamesEcmFilesIndexOutsideFirstEntity()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		require_once DOL_DOCUMENT_ROOT.'/ecm/class/ecmfiles.class.php';
+
+		// Simulate an entity other than the first one: its documents are stored under DOL_DATA_ROOT/<entity>/
+		$savdiroutput = $conf->fournisseur->facture->dir_output;
+		$conf->fournisseur->facture->dir_output = DOL_DATA_ROOT.'/2/fournisseur/facture';
+
+		try {
+			$localobject = new FactureFournisseur($db);
+			$localobject->initAsSpecimen();
+			$localobject->ref_supplier = 'SUPPLIER_REF_ECM_INDEX_'.dol_print_date(dol_now(), 'dayhourlog');
+			$result = $localobject->create($user);
+			$this->assertGreaterThan(0, $result, $localobject->errorsToString());
+
+			$provref = $localobject->ref;
+			$exdir = get_exdir($localobject->id, 2, 0, 0, $localobject, 'invoice_supplier');
+			$idprefixed = $this->createEcmFileIndex($db, $user, '2/fournisseur/facture/'.$exdir.$provref, $provref.'-repro.txt', $localobject);
+			$idother = $this->createEcmFileIndex($db, $user, '2/fournisseur/facture/'.$exdir.$provref, 'other.txt', $localobject);
+
+			$result = $localobject->validate($user);
+			$this->assertGreaterThan(0, $result, $localobject->errorsToString());
+			$newref = $localobject->ref;
+			$this->assertNotEquals($provref, $newref);
+
+			$ecmfile = new EcmFiles($db);
+			$ecmfile->fetch($idprefixed);
+			$this->assertEquals('2/fournisseur/facture/'.$exdir.$newref, $ecmfile->filepath);
+			$this->assertEquals($newref.'-repro.txt', $ecmfile->filename);
+
+			$ecmfile = new EcmFiles($db);
+			$ecmfile->fetch($idother);
+			$this->assertEquals('2/fournisseur/facture/'.$exdir.$newref, $ecmfile->filepath);
+			$this->assertEquals('other.txt', $ecmfile->filename);
+		} finally {
+			$conf->fournisseur->facture->dir_output = $savdiroutput;
+		}
 	}
 }
