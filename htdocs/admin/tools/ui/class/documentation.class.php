@@ -234,6 +234,12 @@ class Documentation
 						'DocContributeStep3' => '#contributesection-step3',
 					),
 				),
+				'HiddenConf' => array(
+					'url' => dol_buildpath($this->baseUrl.'/resources/hidden-conf.php', 1),
+					'icon' => 'fas fa-code',
+					'submenu' => array(),
+					'summary' => array(),
+				),
 			)
 		);
 
@@ -258,7 +264,11 @@ class Documentation
 						'JSContextCompatAndDeprecations' => '#titlesection-compat',
 						'SetEventMessageTool' => '#titlesection-tool-seteventmessage',
 						'FetchTool' => '#titlesection-tool-fetch',
+						'ReplaceContentTool' => '#titlesection-tool-replacecontent',
+						'ObjectTool' => '#titlesection-tool-object',
+						'CardTool' => '#titlesection-tool-card',
 						'SetAndUseContextVars' => '#titlesection-contextvars',
+						'AddContextVarsFromModule' => '#titlesection-contextvars-module',
 					),
 				),
 				'UxDolibarrContextLangsTool' => array(

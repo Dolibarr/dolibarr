@@ -419,7 +419,7 @@ if ($module == 'ecm') {
 }
 print '<tr><td class="titlefield">'.$langs->trans("ECMCreationDate").'</td><td>';
 if ($module == 'ecm') {
-	print dol_print_date($ecmdir->date_c, 'dayhour');
+	print dol_print_date($ecmdir->date_creation, 'dayhour');
 } else {
 	//var_dump($upload_dir);
 	print dol_print_date(dol_filemtime($upload_dir), 'dayhour');
@@ -466,7 +466,7 @@ if ($action != 'edit' && $action != 'delete' && $action != 'deletefile') {
 	print '<div class="tabsAction">';
 
 	if ($permissiontoadd) {
-		print '<a class="butAction" href="'.dolBuildUrl($_SERVER['PHP_SELF'], array('action' => 'edit', 'module' => $module, 'section' => $section), true).'">'.$langs->trans('Edit').'</a>';
+		print dolGetButtonAction($langs->trans('Edit'), '', 'edit', dolBuildUrl($_SERVER['PHP_SELF'], array('action' => 'edit', 'module' => $module, 'section' => $section), true));
 	}
 
 	if ($permissiontoadd) {
