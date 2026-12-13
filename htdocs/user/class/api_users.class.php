@@ -1278,6 +1278,9 @@ class Users extends DolibarrApi
 		if ($this->useraccount->fetch($id) <= 0) {
 			throw new RestException(404, 'Error creating User Notification, User doesn\'t exists');
 		}
+		if (!DolibarrApi::_checkAccessToResource('user', $id, 'user')) {
+			throw new RestException(403, 'Access on this object not allowed for login '.DolibarrApiAccess::$user->login);
+		}
 		$notification = new Notify($this->db);
 
 		$notification->fk_user = $id;
@@ -1338,6 +1341,9 @@ class Users extends DolibarrApi
 		}
 		if ($this->useraccount->fetch($id) <= 0) {
 			throw new RestException(404, 'Error creating User Notification, User doesn\'t exists');
+		}
+		if (!DolibarrApi::_checkAccessToResource('user', $id, 'user')) {
+			throw new RestException(403, 'Access on this object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 		$notification = new Notify($this->db);
 		$notification->fk_user = $id;
@@ -1404,6 +1410,9 @@ class Users extends DolibarrApi
 		if (!DolibarrApiAccess::$user->hasRight('user', 'user', 'creer')) {
 			throw new RestException(403, "User has no right to update users");
 		}
+		if (!DolibarrApi::_checkAccessToResource('user', $id, 'user')) {
+			throw new RestException(403, 'Access on this object not allowed for login '.DolibarrApiAccess::$user->login);
+		}
 
 		$notification = new Notify($this->db);
 
@@ -1442,6 +1451,9 @@ class Users extends DolibarrApi
 		}
 		if ($this->useraccount->fetch($id) <= 0) {
 			throw new RestException(404, 'Error creating Notification, User doesn\'t exists');
+		}
+		if (!DolibarrApi::_checkAccessToResource('user', $id, 'user')) {
+			throw new RestException(403, 'Access on this object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 		$notification = new Notify($this->db);
 
