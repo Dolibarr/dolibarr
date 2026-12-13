@@ -193,7 +193,7 @@ if ($action == 'add' && $user->hasRight('adherent', 'configurer')) {
 		setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentities("Label")), null, 'errors');
 	} else {
 		$sql = "SELECT libelle FROM ".MAIN_DB_PREFIX."adherent_type WHERE libelle = '".$db->escape($object->label)."'";
-		$sql .= " WHERE entity IN (".getEntity('member_type').")";
+		$sql .= " AND entity IN (".getEntity('member_type').")";
 		$result = $db->query($sql);
 		$num = null;
 		if ($result) {
@@ -763,10 +763,10 @@ if ($rowid > 0) {
 			$sql .= natural_search("d.email", $search_email);
 		}
 		if ($filter == 'uptodate') {
-			$sql .= " AND (datefin >= '".$db->idate($now)."') OR t.subscription = 0)";
+			$sql .= " AND (datefin >= '".$db->idate($now)."' OR t.subscription = '0')";
 		}
 		if ($filter == 'outofdate') {
-			$sql .= " AND (datefin < '".$db->idate($now)."' AND t.subscription = 1)";
+			$sql .= " AND (datefin < '".$db->idate($now)."' AND t.subscription = '1')";
 		}
 
 		// Count total nb of records

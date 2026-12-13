@@ -1604,6 +1604,11 @@ class InterfaceActionsAuto extends DolibarrTriggers
 		}
 		//var_dump($societeforaction);var_dump($contactforaction);var_dump($elementid);var_dump($elementtype);exit;
 
+		$eventDate = $now;
+		if ($action === 'ORDER_SUPPLIER_RECEIVE' && !empty($object->context['supplier_order_receipt_date'])) {
+			$eventDate = (int) $object->context['supplier_order_receipt_date'];
+		}
+
 		// Insertion action
 		require_once DOL_DOCUMENT_ROOT.'/comm/action/class/actioncomm.class.php';
 		$actioncomm = new ActionComm($this->db);
@@ -1612,8 +1617,8 @@ class InterfaceActionsAuto extends DolibarrTriggers
 		$actioncomm->label       = $object->actionmsg2;		// Label of event
 		$actioncomm->note_private = $object->actionmsg;		// Description
 		$actioncomm->fk_project  = $projectid;
-		$actioncomm->datep       = $now;
-		$actioncomm->datef       = $now;
+		$actioncomm->datep       = $eventDate;
+		$actioncomm->datef       = $eventDate;
 		$actioncomm->durationp   = 0;
 		$actioncomm->percentage  = -1; // Not applicable
 		$actioncomm->socid       = $societeforactionid;
