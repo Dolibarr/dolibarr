@@ -14,14 +14,14 @@ jobs:
   wait-for-pr-checks:
     name: Wait for the cheap PR checks to be green
     runs-on: ubuntu-latest
-    timeout-minutes: 1
+    timeout-minutes: 2
     permissions:
       contents: read
       actions: read # to read the workflow runs of the PR checks
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      MAX_WAIT_SECONDS: '600'
+      MAX_WAIT_SECONDS: '100'
     steps:
       - name: Wait for the check workflows to be green
         run: |
@@ -36,6 +36,12 @@ jobs:
 
           WAITED=0
           SLEEP_SECONDS=10
+
+          # The cheap checks are completed after 10-15 seconds (more than 90% of them in less than 15 seconds), so the first
+          # poll is delayed to save API calls. This first delay is counted into MAX_WAIT_SECONDS to stay under the timeout-minutes of the job.
+          FIRST_SLEEP_SECONDS=15
+          sleep "${FIRST_SLEEP_SECONDS}"
+          WAITED=${FIRST_SLEEP_SECONDS}
 
           while true; do
             ALL_COMPLETED=1

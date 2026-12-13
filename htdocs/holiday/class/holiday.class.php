@@ -67,9 +67,9 @@ class Holiday extends CommonObject
 	public $fk_user;
 
 	/**
-	 * @var int|string
+	 * @var integer|''|null		Object creation date
 	 */
-	public $date_create = '';
+	public $date_creation = '';
 
 	/**
 	 * @var string description
@@ -113,7 +113,7 @@ class Holiday extends CommonObject
 	public $fk_validator;
 
 	/**
-	 * @var int 	Date of validation or approval. TODO: Use date_valid instead for validation.
+	 * @var int|''|null	Date of validation or approval. TODO: Use date_valid instead for validation.
 	 */
 	public $date_valid = 0;
 
@@ -123,7 +123,7 @@ class Holiday extends CommonObject
 	public $fk_user_valid;
 
 	/**
-	 * @var int 	Date approval
+	 * @var int|''|null	Date approval
 	 */
 	public $date_approval;
 
@@ -138,7 +138,7 @@ class Holiday extends CommonObject
 	public $user_approve_id;
 
 	/**
-	 * @var int 	Date for refuse
+	 * @var int|''|null	Date for refuse
 	 */
 	public $date_refuse = 0;
 
@@ -148,7 +148,7 @@ class Holiday extends CommonObject
 	public $fk_user_refuse;
 
 	/**
-	 * @var int 	Date for cancellation
+	 * @var int|''|null	Date for cancellation
 	 */
 	public $date_cancel = 0;
 
@@ -173,7 +173,12 @@ class Holiday extends CommonObject
 	public $fk_type;
 
 	/**
-	 * @var array<int,array{id:int,rowid:int,ref:string,fk_user:int,fk_type:int,date_create:int|'',date_modification:int|'',description:string,date_debut:string,date_fin:string,date_debut_gmt:string,date_fin_gmt:string,halfday:int,statut:int,status:int,fk_validator:int,date_valid:mixed,fk_user_valid:mixed,date_approval:int|'',fk_user_approve:int,date_refuse:int|'',fk_user_refuse:int,date_cancel:int|'',fk_user_cancel:int,detail_refuse:string,user_firstname:string,user_lastname:string,user_login:string,user_statut:int,user_status:int,user_photo:string,validator_firstname:string,validator_lastname:string,validator_login:string,validator_statut:int,validator_status:int,validator_photo:string}>
+	 * @var string	Name of the document template used to build the document of the leave request
+	 */
+	public $model_pdf;
+
+	/**
+	 * @var array<int,array{id:int,rowid:int,ref:string,fk_user:int,fk_type:int,date_creation:int|'',date_modification:int|'',description:string,date_debut:string,date_fin:string,date_debut_gmt:string,date_fin_gmt:string,halfday:int,statut:int,status:int,fk_validator:int,date_valid:mixed,fk_user_valid:mixed,date_approval:int|'',fk_user_approve:int,date_refuse:int|'',fk_user_refuse:int,date_cancel:int|'',fk_user_cancel:int,detail_refuse:string,user_firstname:string,user_lastname:string,user_login:string,user_statut:int,user_status:int,user_photo:string,validator_firstname:string,validator_lastname:string,validator_login:string,validator_statut:int,validator_status:int,validator_photo:string}>
 	 */
 	public $holiday = array();
 
@@ -233,7 +238,7 @@ class Holiday extends CommonObject
 	public function getNextNumRef($objsoc)
 	{
 		global $langs, $conf;
-		$langs->load("order");
+		$langs->load("orders");
 
 		if (!getDolGlobalString('HOLIDAY_ADDON')) {
 			$conf->global->HOLIDAY_ADDON = 'mod_holiday_madonna';
@@ -333,7 +338,7 @@ class Holiday extends CommonObject
 		$sql = "INSERT INTO ".MAIN_DB_PREFIX."holiday(";
 		$sql .= "ref,";
 		$sql .= "fk_user,";
-		$sql .= "date_create,";
+		$sql .= "date_creation,";
 		$sql .= "description,";
 		$sql .= "date_debut,";
 		$sql .= "date_fin,";
@@ -425,7 +430,7 @@ class Holiday extends CommonObject
 		$sql .= " cp.rowid,";
 		$sql .= " cp.ref,";
 		$sql .= " cp.fk_user,";
-		$sql .= " cp.date_create,";
+		$sql .= " cp.date_creation,";
 		$sql .= " cp.description,";
 		$sql .= " cp.date_debut,";
 		$sql .= " cp.date_fin,";
@@ -445,6 +450,8 @@ class Holiday extends CommonObject
 		$sql .= " cp.note_public,";
 		$sql .= " cp.fk_user_create,";
 		$sql .= " cp.fk_type,";
+		$sql .= " cp.model_pdf,";
+		$sql .= " cp.extraparams,";
 		$sql .= " cp.entity";
 		$sql .= " FROM ".MAIN_DB_PREFIX."holiday as cp";
 		if ($id > 0) {
@@ -462,7 +469,7 @@ class Holiday extends CommonObject
 				$this->id    = (int) $obj->rowid;
 				$this->ref   = (string) ($obj->ref ? $obj->ref : $obj->rowid);
 				$this->fk_user = (int) $obj->fk_user;
-				$this->date_create = $this->db->jdate($obj->date_create);
+				$this->date_creation = $this->db->jdate($obj->date_creation);
 				$this->description = $obj->description;
 
 				$this->date_debut = $this->db->jdate($obj->date_debut);
@@ -488,7 +495,9 @@ class Holiday extends CommonObject
 				$this->note_public = $obj->note_public;
 				$this->fk_user_create = $obj->fk_user_create;
 				$this->fk_type = $obj->fk_type;
+				$this->model_pdf = $obj->model_pdf;
 				$this->entity = $obj->entity;
+				$this->extraparams = !empty($obj->extraparams) ? (array) json_decode($obj->extraparams, true) : array();
 
 				$this->fetch_optionals();
 
@@ -522,7 +531,7 @@ class Holiday extends CommonObject
 
 		$sql .= " cp.fk_user,";
 		$sql .= " cp.fk_type,";
-		$sql .= " cp.date_create,";
+		$sql .= " cp.date_creation,";
 		$sql .= " cp.tms as date_modification,";
 		$sql .= " cp.description,";
 		$sql .= " cp.date_debut,";
@@ -592,7 +601,7 @@ class Holiday extends CommonObject
 
 				$tab_result[$i]['fk_user'] = (int) $obj->fk_user;
 				$tab_result[$i]['fk_type'] = (int) $obj->fk_type;
-				$tab_result[$i]['date_create'] = $this->db->jdate($obj->date_create);
+				$tab_result[$i]['date_creation'] = $this->db->jdate($obj->date_creation);
 				$tab_result[$i]['date_modification'] = $this->db->jdate($obj->date_modification);
 				$tab_result[$i]['description'] = (string) $obj->description;
 				$tab_result[$i]['date_debut'] = $this->db->jdate($obj->date_debut);
@@ -656,7 +665,7 @@ class Holiday extends CommonObject
 		$sql .= " cp.ref,";
 		$sql .= " cp.fk_user,";
 		$sql .= " cp.fk_type,";
-		$sql .= " cp.date_create,";
+		$sql .= " cp.date_creation,";
 		$sql .= " cp.tms as date_modification,";
 		$sql .= " cp.description,";
 		$sql .= " cp.date_debut,";
@@ -724,7 +733,7 @@ class Holiday extends CommonObject
 
 				$tab_result[$i]['fk_user'] = (int) $obj->fk_user;
 				$tab_result[$i]['fk_type'] = (int) $obj->fk_type;
-				$tab_result[$i]['date_create'] = $this->db->jdate($obj->date_create);
+				$tab_result[$i]['date_creation'] = $this->db->jdate($obj->date_creation);
 				$tab_result[$i]['date_modification'] = $this->db->jdate($obj->date_modification);
 				$tab_result[$i]['description'] = (string) $obj->description;
 				$tab_result[$i]['date_debut'] = $this->db->jdate($obj->date_debut);
@@ -1131,8 +1140,8 @@ class Holiday extends CommonObject
 
 		$sql .= " description= '".$this->db->escape($this->description)."',";
 
-		if (!empty($this->date_create)) {
-			$sql .= " date_create = '".$this->db->idate($this->date_create)."',";
+		if (!empty($this->date_creation)) {
+			$sql .= " date_creation = '".$this->db->idate($this->date_creation)."',";
 		} else {
 			$error++;
 		}
@@ -1485,6 +1494,12 @@ class Holiday extends CommonObject
 		$nofetch = !empty($params['nofetch']);
 
 		$datas = array();
+		// Tooltip for the disabled Delete button: explain why the leave request can not be deleted, depending on its status
+		if (!empty($params['option']) && $params['option'] == 'delete') {
+			$datas['picto'] = img_picto('', $this->picto).' <u class="paddingrightonly">'.$langs->trans("DeleteCP").'</u> '.$this->getLibStatut(5);
+			$datas['reason'] = '<br>'.$langs->trans('ErrorLeaveRequestMustBeDraftCanceledOrRefusedToBeDeleted', $this->ref);
+			return $datas;
+		}
 		$datas['picto'] = img_picto('', $this->picto).' <u class="paddingrightonly">'.$langs->trans("Holiday").'</u>';
 		if (isset($this->status)) {
 			$datas['picto'] .= ' '.$this->getLibStatut(5);
@@ -1777,7 +1792,7 @@ class Holiday extends CommonObject
 	 */
 	public function updateSoldeCP($userID = 0, $nbHoliday = 0, $fk_type = 0)
 	{
-		global $user, $langs;
+		global $user, $langs, $conf;
 
 		$error = 0;
 
@@ -1812,7 +1827,8 @@ class Holiday extends CommonObject
 			if ($stringInDBForLastUpdate < '20000101000000') {
 				$stringInDBForLastUpdate = '20000101000000';
 			}
-			$lastUpdate = dol_stringtotime($stringInDBForLastUpdate);
+			// Read the timestamp in the same timezone used when storing it.
+			$lastUpdate = dol_stringtotime($stringInDBForLastUpdate, (empty($conf->tzuserinputkey) ? 'tzserver' : $conf->tzuserinputkey));
 			//print 'lastUpdate:'.$lastUpdate;exit;
 
 			$yearMonthLastUpdate = dol_print_date($lastUpdate, '%Y%m');
@@ -2220,15 +2236,18 @@ class Holiday extends CommonObject
 	public function fetch_users_approver_holiday()
 	{
 		// phpcs:enable
+		global $conf;
 		$users_validator = array();
 
 		$sql = "SELECT DISTINCT ur.fk_user";
 		$sql .= " FROM ".MAIN_DB_PREFIX."user_rights as ur, ".MAIN_DB_PREFIX."rights_def as rd";
 		$sql .= " WHERE ur.fk_id = rd.id and rd.module = 'holiday' AND rd.perms = 'approve'"; // Permission 'Approve';
-		$sql .= "UNION";
+		$sql .= " AND ur.entity = " . (int) $conf->entity;
+		$sql .= " UNION";
 		$sql .= " SELECT DISTINCT ugu.fk_user";
 		$sql .= " FROM ".MAIN_DB_PREFIX."usergroup_user as ugu, ".MAIN_DB_PREFIX."usergroup_rights as ur, ".MAIN_DB_PREFIX."rights_def as rd";
 		$sql .= " WHERE ugu.fk_usergroup = ur.fk_usergroup AND ur.fk_id = rd.id and rd.module = 'holiday' AND rd.perms = 'approve'"; // Permission 'Approve';
+		$sql .= " AND ur.entity = " . (int) $conf->entity;
 		//print $sql;
 
 		dol_syslog(get_class($this)."::fetch_users_approver_holiday sql=".$sql);
@@ -2501,7 +2520,7 @@ class Holiday extends CommonObject
 		global $conf;
 
 		$sql = "SELECT f.rowid, f.statut as status,";
-		$sql .= " f.date_create as datec,";
+		$sql .= " f.date_creation as datec,";
 		$sql .= " f.tms as date_modification,";
 		$sql .= " f.date_valid as datev,";
 		$sql .= " f.date_approval as datea,";
@@ -2939,5 +2958,38 @@ class Holiday extends CommonObject
 			// The $this->errors will be concatenated to the output by the function that call this method.
 		}
 		return ($error ? 1 : 0);
+	}
+
+	/**
+	 *  Create a document onto disk according to template module.
+	 *
+	 *  @param	string		$modele			Force template to use ('' to not force)
+	 *  @param	Translate	$outputlangs	Object lang to use for translation
+	 *  @param	int<0,1>	$hidedetails	Hide details of lines
+	 *  @param	int<0,1>	$hidedesc		Hide description
+	 *  @param	int<0,1>	$hideref		Hide ref
+	 *  @param	?array<string,mixed>	$moreparams	Array to provide more information
+	 *  @return	int<-1,1>					0 if KO, 1 if OK
+	 */
+	public function generateDocument($modele, $outputlangs, $hidedetails = 0, $hidedesc = 0, $hideref = 0, $moreparams = null)
+	{
+		global $langs;
+
+		$langs->load("holiday");
+		$outputlangs->load("holiday");
+
+		if (!dol_strlen($modele)) {
+			$modele = 'generic_holiday_odt';
+
+			if (!empty($this->model_pdf)) {
+				$modele = $this->model_pdf;
+			} elseif (getDolGlobalString('HOLIDAY_ADDON_PDF')) {
+				$modele = getDolGlobalString('HOLIDAY_ADDON_PDF');
+			}
+		}
+
+		$modelpath = "core/modules/holiday/doc/";
+
+		return $this->commonGenerateDocument($modelpath, $modele, $outputlangs, $hidedetails, $hidedesc, $hideref, $moreparams);
 	}
 }
