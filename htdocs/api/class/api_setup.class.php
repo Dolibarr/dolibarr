@@ -3366,9 +3366,10 @@ class Setup extends DolibarrApi
 	{
 		global $db;
 
-		if (!DolibarrApiAccess::$user->admin
-			&& !$this->_isLoginAllowedByConst('API_LOGINS_ALLOWED_FOR_GET_MODULES')) {
-			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_GET_MODULES (list of logins separated by ;)');
+		// Enabling or disabling a module is an admin-only operation. The constant API_LOGINS_ALLOWED_FOR_GET_MODULES
+		// is a read-only allowlist for the module list and must not grant write access on modules.
+		if (empty(DolibarrApiAccess::$user->admin)) {
+			throw new RestException(403, 'Error API open to admin users only');
 		}
 
 		$modulesdir = dolGetModulesDirs();

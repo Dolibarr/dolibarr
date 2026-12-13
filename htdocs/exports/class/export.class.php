@@ -902,7 +902,7 @@ class Export
 						foreach ($array_anonymize as $keyanonymize => $valanonymize) {
 							if (!array_key_exists($keyanonymize, $array_selected)) {
 								continue; // Field not selected
-						}
+							}
 							$alias = str_replace(array('.', '-', '(', ')'), '_', $keyanonymize);
 							if (!property_exists($obj, $alias)) {
 								continue;
