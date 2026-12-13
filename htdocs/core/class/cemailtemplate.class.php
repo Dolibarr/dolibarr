@@ -9,6 +9,7 @@
  * Copyright (C) 2023		Anthony Berton			<anthony.berton@bb2a.fr>
  * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2025  		Jon Bendtsen         	<jon.bendtsen.github@jonb.dk>
+ * Copyright (C) 2026		Nick Fragoulis
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -238,11 +239,27 @@ class CEmailTemplate extends CommonObject
 
 		// Check parameters
 		if (!empty($this->label)) {	// We check that label is not already used
-			$result = $this->isExistingObject($this->element, 0, $this->label); // Check label is not yet used
-			if ($result > 0) {
+			$sql = "SELECT t.rowid";
+			$sql .= " FROM ".$this->db->prefix().$this->table_element." as t";
+			$sql .= " WHERE t.entity = ".((int) $conf->entity);
+			$sql .= " AND t.label = '".$this->db->escape($this->label)."'";
+			if (is_null($this->lang)) {
+				$sql .= " AND t.lang IS NULL";
+			} else {
+				$sql .= " AND t.lang = '".$this->db->escape($this->lang)."'";
+			}
+			$sql .= $this->db->plimit(1);
+
+			$resql = $this->db->query($sql);
+			if (!$resql) {
+				$this->error = $this->db->lasterror();
+				return -1;
+			}
+			$num = $this->db->num_rows($resql);
+			$this->db->free($resql);
+			if ($num > 0) {
 				$this->error = 'ErrorLabelAlreadyExists';
 				dol_syslog(get_class($this)."::create ".$this->error, LOG_WARNING);
-				$this->db->rollback();
 				return -1;
 			}
 		}
