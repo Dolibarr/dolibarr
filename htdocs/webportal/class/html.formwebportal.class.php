@@ -92,7 +92,7 @@ class FormWebPortal extends Form
 		$out .= '>';
 		*/
 
-		$out = $this->selectDate($value === '' ? -1 : $value, $name, 0, 0, 0, "", 1, 0, 0, '', '', '', '', 1, '', $placeholder, 'auto', DOL_URL_ROOT . "/theme/common/object_calendarday.png");
+		$out = $this->selectDate($value === '' ? -1 : $value, $name, 0, 0, 0, "", 1, 0, 0, '', '', '', '', 1, '', $placeholder);
 
 		return $out;
 	}
@@ -591,7 +591,9 @@ class FormWebPortal extends Form
 						continue;
 					}
 					if (strpos($valb, "|") !== false) {
-						list($valb, $parent) = explode('|', $valb);
+						$tmparray = explode('|', $valb);
+						$valb = $tmparray[0];
+						$parent = $tmparray[1];
 					}
 					$out .= '<option value="' . $keyb . '"';
 					$out .= (((string) $value == $keyb) ? ' selected' : '');
@@ -624,7 +626,9 @@ class FormWebPortal extends Form
 					}
 				}
 				if (count($InfoFieldList) > 3 && !empty($InfoFieldList[3])) {
-					list($parentName, $parentField) = explode('|', $InfoFieldList[3]);
+					$tmparray = explode('|', $InfoFieldList[3]);
+					$parentName = $tmparray[0];
+					$parentField = $tmparray[1];
 					if (!empty($InfoFieldList[4]) && strpos($InfoFieldList[4], 'extra.') !== false) {
 						$keyList .= ', main.'.$parentField;
 					} else {
@@ -1042,7 +1046,7 @@ class FormWebPortal extends Form
 		} elseif ($type == 'radio') {
 			$value = (string) $param['options'][$value];
 		} elseif ($type == 'checkbox') {
-			$value_arr = explode(',', $value);
+			$value_arr = explode(',', (string) $value);
 			$value = '';
 			if (is_array($value_arr) && count($value_arr) > 0) {
 				$toprint = array();
@@ -1056,7 +1060,7 @@ class FormWebPortal extends Form
 				}
 			}
 		} elseif ($type == 'chkbxlst') {
-			$value_arr = explode(',', $value);
+			$value_arr = explode(',', (string) $value);
 
 			$param_list = array_keys($param['options']);
 			$InfoFieldList = explode(":", $param_list[0]);

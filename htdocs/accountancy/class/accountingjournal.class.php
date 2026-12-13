@@ -5,6 +5,7 @@
  * Copyright (C) 2024-2025  Frédéric France             <frederic.france@free.fr>
  * Copyright (C) 2024       Alexandre Janniaux          <alexandre.janniaux@gmail.com>
  * Copyright (C) 2025-2026  Alexandre Spangaro          <alexandre@inovea-conseil.com>
+ * Copyright (C) 2026       Joachim Kueter              <git-jk@bloxera.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -425,7 +426,7 @@ class AccountingJournal extends CommonObject
 	 */
 	public function getAssetData(User $user, $type = 'view', $date_start = null, $date_end = null, $in_bookkeeping = 'notyet')
 	{
-		global $conf, $langs;
+		global $conf, $langs, $mysoc;
 
 		if (!isModEnabled('asset')) {
 			return array();
@@ -512,6 +513,11 @@ class AccountingJournal extends CommonObject
 		}
 
 		$disposal_ref = $langs->transnoentitiesnoconv('AssetDisposal');
+		// VAT rate of a disposal: option ASSET_DISPOSAL_VAT, else default VAT rate of the company country
+		$disposal_vat = (float) price2num(getDolGlobalString('ASSET_DISPOSAL_VAT'));
+		if (!($disposal_vat > 0)) {
+			$disposal_vat = (float) price2num(preg_replace('/\s*\(.*\)/', '', (string) get_default_tva($mysoc, $mysoc)));
+		}
 		$journal = $this->code;
 		$journal_label = $this->label;
 		$journal_label_formatted = $langs->transnoentities($journal_label);
@@ -616,7 +622,6 @@ class AccountingJournal extends CommonObject
 					$disposal_amount = $pre_data_info['disposal']['amount'];
 					$disposal_subject_to_vat = $pre_data_info['disposal']['subject_to_vat'];
 					$disposal_date_formatted = dol_print_date($disposal_date, 'day');
-					$disposal_vat = getDolGlobalInt('ASSET_DISPOSAL_VAT') > 0 ? getDolGlobalInt('ASSET_DISPOSAL_VAT') : 20;
 
 					// Get accountancy codes
 					//---------------------------
@@ -822,7 +827,7 @@ class AccountingJournal extends CommonObject
 			}
 
 			$customer_static->fetch($invoice_static->socid);
-			$account_customer_general = !empty($customer_static->accountancy_code_customer_general) ? $customer_static->accountancy_code_customer_general : getDolGlobalString('ACCOUNTING_ACCOUNT_CUSTOMER');
+			$account_customer_general = (!empty($customer_static->accountancy_code_customer_general) && $customer_static->accountancy_code_customer_general != '-1') ? $customer_static->accountancy_code_customer_general : getDolGlobalString('ACCOUNTING_ACCOUNT_CUSTOMER');
 			$account_customer_subsidiary = !empty($customer_static->code_compta_client) ? $customer_static->code_compta_client : '';
 
 			$piece_link = $invoice_static->getNomUrl(1, 'withlabel');
@@ -1024,9 +1029,10 @@ class AccountingJournal extends CommonObject
 						'entity' => $conf->entity,
 					);
 					$element['blocks'][] = $lines_book;
-				} else { // CSV
-					$element['blocks'][] = array(
-						$docdate,                         // Date
+				} elseif ($type == 'csv') {
+					$lines_csv = array();
+					$lines_csv[] = array(
+						$docdate_fmt,                     // Date
 						$invoice_static->ref,             // Piece
 						length_accountg($acc_disc_granted), // Account
 						$label_discount." (".$rateStr."%)",   // Label
@@ -1034,13 +1040,14 @@ class AccountingJournal extends CommonObject
 						'',                               // Credit
 					);
 					if ($tva_part > 0) {
-						$element['blocks'][] = array(
-							$docdate, $invoice_static->ref, length_accountg($acc_vat_coll), $label_discount." ". $langs->transnoentitiesnoconv('VAT') . " (".$rateStr."%)", price($tva_part), ''
+						$lines_csv[] = array(
+							$docdate_fmt, $invoice_static->ref, length_accountg($acc_vat_coll), $label_discount." ". $langs->transnoentitiesnoconv('VAT') . " (".$rateStr."%)", price($tva_part), ''
 						);
 					}
-					$element['blocks'][] = array(
-						$docdate, $invoice_static->ref, length_accountg($account_customer_general), $label_discount.' - '.$langs->transnoentitiesnoconv('Customer'), '', price($ttc_part)
+					$lines_csv[] = array(
+						$docdate_fmt, $invoice_static->ref, length_accountg($account_customer_general), $label_discount.' - '.$langs->transnoentitiesnoconv('Customer'), '', price($ttc_part)
 					);
+					$element['blocks'][] = $lines_csv;
 				}
 			}
 
@@ -1136,7 +1143,7 @@ class AccountingJournal extends CommonObject
 			}
 
 			$supplier_static->fetch($invoicesupplier_static->socid);
-			$account_supplier_general = !empty($supplier_static->accountancy_code_supplier_general) ? $supplier_static->accountancy_code_supplier_general : getDolGlobalString('ACCOUNTING_ACCOUNT_SUPPLIER');
+			$account_supplier_general = (!empty($supplier_static->accountancy_code_supplier_general) && $supplier_static->accountancy_code_supplier_general != '-1') ? $supplier_static->accountancy_code_supplier_general : getDolGlobalString('ACCOUNTING_ACCOUNT_SUPPLIER');
 			$account_supplier_subsidiary = !empty($supplier_static->code_compta_fournisseur) ? $supplier_static->code_compta_fournisseur : '';
 
 			$piece_link = $invoicesupplier_static->getNomUrl(1, 'withlabel');
@@ -1344,17 +1351,20 @@ class AccountingJournal extends CommonObject
 						$element['blocks'][] = $lines_view;
 					} elseif ($type == 'bookkeeping') {
 						$element['blocks'][] = $lines_book;
-					} else { // csv
-						$element['blocks'][] = array($docdate, $invoicesupplier_static->ref, length_accountg($account_supplier_general), $label_discount.' - '.$langs->transnoentitiesnoconv('Supplier'), price($ttc_part), '');
-						$element['blocks'][] = array($docdate, $invoicesupplier_static->ref, length_accountg($acc_disc_recv), $label_discount.' ('.$rateStr.'%)', '', price($ht_part));
 					}
 				}
 
 				// CSV
 				if ($type == 'csv') {
-					$element['blocks'][] = array(
-						$docdate, $invoicesupplier_static->ref, length_accountg($acc_vat_ded), $label_discount." ". $langs->transnoentitiesnoconv('VAT') . " (".$rateStr."%)", '', $tva_part > 0 ? price($tva_part) : ''
-					);
+					$lines_csv = array();
+					$lines_csv[] = array($docdate_fmt, $invoicesupplier_static->ref, length_accountg($account_supplier_general), $label_discount.' - '.$langs->transnoentitiesnoconv('Supplier'), price($ttc_part), '');
+					$lines_csv[] = array($docdate_fmt, $invoicesupplier_static->ref, length_accountg($acc_disc_recv), $label_discount.' ('.$rateStr.'%)', '', price($ht_part));
+					if ($tva_part > 0) {
+						$lines_csv[] = array(
+							$docdate_fmt, $invoicesupplier_static->ref, length_accountg($acc_vat_ded), $label_discount." ". $langs->transnoentitiesnoconv('VAT') . " (".$rateStr."%)", '', price($tva_part)
+						);
+					}
+					$element['blocks'][] = $lines_csv;
 				}
 			}
 

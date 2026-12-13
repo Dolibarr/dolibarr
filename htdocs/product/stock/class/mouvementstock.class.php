@@ -357,6 +357,14 @@ class MouvementStock extends CommonObject
 				return -2;
 			}
 
+			// An outgoing movement (qty < 0) takes the eat-by/sell-by dates of the lot as they are now: the dates given by
+			// the caller (often a copy kept on the line of a reception or shipment, so maybe outdated since the dates were
+			// corrected on the lot) must not block the movement nor be saved into the lot.
+			if ($qty < 0) {
+				$eatby = '';
+				$sellby = '';
+			}
+
 			// Check table llx_product_lot from batchnumber for same product
 			// If found and eatby/sellby defined into table and provided and differs, return error
 			// If found and eatby/sellby defined into table and not provided, we take value from table
@@ -591,6 +599,12 @@ class MouvementStock extends CommonObject
 							$newpmp = price2num((($oldqtytouse * $oldpmp) + ($qty * $price)) / ($oldqtytouse + $qty), 'MU');
 						} else {
 							$newpmp = $price; // For this product, PMP was not yet set. We set it to input price.
+						}
+						// Safeguard for a negative stock entry (qty < 0 with type 0 or 3, e.g. correction or cancellation of a reception):
+						// - if the stock left after the movement is zero or negative, the weighted average has no meaning, so the AWP is kept;
+						// - the AWP can never become negative (it would if the value removed is higher than the value of the stock).
+						if ($qty < 0 && (($oldqtytouse + $qty) <= 0 || $newpmp < 0)) {
+							$newpmp = $oldpmp;
 						}
 						//print "oldqtytouse=".$oldqtytouse." oldpmp=".$oldpmp." oldqtywarehousetouse=".$oldqtywarehousetouse." ";
 						//print "qty=".$qty." newpmp=".$newpmp;
@@ -944,7 +958,7 @@ class MouvementStock extends CommonObject
 	 *                                                                            - int if row id of product_batch table (for update)
 	 *                                                                            - or complete array('fk_product_stock'=>, 'batchnumber'=>)
 	 * @param	float		$qty	      Quantity of product with batch number. May be a negative amount.
-	 * @return 	int<-2,-1>|int<1,max>	  Return integer <0 if KO, -2 if we try to update a product_batchid that does not exist, else return productbatch id
+	 * @return 	int<-2,max>			  Return integer <0 if KO, -2 if we try to update a product_batchid that does not exist, 0 if no record created because quantity is null, else return productbatch id
 	 */
 	private function createBatch($dluo, $qty)
 	{
@@ -986,12 +1000,14 @@ class MouvementStock extends CommonObject
 			// No error
 			if ($pdluo->id > 0) {	// product_batch record found
 				//print "Avant ".$pdluo->qty." Apres ".($pdluo->qty + $qty)."<br>";
-				$pdluo->qty += $qty;
+				$pdluo->qty = (float) price2num($pdluo->qty + $qty, 'MS');
 				if ($pdluo->qty == 0) {
 					$result = $pdluo->delete($user, 1);
 				} else {
 					$result = $pdluo->update($user, 1);
 				}
+			} elseif ((float) price2num($qty, 'MS') == 0) {
+				$result = 0;
 			} else {					// product_batch record not found
 				$pdluo->fk_product_stock = $vfk_product_stock;
 				$pdluo->qty = $qty;

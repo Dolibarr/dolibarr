@@ -68,6 +68,7 @@ $contractid  = GETPOSTINT('contractid');
 $projectid  = GETPOSTINT('projectid');
 $project_ref = GETPOST('project_ref', 'alpha');
 $search_societe = GETPOST('search_societe', 'alpha');
+$search_alias = GETPOST('search_alias', 'alpha');
 $search_fk_project = GETPOSTINT('search_fk_project') ? GETPOSTINT('search_fk_project') : GETPOSTINT('projectid');
 $search_fk_contract = GETPOSTINT('search_fk_contract') ? GETPOSTINT('search_fk_contract') : GETPOSTINT('contractid');
 
@@ -155,18 +156,23 @@ foreach ($object->fields as $key => $val) {
 		$visible = (int) dol_eval((string) $val['visible'], 1);
 		$arrayfields['t.'.$key] = array(
 			'label' => $val['label'],
-			'checked' => (($visible < 0) ? 0 : 1),
-			'enabled' => (abs($visible) != 3 && (bool) dol_eval((string) $val['enabled'], 1)),
+			'checked' => (($visible < 0) ? '0' : '1'),
+			'enabled' => (string) (int) (abs($visible) != 3 && (bool) dol_eval((string) $val['enabled'], 1)),
 			'position' => $val['position'],
 			'help' => isset($val['help']) ? $val['help'] : ''
 		);
 	}
 }
+// Alias name of third party, shown on the right of the third party column
+$arrayfields['s.name_alias'] = array('label' => 'AliasNameShort', 'checked' => '0', 'enabled' => (string) (int) isModEnabled('societe'), 'position' => 51);
 // Extra fields
 include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_array_fields.tpl.php';
 // Add hook to complete $arrayfield
 $parameters = array('arrayfields' => &$arrayfields);
 $reshook = $hookmanager->executeHooks('completeArrayFields', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
+
+// Change position of fields in arrayfield and object
+include DOL_DOCUMENT_ROOT.'/core/tpl/arrayfield_object_position_fields.tpl.php';
 
 $object->fields = dol_sort_array($object->fields, 'position');
 $arrayfields = dol_sort_array($arrayfields, 'position');
@@ -194,6 +200,8 @@ if ($project_ref) {
 $permissiontoread = $user->hasRight('ticket', 'read');
 $permissiontoadd = $user->hasRight('ticket', 'write');
 $permissiontodelete = $user->hasRight('ticket', 'delete');
+// Permission allowing the management of all ticket status modifications (Close/Resolve, Cancel, re-open), like the ticket card page
+$permissiontomanage = ((!getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && $user->hasRight('ticket', 'write')) || (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && $user->hasRight('ticket', 'manage_advance')));
 
 $error = 0;
 
@@ -238,6 +246,7 @@ if (empty($reshook)) {
 		$toselect = array();
 		$search_array_options = array();
 		$search_societe = '';
+		$search_alias = '';
 		$search_date_start = '';
 		$search_date_end = '';
 		$search_dateread_start = '';
@@ -266,6 +275,12 @@ if (empty($reshook)) {
 		foreach ($toselect as $toselectid) {
 			$result = $objecttmp->fetch($toselectid);
 			if ($result > 0) {
+				// Check user has the permission to change the status of this ticket
+				// Permission is the same than the one required on the ticket card page.
+				if (!$user->socid && (getDolGlobalString('TICKET_LIMIT_VIEW_ASSIGNED_ONLY') && $objecttmp->fk_user_assign != $user->id) && !$permissiontomanage) {
+					setEventMessages($langs->trans('ErrorForbidden'), null, 'errors');
+					continue;
+				}
 				$result = $objecttmp->close($user);
 				if ($result < 0) {
 					setEventMessages($objecttmp->error, $objecttmp->errors, 'errors');
@@ -299,6 +314,12 @@ if (empty($reshook)) {
 		foreach ($toselect as $toselectid) {
 			$result = $objecttmp->fetch($toselectid);
 			if ($result > 0) {
+				// Check user has the permission to change the status of this ticket
+				// Permission is the same than the one required on the ticket card page.
+				if (!$user->socid && (getDolGlobalString('TICKET_LIMIT_VIEW_ASSIGNED_ONLY') && $objecttmp->fk_user_assign != $user->id) && !$permissiontomanage) {
+					setEventMessages($langs->trans('ErrorForbidden'), null, 'errors');
+					continue;
+				}
 				if ($objecttmp->status == Ticket::STATUS_CLOSED || $objecttmp->status == Ticket::STATUS_CANCELED) {
 					// Set status
 					$result = $objecttmp->setStatut(Ticket::STATUS_ASSIGNED, null, '', 'TICKET_MODIFY');
@@ -353,7 +374,7 @@ $moretitle = '';
 if ($socid > 0) {
 	$socstatic->fetch($socid);
 	$moretitle = $langs->trans("ThirdParty") . ' - ';
-	if (getDolGlobalString('MAIN_HTML_TITLE') && preg_match('/thirdpartynameonly/', $conf->global->MAIN_HTML_TITLE) && $socstatic->name) {
+	if (getDolGlobalString('MAIN_HTML_TITLE') && preg_match('/thirdpartynameonly/', getDolGlobalString('MAIN_HTML_TITLE')) && $socstatic->name) {
 		$moretitle = $socstatic->name . ' - ';
 	}
 }
@@ -367,6 +388,7 @@ $morecss = array();
 // --------------------------------------------------------------------
 $sql = 'SELECT ';
 $sql .= $object->getFieldList('t');
+$sql .= ", s.name_alias as thirdparty_alias";
 // Add fields from extrafields
 if (!empty($extrafields->attributes[$object->table_element]['label'])) {
 	foreach ($extrafields->attributes[$object->table_element]['label'] as $key => $val) {
@@ -447,6 +469,9 @@ if ($search_all) {
 }
 if ($search_societe) {
 	$sql .= natural_search('s.nom', $search_societe);
+}
+if ($search_alias) {
+	$sql .= natural_search('s.name_alias', $search_alias);
 }
 if ($search_fk_project > 0) {
 	$sql .= natural_search('t.fk_project', (string) $search_fk_project, 2);
@@ -703,6 +728,9 @@ if ($socid > 0) {
 if ($search_societe) {
 	$param .= '&search_societe='.urlencode($search_societe);
 }
+if ($search_alias) {
+	$param .= '&search_alias='.urlencode($search_alias);
+}
 if ($projectid > 0) {
 	$param .= '&projectid='.urlencode((string) ($projectid));
 }
@@ -851,7 +879,7 @@ if (!empty($moreforfilter)) {
 }
 
 $varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
-$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column); // This also change content of $arrayfields
+$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column, 1); // This also change content of $arrayfields
 $selectedfields = ($mode != 'kanban' ? $htmlofselectarray : '');
 $selectedfields .= (count($arrayofmassactions) ? $form->showCheckAddButtons('checkforselect', 1) : '');
 
@@ -870,7 +898,30 @@ if ($conf->main_checkbox_left_column) {
 	print $searchpicto;
 	print '</td>';
 }
-foreach ($object->fields as $key => $val) {
+// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $keyfield => $valfield) {
+	if (empty($valfield['checked'])) {
+		continue;
+	}
+	$regkey = array();
+	// Extra fields
+	if (preg_match('/^ef\.(.+)$/', $keyfield, $regkey)) {
+		$extrafieldsonlykey = $regkey[1];
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
+		$extrafieldsonlykey = '';
+		continue;
+	}
+	// Alias of thirdparty
+	if ($keyfield == 's.name_alias') {
+		print '<td class="liste_titre"><input type="text" class="flat maxwidth75" name="search_alias" value="'.dolPrintHTMLForAttribute($search_alias).'"></td>';
+		continue;
+	}
+	// Fields of object
+	if (!preg_match('/^t\.(.+)$/', $keyfield, $regkey) || !isset($object->fields[$regkey[1]])) {
+		continue;
+	}
+	$key = $regkey[1];
+	$val = $object->fields[$key];
 	$searchkey = empty($search[$key]) ? '' : $search[$key];
 	$cssforfield = (empty($val['csslist']) ? (empty($val['css']) ? '' : $val['css']) : $val['csslist']);
 	if ($key == 'fk_statut') {
@@ -969,8 +1020,6 @@ foreach ($object->fields as $key => $val) {
 		}
 	}
 }
-// Extra fields
-include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
 
 // Fields from hook
 $parameters = array('arrayfields' => $arrayfields);
@@ -995,7 +1044,31 @@ if ($conf->main_checkbox_left_column) {
 	print getTitleFieldOfList(($mode != 'kanban' ? $selectedfields : ''), 0, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ')."\n";
 	$totalarray['nbfield']++;
 }
-foreach ($object->fields as $key => $val) {
+// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $keyfield => $valfield) {
+	if (empty($valfield['checked'])) {
+		continue;
+	}
+	$regkey = array();
+	// Extra fields
+	if (preg_match('/^ef\.(.+)$/', $keyfield, $regkey)) {
+		$extrafieldsonlykey = $regkey[1];
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
+		$extrafieldsonlykey = '';
+		continue;
+	}
+	// Alias of thirdparty
+	if ($keyfield == 's.name_alias') {
+		print getTitleFieldOfList($arrayfields['s.name_alias']['label'], 0, $_SERVER['PHP_SELF'], 's.name_alias', '', $param, '', $sortfield, $sortorder)."\n";
+		$totalarray['nbfield']++;
+		continue;
+	}
+	// Fields of object
+	if (!preg_match('/^t\.(.+)$/', $keyfield, $regkey) || !isset($object->fields[$regkey[1]])) {
+		continue;
+	}
+	$key = $regkey[1];
+	$val = $object->fields[$key];
 	$cssforfield = (empty($val['csslist']) ? (empty($val['css']) ? '' : $val['css']) : $val['csslist']);
 	if ($key == 'fk_statut' || $key == 'severity_code') {
 		$cssforfield .= ($cssforfield ? ' ' : '').'center';
@@ -1012,8 +1085,6 @@ foreach ($object->fields as $key => $val) {
 		$totalarray['nbfield']++;
 	}
 }
-// Extra fields
-include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
 // Hook fields
 $parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder, 'totalarray' => &$totalarray);
 $reshook = $hookmanager->executeHooks('printFieldListTitle', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
@@ -1097,7 +1168,35 @@ while ($i < $imaxinloop) {
 			}
 		}
 		// Fields
-		foreach ($object->fields as $key => $val) {
+		// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+		foreach ($arrayfields as $keyfield => $valfield) {
+			if (empty($valfield['checked'])) {
+				continue;
+			}
+			$regkey = array();
+			// Extra fields
+			if (preg_match('/^ef\.(.+)$/', $keyfield, $regkey)) {
+				$extrafieldsonlykey = $regkey[1];
+				include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_print_fields.tpl.php';
+				$extrafieldsonlykey = '';
+				continue;
+			}
+			// Alias of thirdparty
+			if ($keyfield == 's.name_alias') {
+				print '<td class="tdoverflowmax150" title="'.dolPrintHTMLForAttribute($obj->thirdparty_alias).'">';
+				print '<span class="spantitle">'.dolPrintHTML($obj->thirdparty_alias).'</span>';
+				print '</td>';
+				if (!$i) {
+					$totalarray['nbfield']++;
+				}
+				continue;
+			}
+			// Fields of object
+			if (!preg_match('/^t\.(.+)$/', $keyfield, $regkey) || !isset($object->fields[$regkey[1]])) {
+				continue;
+			}
+			$key = $regkey[1];
+			$val = $object->fields[$key];
 			$cssforfield = (empty($val['csslist']) ? (empty($val['css']) ? '' : $val['css']) : $val['csslist']);
 			if (in_array($val['type'], array('date', 'datetime', 'timestamp'))) {
 				$cssforfield .= ($cssforfield ? ' ' : '').'center';
@@ -1105,6 +1204,9 @@ while ($i < $imaxinloop) {
 
 			if (in_array($val['type'], array('timestamp'))) {
 				$cssforfield .= ($cssforfield ? ' ' : '').'nowrap';
+			}
+			if ($key == 'tms') {
+				$cssforfield .= ($cssforfield ? ' ' : '').'celldateheight';
 			}
 			if (in_array($key, array('ref', 'fk_project'))) {
 				$cssforfield .= ($cssforfield ? ' ' : '').'nowraponall';
@@ -1144,7 +1246,7 @@ while ($i < $imaxinloop) {
 					print $s;
 					print '</span>';
 				} elseif ($key == 'tms') {
-					print dol_print_date($db->jdate($obj->$key), 'dayhour', 'tzuser');
+					print dolPrintDates($db->jdate($obj->$key));
 				} elseif ($key == 'fk_user_create') {
 					if ($object->fk_user_create > 0) {
 						if (isset($conf->cache['user'][$object->fk_user_create])) {
@@ -1224,8 +1326,6 @@ while ($i < $imaxinloop) {
 				}
 			}
 		}
-		// Extra fields
-		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_print_fields.tpl.php';
 		// Fields from hook
 		$parameters = array('arrayfields' => $arrayfields, 'object' => $object, 'obj' => $obj, 'i' => $i, 'totalarray' => &$totalarray);
 		$reshook = $hookmanager->executeHooks('printFieldListValue', $parameters, $object, $action); // Note that $action and $object may have been modified by hook

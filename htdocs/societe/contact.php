@@ -62,9 +62,6 @@ $langs->loadLangs(array("companies", "commercial", "bills", "banks", "users"));
 if (isModEnabled('category')) {
 	$langs->load("categories");
 }
-if (isModEnabled('incoterm')) {
-	$langs->load("incoterm");
-}
 if (isModEnabled('notification')) {
 	$langs->load("mails");
 }
@@ -115,7 +112,9 @@ if (!empty($canvas)) {
 }
 
 // Security check
-$result = restrictedArea($user, 'societe', $socid, '&societe', '', 'fk_soc', 'rowid', 0);
+// Deleting a contact from this tab must not require the permission to modify or delete the third party.
+// Only read access on the third party is checked here; the contact delete permission is checked on the action.
+$result = restrictedArea($user, 'societe', $socid, '&societe', '', 'fk_soc', 'rowid', 0, 0, in_array($action, array('delete', 'confirm_delete')) ? 'read' : '');
 if (!$user->hasRight('societe', 'contact', 'lire')) {
 	accessforbidden();
 }
@@ -149,6 +148,10 @@ if ($action == 'confirm_delete' && $user->hasRight('societe', 'contact', 'delete
 	if ($id > 0 && $socid > 0) {
 		$contact = new Contact($db);
 		$ret = $contact->fetch($id);
+		if ($ret > 0 && $contact->socid != $socid) {
+			// The contact must belong to the third party whose access was checked
+			accessforbidden();
+		}
 		if ($ret > 0) {
 			if ($contact->priv == 0  || ($contact->user_modification_id == ((int) $user->id) && $contact->priv == 1)) {
 				$contact->oldcopy = clone $contact; // @phan-suppress-current-line PhanTypeMismatchProperty
@@ -205,7 +208,7 @@ print dol_get_fiche_head($head, 'contact', $langs->trans("ThirdParty"), 0, 'comp
 
 $linkback = '<a href="'.DOL_URL_ROOT.'/societe/list.php?restore_lastsearch_values=1">'.$langs->trans("BackToList").'</a>';
 
-$morehtmlref = '<a href="'.DOL_URL_ROOT.'/societe/vcard.php?id='.$socid.'" class="refid">';
+$morehtmlref = '<a href="'.DOL_URL_ROOT.'/societe/vcard.php?id='.$socid.'" class="refid" tabindex="-1">';
 $morehtmlref .= img_picto($langs->trans("Download").' '.$langs->trans("VCard"), 'vcard', 'class="valignmiddle marginleftonly paddingrightonly"');
 $morehtmlref .= '</a>';
 

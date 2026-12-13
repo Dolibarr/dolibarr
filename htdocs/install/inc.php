@@ -45,6 +45,7 @@ require_once DOL_DOCUMENT_ROOT.'/core/class/conf.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/translate.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/functions.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/html.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/security.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 
@@ -442,6 +443,7 @@ function conf($dolibarr_main_document_root, $realpathconf = null)
 	global $character_set_client;
 	global $dolibarr_main_instance_unique_id;
 	global $dolibarr_main_cookie_cryptkey;
+	global $dolibarr_main_dolcrypt_key;
 
 	if ($realpathconf) {
 		if (realpath($dolibarr_main_document_root.'/core/class/conf.class.php') != $realpathconf) {
@@ -473,6 +475,8 @@ function conf($dolibarr_main_document_root, $realpathconf = null)
 	$conf->file->character_set_client = strtoupper($character_set_client);
 	// Unique id of instance
 	$conf->file->instance_unique_id = empty($dolibarr_main_instance_unique_id) ? (empty($dolibarr_main_cookie_cryptkey) ? '' : $dolibarr_main_cookie_cryptkey) : $dolibarr_main_instance_unique_id;
+	// filefunc.inc.php is loaded before conf.php during install: the password is decoded here, with the same key.
+	$conf->db->pass = dolDecrypt($conf->db->pass, empty($dolibarr_main_dolcrypt_key) ? $conf->file->instance_unique_id : $dolibarr_main_dolcrypt_key);
 	if (empty($dolibarr_main_db_character_set)) {
 		$dolibarr_main_db_character_set = ($conf->db->type == 'mysqli' ? 'utf8' : '');
 	}

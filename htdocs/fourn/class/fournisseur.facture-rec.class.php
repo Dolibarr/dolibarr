@@ -1030,7 +1030,7 @@ class FactureFournisseurRec extends CommonInvoice
 		$info_bits = !empty($info_bits) ? $info_bits : 0;
 		$info_bits = !empty($info_bits) ? $info_bits : 0;
 
-		$pu = ($price_base_type == 'HT' ? $pu_ht : $pu_ttc);
+		$pu = ($price_base_type != 'TTC' ? $pu_ht : $pu_ttc);
 
 		// Calculation of the gross total (TTC) and VAT for the line from qty, pu, remise_percent and txtva
 		// VERY IMPORTANT: It's at the time of line insertion that we must store the net, VAT, and gross amounts,
@@ -1214,7 +1214,7 @@ class FactureFournisseurRec extends CommonInvoice
 		$this->multicurrency_total_tva = empty($this->multicurrency_total_tva) ? 0 : $this->multicurrency_total_tva;
 		$this->multicurrency_total_ttc = empty($this->multicurrency_total_ttc) ? 0 : $this->multicurrency_total_ttc;
 
-		$pu = ($price_base_type == 'HT' ? $pu_ht : $pu_ttc);
+		$pu = ($price_base_type != 'TTC' ? $pu_ht : $pu_ttc);
 
 
 		// Calculation of the gross total (TTC) and VAT for the line from qty, pu, remise_percent and txtva
@@ -2087,5 +2087,24 @@ class FactureFournisseurRec extends CommonInvoice
 			dol_print_error($this->db);
 			return -1;
 		}
+	}
+
+	/**
+	 * Check if user has a permission on template supplier invoices
+	 *
+	 * @param User   $user User to check rights
+	 * @param string $mode Permission to check: 'read', 'write' or 'delete'
+	 * @return bool True if user has the permission, false otherwise
+	 */
+	public function hasUserPermission(User $user, $mode = 'write')
+	{
+		if ($mode == 'create') {
+			$mode = 'write';
+		}
+		if (!in_array($mode, array('read', 'write', 'delete'))) {
+			return false;
+		}
+
+		return (bool) $user->hasRight("fournisseur", "facture", $mode);
 	}
 }
