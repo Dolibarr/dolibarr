@@ -775,7 +775,7 @@ if (is_array($blocks)) {
 					if ($block->note) {
 						$notetoshow = $block->note;
 						$notetoshow = str_replace('EndOfChainDeletionDetected', $langs->trans("EndOfChainDeletionDetected"), $notetoshow);
-						$alt .= "\n".' '.$langs->trans("AddtionalInformation").': '.$notetoshow;
+						$alt .= '<br><br>'.$langs->trans("AddtionalInformation").': '.$notetoshow;
 					}
 
 					print dolPrintHTMLForAttribute($alt).'">KO</span>';

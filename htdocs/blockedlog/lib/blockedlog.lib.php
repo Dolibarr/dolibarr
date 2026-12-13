@@ -34,10 +34,12 @@ include_once DOL_DOCUMENT_ROOT.'/blockedlog/versionmod.inc.php';
  */
 function getBlockedLogVersionToShow()
 {
-	$versionbadge = constant('DOLCERT_VERSION');
+	// Use the constants of module BlockedLog only, so the version is dissociated from the one of module BlockedLogCert.
+	$versionbadge = constant('BLOCKEDLOG_VERSION');
+	$versionname = constant('BLOCKEDLOG_NAME');
 
-	if (constant('DOLCERT_NAME') != 'BlockedLog') {		// Can add a prefix name before version text for clarity.
-		$versionbadge = constant('DOLCERT_NAME').'-'.$versionbadge;
+	if ($versionname != 'BlockedLog') {		// Can add a prefix name before version text for clarity.
+		$versionbadge = $versionname.'-'.$versionbadge;
 	}
 
 	return $versionbadge;
@@ -467,18 +469,9 @@ function migrate_blockedlog_add_end_file()
 
 		// Update or create the .end flag file.
 		if (defined('BLOCKEDLOG_END_FLAG_IN_A_FILE')) {		// If we want to store the .end flag into a files instead of database (not used, may be for a future need)
-			$lockhandle = fopen($lockfile, 'w+');
-			if ($lockhandle) {
-				if (fwrite($lockhandle, $stringtowriteencoded."\n") === false) {
-					print "Cannot write to the blockedlog .end file ".$lockfile;
-					print '</td></tr>';
-					return -1;
-				}
-
-				fclose($lockhandle);	// Remove the lock
-				dolChmod($lockfile);
-			} else {
-				print "Cannot open for writing the blockedlog .end file ".$lockfile;
+			$resultofwrite = $blocklog_static->writeEndOfChainFlagFile($lockfile, $stringtowriteencoded."\n");
+			if ($resultofwrite < 0) {
+				print $blocklog_static->error;
 				print '</td></tr>';
 				return -1;
 			}
