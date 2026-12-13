@@ -102,9 +102,16 @@ if ($user->hasRight('adherent', 'cotisation', 'creer') && $action == 'update' &&
 			$accountline = new AccountLine($db);
 			$result = $accountline->fetch($object->fk_bank);
 
+			// A subscription recorded with an invoice shares the bank line of the payment of the invoice: this line must not be changed
+			$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."paiement WHERE fk_bank = ".((int) $object->fk_bank);
+			$resql = $db->query($sql);
+			$islinetoinvoicepayment = ($resql && $db->num_rows($resql) > 0);
+
 			// If transaction consolidated
 			if ($accountline->rappro) {
 				$errmsg = $langs->trans("SubscriptionLinkedToConciliatedTransaction");
+			} elseif ($islinetoinvoicepayment) {
+				// Nothing to update on the bank line
 			} else {
 				$accountline->datev = $newdatestart;
 				$accountline->dateo = $newdatestart;
