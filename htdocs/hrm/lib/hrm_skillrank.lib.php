@@ -137,7 +137,7 @@ function displayRankInfos($selected_rank, $fk_skill, $inputname = 'TNote', $mode
 				break;
 			}
 		}
-		$ret .= '<span title="' . dolPrintHTMLForAttribute($descriptionRank0) . '" class="radio_js_bloc_number ' . $inputname . '_' . $fk_skill . ($selected_rank == 0 && $selected_rank !== '' && $selected_rank !== null ? ' selected' : '') . '">0</span>';
+		$ret .= '<span title="' . dolPrintHTMLForAttribute($descriptionRank0) . '" class="radio_js_bloc_number ' . $inputname . '_' . $fk_skill . ($selected_rank == 0 ? ' selected' : '') . '">0</span>';
 
 		foreach ($Lines as $line) {
 			if ($line->rankorder == 0) {

@@ -143,7 +143,10 @@ class RestAPIWebsiteTest extends AbstractRestAPITest
 			$website->ref = 'restapiwebsitetest-'.mt_rand(1, 999999);
 			$website->title = 'Website of RestAPIWebsiteTest';
 			$website->lang = 'en';
+			// The API server reads the website with its own connection, so it must be committed out of the transaction of the test class
+			$db->commit();
 			$websiteid = $website->create($user);
+			$db->begin();
 			$this->assertGreaterThan(0, $websiteid, $test." At least one website is required and the creation failed: ".$website->errorsToString());
 		}
 

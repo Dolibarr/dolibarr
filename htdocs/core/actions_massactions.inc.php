@@ -5,6 +5,7 @@
  * Copyright (C) 2019 	    Ferran Marcet           <fmarcet@2byte.es>
  * Copyright (C) 2019-2026  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -1689,10 +1690,17 @@ if (!$error && $action == 'confirm_edit_value_extrafields' && $confirm == 'yes' 
 		$objecttmp = new $objectclass($db); // to avoid ghost data
 		$result = $objecttmp->fetch($toselectid);
 		if ($result > 0) {
+			$objecttmp->oldcopy = dol_clone($objecttmp, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty
 			// Fill array 'array_options' with data from add form
 			$ret = $e->setOptionalsFromPost(null, $objecttmp, $extrafieldKeyToUpdate);
 			if ($ret > 0) {
-				$objecttmp->insertExtraFields();
+				// Call the MODIFY trigger of the object, like the card does for 'update_extras', so modules are told of the change
+				$result = $objecttmp->insertExtraFields(empty($objecttmp->TRIGGER_PREFIX) ? '' : $objecttmp->TRIGGER_PREFIX.'_MODIFY', $user);
+				if ($result < 0) {
+					$error++;
+					setEventMessages($objecttmp->error, $objecttmp->errors, 'errors');
+					break;
+				}
 				$nbok++;
 			} else {
 				$error++;

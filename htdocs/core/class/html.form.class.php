@@ -10425,8 +10425,6 @@ class Form
 	{
 		global $langs, $user, $hookmanager;
 
-		//print "$htmlname, $preselectedvalue, $showempty, $searchkey, $placeholder, $morecss, $moreparams, $forcecombo, $outputmode, $disabled";
-
 		$prefixforautocompletemode = $objecttmp->element;
 		if ($prefixforautocompletemode == 'societe') {
 			$prefixforautocompletemode = 'company';
@@ -10529,7 +10527,7 @@ class Form
 					$sql .= " AND t.entity IN (" . getEntity($objecttmp->element) . ")";
 				}
 				if (!is_numeric($objecttmp->ismultientitymanaged)) {
-					$sql .= " AND parenttable.entity = t." . $this->db->sanitize($tmparray[0]);
+					$sql .= " AND parenttable.entity IN (" . getEntity($tmparray[1]) . ")";
 				}
 				// If the parent table is llx_societe and user is not an external user (a more robust test done later for external users),
 				// then we must also check that user has permissions

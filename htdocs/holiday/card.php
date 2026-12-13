@@ -1462,7 +1462,7 @@ if ((empty($id) && empty($ref)) || $action == 'create' || $action == 'add') {
 				if ($object->status == Holiday::STATUS_REFUSED) {
 					print '<tr>';
 					print '<td>'.$langs->trans('DetailRefusCP').'</td>';
-					print '<td>'.$object->detail_refuse.'</td>';
+					print '<td>'.dolPrintLabel($object->detail_refuse).'</td>';
 					print '</tr>';
 				}
 

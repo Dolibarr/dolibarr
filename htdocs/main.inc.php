@@ -1030,9 +1030,13 @@ if (!defined('NOLOGIN')) {
 			dol_session_start();
 
 			if ($resultFetchUser == 0) {
-				$langs->loadLangs(array('main', 'errors'));
+				if (is_object($langs)) {	// $langs is null when the page defines NOREQUIRETRAN (ajax pages)
+					$langs->loadLangs(array('main', 'errors'));
 
-				$_SESSION["dol_loginmesg"] = $langs->transnoentitiesnoconv("ErrorCantLoadUserFromDolibarrDatabase", $login);
+					$_SESSION["dol_loginmesg"] = $langs->transnoentitiesnoconv("ErrorCantLoadUserFromDolibarrDatabase", $login);
+				} else {
+					$_SESSION["dol_loginmesg"] = 'ErrorCantLoadUserFromDolibarrDatabase';
+				}
 
 				$user->context['audit'] = 'ErrorCantLoadUserFromDolibarrDatabase - login='.$login;
 			} elseif ($resultFetchUser < 0) {
@@ -1040,9 +1044,13 @@ if (!defined('NOLOGIN')) {
 
 				$user->context['audit'] = $user->error;
 			} else {
-				$langs->loadLangs(array('main', 'errors'));
+				if (is_object($langs)) {	// $langs is null when the page defines NOREQUIRETRAN (ajax pages)
+					$langs->loadLangs(array('main', 'errors'));
 
-				$_SESSION["dol_loginmesg"] = $langs->transnoentitiesnoconv("ErrorSessionInvalidatedAfterPasswordChange");
+					$_SESSION["dol_loginmesg"] = $langs->transnoentitiesnoconv("ErrorSessionInvalidatedAfterPasswordChange");
+				} else {
+					$_SESSION["dol_loginmesg"] = 'ErrorSessionInvalidatedAfterPasswordChange';
+				}
 
 				$user->context['audit'] = 'ErrorUserSessionWasInvalidated - login='.$login;
 			}
