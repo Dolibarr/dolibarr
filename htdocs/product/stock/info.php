@@ -72,6 +72,9 @@ llxHeader("", $langs->trans("Stocks"), $help_url, '', 0, 0, '', '', '', 'mod-pro
 
 $object = new Entrepot($db);
 $object->fetch($id, $ref);
+if (empty($object->id)) {
+	recordNotFound('', 0);
+}
 $object->info($object->id);
 
 $head = stock_prepare_head($object);
@@ -102,7 +105,7 @@ if (isModEnabled('project')) {
 			$morehtmlref .= '<input type="submit" class="button valignmiddle" value="'.$langs->trans("Modify").'">';
 			$morehtmlref .= '</form>';
 		} else {
-			$morehtmlref .= $form->form_project($_SERVER['PHP_SELF'].'?id='.$object->id, (!empty($object->socid) ? $object->socid : 0), (string) $object->fk_project, 'none', 0, 0, 0, 1, '', 'maxwidth300');
+			$morehtmlref .= $form->form_project($_SERVER['PHP_SELF'].'?id='.$object->id, 0, (string) $object->fk_project, 'none', 0, 0, 0, 1, '', 'maxwidth300');
 		}
 	} else {
 		if (!empty($object->fk_project)) {
