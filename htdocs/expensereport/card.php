@@ -62,7 +62,7 @@ if (isModEnabled('accounting')) {
 }
 
 // Load translation files required by the page
-$langs->loadLangs(array("trips", "bills", "mails"));
+$langs->loadLangs(array("trips", "bills", "mails", "banks"));
 
 $action = GETPOST('action', 'aZ09');
 $cancel = GETPOST('cancel', 'alpha');
@@ -126,8 +126,11 @@ include DOL_DOCUMENT_ROOT.'/core/actions_fetchobject.inc.php'; // Must be 'inclu
 $hookmanager->initHooks(array('expensereportcard', 'globalcard'));
 
 
-// An existing expense report can be modified only if it is for the user or one of his subordinates, or with the permission to write the expense reports of everybody
-$caneditreport = (empty($object->id) || in_array($object->fk_user_author, $childids) || (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && $user->hasRight('expensereport', 'writeall_advance')));
+// An existing expense report can be modified only if it is for the user or one of his subordinates, by the user designated to approve it,
+// or with the permission to write the expense reports of everybody
+$caneditreport = (empty($object->id) || in_array($object->fk_user_author, $childids)
+	|| ($user->hasRight('expensereport', 'approve') && $object->fk_user_validator == $user->id)
+	|| (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && $user->hasRight('expensereport', 'writeall_advance')));
 
 $permissionnote = $user->hasRight('expensereport', 'creer') && $caneditreport; // Used by the include of actions_setnotes.inc.php
 $permissiondellink = $user->hasRight('expensereport', 'creer') && $caneditreport; // Used by the include of actions_dellink.inc.php
@@ -467,7 +470,7 @@ if (empty($reshook)) {
 			$error++;
 		}
 
-		if (!$error && $result > 0 && $object->fk_user_validator > 0) {
+		if (!$error && $result > 0 && $object->fk_user_validator > 0 && getDolGlobalString('EXPENSEREPORT_SEND_EMAIL_ON_STATUS_VALIDATION')) {
 			$langs->load("mails");
 
 			// TO
@@ -589,82 +592,87 @@ if (empty($reshook)) {
 		}
 
 		if ($result > 0) {
-			// Send mail
+			if (getDolGlobalString('EXPENSEREPORT_SEND_EMAIL_ON_STATUS_VALIDATION')) {
+				// Send mail
 
-			// TO
-			$destinataire = new User($db);
-			$destinataire->fetch($object->fk_user_validator);
-			$emailTo = $destinataire->email;
+				// TO
+				$destinataire = new User($db);
+				$destinataire->fetch($object->fk_user_validator);
+				$emailTo = $destinataire->email;
 
-			// FROM
-			$expediteur = new User($db);
-			$expediteur->fetch($object->fk_user_author);
-			$emailFrom = getDolGlobalString('MAIN_MAIL_EMAIL_FROM');
+				// FROM
+				$expediteur = new User($db);
+				$expediteur->fetch($object->fk_user_author);
+				$emailFrom = getDolGlobalString('MAIN_MAIL_EMAIL_FROM');
 
-			if ($emailFrom && $emailTo) {
-				$filename = array();
-				$filedir = array();
-				$mimetype = array();
+				if ($emailFrom && $emailTo) {
+					$filename = array();
+					$filedir = array();
+					$mimetype = array();
 
-				// SUBJECT
-				$societeName = getDolGlobalString('MAIN_INFO_SOCIETE_NOM');
-				if (getDolGlobalString('MAIN_APPLICATION_TITLE')) {
-					$societeName = getDolGlobalString('MAIN_APPLICATION_TITLE');
-				}
+					// SUBJECT
+					$societeName = getDolGlobalString('MAIN_INFO_SOCIETE_NOM');
+					if (getDolGlobalString('MAIN_APPLICATION_TITLE')) {
+						$societeName = getDolGlobalString('MAIN_APPLICATION_TITLE');
+					}
 
-				$subject = $societeName." - ".$langs->transnoentities("ExpenseReportWaitingForReApproval");
+					$subject = $societeName." - ".$langs->transnoentities("ExpenseReportWaitingForReApproval");
 
-				// CONTENT
-				$link = $urlwithroot.'/expensereport/card.php?id='.$object->id;
-				$link = '<a href="'.$link.'">'.$link.'</a>';
-				$message = $langs->transnoentities("ExpenseReportWaitingForReApprovalMessage", dol_print_date($object->date_refuse, 'day'), $object->detail_refuse, $expediteur->getFullName($langs), get_date_range($object->date_debut, $object->date_fin, '', $langs));
-				$message .= '<br>'.$langs->transnoentities("ExpenseReportWaitingForReApprovalMessage2", $link);
+					// CONTENT
+					$link = $urlwithroot.'/expensereport/card.php?id='.$object->id;
+					$link = '<a href="'.$link.'">'.$link.'</a>';
+					$message = $langs->transnoentities("ExpenseReportWaitingForReApprovalMessage", dol_print_date($object->date_refuse, 'day'), $object->detail_refuse, $expediteur->getFullName($langs), get_date_range($object->date_debut, $object->date_fin, '', $langs));
+					$message .= '<br>'.$langs->transnoentities("ExpenseReportWaitingForReApprovalMessage2", $link);
 
-				// Rebuild pdf
-				/*
-				$object->setDocModel($user,"");
-				$resultPDF = expensereport_pdf_create($db,$object,'',"",$langs);
+					// Rebuild pdf
+					/*
+					$object->setDocModel($user,"");
+					$resultPDF = expensereport_pdf_create($db,$object,'',"",$langs);
 
-				   if($resultPDF)
-				   {
-					   // ATTACHMENT
-					   $filename=array(); $filedir=array(); $mimetype=array();
-					   array_push($filename,dol_sanitizeFileName($object->ref).".pdf");
-					   array_push($filedir,$conf->expensereport->dir_output . "/" . dol_sanitizeFileName($object->ref) . "/" . dol_sanitizeFileName($object->ref_number).".pdf");
-					   array_push($mimetype,"application/pdf");
-				}
-				*/
+					   if($resultPDF)
+					   {
+						   // ATTACHMENT
+						   $filename=array(); $filedir=array(); $mimetype=array();
+						   array_push($filename,dol_sanitizeFileName($object->ref).".pdf");
+						   array_push($filedir,$conf->expensereport->dir_output . "/" . dol_sanitizeFileName($object->ref) . "/" . dol_sanitizeFileName($object->ref_number).".pdf");
+						   array_push($mimetype,"application/pdf");
+					}
+					*/
 
 
-				// PREPARE SEND
-				$mailfile = new CMailFile($subject, $emailTo, $emailFrom, $message, $filedir, $mimetype, $filename, '', '', 0, -1);
+					// PREPARE SEND
+					$mailfile = new CMailFile($subject, $emailTo, $emailFrom, $message, $filedir, $mimetype, $filename, '', '', 0, -1);
 
-				if (empty($mailfile->error)) {
-					// SEND
-					$result = $mailfile->sendfile();
-					if ($result) {
-						$mesg = $langs->trans('MailSuccessfulySent', $mailfile->getValidAddress($emailFrom, 2), $mailfile->getValidAddress($emailTo, 2));
-						setEventMessages($mesg, null, 'mesgs');
-						header("Location: ".$_SERVER["PHP_SELF"]."?id=".$id);
-						exit;
-					} else {
-						$langs->load("other");
-						if ($mailfile->error) {
-							$mesg = '';
-							$mesg .= $langs->trans('ErrorFailedToSendMail', $emailFrom, $emailTo);
-							$mesg .= '<br>'.$mailfile->error;
-							setEventMessages($mesg, null, 'errors');
+					if (empty($mailfile->error)) {
+						// SEND
+						$result = $mailfile->sendfile();
+						if ($result) {
+							$mesg = $langs->trans('MailSuccessfulySent', $mailfile->getValidAddress($emailFrom, 2), $mailfile->getValidAddress($emailTo, 2));
+							setEventMessages($mesg, null, 'mesgs');
+							header("Location: ".$_SERVER["PHP_SELF"]."?id=".$id);
+							exit;
 						} else {
-							setEventMessages('No mail sent. Feature is disabled by option MAIN_DISABLE_ALL_MAILS', null, 'warnings');
+							$langs->load("other");
+							if ($mailfile->error) {
+								$mesg = '';
+								$mesg .= $langs->trans('ErrorFailedToSendMail', $emailFrom, $emailTo);
+								$mesg .= '<br>'.$mailfile->error;
+								setEventMessages($mesg, null, 'errors');
+							} else {
+								setEventMessages('No mail sent. Feature is disabled by option MAIN_DISABLE_ALL_MAILS', null, 'warnings');
+							}
 						}
+					} else {
+						setEventMessages($mailfile->error, $mailfile->errors, 'errors');
+						$action = '';
 					}
 				} else {
-					setEventMessages($mailfile->error, $mailfile->errors, 'errors');
+					setEventMessages($langs->trans("NoEmailSentBadSenderOrRecipientEmail"), null, 'warnings');
 					$action = '';
 				}
 			} else {
-				setEventMessages($langs->trans("NoEmailSentBadSenderOrRecipientEmail"), null, 'warnings');
-				$action = '';
+				header("Location: ".$_SERVER["PHP_SELF"]."?id=".$id);
+				exit;
 			}
 		} else {
 			setEventMessages($object->error, $object->errors, 'errors');
@@ -703,85 +711,90 @@ if (empty($reshook)) {
 		}
 
 		if ($result > 0) {
-			// Send mail
+			if (getDolGlobalString('EXPENSEREPORT_SEND_EMAIL_ON_STATUS_APPROVAL')) {
+				// Send mail
 
-			// TO
-			$destinataire = new User($db);
-			$destinataire->fetch($object->fk_user_author);
-			$emailTo = $destinataire->email;
+				// TO
+				$destinataire = new User($db);
+				$destinataire->fetch($object->fk_user_author);
+				$emailTo = $destinataire->email;
 
-			// CC
-			$emailCC = getDolGlobalString('NDF_CC_EMAILS');
-			if (empty($emailTo)) {
-				$emailTo = $emailCC;
-			}
-
-			// FROM
-			$expediteur = new User($db);
-			$expediteur->fetch($object->fk_user_approve > 0 ? $object->fk_user_approve : $object->fk_user_validator);
-			$emailFrom = getDolGlobalString('MAIN_MAIL_EMAIL_FROM');
-
-			if ($emailFrom && $emailTo) {
-				$filename = array();
-				$filedir = array();
-				$mimetype = array();
-
-				// SUBJECT
-				$societeName = getDolGlobalString('MAIN_INFO_SOCIETE_NOM');
-				if (getDolGlobalString('MAIN_APPLICATION_TITLE')) {
-					$societeName = getDolGlobalString('MAIN_APPLICATION_TITLE');
+				// CC
+				$emailCC = getDolGlobalString('NDF_CC_EMAILS');
+				if (empty($emailTo)) {
+					$emailTo = $emailCC;
 				}
 
-				$subject = $societeName." - ".$langs->transnoentities("ExpenseReportApproved");
+				// FROM
+				$expediteur = new User($db);
+				$expediteur->fetch($object->fk_user_approve > 0 ? $object->fk_user_approve : $object->fk_user_validator);
+				$emailFrom = getDolGlobalString('MAIN_MAIL_EMAIL_FROM');
 
-				// CONTENT
-				$link = $urlwithroot.'/expensereport/card.php?id='.$object->id;
-				$link = '<a href="'.$link.'">'.$link.'</a>';
-				$message = $langs->transnoentities("ExpenseReportApprovedMessage", $object->ref, $destinataire->getFullName($langs), $expediteur->getFullName($langs), $link);
+				if ($emailFrom && $emailTo) {
+					$filename = array();
+					$filedir = array();
+					$mimetype = array();
 
-				// Rebuilt pdf
-				/*
-				$object->setDocModel($user,"");
-				$resultPDF = expensereport_pdf_create($db,$object,'',"",$langs);
+					// SUBJECT
+					$societeName = getDolGlobalString('MAIN_INFO_SOCIETE_NOM');
+					if (getDolGlobalString('MAIN_APPLICATION_TITLE')) {
+						$societeName = getDolGlobalString('MAIN_APPLICATION_TITLE');
+					}
 
-				if($resultPDF
-				{
-					// ATTACHMENT
-					$filename=array(); $filedir=array(); $mimetype=array();
-					array_push($filename,dol_sanitizeFileName($object->ref).".pdf");
-					array_push($filedir, $conf->expensereport->dir_output."/".dol_sanitizeFileName($object->ref)."/".dol_sanitizeFileName($object->ref).".pdf");
-					array_push($mimetype,"application/pdf");
-				}
-				*/
+					$subject = $societeName." - ".$langs->transnoentities("ExpenseReportApproved");
 
-				$mailfile = new CMailFile($subject, $emailTo, $emailFrom, $message, $filedir, $mimetype, $filename, $emailCC, '', 0, -1);
+					// CONTENT
+					$link = $urlwithroot.'/expensereport/card.php?id='.$object->id;
+					$link = '<a href="'.$link.'">'.$link.'</a>';
+					$message = $langs->transnoentities("ExpenseReportApprovedMessage", $object->ref, $destinataire->getFullName($langs), $expediteur->getFullName($langs), $link);
 
-				if (empty($mailfile->error)) {
-					// SEND
-					$result = $mailfile->sendfile();
-					if ($result) {
-						$mesg = $langs->trans('MailSuccessfulySent', $mailfile->getValidAddress($emailFrom, 2), $mailfile->getValidAddress($emailTo, 2));
-						setEventMessages($mesg, null, 'mesgs');
-						header("Location: ".$_SERVER["PHP_SELF"]."?id=".$id);
-						exit;
-					} else {
-						$langs->load("other");
-						if ($mailfile->error) {
-							$mesg = '';
-							$mesg .= $langs->trans('ErrorFailedToSendMail', $emailFrom, $emailTo);
-							$mesg .= '<br>'.$mailfile->error;
-							setEventMessages($mesg, null, 'errors');
+					// Rebuilt pdf
+					/*
+					$object->setDocModel($user,"");
+					$resultPDF = expensereport_pdf_create($db,$object,'',"",$langs);
+
+					if($resultPDF
+					{
+						// ATTACHMENT
+						$filename=array(); $filedir=array(); $mimetype=array();
+						array_push($filename,dol_sanitizeFileName($object->ref).".pdf");
+						array_push($filedir, $conf->expensereport->dir_output."/".dol_sanitizeFileName($object->ref)."/".dol_sanitizeFileName($object->ref).".pdf");
+						array_push($mimetype,"application/pdf");
+					}
+					*/
+
+					$mailfile = new CMailFile($subject, $emailTo, $emailFrom, $message, $filedir, $mimetype, $filename, $emailCC, '', 0, -1);
+
+					if (empty($mailfile->error)) {
+						// SEND
+						$result = $mailfile->sendfile();
+						if ($result) {
+							$mesg = $langs->trans('MailSuccessfulySent', $mailfile->getValidAddress($emailFrom, 2), $mailfile->getValidAddress($emailTo, 2));
+							setEventMessages($mesg, null, 'mesgs');
+							header("Location: ".$_SERVER["PHP_SELF"]."?id=".$id);
+							exit;
 						} else {
-							setEventMessages('No mail sent. Feature is disabled by option MAIN_DISABLE_ALL_MAILS', null, 'warnings');
+							$langs->load("other");
+							if ($mailfile->error) {
+								$mesg = '';
+								$mesg .= $langs->trans('ErrorFailedToSendMail', $emailFrom, $emailTo);
+								$mesg .= '<br>'.$mailfile->error;
+								setEventMessages($mesg, null, 'errors');
+							} else {
+								setEventMessages('No mail sent. Feature is disabled by option MAIN_DISABLE_ALL_MAILS', null, 'warnings');
+							}
 						}
+					} else {
+						setEventMessages($mailfile->error, $mailfile->errors, 'errors');
+						$action = '';
 					}
 				} else {
-					setEventMessages($mailfile->error, $mailfile->errors, 'errors');
+					setEventMessages($langs->trans("NoEmailSentBadSenderOrRecipientEmail"), null, 'warnings');
 					$action = '';
 				}
 			} else {
-				setEventMessages($langs->trans("NoEmailSentBadSenderOrRecipientEmail"), null, 'warnings');
-				$action = '';
+				header("Location: ".$_SERVER["PHP_SELF"]."?id=".$id);
+				exit;
 			}
 		} else {
 			setEventMessages($langs->trans("FailedtoSetToApprove"), null, 'warnings');
@@ -821,80 +834,85 @@ if (empty($reshook)) {
 		}
 
 		if ($result > 0) {
-			// Send mail
+			if (getDolGlobalString('EXPENSEREPORT_SEND_EMAIL_ON_STATUS_APPROVAL')) {
+				// Send mail
 
-			// TO
-			$destinataire = new User($db);
-			$destinataire->fetch($object->fk_user_author);
-			$emailTo = $destinataire->email;
+				// TO
+				$destinataire = new User($db);
+				$destinataire->fetch($object->fk_user_author);
+				$emailTo = $destinataire->email;
 
-			// FROM
-			$expediteur = new User($db);
-			$expediteur->fetch($object->fk_user_refuse);
-			$emailFrom = getDolGlobalString('MAIN_MAIL_EMAIL_FROM');
+				// FROM
+				$expediteur = new User($db);
+				$expediteur->fetch($object->fk_user_refuse);
+				$emailFrom = getDolGlobalString('MAIN_MAIL_EMAIL_FROM');
 
-			if ($emailFrom && $emailTo) {
-				$filename = array();
-				$filedir = array();
-				$mimetype = array();
+				if ($emailFrom && $emailTo) {
+					$filename = array();
+					$filedir = array();
+					$mimetype = array();
 
-				// SUBJECT
-				$societeName = getDolGlobalString('MAIN_INFO_SOCIETE_NOM');
-				if (getDolGlobalString('MAIN_APPLICATION_TITLE')) {
-					$societeName = getDolGlobalString('MAIN_APPLICATION_TITLE');
-				}
+					// SUBJECT
+					$societeName = getDolGlobalString('MAIN_INFO_SOCIETE_NOM');
+					if (getDolGlobalString('MAIN_APPLICATION_TITLE')) {
+						$societeName = getDolGlobalString('MAIN_APPLICATION_TITLE');
+					}
 
-				$subject = $societeName." - ".$langs->transnoentities("ExpenseReportRefused");
+					$subject = $societeName." - ".$langs->transnoentities("ExpenseReportRefused");
 
-				// CONTENT
-				$link = $urlwithroot.'/expensereport/card.php?id='.$object->id;
-				$link = '<a href="'.$link.'">'.$link.'</a>';
-				$message = $langs->transnoentities("ExpenseReportRefusedMessage", $object->ref, $destinataire->getFullName($langs), $expediteur->getFullName($langs), $detailRefuse, $link);
+					// CONTENT
+					$link = $urlwithroot.'/expensereport/card.php?id='.$object->id;
+					$link = '<a href="'.$link.'">'.$link.'</a>';
+					$message = $langs->transnoentities("ExpenseReportRefusedMessage", $object->ref, $destinataire->getFullName($langs), $expediteur->getFullName($langs), $detailRefuse, $link);
 
-				// Rebuilt pdf
-				/*
-				$object->setDocModel($user,"");
-				$resultPDF = expensereport_pdf_create($db,$object,'',"",$langs);
+					// Rebuilt pdf
+					/*
+					$object->setDocModel($user,"");
+					$resultPDF = expensereport_pdf_create($db,$object,'',"",$langs);
 
-				if($resultPDF
-				{
-					// ATTACHMENT
-					$filename=array(); $filedir=array(); $mimetype=array();
-					array_push($filename,dol_sanitizeFileName($object->ref).".pdf");
-					array_push($filedir, $conf->expensereport->dir_output."/".dol_sanitizeFileName($object->ref)."/".dol_sanitizeFileName($object->ref).".pdf");
-					array_push($mimetype,"application/pdf");
-				}
-				*/
+					if($resultPDF
+					{
+						// ATTACHMENT
+						$filename=array(); $filedir=array(); $mimetype=array();
+						array_push($filename,dol_sanitizeFileName($object->ref).".pdf");
+						array_push($filedir, $conf->expensereport->dir_output."/".dol_sanitizeFileName($object->ref)."/".dol_sanitizeFileName($object->ref).".pdf");
+						array_push($mimetype,"application/pdf");
+					}
+					*/
 
-				// PREPARE SEND
-				$mailfile = new CMailFile($subject, $emailTo, $emailFrom, $message, $filedir, $mimetype, $filename, '', '', 0, -1);
+					// PREPARE SEND
+					$mailfile = new CMailFile($subject, $emailTo, $emailFrom, $message, $filedir, $mimetype, $filename, '', '', 0, -1);
 
-				if (empty($mailfile->error)) {
-					// SEND
-					$result = $mailfile->sendfile();
-					if ($result) {
-						$mesg = $langs->trans('MailSuccessfulySent', $mailfile->getValidAddress($emailFrom, 2), $mailfile->getValidAddress($emailTo, 2));
-						setEventMessages($mesg, null, 'mesgs');
-						header("Location: ".$_SERVER["PHP_SELF"]."?id=".$id);
-						exit;
-					} else {
-						$langs->load("other");
-						if ($mailfile->error) {
-							$mesg = '';
-							$mesg .= $langs->trans('ErrorFailedToSendMail', $emailFrom, $emailTo);
-							$mesg .= '<br>'.$mailfile->error;
-							setEventMessages($mesg, null, 'errors');
+					if (empty($mailfile->error)) {
+						// SEND
+						$result = $mailfile->sendfile();
+						if ($result) {
+							$mesg = $langs->trans('MailSuccessfulySent', $mailfile->getValidAddress($emailFrom, 2), $mailfile->getValidAddress($emailTo, 2));
+							setEventMessages($mesg, null, 'mesgs');
+							header("Location: ".$_SERVER["PHP_SELF"]."?id=".$id);
+							exit;
 						} else {
-							setEventMessages('No mail sent. Feature is disabled by option MAIN_DISABLE_ALL_MAILS', null, 'warnings');
+							$langs->load("other");
+							if ($mailfile->error) {
+								$mesg = '';
+								$mesg .= $langs->trans('ErrorFailedToSendMail', $emailFrom, $emailTo);
+								$mesg .= '<br>'.$mailfile->error;
+								setEventMessages($mesg, null, 'errors');
+							} else {
+								setEventMessages('No mail sent. Feature is disabled by option MAIN_DISABLE_ALL_MAILS', null, 'warnings');
+							}
 						}
+					} else {
+						setEventMessages($mailfile->error, $mailfile->errors, 'errors');
+						$action = '';
 					}
 				} else {
-					setEventMessages($mailfile->error, $mailfile->errors, 'errors');
+					setEventMessages($langs->trans("NoEmailSentBadSenderOrRecipientEmail"), null, 'warnings');
 					$action = '';
 				}
 			} else {
-				setEventMessages($langs->trans("NoEmailSentBadSenderOrRecipientEmail"), null, 'warnings');
-				$action = '';
+				header("Location: ".$_SERVER["PHP_SELF"]."?id=".$id);
+				exit;
 			}
 		} else {
 			setEventMessages($langs->trans("FailedtoSetToDeny"), null, 'warnings');
@@ -939,80 +957,85 @@ if (empty($reshook)) {
 				}
 
 				if ($result > 0) {
-					// Send mail
+					if (getDolGlobalString('EXPENSEREPORT_SEND_EMAIL_ON_STATUS_APPROVAL')) {
+						// Send mail
 
-					// TO
-					$destinataire = new User($db);
-					$destinataire->fetch($object->fk_user_author);
-					$emailTo = $destinataire->email;
+						// TO
+						$destinataire = new User($db);
+						$destinataire->fetch($object->fk_user_author);
+						$emailTo = $destinataire->email;
 
-					// FROM
-					$expediteur = new User($db);
-					$expediteur->fetch($object->fk_user_cancel);
-					$emailFrom = getDolGlobalString('MAIN_MAIL_EMAIL_FROM');
+						// FROM
+						$expediteur = new User($db);
+						$expediteur->fetch($object->fk_user_cancel);
+						$emailFrom = getDolGlobalString('MAIN_MAIL_EMAIL_FROM');
 
-					if ($emailFrom && $emailTo) {
-						$filename = array();
-						$filedir = array();
-						$mimetype = array();
+						if ($emailFrom && $emailTo) {
+							$filename = array();
+							$filedir = array();
+							$mimetype = array();
 
-						// SUBJECT
-						$societeName = getDolGlobalString('MAIN_INFO_SOCIETE_NOM');
-						if (getDolGlobalString('MAIN_APPLICATION_TITLE')) {
-							$societeName = getDolGlobalString('MAIN_APPLICATION_TITLE');
-						}
+							// SUBJECT
+							$societeName = getDolGlobalString('MAIN_INFO_SOCIETE_NOM');
+							if (getDolGlobalString('MAIN_APPLICATION_TITLE')) {
+								$societeName = getDolGlobalString('MAIN_APPLICATION_TITLE');
+							}
 
-						$subject = $societeName." - ".$langs->transnoentities("ExpenseReportCanceled");
+							$subject = $societeName." - ".$langs->transnoentities("ExpenseReportCanceled");
 
-						// CONTENT
-						$link = $urlwithroot.'/expensereport/card.php?id='.$object->id;
-						$link = '<a href="'.$link.'">'.$link.'</a>';
-						$message = $langs->transnoentities("ExpenseReportCanceledMessage", $object->ref, $destinataire->getFullName($langs), $expediteur->getFullName($langs), $detailCancel, $link);
+							// CONTENT
+							$link = $urlwithroot.'/expensereport/card.php?id='.$object->id;
+							$link = '<a href="'.$link.'">'.$link.'</a>';
+							$message = $langs->transnoentities("ExpenseReportCanceledMessage", $object->ref, $destinataire->getFullName($langs), $expediteur->getFullName($langs), $detailCancel, $link);
 
-						// Rebuilt pdf
-						/*
-						$object->setDocModel($user,"");
-						$resultPDF = expensereport_pdf_create($db,$object,'',"",$langs);
+							// Rebuilt pdf
+							/*
+							$object->setDocModel($user,"");
+							$resultPDF = expensereport_pdf_create($db,$object,'',"",$langs);
 
-						if($resultPDF
-						{
-							// ATTACHMENT
-							$filename=array(); $filedir=array(); $mimetype=array();
-							array_push($filename,dol_sanitizeFileName($object->ref).".pdf");
-							array_push($filedir, $conf->expensereport->dir_output."/".dol_sanitizeFileName($object->ref)."/".dol_sanitizeFileName($object->ref).".pdf");
-							array_push($mimetype,"application/pdf");
-						}
-						*/
+							if($resultPDF
+							{
+								// ATTACHMENT
+								$filename=array(); $filedir=array(); $mimetype=array();
+								array_push($filename,dol_sanitizeFileName($object->ref).".pdf");
+								array_push($filedir, $conf->expensereport->dir_output."/".dol_sanitizeFileName($object->ref)."/".dol_sanitizeFileName($object->ref).".pdf");
+								array_push($mimetype,"application/pdf");
+							}
+							*/
 
-						// PREPARE SEND
-						$mailfile = new CMailFile($subject, $emailTo, $emailFrom, $message, $filedir, $mimetype, $filename, '', '', 0, -1);
+							// PREPARE SEND
+							$mailfile = new CMailFile($subject, $emailTo, $emailFrom, $message, $filedir, $mimetype, $filename, '', '', 0, -1);
 
-						if (empty($mailfile->error)) {
-							// SEND
-							$result = $mailfile->sendfile();
-							if ($result) {
-								$mesg = $langs->trans('MailSuccessfulySent', $mailfile->getValidAddress($emailFrom, 2), $mailfile->getValidAddress($emailTo, 2));
-								setEventMessages($mesg, null, 'mesgs');
-								header("Location: ".$_SERVER["PHP_SELF"]."?id=".$id);
-								exit;
-							} else {
-								$langs->load("other");
-								if ($mailfile->error) {
-									$mesg = '';
-									$mesg .= $langs->trans('ErrorFailedToSendMail', $emailFrom, $emailTo);
-									$mesg .= '<br>'.$mailfile->error;
-									setEventMessages($mesg, null, 'errors');
+							if (empty($mailfile->error)) {
+								// SEND
+								$result = $mailfile->sendfile();
+								if ($result) {
+									$mesg = $langs->trans('MailSuccessfulySent', $mailfile->getValidAddress($emailFrom, 2), $mailfile->getValidAddress($emailTo, 2));
+									setEventMessages($mesg, null, 'mesgs');
+									header("Location: ".$_SERVER["PHP_SELF"]."?id=".$id);
+									exit;
 								} else {
-									setEventMessages('No mail sent. Feature is disabled by option MAIN_DISABLE_ALL_MAILS', null, 'warnings');
+									$langs->load("other");
+									if ($mailfile->error) {
+										$mesg = '';
+										$mesg .= $langs->trans('ErrorFailedToSendMail', $emailFrom, $emailTo);
+										$mesg .= '<br>'.$mailfile->error;
+										setEventMessages($mesg, null, 'errors');
+									} else {
+										setEventMessages('No mail sent. Feature is disabled by option MAIN_DISABLE_ALL_MAILS', null, 'warnings');
+									}
 								}
+							} else {
+								setEventMessages($mailfile->error, $mailfile->errors, 'errors');
+								$action = '';
 							}
 						} else {
-							setEventMessages($mailfile->error, $mailfile->errors, 'errors');
+							setEventMessages($langs->trans("NoEmailSentBadSenderOrRecipientEmail"), null, 'warnings');
 							$action = '';
 						}
 					} else {
-						setEventMessages($langs->trans("NoEmailSentBadSenderOrRecipientEmail"), null, 'warnings');
-						$action = '';
+						header("Location: ".$_SERVER["PHP_SELF"]."?id=".$id);
+						exit;
 					}
 				} else {
 					setEventMessages($langs->trans("FailedToSetToCancel"), null, 'warnings');
@@ -1131,8 +1154,7 @@ if (empty($reshook)) {
 		}
 
 		if ($result > 0) {
-			// TODO We must never send an email without a setup or confirm option to choose if email is
-			// sent or not. So we add a hidden constant to avoid this for the moment.
+			// Email is sent only if option is enabled into the setup of module
 			if (getDolGlobalString('EXPENSEREPORT_SEND_EMAIL_ON_STATUS_PAID')) {
 				// Send mail
 
@@ -2016,7 +2038,6 @@ if ($action == 'create') {
 			if ($object->status == ExpenseReport::STATUS_CLOSED) {
 				$rowspan += 2;
 			}
-			print "</td>";
 			print '</tr>';
 
 			print '<tr>';
@@ -2038,6 +2059,7 @@ if ($action == 'create') {
 			print '<td>'.$langs->trans("AmountTTC").'</td>';
 			print '<td class="nowrap amountcard">'.price($object->total_ttc, 1, '', 1, -1, -1, $conf->currency).'</td>';
 			print '</tr>';
+			print '</table>';
 
 			// List of payments already done
 			$canSeeBankAccount = isModEnabled('bank') && $user->hasRight('banque', 'lire');
@@ -2159,9 +2181,9 @@ if ($action == 'create') {
 			print "</table>";
 			print '</div>';
 
+			print '</div>'; // end fichehalfright
+			print '</div>'; // end fichecenter
 			print '<div class="clearboth"></div>';
-			print '</div>';
-
 
 			print '<br><br>';
 
@@ -2867,7 +2889,7 @@ if ($action != 'create' && $action != 'edit' && $action != 'editline') {
 	if ($user->hasRight('expensereport', 'creer') && $object->status == ExpenseReport::STATUS_DRAFT) {
 		if (in_array($object->fk_user_author, $childids) || $user->hasRight('expensereport', 'writeall_advance')) {
 			// Modify
-			print '<div class="inline-block divButAction"><a class="butAction" href="'.$_SERVER["PHP_SELF"].'?action=edit&token='.newToken().'&id='.$object->id.'">'.$langs->trans('Modify').'</a></div>';
+			print dolGetButtonAction($langs->trans('Modify'), '', 'edit', $_SERVER["PHP_SELF"].'?action=edit&token='.newToken().'&id='.$object->id);
 
 			// Validate
 			if (count($object->lines) > 0) {
@@ -2884,7 +2906,7 @@ if ($action != 'create' && $action != 'edit' && $action != 'editline') {
 	if ($user->hasRight('expensereport', 'creer') && $object->status == ExpenseReport::STATUS_REFUSED) {
 		if ($user->id == $object->fk_user_author || $user->id == $object->fk_user_valid) {
 			// Modify
-			print '<div class="inline-block divButAction"><a class="butAction" href="'.$_SERVER["PHP_SELF"].'?action=edit&token='.newToken().'&id='.$object->id.'">'.$langs->trans('Modify').'</a></div>';
+			print dolGetButtonAction($langs->trans('Modify'), '', 'edit', $_SERVER["PHP_SELF"].'?action=edit&token='.newToken().'&id='.$object->id);
 
 			print '<div class="inline-block divButAction"><a class="butAction" href="'.$_SERVER["PHP_SELF"].'?action=save_from_refuse&token='.newToken().'&id='.$object->id.'">'.$langs->trans('ValidateAndSubmit').'</a></div>';
 		}

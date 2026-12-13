@@ -55,7 +55,7 @@ $contextpage = GETPOST('contextpage', 'aZ') ? GETPOST('contextpage', 'aZ') : 'ad
 $page_y = GETPOSTINT('page_y');
 
 // Load translation files required by the page
-$langs->loadLangs(array('admin', 'companies', 'bills'));
+$langs->loadLangs(array('admin', 'companies', 'bills', 'compta'));
 
 if (!$user->admin) {
 	accessforbidden();
@@ -101,7 +101,7 @@ if (($action == 'update' && !GETPOST("cancel", 'alpha'))
 		// Check we can change country
 		include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
 		if ($mysoc->country_code == 'FR' && $tmparray['code'] != $mysoc->country_code && isALNERunningVersion()) {
-			$langs->load("blockedlog");
+			$langs->loadLangs(array("blockedlog", "blockedlogcert"));
 			setEventMessages($langs->trans("BlockedLogCountryChangeNotAllowedFR"), null, 'errors');
 			$error++;
 		} else {

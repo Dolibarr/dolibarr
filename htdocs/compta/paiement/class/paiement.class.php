@@ -253,6 +253,8 @@ class Paiement extends CommonObject
 			$sql .= " AND p.ref = '".$this->db->escape($ref)."'";
 		} elseif ($fk_bank) {
 			$sql .= ' AND p.fk_bank = '.((int) $fk_bank);
+		} else {
+			return 0;
 		}
 
 		$resql = $this->db->query($sql);

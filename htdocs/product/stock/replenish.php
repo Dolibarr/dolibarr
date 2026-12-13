@@ -778,6 +778,11 @@ if (!empty($salert)) {
 	$param .= '&salert='.urlencode($salert);
 }
 
+// Add $param from hooks
+$parameters = array();
+$reshook = $hookmanager->executeHooks('printFieldListSearchParam', $parameters, $object, $action);	// Note that $action and $object may have been modified by hook
+$param .= $hookmanager->resPrint;
+
 $stocklabel = $langs->trans('Stock');
 $stocklabelbis = $langs->trans('Stock');
 $stocktooltip = '';
@@ -1004,7 +1009,6 @@ while ($i < ($limit ? min($num, $limit) : $num)) {
 
 		print '<td class="tdoverflowmax200" title="' . dol_escape_htmltag($objp->label) . '">';
 		print dol_escape_htmltag($objp->label);
-		print '<input type="hidden" name="desc' . $i . '" value="' . dol_escape_htmltag($objp->description) . '">'; // TODO Remove this and make a fetch to get description when creating order instead of a GETPOST
 		print '</td>';
 
 		if (isModEnabled("service") && $type == 1) {
