@@ -5087,7 +5087,7 @@ abstract class CommonObject
 		// Important for pdf generation time reduction
 		// This boolean is true if $this->linkedObjects has already been loaded with all objects linked without filter
 		// If you need to force the reload, you can call clearObjectLinkedCache() before calling fetchObjectLinked()
-		if ($this->id > 0 && !empty($this->linkedObjectsFullLoaded[$this->id])) {
+		if (empty($relationtype) && $this->id > 0 && !empty($this->linkedObjectsFullLoaded[$this->id])) {
 			return 1;
 		}
 
@@ -5104,7 +5104,8 @@ abstract class CommonObject
 			'clause' => $clause,
 			'alsosametype' => $alsosametype,
 			'orderby' => $orderby,
-			'loadalsoobjects' => $loadalsoobjects
+			'loadalsoobjects' => $loadalsoobjects,
+			'relationtype' => $relationtype
 		);
 		$reshook = $hookmanager->executeHooks('fetchObjectLinked', $parameters, $this, $action); // Note that $action and $object may have been modified by some hooks
 		if ($reshook > 0) {
@@ -5179,7 +5180,7 @@ abstract class CommonObject
 		} else {
 			$sql .= "((fk_source = ".((int) $sourceid)." AND sourcetype = '".$this->db->escape($sourcetype)."')";
 			$sql .= " ".$this->db->sanitize($clause)." (fk_target = ".((int) $targetid)." AND targettype = '".$this->db->escape($targettype)."'))";
-			if ($loadalsoobjects && $this->id > 0 && $sourceid == $this->id && $sourcetype == $this->element && $targetid == $this->id && $targettype == $this->element && $clause == 'OR') {
+			if (empty($relationtype) && $loadalsoobjects && $this->id > 0 && $sourceid == $this->id && $sourcetype == $this->element && $targetid == $this->id && $targettype == $this->element && $clause == 'OR') {
 				$this->linkedObjectsFullLoaded[$this->id] = true;
 			}
 		}
