@@ -309,6 +309,10 @@ class Documents extends DolibarrApi
 		if ($result == 0) {
 			throw new RestException(404, $objectlabel.' not found');
 		}
+		// The access was checked on the directory of original_file, so it must be the directory of the object found with the file name
+		if (dol_basename(dirname($relativefile)) !== dol_sanitizeFileName((string) $tmpobject->ref)) {
+			throw new RestException(400, 'original_file must be into the directory of the '.$objectlabel.' it is generated for');
+		}
 
 		$templateused = $doctemplate ? $doctemplate : $tmpobject->model_pdf;
 		$result = $tmpobject->generateDocument($templateused, $outputlangs, $hidedetails, $hidedesc, $hideref);
