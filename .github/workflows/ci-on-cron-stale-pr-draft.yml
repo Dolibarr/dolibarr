@@ -48,7 +48,7 @@ jobs:
             echo "PR #$PR_NUMBER: $PR_TITLE"
             echo "Created:      $CREATED_AT"
             echo "Last updated: $UPDATED_AT"
-            echo "========================================"
+            echo "----------------------------------------"
 
             COMMENT="This draft PR has been closed automatically because it has not been updated for more than 1 month. If you are still working on it, feel free to reopen it (or submit a new PR) once it is ready."
 
