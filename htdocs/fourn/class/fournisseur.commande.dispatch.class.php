@@ -49,6 +49,11 @@ class CommandeFournisseurDispatch extends ReceptionLineBatch
 	 */
 	public $fk_commandefourndet;
 
+	/**
+	 * @var stdClass[] Detail of lot of the line (eatby, sellby, batch, qty), filled by Reception::fetch_lines() and printed by PDF models
+	 */
+	public $detail_batch = array();
+
 
 	/**
 	 *  Create object into database

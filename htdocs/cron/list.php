@@ -78,9 +78,10 @@ $search_lastresult = GETPOST("search_lastresult", "alphawithlgt");
 $search_processing = GETPOST("search_processing", 'int');
 $securitykey = GETPOST('securitykey', 'alpha');
 
-$outputdir = $conf->cron->dir_output;
+// $conf->cron does not exist when the module is disabled (access is refused below, after the permission check)
+$outputdir = $conf->cron->dir_output ?? '';
 if (empty($outputdir)) {
-	$outputdir = $conf->cronjob->dir_output;
+	$outputdir = $conf->cronjob->dir_output ?? '';
 }
 $diroutputmassaction = $outputdir.'/temp/massgeneration/'.$user->id;
 
