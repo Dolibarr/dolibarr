@@ -524,9 +524,6 @@ while ($i < $imaxinloop) {
 	$companystatic->id = $obj->soc_id;
 	$companystatic->name = $obj->nom;
 
-	$company = new Societe($db);
-	$result = $company->fetch($obj->socid);
-
 	print '<tr class="oddeven">';
 	if (getDolGlobalString('MAIN_CHECKBOX_LEFT_COLUMN')) {
 		print '<td class="nowrap center">';

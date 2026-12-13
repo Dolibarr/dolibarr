@@ -132,9 +132,6 @@ class Webhook extends DolibarrApi
 		} else {
 			throw new RestException(503, 'Error when retrieve targets : '.$this->db->lasterror());
 		}
-		if (!count($obj_ret)) {
-			throw new RestException(404, 'Targets not found');
-		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
 		if ($pagination_data) {
