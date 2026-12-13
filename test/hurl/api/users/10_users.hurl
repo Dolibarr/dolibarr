@@ -7,7 +7,7 @@ GET http://{{hostnport}}/api/index.php/users?sortfield=t.rowid&sortorder=ASC
 HTTP 200
 
 # GET sorted users
-GET http://{{hostnport}}/api/index.php/users?sortfield=t.rowid&sortorder=DSC
+GET http://{{hostnport}}/api/index.php/users?sortfield=t.rowid&sortorder=DESC
 HTTP 200
 
 # GET with limit and page
@@ -44,11 +44,11 @@ HTTP 400
 # POST {}
 POST http://{{hostnport}}/api/index.php/users
 {}
-HTTP 500
+HTTP 400
 [Asserts]
 jsonpath "$.error" exists
-jsonpath "$.error.code" == 500
-jsonpath "$.error.message" == "Internal Server Error: login field missing"
+jsonpath "$.error.code" == 400
+jsonpath "$.error.message" == "Bad Request: login field missing"
 
 # DELETE
 DELETE http://{{hostnport}}/api/index.php/users/
