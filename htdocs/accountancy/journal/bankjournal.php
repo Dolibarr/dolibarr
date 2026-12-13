@@ -13,6 +13,7 @@
  * Copyright (C) 2018-2024	Eric Seigne					<eric.seigne@cap-rel.fr>
  * Copyright (C) 2021		Gauthier VERDOL				<gauthier.verdol@atm-consulting.fr>
  * Copyright (C) 2024-2026	MDW							<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026		Joachim Kueter				<git-jk@bloxera.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -249,12 +250,14 @@ $tabbq = array();
 $tabtp = array();
 $tabtype = array();
 $tabmoreinfo = array();
+/** @var array<int|string,string> $tabsubledgervarious Label of the subledger accounts used by miscellaneous payments */
+$tabsubledgervarious = array();
 
 '
 @phan-var-force array<array{id:mixed,name:mixed,code_compta_client:string,email:string}> $tabcompany
 @phan-var-force array<array{id:int,name:string,lastname:string,firstname:string,email:string,accountancy_code:string,status:int> $tabuser
 @phan-var-force array<int,array{date:string,type_payment:string,ref:string,fk_bank:int,ban_account_ref:string,fk_bank_account:int,lib:string,type:string}> $tabpay
-@phan-var-force array<array{lib:string,date?:int|string,type_payment?:string,ref?:string,fk_bank?:int,ban_account_ref?:string,fk_bank_account?:int,type?:string,bank_account_ref?:string,paymentid?:int,paymentsupplierid?:int,soclib?:string,paymentscid?:int,paymentdonationid?:int,paymentsubscriptionid?:int,paymentvatid?:int,paymentsalid?:int,paymentexpensereport?:int,paymentvariousid?:int,account_various?:string,paymentloanid?:int}> $tabtp
+@phan-var-force array<array{lib:string,date?:int|string,type_payment?:string,ref?:string,fk_bank?:int,ban_account_ref?:string,fk_bank_account?:int,type?:string,bank_account_ref?:string,paymentid?:int,paymentsupplierid?:int,soclib?:string,socialcontributionid?:int,paymentdonationid?:int,paymentsubscriptionid?:int,paymentvatid?:int,paymentsalid?:int,paymentexpensereport?:int,paymentvariousid?:int,account_various?:string,paymentloanid?:int}> $tabtp
 ';
 
 $account_customer = 'NotDefined';
@@ -341,7 +344,7 @@ if ($result) {
 		// Set accountancy code for user
 		// $obj->accountancy_code is the accountancy_code of table u=user (but it is defined only if
 		// a link with type 'user' exists and user as a subledger account)
-		$accountancy_code_user_general = (!empty($obj->accountancy_code_user_general)) ? $obj->accountancy_code_user_general : $account_employee;
+		$accountancy_code_user_general = (!empty($obj->accountancy_code_user_general) && $obj->accountancy_code_user_general != '-1') ? $obj->accountancy_code_user_general : $account_employee;
 		$compta_user = (!empty($obj->accountancy_code) ? $obj->accountancy_code : '');
 
 		$tabuser[$obj->rowid] = array(
@@ -569,7 +572,7 @@ if ($result) {
 					}
 
 					$tabpay[$obj->rowid]["soclib"] = $chargestatic->getNomUrl(1, '30');
-					$tabpay[$obj->rowid]["paymentscid"] = $chargestatic->id;
+					$tabpay[$obj->rowid]["socialcontributionid"] = $chargestatic->id;
 				} elseif ($links[$key]['type'] == 'payment_donation') {
 					$paymentdonstatic->id = $links[$key]['url_id'];
 					$paymentdonstatic->ref = (string) $links[$key]['url_id'];
@@ -577,6 +580,22 @@ if ($result) {
 					$tabpay[$obj->rowid]["lib"] .= ' '.$paymentdonstatic->getNomUrl(2);
 					$tabpay[$obj->rowid]["paymentdonationid"] = $paymentdonstatic->id;
 					$tabtp[$obj->rowid][$account_pay_donation] = isset($tabtp[$obj->rowid][$account_pay_donation]) ? $tabtp[$obj->rowid][$account_pay_donation] + $amounttouse : $amounttouse;
+
+					// Retrieve the donor of the donation of the payment, as in the list of bank entries
+					$tmppaymentdonation = new PaymentDonation($db);
+					if ($tmppaymentdonation->fetch($paymentdonstatic->id) > 0) {
+						$tmpdonation = new Don($db);
+						if ($tmpdonation->fetch($tmppaymentdonation->fk_donation) > 0) {
+							if ($tmpdonation->socid > 0 && $tmpdonation->fetch_thirdparty() > 0) {
+								$tabpay[$obj->rowid]["soclib"] = $tmpdonation->thirdparty->getNomUrl(1, '', 30);
+							} else {
+								$donorname = (!empty($tmpdonation->societe) ? $tmpdonation->societe : $tmpdonation->getFullName($langs));
+								if ($donorname) {
+									$tabpay[$obj->rowid]["soclib"] = dolPrintLabel($donorname);
+								}
+							}
+						}
+					}
 				} elseif ($links[$key]['type'] == 'member') {
 					$paymentsubscriptionstatic->id = $links[$key]['url_id'];
 					$paymentsubscriptionstatic->ref = (string) $links[$key]['url_id'];
@@ -621,7 +640,7 @@ if ($result) {
 						}
 
 						if (empty($obj->typeop_user)) {	// Add test to avoid adding amount twice if a link already exists also on user.
-							$accountancy_code_user_general = (!empty($obj->accountancy_code_user_general)) ? $obj->accountancy_code_user_general : $account_employee;
+							$accountancy_code_user_general = (!empty($obj->accountancy_code_user_general) && $obj->accountancy_code_user_general != '-1') ? $obj->accountancy_code_user_general : $account_employee;
 							$compta_user = $userstatic->accountancy_code;
 							if ($compta_user) {
 								$tabtp[$obj->rowid][$compta_user] = isset($tabtp[$obj->rowid][$compta_user]) ? $tabtp[$obj->rowid][$compta_user] + $amounttouse : $amounttouse;
@@ -652,6 +671,9 @@ if ($result) {
 					$account_various = (!empty($paymentvariousstatic->accountancy_code) ? $paymentvariousstatic->accountancy_code : (!empty($obj->numero_compte) ? $obj->numero_compte : 'NotDefined')); // NotDefined is a reserved word
 					$account_subledger = (!empty($paymentvariousstatic->subledger_account) ? $paymentvariousstatic->subledger_account : ''); // NotDefined is a reserved word
 					$tabpay[$obj->rowid]["account_various"] = $account_various;
+					if ($account_subledger !== '') {
+						$tabsubledgervarious[$account_subledger] = '';
+					}
 					$tabtp[$obj->rowid][$account_subledger] = isset($tabtp[$obj->rowid][$account_subledger]) ? $tabtp[$obj->rowid][$account_subledger] + $amounttouse : $amounttouse;
 				} elseif ($links[$key]['type'] == 'payment_loan') {
 					$paymentloanstatic->id = $links[$key]['url_id'];
@@ -740,6 +762,49 @@ if (!$error && $action == 'writebookkeeping' && $user->hasRight('accounting', 'b
 
 	$accountingaccountsuspense = new AccountingAccount($db);
 	$accountingaccountsuspense->fetch(0, getDolGlobalString('ACCOUNTING_ACCOUNT_SUSPENSE'), true);
+
+	// Find the label of the subledger accounts of miscellaneous payments (thirdparty first, then user, like FormAccounting::select_auxaccount())
+	$arrayofcodes = array();
+	foreach (array_keys($tabsubledgervarious) as $tmpcode) {
+		if (preg_match('/^[0-9\p{L}_\-\. ]+$/u', (string) $tmpcode)) {	// Only codes kept unchanged by sanitize()
+			$arrayofcodes[] = "'".$db->escape((string) $tmpcode)."'";
+		}
+	}
+	if (!empty($arrayofcodes)) {
+		$listofcodes = implode(',', $arrayofcodes);
+		$sqlsubledger = "SELECT nom as name, code_compta, code_compta_fournisseur FROM ".MAIN_DB_PREFIX."societe";
+		$sqlsubledger .= " WHERE entity IN (".getEntity('societe').")";
+		$sqlsubledger .= " AND (code_compta IN (".$db->sanitize($listofcodes, 1, 0, 1).") OR code_compta_fournisseur IN (".$db->sanitize($listofcodes, 1, 0, 1)."))";
+		$sqlsubledger .= " ORDER BY rowid";
+		$resqlsubledger = $db->query($sqlsubledger);
+		if ($resqlsubledger) {
+			while ($objsubledger = $db->fetch_object($resqlsubledger)) {
+				foreach (array($objsubledger->code_compta, $objsubledger->code_compta_fournisseur) as $tmpcode) {
+					if ((string) $tmpcode !== '' && isset($tabsubledgervarious[$tmpcode]) && $tabsubledgervarious[$tmpcode] === '') {
+						$tabsubledgervarious[$tmpcode] = $objsubledger->name;
+					}
+				}
+			}
+			$db->free($resqlsubledger);
+		} else {
+			dol_print_error($db);
+		}
+		$sqlsubledger = "SELECT lastname, firstname, accountancy_code FROM ".MAIN_DB_PREFIX."user";
+		$sqlsubledger .= " WHERE entity IN (".getEntity('user').")";
+		$sqlsubledger .= " AND accountancy_code IN (".$db->sanitize($listofcodes, 1, 0, 1).")";
+		$sqlsubledger .= " ORDER BY rowid";
+		$resqlsubledger = $db->query($sqlsubledger);
+		if ($resqlsubledger) {
+			while ($objsubledger = $db->fetch_object($resqlsubledger)) {
+				if (isset($tabsubledgervarious[$objsubledger->accountancy_code]) && $tabsubledgervarious[$objsubledger->accountancy_code] === '') {
+					$tabsubledgervarious[$objsubledger->accountancy_code] = dolGetFirstLastname($objsubledger->firstname, $objsubledger->lastname);
+				}
+			}
+			$db->free($resqlsubledger);
+		} else {
+			dol_print_error($db);
+		}
+	}
 
 	$error = 0;
 	foreach ($tabpay as $key => $val) {		// $key is rowid into llx_bank
@@ -943,7 +1008,7 @@ if (!$error && $action == 'writebookkeeping' && $user->hasRight('accounting', 'b
 							$bookkeeping->label_compte = $accountingaccount->label;
 						} elseif ($tabtype[$key] == 'payment_various') {
 							$bookkeeping->subledger_account = $k;
-							$bookkeeping->subledger_label = $tabcompany[$key]['name'];
+							$bookkeeping->subledger_label = (!empty($tabcompany[$key]['name']) ? $tabcompany[$key]['name'] : ($tabsubledgervarious[$k] ?? ''));
 							if (empty($conf->cache['accountingaccountincurrententity'][$tabpay[$key]["account_various"]])) {
 								$accountingaccount = new AccountingAccount($db);
 								$accountingaccount->fetch(0, $tabpay[$key]["account_various"], true);
@@ -1165,15 +1230,15 @@ if ($action == 'exportcsv' && $user->hasRight('accounting', 'bind', 'write')) {	
 					print '"'.$date.'"'.$sep;
 					print '"'.$val["type_payment"].'"'.$sep;
 					if ($tabtype[$key] == 'payment_supplier') {
-						$account_ledger = (!empty($obj->accountancy_code_supplier_general)) ? $obj->accountancy_code_supplier_general : $account_supplier;
+						$account_ledger = (!empty($tabcompany[$key]['accountancy_code_general']) ? $tabcompany[$key]['accountancy_code_general'] : $account_supplier);
 						print '"'.length_accountg($account_ledger).'"'.$sep;
 					} elseif ($tabtype[$key] == 'payment') {
-						$account_ledger = (!empty($obj->accountancy_code_customer_general)) ? $obj->accountancy_code_customer_general : $account_customer;
+						$account_ledger = (!empty($tabcompany[$key]['accountancy_code_general']) ? $tabcompany[$key]['accountancy_code_general'] : $account_customer);
 						print '"'.length_accountg($account_ledger).'"'.$sep;
 					} elseif ($tabtype[$key] == 'payment_expensereport') {
 						print '"'.length_accountg(getDolGlobalString('ACCOUNTING_ACCOUNT_EXPENSEREPORT')).'"'.$sep;
 					} elseif ($tabtype[$key] == 'payment_salary') {
-						$account_ledger = (!empty($obj->accountancy_code_user_general)) ? $obj->accountancy_code_user_general : $account_employee;
+						$account_ledger = (!empty($tabuser[$key]['accountancy_code_general']) ? $tabuser[$key]['accountancy_code_general'] : $account_employee);
 						print '"'.length_accountg($account_ledger).'"'.$sep;
 					} else {
 						print '"'.length_accountg(html_entity_decode($k)).'"'.$sep;
@@ -1454,16 +1519,16 @@ if (empty($action) || $action == 'view') {
 					$account_ledger = $k;
 					// Try to force general ledger account depending on type
 					if ($tabtype[$key] == 'payment') {
-						$account_ledger = (!empty($obj->accountancy_code_customer_general)) ? $obj->accountancy_code_customer_general : $account_customer;
+						$account_ledger = (!empty($tabcompany[$key]['accountancy_code_general']) ? $tabcompany[$key]['accountancy_code_general'] : $account_customer);
 					}
 					if ($tabtype[$key] == 'payment_supplier') {
-						$account_ledger = (!empty($obj->accountancy_code_supplier_general)) ? $obj->accountancy_code_supplier_general : $account_supplier;
+						$account_ledger = (!empty($tabcompany[$key]['accountancy_code_general']) ? $tabcompany[$key]['accountancy_code_general'] : $account_supplier);
 					}
 					if ($tabtype[$key] == 'payment_expensereport') {
 						$account_ledger = getDolGlobalString('ACCOUNTING_ACCOUNT_EXPENSEREPORT');
 					}
 					if ($tabtype[$key] == 'payment_salary') {
-						$account_ledger = (!empty($obj->accountancy_code_user_general)) ? $obj->accountancy_code_user_general : $account_employee;
+						$account_ledger = (!empty($tabuser[$key]['accountancy_code_general']) ? $tabuser[$key]['accountancy_code_general'] : $account_employee);
 					}
 					if ($tabtype[$key] == 'payment_vat') {
 						$account_ledger = getDolGlobalString('ACCOUNTING_VAT_PAY_ACCOUNT');
@@ -1678,9 +1743,9 @@ function getSourceDocRef($val, $typerecord)
 		$sqlmid .= " WHERE s.rowid=".((int) $val["paymentsalid"]);
 		$ref = $langs->transnoentitiesnoconv("SalaryPayment");
 	} elseif ($typerecord == 'sc') {
-		$sqlmid = 'SELECT sc.rowid as ref';
-		$sqlmid .= " FROM ".MAIN_DB_PREFIX."paiementcharge as sc";
-		$sqlmid .= " WHERE sc.rowid=".((int) $val["paymentscid"]);
+		$sqlmid = 'SELECT cs.rowid as ref';
+		$sqlmid .= " FROM ".MAIN_DB_PREFIX."chargesociales as cs";
+		$sqlmid .= " WHERE cs.rowid=".((int) $val["socialcontributionid"]);
 		$ref = $langs->transnoentitiesnoconv("SocialContribution");
 	} elseif ($typerecord == 'payment_vat') {
 		$sqlmid = 'SELECT pv.fk_tva as ref';	// paymentvatid is the id of the payment, the ref is the id of the VAT declaration it pays

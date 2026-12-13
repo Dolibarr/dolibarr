@@ -25,6 +25,7 @@
  *
  * @var string $extrafieldsobjectkey
  * @var string $extrafieldsobjectprefix
+ * @var ?string $extrafieldsonlykey		If set, only the column of this extrafield (code without prefix) is output
  * @var int $i
  * @var array{nbfields:int,val:array<string,string>,pos?:array<int,string>} $totalarray
  */
@@ -53,6 +54,9 @@ if (!empty($extrafieldsobjectkey) && !empty($extrafields->attributes[$extrafield
 		}
 
 		foreach ($extrafields->attributes[$extrafieldsobjectkey]['label'] as $key => $val) {
+			if (!empty($extrafieldsonlykey) && (string) $key !== (string) $extrafieldsonlykey) {
+				continue;
+			}
 			if (!empty($arrayfields[$extrafieldsobjectprefix.$key]['checked'])) {
 				if ($extrafields->attributes[$extrafieldsobjectkey]['type'][$key] == 'separate') {
 					continue;
@@ -60,6 +64,11 @@ if (!empty($extrafieldsobjectkey) && !empty($extrafields->attributes[$extrafield
 
 				$cssclasstd = $extrafields->getCSSClass($key, $extrafieldsobjectkey, 'csslist');
 				$cssclassview = $extrafields->getCSSClass($key, $extrafieldsobjectkey, 'cssview');
+
+				if ($extrafields->attributes[$extrafieldsobjectkey]['type'][$key] == 'datetime') {
+					// Add the css classes of the "Date creation" column: cell height fits the two-line date rendering
+					$cssclasstd = ($cssclasstd ? $cssclasstd.' ' : 'center ').'nowraponall celldateheight';
+				}
 
 				$tmpkey = 'options_'.$key;
 
@@ -87,7 +96,12 @@ if (!empty($extrafieldsobjectkey) && !empty($extrafields->attributes[$extrafield
 					}
 				}
 
-				$valuetoshow = $extrafields->showOutputField($key, $value, '', $extrafieldsobjectkey, null, $object ?? null, 'list');
+				// Render datetime extrafields like the "Date creation" column of list pages (hour shown below, in small gray)
+				if ($extrafields->attributes[$extrafieldsobjectkey]['type'][$key] == 'datetime' && is_numeric($value)) {
+					$valuetoshow = dolPrintDates((int) $value);
+				} else {
+					$valuetoshow = $extrafields->showOutputField($key, $value, '', $extrafieldsobjectkey, null, $object ?? null, 'list');
+				}
 
 				$title = dol_string_nohtmltag($valuetoshow);
 

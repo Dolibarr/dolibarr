@@ -40,7 +40,7 @@ require '../../main.inc.php';
  */
 
 // Load translation files required by the page
-$langs->loadLangs(array("install", "user", "admin"));
+$langs->loadLangs(array("install", "users", "admin"));
 
 
 if (!$user->admin) {
@@ -235,7 +235,7 @@ if (!isModEnabled('multicompany')) {
 } else {
 	// If multicompany mode, superadmin (user->entity=0) can see everything, admin are limited to their entities.
 	if ($user->entity) {
-		$sql .= " WHERE entity IN (".$db->sanitize($user->entity.",".((int) $conf->entity)).")";
+		$sql .= " WHERE entity = ".((int) $conf->entity);
 	}
 }
 $sql .= " ORDER BY entity, name ASC";

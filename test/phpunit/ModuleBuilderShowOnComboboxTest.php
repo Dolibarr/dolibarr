@@ -63,7 +63,7 @@ class ModuleBuilderShowOnComboboxTest extends CommonClassTest
 		$objectname = 'CbObject';
 		$nc = new NamingContract($module, $objectname);
 
-		$base = sys_get_temp_dir().'/mbshowcb_'.getmypid();
+		$base = self::getTempDir().'/mbshowcb_'.getmypid();
 		dol_delete_dir_recursive($base);
 		dol_mkdir($base.'/class');
 		dol_mkdir($base.'/sql');

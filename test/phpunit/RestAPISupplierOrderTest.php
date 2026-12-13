@@ -165,6 +165,81 @@ class RestAPISupplierOrderTest extends AbstractRestAPITest
 	}
 
 	/**
+	 * testRestSupplierOrderIdZero
+	 *
+	 * Id 0 returns a specimen order, as for members, thirdparties or users.
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierOrderIdZero()
+	{
+		$test = "Supplier order with id 0";
+
+		$result = $this->getUrl('supplierorders/0', $test, 'GET');
+		$this->assertEquals('SPECIMEN', $result['content']['ref'], $test." must return the specimen");
+	}
+
+	/**
+	 * testRestSupplierOrderMakeOrder
+	 *
+	 * @return int	Id of the ordered supplier order
+	 */
+	public function testRestSupplierOrderMakeOrder()
+	{
+		$test = "Make a supplier order";
+
+		$order_id = $this->createOrder($test);
+		$data = array("date" => dol_now(), "method" => 1, "comment" => "");
+
+		// Only approved orders can be sent to the vendor
+		$this->getUrl('supplierorders/'.$order_id.'/makeorder', "$test (draft)", 'POST', $data, 405);
+
+		$result = $this->getUrl('supplierorders/'.$order_id, $test, 'GET');
+		$this->assertEquals(CommandeFournisseur::STATUS_DRAFT, $result['content']['status'] ?? null, "$test Order status must not change");
+
+		$this->getUrl('supplierorders/'.$order_id.'/validate', $test, 'POST', array("idwarehouse" => 0, "notrigger" => 0));
+
+		$this->getUrl('supplierorders/'.$order_id.'/makeorder', "$test (validated)", 'POST', $data, 405);
+
+		$this->getUrl('supplierorders/'.$order_id.'/approve', $test, 'POST', array("idwarehouse" => 0, "secondlevel" => 0));
+
+		$result = $this->getUrl('supplierorders/'.$order_id.'/makeorder', $test, 'POST', $data);
+		$this->assertEquals(200, $result['content']['success']['code'] ?? null, "$test Make order must succeed");
+
+		$result = $this->getUrl('supplierorders/'.$order_id, $test, 'GET');
+		$this->assertEquals(CommandeFournisseur::STATUS_ORDERSENT, $result['content']['status'] ?? null, "$test Order must be sent");
+
+		return $order_id;
+	}
+
+	/**
+	 * testRestSupplierOrderMakeOrderAgain
+	 *
+	 * @depends testRestSupplierOrderMakeOrder
+	 *
+	 * @param int $order_id	Id of the ordered supplier order
+	 * @return void
+	 */
+	public function testRestSupplierOrderMakeOrderAgain($order_id)
+	{
+		$test = "Make an already ordered supplier order";
+
+		$this->getUrl('supplierorders/'.$order_id.'/makeorder', $test, 'POST', array("date" => dol_now(), "method" => 1, "comment" => ""), 405);
+	}
+
+	/**
+	 * testRestSupplierOrderMakeOrderNotFound
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierOrderMakeOrderNotFound()
+	{
+		$test = "Make a supplier order that does not exist";
+
+		$this->getUrl('supplierorders/999999999/makeorder', $test, 'POST', array("date" => dol_now(), "method" => 1, "comment" => ""), 404);
+	}
+
+	/**
 	 * testRestSupplierOrderCancel
 	 *
 	 * @return int	Id of the canceled supplier order
@@ -375,8 +450,8 @@ class RestAPISupplierOrderTest extends AbstractRestAPITest
 	{
 		$test = "Update supplier order with an unknown supplier";
 
-		// The foreign key on fk_soc makes update() fail
-		$this->getUrl('supplierorders/'.$order_id, $test, 'PUT', array("socid" => 999999999), 500);
+		// The API checks the new thirdparty during the update and returns 404 before the order update
+		$this->getUrl('supplierorders/'.$order_id, $test, 'PUT', array("socid" => 999999999), 404);
 
 		$result = $this->getUrl('supplierorders/'.$order_id, $test, 'GET');
 		$this->assertEquals(1, $result['content']['socid'] ?? null, "$test The supplier must not change");
@@ -400,6 +475,27 @@ class RestAPISupplierOrderTest extends AbstractRestAPITest
 
 		// The contact is no longer linked
 		$this->getUrl('supplierorders/'.$order_id.'/contact/1/SALESREPFOLL/internal', "$test (again)", 'DELETE', null, 404);
+	}
+
+	/**
+	 * testRestSupplierOrderAddContactRejected
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierOrderAddContactRejected()
+	{
+		$test = "Link a contact to a supplier order that is not accepted";
+
+		$order_id = $this->createOrder($test);
+
+		// BILLING exists in the dictionary for external contacts only, so this link can never be created
+		$this->getUrl('supplierorders/'.$order_id.'/contact/1/BILLING/internal', "$test (unknown type)", 'POST', array(), 400);
+
+		$this->getUrl('supplierorders/'.$order_id.'/contact/1/SALESREPFOLL/internal', $test, 'POST', array());
+
+		$this->getUrl('supplierorders/'.$order_id.'/contact/1/SALESREPFOLL/internal', "$test (already linked)", 'POST', array(), 400);
+
+		$this->getUrl('supplierorders/'.$order_id, $test, 'DELETE');
 	}
 
 	/**

@@ -30,6 +30,8 @@ global $conf,$user,$langs,$db,$mysoc;
 //require_once 'PHPUnit/Autoload.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/commande/class/commande.class.php';
+require_once dirname(__FILE__).'/../../htdocs/fourn/class/fournisseur.product.class.php';
+require_once dirname(__FILE__).'/../../htdocs/fourn/class/fournisseur.commande.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -205,7 +207,8 @@ class CommandeTest extends CommonClassTest
 		$langs = $this->savlangs;
 		$db = $this->savdb;
 
-		list($localobject, $lineid) = $params;
+		$localobject = $params[0];
+		$lineid = $params[1];
 		$beforelinecount = count($localobject->lines);
 		$beforetotalht = (float) $localobject->total_ht;
 
@@ -239,7 +242,8 @@ class CommandeTest extends CommonClassTest
 		$langs = $this->savlangs;
 		$db = $this->savdb;
 
-		list($localobject, $lineid) = $params;
+		$localobject = $params[0];
+		$lineid = $params[1];
 		$beforelinecount = count($localobject->lines);
 		$beforetotalht = (float) $localobject->total_ht;
 
@@ -426,7 +430,7 @@ class CommandeTest extends CommonClassTest
 		$conf->global->PRODUCT_USE_CUSTOMER_PACKAGING = 1;
 
 		$product = new Product($db);
-		$product->ref = 'PHPUNIT-PACKAGING-'.dol_print_date(dol_now(), 'dayhourlog').'-'.mt_rand(100, 999);
+		$product->ref = 'PHPUNIT-PACKAGING-'.dol_print_date(dol_now(), 'dayhourlog').'-'.uniqid();
 		$product->label = 'Product sold by packaging of 6';
 		$product->type = Product::TYPE_PRODUCT;
 		$product->price = 10;
@@ -470,7 +474,7 @@ class CommandeTest extends CommonClassTest
 		$conf->global->PRODUCT_USE_CUSTOMER_PACKAGING = 1;
 
 		$product = new Product($db);
-		$product->ref = 'PHPUNIT-PACKAGING-'.dol_print_date(dol_now(), 'dayhourlog').'-'.mt_rand(100, 999);
+		$product->ref = 'PHPUNIT-PACKAGING-'.dol_print_date(dol_now(), 'dayhourlog').'-'.uniqid();
 		$product->label = 'Product sold by packaging of '.$packaging;
 		$product->type = Product::TYPE_PRODUCT;
 		$product->price = 10;
@@ -503,7 +507,10 @@ class CommandeTest extends CommonClassTest
 		$langs = $this->savlangs;
 		$db = $this->savdb;
 
-		list($localobject, $productid, $savconst) = $this->initPackagingOrder(6);
+		$tmparray = $this->initPackagingOrder(6);
+		$localobject = $tmparray[0];
+		$productid = $tmparray[1];
+		$savconst = $tmparray[2];
 
 		$result = array();
 		foreach (array(-4, -7, -12) as $qty) {
@@ -539,7 +546,10 @@ class CommandeTest extends CommonClassTest
 		$langs = $this->savlangs;
 		$db = $this->savdb;
 
-		list($localobject, $productid, $savconst) = $this->initPackagingOrder(0.1);
+		$tmparray = $this->initPackagingOrder(0.1);
+		$localobject = $tmparray[0];
+		$productid = $tmparray[1];
+		$savconst = $tmparray[2];
 
 		$lineid = $localobject->addline('Line', 10, 0.1, 20, 0, 0, $productid);
 		$this->assertGreaterThan(0, $lineid, (string) $localobject->error);
@@ -554,5 +564,159 @@ class CommandeTest extends CommonClassTest
 
 		print __METHOD__." result=".json_encode($result)."\n";
 		$this->assertEquals(array('update 0.5' => 0.5, 'update 1' => 1, 'update 2.2' => 2.2, 'update 0.25' => 0.3), $result, 'Quantities with a packaging of 0.1');
+	}
+
+	/**
+	 * testCreatePurchaseOrders
+	 *
+	 * One draft purchase order per supplier, with the supplier having the best price of each product.
+	 *
+	 * @return	void
+	 */
+	public function testCreatePurchaseOrders()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$customer = new Societe($db);
+		$customer->name = 'CommandeTest purchase orders customer Unittest';
+		$customer->client = 1;
+		$customer->code_client = -1;
+		$this->assertGreaterThan(0, $customer->create($user), $customer->errorsToString());
+
+		$suppliers = array();
+		foreach (array('A', 'B') as $key) {
+			$suppliers[$key] = new Societe($db);
+			$suppliers[$key]->name = 'CommandeTest purchase orders supplier '.$key.' Unittest';
+			$suppliers[$key]->fournisseur = 1;
+			$suppliers[$key]->code_fournisseur = -1;
+			$this->assertGreaterThan(0, $suppliers[$key]->create($user), $suppliers[$key]->errorsToString());
+		}
+
+		// The product 1 is sold by the 2 suppliers (A is cheaper), the product 2 by B only, the product 3 has no supplier price and the product 4 a price from 10 units only
+		$products = array();
+		foreach (array(1, 2, 3, 4) as $i) {
+			$products[$i] = new Product($db);
+			$products[$i]->initAsSpecimen();
+			$products[$i]->ref = 'PHPUNIT_PURCHASE_ORDERS_'.$i.'_'.dol_now();
+			$this->assertGreaterThan(0, $products[$i]->create($user), $products[$i]->errorsToString());
+		}
+		foreach (array(array(1, 'A', 10), array(1, 'B', 12), array(2, 'B', 5)) as $price) {
+			$productsupplier = new ProductFournisseur($db);
+			$productsupplier->id = $products[$price[0]]->id;
+			$this->assertGreaterThan(0, $productsupplier->update_buyprice(1, $price[2], $user, 'HT', $suppliers[$price[1]], 0, 'REF_'.$price[0].$price[1], 0, 0, 0, 0, 0, 0, '', array(), '', $price[2], 'HT', 1, $conf->currency), $productsupplier->errorsToString());
+		}
+		$productsupplier = new ProductFournisseur($db);
+		$productsupplier->id = $products[4]->id;
+		$this->assertGreaterThan(0, $productsupplier->update_buyprice(10, 70, $user, 'HT', $suppliers['A'], 0, 'REF_4A', 0, 0, 0, 0, 0, 0, '', array(), '', 70, 'HT', 1, $conf->currency), $productsupplier->errorsToString());
+
+		$order = new Commande($db);
+		$order->initAsSpecimen();
+		$order->lines = array();
+		$order->socid = $customer->id;
+		$this->assertGreaterThan(0, $order->create($user), $order->errorsToString());
+		$order->addline('Line 1', 100, 2, 0, 0, 0, $products[1]->id);
+		$order->addline('Line 2', 100, 3, 0, 0, 0, $products[2]->id);
+		$order->addline('Line 3', 100, 1, 0, 0, 0, $products[3]->id);
+		$order->addline('Line 4', 100, 2, 0, 0, 0, $products[4]->id);
+		$order->addline('Free line', 100, 1, 0);
+		$order->fetch($order->id);
+
+		$this->assertEquals(-1, $order->createPurchaseOrders(new User($db)), 'A user without rights must not create purchase orders');
+
+		$result = $order->createPurchaseOrders($user);
+		$this->assertIsArray($result, $order->errorsToString());
+		$this->assertCount(2, $result['orders'], 'One purchase order per supplier');
+		$this->assertEquals(array($products[3]->ref, $products[4]->ref), $result['noprice'], 'The products without supplier price for their quantity are reported');
+
+		$found = array();
+		foreach ($result['orders'] as $id) {
+			$purchase = new CommandeFournisseur($db);
+			$this->assertGreaterThan(0, $purchase->fetch($id));
+			$this->assertEquals(CommandeFournisseur::STATUS_DRAFT, $purchase->status);
+			$purchase->fetchObjectLinked();
+			$this->assertEquals(array($order->id), array_values($purchase->linkedObjectsIds['commande']), 'The purchase order is linked to the customer order');
+			foreach ($purchase->lines as $line) {
+				$found[$purchase->socid][$line->fk_product] = array((float) $line->qty, (float) $line->subprice);
+			}
+		}
+		$this->assertEquals(array(
+			$suppliers['A']->id => array($products[1]->id => array(2.0, 10.0)),
+			$suppliers['B']->id => array($products[2]->id => array(3.0, 5.0)),
+		), $found, 'Each product is bought from the supplier with the best price');
+
+		foreach ($result['orders'] as $id) {
+			$purchase = new CommandeFournisseur($db);
+			$purchase->fetch($id);
+			$purchase->delete($user);
+		}
+		$order->delete($user);
+		foreach ($products as $product) {
+			$product->delete($user);
+		}
+		foreach ($suppliers as $supplier) {
+			$supplier->delete($supplier->id, $user);
+		}
+		$customer->delete($customer->id, $user);
+	}
+
+	/**
+	 * testCommandeFetchNotFoundDoesNotLeakSql
+	 *
+	 * The error of a failed fetch can be shown to anonymous users (public payment page), so it must not contain the SQL.
+	 *
+	 * @return void
+	 */
+	public function testCommandeFetchNotFoundDoesNotLeakSql()
+	{
+		global $db;
+		$db = $this->savdb;
+
+		$localobject = new Commande($db);
+		$result = $localobject->fetch(0, 'NOEXISTE');
+
+		$this->assertEquals(0, $result);
+		$this->assertStringNotContainsString('sql=', $localobject->error);
+		$this->assertStringNotContainsString('SELECT', $localobject->error);
+	}
+
+	/**
+	 * testCommandeAddlineEmptyPriceBaseTypeIsNetPrice
+	 *
+	 * An empty price base type must be read as a net price, as calcul_price_total() does.
+	 *
+	 * @return void
+	 */
+	public function testCommandeAddlineEmptyPriceBaseTypeIsNetPrice()
+	{
+		global $conf, $user, $langs, $db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$soc = new Societe($db);
+		$soc->name = "CommandeTest EmptyPriceBaseType";
+		$socid = $soc->create($user);
+		$this->assertGreaterThan(0, $socid, $soc->errorsToString());
+
+		$order = new Commande($db);
+		$order->initAsSpecimen();
+		$order->socid = $socid;
+		$order->lines = array();
+		$orderid = $order->create($user);
+		$this->assertGreaterThan(0, $orderid, $order->errorsToString());
+
+		$lineid = $order->addline('Line with empty price base type', 50, 1, 20, 0, 0, 0, 0, 0, 0, '', 60);
+		$this->assertGreaterThan(0, $lineid, $order->errorsToString());
+
+		$line = new OrderLine($db);
+		$line->fetch($lineid);
+		$this->assertEquals(50, (float) $line->subprice);
+		$this->assertEquals(50, (float) $line->total_ht);
+		$this->assertEquals(60, (float) $line->total_ttc);
 	}
 }
