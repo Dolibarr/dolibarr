@@ -153,6 +153,7 @@ if ($action == 'add' && $permissiontoadd) {		// Add recipients
 	$user_contact_query = false;
 
 	$array_query = array();
+	$array_query['type_of_target'] = GETPOSTINT('type_of_target');
 
 	// Get extra fields
 
@@ -227,13 +228,13 @@ if ($action == 'add' && $permissiontoadd) {		// Add recipients
 			}
 		}
 
-		if ($array_query['type_of_target'] == 2 || $array_query['type_of_target'] == 4) {
-			$user_contact_query = true;
-		}
-
 		if (preg_match("/^type_of_target/", $key)) {
 			$array_query[$key] = GETPOSTINT($key);
 		}
+	}
+
+	if ($array_query['type_of_target'] == 2 || $array_query['type_of_target'] == 4) {
+		$user_contact_query = true;
 	}
 
 	// if ($array_query ['type_of_target'] == 1 || $array_query ['type_of_target'] == 3) {
@@ -948,8 +949,8 @@ if ($object->fetch($id) >= 0) {
 						print '<input type="text" name="options_'.$key.'"/></td><td>'."\n";
 						print $form->textwithpicto('', $langs->trans("AdvTgtSearchTextHelp"), 1, 'help');
 					} elseif (($extrafieldinfo['type'][$key] == 'int') || ($extrafieldinfo['type'][$key] == 'double')) {
-						print $langs->trans("AdvTgtMinVal").'<input type="text" name="options'.$key.'_min"/>';
-						print $langs->trans("AdvTgtMaxVal").'<input type="text" name="options'.$key.'_max"/>';
+						print $langs->trans("AdvTgtMinVal").'<input type="text" name="options_'.$key.'_min"/>';
+						print $langs->trans("AdvTgtMaxVal").'<input type="text" name="options_'.$key.'_max"/>';
 						print '</td><td>'."\n";
 						print $form->textwithpicto('', $langs->trans("AdvTgtSearchIntHelp"), 1, 'help');
 					} elseif (($extrafieldinfo['type'][$key] == 'date') || ($extrafieldinfo['type'][$key] == 'datetime')) {
