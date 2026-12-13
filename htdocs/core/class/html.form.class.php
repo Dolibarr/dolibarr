@@ -10214,7 +10214,6 @@ class Form
 	 */
 	public function selectForForms($objectdesc, $htmlname, $preSelectedValue, $showempty = '', $searchkey = '', $placeholder = '', $morecss = '', $moreparams = '', $forcecombo = 0, $disabled = 0, $selected_input_value = '', $objectfield = '')
 	{
-		dol_syslog(__METHOD__.'::begin', LOG_DEBUG);
 		global $conf, $extrafields, $user, $hookmanager, $action;
 
 		// Example of common usage for a link to a thirdparty
@@ -10424,7 +10423,6 @@ class Form
 	 */
 	public function selectForFormsList($objecttmp, $htmlname, $preselectedvalue, $showempty = '', $searchkey = '', $placeholder = '', $morecss = '', $moreparams = '', $forcecombo = 0, $outputmode = 0, $disabled = 0, $sortfield = '', $filter = '', $sortorder = 'ASC')
 	{
-		dol_syslog(__METHOD__.'::begin', LOG_DEBUG);
 		global $langs, $user, $hookmanager;
 
 		$prefixforautocompletemode = $objecttmp->element;
