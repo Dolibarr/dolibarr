@@ -466,7 +466,7 @@ function noteLoadProjet()
 	$notemorehtmlref = function (Project $object, Form $form, string $action): string {
 		$morehtmlref = '<div class="refidno">';
 		// Title
-		$morehtmlref .= $object->title;
+		$morehtmlref .= '<span class="banner-object-name-alias">'.$object->title.'</span>';
 		// Thirdparty
 		if (!empty($object->thirdparty->id) && $object->thirdparty->id > 0) {
 			$morehtmlref .= '<br>'.$object->thirdparty->getNomUrl(1, 'project');
@@ -2024,7 +2024,7 @@ function noteLoadMailing()
 	require_once DOL_DOCUMENT_ROOT.'/core/lib/emailing.lib.php';
 
 	// Load translation files required by the page
-	$langs->loadLangs(array("mails", "mailing", "companies"));
+	$langs->loadLangs(array("mails", "companies"));
 
 	// Get parameters
 	$id = GETPOSTINT('id');
@@ -2051,7 +2051,7 @@ function noteLoadMailing()
 
 	// Security check
 	$isdraft = (($object->status == $object::STATUS_DRAFT) ? 1 : 0);
-	restrictedArea($user, $object->module, $object->id, $object->table_element, '', '', 'rowid', $isdraft);
+	restrictedArea($user, 'mailing', $object->id, $object->table_element, '', '', 'rowid', $isdraft);
 
 	$notemorehtmlref = function (Mailing $object, Form $form, string $action) use ($user): string {
 		$morehtmlref = '<div class="refidno">';
@@ -2512,8 +2512,11 @@ function noteLoadExpenseReport()
 	}
 	$object->info($object->id);
 
-	// An expense report can be modified only if it is for the user or one of his subordinates, or with the permission to write the expense reports of everybody
-	$permissionnote = $user->hasRight('expensereport', 'creer') && (in_array($object->fk_user_author, $childids) || (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && $user->hasRight('expensereport', 'writeall_advance'))); // Used by the include of actions_setnotes.inc.php
+	// An expense report can be modified only if it is for the user or one of his subordinates, by the user designated to approve it,
+	// or with the permission to write the expense reports of everybody
+	$permissionnote = $user->hasRight('expensereport', 'creer') && (in_array($object->fk_user_author, $childids)
+		|| ($user->hasRight('expensereport', 'approve') && $object->fk_user_validator == $user->id)
+		|| (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && $user->hasRight('expensereport', 'writeall_advance'))); // Used by the include of actions_setnotes.inc.php
 
 	if ($object->id > 0) {
 		// Check current user can read this expense report
@@ -3534,10 +3537,11 @@ function noteLoadTriggerHistory()
 	global $db, $langs, $user, $conf, $extrafields;
 
 	require_once DOL_DOCUMENT_ROOT.'/webhook/class/triggerhistory.class.php';
+	require_once DOL_DOCUMENT_ROOT.'/webhook/class/target.class.php';
 	require_once DOL_DOCUMENT_ROOT.'/webhook/lib/webhook_triggerhistory.lib.php';
 
 	// Load translation files required by the page
-	$langs->loadLangs(array("webhook@webhook", "companies", "admin"));
+	$langs->loadLangs(array("companies", "admin"));
 
 	// Get parameters
 	$id = GETPOSTINT('id');
@@ -3570,6 +3574,13 @@ function noteLoadTriggerHistory()
 	if (!$permissiontoread) {
 		accessforbidden();
 	}
+	// The history has no entity, it follows the entity of its target
+	if ($object->id > 0 && isModEnabled('multicompany')) {
+		$tmptarget = new Target($db);
+		if ($tmptarget->fetch($object->fk_target) <= 0 || !in_array($tmptarget->entity, explode(',', getEntity($tmptarget->element)))) {
+			accessforbidden();
+		}
+	}
 
 	$query = array('restore_lastsearch_values' => 1);
 	if (!empty($socid) && $socid > 0) {
@@ -3590,7 +3601,7 @@ function noteLoadTriggerHistory()
 		'notepagetitle' => $langs->trans('').' - '.$langs->trans("Notes"),
 		'notebodyclass' => 'mod-webhook page-card_notes',
 		'noteparamid' => 'ref',
-		'notelinkback' => '<a href="'.dolBuildUrl('/webhook/triggerhistory_list.php', $query).'">'.$langs->trans("BackToList").'</a>',
+		'notelinkback' => '<a href="'.dolBuildUrl(DOL_URL_ROOT.'/webhook/triggerhistory_list.php', $query).'">'.$langs->trans("BackToList").'</a>',
 		'notefieldid' => 'ref',
 		'notefieldref' => 'ref',
 	);

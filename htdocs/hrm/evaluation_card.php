@@ -617,7 +617,7 @@ if ($object->id > 0 && (empty($action) || ($action != 'edit' && $action != 'crea
 					$rank_desc = $langs->trans("NA");
 				}
 				if ($obj->userRankForSkill == 0) {
-					$rank = "-";
+					$rank = "0";
 				}
 				$Tab[$num]->userRankForSkill = '<span title="'.$rank_desc.'" class="radio_js_bloc_number TNote_1">' . $rank . '</span>';
 
@@ -660,8 +660,8 @@ if ($object->id > 0 && (empty($action) || ($action != 'edit' && $action != 'crea
 			print '<th style="width:auto;text-align:auto" class="liste_titre">' . $langs->trans("TypeSkill") . ' </th>';
 			print '<th style="width:auto;text-align:auto" class="liste_titre">' . $langs->trans("Label") . '</th>';
 			print '<th style="width:auto;text-align:auto" class="liste_titre">' . $langs->trans("Description") . '</th>';
-			print '<th style="width:auto;text-align:center" class="liste_titre">' . $langs->trans("EmployeeRank") . '</th>';
 			print '<th style="width:auto;text-align:center" class="liste_titre">' . $langs->trans("RequiredRank") . '</th>';
+			print '<th style="width:auto;text-align:center" class="liste_titre">' . $langs->trans("EmployeeRank") . '</th>';
 			print '<th style="width:auto;text-align:auto" class="liste_titre">' . $langs->trans("Result") . ' ' .$form->textwithpicto('', GetLegendSkills(), 1) .'</th>';
 			print '</tr>';
 
@@ -673,8 +673,8 @@ if ($object->id > 0 && (empty($action) || ($action != 'edit' && $action != 'crea
 				print ' <td>' . dolPrintHTML(Skill::typeCodeToLabel($t->skill_type)) . '</td>';
 				print ' <td class="tdoverflowmax200">' . $sk->getNomUrl(1) . '</td>';
 				print ' <td class="tdoverflowmax200" title="'.dolPrintHTMLForAttribute($t->description).'">' . dolPrintHTML($t->description) . '</td>';
-				print ' <td class="center">' . $t->userRankForSkill . '</td>';
 				print ' <td class="center">' . $t->required_rank . '</td>';
+				print ' <td class="center">' . $t->userRankForSkill . '</td>';
 				print ' <td>' . $t->result . '</td>';
 				print '</tr>';
 			}

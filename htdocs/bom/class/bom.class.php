@@ -1108,7 +1108,7 @@ class BOM extends CommonObject
 	{
 		global $langs;
 
-		$langs->loadLangs(['product', 'mrp']);
+		$langs->loadLangs(['products', 'mrp']);
 
 		$datas = [];
 
@@ -1525,6 +1525,83 @@ class BOM extends CommonObject
 	}
 
 	/**
+	 * Calculate and update BOM estimated duration based on service lines duration.
+	 *
+	 * @param  User $user         User that modifies
+	 * @param  bool $forceifempty Force update to 0 even if no service line remains
+	 * @return int                Return integer <0 if KO, >=0 if OK
+	 */
+	public function updateDuration(User $user, $forceifempty = false)
+	{
+		if ($this->id <= 0) {
+			return 0;
+		}
+
+		include_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
+
+		$totalduration = 0.0;
+		$hasserviceline = false;
+
+		$sqlSelect = "SELECT bl.qty, bl.fk_unit, p.duration, u.scale";
+		$sqlSelect .= " FROM ".$this->db->prefix()."bom_bomline as bl";
+		$sqlSelect .= " INNER JOIN ".$this->db->prefix()."product as p ON p.rowid = bl.fk_product";
+		$sqlSelect .= " LEFT JOIN ".$this->db->prefix()."c_units as u ON u.rowid = bl.fk_unit";
+		$sqlSelect .= " WHERE bl.fk_bom = ".((int) $this->id);
+		$sqlSelect .= " AND p.fk_product_type = 1";
+
+		$resql = $this->db->query($sqlSelect);
+		if ($resql) {
+			while ($obj = $this->db->fetch_object($resql)) {
+				$hasserviceline = true;
+				if (!empty($obj->scale)) {
+					$totalduration += (float) $obj->qty * (int) $obj->scale;
+				} elseif (!empty($obj->duration)) {
+					$reg = array();
+					if (preg_match('/^(\d+)([a-z]+)$/', (string) $obj->duration, $reg)) {
+						$totalduration += (float) convertDurationtoHour((float) $reg[1], $reg[2]) * 3600 * (float) $obj->qty;
+					}
+				}
+			}
+			$this->db->free($resql);
+		} else {
+			$this->error = $this->db->lasterror();
+			return -1;
+		}
+
+		if ($hasserviceline || $forceifempty) {
+			$this->duration = $totalduration;
+			return $this->update($user);
+		}
+
+		return 0;
+	}
+
+	/**
+	 * Return HTML string to show a field into a page
+	 *
+	 * @param  array{type:string,label:string,enabled:int<0,2>|string,position:int,notnull?:int,visible:int<-6,6>,noteditable?:int,default?:int|string,index?:int,foreignkey?:string,searchall?:int,isameasure?:int,css?:string,csslist?:string,cssview?:string,help?:string,showoncombobox?:int,disabled?:int,arrayofkeyval?:array<int|string,string>,comment?:string,validate?:int,required?:int,picto?:string}	$val	Array of properties of field to show
+	 * @param  string  			$key            	Key of attribute
+	 * @param  string|int|null  $value          	Preselected value to show (for date type it must be in timestamp format, for amount or price it must be a php numeric value)
+	 * @param  string  			$moreparam      	To add more parameters on html tag
+	 * @param  string  			$keysuffix      	Prefix string to add into name and id of field (can be used to avoid duplicate names)
+	 * @param  string  			$keyprefix      	Suffix string to add into name and id of field (can be used to avoid duplicate names)
+	 * @param  mixed   			$morecss        	Value for CSS to use (Old usage: May also be a numeric to define a size).
+	 * @return string
+	 */
+	public function showOutputField($val, $key, $value, $moreparam = '', $keysuffix = '', $keyprefix = '', $morecss = '')
+	{
+		global $contextpage, $langs, $user;
+
+		$out = parent::showOutputField($val, $key, $value, $moreparam, $keysuffix, $keyprefix, $morecss);
+
+		if ($key == 'duration' && $contextpage == 'bomcard' && $this->status == self::STATUS_DRAFT && $user->hasRight('bom', 'write')) {
+			$out .= ' &nbsp; <a class="reposition small" href="'.dolBuildUrl($_SERVER["PHP_SELF"], array('id' => $this->id, 'action' => 'updatedurationfromlines'), true).'">('.$langs->trans("UpdateFromLines").')</a>';
+		}
+
+		return $out;
+	}
+
+	/**
 	 * Function used to replace a product id with another one.
 	 *
 	 * @param DoliDB	$db Database handler
@@ -1558,16 +1635,42 @@ class BOM extends CommonObject
 						$childBom->getNetNeeds($TNetNeeds, $line->qty * $qty / $childBom->qty);
 					}
 				} else {
-					if (empty($TNetNeeds[$line->fk_product]['qty'])) {
-						$TNetNeeds[$line->fk_product]['qty'] = 0.0;
+					if (!isset($TNetNeeds[$line->fk_product])) {
+						$TNetNeeds[$line->fk_product] = array();
 					}
-					// When using nested level (or not), the qty for needs must always use the same unit to be able to be cumulated.
-					// So if unit in bom is not the same than default, we must recalculate qty after units comparisons.
-					$TNetNeeds[$line->fk_product]['fk_unit'] = $line->fk_unit;
-					$TNetNeeds[$line->fk_product]['qty'] += $line->qty * $qty;
+					$this->cumulateNetNeed($TNetNeeds[$line->fk_product], $line->qty * $qty, $line->fk_unit);
 				}
 			}
 		}
+	}
+
+	/**
+	 * Cumulate a qty into a net need of a product
+	 *
+	 * @param	array<string,mixed>	$netneed	Net need to update. Its 'qty' is always expressed into its 'fk_unit'.
+	 * @param	float				$qty		Qty to cumulate, expressed into $fk_unit
+	 * @param	?int				$fk_unit	Unit of $qty
+	 * @return	void
+	 */
+	private function cumulateNetNeed(&$netneed, $qty, $fk_unit)
+	{
+		if (!isset($netneed['qty'])) {
+			$netneed['qty'] = 0.0;
+			$netneed['fk_unit'] = $fk_unit;
+		}
+
+		// A same product can be used with 2 different units in the tree, so the qty must be converted into the
+		// unit of the net need before being cumulated. Units of 2 different unit types stay cumulated as they are.
+		if ($fk_unit != $netneed['fk_unit']) {
+			require_once DOL_DOCUMENT_ROOT.'/core/class/cunits.class.php';
+			$cunits = new CUnits($this->db);
+			$convertedqty = $cunits->unitConverterSameType($qty, $fk_unit, $netneed['fk_unit']);
+			if ($convertedqty !== false) {
+				$qty = $convertedqty;
+			}
+		}
+
+		$netneed['qty'] += $qty;
 	}
 
 	/**
@@ -1595,19 +1698,13 @@ class BOM extends CommonObject
 						$childBom->getNetNeedsTree($TNetNeeds, $line->qty * $qty / $childBom->qty, $level + 1);
 					}
 				} else {
-					// When using nested level (or not), the qty for needs must always use the same unit to be able to be cumulated.
-					// So if unit in bom is not the same than default, we must recalculate qty after units comparisons.
 					if (!isset($TNetNeeds[$this->id]['product'])) {
 						$TNetNeeds[$this->id]['product'] = array();
 					}
 					if (!isset($TNetNeeds[$this->id]['product'][$line->fk_product])) {
 						$TNetNeeds[$this->id]['product'][$line->fk_product] = array();
 					}
-					$TNetNeeds[$this->id]['product'][$line->fk_product]['fk_unit'] = $line->fk_unit;
-					if (!isset($TNetNeeds[$this->id]['product'][$line->fk_product]['qty'])) {
-						$TNetNeeds[$this->id]['product'][$line->fk_product]['qty'] = 0.0;
-					}
-					$TNetNeeds[$this->id]['product'][$line->fk_product]['qty'] += $line->qty * $qty;
+					$this->cumulateNetNeed($TNetNeeds[$this->id]['product'][$line->fk_product], $line->qty * $qty, $line->fk_unit);
 					$TNetNeeds[$this->id]['product'][$line->fk_product]['level'] = $level;
 					$TNetNeeds[$this->id]['product'][$line->fk_product]['position'] = $line->position;
 				}

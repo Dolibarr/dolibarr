@@ -629,7 +629,7 @@ class Loan extends CommonObject
 		global $langs;
 
 		// Load translation files required by the page
-		$langs->loadLangs(array("customers", "bills"));
+		$langs->loadLangs(array("companies", "bills"));
 
 		unset($this->labelStatus); // Force to reset the array of status label, because label can change depending on parameters
 		// Always true because of 'unset':
@@ -813,6 +813,7 @@ class Loan extends CommonObject
 	{
 		$sql = 'SELECT l.rowid, l.datec, l.fk_user_author, l.fk_user_modif,';
 		$sql .= ' l.tms as datem';
+		$sql .= ' FROM '.$this->db->prefix().'loan as l';
 		$sql .= ' WHERE l.rowid = '.((int) $id);
 
 		dol_syslog(get_class($this).'::info', LOG_DEBUG);
