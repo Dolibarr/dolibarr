@@ -250,6 +250,73 @@ class Utils
 
 
 	/**
+	 * Check a dump command (mysqldump, pg_dump, ...) and return its sanitized and validated value.
+	 * When a full path is provided, the path must point to an existing binary, so the path is resolved with realpath()
+	 * to be sure it can be quoted and executed without any shell interpretation.
+	 * When a command name without path is provided, it must not contain any char that can be interpreted by the shell.
+	 * When the parameter $dolibarr_main_restrict_os_commands is set, the command must also be into the list of allowed commands.
+	 *
+	 * @param	string		$cmddump	Path or name of the dump command (value taken from constant or user input)
+	 * @return	string					Validated command to use ('' if KO). If KO, $this->error is filled with the error message.
+	 */
+	public function checkDumpCommand($cmddump)
+	{
+		global $langs, $dolibarr_main_restrict_os_commands;
+
+		if ($cmddump === '' || $cmddump === null) {
+			if (!empty($dolibarr_main_restrict_os_commands)) {
+				$langs->loadLangs(array("admin", "errors"));
+				$this->error = $langs->trans('CommandIsNotInsideAllowedCommands');
+				$this->error .= '<br>'.$langs->trans('ErrorCheckTheCommandInsideTheAdvancedOptions');
+			}
+			return '';
+		}
+
+		$cmddump = dol_sanitizePathName($cmddump);		// Sanitize path
+		$cmddump = dol_string_nospecial($cmddump, '', array("|", ";", "<", ">", "&", "+")); // Sanitize command
+		$cmddump = trim($cmddump);
+
+		if (preg_match('/[\/\\\\]/', $cmddump)) {
+			// This is a full path, it must point to an existing binary, so we can resolve it with realpath()
+			// Note: the resolved path can be safely quoted at execution time (see dumpDatabase) even if it contains
+			// chars like spaces or parenthesis (for example on Windows "C:\Program Files (x86)\...").
+			$resolvedcmddump = realpath($cmddump);
+			if ($resolvedcmddump === false || !is_file($resolvedcmddump)) {
+				dol_syslog("Utils::checkDumpCommand canceled because path ".$cmddump." is not an existing file.", LOG_WARNING);
+				$langs->load("errors");
+				$this->error = $langs->transnoentitiesnoconv('ErrorFileNotFound', $cmddump);
+				return '';
+			}
+			$cmddump = $resolvedcmddump;
+		} else {
+			// This is a command name without path, it must not contain any char that can be interpreted by the shell
+			if (!preg_match('/^[A-Za-z0-9\._\-]+$/', $cmddump)) {
+				dol_syslog("Utils::checkDumpCommand canceled because command name ".$cmddump." contains chars that can be interpreted by a shell.", LOG_WARNING);
+				$langs->load("errors");
+				$this->error = $langs->transnoentitiesnoconv('ErrorBadValueForParameter', $cmddump, 'Dump command');
+				$this->error .= '<br>'.$langs->trans('ErrorCheckTheCommandInsideTheAdvancedOptions');
+				return '';
+			}
+		}
+
+		if (!empty($dolibarr_main_restrict_os_commands)) {
+			$arrayofallowedcommand = explode(',', $dolibarr_main_restrict_os_commands);
+			$arrayofallowedcommand = array_map('trim', $arrayofallowedcommand);
+			dol_syslog("Utils::checkDumpCommand: Commands are restricted to ".$dolibarr_main_restrict_os_commands.". We check that one of this command is inside ".$cmddump);
+			$basenamecmddump = basename(str_replace('\\', '/', $cmddump));
+			if (!in_array($basenamecmddump, $arrayofallowedcommand)) {	// the provided command $cmddump must be an allowed command
+				$langs->loadLangs(array("admin", "errors"));
+				$this->error = $langs->trans('CommandIsNotInsideAllowedCommands');
+				$this->error .= '<br>'.$langs->trans('ErrorCheckTheCommandInsideTheAdvancedOptions');
+				return '';
+			}
+		}
+
+		return $cmddump;
+	}
+
+
+	/**
 	 *  Make a backup of database
 	 *  CAN BE A CRON TASK
 	 *
@@ -337,21 +404,15 @@ class Utils
 			$outputerror = $outputfile.'.err';
 			dol_mkdir($conf->admin->dir_output.'/backup');
 
-			$cmddump = dol_sanitizePathName($cmddump);											// Sanitize path
-			$cmddump = dol_string_nospecial($cmddump, '', array("|", ";", "<", ">", "&", "+")); // Sanitize command
-			$basenamecmddump = basename(str_replace('\\', '/', $cmddump));
+			// Sanitize and validate $cmddump, and check it is an allowed command
+			$cmddump = $this->checkDumpCommand($cmddump);
+			if ($cmddump === '') {
+				return -1;
+			}
 
-			// Sanitize and validate $cmddump
 			if (!empty($dolibarr_main_restrict_os_commands)) {
 				$arrayofallowedcommand = explode(',', $dolibarr_main_restrict_os_commands);
 				$arrayofallowedcommand = array_map('trim', $arrayofallowedcommand);
-				dol_syslog("Command are restricted to ".$dolibarr_main_restrict_os_commands.". We check that one of this command is inside ".$cmddump);
-				if (!in_array($basenamecmddump, $arrayofallowedcommand)) {	// the provided command $cmddump must be an allowed command
-					$langs->load("errors");
-					$this->error = $langs->trans('CommandIsNotInsideAllowedCommands');
-					$this->error .= '<br>'.$langs->trans('ErrorCheckTheCommandInsideTheAdvancedOptions');
-					return -1;
-				}
 				// In low memory mode, the output of the dump is piped into an OS compressor that must be allowed too
 				$compressorcommands = array('gz' => 'gzip', 'bz' => 'bzip2', 'zstd' => 'zstd');
 				if ($lowmemorydump && !empty($compressorcommands[$compression]) && !in_array($compressorcommands[$compression], $arrayofallowedcommand)) {
@@ -366,8 +427,10 @@ class Utils
 			// Parameters execution
 			$command = $cmddump;
 			$command = preg_replace('/(\$|%)/', '', $command); // We removed chars that can be used to inject vars that contains space inside path of command without seeing there is a space to bypass the escapeshellarg.
-			if (preg_match("/\s/", $command)) {
-				$command = escapeshellarg($command); // If there is spaces, we add quotes on command to be sure $command is only a program and not a program+parameters
+			if (!preg_match('/^[A-Za-z0-9\._\-\/\\\\:]+$/', $command)) {
+				// If the command is not a simple command name or path (it contains chars like spaces, parenthesis, ...),
+				// we quote the whole string to be sure $command is only a program and not a program+parameters or a shell syntax
+				$command = escapeshellarg($command);
 			}
 
 			//$param=escapeshellarg($dolibarr_main_db_name)." -h ".escapeshellarg($dolibarr_main_db_host)." -u ".escapeshellarg($dolibarr_main_db_user)." -p".escapeshellarg($dolibarr_main_db_pass);
@@ -462,23 +525,23 @@ class Utils
 				// TODO Add a pipe into script to decrypt dolCrypted values
 
 				if ($compression == 'none') {
-					$fullcommandclear .= ' | grep -v "Warning: Using a password on the command line interface can be insecure." > "'.dol_sanitizePathName($outputfile).'"';
-					$fullcommandcrypted .= ' | grep -v "Warning: Using a password on the command line interface can be insecure." > "'.dol_sanitizePathName($outputfile).'"';
+					$fullcommandclear .= ' | grep -v -e "Warning: Using a password on the command line interface can be insecure." -e "^[^\']*: Deprecated program name" > "'.dol_sanitizePathName($outputfile).'"';
+					$fullcommandcrypted .= ' | grep -v -e "Warning: Using a password on the command line interface can be insecure." -e "^[^\']*: Deprecated program name" > "'.dol_sanitizePathName($outputfile).'"';
 					$handle = 1;
 				} elseif ($compression == 'gz') {
-					$fullcommandclear .= ' | grep -v "Warning: Using a password on the command line interface can be insecure." | gzip > "'.dol_sanitizePathName($outputfile).'"';
-					$fullcommandcrypted .= ' | grep -v "Warning: Using a password on the command line interface can be insecure." | gzip > "'.dol_sanitizePathName($outputfile).'"';
-					$paramcrypted .= ' | grep -v "Warning: Using a password on the command line interface can be insecure." | gzip';
+					$fullcommandclear .= ' | grep -v -e "Warning: Using a password on the command line interface can be insecure." -e "^[^\']*: Deprecated program name" | gzip > "'.dol_sanitizePathName($outputfile).'"';
+					$fullcommandcrypted .= ' | grep -v -e "Warning: Using a password on the command line interface can be insecure." -e "^[^\']*: Deprecated program name" | gzip > "'.dol_sanitizePathName($outputfile).'"';
+					$paramcrypted .= ' | grep -v -e "Warning: Using a password on the command line interface can be insecure." -e "^[^\']*: Deprecated program name" | gzip';
 					$handle = 1;
 				} elseif ($compression == 'bz') {
-					$fullcommandclear .= ' | grep -v "Warning: Using a password on the command line interface can be insecure." | bzip2 > "'.dol_sanitizePathName($outputfile).'"';
-					$fullcommandcrypted .= ' | grep -v "Warning: Using a password on the command line interface can be insecure." | bzip2 > "'.dol_sanitizePathName($outputfile).'"';
-					$paramcrypted .= ' | grep -v "Warning: Using a password on the command line interface can be insecure." | bzip2';
+					$fullcommandclear .= ' | grep -v -e "Warning: Using a password on the command line interface can be insecure." -e "^[^\']*: Deprecated program name" | bzip2 > "'.dol_sanitizePathName($outputfile).'"';
+					$fullcommandcrypted .= ' | grep -v -e "Warning: Using a password on the command line interface can be insecure." -e "^[^\']*: Deprecated program name" | bzip2 > "'.dol_sanitizePathName($outputfile).'"';
+					$paramcrypted .= ' | grep -v -e "Warning: Using a password on the command line interface can be insecure." -e "^[^\']*: Deprecated program name" | bzip2';
 					$handle = 1;
 				} elseif ($compression == 'zstd') {
-					$fullcommandclear .= ' | grep -v "Warning: Using a password on the command line interface can be insecure." | zstd > "'.dol_sanitizePathName($outputfile).'"';
-					$fullcommandcrypted .= ' | grep -v "Warning: Using a password on the command line interface can be insecure." | zstd > "'.dol_sanitizePathName($outputfile).'"';
-					$paramcrypted .= ' | grep -v "Warning: Using a password on the command line interface can be insecure." | zstd';
+					$fullcommandclear .= ' | grep -v -e "Warning: Using a password on the command line interface can be insecure." -e "^[^\']*: Deprecated program name" | zstd > "'.dol_sanitizePathName($outputfile).'"';
+					$fullcommandcrypted .= ' | grep -v -e "Warning: Using a password on the command line interface can be insecure." -e "^[^\']*: Deprecated program name" | zstd > "'.dol_sanitizePathName($outputfile).'"';
+					$paramcrypted .= ' | grep -v -e "Warning: Using a password on the command line interface can be insecure." -e "^[^\']*: Deprecated program name" | zstd';
 					$handle = 1;
 				}
 			}
@@ -503,17 +566,22 @@ class Utils
 
 
 				if ($execmethod == 1) {
-					$output_arr = array();
-					$retval = null;
-
-					exec($fullcommandclear, $output_arr, $retval);  // @phan-suppress-current-line PhanPluginConstantVariableNull
+					$started = self::runCliCommand($fullcommandclear, 1);
+					$output_arr = $started['output'];
+					$retval = $started['result'];
 					// TODO Replace this exec with Utils->executeCLI() function.
 					// We must check that the case for $lowmemorydump works too...
 					//$utils = new Utils($db);
 					//$outputfile = $conf->admin->dir_temp.'/dump.tmp';
 					//$utils->executeCLI($fullcommandclear, $outputfile, 0);
 
-					if ($retval != 0) {
+					if ($started['error'] !== '') {
+						// The command was never started: say why, "Error -1" explains nothing.
+						$langs->load("errors");
+						dol_syslog("Datadump command could not be started: ".$started['error'], LOG_ERR);
+						$errormsg = $started['error'];
+						$ok = 0;
+					} elseif ($retval != 0) {
 						$langs->load("errors");
 						dol_syslog("Datadump retval after exec=".$retval, LOG_ERR);
 						$errormsg = 'Error '.$retval;
@@ -524,6 +592,10 @@ class Utils
 							foreach ($output_arr as $key => $read) {
 								$i++; // output line number
 								if ($i == 1 && preg_match('/Warning.*Using a password/i', $read)) {
+									continue;
+								}
+								// MariaDB 11.x writes "mysqldump: Deprecated program name..." on stderr when the dump command is called with its old name
+								if ($i <= 2 && preg_match('/: Deprecated program name/i', $read)) {
 									continue;
 								}
 								// Now check into the result file, that the file end with "-- Dump completed"
@@ -556,6 +628,10 @@ class Utils
 							$read = fgets($handlein);
 							// Exclude warning line we don't want
 							if ($i == 1 && preg_match('/Warning.*Using a password/i', $read)) {
+								continue;
+							}
+							// MariaDB 11.x writes "mysqldump: Deprecated program name..." on stderr when the dump command is called with its old name
+							if ($i <= 2 && preg_match('/: Deprecated program name/i', $read)) {
 								continue;
 							}
 							fwrite($handle, $read);
@@ -678,28 +754,19 @@ class Utils
 			$outputerror = $outputfile.'.err';
 			dol_mkdir($conf->admin->dir_output.'/backup');
 
-			// Sanitize and validate $cmddump
-			$cmddump = dol_sanitizePathName($cmddump);											// Sanitize path
-			$cmddump = dol_string_nospecial($cmddump, '', array("|", ";", "<", ">", "&", "+")); // Sanitize command
-			$basenamecmddump = basename(str_replace('\\', '/', $cmddump));
-
-			if (!empty($dolibarr_main_restrict_os_commands)) {
-				$arrayofallowedcommand = explode(',', $dolibarr_main_restrict_os_commands);
-				$arrayofallowedcommand = array_map('trim', $arrayofallowedcommand);
-				dol_syslog("Command are restricted to ".$dolibarr_main_restrict_os_commands.". We check that one of this command is inside ".$cmddump);
-				if (!in_array($basenamecmddump, $arrayofallowedcommand)) {	// the provided command $cmddump must be an allowed command
-					$langs->load("errors");
-					$this->error = $langs->trans('CommandIsNotInsideAllowedCommands');
-					$this->error .= '<br>'.$langs->trans('ErrorCheckTheCommandInsideTheAdvancedOptions');
-					return -1;
-				}
+			// Sanitize and validate $cmddump, and check it is an allowed command
+			$cmddump = $this->checkDumpCommand($cmddump);
+			if ($cmddump === '' && $this->error !== '') {
+				return -1;
 			}
 
 			// Parameters execution
 			$command = $cmddump;
 			$command = preg_replace('/(\$|%)/', '', $command); // We removed chars that can be used to inject vars that contains space inside path of command without seeing there is a space to bypass the escapeshellarg.
-			if (preg_match("/\s/", $command)) {
-				$command = escapeshellarg($command); // If there is spaces, we add quotes on command to be sure $command is only a program and not a program+parameters
+			if (!preg_match('/^[A-Za-z0-9\._\-\/\\\\:]+$/', $command)) {
+				// If the command is not a simple command name or path (it contains chars like spaces, parenthesis, ...),
+				// we quote the whole string to be sure $command is only a program and not a program+parameters or a shell syntax
+				$command = escapeshellarg($command);
 			}
 
 			//$param=escapeshellarg($dolibarr_main_db_name)." -h ".escapeshellarg($dolibarr_main_db_host)." -u ".escapeshellarg($dolibarr_main_db_user)." -p".escapeshellarg($dolibarr_main_db_pass);
@@ -839,13 +906,19 @@ class Utils
 		$output_arr = array();
 
 		if ($execmethod == 1) {
-			$retval = null;
-			exec($command, $output_arr, $retval);  // @phan-suppress-current-line PhanPluginConstantVariableNull
-			$result = $retval;
-			if ($retval != 0) {
+			$started = self::runCliCommand($command, 1);
+			$output_arr = $started['output'];
+			// runCliCommand() returns no status when the command never started; -1 is what this method has
+			// always reported in that case, and what the callers test against.
+			$result = ($started['result'] === null ? -1 : $started['result']);
+			if ($started['error'] !== '') {
 				$langs->load("errors");
-				dol_syslog("Utils::executeCLI retval after exec=".$retval, LOG_ERR);
-				$error = 'Error '.$retval;
+				dol_syslog("Utils::executeCLI command could not be started: ".$started['error'], LOG_ERR);
+				$error = $started['error'];
+			} elseif ($result != 0) {
+				$langs->load("errors");
+				dol_syslog("Utils::executeCLI retval after exec=".$result, LOG_ERR);
+				$error = 'Error '.$result;
 			}
 		}
 		if ($execmethod == 2) {	// With this method, there is no way to get the return code, only output
@@ -875,6 +948,114 @@ class Utils
 
 		return array('result' => $result, 'output' => $output, 'error' => $error);
 	}
+
+	/**
+	 * Return if the PHP configuration allows a command to be started.
+	 *
+	 * This answers what php.ini can answer: whether the function used to start a command ('exec' or
+	 * 'popen') was compiled into this build and whether it is listed into 'disable_functions'.
+	 *
+	 * It does NOT prove that a command will run. A kernel security profile (AppArmor, SELinux, ...) can
+	 * refuse the execution while the function still exists and 'disable_functions' is still empty, and
+	 * that is only visible when the command is really started. Rather than starting a probe command from
+	 * every page that asks, the failure is reported where it happens: see getCommandStartupError().
+	 *
+	 * @return	bool		True if the configuration allows an OS command, false if it cannot
+	 */
+	public static function isCliExecutionConfigured()
+	{
+		$execmethod = getDolGlobalString('MAIN_EXEC_USE_POPEN');
+		if (empty($execmethod)) {
+			$execmethod = 1;
+		}
+		$function = ($execmethod == 2 ? 'popen' : 'exec');
+
+		$disabledfunctions = array_map('trim', explode(',', (string) ini_get('disable_functions')));
+		if (in_array($function, $disabledfunctions)) {
+			dol_syslog("Utils::isCliExecutionConfigured the PHP function ".$function." is listed into the parameter disable_functions", LOG_WARNING);
+			return false;
+		}
+		if (!function_exists($function)) {
+			dol_syslog("Utils::isCliExecutionConfigured the PHP function ".$function." does not exist (not compiled into this PHP build)", LOG_WARNING);
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * Return the message to show when a command could not be started.
+	 *
+	 * A command that never runs leaves no output and no return code, so the caller only sees "Error -1"
+	 * or an empty result, which tells the user nothing. The reason is one of: the function is missing or
+	 * disabled in php.ini, or the kernel refuses the execution (a security profile, or no resource left to
+	 * fork). Name them, so the administrator knows what to look at.
+	 *
+	 * @param	string	$function	Function used to start the command ('exec' or 'popen')
+	 * @param	string	$warning	The warning the call raised, when there was one
+	 * @return	string				A message to display
+	 */
+	public static function getCommandStartupError($function, $warning = '')
+	{
+		$message = "The command could not be started: ";
+		$message .= "the PHP function ".$function."() may be disabled (parameter disable_functions, or not compiled into this PHP build), ";
+		$message .= "or the execution may be refused by the system (security policy such as AppArmor or SELinux, or no resource left to start a process).";
+		if (!empty($warning)) {
+			$message .= " The system reported: ".$warning;
+		}
+
+		return $message;
+	}
+
+	/**
+	 * Run a command and return its output, its status and the reason when it could not be started.
+	 *
+	 * The warning is captured instead of being hidden by the '@' operator: on a host that refuses the
+	 * execution it is the only evidence ("Unable to fork", for example), and it belongs in the message
+	 * shown to the administrator.
+	 *
+	 * @param	string	$command	Command to run (already escaped by the caller)
+	 * @param	int		$execmethod	1 for exec(), 2 for popen()
+	 * @return	array{result: int|null, output: string[], error: string}	Status, output lines, reason
+	 */
+	public static function runCliCommand($command, $execmethod = 1)
+	{
+		$result = null;
+		$output = array();
+		$warning = '';
+
+		set_error_handler(function (int $errno, string $errstr) use (&$warning): bool {
+			$warning = $errstr;
+			return true;	// handled: this warning is the expected outcome when execution is refused
+		});
+		try {
+			if ($execmethod == 2) {
+				$handle = popen($command, 'r');
+				if (is_resource($handle)) {
+					$output = array((string) stream_get_contents($handle));
+					$result = pclose($handle);
+				}
+			} else {
+				$status = null;
+				exec($command, $output, $status);
+				$result = $status;
+			}
+		} catch (Throwable $e) {
+			$warning = $e->getMessage();
+		} finally {
+			restore_error_handler();
+		}
+
+		$error = '';
+		if ($result === null || $result === -1 || ($result != 0 && empty($output))) {
+			// No status and no output: the command was never started. Anything else is a command that ran
+			// and failed, which the caller reports with its own message.
+			$error = self::getCommandStartupError(($execmethod == 2 ? 'popen' : 'exec'), $warning);
+		}
+
+		return array('result' => $result, 'output' => $output, 'error' => $error);
+	}
+
 
 	/**
 	 * Generate documentation of a Module
@@ -1108,7 +1289,7 @@ class Utils
 			$mainlogdir = DOL_DATA_ROOT;
 			$mainlog = 'dolibarr.log';
 		} else {
-			$mainlogfull = str_replace('DOL_DATA_ROOT', DOL_DATA_ROOT, $conf->global->SYSLOG_FILE);
+			$mainlogfull = str_replace('DOL_DATA_ROOT', DOL_DATA_ROOT, getDolGlobalString('SYSLOG_FILE'));
 			$mainlogdir = dirname($mainlogfull);
 			$mainlog = basename($mainlogfull);
 		}
@@ -1540,7 +1721,7 @@ class Utils
 		}
 
 		$cron_job = new Cronjob($db);
-		$cron_job->fetchAll('DESC', 't.rowid', 100, 0, 1, [], 1);	// Fetch jobs that are currently running
+		$cron_job->fetchAll('DESC', 't.rowid', 100, 0, 1, '', 1);	// Fetch jobs that are currently running
 
 		// Iterate over all jobs in processing (this can't be this job since his state is set to 0 before)
 		foreach ($cron_job->lines as $job_line) {

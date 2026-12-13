@@ -514,7 +514,7 @@ if ($result) {
 		$totalarray['nbfield']++;
 	}
 	// Hook fields
-	$parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder);
+	$parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder, 'totalarray' => &$totalarray);
 	$reshook = $hookmanager->executeHooks('printFieldListTitle', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 	print $hookmanager->resPrint;
 	// Action column
@@ -551,7 +551,7 @@ if ($result) {
 		$userstatic->employee = $objp->employee;
 		$userstatic->photo = $objp->photo;
 
-		$accountingaccountstatic->rowid = $objp->fk_compte;
+		$accountingaccountstatic->rowid = $objp->fk_code_ventilation;
 		$accountingaccountstatic->label = $objp->label;
 		$accountingaccountstatic->labelshort = $objp->labelshort;
 		$accountingaccountstatic->account_number = $objp->account_number;
