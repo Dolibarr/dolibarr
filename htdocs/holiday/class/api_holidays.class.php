@@ -685,6 +685,12 @@ class Holidays extends DolibarrApi
 			throw new RestException(403, 'Only the approver of the leave can refuse it');
 		}
 
+		// Reason is required and stored without HTML (same rule as confirm_refuse in holiday/card.php)
+		$detail_refuse = sanitizeVal($detail_refuse, 'alphanohtml');
+		if ($detail_refuse === '') {
+			throw new RestException(400, 'Field detail_refuse is required');
+		}
+
 		$this->holiday->date_refuse = dol_now();
 		$this->holiday->fk_user_refuse = DolibarrApiAccess::$user->id;
 		$this->holiday->status = Holiday::STATUS_REFUSED;
