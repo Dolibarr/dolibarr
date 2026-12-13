@@ -133,7 +133,7 @@ function assetPrepareHead(Asset $object)
 		if (!empty($object->note_public)) {
 			$nbNote++;
 		}
-		$head[$h][0] = DOL_URL_ROOT . '/asset/note.php?id=' . $object->id;
+		$head[$h][0] = DOL_URL_ROOT . '/core/note.php?element=asset&id=' . $object->id;
 		$head[$h][1] = $langs->trans('Notes');
 		if ($nbNote > 0) {
 			$head[$h][1] .= (!getDolGlobalString('MAIN_OPTIMIZEFORTEXTBROWSER') ? '<span class="badge marginleftonlyshort">' . $nbNote . '</span>' : '');
@@ -144,7 +144,7 @@ function assetPrepareHead(Asset $object)
 
 	require_once DOL_DOCUMENT_ROOT . '/core/lib/files.lib.php';
 	require_once DOL_DOCUMENT_ROOT . '/core/class/link.class.php';
-	$upload_dir = $conf->asset->dir_output . "/asset/" . dol_sanitizeFileName($object->ref);
+	$upload_dir = $conf->asset->multidir_output[$object->entity ? $object->entity : $conf->entity] . "/" . get_exdir(0, 0, 0, 1, $object);
 	$nbFiles = count(dol_dir_list($upload_dir, 'files', 0, '', '(\.meta|_preview.*\.png)$'));
 	$nbLinks = Link::count($db, $object->element, $object->id);
 	$head[$h][0] = DOL_URL_ROOT . '/asset/document.php?id=' . $object->id;
@@ -203,7 +203,7 @@ function assetModelPrepareHead($object)
 		if (!empty($object->note_public)) {
 			$nbNote++;
 		}
-		$head[$h][0] = dolBuildUrl(DOL_URL_ROOT . '/asset/model/note.php', ['id' => $object->id]);
+		$head[$h][0] = dolBuildUrl(DOL_URL_ROOT . '/core/note.php', ['element' => 'assetmodel', 'id' => $object->id]);
 		$head[$h][1] = $langs->trans('Notes');
 		if ($nbNote > 0) {
 			$head[$h][1] .= (!getDolGlobalString('MAIN_OPTIMIZEFORTEXTBROWSER') ? '<span class="badge marginleftonlyshort">' . $nbNote . '</span>' : '');
@@ -284,6 +284,29 @@ function getAssetDepreciationDayCountConvention()
 }
 
 /**
+ * Return the number of calendar days between two dates, both bounds included. Each date is decomposed
+ * in $forcetimezone then anchored on GMT midnight, so the count does not depend on daylight saving time.
+ *
+ * @param	int		$timestampStart		Timestamp of the first day of the period
+ * @param	int		$timestampEnd		Timestamp of the last day of the period
+ * @param	string	$forcetimezone		'' to use the PHP server timezone, or 'gmt', 'Europe/Paris', ...
+ * @return	int							Number of calendar days, 0 if the end is before the start
+ */
+function getAssetDepreciationCalendarDays($timestampStart, $timestampEnd, $forcetimezone = '')
+{
+	$start = dol_getdate((int) $timestampStart, false, $forcetimezone);
+	$end = dol_getdate((int) $timestampEnd, false, $forcetimezone);
+
+	$startmidnight = dol_mktime(0, 0, 0, $start['mon'], $start['mday'], $start['year'], 'gmt');
+	$endmidnight = dol_mktime(0, 0, 0, $end['mon'], $end['mday'], $end['year'], 'gmt');
+	if ($endmidnight < $startmidnight) {
+		return 0;
+	}
+
+	return (int) (($endmidnight - $startmidnight) / 86400) + 1;
+}
+
+/**
  * Return the fraction of a year (the prorata temporis) between two dates, for a given day count
  * convention. Both bounds are included, so a period covering a whole standard year returns a value
  * very close to 1 (exactly 1 with THIRTY_360).
@@ -335,7 +358,7 @@ function getAssetDepreciationPeriodFraction($timestampStart, $timestampEnd, $con
 	}
 
 	// ACT_365
-	return num_between_day($timestampStart, $timestampEnd, 1) / 365;
+	return getAssetDepreciationCalendarDays($timestampStart, $timestampEnd, $forcetimezone) / 365;
 }
 
 /**
@@ -368,7 +391,7 @@ function getAssetDepreciationMonthFraction($timestampStart, $timestampEnd, $conv
 	if ($convention == 'THIRTY_360') {
 		// Every month is 30 days long, so the last day of a month counts as its 30th. Without that
 		// rule a full February would be worth 28/30 of a monthly amount instead of a whole one.
-		$lastdayofendmonth = dol_getdate(dol_get_last_day($end['year'], $end['mon'], true), false, $forcetimezone);
+		$lastdayofendmonth = dol_getdate(dol_get_last_day($end['year'], $end['mon'], true), false, 'gmt');
 		$dayend = ($end['mday'] >= $lastdayofendmonth['mday'] ? 30 : min($end['mday'], 30));
 		$daystart = min($start['mday'], 30);
 
@@ -377,11 +400,11 @@ function getAssetDepreciationMonthFraction($timestampStart, $timestampEnd, $conv
 
 	// ACT_365 and ACT_ACT: real days divided by the real length of the month, so that both sides of
 	// the ratio belong to the same system.
-	$lastdayofstartmonth = dol_getdate(dol_get_last_day($start['year'], $start['mon'], true), false, $forcetimezone);
+	$lastdayofstartmonth = dol_getdate(dol_get_last_day($start['year'], $start['mon'], true), false, 'gmt');
 	$nbdaysinmonth = (int) $lastdayofstartmonth['mday'];
 	if ($nbdaysinmonth <= 0) {
 		return 0.0;
 	}
 
-	return min(1.0, num_between_day($timestampStart, $timestampEnd, 1) / $nbdaysinmonth);
+	return min(1.0, getAssetDepreciationCalendarDays($timestampStart, $timestampEnd, $forcetimezone) / $nbdaysinmonth);
 }

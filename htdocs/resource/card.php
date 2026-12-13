@@ -464,7 +464,7 @@ if ($action == 'create' || $object->fetch($id, $ref) > 0) {
 			// Edit resource
 			if ($user->hasRight('resource', 'write')) {
 				print '<div class="inline-block divButAction">';
-				print '<a href="'.$_SERVER['PHP_SELF'].'?id='.$id.'&action=edit&token='.newToken().'" class="butAction">'.$langs->trans('Modify').'</a>';
+				print dolGetButtonAction($langs->trans('Modify'), '', 'edit', $_SERVER['PHP_SELF'].'?id='.$id.'&action=edit&token='.newToken());
 				print '</div>';
 			}
 		}
@@ -472,7 +472,6 @@ if ($action == 'create' || $object->fetch($id, $ref) > 0) {
 			$deleteUrl = $_SERVER["PHP_SELF"].'?id='.$object->id.'&action=delete&token='.newToken();
 			$buttonId = 'action-delete-no-ajax';
 			if ($conf->use_javascript_ajax && empty($conf->dol_use_jmobile)) {	// We can't use preloaded confirm form with jmobile
-				$deleteUrl = '';
 				$buttonId = 'action-delete';
 			}
 			print dolGetButtonAction($langs->trans("Delete"), $langs->trans("Delete"), 'delete', $deleteUrl, $buttonId, $permissiontodelete, array('attr' => array('class' => 'reposition')))."\n";

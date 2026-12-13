@@ -214,7 +214,11 @@ if (isModEnabled('holiday') && $user->hasRight('holiday', 'read')) {
 	$sql .= " WHERE u.rowid = x.fk_user";
 	$sql .= " AND x.entity = ".((int) $conf->entity);
 	if (!$user->hasRight('holiday', 'readall')) {
-		$sql .= ' AND x.fk_user IN ('.$db->sanitize(implode(',', $childids)).')';
+		if (getDolGlobalBool('HOLIDAY_CAN_APPROVE_ONLY_THE_SUBORDINATES')) {
+			$sql .= ' AND x.fk_user IN ('.$db->sanitize(implode(',', $childids)).')';
+		} else {
+			$sql .= ' AND (x.fk_user IN ('.$db->sanitize(implode(',', $childids)).') OR x.fk_validator = ' . ((int) $user->id) . ')';
+		}
 	}
 	//if (empty($user->rights->societe->client->voir) && !$user->socid) $sql.= " AND x.fk_soc = s. rowid AND s.rowid = sc.fk_soc AND sc.fk_user = ".((int) $user->id);
 	//if (!empty($socid)) $sql.= " AND x.fk_soc = ".((int) $socid);
@@ -243,13 +247,11 @@ if (isModEnabled('holiday') && $user->hasRight('holiday', 'read')) {
 		print '<div class="div-table-responsive-no-min">';
 		print '<table class="noborder centpercent">';
 		print '<tr class="liste_titre">';
-		print '<th colspan="3">'.$langs->trans("BoxTitleLastLeaveRequests", min($max, $num));
+		print '<th colspan="5">'.$langs->trans("BoxTitleLastLeaveRequests", min($max, $num));
 		print '<a href="'.DOL_URL_ROOT.'/holiday/list.php?sortfield=cp.tms&sortorder=DESC" title="'.$langs->trans("FullList").'">';
 		print '<span class="badge marginleftonlyshort">...</span>';
 		print '</a>';
 		print '</th>';
-		print '<th></th>';
-		print '<th></th>';
 		print '<th></th>';
 		print '<th class="right">';
 		print '</th>';
@@ -283,12 +285,12 @@ if (isModEnabled('holiday') && $user->hasRight('holiday', 'read')) {
 				$starthalfday = ($obj->halfday == -1 || $obj->halfday == 2) ? 'afternoon' : 'morning';
 				$endhalfday = ($obj->halfday == 1 || $obj->halfday == 2) ? 'morning' : 'afternoon';
 
-				print '<td class="tdoverflowmax125 center lineheightsmall">'.dol_print_date($db->jdate($obj->date_start), 'dayreduceformat');
+				print '<td class="tdoverflowmax125 center tdlineheightsmall lineheightsmall">'.dol_print_date($db->jdate($obj->date_start), 'dayreduceformat');
 				print '<br><span class="opacitymedium small" title="'.dolPrintHTML($langs->trans($listhalfday[$starthalfday])).'">';
 				$labelshort = $langs->trans($listhalfday[$starthalfday.'short']) != $listhalfday[$starthalfday.'short'] ? $langs->trans($listhalfday[$starthalfday.'short']) : $langs->trans($listhalfday[$starthalfday]);
 				print $labelshort;
 				print '</span>';
-				print '<td class="tdoverflowmax125 center lineheightsmall">'.dol_print_date($db->jdate($obj->date_end), 'dayreduceformat');
+				print '<td class="tdoverflowmax125 center tdlineheightsmall lineheightsmall">'.dol_print_date($db->jdate($obj->date_end), 'dayreduceformat');
 				print '<br><span class="opacitymedium small" title="'.dolPrintHTML($langs->trans($listhalfday[$endhalfday])).'">';
 				$labelshort = $langs->trans($listhalfday[$endhalfday.'short']) != $listhalfday[$endhalfday.'short'] ? $langs->trans($listhalfday[$endhalfday.'short']) : $langs->trans($listhalfday[$starthalfday]);
 				print $labelshort;
@@ -336,7 +338,7 @@ if (isModEnabled('expensereport') && $user->hasRight('expensereport', 'read')) {
 		print '<div class="div-table-responsive-no-min">';
 		print '<table class="noborder centpercent">';
 		print '<tr class="liste_titre">';
-		print '<th colspan="2">'.$langs->trans("BoxTitleLastModifiedExpenses", min($max, $num));
+		print '<th colspan="3">'.$langs->trans("BoxTitleLastModifiedExpenses", min($max, $num));
 		print '<a href="'.DOL_URL_ROOT.'/expensereport/list.php?sortfield=d.tms&sortorder=DESC" title="'.$langs->trans("FullList").'">';
 		print '<span class="badge marginleftonlyshort">...</span>';
 		//print img_picto($langs->trans("FullList"), 'expensereport');
@@ -344,7 +346,6 @@ if (isModEnabled('expensereport') && $user->hasRight('expensereport', 'read')) {
 		print '</th>';
 		print '<th class="right">'.$langs->trans("AmountHT").'</th>';
 		print '<th class="right">'.$langs->trans("AmountTTC").'</th>';
-		print '<th></th>';
 		print '<th class="right">';
 		print '</th>';
 		print '</tr>';
@@ -372,16 +373,16 @@ if (isModEnabled('expensereport') && $user->hasRight('expensereport', 'read')) {
 				print '<tr class="oddeven">';
 				print '<td class="tdoverflowmax200">'.$expensereportstatic->getNomUrl(1).'</td>';
 				print '<td class="tdoverflowmax150">'.$userstatic->getNomUrl(-1).'</td>';
+				print '<td class="right" title="'.$langs->trans("DateModification").': '.dol_print_date($db->jdate($obj->dm), 'dayhour').'">'.dol_print_date($db->jdate($obj->dm), 'dayreduceformat').'</td>';
 				print '<td class="right amount">'.price($obj->total_ht).'</td>';
 				print '<td class="right amount">'.price($obj->total_ttc).'</td>';
-				print '<td class="right" title="'.$langs->trans("DateModification").': '.dol_print_date($db->jdate($obj->dm), 'dayhour').'">'.dol_print_date($db->jdate($obj->dm), 'dayreduceformat').'</td>';
 				print '<td class="right nowraponall" width="16">'.$expensereportstatic->LibStatut($obj->status, 3).'</td>';
 				print '</tr>';
 
 				$i++;
 			}
 		} else {
-			print '<tr class="oddeven"><td colspan="5"><span class="opacitymedium">'.$langs->trans("None").'</span></td></tr>';
+			print '<tr class="oddeven"><td colspan="6"><span class="opacitymedium">'.$langs->trans("None").'</span></td></tr>';
 		}
 		print '</table>';
 		print '</div>';

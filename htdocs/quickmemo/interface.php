@@ -1,5 +1,6 @@
 <?php
-/* Copyright (C) 2024 John BOTELLA
+/* Copyright (C) 2024		John BOTELLA
+ * Copyright (C) 2026		Nick Fragoulis
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -48,6 +49,7 @@ require '../main.inc.php';
 // Load required classes
 require_once DOL_DOCUMENT_ROOT . '/core/class/jsonResponse.class.php';
 require_once __DIR__ . '/class/memo.class.php';
+require_once __DIR__ . '/lib/quickmemo.lib.php';
 if (!class_exists('Validate')) {
 	require_once DOL_DOCUMENT_ROOT . '/core/class/validate.class.php';
 }
@@ -219,7 +221,7 @@ function quickMemoIntefaceActionUpdateAllPositions($jsonResponse)
  */
 function quickMemoIntefaceActionCreate($jsonResponse)
 {
-	global $user, $langs, $db;
+	global $user, $langs, $db, $conf;
 
 	if (!$user->hasRight('quickmemo', 'memo', 'write')) {
 		$jsonResponse->setError($langs->trans('NotEnoughRights'), JsonResponse::HTTP_FORBIDDEN);
@@ -255,7 +257,7 @@ function quickMemoIntefaceActionCreate($jsonResponse)
 		$memo->color = $firstColor;
 	}
 
-	$memo->quick_note = GETPOST("note", "alphanohtml");
+	$memo->quick_note = GETPOST("note", quickMemoInterfaceGetNoteSecurityCheck());
 	$memo->fk_element = $element_id;
 	$memo->element_type = $element_type;
 	$memo->context_tab = $context_tab;
@@ -268,6 +270,7 @@ function quickMemoIntefaceActionCreate($jsonResponse)
 	$memo->pos_h = GETPOST("h", "int");
 	$memo->pos_z = GETPOST("z", "int");
 	$memo->status = Memo::STATUS_VALIDATED;
+	$memo->entity = quickMemoInterfaceGetMemoEntity((string) $element_type, (int) $element_id, (bool) $memo->shared_on_element);
 
 	$resCre = $memo->create($user);
 	if ($resCre <= 0 ) {
@@ -319,7 +322,7 @@ function quickMemoIntefaceActionArchiveNote($jsonResponse)
  */
 function quickMemoIntefaceActionCreateModel($jsonResponse)
 {
-	global $user, $langs, $db;
+	global $user, $langs, $db, $conf;
 
 	if (!$user->hasRight('quickmemo', 'memo', 'write')) {
 		$jsonResponse->setError($langs->trans('NotEnoughRights'), JsonResponse::HTTP_FORBIDDEN);
@@ -337,6 +340,7 @@ function quickMemoIntefaceActionCreateModel($jsonResponse)
 	}
 
 	$memo->status = Memo::STATUS_TPL;
+	$memo->entity = $conf->entity;	// A template is not linked to the object anymore
 	$memo->private_tpl = GETPOST("tpl_private", "int");
 	$memo->name_tpl = GETPOST("tpl_name");
 	$memo->fk_user_creat = $user->id;
@@ -379,7 +383,7 @@ function quickMemoIntefaceActionDeleteModel($jsonResponse)
 	}
 
 	$memo = new Memo($db);
-	if ($memo->fetch($id) <= 0) {
+	if ($memo->fetch($id) <= 0 || !$memo->isInCurrentEntity()) {
 		$jsonResponse->setError($langs->trans('ErrorMemoNotFound'));
 		return false;
 	}
@@ -464,6 +468,7 @@ function quickMemoIntefaceActionUpdateModelRank($jsonResponse)
 	$sql = 'SELECT rowid, element_type, context_tab
 	        FROM '.MAIN_DB_PREFIX.$tmpMemo->table_element.'
 	        WHERE rowid = '. (int) $movedId.'
+	        AND entity IN ('.getEntity($tmpMemo->element).')
 	        AND status = '. (int) Memo::STATUS_TPL;
 
 	$res = $db->query($sql);
@@ -478,6 +483,7 @@ function quickMemoIntefaceActionUpdateModelRank($jsonResponse)
 	$sqlAll = 'SELECT rowid
 	           FROM '.MAIN_DB_PREFIX.$tmpMemo->table_element.'
 	           WHERE status = '. (int) Memo::STATUS_TPL.'
+	           AND entity IN ('.getEntity($tmpMemo->element).')
 	           AND element_type IN (\''.$db->escape($movedModel->element_type).'\', \'\')
 	           ORDER BY rank_tpl DESC';
 
@@ -514,6 +520,7 @@ function quickMemoIntefaceActionUpdateModelRank($jsonResponse)
 		          SET rank_tpl = '.(int) $currentRank.'
 		          WHERE rowid = '.(int) $id.'
 		          AND status = '. (int) Memo::STATUS_TPL.'
+		          AND entity IN ('.getEntity($tmpMemo->element).')
 		          AND (private_tpl = 0 OR fk_user_creat = '.(int) $user->id.')';
 
 		if (!$db->query($sqlUp)) {
@@ -585,7 +592,7 @@ function quickMemoIntefaceActionUpdateNote($jsonResponse)
 		return false;
 	}
 
-	$memo->quick_note = GETPOST("note", "alphanohtml");
+	$memo->quick_note = GETPOST("note", quickMemoInterfaceGetNoteSecurityCheck());
 	$memo->tms = dol_now();
 	$memo->fk_user_modif = $user->id;
 
@@ -664,6 +671,7 @@ function quickMemoIntefaceActionUpdateSharedOnElement($jsonResponse)
 	}
 
 	$memo->shared_on_element = $shared_on_element ? 1 : 0;
+	$memo->entity = quickMemoInterfaceGetMemoEntity((string) $memo->element_type, (int) $memo->fk_element, (bool) $memo->shared_on_element);
 
 	if ($memo->update($user) < 0) {
 		$jsonResponse->setError($langs->trans('UpdateError') . ' : ' . $memo->errorsToString(), JsonResponse::HTTP_INTERNAL_ERROR);
@@ -808,6 +816,12 @@ function quickMemoIntefaceActionList($jsonResponse)
 		return;
 	}
 
+	// Memos not linked to an object (home, list or index page): context must be available to user
+	if (empty($element_type) && !in_array($context, Memo::getAvailableMemoContext(), true)) {
+		$jsonResponse->setError($langs->trans('NotEnoughRights'), JsonResponse::HTTP_FORBIDDEN);
+		return;
+	}
+
 	$staticMemo = new Memo($db);
 
 	// GET all active memos
@@ -927,53 +941,26 @@ function quickMemoInterfacePopulateMemoTplFromQueryObj($obj)
 }
 
 /**
- * Check that current user can read the object a memo is attached to.
- * Writing a memo does not change the object, so read access on the object is enough.
+ * Get the entity of a memo: entity of the linked object, or current entity for global memos
+ * and memos shared on all objects of a type.
  *
- * @param string $element_type    Element type of the object ('' for global contexts like home page)
- * @param int    $element_id      Id of the object
- * @param bool   $moduleLevelOnly True to check only the permission on the module (memo shared on all objects of this type)
- * @return bool
+ * @param string $element_type      Element type of the linked object ('' for global contexts like home page)
+ * @param int    $element_id        Id of the linked object
+ * @param bool   $shared_on_element Memo is shared on all objects of this type
+ * @return int
  */
-function quickMemoInterfaceCanAccessElement($element_type, $element_id, $moduleLevelOnly = false)
+function quickMemoInterfaceGetMemoEntity($element_type, $element_id, $shared_on_element)
 {
-	global $user, $hookmanager;
+	global $conf;
 
-	if (empty($element_type)) {
-		return true;
+	if (empty($element_type) || $shared_on_element || $element_id <= 0) {
+		return (int) $conf->entity;
 	}
 
-	$parameters = array('element_type' => $element_type, 'element_id' => $element_id, 'moduleLevelOnly' => $moduleLevelOnly);
-	$hookobject = null;
-	$action = '';
-	$reshook = $hookmanager->executeHooks('quickMemoCheckElementAccess', $parameters, $hookobject, $action);
-	if ($reshook > 0) {
-		return true;
-	} elseif ($reshook < 0) {
-		return false;
-	}
+	// Object already loaded in cache by quickMemoInterfaceCanAccessElement()
+	$object = fetchObjectByElement($element_id, quickMemoInterfaceResolveElementType($element_type), '', 1);
 
-	$object = fetchObjectByElement($moduleLevelOnly ? 0 : (int) $element_id, $element_type);
-	if (!is_object($object) || empty($object->element)) {
-		return false;
-	}
-	if (!$moduleLevelOnly && empty($object->id)) {
-		return false;
-	}
-
-	// Property module is set by fetchObjectByElement() only when object is fetched
-	$module = !empty($object->module) ? $object->module : getElementProperties($element_type)['module'];
-	if (empty($module)) {
-		return false;
-	}
-
-	$feature2 = ($module != $object->element ? $object->element : '');
-	if ($feature2 && !$user->hasRight($module, $object->element, 'read')) {
-		$feature2 = '';
-	}
-
-	// Force mode 'read', else restrictedArea() guesses the mode from our 'action' (create, delete...) and checks write permission on the object
-	return (bool) restrictedArea($user, $module, $moduleLevelOnly ? 0 : $object, $object->table_element, $feature2, 'fk_soc', 'rowid', 0, 1, 'read');
+	return is_object($object) ? (int) setEntity($object) : (int) $conf->entity;
 }
 
 /**
@@ -984,9 +971,18 @@ function quickMemoInterfaceCanAccessElement($element_type, $element_id, $moduleL
  */
 function quickMemoInterfaceCanAccessMemo($memo)
 {
+	if (!$memo->isInCurrentEntity()) {
+		return false;
+	}
+
 	// Templates are not attached to an object
 	if ($memo->status == Memo::STATUS_TPL) {
 		return true;
+	}
+
+	// Memo not linked to an object (home, list or index page): context must be available to user
+	if (empty($memo->element_type)) {
+		return in_array((string) $memo->context_tab, Memo::getAvailableMemoContext(), true);
 	}
 
 	// A memo shared on element is displayed on all objects of the same type
@@ -1011,7 +1007,7 @@ function quickMemoInterfaceFetchMemo($jsonResponse, $privateErrorKey = '')
 	}
 
 	$memo = new Memo($db);
-	if ($memo->fetch($id) <= 0) {
+	if ($memo->fetch($id) <= 0 || !$memo->isInCurrentEntity()) {
 		$jsonResponse->setError($langs->trans('ErrorMemoNotFound'));
 		return null;
 	}
@@ -1027,4 +1023,17 @@ function quickMemoInterfaceFetchMemo($jsonResponse, $privateErrorKey = '')
 	}
 
 	return $memo;
+}
+
+/**
+ * Return the GETPOST filter to use for the text of a memo, same rule as other labels.
+ * By default for long text, we use 'nohtml', but we can set it to 'alphanohtml' (better security, with MAIN_SECURITY_DISALLOW_UNSECURED_TEXT).
+ * @return string Filter for GETPOST()
+ */
+function quickMemoInterfaceGetNoteSecurityCheck()
+{
+	if (getDolGlobalString('MAIN_SECURITY_DISALLOW_UNSECURED_TEXT')) {
+		return 'alphanohtml';
+	}
+	return 'nohtml';
 }

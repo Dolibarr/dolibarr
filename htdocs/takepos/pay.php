@@ -51,6 +51,7 @@ require '../main.inc.php'; // Load $user and permissions
  */
 require_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
+require_once DOL_DOCUMENT_ROOT.'/core/class/discount.class.php';
 require_once DOL_DOCUMENT_ROOT.'/stripe/class/stripe.class.php';
 
 // Load translation files required by the page
@@ -91,6 +92,21 @@ top_htmlhead($head, $title, $disablejs, $disablehead, $arrayofjs, $arrayofcss);
 ?>
 <body>
 <?php
+
+// Allow external modules to replace the payment screen (for example to refund a credit note)
+$invoicetopay = new Facture($db);
+if ($invoiceid > 0) {
+	$invoicetopay->fetch($invoiceid);
+}
+$parameters = array('invoiceid' => $invoiceid, 'place' => $place);
+$reshook = $hookmanager->executeHooks('takeposPayActions', $parameters, $invoicetopay, $action);    // Note that $action and $object may have been modified by some hooks
+if ($reshook < 0) {
+	setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
+} elseif ($reshook > 0) {
+	print $hookmanager->resPrint;
+	$db->close();
+	exit;
+}
 
 $usestripeterminals = 0;
 $keyforstripeterminalbank = '';
@@ -392,6 +408,18 @@ if (!getDolGlobalInt("TAKEPOS_NUMPAD")) {
 		return true;
 	}
 
+	// Open the credit apply page in a colorbox (parent window's colorbox)
+	function OpenCreditApply() {
+		parent.$.colorbox({
+			href: "creditnote_apply.php?invoiceid=<?php echo $invoiceid; ?>&place=" + <?php echo "'".dol_escape_js($place)."'"; ?> + "&token=<?php echo currentToken(); ?>",
+			width: "70%",
+			height: "80%",
+			transition: "none",
+			iframe: "true",
+			title: <?php echo "'".dol_escape_js($langs->trans('TakeposApplyAvailableCredit'))."'"; ?>
+		});
+	}
+
 	function fetchPaymentIntentClientSecret(amount, invoiceid) {
 	  const bodyContent = JSON.stringify({ amount : amount, invoiceid : invoiceid });
   <?php
@@ -651,15 +679,15 @@ print '<button type="button" class="calcbutton" onclick="addreceived('.($numpad 
 	$paycode = $arrayOfValidPaymentModes[0]->code;
 	$payIcon = '';
 	if ($paycode == 'LIQ') {
-		if (!isset($conf->global->TAKEPOS_NUMPAD_USE_PAYMENT_ICON) || getDolGlobalString('TAKEPOS_NUMPAD_USE_PAYMENT_ICON')) {
+		if (getDolGlobalString('TAKEPOS_NUMPAD_USE_PAYMENT_ICON', '1')) {
 			$payIcon = 'coins';
 		}
 	} elseif ($paycode == 'CB') {
-		if (!isset($conf->global->TAKEPOS_NUMPAD_USE_PAYMENT_ICON) || getDolGlobalString('TAKEPOS_NUMPAD_USE_PAYMENT_ICON')) {
+		if (getDolGlobalString('TAKEPOS_NUMPAD_USE_PAYMENT_ICON', '1')) {
 			$payIcon = 'credit-card';
 		}
 	} elseif ($paycode == 'CHQ') {
-		if (!isset($conf->global->TAKEPOS_NUMPAD_USE_PAYMENT_ICON) || getDolGlobalString('TAKEPOS_NUMPAD_USE_PAYMENT_ICON')) {
+		if (getDolGlobalString('TAKEPOS_NUMPAD_USE_PAYMENT_ICON', '1')) {
 			$payIcon = 'money-check';
 		}
 	}
@@ -677,15 +705,15 @@ print '<button type="button" class="calcbutton" onclick="addreceived('.($numpad 
 	$paycode = $arrayOfValidPaymentModes[1]->code;
 	$payIcon = '';
 	if ($paycode == 'LIQ') {
-		if (!isset($conf->global->TAKEPOS_NUMPAD_USE_PAYMENT_ICON) || getDolGlobalString('TAKEPOS_NUMPAD_USE_PAYMENT_ICON')) {
+		if (getDolGlobalString('TAKEPOS_NUMPAD_USE_PAYMENT_ICON', '1')) {
 			$payIcon = 'coins';
 		}
 	} elseif ($paycode == 'CB') {
-		if (!isset($conf->global->TAKEPOS_NUMPAD_USE_PAYMENT_ICON) || getDolGlobalString('TAKEPOS_NUMPAD_USE_PAYMENT_ICON')) {
+		if (getDolGlobalString('TAKEPOS_NUMPAD_USE_PAYMENT_ICON', '1')) {
 			$payIcon = 'credit-card';
 		}
 	} elseif ($paycode == 'CHQ') {
-		if (!isset($conf->global->TAKEPOS_NUMPAD_USE_PAYMENT_ICON) || getDolGlobalString('TAKEPOS_NUMPAD_USE_PAYMENT_ICON')) {
+		if (getDolGlobalString('TAKEPOS_NUMPAD_USE_PAYMENT_ICON', '1')) {
 			$payIcon = 'money-check';
 		}
 	}
@@ -704,15 +732,15 @@ print '<button type="button" class="calcbutton" onclick="addreceived('.($numpad 
 	$paycode = $arrayOfValidPaymentModes[2]->code;
 	$payIcon = '';
 	if ($paycode == 'LIQ') {
-		if (!isset($conf->global->TAKEPOS_NUMPAD_USE_PAYMENT_ICON) || getDolGlobalString('TAKEPOS_NUMPAD_USE_PAYMENT_ICON')) {
+		if (getDolGlobalString('TAKEPOS_NUMPAD_USE_PAYMENT_ICON', '1')) {
 			$payIcon = 'coins';
 		}
 	} elseif ($paycode == 'CB') {
-		if (!isset($conf->global->TAKEPOS_NUMPAD_USE_PAYMENT_ICON) || getDolGlobalString('TAKEPOS_NUMPAD_USE_PAYMENT_ICON')) {
+		if (getDolGlobalString('TAKEPOS_NUMPAD_USE_PAYMENT_ICON', '1')) {
 			$payIcon = 'credit-card';
 		}
 	} elseif ($paycode == 'CHQ') {
-		if (!isset($conf->global->TAKEPOS_NUMPAD_USE_PAYMENT_ICON) || getDolGlobalString('TAKEPOS_NUMPAD_USE_PAYMENT_ICON')) {
+		if (getDolGlobalString('TAKEPOS_NUMPAD_USE_PAYMENT_ICON', '1')) {
 			$payIcon = 'money-check';
 		}
 	}
@@ -732,21 +760,37 @@ while ($i < count($arrayOfValidPaymentModes)) {
 	$paycode = $arrayOfValidPaymentModes[$i]->code;
 	$payIcon = '';
 	if ($paycode == 'LIQ') {
-		if (!isset($conf->global->TAKEPOS_NUMPAD_USE_PAYMENT_ICON) || getDolGlobalString('TAKEPOS_NUMPAD_USE_PAYMENT_ICON')) {
+		if (getDolGlobalString('TAKEPOS_NUMPAD_USE_PAYMENT_ICON', '1')) {
 			$payIcon = 'coins';
 		}
 	} elseif ($paycode == 'CB') {
-		if (!isset($conf->global->TAKEPOS_NUMPAD_USE_PAYMENT_ICON) || getDolGlobalString('TAKEPOS_NUMPAD_USE_PAYMENT_ICON')) {
+		if (getDolGlobalString('TAKEPOS_NUMPAD_USE_PAYMENT_ICON', '1')) {
 			$payIcon = 'credit-card';
 		}
 	} elseif ($paycode == 'CHQ') {
-		if (!isset($conf->global->TAKEPOS_NUMPAD_USE_PAYMENT_ICON) || getDolGlobalString('TAKEPOS_NUMPAD_USE_PAYMENT_ICON')) {
+		if (getDolGlobalString('TAKEPOS_NUMPAD_USE_PAYMENT_ICON', '1')) {
 			$payIcon = 'money-check';
 		}
 	}
 
 	print '<button type="button" class="calcbutton2" onclick="Validate(\''.dol_escape_js($paycode).'\')">'.(!empty($payIcon) ? '<span class="fa fa-2x fa-'.$payIcon.' iconwithlabel"></span><br>'.$langs->trans("PaymentTypeShort".$arrayOfValidPaymentModes[$i]->code) : $langs->trans("PaymentTypeShort".$arrayOfValidPaymentModes[$i]->code)).'</button>';
 	$i += 1;
+}
+
+// Show "Available credit" button when the customer has credits and this is not a credit note
+if ($invoice->socid > 0 && $invoice->type != Facture::TYPE_CREDIT_NOTE) {
+	$invoice->fetch_thirdparty();
+	if (is_object($invoice->thirdparty)) {
+		$discountCheck = new DiscountAbsolute($db);
+		$availableCredit = $discountCheck->getAvailableDiscounts($invoice->thirdparty, null, '', 0, 0, 0);
+		if ($availableCredit > 0) {
+			print '<button type="button" class="calcbutton2" onclick="OpenCreditApply()">';
+			print '<span class="fa fa-2x fa-wallet iconwithlabel"></span><br>';
+			print $langs->trans('TakeposAvailableCredit').'<br>';
+			print '<span style="font-size:0.85em;">'.price($availableCredit, 1, $langs, 1, -1, -1, $conf->currency).'</span>';
+			print '</button>';
+		}
+	}
 }
 
 if (isModEnabled('stripe') && getDolGlobalString('STRIPE_CARD_PRESENT')) {
