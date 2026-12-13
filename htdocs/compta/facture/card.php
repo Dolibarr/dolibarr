@@ -1779,8 +1779,8 @@ if (empty($reshook)) {
 											$lines[$i]->pa_ht,
 											$label,
 											$array_options,
-											$lines[$i]->situation_percent,
-											$lines[$i]->fk_prev_id,
+											$lines[$i]->situation_percent ?? 100,
+											$lines[$i]->fk_prev_id ?? 0,
 											$lines[$i]->fk_unit,
 											0,
 											'',
@@ -4129,7 +4129,7 @@ if ($action == 'create') {
 
 	$head = facture_prepare_head($object);
 
-	print dol_get_fiche_head($head, 'compta', $langs->trans('InvoiceCustomer'), -1, 'bill');
+	print dol_get_fiche_head($head, 'compta', $langs->trans('InvoiceCustomer'), -1, 'bill', 0, '', '', 0, '', 1);
 
 	$formconfirm = '';
 

@@ -104,6 +104,23 @@ class Documents extends DolibarrApi
 			throw new RestException(401);
 		}
 
+		if (DolibarrApiAccess::$user->socid > 0) {
+			if ($sqlprotectagainstexternals) {
+				$resql = $this->db->query($sqlprotectagainstexternals);
+				if ($resql) {
+					$num = $this->db->num_rows($resql);
+					$i = 0;
+					while ($i < $num) {
+						$obj = $this->db->fetch_object($resql);
+						if (DolibarrApiAccess::$user->socid != $obj->fk_soc) {
+							throw new RestException(403, 'Not allowed to download documents with such a ref');
+						}
+						$i++;
+					}
+				}
+			}
+		}
+
 		$filename = basename($original_file);
 		$original_file_osencoded = dol_osencode($original_file); // New file name encoded in OS encoding charset
 
@@ -179,6 +196,23 @@ class Documents extends DolibarrApi
 		}
 		if (!$accessallowed) {
 			throw new RestException(401);
+		}
+
+		if (DolibarrApiAccess::$user->socid > 0) {
+			if ($sqlprotectagainstexternals) {
+				$resql = $this->db->query($sqlprotectagainstexternals);
+				if ($resql) {
+					$num = $this->db->num_rows($resql);
+					$i = 0;
+					while ($i < $num) {
+						$obj = $this->db->fetch_object($resql);
+						if (DolibarrApiAccess::$user->socid != $obj->fk_soc) {
+							throw new RestException(403, 'Not allowed to download documents with such a ref');
+						}
+						$i++;
+					}
+				}
+			}
 		}
 
 		// --- Generates the document
@@ -778,6 +812,9 @@ class Documents extends DolibarrApi
 
 			$tmp = dol_check_secure_access_document($modulepart, $relativefile, $entity, DolibarrApiAccess::$user, $ref, 'write');
 			$upload_dir = $tmp['original_file']; // No dirname here, tmp['original_file'] is already the dir because dol_check_secure_access_document was called with param original_file that is only the dir
+			if (empty($tmp['accessallowed']) && $modulepart != 'ecm') { // ecm: right ecm->upload already checked above
+				throw new RestException(403, 'Access not allowed to upload file into this directory');
+			}
 
 			if (empty($upload_dir) || $upload_dir == '/') {
 				throw new RestException(500, 'This value of modulepart ('.$modulepart.') does not support yet usage of ref. Check modulepart parameter or try to use subdir parameter instead of ref.');
@@ -793,6 +830,9 @@ class Documents extends DolibarrApi
 			$relativefile = $subdir;
 			$tmp = dol_check_secure_access_document($modulepart, $relativefile, $entity, DolibarrApiAccess::$user, '', 'write');
 			$upload_dir = $tmp['original_file']; // No dirname here, tmp['original_file'] is already the dir because dol_check_secure_access_document was called with param original_file that is only the dir
+			if (empty($tmp['accessallowed']) && $modulepart != 'ecm') { // ecm: right ecm->upload already checked above
+				throw new RestException(403, 'Access not allowed to upload file into this directory');
+			}
 
 			if (empty($upload_dir) || $upload_dir == '/') {
 				if (!empty($tmp['error'])) {
@@ -945,6 +985,23 @@ class Documents extends DolibarrApi
 		}
 		if (!$accessallowed) {
 			throw new RestException(401);
+		}
+
+		if (DolibarrApiAccess::$user->socid > 0) {
+			if ($sqlprotectagainstexternals) {
+				$resql = $this->db->query($sqlprotectagainstexternals);
+				if ($resql) {
+					$num = $this->db->num_rows($resql);
+					$i = 0;
+					while ($i < $num) {
+						$obj = $this->db->fetch_object($resql);
+						if (DolibarrApiAccess::$user->socid != $obj->fk_soc) {
+							throw new RestException(403, 'Not allowed to download documents with such a ref');
+						}
+						$i++;
+					}
+				}
+			}
 		}
 
 		$filename = basename($original_file);

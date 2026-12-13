@@ -63,11 +63,10 @@ class MultiCurrencies extends DolibarrApi
 		// Add sql filters
 		if ($sqlfilters) {
 			$errormessage = '';
-			if (!DolibarrApi::_checkFilters($sqlfilters, $errormessage)) {
-				throw new RestException(503, 'Error when validating parameter sqlfilters -> '.$errormessage);
+			$sql .= forgeSQLFromUniversalSearchCriteria($sqlfilters, $errormessage);
+			if ($errormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
-			$regexstring = '\(([^:\'\(\)]+:[^:\'\(\)]+:[^\(\)]+)\)';
-			$sql .= " AND (".preg_replace_callback('/'.$regexstring.'/', 'DolibarrApi::_forge_criteria_callback', $sqlfilters).")";
 		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
@@ -115,13 +114,13 @@ class MultiCurrencies extends DolibarrApi
 	 */
 	public function get($id)
 	{
-		$multicurrency = new MultiCurrency($this->db);
-		if (!$multicurrency->fetch($id)) {
-			throw new RestException(404, 'Currency not found');
-		}
-
 		if (!DolibarrApiAccess::$user->rights->multicurrency->currency->read) {
 			throw new RestException(401, "Insufficient rights to read currency");
+		}
+
+		$multicurrency = new MultiCurrency($this->db);
+		if ($multicurrency->fetch($id) <= 0) {
+			throw new RestException(404, 'Currency not found');
 		}
 
 		return $this->_cleanObjectDatas($multicurrency);
@@ -140,13 +139,13 @@ class MultiCurrencies extends DolibarrApi
 	 */
 	public function getByCode($code)
 	{
-		$multicurrency = new MultiCurrency($this->db);
-		if (!$multicurrency->fetch('', $code)) {
-			throw new RestException(404, 'Currency not found');
-		}
-
 		if (!DolibarrApiAccess::$user->rights->multicurrency->currency->read) {
 			throw new RestException(401, "Insufficient rights to read currency");
+		}
+
+		$multicurrency = new MultiCurrency($this->db);
+		if ($multicurrency->fetch('', $code) <= 0) {
+			throw new RestException(404, 'Currency not found');
 		}
 
 		return $this->_cleanObjectDatas($multicurrency);
@@ -165,13 +164,13 @@ class MultiCurrencies extends DolibarrApi
 	 */
 	public function getRates($id)
 	{
-		$multicurrency = new MultiCurrency($this->db);
-		if (!$multicurrency->fetch($id)) {
-			throw new RestException(404, 'Currency not found');
-		}
-
 		if (!DolibarrApiAccess::$user->rights->multicurrency->currency->read) {
 			throw new RestException(401, "Insufficient rights to read currency rates");
+		}
+
+		$multicurrency = new MultiCurrency($this->db);
+		if ($multicurrency->fetch($id) <= 0) {
+			throw new RestException(404, 'Currency not found');
 		}
 
 		if ($multicurrency->fetchAllCurrencyRate() < 0) {
