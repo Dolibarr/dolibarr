@@ -582,6 +582,10 @@ ALTER TABLE llx_quickmemo_memo MODIFY COLUMN date_archived datetime DEFAULT NULL
 -- Column is boolean on fresh installs but stayed integer on PostgreSQL databases migrated before v19 (broken VPGSQL line in migration 18.0.0-19.0.0), align the type so the boolean field can be written
 -- VPGSQL8.2 ALTER TABLE llx_asset_depreciation_options_economic ALTER COLUMN accelerated_depreciation_option DROP DEFAULT, ALTER COLUMN accelerated_depreciation_option TYPE boolean USING accelerated_depreciation_option::integer <> 0, ALTER COLUMN accelerated_depreciation_option SET DEFAULT false;
 
+-- Migrate saved customer and supplier invoice status filters. Keep existing settings on conflicts.
+-- DISTINCT materializes the lookup on MySQL so the target table can also be read.
+UPDATE llx_default_values SET param = 'search_status' WHERE type = 'filters' AND param = 'search_statut' AND (page IN ('compta/facture/list.php', 'fourn/facture/list.php') OR page LIKE 'compta/facture/list.php?%' OR page LIKE 'fourn/facture/list.php?%') AND NOT EXISTS (SELECT 1 FROM (SELECT DISTINCT entity, user_id, page FROM llx_default_values WHERE type = 'filters' AND param = 'search_status') AS existing_filter WHERE existing_filter.entity = llx_default_values.entity AND existing_filter.user_id = llx_default_values.user_id AND existing_filter.page = llx_default_values.page);
+
 -- end of migration
 
 -- Add supplier ref on reception lines (standalone receptions)
