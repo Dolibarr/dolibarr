@@ -534,4 +534,42 @@ class RestAPISupplierInvoiceTest extends AbstractRestAPITest
 		$result = $this->getUrl('supplierinvoices/'.$invoice_id, $test, 'GET');
 		$this->assertEquals(2, $result['content']['status'] ?? null, "$test Deposit must stay paid");
 	}
+
+	/**
+	 * testRestSupplierInvoiceSetToDraft
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceSetToDraft()
+	{
+		$test = "Set a supplier invoice back to draft";
+
+		$invoice_id = $this->createInvoice($test);
+		$this->addLine($test, $invoice_id, 1);
+
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/validate', $test, 'POST', array("idwarehouse" => 0, "notrigger" => 0));
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id.'/settodraft', $test, 'POST', array());
+		$this->assertEquals(0, $result['content']['status'] ?? null, "$test Invoice must be a draft again");
+	}
+
+	/**
+	 * testRestSupplierInvoiceSetToDraftClosedIsRefused
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceSetToDraftClosedIsRefused()
+	{
+		$test = "Set a paid supplier invoice back to draft";
+
+		$invoice_id = $this->createInvoice($test);
+		$this->addLine($test, $invoice_id, 1);
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/validate', $test, 'POST', array("idwarehouse" => 0, "notrigger" => 0));
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/settopaid', $test, 'POST', array());
+
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/settodraft', $test, 'POST', array(), 400);
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id, $test, 'GET');
+		$this->assertEquals(2, $result['content']['status'] ?? null, "$test Invoice must stay paid");
+	}
 }
