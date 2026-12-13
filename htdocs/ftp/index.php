@@ -54,9 +54,6 @@ $numero_ftp = GETPOST("numero_ftp");
 $file = GETPOST("file");
 $confirm = GETPOST('confirm');
 
-$upload_dir = $conf->ftp->dir_temp;
-$download_dir = $conf->ftp->dir_temp;
-
 $limit = GETPOSTINT('limit') ? GETPOSTINT('limit') : $conf->liste_limit;
 $sortfield = GETPOST('sortfield', 'aZ09comma');
 $sortorder = GETPOST('sortorder', 'aZ09comma');
@@ -100,6 +97,9 @@ if ($user->socid) {
 	$socid = $user->socid;
 }
 $result = restrictedArea($user, 'ftp', '');
+
+$upload_dir = $conf->ftp->dir_temp;
+$download_dir = $conf->ftp->dir_temp;
 
 
 /*
@@ -320,7 +320,7 @@ if ($action == 'download' && $user->hasRight('ftp', 'read')) {
 				header('Content-Disposition: inline; filename="'.$file.'"');
 			}
 
-			// Ajout directives pour resoudre bug IE
+			// Add directives to fix IE bug
 			header('Cache-Control: Public, must-revalidate');
 			header('Pragma: public');
 
@@ -404,7 +404,7 @@ if (!function_exists('ftp_connect')) {
 		$sectionarray = preg_split('|[\/]|', $section);
 		// For /
 		$newsection = '/';
-		print '<a href="'.$_SERVER["PHP_SELF"].'?action=refreshmanual&numero_ftp='.$numero_ftp.($newsection ? '&section='.urlencode($newsection) : '').'">';
+		print '<a href="'.$_SERVER["PHP_SELF"].'?action=refreshmanual&token='.newToken().'&numero_ftp='.$numero_ftp.($newsection ? '&section='.urlencode($newsection) : '').'">';
 		print '/';
 		print '</a> ';
 		// For other directories
@@ -418,7 +418,7 @@ if (!function_exists('ftp_connect')) {
 				$newsection .= '/';
 			}
 			$newsection .= $val;
-			print '<a href="'.$_SERVER["PHP_SELF"].'?action=refreshmanual&numero_ftp='.$numero_ftp.($newsection ? '&section='.urlencode($newsection) : '').'">';
+			print '<a href="'.$_SERVER["PHP_SELF"].'?action=refreshmanual&token='.newToken().'&numero_ftp='.$numero_ftp.($newsection ? '&section='.urlencode($newsection) : '').'">';
 			print $val;
 			print '</a>';
 			$i++;
@@ -445,7 +445,7 @@ if (!function_exists('ftp_connect')) {
 		if ($conf->use_javascript_ajax) {
 			print '<a href="#" id="checkall">'.$langs->trans("All").'</a> / <a href="#" id="checknone">'.$langs->trans("None").'</a> ';
 		}
-		print '<a href="'.$_SERVER["PHP_SELF"].'?action=refreshmanual&numero_ftp='.$numero_ftp.($section ? '&section='.urlencode($section) : '').'">'.img_picto($langs->trans("Refresh"), 'refresh').'</a>&nbsp;';
+		print '<a href="'.$_SERVER["PHP_SELF"].'?action=refreshmanual&token='.newToken().'&numero_ftp='.$numero_ftp.($section ? '&section='.urlencode($section) : '').'">'.img_picto($langs->trans("Refresh"), 'refresh').'</a>&nbsp;';
 		print '</td>'."\n";
 		print '</tr>'."\n";
 
@@ -466,9 +466,10 @@ if (!function_exists('ftp_connect')) {
 			//$newsection='/home';
 
 			// List content of directory ($newsection = '/', '/home', ...)
-			if (getDolGlobalString('FTP_CONNECT_WITH_SFTP')) {
+			if (getDolGlobalString('FTP_CONNECT_WITH_SFTP') && !empty($conn_id)) {
 				if ($newsection == '/') {
 					//$newsection = '/./';
+					// @phpstan-ignore-next-line argument.type
 					$newsection = ssh2_sftp_realpath($conn_id, ".").'/./'; // workaround for bug https://bugs.php.net/bug.php?id=64169
 				}
 
@@ -476,7 +477,7 @@ if (!function_exists('ftp_connect')) {
 				//$dirHandle = opendir("ssh2.sftp://$conn_id".$newsection);
 				//$dirHandle = opendir("ssh2.sftp://".intval($conn_id).ssh2_sftp_realpath($conn_id, ".").'/./');
 
-				$contents = scandir('ssh2.sftp://'.intval($conn_id).$newsection);
+				$contents = scandir('ssh2.sftp://'.(is_resource($conn_id) ? intval($conn_id) : $conn_id).$newsection);
 				$buff = array();
 				foreach ($contents as $i => $key) {
 					$buff[$i] = "---------- - root root 1234 Aug 01 2000 ".$key;
@@ -638,7 +639,7 @@ if (!function_exists('ftp_connect')) {
 			print '<input type="hidden" name="numero_ftp" value="'.$numero_ftp.'">';
 			print '<input type="hidden" name="section" value="'.$section.'">';
 			print '<input type="hidden" name="action" value="uploadfile">';
-			print '<td><input type="file" class="flat"  name="userfile[]" multiple></td>';
+			print '<td><input type="file" class="flat maxwidthinputfileonsmartphone"  name="userfile[]" multiple></td>';
 			print '<td></td>';
 			print '<td align="center"><button type="submit" class="butAction" name="uploadfile" value="'.$langs->trans("Save").'">'.$langs->trans("Upload").'</button></td>';
 			print '</form>';

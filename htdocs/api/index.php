@@ -29,6 +29,15 @@
 
 use Luracast\Restler\Format\UploadFormat;
 
+// API endpoints return JSON (or XML). A stray PHP warning or notice in the
+// response body corrupts the parser on the caller side. Silence the display
+// of PHP messages here while keeping them in the server log so that the
+// problem is still observable to the operator (filefunc.inc.php only does
+// this when dolibarr_main_prod is set, which leaves development setups
+// emitting HTML into every API answer).
+@ini_set('display_errors', '0');
+@ini_set('log_errors', '1');
+
 if (!defined('NOCSRFCHECK')) {
 	define('NOCSRFCHECK', '1'); // Do not check anti CSRF attack test
 }
@@ -100,6 +109,7 @@ if (!$res) {
  * @var string	$dolibarr_api_count_always_enabled
  */
 
+require_once DOL_DOCUMENT_ROOT.'/core/lib/api.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/includes/restler/framework/Luracast/Restler/AutoLoader.php';
 
 call_user_func(
@@ -119,20 +129,17 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/functions2.lib.php';
 
 
 // In API context, we force the protection to avoid forging of criteria including bind SQL injection
-$conf->global->MAIN_DISALLOW_UNSECURED_SELECT_INTO_EXTRAFIELDS_FILTER = 1;
-
-
-// In API context, we force the protection to avoid forging of criteria including bind SQL injection
-$conf->global->MAIN_DISALLOW_UNSECURED_SELECT_INTO_EXTRAFIELDS_FILTER = 1;
+global $dolibarr_allow_unsecured_select_in_extrafields_filter;
+$dolibarr_allow_unsecured_select_in_extrafields_filter = 0;
 
 
 $url = $_SERVER['PHP_SELF'];
 if (preg_match('/api\/index\.php$/', $url)) {	// sometimes $_SERVER['PHP_SELF'] is 'api\/index\.php' instead of 'api\/index\.php/explorer.php' or 'api\/index\.php/method'
-	$url = $_SERVER['PHP_SELF'].(empty($_SERVER['PATH_INFO']) ? $_SERVER['ORIG_PATH_INFO'] : $_SERVER['PATH_INFO']);
+	$url = $_SERVER['PHP_SELF'].(empty($_SERVER['PATH_INFO']) ? ($_SERVER['ORIG_PATH_INFO'] ?? '') : $_SERVER['PATH_INFO']);
 }
 // Fix for some NGINX setups (this should not be required even with NGINX, however setup of NGINX are often mysterious and this may help is such cases)
 if (getDolGlobalString('MAIN_NGINX_FIX')) {
-	$url = (isset($_SERVER['SCRIPT_URI']) && $_SERVER["SCRIPT_URI"] !== null) ? $_SERVER["SCRIPT_URI"] : $_SERVER['PHP_SELF'];
+	$url = $_SERVER['SCRIPT_URI'] ?? $_SERVER['PHP_SELF'];
 }
 
 // Enable and test if module Api is enabled
@@ -185,8 +192,8 @@ if (!empty($reg[1]) && $reg[1] == 'explorer' && ($reg[2] == '/swagger.json' || $
 	$refreshcache = true;
 	if (!is_writable($conf->api->dir_temp)) {
 		dol_syslog("ErrorFailedToWriteInApiTempDirectory ".$conf->api->dir_temp, LOG_ERR);
-		print 'Erreur temp dir api/temp not writable';
 		header('HTTP/1.1 500 temp dir api/temp not writable');
+		print 'Erreur temp dir api/temp not writable';
 		exit(0);
 	}
 }
@@ -205,9 +212,9 @@ if (getDolGlobalString('MAIN_API_DEBUG')) {
 		//	'route'   => $api->r->apiMethodInfo->className.'::'.$api->r->apiMethodInfo->methodName,
 		//	'version' => $api->r->getRequestedApiVersion(),
 		//	'data'    => $api->r->getRequestData(),
-		//dol_syslog("Debug API input ".var_export($r, true), LOG_DEBUG, 0, '_api');
-		dol_syslog("Debug API url ".var_export($r->url, true), LOG_DEBUG, 0, '_api');
-		dol_syslog("Debug API input ".var_export($r->getRequestData(), true), LOG_DEBUG, 0, '_api');
+		//dol_syslog("Debug API input ".formatLogOb
+		dol_syslog("Debug API url ".formatLogObject($r->url), LOG_DEBUG, 0, '_api');
+		dol_syslog("Debug API input ".formatLogObject($r->getRequestData()), LOG_DEBUG, 0, '_api');
 		//}
 	});
 }
@@ -230,8 +237,8 @@ if (getDolGlobalString('API_RESTRICT_ON_IP')) {
 	$ipremote = getUserRemoteIP();
 	if (!in_array($ipremote, $allowedip)) {
 		dol_syslog('Remote ip is '.$ipremote.', not into list ' . getDolGlobalString('API_RESTRICT_ON_IP'));
-		print 'APIs are not allowed from the IP '.$ipremote;
 		header('HTTP/1.1 503 API not allowed from your IP '.$ipremote);
+		print 'APIs are not allowed from the IP '.$ipremote;
 		//session_destroy();
 		exit(0);
 	}
@@ -242,89 +249,19 @@ if (getDolGlobalString('API_RESTRICT_ON_IP')) {
 if (!empty($reg[1]) && $reg[1] == 'explorer' && ($reg[2] == '/swagger.json' || $reg[2] == '/swagger.json/root' || $reg[2] == '/resources.json' || $reg[2] == '/resources.json/root')) {
 	// Scan all API files to load them
 
+	// One description of what an endpoint is, shared with the AI API bridge.
+	// The classes are sorted before being registered: the API Explorer lists them
+	// in registration order and is unreadable otherwise.
 	$listofapis = array();
-
-	$modulesdir = dolGetModulesDirs();
-	foreach ($modulesdir as $dir) {
-		// Search available module
-		dol_syslog("Scan directory ".$dir." for module descriptor files, then search for API files");
-
-		$handle = @opendir(dol_osencode($dir));
-		if (is_resource($handle)) {
-			while (($file = readdir($handle)) !== false) {
-				$regmod = array();
-				if (is_readable($dir.$file) && preg_match("/^mod(.*)\.class\.php$/i", $file, $regmod)) {
-					$module = strtolower($regmod[1]);
-					$moduledirforclass = getModuleDirForApiClass($module);
-					$modulenameforenabled = $module;
-					if ($module == 'propale') {
-						$modulenameforenabled = 'propal';
-					} elseif ($module == 'supplierproposal') {
-						$modulenameforenabled = 'supplier_proposal';
-					} elseif ($module == 'ficheinter') {
-						$modulenameforenabled = 'intervention';
-					} elseif ($module == 'product' && !isModEnabled('product') && isModEnabled('service')) {
-						$modulenameforenabled = 'service';
-					}
-
-					dol_syslog("Found module file ".$file." - module=".$module." - modulenameforenabled=".$modulenameforenabled." - moduledirforclass=".$moduledirforclass);
-
-					// Defined if module is enabled
-					$enabled = true;
-					if (!isModEnabled($modulenameforenabled)) {
-						$enabled = false;
-					}
-
-					if ($enabled) {
-						// If exists, load the API class for enable module
-						// Search files named api_<object>.class.php into /htdocs/<module>/class directory
-						// @todo : use getElementProperties() function ?
-						$dir_part = dol_buildpath('/'.$moduledirforclass.'/class/');
-
-						$handle_part = @opendir(dol_osencode($dir_part));
-						if (is_resource($handle_part)) {
-							while (($file_searched = readdir($handle_part)) !== false) {
-								if ($file_searched == 'api_access.class.php') {
-									continue;
-								}
-
-								//$conf->global->API_DISABLE_LOGIN_API = 1;
-								if ($file_searched == 'api_login.class.php' && getDolGlobalString('API_DISABLE_LOGIN_API')) {
-									continue;
-								}
-
-								//dol_syslog("We scan to search api file with into ".$dir_part.$file_searched);
-
-								$regapi = array();
-								if (is_readable($dir_part.$file_searched) && preg_match("/^api_(.*)\.class\.php$/i", $file_searched, $regapi)) {
-									$classname = ucwords($regapi[1]);
-									$classname = str_replace('_', '', $classname);
-									require_once $dir_part.$file_searched;
-									if (class_exists($classname.'Api')) {
-										//dol_syslog("Found API by index.php: classname=".$classname."Api for module ".$dir." into ".$dir_part.$file_searched);
-										$listofapis[strtolower($classname.'Api')] = $classname.'Api';
-									} elseif (class_exists($classname)) {
-										//dol_syslog("Found API by index.php: classname=".$classname." for module ".$dir." into ".$dir_part.$file_searched);
-										$listofapis[strtolower($classname)] = $classname;
-									} else {
-										dol_syslog("We found an api_xxx file (".$file_searched.") but class ".$classname." does not exists after loading file", LOG_WARNING);
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-		}
+	foreach (dolGetApiEndpoints(true, true) as $apiname => $endpoint) {
+		require_once $endpoint['path'];
+		$listofapis[$apiname] = $endpoint['class'];
 	}
-
-	// Sort the classes before adding them to Restler.
-	// The Restler API Explorer shows the classes in the order they are added and it's a mess if they are not sorted.
 	asort($listofapis);
+
 	foreach ($listofapis as $apiname => $classname) {
 		$api->r->addAPIClass($classname, $apiname);
 	}
-	//var_dump($api->r);
 }
 
 // Call one APIs or one definition of an API
@@ -363,10 +300,20 @@ if (!empty($reg[1]) && ($reg[1] != 'explorer' || ($reg[2] != '/swagger.json' && 
 	if ($moduleobject == 'interventions') {
 		$classfile = 'interventions';
 	}
+	if ($moduleobject == 'resources') {
+		// The API class is named Dolresources because "resources" is already used by the API explorer itself
+		$classfile = 'dolresources';
+	}
 
 	$dir_part_file = dol_buildpath('/'.$moduledirforclass.'/class/api_'.$classfile.'.class.php', 0, 2);
 
 	$classname = ucwords($moduleobject);
+	if ($moduleobject == 'resources') {
+		// Force the class name, because ucwords() would give Resources, which is the name of
+		// the class of the API explorer itself (Luracast\Restler\Resources) and is autoloadable,
+		// so the wrong class would be dispatched.
+		$classname = 'Dolresources';
+	}
 
 	// Test rules on endpoints. For example:
 	// $conf->global->API_ENDPOINT_RULES = 'endpoint1:1,endpoint2:1,...'
@@ -384,8 +331,8 @@ if (!empty($reg[1]) && ($reg[1] != 'explorer' || ($reg[2] != '/swagger.json' && 
 
 		if (! $endpointisallowed) {
 			dol_syslog('The API with endpoint /'.$classfile.' is forbidden by config API_ENDPOINT_RULES', LOG_WARNING);
-			print 'The API with endpoint /'.$classfile.' is forbidden by config API_ENDPOINT_RULES';
 			header('HTTP/1.1 501 API is forbidden by API_ENDPOINT_RULES');
+			print 'The API with endpoint /'.$classfile.' is forbidden by config API_ENDPOINT_RULES';
 			//session_destroy();
 			exit(0);
 		}
@@ -408,14 +355,25 @@ if (!empty($reg[1]) && ($reg[1] != 'explorer' || ($reg[2] != '/swagger.json' && 
 	}
 	if (!$res) {
 		dol_syslog('Failed to make include_once '.$dir_part_file, LOG_WARNING);
-		print 'API not found (failed to include API file)';
 		header('HTTP/1.1 501 API not found (failed to include API file)');
+		print 'API not found (failed to include API file)';
 		//session_destroy();
 		exit(0);
 	}
 
-	if (class_exists($classname)) {
-		$api->r->addAPIClass($classname);
+	// Match the discovery loop above which accepts both "Foo" and "FooApi" class
+	// names (see line ~308). Without the Api suffix branch, a module file named
+	// api_mymodule.class.php exposing class MyModuleApi cannot be dispatched
+	// even though the api explorer lists it (#37282).
+	// When the class name does not match the called endpoint (for example the endpoint /resources
+	// served by the class Dolresources), the endpoint must be given to Restler as the resource path,
+	// because Restler builds its routes from the class name and would answer 404 otherwise.
+	$resourcepath = (strtolower($classname) != $moduleobject) ? $moduleobject : null;
+
+	if (class_exists($classname.'Api')) {
+		$api->r->addAPIClass($classname.'Api', $resourcepath);
+	} elseif (class_exists($classname)) {
+		$api->r->addAPIClass($classname, $resourcepath);
 	}
 }
 
@@ -476,65 +434,52 @@ if (Luracast\Restler\Defaults::$returnResponse) {
 }
 
 if ((getDolGlobalInt("API_ENABLE_COUNT_CALLS") || !empty($dolibarr_api_count_always_enabled)) && $api->r->responseCode == 200) {
-	$error = 0;
-	$db->begin();
 	$userid = DolibarrApiAccess::$user->id;
 
-	$sql = "SELECT up.value";
-	$sql .= " FROM ".MAIN_DB_PREFIX."user_param as up";
-	$sql .= " WHERE up.param = 'API_COUNT_CALL'";
-	$sql .= " AND up.fk_user = ".((int) $userid);
-	$sql .= " AND up.entity = ".((int) $conf->entity);
+	// Increment the counter with a single atomic UPDATE (no prior SELECT in a transaction), so that
+	// parallel calls of the same user do not lose increments nor fail with "Record has changed since last read".
+	$sqlupdate = "UPDATE ".MAIN_DB_PREFIX."user_param";
+	$sqlupdate .= " SET value = value + 1";
+	$sqlupdate .= " WHERE param = 'API_COUNT_CALL'";
+	$sqlupdate .= " AND fk_user = ".((int) $userid);
+	$sqlupdate .= " AND entity = ".((int) $conf->entity);
 
-	$result = $db->query($sql);
-	if ($result) {
-		$updateapi = false;
-		$nbrows = $db->num_rows($result);
-		if ($nbrows == 0) {
-			$sql2 = "INSERT INTO ".MAIN_DB_PREFIX."user_param";
-			$sql2 .= " (fk_user, entity, param, value)";
-			$sql2 .= " VALUES (".((int) $userid).", ".((int) $conf->entity).", 'API_COUNT_CALL', 1)";
-		} else {
-			$updateapi = true;
-			$sql2 = "UPDATE ".MAIN_DB_PREFIX."user_param as up";
-			$sql2 .= " SET up.value = up.value + 1";
-			$sql2 .= " WHERE up.param = 'API_COUNT_CALL'";
-			$sql2 .= " AND up.fk_user = ".((int) $userid);
-			$sql2 .= " AND up.entity = ".((int) $conf->entity);
+	$result = $db->query($sqlupdate);
+	if (!$result) {
+		dol_syslog('Error while updating API_COUNT_CALL for user '.$userid, LOG_ERR);
+	} elseif ($db->affected_rows($result) == 0) {
+		// First call of this user: create the counter
+		$sqlinsert = "INSERT INTO ".MAIN_DB_PREFIX."user_param";
+		$sqlinsert .= " (fk_user, entity, param, value)";
+		$sqlinsert .= " VALUES (".((int) $userid).", ".((int) $conf->entity).", 'API_COUNT_CALL', 1)";
+
+		$result = $db->query($sqlinsert);
+		if (!$result) {
+			// The row may have been created by a parallel call in the meantime: increment it
+			$result = $db->query($sqlupdate);
+			if (!$result) {
+				dol_syslog('Error while inserting API_COUNT_CALL for user '.$userid, LOG_ERR);
+			}
 		}
-
-		$result2 = $db->query($sql2);
-		if (!$result2) {
-			$modeapicall = $updateapi ? 'updating' : 'inserting';
-			dol_syslog('Error while '.$modeapicall. ' API_COUNT_CALL for user '.$userid, LOG_ERR);
-			$error++;
-		}
-	} else {
-		dol_syslog('Error on select API_COUNT_CALL for user '.$userid, LOG_ERR);
-		$error++;
-	}
-
-	if ($error) {
-		$db->rollback();
-	} else {
-		$db->commit();
 	}
 }
 
 // Call API termination method
 $apiMethodInfo = &$api->r->apiMethodInfo;
-$terminateCall = '_terminate_' . $apiMethodInfo->methodName . '_' . $api->r->responseFormat->getExtension();
-if (method_exists($apiMethodInfo->className, $terminateCall)) {
-	// Now flush output buffers so that response data is sent to the client even if we still have action to do in a termination method.
-	ob_end_flush();
+if (!is_null($apiMethodInfo)) {
+	$terminateCall = '_terminate_' . $apiMethodInfo->methodName . '_' . $api->r->responseFormat->getExtension();
+	if (method_exists($apiMethodInfo->className, $terminateCall)) {
+		// Now flush output buffers so that response data is sent to the client even if we still have action to do in a termination method.
+		ob_end_flush();
 
-	// If you're using PHP-FPM, this function will allow you to send the response and then continue processing
-	if (function_exists('fastcgi_finish_request')) {
-		fastcgi_finish_request();
+		// If you're using PHP-FPM, this function will allow you to send the response and then continue processing
+		if (function_exists('fastcgi_finish_request')) {
+			fastcgi_finish_request();
+		}
+
+		// Call a termination method. Warning: This method can do I/O, sync but must not make output.
+		call_user_func(array(Luracast\Restler\Scope::get($apiMethodInfo->className), $terminateCall), $responsedata);
 	}
-
-	// Call a termination method. Warning: This method can do I/O, sync but must not make output.
-	call_user_func(array(Luracast\Restler\Scope::get($apiMethodInfo->className), $terminateCall), $responsedata);
 }
 
 //session_destroy();

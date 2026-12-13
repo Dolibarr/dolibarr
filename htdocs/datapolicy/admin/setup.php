@@ -213,7 +213,7 @@ foreach ($arrayofparameters as $title => $tab) {
 			}
 			$otherfields = '';
 			foreach ($arrayofelem[$logicalKey]['anonymize_fields'] as $tmpkey => $tmpval) {
-				if ($tmpval !== 'MAKEANONYMOUS' && strpos((string) $tmpval, '__ID__') === false) {
+				if (is_array($tmpval) || ($tmpval !== 'MAKEANONYMOUS' && strpos((string) $tmpval, '__ID__') === false)) {
 					$otherfields .= ($otherfields ? ', ' : '').$tmpkey.' -> '.json_encode($tmpval);
 				}
 			}
@@ -255,7 +255,7 @@ foreach ($arrayofparameters as $title => $tab) {
 			} elseif ($selectedvalue) {
 				print '<span class="opacitymedium valignmiddle">'.$langs->trans("QualifiedNumber").' : </span>';
 
-				print '<a class="reposition valignmiddle" href="'.$_SERVER["PHP_SELF"].'?action=count&group='.urlencode($logicalKey).'">';
+				print '<a class="reposition valignmiddle" href="'.$_SERVER["PHP_SELF"].'?action=count&token='.newToken().'&group='.urlencode($logicalKey).'">';
 				print $langs->trans("Calculate");
 				print '</a>';
 			}
@@ -303,7 +303,7 @@ foreach ($arrayofparameters as $title => $tab) {
 			} elseif ($selectedvalue) {
 				print '<span class="opacitymedium valignmiddle">'.$langs->trans("QualifiedNumber").' : </span>';
 
-				print '<a class="reposition valignmiddle" href="'.$_SERVER["PHP_SELF"].'?action=countdelete&group='.urlencode($logicalKey).'">';
+				print '<a class="reposition valignmiddle" href="'.$_SERVER["PHP_SELF"].'?action=countdelete&token='.newToken().'&group='.urlencode($logicalKey).'">';
 				print $langs->trans("Calculate");
 				print '</a>';
 			}

@@ -54,7 +54,7 @@ require_once DOL_DOCUMENT_ROOT . '/expensereport/class/expensereport.class.php';
 require_once DOL_DOCUMENT_ROOT . '/expensereport/class/paymentexpensereport.class.php';
 
 // Load translation files required by the page
-$langs->loadLangs(array("other", "compta", "banks", "bills", "companies", "product", "trips", "admin"));
+$langs->loadLangs(array("other", "compta", "banks", "bills", "companies", "products", "trips", "admin"));
 
 $refresh = (GETPOSTISSET('submit') || GETPOSTISSET('vat_rate_show') || GETPOSTISSET('invoice_type'));
 $invoice_type = GETPOSTISSET('invoice_type') ? GETPOST('invoice_type', 'alpha') : '';
@@ -386,7 +386,7 @@ if (!is_array($x_coll) || !is_array($x_paye)) {
 				$company_static->name = $x_paye[$my_paye_rate]['company_name'][$id];
 				$company_static->name_alias = $x_paye[$my_paye_rate]['company_alias'][$id];
 				$company_static->email = $x_paye[$my_paye_rate]['company_email'][$id];
-				$company_static->tva_intra = $x_paye[$my_paye_rate]['company_tva_intra'][$id];
+				$company_static->tva_intra = isset($x_paye[$my_paye_rate]['company_tva_intra'][$id]) ? $x_paye[$my_paye_rate]['company_tva_intra'][$id] : '0';
 				$company_static->client = $x_paye[$my_paye_rate]['company_client'][$id];
 				$company_static->fournisseur = $x_paye[$my_paye_rate]['company_fournisseur'][$id];
 				$company_static->status = $x_paye[$my_paye_rate]['company_status'][$id];

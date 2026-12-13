@@ -20,6 +20,7 @@
 use Luracast\Restler\RestException;
 
 dol_include_once('/partnership/class/partnership.class.php');
+require_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
 
 
 
@@ -59,10 +60,10 @@ class Partnerships extends DolibarrApi
 	 *
 	 * Return an array with partnership information
 	 *
-	 * @param	int		$id				ID of partnership
+	 * @param	int		$id				ID of partnership (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
-	 * @url	GET partnerships/{id}
+	 * @url	GET {id}
 	 *
 	 * @throws RestException 403 Not allowed
 	 * @throws RestException 404 Not found
@@ -73,12 +74,16 @@ class Partnerships extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->partnership->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->partnership->initAsSpecimen();
+		} else {
+			$result = $this->partnership->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'Partnership not found');
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('partnership', $this->partnership->id, 'partnership')) {
+		if (!DolibarrApi::_checkAccessToResource('partnership', $this->partnership->id, 'partnership') && $id > 0) {
 			throw new RestException(403, 'Access to instance id='.$this->partnership->id.' of object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
@@ -91,21 +96,25 @@ class Partnerships extends DolibarrApi
 	 *
 	 * Get a list of partnerships
 	 *
+	 * @since 25.0.0 Parameter count
+	 *
 	 * @param string		   $sortfield			Sort field
 	 * @param string		   $sortorder			Sort order
 	 * @param int			   $limit				Limit for list
 	 * @param int			   $page				Page number
-	 * @param string           $sqlfilters          Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:<:'20160101')"
+	 * @param string           $sqlfilters          Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
 	 * @param string		   $properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
+	 * @param int			$count					Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array                               Array of order objects
-	 * @phan-return Partnership[]
-	 * @phpstan-return Partnership[]
+	 * @phan-return Partnership[]|array{count:int}
+	 * @phpstan-return Partnership[]|array{count:int}
 	 *
 	 * @throws RestException
 	 *
 	 * @url	GET /partnerships/
+	 * @url	GET /
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '')
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $count = 0)
 	{
 		$obj_ret = array();
 		$tmpobject = new Partnership($this->db);
@@ -116,7 +125,8 @@ class Partnerships extends DolibarrApi
 
 		$socid = DolibarrApiAccess::$user->socid ?: 0;
 
-		$restrictonsocid = 0; // Set to 1 if there is a field socid in table of object
+		// Partnership::$fields only has a 'fk_soc' field when PARTNERSHIP_IS_MANAGED_FOR is not 'member' (it has 'fk_member' instead in that case, see Partnership::__construct())
+		$restrictonsocid = (getDolGlobalString('PARTNERSHIP_IS_MANAGED_FOR') == 'member') ? 0 : 1;
 
 		// If the internal user must only see his customers, force searching by him
 		$search_sale = 0;
@@ -137,9 +147,9 @@ class Partnerships extends DolibarrApi
 		// Search on sale representative
 		if ($search_sale && $search_sale != '-1') {
 			if ($search_sale == -2) {
-				$sql .= " AND NOT EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = t.fk_soc)";
+				$sql .= " AND ".getSalesRepresentativeSqlFilter('t.fk_soc', 0, 1);
 			} elseif ($search_sale > 0) {
-				$sql .= " AND EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = t.fk_soc AND sc.fk_user = ".((int) $search_sale).")";
+				$sql .= " AND ".getSalesRepresentativeSqlFilter('t.fk_soc', (int) $search_sale);
 			}
 		}
 		if ($sqlfilters) {
@@ -148,6 +158,11 @@ class Partnerships extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+		}
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
 		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
@@ -191,6 +206,7 @@ class Partnerships extends DolibarrApi
 	 * @throws RestException
 	 *
 	 * @url	POST partnerships/
+	 * @url	POST /
 	 */
 	public function post($request_data = null)
 	{
@@ -232,6 +248,7 @@ class Partnerships extends DolibarrApi
 	 * @throws RestException
 	 *
 	 * @url	PUT partnerships/{id}
+	 * @url	PUT {id}
 	 */
 	public function put($id, $request_data = null)
 	{
@@ -259,7 +276,7 @@ class Partnerships extends DolibarrApi
 			}
 			if ($field == 'array_options' && is_array($value)) {
 				foreach ($value as $index => $val) {
-					$this->partnership->array_options[$index] = $this->_checkValForAPI($field, $val, $this->partnership);
+					$this->partnership->array_options[$index] = $this->_checkValExtrafieldsForAPI($index, $val, $this->partnership);
 				}
 				continue;
 			}
@@ -273,7 +290,7 @@ class Partnerships extends DolibarrApi
 		if ($this->partnership->update(DolibarrApiAccess::$user, 0) > 0) {
 			return $this->get($id);
 		} else {
-			throw new RestException(500, $this->partnership->error);
+			throw new RestException(500, $this->partnership->errorsToString());
 		}
 	}
 
@@ -287,7 +304,7 @@ class Partnerships extends DolibarrApi
 	 *
 	 * @throws RestException
 	 *
-	 * @url	DELETE partnerships/{id}
+	 * @url	DELETE {id}
 	 */
 	public function delete($id)
 	{
@@ -304,7 +321,7 @@ class Partnerships extends DolibarrApi
 		}
 
 		if (!$this->partnership->delete(DolibarrApiAccess::$user)) {
-			throw new RestException(500, 'Error when deleting Partnership : '.$this->partnership->error);
+			throw new RestException(500, 'Error when deleting Partnership : '.$this->partnership->errorsToString());
 		}
 
 		return array(

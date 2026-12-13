@@ -2,7 +2,7 @@
 /* Copyright (C) 2004-2022 Laurent Destailleur     <eldy@users.sourceforge.net>
  * Copyright (C) 2011       Juanjo Menent           <jmenent@2byte.es>
  * Copyright (C) 2024       Frédéric France         <frederic.france@free.fr>
- * Copyright (C) 2025		MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2025-2026	MDW						<mdeweerd@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -69,7 +69,7 @@ $result = $db->query($sql);
 if ($result) {
 	$obj = $db->fetch_object($result);
 	$reg = array();
-	preg_match('/([0-9]+)$/i', $obj->name, $reg);
+	preg_match('/([0-9]+)$/i', (string) $obj->name, $reg);
 	if (!empty($reg[1])) {
 		$lastftpentry = $reg[1];
 	}
@@ -180,7 +180,7 @@ print '<br>';
 if (!function_exists('ftp_connect')) {
 	print $langs->trans("FTPFeatureNotSupportedByYourPHP");
 } else {
-	// Formulaire ajout
+	// Add form
 	print '<form name="ftpconfig" action="ftpclient.php" method="post">';
 	print '<input type="hidden" name="token" value="'.newToken().'">';
 
@@ -257,7 +257,7 @@ if (!function_exists('ftp_connect')) {
 			$obj = $db->fetch_object($resql);
 
 			$reg = array();
-			preg_match('/([0-9]+)$/i', $obj->name, $reg);
+			preg_match('/([0-9]+)$/i', (string) $obj->name, $reg);
 			$idrss = $reg[0];
 			//print "x".join(',',$reg)."=".$obj->name."=".$idrss;
 

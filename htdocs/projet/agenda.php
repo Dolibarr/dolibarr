@@ -75,6 +75,7 @@ if (GETPOSTISARRAY('actioncode')) {
 $search_rowid = GETPOST('search_rowid');
 $search_agenda_label = GETPOST('search_agenda_label');
 $search_complete = GETPOST('search_complete');
+$search_filtert = GETPOSTINT('search_filtert');
 $search_dateevent_start = GETPOSTDATE('dateevent_start');
 $search_dateevent_end = GETPOSTDATE('dateevent_end');
 
@@ -84,6 +85,12 @@ $object = new Project($db);
 
 // Security check
 $id = GETPOSTINT("id");
+if ($id > 0 || !empty($ref)) {
+	$object->fetch($id, $ref);
+	if ($object->id > 0) {
+		$id = $object->id;	// The page may be called with the ref only: the security check must be done on the object found
+	}
+}
 $socid = 0;
 //if ($user->socid > 0) $socid = $user->socid;    // For external user, no check is done on company because readability is managed by public status of project and assignment.
 restrictedArea($user, 'projet', $id, 'projet&project');
@@ -109,6 +116,7 @@ if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x'
 	$search_rowid = '';
 	$search_agenda_label = '';
 	$search_complete = '';
+	$search_filtert = '';
 }
 
 
@@ -120,7 +128,6 @@ if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x'
 $form = new Form($db);
 
 if ($id > 0 || !empty($ref)) {
-	$object->fetch($id, $ref);
 	$object->fetch_thirdparty();
 	if (getDolGlobalString('PROJECT_ALLOW_COMMENT_ON_PROJECT') && method_exists($object, 'fetchComments') && empty($object->comments)) {
 		$object->fetchComments();
@@ -152,7 +159,7 @@ if (!empty($_SESSION['pageforbacktolist']) && !empty($_SESSION['pageforbacktolis
 
 $morehtmlref = '<div class="refidno">';
 // Title
-$morehtmlref .= $object->title;
+$morehtmlref .= '<span class="banner-object-name-alias">'.$object->title.'</span>';
 // Thirdparty
 if (!empty($object->thirdparty->id) && $object->thirdparty->id > 0) {
 	$morehtmlref .= '<br>'.$object->thirdparty->getNomUrl(1, 'project');
@@ -242,6 +249,9 @@ if (!empty($object->id)) {
 	if ($search_complete != '') {
 		$param .= '&search_complete='.urlencode($search_complete);
 	}
+	if ($search_filtert != '') {
+		$param .= '&search_filtert='.urlencode((string) $search_filtert);
+	}
 	if ($search_dateevent_start != '') {
 		$param .= '&dateevent_startyear='.GETPOSTINT('dateevent_startyear');
 		$param .= '&dateevent_startmonth='.GETPOSTINT('dateevent_startmonth');
@@ -253,7 +263,7 @@ if (!empty($object->id)) {
 		$param .= '&dateevent_endday='.GETPOSTINT('dateevent_endday');
 	}
 
-
+	// Try to know count of actioncomm from cache
 	require_once DOL_DOCUMENT_ROOT.'/core/lib/memory.lib.php';
 	$cachekey = 'count_events_project_'.$object->id;
 	$nbEvent = dol_getcache($cachekey);
@@ -270,8 +280,9 @@ if (!empty($object->id)) {
 	$filters['search_agenda_label'] = $search_agenda_label;
 	$filters['search_rowid'] = $search_rowid;
 	$filters['search_complete'] = $search_complete;		// Can be 'na', '0', '100', '50'
+	$filters['search_filtert'] = $search_filtert;
 
-	// TODO Replace this with same code than into list.php
+	// TODO Replace this with the same code than into list.php
 	show_actions_done($conf, $langs, $db, $object, null, 0, $actioncode, '', $filters, $sortfield, $sortorder);
 }
 
