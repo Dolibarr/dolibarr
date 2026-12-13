@@ -1,0 +1,23 @@
+# Dolibarr language file - Source file is en_US - blockedlogcert
+# Keys needed only when CERTIF_LNE is defined. This file is loaded only by the module BlockedLogCert.
+BlockedLogCert=Immutable Logs (certified)
+BlockedLogCountryChangeNotAllowedFR=Във Франция не можете да промените държавата на фирмата си, когато използвате сертифицирана версия, след като модулът „Неизменяеми журнали“ е бил използван.
+BlockedLogProfID1ChangeNotAllowedFR=Във Франция не можете да промените SIREN на фирмата си, когато използвате сертифицирана версия, след като модулът „Неизменяеми журнали“ е бил използван, тъй като SIREN се използва за прикриване на ключа за шифроване на неизменяемите журнали. Трябва да създадете нова инсталация.
+LNECertifiedVersionFR=The version %s of module 'Immutable Logs (certified)' is a certified version. More information on https://www.dolibarr.org/certifications.php
+LNECandidateVersionForCertificationFR=The version %s of the module 'Immutable Logs (certified)' is a candidate version to become a LNE certified version. Not yet certified.
+LNECertifiedPOSSystem=POS система, сертифицирана от LNE
+LNECandidatePOSSystem=POS система, кандидат за сертифициране от LNE
+InvoiceGeneratedWithLNECertifiedPOSSystem=Фактурата е създадена с POS система, сертифицирана от LNE
+InvoiceGeneratedWithLNECandidatePOSSystem=Фактурата е създадена с POS система, кандидат за сертифициране от LNE
+FailedToGetRemoteObfuscationKeyReTryLater=Неуспешно получаване на отдалечения ключ за прикриване. Може би сървърът %s не е достъпен. Моля, опитайте отново по-късно.
+CantValidateEndOfChain=Проверката на целостта на края на веригата не е възможна.
+# Labels of the setup parameters of the module BlockedLogCert
+BLOCKEDLOGCERT_REGISTRATION_NAME=Име на фирма
+BLOCKEDLOGCERT_REGISTRATION_EMAIL=Имейл на фирмата
+BLOCKEDLOGCERT_REGISTRATION_COUNTRY_CODE=Държава на фирмата
+BLOCKEDLOGCERT_REGISTRATION_IDPROF1=Проф. идентификатор 1 на фирмата (SIREN)
+BLOCKEDLOGCERT_REGISTRATION_IDPROF2=Проф. идентификатор 2 на фирмата (SIRET)
+BLOCKEDLOGCERT_REGISTRATION_ADDRESS=Адрес на фирмата
+BLOCKEDLOGCERT_REGISTRATION_STATE=Област/провинция на фирмата
+BLOCKEDLOGCERT_REGISTRATION_ZIP=Пощенски код на фирмата
+BLOCKEDLOGCERT_REGISTRATION_TOWN=Град на фирмата
