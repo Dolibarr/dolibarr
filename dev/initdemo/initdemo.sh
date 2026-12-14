@@ -4,7 +4,7 @@
 
 #------------------------------------------------------
 # Script to purge and initialize a database with demo values.
-# Note: "dialog" tool needs to be available if no parameter provided.
+# Note: "dialog" tool needs to be available if no parameter provided, or if the last one (yes|no) is not provided.
 #
 # WARNING: This script erase all the data in the database
 # with data into dump file
@@ -62,17 +62,20 @@ then
 fi
 
 
-# ----------------------------- check if dialog available
-command -v dialog >/dev/null 2>&1 || {
-	echo "Error: command dialog not found. On Linux, you can install it with: apt install dialog"
-	exit
-}
+# ----------------------------- check if dialog available (only if a question will be asked)
+if [ "$dumpfile" = "" ] || { [ "$resetdocumentdir" != "yes" ] && [ "$resetdocumentdir" != "no" ]; }
+then
+	command -v dialog >/dev/null 2>&1 || {
+		echo "Error: command dialog not found. On Linux, you can install it with: apt install dialog"
+		exit
+	}
+fi
 DIALOG=${DIALOG:=dialog}
 DIALOG="$DIALOG --ascii-lines"
 
 
 # ----------------------------- if no params on command line
-if [ "$passwd" = "" ]
+if [ "$dumpfile" = "" ]
 then
 	export dumpfile
 	# shellcheck disable=2012
