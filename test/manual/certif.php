@@ -25,7 +25,7 @@
  *             Unalterable Log (blockedlog) and TakePOS, as described into
  *             test/manual/plan.md and test/other/certification.txt.
  *
- * Usage: php test/manual/certif.php action=xxx [param=value ...]
+ * Usage: php test/manual/certif.php actionname [param=value ...]
  * Usage: php test/manual/certif.php --help
  *
  * Actions test0 to test7 are the steps of test/manual/plan.md. Each one is
@@ -501,7 +501,7 @@ function action_help($params)
 {
 	output("certif.php - Tool to help certification testing of the Unalterable Log and TakePOS.");
 	output("");
-	output("Usage: php test/manual/certif.php action=xxx [param=value ...]");
+	output("Usage: php test/manual/certif.php actionname [param=value ...]");
 	output("Usage: php test/manual/certif.php --help");
 	output("");
 	output("Environment preparation - database:");
