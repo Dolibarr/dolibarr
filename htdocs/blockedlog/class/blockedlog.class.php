@@ -1893,11 +1893,21 @@ class BlockedLog
 
 		$resql = $this->db->query($sql);
 
+		$keyusedforencryption = '';
 		if (preg_match('/^dolobfuscationv1/', $obfuscationmode)) {
 			$newvalue = dolEncrypt($hmac_secret_key, $obfuscationkey, '', '', $obfuscationmode);		// AES-256
+			$keyusedforencryption = $obfuscationkey;
 		} else {
 			// if ($obfuscationmode == 'dolcrypt')
 			$newvalue = dolEncrypt($hmac_secret_key);													// AES-256
+			$keyusedforencryption = !empty($conf->file->dolcrypt_key) ? $conf->file->dolcrypt_key : $conf->file->instance_unique_id;
+		}
+
+		// Save the 3 first characters of the key used for encryption into the note
+		if (preg_match('/^dolobfuscationv1/', $obfuscationmode)) {
+			$note = 'Generated with obfuscation key: '.dol_substr((string) $keyusedforencryption, 0, 3).'...';
+		} else {
+			$note = 'Generated with instance unique id: '.dol_substr((string) $keyusedforencryption, 0, 3).'...';
 		}
 
 		// Clear cache
@@ -1908,7 +1918,7 @@ class BlockedLog
 		$sql .= " VALUES (";
 		$sql .= "'".$this->db->escape($name)."'";
 		$sql .= ", '".$this->db->escape($newvalue)."'";
-		$sql .= ", 'chaine', '0', '', ".((int) $this->entity).")";
+		$sql .= ", 'chaine', '0', '".$this->db->escape($note)."', ".((int) $this->entity).")";
 
 		//print "xx".$db->escape($value);
 		$resql = $this->db->query($sql);
