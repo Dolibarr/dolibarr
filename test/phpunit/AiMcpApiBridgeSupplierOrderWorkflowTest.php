@@ -72,7 +72,7 @@ class AiMcpApiBridgeSupplierOrderWorkflowTest extends CommonClassTest
 		}
 		foreach (array('makeOrder' => self::MAKE, 'receiveOrder' => self::RECEIVE) as $method => $tool) {
 			$meta = $p->getValue($this->bridge)['supplier_orders']['methods'][$method];
-			$this->assertCount(3, $this->bridge->getRequiredRights($tool));
+			$this->assertCount($tool === self::MAKE ? 2 : 3, $this->bridge->getRequiredRights($tool));
 			$def = $m->invoke($this->bridge, array('class' => AiSupplierWorkflowEndpointFixture::class, 'label' => 'supplier orders'), 'supplier_orders', $method, $tool, $meta);
 			$this->assertContains('id', $def['inputSchema']['required']);
 			$this->assertArrayNotHasKey('notrigger', $def['inputSchema']['properties']);
@@ -84,6 +84,8 @@ class AiMcpApiBridgeSupplierOrderWorkflowTest extends CommonClassTest
 	/** @return void */
 	public function testMakeOrderPreviewAndDelegation()
 	{
+		$this->actor->denied = 'creer';
+		$this->assertNotContains(array('fournisseur', 'commande', 'creer'), $this->bridge->getRequiredRights(self::MAKE));
 		$args = array('id' => 'PO-42', 'date' => '2026-11-09', 'method' => 'OrderByEMail', 'comment' => 'Agreed delivery');
 		$this->assertSame('', $this->bridge->writePrecheck(self::MAKE, $args));
 		$preview = $this->bridge->writeConfirmationPreview(self::MAKE, $args);
@@ -194,7 +196,11 @@ class AiMcpApiBridgeSupplierOrderWorkflowTest extends CommonClassTest
 	{
 		foreach (array(self::MAKE, self::RECEIVE) as $tool) {
 			$args = $tool === self::MAKE ? array('id' => 42, 'date' => '2026-11-09', 'method' => 3) : $this->receiptArgs();
-			foreach (array('lire', 'creer', 'action', 'access', 'status', 'missing') as $change) {
+			$changes = array('lire', 'action', 'access', 'status', 'missing');
+			if ($tool === self::RECEIVE) {
+				$changes[] = 'creer';
+			}
+			foreach ($changes as $change) {
 				$this->actor->denied = '';
 				$this->bridge->status = $tool === self::MAKE ? 2 : 3;
 				$this->bridge->allowAccess = true;

@@ -144,7 +144,9 @@ if (!$action) {
 }
 
 global $dolibarr_main_instance_unique_id;
-$defaultsalt = substr(dol_hash('dolibarr'.$dolibarr_main_instance_unique_id, 'sha256'), 0, 32);		// Fallback if no specific salt was set
+// Fallback if no specific salt was set. It must not be the hash printed by the Ping (getHashUniqueIdOfRegistration()),
+// that is visible to any visitor with forceping=1, so we use a different string to forge this default salt.
+$defaultsalt = substr(dol_hash('onlinesignature'.$dolibarr_main_instance_unique_id, 'sha256'), 0, 32);
 
 // Check securitykey
 $securekeyseed = '';
@@ -299,7 +301,7 @@ print '<table id="dolpublictable" summary="Payment form" class="center">'."\n";
 $text = '';
 if (getDolGlobalString('ONLINE_SIGN_NEWFORM_TEXT')) {
 	$reg = array();
-	if (preg_match('/^\((.*)\)$/', $conf->global->ONLINE_SIGN_NEWFORM_TEXT, $reg)) {
+	if (preg_match('/^\((.*)\)$/', getDolGlobalString('ONLINE_SIGN_NEWFORM_TEXT'), $reg)) {
 		$text .= $langs->trans($reg[1])."<br>\n";
 	} else {
 		$text .= getDolGlobalString('ONLINE_SIGN_NEWFORM_TEXT') . "<br>\n";

@@ -733,7 +733,7 @@ if ($object->id > 0) {
 
 		// Status of prospection
 		$object->loadCacheOfProspStatus();
-		print '<tr><td>'.$langs->trans("StatusProsp").'</td><td>'.$object->getLibProspCommStatut(4, $object->cacheprospectstatus[$object->stcomm_id]['label']);
+		print '<tr><td>'.$langs->trans("StatusProsp").'</td><td>'.$object->getLibProspCommStatut(4, $object->cacheprospectstatus[$object->stcomm_id]['label'] ?? '');
 		print ' &nbsp; &nbsp; ';
 		print '<div class="floatright">';
 		foreach ($object->cacheprospectstatus as $key => $val) {
@@ -786,7 +786,7 @@ if ($object->id > 0) {
 
 	if (isModEnabled('order') && $user->hasRight('commande', 'lire')) {
 		// Box orders
-		$tmp = $object->getOutstandingOrders();
+		$tmp = $object->getOutstandingOrders('customer', array(Commande::STATUS_VALIDATED, Commande::STATUS_SHIPMENTONPROCESS, Commande::STATUS_CLOSED));
 		$outstandingOpened = $tmp['opened'];
 		$outstandingTotal = $tmp['total_ht'];
 		$outstandingTotalIncTax = $tmp['total_ttc'];

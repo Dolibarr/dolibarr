@@ -181,8 +181,9 @@ $object->fields = dol_sort_array($object->fields, 'position');
 $arrayfields = dol_sort_array($arrayfields, 'position');
 
 // Security check
-$fieldvalue = (!empty($id) ? $id : (!empty($ref) ? $ref : ''));
-$fieldtype = (!empty($ref) ? 'ref' : 'rowid');
+// The access check by ref keeps only digits of the ref, so we check on the id of the account found with the ref
+$fieldvalue = (!empty($id) ? $id : (!empty($ref) ? $object->id : ''));
+$fieldtype = 'rowid';
 if ($fieldvalue) {
 	if ($user->socid) {
 		$socid = $user->socid;
@@ -247,6 +248,21 @@ if (empty($reshook)) {
 	$permissiontodelete = $user->hasRight('banque', 'modifier');
 	$uploaddir = $conf->bank->dir_output;
 	include DOL_DOCUMENT_ROOT.'/core/actions_massactions.inc.php';
+}
+
+// Keep in sync with core/ajax/bankconciliate.php
+if (in_array($action, ['doprev', 'donext', 'dvprev', 'dvnext']) && ($user->hasRight('banque', 'modifier') || $user->hasRight('banque', 'consolidate'))) {
+	$bankline = new AccountLine($db);
+	$lineid = GETPOSTINT('rowid');
+	if ($action == 'doprev') {	// Test on permission already done
+		$bankline->dateo_previous($lineid);
+	} elseif ($action == 'donext') {	// Test on permission already done
+		$bankline->dateo_next($lineid);
+	} elseif ($action == 'dvprev') {	// Test on permission already done
+		$bankline->datev_previous($lineid);
+	} else {
+		$bankline->datev_next($lineid);
+	}
 }
 
 $rowids = GETPOST('rowid', 'array:int');
@@ -483,7 +499,7 @@ if (!empty($search_description)) {
 	$param .= '&search_description='.urlencode($search_description);
 }
 if (!empty($search_type)) {
-	$param .= '&type='.urlencode($search_type);
+	$param .= '&search_type='.urlencode($search_type);
 }
 if (!empty($search_thirdparty_user)) {
 	$param .= '&search_thirdparty='.urlencode($search_thirdparty_user);
@@ -1640,9 +1656,9 @@ if ($resql) {
 			print "</span>";
 			print '&nbsp;';
 			print '<span class="inline-block">';
-			print '<a class="ajaxforbankoperationchange" href="'.$_SERVER['PHP_SELF'].'?action=doprev&amp;account='.$objp->bankid.'&amp;rowid='.$objp->rowid.'">';
+			print '<a class="ajaxforbankoperationchange" href="'.$_SERVER['PHP_SELF'].'?action=doprev&amp;token='.newToken().'&amp;account='.$objp->bankid.'&amp;rowid='.$objp->rowid.'">';
 			print img_edit_remove()."</a> ";
-			print '<a class="ajaxforbankoperationchange" href="'.$_SERVER['PHP_SELF'].'?action=donext&amp;account='.$objp->bankid.'&amp;rowid='.$objp->rowid.'">';
+			print '<a class="ajaxforbankoperationchange" href="'.$_SERVER['PHP_SELF'].'?action=donext&amp;token='.newToken().'&amp;account='.$objp->bankid.'&amp;rowid='.$objp->rowid.'">';
 			print img_edit_add()."</a>";
 			print '</span>';
 			print "</td>\n";
@@ -1659,9 +1675,9 @@ if ($resql) {
 			print "</span>";
 			print '&nbsp;';
 			print '<span class="inline-block">';
-			print '<a class="ajaxforbankoperationchange" href="'.$_SERVER['PHP_SELF'].'?action=dvprev&amp;account='.$objp->bankid.'&amp;rowid='.$objp->rowid.'">';
+			print '<a class="ajaxforbankoperationchange" href="'.$_SERVER['PHP_SELF'].'?action=dvprev&amp;token='.newToken().'&amp;account='.$objp->bankid.'&amp;rowid='.$objp->rowid.'">';
 			print img_edit_remove()."</a> ";
-			print '<a class="ajaxforbankoperationchange" href="'.$_SERVER['PHP_SELF'].'?action=dvnext&amp;account='.$objp->bankid.'&amp;rowid='.$objp->rowid.'">';
+			print '<a class="ajaxforbankoperationchange" href="'.$_SERVER['PHP_SELF'].'?action=dvnext&amp;token='.newToken().'&amp;account='.$objp->bankid.'&amp;rowid='.$objp->rowid.'">';
 			print img_edit_add()."</a>";
 			print '</span>';
 			print "</td>\n";

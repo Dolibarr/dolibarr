@@ -2130,7 +2130,7 @@ class BonPrelevement extends CommonObject
 					//$sql .= " pl.code_banque as cb, pl.code_guichet as cg, pl.number as cc, ";
 					$sql .= " pl.client_nom as nom, pl.amount as somme, pl.fk_prelevement_demande,";
 					$sql .= " s.ref as reffac,";
-					$sql .= " p.fk_salary as idfac,";
+					$sql .= " p.fk_salary as idfac, '' as code, '' as fac_ref_supplier,";	// code and fac_ref_supplier are read for supplier invoices only
 					$sql .= " rib.rowid, rib.datec, rib.iban_prefix as iban, rib.bic as bic, rib.rowid as drum, '' as rum, '' as date_rum";
 					$sql .= " FROM";
 					$sql .= " " . MAIN_DB_PREFIX . "prelevement_lignes as pl,";
@@ -2681,7 +2681,7 @@ class BonPrelevement extends CommonObject
 				$XML_DEBITOR .= '			<DrctDbtTxInf>' . $CrLf;
 				$XML_DEBITOR .= '				<PmtId>' . $CrLf;
 				// Add EndToEndId. Must be a unique ID for each payment (for example by including bank, buyer or seller, date, checksum)
-				$XML_DEBITOR .= '					<EndToEndId>' . ((getDolGlobalString('PRELEVEMENT_END_TO_END') != "") ? $conf->global->PRELEVEMENT_END_TO_END : ('DD-' . dol_trunc($row_idfac . '-' . $row_ref, 20, 'right', 'UTF-8', 1)) . '-' . $Rowing) . '</EndToEndId>' . $CrLf; // ISO20022 states that EndToEndId has a MaxLength of 35 characters
+				$XML_DEBITOR .= '					<EndToEndId>' . ((getDolGlobalString('PRELEVEMENT_END_TO_END') != "") ? getDolGlobalString('PRELEVEMENT_END_TO_END') : ('DD-' . dol_trunc($row_idfac . '-' . $row_ref, 20, 'right', 'UTF-8', 1)) . '-' . $Rowing) . '</EndToEndId>' . $CrLf; // ISO20022 states that EndToEndId has a MaxLength of 35 characters
 				$XML_DEBITOR .= '				</PmtId>' . $CrLf;
 				$XML_DEBITOR .= '				<InstdAmt Ccy="EUR">' . $row_somme . '</InstdAmt>' . $CrLf;
 				$XML_DEBITOR .= '				<DrctDbtTx>' . $CrLf;

@@ -221,6 +221,10 @@ function restrictedArea(User $user, $features, $object = 0, $tableandshare = '',
 	} elseif ($features == 'supplier_invoicerec') {
 		$features = 'fournisseur';
 		$feature2 = 'facture';
+	} elseif ($features == 'fournisseur' && is_object($object) && $object->element == 'payment_supplier') {
+		// A caller that gives the module of the object (like core/ajax/fileupload.php) must get the same checks
+		// as the pages of a supplier payment, which give its element: permissions of the supplier invoices.
+		$features = 'payment_supplier';
 	} elseif ($features == 'company') {
 		$features = 'societe';
 	} elseif ($features == 'mo') {
@@ -815,6 +819,23 @@ function restrictedArea(User $user, $features, $object = 0, $tableandshare = '',
  */
 function fetchObjectOfDocument($modulepart, $original_file)
 {
+	// Same split than into dol_check_secure_access_document(): for a modulepart with a dash like 'module-myobject',
+	// the modulepart is 'module' and the directory 'myobject' is prefixed to the file.
+	$tmpmodulepart = explode('-', $modulepart);
+	if (!empty($tmpmodulepart[1]) && !preg_match('/^tax-/', $modulepart)) {
+		$modulepart = $tmpmodulepart[0];
+		$original_file = $tmpmodulepart[1].'/'.$original_file;
+	}
+	// Same fix than into dol_check_secure_access_document(): documents of supplier orders and supplier invoices are
+	// into the directory of the modulepart 'fournisseur', into a subdirectory 'commande/' or 'facture/'.
+	if ($modulepart == 'fournisseur' && strpos($original_file, 'commande/') === 0) {
+		$modulepart = 'commande_fournisseur';
+		$original_file = preg_replace('/^commande\//', '', $original_file);
+	} elseif ($modulepart == 'fournisseur' && strpos($original_file, 'facture/') === 0) {
+		$modulepart = 'facture_fournisseur';
+		$original_file = preg_replace('/^facture\//', '', $original_file);
+	}
+
 	// Moduleparts of documents linked to a thirdparty: modulepart => array(element used to fetch the object, feature for restrictedArea(), [table for restrictedArea(), [feature2 for restrictedArea()]])
 	$modulepartlinkedtothirdparty = array(
 		'societe' => array('societe', 'societe'),
@@ -1129,6 +1150,12 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 					if ($conf->entity == 1 && $user->admin && !$user->entity) {
 						$sql .= " WHERE dbt.".$db->sanitize($dbt_select)." IN (".$db->sanitize($objectid, 1).")";
 						$sql .= " AND dbt.entity IS NOT NULL";
+					} elseif ($feature == 'usergroup') {
+						// For a group, we can not compare the group id with a user id. In transverse mode, groups are
+						// shared and managed from the master entity only (like the user group card does), so we check
+						// the current entity is the master one to allow access to the group.
+						$sql .= " WHERE dbt.".$db->sanitize($dbt_select)." IN (".$db->sanitize($objectid, 1).")";
+						$sql .= " AND ".((int) $conf->entity)." = 1";
 					} else {
 						$sql .= ",".MAIN_DB_PREFIX."usergroup_user as ug";
 						$sql .= " WHERE dbt.".$db->sanitize($dbt_select)." IN (".$db->sanitize($objectid, 1).")";
@@ -1817,7 +1844,9 @@ function getMaxFileSizeArray()
  */
 function checkIPInCidr($ip, $cidr)
 {
-	list($network, $prefix) = explode('/', $cidr, 2);
+	$tmparray = explode('/', $cidr, 2);
+	$network = $tmparray[0];
+	$prefix = $tmparray[1];
 
 	// Convert IPs to binary format
 	$ip_bin = @inet_pton($ip);
