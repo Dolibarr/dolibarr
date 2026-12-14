@@ -399,7 +399,7 @@ class Users extends DolibarrApi
 		}
 
 		// Creating a superadmin (admin with entity 0) is reserved to a superadmin
-		if (isset($this->useraccount->entity) && empty($this->useraccount->entity) && !empty($this->useraccount->admin) && !$cansetentity) {
+		if (empty($this->useraccount->entity) && !empty($this->useraccount->admin) && !$cansetentity) {
 			throw new RestException(403, 'Only a superadmin user can create a superadmin user');
 		}
 
