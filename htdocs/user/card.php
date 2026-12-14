@@ -137,6 +137,16 @@ if ($id > 0) {
 	$caneditpasswordandsee = ((($user->id == $id) && $user->hasRight("user", "self", "password")) || (($user->id != $id) && $user->hasRight("user", "user", "password") && $user->admin));
 	$caneditpasswordandsend = ((($user->id == $id) && $user->hasRight("user", "self", "password")) || (($user->id != $id) && $user->hasRight("user", "user", "password")));
 }
+// Users are shared in transverse mode, so other users can be managed only from the master entity (same rule as user/list.php)
+if (isModEnabled('multicompany') && !empty($conf->global->MULTICOMPANY_TRANSVERSE_MODE) && $conf->entity > 1 && !empty($user->entity)) {
+	$canadduser = false;
+	$candisableuser = false;
+	if ($user->id != $id) {
+		$canedituser = false;
+		$caneditfield = false;
+		$caneditpassword = false;
+	}
+}
 
 
 /**
