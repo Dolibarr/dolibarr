@@ -115,6 +115,57 @@ function getparam($params, $key, $default = '')
 }
 
 /**
+ * Return the parameters of a database operation, completed with the values of htdocs/conf/conf.php
+ *
+ * @param array<string,string>	$params		Command line parameters
+ * @return array<string,string>				Parameters with keys db, port, login and pass set
+ */
+function getDatabaseParams($params)
+{
+	// $conf->db->pass is unset by master.inc.php, so the password is read from the conf.php variable
+	global $conf, $dolibarr_main_db_pass;
+
+	$newparams = $params;
+	$newparams['db'] = getparam($params, 'db', (string) $conf->db->name);
+	$newparams['port'] = getparam($params, 'port', (string) $conf->db->port);
+	$newparams['login'] = getparam($params, 'login', (string) $conf->db->user);
+	$newparams['pass'] = getparam($params, 'pass', empty($dolibarr_main_db_pass) ? '' : (string) $dolibarr_main_db_pass);
+
+	return $newparams;
+}
+
+/**
+ * Show a summary of the parameters of a database operation and ask for a confirmation
+ *
+ * @param string				$title		Title of the operation
+ * @param array<string,string>	$params		Parameters returned by getDatabaseParams()
+ * @param string[]				$extralines	Other lines to show into the summary
+ * @return bool								True if the user confirmed
+ */
+function confirmDatabaseOperation($title, $params, $extralines = array())
+{
+	global $conf;
+
+	output("--- ".$title);
+	output("  Dump file : ".dirname(DOL_DOCUMENT_ROOT).'/dev/initdemo/'.getparam($params, 'dump'));
+	output("  Database  : ".$params['db']);
+	output("  Port      : ".($params['port'] != '' ? $params['port'] : '3306 (default)'));
+	output("  Login     : ".$params['login']);
+	output("  Password  : ".($params['pass'] != '' ? '*****' : '(none)'));
+	foreach ($extralines as $extraline) {
+		output("  ".$extraline);
+	}
+	// The shell scripts have no host parameter, they always connect to the local server
+	if (!in_array($conf->db->host, array('', 'localhost', '127.0.0.1'))) {
+		output("  Warning: the database server used is the local one, not the host '".$conf->db->host."' of conf.php");
+	}
+	print "Do you confirm ? (y/N) ";
+	$answer = dol_strtolower(trim((string) fgets(STDIN)));
+
+	return in_array($answer, array('y', 'yes', 'o', 'oui'));
+}
+
+/**
  * Execute an OS command using Dolibarr method and return number of errors
  *
  * @param string	$command	Command to execute
@@ -505,10 +556,12 @@ function action_help($params)
 	output("Usage: php test/manual/certif.php --help");
 	output("");
 	output("Environment preparation - database:");
-	output("  reloaddemo            Reload the demo database. Params: dump=, db=, port=, login=, pass=");
-	output("  reloaddemo24          Reload the demo database of v24 (dump mysqldump_dolibarr_24.0.0.sql).");
-	output("                        Params: db= (default: database of htdocs/conf/conf.php), port=, login=, pass=");
+	output("  reloaddemo            Reload the demo database. Params: dump=, db=, port=, login=, pass=, resetdocumentdir=0 (default)");
+	output("  reloaddemo24          Reload the demo database of v24 (dump mysqldump_dolibarr_24.0.0.sql). Params: db=, port=, login=, pass=, resetdocumentdir=0 (default)");
+	output("                        resetdocumentdir=1 deletes the document directory and recreates it with the demo files.");
 	output("  savedemo              Save the current database into a dump. Params: dump=, db=, port=, login=, pass=");
+	output("                        For these 3 actions, db=, port=, login= and pass= default to the values of htdocs/conf/conf.php,");
+	output("                        and a summary of the parameters is shown and must be confirmed first.");
 	output("  purge_data            Delete all data created after a date. Params: date=YYYY-MM-DD");
 	output("  purge_blockedlog       Delete all records of the unalterable log and the end of chain flag file.");
 	output("  purge_blockedlogcert   Delete all records of the unalterable log of the blockedlogcert module and its end of chain flag file.");
@@ -648,32 +701,34 @@ function action_restoredate($params)
 function action_reloaddemo($params)
 {
 	$cleanblockedlog = (getparam($params, 'cleanblockedlog', '0') != '0');
+	$resetdocumentdir = (getparam($params, 'resetdocumentdir', '0') != '0');
 
-	$dump = getparam($params, 'dump');
-	$dbname = getparam($params, 'db');
-	$port = getparam($params, 'port');
-	$login = getparam($params, 'login');
-	$pass = getparam($params, 'pass');
+	$dbparams = getDatabaseParams($params);
+	$dump = getparam($dbparams, 'dump');
 
-	if ($dump == '' || $dbname == '') {
-		output("Error: params dump= and db= are required.");
-		output("Example: php certif.php reloaddemo dump=mysqldump_dolibarr_24.0.0.sql db=dolibarr_test port=3306 login=dolibarr_test pass=xxxx");
+	if ($dump == '' || $dbparams['db'] == '') {
+		output("Error: param dump= is required, and db= if no database is defined into htdocs/conf/conf.php.");
+		output("Example: php test/manual/certif.php reloaddemo dump=mysqldump_dolibarr_24.0.0.sql");
 		return 1;
 	}
 
 	$mode = $cleanblockedlog ? 'confirmcleanblockedlog' : 'confirm';
+	if ($resetdocumentdir) {
+		$extraline = "Documents : ".DOL_DATA_ROOT." will be DELETED and recreated with the demo files";
+	} else {
+		$extraline = "Documents : ".DOL_DATA_ROOT." is kept (add resetdocumentdir=1 to recreate it with the demo files)";
+	}
+	if (!confirmDatabaseOperation("Reload of the demo database (mode ".$mode.")", $dbparams, array($extraline))) {
+		output("Canceled.");
+		return 1;
+	}
+
 	$script = dirname(DOL_DOCUMENT_ROOT).'/dev/initdemo/initdemo.sh';
 
-	$command = 'bash '.$script.' '.$mode." '".$dump."' ".$dbname;
-	if ($port != '') {
-		$command .= ' '.$port;
-	}
-	if ($login != '') {
-		$command .= ' '.$login;
-	}
-	if ($pass != '') {
-		$command .= ' '.$pass;
-	}
+	// Arguments of the script are positional, so they are all given, even if empty
+	$command = 'bash '.escapeshellarg($script).' '.$mode.' '.escapeshellarg($dump).' '.escapeshellarg($dbparams['db']);
+	$command .= ' '.escapeshellarg($dbparams['port']).' '.escapeshellarg($dbparams['login']).' '.escapeshellarg($dbparams['pass']);
+	$command .= ' '.($resetdocumentdir ? 'yes' : 'no');
 
 	output("--- Reloading demo database (mode ".$mode.", dump ".$dump.")");
 	return execOSCommand($command, 'Reload demo database');
@@ -687,12 +742,8 @@ function action_reloaddemo($params)
  */
 function action_reloaddemo24($params)
 {
-	global $conf;
-
 	$newparams = $params;
 	$newparams['dump'] = 'mysqldump_dolibarr_24.0.0.sql';
-	// The database is the one of htdocs/conf/conf.php, unless db= is given
-	$newparams['db'] = getparam($params, 'db', (string) $conf->db->name);
 
 	return action_reloaddemo($newparams);
 }
@@ -705,28 +756,24 @@ function action_reloaddemo24($params)
  */
 function action_savedemo($params)
 {
-	$dump = getparam($params, 'dump');
-	$dbname = getparam($params, 'db');
-	$port = getparam($params, 'port');
-	$login = getparam($params, 'login');
-	$pass = getparam($params, 'pass');
+	$dbparams = getDatabaseParams($params);
+	$dump = getparam($dbparams, 'dump');
 
-	if ($dump == '' || $dbname == '') {
-		output("Error: params dump= and db= are required.");
+	if ($dump == '' || $dbparams['db'] == '') {
+		output("Error: param dump= is required, and db= if no database is defined into htdocs/conf/conf.php.");
+		return 1;
+	}
+
+	if (!confirmDatabaseOperation("Save of the database into a dump", $dbparams)) {
+		output("Canceled.");
 		return 1;
 	}
 
 	$script = dirname(DOL_DOCUMENT_ROOT).'/dev/initdemo/savedemo.sh';
-	$command = 'bash '.$script." '".$dump."' ".$dbname;
-	if ($port != '') {
-		$command .= ' '.$port;
-	}
-	if ($login != '') {
-		$command .= ' '.$login;
-	}
-	if ($pass != '') {
-		$command .= ' '.$pass;
-	}
+
+	// Arguments of the script are positional, so they are all given, even if empty
+	$command = 'bash '.escapeshellarg($script).' '.escapeshellarg($dump).' '.escapeshellarg($dbparams['db']);
+	$command .= ' '.escapeshellarg($dbparams['port']).' '.escapeshellarg($dbparams['login']).' '.escapeshellarg($dbparams['pass']);
 
 	output("--- Saving demo database into dump ".$dump);
 	return execOSCommand($command, 'Save demo database');

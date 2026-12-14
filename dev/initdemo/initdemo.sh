@@ -13,8 +13,9 @@
 # Laurent Destailleur - eldy@users.sourceforge.net
 #------------------------------------------------------
 # Usage: initdemo.sh confirm|confirmcleanblockedlog
-# usage: initdemo.sh confirm|confirmcleanblockedlog mysqldump_dolibarr_x.x.x.sql database port login pass
+# usage: initdemo.sh confirm|confirmcleanblockedlog mysqldump_dolibarr_x.x.x.sql database port login pass [yes|no]
 # Note: If the Mysql port is empty, mysql is called without port, user and password (so with the default local connection)
+# Note: The last parameter is the answer to "DELETE and recreate document directory". If not provided, the question is asked.
 #------------------------------------------------------
 
 
@@ -43,6 +44,7 @@ base="${3:-dolibarrdemo}"
 port="${4:-3306}"
 admin=$5
 passwd=$6
+resetdocumentdir=$7
 
 # ----------------------------- check params
 if [ "$confirm" != "confirm" ] && [ "$confirm" != "confirmcleanblockedlog" ]
@@ -50,10 +52,11 @@ then
 	echo "----- $0 -----"
 	echo "Usage: initdemo.sh confirm|confirmcleanblockedlog"
 	echo " or"
-	echo "Usage: initdemo.sh confirm|confirmcleanblockedlog [mysqldump_dolibarr_x.x.x.sql database port login pass]"
+	echo "Usage: initdemo.sh confirm|confirmcleanblockedlog [mysqldump_dolibarr_x.x.x.sql database port login pass [yes|no]]"
 	echo
 	echo "confirm:                To reload database"
 	echo "confirmcleanblockedlog: To reload database and reset blocked log"
+	echo "yes|no:                 Answer to the question to DELETE and recreate the document directory (asked if not provided)"
 	echo
 	exit
 fi
@@ -251,10 +254,19 @@ fi
 export documentdir
 # shellcheck disable=2016
 documentdir=$(< "$mydir/../../htdocs/conf/conf.php" grep '^\$dolibarr_main_data_root' | sed -e 's/$dolibarr_main_data_root=//' | sed -e 's/;//' | sed -e "s/'//g" | sed -e 's/"//g')
-if [ "$documentdir" != "" ]
+if [ "$documentdir" != "" ] && [ "$resetdocumentdir" = "no" ]
 then
-	$DIALOG --title "Reset document directory" --clear --yesno "DELETE and recreate document directory '$documentdir/':" 16 55
-	valret=$?
+	echo "Document directory '$documentdir' is kept (parameter no), so demo files were not copied."
+elif [ "$documentdir" != "" ]
+then
+	# The answer to the question can be given as parameter
+	if [ "$resetdocumentdir" = "yes" ]
+	then
+		valret=0
+	else
+		$DIALOG --title "Reset document directory" --clear --yesno "DELETE and recreate document directory '$documentdir/':" 16 55
+		valret=$?
+	fi
 
 	case $valret in
 		0)
