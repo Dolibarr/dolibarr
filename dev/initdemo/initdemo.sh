@@ -12,8 +12,8 @@
 # Regis Houssin       - regis.houssin@inodbox.com
 # Laurent Destailleur - eldy@users.sourceforge.net
 #------------------------------------------------------
-# Usage: initdemo.sh confirm|confirmcleanblockedlog
-# usage: initdemo.sh confirm|confirmcleanblockedlog mysqldump_dolibarr_x.x.x.sql database port login pass [yes|no]
+# Usage: initdemo.sh confirm|confirmpurgecurrentyearandblockedlog|confirmpurgeallblockedlog
+# usage: initdemo.sh confirm|confirmpurgecurrentyearandblockedlog mysqldump_dolibarr_x.x.x.sql database port login pass [yes|no]
 # Note: If the Mysql port is empty, mysql is called without port, user and password (so with the default local connection)
 # Note: The last parameter is the answer to "DELETE and recreate document directory". If not provided, the question is asked.
 #------------------------------------------------------
@@ -47,16 +47,17 @@ passwd=$6
 resetdocumentdir=$7
 
 # ----------------------------- check params
-if [ "$confirm" != "confirm" ] && [ "$confirm" != "confirmcleanblockedlog" ]
+if [ "$confirm" != "confirm" ] && [ "$confirm" != "confirmpurgecurrentyearandblockedlog" ] && [ "$confirm" != "confirmpurgeallblockedlog" ]
 then
 	echo "----- $0 -----"
-	echo "Usage: initdemo.sh confirm|confirmcleanblockedlog"
+	echo "Usage: initdemo.sh confirm|confirmpurgecurrentyearandblockedlog|confirmpurgeallblockedlog"
 	echo " or"
-	echo "Usage: initdemo.sh confirm|confirmcleanblockedlog [mysqldump_dolibarr_x.x.x.sql database port login pass [yes|no]]"
+	echo "Usage: initdemo.sh confirmpurgecurrentyearandblockedlog|confirmpurgeallblockedlog [mysqldump_dolibarr_x.x.x.sql database port login pass [yes|no]]"
 	echo
-	echo "confirm:                To reload database"
-	echo "confirmcleanblockedlog: To reload database and reset blocked log"
-	echo "yes|no:                 Answer to the question to DELETE and recreate the document directory (asked if not provided)"
+	echo "confirm                               To reload database"
+	echo "confirmpurgecurrentyearandblockedlog  To reload database, purge current year and reset blocked log"
+	echo "confirmpurgeallblockedlog             To reload database and purge all blocked log"
+	echo "yes|no                                Answer to the question to DELETE and recreate the document directory (asked if not provided)"
 	echo
 	exit
 fi
@@ -245,10 +246,19 @@ export res=$?
 
 
 # ---------------------------- Run update of demo data
-if [ "$confirm" == "confirmcleanblockedlog" ]; then
+if [ "$confirm" == "confirmpurgecurrentyearandblockedlog" ]; then
 	echo
-	echo Run script updatedemo.php confirmcleanblockedlog
-	"$mydir/updatedemo.php" confirmcleanblockedlog
+	echo Run script updatedemo.php purgecurrentyearandblockedlog
+	"$mydir/updatedemo.php" purgecurrentyearandblockedlog
+	export res=$?
+fi
+
+
+# ---------------------------- Run update of demo data
+if [ "$confirm" == "confirmpurgeallblockedlog" ]; then
+	echo
+	echo Run script updatedemo.php purgeallblockedlog
+	"$mydir/updatedemo.php" purgeallblockedlog
 	export res=$?
 fi
 
