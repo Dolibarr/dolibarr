@@ -622,7 +622,9 @@ class DolibarrApi
 			$sql .= " FROM ".$this->db->prefix().$tablename." AS ".$tablealiastouse;
 			$sql .= ' LIMIT 0';
 
-			$resql = $this->db->query($sql);
+			// usesavepoint = 1 so a probe in error does not abort the surrounding transaction: on PostgreSQL, once a probe fails,
+			// the next probes would fail with DB_ERROR_25P02 and lasterror() would keep the previous probe error message.
+			$resql = $this->db->query($sql, 1);
 			if ($resql) {
 				$this->db->free($resql);
 				continue; // All referenced columns of this alias exist
