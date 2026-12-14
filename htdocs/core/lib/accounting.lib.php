@@ -556,3 +556,16 @@ function getSubledgerAccountWithDefault($thirdpartyCode, $type = 'customer')
 
 	return trim(getDolGlobalString($const));
 }
+
+/**
+ * Return whether the self-assessed VAT of a supplier invoice with reverse charge is booked, whatever the country of the supplier.
+ *
+ * @param	int		$vatreversecharge	1 when the supplier invoice is marked as reverse charge
+ * @return	bool
+ */
+function accountingVatReverseChargeIsBooked(int $vatreversecharge): bool
+{
+	global $mysoc;
+
+	return ($mysoc->country_code == 'FR' || getDolGlobalString('ACCOUNTING_FORCE_ENABLE_VAT_REVERSE_CHARGE')) && $vatreversecharge == 1;
+}
