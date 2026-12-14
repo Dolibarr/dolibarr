@@ -286,7 +286,7 @@ if ($step == 2 && $datatoimport) {
 	}
 }
 
-if ($step == 4 && $action == 'select_model' && $user->hasRight('import', 'run')) {
+if ($step == 3 && $action == 'select_model' && $user->hasRight('import', 'run')) {
 	// Reinit match arrays
 	$_SESSION["dol_array_match_file_to_database"] = '';
 	$serialized_array_match_file_to_database = '';
