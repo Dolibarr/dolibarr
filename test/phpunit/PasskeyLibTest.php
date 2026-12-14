@@ -30,6 +30,7 @@ require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/passkey.lib.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/ldap.lib.php';
 require_once dirname(__FILE__).'/../../htdocs/user/class/user.class.php';
+require_once dirname(__FILE__).'/../../htdocs/user/class/userpasskey.class.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
 if (empty($user->id)) {
@@ -263,5 +264,36 @@ class PasskeyLibTest extends CommonClassTest
 		}
 
 		$conf->entity = $savedentity;
+	}
+
+	/**
+	 * testUserPasskeyUpdateAfterLogin
+	 *
+	 * @return  void
+	 */
+	public function testUserPasskeyUpdateAfterLogin()
+	{
+		global $user;
+
+		$passkey = new UserPasskey($this->savdb);
+		$passkey->fk_user = $user->id;
+		$passkey->label = 'PHPUnit';
+		$passkey->credential_id = bin2hex(random_bytes(16));
+		$passkey->user_handle = bin2hex(random_bytes(32));
+		$passkey->public_key = 'PHPUnit';
+		$passkey->sign_count = 5;
+		$this->assertGreaterThan(0, $passkey->create($user));
+
+		$this->assertEquals(1, $passkey->updateAfterLogin(6, 0), 'A greater counter must be accepted');
+		$this->assertEquals(0, $passkey->updateAfterLogin(6, 0), 'The same counter used twice (cloned authenticator) must be refused');
+		$this->assertEquals(0, $passkey->updateAfterLogin(3, 0), 'A lower counter must be refused');
+		$this->assertEquals(1, $passkey->updateAfterLogin(0, 1), 'A synced passkey returns a counter 0');
+
+		$check = new UserPasskey($this->savdb);
+		$this->assertEquals(1, $check->fetch($passkey->id));
+		$this->assertEquals(6, $check->sign_count, 'The counter must keep the highest value accepted');
+		$this->assertEquals(1, $check->backup_state);
+
+		$this->assertEquals(1, $passkey->delete($user));
 	}
 }
