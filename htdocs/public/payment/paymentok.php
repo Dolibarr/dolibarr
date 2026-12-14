@@ -166,6 +166,7 @@ $onlinepaymentsessionid = $onlinepaymentsessionservice = ''; // ID and service o
 $PAYMENTSTATUS = $TRANSACTIONID = $LONGTRANSACTIONID = $TAXAMT = $NOTE = '';
 // If payment is ko
 $ErrorCode = $ErrorShortMsg = $ErrorLongMsg = $ErrorSeverityCode = '';
+$voucherdetails = null;	// Details of a Stripe voucher (Multibanco, OXXO, Boleto...) still waiting to be paid
 
 
 $object = new stdClass(); // For triggers
@@ -499,6 +500,11 @@ if (isModEnabled('stripe') && $paymentmethod === 'stripe') {
 					$error++;
 					$errmsg = 'Stripe payment not succeeded. Status: ' . $paymentIntent->status;
 					dol_syslog($errmsg, LOG_ERR, 0, '_payment');
+					// A voucher (Multibanco, OXXO, Boleto, Konbini...) is paid later: the payment is pending, not failed
+					$nextaction = $paymentIntent->next_action;
+					if ($paymentIntent->status === 'requires_action' && !empty($nextaction) && preg_match('/_display_details$/', (string) $nextaction->type)) {
+						$voucherdetails = $nextaction->{$nextaction->type};
+					}
 				}
 
 				// Get $customerid and $pkey to forge $LONGTRANSACTIONID
@@ -2260,6 +2266,12 @@ if (empty($doactionsthenredirect)) {
 				print "Please, send a screenshot of this page to ".$mysoc->email."<br>\n";
 			}
 		}
+	} elseif (!empty($voucherdetails)) {
+		// The payment is pending until the customer pays the voucher, so this is not an error
+		print $langs->trans('StripeVoucherPending')."<br>\n";
+		if (!empty($voucherdetails->hosted_voucher_url)) {
+			print '<a href="'.dolPrintHTMLForAttributeUrl((string) $voucherdetails->hosted_voucher_url).'" target="_blank" rel="noopener noreferrer">'.$langs->trans('StripeVoucherShow').'</a><br>'."\n";
+		}
 	} else {
 		print $langs->trans('DoExpressCheckoutPaymentAPICallFailed')."<br>\n";
 		if ($ErrorLongMsg) {
@@ -2389,7 +2401,7 @@ if ($ispaymentok) {
 		}
 	}
 } else {
-	$sendemail = getDolGlobalString('ONLINE_PAYMENT_SENDEMAIL');
+	$sendemail = empty($voucherdetails) ? getDolGlobalString('ONLINE_PAYMENT_SENDEMAIL') : '';	// No failure email for a voucher still waiting to be paid
 
 	// Get on url call
 	$onlinetoken = empty($PAYPALTOKEN) ? $_SESSION['onlinetoken'] : $PAYPALTOKEN;
