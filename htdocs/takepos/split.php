@@ -70,6 +70,39 @@ if ($action == "split" && $user->hasRight('takepos', 'run')) {
 	$placeid = 0;
 	// The line can only be taken from the draft invoice of this terminal it is moved from
 	$sourceref = '(PROV-POS'.$_SESSION["takeposterminal"].'-'.($split == 1 ? $place : 'SPLIT').')';
+
+	// A line moves with its parent line and all its child lines (supplements...), whichever of them was clicked
+	$parentof = array();
+	$sql = "SELECT fd.rowid, fd.fk_parent_line FROM ".MAIN_DB_PREFIX."facturedet as fd";
+	$sql .= " INNER JOIN ".MAIN_DB_PREFIX."facture as f ON f.rowid = fd.fk_facture";
+	$sql .= " WHERE f.ref = '".$db->escape($sourceref)."' AND f.fk_statut = ".Facture::STATUS_DRAFT;
+	$sql .= " AND f.entity IN (".getEntity('invoice').")";
+	$resql = $db->query($sql);
+	if ($resql) {
+		while ($obj = $db->fetch_object($resql)) {
+			$parentof[(int) $obj->rowid] = (int) $obj->fk_parent_line;
+		}
+		$db->free($resql);
+	}
+	$lineids = array();
+	if (isset($parentof[$line])) {
+		$topline = $line;
+		$nbloop = 0;
+		while (!empty($parentof[$topline]) && isset($parentof[$parentof[$topline]]) && $nbloop++ < count($parentof)) {
+			$topline = $parentof[$topline];
+		}
+		$lineids[] = $topline;
+		$linestoscan = array($topline);
+		while (!empty($linestoscan)) {
+			$currentlineid = array_shift($linestoscan);
+			foreach ($parentof as $lineid => $parentlineid) {
+				if ($parentlineid == $currentlineid && !in_array($lineid, $lineids)) {
+					$lineids[] = $lineid;
+					$linestoscan[] = $lineid;
+				}
+			}
+		}
+	}
 	if ($split == 1) { // Split line
 		$invoice = new Facture($db);
 		$ret = $invoice->fetch(0, '(PROV-POS'.$_SESSION["takeposterminal"].'-SPLIT)');
@@ -95,8 +128,8 @@ if ($action == "split" && $user->hasRight('takepos', 'run')) {
 				$db->query($sql);
 			}
 		}
-		if ($placeid > 0) {
-			$sql = "UPDATE ".MAIN_DB_PREFIX."facturedet SET fk_facture = ".((int) $placeid)." WHERE rowid = ".((int) $line);
+		if ($placeid > 0 && !empty($lineids)) {
+			$sql = "UPDATE ".MAIN_DB_PREFIX."facturedet SET fk_facture = ".((int) $placeid)." WHERE rowid IN (".$db->sanitize(implode(",", $lineids)).")";
 			$sql .= " AND fk_facture IN (SELECT f.rowid FROM ".MAIN_DB_PREFIX."facture as f WHERE f.ref = '".$db->escape($sourceref)."'";
 			$sql .= " AND f.fk_statut = ".Facture::STATUS_DRAFT." AND f.entity IN (".getEntity('invoice')."))";
 			$db->query($sql);
@@ -130,8 +163,8 @@ if ($action == "split" && $user->hasRight('takepos', 'run')) {
 				$db->query($sql);
 			}
 		}
-		if ($placeid > 0) {
-			$sql = "UPDATE ".MAIN_DB_PREFIX."facturedet SET fk_facture = ".((int) $placeid)." WHERE rowid = ".((int) $line);
+		if ($placeid > 0 && !empty($lineids)) {
+			$sql = "UPDATE ".MAIN_DB_PREFIX."facturedet SET fk_facture = ".((int) $placeid)." WHERE rowid IN (".$db->sanitize(implode(",", $lineids)).")";
 			$sql .= " AND fk_facture IN (SELECT f.rowid FROM ".MAIN_DB_PREFIX."facture as f WHERE f.ref = '".$db->escape($sourceref)."'";
 			$sql .= " AND f.fk_statut = ".Facture::STATUS_DRAFT." AND f.entity IN (".getEntity('invoice')."))";
 			$db->query($sql);
