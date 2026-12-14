@@ -820,6 +820,7 @@ function dolTotpGetEnrollment($db, $fk_user)
 {
 	$sql = "SELECT rowid, tokenstring, state, datec, lastaccess FROM ".$db->prefix()."oauth_token";
 	$sql .= " WHERE service = 'dolibarr_totp' AND fk_user = ".((int) $fk_user);
+	$sql .= " ORDER BY rowid ASC";
 
 	$resql = $db->query($sql);
 	if (!$resql) {
@@ -831,6 +832,10 @@ function dolTotpGetEnrollment($db, $fk_user)
 	$db->free($resql);
 	if ($num == 0) {
 		return null;
+	}
+	if ($num > 1) {	// Never more than one enrollment: we can't know which secret is the right one
+		dol_syslog("dolTotpGetEnrollment: ".$num." enrollments found for user ".((int) $fk_user), LOG_ERR);
+		return -1;
 	}
 	if (empty($obj)) {	// A row exists but can't be fetched: not the same as no row
 		dol_syslog("dolTotpGetEnrollment: row of user ".((int) $fk_user)." can't be fetched", LOG_ERR);
@@ -854,7 +859,7 @@ function dolTotpGetEnrollment($db, $fk_user)
  *  @param		string		$secret			Secret in base32
  *  @param		int			$laststep		Time step of the code that confirmed the enrollment
  *  @param		int			$entity			Entity of the user
- *  @return		int							1 if OK, -1 if KO, -2 if the secret can't be encrypted (no instance key or no openssl)
+ *  @return		int							1 if OK, -1 if KO, -2 if the secret can't be encrypted (no instance key or no openssl), -3 if the user is already enrolled
  */
 function dolTotpSaveEnrollment($db, $fk_user, $secret, $laststep, $entity = 1)
 {
@@ -866,13 +871,33 @@ function dolTotpSaveEnrollment($db, $fk_user, $secret, $laststep, $entity = 1)
 	$tokenstring = json_encode(array('secret' => $encryptedsecret));
 	$now = dol_now();
 
+	$db->begin();
+
+	// The row of the user is locked until the end of the transaction, so two enrollments of the same user confirmed at the
+	// same time (from two sessions) are done one after the other, and the second one finds the first one and is refused.
+	$sql = "SELECT rowid FROM ".$db->prefix()."user WHERE rowid = ".((int) $fk_user)." FOR UPDATE";
+	if (!$db->query($sql)) {
+		dol_syslog("dolTotpSaveEnrollment ".$db->lasterror(), LOG_ERR);
+		$db->rollback();
+		return -1;
+	}
+	$enrollment = dolTotpGetEnrollment($db, $fk_user);
+	if ($enrollment !== null) {
+		dol_syslog("dolTotpSaveEnrollment: user ".((int) $fk_user)." is already enrolled", LOG_WARNING);
+		$db->rollback();
+		return ($enrollment === -1 ? -1 : -3);
+	}
+
 	$sql = "INSERT INTO ".$db->prefix()."oauth_token(service, tokenstring, state, fk_user, entity, datec, lastaccess)";
 	$sql .= " VALUES ('dolibarr_totp', '".$db->escape($tokenstring)."', '".$db->escape(dolTotpFormatStep($laststep))."', ".((int) $fk_user).", ".((int) $entity).", '".$db->idate($now)."', '".$db->idate($now)."')";
 
 	if (!$db->query($sql)) {
 		dol_syslog("dolTotpSaveEnrollment ".$db->lasterror(), LOG_ERR);
+		$db->rollback();
 		return -1;
 	}
+
+	$db->commit();
 
 	return 1;
 }

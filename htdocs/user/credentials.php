@@ -242,6 +242,10 @@ if (empty($reshook)) {
 					unset($_SESSION['dol_totp_enroll'][$object->id]);
 					setEventMessages($langs->trans("TOTPNoEncryptionKey"), null, 'errors');
 					$action = '';
+				} elseif ($result == -3) {	// Enrolled meanwhile from another session: the existing secret is kept
+					unset($_SESSION['dol_totp_enroll'][$object->id]);
+					setEventMessages($langs->trans("TOTPAlreadyEnrolled"), null, 'warnings');
+					$action = '';
 				} else {
 					setEventMessages($db->lasterror(), null, 'errors');
 					$action = 'addtotp';
