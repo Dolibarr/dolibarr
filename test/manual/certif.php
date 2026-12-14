@@ -506,6 +506,7 @@ function action_help($params)
 	output("");
 	output("Environment preparation - database:");
 	output("  reloaddemo            Reload the demo database. Params: dump=, db=, port=, login=, pass=");
+	output("  reloaddemo24          Reload the demo database of v24 (dump mysqldump_dolibarr_24.0.0.sql). Params: db=, port=, login=, pass=");
 	output("  savedemo              Save the current database into a dump. Params: dump=, db=, port=, login=, pass=");
 	output("  purge_data            Delete all data created after a date. Params: date=YYYY-MM-DD");
 	output("  purge_blockedlog       Delete all records of the unalterable log and the end of chain flag file.");
@@ -571,7 +572,7 @@ function action_help($params)
 	output("  test5                 Set date to 2025-03-15, sale paid by card, delete payment, pay by cash, export archive.");
 	output("  test6                 Set date to 2025-04-05, redo a cash control.");
 	output("  test7                 Set date to 2025-04-15, create a sale and do a full credit note.");
-	output("  plan                  Run test0 to test7 in sequence. Stops at first failure. Params: force=1 to continue on failure.");
+	output("  testall               Run test0 to test7 in sequence. Stops at first failure. Params: force=1 to continue on failure.");
 	output("");
 	output("Example: php test/manual/certif.php createsale payment=cash amount=15 n=3 source=takepos");
 	output("");
@@ -675,6 +676,20 @@ function action_reloaddemo($params)
 
 	output("--- Reloading demo database (mode ".$mode.", dump ".$dump.")");
 	return execOSCommand($command, 'Reload demo database');
+}
+
+/**
+ * Action: reloaddemo24 - Reload the demo database from the dump of v24
+ *
+ * @param array<string,string> $params Command line parameters
+ * @return int
+ */
+function action_reloaddemo24($params)
+{
+	$newparams = $params;
+	$newparams['dump'] = 'mysqldump_dolibarr_24.0.0.sql';
+
+	return action_reloaddemo($newparams);
 }
 
 /**
@@ -2382,12 +2397,12 @@ function action_test7($params)
 }
 
 /**
- * Action: plan - Run all the steps of the plan
+ * Action: testall - Run all the steps of the plan
  *
  * @param array<string,string> $params Command line parameters
  * @return int
  */
-function action_plan($params)
+function action_testall($params)
 {
 	$force = (getparam($params, 'force', '0') != '0');
 
@@ -2566,6 +2581,7 @@ $handlers = array(
 	'setdate' => 'action_setdate',
 	'restoredate' => 'action_restoredate',
 	'reloaddemo' => 'action_reloaddemo',
+	'reloaddemo24' => 'action_reloaddemo24',
 	'savedemo' => 'action_savedemo',
 	'purge_data' => 'action_purge_data',
 	'purge_blockedlog' => 'action_purge_blockedlog',
@@ -2598,7 +2614,7 @@ $handlers = array(
 	'test5' => 'action_test5',
 	'test6' => 'action_test6',
 	'test7' => 'action_test7',
-	'plan' => 'action_plan',
+	'testall' => 'action_testall',
 );
 
 // Some actions need flags set from their own name
