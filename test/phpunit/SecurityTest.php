@@ -2097,12 +2097,17 @@ class SecurityTest extends CommonClassTest
 
 		$this->assertEquals(1, dolTotpReserveAttempt($db, $rowid), 'The first attempt must be allowed');
 		$this->assertEquals(1, dolTotpReserveAttempt($db, $rowid), 'The second attempt must be allowed');
-		$this->assertEquals(1, dolTotpReserveAttempt($db, $rowid), 'The last attempt allowed must be allowed');
-		$this->assertEquals(0, dolTotpReserveAttempt($db, $rowid), 'Past the limit, the codes must be refused without being checked, whatever the session');
+		$lockeduntil = -1;
+		$this->assertEquals(1, dolTotpReserveAttempt($db, $rowid, $lockeduntil), 'The last attempt allowed must be allowed');
+		$this->assertEquals(0, $lockeduntil, 'No end of lock is returned when the code may be checked');
+		$this->assertEquals(0, dolTotpReserveAttempt($db, $rowid, $lockeduntil), 'Past the limit, the codes must be refused without being checked, whatever the session');
 
-		$enrollmentdata = json_decode((string) $db->getRow("SELECT tokenstring FROM ".$db->prefix()."oauth_token WHERE rowid = ".((int) $rowid))->tokenstring, true);
+		$obj = $db->getRow("SELECT tokenstring FROM ".$db->prefix()."oauth_token WHERE rowid = ".((int) $rowid));
+		$this->assertTrue(is_object($obj), 'The test enrollment must be read again');
+		$enrollmentdata = json_decode((string) $obj->tokenstring, true);
 		$this->assertEquals('dolcrypt:AES-256-CTR:test', $enrollmentdata['secret'], 'The secret must be kept');
 		$this->assertGreaterThan(dol_now(), (int) $enrollmentdata['lockeduntil'], 'The lock must end in the future');
+		$this->assertEquals((int) $enrollmentdata['lockeduntil'], $lockeduntil, 'The end of the lock must be returned, to tell the user the time left');
 
 		// The lock is over: attempts are counted again from zero
 		$enrollmentdata['lockeduntil'] = dol_now() - 1;

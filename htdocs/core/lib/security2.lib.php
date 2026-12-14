@@ -1111,11 +1111,17 @@ function dolTotpCheckPendingLogin($db)
 
 	// The wrong codes are also counted on the enrollment itself, so they add up whatever the session or the IP address: the limit of 3
 	// tries of the pending login above is reset each time the password is typed again, which alone would let codes be tried without end.
-	$reserved = dolTotpReserveAttempt($db, $enrollment['rowid']);
+	$lockeduntil = 0;
+	$reserved = dolTotpReserveAttempt($db, $enrollment['rowid'], $lockeduntil);
 	if ($reserved <= 0) {
 		unset($_SESSION['dol_totp_pending']);
 		dol_syslog("Two-factor authentication code refused for ".$pending['login'].($reserved == 0 ? ": too many wrong codes, locked for now" : ": the attempt could not be counted"), LOG_WARNING);
-		$_SESSION["dol_loginmesg"] = $langs->transnoentitiesnoconv($reserved == 0 ? "TOTPTooManyWrongCodes" : "TOTPBadCode", (string) getDolGlobalInt('MAIN_SECURITY_TOTP_LOCK_MINUTES', 15));
+		if ($reserved == 0) {
+			$minutesleft = max(1, (int) ceil(($lockeduntil - dol_now()) / 60));	// Time left before the end of the lock, not its configured duration
+			$_SESSION["dol_loginmesg"] = $langs->transnoentitiesnoconv("TOTPTooManyWrongCodes", (string) $minutesleft);
+		} else {
+			$_SESSION["dol_loginmesg"] = $langs->transnoentitiesnoconv("TOTPBadCode");
+		}
 		return '';
 	}
 
@@ -1156,11 +1162,15 @@ function dolTotpCheckPendingLogin($db)
  *
  *  @param		DoliDB		$db				Database handler
  *  @param		int			$rowid			Id of the row of the enrollment
+ *  @param		int			$lockeduntil	Output: end of the lock (timestamp) when the codes of this user are locked, 0 otherwise
+ *  @param-out	int			$lockeduntil
  *  @return		int							1 if the code may be checked, 0 if the codes of this user are locked for now, -1 if KO or concurrent request
  *  @see dolTotpResetAttempts()
  */
-function dolTotpReserveAttempt($db, $rowid)
+function dolTotpReserveAttempt($db, $rowid, &$lockeduntil = 0)
 {
+	$lockeduntil = 0;
+
 	$sql = "SELECT tokenstring FROM ".$db->prefix()."oauth_token WHERE rowid = ".((int) $rowid)." AND service = 'dolibarr_totp'";
 	$resql = $db->query($sql);
 	if (!$resql) {
@@ -1180,6 +1190,7 @@ function dolTotpReserveAttempt($db, $rowid)
 
 	$now = dol_now();
 	if (!empty($data['lockeduntil']) && (int) $data['lockeduntil'] > $now) {
+		$lockeduntil = (int) $data['lockeduntil'];
 		return 0;
 	}
 	$maxwrongcodes = max(1, getDolGlobalInt('MAIN_SECURITY_TOTP_MAX_WRONG_CODES', 10));
@@ -1189,8 +1200,13 @@ function dolTotpReserveAttempt($db, $rowid)
 		$data['fails'] = 0;
 		$data['lockeduntil'] = $now + 60 * max(1, getDolGlobalInt('MAIN_SECURITY_TOTP_LOCK_MINUTES', 15));
 	}
+	$newtokenstring = json_encode($data);
+	if ($newtokenstring === false) {	// The tokenstring holds the secret: it must never be overwritten by an empty value
+		dol_syslog("dolTotpReserveAttempt: the tokenstring can not be encoded", LOG_ERR);
+		return -1;
+	}
 
-	$sql = "UPDATE ".$db->prefix()."oauth_token SET tokenstring = '".$db->escape(json_encode($data))."'";
+	$sql = "UPDATE ".$db->prefix()."oauth_token SET tokenstring = '".$db->escape($newtokenstring)."'";
 	$sql .= " WHERE rowid = ".((int) $rowid)." AND tokenstring = '".$db->escape($oldtokenstring)."'";
 	$resql = $db->query($sql);
 	if (!$resql) {
@@ -1230,8 +1246,13 @@ function dolTotpResetAttempts($db, $rowid)
 		return 1;
 	}
 	unset($data['fails'], $data['lockeduntil']);
+	$newtokenstring = json_encode($data);
+	if ($newtokenstring === false) {	// The tokenstring holds the secret: it must never be overwritten by an empty value
+		dol_syslog("dolTotpResetAttempts: the tokenstring can not be encoded", LOG_ERR);
+		return -1;
+	}
 
-	$sql = "UPDATE ".$db->prefix()."oauth_token SET tokenstring = '".$db->escape(json_encode($data))."'";
+	$sql = "UPDATE ".$db->prefix()."oauth_token SET tokenstring = '".$db->escape($newtokenstring)."'";
 	$sql .= " WHERE rowid = ".((int) $rowid);
 	if (!$db->query($sql)) {
 		dol_syslog("dolTotpResetAttempts ".$db->lasterror(), LOG_ERR);
