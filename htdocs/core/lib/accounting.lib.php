@@ -558,7 +558,7 @@ function getSubledgerAccountWithDefault($thirdpartyCode, $type = 'customer')
 }
 
 /**
- * Return whether the self-assessed VAT of a supplier invoice with reverse charge is booked, whatever the country of the supplier.
+ * Return whether the self-assessed VAT of a supplier invoice marked as reverse charge is booked.
  *
  * @param	int		$vatreversecharge	1 when the supplier invoice is marked as reverse charge
  * @return	bool
