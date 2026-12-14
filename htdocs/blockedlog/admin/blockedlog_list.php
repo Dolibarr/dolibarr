@@ -348,6 +348,7 @@ if (empty($hmac_encoded_secret_key)) {
 	print '<div class="error mess2">';
 	print 'Error: BLOCKEDLOG_HMAC_KEY was not found. It should have been initialized to a value "BLOCKEDLOG_HMAC_...." during initialization of module BlockedLog or during migration from a very old version.';
 	print '</div>';
+	$error++;
 }
 
 // Here we have the obfuscated value of BLOCKEDLOG_HMAC_KEY in $hmac_encoded_secret_key. We need to unobfuscate it.
