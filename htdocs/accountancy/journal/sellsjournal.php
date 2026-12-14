@@ -151,7 +151,13 @@ if (!GETPOSTISSET('date_startmonth') && (empty($date_start) || empty($date_end))
 }
 
 $sql = "SELECT f.rowid, f.ref, f.type, f.module_source, f.situation_cycle_ref, f.datef as df, f.ref_client, f.date_lim_reglement as dlr, f.close_code, f.retained_warranty, f.revenuestamp, f.situation_final,";
-$sql .= " fd.rowid as fdid, fd.description, fd.product_type, fd.total_ht, fd.total_tva, fd.total_localtax1, fd.total_localtax2, fd.tva_tx, fd.localtax1_tx, fd.localtax2_tx, fd.total_ttc, fd.situation_percent, fd.vat_src_code, fd.info_bits, fd.date_start, fd.date_end,";
+$sql .= " fd.rowid as fdid, fd.description, fd.product_type, fd.total_ht, fd.total_tva, fd.total_localtax1, fd.total_localtax2, fd.tva_tx, fd.localtax1_tx, fd.localtax2_tx, fd.total_ttc, fd.situation_percent, fd.vat_src_code, fd.info_bits, fd.date_start, fd.date_end, fd.qty,";
+if (getDolGlobalInt('ACCOUNTING_SPLIT_AMOUNT_ACROSS_YEARS')) {
+	$sql .= " (SELECT SUM(fdb.qty) FROM ".MAIN_DB_PREFIX."facturedet as fdb JOIN ".MAIN_DB_PREFIX."facture as fb ON fb.rowid = fdb.fk_facture";
+	$sql .= " WHERE fb.fk_soc = f.fk_soc AND fb.type = f.type AND fb.entity = f.entity AND fb.fk_statut IN (".Facture::STATUS_VALIDATED.",".Facture::STATUS_CLOSED.")";
+	$sql .= " AND COALESCE(fdb.fk_product, 0) = COALESCE(fd.fk_product, 0) AND fdb.date_start = fd.date_start AND fdb.date_end = fd.date_end AND fdb.qty > 0 AND fdb.qty < 1";
+	$sql .= " AND (fb.datef < f.datef OR (fb.datef = f.datef AND fb.rowid < f.rowid))) as partbefore,";
+}
 $sql .= " s.rowid as socid, s.nom as name, s.code_client, s.code_fournisseur, s.fk_pays,";
 if (getDolGlobalString('MAIN_COMPANY_PERENTITY_SHARED')) {
 	$sql .= " spe.accountancy_code_customer_general,";
@@ -424,7 +430,8 @@ if ($result) {
 		$amountht = $total_ht;
 		$splitlines = array();
 		if (getDolGlobalInt('ACCOUNTING_SPLIT_AMOUNT_ACROSS_YEARS') && !empty($obj->date_start) && !empty($obj->date_end) && !accountingAccountIsExcludedFromSplit($compta_prod)) {
-			$splitlines = accountingSplitLinesPerYear((float) $amountht, $obj->date_start, $obj->date_end, (int) substr($obj->df, 0, 4), $compta_prod, getDolGlobalString('ACCOUNTING_ACCOUNT_OUT_OF_PERIOD_INCOME', 'NotDefined'), getDolGlobalString('ACCOUNTING_ACCOUNT_DEFERRED_INCOME', 'NotDefined'));
+			$part = ($obj->qty > 0 && $obj->qty < 1) ? (float) $obj->qty : 1.0;
+			$splitlines = accountingSplitLinesPerYear((float) $amountht, $obj->date_start, $obj->date_end, (int) substr($obj->df, 0, 4), $compta_prod, getDolGlobalString('ACCOUNTING_ACCOUNT_OUT_OF_PERIOD_INCOME', 'NotDefined'), getDolGlobalString('ACCOUNTING_ACCOUNT_DEFERRED_INCOME', 'NotDefined'), $part, (float) $obj->partbefore);
 		}
 		if (empty($splitlines)) {
 			if (!isset($tabht[$obj->rowid][$compta_prod])) {

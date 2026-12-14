@@ -141,7 +141,13 @@ if (!GETPOSTISSET('date_startmonth') && (empty($date_start) || empty($date_end))
 }
 
 $sql = "SELECT f.rowid, f.ref as ref, f.type, f.datef as df, f.libelle as label, f.ref_supplier, f.date_lim_reglement as dlr, f.close_code, f.vat_reverse_charge,";
-$sql .= " fd.rowid as fdid, fd.description, fd.product_type, fd.total_ht, fd.tva as total_tva, fd.total_localtax1, fd.total_localtax2, fd.tva_tx, fd.localtax1_tx, fd.localtax2_tx, fd.total_ttc, fd.vat_src_code, fd.info_bits, fd.date_start, fd.date_end,";
+$sql .= " fd.rowid as fdid, fd.description, fd.product_type, fd.total_ht, fd.tva as total_tva, fd.total_localtax1, fd.total_localtax2, fd.tva_tx, fd.localtax1_tx, fd.localtax2_tx, fd.total_ttc, fd.vat_src_code, fd.info_bits, fd.date_start, fd.date_end, fd.qty,";
+if (getDolGlobalInt('ACCOUNTING_SPLIT_AMOUNT_ACROSS_YEARS')) {
+	$sql .= " (SELECT SUM(fdb.qty) FROM ".MAIN_DB_PREFIX."facture_fourn_det as fdb JOIN ".MAIN_DB_PREFIX."facture_fourn as fb ON fb.rowid = fdb.fk_facture_fourn";
+	$sql .= " WHERE fb.fk_soc = f.fk_soc AND fb.type = f.type AND fb.entity = f.entity AND fb.fk_statut IN (".FactureFournisseur::STATUS_VALIDATED.",".FactureFournisseur::STATUS_CLOSED.")";
+	$sql .= " AND COALESCE(fdb.fk_product, 0) = COALESCE(fd.fk_product, 0) AND fdb.date_start = fd.date_start AND fdb.date_end = fd.date_end AND fdb.qty > 0 AND fdb.qty < 1";
+	$sql .= " AND (fb.datef < f.datef OR (fb.datef = f.datef AND fb.rowid < f.rowid))) as partbefore,";
+}
 $sql .= " p.default_vat_code AS product_buy_default_vat_code, p.tva_tx as product_buy_vat, p.localtax1_tx as product_buy_localvat1, p.localtax2_tx as product_buy_localvat2,";
 $sql .= " co.code as country_code, co.label as country_label,";
 $sql .= " s.rowid as socid, s.nom as name, s.fournisseur, s.code_client, s.code_fournisseur, s.fk_pays,";
@@ -395,7 +401,8 @@ if ($result) {
 		$amountht = $noTaxDispatchingKeepWithLines ? $obj->total_ttc : $obj->total_ht; //case where all taxes paid should be grouped with the same account as the main expense (best for USA)
 		$splitlines = array();
 		if (getDolGlobalInt('ACCOUNTING_SPLIT_AMOUNT_ACROSS_YEARS') && !empty($obj->date_start) && !empty($obj->date_end) && !accountingAccountIsExcludedFromSplit($compta_prod)) {
-			$splitlines = accountingSplitLinesPerYear((float) $amountht, $obj->date_start, $obj->date_end, (int) substr($obj->df, 0, 4), $compta_prod, getDolGlobalString('ACCOUNTING_ACCOUNT_OUT_OF_PERIOD_EXPENSE', 'NotDefined'), getDolGlobalString('ACCOUNTING_ACCOUNT_PREPAID_EXPENSE', 'NotDefined'));
+			$part = ($obj->qty > 0 && $obj->qty < 1) ? (float) $obj->qty : 1.0;
+			$splitlines = accountingSplitLinesPerYear((float) $amountht, $obj->date_start, $obj->date_end, (int) substr($obj->df, 0, 4), $compta_prod, getDolGlobalString('ACCOUNTING_ACCOUNT_OUT_OF_PERIOD_EXPENSE', 'NotDefined'), getDolGlobalString('ACCOUNTING_ACCOUNT_PREPAID_EXPENSE', 'NotDefined'), $part, (float) $obj->partbefore);
 		}
 		if (empty($splitlines)) {
 			if (!isset($tabht[$obj->rowid][$compta_prod])) {
