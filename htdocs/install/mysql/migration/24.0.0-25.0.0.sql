@@ -85,23 +85,23 @@ ALTER TABLE llx_reception ADD COLUMN fk_warehouse integer DEFAULT NULL AFTER fk_
 -- v25 migration
 
 -- Add the 11 Algerian wilayas created by Law 26-06 and numbered by Decree 26-206.
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 1301 AS fk_region, '59' AS code_departement, '' AS cheflieu, 0 AS tncc, '' AS ncc, 'Aflou' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 1301 AND code_departement = '59');
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 1301 AS fk_region, '60' AS code_departement, '' AS cheflieu, 0 AS tncc, '' AS ncc, 'Barika' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 1301 AND code_departement = '60');
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 1301 AS fk_region, '61' AS code_departement, '' AS cheflieu, 0 AS tncc, '' AS ncc, 'El Kantara' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 1301 AND code_departement = '61');
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 1301 AS fk_region, '62' AS code_departement, '' AS cheflieu, 0 AS tncc, '' AS ncc, 'Bir El Ater' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 1301 AND code_departement = '62');
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 1301 AS fk_region, '63' AS code_departement, '' AS cheflieu, 0 AS tncc, '' AS ncc, 'El Aricha' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 1301 AND code_departement = '63');
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 1301 AS fk_region, '64' AS code_departement, '' AS cheflieu, 0 AS tncc, '' AS ncc, 'Ksar Chellala' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 1301 AND code_departement = '64');
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 1301 AS fk_region, '65' AS code_departement, '' AS cheflieu, 0 AS tncc, '' AS ncc, 'Aïn Ouessara' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 1301 AND code_departement = '65');
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 1301 AS fk_region, '66' AS code_departement, '' AS cheflieu, 0 AS tncc, '' AS ncc, 'Messaad' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 1301 AND code_departement = '66');
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 1301 AS fk_region, '67' AS code_departement, '' AS cheflieu, 0 AS tncc, '' AS ncc, 'Ksar El Boukhari' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 1301 AND code_departement = '67');
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 1301 AS fk_region, '68' AS code_departement, '' AS cheflieu, 0 AS tncc, '' AS ncc, 'Bou Saâda' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 1301 AND code_departement = '68');
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 1301 AS fk_region, '69' AS code_departement, '' AS cheflieu, 0 AS tncc, '' AS ncc, 'El Abiodh Sidi Cheikh' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 1301 AND code_departement = '69');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (1301, '59', '', 0, '', 'Aflou');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (1301, '60', '', 0, '', 'Barika');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (1301, '61', '', 0, '', 'El Kantara');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (1301, '62', '', 0, '', 'Bir El Ater');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (1301, '63', '', 0, '', 'El Aricha');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (1301, '64', '', 0, '', 'Ksar Chellala');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (1301, '65', '', 0, '', 'Aïn Ouessara');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (1301, '66', '', 0, '', 'Messaad');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (1301, '67', '', 0, '', 'Ksar El Boukhari');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (1301, '68', '', 0, '', 'Bou Saâda');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (1301, '69', '', 0, '', 'El Abiodh Sidi Cheikh');
 
 -- Add the four Indonesian provinces created in 2022 (UU No. 14, 15, 16 and 29 Tahun 2022) and fix the ncc of Bengkulu.
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 11801 AS fk_region, 'PD' AS code_departement, '' AS cheflieu, 0 AS tncc, 'PD' AS ncc, 'Papua Barat Daya' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 11801 AND code_departement = 'PD');
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 11801 AS fk_region, 'PE' AS code_departement, '' AS cheflieu, 0 AS tncc, 'PE' AS ncc, 'Papua Pegunungan' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 11801 AND code_departement = 'PE');
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 11801 AS fk_region, 'PS' AS code_departement, '' AS cheflieu, 0 AS tncc, 'PS' AS ncc, 'Papua Selatan' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 11801 AND code_departement = 'PS');
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 11801 AS fk_region, 'PT' AS code_departement, '' AS cheflieu, 0 AS tncc, 'PT' AS ncc, 'Papua Tengah' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 11801 AND code_departement = 'PT');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (11801, 'PD', '', 0, 'PD', 'Papua Barat Daya');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (11801, 'PE', '', 0, 'PE', 'Papua Pegunungan');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (11801, 'PS', '', 0, 'PS', 'Papua Selatan');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (11801, 'PT', '', 0, 'PT', 'Papua Tengah');
 UPDATE llx_c_departements SET ncc = 'BE' WHERE fk_region = 11801 AND code_departement = 'BE' AND ncc = 'BA';
 
 -- Add per entity payment terms/modes and bank account (issue #39146)
