@@ -1596,7 +1596,8 @@ class BlockedLog
 						$resql = $this->db->query($sql);
 
 						$sql = "INSERT INTO ".MAIN_DB_PREFIX."const(name, value, type, visible, note, entity)";
-						$sql .= " VALUES('".$this->db->escape(basename($lockfile))."', '".$this->db->escape($stringtowriteencoded)."', 'chaine', 0, '".$this->db->escape('Blockedlog end of chain flag - '.$flagnote)."', ".((int) $conf->entity).")";
+						$noteofflag = 'Blockedlog end of chain flag - '.$flagnote;
+						$sql .= " VALUES('".$this->db->escape(basename($lockfile))."', '".$this->db->escape($stringtowriteencoded)."', 'chaine', 0, '".$this->db->escape($noteofflag)."', ".((int) $conf->entity).")";
 						$resql = $this->db->query($sql);
 						if (!$resql) {
 							throw new Exception("Cannot update the blockedlog .end flag ".basename($lockfile));

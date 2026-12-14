@@ -766,7 +766,8 @@ function migrate_blockedlog_add_end_file()
 			$resql = $db->query($sql);
 
 			$sql = "INSERT INTO ".MAIN_DB_PREFIX."const(name, value, type, visible, note, entity)";
-			$sql .= " VALUES('".$db->escape(basename($lockfile))."', '".$db->escape($stringtowriteencoded)."', 'chaine', 0, '".$db->escape('Blockedlog end of chain flag - '.$flagnote)."', ".((int) $conf->entity).")";
+			$noteofflag = 'Blockedlog end of chain flag - '.$flagnote;
+			$sql .= " VALUES('".$db->escape(basename($lockfile))."', '".$db->escape($stringtowriteencoded)."', 'chaine', 0, '".$db->escape($noteofflag)."', ".((int) $conf->entity).")";
 			$resql = $db->query($sql);
 			if (!$resql) {
 				print "Cannot open for writing the blockedlog .end file ".basename($lockfile);
