@@ -75,12 +75,14 @@ if ($line->qty > 0) { ?>
 		if (array_key_exists('titleforcepagebreak', $line_options)) {
 			echo '&nbsp;' . img_picto($langs->trans("ForcePageBreak"), 'file');
 		}
-		// Handling td for ref supplier
-		if (in_array($object->element, ['supplier_proposal'])) {
-			echo '<td></td>';
-		}
 		?>
 	</td>
+	<?php
+	// Handling td for ref supplier
+	if (in_array($object->element, ['supplier_proposal', 'order_supplier', 'invoice_supplier', 'invoice_supplier_rec'])) {
+		echo '<td class="linecolrefsupplier"></td>';
+	}
+	?>
 	<td class="linecolvat nowrap right">
 		<?php
 		if ($this->status == 0 && $object->element != 'facturerec') {
@@ -217,7 +219,7 @@ if ($line->qty > 0) { ?>
 		$colspan += 1;
 	}
 	// Handling colspan if supplier object
-	if (in_array($object->element, ['supplier_proposal'])) {
+	if (in_array($object->element, ['supplier_proposal', 'order_supplier', 'invoice_supplier', 'invoice_supplier_rec'])) {
 		$colspan += 1;
 	}
 	?>
