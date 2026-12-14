@@ -169,6 +169,11 @@ if ($action == 'confirm_merge' && $confirm == 'yes' && $user->hasRight('projet',
 			$error++;
 		}
 		if (!$error) {
+			// Security check: the merge copies data from and deletes the origin task, so we must also
+			// check the user has access to the project of the origin task (it can be a private project of another user)
+			restrictedArea($user, 'projet', $task_origin->fk_project, 'projet&project');
+		}
+		if (!$error) {
 			$result = $object->mergeTask($task_origin_id);
 			if ($result < 0) {
 				$error++;
