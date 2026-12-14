@@ -1887,9 +1887,11 @@ abstract class CommonInvoice extends CommonObject
 		if ($this->element == 'invoice_supplier') {
 			// Add a protection to not delete a payment request of another invoice than current one
 			$sql .= ' AND fk_facture_fourn = '.((int) $this->id);
+			$sql .= ' AND entity IN ('.getEntity('facture_fourn').')';
 		} else {
 			// Add a protection to not delete a payment request of another invoice than current one
 			$sql .= ' AND fk_facture = '.((int) $this->id);
+			$sql .= ' AND entity IN ('.getEntity('invoice').')';
 		}
 		$resql = $this->db->query($sql);
 		if ($resql) {

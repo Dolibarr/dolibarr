@@ -1048,6 +1048,7 @@ class Salary extends CommonObject
 		$sql .= ' AND traite = 0';
 		// Add a protection to not delete a payment request of another salary than current one
 		$sql .= ' AND fk_salary = '.((int) $this->id);
+		$sql .= ' AND entity IN ('.getEntity('salary').')';
 		$resql = $this->db->query($sql);
 		if ($resql) {
 			if ($this->db->affected_rows($resql) <= 0) {
