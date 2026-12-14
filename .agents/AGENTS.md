@@ -1,6 +1,6 @@
 # AGENTS.md (English Version)
 
-AGENTS.md version: 2.5 (any modification of this file must increase this version number)
+AGENTS.md version: 2.6 (any modification of this file must increase this version number)
 
 ## Objective
 
@@ -250,6 +250,9 @@ Dolibarr requires a CSRF token and a session cookie. To access any authenticated
 - Branch strategy:
     - One branch per major version (bug fixes only)
     - `develop` branch for both fixes and new features
+    - A bug fix PR must target `develop`, except for critical bugs (security, data integrity, very critical bugs of official visible features) which target the oldest version affected or detected
+    - Before making a bug fix PR on a stable branch, check that the bug is not already fixed in a more recent version. If yes, backport the fix with a cherry-pick instead of rewriting it. A bug fix PR on a stable branch that is not a backport of a commit already merged in a more recent version will be refused
+    - If the bug is not visible, not critical, or related to a hidden feature, a PR not on the `develop` branch may be refused
 - The last official release of a branch is the most recent tag reachable from this branch in its git repository (`git describe --tags --abbrev=0 origin/X.0`). The version of the code is `DOL_VERSION`, defined in `htdocs/filefunc.inc.php` (or `htdocs/version.inc.php` for versions >= 23).
 - Commit message format: `TYPE: #issueNumber Short description`
     - TYPE: `NEW`, `FIX`, `CLOSE`, `QUAL`, `PERF`, `UXUI` (uppercase, so it appears in the ChangeLog)
