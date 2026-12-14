@@ -313,6 +313,7 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 			$resultcontact = $contact->fetch(0, null, '', $email);
 			if ($resultcontact == 2) {
 				// Several contacts use this email, so none was loaded: restrict to the thirdparty
+				// @phan-suppress-next-line PhanPluginSuspiciousParamPosition
 				$resultcontact = $contact->fetch(0, null, '', $email, 0, $thirdparty->id);
 			}
 			if ($resultcontact <= 0 || $resultcontact == 2) {
