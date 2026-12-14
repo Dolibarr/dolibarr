@@ -203,6 +203,75 @@ class UtilsTest extends CommonClassTest
 	}
 
 	/**
+	 * testHideSensitiveValues
+	 *
+	 * @return void
+	 */
+	public function testHideSensitiveValues()
+	{
+		// Raw value
+		$this->assertEquals('mysql -uadmin -p***** db', Utils::hideSensitiveValues('mysql -uadmin -pMySecret db', 'MySecret'));
+
+		// Value with a quote, as escaped by escapeshellarg()
+		$secret = "My'Sec ret";
+		$command = 'bash script.sh '.escapeshellarg('db').' '.escapeshellarg($secret);
+		$this->assertEquals("bash script.sh 'db' *****", Utils::hideSensitiveValues($command, $secret));
+
+		// Value with special chars, as escaped by escapeshellcmd()
+		$secret = 'Pa$$;word&';
+		$this->assertEquals('mysql -p***** db', Utils::hideSensitiveValues(escapeshellcmd('mysql -p'.$secret.' db'), $secret));
+
+		// Several values, and empty values are ignored
+		$this->assertEquals('login ***** token *****', Utils::hideSensitiveValues('login pass1 token tok2', array('pass1', '', 'tok2')));
+		$this->assertEquals('mysql -p db', Utils::hideSensitiveValues('mysql -p db', ''));
+	}
+
+	/**
+	 * testExecuteCLIWithSensitiveValues
+	 * The sensitive values are hidden in the log of the command, but the returned output is not modified.
+	 *
+	 * @return void
+	 */
+	public function testExecuteCLIWithSensitiveValues()
+	{
+		// Needs echo. Skip test if not running on *nix system.
+		if ($this->fakeAssertIfNotUnix(__METHOD__." only works on *nix")) {
+			return;
+		}
+
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$secret = 'MySecretValue123';
+
+		// The whitelist of commands of the conf must not refuse the echo command of this test
+		$dolibarr_main_restrict_os_commands = empty($GLOBALS['dolibarr_main_restrict_os_commands']) ? '' : $GLOBALS['dolibarr_main_restrict_os_commands'];
+		$GLOBALS['dolibarr_main_restrict_os_commands'] = '';
+
+		clearstatcache();
+		$logsize = file_exists($this->logfile) ? (int) filesize($this->logfile) : 0;
+
+		$localobject = new Utils($db);
+		$result = $localobject->executeCLI('echo '.$secret, $conf->admin->dir_temp.'/out.tmp', 1, null, 0, null, $secret);
+
+		$GLOBALS['dolibarr_main_restrict_os_commands'] = $dolibarr_main_restrict_os_commands;
+
+		clearstatcache();
+		$newlog = file_exists($this->logfile) ? (string) file_get_contents($this->logfile, false, null, $logsize) : '';
+
+		$this->assertEquals(0, $result['result']);
+		$this->assertEquals('', $result['error']);
+		$this->assertStringContainsString($secret, $result['output'], 'The returned output must not be modified');
+		$this->assertStringNotContainsString('echo '.$secret, $newlog, 'The secret must be hidden in the log of the command');
+		if (strpos($newlog, 'Utils::executeCLI execmethod=') !== false) {
+			$this->assertStringContainsString('echo *****', $newlog);
+		}
+	}
+
+	/**
 	 * testCleanUnfinishedCronjobDoesNotFatal
 	 *
 	 * @return int

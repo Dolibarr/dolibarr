@@ -168,18 +168,19 @@ function confirmDatabaseOperation($title, $params, $extralines = array())
 /**
  * Execute an OS command using Dolibarr method and return number of errors
  *
- * @param string	$command	Command to execute
- * @param string	$label		Label of the command for output
+ * @param string			$command			Command to execute
+ * @param string			$label				Label of the command for output
+ * @param string|string[]	$sensitivevalues	Value or array of values (password...) included into the command, to hide in the logs
  * @return int
  */
-function execOSCommand($command, $label)
+function execOSCommand($command, $label, $sensitivevalues = array())
 {
 	global $db, $conf;
 
 	$utils = new Utils($db);
 	$outputfile = (empty($conf->admin->dir_temp) ? DOL_DATA_ROOT.'/admin/temp' : $conf->admin->dir_temp);
 	dol_mkdir($outputfile);
-	$result = $utils->executeCLI($command, $outputfile.'/certif.out', 0, null, 1);
+	$result = $utils->executeCLI($command, $outputfile.'/certif.out', 0, null, 1, null, $sensitivevalues);
 	if (!is_array($result) || $result['result'] < 0) {
 		return printresult(0, $label, (is_array($result) ? ((string) $result['error'] != '' ? $result['error'] : 'command failed') : 'command failed'));
 	}
@@ -731,7 +732,7 @@ function action_reloaddemo($params)
 	$command .= ' '.($resetdocumentdir ? 'yes' : 'no');
 
 	output("--- Reloading demo database (mode ".$mode.", dump ".$dump.")");
-	return execOSCommand($command, 'Reload demo database');
+	return execOSCommand($command, 'Reload demo database', $dbparams['pass']);
 }
 
 /**
@@ -776,7 +777,7 @@ function action_savedemo($params)
 	$command .= ' '.escapeshellarg($dbparams['port']).' '.escapeshellarg($dbparams['login']).' '.escapeshellarg($dbparams['pass']);
 
 	output("--- Saving demo database into dump ".$dump);
-	return execOSCommand($command, 'Save demo database');
+	return execOSCommand($command, 'Save demo database', $dbparams['pass']);
 }
 
 /**
