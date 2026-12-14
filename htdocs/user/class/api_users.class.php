@@ -327,8 +327,7 @@ class Users extends DolibarrApi
 			}
 			*/
 
-			// Same rule as the web form (user/card.php): only a superadmin (admin with no entity) can choose the entity.
-			// Others can only send the entity the user would get by default (the current one).
+			// only a superadmin can choose the entity. Others can only send the current entity.
 			if ($field == 'entity') {
 				if (!$cansetentity && (!is_numeric($value) || (int) $value != (int) $conf->entity)) {
 					throw new RestException(403, 'Only a superadmin user can set the entity of a new user');
