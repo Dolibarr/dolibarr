@@ -506,7 +506,8 @@ function action_help($params)
 	output("");
 	output("Environment preparation - database:");
 	output("  reloaddemo            Reload the demo database. Params: dump=, db=, port=, login=, pass=");
-	output("  reloaddemo24          Reload the demo database of v24 (dump mysqldump_dolibarr_24.0.0.sql). Params: db=, port=, login=, pass=");
+	output("  reloaddemo24          Reload the demo database of v24 (dump mysqldump_dolibarr_24.0.0.sql).");
+	output("                        Params: db= (default: database of htdocs/conf/conf.php), port=, login=, pass=");
 	output("  savedemo              Save the current database into a dump. Params: dump=, db=, port=, login=, pass=");
 	output("  purge_data            Delete all data created after a date. Params: date=YYYY-MM-DD");
 	output("  purge_blockedlog       Delete all records of the unalterable log and the end of chain flag file.");
@@ -686,8 +687,12 @@ function action_reloaddemo($params)
  */
 function action_reloaddemo24($params)
 {
+	global $conf;
+
 	$newparams = $params;
 	$newparams['dump'] = 'mysqldump_dolibarr_24.0.0.sql';
+	// The database is the one of htdocs/conf/conf.php, unless db= is given
+	$newparams['db'] = getparam($params, 'db', (string) $conf->db->name);
 
 	return action_reloaddemo($newparams);
 }
