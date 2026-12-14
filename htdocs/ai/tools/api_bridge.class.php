@@ -321,6 +321,7 @@ class ToolApiBridge extends McpTool
 	 * 'fixed_params' (arguments forced on the call and hidden from the schema).
 	 * 'get_by' (argument => API method: a get by rowid also reachable by ref, email...).
 	 * 'id_me' (true: the argument 'id' also accepts 'me', the rowid of the user running the tool).
+	 * 'with_lines' (true: a boolean argument withLines, true by default, false removes the lines from the record returned).
 	 * 'dispatch_by' (argument => (value => API method): one tool for several API methods, the first value is the default).
 	 * 'param_defaults' (argument => value used when the caller omits it, instead of the API default).
 	 * An entry may set 'endpoint' to call the REST class of another key, so
@@ -334,7 +335,7 @@ class ToolApiBridge extends McpTool
 	 * endpoint absent from this map is still exposed, with the description and
 	 * parameter docs reflection gives — that is the whole point of scanning.
 	 *
-	 * @var array<string, array{endpoint?:string, label?:string, methods?:array<string, array{suffix?:string, description?:string, params?:array<string,string>, fixed_params?:array<string,string>, get_by?:array<string,string>, id_me?:bool, dispatch_by?:array<string,array<string,string>>, param_defaults?:array<string,mixed>}>}>
+	 * @var array<string, array{endpoint?:string, label?:string, methods?:array<string, array{suffix?:string, description?:string, params?:array<string,string>, fixed_params?:array<string,string>, get_by?:array<string,string>, id_me?:bool, with_lines?:bool, dispatch_by?:array<string,array<string,string>>, param_defaults?:array<string,mixed>}>}>
 	 */
 	private $enrichments = [];
 
@@ -1466,12 +1467,9 @@ class ToolApiBridge extends McpTool
 					]
 				],
 				'get' => [
-					'description' => "One shipment: customer, source order, dates, status, tracking number; the lines are in api_shipments_lines_get."
-				],
-				'getLines' => [
-					'suffix' => 'lines_get',
-					'description' => "Lines of a shipment: product, quantity shipped, batch/lot when the product is tracked.",
-					'params' => ['id' => "Rowid of the shipment."]
+					'description' => "One shipment: customer, source order, dates, status, tracking number, and its lines (product, quantity shipped, warehouse, batch/lot when the product is tracked). Set withLines=false when the lines are not needed.",
+					'with_lines' => true,
+					'params' => ['withLines' => "false to omit the lines of the shipment (default true)."]
 				]
 			]
 		];
@@ -1521,12 +1519,9 @@ class ToolApiBridge extends McpTool
 					]
 				],
 				'get' => [
-					'description' => "One reception: supplier, supplier reference, dates, status; the lines are in api_receptions_lines_get."
-				],
-				'getLines' => [
-					'suffix' => 'lines_get',
-					'description' => "Lines of a reception: product, quantity received, batch/lot and warehouse when tracked.",
-					'params' => ['id' => "Rowid of the reception."]
+					'description' => "One reception: supplier, supplier reference, dates, status, and its lines (product, quantity received, warehouse, cost price, batch/lot when tracked). Set withLines=false when the lines are not needed.",
+					'with_lines' => true,
+					'params' => ['withLines' => "false to omit the lines of the reception (default true)."]
 				]
 			]
 		];
@@ -4539,6 +4534,11 @@ class ToolApiBridge extends McpTool
 					$properties[$bypname] = ['type' => $bytype, 'description' => (string) ($meta['params'][$bypname] ?? "Exact ".$bypname.", alternative to id.")];
 				}
 			}
+		}
+
+		// 'with_lines': an argument of the bridge only (the REST method always returns the lines), applied by execute().
+		if (!empty($meta['with_lines']) && !isset($properties['withLines'])) {
+			$properties['withLines'] = ['type' => 'boolean', 'description' => (string) ($meta['params']['withLines'] ?? "false to omit the lines (default true)."), 'default' => true];
 		}
 
 		// One tool for several API methods ('dispatch_by'): the argument choosing the method is an enum, first value by default.
@@ -9193,6 +9193,14 @@ class ToolApiBridge extends McpTool
 			$output = array('error' => (string) $methodmeta['needs_id'], 'http_status' => 404);
 		}
 
+		// withLines=false on a method returning the lines anyway: they are removed here.
+		$withlines = $args['withLines'] ?? true;
+		if (!is_bool($withlines)) {
+			$withlines = !in_array(dol_strtolower(trim((string) $withlines)), array('false', '0', 'no', ''), true);
+		}
+		if (!empty($methodmeta['with_lines']) && !$withlines) {
+			$methodmeta['drop_fields'] = array_merge((array) ($methodmeta['drop_fields'] ?? array()), array('lines'));
+		}
 		// A list the REST method does not bound, and fields that stay on the server.
 		if (is_array($output) && !isset($output['error']) && (!empty($methodmeta['max_items']) || !empty($methodmeta['drop_fields']))) {
 			$output = $this->shapeReadOutput($output, $methodmeta);
