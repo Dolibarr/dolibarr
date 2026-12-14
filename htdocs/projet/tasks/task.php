@@ -392,13 +392,6 @@ if ($id > 0 || !empty($ref)) {
 		}
 		print '</td></tr>';
 
-		// Other attributes
-		$cols = 2;
-		$savobject = $object;
-		$object = $projectstatic;
-		include DOL_DOCUMENT_ROOT . '/core/tpl/extrafields_view.tpl.php';
-		$object = $savobject;
-
 		print '</table>';
 
 		print '</div>';
