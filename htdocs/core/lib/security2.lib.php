@@ -1161,3 +1161,82 @@ function dolTotpGetNbFailedAuthFromIp($db)
 
 	return (empty($obj) ? 0 : (int) $obj->nbevent);
 }
+
+/**
+ *  Tell if the logged user gave again a proof of identity a short time ago, with dolCheckReauthentication().
+ *
+ *  @param		User		$user			Logged user
+ *  @param		int			$delay			Number of seconds the proof stays valid
+ *  @return		bool						True if a proof was given for this user less than $delay seconds ago
+ */
+function dolIsReauthenticationRecent($user, $delay = 300)
+{
+	$proof = empty($_SESSION['dol_reauth']) ? array() : $_SESSION['dol_reauth'];
+
+	return (!empty($user->id) && !empty($proof['fk_user']) && (int) $proof['fk_user'] == (int) $user->id && !empty($proof['date']) && $proof['date'] >= dol_now() - $delay);
+}
+
+/**
+ *  Ask the logged user for a proof of identity before a sensitive change of his own credentials (add a passkey, remove his TOTP or a passkey),
+ *  so a stolen session alone can't plant a lasting way in. The proof is his password, or a code of his authenticator application.
+ *  A valid proof is kept in session for a few minutes. After 5 failures in a session, no more proof is checked until the next login.
+ *
+ *  @param		DoliDB		$db				Database handler
+ *  @param		User		$user			Logged user
+ *  @param		string		$secret			Password or TOTP code typed by the user
+ *  @return		int							1 if the proof is valid or a recent one exists, 0 if refused, -1 if too many failures
+ *  @see dolIsReauthenticationRecent()
+ */
+function dolCheckReauthentication($db, $user, $secret)
+{
+	global $conf, $dolibarr_main_authentication;
+
+	if (dolIsReauthenticationRecent($user)) {
+		return 1;
+	}
+	if (empty($user->id) || !is_string($secret) || $secret === '') {
+		return 0;
+	}
+	if (!empty($_SESSION['dol_reauth_failures']) && $_SESSION['dol_reauth_failures'] >= 5) {
+		dol_syslog("dolCheckReauthentication: too many failures for ".$user->login.", proof refused", LOG_WARNING);
+		return -1;
+	}
+
+	$ok = false;
+
+	// A code of the authenticator application, marked as used like at login so it can't be played again
+	$enrollment = (dolTotpIsDisabledByConf() ? null : dolTotpGetEnrollment($db, $user->id));
+	if (is_array($enrollment)) {
+		$laststep = dolTotpCheckCode($enrollment['secret'], $secret);
+		$ok = ($laststep > $enrollment['laststep'] && dolTotpSetLastStep($db, $enrollment['rowid'], $laststep) > 0);
+	}
+
+	// The password, checked only with the modes that test a typed password: the others (http, forceuser...) would accept anything
+	if (!$ok) {
+		$authmodes = array_intersect(array_map('trim', explode(',', empty($dolibarr_main_authentication) ? 'dolibarr' : $dolibarr_main_authentication)), array('dolibarr', 'ldap'));
+		if (!empty($authmodes)) {
+			$savauthmode = (isset($conf->authmode) ? $conf->authmode : null);
+			$savloginmesg = (isset($_SESSION['dol_loginmesg']) ? $_SESSION['dol_loginmesg'] : null);
+			$login = checkLoginPassEntity($user->login, $secret, $conf->entity, $authmodes);
+			$ok = ($login !== '' && $login == $user->login);
+			// This is not a login: what checkLoginPassEntity() sets for the login page is restored
+			$conf->authmode = $savauthmode;
+			if ($savloginmesg === null) {
+				unset($_SESSION['dol_loginmesg']);
+			} else {
+				$_SESSION['dol_loginmesg'] = $savloginmesg;
+			}
+		}
+	}
+
+	if (!$ok) {
+		$_SESSION['dol_reauth_failures'] = (empty($_SESSION['dol_reauth_failures']) ? 0 : (int) $_SESSION['dol_reauth_failures']) + 1;
+		dol_syslog("dolCheckReauthentication: proof of identity refused for ".$user->login, LOG_WARNING);
+		return 0;
+	}
+
+	unset($_SESSION['dol_reauth_failures']);
+	$_SESSION['dol_reauth'] = array('fk_user' => (int) $user->id, 'date' => dol_now());
+
+	return 1;
+}

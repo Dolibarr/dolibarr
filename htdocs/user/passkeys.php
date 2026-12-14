@@ -80,8 +80,12 @@ if ($reshook < 0) {
 
 if (empty($reshook)) {
 	if ($action == 'confirm_delete' && $confirm == 'yes' && $permissiontoeditpasswordandsee) {
+		// For his own account, the user must prove his identity again, so a stolen session can't remove his passkeys
+		$resreauth = ($user->id == $object->id ? dolCheckReauthentication($db, $user, GETPOST('reauthsecret', 'password', 2)) : 1);
 		$passkey = new UserPasskey($db);
-		if ($passkey->fetch($passkeyid) > 0 && $passkey->fk_user == $object->id) {
+		if ($resreauth <= 0) {
+			setEventMessages($langs->trans($resreauth < 0 ? "ReauthTooManyFailures" : "ReauthRequired"), null, 'errors');
+		} elseif ($passkey->fetch($passkeyid) > 0 && $passkey->fk_user == $object->id) {
 			if ($passkey->delete($user) > 0) {
 				dol_syslog("Passkey id=".$passkey->id." of user id=".$object->id." deleted by user id=".$user->id, LOG_NOTICE);
 				setEventMessages($langs->trans("RecordDeleted"), null, 'mesgs');
@@ -120,7 +124,15 @@ if ($permissiontoadd) {
 llxHeader('', $title, '', '', 0, 0, $arrayofjs, '', '', 'mod-user page-passkeys');
 
 if ($action == 'delete') {
-	print $form->formconfirm($_SERVER["PHP_SELF"].'?id='.$object->id.'&passkeyid='.$passkeyid, $langs->trans("DeletePasskey"), $langs->trans("ConfirmDeletePasskey"), 'confirm_delete', '', 0, 1);
+	// For his own account, the user confirms with his password or a code, posted and not put in the URL as the ajax dialog would do.
+	// Typing it is the confirmation, so the choice is preset to yes.
+	$formquestion = '';
+	$useajax = 1;
+	if ($user->id == $object->id && !dolIsReauthenticationRecent($user)) {
+		$formquestion = array(array('type' => 'password', 'name' => 'reauthsecret', 'label' => $langs->trans("ReauthPasswordOrTOTP"), 'moreattr' => 'autocomplete="current-password" autofocus'));
+		$useajax = 0;
+	}
+	print $form->formconfirm($_SERVER["PHP_SELF"].'?id='.$object->id.'&passkeyid='.$passkeyid, $langs->trans("DeletePasskey"), $langs->trans("ConfirmDeletePasskey"), 'confirm_delete', $formquestion, ($useajax ? 0 : 'yes'), $useajax);
 }
 
 $morehtmlright = '<a class="button smallpaddingimp" href="'.DOL_URL_ROOT.'/user/card.php?id='.$object->id.'">'.img_picto('', 'user', 'class="pictofixedwidth"').$langs->trans("BackToUserCard").'</a>';
@@ -145,6 +157,10 @@ if (!passkeyIsEnabled()) {
 if ($permissiontoadd) {
 	print '<div class="marginbottomonly">';
 	print '<input type="text" id="passkeylabel" name="label" class="minwidth300" maxlength="250" placeholder="'.dolPrintHTMLForAttribute($langs->trans("PasskeyLabelPlaceholder")).'"> ';
+	// The user proves his identity again before a passkey is added (checked by core/ajax/passkeyregister.php)
+	if (!dolIsReauthenticationRecent($user)) {
+		print '<input type="password" id="passkeyreauthsecret" name="reauthsecret" class="minwidth300" autocomplete="current-password" placeholder="'.dolPrintHTMLForAttribute($langs->trans("ReauthPasswordOrTOTP")).'"> ';
+	}
 	print '<button type="button" class="button smallpaddingimp" id="passkeyadd"';
 	print ' data-url="'.dol_escape_htmltag(DOL_URL_ROOT.'/core/ajax/passkeyregister.php').'"';
 	print ' data-msg-error="'.dolPrintHTMLForAttribute($langs->transnoentitiesnoconv("PasskeyCreationFailed")).'"';

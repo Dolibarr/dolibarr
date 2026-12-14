@@ -2131,4 +2131,84 @@ class SecurityTest extends CommonClassTest
 
 		return 0;
 	}
+
+	/**
+	 * testDolCheckReauthentication
+	 *
+	 * @return	int
+	 */
+	public function testDolCheckReauthentication()
+	{
+		global $conf, $db, $user, $dolibarr_main_authentication, $dolibarr_main_disable_totp;
+
+		$savauthentication = $dolibarr_main_authentication;
+		$savdisabletotp = isset($dolibarr_main_disable_totp) ? $dolibarr_main_disable_totp : null;
+		$dolibarr_main_authentication = 'dolibarr';
+		$dolibarr_main_disable_totp = '0';
+		unset($_SESSION['dol_reauth'], $_SESSION['dol_reauth_failures']);
+		// The entities a user can log in to are out of scope: the test user would need rights given by the module multicompany
+		$savmodules = $conf->modules;
+		unset($conf->modules['multicompany']);
+
+		// A user with a known password, created inside the transaction of the test
+		$password = 'Reauth-Test-Pass-'.getRandomPassword(true, null, 12);
+		$testuser = new User($db);
+		$testuser->login = 'reauthtest'.dol_now().mt_rand(1000, 9999);
+		$testuser->lastname = 'Reauth test';
+		$this->assertGreaterThan(0, $testuser->create($user), 'Creation of the test user');
+		$this->assertEquals($password, $testuser->setPassword($user, $password, 0, 1), 'Password of the test user');
+		$this->assertGreaterThan(0, $testuser->fetch($testuser->id), 'Reload of the test user');
+
+		$this->assertFalse(dolIsReauthenticationRecent($testuser), 'No proof at the start');
+		$this->assertEquals(0, dolCheckReauthentication($db, $testuser, ''), 'An empty proof is refused');
+		$this->assertEquals(0, dolCheckReauthentication($db, $testuser, array($password)), 'An array is refused');
+		$this->assertEquals(0, dolCheckReauthentication($db, $testuser, $password.'x'), 'A wrong password is refused');
+		$this->assertEquals(1, $_SESSION['dol_reauth_failures'], 'A failure is counted');
+
+		// The modes that do not test a typed password must not validate anything
+		$dolibarr_main_authentication = 'http,forceuser';
+		$this->assertEquals(0, dolCheckReauthentication($db, $testuser, $password), 'No password check without the mode dolibarr or ldap');
+		$dolibarr_main_authentication = 'dolibarr';
+
+		$this->assertEquals(1, dolCheckReauthentication($db, $testuser, $password), 'The right password is accepted');
+		$this->assertTrue(empty($_SESSION['dol_reauth_failures']), 'The failures are reset by a valid proof');
+		$this->assertTrue(dolIsReauthenticationRecent($testuser), 'The proof is kept in session');
+		$this->assertEquals(1, dolCheckReauthentication($db, $testuser, ''), 'A recent proof is enough');
+
+		// The proof is bound to the user and expires
+		$otheruser = new User($db);
+		$otheruser->id = $testuser->id + 1;
+		$this->assertFalse(dolIsReauthenticationRecent($otheruser), 'The proof of a user is not valid for another one');
+		$_SESSION['dol_reauth']['date'] = dol_now() - 301;
+		$this->assertFalse(dolIsReauthenticationRecent($testuser), 'The proof expires after 5 minutes');
+		unset($_SESSION['dol_reauth']);
+
+		// After 5 failures, even the right password is refused for the rest of the session
+		$_SESSION['dol_reauth_failures'] = 5;
+		$this->assertEquals(-1, dolCheckReauthentication($db, $testuser, $password), 'Too many failures');
+		unset($_SESSION['dol_reauth_failures']);
+
+		// A code of the authenticator application is accepted once, then refused as a replay
+		$secret = dolTotpNewSecret();
+		$step = (int) floor(dol_now() / 30);
+		if (dolTotpSaveEnrollment($db, $testuser->id, $secret, $step - 2, $testuser->entity) > 0) {
+			$code = dolTotpGetCode($secret, $step);
+			$this->assertEquals(1, dolCheckReauthentication($db, $testuser, $code), 'A valid TOTP code is accepted');
+			unset($_SESSION['dol_reauth']);
+			$this->assertEquals(0, dolCheckReauthentication($db, $testuser, $code), 'A TOTP code already used is refused');
+			unset($_SESSION['dol_reauth_failures']);
+			$this->assertEquals(1, dolCheckReauthentication($db, $testuser, $password), 'The password stays accepted with a TOTP');
+			dolTotpDeleteEnrollment($db, $testuser->id);
+		} else {
+			print __METHOD__." no encryption key on this instance, TOTP part skipped\n";
+		}
+
+		unset($_SESSION['dol_reauth'], $_SESSION['dol_reauth_failures']);
+		$testuser->delete($user);
+		$conf->modules = $savmodules;
+		$dolibarr_main_authentication = $savauthentication;
+		$dolibarr_main_disable_totp = $savdisabletotp;
+
+		return 0;
+	}
 }

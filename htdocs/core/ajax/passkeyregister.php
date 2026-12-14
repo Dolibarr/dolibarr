@@ -85,6 +85,12 @@ try {
 			throw new Exception($setuperror);
 		}
 
+		// A passkey lets log in without password: the user must prove his identity again, so a stolen session alone can't add one
+		$resreauth = dolCheckReauthentication($db, $user, GETPOST('reauthsecret', 'password', 2));
+		if ($resreauth <= 0) {
+			throw new Exception($langs->trans($resreauth < 0 ? "ReauthTooManyFailures" : "ReauthRequired"));
+		}
+
 		$passkeystatic = new UserPasskey($db);
 
 		// All passkeys of a user share the same random user handle, so a synced passkey replaces the
