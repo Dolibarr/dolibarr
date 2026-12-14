@@ -92,7 +92,7 @@ class AntiVir
 		$utils = new Utils($this->db);
 		$outputfile = $conf->user->dir_temp.'/antivir.tmp';
 
-		$result = $utils->executeCLI($fullcommand, $outputfile);
+		$result = $utils->executeCLI($fullcommand, $outputfile, 0, null, 1); // The command is already escaped by getCliCommand(), a second escapeshellcmd() would break the quoted file path
 
 		$return_var = $result['result'];
 		$output = $result['output'];
@@ -125,7 +125,7 @@ class AntiVir
 	 *	Get full Command Line to run
 	 *
 	 *	@param	string	$file		File to scan
-	 *	@return	string				Full command line to run
+	 *	@return	string				Full command line to run, already escaped (to be run by Utils::executeCLI() with $noescapecommand = 1)
 	 */
 	public function getCliCommand($file)
 	{
@@ -143,10 +143,16 @@ class AntiVir
 		$param = preg_replace('/%maxratio/', (string) $maxratio, $param);
 		$param = preg_replace('/%bz2archivememlim/', (string) $bz2archivememlim, $param);
 		$param = preg_replace('/%maxfilesize/', (string) $maxfilesize, $param);
-		$param = preg_replace('/%file/', trim($file), $param);
-
-		if (!preg_match('/%file/', getDolGlobalString('MAIN_ANTIVIRUS_PARAM'))) {
-			$param = $param." ".escapeshellarg(trim($file));
+		// The file is quoted after the global escaping of the command line:
+		// escapeshellcmd() put a backslash before ( ) ' & # ~ { } inside the quotes of escapeshellarg() and
+		// dol_string_nospecial() replaced [ ] $ * ? by _, so any file whose path holds one of them (draft directory
+		// "(PROV123)", name "Facture (8).pdf", "facture d'acompte.pdf") was not found by the antivirus (return code 2,
+		// file refused). The placeholder holds no character altered by either function.
+		$fileplaceholder = 'DOLAVSCANFILEPLACEHOLDER';
+		if (preg_match('/%file/', $param)) {
+			$param = preg_replace('/%file/', $fileplaceholder, $param);
+		} else {
+			$param = $param.' '.$fileplaceholder;
 		}
 
 		if (preg_match("/\s/", $command)) {
@@ -155,6 +161,7 @@ class AntiVir
 
 		$forbidden_chars_to_replace = array("*", "?", "\"", "<", ">", "|", "[", "]", ";", '°', '$');
 		$ret = dol_sanitizePathName($command).' '.dol_string_nospecial($param, '_', $forbidden_chars_to_replace);
+		$ret = str_replace($fileplaceholder, escapeshellarg(trim($file)), escapeshellcmd($ret)); // Same escaping as Utils::executeCLI() for command and parameters, file quoted afterwards
 
 		//$ret=$command.' '.$param.' 2>&1';
 		//print "xx".$ret."xx";exit;
