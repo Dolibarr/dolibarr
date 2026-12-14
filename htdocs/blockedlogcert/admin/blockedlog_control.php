@@ -38,7 +38,7 @@ require '../../main.inc.php';
  * @var string $dolibarr_main_db_name
  */
 require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/lib/blockedlog.lib.php';
-require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlog.class.php';
+require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlogcert.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
@@ -215,7 +215,7 @@ if ($inputregistrationnumber && strlen($inputregistrationnumber) < 8) {
 		$sql .= " versiondolibarr, versionblockedlog, country_code";
 		$sql .= " FROM ".MAIN_DB_PREFIX."captureserver_captureserver";
 		$sql .= " WHERE registerid LIKE '".$db->escape($inputregistrationnumber)."%'";
-		$sql .= " AND type = 'dolibarrregistration'";
+		$sql .= " AND type = 'dolibarrregistrationcert'";
 		$sql .= " LIMIT 100";		// Should have only 1 record, so a limit of 100 is enough
 
 		$resql = $db->query($sql);

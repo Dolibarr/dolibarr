@@ -1,5 +1,5 @@
 ---
-# Check that the author of a PR, and each author of the commits of the PR, does not exceed 2 quotas.
+# Check that the author of a PR does not exceed 3 quotas.
 # If a quota is exceeded, the label "PR quota exceeded" is added on the PR, then the PR is closed automatically
 # with a comment that explains why, and the CI fails.
 #
@@ -10,6 +10,10 @@
 #   Only the PR created before the PR being checked are counted, so an older PR is never closed
 #   because its author created new PR after it (for example when commits are pushed on the older PR).
 #   If the quota is exceeded, the comment invites the author to try again the next day.
+#   This quota is enforced only when the PR is opened or reopened, not when commits are pushed on it.
+#   It is not even computed in this case (nor when a PR is converted to draft), to save API calls.
+#   The PR are counted with the GraphQL list of the PR of the repository (no indexing delay unlike the
+#   search API), so a burst of PR opened within a few seconds or minutes is detected.
 #
 # Quota 2 - Number of open PR with a CI check in error per user (MAX_OPEN_PR_IN_ERROR_PER_USER):
 #   The open PR (drafts included) of the user whose last commit has a CI status in failure or error
@@ -27,30 +31,22 @@
 #   This quota is checked last and the drafts are not counted when it is not useful: when another quota
 #   has already closed the PR, or when commits are pushed on the PR (for example with "Update branch").
 #
-# The quota is checked for the author of the PR but also for each author of the commits of the PR,
-# so a PR opened by somebody else than the original author (for example a maintainer that pulls
-# the branch of a contributor on github and creates the PR with its own login) is also checked
-# against the quota of the original author of the commits.
-# Commits with no GitHub account linked to the email of their author can not be attributed
-# to a user, so they are ignored.
-# The bot accounts (Copilot, dependabot...) are also ignored: they can not be searched with
+# The quota is checked only for the author of the PR, whoever the authors of the commits of the PR are.
+# The bot accounts (Copilot, dependabot...) are ignored: they can not be searched with
 # "author:<login>" (HTTP 422 for Copilot) and the quota is for the humans that submit the PR.
 # The other accounts that can not be searched (deleted or blocked accounts) are skipped with a warning.
-# The Dolibarr maintainers (the accounts listed in the MAINTAINERS file) are not counted,
-# so they can pull the branch of a contributor and create the PR with their own login,
-# or add merge or fix commits on the PR of a contributor, without being blocked by this control.
-# If the author of the last commit of the PR is a maintainer listed into the MAINTAINERS file
-# (read from the target branch), the check always passes: the quotas of the non maintainer authors are
-# still checked and displayed into the log, and as soon as a quota is exceeded, the label "PR quota exceeded"
-# is added and the PR is closed, but the CI does not fail.
+# The Dolibarr maintainers (the accounts listed in the MAINTAINERS file of the target branch) are not counted,
+# so they can create a PR from the branch of a contributor with their own login without being blocked by this control.
 # The check does not run at all on the PR targeting the branch 18.0 (end of life version).
 # The check runs when the PR is opened or reopened, each time commits are pushed
-# on the branch of the PR (synchronize, only quota 1 is enforced), and when a PR is converted to draft
-# (only quota 3 is enforced). The quotas 1 and 2 are always computed and displayed into the log. A quota exceeded but not enforced for the event
+# on the branch of the PR (synchronize, no quota is enforced, so a PR reopened by a maintainer is not closed again), and when a PR is converted to draft
+# (only quota 3 is enforced). The quota 2 is always computed and displayed into the log (the quota 1 only when the PR is opened or reopened). A quota exceeded but not enforced for the event
 # only displays a warning: the label is not added and the PR is not closed.
+# When the action (reopen, "Update branch", re-run of the job...) is triggered by a maintainer listed into the MAINTAINERS file
+# (github.triggering_actor, that can not be forged unlike the author of a commit), no quota is enforced: they are only displayed as warnings.
 # A closed PR can be reopened (or submitted again) later to run the check again.
-# Note: the GitHub search API used to count the PR has an indexing delay of 1 or 2 minutes,
-# so a burst of PR opened at the same time may not be all detected by this control.
+# Note: the GitHub search API used to count the draft PR (quota 3) has an indexing delay of 1 or 2 minutes.
+# The quota 1 does not use it, but PR opened within the same second may still not see each other.
 name: Check PR quota per user
 
 # Note: pull_request_target gives a write token even for PRs from forks (needed to comment and close the PR).
@@ -80,7 +76,7 @@ jobs:
       MAX_OPEN_PR_IN_ERROR_PER_USER: ${{ vars.MAX_OPEN_PR_IN_ERROR_PER_USER || 10 }}
       MAX_OPEN_DRAFT_PR_PER_USER: ${{ vars.MAX_OPEN_DRAFT_PR_PER_USER || 10 }}
     steps:
-      - name: Check the number of PR created during the last 24 hours and the number of open PR in error, for the author of the PR and the authors of its commits
+      - name: Check the number of PR created during the last 24 hours and the number of open PR in error, for the author of the PR
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EVENT_ACTION: ${{ github.event.action }}
@@ -89,6 +85,8 @@ jobs:
           PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_TARGET_BRANCH: ${{ github.event.pull_request.base.ref }}
+          # User that triggered the run (the one that reopened the PR, pushed on it or re-ran the job)
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
           REPO: ${{ github.repository }}
           SERVER_URL: ${{ github.server_url }}
           # Label added on the PR closed because of a quota (the label must exist in the repository)
@@ -106,20 +104,17 @@ jobs:
 
           # Called when a quota is exceeded: $1 is the reason, $2 the advice to the author, $3 the comment of the PR.
           # If the quota is not enforced for this event (NOT_ENFORCED contains the reason), only a warning is displayed.
-          # Otherwise the label is added and the PR is closed. The CI fails, except if the last commit is from a maintainer.
-          MAINTAINER_MODE=0
+          # Otherwise the label is added, the PR is closed and the CI fails.
+          MAINTAINER_ACTOR=""
           NOT_ENFORCED=""
           QUOTA_OK=1
           quota_exceeded() {
             QUOTA_OK=0
+            # A run triggered by a maintainer never enforces a quota.
+            [ -z "${MAINTAINER_ACTOR}" ] || NOT_ENFORCED="run triggered by the maintainer ${MAINTAINER_ACTOR}"
             if [ -n "${NOT_ENFORCED}" ]; then
               echo "::warning::$1 The quota is not enforced (${NOT_ENFORCED}), so this pull request is not closed."
               return 0
-            fi
-            if [ "${MAINTAINER_MODE}" = "1" ]; then
-              echo "::warning::$1 This pull request is closed automatically. $2 The check passes because the author of the last commit is a maintainer."
-              close_pr "$3"
-              exit 0
             fi
             echo "::error::$1 This pull request is closed automatically. $2"
             close_pr "$3"
@@ -139,6 +134,32 @@ jobs:
             exit 1
           }
 
+          # List into RECENT_PR (one JSON object per line) the PR of the repository created since SINCE_24H, with the GraphQL
+          # list sorted by creation date: it has no indexing delay, unlike the search API. Pages of 100 PR are read until
+          # a PR older than 24 hours is found (at most 5 pages, 1 is enough for ~50 PR per day). Any error stops the check.
+          list_recent_pr() {
+            local cursor="" result
+            RECENT_PR=""
+            for _ in 1 2 3 4 5; do
+              result=$(gh api graphql -f owner="${REPO%%/*}" -f name="${REPO#*/}" ${cursor:+-f cursor="${cursor}"} -f query='
+                query($owner: String!, $name: String!, $cursor: String) {
+                  repository(owner: $owner, name: $name) {
+                    pullRequests(first: 100, after: $cursor, orderBy: {field: CREATED_AT, direction: DESC}) {
+                      pageInfo { hasNextPage endCursor }
+                      nodes { number createdAt baseRefName author { login } }
+                    }
+                  }
+                }') || { echo "::error::Failed to list the pull requests of ${REPO}: ${result}"; exit 1; }
+              RECENT_PR+=$(printf '%s' "${result}" | jq -c --arg since "${SINCE_24H}" \
+                '.data.repository.pullRequests.nodes[] | select(.createdAt >= $since)')$'\n'
+              # Stop when there is no more page or when the oldest PR of the page is older than 24 hours.
+              printf '%s' "${result}" | jq -e --arg since "${SINCE_24H}" \
+                '.data.repository.pullRequests | .pageInfo.hasNextPage and (.nodes[-1].createdAt >= $since)' > /dev/null || return 0
+              cursor=$(printf '%s' "${result}" | jq -r '.data.repository.pullRequests.pageInfo.endCursor')
+            done
+            echo "::warning::More than 500 PR were created during the last 24 hours, only the last 500 are counted."
+          }
+
           # Use the default value of a quota if the repository variable is not a positive integer.
           [[ "${MAX_PR_PER_USER_PER_DAY}" =~ ^[1-9][0-9]*$ ]] || MAX_PR_PER_USER_PER_DAY=10
           [[ "${MAX_OPEN_PR_IN_ERROR_PER_USER}" =~ ^[1-9][0-9]*$ ]] || MAX_OPEN_PR_IN_ERROR_PER_USER=10
@@ -153,34 +174,29 @@ jobs:
           echo "PR created after this datetime are counted for the daily quota: ${SINCE_24H}"
           echo "Author of the PR #${PR_NUMBER}: ${PR_AUTHOR}"
 
-          # If the author of the last commit of the PR is a maintainer (a github login found on a line
-          # "M: Name <email> / login" of the MAINTAINERS file of the target branch, never read from the PR),
-          # the maintainer has taken over the PR: the quotas are still checked but the check always passes.
+          # Get the Dolibarr maintainers: the github logins found on a line "M: Name <email> / login"
+          # of the MAINTAINERS file of the target branch (never read from the PR).
           MAINTAINERS=$(gh api -H "Accept: application/vnd.github.raw" "repos/${REPO}/contents/MAINTAINERS?ref=${PR_TARGET_BRANCH}" \
             | grep -E '^[[:space:]]*M:.*<[^>]*@[^>]*>[[:space:]]*/[[:space:]]*[A-Za-z0-9-]+[[:space:]]*$' \
             | sed -E 's|.*/[[:space:]]*([A-Za-z0-9-]+)[[:space:]]*$|\1|' | sort -u || true)
-          LAST_COMMIT_AUTHOR=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}/commits" --paginate \
-            -q '.[] | (.author.login // "")' | tail -n 1)
-          echo "Author of the last commit of the PR: ${LAST_COMMIT_AUTHOR:-unknown}"
-          if [ -n "${LAST_COMMIT_AUTHOR}" ] && printf '%s\n' "${MAINTAINERS}" | grep -qixF -- "${LAST_COMMIT_AUTHOR}"; then
-            echo "The author of the last commit, ${LAST_COMMIT_AUTHOR}, is a maintainer found into the MAINTAINERS file. The quotas are checked but the check always passes."
-            MAINTAINER_MODE=1
+
+          # If the run is triggered by a maintainer (reopen, "Update branch", re-run of the job...),
+          # the quotas are computed and displayed but never enforced.
+          echo "Run triggered by: ${TRIGGERING_ACTOR:-unknown}"
+          if [ -n "${TRIGGERING_ACTOR}" ] && grep -qixF -- "${TRIGGERING_ACTOR}" <<< "${MAINTAINERS}"; then
+            MAINTAINER_ACTOR="${TRIGGERING_ACTOR}"
+            echo "${MAINTAINER_ACTOR} is a maintainer found into the MAINTAINERS file: the quotas are only displayed, never enforced."
           fi
 
-          # Get the authors of the commits of the PR (the GitHub accounts linked to the emails
-          # of the commit authors), so the quota of the original author of the commits is also
-          # checked even if the PR was opened by somebody else (for example a maintainer).
+          # The quota is checked only for the author of the PR, whoever the authors of its commits are.
           # The bot accounts (type "Bot") are excluded: "author:Copilot" is refused by the search API (HTTP 422).
-          COMMIT_AUTHORS=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}/commits" --paginate \
-            -q '.[].author | select(. != null and .type != "Bot") | .login' | sort -u)
           PR_AUTHOR_TO_CHECK="${PR_AUTHOR}"
           if [ "${PR_AUTHOR_TYPE}" = "Bot" ]; then
             PR_AUTHOR_TO_CHECK=""
           fi
 
-          # The quota is checked for the author of the PR and for each author of its commits,
-          # except the Dolibarr maintainers (from the MAINTAINERS file) who are excluded from the quota.
-          USERS_TO_CHECK=$(printf '%s\n' "${PR_AUTHOR_TO_CHECK}" "${COMMIT_AUTHORS}" | sed '/^$/d' | sort -u \
+          # The Dolibarr maintainers (from the MAINTAINERS file) are excluded from the quota.
+          USERS_TO_CHECK=$(printf '%s\n' "${PR_AUTHOR_TO_CHECK}" | sed '/^$/d' \
             | grep -vixF -f <(printf '%s\n' "${MAINTAINERS}") || true)
           echo "Users the quota is checked for: $(echo "${USERS_TO_CHECK}" | tr '\n' ' ')"
           echo "Maximum number of PR allowed per user and per day: ${MAX_PR_PER_USER_PER_DAY}"
@@ -188,28 +204,41 @@ jobs:
           echo "Maximum number of open draft PR allowed per user: ${MAX_OPEN_DRAFT_PR_PER_USER}"
 
           # --- Quota 1: number of PR created during the last 24 hours ---
-          # Not enforced when a PR is converted to draft (no new PR created): the values are only displayed.
+          # Not enforced when commits are pushed on the PR or when a PR is converted to draft (no new PR created):
+          # the values are only displayed, so a PR reopened by a maintainer is not closed again by a later push.
           NOT_ENFORCED=""
-          if [ "${EVENT_ACTION}" = "converted_to_draft" ]; then
+          if [ "${EVENT_ACTION}" = "synchronize" ]; then
+            NOT_ENFORCED="commits pushed on the PR, no new PR created"
+          elif [ "${EVENT_ACTION}" = "converted_to_draft" ]; then
             NOT_ENFORCED="PR converted to draft, no new PR created"
           fi
           QUOTA_OK=1
+          # The quota is not computed when it is not enforced because of the event, to save API calls.
+          USERS_TO_CHECK_24H="${USERS_TO_CHECK}"
+          if [ -n "${NOT_ENFORCED}" ]; then
+            echo "Count of the PR created during the last 24 hours skipped (${NOT_ENFORCED})."
+            USERS_TO_CHECK_24H=""
+          fi
+          RECENT_PR_LISTED=0
           while IFS= read -r USER_TO_CHECK; do
-            # If everybody is a maintainer, there is no user left to check.
+            # If the author of the PR is a maintainer or a bot, there is no user left to check.
             if [ -z "${USER_TO_CHECK}" ]; then
               continue
             fi
 
-            # Get the PR created by the user during the last 24 hours,
-            # using the GitHub search API so no git history is needed (no checkout).
-            # The PR targeting the branch 18.0 are excluded from the count with -base:18.0.
+            # Get the PR created by the user during the last 24 hours from the list of the recent PR of the
+            # repository (read once), so no git history is needed (no checkout). The login is compared without case.
+            # The PR targeting the branch 18.0 are excluded from the count.
             # Only the PR created before this one (lower number) are counted, so this PR itself is
             # excluded, and an older PR is never closed because of PR created after it.
-            search_pr "${USER_TO_CHECK}" \
-              "repo:${REPO} is:pr author:${USER_TO_CHECK} created:>=${SINCE_24H} -base:18.0" || continue
+            if [ "${RECENT_PR_LISTED}" = "0" ]; then
+              list_recent_pr
+              RECENT_PR_LISTED=1
+            fi
 
-            NB_PR_24H=$(echo "${SEARCH_RESULT}" | jq --argjson pr "${PR_NUMBER}" \
-              '[.items[].number | select(. < $pr)] | length')
+            NB_PR_24H=$(printf '%s' "${RECENT_PR}" | jq -s --arg user "${USER_TO_CHECK}" --argjson pr "${PR_NUMBER}" \
+              '[.[] | select((.author.login // "" | ascii_downcase) == ($user | ascii_downcase))
+                | select(.baseRefName != "18.0" and .number < $pr)] | length')
 
             echo "Number of PR created during the last 24 hours by ${USER_TO_CHECK} before this one, except those targeting branch 18.0: ${NB_PR_24H}"
 
@@ -222,9 +251,9 @@ jobs:
                 "" \
                 "Please try again tomorrow: reopen this pull request (or submit it again) once your previous pull requests are more than 24 hours old.")"
             fi
-          done <<< "${USERS_TO_CHECK}"
+          done <<< "${USERS_TO_CHECK_24H}"
 
-          [ "${QUOTA_OK}" = "0" ] || echo "The number of PR created during the last 24 hours is lower than the limit of ${MAX_PR_PER_USER_PER_DAY} PR per user and per day. OK."
+          [ -n "${NOT_ENFORCED}" ] || [ "${QUOTA_OK}" = "0" ] || echo "The number of PR created during the last 24 hours is lower than the limit of ${MAX_PR_PER_USER_PER_DAY} PR per user and per day. OK."
 
           # --- Quota 2: number of open PR with a CI check in error ---
           # Enforced only when the PR is opened or reopened. Otherwise the values are only displayed:

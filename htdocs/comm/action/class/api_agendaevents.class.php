@@ -23,6 +23,7 @@ use Luracast\Restler\RestException;
 
 require_once DOL_DOCUMENT_ROOT.'/comm/action/class/actioncomm.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/projet/class/project.class.php';
 
 
 /**
@@ -66,7 +67,7 @@ class AgendaEvents extends DolibarrApi
 	 *
 	 * @since	5.0.0	Initial implementation
 	 *
-	 * @param	int			$id			ID of Agenda Event to get
+	 * @param	int			$id			ID of Agenda Event to get (use 0 to get a specimen record)
 	 * @return	Object					Object with cleaned properties
 	 *
 	 * @throws	RestException
@@ -98,6 +99,12 @@ class AgendaEvents extends DolibarrApi
 
 		if (!DolibarrApi::_checkAccessToResource('agenda', $this->actioncomm->id, 'actioncomm', '', 'fk_soc', 'id')) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+		// Check access also to the project the event is attached to
+		if (!empty($this->actioncomm->fk_project)) {
+			if (!DolibarrApi::_checkAccessToResource('project', (int) $this->actioncomm->fk_project)) {
+				throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+			}
 		}
 		return $this->_cleanObjectDatas($this->actioncomm);
 	}
@@ -159,6 +166,13 @@ class AgendaEvents extends DolibarrApi
 			$childids = DolibarrApiAccess::$user->getAllChildIds(1);
 			$sql .= " AND t.fk_user_action IN (".$this->db->sanitize(implode(',', $childids)).")";
 		}
+		// A user must not see the events linked to a project he has no access to,
+		// the list must apply the same rule than the get() method.
+		if (isModEnabled('project') && !DolibarrApiAccess::$user->hasRight('projet', 'all', 'lire')) {
+			$projectstatic = new Project($this->db);
+			$tmpprojects = $projectstatic->getProjectsAuthorizedForUser(DolibarrApiAccess::$user, 0, 1, 0);
+			$sql .= " AND (t.fk_project IS NULL OR t.fk_project = 0 OR t.fk_project IN (".$this->db->sanitize($tmpprojects)."))";
+		}
 		if ($socid > 0) {
 			$sql .= " AND t.fk_soc = ".((int) $socid);
 		}
@@ -176,6 +190,10 @@ class AgendaEvents extends DolibarrApi
 			$sql .= forgeSQLFromUniversalSearchCriteria($sqlfilters, $errormessage);
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
+			}
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('t' => 'actioncomm', 'ef' => 'actioncomm_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
 			}
 		}
 
@@ -212,14 +230,16 @@ class AgendaEvents extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve Agenda Event list : '.$this->db->lasterror());
+			dol_syslog(__METHOD__.' SQL error when retrieving Agenda Event list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving Agenda Event list');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
 		if ($pagination_data) {
 			$totalsResult = $this->db->query($sqlTotals);
 			if (!$totalsResult) {
-				throw new RestException(503, 'Error when retrieve Agenda Event list : '.$this->db->lasterror());
+				dol_syslog(__METHOD__.' SQL error when counting Agenda Event list: '.$this->db->lasterror(), LOG_ERR);
+				throw new RestException(503, 'Error when retrieving Agenda Event list');
 			}
 			$total = $this->db->fetch_object($totalsResult)->total;
 
@@ -298,6 +318,13 @@ class AgendaEvents extends DolibarrApi
 		  $this->expensereport->lines = $lines;
 		}*/
 
+		// Check access to the project the event is attached to before creating it (when a project is provided)
+		if (!empty($this->actioncomm->fk_project)) {
+			if (!DolibarrApi::_checkAccessToResource('project', (int) $this->actioncomm->fk_project)) {
+				throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+			}
+		}
+
 		if ($this->actioncomm->create(DolibarrApiAccess::$user) < 0) {
 			throw new RestException(500, "Error creating event", array_merge(array($this->actioncomm->error), $this->actioncomm->errors));
 		}
@@ -350,6 +377,13 @@ class AgendaEvents extends DolibarrApi
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		$previous_project_id = $this->actioncomm->fk_project;
+		// Check access also to the current project of the event, even when the project is left unchanged
+		if (!empty($previous_project_id)) {
+			if (!DolibarrApi::_checkAccessToResource('project', (int) $previous_project_id)) {
+				throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+			}
+		}
 		foreach ($request_data as $field => $value) {
 			if ($field == 'id') {
 				continue;
@@ -367,6 +401,13 @@ class AgendaEvents extends DolibarrApi
 				continue;
 			}
 			$this->actioncomm->$field = $this->_checkValForAPI($field, $value, $this->actioncomm);
+		}
+
+		// Check access also to the new project when it was changed
+		if ($this->actioncomm->fk_project != $previous_project_id && !empty($this->actioncomm->fk_project)) {
+			if (!DolibarrApi::_checkAccessToResource('project', (int) $this->actioncomm->fk_project)) {
+				throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+			}
 		}
 
 		// Returning false sent back an HTTP 200 with a body of false, so a refused update looked like a
@@ -489,6 +530,12 @@ class AgendaEvents extends DolibarrApi
 
 		if (!DolibarrApi::_checkAccessToResource('agenda', $this->actioncomm->id, 'actioncomm', '', 'fk_soc', 'id')) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+		// Check access also to the project the event is attached to
+		if (!empty($this->actioncomm->fk_project)) {
+			if (!DolibarrApi::_checkAccessToResource('project', (int) $this->actioncomm->fk_project)) {
+				throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+			}
 		}
 
 		// delete() is documented int<-2,1> and returns -1 or -2 on an error, and !(-1) is false, so a failed

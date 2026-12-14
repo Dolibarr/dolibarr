@@ -8,6 +8,7 @@ StatusOrderDraftShort=Ontwerp bestelling
 StatusOrderSentShort=In uitvoering
 StatusOrderDelivered=Geleverd
 StatusOrderDeliveredShort=Geleverd
+CreateOrder=Nieuwe bestelling
 AddOrder=Nieuwe bestelling
 AddSupplierOrderShort=Nieuwe bestelling
 SecondApprovalAlreadyDone=Tweede controle reeds uitgevoerd

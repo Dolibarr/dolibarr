@@ -616,6 +616,9 @@ if (!empty($conf->use_javascript_ajax)) {	// If javascript on
 	$s .= '});'."\n";
 	$s .= '</script>'."\n";
 
+	// Begin div to calendars selectors
+	$s .= '<div class="agendacalendarselectors">';
+
 	// Local calendar
 	$s .= '<div class="nowrap inline-block minheight30 hideonsmartphone"><input type="checkbox" id="check_mytasks" name="check_mytasks" value="1" class="check_mytasks" checked disabled><label class="labelcalendar"><span class="check_local_text small"> '.$langs->trans("LocalAgenda").' &nbsp; </span></label></div>';
 
@@ -661,7 +664,7 @@ if (!empty($conf->use_javascript_ajax)) {	// If javascript on
 			$cachedelayshown = (!empty($val['cachedelay']) && $val['cachedelay'] > 0 ? (int) $val['cachedelay'] : $DELAYFORCACHE);
 			$tooltip = $langs->trans("Cache").' '.($cachedelayshown < 120 ? $cachedelayshown.'s' : round($cachedelayshown / 60).'mn');
 
-			$s .= '<div class="nowrap inline-block minheight30"><input type="checkbox" id="check_ext'.$htmlname.'" class="marginleftonly check_ext_'.$htmlname.'" name="check_ext'.$htmlname.'" value="1" '.$default.'><label for="check_ext'.$htmlname.'" title="'.dol_escape_htmltag($tooltip).'" class="labelcalendar"><span class="check_ext_text small">'.dol_escape_htmltag($val['name']).'</small></label> &nbsp; </div>';
+			$s .= '<div class="nowrap inline-block minheight30"><input type="checkbox" id="check_ext'.$htmlname.'" class="marginleftonly check_ext_'.$htmlname.'" name="check_ext'.$htmlname.'" value="1" '.$default.'><label for="check_ext'.$htmlname.'" title="'.dol_escape_htmltag($tooltip).'" class="labelcalendar"><span class="check_ext_text small">'.dol_escape_htmltag($val['name']).'</span></label> &nbsp; </div>';
 		}
 	}
 
@@ -677,7 +680,7 @@ if (!empty($conf->use_javascript_ajax)) {	// If javascript on
 				$s .= '<div class="nowrap inline-block minheight30">';
 				$s .= '<input '.(GETPOST('check_bookcal_calendar_'.$value['id']) ? "checked" : "").' type="checkbox" id="check_bookcal_calendar_'.$value['id'].'" name="check_bookcal_calendar_'.$value['id'].'" class="check_bookcal_calendar_'.$value['id'].'">';
 				$s .= '<label for="check_bookcal_calendar_'.$value['id'].'" class="labelcalendar">';
-				$s .= '<span class="check_bookcal_calendar_'.$value['id'].'_text">'.$langs->trans("AgendaShowBookcalCalendar", $label).'</span>';
+				$s .= '<span class="check_bookcal_calendar_'.$value['id'].'_text small">'.$langs->trans("AgendaShowBookcalCalendar", $label).'</span>';
 				$s .= '</label> &nbsp; </div>';
 			}
 		}
@@ -693,6 +696,9 @@ if (!empty($conf->use_javascript_ajax)) {	// If javascript on
 		$s = $hookmanager->resPrint;
 	}
 
+	if ($reshook <= 1) {
+		$s .= '</div>';
+	}
 	$s .= "\n".'<!-- End div to calendars selectors -->'."\n";
 } else { // If javascript off
 	$newparam = $param; // newparam is for birthday links
@@ -1065,6 +1071,7 @@ if ($user->hasRight("holiday", "read")) {
 	$sql = "SELECT u.rowid as uid, u.lastname, u.firstname, u.statut, x.rowid, x.date_debut as date_start, x.date_fin as date_end, x.halfday, x.statut as status";
 	$sql .= " FROM ".MAIN_DB_PREFIX."holiday as x, ".MAIN_DB_PREFIX."user as u";
 	$sql .= " WHERE u.rowid = x.fk_user";
+	$sql .= " AND x.entity IN (".getEntity('holiday').")";
 	$sql .= " AND u.statut = '1'"; // Show only active users  (0 = inactive user, 1 = active user)
 	$sql .= " AND (x.statut = '2' OR x.statut = '3')"; // Show only public leaves (2 = leave wait for approval, 3 = leave approved)
 	// Restrict on current month (we get more, but we will filter later)
@@ -2105,7 +2112,7 @@ function show_day_events2($username, $day, $month, $year, $monthshown, $style, &
 				if (in_array($user->id, $keysofuserassigned)) {
 					$cssclass = 'family_mytasks';
 
-					if (empty($cacheusers[$event->userownerid])) {
+					if ($event->userownerid > 0 && empty($cacheusers[$event->userownerid])) {
 						$newuser = new User($db);
 						$newuser->fetch($event->userownerid);
 						$cacheusers[$event->userownerid] = $newuser;
@@ -2141,7 +2148,7 @@ function show_day_events2($username, $day, $month, $year, $monthshown, $style, &
 					$color = ($event->icalcolor ? $event->icalcolor : -1);
 					$cssclass = (!empty($event->icalname) ? 'family_ext'.md5($event->icalname) : 'family_other');
 
-					if (empty($cacheusers[$event->userownerid])) {
+					if ($event->userownerid > 0 && empty($cacheusers[$event->userownerid])) {
 						$newuser = new User($db);
 						$newuser->fetch($event->userownerid);
 						$cacheusers[$event->userownerid] = $newuser;

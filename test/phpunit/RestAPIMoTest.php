@@ -141,6 +141,18 @@ class RestAPIMoTest extends AbstractRestAPITest
 	}
 
 	/**
+	 * testRestMoCategoriesOfUnknownMo
+	 *
+	 * @return void
+	 */
+	public function testRestMoCategoriesOfUnknownMo()
+	{
+		$test = "Categories of unknown MO";
+
+		$this->getUrl("mos/99999999/categories", $test, 'GET', null, 404);
+	}
+
+	/**
 	 * testRestMoProduceAndConsume
 	 *
 	 * @depends testRestMoList

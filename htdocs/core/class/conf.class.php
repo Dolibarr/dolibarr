@@ -6,6 +6,7 @@
  * Copyright (C) 2006 	    Jean Heimburger         <jean@tiaris.info>
  * Copyright (C) 2024-2025  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026		Nick Fragoulis
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -590,10 +591,13 @@ class Conf extends stdClass
 							if (preg_match('/^MAIN_MODULE_([0-9A-Z_]+)_TABS_/i', $key)) {
 								$partname = 'tabs';
 								$params = explode(':', $value, 2);
-								if (!is_array($this->modules_parts[$partname])) {
-									$this->modules_parts[$partname] = array();
+								// Read the part into a local variable to avoid narrowing the type of the property
+								$partcontent = $this->modules_parts[$partname] ?? null;
+								if (!is_array($partcontent)) {
+									$partcontent = array();
 								}
-								$this->modules_parts[$partname][$params[0]][] = $value; // $value may be a string or an array
+								$partcontent[$params[0]][] = $value; // $value may be a string or an array
+								$this->modules_parts[$partname] = $partcontent;
 							} elseif (preg_match('/^MAIN_MODULE_([0-9A-Z_]+)_([A-Z]+)$/i', $key, $reg)) {
 								// If this is a constant for all generic part activated by a module. It initializes
 								// modules_parts['login'], modules_parts['menus'], modules_parts['substitutions'], modules_parts['triggers'], modules_parts['tpl'],
@@ -706,6 +710,9 @@ class Conf extends stdClass
 			}
 			if (!isset($this->global->FACTURE_TVAOPTION)) {
 				$this->global->FACTURE_TVAOPTION = 1;
+			}
+			if (!getDolGlobalString('MAIN_IMAP_USE_PHPIMAP') && !function_exists('imap_open')) {
+				$this->global->MAIN_IMAP_USE_PHPIMAP = 1;	// No imap extension (removed from PHP 8.4): use the bundled IMAP library
 			}
 			/*if (!isset($this->global->INVOICE_CHECK_POSTERIOR_DATE)) {
 				$this->global->INVOICE_CHECK_POSTERIOR_DATE = 1;

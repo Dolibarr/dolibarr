@@ -58,7 +58,7 @@ class modBlockedLogCert extends DolibarrModules
 		$this->description = "Enable a log on some business events into an unalterable log. This module may be mandatory for some countries.";
 
 		// Possible values for version are: 'development', 'experimental', 'dolibarr' or version
-		$this->version = constant('DOLCERT_VERSION');
+		$this->version = constant('BLOCKEDLOGCERT_VERSION');
 		$this->version_if_core = 1;
 		// Key used in llx_const table to save module status enabled/disabled (where MYMODULE is value of property name of module in uppercase)
 		$this->const_name = 'MAIN_MODULE_'.strtoupper($this->name);
@@ -197,7 +197,7 @@ class modBlockedLogCert extends DolibarrModules
 			return 0;
 		}
 
-		require_once DOL_DOCUMENT_ROOT . '/blockedlogcert/class/blockedlog.class.php';
+		require_once DOL_DOCUMENT_ROOT . '/blockedlogcert/class/blockedlogcert.class.php';
 		$b = new BlockedLogCert($this->db);
 
 		// Check the context of running company is defined
@@ -250,8 +250,8 @@ class modBlockedLogCert extends DolibarrModules
 			// No HMAC key yet, we generate one.
 			$randomsecret = bin2hex(random_bytes(32)); 	// 64 char hex - 256 bits
 
-			$hmac_secret_key = 'BLOCKEDLOGHMAC'.$randomsecret;		// Example: 'BLOCKEDLOGHMACY3Ewx37RXbSd8gL9JV8p7Wqw7qvq2K2A'
-			//$hmac_secret_key = 'BLOCKEDLOGHMACY3Ewx37RXbSd8gL9JV8p7Wqw7qvq2K2A';
+			$hmac_secret_key = 'BLOCKEDLOGCERTHMAC'.$randomsecret;		// Example: 'BLOCKEDLOGCERTHMACY3Ewx37RXbSd8gL9JV8p7Wqw7qvq2K2A'
+			//$hmac_secret_key = 'BLOCKEDLOGCERTHMACY3Ewx37RXbSd8gL9JV8p7Wqw7qvq2K2A';
 
 			$obfuscationkey = '';
 			if (isALNERunningVersionCert(1) && $mysoc->country_code == 'FR') {
@@ -304,7 +304,7 @@ class modBlockedLogCert extends DolibarrModules
 					try {
 						$hmac_secret_key_alt = $b->getClearHMACSecretKey($hmac_encoded_secret_key_alt);		// Note: On network trouble, an Exception is thrown to the caller
 
-						if (preg_match('/^BLOCKEDLOGHMAC/', (string) $hmac_secret_key_alt)) {
+						if (preg_match('/^BLOCKEDLOGCERTHMAC/', (string) $hmac_secret_key_alt)) {
 							$hmac_secret_key = $hmac_secret_key_alt;
 							$firsterrormessage = '';
 						}
@@ -324,7 +324,7 @@ class modBlockedLogCert extends DolibarrModules
 					$this->error = 'modBlockLog init Error: '.$firsterrormessage.'. ';
 				}
 			}
-			if (! preg_match('/^BLOCKEDLOGHMAC/', $hmac_secret_key)) {
+			if (! preg_match('/^BLOCKEDLOGCERTHMAC/', $hmac_secret_key)) {
 				$error++;
 				$this->error .= 'modBlockedLogCert init Error: Failed to decode the crypted value of the parameter BLOCKEDLOGCERT_HMAC_KEY '.$hmac_encoded_secret_key.' using the remote obfuscation key. The value was found in llx_const table but decoding with obfuscation key failed. May be the remote server to get the obfuscation key to decode it was offline.';
 				$this->error .= ' If you don\'t use the Unalterable Log module, you can also remove the BLOCKEDLOGCERT_HMAC_KEY entry from llx_const table. If you use the Unalterable Log, this is not possible because this will invalidate all past record.';
@@ -351,7 +351,7 @@ class modBlockedLogCert extends DolibarrModules
 
 				$hmac_secret_key = dolDecryptCert($hmac_encoded_secret_key, $obfuscationkey);
 
-				if (! preg_match('/^BLOCKEDLOGHMAC/', $hmac_secret_key)) {
+				if (! preg_match('/^BLOCKEDLOGCERTHMAC/', $hmac_secret_key)) {
 					$error++;
 					$this->error = 'modBlockedLogCert init Error: Failed to decode the crypted value of the parameter BLOCKEDLOGCERT_HMAC_KEY '.$hmac_encoded_secret_key.' using the remote obfuscation key. The value was found in llx_const table but decoding with '.$obfuscationkey.' failed. May be the remote server to get the obfucation key to decode it was offline.';
 					$this->error .= 'If you don\'t use the Unalterable Log module, you can also remove the BLOCKEDLOGCERT_HMAC_KEY entry from llx_const table. If you use the Unalterable Log, this is not possible because this will invalidate all past record.';
@@ -361,7 +361,7 @@ class modBlockedLogCert extends DolibarrModules
 				// Note: The migration of the way to store the HMAC key from old method to the new one will be done automatically at next recording by buildFinalSignatureHash()
 				$hmac_secret_key = dolDecryptCert($hmac_encoded_secret_key);
 
-				if (! preg_match('/^BLOCKEDLOGHMAC/', $hmac_secret_key)) {
+				if (! preg_match('/^BLOCKEDLOGCERTHMAC/', $hmac_secret_key)) {
 					$error++;
 					$this->error = 'modBlockedLogCert init Error: Failed to decode the crypted value of the parameter BLOCKEDLOGCERT_HMAC_KEY '.$hmac_encoded_secret_key.' using the $dolibarr_main_crypt_key. The value was found in llx_const table but decoding failed. May be the database data were restored onto another environment and the coding/decoding key $dolibarr_main_dolcrypt_key was not restored with the same value in conf.php file.';
 					$this->error .= 'Restore the value of $dolibarr_main_crypt_key that was used for encryption in database and restart the migration.';
@@ -445,7 +445,7 @@ class modBlockedLogCert extends DolibarrModules
 		$sql = array();
 
 		// If already used, we add an entry to show we enable module
-		require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlog.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlogcert.class.php';
 		$b = new BlockedLogCert($this->db);
 
 		dol_syslog("modBlockedLogCert::remove option=".$options, LOG_DEBUG);

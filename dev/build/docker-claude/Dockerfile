@@ -2,8 +2,14 @@
 
 FROM ubuntu:26.04
 
+# The build has no controlling tty: tell debconf to use the noninteractive
+# frontend from the start, so it does not try Dialog/Readline and warn on
+# every apt-get install. An ARG does not leak into the built image.
+ARG DEBIAN_FRONTEND=noninteractive
+
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
+		ansible \
 		bash \
 		bash-completion \
 		ca-certificates \
@@ -26,6 +32,8 @@ RUN apt-get update \
         memcached \
 		mariadb-client \
 		mariadb-server \
+		nodejs \
+		npm \
 		openssh-client \
 		php \
 		php-ast \

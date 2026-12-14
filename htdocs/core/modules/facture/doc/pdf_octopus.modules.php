@@ -1597,7 +1597,8 @@ class pdf_octopus extends ModelePDFFactures
 				}
 
 
-				if ($object->status != Facture::STATUS_DRAFT && $useonlinepayment) {
+				// No online payment link once the invoice is fully paid: nothing is left to pay (same rule as for the EPC QR code)
+				if ($object->status != Facture::STATUS_DRAFT && $useonlinepayment && $object->getRemainToPay() > 0) {
 					require_once DOL_DOCUMENT_ROOT.'/core/lib/payments.lib.php';
 					global $langs;
 
@@ -2429,6 +2430,9 @@ class pdf_octopus extends ModelePDFFactures
 	public function defineColumnField($object, $outputlangs, $hidedetails = 0, $hidedesc = 0, $hideref = 0)
 	{
 		global $hookmanager;
+
+		'@phan-var-force Facture $object';
+		/** @var Facture $object */	// This invoice template is only used for invoices, so $object is always a Facture
 
 		// Default field style for content
 		$this->defaultContentsFieldsStyle = array(

@@ -39,15 +39,18 @@ admin=$4;
 passwd=$5;
 
 
-# ----------------------------- check if dialog available
-command -v dialog >/dev/null 2>&1 || {
-	echo "Error: command dialog not found. On Linux, you can install it with: apt install dialog"
-	exit
-}
+# ----------------------------- check if dialog available (only if no params on command line)
+if [ "x$dumpfile" = "x" ]
+then
+	command -v dialog >/dev/null 2>&1 || {
+		echo "Error: command dialog not found. On Linux, you can install it with: apt install dialog"
+		exit
+	}
+fi
 
 
 # ----------------------------- if no params on command line
-if [ "x$passwd" = "x" ]
+if [ "x$dumpfile" = "x" ]
 then
 	export dumpfile=`ls -v $mydir/mysqldump_dolibarr_*.sql | tail -n 1`
 	export dumpfile=`basename $dumpfile`
@@ -362,8 +365,9 @@ export list="
 --ignore-table=$base.tmp_tmp
 --ignore-table=$base.tmp_user
 "
-echo "mysqldump -P$port -u$admin $passwdshown $list $base > $mydir/$dumpfile"
-mysqldump -P$port -u$admin $passwd $list $base > $mydir/$dumpfile
+# The login is added only if not empty, otherwise -u would take the next argument as login
+echo "mysqldump -P$port ${admin:+-u$admin} $passwdshown $list $base > $mydir/$dumpfile"
+mysqldump -P$port ${admin:+-u$admin} $passwd $list $base > $mydir/$dumpfile
 export res=$?
 
 if [ "x$res" = "x0" ]

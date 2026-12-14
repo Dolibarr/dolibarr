@@ -683,6 +683,15 @@ NOTES   :
         +   $paramType = $param->getType();
         +   (ReflectionClass of the named type, self and parent resolved; 'array'; or null)
 
+==> FILE   : Data/Validator.php, Restler.php
+    REASON : Implicitly nullable parameter types are deprecated since PHP 8.4 (logged on each API call that validates
+             a parameter), and Scope::get() sets $restler on the Validator instance (dynamic property, PHP 8.2).
+    DIFF   :
+        -   public static function alpha($input, ValidationInfo $info = null)            (and the 15 other validators)
+        +   public static function alpha($input, ?ValidationInfo $info = null)
+        -   public function composeHeaders(RestException $e = null)
+        +   public function composeHeaders(?RestException $e = null)
+        +   public $restler; // @CHANGE DOL Declared: avoids a dynamic property (PHP 8.2)     (class Validator)
 ==> FILE   : explorer/index.html
     REASON : Use swagger 2 provided into /explorer.
     CHANGE : Content of file changed.

@@ -1357,10 +1357,13 @@ class FormOther
 			$selectboxlist .= '<input type="hidden" name="userid" value="'.$user->id.'">';
 			$selectboxlist .= '<input type="hidden" name="areacode" value="'.$areacode.'">';
 			$selectboxlist .= '<input type="hidden" name="boxorder" value="'.$boxorder.'">';
-			$selectboxlist .= Form::selectarray('boxcombo', $arrayboxtoactivatelabel, -1, $langs->trans("ChooseBoxToAdd").'...', 0, 0, '', 0, 0, 0, 'ASC', 'noborderfocus selectwidget max'.$widthforwidget.' hideonprint onrightofpage', 0, 'hidden selected', 0, 0);
+			// When the combo is closed, only a picto is shown (the label "ChooseBoxToAdd" is shown as tooltip)
+			$moreparamonempty = 'hidden selected data-select-html="'.dolPrintHTMLForAttribute(img_picto('', 'window-maximize', '', 0, 0, 1, '', 'pictoaddwidget')).'"';
+			$selectboxlist .= Form::selectarray('boxcombo', $arrayboxtoactivatelabel, -1, $langs->trans("ChooseBoxToAdd").'...', 0, 0, '', 0, 0, 0, 'ASC', 'noborderfocus selectwidget max'.$widthforwidget.' hideonprint onrightofpage', 0, $moreparamonempty, 0, 0);
 			if (!empty($conf->use_javascript_ajax)) {
 				include_once DOL_DOCUMENT_ROOT.'/core/lib/ajax.lib.php';
-				$selectboxlist .= ajax_combobox("boxcombo", array(), 0, 0, 'resolve', '-1', 'onrightofpage combowidget '.$widthforwidget);
+				// Width 'off' so the width of the closed combo is the one of the class width25 (also used to align the dropdown on the right of the picto)
+				$selectboxlist .= ajax_combobox("boxcombo", array(), 0, 0, 'off', '-1', 'onrightofpage combowidget width25');
 			}
 			if (empty($conf->use_javascript_ajax)) {
 				$selectboxlist .= ' <input type="submit" class="button" value="'.$langs->trans("AddBox").'">';

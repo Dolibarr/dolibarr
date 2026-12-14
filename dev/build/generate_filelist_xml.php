@@ -45,8 +45,138 @@ $algo = 'sha256';
 
 require_once $path."../../htdocs/master.inc.php";
 require_once DOL_DOCUMENT_ROOT."/core/lib/files.lib.php";
-require_once DOL_DOCUMENT_ROOT."/blockedlogcert/versionmod.inc.php";
+
+// Load the version and the scope of files of the certification module blockedlogcert (only if the directory exists)
+$releaseblockedlogcert = '';
+$arrayofunalterablefilescert = array();
+if (is_dir(DOL_DOCUMENT_ROOT."/blockedlogcert")) {
+	require_once DOL_DOCUMENT_ROOT."/blockedlogcert/versionmod.inc.php";
+	$releaseblockedlogcert = BLOCKEDLOGCERT_VERSION;
+	/** @var array<array{dir:string,file:string,regextoinclude?:string,regextoexclude?:string}> $arrayofunalterablefiles */
+	$arrayofunalterablefilescert = $arrayofunalterablefiles;
+}
+
+// Load the scope of files of the unalterable log module blockedlog
+require_once DOL_DOCUMENT_ROOT."/blockedlog/versionmod.inc.php";
 /** @var array<array{dir:string,file:string,regextoinclude?:string,regextoexclude?:string}> $arrayofunalterablefiles */
+
+
+/**
+ * Build the signature of a scope of unalterable files and write the XML section and its checksum into the output file.
+ * Nothing is written when $release is empty (checklock context), only the signature is returned.
+ *
+ * @param	resource	$fp				Handle of the output XML file (value may be empty when $release is empty)
+ * @param	string		$sectionname	Name of the section, for example 'dolibarr_unalterable_files' or 'dolibarr_unalterable_files_cert'
+ * @param	string		$version		Version of the module of the scope
+ * @param	array<array{dir:string,file:string,regextoinclude?:string,regextoexclude?:string}>	$arrayofentries	Array of dir/files to include in the section
+ * @param	string		$algo			Algorithm used for the signature
+ * @param	string		$release		Release string, empty when we are in a checklock context
+ * @return	array{hash:string,nb:int}	Array with the signature of the scope and the number of files into the scope
+ */
+function buildSignatureOfScope($fp, $sectionname, $version, $arrayofentries, $algo, $release)
+{
+	$checksumconcat = array();
+	$needtoclose = 0;
+
+	if ($release && $version) {
+		fputs($fp, '<'.$sectionname.' version="'.$version.'">'."\n");
+	}
+
+	// Array of dir/files to include in the section
+	foreach ($arrayofentries as $entry) {
+		if ($entry['file'] == 'all') {
+			$regextoinclude = $entry['regextoinclude'] ?? null;
+			$regextoexclude = $entry['regextoexclude'] ?? null;
+			$files = dol_dir_list($entry['dir'], 'files', 1, $regextoinclude, $regextoexclude, 'fullname');
+			$dir = '';
+
+			foreach ($files as $filetmp) {
+				$file = $filetmp['fullname'];
+				$newdir = str_replace(DOL_DOCUMENT_ROOT, '', dirname($file));
+				$newdir = str_replace(dirname(__FILE__).'/../../htdocs', '', $newdir);
+				$newdir = str_replace(dirname(dirname(dirname(__FILE__))).'/htdocs', '', $newdir);
+
+				if ($newdir != $dir) {
+					if ($needtoclose) {
+						if ($release) {
+							fputs($fp, '  </dir>'."\n");
+						}
+						$needtoclose = 0;
+					}
+					if ($release) {
+						fputs($fp, '  <dir name="'.$newdir.'">'."\n");
+					}
+					$dir = $newdir;
+					$needtoclose = 1;
+				}
+				if (filetype($file) == "file") {
+					$hashoffile = hash_file($algo, $file);
+					$checksumconcat[] = $hashoffile;
+					if ($release) {
+						fputs($fp, '    <'.$algo.'file name="'.basename($file).'" size="'.filesize($file).'">'.$hashoffile.'</'.$algo.'file>'."\n");
+					}
+				}
+			}
+			if ($needtoclose) {
+				if ($release) {
+					fputs($fp, '  </dir>'."\n");
+				}
+				$needtoclose = 0;
+			}
+		} else {
+			$file = $entry['dir'].'/'.$entry['file'];
+			$dir = '';
+			$newdir = str_replace(DOL_DOCUMENT_ROOT, '', dirname($file));
+			$newdir = str_replace(dirname(__FILE__).'/../../htdocs', '', $newdir);
+			$newdir = str_replace(dirname(dirname(dirname(__FILE__))).'/htdocs', '', $newdir);
+
+			if (!file_exists($file)) {
+				print "Error file ".$file." does not exists.";
+				exit(1);
+			}
+			if ($newdir != $dir) {
+				if ($needtoclose) {
+					if ($release) {
+						fputs($fp, '  </dir>'."\n");
+					}
+					$needtoclose = 0;
+				}
+				if ($release) {
+					fputs($fp, '  <dir name="'.$newdir.'">'."\n");
+				}
+				$dir = $newdir;
+				$needtoclose = 1;
+			}
+			if (filetype($file) == "file") {
+				$hashoffile = hash_file($algo, $file);
+				$checksumconcat[] = $hashoffile;
+				if ($release) {
+					fputs($fp, '    <'.$algo.'file name="'.basename($file).'" size="'.filesize($file).'">'.$hashoffile.'</'.$algo.'file>'."\n");
+				}
+			}
+			if ($needtoclose) {
+				if ($release) {
+					fputs($fp, '  </dir>'."\n");
+				}
+				$needtoclose = 0;
+			}
+		}
+	}
+
+	asort($checksumconcat); // Sort list of checksum
+
+	$hashofscope = hash($algo, join(',', $checksumconcat));
+
+	if ($release) {
+		fputs($fp, '</'.$sectionname.'>'."\n");
+
+		fputs($fp, '<'.$sectionname.'_checksum>'."\n");
+		fputs($fp, $hashofscope."\n");
+		fputs($fp, '</'.$sectionname.'_checksum>'."\n\n");
+	}
+
+	return array('hash' => $hashofscope, 'nb' => count($checksumconcat));
+}
 
 
 /*
@@ -67,17 +197,18 @@ if (empty($argv[1])) {
 	print "Usage:   ".$script_file." checklock=auto[-mybuild]|x.y.z[-mybuild] name_of_locked_scope\n";
 	print "\n";
 	print "Example: ".$script_file." release=6.0.0 includecustom=1 includeconstant=ES:CONST_XX_IS_ON includeconstant=all:MAILING_NO_USING_PHPMAIL:1\n";
-	print "Example: ".$script_file." checklock=auto unalterable_files\n";
+	print "Example: ".$script_file." checklock=auto unalterable_files_cert\n";
 	print "\n";
 	print "Generate the XML filelist-x.y.z[-mybuild].xml with the signature of files. ";
-	print "The XML always includes the 3 sections:\n";
+	print "The XML always includes the following sections:\n";
 	print "- dolibarr_htdocs_dir\n";
 	print "- dolibarr_scripts_dir\n";
 	print "- dolibarr_unalterable_files (only files inside the scope of the unalterable module)\n";
+	print "- dolibarr_unalterable_files_cert (only files inside the scope of the certification module, only if the directory exists)\n";
 	print "and if a specific setup/parameter need to be included into the signature:\n";
 	print "- dolibarr_constants\n";
 	print "\n";
-	print "If used with the parameter 'checklock' 'unalterable_files', it will validate that the signature generated is the same than the one for scope 'unalterable_files' found into dev/lockedfiles.txt\n";
+	print "If used with the parameter 'checklock' 'unalterable_files_cert', it will validate that the signature generated is the same than the one for scope 'unalterable_files_cert' found into dev/lockedfiles.txt\n";
 	print "\n";
 	exit(1);
 }
@@ -85,8 +216,11 @@ if (empty($argv[1])) {
 
 // We can defined here a list of scopes that need a dedicated signature
 $arrayoflockedscopes = array(
-	'unalterable_files' => DOLCERT_VERSION				// The scope for the French Loi Finance and certification
+	'unalterable_files' => DOL_VERSION				// The scope for the unalterable log module blockedlog
 );
+if ($releaseblockedlogcert) {
+	$arrayoflockedscopes['unalterable_files_cert'] = $releaseblockedlogcert;		// The scope for the French Loi Finance and certification (module blockedlogcert)
+}
 
 
 $argc = count($argv);	// $argc and $argv are defined in CLI mode only ($argv is tested above)
@@ -105,7 +239,9 @@ while ($i < $argc) {
 	if (!empty($result["includecustom"])) {
 		$includecustom = $result["includecustom"];
 	}
-	if (preg_match('/unalterable_files/', strval($argv[$i]))) {
+	if (preg_match('/unalterable_files_cert/', strval($argv[$i]))) {
+		$checksource = 'unalterable_files_cert';
+	} elseif (preg_match('/unalterable_files/', strval($argv[$i]))) {
 		$checksource = 'unalterable_files';
 	}
 	if (preg_match('/includeconstant=/', strval($argv[$i]))) {
@@ -125,7 +261,7 @@ while ($i < $argc) {
 if (empty($release) && empty($checklock)) {
 	print "Error: Missing release or checklock parameter\n";
 	print "Usage: ".$script_file." release=auto[-mybuild]|x.y.z[-mybuild] [includecustom=1] [includeconstant=CC:MY_CONF_NAME:value]\n";
-	print "Usage: ".$script_file." checklock=auto[-mybuild]|x.y.z[-mybuild] unalterable_files\n";
+	print "Usage: ".$script_file." checklock=auto[-mybuild]|x.y.z[-mybuild] unalterable_files_cert\n";
 	print "\n";
 	exit(2);
 }
@@ -140,7 +276,7 @@ if ($tmpver[0] == 'auto') {
 		$release .= '-'.$tmpver[1];
 	}
 }
-$releaseblockedlog = DOLCERT_VERSION;
+$releaseblockedlog = DOL_VERSION;
 
 
 // If $checklock is auto, we take current version to read checklock file
@@ -195,8 +331,8 @@ if ($release) {
 }
 
 if ($checklock && empty($checksource)) {
-	print 'Error:  When action "checklock" is set, second parameter must be the scope family to check, for example "unalterable_files"'."\n";
-	print "Usage:  ".$script_file." checklock=auto[-mybuild]|x.y.z[-mybuild] unalterable_files\n";
+	print 'Error:  When action "checklock" is set, second parameter must be the scope family to check, for example "unalterable_files_cert"'."\n";
+	print "Usage:  ".$script_file." checklock=auto[-mybuild]|x.y.z[-mybuild] unalterable_files_cert\n";
 	print "\n";
 	exit(6);
 }
@@ -205,6 +341,9 @@ if ($release) {
 	print "Working on files into           : ".DOL_DOCUMENT_ROOT."\n";
 	print "Version of target release       : ".$release."\n";
 	print "Version of blockedlog module    : ".$releaseblockedlog."\n";
+	if ($releaseblockedlogcert) {
+		print "Version of blockedlogcert module: ".$releaseblockedlogcert."\n";
+	}
 	print "Algo                            : ".$algo."\n";
 	print "Include custom dir in signature : ".(empty($includecustom) ? 'no' : 'yes')."\n";
 	print "Include constants in signature  : ".(empty($includeconstants) ? 'none' : '');
@@ -232,6 +371,7 @@ if ($release) {
 
 
 $needtoclose = 0;
+$fp = null;		// Will be the handle of the output file when $release is set
 
 
 // Build the XML file
@@ -362,104 +502,23 @@ if ($release) {
 
 // Add the checksum for the files into the scope of the unalterable system (record, read, export)
 
-$checksumconcat = array();
-
-if ($release && $releaseblockedlog) {
-	fputs($fp, '<dolibarr_unalterable_files version="'.$releaseblockedlog.'">'."\n");
+$arrayofscopestogenerate = array();
+if ($release || $checksource == 'unalterable_files') {
+	$arrayofscopestogenerate['unalterable_files'] = array('version' => $releaseblockedlog, 'arrayofentries' => $arrayofunalterablefiles);
+}
+if ($releaseblockedlogcert && ($release || $checksource == 'unalterable_files_cert')) {
+	$arrayofscopestogenerate['unalterable_files_cert'] = array('version' => $releaseblockedlogcert, 'arrayofentries' => $arrayofunalterablefilescert);
 }
 
-// Array of dir/files to include in the section
-foreach ($arrayofunalterablefiles as $entry) {
-	if ($entry['file'] == 'all') {
-		$regextoinclude = $entry['regextoinclude'] ?? null;
-		$regextoexclude = $entry['regextoexclude'] ?? null;
-		$files = dol_dir_list($entry['dir'], 'files', 1, $regextoinclude, $regextoexclude, 'fullname');
-		$dir = '';
-
-		foreach ($files as $filetmp) {
-			$file = $filetmp['fullname'];
-			$newdir = str_replace(DOL_DOCUMENT_ROOT, '', dirname($file));
-			$newdir = str_replace(dirname(__FILE__).'/../../htdocs', '', $newdir);
-			$newdir = str_replace(dirname(dirname(dirname(__FILE__))).'/htdocs', '', $newdir);
-
-			if ($newdir != $dir) {
-				if ($needtoclose) {
-					if ($release) {
-						fputs($fp, '  </dir>'."\n");
-					}
-					$needtoclose = 0;
-				}
-				if ($release) {
-					fputs($fp, '  <dir name="'.$newdir.'">'."\n");
-				}
-				$dir = $newdir;
-				$needtoclose = 1;
-			}
-			if (filetype($file) == "file") {
-				$hashoffile = hash_file($algo, $file);
-				$checksumconcat[] = $hashoffile;
-				if ($release) {
-					fputs($fp, '    <'.$algo.'file name="'.basename($file).'" size="'.filesize($file).'">'.$hashoffile.'</'.$algo.'file>'."\n");
-				}
-			}
-		}
-		if ($needtoclose) {
-			if ($release) {
-				fputs($fp, '  </dir>'."\n");
-			}
-			$needtoclose = 0;
-		}
-	} else {
-		$file = $entry['dir'].'/'.$entry['file'];
-		$dir = '';
-		$newdir = str_replace(DOL_DOCUMENT_ROOT, '', dirname($file));
-		$newdir = str_replace(dirname(__FILE__).'/../../htdocs', '', $newdir);
-		$newdir = str_replace(dirname(dirname(dirname(__FILE__))).'/htdocs', '', $newdir);
-
-		if (!file_exists($file)) {
-			print "Error file ".$file." does not exists.";
-			exit(1);
-		}
-		if ($newdir != $dir) {
-			if ($needtoclose) {
-				if ($release) {
-					fputs($fp, '  </dir>'."\n");
-				}
-				$needtoclose = 0;
-			}
-			if ($release) {
-				fputs($fp, '  <dir name="'.$newdir.'">'."\n");
-			}
-			$dir = $newdir;
-			$needtoclose = 1;
-		}
-		if (filetype($file) == "file") {
-			$hashoffile = hash_file($algo, $file);
-			$checksumconcat[] = $hashoffile;
-			if ($release) {
-				fputs($fp, '    <'.$algo.'file name="'.basename($file).'" size="'.filesize($file).'">'.$hashoffile.'</'.$algo.'file>'."\n");
-			}
-		}
-		if ($needtoclose) {
-			if ($release) {
-				fputs($fp, '  </dir>'."\n");
-			}
-			$needtoclose = 0;
-		}
-	}
+$hashofscope = array();
+$nboffilesinscope = array();
+foreach ($arrayofscopestogenerate as $scope => $val) {
+	$resultofscope = buildSignatureOfScope($fp, 'dolibarr_'.$scope, $val['version'], $val['arrayofentries'], $algo, $release);
+	$hashofscope[$scope] = $resultofscope['hash'];
+	$nboffilesinscope[$scope] = $resultofscope['nb'];
 }
-
-asort($checksumconcat); // Sort list of checksum
-
-$hashunalterable_files = hash($algo, join(',', $checksumconcat));
 
 if ($release) {
-	fputs($fp, '</dolibarr_unalterable_files>'."\n");
-
-	fputs($fp, '<dolibarr_unalterable_files_checksum>'."\n");
-	fputs($fp, $hashunalterable_files."\n");
-	fputs($fp, '</dolibarr_unalterable_files_checksum>'."\n\n");
-
 	// End of file
 
 	fputs($fp, '</checksum_list>'."\n");
@@ -475,9 +534,15 @@ if ($release) {
 		print "Signature for scripts files: ".$hashscriptsdir."\n";
 
 		// For the scope unalterable_files:
-		print "Signature for the ".count($checksumconcat)." files in scope unalterable_files ";
-		print DOLCERT_VERSION;
-		print ": ".$hashunalterable_files."\n";
+		print "Signature for the ".$nboffilesinscope['unalterable_files']." files in scope unalterable_files ";
+		print $releaseblockedlog;
+		print ": ".$hashofscope['unalterable_files']."\n";
+		if ($releaseblockedlogcert) {
+			// For the scope unalterable_files_cert:
+			print "Signature for the ".$nboffilesinscope['unalterable_files_cert']." files in scope unalterable_files_cert ";
+			print $releaseblockedlogcert;
+			print ": ".$hashofscope['unalterable_files_cert']."\n";
+		}
 	} else {
 		if ($buildzip == '1' || $buildzip == 'zip') {
 			$result = dol_compress_file($outputfile, $outputfile.'.zip', 'zip');
@@ -496,7 +561,13 @@ if ($release) {
 }
 
 if ($checklock) {
-	print "Signature of locked files for the scope '".$checksource."' : ".$algo." ".$hashunalterable_files."\n";
+	if (empty($hashofscope[$checksource])) {
+		print "Error: No signature generated for the scope '".$checksource."' (module directory not found ?).\n";
+		exit(9);
+	}
+	$hashofchecksource = $hashofscope[$checksource];
+
+	print "Signature of locked files for the scope '".$checksource."' : ".$algo." ".$hashofchecksource."\n";
 
 	$lockedfile = DOL_DOCUMENT_ROOT.'/../dev/lockedfiles.txt';
 	$checksuminlockedfile = '';
@@ -508,7 +579,7 @@ if ($checklock) {
 		$arraylocked = file($lockedfile);
 		foreach ($arraylocked as $line) {
 			$tmparray = preg_split("/\s+/", $line, 4);
-			if ($tmparray[0] == $checklockmajorversion && $tmparray[2] == $algo) {
+			if (count($tmparray) >= 4 && $tmparray[0] == $checklockmajorversion && $tmparray[1] == $checksource && $tmparray[2] == $algo) {
 				$checksuminlockedfile = trim($tmparray[3]);
 			}
 		}
@@ -517,7 +588,7 @@ if ($checklock) {
 		} else {
 			print "The major version ".$checklockmajorversion." is locked on scope '".$checksource."' with the checksum : ".$algo." ".$checksuminlockedfile."\n";
 			print "\n";
-			if (hash_equals($checksuminlockedfile, $hashunalterable_files)) {
+			if (hash_equals($checksuminlockedfile, $hashofchecksource)) {
 				print "OK - The checksum of current files is the same than the locked one.\n";
 			} else {
 				print "ERROR - The checksum of current files differs from the locked one, so we return an error.\n";

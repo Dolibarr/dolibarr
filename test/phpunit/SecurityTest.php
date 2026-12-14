@@ -2131,4 +2131,45 @@ class SecurityTest extends CommonClassTest
 
 		return 0;
 	}
+
+	/**
+	 * testDolTotpEnrollmentUniqueAndDeletedWithUser
+	 *
+	 * @return	int
+	 */
+	public function testDolTotpEnrollmentUniqueAndDeletedWithUser()
+	{
+		global $user;
+
+		if (strpos(dolEncrypt('totp'), 'dolcrypt:') !== 0) {
+			$this->markTestSkipped('No encryption key: a TOTP secret can not be saved');
+		}
+
+		$db = $this->savdb;
+		$newuser = new User($db);
+		$newuser->initAsSpecimen();
+		$newuser->login = 'phpunittotp'.dol_now();
+		$newuser->email = $newuser->login.'@example.com';
+		$this->assertGreaterThan(0, $newuser->create($user), 'Creation of user has failed: '.$newuser->error);
+
+		$secret = dolTotpNewSecret();
+		$step = (int) floor(dol_now() / 30);
+		$this->assertEquals(1, dolTotpSaveEnrollment($db, $newuser->id, $secret, $step, $newuser->entity), 'First enrollment must be saved');
+		$this->assertEquals(-3, dolTotpSaveEnrollment($db, $newuser->id, dolTotpNewSecret(), $step, $newuser->entity), 'A second enrollment must be refused');
+		$enrollment = dolTotpGetEnrollment($db, $newuser->id);
+		$this->assertIsArray($enrollment);
+		$this->assertEquals($secret, $enrollment['secret'], 'The first secret must be kept');
+
+		// Two rows can not be read: the login is then refused rather than using one of them at random
+		$sql = "INSERT INTO ".$db->prefix()."oauth_token(service, tokenstring, state, fk_user, entity, datec)";
+		$sql .= " VALUES ('dolibarr_totp', '".$db->escape(json_encode(array('secret' => dolEncrypt(dolTotpNewSecret()))))."', '', ".((int) $newuser->id).", ".((int) $newuser->entity).", '".$db->idate(dol_now())."')";
+		$this->assertNotFalse($db->query($sql));
+		$this->assertEquals(-1, dolTotpGetEnrollment($db, $newuser->id), 'Two enrollments must be refused');
+
+		// The enrollment must not stay in database once the user is deleted
+		$this->assertGreaterThan(0, $newuser->delete($user), 'Deletion of user has failed: '.$newuser->error);
+		$this->assertNull(dolTotpGetEnrollment($db, $newuser->id), 'The enrollment must be deleted with the user');
+
+		return 0;
+	}
 }

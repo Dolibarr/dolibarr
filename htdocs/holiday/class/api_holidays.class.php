@@ -90,7 +90,7 @@ class Holidays extends DolibarrApi
 	 *
 	 * @since	23.0.0	Initial implementation
 	 *
-	 * @param	int		$id		ID of Leave
+	 * @param	int		$id		ID of Leave (use 0 to get a specimen record)
 	 * @return	Object			Object with cleaned properties
 	 *
 	 * @throws	RestException
@@ -101,7 +101,11 @@ class Holidays extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->holiday->fetch($id);
+		if ($id == 0) {
+			$result = $this->holiday->initAsSpecimen();
+		} else {
+			$result = $this->holiday->fetch($id);
+		}
 		if ($result < 0) {
 			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
 		}
@@ -202,6 +206,10 @@ class Holidays extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('t' => 'holiday', 'ef' => 'holiday_extrafields', 'u' => 'user'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
+			}
 		}
 
 		//this query will return total orders with the filters given
@@ -237,7 +245,8 @@ class Holidays extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve Leave list : '.$this->db->lasterror());
+			dol_syslog(__METHOD__.' SQL error when retrieving Leave list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving Leave list');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
@@ -497,7 +506,9 @@ class Holidays extends DolibarrApi
 			throw new RestException(400, 'Only a draft, canceled or refused leave can be deleted');
 		}
 
-		if (!$this->holiday->delete(DolibarrApiAccess::$user)) {
+		// Same as holiday/card.php, so triggers can read the deleted leave
+		$this->holiday->oldcopy = dol_clone($this->holiday, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty
+		if ($this->holiday->delete(DolibarrApiAccess::$user) <= 0) {
 			throw new RestException(500, 'Error when deleting Leave : '.$this->holiday->errorsToString());
 		}
 
@@ -671,7 +682,8 @@ class Holidays extends DolibarrApi
 	 */
 	public function cancel($id, $notrigger = 0)
 	{
-		if (!DolibarrApiAccess::$user->hasRight('holiday', 'write')) {
+		// Same rights as holiday/card.php: an approver can cancel a leave without the write right. The access to this leave is checked after the fetch.
+		if (!DolibarrApiAccess::$user->hasRight('holiday', 'write') && !DolibarrApiAccess::$user->hasRight('holiday', 'writeall') && !DolibarrApiAccess::$user->hasRight('holiday', 'approve')) {
 			throw new RestException(403, "Insufficient rights");
 		}
 
@@ -694,6 +706,11 @@ class Holidays extends DolibarrApi
 		if (DolibarrApiAccess::$user->id != $this->holiday->fk_validator && !DolibarrApiAccess::$user->hasRight('holiday', 'writeall') && !DolibarrApiAccess::$user->hasRight('holiday', 'approve')
 			&& !in_array((int) $this->holiday->fk_user, DolibarrApiAccess::$user->getAllChildIds(1))) {
 			throw new RestException(403, 'UserNotInHierachy');
+		}
+		// An approved leave that is already over can be canceled only by an approver (same rule as holiday/card.php)
+		if ($this->holiday->status == Holiday::STATUS_APPROVED && $this->holiday->date_fin <= dol_now() && empty(DolibarrApiAccess::$user->admin)
+			&& DolibarrApiAccess::$user->id != $this->holiday->fk_user_approve && !DolibarrApiAccess::$user->hasRight('holiday', 'approve')) {
+			throw new RestException(403, 'An approved leave that is already over can be canceled only by an approver');
 		}
 
 		$oldstatus = $this->holiday->status;
@@ -730,7 +747,7 @@ class Holidays extends DolibarrApi
 			$tmpUser->fetch($this->holiday->fk_user);
 
 			// Calculate number of days consumed
-			$nbopenedday = $alreadydebited ? num_open_day($startDate, $endDate, 0, 1, $this->holiday->halfday, $tmpUser->country_id) : 0;
+			$nbopenedday = $alreadydebited ? num_open_day($startDate, $endDate, 0, 1, $this->holiday->halfday, $tmpUser->country_id, $this->holiday->fk_user) : 0;
 			$soldeActuel = $this->holiday->getCpforUser($this->holiday->fk_user, $this->holiday->fk_type);
 			$newSolde = ($soldeActuel + $nbopenedday);
 			$label = $this->holiday->ref.' - '.$langs->transnoentitiesnoconv("HolidayCreditAfterCancellation");
@@ -802,6 +819,12 @@ class Holidays extends DolibarrApi
 			throw new RestException(403, 'Only the approver of the leave can refuse it');
 		}
 
+		// Reason is required and stored without HTML (same rule as confirm_refuse in holiday/card.php)
+		$detail_refuse = sanitizeVal($detail_refuse, 'alphanohtml');
+		if ($detail_refuse === '') {
+			throw new RestException(400, 'Field detail_refuse is required');
+		}
+
 		$this->holiday->date_refuse = dol_now();
 		$this->holiday->fk_user_refuse = DolibarrApiAccess::$user->id;
 		$this->holiday->status = Holiday::STATUS_REFUSED;
@@ -857,6 +880,12 @@ class Holidays extends DolibarrApi
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		// Only a user allowed to edit the leave of its owner can reopen it (same rule as confirm_draft in holiday/card.php)
+		if (!DolibarrApiAccess::$user->hasRight('holiday', 'writeall')
+			&& !in_array((int) $this->holiday->fk_user, DolibarrApiAccess::$user->getAllChildIds(1))) {
+			throw new RestException(403, 'UserNotInHierachy');
+		}
+
 		// Check if the holiday is actually canceled
 		if ($this->holiday->status != Holiday::STATUS_CANCELED) {
 			throw new RestException(400, 'Holiday is not canceled. Only canceled holidays can be reopened.');
@@ -864,7 +893,7 @@ class Holidays extends DolibarrApi
 		$this->holiday->status = Holiday::STATUS_VALIDATED;
 		$result = $this->holiday->validate(DolibarrApiAccess::$user, $notrigger);
 		if ($result < 0) {
-			throw new RestException(500, 'Error when canceling holiday: '.$this->holiday->errorsToString());
+			throw new RestException(500, 'Error when reopening holiday: '.$this->holiday->errorsToString());
 		}
 
 		return $this->_cleanObjectDatas($this->holiday);
@@ -927,6 +956,12 @@ class Holidays extends DolibarrApi
 		unset($object->totalpaid_multicurrency);
 
 		unset($object->note); // We already use note_public and note_pricate
+
+		foreach (array('date_valid', 'date_approval', 'date_refuse', 'date_cancel') as $field) {
+			if ($object->$field === '') {
+				$object->$field = null;
+			}
+		}
 
 		return $object;
 	}

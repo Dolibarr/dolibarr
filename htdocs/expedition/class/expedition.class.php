@@ -2302,21 +2302,53 @@ class Expedition extends CommonObject
 		// NOTE: This fetch_lines is special because it groups all lines with the same origin_line_id into one line.
 		// TODO: See if we can restore a common fetch_lines (one line = one record)
 
-		$sql = "SELECT cd.rowid, cd.fk_product, cd.label as custom_label, cd.description, cd.qty as qty_asked, cd.product_type, cd.fk_unit";
-		$sql .= ", cd.total_ht, cd.total_localtax1, cd.total_localtax2, cd.total_ttc, cd.total_tva";
-		$sql .= ", cd.fk_remise_except, cd.fk_product_fournisseur_price as fk_fournprice";
-		$sql .= ", cd.vat_src_code, cd.tva_tx, cd.localtax1_tx, cd.localtax2_tx, cd.localtax1_type, cd.localtax2_type, cd.info_bits, cd.price, cd.subprice, cd.remise_percent,cd.buy_price_ht as pa_ht";
-		$sql .= ", cd.fk_multicurrency, cd.multicurrency_code, cd.multicurrency_subprice, cd.multicurrency_total_ht, cd.multicurrency_total_tva, cd.multicurrency_total_ttc, cd.rang, cd.date_start, cd.date_end, cd.special_code";
-		$sql .= ", ed.rowid as line_id, ed.qty as qty_shipped, ed.fk_element, ed.fk_elementdet, ed.element_type, ed.fk_entrepot, ed.extraparams";
-		$sql .= ", p.ref as product_ref, p.label as product_label, p.fk_product_type, p.barcode as product_barcode";
-		$sql .= ", p.weight, p.weight_units, p.length, p.length_units, p.width, p.width_units, p.height, p.height_units";
-		$sql .= ", p.surface, p.surface_units, p.volume, p.volume_units, p.tosell as product_tosell, p.tobuy as product_tobuy";
-		$sql .= ", p.tobatch as product_tobatch, p.stockable_product";
-		$sql .= " FROM ".MAIN_DB_PREFIX."expeditiondet as ed, ".MAIN_DB_PREFIX."commandedet as cd";
-		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."product as p ON p.rowid = cd.fk_product";
-		$sql .= " WHERE ed.fk_expedition = ".((int) $this->id);
-		$sql .= " AND ed.fk_elementdet = cd.rowid";
-		$sql .= " ORDER BY CASE WHEN ed.rang IS NULL OR ed.rang = 0 THEN cd.rang ELSE ed.rang END, ed.rowid";
+		// Common columns of shipment line and product, shared by all UNION branches
+		$sqlcommon = ", ed.rowid as line_id, ed.qty as qty_shipped, ed.fk_element, ed.fk_elementdet, ed.element_type, ed.fk_entrepot, ed.extraparams";
+		$sqlcommon .= ", p.ref as product_ref, p.label as product_label, p.fk_product_type, p.barcode as product_barcode";
+		$sqlcommon .= ", p.weight, p.weight_units, p.length, p.length_units, p.width, p.width_units, p.height, p.height_units";
+		$sqlcommon .= ", p.surface, p.surface_units, p.volume, p.volume_units, p.tosell as product_tosell, p.tobuy as product_tobuy";
+		$sqlcommon .= ", p.tobatch as product_tobatch, p.stockable_product";
+
+		$sqlunion = array();
+
+		// Lines linked to a source object line. The element_type column must be checked, so a line is never
+		// resolved against a source table of a different type (a propaldet rowid is not a commandedet rowid).
+		$srctablearray = array(
+			'cd' => array('table' => 'commandedet', 'types' => "'commande','order'"),
+			'pd' => array('table' => 'propaldet', 'types' => "'propal'")
+		);
+		foreach ($srctablearray as $alias => $srcinfo) {
+			$sqlsrc = "SELECT ".$this->db->sanitize($alias).".rowid, ".$this->db->sanitize($alias).".fk_product, ".$this->db->sanitize($alias).".label as custom_label, ".$this->db->sanitize($alias).".description, ".$this->db->sanitize($alias).".qty as qty_asked, ".$this->db->sanitize($alias).".product_type, ".$this->db->sanitize($alias).".fk_unit";
+			$sqlsrc .= ", ".$this->db->sanitize($alias).".total_ht, ".$this->db->sanitize($alias).".total_localtax1, ".$this->db->sanitize($alias).".total_localtax2, ".$this->db->sanitize($alias).".total_ttc, ".$this->db->sanitize($alias).".total_tva";
+			$sqlsrc .= ", ".$this->db->sanitize($alias).".fk_remise_except, ".$this->db->sanitize($alias).".fk_product_fournisseur_price as fk_fournprice";
+			$sqlsrc .= ", ".$this->db->sanitize($alias).".vat_src_code, ".$this->db->sanitize($alias).".tva_tx, ".$this->db->sanitize($alias).".localtax1_tx, ".$this->db->sanitize($alias).".localtax2_tx, ".$this->db->sanitize($alias).".localtax1_type, ".$this->db->sanitize($alias).".localtax2_type, ".$this->db->sanitize($alias).".info_bits, ".$this->db->sanitize($alias).".price, ".$this->db->sanitize($alias).".subprice, ".$this->db->sanitize($alias).".remise_percent, ".$this->db->sanitize($alias).".buy_price_ht as pa_ht";
+			$sqlsrc .= ", ".$this->db->sanitize($alias).".fk_multicurrency, ".$this->db->sanitize($alias).".multicurrency_code, ".$this->db->sanitize($alias).".multicurrency_subprice, ".$this->db->sanitize($alias).".multicurrency_total_ht, ".$this->db->sanitize($alias).".multicurrency_total_tva, ".$this->db->sanitize($alias).".multicurrency_total_ttc, ".$this->db->sanitize($alias).".rang, ".$this->db->sanitize($alias).".date_start, ".$this->db->sanitize($alias).".date_end, ".$this->db->sanitize($alias).".special_code";
+			$sqlsrc .= $sqlcommon;
+			$sqlsrc .= ", CASE WHEN ed.rang IS NULL OR ed.rang = 0 THEN ".$this->db->sanitize($alias).".rang ELSE ed.rang END as sortorder";
+			$sqlsrc .= ", ed.fk_elementdet as sortgroup";
+			$sqlsrc .= " FROM ".MAIN_DB_PREFIX."expeditiondet as ed";
+			$sqlsrc .= " INNER JOIN ".MAIN_DB_PREFIX.$this->db->sanitize($srcinfo['table'])." as ".$this->db->sanitize($alias)." ON ed.fk_elementdet = ".$this->db->sanitize($alias).".rowid AND ed.element_type IN (".$this->db->sanitize($srcinfo['types'], 1).")";
+			$sqlsrc .= " LEFT JOIN ".MAIN_DB_PREFIX."product as p ON p.rowid = ".$this->db->sanitize($alias).".fk_product";
+			$sqlsrc .= " WHERE ed.fk_expedition = ".((int) $this->id);
+			$sqlunion[] = $sqlsrc;
+		}
+
+		// Standalone lines, or lines with a source type we do not know: loaded without source object data
+		$sqlfree = "SELECT ed.rowid, ed.fk_product, '' as custom_label, ed.description, ed.qty as qty_asked, COALESCE(p.fk_product_type, 0) as product_type, ed.fk_unit";
+		$sqlfree .= ", 0 as total_ht, 0 as total_localtax1, 0 as total_localtax2, 0 as total_ttc, 0 as total_tva";
+		$sqlfree .= ", NULL as fk_remise_except, NULL as fk_fournprice";
+		$sqlfree .= ", '' as vat_src_code, 0 as tva_tx, 0 as localtax1_tx, 0 as localtax2_tx, '' as localtax1_type, '' as localtax2_type, 0 as info_bits, 0 as price, 0 as subprice, 0 as remise_percent, 0 as pa_ht";
+		$sqlfree .= ", 0 as fk_multicurrency, '' as multicurrency_code, 0 as multicurrency_subprice, 0 as multicurrency_total_ht, 0 as multicurrency_total_tva, 0 as multicurrency_total_ttc, ed.rang, NULL as date_start, NULL as date_end, 0 as special_code";
+		$sqlfree .= $sqlcommon;
+		$sqlfree .= ", ed.rang as sortorder, ed.rowid as sortgroup";
+		$sqlfree .= " FROM ".MAIN_DB_PREFIX."expeditiondet as ed";
+		$sqlfree .= " LEFT JOIN ".MAIN_DB_PREFIX."product as p ON p.rowid = ed.fk_product";
+		$sqlfree .= " WHERE ed.fk_expedition = ".((int) $this->id);
+		$sqlfree .= " AND (ed.element_type IS NULL OR ed.element_type = '' OR ed.element_type NOT IN ('commande', 'order', 'propal'))";
+		$sqlunion[] = $sqlfree;
+
+		$sql = "SELECT * FROM (".implode(" UNION ALL ", $sqlunion).") as shipmentlines";
+		$sql .= " ORDER BY sortorder, sortgroup, line_id";
 
 		dol_syslog(get_class($this)."::fetch_lines", LOG_DEBUG);
 		$resql = $this->db->query($sql);
@@ -2327,7 +2359,7 @@ class Expedition extends CommonObject
 			$i = 0;
 			$line = new ExpeditionLigne($this->db);
 			$lineindex = 0;
-			$originline = 0;
+			$originline = '';		// Key of current group of lines: element_type + '#' + fk_elementdet, or 'shipping' + '#' + line_id
 
 			$this->total_ht = 0;
 			$this->total_tva = 0;
@@ -2345,7 +2377,8 @@ class Expedition extends CommonObject
 			while ($i < $num) {
 				$obj = $this->db->fetch_object($resql);
 
-				if ($originline > 0 && $originline == $obj->fk_elementdet) {
+				$currentlinekey = (!empty($obj->fk_elementdet) ? $obj->element_type.'#'.$obj->fk_elementdet : 'shipping#'.$obj->line_id);
+				if ($originline !== '' && $originline === $currentlinekey) {
 					// '@phan-var-force ExpeditionLigne $line'; // $line from previous loop
 					$line->entrepot_id = 0; // entrepod_id in details_entrepot
 					$line->qty_shipped += $obj->qty_shipped;
@@ -2462,13 +2495,13 @@ class Expedition extends CommonObject
 
 				// Detail of batch
 				if (isModEnabled('productbatch') && $obj->line_id > 0 && $obj->product_tobatch > 0) {
-					if ($originline != $obj->fk_elementdet) {
+					if ($originline !== $currentlinekey) {
 						$line->detail_batch = array();
 					}
 					$newdetailbatch = $shipmentlinebatch->fetchAll($obj->line_id, $obj->fk_product);
 
 					if (is_array($newdetailbatch)) {
-						if ($originline != $obj->fk_elementdet) {
+						if ($originline !== $currentlinekey) {
 							$line->detail_batch = $newdetailbatch;
 						} else {
 							$line->detail_batch = array_merge($line->detail_batch, $newdetailbatch);
@@ -2505,7 +2538,7 @@ class Expedition extends CommonObject
 
 				$line->fetch_optionals();
 
-				if ($originline != $obj->fk_elementdet) {
+				if ($originline !== $currentlinekey) {
 					$this->lines[$lineindex] = $line;
 					$lineindex++;
 				} else {
@@ -2517,7 +2550,7 @@ class Expedition extends CommonObject
 				}
 
 				$i++;
-				$originline = $obj->fk_elementdet;
+				$originline = $currentlinekey;
 			}
 			$this->db->free($resql);
 			return 1;

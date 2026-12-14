@@ -38,7 +38,7 @@ require '../../main.inc.php';
  * @var string $dolibarr_main_db_name
  */
 require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/lib/blockedlog.lib.php';
-require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlog.class.php';
+require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlogcert.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/json.lib.php';
@@ -348,6 +348,7 @@ if (empty($hmac_encoded_secret_key)) {
 	print '<div class="error mess2">';
 	print 'Error: BLOCKEDLOGCERT_HMAC_KEY was not found. It should have been initialized to a value "BLOCKEDLOGCERT_HMAC_...." during initialization of module BlockedLog or during migration from a very old version.';
 	print '</div>';
+	$error++;
 }
 
 // Here we have the obfuscated value of BLOCKEDLOGCERT_HMAC_KEY in $hmac_encoded_secret_key. We need to unobfuscate it.
@@ -565,6 +566,7 @@ if (is_array($blocks)) {
 
 	$lockfile = $block_static->getEndOfChainFlagFile();
 	$lockline = '';
+	$headstring = '';	// Decoded content of the end of chain flag
 
 	// Check that there was no deletion on the end of chain.
 	// Note: We can find a similar code into the blockedlog_archive
@@ -607,7 +609,7 @@ if (is_array($blocks)) {
 	if (! $error) {
 		$headstring = '';
 		if (preg_match('/^dolcrypt/', $lockline)) {
-			$headstring = dolDecryptCert($lockline, '', 'BLOCKEDLOGHEAD');
+			$headstring = dolDecryptCert($lockline, '', 'BLOCKEDLOGCERTHEAD');
 		} elseif (preg_match('/^dolobfuscation/', $lockline)) {
 			try {
 				$remoteobfuscationkey = $block_static->getObfuscationKey();
@@ -624,11 +626,11 @@ if (is_array($blocks)) {
 				print '<span class="warning">'.$langs->trans("CantValidateEndOfChain").'</span>';
 				print '</td></tr>';
 			}
-			$headstring = dolDecryptCert($lockline, $remoteobfuscationkey, 'BLOCKEDLOGHEAD');
+			$headstring = dolDecryptCert($lockline, $remoteobfuscationkey, 'BLOCKEDLOGCERTHEAD');
 		}
 
 		$reg = array();
-		if (preg_match('/^BLOCKEDLOGHEAD (\d+) ([^\s]+) ([a-zA-Z0-9\-]+)/', $headstring, $reg)) {	// Failed to decypt the head
+		if (preg_match('/^BLOCKEDLOGCERTHEAD (\d+) ([^\s]+) ([a-zA-Z0-9\-]+)/', $headstring, $reg)) {	// Failed to decypt the head
 			// Compare with last line
 			$lastrecordid = $lastrecord['id'];
 			$lastrecorddate = $lastrecord['date'];
@@ -731,7 +733,7 @@ if (is_array($blocks)) {
 
 			// Amount
 			print '<td class="right nowraponall"><span class="amount">';
-			if (!in_array($block->action, array('BLOCKEDLOG_EXPORT', 'CASHCONTROL_CLOSE', 'MODULE_SET', 'MODULE_RESET'))) {
+			if (!in_array($block->action, array('BLOCKEDLOGCERT_EXPORT', 'CASHCONTROL_CLOSE', 'MODULE_SET', 'MODULE_RESET'))) {
 				$showamount = in_array($block->action, array('BILL_VALIDATE', 'PAYMENT_CUSTOMER_CREATE', 'PAYMENT_CUSTOMER_DELETE'));
 				if ($showamount) {
 					print price($total_ttc);
@@ -749,21 +751,31 @@ if (is_array($blocks)) {
 			$texttoshow .= '<br><br>'.$langs->trans("Fingerprint").' - Recalculated hash_hmac(\'sha256\', '.strtolower($langs->trans("PreviousHash").' on previous line').' + data, secret key) =<br>'.$checkdetail[$block->id]['calculatedsignature'];
 			$texttoshow .= '<br><span class="opacitymedium">'.$langs->trans("PreviousHash").'='.$checkdetail[$block->id]['previoushash'].'</span>';
 			$texttoshow .= '<br><span class="opacitymedium">'.$langs->trans("SecretKey").'=Not available from interface</span>';
+			if (!empty($block->note)) {
+				$notetoshow = str_replace('EndOfChainDeletionDetected', $langs->trans("EndOfChainDeletionDetected"), $block->note);
+				$texttoshow .= '<br><br>'.$langs->trans("AddtionalInformation").': '.$notetoshow;
+			}
 			//$texttoshow .= '<br>keyforsignature='.$checkdetail[$block->id]['keyforsignature'];
 			print $form->textwithpicto(dol_trunc($block->signature, 8), $texttoshow, 1, 'help', '', 0, 2, 'fingerprint'.$block->id);
 			print '</td>';
 
 			// Status
+			$titlevalid = $langs->transnoentitiesnoconv('OkCheckFingerprintValidity');
+			$cssvalid = '';
+			if ($block->id == $lastrecord['id'] && $headstring != '') {	// On last record of chain, we also show the decoded end of chain flag
+				$titlevalid .= "\n".$langs->transnoentitiesnoconv('EndOfChainFlag').' ('.basename($lockfile).'): '.$headstring;
+				$cssvalid = ' classfortooltip';
+			}
 			print '<td class="center">';
 			if (!$checkresult[$block->id] || ($loweridinerror && $block->id >= $loweridinerror)) {	// If error
 				if ($checkresult[$block->id]) {
 					//print '<span class="badge badge-status4 badge-status" title="'.dolPrintHTMLForAttribute($langs->trans('OkCheckFingerprintValidityButChainIsKo')).'">'.$langs->trans("StatusValid").'</span>';
-					print '<span class="badge badge-status4 badge-status" title="'.dolPrintHTMLForAttribute($langs->trans('OkCheckFingerprintValidity')).'">'.$langs->trans("StatusValid").'</span>';
+					print '<span class="badge badge-status4 badge-status'.$cssvalid.'" title="'.dolPrintHTMLForAttribute($titlevalid).'">'.$langs->trans("StatusValid").'</span>';
 				} elseif ($block->action == 'MODULE_RESET') {
 					// Old action code on old version.
 					print '<span class="badge badge-status8 badge-status" title="'.dolPrintHTMLForAttribute('Module has been disabled').'">OK</span>';
 				} else {
-					print '<span class="badge badge-status8 badge-status" title="';
+					print '<span class="badge badge-status8 badge-status classfortooltip" title="';
 					if (!empty($checkerror[$block->id])) {
 						print dolPrintHTMLForAttribute($checkerror[$block->id])."\n";
 					}
@@ -771,13 +783,13 @@ if (is_array($blocks)) {
 					if ($block->note) {
 						$notetoshow = $block->note;
 						$notetoshow = str_replace('EndOfChainDeletionDetected', $langs->trans("EndOfChainDeletionDetected"), $notetoshow);
-						$alt .= "\n".' '.$langs->trans("AddtionalInformation").': '.$notetoshow;
+						$alt .= '<br><br>'.$langs->trans("AddtionalInformation").': '.$notetoshow;
 					}
 
 					print dolPrintHTMLForAttribute($alt).'">KO</span>';
 				}
 			} else {
-				print '<span class="badge badge-status4 badge-status" title="'.$langs->trans('OkCheckFingerprintValidity').'">'.$langs->trans("StatusValid").'</span>';
+				print '<span class="badge badge-status4 badge-status'.$cssvalid.'" title="'.dolPrintHTMLForAttribute($titlevalid).'">'.$langs->trans("StatusValid").'</span>';
 			}
 
 			// Add debug information

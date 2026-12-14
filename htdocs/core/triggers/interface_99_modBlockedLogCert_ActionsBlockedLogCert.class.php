@@ -133,7 +133,7 @@ class InterfaceActionsBlockedLogCert extends DolibarrTriggers
 
 		dol_syslog("Trigger '".$this->name."' for action '".$action."' launched by ".__FILE__.". id=".$object->id);
 
-		require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlog.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlogcert.class.php';
 		$b = new BlockedLogCert($this->db);
 		$b->loadTrackedEvents();			// Get the list of tracked events into $b->trackedevents
 
