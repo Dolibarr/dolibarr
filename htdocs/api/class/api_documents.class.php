@@ -406,6 +406,9 @@ class Documents extends DolibarrApi
 		} elseif ($object->element == 'mo') {
 			// The element of a manufacturing order is 'mo' but its module is 'mrp', as in mrp/mo_document.php
 			$upload_dir = (string) getMultidirOutput($object, 'mrp', 1);
+		} elseif ($object->element == 'category' && $object->id > 0) {
+			// Files of categories are photos stored into a hashed subdir, as in categories/photos.php
+			$upload_dir = getMultidirOutput($object, 'categorie').'/'.get_exdir($object->id, 2, 0, 0, $object, 'category').$object->id.'/photos';
 		} elseif ($object->element == 'contact' && $object->id > 0) {
 			// Contacts are stored into a subdir of the module of third parties, as in contact/document.php
 			$upload_dir = getMultidirOutput($object, 'societe').'/contact/'.dol_sanitizeFileName($object->ref);
