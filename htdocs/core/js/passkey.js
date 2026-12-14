@@ -275,10 +275,15 @@
 			event.preventDefault();
 			var url = element.getAttribute('data-url');
 			var labelinput = document.getElementById('passkeylabel');
+			// Password or TOTP code asked to prove the identity again, absent when a recent proof exists in session
+			var reauthinput = document.getElementById('passkeyreauthsecret');
 			var rpid = '';
 			element.disabled = true;
 
-			post(url, {action: 'getoptions'}).then(function (answer) {
+			post(url, {action: 'getoptions', reauthsecret: reauthinput ? reauthinput.value : ''}).then(function (answer) {
+				if (reauthinput) {
+					reauthinput.value = '';
+				}
 				if (!answer.success) {
 					throw new Error(answer.error);
 				}

@@ -258,7 +258,11 @@ if (empty($reshook)) {
 
 	// Action to remove a TOTP enrollment. Not conditioned by MAIN_SECURITY_ALLOW_TOTP, so an admin can still remove one after the option has been turned off.
 	if ($action == 'confirm_deletetotp' && $confirm == 'yes' && $permissiontoeditpasswordandsee) {
-		if (dolTotpDeleteEnrollment($db, $object->id) > 0) {
+		// For his own account, the user must prove his identity again, so a stolen session can't remove his second factor
+		$resreauth = ($user->id == $object->id ? dolCheckReauthentication($db, $user, GETPOST('reauthsecret', 'password', 2)) : 1);
+		if ($resreauth <= 0) {
+			setEventMessages($langs->trans($resreauth < 0 ? "ReauthTooManyFailures" : "ReauthRequired"), null, 'errors');
+		} elseif (dolTotpDeleteEnrollment($db, $object->id) > 0) {
 			dol_syslog("Two-factor authentication disabled for ".$object->login." by ".$user->login, LOG_WARNING);
 			setEventMessages($langs->trans("TOTPRemoved"), null, 'mesgs');
 		} else {
@@ -361,6 +365,19 @@ if ($mustenrolltotp) {	// The setup panel is all a user who must enroll can use
 	exit;
 }
 
+// Confirmation of the removal, which puts this user back to a password only login
+if ($action == 'deletetotp' && $permissiontoeditpasswordandsee) {
+	// For his own account, the user confirms with his password or a code, posted and not put in the URL as the ajax dialog would do.
+	// Typing it is the confirmation, so the choice is preset to yes.
+	$formquestion = '';
+	$useajax = 1;
+	if ($user->id == $object->id && !dolIsReauthenticationRecent($user)) {
+		$formquestion = array(array('type' => 'password', 'name' => 'reauthsecret', 'label' => $langs->trans("ReauthPasswordOrTOTP"), 'moreattr' => 'autocomplete="current-password" autofocus'));
+		$useajax = 0;
+	}
+	print $form->formconfirm($_SERVER["PHP_SELF"].'?id='.((int) $object->id).$param, $langs->trans('TOTPDisable'), $langs->trans('TOTPConfirmDisable', $object->login), 'confirm_deletetotp', $formquestion, ($useajax ? 0 : 'yes'), $useajax);
+}
+
 print '<form method="POST" id="searchFormList" action="'.$_SERVER["PHP_SELF"].'">'."\n";
 print '<input type="hidden" name="optioncss" value="'.$optioncss.'">';
 print '<input type="hidden" name="token" value="'.newToken().'">';
@@ -417,11 +434,6 @@ if (!empty($conf->use_javascript_ajax)) {
 }
 print '</div><br>';
 */
-
-// Confirmation of the removal, which puts this user back to a password only login
-if ($action == 'deletetotp' && $permissiontoeditpasswordandsee) {
-	print $form->formconfirm($_SERVER["PHP_SELF"].'?id='.((int) $object->id).$param, $langs->trans('TOTPDisable'), $langs->trans('TOTPConfirmDisable', $object->login), 'confirm_deletetotp', '', 0, 1);
-}
 
 print '<div class="div-table-responsive">'; // You can use div-table-responsive-no-min if you don't need reserved height for your table
 print '<table class="tagtable nobottomiftotal liste">'."\n";
