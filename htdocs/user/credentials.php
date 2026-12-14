@@ -155,6 +155,14 @@ if ($id > 0) {
 	$permissiontoeditpasswordandsee = ((($user->id == $id) && $user->hasRight("user", "self", "password")) || (($user->id != $id) && $user->hasRight("user", "user", "password") && $user->admin)) && (empty($user->socid) || $user->socid == $object->socid);
 	$permissiontoeditpasswordandsend = ((($user->id == $id) && $user->hasRight("user", "self", "password")) || (($user->id != $id) && $user->hasRight("user", "user", "password"))) && (empty($user->socid) || $user->socid == $object->socid);
 }
+// Users are shared in transverse mode, so other users can be managed only from the master entity (same rule as user/card.php),
+// and the two-factor authentication of a superadmin can be removed only by a superadmin (same rule as the deletion in user/card.php)
+if (isModEnabled('multicompany') && $user->id != $id && !empty($user->entity)
+	&& ((getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && $conf->entity > 1) || (!empty($object->admin) && empty($object->entity)))) {
+	$permissiontoedit = false;
+	$permissiontoeditpasswordandsee = false;
+	$permissiontoeditpasswordandsend = false;
+}
 
 // A user to whom the security setup imposes a TOTP can set it up without the permission to change their password: this page is the only one they can reach
 $mustenrolltotp = ($id > 0 && $user->id == $id && dolTotpMustEnroll($db, $user));
