@@ -75,7 +75,7 @@ if ($action == "split" && $user->hasRight('takepos', 'run')) {
 	$parentof = array();
 	$sql = "SELECT fd.rowid, fd.fk_parent_line FROM ".MAIN_DB_PREFIX."facturedet as fd";
 	$sql .= " INNER JOIN ".MAIN_DB_PREFIX."facture as f ON f.rowid = fd.fk_facture";
-	$sql .= " WHERE f.ref = '".$db->escape($sourceref)."' AND f.fk_statut = ".Facture::STATUS_DRAFT;
+	$sql .= " WHERE f.ref = '".$db->escape($sourceref)."' AND f.fk_statut = ".((int) Facture::STATUS_DRAFT);
 	$sql .= " AND f.entity IN (".getEntity('invoice').")";
 	$resql = $db->query($sql);
 	if ($resql) {
