@@ -74,7 +74,12 @@ include_once DOL_DOCUMENT_ROOT.'/blockedlog/class/blockedlog.class.php';
 
 print "***** ".$script_file." ".$confirm." *****\n";
 if (empty($confirm)) {
-	print "Usage: $script_file confirm|confirmcleanblockedlog|confirmemptyblockedlog\n";
+	print "Usage: $script_file confirm|purgeveryoldmakerecentolder|purgecurrentyearandblockedlog|purgeallblockedlog\n";
+	print "  purgeveryoldmakerecentolder    Purge demo data (invoices, payments, ...) older than current year - 2 and make\n";
+	print "                                 remaining recent data 2 years older. Blockedlog records are kept.\n";
+	print "  purgecurrentyearandblockedlog  Same processing but dates are not shifted and data before current year are purged.\n";
+	print "                                 Only blockedlog records of current year are removed.\n";
+	print "  purgeallblockedlog             Purge completely the blockedlog table, without touching other data.\n";
 	print "Return code: 0 if success, <>0 if error\n";
 	exit(1);
 }
@@ -264,10 +269,10 @@ if ($confirm == 'confirm') {
 	}
 }
 
-if ($confirm == 'confirmcleanblockedlog' || $confirm == 'confirmemptyblockedlog') {
+if ($confirm == 'purgeveryoldmakerecentolder' || $confirm == 'purgecurrentyearandblockedlog') {
 	$year = $tmp['year'];			// Old year in demo
 	$lastyear = $tmp['year'] - 2;	// New year in demo
-	if ($confirm == 'confirmemptyblockedlog') {
+	if ($confirm == 'purgecurrentyearandblockedlog') {
 		$lastyear = $tmp['year'];
 	}
 
@@ -375,9 +380,9 @@ if ($confirm == 'confirmcleanblockedlog' || $confirm == 'confirmemptyblockedlog'
 	$db->query($sql);
 
 
-	// If we clean all
-	if ($confirm == 'confirmemptyblockedlog') {
-		$sql = "DELETE FROM ".MAIN_DB_PREFIX."blockedlog";
+	// If we clean the blockedlog of current year only
+	if ($confirm == 'purgecurrentyearandblockedlog') {
+		$sql = "DELETE FROM ".MAIN_DB_PREFIX."blockedlog WHERE date_creation >= '".$tmp['year']."-01-01'";
 		print $sql;
 		print "\n";
 		$db->query($sql);
@@ -424,6 +429,15 @@ if ($confirm == 'confirmcleanblockedlog' || $confirm == 'confirmemptyblockedlog'
 	print "\n";
 	$db->query($sql);
 	*/
+}
+
+
+// If we purge the whole blockedlog table
+if ($confirm == 'purgeallblockedlog') {
+	$sql = "DELETE FROM ".MAIN_DB_PREFIX."blockedlog";
+	print $sql;
+	print "\n";
+	$db->query($sql);
 }
 
 
