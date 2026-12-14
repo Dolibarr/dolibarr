@@ -167,7 +167,7 @@ class DolibarrModules // Can not be abstract, because we need to instantiate it 
 	public $menu = array();
 
 	/**
-	 * @var array{triggers?:int<0,1>,login?:int<0,1>,substitutions?:int<0,1>,menus?:int<0,1>,theme?:int<0,1>,tpl?:int<0,1>,barcode?:int<0,1>,models?:int<0,1>,printing?:int<0,1>,css?:string[],js?:string[],hooks?:array{data?:list<string>,entity?:string}|list<string>,moduleforexternal?:int<0,1>,websitetemplates?:int<0,1>,contactelement?:int<0,1>,captcha?:int<0,1>} Module parts
+	 * @var array{triggers?:int<0,1>,login?:int<0,1>,substitutions?:int<0,1>,menus?:int<0,1>,theme?:int<0,1>,tpl?:int<0,1>,barcode?:int<0,1>,models?:int<0,1>,printing?:int<0,1>,css?:string[],js?:string[],hooks?:array{data?:list<string>,entity?:string}|list<string>,moduleforexternal?:int<0,1>,websitetemplates?:int<0,1>,contactelement?:int<0,1>,captcha?:int<0,1>,loginpasswordmodes?:array{data?:list<string>,entity?:string}|list<string>} Module parts
 	 *  array(
 	 *      // Set this to 1 if module has its own trigger directory (/mymodule/core/triggers)
 	 *      'triggers' => 0,
@@ -190,7 +190,10 @@ class DolibarrModules // Can not be abstract, because we need to instantiate it 
 	 *      // Set this to relative path of js file if module must load a js on all pages
 	 *      'js' => '/mymodule/js/mymodule.js',
 	 *      // Set here all hooks context managed by module
-	 *      'hooks' => array('hookcontext1','hookcontext2')
+	 *      'hooks' => array('hookcontext1','hookcontext2'),
+	 *      // Set here the authentication modes of the module (/mymodule/core/login) that validate a password typed into the login form,
+	 *      // so the two-factor authentication asks its code after them, as after the modes dolibarr and ldap (see dolGetAuthModesWithPassword())
+	 *      'loginpasswordmodes' => array('data' => array('mymode'), 'entity' => '0')
 	 *  )
 	 */
 	public $module_parts = array();

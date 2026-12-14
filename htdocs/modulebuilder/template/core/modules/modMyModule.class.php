@@ -112,6 +112,10 @@ class modMyModule extends DolibarrModules
 			'triggers' => 0,
 			// Set this to 1 if module has its own login method file (core/login)
 			'login' => 0,
+			// Set here the authentication modes of the module (core/login) that validate a password typed into the login form, so the two-factor authentication asks its code after them
+			'loginpasswordmodes' => array(
+				//   'mymode',
+			),
 			// Set this to 1 if module has its own substitution function file (core/substitutions)
 			'substitutions' => 0,
 			// Set this to 1 if module has its own menus handler directory (core/menus)

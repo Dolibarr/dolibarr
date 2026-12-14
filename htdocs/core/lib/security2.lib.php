@@ -936,6 +936,34 @@ function dolTotpDeleteEnrollment($db, $fk_user)
 }
 
 /**
+ *  Return the authentication modes that validate a password typed into the login form: dolibarr and ldap, and the modes
+ *  declared by modules with the module part 'loginpasswordmodes' (for example 'loginpasswordmodes' => array('data' => array('mymode'), 'entity' => '0')).
+ *  A login done with one of these modes goes through the second step of the two-factor authentication, unless the login function
+ *  of the mode sets $GLOBALS['login_without_password'] to 1 because it validated this login without any password typed (for example
+ *  with a single-use token given to a session already opened with all its factors).
+ *
+ *  @return		string[]					List of authentication modes
+ *  @see dolTotpStartSecondFactor(), dolTotpMustEnroll()
+ */
+function dolGetAuthModesWithPassword()
+{
+	global $conf;
+
+	$modes = array('dolibarr', 'ldap');
+	if (!empty($conf->modules_parts['loginpasswordmodes']) && is_array($conf->modules_parts['loginpasswordmodes'])) {
+		foreach ($conf->modules_parts['loginpasswordmodes'] as $modulemodes) {
+			foreach ((array) $modulemodes as $mode) {
+				if (is_string($mode) && preg_match('/^[a-z0-9_]+$/i', $mode)) {
+					$modes[] = $mode;
+				}
+			}
+		}
+	}
+
+	return array_values(array_unique($modes));
+}
+
+/**
  *  Return if the two-factor authentication is disabled for the whole instance by the parameter $dolibarr_main_disable_totp of conf.php.
  *  This is a rescue option: when it is set, a password is enough to log in, even for a user with a TOTP enrollment.
  *
@@ -1000,7 +1028,7 @@ function dolTotpIsRequired($db, $user)
  */
 function dolTotpMustEnroll($db, $user)
 {
-	if (empty($_SESSION['dol_authmode']) || !in_array($_SESSION['dol_authmode'], array('dolibarr', 'ldap'))) {
+	if (empty($_SESSION['dol_authmode']) || !in_array($_SESSION['dol_authmode'], dolGetAuthModesWithPassword())) {
 		return false;	// The second step is asked only with these modes, the others check the user their own way
 	}
 
