@@ -386,11 +386,15 @@ class Users extends DolibarrApi
 	 */
 	public function post($request_data = null)
 	{
+		global $conf;
+
 		// Check user authorization
 		if (!DolibarrApiAccess::$user->hasRight('user', 'user', 'creer') && empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(403, "User creation not allowed for login ".DolibarrApiAccess::$user->login);
 		}
 		$this->_checkManagedFromMasterEntity();
+
+		$cansetentity = (!empty(DolibarrApiAccess::$user->admin) && empty(DolibarrApiAccess::$user->entity));
 
 		// check mandatory fields
 		if (!isset($request_data["login"]))
@@ -406,6 +410,16 @@ class Users extends DolibarrApi
 				// This properties can't be set/modified with API
 				throw new RestException(405, 'The property '.$field." can't be set/modified using the APIs");
 			}
+			// Same rule as the web form (user/card.php): only a superadmin (admin with no entity) can choose the entity.
+			// Others can only send the entity the user would get by default (the current one).
+			if ($field == 'entity') {
+				if (!$cansetentity && (!is_numeric($value) || (int) $value != (int) $conf->entity)) {
+					throw new RestException(403, 'Only a superadmin user can set the entity of a new user');
+				}
+				$this->useraccount->entity = (int) $value;
+				continue;
+			}
+
 			if ($field == 'pass') {
 				if (!DolibarrApiAccess::$user->hasRight('user', 'user', 'password')) {		// In creation, users is always a different user than the one who create it.
 					throw new RestException(403, 'You are not allowed to modify/set password of other users');
@@ -445,6 +459,11 @@ class Users extends DolibarrApi
 			}
 
 			$this->useraccount->$field = $this->_checkValForAPI($field, $value, $this->useraccount);
+		}
+
+		// Creating a superadmin (admin with entity 0) is reserved to a superadmin
+		if (empty($this->useraccount->entity) && !empty($this->useraccount->admin) && !$cansetentity) {
+			throw new RestException(403, 'Only a superadmin user can create a superadmin user');
 		}
 
 		if ($this->useraccount->create(DolibarrApiAccess::$user) < 0) {
