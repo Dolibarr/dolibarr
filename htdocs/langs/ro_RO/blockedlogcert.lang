@@ -1,0 +1,23 @@
+# Dolibarr language file - Source file is en_US - blockedlogcert
+# Keys needed only when CERTIF_LNE is defined. This file is loaded only by the module BlockedLogCert.
+BlockedLogCert=Immutable Logs (certified)
+BlockedLogCountryChangeNotAllowedFR=În Franța, nu poți schimba țara companiei tale atunci când utilizezi o versiune certificată, odată ce a fost utilizat modulul Jurnale imuabile.
+BlockedLogProfID1ChangeNotAllowedFR=În Franța, nu poți modifica codul fiscal SIREN al companiei tale atunci când utilizezi o versiune certificată, odată ce modulul jurnale imuabile a fost utilizat, deoarece codul fiscal SIREN este folosit pentru a ascunde cheia de criptare pentru Jurnalele imuabile. Ar trebui să creezi o instanță nouă.
+LNECertifiedVersionFR=The version %s of module 'Immutable Logs (certified)' is a certified version. More information on https://www.dolibarr.org/certifications.php
+LNECandidateVersionForCertificationFR=The version %s of the module 'Immutable Logs (certified)' is a candidate version to become a LNE certified version. Not yet certified.
+LNECertifiedPOSSystem=Sistem POS certificat LNE
+LNECandidatePOSSystem=Sistem POS candidat pentru certificarea LNE
+InvoiceGeneratedWithLNECertifiedPOSSystem=Factură generată cu un sistem POS certificat LNE
+InvoiceGeneratedWithLNECandidatePOSSystem=Factură generată cu un candidat pentru sistemul POS certificat LNE
+FailedToGetRemoteObfuscationKeyReTryLater=Failed to get the remote obfuscation key. Maybe the server %s is not reachable. Please retry later.
+CantValidateEndOfChain=Validarea integrității capătului lanțului nu este posibilă.
+# Labels of the setup parameters of the module BlockedLogCert
+BLOCKEDLOGCERT_REGISTRATION_NAME=Nume companie
+BLOCKEDLOGCERT_REGISTRATION_EMAIL=Email companie
+BLOCKEDLOGCERT_REGISTRATION_COUNTRY_CODE=Țară companie
+BLOCKEDLOGCERT_REGISTRATION_IDPROF1=CUI companie Prof Id 1 (CIF)
+BLOCKEDLOGCERT_REGISTRATION_IDPROF2=Prof Id 2 companie (Nr reg com)
+BLOCKEDLOGCERT_REGISTRATION_ADDRESS=Adresă companie
+BLOCKEDLOGCERT_REGISTRATION_STATE=Județul/Regiunea companiei
+BLOCKEDLOGCERT_REGISTRATION_ZIP=Cod poștal companie
+BLOCKEDLOGCERT_REGISTRATION_TOWN=Localitate companie

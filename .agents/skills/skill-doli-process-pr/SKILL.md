@@ -10,7 +10,7 @@ user-invocable: true
 # Skill: Process Dolibarr pull requests one by one (AI agent loop)
 
 Repository: the GitHub repository of the remote `origin` (`Dolibarr/dolibarr`).
-This skill completes `skill-github` (read it for the conventions and useful `gh` commands)
+This skill completes `skill-doli-github` (read it for the conventions and useful `gh` commands)
 and uses `skill-doli-code-review` for the code review.
 
 
@@ -129,7 +129,7 @@ gh pr view N -R Dolibarr/dolibarr --json number,title,body,author,baseRefName,he
 gh pr checks N -R Dolibarr/dolibarr
 ```
 
-For `statusCheckRollup`, keep only the latest run of each check (see `skill-github`).
+For `statusCheckRollup`, keep only the latest run of each check (see `skill-doli-github`).
 GitHub Actions checks have a `.name/.conclusion`, external statuses (Travis) a `.context/.state`.
 Checks still running (`PENDING`, `IN_PROGRESS`, `QUEUED`) are not errors: tell the user.
 
@@ -269,7 +269,7 @@ Propose the choice **r)** only in one of these cases (runs of the head commit:
 2. Make sure the working tree is clean (`git status`), then `gh pr checkout N -R Dolibarr/dolibarr`.
 3. Apply the fix and check it locally on the modified files:
    - `php -l FILE`
-   - phpstan: `phpstan analyse --allow-older --no-progress FILES`
+   - phpstan: `phpstan analyse --allow-older --no-progress -a dev/build/phpstan/bootstrap_action.php FILES`
    - phan only if the error came from phan. Always restrict the analysis with `-I` (comma-separated
      list): files given as plain arguments are added to the project and the whole code base is analyzed,
      which takes too much memory and time.

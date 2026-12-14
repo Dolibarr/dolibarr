@@ -4,10 +4,10 @@
  * Copyright (C) 2006-2013  Laurent Destailleur     <eldy@users.sourceforge.net>
  * Copyright (C) 2012       Regis Houssin           <regis.houssin@inodbox.com>
  * Copyright (C) 2012       J. Fernando Lagrange    <fernando@demo-tic.org>
- * Copyright (C) 2018-2024  Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2018-2026  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2018       Alexandre Spangaro      <aspangaro@open-dsi.fr>
  * Copyright (C) 2021       Waël Almoman            <info@almoman.com>
- * Copyright (C) 2024		MDW							<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2024-2025	MDW						<mdeweerd@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -53,20 +53,21 @@ if (is_numeric($entity)) {
 
 // Load Dolibarr environment
 require '../../main.inc.php';
-require_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
-require_once DOL_DOCUMENT_ROOT.'/partnership/class/partnership.class.php';
-require_once DOL_DOCUMENT_ROOT.'/partnership/class/partnership_type.class.php';
-require_once DOL_DOCUMENT_ROOT.'/core/class/extrafields.class.php';
-require_once DOL_DOCUMENT_ROOT.'/core/class/html.formcompany.class.php';
-require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
-
 /**
  * @var Conf $conf
  * @var DoliDB $db
  * @var HookManager $hookmanager
  * @var Societe $mysoc
  * @var Translate $langs
+ * @var ?User $user
  */
+
+require_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/partnership/class/partnership.class.php';
+require_once DOL_DOCUMENT_ROOT.'/partnership/class/partnership_type.class.php';
+require_once DOL_DOCUMENT_ROOT.'/core/class/extrafields.class.php';
+require_once DOL_DOCUMENT_ROOT.'/core/class/html.formcompany.class.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
 
 // Init vars
 $errmsg = '';
@@ -96,9 +97,14 @@ $object = new Partnership($db);
 
 $user->loadDefaultValues();
 
+if (!is_object($user)) {
+	$user = new User($db);
+}
 
 /**
  * Show header for new partnership
+ *
+ * Note: also called by functions.lib:recordNotFound
  *
  * @param 	string		$title				Title
  * @param 	string		$head				Head array
@@ -106,9 +112,10 @@ $user->loadDefaultValues();
  * @param 	int<0,1>	$disablehead		More content into html header
  * @param 	string[]	$arrayofjs			Array of complementary js files
  * @param 	string[]	$arrayofcss			Array of complementary css files
+ * @param 	string			$ws					Website ref if we are called from a website
  * @return	void
  */
-function llxHeaderVierge($title, $head = "", $disablejs = 0, $disablehead = 0, $arrayofjs = [], $arrayofcss = [])
+function llxHeaderVierge($title, $head = "", $disablejs = 0, $disablehead = 0, $arrayofjs = [], $arrayofcss = [], $ws = '')  // @phan-suppress-current-line PhanRedefineFunction
 {
 	global $conf, $langs, $mysoc;
 
@@ -116,38 +123,8 @@ function llxHeaderVierge($title, $head = "", $disablejs = 0, $disablehead = 0, $
 
 	print '<body id="mainbody" class="publicnewmemberform">';
 
-	// Define urllogo
-	$urllogo = DOL_URL_ROOT.'/theme/common/login_logo.png';
-
-	if (!empty($mysoc->logo_small) && is_readable($conf->mycompany->dir_output.'/logos/thumbs/'.$mysoc->logo_small)) {
-		$urllogo = DOL_URL_ROOT.'/viewimage.php?cache=1&amp;modulepart=mycompany&amp;file='.urlencode('logos/thumbs/'.$mysoc->logo_small);
-	} elseif (!empty($mysoc->logo) && is_readable($conf->mycompany->dir_output.'/logos/'.$mysoc->logo)) {
-		$urllogo = DOL_URL_ROOT.'/viewimage.php?cache=1&amp;modulepart=mycompany&amp;file='.urlencode('logos/'.$mysoc->logo);
-	} elseif (is_readable(DOL_DOCUMENT_ROOT.'/theme/dolibarr_logo.svg')) {
-		$urllogo = DOL_URL_ROOT.'/theme/dolibarr_logo.svg';
-	}
-
-	print '<div class="center">';
-
-	// Output html code for logo
-	if ($urllogo) {
-		print '<div class="backgreypublicpayment">';
-		print '<div class="logopublicpayment">';
-		print '<img id="dolpaymentlogo" src="'.$urllogo.'">';
-		print '</div>';
-		if (!getDolGlobalString('MAIN_HIDE_POWERED_BY')) {
-			print '<div class="poweredbypublicpayment opacitymedium right"><a class="poweredbyhref" href="https://www.dolibarr.org?utm_medium=website&utm_source=poweredby" target="dolibarr" rel="noopener">'.$langs->trans("PoweredBy").'<br><img class="poweredbyimg" src="'.DOL_URL_ROOT.'/theme/dolibarr_logo.svg" width="80px"></a></div>';
-		}
-		print '</div>';
-	}
-
-	if (getDolGlobalString('PARTNERSHIP_IMAGE_PUBLIC_REGISTRATION')) {
-		print '<div class="backimagepublicregistration">';
-		print '<img id="idPARTNERSHIP_IMAGE_PUBLIC_INTERFACE" src="' . getDolGlobalString('PARTNERSHIP_IMAGE_PUBLIC_REGISTRATION').'">';
-		print '</div>';
-	}
-
-	print '</div>';
+	include_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
+	htmlPrintOnlineHeader($mysoc, $langs, 1, getDolGlobalString('PARTNERSHIP_PUBLIC_INTERFACE_TOPIC'), 'PARTNERSHIP_IMAGE_PUBLIC_REGISTRATION');
 
 	print '<div class="divmainbodylarge">';
 }
@@ -155,9 +132,11 @@ function llxHeaderVierge($title, $head = "", $disablejs = 0, $disablehead = 0, $
 /**
  * Show footer for new member
  *
+ * Note: also called by functions.lib:recordNotFound
+ *
  * @return	void
  */
-function llxFooterVierge()
+function llxFooterVierge()  // @phan-suppress-current-line PhanRedefineFunction
 {
 	global $conf, $langs;
 
@@ -200,7 +179,7 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 	}
 	if (!GETPOST('societe')) {
 		$error++;
-		$errmsg .= $langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("societe"))."<br>\n";
+		$errmsg .= $langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("ThirdParty"))."<br>\n";
 	}
 	if (!GETPOST('lastname')) {
 		$error++;
@@ -267,7 +246,7 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 		$company = new Societe($db);
 		$result = $company->fetch(0, GETPOST('societe'));
 		if ($result == 0) { // if entry with name not found, we search using the email
-			$result1 = $company->fetch(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, GETPOST('email'));
+			$result1 = $company->fetch(0, '', '', '', '', '', '', '', '', '', GETPOST('email'));
 			if ($result1 > 0) {
 				$error++;
 				$errmsg = $langs->trans("EmailAlreadyExistsPleaseRewriteYourCompanyName");
@@ -298,35 +277,54 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 			$errmsg = $langs->trans("TwoRecordsOfCompanyName");
 		} else {
 			$partnership->fk_soc = $company->id;
-			// update thirdparty fields
-			if (empty($company->address)) {
-				$company->address = GETPOST('address');
-			}
-			if (empty($company->zip)) {
-				$company->zip = GETPOST('zipcode');
-			}
-			if (empty($company->town)) {
-				$company->town = GETPOST('town');
-			}
-			if (empty($company->country_id)) {
-				$company->country_id = GETPOSTINT('country_id');
-			}
-			if (empty($company->email)) {
-				$company->email = GETPOST('email');
-			}
-			if (empty($company->url)) {
-				$company->url = GETPOST('url');
-			}
-			if (empty($company->state_id)) {
-				$company->state_id = GETPOSTINT('state_id');
-			}
-			if (empty($company->name_alias)) {
-				$company->name_alias = dolGetFirstLastname(GETPOST('firstname'), GETPOST('lastname'));
-			}
 
-			$res = $company->update(0, $user);
-			if ($res < 0) {
-				setEventMessages($company->error, $company->errors, 'errors');
+			// Existing thirdparty found: we do not update its record from this anonymous form.
+			// Visitor is not authenticated and we have no proof he belongs to this thirdparty,
+			// so we keep the submitted data into the partnership private note, a user will
+			// be able to record it manually if the information is confirmed.
+			$infolines = '';
+			if (GETPOST('email')) {
+				$infolines .= $langs->transnoentitiesnoconv("Email").' : '.GETPOST('email')."\n";
+			}
+			if (GETPOST('url')) {
+				$infolines .= $langs->transnoentitiesnoconv("Url").' : '.GETPOST('url')."\n";
+			}
+			if (GETPOST('address')) {
+				$infolines .= $langs->transnoentitiesnoconv("Address").' : '.GETPOST('address')."\n";
+			}
+			if (GETPOST('zipcode')) {
+				$infolines .= $langs->transnoentitiesnoconv("Zip").' : '.GETPOST('zipcode')."\n";
+			}
+			if (GETPOST('town')) {
+				$infolines .= $langs->transnoentitiesnoconv("Town").' : '.GETPOST('town')."\n";
+			}
+			if (GETPOSTINT('country_id') > 0) {
+				$infolines .= $langs->transnoentitiesnoconv("Country").' : '.getCountry(GETPOSTINT('country_id'), '', $db, $langs, 0)."\n";
+			}
+			if (GETPOSTINT('state_id') > 0) {
+				$infolines .= $langs->transnoentitiesnoconv("State").' : '.getState(GETPOSTINT('state_id'), '2', $db, 0, $langs, 0)."\n";
+			}
+			if (GETPOST('firstname') || GETPOST('lastname')) {
+				$infolines .= $langs->transnoentitiesnoconv("Name").' : '.dolGetFirstLastname(GETPOST('firstname'), GETPOST('lastname'))."\n";
+			}
+			if ($infolines) {
+				$tagdaydate = dol_print_date(dol_now(), '%Y%m%d', 'tzserver');
+				$tagstart = '--- '.$tagdaydate.' info sent from partnership public page ---';
+				$tagend = '--- '.$tagdaydate.' info end ---';
+				$section = $tagstart."\n".rtrim($infolines)."\n".$tagend;
+
+				// If a section for the same day is already into the note, we replace it
+				// instead of adding a new one, to avoid duplicated content when the
+				// form is submitted several times during the same day.
+				$pattern = '/'.preg_quote($tagstart, '/').'.*?'.preg_quote($tagend, '/').'/s';
+				if (!empty($partnership->note_private) && preg_match($pattern, $partnership->note_private)) {
+					$newnote = preg_replace($pattern, $section, $partnership->note_private);
+					if (is_string($newnote)) {
+						$partnership->note_private = $newnote;
+					}
+				} else {
+					$partnership->note_private = dol_concatdesc($partnership->note_private, $section);
+				}
 			}
 		}
 
@@ -451,11 +449,7 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 							$urlback .= '&email='.urlencode(GETPOST('email'));
 						}
 						if (getDolGlobalString('PAYMENT_SECURITY_TOKEN()) {
-							if (getDolGlobalString('PAYMENT_SECURITY_TOKEN_UNIQUE()) {
-								$urlback .= '&securekey='.urlencode(dol_hash(getDolGlobalString('PAYMENT_SECURITY_TOKEN').'membersubscription'.$partnership->ref, '2'));
-							} else {
-								$urlback .= '&securekey='.urlencode(getDolGlobalString('PAYMENT_SECURITY_TOKEN'));
-							}
+							$urlback .= '&securekey='.urlencode(dol_hash(getDolGlobalString('PAYMENT_SECURITY_TOKEN').'membersubscription'.$partnership->ref, '2'));
 						}
 					} elseif (getDolGlobalString('PARTNERSHIP_NEWFORM_PAYONLINE') == 'paybox') {
 						$urlback = DOL_MAIN_URL_ROOT.'/public/paybox/newpayment.php?from=partnershipnewform&source=membersubscription&ref='.urlencode($partnership->ref);
@@ -466,11 +460,7 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 							$urlback .= '&email='.urlencode(GETPOST('email'));
 						}
 						if (getDolGlobalString('PAYMENT_SECURITY_TOKEN')) {
-							if (getDolGlobalString('PAYMENT_SECURITY_TOKEN_UNIQUE')) {
-								$urlback .= '&securekey='.urlencode(dol_hash(getDolGlobalString('PAYMENT_SECURITY_TOKEN').'membersubscription'.$partnership->ref, '2'));
-							} else {
-								$urlback .= '&securekey='.urlencode(getDolGlobalString('PAYMENT_SECURITY_TOKEN'));
-							}
+							$urlback .= '&securekey='.urlencode(dol_hash(getDolGlobalString('PAYMENT_SECURITY_TOKEN').'membersubscription'.$partnership->ref, '2'));
 						}
 					} elseif (getDolGlobalString('PARTNERSHIP_NEWFORM_PAYONLINE') == 'paypal') {
 						$urlback = DOL_MAIN_URL_ROOT.'/public/paypal/newpayment.php?from=partnershipnewform&source=membersubscription&ref='.urlencode($partnership->ref);
@@ -481,11 +471,7 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 							$urlback .= '&email='.urlencode(GETPOST('email'));
 						}
 						if (getDolGlobalString('PAYMENT_SECURITY_TOKEN')) {
-							if (getDolGlobalString('PAYMENT_SECURITY_TOKEN_UNIQUE')) {
-								$urlback .= '&securekey='.urlencode(dol_hash(getDolGlobalString('PAYMENT_SECURITY_TOKEN').'membersubscription'.$partnership->ref, '2'));
-							} else {
-								$urlback .= '&securekey='.urlencode(getDolGlobalString('PAYMENT_SECURITY_TOKEN'));
-							}
+							$urlback .= '&securekey='.urlencode(dol_hash(getDolGlobalString('PAYMENT_SECURITY_TOKEN').'membersubscription'.$partnership->ref, '2'));
 						}
 					} elseif (getDolGlobalString('PARTNERSHIP_NEWFORM_PAYONLINE') == 'stripe') {
 						$urlback = DOL_MAIN_URL_ROOT.'/public/stripe/newpayment.php?from=partnershipnewform&source=membersubscription&ref='.$partnership->ref;
@@ -496,11 +482,7 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 							$urlback .= '&email='.urlencode(GETPOST('email'));
 						}
 						if (getDolGlobalString('PAYMENT_SECURITY_TOKEN')) {
-							if (getDolGlobalString('PAYMENT_SECURITY_TOKEN_UNIQUE')) {
-								$urlback .= '&securekey='.urlencode(dol_hash(getDolGlobalString('PAYMENT_SECURITY_TOKEN').'membersubscription'.$partnership->ref, '2'));
-							} else {
-								$urlback .= '&securekey='.urlencode(getDolGlobalString('PAYMENT_SECURITY_TOKEN'));
-							}
+							$urlback .= '&securekey='.urlencode(dol_hash(getDolGlobalString('PAYMENT_SECURITY_TOKEN').'membersubscription'.$partnership->ref, '2'));
 						}
 					} else {
 						dol_print_error(null, "Autosubscribe form is setup to ask an online payment for a not managed online payment");
@@ -663,7 +645,7 @@ print '<tr><td>'.$langs->trans('Country').'</td><td>';
 print img_picto('', 'country', 'class="pictofixedwidth"');
 $country_id = GETPOSTINT('country_id');
 if (!$country_id && getDolGlobalString('PARTNERSHIP_NEWFORM_FORCECOUNTRYCODE')) {
-	$country_id = getCountry($conf->global->PARTNERSHIP_NEWFORM_FORCECOUNTRYCODE, '2', $db, $langs);
+	$country_id = getCountry(getDolGlobalString('PARTNERSHIP_NEWFORM_FORCECOUNTRYCODE'), '2', $db, $langs);
 }
 if (!$country_id && !empty($conf->geoipmaxmind->enabled)) {
 	$country_code = dol_user_country();
@@ -683,7 +665,7 @@ print '</td></tr>';
 if (!getDolGlobalString('SOCIETE_DISABLE_STATE')) {
 	print '<tr><td class="wordbreak">'.$langs->trans('State').'</td><td>';
 	if ($country_code) {
-		print $formcompany->select_state(GETPOST("state_id"), $country_code);
+		print $formcompany->select_state(GETPOSTINT("state_id"), $country_code);
 	}
 	print '</td></tr>';
 }

@@ -84,16 +84,19 @@ function doc_label_pdf_create($db, $arrayofrecords, $modele, $outputlangs, $outp
 
 	$error = 0;
 
-	// Increase limit for PDF build
-	$err = error_reporting();
-	error_reporting(0);
-	@set_time_limit(120);
-	error_reporting($err);
+	// Increase limit for PDF build. Never reduce a higher or unlimited (0) limit: on Windows, the limit counts the real time.
+	$max_execution_time = (int) ini_get('max_execution_time');
+	if ($max_execution_time > 0) {
+		$err = error_reporting();
+		error_reporting(0);
+		@set_time_limit(max(120, $max_execution_time));
+		error_reporting($err);
+	}
 
 	$code = '';
 	$srctemplatepath = '';
 
-	// Positionne le modele sur le nom du modele a utiliser
+	// Set the model to the name of the model to use
 	if (!dol_strlen($modele)) {
 		if (getDolGlobalString('ADHERENT_ETIQUETTE_TYPE')) {
 			$code = getDolGlobalString('ADHERENT_ETIQUETTE_TYPE');
@@ -172,7 +175,7 @@ function doc_label_pdf_create($db, $arrayofrecords, $modele, $outputlangs, $outp
 				header('Content-Disposition: inline; filename="'.$filename.'"');
 			}
 
-			// Ajout directives pour resoudre bug IE
+			// Add directives to fix IE bug
 			header('Cache-Control: Public, must-revalidate');
 			header('Pragma: public');
 

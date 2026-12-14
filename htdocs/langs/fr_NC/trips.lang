@@ -1,0 +1,2 @@
+# Dolibarr language file - Source file is en_US - trips
+ExpenseReportVatRateHelp=Saisissez la TGC taux qui vous est applicable Comptabilité, c'est-à-dire la TGC déductible dans votre déclaration de TGC. La TGC facturée par un autre pays (par exemple, le carburant ou un hôtel à l'étranger) n'est pas déductible : saisissez ce type de facture avec un taux de TGC taux de 0. Si vous récupérez cette TGC étrangère auprès de l'autre pays (dans l'UE, via la procédure de remboursement de la TGC), enregistrez-la sur un compte distinct et non comme une dépense.
