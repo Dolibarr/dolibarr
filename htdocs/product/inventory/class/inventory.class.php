@@ -29,6 +29,7 @@
 // Put here all includes required by your class file
 require_once DOL_DOCUMENT_ROOT.'/core/class/commonobject.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/commonobjectline.class.php';
+require_once DOL_DOCUMENT_ROOT.'/product/stock/class/productlot.class.php';
 //require_once DOL_DOCUMENT_ROOT . '/societe/class/societe.class.php';
 //require_once DOL_DOCUMENT_ROOT . '/product/class/product.class.php';
 
@@ -274,7 +275,7 @@ class Inventory extends CommonObject
 			// Scan existing stock to prefill the inventory
 			$sql = "SELECT ps.rowid, ps.fk_entrepot as fk_warehouse, ps.fk_product, ps.reel,";
 			if (isModEnabled('productbatch')) {
-				$sql .= " COALESCE(pb.batch, '') as batch, pb.qty as qty,";
+				$sql .= " COALESCE(pb.batch, '') as batch, pb.qty as qty, COALESCE(pl.eatby, pb.eatby) as eatby, COALESCE(pl.sellby, pb.sellby) as sellby,";
 			} else {
 				$sql .= " '' as batch, 0 as qty,";
 			}
@@ -282,6 +283,7 @@ class Inventory extends CommonObject
 			$sql .= " FROM ".$this->db->prefix()."product_stock as ps";
 			if (isModEnabled('productbatch')) {
 				$sql .= " LEFT JOIN ".$this->db->prefix()."product_batch as pb ON pb.fk_product_stock = ps.rowid";
+				$sql .= " LEFT JOIN ".$this->db->prefix()."product_lot as pl ON pl.fk_product = ps.fk_product AND pl.batch = pb.batch";
 			}
 			$sql .= ", ".$this->db->prefix()."product as p, ".$this->db->prefix()."entrepot as e";
 			$sql .= " WHERE p.entity IN (".getEntity('product').")";
@@ -335,6 +337,8 @@ class Inventory extends CommonObject
 					$inventoryline->fk_warehouse = $obj->fk_warehouse;
 					$inventoryline->fk_product = $obj->fk_product;
 					$inventoryline->batch = $obj->batch;
+					$inventoryline->eatby = $this->db->jdate($obj->eatby);
+					$inventoryline->sellby = $this->db->jdate($obj->sellby);
 					$inventoryline->datec = dol_now();
 
 					if (isModEnabled('productbatch')) {
@@ -845,6 +849,8 @@ class InventoryLine extends CommonObjectLine
 		'fk_warehouse'  => array('type' => 'integer:Entrepot:product/stock/class/entrepot.class.php', 'label' => 'Warehouse', 'visible' => 1, 'enabled' => 1, 'position' => 30, 'index' => 1, 'help' => 'LinkToThirdparty'),
 		'fk_product'    => array('type' => 'integer:Product:product/class/product.class.php', 'label' => 'Product', 'visible' => 1, 'enabled' => 1, 'position' => 32, 'index' => 1, 'help' => 'LinkToProduct'),
 		'batch'         => array('type' => 'string', 'label' => 'Batch', 'visible' => 1, 'enabled' => 1, 'position' => 32, 'index' => 1, 'help' => 'LinkToProduct'),
+		'eatby'         => array('type' => 'date', 'label' => 'EatBy', 'visible' => 1, 'enabled' => 1, 'position' => 33, 'help' => 'Eat-by date of the lot'),
+		'sellby'        => array('type' => 'date', 'label' => 'SellBy', 'visible' => 1, 'enabled' => 1, 'position' => 34, 'help' => 'Sell-by date of the lot'),
 		'datec'         => array('type' => 'datetime', 'label' => 'DateCreation', 'enabled' => 1, 'visible' => -2, 'notnull' => 1, 'position' => 500),
 		'tms'           => array('type' => 'timestamp', 'label' => 'DateModification', 'enabled' => 1, 'visible' => -2, 'notnull' => 1, 'position' => 501),
 		'qty_stock'     => array('type' => 'double', 'label' => 'QtyFound', 'visible' => 1, 'enabled' => 1, 'position' => 32, 'index' => 1, 'help' => 'Qty we found/want (to define during draft edition)'),
@@ -863,6 +869,8 @@ class InventoryLine extends CommonObjectLine
 	public $fk_warehouse;
 	public $fk_product;
 	public $batch;
+	public $eatby;
+	public $sellby;
 	public $datec;
 
 	/**

@@ -431,3 +431,6 @@ ALTER TABLE llx_asset_model ADD COLUMN ref_ext varchar(255) AFTER ref;
 
 ALTER TABLE llx_adherent MODIFY COLUMN societe VARCHAR(128);
 
+ALTER TABLE llx_inventorydet ADD COLUMN eatby date DEFAULT NULL;
+ALTER TABLE llx_inventorydet ADD COLUMN sellby date DEFAULT NULL;
+

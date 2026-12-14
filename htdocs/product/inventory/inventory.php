@@ -56,6 +56,8 @@ $fk_warehouse = GETPOSTINT('fk_warehouse');
 $fk_product = GETPOSTINT('fk_product');
 $lineid = GETPOSTINT('lineid');
 $batch = GETPOST('batch', 'alphanohtml');
+$eatby = GETPOSTDATE('eatbydate', '', 'tzuserrel');
+$sellby = GETPOSTDATE('sellbydate', '', 'tzuserrel');
 $totalExpectedValuation = 0;
 $totalRealValuation = 0;
 if (!getDolGlobalString('MAIN_USE_ADVANCED_PERMS')) {
@@ -149,7 +151,7 @@ if (empty($reshook)) {
 		$db->begin();
 
 		$sql = 'SELECT id.rowid, id.datec as date_creation, id.tms as date_modification, id.fk_inventory, id.fk_warehouse,';
-		$sql .= ' id.fk_product, id.batch, id.qty_stock, id.qty_view, id.qty_regulated, id.pmp_real';
+		$sql .= ' id.fk_product, id.batch, id.qty_stock, id.qty_view, id.qty_regulated, id.pmp_real, id.eatby, id.sellby';
 		$sql .= ' FROM '.MAIN_DB_PREFIX.'inventorydet as id';
 		$sql .= ' WHERE id.fk_inventory = '.((int) $object->id);
 		$sql .= ' ORDER BY id.rowid';
@@ -198,6 +200,29 @@ if (empty($reshook)) {
 					}
 				}
 
+				// Check the mandatory sell-by/eat-by dates for each line with a lot (#42913)
+				if (isModEnabled('productbatch') && $product_static->hasbatch() && !empty($line->batch)) {
+					$sellby_line = $line->sellby;
+					$eatby_line = $line->eatby;
+					if (empty($sellby_line) && empty($eatby_line)) {
+						// Dates not set on the inventory line, try with the dates of the lot already recorded
+						$tmplot = new Productlot($db);
+						$resplot = $tmplot->fetch(0, $line->fk_product, $line->batch);
+						if ($resplot > 0) {
+							$sellby_line = $tmplot->sellby;
+							$eatby_line = $tmplot->eatby;
+						}
+					}
+					$errorMsgArr = Productlot::checkSellOrEatByMandatoryFromProductAndDates($product_static, $sellby_line, $eatby_line);
+					if (!empty($errorMsgArr)) {
+						$error++;
+						foreach ($errorMsgArr as $errorMessage) {
+							setEventMessages($product_static->ref.' - '.$line->batch.' : '.$errorMessage, null, 'errors');
+						}
+						break;
+					}
+				}
+
 				if (!is_null($qty_view)) {
 					$stock_movement_qty = price2num($qty_view - $realqtynow, 'MS');
 					//print "Process inventory line ".$line->rowid." product=".$product_static->id." realqty=".$realqtynow." qty_stock=".$qty_stock." qty_view=".$qty_view." warehouse=".$line->fk_warehouse." qty to move=".$stock_movement_qty."<br>\n";
@@ -217,7 +242,7 @@ if (empty($reshook)) {
 							$price = $line->pmp_real;
 						}
 
-						$idstockmove = $stockmovment->_create($user, $line->fk_product, $line->fk_warehouse, $stock_movement_qty, $movement_type, $price, $langs->trans('LabelOfInventoryMovemement', $object->ref), $inventorycode, $datemovement, '', '', $line->batch);
+						$idstockmove = $stockmovment->_create($user, $line->fk_product, $line->fk_warehouse, $stock_movement_qty, $movement_type, $price, $langs->trans('LabelOfInventoryMovemement', $object->ref), $inventorycode, $datemovement, $db->jdate($line->eatby), $db->jdate($line->sellby), $line->batch);
 						if ($idstockmove < 0) {
 							$error++;
 							setEventMessages($stockmovment->error, $stockmovment->errors, 'errors');
@@ -410,6 +435,17 @@ if (empty($reshook)) {
 				$langs->load("errors");
 				setEventMessages($langs->trans("ErrorProductDoesNotNeedBatchNumber", $tmpproduct->ref), null, 'errors');
 			}
+			if (empty($error) && !empty($batch)) {
+				// Check the mandatory sell-by/eat-by dates of the product, so the inventory can be recorded later (#42913)
+				$errorMsgArr = Productlot::checkSellOrEatByMandatoryFromProductIdAndDates($fk_product, $sellby, $eatby);
+				if (!empty($errorMsgArr)) {
+					$error++;
+					$langs->load("errors");
+					foreach ($errorMsgArr as $errorMessage) {
+						setEventMessages($tmpproduct->ref.' : '.$errorMessage, null, 'errors');
+					}
+				}
+			}
 		}
 		if (!$error) {
 			$tmp = new InventoryLine($db);
@@ -417,6 +453,8 @@ if (empty($reshook)) {
 			$tmp->fk_warehouse = $fk_warehouse;
 			$tmp->fk_product = $fk_product;
 			$tmp->batch = $batch;
+			$tmp->eatby = $eatby;
+			$tmp->sellby = $sellby;
 			$tmp->datec = $now;
 			$tmp->qty_view = $qty;
 
@@ -589,6 +627,9 @@ print dol_get_fiche_end();
 
 print '<form id="formrecord" name="formrecord" method="POST" action="'.$_SERVER["PHP_SELF"].'?page='.$page.'&id='.$object->id.'">';
 print '<input type="hidden" name="token" value="'.newToken().'">';
+// Hidden submit button so pressing Enter in a qty input saves the lines
+// instead of triggering the first visible submit button (the Add button of the new line row)
+print '<input type="submit" name="save" value="1" style="display:none">';
 print '<input type="hidden" name="action" value="updateinventorylines">';
 print '<input type="hidden" name="id" value="'.$object->id.'">';
 if ($backtopage) {
@@ -947,6 +988,16 @@ if (isModEnabled('productbatch')) {
 	print '<td>';
 	print $langs->trans("Batch");
 	print '</td>';
+	if (!getDolGlobalString('PRODUCT_DISABLE_SELLBY')) {
+		print '<td>';
+		print $langs->trans("SellByDate");
+		print '</td>';
+	}
+	if (!getDolGlobalString('PRODUCT_DISABLE_EATBY')) {
+		print '<td>';
+		print $langs->trans("EatByDate");
+		print '</td>';
+	}
 }
 if ($object->status == $object::STATUS_DRAFT || $object->status == $object::STATUS_VALIDATED) {
 	// Expected quantity = If inventory is open: Quantity currently in stock (may change if stock movement are done during the inventory)
@@ -994,8 +1045,18 @@ if ($object->status == $object::STATUS_DRAFT || $object->status == $object::STAT
 	print '</td>';
 	if (isModEnabled('productbatch')) {
 		print '<td>';
-		print '<input type="text" name="batch" class="maxwidth100" value="'.(GETPOSTISSET('batch') ? GETPOST('batch') : '').'">';
+		print '<input type="text" name="batch" class="maxwidth100" onkeydown="if (event.keyCode == 13) { jQuery(\'input[name=addline]\').trigger(\'click\'); return false; }" value="'.(GETPOSTISSET('batch') ? GETPOST('batch') : '').'">';
 		print '</td>';
+		if (!getDolGlobalString('PRODUCT_DISABLE_SELLBY')) {
+			print '<td>';
+			print $form->selectDate($sellby, 'sellbydate', 0, 0, 1, "addline", 1, 0, 0);
+			print '</td>';
+		}
+		if (!getDolGlobalString('PRODUCT_DISABLE_EATBY')) {
+			print '<td>';
+			print $form->selectDate($eatby, 'eatbydate', 0, 0, 1, "addline", 1, 0, 0);
+			print '</td>';
+		}
 	}
 	print '<td class="right"></td>';
 	if (getDolGlobalString('INVENTORY_MANAGE_REAL_PMP')) {
@@ -1004,7 +1065,7 @@ if ($object->status == $object::STATUS_DRAFT || $object->status == $object::STAT
 		print '<td class="right">';
 		print '</td>';
 		print '<td class="right">';
-		print '<input type="text" name="qtytoadd" class="maxwidth75" value="">';
+		print '<input type="text" name="qtytoadd" class="maxwidth75" onkeydown="if (event.keyCode == 13) { jQuery(\'input[name=addline]\').trigger(\'click\'); return false; }" value="">';
 		print '</td>';
 		print '<td class="right">';
 		print '</td>';
@@ -1012,7 +1073,7 @@ if ($object->status == $object::STATUS_DRAFT || $object->status == $object::STAT
 		print '</td>';
 	} else {
 		print '<td class="right">';
-		print '<input type="text" name="qtytoadd" class="maxwidth75" value="">';
+		print '<input type="text" name="qtytoadd" class="maxwidth75" onkeydown="if (event.keyCode == 13) { jQuery(\'input[name=addline]\').trigger(\'click\'); return false; }" value="">';
 		print '</td>';
 	}
 	// Actions
@@ -1028,7 +1089,7 @@ if ($object->status == $object::STATUS_DRAFT || $object->status == $object::STAT
 
 // Request to show lines of inventory (prefilled after start/validate step)
 $sql = 'SELECT id.rowid, id.datec as date_creation, id.tms as date_modification, id.fk_inventory, id.fk_warehouse,';
-$sql .= ' id.fk_product, id.batch, id.qty_stock, id.qty_view, id.qty_regulated, id.fk_movement, id.pmp_real, id.pmp_expected';
+$sql .= ' id.fk_product, id.batch, id.qty_stock, id.qty_view, id.qty_regulated, id.fk_movement, id.pmp_real, id.pmp_expected, id.eatby, id.sellby';
 $sql .= ' FROM '.MAIN_DB_PREFIX.'inventorydet as id';
 $sql .= ' WHERE id.fk_inventory = '.((int) $object->id);
 $sql .= $db->order('id.rowid', 'ASC');
@@ -1095,6 +1156,16 @@ if ($resql) {
 				print dol_escape_htmltag($obj->batch);
 			}
 			print '</td>';
+			if (!getDolGlobalString('PRODUCT_DISABLE_SELLBY')) {
+				print '<td>';
+				print dol_print_date($obj->sellby, 'day');
+				print '</td>';
+			}
+			if (!getDolGlobalString('PRODUCT_DISABLE_EATBY')) {
+				print '<td>';
+				print dol_print_date($obj->eatby, 'day');
+				print '</td>';
+			}
 		}
 
 		// Expected quantity = If inventory is open: Quantity currently in stock (may change if stock movement are done during the inventory)
