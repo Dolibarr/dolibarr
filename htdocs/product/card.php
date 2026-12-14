@@ -365,6 +365,10 @@ if (empty($reshook)) {
 						'Reception' => '/reception/class/reception.class.php',
 						'SupplierProposal' => '/supplier_proposal/class/supplier_proposal.class.php',
 					);
+					// Tables of this module exist only if module was enabled once
+					if ($db->DDLListTables((string) $conf->db->name, $db->prefix().'mrp_mo')) {
+						$objects['Mo'] = '/mrp/class/mo.class.php';
+					}
 
 					// First, all core objects must update their tables
 					foreach ($objects as $object_name => $object_file) {
