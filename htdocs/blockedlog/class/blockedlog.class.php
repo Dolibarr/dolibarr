@@ -1570,8 +1570,10 @@ class BlockedLog
 							throw new Exception("Failed to get the remote obfuscation key. We can't record the end of chain flag file so we abort the transaction.");
 						}
 						$stringtowriteencoded = dolEncrypt($stringtowrite, $remoteobfuscationkey, '', '', 'dolobfuscationv1-'.$mysoc->idprof1.'-'.$this->id);
+						$flagnote = $this->getObfuscationNote('dolobfuscationv1', $remoteobfuscationkey);
 					} else {
 						$stringtowriteencoded = dolEncrypt($stringtowrite, '', '', '', 'dolcrypt-'.$mysoc->idprof1.'-'.$this->id);
+						$flagnote = $this->getObfuscationNote('dolcrypt');
 					}
 
 
@@ -1594,7 +1596,7 @@ class BlockedLog
 						$resql = $this->db->query($sql);
 
 						$sql = "INSERT INTO ".MAIN_DB_PREFIX."const(name, value, type, visible, note, entity)";
-						$sql .= " VALUES('".$this->db->escape(basename($lockfile))."', '".$this->db->escape($stringtowriteencoded)."', 'chaine', 0, 'Blockedlog end of chain flag', ".((int) $conf->entity).")";
+						$sql .= " VALUES('".$this->db->escape(basename($lockfile))."', '".$this->db->escape($stringtowriteencoded)."', 'chaine', 0, '".$this->db->escape('Blockedlog end of chain flag - '.$flagnote)."', ".((int) $conf->entity).")";
 						$resql = $this->db->query($sql);
 						if (!$resql) {
 							throw new Exception("Cannot update the blockedlog .end flag ".basename($lockfile));
@@ -1862,6 +1864,27 @@ class BlockedLog
 
 
 	/**
+	 * Return the note describing the key used to obfuscate a value (only the 3 first characters of the key are shown).
+	 *
+	 * @param	string	$obfuscationmode		Obfuscation mode ('dolobfuscationv1...' or 'dolcrypt...')
+	 * @param	string	$keyusedforencryption	Key used for encryption. If empty, the default key of dolEncrypt() is used.
+	 * @return	string							Note
+	 */
+	public function getObfuscationNote($obfuscationmode, $keyusedforencryption = '')
+	{
+		global $conf;
+
+		if (preg_match('/^dolobfuscationv1/', $obfuscationmode)) {
+			return 'Obfuscated with the obfuscation key: '.dol_substr((string) $keyusedforencryption, 0, 3).'...';
+		}
+		if (empty($keyusedforencryption)) {
+			$keyusedforencryption = !empty($conf->file->dolcrypt_key) ? $conf->file->dolcrypt_key : $conf->file->instance_unique_id;
+		}
+
+		return 'Obfuscated with the instance unique id: '.dol_substr((string) $keyusedforencryption, 0, 3).'...';
+	}
+
+	/**
 	 * Save the HMAC secret key into database.
 	 *
 	 * @param	string		$hmac_secret_key		HMAC secret key ('BLOCKEDLOG_HMAC_KEY...')
@@ -1904,11 +1927,7 @@ class BlockedLog
 		}
 
 		// Save the 3 first characters of the key used for encryption into the note
-		if (preg_match('/^dolobfuscationv1/', $obfuscationmode)) {
-			$note = 'Generated with obfuscation key: '.dol_substr((string) $keyusedforencryption, 0, 3).'...';
-		} else {
-			$note = 'Generated with instance unique id: '.dol_substr((string) $keyusedforencryption, 0, 3).'...';
-		}
+		$note = $this->getObfuscationNote($obfuscationmode, $keyusedforencryption);
 
 		// Clear cache
 		unset($conf->cache['hmac_encoded_secret_key_'.((int) $this->entity)]);

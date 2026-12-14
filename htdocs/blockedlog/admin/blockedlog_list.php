@@ -566,6 +566,7 @@ if (is_array($blocks)) {
 
 	$lockfile = $block_static->getEndOfChainFlagFile();
 	$lockline = '';
+	$headstring = '';	// Decoded content of the end of chain flag
 
 	// Check that there was no deletion on the end of chain.
 	// Note: We can find a similar code into the blockedlog_archive
@@ -759,11 +760,17 @@ if (is_array($blocks)) {
 			print '</td>';
 
 			// Status
+			$titlevalid = $langs->transnoentitiesnoconv('OkCheckFingerprintValidity');
+			$cssvalid = '';
+			if ($block->id == $lastrecord['id'] && $headstring != '') {	// On last record of chain, we also show the decoded end of chain flag
+				$titlevalid .= "\n".$langs->transnoentitiesnoconv('EndOfChainFlag').' ('.basename($lockfile).'): '.$headstring;
+				$cssvalid = ' classfortooltip';
+			}
 			print '<td class="center">';
 			if (!$checkresult[$block->id] || ($loweridinerror && $block->id >= $loweridinerror)) {	// If error
 				if ($checkresult[$block->id]) {
 					//print '<span class="badge badge-status4 badge-status" title="'.dolPrintHTMLForAttribute($langs->trans('OkCheckFingerprintValidityButChainIsKo')).'">'.$langs->trans("StatusValid").'</span>';
-					print '<span class="badge badge-status4 badge-status" title="'.dolPrintHTMLForAttribute($langs->trans('OkCheckFingerprintValidity')).'">'.$langs->trans("StatusValid").'</span>';
+					print '<span class="badge badge-status4 badge-status'.$cssvalid.'" title="'.dolPrintHTMLForAttribute($titlevalid).'">'.$langs->trans("StatusValid").'</span>';
 				} elseif ($block->action == 'MODULE_RESET') {
 					// Old action code on old version.
 					print '<span class="badge badge-status8 badge-status" title="'.dolPrintHTMLForAttribute('Module has been disabled').'">OK</span>';
@@ -782,7 +789,7 @@ if (is_array($blocks)) {
 					print dolPrintHTMLForAttribute($alt).'">KO</span>';
 				}
 			} else {
-				print '<span class="badge badge-status4 badge-status" title="'.$langs->trans('OkCheckFingerprintValidity').'">'.$langs->trans("StatusValid").'</span>';
+				print '<span class="badge badge-status4 badge-status'.$cssvalid.'" title="'.dolPrintHTMLForAttribute($titlevalid).'">'.$langs->trans("StatusValid").'</span>';
 			}
 
 			// Add debug information

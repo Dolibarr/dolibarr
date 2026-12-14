@@ -737,8 +737,10 @@ function migrate_blockedlog_add_end_file()
 			}
 
 			$stringtowriteencoded = dolEncrypt($stringtowrite, $remoteobfuscationkey, '', '', 'dolobfuscationv1-'.$mysoc->idprof1.'-'.$blocklog_static->id);
+			$flagnote = $blocklog_static->getObfuscationNote('dolobfuscationv1', $remoteobfuscationkey);
 		} else {
 			$stringtowriteencoded = dolEncrypt($stringtowrite, '', '', '', 'dolcrypt-'.$mysoc->idprof1.'-'.$blocklog_static->id);
+			$flagnote = $blocklog_static->getObfuscationNote('dolcrypt');
 		}
 
 		// Update or create the .end flag file.
@@ -764,7 +766,7 @@ function migrate_blockedlog_add_end_file()
 			$resql = $db->query($sql);
 
 			$sql = "INSERT INTO ".MAIN_DB_PREFIX."const(name, value, type, visible, note, entity)";
-			$sql .= " VALUES('".$db->escape(basename($lockfile))."', '".$db->escape($stringtowriteencoded)."', 'chaine', 0, 'Blockedlog end of chain flag', ".((int) $conf->entity).")";
+			$sql .= " VALUES('".$db->escape(basename($lockfile))."', '".$db->escape($stringtowriteencoded)."', 'chaine', 0, '".$db->escape('Blockedlog end of chain flag - '.$flagnote)."', ".((int) $conf->entity).")";
 			$resql = $db->query($sql);
 			if (!$resql) {
 				print "Cannot open for writing the blockedlog .end file ".basename($lockfile);

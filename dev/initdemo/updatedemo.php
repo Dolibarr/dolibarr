@@ -68,18 +68,95 @@ include_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 include_once DOL_DOCUMENT_ROOT.'/blockedlog/class/blockedlog.class.php';
 
 
+/**
+ * Rewrite the blockedlog end of chain flag of current entity so it matches the last record (same encoding than BlockedLog::create()).
+ * If there is no more record, the flag is removed.
+ *
+ * @param	DoliDB	$db		Database handler
+ * @return	int<-1,1>		Return <0 if KO, >0 if OK
+ */
+function updateBlockedLogEndOfChainFlag($db)
+{
+	global $conf, $mysoc;
+
+	$block = new BlockedLog($db);
+	$lockfile = $block->getEndOfChainFlagFile();
+	$flagname = dol_basename($lockfile);
+
+	// Remove the current flag
+	if (defined('BLOCKEDLOG_END_FLAG_IN_A_FILE')) {
+		if (dol_is_file($lockfile)) {
+			dol_delete_file($lockfile, 1);
+		}
+	} else {
+		$sql = "DELETE FROM ".MAIN_DB_PREFIX."const WHERE name = '".$db->escape($flagname)."' AND entity = ".((int) $conf->entity);
+		if (!$db->query($sql)) {
+			print "Error ".$db->lasterror()."\n";
+			return -1;
+		}
+	}
+
+	$lastrecord = $block->getLastRecord();
+	if (empty($lastrecord['id'])) {
+		print "No more record in blockedlog, end of chain flag ".$flagname." removed\n";
+		return 1;
+	}
+	if ($block->fetch((int) $lastrecord['id']) <= 0) {
+		print "Error ".$block->error."\n";
+		return -1;
+	}
+
+	$stringtowrite = 'BLOCKEDLOGHEAD '.$block->id." ".dol_print_date($block->date_creation, 'dayhourrfc', 'gmt')." ".$block->signature;
+
+	if (isALNERunningVersion(1, ($block->action == 'MODULE_SET' ? 1 : 0)) && $mysoc->country_code == 'FR') {
+		$remoteobfuscationkey = $block->getObfuscationKey();
+		if (empty($remoteobfuscationkey)) {
+			print "Error: Failed to get the remote obfuscation key, end of chain flag ".$flagname." not updated\n";
+			return -1;
+		}
+		$stringtowriteencoded = dolEncrypt($stringtowrite, $remoteobfuscationkey, '', '', 'dolobfuscationv1-'.$mysoc->idprof1.'-'.$block->id);
+		$flagnote = $block->getObfuscationNote('dolobfuscationv1', $remoteobfuscationkey);
+	} else {
+		$stringtowriteencoded = dolEncrypt($stringtowrite, '', '', '', 'dolcrypt-'.$mysoc->idprof1.'-'.$block->id);
+		$flagnote = $block->getObfuscationNote('dolcrypt');
+	}
+
+	if (defined('BLOCKEDLOG_END_FLAG_IN_A_FILE')) {
+		dol_mkdir(dirname($lockfile));
+		if (file_put_contents($lockfile, $stringtowriteencoded."\n") === false) {
+			print "Error: Cannot write the end of chain flag file ".$lockfile."\n";
+			return -1;
+		}
+		dolChmod($lockfile);
+	} else {
+		$sql = "INSERT INTO ".MAIN_DB_PREFIX."const(name, value, type, visible, note, entity)";
+		$sql .= " VALUES('".$db->escape($flagname)."', '".$db->escape($stringtowriteencoded)."', 'chaine', 0, '".$db->escape('Blockedlog end of chain flag - '.$flagnote)."', ".((int) $conf->entity).")";
+		if (!$db->query($sql)) {
+			print "Error ".$db->lasterror()."\n";
+			return -1;
+		}
+	}
+
+	print "End of chain flag ".$flagname." set to ".$stringtowrite."\n";
+	return 1;
+}
+
+
 /*
  *	Main
  */
 
 print "***** ".$script_file." ".$confirm." *****\n";
 if (empty($confirm)) {
-	print "Usage: $script_file confirm|purgeveryoldmakerecentolder|purgecurrentyearandblockedlog|purgeallblockedlog\n";
+	print "Usage: $script_file confirm|purgeveryoldmakerecentolder|purgecurrentyearandblockedlog|purgeallblockedlog|regenerate\n";
 	print "  purgeveryoldmakerecentolder    Purge demo data (invoices, payments, ...) older than current year - 2 and make\n";
 	print "                                 remaining recent data 2 years older. Blockedlog records are kept.\n";
 	print "  purgecurrentyearandblockedlog  Same processing but dates are not shifted and data before current year are purged.\n";
 	print "                                 Only blockedlog records of current year are removed.\n";
 	print "  purgeallblockedlog             Purge completely the blockedlog table, without touching other data.\n";
+	print "  regenerate                     Recalculate the signatures of the blockedlog chain and its end of chain flag.\n";
+	print "                                 Demo only: the anomaly notes EndOfChainDeletionDetected are removed.\n";
+	print "                                 Records MODULE_RESET get the forced invalid signature 0000000000.\n";
 	print "Return code: 0 if success, <>0 if error\n";
 	exit(1);
 }
@@ -121,11 +198,11 @@ if ($confirm == 'regenerate') {
 
 	// Now restart request with all data, so without the limit(1) in sql request
 	$sql = "SELECT rowid, entity, date_creation, tms, user_fullname, action, module_source, pos_source, amounts_taxexcl, amounts, element, fk_object, date_object, ref_object,";
-	$sql .= " linktoref, linktype, signature, fk_user, object_data, object_version, object_format, debuginfo";
+	$sql .= " type_code, linktoref, linktype, signature, fk_user, object_data, object_version, object_format, note, debuginfo";
 	$sql .= " FROM ".MAIN_DB_PREFIX."blockedlog";
 	$sql .= " WHERE entity = ".((int) $entity);
 	$sql .= " AND rowid >= ".((int) $fromrowid);
-	$sql .= " ORDER BY date_creation ASC, rowid ASC"; // Required so later we can use the parameter $previoushash of checkSignature()
+	$sql .= " ORDER BY rowid ASC"; // Required so later we can use the parameter $previoushash of checkSignature(). Chain is on rowid (see getPreviousHash())
 
 	$i = 0;
 
@@ -164,6 +241,7 @@ if ($confirm == 'regenerate') {
 			$block_static->fk_object = $obj->fk_object;							// Not in signature
 			$block_static->date_object = $db->jdate($obj->date_object, $tz);	// jdate(date_object) is UTC
 			$block_static->ref_object = $obj->ref_object;
+			$block_static->type_code = $obj->type_code;
 
 			$block_static->linktoref = $obj->linktoref;
 			$block_static->linktype = $obj->linktype;
@@ -181,12 +259,27 @@ if ($confirm == 'regenerate') {
 			$block_static->object_format = $obj->object_format;					// Not in signature.
 			$block_static->object_version = $obj->object_version;				// Not in signature
 
+			// Demo only: remove the anomaly note EndOfChainDeletionDetected so the record is no more reported as KO
+			$note = $obj->note;
+			if (preg_match('/^EndOfChainDeletionDetected/', (string) $note)) {
+				$note = null;
+				$tmpsql = "UPDATE ".MAIN_DB_PREFIX."blockedlog SET note = NULL WHERE rowid = ".((int) $obj->rowid);
+				print "Remove note for ROWID ".$obj->rowid." with ".$tmpsql."\n";
+				$db->query($tmpsql);
+			}
+			$block_static->note = $note;
+
 			//$block_static->certified = ($obj->certified == 1);				// Not in signature
 
 			//var_dump($obj->date_creation, $tz, $block_static->date_creation);
 
 			// Build/Check the string for the signature
-			$signature = $block_static->checkSignature($previoushash, 2);
+			if ($obj->action == 'MODULE_RESET') {
+				// Same forced signature than when module is disabled (see modBlockedLog::remove()), so this record is always reported as KO
+				$signature = array('calculatedsignature' => '0000000000');
+			} else {
+				$signature = $block_static->checkSignature($previoushash, 2);
+			}
 
 			print "For ROWID ".$obj->rowid." - Previous hash = ".$previoushash."\n";
 			print "Signature in db: ".$obj->signature." - New calculated: ".$signature['calculatedsignature']."\n";
@@ -211,6 +304,11 @@ if ($confirm == 'regenerate') {
 	} else {
 		$error++;
 		setEventMessages($db->lasterror, null, 'errors');
+	}
+
+	// The signature of last record may have changed, so we update the end of chain flag
+	if (!$error && updateBlockedLogEndOfChainFlag($db) < 0) {
+		$error++;
 	}
 
 	$db->commit();
@@ -387,6 +485,9 @@ if ($confirm == 'purgeveryoldmakerecentolder' || $confirm == 'purgecurrentyearan
 		print "\n";
 		$db->query($sql);
 
+		// End of chain is now the last remaining record, so next record will not be tagged with EndOfChainDeletionDetected
+		updateBlockedLogEndOfChainFlag($db);
+
 		$sql = "DELETE FROM ".MAIN_DB_PREFIX."const WHERE name = 'MAIN_FIRST_REGISTRATION_OK_DATE'";
 		print $sql;
 		print "\n";
@@ -438,6 +539,14 @@ if ($confirm == 'purgeallblockedlog') {
 	print $sql;
 	print "\n";
 	$db->query($sql);
+
+	// Remove also the end of chain flags of all entities, so next record will not be tagged with EndOfChainDeletionDetected
+	$sql = "DELETE FROM ".MAIN_DB_PREFIX."const WHERE name LIKE 'blockedlog-%.end'";
+	print $sql;
+	print "\n";
+	$db->query($sql);
+
+	dol_delete_file(DOL_DATA_ROOT.'/blockedlog/blockedlog-*.end');
 }
 
 
