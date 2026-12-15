@@ -4959,6 +4959,11 @@ class Facture extends CommonInvoice
 			return;
 		}
 
+		// Progress can be changed on a draft invoice only: a validated invoice must not be modified
+		if ($this->status != self::STATUS_DRAFT) {
+			return;
+		}
+
 		include_once DOL_DOCUMENT_ROOT.'/core/lib/price.lib.php';
 
 		// Cap percentages to 100

@@ -3467,7 +3467,8 @@ if (empty($reshook)) {
 		if (!$object->fetch($id) > 0) {
 			dol_print_error($db);
 		}
-		if (GETPOST('all_progress') != "") {
+		// The progress of the lines can be changed on a draft invoice only (the form is shown only for a draft)
+		if (GETPOST('all_progress') != "" && $object->status == Facture::STATUS_DRAFT) {
 			$all_progress = GETPOSTFLOAT('all_progress');
 			if ($all_progress > 100) {
 				$all_progress = 100;
