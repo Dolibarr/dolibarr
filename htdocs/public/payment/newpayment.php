@@ -2762,7 +2762,7 @@ if (preg_match('/^dopayment/', $action)) {			// If we choose/clicked on the paym
 						return_url: '<?php echo $urlok; ?>',
 						payment_method_data: {
 							billing_details: {
-								name: 'test'
+								name: '<?php echo dol_escape_js((is_object($object) && is_object($object->thirdparty)) ? (string) $object->thirdparty->name : ''); ?>'
 								<?php if (GETPOST('email', 'alpha') || (is_object($object) && is_object($object->thirdparty) && !empty($object->thirdparty->email))) {
 									?>, email: <?php echo "'".dol_escape_js(GETPOST('email', 'alpha') ? GETPOST('email', 'alpha') : $object->thirdparty->email)."'" ; ?><?php
 								} ?>
@@ -2782,11 +2782,7 @@ if (preg_match('/^dopayment/', $action)) {			// If we choose/clicked on the paym
 								} ?>
 							}
 							},
-							save_payment_method:<?php if ($stripecu) {
-								print 'true';
-												} else {
-													print 'false';
-												} ?>	/* true when a customer was provided when creating payment intent. true ask to save the card */
+							save_payment_method: false	/* The Payment Element also offers methods that cannot be saved to a customer (MB WAY, Multibanco...), and Stripe refuses those */
 						},
 					}
 					).then(function(result) {
