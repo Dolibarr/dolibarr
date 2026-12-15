@@ -305,7 +305,7 @@ class AgendaEvents extends DolibarrApi
 	 * @param	array		$request_data	Data
 	 * @phan-param ?array<string,string> $request_data
 	 * @phpstan-param ?array<string,string> $request_data
-	 * @return	Object|false				Object with cleaned properties
+	 * @return	Object						Object with cleaned properties
 	 *
 	 * @throws RestException
 	 */
@@ -314,28 +314,30 @@ class AgendaEvents extends DolibarrApi
 		if (!DolibarrApiAccess::$user->hasRight('agenda', 'myactions', 'create')) {
 			throw new RestException(403, "Insufficient rights to create your Agenda Event");
 		}
-		if (!DolibarrApiAccess::$user->hasRight('agenda', 'allactions', 'create') && DolibarrApiAccess::$user->id != $request_data['userownerid']) {
-			throw new RestException(403, "Insufficient rights to create an Agenda Event for owner id ".$request_data['userownerid'].' Your id is '.DolibarrApiAccess::$user->id);
-		}
 
 		$result = $this->actioncomm->fetch($id);
-		if ($result) {
-			$this->actioncomm->fetch_optionals();
-			$this->actioncomm->fetch_userassigned();
-			$this->actioncomm->oldcopy = clone $this->actioncomm;  // @phan-suppress-current-line PhanTypeMismatchProperty
+		if ($result < 0) {
+			throw new RestException(500, 'Error when fetching Agenda Event : '.$this->actioncomm->errorsToString());
 		}
 		if (!$result) {
-			throw new RestException(404, 'actioncomm not found');
+			throw new RestException(404, 'Agenda Event not found');
+		}
+		$this->actioncomm->fetch_optionals();
+		$this->actioncomm->fetch_userassigned();
+		$this->actioncomm->oldcopy = clone $this->actioncomm;  // @phan-suppress-current-line PhanTypeMismatchProperty
+
+		if (!is_array($request_data)) {
+			$request_data = array();
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('actioncomm', $this->actioncomm->id, 'actioncomm', '', 'fk_soc', 'id')) {
-			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		// Without allactions->create, both the current owner and the new owner (if one is sent) must be the API user
+		$newuserownerid = isset($request_data['userownerid']) ? (int) $request_data['userownerid'] : (int) $this->actioncomm->userownerid;
+		if (!DolibarrApiAccess::$user->hasRight('agenda', 'allactions', 'create') && (DolibarrApiAccess::$user->id != $this->actioncomm->userownerid || DolibarrApiAccess::$user->id != $newuserownerid)) {
+			throw new RestException(403, "Insufficient rights to update an Agenda Event of owner id ".$this->actioncomm->userownerid.' for owner id '.$newuserownerid.' Your id is '.DolibarrApiAccess::$user->id);
 		}
-		// The test above on userownerid looks at the owner posted in the request, not at the owner of the
-		// event being updated, and actioncomm is not in the $checkhierarchy list of checkUserAccessToObject().
-		// So the event of another user must be refused here, the same way get() does it.
-		if (!DolibarrApiAccess::$user->hasRight('agenda', 'allactions', 'read') && $this->actioncomm->userownerid != DolibarrApiAccess::$user->id) {
-			throw new RestException(403, 'Insufficient rights to update event of this owner id. Your id is '.DolibarrApiAccess::$user->id);
+
+		if (!DolibarrApi::_checkAccessToResource('agenda', $this->actioncomm->id, 'actioncomm', '', 'fk_soc', 'id')) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 		$previous_project_id = $this->actioncomm->fk_project;
 		// Check access also to the current project of the event, even when the project is left unchanged
@@ -370,8 +372,6 @@ class AgendaEvents extends DolibarrApi
 			}
 		}
 
-		// Returning false sent back an HTTP 200 with a body of false, so a refused update looked like a
-		// success to the caller. update() returns <= 0 on an error, which is an error for the API too.
 		if ($this->actioncomm->update(DolibarrApiAccess::$user, 1) <= 0) {
 			throw new RestException(500, 'Error when updating Agenda Event : '.$this->actioncomm->errorsToString());
 		}
