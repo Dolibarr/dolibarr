@@ -1779,6 +1779,8 @@ class Task extends CommonObjectLine
 		$sql .= " ptt.fk_product,";
 		$sql .= " ptt.note,";
 		$sql .= " ptt.thm,";
+		$sql .= " ptt.invoice_id,";
+		$sql .= " ptt.invoice_line_id,";
 		$sql .= " pt.rowid as task_id,";
 		$sql .= " pt.ref as task_ref,";
 		$sql .= " pt.label as task_label,";
@@ -1831,6 +1833,8 @@ class Task extends CommonObjectLine
 				$newobj->timespent_line_fk_product = $obj->fk_product;
 				$newobj->timespent_line_thm = $obj->thm;	// hourly rate
 				$newobj->timespent_line_note = $obj->note;
+				$newobj->timespent_line_invoice_id = $obj->invoice_id;	// Id of invoice if the line was invoiced
+				$newobj->timespent_line_invoice_line_id = $obj->invoice_line_id;
 
 				$arrayres[] = $newobj;
 

@@ -2946,4 +2946,467 @@ class Project extends CommonObject
 			return $error;
 		}
 	}
+
+	/**
+	 * Generate a customer invoice (or add lines to an existing draft invoice) from time spent lines of this project,
+	 * and flag the time spent lines as invoiced (element_time.invoice_id / invoice_line_id).
+	 * This is the logic behind the mass action "Generate invoice" of the "Time spent" screen, shared with the REST API.
+	 *
+	 * @param	User		$user			User making the action (must have permission facture->creer, checked by caller)
+	 * @param	int[]		$timespentids	IDs of time spent lines (table element_time) to invoice. They must belong to tasks of this project.
+	 * @param	string		$mode			'onelineperuser' (1 line per user and product), 'onelineperperiod' (1 line per time spent line) or 'onelinepertask' (1 line per task and product)
+	 * @param	array<string,mixed>	$options	Options: fk_product = service used to sell the time (0 = none), fk_invoice = id of an existing draft invoice to complete instead of creating a new one, date = date of the new invoice (timestamp or string, default now), cond_reglement_id = payment term of the new invoice (default: the one of the third party), remise_percent = discount applied to each line, detail_time_duration = with mode 'onelineperperiod', add date and duration in the line description
+	 * @phan-param array{fk_product?:int,fk_invoice?:int,date?:int|string,cond_reglement_id?:int,remise_percent?:float|string,detail_time_duration?:int|bool} $options
+	 * @phpstan-param array{fk_product?:int,fk_invoice?:int,date?:int|string,cond_reglement_id?:int,remise_percent?:float|string,detail_time_duration?:int|bool} $options
+	 * @return	int							Id of invoice if OK, <0 if KO (errors are in $this->error / $this->errors)
+	 */
+	public function generateInvoiceFromTimeSpent(User $user, $timespentids, $mode = 'onelineperuser', $options = array())
+	{
+		global $langs, $mysoc;
+
+		require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/projet/class/task.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
+
+		$langs->loadLangs(array('projects', 'bills', 'errors'));
+
+		$this->error = '';
+		$this->errors = array();
+		$error = 0;
+
+		// Check parameters
+		if (!in_array($mode, array('onelineperuser', 'onelineperperiod', 'onelinepertask'))) {
+			$this->error = 'Bad value for parameter mode: '.$mode;
+			return -1;
+		}
+		$timespentids = array_values(array_unique(array_filter(array_map('intval', (array) $timespentids))));
+		if (empty($timespentids)) {
+			$this->error = $langs->trans('ErrorFieldRequired', 'timespentids');
+			return -1;
+		}
+		if (!empty($this->socid) && (empty($this->thirdparty) || $this->thirdparty->id != $this->socid)) {
+			$this->fetch_thirdparty();
+		}
+		if (empty($this->thirdparty) || !($this->thirdparty->id > 0)) {
+			$this->error = $langs->trans('ThirdPartyRequiredToGenerateInvoice');
+			return -2;
+		}
+
+		// Check each time spent line: it must exist, be recorded on a task of this project, be billable and not be invoiced yet
+		$sql = "SELECT ptt.rowid, ptt.invoice_id, pt.fk_projet, pt.billable";
+		$sql .= " FROM ".MAIN_DB_PREFIX."element_time as ptt";
+		$sql .= " INNER JOIN ".MAIN_DB_PREFIX."projet_task as pt ON pt.rowid = ptt.fk_element";
+		$sql .= " WHERE ptt.elementtype = 'task' AND ptt.rowid IN (".$this->db->sanitize(implode(',', $timespentids)).")";
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			return -1;
+		}
+		$found = array();
+		while ($obj = $this->db->fetch_object($resql)) {
+			$found[(int) $obj->rowid] = 1;
+			if ((int) $obj->fk_projet != (int) $this->id) {
+				$this->errors[] = 'Time spent line '.$obj->rowid.' is not recorded on a task of project '.$this->ref;
+			} elseif (!empty($obj->invoice_id)) {
+				$this->errors[] = 'Time spent line '.$obj->rowid.' is already invoiced (invoice id '.$obj->invoice_id.')';
+			} elseif ((int) $obj->billable != 1) {
+				$this->errors[] = 'Time spent line '.$obj->rowid.' is recorded on a task that is not billable';
+			}
+		}
+		$this->db->free($resql);
+		foreach ($timespentids as $tsid) {
+			if (empty($found[$tsid])) {
+				$this->errors[] = 'Time spent line '.$tsid.' not found';
+			}
+		}
+		if (count($this->errors)) {
+			return -3;
+		}
+
+		$idprod = empty($options['fk_product']) ? 0 : (int) $options['fk_product'];
+		$invoiceToUse = empty($options['fk_invoice']) ? 0 : (int) $options['fk_invoice'];
+		$remiseproject = empty($options['remise_percent']) ? 0 : (float) price2num($options['remise_percent']);
+		$withdetail = !empty($options['detail_time_duration']);
+
+		$tmpinvoice = new Facture($this->db);
+		$object = new Task($this->db);
+		$tmpproduct = new Product($this->db);
+		$fuser = new User($this->db);
+
+		// Check the invoice to complete, if any
+		if ($invoiceToUse > 0) {
+			$result = $tmpinvoice->fetch($invoiceToUse);
+			if ($result <= 0) {
+				$this->errors[] = 'Invoice '.$invoiceToUse.' not found';
+			} elseif ($tmpinvoice->status != Facture::STATUS_DRAFT) {
+				$this->errors[] = 'Invoice '.$tmpinvoice->ref.' is not a draft';
+			} elseif ($tmpinvoice->socid != $this->thirdparty->id) {
+				$this->errors[] = 'Invoice '.$tmpinvoice->ref.' is not for the third party of the project';
+			}
+			if (count($this->errors)) {
+				return -3;
+			}
+		}
+
+		$this->db->begin();
+
+		$prodDurationHoursBase = 1.0;
+		$product_data_cache = array();
+		if ($idprod > 0) {
+			$result = $tmpproduct->fetch($idprod);
+			if ($result <= 0) {
+				$error++;
+				$this->setErrorsFromObject($tmpproduct);
+				if ($result == 0) {
+					$this->errors[] = 'Product '.$idprod.' not found';
+				}
+			}
+
+			$prodDurationHoursBase = $tmpproduct->getProductDurationHours();
+			if ($prodDurationHoursBase < 0) {
+				$error++;
+				$this->errors = array_merge($this->errors, $tmpproduct->errors);
+			}
+
+			$dataforprice = $tmpproduct->getSellPrice($mysoc, $this->thirdparty, 0);
+
+			$pu_ht = empty($dataforprice['pu_ht']) ? 0 : $dataforprice['pu_ht'];
+			$txtva = $dataforprice['tva_tx'];
+			$localtax1 = get_localtax($txtva, 1, $this->thirdparty);
+			$localtax2 = get_localtax($txtva, 2, $this->thirdparty);
+		} else {
+			$prodDurationHoursBase = 1;
+
+			$pu_ht = 0;
+			$txtva = get_default_tva($mysoc, $this->thirdparty);
+			$localtax1 = get_default_localtax($mysoc, $this->thirdparty, 1);
+			$localtax2 = get_default_localtax($mysoc, $this->thirdparty, 2);
+		}
+
+		if (!$error) {
+			if ($invoiceToUse > 0) {
+				// Invoice already loaded and checked
+			} else {
+				$tmpinvoice->socid = $this->thirdparty->id;
+				$tmpinvoice->date = empty($options['date']) ? dol_now() : (is_numeric($options['date']) ? (int) $options['date'] : dol_stringtotime($options['date']));
+				$tmpinvoice->fk_project = $this->id;
+				$tmpinvoice->cond_reglement_id = empty($options['cond_reglement_id']) ? $this->thirdparty->cond_reglement_id : (int) $options['cond_reglement_id'];
+				$tmpinvoice->mode_reglement_id = $this->thirdparty->mode_reglement_id;
+				$tmpinvoice->fk_account = $this->thirdparty->fk_account;
+
+				$result = $tmpinvoice->create($user);
+				if ($result <= 0) {
+					$error++;
+					$this->setErrorsFromObject($tmpinvoice);
+				}
+			}
+		}
+
+		if (!$error) {
+			if ($mode == 'onelineperuser') {        // 1 line per user (and per product)
+				$arrayoftasks = array();
+				$idsperuser = array();
+				foreach ($timespentids as $value) {
+					// Get userid, timepent
+					$object->fetchTimeSpent($value);    // $value is ID of 1 line in timespent table
+					$fkp = (int) $object->timespent_fk_product;
+					if (!isset($arrayoftasks[$object->timespent_fk_user][$fkp])) {
+						$arrayoftasks[$object->timespent_fk_user][$fkp] = array('timespent' => 0, 'totalvaluetodivideby3600' => 0);
+					}
+					$arrayoftasks[$object->timespent_fk_user][$fkp]['timespent'] += $object->timespent_duration;
+					$arrayoftasks[$object->timespent_fk_user][$fkp]['totalvaluetodivideby3600'] += ($object->timespent_duration * $object->timespent_thm);
+					$idsperuser[$object->timespent_fk_user][] = (int) $value;
+				}
+
+				foreach ($arrayoftasks as $userid => $data) {
+					$fuser->fetch($userid);
+					$username = $fuser->getFullName($langs);
+
+					foreach ($data as $fk_product => $timespent_data) {
+						// Define qty per hour
+						$qtyhour = $timespent_data['timespent'] / 3600;
+						$qtyhourtext = convertSecondToTime($timespent_data['timespent'], 'all', getDolGlobalInt('MAIN_DURATION_OF_WORKDAY'));
+
+						// Set the unit price we want to sell the time, for this user
+						if (getDolGlobalInt('PROJECT_USE_REAL_COST_FOR_TIME_INVOICING')) {
+							// We set unit price to 0 to force the use of the rate saved during recording
+							$pu_ht = 0;
+						} elseif ($idprod <= 0) {
+							// We want to sell all the time spent with the last hourly rate of user
+							// -> but what about choice user selected ? add idprod test
+							$pu_ht = $fuser->thm;
+						}
+
+						// If no unit price known for user, we use the price recorded when recording timespent.
+						if (empty($pu_ht)) {
+							if ($timespent_data['timespent']) {
+								$pu_ht = price2num(($timespent_data['totalvaluetodivideby3600'] / $timespent_data['timespent']), 'MU');
+							}
+						}
+
+						// Add lines
+						$prodDurationHours = $prodDurationHoursBase;
+						$idprodline = $idprod;
+						$pu_htline = $pu_ht;
+						$txtvaline = $txtva;
+						$localtax1line = $localtax1;
+						$localtax2line = $localtax2;
+
+						// If a particular product/service was defined for the task
+						if (!empty($fk_product) && ($fk_product > 0) && ($fk_product !== $idprod)) {
+							$productdata = $this->getProductDataForTimeSpentInvoice($tmpproduct, $fk_product, $product_data_cache);
+							if (!is_array($productdata)) {
+								$error++;
+								// Skip this entry: without it the loop reaches addline() and divides by the duration (#40805).
+								continue;
+							}
+							$prodDurationHours = $productdata['duration'];
+							$pu_htline = empty($productdata['dataforprice']['pu_ht']) ? 0 : $productdata['dataforprice']['pu_ht'];
+							$txtvaline = $productdata['dataforprice']['tva_tx'];
+							$localtax1line = $productdata['dataforprice']['localtax1'];
+							$localtax2line = $productdata['dataforprice']['localtax2'];
+							$idprodline = $fk_product;
+						}
+
+						// Pass type=1 (service) explicitly so the invoice line is tagged as a service even when no product
+						// is bound to the time entry (issue #34571).
+						$lineid = $tmpinvoice->addline($langs->trans("TimeSpentForInvoice").' - '.$username . ' : ' . $qtyhourtext, $pu_htline, round($qtyhour / $prodDurationHours, 2), $txtvaline, $localtax1line, $localtax2line, ($idprodline > 0 ? $idprodline : 0), (float) $remiseproject, '', '', 0, 0, 0, 'HT', 0, Product::TYPE_SERVICE);
+						if ($lineid < 0) {
+							$error++;
+							$this->setErrorsFromObject($tmpinvoice);
+							break 2;
+						}
+
+						// Update lineid into line of timespent
+						if (!$this->setTimeSpentInvoiced($idsperuser[$userid], $tmpinvoice->id, $lineid)) {
+							$error++;
+							break 2;
+						}
+					}
+				}
+			} elseif ($mode == 'onelineperperiod') {    // One line for each time spent line
+				$arrayoftasks = array();
+
+				foreach ($timespentids as $value) {
+					// Get userid, timepent
+					$object->fetchTimeSpent($value);
+					// $object->id is the task id
+					$ftask = new Task($this->db);
+					$ftask->fetch($object->id);
+
+					$fuser->fetch($object->timespent_fk_user);
+					$username = $fuser->getFullName($langs);
+
+					$arrayoftasks[$object->timespent_id]['timespent'] = $object->timespent_duration;
+					$arrayoftasks[$object->timespent_id]['totalvaluetodivideby3600'] = $object->timespent_duration * $object->timespent_thm;
+					$arrayoftasks[$object->timespent_id]['note'] = $ftask->ref . ' - ' . $ftask->label . ' - ' . $username;
+					$arrayoftasks[$object->timespent_id]['note'] = dol_concatdesc($arrayoftasks[$object->timespent_id]['note'], $object->timespent_note);
+
+					if ($withdetail) {
+						if (!empty($object->timespent_withhour)) {
+							$arrayoftasks[$object->timespent_id]['note'] = dol_concatdesc($arrayoftasks[$object->timespent_id]['note'], $langs->trans("Date") . ': ' . dol_print_date($object->timespent_datehour));
+						} else {
+							$arrayoftasks[$object->timespent_id]['note'] = dol_concatdesc($arrayoftasks[$object->timespent_id]['note'], $langs->trans("Date") . ': ' . dol_print_date($object->timespent_date));
+						}
+						$arrayoftasks[$object->timespent_id]['note'] = dol_concatdesc($arrayoftasks[$object->timespent_id]['note'], $langs->trans("Duration") . ': ' . convertSecondToTime($object->timespent_duration, 'all', getDolGlobalInt('MAIN_DURATION_OF_WORKDAY')));
+					}
+					$arrayoftasks[$object->timespent_id]['user'] = $object->timespent_fk_user;
+					$arrayoftasks[$object->timespent_id]['fk_product'] = $object->timespent_fk_product;
+				}
+
+				$pu_ht_saved = $pu_ht;	// Save the base unit price (price of the selected product/service if any, 0 otherwise)
+				foreach ($arrayoftasks as $timespent_id => $value) {
+					$pu_ht = $pu_ht_saved;	// Reset for each line, so a line does not inherit the unit price computed for the previous one
+					//$pu_ht = $value['timespent'] * $fuser->thm;
+
+					// Define qty per hour
+					$qtyhour = $value['timespent'] / 3600;
+
+					// If no unit price known
+					if (empty($pu_ht)) {
+						if ($value['timespent']) {
+							$pu_ht = price2num(($value['totalvaluetodivideby3600'] / $value['timespent']), 'MU');
+						}
+					}
+
+					// Add lines
+					$prodDurationHours = $prodDurationHoursBase;
+					$idprodline = $idprod;
+					$pu_htline = $pu_ht;
+					$txtvaline = $txtva;
+					$localtax1line = $localtax1;
+					$localtax2line = $localtax2;
+
+					if (!empty($value['fk_product']) && $value['fk_product'] !== $idprod) {
+						$productdata = $this->getProductDataForTimeSpentInvoice($tmpproduct, (int) $value['fk_product'], $product_data_cache);
+						if (!is_array($productdata)) {
+							$error++;
+							continue;
+						}
+						$prodDurationHours = $productdata['duration'];
+						$pu_htline = empty($productdata['dataforprice']['pu_ht']) ? 0 : $productdata['dataforprice']['pu_ht'];
+						$txtvaline = $productdata['dataforprice']['tva_tx'];
+						$localtax1line = $productdata['dataforprice']['localtax1'];
+						$localtax2line = $productdata['dataforprice']['localtax2'];
+						$idprodline = $value['fk_product'];
+					}
+
+					$lineid = $tmpinvoice->addline($value['note'], $pu_htline, round($qtyhour / $prodDurationHours, 2), $txtvaline, $localtax1line, $localtax2line, ($idprodline > 0 ? $idprodline : 0), (float) $remiseproject, '', '', 0, 0, 0, 'HT', 0, Product::TYPE_SERVICE);
+					if ($lineid < 0) {
+						$error++;
+						$this->setErrorsFromObject($tmpinvoice);
+						break;
+					}
+
+					//var_dump($lineid);exit;
+
+					// Update lineid into line of timespent
+					if (!$this->setTimeSpentInvoiced(array($timespent_id), $tmpinvoice->id, $lineid)) {
+						$error++;
+						break;
+					}
+				}
+			} else {    // 'onelinepertask': one line for each different task
+				$arrayoftasks = array();
+				foreach ($timespentids as $value) {
+					$object->fetchTimeSpent($value);        // $object->id is now the task id
+					$fkp = (int) $object->timespent_fk_product;
+					if (!isset($arrayoftasks[$object->id][$fkp])) {
+						$arrayoftasks[$object->id][$fkp] = array('timespent' => 0, 'totalvaluetodivideby3600' => 0, 'ids' => array());
+					}
+					$arrayoftasks[$object->id][$fkp]['timespent'] += $object->timespent_duration;
+					$arrayoftasks[$object->id][$fkp]['totalvaluetodivideby3600'] += ($object->timespent_duration * $object->timespent_thm);
+					$arrayoftasks[$object->id][$fkp]['ids'][] = (int) $value;
+				}
+
+				foreach ($arrayoftasks as $task_id => $data) {
+					$ftask = new Task($this->db);
+					$ftask->fetch($task_id);
+
+					foreach ($data as $fk_product => $timespent_data) {
+						$qtyhour = $timespent_data['timespent'] / 3600;
+
+						// Add lines
+						$prodDurationHours = $prodDurationHoursBase;
+						$idprodline = $idprod;
+						$pu_htline = $pu_ht;
+						$txtvaline = $txtva;
+						$localtax1line = $localtax1;
+						$localtax2line = $localtax2;
+
+						if (!empty($fk_product) && $fk_product !== $idprod) {
+							$productdata = $this->getProductDataForTimeSpentInvoice($tmpproduct, $fk_product, $product_data_cache);
+							if (!is_array($productdata)) {
+								$error++;
+								continue;
+							}
+							$prodDurationHours = $productdata['duration'];
+							$pu_htline = empty($productdata['dataforprice']['pu_ht']) ? 0 : $productdata['dataforprice']['pu_ht'];
+							$txtvaline = $productdata['dataforprice']['tva_tx'];
+							$localtax1line = $productdata['dataforprice']['localtax1'];
+							$localtax2line = $productdata['dataforprice']['localtax2'];
+							$idprodline = $fk_product;
+						}
+
+						$avgvalue = empty($timespent_data['timespent']) ? 0 : (float) price2num($timespent_data['totalvaluetodivideby3600'] / $timespent_data['timespent'], 'MU');
+						if ($idprodline > 0) {
+							// If a product is defined, we must use the $prodDurationHours and $pu_ht of product (already set previously).
+							$pu_ht_for_task = $pu_htline;
+							// If we want to reuse the value of timespent (so use same price than cost price)
+							if (getDolGlobalString('PROJECT_TIME_SPENT_INTO_INVOICE_USE_VALUE')) {
+								$pu_ht_for_task = $avgvalue * $prodDurationHours;
+							}
+							$pa_ht = $avgvalue * $prodDurationHours;
+						} else {
+							// If not product used, we use the hour unit for duration and unit price.
+							$pu_ht_for_task = 0;
+							// If we want to reuse the value of timespent (so use same price than cost price)
+							if (getDolGlobalString('PROJECT_TIME_SPENT_INTO_INVOICE_USE_VALUE')) {
+								$pu_ht_for_task = $avgvalue;
+							}
+							$pa_ht = $avgvalue;
+						}
+
+						$lineName = $ftask->ref . ' - ' . $ftask->label;
+						$lineid = $tmpinvoice->addline($lineName, (float) $pu_ht_for_task, (float) price2num($qtyhour / $prodDurationHours, 'MS'), $txtvaline, $localtax1line, $localtax2line, ($idprodline > 0 ? $idprodline : 0), (float) $remiseproject, '', '', 0, 0, 0, 'HT', 0, 1, -1, 0, '', 0, 0, 0, $pa_ht);
+						if ($lineid < 0) {
+							$error++;
+							$this->setErrorsFromObject($tmpinvoice);
+							break 2;
+						}
+
+						if (!$this->setTimeSpentInvoiced($timespent_data['ids'], $tmpinvoice->id, $lineid)) {
+							$error++;
+							break 2;
+						}
+					}
+				}
+			}
+		}
+
+		if (!$error) {
+			$this->db->commit();
+			return $tmpinvoice->id;
+		}
+
+		$this->db->rollback();
+		$this->errors = array_values(array_filter($this->errors));
+		if (empty($this->error) && empty($this->errors)) {
+			$this->error = 'Error when generating invoice from time spent';
+		}
+		return -4;
+	}
+
+	/**
+	 * Return duration (in hours) and sell price data of a product used to invoice time spent, with a cache.
+	 * Helper of generateInvoiceFromTimeSpent().
+	 *
+	 * @param	Product		$tmpproduct		Product object used to fetch
+	 * @param	int			$fk_product		Id of product
+	 * @param	array<int,array{duration:float,dataforprice:array<string,mixed>}>	$cache	Cache of product data, updated by this method
+	 * @return	array{duration:float,dataforprice:array<string,mixed>}|int<-1,-1>	Product data, or -1 if KO (errors in $this->errors)
+	 */
+	private function getProductDataForTimeSpentInvoice($tmpproduct, $fk_product, &$cache)
+	{
+		global $mysoc;
+
+		if (array_key_exists($fk_product, $cache)) {
+			return $cache[$fk_product];
+		}
+
+		$result = $tmpproduct->fetch($fk_product);
+		if ($result <= 0) {
+			$this->setErrorsFromObject($tmpproduct);
+			return -1;
+		}
+		$duration = $tmpproduct->getProductDurationHours();
+		if ($duration < 0) {
+			$this->errors = array_merge($this->errors, $tmpproduct->errors);
+			return -1;
+		}
+		$dataforprice = $tmpproduct->getSellPrice($mysoc, $this->thirdparty, 0);
+
+		$cache[$fk_product] = array('duration' => $duration, 'dataforprice' => $dataforprice);
+		return $cache[$fk_product];
+	}
+
+	/**
+	 * Flag time spent lines as invoiced. Helper of generateInvoiceFromTimeSpent().
+	 *
+	 * @param	int[]	$timespentids	IDs of time spent lines
+	 * @param	int		$invoiceid		Id of invoice
+	 * @param	int		$invoicelineid	Id of invoice line
+	 * @return	bool					True if OK, false if KO (error in $this->errors)
+	 */
+	private function setTimeSpentInvoiced($timespentids, $invoiceid, $invoicelineid)
+	{
+		$sql = 'UPDATE '.MAIN_DB_PREFIX.'element_time SET invoice_line_id = '.((int) $invoicelineid).', invoice_id = '.((int) $invoiceid);
+		$sql .= ' WHERE rowid IN ('.$this->db->sanitize(implode(',', array_map('intval', $timespentids))).')';
+		if (!$this->db->query($sql)) {
+			$this->errors[] = $this->db->lasterror();
+			return false;
+		}
+		return true;
+	}
 }
