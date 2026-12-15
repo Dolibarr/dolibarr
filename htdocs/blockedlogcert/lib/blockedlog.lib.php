@@ -180,7 +180,7 @@ function isRegistrationDataSavedCert()
  */
 function isRegistrationDataSavedAndPushedCert()
 {
-	return isRegistrationDataSavedCert() && (bool) getDolGlobalString('MAIN_FIRST_REGISTRATION_OK_DATE');
+	return isRegistrationDataSavedCert() && (bool) getDolGlobalString('MAIN_FIRST_REGISTRATIONCERT_OK_DATE');
 }
 
 

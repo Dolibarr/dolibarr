@@ -176,11 +176,11 @@ if (in_array($mysoc->country_code, array('FR')) && !userIsTaxAuditorCert()) {
 	} else {
 		$htmltext = ($infotoshow ? $infotoshow.'<br>' : '');
 		$htmltext .= $langs->trans("ApplicationHasBeenRegistered");
-		$htmltext .= ' '.$langs->trans("RegistrationNumber").': <span class="badge-text badge-secondary" title="Flag stored into MAIN_FIRST_REGISTRATION_OK_DATE. Registered data saved into BLOCKEDLOGCERT_REGISTRATION_...">'.dol_trunc($registrationnumber, 10).'</span>';
+		$htmltext .= ' '.$langs->trans("RegistrationNumber").': <span class="badge-text badge-secondary" title="Flag stored into MAIN_FIRST_REGISTRATIONCERT_OK_DATE. Registered data saved into BLOCKEDLOGCERT_REGISTRATION_...">'.dol_trunc($registrationnumber, 10).'</span>';
 		$htmltext .= '<br>';
 		$htmltext .= $langs->trans("LastRegistrationDate").' : ';
-		//$htmltext .= dol_print_date(getDolGlobalString('MAIN_FIRST_REGISTRATION_OK_DATE'), 'dayhour', 'tzuserrel');
-		$htmltext .= getDolGlobalString('MAIN_FIRST_REGISTRATION_OK_DATE');
+		//$htmltext .= dol_print_date(getDolGlobalString('MAIN_FIRST_REGISTRATIONCERT_OK_DATE'), 'dayhour', 'tzuserrel');
+		$htmltext .= getDolGlobalString('MAIN_FIRST_REGISTRATIONCERT_OK_DATE');
 
 		print info_admin($htmltext, 0, 0, 'info');
 
