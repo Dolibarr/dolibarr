@@ -36,6 +36,7 @@ require '../../main.inc.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/report.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/accounting.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/accountancy/class/accountingjournal.class.php';
 require_once DOL_DOCUMENT_ROOT.'/accountancy/class/accountingaccount.class.php';
 require_once DOL_DOCUMENT_ROOT.'/accountancy/class/bookkeeping.class.php';
@@ -61,10 +62,7 @@ if ($in_bookkeeping == '') {
 }
 $search_type_movement = GETPOST('search_type_movement', 'aZ09');
 if ($search_type_movement == '') {
-	$search_type_movement = getDolGlobalString('ACCOUNTING_INVENTORY_MODE', 'all');
-	if ($search_type_movement == 'none' || $search_type_movement == '') {
-		$search_type_movement = 'all';
-	}
+	$search_type_movement = 'all';
 }
 
 $now = dol_now();
@@ -145,7 +143,8 @@ if (!getDolGlobalString('MAIN_PRODUCT_PERENTITY_SHARED')) {
 } else {
 	$sql .= " ppe.accountancy_code_buy, ppe.accountancy_code_buy_intra, ppe.accountancy_code_buy_export, ppe.accountancy_code_sell,";
 }
-$sql .= " e.rowid as warehouse_id, e.ref as warehouse_ref, e.lieu as warehouse_lieu";
+$sql .= " e.rowid as warehouse_id, e.ref as warehouse_ref, e.lieu as warehouse_lieu,";
+$sql .= " co.code as thirdparty_country_code";
 $parameters = array();
 $reshook = $hookmanager->executeHooks('printFieldListSelect', $parameters);
 $sql .= $hookmanager->resPrint;
@@ -155,11 +154,18 @@ $sql .= " JOIN ".$db->prefix()."entrepot as e ON e.rowid = m.fk_entrepot";
 if (getDolGlobalString('MAIN_PRODUCT_PERENTITY_SHARED') || $pmpperentity) {
 	$sql .= " LEFT JOIN ".$db->prefix()."product_perentity as ppe ON ppe.fk_product = p.rowid AND ppe.entity = ".((int) $conf->entity);
 }
+$sql .= " LEFT JOIN ".$db->prefix()."expedition as exp ON (m.origintype = 'shipping' AND m.fk_origin = exp.rowid)";
+$sql .= " LEFT JOIN ".$db->prefix()."facture as fac ON (m.origintype = 'facture' AND m.fk_origin = fac.rowid)";
+$sql .= " LEFT JOIN ".$db->prefix()."commande as cmd ON (m.origintype = 'commande' AND m.fk_origin = cmd.rowid)";
+$sql .= " LEFT JOIN ".$db->prefix()."societe as soc ON soc.rowid = COALESCE(exp.fk_soc, fac.fk_soc, cmd.fk_soc)";
+$sql .= " LEFT JOIN ".$db->prefix()."c_country as co ON co.rowid = soc.fk_pays";
 $parameters = array();
 $reshook = $hookmanager->executeHooks('printFieldListFrom', $parameters);
 $sql .= $hookmanager->resPrint;
 $sql .= " WHERE m.value <> 0";
 $sql .= " AND e.entity IN (".getEntity('stock', 0).")";
+// Exclude supplier receptions, purchase orders, supplier invoices/credit notes (recorded in Purchases Journal), and internal stock transfers
+$sql .= " AND (m.origintype IS NULL OR m.origintype NOT IN ('reception', 'order_supplier', 'invoice_supplier', 'StockTransfer@product/stock/stocktransfer'))";
 if ($date_start && $date_end) {
 	$sql .= " AND m.datem >= '".$db->idate($date_start)."' AND m.datem <= '".$db->idate($date_end)."'";
 }
@@ -190,11 +196,102 @@ $result = $db->query($sql);
 if ($result) {
 	$num = $db->num_rows($result);
 
-	// Default accounts fallback
-	$default_account_stock = getDolGlobalString('ACCOUNTING_PRODUCT_STOCK_ACCOUNT');
-	if (empty($default_account_stock) || $default_account_stock == '-1') {
-		$default_account_stock = '';
+	$rawMovements = array();
+	$productIds = array();
+	$i = 0;
+	while ($i < $num) {
+		$obj = $db->fetch_object($result);
+		if ($obj) {
+			$rawMovements[] = $obj;
+			$productIds[(int) $obj->pid] = (int) $obj->pid;
+		}
+		$i++;
 	}
+	$db->free($result);
+
+	// Replay chronological stock history once in batch to compute historical WAC (PMP) at each movement date and detect matched warehouse transfers
+	$historicalPmpByMovement = array();
+	$internalTransferKeys = array();
+	if (!empty($productIds)) {
+		$stockUpdateAwpOnNull = getDolGlobalString('STOCK_UPDATE_AWP_EVEN_WHEN_ENTRY_PRICE_IS_NULL');
+		$runningQty = array();
+		$runningPmp = array();
+		$transferStats = array();
+
+		$sqlHistory = "SELECT m.rowid as mid, m.fk_product, m.fk_entrepot, m.value as qty, m.price, m.type_mouvement, m.inventorycode, m.origintype";
+		$sqlHistory .= " FROM ".$db->prefix()."stock_mouvement as m";
+		$sqlHistory .= " JOIN ".$db->prefix()."entrepot as e ON e.rowid = m.fk_entrepot";
+		$sqlHistory .= " WHERE m.fk_product IN (".$db->sanitize(implode(',', $productIds)).")";
+		$sqlHistory .= " AND e.entity IN (".getEntity('stock', 0).")";
+		if ($date_end) {
+			$sqlHistory .= " AND m.datem <= '".$db->idate($date_end)."'";
+		}
+		$sqlHistory .= " ORDER BY m.fk_product ASC, m.datem ASC, m.rowid ASC";
+
+		dol_syslog('accountancy/journal/inventoryjournal.php history replay', LOG_DEBUG);
+		$resqlHistory = $db->query($sqlHistory);
+		if ($resqlHistory) {
+			$numHistory = $db->num_rows($resqlHistory);
+			$j = 0;
+			while ($j < $numHistory) {
+				$hObj = $db->fetch_object($resqlHistory);
+				if ($hObj) {
+					$hMid = (int) $hObj->mid;
+					$hPid = (int) $hObj->fk_product;
+					$hQty = (float) $hObj->qty;
+					$hPrice = (float) $hObj->price;
+					$hType = (int) $hObj->type_mouvement;
+					$hOriginType = (string) $hObj->origintype;
+
+					if (!isset($runningQty[$hPid])) {
+						$runningQty[$hPid] = 0.0;
+						$runningPmp[$hPid] = 0.0;
+					}
+
+					if ($hType == 0 || $hType == 3) {
+						if ($hPrice > 0 || ($stockUpdateAwpOnNull && $hPrice == 0 && in_array($hOriginType, array('order_supplier', 'invoice_supplier')))) {
+							$oldQtyToUse = ($runningQty[$hPid] >= 0 ? $runningQty[$hPid] : 0.0);
+							if ($runningPmp[$hPid] > 0 && ($oldQtyToUse + $hQty) != 0) {
+								$newPmp = (float) price2num((($oldQtyToUse * $runningPmp[$hPid]) + ($hQty * $hPrice)) / ($oldQtyToUse + $hQty), 'MU');
+							} else {
+								$newPmp = $hPrice;
+							}
+							if ($hQty < 0 && (($oldQtyToUse + $hQty) <= 0 || $newPmp < 0)) {
+								$newPmp = $runningPmp[$hPid];
+							}
+							$runningPmp[$hPid] = $newPmp;
+						}
+					}
+
+					$runningQty[$hPid] += $hQty;
+					$historicalPmpByMovement[$hMid] = $runningPmp[$hPid];
+
+					if (!empty($hObj->inventorycode) && empty($hOriginType)) {
+						$tKey = $hPid.'|'.$hObj->inventorycode;
+						if (!isset($transferStats[$tKey])) {
+							$transferStats[$tKey] = array('count' => 0, 'net' => 0.0, 'warehouses' => array());
+						}
+						$transferStats[$tKey]['count']++;
+						$transferStats[$tKey]['net'] += $hQty;
+						$transferStats[$tKey]['warehouses'][(int) $hObj->fk_entrepot] = true;
+					}
+				}
+
+				$j++;
+			}
+			$db->free($resqlHistory);
+		} else {
+			dol_print_error($db);
+		}
+
+		foreach ($transferStats as $tKey => $stat) {
+			if (count($stat['warehouses']) >= 2 && $stat['count'] >= 2 && abs($stat['net']) < 1e-9) {
+				$internalTransferKeys[$tKey] = true;
+			}
+		}
+	}
+
+	// Default accounts fallback
 	$default_account_buy = getDolGlobalString('ACCOUNTING_PRODUCT_BUY_ACCOUNT', 'NotDefined');
 	if (empty($default_account_buy) || $default_account_buy == '-1') {
 		$default_account_buy = 'NotDefined';
@@ -203,53 +300,65 @@ if ($result) {
 	if (empty($default_account_cogs) || $default_account_cogs == '-1') {
 		$default_account_cogs = 'NotDefined';
 	}
+	$default_account_cogs_intra = getDolGlobalString('ACCOUNTING_PRODUCT_COGS_INTRA_ACCOUNT');
+	if ($default_account_cogs_intra == '-1') {
+		$default_account_cogs_intra = '';
+	}
+	$default_account_cogs_export = getDolGlobalString('ACCOUNTING_PRODUCT_COGS_EXPORT_ACCOUNT');
+	if ($default_account_cogs_export == '-1') {
+		$default_account_cogs_export = '';
+	}
+	$isSellerInEEC = isInEEC($mysoc);
+	$country_code_in_EEC = getCountriesInEEC();
 
-	$i = 0;
-	while ($i < $num) {
-		$obj = $db->fetch_object($result);
-
+	foreach ($rawMovements as $obj) {
 		$mid = (int) $obj->mid;
 		$qty = (float) $obj->qty;
 
-		// Resolve Inventory / Stock Asset account
-		if (!empty($obj->accountancy_code_stock)) {
-			$compta_stock = $obj->accountancy_code_stock;
-		} elseif (!empty($default_account_stock)) {
-			$compta_stock = $default_account_stock;
-		} elseif (!empty($obj->accountancy_code_buy)) {
+		// Skip matched warehouse-to-warehouse transfer pairs (massstockmove)
+		if (!empty($obj->inventorycode) && empty($obj->origintype) && !empty($internalTransferKeys[((int) $obj->pid).'|'.$obj->inventorycode])) {
+			continue;
+		}
+
+		// Resolve Inventory / Purchase account
+		if (!empty($obj->accountancy_code_buy) && $obj->accountancy_code_buy != '-1') {
 			$compta_stock = $obj->accountancy_code_buy;
 		} else {
 			$compta_stock = $default_account_buy;
 		}
 
-		// Resolve COGS / Stock variation account
-		$compta_cogs = !empty($obj->accountancy_code_cogs) ? $obj->accountancy_code_cogs : '';
-		if (empty($compta_cogs) || $compta_cogs == '-1') {
+		// Resolve COGS / Stock variation account based on destination (Domestic / Intra-EEC / Export)
+		$isForeign = (!empty($obj->thirdparty_country_code) && !empty($mysoc->country_code) && $obj->thirdparty_country_code != $mysoc->country_code);
+		if ($isForeign && $isSellerInEEC && in_array($obj->thirdparty_country_code, $country_code_in_EEC)) {
+			$compta_cogs = !empty($default_account_cogs_intra) ? $default_account_cogs_intra : $default_account_cogs;
+		} elseif ($isForeign) {
+			$compta_cogs = !empty($default_account_cogs_export) ? $default_account_cogs_export : $default_account_cogs;
+		} else {
 			$compta_cogs = $default_account_cogs;
 		}
 
 		// Determine unit cost for valuation:
-		// On stock exit (sales, shipments, adjustments out): valuation MUST be at COST (PMP / WAC or cost price), NEVER at selling price!
-		// On stock increase (reception, purchase): movement price is the purchase cost.
+		// Customer-facing movements (shipments, sales, customer returns/reversals) and all stock exits MUST be valued at COST (historical WAC/PMP or cost price), never at selling price.
+		$historical_pmp = !empty($historicalPmpByMovement[$mid]) ? (float) $historicalPmpByMovement[$mid] : 0.0;
 		$product_pmp = (float) (!empty($obj->ppe_pmp) ? $obj->ppe_pmp : $obj->pmp);
+		$effective_pmp = ($historical_pmp > 0 ? $historical_pmp : $product_pmp);
 		$product_cost_price = (float) $obj->cost_price;	// There is no cost price per entity (no such column in llx_product_perentity)
+		$isCustomerOrigin = in_array((string) $obj->origintype, array('shipping', 'facture', 'commande'));
 
 		$unit_cost = 0.0;
-		if ($qty < 0) {
-			// Stock exit (Shipment, Sale, Adjustment out): must relieve inventory and debit COGS at cost
-			if ($product_pmp > 0) {
-				$unit_cost = $product_pmp;
+		if ($qty < 0 || $isCustomerOrigin) {
+			if ($effective_pmp > 0) {
+				$unit_cost = $effective_pmp;
 			} elseif ($product_cost_price > 0) {
 				$unit_cost = $product_cost_price;
 			} elseif ((float) $obj->price > 0 && empty($obj->fk_origin)) {
 				$unit_cost = (float) $obj->price;
 			}
 		} else {
-			// Stock increase (Reception, Purchase, Adjustment in): movement price is the purchase cost
 			if ((float) $obj->price > 0) {
 				$unit_cost = (float) $obj->price;
-			} elseif ($product_pmp > 0) {
-				$unit_cost = $product_pmp;
+			} elseif ($effective_pmp > 0) {
+				$unit_cost = $effective_pmp;
 			} elseif ($product_cost_price > 0) {
 				$unit_cost = $product_cost_price;
 			}
@@ -288,7 +397,7 @@ if ($result) {
 			$tabdebit[$mid][$compta_cogs] = $valuation_amount;
 			$tabcredit[$mid][$compta_stock] = $valuation_amount;
 		} else {
-			// Stock increase (Reception, Purchase, Adjustment in): Debit Inventory Asset, Credit COGS / Stock Variation
+			// Stock increase (Customer return, Adjustment in): Debit Inventory Asset, Credit COGS / Stock Variation
 			$tabdebit[$mid][$compta_stock] = $valuation_amount;
 			$tabcredit[$mid][$compta_cogs] = $valuation_amount;
 		}
@@ -296,8 +405,6 @@ if ($result) {
 		if ($compta_stock == 'NotDefined' || $compta_cogs == 'NotDefined') {
 			$errorformovement[$mid] = 'accountnotdefined';
 		}
-
-		$i++;
 	}
 } else {
 	dol_print_error($db);
