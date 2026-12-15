@@ -595,6 +595,8 @@ if (!$error && $massaction == 'confirm_presend') {
 				}
 				// True when one email groups several records: keys of a single record can't be used into it
 				$severalrecordsinemail = ($oneemailperrecipient && count($listofqualifiedobj) > 1);
+				// Record giving the list of keys of a single record to substitute with an empty value into such an email
+				$firstrecord = reset($listofqualifiedobj);
 				//var_dump($looparray);exit;
 				dol_syslog("We have set an array of ".count($looparray)." emails to send. oneemailperrecipient=".$oneemailperrecipient);
 				//var_dump($oneemailperrecipient); var_dump($listofqualifiedobj); var_dump($listofqualifiedref);
@@ -608,7 +610,6 @@ if (!$error && $massaction == 'confirm_presend') {
 						// Keys of a single record (amounts, dates, customer ref, extrafields, urls...) have no value into an email
 						// grouping several records: substitute them with an empty value, instead of the 0 or the key left into the
 						// text given by the empty object. The list of keys is the one of the first record.
-						$firstrecord = reset($listofqualifiedobj);
 						foreach (getCommonSubstitutionArray($langs, 0, null, $firstrecord, array('object', 'objectamount')) as $key => $value) {
 							if (strpos($key, '__THIRDPARTY_') !== 0 && strpos($key, '@lazyload') === false) {
 								$substitutionarray[$key] = '';
