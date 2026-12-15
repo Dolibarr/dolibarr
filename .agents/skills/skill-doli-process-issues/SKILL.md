@@ -77,7 +77,9 @@ and the useful `gh` commands) and uses `skill-doli-code-review` when a fix is co
    - **n) Next** → go back to step 3 with the next issue.
 
    Keep the same letters even when a choice is not proposed, so that a letter always means the
-   same choice. There is no Stop choice: when the user asks to stop, go back to the initial branch
+   same choice. Whatever the other choices proposed are (even after an analysis oriented by the
+   diagnosis), always display **n) Next** as the **last** choice of the list.
+   There is no Stop choice: when the user asks to stop, go back to the initial branch
    if needed and give a short summary of the session (issues processed and actions done).
 4. When the list is empty, say so and stop.
 

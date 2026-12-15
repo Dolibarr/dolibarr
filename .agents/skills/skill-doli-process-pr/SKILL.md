@@ -93,7 +93,6 @@ and uses `skill-doli-code-review` for the code review.
      error (a violation of the rules of the `CONTRIBUTING.md` file). Show the user the exact text of the
      closing comment (see the action **Close for not following the CONTRIBUTING.md rules**). Run that
      action, then go back to step 3 with the next PR.
-   - **n) Next one** → go back to step 3 with the next PR.
    - **r) 🟢 Re-run the CI** → only proposed when it is useful, and always displayed with the 🟢
      emoji in front of it (Markdown has no color). Run the action **Re-run the CI**, then display
      the same PR again with its choices.
@@ -115,9 +114,12 @@ and uses `skill-doli-code-review` for the code review.
      description and branch` failing on the feature freeze). Run the action **Postpone**, then go
      back to step 3 with the next PR. When proposed, explain in the message that the CI error comes
      from the feature freeze.
+   - **n) Next one** → go back to step 3 with the next PR.
 
    When **m)**, **r)**, **b)** or **p)** is not proposed, keep the same letters (a, f, n) so that a letter always
-   means the same choice. There is no Stop choice: when the user asks to stop, go back to the
+   means the same choice. Whatever the other choices proposed are, always display **n) Next one**
+   as the **last** choice of the list.
+   There is no Stop choice: when the user asks to stop, go back to the
    initial branch if needed and give a short summary of the session (PRs processed and actions done).
 4. If **a)**, run the "Process a PR" procedure below. At its end, after the verdict, do not move
    to the next PR on your own: propose again the choices for the same PR, **m) Merge** (only if it
