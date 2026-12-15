@@ -15827,6 +15827,7 @@ INSERT INTO `llx_const` VALUES
 (19316,'MAIN_INFO_SOCIETE_OBJECT',1,'A company demo to show how Dolibarr ERP CRM is wonderfull','chaine',0,'','2026-02-15 20:23:14'),
 (19317,'SOCIETE_FISCAL_MONTH_START',1,'4','chaine',0,'','2026-02-15 20:23:14'),
 (19318,'FACTURE_TVAOPTION',1,'1','chaine',0,'','2026-02-15 20:23:14'),
+(19342,'BLOCKEDLOG_HMAC_KEY',0,'dolcrypt:AES-256-CTR:46cb611f00c4cff8:XVfEh15vX/JOYmpiw2QPNamcTQwdbBZJTcXBh9rMpzYJOpVPZubIWcgA8wHMXA==','chaine',0,'The secret key for HMAC used for blockedlog record','2026-02-17 20:15:19'),
 (19412,'TAKEPOS_PRINTER_TO_USE1',1,'1','chaine',0,'','2026-02-17 20:59:26'),
 (19512,'MAIN_MODULE_BLOCKEDLOG',1,'1','string',0,'{\"authorid\":\"12\",\"ip\":\"127.0.0.1\",\"lastactivationversion\":\"dolibarr\"}','2025-01-15 09:13:08'),
 (19563,'BLOCKEDLOG_ADD_DEBUG_INFO',1,'1','chaine',1,'','2025-01-16 09:19:31'),
