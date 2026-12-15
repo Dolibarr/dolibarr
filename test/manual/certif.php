@@ -25,8 +25,12 @@
  *             Unalterable Log (blockedlog) and TakePOS, as described into
  *             test/manual/plan.md and test/other/certification.txt.
  *
- * Usage: php test/manual/certif.php actionname [param=value ...]
+ * Usage: php test/manual/certif.php actionname [blockedlog|blockedlogcert] [param=value ...]
  * Usage: php test/manual/certif.php --help
+ *
+ * The parameter blockedlog or blockedlogcert, placed after the action name, is provided
+ * only for the actions working on the unalterable log (see action help for the list).
+ * It is mandatory for them and has no default value.
  *
  * Actions test0 to test7 are the steps of test/manual/plan.md. Each one is
  * a chaining of unit actions that can also be run alone.
@@ -112,6 +116,41 @@ function printresult($ok, $label, $detail = '')
 function getparam($params, $key, $default = '')
 {
 	return (isset($params[$key]) && $params[$key] !== '') ? $params[$key] : $default;
+}
+
+/**
+ * Return the name of the unalterable log module to work on ('blockedlog' or 'blockedlogcert'),
+ * from the command line parameter placed after the action name (or the param module=).
+ * There is no default value: the module must be provided explicitly.
+ *
+ * @param array<string,string>	$params		Command line parameters
+ * @return string							Module name or empty string if not provided or invalid
+ */
+function getBlockedLogModule($params)
+{
+	$module = getparam($params, 'module');
+	if ($module != 'blockedlog' && $module != 'blockedlogcert') {
+		output("Error: the module to work on must be provided explicitly, with the parameter");
+		output("blockedlog or blockedlogcert placed after the action name (or with the param module=blockedlog|blockedlogcert).");
+		return '';
+	}
+	return $module;
+}
+
+/**
+ * Return a BlockedLog or BlockedLogCert object for the unalterable log module to work on
+ *
+ * @param string	$module	Module name ('blockedlog' or 'blockedlogcert')
+ * @return BlockedLog|BlockedLogCert
+ */
+function getBlockedLogObject($module)
+{
+	global $db;
+
+	if ($module == 'blockedlogcert') {
+		return new BlockedLogCert($db);
+	}
+	return new BlockedLog($db);
 }
 
 /**
@@ -553,8 +592,13 @@ function action_help($params)
 {
 	output("certif.php - Tool to help certification testing of the Unalterable Log and TakePOS.");
 	output("");
-	output("Usage: php test/manual/certif.php actionname [param=value ...]");
+	output("Usage: php test/manual/certif.php actionname [blockedlog|blockedlogcert] [param=value ...]");
 	output("Usage: php test/manual/certif.php --help");
+	output("");
+	output("The parameter blockedlog or blockedlogcert, placed after the action name, is provided only");
+	output("for the actions working on the unalterable log. It is mandatory for them (no default):");
+	output("purge_data, purge_blockedlog, forceyearblockedlog, checkblockedlog, checkcashcontrol,");
+	output("exportarchive, controlarchive.");
 	output("");
 	output("Environment preparation - database:");
 	output("  reloaddemo            Reload the demo database. Params: dump=, db=, port=, login=, pass=, resetdocumentdir=0 (default)");
@@ -713,7 +757,7 @@ function action_reloaddemo($params)
 		return 1;
 	}
 
-	$mode = $cleanblockedlog ? 'confirmcleanblockedlog' : 'confirm';
+	$mode = $cleanblockedlog ? 'confirmpurgeallblockedlog' : 'confirm';
 	if ($resetdocumentdir) {
 		$extraline = "Documents : ".DOL_DATA_ROOT." will be DELETED and recreated with the demo files";
 	} else {
@@ -797,11 +841,16 @@ function action_purge_data($params)
 	}
 	$datestart = dol_stringtotime($date.' 00:00:00', 1);
 
+	$module = getBlockedLogModule($params);
+	if ($module == '') {
+		return 1;
+	}
+
 	$nbko = 0;
 
 	// Delete in reverse dependency order
 	$arrayofsql = array(
-		'blockedlog' => "DELETE FROM ".MAIN_DB_PREFIX."blockedlog WHERE date_creation >= '".$db->idate($datestart)."'",
+		$module => "DELETE FROM ".MAIN_DB_PREFIX.$module." WHERE date_creation >= '".$db->idate($datestart)."'",
 		'pos_cash_fence' => "DELETE FROM ".MAIN_DB_PREFIX."pos_cash_fence WHERE entity = ".((int) $conf->entity)." AND date_creation >= '".$db->idate($datestart)."'",
 		'bank_url' => "DELETE FROM ".MAIN_DB_PREFIX."bank_url WHERE fk_bank IN (SELECT rowid FROM ".MAIN_DB_PREFIX."bank WHERE dateo >= '".$db->idate($datestart)."')",
 		'bank' => "DELETE FROM ".MAIN_DB_PREFIX."bank WHERE dateo >= '".$db->idate($datestart)."'",
@@ -830,28 +879,18 @@ function action_purge_data($params)
 
 /**
  * Action: purge_blockedlog - Delete all records of the unalterable log
+ * The module worked on is the one of the parameter blockedlog or blockedlogcert, placed after the action name
  *
  * @param array<string,string> $params Command line parameters
  * @return int
  */
 function action_purge_blockedlog($params)
 {
-	global $db, $conf;
-
-	$nbko = 0;
-
-	$sql = "DELETE FROM ".MAIN_DB_PREFIX."blockedlog";
-	$resql = $db->query($sql);
-	if ($resql) {
-		printresult(1, 'Delete blockedlog records', $db->affected_rows($resql).' records deleted');
-	} else {
-		$nbko += printresult(0, 'Delete blockedlog records', $db->lasterror());
+	$module = getBlockedLogModule($params);
+	if ($module == '') {
+		return 1;
 	}
-
-	$block = new BlockedLog($db);
-	$nbko += cleanEndOfChainFlag($block->getEndOfChainFlagFile());
-
-	return $nbko;
+	return purgeBlockedLog($module);
 }
 
 /**
@@ -862,19 +901,30 @@ function action_purge_blockedlog($params)
  */
 function action_purge_blockedlogcert($params)
 {
+	return purgeBlockedLog('blockedlogcert');
+}
+
+/**
+ * Delete all records of the unalterable log of a module and its end of chain flag
+ *
+ * @param string	$module		Module name ('blockedlog' or 'blockedlogcert')
+ * @return int
+ */
+function purgeBlockedLog($module)
+{
 	global $db, $conf;
 
 	$nbko = 0;
 
-	$sql = "DELETE FROM ".MAIN_DB_PREFIX."blockedlogcert";
+	$sql = "DELETE FROM ".MAIN_DB_PREFIX.$module;
 	$resql = $db->query($sql);
 	if ($resql) {
-		printresult(1, 'Delete blockedlogcert records', $db->affected_rows($resql).' records deleted');
+		printresult(1, 'Delete '.$module.' records', $db->affected_rows($resql).' records deleted');
 	} else {
-		$nbko += printresult(0, 'Delete blockedlogcert records', $db->lasterror());
+		$nbko += printresult(0, 'Delete '.$module.' records', $db->lasterror());
 	}
 
-	$block = new BlockedLogCert($db);
+	$block = getBlockedLogObject($module);
 	$nbko += cleanEndOfChainFlag($block->getEndOfChainFlagFile());
 
 	return $nbko;
@@ -913,13 +963,18 @@ function cleanEndOfChainFlag($lockfile)
 
 /**
  * Action: forceyearblockedlog - Force the dates of the blockedlog records onto a given year
+ * The module worked on is the one of the parameter blockedlog or blockedlogcert, placed after the action name
  *
  * @param array<string,string> $params Command line parameters
  * @return int
  */
 function action_forceyearblockedlog($params)
 {
-	return forceYearBlockedLogTable('blockedlog', 'blockedlog', $params);
+	$module = getBlockedLogModule($params);
+	if ($module == '') {
+		return 1;
+	}
+	return forceYearBlockedLogTable($module, $module, $params);
 }
 
 /**
@@ -1653,11 +1708,15 @@ function action_checkblockedlog($params)
 {
 	global $db, $conf;
 
+	$module = getBlockedLogModule($params);
+	if ($module == '') {
+		return 1;
+	}
 	$checkbalance = (getparam($params, 'checkbalance', '1') != '0');
 
 	$nbko = 0;
 
-	$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."blockedlog";
+	$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX.$module;
 	$sql .= " WHERE entity = ".((int) $conf->entity);
 	$sql .= " ORDER BY date_creation ASC, rowid ASC";
 	$resql = $db->query($sql);
@@ -1666,7 +1725,7 @@ function action_checkblockedlog($params)
 		return 1;
 	}
 
-	$block = new BlockedLog($db);
+	$block = getBlockedLogObject($module);
 	$previoushash = '';
 	$nbrecords = 0;
 	$nbok = 0;
@@ -1712,7 +1771,7 @@ function action_checkblockedlog($params)
 		}
 	}
 
-	printresult(($nbko_sign == 0), 'Check signatures of the unalterable log', $nbok.'/'.$nbrecords.' records valid'.($firstko > 0 ? ', first record in error: rowid='.$firstko : ''));
+	printresult(($nbko_sign == 0), 'Check signatures of the unalterable log ('.$module.')', $nbok.'/'.$nbrecords.' records valid'.($firstko > 0 ? ', first record in error: rowid='.$firstko : ''));
 	if ($nbko_sign > 0) {
 		$nbko++;
 	}
@@ -1775,9 +1834,10 @@ function action_checkcashcontrol($params)
 	output("Recalculated amounts of the period: cash=".price($cashcontrol2->cash)." card=".price($cashcontrol2->card)." cheque=".price($cashcontrol2->cheque));
 	$nbko += printresult((abs((float) $cashcontrol->cash - (float) $cashcontrol2->cash) < 0.005 && abs((float) $cashcontrol->card - (float) $cashcontrol2->card) < 0.005 && abs((float) $cashcontrol->cheque - (float) $cashcontrol2->cheque) < 0.005), 'Fence amounts = recalculation of payments of the period');
 
-	// Compare with the blockedlog
-	$block = new BlockedLog($db);
-	$sql = "SELECT SUM(amounts) as total FROM ".MAIN_DB_PREFIX."blockedlog";
+	// Compare with the unalterable log
+	$module = getBlockedLogModule($params);
+	$block = getBlockedLogObject($module);
+	$sql = "SELECT SUM(amounts) as total FROM ".MAIN_DB_PREFIX.$module;
 	$sql .= " WHERE entity = ".((int) $conf->entity)." AND action = 'PAYMENT_CUSTOMER_CREATE'";
 	$sql .= " AND date_creation >= '".$db->idate($period[0])."' AND date_creation <= '".$db->idate($period[1])."'";
 	$resql = $db->query($sql);
@@ -1785,7 +1845,7 @@ function action_checkcashcontrol($params)
 		$obj = $db->fetch_object($resql);
 		$sumblockedlog = (float) $obj->total;
 		$sumfence = (float) $cashcontrol->cash + (float) $cashcontrol->card + (float) $cashcontrol->cheque;
-		$nbko += printresult((abs($sumfence - $sumblockedlog) < 0.005), 'Fence perpetual amount = amount cumulated into the blockedlog', price($sumfence).' vs '.price($sumblockedlog));
+		$nbko += printresult((abs($sumfence - $sumblockedlog) < 0.005), 'Fence perpetual amount = amount cumulated into the '.$module, price($sumfence).' vs '.price($sumblockedlog));
 	}
 
 	return $nbko;
@@ -1858,15 +1918,20 @@ function action_exportarchive($params)
 	$dates = dol_mktime(0, 0, 0, $month, 1, $year, 'gmt');
 	$datee = CashControl::getLastDayOfPeriod($year, $month, 0);
 
-	$registrationnumber = getHashUniqueIdOfRegistration();
-	$block = new BlockedLog($db);
+	$module = getBlockedLogModule($params);
+	if ($module == '') {
+		return 1;
+	}
 
-	$archivedir = DOL_DATA_ROOT.'/blockedlog/archives';
+	$registrationnumber = getHashUniqueIdOfRegistration();
+	$block = getBlockedLogObject($module);
+
+	$archivedir = DOL_DATA_ROOT.'/'.$module.'/archives';
 	dol_mkdir($archivedir);
 	$nameofdownoadedfile = "immutable-log-archive-".$db->database_name."-".$year.sprintf("%02d", $month)."-".dol_print_date(dol_now(), 'dayhourlog', 'gmt')."UTC-month.csv";
 	$tmpfile = $archivedir.'/'.$nameofdownoadedfile;
 
-	$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."blockedlog";
+	$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX.$module;
 	$sql .= " WHERE entity = ".((int) $conf->entity);
 	$sql .= " AND date_creation >= '".$db->idate($dates, 'gmt')."' AND date_creation <= '".$db->idate($datee, 'gmt')."'";
 	$sql .= " ORDER BY date_creation ASC, rowid ASC";
@@ -1941,12 +2006,17 @@ function action_controlarchive($params)
 {
 	global $db, $conf;
 
-	$file = getparam($params, 'file');
-	if ($file == '') {
-		output("Error: param file= is required (file into ".DOL_DATA_ROOT."/blockedlog/archives).");
+	$module = getBlockedLogModule($params);
+	if ($module == '') {
 		return 1;
 	}
-	$filepath = DOL_DATA_ROOT.'/blockedlog/archives/'.dol_sanitizeFileName($file);
+
+	$file = getparam($params, 'file');
+	if ($file == '') {
+		output("Error: param file= is required (file into ".DOL_DATA_ROOT.'/'.$module."/archives).");
+		return 1;
+	}
+	$filepath = DOL_DATA_ROOT.'/'.$module.'/archives/'.dol_sanitizeFileName($file);
 	if (!dol_is_file($filepath)) {
 		output("Error: file ".$filepath." not found.");
 		return 1;
@@ -1962,7 +2032,7 @@ function action_controlarchive($params)
 	$nbvalid = 0;
 	$beginline = '';
 
-	$block = new BlockedLog($db);
+	$block = getBlockedLogObject($module);
 
 	foreach ($lines as $line) {
 		if (strpos($line, 'BEGIN -') === 0) {
@@ -2356,7 +2426,7 @@ function action_test5($params)
 	$newparams['year'] = '2025';
 	$newparams['month'] = '3';
 	$nbko += action_exportarchive($newparams);
-	$archivefile = getLastArchiveFile();
+	$archivefile = getLastArchiveFile(getparam($params, 'module', ''));
 	if ($archivefile != '') {
 		$newparams = $params;
 		$newparams['file'] = $archivefile;
@@ -2573,11 +2643,16 @@ function getDiscountIdFromCreditNote($invoiceid)
 /**
  * Return name of the last exported archive file
  *
+ * @param string	$module		Module name ('blockedlog' or 'blockedlogcert'), no default
  * @return string	File name or empty string
  */
-function getLastArchiveFile()
+function getLastArchiveFile($module)
 {
-	$archivedir = DOL_DATA_ROOT.'/blockedlog/archives';
+	if ($module != 'blockedlog' && $module != 'blockedlogcert') {
+		return '';
+	}
+
+	$archivedir = DOL_DATA_ROOT.'/'.$module.'/archives';
 	$arrayoffiles = dol_dir_list($archivedir, 'files', 0, '\.csv$');
 	if (count($arrayoffiles) > 0) {
 		return end($arrayoffiles)['name'];
@@ -2595,7 +2670,7 @@ function getLastArchiveFile()
 // Get command line arguments (with a fallback for SAPI that does not provide argv)
 $argv = (isset($_SERVER['argv']) && is_array($_SERVER['argv'])) ? $_SERVER['argv'] : array();
 
-print "***** ".$script_file." (".$version.") pid=".dol_getmypid()." *****\n";
+print "\n***** ".$script_file." (".$version.") pid=".dol_getmypid()." *****\n";
 dol_syslog($script_file." launched with arg ".implode(',', $argv));
 
 // Parse command line
@@ -2609,6 +2684,11 @@ for ($i = 1, $nbofargs = count($argv); $i < $nbofargs; $i++) {
 	}
 	if (preg_match('/^([a-zA-Z0-9_]+)=(.*)$/', $arg, $regs)) {
 		$params[$regs[1]] = $regs[2];
+		continue;
+	}
+	if (in_array($arg, array('blockedlog', 'blockedlogcert'))) {
+		// Parameter (placed after the action name) is the unalterable log module to work on
+		$params['module'] = $arg;
 		continue;
 	}
 	if (preg_match('/^[a-zA-Z0-9_]+$/', $arg)) {
@@ -2686,4 +2766,5 @@ if (!isset($handlers[$action])) {
 $function = $handlers[$action];
 $nbko = $function($params);
 
+output("");
 exit($nbko > 0 ? 1 : 0);
