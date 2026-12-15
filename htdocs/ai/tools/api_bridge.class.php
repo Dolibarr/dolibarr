@@ -1896,7 +1896,7 @@ class ToolApiBridge extends McpTool
 	{
 		global $mysoc;
 
-		if (!isModEnabled('tax') || empty($mysoc->country_id)) {
+		if (empty($this->db) || !isModEnabled('tax') || empty($mysoc->country_id)) {
 			return '';
 		}
 		$types = array();
