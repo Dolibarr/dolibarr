@@ -573,6 +573,7 @@ function action_status($params)
 		}
 		$lockdbdecoded = (preg_match('/^dolcrypt/', $lockdbcontent) ? dolDecrypt($lockdbcontent) : $lockdbcontent);
 		output("End of chain flag db: ".($lockdbcontent ? "found, content: ".($lockdbdecoded ?: dol_trunc($lockdbcontent, 96)) : "not found"));
+		output("Pour vérifier la chaine: certif.php checksignature ".$module);
 	}
 
 	// Last cash controls
@@ -1757,11 +1758,9 @@ function action_checksignature($params)
 		if ($block->action == 'BILL_VALIDATE') {
 			$suminvoiced += (float) $block->amounts;
 		}
-		if ($block->action == 'PAYMENT_CUSTOMER_CREATE') {
+		if ($block->action == 'PAYMENT_CUSTOMER_CREATE' || $block->action == 'PAYMENT_CUSTOMER_DELETE') {
+			// The amount of a delete is stored with a negative sign into the log, so we add it like a create
 			$sumpaid += (float) $block->amounts;
-		}
-		if ($block->action == 'PAYMENT_CUSTOMER_DELETE') {
-			$sumpaid -= (float) $block->amounts;
 		}
 	}
 
