@@ -1428,7 +1428,7 @@ class Propal extends CommonObject
 		// update prices
 		if ($update_prices === true || $update_desc === true) {
 			if ($objsoc->id > 0 && !empty($object->lines)) {
-				if ($update_prices === true && !empty($conf->global->PRODUIT_CUSTOMER_PRICES)) {
+				if ($update_prices === true && (!empty($conf->global->PRODUIT_CUSTOMER_PRICES) || !empty($conf->global->PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES))) {
 					// If price per customer
 					require_once DOL_DOCUMENT_ROOT . '/product/class/productcustomerprice.class.php';
 				}
@@ -1450,6 +1450,34 @@ class Propal extends CommonObject
 									if (!empty($conf->global->PRODUIT_MULTIPRICES_USE_VAT_PER_LEVEL)) {  // using this option is a bug. kept for backward compatibility
 										if (isset($prod->multiprices_tva_tx[$objsoc->price_level])) {
 											$tva_tx = $prod->multiprices_tva_tx[$objsoc->price_level];
+										}
+									}
+								} elseif (!empty($conf->global->PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES)) {
+									// Price per customer and per level: customer price valid today, else price of the level of the customer
+									$pricebycustomerexist = false;
+									$prodcustprice = new Productcustomerprice($this->db);
+									$filter = array('t.fk_product' => $prod->id, 't.fk_soc' => $objsoc->id);
+									$result = $prodcustprice->fetchAll('', '', 0, 0, $filter);
+									if ($result && count($prodcustprice->lines) > 0) {
+										$date_now = (int) floor(dol_now() / 86400) * 86400; // date without hours
+										foreach ($prodcustprice->lines as $custprice_line) {
+											if ($custprice_line->date_begin <= $date_now && (empty($custprice_line->date_end) || $date_now <= $custprice_line->date_end)) {
+												$pricebycustomerexist = true;
+												$pu_ht = price($custprice_line->price);
+												$tva_tx = ($custprice_line->default_vat_code ? $custprice_line->tva_tx.' ('.$custprice_line->default_vat_code.' )' : $custprice_line->tva_tx);
+												if ($custprice_line->default_vat_code && !preg_match('/\(.*\)/', $tva_tx)) {
+													$tva_tx .= ' ('.$custprice_line->default_vat_code.')';
+												}
+												break;
+											}
+										}
+									}
+									if (!$pricebycustomerexist && $objsoc->price_level > 0) {
+										$pu_ht = $prod->multiprices[$objsoc->price_level];
+										if (!empty($conf->global->PRODUIT_MULTIPRICES_USE_VAT_PER_LEVEL)) {  // using this option is a bug. kept for backward compatibility
+											if (isset($prod->multiprices_tva_tx[$objsoc->price_level])) {
+												$tva_tx = $prod->multiprices_tva_tx[$objsoc->price_level];
+											}
 										}
 									}
 								} elseif (!empty($conf->global->PRODUIT_CUSTOMER_PRICES)) {
