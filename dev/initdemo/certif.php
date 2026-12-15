@@ -19,14 +19,14 @@
  */
 
 /**
- * \file       test/manual/certif.php
+ * \file       dev/initdemo/certif.php
  * \ingroup    test
  * \brief      Tool to prepare environment and run certification tests of the
  *             Unalterable Log (blockedlog) and TakePOS, as described into
- *             test/manual/plan.md and test/other/certification.txt.
+ *             test/manual/plan.md.
  *
- * Usage: php test/manual/certif.php actionname [blockedlog|blockedlogcert] [param=value ...]
- * Usage: php test/manual/certif.php --help
+ * Usage: php dev/initdemo/certif.php actionname [blockedlog|blockedlogcert] [param=value ...]
+ * Usage: php dev/initdemo/certif.php --help
  *
  * The parameter blockedlog or blockedlogcert, placed after the action name, is provided
  * only for the actions working on the unalterable log (see action help for the list).
@@ -151,6 +151,23 @@ function getBlockedLogObject($module)
 		return new BlockedLogCert($db);
 	}
 	return new BlockedLog($db);
+}
+
+/**
+ * Return the registration number of the unalterable log module (hash of the registration of the instance)
+ *
+ * @param string	$module		Module name ('blockedlog' or 'blockedlogcert')
+ * @return string		Registration number or empty string if module unknown
+ */
+function getRegistrationNumber($module)
+{
+	if ($module == 'blockedlogcert') {
+		return getHashUniqueIdOfRegistrationCert();
+	}
+	if ($module == 'blockedlog') {
+		return getHashUniqueIdOfRegistration();
+	}
+	return '';
 }
 
 /**
@@ -325,15 +342,16 @@ function getDefaultThirdpartyForPos($terminalid)
 /**
  * Return last blockedlog record signature for an object
  *
- * @param string 	$element	Element ('facture', 'payment', ...)
- * @param int 		$fk_object	Id of object
+ * @param string	$module		Module name ('blockedlog' or 'blockedlogcert')
+ * @param string	$element	Element ('facture', 'payment', ...)
+ * @param int		$fk_object	Id of object
  * @return string	Signature or empty string
  */
-function getBlockedLogSignature($element, $fk_object)
+function getBlockedLogSignature($module, $element, $fk_object)
 {
 	global $db, $conf;
 
-	$sql = "SELECT signature FROM ".MAIN_DB_PREFIX."blockedlog";
+	$sql = "SELECT signature FROM ".MAIN_DB_PREFIX.$module;
 	$sql .= " WHERE element = '".$db->escape($element)."' AND fk_object = ".((int) $fk_object);
 	$sql .= " AND entity = ".((int) $conf->entity);
 	$sql .= " ORDER BY rowid DESC";
@@ -350,10 +368,11 @@ function getBlockedLogSignature($element, $fk_object)
 /**
  * Build the text content of a ticket for an invoice
  *
- * @param Facture $invoice Invoice object
+ * @param Facture	$invoice	Invoice object
+ * @param string	$module		Module name ('blockedlog' or 'blockedlogcert')
  * @return string	Content of ticket
  */
-function buildTicket($invoice)
+function buildTicket($invoice, $module = 'blockedlog')
 {
 	global $conf, $langs, $mysoc;
 
@@ -374,9 +393,9 @@ function buildTicket($invoice)
 	$ticket .= $langs->trans("Total")." : ".price($invoice->total_ttc)."\n";
 	$ticket .= $langs->trans("RemainToPay")." : ".price($invoice->getRemainToPay())."\n";
 
-	$signature = getBlockedLogSignature('facture', $invoice->id);
-	if ($signature != '' && isModEnabled('blockedlog')) {
-		$registrationnumber = getHashUniqueIdOfRegistration();
+	$signature = getBlockedLogSignature($module, 'facture', $invoice->id);
+	if ($signature != '' && isModEnabled($module)) {
+		$registrationnumber = getRegistrationNumber($module);
 		$ticket .= "------------------------------\n";
 		$ticket .= "Certification number: ".dol_trunc($registrationnumber, 10)."\n";
 		$ticket .= "Log signature: ".$signature."\n";
@@ -592,13 +611,13 @@ function action_help($params)
 {
 	output("certif.php - Tool to help certification testing of the Unalterable Log and TakePOS.");
 	output("");
-	output("Usage: php test/manual/certif.php actionname [blockedlog|blockedlogcert] [param=value ...]");
-	output("Usage: php test/manual/certif.php --help");
+	output("Usage: php dev/initdemo/certif.php actionname [blockedlog|blockedlogcert] [param=value ...]");
+	output("Usage: php dev/initdemo/certif.php --help");
 	output("");
 	output("The parameter blockedlog or blockedlogcert, placed after the action name, is provided only");
 	output("for the actions working on the unalterable log. It is mandatory for them (no default):");
 	output("purge_data, purge_log, forceyear_log, resetmodule, resetregistration, checksignature, checkcashcontrol,");
-	output("exportarchive, controlarchive.");
+	output("exportarchive, controlarchive, test1. The composite actions test0 to testall need it too.");
 	output("");
 	output("Environment preparation - database:");
 	output("  reloaddemo               Reload the demo database. Params: dump=, db=, port=, login=, pass=, resetdocumentdir=0 (default)");
@@ -629,8 +648,9 @@ function action_help($params)
 	output("  addpayment            Add a payment on an existing invoice. Params: invoiceid=, payment=cash|cheque|card,");
 	output("                        amount= (default = remain to pay)");
 	output("  deletepayment         Reopen the invoice and delete a payment. Params: invoiceid=, paymentid=");
-	output("  printticket           Generate the ticket of an invoice into a file for manual check. Params: invoiceid=");
-	output("  sendticket            Send the ticket of an invoice by email. Params: invoiceid=, email=");
+	output("  printticket           Generate the ticket of an invoice into a file for manual check. Params: invoiceid=,");
+	output("                         module=blockedlog (default) to select the log module of the certification mention");
+	output("  sendticket            Send the ticket of an invoice by email. Params: invoiceid=, email=, module=blockedlog (default)");
 	output("  createcreditnote      Create a credit note on an invoice and convert it into a discount.");
 	output("                        Params: invoiceid=, amount= (default = total of the source invoice),");
 	output("                        convert=1 (default, also create the usable discount), validate=1 (default)");
@@ -654,7 +674,8 @@ function action_help($params)
 	output("");
 	output("Composite actions (steps of test/manual/plan.md, each one chains the unit actions above):");
 	output("  test0                 Load demo database and delete all data from 2025-01-01.");
-	output("                        Params: dump=, db=, port=, login=, pass=, date=2025-01-01 (default)");
+	output("                        Params: dump=, db=, port=, login=, pass=, date=2025-01-01 (default),");
+	output("                        cleanblockedlog=1 (default, 0 to skip the purge of the unalterable log done with purge_log)");
 	output("  test1                 Set date to 2025-01-15 and enable the Unalterable Log.");
 	output("  test2                 Set date to 2025-01-16, create sales, print and send tickets, check log.");
 	output("                        Params: n=3 (nb of sales of each type), email= (to send the ticket)");
@@ -665,7 +686,7 @@ function action_help($params)
 	output("  test7                 Set date to 2025-04-15, create a sale and do a full credit note.");
 	output("  testall               Run test0 to test7 in sequence. Stops at first failure. Params: force=1 to continue on failure.");
 	output("");
-	output("Example: php test/manual/certif.php createsale payment=cash amount=15 n=3 source=takepos");
+	output("Example: php dev/initdemo/certif.php createsale payment=cash amount=15 n=3 source=takepos");
 	output("");
 	return 0;
 }
@@ -737,7 +758,6 @@ function action_restoredate($params)
  */
 function action_reloaddemo($params)
 {
-	$cleanblockedlog = (getparam($params, 'cleanblockedlog', '0') != '0');
 	$resetdocumentdir = (getparam($params, 'resetdocumentdir', '0') != '0');
 
 	$dbparams = getDatabaseParams($params);
@@ -745,17 +765,16 @@ function action_reloaddemo($params)
 
 	if ($dump == '' || $dbparams['db'] == '') {
 		output("Error: param dump= is required, and db= if no database is defined into htdocs/conf/conf.php.");
-		output("Example: php test/manual/certif.php reloaddemo dump=mysqldump_dolibarr_24.0.0.sql");
+		output("Example: php dev/initdemo/certif.php reloaddemo dump=mysqldump_dolibarr_24.0.0.sql");
 		return 1;
 	}
 
-	$mode = $cleanblockedlog ? 'confirmpurgeallblockedlog' : 'confirm';
 	if ($resetdocumentdir) {
 		$extraline = "Documents : ".DOL_DATA_ROOT." will be DELETED and recreated with the demo files";
 	} else {
 		$extraline = "Documents : ".DOL_DATA_ROOT." is kept (add resetdocumentdir=1 to recreate it with the demo files)";
 	}
-	if (!confirmDatabaseOperation("Reload of the demo database (mode ".$mode.")", $dbparams, array($extraline))) {
+	if (!confirmDatabaseOperation("Reload of the demo database", $dbparams, array($extraline))) {
 		output("Canceled.");
 		return 1;
 	}
@@ -763,11 +782,11 @@ function action_reloaddemo($params)
 	$script = dirname(DOL_DOCUMENT_ROOT).'/dev/initdemo/initdemo.sh';
 
 	// Arguments of the script are positional, so they are all given, even if empty
-	$command = 'bash '.escapeshellarg($script).' '.$mode.' '.escapeshellarg($dump).' '.escapeshellarg($dbparams['db']);
+	$command = 'bash '.escapeshellarg($script).' confirm '.escapeshellarg($dump).' '.escapeshellarg($dbparams['db']);
 	$command .= ' '.escapeshellarg($dbparams['port']).' '.escapeshellarg($dbparams['login']).' '.escapeshellarg($dbparams['pass']);
 	$command .= ' '.($resetdocumentdir ? 'yes' : 'no');
 
-	output("--- Reloading demo database (mode ".$mode.", dump ".$dump.")");
+	output("--- Reloading demo database (dump ".$dump.")");
 	return execOSCommand($command, 'Reload demo database', $dbparams['pass']);
 }
 
@@ -1323,7 +1342,13 @@ function action_printticket($params)
 		return 1;
 	}
 
-	$ticket = buildTicket($invoice);
+	$module = getparam($params, 'module', 'blockedlog');
+	if ($module != 'blockedlog' && $module != 'blockedlogcert') {
+		output("Error: param module= must be blockedlog or blockedlogcert.");
+		return 1;
+	}
+
+	$ticket = buildTicket($invoice, $module);
 	$dir = getCertifOutputDir();
 	$file = $dir.'/ticket-'.dol_sanitizeFileName($invoice->ref).'.txt';
 	file_put_contents($file, $ticket);
@@ -1358,7 +1383,13 @@ function action_sendticket($params)
 		return 1;
 	}
 
-	$ticket = buildTicket($invoice);
+	$module = getparam($params, 'module', 'blockedlog');
+	if ($module != 'blockedlog' && $module != 'blockedlogcert') {
+		output("Error: param module= must be blockedlog or blockedlogcert.");
+		return 1;
+	}
+
+	$ticket = buildTicket($invoice, $module);
 	$from = getDolGlobalString('MAIN_MAIL_EMAIL_FROM', 'noreply@localhost');
 	$subject = $langs->trans("Invoice")." ".$invoice->ref;
 
@@ -1886,7 +1917,7 @@ function action_exportarchive($params)
 		return 1;
 	}
 
-	$registrationnumber = getHashUniqueIdOfRegistration();
+	$registrationnumber = getRegistrationNumber($module);
 	$block = getBlockedLogObject($module);
 
 	$archivedir = DOL_DATA_ROOT.'/'.$module.'/archives';
@@ -2062,11 +2093,14 @@ function action_test0($params)
 	output("");
 
 	$nbko = 0;
-	$newparams = $params;
-	$newparams['cleanblockedlog'] = ($cleanblockedlog ? '1' : '0');
-	$result = action_reloaddemo($newparams);
+	$result = action_reloaddemo($params);
 	if ($result > 0) {
 		output("Warning: reload of demo database failed, continue only if the database is already loaded.");
+	}
+
+	if ($cleanblockedlog) {
+		// Purge of the unalterable log is a separate step, done with the action purge_log
+		$nbko += action_purge_log($params);
 	}
 
 	$newparams = $params;
@@ -2087,14 +2121,20 @@ function action_test1($params)
 	output("***** test1: Set date to 2025-01-15 and enable the Unalterable Log");
 	output("");
 
+	$module = getBlockedLogModule($params);
+	if ($module == '') {
+		return 1;
+	}
+
 	$nbko = 0;
 	$newparams = $params;
 	$newparams['date'] = '2025-01-15 09:30:00';
 	$nbko += action_setdate($newparams);
 
-	$result = activateModule('modBlockedLog');
+	$modulename = ($module == 'blockedlogcert' ? 'modBlockedLogCert' : 'modBlockedLog');
+	$result = activateModule($modulename);
 	$ok = (is_array($result) && empty($result['errors']));
-	$nbko += printresult($ok, 'Enable module modBlockedLog', ($ok ? '' : (is_array($result) ? implode(', ', $result['errors']) : 'failed')));
+	$nbko += printresult($ok, 'Enable module '.$modulename, ($ok ? '' : (is_array($result) ? implode(', ', $result['errors']) : 'failed')));
 	return $nbko;
 }
 
