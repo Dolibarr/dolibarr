@@ -65,7 +65,6 @@ MemberSubscriptionDeletedInDolibarr=Cotisation %s pour l'adhérent %s supprimé
 ShipmentValidatedInDolibarr=Expédition %s validée
 ShipmentClassifyClosedInDolibarr=Expédition %s classée fermée
 ShipmentUnClassifyCloseddInDolibarr=Expédition %s réouverte
-ShipmentUnValidatedInDolibarr=Expédition %s dévalidée
 ShipmentBackToDraftInDolibarr=Expédition %s remise au statut brouillon
 ShipmentDeletedInDolibarr=Expédition %s supprimée
 ShipmentCanceledInDolibarr=Expédition %s annulée
