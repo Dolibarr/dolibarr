@@ -3286,9 +3286,9 @@ class Expedition extends CommonObject
 	 *
 	 * @param	User	$user			User creating the stock movements
 	 * @param	string	$labelmovement	Translation key of the stock movement label
-	 * @return	int						<0 if KO, 0 if OK
+	 * @return	int						Negative if KO, 0 if OK
 	 */
-	private function reverseStockMvtOnLines($user, $labelmovement)
+	private function reverseStockMvtOnLines($user, $labelmovement): int
 	{
 		global $langs;
 
