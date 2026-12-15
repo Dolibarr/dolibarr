@@ -99,8 +99,24 @@ class Users extends DolibarrApi
 
 		// Add sql filters
 		if ($sqlfilters) {
+			// List of properties we can't filter on, whatever are permissions (to avoid guess by search binary attack)
+			$forbiddenfilterfields = array(
+				'pass',
+				'pass_crypted',
+				'pass_temp',
+				'api_key',
+				'openid'
+			);
+			$canreadsalary = ((isModEnabled('salaries') && DolibarrApiAccess::$user->hasRight('salaries', 'read')) || !isModEnabled('salaries'));
+			if (!$canreadsalary) {
+				$forbiddenfilterfields[] = 'salary';
+				$forbiddenfilterfields[] = 'salaryextra';
+				$forbiddenfilterfields[] = 'thm';
+				$forbiddenfilterfields[] = 'tjm';
+			}
+
 			$errormessage = '';
-			$sql .= forgeSQLFromUniversalSearchCriteria($sqlfilters, $errormessage);
+			$sql .= forgeSQLFromUniversalSearchCriteria($sqlfilters, $errormessage, 0, 0, 0, $forbiddenfilterfields);
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
@@ -306,10 +322,15 @@ class Users extends DolibarrApi
 	 */
 	public function post($request_data = null)
 	{
+		global $conf;
+
 		// Check user authorization
 		if (empty(DolibarrApiAccess::$user->rights->user->user->creer) && empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(401, "User creation not allowed for login ".DolibarrApiAccess::$user->login);
 		}
+		$this->_checkManagedFromMasterEntity();
+
+		$cansetentity = (!empty(DolibarrApiAccess::$user->admin) && empty(DolibarrApiAccess::$user->entity));
 
 		// check mandatory fields
 		/*if (!isset($request_data["login"]))
@@ -333,7 +354,21 @@ class Users extends DolibarrApi
 			}
 			*/
 
+			// only a superadmin can choose the entity. Others can only send the current entity.
+			if ($field == 'entity') {
+				if (!$cansetentity && (!is_numeric($value) || (int) $value != (int) $conf->entity)) {
+					throw new RestException(403, 'Only a superadmin user can set the entity of a new user');
+				}
+				$this->useraccount->entity = (int) $value;
+				continue;
+			}
+
 			$this->useraccount->$field = $value;
+		}
+
+		// Creating a superadmin (admin with entity 0) is reserved to a superadmin
+		if (isset($this->useraccount->entity) && empty($this->useraccount->entity) && !empty($this->useraccount->admin) && !$cansetentity) {
+			throw new RestException(403, 'Only a superadmin user can create a superadmin user');
 		}
 
 		if ($this->useraccount->create(DolibarrApiAccess::$user) < 0) {
@@ -359,6 +394,9 @@ class Users extends DolibarrApi
 		// Check user authorization
 		if (!DolibarrApiAccess::$user->hasRight('user', 'user', 'creer') && empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(401, "User update not allowed");
+		}
+		if ($id != DolibarrApiAccess::$user->id) {
+			$this->_checkManagedFromMasterEntity();
 		}
 
 		$result = $this->useraccount->fetch($id);
@@ -493,7 +531,10 @@ class Users extends DolibarrApi
 		}
 
 		if (isModEnabled('multicompany') && !empty($conf->global->MULTICOMPANY_TRANSVERSE_MODE) && !empty(DolibarrApiAccess::$user->admin) && empty(DolibarrApiAccess::$user->entity)) {
-			$entity = (!empty($entity) ? $entity : $conf->entity);
+			$entity = (!empty($entity) ? (int) $entity : $conf->entity);
+		} elseif (isModEnabled('multicompany') && !empty($conf->global->MULTICOMPANY_TRANSVERSE_MODE)) {
+			// In transverse mode, the entity of all users is 1, so the membership is done in the current entity
+			$entity = $conf->entity;
 		} else {
 			// When using API, action is done on entity of logged user because a user of entity X with permission to create user should not be able to
 			// hack the security by giving himself permissions on another entity.
@@ -641,6 +682,7 @@ class Users extends DolibarrApi
 		if (empty(DolibarrApiAccess::$user->rights->user->user->supprimer) && empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(401, 'Not allowed');
 		}
+		$this->_checkManagedFromMasterEntity();
 		$result = $this->useraccount->fetch($id);
 		if (!$result) {
 			throw new RestException(404, 'User not found');
@@ -699,6 +741,9 @@ class Users extends DolibarrApi
 		unset($object->ldap_sid);
 		unset($object->clicktodial_loaded);
 
+		unset($object->lines);
+		unset($object->model_pdf);
+
 		// List of properties never returned by API, whatever are permissions
 		unset($object->pass);
 		unset($object->pass_indatabase);
@@ -708,11 +753,7 @@ class Users extends DolibarrApi
 		unset($object->clicktodial_password);
 		unset($object->openid);
 
-		unset($object->lines);
-		unset($object->model_pdf);
-
-		$canreadsalary = ((isModEnabled('salaries') && !empty(DolibarrApiAccess::$user->rights->salaries->read)) || (empty($conf->salaries->enabled)));
-
+		$canreadsalary = ((isModEnabled('salaries') && DolibarrApiAccess::$user->hasRight('salaries', 'read')) || !isModEnabled('salaries'));
 		if (!$canreadsalary) {
 			unset($object->salary);
 			unset($object->salaryextra);
@@ -787,5 +828,21 @@ class Users extends DolibarrApi
 			$account[$field] = $data[$field];
 		}
 		return $account;
+	}
+
+	/**
+	 * In multicompany transverse mode, users and groups are shared by all entities, so they can be managed only
+	 * from the master entity (same rule as user/list.php and user/group/card.php).
+	 *
+	 * @return	void
+	 * @throws	RestException	403 Not allowed
+	 */
+	private function _checkManagedFromMasterEntity()
+	{
+		global $conf;
+
+		if (!empty($conf->multicompany->enabled) && !empty($conf->global->MULTICOMPANY_TRANSVERSE_MODE) && $conf->entity > 1 && !empty(DolibarrApiAccess::$user->entity)) {
+			throw new RestException(403, 'Users and groups can be managed from the master entity only');
+		}
 	}
 }

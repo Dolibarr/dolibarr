@@ -932,6 +932,12 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 					if ($conf->entity == 1 && $user->admin && !$user->entity) {
 						$sql .= " WHERE dbt.".$dbt_select." IN (".$db->sanitize($objectid, 1).")";
 						$sql .= " AND dbt.entity IS NOT NULL";
+					} elseif ($dbtablename == 'usergroup') {
+						// Groups are shared: a group is allowed from the master entity, or from an entity where it has members
+						$sql .= " WHERE dbt.".$dbt_select." IN (".$db->sanitize($objectid, 1).")";
+						if ($conf->entity > 1) {
+							$sql .= " AND EXISTS (SELECT ug.rowid FROM ".MAIN_DB_PREFIX."usergroup_user as ug WHERE ug.fk_usergroup = dbt.rowid AND ug.entity IN (".getEntity('usergroup')."))";
+						}
 					} else {
 						$sql .= ",".MAIN_DB_PREFIX."usergroup_user as ug";
 						$sql .= " WHERE dbt.".$dbt_select." IN (".$db->sanitize($objectid, 1).")";
@@ -1064,10 +1070,10 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 				$sql .= " AND dbt.".$dbt_keyfield." = ".((int) $user->socid);
 			} elseif (isModEnabled("societe") && empty($user->rights->societe->client->voir)) {
 				// If internal user without permission to see all thirdparties: Check permission for internal users that are restricted on their objects
+				if (empty($dbt_keyfield)) {
+					dol_print_error('', 'Param dbt_keyfield is required but not defined');
+				}
 				if ($feature != 'ticket') {
-					if (empty($dbt_keyfield)) {
-						dol_print_error('', 'Param dbt_keyfield is required but not defined');
-					}
 					$sql = "SELECT COUNT(sc.fk_soc) as nb";
 					$sql .= " FROM ".MAIN_DB_PREFIX.$dbtablename." as dbt";
 					$sql .= ", ".MAIN_DB_PREFIX."societe_commerciaux as sc";
@@ -1082,7 +1088,7 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 					$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."societe_commerciaux as sc ON sc.fk_soc = dbt.".$dbt_keyfield." AND sc.fk_user = ".((int) $user->id);
 					$sql .= " WHERE dbt.".$dbt_select." IN (".$db->sanitize($objectid, 1).")";
 					$sql .= " AND dbt.entity IN (".getEntity($sharedelement, 1).")";
-					$sql .= " AND (sc.fk_user = ".((int) $user->id)." OR sc.fk_user IS NULL)";
+					$sql .= " AND (sc.fk_user = ".((int) $user->id)." OR dbt.".$dbt_keyfield." IS NULL OR dbt.".$dbt_keyfield." = 0)";
 				}
 			} elseif (isModEnabled('multicompany')) {
 				// If multicompany, and user is an internal user with all permissions, check that object is in correct entity
@@ -1174,7 +1180,7 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
  *	@param	string		$message					Force error message
  *	@param	int			$http_response_code			HTTP response code
  *  @param	int			$stringalreadysanitized		1 if string is already sanitized with HTML entities
- *  @return	void
+ *  @return	never
  *  @see accessforbidden()
  */
 function httponly_accessforbidden($message = 1, $http_response_code = 403, $stringalreadysanitized = 0)
@@ -1201,7 +1207,7 @@ function httponly_accessforbidden($message = 1, $http_response_code = 403, $stri
  *  @param  int			$printfooter        Show footer after
  *  @param  int			$showonlymessage    Show only message parameter. Otherwise add more information.
  *  @param  array|null  $params         	More parameters provided to hook
- *  @return	void
+ *  @return	never
  *  @see httponly_accessforbidden()
  */
 function accessforbidden($message = '', $printheader = 1, $printfooter = 1, $showonlymessage = 0, $params = null)

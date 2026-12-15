@@ -40,14 +40,18 @@ $langs->loadLangs(array("companies", "bills"));
 $id = GETPOST("facid", 'int') ?GETPOST("facid", 'int') : GETPOST("id", 'int');
 $ref = GETPOST("ref", 'alpha');
 
+$object = new FactureFournisseur($db);
+$object->fetch($id, $ref);
+if ($object->id > 0) {
+	$id = $object->id;	// The page may be called with the ref only: the security check must be done on the object found
+}
+
 // Security check
 if ($user->socid) {
 	$socid = $user->socid;
 }
 $result = restrictedArea($user, 'fournisseur', $id, 'facture_fourn', 'facture');
 $hookmanager->initHooks(array('invoicesuppliercardinfo'));
-
-$object = new FactureFournisseur($db);
 
 $usercancreate = ($user->hasRight("fournisseur", "facture", "creer") || $user->hasRight("supplier_invoice", "creer"));
 $permissiontoadd = $usercancreate;
@@ -58,7 +62,6 @@ $permissiontoadd = $usercancreate;
  */
 
 $form = new Form($db);
-$object->fetch($id, $ref);
 $object->fetch_thirdparty();
 $object->info($object->id);
 $alreadypaid = $object->getSommePaiement();
@@ -66,6 +69,14 @@ $alreadypaid = $object->getSommePaiement();
 $title = $object->ref." - ".$langs->trans('Info');
 $helpurl = "EN:Module_Suppliers_Invoices|FR:Module_Fournisseurs_Factures|ES:Módulo_Facturas_de_proveedores";
 llxHeader('', $title, $helpurl);
+
+if (empty($object->id)) {
+	$langs->load('errors');
+	print '<div class="error">'.$langs->trans("ErrorRecordNotFound").'</div>';
+	llxFooter();
+	$db->close();
+	exit;
+}
 
 $head = facturefourn_prepare_head($object);
 $titre = $langs->trans('SupplierInvoice');
