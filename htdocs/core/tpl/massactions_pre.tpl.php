@@ -341,6 +341,16 @@ if ($massaction == 'presend') {
 	// Make substitution in email content
 	$substitutionarray = getCommonSubstitutionArray($langs, 0, null, $object);
 
+	// Keys depending on each selected record are kept, they are substituted for each record when sending.
+	// $object is not one of the selected records (it is the empty object of the list), so its values must not
+	// replace them into the form (__AMOUNT_REMAIN__ was sent as 0 and __AMOUNT_TEXT__ as empty for all records).
+	// __REF__ is not kept here: FormMail uses it to know if it can build the online payment url.
+	foreach (getCommonSubstitutionArray($langs, 0, null, $object, array('object', 'objectamount')) as $key => $value) {
+		if ($key != '__REF__' && strpos($key, '@lazyload') === false) {
+			$substitutionarray[$key] = $key;
+		}
+	}
+
 	$substitutionarray['__EMAIL__'] = empty($sendto) ? '__EMAIL__' : $sendto;
 	$substitutionarray['__CHECK_READ__'] = '<img src="'.DOL_MAIN_URL_ROOT.'/public/emailing/mailing-read.php?tag=undefined&securitykey='.dol_hash(getDolGlobalString('MAILING_EMAIL_UNSUBSCRIBE_KEY')."-undefined", 'md5').'" width="1" height="1" style="width:1px;height:1px" border="0"/>';
 	$substitutionarray['__ONLINE_PAYMENT_URL__'] = 'UrlToPayOnlineIfApplicable';
@@ -354,7 +364,15 @@ if ($massaction == 'presend') {
 	$parameters = array(
 		'mode' => 'formemail'
 	);
+	$substitutionarraybeforemodules = $substitutionarray;
 	complete_substitutions_array($substitutionarray, $langs, $object, $parameters);
+	// Keys added by modules are kept too: computed with $object, they may depend on each record and modules compute them
+	// again for each record when sending.
+	foreach (array_diff_key($substitutionarray, $substitutionarraybeforemodules) as $key => $value) {
+		if (strpos($key, '@lazyload') === false) {
+			$substitutionarray[$key] = $key;
+		}
+	}
 
 	// Array of substitutions
 	$formmail->substit = $substitutionarray;

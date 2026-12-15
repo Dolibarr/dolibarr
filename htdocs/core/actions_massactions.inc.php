@@ -171,6 +171,7 @@ if (!$error && $massaction == 'confirm_presend') {
 	$contactidtosend = array();
 	$attachedfilesThirdpartyObj = array();
 	$oneemailperrecipient = (GETPOSTINT('oneemailperrecipient') ? 1 : 0);
+	$deliveryreceipt = (GETPOSTINT('deliveryreceipt') ? 1 : 0);
 	$thirdparty = null;
 
 	if (!$error) {
@@ -582,11 +583,18 @@ if (!$error && $massaction == 'confirm_presend') {
 					foreach ($looparray as $key => $objecttmp) {
 						$looparray[$key]->thirdparty = $thirdparty; // Force thirdparty on object
 					}
+				} elseif (count($listofqualifiedobj) == 1) {
+					// Only one record for this recipient: the email is built from it, as when one email is sent per record
+					$objectforloop = reset($listofqualifiedobj);
+					$objectforloop->thirdparty = $thirdparty; // Force thirdparty on object
+					$looparray[0] = $objectforloop;
 				} else {
 					$objectforloop = new $objectclass($db);
 					$objectforloop->thirdparty = $thirdparty; // Force thirdparty on object (even if object was not loaded)
 					$looparray[0] = $objectforloop;
 				}
+				// True when one email groups several records: keys of a single record can't be used into it
+				$severalrecordsinemail = ($oneemailperrecipient && count($listofqualifiedobj) > 1);
 				//var_dump($looparray);exit;
 				dol_syslog("We have set an array of ".count($looparray)." emails to send. oneemailperrecipient=".$oneemailperrecipient);
 				//var_dump($oneemailperrecipient); var_dump($listofqualifiedobj); var_dump($listofqualifiedref);
@@ -596,12 +604,23 @@ if (!$error && $massaction == 'confirm_presend') {
 						$objecttmp->fetchProject();
 					}
 					$substitutionarray = getCommonSubstitutionArray($langs, 0, null, $objecttmp);
+					if ($severalrecordsinemail) {
+						// Keys of a single record (amounts, dates, customer ref, extrafields, urls...) have no value into an email
+						// grouping several records: substitute them with an empty value, instead of the 0 or the key left into the
+						// text given by the empty object. The list of keys is the one of the first record.
+						$firstrecord = reset($listofqualifiedobj);
+						foreach (getCommonSubstitutionArray($langs, 0, null, $firstrecord, array('object', 'objectamount')) as $key => $value) {
+							if (strpos($key, '__THIRDPARTY_') !== 0 && strpos($key, '@lazyload') === false) {
+								$substitutionarray[$key] = '';
+							}
+						}
+					}
 					$substitutionarray['__ID__']    = ($oneemailperrecipient ? implode(', ', array_keys($listofqualifiedobj)) : $objecttmp->id);
 					$substitutionarray['__REF__']   = ($oneemailperrecipient ? implode(', ', $listofqualifiedref) : $objecttmp->ref);
 					$substitutionarray['__EMAIL__'] = $thirdparty->email;
 					$substitutionarray['__CHECK_READ__'] = '<img src="'.DOL_MAIN_URL_ROOT.'/public/emailing/mailing-read.php?tag=undefined&securitykey='.dol_hash(getDolGlobalString('MAILING_EMAIL_UNSUBSCRIBE_KEY')."-undefined", 'md5').'" width="1" height="1" style="width:1px;height:1px" border="0"/>';
 
-					if ($oneemailperrecipient) {
+					if ($severalrecordsinemail) {
 						$substitutionarray['__ONLINE_PAYMENT_URL__'] = '';
 						$substitutionarray['__ONLINE_PAYMENT_TEXT_AND_URL__'] = '';
 					}
@@ -616,6 +635,16 @@ if (!$error && $massaction == 'confirm_presend') {
 					}
 
 					complete_substitutions_array($substitutionarray, $langs, $objecttmp, $parameters);
+					if ($severalrecordsinemail) {
+						// Keys added by modules for a single record, but not for the email grouping several records: empty value
+						$substitutionarrayoffirstrecord = array();
+						complete_substitutions_array($substitutionarrayoffirstrecord, $langs, $firstrecord, $parameters);
+						foreach ($substitutionarrayoffirstrecord as $key => $value) {
+							if (!isset($substitutionarray[$key]) && strpos($key, '@lazyload') === false) {
+								$substitutionarray[$key] = '';
+							}
+						}
+					}
 
 					$subjectreplaced = make_substitutions($subject, $substitutionarray);
 					$messagereplaced = make_substitutions($message, $substitutionarray);
@@ -623,7 +652,7 @@ if (!$error && $massaction == 'confirm_presend') {
 					$attachedfiles = array('paths' => array(), 'names' => array(), 'mimes' => array());
 					if ($oneemailperrecipient) {
 						// if "one email per recipient" is check we must collate $attachedfiles by thirdparty
-						if (is_array($attachedfilesThirdpartyObj[$thirdparty->id]) && count($attachedfilesThirdpartyObj[$thirdparty->id])) {	// @phpstan-ignore-line
+						if (!empty($attachedfilesThirdpartyObj[$thirdparty->id]) && is_array($attachedfilesThirdpartyObj[$thirdparty->id])) {	// @phpstan-ignore-line
 							foreach ($attachedfilesThirdpartyObj[$thirdparty->id] as $keyObjId => $objAttachedFiles) {
 								// Create form object
 								$attachedfiles = array(

@@ -1253,13 +1253,16 @@ if ($num == 1 && getDolGlobalString('MAIN_SEARCH_DIRECT_OPEN_IF_ONLY_ONE') && $s
 llxHeader('', $title, $help_url, '', 0, 0, '', '', '', 'bodyforlist'.($contextpage == 'poslist' ? ' '.$contextpage : ''));
 
 
+// Template invoice when the list is the tab "Generated invoices" of a template invoice.
+// It is not stored into $object, that must stay an empty invoice (used for example by the email mass action form).
+$objectrec = null;
 if ($search_fk_fac_rec_source) {
-	$object = new FactureRec($db);
-	$object->fetch((int) $search_fk_fac_rec_source);
+	$objectrec = new FactureRec($db);
+	$objectrec->fetch((int) $search_fk_fac_rec_source);
 
-	$head = invoice_rec_prepare_head($object);
+	$head = invoice_rec_prepare_head($objectrec);
 
-	print dol_get_fiche_head($head, 'generated', $langs->trans('InvoicesGeneratedFromRec'), -1, $object->picto); // Add a div
+	print dol_get_fiche_head($head, 'generated', $langs->trans('InvoicesGeneratedFromRec'), -1, $objectrec->picto); // Add a div
 }
 
 $param = '';
@@ -1531,11 +1534,11 @@ $massactionbutton = $form->selectMassAction('', $arrayofmassactions);
 $newcardbutton = '';
 if ($contextpage != 'poslist') {
 	$url = DOL_URL_ROOT.'/compta/facture/card.php?action=create';
-	if (!empty($object->socid)) {
-		$url .= '&socid='.urlencode((string) $object->socid);
+	if (!empty($objectrec->socid)) {
+		$url .= '&socid='.urlencode((string) $objectrec->socid);
 	}
-	if (!empty($object->id)) {
-		$url .= '&fac_rec='.urlencode((string) $object->id);
+	if (!empty($objectrec->id)) {
+		$url .= '&fac_rec='.urlencode((string) $objectrec->id);
 	}
 	$newcardbutton  = '';
 	$newcardbutton .= dolGetButtonTitle($langs->trans('ViewList'), '', 'fa fa-bars imgforviewmode', $_SERVER["PHP_SELF"].'?mode=common'.preg_replace('/(&|\?)*mode=[^&]+/', '', $param), '', ((empty($mode) || $mode == 'common') ? 2 : 1), array('morecss' => 'reposition'));

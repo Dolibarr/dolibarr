@@ -10493,14 +10493,17 @@ function getCommonSubstitutionArray($outputlangs, $onlykey = 0, $exclude = null,
 		} else {
 			'@phan-var-force Adherent|Delivery $object';
 			/** @var Adherent|Delivery $object */
+			// When the object is loaded, an empty field is substituted with an empty value instead of leaving the key in the text.
+			// When it is not (empty object used to build a form), null keeps the key so it can be substituted later.
+			$emptyvalue = (empty($object->id) ? null : '');
 			$substitutionarray['__ID__'] = $object->id;
 			$substitutionarray['__REF__'] = $object->ref;
-			$substitutionarray['__NEWREF__'] = $object->newref;
-			$substitutionarray['__LABEL__'] = (isset($object->label) ? $object->label : (isset($object->title) ? $object->title : null));
-			$substitutionarray['__REF_CLIENT__'] = (isset($object->ref_client) ? $object->ref_client : (isset($object->ref_customer) ? $object->ref_customer : null));
-			$substitutionarray['__REF_SUPPLIER__'] = (isset($object->ref_supplier) ? $object->ref_supplier : null);
-			$substitutionarray['__NOTE_PUBLIC__'] = (isset($object->note_public) ? $object->note_public : null);
-			$substitutionarray['__NOTE_PRIVATE__'] = (isset($object->note_private) ? $object->note_private : null);
+			$substitutionarray['__NEWREF__'] = (isset($object->newref) ? $object->newref : $emptyvalue);
+			$substitutionarray['__LABEL__'] = (isset($object->label) ? $object->label : (isset($object->title) ? $object->title : $emptyvalue));
+			$substitutionarray['__REF_CLIENT__'] = (isset($object->ref_client) ? $object->ref_client : (isset($object->ref_customer) ? $object->ref_customer : $emptyvalue));
+			$substitutionarray['__REF_SUPPLIER__'] = (isset($object->ref_supplier) ? $object->ref_supplier : $emptyvalue);
+			$substitutionarray['__NOTE_PUBLIC__'] = (isset($object->note_public) ? $object->note_public : $emptyvalue);
+			$substitutionarray['__NOTE_PRIVATE__'] = (isset($object->note_private) ? $object->note_private : $emptyvalue);
 
 			$substitutionarray['__DATE_CREATION__'] = (isset($object->date_creation) ? dol_print_date($object->date_creation, 'day', false, $outputlangs) : '');
 			$substitutionarray['__DATE_MODIFICATION__'] = (isset($object->date_modification) ? dol_print_date($object->date_modification, 'day', false, $outputlangs) : '');
@@ -10524,8 +10527,8 @@ function getCommonSubstitutionArray($outputlangs, $onlykey = 0, $exclude = null,
 			$substitutionarray['__DATE_DELIVERY_SS__'] = (isset($date_delivery) ? dol_print_date($date_delivery, "%S") : '');
 
 			// For backward compatibility (deprecated)
-			$substitutionarray['__REFCLIENT__'] = (isset($object->ref_client) ? $object->ref_client : (isset($object->ref_customer) ? $object->ref_customer : null));
-			$substitutionarray['__REFSUPPLIER__'] = (isset($object->ref_supplier) ? $object->ref_supplier : null);
+			$substitutionarray['__REFCLIENT__'] = $substitutionarray['__REF_CLIENT__'];
+			$substitutionarray['__REFSUPPLIER__'] = $substitutionarray['__REF_SUPPLIER__'];
 
 			$substitutionarray['__SUPPLIER_ORDER_DATE_DELIVERY__'] = (isset($date_delivery) ? dol_print_date($date_delivery, 'day', false, $outputlangs) : '');
 			$substitutionarray['__SUPPLIER_ORDER_DELAY_DELIVERY__'] = (isset($object->availability_code) ? ($outputlangs->transnoentities("AvailabilityType" . $object->availability_code) != 'AvailabilityType' . $object->availability_code ? $outputlangs->transnoentities("AvailabilityType" . $object->availability_code) : $outputlangs->convToOutputCharset(isset($object->availability) ? $object->availability : '')) : '');
@@ -10602,6 +10605,10 @@ function getCommonSubstitutionArray($outputlangs, $onlykey = 0, $exclude = null,
 				$substitutionarray['__THIRDPARTY_IDPROF4__'] = $object->idprof4 ?? '';
 				$substitutionarray['__THIRDPARTY_IDPROF5__'] = $object->idprof5 ?? '';
 				$substitutionarray['__THIRDPARTY_IDPROF6__'] = $object->idprof6 ?? '';
+				$substitutionarray['__THIRDPARTY_IDPROF7__'] = $object->idprof7 ?? '';
+				$substitutionarray['__THIRDPARTY_IDPROF8__'] = $object->idprof8 ?? '';
+				$substitutionarray['__THIRDPARTY_IDPROF9__'] = $object->idprof9 ?? '';
+				$substitutionarray['__THIRDPARTY_IDPROF10__'] = $object->idprof10 ?? '';
 				$substitutionarray['__THIRDPARTY_TVAINTRA__'] = $object->tva_intra ?? '';
 				$substitutionarray['__THIRDPARTY_NOTE_PUBLIC__'] = dol_htmlentitiesbr($object->note_public ?? '');
 				$substitutionarray['__THIRDPARTY_NOTE_PRIVATE__'] = dol_htmlentitiesbr($object->note_private ?? '');
@@ -10613,6 +10620,8 @@ function getCommonSubstitutionArray($outputlangs, $onlykey = 0, $exclude = null,
 				$substitutionarray['__THIRDPARTY_CODE_FOURNISSEUR__'] = $object->thirdparty->code_fournisseur ?? '';
 				$substitutionarray['__THIRDPARTY_EMAIL__'] = $object->thirdparty->email ?? '';
 				$substitutionarray['__THIRDPARTY_EMAIL_URLENCODED__'] = urlencode($object->thirdparty->email ?? '');
+				$substitutionarray['__THIRDPARTY_URL__'] = $object->thirdparty->url ?? '';
+				$substitutionarray['__THIRDPARTY_URL_URLENCODED__'] = urlencode($object->thirdparty->url ?? '');
 				$substitutionarray['__THIRDPARTY_PHONE__'] = dol_print_phone($object->thirdparty->phone ?? '');
 				$substitutionarray['__THIRDPARTY_FAX__'] = dol_print_phone($object->thirdparty->fax ?? '');
 				$substitutionarray['__THIRDPARTY_ADDRESS__'] = $object->thirdparty->address ?? '';
@@ -10627,6 +10636,10 @@ function getCommonSubstitutionArray($outputlangs, $onlykey = 0, $exclude = null,
 				$substitutionarray['__THIRDPARTY_IDPROF4__'] = $object->thirdparty->idprof4 ?? '';
 				$substitutionarray['__THIRDPARTY_IDPROF5__'] = $object->thirdparty->idprof5 ?? '';
 				$substitutionarray['__THIRDPARTY_IDPROF6__'] = $object->thirdparty->idprof6 ?? '';
+				$substitutionarray['__THIRDPARTY_IDPROF7__'] = $object->thirdparty->idprof7 ?? '';
+				$substitutionarray['__THIRDPARTY_IDPROF8__'] = $object->thirdparty->idprof8 ?? '';
+				$substitutionarray['__THIRDPARTY_IDPROF9__'] = $object->thirdparty->idprof9 ?? '';
+				$substitutionarray['__THIRDPARTY_IDPROF10__'] = $object->thirdparty->idprof10 ?? '';
 				$substitutionarray['__THIRDPARTY_TVAINTRA__'] = $object->thirdparty->tva_intra ?? '';
 				$substitutionarray['__THIRDPARTY_NOTE_PUBLIC__'] = dol_htmlentitiesbr($object->thirdparty->note_public ?? '');
 				$substitutionarray['__THIRDPARTY_NOTE_PRIVATE__'] = dol_htmlentitiesbr($object->thirdparty->note_private ?? '');
@@ -10835,6 +10848,14 @@ function getCommonSubstitutionArray($outputlangs, $onlykey = 0, $exclude = null,
 				$substitutionarray['__ONLINE_PAYMENT_TEXT_AND_URL__'] = ($paymenturl ? str_replace('\n', "\n", $outputlangs->trans("PredefinedMailContentLink", $paymenturl)) : '');
 				$substitutionarray['__ONLINE_PAYMENT_URL__'] = $paymenturl;
 
+				// Security keys of the online payment pages, computed as into the online payment url (see getOnlinePaymentUrl())
+				$paymentsecuritytoken = getDolGlobalString('PAYMENT_SECURITY_TOKEN');
+				$substitutionarray['__SECUREKEYPAYMENT__'] = ($paymentsecuritytoken ? dol_hash($paymentsecuritytoken, 'sha1md5') : '');
+				$substitutionarray['__SECUREKEYPAYMENT_INVOICE__'] = (($paymentsecuritytoken && $object->element == 'facture') ? dol_hash($paymentsecuritytoken.'invoice'.$object->ref, 'sha1md5') : '');
+				$substitutionarray['__SECUREKEYPAYMENT_ORDER__'] = (($paymentsecuritytoken && $object->element == 'commande') ? dol_hash($paymentsecuritytoken.'order'.$object->ref, 'sha1md5') : '');
+				$substitutionarray['__SECUREKEYPAYMENT_MEMBER__'] = (($paymentsecuritytoken && in_array($object->element, array('adherent', 'member'))) ? dol_hash($paymentsecuritytoken.'member'.$object->ref, 'sha1md5') : '');
+				$substitutionarray['__SECUREKEYPAYMENT_CONTRACTLINE__'] = '';	// The key depends on a line of contract, not on the object
+
 				// Show structured communication
 				if (getDolGlobalString('INVOICE_PAYMENT_ENABLE_STRUCTURED_COMMUNICATION') && $object->element == 'facture') {
 					include_once DOL_DOCUMENT_ROOT . '/core/lib/functions_be.lib.php';
@@ -10995,7 +11016,7 @@ function getCommonSubstitutionArray($outputlangs, $onlykey = 0, $exclude = null,
 		$substitutionarray['__AMOUNT_TEXT__']     = is_object($object) ? dol_convertToWord($object->total_ttc, $outputlangs, '', true) : '';
 		$substitutionarray['__AMOUNT_TEXTCURRENCY__'] = is_object($object) ? dol_convertToWord($object->total_ttc, $outputlangs, $conf->currency, true) : '';
 
-		$substitutionarray['__DEPOSIT_PERCENT__'] = is_object($object) ? $object->deposit_percent : '';
+		$substitutionarray['__DEPOSIT_PERCENT__'] = is_object($object) ? ($object->deposit_percent ?? (empty($object->id) ? null : '')) : '';
 		$substitutionarray['__DEPOSIT_AMOUNT__'] = is_object($object) ? price2num($object->total_ttc * ($object->deposit_percent / 100), 'MT') : '';
 
 		$substitutionarray['__AMOUNT_REMAIN__'] = is_object($object) ? price2num($object->total_ttc - $already_payed_all, 'MT') : '';
