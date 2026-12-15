@@ -1,0 +1,229 @@
+<?php
+/* Copyright (C) 2026 William Mead <william@m34d.com>
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ * or see https://www.gnu.org/
+ */
+
+/**
+ *      \file       test/phpunit/RestAPIHolidayTest.php
+ *      \ingroup    test
+ *      \brief      PHPUnit test
+ *      \remarks    To run this script as CLI:  phpunit filename.php
+ */
+
+require_once __DIR__."/AbstractRestAPITest.php";
+require_once __DIR__."/../../htdocs/holiday/class/holiday.class.php";
+
+/**
+ * Class for PHPUnit tests
+ *
+ * @backupGlobals disabled
+ * @backupStaticAttributes enabled
+ * @remarks	backupGlobals must be disabled to have db,conf,user and lang not erased.
+ */
+class RestAPIHolidayTest extends AbstractRestAPITest
+{
+	/**
+	 * @var int[]	Ids of the leave requests created by the test, to delete at end of the test
+	 */
+	private $holidaystodelete = array();
+
+	/**
+	 * @var int[]	Ids of the users created by the test, to delete at end of the test
+	 */
+	private $userstodelete = array();
+
+	/**
+	 * setUpBeforeClass
+	 *
+	 * @return void
+	 */
+	public static function setUpBeforeClass(): void
+	{
+		self::assertTrue(isModEnabled('holiday'), 'module holiday must be enabled');
+		parent::setUpBeforeClass();
+	}
+
+	/**
+	 * Delete the users and leave requests created by the test. The API server does not see the transaction
+	 * of the test class, so what is created for it is committed and is not removed by the final rollback.
+	 *
+	 * @return void
+	 */
+	protected function tearDown(): void
+	{
+		global $db, $user;
+
+		$holidaystodelete = $this->holidaystodelete;
+		$userstodelete = $this->userstodelete;
+		$this->holidaystodelete = array();
+		$this->userstodelete = array();
+		$db->commit();
+		foreach ($holidaystodelete as $id) {
+			$holiday = new Holiday($db);
+			$holiday->id = $id;
+			$holiday->delete($user);
+		}
+		$db->begin();
+		foreach ($userstodelete as $id) {
+			$this->getUrl('users/'.$id, "Delete user $id at end of the test", 'DELETE');
+		}
+
+		parent::tearDown();
+	}
+
+	/**
+	 * Call the API and check the error code
+	 *
+	 * @param string		$endpoint 	Endpoint - "holidays/id"
+	 * @param string		$test_title	Text to be added to output
+	 * @param 'GET'|'POST'|'PUT'|'DELETE'	$method		Call Method
+	 * @param mixed			$data		Data that will be JSON encoded (POST/PUT) or sent as query params (GET/DELETE)
+	 * @param int			$expected_error	Expected error code
+	 * @param ?string		$api_key	API key to use instead of the one of the admin user
+	 *
+	 * @return mixed	Decodes JSON value returned by the service
+	 */
+	private function getUrl($endpoint, $test_title = "", $method = "GET", $data = null, $expected_error = 0, $api_key = null)
+	{
+		$params = '';
+		$body = null;
+		if ($method === 'POST' || $method === 'PUT') {
+			$body = json_encode($data);
+		} elseif (!empty($data)) {
+			$params = '?'.http_build_query($data);
+		}
+
+		$addheaders = array(
+			'Content-Type: application/json', 'Accept: application/json', "DOLAPIKEY: ".($api_key ?? $this->api_key)
+		);
+
+		$url = $this->api_url.'/'.$endpoint.$params;
+
+		$httpmethod = ($method === 'PUT') ? 'PUTALREADYFORMATED' : $method;
+		$result = getURLContent($url, $httpmethod, $body, 1, $addheaders, array('http', 'https'), 2);
+
+		$this->assertEquals(0, $result['curl_error_no'], $test_title." Should not have a curl error");
+
+		$object = json_decode($result['content'], true);
+
+		$dbg_info = PHP_EOL.json_encode($result, JSON_PRETTY_PRINT);
+
+		$this->assertNotNull($object, $test_title." - Parsing of JSON result must not be null ".$dbg_info);
+
+		$result['content'] = $object;
+		$dbg_info = PHP_EOL.json_encode($result, JSON_PRETTY_PRINT);
+
+		$resultcode = (empty($object['error']['code']) ? 0 : $object['error']['code']);
+		$this->assertEquals($expected_error, $resultcode, $test_title." Error code is ".$resultcode." so not ".$expected_error.$dbg_info);
+
+		return $result;
+	}
+
+	/**
+	 * Create an internal user with no supervisor. The user is deleted at end of the test.
+	 *
+	 * @param string							$test			Text to be added to output
+	 * @param array<array{0:string,1:string}>	$rights			List of array(module, perms) to add to the user
+	 * @return array{0:int,1:string}							Id and API key of the user
+	 */
+	private function createUserWithRights($test, $rights)
+	{
+		global $db, $user;
+
+		$password = 'Ab1-'.bin2hex(random_bytes(8));
+
+		$tmpuser = new User($db);
+		$tmpuser->login = 'testrestholiday'.mt_rand(0, 99999999);
+		$tmpuser->lastname = $tmpuser->login;
+		$tmpuser->entity = 1;
+
+		// The API server reads the user with its own connection, so it must be committed out of the transaction of the test class
+		$db->commit();
+		$id = $tmpuser->create($user);
+		$resultpassword = ($id > 0 ? $tmpuser->setPassword($user, $password) : '');
+		$tmpuser->addrights(0, 'user', 'self');		// Needed by the login API to generate the API key
+		foreach ($rights as $right) {
+			$tmpuser->addrights(0, $right[0], $right[1]);
+		}
+		$db->begin();
+
+		$this->assertGreaterThan(0, $id, "$test Creation of user failed: ".$tmpuser->error);
+		$this->assertNotEmpty($resultpassword, "$test Password of user not set: ".$tmpuser->error);
+		array_unshift($this->userstodelete, $id);
+
+		$result = $this->getUrl('login', $test, 'GET', array("login" => $tmpuser->login, "password" => $password));
+
+		return array($id, (string) $result['content']['success']['token']);
+	}
+
+	/**
+	 * Create a draft leave request. It is deleted at end of the test.
+	 *
+	 * @param string	$test			Text to be added to output
+	 * @param int		$fk_user		Id of the employee of the leave request
+	 * @param int		$fk_validator	Id of the user who must approve the leave request
+	 * @return int						Id of the leave request
+	 */
+	private function createHoliday($test, $fk_user, $fk_validator)
+	{
+		global $db, $user;
+
+		$holiday = new Holiday($db);
+		$holiday->fk_user = $fk_user;
+		$holiday->fk_validator = $fk_validator;
+		$holiday->fk_type = 1;
+		$holiday->date_debut = dol_now();
+		$holiday->date_fin = dol_now();
+		$holiday->halfday = 0;
+		$holiday->description = "Created by ".get_class($this);
+
+		// The API server reads the leave request with its own connection, so it must be committed out of the transaction of the test class
+		$db->commit();
+		$id = $holiday->create($user);
+		$db->begin();
+
+		$this->assertGreaterThan(0, $id, "$test Creation of leave request failed: ".$holiday->error);
+		array_unshift($this->holidaystodelete, $id);
+
+		return $id;
+	}
+
+	/**
+	 * A user can read a leave request if he can read all leave requests, or he is its approver (same rule as holiday/card.php)
+	 *
+	 * @return void
+	 */
+	public function testRestHolidayGetReadallOrApprover()
+	{
+		$test = "Get a leave request with readall or approve right";
+
+		list($employeeid) =$this->createUserWithRights($test, array());
+		list($approverid, $approverkey) = $this->createUserWithRights($test, array(array('holiday', 'approve')));
+		list(, $readallkey) = $this->createUserWithRights($test, array(array('holiday', 'readall')));
+		list(, $otherkey) = $this->createUserWithRights($test, array(array('holiday', 'read'), array('holiday', 'approve')));
+
+		$id = $this->createHoliday($test, $employeeid, $approverid);
+
+		$result = $this->getUrl('holidays/'.$id, "$test (readall)", 'GET', null, 0, $readallkey);
+		$this->assertEquals($id, (int) $result['content']['id'], "$test (readall) Wrong leave request");
+
+		$result = $this->getUrl('holidays/'.$id, "$test (approver)", 'GET', null, 0, $approverkey);
+		$this->assertEquals($id, (int) $result['content']['id'], "$test (approver) Wrong leave request");
+
+		// Neither the approver of the leave request nor a supervisor of its employee
+		$this->getUrl('holidays/'.$id, "$test (other user)", 'GET', null, 403, $otherkey);
+	}
+}

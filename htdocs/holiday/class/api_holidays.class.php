@@ -95,16 +95,34 @@ class Holidays extends DolibarrApi
 	 */
 	public function get($id)
 	{
-		if (!DolibarrApiAccess::$user->hasRight('holiday', 'read')) {
+		if (!DolibarrApiAccess::$user->hasRight('holiday', 'read') && !DolibarrApiAccess::$user->hasRight('holiday', 'readall') && !DolibarrApiAccess::$user->hasRight('holiday', 'approve')) {
 			throw new RestException(403);
 		}
 
 		$result = $this->holiday->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Leave not found');
 		}
 
 		if (!DolibarrApi::_checkAccessToResource('holiday', $this->holiday)) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
+		// Check the user can read this leave request (same rule as holiday/card.php)
+		$canread = 0;
+		if (DolibarrApiAccess::$user->hasRight('holiday', 'readall')) {
+			$canread = 1;
+		}
+		if (DolibarrApiAccess::$user->hasRight('holiday', 'read') && in_array($this->holiday->fk_user, DolibarrApiAccess::$user->getAllChildIds(1))) {
+			$canread = 1;
+		}
+		if (DolibarrApiAccess::$user->hasRight('holiday', 'approve') && $this->holiday->fk_validator == DolibarrApiAccess::$user->id && !getDolGlobalString('HOLIDAY_CAN_APPROVE_ONLY_THE_SUBORDINATES')) {
+			$canread = 1;
+		}
+		if (!$canread) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
@@ -118,6 +136,7 @@ class Holidays extends DolibarrApi
 	 * Get a list of Leaves
 	 *
 	 * @since	23.0.0	Initial implementation
+	 * @since	25.0.0	Parameter count
 	 *
 	 * @param	string		$sortfield			Sort field
 	 * @param	string		$sortorder			Sort order
@@ -127,11 +146,12 @@ class Holidays extends DolibarrApi
 	 * @param	string		$sqlfilters 		Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
 	 * @param	string		$properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param	bool		$pagination_data	If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
+	 * @param	int			$count				Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return	array<string,mixed>				Array of order objects
 	 *
 	 * @throws RestException
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $user_ids = '', $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $user_ids = '', $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		if (!DolibarrApiAccess::$user->hasRight('holiday', 'read') && !DolibarrApiAccess::$user->hasRight('holiday', 'readall')) {
 			throw new RestException(403);
@@ -156,8 +176,27 @@ class Holidays extends DolibarrApi
 
 		// Add sql filters
 		if ($sqlfilters) {
+			// List of properties we can't filter on, whatever are permissions (to avoid guess by search binary attack).
+			// This includes sensitive properties of table llx_user joined by the request
+			$forbiddenfilterfields = array(
+				'pass',
+				'pass_crypted',
+				'pass_temp',
+				'api_key',
+				'openid',
+				'national_registration_number',
+				'salary',
+				'salaryextra',
+				'birth',
+				'address',
+				'personal_mobile',
+				'personal_email',
+				'note_private',
+				'iplastlogin',
+				'ippreviouslogin'
+			);
 			$errormessage = '';
-			$sql .= forgeSQLFromUniversalSearchCriteria($sqlfilters, $errormessage);
+			$sql .= forgeSQLFromUniversalSearchCriteria($sqlfilters, $errormessage, 0, 0, 0, $forbiddenfilterfields);
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
@@ -165,6 +204,11 @@ class Holidays extends DolibarrApi
 
 		//this query will return total orders with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -185,7 +229,7 @@ class Holidays extends DolibarrApi
 			while ($i < $min) {
 				$obj = $this->db->fetch_object($result);
 				$holiday_static = new Holiday($this->db);
-				if ($holiday_static->fetch($obj->rowid)) {
+				if ($holiday_static->fetch($obj->rowid) > 0) {
 					$obj_ret[] = $this->_filterObjectProperties($this->_cleanObjectDatas($holiday_static), $properties);
 				}
 				$i++;
@@ -206,7 +250,7 @@ class Holidays extends DolibarrApi
 			$obj_ret['pagination'] = [
 				'total' => (int) $total,
 				'page' => $page, //count starts from 0
-				'page_count' => ceil((int) $total / $limit),
+				'page_count' => ($limit > 0 ? (int) ceil((int) $total / $limit) : 1),
 				'limit' => $limit
 			];
 		}
@@ -291,6 +335,9 @@ class Holidays extends DolibarrApi
 		}
 
 		$result = $this->holiday->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Leave not found');
 		}
@@ -360,6 +407,9 @@ class Holidays extends DolibarrApi
 		}
 
 		$result = $this->holiday->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Leave not found');
 		}
@@ -410,6 +460,9 @@ class Holidays extends DolibarrApi
 			throw new RestException(403, "Insufficiant rights");
 		}
 		$result = $this->holiday->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Leave not found');
 		}
@@ -464,6 +517,9 @@ class Holidays extends DolibarrApi
 			throw new RestException(403, "Insufficiant rights");
 		}
 		$result = $this->holiday->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Leave not found');
 		}
@@ -546,6 +602,9 @@ class Holidays extends DolibarrApi
 		}
 
 		$result = $this->holiday->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Leave not found');
 		}
@@ -650,6 +709,9 @@ class Holidays extends DolibarrApi
 		}
 
 		$result = $this->holiday->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Leave not found');
 		}
@@ -710,6 +772,9 @@ class Holidays extends DolibarrApi
 		}
 
 		$result = $this->holiday->fetch($id);
+		if ($result < 0) {
+			throw new RestException(500, 'Error when retrieving leave: '.$this->holiday->errorsToString());
+		}
 		if (!$result) {
 			throw new RestException(404, 'Leave not found');
 		}

@@ -76,13 +76,16 @@ $search_all = trim(GETPOST('search_all', 'alphanohtml'));
 $search_label = GETPOST("search_label", "alpha");
 $search_amount_no_tax = GETPOST("search_amount_no_tax", "alpha");
 $search_amount_all_tax = GETPOST("search_amount_all_tax", "alpha");
+$search_id = GETPOST('search_id', 'alpha');
 $search_ref = GETPOST('sf_ref') ? GETPOST('sf_ref', 'alpha') : GETPOST('search_ref', 'alpha');
 $search_refsupplier = GETPOST('search_refsupplier', 'alpha');
 $search_type = GETPOST('search_type', 'intcomma');
 $search_subtype = GETPOST('search_subtype', 'intcomma');
 $search_project = GETPOST('search_project', 'alpha');
+$search_project_label = GETPOST('search_project_label', 'alpha');
 $search_company = GETPOST('search_company', 'alpha');
 $search_company_alias = GETPOST('search_company_alias', 'alpha');
+$search_supplier_code = GETPOST('search_supplier_code', 'alphanohtml');
 $search_montant_ht = GETPOST('search_montant_ht', 'alpha');
 $search_montant_vat = GETPOST('search_montant_vat', 'alpha');
 $search_montant_localtax1 = GETPOST('search_montant_localtax1', 'alpha');
@@ -142,7 +145,7 @@ $search_fk_fac_rec_source = GETPOST('search_fk_fac_rec_source', 'int');
 
 $option = GETPOST('search_option');
 if ($option == 'late') {
-	$search_status = '1';
+	$search_status = array('1');
 }
 $filter = GETPOST('filtre', 'alpha');
 
@@ -201,6 +204,7 @@ if (empty($user->socid)) {
 
 $checkedtypetiers = '0';
 $arrayfields = array(
+	'f.rowid' => array('label' => "TechnicalID", 'checked' => (getDolGlobalInt('MAIN_SHOW_TECHNICAL_ID') ? '1' : '-1'), 'enabled' => '1', 'position' => 1),
 	'f.ref' => array('label' => "Ref", 'checked' => '1', 'position' => 5),
 	'f.ref_supplier' => array('label' => "RefSupplier", 'checked' => '1', 'position' => 7),
 	'f.type' => array('label' => "Type", 'checked' => '0', 'position' => 15),
@@ -209,8 +213,10 @@ $arrayfields = array(
 	'f.datef' => array('label' => "DateInvoice", 'checked' => '1', 'position' => 25),
 	'f.date_lim_reglement' => array('label' => "DateDue", 'checked' => '1', 'position' => 27),
 	'p.ref' => array('label' => "ProjectRef", 'checked' => '1', 'position' => 30, 'enabled' => (isModEnabled('project') ? '1' : '0')),
+	'p.title' => array('label' => "ProjectLabel", 'checked' => '0', 'position' => 31, 'enabled' => (isModEnabled('project') ? '1' : '0')),
 	's.nom' => array('label' => "ThirdParty", 'checked' => '1', 'position' => 41),
 	's.name_alias' => array('label' => "AliasNameShort", 'checked' => '0', 'position' => 42),
+	's.code_fournisseur' => array('label' => "SupplierCodeShort", 'checked' => '-1', 'position' => 43),
 	's.town' => array('label' => "Town", 'checked' => '-1', 'position' => 43),
 	's.zip' => array('label' => "Zip", 'checked' => '-1', 'position' => 44),
 	'state.nom' => array('label' => "StateShort", 'checked' => '0', 'position' => 45),
@@ -253,6 +259,9 @@ $subtypearray = $object->getArrayOfInvoiceSubtypes(0);
 if (empty($subtypearray)) {
 	unset($arrayfields['f.subtype']);
 }
+
+// Change position of fields in arrayfield and object
+include DOL_DOCUMENT_ROOT.'/core/tpl/arrayfield_object_position_fields.tpl.php';
 
 $object->fields = dol_sort_array($object->fields, 'position');
 $arrayfields = dol_sort_array($arrayfields, 'position');
@@ -304,14 +313,17 @@ if (empty($reshook)) {
 		$search_sale = '';
 		$search_product_category = '';
 		$searchCategorySupplierInvoiceList = array();
+		$search_id = '';
 		$search_ref = "";
 		$search_refsupplier = "";
 		$search_type = "";
 		$search_subtype = '';
 		$search_label = "";
 		$search_project = '';
+		$search_project_label = '';
 		$search_company = "";
 		$search_company_alias = "";
+		$search_supplier_code = "";
 		$search_amount_no_tax = "";
 		$search_amount_all_tax = "";
 		$search_montant_ht = '';
@@ -617,6 +629,9 @@ $sql .= ' AND f.entity IN ('.getEntity('facture_fourn').')';
 if ($socid > 0) {
 	$sql .= ' AND s.rowid = '.((int) $socid);
 }
+if ($search_id != '') {
+	$sql .= natural_search('f.rowid', $search_id, 1);
+}
 if ($search_ref) {
 	if (is_numeric($search_ref)) {
 		$sql .= natural_search(array('f.ref'), $search_ref);
@@ -650,7 +665,15 @@ if ($search_subtype != '' && $search_subtype != '-1') {
 	$sql .= " AND f.subtype IN (".$db->sanitize($db->escape($search_subtype)).")";
 }
 if ($search_project) {
-	$sql .= natural_search('p.ref', $search_project);
+	if (empty($arrayfields['p.title']['checked'])) {
+		// The project label is shown into the ref column, so search on both
+		$sql .= natural_search(array('p.ref', 'p.title'), $search_project);
+	} else {
+		$sql .= natural_search('p.ref', $search_project);
+	}
+}
+if ($search_project_label) {
+	$sql .= natural_search('p.title', $search_project_label);
 }
 if (empty($arrayfields['s.name_alias']['checked']) && $search_company) {
 	$sql .= natural_search(array("s.nom", "s.name_alias"), $search_company);
@@ -661,6 +684,9 @@ if (empty($arrayfields['s.name_alias']['checked']) && $search_company) {
 	if ($search_company_alias) {
 		$sql .= natural_search('s.name_alias', $search_company_alias);
 	}
+}
+if ($search_supplier_code) {
+	$sql .= natural_search('s.code_fournisseur', $search_supplier_code);
 }
 if ($search_town) {
 	$sql .= natural_search('s.town', $search_town);
@@ -1022,6 +1048,9 @@ if ($search_datelimit_endmonth) {
 if ($search_datelimit_endyear) {
 	$param .= '&search_datelimit_endyear='.urlencode((string) ($search_datelimit_endyear));
 }
+if ($search_id != '') {
+	$param .= '&search_id='.urlencode($search_id);
+}
 if ($search_ref) {
 	$param .= '&search_ref='.urlencode($search_ref);
 }
@@ -1037,11 +1066,20 @@ if ($search_subtype != '') {
 if ($search_label) {
 	$param .= '&search_label='.urlencode($search_label);
 }
+if ($search_project) {
+	$param .= '&search_project='.urlencode($search_project);
+}
+if ($search_project_label) {
+	$param .= '&search_project_label='.urlencode($search_project_label);
+}
 if ($search_company) {
 	$param .= '&search_company='.urlencode($search_company);
 }
 if ($search_company_alias) {
 	$param .= '&search_company_alias='.urlencode($search_company_alias);
+}
+if ($search_supplier_code) {
+	$param .= '&search_supplier_code='.urlencode($search_supplier_code);
 }
 if ($search_login) {
 	$param .= '&search_login='.urlencode($search_login);
@@ -1088,13 +1126,9 @@ if ($search_amount_no_tax) {
 if ($search_amount_all_tax) {
 	$param .= '&search_amount_all_tax='.urlencode($search_amount_all_tax);
 }
-if ($search_status != '') {
-	if (is_array($search_status)) {
-		foreach ($search_status as $key => $val) {
-			$param .= '&search_status[]='.urlencode($val);
-		}
-	} else {
-		$param .= '&search_status='.urlencode($search_status);
+if (is_array($search_status)) {
+	foreach ($search_status as $key => $val) {
+		$param .= '&search_status[]='.urlencode($val);
 	}
 }
 if ($search_paymentmode) {
@@ -1121,8 +1155,32 @@ if ($search_categ_sup > 0) {
 if ($search_type_thirdparty != '' && $search_type_thirdparty > 0) {
 	$param .= '&search_type_thirdparty='.$search_type_thirdparty;
 }
+if ($search_sale && $search_sale != '-1') {
+	$param .= '&search_sale='.urlencode((string) $search_sale);
+}
+if ($search_user > 0) {
+	$param .= '&search_user='.urlencode((string) $search_user);
+}
+if ($search_project) {
+	$param .= '&search_project='.urlencode((string) $search_project);
+}
+if ($search_town) {
+	$param .= '&search_town='.urlencode((string) $search_town);
+}
+if ($search_zip) {
+	$param .= '&search_zip='.urlencode((string) $search_zip);
+}
+if ($search_state) {
+	$param .= '&search_state='.urlencode((string) $search_state);
+}
+if ($search_country) {
+	$param .= '&search_country='.urlencode((string) $search_country);
+}
 if ($search_fk_fac_rec_source) {
 	$param .= '&search_fk_fac_rec_source=' . (int) $search_fk_fac_rec_source;
+}
+if (!empty($search_product_category) && $search_product_category != '-1') {
+	$param .= '&search_product_category='.urlencode((string) $search_product_category);
 }
 
 // Add $param from extra fields
@@ -1139,6 +1197,9 @@ $arrayofmassactions = array(
   'builddoc' => img_picto('', 'pdf', 'class="pictofixedwidth"').$langs->trans("PDFMerge"),
 	//'presend'=>img_picto('', 'email', 'class="pictofixedwidth"').$langs->trans("SendByMail"),
 );
+if (!empty($extrafields->attributes[$object->table_element]['label'])) { // The mass action is useless when there is no extrafield
+	$arrayofmassactions['edit_extrafields'] = img_picto('', 'edit', 'class="pictofixedwidth"').$langs->trans("ModifyValueExtrafields");
+}
 if (isModEnabled('category') && $user->hasRight("fournisseur", "facture", "lire")) {
 	$arrayofmassactions['preaffecttag'] = img_picto('', 'category', 'class="pictofixedwidth"').$langs->trans("AffectTag");
 }
@@ -1149,7 +1210,7 @@ if (isModEnabled('paymentbybanktransfer') && $user->hasRight("paymentbybanktrans
 if (!empty($permissiontodelete)) {
 	$arrayofmassactions['predelete'] = img_picto('', 'delete', 'class="pictofixedwidth"').$langs->trans("Delete");
 }
-if (GETPOSTINT('nomassaction') || in_array($massaction, array('presend', 'predelete'))) {
+if (GETPOSTINT('nomassaction') || in_array($massaction, array('presend', 'predelete', 'edit_extrafields'))) {
 	$arrayofmassactions = array();
 }
 $massactionbutton = $form->selectMassAction('', $arrayofmassactions);
@@ -1258,7 +1319,7 @@ if (!empty($moreforfilter)) {
 }
 
 $varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
-$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column);  // This also change content of $arrayfields with user setup
+$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column, 1);  // This also change content of $arrayfields with user setup
 $selectedfields = ($mode != 'kanban' ? $htmlofselectarray : '');
 $selectedfields .= (count($arrayofmassactions) ? $form->showCheckAddButtons('checkforselect', 1) : '');
 
@@ -1275,257 +1336,284 @@ if ($conf->main_checkbox_left_column) {
 	print $searchpicto;
 	print '</td>';
 }
-// Ref
-if (!empty($arrayfields['f.ref']['checked'])) {
-	print '<td class="liste_titre left">';
-	print '<input class="flat maxwidth50" type="text" name="search_ref" value="'.dol_escape_htmltag($search_ref).'">';
-	print '</td>';
+// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $key => $val) {
+	if (empty($val['checked'])) {
+		continue;
+	}
+	// Extra fields
+	$regkey = array();
+	if (preg_match('/^ef\.(.+)$/', $key, $regkey)) {
+		$extrafieldsonlykey = $regkey[1];
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
+		$extrafieldsonlykey = '';
+		continue;
+	}
+	switch ($key) {
+		// Technical ID
+		case 'f.rowid':
+			print '<td class="liste_titre center">';
+			print '<input class="searchstring width50" type="text" name="search_id" value="'.dolPrintLabelForAttribute($search_id).'">';
+			print '</td>';
+			break;
+		// Ref
+		case 'f.ref':
+			print '<td class="liste_titre left">';
+			print '<input class="flat maxwidth50" type="text" name="search_ref" value="'.dol_escape_htmltag($search_ref).'">';
+			print '</td>';
+			break;
+		// Ref supplier
+		case 'f.ref_supplier':
+			print '<td class="liste_titre">';
+			print '<input class="flat maxwidth75" type="text" name="search_refsupplier" value="'.dol_escape_htmltag($search_refsupplier).'">';
+			print '</td>';
+			break;
+		// Type
+		case 'f.type':
+			print '<td class="liste_titre maxwidthonsmartphone">';
+			$typearray = array(
+				FactureFournisseur::TYPE_STANDARD => $langs->trans("InvoiceStandard"),
+				FactureFournisseur::TYPE_REPLACEMENT => $langs->trans("InvoiceReplacement"),
+				FactureFournisseur::TYPE_CREDIT_NOTE => $langs->trans("InvoiceAvoir"),
+				FactureFournisseur::TYPE_DEPOSIT => $langs->trans("InvoiceDeposit"),
+			);
+			print $form->selectarray('search_type', $typearray, $search_type, 1, 0, 0, '', 0, 0, 0, 'ASC', 'maxwidth100');
+			print '</td>';
+			break;
+		// Invoice Subtype
+		case 'f.subtype':
+			print '<td class="liste_titre maxwidthonsmartphone" align="center">';
+			print $form->selectarray('search_subtype', $subtypearray, $search_subtype, 1, 0, 0, '', 0, 0, 0, '', 'maxwidth100');
+			print '</td>';
+			break;
+		// Label
+		case 'f.label':
+			print '<td class="liste_titre">';
+			print '<input class="flat maxwidth75" type="text" name="search_label" value="'.dol_escape_htmltag($search_label).'">';
+			print '</td>';
+			break;
+		// Date invoice
+		case 'f.datef':
+			print '<td class="liste_titre center">';
+			print '<div class="nowrapfordate">';
+			print $form->selectDate($search_date_start ? $search_date_start : -1, 'search_date_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From'));
+			print '</div>';
+			print '<div class="nowrapfordate">';
+			print $form->selectDate($search_date_end ? $search_date_end : -1, 'search_date_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to'));
+			print '</div>';
+			print '</td>';
+			break;
+		// Date due
+		case 'f.date_lim_reglement':
+			print '<td class="liste_titre center">';
+			print '<div class="">';
+			/*
+			 print $langs->trans('From').' ';
+			 print $form->selectDate($search_datelimit_start ? $search_datelimit_start : -1, 'search_datelimit_start', 0, 0, 1);
+			 print '</div>';
+			 print '<div class="nowrap">';
+			 print $langs->trans('to').' ';*/
+			print $form->selectDate($search_datelimit_end ? $search_datelimit_end : -1, 'search_datelimit_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans("Before"));
+			//print '<br>';
+			print '</div>';
+			print '</td>';
+			break;
+		// Project
+		case 'p.ref':
+			print '<td class="liste_titre"><input class="flat maxwidth50" type="text" name="search_project" value="'.dol_escape_htmltag($search_project).'"></td>';
+			break;
+		// Project label
+		case 'p.title':
+			print '<td class="liste_titre"><input class="flat maxwidth100" type="text" name="search_project_label" value="'.dol_escape_htmltag($search_project_label).'"></td>';
+			break;
+		// Thirpdarty
+		case 's.nom':
+			print '<td class="liste_titre"><input class="flat maxwidth100" type="text" name="search_company" value="'.dol_escape_htmltag((string) $search_company).'"'.($socid > 0 ? " disabled" : "").'></td>';
+			break;
+		// Alias
+		case 's.name_alias':
+			print '<td class="liste_titre"><input class="flat maxwidth50" type="text" name="search_company_alias" value="'.dol_escape_htmltag($search_company_alias).'"></td>';
+			break;
+		// Supplier code
+		case 's.code_fournisseur':
+			print '<td class="liste_titre"><input class="flat maxwidth75imp" type="text" name="search_supplier_code" value="'.dol_escape_htmltag($search_supplier_code).'"></td>';
+			break;
+		// Town
+		case 's.town':
+			print '<td class="liste_titre"><input class="flat maxwidth50" type="text" name="search_town" value="'.dol_escape_htmltag($search_town).'"></td>';
+			break;
+		// Zip
+		case 's.zip':
+			print '<td class="liste_titre"><input class="flat maxwidth50" type="text" name="search_zip" value="'.dol_escape_htmltag($search_zip).'"></td>';
+			break;
+		// State
+		case 'state.nom':
+			print '<td class="liste_titre">';
+			print '<input class="flat maxwidth50imp" type="text" name="search_state" value="'.dol_escape_htmltag($search_state).'">';
+			print '</td>';
+			break;
+		// Country
+		case 'country.code_iso':
+			print '<td class="liste_titre center">';
+			print $form->select_country($search_country, 'search_country', '', 0, 'minwidth150imp maxwidth150', 'code2', 1, 0, 1, array(), 1);
+			print '</td>';
+			break;
+		// Company type
+		case 'typent.code':
+			print '<td class="liste_titre maxwidthonsmartphone center">';
+			print $form->selectarray("search_type_thirdparty", $formcompany->typent_array(0), $search_type_thirdparty, 1, 0, 0, '', 0, 0, 0, getDolGlobalString('SOCIETE_SORT_ON_TYPEENT', 'ASC'), '', 1);
+			print '</td>';
+			break;
+		// VAT Reverse Charge
+		case 'f.vat_reverse_charge':
+			print '<td class="liste_titre center">';
+			print $form->selectyesno('search_vat_reverse_charge', $search_vat_reverse_charge, 1, 0, 1, 1);
+			print '</td>';
+			break;
+		// Condition of payment
+		case 'f.fk_cond_reglement':
+			print '<td class="liste_titre left">';
+			print $form->getSelectConditionsPaiements($search_paymentcond, 'search_paymentcond', -1, 1, 1, 'maxwidth100');
+			print '</td>';
+			break;
+		// Bank account
+		case 'ba.label':
+			print '<td class="liste_titre">';
+			$form->select_comptes($search_bankaccount, 'search_bankaccount', 0, '', 1, '', 0, 'maxwidth125');
+			print '</td>';
+			break;
+		// Payment mode
+		case 'f.fk_mode_reglement':
+			print '<td class="liste_titre">';
+			print $form->select_types_paiements($search_paymentmode, 'search_paymentmode', '', 0, 1, 1, 20, 1, 'maxwidth100', 1);
+			print '</td>';
+			break;
+		case 'f.total_ht':
+			// Amount without tax
+			print '<td class="liste_titre right">';
+			print '<input class="flat" type="text" size="5" name="search_montant_ht" value="'.dol_escape_htmltag($search_montant_ht).'">';
+			print '</td>';
+			break;
+		case 'f.total_vat':
+			// Amount vat
+			print '<td class="liste_titre right">';
+			print '<input class="flat" type="text" size="5" name="search_montant_vat" value="'.dol_escape_htmltag($search_montant_vat).'">';
+			print '</td>';
+			break;
+		case 'f.total_localtax1':
+			// Amount tax 1
+			print '<td class="liste_titre right">';
+			print '<input class="flat" type="text" size="5" name="search_montant_localtax1" value="'.dol_escape_htmltag($search_montant_localtax1).'">';
+			print '</td>';
+			break;
+		case 'f.total_localtax2':
+			// Amount tax 2
+			print '<td class="liste_titre right">';
+			print '<input class="flat" type="text" size="5" name="search_montant_localtax2" value="'.dol_escape_htmltag($search_montant_localtax2).'">';
+			print '</td>';
+			break;
+		case 'f.total_ttc':
+			// Amount inc tax
+			print '<td class="liste_titre right">';
+			print '<input class="flat" type="text" size="5" name="search_montant_ttc" value="'.dol_escape_htmltag($search_montant_ttc).'">';
+			print '</td>';
+			break;
+		case 'supplier_available_discount':
+			print '<td class="liste_titre"></td>';
+			break;
+		case 'f.nb_docs':
+			// Nb of attached documents
+			print '<td class="liste_titre" align="center">';
+			print '</td>';
+			break;
+		case 'u.login':
+			// Author
+			print '<td class="liste_titre" align="center">';
+			print '<input class="flat" size="4" type="text" name="search_login" value="'.dol_escape_htmltag($search_login).'">';
+			print '</td>';
+			break;
+		case 'dynamount_payed':
+			print '<td class="liste_titre right">';
+			print '</td>';
+			break;
+		case 'rtp':
+			print '<td class="liste_titre">';
+			print '</td>';
+			break;
+		case 'f.multicurrency_code':
+			// Currency
+			print '<td class="liste_titre">';
+			print $form->selectMultiCurrency($search_multicurrency_code, 'search_multicurrency_code', 1);
+			print '</td>';
+			break;
+		case 'f.multicurrency_tx':
+			// Currency rate
+			print '<td class="liste_titre">';
+			print '<input class="flat" type="text" size="4" name="search_multicurrency_tx" value="'.dol_escape_htmltag($search_multicurrency_tx).'">';
+			print '</td>';
+			break;
+		case 'f.multicurrency_total_ht':
+			// Amount
+			print '<td class="liste_titre right">';
+			print '<input class="flat" type="text" size="4" name="search_multicurrency_montant_ht" value="'.dol_escape_htmltag($search_multicurrency_montant_ht).'">';
+			print '</td>';
+			break;
+		case 'f.multicurrency_total_vat':
+			// Amount
+			print '<td class="liste_titre right">';
+			print '<input class="flat" type="text" size="4" name="search_multicurrency_montant_vat" value="'.dol_escape_htmltag($search_multicurrency_montant_vat).'">';
+			print '</td>';
+			break;
+		case 'f.multicurrency_total_ttc':
+			// Amount
+			print '<td class="liste_titre right">';
+			print '<input class="flat" type="text" size="4" name="search_multicurrency_montant_ttc" value="'.dol_escape_htmltag($search_multicurrency_montant_ttc).'">';
+			print '</td>';
+			break;
+		case 'multicurrency_dynamount_payed':
+			print '<td class="liste_titre">';
+			print '</td>';
+			break;
+		case 'multicurrency_rtp':
+			print '<td class="liste_titre right">';
+			print '</td>';
+			break;
+		// Date creation
+		case 'f.datec':
+			print '<td class="liste_titre">';
+			print '</td>';
+			break;
+		// Date modification
+		case 'f.tms':
+			print '<td class="liste_titre">';
+			print '</td>';
+			break;
+		case 'f.note_public':
+			// Note public
+			print '<td class="liste_titre">';
+			print '<input class="flat maxwidth75" type="text" name="search_note_public" value="'.dol_escape_htmltag($search_note_public).'">';
+			print '</td>';
+			break;
+		case 'f.note_private':
+			// Note private
+			print '<td class="liste_titre">';
+			print '<input class="flat maxwidth75" type="text" name="search_note_private" value="'.dol_escape_htmltag($search_note_private).'">';
+			print '</td>';
+			break;
+		// Status
+		case 'f.fk_statut':
+			print '<td class="liste_titre center minwidth75imp parentonrightofpage">';
+			$liststatus = array('0' => $langs->trans("Draft"), '1' => $langs->trans("Unpaid"), '2' => $langs->trans("Paid"));
+			// @phan-suppress-next-line PhanPluginSuspiciousParamOrder
+			print $form->multiselectarray('search_status', $liststatus, (is_array($search_status) ? $search_status : array()), 0, 0, 'center search_status width100 onrightofpage', 1, 0);
+			print '</td>';
+			break;
+	}
 }
-// Ref supplier
-if (!empty($arrayfields['f.ref_supplier']['checked'])) {
-	print '<td class="liste_titre">';
-	print '<input class="flat maxwidth75" type="text" name="search_refsupplier" value="'.dol_escape_htmltag($search_refsupplier).'">';
-	print '</td>';
-}
-// Type
-if (!empty($arrayfields['f.type']['checked'])) {
-	print '<td class="liste_titre maxwidthonsmartphone">';
-	$typearray = array(
-		FactureFournisseur::TYPE_STANDARD => $langs->trans("InvoiceStandard"),
-		FactureFournisseur::TYPE_REPLACEMENT => $langs->trans("InvoiceReplacement"),
-		FactureFournisseur::TYPE_CREDIT_NOTE => $langs->trans("InvoiceAvoir"),
-		FactureFournisseur::TYPE_DEPOSIT => $langs->trans("InvoiceDeposit"),
-	);
-	print $form->selectarray('search_type', $typearray, $search_type, 1, 0, 0, '', 0, 0, 0, 'ASC', 'maxwidth100');
-	print '</td>';
-}
-// Invoice Subtype
-if (!empty($arrayfields['f.subtype']['checked'])) {
-	print '<td class="liste_titre maxwidthonsmartphone" align="center">';
-	print $form->selectarray('search_subtype', $subtypearray, $search_subtype, 1, 0, 0, '', 0, 0, 0, '', 'maxwidth100');
-	print '</td>';
-}
-// Label
-if (!empty($arrayfields['f.label']['checked'])) {
-	print '<td class="liste_titre">';
-	print '<input class="flat maxwidth75" type="text" name="search_label" value="'.dol_escape_htmltag($search_label).'">';
-	print '</td>';
-}
-// Date invoice
-if (!empty($arrayfields['f.datef']['checked'])) {
-	print '<td class="liste_titre center">';
-	print '<div class="nowrapfordate">';
-	print $form->selectDate($search_date_start ? $search_date_start : -1, 'search_date_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From'));
-	print '</div>';
-	print '<div class="nowrapfordate">';
-	print $form->selectDate($search_date_end ? $search_date_end : -1, 'search_date_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to'));
-	print '</div>';
-	print '</td>';
-}
-// Date due
-if (!empty($arrayfields['f.date_lim_reglement']['checked'])) {
-	print '<td class="liste_titre center">';
-	print '<div class="">';
-	/*
-	 print $langs->trans('From').' ';
-	 print $form->selectDate($search_datelimit_start ? $search_datelimit_start : -1, 'search_datelimit_start', 0, 0, 1);
-	 print '</div>';
-	 print '<div class="nowrap">';
-	 print $langs->trans('to').' ';*/
-	print $form->selectDate($search_datelimit_end ? $search_datelimit_end : -1, 'search_datelimit_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans("Before"));
-	//print '<br>';
-	print '</div>';
-	print '</td>';
-}
-// Project
-if (!empty($arrayfields['p.ref']['checked'])) {
-	print '<td class="liste_titre"><input class="flat maxwidth50" type="text" name="search_project" value="'.dol_escape_htmltag($search_project).'"></td>';
-}
-// Thirpdarty
-if (!empty($arrayfields['s.nom']['checked'])) {
-	print '<td class="liste_titre"><input class="flat maxwidth100" type="text" name="search_company" value="'.dol_escape_htmltag((string) $search_company).'"'.($socid > 0 ? " disabled" : "").'></td>';
-}
-// Alias
-if (!empty($arrayfields['s.name_alias']['checked'])) {
-	print '<td class="liste_titre"><input class="flat maxwidth50" type="text" name="search_company_alias" value="'.dol_escape_htmltag($search_company_alias).'"></td>';
-}
-// Town
-if (!empty($arrayfields['s.town']['checked'])) {
-	print '<td class="liste_titre"><input class="flat maxwidth50" type="text" name="search_town" value="'.dol_escape_htmltag($search_town).'"></td>';
-}
-// Zip
-if (!empty($arrayfields['s.zip']['checked'])) {
-	print '<td class="liste_titre"><input class="flat maxwidth50" type="text" name="search_zip" value="'.dol_escape_htmltag($search_zip).'"></td>';
-}
-// State
-if (!empty($arrayfields['state.nom']['checked'])) {
-	print '<td class="liste_titre">';
-	print '<input class="flat maxwidth50imp" type="text" name="search_state" value="'.dol_escape_htmltag($search_state).'">';
-	print '</td>';
-}
-// Country
-if (!empty($arrayfields['country.code_iso']['checked'])) {
-	print '<td class="liste_titre center">';
-	print $form->select_country($search_country, 'search_country', '', 0, 'minwidth150imp maxwidth150', 'code2', 1, 0, 1, array(), 1);
-	print '</td>';
-}
-// Company type
-if (!empty($arrayfields['typent.code']['checked'])) {
-	print '<td class="liste_titre maxwidthonsmartphone center">';
-	print $form->selectarray("search_type_thirdparty", $formcompany->typent_array(0), $search_type_thirdparty, 1, 0, 0, '', 0, 0, 0, getDolGlobalString('SOCIETE_SORT_ON_TYPEENT', 'ASC'), '', 1);
-	print '</td>';
-}
-// VAT Reverse Charge
-if (!empty($arrayfields['f.vat_reverse_charge']['checked'])) {
-	print '<td class="liste_titre center">';
-	print $form->selectyesno('search_vat_reverse_charge', $search_vat_reverse_charge, 1, 0, 1, 1);
-	print '</td>';
-}
-// Condition of payment
-if (!empty($arrayfields['f.fk_cond_reglement']['checked'])) {
-	print '<td class="liste_titre left">';
-	print $form->getSelectConditionsPaiements($search_paymentcond, 'search_paymentcond', -1, 1, 1, 'maxwidth100');
-	print '</td>';
-}
-// Bank account
-if (!empty($arrayfields['ba.label']['checked'])) {
-	print '<td class="liste_titre">';
-	$form->select_comptes($search_bankaccount, 'search_bankaccount', 0, '', 1, '', 0, 'maxwidth125');
-	print '</td>';
-}
-// Payment mode
-if (!empty($arrayfields['f.fk_mode_reglement']['checked'])) {
-	print '<td class="liste_titre">';
-	print $form->select_types_paiements($search_paymentmode, 'search_paymentmode', '', 0, 1, 1, 20, 1, 'maxwidth100', 1);
-	print '</td>';
-}
-if (!empty($arrayfields['f.total_ht']['checked'])) {
-	// Amount without tax
-	print '<td class="liste_titre right">';
-	print '<input class="flat" type="text" size="5" name="search_montant_ht" value="'.dol_escape_htmltag($search_montant_ht).'">';
-	print '</td>';
-}
-if (!empty($arrayfields['f.total_vat']['checked'])) {
-	// Amount vat
-	print '<td class="liste_titre right">';
-	print '<input class="flat" type="text" size="5" name="search_montant_vat" value="'.dol_escape_htmltag($search_montant_vat).'">';
-	print '</td>';
-}
-if (!empty($arrayfields['f.total_localtax1']['checked'])) {
-	// Amount tax 1
-	print '<td class="liste_titre right">';
-	print '<input class="flat" type="text" size="5" name="search_montant_localtax1" value="'.dol_escape_htmltag($search_montant_localtax1).'">';
-	print '</td>';
-}
-if (!empty($arrayfields['f.total_localtax2']['checked'])) {
-	// Amount tax 2
-	print '<td class="liste_titre right">';
-	print '<input class="flat" type="text" size="5" name="search_montant_localtax2" value="'.dol_escape_htmltag($search_montant_localtax2).'">';
-	print '</td>';
-}
-if (!empty($arrayfields['f.total_ttc']['checked'])) {
-	// Amount inc tax
-	print '<td class="liste_titre right">';
-	print '<input class="flat" type="text" size="5" name="search_montant_ttc" value="'.dol_escape_htmltag($search_montant_ttc).'">';
-	print '</td>';
-}
-if (!empty($arrayfields['supplier_available_discount']['checked'])) {
-	print '<td class="liste_titre"></td>';
-}
-if (!empty($arrayfields['f.nb_docs']['checked'])) {
-	// Nb of attached documents
-	print '<td class="liste_titre" align="center">';
-	print '</td>';
-}
-if (!empty($arrayfields['u.login']['checked'])) {
-	// Author
-	print '<td class="liste_titre" align="center">';
-	print '<input class="flat" size="4" type="text" name="search_login" value="'.dol_escape_htmltag($search_login).'">';
-	print '</td>';
-}
-if (!empty($arrayfields['dynamount_payed']['checked'])) {
-	print '<td class="liste_titre right">';
-	print '</td>';
-}
-if (!empty($arrayfields['rtp']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
-if (!empty($arrayfields['f.multicurrency_code']['checked'])) {
-	// Currency
-	print '<td class="liste_titre">';
-	print $form->selectMultiCurrency($search_multicurrency_code, 'search_multicurrency_code', 1);
-	print '</td>';
-}
-if (!empty($arrayfields['f.multicurrency_tx']['checked'])) {
-	// Currency rate
-	print '<td class="liste_titre">';
-	print '<input class="flat" type="text" size="4" name="search_multicurrency_tx" value="'.dol_escape_htmltag($search_multicurrency_tx).'">';
-	print '</td>';
-}
-if (!empty($arrayfields['f.multicurrency_total_ht']['checked'])) {
-	// Amount
-	print '<td class="liste_titre right">';
-	print '<input class="flat" type="text" size="4" name="search_multicurrency_montant_ht" value="'.dol_escape_htmltag($search_multicurrency_montant_ht).'">';
-	print '</td>';
-}
-if (!empty($arrayfields['f.multicurrency_total_vat']['checked'])) {
-	// Amount
-	print '<td class="liste_titre right">';
-	print '<input class="flat" type="text" size="4" name="search_multicurrency_montant_vat" value="'.dol_escape_htmltag($search_multicurrency_montant_vat).'">';
-	print '</td>';
-}
-if (!empty($arrayfields['f.multicurrency_total_ttc']['checked'])) {
-	// Amount
-	print '<td class="liste_titre right">';
-	print '<input class="flat" type="text" size="4" name="search_multicurrency_montant_ttc" value="'.dol_escape_htmltag($search_multicurrency_montant_ttc).'">';
-	print '</td>';
-}
-if (!empty($arrayfields['multicurrency_dynamount_payed']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
-if (!empty($arrayfields['multicurrency_rtp']['checked'])) {
-	print '<td class="liste_titre right">';
-	print '</td>';
-}
-// Extra fields
-include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
-
 // Fields from hook
 $parameters = array('arrayfields' => $arrayfields);
 $reshook = $hookmanager->executeHooks('printFieldListOption', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 print $hookmanager->resPrint;
-// Date creation
-if (!empty($arrayfields['f.datec']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
-// Date modification
-if (!empty($arrayfields['f.tms']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
-if (!empty($arrayfields['f.note_public']['checked'])) {
-	// Note public
-	print '<td class="liste_titre">';
-	print '<input class="flat maxwidth75" type="text" name="search_note_public" value="'.dol_escape_htmltag($search_note_public).'">';
-	print '</td>';
-}
-if (!empty($arrayfields['f.note_private']['checked'])) {
-	// Note private
-	print '<td class="liste_titre">';
-	print '<input class="flat maxwidth75" type="text" name="search_note_private" value="'.dol_escape_htmltag($search_note_private).'">';
-	print '</td>';
-}
-// Status
-if (!empty($arrayfields['f.fk_statut']['checked'])) {
-	print '<td class="liste_titre center minwidth75imp parentonrightofpage">';
-	$liststatus = array('0' => $langs->trans("Draft"), '1' => $langs->trans("Unpaid"), '2' => $langs->trans("Paid"));
-	// @phan-suppress-next-line PhanPluginSuspiciousParamOrder
-	print $form->multiselectarray('search_status', $liststatus, (is_array($search_status) ? $search_status : array()), 0, 0, 'center search_status width100 onrightofpage', 1, 0);
-	print '</td>';
-}
 // Action column
 if (!$conf->main_checkbox_left_column) {
 	print '<td class="liste_titre center maxwidthsearch actioncolumn">';
@@ -1547,180 +1635,207 @@ if ($conf->main_checkbox_left_column) {
 	print getTitleFieldOfList($selectedfields, 0, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ')."\n";
 	$totalarray['nbfield']++;
 }
-if (!empty($arrayfields['f.ref']['checked'])) {
-	print_liste_field_titre($arrayfields['f.ref']['label'], $_SERVER['PHP_SELF'], 'f.ref,f.rowid', '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
+// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $key => $val) {
+	if (empty($val['checked'])) {
+		continue;
+	}
+	// Extra fields
+	$regkey = array();
+	if (preg_match('/^ef\.(.+)$/', $key, $regkey)) {
+		$extrafieldsonlykey = $regkey[1];
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
+		$extrafieldsonlykey = '';
+		continue;
+	}
+	switch ($key) {
+		case 'f.rowid':
+			print_liste_field_titre($arrayfields['f.rowid']['label'], $_SERVER['PHP_SELF'], 'f.rowid', '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'f.ref':
+			print_liste_field_titre($arrayfields['f.ref']['label'], $_SERVER['PHP_SELF'], 'f.ref,f.rowid', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'f.ref_supplier':
+			print_liste_field_titre($arrayfields['f.ref_supplier']['label'], $_SERVER["PHP_SELF"], 'f.ref_supplier', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'f.type':
+			print_liste_field_titre($arrayfields['f.type']['label'], $_SERVER["PHP_SELF"], 'f.type', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'f.subtype':
+			print_liste_field_titre($arrayfields['f.subtype']['label'], $_SERVER["PHP_SELF"], 'f.subtype', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'f.label':
+			print_liste_field_titre($arrayfields['f.label']['label'], $_SERVER['PHP_SELF'], "f.libelle,f.rowid", '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'f.datef':
+			print_liste_field_titre($arrayfields['f.datef']['label'], $_SERVER['PHP_SELF'], 'f.datef,f.rowid', '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'f.date_lim_reglement':
+			print_liste_field_titre($arrayfields['f.date_lim_reglement']['label'], $_SERVER['PHP_SELF'], "f.date_lim_reglement", '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'p.ref':
+			print_liste_field_titre($arrayfields['p.ref']['label'], $_SERVER['PHP_SELF'], "p.ref", '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'p.title':
+			print_liste_field_titre($arrayfields['p.title']['label'], $_SERVER['PHP_SELF'], "p.title", '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 's.nom':
+			print_liste_field_titre($arrayfields['s.nom']['label'], $_SERVER['PHP_SELF'], 's.nom', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 's.name_alias':
+			// @phan-suppress-next-line PhanTypeInvalidDimOffset
+			print_liste_field_titre($arrayfields['s.name_alias']['label'], $_SERVER['PHP_SELF'], 's.name_alias', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 's.code_fournisseur':
+			print_liste_field_titre($arrayfields['s.code_fournisseur']['label'], $_SERVER['PHP_SELF'], 's.code_fournisseur', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 's.town':
+			print_liste_field_titre($arrayfields['s.town']['label'], $_SERVER["PHP_SELF"], 's.town', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 's.zip':
+			print_liste_field_titre($arrayfields['s.zip']['label'], $_SERVER["PHP_SELF"], 's.zip', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'state.nom':
+			print_liste_field_titre($arrayfields['state.nom']['label'], $_SERVER["PHP_SELF"], "state.name_alias", "", $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'state.name_alias':
+			print_liste_field_titre($arrayfields['state.name_alias']['label'], $_SERVER["PHP_SELF"], "state.nom", "", $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'country.code_iso':
+			print_liste_field_titre($arrayfields['country.code_iso']['label'], $_SERVER["PHP_SELF"], "country.code_iso", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'typent.code':
+			print_liste_field_titre($arrayfields['typent.code']['label'], $_SERVER["PHP_SELF"], "typent.code", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'f.vat_reverse_charge':
+			print_liste_field_titre($arrayfields['f.vat_reverse_charge']['label'], $_SERVER["PHP_SELF"], "f.vat_reverse_charge", "", $param, "", $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'f.fk_cond_reglement':
+			print_liste_field_titre($arrayfields['f.fk_cond_reglement']['label'], $_SERVER["PHP_SELF"], "f.fk_cond_reglement", "", $param, "", $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'ba.label':
+			print_liste_field_titre($arrayfields['ba.label']['label'], $_SERVER["PHP_SELF"], "ba.label", "", $param, "", $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'f.fk_mode_reglement':
+			print_liste_field_titre($arrayfields['f.fk_mode_reglement']['label'], $_SERVER["PHP_SELF"], "f.fk_mode_reglement", "", $param, "", $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'f.total_ht':
+			print_liste_field_titre($arrayfields['f.total_ht']['label'], $_SERVER['PHP_SELF'], 'f.total_ht', '', $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+			break;
+		case 'f.total_vat':
+			print_liste_field_titre($arrayfields['f.total_vat']['label'], $_SERVER['PHP_SELF'], 'f.total_tva', '', $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+			break;
+		case 'f.total_localtax1':
+			print_liste_field_titre($arrayfields['f.total_localtax1']['label'], $_SERVER['PHP_SELF'], 'f.localtax1', '', $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+			break;
+		case 'f.total_localtax2':
+			print_liste_field_titre($arrayfields['f.total_localtax2']['label'], $_SERVER['PHP_SELF'], 'f.localtax2', '', $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+			break;
+		case 'f.total_ttc':
+			print_liste_field_titre($arrayfields['f.total_ttc']['label'], $_SERVER['PHP_SELF'], 'f.total_ttc', '', $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+			break;
+		case 'supplier_available_discount':
+			print_liste_field_titre($arrayfields['supplier_available_discount']['label'], $_SERVER['PHP_SELF'], '', '', $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+			break;
+		case 'f.nb_docs':
+			print_liste_field_titre($arrayfields['f.nb_docs']['label'], $_SERVER['PHP_SELF'], '', '', $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+			break;
+		case 'u.login':
+			print_liste_field_titre($arrayfields['u.login']['label'], $_SERVER["PHP_SELF"], 'u.login', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'dynamount_payed':
+			print_liste_field_titre($arrayfields['dynamount_payed']['label'], $_SERVER['PHP_SELF'], '', '', $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+			break;
+		case 'rtp':
+			print_liste_field_titre($arrayfields['rtp']['label'], $_SERVER['PHP_SELF'], '', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'f.multicurrency_code':
+			print_liste_field_titre($arrayfields['f.multicurrency_code']['label'], $_SERVER['PHP_SELF'], 'f.multicurrency_code', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'f.multicurrency_tx':
+			print_liste_field_titre($arrayfields['f.multicurrency_tx']['label'], $_SERVER['PHP_SELF'], 'f.multicurrency_tx', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'f.multicurrency_total_ht':
+			print_liste_field_titre($arrayfields['f.multicurrency_total_ht']['label'], $_SERVER['PHP_SELF'], 'f.multicurrency_total_ht', '', $param, '"', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+			break;
+		case 'f.multicurrency_total_vat':
+			print_liste_field_titre($arrayfields['f.multicurrency_total_vat']['label'], $_SERVER['PHP_SELF'], 'f.multicurrency_total_tva', '', $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+			break;
+		case 'f.multicurrency_total_ttc':
+			print_liste_field_titre($arrayfields['f.multicurrency_total_ttc']['label'], $_SERVER['PHP_SELF'], 'f.multicurrency_total_ttc', '', $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+			break;
+		case 'multicurrency_dynamount_payed':
+			print_liste_field_titre($arrayfields['multicurrency_dynamount_payed']['label'], $_SERVER['PHP_SELF'], '', '', $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+			break;
+		case 'multicurrency_rtp':
+			print_liste_field_titre($arrayfields['multicurrency_rtp']['label'], $_SERVER['PHP_SELF'], '', '', $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+			break;
+		case 'f.datec':
+			print_liste_field_titre($arrayfields['f.datec']['label'], $_SERVER["PHP_SELF"], "f.datec", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
+			$totalarray['nbfield']++;
+			break;
+		case 'f.tms':
+			print_liste_field_titre($arrayfields['f.tms']['label'], $_SERVER["PHP_SELF"], "f.tms", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
+			$totalarray['nbfield']++;
+			break;
+		case 'f.note_public':
+			print_liste_field_titre($arrayfields['f.note_public']['label'], $_SERVER["PHP_SELF"], "f.note_public", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
+			$totalarray['nbfield']++;
+			break;
+		case 'f.note_private':
+			print_liste_field_titre($arrayfields['f.note_private']['label'], $_SERVER["PHP_SELF"], "f.note_private", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
+			$totalarray['nbfield']++;
+			break;
+		case 'f.fk_statut':
+			print_liste_field_titre($arrayfields['f.fk_statut']['label'], $_SERVER["PHP_SELF"], "fk_statut,paye,type", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+	}
 }
-if (!empty($arrayfields['f.ref_supplier']['checked'])) {
-	print_liste_field_titre($arrayfields['f.ref_supplier']['label'], $_SERVER["PHP_SELF"], 'f.ref_supplier', '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['f.type']['checked'])) {
-	print_liste_field_titre($arrayfields['f.type']['label'], $_SERVER["PHP_SELF"], 'f.type', '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['f.subtype']['checked'])) {
-	print_liste_field_titre($arrayfields['f.subtype']['label'], $_SERVER["PHP_SELF"], 'f.subtype', '', $param, '', $sortfield, $sortorder);
-}
-if (!empty($arrayfields['f.label']['checked'])) {
-	print_liste_field_titre($arrayfields['f.label']['label'], $_SERVER['PHP_SELF'], "f.libelle,f.rowid", '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['f.datef']['checked'])) {
-	print_liste_field_titre($arrayfields['f.datef']['label'], $_SERVER['PHP_SELF'], 'f.datef,f.rowid', '', $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['f.date_lim_reglement']['checked'])) {
-	print_liste_field_titre($arrayfields['f.date_lim_reglement']['label'], $_SERVER['PHP_SELF'], "f.date_lim_reglement", '', $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['p.ref']['checked'])) {
-	print_liste_field_titre($arrayfields['p.ref']['label'], $_SERVER['PHP_SELF'], "p.ref", '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['s.nom']['checked'])) {
-	print_liste_field_titre($arrayfields['s.nom']['label'], $_SERVER['PHP_SELF'], 's.nom', '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['s.name_alias']['checked'])) {
-	// @phan-suppress-next-line PhanTypeInvalidDimOffset
-	print_liste_field_titre($arrayfields['s.name_alias']['label'], $_SERVER['PHP_SELF'], 's.name_alias', '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['s.town']['checked'])) {
-	print_liste_field_titre($arrayfields['s.town']['label'], $_SERVER["PHP_SELF"], 's.town', '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['s.zip']['checked'])) {
-	print_liste_field_titre($arrayfields['s.zip']['label'], $_SERVER["PHP_SELF"], 's.zip', '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['state.nom']['checked'])) {
-	print_liste_field_titre($arrayfields['state.nom']['label'], $_SERVER["PHP_SELF"], "state.name_alias", "", $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['state.name_alias']['checked'])) {
-	print_liste_field_titre($arrayfields['state.name_alias']['label'], $_SERVER["PHP_SELF"], "state.nom", "", $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['country.code_iso']['checked'])) {
-	print_liste_field_titre($arrayfields['country.code_iso']['label'], $_SERVER["PHP_SELF"], "country.code_iso", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['typent.code']['checked'])) {
-	print_liste_field_titre($arrayfields['typent.code']['label'], $_SERVER["PHP_SELF"], "typent.code", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['f.vat_reverse_charge']['checked'])) {
-	print_liste_field_titre($arrayfields['f.vat_reverse_charge']['label'], $_SERVER["PHP_SELF"], "f.vat_reverse_charge", "", $param, "", $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['f.fk_cond_reglement']['checked'])) {
-	print_liste_field_titre($arrayfields['f.fk_cond_reglement']['label'], $_SERVER["PHP_SELF"], "f.fk_cond_reglement", "", $param, "", $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['ba.label']['checked'])) {
-	print_liste_field_titre($arrayfields['ba.label']['label'], $_SERVER["PHP_SELF"], "ba.label", "", $param, "", $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['f.fk_mode_reglement']['checked'])) {
-	print_liste_field_titre($arrayfields['f.fk_mode_reglement']['label'], $_SERVER["PHP_SELF"], "f.fk_mode_reglement", "", $param, "", $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['f.total_ht']['checked'])) {
-	print_liste_field_titre($arrayfields['f.total_ht']['label'], $_SERVER['PHP_SELF'], 'f.total_ht', '', $param, '', $sortfield, $sortorder, 'right ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['f.total_vat']['checked'])) {
-	print_liste_field_titre($arrayfields['f.total_vat']['label'], $_SERVER['PHP_SELF'], 'f.total_tva', '', $param, '', $sortfield, $sortorder, 'right ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['f.total_localtax1']['checked'])) {
-	print_liste_field_titre($arrayfields['f.total_localtax1']['label'], $_SERVER['PHP_SELF'], 'f.localtax1', '', $param, '', $sortfield, $sortorder, 'right ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['f.total_localtax2']['checked'])) {
-	print_liste_field_titre($arrayfields['f.total_localtax2']['label'], $_SERVER['PHP_SELF'], 'f.localtax2', '', $param, '', $sortfield, $sortorder, 'right ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['f.total_ttc']['checked'])) {
-	print_liste_field_titre($arrayfields['f.total_ttc']['label'], $_SERVER['PHP_SELF'], 'f.total_ttc', '', $param, '', $sortfield, $sortorder, 'right ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['supplier_available_discount']['checked'])) {
-	print_liste_field_titre($arrayfields['supplier_available_discount']['label'], $_SERVER['PHP_SELF'], '', '', $param, '', $sortfield, $sortorder, 'right ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['f.nb_docs']['checked'])) {
-	print_liste_field_titre($arrayfields['f.nb_docs']['label'], $_SERVER['PHP_SELF'], '', '', $param, '', $sortfield, $sortorder, 'right ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['u.login']['checked'])) {
-	print_liste_field_titre($arrayfields['u.login']['label'], $_SERVER["PHP_SELF"], 'u.login', '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['dynamount_payed']['checked'])) {
-	print_liste_field_titre($arrayfields['dynamount_payed']['label'], $_SERVER['PHP_SELF'], '', '', $param, '', $sortfield, $sortorder, 'right ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['rtp']['checked'])) {
-	print_liste_field_titre($arrayfields['rtp']['label'], $_SERVER['PHP_SELF'], '', '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['f.multicurrency_code']['checked'])) {
-	print_liste_field_titre($arrayfields['f.multicurrency_code']['label'], $_SERVER['PHP_SELF'], 'f.multicurrency_code', '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['f.multicurrency_tx']['checked'])) {
-	print_liste_field_titre($arrayfields['f.multicurrency_tx']['label'], $_SERVER['PHP_SELF'], 'f.multicurrency_tx', '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['f.multicurrency_total_ht']['checked'])) {
-	print_liste_field_titre($arrayfields['f.multicurrency_total_ht']['label'], $_SERVER['PHP_SELF'], 'f.multicurrency_total_ht', '', $param, '"', $sortfield, $sortorder, 'right ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['f.multicurrency_total_vat']['checked'])) {
-	print_liste_field_titre($arrayfields['f.multicurrency_total_vat']['label'], $_SERVER['PHP_SELF'], 'f.multicurrency_total_tva', '', $param, '', $sortfield, $sortorder, 'right ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['f.multicurrency_total_ttc']['checked'])) {
-	print_liste_field_titre($arrayfields['f.multicurrency_total_ttc']['label'], $_SERVER['PHP_SELF'], 'f.multicurrency_total_ttc', '', $param, '', $sortfield, $sortorder, 'right ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['multicurrency_dynamount_payed']['checked'])) {
-	print_liste_field_titre($arrayfields['multicurrency_dynamount_payed']['label'], $_SERVER['PHP_SELF'], '', '', $param, '', $sortfield, $sortorder, 'right ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['multicurrency_rtp']['checked'])) {
-	print_liste_field_titre($arrayfields['multicurrency_rtp']['label'], $_SERVER['PHP_SELF'], '', '', $param, '', $sortfield, $sortorder, 'right ');
-	$totalarray['nbfield']++;
-}
-// Extra fields
-include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
 // Hook fields
 $parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder, 'totalarray' => &$totalarray);
 $reshook = $hookmanager->executeHooks('printFieldListTitle', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 print $hookmanager->resPrint;
-if (!empty($arrayfields['f.datec']['checked'])) {
-	print_liste_field_titre($arrayfields['f.datec']['label'], $_SERVER["PHP_SELF"], "f.datec", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['f.tms']['checked'])) {
-	print_liste_field_titre($arrayfields['f.tms']['label'], $_SERVER["PHP_SELF"], "f.tms", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['f.note_public']['checked'])) {
-	print_liste_field_titre($arrayfields['f.note_public']['label'], $_SERVER["PHP_SELF"], "f.note_public", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['f.note_private']['checked'])) {
-	print_liste_field_titre($arrayfields['f.note_private']['label'], $_SERVER["PHP_SELF"], "f.note_private", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['f.fk_statut']['checked'])) {
-	print_liste_field_titre($arrayfields['f.fk_statut']['label'], $_SERVER["PHP_SELF"], "fk_statut,paye,type", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
 // Action column
 if (!$conf->main_checkbox_left_column) {
 	print getTitleFieldOfList($selectedfields, 0, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ')."\n";
@@ -1751,6 +1866,7 @@ $totalarray['val']['rtp'] = 0;
 $supplierDiscountCache = array();
 
 $imaxinloop = ($limit ? min($num, $limit) : $num);
+$showcountrylabelinlist = getDolGlobalInt('MAIN_DISPLAY_COUNTRY_LABEL_IN_LIST');	// Hidden option to show country label instead of flag
 while ($i < $imaxinloop) {
 	$obj = $db->fetch_object($resql);
 	if (empty($obj)) {
@@ -1888,456 +2004,484 @@ while ($i < $imaxinloop) {
 				$totalarray['nbfield']++;
 			}
 		}
-		if (!empty($arrayfields['f.ref']['checked'])) {
-			print '<td class="nowraponall">';
-
-			print '<table class="nobordernopadding"><tr class="nocellnopadd">';
-			// Picto + Ref
-			print '<td class="nobordernopadding nowraponall">';
-			print $facturestatic->getNomUrl(1, '', 0, 0, '', 0, -1, 1);
-
-			$filename = dol_sanitizeFileName($obj->ref);
-			$filedir = getMultidirOutput($facturestatic) . '/' . get_exdir($obj->facid, 2, 0, 0, $facturestatic, 'invoice_supplier') . dol_sanitizeFileName($obj->ref);
-			$subdir = get_exdir($obj->facid, 2, 0, 0, $facturestatic, 'invoice_supplier').dol_sanitizeFileName($obj->ref);
-			print $formfile->getDocumentsLink('facture_fournisseur', $subdir, $filedir);
-			print '</td></tr></table>';
-
-			print "</td>\n";
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Supplier ref
-		if (!empty($arrayfields['f.ref_supplier']['checked'])) {
-			print '<td class="nowrap tdoverflowmax150" title="'.dolPrintHTMLForAttribute($obj->ref_supplier).'">';
-			print '<span class="doltext opacitymedium">';
-			print dolPrintHTML($obj->ref_supplier);
-			print '</span>';
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Type
-		if (!empty($arrayfields['f.type']['checked'])) {
-			print '<td class="nowrap">';
-			print $facturestatic->getLibType();
-			print "</td>";
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Invoice Subtype
-		if (!empty($arrayfields['f.subtype']['checked'])) {
-			$labeltoshow = '';
-			if ($facturestatic->subtype > 0) {
-				$labeltoshow = $facturestatic->getSubtypeLabel('facture_fourn');
-			}
-			print '<td class="nowraponall tdoverflowmax300" title="'.$labeltoshow.'">';
-			print $labeltoshow;
-			print "</td>";
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Label
-		if (!empty($arrayfields['f.label']['checked'])) {
-			print '<td class="nowrap tdoverflowmax125" title="'.dol_escape_htmltag($obj->label).'">';
-			print dol_escape_htmltag($obj->label);
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Date
-		if (!empty($arrayfields['f.datef']['checked'])) {
-			print '<td class="center nowrap">';
-			print dol_print_date($db->jdate($obj->datef), 'day');
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Date limit
-		if (!empty($arrayfields['f.date_lim_reglement']['checked'])) {
-			print '<td class="center nowraponall">'.dol_print_date($datelimit, 'day');
-			if ($facturestatic->hasDelay()) {
-				print img_warning($langs->trans('Alert').' - '.$langs->trans('Late'));
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Project
-		if (!empty($arrayfields['p.ref']['checked'])) {
-			print '<td class="nowrap">';
-			if ($obj->project_id > 0) {
-				$projectstatic->id = $obj->project_id;
-				$projectstatic->ref = $obj->project_ref;
-				$projectstatic->title = $obj->project_label;
-				print $projectstatic->getNomUrl(1);
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Third party
-		if (!empty($arrayfields['s.nom']['checked'])) {
-			print '<td class="tdoverflowmax125">';
-			print $thirdparty->getNomUrl(1, 'supplier', 0, 0, -1, empty($arrayfields['s.name_alias']['checked']) ? 0 : 1);
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Alias
-		if (!empty($arrayfields['s.name_alias']['checked'])) {
-			print '<td class="tdoverflowmax150">';
-			print dol_escape_htmltag($thirdparty->name_alias);
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Town
-		if (!empty($arrayfields['s.town']['checked'])) {
-			print '<td class="tdoverflowmax100" title="'.dol_escape_htmltag($obj->town).'">';
-			print dol_escape_htmltag($obj->town);
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Zip
-		if (!empty($arrayfields['s.zip']['checked'])) {
-			print '<td class="tdoverflowmax100" title="'.dol_escape_htmltag($obj->zip).'">';
-			print dol_escape_htmltag($obj->zip);
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// State
-		if (!empty($arrayfields['state.nom']['checked'])) {
-			print '<td class="tdoverflowmax100" title="'.dol_escape_htmltag($obj->state_name).'">';
-			print dol_escape_htmltag($obj->state_name);
-			print "</td>\n";
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Country
-		if (!empty($arrayfields['country.code_iso']['checked'])) {
-			print '<td class="center">';
-			$tmparray = getCountry($obj->fk_pays, 'all');
-			print $tmparray['label'];
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Type ent
-		if (!empty($arrayfields['typent.code']['checked'])) {
-			print '<td class="center">';
-			if (empty($typenArray)) {
-				$typenArray = $formcompany->typent_array(1);
-			}
-			print $typenArray[$obj->typent_code];
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// VAT Reverse Charge
-		if (!empty($arrayfields['f.vat_reverse_charge']['checked'])) {
-			print '<td class="center">';
-			print yn($obj->vat_reverse_charge);
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Payment condition
-		if (!empty($arrayfields['f.fk_cond_reglement']['checked'])) {
-			$s = $form->form_conditions_reglement($_SERVER['PHP_SELF'], $obj->fk_cond_reglement, 'none', 1, '', -1, -1, 1);
-			print '<td class="tdoverflowmax100" title="'.dol_escape_htmltag($s).'">';
-			print dol_escape_htmltag($s);
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Bank account
-		if (!empty($arrayfields['ba.label']['checked'])) {
-			print '<td>';
-			if (!empty($obj->bid)) {
-				$accountstatic->id = $obj->bid;
-				$accountstatic->ref = $obj->bref;
-				$accountstatic->label = $obj->blabel;
-				$accountstatic->number = $obj->bnumber;
-				$accountstatic->account_number = $obj->baccount_number;
-				$accountstatic->accountancy_journal = $obj->baccountancy_journal;
-				print $accountstatic->getNomUrl(1);
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Payment mode
-		if (!empty($arrayfields['f.fk_mode_reglement']['checked'])) {
-			$s = $form->form_modes_reglement($_SERVER['PHP_SELF'], $obj->fk_mode_reglement, 'none', '', -1, 0, '', 1);
-			print '<td class="tdoverflowmax100" title="'.dolPrintHTMLForAttribute($s).'">';
-			print dolPrintHTML($s);
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Amount HT
-		if (!empty($arrayfields['f.total_ht']['checked'])) {
-			print '<td class="right nowrap"><span class="amount">'.price($obj->total_ht)."</span></td>\n";
-			if (!$i) {
-				$totalarray['nbfield']++;
-				$totalarray['pos'][$totalarray['nbfield']] = 'f.total_ht';
-			}
-			$totalarray['val']['f.total_ht'] += $obj->total_ht;
-		}
-		// Amount VAT
-		if (!empty($arrayfields['f.total_vat']['checked'])) {
-			print '<td class="right nowrap"><span class="amount">'.price($obj->total_vat)."</span></td>\n";
-			if (!$i) {
-				$totalarray['nbfield']++;
-				$totalarray['pos'][$totalarray['nbfield']] = 'f.total_vat';
-			}
-			$totalarray['val']['f.total_vat'] += $obj->total_vat;
-		}
-		// Amount LocalTax1
-		if (!empty($arrayfields['f.total_localtax1']['checked'])) {
-			print '<td class="right nowrap"><span class="amount">'.price($obj->total_localtax1)."</span></td>\n";
-			if (!$i) {
-				$totalarray['nbfield']++;
-				$totalarray['pos'][$totalarray['nbfield']] = 'f.total_localtax1';
-			}
-			$totalarray['val']['f.total_localtax1'] += $obj->total_localtax1;
-		}
-		// Amount LocalTax2
-		if (!empty($arrayfields['f.total_localtax2']['checked'])) {
-			print '<td class="right nowrap"><span class="amount">'.price($obj->total_localtax2)."</span></td>\n";
-			if (!$i) {
-				$totalarray['nbfield']++;
-				$totalarray['pos'][$totalarray['nbfield']] = 'f.total_localtax2';
-			}
-			$totalarray['val']['f.total_localtax2'] += $obj->total_localtax2;
-		}
-		// Amount TTC
-		if (!empty($arrayfields['f.total_ttc']['checked'])) {
-			print '<td class="right nowrap"><span class="amount">'.price($obj->total_ttc)."</span></td>\n";
-			if (!$i) {
-				$totalarray['nbfield']++;
-				$totalarray['pos'][$totalarray['nbfield']] = 'f.total_ttc';
-			}
-			$totalarray['val']['f.total_ttc'] += $obj->total_ttc;
-		}
-		// Available absolute discounts for the supplier. Cache by supplier to avoid one query per invoice.
-		if (!empty($arrayfields['supplier_available_discount']['checked'])) {
-			if (!array_key_exists($obj->socid, $supplierDiscountCache)) {
-				$supplierDiscountCache[$obj->socid] = $thirdparty->getAvailableDiscounts(null, '', 0, 1);
-			}
-			print '<td class="right nowrap"><span class="amount">';
-			if ($supplierDiscountCache[$obj->socid] >= 0) {
-				$discountAmount = price($supplierDiscountCache[$obj->socid]);
-				if ($supplierDiscountCache[$obj->socid] > 0) {
-					print '<a href="'.DOL_URL_ROOT.'/comm/remx.php?id='.((int) $obj->socid).'&backtopage='.urlencode($_SERVER['REQUEST_URI']).'">'.$discountAmount.'</a>';
-				} else {
-					print $discountAmount;
-				}
-			} else {
-				print $langs->trans('Error');
-			}
-			print "</span></td>\n";
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Number of attached documents (may slow your application on large lists)
-		if (!empty($arrayfields['f.nb_docs']['checked'])) {
-			require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
-			require_once DOL_DOCUMENT_ROOT.'/core/class/link.class.php';
-			$upload_dir = getMultidirOutput($facturestatic).'/'.get_exdir($facturestatic->id, 2, 0, 0, $facturestatic, 'invoice_supplier').$facturestatic->ref;
-			$nbFiles = count(dol_dir_list($upload_dir, 'files', 0, '', '(\.meta|_preview.*\.png)$'));
-			$nbLinks = Link::count($db, $facturestatic->element, $facturestatic->id);
-			$nbTotal = $nbFiles + $nbLinks;
-			echo '<td class="center">'.(empty($nbTotal) ? '' : $nbTotal).'</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Author
-		if (!empty($arrayfields['u.login']['checked'])) {
-			print '<td class="tdoverflowmax100">';
-			if ($userstatic->id) {
-				print $userstatic->getNomUrl(-1);
-			} else {
-				print '&nbsp;';
-			}
-			print "</td>\n";
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Dynamic amount paid
-		if (!empty($arrayfields['dynamount_payed']['checked'])) {
-			print '<td class="right nowrap"><span class="amount">'.(!empty($totalpay) ? price($totalpay, 0, $langs) : '').'</span></td>'; // TODO Use a denormalized field
-			if (!$i) {
-				$totalarray['nbfield']++;
-				$totalarray['pos'][$totalarray['nbfield']] = 'totalam';
-			}
-			$totalarray['val']['totalam'] += $totalpay;
-		}
-
-		// Remain to pay
-		if (!empty($arrayfields['rtp']['checked'])) {
-			print '<td class="right nowrap">'.(!empty($remaintopay) ? price($remaintopay, 0, $langs) : '&nbsp;').'</td>'; // TODO Use a denormalized field
-			if (!$i) {
-				$totalarray['nbfield']++;
-				$totalarray['pos'][$totalarray['nbfield']] = 'rtp';
-			}
-			$totalarray['val']['rtp'] += $remaintopay;
-		}
-
-		// Currency
-		if (!empty($arrayfields['f.multicurrency_code']['checked'])) {
-			print '<td class="nowrap">'.$obj->multicurrency_code.' - '.$langs->trans('Currency'.$obj->multicurrency_code)."</td>\n";
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Currency rate
-		if (!empty($arrayfields['f.multicurrency_tx']['checked'])) {
-			print '<td class="nowrap">';
-			$form->form_multicurrency_rate($_SERVER['PHP_SELF'].'?id='.$obj->facid, $obj->multicurrency_tx, 'none', $obj->multicurrency_code);
-			print "</td>\n";
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
 		$currencykey = !empty($obj->multicurrency_code) ? $obj->multicurrency_code : $conf->currency;
-		// Amount HT
-		if (!empty($arrayfields['f.multicurrency_total_ht']['checked'])) {
-			print '<td class="right nowrap"><span class="amount">'.price($obj->multicurrency_total_ht)."</span></td>\n";
-			if (!$i) {
-				$totalarray['nbfield']++;
-				$totalarray['pospercurrency'][$totalarray['nbfield']] = 'f.multicurrency_total_ht';
+		// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+		foreach ($arrayfields as $key => $val) {
+			if (empty($val['checked'])) {
+				continue;
 			}
-			$totalarray['valpercurrency'][$currencykey]['f.multicurrency_total_ht'] = ($totalarray['valpercurrency'][$currencykey]['f.multicurrency_total_ht'] ?? 0) + $obj->multicurrency_total_ht;
-		}
-		// Amount VAT
-		if (!empty($arrayfields['f.multicurrency_total_vat']['checked'])) {
-			print '<td class="right nowrap"><span class="amount">'.price($obj->multicurrency_total_vat)."</span></td>\n";
-			if (!$i) {
-				$totalarray['nbfield']++;
-				$totalarray['pospercurrency'][$totalarray['nbfield']] = 'f.multicurrency_total_vat';
+			// Extra fields
+			$regkey = array();
+			if (preg_match('/^ef\.(.+)$/', $key, $regkey)) {
+				$extrafieldsonlykey = $regkey[1];
+				include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_print_fields.tpl.php';
+				$extrafieldsonlykey = '';
+				continue;
 			}
-			$totalarray['valpercurrency'][$currencykey]['f.multicurrency_total_vat'] = ($totalarray['valpercurrency'][$currencykey]['f.multicurrency_total_vat'] ?? 0) + $obj->multicurrency_total_vat;
-		}
-		// Amount TTC
-		if (!empty($arrayfields['f.multicurrency_total_ttc']['checked'])) {
-			print '<td class="right nowrap"><span class="amount">'.price($obj->multicurrency_total_ttc)."</span></td>\n";
-			if (!$i) {
-				$totalarray['nbfield']++;
-				$totalarray['pospercurrency'][$totalarray['nbfield']] = 'f.multicurrency_total_ttc';
-			}
-			$totalarray['valpercurrency'][$currencykey]['f.multicurrency_total_ttc'] = ($totalarray['valpercurrency'][$currencykey]['f.multicurrency_total_ttc'] ?? 0) + $obj->multicurrency_total_ttc;
-		}
-		// Dynamic amount paid
-		if (!empty($arrayfields['multicurrency_dynamount_payed']['checked'])) {
-			print '<td class="right nowrap"><span class="amount">'.(!empty($multicurrency_totalpay) ? price($multicurrency_totalpay, 0, $langs) : '').'</span></td>'; // TODO Use a denormalized field
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
+			switch ($key) {
+				case 'f.rowid':
+					print '<td class="center" data-key="id">'.((int) $obj->facid).'</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				case 'f.ref':
+					print '<td class="nowraponall">';
 
-		// Pending amount
-		if (!empty($arrayfields['multicurrency_rtp']['checked'])) {
-			print '<td class="right nowrap"><span class="amount">';
-			print(!empty($multicurrency_remaintopay) ? price($multicurrency_remaintopay, 0, $langs) : '');
-			print '</span></td>'; // TODO Use a denormalized field
-			if (!$i) {
-				$totalarray['nbfield']++;
+					print '<table class="nobordernopadding"><tr class="nocellnopadd">';
+					// Picto + Ref
+					print '<td class="nobordernopadding nowraponall">';
+					print $facturestatic->getNomUrl(1, '', 0, 0, '', 0, -1, 1);
+
+					$filename = dol_sanitizeFileName($obj->ref);
+					$filedir = getMultidirOutput($facturestatic) . '/' . get_exdir($obj->facid, 2, 0, 0, $facturestatic, 'invoice_supplier') . dol_sanitizeFileName($obj->ref);
+					$subdir = get_exdir($obj->facid, 2, 0, 0, $facturestatic, 'invoice_supplier').dol_sanitizeFileName($obj->ref);
+					print $formfile->getDocumentsLink('facture_fournisseur', $subdir, $filedir);
+					print '</td></tr></table>';
+
+					print "</td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Supplier ref
+				case 'f.ref_supplier':
+					print '<td class="nowrap tdoverflowmax150" title="'.dolPrintHTMLForAttribute($obj->ref_supplier).'">';
+					print '<span class="doltext opacitymedium">';
+					print dolPrintHTML($obj->ref_supplier);
+					print '</span>';
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Type
+				case 'f.type':
+					print '<td class="nowrap">';
+					print $facturestatic->getLibType();
+					print "</td>";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Invoice Subtype
+				case 'f.subtype':
+					$labeltoshow = '';
+					if ($facturestatic->subtype > 0) {
+						$labeltoshow = $facturestatic->getSubtypeLabel('facture_fourn');
+					}
+					print '<td class="nowraponall tdoverflowmax300" title="'.$labeltoshow.'">';
+					print $labeltoshow;
+					print "</td>";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Label
+				case 'f.label':
+					print '<td class="nowrap tdoverflowmax125" title="'.dol_escape_htmltag($obj->label).'">';
+					print dol_escape_htmltag($obj->label);
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Date
+				case 'f.datef':
+					print '<td class="center nowrap">';
+					print dol_print_date($db->jdate($obj->datef), 'day');
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Date limit
+				case 'f.date_lim_reglement':
+					print '<td class="center nowraponall">'.dol_print_date($datelimit, 'day');
+					if ($facturestatic->hasDelay()) {
+						print img_warning($langs->trans('Alert').' - '.$langs->trans('Late'));
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Project
+				case 'p.ref':
+					// When the project label column is not displayed, we show the project label under the project ref
+					$showprojectlabelunderref = (empty($arrayfields['p.title']['checked']) && (string) $obj->project_label !== '');
+					print '<td class="tdoverflowmax150'.($showprojectlabelunderref ? ' tdlineheightsmall' : '').'">';
+					if ($obj->project_id > 0) {
+						$projectstatic->id = $obj->project_id;
+						$projectstatic->ref = $obj->project_ref;
+						$projectstatic->title = $obj->project_label;
+						print $projectstatic->getNomUrl(1);
+						if ($showprojectlabelunderref) {
+							print '<div class="tdoverflowmax150 lineheightsmall" title="'.dolPrintLabelForAttribute($obj->project_label).'"><span class="spantitle">'.dolPrintLabel($obj->project_label).'</span></div>';
+						}
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Project label
+				case 'p.title':
+					print '<td class="tdoverflowmax200" title="'.dol_escape_htmltag($obj->project_label).'">';
+					if ($obj->project_id > 0) {
+						print '<span class="spantitle">'.dol_escape_htmltag($obj->project_label).'</span>';
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Third party
+				case 's.nom':
+					print '<td class="tdoverflowmax125">';
+					print $thirdparty->getNomUrl(1, 'supplier', 0, 0, -1, empty($arrayfields['s.name_alias']['checked']) ? 0 : 1);
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Alias
+				case 's.name_alias':
+					print '<td class="tdoverflowmax150" title="'.dolPrintHTMLForAttribute($thirdparty->name_alias).'">';
+					print '<span class="spantitle">'.dol_escape_htmltag($thirdparty->name_alias).'</span>';
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Supplier code
+				case 's.code_fournisseur':
+					print '<td class="tdoverflowmax150" title="'.dol_escape_htmltag($thirdparty->code_fournisseur).'">';
+					print dol_escape_htmltag($thirdparty->code_fournisseur);
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Town
+				case 's.town':
+					print '<td class="tdoverflowmax100" title="'.dol_escape_htmltag($obj->town).'">';
+					print dol_escape_htmltag($obj->town);
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Zip
+				case 's.zip':
+					print '<td class="tdoverflowmax100" title="'.dol_escape_htmltag($obj->zip).'">';
+					print dol_escape_htmltag($obj->zip);
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// State
+				case 'state.nom':
+					print '<td class="tdoverflowmax100" title="'.dol_escape_htmltag($obj->state_name).'">';
+					print dol_escape_htmltag($obj->state_name);
+					print "</td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Country
+				case 'country.code_iso':
+					print '<td class="center">';
+					$tmparray = getCountry($obj->fk_pays, 'all');
+					if (!empty($tmparray['code']) && !$showcountrylabelinlist) {
+						print picto_from_langcode($tmparray['code'], 'title="'.dolPrintHTMLForAttribute($tmparray['label']).'"', 1);
+					} else {
+						print dolPrintHTML($tmparray['label']);
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Type ent
+				case 'typent.code':
+					print '<td class="center">';
+					if (empty($typenArray)) {
+						$typenArray = $formcompany->typent_array(1);
+					}
+					print $typenArray[$obj->typent_code];
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// VAT Reverse Charge
+				case 'f.vat_reverse_charge':
+					print '<td class="center">';
+					print yn($obj->vat_reverse_charge);
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Payment condition
+				case 'f.fk_cond_reglement':
+					$s = $form->form_conditions_reglement($_SERVER['PHP_SELF'], $obj->fk_cond_reglement, 'none', 1, '', -1, -1, 1);
+					print '<td class="tdoverflowmax100" title="'.dol_escape_htmltag($s).'">';
+					print dol_escape_htmltag($s);
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Bank account
+				case 'ba.label':
+					print '<td>';
+					if (!empty($obj->bid)) {
+						$accountstatic->id = $obj->bid;
+						$accountstatic->ref = $obj->bref;
+						$accountstatic->label = $obj->blabel;
+						$accountstatic->number = $obj->bnumber;
+						$accountstatic->account_number = $obj->baccount_number;
+						$accountstatic->accountancy_journal = $obj->baccountancy_journal;
+						print $accountstatic->getNomUrl(1);
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Payment mode
+				case 'f.fk_mode_reglement':
+					$s = $form->form_modes_reglement($_SERVER['PHP_SELF'], $obj->fk_mode_reglement, 'none', '', -1, 0, '', 1);
+					print '<td class="tdoverflowmax100" title="'.dolPrintHTMLForAttribute($s).'">';
+					print dolPrintHTML($s);
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Amount HT
+				case 'f.total_ht':
+					print '<td class="right nowrap"><span class="amount">'.price($obj->total_ht)."</span></td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+						$totalarray['pos'][$totalarray['nbfield']] = 'f.total_ht';
+					}
+					$totalarray['val']['f.total_ht'] += $obj->total_ht;
+					break;
+				// Amount VAT
+				case 'f.total_vat':
+					print '<td class="right nowrap"><span class="amount">'.price($obj->total_vat)."</span></td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+						$totalarray['pos'][$totalarray['nbfield']] = 'f.total_vat';
+					}
+					$totalarray['val']['f.total_vat'] += $obj->total_vat;
+					break;
+				// Amount LocalTax1
+				case 'f.total_localtax1':
+					print '<td class="right nowrap"><span class="amount">'.price($obj->total_localtax1)."</span></td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+						$totalarray['pos'][$totalarray['nbfield']] = 'f.total_localtax1';
+					}
+					$totalarray['val']['f.total_localtax1'] += $obj->total_localtax1;
+					break;
+				// Amount LocalTax2
+				case 'f.total_localtax2':
+					print '<td class="right nowrap"><span class="amount">'.price($obj->total_localtax2)."</span></td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+						$totalarray['pos'][$totalarray['nbfield']] = 'f.total_localtax2';
+					}
+					$totalarray['val']['f.total_localtax2'] += $obj->total_localtax2;
+					break;
+				// Amount TTC
+				case 'f.total_ttc':
+					print '<td class="right nowrap"><span class="amount">'.price($obj->total_ttc)."</span></td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+						$totalarray['pos'][$totalarray['nbfield']] = 'f.total_ttc';
+					}
+					$totalarray['val']['f.total_ttc'] += $obj->total_ttc;
+					break;
+				// Available absolute discounts for the supplier. Cache by supplier to avoid one query per invoice.
+				case 'supplier_available_discount':
+					if (!array_key_exists($obj->socid, $supplierDiscountCache)) {
+						$supplierDiscountCache[$obj->socid] = $thirdparty->getAvailableDiscounts(null, '', 0, 1);
+					}
+					print '<td class="right nowrap"><span class="amount">';
+					if ($supplierDiscountCache[$obj->socid] >= 0) {
+						$discountAmount = price($supplierDiscountCache[$obj->socid]);
+						if ($supplierDiscountCache[$obj->socid] > 0) {
+							print '<a href="'.DOL_URL_ROOT.'/comm/remx.php?id='.((int) $obj->socid).'&backtopage='.urlencode($_SERVER['REQUEST_URI']).'">'.$discountAmount.'</a>';
+						} else {
+							print $discountAmount;
+						}
+					} else {
+						print $langs->trans('Error');
+					}
+					print "</span></td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Number of attached documents (may slow your application on large lists)
+				case 'f.nb_docs':
+					require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+					require_once DOL_DOCUMENT_ROOT.'/core/class/link.class.php';
+					$upload_dir = getMultidirOutput($facturestatic).'/'.get_exdir($facturestatic->id, 2, 0, 0, $facturestatic, 'invoice_supplier').$facturestatic->ref;
+					$nbFiles = count(dol_dir_list($upload_dir, 'files', 0, '', '(\.meta|_preview.*\.png)$'));
+					$nbLinks = Link::count($db, $facturestatic->element, $facturestatic->id);
+					$nbTotal = $nbFiles + $nbLinks;
+					echo '<td class="center">'.(empty($nbTotal) ? '' : $nbTotal).'</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Author
+				case 'u.login':
+					print '<td class="tdoverflowmax100">';
+					if ($userstatic->id) {
+						print $userstatic->getNomUrl(-1);
+					} else {
+						print '&nbsp;';
+					}
+					print "</td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Dynamic amount paid
+				case 'dynamount_payed':
+					print '<td class="right nowrap"><span class="amount">'.(!empty($totalpay) ? price($totalpay, 0, $langs) : '').'</span></td>'; // TODO Use a denormalized field
+					if (!$i) {
+						$totalarray['nbfield']++;
+						$totalarray['pos'][$totalarray['nbfield']] = 'totalam';
+					}
+					$totalarray['val']['totalam'] += $totalpay;
+					break;
+				// Remain to pay
+				case 'rtp':
+					print '<td class="right nowrap">'.(!empty($remaintopay) ? price($remaintopay, 0, $langs) : '&nbsp;').'</td>'; // TODO Use a denormalized field
+					if (!$i) {
+						$totalarray['nbfield']++;
+						$totalarray['pos'][$totalarray['nbfield']] = 'rtp';
+					}
+					$totalarray['val']['rtp'] += $remaintopay;
+					break;
+				// Currency
+				case 'f.multicurrency_code':
+					print '<td class="nowrap">'.$obj->multicurrency_code.' - '.$langs->trans('Currency'.$obj->multicurrency_code)."</td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Currency rate
+				case 'f.multicurrency_tx':
+					print '<td class="nowrap">';
+					$form->form_multicurrency_rate($_SERVER['PHP_SELF'].'?id='.$obj->facid, $obj->multicurrency_tx, 'none', $obj->multicurrency_code);
+					print "</td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Amount HT
+				case 'f.multicurrency_total_ht':
+					print '<td class="right nowrap"><span class="amount">'.price($obj->multicurrency_total_ht)."</span></td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+						$totalarray['pospercurrency'][$totalarray['nbfield']] = 'f.multicurrency_total_ht';
+					}
+					$totalarray['valpercurrency'][$currencykey]['f.multicurrency_total_ht'] = ($totalarray['valpercurrency'][$currencykey]['f.multicurrency_total_ht'] ?? 0) + $obj->multicurrency_total_ht;
+					break;
+				// Amount VAT
+				case 'f.multicurrency_total_vat':
+					print '<td class="right nowrap"><span class="amount">'.price($obj->multicurrency_total_vat)."</span></td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+						$totalarray['pospercurrency'][$totalarray['nbfield']] = 'f.multicurrency_total_vat';
+					}
+					$totalarray['valpercurrency'][$currencykey]['f.multicurrency_total_vat'] = ($totalarray['valpercurrency'][$currencykey]['f.multicurrency_total_vat'] ?? 0) + $obj->multicurrency_total_vat;
+					break;
+				// Amount TTC
+				case 'f.multicurrency_total_ttc':
+					print '<td class="right nowrap"><span class="amount">'.price($obj->multicurrency_total_ttc)."</span></td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+						$totalarray['pospercurrency'][$totalarray['nbfield']] = 'f.multicurrency_total_ttc';
+					}
+					$totalarray['valpercurrency'][$currencykey]['f.multicurrency_total_ttc'] = ($totalarray['valpercurrency'][$currencykey]['f.multicurrency_total_ttc'] ?? 0) + $obj->multicurrency_total_ttc;
+					break;
+				// Dynamic amount paid
+				case 'multicurrency_dynamount_payed':
+					print '<td class="right nowrap"><span class="amount">'.(!empty($multicurrency_totalpay) ? price($multicurrency_totalpay, 0, $langs) : '').'</span></td>'; // TODO Use a denormalized field
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Pending amount
+				case 'multicurrency_rtp':
+					print '<td class="right nowrap"><span class="amount">';
+					print(!empty($multicurrency_remaintopay) ? price($multicurrency_remaintopay, 0, $langs) : '');
+					print '</span></td>'; // TODO Use a denormalized field
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Date creation
+				case 'f.datec':
+					print '<td class="center nowraponall celldateheight">';
+					print dolPrintDates($db->jdate($obj->date_creation));
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Date modification
+				case 'f.tms':
+					print '<td class="center nowraponall celldateheight">';
+					print dolPrintDates($db->jdate($obj->date_modification));
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Note public
+				case 'f.note_public':
+					print '<td class="sensiblehtmlcontent center">';
+					print '<div class="small lineheightsmall twolinesmax-normallineheight">'.dolPrintHTML(dolGetFirstLineOfText($obj->note_public, 5)).'</div>';
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Note private
+				case 'f.note_private':
+					print '<td class="sensiblehtmlcontent center">';
+					print '<div class="small lineheightsmall twolinesmax-normallineheight">'.dolPrintHTML(dolGetFirstLineOfText($obj->note_private, 5)).'</div>';
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Status
+				case 'f.fk_statut':
+					print '<td class="center nowrap">';
+					print $facturestatic->getLibStatut(5, $paiement);
+					print "</td>";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
 			}
 		}
-
-
-		// Extra fields
-		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_print_fields.tpl.php';
 		// Fields from hook
 		$parameters = array('arrayfields' => $arrayfields, 'object' => $object, 'obj' => $obj, 'i' => $i, 'totalarray' => &$totalarray);
 		$reshook = $hookmanager->executeHooks('printFieldListValue', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 		print $hookmanager->resPrint;
-
-		// Date creation
-		if (!empty($arrayfields['f.datec']['checked'])) {
-			print '<td class="center nowraponall">';
-			print dol_print_date($db->jdate($obj->date_creation), 'dayhour', 'tzuser');
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Date modification
-		if (!empty($arrayfields['f.tms']['checked'])) {
-			print '<td class="center nowraponall">';
-			print dol_print_date($db->jdate($obj->date_modification), 'dayhour', 'tzuser');
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Note public
-		if (!empty($arrayfields['f.note_public']['checked'])) {
-			print '<td class="sensiblehtmlcontent center">';
-			print '<div class="small lineheightsmall twolinesmax-normallineheight">'.dolPrintHTML(dolGetFirstLineOfText($obj->note_public, 5)).'</div>';
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Note private
-		if (!empty($arrayfields['f.note_private']['checked'])) {
-			print '<td class="sensiblehtmlcontent center">';
-			print '<div class="small lineheightsmall twolinesmax-normallineheight">'.dolPrintHTML(dolGetFirstLineOfText($obj->note_private, 5)).'</div>';
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Status
-		if (!empty($arrayfields['f.fk_statut']['checked'])) {
-			print '<td class="center nowrap">';
-			print $facturestatic->getLibStatut(5, $paiement);
-			print "</td>";
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
 		// Action column
 		if (!$conf->main_checkbox_left_column) {
 			print '<td class="nowrap center">';

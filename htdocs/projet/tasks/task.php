@@ -130,10 +130,16 @@ if ($action == 'update' && !GETPOST("cancel") && $user->hasRight('projet', 'cree
 		$object->progress = price2num(GETPOST('progress', 'alphanohtml'));
 		$object->budget_amount = (GETPOST('budget_amount') != '' ? GETPOSTFLOAT('budget_amount'): null);
 		$object->billable = (GETPOST('billable', 'aZ') == 'yes' ? 1 : 0);
-		if (GETPOST('progress') == '100') {
-			$object->status = $object::STATUS_CLOSED;
-		} elseif (GETPOST('progress') != '0') {
-			$object->status = $object::STATUS_ONGOING;
+		// The progress selector offers an empty choice that posts -1, so only move the status when a
+		// real percentage was submitted, and never pull a closed task back to ongoing (the ReOpen
+		// button is there for that).
+		$progresstouse = GETPOST('progress');
+		if ($progresstouse !== '' && $progresstouse >= 0) {
+			if ($progresstouse == '100') {
+				$object->status = $object::STATUS_CLOSED;
+			} elseif ($progresstouse != '0' && $object->status != $object::STATUS_CLOSED) {
+				$object->status = $object::STATUS_ONGOING;
+			}
 		}
 
 		// Fill array 'array_options' with data from add form
@@ -347,7 +353,7 @@ if ($id > 0 || !empty($ref)) {
 
 		$morehtmlref = '<div class="refidno">';
 		// Title
-		$morehtmlref .= $projectstatic->title;
+		$morehtmlref .= '<span class="banner-object-name-alias">'.$projectstatic->title.'</span>';
 		// Thirdparty
 		if (!empty($projectstatic->thirdparty->id) && $projectstatic->thirdparty->id > 0) {
 			$morehtmlref .= '<br>'.$projectstatic->thirdparty->getNomUrl(1, 'project');
@@ -784,7 +790,7 @@ if ($id > 0 || !empty($ref)) {
 					print '<a class="butAction reposition" href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=reopen&token='.newToken().'&withproject='.((int) $withproject).'">'.$langs->trans('ReOpen').'</a>';
 				}
 				//if ($object->status != $object::STATUS_CLOSED) {
-				print '<a class="butAction reposition" href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=edit&token='.newToken().'&withproject='.((int) $withproject).'">'.$langs->trans('Modify').'</a>';
+				print dolGetButtonAction($langs->trans('Modify'), '', 'edit', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=edit&token='.newToken().'&withproject='.((int) $withproject), '', true, ['attr' => ['class' => 'reposition']]);
 				//}
 
 				if ($object->status != $object::STATUS_CLOSED) {
@@ -795,7 +801,7 @@ if ($id > 0 || !empty($ref)) {
 
 				print '<a class="butActionDelete classfortooltip reposition" href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=merge&token='.newToken().'&withproject='.((int) $withproject).'" title="'.$langs->trans("MergeTasks").'">'.$langs->trans('Merge').'</a>';
 			} else {
-				print '<a class="butActionRefused classfortooltip reposition" href="#" title="'.$langs->trans("NotAllowed").'">'.$langs->trans('Modify').'</a>';
+				print dolGetButtonAction($langs->trans("NotAllowed"), $langs->trans('Modify'), 'edit', '', '', -1, ['attr' => ['class' => 'reposition']]);
 			}
 
 			// Delete

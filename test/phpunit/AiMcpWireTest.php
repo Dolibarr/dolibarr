@@ -1,5 +1,6 @@
 <?php
 /* Copyright (C) 2026 Nick Fragoulis
+ * Copyright (C) 2026	Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -28,11 +29,13 @@
 global $conf,$user,$langs,$db,$mysoc;
 //define('TEST_DB_FORCE_TYPE','mysql');	// This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
-require_once dirname(__FILE__).'/../../htdocs/ai/class/mcp_protocol.class.php';
+if (!defined('NOREQUIREDB')) {
+	define('NOREQUIREDB', '1');
+}
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
+require_once dirname(__FILE__).'/../../htdocs/ai/class/mcp_protocol.class.php';
 
-if (empty($user->id)) {
+if (empty($user->id) && is_object($db)) {
 	print "Load permissions for admin user nb 1\n";
 	$user->fetch(1);
 	$user->loadRights();
@@ -70,7 +73,9 @@ class AiMcpWireTest extends CommonClassTest
 	{
 		$res = $this->getServer()->handleRequest(array('jsonrpc' => '2.0', 'id' => 1, 'method' => 'server/discover'));
 
-		$this->assertNotNull($res);
+		// Test
+		$this->assertTrue($res !== null);
+
 		$this->assertArrayHasKey('result', $res);
 		$r = $res['result'];
 		foreach (array('supportedVersions', 'capabilities', 'cacheScope', 'ttlMs', 'resultType') as $required) {
@@ -149,10 +154,10 @@ class AiMcpWireTest extends CommonClassTest
 		$req = array('jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => array('name' => 'get_company_info'));
 
 		// Absent headers: valid.
-		$this->assertNull($this->getServer()->validateTransportHeaders(array(), $req));
+		$this->assertSame(null, $this->getServer()->validateTransportHeaders(array(), $req));
 
 		// Matching headers: valid (case-insensitive lookup).
-		$this->assertNull($this->getServer()->validateTransportHeaders(array('MCP-METHOD' => 'tools/call', 'Mcp-Name' => 'get_company_info'), $req));
+		$this->assertSame(null, $this->getServer()->validateTransportHeaders(array('MCP-METHOD' => 'tools/call', 'Mcp-Name' => 'get_company_info'), $req));
 
 		// Mcp-Method mismatch.
 		$server = $this->getServer();
@@ -213,14 +218,14 @@ class AiMcpWireTest extends CommonClassTest
 	{
 		$server = $this->getServer();
 		$err = $server->validateTransportHeaders(array('Mcp-Method' => 'ping'), array('jsonrpc' => '2.0', 'id' => 7, 'method' => 'server/discover'));
-		$this->assertNotNull($err);
+		$this->assertTrue($err !== null);
 		$this->assertEquals(-32020, $err['error']['code']);
 		$this->assertEquals(400, $server->getHttpStatus(), 'batch item mismatch must drive the HTTP status to 400');
 
 		// Notification item: response suppressed (JSON-RPC), status still 400.
 		$server = $this->getServer();
 		$err = $server->validateTransportHeaders(array('Mcp-Method' => 'ping'), array('jsonrpc' => '2.0', 'method' => 'server/discover'));
-		$this->assertNull($err, 'notification gets no response body');
+		$this->assertSame(null, $err, 'notification gets no response body');
 		$this->assertEquals(400, $server->getHttpStatus(), 'but the transport status must still tell the truth');
 		// The transport wraps this into a synthesized id:null error body on
 		// BOTH dispatch paths (single and batch) so a 400 never goes out
@@ -247,7 +252,7 @@ class AiMcpWireTest extends CommonClassTest
 		$this->assertEquals(1, $res['id']);
 		$res = $this->getServer()->handleRequest(array('foo' => 'bar'));
 		$this->assertEquals(-32600, $res['error']['code']);
-		$this->assertNull($res['id']);
+		$this->assertSame(null, $res['id']);
 
 		foreach (array(-32600, -32601, -32000) as $own) {
 			$this->assertFalse($own <= -32020 && $own >= -32099, 'own code '.$own.' sits in the reserved band');
@@ -298,5 +303,40 @@ class AiMcpWireTest extends CommonClassTest
 
 		$this->assertArrayHasKey('result', $response);
 		$this->assertArrayNotHasKey('error', $response);
+	}
+
+	/**
+	 * The system tools (ask_for_confirmation, respond_to_user...) are the answer
+	 * channels of the chat of Dolibarr: an MCP client must neither be offered
+	 * them by tools/list nor be able to run them.
+	 *
+	 * @return void
+	 */
+	public function testSystemToolsAreNotOfferedToMcpClients()
+	{
+		$server = $this->getServer();
+		$systemtools = array('ask_for_clarification', 'respond_to_user', 'ask_for_confirmation', 'reject_general_question');
+
+		$response = $server->handleRequest(array(
+			'jsonrpc' => '2.0',
+			'id' => 1,
+			'method' => 'tools/list',
+		));
+
+		$this->assertArrayHasKey('result', $response);
+		foreach ($response['result']['tools'] as $tool) {
+			$this->assertNotContains($tool['name'], $systemtools, 'A system tool must not be listed to an MCP client');
+			$this->assertTrue(empty($tool['is_system']), 'A tool flagged as system must not be listed to an MCP client');
+		}
+
+		$response = $server->handleRequest(array(
+			'jsonrpc' => '2.0',
+			'id' => 2,
+			'method' => 'tools/call',
+			'params' => array('name' => 'respond_to_user', 'arguments' => array('message' => 'hello')),
+		));
+
+		$this->assertArrayHasKey('result', $response);
+		$this->assertTrue($response['result']['isError'], 'A system tool must not run for an MCP client');
 	}
 }

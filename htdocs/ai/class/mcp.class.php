@@ -2,6 +2,7 @@
 /* Copyright (C) 2026   Laurent Destailleur     <eldy@users.sourceforge.net>
  * Copyright (C) 2026	Nick Fragoulis
  * Copyright (C) 2026	MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026	Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -222,6 +223,21 @@ class McpHandler
 				$toolInstance = new $className($this->db, $this->user, $this->conf);
 
 				if ($toolInstance instanceof McpTool) {
+					// When the API bridge is on, it replaces the other native tools (they would
+					// duplicate what the API endpoints already offer). System tools are kept
+					// because parse_intent.php needs them to drive the conversation.
+					if (!in_array($basename, ['api_bridge', 'coffeemaker', 'conversation', 'email_cleaner', 'navigation', 'reports'])
+						&& !$this->isSystemTool($toolInstance)) {
+						continue;
+					}
+					// Easter egg tool family is loaded only when its hidden option is set
+					if ($basename == 'coffeemaker' && !getDolGlobalInt('AI_COFFEE_EASTER_EGG')) {
+						continue;
+					}
+					// The predefined report tools are loaded only when their option is set
+					if ($basename == 'reports' && !getDolGlobalBool('AI_ENABLE_PREDEFINED_REPORTS')) {
+						continue;
+					}
 					$this->registerTool($basename, $toolInstance);
 				} else {
 					dol_syslog("[McpHandler] Tool class '{$className}' does not extend McpTool.", LOG_ERR);
@@ -335,6 +351,9 @@ class McpHandler
 				if (empty($def['categories'])) {
 					$def['categories'] = $tool->getCategories();	// class-level fallback; a tool may set finer per-definition categories
 				}
+				if (!empty($def['inputSchema']) && is_array($def['inputSchema'])) {
+					$def['inputSchema'] = self::normalizeInputSchema($def['inputSchema']);
+				}
 				$schema[] = $def;
 			}
 		}
@@ -364,6 +383,10 @@ class McpHandler
 
 			foreach ($tool->getDefinitions() as $def) {
 				$name = isset($def['name']) ? $def['name'] : '';
+
+				if (!empty($def['inputSchema']) && is_array($def['inputSchema'])) {
+					$def['inputSchema'] = self::normalizeInputSchema($def['inputSchema']);
+				}
 
 				if ($isSystem) {
 					// Always include system tools but tag them so parse_intent.php
@@ -438,6 +461,10 @@ class McpHandler
 			foreach ($tool->getDefinitions() as $def) {
 				$name = isset($def['name']) ? $def['name'] : '';
 
+				if (!empty($def['inputSchema']) && is_array($def['inputSchema'])) {
+					$def['inputSchema'] = self::normalizeInputSchema($def['inputSchema']);
+				}
+
 				// Check is_system flag in the definition array itself.
 				// This is set directly in conversation.class.php getDefinitions()
 				// and works even if the isSystem() class method is not yet deployed.
@@ -469,6 +496,72 @@ class McpHandler
 		}
 
 		return $schema;
+	}
+
+	/**
+	 * Normalize a tool input schema to ensure broad compatibility with LLM
+	 * function-calling APIs (e.g. Google Gemini, Claude, OpenAI).
+	 *
+	 * Delegates to McpTool::normalizeInputSchema().
+	 *
+	 * @param array<string, mixed> $schema Input schema to normalize
+	 * @return array<string, mixed> Normalized input schema
+	 */
+	public static function normalizeInputSchema(array $schema): array
+	{
+		return McpTool::normalizeInputSchema($schema);
+	}
+
+	/**
+	 * Check that the arguments a model sent have the scalar types of the tool schema.
+	 * A one-value list (["ACME"]) is unwrapped and an empty one removed. A 'string' may stand for a PHP array
+	 * (ToolApiBridge::docTypeToJson()), so only an integer, number or boolean refuses a longer list, and objects are kept.
+	 *
+	 * @param array<string,mixed> $args   Arguments sent by the model
+	 * @param array<string,mixed> $schema Input schema of the tool
+	 * @return array{args:array<string,mixed>,error:string} Arguments to run with, or the error to return
+	 */
+	public static function checkArgumentTypes(array $args, array $schema): array
+	{
+		foreach ((array) ($schema['properties'] ?? array()) as $name => $property) {
+			$type = is_array($property) ? ($property['type'] ?? '') : '';
+			if (!in_array($type, array('string', 'integer', 'number', 'boolean'), true) || !isset($args[$name]) || !is_array($args[$name])) {
+				continue;
+			}
+			$values = array_values($args[$name]);
+			if ($values !== $args[$name]) {
+				continue;	// An object ({"product_ref": ...}) is left to the tool
+			}
+			if (count($values) === 0) {
+				unset($args[$name]);
+			} elseif (count($values) === 1 && is_scalar($values[0])) {
+				$args[$name] = $values[0];
+			} elseif ($type !== 'string') {
+				return array('args' => $args, 'error' => "Argument '".$name."' must be a ".$type.", not a list or an object.");
+			}
+		}
+
+		return array('args' => $args, 'error' => '');
+	}
+
+	/**
+	 * Tell whether a tool exists in this tool context but the acting user lacks a right it declares.
+	 *
+	 * @param string $toolName Tool name.
+	 * @return bool
+	 */
+	public function isToolDeniedByRights(string $toolName): bool
+	{
+		if (!isset($this->toolsByName[$toolName]) || $this->isSystemTool($this->toolsByName[$toolName])) {
+			return false;
+		}
+		$allowed = $this->getAllowedToolsList();
+		if (!empty($allowed) && !in_array($toolName, $allowed, true)) {
+			return false;
+		}
+		$missingRight = $this->checkToolRights($this->toolsByName[$toolName], $toolName);
+
+		return $missingRight !== '' && $missingRight !== 'undeclared';
 	}
 
 	/**
@@ -528,6 +621,14 @@ class McpHandler
 			return null;	// read tool
 		}
 
+		// A write bound to fail is refused before the user is asked to approve it.
+		if (method_exists($tool, 'writePrecheck')) {
+			$refused = (string) $tool->writePrecheck($toolName, $args);
+			if ($refused !== '') {
+				return array('error' => $refused);
+			}
+		}
+
 		require_once DOL_DOCUMENT_ROOT.'/ai/class/writeconfirmation.class.php';
 		$gate = new AiWriteConfirmation($this->db);
 
@@ -550,7 +651,9 @@ class McpHandler
 			'inputRequests' => array(
 				array(
 					'type' => 'confirmation',
-					'prompt' => $preview
+					// The chat shows the sentence as HTML, an MCP client as text:
+					// no "&rarr;" or "&euro;" there, and accented names as written.
+					'prompt' => ($this->toolcontext === self::CTX_MCP_SERVER) ? dol_html_entity_decode($preview, ENT_QUOTES | ENT_HTML5) : $preview
 				)
 			),
 			'requestState' => $issued
@@ -610,6 +713,11 @@ class McpHandler
 				);
 				return array('error' => "Tool '" . $toolName . "' is not available in this tool context.");
 			}
+		} elseif ($this->toolcontext === self::CTX_MCP_SERVER) {
+			// The system tools are the answer channels of the chat of Dolibarr. They are not
+			// listed to an MCP client, so they are not run for it either.
+			dol_syslog("[McpHandler] Blocked execution of system tool '$toolName' in tool context '{$this->toolcontext}'.", LOG_WARNING);
+			return array('error' => "Tool '" . $toolName . "' is not available in this tool context.");
 		}
 
 		// execute
@@ -620,6 +728,17 @@ class McpHandler
 				return array('error' => ($missingRight === 'undeclared')
 					? "Tool '".$toolName."' cannot run: it declares no required rights."
 					: "Permission denied: '".$toolName."' requires the right ".$missingRight.".");
+			}
+
+			foreach ($toolInstance->getDefinitions() as $def) {
+				if (($def['name'] ?? '') === $toolName) {
+					$checked = self::checkArgumentTypes($args, (array) ($def['inputSchema'] ?? $def['parameters'] ?? array()));
+					if ($checked['error'] !== '') {
+						return array('error' => $checked['error']);
+					}
+					$args = $checked['args'];
+					break;
+				}
 			}
 
 			// Writes do not execute on the first call: the caller gets a preview and

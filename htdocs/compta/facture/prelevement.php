@@ -80,6 +80,8 @@ if ($id > 0 || !empty($ref)) {
 	$ret = $object->fetch($id, $ref);
 	$isdraft = (($object->status == FactureFournisseur::STATUS_DRAFT) ? 1 : 0);
 	if ($ret > 0) {
+		$id = $object->id;	// The page may be called with the ref only: the security check must be done on the object found
+		$fieldid = 'rowid';	// $id is now the id of the invoice, not its ref
 		$object->fetch_thirdparty();
 	}
 }
@@ -100,8 +102,10 @@ if ($type == 'bank-transfer') {
 
 if ($type == 'bank-transfer') {
 	$usercancreate = ($user->hasRight('fournisseur', 'facture', 'creer') || $user->hasRight('supplier_invoice', 'creer'));
+	$usercandelete = $user->hasRight('paymentbybanktransfer', 'delete');
 } else {
 	$usercancreate = $user->hasRight('facture', 'creer');
+	$usercandelete = $user->hasRight('prelevement', 'bons', 'delete');
 }
 
 
@@ -145,7 +149,7 @@ if (empty($reshook)) {
 		$action = '';
 	}
 
-	if ($action == "delete" && $usercancreate) {
+	if ($action == "delete" && $usercandelete) {
 		if ($object->id > 0) {
 			$result = $object->demande_prelevement_delete($user, GETPOSTINT('did'));
 			if ($result == 0) {
@@ -999,9 +1003,11 @@ if ($object->id > 0) {
 			// Action column
 			if ($conf->main_checkbox_left_column) {
 				print '<td class="center">';
-				print '<a href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete&token='.newToken().'&did='.$obj->rowid.'&type='.urlencode($type).'">';
-				print img_delete();
-				print '</a>';
+				if ($usercandelete) {
+					print '<a href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete&token='.newToken().'&did='.$obj->rowid.'&type='.urlencode($type).'">';
+					print img_delete();
+					print '</a>';
+				}
 				print '</td>';
 			}
 
@@ -1075,9 +1081,12 @@ if ($object->id > 0) {
 			// Action column
 			if (!$conf->main_checkbox_left_column) {
 				print '<td class="center">';
-				print '<a href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete&token='.newToken().'&did='.$obj->rowid.'&type='.urlencode($type).'">';
-				print img_delete();
-				print '</a></td>';
+				if ($usercandelete) {
+					print '<a href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete&token='.newToken().'&did='.$obj->rowid.'&type='.urlencode($type).'">';
+					print img_delete();
+					print '</a>';
+				}
+				print '</td>';
 			}
 
 			print "</tr>\n";
