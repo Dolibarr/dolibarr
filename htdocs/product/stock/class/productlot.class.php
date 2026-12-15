@@ -1371,4 +1371,46 @@ class Productlot extends CommonObject
 
 		return parent::validateField($fields, $fieldKey, $fieldValue);
 	}
+
+	/**
+	 * Function used to replace a product id with another one.
+	 * Used by the merge of products. When both products have a lot with the same batch number, the lot of the kept
+	 * product is kept and the one of the old product is deleted (the couple product/batch is unique).
+	 *
+	 * @param	DoliDB	$dbs		Database handler
+	 * @param	int		$origin_id	Old product id
+	 * @param	int		$dest_id	New product id
+	 * @return	bool
+	 */
+	public static function replaceProduct(DoliDB $dbs, $origin_id, $dest_id)
+	{
+		$sql = "SELECT lo.rowid FROM ".$dbs->prefix()."product_lot as lo, ".$dbs->prefix()."product_lot as ld";
+		$sql .= " WHERE lo.fk_product = ".((int) $origin_id)." AND ld.fk_product = ".((int) $dest_id)." AND ld.batch = lo.batch";
+		$resql = $dbs->query($sql);
+		if (!$resql) {
+			return false;
+		}
+		$listofduplicatelots = array();
+		while ($obj = $dbs->fetch_object($resql)) {
+			$listofduplicatelots[] = (int) $obj->rowid;
+		}
+		$dbs->free($resql);
+
+		if (count($listofduplicatelots) > 0) {
+			$sql = "DELETE FROM ".$dbs->prefix()."product_lot_extrafields WHERE fk_object IN (".$dbs->sanitize(implode(',', $listofduplicatelots)).")";
+			if (!$dbs->query($sql)) {
+				return false;
+			}
+			$sql = "DELETE FROM ".$dbs->prefix()."product_lot WHERE rowid IN (".$dbs->sanitize(implode(',', $listofduplicatelots)).")";
+			if (!$dbs->query($sql)) {
+				return false;
+			}
+		}
+
+		$tables = array(
+			'product_lot'
+		);
+
+		return CommonObject::commonReplaceProduct($dbs, $origin_id, $dest_id, $tables);
+	}
 }

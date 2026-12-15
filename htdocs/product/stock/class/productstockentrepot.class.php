@@ -624,4 +624,42 @@ class ProductStockEntrepot extends CommonObject
 
 		return 1;
 	}
+
+	/**
+	 * Function used to replace a product id with another one.
+	 * Used by the merge of products. When both products have properties for the same warehouse, the ones of the
+	 * kept product are kept and the ones of the old product are deleted.
+	 *
+	 * @param	DoliDB	$dbs		Database handler
+	 * @param	int		$origin_id	Old product id
+	 * @param	int		$dest_id	New product id
+	 * @return	bool
+	 */
+	public static function replaceProduct(DoliDB $dbs, $origin_id, $dest_id)
+	{
+		$sql = "SELECT wo.rowid FROM ".$dbs->prefix()."product_warehouse_properties as wo, ".$dbs->prefix()."product_warehouse_properties as wd";
+		$sql .= " WHERE wo.fk_product = ".((int) $origin_id)." AND wd.fk_product = ".((int) $dest_id)." AND wd.fk_entrepot = wo.fk_entrepot";
+		$resql = $dbs->query($sql);
+		if (!$resql) {
+			return false;
+		}
+		$listofduplicaterows = array();
+		while ($obj = $dbs->fetch_object($resql)) {
+			$listofduplicaterows[] = (int) $obj->rowid;
+		}
+		$dbs->free($resql);
+
+		if (count($listofduplicaterows) > 0) {
+			$sql = "DELETE FROM ".$dbs->prefix()."product_warehouse_properties WHERE rowid IN (".$dbs->sanitize(implode(',', $listofduplicaterows)).")";
+			if (!$dbs->query($sql)) {
+				return false;
+			}
+		}
+
+		$tables = array(
+			'product_warehouse_properties'
+		);
+
+		return CommonObject::commonReplaceProduct($dbs, $origin_id, $dest_id, $tables);
+	}
 }
