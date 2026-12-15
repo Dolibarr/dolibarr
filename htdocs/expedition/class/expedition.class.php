@@ -3189,7 +3189,25 @@ class Expedition extends CommonObject
 			return 0;
 		}
 
-		return $this->setStatusCommon($user, self::STATUS_DRAFT, $notrigger, 'SHIPMENT_UNVALIDATE');
+		$this->db->begin();
+
+		// With STOCK_CALCULATE_ON_SHIPMENT the stock is taken out when the shipment is validated.
+		// It is put back here, otherwise validating the shipment again would take it out a second time.
+		if (isModEnabled('stock') && getDolGlobalString('STOCK_CALCULATE_ON_SHIPMENT')) {
+			if ($this->reverseStockMvtOnLines($user, 'ShipmentUnValidatedInDolibarr') < 0) {
+				$this->db->rollback();
+				return -1;
+			}
+		}
+
+		$result = $this->setStatusCommon($user, self::STATUS_DRAFT, $notrigger, 'SHIPMENT_UNVALIDATE');
+		if ($result < 0) {
+			$this->db->rollback();
+			return -1;
+		}
+
+		$this->db->commit();
+		return 1;
 	}
 
 	/**
@@ -3231,66 +3249,7 @@ class Expedition extends CommonObject
 
 			// If stock increment is done on closing
 			if (isModEnabled('stock') && getDolGlobalString('STOCK_CALCULATE_ON_SHIPMENT_CLOSE')) {
-				require_once DOL_DOCUMENT_ROOT.'/product/stock/class/mouvementstock.class.php';
-
-				$langs->load("agenda");
-
-				// Loop on each product line to add a stock movement
-				// Lines are selected like in manageStockMvtOnEvt(), so reopening restores exactly what closing removed,
-				// including lines with no source order line (standalone shipment, SHIPMENT_STANDALONE)
-				$sql = "SELECT ed.fk_product, cd.subprice,";
-				$sql .= " ed.rowid, ed.qty, ed.fk_entrepot,";
-				$sql .= " edb.rowid as edbrowid, edb.eatby, edb.sellby, edb.batch, edb.qty as edbqty, edb.fk_origin_stock";
-				$sql .= " FROM ".MAIN_DB_PREFIX."expeditiondet as ed";
-				$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."commandedet as cd ON cd.rowid = ed.fk_elementdet";
-				$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."expeditiondet_batch as edb on edb.fk_expeditiondet = ed.rowid";
-				$sql .= " WHERE ed.fk_expedition = ".((int) $this->id);
-
-				dol_syslog(get_class($this)."::valid select details", LOG_DEBUG);
-				$resql = $this->db->query($sql);
-				if ($resql) {
-					$cpt = $this->db->num_rows($resql);
-					for ($i = 0; $i < $cpt; $i++) {
-						$obj = $this->db->fetch_object($resql);
-						if (empty($obj->edbrowid)) {
-							$qty = $obj->qty;
-						} else {
-							$qty = $obj->edbqty;
-						}
-						if ($qty <= 0) {
-							continue;
-						}
-						dol_syslog(get_class($this)."::reopen expedition movement index ".$i." ed.rowid=".$obj->rowid." edb.rowid=".$obj->edbrowid);
-
-						//var_dump($this->lines[$i]);
-						$mouvS = new MouvementStock($this->db);
-						$mouvS->origin = &$this;
-						$mouvS->setOrigin($this->element, $this->id);
-
-						if (empty($obj->edbrowid)) {
-							// line without batch detail
-
-							// We decrement stock of product (and sub-products) -> update table llx_product_stock (key of this table is fk_product+fk_entrepot) and add a movement record
-							$result = $mouvS->livraison($user, $obj->fk_product, $obj->fk_entrepot, -$qty, $obj->subprice, $langs->trans("ShipmentUnClassifyCloseddInDolibarr", $this->ref));
-							if ($result < 0) {
-								$this->setErrorsFromObject($mouvS);
-								$error++;
-								break;
-							}
-						} else {
-							// line with batch detail
-
-							// We decrement stock of product (and sub-products) -> update table llx_product_stock (key of this table is fk_product+fk_entrepot) and add a movement record
-							$result = $mouvS->livraison($user, $obj->fk_product, $obj->fk_entrepot, -$qty, $obj->subprice, $langs->trans("ShipmentUnClassifyCloseddInDolibarr", $this->ref), '', '', '', $obj->batch, $obj->fk_origin_stock); // Dates are not given: those of the lot are used (the copy on the line may be outdated)
-							if ($result < 0) {
-								$this->setErrorsFromObject($mouvS);
-								$error++;
-								break;
-							}
-						}
-					}
-				} else {
-					$this->error = $this->db->lasterror();
+				if ($this->reverseStockMvtOnLines($user, 'ShipmentUnClassifyCloseddInDolibarr') < 0) {
 					$error++;
 				}
 			}
@@ -3317,6 +3276,87 @@ class Expedition extends CommonObject
 			$this->db->rollback();
 			return -1;
 		}
+	}
+
+	/**
+	 * Puts back the stock that was taken out for each line when the shipment was validated or closed.
+	 *
+	 * Lines are selected like in manageStockMvtOnEvt(), so the reversal restores exactly what was removed,
+	 * including lines with no source order line (standalone shipment, SHIPMENT_STANDALONE).
+	 *
+	 * @param	User	$user			User creating the stock movements
+	 * @param	string	$labelmovement	Translation key of the stock movement label
+	 * @return	int						<0 if KO, 0 if OK
+	 */
+	private function reverseStockMvtOnLines($user, $labelmovement)
+	{
+		global $langs;
+
+		$error = 0;
+
+		require_once DOL_DOCUMENT_ROOT.'/product/stock/class/mouvementstock.class.php';
+
+		$langs->load("agenda");
+
+		// Lines are selected like in manageStockMvtOnEvt(), so the reversal restores exactly what was removed,
+		// including lines with no source order line (standalone shipment, SHIPMENT_STANDALONE)
+		$sql = "SELECT ed.fk_product, cd.subprice,";
+		$sql .= " ed.rowid, ed.qty, ed.fk_entrepot,";
+		$sql .= " edb.rowid as edbrowid, edb.eatby, edb.sellby, edb.batch, edb.qty as edbqty, edb.fk_origin_stock";
+		$sql .= " FROM ".MAIN_DB_PREFIX."expeditiondet as ed";
+		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."commandedet as cd ON cd.rowid = ed.fk_elementdet";
+		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."expeditiondet_batch as edb on edb.fk_expeditiondet = ed.rowid";
+		$sql .= " WHERE ed.fk_expedition = ".((int) $this->id);
+
+		dol_syslog(get_class($this)."::valid select details", LOG_DEBUG);
+		$resql = $this->db->query($sql);
+		if ($resql) {
+			$cpt = $this->db->num_rows($resql);
+			for ($i = 0; $i < $cpt; $i++) {
+				$obj = $this->db->fetch_object($resql);
+				if (empty($obj->edbrowid)) {
+					$qty = $obj->qty;
+				} else {
+					$qty = $obj->edbqty;
+				}
+				if ($qty <= 0) {
+					continue;
+				}
+				dol_syslog(get_class($this)."::reverse stock movement index ".$i." ed.rowid=".$obj->rowid." edb.rowid=".$obj->edbrowid);
+
+				//var_dump($this->lines[$i]);
+				$mouvS = new MouvementStock($this->db);
+				$mouvS->origin = &$this;
+				$mouvS->setOrigin($this->element, $this->id);
+
+				if (empty($obj->edbrowid)) {
+					// line without batch detail
+
+					// A negative quantity puts the stock of the product (and sub-products) back: llx_product_stock is updated and a movement record is added
+					$result = $mouvS->livraison($user, $obj->fk_product, $obj->fk_entrepot, -$qty, $obj->subprice, $langs->trans($labelmovement, $this->ref));
+					if ($result < 0) {
+						$this->setErrorsFromObject($mouvS);
+						$error++;
+						break;
+					}
+				} else {
+					// line with batch detail
+
+					// A negative quantity puts the stock of the product (and sub-products) back: llx_product_stock is updated and a movement record is added
+					$result = $mouvS->livraison($user, $obj->fk_product, $obj->fk_entrepot, -$qty, $obj->subprice, $langs->trans($labelmovement, $this->ref), '', '', '', $obj->batch, $obj->fk_origin_stock); // Dates are not given: those of the lot are used (the copy on the line may be outdated)
+					if ($result < 0) {
+						$this->setErrorsFromObject($mouvS);
+						$error++;
+						break;
+					}
+				}
+			}
+		} else {
+			$this->error = $this->db->lasterror();
+			$error++;
+		}
+
+		return $error > 0 ? -1 : 0;
 	}
 
 	/**
