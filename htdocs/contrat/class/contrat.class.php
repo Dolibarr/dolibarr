@@ -1723,6 +1723,11 @@ class Contrat extends CommonObject
 			return -1;
 		}
 
+		if (!$this->isLineOfObject($rowid)) {
+			$this->error = 'ErrorLineIDDoesNotMatchWithObjectID';
+			return -1;
+		}
+
 		$error = 0;
 
 		// Clean parameters
