@@ -597,23 +597,22 @@ function action_help($params)
 	output("");
 	output("The parameter blockedlog or blockedlogcert, placed after the action name, is provided only");
 	output("for the actions working on the unalterable log. It is mandatory for them (no default):");
-	output("purge_data, purge_blockedlog, forceyearblockedlog, checkblockedlog, checkcashcontrol,");
+	output("purge_data, purge_log, forceyear_log, resetmodule, resetregistration, checksignature, checkcashcontrol,");
 	output("exportarchive, controlarchive.");
 	output("");
 	output("Environment preparation - database:");
-	output("  reloaddemo            Reload the demo database. Params: dump=, db=, port=, login=, pass=, resetdocumentdir=0 (default)");
-	output("  reloaddemo24          Reload the demo database of v24 (dump mysqldump_dolibarr_24.0.0.sql). Params: db=, port=, login=, pass=, resetdocumentdir=0 (default)");
-	output("                        resetdocumentdir=1 deletes the document directory and recreates it with the demo files.");
-	output("  savedemo              Save the current database into a dump. Params: dump=, db=, port=, login=, pass=");
-	output("                        For these 3 actions, db=, port=, login= and pass= default to the values of htdocs/conf/conf.php,");
-	output("                        and a summary of the parameters is shown and must be confirmed first.");
-	output("  purge_data            Delete all data created after a date. Params: date=YYYY-MM-DD");
-	output("  purge_blockedlog       Delete all records of the unalterable log and the end of chain flag file.");
-	output("  purge_blockedlogcert   Delete all records of the unalterable log of the blockedlogcert module and its end of chain flag file.");
-	output("  forceyearblockedlog    Force the dates of the blockedlog records onto a given year. Params: year=");
-	output("                        Warning: this breaks signatures of modified lines (for test data preparation only).");
-	output("  forceyearblockedlogcert  Force the dates of the blockedlogcert records onto a given year. Params: year=");
-	output("  genfilelist           Regenerate the file footprint list (dev/build/generate_filelist_xml.php release=auto).");
+	output("  reloaddemo               Reload the demo database. Params: dump=, db=, port=, login=, pass=, resetdocumentdir=0 (default)");
+	output("  reloaddemo24             Reload the demo database of v24. Params: db=, port=, login=, pass=, resetdocumentdir=0 (default)");
+	output("  savedemo                 Save the current database into a dump. Params: dump=, db=, port=, login=, pass=");
+	output("  purge_data               Delete all data created after a date. Params: date=YYYY-MM-DD");
+	output("  genfilelist              Regenerate the file footprint list (dev/build/generate_filelist_xml.php release=auto).");
+	output("");
+	output("Environment preparation - immutable logs:");
+	output("  purge_log             Delete all records of the unalterable log and its end of chain flag file.");
+	output("  forceyear_log         Force the dates of the unalterable log records onto a given year (breaks signatures). Params: year=");
+	output("  resetmodule           Disable the unalterable log module (modBlockedLog or modBlockedLogCert).");
+	output("                        Params: force=0 (default, 1 to disable even if the log was already used)");
+	output("  resetregistration     Delete the registration data of the unalterable log module (*_REGISTRATION_* constants).");
 	output("");
 	output("Environment preparation - server date:");
 	output("  setdate               Force the date of the server (need root, stop NTP, restart web server).");
@@ -621,12 +620,7 @@ function action_help($params)
 	output("  restoredate           Restore the real date from NTP. Params: restartapache=1 (default)");
 	output("                        When going in past, user sessions before date are invalidated by setdate (flagdelsessionsbefore).");
 	output("");
-	output("Environment preparation - Dolibarr setup:");
-	output("  enablemodule          Enable a module. Params: module=modXxx (descriptor class, example modBlockedLog)");
-	output("  disablemodule         Disable a module. Params: module=modXxx");
-	output("  setconst              Set or delete a Dolibarr constant. Params: name=, value=, delete=1");
-	output("");
-	output("Business operations - sales:");
+	output("Business operations:");
 	output("  createsale            Create n sales paid like from TakePOS or backoffice and check them.");
 	output("                        Params: payment=cash|cheque|card (default cash), amount= (default 10), n= (default 1),");
 	output("                        source=takepos|backoffice (default takepos), terminal= (default 1),");
@@ -640,15 +634,13 @@ function action_help($params)
 	output("  createcreditnote      Create a credit note on an invoice and convert it into a discount.");
 	output("                        Params: invoiceid=, amount= (default = total of the source invoice),");
 	output("                        convert=1 (default, also create the usable discount), validate=1 (default)");
-	output("  consumecreditnote      Consume a credit note (discount) into an invoice. Params: invoiceid=, discountid=");
-	output("");
-	output("Business operations - cash control:");
+	output("  consumecreditnote     Consume a credit note (discount) into an invoice. Params: invoiceid=, discountid=");
 	output("  createcashcontrol     Create a cash control for a period. Params: year=, month= (0 for a year), day= (0 for a month),");
 	output("                        posmodule=takepos (default), posnumber=1 (default), opening=0 (default)");
 	output("  closecashcontrol      Compute the amounts of the period and close a cash control. Params: id= or year= month= day=");
 	output("");
 	output("Checks:");
-	output("  checkblockedlog       Check the whole chain of signatures of the unalterable log, and that");
+	output("  checksignature        Check the whole chain of signatures of the unalterable log, and that");
 	output("                        sum of payments = sum of invoiced. Params: checkbalance=1 (default)");
 	output("  checkcashcontrol      Check the perpetual amounts of a cash control (fence vs payments vs blockedlog).");
 	output("                        Params: id= or year= month= day=");
@@ -878,30 +870,19 @@ function action_purge_data($params)
 }
 
 /**
- * Action: purge_blockedlog - Delete all records of the unalterable log
+ * Action: purge_log - Delete all records of the unalterable log
  * The module worked on is the one of the parameter blockedlog or blockedlogcert, placed after the action name
  *
  * @param array<string,string> $params Command line parameters
  * @return int
  */
-function action_purge_blockedlog($params)
+function action_purge_log($params)
 {
 	$module = getBlockedLogModule($params);
 	if ($module == '') {
 		return 1;
 	}
 	return purgeBlockedLog($module);
-}
-
-/**
- * Action: purge_blockedlogcert - Delete all records of the unalterable log of the blockedlogcert module
- *
- * @param array<string,string> $params Command line parameters
- * @return int
- */
-function action_purge_blockedlogcert($params)
-{
-	return purgeBlockedLog('blockedlogcert');
 }
 
 /**
@@ -962,30 +943,19 @@ function cleanEndOfChainFlag($lockfile)
 }
 
 /**
- * Action: forceyearblockedlog - Force the dates of the blockedlog records onto a given year
+ * Action: forceyear_log - Force the dates of the unalterable log records onto a given year
  * The module worked on is the one of the parameter blockedlog or blockedlogcert, placed after the action name
  *
  * @param array<string,string> $params Command line parameters
  * @return int
  */
-function action_forceyearblockedlog($params)
+function action_forceyear_log($params)
 {
 	$module = getBlockedLogModule($params);
 	if ($module == '') {
 		return 1;
 	}
 	return forceYearBlockedLogTable($module, $module, $params);
-}
-
-/**
- * Action: forceyearblockedlogcert - Force the dates of the blockedlogcert records onto a given year
- *
- * @param array<string,string> $params Command line parameters
- * @return int
- */
-function action_forceyearblockedlogcert($params)
-{
-	return forceYearBlockedLogTable('blockedlogcert', 'blockedlogcert', $params);
 }
 
 /**
@@ -1019,8 +989,57 @@ function forceYearBlockedLogTable($table, $label, $params)
 	}
 
 	output("Warning: changing dates breaks the stored signatures of modified lines.");
-	output("Use this only to prepare test data, then clean the log with action purge_blockedlog or purge_blockedlogcert.");
+	output("Use this only to prepare test data, then clean the log with action purge_log.");
 	return 0;
+}
+
+/**
+ * Action: resetmodule - Disable the unalterable log module
+ * The module worked on is the one of the parameter blockedlog or blockedlogcert, placed after the action name
+ *
+ * @param array<string,string> $params Command line parameters
+ * @return int
+ */
+function action_resetmodule($params)
+{
+	$module = getBlockedLogModule($params);
+	if ($module == '') {
+		return 1;
+	}
+	$modulename = ($module == 'blockedlogcert' ? 'modBlockedLogCert' : 'modBlockedLog');
+	$options = (getparam($params, 'force', '0') != '0' ? 'forcedisable' : '');
+
+	$result = unActivateModule($modulename, 1, $options);
+	return printresult(($result == ''), 'Disable module '.$modulename, ($result == '' ? '' : $result));
+}
+
+/**
+ * Action: resetregistration - Delete the registration data of the unalterable log module
+ * Also delete the result of the push of registration (MAIN_FIRST_REGISTRATION[CERT]_OK_*, MAIN_LAST_REGISTRATION[CERT]_KO_DATE).
+ *
+ * @param array<string,string> $params Command line parameters
+ * @return int
+ */
+function action_resetregistration($params)
+{
+	global $db, $conf;
+
+	$module = getBlockedLogModule($params);
+	if ($module == '') {
+		return 1;
+	}
+
+	$suffix = ($module == 'blockedlogcert' ? 'REGISTRATIONCERT' : 'REGISTRATION');
+
+	$sql = "DELETE FROM ".MAIN_DB_PREFIX."const";
+	$sql .= " WHERE entity = ".((int) $conf->entity);
+	$sql .= " AND (name LIKE '".$db->escape(dol_strtoupper($module))."\\_REGISTRATION\\_%'";
+	$sql .= " OR name IN ('MAIN_FIRST_".$suffix."_OK_DATE', 'MAIN_FIRST_".$suffix."_OK_ID', 'MAIN_LAST_".$suffix."_KO_DATE'))";
+	$resql = $db->query($sql);
+	if (!$resql) {
+		return printresult(0, 'Delete registration data of '.$module, $db->lasterror());
+	}
+	return printresult(1, 'Delete registration data of '.$module, $db->affected_rows($resql).' constants deleted');
 }
 
 /**
@@ -1035,62 +1054,6 @@ function action_genfilelist($params)
 	$release = getparam($params, 'release', 'auto');
 	output("--- Regenerating file footprints list");
 	return execOSCommand('php '.$script.' release='.$release, 'Generate filelist');
-}
-
-/**
- * Action: enablemodule / disablemodule
- *
- * @param array<string,string> $params Command line parameters
- * @return int
- */
-function action_enablemodule($params)
-{
-	global $db, $conf;
-
-	$module = getparam($params, 'module');
-	if ($module == '') {
-		output("Error: param module= is required (descriptor class name, example module=modBlockedLog).");
-		return 1;
-	}
-
-	$disable = (getparam($params, 'disable', '0') != '0');
-
-	if ($disable) {
-		$result = unActivateModule($module);
-		$ok = (is_array($result) && empty($result['errors']));
-		return printresult($ok, 'Disable module '.$module, ($ok ? '' : (is_array($result) && !empty($result['errors']) ? implode(', ', $result['errors']) : 'failed')));
-	} else {
-		$result = activateModule($module);
-		$ok = (is_array($result) && empty($result['errors']));
-		return printresult($ok, 'Enable module '.$module, ($ok ? (isset($result['nbmodules']) ? $result['nbmodules'].' module(s) enabled' : '') : implode(', ', $result['errors'])));
-	}
-}
-
-/**
- * Action: setconst - Set or delete a Dolibarr constant
- *
- * @param array<string,string> $params Command line parameters
- * @return int
- */
-function action_setconst($params)
-{
-	global $db, $conf;
-
-	$name = getparam($params, 'name');
-	if ($name == '') {
-		output("Error: param name= is required.");
-		return 1;
-	}
-	$delete = (getparam($params, 'delete', '0') != '0');
-	$value = getparam($params, 'value');
-
-	if ($delete) {
-		$result = dolibarr_del_const($db, $name, $conf->entity);
-		return printresult(($result >= 0), 'Delete constant '.$name);
-	}
-
-	$result = dolibarr_set_const($db, $name, $value, 'chaine', 0, '', $conf->entity);
-	return printresult(($result >= 0), 'Set constant '.$name, 'value='.$value);
 }
 
 /**
@@ -1699,12 +1662,12 @@ function reopenCashControl($params)
 }
 
 /**
- * Action: checkblockedlog - Check the whole chain of the unalterable log
+ * Action: checksignature - Check the whole chain of the unalterable log
  *
  * @param array<string,string> $params Command line parameters
  * @return int
  */
-function action_checkblockedlog($params)
+function action_checksignature($params)
 {
 	global $db, $conf;
 
@@ -2129,9 +2092,9 @@ function action_test1($params)
 	$newparams['date'] = '2025-01-15 09:30:00';
 	$nbko += action_setdate($newparams);
 
-	$newparams = $params;
-	$newparams['module'] = 'modBlockedLog';
-	$nbko += action_enablemodule($newparams);
+	$result = activateModule('modBlockedLog');
+	$ok = (is_array($result) && empty($result['errors']));
+	$nbko += printresult($ok, 'Enable module modBlockedLog', ($ok ? '' : (is_array($result) ? implode(', ', $result['errors']) : 'failed')));
 	return $nbko;
 }
 
@@ -2170,7 +2133,7 @@ function action_test2($params)
 	$nbko += action_createsale($newparams);
 
 	// Check the log
-	$nbko += action_checkblockedlog($params);
+	$nbko += action_checksignature($params);
 
 	output("MANUAL CHECK: open TakePOS, check the sales, print the ticket and check the mentions.");
 	if ($email != '') {
@@ -2260,7 +2223,7 @@ function action_test3($params)
 	$newparams['month'] = '2';
 	$newparams['day'] = '5';
 	$nbko += action_checkcashcontrol($newparams);
-	$nbko += action_checkblockedlog($params);
+	$nbko += action_checksignature($params);
 
 	// Try to make another sale for the same day: should fail
 	$newparams = $params;
@@ -2367,7 +2330,7 @@ function action_test4($params)
 	// Check the balance into the log
 	$newparams = $params;
 	$newparams['checkbalance'] = '1';
-	$nbko += action_checkblockedlog($newparams);
+	$nbko += action_checksignature($newparams);
 
 	return $nbko;
 }
@@ -2419,7 +2382,7 @@ function action_test5($params)
 	$nbko += action_addpayment($newparams);
 
 	// Check the log
-	$nbko += action_checkblockedlog($params);
+	$nbko += action_checksignature($params);
 
 	// Export the archive of March and control it
 	$newparams = $params;
@@ -2514,7 +2477,7 @@ function action_test7($params)
 		$nbko++;
 	}
 
-	$nbko += action_checkblockedlog($params);
+	$nbko += action_checksignature($params);
 
 	return $nbko;
 }
@@ -2717,14 +2680,11 @@ $handlers = array(
 	'reloaddemo24' => 'action_reloaddemo24',
 	'savedemo' => 'action_savedemo',
 	'purge_data' => 'action_purge_data',
-	'purge_blockedlog' => 'action_purge_blockedlog',
-	'purge_blockedlogcert' => 'action_purge_blockedlogcert',
-	'forceyearblockedlog' => 'action_forceyearblockedlog',
-	'forceyearblockedlogcert' => 'action_forceyearblockedlogcert',
+	'purge_log' => 'action_purge_log',
+	'forceyear_log' => 'action_forceyear_log',
+	'resetmodule' => 'action_resetmodule',
+	'resetregistration' => 'action_resetregistration',
 	'genfilelist' => 'action_genfilelist',
-	'enablemodule' => 'action_enablemodule',
-	'disablemodule' => 'action_enablemodule',
-	'setconst' => 'action_setconst',
 	'createsale' => 'action_createsale',
 	'addpayment' => 'action_addpayment',
 	'deletepayment' => 'action_deletepayment',
@@ -2734,7 +2694,7 @@ $handlers = array(
 	'consumecreditnote' => 'action_consumecreditnote',
 	'createcashcontrol' => 'action_createcashcontrol',
 	'closecashcontrol' => 'action_closecashcontrol',
-	'checkblockedlog' => 'action_checkblockedlog',
+	'checksignature' => 'action_checksignature',
 	'checkcashcontrol' => 'action_checkcashcontrol',
 	'exportarchive' => 'action_exportarchive',
 	'controlarchive' => 'action_controlarchive',
@@ -2749,11 +2709,6 @@ $handlers = array(
 	'test7' => 'action_test7',
 	'testall' => 'action_testall',
 );
-
-// Some actions need flags set from their own name
-if ($action == 'disablemodule') {
-	$params['disable'] = '1';
-}
 
 if (!isset($handlers[$action])) {
 	output("Error: unknown action ".$action);
