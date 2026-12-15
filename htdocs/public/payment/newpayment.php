@@ -2746,6 +2746,12 @@ if (preg_match('/^dopayment/', $action)) {			// If we choose/clicked on the paym
 			// Add an instance of the card Element into the div #payment-element
 			paymentElement.mount("#payment-element");
 
+			/* Type of payment method selected in the Payment Element, used to know if it can be saved to the customer */
+			var selectedPaymentMethodType = '';
+			paymentElement.on('change', function(event) {
+				selectedPaymentMethodType = (event.value && event.value.type) ? event.value.type : '';
+			});
+
 			// Handle form submission
 			var cardButton = document.getElementById('buttontopay');
 
@@ -2782,7 +2788,11 @@ if (preg_match('/^dopayment/', $action)) {			// If we choose/clicked on the paym
 								} ?>
 							}
 							},
-							save_payment_method: false	/* The Payment Element also offers methods that cannot be saved to a customer (MB WAY, Multibanco...), and Stripe refuses those */
+							save_payment_method:<?php if ($stripecu) {
+								print " ['card', 'sepa_debit', 'link', 'us_bank_account', 'bacs_debit', 'au_becs_debit', 'acss_debit'].indexOf(selectedPaymentMethodType) >= 0";
+												} else {
+													print 'false';
+												} ?>	/* Save only methods that can be reused. Stripe refuses to save the others (MB WAY, Multibanco...) to a customer */
 						},
 					}
 					).then(function(result) {
