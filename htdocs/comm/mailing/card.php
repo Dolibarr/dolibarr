@@ -573,7 +573,12 @@ if (empty($reshook)) {
 		$object->email_errorsto = (string) GETPOST("errorsto", 'alphawithlgt'); // Must allow 'name <email>'
 		$object->title          = (string) GETPOST("title");
 		$object->sujet          = (string) GETPOST("subject");
-		$object->body           = (string) GETPOST("bodyemail", 'restricthtml');
+		// restricthtml returns an error code instead of the content when the html has too many links, keep it out of the body
+		$body                   = (string) GETPOST("bodyemail", 'restricthtml');
+		$bodyerror              = ($body === 'ErrorTooManyLinksIntoHTMLString');
+		if (!$bodyerror) {
+			$object->body       = $body;
+		}
 		$object->bgcolor        = preg_replace('/^#/', '', (string) GETPOST("bgcolor"));
 		$object->bgimage        = (string) GETPOST("bgimage");
 		$object->fk_project		= GETPOSTINT('projectid');
@@ -584,7 +589,10 @@ if (empty($reshook)) {
 		if ($object->messtype != 'sms' && !$object->sujet) {
 			$mesgs[] = $langs->trans("ErrorFieldRequired", $langs->transnoentities("MailTopic"));
 		}
-		if (!$object->body) {
+		if ($bodyerror) {
+			$langs->load("errors");
+			$mesgs[] = $langs->trans('ErrorTooManyLinksIntoHTMLString');
+		} elseif (!$object->body) {
 			$mesgs[] = $langs->trans("ErrorFieldRequired", $langs->transnoentities("MailMessage"));
 		}
 
@@ -690,14 +698,22 @@ if (empty($reshook)) {
 
 			//$object->messtype       = (string) GETPOST("messtype");	// We must not be able to change the messtype
 			$object->sujet          = (string) GETPOST("subject");
-			$object->body           = (string) GETPOST("bodyemail", 'restricthtml');
+			// restricthtml returns an error code instead of the content when the html has too many links, keep the saved body
+			$body                   = (string) GETPOST("bodyemail", 'restricthtml');
+			$bodyerror              = ($body === 'ErrorTooManyLinksIntoHTMLString');
+			if (!$bodyerror) {
+				$object->body       = $body;
+			}
 			$object->bgcolor        = preg_replace('/^#/', '', (string) GETPOST("bgcolor"));
 			$object->bgimage        = (string) GETPOST("bgimage");
 
 			if ($object->messtype != 'sms' && !$object->sujet) {
 				$mesgs[] = $langs->trans("ErrorFieldRequired", $langs->transnoentities("MailTopic"));
 			}
-			if (!$object->body) {
+			if ($bodyerror) {
+				$langs->load("errors");
+				$mesgs[] = $langs->trans('ErrorTooManyLinksIntoHTMLString');
+			} elseif (!$object->body) {
 				$mesgs[] = $langs->trans("ErrorFieldRequired", $langs->transnoentities("MailMessage"));
 			}
 
