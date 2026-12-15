@@ -503,21 +503,18 @@ function computeCashControlAmounts($cashcontrol)
  */
 function action_status($params)
 {
-	global $db, $conf, $langs, $user;
+	global $db, $conf, $langs, $user, $mysoc;
 
 	output("Dolibarr ".DOL_VERSION." - entity ".((int) $conf->entity));
 	output("Server date: ".dol_print_date(dol_now(), 'dayhourrfc')." (this is the date seen by Dolibarr)");
 	output("Database: ".$db->database_name);
 	output("Documents dir: ".DOL_DATA_ROOT);
+	output("Company: ".((!empty($mysoc->name)) ? $mysoc->name : '(no name)').", country: ".((!empty($mysoc->country_code)) ? $mysoc->country_code : '(not set)').((!empty($mysoc->country)) ? " (".$mysoc->country.")" : ""));
 	output("Module takepos: ".(isModEnabled('takepos') ? "enabled" : "disabled"));
 
 	// State of the unalterable log modules
 	$arrayofmodules = array('blockedlog', 'blockedlogcert');
 	foreach ($arrayofmodules as $module) {
-		output("");
-		output("----- Module ".$module." -----");
-		output("Module ".$module.": ".(isModEnabled($module) ? "enabled" : "disabled"));
-
 		// Version of the unalterable log module (each module has its own constant, so the versions of the 2 modules are dissociated)
 		if ($module == 'blockedlogcert') {
 			include_once DOL_DOCUMENT_ROOT.'/blockedlogcert/versionmod.inc.php';
@@ -526,12 +523,53 @@ function action_status($params)
 			include_once DOL_DOCUMENT_ROOT.'/blockedlog/versionmod.inc.php';
 			$versionofmodule = constant('BLOCKEDLOG_VERSION');
 		}
-		output("Version of module: ".($versionofmodule ?: 'unknown'));
+
+		output("");
+		output("----- Module ".$module." -----");
+		output("Module ".$module.": ".(isModEnabled($module) ? "enabled" : "disabled")." - ".($versionofmodule ?: 'unknown'));
 
 		if ($module == 'blockedlogcert') {
 			$block = new BlockedLogCert($db);
 		} else {
 			$block = new BlockedLog($db);
+		}
+
+		// State of the registration of the instance (data recorded locally and push to the registration server)
+		$prefix = dol_strtoupper($module).'_REGISTRATION_';
+		$suffix = ($module == 'blockedlogcert' ? 'REGISTRATIONCERT' : 'REGISTRATION');
+		$registrationname = getDolGlobalString($prefix.'NAME');
+		$registrationemail = getDolGlobalString($prefix.'EMAIL');
+		$registrationidprof1 = getDolGlobalString($prefix.'IDPROF1');
+		$registrationidprof2 = getDolGlobalString($prefix.'IDPROF2');
+		$registrationokdate = getDolGlobalString('MAIN_FIRST_'.$suffix.'_OK_DATE');
+		$registrationokid = getDolGlobalString('MAIN_FIRST_'.$suffix.'_OK_ID');
+		$registrationkodate = getDolGlobalString('MAIN_LAST_'.$suffix.'_KO_DATE');
+		$registrationdatadone = ($registrationname != '' && $registrationemail != '' && $registrationidprof1 != '');
+
+		if ($registrationdatadone && $registrationokdate != '') {
+			$registrationstate = 'done (data recorded and pushed to the registration server)';
+		} elseif ($registrationdatadone) {
+			$registrationstate = 'partially done (isRegistrationDataSaved is true, push to the registration server not done or in error)';
+		} else {
+			$registrationstate = 'not done';
+		}
+		output("Registration: ".$registrationstate);
+		output("  - Registration number (hash of the registration): ".getRegistrationNumber($module));
+		if ($registrationdatadone) {
+			output("  - Name: ".$registrationname);
+			output("  - Email: ".$registrationemail);
+			output("  - IdProf1 (SIREN): ".$registrationidprof1.(($registrationidprof2 != '') ? " - IdProf2 (SIRET): ".$registrationidprof2 : ''));
+			$registrationaddress = getDolGlobalString($prefix.'ADDRESS');
+			$registrationzip = getDolGlobalString($prefix.'ZIP');
+			$registrationtown = getDolGlobalString($prefix.'TOWN');
+			$registrationcountrycode = getDolGlobalString($prefix.'COUNTRY_CODE');
+			output("  - Address: ".(($registrationaddress != '') ? $registrationaddress.', ' : '').(($registrationzip != '') ? $registrationzip.' ' : '').$registrationtown.(($registrationcountrycode != '') ? ', '.$registrationcountrycode : ''));
+			$registrationtel = getDolGlobalString($prefix.'TEL');
+			output("  - Tel: ".(($registrationtel != '') ? $registrationtel : '(not recorded)'));
+		}
+		output("  - Push to the registration server: ".(($registrationokdate != '') ? "OK, accepted on ".$registrationokdate.(($registrationokid != '') ? " with id ".$registrationokid : '') : "not done"));
+		if ($registrationkodate != '') {
+			output("  - Last failed push to the registration server: ".$registrationkodate);
 		}
 
 		// Check the table of the module exists (it may not exist if module was never installed)
@@ -542,13 +580,14 @@ function action_status($params)
 		} else {
 			$obj = $db->fetch_object($resql);
 			$nbofrecords = $obj->nb;
-			output("Unalterable log: ".$nbofrecords." records");
+			$lastrecordinfo = '';
 			if ($nbofrecords > 0) {
 				$lastrecord = $block->getLastRecord();
 				if (is_array($lastrecord) && $lastrecord['id'] > 0) {
-					output("Last record: rowid=".$lastrecord['id']." signature=".dol_trunc($lastrecord['signature'], 16)."...");
+					$lastrecordinfo = " (last record: rowid=".$lastrecord['id']." signature=".dol_trunc($lastrecord['signature'], 16)."...)";
 				}
 			}
+			output("Unalterable log: ".$nbofrecords." records".$lastrecordinfo);
 		}
 
 		$lockfile = $block->getEndOfChainFlagFile();
@@ -633,6 +672,8 @@ function action_help($params)
 	output("  resetmodule           Disable the unalterable log module (modBlockedLog or modBlockedLogCert).");
 	output("                        Params: force=0 (default, 1 to disable even if the log was already used)");
 	output("  resetregistration     Delete the registration data of the unalterable log module (*_REGISTRATION_* constants).");
+	output("  resetcountry          Change the country of the company (used to test the behaviors that depend on the country).");
+	output("                        Params: country=XX (2 letters country code, mandatory).");
 	output("");
 	output("Environment preparation - server date:");
 	output("  setdate               Force the date of the server (need root, stop NTP, restart web server).");
@@ -1060,6 +1101,44 @@ function action_resetregistration($params)
 		return printresult(0, 'Delete registration data of '.$module, $db->lasterror());
 	}
 	return printresult(1, 'Delete registration data of '.$module, $db->affected_rows($resql).' constants deleted');
+}
+
+/**
+ * Action: resetcountry - Change the country of the company
+ * The country is used to test the behaviors that depend on the country (registration, LNE restrictions)
+ *
+ * @param array<string,string> $params Command line parameters
+ * @return int
+ */
+function action_resetcountry($params)
+{
+	global $db, $conf;
+
+	$countrycode = dol_strtoupper(getparam($params, 'country'));
+	if (!preg_match('/^[A-Z]{2}$/', $countrycode)) {
+		output("Error: param country= is required with a 2 letters country code (example: country=FR).");
+		return 1;
+	}
+
+	$sql = "SELECT rowid, code, label FROM ".MAIN_DB_PREFIX."c_country";
+	$sql .= " WHERE code = '".$db->escape($countrycode)."'";
+	$resql = $db->query($sql);
+	if (!$resql) {
+		return printresult(0, 'Search country '.$countrycode, $db->lasterror());
+	}
+	$obj = $db->fetch_object($resql);
+	if (!$obj) {
+		output("Error: country code ".$countrycode." not found into table ".MAIN_DB_PREFIX."c_country.");
+		return 1;
+	}
+
+	// The country of the company is stored into the constant MAIN_INFO_SOCIETE_COUNTRY with format 'id:code:label'
+	// (same update than the one done by the page blockedlog/admin/registration.php)
+	$result = dolibarr_set_const($db, "MAIN_INFO_SOCIETE_COUNTRY", $obj->rowid.':'.$obj->code.':'.$obj->label, 'chaine', 0, '', $conf->entity);
+	if ($result <= 0) {
+		return printresult(0, 'Set country of the company to '.$countrycode, $db->lasterror());
+	}
+	return printresult(1, 'Set country of the company to '.$countrycode, $obj->rowid.':'.$obj->code.':'.$obj->label);
 }
 
 /**
@@ -2755,6 +2834,7 @@ $handlers = array(
 	'forceyear_log' => 'action_forceyear_log',
 	'resetmodule' => 'action_resetmodule',
 	'resetregistration' => 'action_resetregistration',
+	'resetcountry' => 'action_resetcountry',
 	'genfilelist' => 'action_genfilelist',
 	'createsale' => 'action_createsale',
 	'addpayment' => 'action_addpayment',
