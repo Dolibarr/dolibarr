@@ -135,6 +135,11 @@ class DolibarrApi
 				throw new RestException(403, 'Changing entity of an object using the APIs is not possible');
 			}
 
+			// An external user can't set or change the private note
+			if ($field == 'note_private' && is_object(DolibarrApiAccess::$user) && DolibarrApiAccess::$user->socid > 0 && (string) $value !== (string) (isset($object->note_private) ? $object->note_private : '')) {
+				throw new RestException(403, 'Setting the private note is not allowed for an external user');
+			}
+
 			// Sanitize the value using its type declared into ->fields of $object
 			if (!empty($object->fields) && !empty($object->fields[$field]) && !empty($object->fields[$field]['type'])) {
 				if (strpos($object->fields[$field]['type'], 'int') === 0 || strpos($object->fields[$field]['type'], 'double') === 0 || in_array($object->fields[$field]['type'], array('real', 'price', 'stock'))) {
@@ -363,6 +368,10 @@ class DolibarrApi
 		unset($object->mode_reglement);		// We use mode_reglement_id now
 		unset($object->cond_reglement);		// We use cond_reglement_id now
 		unset($object->note);				// We use note_public or note_private now
+		// The private note must never be returned to an external user
+		if (is_object(DolibarrApiAccess::$user) && DolibarrApiAccess::$user->socid > 0) {
+			unset($object->note_private);
+		}
 		unset($object->contact);			// We use contact_id now
 		unset($object->thirdparty);			// We use thirdparty_id or fk_soc or socid now
 		unset($object->warehouse);			// We use warehouse_id now
@@ -515,7 +524,7 @@ class DolibarrApi
 	 * @param  string               $sqlfilters  The sqlfilters string as received from the client
 	 * @param  array<string,string> $aliasTables Map of SQL alias => table name (without MAIN_DB_PREFIX), e.g. array('t' => 'product', 'ef' => 'product_extrafields')
 	 * @return string                            '' when every referenced column exists (the failure had another cause),
-	 *                                           else a message like "Unknown column 't.xxx'"
+	 *                                           else a message "Unknown column: ..." with the database error message naming the offending column
 	 */
 	protected function checkSqlFiltersColumnsAgainstDb($sqlfilters, array $aliasTables)
 	{
@@ -571,7 +580,7 @@ class DolibarrApi
 	 * @param  string               $sortfield   The sortfield string as received from the client, e.g. "t.rowid" or "t.ref, t.date_creation"
 	 * @param  array<string,string> $aliasTables Map of SQL alias => table name (without MAIN_DB_PREFIX), e.g. array('t' => 'societe', 'ef' => 'societe_extrafields')
 	 * @return string                            '' when every referenced column exists (the failure had another cause),
-	 *                                           else a message like "Unknown column 't.xxx'"
+	 *                                           else a message "Unknown column: ..." with the database error message naming the offending column
 	 */
 	protected function checkSortFieldColumnsAgainstDb($sortfield, array $aliasTables)
 	{
@@ -606,7 +615,7 @@ class DolibarrApi
 	 * @param  array<string,string[]> $aliasColumns Map of SQL alias => list of referenced column names
 	 * @param  array<string,string>   $aliasTables  Map of SQL alias => table name (without MAIN_DB_PREFIX)
 	 * @return string                               '' when every referenced column exists (the failure had another cause),
-	 *                                              else a message like "Unknown column 't.xxx'"
+	 *                                              else a message "Unknown column: ..." with the database error message naming the offending column
 	 */
 	private function probeColumnsAgainstDb(array $aliasColumns, array $aliasTables)
 	{
@@ -622,19 +631,21 @@ class DolibarrApi
 			$sql .= " FROM ".$this->db->prefix().$tablename." AS ".$tablealiastouse;
 			$sql .= ' LIMIT 0';
 
-			$resql = $this->db->query($sql);
+			// usesavepoint = 1 so a probe in error does not abort the surrounding transaction: on PostgreSQL, once a probe fails,
+			// the next probes would fail with DB_ERROR_25P02 and lasterror() would keep the previous probe error message.
+			$resql = $this->db->query($sql, 1);
 			if ($resql) {
 				$this->db->free($resql);
 				continue; // All referenced columns of this alias exist
 			}
 
-			// The probe failed: extract the offending column from the database error
-			$lasterror = $this->db->lasterror();
-			if (preg_match("/Unknown column '".$tablealiastouse."\.([^']+)'/", $lasterror, $reg)) {
-				return "Unknown column '".$tablealiastouse.'.'.$reg[1]."'";
+			// The probe failed: lasterrno() returns the error code translated by the database driver, common to all drivers
+			if ($this->db->lasterrno() == 'DB_ERROR_NOSUCHFIELD') {
+				// The error message of the database names the offending column, so we return it as is with a generic prefix
+				return "Unknown column: ".$this->db->lasterror();
 			}
 			// Unexpected probe error (not an unknown-column problem): do not block, let the caller report the original failure
-			dol_syslog(__METHOD__.' Probe query failed on table '.$tablename.': '.$lasterror, LOG_WARNING);
+			dol_syslog(__METHOD__.' Probe query failed on table '.$tablename.': '.$this->db->lasterror(), LOG_WARNING);
 			return '';
 		}
 

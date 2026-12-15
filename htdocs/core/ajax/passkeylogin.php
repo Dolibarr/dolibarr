@@ -182,7 +182,11 @@ try {
 		// The flags of the authenticator data are read again to save the current backup state
 		require_once DOL_DOCUMENT_ROOT.'/includes/report-uri/passkeys-php/src/WebAuthn.php';
 		$authenticatordataobj = new \ReportUri\Passkeys\Attestation\AuthenticatorData($authenticatordata);
-		$passkey->updateAfterLogin($authenticatordataobj->getSignCount(), $authenticatordataobj->getIsBackup() ? 1 : 0);
+		// The counter is saved only if it is greater than the saved one: a refused update may be a cloned authenticator
+		if ($passkey->updateAfterLogin($authenticatordataobj->getSignCount(), $authenticatordataobj->getIsBackup() ? 1 : 0) <= 0) {
+			dol_syslog("Passkey id=".$passkey->id." refused: ".$passkey->error, LOG_WARNING);
+			throw new Exception($langs->transnoentitiesnoconv("PasskeyErrorUnknown"));
+		}
 
 		// The login page will now submit this login to the authentication mode 'passkey' that will accept it once
 		$_SESSION['passkey_receivedlogin'] = array(

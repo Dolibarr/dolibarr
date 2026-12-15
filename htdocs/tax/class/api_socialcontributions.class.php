@@ -192,12 +192,14 @@ class SocialContributions extends DolibarrApi
 	/**
 	 * Create a social contribution.
 	 *
+	 * The type can be given with fk_type (rowid) or type_code (code of an active type of the country of the company).
+	 *
 	 * @param	array	$request_data	Request data
 	 * @phan-param ?array<string,string> $request_data
 	 * @phpstan-param ?array<string,string> $request_data
 	 * @return	int						ID of the created social contribution
 	 *
-	 * @throws RestException 400 Missing mandatory field
+	 * @throws RestException 400 Missing mandatory field or unknown type code
 	 * @throws RestException 403 Access denied
 	 * @throws RestException 500 Error when creating the social contribution
 	 */
@@ -206,6 +208,8 @@ class SocialContributions extends DolibarrApi
 		if (!DolibarrApiAccess::$user->hasRight('tax', 'charges', 'creer')) {
 			throw new RestException(403);
 		}
+
+		$request_data = $this->_resolveTypeCode($request_data);
 
 		// Check mandatory fields
 		$this->_validate($request_data);
@@ -242,6 +246,7 @@ class SocialContributions extends DolibarrApi
 	 * @phpstan-param ?array<string,string> $request_data
 	 * @return  Object					Updated object with cleaned properties
 	 *
+	 * @throws RestException 400 Unknown type code
 	 * @throws RestException 403 Access denied
 	 * @throws RestException 404 Social contribution not found
 	 * @throws RestException 500 Error when updating the social contribution
@@ -251,6 +256,8 @@ class SocialContributions extends DolibarrApi
 		if (!DolibarrApiAccess::$user->hasRight('tax', 'charges', 'creer')) {
 			throw new RestException(403);
 		}
+
+		$request_data = $this->_resolveTypeCode($request_data);
 
 		$contrib = new ChargeSociales($this->db);
 		$result = $contrib->fetch($id);
@@ -558,6 +565,43 @@ class SocialContributions extends DolibarrApi
 				'message' => 'Payment deleted'
 			)
 		);
+	}
+
+	/**
+	 * Replace the field type_code of the request data by the field fk_type, the rowid of
+	 * the active social contribution type with this code for the country of the company.
+	 *
+	 * @param	?array<string,string>	$data	Request data
+	 * @return	?array<string,string>			Request data with fk_type instead of type_code
+	 *
+	 * @throws RestException 400 Unknown type code
+	 */
+	private function _resolveTypeCode($data)
+	{
+		global $mysoc;
+
+		if (!is_array($data) || !isset($data['type_code'])) {
+			return $data;
+		}
+		$code = (string) $data['type_code'];
+		unset($data['type_code']);
+
+		$sql = "SELECT c.id FROM ".$this->db->prefix()."c_chargesociales as c";
+		$sql .= " WHERE c.active = 1";
+		$sql .= " AND c.code = '".$this->db->escape($code)."'";
+		$sql .= " AND c.fk_pays = ".((int) $mysoc->country_id);
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			throw new RestException(503, 'Error when retrieving the social contribution type: '.$this->db->lasterror());
+		}
+		$obj = $this->db->fetch_object($resql);
+		$this->db->free($resql);
+		if (!$obj) {
+			throw new RestException(400, 'Unknown or inactive social contribution type code for the country of the company: '.$code);
+		}
+		$data['fk_type'] = (string) $obj->id;
+
+		return $data;
 	}
 
 	/**

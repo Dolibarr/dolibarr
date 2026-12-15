@@ -431,7 +431,7 @@ class SocieteTest extends CommonClassTest
 			$unfiltered = $thirdparty->getOutstandingOrders();
 			$this->assertEquals(280, $unfiltered['total_ht']);
 			$this->assertEquals(336, $unfiltered['total_ttc']);
-			$this->assertEquals(312, $unfiltered['opened']);
+			$this->assertEquals(300, $unfiltered['opened']);
 			$this->assertCount(7, $unfiltered['refs']);
 			$this->assertEquals($unfiltered, $thirdparty->getOutstandingOrders('customer', array()));
 

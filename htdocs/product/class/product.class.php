@@ -7598,6 +7598,12 @@ class Product extends CommonObject
 		}
 
 		if (!$error) {
+			// The introspection of the tables must not be done into the SQL transaction below
+			$listOfInstalledTables = array();
+			foreach (array('bom_bom', 'mrp_mo') as $tableName) {
+				$listOfInstalledTables[$tableName] = $this->db->DDLListTables((string) $conf->db->name, $this->db->prefix().$tableName);
+			}
+
 			$this->db->begin();
 
 			// Recopy some data
@@ -7684,10 +7690,10 @@ class Product extends CommonObject
 					'TimeSpent' => '/core/class/timespent.class.php',
 				);
 				// Tables of these modules exist only if module was enabled once
-				if ($this->db->DDLListTables((string) $conf->db->name, $this->db->prefix().'bom_bom')) {
+				if ($listOfInstalledTables['bom_bom']) {
 					$objects['Bom'] = '/bom/class/bom.class.php';
 				}
-				if ($this->db->DDLListTables((string) $conf->db->name, $this->db->prefix().'mrp_mo')) {
+				if ($listOfInstalledTables['mrp_mo']) {
 					$objects['Mo'] = '/mrp/class/mo.class.php';
 				}
 

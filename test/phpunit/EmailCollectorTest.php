@@ -148,7 +148,7 @@ class EmailCollectorTest extends CommonClassTest
 		$collector->target_directory = stream_get_meta_data($archive)['uri'];
 		$collector->datelastok = 123456789;
 		$database = $this->getMockBuilder(get_class($this->savdb))->disableOriginalConstructor()
-			->onlyMethods(array('begin', 'commit', 'rollback'))->getMock();
+			->setMethods(array('begin', 'commit', 'rollback'))->getMock();
 		$database->db = $this->savdb->db;
 		$database->method('begin')->willReturn(1);
 		$database->expects($this->once())->method('commit')->willReturn(0);
@@ -256,7 +256,7 @@ class EmailCollectorTest extends CommonClassTest
 		$conf->global->MAIL_DISABLE_UTF7_ENCODE_OF_DIR = 1;
 		$conf->global->EMAILCOLLECTOR_MAX_EMAIL_SIZE = 0;
 		$collector = $this->getMockBuilder(EmailCollector::class)->setConstructorArgs(array($this->savdb))
-			->onlyMethods(array('getConnectStringIMAP', 'fetchFilters', 'fetchActions', 'update'))->getMock();
+			->setMethods(array('getConnectStringIMAP', 'fetchFilters', 'fetchActions', 'update'))->getMock();
 		$collector->method('getConnectStringIMAP')->willReturn('');
 		$collector->host = 'local';
 		$collector->login = 'test';
