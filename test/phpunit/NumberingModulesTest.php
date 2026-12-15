@@ -114,6 +114,8 @@ class NumberingModulesTest extends CommonClassTest
 		print __METHOD__." is_erasable=".$result."\n";
 		$this->assertGreaterThanOrEqual(-6, $result, 'Test for is_erasable, 1st invoice already printed');			// Can be deleted
 
+		$this->assertGreaterThanOrEqual(1, $localobject->isEditable(), 'Test for isEditable, 1st invoice already printed');
+
 		$conf->global->INVOICE_CANT_BE_EDITED_OR_REMOVED_IF_PRINTED_OR_DOWNLOADED = 1;
 		$this->assertEquals(-6, $localobject->is_erasable(), 'Test for is_erasable, 1st invoice already printed, with option INVOICE_CANT_BE_EDITED_OR_REMOVED_IF_PRINTED_OR_DOWNLOADED');
 		$this->assertEquals(-6, $localobject->isEditable(), 'Test for isEditable, 1st invoice already printed, with option INVOICE_CANT_BE_EDITED_OR_REMOVED_IF_PRINTED_OR_DOWNLOADED');

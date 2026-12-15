@@ -79,6 +79,12 @@ class Contact extends CommonObject
 	const MERGE_MAX_PARENT_DEPTH = 100;
 
 	/**
+	 * @var string[] Tables used by a merge that exist only if their module was enabled once. Their
+	 *               existence is checked before the merge transaction is opened.
+	 */
+	const MERGE_OPTIONAL_TABLES = array('quickmemo_memo', 'mailing_cibles');
+
+	/**
 	 * @var string ID to identify managed object
 	 */
 	public $element = 'contact';
@@ -1256,6 +1262,13 @@ class Contact extends CommonObject
 		// Then search ref_ext or alias with a OR
 		$tmpcontact = new Contact($this->db);
 		$result = $tmpcontact->fetch($id, null, $ref_ext, $email, 0, $socid);
+		if ($result > 0) {
+			if (empty($tmpcontact->id)) {
+				// fetch() returns 2 without loading a record when several contacts match
+				return -2;
+			}
+			return (int) $tmpcontact->id;
+		}
 
 		return $result;
 	}
@@ -1993,9 +2006,10 @@ class Contact extends CommonObject
 	 * @param  DoliDB	$dbs		Database handler
 	 * @param  int		$origin_id	Old contact id (the contact to delete)
 	 * @param  int		$dest_id	New contact id (the contact that will receive elements of the other)
+	 * @param  array<string,string[]>|null	$listOfInstalledTables	Result of DDLListTables() for each of MERGE_OPTIONAL_TABLES, built outside of the transaction. If null, DDLListTables() is called here.
 	 * @return bool					True if success, False if error
 	 */
-	public static function replaceContact(DoliDB $dbs, $origin_id, $dest_id)
+	public static function replaceContact(DoliDB $dbs, $origin_id, $dest_id, $listOfInstalledTables = null)
 	{
 		// llx_societe_contacts: UNIQUE(entity, fk_soc, fk_c_type_contact, fk_socpeople).
 		// Delete the roles the target contact already has, then move the remaining ones.
@@ -2070,7 +2084,13 @@ class Contact extends CommonObject
 			$sanitizedtable = $dbs->sanitize($ref['table']);
 			$sanitizedidcol = $dbs->sanitize($ref['id']);
 			$sanitizedtypecol = $dbs->sanitize($ref['type']);
-			if (!$dbs->DDLListTables((string) $dbs->database_name, $dbs->prefix().$sanitizedtable)) {
+			if (is_array($listOfInstalledTables)) {
+				// Only the optional tables can be missing. They were checked before the transaction.
+				$tableexists = !in_array($ref['table'], self::MERGE_OPTIONAL_TABLES) || !empty($listOfInstalledTables[$ref['table']]);
+			} else {
+				$tableexists = $dbs->DDLListTables((string) $dbs->database_name, $dbs->prefix().$sanitizedtable);
+			}
+			if (!$tableexists) {
 				continue;
 			}
 			// Each value is escaped on its own: sanitize() removes the quotes inside the string it is
@@ -2219,6 +2239,12 @@ class Contact extends CommonObject
 
 		dol_syslog(__METHOD__.' merge contact id='.$contact_origin->id.' (will be deleted) into the contact id='.$this->id);
 
+		// The introspection of the tables must not be done into the SQL transaction below
+		$listOfInstalledTables = array();
+		foreach (self::MERGE_OPTIONAL_TABLES as $tableName) {
+			$listOfInstalledTables[$tableName] = $this->db->DDLListTables((string) $this->db->database_name, $this->db->prefix().$tableName);
+		}
+
 		$this->db->begin();
 
 		// Recopy some data
@@ -2305,7 +2331,12 @@ class Contact extends CommonObject
 			foreach ($objects as $object_name => $object_file) {
 				require_once DOL_DOCUMENT_ROOT.$object_file;
 
-				if (!$object_name::replaceContact($this->db, $contact_origin->id, $this->id)) {
+				if ($object_name == 'Contact') {
+					$result = self::replaceContact($this->db, $contact_origin->id, $this->id, $listOfInstalledTables);
+				} else {
+					$result = $object_name::replaceContact($this->db, $contact_origin->id, $this->id);
+				}
+				if (!$result) {
 					$error++;
 					$this->error = $this->db->lasterror();
 					dol_syslog(__METHOD__.' '.$object_name.'::replaceContact failed: '.$this->error, LOG_ERR);
@@ -2316,7 +2347,7 @@ class Contact extends CommonObject
 
 		// Tables of the optional modules
 		if (!$error) {
-			$error += $this->mergeContactOptionalTables($contact_origin);
+			$error += $this->mergeContactOptionalTables($contact_origin, $listOfInstalledTables);
 		}
 
 		// External modules should update their ones too
@@ -2537,9 +2568,10 @@ class Contact extends CommonObject
 	 * number of modified files low, the same way Adherent::mergeMembers() does.
 	 *
 	 * @param	Contact	$contact_origin	Contact being merged into the current one
+	 * @param	array<string,string[]>	$listOfInstalledTables	Result of DDLListTables() for each of MERGE_OPTIONAL_TABLES, built outside of the transaction
 	 * @return	int						Number of errors
 	 */
-	private function mergeContactOptionalTables($contact_origin)
+	private function mergeContactOptionalTables($contact_origin, $listOfInstalledTables)
 	{
 		$error = 0;
 
@@ -2573,7 +2605,7 @@ class Contact extends CommonObject
 		}
 
 		// Mass emailing targets
-		if ($this->db->DDLListTables((string) $this->db->database_name, $this->db->prefix().'mailing_cibles')) {
+		if (!empty($listOfInstalledTables['mailing_cibles'])) {
 			// No deduplication here: uk_mailing_cibles is (fk_mailing, email), it does not contain
 			// fk_contact, so moving fk_contact cannot violate it, and the rows hold the send history.
 			if (!CommonObject::commonReplaceContact($this->db, $contact_origin->id, $this->id, array('mailing_cibles'), 'fk_contact')) {

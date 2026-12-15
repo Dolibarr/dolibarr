@@ -364,7 +364,7 @@ foreach ($output_arrglpu as $valgitlog) {		// The most recent lines are first.
 				if (!array_key_exists('branch', $tmpval)) {
 					$tmpval['branch'] = array();
 				}
-				if (preg_match('/^\s*origin\/(develop|\d)/', $valbranch)) {
+				if (preg_match('/^\s*origin\/(develop|\d+\.0)\s*$/', $valbranch)) {	// Keep only main branches (x.0 or develop), not branches like 24.0_xxx or develop_xxx
 					$tmpval['branch'][] = preg_replace('/^\s*origin\//', '', $valbranch);
 				}
 			}
@@ -386,7 +386,7 @@ foreach ($output_arrglpu as $valgitlog) {		// The most recent lines are first.
 				if (!array_key_exists('branch', $tmpval)) {
 					$tmpval['branch'] = array();
 				}
-				if (preg_match('/^\s*origin\/(develop|\d)/', $valbranch)) {
+				if (preg_match('/^\s*origin\/(develop|\d+\.0)\s*$/', $valbranch)) {	// Keep only main branches (x.0 or develop), not branches like 24.0_xxx or develop_xxx
 					$tmpval['branch'][] = preg_replace('/^\s*origin\//', '', $valbranch);
 				}
 			}
