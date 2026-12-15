@@ -547,7 +547,7 @@ if (!empty($tabfac)) {
 		fk_facture,
 		COUNT(fd.rowid) as nb
 	FROM
-		".MAIN_DB_PREFIX."facturedet as fd
+		".$db->prefix()."facturedet as fd
 	WHERE
 		fd.product_type <= 2
 		AND fd.fk_code_ventilation <= 0
@@ -566,6 +566,11 @@ if (!empty($tabfac)) {
 			}
 			$i++;
 		}
+		$db->free($resql);
+	} else {
+		$error++;
+		setEventMessages($db->lasterror(), null, 'errors');
+		$action = ''; // Cancel writing or export, show the page with the error
 	}
 }
 //var_dump($errorforinvoice);exit;

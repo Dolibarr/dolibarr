@@ -462,7 +462,7 @@ if (!empty($tabfac)) {
     	fk_facture_fourn,
     	COUNT(fd.rowid) as nb
 	FROM
-    	" . MAIN_DB_PREFIX . "facture_fourn_det as fd
+    	" . $db->prefix() . "facture_fourn_det as fd
 	WHERE
     	fd.product_type <= 2
     	AND fd.fk_code_ventilation <= 0
@@ -471,15 +471,21 @@ if (!empty($tabfac)) {
 	GROUP BY fk_facture_fourn
 	";
 	$resql = $db->query($sql);
-
-	$num = $db->num_rows($resql);
-	$i = 0;
-	while ($i < $num) {
-		$obj = $db->fetch_object($resql);
-		if ($obj->nb > 0) {
-			$errorforinvoice[$obj->fk_facture_fourn] = 'somelinesarenotbound';
+	if ($resql) {
+		$num = $db->num_rows($resql);
+		$i = 0;
+		while ($i < $num) {
+			$obj = $db->fetch_object($resql);
+			if ($obj->nb > 0) {
+				$errorforinvoice[$obj->fk_facture_fourn] = 'somelinesarenotbound';
+			}
+			$i++;
 		}
-		$i++;
+		$db->free($resql);
+	} else {
+		$error++;
+		setEventMessages($db->lasterror(), null, 'errors');
+		$action = ''; // Cancel writing or export, show the page with the error
 	}
 }
 
