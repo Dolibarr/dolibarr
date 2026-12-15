@@ -19,20 +19,20 @@
  */
 
 /**
- * \file       dev/initdemo/certif.php
+ * \file       test/other/certif.php
  * \ingroup    test
  * \brief      Tool to prepare environment and run certification tests of the
  *             Unalterable Log (blockedlog) and TakePOS, as described into
- *             test/manual/plan.md.
+ *             test/other/plan.md.
  *
- * Usage: php dev/initdemo/certif.php actionname [blockedlog|blockedlogcert] [param=value ...]
- * Usage: php dev/initdemo/certif.php --help
+ * Usage: php test/other/certif.php actionname [blockedlog|blockedlogcert] [param=value ...]
+ * Usage: php test/other/certif.php --help
  *
  * The parameter blockedlog or blockedlogcert, placed after the action name, is provided
  * only for the actions working on the unalterable log (see action help for the list).
  * It is mandatory for them and has no default value.
  *
- * Actions test0 to test7 are the steps of test/manual/plan.md. Each one is
+ * Actions test0 to test7 are the steps of test/other/plan.md. Each one is
  * a chaining of unit actions that can also be run alone.
  */
 
@@ -612,8 +612,8 @@ function action_help($params)
 {
 	output("certif.php - Tool to help certification testing of the Unalterable Log and TakePOS.");
 	output("");
-	output("Usage: php dev/initdemo/certif.php actionname [blockedlog|blockedlogcert] [param=value ...]");
-	output("Usage: php dev/initdemo/certif.php --help");
+	output("Usage: php test/other/certif.php actionname [blockedlog|blockedlogcert] [param=value ...]");
+	output("Usage: php test/other/certif.php --help");
 	output("");
 	output("The parameter blockedlog or blockedlogcert, placed after the action name, is provided only");
 	output("for the actions working on the unalterable log. It is mandatory for them (no default):");
@@ -673,7 +673,7 @@ function action_help($params)
 	output("Status:");
 	output("  status                Show the current status of the environment (date, modules, log, cash controls).");
 	output("");
-	output("Composite actions (steps of test/manual/plan.md, each one chains the unit actions above):");
+	output("Composite actions (steps of test/other/plan.md, each one chains the unit actions above):");
 	output("  test0                 Load demo database and delete all data from 2025-01-01.");
 	output("                        Params: dump=, db=, port=, login=, pass=, date=2025-01-01 (default),");
 	output("                        cleanblockedlog=1 (default, 0 to skip the purge of the unalterable log done with purge_log)");
@@ -687,7 +687,7 @@ function action_help($params)
 	output("  test7                 Set date to 2025-04-15, create a sale and do a full credit note.");
 	output("  testall               Run test0 to test7 in sequence. Stops at first failure. Params: force=1 to continue on failure.");
 	output("");
-	output("Example: php dev/initdemo/certif.php createsale payment=cash amount=15 n=3 source=takepos");
+	output("Example: php test/other/certif.php createsale payment=cash amount=15 n=3 source=takepos");
 	output("");
 	return 0;
 }
@@ -766,7 +766,7 @@ function action_reloaddemo($params)
 
 	if ($dump == '' || $dbparams['db'] == '') {
 		output("Error: param dump= is required, and db= if no database is defined into htdocs/conf/conf.php.");
-		output("Example: php dev/initdemo/certif.php reloaddemo dump=mysqldump_dolibarr_24.0.0.sql");
+		output("Example: php test/other/certif.php reloaddemo dump=mysqldump_dolibarr_24.0.0.sql");
 		return 1;
 	}
 
@@ -1764,6 +1764,38 @@ function action_checksignature($params)
 		}
 	}
 
+	// Check the end of chain: the flag must match the last record of the log
+	$lastrecord = $block->getLastRecord();
+	$lockfile = $block->getEndOfChainFlagFile();
+	$lockline = '';
+	if (defined(dol_strtoupper($module).'_END_FLAG_IN_A_FILE')) {
+		if (dol_is_file($lockfile)) {
+			$lockline = trim((string) file_get_contents($lockfile));
+		}
+	} else {
+		$sqlflag = "SELECT value FROM ".MAIN_DB_PREFIX."const";
+		$sqlflag .= " WHERE name = '".$db->escape(dol_basename($lockfile))."' AND entity = ".((int) $conf->entity);
+		$resqlflag = $db->query($sqlflag);
+		if ($resqlflag) {
+			$objflag = $db->fetch_object($resqlflag);
+			if ($objflag) {
+				$lockline = $objflag->value;
+			}
+		}
+	}
+
+	$headstring = (preg_match('/^dolcrypt/', $lockline) ? dolDecrypt($lockline, '', 'BLOCKEDLOGHEAD') : $lockline);
+	$reg = array();
+	if (preg_match('/^BLOCKEDLOGHEAD (\d+) ([^\s]+) ([a-zA-Z0-9\-]+)/', $headstring, $reg)) {
+		$endofchainok = ($reg[1] <= $lastrecord['id'] && $reg[3] == $lastrecord['signature']);
+		$endofchaindetail = 'flag rowid='.$reg[1].' signature='.dol_trunc($reg[3], 12).'..., last record rowid='.$lastrecord['id'].' signature='.dol_trunc($lastrecord['signature'], 12).'...';
+	} else {
+		// No flag and no record is the normal state of an empty chain
+		$endofchainok = ($lastrecord['id'] == 0 && $lockline == '');
+		$endofchaindetail = ($lockline == '' ? 'end of chain flag not found'.($lastrecord['id'] > 0 ? ' (protection on end of chain was removed)' : '') : 'failed to decode the end of chain flag');
+	}
+	$nbko += printresult($endofchainok, 'Check the end of chain (flag of '.$module.' vs last record)', $endofchaindetail);
+
 	printresult(($nbko_sign == 0), 'Check signatures of the unalterable log ('.$module.')', $nbok.'/'.$nbrecords.' records valid'.($firstko > 0 ? ', first record in error: rowid='.$firstko : ''));
 	if ($nbko_sign > 0) {
 		$nbko++;
@@ -2073,7 +2105,7 @@ function action_controlarchive($params)
 
 
 /*
- * Composite actions (steps of test/manual/plan.md)
+ * Composite actions (steps of test/other/plan.md)
  */
 
 /**
@@ -2533,7 +2565,7 @@ function action_testall($params)
 
 	output("*********************************************************************");
 	output("* Certification plan of the Unalterable Log and TakePOS");
-	output("* See test/manual/plan.md");
+	output("* See test/other/plan.md");
 	output("*********************************************************************");
 
 	$nbko = 0;
