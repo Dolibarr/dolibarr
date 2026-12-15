@@ -88,7 +88,11 @@ and uses `skill-doli-code-review` for the code review.
      "Case 2 - There is a CI error" of the "Process a PR" procedure: analyze the failing logs, build
      the smallest fix, then run the action **Push a complementary commit** (the diff and the commit
      message are shown for approval before pushing). Then display the same PR again with its choices.
-   - **n) Next one** → go back to step 3 with the next PR.
+   - **c) Close the PR with the label "PR not following CONTRIBUTING.md rules" and a comment** → only
+     proposed when the check `check-files` or the check `Check PR title, description and branch` is in
+     error (a violation of the rules of the `CONTRIBUTING.md` file). Show the user the exact text of the
+     closing comment (see the action **Close for not following the CONTRIBUTING.md rules**). Run that
+     action, then go back to step 3 with the next PR.
    - **r) 🟢 Re-run the CI** → only proposed when it is useful, and always displayed with the 🟢
      emoji in front of it (Markdown has no color). Run the action **Re-run the CI**, then display
      the same PR again with its choices.
@@ -110,9 +114,12 @@ and uses `skill-doli-code-review` for the code review.
      description and branch` failing on the feature freeze). Run the action **Postpone**, then go
      back to step 3 with the next PR. When proposed, explain in the message that the CI error comes
      from the feature freeze.
+   - **n) Next one** → go back to step 3 with the next PR.
 
    When **m)**, **r)**, **b)** or **p)** is not proposed, keep the same letters (a, f, n) so that a letter always
-   means the same choice. There is no Stop choice: when the user asks to stop, go back to the
+   means the same choice. Whatever the other choices proposed are, always display **n) Next one**
+   as the **last** choice of the list.
+   There is no Stop choice: when the user asks to stop, go back to the
    initial branch if needed and give a short summary of the session (PRs processed and actions done).
 4. If **a)**, run the "Process a PR" procedure below. At its end, after the verdict, do not move
    to the next PR on your own: propose again the choices for the same PR, **m) Merge** (only if it
@@ -157,6 +164,11 @@ run the action **Update branch** (no confirmation).
 - **Other failing checks** (e.g. `Check PR quota per user`, PR description check):
   report them to the user, propose the action **Comment** if the author must do something,
   otherwise end the procedure.
+  When the failing check is `check-files` or `Check PR title, description and branch` (a violation of
+  the rules of the `CONTRIBUTING.md` file), propose instead the choice **c) Close the PR with the label
+  "PR not following CONTRIBUTING.md rules" and a comment** or **n) Next one**: show the user the exact
+  text of the closing comment (see the action **Close for not following the CONTRIBUTING.md rules**),
+  and wait for the answer before going on.
 
 ### Case 3 - No CI error: review
 
@@ -232,6 +244,22 @@ run the action **Update branch** (no confirmation).
    gh pr comment N -R Dolibarr/dolibarr --body-file FILE
    gh pr close N -R Dolibarr/dolibarr
    ```
+3. Report the result to the user, then go back to step 3 with the next PR.
+
+### Close for not following the CONTRIBUTING.md rules (the choice c) is the confirmation)
+
+1. The comment, in English, shown to the user before the choice c), explains the rule of the
+   `.github/CONTRIBUTING.md` file that the PR violates (wrong title prefix, or files modified that
+   are not allowed on the target branch), and invites the contributor to read the
+   `CONTRIBUTING.md` file and to submit a new PR that follows the rules.
+2. Add the label, publish the comment (file in the scratchpad directory), then close the PR:
+
+   ```bash
+   gh api -X POST repos/Dolibarr/dolibarr/issues/N/labels -f "labels[]=PR not following CONTRIBUTING.md rules"
+   gh pr comment N -R Dolibarr/dolibarr --body-file FILE
+   gh pr close N -R Dolibarr/dolibarr
+   ```
+
 3. Report the result to the user, then go back to step 3 with the next PR.
 
 ### Close because of a structure change not yet validated (the choice c) is the confirmation)
