@@ -12,8 +12,8 @@
 # Regis Houssin       - regis.houssin@inodbox.com
 # Laurent Destailleur - eldy@users.sourceforge.net
 #------------------------------------------------------
-# Usage: initdemo.sh confirm|confirmpurgecurrentyearandblockedlog|confirmpurgeallblockedlog
-# usage: initdemo.sh confirm|confirmpurgecurrentyearandblockedlog mysqldump_dolibarr_x.x.x.sql database port login pass [yes|no]
+# Usage: initdemo.sh confirm
+# usage: initdemo.sh confirm mysqldump_dolibarr_x.x.x.sql database port login pass [yes|no]
 # Note: If the Mysql port is empty, mysql is called without port, user and password (so with the default local connection)
 # Note: The last parameter is the answer to "DELETE and recreate document directory". If not provided, the question is asked.
 #------------------------------------------------------
@@ -47,16 +47,14 @@ passwd=$6
 resetdocumentdir=$7
 
 # ----------------------------- check params
-if [ "$confirm" != "confirm" ] && [ "$confirm" != "confirmpurgecurrentyearandblockedlog" ] && [ "$confirm" != "confirmpurgeallblockedlog" ]
+if [ "$confirm" != "confirm" ]
 then
 	echo "----- $0 -----"
-	echo "Usage: initdemo.sh confirm|confirmpurgecurrentyearandblockedlog|confirmpurgeallblockedlog"
+	echo "Usage: initdemo.sh confirm"
 	echo " or"
-	echo "Usage: initdemo.sh confirmpurgecurrentyearandblockedlog|confirmpurgeallblockedlog [mysqldump_dolibarr_x.x.x.sql database port login pass [yes|no]]"
+	echo "Usage: initdemo.sh confirm [mysqldump_dolibarr_x.x.x.sql database port login pass [yes|no]]"
 	echo
 	echo "confirm                               To reload database"
-	echo "confirmpurgecurrentyearandblockedlog  To reload database, purge current year and reset blocked log"
-	echo "confirmpurgeallblockedlog             To reload database and purge all blocked log"
 	echo "yes|no                                Answer to the question to DELETE and recreate the document directory (asked if not provided)"
 	echo
 	exit
@@ -245,24 +243,6 @@ echo Run script updatedemo.php confirm
 export res=$?
 
 
-# ---------------------------- Run update of demo data
-if [ "$confirm" == "confirmpurgecurrentyearandblockedlog" ]; then
-	echo
-	echo Run script updatedemo.php purgecurrentyearandblockedlog
-	"$mydir/updatedemo.php" purgecurrentyearandblockedlog
-	export res=$?
-fi
-
-
-# ---------------------------- Run update of demo data
-if [ "$confirm" == "confirmpurgeallblockedlog" ]; then
-	echo
-	echo Run script updatedemo.php purgeallblockedlog
-	"$mydir/updatedemo.php" purgeallblockedlog
-	export res=$?
-fi
-
-
 # ---------------------------- Copy demo files
 export documentdir
 # shellcheck disable=2016
@@ -323,7 +303,8 @@ fi
 
 if [ "$res" = "0" ]
 then
-	echo "Success, file successfully loaded: Note that crypted data need to have dolibarr_main_instance_unique_id=11f3c81e86fc9e3b3fd11d81c9a31bd0 with this data set to be readable."
+	echo "Success, file successfully loaded: "
+	echo $'\033[31m'"Note that crypted data need to have dolibarr_main_instance_unique_id=11f3c81e86fc9e3b3fd11d81c9a31bd0 with this data set to be readable."$'\033[0m'
 else
 	echo "Error, 1 step of script has failed."
 fi

@@ -180,7 +180,7 @@ function isRegistrationDataSavedCert()
  */
 function isRegistrationDataSavedAndPushedCert()
 {
-	return isRegistrationDataSavedCert() && (bool) getDolGlobalString('MAIN_FIRST_REGISTRATION_OK_DATE');
+	return isRegistrationDataSavedCert() && (bool) getDolGlobalString('MAIN_FIRST_REGISTRATIONCERT_OK_DATE');
 }
 
 
@@ -791,8 +791,10 @@ function migrate_blockedlogcert_add_end_file()
 			$sql .= " WHERE name = '".$db->escape(basename($lockfile))."' AND entity = ".((int) $conf->entity);
 			$resql = $db->query($sql);
 
+			$flagnotelabel = 'Blockedlog end of chain flag - '.$flagnote;
+
 			$sql = "INSERT INTO ".MAIN_DB_PREFIX."const(name, value, type, visible, note, entity)";
-			$sql .= " VALUES('".$db->escape(basename($lockfile))."', '".$db->escape($stringtowriteencoded)."', 'chaine', 0, '".$db->escape('Blockedlog end of chain flag - '.$flagnote)."', ".((int) $conf->entity).")";
+			$sql .= " VALUES('".$db->escape(basename($lockfile))."', '".$db->escape($stringtowriteencoded)."', 'chaine', 0, '".$db->escape($flagnotelabel)."', ".((int) $conf->entity).")";
 			$resql = $db->query($sql);
 			if (!$resql) {
 				print "Cannot open for writing the blockedlog .end file ".basename($lockfile);
