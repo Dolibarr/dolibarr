@@ -29,7 +29,7 @@ create table llx_commande_fournisseur
 
   ref_ext					varchar(255),                   -- reference into an external system (not used by dolibarr)
   ref_supplier				varchar(255),
-  label					varchar(255),					-- label/title of the supplier order
+  label						varchar(255),					-- label/title of the supplier order
 
   fk_soc					integer NOT NULL,
   fk_projet					integer DEFAULT 0,             -- project id
