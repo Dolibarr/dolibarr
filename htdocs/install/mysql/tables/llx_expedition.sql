@@ -31,7 +31,7 @@ create table llx_expedition
 
   ref_ext               varchar(255),					-- reference into an external system (not used by dolibarr)
   ref_customer          varchar(255),					-- customer number
-  libelle               varchar(255),					-- label/title of the shipment
+  label                 varchar(255),					-- label/title of the shipment
   date_creation         datetime,						-- date of creation
   fk_user_author        integer,						-- author of creation
   fk_user_modif         integer,						-- author of last change

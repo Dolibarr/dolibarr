@@ -831,9 +831,9 @@ ALTER TABLE llx_accounting_analytic_account ADD UNIQUE INDEX uk_accounting_analy
 
 -- Add label/title field on all customer and supplier documents
 -- See issue https://github.com/Dolibarr/dolibarr/issues/37900
-ALTER TABLE llx_propal ADD COLUMN libelle varchar(255) AFTER ref_client;
-ALTER TABLE llx_commande ADD COLUMN libelle varchar(255) AFTER ref_client;
-ALTER TABLE llx_facture ADD COLUMN libelle varchar(255) AFTER ref_client;
-ALTER TABLE llx_commande_fournisseur ADD COLUMN libelle varchar(255) AFTER ref_supplier;
-ALTER TABLE llx_expedition ADD COLUMN libelle varchar(255) AFTER ref_customer;
-ALTER TABLE llx_contrat ADD COLUMN libelle varchar(255) AFTER ref_supplier;
+ALTER TABLE llx_propal ADD COLUMN label varchar(255) AFTER ref_client;
+ALTER TABLE llx_commande ADD COLUMN label varchar(255) AFTER ref_client;
+ALTER TABLE llx_facture ADD COLUMN label varchar(255) AFTER ref_client;
+ALTER TABLE llx_commande_fournisseur ADD COLUMN label varchar(255) AFTER ref_supplier;
+ALTER TABLE llx_expedition ADD COLUMN label varchar(255) AFTER ref_customer;
+ALTER TABLE llx_contrat ADD COLUMN label varchar(255) AFTER ref_supplier;
