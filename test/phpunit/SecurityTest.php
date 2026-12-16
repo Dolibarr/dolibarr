@@ -2075,6 +2075,64 @@ class SecurityTest extends CommonClassTest
 	}
 
 	/**
+	 * testDolTotpReserveAttempt
+	 *
+	 * @return	int
+	 */
+	public function testDolTotpReserveAttempt()
+	{
+		global $conf, $db;
+
+		$saved = array('MAIN_SECURITY_TOTP_MAX_WRONG_CODES' => getDolGlobalString('MAIN_SECURITY_TOTP_MAX_WRONG_CODES'), 'MAIN_SECURITY_TOTP_LOCK_MINUTES' => getDolGlobalString('MAIN_SECURITY_TOTP_LOCK_MINUTES'));
+		$conf->global->MAIN_SECURITY_TOTP_MAX_WRONG_CODES = 3;
+		$conf->global->MAIN_SECURITY_TOTP_LOCK_MINUTES = 15;
+
+		// An enrollment of a user that does not exist, written directly: only the count of attempts kept next to the secret is tested here
+		$tokenstring = json_encode(array('secret' => 'dolcrypt:AES-256-CTR:test'));
+		$sql = "INSERT INTO ".$db->prefix()."oauth_token(service, tokenstring, state, fk_user, entity, datec)";
+		$sql .= " VALUES ('dolibarr_totp', '".$db->escape($tokenstring)."', '".dolTotpFormatStep(0)."', 999999999, 1, '".$db->idate(dol_now())."')";
+		$resql = $db->query($sql);
+		$this->assertTrue((bool) $resql, 'The test enrollment must be inserted');
+		$rowid = $db->last_insert_id($db->prefix()."oauth_token");
+
+		$this->assertEquals(1, dolTotpReserveAttempt($db, $rowid), 'The first attempt must be allowed');
+		$this->assertEquals(1, dolTotpReserveAttempt($db, $rowid), 'The second attempt must be allowed');
+		$lockeduntil = -1;
+		$this->assertEquals(1, dolTotpReserveAttempt($db, $rowid, $lockeduntil), 'The last attempt allowed must be allowed');
+		$this->assertEquals(0, $lockeduntil, 'No end of lock is returned when the code may be checked');
+		$this->assertEquals(0, dolTotpReserveAttempt($db, $rowid, $lockeduntil), 'Past the limit, the codes must be refused without being checked, whatever the session');
+
+		$obj = $db->getRow("SELECT tokenstring FROM ".$db->prefix()."oauth_token WHERE rowid = ".((int) $rowid));
+		$this->assertTrue(is_object($obj), 'The test enrollment must be read again');
+		$enrollmentdata = json_decode((string) $obj->tokenstring, true);
+		$this->assertEquals('dolcrypt:AES-256-CTR:test', $enrollmentdata['secret'], 'The secret must be kept');
+		$this->assertGreaterThan(dol_now(), (int) $enrollmentdata['lockeduntil'], 'The lock must end in the future');
+		$this->assertEquals((int) $enrollmentdata['lockeduntil'], $lockeduntil, 'The end of the lock must be returned, to tell the user the time left');
+
+		// The lock is over: attempts are counted again from zero
+		$enrollmentdata['lockeduntil'] = dol_now() - 1;
+		$db->query("UPDATE ".$db->prefix()."oauth_token SET tokenstring = '".$db->escape(json_encode($enrollmentdata))."' WHERE rowid = ".((int) $rowid));
+		$this->assertEquals(1, dolTotpReserveAttempt($db, $rowid), 'After the lock, an attempt must be allowed again');
+		$this->assertEquals(1, dolTotpReserveAttempt($db, $rowid), 'After the lock, the count must start again from zero');
+
+		// A right code clears the count
+		$this->assertEquals(1, dolTotpResetAttempts($db, $rowid), 'The count must be cleared');
+		$this->assertEquals(1, dolTotpReserveAttempt($db, $rowid), 'First attempt after a right code');
+		$this->assertEquals(1, dolTotpReserveAttempt($db, $rowid), 'Second attempt after a right code');
+		$this->assertEquals(1, dolTotpReserveAttempt($db, $rowid), 'Last attempt allowed after a right code');
+		$this->assertEquals(0, dolTotpReserveAttempt($db, $rowid), 'Locked again past the limit');
+
+		$this->assertEquals(-1, dolTotpReserveAttempt($db, 0), 'An enrollment that does not exist must be refused');
+
+		$db->query("DELETE FROM ".$db->prefix()."oauth_token WHERE rowid = ".((int) $rowid));
+		foreach ($saved as $constname => $value) {
+			$conf->global->$constname = $value;
+		}
+
+		return 0;
+	}
+
+	/**
 	 * testDolTotpIsRequired
 	 *
 	 * @return	int
@@ -2128,6 +2186,47 @@ class SecurityTest extends CommonClassTest
 			$conf->global->$constname = $value;
 		}
 		$dolibarr_main_disable_totp = $savdisabletotp;
+
+		return 0;
+	}
+
+	/**
+	 * testDolTotpEnrollmentUniqueAndDeletedWithUser
+	 *
+	 * @return	int
+	 */
+	public function testDolTotpEnrollmentUniqueAndDeletedWithUser()
+	{
+		global $user;
+
+		if (strpos(dolEncrypt('totp'), 'dolcrypt:') !== 0) {
+			$this->markTestSkipped('No encryption key: a TOTP secret can not be saved');
+		}
+
+		$db = $this->savdb;
+		$newuser = new User($db);
+		$newuser->initAsSpecimen();
+		$newuser->login = 'phpunittotp'.dol_now();
+		$newuser->email = $newuser->login.'@example.com';
+		$this->assertGreaterThan(0, $newuser->create($user), 'Creation of user has failed: '.$newuser->error);
+
+		$secret = dolTotpNewSecret();
+		$step = (int) floor(dol_now() / 30);
+		$this->assertEquals(1, dolTotpSaveEnrollment($db, $newuser->id, $secret, $step, $newuser->entity), 'First enrollment must be saved');
+		$this->assertEquals(-3, dolTotpSaveEnrollment($db, $newuser->id, dolTotpNewSecret(), $step, $newuser->entity), 'A second enrollment must be refused');
+		$enrollment = dolTotpGetEnrollment($db, $newuser->id);
+		$this->assertIsArray($enrollment);
+		$this->assertEquals($secret, $enrollment['secret'], 'The first secret must be kept');
+
+		// Two rows can not be read: the login is then refused rather than using one of them at random
+		$sql = "INSERT INTO ".$db->prefix()."oauth_token(service, tokenstring, state, fk_user, entity, datec)";
+		$sql .= " VALUES ('dolibarr_totp', '".$db->escape(json_encode(array('secret' => dolEncrypt(dolTotpNewSecret()))))."', '', ".((int) $newuser->id).", ".((int) $newuser->entity).", '".$db->idate(dol_now())."')";
+		$this->assertNotFalse($db->query($sql));
+		$this->assertEquals(-1, dolTotpGetEnrollment($db, $newuser->id), 'Two enrollments must be refused');
+
+		// The enrollment must not stay in database once the user is deleted
+		$this->assertGreaterThan(0, $newuser->delete($user), 'Deletion of user has failed: '.$newuser->error);
+		$this->assertNull(dolTotpGetEnrollment($db, $newuser->id), 'The enrollment must be deleted with the user');
 
 		return 0;
 	}

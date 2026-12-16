@@ -252,7 +252,12 @@ class FormFile
 		// Show overwrite if exists for ECM module, and everywhere when the replaced files are kept as previous versions
 		if ($sectionid || getDolGlobalInt('MAIN_DOCUMENT_KEEP_VERSIONS') > 0) {
 			$out .= '<span class="nowraponsmartphone"><input style="margin-right: 2px;" type="checkbox" id="overwritefile" name="overwritefile" value="1">';
-			$out .= '<label for="overwritefile" class="opacitylow paddingleft paddingright">'.$langs->trans("OverwriteIfExists").'</label>';
+			// On smartphone, use a short label to save space
+			if (empty($conf->dol_optimize_smallscreen)) {
+				$out .= '<label for="overwritefile" class="opacitylow paddingleft paddingright">'.$langs->trans("OverwriteIfExists").'</label>';
+			} else {
+				$out .= '<label for="overwritefile" class="opacitylow paddingleft paddingright" title="'.dolPrintHTMLForAttribute($langs->transnoentitiesnoconv("OverwriteIfExists")).'">'.$langs->trans("Overwrite").'</label>';
+			}
 			$out .= '</span>';
 		}
 		// Tooltip with max size limit, shown on the upload button

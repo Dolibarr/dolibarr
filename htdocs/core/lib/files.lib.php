@@ -676,7 +676,7 @@ function dol_is_writable($folderorfile)
 function dol_is_url($uri)
 {
 	$prots = array('file', 'http', 'https', 'ftp', 'zlib', 'data', 'ssh', 'ssh2', 'ogg', 'expect');
-	return false !== preg_match('/^('.implode('|', $prots).'):/i', $uri);
+	return preg_match('/^('.implode('|', $prots).'):/i', $uri) === 1;
 }
 
 /**

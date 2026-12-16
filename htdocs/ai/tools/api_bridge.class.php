@@ -304,6 +304,14 @@ class ToolApiBridge extends McpTool
 	private $endpoints = [];
 
 	/**
+	 * Active social contribution types of the country of the company, as "CODE: label", built by addReadEndpoints().
+	 * Shown in the description of api_socialcontributions_create, so part of the signature of the definitions cache.
+	 *
+	 * @var string
+	 */
+	private $socialContributionTypes = '';
+
+	/**
 	 * Endpoint map + method whitelist: endpoint key => module condition, api class
 	 * file/class, and the EXPLICIT list of exposed methods with their optional
 	 * hand-written enrichment. A method absent from 'methods' is never exposed.
@@ -312,6 +320,8 @@ class ToolApiBridge extends McpTool
 	 * (per-parameter doc overriding what the docblock parser guessed),
 	 * 'fixed_params' (arguments forced on the call and hidden from the schema).
 	 * 'get_by' (argument => API method: a get by rowid also reachable by ref, email...).
+	 * 'id_me' (true: the argument 'id' also accepts 'me', the rowid of the user running the tool).
+	 * 'with_lines' (true: a boolean argument withLines, true by default, false removes the lines from the record returned).
 	 * 'dispatch_by' (argument => (value => API method): one tool for several API methods, the first value is the default).
 	 * 'param_defaults' (argument => value used when the caller omits it, instead of the API default).
 	 * An entry may set 'endpoint' to call the REST class of another key, so
@@ -325,7 +335,7 @@ class ToolApiBridge extends McpTool
 	 * endpoint absent from this map is still exposed, with the description and
 	 * parameter docs reflection gives — that is the whole point of scanning.
 	 *
-	 * @var array<string, array{endpoint?:string, label?:string, methods?:array<string, array{suffix?:string, description?:string, params?:array<string,string>, fixed_params?:array<string,string>, get_by?:array<string,string>, dispatch_by?:array<string,array<string,string>>, param_defaults?:array<string,mixed>}>}>
+	 * @var array<string, array{endpoint?:string, label?:string, methods?:array<string, array{suffix?:string, description?:string, params?:array<string,string>, fixed_params?:array<string,string>, get_by?:array<string,string>, id_me?:bool, with_lines?:bool, dispatch_by?:array<string,array<string,string>>, param_defaults?:array<string,mixed>}>}>
 	 */
 	private $enrichments = [];
 
@@ -1432,12 +1442,9 @@ class ToolApiBridge extends McpTool
 					]
 				],
 				'get' => [
-					'description' => "One shipment: customer, source order, dates, status, tracking number; the lines are in api_shipments_lines_get."
-				],
-				'getLines' => [
-					'suffix' => 'lines_get',
-					'description' => "Lines of a shipment: product, quantity shipped, batch/lot when the product is tracked.",
-					'params' => ['id' => "Rowid of the shipment."]
+					'description' => "One shipment: customer, source order, dates, status, tracking number, and its lines (product, quantity shipped, warehouse, batch/lot when the product is tracked). Set withLines=false when the lines are not needed.",
+					'with_lines' => true,
+					'params' => ['withLines' => "false to omit the lines of the shipment (default true)."]
 				]
 			]
 		];
@@ -1487,12 +1494,9 @@ class ToolApiBridge extends McpTool
 					]
 				],
 				'get' => [
-					'description' => "One reception: supplier, supplier reference, dates, status; the lines are in api_receptions_lines_get."
-				],
-				'getLines' => [
-					'suffix' => 'lines_get',
-					'description' => "Lines of a reception: product, quantity received, batch/lot and warehouse when tracked.",
-					'params' => ['id' => "Rowid of the reception."]
+					'description' => "One reception: supplier, supplier reference, dates, status, and its lines (product, quantity received, warehouse, cost price, batch/lot when tracked). Set withLines=false when the lines are not needed.",
+					'with_lines' => true,
+					'params' => ['withLines' => "false to omit the lines of the reception (default true)."]
 				]
 			]
 		];
@@ -1859,6 +1863,35 @@ class ToolApiBridge extends McpTool
 	}
 
 	/**
+	 * Active social contribution types of the country of the company, for the description of the create tool.
+	 *
+	 * @return string	"CODE: label" separated by "; ", empty if the module is disabled or none is active
+	 */
+	private function loadSocialContributionTypes()
+	{
+		global $mysoc;
+
+		if (empty($this->db) || !isModEnabled('tax') || empty($mysoc->country_id)) {
+			return '';
+		}
+		$types = array();
+		$sql = "SELECT c.code, c.libelle as label FROM ".$this->db->prefix()."c_chargesociales as c";
+		$sql .= " WHERE c.active = 1 AND c.fk_pays = ".((int) $mysoc->country_id);
+		$sql .= " ORDER BY c.code ASC";
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			dol_syslog(__METHOD__." ".$this->db->lasterror(), LOG_ERR);
+			return '';
+		}
+		while ($obj = $this->db->fetch_object($resql)) {
+			$types[] = $obj->code.': '.$obj->label;
+		}
+		$this->db->free($resql);
+
+		return implode('; ', $types);
+	}
+
+	/**
 	 * Read-only tools the whitelist did not reach yet: new endpoints (bank,
 	 * donations, leave, manufacturing, lots, knowledge base, member types,
 	 * partnerships, workstations, taxes, currencies, contacts) and the read
@@ -1922,6 +1955,7 @@ class ToolApiBridge extends McpTool
 			)
 		);
 
+		$this->socialContributionTypes = $this->loadSocialContributionTypes();
 		$this->enrichments['socialcontributions'] = array(
 			'label' => 'social and fiscal contributions (taxes, charges)',
 			'langs' => array('compta'),
@@ -1953,6 +1987,26 @@ class ToolApiBridge extends McpTool
 					'description' => "One payment of a social or fiscal charge, by its payment rowid.",
 					'params' => array('pid' => "Rowid of the payment."),
 					'right' => array('tax', 'charges', 'lire')
+				),
+				'post' => array(
+					'suffix' => 'create',
+					'description' => "Create an unpaid social or fiscal charge (tax, contribution). Give label, type_code, amount, date_ech (due date) and period. The user confirms before anything is written. Codes of type_code (code: label): ".($this->socialContributionTypes !== '' ? $this->socialContributionTypes : 'none active for the country of the company').".",
+					'write' => array(
+						'preview' => 'AIPreviewCreateSocialContribution',
+						'required' => array('label', 'type_code', 'amount', 'date_ech', 'period'),
+						'args' => array('label', 'amount'),
+						'dates' => array('date_ech', 'period'),
+						'right' => array('tax', 'charges', 'creer')
+					),
+					'params' => array(
+						'label' => "Label of the charge.",
+						'type_code' => "Code of the type of the charge, one of the codes listed in the description of this tool.",
+						'amount' => "Amount to pay.",
+						'date_ech' => "Due date YYYY-MM-DD.",
+						'period' => "Period the charge relates to, as a date YYYY-MM-DD (usually the end of the period).",
+						'fk_account' => "Rowid of the bank account it is planned to be paid from. Optional.",
+						'fk_project' => "Rowid of a related project. Optional."
+					)
 				)
 			)
 		);
@@ -2328,20 +2382,16 @@ class ToolApiBridge extends McpTool
 					'right' => array('user', 'user', 'lire')
 				),
 				'get' => array(
-					'description' => "One user with login, name, email, phones, job and status, by its rowid (id), by its exact login (login) or by its exact email address (email). Set includegroups=1 to also get the groups he belongs to.",
+					'description' => "One user with login, name, email, phones, job and status, by its rowid (id), by its exact login (login) or by its exact email address (email). Set includegroups=1 to also get the groups he belongs to. For the user currently connected ('who am I', 'my email', 'my permissions'), set id to 'me'.",
 					'get_by' => array('login' => 'getByLogin', 'email' => 'getByEmail'),
+					'id_me' => true,
 					'params' => array(
-						'id' => "Rowid of the user (use 0 when identifying by login or email).",
+						'id' => "Rowid of the user, or 'me' for the user currently connected (use 0 when identifying by login or email).",
 						'login' => "Exact login of the user, alternative to id.",
 						'email' => "Exact email address of the user, alternative to id.",
 						'includepermissions' => "1 to also load his permission set (heavy, default 0).",
 						'includegroups' => "1 to also load the groups the user belongs to, in user_group_list (default 0)."
 					)
-				),
-				'getInfo' => array(
-					'suffix' => 'me',
-					'description' => "The user currently connected: answers 'who am I', 'my email', 'my permissions'.",
-					'params' => array('includepermissions' => "1 to also load his permission set (heavy, default 0).")
 				),
 				'listGroups' => array(
 					'suffix' => 'groups_list',
@@ -4244,6 +4294,8 @@ class ToolApiBridge extends McpTool
 		// them would silently keep serving the wider cached toolset for up to
 		// a full TTL (review sonikf on the initial version).
 		$signature .= '|'.getDolGlobalString('AI_MCP_API_BRIDGE_METHODS');
+		// Dictionary content shown in a tool description: editing the dictionary switches to a fresh cache file.
+		$signature .= '|'.$this->socialContributionTypes;
 		// The setup the writes are declared with: the validation right and the
 		// product fields an edit offers.
 		foreach (array('MAIN_USE_ADVANCED_PERMS', 'PRODUCT_PRICE_UNIQ', 'PRODUIT_CUSTOMER_PRICES') as $const) {
@@ -4409,6 +4461,9 @@ class ToolApiBridge extends McpTool
 				'description' => $pdesc
 			];
 			$prop += $constraints;
+			if ($pname === 'id' && !empty($meta['id_me'])) {
+				$prop['type'] = array('integer', 'string');	// a rowid or 'me', resolved by execute()
+			}
 			if ($p->isOptional()) {
 				try {
 					$prop['default'] = ($pname == 'limit') ? self::BRIDGE_DEFAULT_LIMIT : $p->getDefaultValue();
@@ -4487,6 +4542,11 @@ class ToolApiBridge extends McpTool
 					$properties[$bypname] = ['type' => $bytype, 'description' => (string) ($meta['params'][$bypname] ?? "Exact ".$bypname.", alternative to id.")];
 				}
 			}
+		}
+
+		// 'with_lines': an argument of the bridge only (the REST method always returns the lines), applied by execute().
+		if (!empty($meta['with_lines']) && !isset($properties['withLines'])) {
+			$properties['withLines'] = ['type' => 'boolean', 'description' => (string) ($meta['params']['withLines'] ?? "false to omit the lines (default true)."), 'default' => true];
 		}
 
 		// One tool for several API methods ('dispatch_by'): the argument choosing the method is an enum, first value by default.
@@ -8979,6 +9039,13 @@ class ToolApiBridge extends McpTool
 		// caller did not choose, the default applies; an explicit 'properties'
 		// from the model always wins.
 		$methodmeta = isset($this->enrichments[$key]['methods'][$method]) ? $this->enrichments[$key]['methods'][$method] : array();
+		// 'me' as id: the user running the tool.
+		if (!empty($methodmeta['id_me']) && isset($args['id']) && is_string($args['id']) && dol_strtolower(trim($args['id'])) === 'me') {
+			if (!($this->user instanceof User) || empty($this->user->id)) {
+				return ['error' => "No user is connected: 'me' cannot be resolved."];
+			}
+			$args['id'] = (int) $this->user->id;
+		}
 		// A get by rowid or by another key: no id but a ref (or email...) calls the matching method of the API.
 		foreach ((array) ($methodmeta['get_by'] ?? array()) as $byarg => $bymethod) {
 			if (empty($args['id']) && (string) ($args[$byarg] ?? '') !== '') {
@@ -9240,6 +9307,14 @@ class ToolApiBridge extends McpTool
 			$output = array('error' => (string) $methodmeta['needs_id'], 'http_status' => 404);
 		}
 
+		// withLines=false on a method returning the lines anyway: they are removed here.
+		$withlines = $args['withLines'] ?? true;
+		if (!is_bool($withlines)) {
+			$withlines = !in_array(dol_strtolower(trim((string) $withlines)), array('false', '0', 'no', ''), true);
+		}
+		if (!empty($methodmeta['with_lines']) && !$withlines) {
+			$methodmeta['drop_fields'] = array_merge((array) ($methodmeta['drop_fields'] ?? array()), array('lines'));
+		}
 		// A list the REST method does not bound, and fields that stay on the server.
 		if (is_array($output) && !isset($output['error']) && (!empty($methodmeta['max_items']) || !empty($methodmeta['drop_fields']))) {
 			$output = $this->shapeReadOutput($output, $methodmeta);
