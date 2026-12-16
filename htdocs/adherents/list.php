@@ -72,6 +72,7 @@ $search_firstname = GETPOST("search_firstname", 'alpha');
 $search_gender = GETPOST("search_gender", 'alpha');
 $search_civility = GETPOST("search_civility", 'alpha');
 $search_company = GETPOST('search_company', 'alphanohtml');
+$search_thirdparty = GETPOST('search_thirdparty', 'alphanohtml');
 $search_login = GETPOST("search_login", 'alpha');
 $search_address = GETPOST("search_address", 'alpha');
 $search_zip = GETPOST("search_zip", 'alpha');
@@ -295,6 +296,7 @@ if (empty($reshook)) {
 		$search_civility = "";
 		$search_login = "";
 		$search_company = "";
+		$search_thirdparty = "";
 		$search_type = "";
 		$search_amount = "";
 		$search_minimumamount = "";
@@ -616,6 +618,9 @@ if ($search_login) {
 if ($search_company) {
 	$sql .= natural_search(array("s.nom", "d.societe"), $search_company);
 }
+if ($search_thirdparty) {
+	$sql .= natural_search("s.nom", $search_thirdparty);
+}
 if ($search_email) {
 	$sql .= natural_search("d.email", $search_email);
 }
@@ -791,6 +796,9 @@ if ($search_categ > 0 || $search_categ == -2) {
 }
 if ($search_company) {
 	$query += ['search_company' => $search_company];
+}
+if ($search_thirdparty) {
+	$query += ['search_thirdparty' => $search_thirdparty];
 }
 if ($search_address != '') {
 	$query += ['search_address' => $search_address];
@@ -1072,6 +1080,12 @@ foreach ($arrayfields as $key => $val) {
 			print '<input class="flat maxwidth75imp" type="text" name="search_company" value="'.dol_escape_htmltag($search_company).'"></td>';
 			break;
 
+		// Linked to third party
+		case 'd.fk_soc':
+			print '<td class="liste_titre left">';
+			print '<input class="flat maxwidth75imp" type="text" name="search_thirdparty" value="'.dol_escape_htmltag($search_thirdparty).'"></td>';
+			break;
+
 		// Login
 		case 'd.login':
 			print '<td class="liste_titre left">';
@@ -1311,6 +1325,10 @@ foreach ($arrayfields as $key => $val) {
 			print_liste_field_titre($arrayfields['d.societe']['label'], $_SERVER["PHP_SELF"], 'companyname', '', $param, '', $sortfield, $sortorder);
 			$totalarray['nbfield']++;
 			break;
+		case 'd.fk_soc':
+			print_liste_field_titre($arrayfields['d.fk_soc']['label'], $_SERVER["PHP_SELF"], 's.nom', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
 		case 'd.login':
 			print_liste_field_titre($arrayfields['d.login']['label'], $_SERVER["PHP_SELF"], 'd.login', '', $param, '', $sortfield, $sortorder);
 			$totalarray['nbfield']++;
@@ -1457,6 +1475,21 @@ while ($i < $imaxinloop) {
 	}
 	$memberstatic->company = (string) $companyname;
 
+	// Data for the column Linked to third party (the third party was already fetched above)
+	$thirdpartynametoshow = '';
+	if (!empty($obj->socid)) {
+		if ($memberstatic->thirdparty->id > 0) {
+			$thirdpartynametoshow = $memberstatic->thirdparty->getNomUrl(1);
+		} else {
+			// Fetch of the third party failed, but we still have its id and name from the SQL
+			// of this page, so we can show the link anyway instead of an empty column.
+			$tmpthirdparty = new Societe($db);
+			$tmpthirdparty->id = (int) $obj->socid;
+			$tmpthirdparty->name = $obj->nom;
+			$thirdpartynametoshow = $tmpthirdparty->getNomUrl(1);
+		}
+	}
+
 	$object = $memberstatic;
 
 	if ($mode == 'kanban') {
@@ -1578,6 +1611,18 @@ while ($i < $imaxinloop) {
 					print '<td class="tdoverflowmax125">';
 					print $companynametoshow;
 					print "</td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Linked to third party
+				case 'd.fk_soc':
+					print '<td class="tdoverflowmax125">';
+					print $thirdpartynametoshow;
+					print "</td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
 					break;
 				// Login
 				case 'd.login':
