@@ -495,6 +495,7 @@ if ($result) {
 		if ($i > getDolGlobalInt('ACCOUNTANCY_MAX_TOO_MANY_LINES_TO_PROCESS', 10000)) {
 			$error++;
 			setEventMessages("ErrorTooManyLinesToProcessPleaseUseAMoreSelectiveFilter", null, 'errors');
+			$action = ''; // Cancel writing or export, show the page with the error
 			break;
 		}
 	}
