@@ -890,7 +890,7 @@ if ($action == 'doldecrypt' && $user->admin && $exampletodecrypt) {
 		unset($_SESSION['obfuscationkeycert_'.((int) $conf->entity)]);
 		unset($conf->cache['obfuscationkeycert_'.((int) $conf->entity)]);
 		// Reload obfuscationkey
-		require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlog.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlogcert.class.php';
 		$b = new BlockedLogCert($db);
 		$obfuscationkey = '';
 		try {
