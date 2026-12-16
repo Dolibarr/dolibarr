@@ -197,9 +197,17 @@ if (!getDolGlobalString('MAIN_REMOVE_INSTALL_WARNING')) {
 		print '<!-- show security warning -->';
 		print dol_string_onlythesehtmltags($messagetoshow, 1, 0, 0, 0, array('div', 'span', 'b', 'br'));
 		if (!empty($securitywarnings) && !empty($conf->use_javascript_ajax)) {
-			// Hide the security warnings for the current page view when user clicks on them, but not when user selects text
+			// Hide the security warnings when user clicks on them, but not when user selects text
 			// (by dragging, or with a double/triple click: so hiding is delayed to know if another click follows).
+			// The choice is remembered by the browser (localStorage) with a key that changes if the user or the warnings change.
+			$securitywarningskey = 'dolhidesecuritywarnings_'.((int) $user->id).'_'.md5(implode('', $securitywarnings));
 			print '<script nonce="'.getNonce().'" type="text/javascript">
+			var securitywarningskey = \''.dol_escape_js($securitywarningskey).'\';
+			try {
+				if (window.localStorage.getItem(securitywarningskey)) {
+					jQuery(".securitywarnings").hide();
+				}
+			} catch (e) {}
 			jQuery(document).ready(function() {
 				var securitywarningstimer = null;
 				jQuery(".securitywarnings").click(function(event) {
@@ -212,6 +220,9 @@ if (!getDolGlobalString('MAIN_REMOVE_INSTALL_WARNING')) {
 						if (window.getSelection().toString() === "") {
 							console.log("Click on .securitywarnings, we hide it");
 							securitywarningsdiv.hide();
+							try {
+								window.localStorage.setItem(securitywarningskey, "1");
+							} catch (e) {}
 						}
 					}, 300);
 				});
