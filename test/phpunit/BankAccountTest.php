@@ -249,6 +249,7 @@ class BankAccountTest extends CommonClassTest
 				$account = new Account($db);
 				$account->initAsSpecimen();
 				$account->ref = 'TRTEST'.$index;
+				$account->label = 'TRTEST'.$index;
 				$account->date_solde = dol_now();
 				$account->rappro = 1;
 				$this->assertGreaterThan(0, $account->create($user));
