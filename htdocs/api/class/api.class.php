@@ -135,6 +135,11 @@ class DolibarrApi
 				throw new RestException(403, 'Changing entity of an object using the APIs is not possible');
 			}
 
+			// An external user can't set or change the private note
+			if ($field == 'note_private' && is_object(DolibarrApiAccess::$user) && DolibarrApiAccess::$user->socid > 0 && (string) $value !== (string) (isset($object->note_private) ? $object->note_private : '')) {
+				throw new RestException(403, 'Setting the private note is not allowed for an external user');
+			}
+
 			// Sanitize the value using its type declared into ->fields of $object
 			if (!empty($object->fields) && !empty($object->fields[$field]) && !empty($object->fields[$field]['type'])) {
 				if (strpos($object->fields[$field]['type'], 'int') === 0 || strpos($object->fields[$field]['type'], 'double') === 0 || in_array($object->fields[$field]['type'], array('real', 'price', 'stock'))) {
@@ -363,6 +368,10 @@ class DolibarrApi
 		unset($object->mode_reglement);		// We use mode_reglement_id now
 		unset($object->cond_reglement);		// We use cond_reglement_id now
 		unset($object->note);				// We use note_public or note_private now
+		// The private note must never be returned to an external user
+		if (is_object(DolibarrApiAccess::$user) && DolibarrApiAccess::$user->socid > 0) {
+			unset($object->note_private);
+		}
 		unset($object->contact);			// We use contact_id now
 		unset($object->thirdparty);			// We use thirdparty_id or fk_soc or socid now
 		unset($object->warehouse);			// We use warehouse_id now
@@ -622,7 +631,9 @@ class DolibarrApi
 			$sql .= " FROM ".$this->db->prefix().$tablename." AS ".$tablealiastouse;
 			$sql .= ' LIMIT 0';
 
-			$resql = $this->db->query($sql);
+			// usesavepoint = 1 so a probe in error does not abort the surrounding transaction: on PostgreSQL, once a probe fails,
+			// the next probes would fail with DB_ERROR_25P02 and lasterror() would keep the previous probe error message.
+			$resql = $this->db->query($sql, 1);
 			if ($resql) {
 				$this->db->free($resql);
 				continue; // All referenced columns of this alias exist

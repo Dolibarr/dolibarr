@@ -1121,8 +1121,8 @@ function GETPOSTDATE($prefix, $hourTime = '', $gm = 'auto', $saverestore = '')
  *  @param 'int'|'intcomma'|'array'|'array:int'|'array:intcomma'|'array:alpha'|'array:alphanohtml'|'array:aZ09'|'array:restricthtml'|'password'|'email'|'alpha'|'alphanohtml'|'alphanohtmlquote'|'nohtml'|'restricthtml'|'alphawithlgt'|'aZ09'|'aZ'|'aZ09arobase'|'aZ09comma'|'url'|'san_alpha'|'custom'|'none'|'restricthtmlallowclass'|'restricthtmlallowunvalid'|'restricthtmlallowiframe'|'restricthtmlallowlinkscript'|'' $check Type of check
  *                                                                                                                                                                                                                                                                                                                                                                                                                                    '' or 'none'=no check (deprecated)
  *                                                                                                                                                                                                                                                                                                                                                                                                                                    'password'=allow characters for a password
- *                                                                                                                                                                                                                                                                                                                                                                                                                                    'email'=allow characters for an email "email@domain.com"
- *                                                                                                                                                                                                                                                                                                                                                                                                                                    'url'=allow characters for an url
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'email'=allow characters for an email "email@domain.com" (when option MAIN_ALLOW_UTF8_FOR_EMAILS is on, UTF-8/EAI/SMTPUTF8 emails are also kept)
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'url'=allow characters for an url (when option MAIN_ALLOW_UTF8_FOR_URLS is on, UTF-8/internationalized urls are also kept)
  *                                                                                                                                                                                                                                                                                                                                                                                                                                    'array', 'array:restricthtml' or 'array:aZ09' to check it's an array
  *                                                                                                                                                                                                                                                                                                                                                                                                                                    'int'=check it's numeric (integer or float)
  *                                                                                                                                                                                                                                                                                                                                                                                                                                    'intcomma'=check it's integer+comma ('1,2,3,4...')
@@ -1471,11 +1471,25 @@ function sanitizeVal($out = '', $check = 'alphanohtml', $filter = null, $options
 			}
 			break;
 		case 'email':
-			$out = filter_var($out, FILTER_SANITIZE_EMAIL);
+			if (getDolGlobalBool('MAIN_ALLOW_UTF8_FOR_EMAILS') && !is_array($out)) {
+				// EAI email addresses (RFC 6531) can contain UTF-8 chars. We can't use FILTER_SANITIZE_EMAIL because
+				// it removes all non ASCII chars and would break the email. So we use the same allowed chars, plus UTF-8 letters, marks and digits.
+				$tmpval = preg_replace('/[^\p{L}\p{M}\p{N}!#$%&\'*+\-=?^_`{|}~@.\[\]]/u', '', $out);
+				$out = is_null($tmpval) ? '' : $tmpval;	// preg_replace returns null if value is not a valid UTF-8 string
+			} else {
+				$out = filter_var($out, FILTER_SANITIZE_EMAIL);
+			}
 			break;
 		case 'url':
 			//$out = filter_var($out, FILTER_SANITIZE_URL);	// Not reliable, replaced with FILTER_VALIDATE_URL
-			$out = preg_replace('/[^:\/\[\]a-z0-9@\$\'\*\~\.\-_,;\?\!=%&+#]+/i', '', $out);
+			if (getDolGlobalBool('MAIN_ALLOW_UTF8_FOR_URLS') && !is_array($out)) {
+				// Internationalized URLs/IRIs (RFC 3987) can contain UTF-8 chars, like the email case with MAIN_ALLOW_UTF8_FOR_EMAILS.
+				// We use the same allowed chars, plus UTF-8 letters, marks and digits.
+				$tmpval = preg_replace('/[^\p{L}\p{M}\p{N}:\/\[\]@\$\'\*\~\.\-_,;\?\!=%&+#]+/u', '', $out);
+				$out = is_null($tmpval) ? '' : $tmpval;	// preg_replace returns null if value is not a valid UTF-8 string
+			} else {
+				$out = preg_replace('/[^:\/\[\]a-z0-9@\$\'\*\~\.\-_,;\?\!=%&+#]+/i', '', $out);
+			}
 			// TODO Allow ( ) but only into password of https://login:password@domain...
 			break;
 		case 'aZ':

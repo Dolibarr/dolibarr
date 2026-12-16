@@ -850,9 +850,11 @@ class Utils
 	 * @param	int<0,1>	$noescapecommand	1=Do not escape command. Warning: Using this parameter needs you already have sanitized the $command parameter. If not, it will lead to security vulnerability.
 	 * 											This parameter is provided for backward compatibility with external modules. Always use 0 in core.
 	 * @param	?string		$redirectionfileerr	If defined, a redirection of error is added to this file instead of to channel 1.
+	 * @param	string|string[]	$sensitivevalues	Value or array of values (password, token...) included into the command, to hide in the logs.
+	 *                                              The caller must provide it if the command contains a secret. The returned result, output and error are not modified.
 	 * @return	array{result:int,output:string,error:string}	array('result'=>...,'output'=>...,'error'=>...). result = 0 means OK.
 	 */
-	public function executeCLI($command, $outputfile, $execmethod = 0, $redirectionfile = null, $noescapecommand = 0, $redirectionfileerr = null)
+	public function executeCLI($command, $outputfile, $execmethod = 0, $redirectionfile = null, $noescapecommand = 0, $redirectionfileerr = null, $sensitivevalues = array())
 	{
 		global $langs;
 
@@ -902,7 +904,7 @@ class Utils
 			$execmethod = 1;
 		}
 		//$execmethod=1;
-		dol_syslog("Utils::executeCLI execmethod=".$execmethod." command=".$command, LOG_DEBUG);
+		dol_syslog("Utils::executeCLI execmethod=".$execmethod." command=".self::hideSensitiveValues($command, $sensitivevalues), LOG_DEBUG);
 		$output_arr = array();
 
 		if ($execmethod == 1) {
@@ -924,7 +926,7 @@ class Utils
 		if ($execmethod == 2) {	// With this method, there is no way to get the return code, only output
 			$handle = fopen($outputfile, 'w+b');
 			if ($handle) {
-				dol_syslog("Utils::executeCLI run command ".$command);
+				dol_syslog("Utils::executeCLI run command ".self::hideSensitiveValues($command, $sensitivevalues));
 				$handlein = popen($command, 'r');
 				while (!feof($handlein)) {
 					$read = fgets($handlein);
@@ -947,6 +949,44 @@ class Utils
 		dol_syslog("Utils::executeCLI result=".$result." output=".$output." error=".$error, LOG_DEBUG);
 
 		return array('result' => $result, 'output' => $output, 'error' => $error);
+	}
+
+	/**
+	 * Replace the sensitive values (password, token...) found into a text, like a command line to log, with '*****'.
+	 * The forms escaped by escapeshellarg() and escapeshellcmd() are replaced too, as they are the ones found into a command line.
+	 * Note: a very short value may also hide other parts of the text.
+	 *
+	 * @param	string			$text				Text to clean
+	 * @param	string|string[]	$sensitivevalues	Value or array of values to hide. Empty values are ignored.
+	 * @return	string								Text with the sensitive values replaced
+	 */
+	public static function hideSensitiveValues($text, $sensitivevalues)
+	{
+		if (!is_array($sensitivevalues)) {
+			$sensitivevalues = array($sensitivevalues);
+		}
+
+		$search = array();
+		foreach ($sensitivevalues as $sensitivevalue) {
+			$sensitivevalue = (string) $sensitivevalue;
+			if ($sensitivevalue === '') {
+				continue;
+			}
+			$search[] = $sensitivevalue;
+			$search[] = escapeshellarg($sensitivevalue);
+			$search[] = escapeshellcmd($sensitivevalue);
+			$search[] = escapeshellcmd(escapeshellarg($sensitivevalue));
+		}
+		if (empty($search)) {
+			return $text;
+		}
+
+		// The longest forms are replaced first, so an escaped form is not left partially visible
+		$search = array_values(array_unique($search));
+		$lengths = array_map('dol_strlen', $search);
+		array_multisort($lengths, SORT_DESC, $search);
+
+		return str_replace($search, '*****', $text);
 	}
 
 	/**

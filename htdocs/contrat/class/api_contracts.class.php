@@ -93,7 +93,14 @@ class Contracts extends DolibarrApi
 			throw new RestException(403, 'Access to this contract is not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
-		$this->contract->fetchObjectLinked();
+		// Only linkedObjectsIds is returned (_cleanObjectDatas() removes linkedObjects), so do not load the linked objects
+		if ($this->contract->id > 0) {
+			$resultlinked = $this->contract->fetchObjectLinked(null, '', null, '', 'OR', 1, 'sourcetype', 0);
+			if ($resultlinked < 0) {
+				dol_syslog(__METHOD__.' Error when retrieving objects linked to contract: '.$this->db->lasterror(), LOG_ERR);
+				throw new RestException(503, 'Error when retrieving objects linked to contract');
+			}
+		}
 
 		if (!$withLines) {
 			unset($this->contract->lines);
