@@ -379,10 +379,25 @@ if (empty($reshook)) {
 		$discount = new DiscountAbsolute($db);
 		$result = $discount->fetch(GETPOSTINT("discountid"));
 		if ($result > 0 && $object->id > 0 && $discount->fk_invoice_supplier == $object->id) {	// The credit note must be linked to this invoice
-			$discount->unlink_invoice();
-			$object->fetch($id);
-			if ($object->paye == 1 && (float) $object->getRemainToPay() > 0) {
-				$object->setUnpaid($user);
+			$db->begin();
+
+			$result = $discount->unlink_invoice();
+			if ($result < 0) {
+				$error++;
+				setEventMessages($discount->error, $discount->errors, 'errors');
+			}
+			if (!$error && $object->paye == 1 && (float) $object->getRemainToPay() > 0) {
+				$result = $object->setUnpaid($user);
+				if ($result < 0) {
+					$error++;
+					setEventMessages($object->error, $object->errors, 'errors');
+				}
+			}
+
+			if (!$error) {
+				$db->commit();
+			} else {
+				$db->rollback();
 			}
 		} else {
 			setEventMessages($langs->trans("ErrorRecordNotFound"), null, 'errors');
@@ -1307,6 +1322,7 @@ if (empty($reshook)) {
 							$line->total_ttc = -$line->total_ttc;
 							$line->total_localtax1 = -$line->total_localtax1;
 							$line->total_localtax2 = -$line->total_localtax2;
+							$line->multicurrency_subprice = -$line->multicurrency_subprice;
 							$line->multicurrency_total_ht = -$line->multicurrency_total_ht;
 							$line->multicurrency_total_tva = -$line->multicurrency_total_tva;
 							$line->multicurrency_total_ttc = -$line->multicurrency_total_ttc;
@@ -1468,6 +1484,12 @@ if (empty($reshook)) {
 				// Auto calculation of date due if not filled by user
 				if (empty($object->date_echeance)) {
 					$object->date_echeance = $object->calculate_date_lim_reglement();
+					if (is_string($object->date_echeance) && !is_numeric($object->date_echeance)) {
+						// The payment term returned an error message instead of a date
+						$langs->load('errors');
+						$object->error = $langs->trans('ErrorPaymentTermCannotComputeDueDate');
+						$error++;
+					}
 				}
 
 				$object->fetch_thirdparty();
@@ -2131,7 +2153,7 @@ if (empty($reshook)) {
 		}
 
 		if (!$error && isModEnabled('variants') && $prod_entry_mode != 'free') {
-			if ($combinations = GETPOST('combinations', 'array:alphanohtml')) {
+			if ($combinations = array_filter(GETPOST('combinations', 'array:alphanohtml'))) {
 				//Check if there is a product with the given combination
 				$prodcomb = new ProductCombination($db);
 
@@ -3676,7 +3698,7 @@ if ($action == 'create') {
 			}
 
 			// Create a form table
-			$formquestion = array('text' => $langs->trans("ConfirmClassifyPaidPartiallyQuestion"), 0 => array('type' => 'radio', 'name' => 'close_code', 'label' => $langs->trans("Reason"), 'values' => $arrayreasons), 1 => array('type' => 'text', 'name' => 'close_note', 'label' => $langs->trans("Comment"), 'value' => '', 'morecss' => 'minwidth300'));
+			$formquestion = array('text' => $langs->trans("ConfirmClassifyPaidPartiallyQuestion"), 0 => array('type' => 'radio', 'name' => 'close_code', 'label' => $langs->trans("Reason"), 'values' => $arrayreasons), 1 => array('type' => 'text', 'name' => 'close_note', 'moreattr' => 'maxlength="128"', 'label' => $langs->trans("Comment"), 'value' => '', 'morecss' => 'minwidth300'));
 			// Incomplete payment. We ask if the reason is discount or other
 			$formconfirm = $form->formconfirm($_SERVER["PHP_SELF"].'?facid='.$object->id, $langs->trans('ClassifyPaid'), $langs->trans('ConfirmClassifyPaidPartially', $object->ref), 'confirm_paid_partially', $formquestion, "yes", 1, 310);
 		}
@@ -3697,7 +3719,7 @@ if ($action == 'create') {
 			$arrayreasons[$close[2]['code']] = $close[2]['reason'];
 
 			// Create a form table
-			$formquestion = array('text' => $langs->trans("ConfirmCancelBillQuestion"), 0 => array('type' => 'radio', 'name' => 'close_code', 'label' => $langs->trans("Reason"), 'values' => $arrayreasons), 1 => array('type' => 'text', 'name' => 'close_note', 'label' => $langs->trans("Comment"), 'value' => '', 'morecss' => 'minwidth300'));
+			$formquestion = array('text' => $langs->trans("ConfirmCancelBillQuestion"), 0 => array('type' => 'radio', 'name' => 'close_code', 'label' => $langs->trans("Reason"), 'values' => $arrayreasons), 1 => array('type' => 'text', 'name' => 'close_note', 'moreattr' => 'maxlength="128"', 'label' => $langs->trans("Comment"), 'value' => '', 'morecss' => 'minwidth300'));
 
 			$formconfirm = $form->formconfirm($_SERVER['PHP_SELF'].'?id='.$object->id, $langs->trans('CancelBill'), $langs->trans('ConfirmCancelBill', $object->ref), 'confirm_canceled', $formquestion, "yes", 1, 280);
 		}
@@ -4672,7 +4694,7 @@ if ($action == 'create') {
 
 					$url_button[] = array(
 						'lang' => 'subtotals',
-						'enabled' => true,
+						'enabled' => (bool) getDolGlobalString('SUBTOTAL_TITLE_'.strtoupper($object->element)),
 						'perm' => (bool) $usercancreate,
 						'label' => $langs->trans('AddTitleLine'),
 						'url' => dolBuildUrl('/fourn/facture/card.php', ['id' => $object->id, 'action' => 'add_title_line'], true)
@@ -4680,7 +4702,7 @@ if ($action == 'create') {
 
 					$url_button[] = array(
 						'lang' => 'subtotals',
-						'enabled' => true,
+						'enabled' => (bool) getDolGlobalString('SUBTOTAL_'.strtoupper($object->element)),
 						'perm' => (bool) $usercancreate,
 						'label' => $langs->trans('AddSubtotalLine'),
 						'url' => dolBuildUrl('/fourn/facture/card.php', ['id' => $object->id, 'action' => 'add_subtotal_line'], true)
@@ -4688,7 +4710,7 @@ if ($action == 'create') {
 
 					$url_button[] = array(
 						'lang' => 'subtotals',
-						'enabled' => true,
+						'enabled' => (bool) getDolGlobalString('SUBTOTAL_TEXT_'.strtoupper($object->element)),
 						'perm' => (bool) $usercancreate,
 						'label' => $langs->trans('AddTextLine'),
 						'url' => dolBuildUrl($_SERVER['PHP_SELF'], ['id' => $object->id, 'action' => 'add_text_line'], true)

@@ -394,7 +394,7 @@ if (getDolGlobalString('AI_MCP_ENABLED')) {
 	// Use -1 when not set, so select_dolusers() does not preselect the current user
 	print $form->select_dolusers(getDolGlobalInt('AI_MCP_USER_ID', -1), 'AI_MCP_USER_ID', 1);
 	print '</div>';
-	print '<span class="opacitymedium small">' . $langs->trans("DedicatedUserRecommendation") . '</span>';
+	print '<span class="opacitymedium small hideonsmartphone">' . $langs->trans("DedicatedUserRecommendation") . '</span>';
 	print '</td>';
 	print '<td></td>';
 	print '</tr>';
@@ -407,7 +407,7 @@ if (getDolGlobalString('AI_MCP_ENABLED')) {
 	print '<input type="password" class="minwidth400 input-icon-password" id="AI_MCP_API_KEY" name="AI_MCP_API_KEY" value="'.dolPrintHTMLForAttribute($apiKey).'" autocomplete="new-password">';
 	print showEyeForField('eyeAI_MCP_API_KEY', 'AI_MCP_API_KEY');
 	if (!$apiKey) {
-		print ' <span class="opacitymedium">' . $langs->trans("NoKeyWarning") . '</span>';
+		print ' <span class="opacitymedium hideonsmartphone">' . $langs->trans("NoKeyWarning") . '</span>';
 	}
 	print '</td>';
 	print '<td class="right nowraponall">';

@@ -442,7 +442,7 @@ $coldisplay++;
 	<?php if (getDolGlobalString('MAIN_VIEW_LINE_NUMBER')) { ?>
 		<td class="linecolnum center"></td>
 	<?php } ?>
-	<td colspan="<?php echo $coldisplay - (!getDolGlobalString('MAIN_VIEW_LINE_NUMBER') ? 0 : 1) ?>"><?php echo $langs->trans('ServiceLimitedDuration').' '.$langs->trans('From').' '; ?>
+	<td colspan="<?php echo $coldisplay - (!getDolGlobalString('MAIN_VIEW_LINE_NUMBER') ? 0 : 1) ?>"><?php echo '<span class="opacitymedium" title="'.dolPrintHTMLForAttribute($langs->transnoentities('ServiceLimitedDuration')).'">'.$langs->trans('From').'</span> '; ?>
 	<?php
 	$prefillDates = false;
 	$date_start_prefill = 0;
@@ -462,7 +462,7 @@ $coldisplay++;
 	}
 	$hourmin = getDolGlobalInt('MAIN_USE_HOURMIN_IN_DATE_RANGE');
 	print $form->selectDate($line->date_start, 'date_start', $hourmin, $hourmin, $line->date_start ? 0 : 1, "updateline", 1, 0);
-	print ' '.$langs->trans('to').' ';
+	print ' <span class="opacitymedium" title="'.dolPrintHTMLForAttribute($langs->transnoentities('ServiceLimitedDuration')).'">'.$langs->trans('to').'</span> ';
 	print $form->selectDate($line->date_end, 'date_end', $hourmin, $hourmin, $line->date_end ? 0 : 1, "updateline", 1, 0);
 	if ($prefillDates) {
 		echo ' <span class="small"><a href="#" id="prefill_service_dates">'.$langs->trans('FillWithLastServiceDates').'</a></span>';

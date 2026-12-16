@@ -2,7 +2,7 @@
 
 This is the equivalent of `dev/build/docker-vibe` (Mistral Vibe) for Claude Code.
 The image provides the same tools (PHP, phpunit, phpstan, phan, phpcs, hurl, gh, tx, pre-commit, rtk, mariadb client, ...),
-including Playwright for Python and Chromium (browsers into `/opt/pw-browsers`, full browser also at `/usr/local/bin/chromium`)
+including Playwright for Python and Chromium (browsers into `/opt/pw-browsers`, headless shell also at `/usr/local/bin/chromium`)
 to test pages in a browser and take screenshots, and the same protections (no email can be sent from the container). See `dev/build/docker-vibe/README.md` for the details
 of the common parts. The files `open-on-host`, `xdg-open-shim`, `smtpblock.sh`, `sendmail-stub` and `bashrc-prompt` are shared with docker-vibe: they are
 taken from the directory `dev/build/docker-vibe` when the image is built.
@@ -77,6 +77,11 @@ gh auth login -h github.com -p https -w
 (or for a branch maintener: gh auth login -h github.com -p https -w -s workflow)
 gh auth status
 ````
+
+When claudes.sh is launched by another unix user than the one logged in to gh (root for example,
+which has no gh token), add `--unix-user <unix_user>` to share the gh token of this user instead.
+By default, when claudes.sh is launched by root and root has no gh token, the token of the user who
+ran sudo (SUDO_USER) is used.
 
 
 ## Run Claude Code into a container

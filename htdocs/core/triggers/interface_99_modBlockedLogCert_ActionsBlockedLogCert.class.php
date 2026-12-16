@@ -105,7 +105,7 @@ class InterfaceActionsBlockedLogCert extends DolibarrTriggers
 		// Detect if a certified version was installed on an old version. So we can force the user to redo the configuration step with new requirements.
 		if (is_object($mysoc) && $mysoc->country_code == 'FR' && $isqualified && !isRegistrationDataSavedAndPushedCert()) {
 			$errmsg = 'Error: You are using Dolibarr with the module "Blocked Log" to be compliant with the French Law Finance certification, but the registration step was not done or is not complete';
-			$errmsg .= ' (MAIN_FIRST_REGISTRATION_OK_DATE='.getDolGlobalString('MAIN_FIRST_REGISTRATION_OK_DATE').', BLOCKEDLOGCERT_REGISTRATION_NAME='.getDolGlobalString('BLOCKEDLOGCERT_REGISTRATION_NAME').', BLOCKEDLOGCERT_REGISTRATION_EMAIL='.getDolGlobalString('BLOCKEDLOGCERT_REGISTRATION_EMAIL');
+			$errmsg .= ' (MAIN_FIRST_REGISTRATIONCERT_OK_DATE='.getDolGlobalString('MAIN_FIRST_REGISTRATIONCERT_OK_DATE').', BLOCKEDLOGCERT_REGISTRATION_NAME='.getDolGlobalString('BLOCKEDLOGCERT_REGISTRATION_NAME').', BLOCKEDLOGCERT_REGISTRATION_EMAIL='.getDolGlobalString('BLOCKEDLOGCERT_REGISTRATION_EMAIL');
 			$errmsg .= ', MAIN_INFO_SIREN='.getDolGlobalString('MAIN_INFO_SIREN').', MAIN_INFO_SIRET='.getDolGlobalString('MAIN_INFO_SIRET').').';
 			$errmsg .= ' Try to reenable the module BlockedLog.';
 			dol_syslog($errmsg, LOG_ERR);
@@ -133,7 +133,7 @@ class InterfaceActionsBlockedLogCert extends DolibarrTriggers
 
 		dol_syslog("Trigger '".$this->name."' for action '".$action."' launched by ".__FILE__.". id=".$object->id);
 
-		require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlog.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/class/blockedlogcert.class.php';
 		$b = new BlockedLogCert($this->db);
 		$b->loadTrackedEvents();			// Get the list of tracked events into $b->trackedevents
 
