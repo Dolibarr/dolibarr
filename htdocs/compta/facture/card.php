@@ -1361,7 +1361,7 @@ if (empty($reshook)) {
 				if ($amounttoconvert !== '' && $amounttoconvert !== null) {
 					$convertedttc = $amounttoconvert; // Amount typed on the confirmation page to convert only a part of the credit note
 				}
-				$ratioforconvert = price2num($convertedttc / abs((float) $object->total_ttc), 'MU');
+				$ratioforconvert = (float) price2num($convertedttc / abs((float) $object->total_ttc), 'MU');
 			}
 			if ($ratioforconvert < 1) {
 				foreach ($amount_ht as $vatrate => $val) {
