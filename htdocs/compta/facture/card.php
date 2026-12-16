@@ -1281,7 +1281,18 @@ if (empty($reshook)) {
 			}
 		}
 
-		if ($canconvert) {
+		// Check the amount to convert into a discount (for a credit note, we can convert only a part of the remaining amount, so the remaining part can be refunded later)
+		$erroronamounttoconvert = 0;
+		$amounttoconvert = price2num(GETPOST('amounttoconvert', 'alpha'), 'MT');
+		if ($object->type == Facture::TYPE_CREDIT_NOTE && $amounttoconvert !== '' && $amounttoconvert !== null) {
+			$remainingtoconvert = price2num(abs((float) $object->total_ttc) - abs($sumofpaymentforconvert), 'MT');
+			if ($amounttoconvert <= 0 || $amounttoconvert > $remainingtoconvert) {
+				$erroronamounttoconvert++;
+				setEventMessages($langs->trans('ErrorAmountToConvertExceedsRemaining', price($remainingtoconvert)), null, 'errors');
+			}
+		}
+
+		if ($canconvert && empty($erroronamounttoconvert)) {
 			$db->begin();
 
 			$amount_ht = $amount_tva = $amount_ttc = $amount_localtax1 = $amount_localtax2 = array();
@@ -1337,21 +1348,31 @@ if (empty($reshook)) {
 			 @phan-var-force array<string,float> $multicurrency_amount_tva
 			 @phan-var-force array<string,float> $multicurrency_amount_ttc';
 
-			// If some payments were already done, we change the amount to pay using same prorate
-			if (getDolGlobalString('INVOICE_ALLOW_REUSE_OF_CREDIT_WHEN_PARTIALLY_REFUNDED') && $object->type == Facture::TYPE_CREDIT_NOTE) {
-				$alreadypaid = $object->getSommePaiement(); // This can be not 0 if we allow to create credit to reuse from credit notes partially refunded.
-				if ($alreadypaid && abs($alreadypaid) < abs($object->total_ttc)) {
-					$ratio = abs(($object->total_ttc - $alreadypaid) / $object->total_ttc);
-					foreach ($amount_ht as $vatrate => $val) {
-						$amount_ht[$vatrate] = price2num($amount_ht[$vatrate] * $ratio, 'MU');
-						$amount_tva[$vatrate] = price2num($amount_tva[$vatrate] * $ratio, 'MU');
-						$amount_ttc[$vatrate] = price2num($amount_ttc[$vatrate] * $ratio, 'MU');
-						$amount_localtax1[$vatrate] = price2num($amount_localtax1[$vatrate] * $ratio, 'MU');
-						$amount_localtax2[$vatrate] = price2num($amount_localtax2[$vatrate] * $ratio, 'MU');
-						$multicurrency_amount_ht[$vatrate] = price2num($multicurrency_amount_ht[$vatrate] * $ratio, 'MU');
-						$multicurrency_amount_tva[$vatrate] = price2num($multicurrency_amount_tva[$vatrate] * $ratio, 'MU');
-						$multicurrency_amount_ttc[$vatrate] = price2num($multicurrency_amount_ttc[$vatrate] * $ratio, 'MU');
+			// If some payments were already done, or if only a part of the credit note must be converted, we change the amounts using same prorate
+			$ratioforconvert = 1;
+			if ($object->type == Facture::TYPE_CREDIT_NOTE) {
+				$convertedttc = abs((float) $object->total_ttc);
+				if (getDolGlobalString('INVOICE_ALLOW_REUSE_OF_CREDIT_WHEN_PARTIALLY_REFUNDED')) {
+					$alreadypaid = $object->getSommePaiement(); // This can be not 0 if we allow to create credit to reuse from credit notes partially refunded.
+					if ($alreadypaid && abs($alreadypaid) < abs($object->total_ttc)) {
+						$convertedttc = price2num($convertedttc - abs((float) $alreadypaid), 'MT');
 					}
+				}
+				if ($amounttoconvert !== '' && $amounttoconvert !== null) {
+					$convertedttc = $amounttoconvert; // Amount typed on the confirmation page to convert only a part of the credit note
+				}
+				$ratioforconvert = price2num($convertedttc / abs((float) $object->total_ttc), 'MU');
+			}
+			if ($ratioforconvert < 1) {
+				foreach ($amount_ht as $vatrate => $val) {
+					$amount_ht[$vatrate] = price2num($amount_ht[$vatrate] * $ratioforconvert, 'MU');
+					$amount_tva[$vatrate] = price2num($amount_tva[$vatrate] * $ratioforconvert, 'MU');
+					$amount_ttc[$vatrate] = price2num($amount_ttc[$vatrate] * $ratioforconvert, 'MU');
+					$amount_localtax1[$vatrate] = price2num($amount_localtax1[$vatrate] * $ratioforconvert, 'MU');
+					$amount_localtax2[$vatrate] = price2num($amount_localtax2[$vatrate] * $ratioforconvert, 'MU');
+					$multicurrency_amount_ht[$vatrate] = price2num($multicurrency_amount_ht[$vatrate] * $ratioforconvert, 'MU');
+					$multicurrency_amount_tva[$vatrate] = price2num($multicurrency_amount_tva[$vatrate] * $ratioforconvert, 'MU');
+					$multicurrency_amount_ttc[$vatrate] = price2num($multicurrency_amount_ttc[$vatrate] * $ratioforconvert, 'MU');
 				}
 			}
 			//var_dump($amount_ht);var_dump($amount_tva);var_dump($amount_ttc);exit;
@@ -1506,7 +1527,8 @@ if (empty($reshook)) {
 				// Set invoice as paid, unless it's a down payment converted to credit without any payment received
 				// (option DEPOSIT_CAN_BE_CONVERTED_AS_AVAILABLE_CREDIT_EVEN_IF_NOT_YET_PAID allows creating the discount/credit even if the down payment
 				// has not been paid yet; in that case we must NOT mark it as paid since no payment was actually received)
-				$skipSetPaid = ($object->type == Facture::TYPE_DEPOSIT && getDolGlobalInt('DEPOSIT_CAN_BE_CONVERTED_AS_AVAILABLE_CREDIT_EVEN_IF_NOT_YET_PAID') && price2num($object->getSommePaiement(), 'MT') == 0);
+				// If only a part of the credit note was converted, we must NOT mark it as paid so the remaining part can be refunded later.
+				$skipSetPaid = ($object->type == Facture::TYPE_DEPOSIT && getDolGlobalInt('DEPOSIT_CAN_BE_CONVERTED_AS_AVAILABLE_CREDIT_EVEN_IF_NOT_YET_PAID') && price2num($object->getSommePaiement(), 'MT') == 0) || ($object->type == Facture::TYPE_CREDIT_NOTE && $ratioforconvert < 1);
 
 				if ($skipSetPaid) {
 					$object->fetch($object->id);    // Reload properties
@@ -5488,6 +5510,15 @@ if ($action == 'create') {
 		}
 		$text = $langs->trans('ConfirmConvertToReduc', strtolower($langs->transnoentities($type_fac)));
 		$text .= '<br>'.$langs->trans('ConfirmConvertToReduc2');
+		// For a credit note, allow to convert only a part of the remaining amount into a discount (the remaining part can be refunded later)
+		if ($object->type == Facture::TYPE_CREDIT_NOTE) {
+			$sumofpaymentforquestion = (float) $object->getSommePaiement();
+			$remainingforquestion = price2num(abs((float) $object->total_ttc) - abs($sumofpaymentforquestion), 'MT');
+			if ($remainingforquestion < 0) {
+				$remainingforquestion = 0;
+			}
+			$text .= '<br>'.$form->textwithpicto($langs->trans('AmountToConvertToDiscount').' <input type="text" class="flat maxwidth100" name="amounttoconvert" value="'.price($remainingforquestion).'">', $langs->trans('AmountToConvertToDiscountHelp'), 1, 'help');
+		}
 		$formconfirm = $form->formconfirm($_SERVER['PHP_SELF'].'?facid='.$object->id, $langs->trans('ConvertToReduc'), $text, 'confirm_converttoreduc', '', "yes", 2);
 	}
 
@@ -7399,7 +7430,7 @@ if ($action == 'create') {
 					print '<a class="butAction'.($conf->use_javascript_ajax ? ' reposition' : '').'" href="'.$_SERVER["PHP_SELF"].'?facid='.$object->id.'&action=converttoreduc&token='.newToken().'">'.$langs->trans('ConvertExcessReceivedToReduc').'</a>';
 				}
 				// For credit note
-				if ($object->type == Facture::TYPE_CREDIT_NOTE && $object->status == Facture::STATUS_VALIDATED && $object->paye == 0 && $usercancreate
+				if ($object->type == Facture::TYPE_CREDIT_NOTE && $object->status == Facture::STATUS_VALIDATED && $object->paye == 0 && $usercancreate && empty($discount->id)
 					&& (getDolGlobalString('INVOICE_ALLOW_REUSE_OF_CREDIT_WHEN_PARTIALLY_REFUNDED') || $sumofpayment == 0) && $object->total_ht < 0
 				) {
 					print '<a class="butAction classfortooltip'.($conf->use_javascript_ajax ? ' reposition' : '').'" href="'.$_SERVER["PHP_SELF"].'?facid='.$object->id.'&action=converttoreduc&token='.newToken().'" title="'.dol_escape_htmltag($langs->trans("ConfirmConvertToReduc2")).'">'.$langs->trans('ConvertToReduc').'</a>';
