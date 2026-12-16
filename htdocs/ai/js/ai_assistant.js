@@ -1732,12 +1732,12 @@ export function initAiAssistant(container) {
     };
     let paletteTools = null;
 
-    // "/tools" stays the debug command of the chat; any other "/..." line is the palette.
+    // "/tools" and "/toolsmcp" stay the debug commands of the chat; any other "/..." line is the palette.
     // Commands the chat answers by itself (sendMessage): never caught by the palette.
-    const CHAT_LOCAL_COMMANDS = ['/tools', '/new', '/clear', '/status', '/help', '/reload'];
+    const CHAT_LOCAL_COMMANDS = ['/tools', '/toolsmcp', '/new', '/clear', '/status', '/help', '/reload'];
 
     // Commands of the chat shown in the palette (run by handleQuery()), with their label key.
-    const PALETTE_LOCALS = [['help', 'AIHelpHelp'], ['new', 'AIHelpClear'], ['status', 'AIHelpStatus'], ['tools', 'AIHelpTools'], ['reload', 'AIHelpReload']];
+    const PALETTE_LOCALS = [['help', 'AIHelpHelp'], ['new', 'AIHelpClear'], ['status', 'AIHelpStatus'], ['tools', 'AIHelpTools'], ['toolsmcp', 'AIHelpToolsMcp'], ['reload', 'AIHelpReload']];
     // The whole name of one of them typed: the palette stays open on it until Enter.
     function paletteLocalTyped(v) {
         return typeof v === 'string' && PALETTE_LOCALS.some((l) => v.trim().toLowerCase() === '/' + l[0]);
@@ -3056,8 +3056,8 @@ export function initAiAssistant(container) {
         }
 
         if (!isResend) {
-            // Internal "/tools" debug command: no raw text, so it is never saved in the history nor sent as context
-            appendMsg('user', displayHtml, null, (query === '/tools' && !readyDocs.length) ? null : (query || t('AIContextAttachmentOnly')));
+            // Internal "/tools" and "/toolsmcp" debug commands: no raw text, so never saved in the history nor sent as context
+            appendMsg('user', displayHtml, null, ((query === '/tools' || query === '/toolsmcp') && !readyDocs.length) ? null : (query || t('AIContextAttachmentOnly')));
             clearChip();
         }
         lastSent = { sentQuery: sentQuery, query: query };
@@ -3129,8 +3129,8 @@ export function initAiAssistant(container) {
                 }
                 if (intent.tool === 'ask_for_clarification' && intent.arguments && intent.arguments.thirdparty_choice) { handleThirdpartyChoice(intent.arguments.question || '', intent.arguments.thirdparty_choice); input.disabled = false; input.focus(); return; }
                 if (intent.tool === 'ask_for_clarification') { const a = intent.arguments || {}; handleClarification(a.question || a.reason || (a.missing_argument ? t('MissingInformation') + ': ' + a.missing_argument : t('CouldYouClarify')), query); input.disabled = false; input.focus(); return; }
-                if (query === '/tools' && intent.tool === 'respond_to_user' && intent.arguments && typeof intent.arguments.html === 'string') {
-                    // Debug output of /tools, built and escaped server side: shown as is,
+                if ((query === '/tools' || query === '/toolsmcp') && intent.tool === 'respond_to_user' && intent.arguments && typeof intent.arguments.html === 'string') {
+                    // Debug output of /tools or /toolsmcp, built and escaped server side: shown as is,
                     // never sent back as context. Only for that query: an 'html' argument
                     // coming from the model is never trusted.
                     appendMsg('bot', intent.arguments.html); input.disabled = false; input.focus(); return;
