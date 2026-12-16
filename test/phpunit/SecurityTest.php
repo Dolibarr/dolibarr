@@ -407,8 +407,8 @@ class SecurityTest extends CommonClassTest
 		$decodedstring = dol_string_onlythesehtmltags($stringtotest, 1, 1, 1, 0, array(), 1);
 		$this->assertEquals('text <link href="aaa"> text', $decodedstring, 'Function did not sanitize correctly with test 4b');
 
-		$decodedstring = dol_string_onlythesehtmltags('<p  class="x">a</p>', 1, 1, 1);
-		$this->assertEquals('<p >a</p>', $decodedstring, 'Function did not sanitize correctly with test 5a');
+		$decodedstring = dol_string_onlythesehtmltags('<p  class="x" title="aaa  bbb">a</p><p class=btn-primary>b</p>', 1, 1, 1);
+		$this->assertEquals('<p title="aaa  bbb">a</p><p>b</p>', $decodedstring, 'Function did not sanitize correctly with test 5a');
 
 		$hugeimage = '<img class="big" src="data:image/png;base64,'.str_repeat('A', 2000000).'">';
 		$decodedstring = dol_string_onlythesehtmltags('<p class="x">text class=foo</p>'.$hugeimage, 1, 1, 1);
