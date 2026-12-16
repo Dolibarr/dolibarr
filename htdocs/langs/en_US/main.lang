@@ -1477,6 +1477,7 @@ RefOfOnVendorSide=Reference of %s on vendor side
 SeeDocumentation=See documentation
 AIAssistant=AI Assistant
 AIHelpTools=List of tools available to you in the AI assistant
+AIHelpToolsMcp=List of tools available to you with the MCP server
 NoBookmarkFound = No bookmark found
 Online=Online
 Demo=Demo

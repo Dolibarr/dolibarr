@@ -4309,17 +4309,18 @@ if (!function_exists("llxFooter")) {
 			require_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
 
 			// Registration data are checked into BLOCKEDLOGCERT_REGISTRATION_* by module BlockedLogCert and into BLOCKEDLOG_REGISTRATION_* by module BlockedLog
-			$isregistrationdatasaved = false;
+			// Conditions must be the same than the conditions to push the registration from the page admin/registration.php of the module enabled
+			$isregistrationpossible = false;
 			if (isModEnabled('blockedlogcert')) {
+				// Same conditions than the page blockedlogcert/admin/registration.php
 				require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/lib/blockedlog.lib.php';
-				$isregistrationdatasaved = isRegistrationDataSavedCert();
-			} else {
-				$isregistrationdatasaved = isRegistrationDataSaved();
+				$isregistrationpossible = isRegistrationDataSavedCert();
+			} elseif (isModEnabled('blockedlog')) {
+				// Same conditions than the page blockedlog/admin/registration.php
+				$isregistrationpossible = isRegistrationDataSaved();
 			}
 
-			if (!isALNEQualifiedVersion(1)) {
-				print "\n<!-- NO JS CODE TO ENABLE the registration. Not a LNE qualified version -->\n";
-			} elseif (!$isregistrationdatasaved) {
+			if (!$isregistrationpossible) {
 				print "\n<!-- NO JS CODE TO ENABLE the registration. Registration data not saved -->\n";
 			} else {
 				$hash_unique_id_registration = getHashUniqueIdOfRegistration();

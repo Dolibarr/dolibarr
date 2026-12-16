@@ -21,7 +21,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          STALE_LIMIT_DATE=$(date -d "1 month ago" --iso-8601=seconds)
+          STALE_LIMIT_DATE=$(date -d "10 days ago" --iso-8601=seconds)
 
           echo "Looking for open PRs not updated since: $STALE_LIMIT_DATE"
 
@@ -72,7 +72,7 @@ jobs:
 
               echo "Closing PR #$PR_NUMBER"
 
-              COMMENT=$(printf 'This PR has been closed automatically because it has not been updated for more than 1 month, and at least one CI check is still in failure.\nChecks with error : 🚫 %s\n\nYou can try to resubmit it if you think the trouble has been fixed.' "$FAILED_NAMES")
+              COMMENT=$(printf 'This PR has been closed automatically because it has not been updated for more than 10 days, and at least one CI check is still in failure.\nChecks with error : 🚫 %s\n\nYou can try to resubmit it if you think the trouble has been fixed.' "$FAILED_NAMES")
 
               gh pr close "$PR_NUMBER" \
                 --repo "$REPO" \
