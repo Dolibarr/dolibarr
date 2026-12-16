@@ -180,9 +180,10 @@ class Invoices extends DolibarrApi
 			if (is_array($tmparray)) {
 				$this->invoice->contacts_ids = $tmparray;
 			}
+			// Add internal contacts ids
 			$tmparray = $this->invoice->liste_contact(-1, 'internal', $contact_list);
 			if (is_array($tmparray)) {
-				$this->invoice->contacts_ids = $tmparray;
+				$this->invoice->contacts_ids_internal = $tmparray;
 			}
 		}
 
