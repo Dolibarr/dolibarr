@@ -27,6 +27,7 @@ create table llx_commande
 
   ref_ext					varchar(255),					-- reference into an external system (not used by dolibarr)
   ref_client				varchar(255),					-- reference for customer
+  libelle					varchar(255),					-- label/title of the order
 
   fk_soc					integer NOT NULL,
   fk_projet					integer DEFAULT NULL,			-- projet auquel est rattache la commande
