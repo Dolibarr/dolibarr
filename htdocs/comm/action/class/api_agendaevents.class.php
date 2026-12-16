@@ -410,8 +410,6 @@ class AgendaEvents extends DolibarrApi
 			}
 		}
 
-		// Returning false sent back an HTTP 200 with a body of false, so a refused update looked like a
-		// success to the caller. update() returns <= 0 on an error, which is an error for the API too.
 		if ($this->actioncomm->update(DolibarrApiAccess::$user, 1) <= 0) {
 			throw new RestException(500, 'Error when updating Agenda Event : '.$this->actioncomm->errorsToString());
 		}
