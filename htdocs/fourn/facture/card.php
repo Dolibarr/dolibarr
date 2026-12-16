@@ -2428,7 +2428,7 @@ if (empty($reshook)) {
 
 		if (!$ventilExportCompta) {
 			// We verify that no payment was done
-			if ((getDolGlobalString('INVOICE_CAN_BE_EDITED_EVEN_IF_PAYMENT_DONE') || $resteapayer == price2num($object->total_ttc, 'MT', 1)) && $object->status == FactureFournisseur::STATUS_VALIDATED) {
+			if ((getDolGlobalString('SUPPLIER_INVOICE_CAN_BE_EDITED_EVEN_IF_PAYMENT_DONE') || $resteapayer == price2num($object->total_ttc, 'MT', 1)) && $object->status == FactureFournisseur::STATUS_VALIDATED) {
 				$idwarehouse = GETPOST('idwarehouse');
 
 				$object->fetch_thirdparty();
@@ -4719,7 +4719,7 @@ if ($action == 'create') {
 					print dolGetButtonAction('', $langs->trans('SubTotal'), 'default', $url_button, '', true);
 				}
 				// Modify a validated invoice with no payments
-				if ($object->status == FactureFournisseur::STATUS_VALIDATED && $action != 'confirm_edit' && (getDolGlobalString('INVOICE_CAN_BE_EDITED_EVEN_IF_PAYMENT_DONE') || $object->getSommePaiement() == 0) && $usercancreate) {
+				if ($object->status == FactureFournisseur::STATUS_VALIDATED && $action != 'confirm_edit' && (getDolGlobalString('SUPPLIER_INVOICE_CAN_BE_EDITED_EVEN_IF_PAYMENT_DONE') || $object->getSommePaiement() == 0) && $usercancreate) {
 					// We check if lines of invoice are not already transferred into accountancy
 					$ventilExportCompta = $object->getVentilExportCompta(); // Should be 0 since the sum of payments are zero. But we keep the protection.
 
