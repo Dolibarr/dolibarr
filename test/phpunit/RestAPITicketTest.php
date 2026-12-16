@@ -589,7 +589,7 @@ class RestAPITicketTest extends AbstractRestAPITest
 	}
 
 	/**
-	 * Get a ticket with id 0 or a ticket that does not exist
+	 * Get a ticket with id 0 (specimen record) or a ticket that does not exist
 	 *
 	 * @return void
 	 */
@@ -597,8 +597,9 @@ class RestAPITicketTest extends AbstractRestAPITest
 	{
 		$test = "Get a ticket that does not exist";
 
-		// Id 0 must not return a specimen ticket
-		$this->getUrl('tickets/0', $test, 'GET', null, 400);
+		// Get with the id 0 returns a specimen record, like for the other API objects
+		$result = $this->getUrl('tickets/0', $test, 'GET');
+		$this->assertEquals('XXXXaaaa', $result['content']['track_id'], $test.' - the ticket 0 must return a specimen record');
 		$this->getUrl('tickets/999999999', $test, 'GET', null, 404);
 		$this->getUrl('tickets/ref/RefOfTicketThatDoesNotExist', $test, 'GET', null, 404);
 		$this->getUrl('tickets/track_id/TrackIdOfTicketThatDoesNotExist', $test, 'GET', null, 404);

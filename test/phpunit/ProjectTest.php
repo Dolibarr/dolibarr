@@ -327,6 +327,10 @@ class ProjectTest extends CommonClassTest
 		// A contact is needed to run the block of the contacts
 		$this->assertGreaterThan(0, $project->add_contact($user->id, 'PROJECTLEADER', 'internal'));
 
+		// The test checks the generation of the ODT, not its conversion into PDF that needs LibreOffice (option MAIN_ODT_AS_PDF)
+		$savodtaspdf = getDolGlobalString('MAIN_ODT_AS_PDF');
+		$conf->global->MAIN_ODT_AS_PDF = '';
+
 		$objdoc = new doc_generic_project_odt($db);
 		try {
 			// An ODT with none of the blocks of a project template, then the template of the project that has all of them
@@ -336,6 +340,7 @@ class ProjectTest extends CommonClassTest
 			$this->assertEquals(1, $result);
 		} finally {
 			dol_delete_dir_recursive($conf->project->dir_output.'/'.$project->ref);
+			$conf->global->MAIN_ODT_AS_PDF = $savodtaspdf;
 		}
 
 		print __METHOD__." result=".$result."\n";

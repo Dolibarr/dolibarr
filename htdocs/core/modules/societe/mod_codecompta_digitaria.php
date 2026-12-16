@@ -284,7 +284,8 @@ class mod_codecompta_digitaria extends ModeleAccountancyCode
 			// Long root (name fills the whole width): keep the historical sequence (bare code, then a
 			// counter shortening the root) and only extend the counter beyond 3 digits, keeping >= 1 root character.
 			$candidate = $prefix.$root;
-			$availability = $this->checkIfAccountancyCodeIsAlreadyUsed($db, $candidate, $type);
+			// Also refuse the bare code when a shorter legacy code takes the same value once padded with zeros.
+			$availability = $this->checkIfAccountancyCodeValueIsAlreadyUsed($db, $candidate, $type);
 			if ($availability < -1) {
 				return -1; // SQL error, $this->error already set (do not treat it as "not available")
 			}
@@ -360,6 +361,10 @@ class mod_codecompta_digitaria extends ModeleAccountancyCode
 	 *
 	 *  One query per depth (O(width) queries) replaces the historical ~1000 unitary SELECT.
 	 *
+	 *  A code shorter than the family code length (legacy variable-length code) takes the value it
+	 *  gets once padded with trailing zeros, like the general ledger does (length_accounta()): e.g.
+	 *  legacy 411CDA takes counter 000 of family 411CDA (411CDA000), so it is never proposed again.
+	 *
 	 *  @param	DoliDB	$db				Database handler
 	 *  @param	string	$type			'customer' or 'supplier'
 	 *  @param	string	$familyprefix	Prefix shared by the codes of the family (prefix + kept root letters)
@@ -378,6 +383,15 @@ class mod_codecompta_digitaria extends ModeleAccountancyCode
 
 		$taken = array();
 		foreach ($used as $code) {
+			if (strlen($code) > $codelen) {
+				continue;
+			}
+			// A shorter code occupies the value it takes once padded with zeros up to the code length.
+			$code = str_pad($code, $codelen, '0', STR_PAD_RIGHT);
+			// Case-insensitive, like the SQL LIKE / = on MySQL (411cda000 is the same code as 411CDA000)
+			if (strncasecmp($code, $familyprefix, strlen($familyprefix)) !== 0) {
+				continue;
+			}
 			$suffix = substr($code, strlen($familyprefix));
 			if (strlen($suffix) !== (int) $counterlen || !ctype_digit($suffix)) {
 				continue;
@@ -398,12 +412,17 @@ class mod_codecompta_digitaria extends ModeleAccountancyCode
 	}
 
 	/**
-	 *  Fetch the already used accountancy codes of a given length starting with a prefix.
+	 *  Fetch the already used accountancy codes whose value, once padded with trailing zeros up to
+	 *  the code length (like length_accounta() in the general ledger), starts with a prefix:
+	 *  - the codes starting with the prefix and not longer than the code length;
+	 *  - the codes shorter than the prefix that the prefix only extends with zeros
+	 *    (e.g. 411AB for prefix 411AB00, when the name contains zeros).
+	 *  The caller pads the returned codes with zeros before reading their counter.
 	 *
 	 *  @param	DoliDB	$db				Database handler
 	 *  @param	string	$type			'customer' or 'supplier'
-	 *  @param	string	$familyprefix	Prefix the codes must start with
-	 *  @param	int		$codelen		Exact length of the codes to return
+	 *  @param	string	$familyprefix	Prefix the padded codes must start with
+	 *  @param	int		$codelen		Length of the codes of the family (longer codes are not returned)
 	 *  @return	string[]|false			Array of codes, or false on SQL error / bad type
 	 */
 	protected function fetchUsedAccountancyCodes($db, $type, $familyprefix, $codelen)
@@ -417,8 +436,25 @@ class mod_codecompta_digitaria extends ModeleAccountancyCode
 
 		$sql = "SELECT ".$db->sanitize($column)." as code";
 		$sql .= " FROM ".$db->prefix().$db->sanitize($table);
-		$sql .= " WHERE ".$db->sanitize($column)." LIKE '".$db->escape($db->escapeforlike($familyprefix))."%'";
-		$sql .= " AND LENGTH(".$db->sanitize($column).") = ".((int) $codelen); // LENGTH is portable (mysql, pgsql, sqlite), unlike CHAR_LENGTH
+		// Shorter codes the family prefix only extends with zeros: 411A and 411A0 for prefix 411A00
+		// (both read 411A00... once padded). None when the prefix does not end with a zero.
+		$shortercodes = array();
+		$shortestlen = max(1, strlen(rtrim($familyprefix, '0')));
+		$familyprefixlen = strlen($familyprefix);
+		for ($len = $shortestlen; $len < $familyprefixlen; $len++) {
+			$shortercodes[] = "'".$db->escape(substr($familyprefix, 0, $len))."'";
+		}
+
+		// Codes starting with the family prefix, up to the code length (so old shorter codes too),
+		// or equal to one of the shorter codes above.
+		// LENGTH is portable (mysql, pgsql, sqlite), unlike CHAR_LENGTH.
+		$sql .= " WHERE (";
+		$sql .= "(".$db->sanitize($column)." LIKE '".$db->escape($db->escapeforlike($familyprefix))."%'";
+		$sql .= " AND LENGTH(".$db->sanitize($column).") <= ".((int) $codelen).")";
+		if (!empty($shortercodes)) {
+			$sql .= " OR ".$db->sanitize($column)." IN (".$db->sanitize(implode(",", $shortercodes), 1).")";
+		}
+		$sql .= ")";
 		$sql .= " AND entity IN (".getEntity('societe').")";
 
 		$resql = $db->query($sql);
@@ -465,6 +501,31 @@ class mod_codecompta_digitaria extends ModeleAccountancyCode
 	{
 		$aaccountlen = getDolGlobalInt('ACCOUNTING_LENGTH_AACCOUNT');
 		return $aaccountlen > 0 && (strlen($prefix) + (int) $width) != $aaccountlen;
+	}
+
+	/**
+	 *  Check that no stored code takes the value of a code once padded with trailing zeros, like
+	 *  the general ledger does (length_accounta()): the code itself, and each shorter code obtained
+	 *  by removing its trailing zeros one by one (e.g. 411ABC and 411ABC0 for 411ABC00).
+	 *
+	 *  @param	DoliDB	$db		Database handler
+	 *  @param	string	$code	Code to check
+	 *  @param	string	$type	'customer' or 'supplier'
+	 *  @return	int				0 if available, -1 if already used, -2 on SQL error (-1 on bad type)
+	 */
+	protected function checkIfAccountancyCodeValueIsAlreadyUsed($db, $code, $type)
+	{
+		$code = (string) $code;
+		// The code itself, then the code without 1, 2... of its trailing zeros (411ABC00, 411ABC0, 411ABC).
+		$shortestlen = max(1, strlen(rtrim($code, '0')));
+		for ($len = strlen($code); $len >= $shortestlen; $len--) {
+			$res = $this->checkIfAccountancyCodeIsAlreadyUsed($db, substr($code, 0, $len), $type);
+			if ($res != 0) {
+				return $res; // already used, or error ($this->error already set)
+			}
+		}
+
+		return 0;
 	}
 
 	/**

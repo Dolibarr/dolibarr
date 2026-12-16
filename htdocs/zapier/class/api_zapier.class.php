@@ -67,7 +67,7 @@ class Zapier extends DolibarrApi
 	 *
 	 * Return an array with hook information
 	 *
-	 * @param   int             $id		ID of hook
+	 * @param   int             $id		ID of hook (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @url GET /hooks/{id}
@@ -79,8 +79,12 @@ class Zapier extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->hook->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->hook->initAsSpecimen();
+		} else {
+			$result = $this->hook->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'Hook not found');
 		}
 

@@ -3420,7 +3420,7 @@ class Product extends CommonObject
 
 				$this->duration = $obj->duration;
 				$matches = [];
-				preg_match('/([\d.]+)(\w+)/', $obj->duration, $matches);
+				preg_match('/([\d.]+)(\w+)/', (string) $obj->duration, $matches);
 				$this->duration_value = !empty($matches[1]) ? (float) $matches[1] : 0;
 				$this->duration_unit = !empty($matches[2]) ? (string) $matches[2] : null;
 				$this->canvas = $obj->canvas;
@@ -4266,9 +4266,10 @@ class Product extends CommonObject
 	 * @param	int    	$forVirtualStock 	Ignore rights filter for virtual stock calculation.
 	 * @param	int		$dateofvirtualstock	Date of virtual stock
 	 * @param	int		$dateofvirtualstockmin	Lower bound of the virtual stock window: ignore orders planned before this date
+	 * @param	string	$filterReceptionStatus	Id of reception status to filter on the reception status ('' for no filter)
 	 * @return	int                   		Array of stats in $this->stats_reception, <0 if ko or >0 if ok
 	 */
-	public function load_stats_reception($socid = 0, $filtrestatut = '', $forVirtualStock = 0, $dateofvirtualstock = null, $dateofvirtualstockmin = null)
+	public function load_stats_reception($socid = 0, $filtrestatut = '', $forVirtualStock = 0, $dateofvirtualstock = null, $dateofvirtualstockmin = null, $filterReceptionStatus = '')
 	{
 		// phpcs:enable
 		global $user, $hookmanager, $action;
@@ -4290,6 +4291,10 @@ class Product extends CommonObject
 		}
 		if ($filtrestatut != '') {
 			$sql .= " AND cf.fk_statut IN (".$this->db->sanitize($filtrestatut).")";
+		}
+		if ($filterReceptionStatus != '') {
+			// Quantities dispatched from the supplier order without a reception object have no fk_reception, they are always counted
+			$sql .= " AND (fd.fk_reception IS NULL OR fd.fk_reception = 0 OR fd.fk_reception IN (SELECT r.rowid FROM ".$this->db->prefix()."reception as r WHERE r.fk_statut IN (".$this->db->sanitize($filterReceptionStatus).")))";
 		}
 		if (!empty($dateofvirtualstock)) {
 			// Same filter as load_stats_commande_fournisseur(): received and ordered qty must cover the same orders
@@ -6875,7 +6880,19 @@ class Product extends CommonObject
 			if (!empty($includedraftpoforvirtual)) {
 				$filterStatus = '0,'.$filterStatus;
 			}
-			$result = $this->load_stats_reception(0, $filterStatus, 1, $dateofvirtualstock, $dateofvirtualstockmin);
+			// Filter on the status of the reception, like the shipment status on the customer side:
+			// quantities into receptions that did not yet change the real stock (a draft reception when
+			// stock is increased on reception validation, or a validated reception when it is increased on
+			// reception close) must not be counted into the received half of the virtual stock.
+			require_once DOL_DOCUMENT_ROOT.'/reception/class/reception.class.php';
+			$filterReceptionStatus = '';
+			if (getDolGlobalString('STOCK_CALCULATE_ON_RECEPTION')) {
+				$filterReceptionStatus = Reception::STATUS_VALIDATED.','.Reception::STATUS_CLOSED;
+			} elseif (getDolGlobalString('STOCK_CALCULATE_ON_RECEPTION_CLOSE')) {
+				$filterReceptionStatus = Reception::STATUS_CLOSED;
+			}
+			$filterReceptionStatus = getDolGlobalString('RECEPTION_STATUS_FOR_VIRTUAL_STOCK', $filterReceptionStatus);
+			$result = $this->load_stats_reception(0, $filterStatus, 1, $dateofvirtualstock, $dateofvirtualstockmin, $filterReceptionStatus);
 			if ($result < 0) {
 				dol_print_error($this->db, $this->error);
 			}
@@ -7598,6 +7615,12 @@ class Product extends CommonObject
 		}
 
 		if (!$error) {
+			// The introspection of the tables must not be done into the SQL transaction below
+			$listOfInstalledTables = array();
+			foreach (array('bom_bom', 'mrp_mo') as $tableName) {
+				$listOfInstalledTables[$tableName] = $this->db->DDLListTables((string) $conf->db->name, $this->db->prefix().$tableName);
+			}
+
 			$this->db->begin();
 
 			// Recopy some data
@@ -7684,10 +7707,10 @@ class Product extends CommonObject
 					'TimeSpent' => '/core/class/timespent.class.php',
 				);
 				// Tables of these modules exist only if module was enabled once
-				if ($this->db->DDLListTables((string) $conf->db->name, $this->db->prefix().'bom_bom')) {
+				if ($listOfInstalledTables['bom_bom']) {
 					$objects['Bom'] = '/bom/class/bom.class.php';
 				}
-				if ($this->db->DDLListTables((string) $conf->db->name, $this->db->prefix().'mrp_mo')) {
+				if ($listOfInstalledTables['mrp_mo']) {
 					$objects['Mo'] = '/mrp/class/mo.class.php';
 				}
 

@@ -164,6 +164,22 @@ if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x'
 	$search_array_options = array();
 }
 
+// Delete a HMAC key encoded with the format dedicated to module BlockedLogCert (it can't be decoded by this module)
+if ($action == 'deletehmackey' && $user->admin) {
+	$sql = "DELETE FROM ".MAIN_DB_PREFIX."const WHERE name = 'BLOCKEDLOG_HMAC_KEY'";
+	$sql .= " AND value LIKE 'dolobfuscation%'";
+	$sql .= " AND entity IN (0, ".((int) $conf->entity).")";
+	$resql = $db->query($sql);
+	if ($resql) {
+		dol_syslog("blockedlog_list.php The BLOCKEDLOG_HMAC_KEY encoded with the format of module BlockedLogCert was deleted", LOG_WARNING);
+		unset($conf->cache['hmac_encoded_secret_key_'.((int) $conf->entity)]);
+		setEventMessages($langs->trans("RecordDeleted"), null, 'mesgs');
+	} else {
+		setEventMessages($db->lasterror(), null, 'errors');
+	}
+	$action = '';
+}
+
 if (userIsTaxAuditor()) {
 	// When this hidden option is on, open another tab as the tab by default
 	header("Location: ".DOL_URL_ROOT."/blockedlog/admin/blockedlog_archives.php");
@@ -326,20 +342,6 @@ if (GETPOST('clearcache')) {
 // Get the remoteobfuscation key
 // Show an error to ask to retry later if we can't get it because it means we can't decode the HMAC KEY later so we can't validate record.
 $remoteobfuscationkey = '';
-if (isALNERunningVersion(1) && $mysoc->country_code == 'FR') {
-	try {
-		$remoteobfuscationkey = $block_static->getObfuscationKey();
-		// Note: To emulate a pb in getting the obfuscation key, there is some code to uncomment into the method
-	} catch (Exception $e) {
-		$error++;
-
-		print '<div class="error mess1">';
-		print $e->getMessage();
-		print '<br>';
-		print '<a class="" href="'.$_SERVER["PHP_SELF"].'?clearcache=1">'.$langs->trans("Retry").'</a>';
-		print '</div>';
-	}
-}
 
 // Get the encoded HMAC key.
 $hmac_encoded_secret_key = $block_static->getEncodedHMACSecretKey();	// Can be old 'dolcrypt:...' if migration not yet complete but should be 'dolobfuscationv1...'
@@ -348,6 +350,7 @@ if (empty($hmac_encoded_secret_key)) {
 	print '<div class="error mess2">';
 	print 'Error: BLOCKEDLOG_HMAC_KEY was not found. It should have been initialized to a value "BLOCKEDLOG_HMAC_...." during initialization of module BlockedLog or during migration from a very old version.';
 	print '</div>';
+	$error++;
 }
 
 // Here we have the obfuscated value of BLOCKEDLOG_HMAC_KEY in $hmac_encoded_secret_key. We need to unobfuscate it.
@@ -360,6 +363,10 @@ if (!$error) {
 		print $e->getMessage();
 		print '<br>';
 		print '<a class="" href="'.$_SERVER["PHP_SELF"].'?clearcache=1">'.$langs->trans("Retry").'</a>';
+		if (preg_match('/^dolobfuscation/', $hmac_encoded_secret_key) && $user->admin) {
+			print ' &nbsp; - &nbsp; ';
+			print '<a class="" href="'.$_SERVER["PHP_SELF"].'?action=deletehmackey&token='.newToken().($withtab ? '&withtab='.((int) $withtab) : '').'">'.$langs->trans("DeleteHMACKey").'</a>';
+		}
 		print '</div>';
 	}
 }
@@ -565,6 +572,7 @@ if (is_array($blocks)) {
 
 	$lockfile = $block_static->getEndOfChainFlagFile();
 	$lockline = '';
+	$headstring = '';	// Decoded content of the end of chain flag
 
 	// Check that there was no deletion on the end of chain.
 	// Note: We can find a similar code into the blockedlog_archive
@@ -608,23 +616,6 @@ if (is_array($blocks)) {
 		$headstring = '';
 		if (preg_match('/^dolcrypt/', $lockline)) {
 			$headstring = dolDecrypt($lockline, '', 'BLOCKEDLOGHEAD');
-		} elseif (preg_match('/^dolobfuscation/', $lockline)) {
-			try {
-				$remoteobfuscationkey = $block_static->getObfuscationKey();
-				if (empty($remoteobfuscationkey)) {
-					throw new Exception('Remote obfuscation key is empty');
-				}
-			} catch (Exception $e) {
-				$error++;
-
-				print '<tr><td class="center" colspan="'.$colspan.'">';
-				$url_for_ping = getDolGlobalString('MAIN_URL_FOR_PING', "https://ping.dolibarr.org/");
-				print '<span class="warning">'.$langs->trans("FailedToGetRemoteObfuscationKeyReTryLater", $url_for_ping).'</span>';
-				print ' ';
-				print '<span class="warning">'.$langs->trans("CantValidateEndOfChain").'</span>';
-				print '</td></tr>';
-			}
-			$headstring = dolDecrypt($lockline, $remoteobfuscationkey, 'BLOCKEDLOGHEAD');
 		}
 
 		$reg = array();
@@ -749,21 +740,31 @@ if (is_array($blocks)) {
 			$texttoshow .= '<br><br>'.$langs->trans("Fingerprint").' - Recalculated hash_hmac(\'sha256\', '.strtolower($langs->trans("PreviousHash").' on previous line').' + data, secret key) =<br>'.$checkdetail[$block->id]['calculatedsignature'];
 			$texttoshow .= '<br><span class="opacitymedium">'.$langs->trans("PreviousHash").'='.$checkdetail[$block->id]['previoushash'].'</span>';
 			$texttoshow .= '<br><span class="opacitymedium">'.$langs->trans("SecretKey").'=Not available from interface</span>';
+			if (!empty($block->note)) {
+				$notetoshow = str_replace('EndOfChainDeletionDetected', $langs->trans("EndOfChainDeletionDetected"), $block->note);
+				$texttoshow .= '<br><br>'.$langs->trans("AddtionalInformation").': '.$notetoshow;
+			}
 			//$texttoshow .= '<br>keyforsignature='.$checkdetail[$block->id]['keyforsignature'];
 			print $form->textwithpicto(dol_trunc($block->signature, 8), $texttoshow, 1, 'help', '', 0, 2, 'fingerprint'.$block->id);
 			print '</td>';
 
 			// Status
+			$titlevalid = $langs->transnoentitiesnoconv('OkCheckFingerprintValidity');
+			$cssvalid = '';
+			if ($block->id == $lastrecord['id'] && $headstring != '') {	// On last record of chain, we also show the decoded end of chain flag
+				$titlevalid .= "\n".$langs->transnoentitiesnoconv('EndOfChainFlag').' ('.basename($lockfile).'): '.$headstring;
+				$cssvalid = ' classfortooltip';
+			}
 			print '<td class="center">';
 			if (!$checkresult[$block->id] || ($loweridinerror && $block->id >= $loweridinerror)) {	// If error
 				if ($checkresult[$block->id]) {
 					//print '<span class="badge badge-status4 badge-status" title="'.dolPrintHTMLForAttribute($langs->trans('OkCheckFingerprintValidityButChainIsKo')).'">'.$langs->trans("StatusValid").'</span>';
-					print '<span class="badge badge-status4 badge-status" title="'.dolPrintHTMLForAttribute($langs->trans('OkCheckFingerprintValidity')).'">'.$langs->trans("StatusValid").'</span>';
+					print '<span class="badge badge-status4 badge-status'.$cssvalid.'" title="'.dolPrintHTMLForAttribute($titlevalid).'">'.$langs->trans("StatusValid").'</span>';
 				} elseif ($block->action == 'MODULE_RESET') {
 					// Old action code on old version.
 					print '<span class="badge badge-status8 badge-status" title="'.dolPrintHTMLForAttribute('Module has been disabled').'">OK</span>';
 				} else {
-					print '<span class="badge badge-status8 badge-status" title="';
+					print '<span class="badge badge-status8 badge-status classfortooltip" title="';
 					if (!empty($checkerror[$block->id])) {
 						print dolPrintHTMLForAttribute($checkerror[$block->id])."\n";
 					}
@@ -771,13 +772,13 @@ if (is_array($blocks)) {
 					if ($block->note) {
 						$notetoshow = $block->note;
 						$notetoshow = str_replace('EndOfChainDeletionDetected', $langs->trans("EndOfChainDeletionDetected"), $notetoshow);
-						$alt .= "\n".' '.$langs->trans("AddtionalInformation").': '.$notetoshow;
+						$alt .= '<br><br>'.$langs->trans("AddtionalInformation").': '.$notetoshow;
 					}
 
 					print dolPrintHTMLForAttribute($alt).'">KO</span>';
 				}
 			} else {
-				print '<span class="badge badge-status4 badge-status" title="'.$langs->trans('OkCheckFingerprintValidity').'">'.$langs->trans("StatusValid").'</span>';
+				print '<span class="badge badge-status4 badge-status'.$cssvalid.'" title="'.dolPrintHTMLForAttribute($titlevalid).'">'.$langs->trans("StatusValid").'</span>';
 			}
 
 			// Add debug information

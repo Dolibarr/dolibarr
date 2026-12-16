@@ -1142,6 +1142,7 @@ class EmailCollector extends CommonObject
 		$searchhead = '';
 		$searchfilterdoltrackid = 0;
 		$searchfilternodoltrackid = 0;
+		$searchfilternodoltrackidinmsgid = 0;
 		$searchfilterisanswer = 0;
 		$searchfilterisnotanswer = 0;
 		$searchfilterreplyto = 0;
@@ -1530,8 +1531,8 @@ class EmailCollector extends CommonObject
 					$searchhead .= '/Message-ID.*@'.preg_quote($host, '/').'/';
 				}
 				if ($rule['type'] == 'withouttrackingidinmsgid') {
-					$searchfilterdoltrackid++;
-					$searchhead .= '/Message-ID.*@'.preg_quote($host, '/').'/';
+					$searchfilternodoltrackidinmsgid++;
+					$searchhead .= '! /Message-ID.*@'.preg_quote($host, '/').'/';
 				}
 				if ($rule['type'] == 'withtrackingid') {
 					$searchfilterdoltrackid++;
@@ -1733,8 +1734,8 @@ class EmailCollector extends CommonObject
 					$searchhead .= '/Message-ID.*@'.preg_quote($host, '/').'/';
 				}
 				if ($rule['type'] == 'withouttrackingidinmsgid') {
-					$searchfilterdoltrackid++;
-					$searchhead .= '/Message-ID.*@'.preg_quote($host, '/').'/';
+					$searchfilternodoltrackidinmsgid++;
+					$searchhead .= '! /Message-ID.*@'.preg_quote($host, '/').'/';
 				}
 				if ($rule['type'] == 'withtrackingid') {
 					$searchfilterdoltrackid++;
@@ -2035,6 +2036,13 @@ class EmailCollector extends CommonObject
 					if (!empty($trackidfoundintorecipienttype) || !empty($trackidfoundintomsgidtype) || (!empty($referencesForFilter) && preg_match('/@'.preg_quote($host, '/').'/', $referencesForFilter))) {
 						$nbemailprocessed++;
 						dol_syslog(" Discarded - Suffix found into email recipient, or Header 'References/In-Reply-To' found and matching signature of application so with a trackid");
+						continue; // Exclude email
+					}
+				}
+				if ($searchfilternodoltrackidinmsgid > 0) {
+					if (!empty($trackidfoundintomsgidtype) || preg_match('/@'.preg_quote($host, '/').'/', $msgid)) {
+						$nbemailprocessed++;
+						dol_syslog(" Discarded - Message-ID has a trackid or the signature of the application, so the email was sent by the application");
 						continue; // Exclude email
 					}
 				}
@@ -4013,6 +4021,16 @@ class EmailCollector extends CommonObject
 				// Error for email or not ?
 				// Note: we must test also $errorforemail (set for example by an error of SQL request to find the object linked to the
 				// email), because the transaction of the email is rolled back if $errorforemail is set, so the email must not be moved.
+				// Close the transaction for this email before queuing the move.
+				if ($errorforactions || $errorforemail || !empty($mode)) {
+					$this->db->rollback();
+				} elseif (!$this->db->commit()) {
+					$errorforemail++;
+					$this->error = $this->db->lasterror() ?: $langs->trans('ErrorFailedToUpdateRecord');
+					$this->errors[] = $this->error;
+					$this->db->rollback();
+				}
+
 				if (!$errorforactions && !$errorforemail) {
 					if (!empty($targetdir)) {
 						if (getDolGlobalString('MAIN_IMAP_USE_PHPIMAP')) {
@@ -4055,12 +4073,6 @@ class EmailCollector extends CommonObject
 					$nbactiondone += $nbactiondoneforemail;
 					$nbemailok++;
 
-					if (empty($mode)) {
-						$this->db->commit();
-					} else {
-						$this->db->rollback();
-					}
-
 					// Stop the loop to process email if we reach maximum collected per collect
 					if ($this->maxemailpercollect > 0 && $nbemailok >= $this->maxemailpercollect) {
 						dol_syslog("EmailCollect::doCollectOneCollector We reach maximum of ".$nbemailok." collected with success, so we stop this collector now.");
@@ -4069,8 +4081,6 @@ class EmailCollector extends CommonObject
 					}
 				} else {
 					$error++;
-
-					$this->db->rollback();
 				}
 			}
 

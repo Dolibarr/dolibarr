@@ -19,7 +19,7 @@
 /**
  *      \file       test/phpunit/RestAPIInvoiceUseCreditNoteTest.php
  *      \ingroup    test
- *      \brief      PHPUnit test for the use of a credit note on a customer invoice with the REST API
+ *      \brief      PHPUnit test for the use of a credit note or a discount on a customer invoice with the REST API
  *      \remarks    To run this script as CLI:  phpunit filename.php
  */
 
@@ -173,6 +173,32 @@ class RestAPIInvoiceUseCreditNoteTest extends AbstractRestAPITest
 	}
 
 	/**
+	 * Create an available fixed amount discount without VAT
+	 *
+	 * @param string	$test			Text to be added to output
+	 * @param int		$socid			Id of the third party
+	 * @param float		$amount			Amount of the discount
+	 * @param int		$discount_type	0 = customer discount, 1 = supplier discount
+	 *
+	 * @return int		Id of the discount
+	 */
+	private function createDiscount($test, $socid, $amount, $discount_type = 0)
+	{
+		$data = array(
+			"amount" => $amount,
+			"description" => "RestAPIInvoiceUseCreditNoteTest discount",
+			"tva_tx" => 0,
+			"price_base_type" => "TTC",
+			"discount_type" => $discount_type,
+		);
+		$result = $this->getUrl('thirdparties/'.$socid.'/fixedamountdiscounts', "$test (create discount)", 'POST', $data);
+		$discount_id = (int) $result['content'];
+		$this->assertGreaterThan(0, $discount_id, "$test Id of discount is not > 0");
+
+		return $discount_id;
+	}
+
+	/**
 	 * Get the remain to pay of an invoice
 	 *
 	 * @param string	$test		Text to be added to output
@@ -245,5 +271,67 @@ class RestAPIInvoiceUseCreditNoteTest extends AbstractRestAPITest
 
 		$invoice = $this->getInvoice($test, $invoice_id);
 		$this->assertEquals(60, (float) $invoice['remaintopay'], "$test Credit must be counted once");
+	}
+
+	/**
+	 * A discount is added as a line of a draft invoice, and can't be used twice
+	 *
+	 * @return void
+	 */
+	public function testRestInvoiceUseDiscount()
+	{
+		$test = "Use a discount on a draft invoice";
+
+		$socid = $this->createThirdparty($test);
+		$invoice_id = $this->createInvoice($test, $socid, 100, false);
+		$other_invoice_id = $this->createInvoice($test, $socid, 100, false);
+		$discount_id = $this->createDiscount($test, $socid, 30);
+
+		$this->getUrl('invoices/'.$invoice_id.'/usediscount/'.$discount_id, $test, 'POST', array());
+		$invoice = $this->getInvoice($test, $invoice_id);
+		$this->assertEquals(70, (float) $invoice['total_ttc'], "$test Total after the discount");
+
+		$this->getUrl('invoices/'.$invoice_id.'/usediscount/'.$discount_id, "$test (same invoice, discount already used)", 'POST', array(), 409);
+		$this->getUrl('invoices/'.$other_invoice_id.'/usediscount/'.$discount_id, "$test (other invoice, discount already used)", 'POST', array(), 409);
+
+		$invoice = $this->getInvoice($test, $invoice_id);
+		$this->assertEquals(70, (float) $invoice['total_ttc'], "$test Discount must be counted once");
+		$invoice = $this->getInvoice($test, $other_invoice_id);
+		$this->assertEquals(100, (float) $invoice['total_ttc'], "$test Total of the other invoice must be unchanged");
+	}
+
+	/**
+	 * A discount that can't be added to the invoice is refused and stays available
+	 *
+	 * @return void
+	 */
+	public function testRestInvoiceUseDiscountIsRefused()
+	{
+		$test = "Use a discount that can't be added to the invoice";
+
+		$socid = $this->createThirdparty($test);
+		$othersocid = $this->createThirdparty($test);
+		$draft_id = $this->createInvoice($test, $socid, 100, false);
+		$validated_id = $this->createInvoice($test, $socid, 100);
+		$creditnote_id = $this->createInvoice($test, $socid, 100, false, 2, $validated_id);
+		$discount_id = $this->createDiscount($test, $socid, 30);
+		$supplier_discount_id = $this->createDiscount($test, $socid, 30, 1);
+		$other_discount_id = $this->createDiscount($test, $othersocid, 30);
+
+		$this->getUrl('invoices/999999999/usediscount/'.$discount_id, "$test (invoice not found)", 'POST', array(), 404);
+		$this->getUrl('invoices/'.$draft_id.'/usediscount/999999999', "$test (discount not found)", 'POST', array(), 404);
+		$this->getUrl('invoices/'.$draft_id.'/usediscount/'.$supplier_discount_id, "$test (supplier discount)", 'POST', array(), 404);
+		$this->getUrl('invoices/'.$draft_id.'/usediscount/'.$other_discount_id, "$test (discount of another customer)", 'POST', array(), 400);
+		$this->getUrl('invoices/'.$validated_id.'/usediscount/'.$discount_id, "$test (validated invoice)", 'POST', array(), 400);
+		$this->getUrl('invoices/'.$creditnote_id.'/usediscount/'.$discount_id, "$test (credit note)", 'POST', array(), 400);
+
+		$invoice = $this->getInvoice($test, $draft_id);
+		$this->assertEquals(100, (float) $invoice['total_ttc'], "$test Total of the draft invoice must be unchanged");
+		$invoice = $this->getInvoice($test, $validated_id);
+		$this->assertEquals(100, (float) $invoice['total_ttc'], "$test Total of the validated invoice must be unchanged");
+
+		$this->getUrl('invoices/'.$draft_id.'/usediscount/'.$discount_id, "$test (discount is still available)", 'POST', array());
+		$invoice = $this->getInvoice($test, $draft_id);
+		$this->assertEquals(70, (float) $invoice['total_ttc'], "$test Total after the discount");
 	}
 }
