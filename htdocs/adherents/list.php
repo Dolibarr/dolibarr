@@ -616,7 +616,7 @@ if ($search_login) {
 	$sql .= natural_search("d.login", $search_login);
 }
 if ($search_company) {
-	$sql .= natural_search(array("s.nom", "d.societe"), $search_company);
+	$sql .= natural_search("d.societe", $search_company);
 }
 if ($search_thirdparty) {
 	$sql .= natural_search("s.nom", $search_thirdparty);
@@ -1460,24 +1460,16 @@ while ($i < $imaxinloop) {
 	$memberstatic->note_private = $obj->note_private;
 	$memberstatic->need_subscription = $obj->subscription;
 
-	if (!empty($obj->socid)) {
-		$memberstatic->fetch_thirdparty();
-		if ($memberstatic->thirdparty->id > 0) {
-			$companyname = $memberstatic->thirdparty->name;
-			$companynametoshow = $memberstatic->thirdparty->getNomUrl(1);
-		} else {
-			$companyname = null;
-			$companynametoshow = null;
-		}
-	} else {
-		$companyname = $obj->company;
-		$companynametoshow = $obj->company;
-	}
+	// The column Company shows the free text field societe of the member only.
+	// The link to the third party is shown into the column 'Linked to third party'.
+	$companyname = $obj->company;
+	$companynametoshow = $obj->company;
 	$memberstatic->company = (string) $companyname;
 
-	// Data for the column Linked to third party (the third party was already fetched above)
+	// Data for the column Linked to third party
 	$thirdpartynametoshow = '';
 	if (!empty($obj->socid)) {
+		$memberstatic->fetch_thirdparty();
 		if ($memberstatic->thirdparty->id > 0) {
 			$thirdpartynametoshow = $memberstatic->thirdparty->getNomUrl(1);
 		} else {
