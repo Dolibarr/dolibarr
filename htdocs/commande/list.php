@@ -1002,7 +1002,7 @@ $sql .= " s2.nom as name2,";
 $sql .= " typent.code as typent_code,";
 $sql .= " state.code_departement as state_code, state.nom as state_name,";
 $sql .= " country.code as country_code,";
-$sql .= ' c.rowid, c.ref, c.ref_ext, c.total_ht, c.total_tva, c.total_ttc, c.ref_client, c.libelle as label, c.fk_user_author,';
+$sql .= ' c.rowid, c.ref, c.ref_ext, c.total_ht, c.total_tva, c.total_ttc, c.ref_client, c.label, c.fk_user_author,';
 $sql .= ' c.fk_multicurrency, c.multicurrency_code, c.multicurrency_tx, c.multicurrency_total_ht, c.multicurrency_total_tva as multicurrency_total_vat, c.multicurrency_total_ttc,';
 $sql .= ' c.date_valid, c.date_commande, c.note_public, c.note_private, c.date_livraison as delivery_date, c.fk_statut, c.facture as billed,';
 $sql .= ' c.date_creation as date_creation, c.tms as date_modification, c.date_cloture as date_cloture,';
@@ -1070,7 +1070,7 @@ if ($search_ref_customer) {
 	$sql .= natural_search('c.ref_client', $search_ref_customer);
 }
 if ($search_label) {
-	$sql .= natural_search('c.libelle', $search_label);
+	$sql .= natural_search('c.label', $search_label);
 }
 if ($search_billed != '' && $search_billed >= 0) {
 	$sql .= ' AND c.facture = '.((int) $search_billed);
@@ -2209,7 +2209,7 @@ foreach ($arrayfields as $key => $val) {
 			$totalarray['nbfield']++;
 			break;
 		case 'c.label':
-			print_liste_field_titre($arrayfields['c.label']['label'], $_SERVER['PHP_SELF'], "c.libelle,c.rowid", '', $param, '', $sortfield, $sortorder);
+			print_liste_field_titre($arrayfields['c.label']['label'], $_SERVER['PHP_SELF'], "c.label,c.rowid", '', $param, '', $sortfield, $sortorder);
 			$totalarray['nbfield']++;
 			break;
 		case 'p.ref':

@@ -354,7 +354,7 @@ $now = dol_now();
 $title = "";
 
 $sql = 'SELECT';
-$sql .= " c.rowid, c.ref, c.datec as date_creation, c.tms as date_modification, c.date_contrat, c.statut, c.ref_customer, c.ref_supplier, c.libelle as label, c.fk_contract_type, c.note_private, c.note_public, c.entity, c.signed_status,";
+$sql .= " c.rowid, c.ref, c.datec as date_creation, c.tms as date_modification, c.date_contrat, c.statut, c.ref_customer, c.ref_supplier, c.label, c.fk_contract_type, c.note_private, c.note_public, c.entity, c.signed_status,";
 $sql .= " p.rowid as project_id, p.ref as project_ref, p.title as project_label,";
 $sql .= ' s.rowid as socid, s.nom as name, s.name_alias, s.email, s.town, s.zip, s.fk_pays as country_id, s.phone, s.phone_mobile, s.client, s.code_client, s.status as company_status, s.logo as company_logo,';
 $sql .= " typent.code as typent_code, c.note_public, c.note_private,";
@@ -434,7 +434,7 @@ if (!empty($search_ref_supplier)) {
 	$sql .= natural_search(array('c.ref_supplier'), $search_ref_supplier);
 }
 if ($search_label) {
-	$sql .= natural_search('c.libelle', $search_label);
+	$sql .= natural_search('c.label', $search_label);
 }
 if ($search_project_ref != '') {
 	if (empty($arrayfields['p.title']['checked'])) {
@@ -1251,7 +1251,7 @@ foreach ($arrayfields as $key => $val) {
 			$totalarray['nbfield']++;	// For the column action
 			break;
 		case 'c.label':
-			print_liste_field_titre($arrayfields['c.label']['label'], $_SERVER['PHP_SELF'], "c.libelle,c.rowid", '', $param, '', $sortfield, $sortorder);
+			print_liste_field_titre($arrayfields['c.label']['label'], $_SERVER['PHP_SELF'], "c.label,c.rowid", '', $param, '', $sortfield, $sortorder);
 			$totalarray['nbfield']++;
 			break;
 		case 'c.fk_contract_type':

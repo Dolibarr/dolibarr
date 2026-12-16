@@ -868,7 +868,7 @@ if ($search_all) {
 $sql .= ' s.rowid as socid, s.nom as name, s.name_alias as alias, s.town, s.zip, s.fk_pays, s.client, s.fournisseur, s.code_client, s.email,';
 $sql .= " typent.code as typent_code,";
 $sql .= " state.code_departement as state_code, state.nom as state_name,";
-$sql .= " cf.rowid, cf.ref, cf.ref_supplier, cf.libelle as label, cf.fk_statut, cf.billed, cf.total_ht, cf.total_tva, cf.total_ttc, cf.fk_user_author, cf.date_commande as date_commande, cf.date_livraison as delivery_date, cf.date_valid, cf.date_approve,";
+$sql .= " cf.rowid, cf.ref, cf.ref_supplier, cf.label, cf.fk_statut, cf.billed, cf.total_ht, cf.total_tva, cf.total_ttc, cf.fk_user_author, cf.date_commande as date_commande, cf.date_livraison as delivery_date, cf.date_valid, cf.date_approve,";
 $sql .= ' cf.localtax1 as total_localtax1, cf.localtax2 as total_localtax2,';
 $sql .= ' cf.fk_multicurrency, cf.multicurrency_code, cf.multicurrency_tx, cf.multicurrency_total_ht, cf.multicurrency_total_tva, cf.multicurrency_total_ttc,';
 $sql .= ' cf.date_creation as date_creation, cf.tms as date_modification,';
@@ -919,7 +919,7 @@ if ($search_refsupp) {
 	$sql .= natural_search("cf.ref_supplier", $search_refsupp);
 }
 if ($search_label) {
-	$sql .= natural_search('cf.libelle', $search_label);
+	$sql .= natural_search('cf.label', $search_label);
 }
 if ($search_all) {
 	$sql .= natural_search(array_keys($fieldstosearchall), $search_all);
@@ -1787,7 +1787,7 @@ if ($resql) {
 				$totalarray['nbfield']++;
 				break;
 			case 'cf.label':
-				print_liste_field_titre($arrayfields['cf.label']['label'], $_SERVER['PHP_SELF'], "cf.libelle,cf.rowid", '', $param, '', $sortfield, $sortorder);
+				print_liste_field_titre($arrayfields['cf.label']['label'], $_SERVER['PHP_SELF'], "cf.label,cf.rowid", '', $param, '', $sortfield, $sortorder);
 				$totalarray['nbfield']++;
 				break;
 			case 'cf.fk_projet':
