@@ -360,6 +360,14 @@ if (empty($reshook)) {
 						$inventoryline->pmp_expected = price2num(GETPOST('expectedpmp_'.$lineid, 'alpha'), 'MS');
 						$resultupdate = $inventoryline->update($user);
 					}
+				} elseif (GETPOSTISSET('realpmp_'.$lineid)) {
+					// Only the PMP was changed: keep the quantity, another user may have saved it meanwhile.
+					$result = $inventoryline->fetch($lineid);
+					if ($result > 0) {
+						$inventoryline->pmp_real = price2num(GETPOST('realpmp_'.$lineid, 'alpha'), 'MS');
+						$inventoryline->pmp_expected = price2num(GETPOST('expectedpmp_'.$lineid, 'alpha'), 'MS');
+						$resultupdate = $inventoryline->update($user);
+					}
 				}
 
 				if ($result < 0 || $resultupdate < 0) {
@@ -387,6 +395,7 @@ if (empty($reshook)) {
 
 		if (!$error) {
 			$db->commit();
+			$inventorylinessaved = true;
 		} else {
 			$db->rollback();
 		}
@@ -985,6 +994,35 @@ print 'jQuery(document).ready(function() {
 		/* disablebuttonmakemovementandclose(); */
 		return false;	/* disable submit */
 	});
+});
+/* Only the lines changed since the database value are sent, so a save does not overwrite what another user saved meanwhile. */
+function inventoryUnchangedLineInputs() {
+	const inputs = [];
+	$("#formrecord input.realqty[type=text]").each(function () {
+		const row = $(this).closest("tr");
+		const qtyChanged = this.value !== $(this).attr("data-dbvalue");
+		const pmpChanged = row.find("input[name^=realpmp_]").filter(function () {
+			return this.value !== this.defaultValue;
+		}).length > 0;
+		if (!qtyChanged) {
+			inputs.push(this);
+		}
+		if (!qtyChanged && !pmpChanged) {
+			inputs.push(...row.find("input[name]").not(this).not(":disabled").get());
+		}
+	});
+	return $(inputs);
+}
+function inventoryChangedLinesData() {
+	return $("#formrecord").find(":input").not(inventoryUnchangedLineInputs()).serialize();
+}
+jQuery(document).ready(function() {
+	$("#formrecord").on("submit", function () {
+		inventoryUnchangedLineInputs().addClass("inventoryunchanged").prop("disabled", true);
+	});
+	$(window).on("pageshow", function () {
+		$("#formrecord input.inventoryunchanged").removeClass("inventoryunchanged").prop("disabled", false);
+	});
 });';
 print '</script>';
 
@@ -1174,7 +1212,7 @@ if ($resql) {
 
 		// Real quantity
 		if ($object->status == $object::STATUS_DRAFT || $object->status == $object::STATUS_VALIDATED) {
-			$qty_view = GETPOST("id_".$obj->rowid) && price2num(GETPOST("id_".$obj->rowid), 'MS') >= 0 ? GETPOST("id_".$obj->rowid) : $obj->qty_view;
+			$qty_view = empty($inventorylinessaved) && GETPOST("id_".$obj->rowid) && price2num(GETPOST("id_".$obj->rowid), 'MS') >= 0 ? GETPOST("id_".$obj->rowid) : $obj->qty_view;
 
 			//if (!$hasinput && $qty_view !== null && $obj->qty_stock != $qty_view) {
 			if ($qty_view != '') {
@@ -1201,7 +1239,7 @@ if ($resql) {
 				print '<a id="undochangesqty_'.$obj->rowid.'" href="#" class="undochangesqty reposition marginrightonly" title="'.dol_escape_htmltag($langs->trans("Clear")).'">';
 				print img_picto('', 'eraser', 'class="opacitymedium"');
 				print '</a>';
-				print '<input type="text" class="maxwidth50 right realqty" name="id_'.$obj->rowid.'" id="id_'.$obj->rowid.'_input" value="'.$qty_view.'">';
+				print '<input type="text" class="maxwidth50 right realqty" name="id_'.$obj->rowid.'" id="id_'.$obj->rowid.'_input" value="'.$qty_view.'" data-dbvalue="'.dolPrintHTMLForAttribute((string) $obj->qty_view).'">';
 				print '</td>';
 
 				//PMP Real
@@ -1225,7 +1263,7 @@ if ($resql) {
 				print '<a id="undochangesqty_'.$obj->rowid.'" href="#" class="undochangesqty reposition marginrightonly" title="'.dol_escape_htmltag($langs->trans("Clear")).'">';
 				print img_picto('', 'eraser', 'class="opacitymedium"');
 				print '</a>';
-				print '<input type="text" class="maxwidth50 right realqty" name="id_'.$obj->rowid.'" id="id_'.$obj->rowid.'_input" value="'.$qty_view.'">';
+				print '<input type="text" class="maxwidth50 right realqty" name="id_'.$obj->rowid.'" id="id_'.$obj->rowid.'_input" value="'.$qty_view.'" data-dbvalue="'.dolPrintHTMLForAttribute((string) $obj->qty_view).'">';
 				print '</td>';
 			}
 
@@ -1336,7 +1374,7 @@ print '<script type="text/javascript">
    							var actionURL = "'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&page='.($page).$paramwithsearch.'";
    							$.ajax({
       					 	url: actionURL,
-        					data: form.serialize(),
+        					data: inventoryChangedLinesData(),
         					cache: false,
         					success: function(result){
            				 	window.location.href = "'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&page='.($page + 1).$paramwithsearch.'";
@@ -1350,7 +1388,7 @@ print '<script type="text/javascript">
    							var actionURL = "'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&page='.($page).$paramwithsearch.'";
    							$.ajax({
       					 	url: actionURL,
-        					data: form.serialize(),
+        					data: inventoryChangedLinesData(),
         					cache: false,
         					success: function(result){
            				 	window.location.href = "'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&page='.($page - 1).$paramwithsearch.'";
@@ -1364,7 +1402,7 @@ print '<script type="text/javascript">
    							$.ajax({
       					 	url: actionURL,
         					type: "POST",
-        					data: form.serialize(),
+        					data: inventoryChangedLinesData(),
         					cache: false,
         					success: function(result){
            				 	window.location.href = "'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&page='.($page).$paramwithsearch.'&action=record&token='.newToken().'";

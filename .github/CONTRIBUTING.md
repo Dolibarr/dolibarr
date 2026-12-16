@@ -87,13 +87,14 @@ Note: Maintainers of a branch can directly commit to the project (in their branc
 
 Unless you're fixing a bug, all pull requests should be made against the *develop* branch.
 
-If you're fixing a simple bug, it is preferred that you make a Pull Request against the stable version.
+If you're fixing a simple bug, it is preferred that you make a Pull Request against the stable or develop version.
 
-If you're fixing a critical bug, it is preferred that you make a Pull request against the oldest version affected
-or detected. First check that the bug is not already fixed in a more recent version and if yes, backport it by 
-doing a cherry-pick instead of rewriting it.
+If you're fixing a critical bug, it is preferred that you make a Pull request against the oldest version affected or detected (but only for critical bugs).
+First check that the bug is not already fixed in a more recent version and if yes, backport it by doing a cherry-pick instead of rewriting it. A bug fix PR that is not a backport of a commit already merged in a
+more recent version will be refused.
 
-Pull Requests on old branches are still going to be merged and propagated into newer versions (so please make a Pull Request on a very old version only for very critical bugs of official features, like security or data integrity). If it is not a visible bug, if it is not enough critical, of it is related to a hidden feature, PR may be refused.
+Pull Requests on old branches are still going to be merged and propagated into newer versions (so please make a Pull Request on an old version only for very critical bugs of official features, like security or data integrity). 
+If it is not a visible bug, if it is not enough critical, of it is related to a hidden feature, PR not on develop branch may be refused.
 
 
 ## General rules

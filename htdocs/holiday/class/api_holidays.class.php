@@ -506,7 +506,9 @@ class Holidays extends DolibarrApi
 			throw new RestException(400, 'Only a draft, canceled or refused leave can be deleted');
 		}
 
-		if (!$this->holiday->delete(DolibarrApiAccess::$user)) {
+		// Same as holiday/card.php, so triggers can read the deleted leave
+		$this->holiday->oldcopy = dol_clone($this->holiday, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty
+		if ($this->holiday->delete(DolibarrApiAccess::$user) <= 0) {
 			throw new RestException(500, 'Error when deleting Leave : '.$this->holiday->errorsToString());
 		}
 
@@ -815,6 +817,12 @@ class Holidays extends DolibarrApi
 		}
 		if (DolibarrApiAccess::$user->id != $this->holiday->fk_validator && !DolibarrApiAccess::$user->hasRight('holiday', 'writeall')) {
 			throw new RestException(403, 'Only the approver of the leave can refuse it');
+		}
+
+		// Reason is required and stored without HTML (same rule as confirm_refuse in holiday/card.php)
+		$detail_refuse = sanitizeVal($detail_refuse, 'alphanohtml');
+		if ($detail_refuse === '') {
+			throw new RestException(400, 'Field detail_refuse is required');
 		}
 
 		$this->holiday->date_refuse = dol_now();
