@@ -14,6 +14,7 @@
  * Copyright (C) 2024-2026  Frédéric France             <frederic.france@free.fr>
  * Copyright (C) 2024-2026	MDW							<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2026		Nick Fragoulis
+ * Copyright (C) 2026		Joachim Kueter			<git-jk@bloxera.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -2690,6 +2691,10 @@ class Contact extends CommonObject
 	public function fetchRoles()
 	{
 		global $langs;
+
+		// Load the language files holding the ContactDefault_* and TypeContact_* labels
+		$langs->loadLangs(array('agenda', 'bills', 'companies', 'contracts', 'eventorganization', 'interventions', 'orders', 'products', 'projects', 'propal', 'resource', 'sendings', 'stocks', 'supplier_proposal', 'ticket'));
+
 		$error = 0;
 		$num = 0;
 

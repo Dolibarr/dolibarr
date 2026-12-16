@@ -231,3 +231,8 @@ ExtEventOrganizer=Organizer
 ExtEventAttendees=Attendees
 AGENDA_AUTOREFRESH_FREQUENCY=Refresh the calendar views automatically
 AGENDA_AUTOREFRESH_FREQUENCYHelp=The day, week and month views show, without a reload, the events created or modified by other users since the page was opened. Choose how often they check for changes, or Disabled.
+# Contact types (roles) of events
+TypeContact_agenda_internal_ACTOR=Owner
+TypeContact_agenda_internal_GUEST=Guest
+TypeContact_agenda_external_ACTOR=Owner
+TypeContact_agenda_external_GUEST=Guest
