@@ -6303,6 +6303,7 @@ a.impayee:hover { font-weight: bold; color: #550000; }
  */
 
 .opened-dash-board-wrap {
+	margin-top: 10px;
 	margin-bottom: 25px;
 }
 
