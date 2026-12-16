@@ -715,7 +715,33 @@ if ($action != 'export') {
 		print '</tr>';
 	}
 
-	if (is_array($alllines) && count($alllines) > count($object->lines)) {
+	$paginated = (is_array($alllines) && count($alllines) > count($object->lines));
+
+	// Show the totals of the current page, like on lists of invoices, orders...
+	if ($paginated) {
+		print '<tr class="liste_total">';
+		// Action column
+		if ($conf->main_checkbox_left_column) {
+			print "<td></td>\n";
+		}
+		print '<td class="right">'.$langs->trans("Totalforthispage").':</td>';
+		if (getDolGlobalString('ACCOUNTANCY_SHOW_OPENING_BALANCE')) {
+			print '<td class="nowrap right">'.price(price2num($total_opening_balance, 'MT')).'</td>';
+		}
+		print '<td class="right nowraponall amount">'.price(price2num($total_debit, 'MT')).'</td>';
+		print '<td class="right nowraponall amount">'.price(price2num($total_credit, 'MT')).'</td>';
+		if (getDolGlobalString('ACCOUNTANCY_SHOW_OPENING_BALANCE')) {
+			print '<td class="right nowraponall amount">' . price(price2num($total_opening_balance + $total_debit - $total_credit, 'MT')) . '</td>';
+		} else {
+			print '<td class="right nowraponall amount">' . price(price2num($total_debit - $total_credit, 'MT')) . '</td>';
+		}
+		// Action column
+		if (!$conf->main_checkbox_left_column) {
+			print "<td></td>\n";
+		}
+		print '</tr>';
+
+		// Totals of the whole balance, not only of the accounts shown on the current page
 		$total_debit = 0;
 		$total_credit = 0;
 		$total_opening_balance = 0;
@@ -726,7 +752,7 @@ if ($action != 'export') {
 		}
 	}
 
-	print '<tr class="liste_total">';
+	print '<tr class="liste_total'.($paginated ? ' liste_grandtotal' : '').'">';
 	// Action column
 	if ($conf->main_checkbox_left_column) {
 		print "<td></td>\n";
