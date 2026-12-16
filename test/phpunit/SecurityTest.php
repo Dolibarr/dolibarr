@@ -414,6 +414,10 @@ class SecurityTest extends CommonClassTest
 		$decodedstring = dol_string_onlythesehtmltags('<p class = "x">per class = 25</p><p CLASS =y title="t">b</p>', 1, 1, 1);
 		$this->assertEquals('<p>per class = 25</p><p title="t">b</p>', $decodedstring, 'Function did not sanitize correctly with test 5c');
 
+		// All class attributes of a tag are removed (browsers use the first one, so keeping any of them is a bypass)
+		$decodedstring = dol_string_onlythesehtmltags(' class=a <p class="a" title="t" class = "b" class=c>x class=d</p>', 1, 1, 1);
+		$this->assertEquals(' class=a <p title="t">x class=d</p>', $decodedstring, 'Function did not sanitize correctly with test 5d');
+
 		$hugeimage = '<img class="big" src="data:image/png;base64,'.str_repeat('A', 2000000).'">';
 		$decodedstring = dol_string_onlythesehtmltags('<p class="x">text class=foo</p>'.$hugeimage, 1, 1, 1);
 		$this->assertTrue($decodedstring === '<p>text class=foo</p>'.str_replace(' class="big"', '', $hugeimage), 'Function must not empty a content with a huge tag (test 5b)');
