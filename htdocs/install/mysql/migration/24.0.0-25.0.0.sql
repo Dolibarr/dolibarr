@@ -828,3 +828,11 @@ UPDATE llx_facture_fourn_det SET multicurrency_total_ttc = -multicurrency_total_
 -- An analytic account code is unique within its axis, not across axes: the same code (e.g. an overhead code) can exist on several axes
 ALTER TABLE llx_accounting_analytic_account DROP INDEX uk_accounting_analytic_account;
 ALTER TABLE llx_accounting_analytic_account ADD UNIQUE INDEX uk_accounting_analytic_account(fk_axis, code, entity);
+
+-- Add COGS accounting codes to product tables
+ALTER TABLE llx_product ADD COLUMN accountancy_code_cogs varchar(32) AFTER accountancy_code_buy_export;
+ALTER TABLE llx_product ADD COLUMN accountancy_code_cogs_intra varchar(32) AFTER accountancy_code_cogs;
+ALTER TABLE llx_product ADD COLUMN accountancy_code_cogs_export varchar(32) AFTER accountancy_code_cogs_intra;
+ALTER TABLE llx_product_perentity ADD COLUMN accountancy_code_cogs varchar(32) AFTER accountancy_code_buy_export;
+ALTER TABLE llx_product_perentity ADD COLUMN accountancy_code_cogs_intra varchar(32) AFTER accountancy_code_cogs;
+ALTER TABLE llx_product_perentity ADD COLUMN accountancy_code_cogs_export varchar(32) AFTER accountancy_code_cogs_intra;
