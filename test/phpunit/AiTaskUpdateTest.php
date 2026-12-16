@@ -36,6 +36,8 @@ class AiTaskUpdateTest extends PHPUnit\Framework\TestCase
 	private $previousCompany;
 	/** @var string Original timezone */
 	private $previousTimezone;
+	/** @var string|null Original user time zone */
+	private $previousUserTimezone;
 
 	/** @return void */
 	protected function setUp(): void
@@ -48,6 +50,8 @@ class AiTaskUpdateTest extends PHPUnit\Framework\TestCase
 		$mysoc = null;
 		$this->previousTimezone = date_default_timezone_get();
 		date_default_timezone_set('UTC');
+		$this->previousUserTimezone = $_SESSION['dol_tz_string'] ?? null;
+		$_SESSION['dol_tz_string'] = 'UTC';
 		$langs = new AiTaskUpdateLanguageFixture();
 		$conf = (object) ['entity' => 1, 'modules' => [], 'global' => new stdClass(), 'cache' => [], 'modules_parts' => ['hooks' => []]];
 		$this->bridge = new AiTaskUpdateBridgeFixture(null, new AiTaskUpdateUserFixture());
@@ -65,6 +69,11 @@ class AiTaskUpdateTest extends PHPUnit\Framework\TestCase
 		$conf = $this->previousConf;
 		$mysoc = $this->previousCompany;
 		date_default_timezone_set($this->previousTimezone);
+		if ($this->previousUserTimezone === null) {
+			unset($_SESSION['dol_tz_string']);
+		} else {
+			$_SESSION['dol_tz_string'] = $this->previousUserTimezone;
+		}
 	}
 
 	/** @return void */
@@ -104,7 +113,7 @@ class AiTaskUpdateTest extends PHPUnit\Framework\TestCase
 			['request_data' => '[{"title":"New"}]'], ['label' => ''], ['label' => '   '], ['label' => null], ['label' => false],
 			['label' => str_repeat('x', 256)], ['description' => null], ['note_public' => false], ['note_private' => 0],
 			['date_start' => 0], ['date_end' => -1], ['date_start' => '1735689600'], ['date_end' => 1.5], ['date_end' => false],
-			['status' => 1], ['statut' => 1], ['fk_statut' => 1], ['public' => 1], ['progress' => 100], ['fk_task_parent' => 10], ['fk_project' => 8], ['duration_effective' => 60], ['planned_workload' => -1], ['planned_workload' => '3600'], ['planned_workload' => 1.5], ['planned_workload' => 2147483648], ['fk_soc' => 2], ['socid' => 2],
+			['status' => 1], ['statut' => 1], ['fk_statut' => 1], ['public' => 1], ['progress' => 101], ['progress' => -1], ['progress' => '1.5'], ['progress' => true], ['progress' => null], ['fk_task_parent' => 10], ['fk_project' => 8], ['duration_effective' => 60], ['planned_workload' => -1], ['planned_workload' => '2 hours'], ['planned_workload' => true], ['date_start' => '2025-02-29'], ['planned_workload' => 2147483648], ['fk_soc' => 2], ['socid' => 2],
 			['ref' => 'RENAMED'], ['array_options' => ['options_test' => 'new']], ['lines' => []],
 			['request_data' => ['label' => 'Body'], 'label' => 'Flat'], ['request_data' => ['id' => 42, 'label' => 'New']]
 		] as $changes) {
@@ -120,7 +129,7 @@ class AiTaskUpdateTest extends PHPUnit\Framework\TestCase
 	{
 		foreach (['api_project_tasks_update' => 42] as $tool => $id) {
 			$ref = 'TK-42';
-			foreach ([[], ['id' => 0], ['id' => (string) $id], ['id' => 42.5], ['ref' => ''], ['ref' => '   '], ['id' => $id, 'ref' => $ref], ['id' => 99], ['ref' => 'UNKNOWN']] as $identifier) {
+			foreach ([[], ['id' => 0], ['id' => '0'], ['id' => 42.5], ['ref' => ''], ['ref' => '   '], ['id' => $id, 'ref' => $ref], ['id' => 99], ['ref' => 'UNKNOWN']] as $identifier) {
 				$args = array_merge($identifier, ['note_private' => 'New']);
 				$this->assertNotSame('', $this->bridge->writePrecheck($tool, $args), json_encode($args));
 				$this->assertArrayHasKey('error', $this->bridge->execute($tool, $args));
@@ -275,7 +284,7 @@ class AiTaskUpdateTest extends PHPUnit\Framework\TestCase
 		foreach (['TK-42', 'Example task', 'PJ-7', 'Example project', 'Revised task', '2025-01-02', '2025-01-03', '→'] as $expected) {
 			$this->assertStringContainsString(dol_escape_htmltag($expected), $project);
 		}
-		$this->assertStringContainsString('00:00:00 UTC', $project);
+		$this->assertStringContainsString('00:00:00', $project);
 		$this->assertNotContains('Societe', $this->bridge->fetchedClasses);
 		$this->assertSame([], AiTaskUpdateEndpointFixture::$received);
 	}
@@ -316,37 +325,54 @@ class AiTaskUpdateTest extends PHPUnit\Framework\TestCase
 	}
 
 	/** @return void */
-	public function testTaskDatePreviewKeepsTimeInUtc()
+	public function testTaskDatesShownInUserTime()
 	{
-		date_default_timezone_set('America/Los_Angeles');
+		$_SESSION['dol_tz_string'] = 'Europe/Madrid';
 		$preview = $this->bridge->writeConfirmationPreview('api_project_tasks_update', ['id' => 42, 'date_end' => 1735866000]);
-		$this->assertStringContainsString(dol_escape_htmltag('2025-01-02 00:00:00 UTC → 2025-01-03 01:00:00 UTC'), $preview);
+		$this->assertStringContainsString(dol_escape_htmltag('2025-01-02 01:00:00 → 2025-01-03 02:00:00'), $preview);
 	}
 
 	/** @return void */
-	public function testDispatchRestoresLoadersAfterSuccessAndFailure()
+	public function testExistingTaskUpdateContract()
 	{
-		$autoloaders = spl_autoload_functions();
-		$includePath = get_include_path();
-		foreach ([false, true, false] as $failure) {
-			AiTaskUpdateEndpointFixture::$customResult = $failure;
-			$result = $this->bridge->execute('api_project_tasks_update', ['id' => 42, 'label' => 'Updated']);
-			$this->assertSame($autoloaders, spl_autoload_functions());
-			$this->assertSame($includePath, get_include_path());
-			$this->assertSame($failure, array_key_exists('error', $result));
+		$tool = 'api_project_tasks_update';
+		foreach ([42, '42', 'TK-42'] as $id) {
+			foreach ([0, '50', 100] as $progress) {
+				$args = ['id' => $id, 'progress' => $progress, 'date_end' => '2025-01-03', 'planned_workload' => 2];
+				$this->assertSame('', $this->bridge->writePrecheck($tool, $args));
+				$this->assertSame(['success' => true, 'id' => 42, 'ref' => 'TK-42'], $this->bridge->execute($tool, $args));
+				$body = AiTaskUpdateEndpointFixture::$received['body'];
+				$this->assertSame(7200, $body['planned_workload']);
+				$this->assertSame((int) $progress, $body['progress']);
+				$this->assertSame(1735862400, $body['date_end']);
+			}
 		}
 	}
 
 	/** @return void */
-	public function testWorkloadUsesSecondsAndAllowsZeroOrClearing()
+	public function testExternalUsersCannotPreviewOrChangePrivateNotes()
 	{
-		foreach ([null, 0, 3600, 2147483647] as $workload) {
-			$args = ['ref' => 'TK-42', 'request_data' => ['planned_workload' => $workload]];
+		$external = new AiTaskUpdateUserFixture();
+		$external->socid = 12;
+		$bridge = new AiTaskUpdateBridgeFixture(null, $external);
+		$args = ['id' => 42, 'note_private' => 'New'];
+		$this->assertNotSame('', $bridge->writePrecheck('api_project_tasks_update', $args));
+		$this->assertStringNotContainsString('Old note', $bridge->writeConfirmationPreview('api_project_tasks_update', $args));
+		$this->assertArrayHasKey('error', $bridge->execute('api_project_tasks_update', $args));
+		$this->assertSame([], AiTaskUpdateEndpointFixture::$received);
+	}
+
+	/** @return void */
+	public function testWorkloadIsShownInHoursAndSentInSeconds()
+	{
+		foreach ([[null, null], [0, 0], [1.5, 5400], ['2', 7200]] as $case) {
+			list($hours, $seconds) = $case;
+			$args = ['ref' => 'TK-42', 'request_data' => ['planned_workload' => $hours]];
 			$this->assertSame('', $this->bridge->writePrecheck('api_project_tasks_update', $args));
 			$preview = $this->bridge->writeConfirmationPreview('api_project_tasks_update', $args);
-			$this->assertStringContainsString(dol_escape_htmltag('AIPlannedWorkloadSeconds: 3600 → '.json_encode($workload)), $preview);
+			$this->assertStringContainsString(dol_escape_htmltag('AIPlannedWorkloadHours: 1 → '.($hours === null ? 'null' : $hours)), $preview);
 			$this->assertSame(['success' => true, 'id' => 42, 'ref' => 'TK-42'], $this->bridge->execute('api_project_tasks_update', $args));
-			$this->assertSame(['id' => 42, 'body' => ['planned_workload' => $workload]], AiTaskUpdateEndpointFixture::$received);
+			$this->assertSame(['id' => 42, 'body' => ['planned_workload' => $seconds]], AiTaskUpdateEndpointFixture::$received);
 		}
 	}
 
@@ -394,7 +420,7 @@ class AiTaskUpdateTest extends PHPUnit\Framework\TestCase
 		if (PHP_VERSION_ID < 80100) {
 			$schemaMethod->setAccessible(true);
 		}
-		foreach (['project_tasks' => ['label', 'description', 'note_public', 'note_private', 'date_start', 'date_end', 'planned_workload']] as $endpoint => $fields) {
+		foreach (['project_tasks' => ['label', 'description', 'note_public', 'note_private', 'date_start', 'date_end', 'planned_workload', 'progress']] as $endpoint => $fields) {
 			$write = $enrichments[$endpoint]['methods']['put']['write'];
 			$this->assertEqualsCanonicalizing($fields, array_keys($write['update']));
 			$schema = $schemaMethod->invoke($this->bridge, $write);
@@ -404,7 +430,7 @@ class AiTaskUpdateTest extends PHPUnit\Framework\TestCase
 			$this->assertSame($write['update'], $schema['properties']['request_data']['oneOf'][0]['properties']);
 			$this->assertSame(1, $schema['properties']['date_start']['minimum']);
 			$this->assertSame(1, $schema['properties']['date_end']['minimum']);
-			$this->assertSame(['integer', 'null'], $schema['properties']['date_start']['type']);
+			$this->assertSame(['integer', 'string', 'null'], $schema['properties']['date_start']['type']);
 			$this->assertSame(255, $schema['properties']['label']['maxLength']);
 			$this->assertSame([['projet', 'creer'], ['projet', 'lire']], $this->bridge->getRequiredRights('api_'.$endpoint.'_update'));
 		}
@@ -419,7 +445,7 @@ class AiTaskUpdateTest extends PHPUnit\Framework\TestCase
 		}
 		$methods = $metadata->getValue($this->bridge)['project_tasks']['methods'];
 		$this->assertSame('update', $methods['put']['suffix']);
-		$this->assertArrayNotHasKey('progress', $methods['put']['write']['update']);
+		$this->assertArrayHasKey('progress', $methods['put']['write']['update']);
 		$this->assertArrayNotHasKey('addTimeSpent', $methods);
 		$timeMethods = $metadata->getValue($this->bridge)['project']['methods'];
 		$this->assertSame('tasks_timespent_create', $timeMethods['addTimeSpent']['suffix']);
@@ -430,6 +456,9 @@ class AiTaskUpdateTest extends PHPUnit\Framework\TestCase
 /** User fixture granting read-all but allowing an individual right to be denied. */
 class AiTaskUpdateUserFixture
 {
+	/** @var int Third party for external users */
+	public $socid = 0;
+
 	/** @var string Permission denied by this fixture */
 	public $denied = '';
 
@@ -477,30 +506,6 @@ class AiTaskUpdateLanguageFixture
 /** Bridge fixture replacing only storage, resource visibility and endpoint discovery. */
 class AiTaskUpdateBridgeFixture extends ToolApiBridge
 {
-	/**
-	 * Preserve PHPUnit's loaders while exercising the real API dispatch.
-	 *
-	 * @param string $name Tool name
-	 * @param array<string,mixed> $args Tool arguments
-	 * @return mixed Tool result
-	 */
-	public function execute(string $name, array $args)
-	{
-		$autoloaders = spl_autoload_functions();
-		$includePath = get_include_path();
-		try {
-			return parent::execute($name, $args);
-		} finally {
-			foreach (spl_autoload_functions() as $autoloader) {
-				spl_autoload_unregister($autoloader);
-			}
-			foreach ($autoloaders as $autoloader) {
-				spl_autoload_register($autoloader);
-			}
-			set_include_path($includePath);
-		}
-	}
-
 	/** @var bool Target record visibility */
 	public $allowAccess = true;
 	/** @var bool Task parent project visibility */
@@ -523,7 +528,7 @@ class AiTaskUpdateBridgeFixture extends ToolApiBridge
 	{
 		$this->fetchedClasses[] = $class;
 		if ($class === 'Task' && ($id === 42 || $ref === 'TK-42')) {
-			return (object) ['id' => 42, 'ref' => 'TK-42', 'label' => 'Example task', 'fk_project' => 7, 'date_start' => 1704067200, 'date_end' => 1735776000, 'note_private' => 'Old note', 'description' => 'Old description', 'planned_workload' => 3600];
+			return (object) ['id' => 42, 'ref' => 'TK-42', 'label' => 'Example task', 'fk_project' => 7, 'date_start' => 1704067200, 'date_end' => 1735776000, 'note_private' => 'Old note', 'description' => 'Old description', 'planned_workload' => 3600, 'progress' => 10];
 		}
 		if ($class === 'Project' && $this->projectExists && $id === 7) {
 			return (object) ['id' => 7, 'ref' => 'PJ-7', 'title' => 'Example project', 'status' => $this->projectStatus, 'public' => 0];
