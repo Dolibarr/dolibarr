@@ -1156,6 +1156,7 @@ class EmailCollector extends CommonObject
 		$searchhead = '';
 		$searchfilterdoltrackid = 0;
 		$searchfilternodoltrackid = 0;
+		$searchfilternodoltrackidinmsgid = 0;
 		$searchfilterisanswer = 0;
 		$searchfilterisnotanswer = 0;
 		$searchfilterreplyto = 0;
@@ -1458,8 +1459,8 @@ class EmailCollector extends CommonObject
 					$searchhead .= '/Message-ID.*@'.preg_quote($host, '/').'/';
 				}
 				if ($rule['type'] == 'withouttrackingidinmsgid') {
-					$searchfilterdoltrackid++;
-					$searchhead .= '/Message-ID.*@'.preg_quote($host, '/').'/';
+					$searchfilternodoltrackidinmsgid++;
+					$searchhead .= '! /Message-ID.*@'.preg_quote($host, '/').'/';
 				}
 				if ($rule['type'] == 'withtrackingid') {
 					$searchfilterdoltrackid++;
@@ -1600,8 +1601,8 @@ class EmailCollector extends CommonObject
 					$searchhead .= '/Message-ID.*@'.preg_quote($host, '/').'/';
 				}
 				if ($rule['type'] == 'withouttrackingidinmsgid') {
-					$searchfilterdoltrackid++;
-					$searchhead .= '/Message-ID.*@'.preg_quote($host, '/').'/';
+					$searchfilternodoltrackidinmsgid++;
+					$searchhead .= '! /Message-ID.*@'.preg_quote($host, '/').'/';
 				}
 				if ($rule['type'] == 'withtrackingid') {
 					$searchfilterdoltrackid++;
@@ -1868,6 +1869,13 @@ class EmailCollector extends CommonObject
 					if (!empty($trackidfoundintorecipienttype) || !empty($trackidfoundintomsgidtype) || (!empty($headers['References']) && preg_match('/@'.preg_quote($host, '/').'/', $headers['References']))) {
 						$nbemailprocessed++;
 						dol_syslog(" Discarded - Suffix found into email or Header References found and matching signature of application so with a trackid");
+						continue; // Exclude email
+					}
+				}
+				if ($searchfilternodoltrackidinmsgid > 0) {
+					if (!empty($trackidfoundintomsgidtype) || preg_match('/@'.preg_quote($host, '/').'/', $msgid)) {
+						$nbemailprocessed++;
+						dol_syslog(" Discarded - Message-ID has a trackid or the signature of the application, so the email was sent by the application");
 						continue; // Exclude email
 					}
 				}
