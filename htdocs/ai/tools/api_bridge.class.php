@@ -1044,6 +1044,25 @@ class ToolApiBridge extends McpTool
 						'fk_user_assign' => "Rowid of the user to assign it to, 'me' for yourself, or 0 to unassign."
 					]
 				],
+				'delete' => [
+					'suffix' => 'delete',
+					'description' => "Delete a support ticket for good, whatever its status: its linked contacts, links and extra fields go with it. Give 'id' (rowid, or its ref, e.g. TS2401-0001). The user confirms before anything is written.",
+					'write' => [
+						'kind' => 'delete',
+						'preview' => 'AIPreviewDelete',
+						'object' => 'Ticket',
+						'label' => 'ticket',
+						'target' => 'id',
+						'lookup' => 'ref',
+						// A ticket is not an accounting document: it can be
+						// deleted at any status, like the card allows it.
+						'any_status' => true,
+						'right' => ['ticket', 'delete'],
+					],
+					'params' => [
+						'id' => "The ticket: rowid, or its ref (e.g. TS2401-0001)."
+					]
+				],
 				'index' => [
 					// track_id stays out of list results on purpose: it is the
 					// bearer credential of the public ticket interface, and api_tickets_get
