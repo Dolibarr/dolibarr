@@ -2164,6 +2164,10 @@ ul.attendees li {
 	margin-right: 2px;		/* left must be same than right to keep checkbox centered */
 	vertical-align: middle;
 }
+input[type="checkbox"].checkallactions {	/* Higher priority than the generic input[type="checkbox"] rules that have asymmetric margins */
+	margin-left: 2px;
+	margin-right: 2px;
+}
 select.flat.selectlimit {
 	width: 102px;
 	text-align: end;
@@ -2911,7 +2915,7 @@ datalist {
 		max-width: 180px;
 	}
 	.vmenu .searchform input {
-		max-width: 138px;	/* length of input text in the quick search box when using a smartphone and without dolidroid */
+		max-width: 175px;	/* length of input text in the quick search box when using a smartphone and without dolidroid */
 	}
 
 	.noenlargeonsmartphone { width : 50px !important; display: inline !important; }
@@ -3020,6 +3024,10 @@ td.showDragHandle {
 .tdlineupdown {
 	white-space: nowrap;
 	min-width: 10px;
+}
+/* Disable native scroll when touching the drag handle, so drag and drop works on touch screens */
+td.tdlineupdown:has(.linegripimg) {
+	touch-action: none;
 }
 
 
@@ -3162,6 +3170,8 @@ if (getDolGlobalInt('THEME_DARKMODEENABLED')) {
 	box-sizing: border-box;			/* So border and padding are inside the height and do not make the page scroll */
 	height: calc(100vh - <?php echo $heighttopmenu; ?>px);		/* So the side nav remains visible to the bottom of the page */
 	overflow-y: auto;				/* A scrollbar appears if the menu content is longer than the page */
+	scrollbar-gutter: stable;		/* Space of the scrollbar is always reserved, so the menu does not get wider and does not shift the right area when the scrollbar appears */
+	scrollbar-width: thin;
 <?php } ?>
 	border-<?php echo $right; ?>: 1px solid #F0F0F0;
 	border-bottom: 1px solid #F0F0F0;
@@ -3283,6 +3293,7 @@ div.vmenu, td.vmenu {
 		padding-left: 10px;
 		padding-right: 10px;
 		position: absolute;
+		top: auto;		/* Start under the top menu whatever is its height (it can be on several lines on smartphone), so the login block does not hide the search */
 			z-index: 90;
 	}
 	div.blockvmenulogo
@@ -4109,7 +4120,7 @@ if (getDolGlobalString('MAIN_LOGIN_BACKGROUND')) {
 	box-shadow: 0 2px 23px 2px rgba(0, 0, 0, <?php print getDolGlobalInt('THEME_DARKMODEENABLED') ? 0.4 : 0.2; ?>), 0 2px 6px rgba(60, 60, 60, 0.15);
 	border-radius: 5px;
 }
-.login_table input#username, .login_table input#password, .login_table input#securitycode, .login_table input#totpcode {
+.login_table input#username, .login_table input#password, .login_table input#securitycode, .login_table input#totpcode, .login_table input#newpassword, .login_table input#newpassword2 {
 	/* border: none; */
 	border-bottom: solid 1px rgba(160,160,160,.4);
 	padding: 8px;
@@ -4119,7 +4130,7 @@ if (getDolGlobalString('MAIN_LOGIN_BACKGROUND')) {
 	margin-bottom: 5px;
 	margin-right: 10px;
 }
-.login_table input#username:focus, .login_table input#password:focus, .login_table input#securitycode:focus, .login_table input#totpcode:focus {
+.login_table input#username:focus, .login_table input#password:focus, .login_table input#securitycode:focus, .login_table input#totpcode:focus, .login_table input#newpassword:focus, .login_table input#newpassword2:focus {
 	outline: none !important;
 }
 .login_table .trinputlogin {
@@ -4136,7 +4147,7 @@ if (getDolGlobalString('MAIN_LOGIN_BACKGROUND')) {
 	padding-left: 10px;
 	width: 14px;
 }
-.login_table .tdinputlogin input#username, .login_table .tdinputlogin input#password, .login_table .tdinputlogin input#securitycode, .login_table .tdinputlogin input#totpcode {
+.login_table .tdinputlogin input#username, .login_table .tdinputlogin input#password, .login_table .tdinputlogin input#securitycode, .login_table .tdinputlogin input#totpcode, .login_table .tdinputlogin input#newpassword, .login_table .tdinputlogin input#newpassword2 {
 	font-size: 1.1em;
 }
 /* Serve as reference for icon that toggles showing the password */
@@ -4613,7 +4624,7 @@ div.blockvmenusearch
 	color: #000000;
 	text-align: <?php print $left; ?>;
 	text-decoration: none;
-	margin: 1px 0px 0px 2px;
+	margin: 1px 0px 0px 4px;
 	background: var(--colorbackvmenu1);
 }
 
@@ -5163,7 +5174,7 @@ table.noborder:not(.paymenttable):not(.margintable):not(.tableforcontact) > thea
 table.formdoc > tbody > tr > td:first-child, table.formdoc > tbody > tr > th:first-child,
 table.formdoc > thead > tr > td:first-child, table.formdoc > thead > tr > th:first-child,
 div.noborder:not(.paymenttable):not(.margintable):not(.tableforcontact) {
-	border-left: 1px solid var(--colortopbordertitle1);
+	border-<?php echo $left; ?>: 1px solid var(--colortopbordertitle1);
 }
 table.liste > tbody > tr > td:last-child, table.liste > tbody > tr > th:last-child,
 table.liste > thead > tr > td:last-child, table.liste > thead > tr > th:last-child,
@@ -5173,7 +5184,7 @@ table.noborder:not(.paymenttable):not(.margintable):not(.tableforcontact) > thea
 table.formdoc > tbody > tr > td:last-child, table.formdoc > tbody > tr > th:last-child,
 table.formdoc > thead > tr > td:last-child, table.formdoc > thead > tr > th:last-child,
 div.noborder:not(.paymenttable):not(.margintable):not(.tableforcontact) {
-	border-right: 1px solid var(--colortopbordertitle1);
+	border-<?php echo $right; ?>: 1px solid var(--colortopbordertitle1);
 }
 <?php } ?>
 table.liste, table.noborder, table.formdoc, div.noborder {
@@ -5264,7 +5275,7 @@ table.noborder:not(.listwithfilterbefore, .paymenttable, .margintable, .cal_mont
 table.noborder:not(.listwithfilterbefore, .paymenttable, .margintable, .cal_month) > *:first-child > tr:first-child > th:first-child,
 table.formdoc > *:first-child > tr:first-child > td:first-child,
 table.formdoc > *:first-child > tr:first-child > th:first-child {
-	border-top-left-radius: <?php echo $borderradius; ?>px;
+	border-top-<?php echo $left; ?>-radius: <?php echo $borderradius; ?>px;
 }
 table.noborder:not(.listwithfilterbefore, .paymenttable, .margintable) tr.liste_titre:first-child td:last-child,
 table.noborder:not(.listwithfilterbefore, .paymenttable, .margintable) tr.liste_titre:first-child th:last-child,
@@ -5276,25 +5287,25 @@ table.noborder:not(.listwithfilterbefore, .paymenttable, .margintable, .cal_mont
 table.noborder:not(.listwithfilterbefore, .paymenttable, .margintable, .cal_month) > *:first-child > tr:first-child > th:last-child,
 table.formdoc > *:first-child > tr:first-child > td:last-child,
 table.formdoc > *:first-child > tr:first-child > th:last-child {
-	border-top-right-radius: <?php echo $borderradius; ?>px;
+	border-top-<?php echo $right; ?>-radius: <?php echo $borderradius; ?>px;
 }
 table.noborder:not(.listwithfilterbefore, .paymenttable, .margintable) tr:last-child td:first-child,
 table.noborder:not(.listwithfilterbefore, .paymenttable, .margintable) tr.lastvisible td:first-child,
 table.noborder:not(.listwithfilterbefore, .paymenttable, .margintable) tr:last-child th:first-child {
-	border-bottom-left-radius: <?php echo $borderradius; ?>px;
+	border-bottom-<?php echo $left; ?>-radius: <?php echo $borderradius; ?>px;
 }
 table.noborder:not(.listwithfilterbefore, .paymenttable, .margintable) tr:last-child td:last-child,
 table.noborder:not(.listwithfilterbefore, .paymenttable, .margintable) tr.lastvisible td:last-child,
 table.noborder:not(.listwithfilterbefore, .paymenttable, .margintable) tr:last-child th:last-child {
-	border-bottom-right-radius: <?php echo $borderradius; ?>px;
+	border-bottom-<?php echo $right; ?>-radius: <?php echo $borderradius; ?>px;
 }
 table.noborder thead tr:last-child td:first-child,
 table.noborder thead tr:last-child th:first-child {
-	border-bottom-left-radius: unset !important;
+	border-bottom-<?php echo $left; ?>-radius: unset !important;
 }
 table.noborder thead tr:last-child td:last-child,
 table.noborder thead tr:last-child th:last-child {
-	border-bottom-right-radius: unset !important;
+	border-bottom-<?php echo $right; ?>-radius: unset !important;
 }
 
 table.liste:not(.listwithfilterbefore) {
@@ -5308,11 +5319,11 @@ table.liste {
 }
 table.liste:not(.listwithfilterbefore) tr.liste_titre_filter:first-child td:first-child,
 table.liste:not(.listwithfilterbefore) tr.liste_titre_filter:first-child th:first-child {
-	border-top-left-radius: <?php echo $borderradius; ?>px;
+	border-top-<?php echo $left; ?>-radius: <?php echo $borderradius; ?>px;
 }
 table.liste:not(.listwithfilterbefore) tr.liste_titre_filter:first-child td:last-child,
 table.liste:not(.listwithfilterbefore) tr.liste_titre_filter:first-child th:last-child {
-	border-top-right-radius: <?php echo $borderradius; ?>px;
+	border-top-<?php echo $right; ?>-radius: <?php echo $borderradius; ?>px;
 }
 div.liste_titre_bydiv {
 	border-top-left-radius: <?php echo $borderradius; ?>px;
@@ -5327,20 +5338,20 @@ div.liste_titre_bydiv_nothingafter {
 }
 table.liste tr:last-child td:first-child, table.liste tr.lastvisible td:first-child,
 table.liste > tr:last-child th:first-child, table.liste tfoot tr:last-child th:first-child {
-	border-bottom-left-radius: <?php echo $borderradius; ?>px;
+	border-bottom-<?php echo $left; ?>-radius: <?php echo $borderradius; ?>px;
 }
 table.liste tr:last-child td:last-child, table.liste tr.lastvisible td:last-child,
 table.liste > tr:last-child th:last-child, table.liste tfoot tr:last-child th:last-child {
-	border-bottom-right-radius: <?php echo $borderradius; ?>px;
+	border-bottom-<?php echo $right; ?>-radius: <?php echo $borderradius; ?>px;
 }
 
 table#tablelines tr:last-of-type td:first-child, table#tablelines tr#trlinefordates, table#tablelines tr#trlinefordates td,
 table#tablelinesservice tr:last-of-type td:first-child, table#tablelinesservice tr#trlinefordates, table#tablelinesservice tr#trlinefordates td {
-	border-bottom-left-radius: <?php echo $borderradius; ?>px;
+	border-bottom-<?php echo $left; ?>-radius: <?php echo $borderradius; ?>px;
 }
 table#tablelines tr:last-of-type td:last-child, table#tablelines tr#trlinefordates, table#tablelines tr#trlinefordates td,
 table#tablelinesservice tr:last-of-type td:last-child, table#tablelinesservice tr#trlinefordates, table#tablelinesservice tr#trlinefordates td {
-	border-bottom-right-radius: <?php echo $borderradius; ?>px;
+	border-bottom-<?php echo $right; ?>-radius: <?php echo $borderradius; ?>px;
 }
 
 
@@ -5404,7 +5415,7 @@ table.liste th, table.noborder th, table.noborder tr.liste_titre td, table.nobor
 	padding: 6px 10px 6px 12px;			/* t r b l */
 }
 td.linecoldescription {
-	padding: 6px 10px 6px 12px !important;			/* t r b l */
+	padding: 10px 10px 6px 12px !important;			/* t r b l */
 }
 table.tableforfield td, .tagtr.table-border-row .tagtd, table.border.margintable .trforfield td {
 	padding: 2px 8px 2px 10px;			/* t r b l */
@@ -6275,6 +6286,21 @@ tr.box_titre td.boxclose {
 }
 img.boxhandle, img.boxclose {
 	padding-left: 5px;
+}
+.boxtitlecontainer {
+	display: flex;
+	align-items: center;
+}
+.boxtitlecontainer .boxtitletext {		/* width 0 + flex-grow: title fills the free space but never enlarges the box */
+	flex: 1 1 0;
+	width: 0;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.boxtitlecontainer div.boxclose {
+	flex: 0 0 auto;
 }
 
 .formboxfilter {
@@ -7667,6 +7693,19 @@ td.peruser_holiday_imp {
 		 }
 .ui-autocomplete-input { margin: 0; padding: 4px; }
 
+/* On smartphones, the combo list must take the full width and wrap long labels, */
+/* because the width set inline by jQuery UI according to the content can be larger than the screen */
+@media only screen and (max-width: 570px) {
+	.ui-autocomplete {
+		left: 10px !important;
+		right: 10px !important;
+		width: auto !important;
+	}
+	.ui-autocomplete ul li {
+		height: auto;
+	}
+}
+
 
 /* ============================================================================== */
 /*  Edit in place                                                                 */
@@ -7967,6 +8006,10 @@ a.cke_button, a.cke_combo_button {
 div.cke_notifications_area .cke_notification_warning {
 	visibility: hidden;
 }
+/* The 1px div added by CKEditor at end of body must not overflow the page (or we get a 2nd vertical scrollbar) */
+body > div.cke_screen_reader_only {
+	top: 0;
+}
 
 .cke.cke_reset {
 	margin-top: 8px;
@@ -7991,6 +8034,11 @@ div.cke_notifications_area .cke_notification_warning {
 	.cke_inner:not(.cke_maximized) .cke_button:not(.cke_button__maximize) {
 		display: none;
 	}
+}
+
+td.linecoldescription #cke_dp_desc, td.linecoldescription #cke_product_desc {
+	margin-bottom: 0px;
+	margin-top: 10px;
 }
 
 
@@ -8714,6 +8762,26 @@ li.select2-selection__choice {
 	border-radius: 0;
 	box-shadow: none !important;
 }
+/* Combo to add a widget: when closed, only a picto is visible (no border, no arrow) */
+.select2-container--default.combowidget .select2-selection--single.selectwidget,
+.select2-container--default.combowidget .select2-selection--single.selectwidget:hover,
+.select2-container--default.combowidget .select2-selection--single.selectwidget:focus {
+	border: none !important;	/* !important to cancel the border-bottom of rule .select2-container--focus (combo still focused after close) */
+	background: transparent;
+	cursor: pointer;
+}
+.select2-container--default.combowidget .select2-selection--single .select2-selection__rendered {
+	padding: 0;
+	text-align: center;
+	text-overflow: clip;
+}
+.select2-container--default.combowidget .select2-selection--single .select2-selection__arrow {
+	display: none;
+}
+.pictoaddwidget {
+	font-size: 1.3em;
+	vertical-align: middle;
+}
 .select2-container--default .select2-selection--multiple {
 	border<?php echo getDolGlobalString('THEME_SHOW_BORDER_ON_INPUT') ? '' : '-bottom'; ?>: solid 1px var(--inputbordercolor);
 }
@@ -8954,6 +9022,17 @@ span.select2-dropdown--above {
 	margin-bottom: -1px;
 	min-width: 200px;
 }
+/* The dropdown of the combo to select the number of records per page has the width of the combo, so its right edge is aligned with the combo,
+   but with a minimum width so the values (5000...) are not truncated when the combo is reduced (on smartphone) */
+.limit.select2-container--open span.select2-dropdown--below,
+.limit.select2-container--open span.select2-dropdown--above {
+	min-width: 75px;
+}
+/* The max-height of the container .select2-results must be the same than the one of the list, otherwise the last option is out of the dropdown */
+.limit.select2-container--default .select2-results,
+.limit.select2-container--default .select2-results>.select2-results__options {
+	max-height: 420px;
+}
 
 .parentonrightofpage {
   direction: rtl;
@@ -9009,6 +9088,23 @@ select.multiselectononeline {
 	.select2-container--open .select2-dropdown--below {
 		border-top: 1px solid var(--inputbordercolor);
 		/* border-top: 1px solid #aaaaaa; */
+	}
+}
+/* On smartphone, the dropdown list to add a widget must not be reduced to the width of the picto (text displayed one char per line) */
+@media only screen and (max-width: 767px)
+{
+	.combowidget.select2-container.select2-container--open .select2-dropdown.select2-dropdown--below,
+	.combowidget.select2-container.select2-container--open .select2-dropdown.select2-dropdown--above {
+		min-width: 250px !important;
+		max-width: calc(100vw - 20px);
+	}
+}
+/* The dropdown list to add a widget is larger when there is enough space (no reduction 3). Must be after the rule with min-width 300px (same specificity). */
+@media only screen and (min-width: 768px) and (min-width: <?php echo(getDolGlobalInt('THEME_ELDY_WITDHOFFSET_FOR_REDUC3', (int) round($nbtopmenuentries * 47, 0) + 130) + 1); ?>px)	/* no reduction 3 */
+{
+	.combowidget.select2-container.select2-container--open .select2-dropdown.select2-dropdown--below:not(.onrightofpage),
+	.combowidget.select2-container.select2-container--open .select2-dropdown.select2-dropdown--above:not(.onrightofpage) {
+		min-width: 450px !important;
 	}
 }
 
@@ -10375,6 +10471,16 @@ table.jPicker {
 
 	span.select2.select2-container.select2-container--default {
 		width: auto !important;
+		max-width: 100%;	/* with width auto, a long tag of a multiselect must not enlarge the combo outside its parent */
+	}
+	div.divsearchfield span.select2.select2-container.select2-container--default {
+		min-width: 100px;	/* with width auto, an empty filter combo of a list would be too small */
+	}
+	li.select2-selection__choice {
+		max-width: 100%;
+		box-sizing: border-box;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	div.login_block_other {
@@ -10394,6 +10500,25 @@ table.jPicker {
 	}
 	.login_block_elem:has(span.aversion) {
 		display: none;		/* Hide the version when the top menu is reduced */
+	}
+	div.login_block_user .login_block_elem {
+		height: 25px;		/* Same height than the elements of login_block_other, so the user photo is aligned with their pictos */
+		line-height: 25px;
+	}
+	.userimg.atoplogin img.userphoto {
+		width: 20px;		/* Size close to the other pictos of the login block when the top menu is reduced */
+		height: 20px;
+	}
+	.userimg.atoplogin span.userphoto {
+		width: auto;
+		height: auto;
+		border: none;
+	}
+	.userimg.atoplogin span.userphoto::before {
+		margin: 0;
+	}
+	#topmenu-login-dropdown a.dropdown-toggle::after {
+		display: none;		/* No arrow, like the other dropdown pictos of the login block, so the photo can be on the same line than them */
 	}
 	li.tmenu, li.tmenusel {
 		min-width: 32px;

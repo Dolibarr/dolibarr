@@ -90,7 +90,7 @@ class Products extends DolibarrApi
 	 *
 	 * @since	4.0.0	Initial implementation
 	 *
-	 * @param  int    $id                  ID of product
+	 * @param  int    $id                  ID of product (use 0 to get a specimen record)
 	 * @param  int    $includestockdata    Load also information about stock (slower)
 	 * @param  bool   $includesubproducts  Load information about subproducts
 	 * @param  bool   $includeparentid     Load also ID of parent product (if product is a variant of a parent product)
@@ -104,6 +104,13 @@ class Products extends DolibarrApi
 	 */
 	public function get($id, $includestockdata = 0, $includesubproducts = false, $includeparentid = false, $includetrans = false)
 	{
+		if ($id == 0) {
+			if (!DolibarrApiAccess::$user->hasRight('produit', 'lire')) {
+				throw new RestException(403);
+			}
+			$this->product->initAsSpecimen();
+			return $this->_cleanObjectDatas($this->product);
+		}
 		if ($id < 1) {
 			throw new RestException(400, 'No Product with id<1 can exist');
 		}
@@ -264,6 +271,10 @@ class Products extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> ' . $errormessage);
 			}
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('t' => 'product', 'ef' => 'product_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> ' . $columnerrormessage);
+			}
 		}
 
 		//this query will return total products with the filters given
@@ -317,7 +328,8 @@ class Products extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve product list : ' . $this->db->lasterror());
+			dol_syslog(__METHOD__ . ' SQL error when retrieving product list: ' . $this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving product list');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
@@ -1117,6 +1129,10 @@ class Products extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> ' . $errormessage);
 			}
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('t' => 'product', 'ef' => 'product_extrafields', 'c' => 'categorie_product', 's' => 'product_fournisseur_price'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> ' . $columnerrormessage);
+			}
 		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
@@ -1146,7 +1162,8 @@ class Products extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve product list : ' . $this->db->lasterror());
+			dol_syslog(__METHOD__ . ' SQL error when retrieving supplier product list: ' . $this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving supplier product list');
 		}
 
 		return $obj_ret;
@@ -1292,6 +1309,10 @@ class Products extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> ' . $errormessage);
 			}
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('t' => 'product_attribute'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> ' . $columnerrormessage);
+			}
 		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
@@ -1307,7 +1328,8 @@ class Products extends DolibarrApi
 		$resql = $this->db->query($sql);
 
 		if (!$resql) {
-			throw new RestException(503, 'Error when retrieving product attribute list : ' . $this->db->lasterror());
+			dol_syslog(__METHOD__ . ' SQL error when retrieving product attribute list: ' . $this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving product attribute list');
 		}
 
 		$return = array();
@@ -2187,6 +2209,10 @@ class Products extends DolibarrApi
 			throw new RestException(404, "Variant not found");
 		}
 
+		if (!DolibarrApi::_checkAccessToResource('product', $prodcomb->fk_product_parent)) {
+			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
+		}
+
 		foreach ($request_data as $field => $value) {
 			if ($field == 'rowid') {
 				continue;
@@ -2230,6 +2256,9 @@ class Products extends DolibarrApi
 		$prodcomb = new ProductCombination($this->db);
 		if ($prodcomb->fetch((int) $id) <= 0) {
 			throw new RestException(404, "Variant not found");
+		}
+		if (!DolibarrApi::_checkAccessToResource('product', $prodcomb->fk_product_parent)) {
+			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
 		}
 		$result = $prodcomb->delete(DolibarrApiAccess::$user);
 		if ($result <= 0) {
@@ -2508,18 +2537,22 @@ class Products extends DolibarrApi
 		unset($object->user_closing_id);
 
 		// Supplier buying-price context: only filled after get_buyprice(), not by a plain read
-		// (complements fourn_pu / fourn_socid / ref_fourn / product_fourn_id already removed above)
-		unset($object->buyprice);
-		unset($object->fourn_qty);
-		unset($object->fourn_multicurrency_price);
-		unset($object->fourn_multicurrency_unitprice);
-		unset($object->fourn_multicurrency_tx);
-		unset($object->fourn_multicurrency_id);
-		unset($object->fourn_multicurrency_code);
-		unset($object->vatrate_supplier);
-		unset($object->desc_supplier);
-		unset($object->default_vat_code_supplier);
-		unset($object->product_fourn_price_id);
+		// (complements fourn_pu / fourn_socid / ref_fourn / product_fourn_id already removed above).
+		// Kept on the ProductFournisseur objects returned by the purchase price routes, where they
+		// carry the price id, minimum quantity, supplier description and multicurrency prices.
+		if (!($object instanceof ProductFournisseur)) {
+			unset($object->buyprice);
+			unset($object->fourn_qty);
+			unset($object->fourn_multicurrency_price);
+			unset($object->fourn_multicurrency_unitprice);
+			unset($object->fourn_multicurrency_tx);
+			unset($object->fourn_multicurrency_id);
+			unset($object->fourn_multicurrency_code);
+			unset($object->vatrate_supplier);
+			unset($object->desc_supplier);
+			unset($object->default_vat_code_supplier);
+			unset($object->product_fourn_price_id);
+		}
 
 		// Transient scaffolding not related to the product record
 		unset($object->specimen);
@@ -2645,10 +2678,12 @@ class Products extends DolibarrApi
 		}
 
 		if ($includeparentid) {
-			$prodcomb = new ProductCombination($this->db);
 			$this->product->fk_product_parent = null;
-			if (($fk_product_parent = $prodcomb->fetchByFkProductChild($this->product->id)) > 0) {
-				$this->product->fk_product_parent = $fk_product_parent;
+			if (isModEnabled('variants')) {
+				$prodcomb = new ProductCombination($this->db);
+				if (($fk_product_parent = $prodcomb->fetchByFkProductChild($this->product->id)) > 0) {
+					$this->product->fk_product_parent = $fk_product_parent;
+				}
 			}
 		}
 

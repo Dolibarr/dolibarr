@@ -573,7 +573,12 @@ if (empty($reshook)) {
 		$object->email_errorsto = (string) GETPOST("errorsto", 'alphawithlgt'); // Must allow 'name <email>'
 		$object->title          = (string) GETPOST("title");
 		$object->sujet          = (string) GETPOST("subject");
-		$object->body           = (string) GETPOST("bodyemail", 'restricthtml');
+		// restricthtml returns an error code instead of the content when the html has too many links, keep it out of the body
+		$body                   = (string) GETPOST("bodyemail", 'restricthtml');
+		$bodyerror              = ($body === 'ErrorTooManyLinksIntoHTMLString');
+		if (!$bodyerror) {
+			$object->body       = $body;
+		}
 		$object->bgcolor        = preg_replace('/^#/', '', (string) GETPOST("bgcolor"));
 		$object->bgimage        = (string) GETPOST("bgimage");
 		$object->fk_project		= GETPOSTINT('projectid');
@@ -584,7 +589,10 @@ if (empty($reshook)) {
 		if ($object->messtype != 'sms' && !$object->sujet) {
 			$mesgs[] = $langs->trans("ErrorFieldRequired", $langs->transnoentities("MailTopic"));
 		}
-		if (!$object->body) {
+		if ($bodyerror) {
+			$langs->load("errors");
+			$mesgs[] = $langs->trans('ErrorTooManyLinksIntoHTMLString');
+		} elseif (!$object->body) {
 			$mesgs[] = $langs->trans("ErrorFieldRequired", $langs->transnoentities("MailMessage"));
 		}
 
@@ -690,14 +698,22 @@ if (empty($reshook)) {
 
 			//$object->messtype       = (string) GETPOST("messtype");	// We must not be able to change the messtype
 			$object->sujet          = (string) GETPOST("subject");
-			$object->body           = (string) GETPOST("bodyemail", 'restricthtml');
+			// restricthtml returns an error code instead of the content when the html has too many links, keep the saved body
+			$body                   = (string) GETPOST("bodyemail", 'restricthtml');
+			$bodyerror              = ($body === 'ErrorTooManyLinksIntoHTMLString');
+			if (!$bodyerror) {
+				$object->body       = $body;
+			}
 			$object->bgcolor        = preg_replace('/^#/', '', (string) GETPOST("bgcolor"));
 			$object->bgimage        = (string) GETPOST("bgimage");
 
 			if ($object->messtype != 'sms' && !$object->sujet) {
 				$mesgs[] = $langs->trans("ErrorFieldRequired", $langs->transnoentities("MailTopic"));
 			}
-			if (!$object->body) {
+			if ($bodyerror) {
+				$langs->load("errors");
+				$mesgs[] = $langs->trans('ErrorTooManyLinksIntoHTMLString');
+			} elseif (!$object->body) {
 				$mesgs[] = $langs->trans("ErrorFieldRequired", $langs->transnoentities("MailMessage"));
 			}
 
@@ -1289,7 +1305,7 @@ if ($action == 'create') {	// aaa
 
 				if (($object->status == 0 || $object->status == 1 || $object->status == 2) && $user->hasRight('mailing', 'creer')) {
 					if (isModEnabled('fckeditor') && getDolGlobalInt('FCKEDITOR_ENABLE_MAILING') && $object->messtype != 'sms') {
-						print '<a class="butAction" href="'.$_SERVER['PHP_SELF'].'?action=edit&token='.newToken().'&id='.$object->id.'">'.$langs->trans("Edit").'</a>';
+						print dolGetButtonAction($langs->trans("Edit"), '', 'edit', $_SERVER['PHP_SELF'].'?action=edit&token='.newToken().'&id='.$object->id);
 					} else {
 						print '<a class="butAction" href="'.$_SERVER['PHP_SELF'].'?action=edittxt&token='.newToken().'&id='.$object->id.'">'.$langs->trans("EditWithTextEditor").'</a>';
 					}
@@ -1343,7 +1359,7 @@ if ($action == 'create') {	// aaa
 
 				if (($object->status <= 1 && $user->hasRight('mailing', 'creer')) || $user->hasRight('mailing', 'supprimer')) {
 					if ($object->status > 0 && (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && !$user->hasRight('mailing', 'mailing_advance', 'delete'))) {
-						print '<a class="butActionRefused classfortooltip" href="#" title="'.dol_escape_htmltag($langs->transnoentitiesnoconv("NotEnoughPermissions")).'">'.$langs->trans("Delete").'</a>';
+						print dolGetButtonAction('', $langs->trans("Delete"), 'delete', '', '', 0);
 					} else {
 						print dolGetButtonAction($langs->trans("Delete"), $langs->trans("Delete"), 'delete', $_SERVER['PHP_SELF'].'?action=delete&token='.newToken().'&id='.$object->id.(!empty($urlfrom) ? '&urlfrom='.$urlfrom : ''), '', true, array('attr' => array('class' => 'reposition')))."\n";
 					}
@@ -1681,7 +1697,7 @@ if ($action == 'create') {	// aaa
 				if ($maxmin > 0) {
 					$out .= '<input type="hidden" name="MAX_FILE_SIZE" value="'.($maxmin * 1024).'">';	// MAX_FILE_SIZE must precede the field type=file
 				}
-				$out .= '<input type="file" class="flat" id="addedfile" name="addedfile" value="'.$langs->trans("Upload").'" />';
+				$out .= '<input type="file" class="flat maxwidthinputfileonsmartphone" id="addedfile" name="addedfile" value="'.$langs->trans("Upload").'" />';
 				$out .= ' ';
 				$out .= '<input type="submit" class="button smallpaddingimp" id="'.$addfileaction.'" name="'.$addfileaction.'" value="'.$langs->trans("MailingAddFile").'" />';
 				print $out;

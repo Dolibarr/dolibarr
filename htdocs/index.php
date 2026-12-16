@@ -896,7 +896,11 @@ if (!getDolGlobalString('MAIN_DISABLE_GLOBAL_WORKBOARD') && getDolGlobalInt('MAI
 print '<div class="clearboth"></div>';
 
 // Show the combo list to add a widget (placed between the dashboard thumbs and the widget zone)
-print load_fiche_titre('&nbsp;', $resultboxes['selectboxlist'], '', 0, '', 'titleforhome');
+// Same table than load_fiche_titre() but without class "toptitle" on the line, to avoid its fixed height
+print '<!-- Line with the combo to add a widget -->'."\n";
+print '<table class="centpercent notopnoleftnoright table-fiche-title titleforhome"><tr>';
+print '<td class="nobordernopadding titre_right wordbreakimp right valignmiddle col-right">'.$resultboxes['selectboxlist'].'</td>';
+print '</tr></table>'."\n";
 
 print '<div class="fichecenter fichecenterbis">';
 

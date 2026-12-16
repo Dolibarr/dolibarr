@@ -1148,8 +1148,8 @@ if ($num > 0) {
 					case 'd.date_creation':
 						// Date creation
 						if (!empty($arrayfields['d.date_creation']['checked'])) {
-							print '<td class="nowrap center">';
-							print dol_print_date($db->jdate($obj->date_creation), 'dayhour');
+							print '<td class="nowrap center celldateheight">';
+							print dolPrintDates($db->jdate($obj->date_creation));
 							print '</td>';
 							if (!$i) {
 								$totalarray['nbfield']++;
@@ -1159,8 +1159,8 @@ if ($num > 0) {
 					case 'd.tms':
 						// Date modification
 						if (!empty($arrayfields['d.tms']['checked'])) {
-							print '<td class="nowrap center">';
-							print dol_print_date($db->jdate($obj->date_modif), 'dayhour');
+							print '<td class="nowrap center celldateheight">';
+							print dolPrintDates($db->jdate($obj->date_modif));
 							print '</td>';
 							if (!$i) {
 								$totalarray['nbfield']++;

@@ -705,26 +705,107 @@ export function initAiAssistant(container) {
     }
 
     /**
+     * Inline markdown (bold, italic, code) of an already escaped text.
+     * @param {string} s Escaped text
+     * @return {string} Safe HTML
+     */
+    function renderMarkdownInline(s) {
+        s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+        s = s.replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, '$1<em>$2</em>');
+        s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+        return s;
+    }
+
+    /**
+     * Split a markdown table row into its trimmed cells. The outer pipes are optional, "\|" is a literal pipe.
+     * @param {string} line Escaped text of the row
+     * @return {string[]} Cells
+     */
+    function splitMarkdownRow(line) {
+        return line.replace(/\\\|/g, '&#124;').trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+    }
+
+    /**
+     * Render the markdown table (GFM syntax) starting at a given line.
+     * @param {string[]} lines Escaped lines of the answer
+     * @param {number}   start Index of the line to test as a table header
+     * @return {?{html: string, next: number}} Safe HTML and index of the first line after the table, null if no table starts here
+     */
+    function renderMarkdownTable(lines, start) {
+        // A header row, then a delimiter row (|---|:---:|---:|) with the same number of cells
+        if (start + 1 >= lines.length || lines[start].indexOf('|') < 0 || lines[start + 1].indexOf('|') < 0) return null;
+        const header = splitMarkdownRow(lines[start]);
+        const delimiters = splitMarkdownRow(lines[start + 1]);
+        if (header.length !== delimiters.length || !delimiters.every((c) => /^:?-+:?$/.test(c))) return null;
+
+        const rows = [];
+        let next = start + 2;
+        for (; next < lines.length && lines[next].indexOf('|') >= 0; next++) {
+            const row = splitMarkdownRow(lines[next]);
+            while (row.length < header.length) row.push('');
+            row.length = header.length;
+            rows.push(row);
+        }
+
+        // Classes and not inline styles, so the alignment is kept in the saved conversations.
+        // A column of numbers (amount, quantity, percent...) is right aligned when the model gives no alignment.
+        // Neither numbers nor short single words (ref, date...) are wrapped.
+        const isNumber = (c) => /^[+\-−]?\s*[€$£]?\s*\d[\d\s.,]*(%|[€$£]|[A-Z]{3})?$/.test(c.replace(/\*/g, '').trim());
+        const classes = delimiters.map((d, i) => {
+            const values = rows.map((r) => r[i]).filter((c) => c !== '');
+            const numeric = values.length > 0 && values.every(isNumber);
+            const align = /^:-+:$/.test(d) ? 'center' : (/:$/.test(d) ? 'right' : (numeric && !/^:/.test(d) ? 'right' : ''));
+            const nowrap = numeric || (values.length > 0 && values.every((c) => c.length <= 24 && !/\s/.test(c)));
+            return (align + (nowrap ? ' nowraponall' : '')).trim();
+        });
+        const cell = (tag, content, i) => '<' + tag + (classes[i] ? ' class="' + classes[i] + '"' : '') + '>'
+            // <br> is the only way to write a line break into a markdown cell: the models use it
+            + renderMarkdownInline(content).replace(/&lt;br\s*\/?&gt;/gi, '<br>') + '</' + tag + '>';
+
+        let html = '<div class="chat-table-wrap chat-table-md"><table class="chat-table"><thead><tr>';
+        html += header.map((c, i) => cell('th', c, i)).join('') + '</tr></thead><tbody>';
+        rows.forEach((row) => { html += '<tr>' + row.map((c, i) => cell('td', c, i)).join('') + '</tr>'; });
+        return { html: html + '</tbody></table></div>', next: next };
+    }
+
+    /**
      * Light markdown rendering for free-text LLM answers: the models reply with
-     * markdown (bold, lists, line breaks) that innerHTML would otherwise flatten
+     * markdown (bold, lists, tables, line breaks) that innerHTML would otherwise flatten
      * into one unreadable block with literal asterisks. HTML is escaped FIRST,
      * so the LLM cannot inject markup.
      * @param {string} text Raw model answer
      * @return {string} Safe HTML
      */
     function renderMarkdownLite(text) {
-        let s = escapeHtml(String(text));
-        s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
-        s = s.replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, '$1<em>$2</em>');
-        s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
-        // Numbered/bulleted list items get their own line even when the model
-        // packed them into a single paragraph ("… 5,20 € 2. **Référence** …").
-        // Conservative: only break before "N. **Header**" items (the pattern the
-        // model actually emits); "\S" also matched prose like "version 2. is out".
-        s = s.replace(/\s(\d{1,2}\.\s)(?=<strong>)/g, '<br>$1');
-        s = s.replace(/(^|\n)[-•]\s/g, '$1• ');
-        s = s.replace(/\n/g, '<br>');
-        return s;
+        const renderText = (txt) => {
+            let s = renderMarkdownInline(txt);
+            // Numbered/bulleted list items get their own line even when the model
+            // packed them into a single paragraph ("… 5,20 € 2. **Référence** …").
+            // Conservative: only break before "N. **Header**" items (the pattern the
+            // model actually emits); "\S" also matched prose like "version 2. is out".
+            s = s.replace(/\s(\d{1,2}\.\s)(?=<strong>)/g, '<br>$1');
+            s = s.replace(/(^|\n)[-•]\s/g, '$1• ');
+            return s.replace(/\n/g, '<br>');
+        };
+
+        const lines = escapeHtml(String(text)).split(/\r?\n/);
+        let html = '';
+        let pending = [];       // lines of text not rendered yet
+        let inFence = false;    // into a ``` code block, where a table is not a table
+        for (let i = 0; i < lines.length;) {
+            if (/^\s*```[^`]*$/.test(lines[i])) inFence = !inFence;
+            const table = inFence ? null : renderMarkdownTable(lines, i);
+            if (table) {
+                // The table is a block with its own margins: no blank line around it
+                html += renderText(pending.join('\n').trim()) + table.html;
+                pending = [];
+                i = table.next;
+                while (i < lines.length && lines[i].trim() === '') i++;
+            } else {
+                pending.push(lines[i++]);
+            }
+        }
+        return html + renderText(pending.join('\n'));
     }
 
     // =========================================================================
@@ -1460,7 +1541,7 @@ export function initAiAssistant(container) {
             // A table does not size its bubble (it scrolls inside): such a bubble takes the whole row
             if (bubble.querySelector('.chat-table-wrap')) bubble.classList.add('msg-bubble-wide');
             if (actions) bubble.appendChild(buildActions(actions));
-            // Context pin: the last AUTO_CONTEXT exchanges follow the model by
+            // Context pin: the last AUTO_CONTEXT messages follow the model by
             // default (sliding window), the user pins older ones explicitly or
             // excludes recent ones - the token cost stays visible in the bar.
             if (rawText) {
@@ -1470,7 +1551,7 @@ export function initAiAssistant(container) {
                 const pin = document.createElement('button');
                 pin.type = 'button';
                 pin.className = 'ctx-pin';
-                pin.title = t('AIContextPinOff');
+                pin.title = t('AIContextPinOff') + ' ' + pinTokensLabel(div);
                 pin.innerHTML = '<span class="fas fa-thumbtack"></span>';
                 pin.onclick = (ev) => {
                     ev.stopPropagation();
@@ -1651,12 +1732,12 @@ export function initAiAssistant(container) {
     };
     let paletteTools = null;
 
-    // "/tools" stays the debug command of the chat; any other "/..." line is the palette.
+    // "/tools" and "/toolsmcp" stay the debug commands of the chat; any other "/..." line is the palette.
     // Commands the chat answers by itself (sendMessage): never caught by the palette.
-    const CHAT_LOCAL_COMMANDS = ['/tools', '/new', '/clear', '/status', '/help', '/reload'];
+    const CHAT_LOCAL_COMMANDS = ['/tools', '/toolsmcp', '/new', '/clear', '/status', '/help', '/reload'];
 
     // Commands of the chat shown in the palette (run by handleQuery()), with their label key.
-    const PALETTE_LOCALS = [['help', 'AIHelpHelp'], ['new', 'AIHelpClear'], ['status', 'AIHelpStatus'], ['tools', 'AIHelpTools'], ['reload', 'AIHelpReload']];
+    const PALETTE_LOCALS = [['help', 'AIHelpHelp'], ['new', 'AIHelpClear'], ['status', 'AIHelpStatus'], ['tools', 'AIHelpTools'], ['toolsmcp', 'AIHelpToolsMcp'], ['reload', 'AIHelpReload']];
     // The whole name of one of them typed: the palette stays open on it until Enter.
     function paletteLocalTyped(v) {
         return typeof v === 'string' && PALETTE_LOCALS.some((l) => v.trim().toLowerCase() === '/' + l[0]);
@@ -1794,26 +1875,26 @@ export function initAiAssistant(container) {
 
     // Run a command: no AI provider. A draft stops at the same confirmation as
     // the chat; a name that fits several third parties brings the choice card.
-    async function runCommand(cmd, text, choices, productChoices) {
+    async function runCommand(cmd, text, choices, productChoices, subtypeChoice) {
         paletteClose();
         input.value = '';
         autoResizeInput();
         if (welcome) welcome.style.display = 'none';
-        if (!choices && !productChoices) appendMsg('user', escapeHtml('/' + cmd + (text ? ' ' + text : '')), null, '/' + cmd + (text ? ' ' + text : ''));
+        if (!choices && !productChoices && !subtypeChoice) appendMsg('user', escapeHtml('/' + cmd + (text ? ' ' + text : '')), null, '/' + cmd + (text ? ' ' + text : ''));
         appendMsg('system', `<span class="fa fa-circle-notch fa-spin"></span> ${t('ExecutingTool')} /${escapeHtml(cmd)}...`);
         const loadingMsg = chat.lastElementChild;
         input.disabled = true;
         try {
             const res = await fetch(epUrl('command.php'), {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ command: cmd, text: text, context: paletteCommandContext(), thirdparty_choices: choices || {}, product_choices: productChoices || {} })
+                body: JSON.stringify({ command: cmd, text: text, context: paletteCommandContext(), thirdparty_choices: choices || {}, product_choices: productChoices || {}, subtype_choice: subtypeChoice || '' })
             });
             const r = await aiJson(res);
             loadingMsg.remove();
             if (r && r.arguments && r.arguments.thirdparty_choice) {
                 handleThirdpartyChoice(r.arguments.question || '', r.arguments.thirdparty_choice, (phrase, id) => {
                     if (!id) { appendMsg('system', t('ActionCancelled')); return; }
-                    runCommand(cmd, text, Object.assign({}, choices || {}, { [phrase]: id }), productChoices);
+                    runCommand(cmd, text, Object.assign({}, choices || {}, { [phrase]: id }), productChoices, subtypeChoice);
                 });
             } else if (r && r.arguments && r.arguments.product_choice) {
                 // A product the line does not name uniquely: pick it, or keep the words as free text.
@@ -1821,7 +1902,7 @@ export function initAiAssistant(container) {
                 const again = (id) => {
                     const msg = chat.lastElementChild;
                     if (msg && msg.classList.contains('clarification')) msg.remove();
-                    runCommand(cmd, text, choices || {}, Object.assign({}, productChoices || {}, { [pc.key]: id }));
+                    runCommand(cmd, text, choices || {}, Object.assign({}, productChoices || {}, { [pc.key]: id }), subtypeChoice);
                 };
                 const actions = (pc.options || []).map((o) => ({ text: escapeHtml(o.label), icon: 'fa-cube', onclick: () => again(o.id) }));
                 actions.push({ text: escapeHtml(t('AICmdFreeText')), icon: 'fa-font', onclick: () => again(0) });
@@ -1830,6 +1911,15 @@ export function initAiAssistant(container) {
                     if (msg && msg.classList.contains('clarification')) msg.remove();
                     appendMsg('system', t('ActionCancelled'));
                 } });
+                appendMsg('clarification', `<div style="font-weight:600">${escapeHtml(r.arguments.question || '')}</div>`, actions);
+            } else if (r && r.arguments && r.arguments.subtype_choice) {
+                // The invoice subtype, mandatory where the company uses them: pick it.
+                const drop = () => {
+                    const msg = chat.lastElementChild;
+                    if (msg && msg.classList.contains('clarification')) msg.remove();
+                };
+                const actions = (r.arguments.subtype_choice.options || []).map((o) => ({ text: escapeHtml(o.label), icon: 'fa-file-invoice', onclick: () => { drop(); runCommand(cmd, text, choices || {}, productChoices || {}, o.id); } }));
+                actions.push({ text: escapeHtml(t('Cancel')), icon: 'fa-times', onclick: () => { drop(); appendMsg('system', t('ActionCancelled')); } });
                 appendMsg('clarification', `<div style="font-weight:600">${escapeHtml(r.arguments.question || '')}</div>`, actions);
             } else if (r && r.error) {
                 appendMsg('error', escapeHtml(String(r.error)));
@@ -2695,7 +2785,7 @@ export function initAiAssistant(container) {
         return '[' + (toolName || 'tool') + ' result] ' + s;
     }
 
-    // Number of recent exchanges (question + answer) that follow the model by
+    // Number of recent messages (questions and answers) that follow the model by
     // default. 0 = fully manual: nothing goes back unless the user pins it.
     const AUTO_CONTEXT = Math.max(0, parseInt(config.autoContext, 10) || 0);
 
@@ -2712,8 +2802,8 @@ export function initAiAssistant(container) {
         return msgs;
     }
 
-    // Effective context = the sliding window of the last AUTO_CONTEXT exchanges
-    // (counted from the questions) + explicit pins - explicit exclusions. Each
+    // Effective context = the sliding window of the last AUTO_CONTEXT messages
+    // (questions and answers) + explicit pins - explicit exclusions. Each
     // bubble holds its own decision in data-ctx: '' follows the window, 'on' is
     // pinned for good, 'off' is excluded. Recomputed after every change, so the
     // window slides as the conversation grows while the pins stay put.
@@ -2724,14 +2814,7 @@ export function initAiAssistant(container) {
         // waits outside the window until its answer arrives.
         const pending = (all.length > msgs.length) ? all[all.length - 1] : null;
         if (pending) { pending.classList.remove('ctx-pinned', 'ctx-excluded'); pending.dataset.ctxWindow = ''; }
-        let windowStart = msgs.length;
-        if (AUTO_CONTEXT > 0) {
-            let questions = 0;
-            for (let i = msgs.length - 1; i >= 0; i--) {
-                if (msgs[i].dataset.aiRole === 'user' && ++questions === AUTO_CONTEXT) { windowStart = i; break; }
-                if (i === 0) windowStart = 0;
-            }
-        }
+        const windowStart = Math.max(0, msgs.length - AUTO_CONTEXT);
         msgs.forEach((m, i) => {
             const inWindow = i >= windowStart;
             const state = m.dataset.ctx || '';
@@ -2745,11 +2828,17 @@ export function initAiAssistant(container) {
                 // Two glyphs: a planted blue pin (travels with the next question)
                 // or a grey pin struck through (does not) - see .ctx-pin-off in CSS.
                 pin.classList.toggle('ctx-pin-off', !on);
-                pin.title = on ? t('AIContextPinOn') : t('AIContextPinOff');
+                pin.title = (on ? t('AIContextPinOn') : t('AIContextPinOff')) + ' ' + pinTokensLabel(m);
             }
         });
         updateContextBar();
         saveChatHistory();
+    }
+
+    // Rough token weight of one message (chars/4, same estimate as the context bar).
+    function pinTokensLabel(m) {
+        const tokens = Math.round((m.dataset.aiRaw || '').length / 4);
+        return t('AIContextPinTokens').replace('%s', String(tokens));
     }
 
     // Persist the explicit pin so it survives a reopen (the window itself is
@@ -2792,8 +2881,7 @@ export function initAiAssistant(container) {
         const pinned = collectPinnedContext();
         if (!past.length) { if (bar) bar.remove(); return; }
         const tokens = Math.round(pinned.reduce((n, p) => n + p.text.length, 0) / 4);
-        // The setting counts exchanges (question + answer), so the bar says
-        // both: exchanges, then messages - one unit on its own misleads.
+        // The setting counts messages; the bar also says how many questions they hold.
         const exchanges = pinned.filter((p) => p.role === 'user').length;
         if (!bar) {
             bar = document.createElement('div');
@@ -2968,8 +3056,8 @@ export function initAiAssistant(container) {
         }
 
         if (!isResend) {
-            // Internal "/tools" debug command: no raw text, so it is never saved in the history nor sent as context
-            appendMsg('user', displayHtml, null, (query === '/tools' && !readyDocs.length) ? null : (query || t('AIContextAttachmentOnly')));
+            // Internal "/tools" and "/toolsmcp" debug commands: no raw text, so never saved in the history nor sent as context
+            appendMsg('user', displayHtml, null, ((query === '/tools' || query === '/toolsmcp') && !readyDocs.length) ? null : (query || t('AIContextAttachmentOnly')));
             clearChip();
         }
         lastSent = { sentQuery: sentQuery, query: query };
@@ -2987,9 +3075,11 @@ export function initAiAssistant(container) {
             let followupResult = null;
             // The third parties the user picked, for every round of this request.
             const sentChoices = Object.assign({}, thirdpartyChoices);
+            // Objects whose tools the model asked with load_tools, sent on every round of this request.
+            let loadedObjects = null;
             // Three rounds at most: the server never flags the last followup round itself.
             for (let round = 0; round < 3; round++) {
-                if (round > 0) { appendTyping(); loadingMsg = chat.lastElementChild; }
+                if (!loadingMsg.parentNode) { appendTyping(); loadingMsg = chat.lastElementChild; }
                 const intentRes = await fetch(epUrl('parse_intent.php'), {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
                     // Page context (set by the printCommonFooter hook on card pages)
@@ -2998,6 +3088,7 @@ export function initAiAssistant(container) {
                     body: JSON.stringify(Object.assign(
                         chosenModel ? { query: sentQuery, model: chosenModel } : { query: sentQuery },
                         Object.keys(sentChoices).length ? { thirdparty_choices: sentChoices } : {},
+                        loadedObjects ? { objects: loadedObjects } : {},
                         (function () {
                             // followup_result: only to name the object in the confirmation, never sent to the model.
                             // All the search results in one assistant turn, followup is the number of the round.
@@ -3029,10 +3120,17 @@ export function initAiAssistant(container) {
                 // Choices answer this request only: once it went through, the next question asks again.
                 if (!(intent.tool === 'ask_for_clarification' && intent.arguments && intent.arguments.thirdparty_choice)) thirdpartyChoices = {};
                 if (intent.error) { appendMsg('error', t('AIError') + ': ' + intent.error); input.disabled = false; input.focus(); return; }
+                if (intent.tool === 'load_tools') {
+                    if (loadedObjects || !intent.arguments || !Array.isArray(intent.arguments.objects)) { handleResponse(t('AIFunctionalityNotAvailable'), false); input.disabled = false; input.focus(); return; }
+                    // Same round again: loading the tools is not a followup round.
+                    loadedObjects = intent.arguments.objects;
+                    round--;
+                    continue;
+                }
                 if (intent.tool === 'ask_for_clarification' && intent.arguments && intent.arguments.thirdparty_choice) { handleThirdpartyChoice(intent.arguments.question || '', intent.arguments.thirdparty_choice); input.disabled = false; input.focus(); return; }
                 if (intent.tool === 'ask_for_clarification') { const a = intent.arguments || {}; handleClarification(a.question || a.reason || (a.missing_argument ? t('MissingInformation') + ': ' + a.missing_argument : t('CouldYouClarify')), query); input.disabled = false; input.focus(); return; }
-                if (query === '/tools' && intent.tool === 'respond_to_user' && intent.arguments && typeof intent.arguments.html === 'string') {
-                    // Debug output of /tools, built and escaped server side: shown as is,
+                if ((query === '/tools' || query === '/toolsmcp') && intent.tool === 'respond_to_user' && intent.arguments && typeof intent.arguments.html === 'string') {
+                    // Debug output of /tools or /toolsmcp, built and escaped server side: shown as is,
                     // never sent back as context. Only for that query: an 'html' argument
                     // coming from the model is never trusted.
                     appendMsg('bot', intent.arguments.html); input.disabled = false; input.focus(); return;

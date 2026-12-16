@@ -139,7 +139,8 @@ if (!defined('JS_JQUERY_DISABLE_DROPDOWN')) {
                   	  console.log("toggle dropdown dt a");
 
                       //$(this).parent().parent().find(\'dd ul\').slideToggle(\'fast\');
-                      $(".ulselectedfields").removeClass("open");
+                      // Close the other open dropdowns, but not the current one, so a click on its picto can toggle (close) it
+                      $(".ulselectedfields").not($(this).parent().parent().find(\'dd ul\')).removeClass("open");
 					  $(this).parent().parent().find(\'dd ul\').toggleClass("open");
 
 					  if ($(this).parent().parent().find(\'dd ul\').hasClass("open")) {

@@ -340,23 +340,34 @@ function run_sql($sqlfile, $silent = 1, $entity = 0, $usesavepoint = 1, $handler
 		if ($sql) {
 			// Test if the SQL is allowed SQL
 			if ($onlysqltoimportwebsite) {
-				$newsql = str_replace(array("\'"), '__BACKSLASHQUOTE__', $sql);	// Replace the \' char
-
-				// Remove all strings contents including the ' so we can analyse SQL instruction only later
-				$l = strlen($newsql);
+				// Remove all string contents and comments with the same rules as the MySQL lexer
+				// so nothing can be concealed behind escape sequences or comments (backslash
+				// escapes inside strings, single and double quoted strings, backtick identifiers,
+				// # and -- comments are all taken into account)
+				$l = strlen($sql);
 				$is = 0;
-				$quoteopen = 0;
+				$quotechar = '';
 				$newsqlclean = '';
 				while ($is < $l) {
-					$char = $newsql[$is];
-					if ($char == "'") {
-						if ($quoteopen) {
-							$quoteopen--;
+					$char = $sql[$is];
+					if ($quotechar === '') {
+						if ($char == "'" || $char == '"' || $char == '`') {
+							// Start of a string or of a quoted identifier
+							$quotechar = $char;
+						} elseif ($char == '#' || ($char == '-' && $is + 1 < $l && $sql[$is + 1] == '-' && ($is + 2 >= $l || $sql[$is + 2] == ' '))) {
+							// Start of a comment: the rest of the request is a comment for the database too, we stop the analysis here
+							break;
 						} else {
-							$quoteopen++;
+							$newsqlclean .= $char;
 						}
-					} elseif (empty($quoteopen)) {
-						$newsqlclean .= $char;
+					} else {
+						if ($char == '\\' && $is + 1 < $l) {
+							// Escaped char inside a string or identifier, skip the next char
+							$is++;
+						} elseif ($char == $quotechar) {
+							// End of the string or of the quoted identifier
+							$quotechar = '';
+						}
 					}
 					$is++;
 				}
@@ -516,10 +527,12 @@ function run_sql($sqlfile, $silent = 1, $entity = 0, $usesavepoint = 1, $handler
 					'DB_ERROR_22P02'
 				);
 				// The foreign key of the category link tables can target a table owned by a module that is not
-				// enabled, llx_categorie_mo referencing llx_mrp_mo for instance, so the key can not be created
-				// yet. The module creates it when it is enabled. Elsewhere this error must stay fatal, since it
-				// is what reports orphans or duplicates when a key is added on corrupted data.
-				if (preg_match('/^\s*ALTER\s+TABLE\s+[^\s]+_categorie_mo\s.*REFERENCES\s+[^\s(]+_mrp_mo\s*\(/i', $newsql)) {
+				// enabled, llx_categorie_mo referencing llx_mrp_mo or llx_categorie_skill referencing llx_hrm_skill
+				// for instance, so the key can not be created yet. The module creates it when it is enabled.
+				// Elsewhere this error must stay fatal, since it is what reports orphans or duplicates when a
+				// key is added on corrupted data.
+				if (preg_match('/^\s*ALTER\s+TABLE\s+[^\s]+_categorie_mo\s.*REFERENCES\s+[^\s(]+_mrp_mo\s*\(/i', $newsql)
+					|| preg_match('/^\s*ALTER\s+TABLE\s+[^\s]+_categorie_skill\s.*REFERENCES\s+[^\s(]+_hrm_skill\s*\(/i', $newsql)) {
 					$okerrors[] = 'DB_ERROR_CANNOT_ADD_FOREIGN_KEY_CONSTRAINT';
 				}
 
