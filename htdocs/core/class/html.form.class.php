@@ -11412,7 +11412,14 @@ class Form
             </dd>
         </dl>
 
-		<script>
+		<script nonce="' . getNonce() . '">
+			function reloadPageAfterChangingPositionFields() {
+				// Keep the GET parameters (like the id of the object of a tab page), but not those of an action
+				var url = new URL(window.location.href);
+				["action", "massaction", "confirm", "token"].forEach(function (paramname) { url.searchParams.delete(paramname); });
+				url.hash = "";
+				window.location.href = url.toString();
+			}
 			function updateFieldOrder() {
 				var positionfields = $(".sortable").sortable("toArray");
 				$.ajax({
@@ -11420,7 +11427,7 @@ class Form
 					async: false,
 					success: function () {
 						// reload page
-						window.location.href = "'.$_SERVER["PHP_SELF"].'";
+						reloadPageAfterChangingPositionFields();
 					}
 				});
 			}
@@ -11475,7 +11482,7 @@ class Form
 						async: false,
 						success: function () {
 							// reload page
-							window.location.href = "'.$_SERVER["PHP_SELF"].'";
+							reloadPageAfterChangingPositionFields();
 						}
 					});
 				});
