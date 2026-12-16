@@ -112,6 +112,15 @@ class Contrat extends CommonObject
 	public $ref_supplier;
 
 	/**
+	 * Label/title of the contract
+	 * @var ?string
+	 */
+	public $libelle;
+
+	/** @var ?string Alias for $libelle */
+	public $label;
+
+	/**
 	 * Type of contract (0=customer, 1=supplier)
 	 * @var int
 	 */
@@ -739,7 +748,7 @@ class Contrat extends CommonObject
 		$result = -10;
 
 		$sql = "SELECT rowid, statut as status, ref, fk_soc as thirdpartyid,";
-		$sql .= " ref_supplier, ref_customer,";
+		$sql .= " ref_supplier, ref_customer, libelle,";
 		$sql .= " ref_ext,";
 		$sql .= " entity,";
 		$sql .= " signed_status,";
@@ -782,6 +791,8 @@ class Contrat extends CommonObject
 					$this->ref = (!isset($obj->ref) || !$obj->ref) ? $obj->rowid : $obj->ref;
 					$this->ref_customer = $obj->ref_customer;
 					$this->ref_supplier = $obj->ref_supplier;
+					$this->libelle = $obj->libelle;
+					$this->label   = $obj->libelle;
 					$this->ref_ext = $obj->ref_ext;
 					$this->entity = $obj->entity;
 					$this->statut = $obj->status;
@@ -1094,7 +1105,7 @@ class Contrat extends CommonObject
 		// Insert contract
 		$sql = "INSERT INTO ".MAIN_DB_PREFIX."contrat (datec, fk_soc, fk_user_author, date_contrat,";
 		$sql .= " fk_commercial_signature, fk_commercial_suivi, fk_projet,";
-		$sql .= " ref, entity, signed_status, note_private, note_public, ref_customer, ref_supplier, ref_ext, fk_contract_type,";
+		$sql .= " ref, entity, signed_status, note_private, note_public, ref_customer, ref_supplier, libelle, ref_ext, fk_contract_type,";
 		$sql .= " fk_multicurrency, multicurrency_code, multicurrency_tx)";
 		$sql .= " VALUES ('".$this->db->idate($now)."', ".((int) $this->socid).", ".((int) $user->id);
 		$sql .= ", ".(dol_strlen($this->date_contrat) != 0 ? "'".$this->db->idate($this->date_contrat)."'" : "NULL");
@@ -1108,6 +1119,7 @@ class Contrat extends CommonObject
 		$sql .= ", ".(!empty($this->note_public) ? ("'".$this->db->escape($this->note_public)."'") : "NULL");
 		$sql .= ", ".(!empty($this->ref_customer) ? ("'".$this->db->escape($this->ref_customer)."'") : "NULL");
 		$sql .= ", ".(!empty($this->ref_supplier) ? ("'".$this->db->escape($this->ref_supplier)."'") : "NULL");
+		$sql .= ", ".(isset($this->label) ? "'".$this->db->escape($this->label)."'" : "null");
 		$sql .= ", ".(!empty($this->ref_ext) ? ("'".$this->db->escape($this->ref_ext)."'") : "NULL");
 		$sql .= ", ".((int) $this->fk_contract_type);
 		$sql .= ", ".(int) $this->fk_multicurrency;
@@ -1454,6 +1466,7 @@ class Contrat extends CommonObject
 		$sql .= " ref=".(isset($this->ref) ? "'".$this->db->escape($this->ref)."'" : "null").",";
 		$sql .= " ref_customer=".(isset($this->ref_customer) ? "'".$this->db->escape($this->ref_customer)."'" : "null").",";
 		$sql .= " ref_supplier=".(isset($this->ref_supplier) ? "'".$this->db->escape($this->ref_supplier)."'" : "null").",";
+		$sql .= " libelle=".(isset($this->label) ? "'".$this->db->escape($this->label)."'" : "null").",";
 		$sql .= " ref_ext=".(isset($this->ref_ext) ? "'".$this->db->escape($this->ref_ext)."'" : "null").",";
 		$sql .= " entity=".((int) $conf->entity).",";
 		$sql .= " date_contrat=".(dol_strlen($this->date_contrat) != 0 ? "'".$this->db->idate($this->date_contrat)."'" : 'null').",";
