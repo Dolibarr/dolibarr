@@ -6333,7 +6333,7 @@ function dol_string_onlythesehtmltags($stringtoclean, $cleanalsosomestyles = 1, 
 	}
 	if ($removeclassattribute) {	// Clean for remaining html tags
 		// Must not backtrack: on a huge tag (pasted image) preg_replace() returns null and the content is emptied
-		$temp = preg_replace('/(<[^\s>]++(?:\s++(?!class=)[^\s>]++)*+)\s++class=(?:"[^"\'>]*+"|\'[^"\'>]*+\'|[^\s"\'<>]*+)/i', '\\1', $temp);
+		$temp = preg_replace('/(<[^\s>]++(?:\s++(?!class\s*+=)[^\s>]++)*+)\s++class\s*+=\s*+(?:"[^"\'>]*+"|\'[^"\'>]*+\'|[^\s"\'<>]*+)/i', '\\1', $temp);
 	}
 
 	// Remove 'javascript:' that we should not find into a text
