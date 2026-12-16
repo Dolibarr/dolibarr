@@ -285,7 +285,10 @@ class FormSetup
 
 			$res = $item->setValueFromPost();
 			if ($res > 0) {
-				$item->saveConfValue();
+				if ($item->saveConfValue() < 0) {
+					$error++;
+					break;
+				}
 			} elseif ($res < 0) {
 				$error++;
 				break;
