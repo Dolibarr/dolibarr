@@ -429,6 +429,8 @@ if (empty($reshook)) {
 			$object->source = GETPOSTINT('source_id');
 			$object->fk_project = GETPOSTINT('projectid');
 			$object->ref_client = GETPOST('ref_client', 'alpha');
+			$object->label   = GETPOST('label', 'alphanohtml');
+			$object->libelle = $object->label; // deprecated
 			$object->model_pdf = GETPOST('model');
 			$object->cond_reglement_id = GETPOSTINT('cond_reglement_id');
 			$object->deposit_percent = GETPOSTFLOAT('cond_reglement_id_deposit_percent');
@@ -681,6 +683,14 @@ if (empty($reshook)) {
 	} elseif ($action == 'setref_client' && $usercancreate) {
 		// Positionne ref commande client
 		$result = $object->set_ref_client($user, GETPOST('ref_client'));
+		if ($result < 0) {
+			setEventMessages($object->error, $object->errors, 'errors');
+		}
+	} elseif ($action == 'setlabel' && $usercancreate) {
+		// Set label
+		$object->fetch($id);
+		$object->label = GETPOST('label');
+		$result = $object->update($user);
 		if ($result < 0) {
 			setEventMessages($object->error, $object->errors, 'errors');
 		}
@@ -2557,6 +2567,9 @@ if ($action == 'create' && $usercancreate) {
 			print '</td></tr>';
 		}
 
+		// Label
+		print '<tr><td>'.$langs->trans('Label').'</td><td><input class="minwidth300" name="label" value="'.dol_escape_htmltag(GETPOST('label')).'" type="text"></td></tr>';
+
 		// Contact of order
 		if ($socid > 0) {
 			// Contacts (ask contact only if thirdparty already defined).
@@ -3304,6 +3317,12 @@ if ($action == 'create' && $usercancreate) {
 			include DOL_DOCUMENT_ROOT . '/core/tpl/object_discounts.tpl.php';
 
 			print '</td></tr>';
+
+			// Label
+			print '<tr>';
+			print '<td>'.$form->editfieldkey("Label", 'label', $object->label, $object, (int) $usercancreate).'</td>';
+			print '<td>'.$form->editfieldval("Label", 'label', $object->label, $object, $usercancreate, 'string', '', null, null, '', 0).'</td>';
+			print '</tr>';
 
 			// Date
 			print '<tr><td>';
