@@ -2691,10 +2691,6 @@ class Contact extends CommonObject
 	public function fetchRoles()
 	{
 		global $langs;
-
-		// Load the language files holding the ContactDefault_* and TypeContact_* labels
-		$langs->loadLangs(array('agenda', 'bills', 'companies', 'contracts', 'eventorganization', 'interventions', 'orders', 'products', 'projects', 'propal', 'resource', 'sendings', 'stocks', 'supplier_proposal', 'ticket'));
-
 		$error = 0;
 		$num = 0;
 
@@ -2711,6 +2707,9 @@ class Contact extends CommonObject
 
 			$num = $this->db->num_rows($resql);
 			if ($num > 0) {
+				// Load the language files holding the ContactDefault_* and TypeContact_* labels
+				$langs->loadLangs(array('agenda', 'bills', 'companies', 'contracts', 'eventorganization', 'interventions', 'orders', 'products', 'projects', 'propal', 'resource', 'sendings', 'stocks', 'supplier_proposal', 'ticket'));
+
 				while ($obj = $this->db->fetch_object($resql)) {
 					$transkey = "TypeContact_".$obj->element."_".$obj->source."_".$obj->code;
 					$label_element = $langs->trans('ContactDefault_'.$obj->element);
