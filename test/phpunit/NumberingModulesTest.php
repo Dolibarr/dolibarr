@@ -653,4 +653,99 @@ class NumberingModulesTest extends CommonClassTest
 		print __METHOD__." result=".$result."\n";
 		$this->assertEquals('SH8001-0003', $result);	// SH8001-0003 is valid with dataset demo
 	}
+
+	/**
+	 * testContractNumberingSharing
+	 *
+	 * @return void
+	 */
+	public function testContractNumberingSharing()
+	{
+		global $conf, $user, $langs, $db, $mc;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		require_once dirname(__FILE__).'/../../htdocs/societe/class/societe.class.php';
+		require_once dirname(__FILE__).'/../../htdocs/contrat/class/contrat.class.php';
+		require_once dirname(__FILE__).'/../../htdocs/core/modules/contract/mod_contract_serpis.php';
+		require_once dirname(__FILE__).'/../../htdocs/core/modules/contract/mod_contract_magre.php';
+
+		$thirdparty = new Societe($db);
+		$thirdparty->initAsSpecimen();
+		$socid = $thirdparty->create($user);
+		$this->assertGreaterThan(0, $socid, (string) $thirdparty->error.implode(",", $thirdparty->errors));
+
+		$otherentity = (int) $conf->entity + 1;
+		$refs = array(
+			array('CT9901-8000', (int) $conf->entity), array('CT9901-9000', $otherentity),
+			array('ZZT008000', (int) $conf->entity), array('ZZT009000', $otherentity),
+		);
+		foreach ($refs as $ref) {
+			$sql = "INSERT INTO ".$db->prefix()."contrat (ref, entity, fk_soc, fk_user_author, datec)";
+			$sql .= " VALUES ('".$db->escape($ref[0])."', ".((int) $ref[1]).", ".((int) $socid).", ".((int) $user->id).", '".$db->idate(dol_now())."')";
+			$this->assertNotFalse($db->query($sql), (string) $db->lasterror());
+		}
+
+		$contract = new Contrat($db);
+		$contract->initAsSpecimen();
+		$contract->entity = $conf->entity;
+		$contract->date_contrat = dol_mktime(12, 0, 0, 1, 1, 2099);
+
+		$savmask = getDolGlobalString('CONTRACT_MAGRE_MASK');
+		$conf->global->CONTRACT_MAGRE_MASK = 'ZZT{000000}';
+		$savmc = $mc;
+		try {
+			// Without multicompany, each entity keeps its own counter
+			$mc = null;
+			$serpis = new mod_contract_serpis();
+			$magre = new mod_contract_magre();
+			$this->assertEquals('CT9901-8001', $serpis->getNextValue($thirdparty, $contract));
+			$this->assertEquals('ZZT008001', $magre->getNextValue($thirdparty, $contract));
+
+			// The numbering must use the entities sharing the 'contractnumber' key
+			$mc = new class ($conf->entity, $otherentity) {
+				/** @var string */
+				private $sharednumbering;
+				/** @var int */
+				private $entity;
+				/** @var ?CommonObject */
+				public $lastobject;
+
+				/**
+				 * @param int $entity		Current entity
+				 * @param int $otherentity	Entity sharing the contract numbering
+				 */
+				public function __construct($entity, $otherentity)
+				{
+					$this->entity = (int) $entity;
+					$this->sharednumbering = ((int) $entity).','.((int) $otherentity);
+				}
+
+				/**
+				 * @param string $element		Element
+				 * @param int $shared			Shared
+				 * @param ?CommonObject $currentobject	Object
+				 * @return string|int
+				 */
+				public function getEntity($element, $shared = 1, $currentobject = null)
+				{
+					if ($element != 'contractnumber') {
+						return $this->entity;
+					}
+					$this->lastobject = $currentobject;
+					return $this->sharednumbering;
+				}
+			};
+			$this->assertEquals('CT9901-9001', $serpis->getNextValue($thirdparty, $contract));
+			$this->assertSame($contract, $mc->lastobject);
+			$mc->lastobject = null;
+			$this->assertEquals('ZZT009001', $magre->getNextValue($thirdparty, $contract));
+			$this->assertSame($contract, $mc->lastobject);
+		} finally {
+			$mc = $savmc;
+			$conf->global->CONTRACT_MAGRE_MASK = $savmask;
+		}
+	}
 }
