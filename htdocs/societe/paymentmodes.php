@@ -95,7 +95,7 @@ $permissiontoadd = $user->hasRight('societe', 'creer'); // Used by the include o
 $permissiontoaddupdatepaymentinformation = $user->hasRight('societe', 'thirdparty_paymentinformation', 'write');
 
 // Check permission on company
-$result = restrictedArea($user, 'societe', '', '');
+$result = restrictedArea($user, 'societe', $object->id, '&societe', '', 'fk_soc', 'rowid', 0);
 
 $stripe = null;  // Stripe object
 $stripeacc = null; // Stripe Account
