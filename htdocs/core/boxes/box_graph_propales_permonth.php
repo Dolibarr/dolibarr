@@ -160,7 +160,7 @@ class box_graph_propales_permonth extends ModeleBoxes
 					}
 					$px1->SetLegend($legend);
 					$px1->SetMaxValue($px1->GetCeilMaxValue());
-	$px1->SetPrecisionY(0);
+					$px1->SetPrecisionY(0);
 					$px1->SetWidth($WIDTH);
 					$px1->SetHeight($HEIGHT);
 					$px1->SetYLabel($langs->trans("NumberOfProposals"));
