@@ -6332,7 +6332,9 @@ function dol_string_onlythesehtmltags($stringtoclean, $cleanalsosomestyles = 1, 
 		$temp = preg_replace('/z-index\s*:/i', '', $temp); // Note: If hacker try to introduce css comment into string to bypass this regex, the string must also be encoded by the dol_htmlentitiesbr during output so it become harmless
 	}
 	if ($removeclassattribute) {	// Clean for remaining html tags
-		$temp = preg_replace('/(<[^>]+)\s+class=((["\']).*?\\3|\\w*)/i', '\\1', $temp);
+		// Must not backtrack: on a huge tag (pasted image) preg_replace() returns null and the content is emptied
+		// \G continues where the previous match ended, so all class attributes of a tag are removed in one pass
+		$temp = preg_replace('/((?:<[^\s>]++|\G(?!^))(?:\s++(?!class\s*+=)[^\s>]++)*+)\s++class\s*+=\s*+(?:"[^"\'>]*+"|\'[^"\'>]*+\'|[^\s"\'<>]*+)/i', '\\1', $temp);
 	}
 
 	// Remove 'javascript:' that we should not find into a text

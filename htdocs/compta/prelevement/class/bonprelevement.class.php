@@ -622,6 +622,14 @@ class BonPrelevement extends CommonObject
 			$sql .= " AND statut = " . self::STATUS_TRANSFERED;
 
 			$resql = $this->db->query($sql);
+			// Order already credited (double submit, concurrent request) -> no payment created twice
+			if ($resql && $this->db->affected_rows($resql) != 1) {
+				$langs->load('withdrawals');
+				$this->error = $langs->trans('WithdrawalCantBeCreditedTwice');
+				dol_syslog(get_class($this)."::set_infocredit order ".$this->id." is no longer in status transferred, nothing done", LOG_WARNING);
+				$this->db->rollback();
+				return -1;
+			}
 			if ($resql) {
 				$langs->load('withdrawals');
 				$subject = $langs->trans("InfoCreditSubject", $this->ref);
