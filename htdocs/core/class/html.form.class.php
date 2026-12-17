@@ -60,9 +60,10 @@
 class Form
 {
 	/**
-	 * Years listed by the date picker of a date expected in the future (ex: expiry date of a lot)
+	 * Years listed by the date picker of a date expected in the future (ex: expiry date of a lot).
+	 * Must stay relative to today, not to the shown year: the list must not move when a year is picked.
 	 */
-	const YEAR_RANGE_FUTURE_DATE = 'c-2:c+20';
+	const YEAR_RANGE_FUTURE_DATE = '-1:+10';
 
 	/**
 	 * @var DoliDB Database handler.
