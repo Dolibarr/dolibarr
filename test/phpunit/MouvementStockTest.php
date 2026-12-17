@@ -377,14 +377,23 @@ class MouvementStockTest extends CommonClassTest
 		$this->assertCount(1, $differences, 'Stock different from the movements must be listed');
 		$this->assertEquals(3, $differences[0]['difference']);
 
-		$result = $movement->regularizeStockDifference($user, $productid, $warehouseid, 'Regularization for unit test', 'REGULPHPUNIT');
+		$this->assertGreaterThan(0, $differences[0]['first_date'], 'Date of the oldest movement must be returned');
+
+		$result = $movement->regularizeStockDifference($user, $differences[0], 'Regularization for unit test', 'REGULPHPUNIT');
 		$this->assertGreaterThan(0, $result, 'Failed to regularize');
 		$this->assertCount(0, $movement->getStockDifferences($productid, $warehouseid), 'No difference after regularization');
+
+		// The regularization is dated before the oldest movement, so the stock at a past date does not change
+		$resql = $db->query("SELECT datem FROM ".$db->prefix()."stock_mouvement WHERE rowid = ".((int) $result));
+		$obj = $db->fetch_object($resql);
+		$this->assertLessThan($differences[0]['first_date'], $db->jdate($obj->datem), 'Regularization must be dated before the oldest movement');
 
 		$resql = $db->query("SELECT reel FROM ".$db->prefix()."product_stock WHERE fk_product = ".((int) $productid)." AND fk_entrepot = ".((int) $warehouseid));
 		$obj = $db->fetch_object($resql);
 		$this->assertEquals(8, (float) $obj->reel, 'The stock must not change');
 
-		$this->assertEquals(0, $movement->regularizeStockDifference($user, $productid, $warehouseid, 'Regularization for unit test', 'REGULPHPUNIT'), 'Nothing to do the second time');
+		$nodifference = $differences[0];
+		$nodifference['difference'] = 0;
+		$this->assertEquals(0, $movement->regularizeStockDifference($user, $nodifference, 'Regularization for unit test', 'REGULPHPUNIT'), 'Nothing to do without difference');
 	}
 }

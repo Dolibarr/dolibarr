@@ -1510,24 +1510,28 @@ class MouvementStock extends CommonObject
 
 	/**
 	 * Return the products and warehouses whose stock (llx_product_stock.reel) is not equal to the sum of their stock movements.
-	 * Products managed by lot or serial number are not checked. Warehouses are the ones of getEntity('stock').
+	 * Products managed by lot or serial number are not checked. One query, grouped on the movements table.
 	 *
 	 * @param	int		$fk_product		Only this product (0 = all)
 	 * @param	int		$fk_entrepot	Only this warehouse (0 = all)
-	 * @return	array<int,array{fk_product:int,product_ref:string,product_label:string,fk_entrepot:int,warehouse_ref:string,stock:float,movements:float,difference:float}>|int	Differences, or -1 if error
+	 * @param	bool	$allentities	True = warehouses of all entities (repair script), false = warehouses of getEntity('stock')
+	 * @return	array<int,array{fk_product:int,product_ref:string,product_label:string,fk_entrepot:int,warehouse_ref:string,stock:float,movements:float,difference:float,first_date:int}>|int	Differences (first_date = date of the oldest movement, 0 if none), or -1 if error
 	 */
-	public function getStockDifferences(int $fk_product = 0, int $fk_entrepot = 0)
+	public function getStockDifferences(int $fk_product = 0, int $fk_entrepot = 0, bool $allentities = false)
 	{
 		$sql = "SELECT x.fk_product, x.fk_entrepot, p.ref as product_ref, p.label as product_label, e.ref as warehouse_ref,";
-		$sql .= " SUM(x.stock) as stock, SUM(x.movements) as movements";
+		$sql .= " SUM(x.stock) as stock, SUM(x.movements) as movements, MIN(x.first_date) as first_date";
 		$sql .= " FROM (";
-		$sql .= "SELECT ps.fk_product, ps.fk_entrepot, ps.reel as stock, 0 as movements FROM ".$this->db->prefix()."product_stock as ps";
+		$sql .= "SELECT ps.fk_product, ps.fk_entrepot, ps.reel as stock, 0 as movements, NULL as first_date FROM ".$this->db->prefix()."product_stock as ps";
 		$sql .= " UNION ALL";
-		$sql .= " SELECT sm.fk_product, sm.fk_entrepot, 0 as stock, SUM(sm.value) as movements FROM ".$this->db->prefix()."stock_mouvement as sm";
+		$sql .= " SELECT sm.fk_product, sm.fk_entrepot, 0 as stock, SUM(sm.value) as movements, MIN(sm.datem) as first_date FROM ".$this->db->prefix()."stock_mouvement as sm";
 		$sql .= " GROUP BY sm.fk_product, sm.fk_entrepot";
 		$sql .= ") as x";
 		$sql .= " INNER JOIN ".$this->db->prefix()."product as p ON p.rowid = x.fk_product AND p.tobatch = 0";
-		$sql .= " INNER JOIN ".$this->db->prefix()."entrepot as e ON e.rowid = x.fk_entrepot AND e.entity IN (".getEntity('stock').")";
+		$sql .= " INNER JOIN ".$this->db->prefix()."entrepot as e ON e.rowid = x.fk_entrepot";
+		if (!$allentities) {
+			$sql .= " AND e.entity IN (".getEntity('stock').")";
+		}
 		$sql .= " WHERE 1 = 1";
 		if ($fk_product > 0) {
 			$sql .= " AND x.fk_product = ".((int) $fk_product);
@@ -1558,6 +1562,7 @@ class MouvementStock extends CommonObject
 				'stock' => (float) $obj->stock,
 				'movements' => (float) $obj->movements,
 				'difference' => (float) price2num((float) $obj->stock - (float) $obj->movements, 'MS'),
+				'first_date' => (empty($obj->first_date) ? 0 : (int) $this->db->jdate($obj->first_date)),
 			);
 		}
 		$this->db->free($resql);
@@ -1566,31 +1571,28 @@ class MouvementStock extends CommonObject
 	}
 
 	/**
-	 * Add a stock movement for the difference between the stock of a product in a warehouse and the sum of its movements.
-	 * The movement has no price and is written directly, without trigger: the stock and the PMP are not changed.
+	 * Add a stock movement for a difference returned by getStockDifferences(). The movement has no price and is written directly,
+	 * without trigger: the stock and the PMP are not changed. It is dated just before the oldest movement (like an opening
+	 * balance, for example after a purge of old movements), so the stock at a past date is not changed either.
 	 *
 	 * @param	User	$user			User making the regularization
-	 * @param	int		$fk_product		Product
-	 * @param	int		$fk_entrepot	Warehouse
+	 * @param	array{fk_product:int,fk_entrepot:int,difference:float,first_date:int}	$difference	One line returned by getStockDifferences()
 	 * @param	string	$label			Label of the movement
 	 * @param	string	$inventorycode	Code of the operation, to find the movements in the list of movements
 	 * @return	int						Id of the movement, 0 if there is no difference, <0 if error
 	 */
-	public function regularizeStockDifference(User $user, int $fk_product, int $fk_entrepot, string $label, string $inventorycode): int
+	public function regularizeStockDifference(User $user, array $difference, string $label, string $inventorycode): int
 	{
-		$differences = $this->getStockDifferences($fk_product, $fk_entrepot);
-		if (!is_array($differences)) {
-			return -1;
-		}
-		if (empty($differences)) {
+		$qty = (float) $difference['difference'];
+		if ($qty == 0) {
 			return 0;
 		}
-		$difference = $differences[0]['difference'];
+		$datem = ($difference['first_date'] > 0 ? $difference['first_date'] - 1 : dol_now());
 
 		$sql = "INSERT INTO ".$this->db->prefix()."stock_mouvement";
 		$sql .= " (datem, fk_product, fk_entrepot, value, price, type_mouvement, fk_user_author, label, inventorycode, fk_projet)";
-		$sql .= " VALUES ('".$this->db->idate(dol_now())."', ".((int) $fk_product).", ".((int) $fk_entrepot).", ".((float) $difference).", 0,";
-		$sql .= " ".($difference > 0 ? 0 : 1).", ".((int) $user->id).", '".$this->db->escape($label)."', '".$this->db->escape($inventorycode)."', 0)";
+		$sql .= " VALUES ('".$this->db->idate($datem)."', ".((int) $difference['fk_product']).", ".((int) $difference['fk_entrepot']).", ".((float) $qty).", 0,";
+		$sql .= " ".($qty > 0 ? 0 : 1).", ".((int) $user->id).", '".$this->db->escape($label)."', '".$this->db->escape($inventorycode)."', 0)";
 
 		dol_syslog(get_class($this)."::regularizeStockDifference", LOG_DEBUG);
 		if (!$this->db->query($sql)) {
