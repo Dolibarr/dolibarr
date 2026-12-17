@@ -438,9 +438,9 @@ if ($action == 'presend') {
 	}
 
 	$formmail->withto = $liste;
-	// Preselect the recipient by contact role when the document has one assigned in the matching role.
+	// Preselect the recipient by contact role when exactly one contact with an email is assigned in the matching role.
 	// Skips silently when the user already chose a recipient, MAIN_MAIL_NO_WITH_TO_SELECTED is set, the element type isn't in the role map,
-	// no contact in that role is assigned, or the assigned contact isn't in $liste (e.g. no email).
+	// or not exactly one assigned contact of that role is in $liste (none, no email, or several). Then the usual behaviour applies.
 	if (!GETPOSTISSET('receiver') && getDolGlobalInt('MAIN_MAIL_PRESELECT_BY_CONTACT_ROLE') && !getDolGlobalInt('MAIN_MAIL_NO_WITH_TO_SELECTED')) {
 		$roleByElement = array(
 			'facture'          => 'BILLING',
@@ -454,11 +454,14 @@ if ($action == 'presend') {
 		);
 		if (isset($roleByElement[$object->element])) {
 			$cids = $object->getIdContact('external', $roleByElement[$object->element]);
+			$candidates = array();
 			foreach ((array) $cids as $cid) {
 				if (isset($liste[$cid])) {
-					$_POST['receiver'] = array((string) $cid);
-					break;
+					$candidates[$cid] = $cid;
 				}
+			}
+			if (count($candidates) == 1) {
+				$_POST['receiver'] = array((string) reset($candidates));
 			}
 		}
 	}
