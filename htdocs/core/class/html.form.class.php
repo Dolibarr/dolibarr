@@ -8054,8 +8054,9 @@ class Form
 			print '<form method="POST" action="' . $page . '">';
 			print '<input type="hidden" name="action" value="setmulticurrencycode">';
 			print '<input type="hidden" name="token" value="' . newToken() . '">';
+			print '<input type="hidden" name="page_y" value="">';
 			print $this->selectMultiCurrency($selected, $htmlname, 0);
-			print '<input type="submit" class="button smallpaddingimp valignmiddle" value="' . $langs->trans("Modify") . '">';
+			print '<input type="submit" class="button smallpaddingimp valignmiddle reposition" value="' . $langs->trans("Modify") . '">';
 			print '</form>';
 		} else {
 			require_once DOL_DOCUMENT_ROOT . '/core/lib/company.lib.php';
@@ -8073,9 +8074,10 @@ class Form
 	 * @param string $htmlname Name of select html field
 	 * @param string $currency Currency code to explain the rate
 	 * @param double $rate_direct Current rate_direct
+	 * @param double $rate_last Last known rate of the currency. If not empty, an arrow is shown before the input field to fill it with this rate.
 	 * @return    void
 	 */
-	public function form_multicurrency_rate($page, $rate = 0.0, $htmlname = 'multicurrency_tx', $currency = '', $rate_direct = 0.0)
+	public function form_multicurrency_rate($page, $rate = 0.0, $htmlname = 'multicurrency_tx', $currency = '', $rate_direct = 0.0, $rate_last = 0.0)
 	{
 		// phpcs:enable
 		global $langs, $conf;
@@ -8084,9 +8086,19 @@ class Form
 			print '<form method="POST" action="' . $page . '">';
 			print '<input type="hidden" name="action" value="setmulticurrencyrate">';
 			print '<input type="hidden" name="token" value="' . newToken() . '">';
+			print '<input type="hidden" name="page_y" value="">';
 			// Keep the value entered by the user when the page is submitted again (for example after an error)
 			$ratetoshow = (GETPOSTISSET($htmlname) ? GETPOST($htmlname, 'alpha') : (!empty($rate) ? price(price2num($rate, 'CR')) : 1));
-			print '<input type="text" class="maxwidth75 valignmiddle" name="' . $htmlname . '" value="' . dolPrintHTMLForAttribute((string) $ratetoshow) . '" spellcheck="false" /> ';
+			if (!empty($rate_last)) {
+				// Arrow to fill the input field with the last known rate of the currency
+				print '<a href="#" id="' . $htmlname . '_uselastrate" class="valignmiddle paddingright" data-rate="' . dolPrintHTMLForAttribute(price(price2num($rate_last, 'CR'))) . '" title="' . dolPrintHTMLForAttribute($langs->transnoentitiesnoconv("ActualizeCurrency")) . '">';
+				print img_picto('', 'undo');
+				print '</a>';
+				print '<script>';
+				print '$(document).ready(function() { $("#' . dol_escape_js($htmlname) . '_uselastrate").on("click", function(e) { e.preventDefault(); $("#' . dol_escape_js($htmlname) . '").val($(this).attr("data-rate")).focus(); }); });';
+				print '</script>';
+			}
+			print '<input type="text" class="maxwidth75 valignmiddle" id="' . $htmlname . '" name="' . $htmlname . '" value="' . dolPrintHTMLForAttribute((string) $ratetoshow) . '" spellcheck="false" /> ';
 			$arraycalculationmode = array(
 				1 => 'Change ' . $langs->trans("PriceUHT") . ' of lines',
 				2 => 'Change ' . $langs->trans("PriceUHTCurrency") . ' of lines'
@@ -8101,7 +8113,7 @@ class Form
 			}
 			print '</select> ';
 			print ajax_combobox("calculation_mode");
-			print '<input type="submit" class="button smallpaddingimp valignmiddle" value="' . $langs->trans("Modify") . '">';
+			print '<input type="submit" class="button smallpaddingimp valignmiddle reposition" value="' . $langs->trans("Modify") . '">';
 			print '</form>';
 		} else {
 			if (!empty($rate)) {

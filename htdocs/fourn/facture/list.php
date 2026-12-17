@@ -2379,7 +2379,16 @@ while ($i < $imaxinloop) {
 					break;
 				// Currency
 				case 'f.multicurrency_code':
-					print '<td class="nowrap">'.$obj->multicurrency_code.' - '.$langs->trans('Currency'.$obj->multicurrency_code)."</td>\n";
+					if (!getDolGlobalString('MAIN_SHOW_ONLY_CODE_MULTICURRENCY') && !empty($obj->multicurrency_code)) {
+						$title = $obj->multicurrency_code.' - '.$langs->transnoentitiesnoconv('Currency'.$obj->multicurrency_code);
+						$label = $langs->transnoentitiesnoconv('Currency'.$obj->multicurrency_code);
+					} else {
+						$title = $obj->multicurrency_code;
+						$label = $obj->multicurrency_code;
+					}
+					print '<td class="nowraponall tdoverflowmax125" title="'.dolPrintHTMLForAttribute($title).'">';
+					print dolPrintHTML($label);
+					print "</td>\n";
 					if (!$i) {
 						$totalarray['nbfield']++;
 					}
