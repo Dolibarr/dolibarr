@@ -78,9 +78,7 @@ if (!$sortfield) {
 if (!$sortorder) {
 	$sortorder = 'ASC';
 }
-if (!isset($massaction)) {
-	$massaction = '';
-}
+$massaction = '';
 
 
 // Initialize a technical objects
