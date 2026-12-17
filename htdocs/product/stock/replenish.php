@@ -192,7 +192,7 @@ if ($action == 'order' && GETPOST('valid') && $user->hasRight('fournisseur', 'co
 		for ($i = 0; $i < $linecount; $i++) {
 			if (GETPOST('choose'.$i) === 'on' && GETPOSTINT('fourn'.$i) > 0) {
 				//one line
-				$box = $i;
+				$box++;	// Number of selected lines (a selected first line must not be seen as "no line selected")
 				$supplierpriceid = GETPOSTINT('fourn'.$i);
 				//get all the parameters needed to create a line
 
@@ -206,8 +206,12 @@ if ($action == 'order' && GETPOST('valid') && $user->hasRight('fournisseur', 'co
 				if ($restmpprodfourn <= 0) {
 					// Without the product of the line, get_buyprice() could return a price of any product: skip the line.
 					$langs->load('errors');
-					dol_syslog("replenish.php: price line id ".$supplierpriceid." not found (line $i, result ".$restmpprodfourn.") ".$tmpprodfourn->error, LOG_ERR);
-					setEventMessages($langs->trans('ErrorRecordNotFound').' ('.$langs->trans('BuyingPrice').' #'.$supplierpriceid.')', null, 'errors');
+					dol_syslog("replenish.php: price line id ".$supplierpriceid." ".($restmpprodfourn < 0 ? "could not be loaded" : "not found")." (line $i, result ".$restmpprodfourn.") ".$tmpprodfourn->error, LOG_ERR);
+					if ($restmpprodfourn < 0) {
+						setEventMessages($tmpprodfourn->error, $tmpprodfourn->errors, 'errors');
+					} else {
+						setEventMessages($langs->trans('ErrorRecordNotFound').' ('.$langs->trans('BuyingPrice').' #'.$supplierpriceid.')', null, 'errors');
+					}
 					$errorQty++;
 					unset($_POST['fourn' . $i]);
 					unset($_POST[$i]);
