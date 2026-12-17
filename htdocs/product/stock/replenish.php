@@ -192,11 +192,13 @@ if ($action == 'order' && GETPOST('valid') && $user->hasRight('fournisseur', 'co
 		for ($i = 0; $i < $linecount; $i++) {
 			if (GETPOST('choose'.$i) === 'on' && GETPOSTINT('fourn'.$i) > 0) {
 				//one line
-				$box++;	// Number of selected lines (a selected first line must not be seen as "no line selected")
 				$supplierpriceid = GETPOSTINT('fourn'.$i);
 				//get all the parameters needed to create a line
 
 				$qty = GETPOSTFLOAT('tobuy'.$i);
+				if ($qty) {
+					$box++;	// Number of selected lines with a quantity: the warning "SelectProductWithNotNullQty" is shown when there is none
+				}
 
 				// Resolve the product and the supplier of the selected price line first. Without them,
 				// get_buyprice() falls back to a search with no product and no supplier filter, and can
