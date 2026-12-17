@@ -287,10 +287,9 @@ if ($massaction == 'presend') {
 			$fcontact = new Contact($db);
 			$fcontact->fetch($thirdpartyid);
 			$liste['contact'] = $fcontact->getFullName($langs)." &lt;".$fcontact->email."&gt;";
-		} elseif ($objecttmp->element == 'partnership' && getDolGlobalString('PARTNERSHIP_IS_MANAGED_FOR') == 'member') {
+		} elseif ($objecttmp->element == 'partnership' && $objecttmp instanceof Partnership && getDolGlobalString('PARTNERSHIP_IS_MANAGED_FOR') == 'member') {
 			$fadherent = new Adherent($db);
-			// @var Partnership $objecttmp
-			// @phan-var-force Partnership $objecttmp
+			// The instanceof is always true when element == 'partnership' and allows Phan to know the type (fk_member is declared into Partnership)
 			$fadherent->fetch($objecttmp->fk_member);
 			$liste['member'] = $fadherent->getFullName($langs)." &lt;".$fadherent->email."&gt;";
 		} else {
