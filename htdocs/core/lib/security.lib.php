@@ -227,6 +227,20 @@ function restrictedArea(User $user, $features, $object = 0, $tableandshare = '',
 		$features = 'payment_supplier';
 	} elseif ($features == 'company') {
 		$features = 'societe';
+	} elseif (in_array($features, array('societe', 'societeaccount')) && is_object($object) && $object->element == 'societeaccount') {
+		// A website account has no permission of its own: the check is done on its thirdparty (like societe/website.php),
+		// not with the id of the account as id of a thirdparty. An account with no thirdparty is refused to restricted users.
+		if (empty($object->fk_soc) && (!empty($user->socid) || !$user->hasRight('societe', 'client', 'voir'))) {
+			if ($nodie) {
+				return 0;
+			} else {
+				accessforbidden();
+			}
+		}
+		$features = 'societe';
+		$tableandshare = 'societe';
+		$objectid = (int) $object->fk_soc;
+		$object = $objectid;
 	} elseif ($features == 'mo') {
 		$features = 'mrp';
 	} elseif ($features == 'member') {

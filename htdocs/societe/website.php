@@ -94,6 +94,7 @@ $hookmanager->initHooks(array('thirdpartywebsite', 'websitethirdpartylist')); //
 $extrafields->fetch_name_optionals_label($objectwebsiteaccount->table_element);
 
 $search_array_options = $extrafields->getOptionalsFromPost($objectwebsiteaccount->table_element, '', 'search_');
+$extrafieldsobjectkey = $objectwebsiteaccount->table_element;	// The extrafields templates must use the website account and not $object (the thirdparty)
 
 unset($objectwebsiteaccount->fields['fk_soc']); // Remove this field, we are already on the thirdparty
 
@@ -121,14 +122,20 @@ $arrayfields = array();
 foreach ($objectwebsiteaccount->fields as $key => $val) {
 	// If $val['visible']==0, then we never show the field
 	if (!empty($val['visible'])) {
-		$arrayfields['t.'.$key] = array('label' => $val['label'], 'checked' => (($val['visible'] < 0) ? 0 : 1), 'enabled' => $val['enabled']);
+		$arrayfields['t.'.$key] = array('label' => $val['label'], 'checked' => (($val['visible'] < 0) ? 0 : 1), 'enabled' => $val['enabled'], 'position' => $val['position']);
 	}
 }
 
 // Extra fields
 include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_array_fields.tpl.php';
 
-$object->fields = dol_sort_array($object->fields, 'position');
+// Change position of fields in arrayfield and object. The template works on $object, so we give it the website account.
+$objectsav = $object;
+$object = $objectwebsiteaccount;
+include DOL_DOCUMENT_ROOT.'/core/tpl/arrayfield_object_position_fields.tpl.php';
+$object = $objectsav;
+
+$objectwebsiteaccount->fields = dol_sort_array($objectwebsiteaccount->fields, 'position');
 $arrayfields = dol_sort_array($arrayfields, 'position');
 
 if ($id > 0) {
@@ -226,9 +233,9 @@ if (isModEnabled('webportal')) {
 $sql = 'SELECT ';
 $sql .= $objectwebsiteaccount->getFieldList('t');
 // Add fields from extrafields
-if (!empty($extrafields->attributes[$object->table_element]['label'])) {
-	foreach ($extrafields->attributes[$object->table_element]['label'] as $key => $val) {
-		$sql .= ($extrafields->attributes[$object->table_element]['type'][$key] != 'separate' ? ", ef.".$key." as options_".$key : '');
+if (!empty($extrafields->attributes[$objectwebsiteaccount->table_element]['label'])) {
+	foreach ($extrafields->attributes[$objectwebsiteaccount->table_element]['label'] as $key => $val) {
+		$sql .= ($extrafields->attributes[$objectwebsiteaccount->table_element]['type'][$key] != 'separate' ? ", ef.".$key." as options_".$key : '');
 	}
 }
 // Add fields from hooks
@@ -240,8 +247,8 @@ $sql = preg_replace('/,\s*$/', '', $sql);
 $sqlfields = $sql; // $sql fields to remove for count total
 
 $sql .= " FROM ".MAIN_DB_PREFIX."societe_account as t";
-if (isset($extrafields->attributes[$object->table_element]['label']) && is_array($extrafields->attributes[$object->table_element]['label']) && count($extrafields->attributes[$object->table_element]['label'])) {
-	$sql .= " LEFT JOIN ".MAIN_DB_PREFIX.$object->table_element."_extrafields as ef on (t.rowid = ef.fk_object)";
+if (isset($extrafields->attributes[$objectwebsiteaccount->table_element]['label']) && is_array($extrafields->attributes[$objectwebsiteaccount->table_element]['label']) && count($extrafields->attributes[$objectwebsiteaccount->table_element]['label'])) {
+	$sql .= " LEFT JOIN ".MAIN_DB_PREFIX.$objectwebsiteaccount->table_element."_extrafields as ef on (t.rowid = ef.fk_object)";
 }
 // Add table from hooks
 $parameters = array();
@@ -459,7 +466,7 @@ if (GETPOSTINT('nomassaction') || in_array($massaction, array('presend', 'predel
 }
 $massactionbutton = $form->selectMassAction('', $arrayofmassactions);
 
-print '<form method="POST" id="searchFormList" action="'.$_SERVER["PHP_SELF"].'">'."\n";
+print '<form method="POST" id="searchFormList" action="'.$_SERVER["PHP_SELF"].'?id='.((int) $object->id).'">'."\n";	// id in url to keep it when page is reloaded after a change of position of fields
 if ($optioncss != '') {
 	print '<input type="hidden" name="optioncss" value="'.$optioncss.'">';
 }
@@ -507,7 +514,7 @@ if (!empty($moreforfilter)) {
 }
 
 $varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
-$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column);  // This also change content of $arrayfields with user setup
+$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column, 1);  // This also change content of $arrayfields with user setup
 $selectedfields = ($mode != 'kanban' ? $htmlofselectarray : '');
 $selectedfields .= (count($arrayofmassactions) ? $form->showCheckAddButtons('checkforselect', 1) : '');
 
@@ -525,7 +532,21 @@ if ($conf->main_checkbox_left_column) {
 	print $searchpicto;
 	print '</td>';
 }
-foreach ($objectwebsiteaccount->fields as $key => $val) {
+// Fields and extrafields ordered by position (fields of hooks are output after)
+foreach ($arrayfields as $arraykey => $arrayval) {
+	$regkey = array();
+	// Extra fields
+	if (preg_match('/^ef\.(.+)$/', $arraykey, $regkey)) {
+		$extrafieldsonlykey = $regkey[1];
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
+		$extrafieldsonlykey = '';
+		continue;
+	}
+	if (!preg_match('/^t\.(.+)$/', $arraykey, $regkey) || !isset($objectwebsiteaccount->fields[$regkey[1]])) {
+		continue;
+	}
+	$key = $regkey[1];
+	$val = $objectwebsiteaccount->fields[$key];
 	//$searchkey = empty($search[$key]) ? '' : $search[$key];
 	$cssforfield = (empty($val['csslist']) ? (empty($val['css']) ? '' : $val['css']) : $val['csslist']);
 	if ($key == 'status') {
@@ -563,8 +584,6 @@ foreach ($objectwebsiteaccount->fields as $key => $val) {
 		print '</td>';
 	}
 }
-// Extra fields
-include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
 // Fields from hook
 $parameters = array('arrayfields' => $arrayfields);
 $reshook = $hookmanager->executeHooks('printFieldListOption', $parameters, $objectwebsiteaccount, $action); // Note that $action and $object may have been modified by hook
@@ -590,7 +609,21 @@ if ($conf->main_checkbox_left_column) {
 	print getTitleFieldOfList($selectedfields, 0, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ')."\n";
 	$totalarray['nbfield']++;
 }
-foreach ($objectwebsiteaccount->fields as $key => $val) {
+// Fields and extrafields ordered by position (fields of hooks are output after)
+foreach ($arrayfields as $arraykey => $arrayval) {
+	$regkey = array();
+	// Extra fields
+	if (preg_match('/^ef\.(.+)$/', $arraykey, $regkey)) {
+		$extrafieldsonlykey = $regkey[1];
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
+		$extrafieldsonlykey = '';
+		continue;
+	}
+	if (!preg_match('/^t\.(.+)$/', $arraykey, $regkey) || !isset($objectwebsiteaccount->fields[$regkey[1]])) {
+		continue;
+	}
+	$key = $regkey[1];
+	$val = $objectwebsiteaccount->fields[$key];
 	$cssforfield = (empty($val['csslist']) ? (empty($val['css']) ? '' : $val['css']) : $val['csslist']);
 	if ($key == 'status') {
 		$cssforfield .= ($cssforfield ? ' ' : '').'center';
@@ -607,8 +640,6 @@ foreach ($objectwebsiteaccount->fields as $key => $val) {
 		$totalarray['nbfield']++;
 	}
 }
-// Extra fields
-include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
 // Hook fields
 $parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder, 'totalarray' => &$totalarray);
 $reshook = $hookmanager->executeHooks('printFieldListTitle', $parameters, $objectwebsiteaccount, $action); // Note that $action and $object may have been modified by hook
@@ -623,8 +654,8 @@ print '</tr>'."\n";
 
 // Detect if we need a fetch on each output line
 $needToFetchEachLine = 0;
-if (isset($extrafields->attributes[$object->table_element]['computed']) && is_array($extrafields->attributes[$object->table_element]['computed']) && count($extrafields->attributes[$object->table_element]['computed']) > 0) {
-	foreach ($extrafields->attributes[$object->table_element]['computed'] as $key => $val) {
+if (isset($extrafields->attributes[$objectwebsiteaccount->table_element]['computed']) && is_array($extrafields->attributes[$objectwebsiteaccount->table_element]['computed']) && count($extrafields->attributes[$objectwebsiteaccount->table_element]['computed']) > 0) {
+	foreach ($extrafields->attributes[$objectwebsiteaccount->table_element]['computed'] as $key => $val) {
 		if (!is_null($val) && preg_match('/\$object/', $val)) {
 			$needToFetchEachLine++; // There is at least one compute field that use $object
 		}
@@ -671,7 +702,21 @@ while ($i < $imaxinloop) {
 			$totalarray['nbfield']++;
 		}
 	}
-	foreach ($objectwebsiteaccount->fields as $key => $val) {
+	// Fields and extrafields ordered by position (fields of hooks are output after)
+	foreach ($arrayfields as $arraykey => $arrayval) {
+		$regkey = array();
+		// Extra fields
+		if (preg_match('/^ef\.(.+)$/', $arraykey, $regkey)) {
+			$extrafieldsonlykey = $regkey[1];
+			include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_print_fields.tpl.php';
+			$extrafieldsonlykey = '';
+			continue;
+		}
+		if (!preg_match('/^t\.(.+)$/', $arraykey, $regkey) || !isset($objectwebsiteaccount->fields[$regkey[1]])) {
+			continue;
+		}
+		$key = $regkey[1];
+		$val = $objectwebsiteaccount->fields[$key];
 		$cssforfield = (empty($val['csslist']) ? (empty($val['css']) ? '' : $val['css']) : $val['csslist']);
 		if (in_array($val['type'], array('date', 'datetime', 'timestamp'))) {
 			$cssforfield .= ($cssforfield ? ' ' : '').'center';
@@ -689,9 +734,15 @@ while ($i < $imaxinloop) {
 		}
 
 		if (!empty($arrayfields['t.'.$key]['checked'])) {
-			print '<td'.($cssforfield ? ' class="'.$cssforfield.((preg_match('/tdoverflow/', $cssforfield) && !in_array($val['type'], array('ip', 'url')) && !is_numeric($object->$key)) ? ' classfortooltip' : '').'"' : '');
-			if (preg_match('/tdoverflow/', $cssforfield) && !in_array($val['type'], array('ip', 'url')) && !is_numeric($object->$key)) {
-				print ' title="'.dol_escape_htmltag((string) $object->$key).'"';
+			// Tooltip of a truncated cell, with the value of the website account. Not for the links that have already their own tooltip.
+			$tooltipoftd = '';
+			$valueoftd = (string) $obj->$key;
+			if (preg_match('/tdoverflow/', $cssforfield) && !in_array($val['type'], array('ip', 'url')) && !in_array($key, array('login', 'fk_website')) && !is_numeric($valueoftd)) {
+				$tooltipoftd = (empty($val['arrayofkeyval'][$valueoftd]) ? $valueoftd : $langs->trans($val['arrayofkeyval'][$valueoftd]));
+			}
+			print '<td'.($cssforfield ? ' class="'.$cssforfield.($tooltipoftd !== '' ? ' classfortooltip' : '').'"' : '');
+			if ($tooltipoftd !== '') {
+				print ' title="'.dolPrintHTMLForAttribute($tooltipoftd).'"';
 			}
 			print '>';
 			if ($key == 'login') {
@@ -723,8 +774,6 @@ while ($i < $imaxinloop) {
 			}
 		}
 	}
-	// Extra fields
-	include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_print_fields.tpl.php';
 	// Fields from hook
 	$parameters = array('arrayfields' => $arrayfields, 'object' => $objectwebsiteaccount, 'obj' => $obj, 'i' => $i, 'totalarray' => &$totalarray);
 	$reshook = $hookmanager->executeHooks('printFieldListValue', $parameters, $objectwebsiteaccount, $action); // Note that $action and $object may have been modified by hook

@@ -377,7 +377,9 @@ function run_sql($sqlfile, $silent = 1, $entity = 0, $usesavepoint = 1, $handler
 				$qualified = 0;
 
 				// A very small control. This can still by bypassed by adding a second SQL request concatenated
-				if (preg_match('/^--/', $newsqlclean)) {
+				// Note: Comment lines are qualified from the raw string, because the analysis of $newsqlclean
+				// stops at the beginning of a comment, so $newsqlclean is empty for a comment line.
+				if (preg_match('/^--/', $sql)) {
 					$qualified = 1;
 				} elseif (preg_match('/^UPDATE llx_website SET \w+ = \d+\+\d+ WHERE rowid = \d+;$/', $newsqlclean)) {
 					$qualified = 1;
