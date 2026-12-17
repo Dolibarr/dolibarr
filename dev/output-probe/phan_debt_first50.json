@@ -1,0 +1,254 @@
+[
+  {
+    "path": "htdocs/core/tpl/ajaxrow.tpl.php",
+    "lines": {
+      "begin": 57,
+      "end": 57
+    },
+    "check_name": "FunctionMissingSingleQuoteWrapping",
+    "description": "Plugin FunctionMissingSingleQuoteWrapping Function dol_escape_js(\\$_SERVER['QUERY_STRING']) output (not standalone PHP code) must be wrapped in single quotes"
+  },
+  {
+    "path": "htdocs/core/tpl/massactions_pre.tpl.php",
+    "lines": {
+      "begin": 250,
+      "end": 250
+    },
+    "check_name": "PhanUndeclaredProperty",
+    "description": "UndefError PhanUndeclaredProperty Reference to undeclared property \\CommonObject->fk_user_author"
+  },
+  {
+    "path": "htdocs/core/tpl/massactions_pre.tpl.php",
+    "lines": {
+      "begin": 294,
+      "end": 294
+    },
+    "check_name": "PhanUndeclaredProperty",
+    "description": "UndefError PhanUndeclaredProperty Reference to undeclared property \\CommonObject->fk_member"
+  },
+  {
+    "path": "htdocs/core/tpl/objectline_view.tpl.php",
+    "lines": {
+      "begin": 598,
+      "end": 598
+    },
+    "check_name": "PhanUndeclaredProperty",
+    "description": "UndefError PhanUndeclaredProperty Reference to undeclared property \\CommonObject->situation_cycle_ref"
+  },
+  {
+    "path": "htdocs/core/tpl/objectline_view.tpl.php",
+    "lines": {
+      "begin": 729,
+      "end": 729
+    },
+    "check_name": "PhanUndeclaredProperty",
+    "description": "UndefError PhanUndeclaredProperty Reference to undeclared property \\CommonObject->situation_counter"
+  },
+  {
+    "path": "htdocs/core/tpl/objectline_view.tpl.php",
+    "lines": {
+      "begin": 729,
+      "end": 729
+    },
+    "check_name": "PhanUndeclaredProperty",
+    "description": "UndefError PhanUndeclaredProperty Reference to undeclared property \\CommonObject->situation_cycle_ref"
+  },
+  {
+    "path": "htdocs/core/tpl/passwordreset.tpl.php",
+    "lines": {
+      "begin": 230,
+      "end": 230
+    },
+    "check_name": "PhanUndeclaredGlobalVariable",
+    "description": "UndefError PhanUndeclaredGlobalVariable Global variable $newpass1 is undeclared"
+  },
+  {
+    "path": "htdocs/core/tpl/passwordreset.tpl.php",
+    "lines": {
+      "begin": 237,
+      "end": 237
+    },
+    "check_name": "PhanUndeclaredGlobalVariable",
+    "description": "UndefError PhanUndeclaredGlobalVariable Global variable $newpass2 is undeclared"
+  },
+  {
+    "path": "htdocs/emailcollector/class/emailcollector.class.php",
+    "lines": {
+      "begin": 2587,
+      "end": 2587
+    },
+    "check_name": "PhanUndeclaredProperty",
+    "description": "UndefError PhanUndeclaredProperty Reference to undeclared property \\Societe->fk_socpeople"
+  },
+  {
+    "path": "htdocs/expedition/card.php",
+    "lines": {
+      "begin": 455,
+      "end": 455
+    },
+    "check_name": "PhanUndeclaredProperty",
+    "description": "UndefError PhanUndeclaredProperty Reference to undeclared property \\FactureLigne->product_tobatch"
+  },
+  {
+    "path": "htdocs/expedition/class/expedition.class.php",
+    "lines": {
+      "begin": 1707,
+      "end": 1707
+    },
+    "check_name": "PhanUndeclaredProperty",
+    "description": "UndefError PhanUndeclaredProperty Reference to undeclared property \\CommonObjectLine->rang"
+  },
+  {
+    "path": "htdocs/fourn/facture/tpl/linkedobjectblock.tpl.php",
+    "lines": {
+      "begin": 55,
+      "end": 55
+    },
+    "check_name": "PhanUndeclaredProperty",
+    "description": "UndefError PhanUndeclaredProperty Reference to undeclared property \\CommonObject->ref_supplier"
+  },
+  {
+    "path": "htdocs/fourn/facture/tpl/linkedobjectblock.tpl.php",
+    "lines": {
+      "begin": 71,
+      "end": 71
+    },
+    "check_name": "PhanUndeclaredProperty",
+    "description": "UndefError PhanUndeclaredProperty Reference to undeclared property \\CommonObject->ref_supplier"
+  },
+  {
+    "path": "htdocs/fourn/facture/tpl/linkedobjectblock.tpl.php",
+    "lines": {
+      "begin": 72,
+      "end": 72
+    },
+    "check_name": "PhanUndeclaredProperty",
+    "description": "UndefError PhanUndeclaredProperty Reference to undeclared property \\CommonObject->date"
+  },
+  {
+    "path": "htdocs/loan/class/paymentloan.class.php",
+    "lines": {
+      "begin": 578,
+      "end": 578
+    },
+    "check_name": "PhanTypeMismatchArgument",
+    "description": "TypeError PhanTypeMismatchArgument Argument 2 ($oper) is $this->paymenttype of type int but \\Account::addline() takes string defined at htdocs/compta/bank/class/account.class.php:688"
+  },
+  {
+    "path": "htdocs/product/class/api_products.class.php",
+    "lines": {
+      "begin": 1989,
+      "end": 1989
+    },
+    "check_name": "PhanUndeclaredProperty",
+    "description": "UndefError PhanUndeclaredProperty Reference to undeclared property \\ProductCombination->attributes"
+  },
+  {
+    "path": "htdocs/product/class/api_products.class.php",
+    "lines": {
+      "begin": 1996,
+      "end": 1996
+    },
+    "check_name": "PhanUndeclaredProperty",
+    "description": "UndefError PhanUndeclaredProperty Reference to undeclared property \\ProductCombination->stock_warehouse"
+  },
+  {
+    "path": "htdocs/product/class/api_products.class.php",
+    "lines": {
+      "begin": 2034,
+      "end": 2034
+    },
+    "check_name": "PhanUndeclaredProperty",
+    "description": "UndefError PhanUndeclaredProperty Reference to undeclared property \\ProductCombination->attributes"
+  },
+  {
+    "path": "htdocs/product/stock/list.php",
+    "lines": {
+      "begin": 927,
+      "end": 927
+    },
+    "check_name": "PhanUndeclaredProperty",
+    "description": "UndefError PhanUndeclaredProperty Reference to undeclared property \\Entrepot->fk_pays"
+  },
+  {
+    "path": "htdocs/product/stock/list.php",
+    "lines": {
+      "begin": 952,
+      "end": 952
+    },
+    "check_name": "PhanUndeclaredProperty",
+    "description": "UndefError PhanUndeclaredProperty Reference to undeclared property \\Entrepot->rowid"
+  },
+  {
+    "path": "htdocs/product/stock/movement_list.php",
+    "lines": {
+      "begin": 1206,
+      "end": 1206
+    },
+    "check_name": "PhanPluginUndeclaredVariableIsset",
+    "description": "Plugin PhanPluginUndeclaredVariableIsset undeclared variable $fieldstosearchall in isset()"
+  },
+  {
+    "path": "htdocs/projet/admin/project.php",
+    "lines": {
+      "begin": 169,
+      "end": 169
+    },
+    "check_name": "PhanTypeMismatchArgumentProbablyReal",
+    "description": "TypeError PhanTypeMismatchArgumentProbablyReal Argument 1 ($object) is $project of type \\CommonObject|\\CommonTrigger|\\DolDeprecationHandler|\\Project but \\ModelePDFTask::write_file() takes \\Task (no real type) defined at htdocs/core/modules/project/task/modules_task.php:71 (the inferred real argument type has nothing in common with the parameter's phpdoc type)"
+  },
+  {
+    "path": "htdocs/projet/tasks/tpl/linkedobjectblock.tpl.php",
+    "lines": {
+      "begin": 71,
+      "end": 71
+    },
+    "check_name": "PhanUndeclaredProperty",
+    "description": "UndefError PhanUndeclaredProperty Reference to undeclared property \\CommonObject->date_start"
+  },
+  {
+    "path": "htdocs/projet/tasks/tpl/linkedobjectblock.tpl.php",
+    "lines": {
+      "begin": 72,
+      "end": 72
+    },
+    "check_name": "PhanUndeclaredProperty",
+    "description": "UndefError PhanUndeclaredProperty Reference to undeclared property \\CommonObject->date_end"
+  },
+  {
+    "path": "htdocs/projet/tasks/tpl/linkedobjectblock.tpl.php",
+    "lines": {
+      "begin": 74,
+      "end": 74
+    },
+    "check_name": "PhanUndeclaredProperty",
+    "description": "UndefError PhanUndeclaredProperty Reference to undeclared property \\CommonObject->budget_amount"
+  },
+  {
+    "path": "htdocs/projet/tasks/tpl/linkedobjectblock.tpl.php",
+    "lines": {
+      "begin": 75,
+      "end": 75
+    },
+    "check_name": "PhanUndeclaredProperty",
+    "description": "UndefError PhanUndeclaredProperty Reference to undeclared property \\CommonObject->budget_amount"
+  },
+  {
+    "path": "htdocs/societe/ajax/company.php",
+    "lines": {
+      "begin": 96,
+      "end": 96
+    },
+    "check_name": "PhanUndeclaredProperty",
+    "description": "UndefError PhanUndeclaredProperty Reference to undeclared property \\Societe->type"
+  },
+  {
+    "path": "htdocs/supplier_proposal/card.php",
+    "lines": {
+      "begin": 474,
+      "end": 474
+    },
+    "check_name": "PhanUndeclaredProperty",
+    "description": "UndefError PhanUndeclaredProperty Reference to undeclared property \\OrderLine->ref_supplier"
+  }
+]
