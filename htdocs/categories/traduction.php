@@ -53,29 +53,31 @@ $action = GETPOST('action', 'aZ09');
 $cancel = GETPOST('cancel', 'alpha');
 $langtodelete = GETPOST('langtodelete', 'alpha');
 
-if ($id == '' && $label == '') {
-	dol_print_error(null, 'Missing parameter id');
-	exit();
+// Initialize a technical object to manage hooks of page. Note that conf->hooks_modules contains an array of hook context
+$hookmanager->initHooks(array('categorietranslationcard', 'globalcard'));
+
+// Security check
+$result = restrictedArea($user, 'categorie', $id, '&category');
+
+if (empty($id) && empty($label)) {
+	recordNotFound();
 }
 
 $object = new Categorie($db);
 $result = $object->fetch($id, $label);
-if ($result <= 0) {
+if ($result < 0) {
 	dol_print_error($db, $object->error);
 	exit;
 }
+if ($result == 0) {
+	recordNotFound();
+}
 $extralabels = $extrafields->fetch_name_optionals_label("categorie_lang");
-
-// Initialize a technical object to manage hooks of page. Note that conf->hooks_modules contains an array of hook context
-$hookmanager->initHooks(array('categorietranslationcard', 'globalcard'));
 
 $type = $object->type;
 if (is_numeric($type)) {
 	$type = array_search($type, $object->MAP_ID);	// For backward compatibility
 }
-
-// Security check
-$result = restrictedArea($user, 'categorie', $id, '&category');
 
 $permissiontoadd = $user->hasRight('categorie', 'creer');
 $permissiontodelete = $user->hasRight('categorie', 'supprimer');
