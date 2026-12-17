@@ -26,6 +26,8 @@ CREATE TABLE llx_inventorydet
 	fk_warehouse integer DEFAULT 0,
 	fk_product integer DEFAULT 0,
 	batch varchar(128) DEFAULT NULL,   -- Lot or serial number
+	eatby date DEFAULT NULL,           -- Eat-by date of the lot, when the line has a lot/serial
+	sellby date DEFAULT NULL,          -- Sell-by date of the lot, when the line has a lot/serial
 	qty_stock double DEFAULT NULL,     -- Value or real stock we have, when we start the inventory (may be updated during intermediary steps).
 	qty_view double DEFAULT NULL, 	   -- Quantity found during inventory. It is the targeted value, filled during edition of inventory.
 	qty_regulated double DEFAULT NULL, -- Never used. Deprecated because we already have the fk_movement now.

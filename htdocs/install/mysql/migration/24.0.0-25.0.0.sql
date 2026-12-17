@@ -828,3 +828,8 @@ UPDATE llx_facture_fourn_det SET multicurrency_total_ttc = -multicurrency_total_
 -- An analytic account code is unique within its axis, not across axes: the same code (e.g. an overhead code) can exist on several axes
 ALTER TABLE llx_accounting_analytic_account DROP INDEX uk_accounting_analytic_account;
 ALTER TABLE llx_accounting_analytic_account ADD UNIQUE INDEX uk_accounting_analytic_account(fk_axis, code, entity);
+
+-- Inventory: add eat-by/sell-by dates of the lot on inventory lines, needed to record an inventory
+-- for lot/serial products with a mandatory sell-by or eat-by date (#42913)
+ALTER TABLE llx_inventorydet ADD COLUMN eatby date DEFAULT NULL;
+ALTER TABLE llx_inventorydet ADD COLUMN sellby date DEFAULT NULL;
