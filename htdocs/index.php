@@ -896,7 +896,6 @@ if (!getDolGlobalString('MAIN_DISABLE_GLOBAL_WORKBOARD') && getDolGlobalInt('MAI
 	$boxwork .= '</div>';
 
 	if (!empty($isIntopOpenedDashBoard)) {
-		print '<br>';
 		print '<div class="fichecenter">';
 		print '<div class="opened-dash-board-wrap"><div class="box-flex-container">'.$openedDashBoard.'</div></div>';
 		print '</div>';
