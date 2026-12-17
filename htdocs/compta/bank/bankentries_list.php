@@ -977,7 +977,7 @@ if ($resql) {
 
 		print '<!-- form with reconciliation input -->'."\n";
 		print '<div class="valignmiddle inline-block" style="padding-right: 20px;">';
-		if (getDolGlobalInt('NW_RECEIPTNUMBERFORMAT')) {
+		if (getDolGlobalInt('NO_RECEIPTNUMBERFORMAT')) {
 			print '<strong>'.$langs->trans("InputReceiptNumber").'</strong>: ';
 			print '<input class="flat width100 center" id="num_releve" list="num_releve_list" name="num_releve" type="text" value="'.(GETPOST('num_releve') ? GETPOST('num_releve') : '').'">';
 		} else {
