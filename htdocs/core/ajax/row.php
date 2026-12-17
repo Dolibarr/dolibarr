@@ -129,6 +129,7 @@ if (GETPOST('roworder', 'alpha', 3) && GETPOST('table_element_line', 'aZ09', 3)
 	} elseif ($table_element_line == 'projet_task' && $fk_element == 'fk_projet' && $user->hasRight('projet', 'creer')) {
 		$perm = 1;
 	} elseif ($table_element_line == 'contratdet' && $fk_element == 'fk_contrat' && $user->hasRight('contrat', 'creer')) {
+		restrictedArea($user, 'contrat', $element_id);
 		$perm = 1;
 	} elseif ($table_element_line == 'receptiondet_batch' && $fk_element == 'fk_reception' && $user->hasRight('reception', 'creer')) {
 		$perm = 1;
@@ -185,7 +186,7 @@ if (GETPOST('roworder', 'alpha', 3) && GETPOST('table_element_line', 'aZ09', 3)
 	// Reorder line to have position of children lines sharing same counter than parent lines
 	// This should be useless because there is no need to have children sharing same counter than parent, but well, it's cleaner into database.
 	if (in_array($fk_element, array('fk_facture', 'fk_propal', 'fk_commande','fk_contrat'))) {
-		$result = $row->line_order(true);
+		$result = $row->line_order(true, 'ASC', $table_element_line != 'contratdet');
 	}
 } else {
 	print 'Bad parameters for row.php';
