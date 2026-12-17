@@ -2062,8 +2062,8 @@ while ($i < $imaxinloop) {
 					break;
 				// Type
 				case 'f.type':
-					print '<td class="nowrap">';
-					print $facturestatic->getLibType();
+					print '<td class="nowraponall tdoverflowmax100" title="'.dolPrintHTMLForAttribute($facturestatic->getLibType()).'">';
+					print $facturestatic->getLibType(2);
 					print "</td>";
 					if (!$i) {
 						$totalarray['nbfield']++;

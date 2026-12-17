@@ -1044,7 +1044,7 @@ class FormFile
 
 					// Show file date
 					$date = (!empty($file['date']) ? $file['date'] : dol_filemtime($filedir."/".$file["name"]));
-					$tmpout .= '<td class="nowrap right">'.dol_print_date($date, 'dayhour', 'tzuser').'</td>';
+					$tmpout .= '<td class="nowraponall right celldateheight">'.dolPrintDates($date, null, 0, 0, '', 'tzuserrel', 1).'</td>';
 
 					// Show share link
 					$tmpout .= '<td class="nowraponall">';
@@ -1128,8 +1128,8 @@ class FormFile
 					$out .= $file->label;
 					$out .= '</a>';
 					$out .= '</td>';
-					$out .= '<td class="right">';
-					$out .= dol_print_date($file->datea, 'dayhour');
+					$out .= '<td class="nowraponall right celldateheight">';
+					$out .= dolPrintDates($file->datea, null, 0, 0, '', 'tzuserrel', 1);
 					$out .= '</td>';
 					// for share link of files
 					$out .= '<td></td>';
