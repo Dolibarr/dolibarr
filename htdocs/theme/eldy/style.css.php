@@ -3083,6 +3083,7 @@ td.tdlineupdown:has(.linegripimg) {
 		box-sizing: border-box;
 		height: calc(100vh - <?php echo $heighttopmenu; ?>px);
 		overflow: auto;
+		position: relative;		/* Containing block of the absolute popups (column selector, AI tools, ...), so they move with the scroll of #id-right */
 	}
 	#id-right > div.fiche {
 		min-width: min-content;		/* The fiche grows with a wide list, so its right margin stays visible at the end of the horizontal scroll */
@@ -6789,6 +6790,7 @@ a.impayee:hover { font-weight: bold; color: #550000; }
  */
 
 .opened-dash-board-wrap {
+	margin-top: 10px;
 	margin-bottom: 25px;
 }
 

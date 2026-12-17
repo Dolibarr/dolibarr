@@ -407,6 +407,21 @@ class SecurityTest extends CommonClassTest
 		$decodedstring = dol_string_onlythesehtmltags($stringtotest, 1, 1, 1, 0, array(), 1);
 		$this->assertEquals('text <link href="aaa"> text', $decodedstring, 'Function did not sanitize correctly with test 4b');
 
+		$decodedstring = dol_string_onlythesehtmltags('<p  class="x" title="aaa  bbb">a</p><p class=btn-primary>b</p>', 1, 1, 1);
+		$this->assertEquals('<p title="aaa  bbb">a</p><p>b</p>', $decodedstring, 'Function did not sanitize correctly with test 5a');
+
+		// Spaces around = are allowed by browsers, but text outside tags must not be modified
+		$decodedstring = dol_string_onlythesehtmltags('<p class = "x">per class = 25</p><p CLASS =y title="t">b</p>', 1, 1, 1);
+		$this->assertEquals('<p>per class = 25</p><p title="t">b</p>', $decodedstring, 'Function did not sanitize correctly with test 5c');
+
+		// All class attributes of a tag are removed (browsers use the first one, so keeping any of them is a bypass)
+		$decodedstring = dol_string_onlythesehtmltags(' class=a <p class="a" title="t" class = "b" class=c>x class=d</p>', 1, 1, 1);
+		$this->assertEquals(' class=a <p title="t">x class=d</p>', $decodedstring, 'Function did not sanitize correctly with test 5d');
+
+		$hugeimage = '<img class="big" src="data:image/png;base64,'.str_repeat('A', 2000000).'">';
+		$decodedstring = dol_string_onlythesehtmltags('<p class="x">text class=foo</p>'.$hugeimage, 1, 1, 1);
+		$this->assertTrue($decodedstring === '<p>text class=foo</p>'.str_replace(' class="big"', '', $hugeimage), 'Function must not empty a content with a huge tag (test 5b)');
+
 		return 0;
 	}
 
