@@ -334,6 +334,8 @@ class Holiday extends CommonObject
 			return -1;
 		}
 
+		$this->entity = setEntity($this);
+
 		// Insert request
 		$sql = "INSERT INTO ".MAIN_DB_PREFIX."holiday(";
 		$sql .= "ref,";
@@ -360,7 +362,7 @@ class Holiday extends CommonObject
 		$sql .= " ".((int) $this->fk_validator).",";
 		$sql .= " ".((int) $this->fk_type).",";
 		$sql .= " ".((int) $user->id).",";
-		$sql .= " ".((int) $conf->entity);
+		$sql .= " ".((int) $this->entity);
 		$sql .= ")";
 
 		$this->db->begin();
