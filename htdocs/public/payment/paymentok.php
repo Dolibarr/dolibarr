@@ -166,6 +166,7 @@ $onlinepaymentsessionid = $onlinepaymentsessionservice = ''; // ID and service o
 $PAYMENTSTATUS = $TRANSACTIONID = $LONGTRANSACTIONID = $TAXAMT = $NOTE = '';
 // If payment is ko
 $ErrorCode = $ErrorShortMsg = $ErrorLongMsg = $ErrorSeverityCode = '';
+$voucherdetails = null;	// Details of a Stripe voucher (Multibanco, OXXO, Boleto...) still waiting to be paid
 
 
 $object = new stdClass(); // For triggers
@@ -452,7 +453,7 @@ if (isModEnabled('stripe') && $paymentmethod === 'stripe') {
 	}
 
 	// Check on payment platform that the payment has been really validated
-	if (!$error && $TRANSACTIONID) {
+	if ($TRANSACTIONID) {
 		// Stripe payment verification via Stripe API
 		try {
 			include_once DOL_DOCUMENT_ROOT.'/stripe/class/stripe.class.php';
@@ -499,6 +500,11 @@ if (isModEnabled('stripe') && $paymentmethod === 'stripe') {
 					$error++;
 					$errmsg = 'Stripe payment not succeeded. Status: ' . $paymentIntent->status;
 					dol_syslog($errmsg, LOG_ERR, 0, '_payment');
+					// A voucher (Multibanco, OXXO, Boleto, Konbini...) is paid later: the payment is pending, not failed
+					$nextaction = $paymentIntent->next_action;
+					if ($paymentIntent->status === 'requires_action' && !empty($nextaction) && preg_match('/_display_details$/', (string) $nextaction->type)) {
+						$voucherdetails = $nextaction->{$nextaction->type};
+					}
 				}
 
 				// Get $customerid and $pkey to forge $LONGTRANSACTIONID
@@ -1112,7 +1118,8 @@ if ($ispaymentok) {
 		/** @var Facture $object */
 		$result = $object->fetch((int) $tmptag['INV']);
 		if ($result) {
-			$FinalPaymentAmt = $_SESSION["FinalPaymentAmt"];
+			// $FinalPaymentAmt is the amount already verified against the payment platform (recorded into llx_onlinepayment_session for Stripe).
+			// We must not reload it from the PHP session, that can be poisoned with a second payment request.
 
 			$paymentTypeId = 0;
 			if ($paymentmethod === 'paybox') {
@@ -1258,7 +1265,8 @@ if ($ispaymentok) {
 		if ($result) {
 			dol_syslog("We have loaded the order id=".$object->id." to use to create the invoice", LOG_DEBUG, 0, '_payment');
 
-			$FinalPaymentAmt = $_SESSION["FinalPaymentAmt"];
+			// $FinalPaymentAmt is the amount already verified against the payment platform (recorded into llx_onlinepayment_session for Stripe).
+			// We must not reload it from the PHP session, that can be poisoned with a second payment request.
 
 			$paymentTypeId = 0;
 			if ($paymentmethod == 'paybox') {
@@ -1791,7 +1799,8 @@ if ($ispaymentok) {
 		$object = new Facture($db);
 		$result = $object->fetch((int) $ref);  // @phan-suppress-current-line PhanPluginSuspiciousParamPosition
 		if ($result) {
-			$FinalPaymentAmt = $_SESSION["FinalPaymentAmt"];
+			// $FinalPaymentAmt is the amount already verified against the payment platform (recorded into llx_onlinepayment_session for Stripe).
+			// We must not reload it from the PHP session, that can be poisoned with a second payment request.
 
 			$paymentTypeId = 0;
 			if ($paymentmethod == 'paybox') {
@@ -2009,7 +2018,8 @@ if ($ispaymentok) {
 		$object = new Contrat($db);
 		$result = $object->fetch((int) $tmptag['CON']);
 		if ($result) {
-			$FinalPaymentAmt = $_SESSION["FinalPaymentAmt"];
+			// $FinalPaymentAmt is the amount already verified against the payment platform (recorded into llx_onlinepayment_session for Stripe).
+			// We must not reload it from the PHP session, that can be poisoned with a second payment request.
 
 			$paymentTypeId = 0;
 			if ($paymentmethod == 'paybox') {
@@ -2256,6 +2266,12 @@ if (empty($doactionsthenredirect)) {
 				print "Please, send a screenshot of this page to ".$mysoc->email."<br>\n";
 			}
 		}
+	} elseif (!empty($voucherdetails)) {
+		// The payment is pending until the customer pays the voucher, so this is not an error
+		print $langs->trans('StripeVoucherPending')."<br>\n";
+		if (!empty($voucherdetails->hosted_voucher_url)) {
+			print '<a href="'.dolPrintHTMLForAttributeUrl((string) $voucherdetails->hosted_voucher_url).'" target="_blank" rel="noopener noreferrer">'.$langs->trans('StripeVoucherShow').'</a><br>'."\n";
+		}
 	} else {
 		print $langs->trans('DoExpressCheckoutPaymentAPICallFailed')."<br>\n";
 		if ($ErrorLongMsg) {
@@ -2385,7 +2401,7 @@ if ($ispaymentok) {
 		}
 	}
 } else {
-	$sendemail = getDolGlobalString('ONLINE_PAYMENT_SENDEMAIL');
+	$sendemail = empty($voucherdetails) ? getDolGlobalString('ONLINE_PAYMENT_SENDEMAIL') : '';	// No failure email for a voucher still waiting to be paid
 
 	// Get on url call
 	$onlinetoken = empty($PAYPALTOKEN) ? $_SESSION['onlinetoken'] : $PAYPALTOKEN;

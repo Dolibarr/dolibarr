@@ -1135,6 +1135,13 @@ class DoliDBMysqli extends DoliDB
 		$sql = "CREATE USER '".$this->escape($dolibarr_main_db_user)."'@'localhost' IDENTIFIED BY '".$this->escape($dolibarr_main_db_pass)."'";
 		$resql = $this->query($sql);
 
+		// Redo with the host of the GRANT below when it is another one (an IP like 127.0.0.1, or the name of the database server).
+		// MySQL 8 and MariaDB do not create a missing account on GRANT, so the GRANT failed with error 1410 or 1133.
+		if ($dolibarr_main_db_host != '%' && $dolibarr_main_db_host != 'localhost') {
+			$sql = "CREATE USER '".$this->escape($dolibarr_main_db_user)."'@'".$this->escape($dolibarr_main_db_host)."' IDENTIFIED BY '".$this->escape($dolibarr_main_db_pass)."'";
+			$resql = $this->query($sql);
+		}
+
 		$sql = "GRANT ALL PRIVILEGES ON `".$this->sanitize($dolibarr_main_db_name)."`.* TO '".$this->escape($dolibarr_main_db_user)."'@'".$this->escape($dolibarr_main_db_host)."'";
 		dol_syslog(get_class($this)."::DDLCreateUser", LOG_DEBUG); // No sql to avoid password in log
 		$resql = $this->query($sql);

@@ -93,7 +93,7 @@ class SupplierProposals extends DolibarrApi
 	 *
 	 * Return an array with supplier proposal information
 	 *
-	 * @param       int         $id         ID of supplier proposal
+	 * @param       int         $id         ID of supplier proposal (use 0 to get a specimen record)
 	 * @return		Object					Object with cleaned properties
 	 *
 	 * @throws	RestException
@@ -104,7 +104,11 @@ class SupplierProposals extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->supplier_proposal->fetch($id);
+		if ($id == 0) {
+			$result = $this->supplier_proposal->initAsSpecimen();
+		} else {
+			$result = $this->supplier_proposal->fetch($id);
+		}
 		if (!$result) {
 			throw new RestException(404, 'Supplier Proposal not found');
 		}
@@ -382,7 +386,12 @@ class SupplierProposals extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieving supplier proposal list : '.$this->db->lasterror());
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('t' => 'supplier_proposal', 'ef' => 'supplier_proposal_extrafields'));
+			if ($errorcol !== '') {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
+			dol_syslog(__METHOD__.' SQL error when retrieving supplier proposal list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving supplier proposal list');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)

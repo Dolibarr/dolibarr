@@ -1,0 +1,10 @@
+# Dolibarr language file - Source file is en_US - blockedlogcert
+BLOCKEDLOGCERT_REGISTRATION_NAME=Nome da empresa
+BLOCKEDLOGCERT_REGISTRATION_EMAIL=Correio eletrónico da empresa
+BLOCKEDLOGCERT_REGISTRATION_COUNTRY_CODE=País da empresa
+BLOCKEDLOGCERT_REGISTRATION_IDPROF1=Identificação profissional 1 da empresa (SIREN)
+BLOCKEDLOGCERT_REGISTRATION_IDPROF2=Identificação profissional 2 da empresa (SIRET)
+BLOCKEDLOGCERT_REGISTRATION_ADDRESS=Morada da empresa
+BLOCKEDLOGCERT_REGISTRATION_STATE=Estado/província da empresa
+BLOCKEDLOGCERT_REGISTRATION_ZIP=Código postal da empresa
+BLOCKEDLOGCERT_REGISTRATION_TOWN=Localidade da empresa

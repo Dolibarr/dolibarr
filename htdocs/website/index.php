@@ -4348,7 +4348,7 @@ if ($action == 'editcss') {
 	if ($maxmin > 0) {
 		print '<input type="hidden" name="MAX_FILE_SIZE" value="'.($maxmin * 1024).'">';	// MAX_FILE_SIZE must precede the field type=file
 	}
-	print '<input type="file" class="flat minwidth300" name="addedfile" id="addedfile"/>';
+	print '<input type="file" class="flat minwidth300 maxwidthinputfileonsmartphone" name="addedfile" id="addedfile"/>';
 
 	$uploadfolder = $conf->website->dir_output.'/'.$websitekey;
 	if (dol_is_file($uploadfolder.'/favicon.png')) {
@@ -4793,7 +4793,7 @@ if ($action == 'importsite') {
 		$menudolibarrsetupmax = $langs->transnoentitiesnoconv("Home").' - '.$langs->transnoentitiesnoconv("Setup").' - '.$langs->transnoentitiesnoconv("Security");
 		$tooltiptext = $langs->trans("ThisLimitIsDefinedInSetupAt", $menudolibarrsetupmax, $maxfilesizearray['max'], $maxfilesizearray['maxphptoshowparam'], $maxfilesizearray['maxphptoshow']);
 
-		print '<input class="flat minwidth400" type="file" name="userfile[]" accept=".zip">';
+		print '<input class="flat minwidth400 maxwidthinputfileonsmartphone" type="file" name="userfile[]" accept=".zip">';
 		print '<input type="submit" class="button small classfortooltip" name="buttonsubmitimportfile" value="'.dol_escape_htmltag($langs->trans("Upload")).'" title="'.dolPrintHTMLForAttribute($tooltiptext).'" data-delayfortooltip="1000">';
 		print '<input type="submit" class="button button-cancel small" name="preview" value="'.dol_escape_htmltag($langs->trans("Cancel")).'">';
 		print '<br><br><br>';

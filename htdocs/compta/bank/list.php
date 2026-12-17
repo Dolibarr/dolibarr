@@ -140,6 +140,9 @@ include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_array_fields.tpl.php';
 $parameters = array('arrayfields' => &$arrayfields);
 $reshook = $hookmanager->executeHooks('completeArrayFields', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 
+// Change position of fields in arrayfield and object
+include DOL_DOCUMENT_ROOT.'/core/tpl/arrayfield_object_position_fields.tpl.php';
+
 $object->fields = dol_sort_array($object->fields, 'position');
 $arrayfields = dol_sort_array($arrayfields, 'position');
 
@@ -207,7 +210,7 @@ $help_url = 'EN:Module_Banks_and_Cash|FR:Module_Banques_et_Caisses|ES:M&oacute;d
 $accounts = array();
 
 $varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
-$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column);  // This also change content of $arrayfields with user setup
+$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column, 1);  // This also change content of $arrayfields with user setup
 
 
 // Build and execute select
@@ -473,86 +476,99 @@ if ($conf->main_checkbox_left_column) {
 	print $searchpicto;
 	print '</td>';
 }
-// Technical ID
-if (!empty($arrayfields['b.rowid']['checked'])) {
-	print '<td class="liste_titre center">';
-	print '<input class="searchstring width50" type="text" name="search_id" value="'.dolPrintLabelForAttribute($search_id).'">';
-	print '</td>';
+// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $key => $val) {
+	if (empty($val['checked'])) {
+		continue;
+	}
+	// Extra fields
+	$regkey = array();
+	if (preg_match('/^ef\.(.+)$/', $key, $regkey)) {
+		$extrafieldsonlykey = $regkey[1];
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
+		$extrafieldsonlykey = '';
+		continue;
+	}
+	switch ($key) {
+		// Technical ID
+		case 'b.rowid':
+			print '<td class="liste_titre center">';
+			print '<input class="searchstring width50" type="text" name="search_id" value="'.dolPrintLabelForAttribute($search_id).'">';
+			print '</td>';
+			break;
+		// Ref
+		case 'b.ref':
+			print '<td class="liste_titre">';
+			print '<input class="flat" size="6" type="text" name="search_ref" value="'.dol_escape_htmltag($search_ref).'">';
+			print '</td>';
+			break;
+		// Label
+		case 'b.label':
+			print '<td class="liste_titre">';
+			print '<input class="flat" size="6" type="text" name="search_label" value="'.dol_escape_htmltag($search_label).'">';
+			print '</td>';
+			break;
+		// Account type
+		case 'accountype':
+			print '<td class="liste_titre">';
+			print '</td>';
+			break;
+		// Bank number
+		case 'b.number':
+			print '<td class="liste_titre">';
+			print '<input class="flat" size="6" type="text" name="search_number" value="'.dol_escape_htmltag($search_number).'">';
+			print '</td>';
+			break;
+		// Account number
+		case 'b.account_number':
+			print '<td class="liste_titre">';
+			print '</td>';
+			break;
+		// Accountancy journal
+		case 'b.fk_accountancy_journal':
+			print '<td class="liste_titre">';
+			print '</td>';
+			break;
+		// Transactions to reconcile
+		case 'toreconcile':
+			print '<td class="liste_titre">';
+			print '</td>';
+			break;
+		// Currency
+		case 'b.currency_code':
+			print '<td class="liste_titre">';
+			print '</td>';
+			break;
+		// Date creation
+		case 'b.datec':
+			print '<td class="liste_titre">';
+			print '</td>';
+			break;
+		// Date modification
+		case 'b.tms':
+			print '<td class="liste_titre">';
+			print '</td>';
+			break;
+		// Status
+		case 'b.clos':
+			print '<td class="liste_titre center parentonrightofpage">';
+			$array = array(
+				'opened' => $langs->trans("Opened"),
+				'closed' => $langs->trans("Closed")
+			);
+			print $form->selectarray("search_status", $array, $search_status, 1, 0, 0, '', 0, 0, 0, '', 'search_status minwidth75 maxwidth125 onrightofpage', 1);
+			print '</td>';
+			break;
+		// Balance
+		case 'balance':
+			print '<td class="liste_titre"></td>';
+			break;
+	}
 }
-// Ref
-if (!empty($arrayfields['b.ref']['checked'])) {
-	print '<td class="liste_titre">';
-	print '<input class="flat" size="6" type="text" name="search_ref" value="'.dol_escape_htmltag($search_ref).'">';
-	print '</td>';
-}
-// Label
-if (!empty($arrayfields['b.label']['checked'])) {
-	print '<td class="liste_titre">';
-	print '<input class="flat" size="6" type="text" name="search_label" value="'.dol_escape_htmltag($search_label).'">';
-	print '</td>';
-}
-// Account type
-if (!empty($arrayfields['accountype']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
-// Bank number
-if (!empty($arrayfields['b.number']['checked'])) {
-	print '<td class="liste_titre">';
-	print '<input class="flat" size="6" type="text" name="search_number" value="'.dol_escape_htmltag($search_number).'">';
-	print '</td>';
-}
-// Account number
-if (!empty($arrayfields['b.account_number']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
-// Accountancy journal
-if (!empty($arrayfields['b.fk_accountancy_journal']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
-// Transactions to reconcile
-if (!empty($arrayfields['toreconcile']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
-// Currency
-if (!empty($arrayfields['b.currency_code']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
-// Extra fields
-include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
-
 // Fields from hook
 $parameters = array('arrayfields' => $arrayfields);
 $reshook = $hookmanager->executeHooks('printFieldListOption', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 print $hookmanager->resPrint;
-// Date creation
-if (!empty($arrayfields['b.datec']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
-// Date modification
-if (!empty($arrayfields['b.tms']['checked'])) {
-	print '<td class="liste_titre">';
-	print '</td>';
-}
-// Status
-if (!empty($arrayfields['b.clos']['checked'])) {
-	print '<td class="liste_titre center parentonrightofpage">';
-	$array = array(
-		'opened' => $langs->trans("Opened"),
-		'closed' => $langs->trans("Closed")
-	);
-	print $form->selectarray("search_status", $array, $search_status, 1, 0, 0, '', 0, 0, 0, '', 'search_status minwidth75 maxwidth125 onrightofpage', 1);
-	print '</td>';
-}
-// Balance
-if (!empty($arrayfields['balance']['checked'])) {
-	print '<td class="liste_titre"></td>';
-}
 // Action column
 if (!$conf->main_checkbox_left_column) {
 	print '<td class="liste_titre center maxwidthsearch">';
@@ -573,65 +589,79 @@ if ($conf->main_checkbox_left_column) {
 	print_liste_field_titre($selectedfields, $_SERVER["PHP_SELF"], "", '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ');
 	$totalarray['nbfield']++;
 }
-if (!empty($arrayfields['b.rowid']['checked'])) {
-	print_liste_field_titre($arrayfields['b.rowid']['label'], $_SERVER["PHP_SELF"], 'b.rowid', '', $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
+// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $key => $val) {
+	if (empty($val['checked'])) {
+		continue;
+	}
+	// Extra fields
+	$regkey = array();
+	if (preg_match('/^ef\.(.+)$/', $key, $regkey)) {
+		$extrafieldsonlykey = $regkey[1];
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
+		$extrafieldsonlykey = '';
+		continue;
+	}
+	switch ($key) {
+		case 'b.rowid':
+			print_liste_field_titre($arrayfields['b.rowid']['label'], $_SERVER["PHP_SELF"], 'b.rowid', '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'b.ref':
+			// False positive @phan-suppress-next-line PhanTypeInvalidDimOffset
+			print_liste_field_titre($arrayfields['b.ref']['label'], $_SERVER["PHP_SELF"], 'b.ref', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'b.label':
+			print_liste_field_titre($arrayfields['b.label']['label'], $_SERVER["PHP_SELF"], 'b.label', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'accountype':
+			print_liste_field_titre($arrayfields['accountype']['label'], $_SERVER["PHP_SELF"], '', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'b.number':
+			print_liste_field_titre($arrayfields['b.number']['label'], $_SERVER["PHP_SELF"], 'b.number', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'b.account_number':
+			print_liste_field_titre($arrayfields['b.account_number']['label'], $_SERVER["PHP_SELF"], 'b.account_number', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'b.fk_accountancy_journal':
+			print_liste_field_titre($arrayfields['b.fk_accountancy_journal']['label'], $_SERVER["PHP_SELF"], 'b.fk_accountancy_journal', '', $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'b.currency_code':
+			print_liste_field_titre($arrayfields['b.currency_code']['label'], $_SERVER["PHP_SELF"], 'b.currency_code', '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'toreconcile':
+			print_liste_field_titre($arrayfields['toreconcile']['label'], $_SERVER["PHP_SELF"], '', '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'b.datec':
+			print_liste_field_titre($arrayfields['b.datec']['label'], $_SERVER["PHP_SELF"], "b.datec", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
+			$totalarray['nbfield']++;
+			break;
+		case 'b.tms':
+			print_liste_field_titre($arrayfields['b.tms']['label'], $_SERVER["PHP_SELF"], "b.tms", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
+			$totalarray['nbfield']++;
+			break;
+		case 'b.clos':
+			print_liste_field_titre($arrayfields['b.clos']['label'], $_SERVER["PHP_SELF"], 'b.clos', '', $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'balance':
+			print_liste_field_titre($arrayfields['balance']['label'], $_SERVER["PHP_SELF"], '', '', $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+			break;
+	}
 }
-if (!empty($arrayfields['b.ref']['checked'])) {
-	// False positive @phan-suppress-next-line PhanTypeInvalidDimOffset
-	print_liste_field_titre($arrayfields['b.ref']['label'], $_SERVER["PHP_SELF"], 'b.ref', '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['b.label']['checked'])) {
-	print_liste_field_titre($arrayfields['b.label']['label'], $_SERVER["PHP_SELF"], 'b.label', '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['accountype']['checked'])) {
-	print_liste_field_titre($arrayfields['accountype']['label'], $_SERVER["PHP_SELF"], '', '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['b.number']['checked'])) {
-	print_liste_field_titre($arrayfields['b.number']['label'], $_SERVER["PHP_SELF"], 'b.number', '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['b.account_number']['checked'])) {
-	print_liste_field_titre($arrayfields['b.account_number']['label'], $_SERVER["PHP_SELF"], 'b.account_number', '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['b.fk_accountancy_journal']['checked'])) {
-	print_liste_field_titre($arrayfields['b.fk_accountancy_journal']['label'], $_SERVER["PHP_SELF"], 'b.fk_accountancy_journal', '', $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['b.currency_code']['checked'])) {
-	print_liste_field_titre($arrayfields['b.currency_code']['label'], $_SERVER["PHP_SELF"], 'b.currency_code', '', $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['toreconcile']['checked'])) {
-	print_liste_field_titre($arrayfields['toreconcile']['label'], $_SERVER["PHP_SELF"], '', '', $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-// Extra fields
-include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
 // Hook fields
 $parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder, 'totalarray' => &$totalarray);
 $reshook = $hookmanager->executeHooks('printFieldListTitle', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 print $hookmanager->resPrint;
-if (!empty($arrayfields['b.datec']['checked'])) {
-	print_liste_field_titre($arrayfields['b.datec']['label'], $_SERVER["PHP_SELF"], "b.datec", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['b.tms']['checked'])) {
-	print_liste_field_titre($arrayfields['b.tms']['label'], $_SERVER["PHP_SELF"], "b.tms", "", $param, '', $sortfield, $sortorder, 'center nowrap ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['b.clos']['checked'])) {
-	print_liste_field_titre($arrayfields['b.clos']['label'], $_SERVER["PHP_SELF"], 'b.clos', '', $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['balance']['checked'])) {
-	print_liste_field_titre($arrayfields['balance']['label'], $_SERVER["PHP_SELF"], '', '', $param, '', $sortfield, $sortorder, 'right ');
-	$totalarray['nbfield']++;
-}
 // Action column
 if (!$conf->main_checkbox_left_column) {
 	print_liste_field_titre($selectedfields, $_SERVER["PHP_SELF"], "", '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ');
@@ -651,14 +681,14 @@ $found = 0;
 $lastcurrencycode = '';
 $imaxinloop = ($limit ? min($num, $limit) : $num);
 
-foreach ($accounts as $key => $type) {
+foreach ($accounts as $accountid => $type) {
 	if ($i >= $limit) {
 		break;
 	}
 
 	$found++;
 
-	$result = $objecttmp->fetch($key);
+	$result = $objecttmp->fetch($accountid);
 
 	$solde = $objecttmp->solde(1);
 
@@ -708,160 +738,6 @@ foreach ($accounts as $key => $type) {
 				$totalarray['nbfield']++;
 			}
 		}
-		// Technical ID
-		if (!empty($arrayfields['b.rowid']['checked'])) {
-			print '<td class="center" data-key="id">'.((int) $objecttmp->id).'</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Ref
-		if (!empty($arrayfields['b.ref']['checked'])) {
-			if (empty($arrayfields['b.label']['checked'])) {
-				// Show label under the ref when label column is not enabled
-				print '<td class="tdlineheightsmall">';
-				print '<div class="tdoverflowmax200 inline-block lineheightsmall">';
-				print $objecttmp->getNomUrl(1);
-				if (!empty($objecttmp->label)) {
-					print '<br><span class="spantitle">'.dolPrintHTML($objecttmp->label).'</span>';
-				}
-				print '</div>';
-				print '</td>';
-			} else {
-				print '<td class="nowraponall">'.$objecttmp->getNomUrl(1).'</td>';
-			}
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Label
-		if (!empty($arrayfields['b.label']['checked'])) {
-			print '<td class="tdoverflowmax200" title="'.dolPrintHTMLForAttribute($objecttmp->label).'">';
-			print '<span class="spantitle">';
-			print dolPrintHTML($objecttmp->label);
-			print '</span>';
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Account type
-		if (!empty($arrayfields['accountype']['checked'])) {
-			print '<td class="tdoverflowmax150" title="'.dol_escape_htmltag($objecttmp->type_lib[$objecttmp->type]).'">';
-			print $objecttmp->type_lib[$objecttmp->type];
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Number
-		if (!empty($arrayfields['b.number']['checked'])) {
-			print '<td>'.dol_escape_htmltag($objecttmp->number).'</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Account number
-		if (!empty($arrayfields['b.account_number']['checked'])) {
-			print '<td class="tdoverflowmax200">';
-			if (isModEnabled('accounting')) {
-				if (empty($objecttmp->account_number)) {
-					print img_warning($langs->trans("Mandatory"));
-				} else {
-					$accountingaccount = new AccountingAccount($db);
-					$accountingaccount->fetch(0, $objecttmp->account_number, 1);
-					print '<span title="'.dol_escape_htmltag($accountingaccount->account_number.' - '.$accountingaccount->label).'">';
-					print $accountingaccount->getNomUrl(0, 1, 1, '', 0);
-					print '</span>';
-				}
-			} else {
-				print '<span title="'.dol_escape_htmltag($objecttmp->account_number).'">'.$objecttmp->account_number.'</span>';
-			}
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Accountancy journal
-		if (!empty($arrayfields['b.fk_accountancy_journal']['checked'])) {
-			if (isModEnabled('accounting')) {
-				if (empty($objecttmp->fk_accountancy_journal)) {
-					$s = img_warning($langs->trans("Mandatory"));
-				} else {
-					$accountingjournal = new AccountingJournal($db);
-					$accountingjournal->fetch($objecttmp->fk_accountancy_journal);
-					$s = $accountingjournal->getNomUrl(0, 1, 1, '', 1);
-				}
-			} else {
-				$s = '';
-			}
-			print '<td class="tdoverflowmax125" title="'.dolPrintHTMLForAttribute(dol_string_nohtmltag($s)).'">';
-			print $s;
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Currency
-		if (!empty($arrayfields['b.currency_code']['checked'])) {
-			print '<td class="center nowraponall">';
-			print $objecttmp->currency_code;
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Transactions to reconcile
-		if (!empty($arrayfields['toreconcile']['checked'])) {
-			$conciliate = $objecttmp->canBeConciliated();
-
-			$labeltoshow = '';
-			if ($conciliate == -2) {
-				$labeltoshow = $langs->trans("CashAccount");
-			} elseif ($conciliate == -3) {
-				$labeltoshow = $langs->trans("Closed");
-			} elseif (empty($objecttmp->rappro)) {
-				$labeltoshow = $langs->trans("ConciliationDisabled");
-			}
-
-			print '<td class="center tdoverflowmax125"'.($labeltoshow ? ' title="'.dolPrintHTML($labeltoshow).'"' : '').'>';
-			if ($conciliate == -2) {
-				print '<span class="opacitymedium" title="'.$langs->trans("CashAccount").'">'.$langs->trans("Never").'</span>';
-			} elseif ($conciliate == -3) {
-				print '<span class="opacitymedium" title="'.$langs->trans("Closed").'">'.$langs->trans("Never").'</span>';
-			} elseif (empty($objecttmp->rappro)) {
-				print '<span class="opacitymedium" title="'.$langs->trans("ConciliationDisabled").'">'.$langs->trans("Never").'</span>';
-			} else {
-				$result = $objecttmp->load_board($user, $objecttmp->id);
-				if (is_numeric($result) && $result < 0) {
-					setEventMessages($objecttmp->error, $objecttmp->errors, 'errors');
-				} else {
-					print '<a href="'.DOL_URL_ROOT.'/compta/bank/bankentries_list.php?action=reconcile&sortfield=b.datev,b.dateo,b.rowid&sortorder=asc,asc,asc&id='.((int) $objecttmp->id).'&search_account='.((int) $objecttmp->id).'&search_conciliated=0&contextpage=banktransactionlist">';
-					print '<span class="badge badge-info classfortooltip" title="'.dol_htmlentities($langs->trans("TransactionsToConciliate")).'">';
-					print $result->nbtodo;
-					print '</span>';
-					print '</a>';
-					if ($result->nbtodolate) {
-						print '<span title="'.dol_htmlentities($langs->trans("Late")).'" class="classfortooltip badge badge-warning marginleftonlyshort">';
-						print '<i class="fa fa-exclamation-triangle"></i> '.$result->nbtodolate;
-						print '</span>';
-					}
-				}
-			}
-
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
 		// Extra fields
 		if (is_array($objecttmp->array_options)) {
 			$obj = new stdClass();
@@ -871,59 +747,217 @@ foreach ($accounts as $key => $type) {
 		} else {
 			$obj = null;
 		}
-		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_print_fields.tpl.php';
+		// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+		foreach ($arrayfields as $key => $val) {
+			if (empty($val['checked'])) {
+				continue;
+			}
+			// Extra fields
+			$regkey = array();
+			if (preg_match('/^ef\.(.+)$/', $key, $regkey)) {
+				$extrafieldsonlykey = $regkey[1];
+				include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_print_fields.tpl.php';
+				$extrafieldsonlykey = '';
+				continue;
+			}
+			switch ($key) {
+				// Technical ID
+				case 'b.rowid':
+					print '<td class="center" data-key="id">'.((int) $objecttmp->id).'</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Ref
+				case 'b.ref':
+					if (empty($arrayfields['b.label']['checked'])) {
+						// Show label under the ref when label column is not enabled
+						print '<td class="tdlineheightsmall">';
+						print '<div class="tdoverflowmax200 inline-block lineheightsmall">';
+						print $objecttmp->getNomUrl(1);
+						if (!empty($objecttmp->label)) {
+							print '<br><span class="spantitle">'.dolPrintHTML($objecttmp->label).'</span>';
+						}
+						print '</div>';
+						print '</td>';
+					} else {
+						print '<td class="nowraponall">'.$objecttmp->getNomUrl(1).'</td>';
+					}
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Label
+				case 'b.label':
+					print '<td class="tdoverflowmax200" title="'.dolPrintHTMLForAttribute($objecttmp->label).'">';
+					print '<span class="spantitle">';
+					print dolPrintHTML($objecttmp->label);
+					print '</span>';
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Account type
+				case 'accountype':
+					print '<td class="tdoverflowmax150" title="'.dol_escape_htmltag($objecttmp->type_lib[$objecttmp->type]).'">';
+					print $objecttmp->type_lib[$objecttmp->type];
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Number
+				case 'b.number':
+					print '<td>'.dol_escape_htmltag($objecttmp->number).'</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Account number
+				case 'b.account_number':
+					print '<td class="tdoverflowmax200">';
+					if (isModEnabled('accounting')) {
+						if (empty($objecttmp->account_number)) {
+							print img_warning($langs->trans("Mandatory"));
+						} else {
+							$accountingaccount = new AccountingAccount($db);
+							$accountingaccount->fetch(0, $objecttmp->account_number, 1);
+							print '<span title="'.dol_escape_htmltag($accountingaccount->account_number.' - '.$accountingaccount->label).'">';
+							print $accountingaccount->getNomUrl(0, 1, 1, '', 0);
+							print '</span>';
+						}
+					} else {
+						print '<span title="'.dol_escape_htmltag($objecttmp->account_number).'">'.$objecttmp->account_number.'</span>';
+					}
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Accountancy journal
+				case 'b.fk_accountancy_journal':
+					if (isModEnabled('accounting')) {
+						if (empty($objecttmp->fk_accountancy_journal)) {
+							$s = img_warning($langs->trans("Mandatory"));
+						} else {
+							$accountingjournal = new AccountingJournal($db);
+							$accountingjournal->fetch($objecttmp->fk_accountancy_journal);
+							$s = $accountingjournal->getNomUrl(0, 1, 1, '', 1);
+						}
+					} else {
+						$s = '';
+					}
+					print '<td class="tdoverflowmax125" title="'.dolPrintHTMLForAttribute(dol_string_nohtmltag($s)).'">';
+					print $s;
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Currency
+				case 'b.currency_code':
+					print '<td class="center nowraponall">';
+					print $objecttmp->currency_code;
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Transactions to reconcile
+				case 'toreconcile':
+					$conciliate = $objecttmp->canBeConciliated();
+
+					$labeltoshow = '';
+					if ($conciliate == -2) {
+						$labeltoshow = $langs->trans("CashAccount");
+					} elseif ($conciliate == -3) {
+						$labeltoshow = $langs->trans("Closed");
+					} elseif (empty($objecttmp->rappro)) {
+						$labeltoshow = $langs->trans("ConciliationDisabled");
+					}
+
+					print '<td class="center tdoverflowmax125"'.($labeltoshow ? ' title="'.dolPrintHTML($labeltoshow).'"' : '').'>';
+					if ($conciliate == -2) {
+						print '<span class="opacitymedium" title="'.$langs->trans("CashAccount").'">'.$langs->trans("Never").'</span>';
+					} elseif ($conciliate == -3) {
+						print '<span class="opacitymedium" title="'.$langs->trans("Closed").'">'.$langs->trans("Never").'</span>';
+					} elseif (empty($objecttmp->rappro)) {
+						print '<span class="opacitymedium" title="'.$langs->trans("ConciliationDisabled").'">'.$langs->trans("Never").'</span>';
+					} else {
+						$result = $objecttmp->load_board($user, $objecttmp->id);
+						if (is_numeric($result) && $result < 0) {
+							setEventMessages($objecttmp->error, $objecttmp->errors, 'errors');
+						} else {
+							print '<a href="'.DOL_URL_ROOT.'/compta/bank/bankentries_list.php?action=reconcile&sortfield=b.datev,b.dateo,b.rowid&sortorder=asc,asc,asc&id='.((int) $objecttmp->id).'&search_account='.((int) $objecttmp->id).'&search_conciliated=0&contextpage=banktransactionlist">';
+							print '<span class="badge badge-info classfortooltip" title="'.dol_htmlentities($langs->trans("TransactionsToConciliate")).'">';
+							print $result->nbtodo;
+							print '</span>';
+							print '</a>';
+							if ($result->nbtodolate) {
+								print '<span title="'.dol_htmlentities($langs->trans("Late")).'" class="classfortooltip badge badge-warning marginleftonlyshort">';
+								print '<i class="fa fa-exclamation-triangle"></i> '.$result->nbtodolate;
+								print '</span>';
+							}
+						}
+					}
+
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Date creation
+				case 'b.datec':
+					print '<td class="center nowraponall celldateheight">';
+					print dolPrintDates($objecttmp->date_creation);
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Date modification
+				case 'b.tms':
+					print '<td class="center nowraponall celldateheight">';
+					print dolPrintDates($objecttmp->date_modification);
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Status
+				case 'b.clos':
+					print '<td class="center">'.$objecttmp->getLibStatut(5).'</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Balance
+				case 'balance':
+					print '<td class="nowraponall right">';
+					print '<a href="'.DOL_URL_ROOT.'/compta/bank/bankentries_list.php?id='.$objecttmp->id.'">';
+					print '<span class="amount">'.price(price2num($solde, 'MT'), 0, $langs, 1, -1, -1, $objecttmp->currency_code).'</span>';
+					print '</a>';
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					if (!$i) {
+						$totalarray['pos'][$totalarray['nbfield']] = 'balance';
+						$totalarray['pospercurrency'][$totalarray['nbfield']] = 'balance';
+					}
+					$totalarray['val']['balance'] += $solde;
+					// Balances can't be summed across different currencies, so also keep a per-currency
+					// breakdown ($totalarray['valpercurrency']); list_print_total.tpl.php shows it as
+					// additional "Total <CCY>" lines once there is more than one currency in the list.
+					$totalarray['valpercurrency'][$objecttmp->currency_code]['balance'] = ($totalarray['valpercurrency'][$objecttmp->currency_code]['balance'] ?? 0) + $solde;
+					break;
+			}
+		}
 		// Fields from hook
 		$parameters = array('arrayfields' => $arrayfields, 'obj' => $obj, 'i' => $i, 'totalarray' => &$totalarray);
 		$reshook = $hookmanager->executeHooks('printFieldListValue', $parameters, $objecttmp, $action); // Note that $action and $objecttmpect may have been modified by hook
 		print $hookmanager->resPrint;
-		// Date creation
-		if (!empty($arrayfields['b.datec']['checked'])) {
-			print '<td class="center nowraponall">';
-			print dol_print_date($objecttmp->date_creation, 'dayhour');
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-		// Date modification
-		if (!empty($arrayfields['b.tms']['checked'])) {
-			print '<td class="center nowraponall">';
-			print dol_print_date($objecttmp->date_modification, 'dayhour');
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Status
-		if (!empty($arrayfields['b.clos']['checked'])) {
-			print '<td class="center">'.$objecttmp->getLibStatut(5).'</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-		}
-
-		// Balance
-		if (!empty($arrayfields['balance']['checked'])) {
-			print '<td class="nowraponall right">';
-			print '<a href="'.DOL_URL_ROOT.'/compta/bank/bankentries_list.php?id='.$objecttmp->id.'">';
-			print '<span class="amount">'.price(price2num($solde, 'MT'), 0, $langs, 1, -1, -1, $objecttmp->currency_code).'</span>';
-			print '</a>';
-			print '</td>';
-			if (!$i) {
-				$totalarray['nbfield']++;
-			}
-			if (!$i) {
-				$totalarray['pos'][$totalarray['nbfield']] = 'balance';
-				$totalarray['pospercurrency'][$totalarray['nbfield']] = 'balance';
-			}
-			$totalarray['val']['balance'] += $solde;
-			// Balances can't be summed across different currencies, so also keep a per-currency
-			// breakdown ($totalarray['valpercurrency']); list_print_total.tpl.php shows it as
-			// additional "Total <CCY>" lines once there is more than one currency in the list.
-			$totalarray['valpercurrency'][$objecttmp->currency_code]['balance'] = ($totalarray['valpercurrency'][$objecttmp->currency_code]['balance'] ?? 0) + $solde;
-		}
-
 		// Action column
 		if (!$conf->main_checkbox_left_column) {
 			print '<td class="nowrap center">';

@@ -1895,9 +1895,10 @@ class Form
 	 * @param bool 			$multiple 				add [] in the name of element and add 'multiple' attribute (not working with ajax_autocompleter)
 	 * @param string[] 		$excludeids 			Exclude IDs from the select combo
 	 * @param int<0,1>|'supplier'|'customer'	$showcode		Show code (1=code_client and code_fournisseur, 'supplier'=only code_fournisseur, 'customer'=only code_client)
+	 * @param int<0,1>			$showmember		Show the name of the member already linked to each third party (1=enabled). Requires the member module. This is used for example on the member card, so an occupied third party can be spotted before selecting it.
 	 * @return string  		 	            		HTML string with select box for thirdparty.
 	 */
-	public function select_company($selected = '', $htmlname = 'socid', $filter = '', $showempty = '', $showtype = 0, $forcecombo = 0, $events = array(), $limit = 0, $morecss = 'minwidth100', $moreparam = '', $selected_input_value = '', $hidelabel = 1, $ajaxoptions = array(), $multiple = false, $excludeids = array(), $showcode = 0)
+	public function select_company($selected = '', $htmlname = 'socid', $filter = '', $showempty = '', $showtype = 0, $forcecombo = 0, $events = array(), $limit = 0, $morecss = 'minwidth100', $moreparam = '', $selected_input_value = '', $hidelabel = 1, $ajaxoptions = array(), $multiple = false, $excludeids = array(), $showcode = 0, $showmember = 0)
 	{
 		// phpcs:enable
 		global $conf, $langs;
@@ -1951,7 +1952,7 @@ class Form
 			$out .= ajax_autocompleter($selected, $htmlname, DOL_URL_ROOT.'/societe/ajax/company.php', $urloption, getDolGlobalInt('COMPANY_USE_SEARCH_TO_SELECT'), 0, $ajaxoptions);
 		} else {
 			// Immediate load of all database
-			$out .= $this->select_thirdparty_list($selected, $htmlname, $filter, $showempty, $showtype, $forcecombo, $events, '', 0, $limit, $morecss, $moreparam, $multiple, $excludeids, $showcode);
+			$out .= $this->select_thirdparty_list($selected, $htmlname, $filter, $showempty, $showtype, $forcecombo, $events, '', 0, $limit, $morecss, $moreparam, $multiple, $excludeids, $showcode, $showmember);
 		}
 
 		return $out;
@@ -2123,11 +2124,12 @@ class Form
 	 * @param bool 				$multiple 		add [] in the name of element and add 'multiple' attribute
 	 * @param string[] 			$excludeids 	Exclude IDs from the select combo
 	 * @param int<0,1>|'supplier'|'customer'	$showcode		Show code (1=code_client and code_fournisseur, 'supplier'=only code_fournisseur, 'customer'=only code_client)
+	 * @param int<0,1>			$showmember		Show the name of the member already linked to each third party (1=enabled). Requires the member module. This is used for example on the member card, so an occupied third party can be spotted before selecting it.
 	 * @return array<int,array{key:int,value:string,label:string,labelhtml:string}>|string            	HTML string with
 	 * @see select_company()
 	 * @phpstan-return ($outputmode is 1 ? array<int,array{key:int,value:string,label:string,labelhtml:string}> : string)
 	 */
-	public function select_thirdparty_list($selected = '', $htmlname = 'socid', $filter = '', $showempty = '', $showtype = 0, $forcecombo = 0, $events = array(), $filterkey = '', $outputmode = 0, $limit = 0, $morecss = 'minwidth100', $moreparam = '', $multiple = false, $excludeids = array(), $showcode = 0)
+	public function select_thirdparty_list($selected = '', $htmlname = 'socid', $filter = '', $showempty = '', $showtype = 0, $forcecombo = 0, $events = array(), $filterkey = '', $outputmode = 0, $limit = 0, $morecss = 'minwidth100', $moreparam = '', $multiple = false, $excludeids = array(), $showcode = 0, $showmember = 0)
 	{
 		// phpcs:enable
 		global $user, $langs;
@@ -2168,11 +2170,18 @@ class Form
 
 		// We search companies
 		$sql = "SELECT s.rowid, s.nom as name, s.name_alias, s.tva_intra, s.client, s.fournisseur, s.code_client, s.code_fournisseur";
+		// Show the name of the member already linked to the thirdparty (member linked via adherent.fk_soc)
+		if ($showmember && isModEnabled('member')) {
+			$sql .= ", mem.rowid AS member_id, mem.firstname AS member_firstname, mem.lastname AS member_lastname, mem.login AS member_login, mem.societe AS member_company";
+		}
 		if (getDolGlobalString('COMPANY_SHOW_ADDRESS_SELECTLIST')) {
 			$sql .= ", s.address, s.zip, s.town";
 			$sql .= ", dictp.code as country_code";
 		}
 		$sql .= " FROM " . $this->db->prefix() . "societe as s";
+		if ($showmember && isModEnabled('member')) {
+			$sql .= " LEFT JOIN " . $this->db->prefix() . "adherent as mem ON mem.fk_soc = s.rowid AND mem.entity IN (" . getEntity('adherent') . ")";
+		}
 		if (getDolGlobalString('COMPANY_SHOW_ADDRESS_SELECTLIST')) {
 			$sql .= " LEFT JOIN " . $this->db->prefix() . "c_country as dictp ON dictp.rowid = s.fk_pays";
 		}
@@ -2274,6 +2283,18 @@ class Form
 
 					if (!empty($obj->name_alias)) {
 						$label .= ' (' . $obj->name_alias . ')';
+					}
+
+					// Show the name of the member already linked to this thirdparty, so a bad link can be spotted
+					if ($showmember && isModEnabled('member') && !empty($obj->member_id)) {
+						$memberfullstring = trim(($obj->member_firstname ? $obj->member_firstname.' ' : '').$obj->member_lastname);
+						if (empty($memberfullstring)) {
+							$memberfullstring = !empty($obj->member_login) ? $obj->member_login : (!empty($obj->member_company) ? $obj->member_company : '');
+						}
+						if (!empty($memberfullstring)) {
+							$label .= ' - ' . $langs->trans("Member") . ': ' . $memberfullstring;
+							$labelhtml = $label;
+						}
 					}
 
 					if (getDolGlobalString('SOCIETE_SHOW_VAT_IN_LIST') && !empty($obj->tva_intra)) {
@@ -3819,6 +3840,11 @@ class Form
 										html.append(tag);
 									});
 
+									// The price loaded for the parent is not the price of the variant: clear it so the variant price is used
+									html.on(\'change\', function () {
+										jQuery(\'#price_ht, #price_ttc, #multicurrency_price_ht, #multicurrency_price_ttc\').val(\'\');
+									});
+
 									span.append(html);
 									jQuery(\'div#attributes_box\').append(span);
 								});
@@ -3913,6 +3939,11 @@ class Form
 										}
 
 										html.append(tag);
+									});
+
+									// The price loaded for the parent is not the price of the variant: clear it so the variant price is used
+									html.on(\'change\', function () {
+										jQuery(\'#price_ht, #price_ttc, #multicurrency_price_ht, #multicurrency_price_ttc\').val(\'\');
 									});
 
 									span.append(html);
@@ -4521,8 +4552,8 @@ class Form
 		$outpbq = empty($objp->price_by_qty_rowid) ? '' : $objp->price_by_qty_rowid;
 
 		$outtype = $objp->fk_product_type;
-		$outdurationvalue = $outtype == Product::TYPE_SERVICE ? substr($objp->duration, 0, dol_strlen($objp->duration) - 1) : '';
-		$outdurationunit = $outtype == Product::TYPE_SERVICE ? substr($objp->duration, -1) : '';
+		$outdurationvalue = $outtype == Product::TYPE_SERVICE ? substr((string) $objp->duration, 0, dol_strlen((string) $objp->duration) - 1) : '';
+		$outdurationunit = $outtype == Product::TYPE_SERVICE ? substr((string) $objp->duration, -1) : '';
 
 		if ($outorigin && getDolGlobalString('PRODUCT_SHOW_ORIGIN_IN_COMBO')) {
 			require_once DOL_DOCUMENT_ROOT . '/core/lib/company.lib.php';
@@ -5057,8 +5088,8 @@ class Form
 				$outqty = 1;
 				$outdiscount = 0;
 				$outtype = $objp->fk_product_type;
-				$outdurationvalue = $outtype == Product::TYPE_SERVICE ? substr($objp->duration, 0, dol_strlen($objp->duration) - 1) : '';
-				$outdurationunit = $outtype == Product::TYPE_SERVICE ? substr($objp->duration, -1) : '';
+				$outdurationvalue = $outtype == Product::TYPE_SERVICE ? substr((string) $objp->duration, 0, dol_strlen((string) $objp->duration) - 1) : '';
+				$outdurationunit = $outtype == Product::TYPE_SERVICE ? substr((string) $objp->duration, -1) : '';
 
 				// Units
 				$outvalUnits = '';
@@ -5100,7 +5131,7 @@ class Form
 				if ($filterkey && $filterkey != '') {
 					$objRef = preg_replace('/(' . preg_quote($filterkey, '/') . ')/i', '<strong>$1</strong>', $objRef, 1);
 				}
-				$objRefFourn = $objp->ref_fourn;
+				$objRefFourn = (string) $objp->ref_fourn;
 				if ($filterkey && $filterkey != '') {
 					$objRefFourn = preg_replace('/(' . preg_quote($filterkey, '/') . ')/i', '<strong>$1</strong>', $objRefFourn, 1);
 				}
@@ -10415,8 +10446,6 @@ class Form
 	{
 		global $langs, $user, $hookmanager;
 
-		//print "$htmlname, $preselectedvalue, $showempty, $searchkey, $placeholder, $morecss, $moreparams, $forcecombo, $outputmode, $disabled";
-
 		$prefixforautocompletemode = $objecttmp->element;
 		if ($prefixforautocompletemode == 'societe') {
 			$prefixforautocompletemode = 'company';
@@ -10519,7 +10548,7 @@ class Form
 					$sql .= " AND t.entity IN (" . getEntity($objecttmp->element) . ")";
 				}
 				if (!is_numeric($objecttmp->ismultientitymanaged)) {
-					$sql .= " AND parenttable.entity = t." . $this->db->sanitize($tmparray[0]);
+					$sql .= " AND parenttable.entity IN (" . getEntity($tmparray[1]) . ")";
 				}
 				// If the parent table is llx_societe and user is not an external user (a more robust test done later for external users),
 				// then we must also check that user has permissions
@@ -11349,11 +11378,11 @@ class Form
 				// Note: $val['checked'] <> 0 means we must show the field into the combo list  @phan-suppress-next-line PhanTypePossiblyInvalidDimOffset
 				$listoffieldsforselection .= '<li '.(!empty($draganddrop) ? 'class="fieldsortable" id="'.$key : '').'"><input type="checkbox" id="checkbox' . $key . '" value="' . $key . '"' . ((!array_key_exists('checked', $val) || empty($val['checked']) || $val['checked'] == '-1') ? '' : ' checked="checked"') . ' data-position="'.(empty($val['position']) ? '' : $val['position']).'" />';
 				$listoffieldsforselection .= '<label for="checkbox' . $key . '" class="paddingleft">';
-				$listoffieldsforselection .= dolPrintHTML(dol_string_nohtmltag($langs->trans($val['label'])));
+				$listoffieldsforselection .= dolPrintHTML(dol_string_nohtmltag($langs->transnoentitiesnoconv($val['label'])));
 				$listoffieldsforselection .= '</label>';
 				if (!empty($draganddrop)) {
 					// Picto of drag and drop, at the end of the line
-					$listoffieldsforselection .= img_picto($langs->trans("MoveField", !empty($key) ? $key : 'none'), 'grip', 'class="opacitymedium boxhandle hideonsmartphone cursormove"');
+					$listoffieldsforselection .= img_picto($langs->trans("MoveField", !empty($key) ? $key : 'none'), 'grip', 'class="opacitymedium boxhandle cursormove"');
 				}
 				$listoffieldsforselection .= '</li>';
 				$listcheckedstring .= (empty($val['checked']) ? '' : $key . ',');
@@ -11383,7 +11412,14 @@ class Form
             </dd>
         </dl>
 
-		<script>
+		<script nonce="' . getNonce() . '">
+			function reloadPageAfterChangingPositionFields() {
+				// Keep the GET parameters (like the id of the object of a tab page), but not those of an action
+				var url = new URL(window.location.href);
+				["action", "massaction", "confirm", "token"].forEach(function (paramname) { url.searchParams.delete(paramname); });
+				url.hash = "";
+				window.location.href = url.toString();
+			}
 			function updateFieldOrder() {
 				var positionfields = $(".sortable").sortable("toArray");
 				$.ajax({
@@ -11391,7 +11427,7 @@ class Form
 					async: false,
 					success: function () {
 						// reload page
-						window.location.href = "'.$_SERVER["PHP_SELF"].'";
+						reloadPageAfterChangingPositionFields();
 					}
 				});
 			}
@@ -11446,7 +11482,7 @@ class Form
 						async: false,
 						success: function () {
 							// reload page
-							window.location.href = "'.$_SERVER["PHP_SELF"].'";
+							reloadPageAfterChangingPositionFields();
 						}
 					});
 				});
@@ -12665,7 +12701,7 @@ class Form
 				if ($maxmin > 0) {
 					$ret .= '<input type="hidden" name="MAX_FILE_SIZE" value="' . ($maxmin * 1024) . '">';    // MAX_FILE_SIZE must precede the field type=file
 				}
-				$ret .= '<input type="file" class="flat maxwidth200onsmartphone" name="photo" id="photoinput" accept="image/*"' . ($capture ? ' capture="' . dolPrintHTMLForAttribute($capture) . '"' : '') . '>';
+				$ret .= '<input type="file" class="flat maxwidth200onsmartphone maxwidthinputfileonsmartphone" name="photo" id="photoinput" accept="image/*"' . ($capture ? ' capture="' . dolPrintHTMLForAttribute($capture) . '"' : '') . '>';
 				$ret .= '</td></tr>';
 				$ret .= '</table>';
 			}

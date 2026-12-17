@@ -147,7 +147,7 @@ function formatLogObject($data)
  * Return the full path of the directory where a module (or an object of a module) stores its files.
  * Path may depends on the entity if a multicompany module is enabled.
  *
- * @param 	CommonObject|BlockedLog|null	$object 	Dolibarr common object.
+ * @param 	CommonObject|BlockedLog|BlockedLogCert|null	$object 	Dolibarr common object.
  * @param 	string 							$module 	Override object element, for example to use 'mycompany' instead of 'societe'
  * @param	int								$forobject	Use 1 to return the more complete path for the given object (including ref) instead of for the module only.
  * @param	string							$mode		'output' (full main dir) or 'outputrel' (relative dir) or 'temp' (full dir for temporary files) or 'version' (full dir for archived files)
@@ -1121,8 +1121,8 @@ function GETPOSTDATE($prefix, $hourTime = '', $gm = 'auto', $saverestore = '')
  *  @param 'int'|'intcomma'|'array'|'array:int'|'array:intcomma'|'array:alpha'|'array:alphanohtml'|'array:aZ09'|'array:restricthtml'|'password'|'email'|'alpha'|'alphanohtml'|'alphanohtmlquote'|'nohtml'|'restricthtml'|'alphawithlgt'|'aZ09'|'aZ'|'aZ09arobase'|'aZ09comma'|'url'|'san_alpha'|'custom'|'none'|'restricthtmlallowclass'|'restricthtmlallowunvalid'|'restricthtmlallowiframe'|'restricthtmlallowlinkscript'|'' $check Type of check
  *                                                                                                                                                                                                                                                                                                                                                                                                                                    '' or 'none'=no check (deprecated)
  *                                                                                                                                                                                                                                                                                                                                                                                                                                    'password'=allow characters for a password
- *                                                                                                                                                                                                                                                                                                                                                                                                                                    'email'=allow characters for an email "email@domain.com"
- *                                                                                                                                                                                                                                                                                                                                                                                                                                    'url'=allow characters for an url
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'email'=allow characters for an email "email@domain.com" (when option MAIN_ALLOW_UTF8_FOR_EMAILS is on, UTF-8/EAI/SMTPUTF8 emails are also kept)
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'url'=allow characters for an url (when option MAIN_ALLOW_UTF8_FOR_URLS is on, UTF-8/internationalized urls are also kept)
  *                                                                                                                                                                                                                                                                                                                                                                                                                                    'array', 'array:restricthtml' or 'array:aZ09' to check it's an array
  *                                                                                                                                                                                                                                                                                                                                                                                                                                    'int'=check it's numeric (integer or float)
  *                                                                                                                                                                                                                                                                                                                                                                                                                                    'intcomma'=check it's integer+comma ('1,2,3,4...')
@@ -1463,14 +1463,33 @@ function sanitizeVal($out = '', $check = 'alphanohtml', $filter = null, $options
 			break;
 		case 'san_alpha':
 			dol_syslog("Use of parameter value 'san_alpha' in GETPOST is deprecated. Use 'alphanohtml', 'aZ09comma', ...", LOG_WARNING);
-			$out = filter_var($out, FILTER_SANITIZE_STRING);
+			if (PHP_VERSION_ID < 80100) {
+				$out = filter_var($out, FILTER_SANITIZE_STRING);	// @phan-suppress-current-line PhanDeprecatedGlobalConstant
+			} else {
+				// Replacement of the deprecated FILTER_SANITIZE_STRING: remove tags and remaining '<', encode quotes
+				$out = str_replace(array('<', "'", '"'), array('', '&#39;', '&#34;'), strip_tags((string) $out));
+			}
 			break;
 		case 'email':
-			$out = filter_var($out, FILTER_SANITIZE_EMAIL);
+			if (getDolGlobalBool('MAIN_ALLOW_UTF8_FOR_EMAILS') && !is_array($out)) {
+				// EAI email addresses (RFC 6531) can contain UTF-8 chars. We can't use FILTER_SANITIZE_EMAIL because
+				// it removes all non ASCII chars and would break the email. So we use the same allowed chars, plus UTF-8 letters, marks and digits.
+				$tmpval = preg_replace('/[^\p{L}\p{M}\p{N}!#$%&\'*+\-=?^_`{|}~@.\[\]]/u', '', $out);
+				$out = is_null($tmpval) ? '' : $tmpval;	// preg_replace returns null if value is not a valid UTF-8 string
+			} else {
+				$out = filter_var($out, FILTER_SANITIZE_EMAIL);
+			}
 			break;
 		case 'url':
 			//$out = filter_var($out, FILTER_SANITIZE_URL);	// Not reliable, replaced with FILTER_VALIDATE_URL
-			$out = preg_replace('/[^:\/\[\]a-z0-9@\$\'\*\~\.\-_,;\?\!=%&+#]+/i', '', $out);
+			if (getDolGlobalBool('MAIN_ALLOW_UTF8_FOR_URLS') && !is_array($out)) {
+				// Internationalized URLs/IRIs (RFC 3987) can contain UTF-8 chars, like the email case with MAIN_ALLOW_UTF8_FOR_EMAILS.
+				// We use the same allowed chars, plus UTF-8 letters, marks and digits.
+				$tmpval = preg_replace('/[^\p{L}\p{M}\p{N}:\/\[\]@\$\'\*\~\.\-_,;\?\!=%&+#]+/u', '', $out);
+				$out = is_null($tmpval) ? '' : $tmpval;	// preg_replace returns null if value is not a valid UTF-8 string
+			} else {
+				$out = preg_replace('/[^:\/\[\]a-z0-9@\$\'\*\~\.\-_,;\?\!=%&+#]+/i', '', $out);
+			}
 			// TODO Allow ( ) but only into password of https://login:password@domain...
 			break;
 		case 'aZ':
@@ -2321,12 +2340,36 @@ function dol_string_nospecial($str, $newstr = '_', $badcharstoreplace = '', $bad
  *                                 4 bytes are: byte 1 \xf0-\xf7, byte 2 = \x80-\xbf, byte 3 = \x80-\xbf, byte 4 = \x80-\xbf
  *	@param	string	$str            	String to clean
  *  @param	int		$removetabcrlf		Remove also CR-LF
+ *  @param	int<0,1>	$allnonascii	0=Keep UTF8 chars (default), 1=Remove also all chars that are not ASCII, after converting
+ *                                      them into their ASCII equivalent when there is one ("’" -> "'", "Œ" -> "OE", "€" -> "EUR"...).
+ *                                      Useful for fixed-width formats, where a multibyte char shifts the next fields.
  * 	@return string          			Cleaned string
  *
  * 	@see    		dol_sanitizeFilename(), dol_string_unaccent(), dol_string_nospecial()
  */
-function dol_string_nounprintableascii($str, $removetabcrlf = 1)
+function dol_string_nounprintableascii($str, $removetabcrlf = 1, $allnonascii = 0)
 {
+	if ($allnonascii) {
+		// Convert each non ASCII char into its ASCII equivalent, or remove it when there is none.
+		// Done char by char because iconv returns "?" for a char it can't convert ("°"), and it can't be distinguished from a real "?".
+		$chars = preg_split('//u', (string) $str, -1, PREG_SPLIT_NO_EMPTY);
+		if ($chars === false) {
+			// String is not valid UTF8: remove all non ASCII bytes
+			$str = preg_replace('/[\x80-\xFF]/', '', (string) $str);
+		} else {
+			$str = '';
+			foreach ($chars as $char) {
+				if (ord($char) > 0x7F) {
+					$char = function_exists('iconv') ? @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $char) : false;
+					if ($char === false || strpos($char, '?') !== false) {
+						$char = '';
+					}
+				}
+				$str .= $char;
+			}
+		}
+	}
+
 	if ($removetabcrlf) {
 		return preg_replace('/[\x00-\x1F\x7F]/u', '', $str); // /u operator makes UTF8 valid characters being ignored so are not included into the replace
 	} else {
@@ -6289,7 +6332,9 @@ function dol_string_onlythesehtmltags($stringtoclean, $cleanalsosomestyles = 1, 
 		$temp = preg_replace('/z-index\s*:/i', '', $temp); // Note: If hacker try to introduce css comment into string to bypass this regex, the string must also be encoded by the dol_htmlentitiesbr during output so it become harmless
 	}
 	if ($removeclassattribute) {	// Clean for remaining html tags
-		$temp = preg_replace('/(<[^>]+)\s+class=((["\']).*?\\3|\\w*)/i', '\\1', $temp);
+		// Must not backtrack: on a huge tag (pasted image) preg_replace() returns null and the content is emptied
+		// \G continues where the previous match ended, so all class attributes of a tag are removed in one pass
+		$temp = preg_replace('/((?:<[^\s>]++|\G(?!^))(?:\s++(?!class\s*+=)[^\s>]++)*+)\s++class\s*+=\s*+(?:"[^"\'>]*+"|\'[^"\'>]*+\'|[^\s"\'<>]*+)/i', '\\1', $temp);
 	}
 
 	// Remove 'javascript:' that we should not find into a text
@@ -6580,7 +6625,7 @@ function dolGetFirstLineOfText($text, $nboflines = 1, $charset = 'UTF-8')
 			$repTable = array("\t" => " ", "\n" => "<br>", "\r" => " ", "\0" => " ", "\x0B" => " ");
 		}
 
-		$text = strtr($text, $repTable);
+		$text = strtr((string) $text, $repTable);
 		if ($charset == 'UTF-8') {
 			$pattern = '/(<br[^>]*>)/Uu';
 		} else {
@@ -7726,13 +7771,18 @@ function getCommonSubstitutionArray($outputlangs, $onlykey = 0, $exclude = null,
 					if (!empty($object->fk_project) && $object->fk_project > 0) {
 						$project_id = $object->fk_project;
 					} elseif (!empty($object->fk_projet) && $object->fk_projet > 0) {
-						$project_id = $object->fk_project;
+						$project_id = $object->fk_projet;
 					}
 					if ($project_id > 0) {
 						// path:class:method:id
 						$substitutionarray['__PROJECT_ID__@lazyload'] = '/projet/class/project.class.php:Project:fetchAndSetSubstitution:' . $project_id;
 						$substitutionarray['__PROJECT_REF__@lazyload'] = '/projet/class/project.class.php:Project:fetchAndSetSubstitution:' . $project_id;
 						$substitutionarray['__PROJECT_NAME__@lazyload'] = '/projet/class/project.class.php:Project:fetchAndSetSubstitution:' . $project_id;
+					} else {
+						// Object is not linked to a project: substitute with an empty value instead of leaving the keys in the text
+						$substitutionarray['__PROJECT_ID__'] = '';
+						$substitutionarray['__PROJECT_REF__'] = '';
+						$substitutionarray['__PROJECT_NAME__'] = '';
 					}
 				}
 			}
@@ -8106,7 +8156,7 @@ function getCommonSubstitutionArray($outputlangs, $onlykey = 0, $exclude = null,
 			if ($mysocuselocaltax1) {
 				$substitutionarray['__AMOUNT_TAX2_FORMATED__'] = $substitutionarray['__AMOUNT_TAX2_FORMATTED__'];
 			}
-			if ($mysoc->useLocalTax2) {
+			if ($mysocuselocaltax2) {
 				$substitutionarray['__AMOUNT_TAX3_FORMATED__'] = $substitutionarray['__AMOUNT_TAX3_FORMATTED__'];
 			}
 		}
@@ -8345,6 +8395,7 @@ function make_substitutions($text, $substitutionarray, $outputlangs = null, $con
 
 						// load class file and init object list in memory
 						if (!isset($memory_object_list[$class])) {
+							require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';	// For dol_is_file(), not loaded by master.inc.php (CLI scripts, cron jobs)
 							if (dol_is_file(DOL_DOCUMENT_ROOT . $path)) {
 								require_once DOL_DOCUMENT_ROOT . $path;
 								if (class_exists($class)) {
@@ -9305,6 +9356,8 @@ function dol_eval_standard($s, $hideerrors = 1, $onlysimplestring = '1')
 			$forbiddenphpregex .= '}\s*\[';
 			$forbiddenphpregex .= '|';			// or
 			$forbiddenphpregex .= '\)\s*\(';
+			$forbiddenphpregex .= '|';		// or
+			$forbiddenphpregex .= '\]\s*\(';	// Forbid the call of a function or method through an array access, so a string like ['new User'](...) can not bypass the whitelist of allowed functions
 
 			// Now scan all forbidden patterns
 			do {
@@ -10054,7 +10107,7 @@ function natural_search($fields, $value, $mode = 0, $nofirstand = 0, $sqltoadd =
 						if (isset($extrafields->attributes['product']['type'][$extrafieldName]) && $extrafields->attributes['product']['type'][$extrafieldName] === 'sellist') {
 							$isSellist = true;
 							$paramArray = $extrafields->attributes['product']['param'][$extrafieldName]['options'] ?? [];
-							$param = array_key_first($paramArray);
+							$param = (string) (array_keys($paramArray)[0] ?? '');	// array_key_first() needs PHP 7.3
 							$tmparray = explode(':', $param);
 							$table = $tmparray[0];
 							$label = $tmparray[1];
@@ -10695,7 +10748,7 @@ function isVisibleToUserType($type_user, &$menuentry, &$listofmodulesforexternal
  */
 function roundUpToNextMultiple($n, $x = 5)
 {
-	$result = (ceil($n) % $x === 0) ? ceil($n) : (round(($n + $x / 2) / $x) * $x);
+	$result = (((int) ceil($n)) % $x === 0) ? ceil($n) : (round(($n + $x / 2) / $x) * $x);
 	return (int) $result;
 }
 
@@ -12337,12 +12390,30 @@ function getObjectSocId($obj)
 function getListLimitFromScreenHeight()
 {
 	$default = 10;
+	/*
 	if (!empty($_SESSION['dol_screenheight']) && $_SESSION['dol_screenheight'] < 700) {
 		$default = 8;
 	} elseif (!empty($_SESSION['dol_screenheight']) && $_SESSION['dol_screenheight'] < 950) {
 		$default = 10;
 	} elseif (!empty($_SESSION['dol_screenheight']) && $_SESSION['dol_screenheight'] > 1130) {
 		$default = 15;
+	}
+	*/
+	$screenheight = empty($_SESSION['dol_screenheight']) ? 0 : (int) $_SESSION['dol_screenheight'];
+	if ($screenheight > 0) {
+		// Height of viewport, minus the area used by menu, title, buttons, filters, total line, pagination and horizontal scrollbar, divided by the height of one line
+		// A line is 49px (td of table.liste has height 32px + padding 2x8px + border 1px). Overhead measured up to 376px on the customer invoice list.
+		$heightoverhead = 385;
+		$heightline = 49;
+		$nblines = (int) floor(($screenheight - $heightoverhead) / $heightline);
+		// Round down to the nearest allowed value, so the list still fits into the screen
+		$allowedvalues = array(5, 6, 8, 10, 12, 15, 20, 25);
+		$default = $allowedvalues[0];
+		foreach ($allowedvalues as $allowedvalue) {
+			if ($allowedvalue <= $nblines) {
+				$default = $allowedvalue;
+			}
+		}
 	}
 
 	return $default;

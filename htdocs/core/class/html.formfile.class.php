@@ -159,7 +159,7 @@ class FormFile
 	 *	@param	int			$sectionid		If upload must be done inside a particular ECM section (is sectionid defined, sectiondir must not be)
 	 * 	@param	int			$perm			Value of permission to allow upload
 	 *  @param  int			$size          	Length of input file area. Deprecated.
-	 *  @param	CommonObject|BlockedLog|null	$object		Object to use (when attachment is done on an element)
+	 *  @param	CommonObject|BlockedLog|BlockedLogCert|null	$object		Object to use (when attachment is done on an element)
 	 *  @param	string		$options		Add an option column
 	 *  @param  int<0,1>    $useajax        Use fileupload ajax (0=never, 1=if enabled, 2=always whatever is option).
 	 *                                      Deprecated 2 should never be used and if 1 is used, option should not be enabled.
@@ -242,7 +242,7 @@ class FormFile
 		if ($maxmin > 0) {
 			$out .= '<input type="hidden" name="MAX_FILE_SIZE" value="'.($maxmin * 1024).'">';	// MAX_FILE_SIZE must precede the field type=file
 		}
-		$out .= '<input class="flat minwidth400 maxwidth200onsmartphone" type="file"';
+		$out .= '<input class="flat minwidth400 maxwidth200onsmartphone maxwidthinputfileonsmartphone" type="file"';
 		$out .= ((getDolGlobalString('MAIN_DISABLE_MULTIPLE_FILEUPLOAD') || $disablemulti) ? ' name="userfile"' : ' name="userfile[]" multiple');
 		$out .= (!getDolGlobalString('MAIN_UPLOAD_DOC') || empty($perm) ? ' disabled' : '');
 		$out .= (!empty($accept) ? ' accept="'.$accept.'"' : ' accept=""');
@@ -252,7 +252,12 @@ class FormFile
 		// Show overwrite if exists for ECM module, and everywhere when the replaced files are kept as previous versions
 		if ($sectionid || getDolGlobalInt('MAIN_DOCUMENT_KEEP_VERSIONS') > 0) {
 			$out .= '<span class="nowraponsmartphone"><input style="margin-right: 2px;" type="checkbox" id="overwritefile" name="overwritefile" value="1">';
-			$out .= '<label for="overwritefile" class="opacitylow paddingleft paddingright">'.$langs->trans("OverwriteIfExists").'</label>';
+			// On smartphone, use a short label to save space
+			if (empty($conf->dol_optimize_smallscreen)) {
+				$out .= '<label for="overwritefile" class="opacitylow paddingleft paddingright">'.$langs->trans("OverwriteIfExists").'</label>';
+			} else {
+				$out .= '<label for="overwritefile" class="opacitylow paddingleft paddingright" title="'.dolPrintHTMLForAttribute($langs->transnoentitiesnoconv("OverwriteIfExists")).'">'.$langs->trans("Overwrite").'</label>';
+			}
 			$out .= '</span>';
 		}
 		// Tooltip with max size limit, shown on the upload button

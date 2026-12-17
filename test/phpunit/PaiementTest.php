@@ -297,6 +297,44 @@ class PaiementTest extends CommonClassTest
 	}
 
 	/**
+	 * Without id, ref or bank line, fetch() must find nothing, not the first payment of the entity.
+	 *
+	 * @return	void
+	 */
+	public function testPaiementFetchWithoutIdentifier()
+	{
+		global $conf, $user, $langs, $db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		// A payment must exist, otherwise there is no first row to load by mistake
+		$sql = "INSERT INTO ".MAIN_DB_PREFIX."paiement (ref, entity, datec, datep, amount, fk_paiement, fk_bank, note)";
+		$sql .= " VALUES ('PHPUNIT-FETCH0', ".((int) $conf->entity).", '".$db->idate(dol_now())."', '".$db->idate(dol_now())."', 1,";
+		$sql .= " ".((int) dol_getIdFromCode($db, 'VIR', 'c_paiement', 'code', 'id', 1)).", 987654, 'PHPUnit fetch without identifier')";
+		$this->assertNotFalse($db->query($sql), $db->lasterror());
+		$rowid = (int) $db->last_insert_id(MAIN_DB_PREFIX.'paiement');
+		$this->assertGreaterThan(0, $rowid);
+
+		$payment = new Paiement($db);
+		$this->assertSame(0, $payment->fetch(0), 'fetch(0) must not load a payment');
+		$this->assertSame(0, $payment->fetch(-1), 'fetch(-1) must not load a payment');
+
+		// The lookups by id, by ref and by bank line must still work
+		$this->assertGreaterThan(0, $payment->fetch($rowid));
+		$this->assertEquals($rowid, $payment->id);
+		$payment = new Paiement($db);
+		$this->assertGreaterThan(0, $payment->fetch(0, 'PHPUNIT-FETCH0'));
+		$this->assertEquals($rowid, $payment->id);
+		$payment = new Paiement($db);
+		$this->assertGreaterThan(0, $payment->fetch(0, '', 987654));
+		$this->assertEquals($rowid, $payment->id);
+
+		$this->assertNotFalse($db->query("DELETE FROM ".MAIN_DB_PREFIX."paiement WHERE rowid = ".((int) $rowid)), $db->lasterror());
+	}
+
+	/**
 	 * A payment in the invoice currency that settles its whole remaining amount closes the invoice,
 	 * even when converting that amount gives one cent less than the sum of the converted lines.
 	 *

@@ -296,7 +296,7 @@ if ($step == 2 && $datatoimport) {
 	}
 }
 
-if ($step == 4 && $action == 'select_model' && $user->hasRight('import', 'run')) {
+if ($step == 3 && $action == 'select_model' && $user->hasRight('import', 'run')) {
 	// Reinit match arrays
 	$_SESSION["dol_array_match_file_to_database"] = '';
 	$serialized_array_match_file_to_database = '';
@@ -584,7 +584,7 @@ if ($step == 2 && $datatoimport) {
 	if ($maxmin > 0) {
 		print '<input type="hidden" name="MAX_FILE_SIZE" value="'.($maxmin * 1024).'">';	// MAX_FILE_SIZE must precede the field type=file
 	}
-	print '<input type="file" name="userfile" size="20" maxlength="80"> &nbsp; &nbsp; ';
+	print '<input type="file" class="maxwidthinputfileonsmartphone" name="userfile" size="20" maxlength="80"> &nbsp; &nbsp; ';
 	$out = (!getDolGlobalString('MAIN_UPLOAD_DOC') ? ' disabled' : '');
 	print '<input type="submit" class="button small" value="'.$langs->trans("AddFile").'"'.$out.' name="sendit">';
 	$out = '';

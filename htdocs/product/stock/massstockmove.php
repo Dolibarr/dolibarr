@@ -588,7 +588,7 @@ $maxmin = $maxfilesizearray['maxmin'];
 if ($maxmin > 0) {
 	print '<input type="hidden" name="MAX_FILE_SIZE" value="'.($maxmin * 1024).'">';	// MAX_FILE_SIZE must precede the field type=file
 }
-print '<input type="file" name="userfile" size="20" maxlength="80"> &nbsp; &nbsp; ';
+print '<input type="file" class="maxwidthinputfileonsmartphone" name="userfile" size="20" maxlength="80"> &nbsp; &nbsp; ';
 $out = '';
 $tooltipsendit = '';	// The limits of upload are shown in the tooltip of the submit button
 if (getDolGlobalString('MAIN_UPLOAD_DOC')) {
