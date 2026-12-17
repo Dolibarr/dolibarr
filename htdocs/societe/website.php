@@ -138,6 +138,13 @@ $object = $objectsav;
 $objectwebsiteaccount->fields = dol_sort_array($objectwebsiteaccount->fields, 'position');
 $arrayfields = dol_sort_array($arrayfields, 'position');
 
+// Security check
+$id = GETPOSTINT('id') ? GETPOSTINT('id') : GETPOSTINT('socid');
+if ($user->socid) {
+	$id = $user->socid;
+}
+$result = restrictedArea($user, 'societe', $id, '&societe');
+
 if ($id > 0) {
 	$result = $object->fetch($id);
 }
@@ -145,13 +152,6 @@ if ($id > 0) {
 if (!($object->id > 0) && $action == 'view') {
 	recordNotFound();
 }
-
-// Security check
-$id = GETPOSTINT('id') ? GETPOSTINT('id') : GETPOSTINT('socid');
-if ($user->socid) {
-	$id = $user->socid;
-}
-$result = restrictedArea($user, 'societe', $object->id, '&societe');
 
 $permissiontoread = $user->hasRight('societe', 'lire');
 $permissiontoadd = $user->hasRight('societe', 'create');
