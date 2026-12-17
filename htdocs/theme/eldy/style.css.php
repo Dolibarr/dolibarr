@@ -4798,6 +4798,11 @@ div.tabBar.tabBarNoTop {
 	border-top: 0;
 }
 
+/* tabBar with a tabs bar just before it */
+div.tabs + div.tabBar {
+	padding-top: 20px;
+}
+
 /* tabBar used for creation/update/send forms */
 div.tabBarWithBottom {
 	padding-bottom: 18px;

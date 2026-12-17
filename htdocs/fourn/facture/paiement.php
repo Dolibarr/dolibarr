@@ -671,18 +671,20 @@ if ($action == 'create' || $action == 'confirm_paiement' || $action == 'add_paie
 						print '<th class="center">'.$langs->trans('Date').'</th>';
 						print '<th class="center">'.$langs->trans('DateDue').'</th>';
 						if (isModEnabled("multicurrency")) {
-							$langs->load("multicurrency");
-							$labeltoshow = $langs->trans("MulticurrencyOriginalCurrency");
 							print '<th>'.$langs->trans('Currency').'</th>';
-							print '<th class="right">'.$langs->trans('AmountTTC').' <span class="opacitymedium small nowraponall">('.$labeltoshow.')</span></th>';
-							print '<th class="right">'.$langs->trans('AlreadyPaid').' <span class="opacitymedium small nowraponall">('.$labeltoshow.')</span></th>';
-							print '<th class="right">'.$langs->trans('RemainderToPay').' <span class="opacitymedium small nowraponall">('.$labeltoshow.')</span></th>';
-							print '<th class="center">'.$langs->trans('PaymentAmount').' <span class="opacitymedium small nowraponall">('.$labeltoshow.')</span></th>';
 						}
 						print '<th class="right">'.$langs->trans('AmountTTC').'</th>';
 						print '<th class="right">'.$langs->trans('AlreadyPaid').'</th>';
 						print '<th class="right">'.$langs->trans('RemainderToPay').'</th>';
 						print '<th class="center">'.$langs->trans('PaymentAmount').'</th>';
+						if (isModEnabled("multicurrency")) {
+							$langs->load("multicurrency");
+							$labeltoshow = $langs->trans("MulticurrencyOriginalCurrency");
+							print '<th class="right">'.$langs->trans('AmountTTC').' <span class="opacitymedium small nowraponall">('.$labeltoshow.')</span></th>';
+							print '<th class="right">'.$langs->trans('AlreadyPaid').' <span class="opacitymedium small nowraponall">('.$labeltoshow.')</span></th>';
+							print '<th class="right">'.$langs->trans('RemainderToPay').' <span class="opacitymedium small nowraponall">('.$labeltoshow.')</span></th>';
+							print '<th class="center">'.$langs->trans('PaymentAmount').' <span class="opacitymedium small nowraponall">('.$labeltoshow.')</span></th>';
+						}
 						print '</tr>';
 						print '</thead>';
 
@@ -777,65 +779,9 @@ if ($action == 'create' || $action == 'confirm_paiement' || $action == 'add_paie
 								print '<td data-col="dater" data-col-value="" class="center"><b>--</b></td>';
 							}
 
-							// Multicurrency
+							// Currency
 							if (isModEnabled("multicurrency")) {
-								// Currency
 								print '<td data-col="multicurrency-code" class="center">'.$objp->multicurrency_code."</td>\n";
-
-								print '<td data-col="multicurrency-total-ttc" class="right">';
-								if ($objp->multicurrency_code && $objp->multicurrency_code != $conf->currency) {
-									print '<span class="amount">'.price($objp->multicurrency_total_ttc, 0, $langs, 0, -1, -1, $objp->multicurrency_code).'</span>';
-								}
-								print '</td>';
-
-								print '<td data-col="multicurrency-payment" class="right">';
-								if ($objp->multicurrency_code && $objp->multicurrency_code != $conf->currency) {
-									print '<span class="amount">'.price($sign * $multicurrency_payment, 0, $langs, 0, -1, -1, $objp->multicurrency_code);
-									if ($multicurrency_creditnotes) {
-										print '+'.price($multicurrency_creditnotes, 0, $langs, 0, -1, -1, $objp->multicurrency_code);
-									}
-									if ($multicurrency_deposits) {
-										print '+'.price($multicurrency_deposits, 0, $langs, 0, -1, -1, $objp->multicurrency_code);
-									}
-									print '</span>';
-								}
-								print '</td>';
-
-								print '<td data-col="remain-to-pay" class="right">';
-								if ($objp->multicurrency_code && $objp->multicurrency_code != $conf->currency) {
-									print '<span class="amount">'.price($sign * (float) $multicurrency_remaintopay, 0, $langs, 0, -1, -1, $objp->multicurrency_code).'</span>';
-								}
-								print '</td>';
-
-								print '<td data-col="remain-to-pay-multicurrency-amount" class="right">';
-								// Add remind multicurrency amount
-								$namef = 'multicurrency_amount_'.$objp->facid;
-								$nameRemain = 'multicurrency_remain_'.$objp->facid;
-
-								$min = $max = '';
-								if ($displayAllInvoices) {
-									if ($objp->type == FactureFournisseur::TYPE_CREDIT_NOTE) {
-										$max = ' max="0" ';
-									} else {
-										$min = ' min="0" ';
-									}
-								}
-
-								if ($objp->multicurrency_code && $objp->multicurrency_code != $conf->currency) {
-									if ($action != 'add_paiement' || $useajaxconfirm) {
-										if (!empty($conf->use_javascript_ajax)) {
-											print '<button class="btn-low-emphasis --btn-icon AutoFillAmount" data-rowname="'.$namef.'" data-value="'.($sign * (float) $multicurrency_remaintopay).'">';
-											print img_picto("Auto fill", 'rightarrow.png');
-											print '</button>';
-										}
-										print '<input type=hidden class="multicurrency_remain" name="'.$nameRemain.'" value="'.$multicurrency_remaintopay.'">';
-										print '<input '.$min.' '.$max.' type="text" class="multicurrency_amount right width100" name="'.$namef.'" placeholder="'.dol_escape_htmltag($langs->getCurrencySymbol($objp->multicurrency_code)).'" value="'.GETPOST($namef).'">';
-									} else {
-										print '<input type="text" class="width100" name="'.$namef.'_disabled" placeholder="'.dol_escape_htmltag($langs->getCurrencySymbol($objp->multicurrency_code)).'" value="'.GETPOST($namef).'" disabled>';
-										print '<input type="hidden" name="'.$namef.'" value="'.GETPOST($namef).'">';
-									}
-								}
-								print "</td>";
 							}
 
 							print '<td class="right"><span class="amount">'.price($sign * $objp->total_ttc).'</span></td>';
@@ -904,6 +850,64 @@ if ($action == 'create' || $action == 'confirm_paiement' || $action == 'add_paie
 							}
 							print "</td>";
 
+							// Multicurrency
+							if (isModEnabled("multicurrency")) {
+								print '<td data-col="multicurrency-total-ttc" class="right">';
+								if ($objp->multicurrency_code && $objp->multicurrency_code != $conf->currency) {
+									print '<span class="amount">'.price($objp->multicurrency_total_ttc, 0, $langs, 0, -1, -1, $objp->multicurrency_code).'</span>';
+								}
+								print '</td>';
+
+								print '<td data-col="multicurrency-payment" class="right">';
+								if ($objp->multicurrency_code && $objp->multicurrency_code != $conf->currency) {
+									print '<span class="amount">'.price($sign * $multicurrency_payment, 0, $langs, 0, -1, -1, $objp->multicurrency_code);
+									if ($multicurrency_creditnotes) {
+										print '+'.price($multicurrency_creditnotes, 0, $langs, 0, -1, -1, $objp->multicurrency_code);
+									}
+									if ($multicurrency_deposits) {
+										print '+'.price($multicurrency_deposits, 0, $langs, 0, -1, -1, $objp->multicurrency_code);
+									}
+									print '</span>';
+								}
+								print '</td>';
+
+								print '<td data-col="remain-to-pay" class="right">';
+								if ($objp->multicurrency_code && $objp->multicurrency_code != $conf->currency) {
+									print '<span class="amount">'.price($sign * (float) $multicurrency_remaintopay, 0, $langs, 0, -1, -1, $objp->multicurrency_code).'</span>';
+								}
+								print '</td>';
+
+								print '<td data-col="remain-to-pay-multicurrency-amount" class="right">';
+								// Add remind multicurrency amount
+								$namef = 'multicurrency_amount_'.$objp->facid;
+								$nameRemain = 'multicurrency_remain_'.$objp->facid;
+
+								$min = $max = '';
+								if ($displayAllInvoices) {
+									if ($objp->type == FactureFournisseur::TYPE_CREDIT_NOTE) {
+										$max = ' max="0" ';
+									} else {
+										$min = ' min="0" ';
+									}
+								}
+
+								if ($objp->multicurrency_code && $objp->multicurrency_code != $conf->currency) {
+									if ($action != 'add_paiement' || $useajaxconfirm) {
+										if (!empty($conf->use_javascript_ajax)) {
+											print '<button class="btn-low-emphasis --btn-icon AutoFillAmount" data-rowname="'.$namef.'" data-value="'.($sign * (float) $multicurrency_remaintopay).'">';
+											print img_picto("Auto fill", 'rightarrow.png');
+											print '</button>';
+										}
+										print '<input type=hidden class="multicurrency_remain" name="'.$nameRemain.'" value="'.$multicurrency_remaintopay.'">';
+										print '<input '.$min.' '.$max.' type="text" class="multicurrency_amount right width100" name="'.$namef.'" placeholder="'.dol_escape_htmltag($langs->getCurrencySymbol($objp->multicurrency_code)).'" value="'.GETPOST($namef).'">';
+									} else {
+										print '<input type="text" class="width100" name="'.$namef.'_disabled" placeholder="'.dol_escape_htmltag($langs->getCurrencySymbol($objp->multicurrency_code)).'" value="'.GETPOST($namef).'" disabled>';
+										print '<input type="hidden" name="'.$namef.'" value="'.GETPOST($namef).'">';
+									}
+								}
+								print "</td>";
+							}
+
 							print "</tr>\n";
 							$total += $objp->total_ht;
 							$total_ttc += $objp->total_ttc;
@@ -929,10 +933,6 @@ if ($action == 'create' || $action == 'confirm_paiement' || $action == 'add_paie
 							print '<td colspan="'.$colspan.'" class="left" scope="row">'.$langs->trans('TotalTTC').':</td>';
 							if (isModEnabled("multicurrency")) {
 								print '<td>&nbsp;</td>';
-								print '<td>&nbsp;</td>';
-								print '<td>&nbsp;</td>';
-								print '<td>&nbsp;</td>';
-								print '<td class="right" id="multicurrency_result" style="font-weight: bold;"></td>';
 							}
 							print '<td class="right"><b>'.price($total_ttc).'</b></td>';
 							print '<td class="right"><b>'.price($totalrecu);
@@ -945,6 +945,12 @@ if ($action == 'create' || $action == 'confirm_paiement' || $action == 'add_paie
 							print	'</b></td>';
 							print '<td class="right"><b>'.price((float) price2num($total_ttc - $totalrecu - $totalrecucreditnote - $totalrecudeposits, 'MT')).'</b></td>';
 							print '<td class="center" id="result" style="font-weight: bold;"></td>'; // Autofilled
+							if (isModEnabled("multicurrency")) {
+								print '<td>&nbsp;</td>';
+								print '<td>&nbsp;</td>';
+								print '<td>&nbsp;</td>';
+								print '<td class="right" id="multicurrency_result" style="font-weight: bold;"></td>';
+							}
 							print "</tr>\n";
 							//print '</tfoot>';
 						}
