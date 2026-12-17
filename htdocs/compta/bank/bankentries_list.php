@@ -813,6 +813,7 @@ if ($resql) {
 	print '<input type="hidden" name="page" value="'.$page.'">';
 	print '<input type="hidden" name="id" value="'.$id.'">';
 	print '<input type="hidden" name="ref" value="'.$ref.'">';
+	print '<input type="hidden" name="page_y" value="">';
 	if (GETPOSTINT('bid')) {
 		print '<input type="hidden" name="bid" value="'.GETPOSTINT("bid").'">';
 	}
