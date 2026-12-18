@@ -1590,6 +1590,7 @@ class Propal extends CommonObject
 						if ($res > 0) {
 							if ($update_prices === true) {
 								$pu_ht = $prod->price;
+								$pu_ttc = 0;
 								$tva_tx = (string) get_default_tva($mysoc, $objsoc, $prod->id);
 								$remise_percent = $objsoc->remise_percent;
 
@@ -1618,6 +1619,9 @@ class Propal extends CommonObject
 													}
 													$remise_percent = $custprice_line->discount_percent;
 													$pricebycustomerexist = true;
+													if ($custprice_line->price_base_type == 'TTC') {
+														$pu_ttc = $custprice_line->price_ttc;
+													}
 													break;
 												}
 											}
@@ -1636,6 +1640,15 @@ class Propal extends CommonObject
 
 								$line->subprice = $pu_ht;
 								$line->tva_tx = $tva_tx;
+								// A line entered including tax is re-added by create() from subprice_ttc, so refresh it too,
+								// otherwise the clone keeps the old price.
+								if ($line->wasEnteredIncludingTax()) {
+									if ((float) $pu_ttc == 0) {
+										$vat_rate = (float) price2num(preg_replace('/\s*\(.*\)/', '', $tva_tx));
+										$pu_ttc = (float) price2num($pu_ht) * (1 + $vat_rate / 100);
+									}
+									$line->subprice_ttc = (float) price2num($pu_ttc, 'MU');
+								}
 								$line->remise_percent = $remise_percent;
 
 								// Also update the buy price (margin) with the same fallback logic used when a line is added or updated
