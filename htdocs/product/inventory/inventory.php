@@ -173,6 +173,17 @@ if (empty($reshook)) {
 
 		$db->begin();
 
+		// Lock the inventory and read its status again, so a concurrent closing (double click, 2 users) waits for the end
+		// of the first one and is then refused, instead of recording the stock movements twice.
+		$statusindb = $object->lockAndGetStatus();
+		if ($statusindb < 0) {
+			$error++;
+			setEventMessages($langs->trans($object->error), $object->errors, 'errors');
+		} elseif ($statusindb != $object::STATUS_VALIDATED) {
+			$error++;
+			setEventMessages($langs->trans("ErrorInventoryStatusChanged", $object->ref), null, 'errors');
+		}
+
 		$sql = 'SELECT id.rowid, id.datec as date_creation, id.tms as date_modification, id.fk_inventory, id.fk_warehouse,';
 		$sql .= ' id.fk_product, id.batch, id.qty_stock, id.qty_view, id.qty_regulated, id.pmp_real';
 		$sql .= ' FROM '.MAIN_DB_PREFIX.'inventorydet as id';
@@ -180,7 +191,7 @@ if (empty($reshook)) {
 		$sql .= ' ORDER BY id.rowid';
 
 		$resql = $db->query($sql);
-		if ($resql) {
+		if ($resql && !$error) {
 			$num = $db->num_rows($resql);
 			$i = 0;
 			$totalarray = array();
@@ -309,9 +320,13 @@ if (empty($reshook)) {
 			}
 
 			if (!$error) {
-				$object->setRecorded($user);
+				// If the status can't be changed, the stock movements must be canceled too
+				if ($object->setRecorded($user) < 0) {
+					$error++;
+					setEventMessages($object->error, $object->errors, 'errors');
+				}
 			}
-		} else {
+		} elseif (!$resql) {
 			setEventMessages($db->lasterror, null, 'errors');
 			$error++;
 		}
@@ -337,8 +352,19 @@ if (empty($reshook)) {
 
 		$db->begin();
 
+		// Lock the inventory and read its status again, so the lines of an inventory closed or canceled meanwhile (page opened
+		// before, or closing done at the same time by another user) are not modified.
+		$statusindb = $object->lockAndGetStatus();
+		if ($statusindb < 0) {
+			$error++;
+			setEventMessages($langs->trans($object->error), $object->errors, 'errors');
+		} elseif ($statusindb != $object::STATUS_DRAFT && $statusindb != $object::STATUS_VALIDATED) {
+			$error++;
+			setEventMessages($langs->trans("ErrorInventoryStatusChanged", $object->ref), null, 'errors');
+		}
+
 		$resql = $db->query($sql);
-		if ($resql) {
+		if ($resql && !$error) {
 			$num = $db->num_rows($resql);
 			$i = 0;
 			$totalarray = array();
