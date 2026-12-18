@@ -72,6 +72,7 @@ $search_task_user = GETPOST('search_task_user', 'intcomma');
 $search_task_progress = GETPOST('search_task_progress');
 $search_task_budget_amount = GETPOST('search_task_budget_amount');
 $search_task_status = GETPOSTISSET('search_task_status') ? GETPOSTINT('search_task_status') : -1;
+$search_option = GETPOST('search_option', 'aZ');
 $search_societe = GETPOST('search_societe');
 $search_societe_alias = GETPOST('search_societe_alias');
 $search_opp_status = GETPOST("search_opp_status", 'alpha');
@@ -89,6 +90,9 @@ if (!isset($search_projectstatus) || $search_projectstatus === '') {
 	} else {
 		$search_projectstatus = 1;
 	}
+}
+if ($search_option == 'late') {
+	$search_projectstatus = 1;
 }
 
 $mine = GETPOST('mode', 'alpha') == 'mine' ? 1 : 0;
@@ -252,6 +256,7 @@ if (empty($reshook)) {
 		$search_task_budget_amount = "";
 		$search_task_user = -1;
 		$search_task_status = -1;
+		$search_option = '';
 		$search_project_user = -1;
 		$search_date_startday = '';
 		$search_date_startmonth = '';
@@ -406,7 +411,7 @@ $parameters = array();
 $reshook = $hookmanager->executeHooks('printFieldListFrom', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 $sql .= $hookmanager->resPrint;
 
-$sql .= " WHERE p.entity IN (".getEntity('project').')';
+$sql .= " WHERE p.entity IN (".getEntity('project', $search_option == 'late' ? 0 : 1).')';
 if (!$user->hasRight('projet', 'all', 'lire')) {
 	$sql .= " AND p.rowid IN (".$db->sanitize($projectsListId ? $projectsListId : '0').")"; // public and assigned to projects, or restricted to company for external users
 }
@@ -481,6 +486,10 @@ if ($search_datelimit_start) {
 }
 if ($search_datelimit_end) {
 	$sql .= " AND t.datee <= '".$db->idate($search_datelimit_end)."'";
+}
+if ($search_option == 'late') {
+	$sql .= " AND (t.progress IS NULL OR (t.progress >= 0 AND t.progress < 100))";
+	$sql .= " AND t.datee >= '".$db->idate(1)."' AND t.datee < '".$db->idate(max(1, $now - $conf->project->task->warning_delay))."'";
 }
 if ($search_all) {
 	$sql .= natural_search(array_keys($fieldstosearchall), $search_all);
@@ -732,6 +741,9 @@ if ($search_task_progress != '') {
 if ($search_task_status != '') {
 	$param .= '&search_task_status='.urlencode((string) ($search_task_status));
 }
+if ($search_option == 'late') {
+	$param .= '&search_option=late';
+}
 if ($search_societe != '') {
 	$param .= '&search_societe='.urlencode($search_societe);
 }
@@ -871,6 +883,10 @@ if (getDolGlobalString('MAIN_SEARCH_CATEGORY_CUSTOMER_ON_TASK_LIST') && isModEna
 	$moreforfilter .= $formcategory->getFilterBox(Categorie::TYPE_CUSTOMER, $searchCategoryCustomerList, 'minwidth300', $searchCategoryCustomerOperator ? $searchCategoryCustomerOperator : 0);
 }
 
+$moreforfilter .= '<div class="divsearchfield">';
+$moreforfilter .= '<label for="search_option" title="'.$langs->trans("Late").'">'.$langs->trans('Alert').' </label><input type="checkbox" id="search_option" name="search_option" value="late"'.($search_option == 'late' ? ' checked' : '').'>';
+$moreforfilter .= '</div>';
+
 if (!empty($moreforfilter)) {
 	print '<div class="liste_titre liste_titre_bydiv centpercent">';
 	print $moreforfilter;
@@ -957,7 +973,7 @@ foreach ($arrayfields as $key => $val) {
 			print '</div>';
 			print '<div class="nowrapfordate">';
 			print $form->selectDate($search_datelimit_end ? $search_datelimit_end : -1, 'search_datelimit_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to'));
-			// TODO Add option late
+			// The late filter is rendered above the table.
 			//print '<br><input type="checkbox" name="search_option" value="late"'.($option == 'late' ? ' checked' : '').'> '.$langs->trans("Alert");
 			print '</div>';
 			print '</td>';

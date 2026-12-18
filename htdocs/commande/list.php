@@ -2697,8 +2697,8 @@ while ($i < $imaxinloop) {
 						$typenArray = $formcompany->typent_array(1);
 					}
 					if (!empty($obj->typent_code)) {
-						print '<td class="center tdoverflowmax100" title="'.dolPrintHTMLForAttribute($typenArray[$obj->typent_code]).'">';
-						print $typenArray[$obj->typent_code];
+						print '<td class="center tdoverflowmax100" title="'.dolPrintHTMLForAttribute($typenArray[$obj->typent_code] ?? '').'">';
+						print $typenArray[$obj->typent_code] ?? '';
 					} else {
 						print '<td class="center tdoverflowmax100">';
 						print '';
@@ -3117,12 +3117,8 @@ include DOL_DOCUMENT_ROOT.'/core/tpl/list_print_total.tpl.php';
 
 // If no record found
 if ($num == 0) {
-	$colspan = 1;
-	foreach ($arrayfields as $key => $val) {
-		if (!empty($val['checked'])) {
-			$colspan++;
-		}
-	}
+	// Use the cell count of the title row, so columns added by hooks are included
+	$colspan = $savnbfield;
 	print '<tr><td colspan="'.$colspan.'"><span class="opacitymedium">'.$langs->trans("NoRecordFound").'</span></td></tr>';
 }
 

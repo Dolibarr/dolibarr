@@ -337,6 +337,24 @@ if (!defined('NOREQUIREDB') && !defined('NOREQUIRESOC') && $db != null) {
 	$mysoc = new Societe($db);
 	$mysoc->setMysoc($conf);
 
+	// Can override the country_code with the parameter country_code=XX into URL (GET only)
+	$countrycodefromurl = GETPOST('country_code', 'aZ09', 1);
+	if ($countrycodefromurl !== '' && $countrycodefromurl != $mysoc->country_code) {
+		include_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
+		$tmpcountry = getCountry($countrycodefromurl, 'all', $db);
+		if (is_array($tmpcountry) && !empty($tmpcountry['id'])) {
+			$mysoc->country_id = (int) $tmpcountry['id'];
+			$mysoc->country_code = $tmpcountry['code'];
+			$mysoc->country = $tmpcountry['label'];
+			if (is_object($langs)) {
+				$mysoc->country = ($langs->trans('Country'.$mysoc->country_code) != 'Country'.$mysoc->country_code) ? $langs->trans('Country'.$mysoc->country_code) : $tmpcountry['label'];
+			}
+			dol_syslog("Country of mysoc overridden by parameter country_code from URL: ".$mysoc->country_code, LOG_DEBUG);
+		} else {
+			dol_syslog("Ignore value '".$countrycodefromurl."' of parameter country_code: not a valid country code.", LOG_WARNING);
+		}
+	}
+
 	// We set some specific default values according to country
 
 	if ($mysoc->country_code == 'DE' && !isset($conf->global->MAIN_INVERT_SENDER_RECIPIENT)) {

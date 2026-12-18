@@ -533,6 +533,7 @@ class FilesLibTest extends CommonClassTest
 		$savadmin = $user->admin;
 		$user->admin = 0;
 		$filename = 'REF/REF.pdf';
+		// The entity is the one of the session, like in the API: with multicompany, entity 0 (no restriction) matches no module directory
 
 		$rightsallowed = new stdClass();
 		$rightsallowed->lire = 1;
@@ -545,14 +546,14 @@ class FilesLibTest extends CommonClassTest
 
 			$user->rights->$module = $rightsallowed;
 			foreach (array('read', 'write') as $mode) {
-				$result = dol_check_secure_access_document($modulepart, $filename, 0, '', '', $mode);
+				$result = dol_check_secure_access_document($modulepart, $filename, $conf->entity, '', '', $mode);
 				$this->assertEquals(1, $result['accessallowed'], "Check $mode access allowed to '$modulepart/$filename':".json_encode($result));
 				$this->assertEquals($conf->$module->multidir_output[$conf->entity].'/'.$filename, $result['original_file']);
 			}
 
 			$user->rights->$module = new stdClass();
 			foreach (array('read', 'write') as $mode) {
-				$result = dol_check_secure_access_document($modulepart, $filename, 0, '', '', $mode);
+				$result = dol_check_secure_access_document($modulepart, $filename, $conf->entity, '', '', $mode);
 				$this->assertEquals(0, $result['accessallowed'], "Check $mode access denied to '$modulepart/$filename':".json_encode($result));
 			}
 
@@ -564,7 +565,7 @@ class FilesLibTest extends CommonClassTest
 		$conf->proposal = new stdClass();
 		$conf->proposal->dir_output = DOL_DATA_ROOT.'/proposal';
 		$conf->proposal->multidir_output = array(1 => DOL_DATA_ROOT.'/proposal');
-		$result = dol_check_secure_access_document('proposal', 'REF/REF.pdf', 0, '', '', 'read');
+		$result = dol_check_secure_access_document('proposal', 'REF/REF.pdf', $conf->entity, '', '', 'read');
 		$this->assertEquals(DOL_DATA_ROOT.'/proposal/REF/REF.pdf', $result['original_file']);
 		if ($savconfmodule === null) {
 			unset($conf->proposal);
@@ -707,14 +708,14 @@ class FilesLibTest extends CommonClassTest
 				$user->rights->agenda->allactions->read = 1;
 				$user->rights->agenda->allactions->create = 1;
 				foreach (array('read', 'write') as $mode) {
-					$result = dol_check_secure_access_document($modulepart, $filename, 0, '', '', $mode);
+					$result = dol_check_secure_access_document($modulepart, $filename, $conf->entity, '', '', $mode);
 					$this->assertEquals(1, $result['accessallowed'], "Check $mode access allowed to '$modulepart/$filename':".json_encode($result));
 					$this->assertEquals($conf->agenda->dir_output.'/'.$filename, $result['original_file']);
 				}
 
 				$user->rights->agenda = new stdClass();
 				foreach (array('read', 'write') as $mode) {
-					$result = dol_check_secure_access_document($modulepart, $filename, 0, '', '', $mode);
+					$result = dol_check_secure_access_document($modulepart, $filename, $conf->entity, '', '', $mode);
 					$this->assertEquals(0, $result['accessallowed'], "Check $mode access denied to '$modulepart/$filename':".json_encode($result));
 				}
 			}

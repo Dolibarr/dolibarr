@@ -60,7 +60,7 @@ class Boms extends DolibarrApi
 	 *
 	 * Return an array with bom information
 	 *
-	 * @param	int		$id				ID of bom
+	 * @param	int		$id				ID of bom (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 * @phan-return BOM
 	 * @phpstan-return BOM
@@ -76,8 +76,12 @@ class Boms extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->bom->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->bom->initAsSpecimen();
+		} else {
+			$result = $this->bom->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'BOM not found');
 		}
 
@@ -154,6 +158,10 @@ class Boms extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('t' => $tmpobject->table_element, 'ef' => $tmpobject->table_element.'_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
+			}
 		}
 
 		// Return only the number of records matching the filters
@@ -185,7 +193,8 @@ class Boms extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve bom list');
+			dol_syslog(__METHOD__.' SQL error when retrieving bom list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving bom list');
 		}
 
 		return $obj_ret;

@@ -198,12 +198,15 @@ if ($action == 'create') {
 
 	// Target
 	print '<tr><td>'.$form->textwithpicto($langs->trans("BehaviourOnClick"), $langs->trans("ChooseIfANewWindowMustBeOpenedOnClickOnBookmark")).'</td><td>';
-	$liste = array(0 => $langs->trans("ReplaceWindow"), 1 => $langs->trans("OpenANewWindow"));
+	$liste = array(
+		0 => array('label' => $langs->trans("ReplaceWindow"), 'data-html' => img_picto('', 'fa-window-maximize', 'class="pictofixedwidth opacitymedium"').$langs->trans("ReplaceWindow")),
+		1 => array('label' => $langs->trans("OpenANewWindow"), 'data-html' => img_picto('', 'fa-window-restore', 'class="pictofixedwidth opacitymedium"').$langs->trans("OpenANewWindow")),
+	);
 	$defaulttarget = 1;
 	if ($url && !preg_match('/^http/i', $url)) {
 		$defaulttarget = 0;
 	}
-	print $form->selectarray('target', $liste, GETPOSTISSET('target') ? GETPOSTINT('target') : $defaulttarget, 0, 0, 0, '', 0, 0, 0, '', 'minwidth300 maxwidth300');
+	print $form->selectarray('target', $liste, GETPOSTISSET('target') ? GETPOSTINT('target') : $defaulttarget, 0, 0, 0, '', 0, 0, 0, '', 'minwidth300 maxwidth300', 1);
 	print '</td></tr>';
 
 	// Visibility / Owner
@@ -241,7 +244,13 @@ if ($id > 0 && !preg_match('/^add/i', $action)) {
 
 	$linkback = '<a href="'.DOL_URL_ROOT.'/bookmarks/list.php?restore_lastsearch_values=1">'.$langs->trans("BackToList").'</a>';
 
-	dol_banner_tab($object, 'id', $linkback, 1, 'rowid', 'ref', '', '', 0, '', '', 0);
+	// Show title of bookmark under the ref, like the label of a product
+	$morehtmlref = '';
+	if (!empty($object->title)) {
+		$morehtmlref .= '<div class="refidno banner-object-label">'.dolPrintLabel($object->title).'</div>';
+	}
+
+	dol_banner_tab($object, 'id', $linkback, 1, 'rowid', 'ref', $morehtmlref, '', 0, '', '', 0);
 
 	print '<div class="fichecenter">';
 
@@ -290,14 +299,17 @@ if ($id > 0 && !preg_match('/^add/i', $action)) {
 
 	print '<tr><td>'.$langs->trans("BehaviourOnClick").'</td><td>';
 	if ($action == 'edit') {
-		$liste = array(1 => $langs->trans("OpenANewWindow"), 0 => $langs->trans("ReplaceWindow"));
-		print $form->selectarray('target', $liste, GETPOSTISSET("target") ? GETPOST("target") : $object->target);
+		$liste = array(
+			1 => array('label' => $langs->trans("OpenANewWindow"), 'data-html' => img_picto('', 'fa-window-restore', 'class="pictofixedwidth opacitymedium"').$langs->trans("OpenANewWindow")),
+			0 => array('label' => $langs->trans("ReplaceWindow"), 'data-html' => img_picto('', 'fa-window-maximize', 'class="pictofixedwidth opacitymedium"').$langs->trans("ReplaceWindow")),
+		);
+		print $form->selectarray('target', $liste, GETPOSTISSET("target") ? GETPOST("target") : $object->target, 0, 0, 0, '', 0, 0, 0, '', 'minwidth300', 1);
 	} else {
 		if ($object->target == '0') {
-			print $langs->trans("ReplaceWindow");
+			print img_picto('', 'fa-window-maximize', 'class="pictofixedwidth opacitymedium"').$langs->trans("ReplaceWindow");
 		}
 		if ($object->target == '1') {
-			print $langs->trans("OpenANewWindow");
+			print img_picto('', 'fa-window-restore', 'class="pictofixedwidth opacitymedium"').$langs->trans("OpenANewWindow");
 		}
 	}
 	print '</td></tr>';

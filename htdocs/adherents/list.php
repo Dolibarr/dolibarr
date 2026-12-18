@@ -48,7 +48,7 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/phone.lib.php';
 
 // Load translation files required by the page
-$langs->loadLangs(array("members", "companies", "categories"));
+$langs->loadLangs(array("members", "companies", "categories", "users"));
 
 // Get parameters
 $action = GETPOST('action', 'aZ09');

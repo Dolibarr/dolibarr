@@ -99,7 +99,6 @@ AccountancyErrorMismatchLetteringCode
 AccountingJournalType
 ActionAC_
 ActionAC_ALL_
-AddSupplier
 Adherent
 AdherentNotLinkedToThirdParty
 AdvTgtUse
@@ -111,8 +110,6 @@ AmountOfShipments
 AmountOfShipmentsByMonthHT
 AmountOfTickets
 AmountOfTicketsByMonthHT
-AmountOfinterventions
-AmountOfinterventionsByMonthHT
 AnObjectWithThisClassNameAlreadyExists
 AnnualByAccountDueDebtMode
 AnnualByAccountInputOutputMode
@@ -136,7 +133,6 @@ Bad value for returned userinfo[iss]
 BadNumberOfLinesMustHaveAtLeastOneLinePlusTitle
 BadParameterWhenCallingCreateOfBlockedLog
 BadPaymentMethod
-BadStatusOfObject
 BadValueForParameterClientOrSupplier
 BankColorizeMovementName
 Banque
@@ -157,7 +153,6 @@ CSS
 Cache
 CalcModeLT
 CalculatedFromProductsToConsume
-CancelReception
 Candidatures
 CardFichinter
 CardProduct
@@ -200,7 +195,6 @@ ConnectingToStripeTerminal
 Constant
 ContactAddress
 ContactDefault_
-ContactSuperAdminForChange
 ContactUs
 Container
 Control
@@ -233,11 +227,9 @@ DeleteAvailabilities
 DeleteCalendar
 DeleteConferenceOrBooth
 DeleteEvaluation
-DeleteInventory
 DeleteJob
 DeleteKnowledgeRecord
 DeleteLoan
-DeleteMyObject
 DeleteOldFiles
 DeletePosition
 DeleteReception
@@ -286,14 +278,11 @@ Error sql
 ErrorADiscountThatHasBeenRemovedIsIncluded
 ErrorAccountancyCodeOnBankAccountNotDefined
 ErrorAccountancyCodeOnThirdPartyNotDefined
-ErrorBackToDraft
 ErrorBadEmail
 ErrorBadInvoice
 ErrorBadParameterCat
 ErrorBadParameterQty
-ErrorBadPhone
 ErrorBadSocialNetworkValue
-ErrorBadStatus
 ErrorBadValue
 ErrorBadValueForBatch
 ErrorCanNotDeleteDir
@@ -311,7 +300,6 @@ ErrorEmptyNameDic
 ErrorFailToCreateZip
 ErrorFailToOpenFile
 ErrorFaildToOpenFile
-ErrorFailedToAddUserAsContact
 ErrorFailedToConnect
 ErrorFailedToCopyProposal
 ErrorFailedToDeleteFile
@@ -322,9 +310,7 @@ ErrorFailedToLoadDiscount
 ErrorFailedToSetNewPassword
 ErrorFileNameInvalid
 ErrorImportOfChartLimitedToCurrentChart
-ErrorMAIN_ROUNDING_RULE_TOTCanMAIN_MAX_DECIMALS_TOT
 ErrorMailFromRequired
-ErrorNegativeValueNotAllowed
 ErrorNoAccountingModuleEnabled
 ErrorNoPhoneDefinedForThisUser
 ErrorNoUrl
@@ -337,7 +323,6 @@ ErrorObjectNoSupportedByFunction
 ErrorOccurredReviseAndRetry
 ErrorOnlyOrderNotDraftCanBeSentInMassAction
 ErrorOnlyProposalNotDraftCanBeSentInMassAction
-ErrorParamMustBeAnUrl
 ErrorPriceExpression
 ErrorProductIdIsMandatory
 ErrorSetupOfCountryMustBeDone
@@ -348,7 +333,6 @@ ErrorThirdPartyIdIsMandatory
 ErrorTicketIsNotValid
 ErrorTitreAlreadyExists
 ErrorUserFetch
-ErrorValueMustBeInteger
 ErrorValueTooHigh
 ErrorVerif
 ErrorWarehouseRequiredIntoReceptionLine
@@ -387,7 +371,6 @@ FailedToUncompressFile
 FailedToUpdatePrice
 FailedtoSetToApprove
 FailedtoSetToDeny
-FeatureNotAvailableWithThisDatabaseDriver
 FieldNotFoundInObject
 File encoding
 FileDidAlreadyExist
@@ -404,14 +387,12 @@ FullPathOrig
 Function_getNextValue_InModuleNotWorking
 Gantt
 GeneratePDF
-GeoIPLibVersion
 Get
 GetCompanyParentsError
 GlobalGroup
 GlobalVariableUpdaterHelp
 GlobalVariableUpdaterHelpFormat
 GlobalVariableUpdaterType
-GoOnTokenProviderToDeleteToken
 GoSourceInvoice
 Gzip
 HTTPBasicPassword
@@ -453,7 +434,6 @@ LdapUacf_
 Level
 Lifetime
 LinkedElementsInvalidDeleted
-LinkedToAConcialitedTransaction
 ListTicketsLinkToContract
 Load
 LocalTaxReport
@@ -524,7 +504,6 @@ Network
 NewAdherent
 NewAdherentAddress
 NewDeposit
-NewEMailTemplate
 NewLead
 NewPartnershipForm
 NewProperty
@@ -534,9 +513,7 @@ NoAuthorityURLDefined
 NoCurrencyRateSelected
 NoEntriesToShow
 NoEstablishmentFound
-NoMail
 NoModuleFound
-NoOperations
 NoReader
 NoRecordedUnpaidInvoices
 NoRecords
@@ -560,7 +537,6 @@ Note: The function password_hash exists on your PHP
 Notification
 Notify_
 Num
-NumberOfCopy
 NumberOfDonationsByMonth
 Numeric
 OK
@@ -614,14 +590,9 @@ Picto
 PlanStripe
 Poll
 Posts
-PredefinedInterventional
 PrevRangeToThisRange
 Print
-PrintDriver
-PrintModule
 PrintUserConfDesc
-PrinterId
-PrinterIdEmpty
 PrinterParameterEmpty
 Printing
 ProductCodeDesc
@@ -674,7 +645,6 @@ ResponseNonOK
 Results
 Retry
 Reverse
-RobotEmail
 Roles
 Rowid
 RulesPurchaseTurnoverCollectedOfExpenseAccounts
@@ -685,7 +655,6 @@ STATE_
 STATE_IPP_
 STRIPE_APPLICATION_FEE_PLATFORM
 ST_
-SaveFailed
 Saved
 Script
 SeeWikiPage
@@ -734,7 +703,6 @@ ShowPosition
 ShowProductAttribute
 ShowProductFournisseurPrice
 ShowProductOrService
-ShowProposal
 ShowRecruitmentCandidature
 ShowRecruitmentJobPosition
 ShowSearchFields
@@ -780,10 +748,7 @@ TargetType
 Targets
 Taxes
 Template
-TemplateIdEmpty
-TemplateNameEmpty
 Templates
-TestPrinterTemplate
 TestTemplateToPrinter
 Theme
 ThisIsInformationOnDocumentToSign
@@ -935,7 +900,6 @@ Dimension
 Don
 ECM
 EmptyMessageNotAllowedError
-ErrorInputRequired
 ErrorUpdating
 Extra
 FailedToConnectToSFTPAfterSSHAuthentication
