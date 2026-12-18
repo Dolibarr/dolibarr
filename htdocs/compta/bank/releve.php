@@ -456,10 +456,11 @@ if (empty($numref)) {
 
 	$morehtmlright = '';
 	$morehtmlright .= '<div class="pagination"><ul>';
+	// Link back to the list of statements of the account, before the arrows like with showrefnav() (the statement ref is already in the title)
+	$morehtmlright .= '<li class="noborder litext"><a href="'.dolPrintHTMLForAttributeUrl(DOL_URL_ROOT.'/compta/bank/releve.php?account='.((int) $object->id)).'">'.$langs->trans("BackToList").'</a></li>';
 	if ($foundprevious) {
 		$morehtmlright .= '<li class="pagination"><a class="paginationnext" href="'.$_SERVER["PHP_SELF"].'?num='.urlencode($foundprevious).'&amp;ve='.urlencode($ve).'&amp;account='.((int) $object->id).'"><i class="fa fa-chevron-left" title="'.dol_escape_htmltag($langs->trans("Previous")).'"></i></a></li>';
 	}
-	$morehtmlright .= '<li class="pagination"><span class="active">'.$langs->trans("AccountStatement")." ".$numref.'</span></li>';
 	if ($foundnext) {
 		$morehtmlright .= '<li class="pagination"><a class="paginationnext" href="'.$_SERVER["PHP_SELF"].'?num='.urlencode($foundnext).'&amp;ve='.urlencode($ve).'&amp;account='.((int) $object->id).'"><i class="fa fa-chevron-right" title="'.dol_escape_htmltag($langs->trans("Next")).'"></i></a></li>';
 	}
