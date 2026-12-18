@@ -687,6 +687,12 @@ if ($action == 'create' && $user->hasRight('projet', 'creer')) {
 
 	$defaultref = '';
 	$modele = getDolGlobalString('PROJECT_ADDON', 'mod_project_simple');
+	// Suggest an opportunity reference (OPP) when the opportunity flag is on. Mirror the usage_opportunity
+	// checkbox default below (checked unless the request explicitly passes a falsy value).
+	$usageopportunityforref = GETPOSTISSET('usage_opportunity') ? GETPOSTINT('usage_opportunity') : 1;
+	if (getDolGlobalInt('PROJECT_USE_OPPORTUNITIES') >= 1 && $usageopportunityforref) {
+		$modele = getDolGlobalString('PROJECT_LEAD_ADDON', 'mod_lead_simple');
+	}
 
 	// Search template files
 	$file = '';
