@@ -838,4 +838,4 @@ UPDATE llx_accounting_system SET label = 'Plan comptable de base de Nouvelle-Cal
 
 -- update cancelled status for proposal
 UPDATE llx_propal set fk_statut=9 where fk_statut=-1;
-INSERT INTO llx_c_propalst(id,code,label,active,sortorder) VALUES(9,'PR_CANCELLED','Annulée',1,0);
+INSERT INTO llx_c_propalst(id,code,label,active,sortorder) VALUES (9,'PR_CANCELLED','Annulée',1,0);
