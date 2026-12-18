@@ -191,6 +191,7 @@ if (empty($reshook)) {
 
 				$qty_stock = $line->qty_stock;
 				$qty_view = $line->qty_view;		// The quantity viewed by inventorier, the qty we target
+				$idstockmove = 0;
 
 
 				// Load real stock we have now.
@@ -249,12 +250,10 @@ if (empty($reshook)) {
 							break;
 						}
 
-						// Update line with id of stock movement (and the start quantity if it has changed this last recording)
+						// Update line with id of stock movement and the stock just before closing (so qty_stock + movement = qty_view)
 						$sqlupdate = "UPDATE ".MAIN_DB_PREFIX."inventorydet";
 						$sqlupdate .= " SET fk_movement = ".((int) $idstockmove);
-						if ($qty_stock != $realqtynow) {
-							$sqlupdate .= ", qty_stock = ".((float) $realqtynow);
-						}
+						$sqlupdate .= ", qty_stock = ".((float) $realqtynow);
 						$sqlupdate .= " WHERE rowid = ".((int) $line->rowid);
 						$resqlupdate = $db->query($sqlupdate);
 						if (! $resqlupdate) {
@@ -286,6 +285,19 @@ if (empty($reshook)) {
 								break;
 							}
 						}
+					}
+				}
+
+				// A line without stock movement (not counted or no difference) must also keep the stock just before closing
+				if ($idstockmove == 0 && (float) $qty_stock != (float) $realqtynow) {
+					$sqlupdate = "UPDATE ".MAIN_DB_PREFIX."inventorydet";
+					$sqlupdate .= " SET qty_stock = ".((float) $realqtynow);
+					$sqlupdate .= " WHERE rowid = ".((int) $line->rowid);
+					$resqlupdate = $db->query($sqlupdate);
+					if (! $resqlupdate) {
+						$error++;
+						setEventMessages($db->lasterror(), null, 'errors');
+						break;
 					}
 				}
 				$i++;
@@ -1047,7 +1059,7 @@ if ($object->status == $object::STATUS_DRAFT || $object->status == $object::STAT
 	// Expected quantity = If inventory is open: Quantity currently in stock (may change if stock movement are done during the inventory)
 	print '<td class="right">'.$form->textwithpicto($langs->trans("ExpectedQty"), $langs->trans("QtyCurrentlyKnownInStock")).'</td>';
 } else {
-	// Expected quantity = If inventory is closed: Quantity we had in stock when we start the inventory.
+	// Expected quantity = If inventory is closed: Quantity we had in stock just before closing the inventory (before its stock movements).
 	print '<td class="right">'.$form->textwithpicto($langs->trans("ExpectedQty"), $langs->trans("QtyInStockWhenInventoryWasValidated")).'</td>';
 }
 if (getDolGlobalString('INVENTORY_MANAGE_REAL_PMP')) {
@@ -1195,7 +1207,7 @@ if ($resql) {
 		}
 
 		// Expected quantity = If inventory is open: Quantity currently in stock (may change if stock movement are done during the inventory)
-		// Expected quantity = If inventory is closed: Quantity we had in stock when we start the inventory.
+		// Expected quantity = If inventory is closed: Quantity we had in stock just before closing the inventory (before its stock movements).
 		print '<td class="right expectedqty" id="id_'.$obj->rowid.'" title="Stock viewed at last update: '.$obj->qty_stock.'">';
 		$valuetoshow = $obj->qty_stock;
 		// For inventory not yet close, we overwrite with the real value in stock now
