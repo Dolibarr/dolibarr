@@ -144,7 +144,7 @@ if (!$error && isset($toselect) && is_array($toselect) && count($toselect) > $ma
 // lists and the cards (entity, third parties of the sales representative, projects the user can see...).
 // The check must also run when the treatment was called with action=xxx&confirm=yes and not only with massaction=xxx,
 // because the confirmation dialog of the lists posts exactly action=xxx&confirm=yes.
-if (!$error && ($massaction || (isset($action) && $action && isset($confirm) && $confirm == 'yes')) && !empty($toselect) && is_array($toselect)) {
+if (!$error && ($massaction || (GETPOST('action', 'alpha') !== '' && GETPOST('confirm', 'alpha') == 'yes')) && !empty($toselect) && is_array($toselect)) {
 	$objecttmpforaccesscheck = new $objectclass($db);
 	$refusedids = getObjectIdsRefusedToUser($user, $objecttmpforaccesscheck, $toselect);
 	if (!empty($refusedids)) {
