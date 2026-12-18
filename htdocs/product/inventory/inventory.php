@@ -250,7 +250,9 @@ if (empty($reshook)) {
 							break;
 						}
 
-						// Update line with id of stock movement and the stock just before closing (so qty_stock + movement = qty_view)
+						// Update line with id of stock movement and the stock just before closing
+						// because the qty_stock (value found just before recording movement) may not be up to date if movement were done after the init (the inventory start).
+						// So we are sure that qty_stock + qty of movement = qty_view
 						$sqlupdate = "UPDATE ".MAIN_DB_PREFIX."inventorydet";
 						$sqlupdate .= " SET fk_movement = ".((int) $idstockmove);
 						$sqlupdate .= ", qty_stock = ".((float) $realqtynow);
@@ -289,6 +291,9 @@ if (empty($reshook)) {
 				}
 
 				// A line without stock movement (not counted or no difference) must also keep the stock just before closing
+				// Update line with the stock just before closing for case the movement was 0
+				// because the qty_stock (value found just before recording movement) may not be up to date if a movement were done after the init (the inventory start) and qty after become same than qty view.
+				// So we are sure that qty_stock + qty of movement = qty_view
 				if ($idstockmove == 0 && (float) $qty_stock != (float) $realqtynow) {
 					$sqlupdate = "UPDATE ".MAIN_DB_PREFIX."inventorydet";
 					$sqlupdate .= " SET qty_stock = ".((float) $realqtynow);
