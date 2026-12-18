@@ -2168,6 +2168,9 @@ class SecurityTest extends CommonClassTest
 		$dolibarr_main_disable_totp = '0';
 		// Without an encryption key no TOTP can be saved, so none is ever required
 		$canstore = (strpos(dolEncrypt('totp'), 'dolcrypt:') === 0);
+		// Without an entity module, the setup is the one of $conf
+		$savmulticompany = isset($conf->modules['multicompany']) ? $conf->modules['multicompany'] : null;
+		unset($conf->modules['multicompany']);
 
 		$internal = new User($db);
 		$internal->id = 1;
@@ -2199,6 +2202,99 @@ class SecurityTest extends CommonClassTest
 
 		foreach ($saved as $constname => $value) {
 			$conf->global->$constname = $value;
+		}
+		$dolibarr_main_disable_totp = $savdisabletotp;
+		if ($savmulticompany !== null) {
+			$conf->modules['multicompany'] = $savmulticompany;
+		}
+
+		return 0;
+	}
+
+	/**
+	 * testDolTotpIsRequiredWithEntities
+	 * With an entity module, the requirement must not depend on the entity loaded in $conf, which may be chosen by the client.
+	 *
+	 * @return	int
+	 */
+	public function testDolTotpIsRequiredWithEntities()
+	{
+		global $conf, $db;
+
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
+
+		global $dolibarr_main_disable_totp;
+		$savdisabletotp = isset($dolibarr_main_disable_totp) ? $dolibarr_main_disable_totp : null;
+		$dolibarr_main_disable_totp = '0';
+		$savmulticompany = isset($conf->modules['multicompany']) ? $conf->modules['multicompany'] : null;
+		$conf->modules['multicompany'] = 'multicompany';
+		$savtransverse = getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE');
+		$conf->global->MULTICOMPANY_TRANSVERSE_MODE = '';
+		$savallowtotp = getDolGlobalString('MAIN_SECURITY_ALLOW_TOTP');
+		$canstore = (strpos(dolEncrypt('totp'), 'dolcrypt:') === 0);
+
+		// Users of entities that are not used by the test database, and that belong to no group. The setups read are kept for the
+		// request by user and entity, so each check uses another user id.
+		$entityfree = 9901;
+		$entityrequiring = 9902;
+		$newuser = function ($id, $entity) use ($db) {
+			$tmpuser = new User($db);
+			$tmpuser->id = $id;
+			$tmpuser->socid = 0;
+			$tmpuser->entity = $entity;
+			return $tmpuser;
+		};
+
+		if (dolTotpIsRequired($db, $newuser(999999900, $entityfree), $entityfree)) {
+			$conf->global->MULTICOMPANY_TRANSVERSE_MODE = $savtransverse;
+			if ($savmulticompany === null) {
+				unset($conf->modules['multicompany']);
+			}
+			$dolibarr_main_disable_totp = $savdisabletotp;
+			$this->markTestSkipped('The setup of the test database already requires a 2FA in all the entities');
+		}
+
+		dolibarr_set_const($db, 'MAIN_SECURITY_ALLOW_TOTP', '1', 'chaine', 0, '', $entityrequiring);
+		dolibarr_set_const($db, 'MAIN_SECURITY_TOTP_REQUIRED_FOR_INTERNAL', '1', 'chaine', 0, '', $entityrequiring);
+		$conf->global->MAIN_SECURITY_ALLOW_TOTP = '';	// The setup of the entity loaded in $conf is not used
+
+		$this->assertFalse(dolTotpIsRequired($db, $newuser(999999901, $entityfree), $entityfree), 'Not required for a user who logs into an entity of his that does not require it');
+		$this->assertEquals($canstore, dolTotpIsRequired($db, $newuser(999999902, $entityfree), $entityrequiring), 'Required for a user who logs into an entity that requires it, whatever the entity of $conf');
+		$this->assertEquals($canstore, dolTotpIsRequired($db, $newuser(999999903, $entityrequiring), $entityfree), 'Required for a user whose own entity requires it, whatever the entity he logs into');
+		$this->assertEquals($canstore, dolTotpIsRequired($db, $newuser(999999904, 0), $entityfree), 'Required for a superadmin, who can enter the entity that requires it');
+		$this->assertFalse(dolTotpIsRequired($db, $newuser(999999905, $entityrequiring)), 'Without an entity given, the setup of $conf is used');
+
+		// In transverse mode the users are stored in the master entity: their own entity is not one they necessarily enter
+		$conf->global->MULTICOMPANY_TRANSVERSE_MODE = '1';
+		$this->assertFalse(dolTotpIsRequired($db, $newuser(999999906, $entityrequiring), $entityfree), 'In transverse mode, not required by the own entity of a user who has no group in it');
+		$this->assertEquals($canstore, dolTotpIsRequired($db, $newuser(999999907, $entityrequiring), $entityrequiring), 'In transverse mode, required for a user who logs into an entity that requires it');
+
+		// The pages read the setup of $conf only: the requirement computed at login with all the entities is kept in session for the user
+		$savsession = array('dol_authmode' => $_SESSION['dol_authmode'] ?? null, 'dol_totp_requiredatlogin' => $_SESSION['dol_totp_requiredatlogin'] ?? null);
+		$_SESSION['dol_authmode'] = 'dolibarr';
+		$_SESSION['dol_totp_requiredatlogin'] = 999999909;
+		$this->assertTrue(dolTotpMustEnroll($db, $newuser(999999909, $entityfree)), 'Must enroll when the login found a requirement, whatever the setup of $conf');
+		$this->assertFalse(dolTotpMustEnroll($db, $newuser(999999910, $entityfree)), 'The requirement found at login applies to the user who logged in only');
+		foreach ($savsession as $key => $value) {
+			if ($value === null) {
+				unset($_SESSION[$key]);
+			} else {
+				$_SESSION[$key] = $value;
+			}
+		}
+
+		// The TOTP must be allowed in the entity that requires it
+		dolibarr_set_const($db, 'MAIN_SECURITY_ALLOW_TOTP', '0', 'chaine', 0, '', $entityrequiring);
+		$this->assertFalse(dolTotpIsRequired($db, $newuser(999999908, $entityfree), $entityrequiring), 'Not required by an entity that does not allow the TOTP');
+
+		dolibarr_del_const($db, 'MAIN_SECURITY_ALLOW_TOTP', $entityrequiring);
+		dolibarr_del_const($db, 'MAIN_SECURITY_TOTP_REQUIRED_FOR_INTERNAL', $entityrequiring);
+		$conf->global->MAIN_SECURITY_ALLOW_TOTP = $savallowtotp;
+		$conf->global->MULTICOMPANY_TRANSVERSE_MODE = $savtransverse;
+		if ($savmulticompany !== null) {
+			$conf->modules['multicompany'] = $savmulticompany;
+		} else {
+			unset($conf->modules['multicompany']);
 		}
 		$dolibarr_main_disable_totp = $savdisabletotp;
 

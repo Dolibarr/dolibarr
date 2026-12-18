@@ -167,6 +167,8 @@ if (isModEnabled('multicompany') && $user->id != $id && !empty($user->entity)
 // A user to whom the security setup imposes a TOTP can set it up without the permission to change their password: this page is the only one they can reach
 $mustenrolltotp = ($id > 0 && $user->id == $id && dolTotpMustEnroll($db, $user));
 $permissiontoenrolltotp = ($id > 0 && $user->id == $id && ($permissiontoeditpasswordandsee || $mustenrolltotp));
+// With an entity module, the TOTP may be required by the setup of another entity of the user: the enrollment is then possible even if not allowed in the current one
+$totpallowed = (getDolGlobalString('MAIN_SECURITY_ALLOW_TOTP') || $mustenrolltotp);
 
 
 /*
@@ -204,7 +206,7 @@ if (empty($reshook)) {
 	}
 
 	// Action to start a TOTP enrollment. A user enrolls only for themselves, so the secret is never known by anybody else.
-	if ($action == 'addtotp' && $permissiontoenrolltotp && getDolGlobalString('MAIN_SECURITY_ALLOW_TOTP') && !dolTotpIsDisabledByConf()) {
+	if ($action == 'addtotp' && $permissiontoenrolltotp && $totpallowed && !dolTotpIsDisabledByConf()) {
 		if (dolTotpGetEnrollment($db, $object->id) !== null) {
 			setEventMessages($langs->trans("TOTPAlreadyEnrolled"), null, 'warnings');
 			$action = '';
@@ -216,7 +218,7 @@ if (empty($reshook)) {
 
 	// Action to confirm a TOTP enrollment with a first valid code, which proves the application is correctly set up.
 	// The user is authenticated and sees the secret on the same page, so there is nothing to guess: the attempts are capped only to be safe.
-	if ($action == 'confirmtotp' && $permissiontoenrolltotp && getDolGlobalString('MAIN_SECURITY_ALLOW_TOTP') && !dolTotpIsDisabledByConf()) {
+	if ($action == 'confirmtotp' && $permissiontoenrolltotp && $totpallowed && !dolTotpIsDisabledByConf()) {
 		$enroll = empty($_SESSION['dol_totp_enroll'][$object->id]) ? array() : $_SESSION['dol_totp_enroll'][$object->id];
 		if (empty($enroll['secret']) || $enroll['expire'] < dol_now()) {
 			unset($_SESSION['dol_totp_enroll'][$object->id]);
@@ -389,7 +391,7 @@ print $hiddenpopupinputs;
 
 // A user has at most one enrollment, and enrolls only for themselves
 $totpenrollment = dolTotpGetEnrollment($db, $object->id);
-$cancreatetotp = ($permissiontoenrolltotp && getDolGlobalString('MAIN_SECURITY_ALLOW_TOTP') && !dolTotpIsDisabledByConf() && $totpenrollment === null);
+$cancreatetotp = ($permissiontoenrolltotp && $totpallowed && !dolTotpIsDisabledByConf() && $totpenrollment === null);
 
 // When the enrollment is not possible, the tooltip of the button gives the reason
 $newbuttonstatus = 1;
@@ -398,7 +400,7 @@ if (!$cancreatetotp) {
 	if ($totpenrollment !== null) {
 		$newbuttonstatus = -2;
 		$newbuttonhelp = $langs->transnoentitiesnoconv("TOTPAlreadyEnrolled");
-	} elseif (!getDolGlobalString('MAIN_SECURITY_ALLOW_TOTP')) {
+	} elseif (!$totpallowed) {
 		$newbuttonstatus = -2;
 		$newbuttonhelp = $langs->transnoentitiesnoconv("FeatureDisabled");
 	} elseif (dolTotpIsDisabledByConf()) {

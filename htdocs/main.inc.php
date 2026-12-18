@@ -1279,7 +1279,8 @@ if (!defined('NOLOGIN')) {
 
 	// Check if user must set up a two-factor authentication before going further: when the security setup requires one and it is not done yet,
 	// only the setup page of the user, the logout and the page of a password to change (asked for first) can be reached. Checked on every page.
-	if (getDolGlobalString('MAIN_SECURITY_ALLOW_TOTP') && (getDolGlobalInt('MAIN_SECURITY_TOTP_REQUIRED_FOR_INTERNAL') || getDolGlobalInt('MAIN_SECURITY_TOTP_REQUIRED_FOR_EXTERNAL') || getDolGlobalString('MAIN_SECURITY_TOTP_REQUIRED_FOR_GROUPS'))) {
+	// The setup of the current entity is in $conf. The requirement computed at login with all the entities of the user is kept in session.
+	if (!empty($_SESSION['dol_totp_requiredatlogin']) || (getDolGlobalString('MAIN_SECURITY_ALLOW_TOTP') && (getDolGlobalInt('MAIN_SECURITY_TOTP_REQUIRED_FOR_INTERNAL') || getDolGlobalInt('MAIN_SECURITY_TOTP_REQUIRED_FOR_EXTERNAL') || getDolGlobalString('MAIN_SECURITY_TOTP_REQUIRED_FOR_GROUPS')))) {
 		include_once DOL_DOCUMENT_ROOT.'/core/lib/security2.lib.php';
 		if (dolTotpMustEnroll($db, $user)) {
 			// SCRIPT_NAME and not PHP_SELF, which ends with the path info anybody can add to the URL (/societe/list.php/user/logout.php)

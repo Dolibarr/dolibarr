@@ -977,20 +977,37 @@ function dolTotpIsDisabledByConf()
  *  Tell if the security setup requires the TOTP two-factor authentication for a user: for all the internal users, all the external
  *  users or the members of some groups. Never required when this instance can't store a secret, nor when the rescue option of conf.php
  *  disables the two-factor authentication (an enrollment is then refused), so nobody is locked out of its setup.
+ *  With an entity module and an entity given, the setup of every entity the user can enter is used, and not the one loaded in $conf: the
+ *  entity of the request may be chosen by the client, and the credentials checked now (password, API key got with it) open the other
+ *  entities of the user too. Without an entity given, the setup of $conf is used: the pages of an opened session load it for the entity
+ *  the user works in, so a switch to another entity applies its setup on the next page.
  *
  *  @param		DoliDB		$db				Database handler
  *  @param		User		$user			User to test
+ *  @param		int			$entity			Entity the user logs into (login page, API, DAV, web services), or 0 to use the setup of $conf
  *  @return		bool						True if this user must use a TOTP
- *  @see dolTotpMustEnroll()
+ *  @see dolTotpMustEnroll(), dolTotpGetRequirementSetups()
  */
-function dolTotpIsRequired($db, $user)
+function dolTotpIsRequired($db, $user, $entity = 0)
 {
-	if (!getDolGlobalString('MAIN_SECURITY_ALLOW_TOTP') || dolTotpIsDisabledByConf() || empty($user->id)) {
+	if (dolTotpIsDisabledByConf() || empty($user->id)) {
 		return false;
 	}
 
-	$required = (empty($user->socid) ? getDolGlobalInt('MAIN_SECURITY_TOTP_REQUIRED_FOR_INTERNAL') : getDolGlobalInt('MAIN_SECURITY_TOTP_REQUIRED_FOR_EXTERNAL')) > 0;
-	$groupids = array_filter(array_map('intval', explode(',', getDolGlobalString('MAIN_SECURITY_TOTP_REQUIRED_FOR_GROUPS'))));
+	$setups = dolTotpGetRequirementSetups($db, $user, $entity);
+	$required = !is_array($setups);	// We fail closed: the user is asked to set up a TOTP rather than let in with the password only
+	$groupids = array();
+	if (is_array($setups)) {
+		foreach ($setups as $setup) {
+			if (empty($setup['MAIN_SECURITY_ALLOW_TOTP'])) {
+				continue;
+			}
+			if ((int) (empty($user->socid) ? $setup['MAIN_SECURITY_TOTP_REQUIRED_FOR_INTERNAL'] : $setup['MAIN_SECURITY_TOTP_REQUIRED_FOR_EXTERNAL']) > 0) {
+				$required = true;
+			}
+			$groupids = array_merge($groupids, array_filter(array_map('intval', explode(',', (string) $setup['MAIN_SECURITY_TOTP_REQUIRED_FOR_GROUPS']))));
+		}
+	}
 	if (!$required && !empty($groupids)) {
 		$sql = "SELECT COUNT(ug.rowid) as nb FROM ".$db->prefix()."usergroup_user as ug";
 		$sql .= " WHERE ug.fk_user = ".((int) $user->id)." AND ug.fk_usergroup IN (".$db->sanitize(implode(',', $groupids)).")";
@@ -1015,6 +1032,120 @@ function dolTotpIsRequired($db, $user)
 }
 
 /**
+ *  Return the setups of the two-factor authentication requirement to apply to a user. Without an entity module, or without an entity
+ *  given, this is the setup loaded in $conf. With an entity module and an entity given, these are the setups that require a 2FA in the
+ *  entities the user can enter: the entity he logs into, the entities of his groups and his own entity, or all of them for a superadmin.
+ *  They are read from the database (once per request and user) and not from $conf, which may have been loaded for another entity.
+ *
+ *  @param		DoliDB		$db				Database handler
+ *  @param		User		$user			User to test
+ *  @param		int			$entity			Entity the user logs into, or 0 to use the setup of $conf
+ *  @return		array<int,array<string,string>>|int<-1,-1>		List of setups (constant name => value), or -1 if error
+ *  @see dolTotpIsRequired()
+ */
+function dolTotpGetRequirementSetups($db, $user, $entity = 0)
+{
+	$constnames = array('MAIN_SECURITY_ALLOW_TOTP', 'MAIN_SECURITY_TOTP_REQUIRED_FOR_INTERNAL', 'MAIN_SECURITY_TOTP_REQUIRED_FOR_EXTERNAL', 'MAIN_SECURITY_TOTP_REQUIRED_FOR_GROUPS');
+
+	if (!isModEnabled('multicompany') || $entity <= 0) {
+		$setup = array();
+		foreach ($constnames as $constname) {
+			$setup[$constname] = getDolGlobalString($constname);
+		}
+		return array($setup);
+	}
+
+	static $cache = array();
+	$cachekey = ((int) $user->id).'_'.((int) $entity);
+	if (isset($cache[$cachekey])) {
+		return $cache[$cachekey];
+	}
+	$cache[$cachekey] = dolTotpReadRequirementSetups($db, $user, (int) $entity, $constnames);
+
+	return $cache[$cachekey];
+}
+
+/**
+ *  Read from the database the setups that require a two-factor authentication in the entities a user can enter.
+ *
+ *  @param		DoliDB		$db				Database handler
+ *  @param		User		$user			User to test
+ *  @param		int			$entity			Entity the user logs into
+ *  @param		string[]	$constnames		Names of the constants of the requirement
+ *  @return		array<int,array<string,string>>|int<-1,-1>		List of setups (constant name => value), or -1 if error
+ *  @see dolTotpGetRequirementSetups()
+ */
+function dolTotpReadRequirementSetups($db, $user, $entity, $constnames)
+{
+	// Constants of all the entities: those of the entity 0 apply to every entity, those of an entity override them, and the environment overrides both (as in Conf::setValues())
+	$sqlnames = array();
+	$envsetup = array();
+	foreach ($constnames as $constname) {
+		$sqlnames[] = "name = ".$db->encrypt($constname);
+		if (isset($_SERVER['DOLIBARR_'.$constname])) {
+			$envsetup[$constname] = (string) $_SERVER['DOLIBARR_'.$constname];
+		} elseif (isset($_ENV['DOLIBARR_'.$constname])) {
+			$envsetup[$constname] = (string) $_ENV['DOLIBARR_'.$constname];
+		}
+	}
+	$sql = "SELECT ".$db->decrypt('name')." as name, ".$db->decrypt('value')." as value, entity";
+	$sql .= " FROM ".$db->prefix()."const";
+	$sql .= " WHERE (".implode(' OR ', $sqlnames).")";
+	$resql = $db->query($sql);
+	if (!$resql) {
+		dol_syslog("dolTotpReadRequirementSetups ".$db->lasterror(), LOG_ERR);
+		return -1;
+	}
+	$constsbyentity = array();
+	while ($obj = $db->fetch_object($resql)) {
+		if (in_array($obj->name, $constnames)) {
+			$constsbyentity[(int) $obj->entity][$obj->name] = (string) dolDecrypt($obj->value);
+		}
+	}
+	$db->free($resql);
+
+	// Setups that require a 2FA, by entity. The key 0 is the setup of the entities that have none of their own.
+	$requiringsetups = array();
+	foreach (array_unique(array_merge(array(0), array_keys($constsbyentity))) as $tmpentity) {
+		$setup = array_merge(array_fill_keys($constnames, ''), (empty($constsbyentity[0]) ? array() : $constsbyentity[0]), (($tmpentity > 0 && !empty($constsbyentity[$tmpentity])) ? $constsbyentity[$tmpentity] : array()), $envsetup);
+		if (!empty($setup['MAIN_SECURITY_ALLOW_TOTP']) && ((int) $setup['MAIN_SECURITY_TOTP_REQUIRED_FOR_INTERNAL'] > 0 || (int) $setup['MAIN_SECURITY_TOTP_REQUIRED_FOR_EXTERNAL'] > 0 || $setup['MAIN_SECURITY_TOTP_REQUIRED_FOR_GROUPS'] !== '')) {
+			$requiringsetups[$tmpentity] = $setup;
+		}
+	}
+	if (empty($requiringsetups) || empty($user->entity)) {
+		return array_values($requiringsetups);	// A superadmin can enter all the entities
+	}
+
+	// Entities the user can enter: the one he logs into, the entities of his groups and, except in transverse mode where all the users
+	// are stored in the master entity, his own entity
+	$userentities = array((int) $entity);
+	if (!getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
+		$userentities[] = (int) $user->entity;
+	}
+	$sql = "SELECT DISTINCT ug.entity FROM ".$db->prefix()."usergroup_user as ug";
+	$sql .= " WHERE ug.fk_user = ".((int) $user->id);
+	$resql = $db->query($sql);
+	if (!$resql) {
+		dol_syslog("dolTotpReadRequirementSetups ".$db->lasterror(), LOG_ERR);
+		return -1;
+	}
+	while ($obj = $db->fetch_object($resql)) {
+		$userentities[] = (int) $obj->entity;
+	}
+	$db->free($resql);
+
+	$setups = array();
+	foreach (array_unique($userentities) as $tmpentity) {
+		$key = (isset($constsbyentity[$tmpentity]) ? $tmpentity : 0);
+		if ($tmpentity > 0 && isset($requiringsetups[$key])) {
+			$setups[] = $requiringsetups[$key];
+		}
+	}
+
+	return $setups;
+}
+
+/**
  *  Tell if the logged user must set up a TOTP before going further: the security setup requires one for this user, none is set up yet,
  *  and the session was opened with a mode that asks for the second step.
  *
@@ -1029,7 +1160,9 @@ function dolTotpMustEnroll($db, $user)
 		return false;	// The second step is asked only with these modes, the others check the user their own way
 	}
 
-	if (!dolTotpIsRequired($db, $user) || dolTotpGetEnrollment($db, $user->id) !== null) {
+	// The requirement of $conf, or the one computed at login with all the entities of the user (see dolTotpStartSecondFactor())
+	$requiredatlogin = (!empty($_SESSION['dol_totp_requiredatlogin']) && (int) $_SESSION['dol_totp_requiredatlogin'] == (int) $user->id && !dolTotpIsDisabledByConf());
+	if ((!$requiredatlogin && !dolTotpIsRequired($db, $user)) || dolTotpGetEnrollment($db, $user->id) !== null) {
 		return false;
 	}
 
@@ -1064,15 +1197,21 @@ function dolTotpStartSecondFactor($db, $login, $entity)
 		$_SESSION["dol_loginmesg"] = $langs->transnoentitiesnoconv("ErrorCantLoadUserFromDolibarrDatabase", $login);
 		return '';
 	}
+	unset($_SESSION['dol_totp_requiredatlogin']);
 	$enrollment = dolTotpGetEnrollment($db, $tmpuser->id);
 	if ($enrollment === null) {
 		// A user to whom the security setup imposes a two-factor authentication and who has a passkey for it must log in with the passkey: the password alone is refused
 		require_once DOL_DOCUMENT_ROOT.'/core/lib/passkey.lib.php';
-		if (dolTotpIsRequired($db, $tmpuser) && passkeyUserHasPasskey($db, $tmpuser->id)) {
+		$required = dolTotpIsRequired($db, $tmpuser, (int) $entity);
+		if ($required && passkeyUserHasPasskey($db, $tmpuser->id)) {
 			dol_syslog("dolTotpStartSecondFactor: password refused for ".$login.", a two-factor authentication is required and this user has a passkey for it", LOG_NOTICE);
 			$langs->load("users");
 			$_SESSION["dol_loginmesg"] = $langs->transnoentitiesnoconv("PasskeyRequiredForLogin");
 			return '';
+		}
+		if ($required) {
+			// Kept for the session: the pages read the setup of the current entity only, this one was computed with all the entities of the user
+			$_SESSION['dol_totp_requiredatlogin'] = (int) $tmpuser->id;
 		}
 		return $login;		// No 2FA for this user, the password is enough
 	}

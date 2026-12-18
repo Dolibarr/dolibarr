@@ -150,7 +150,7 @@ class Login
 
 		// A password alone must not be enough for a user with a two-factor authentication, or who must set one up: such a user gets the API key from the backoffice.
 		// The answer is the same as for a bad password, so it does not tell that the password is right.
-		if (!dolTotpIsDisabledByConf() && (dolTotpGetEnrollment($this->db, $tmpuser->id) !== null || dolTotpIsRequired($this->db, $tmpuser))) {
+		if (!dolTotpIsDisabledByConf() && (dolTotpGetEnrollment($this->db, $tmpuser->id) !== null || dolTotpIsRequired($this->db, $tmpuser, (int) $entity))) {
 			dol_syslog("Login API refused for ".$login.": two-factor authentication is enabled or required, the API key must be used", LOG_WARNING);
 			$this->_callTriggerLoginFailed($login, 'TOTPRequired');
 			throw new RestException(403, 'Access denied');
