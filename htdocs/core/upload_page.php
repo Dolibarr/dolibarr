@@ -153,6 +153,15 @@ if (!isModEnabled('ai')) {
 	accessforbidden('ErrorAIModuleNotActive', 1, 1, 1);
 }
 
+$canUploadSupplierInvoice = isModEnabled('supplier_invoice') && ($user->hasRight('fournisseur', 'facture', 'creer') || $user->hasRight('supplier_invoice', 'creer'));
+$canUploadExpenseReport = isModEnabled('expensereport') && ($user->hasRight('expensereport', 'creer') || (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && $user->hasRight('expensereport', 'writeall_advance')));
+$canUploadSalaries = isModEnabled('salaries') && $user->hasRight('salaries', 'write');
+$canUploadTax = isModEnabled('tax') && $user->hasRight('tax', 'charges', 'creer');
+
+if (!$canUploadSupplierInvoice && !$canUploadExpenseReport && !$canUploadSalaries && !$canUploadTax) {
+	accessforbidden();
+}
+
 if ($action == 'displayfile') {	// Test on permission not required here. Only files uploaded by the current user are returned: the file name embeds the user id.
 	$filetodisplay = dol_sanitizeFileName(GETPOST('originalfilename', 'alphanohtml'));
 	$mimetodisplay = dol_mimetype($filetodisplay);
@@ -699,7 +708,7 @@ $uploadform = '';
 if (empty($action)) {
 	$uploadform = '<div class="display-flex">';
 
-	if (isModEnabled('supplier_invoice')) {
+	if ($canUploadSupplierInvoice) {
 		$prodtext = $langs->trans("RefOrLabel");
 
 		$langs->load("bills");
@@ -730,7 +739,7 @@ if (empty($action)) {
 	}
 
 	// Form to upload an expense report
-	if (isModEnabled('expensereport')) {
+	if ($canUploadExpenseReport) {
 		$langs->load("trips");
 		$uploadform .= '
 		<div id="userexpensereport" class="flex-item flex-item-uploadfile">'.img_picto('', 'expensereport', 'class="fa-2x"').'<br>
@@ -756,7 +765,7 @@ if (empty($action)) {
 
 
 	// Form to upload a salary document
-	if (isModEnabled('salaries')) {
+	if ($canUploadSalaries) {
 		$langs->load("salaries");
 		$uploadform .= '
 		<div id="userpayroll" class="flex-item flex-item-uploadfile">'.img_picto('', 'salary', 'class="fa-2x"').'<br>
@@ -774,7 +783,7 @@ if (empty($action)) {
 	}
 
 	// Form to upload a salary document
-	if (isModEnabled('tax')) {
+	if ($canUploadTax) {
 		$langs->loadLangs(array("compta"));
 		$uploadform .= '
 		<div id="socialcontribution" class="flex-item flex-item-uploadfile">'.img_picto('', 'invoice', 'class="fa-2x"').'<br>
