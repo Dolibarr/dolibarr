@@ -158,10 +158,6 @@ $canUploadExpenseReport = isModEnabled('expensereport') && ($user->hasRight('exp
 $canUploadSalaries = isModEnabled('salaries') && $user->hasRight('salaries', 'write');
 $canUploadTax = isModEnabled('tax') && $user->hasRight('tax', 'charges', 'creer');
 
-if (!$canUploadSupplierInvoice && !$canUploadExpenseReport && !$canUploadSalaries && !$canUploadTax) {
-	accessforbidden();
-}
-
 if ($action == 'displayfile') {	// Test on permission not required here. Only files uploaded by the current user are returned: the file name embeds the user id.
 	$filetodisplay = dol_sanitizeFileName(GETPOST('originalfilename', 'alphanohtml'));
 	$mimetodisplay = dol_mimetype($filetodisplay);
@@ -180,10 +176,16 @@ if ($action == 'displayfile') {	// Test on permission not required here. Only fi
 	exit(0);
 }
 
-if ($action == 'uploadfile') {	// Test on permission not required here. Done later
+if ($action == 'uploadfile') {	// Test on permission is done below, according to modulepart
 	if (!$modulepart) {			// Should not happen
 		print 'Error, modulepart param is empty';
 		exit(1);
+	}
+
+	// The zones of a user without permission are not usable, but the request may still be forged
+	$permissiontoupload = array('fournisseur' => $canUploadSupplierInvoice, 'invoice_supplier' => $canUploadSupplierInvoice, 'expensereport' => $canUploadExpenseReport, 'salaries' => $canUploadSalaries, 'chargesociales' => $canUploadTax);
+	if (isset($permissiontoupload[$modulepart]) && !$permissiontoupload[$modulepart]) {
+		accessforbidden();
 	}
 
 	// $modulepart can be 'invoice_supplier', ...
@@ -736,6 +738,14 @@ if (empty($action)) {
 		<small class="opacitymedium">'.$langs->trans("OrClickToSelectAFile").'...</small>
 		</div>
 		</div>';
+	} elseif (isModEnabled('supplier_invoice')) {
+		$langs->load("bills");
+		$uploadform .= '
+		<div class="flex-item flex-item-uploadfile opacitymedium cursornotallowed">'.img_picto('', 'bill', 'class="fa-2x"').'<br>
+		<div>'.$langs->trans("SupplierInvoice").'<br><br>
+		<small>'.$langs->trans("NotEnoughPermissions").'</small>
+		</div>
+		</div>';
 	}
 
 	// Form to upload an expense report
@@ -761,6 +771,14 @@ if (empty($action)) {
 		<small class="opacitymedium">'.$langs->trans("OrClickToSelectAFile").'...</small>
 		</div>
 		</div>';
+	} elseif (isModEnabled('expensereport')) {
+		$langs->load("trips");
+		$uploadform .= '
+		<div class="flex-item flex-item-uploadfile opacitymedium cursornotallowed">'.img_picto('', 'expensereport', 'class="fa-2x"').'<br>
+		<div>'.$langs->trans("ExpenseReport").'<br><br>
+		<small>'.$langs->trans("NotEnoughPermissions").'</small>
+		</div>
+		</div>';
 	}
 
 
@@ -778,6 +796,14 @@ if (empty($action)) {
 
 		$uploadform .= '<br>
 		<small class="opacitymedium">'.$langs->trans("OrClickToSelectAFile").'...</small>
+		</div>
+		</div>';
+	} elseif (isModEnabled('salaries')) {
+		$langs->load("salaries");
+		$uploadform .= '
+		<div class="flex-item flex-item-uploadfile opacitymedium cursornotallowed">'.img_picto('', 'salary', 'class="fa-2x"').'<br>
+		<div>'.$langs->trans("Salaries").'<br><br>
+		<small>'.$langs->trans("NotEnoughPermissions").'</small>
 		</div>
 		</div>';
 	}
@@ -802,6 +828,14 @@ if (empty($action)) {
 
 		$uploadform .= '<br>
 		<small class="opacitymedium">'.$langs->trans("OrClickToSelectAFile").'...</small>
+		</div>
+		</div>';
+	} elseif (isModEnabled('tax')) {
+		$langs->loadLangs(array("compta"));
+		$uploadform .= '
+		<div class="flex-item flex-item-uploadfile opacitymedium cursornotallowed">'.img_picto('', 'invoice', 'class="fa-2x"').'<br>
+		<div>'.$langs->trans("SocialContribution").'<br><br>
+		<small>'.$langs->trans("NotEnoughPermissions").'</small>
 		</div>
 		</div>';
 	}
@@ -1913,7 +1947,7 @@ if ($action == 'showsummary') {
 
 		// Drag and drop of a file on an upload zone. A counter is used because dragenter/dragleave are also fired by child elements.
 		var modulepartforzone = {'supplierinvoice': 'invoice_supplier', 'userexpensereport': 'expensereport', 'userpayroll': 'salaries', 'socialcontribution': 'chargesociales'};
-		jQuery('.flex-item-uploadfile').each(function() {
+		jQuery('.flex-item-uploadfile:not(.cursornotallowed)').each(function() {
 			var zone = $(this);
 			var dragcounter = 0;
 			zone.on('dragenter', function(ev) {
