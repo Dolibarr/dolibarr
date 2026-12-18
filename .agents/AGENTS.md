@@ -1,6 +1,6 @@
 # AGENTS.md (English Version)
 
-AGENTS.md version: 2.7 (any modification of this file must increase this version number)
+AGENTS.md version: 2.8 (any modification of this file must increase this version number)
 
 ## Objective
 
@@ -263,6 +263,15 @@ Dolibarr requires a CSRF token and a session cookie. To access any authenticated
 - When fixing a security vulnerability, start PR title with `SEC` and if you know the name of the vulnerability reporter or a tracking number, mention them in the PR title.
 - A pull request can contain database structure change only, or one new feature, or one bug fix, or a refactoring but never a mix of these. 
 - For code contribution on stable branches (non develop), PR must contains 1 and only 1 bug fix at once. Never introduce new features or refactoring if the target branch is not develop.
+
+---
+
+## Filing Issues (Bug reports and Feature requests)
+
+- When a bug or a feature request is reported on GitHub, the content must be structured according to the project's issue templates: `.github/ISSUE_TEMPLATE/bug_report.yml` for bugs and `.github/ISSUE_TEMPLATE/feature_request.yml` for features. Blank issues and issues filed as free text are closed automatically by the project's automation.
+- All required fields of the chosen template must be filled in. For a bug report, the required fields are: a short description of the bug, the Dolibarr version, and the steps to reproduce with the expected behavior. Never leave a template field with "No response".
+- Optional fields (PHP version, database, attached files) must be filled in when the information is relevant to the problem. When a field is irrelevant to the specific problem (for example the database version for a pure HTML rendering bug), write `N/A` explicitly instead of leaving it empty.
+- For a subject that needs an analysis or a decision before any development, use the "Discussion sheet" template instead.
 
 ---
 
