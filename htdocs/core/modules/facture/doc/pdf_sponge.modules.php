@@ -745,6 +745,79 @@ class pdf_sponge extends ModelePDFFactures
 				$pageposbeforeprintlines = $pdf->getPage();
 				$pagenb = $pageposbeforeprintlines;
 
+				// If option is on, give to each invoice line the lots/serials of the linked shipments,
+				// so pdf_getlinedesc() shows them below the line description, as it does on shipments
+				if (getDolGlobalInt('INVOICE_INCLUDE_DETAILS_OF_LOTS_SERIALS')) {
+					$outputlangs->load('productbatch');
+					if (empty($object->linkedObjects)) {
+						$object->fetchObjectLinked();
+					}
+
+					// Shipments linked to the invoice, or to the orders linked to the invoice (invoice created from an order)
+					$shipments = array();
+					if (!empty($object->linkedObjects['shipping'])) {
+						foreach ($object->linkedObjects['shipping'] as $shipment) {
+							$shipments[$shipment->id] = $shipment;
+						}
+					}
+					if (!empty($object->linkedObjects['commande'])) {
+						foreach ($object->linkedObjects['commande'] as $order) {
+							$order->fetchObjectLinked();
+							if (!empty($order->linkedObjects['shipping'])) {
+								foreach ($order->linkedObjects['shipping'] as $shipment) {
+									if (!isset($shipments[$shipment->id])) {
+										$shipments[$shipment->id] = $shipment;
+									}
+								}
+							}
+						}
+					}
+
+					// Lots/serials shipped, by product, with the quantity not yet given to an invoice line
+					$batchesbyproduct = array();
+					foreach ($shipments as $shipment) {
+						// A draft or canceled shipment has not shipped its lots
+						if ($shipment->status <= Expedition::STATUS_DRAFT || empty($shipment->lines)) {
+							continue;
+						}
+						foreach ($shipment->lines as $shipmentline) {
+							if (empty($shipmentline->fk_product) || empty($shipmentline->detail_batch)) {
+								continue;
+							}
+							foreach ($shipmentline->detail_batch as $linebatch) {
+								if (!empty($linebatch->batch) && $linebatch->qty > 0) {
+									$batchesbyproduct[$shipmentline->fk_product][] = clone $linebatch;
+								}
+							}
+						}
+					}
+
+					// Give the shipped quantities to the invoice lines in their order, up to the quantity of each line,
+					// so a product found on several lines does not show the same lots/serials on each of them
+					foreach ($object->lines as $line) {
+						$line->detail_batch = null;
+						if ($line->special_code == SUBTOTALS_SPECIAL_CODE || empty($line->fk_product) || empty($batchesbyproduct[$line->fk_product])) {
+							continue;
+						}
+						$line->detail_batch = array();
+						$qtytogive = abs((float) $line->qty);
+						while ($qtytogive > 0 && !empty($batchesbyproduct[$line->fk_product])) {
+							$linebatch = $batchesbyproduct[$line->fk_product][0];
+							$qtygiven = min($qtytogive, (float) $linebatch->qty);
+
+							$givenbatch = clone $linebatch;
+							$givenbatch->qty = $qtygiven;
+							$line->detail_batch[] = $givenbatch;
+
+							$qtytogive = round($qtytogive - $qtygiven, 8);
+							$linebatch->qty = round($linebatch->qty - $qtygiven, 8);
+							if ($linebatch->qty <= 0) {
+								array_shift($batchesbyproduct[$line->fk_product]);
+							}
+						}
+					}
+				}
+
 				$pdf_sub_options = array();
 				$pdf_sub_options['titleshowuponpdf'] = 1;
 				$pdf_sub_options['titleshowtotalexludingvatonpdf'] = 1;
