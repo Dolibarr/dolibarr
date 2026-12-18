@@ -82,7 +82,7 @@ if (!empty($extrafieldsobjectkey)) {	// $extrafieldsobject is the $object->table
 						$morecss = 'maxwidth200';
 					}
 					$searchobject = ($object instanceof CommonObject && empty($object->id) && $object->table_element == $extrafieldsobjectkey) ? $object : 0;
-					print $extrafields->showInputField($key, (!isset($search_array_options[$search_options_pattern.$tmpkey]) ? '' : $search_array_options[$search_options_pattern.$tmpkey]), '', '', $search_options_pattern, $morecss, $searchobject, $extrafieldsobjectkey, 1);
+					print $extrafields->showInputField($key, (!isset($search_array_options[$search_options_pattern.$tmpkey]) ? '' : $search_array_options[$search_options_pattern.$tmpkey]), '', '', $search_options_pattern, $morecss, $searchobject, $extrafieldsobjectkey, 1);  // @phan-suppress-current-line PhanPluginUndeclaredVariableIsset
 				}
 				print '</td>';
 			}
