@@ -458,6 +458,8 @@ if ($dirins && $action == 'initmodule' && $modulename) {		// Test on permission 
 		dol_delete_file($destdir.'/sql/llx_'.dol_strtolower($modulename).'_myobjectline.key.sql');
 		dol_delete_file($destdir.'/class/myobject.class.php');
 		dol_delete_file($destdir.'/class/myobjectstats.class.php');
+		applyModuleBuilderRightsToPage($destdir.'/stats/myobject_index.php', null);
+		applyModuleBuilderRightsToPage($destdir.'/ajax/myobject.php', null);
 
 		dol_delete_dir($destdir.'/class', 1);
 		dol_delete_dir($destdir.'/css', 1);
@@ -640,6 +642,18 @@ if ($dirins && in_array($action, array('initapi', 'initphpunit', 'initpagecontac
 						$accesspolicyfailed = true;
 						dol_syslog("modulebuilder: invalid access policy stored in ".$classfile.": ".$e->getMessage(), LOG_ERR);
 						setEventMessages($langs->trans("ErrorModuleBuilderInvalidStoredAccessPolicy", basename($classfile)), null, 'errors');
+					}
+					try {
+						$storedrights = getModuleBuilderRightsFromClassFile($classfile);
+					} catch (\InvalidArgumentException $e) {
+						$storedrights = null;
+						$accesspolicyfailed = true;
+						setEventMessages($e->getMessage(), null, 'errors');
+					}
+					if (!$accesspolicyfailed && applyModuleBuilderRightsToPage($destfile, $storedrights) < 0) {
+						$accesspolicyfailed = true;
+						$langs->load("errors");
+						setEventMessages($langs->trans("ErrorFailToMakeReplacementInto", $destfile), null, 'errors');
 					}
 				}
 				if ($accesspolicyfailed) {
@@ -1231,6 +1245,23 @@ if ($dirins && $action == 'initobject' && $module && $objectname) {		// Test on 
 	$enabledcardactions = filterEnabledKeys(GETPOST('enabledcardaction', 'array'), getModuleBuilderObjectCardActions());
 	$objectalreadyexists = dol_is_file($destdir.'/class/'.dol_strtolower($objectname).'.class.php');
 
+	$rightsmode = GETPOST('rightsmode', 'aZ09');
+	if ($rightsmode === '') {
+		$rightsmode = GETPOST('generatepermissions', 'aZ09') ? 'auto' : 'none';
+	}
+	$rightsmap = array();
+	foreach (array('read', 'write', 'delete') as $operation) {
+		$rightsmap[$operation] = GETPOST('rightsmap_'.$operation, 'aZ09');
+	}
+	try {
+		$objectrights = getModuleBuilderRights($rightsmode, dol_strtolower(trim(GETPOST('rightskey', 'aZ09'))), $rightsmap);
+	} catch (\InvalidArgumentException $e) {
+		$objectrights = array();
+		$error++;
+		setEventMessages($e->getMessage(), null, 'errors');
+		$tabobj = 'newobject';
+	}
+
 	// Access policy of the object pages: an invalid policy rejects the whole generation, its predicates are never filtered
 	$accesspolicy = null;
 	$copiedfiles = array();
@@ -1614,6 +1645,10 @@ if ($dirins && $action == 'initobject' && $module && $objectname) {		// Test on 
 				unset($filetogenerate[$tabinfo['file']]);
 			}
 		}
+		// This page updates any field of a record: it is not generated without a permission to check
+		if (empty($objectrights)) {
+			unset($filetogenerate['ajax/myobject.php']);
+		}
 
 		if (GETPOST('includerefgeneration', 'aZ09')) {
 			dol_mkdir($destdir.'/core/modules/'.dol_strtolower($module));
@@ -1638,7 +1673,7 @@ if ($dirins && $action == 'initobject' && $module && $objectname) {		// Test on 
 			}
 		}
 		$class = null;
-		if (GETPOST('generatepermissions', 'aZ09')) {
+		if (!$error && !empty($objectrights)) {
 			$firstobjectname = 'myobject';
 			$pathtofile = $listofmodules[dol_strtolower($module)]['moduledescriptorrelpath'];
 			dol_include_once($pathtofile);
@@ -1661,14 +1696,37 @@ if ($dirins && $action == 'initobject' && $module && $objectname) {		// Test on 
 			}
 			$moduledescriptorfile = $destdir.'/core/modules/mod'.$module.'.class.php';
 			$checkComment = checkExistComment($moduledescriptorfile, 1);
+			$rights = is_array($rights) ? $rights : array();
+			// The generated pages check these permissions, so the object is not generated if they can not be declared
 			if ($checkComment < 0) {
+				$error++;
 				$langs->load("errors");
-				setEventMessages($langs->trans("WarningCommentNotFound", $langs->trans("Permissions"), "mod".$module."class.php"), null, 'warnings');
-			} else {
-				$reportPerms = modulebuilderSyncRights($moduledescriptorfile, PermissionsBlock::SYNC_ADD_OBJECT, is_array($rights) ? $rights : array(), $module, $objectname);
-				if ($reportPerms['skipped']) {
+				setEventMessages($langs->trans("WarningCommentNotFound", $langs->trans("Permissions"), "mod".$module."class.php"), null, 'errors');
+			} elseif ($objectrights === getModuleBuilderRights('auto')) {
+				$reportPerms = modulebuilderSyncRights($moduledescriptorfile, PermissionsBlock::SYNC_ADD_OBJECT, $rights, $module, $objectname);
+				if (!empty($reportPerms['conflicts'])) {
+					$error++;
+				} elseif ($reportPerms['skipped']) {
 					$langs->load("errors");
 					setEventMessages($langs->trans("WarningPermissionAlreadyExist", $langs->transnoentities($objectname)), null, 'warnings');
+				}
+			} else {
+				// Only the missing permissions are added, the existing ones are never modified
+				$rightskey = ($objectrights['key'] !== '' ? $objectrights['key'] : dol_strtolower($objectname));
+				$rightslabels = array('read' => 'Read %s object of %s', 'write' => 'Create/Update %s object of %s', 'delete' => 'Delete %s object of %s');
+				foreach (array_unique(array($objectrights['read'], $objectrights['write'], $objectrights['delete'])) as $code) {
+					foreach ($rights as $right) {
+						if (is_array($right) && isset($right[4], $right[5]) && dol_strtolower((string) $right[4]) === $rightskey && $right[5] === $code) {
+							continue 2;
+						}
+					}
+					$label = sprintf($rightslabels[$code], $rightskey, dol_ucfirst($module));
+					$reportPerms = modulebuilderSyncRights($moduledescriptorfile, PermissionsBlock::SYNC_ADD_RIGHT, $rights, $module, $rightskey, null, $label, $code);
+					if (!empty($reportPerms['conflicts'])) {
+						$error++;
+						break;
+					}
+					$rights[] = array(1 => $label, 4 => $rightskey, 5 => $code);
 				}
 			}
 		}
@@ -1778,7 +1836,7 @@ if ($dirins && $action == 'initobject' && $module && $objectname) {		// Test on 
 			'langs' => 'mymodule@mymodule',
 			'position' => 1000 + \$r,
 			'enabled' => 'isModEnabled(\"mymodule\")',
-			'perms' => '".(GETPOST('generatepermissions') ? '$user->hasRight("mymodule", "myobject", "read")' : '1')."',
+			'perms' => '".(empty($objectrights) ? '1' : '$user->hasRight('.getModuleBuilderRightsArgs($objectrights, 'read', '"').')')."',
 			'target' => '',
 			'user' => 2,
 			'object' => 'MyObject'
@@ -1793,7 +1851,7 @@ if ($dirins && $action == 'initobject' && $module && $objectname) {		// Test on 
 			'langs' => 'mymodule@mymodule',
 			'position' => 1000 + \$r,
 			'enabled' => 'isModEnabled(\"mymodule\")',
-			'perms' => '".(GETPOST('generatepermissions') ? '$user->hasRight("mymodule", "myobject", "read")' : '1')."',
+			'perms' => '".(empty($objectrights) ? '1' : '$user->hasRight('.getModuleBuilderRightsArgs($objectrights, 'read', '"').')')."',
 			'target' => '',
 			'user' => 2,
 			'object' => 'MyObject'
@@ -1808,7 +1866,7 @@ if ($dirins && $action == 'initobject' && $module && $objectname) {		// Test on 
 			'langs' => 'mymodule@mymodule',
 			'position' => 1000 + \$r,
 			'enabled' => 'isModEnabled(\"mymodule\")',
-			'perms' => '".(GETPOST('generatepermissions') ? '$user->hasRight("mymodule", "myobject", "write")' : '1')."',
+			'perms' => '".(empty($objectrights) ? '1' : '$user->hasRight('.getModuleBuilderRightsArgs($objectrights, 'write', '"').')')."',
 			'target' => '',
 			'user' => 2,
 			'object' => 'MyObject'
@@ -1952,6 +2010,23 @@ if ($dirins && $action == 'initobject' && $module && $objectname) {		// Test on 
 				}
 				$targetfile = $destdir.'/'.$copiedfiles[$templatefile];
 				$result = ($targettype == 'class') ? applyModuleBuilderAccessPolicyToClass($targetfile, $accesspolicy) : applyModuleBuilderAccessPolicyToPage($targetfile, $accesspolicy);
+				if ($result < 0) {
+					$error++;
+					$langs->load("errors");
+					setEventMessages($langs->trans("ErrorFailToMakeReplacementInto", $targetfile), null, 'errors');
+				}
+			}
+		}
+
+		// Permissions checked by the files copied by this run, stored in the class for the tab pages generated later
+		if (!$error) {
+			foreach ($copiedfiles as $templatefile => $copiedfile) {
+				$targetfile = $destdir.'/'.$copiedfile;
+				if ($templatefile == 'class/myobject.class.php') {
+					$result = dolReplaceInFile($targetfile, array('// MODULEBUILDER RIGHTS' => '// MODULEBUILDER RIGHTS '.json_encode($objectrights)), '', '0', 0, 0);
+				} else {
+					$result = applyModuleBuilderRightsToPage($targetfile, $objectrights);
+				}
 				if ($result < 0) {
 					$error++;
 					$langs->load("errors");
@@ -4582,7 +4657,20 @@ if ($module == 'initmodule') {
 				print '<br>';
 				print '<input type="checkbox" name="includerefgeneration" id="includerefgeneration" value="includerefgeneration"> <label class="margintoponly" for="includerefgeneration">'.$form->textwithpicto($langs->trans("IncludeRefGeneration"), $langs->trans("IncludeRefGenerationHelp")).'</label><br>';
 				print '<input type="checkbox" name="includedocgeneration" id="includedocgeneration" value="includedocgeneration"> <label for="includedocgeneration">'.$form->textwithpicto($langs->trans("IncludeDocGeneration"), $langs->trans("IncludeDocGenerationHelp")).'</label><br>';
-				print '<input type="checkbox" name="generatepermissions" id="generatepermissions" value="generatepermissions"> <label for="generatepermissions">'.$form->textwithpicto($langs->trans("GeneratePermissions"), $langs->trans("GeneratePermissionsHelp")).'</label><br>';
+				print $form->textwithpicto($langs->trans("GeneratePermissions"), $langs->trans("GeneratePermissionsHelp")).' ';
+				print $form->selectarray('rightsmode', array('none' => $langs->trans("GeneratePermissionsNone"), 'auto' => $langs->trans("GeneratePermissionsAuto"), 'custom' => $langs->trans("GeneratePermissionsCustom")), GETPOSTISSET('rightsmode') ? GETPOST('rightsmode', 'aZ09') : 'none');
+				print '<span id="rightscustom" class="hideobject"> ';
+				print $form->textwithpicto('', $langs->trans("GeneratePermissionsKeyHelp")).'<input type="text" name="rightskey" class="width100" placeholder="'.dol_escape_htmltag($langs->trans("ObjectKey")).'" value="'.dol_escape_htmltag(GETPOST('rightskey', 'aZ09')).'">';
+				foreach (array('read' => 'GeneratePermissionsForRead', 'write' => 'GeneratePermissionsForWrite', 'delete' => 'GeneratePermissionsForDelete') as $operation => $operationlabel) {
+					print ' '.$langs->trans($operationlabel).': ';
+					print $form->selectarray('rightsmap_'.$operation, array('read' => 'read', 'write' => 'write', 'delete' => 'delete'), GETPOSTISSET('rightsmap_'.$operation) ? GETPOST('rightsmap_'.$operation, 'aZ09') : $operation);
+				}
+				print '</span><br>';
+				print '<script>
+				$(document).ready(function() {
+					$("#rightsmode").on("change", function() { $("#rightscustom").toggleClass("hideobject", $(this).val() !== "custom"); }).trigger("change");
+				});
+				</script>';
 				print '<input type="checkbox" name="nogeneratelines" id="nogeneratelines" value="nogeneratelines" checked> <label for="nogeneratelines">'.$form->textwithpicto($langs->trans("NoGenerateLines"), $langs->trans("NoGenerateLinesHelp")).'</label><br>';
 				print '<br><span class="opacitymedium">'.$form->textwithpicto($langs->trans("EnabledTabsForObject"), $langs->trans("EnabledTabsForObjectHelp")).'</span><br>';
 				foreach (getModuleBuilderObjectTabs() as $tabkey => $tabinfo) {
