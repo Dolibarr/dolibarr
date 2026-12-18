@@ -39,6 +39,8 @@ class AiMcpApiBridgeSupplierOrderWorkflowTest extends CommonClassTest
 		$this->previousModules = $conf->modules;
 		$conf->modules['stock'] = true;
 		unset($conf->modules['reception']);
+		// The transaction fixture is not a full database handler, so no query must be done by the bridge constructor.
+		unset($conf->modules['tax']);
 		$langs->setDefaultLang('en_US');
 		$this->actor = new AiSupplierWorkflowUserFixture();
 		$this->database = new AiSupplierWorkflowTransactionFixture();

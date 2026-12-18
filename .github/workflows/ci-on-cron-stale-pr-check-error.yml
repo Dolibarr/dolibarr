@@ -21,19 +21,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          STALE_LIMIT_DATE=$(date -d "1 month ago" --iso-8601=seconds)
+          STALE_LIMIT_DATE=$(date -d "10 days ago" --iso-8601=seconds)
 
           echo "Looking for open PRs not updated since: $STALE_LIMIT_DATE"
 
           CLOSED_COUNT=0
           MAX_CLOSED=20
 
+          # Skip PRs that are postponed or deferred, we don't close them even if their CI is failing
           gh pr list \
             --repo "$REPO" \
             --state open \
             --limit 1000 \
-            --json number,title,createdAt,updatedAt \
-            --jq '.[] | select(.updatedAt < "'"$STALE_LIMIT_DATE"'")' |
+            --json number,title,createdAt,updatedAt,labels \
+            --jq '.[] | select(.updatedAt < "'"$STALE_LIMIT_DATE"'") | select([.labels[].name] | index("PR postponed") or index("PR deferred - Not priority") | not)' |
           while IFS= read -r PR; do
 
             PR_NUMBER=$(echo "$PR" | jq -r '.number')
@@ -46,7 +47,7 @@ jobs:
             echo "PR #$PR_NUMBER: $PR_TITLE"
             echo "Created:      $CREATED_AT"
             echo "Last updated: $UPDATED_AT"
-            echo "========================================"
+            echo "----------------------------------------"
 
             # Get checks of last commit of PR
             CHECKS=$(gh pr checks "$PR_NUMBER" \
@@ -56,8 +57,11 @@ jobs:
                 continue
             }
 
+            # The check "Wait for the cheap PR checks to be green" is only a gate that mirrors the
+            # result of the other cheap checks, so we ignore it: if it fails, another check is failing too
+            # and the closing comment must show the reason of that other check.
             FAILED_CHECKS=$(echo "$CHECKS" |
-              jq '[.[] | select(.state == "FAILURE")] | length')
+              jq '[.[] | select(.state == "FAILURE" and .name != "Wait for the cheap PR checks to be green")] | length')
 
             FAILED_CHECKS=${FAILED_CHECKS:-0}
 
@@ -68,11 +72,11 @@ jobs:
               FAILED_NAMES=$(gh pr checks "$PR_NUMBER" \
                 --repo "$REPO" \
                 --json name,state \
-                --jq '[.[] | select(.state == "FAILURE") | .name] | join(", ")')
+                --jq '[.[] | select(.state == "FAILURE" and .name != "Wait for the cheap PR checks to be green") | .name] | join(", ")')
 
               echo "Closing PR #$PR_NUMBER"
 
-              COMMENT=$(printf 'This PR has been closed automatically because it has not been updated for more than 1 month, and at least one CI check is still in failure.\nChecks with error : 🚫 %s\n\nYou can try to resubmit it if you think the trouble has been fixed.' "$FAILED_NAMES")
+              COMMENT=$(printf 'This PR has been closed automatically because it has not been updated for more than 10 days, and at least one CI check is still in failure.\nChecks with error : 🚫 %s\n\nYou can try to resubmit it if you think the trouble has been fixed.' "$FAILED_NAMES")
 
               gh pr close "$PR_NUMBER" \
                 --repo "$REPO" \

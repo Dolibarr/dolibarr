@@ -1889,7 +1889,7 @@ class pdf_sponge extends ModelePDFFactures
 
 		$total_a_payer = 0;
 		$total_a_payer_ttc = 0;
-		foreach ($TPreviousIncoice as &$fac) {
+		foreach ($TPreviousIncoice as $fac) {
 			$total_a_payer += $fac->total_ht;
 			$total_a_payer_ttc += $fac->total_ttc;
 		}
@@ -1910,7 +1910,7 @@ class pdf_sponge extends ModelePDFFactures
 			$pdf->setY($tab2_top);
 			$posy = $pdf->GetY();
 
-			foreach ($TPreviousIncoice as &$fac) {
+			foreach ($TPreviousIncoice as $fac) {
 				if ($posy > $this->page_hauteur - 4 - $this->heightforfooter) {
 					$this->_pagefoot($pdf, $object, $outputlangs, 1, $this->getHeightForQRInvoice($pdf->getPage(), $object, $outputlangs));
 					$pdf->addPage();

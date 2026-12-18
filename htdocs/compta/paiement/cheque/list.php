@@ -273,6 +273,9 @@ if ($resql) {
 	if ($search_id != '') {
 		$param .= '&search_id='.urlencode($search_id);
 	}
+	if ($search_ref != '') {
+		$param .= '&search_ref='.urlencode($search_ref);
+	}
 	if ($search_amount != '') {
 		$param .= '&search_amount='.urlencode($search_amount);
 	}
