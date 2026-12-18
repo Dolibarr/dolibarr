@@ -539,6 +539,16 @@ $dolibarr_cron_allow_cli='0';
 // Example: '--fdpass';
 // define('MAIN_ANTIVIRUS_PARAM', '--fdpass');
 
+// DOLIBARR_<CONSTANT_NAME> (as a server variable)
+// ==========================
+// Force the value of any setup constant (stored in the llx_const table), so the setup for admin user interface has no effect.
+// The value is read from $_SERVER['DOLIBARR_<CONSTANT_NAME>'], then from $_ENV['DOLIBARR_<CONSTANT_NAME>'].
+// It can be set by the web server (Apache SetEnv, PHP-FPM env, Docker...) or into this file.
+// It applies even if the constant was never saved in database, except for the MAIN_MODULE_* constants: enable modules
+// from the setup of modules.
+// Example: '3';
+// $_SERVER['DOLIBARR_MAIN_SECURITY_CSRF_WITH_TOKEN'] = '3';
+
 
 //##################
 // Other
