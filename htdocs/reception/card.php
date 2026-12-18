@@ -1958,6 +1958,10 @@ if ($action == 'create' && $permissiontoadd) {
 							$ent = "entl".$indiceAsked;
 							$idl = "idl".$indiceAsked;
 							$tmpentrepot_id = is_numeric(GETPOST($ent)) ? GETPOSTINT($ent) : $warehouse_id;
+							if (empty($tmpentrepot_id) || $tmpentrepot_id < 0) {
+								// No warehouse chosen for the line: use the default warehouse of the form, else of the setup, instead of the first one of the list
+								$tmpentrepot_id = (GETPOSTINT('fk_warehouse') > 0 ? GETPOSTINT('fk_warehouse') : '-2');
+							}
 							if ($line->fk_product > 0) {
 								print '<!-- Show warehouse selection -->';
 								print $formproduct->selectWarehouses($tmpentrepot_id, 'entl'.$indiceAsked, '', 0, 0, $line->fk_product, '', 1);
