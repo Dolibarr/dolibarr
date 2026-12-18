@@ -52,8 +52,9 @@ class ConfFileManager
 	 *	 - comment: short explanation appended as a reminder,
 	 *	 - compact: (optional) true to render a short block without the per-variable comment and default lines,
 	 *	 - subsection: (optional) one-line header printed once before a compact block (e.g. a pointer to conf.php.example).
+	 *	 - since:   (optional) major.minor version that added the variable, to tell it at upgrade (see getNewVariables()).
 	 *
-	 *	@return	array<string,array{section:string,default:string,type:string,mode:string,comment:string,compact?:bool,subsection?:string}>
+	 *	@return	array<string,array{section:string,default:string,type:string,mode:string,comment:string,compact?:bool,subsection?:string,since?:string}>
 	 */
 	public function getCanvas()
 	{
@@ -76,14 +77,14 @@ class ConfFileManager
 			'dolibarr_main_db_character_set' => ['section' => 'Main parameters', 'default' => 'utf8', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Database character set'],
 			'dolibarr_main_db_collation' => ['section' => 'Main parameters', 'default' => 'utf8_unicode_ci', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Database collation'],
 			'dolibarr_main_db_encryption' => ['section' => 'Main parameters', 'default' => '', 'type' => 'int', 'mode' => $modeCommentIfEmpty, 'comment' => 'Deprecated reversible AES encryption of llx_const values (0 = off). Do not use'],
-			'dolibarr_main_db_readonly' => ['section' => 'Main parameters', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Set to 1 to run the application in readonly mode'],
-			'dolibarr_main_dolcrypt_key' => ['section' => 'Main parameters', 'default' => '', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Secret key for dolEncrypt/dolDecrypt. When empty, instance_unique_id is used'],
+			'dolibarr_main_db_readonly' => ['section' => 'Main parameters', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'since' => '15.0', 'comment' => 'Set to 1 to run the application in readonly mode'],
+			'dolibarr_main_dolcrypt_key' => ['section' => 'Main parameters', 'default' => '', 'type' => 'string', 'mode' => $modeValue, 'since' => '19.0', 'comment' => 'Secret key for dolEncrypt/dolDecrypt. When empty, instance_unique_id is used'],
 			'dolibarr_main_instance_unique_id' => ['section' => 'Main parameters', 'default' => '', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Unique id of the installation (also used as encryption salt)'],
 			'dolibarr_main_db_prefix' => ['section' => 'Main parameters', 'default' => 'llx_', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Database tables prefix'],
 
 			// --- Login ---
 			'dolibarr_main_authentication' => ['section' => 'Login', 'default' => 'dolibarr', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Authentication mode (dolibarr, http, ldap, openid_connect, ...)'],
-			'dolibarr_main_authentication_autocreateuser' => ['section' => 'Login', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Set to 1 to auto-create users on first OIDC login'],
+			'dolibarr_main_authentication_autocreateuser' => ['section' => 'Login', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'since' => '24.0', 'comment' => 'Set to 1 to auto-create users on first OIDC login'],
 			'dolibarr_auto_user' => ['section' => 'Login', 'default' => '', 'type' => 'string', 'mode' => $modeCommentIfEmpty, 'comment' => 'Login used when authentication mode is forceuser'],
 			'dolibarr_main_auth_ldap_host' => ['section' => 'Login', 'default' => '', 'type' => 'string', 'mode' => $modeCommentIfEmpty, 'compact' => true, 'subsection' => 'LDAP login (only when dolibarr_main_authentication contains \'ldap\'). See conf.php.example for parameters and examples.', 'comment' => 'LDAP server(s), e.g. 127.0.0.1'],
 			'dolibarr_main_auth_ldap_port' => ['section' => 'Login', 'default' => '', 'type' => 'string', 'mode' => $modeCommentIfEmpty, 'compact' => true, 'comment' => 'LDAP port, e.g. 389'],
@@ -101,35 +102,35 @@ class ConfFileManager
 			'dolibarr_main_force_https' => ['section' => 'Security', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Force HTTPS mode (0, 1, 2 or an https URL)'],
 			'dolibarr_main_prod' => ['section' => 'Security', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Set to 1 on production to hide error messages'],
 			// Written as a raw literal (never user input here) so the secure default keeps its double quote, which dol_escape_php() would otherwise convert.
-			'dolibarr_login_badcharunauthorized' => ['section' => 'Security', 'default' => "',@<>\"\\''", 'type' => 'raw', 'mode' => $modeValue, 'comment' => 'Forbidden characters in logins (secure default written explicitly)'],
+			'dolibarr_login_badcharunauthorized' => ['section' => 'Security', 'default' => "',@<>\"\\''", 'type' => 'raw', 'mode' => $modeValue, 'since' => '24.0', 'comment' => 'Forbidden characters in logins (secure default written explicitly)'],
 			'dolibarr_main_restrict_os_commands' => ['section' => 'Security', 'default' => 'mariadb-dump, mariadb, mysqldump, mysql, pg_dump, pg_restore, clamdscan, clamdscan.exe, ls, tar, gzip, bzip2, zstd', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Allowed OS commands for backup feature'],
-			'dolibarr_main_restrict_eval_methods' => ['section' => 'Security', 'default' => 'getDolGlobalString, getDolGlobalInt, getDolCurrency, getDolEntity, getDolDBType, fetchNoCompute, hasRight, isAdmin, isModEnabled, isStringVarMatching, dolSort, abs, min, max, round, dol_now, preg_match', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Whitelist of functions allowed in computed fields'],
-			'dolibarr_main_disabled_modules' => ['section' => 'Security', 'default' => 'array()', 'type' => 'raw', 'mode' => $modeCommentIfEmpty, 'comment' => 'Modules forbidden to enable, e.g. array(\'dav\', \'api\')'],
+			'dolibarr_main_restrict_eval_methods' => ['section' => 'Security', 'default' => 'getDolGlobalString, getDolGlobalInt, getDolCurrency, getDolEntity, getDolDBType, fetchNoCompute, hasRight, isAdmin, isModEnabled, isStringVarMatching, dolSort, abs, min, max, round, dol_now, preg_match', 'type' => 'string', 'mode' => $modeValue, 'since' => '23.0', 'comment' => 'Whitelist of functions allowed in computed fields'],
+			'dolibarr_main_disabled_modules' => ['section' => 'Security', 'default' => 'array()', 'type' => 'raw', 'mode' => $modeCommentIfEmpty, 'since' => '20.0', 'comment' => 'Modules forbidden to enable, e.g. array(\'dav\', \'api\')'],
 			'dolibarr_main_restrict_ip' => ['section' => 'Security', 'default' => '', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Restrict backoffice access to a list of IP/CIDR'],
 			'dolibarr_nocsrfcheck' => ['section' => 'Security', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Disable CSRF protection (0, 1 or 2). Keep 0 in most cases'],
-			'dolibarr_main_disable_totp' => ['section' => 'Security', 'default' => '', 'type' => 'string', 'mode' => $modeCommentIfEmpty, 'comment' => 'Rescue option: set to 1 to disable two-factor authentication (TOTP) for all users. Remove once solved'],
-			'dolibarr_api_count_always_enabled' => ['section' => 'Security', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Set to 1 so API call count can not be disabled from admin'],
-			'dolibarr_main_restrict_password_generation_none' => ['section' => 'Security', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Set to 1 to forbid the \'none\' password generation model'],
-			'dolibarr_cron_allow_cli' => ['section' => 'Security', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Set to 1 to allow command lines in the internal Job scheduler'],
+			'dolibarr_main_disable_totp' => ['section' => 'Security', 'default' => '', 'type' => 'string', 'mode' => $modeCommentIfEmpty, 'since' => '25.0', 'comment' => 'Rescue option: set to 1 to disable two-factor authentication (TOTP) for all users. Remove once solved'],
+			'dolibarr_api_count_always_enabled' => ['section' => 'Security', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'since' => '23.0', 'comment' => 'Set to 1 so API call count can not be disabled from admin'],
+			'dolibarr_main_restrict_password_generation_none' => ['section' => 'Security', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'since' => '25.0', 'comment' => 'Set to 1 to forbid the \'none\' password generation model'],
+			'dolibarr_cron_allow_cli' => ['section' => 'Security', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'since' => '13.0', 'comment' => 'Set to 1 to allow command lines in the internal Job scheduler'],
 			'dolibarr_mailing_limit_sendbyweb' => ['section' => 'Security', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Hard limit for mailing sent by web (-1 to forbid)'],
 			'dolibarr_mailing_limit_sendbycli' => ['section' => 'Security', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Hard limit for mailing sent by cli (-1 to forbid)'],
-			'dolibarr_mail_allow_unrestricted_smtp_target' => ['section' => 'Security', 'default' => '', 'type' => 'string', 'mode' => $modeCommentIfEmpty, 'comment' => 'Accept any SMTP host and port, including private addresses. Keep unset unless required'],
-			'dolibarr_main_stream_to_disable' => ['section' => 'Security', 'default' => "array('compress.zlib', 'compress.bzip2', 'ftp', 'ftps', 'glob', 'data', 'expect', 'ogg', 'rar', 'zlib')", 'type' => 'raw', 'mode' => $modeValue, 'comment' => 'PHP streams to disable (secure default written explicitly)'],
-			'dolibarr_website_allow_custom_php' => ['section' => 'Security', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Allow PHP dynamic content into a website (0, 1, 2 or 3)'],
-			'dolibarr_allow_localurl_for_webhooks' => ['section' => 'Security', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Allow webhooks to use a local URL'],
-			'dolibarr_ai_allow_local_endpoints' => ['section' => 'Security', 'default' => '', 'type' => 'string', 'mode' => $modeCommentIfEmpty, 'comment' => 'AI endpoints allowed: 0 external only, 1 local only, 2 both'],
-			'dolibarr_allow_unsecured_select_in_extrafields_filter' => ['section' => 'Security', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Allow subrequests inside USF IN filters'],
-			'dolibarr_session_db_type' => ['section' => 'Security', 'default' => '', 'type' => 'string', 'mode' => $modeCommentIfEmpty, 'comment' => 'Internal database session handler (experimental, e.g. db)'],
-			'dolibarr_session_db_host' => ['section' => 'Security', 'default' => '', 'type' => 'string', 'mode' => $modeCommentIfEmpty, 'comment' => 'Session database host'],
-			'dolibarr_session_db_name' => ['section' => 'Security', 'default' => '', 'type' => 'string', 'mode' => $modeCommentIfEmpty, 'comment' => 'Session database name'],
-			'dolibarr_session_db_user' => ['section' => 'Security', 'default' => '', 'type' => 'string', 'mode' => $modeCommentIfEmpty, 'comment' => 'Session database user'],
-			'dolibarr_session_db_pass' => ['section' => 'Security', 'default' => '', 'type' => 'string', 'mode' => $modeCommentIfEmpty, 'comment' => 'Session database password'],
+			'dolibarr_mail_allow_unrestricted_smtp_target' => ['section' => 'Security', 'default' => '', 'type' => 'string', 'mode' => $modeCommentIfEmpty, 'since' => '25.0', 'comment' => 'Accept any SMTP host and port, including private addresses. Keep unset unless required'],
+			'dolibarr_main_stream_to_disable' => ['section' => 'Security', 'default' => "array('compress.zlib', 'compress.bzip2', 'ftp', 'ftps', 'glob', 'data', 'expect', 'ogg', 'rar', 'zlib')", 'type' => 'raw', 'mode' => $modeValue, 'since' => '19.0', 'comment' => 'PHP streams to disable (secure default written explicitly)'],
+			'dolibarr_website_allow_custom_php' => ['section' => 'Security', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'since' => '23.0', 'comment' => 'Allow PHP dynamic content into a website (0, 1, 2 or 3)'],
+			'dolibarr_allow_localurl_for_webhooks' => ['section' => 'Security', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'since' => '23.0', 'comment' => 'Allow webhooks to use a local URL'],
+			'dolibarr_ai_allow_local_endpoints' => ['section' => 'Security', 'default' => '', 'type' => 'string', 'mode' => $modeCommentIfEmpty, 'since' => '23.0', 'comment' => 'AI endpoints allowed: 0 external only, 1 local only, 2 both'],
+			'dolibarr_allow_unsecured_select_in_extrafields_filter' => ['section' => 'Security', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'since' => '24.0', 'comment' => 'Allow subrequests inside USF IN filters'],
+			'dolibarr_session_db_type' => ['section' => 'Security', 'default' => '', 'type' => 'string', 'mode' => $modeCommentIfEmpty, 'since' => '15.0', 'comment' => 'Internal database session handler (experimental, e.g. db)'],
+			'dolibarr_session_db_host' => ['section' => 'Security', 'default' => '', 'type' => 'string', 'mode' => $modeCommentIfEmpty, 'since' => '15.0', 'comment' => 'Session database host'],
+			'dolibarr_session_db_name' => ['section' => 'Security', 'default' => '', 'type' => 'string', 'mode' => $modeCommentIfEmpty, 'since' => '15.0', 'comment' => 'Session database name'],
+			'dolibarr_session_db_user' => ['section' => 'Security', 'default' => '', 'type' => 'string', 'mode' => $modeCommentIfEmpty, 'since' => '15.0', 'comment' => 'Session database user'],
+			'dolibarr_session_db_pass' => ['section' => 'Security', 'default' => '', 'type' => 'string', 'mode' => $modeCommentIfEmpty, 'since' => '15.0', 'comment' => 'Session database password'],
 
 			// --- Other ---
 			'dolibarr_main_limit_users' => ['section' => 'Other', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Maximum number of users that can be created (0 = unlimited)'],
-			'dolibarr_main_limit_sessions_per_user' => ['section' => 'Other', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Maximum concurrent sessions per user, database session handler only (0 = unlimited)'],
+			'dolibarr_main_limit_sessions_per_user' => ['section' => 'Other', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'since' => '25.0', 'comment' => 'Maximum concurrent sessions per user, database session handler only (0 = unlimited)'],
 			'dolibarr_strict_mode' => ['section' => 'Other', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Enable PHP strict mode (dev only)'],
-			'dolibarr_allow_download_app' => ['section' => 'Other', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Allow downloading the zip of external modules and of the application files from admin'],
+			'dolibarr_allow_download_app' => ['section' => 'Other', 'default' => '0', 'type' => 'string', 'mode' => $modeValue, 'since' => '25.0', 'comment' => 'Allow downloading the zip of external modules and of the application files from admin'],
 			'dolibarr_main_distrib' => ['section' => 'Other', 'default' => 'standard', 'type' => 'string', 'mode' => $modeValue, 'comment' => 'Distribution name'],
 
 			// --- Paths ---
@@ -157,6 +158,52 @@ class ConfFileManager
 	public function getCanvasKeys()
 	{
 		return array_keys($this->getCanvas());
+	}
+
+	/**
+	 *	Return the variables added after the version upgraded from, up to the version upgraded to, and not set in conf.php.
+	 *
+	 *	Versions are compared on major.minor only, so a maintenance upgrade (24.0.1 to 24.0.2) or a suffix (25.0.0-beta) changes nothing.
+	 *
+	 *	@param	string		$versionfrom	Version upgraded from, e.g. '23.0.4'.
+	 *	@param	string		$versionto		Version upgraded to, e.g. '24.0.0'.
+	 *	@param	string[]	$definedkeys	Names of the variables set in conf.php (without the leading '$').
+	 *	@return	array<string,array{section:string,default:string,type:string,mode:string,comment:string,compact?:bool,subsection?:string,since?:string}>	Canvas descriptors keyed by variable name.
+	 */
+	public function getNewVariables($versionfrom, $versionto, $definedkeys)
+	{
+		$majorminorfrom = $this->getMajorMinor($versionfrom);
+		$majorminorto = $this->getMajorMinor($versionto);
+		if ($majorminorfrom === '' || $majorminorto === '') {
+			return [];
+		}
+
+		$newvariables = [];
+		foreach ($this->getCanvas() as $key => $descriptor) {
+			if (empty($descriptor['since']) || in_array($key, $definedkeys, true)) {
+				continue;
+			}
+			if (version_compare($descriptor['since'], $majorminorfrom, '>') && version_compare($descriptor['since'], $majorminorto, '<=')) {
+				$newvariables[$key] = $descriptor;
+			}
+		}
+
+		return $newvariables;
+	}
+
+	/**
+	 *	Return the major.minor part of a version.
+	 *
+	 *	@param	string	$version	Version, e.g. '25.0.0-beta'.
+	 *	@return	string	Major.minor, e.g. '25.0', or '' if the version has no such part.
+	 */
+	private function getMajorMinor($version)
+	{
+		$reg = [];
+		if (!preg_match('/^(\d+)\.(\d+)/', (string) $version, $reg)) {
+			return '';
+		}
+		return $reg[1].'.'.$reg[2];
 	}
 
 	/**

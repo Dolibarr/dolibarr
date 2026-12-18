@@ -232,6 +232,49 @@ class ConfFileManagerTest extends CommonClassTest
 	}
 
 	/**
+	 * testGetNewVariables: only the variables added after the version upgraded from, up to the version upgraded to, and not set
+	 *
+	 * @return	void
+	 */
+	public function testGetNewVariables()
+	{
+		$confmanager = new ConfFileManager();
+
+		$new = $confmanager->getNewVariables('23.0.4', '24.0.0', []);
+		$this->assertArrayHasKey('dolibarr_login_badcharunauthorized', $new);
+		$this->assertArrayNotHasKey('dolibarr_main_restrict_eval_methods', $new, 'Added in 23.0, so already known when upgrading from 23.0');
+		$this->assertArrayNotHasKey('dolibarr_main_disable_totp', $new, 'Added in 25.0, so not part of an upgrade to 24.0');
+		$this->assertArrayNotHasKey('dolibarr_main_db_host', $new, 'A variable without since is never reported');
+
+		$new = $confmanager->getNewVariables('23.0.4', '24.0.0', ['dolibarr_login_badcharunauthorized']);
+		$this->assertArrayNotHasKey('dolibarr_login_badcharunauthorized', $new);
+
+		$new = $confmanager->getNewVariables('22.0.0', '24.0.0', []);
+		$this->assertArrayHasKey('dolibarr_main_restrict_eval_methods', $new);
+		$this->assertArrayHasKey('dolibarr_login_badcharunauthorized', $new);
+
+		$this->assertSame([], $confmanager->getNewVariables('24.0.1', '24.0.3', []));
+		$this->assertArrayHasKey('dolibarr_main_disable_totp', $confmanager->getNewVariables('24.0.4', '25.0.0-beta', []));
+		$this->assertSame([], $confmanager->getNewVariables('', '24.0.0', []));
+	}
+
+	/**
+	 * testCanvasSinceFormat: since is a major.minor version
+	 *
+	 * @return	void
+	 */
+	public function testCanvasSinceFormat()
+	{
+		$confmanager = new ConfFileManager();
+
+		foreach ($confmanager->getCanvas() as $key => $descriptor) {
+			if (isset($descriptor['since'])) {
+				$this->assertMatchesRegularExpressionCompat('/^\d+\.\d+$/', $descriptor['since'], 'Bad since for '.$key);
+			}
+		}
+	}
+
+	/**
 	 * Wrapper around assertMatchesRegularExpression to stay compatible with older PHPUnit.
 	 *
 	 * @param	string	$pattern	Regular expression.

@@ -8,6 +8,7 @@ ConfFileIsNotWritable=Configuration file <b>%s</b> is not writable. Check permis
 ConfFileIsWritable=Configuration file <b>%s</b> is writable.
 ConfFileMustBeAFileNotADir=Configuration file <b>%s</b> must be a file, not a directory.
 ConfFileReload=Reloading parameters from configuration file.
+ConfFileNewVariables=New parameters can be set into your configuration file <b>%s</b> since your previous version. They are optional: when a parameter is not set, its default value applies. See conf.php.example for details.
 NoReadableConfFileSoStartInstall=The configuration file <b>conf/conf.php</b> does not exist or is not readable. We will run the installation process to try to initialize it.
 PHPSupportPOSTGETOk=This PHP supports variables POST and GET.
 PHPSupportPOSTGETKo=It's possible your PHP setup does not support variables POST and/or GET. Check the parameter <b>variables_order</b> in php.ini.
