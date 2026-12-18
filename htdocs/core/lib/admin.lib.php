@@ -687,6 +687,21 @@ function dolibarr_get_const($db, $name, $entity = 1)
 
 
 /**
+ *	Return if the value of a setup constant is forced by a DOLIBARR_<name> server variable ($_SERVER or $_ENV).
+ *	Such a value overwrites the one saved in database (see Conf::setValues()), so a change in setup has no effect.
+ *
+ *	@param	string	$name	Name of constant
+ *	@return	bool			True if the constant is forced by a server variable
+ *
+ *	@see	Conf::setValues()
+ */
+function isConstForcedByServer(string $name): bool
+{
+	return isset($_SERVER['DOLIBARR_'.$name]) || isset($_ENV['DOLIBARR_'.$name]);
+}
+
+
+/**
  *	Insert a parameter (key,value) into database (delete old key then insert it again).
  *
  *	@param	    DoliDB		$db         Database handler

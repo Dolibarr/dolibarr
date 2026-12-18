@@ -724,7 +724,7 @@ function ajax_event($htmlname, $events)
  *  @param  string      	$morecss                More CSS. Example: 'inline-block reposition'
  *  @param	User|int		$userconst				If set, use the ajax On/Off for user or user ID $userconst
  *  @param	string			$showwarning			String to show a warning when enabled the option
- *  @param	int<0,1>		$disabled				If component must be disabled
+ *  @param	int<0,1>		$disabled				If component must be disabled. Forced to 1 when the constant is forced by a server variable (see isConstForcedByServer())
  * 	@return string									The HTML component of button
  *  @see ajax_object_onoff() to update the status of an object
  */
@@ -737,10 +737,18 @@ function ajax_constantonoff($code, $input = array(), $entity = null, $revertonof
 		$input = array();
 	}
 
+	include_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
+	$forcedbyserver = (empty($userconst) && isConstForcedByServer($code));
+	if ($forcedbyserver) {
+		$disabled = 1;
+	}
+
 	$out = '';
 
 	if (empty($conf->use_javascript_ajax) || $forcenoajax) {
-		if (!getDolGlobalString($code)) {
+		if ($forcedbyserver) {
+			$out = '<span class="'.($morecss ? $morecss.' ' : '').'opacitymedium">'.(getDolGlobalString($code) ? img_picto($langs->trans("Enabled"), 'on') : img_picto($langs->trans("Disabled"), 'off')).'</span>';
+		} elseif (!getDolGlobalString($code)) {
 			$out = '<a '.($morecss ? 'class="'.$morecss.'" ' : '').'href="'.$_SERVER['PHP_SELF'].'?action=set_'.$code.'&token='.newToken().'&entity='.$entity.($mode ? '&mode='.$mode : '').($forcereload ? '&dol_resetcache=1' : '').'">'.img_picto($langs->trans("Disabled"), 'off').'</a>';
 		} else {
 			$out = '<a '.($morecss ? 'class="'.$morecss.'" ' : '').' href="'.$_SERVER['PHP_SELF'].'?action=del_'.$code.'&token='.newToken().'&entity='.$entity.($mode ? '&mode='.$mode : '').($forcereload ? '&dol_resetcache=1' : '').'">'.img_picto($langs->trans("Enabled"), 'on').'</a>';
@@ -824,6 +832,10 @@ function ajax_constantonoff($code, $input = array(), $entity = null, $revertonof
 		$out .= '<span id="set_'.$code.'" class="valignmiddle inline-block linkobject '.($value ? 'hideobject' : '').($morecss ? ' '.$morecss : '').'">'.($revertonoff ? img_picto($langs->trans("Enabled"), 'switch_on'.$suffixoff, '', 0, 0, 0, '', '', $marginleftonlyshort) : img_picto($langs->trans("Disabled"), 'switch_off'.$suffixoff, '', 0, 0, 0, '', '', $marginleftonlyshort)).'</span>';
 		$out .= '<span id="del_'.$code.'" class="valignmiddle inline-block linkobject '.($value ? '' : 'hideobject').($morecss ? ' '.$morecss : '').'">'.($revertonoff ? img_picto($langs->trans("Disabled"), 'switch_off'.$suffixon, '', 0, 0, 0, '', '', $marginleftonlyshort) : img_picto($langs->trans("Enabled"), 'switch_on'.$suffixon, '', 0, 0, 0, '', '', $marginleftonlyshort)).'</span>';
 		$out .= "\n";
+	}
+
+	if ($forcedbyserver) {
+		$out .= img_picto($langs->trans("ValueIsForcedBySystem").' (DOLIBARR_'.$code.')', 'lock', '', 0, 0, 0, '', 'paddingleft');
 	}
 
 	return $out;
