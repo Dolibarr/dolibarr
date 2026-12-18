@@ -124,13 +124,13 @@ class mod_contract_serpis extends ModelNumRefContracts
 	 */
 	public function getNextValue($objsoc, $contract)
 	{
-		global $db, $conf;
+		global $db;
 
 		$posindice = strlen($this->prefix) + 6;
 		$sql = "SELECT MAX(CAST(SUBSTRING(ref FROM ".((int) $posindice).") AS SIGNED)) as max";
 		$sql .= " FROM ".MAIN_DB_PREFIX."contrat";
 		$sql .= " WHERE ref LIKE '".$db->escape($this->prefix)."____-%'";
-		$sql .= " AND entity = ".((int) $conf->entity);
+		$sql .= " AND entity IN (".getEntity('contractnumber', 1, $contract).")";
 
 		$resql = $db->query($sql);
 		if ($resql) {

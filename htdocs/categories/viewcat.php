@@ -81,9 +81,8 @@ $offset = $limit * $page;
 $pageprev = $page - 1;
 $pagenext = $page + 1;
 
-if ($id == "" && $label == "") {
-	dol_print_error(null, 'Missing parameter id');
-	exit();
+if (empty($id) && empty($label)) {
+	recordNotFound();
 }
 
 // Initialize a technical object to manage hooks. Note that conf->hooks_modules contains array array
@@ -91,7 +90,10 @@ $hookmanager->initHooks(array('categorycard', 'globalcard'));
 
 $object = new Categorie($db);
 $result = $object->fetch($id, $label);
-if ($result <= 0) {
+if ($result == 0) {
+	recordNotFound();
+}
+if ($result < 0) {
 	dol_print_error($db, $object->error);
 	exit;
 }
