@@ -52,6 +52,12 @@ create table llx_user
   town                varchar(50),				              -- town
   fk_state            integer        DEFAULT 0,
   fk_country          integer        DEFAULT 0,
+
+  geolat             double(24,8)   DEFAULT NULL,
+  geolong            double(24,8)   DEFAULT NULL,
+  geopoint           point DEFAULT NULL,
+  georesultcode      varchar(16),
+
   birth               date,                                   -- birth date
   birth_place         varchar(64),                            -- birth place (town)
   job                 varchar(128),

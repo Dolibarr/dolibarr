@@ -828,3 +828,9 @@ UPDATE llx_facture_fourn_det SET multicurrency_total_ttc = -multicurrency_total_
 -- An analytic account code is unique within its axis, not across axes: the same code (e.g. an overhead code) can exist on several axes
 ALTER TABLE llx_accounting_analytic_account DROP INDEX uk_accounting_analytic_account;
 ALTER TABLE llx_accounting_analytic_account ADD UNIQUE INDEX uk_accounting_analytic_account(fk_axis, code, entity);
+
+-- Add geolocation fields on user (same fields as on thirdparties and contacts)
+ALTER TABLE llx_user ADD COLUMN geolat double(24,8) DEFAULT NULL;
+ALTER TABLE llx_user ADD COLUMN geolong double(24,8) DEFAULT NULL;
+ALTER TABLE llx_user ADD COLUMN geopoint point DEFAULT NULL;
+ALTER TABLE llx_user ADD COLUMN georesultcode varchar(16) NULL;
