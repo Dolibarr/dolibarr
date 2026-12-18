@@ -41,6 +41,9 @@ class ConfTest extends CommonClassTest
 	 */
 	protected function tearDown(): void
 	{
+		global $db, $conf;
+
+		dolibarr_del_const($db, 'PHPUNIT_FORCED_IN_DB', $conf->entity);
 		foreach (['DOLIBARR_PHPUNIT_FORCED_NOT_IN_DB', 'DOLIBARR_PHPUNIT_FORCED_IN_DB', 'DOLIBARR_PHPUNIT_FORCED_ENV', 'DOLIBARR_MAIN_MODULE_PHPUNITFORCED', 'DOLIBARR_phpunit_lowercase'] as $name) {
 			unset($_SERVER[$name], $_ENV[$name]);
 		}
