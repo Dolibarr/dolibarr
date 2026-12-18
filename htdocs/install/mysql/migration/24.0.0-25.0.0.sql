@@ -828,3 +828,14 @@ UPDATE llx_facture_fourn_det SET multicurrency_total_ttc = -multicurrency_total_
 -- An analytic account code is unique within its axis, not across axes: the same code (e.g. an overhead code) can exist on several axes
 ALTER TABLE llx_accounting_analytic_account DROP INDEX uk_accounting_analytic_account;
 ALTER TABLE llx_accounting_analytic_account ADD UNIQUE INDEX uk_accounting_analytic_account(fk_axis, code, entity);
+
+-- The French and New Caledonian charts of accounts are named in French, like the other charts named in the language of their country
+UPDATE llx_accounting_system SET label = 'Plan comptable général français développé 2025' WHERE pcg_version = 'PCG25-DEV' AND label = 'The developed accountancy french plan 2025';
+UPDATE llx_accounting_system SET label = 'Plan comptable français des associations et fondations 2018' WHERE pcg_version = 'PCG18-ASSOC' AND label = 'French foundation chart of accounts 2018';
+UPDATE llx_accounting_system SET label = 'Plan comptable général agricole français développé 2014' WHERE pcg_version = 'PCGAFR14-DEV' AND label = 'The developed farm accountancy french plan 2014';
+UPDATE llx_accounting_system SET label = 'Plan comptable abrégé de Nouvelle-Calédonie (PCG 1999)' WHERE pcg_version = 'PCG99-ABREGE-NC' AND label = 'The simple accountancy plan for New Caledonia (PCG 1999)';
+UPDATE llx_accounting_system SET label = 'Plan comptable de base de Nouvelle-Calédonie (PCG 1999)' WHERE pcg_version = 'PCG99-BASE-NC' AND label = 'The base accountancy plan for New Caledonia (PCG 1999)';
+
+-- update cancelled status for proposal
+UPDATE llx_propal set fk_statut=9 where fk_statut=-1;
+INSERT INTO llx_c_propalst(id,code,label,active,sortorder) VALUES (9,'PR_CANCELLED','Annulée',1,0);
