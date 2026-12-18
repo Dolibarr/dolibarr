@@ -403,6 +403,49 @@ class Members extends DolibarrApi
 		// Check mandatory fields
 		$result = $this->_validate($request_data);
 
+		// Handle socid specifically, because linking the new member to a third party
+		// must be validated like on the member card: the third party must exist,
+		// the user must have access to it, and the third party must not already
+		// be linked to another member (a third party can only be linked to one member).
+		// The link is applied with setThirdPartyId() after the member is created.
+		$newthirdpartyid = null;
+		if (is_array($request_data) && array_key_exists('socid', $request_data) && $request_data['socid'] !== null) {
+			$value = $request_data['socid'];
+			if (!is_numeric($value)) {
+				throw new RestException(400, 'socid must be an integer (0 or the id of an existing third party)');
+			}
+			$newthirdpartyid = (int) $value;
+			if ($newthirdpartyid < 0) {
+				throw new RestException(400, 'socid must be 0 or greater than 0, you specified socid='.$newthirdpartyid);
+			}
+			if ($newthirdpartyid > 0) {
+				$thirdparty = new Societe($this->db);
+				$result = $thirdparty->fetch($newthirdpartyid);
+				if (!$result) {
+					throw new RestException(404, 'Thirdparty id='.$newthirdpartyid.' not found');
+				}
+				if (!DolibarrApi::_checkAccessToResource('societe', $newthirdpartyid)) {
+					throw new RestException(403, 'Access to thirdparty id='.$newthirdpartyid.' not allowed for login '.DolibarrApiAccess::$user->login);
+				}
+				// Check the third party is not already linked to another member
+				$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."adherent";
+				$sql .= " WHERE fk_soc = ".((int) $newthirdpartyid);
+				$sql .= " AND entity IN (".getEntity('adherent').")";
+				$resql = $this->db->query($sql);
+				if (!$resql) {
+					throw new RestException(500, 'Error when checking if the third party is already linked to a member: '.$this->db->lasterror());
+				}
+				$obj = $this->db->fetch_object($resql);
+				if ($obj && $obj->rowid > 0) {
+					// Show the name of the other member only if it can be fetched, the id must always be reported
+					$othermember = new Adherent($this->db);
+					global $langs;
+					$othermembername = ($othermember->fetch($obj->rowid) > 0) ? $othermember->getFullName($langs).', ' : '';
+					throw new RestException(400, 'Another member ('.$othermembername.'id='.$obj->rowid.') is already linked to thirdparty id='.$newthirdpartyid.' ('.$thirdparty->name.'). Remove this link first because a third party can only be linked to one single member.');
+				}
+			}
+		}
+
 		$member = new Adherent($this->db);
 		foreach ($request_data as $field => $value) {
 			if (in_array($field, array('pass', 'pass_crypted', 'pass_indatabase', 'pass_indatabase_crypted', 'pass_temp', 'api_key'))) {
@@ -418,11 +461,25 @@ class Members extends DolibarrApi
 				$member->context['caller'] = sanitizeVal($request_data['caller'], 'aZ09');
 				continue;
 			}
+			if ($field == 'socid') {
+				// The link to the third party is handled separately after the member creation,
+				// with setThirdPartyId(), see the check done before the loop.
+				continue;
+			}
 
 			$member->$field = $this->_checkValForAPI($field, $value, $member);
 		}
 		if ($member->create(DolibarrApiAccess::$user) < 0) {
 			throw new RestException(500, 'Error creating member', array_merge(array($member->error), $member->errors));
+		}
+		if ($newthirdpartyid !== null) {
+			// Set the link to the third party (socid=0 is accepted and does nothing more
+			// than leaving the new member unlinked), done with setThirdPartyId() because
+			// Adherent::create() does not remove the link of another member either.
+			$result = $member->setThirdPartyId($newthirdpartyid);
+			if ($result < 0) {
+				throw new RestException(500, 'Error when setting the link to thirdparty id='.$newthirdpartyid.': '.$member->errorsToString());
+			}
 		}
 		return $member->id;
 	}
@@ -456,6 +513,52 @@ class Members extends DolibarrApi
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		// Handle socid specifically, because changing the link to a third party
+		// must be validated like on the member card: the third party must exist,
+		// the user must have access to it, and the third party must not already
+		// be linked to another member (a third party can only be linked to one member).
+		// Also note that the link is applied with setThirdPartyId() after the update,
+		// because Adherent::update() never removes a link (setting socid to 0 is a no-op
+		// in update()) and does not remove the link of another member either.
+		$newthirdpartyid = null;
+		if (is_array($request_data) && array_key_exists('socid', $request_data) && $request_data['socid'] !== null) {
+			$value = $request_data['socid'];
+			if (!is_numeric($value)) {
+				throw new RestException(400, 'socid must be an integer (0 to remove the link to a third party, or the id of an existing third party)');
+			}
+			$newthirdpartyid = (int) $value;
+			if ($newthirdpartyid < 0) {
+				throw new RestException(400, 'socid must be 0 (remove the link to a third party) or greater than 0, you specified socid='.$newthirdpartyid);
+			}
+			if ($newthirdpartyid > 0 && $newthirdpartyid != $member->socid) {
+				$thirdparty = new Societe($this->db);
+				$result = $thirdparty->fetch($newthirdpartyid);
+				if (!$result) {
+					throw new RestException(404, 'Thirdparty id='.$newthirdpartyid.' not found');
+				}
+				if (!DolibarrApi::_checkAccessToResource('societe', $newthirdpartyid)) {
+					throw new RestException(403, 'Access to thirdparty id='.$newthirdpartyid.' not allowed for login '.DolibarrApiAccess::$user->login);
+				}
+				// Check the third party is not already linked to another member
+				$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."adherent";
+				$sql .= " WHERE fk_soc = ".((int) $newthirdpartyid);
+				$sql .= " AND entity IN (".getEntity('adherent').")";
+				$sql .= " AND rowid != ".((int) $member->id);
+				$resql = $this->db->query($sql);
+				if (!$resql) {
+					throw new RestException(500, 'Error when checking if the third party is already linked to a member: '.$this->db->lasterror());
+				}
+				$obj = $this->db->fetch_object($resql);
+				if ($obj && $obj->rowid > 0) {
+					// Show the name of the other member only if it can be fetched, the id must always be reported
+					$othermember = new Adherent($this->db);
+					global $langs;
+					$othermembername = ($othermember->fetch($obj->rowid) > 0) ? $othermember->getFullName($langs).', ' : '';
+					throw new RestException(400, 'Another member ('.$othermembername.'id='.$obj->rowid.') is already linked to thirdparty id='.$newthirdpartyid.' ('.$thirdparty->name.'). Remove this link first because a third party can only be linked to one single member.');
+				}
+			}
+		}
+
 		$sav_user_id = $member->user_id;
 
 		foreach ($request_data as $field => $value) {
@@ -468,6 +571,11 @@ class Members extends DolibarrApi
 				throw new RestException(405, 'The property '.$field." can't be set/modified using the APIs without the permission user->user->create");
 			}
 			if ($field == 'id') {
+				continue;
+			}
+			if ($field == 'socid') {
+				// The link to the third party is handled separately after the update,
+				// with setThirdPartyId(), see the check done before the loop.
 				continue;
 			}
 			if ($field === 'caller') {
@@ -514,6 +622,15 @@ class Members extends DolibarrApi
 		$nosyncuser = 0;
 		$nosyncpassword = 1;										// Disable password sync. Management of password must be done using the user API only.
 		if ($member->update(DolibarrApiAccess::$user, 0, $nosyncuser, $nosyncpassword) >= 0) {
+			if ($newthirdpartyid !== null) {
+				// Set the link to the third party (or remove it with socid=0), done with setThirdPartyId()
+				// because Adherent::update() never removes a link and does not remove
+				// the link of another member either.
+				$result = $member->setThirdPartyId($newthirdpartyid);
+				if ($result < 0) {
+					throw new RestException(500, 'Error when setting the link to thirdparty id='.$newthirdpartyid.': '.$member->errorsToString());
+				}
+			}
 			return $this->get($id);
 		} else {
 			throw new RestException(500, 'Error when updating member: '.$member->errorsToString());
