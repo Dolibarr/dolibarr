@@ -9,7 +9,7 @@ body:
         This is a template to help you report good issues. You may use [Github Markdown](https://help.github.com/articles/getting-started-with-writing-and-formatting-on-github/) syntax to format your issue report.
         If your issue is related to einvoicing please fill in an issue on the [Dolibarr community modules project](https://github.com/Dolibarr/dolibarr-community-modules/issues)
         If your issue is related to an existing feature still in development or experimental, try to complete an existing issue and wait the developers finish their work or submit a PR to complete the work yourself.
-        To follow large tasks, 
+        To follow large tasks, use the template Discussion instead.
 		
   - type: textarea
     id: feature-request
