@@ -1611,7 +1611,7 @@ class Propal extends CommonObject
 											$date_now = (int) floor(dol_now() / 86400) * 86400; // date without hours
 											foreach ($prodcustprice->lines as $k => $custprice_line) {
 												if ($custprice_line->date_begin <= $date_now && (empty($custprice_line->date_end) || $date_now <= $custprice_line->date_end)) {
-													$pu_ht = price($custprice_line->price);
+													$pu_ht = (float) $custprice_line->price;
 													$tva_tx = ($custprice_line->default_vat_code ? $custprice_line->tva_tx . ' (' . $custprice_line->default_vat_code . ' )' : $custprice_line->tva_tx);
 													if ($custprice_line->default_vat_code && !preg_match('/\(.*\)/', $tva_tx)) {
 														$tva_tx .= ' (' . $custprice_line->default_vat_code . ')';
