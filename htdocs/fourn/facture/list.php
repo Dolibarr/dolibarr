@@ -206,7 +206,7 @@ $checkedtypetiers = '0';
 $arrayfields = array(
 	'f.rowid' => array('label' => "TechnicalID", 'checked' => (getDolGlobalInt('MAIN_SHOW_TECHNICAL_ID') ? '1' : '-1'), 'enabled' => '1', 'position' => 1),
 	'f.ref' => array('label' => "Ref", 'checked' => '1', 'position' => 5),
-	'f.ref_supplier' => array('label' => "RefSupplier", 'checked' => '1', 'position' => 7),
+	'f.ref_supplier' => array('label' => "RefSupplier", 'checked' => '0', 'position' => 7),
 	'f.type' => array('label' => "Type", 'checked' => '0', 'position' => 15),
 	'f.subtype' => array('label' => "InvoiceSubtype", 'checked' => '0', 'position' => 17),
 	'f.label' => array('label' => "Label", 'checked' => '1', 'position' => 20),
