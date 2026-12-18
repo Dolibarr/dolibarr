@@ -80,7 +80,7 @@ $pagenext = $page + 1;
 // Initialize technical objects
 $object = new Memo($db);
 if (!isModEnabled("quickmemo")) {
-	accessforbidden('Module quickmemo not enabled');
+	accessforbidden();
 }
 $diroutputmassaction = $conf->quickmemo->dir_output.'/temp/massgeneration/'.$user->id;
 $hookmanager->initHooks(array($contextpage)); 	// Note that conf->hooks_modules contains array of activated contexes
