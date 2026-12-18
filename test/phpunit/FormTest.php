@@ -918,6 +918,37 @@ class FormTest extends CommonClassTest
 	}
 
 	/**
+	 * testSelectDateYearRange
+	 *
+	 * @return void
+	 */
+	public function testSelectDateYearRange()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$savajax = $conf->use_javascript_ajax;
+		$savcalendar = getDolGlobalString('MAIN_POPUP_CALENDAR');
+		$conf->use_javascript_ajax = 1;
+		$conf->global->MAIN_POPUP_CALENDAR = 'jquery';
+		$form = new Form($db);
+
+		$htmldefault = $form->selectDate('', 'testdate', 0, 0, 1);
+		$htmlfuture = $form->selectDate('', 'testdate', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', '', 'auto', '', Form::YEAR_RANGE_FUTURE_DATE);
+
+		$conf->use_javascript_ajax = $savajax;
+		$conf->global->MAIN_POPUP_CALENDAR = $savcalendar;
+
+		$defaultrange = getDolGlobalInt('MIN_YEAR_SELECT_DATE', (idate('Y') - 100)).':'.getDolGlobalInt('MAX_YEAR_SELECT_DATE', (idate('Y') + 100));
+		$this->assertStringContainsString("yearRange: '".$defaultrange."'", $htmldefault);
+		$this->assertStringContainsString("yearRange: '".Form::YEAR_RANGE_FUTURE_DATE."'", $htmlfuture);
+		$this->assertStringNotContainsString("yearRange: '".$defaultrange."'", $htmlfuture);
+	}
+
+	/**
 	 * Build a populated cache without changing the VAT dictionary in the database.
 	 *
 	 * @return Form

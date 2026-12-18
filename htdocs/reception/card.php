@@ -1973,12 +1973,12 @@ if ($action == 'create' && $permissiontoadd) {
 							print '<td><input name="batch'.$indiceAsked.'" value="'.dol_escape_htmltag($dispatchLines[$indiceAsked]['lot']).'"></td>';
 							if (!getDolGlobalString('PRODUCT_DISABLE_SELLBY')) {
 								print '<td class="nowraponall">';
-								print $form->selectDate($dispatchLines[$indiceAsked]['DLC'], 'dlc'.$indiceAsked, 0, 0, 1, "");
+								print $form->selectDate($dispatchLines[$indiceAsked]['DLC'], 'dlc'.$indiceAsked, 0, 0, 1, "", 1, 0, 0, '', '', '', '', 1, '', '', 'auto', '', Form::YEAR_RANGE_FUTURE_DATE);
 								print '</td>';
 							}
 							if (!getDolGlobalString('PRODUCT_DISABLE_EATBY')) {
 								print '<td class="nowraponall">';
-								print $form->selectDate($dispatchLines[$indiceAsked]['DLUO'], 'dluo'.$indiceAsked, 0, 0, 1, "");
+								print $form->selectDate($dispatchLines[$indiceAsked]['DLUO'], 'dluo'.$indiceAsked, 0, 0, 1, "", 1, 0, 0, '', '', '', '', 1, '', '', 'auto', '', Form::YEAR_RANGE_FUTURE_DATE);
 								print '</td>';
 							}
 						} else {
@@ -2828,11 +2828,11 @@ if ($action == 'create' && $permissiontoadd) {
 							print '<td class="nowraponall left"><input name="batch'.$line_id.'" id="batch'.$line_id.'" type="text" value="'.$lines[$i]->batch.'"><br>';
 							if (!getDolGlobalString('PRODUCT_DISABLE_SELLBY')) {
 								print $langs->trans('SellByDate').' : ';
-								print $form->selectDate($lines[$i]->sellby, 'dlc'.$line_id, 0, 0, 1, "").'<br>';
+								print $form->selectDate($lines[$i]->sellby, 'dlc'.$line_id, 0, 0, 1, "", 1, 0, 0, '', '', '', '', 1, '', '', 'auto', '', Form::YEAR_RANGE_FUTURE_DATE).'<br>';
 							}
 							if (!getDolGlobalString('PRODUCT_DISABLE_EATBY')) {
 								print $langs->trans('EatByDate').' : ';
-								print $form->selectDate($lines[$i]->eatby, 'dluo'.$line_id, 0, 0, 1, "");
+								print $form->selectDate($lines[$i]->eatby, 'dluo'.$line_id, 0, 0, 1, "", 1, 0, 0, '', '', '', '', 1, '', '', 'auto', '', Form::YEAR_RANGE_FUTURE_DATE);
 							}
 							print '</td>';
 						}
