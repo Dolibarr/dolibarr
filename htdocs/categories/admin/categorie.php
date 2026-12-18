@@ -27,6 +27,7 @@
 // Load Dolibarr environment
 require '../../main.inc.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/categories.lib.php';
+require_once DOL_DOCUMENT_ROOT . '/core/lib/admin.lib.php';
 
 /**
  * @var Conf $conf
@@ -42,12 +43,31 @@ if (!$user->admin) {
 
 // Load translation files required by the page
 $langs->loadLangs(array("categories", "admin"));
+$renderMode = (int)GETPOST('value_CATEGORY_RENDERMODE', 'int');
 
 $action = GETPOST('action', 'aZ09');
 
 /*
  *	Actions
  */
+$error = 0;
+
+if ($action == 'modify') {
+	if (in_array($renderMode, array(0, 1, 2), true)) {
+		$res = dolibarr_set_const($db, "CATEGORY_RENDERMODE", $renderMode, 'chaine', 0, '', $conf->entity);
+		if (!($res > 0)) {
+			$error++;
+		}
+	} else {
+		$error++;
+	}
+
+	if (!$error) {
+		setEventMessages($langs->trans("SetupSaved"), null, 'mesgs');
+	} else {
+		setEventMessages($langs->trans("SetupNotError"), null, 'errors');
+	}
+}
 
 $reg = array();
 if (preg_match('/set_([a-z0-9_\-]+)/i', $action, $reg)) {
@@ -81,7 +101,6 @@ $linkback = '<a href="'.dolBuildUrl(DOL_URL_ROOT.'/admin/modules.php', ['restore
 
 llxHeader('', $langs->trans("Categories"), $help_url);
 
-$linkback = '<a href="'.dolBuildUrl(DOL_URL_ROOT.'/admin/modules.php', ['restore_lastsearch_values' => 1]).'">'.img_picto($langs->trans("BackToModuleList"), 'back', 'class="pictofixedwidth"').'<span class="hideonsmartphone">'.$langs->trans("BackToModuleList").'</span></a>';
 print load_fiche_titre($langs->trans("CategoriesSetup"), $linkback, 'title_setup');
 
 
@@ -89,6 +108,9 @@ $head = categoriesadmin_prepare_head();
 
 print dol_get_fiche_head($head, 'setup', $langs->trans("Categories"), -1, 'category');
 
+print '<form method="POST" action="' . $_SERVER["PHP_SELF"] . '">';
+print '<input type="hidden" name="token" value="' . newToken() . '">';
+print '<input type="hidden" name="action" value="modify">';
 
 print '<table class="noborder centpercent">';
 print '<tr class="liste_titre">';
@@ -117,7 +139,39 @@ if ($conf->use_javascript_ajax) {
 }
 print '</td></tr>';
 
+print '<tr class="oddeven">';
+print '<td>' . $langs->trans("CategorieRenderMode") . '</td>';
+print '<td align="center" width="20">' . $form->textwithpicto('', $langs->trans("CategorieRenderModeHelp"), 1, 'help') . '</td>';
+$renderModes = array(
+	0  => $langs->trans("CategorieRenderDefault"),
+	1   => $langs->trans("CategorieRenderShortLabel"),
+	2   => $langs->trans("CategorieRenderFullPath")
+);
+print '<td align="center">';
+print $form->selectarray('value_CATEGORY_RENDERMODE', $renderModes, getDolGlobalInt('CATEGORY_RENDERMODE'), 0, 0, 0, '', 0, 0, 0, '', 'minwidth300', 1);
+print '</td>';
+print '</tr>';
+
+print '<tr class="oddeven">';
+print '<td>' . $langs->trans("CategorieRenderFullPathNoTruncate") . '</td>';
+print '<td align="center" width="20">' . $form->textwithpicto('', $langs->trans("CategorieRenderFullPathNoTruncateHelp"), 1, 'help') . '</td>';
+print '<td align="center" width="100">';
+if ($conf->use_javascript_ajax) {
+	print ajax_constantonoff('CATEGORY_RENDERMODE_NO_TRUNCATE_FULLPATH_STRING');
+} else {
+	if (!getDolGlobalString('CATEGORY_RENDERMODE_NO_TRUNCATE_FULLPATH_STRING')) {
+		print '<a href="' . $_SERVER['PHP_SELF'] . '?action=set_CATEGORY_RENDERMODE_NO_TRUNCATE_FULLPATH_STRING&token=' . newToken() . '">' . img_picto($langs->trans("Disabled"), 'off') . '</a>';
+	} else {
+		print '<a href="' . $_SERVER['PHP_SELF'] . '?action=del_CATEGORY_RENDERMODE_NO_TRUNCATE_FULLPATH_STRING&token=' . newToken() . '">' . img_picto($langs->trans("Enabled"), 'on') . '</a>';
+	}
+}
+print '</td></tr>';
 print '</table>';
+
+print '<div class="center">';
+print '<input type="submit" class="button reposition" value="' . $langs->trans("Modify") . '">';
+print '</div>';
+print '</form>';
 
 // End of page
 llxFooter();
