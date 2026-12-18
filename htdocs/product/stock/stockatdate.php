@@ -288,14 +288,25 @@ $num = 0;
 
 $title = $langs->trans('StockAtDate');
 
-$sql = 'SELECT p.rowid, p.ref, p.label, p.description, p.price, p.pmp,';
+// With MultiCompany PMP per entity, use the PMP of the current entity, like the list of warehouses
+// (fall back on p.pmp when the product has no row yet in llx_product_perentity)
+$separatedPMP = false;
+$sqlpmp = "p.pmp";
+$sqlpmpfield = "p.pmp";
+if (getDolGlobalString('MULTICOMPANY_PRODUCT_SHARING_ENABLED') && getDolGlobalString('MULTICOMPANY_PMP_PER_ENTITY_ENABLED')) {
+	$separatedPMP = true;
+	$sqlpmp = "COALESCE(pa.pmp, p.pmp)";
+	$sqlpmpfield = "MAX(COALESCE(pa.pmp, p.pmp)) as pmp";
+}
+
+$sql = "SELECT p.rowid, p.ref, p.label, p.description, p.price, ".$sqlpmpfield.",";
 $sql .= ' p.price_ttc, p.price_base_type, p.fk_product_type, p.desiredstock, p.seuil_stock_alerte,';
 $sql .= ' p.tms as datem, p.duration, p.tobuy, p.stock, ';
 if (!empty($search_fk_warehouse)) {
-	$sql .= " SUM(p.pmp * ps.reel) as currentvalue, SUM(p.price * ps.reel) as sellvalue";
+	$sql .= " SUM(".$sqlpmp." * ps.reel) as currentvalue, SUM(p.price * ps.reel) as sellvalue";
 	$sql .= ', SUM(ps.reel) as stock_reel';
 } else {
-	$sql .= " SUM(p.pmp * p.stock) as currentvalue, SUM(p.price * p.stock) as sellvalue";
+	$sql .= " SUM(".$sqlpmp." * p.stock) as currentvalue, SUM(p.price * p.stock) as sellvalue";
 }
 // Add fields from hooks
 $parameters = array();
@@ -307,6 +318,9 @@ $sqlfields = $sql;
 $sql .= ' FROM '.MAIN_DB_PREFIX.'product as p';
 if (!empty($search_fk_warehouse)) {
 	$sql .= ' LEFT JOIN '.MAIN_DB_PREFIX.'product_stock as ps ON p.rowid = ps.fk_product AND ps.fk_entrepot IN ('.$db->sanitize(implode(",", $search_fk_warehouse)).")";
+}
+if ($separatedPMP) {
+	$sql .= " LEFT JOIN ".$db->prefix()."product_perentity as pa ON pa.fk_product = p.rowid AND pa.entity = ".((int) $conf->entity);
 }
 // Add fields from hooks
 $parameters = array();
