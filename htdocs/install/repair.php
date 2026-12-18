@@ -302,6 +302,11 @@ $sections = [
 			'info' => 'Clean product stock batch'
 		],
 		[
+			'name' => 'check_stock_movements',
+			'info' => 'Check stock against the sum of stock movements',
+			'tooltip' => 'For products without lot or serial number. Adds a movement with no price for each difference, dated just before the oldest movement (for example after a purge of old movements): the stock, the PMP and the stock at a past date are not changed.'
+		],
+		[
 			'name' => 'clean_perm_table',
 			'info' => 'Clean permissions table'
 		],
@@ -459,7 +464,7 @@ print '<br>';
 /* Start action here */
 $oneoptionset = 0;
 $oneoptionset = (GETPOST('standard', 'alpha') || GETPOST('restore_thirdparties_logos', 'alpha') || GETPOST('clean_linked_elements', 'alpha') || GETPOST('clean_menus', 'alpha')
-	|| GETPOST('clean_orphelin_dir', 'alpha') || GETPOST('clean_product_stock_batch', 'alpha') || GETPOST('set_empty_time_spent_amount', 'alpha') || GETPOST('rebuild_product_thumbs', 'alpha')
+	|| GETPOST('clean_orphelin_dir', 'alpha') || GETPOST('clean_product_stock_batch', 'alpha') || GETPOST('check_stock_movements', 'alpha') || GETPOST('set_empty_time_spent_amount', 'alpha') || GETPOST('rebuild_product_thumbs', 'alpha')
 	|| GETPOST('clean_perm_table', 'alpha') || GETPOST('clean_ecm_files_table', 'alpha')
 	|| GETPOST('force_disable_of_modules_not_found', 'alpha')
 	|| GETPOST('force_utf8_on_tables', 'alpha') || GETPOST('force_utf8mb4_on_tables', 'alpha') || GETPOST('force_collation_from_conf_on_tables', 'alpha')
@@ -1360,6 +1365,49 @@ if ($ok && GETPOST('clean_product_stock_negative_if_batch', 'alpha')) {
 				print '<tr><td>'.$obj->rowid.'-'.$obj->ref.'-'.$obj->fk_entrepot.' -> '.$obj->psrowid.': '.$obj->reel.' != '.$obj->reelbatch;
 
 				// TODO
+			}
+		}
+	}
+}
+
+// check_stock_movements: Add a movement for the difference between the stock and the sum of its movements
+if ($ok && GETPOST('check_stock_movements', 'alpha')) {
+	require_once DOL_DOCUMENT_ROOT.'/product/stock/class/mouvementstock.class.php';
+
+	print '<tr><td colspan="2"><br>*** Check that the stock of each product (without lot) and warehouse is equal to the sum of its movements</td></tr>';
+
+	$movementstatic = new MouvementStock($db);
+	$differences = $movementstatic->getStockDifferences(0, 0, true);
+	if (!is_array($differences)) {
+		dol_print_error($db, $movementstatic->error);
+	} elseif (count($differences) == 0) {
+		print '<tr><td colspan="2">Nothing to do</td></tr>';
+	} else {
+		$inventorycode = 'REGUL'.dol_print_date(dol_now(), 'dayhourlog');
+		$confirmed = (GETPOST('check_stock_movements', 'alpha') == 'confirmed');
+		$error = 0;
+
+		if ($confirmed) {
+			$db->begin();
+		}
+		foreach ($differences as $difference) {
+			print '<tr><td colspan="2">Product '.((int) $difference['fk_product']).'-'.dol_escape_htmltag($difference['product_ref']).' in warehouse id='.((int) $difference['fk_entrepot']).': stock '.((float) $difference['stock']).' != '.((float) $difference['movements']).' (sum of movements)';
+			print ' -> Add a movement of '.((float) $difference['difference']).' with no price, dated just before the oldest movement';
+			if ($confirmed && !$error) {
+				if ($movementstatic->regularizeStockDifference($user, $difference, 'Regularization of stock movements (repair)', $inventorycode) < 0) {
+					$error++;
+					print ' <span class="error">'.dol_escape_htmltag($movementstatic->error).'</span>';
+				}
+			}
+			print '</td></tr>';
+		}
+		if ($confirmed) {
+			if ($error) {
+				$db->rollback();
+				print '<tr><td colspan="2" class="error">Error: nothing was changed</td></tr>';
+			} else {
+				$db->commit();
+				print '<tr><td colspan="2">'.count($differences).' movement(s) added with code '.$inventorycode.'. The stock and the PMP are unchanged.</td></tr>';
 			}
 		}
 	}
