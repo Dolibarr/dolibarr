@@ -2746,6 +2746,12 @@ if (preg_match('/^dopayment/', $action)) {			// If we choose/clicked on the paym
 			// Add an instance of the card Element into the div #payment-element
 			paymentElement.mount("#payment-element");
 
+			/* Type of payment method selected in the Payment Element, used to know if it can be saved to the customer */
+			var selectedPaymentMethodType = '';
+			paymentElement.on('change', function(event) {
+				selectedPaymentMethodType = (event.value && event.value.type) ? event.value.type : '';
+			});
+
 			// Handle form submission
 			var cardButton = document.getElementById('buttontopay');
 
@@ -2762,7 +2768,7 @@ if (preg_match('/^dopayment/', $action)) {			// If we choose/clicked on the paym
 						return_url: '<?php echo $urlok; ?>',
 						payment_method_data: {
 							billing_details: {
-								name: 'test'
+								name: '<?php echo dol_escape_js((is_object($object) && is_object($object->thirdparty)) ? (string) $object->thirdparty->name : ''); ?>'
 								<?php if (GETPOST('email', 'alpha') || (is_object($object) && is_object($object->thirdparty) && !empty($object->thirdparty->email))) {
 									?>, email: <?php echo "'".dol_escape_js(GETPOST('email', 'alpha') ? GETPOST('email', 'alpha') : $object->thirdparty->email)."'" ; ?><?php
 								} ?>
@@ -2783,10 +2789,10 @@ if (preg_match('/^dopayment/', $action)) {			// If we choose/clicked on the paym
 							}
 							},
 							save_payment_method:<?php if ($stripecu) {
-								print 'true';
+								print " ['card', 'sepa_debit', 'link', 'us_bank_account', 'bacs_debit', 'au_becs_debit', 'acss_debit'].indexOf(selectedPaymentMethodType) >= 0";
 												} else {
 													print 'false';
-												} ?>	/* true when a customer was provided when creating payment intent. true ask to save the card */
+												} ?>	/* Save only methods that can be reused. Stripe refuses to save the others (MB WAY, Multibanco...) to a customer */
 						},
 					}
 					).then(function(result) {
