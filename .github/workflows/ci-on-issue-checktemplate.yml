@@ -71,6 +71,11 @@ jobs:
         templates_help=""
         for file in .github/ISSUE_TEMPLATE/*.yml .github/ISSUE_TEMPLATE/*.yaml; do
           [[ -f "$file" ]] || continue
+          # An invalid template is ignored by GitHub and would make valid issues be closed, so stop without closing anything
+          if ! yq '.' "$file" > /dev/null; then
+            echo "::error::The template $file is not a valid YAML file. Check skipped."
+            exit 1
+          fi
           # Ignore config.yml and any file that is not an issue form
           [[ "$(yq '.body | length' "$file")" -gt 0 ]] || continue
           name=$(yq '.name' "$file")
