@@ -1290,4 +1290,82 @@ class Projects extends DolibarrApi
 	}
 	// TODO
 	// getSummaryOfTimeSpent
+
+	/**
+	 * Generate an invoice from time spent lines of a project
+	 *
+	 * Same feature as the mass action "Generate invoice" of the "Time spent" screen of a project.
+	 * A draft customer invoice is created for the third party of the project (or lines are added to an existing
+	 * draft invoice given by invoice_id), and each time spent line is flagged as invoiced (invoice_id and
+	 * invoice_line_id of the time spent line are set), so it is shown as "Billed" and can not be invoiced twice.
+	 * All the lines are checked before any change and the whole operation runs in one transaction.
+	 * Use GET /tasks/{id}/timespent to get the IDs of the time spent lines (timespent_line_id) and see if they are
+	 * already invoiced (timespent_line_invoice_id).
+	 *
+	 * @param int		$id						ID of project
+	 * @param int[]		$timespent_ids			IDs of the time spent lines to invoice. They must be recorded on tasks of this project, on billable tasks, and not already invoiced {@from body} {@required true} {@type int} {@min 1}
+	 * @param string	$mode					How to group time into invoice lines: 'onelineperuser' (1 line per user and service), 'onelineperperiod' (1 line per time spent line) or 'onelinepertask' (1 line per task and service) {@from body} {@choice onelineperuser,onelineperperiod,onelinepertask}
+	 * @param int		$product_id				ID of the service used to sell the time (its duration and price are used). 0 = no service, the hourly rate of the user or the value recorded with the time is used {@from body}
+	 * @param int		$invoice_id				ID of an existing draft invoice of the same third party to add the lines to. 0 = create a new invoice {@from body}
+	 * @param string	$date					Date of the new invoice (timestamp or YYYY-MM-DD). Empty = today {@from body}
+	 * @param int		$cond_reglement_id		ID of the payment term of the new invoice. 0 = payment term of the third party {@from body}
+	 * @param float		$remise_percent			Discount in percent applied to each line {@from body}
+	 * @param int		$detail_time_duration	With mode 'onelineperperiod', 1 = add the date and the duration of the time spent into the line description {@from body}
+	 * @return array
+	 * @phan-return array{invoice_id:int,invoice_ref:string,timespent_ids:int[]}
+	 * @phpstan-return array{invoice_id:int,invoice_ref:string,timespent_ids:int[]}
+	 *
+	 * @throws RestException 400 Bad parameters, no third party on project, or a time spent line that can not be invoiced
+	 * @throws RestException 403 Access denied
+	 * @throws RestException 404 Project not found
+	 * @throws RestException 500 Error when generating the invoice
+	 *
+	 * @url POST {id}/invoicetimespent
+	 *
+	 * @since 25.0.0 Initial implementation
+	 */
+	public function invoiceTimespent($id, $timespent_ids, $mode = 'onelineperuser', $product_id = 0, $invoice_id = 0, $date = '', $cond_reglement_id = 0, $remise_percent = 0, $detail_time_duration = 0)
+	{
+		if (!DolibarrApiAccess::$user->hasRight('projet', 'lire') || !DolibarrApiAccess::$user->hasRight('facture', 'creer')) {
+			throw new RestException(403);
+		}
+
+		$result = $this->project->fetch($id);
+		if ($result <= 0) {
+			throw new RestException(404, 'Project not found');
+		}
+		if (!DolibarrApi::_checkAccessToResource('project', $this->project->id)) {
+			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
+		}
+		if (!is_array($timespent_ids) || empty($timespent_ids)) {
+			throw new RestException(400, 'timespent_ids field missing or empty');
+		}
+		if ($invoice_id > 0 && !DolibarrApi::_checkAccessToResource('facture', (int) $invoice_id)) {
+			throw new RestException(403, 'Access to invoice not allowed for login ' . DolibarrApiAccess::$user->login);
+		}
+
+		$options = array(
+			'fk_product' => (int) $product_id,
+			'fk_invoice' => (int) $invoice_id,
+			'date' => $date,
+			'cond_reglement_id' => (int) $cond_reglement_id,
+			'remise_percent' => $remise_percent,
+			'detail_time_duration' => (int) $detail_time_duration,
+		);
+		$result = $this->project->generateInvoiceFromTimeSpent(DolibarrApiAccess::$user, $timespent_ids, $mode, $options);
+		if ($result < 0) {
+			$code = ($result == -4 ? 500 : 400);
+			throw new RestException($code, 'Error when generating invoice from time spent: ' . $this->project->errorsToString());
+		}
+
+		require_once DOL_DOCUMENT_ROOT . '/compta/facture/class/facture.class.php';
+		$invoice = new Facture($this->db);
+		$invoice->fetch($result);
+
+		return array(
+			'invoice_id' => (int) $invoice->id,
+			'invoice_ref' => (string) $invoice->ref,
+			'timespent_ids' => array_values(array_unique(array_map('intval', $timespent_ids))),
+		);
+	}
 }
