@@ -1468,6 +1468,7 @@ function getAiChatAssistantConfig()
 		'AIHelpClear',
 		'AIHelpStatus',
 		'AIHelpTools',
+		'AIHelpToolsMcp',
 		'AIHelpReload',
 		'AIReloadDone',
 		'AIReloadNothing',

@@ -81,7 +81,7 @@ include DOL_DOCUMENT_ROOT.'/core/actions_fetchobject.inc.php'; // Must be 'inclu
 //if ($user->socid > 0) accessforbidden();
 //if ($user->socid > 0) $socid = $user->socid;
 //restrictedArea($user, 'website', $id);
-$permissiontoaccess = (isModEnabled('website') && $user->hasRight('website', 'read')) || isModEnabled('webportal');
+$permissiontoaccess = (isModEnabled('website') && $user->hasRight('website', 'read')) || (isModEnabled('webportal') && $user->hasRight('webportal', 'write'));
 if (!$permissiontoaccess) {
 	accessforbidden('NotAllowed');
 }

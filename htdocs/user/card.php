@@ -175,6 +175,16 @@ if ($id > 0) {
 	$permissiontoeditpasswordandsee = ((($user->id == $id) && $user->hasRight("user", "self", "password")) || (($user->id != $id) && $user->hasRight("user", "user", "password") && $user->admin))&& (empty($user->socid) || $user->socid == $object->socid);
 	$permissiontoeditpasswordandsend = ((($user->id == $id) && $user->hasRight("user", "self", "password")) || (($user->id != $id) && $user->hasRight("user", "user", "password")))&& (empty($user->socid) || $user->socid == $object->socid);
 }
+// Users are shared in transverse mode, so other users can be managed only from the master entity (same rule as user/list.php)
+if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && $conf->entity > 1 && !empty($user->entity)) {
+	$permissiontoadd = false;
+	$permissiontodisable = false;
+	if ($user->id != $id) {
+		$permissiontoedit = false;
+		$permissiontoeditpasswordandsee = false;
+		$permissiontoeditpasswordandsend = false;
+	}
+}
 
 $permissiontoeditextra = $permissiontoedit;
 if (GETPOST('attribute', 'aZ09') && !empty($extrafields->attributes[$object->table_element]['perms'][GETPOST('attribute', 'aZ09')])) {
@@ -2219,16 +2229,16 @@ if ($action == 'create' || $action == 'adduserldap') {
 				if ($totpenrollment !== null) {
 					print '<span class="badge badge-status4 badge-status">'.$langs->trans("Enabled").'</span>';
 					if (!is_array($totpenrollment)) {
-						print ' '.img_warning($langs->trans("TOTPUnreadableEnrollment"));
+						print ' '.$form->textwithpicto('', $langs->trans("TOTPUnreadableEnrollment"), 1, 'warning', '', 0, 3, 'totpunreadableonsmartphone');
 					}
 					if (dolTotpIsDisabledByConf()) {
-						print ' '.img_warning($langs->trans("TOTPDisabledByConf"));
+						print ' '.$form->textwithpicto('', $langs->trans("TOTPDisabledByConf"), 1, 'warning', '', 0, 3, 'totpdisabledbyconfonsmartphone');
 					}
 				} else {
 					print '<span class="opacitymedium">'.$langs->trans("Disabled").'</span>';
 					require_once DOL_DOCUMENT_ROOT.'/core/lib/passkey.lib.php';
 					if (dolTotpIsRequired($db, $object) && !passkeyUserHasPasskey($db, $object->id)) {	// A passkey fulfills the requirement too
-						print ' '.img_warning($langs->trans("TOTPRequiredNotSetUp"));
+						print ' '.$form->textwithpicto('', $langs->trans("TOTPRequiredNotSetUp"), 1, 'warning', '', 0, 3, 'totprequiredonsmartphone');
 					}
 				}
 				print '<div class="left inline-block">';
