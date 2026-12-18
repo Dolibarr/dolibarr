@@ -160,6 +160,7 @@ if (getDolGlobalString($paramcreditorlong)) {
 
 
 $ispaymentok = false;
+$ispaymentpending = false; // True when payment is pending (Stripe PaymentIntent status requires_action or processing): nothing is recorded yet
 // If payment is ok
 $PAYMENTSTATUS = $TRANSACTIONID = $LONGTRANSACTIONID = $TAXAMT = $NOTE = '';
 // If payment is ko
@@ -431,7 +432,22 @@ if (isModEnabled('stripe') && $paymentmethod === 'stripe') {
 					$paymentIntent = \Stripe\PaymentIntent::retrieve($TRANSACTIONID, array("stripe_account" => $stripeacc));
 				}
 
-				// Check amount and currency
+				// Classify the PaymentIntent status. The classification is based only on the status
+				// returned by the Stripe API, never on redirect_status.
+				$paymentintentstatus = (string) $paymentIntent->status;
+				if (in_array($paymentintentstatus, array('requires_action', 'processing'))) {
+					// Payment needs an action from the payer (3DS, ...) or is processed asynchronously (Twint, ...):
+					// it is pending. Nothing is recorded, no KO trigger/mail is sent, and session is kept to allow a page reload.
+					$ispaymentpending = true;
+					dol_syslog("Stripe PaymentIntent ".$TRANSACTIONID." is pending (status='".$paymentintentstatus."'). Nothing is recorded for now.", LOG_DEBUG, 0, '_payment');
+				} elseif ($paymentintentstatus !== 'succeeded') {
+					// requires_payment_method, canceled, requires_capture, requires_confirmation or any unknown status: payment failed
+					$error++;
+					$errmsg = 'Stripe payment not succeeded. Status: ' . $paymentintentstatus;
+					dol_syslog($errmsg, LOG_ERR, 0, '_payment');
+				}
+
+				// Check amount and currency (not checked when payment is pending)
 				// Handle zero-decimal currencies that don't use cents/subunits
 				$zeroDecimalCurrencies = array('BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'VND', 'VUV', 'XAF', 'XOF', 'XPF');
 				if (in_array(strtoupper($currencyCodeType), $zeroDecimalCurrencies)) {
@@ -441,14 +457,9 @@ if (isModEnabled('stripe') && $paymentmethod === 'stripe') {
 				}
 				$expectedCurrency = strtolower($currencyCodeType);
 
-				if ((int) $paymentIntent->amount !== $expectedAmount || strtolower($paymentIntent->currency) !== $expectedCurrency) {
+				if (!$ispaymentpending && ((int) $paymentIntent->amount !== $expectedAmount || strtolower($paymentIntent->currency) !== $expectedCurrency)) {
 					$error++;
 					$errmsg = 'Stripe payment information mismatch: expected amount ' . $expectedAmount . ' and currency ' . $expectedCurrency . ', got amount ' . $paymentIntent->amount . ' and currency ' . $paymentIntent->currency;
-					dol_syslog($errmsg, LOG_ERR, 0, '_payment');
-				}
-				if ($paymentIntent->status !== 'succeeded') {
-					$error++;
-					$errmsg = 'Stripe payment not succeeded. Status: ' . $paymentIntent->status;
 					dol_syslog($errmsg, LOG_ERR, 0, '_payment');
 				}
 
@@ -488,10 +499,10 @@ if (isModEnabled('stripe') && $paymentmethod === 'stripe') {
 		setEventMessages($errmsg, null, 'errors');
 	}
 
-	if (!$error) {
+	if (!$error && !$ispaymentpending) {
 		$ispaymentok = true; // We will do the rest of code
 	} else {
-		$ispaymentok = false; // We won't do the rest of code
+		$ispaymentok = false; // We won't do the rest of code (a pending payment is neither ok nor ko)
 	}
 }
 
@@ -2149,7 +2160,16 @@ if ($ispaymentok) {
 
 // Show result message
 if (empty($doactionsthenredirect)) {
-	if ($ispaymentok) {
+	if ($ispaymentpending) {
+		// Payment is pending (Stripe PaymentIntent status requires_action or processing): nothing has been recorded
+		print $langs->trans("YourPaymentIsPending")."<br>\n";
+		if ($TRANSACTIONID) {
+			print $langs->trans("ThisIsTransactionId")." : ".dol_escape_htmltag($TRANSACTIONID)."<br><br>\n";
+		}
+		print '<center>';
+		print img_picto('', 'clock', 'class="orange fa-2x"');
+		print '</center>';
+	} elseif ($ispaymentok) {
 		print $langs->trans("YourPaymentHasBeenRecorded")."<br>\n";
 		if ($TRANSACTIONID) {
 			print $langs->trans("ThisIsTransactionId")." : ".$TRANSACTIONID."<br><br>\n";
@@ -2330,7 +2350,8 @@ if ($ispaymentok) {
 			//dol_syslog("Failed to send EMail to ".$sendto, LOG_ERR, 0);
 		}
 	}
-} else {
+} elseif (!$ispaymentpending) {
+	// Payment failed (and is not pending): call KO trigger and send warning email to admin
 	$sendemail = getDolGlobalString('ONLINE_PAYMENT_SENDEMAIL');
 
 	// Get on url call
@@ -2393,8 +2414,11 @@ if ($ispaymentok) {
 
 
 // Clean session variables to avoid duplicate actions if post is resent
-unset($_SESSION["FinalPaymentAmt"]);
-unset($_SESSION["TRANSACTIONID"]);
+// Not done when payment is pending: TRANSACTIONID and FinalPaymentAmt are kept in session to allow a page reload
+if (!$ispaymentpending) {
+	unset($_SESSION["FinalPaymentAmt"]);
+	unset($_SESSION["TRANSACTIONID"]);
+}
 
 
 // Close page content id="dolpaymentdiv"
@@ -2418,7 +2442,13 @@ $db->close();
 
 // If option to do a redirect somewhere else.
 if (!empty($doactionsthenredirect)) {
-	if ($ispaymentok) {
+	if ($ispaymentpending) {
+		// No redirect to paymentko when payment is pending: just show a waiting message on this page
+		print $langs->trans("YourPaymentIsPending")."<br>\n";
+		if ($TRANSACTIONID) {
+			print $langs->trans("ThisIsTransactionId")." : ".dol_escape_htmltag($TRANSACTIONID)."<br>\n";
+		}
+	} elseif ($ispaymentok) {
 		// Redirect to a success page
 		$randomseckey = getRandomPassword(true, null, 20);
 		$_SESSION['paymentoksessioncode'] = $randomseckey;		// key propagated between paymentok.php to another page like a paymentok of the website.
