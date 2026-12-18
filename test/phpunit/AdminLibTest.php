@@ -197,4 +197,49 @@ class AdminLibTest extends CommonClassTest
 			dolModuleBuilderSqlIdentifier('idx_', str_repeat('m', 30), str_repeat('t', 20), 'fk_product_child')
 		);
 	}
+
+	/**
+	 * A constant is forced when a DOLIBARR_<name> variable exists in $_SERVER or in $_ENV
+	 *
+	 * @return	void
+	 */
+	public function testIsConstForcedByServer()
+	{
+		$_SERVER['DOLIBARR_PHPUNIT_FORCED_SERVER'] = '1';
+		$_ENV['DOLIBARR_PHPUNIT_FORCED_ENV'] = '';
+
+		$this->assertTrue(isConstForcedByServer('PHPUNIT_FORCED_SERVER'));
+		$this->assertTrue(isConstForcedByServer('PHPUNIT_FORCED_ENV'));
+		$this->assertFalse(isConstForcedByServer('PHPUNIT_NOT_FORCED'));
+
+		unset($_SERVER['DOLIBARR_PHPUNIT_FORCED_SERVER'], $_ENV['DOLIBARR_PHPUNIT_FORCED_ENV']);
+	}
+
+	/**
+	 * The on/off switch of a forced constant has no action and shows a lock
+	 *
+	 * @return	void
+	 */
+	public function testAjaxConstantOnOffForcedByServer()
+	{
+		global $conf;
+
+		require_once dirname(__FILE__).'/../../htdocs/core/lib/ajax.lib.php';
+
+		$savajax = $conf->use_javascript_ajax;
+		$_SERVER['DOLIBARR_PHPUNIT_FORCED_SWITCH'] = '1';
+
+		$conf->use_javascript_ajax = 1;
+		$ajaxout = ajax_constantonoff('PHPUNIT_FORCED_SWITCH');
+		$conf->use_javascript_ajax = 0;
+		$linkout = ajax_constantonoff('PHPUNIT_FORCED_SWITCH');
+
+		unset($_SERVER['DOLIBARR_PHPUNIT_FORCED_SWITCH']);
+		$conf->use_javascript_ajax = $savajax;
+
+		$this->assertStringNotContainsString('<script', $ajaxout);
+		$this->assertStringContainsString('fa-lock', $ajaxout);
+		$this->assertStringNotContainsString('action=', $linkout);
+		$this->assertStringContainsString('fa-lock', $linkout);
+	}
 }

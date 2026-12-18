@@ -136,7 +136,7 @@ if ($action == 'add' && empty($massaction) && GETPOSTISSET('constname') && empty
 if (!empty($consts) && $action == 'update') {
 	$nbmodified = 0;
 	foreach ($consts as $const) {
-		if (!empty($const["rowid"]) && in_array((int) $const["rowid"], $toselect)) {	// Only records checked
+		if (!empty($const["rowid"]) && in_array((int) $const["rowid"], $toselect) && !isConstForcedByServer((string) $const["name"])) {	// Only records checked
 			if (dolibarr_set_const($db, $const["name"], $const["value"], $const["type"], 1, $const["note"], (empty($user->entity) ? $const["entity"] : $conf->entity)) >= 0) {
 				$nbmodified++;
 			} else {
@@ -409,20 +409,32 @@ if ($result) {
 
 		print '<td>'.dol_escape_htmltag($obj->name).'</td>'."\n";
 
+		$forcedbyserver = isConstForcedByServer($obj->name);
+
 		// Value
 		print '<td>';
-		print '<input type="hidden" name="const['.$i.'][rowid]" value="'.$obj->rowid.'">';
-		print '<input type="hidden" name="const['.$i.'][name]" value="'.$obj->name.'">';
-		print '<input type="hidden" name="const['.$i.'][type]" value="'.$obj->type.'">';
-		if (!isModEnabled('multicompany') || !empty($user->entity)) {	// If there is no input for entity, we save it into a hidden input
-			print '<input type="hidden" name="const['.$i.'][entity]" value="'.((int) $obj->entity).'">';
+		if ($forcedbyserver) {
+			// No const[] input for this line: the update would save an empty value
+			print img_picto('', 'lock', '', 0, 0, 0, '', 'paddingright');
+			print '<span class="opacitymedium">'.$langs->trans("ValueIsForcedBySystem").' (DOLIBARR_'.dol_escape_htmltag($obj->name).')</span>';
+		} else {
+			print '<input type="hidden" name="const['.$i.'][rowid]" value="'.$obj->rowid.'">';
+			print '<input type="hidden" name="const['.$i.'][name]" value="'.$obj->name.'">';
+			print '<input type="hidden" name="const['.$i.'][type]" value="'.$obj->type.'">';
+			if (!isModEnabled('multicompany') || !empty($user->entity)) {	// If there is no input for entity, we save it into a hidden input
+				print '<input type="hidden" name="const['.$i.'][entity]" value="'.((int) $obj->entity).'">';
+			}
+			print '<input type="text" id="value_'.$i.'" class="flat inputforupdate minwidth150" name="const['.$i.'][value]" value="'.(isset($value) ? htmlspecialchars($value) : '').'">';
 		}
-		print '<input type="text" id="value_'.$i.'" class="flat inputforupdate minwidth150" name="const['.$i.'][value]" value="'.(isset($value) ? htmlspecialchars($value) : '').'">';
 		print '</td>';
 
 		// Note
 		print '<td>';
-		print '<input type="text" id="note_'.$i.'" class="flat inputforupdate minwidth200" name="const['.$i.'][note]" value="'.(empty($obj->note) ? '' : htmlspecialchars($obj->note, 1)).'">';
+		if ($forcedbyserver) {
+			print dol_escape_htmltag((string) $obj->note);
+		} else {
+			print '<input type="text" id="note_'.$i.'" class="flat inputforupdate minwidth200" name="const['.$i.'][note]" value="'.(empty($obj->note) ? '' : htmlspecialchars($obj->note, 1)).'">';
+		}
 		print '</td>';
 
 		// Date last change
