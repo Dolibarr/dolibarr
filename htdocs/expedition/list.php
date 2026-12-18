@@ -70,6 +70,7 @@ $search_id = GETPOST('search_id', 'alpha');
 $search_ref_exp = GETPOST("search_ref_exp", 'alpha');
 $search_ref_liv = GETPOST('search_ref_liv', 'alpha');
 $search_ref_customer = GETPOST('search_ref_customer', 'alpha');
+$search_label = GETPOST('search_label', 'alpha');
 $search_company = GETPOST("search_company", 'alpha');
 $search_shipping_method_ids = GETPOST('search_shipping_method_ids', 'array:int');
 $search_tracking = GETPOST("search_tracking", 'alpha');
@@ -142,7 +143,8 @@ $arrayfields = array(
 	'e.rowid' => array('label' => "TechnicalID", 'checked' => (getDolGlobalInt('MAIN_SHOW_TECHNICAL_ID') ? '1' : '-1'), 'enabled' => '1'),
 	'e.ref' => array('label' => "Ref", 'checked' => '1', 'position' => 1),
 	'e.ref_customer' => array('label' => "RefCustomer", 'checked' => '0', 'position' => 2),
-	's.nom' => array('label' => "ThirdParty", 'checked' => '1', 'position' => 3),
+	'e.label' => array('label' => "Label", 'checked' => '0', 'position' => 3),
+	's.nom' => array('label' => "ThirdParty", 'checked' => '1', 'position' => 4),
 	's.town' => array('label' => "Town", 'checked' => '1', 'position' => 4),
 	's.zip' => array('label' => "Zip", 'checked' => '-1', 'position' => 5),
 	'state.nom' => array('label' => "StateShort", 'checked' => '0', 'position' => 6),
@@ -217,6 +219,7 @@ if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x'
 	$search_ref_exp = '';
 	$search_ref_liv = '';
 	$search_ref_customer = '';
+	$search_label = '';
 	$search_company = '';
 	$search_town = '';
 	$search_zip = "";
@@ -692,7 +695,7 @@ $sql = 'SELECT';
 if ($search_all || $search_user > 0) {
 	$sql = 'SELECT DISTINCT';
 }
-$sql .= " e.rowid, e.ref, e.ref_customer, e.date_expedition as date_expedition, e.weight, e.weight_units, e.date_expedition, e.date_delivery as delivery_date, e.fk_statut, e.signed_status, e.billed, e.tracking_number, e.fk_shipping_method,";
+$sql .= " e.rowid, e.ref, e.ref_customer, e.label, e.date_expedition as date_expedition, e.weight, e.weight_units, e.date_expedition, e.date_delivery as delivery_date, e.fk_statut, e.signed_status, e.billed, e.tracking_number, e.fk_shipping_method,";
 if (getDolGlobalInt('MAIN_SUBMODULE_DELIVERY')) {
 	// Link for delivery fields ref and date. Does not duplicate the line because we should always have only 1 link or 0 per shipment
 	$sql .= " l.date_delivery as date_reception,";
@@ -761,6 +764,9 @@ if ($search_signed_status != '' && $search_signed_status >= 0) {
 }
 if ($search_ref_customer != '') {
 	$sql .= natural_search('e.ref_customer', $search_ref_customer);
+}
+if ($search_label) {
+	$sql .= natural_search('e.label', $search_label);
 }
 if ($search_billed != '' && $search_billed >= 0) {
 	$sql .= " AND e.billed = ".((int) $search_billed);
@@ -1002,6 +1008,9 @@ if ($search_ref_liv) {
 }
 if ($search_ref_customer) {
 	$param .= "&search_ref_customer=".urlencode($search_ref_customer);
+}
+if ($search_label) {
+	$param .= '&search_label='.urlencode($search_label);
 }
 if ($search_user > 0) {
 	$param .= '&search_user='.urlencode((string) ($search_user));
@@ -1279,6 +1288,9 @@ foreach ($arrayfields as $key => $val) {
 			print '<input class="flat" size="6" type="text" name="search_ref_customer" value="'.$search_ref_customer.'">';
 			print '</td>';
 			break;
+		case 'e.label':
+			print '<td class="liste_titre"><input class="flat maxwidth75imp" type="text" name="search_label" value="'.dol_escape_htmltag($search_label).'"></td>';
+			break;
 		// Thirdparty
 		case 's.nom':
 			print '<td class="liste_titre left">';
@@ -1465,6 +1477,10 @@ foreach ($arrayfields as $key => $val) {
 			break;
 		case 'e.ref_customer':
 			print_liste_field_titre($arrayfields['e.ref_customer']['label'], $_SERVER["PHP_SELF"], "e.ref_customer", "", $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'e.label':
+			print_liste_field_titre($arrayfields['e.label']['label'], $_SERVER['PHP_SELF'], "e.label,e.rowid", '', $param, '', $sortfield, $sortorder);
 			$totalarray['nbfield']++;
 			break;
 		case 's.nom':
@@ -1668,6 +1684,14 @@ while ($i < $imaxinloop) {
 					print '<td class="tdoverflowmax100" title="'.dol_escape_htmltag($obj->ref_customer).'">';
 					print dol_escape_htmltag($obj->ref_customer);
 					print "</td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				case 'e.label':
+					print '<td class="nowrap tdoverflowmax125" title="'.dol_escape_htmltag($obj->label).'">';
+					print dol_escape_htmltag($obj->label);
+					print '</td>';
 					if (!$i) {
 						$totalarray['nbfield']++;
 					}
