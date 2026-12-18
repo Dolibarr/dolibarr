@@ -202,7 +202,13 @@ if (getDolGlobalString('DAV_ALLOW_PUBLIC_DIR')) {
 $nodes[] = new \Sabre\DAV\FS\Directory($privateDir);
 // ECM dir
 if (isModEnabled('ecm') && getDolGlobalString('DAV_ALLOW_ECM_DIR')) {
-	$nodes[] = new \Sabre\DAV\FS\Directory($ecmDir);
+	// Check ECM rights like the ECM web interface does: read for read methods, upload for write methods
+	$ecmpermissiontoread = $user->hasRight('ecm', 'read');
+	$ecmpermissiontoupload = $user->hasRight('ecm', 'upload');
+	$readmethod = in_array($_SERVER['REQUEST_METHOD'], array('GET', 'HEAD', 'OPTIONS', 'PROPFIND'));
+	if (($readmethod && $ecmpermissiontoread) || (!$readmethod && $ecmpermissiontoread && $ecmpermissiontoupload)) {
+		$nodes[] = new \Sabre\DAV\FS\Directory($ecmDir);
+	}
 }
 
 
@@ -231,9 +237,21 @@ if (isset($baseUri)) {
 }
 
 // Add authentication function
+// Exception for URL of Sabre browser resources (assets of the browser view), so they can be served
+// without authentication. Allowed only for a GET request on the root of the file server, and only
+// when the public dir can be browsed anonymously, so the exception can not be used to bypass authentication.
+$browserAssetWithoutAuth = false;
+if (getDolGlobalString('DAV_ALLOW_PUBLIC_DIR')
+	&& !getDolGlobalString('DAV_DISABLE_BROWSER')
+	&& ($_SERVER['REQUEST_METHOD'] === 'GET')
+	&& preg_match('/^'.preg_quote(DOL_URL_ROOT.'/dav/fileserver.php', '/').'\/?$/', Sabre\Uri\normalize($_SERVER["PHP_SELF"]))
+	&& preg_match('/^sabreAction=asset&assetName=[a-zA-Z0-9%\-\/]+\.(png|css|woff|ico|ttf)$/', $_SERVER["QUERY_STRING"])
+) {
+	$browserAssetWithoutAuth = true;
+}
 if ((!getDolGlobalString('DAV_ALLOW_PUBLIC_DIR')
 	|| !preg_match('/'.preg_quote(DOL_URL_ROOT.'/dav/fileserver.php/public', '/').'/', Sabre\Uri\normalize($_SERVER["PHP_SELF"])))
-	&& !preg_match('/^sabreAction=asset&assetName=[a-zA-Z0-9%\-\/]+\.(png|css|woff|ico|ttf)$/', $_SERVER["QUERY_STRING"])	// URL for Sabre browser resources
+	&& !$browserAssetWithoutAuth	// URL for Sabre browser resources
 ) {
 	//var_dump($_SERVER["QUERY_STRING"]);exit;
 	$server->addPlugin(new \Sabre\DAV\Auth\Plugin($authBackend));

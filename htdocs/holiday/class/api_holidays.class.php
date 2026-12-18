@@ -225,7 +225,7 @@ class Holidays extends DolibarrApi
 			$obj_ret['pagination'] = [
 				'total' => (int) $total,
 				'page' => $page, //count starts from 0
-				'page_count' => ceil((int) $total / $limit),
+				'page_count' => ($limit > 0 ? (int) ceil((int) $total / $limit) : 1),
 				'limit' => $limit
 			];
 		}
@@ -685,6 +685,12 @@ class Holidays extends DolibarrApi
 			throw new RestException(403, 'Only the approver of the leave can refuse it');
 		}
 
+		// Reason is required and stored without HTML (same rule as confirm_refuse in holiday/card.php)
+		$detail_refuse = sanitizeVal($detail_refuse, 'alphanohtml');
+		if ($detail_refuse === '') {
+			throw new RestException(400, 'Field detail_refuse is required');
+		}
+
 		$this->holiday->date_refuse = dol_now();
 		$this->holiday->fk_user_refuse = DolibarrApiAccess::$user->id;
 		$this->holiday->status = Holiday::STATUS_REFUSED;
@@ -807,6 +813,12 @@ class Holidays extends DolibarrApi
 		unset($object->totalpaid_multicurrency);
 
 		unset($object->note); // We already use note_public and note_pricate
+
+		foreach (array('date_valid', 'date_approval', 'date_refuse', 'date_cancel') as $field) {
+			if ($object->$field === '') {
+				$object->$field = null;
+			}
+		}
 
 		return $object;
 	}

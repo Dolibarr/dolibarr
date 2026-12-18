@@ -33,9 +33,10 @@ require '../main.inc.php';
  * @var User $user
  * @var	Societe	$mysoc
  */
+require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 
 // Load translation files required by the page
-$langs->loadLangs(array('admin', 'companies'));
+$langs->loadLangs(array('admin', 'companies', 'bills'));
 
 $action = '';
 
@@ -166,7 +167,7 @@ print '<br>';
 // Show info setup modules
 
 $arrayofeinvoiceneed = array(
-	'FR' => array('module' => array('einvoice', 'pdpconnectfr'), 'search' => 'e-invoice'),
+	'FR' => array('module' => array('einvoicing', 'einvoice', 'pdpconnectfr'), 'search' => 'e-invoice'),
 	'ES' => array('search' => 'verifactu'),
 	'BE' => array('search' => 'peppol'),
 	'PL' => array('module' => array('ksef'), 'search' => 'ksef')
@@ -177,11 +178,20 @@ $urleinvoice = '';
 if ($mysoc->country_code && in_array($mysoc->country_code, array_keys($arrayofeinvoiceneed))) {
 	$einvoiceneed = $arrayofeinvoiceneed[$mysoc->country_code];
 	$modulefound = '';
+	$moduleenabled = '';
 	if (!empty($einvoiceneed['module'])) {
 		foreach ($einvoiceneed['module'] as $module) {
 			if (isModEnabled($module)) {
+				$moduleenabled = $module;
 				$modulefound = $module;
 				break;
+			}
+			// Check if module directory exists on disk (into main root or custom dirs)
+			foreach ($conf->file->dol_document_root as $dirroot) {
+				if (dol_is_dir($dirroot.'/'.$module)) {
+					$modulefound = $module;
+					break 2;
+				}
 			}
 		}
 	}
@@ -196,7 +206,7 @@ if ($mysoc->country_code && in_array($mysoc->country_code, array_keys($arrayofei
 	print img_picto('', 'bill', 'class="paddingright valignmiddle double"');
 	print ' ';
 	print '<a class="nounderlineimp fontsize-1-1" href="'.$urleinvoice.'">'.$langs->transnoentities("EInvoice").'</a>';
-	if ($modulefound || getDolGlobalString('MAIN_FAKE_EINVOICE_MODULE_FOUND')) {
+	if ($moduleenabled || getDolGlobalString('MAIN_FAKE_EINVOICE_MODULE_FOUND')) {
 		print '<br><br>'.$langs->trans("AnEInvoiceModuleHasBeenEnabled", $mysoc->country_code);
 	} else {
 		print '<br><br>'.$langs->trans("SetupDescriptionEInvoice", $mysoc->country_code);

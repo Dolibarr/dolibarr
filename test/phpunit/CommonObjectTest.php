@@ -30,6 +30,7 @@ global $conf,$user,$langs,$db;
 //require_once 'PHPUnit/Autoload.php';
 require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
 require_once dirname(__FILE__).'/../../htdocs/commande/class/commande.class.php';
+require_once dirname(__FILE__).'/../../htdocs/compta/facture/class/facture.class.php';
 require_once dirname(__FILE__).'/../../htdocs/projet/class/project.class.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
@@ -181,6 +182,37 @@ class CommonObjectTest extends CommonClassTest
 		// No packaging: quantity unchanged
 		$this->assertEquals(7, $localobject->roundQtyToPackaging(7, 0), '7 with packaging 0');
 		$this->assertEquals(7, $localobject->roundQtyToPackaging(7, null), '7 with packaging null');
+
+		print __METHOD__." OK\n";
+	}
+
+	/**
+	 *  testCallTriggerDocPreviewNoPrefixError
+	 *
+	 *  DOC_PREVIEW and DOC_DOWNLOAD are called on invoices (BlockedLog) and must not log a trigger prefix error.
+	 *
+	 *  @return void
+	 */
+	public function testCallTriggerDocPreviewNoPrefixError()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$localobject = new Facture($db);
+
+		foreach (array('DOC_PREVIEW', 'DOC_DOWNLOAD') as $triggername) {
+			clearstatcache();
+			$logsize = file_exists($this->logfile) ? (int) filesize($this->logfile) : 0;
+
+			$localobject->call_trigger($triggername, $user);
+
+			clearstatcache();
+			$newlog = file_exists($this->logfile) ? (string) file_get_contents($this->logfile, false, null, $logsize) : '';
+			$this->assertStringNotContainsString('The trigger "'.$triggername.'" does not start with', $newlog, $triggername);
+		}
 
 		print __METHOD__." OK\n";
 	}

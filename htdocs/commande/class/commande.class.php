@@ -1472,6 +1472,9 @@ class Commande extends CommonOrder
 			$line->origin           = $object->element;
 			$line->origin_id        = $object->lines[$i]->id;
 
+			// Keep the extra parameters of the original line (for example the options of subtotal lines)
+			$line->extraparams      = $object->lines[$i]->extraparams;
+
 			// get extrafields from original line
 			$object->lines[$i]->fetch_optionals();
 			foreach ($object->lines[$i]->array_options as $options_key => $value) {
@@ -1686,7 +1689,7 @@ class Commande extends CommonOrder
 			}
 			$txlocaltax1 = price2num($txlocaltax1);
 			$txlocaltax2 = price2num($txlocaltax2);
-			if ($price_base_type == 'HT') {
+			if ($price_base_type != 'TTC') {
 				$pu = $pu_ht;
 			} else {
 				$pu = $pu_ttc;
@@ -2158,7 +2161,7 @@ class Commande extends CommonOrder
 				}
 				return 1;
 			} else {
-				$this->error = 'Order with id '.$id.' not found sql='.$sql;
+				$this->error = 'Order with id '.$id.' not found';
 				return 0;
 			}
 		} else {

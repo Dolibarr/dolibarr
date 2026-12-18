@@ -405,6 +405,13 @@ class Subscription extends CommonObject
 			require_once DOL_DOCUMENT_ROOT.'/compta/bank/class/account.class.php';
 			$accountline = new AccountLine($this->db);
 			$result = $accountline->fetch($this->fk_bank);
+
+			// A subscription recorded with an invoice shares the bank line of the payment of the invoice: this line must be kept
+			$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."paiement WHERE fk_bank = ".((int) $this->fk_bank);
+			$resql = $this->db->query($sql);
+			if ($resql && $this->db->num_rows($resql) > 0) {
+				$accountline = null;
+			}
 		} else {
 			$accountline = null;
 		}

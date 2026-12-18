@@ -129,7 +129,7 @@ class box_last_ticket extends ModeleBoxes
 						$thirdparty->name = $objp->company_name;
 						$link = $thirdparty->getNomUrl(1);
 					} else {
-						$link = '<span title="'.$objp->origin_email.'">'.dol_print_email($objp->origin_email).'</span>';
+						$link = '<span title="'.dolPrintHTMLForAttribute($objp->origin_email).'">'.dol_print_email($objp->origin_email).'</span>';
 					}
 
 					$r = 0;

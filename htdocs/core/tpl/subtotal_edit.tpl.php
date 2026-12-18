@@ -30,6 +30,7 @@
  */
 
 '
+@phan-var-force CommonObject $this
 @phan-var-force Propal|Contrat|Commande|Facture|Expedition|Delivery|CommandeFournisseur|FactureFournisseur|SupplierProposal|Fichinter $object
 @phan-var-force CommonObjectLine|CommonInvoiceLine|CommonOrderLine|ExpeditionLigne|PropaleLigne|FichinterLigne $line
 @phan-var-force int $i
@@ -89,6 +90,11 @@ if (!getDolGlobalInt('MAIN_NO_INPUT_PRICE_WITH_TAX')) {
 
 // Handling colspan if PRODUCT_USE_UNITS conf is enabled
 if (getDolGlobalString('PRODUCT_USE_UNITS')) {
+	$colspan += 1;
+}
+
+// Handling colspan if supplier object
+if (in_array($object->element, ['supplier_proposal', 'order_supplier', 'invoice_supplier', 'invoice_supplier_rec'])) {
 	$colspan += 1;
 }
 

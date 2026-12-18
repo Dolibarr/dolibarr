@@ -566,7 +566,9 @@ class FormMail extends Form
 				$out .= '<form method="POST" name="mailform" id="mailform" enctype="multipart/form-data" action="'.$this->param["returnurl"].'#formmail">'."\n";
 
 				$out .= '<a id="formmail" name="formmail"></a>';
-				$out .= '<input style="display:none" type="submit" id="sendmailhidden" name="sendmail">';
+				// Disabled default button: pressing Enter into a field must not submit the form. Without it, Enter would
+				// click the first submit button of the form (Add file, Apply template...), and an enabled one would send the email.
+				$out .= '<input style="display:none" type="submit" id="sendmailhidden" disabled="disabled">';
 				$out .= '<input type="hidden" name="token" value="'.newToken().'" />';
 				$out .= '<input type="hidden" name="page_y" value="" />';
 				$out .= '<input type="hidden" name="trackid" value="'.$this->trackid.'" />';
@@ -751,7 +753,13 @@ class FormMail extends Form
 						);
 
 						if (!empty($arraydefaultmessage->email_from) && !empty($arraydefaultmessage->id)) {
-							$templatemailfrom = ' &lt;'.$arraydefaultmessage->email_from.'&gt;';
+							// A sender stored as "Name <email@domain.com>" already carries its own angle brackets,
+							// so we only add a pair around a value that is a bare email address.
+							if (preg_match('/<[^<>]+>$/', trim($arraydefaultmessage->email_from))) {
+								$templatemailfrom = ' '.dol_escape_htmltag($arraydefaultmessage->email_from);
+							} else {
+								$templatemailfrom = ' &lt;'.dol_escape_htmltag($arraydefaultmessage->email_from).'&gt;';
+							}
 							$liste['from_template_'.((int) $arraydefaultmessage->id)] = array('label' => $templatemailfrom, 'data-html' => $templatemailfrom);
 						}
 

@@ -88,7 +88,7 @@ $backtopage = GETPOST('backtopage');
 $backtopageforcancel = GETPOST('backtopageforcancel');
 $forcepasswordchange = GETPOSTINT('forcepasswordchange');
 
-if (empty($id) && $action != 'add' && $action != 'create') {
+if (empty($id) && $action != 'add' && $action != 'create' && $action!='adduserldap') {
 	$id = $user->id;
 }
 
@@ -148,6 +148,15 @@ if (getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && $conf->entity > 1) {
 	$permissiontocloneuser = false;
 }
 
+// Can manage users only in master entity if transverse mode is used (except superadmin), like the user list and the group card do
+if (getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && $conf->entity > 1 && !empty($user->entity)) {
+	$permissiontoadd = false;
+	$permissiontoedit = false;
+	$permissiontodisable = false;
+	$permissiontoreadgroup = false;
+	$permissiontoeditgroup = false;
+}
+
 if ($user->id != $id && !$permissiontoread) {
 	accessforbidden();
 }
@@ -164,7 +173,22 @@ if ($id > 0) {
 	$permissiontoeditpasswordandsee = ((($user->id == $id) && $user->hasRight("user", "self", "password")) || (($user->id != $id) && $user->hasRight("user", "user", "password") && $user->admin))&& (empty($user->socid) || $user->socid == $object->socid);
 	$permissiontoeditpasswordandsend = ((($user->id == $id) && $user->hasRight("user", "self", "password")) || (($user->id != $id) && $user->hasRight("user", "user", "password")))&& (empty($user->socid) || $user->socid == $object->socid);
 }
+// Users are shared in transverse mode, so other users can be managed only from the master entity (same rule as user/list.php)
+if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && $conf->entity > 1 && !empty($user->entity)) {
+	$permissiontoadd = false;
+	$permissiontodisable = false;
+	if ($user->id != $id) {
+		$permissiontoedit = false;
+		$permissiontoeditpasswordandsee = false;
+		$permissiontoeditpasswordandsend = false;
+	}
+}
 
+$permissiontoeditextra = $permissiontoedit;
+if (GETPOST('attribute', 'aZ09') && !empty($extrafields->attributes[$object->table_element]['perms'][GETPOST('attribute', 'aZ09')])) {
+	// For action 'update_extras', is there a specific permission set for the attribute to update
+	$permissiontoeditextra = dol_eval((string) $extrafields->attributes[$object->table_element]['perms'][GETPOST('attribute', 'aZ09')]);
+}
 // Permission to read salary and hourly rate
 $permissiontoseesalary = (empty($user->socid) && (
 	(isModEnabled('salaries') && $user->hasRight("salaries", "read") && ($id == 0 || in_array($id, $childids)))		// If user is a manager of employee
@@ -191,7 +215,7 @@ if (empty($reshook)) {
 
 	if (empty($backtopage) || ($cancel && empty($id))) {
 		if (empty($backtopage) || ($cancel && strpos($backtopage, '__ID__'))) {
-			if (empty($id) && (($action != 'add' && $action != 'create') || $cancel)) {
+			if (empty($id) && (($action != 'add' && $action != 'create' && $action!='adduserldap') || $cancel)) {
 				$backtopage = $backurlforlist;
 			} else {
 				$backtopage = DOL_URL_ROOT.'/user/card.php?id='.((!empty($id) && $id > 0) ? $id : '__ID__');
@@ -414,6 +438,7 @@ if (empty($reshook)) {
 			$db->begin();
 
 			$id = $object->create($user);
+
 			if ($id > 0) {
 				$resPass = 0;
 				if (GETPOST('password', 'password')) {
@@ -648,7 +673,10 @@ if (empty($reshook)) {
 					}
 				}
 
-				if (!$error && GETPOSTISSET('contactid')) {
+				// The contactid and socid fields are shown only when an admin edits another user, so we
+				// process them only in that case, to prevent a user with the self write right from
+				// linking his own account to any third party.
+				if (!$error && GETPOSTISSET('contactid') && !empty($user->admin) && $user->id != $object->id) {
 					$contactid = GETPOSTINT('contactid');
 					$socid = GETPOSTINT('socid');
 
@@ -767,6 +795,31 @@ if (empty($reshook)) {
 					}
 				}
 			}
+		}
+	}
+
+	// Update extrafields
+	if ($action == 'update_extras' && $permissiontoeditextra) {
+		$object->oldcopy = dol_clone($object, 2);   // @phan-suppress-current-line PhanTypeMismatchProperty
+
+		$attribute_name = GETPOST('attribute', 'aZ09');
+
+		// Fill array 'array_options' with data from update form
+		$ret = $extrafields->setOptionalsFromPost(null, $object, $attribute_name);
+		if ($ret < 0) {
+			$error++;
+		}
+
+		if (!$error) {
+			$result = $object->updateExtraField($attribute_name, 'USER_MODIFY');
+			if ($result < 0) {
+				setEventMessages($object->error, $object->errors, 'errors');
+				$error++;
+			}
+		}
+
+		if ($error) {
+			$action = 'edit_extras';
 		}
 	}
 

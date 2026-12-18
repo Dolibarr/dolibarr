@@ -2,8 +2,14 @@
 
 FROM ubuntu:26.04
 
+# The build has no controlling tty: tell debconf to use the noninteractive
+# frontend from the start, so it does not try Dialog/Readline and warn on
+# every apt-get install. An ARG does not leak into the built image.
+ARG DEBIAN_FRONTEND=noninteractive
+
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
+		ansible \
 		bash \
 		bash-completion \
 		ca-certificates \
@@ -26,6 +32,8 @@ RUN apt-get update \
         memcached \
 		mariadb-client \
 		mariadb-server \
+		nodejs \
+		npm \
 		openssh-client \
 		php \
 		php-ast \
@@ -45,6 +53,7 @@ RUN apt-get update \
 		postgresql-client \
 		python3 \
 		python3-pip \
+		rsync \
 		shellcheck \
 		sox \
 		sshpass \
@@ -128,7 +137,9 @@ RUN uv pip install --system --break-system-packages pre-commit \
 # Install Playwright (Python) and Chromium, to test the pages of Dolibarr in a browser (screenshots, javascript errors).
 # The browsers go into /opt/pw-browsers (PLAYWRIGHT_BROWSERS_PATH), readable by the user created by the entrypoint.
 # The libraries of Chromium are listed here so the build does not depend on the distributions known by
-# "playwright install --with-deps". /usr/local/bin/chromium is the full browser, for the tools needing a Chrome binary.
+# "playwright install --with-deps". Only the headless shell is installed: the pages are tested headless and the
+# container has no display for a headful browser. /usr/local/bin/chromium points to the headless shell binary,
+# for the tools needing a Chrome binary (headless only).
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers
 
 RUN apt-get update \
@@ -150,29 +161,22 @@ RUN apt-get update \
         libxres1 \
     && rm -rf /var/lib/apt/lists/* \
     && uv pip install --system --break-system-packages playwright \
-    && python3 -m playwright install chromium \
+    && python3 -m playwright install chromium --only-shell \
     && chmod -R a+rX /opt/pw-browsers \
-    && ln -s "$(ls -d /opt/pw-browsers/chromium-*/chrome-linux*/chrome | head -n 1)" /usr/local/bin/chromium \
-    && ! ldd /usr/local/bin/chromium /opt/pw-browsers/chromium_headless_shell-*/chrome-headless-shell-linux*/chrome-headless-shell | grep "not found" \
+    && ln -s "$(ls /opt/pw-browsers/chromium_headless_shell-*/chrome-headless-shell-linux*/chrome-headless-shell | head -n 1)" /usr/local/bin/chromium \
+    && ! ldd /usr/local/bin/chromium | grep "not found" \
     && python3 -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); b = p.chromium.launch(); print("Chromium", b.version); b.close(); p.stop()' \
     && rm -rf /root/.cache/uv /root/.cache/ms-playwright
 
 
-# Preload the pre-commit hooks environments of the repository into the image,
-# so the first run into the container does not have to download them.
+# Cache of the pre-commit hooks environments. It is not preloaded into the image (the image must not depend on the
+# .pre-commit-config.yaml of a repository): claudes.sh mounts there a directory of the host, so each hook revision is
+# downloaded once and kept for all the containers and repositories (see README.md of docker-vibe).
 # PRE_COMMIT_HOME must be a stable path: the environments contain absolute paths and are not relocatable.
-# The .pre-commit-config.yaml is added into the build context by claudes.sh (COPY is skipped if absent).
 ENV PRE_COMMIT_HOME=/var/cache/pre-commit
 
-COPY .pre-commit-config.yaml* /tmp/pre-commit-warmup/
-RUN if [ -f /tmp/pre-commit-warmup/.pre-commit-config.yaml ]; then \
-        git init -q /tmp/pre-commit-warmup \
-        && cd /tmp/pre-commit-warmup \
-        && for i in 1 2 3; do pre-commit install-hooks && break; [ "$i" = 3 ] && exit 1; echo "pre-commit install-hooks failed, retry $i..."; sleep 10; done \
-        && cd / \
-        && rm -rf /tmp/pre-commit-warmup \
-        && chmod -R a+rwX /var/cache/pre-commit; \
-    fi
+RUN mkdir -p /var/cache/pre-commit \
+    && chmod 1777 /var/cache/pre-commit
 
 
 # Guarantee that no email can be delivered from inside the container (see README.md):

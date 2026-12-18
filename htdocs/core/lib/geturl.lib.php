@@ -278,9 +278,9 @@ function getURLContent($url, $postorget = 'GET', $param = '', $followlocation = 
 		}
 
 		// Check $iptocheck is an IP (v4 or v6), if not clear value.
-		if (!filter_var($iptocheck, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_IPV6)) {	// This is not an IP
+		if (!filter_var($iptocheck, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_IPV6)) {	// This is not an IP: the host name could not be resolved
 			$iptocheck = '0'; // will disabled check on IP
-			return array('http_code' => 400, 'content' => '', 'curl_error_no' => 1, 'curl_error_msg' => 'Host is a numeric address that is not allowed');
+			return array('http_code' => 400, 'content' => '', 'curl_error_no' => 1, 'curl_error_msg' => 'Failed to resolve the host name '.$hosttocheck);
 		}
 
 		if ($iptocheck) {
@@ -417,7 +417,10 @@ function resolveDns($hosttocheck)
 	// Resolve $hosttocheck to get the IP $iptocheck
 	if (function_exists('dns_get_record') && !getDolGlobalString('MAIN_DISABLE_DNS_GET_RECORD_FOR_IP_RESOLUTION')) {
 		try {
-			$records = dns_get_record($hosttocheck, DNS_A + DNS_AAAA);
+			// dns_get_record() queries the DNS servers only (no /etc/hosts), and it fails as a whole, with the warning
+			// "A temporary server error occurred", as soon as one of its A or AAAA queries fails, which happens on a resolver
+			// whose cache has just expired. The resolver of the system is tried below when it gives no answer.
+			$records = @dns_get_record($hosttocheck, DNS_A + DNS_AAAA);
 
 			if (!empty($records[0]) && is_array($records[0]) && !empty($records[0]['ip'])) {			// We take the first one
 				$iptocheck = $records[0]['ip'];
@@ -427,10 +430,11 @@ function resolveDns($hosttocheck)
 		} catch (Exception $e) {
 			// Nothing done
 		}
-	} elseif (function_exists('gethostbyname')) {	// resolve only ipv4
-		$iptocheck = gethostbyname($hosttocheck);
-	} else {
-		$iptocheck = $hosttocheck;
+	}
+
+	// dns_get_record() disabled, not available or without answer: use the resolver of the system (resolve only ipv4)
+	if ($iptocheck === null && function_exists('gethostbyname')) {
+		$iptocheck = gethostbyname($hosttocheck);	// Returns $hosttocheck unchanged if resolution fails
 	}
 
 	if ($iptocheck === null) {
