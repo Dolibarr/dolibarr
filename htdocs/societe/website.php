@@ -142,10 +142,6 @@ if ($id > 0) {
 	$result = $object->fetch($id);
 }
 
-if (!($object->id > 0) && $action == 'view') {
-	recordNotFound();
-}
-
 // Security check
 $id = GETPOSTINT('id') ? GETPOSTINT('id') : GETPOSTINT('socid');
 if ($user->socid) {
@@ -209,6 +205,11 @@ if (empty($reshook)) {
 /*
  *	View
  */
+
+// Show "Record not found." here, after the security check, like in the modulebuilder page template
+if (!($object->id > 0) && $action == 'view') {
+	recordNotFound();
+}
 
 $form = new Form($db);
 
