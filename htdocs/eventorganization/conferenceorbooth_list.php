@@ -195,6 +195,11 @@ if (preg_match('/^set/', $action) && ($projectid > 0 || $projectref) && $user->h
 		if ($result < 0) {
 			setEventMessages(null, $project->errors, 'errors');
 		} else {
+			// Check user has permission to write this project (writing a private project requires
+			// the permission to write all projects or a contact role on it)
+			if ($project->restrictedProjectArea($user, 'write') < 0) {
+				accessforbidden();
+			}
 			$projectid = $project->id;
 			$project->{$project_attr} = GETPOST($project_attr);
 			$result = $project->update($user);

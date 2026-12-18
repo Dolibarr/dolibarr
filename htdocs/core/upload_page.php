@@ -51,16 +51,13 @@ $langs->loadLangs(array("main", "exports", "other"));
 $action = GETPOST('action', 'aZ09');
 $modulepart = GETPOST('modulepart', 'aZ09');
 $socid = GETPOSTINT('socid');
-// The product selector returns 'idprod_X' (X = product id) or the id of a supplier price, so we convert it into a product id
+// The product selector returns the product id, hidden fields and backtopage urls return 'idprod_X' (X = product id), so we convert it into a product id
 $prodid = 0;
 $reg = array();
 if (preg_match('/^idprod_(\d+)$/', GETPOST('prodid', 'alpha'), $reg)) {
 	$prodid = (int) $reg[1];
 } elseif (GETPOSTINT('prodid') > 0) {
-	$tmpproductfournisseur = new ProductFournisseur($db);
-	if ($tmpproductfournisseur->fetch_product_fournisseur_price(GETPOSTINT('prodid')) > 0) {
-		$prodid = (int) $tmpproductfournisseur->fk_product;
-	}
+	$prodid = GETPOSTINT('prodid');
 }
 // The selector of type of fees of the upload form returns the code of the type, the one of the summary page returns the id, so we convert it into an id
 $feetypeid = 0;
@@ -721,7 +718,8 @@ if (empty($action)) {
 
 		//$uploadform .= $form->select_produits_fournisseurs(0, $prodid, 'prodid', '', '', 0, 1, 2, $prodtext, 0, array(), GETPOSTINT('socid'), '1', 0, 'maxwidth200 disableautoopen', 0, '', null, 1);
 		$uploadform .= img_picto('', 'product', 'class="pictofixedwidth"');
-		$uploadform .= $form->select_produits_fournisseurs(0, $prodid, 'prodid', '', '', array(), 1, 1, 'maxwidth200 disableautoopen', $prodtext, 1);
+		// One line per product (not one per supplier price), restricted to products on purchase
+		$uploadform .= $form->select_produits($prodid, 'prodid', '', 0, 0, -1, 2, '', 1, array(), 0, $prodtext, 0, 'maxwidth200 disableautoopen', 1, '', null, 1, 1);
 
 		$uploadform .= '<br>';
 
@@ -1300,7 +1298,8 @@ if ($action == 'showsummary') {
 		print $s;
 		print '<br><br>';
 		if (empty($tmpproduct->id)) {
-			print $form->select_produits_fournisseurs(0, ($prodid > 0 ? 'idprod_'.$prodid : $prodid), 'prodid', '', '', array(), 1, 1, 'minwidth300 maxwidth400 disableautoopen', $langs->trans("ChooseTheProductOrServiceTouse"), 1);
+			// One line per product (not one per supplier price), restricted to products on purchase
+			print $form->select_produits(($prodid > 0 ? $prodid : 0), 'prodid', '', 0, 0, -1, 2, '', 1, array(), 0, $langs->trans("ChooseTheProductOrServiceTouse"), 0, 'minwidth300 maxwidth400 disableautoopen', 1, '', null, 1, 1);
 
 			// TODO On selection of product, refresh next section with the product price ref
 

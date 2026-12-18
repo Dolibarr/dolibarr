@@ -1270,6 +1270,9 @@ if ($resql) {
 	if ($search_total_ht != '') {
 		$param .= '&search_total_ht='.urlencode($search_total_ht);
 	}
+	if ($search_total_tva != '') {
+		$param .= '&search_total_tva='.urlencode($search_total_tva);
+	}
 	if ($search_total_ttc != '') {
 		$param .= "&search_total_ttc=".urlencode($search_total_ttc);
 	}
