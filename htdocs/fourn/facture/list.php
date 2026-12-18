@@ -305,6 +305,10 @@ if ($reshook < 0) {
 if (empty($reshook)) {
 	// Selection of new fields
 	include DOL_DOCUMENT_ROOT.'/core/actions_changeselectedfields.inc.php';
+	// If the status column was removed, its filter is removed too
+	if (GETPOST('formfilteraction', 'alphanohtml') == 'listafterchangingselectedfields' && !in_array('f.fk_statut', explode(',', GETPOST('selectedfields')))) {
+		$search_status = '';
+	}
 
 	// Purge search criteria
 	if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter', 'alpha') || GETPOST('button_removefilter.x', 'alpha')) {		// All tests must be present to be compatible with all browsers
@@ -1319,6 +1323,10 @@ if (!empty($moreforfilter)) {
 }
 
 $varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
+// If there is a filter on status, the column must be shown, so the filter is visible and is kept when the form is submitted
+if (!empty($search_status) && isset($arrayfields['f.fk_statut'])) {
+	$arrayfields['f.fk_statut']['forceshow'] = 1;
+}
 $htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column, 1);  // This also change content of $arrayfields with user setup
 $selectedfields = ($mode != 'kanban' ? $htmlofselectarray : '');
 $selectedfields .= (count($arrayofmassactions) ? $form->showCheckAddButtons('checkforselect', 1) : '');
