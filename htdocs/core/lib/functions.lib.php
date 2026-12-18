@@ -9116,29 +9116,38 @@ function dol_string_nohtmltag($stringtoclean, $removelinefeed = 1, $pagecodeto =
 	$temp = str_replace('< ', '__ltspace__', $temp);
 	$temp = str_replace('<:', '__lttwopoints__', $temp);
 
-	if ($strip_tags) {
-		$temp = strip_tags($temp);
-	} else {
-		// Remove '<' into remaining, so remove non closing html tags like '<abc' or '<<abc'. Note: '<123abc' is not a html tag (can be kept), but '<abc123' is (must be removed).
-		$pattern = "/<[^<>]+>/";
-		// Example of $temp: <a href="/myurl" title="<u>A title</u>">0000-021</a>
-		// pass 1 - $temp after pass 1: <a href="/myurl" title="A title">0000-021
-		// pass 2 - $temp after pass 2: 0000-021
-		$tempbis = $temp;
-		do {
+	// Decode entities and remove tags until the string does not change, so that double-encoded entities
+	// cannot reveal a new tag after the last tag removal (protection against stored XSS).
+	$loopcount = 0;
+	do {
+		$tempprevious = $temp;
+
+		if ($strip_tags) {
+			$temp = strip_tags($temp);
+		} else {
+			// Remove '<' into remaining, so remove non closing html tags like '<abc' or '<<abc'. Note: '<123abc' is not a html tag (can be kept), but '<abc123' is (must be removed).
+			$pattern = "/<[^<>]+>/";
+			// Example of $temp: <a href="/myurl" title="<u>A title</u>">0000-021</a>
+			// pass 1 - $temp after pass 1: <a href="/myurl" title="A title">0000-021
+			// pass 2 - $temp after pass 2: 0000-021
+			$tempbis = $temp;
+			do {
+				$temp = $tempbis;
+				$tempbis = str_replace('<>', '', $temp);	// No reason to have this into a text, except if value is to try bypass the next html cleaning
+				$tempbis = preg_replace($pattern, '', $tempbis);
+				//$idowhile++; print $temp.'-'.$tempbis."\n"; if ($idowhile > 100) break;
+			} while ($tempbis != $temp);
+
 			$temp = $tempbis;
-			$tempbis = str_replace('<>', '', $temp);	// No reason to have this into a text, except if value is to try bypass the next html cleaning
-			$tempbis = preg_replace($pattern, '', $tempbis);
-			//$idowhile++; print $temp.'-'.$tempbis."\n"; if ($idowhile > 100) break;
-		} while ($tempbis != $temp);
 
-		$temp = $tempbis;
+			// Remove '<' into remaining, so remove non closing html tags like '<abc' or '<<abc'. Note: '<123abc' is not a html tag (can be kept), but '<abc123' is (must be removed).
+			$temp = preg_replace('/<+([a-z]+)/i', '\1', $temp);
+		}
 
-		// Remove '<' into remaining, so remove non closing html tags like '<abc' or '<<abc'. Note: '<123abc' is not a html tag (can be kept), but '<abc123' is (must be removed).
-		$temp = preg_replace('/<+([a-z]+)/i', '\1', $temp);
-	}
+		$temp = dol_html_entity_decode($temp, ENT_COMPAT, $pagecodeto);
 
-	$temp = dol_html_entity_decode($temp, ENT_COMPAT, $pagecodeto);
+		$loopcount++;
+	} while ($temp != $tempprevious && $loopcount < 10);
 
 	// Remove also carriage returns
 	if ($removelinefeed == 1) {
