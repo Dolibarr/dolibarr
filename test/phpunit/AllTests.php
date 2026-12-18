@@ -217,6 +217,8 @@ class AllTests
 		$suite->addTestSuite('RestlerValidatorTest');
 		require_once dirname(__FILE__).'/CompanyLibTest.php';
 		$suite->addTestSuite('CompanyLibTest');
+		require_once dirname(__FILE__).'/ConfFileManagerTest.php';
+		$suite->addTestSuite('ConfFileManagerTest');
 		require_once dirname(__FILE__).'/CreditorRefLibTest.php';
 		$suite->addTestSuite('CreditorRefLibTest');
 		require_once dirname(__FILE__).'/DateLibTest.php';

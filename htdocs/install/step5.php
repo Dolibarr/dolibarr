@@ -574,6 +574,17 @@ if ($action == "set") {
 	}
 } elseif (empty($action) || preg_match('/upgrade/i', $action)) {
 	// If upgrade
+	include_once DOL_DOCUMENT_ROOT.'/core/class/conffilemanager.class.php';
+	$conffilemanager = new ConfFileManager();
+	$newconfvariables = $conffilemanager->getNewVariables($versionfrom, $versionto, array_keys($GLOBALS));
+	if (!empty($newconfvariables)) {
+		print '<div class="info">'.$langs->trans("ConfFileNewVariables", $conffiletoshow).'<ul>';
+		foreach ($newconfvariables as $key => $descriptor) {
+			print '<li><b>$'.dol_escape_htmltag($key).'</b> ('.dol_escape_htmltag($descriptor['since'] ?? '').'): '.dol_escape_htmltag($descriptor['comment']).'</li>';
+		}
+		print '</ul></div><br>';
+	}
+
 	if (!getDolGlobalString('MAIN_VERSION_LAST_UPGRADE') || getDolGlobalString('MAIN_VERSION_LAST_UPGRADE') == DOL_VERSION) {
 		// Upgrade is finished (database is on the same version than files)
 		print '<img class="valignmiddle inline-block paddingright" src="../public/theme/common/checklist.svg" width="30" alt="Configuration">';
