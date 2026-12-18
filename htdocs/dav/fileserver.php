@@ -155,7 +155,7 @@ $authBackend = new \Sabre\DAV\Auth\Backend\BasicCallBack(
 		}
 
 		// A password alone must not be enough for a user with a two-factor authentication, or who must set one up, and the DAV access has no other credential
-		if (!dolTotpIsDisabledByConf() && (dolTotpGetEnrollment($db, $user->id) !== null || dolTotpIsRequired($db, $user))) {
+		if (!dolTotpIsDisabledByConf() && (dolTotpGetEnrollment($db, $user->id) !== null || dolTotpIsRequired($db, $user, (int) $entity))) {
 			dol_syslog("DAV access refused for ".$username.": two-factor authentication is enabled or required", LOG_WARNING);
 			return false;
 		}

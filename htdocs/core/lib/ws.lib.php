@@ -92,7 +92,7 @@ function check_authentication($authentication, &$error, &$errorcode, &$errorlabe
 				$login = '';
 			}
 
-			if (!empty($login) && !dolTotpIsDisabledByConf() && (dolTotpGetEnrollment($db, $fuser->id) !== null || dolTotpIsRequired($db, $fuser))) {
+			if (!empty($login) && !dolTotpIsDisabledByConf() && (dolTotpGetEnrollment($db, $fuser->id) !== null || dolTotpIsRequired($db, $fuser, (int) $authentication['entity']))) {
 				// A password alone must not be enough for a user with a two-factor authentication, or who must set one up, and the web services have no other credential
 				dol_syslog("Web service access refused for ".$login.": two-factor authentication is enabled or required", LOG_WARNING);
 				$login = '';
