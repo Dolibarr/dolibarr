@@ -249,12 +249,12 @@ if (empty($reshook)) {
 							break;
 						}
 
-						// Update line with id of stock movement (and the start quantity if it has changed this last recording)
+						// Update line with id of stock movement.
+						// Note: qty_stock must not be modified here. It is the stock quantity at the beginning of the inventory
+						// (or at the last save), and the "Expected" column of a closed inventory must keep showing it.
+						// The stock movement delta is already computed from the live stock ($realqtynow), not from qty_stock.
 						$sqlupdate = "UPDATE ".MAIN_DB_PREFIX."inventorydet";
 						$sqlupdate .= " SET fk_movement = ".((int) $idstockmove);
-						if ($qty_stock != $realqtynow) {
-							$sqlupdate .= ", qty_stock = ".((float) $realqtynow);
-						}
 						$sqlupdate .= " WHERE rowid = ".((int) $line->rowid);
 						$resqlupdate = $db->query($sqlupdate);
 						if (! $resqlupdate) {
