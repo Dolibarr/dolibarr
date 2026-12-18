@@ -8095,7 +8095,7 @@ class Form
 				print img_picto('', 'undo');
 				print '</a>';
 				print '<script>';
-				print '$(document).ready(function() { $("#' . dol_escape_js($htmlname) . '_uselastrate").on("click", function(e) { e.preventDefault(); $("#' . dol_escape_js($htmlname) . '").val($(this).attr("data-rate")).focus(); }); });';
+				print '$(document).ready(function() { $(\'' . dol_escape_js($htmlname) . '_uselastrate\').on("click", function(e) { e.preventDefault(); $(\'' . dol_escape_js($htmlname) . '\').val($(this).attr("data-rate")).focus(); }); });';
 				print '</script>';
 			}
 			print '<input type="text" class="maxwidth75 valignmiddle" id="' . $htmlname . '" name="' . $htmlname . '" value="' . dolPrintHTMLForAttribute((string) $ratetoshow) . '" spellcheck="false" /> ';
