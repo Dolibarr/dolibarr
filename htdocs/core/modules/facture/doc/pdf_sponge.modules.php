@@ -1676,7 +1676,8 @@ class pdf_sponge extends ModelePDFFactures
 				}
 
 
-				if ($object->status != Facture::STATUS_DRAFT && $useonlinepayment) {
+				// No online payment link once the invoice is fully paid: nothing is left to pay (same rule as for the EPC QR code)
+				if ($object->status != Facture::STATUS_DRAFT && $useonlinepayment && $object->getRemainToPay() > 0) {
 					require_once DOL_DOCUMENT_ROOT.'/core/lib/payments.lib.php';
 					global $langs;
 
@@ -1867,7 +1868,12 @@ class pdf_sponge extends ModelePDFFactures
 		$i = 0;
 		foreach ($object->lines as $line) {
 			if ($line->product_type != 9) {
-				$percent += $line->situation_percent;
+				if (getDolGlobalInt('INVOICE_USE_SITUATION') == 1) {
+					$percent += $line->situation_percent;
+				} else {
+					// situation_percent is the progress of this invoice only, the overall progress also needs the previous ones
+					$percent += (float) $line->getAllPrevProgress($object->id) + (float) $line->situation_percent;
+				}
 				$i++;
 			}
 		}
@@ -1883,7 +1889,7 @@ class pdf_sponge extends ModelePDFFactures
 
 		$total_a_payer = 0;
 		$total_a_payer_ttc = 0;
-		foreach ($TPreviousIncoice as &$fac) {
+		foreach ($TPreviousIncoice as $fac) {
 			$total_a_payer += $fac->total_ht;
 			$total_a_payer_ttc += $fac->total_ttc;
 		}
@@ -1904,7 +1910,7 @@ class pdf_sponge extends ModelePDFFactures
 			$pdf->setY($tab2_top);
 			$posy = $pdf->GetY();
 
-			foreach ($TPreviousIncoice as &$fac) {
+			foreach ($TPreviousIncoice as $fac) {
 				if ($posy > $this->page_hauteur - 4 - $this->heightforfooter) {
 					$this->_pagefoot($pdf, $object, $outputlangs, 1, $this->getHeightForQRInvoice($pdf->getPage(), $object, $outputlangs));
 					$pdf->addPage();
@@ -2342,7 +2348,6 @@ class pdf_sponge extends ModelePDFFactures
 		if ($this->situationinvoice) {
 			$outputlangs->loadLangs(array("other"));
 			$title = $outputlangs->transnoentities("PDFInvoiceSituation") . " " . $outputlangs->transnoentities("NumberingShort") . $object->situation_counter . " -";
-			$subtitle = $outputlangs->transnoentities("PDFSituationTitle", (string) $object->situation_counter);
 		}
 		if (getDolGlobalString('PDF_USE_ALSO_LANGUAGE_CODE') && is_object($outputlangsbis)) {
 			$title .= ' - ';
@@ -2591,7 +2596,7 @@ class pdf_sponge extends ModelePDFFactures
 			$carac_client_name = is_object($thirdparty) ? pdfBuildThirdpartyName($thirdparty, $outputlangs) : '';
 
 			$mode = 'target';
-			$carac_client = pdf_build_address($outputlangs, $this->emetteur, $object->thirdparty, ($usecontact ? $object->contact : ''), ($usecontact ? 1 : 0), $mode, $object, 'SHIPPING');
+			$carac_client = pdf_build_address($outputlangs, $this->emetteur, $object->thirdparty, ($usecontact ? $object->contact : ''), ($usecontact ? 1 : 0), $mode, $object);
 
 			// Show recipient
 			$widthrecbox = getDolGlobalString('MAIN_PDF_USE_ISO_LOCATION') ? 92 : 100;

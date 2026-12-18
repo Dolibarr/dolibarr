@@ -103,7 +103,7 @@ if ($managedfor == 'member') {
 	}
 } else {
 	$isdraft = (isset($object->status) && ($object->status == $object::STATUS_DRAFT) ? 1 : 0);
-	restrictedArea($user, $object->module, $object->id, $object->table_element, $object->element, 'fk_soc', 'rowid', $isdraft);
+	restrictedArea($user, $object->module, $object->id, $object->table_element, '', 'fk_soc', 'rowid', $isdraft);
 }
 if (!isModEnabled('partnership')) {
 	accessforbidden();

@@ -578,7 +578,14 @@ class UniversalLLMAdapter
 			// on recent models), a 'thinking' block comes before the 'text' one.
 			$answer = $json['content'] ?? null;
 		} elseif ($isGemini) {
-			$answer = $json['candidates'][0]['content']['parts'][0]['text'] ?? null;
+			// The answer can be split into several parts: concatenate the text ones, without the 'thought' ones
+			$text = '';
+			foreach ((array) ($json['candidates'][0]['content']['parts'] ?? array()) as $part) {
+				if (empty($part['thought']) && isset($part['text']) && is_string($part['text'])) {
+					$text .= $part['text'];
+				}
+			}
+			$answer = ($text !== '') ? $text : null;
 		}
 
 		if ($answer === null) {

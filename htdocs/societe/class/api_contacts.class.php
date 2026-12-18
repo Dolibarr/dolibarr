@@ -70,7 +70,7 @@ class Contacts extends DolibarrApi
 	 *
 	 * @since	3.8.0	Initial implementation
 	 *
-	 * @param	int		$id					ID of contact
+	 * @param	int		$id					ID of contact (use 0 to get a specimen record)
 	 * @param	int		$includecount		Include count of elements the contact is used as a link for
 	 * @param	int		$includeroles		Includes roles of the contact
 	 * @return	object 						Cleaned contact object
