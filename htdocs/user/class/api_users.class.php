@@ -916,7 +916,7 @@ class Users extends DolibarrApi
 	{
 		global $conf;
 
-		if (!empty($conf->multicompany->enabled) && !empty($conf->global->MULTICOMPANY_TRANSVERSE_MODE) && $conf->entity > 1 && !empty(DolibarrApiAccess::$user->entity)) {
+		if (isModEnabled('multicompany') && !empty($conf->global->MULTICOMPANY_TRANSVERSE_MODE) && $conf->entity > 1 && !empty(DolibarrApiAccess::$user->entity)) {
 			throw new RestException(403, 'Users and groups can be managed from the master entity only');
 		}
 	}
