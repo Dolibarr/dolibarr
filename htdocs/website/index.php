@@ -2476,7 +2476,7 @@ if ((($action == 'updatesource' || $action == 'updatecontent' || $action == 'con
 
 			// Clean data. We remove all the head section, before the PHP security analysis so that
 			// a payload split around the removed head section cannot re-create a PHP tag after the check.
-			$objectpage->content = preg_replace('/<head>.*<\/head>/ims', '', $objectpage->content);
+			$objectpage->content = preg_replace('/<head(\s[^>]*)?>.*<\/head\s*>/ims', '', $objectpage->content);
 			/* $objectpage->content = preg_replace('/<base\s+href=[\'"][^\'"]+[\'"]\s/?>/s', '', $objectpage->content); */
 
 			$phpfullcodestring = dolKeepOnlyPhpCode($objectpage->content);
