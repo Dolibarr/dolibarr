@@ -272,6 +272,7 @@ Dolibarr requires a CSRF token and a session cookie. To access any authenticated
 - All required fields of the chosen template must be filled in. For a bug report, the required fields are: a short description of the bug, the Dolibarr version, and the steps to reproduce with the expected behavior. Never leave a template field with "No response".
 - Optional fields (PHP version, database, attached files) must be filled in when the information is relevant to the problem. When a field is irrelevant to the specific problem (for example the database version for a pure HTML rendering bug), write `N/A` explicitly instead of leaving it empty.
 - For a subject that needs an analysis or a decision before any development, use the "Discussion sheet" template instead.
+- Before filing any issue or creating any pull request, also read `.github/CONTRIBUTING.md` — it contains the full contribution rules (issue etiquette, quotas on PRs per user, prohibition of burst submissions, and more).
 
 ---
 
