@@ -29,8 +29,8 @@ The other workflows are:
 - ci-on-pull-checkprquota			to close a PR if its author exceeds the quota of PR created per day (10), of open PR in CI error (10) or of open draft PR (10).
 - ci-on-comment-moderation			to experiment automatic moderation of comments (bot).
 - ci-on-comment-unstale 			to remove the stale label of an issue when a comment is added.
-- ci-on-issue-autolabel 			to add the label Bug or Feature request on new issues created without the web form (gh CLI, API, ...).
-- ci-on-issue-checktemplate 		to close new issues that do not follow one of the issue templates (Bug report or Feature request).
+- ci-on-issue-autolabel 			to add the label Bug, Feature request or Large discussion on new issues created without the web form (gh CLI, API, ...).
+- ci-on-issue-checktemplate 		to close new issues that do not follow one of the issue templates (Bug report, Feature request or Discussion sheet).
 - ci-on-pull-v18-autoassign 		to set the reviewers and add the label on PRs targeting the branch 18.0.
 - ci-on-release 					to trigger the build of the docker image when a release is published.
 - ci-on-cron-windows.yml

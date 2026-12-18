@@ -1,4 +1,4 @@
-# Close a new issue that does not follow one of the issue templates of .github/ISSUE_TEMPLATE (Bug report or Feature request).
+# Close a new issue that does not follow one of the issue templates of .github/ISSUE_TEMPLATE (Bug report, Feature request, Discussion sheet).
 # "blank_issues_enabled: false" (config.yml) applies only to the web interface, not to the API, gh CLI or mobile app.
 # An issue is valid if, for each required field of a template, it contains "### <label>" followed by a content (like the web form).
 # Required fields are read from the templates. Owner, members, collaborators and bots are not checked.
@@ -41,18 +41,26 @@ jobs:
 
         body=$(printf '%s\n' "$ISSUE_BODY" | tr -d '\r')
 
-        # Return 0 if the description contains the heading "### <FIELD>" followed by a content that is not empty
-        # and is not "_No response_" (the text set by the web form for an optional field left empty).
+        # Return 0 if the description contains the heading "### <FIELD>" followed by a content that is not empty and is not
+        # "_No response_" (set by the web form for an empty optional field). The content of the field ends at the heading of
+        # another field of the template ($2: labels separated by newlines), so a "### ..." written inside a field is content.
         has_field() {
-          FIELD="$1" awk '
-            BEGIN { want = tolower(ENVIRON["FIELD"]); infield = 0; found = 0 }
+          FIELD="$1" LABELS="$2" awk '
+            BEGIN {
+              want = tolower(ENVIRON["FIELD"]); infield = 0; found = 0
+              n = split(tolower(ENVIRON["LABELS"]), arr, "\n")
+              for (k = 1; k <= n; k++) { if (arr[k] != "") { labels[arr[k]] = 1 } }
+            }
             { line = $0; gsub(/^[[:space:]]+|[[:space:]]+$/, "", line) }
             /^###[[:space:]]/ {
-              if (infield) { exit }
               title = line
               sub(/^###[[:space:]]*/, "", title)
-              if (tolower(title) == want) { infield = 1 }
-              next
+              title = tolower(title)
+              if (title in labels) {
+                if (infield && title != want) { exit }
+                if (title == want) { infield = 1 }
+                next
+              }
             }
             infield && line != "" && line != "_No response_" { found = 1 }
             END { exit (found ? 0 : 1) }
@@ -67,6 +75,7 @@ jobs:
           [[ "$(yq '.body | length' "$file")" -gt 0 ]] || continue
           name=$(yq '.name' "$file")
           mapfile -t fields < <(yq '.body[] | select(.type != "markdown" and .validations.required == true) | .attributes.label' "$file")
+          labels=$(yq '.body[] | select(.type != "markdown") | .attributes.label' "$file")
           if [[ ${#fields[@]} -eq 0 ]]; then
             echo "::warning::The template $file has no required field. It is ignored."
             continue
@@ -78,7 +87,7 @@ jobs:
 
           missing=()
           for field in "${fields[@]}"; do
-            has_field "$field" || missing+=("$field")
+            has_field "$field" "$labels" || missing+=("$field")
           done
           if [[ ${#missing[@]} -eq 0 ]]; then
             valid="$name"

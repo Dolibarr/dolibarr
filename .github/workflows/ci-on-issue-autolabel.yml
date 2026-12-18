@@ -1,7 +1,7 @@
-# Add the label "Bug" or "Feature request" on issues created without the web form (gh CLI, API, mobile app...),
+# Add the label "Bug", "Feature request" or "Large discussion" on issues created without the web form (gh CLI, API, mobile app...),
 # because labels declared into .github/ISSUE_TEMPLATE/*.yml are applied only when the web form is used.
 # If the kind of issue can't be guessed, the label "Feature request" is used.
-name: "Add label Bug or Feature request on new issues"
+name: "Add label Bug, Feature request or Large discussion on new issues"
 
 on:
   issues:
@@ -47,12 +47,12 @@ jobs:
           exit 0
         fi
 
-        if [[ ",$ISSUE_LABELS," == *",Bug,"* || ",$ISSUE_LABELS," == *",Feature request,"* ]]; then
-          echo "Issue #$ISSUE_NUMBER already has the label Bug or Feature request. Nothing to do."
+        if [[ ",$ISSUE_LABELS," == *",Bug,"* || ",$ISSUE_LABELS," == *",Feature request,"* || ",$ISSUE_LABELS," == *",Large discussion,"* ]]; then
+          echo "Issue #$ISSUE_NUMBER already has the label Bug, Feature request or Large discussion. Nothing to do."
           exit 0
         fi
 
-        # First non empty line of the body (the template of the web form starts with "### Bug" or "### Feature Request")
+        # First non empty line of the body (the template of the web form starts with "### Bug", "### Feature Request" or "### Discussion topic")
         # A bold first line like "**Bug**" or "__Bug__" is accepted too.
         firstline=$(printf '%s\n' "$ISSUE_BODY" | tr -d '\r' | grep -m 1 -v '^[[:space:]]*$' || true)
 
@@ -61,6 +61,8 @@ jobs:
           label="Bug"
         elif printf '%s' "$firstline" | grep -qiE '^(#{1,4}|\*\*|__)[[:space:]]*Feature[[:space:]]+Request([^[:alnum:]]|$)'; then
           label="Feature request"
+        elif printf '%s' "$firstline" | grep -qiE '^(#{1,4}|\*\*|__)[[:space:]]*Discussion[[:space:]]+topic([^[:alnum:]]|$)'; then
+          label="Large discussion"
         # Fallback on the prefix of the title, like "BUG: ...", "[Bug] ...", "Feature request: ..." or "WISH: ..."
         elif printf '%s' "$ISSUE_TITLE" | grep -qiE '^[[:space:]]*(\[Bug\]|Bug[[:space:]]*:)'; then
           label="Bug"
