@@ -547,6 +547,19 @@ if (empty($reshook)) {
 		}
 	}
 
+	// Set the follow-up of time spent
+	if ($action == 'set_usage_time_spent' && $permissiontoadd && empty($user->socid)) {
+		if ($object->fetch(GETPOSTINT('id'), '', GETPOST('track_id', 'alpha')) > 0) {
+			$result = $object->setValueFrom('usage_time_spent', (GETPOSTINT('usage_time_spent') ? 1 : 0), '', null, 'int', '', $user, 'TICKET_MODIFY');
+			if ($result < 0) {
+				setEventMessages($object->error, $object->errors, 'errors');
+			}
+
+			header("Location: card.php?track_id=".urlencode($object->track_id));
+			exit();
+		}
+	}
+
 	// Set categories
 	if ($action == 'set_categories' && $permissiontoadd) {
 		if ($object->fetch(GETPOSTINT('id'), '', GETPOST('track_id', 'alpha')) >= 0) {
@@ -1202,6 +1215,64 @@ if ($action == 'create' || $action == 'presend') {
 		}
 		print '</td>';
 		print '</tr>';
+
+		// Follow time spent. Internal only, like the time rows below.
+		if (empty($user->socid)) {
+			print '<tr><td>';
+			print '<table class="nobordernopadding centpercent"><tr><td class="nowrap">';
+			print $langs->trans('TicketFollowTimeSpent').'</td>';
+			if ($permissiontoadd && $action != 'edit_usage_time_spent') {
+				print '<td class="right"><a class="editfielda" href="'.$url_page_current.'?action=edit_usage_time_spent&token='.newToken().'&track_id='.urlencode($object->track_id).'">'.img_edit($langs->trans('Modify')).'</a></td>';
+			}
+			print '</tr></table>';
+			print '</td><td>';
+			if ($permissiontoadd && $action == 'edit_usage_time_spent') {
+				print '<form action="'.$url_page_current.'" method="post">';
+				print '<input type="hidden" name="token" value="'.newToken().'">';
+				print '<input type="hidden" name="track_id" value="'.dolPrintHTMLForAttribute($object->track_id).'">';
+				print '<input type="hidden" name="action" value="set_usage_time_spent">';
+				print $form->selectyesno('usage_time_spent', (int) $object->usage_time_spent, 1);
+				print ' <input type="submit" class="button button-edit smallpaddingimp" value="'.$langs->trans('Modify').'">';
+				print '</form>';
+			} else {
+				print yn($object->usage_time_spent);
+			}
+			print '</td></tr>';
+		}
+
+		// Internal only: element_time carries the cost rate of the contributors. Time already turned
+		// into an intervention is left out, it is counted in the duration of interventions below.
+		if (empty($user->socid) && !empty($object->usage_time_spent)) {
+			$sql = "SELECT SUM(t.element_duration) as dur";
+			$sql .= " FROM ".$db->prefix()."element_time as t";
+			if (isModEnabled('intervention')) {
+				$sql .= " LEFT JOIN ".$db->prefix()."fichinterdet as interdet ON interdet.rowid = t.intervention_line_id";
+			}
+			$sql .= " WHERE t.elementtype = '".$db->escape($object->element)."'";
+			$sql .= " AND t.fk_element = ".((int) $object->id);
+			if (isModEnabled('intervention')) {
+				$sql .= " AND interdet.rowid IS NULL";
+			}
+			$durationnotininter = 0;
+			$resqltime = $db->query($sql);
+			if ($resqltime) {
+				$objtime = $db->fetch_object($resqltime);
+				$durationnotininter = $objtime ? (int) $objtime->dur : 0;
+				$db->free($resqltime);
+			} else {
+				dol_syslog('ticket/card.php '.$db->lasterror(), LOG_ERR);
+			}
+
+			print '<tr><td>';
+			print $langs->trans(isModEnabled('intervention') ? "TicketTimeSpentNotInIntervention" : "TimeSpent");
+			print '</td><td>';
+			if ($durationnotininter > 0) {
+				print '<a href="'.dolBuildUrl(DOL_URL_ROOT.'/ticket/time.php', ['id' => $object->id]).'">';
+				print convertSecondToTime($durationnotininter, 'all', getDolGlobalInt('MAIN_DURATION_OF_WORKDAY'));
+				print '</a>';
+			}
+			print '</td></tr>';
+		}
 
 		// Timing (Duration sum of linked fichinter)
 		if (isModEnabled('intervention')) {
