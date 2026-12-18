@@ -11464,13 +11464,12 @@ class Form
 
                   $("input:hidden[name=formfilteraction]").val(\'listafterchangingselectedfields\');	// Update field so we know we changed something on selected fields after POST
 
-                  var title = $(this).val() + ",";
-                  if ($(this).is(\':checked\')) {
-                      $(\'.' . $htmlname . '\').val(title + $(\'.' . $htmlname . '\').val());
-                  }
-                  else {
-                      $(\'.' . $htmlname . '\').val( $(\'.' . $htmlname . '\').val().replace(title, \'\') )
-                  }
+                  // Rebuild the list from the checked boxes: removing the key with a text replace also damaged keys ending with it (dynamount_payed into multicurrency_dynamount_payed)
+                  var listofselectedfields = "";
+                  $(\'.multiselectcheckbox' . $htmlname . ' li:not(.liinputsearch) input[type="checkbox"]:checked\').each(function () {
+                      listofselectedfields += $(this).val() + ",";
+                  });
+                  $(\'.' . $htmlname . '\').val(listofselectedfields);
                   // Now, we submit page
                   //$(this).parents(\'form:first\').submit();
               	});
