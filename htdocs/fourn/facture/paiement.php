@@ -131,9 +131,11 @@ $permissiontoadd = ($user->hasRight("fournisseur", "facture", "creer") || $user-
 // Without it, the page displays and lets a payment be posted on any supplier invoice of any third
 // party, since FactureFournisseur::fetch() does not filter on the entity nor on the assigned customers.
 $invoicetocheck = new FactureFournisseur($db);
-if ($facid > 0 && $invoicetocheck->fetch($facid) > 0) {
-	restrictedArea($user, 'fournisseur', $invoicetocheck->id, 'facture_fourn', 'facture', 'fk_soc', 'rowid', (($invoicetocheck->status == FactureFournisseur::STATUS_DRAFT) ? 1 : 0));
+if ($facid > 0) {
+	$invoicetocheck->fetch($facid);
 }
+$isdraft = ($invoicetocheck->id > 0 && $invoicetocheck->status == FactureFournisseur::STATUS_DRAFT) ? 1 : 0;
+restrictedArea($user, 'fournisseur', $invoicetocheck->id, 'facture_fourn', 'facture', 'fk_soc', 'rowid', $isdraft);
 
 
 /*
