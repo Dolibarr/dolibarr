@@ -218,8 +218,8 @@ if ($in_bookkeeping == 'notyet') {
 if ($manageCustomerDepositInInvoice) {
 	// Exclude the lines that consume a down payment, they are replaced by the reversal of the down payment (see $sql2).
 	// Same condition as $sql2: only discounts coming from a down payment invoice.
-	// The reversal is only done for standard invoices, so the other types (replacement, situation...) keep the line.
-	$sql .= " AND (f.type <> ".Facture::TYPE_STANDARD;
+	// The reversal is only done for standard and situation invoices, so the other types (replacement...) keep the line.
+	$sql .= " AND (f.type NOT IN (".Facture::TYPE_STANDARD.", ".Facture::TYPE_SITUATION.")";
 	$sql .= " OR COALESCE(fd.fk_remise_except, 0) NOT IN (SELECT re.rowid FROM ".$db->prefix()."societe_remise_except as re";
 	$sql .= " INNER JOIN ".$db->prefix()."facture as fs ON fs.rowid = re.fk_facture_source";
 	$sql .= " WHERE fs.type = ".Facture::TYPE_DEPOSIT." AND re.description LIKE '(DEPOSIT)%'))";
@@ -337,7 +337,10 @@ if ($result) {
 
 		$revenuestamp = (float) price2num($obj->revenuestamp, 'MT');
 
-		if ($manageCustomerDepositInInvoice && $obj->type == Facture::TYPE_STANDARD && !isset($tabfac[$obj->rowid])) {
+		// Standard and situation invoices are managed the same way. On a situation invoice, the down payment line has a
+		// situation_percent of 100 and no previous line, so its situation_ratio is 1 and the reversal of the full amount
+		// matches. The next situations copy this line with fk_remise_except = 0 and no progress, so they add nothing.
+		if ($manageCustomerDepositInInvoice && in_array($obj->type, array(Facture::TYPE_STANDARD, Facture::TYPE_SITUATION)) && !isset($tabfac[$obj->rowid])) {
 			// Get all linked invoice deposit consumed by this invoice. Other discounts (credit note, excess received,
 			// fixed amount) are already in the journal with their own line or document, so they must not be reversed.
 			$sql2 = "SELECT re.rowid";
