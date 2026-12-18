@@ -496,6 +496,7 @@ if ($event->type == 'payout.created' && getDolGlobalString('STRIPE_AUTO_RECORD_P
 			// Update the payment request to pay by credit card
 			if ($pdid > 0) {
 				$sql = "UPDATE ".MAIN_DB_PREFIX."prelevement_demande SET traite = 1";
+				$sql .= ", date_traite = '".$db->idate($now)."'";	// Date the payment was confirmed by the Stripe webhook
 				$sql .= " WHERE rowid = ".((int) $pdid);
 
 				$resql = $db->query($sql);
