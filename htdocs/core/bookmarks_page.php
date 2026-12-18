@@ -78,7 +78,7 @@ $title = $langs->trans("Bookmarks");
 
 // URL http://mydolibarr/core/bookmarks_page?dol_use_jmobile=1 can be used for tests
 $head = '<!-- Bookmarks -->'."\n";	// This is used by DoliDroid to know page is a bookmark selection page
-$arrayofjs = array();
+$arrayofjs = array('/core/js/lib_foot_search_tool.js');
 $arrayofcss = array();
 top_htmlhead($head, $title, 0, 0, $arrayofjs, $arrayofcss);
 
@@ -94,6 +94,9 @@ $hookmanager->initHooks(array('bookmarks'));
 // Define $bookmarks
 $bookmarkList = '';
 $searchForm = '';
+$newbtn = '';
+$listbtn = '';
+$bookmarkNb = 0;
 
 
 if (!isModEnabled('bookmark')) {
@@ -114,29 +117,28 @@ if (!isModEnabled('bookmark')) {
 			$bookmarkList .= dol_escape_htmltag($obj->title);
 			$bookmarkList .= '</a>';
 			$i++;
+			$bookmarkNb++;
 		}
-		if ($i == 0) {
-			$langs->load("other");
-			$bookmarkList .= '<br><div class="opacitymedium center">'.$langs->trans("NoBookmarks").'</div>';
-			$bookmarkList .= '<br><br>';
-		}
-
-		$newcardbutton = '';
-		$newcardbutton .= dolGetButtonTitle($langs->trans('New'), '', 'fa fa-plus-circle', DOL_URL_ROOT.'/bookmarks/card.php?action=create&backtopage='.urlencode(DOL_URL_ROOT.'/bookmarks/list.php'), '', $user->hasRight('bookmark', 'creer'));
-
-		// Url to list bookmark
-		$bookmarkList .= '<br>';
-		$bookmarkList .= '<a class="top-menu-dropdown-link" title="'.$langs->trans('EditBookmarks').'" href="'.DOL_URL_ROOT.'/bookmarks/list.php" >';
-		$bookmarkList .= img_picto('', 'bookmark', 'class="paddingright"').$langs->trans('EditBookmarks').'</a>';
-		$bookmarkList .= '<br>';
-		$bookmarkList .= '<br>';
-
-		$bookmarkList .= '<center>'.$newcardbutton.'</center>';
-
 		$bookmarkList .= '</div>';
 
 
-		$searchForm .= '<input name="bookmark" id="top-bookmark-search-input" class="dropdown-search-input" placeholder="'.$langs->trans('Bookmarks').'" autocomplete="off" >';
+		// Url to go on the create new bookmark page, with the url of the page to bookmark
+		// preset when it is known (url provided for example by DoliDroid that knows the page we were on before opening this bookmarks page)
+		if ($user->hasRight('bookmark', 'creer')) {
+			$urlofpage = GETPOST('url', 'alpha');
+			$newbtn .= '<a class="top-menu-dropdown-link" title="'.dol_escape_htmltag($langs->trans('AddThisPageToBookmarks')).'" href="'.dol_escape_htmltag(DOL_URL_ROOT.'/bookmarks/card.php?action=create'.($urlofpage ? '&url='.urlencode($urlofpage) : '').'&backtopage='.urlencode(DOL_URL_ROOT.'/bookmarks/list.php')).'" >';
+			$newbtn .= img_picto('', 'add', '', 0, 0, 0, '', 'pictofixedwidth paddingright').dol_escape_htmltag($langs->trans('AddThisPageToBookmarks')).'</a>';
+		}
+
+		// Url to list/edit bookmarks
+		$listbtn = '<a class="top-menu-dropdown-link" title="'.dol_escape_htmltag($langs->trans('EditBookmarks')).'" href="'.DOL_URL_ROOT.'/bookmarks/list.php" >';
+		$listbtn .= img_picto('', 'edit', 'class="pictofixedwidth paddingright opacitymedium"').$langs->trans('EditBookmarks').'</a>';
+
+
+		$searchForm .= '<input name="bookmark" id="top-bookmark-search-input" class="dropdown-search-input" placeholder="'.$langs->trans('Bookmarks').'" autocomplete="off"';
+		$searchForm .= ' data-search-tool-target="#dropdown-bookmarks-list .bookmark-item"';
+		$searchForm .= ' data-no-item-target="#top-bookmark-search-nothing-found"';
+		$searchForm .= ' >';
 	} else {
 		dol_print_error($db);
 	}
@@ -155,9 +157,36 @@ if (empty($reshook)) {
 print "\n";
 print "<!-- Begin Bookmarks list -->\n";
 print '<div class="center"><div class="center" style="padding: 30px;">';
-print '<style>.menu_titre { padding-top: 7px; }</style>';
+print '<style>
+.menu_titre { padding-top: 7px; }
+/* Style to render this page like the bookmark dropdown of the top menu */
+.bookmark-header { padding: 8px 12px 8px 16px; margin-bottom: 15px; }
+.bookmark-footer { border-top: 1px solid #f0f0f0; background-color: #f9f9f9; padding: 10px; text-align: start; }
+.bookmark-footer a.top-menu-dropdown-link { display: block; margin: 5px 0px; white-space: normal; word-break: break-word; }
+.bookmark-body { max-height: none; overflow-y: visible; }
+</style>';
 print '<div id="blockvmenusearch" class="tagtable center searchpage">'."\n";
-print $bookmarkList;
+
+if (isModEnabled('bookmark')) {
+	print "\n";
+	print '<!-- Search input -->'."\n";
+	print '<div class="dropdown-header bookmark-header">'.$searchForm.'</div>'."\n";
+
+	print "\n";
+	print '<!-- Menu bookmark tools: add bookmark and edit bookmarks -->'."\n";
+	print '<div class="bookmark-footer">'.$newbtn.$listbtn."\n";
+	print '<div class="clearboth"></div></div>'."\n";
+}
+
+print "\n";
+print '<!-- Menu body: list of bookmarks -->'."\n";
+print '<div class="bookmark-body dropdown-body">'."\n";
+print $bookmarkList."\n";
+if (isModEnabled('bookmark')) {
+	print '<span id="top-bookmark-search-nothing-found" class="'.($bookmarkNb ? 'hidden-search-result ' : '').'opacitymedium">'.$langs->trans("NoBookmarkFound").'</span>'."\n";
+}
+print '</div>'."\n";
+
 print '</div>'."\n";
 print '</div></div>';
 print "\n<!-- End SearchForm -->\n";

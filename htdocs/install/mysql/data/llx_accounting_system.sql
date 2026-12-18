@@ -49,11 +49,11 @@
 -- Accounting Charts / Plans (Templates) for Countries
 
 -- Description of chart of account FR PCG25-DEV
-INSERT INTO llx_accounting_system (fk_country, pcg_version, label, active) VALUES (  1, 'PCG25-DEV', 'The developed accountancy french plan 2025', 1);
+INSERT INTO llx_accounting_system (fk_country, pcg_version, label, active) VALUES (  1, 'PCG25-DEV', 'Plan comptable général français développé 2025', 1);
 -- Description of chart of account FR PCG18-ASSOC
-INSERT INTO llx_accounting_system (fk_country, pcg_version, label, active) VALUES (  1, 'PCG18-ASSOC', 'French foundation chart of accounts 2018', 1);
+INSERT INTO llx_accounting_system (fk_country, pcg_version, label, active) VALUES (  1, 'PCG18-ASSOC', 'Plan comptable français des associations et fondations 2018', 1);
 -- Description of chart of account FR PCGAFR14-DEV
-INSERT INTO llx_accounting_system (fk_country, pcg_version, label, active) VALUES (  1, 'PCGAFR14-DEV', 'The developed farm accountancy french plan 2014', 1);
+INSERT INTO llx_accounting_system (fk_country, pcg_version, label, active) VALUES (  1, 'PCGAFR14-DEV', 'Plan comptable général agricole français développé 2014', 1);
 
 -- Description of chart of account BE PCMN-BASE
 INSERT INTO llx_accounting_system (fk_country, pcg_version, label, active) VALUES (  2, 'PCMN-BASE', 'The base accountancy belgium plan', 1);
@@ -182,8 +182,8 @@ INSERT INTO llx_accounting_system (fk_country, pcg_version, label, active) VALUE
 INSERT INTO llx_accounting_system (fk_country, pcg_version, label, active) VALUES ( 123, 'JPN-BASE', '日本 勘定科目表 基本版', 1);
 
 -- Description of chart of account NC PCG99-ABREGE-NC
-INSERT INTO llx_accounting_system (fk_country, pcg_version, label, active) VALUES (165, 'PCG99-ABREGE-NC', 'The simple accountancy plan for New Caledonia (PCG 1999)', 1);
+INSERT INTO llx_accounting_system (fk_country, pcg_version, label, active) VALUES (165, 'PCG99-ABREGE-NC', 'Plan comptable abrégé de Nouvelle-Calédonie (PCG 1999)', 1);
 -- Description of chart of account NC PCG99-BASE-NC
-INSERT INTO llx_accounting_system (fk_country, pcg_version, label, active) VALUES (165, 'PCG99-BASE-NC', 'The base accountancy plan for New Caledonia (PCG 1999)', 1);
+INSERT INTO llx_accounting_system (fk_country, pcg_version, label, active) VALUES (165, 'PCG99-BASE-NC', 'Plan comptable de base de Nouvelle-Calédonie (PCG 1999)', 1);
 -- Description of chart of account AU AU-BASE
 INSERT INTO llx_accounting_system (fk_country, pcg_version, label, active) VALUES (28, 'AU-BASE', 'Australian basic chart of accounts', 1);

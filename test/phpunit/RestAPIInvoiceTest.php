@@ -302,4 +302,59 @@ class RestAPIInvoiceTest extends AbstractRestAPITest
 		$this->getUrl('invoices/'.$invoice_id.'/contact/'.$contact_id.'/BILLING', "$test (invoice of his customer)", 'DELETE', null, 0, $api_key);
 		$this->assertEquals(array(), $this->getContacts($test, $invoice_id), "$test Contact must be removed");
 	}
+
+	/**
+	 * Add a line to a customer invoice and optionally validate it
+	 *
+	 * @param string	$test		Text to be added to output
+	 * @param int		$invoice_id	Id of the invoice
+	 * @param bool		$validate	Validate the invoice after adding the line
+	 *
+	 * @return void
+	 */
+	private function addLineAndValidate($test, $invoice_id, $validate = true)
+	{
+		$data = array("desc" => "RestAPIInvoiceTest line", "subprice" => 100, "qty" => 1, "tva_tx" => 0, "product_type" => 0);
+		$this->getUrl('invoices/'.$invoice_id.'/lines', "$test (add line)", 'POST', $data);
+		if ($validate) {
+			$this->getUrl('invoices/'.$invoice_id.'/validate', "$test (validate)", 'POST', array("idwarehouse" => 0, "notrigger" => 0));
+		}
+	}
+
+	/**
+	 * Reopening a draft invoice must be refused, it must not be validated without its definitive ref
+	 *
+	 * @return void
+	 */
+	public function testRestInvoiceSetToUnpaidDraftIsRefused()
+	{
+		$test = "Reopen a draft invoice";
+
+		$invoice_id = $this->createInvoice($test, $this->createThirdparty($test));
+		$this->addLineAndValidate($test, $invoice_id, false);
+
+		$this->getUrl('invoices/'.$invoice_id.'/settounpaid', $test, 'POST', array(), 400);
+
+		$result = $this->getUrl('invoices/'.$invoice_id, $test, 'GET');
+		$this->assertEquals(0, $result['content']['status'] ?? null, "$test Invoice must still be a draft");
+	}
+
+	/**
+	 * Reopening a paid invoice validates it again and sets it unpaid
+	 *
+	 * @return void
+	 */
+	public function testRestInvoiceSetToUnpaidPaidInvoice()
+	{
+		$test = "Reopen a paid invoice";
+
+		$invoice_id = $this->createInvoice($test, $this->createThirdparty($test));
+		$this->addLineAndValidate($test, $invoice_id);
+
+		$this->getUrl('invoices/'.$invoice_id.'/settopaid', "$test (set to paid)", 'POST', array("close_code" => "discount_vat"));
+
+		$result = $this->getUrl('invoices/'.$invoice_id.'/settounpaid', $test, 'POST', array());
+		$this->assertEquals(1, $result['content']['status'] ?? null, "$test Invoice must be validated again");
+		$this->assertEmpty($result['content']['paye'] ?? null, "$test Invoice must be unpaid");
+	}
 }
