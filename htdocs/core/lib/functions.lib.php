@@ -7092,7 +7092,12 @@ function dol_htmlentitiesbr_decode($stringtodecode, $pagecodeto = 'UTF-8')
 function dol_htmlcleanlastbr($stringtodecode)
 {
 	$ret = preg_replace('/&nbsp;$/i', "", (string) $stringtodecode);		// Because wysiwyg editor may add a &nbsp; at end of last line
-	$ret = preg_replace('/(<br>|<br(\s[\sa-zA-Z_="]*)?\/?>|' . "\n" . '|' . "\r" . ')+$/i', "", $ret);
+	// Alternatives must not overlap and the group must be possessive: otherwise a long run of line breaks inside the
+	// text exhausts the PCRE backtrack limit, preg_replace() returns null and the whole text is lost.
+	$tmp = preg_replace('/(?:<br(?:\s[\sa-zA-Z_="]*)?\/?>|' . "\n" . '|' . "\r" . ')++$/i', "", (string) $ret);
+	if ($tmp !== null) {
+		$ret = $tmp;
+	}
 	return $ret;
 }
 
