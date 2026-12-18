@@ -1739,6 +1739,14 @@ function top_httphead($contenttype = 'text/html', $forcenocache = 0)
 		if (!preg_match('/dolibarr\.org/', $contentsecuritypolicy)) {
 			$contentsecuritypolicy = preg_replace('/default-src \'self\'/', 'default-src \'self\' *.dolibarr.org', $contentsecuritypolicy);
 		}
+		// Add Gravatar to Content-Security-Policy when module Gravatar is enabled (images are loaded from www.gravatar.com)
+		if (isModEnabled('gravatar') && !preg_match('/gravatar\.com/', $contentsecuritypolicy)) {
+			if (preg_match('/img-src /', $contentsecuritypolicy)) {
+				$contentsecuritypolicy = preg_replace('/img-src /', 'img-src *.gravatar.com ', $contentsecuritypolicy);
+			} else {
+				$contentsecuritypolicy = preg_replace('/default-src \'self\'/', 'default-src \'self\' *.gravatar.com', $contentsecuritypolicy);
+			}
+		}
 
 		if (!empty($contentsecuritypolicy)) {
 			header("Content-Security-Policy-Report-Only: ".$contentsecuritypolicy);
@@ -1780,6 +1788,14 @@ function top_httphead($contenttype = 'text/html', $forcenocache = 0)
 		// Add Dolibarr to Content-Security-Policy
 		if (!preg_match('/dolibarr\.org/', $contentsecuritypolicy)) {
 			$contentsecuritypolicy = preg_replace('/default-src \'self\'/', 'default-src \'self\' *.dolibarr.org', $contentsecuritypolicy);
+		}
+		// Add Gravatar to Content-Security-Policy when module Gravatar is enabled (images are loaded from www.gravatar.com)
+		if (isModEnabled('gravatar') && !preg_match('/gravatar\.com/', $contentsecuritypolicy)) {
+			if (preg_match('/img-src /', $contentsecuritypolicy)) {
+				$contentsecuritypolicy = preg_replace('/img-src /', 'img-src *.gravatar.com ', $contentsecuritypolicy);
+			} else {
+				$contentsecuritypolicy = preg_replace('/default-src \'self\'/', 'default-src \'self\' *.gravatar.com', $contentsecuritypolicy);
+			}
 		}
 
 		if (!empty($contentsecuritypolicy)) {

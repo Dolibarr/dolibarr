@@ -1284,6 +1284,9 @@ class SupplierInvoices extends DolibarrApi
 	/**
 	 * Update a line to a given supplier invoice
 	 *
+	 * A field absent from the request keeps the value of the line. If tva_tx is absent, the VAT code of the line is kept.
+	 * A tva_tx without code (e.g. '20' instead of '20 (CODE)') can be completed with a vat_src_code field.
+	 *
 	 * @since	12.0.0	Initial implementation
 	 *
 	 * @param int   $id             Id of supplier invoice to update
@@ -1336,12 +1339,31 @@ class SupplierInvoices extends DolibarrApi
 			$request_data->ref_supplier = sanitizeVal($request_data->ref_supplier);
 		}
 
+		// Keep the VAT code: if tva_tx is absent, reuse the rate and code of the line; a vat_src_code field is appended to a tva_tx without code
+		if (isset($request_data->tva_tx)) {
+			$vatrate = (string) $request_data->tva_tx;
+			$vat_src_code = isset($request_data->vat_src_code) ? sanitizeVal($request_data->vat_src_code, 'alphanohtml') : '';
+		} else {
+			$vatrate = (string) $invoiceline->tva_tx;
+			$vat_src_code = isset($request_data->vat_src_code) ? sanitizeVal($request_data->vat_src_code, 'alphanohtml') : (string) $invoiceline->vat_src_code;
+		}
+		if ($vat_src_code !== '' && !preg_match('/\(.*\)/', $vatrate)) {
+			$vatrate .= ' ('.$vat_src_code.')';
+		}
+
+		$array_options = array();
+		if (isset($request_data->array_options) && is_array($request_data->array_options)) {
+			foreach ($request_data->array_options as $index => $val) {
+				$array_options[$index] = $this->_checkValExtrafieldsForAPI($index, $val, $invoiceline);
+			}
+		}
+
 		// A field absent from the request keeps the value of the line
 		$updateRes = $this->invoice->updateline(
 			$lineid,
 			$request_data->description ?? $invoiceline->description,
 			$request_data->pu_ht ?? $invoiceline->subprice,
-			$request_data->tva_tx ?? $invoiceline->tva_tx,
+			$vatrate,
 			$request_data->localtax1_tx ?? $invoiceline->localtax1_tx,
 			$request_data->localtax2_tx ?? $invoiceline->localtax2_tx,
 			$request_data->qty ?? $invoiceline->qty,
@@ -1353,7 +1375,7 @@ class SupplierInvoices extends DolibarrApi
 			0,
 			$request_data->date_start ?? $this->db->jdate($invoiceline->date_start),
 			$request_data->date_end ?? $this->db->jdate($invoiceline->date_end),
-			$request_data->array_options ?? array(),
+			$array_options,
 			$request_data->fk_unit ?? $invoiceline->fk_unit,
 			$request_data->multicurrency_subprice ?? 0,
 			$request_data->ref_supplier ?? $invoiceline->ref_supplier,

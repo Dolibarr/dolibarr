@@ -294,7 +294,10 @@ if ($result) {
 			$vatdata = getTaxesFromId($tax_id, $buyer, $seller, 0, 1);
 			$vatdata_cache[$vatdata_cache_key] = $vatdata;
 		}
-		if (!empty(length_accountg($accountCustomerDepositVAT)) && $accountCustomerDepositVAT != 'NotDefined' && $obj->type == Facture::TYPE_DEPOSIT) {
+		// A line bound to the customer deposit account (like the "(DEPOSIT)" line of a final invoice) also uses the deposit VAT account,
+		// so this VAT account is balanced when the down payment is consumed.
+		$isLineOnCustomerDepositAccount = ($accountCustomerDeposit != 'NotDefined' && $accountCustomerDeposit != '-1' && $compta_prod == $accountCustomerDeposit);
+		if (!empty(length_accountg($accountCustomerDepositVAT)) && $accountCustomerDepositVAT != 'NotDefined' && ($obj->type == Facture::TYPE_DEPOSIT || $isLineOnCustomerDepositAccount)) {
 			// customer deposit account for VAT
 			$compta_tva = $accountCustomerDepositVAT;
 		} else {
