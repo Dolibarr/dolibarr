@@ -93,6 +93,10 @@ if ($object->id > 0) {
 	restrictedArea($user, 'produit|service', $fieldvalue, 'product&product', '', '', $fieldtype);
 }
 
+if (empty($object->id)) {
+	accessforbidden('ErrorRecordNotFound', 1, 1, 1);
+}
+
 
 /*
  * Actions

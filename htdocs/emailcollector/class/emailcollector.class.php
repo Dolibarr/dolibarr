@@ -2852,7 +2852,7 @@ class EmailCollector extends CommonObject
 								foreach ($dirs as $target) {
 									$prefix = $this->actions[$this->id]['actionparam'];
 									foreach ($data as $filename => $content) {
-										$resr = saveAttachment($target, $prefix . '_' . $filename, $content);
+										$resr = $this->saveAttachment($target, $prefix . '_' . $filename, $content);
 										if ($resr == -1) {
 											$this->errors[] = 'Doc not saved';
 										}
@@ -3519,40 +3519,8 @@ class EmailCollector extends CommonObject
 			$attachments[$filename] = $data; // this is a problem if two files have same name
 
 			if (strlen($destdir)) {
-				if (substr($destdir, -1) != '/') {
-					$destdir .= '/';
-				}
-
-				// Get file name (with extension)
-				$file_name_complete = $params['filename'];
-				$destination = $destdir.$file_name_complete;
-
-				// Extract file extension
-				$extension = pathinfo($file_name_complete, PATHINFO_EXTENSION);
-
-				// Extract file name without extension
-				$file_name = pathinfo($file_name_complete, PATHINFO_FILENAME);
-
-				// Save an original file name variable to track while renaming if file already exists
-				$file_name_original = $file_name;
-
-				// Increment file name by 1
-				$num = 1;
-
-				/**
-				 * Check if the same file name already exists in the upload folder,
-				 * append increment number to the original filename
-				 */
-				while (file_exists($destdir.$file_name.".".$extension)) {
-					$file_name = $file_name_original . ' (' . $num . ')';
-					$file_name_complete = $file_name . "." . $extension;
-					$destination = $destdir.$file_name_complete;
-					$num++;
-				}
-
-				$destination = dol_sanitizePathName($destination);
-
-				file_put_contents($destination, $data);
+				// Same name sanitization and same rules as for an uploaded file (see saveAttachment())
+				$this->saveAttachment($destdir, $filename, $data);
 			}
 		}
 
@@ -3587,6 +3555,100 @@ class EmailCollector extends CommonObject
 				$this->getpart($mbox, $mid, $p2, $partno.'.'.($partno0 + 1), $destdir); // 1.2, 1.2.1, etc.
 			}
 		}
+	}
+
+	/**
+	 * Save an attachment of a collected email into a directory, with the name sanitized and the same rules as for an
+	 * uploaded file (no path part, no executable content run on demand, antivirus, index into the documents).
+	 *
+	 * @param  string 		$destdir	destination directory
+	 * @param  string 		$filename 	name of the attachment, as given in the email (untrusted)
+	 * @param  string 		$content  	content of the attachment
+	 * @return string|int 				path of the saved file, or -1 if error
+	 */
+	private function saveAttachment($destdir, $filename, $content)
+	{
+		global $conf;
+
+		require_once DOL_DOCUMENT_ROOT .'/core/lib/images.lib.php';
+
+		$destdir = dol_sanitizePathName($destdir, '_', 0);	// The directory is not built from the email, so we keep its accents
+		$filename = dol_sanitizeFileName($filename);
+		// Same rules as for an uploaded file: no control character, no dot or space at the end (removed by some OS, so the
+		// extension tested would not be the real one), no dot at the beginning (hidden or setup file like .htaccess)
+		$filename = preg_replace('/[\x00-\x1F\x7F]/', '', $filename);
+		$filename = preg_replace('/^\.+/', '', rtrim($filename, '. '));
+		if ($filename === '') {
+			$filename = 'attachment';
+		}
+
+		if (!file_exists($destdir)) {
+			if (dol_mkdir($destdir) < 0) {
+				return -1;
+			}
+		}
+
+		$tmp = explode('.', $filename);
+		$ext = (count($tmp) > 1 ? '.' . array_pop($tmp) : '');	// A file name with no dot has no extension
+		$filename = implode('.', $tmp);
+
+		// Same rule as for an uploaded file (see dol_move_uploaded_file()): a file with an executable content gets the suffix .noexe,
+		// so it can't be run on demand if the documents directory is inside the web root
+		if (isAFileWithExecutableContent($filename . $ext) && !getDolGlobalString('MAIN_DOCUMENT_IS_OUTSIDE_WEBROOT_SO_NOEXE_NOT_REQUIRED')) {
+			$ext .= '.noexe';
+		}
+
+		$i = 1;
+		$filepath = $destdir . (preg_match('/\/$/', $destdir) ? '' : '/') . $filename . $ext;
+
+		while (file_exists($filepath)) {
+			$filepath = $destdir . (preg_match('/\/$/', $destdir) ? '' : '/') . $filename . '(' . $i . ')' . $ext;
+			$i++;
+		}
+
+		// Same rule as for an uploaded file: the antivirus checks the content before it is moved into the documents. It is
+		// written first into a temporary file with a neutral name, as the name of the attachment comes from the email.
+		$tmpdir = $conf->admin->dir_temp;
+		if (!dol_is_dir($tmpdir)) {
+			dol_mkdir($tmpdir);
+		}
+		$tmpfile = $tmpdir.'/emailcollector_attachment_'.dol_hash(uniqid((string) mt_rand(), true), 'md5');
+		if (file_put_contents($tmpfile, $content) === false) {
+			return -1;	// Nothing saved, so nothing to index
+		}
+		$checkvirusarray = dolCheckVirus($tmpfile, $filepath);
+		if (count($checkvirusarray)) {
+			dol_syslog('EmailCollector::saveAttachment File "'.$filepath.'" KO with antivirus: errors='.implode(',', $checkvirusarray), LOG_WARNING);
+			dol_delete_file($tmpfile, 0, 0, 0, null, false, 0);
+			return -1;
+		}
+		if (!dol_move($tmpfile, $filepath, '0', 0, 0, 0)) {
+			dol_delete_file($tmpfile, 0, 0, 0, null, false, 0);
+			return -1;	// Nothing saved, so nothing to index
+		}
+
+		dolChmod($filepath);
+
+		// The name of the file saved, with its extension and the suffix added if a file with the same name already exists
+		$filename = basename($filepath);
+
+		if (image_format_supported($filename) == 1) {
+			$tmparraysize = getDefaultImageSizes();
+			$maxwidthsmall = $tmparraysize['maxwidthsmall'];
+			$maxheightsmall = $tmparraysize['maxheightsmall'];
+			$maxwidthmini = $tmparraysize['maxwidthmini'];
+			$maxheightmini = $tmparraysize['maxheightmini'];
+			$quality = $tmparraysize['quality'];
+
+			// Create thumbs
+			vignette($filepath, $maxwidthsmall, $maxheightsmall, '_small', $quality, "thumbs");
+			// Create mini thumbs for image (Ratio is near 16/9)
+			vignette($filepath, $maxwidthmini, $maxheightmini, '_mini', $quality, "thumbs");
+		}
+
+		addFileIntoDatabaseIndex($destdir, $filename);
+
+		return $filepath;
 	}
 
 	/**
@@ -3667,35 +3729,6 @@ class EmailCollector extends CommonObject
 		$text = preg_replace('/[\x{1F1E0}-\x{1F1FF}]/u', '', $text);
 
 		return $text;
-	}
-
-	/**
-	 * saveAttachment
-	 *
-	 * @param  string $destdir	destination
-	 * @param  string $filename filename
-	 * @param  string $content  content
-	 * @return void
-	 */
-	private function saveAttachment($destdir, $filename, $content)
-	{
-		require_once DOL_DOCUMENT_ROOT .'/core/lib/images.lib.php';
-
-		$tmparraysize = getDefaultImageSizes();
-		$maxwidthsmall = $tmparraysize['maxwidthsmall'];
-		$maxheightsmall = $tmparraysize['maxheightsmall'];
-		$maxwidthmini = $tmparraysize['maxwidthmini'];
-		$maxheightmini = $tmparraysize['maxheightmini'];
-		$quality = $tmparraysize['quality'];
-
-		file_put_contents($destdir.'/'.$filename, $content);
-		if (image_format_supported($filename) == 1) {
-			// Create thumbs
-			vignette($destdir.'/'.$filename, $maxwidthsmall, $maxheightsmall, '_small', $quality, "thumbs");
-			// Create mini thumbs for image (Ratio is near 16/9)
-			vignette($destdir.'/'.$filename, $maxwidthmini, $maxheightmini, '_mini', $quality, "thumbs");
-		}
-		addFileIntoDatabaseIndex($destdir, $filename);
 	}
 
 	/**
