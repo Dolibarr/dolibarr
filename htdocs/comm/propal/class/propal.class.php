@@ -430,7 +430,7 @@ class Propal extends CommonObject
 	/**
 	 * Canceled status
 	 */
-	const STATUS_CANCELED = -1;
+	const STATUS_CANCELED = 9;
 	/**
 	 * Draft status
 	 */
@@ -3545,18 +3545,18 @@ class Propal extends CommonObject
 		if (empty($this->labelStatus) || empty($this->labelStatusShort)) {
 			global $langs;
 			$langs->load("propal");
-			$this->labelStatus[-1] = $langs->transnoentitiesnoconv("PropalStatusCanceled");
 			$this->labelStatus[0] = $langs->transnoentitiesnoconv("PropalStatusDraft");
 			$this->labelStatus[1] = $langs->transnoentitiesnoconv("PropalStatusValidated");
 			$this->labelStatus[2] = $langs->transnoentitiesnoconv("PropalStatusSigned");
 			$this->labelStatus[3] = $langs->transnoentitiesnoconv("PropalStatusNotSigned");
 			$this->labelStatus[4] = $langs->transnoentitiesnoconv("PropalStatusBilled");
-			$this->labelStatusShort[-1] = $langs->transnoentitiesnoconv("PropalStatusCanceledShort");
+			$this->labelStatus[9] = $langs->transnoentitiesnoconv("PropalStatusCanceled");
 			$this->labelStatusShort[0] = $langs->transnoentitiesnoconv("PropalStatusDraftShort");
 			$this->labelStatusShort[1] = $langs->transnoentitiesnoconv("PropalStatusValidatedShort");
 			$this->labelStatusShort[2] = $langs->transnoentitiesnoconv("PropalStatusSignedShort");
 			$this->labelStatusShort[3] = $langs->transnoentitiesnoconv("PropalStatusNotSignedShort");
 			$this->labelStatusShort[4] = $langs->transnoentitiesnoconv("PropalStatusBilledShort");
+			$this->labelStatusShort[9] = $langs->transnoentitiesnoconv("PropalStatusCanceledShort");
 		}
 
 		$statusType = '';

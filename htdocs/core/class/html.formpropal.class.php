@@ -123,7 +123,7 @@ class FormPropal
 			if ($langs->trans($prefix.$key.($short ? 'Short' : '')) != $prefix.$key.($short ? 'Short' : '')) {
 				print $langs->trans($prefix.$key.($short ? 'Short' : ''));
 			} else {
-				$conv_to_new_code = array('PR_DRAFT'=>'Draft', 'PR_OPEN'=>'Validated', 'PR_CLOSED'=>'Closed', 'PR_SIGNED'=>'Signed', 'PR_NOTSIGNED'=>'NotSigned', 'PR_FAC'=>'Billed');
+				$conv_to_new_code = array('PR_DRAFT'=>'Draft', 'PR_OPEN'=>'Validated', 'PR_CLOSED'=>'Closed', 'PR_SIGNED'=>'Signed', 'PR_NOTSIGNED'=>'NotSigned', 'PR_FAC'=>'Billed', 'PR_CANCELED'=>'Canceled');
 				if (!empty($conv_to_new_code[$obj['code']])) {
 					$key = $conv_to_new_code[$obj['code']];
 				}

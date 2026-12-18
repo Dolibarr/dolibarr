@@ -835,3 +835,7 @@ UPDATE llx_accounting_system SET label = 'Plan comptable français des associati
 UPDATE llx_accounting_system SET label = 'Plan comptable général agricole français développé 2014' WHERE pcg_version = 'PCGAFR14-DEV' AND label = 'The developed farm accountancy french plan 2014';
 UPDATE llx_accounting_system SET label = 'Plan comptable abrégé de Nouvelle-Calédonie (PCG 1999)' WHERE pcg_version = 'PCG99-ABREGE-NC' AND label = 'The simple accountancy plan for New Caledonia (PCG 1999)';
 UPDATE llx_accounting_system SET label = 'Plan comptable de base de Nouvelle-Calédonie (PCG 1999)' WHERE pcg_version = 'PCG99-BASE-NC' AND label = 'The base accountancy plan for New Caledonia (PCG 1999)';
+
+-- update cancelled status for proposal
+UPDATE llx_propal set fk_statut=9 where fk_statut=-1;
+INSERT INTO llx_c_propalst(id,code,label,active,sortorder) VALUES(9,'PR_CANCELLED','Annulée',1,0);
