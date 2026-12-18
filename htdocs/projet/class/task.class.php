@@ -733,7 +733,9 @@ class Task extends CommonObjectLine
 						1
 					);
 					if ($projectCompleted) {
-						if ($project->setClose($user) <= 0) {
+						// An opportunity is never auto-closed when its tasks are complete (issue #23821).
+						$isopportunity = (getDolGlobalString('PROJECT_USE_OPPORTUNITIES') && !empty($project->usage_opportunity));
+						if (!$isopportunity && $project->setClose($user) <= 0) {
 							$error++;
 						}
 					}
