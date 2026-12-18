@@ -1715,23 +1715,63 @@ if ($action == 'create') {
 
 		$parameters = array('nbOfLines' => &$nbofservices);
 		$reshook = $hookmanager->executeHooks('printObjectLinesBlock', $parameters, $object, $action);
-		if (empty($reshook)) {
-			// Title line for service
-			$cursorline = 1;
+		print $hookmanager->resPrint;
+		if (empty($reshook) && $nbofservices > 0) {
+			$canMoveLines = $permissiontoadd && $nbofservices > 1 && $conf->browser->layout != 'phone' && !in_array($action, array('editline', 'activateline', 'unactivateline', 'move', 'deleteline'));
+			$showCurrency = isModEnabled('multicurrency') && $object->multicurrency_code && $object->multicurrency_code != $conf->currency;
+			$showBuyingPrice = isModEnabled('margin') && getDolGlobalString('MARGIN_SHOW_ON_CONTRACT');
+			$colspan = 7 + (int) $showCurrency + (int) $showBuyingPrice + (int) (bool) getDolGlobalInt('PRODUCT_USE_UNITS') + (int) $canMoveLines;
 
-			print '<div id="contrat-lines-container"  id="contractlines" data-contractid="'.$object->id.'"  data-element="'.$object->element.'" >';
-			while ($cursorline <= $nbofservices) {
-				print '<div id="contrat-line-container'.$object->lines[$cursorline - 1]->id.'" data-contratlineid = "'.$object->lines[$cursorline - 1]->id.'" data-element="'.$object->lines[$cursorline - 1]->element.'" >';
+			if ($canMoveLines && !empty($conf->use_javascript_ajax)) {
+				include DOL_DOCUMENT_ROOT.'/core/tpl/ajaxrow.tpl.php';
+			}
+
+			if ($action == 'editline') {
 				print '<form name="update" id="addproduct" action="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'" method="post">';
 				print '<input type="hidden" name="token" value="'.newToken().'">';
 				print '<input type="hidden" name="action" value="updateline">';
 				print '<input type="hidden" name="backtopage" value="'.$backtopage.'">';
-				print '<input type="hidden" name="elrowid" value="'.$object->lines[$cursorline - 1]->id.'">';
-				print '<input type="hidden" name="fournprice" value="'.(!empty($object->lines[$cursorline - 1]->fk_fournprice) ? $object->lines[$cursorline - 1]->fk_fournprice : 0).'">';
+			}
 
-				// Area with common detail of line
-				print '<div class="div-table-responsive-no-min">';
-				print '<table class="notopnoleftnoright allwidth tableforservicepart1 centpercent">';
+			print '<div id="contrat-lines-container" class="div-table-responsive-no-min" data-contractid="'.$object->id.'" data-element="'.$object->element.'">';
+			print '<table id="tablelines" class="noborder noshadow centpercent">';
+			$lineContext = array('num' => $nbofservices, 'dateSelector' => 1, 'seller' => $mysoc, 'buyer' => $soc, 'selected' => $idline, 'table_element_line' => $object->table_element_line, 'colspan' => $colspan);
+			$reshook = $hookmanager->executeHooks('printObjectLineTitle', $lineContext, $object, $action);
+			print $hookmanager->resPrint;
+			if (empty($reshook)) {
+				print '<tr class="liste_titre nodrag nodrop">';
+				print '<td class="center">'.$langs->trans("ServiceStatus").'</td>';
+				print '<td class="linecoldescription">'.$langs->trans("Description").'</td>';
+				print '<td width="80" class="center">'.$langs->trans("VAT").'</td>';
+				print '<td width="80" class="right">'.$langs->trans("PriceUHT").'</td>';
+				if ($showCurrency) {
+					print '<td width="80" class="right">'.$langs->trans("PriceUHT").'&nbsp;<span class="opacitymedium">('.$langs->getCurrencySymbol($object->multicurrency_code).')</span></td>';
+				}
+				print '<td width="30" class="center">'.$langs->trans("Qty").'</td>';
+				if (getDolGlobalInt('PRODUCT_USE_UNITS')) {
+					print '<td width="30" class="left">'.$langs->trans("Unit").'</td>';
+				}
+				print '<td width="50" class="right">'.$langs->trans("ReductionShort").'</td>';
+				if ($showBuyingPrice) {
+					print '<td width="50" class="right">'.$langs->trans("BuyingPrice").'</td>';
+				}
+				print '<td></td>';
+				if ($canMoveLines) {
+					print '<td class="linecolmove"></td>';
+				}
+				print "</tr>\n";
+			}
+
+			$cursorline = 1;
+			while ($cursorline <= $nbofservices) {
+				$contractLine = $object->lines[$cursorline - 1];
+				$parameters = $lineContext + array('line' => $contractLine, 'i' => $cursorline - 1, 'defaulttpldir' => '/core/tpl');
+				$reshook = $hookmanager->executeHooks('printObjectLine', $parameters, $object, $action);
+				print $hookmanager->resPrint;
+				if ($reshook) {
+					$cursorline++;
+					continue;
+				}
 
 				$sql = "SELECT cd.rowid, cd.statut, cd.label as label_det, cd.fk_product, cd.product_type, cd.description, cd.qty,";
 				$sql .= " cd.tva_tx, cd.vat_src_code, cd.remise_percent, cd.info_bits, cd.subprice, cd.multicurrency_subprice,";
@@ -1743,53 +1783,12 @@ if ($action == 'create') {
 				$sql .= " ,cd.rang";
 				$sql .= " FROM ".MAIN_DB_PREFIX."contratdet as cd";
 				$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."product as p ON cd.fk_product = p.rowid";
-				$sql .= " WHERE cd.rowid = ".((int) $object->lines[$cursorline - 1]->id);
+				$sql .= " WHERE cd.rowid = ".((int) $contractLine->id);
 
 				$result = $db->query($sql);
 				$objp = null;
-				if ($result) {
+				if ($result && is_object($objp = $db->fetch_object($result))) {
 					$total = 0;
-
-					$objp = $db->fetch_object($result);
-
-					// Line title
-					print '<tr class="liste_titre'.($cursorline ? ' liste_titre_add' : '').'">';
-					print '<td>'.$langs->trans("ServiceNb", $cursorline).'</td>';
-					print '<td width="80" class="center">'.$langs->trans("VAT").'</td>';
-					print '<td width="80" class="right">'.$langs->trans("PriceUHT").'</td>';
-					if (isModEnabled("multicurrency") && $object->multicurrency_code && $object->multicurrency_code != $conf->currency) {
-						print '<td width="80" class="right">'.$langs->trans("PriceUHT").'&nbsp;<span class="opacitymedium">('.$langs->getCurrencySymbol($object->multicurrency_code).')</span></td>';
-					}
-					print '<td width="30" class="center">'.$langs->trans("Qty").'</td>';
-					if (getDolGlobalInt('PRODUCT_USE_UNITS')) {
-						print '<td width="30" class="left">'.$langs->trans("Unit").'</td>';
-					}
-					print '<td width="50" class="right">'.$langs->trans("ReductionShort").'</td>';
-					if (isModEnabled('margin') && getDolGlobalString('MARGIN_SHOW_ON_CONTRACT')) {
-						print '<td width="50" class="right">'.$langs->trans("BuyingPrice").'</td>';
-					}
-					//
-
-					if ($nbofservices > 1 && $conf->browser->layout != 'phone' && $user->hasRight('contrat', 'creer')) {
-						print '<td width="30" class="linecolmove tdlineupdown center">';
-						if ($cursorline > 1) {
-							print '<a class="lineupdown reposition paddingrightonly paddingleftonly" href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&action=up&token='.newToken().'&rowid='.$objp->rowid.'">';
-							echo img_up('default', 0, 'imgupforline');
-							print '</a>';
-						}
-						if ($cursorline < $nbofservices) {
-							print '<a class="lineupdown reposition paddingrightonly paddingleftonly" href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&action=down&token='.newToken().'&rowid='.$objp->rowid.'">';
-							echo img_down('default', 0, 'imgdownforline');
-							print '</a>';
-						}
-						print '</td>';
-					} else {
-						print '<td width="30">&nbsp;</td>';
-					}
-
-					print "</tr>\n";
-
-
 
 					// Line in view mode
 					if ($action != 'editline' || $idline != $objp->rowid) {
@@ -1803,7 +1802,18 @@ if ($action == 'create') {
 
 						$coldisplay = 0;
 
-						print '<tr class="tdtop oddeven" '.$moreparam.'>';
+						print '<tr id="row-'.$contractLine->id.'" class="drag drop oddeven" data-element="'.$contractLine->element.'" data-id="'.$contractLine->id.'" data-contratlineid="'.$contractLine->id.'" data-qty="'.$contractLine->qty.'" data-product_type="'.$contractLine->product_type.'" '.$moreparam.'>';
+						print '<td class="center nowraponall">'.$contractLine->getLibStatut(4);
+						if ($object->status > 0 && !$user->socid && $action != 'activateline' && $action != 'unactivateline') {
+							$isActive = $objp->statut == ContratLigne::STATUS_OPEN;
+							if ($isActive ? $permissiontodisable : $permissiontoactivate) {
+								$tmpaction = $isActive ? 'unactivateline' : 'activateline';
+								print ' <a class="reposition" href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&amp;ligne='.$contractLine->id.'&amp;action='.$tmpaction.'&amp;token='.newToken().'">';
+								print img_picto($langs->trans($isActive ? 'Disable' : 'Activate'), $isActive ? 'playstop.png' : 'play');
+								print '</a>';
+							}
+						}
+						print '</td>';
 
 						// Label
 						print '<td class="linecoldescription minwidth300imp">';
@@ -1822,7 +1832,7 @@ if ($action == 'create') {
 							$text = $productstatic->getNomUrl(1, '', 32);
 							if ($objp->plabel) {
 								$text .= ' - ';
-								$text .= $objp->plabel;
+								$text .= dol_escape_htmltag($objp->plabel);
 							}
 							$description = $objp->description;
 
@@ -1842,76 +1852,16 @@ if ($action == 'create') {
 						} else {
 							print img_object($langs->trans("ShowProductOrService"), ($objp->product_type ? 'service' : 'product')).' '.dol_htmlentitiesbr($objp->description)."\n";
 						}
-						print '</td>';
-
-						// VAT
-						print '<td class="center">';
-						print vatrate($objp->tva_tx.($objp->vat_src_code ? (' ('.$objp->vat_src_code.')') : ''), true, $objp->info_bits);
-						print '</td>';
-						// Price
-						print '<td class="right">'.($objp->subprice != '' ? price($objp->subprice) : '')."</td>\n";
-						// Price multicurrency
-						if (isModEnabled("multicurrency") && $object->multicurrency_code && $object->multicurrency_code != $conf->currency) {
-							print '<td class="linecoluht_currency nowrap right">'.price($objp->multicurrency_subprice).'</td>';
-						}
-						// Quantity
-						print '<td class="center">'.$objp->qty.'</td>';
-						// Unit
-						if (getDolGlobalInt('PRODUCT_USE_UNITS')) {
-							print '<td class="left">'.$object->lines[$cursorline - 1]->getLabelOfUnit('long', $langs).'</td>';
-						}
-						// Discount
-						if ($objp->remise_percent > 0) {
-							print '<td class="right">'.$objp->remise_percent."%</td>\n";
-						} else {
-							print '<td>&nbsp;</td>';
-						}
-
-						// Margin
-						if (isModEnabled('margin') && getDolGlobalString('MARGIN_SHOW_ON_CONTRACT')) {
-							print '<td class="right nowraponall">'.price($objp->pa_ht).'</td>';
-						}
-
-						// Icon move, update et delete (status contract 0=draft,1=validated,2=closed)
-						print '<td class="nowraponall right">';
-						if ($user->hasRight('contrat', 'creer') && is_array($arrayothercontracts) && count($arrayothercontracts) && ($object->status >= 0)) {
-							print '<!-- link to move service line into another contract -->';
-							print '<a class="reposition marginrightonly" style="padding-left: 5px;" href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=move&token='.newToken().'&elrowid='.$objp->rowid.'">';
-							print img_picto($langs->trans("MoveToAnotherContract"), 'uparrow');
-							print '</a>';
-						}
-						if ($user->hasRight('contrat', 'creer') && ($object->statut >= 0)) {
-							print '<a class="reposition marginrightonly editfielda" href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=editline&token='.newToken().'&elrowid='.$objp->rowid.'">';
-							print img_edit();
-							print '</a>';
-						}
-						if ($user->hasRight('contrat', 'creer') && ($object->statut >= 0)) {
-							print '<a class="reposition marginrightonly" href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=deleteline&token='.newToken().'&elrowid='.$objp->rowid.'">';
-							print img_delete();
-							print '</a>';
-						}
-						print '</td>';
-
-						print "</tr>\n";
-
-						$colspan = 6;
-						if (getDolGlobalInt('PRODUCT_USE_UNITS')) {
-							$colspan++;
-						}
-						if (isModEnabled('margin') && getDolGlobalString('MARGIN_SHOW_ON_CONTRACT')) {
-							$colspan++;
-						}
 
 						// Dates of service planned and real
 						if ($objp->subprice >= 0) {
-							print '<tr class="oddeven" '.$moreparam.'>';
-							print '<td colspan="'.$colspan.'">';
+							print '<div class="opacitymedium small">';
 
 							// Date planned
 							print $langs->trans("DateStartPlanned").': ';
 							if ($objp->date_start) {
 								print dol_print_date($db->jdate($objp->date_start), 'day');
-								// Warning si date prevu passee et pas en service
+								// Warn when the planned start has passed.
 								if ($objp->statut == 0 && $db->jdate($objp->date_start) < ($now - $conf->contrat->services->inactifs->warning_delay)) {
 									$warning_delay = $conf->contrat->services->inactifs->warning_delay / 3600 / 24;
 									$textlate = $langs->trans("Late").' = '.$langs->trans("DateReference").' > '.$langs->trans("DateToday").' '.(ceil($warning_delay) >= 0 ? '+' : '').ceil($warning_delay).' '.$langs->trans("days");
@@ -1933,27 +1883,102 @@ if ($action == 'create') {
 								print $langs->trans("Unknown");
 							}
 
-							print '</td>';
-							print '</tr>';
+							print '</div>';
+						}
+						if ($object->status > 0) {
+							print '<div class="opacitymedium small">';
+							print $langs->trans("DateStartReal").': '.($objp->date_start_real ? dol_print_date($db->jdate($objp->date_start_real), 'day') : $langs->trans("ContractStatusNotRunning"));
+							if ($objp->date_end_real) {
+								print ' &nbsp;-&nbsp; '.$langs->trans("DateEndReal").': '.dol_print_date($db->jdate($objp->date_end_real), 'day');
+							}
+							if (!empty($objp->comment)) {
+								print ' &nbsp;-&nbsp; '.dolPrintText($objp->comment);
+							}
+							print '</div>';
 						}
 
-						$parameters = ['line' => $object->lines[$cursorline - 1], 'i' => $cursorline - 1, 'coldisplay' => &$coldisplay, 'colspan' => $colspan, 'moreparam' => $moreparam];
+						$parameters = ['line' => $contractLine, 'i' => $cursorline - 1, 'coldisplay' => &$coldisplay, 'colspan' => $colspan, 'moreparam' => $moreparam];
 						$reshook = $hookmanager->executeHooks('objectLineView_BeforeProductExtrafield', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 						print $hookmanager->resPrint;
 
 						// Display lines extrafields
 						if (empty($reshook) && is_array($extralabelslines) && count($extralabelslines) > 0) {
-							$line = new ContratLigne($db);
-							$line->id = $objp->rowid;
-							$line->fetch_optionals();
-							print $line->showOptionals($extrafields, 'view', array('class' => 'oddeven', 'style' => $moreparam, 'colspan' => $colspan, 'tdclass' => 'notitlefieldcreate'), '', '', '1');
+							print $contractLine->showOptionals($extrafields, 'view', array(), '', '', '1', 'line');
 						}
+						print '</td>';
+
+						// VAT
+						print '<td class="center">';
+						print vatrate($objp->tva_tx.($objp->vat_src_code ? (' ('.$objp->vat_src_code.')') : ''), true, $objp->info_bits);
+						print '</td>';
+						// Price
+						print '<td class="right">'.($objp->subprice != '' ? price($objp->subprice) : '')."</td>\n";
+						// Price multicurrency
+						if ($showCurrency) {
+							print '<td class="linecoluht_currency nowrap right">'.price($objp->multicurrency_subprice).'</td>';
+						}
+						// Quantity
+						print '<td class="center">'.$objp->qty.'</td>';
+						// Unit
+						if (getDolGlobalInt('PRODUCT_USE_UNITS')) {
+							print '<td class="left">'.$contractLine->getLabelOfUnit('long', $langs).'</td>';
+						}
+						// Discount
+						if ($objp->remise_percent > 0) {
+							print '<td class="right">'.$objp->remise_percent."%</td>\n";
+						} else {
+							print '<td>&nbsp;</td>';
+						}
+
+						// Margin
+						if ($showBuyingPrice) {
+							print '<td class="right nowraponall">'.price($objp->pa_ht).'</td>';
+						}
+
+						// Icon move, update et delete (status contract 0=draft,1=validated,2=closed)
+						print '<td class="linecoledit nowraponall right">';
+						if ($user->hasRight('contrat', 'creer') && is_array($arrayothercontracts) && count($arrayothercontracts) && ($object->status >= 0)) {
+							print '<!-- link to move service line into another contract -->';
+							print '<a class="reposition marginrightonly" style="padding-left: 5px;" href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=move&token='.newToken().'&elrowid='.$objp->rowid.'">';
+							print img_picto($langs->trans("MoveToAnotherContract"), 'uparrow');
+							print '</a>';
+						}
+						if ($user->hasRight('contrat', 'creer') && ($object->statut >= 0)) {
+							print '<a class="reposition marginrightonly editfielda" href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=editline&token='.newToken().'&elrowid='.$objp->rowid.'">';
+							print img_edit();
+							print '</a>';
+						}
+						if ($user->hasRight('contrat', 'creer') && ($object->statut >= 0)) {
+							print '<a class="reposition marginrightonly" href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=deleteline&token='.newToken().'&elrowid='.$objp->rowid.'">';
+							print img_delete();
+							print '</a>';
+						}
+						print '</td>';
+
+						if ($canMoveLines) {
+							print '<td width="30" class="linecolmove tdlineupdown center">';
+							if ($cursorline > 1) {
+								print '<a class="lineupdown reposition paddingrightonly paddingleftonly" href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&action=up&token='.newToken().'&rowid='.$objp->rowid.'">';
+								echo img_up('default', 0, 'imgupforline');
+								print '</a>';
+							}
+							if ($cursorline < $nbofservices) {
+								print '<a class="lineupdown reposition paddingrightonly paddingleftonly" href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&action=down&token='.newToken().'&rowid='.$objp->rowid.'">';
+								echo img_down('default', 0, 'imgdownforline');
+								print '</a>';
+							}
+							print '</td>';
+						}
+						print "</tr>\n";
 					} else {
 						// Line in mode update
 						// Line carac
 						print '<tr class="oddeven">';
+						print '<td class="center">'.$contractLine->getLibStatut(4).'</td>';
 						print '<td>';
-						$currentLineProductId = GETPOSTISSET('idprod') ? GETPOST('idprod') : (!empty($object->lines[$cursorline - 1]->fk_product) ? $object->lines[$cursorline - 1]->fk_product : 0);
+						print '<input type="hidden" name="elrowid" value="'.$contractLine->id.'">';
+						print '<input type="hidden" name="fournprice" value="'.(!empty($contractLine->fk_fournprice) ? $contractLine->fk_fournprice : 0).'">';
+						$currentLineProductId = GETPOSTISSET('idprod') ? GETPOST('idprod') : (!empty($contractLine->fk_product) ? $contractLine->fk_product : 0);
 						if ($objp->fk_product > 0) {
 							$canchangeproduct = 1;
 
@@ -2005,7 +2030,7 @@ if ($action == 'create') {
 						print '<td class="right"><input class="width50" type="text" name="elprice" value="'.(GETPOSTISSET('elprice') ? GETPOST('elprice') : price($objp->subprice)).'"></td>';
 
 						// Price multicurrency
-						if (isModEnabled("multicurrency") && $object->multicurrency_code && $object->multicurrency_code != $conf->currency) {
+						if ($showCurrency) {
 							print '<td class="linecoluht_currency nowrap right">'.price($objp->multicurrency_subprice).'</td>';
 						}
 
@@ -2022,7 +2047,9 @@ if ($action == 'create') {
 						// Discount
 						print '<td class="nowraponall right"><input size="1" type="text" name="elremise_percent" value="'.(GETPOSTISSET('elremise_percent') ? GETPOST('elremise_percent') : $objp->remise_percent).'">%</td>';
 
-						if (!empty($usemargins)) {
+						if ($showBuyingPrice && empty($usemargins)) {
+							print '<td class="right">'.price($objp->pa_ht).'</td>';
+						} elseif (!empty($usemargins)) {
 							print '<td class="right">';
 							if ($objp->fk_product) {
 								print '<select id="fournprice" name="fournprice"></select>';
@@ -2034,14 +2061,6 @@ if ($action == 'create') {
 						print '<br><input type="submit" class="button margintoponly marginbottomonly button-cancel" name="cancel" value="'.$langs->trans("Cancel").'">';
 						print '</td>';
 						print '</tr>';
-
-						$colspan = 6;
-						if (isModEnabled('margin') && getDolGlobalString('MARGIN_SHOW_ON_CONTRACT')) {
-							$colspan++;
-						}
-						if (getDolGlobalInt('PRODUCT_USE_UNITS')) {
-							$colspan++;
-						}
 
 						// Line dates planned
 						print '<tr class="oddeven">';
@@ -2067,45 +2086,19 @@ if ($action == 'create') {
 					dol_print_error($db);
 				}
 
-				if ($object->statut > 0) {
-					$moreparam = '';
-					if (getDolGlobalString('CONTRACT_HIDE_CLOSED_SERVICES_BY_DEFAULT') && $object->lines[$cursorline - 1]->statut == ContratLigne::STATUS_CLOSED && $action != 'showclosedlines') {
-						$moreparam = 'style="display: none;"';
-					}
-
-					$colspan = 6;
-					if (getDolGlobalInt('PRODUCT_USE_UNITS')) {
-						$colspan++;
-					}
-					if (isModEnabled('margin') && getDolGlobalString('MARGIN_SHOW_ON_CONTRACT')) {
-						$colspan++;
-					}
-
-					print '<tr class="oddeven" '.$moreparam.'>';
-					print '<td class="tdhrthin" colspan="'.$colspan.'"><hr class="opacitymedium tdhrthin"></td>';
-					print "</tr>\n";
-				}
-
-				print "</table>";
-				print '</div>';
-
-				print "</form>\n";
-
-
 				/*
 				 * Confirmation to delete service line of contract
 				 */
-				if ($action == 'deleteline' && !$cancel && $user->hasRight('contrat', 'creer') && $object->lines[$cursorline - 1]->id == $idline) {
+				if ($action == 'deleteline' && !$cancel && $user->hasRight('contrat', 'creer') && $contractLine->id == $idline) {
+					print '<tr class="nodrag nodrop"><td colspan="'.$colspan.'">';
 					print $form->formconfirm($_SERVER["PHP_SELF"]."?id=".((int) $object->id)."&lineid=".((int) $idline), $langs->trans("DeleteContractLine"), $langs->trans("ConfirmDeleteContractLine"), "confirm_deleteline", '', 0, 1);
-					if ($ret == 'html') {
-						print '<table class="notopnoleftnoright centpercent"><tr class="oddeven" height="6"><td></td></tr></table>';
-					}
+					print '</td></tr>';
 				}
 
 				/*
 				 * Confirmation to move service toward another contract
 				 */
-				if ($action == 'move' && !$cancel && $user->hasRight('contrat', 'creer') && $object->lines[$cursorline - 1]->id == $idline) {
+				if ($action == 'move' && !$cancel && $user->hasRight('contrat', 'creer') && $contractLine->id == $idline) {
 					$arraycontractid = array();
 					foreach ($arrayothercontracts as $contractcursor) {
 						$arraycontractid[$contractcursor->id] = $contractcursor->ref;
@@ -2116,75 +2109,14 @@ if ($action == 'create') {
 						'text' => $langs->trans("ConfirmMoveToAnotherContractQuestion"),
 						0 => array('type' => 'select', 'name' => 'newcid', 'values' => $arraycontractid));
 
+					print '<tr class="nodrag nodrop"><td colspan="'.$colspan.'">';
 					print $form->formconfirm($_SERVER["PHP_SELF"]."?id=".((int) $object->id)."&lineid=".((int) $idline), $langs->trans("MoveToAnotherContract"), $langs->trans("ConfirmMoveToAnotherContract"), "confirm_move", $formquestion, 'yes');
-					print '<table class="notopnoleftnoright centpercent"><tr class="oddeven" height="6"><td></td></tr></table>';
-				}
-
-				// Area with status and activation info of line
-				if ($object->status > 0) {
-					print '<table class="notopnoleftnoright tableforservicepart2'.($cursorline < $nbofservices ? ' boxtablenobottom' : '').' centpercent">';
-
-					print '<tr class="oddeven" '.$moreparam.'>';
-					print '<td><span class="valignmiddle hideonsmartphone">'.$langs->trans("ServiceStatus").':</span> '.$object->lines[$cursorline - 1]->getLibStatut(4).'</td>';
-					print '<td width="30" class="right">';
-					if ($user->socid == 0) {
-						if ($object->status > 0 && $action != 'activateline' && $action != 'unactivateline' && is_object($objp)) {
-							$tmpaction = 'activateline';
-							$tmpactionpicto = 'play';
-							$tmpactiontext = $langs->trans("Activate");
-							if ($objp->statut == 4) {
-								$tmpaction = 'unactivateline';
-								$tmpactionpicto = 'playstop.png';
-								$tmpactiontext = $langs->trans("Disable");
-							}
-							if (($tmpaction == 'activateline' && $user->hasRight('contrat', 'activer')) || ($tmpaction == 'unactivateline' && $user->hasRight('contrat', 'desactiver'))) {
-								print '<a class="reposition" href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&amp;ligne='.$object->lines[$cursorline - 1]->id.'&amp;action='.$tmpaction.'&token='.newToken().'">';
-								print img_picto($tmpactiontext, $tmpactionpicto);
-								print '</a>';
-							}
-						}
-					}
-					print '</td>';
-					print "</tr>\n";
-
-					print '<tr class="oddeven" '.$moreparam.'>';
-
-					print '<td>';
-					// Si pas encore active
-					if (!$objp->date_start_real) {
-						print $langs->trans("DateStartReal").': ';
-						if ($objp->date_start_real) {
-							print dol_print_date($db->jdate($objp->date_start_real), 'day');
-						} else {
-							print $langs->trans("ContractStatusNotRunning");
-						}
-					}
-					// Si active et en cours
-					if ($objp->date_start_real && !$objp->date_end_real) {
-						print $langs->trans("DateStartReal").': ';
-						print dol_print_date($db->jdate($objp->date_start_real), 'day');
-					}
-					// Si desactive
-					if ($objp->date_start_real && $objp->date_end_real) {
-						print $langs->trans("DateStartReal").': ';
-						print dol_print_date($db->jdate($objp->date_start_real), 'day');
-						print ' &nbsp;-&nbsp; ';
-						print $langs->trans("DateEndReal").': ';
-						print dol_print_date($db->jdate($objp->date_end_real), 'day');
-					}
-					if (!empty($objp->comment)) {
-						print " &nbsp;-&nbsp; ".$objp->comment;
-					}
-					print '</td>';
-
-					print '<td class="center">&nbsp;</td>';
-
-					print '</tr>';
-					print '</table>';
+					print '</td></tr>';
 				}
 
 				// Form to activate line
-				if ($permissiontoactivate && $action == 'activateline' && $object->lines[$cursorline - 1]->id == GETPOSTINT('ligne') && is_object($objp)) {
+				if ($permissiontoactivate && $action == 'activateline' && $contractLine->id == GETPOSTINT('ligne') && is_object($objp)) {
+					print '<tr class="nodrag nodrop"><td colspan="'.$colspan.'">';
 					print '<form name="active" action="'.$_SERVER["PHP_SELF"].'" method="POST">';
 					print '<input type="hidden" name="token" value="'.newToken().'">';
 					print '<input type="hidden" name="action" value="confirm_active">';
@@ -2239,12 +2171,14 @@ if ($action == 'create') {
 					print '</table>';
 
 					print '</form>';
+					print '</td></tr>';
 				}
 
 				// Form to disable a contract line
-				if ($permissiontodisable && $action == 'unactivateline' && $object->lines[$cursorline - 1]->id == GETPOSTINT('ligne') && is_object($objp)) {
+				if ($permissiontodisable && $action == 'unactivateline' && $contractLine->id == GETPOSTINT('ligne') && is_object($objp)) {
+					print '<tr class="nodrag nodrop"><td colspan="'.$colspan.'">';
 					print '<!-- Form to disabled a line -->'."\n";
-					print '<form name="confirm_closeline" action="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&amp;ligne='.$object->lines[$cursorline - 1]->id.'" method="post">';
+					print '<form name="confirm_closeline" action="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&amp;ligne='.$contractLine->id.'" method="post">';
 					print '<input type="hidden" name="token" value="'.newToken().'">';
 					print '<input type="hidden" name="confirm" value="yes">';
 					print '<input type="hidden" name="action" value="confirm_closeline">';
@@ -2297,21 +2231,25 @@ if ($action == 'create') {
 					print '</table>';
 
 					print '</form>';
+					print '</td></tr>';
 				}
-				print '</div>';
 				$cursorline++;
 			}
+			print '</table>';
 			print '</div>';
+			if ($action == 'editline') {
+				print '</form>';
+			}
 		}
 
 		// Form to add new line
-		if ($user->hasRight('contrat', 'creer') && ($object->status == 0)) {
+		if ($action != 'editline' && $user->hasRight('contrat', 'creer') && ($object->status == 0)) {
 			$dateSelector = 1;
 
 			print "\n";
-			print '	<form name="addproduct" id="addproduct" action="'.$_SERVER["PHP_SELF"].'?id='.$object->id.(($action != 'editline') ? '' : '#line_'.GETPOSTINT('lineid')).'" method="POST">
+			print '	<form name="addproduct" id="addproduct" action="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'" method="POST">
 			<input type="hidden" name="token" value="'.newToken().'">
-			<input type="hidden" name="action" value="'.(($action != 'editline') ? 'addline' : 'updateline').'">
+			<input type="hidden" name="action" value="addline">
 			<input type="hidden" name="mode" value="">
 			<input type="hidden" name="id" value="'.$object->id.'">
 			<input type="hidden" name="page_y" value="">
@@ -2319,27 +2257,26 @@ if ($action == 'create') {
 			';
 
 			print '<div class="div-table-responsive-no-min">';
-			print '<table id="tablelines" class="noborder noshadow" width="100%">'; // Array with (n*2)+1 lines
+			print '<table id="tablelinesadd" class="noborder noshadow" width="100%">'; // Array with (n*2)+1 lines
 
 			// Form to add new line
-			if ($action != 'editline') {
-				$forcetoshowtitlelines = 1;
-				if (empty($object->multicurrency_code)) {
-					// Contracts created before multicurrency support existed on this object have no currency stored.
-					$object->multicurrency_code = $conf->currency;
-				}
-
-				// Add free products/services
-
-				$parameters = array();
-				$reshook = $hookmanager->executeHooks('formAddObjectLine', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
-				if ($reshook < 0) {
-					setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
-				}
-				if (empty($reshook)) {
-					$object->formAddObjectLine(1, $mysoc, $soc);
-				}
+			$forcetoshowtitlelines = 1;
+			if (empty($object->multicurrency_code)) {
+				// Contracts created before multicurrency support existed on this object have no currency stored.
+				$object->multicurrency_code = $conf->currency;
 			}
+
+			// Add free products/services
+
+			$parameters = array();
+			$reshook = $hookmanager->executeHooks('formAddObjectLine', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
+			if ($reshook < 0) {
+				setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
+			}
+			if (empty($reshook)) {
+				$object->formAddObjectLine(1, $mysoc, $soc);
+			}
+
 
 			print '</table>';
 			print '</div>';
