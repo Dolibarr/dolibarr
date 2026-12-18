@@ -122,6 +122,12 @@ class CommandeFournisseur extends CommonOrder
 	public $ref_fourn;
 
 	/**
+	 * Label/title of the supplier order
+	 * @var ?string
+	 */
+	public $label;
+
+	/**
 	 * @var ?int<0,9>
 	 * @deprecated see $status
 	 * @see $status
@@ -521,7 +527,7 @@ class CommandeFournisseur extends CommonOrder
 			return -1;
 		}
 
-		$sql = "SELECT c.rowid, c.entity, c.ref, ref_supplier, c.fk_soc, c.fk_statut as status, c.amount_ht, c.total_ht, c.total_ttc, c.total_tva,";
+		$sql = "SELECT c.rowid, c.entity, c.ref, ref_supplier, c.label, c.fk_soc, c.fk_statut as status, c.amount_ht, c.total_ht, c.total_ttc, c.total_tva,";
 		$sql .= " c.localtax1, c.localtax2, ";
 		$sql .= " c.date_creation, c.date_valid, c.date_approve, c.date_approve2,";
 		$sql .= " c.fk_user_author as user_author_id, c.fk_user_valid as user_validation_id, c.fk_user_approve as user_approve_id, c.fk_user_approve2 as user_approve_id2,";
@@ -566,6 +572,7 @@ class CommandeFournisseur extends CommonOrder
 
 			$this->ref = $obj->ref;
 			$this->ref_supplier = $obj->ref_supplier;
+			$this->label   = $obj->label;
 
 			$this->socid = $obj->fk_soc;
 			$this->thirdparty = null; // Clear if another value was already set by fetch_thirdparty
@@ -1761,6 +1768,7 @@ class CommandeFournisseur extends CommonOrder
 		$sql = "INSERT INTO ".$this->db->prefix()."commande_fournisseur (";
 		$sql .= "ref";
 		$sql .= ", ref_supplier";
+		$sql .= ", label";
 		$sql .= ", note_private";
 		$sql .= ", note_public";
 		$sql .= ", entity";
@@ -1785,6 +1793,7 @@ class CommandeFournisseur extends CommonOrder
 		$sql .= " VALUES (";
 		$sql .= "'(PROV)'";
 		$sql .= ", ".(isset($this->ref_supplier) ? "'".$this->db->escape($this->ref_supplier)."'" : "NULL");
+		$sql .= ", ".(isset($this->label) ? "'".$this->db->escape($this->label)."'" : "null");
 		$sql .= ", '".$this->db->escape((string) $this->note_private)."'";
 		$sql .= ", '".$this->db->escape((string) $this->note_public)."'";
 		$sql .= ", ".((int) $this->entity);
@@ -1984,6 +1993,7 @@ class CommandeFournisseur extends CommonOrder
 
 		$sql .= " ref=".(isset($this->ref) ? "'".$this->db->escape($this->ref)."'" : "null").",";
 		$sql .= " ref_supplier=".(isset($this->ref_supplier) ? "'".$this->db->escape($this->ref_supplier)."'" : "null").",";
+		$sql .= " label=".(isset($this->label) ? "'".$this->db->escape($this->label)."'" : "null").",";
 		$sql .= " ref_ext=".(isset($this->ref_ext) ? "'".$this->db->escape($this->ref_ext)."'" : "null").",";
 		$sql .= " fk_soc=".(isset($this->socid) ? ((int) $this->socid) : "null").",";
 		$sql .= " date_commande=".(strval($this->date_commande) != '' ? "'".$this->db->idate($this->date_commande)."'" : 'null').",";
