@@ -309,6 +309,10 @@ class Documents extends DolibarrApi
 		if ($result == 0) {
 			throw new RestException(404, $objectlabel.' not found');
 		}
+		// The access was checked on the directory of original_file, so it must be the directory of the object found with the file name
+		if (dol_basename(dirname($relativefile)) !== dol_sanitizeFileName((string) $tmpobject->ref)) {
+			throw new RestException(400, 'original_file must be into the directory of the '.$objectlabel.' it is generated for');
+		}
 
 		$templateused = $doctemplate ? $doctemplate : $tmpobject->model_pdf;
 		$result = $tmpobject->generateDocument($templateused, $outputlangs, $hidedetails, $hidedesc, $hideref);
@@ -402,6 +406,9 @@ class Documents extends DolibarrApi
 		} elseif ($object->element == 'mo') {
 			// The element of a manufacturing order is 'mo' but its module is 'mrp', as in mrp/mo_document.php
 			$upload_dir = (string) getMultidirOutput($object, 'mrp', 1);
+		} elseif ($object->element == 'category' && $object->id > 0) {
+			// Files of categories are photos stored into a hashed subdir, as in categories/photos.php
+			$upload_dir = getMultidirOutput($object, 'categorie').'/'.get_exdir($object->id, 2, 0, 0, $object, 'category').$object->id.'/photos';
 		} elseif ($object->element == 'contact' && $object->id > 0) {
 			// Contacts are stored into a subdir of the module of third parties, as in contact/document.php
 			$upload_dir = getMultidirOutput($object, 'societe').'/contact/'.dol_sanitizeFileName($object->ref);

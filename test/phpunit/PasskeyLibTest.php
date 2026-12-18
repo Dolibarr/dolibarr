@@ -30,6 +30,7 @@ require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/passkey.lib.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/ldap.lib.php';
 require_once dirname(__FILE__).'/../../htdocs/user/class/user.class.php';
+require_once dirname(__FILE__).'/../../htdocs/user/class/userpasskey.class.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
 if (empty($user->id)) {
@@ -236,5 +237,63 @@ class PasskeyLibTest extends CommonClassTest
 		$this->assertEquals('locked', ldapEvaluateAccountEntry(array('pwdaccountlockedtime' => array('000001010000Z')))['status'], 'OpenLDAP ppolicy lock');
 		$this->assertEquals('disabled', ldapEvaluateAccountEntry(array('nsaccountlock' => array('TRUE')))['status'], '389 Directory Server lock');
 		$this->assertEquals('ok', ldapEvaluateAccountEntry(array('nsaccountlock' => array('false')))['status'], '389 Directory Server unlocked');
+	}
+
+	/**
+	 * testPasskeyGetLoginEntity
+	 *
+	 * @return  void
+	 */
+	public function testPasskeyGetLoginEntity()
+	{
+		global $conf;
+
+		$savedentity = $conf->entity;
+		$conf->entity = 1;
+
+		$owner = new User($this->savdb);
+		$owner->entity = 3;
+
+		$this->assertEquals(2, passkeyGetLoginEntity($this->savdb, $owner, 2), 'The entity chosen on the login page is used');
+		if (!isModEnabled('multicompany')) {
+			$this->assertEquals(1, passkeyGetLoginEntity($this->savdb, $owner, 0), 'Without multicompany, the current entity is used');
+		} elseif (!getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
+			$this->assertEquals(3, passkeyGetLoginEntity($this->savdb, $owner, 0), 'Without entity chosen, the entity of the owner is used');
+		} else {
+			$this->assertEquals(1, passkeyGetLoginEntity($this->savdb, $owner, 0), 'In transverse mode, without group found, the current entity is used');
+		}
+
+		$conf->entity = $savedentity;
+	}
+
+	/**
+	 * testUserPasskeyUpdateAfterLogin
+	 *
+	 * @return  void
+	 */
+	public function testUserPasskeyUpdateAfterLogin()
+	{
+		global $user;
+
+		$passkey = new UserPasskey($this->savdb);
+		$passkey->fk_user = $user->id;
+		$passkey->label = 'PHPUnit';
+		$passkey->credential_id = bin2hex(random_bytes(16));
+		$passkey->user_handle = bin2hex(random_bytes(32));
+		$passkey->public_key = 'PHPUnit';
+		$passkey->sign_count = 5;
+		$this->assertGreaterThan(0, $passkey->create($user));
+
+		$this->assertEquals(1, $passkey->updateAfterLogin(6, 0), 'A greater counter must be accepted');
+		$this->assertEquals(0, $passkey->updateAfterLogin(6, 0), 'The same counter used twice (cloned authenticator) must be refused');
+		$this->assertEquals(0, $passkey->updateAfterLogin(3, 0), 'A lower counter must be refused');
+		$this->assertEquals(1, $passkey->updateAfterLogin(0, 1), 'A synced passkey returns a counter 0');
+
+		$check = new UserPasskey($this->savdb);
+		$this->assertEquals(1, $check->fetch($passkey->id));
+		$this->assertEquals(6, $check->sign_count, 'The counter must keep the highest value accepted');
+		$this->assertEquals(1, $check->backup_state);
+
+		$this->assertEquals(1, $passkey->delete($user));
 	}
 }

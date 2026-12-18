@@ -3083,6 +3083,7 @@ td.tdlineupdown:has(.linegripimg) {
 		box-sizing: border-box;
 		height: calc(100vh - <?php echo $heighttopmenu; ?>px);
 		overflow: auto;
+		position: relative;		/* Containing block of the absolute popups (column selector, AI tools, ...), so they move with the scroll of #id-right */
 	}
 	#id-right > div.fiche {
 		min-width: min-content;		/* The fiche grows with a wide list, so its right margin stays visible at the end of the horizontal scroll */
@@ -4795,6 +4796,11 @@ div.fiche >form >.table-fiche-title:not(.nogreyscale) tr.toptitle td.col-title {
 div.tabBar.tabBarNoTop {
 	padding-top: 0;
 	border-top: 0;
+}
+
+/* tabBar with a tabs bar just before it */
+div.tabs + div.tabBar {
+	padding-top: 20px;
 }
 
 /* tabBar used for creation/update/send forms */
@@ -6789,6 +6795,7 @@ a.impayee:hover { font-weight: bold; color: #550000; }
  */
 
 .opened-dash-board-wrap {
+	margin-top: 10px;
 	margin-bottom: 25px;
 }
 
@@ -7606,6 +7613,25 @@ td.peruser_holiday_imp {
 
 .cal_available { background: #0060d450; }
 .cal_chosen { background: #0060d4; }
+
+<?php
+if (getDolGlobalString('THEME_DARKMODEENABLED')) {
+	print "/* For dark mode */\n";
+	if (getDolGlobalInt('THEME_DARKMODEENABLED') != 2) {
+		print "@media (prefers-color-scheme: dark) {";	// To test, click on the 3 dots menu, then Other options then Display then emulate prefer-color-schemes
+	} else {
+		print "@media not print {";
+	} ?>
+	.cal_current_month, .cal_current_month_peruserleft, .cal_other_month {
+		background: var(--colorbackbody);
+	}
+	.cal_past_month {
+		background: var(--colorbacklinepair2);
+	}
+	<?php
+	print '}';
+}
+?>
 
 
 /* ============================================================================== */

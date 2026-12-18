@@ -53,14 +53,16 @@ $action = GETPOST('action', 'aZ09');
 $cancel = GETPOST('cancel', 'alpha');
 $langtodelete = GETPOST('langtodelete', 'alpha');
 
-if ($id == '' && $label == '') {
-	dol_print_error(null, 'Missing parameter id');
-	exit();
+if (empty($id) && empty($label)) {
+	recordNotFound();
 }
 
 $object = new Categorie($db);
 $result = $object->fetch($id, $label);
-if ($result <= 0) {
+if ($result == 0) {
+	recordNotFound();
+}
+if ($result < 0) {
 	dol_print_error($db, $object->error);
 	exit;
 }
