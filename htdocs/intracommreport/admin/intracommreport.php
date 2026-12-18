@@ -53,6 +53,8 @@ $action = GETPOST('action', 'aZ09');
 // Parameters INTRACOMMREPORT_* and others
 $list_DEB = array(
 	'INTRACOMMREPORT_NUM_AGREMENT',
+	'INTRACOMMREPORT_RECEIVE_REGION_CODE',
+	'INTRACOMMREPORT_SHIP_REGION_CODE',
 );
 
 $list_DES = array(
@@ -84,6 +86,7 @@ if ($action == 'update') {
 		dolibarr_set_const($db, "INTRACOMMREPORT_NIV_OBLIGATION_INTRODUCTION", GETPOST("INTRACOMMREPORT_NIV_OBLIGATION_INTRODUCTION", 'alpha'), 'chaine', 0, '', $conf->entity);
 		dolibarr_set_const($db, "INTRACOMMREPORT_NIV_OBLIGATION_EXPEDITION", GETPOST("INTRACOMMREPORT_NIV_OBLIGATION_EXPEDITION", 'alpha'), 'chaine', 0, '', $conf->entity);
 		dolibarr_set_const($db, "INTRACOMMREPORT_CATEG_FRAISDEPORT", GETPOST("INTRACOMMREPORT_CATEG_FRAISDEPORT", 'alpha'), 'chaine', 0, '', $conf->entity);
+		dolibarr_set_const($db, "INTRACOMMREPORT_INCLUDE_B2C", GETPOSTINT("INTRACOMMREPORT_INCLUDE_B2C"), 'chaine', 0, '', $conf->entity);
 
 		if ($error) {
 			setEventMessages($langs->trans("Error"), null, 'errors');
@@ -174,6 +177,13 @@ print '<tr class="oddeven">';
 print '<td>'.$langs->trans("INTRACOMMREPORT_CATEG_FRAISDEPORT").'</td>';
 print '<td>';
 print $formother->select_categories('product', getDolGlobalInt('INTRACOMMREPORT_CATEG_FRAISDEPORT'), 'INTRACOMMREPORT_CATEG_FRAISDEPORT');
+print '</td>';
+print "</tr>\n";
+
+print '<tr class="oddeven">';
+print '<td>'.$langs->trans("INTRACOMMREPORT_INCLUDE_B2C").'</td>';
+print '<td>';
+print $form->selectyesno('INTRACOMMREPORT_INCLUDE_B2C', getDolGlobalInt('INTRACOMMREPORT_INCLUDE_B2C'), 1);
 print '</td>';
 print "</tr>\n";
 

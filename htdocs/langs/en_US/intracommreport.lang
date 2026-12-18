@@ -36,3 +36,30 @@ IntracommReportDownload=download XML file
 # Invoice
 IntracommReportTransportMode=Transport mode
 DeleteIntraCommReport=Delete IntraComm report
+
+# DEB/DES declaration object (merge of DebWeb module)
+IntraCommReportList=Declaration list
+IntracommReportNumRefModelDesc=Six digit declaration sequence number.
+IntracommReportNumRefPeriodModelDesc=Six digit declaration sequence number with declaration period.
+INTRACOMMREPORT_RECEIVE_REGION_CODE=State code of receive location.
+INTRACOMMREPORT_RECEIVE_REGION_CODETooltip=A 2 digit numeric code, for Corsica use 20.
+INTRACOMMREPORT_SHIP_REGION_CODE=State code of shipping location.
+INTRACOMMREPORT_SHIP_REGION_CODETooltip=A 2 digit numeric code, for Corsica use 20.
+c_intracommreport_mode_transport=Intracomm report transport modes
+NextDeclarationPeriod=Next declaration period
+AnalysisPeriodMonth=Month
+AnalysisPeriodYear=Year
+ExportType=Export type
+ItemNumber=Item
+CN8Code=HS Code
+MSConsDestCode=Destination Country
+CountryOfOriginCode=Origin Country
+NetMass=Weight
+PartnerId=#VAT
+RegionCode=Region code
+TotalInvoiced=Total amount invoiced
+ProcedureCode=Procedure code
+ModeTransport=Transport mode
+INTRACOMMREPORT_INCLUDE_B2C=Include sales to private customers (no VAT number) in expeditions
+INTRACOMMREPORT_INCLUDE_B2C_Help=Only if you must answer the EMEBI statistical survey. Lines are declared with regime 29 and partner id QV999999999999. Keep No for the VAT recapitulative statement only (regime 21).
+TransportModeCodeHelp=Official single digit INTRASTAT code of the transport mode
