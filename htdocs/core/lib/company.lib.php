@@ -468,6 +468,21 @@ function societe_prepare_head(Societe $object, $subtabs = '')
 			$h++;
 		}
 
+		// Comments
+		if (getDolGlobalString('SOCIETE_ALLOW_COMMENT_ON_THIRDPARTY')) {
+			if (method_exists($object, 'fetchComments') && empty($object->comments)) {
+				$object->fetchComments();
+			}
+			$nbComments = $object->getNbComments();
+			$head[$h][0] = dolBuildUrl(DOL_URL_ROOT.'/societe/comment.php', ['socid' => $object->id]);
+			$head[$h][1] = $langs->trans("CommentLink");
+			if ($nbComments > 0) {
+				$head[$h][1] .= '<span class="badge marginleftonlyshort">'.$nbComments.'</span>';
+			}
+			$head[$h][2] = 'comment';
+			$h++;
+		}
+
 		// Notes
 		$nbNote = 0;
 		if (!empty($object->note_private)) {
