@@ -3,6 +3,7 @@
  * Copyright (C) 2026   Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2026	MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2026	Charlene Benke			<charlene@patas.ch>
+ * Copyright (C) 2026	Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -1739,6 +1740,8 @@ function img_picto($titlealt, $picto, $moreatt = '', $pictoisfullpath = 0, $srco
 				'map-marker-alt' => '#aaa',
 				'mrp' => '#a69944',
 				'product' => '#a69944',
+				'product_variant_parent' => '#a69944',
+				'product_variant' => '#3c8f6b',
 				'service' => '#a69944',
 				'inventory' => '#a69944',
 				'stock' => '#a69944',
@@ -1991,6 +1994,8 @@ function getImgPictoConv($mode = 'fa')
 			'previous' => 'arrow-alt-circle-left',
 			'printer' => 'print',
 			'product' => 'cube',
+			'product_variant_parent' => 'cubes',
+			'product_variant' => 'cube',
 			'puce' => 'angle-right',
 			'recent' => 'check-square',
 			'reception' => 'dolly',
