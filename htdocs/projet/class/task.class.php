@@ -1182,7 +1182,7 @@ class Task extends CommonObjectLine
 			}
 		}
 		if ($includebilltime) {
-			$sql .= ", SUM(tt.element_duration * ".$this->db->ifsql("invoice_id IS NULL OR invoice_id = '0'", "1", "0").") as tobill, SUM(tt.element_duration * ".$this->db->ifsql("invoice_id IS NULL OR invoice_id = '0'", "0", "1").") as billed";
+			$sql .= ", SUM(tt.element_duration * ".$this->db->ifsql("tt.invoice_id IS NULL OR tt.invoice_id = 0", "1", "0").") as tobill, SUM(tt.element_duration * ".$this->db->ifsql("tt.invoice_id IS NULL OR tt.invoice_id = 0", "0", "1").") as billed";
 		}
 
 		$sql .= " FROM ".MAIN_DB_PREFIX."projet as p";
