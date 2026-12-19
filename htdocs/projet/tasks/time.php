@@ -648,6 +648,9 @@ if ($action == 'confirm_generateinvoice' && $user->hasRight('facture', 'creer'))
 					}
 					$arrayoftasks[$object->timespent_fk_user][(int) $object->timespent_fk_product]['timespent'] += $object->timespent_duration;
 					$arrayoftasks[$object->timespent_fk_user][(int) $object->timespent_fk_product]['totalvaluetodivideby3600'] += ($object->timespent_duration * $object->timespent_thm);
+					// Period of the invoice line: from the first to the last day of the time spent it bills
+					$arrayoftasks[$object->timespent_fk_user][(int) $object->timespent_fk_product]['date_start'] = min($arrayoftasks[$object->timespent_fk_user][(int) $object->timespent_fk_product]['date_start'] ?? $object->timespent_date, $object->timespent_date);
+					$arrayoftasks[$object->timespent_fk_user][(int) $object->timespent_fk_product]['date_end'] = max($arrayoftasks[$object->timespent_fk_user][(int) $object->timespent_fk_product]['date_end'] ?? $object->timespent_date, $object->timespent_date);
 				}
 
 				foreach ($arrayoftasks as $userid => $data) {  // @phan-suppress-current-line PhanEmptyForeach
@@ -723,7 +726,7 @@ if ($action == 'confirm_generateinvoice' && $user->hasRight('facture', 'creer'))
 						// as a service even when no product is bound to the time entry. Otherwise
 						// the default $type=0 leaks through and the PDF labels the operation as
 						// "Delivery of goods" instead of "Provision of services" (issue #34571).
-						$lineid = $tmpinvoice->addline($langs->trans("TimeSpentForInvoice").' - '.$username . ' : ' . $qtyhourtext, $pu_htline, round($qtyhour / $prodDurationHours, 2), $txtvaline, $localtax1line, $localtax2line, ($idprodline > 0 ? $idprodline : 0), (float) $remiseproject, '', '', 0, 0, 0, 'HT', 0, Product::TYPE_SERVICE);
+						$lineid = $tmpinvoice->addline($langs->trans("TimeSpentForInvoice").' - '.$username . ' : ' . $qtyhourtext, $pu_htline, round($qtyhour / $prodDurationHours, 2), $txtvaline, $localtax1line, $localtax2line, ($idprodline > 0 ? $idprodline : 0), (float) $remiseproject, $timespent_data['date_start'], $timespent_data['date_end'], 0, 0, 0, 'HT', 0, Product::TYPE_SERVICE);
 						if ($lineid < 0) {
 							$error++;
 							setEventMessages(null, $tmpinvoice->errors, 'errors');
@@ -756,6 +759,7 @@ if ($action == 'confirm_generateinvoice' && $user->hasRight('facture', 'creer'))
 
 					$arrayoftasks[$object->timespent_id]['timespent'] = $object->timespent_duration;
 					$arrayoftasks[$object->timespent_id]['totalvaluetodivideby3600'] = $object->timespent_duration * $object->timespent_thm;
+					$arrayoftasks[$object->timespent_id]['date'] = $object->timespent_date;
 					$arrayoftasks[$object->timespent_id]['note'] = $ftask->ref . ' - ' . $ftask->label . ' - ' . $username;
 					$arrayoftasks[$object->timespent_id]['note'] = dol_concatdesc($arrayoftasks[$object->timespent_id]['note'], $object->timespent_note);
 
@@ -832,7 +836,7 @@ if ($action == 'confirm_generateinvoice' && $user->hasRight('facture', 'creer'))
 					// even when no product is bound to the time entry. Otherwise the default
 					// $type=0 leaks through and the PDF labels the operation as
 					// "Delivery of goods" instead of "Provision of services" (issue #34571).
-					$lineid = $tmpinvoice->addline($value['note'], $pu_htline, round($qtyhour / $prodDurationHours, 2), $txtvaline, $localtax1line, $localtax2line, ($idprodline > 0 ? $idprodline : 0), (float) $remiseproject, '', '', 0, 0, 0, 'HT', 0, Product::TYPE_SERVICE);
+					$lineid = $tmpinvoice->addline($value['note'], $pu_htline, round($qtyhour / $prodDurationHours, 2), $txtvaline, $localtax1line, $localtax2line, ($idprodline > 0 ? $idprodline : 0), (float) $remiseproject, $value['date'], $value['date'], 0, 0, 0, 'HT', 0, Product::TYPE_SERVICE);
 					if ($lineid < 0) {
 						$error++;
 						setEventMessages(null, $tmpinvoice->errors, 'errors');
@@ -860,6 +864,9 @@ if ($action == 'confirm_generateinvoice' && $user->hasRight('facture', 'creer'))
 					}
 					$arrayoftasks[$object->id][(int) $object->timespent_fk_product]['timespent'] += $object->timespent_duration;
 					$arrayoftasks[$object->id][(int) $object->timespent_fk_product]['totalvaluetodivideby3600'] += ($object->timespent_duration * $object->timespent_thm);
+					// Period of the invoice line: from the first to the last day of the time spent it bills
+					$arrayoftasks[$object->id][(int) $object->timespent_fk_product]['date_start'] = min($arrayoftasks[$object->id][(int) $object->timespent_fk_product]['date_start'] ?? $object->timespent_date, $object->timespent_date);
+					$arrayoftasks[$object->id][(int) $object->timespent_fk_product]['date_end'] = max($arrayoftasks[$object->id][(int) $object->timespent_fk_product]['date_end'] ?? $object->timespent_date, $object->timespent_date);
 					// Keep the time spent lines that feed this invoice line, so the back link below
 					// points each of them at its own line and not at the last one created.
 					$arrayoftasks[$object->id][(int) $object->timespent_fk_product]['ids'][] = (int) $value;
@@ -935,8 +942,8 @@ if ($action == 'confirm_generateinvoice' && $user->hasRight('facture', 'creer'))
 						}
 
 						// Add lines
-						$date_start = '';
-						$date_end = '';
+						$date_start = $timespent_data['date_start'];
+						$date_end = $timespent_data['date_end'];
 						$lineName = $ftask->ref . ' - ' . $ftask->label;
 						$lineid = $tmpinvoice->addline($lineName, (float) $pu_ht_for_task, (float) price2num($qtyhour / $prodDurationHours, 'MS'), $txtvaline, $localtax1line, $localtax2line, ($idprodline > 0 ? $idprodline : 0), (float) $remiseproject, $date_start, $date_end, 0, 0, 0, 'HT', 0, 1, -1, 0, '', 0, 0, 0, $pa_ht);
 						if ($lineid < 0) {
