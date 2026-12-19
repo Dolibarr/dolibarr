@@ -85,9 +85,12 @@ if ($mysoc->isInEEC()) {
 	$list_account[] = 'ACCOUNTING_PRODUCT_BUY_INTRA_ACCOUNT';
 }
 $list_account[] = 'ACCOUNTING_PRODUCT_BUY_EXPORT_ACCOUNT';
-if (isModEnabled('stock')) {
+if (isModEnabled('stock') && getDolGlobalString('ACCOUNTING_INVENTORY_MODE') && getDolGlobalString('ACCOUNTING_INVENTORY_MODE') != 'none') {
 	$list_account[] = 'ACCOUNTING_PRODUCT_COGS_ACCOUNT';
-	$list_account[] = 'ACCOUNTING_PRODUCT_STOCK_ACCOUNT';
+	if ($mysoc->isInEEC()) {
+		$list_account[] = 'ACCOUNTING_PRODUCT_COGS_INTRA_ACCOUNT';
+	}
+	$list_account[] = 'ACCOUNTING_PRODUCT_COGS_EXPORT_ACCOUNT';
 }
 
 $list_account[] = '---Service---';
