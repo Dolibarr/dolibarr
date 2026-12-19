@@ -1,0 +1,50 @@
+name: Fetch CTI Phan debt
+
+on:
+  push:
+    branches: [tmp/fetch-cti-phan]
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download CTI page
+        run: curl -sL --max-time 180 https://cti.dolibarr.org/ -o page.html
+
+      - name: Extract Phan technical debt rows
+        run: |
+          python3 - <<'EOF'
+          import re, html
+
+          data = open('page.html', encoding='utf-8', errors='replace').read()
+          i = data.find('id="technicaldebtphan"')
+          if i < 0:
+              open('phan_debt.txt', 'w').write('ERROR: section technicaldebtphan not found. Page size: %d' % len(data))
+              raise SystemExit(0)
+          j = data.find('</section>', i)
+          sec = data[i:j] if j > 0 else data[i:i+400000]
+          rows = re.findall(r'<tr[^>]*class="([^"]*)"[^>]*>(.*?)</tr>', sec, re.S)
+          out = []
+          for cls, row in rows:
+              tds = re.findall(r'<td[^>]*>(.*?)</td>', row, re.S)
+              if len(tds) < 3:
+                  continue
+              strip = lambda s: html.unescape(re.sub(r'<[^>]+>', '', s)).strip()
+              out.append('[%s] %s | line %s | %s' % (cls, strip(tds[0]), strip(tds[1]), strip(tds[2])))
+          open('phan_debt.txt', 'w').write('
+'.join(out))
+          print('rows:', len(out))
+          EOF
+
+      - name: Commit result
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add phan_debt.txt
+          git commit -m "Add extracted Phan debt list [skip ci]" || echo "nothing to commit"
+          git push
