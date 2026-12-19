@@ -135,7 +135,7 @@ class Members extends DolibarrApi
 	 *
 	 * @return array|mixed
 	 * @throws RestException 401 Unauthorized: User does not have permission to read members
-	 * @throws RestException 404 Not Found: Member not found
+	 * @throws RestException 404 Not Found: Member not found or several thirdparties attached to the same account
 	 *
 	 * @url GET thirdparty/accounts/{site}/{key_account}
 	 */
@@ -151,23 +151,28 @@ class Members extends DolibarrApi
 
 		$result = $this->db->query($sql);
 
-		// All not-found cases return the same 404 message so the response does not disclose whether the thirdparty or account exists (enumeration oracle)
+		if ($result && $this->db->num_rows($result) > 1) {
+			// Should not happen: several thirdparties attached to the same account (data anomaly)
+			throw new RestException(404, 'This account is attached to several thirdparties');
+		}
+
+		// All other not-found cases return the same 404 message so the response does not disclose whether the thirdparty or account exists (enumeration oracle)
 		if ($result && $this->db->num_rows($result) == 1) {
 			$obj = $this->db->fetch_object($result);
 			$thirdparty = new Societe($this->db);
 			$result = $thirdparty->fetch($obj->socid);
 
 			if ($result <= 0) {
-				throw new RestException(404, 'member not found');
+				throw new RestException(404, "can't find member from the thirdparty");
 			}
 
 			$member = new Adherent($this->db);
 			$result = $member->fetch(0, '', $thirdparty->id);
 			if (!$result) {
-				throw new RestException(404, 'member not found');
+				throw new RestException(404, "can't find member from the thirdparty");
 			}
 		} else {
-			throw new RestException(404, 'member not found');
+			throw new RestException(404, "can't find member from the thirdparty");
 		}
 
 		if (!DolibarrApi::_checkAccessToResource('adherent', $member->id)) {
@@ -201,13 +206,13 @@ class Members extends DolibarrApi
 		$thirdparty = new Societe($this->db);
 		$result = $thirdparty->fetch(0, '', '', '', '', '', '', '', '', '', $email);
 		if (!$result) {
-			throw new RestException(404, 'member not found');
+			throw new RestException(404, "can't find member from the thirdparty");
 		}
 
 		$member = new Adherent($this->db);
 		$result = $member->fetch(0, '', $thirdparty->id);
 		if (!$result) {
-			throw new RestException(404, 'member not found');
+			throw new RestException(404, "can't find member from the thirdparty");
 		}
 
 		if (!DolibarrApi::_checkAccessToResource('adherent', $member->id)) {
@@ -241,13 +246,13 @@ class Members extends DolibarrApi
 		$thirdparty = new Societe($this->db);
 		$result = $thirdparty->fetch(0, '', '', $barcode);
 		if (!$result) {
-			throw new RestException(404, 'member not found');
+			throw new RestException(404, "can't find member from the thirdparty");
 		}
 
 		$member = new Adherent($this->db);
 		$result = $member->fetch(0, '', $thirdparty->id);
 		if (!$result) {
-			throw new RestException(404, 'member not found');
+			throw new RestException(404, "can't find member from the thirdparty");
 		}
 
 		if (!DolibarrApi::_checkAccessToResource('adherent', $member->id)) {
