@@ -377,3 +377,4 @@ ErrorStockMovementAlreadyReversed=The stock movement %s has already been reverse
 ErrorStockMovementIsAlreadyAReverse=The stock movement %s is itself a reverse movement and can not be reversed
 ErrorStockMovementBadType=The stock movement %s has a type that can not be reversed
 DeleteInventory=Delete inventory
+ErrorInventoryStatusChanged=The status of the inventory %s has changed meanwhile (it may have been closed or canceled by another user). Nothing was done, please reload the page.
