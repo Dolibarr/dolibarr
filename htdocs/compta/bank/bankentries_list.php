@@ -284,7 +284,11 @@ if ((GETPOST('confirm_savestatement', 'alpha') || GETPOST('confirm_reconcile', '
 		if (!empty($rowids) && is_array($rowids)) {
 			foreach ($rowids as $row) {
 				if ($row > 0) {
-					$result = $bankline->fetch($row);
+					if ($bankline->fetch($row) <= 0) {
+						setEventMessages($langs->trans('ErrorRecordNotFound'), null, 'errors');
+						$error++;
+						break;
+					}
 					$bankline->num_releve = $num_releve; // GETPOST("num_releve");
 					$result = $bankline->update_conciliation($user, GETPOSTINT("cat"), GETPOST('confirm_reconcile', 'alpha') ? 1 : 0); // If we confirm_reconcile, we set flag 'rappro' to 1.
 					if ($result < 0) {
@@ -419,27 +423,21 @@ if (GETPOST('save') && !$cancel && $user->hasRight('banque', 'modifier')) {
 	}
 }
 
-if ($action == 'confirm_deleteonreconcile' && $confirm == 'yes' && $user->hasRight('banque', 'modifier')) {
+if (in_array($action, array('confirm_deleteonreconcile', 'confirm_delete')) && $confirm == 'yes' && $user->hasRight('banque', 'modifier')) {
 	$accline = new AccountLine($db);
-	$result = $accline->fetch(GETPOSTINT("rowid"));
-	$result = $accline->delete($user);
-	if ($result <= 0) {
-		setEventMessages($accline->error, $accline->errors, 'errors');
+	$peerId = GETPOSTINT('transferpeer');
+	if ($accline->fetch(GETPOSTINT('rowid')) <= 0) {
+		setEventMessages($langs->trans('ErrorRecordNotFound'), null, 'errors');
 	} else {
-		setEventMessages('RecordDeleted', null, 'mesgs');
+		$result = $peerId > 0 ? $accline->deleteTransfer($user, $peerId) : $accline->delete($user);
+		if ($result <= 0) {
+			setEventMessages($accline->error, $accline->errors, 'errors');
+		} else {
+			setEventMessages('RecordDeleted', null, 'mesgs');
+		}
 	}
-
-	$action = 'reconcile';
-}
-
-if ($action == 'confirm_delete' && $confirm == 'yes' && $user->hasRight('banque', 'modifier')) {
-	$accline = new AccountLine($db);
-	$result = $accline->fetch(GETPOSTINT("rowid"));
-	$result = $accline->delete($user);
-	if ($result <= 0) {
-		setEventMessages($accline->error, $accline->errors, 'errors');
-	} else {
-		setEventMessages('RecordDeleted', null, 'mesgs');
+	if ($action == 'confirm_deleteonreconcile') {
+		$action = 'reconcile';
 	}
 }
 
@@ -801,8 +799,23 @@ if ($resql) {
 
 	// Confirmation delete
 	if ($action == 'delete') {
-		$text = $langs->trans('ConfirmDeleteTransaction');
-		print $form->formconfirm($_SERVER['PHP_SELF'].'?id='.$object->id.'&rowid='.GETPOSTINT("rowid"), $langs->trans('DeleteTransaction'), $text, 'confirm_delete', null, '', 1);
+		$entry = new AccountLine($db);
+		if ($entry->fetch(GETPOSTINT('rowid')) > 0 && checkUserAccessToObject($user, array('banque'), $entry->fk_account, 'bank_account&bank_account')) {
+			$peerId = $entry->getTransferPeerId();
+			$peer = new AccountLine($db);
+			if ($peerId < 0 || ($peerId > 0 && ($peer->fetch($peerId) <= 0 || !checkUserAccessToObject($user, array('banque'), $peer->fk_account, 'bank_account&bank_account')))) {
+				print '<div class="error">'.$langs->trans('ErrorBankTransferLink').'</div>';
+			} else {
+				$text = $langs->trans('ConfirmDeleteTransaction');
+				$url = $_SERVER['PHP_SELF'].'?id='.$object->id.'&rowid='.$entry->id;
+				if ($peerId > 0) {
+					$text = $langs->trans('ConfirmDeleteBankTransferPair', $entry->id, $peerId, dol_escape_htmltag($peer->bank_account_ref));
+					$url .= '&transferpeer='.$peerId;
+				}
+				$deleteAction = GETPOSTINT('fromreconcile') ? 'confirm_deleteonreconcile' : 'confirm_delete';
+				print $form->formconfirm($url, $langs->trans('DeleteTransaction'), $text, $deleteAction, null, '', 1);
+			}
+		}
 	}
 
 	// Lines of title fields
@@ -1340,6 +1353,7 @@ if ($resql) {
 	while ($i < $imaxinloop) {
 		$objp = $db->fetch_object($resql);
 		$links = $bankaccountstatic->get_url($objp->rowid);
+		$isTransfer = is_array($links) && in_array('banktransfert', array_column($links, 'type'), true);
 		// If we are in a situation where we need/can show balance, we calculate the start of balance
 		if (!$balancecalculated && (!empty($arrayfields['balancebefore']['checked']) || !empty($arrayfields['balance']['checked'])) && ($mode_balance_ok || $search_conciliated === '0')) {
 			if (!$search_account) {
@@ -1592,8 +1606,11 @@ if ($resql) {
 					print $paymentvariousstatic->getNomUrl(2).($labeltoshow ? ' ' : '');
 				} elseif ($links[$key]['type'] == 'banktransfert') {
 					// Do not show link to transfer since there is no transfer card (avoid confusion). Can already be accessed from transaction detail.
+					if ($banklinestatic->fetch($links[$key]['url_id']) <= 0) {
+						print img_warning($langs->trans('ErrorBankTransferLink')).' '.$langs->trans('ErrorBankTransferLink');
+						continue;
+					}
 					if ($objp->amount > 0) {
-						$banklinestatic->fetch($links[$key]['url_id']);
 						$bankstatic->id = $banklinestatic->fk_account;
 						$bankstatic->label = $banklinestatic->bank_account_ref;
 						print $langs->trans("TransferFrom").' ';
@@ -1609,7 +1626,6 @@ if ($resql) {
 						print $langs->trans("TransferFrom").' ';
 						print $bankstatic->getNomUrl(1, '');
 						print ' '.$langs->trans("toward").' ';
-						$banklinestatic->fetch($links[$key]['url_id']);
 						$bankstatic->id = $banklinestatic->fk_account;
 						$bankstatic->label = $banklinestatic->bank_account_ref;
 						print $bankstatic->getNomUrl(1, 'transactions');
@@ -1926,7 +1942,7 @@ if ($resql) {
 				// Strip the surrounding & so the leading action= we put first stays the only action= in the URL.
 				// Without this the URL ends up with two action= params; PHP picks the last one and the page silently switches to 'reconcile' instead of 'delete'.
 				$parambis = preg_replace('/&?action=(reconcile|confirm_deleteonreconcile)(&|$)/', '\2', $param);
-				print '<a href="'.$_SERVER["PHP_SELF"].'?action='.($action == 'reconcile' ? 'confirm_deleteonreconcile&confirm=yes' : 'delete').'&token='.newToken().'&rowid='.$objp->rowid.'&page='.$page.$parambis.($sortfield ? '&sortfield='.$sortfield : '').($sortorder ? '&sortorder='.$sortorder : '').'">';
+				print '<a href="'.$_SERVER["PHP_SELF"].'?action='.($action == 'reconcile' ? ($isTransfer ? 'delete&fromreconcile=1' : 'confirm_deleteonreconcile&confirm=yes') : 'delete').'&token='.newToken().'&rowid='.$objp->rowid.'&page='.$page.$parambis.($sortfield ? '&sortfield='.$sortfield : '').($sortorder ? '&sortorder='.$sortorder : '').'">';
 				print img_delete('', 'class="marginleftonly"');
 				print '</a>';
 			}
