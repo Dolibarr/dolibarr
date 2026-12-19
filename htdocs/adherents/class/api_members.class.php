@@ -135,7 +135,7 @@ class Members extends DolibarrApi
 	 *
 	 * @return array|mixed
 	 * @throws RestException 401 Unauthorized: User does not have permission to read members
-	 * @throws RestException 404 Not Found: Specified thirdparty ID does not belongs to an existing thirdparty
+	 * @throws RestException 404 Not Found: Member not found
 	 *
 	 * @url GET thirdparty/accounts/{site}/{key_account}
 	 */
@@ -151,13 +151,14 @@ class Members extends DolibarrApi
 
 		$result = $this->db->query($sql);
 
+		// All not-found cases return the same 404 message so the response does not disclose whether the thirdparty or account exists (enumeration oracle)
 		if ($result && $this->db->num_rows($result) == 1) {
 			$obj = $this->db->fetch_object($result);
 			$thirdparty = new Societe($this->db);
 			$result = $thirdparty->fetch($obj->socid);
 
 			if ($result <= 0) {
-				throw new RestException(404, 'thirdparty not found');
+				throw new RestException(404, 'member not found');
 			}
 
 			$member = new Adherent($this->db);
@@ -166,7 +167,7 @@ class Members extends DolibarrApi
 				throw new RestException(404, 'member not found');
 			}
 		} else {
-			throw new RestException(404, 'This account have many thirdparties attached or does not exist.');
+			throw new RestException(404, 'member not found');
 		}
 
 		if (!DolibarrApi::_checkAccessToResource('adherent', $member->id)) {
@@ -188,7 +189,7 @@ class Members extends DolibarrApi
 	 * @url GET thirdparty/email/{email}
 	 *
 	 * @throws	RestException	403		Access denied
-	 * @throws	RestException	404		Member or ThirdParty not found
+	 * @throws	RestException	404		Member not found
 	 */
 	public function getByThirdpartyEmail($email)
 	{
@@ -196,10 +197,11 @@ class Members extends DolibarrApi
 			throw new RestException(403);
 		}
 
+		// All not-found cases return the same 404 message so the response does not disclose whether the thirdparty exists (enumeration oracle)
 		$thirdparty = new Societe($this->db);
 		$result = $thirdparty->fetch(0, '', '', '', '', '', '', '', '', '', $email);
 		if (!$result) {
-			throw new RestException(404, 'thirdparty not found');
+			throw new RestException(404, 'member not found');
 		}
 
 		$member = new Adherent($this->db);
@@ -227,7 +229,7 @@ class Members extends DolibarrApi
 	 * @url GET thirdparty/barcode/{barcode}
 	 *
 	 * @throws	RestException	403		Access denied
-	 * @throws	RestException	404		Member or ThirdParty not found
+	 * @throws	RestException	404		Member not found
 	 */
 	public function getByThirdpartyBarcode($barcode)
 	{
@@ -235,10 +237,11 @@ class Members extends DolibarrApi
 			throw new RestException(403);
 		}
 
+		// All not-found cases return the same 404 message so the response does not disclose whether the thirdparty exists (enumeration oracle)
 		$thirdparty = new Societe($this->db);
 		$result = $thirdparty->fetch(0, '', '', $barcode);
 		if (!$result) {
-			throw new RestException(404, 'thirdparty not found');
+			throw new RestException(404, 'member not found');
 		}
 
 		$member = new Adherent($this->db);
