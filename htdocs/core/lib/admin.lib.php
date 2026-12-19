@@ -2745,8 +2745,9 @@ function GetContentPolicyToArray($forceCSP)
 
 /**
  * Return the ID of the last commit of a git repository, by reading its .git directory (the git command is not called).
+ * The .git directory is searched into the provided directory and its parents, without going above DOL_DOCUMENT_ROOT.
  *
- * @param	string	$dir		Root directory of the git repository (the one that contains the .git sub-directory)
+ * @param	string	$dir		Directory of the module or root directory of the git repository
  * @param	int		$short		1=Return the short ID (7 first characters), 0=Return the full ID
  * @return	string				ID of the last commit, or '' if not found
  */
@@ -2754,8 +2755,30 @@ function getGitLastCommitId($dir, $short = 1)
 {
 	require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 
-	$gitdir = rtrim($dir, '/').'/.git';
-	if (!dol_is_dir($gitdir) || !dol_is_file($gitdir.'/HEAD')) {
+	$currentdir = realpath($dir);
+	if ($currentdir === false || !dol_is_dir($currentdir)) {
+		return '';
+	}
+
+	$documentroot = realpath(DOL_DOCUMENT_ROOT);
+	$gitdir = '';
+	while (true) {
+		if (dol_is_dir($currentdir.'/.git') || dol_is_file($currentdir.'/.git')) {
+			$gitdir = $currentdir.'/.git';
+			break;
+		}
+		// Do not attribute the commit of the Dolibarr core repository to an external module installed below htdocs
+		if ($currentdir === $documentroot) {
+			break;
+		}
+		$parentdir = dirname($currentdir);
+		if ($parentdir === $currentdir) {
+			break;
+		}
+		$currentdir = $parentdir;
+	}
+
+	if (empty($gitdir) || !dol_is_dir($gitdir) || !dol_is_file($gitdir.'/HEAD')) {
 		return '';
 	}
 
