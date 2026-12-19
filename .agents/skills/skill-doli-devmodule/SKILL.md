@@ -88,6 +88,7 @@ This section guides the agent through common development tasks.
     print_r($result);
     EOPHP
     ```
+*   **Debugging a runtime error of the local Dolibarr instance**: read the log first. Log files are `dolibarr*.log` into the data root. Inside an agent container, the data root is `<dolibarr project>/documents/` (for example `~/git/dolibarr/documents/dolibarr.log`), even when `$dolibarr_main_data_root` into `htdocs/conf/conf.php` points to a path that does not exist in the container (it is the path seen from the host, like `dolibarr_dev/documents`). The database of the instance is reachable with the credentials of `htdocs/conf/conf.php`.
 
 
 ### Module Development

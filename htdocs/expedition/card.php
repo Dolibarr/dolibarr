@@ -2306,7 +2306,7 @@ if ($action == 'create' && $usercancreate) {
 
 									$inputName = 'qtyl' . $indiceAsked . '_' . $subj;
 									if (GETPOSTISSET($inputName)) {
-										$deliverableQty = GETPOST($inputName, 'int');
+										$deliverableQty = GETPOSTFLOAT($inputName, 'MS');
 									}
 
 									$tooltipClass = $tooltipTitle = '';
@@ -2443,7 +2443,7 @@ if ($action == 'create' && $usercancreate) {
 
 										$inputName = 'qtyl'.$indiceAsked.'_'.$subj;
 										if (GETPOSTISSET($inputName)) {
-											$deliverableQty = GETPOSTINT($inputName);
+											$deliverableQty = GETPOSTFLOAT($inputName, 'MS');
 										}
 										$qtylValue = $deliverableQty;
 										if (getDolGlobalBool('SHIPMENT_DONT_PREFILL_QTY', false)) {
@@ -2565,7 +2565,7 @@ if ($action == 'create' && $usercancreate) {
 
 										$inputName = 'qtyl' . $indiceAsked . '_' . $subj;
 										if (GETPOSTISSET($inputName)) {
-											$deliverableQty = GETPOSTINT($inputName);
+											$deliverableQty = GETPOSTFLOAT($inputName, 'MS');
 										}
 
 										$tooltipClass = $tooltipTitle = '';

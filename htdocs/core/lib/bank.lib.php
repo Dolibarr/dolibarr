@@ -69,7 +69,7 @@ function bank_prepare_head(Account $object)
 		if ($user->hasRight('banque', 'consolidate')) {
 			$query = [
 				'id' => $object->id,
-				'action' => 'reconcile',
+				'mode' => 'reconcile',
 				'sortfield' => 'b.datev,b.dateo,b.rowid',
 				'sortorder' => 'asc,asc,asc',
 				'search_conciliated' => 0,
@@ -89,7 +89,7 @@ function bank_prepare_head(Account $object)
 				$newparam = $param;
 				$newparam = preg_replace('/search_conciliated=\d+/i', '', $newparam);
 
-				$head[$h][0] = DOL_URL_ROOT."/compta/bank/bankentries_list.php?id=".$object->id.'&action=reconcile&sortfield=b.datev,b.dateo,b.rowid&sortorder=asc,asc,asc&search_conciliated=0&search_account='.$object->id.$newparam;
+				$head[$h][0] = DOL_URL_ROOT."/compta/bank/bankentries_list.php?id=".$object->id.'&mode=reconcile&sortfield=b.datev,b.dateo,b.rowid&sortorder=asc,asc,asc&search_conciliated=0&search_account='.$object->id.$newparam;
 				$head[$h][1] = $titletoconciliateauto;
 				$head[$h][2] = 'reconcileauto';
 				$h++;
