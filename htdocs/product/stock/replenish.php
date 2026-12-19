@@ -646,15 +646,7 @@ $helpurl .= 'ES:M&oacute;dulo_Stocks';
 
 llxHeader('', $title, $helpurl, '', 0, 0, '', '', '', 'mod-product page-stock_replenish');
 
-$head = array();
-
-$head[0][0] = DOL_URL_ROOT . '/product/stock/replenish.php';
-$head[0][1] = $title;
-$head[0][2] = 'replenish';
-
-$head[1][0] = DOL_URL_ROOT . '/product/stock/replenishorders.php';
-$head[1][1] = $langs->trans("ReplenishmentOrders");
-$head[1][2] = 'replenishorders';
+$head = replenishment_prepare_head();
 
 
 print load_fiche_titre($langs->trans('Replenishment'), '', 'stock');
