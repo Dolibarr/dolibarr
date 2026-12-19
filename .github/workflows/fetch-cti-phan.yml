@@ -1,4 +1,4 @@
-name: Fetch CTI Phan debt v2
+name: Fetch CTI Phan debt v3
 
 on:
   push:
@@ -11,47 +11,23 @@ jobs:
   fetch:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .github
+
       - name: Download CTI page
         run: |
           curl -sL --retry 3 --retry-delay 10 --max-time 180 -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36" https://cti.dolibarr.org/ -o page.html
           ls -la page.html
-          head -c 300 page.html
 
       - name: Extract Phan technical debt rows
-        run: |
-          python3 - <<'EOF'
-          import re, html
+        run: python3 extract.py
 
-          data = open('page.html', encoding='utf-8', errors='replace').read()
-          i = data.find('id="technicaldebtphan"')
-          if i < 0:
-              open('phan_debt.txt', 'w').write('ERROR: section technicaldebtphan not found. Page size: %d' % len(data))
-              raise SystemExit(0)
-          j = data.find('</section>', i)
-          sec = data[i:j] if j > 0 else data[i:i+400000]
-          rows = re.findall(r'<tr[^>]*class="([^"]*)"[^>]*>(.*?)</tr>', sec, re.S)
-          out = []
-          for cls, row in rows:
-              tds = re.findall(r'<td[^>]*>(.*?)</td>', row, re.S)
-              if len(tds) < 3:
-                  continue
-              strip = lambda s: html.unescape(re.sub(r'<[^>]+>', '', s)).strip()
-              out.append('[%s] %s | line %s | %s' % (cls, strip(tds[0]), strip(tds[1]), strip(tds[2])))
-          open('phan_debt.txt', 'w').write('
-'.join(out))
-          print('rows:', len(out))
-          EOF
-
-      - name: Sparse checkout and commit
+      - name: Commit result
         run: |
-          git clone --filter=blob:none --no-checkout https://github.com/${{ github.repository }}.git repo
-          cd repo
-          git sparse-checkout init --cone
-          git sparse-checkout set .github
-          git checkout ${{ github.ref_name }}
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          cp ../phan_debt.txt .
           git add phan_debt.txt
           git commit -m "Add extracted Phan debt list [skip ci]" || echo "nothing to commit"
           git push
