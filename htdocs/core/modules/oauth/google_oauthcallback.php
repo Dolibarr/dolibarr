@@ -101,15 +101,29 @@ $credentials = new Credentials(
 );
 
 $state = GETPOST('state');
+
+// Detect the DoliDroid mobile app marker appended to the OAuth state by
+// functions_googleoauth.php. The marker must be KEPT into $state so it is sent
+// to Google and returned verbatim into the callback (Google returns the state
+// parameter unchanged). Only a stripped copy is used for the scope and
+// anticsrf extraction below.
+$isdolidroidhandoff = false;
+$stateforparsing = $state;
+if ($state && preg_match('/-dolidroid$/', $state)) {
+	$isdolidroidhandoff = true;
+	$stateforparsing = preg_replace('/-dolidroid$/', '', $state);
+	dol_syslog("DoliDroid handoff marker detected in OAuth state");
+}
+
 $statewithscopeonly = '';
 $statewithanticsrfonly = '';
 
 $requestedpermissionsarray = array();
-if ($state) {
+if ($stateforparsing) {
 	// 'state' parameter is standard to store a hash value and can be used to retrieve some parameters back
-	$statewithscopeonly = preg_replace('/\-.*$/', '', preg_replace('/^forlogin-/', '', $state));
+	$statewithscopeonly = preg_replace('/\-.*$/', '', preg_replace('/^forlogin-/', '', $stateforparsing));
 	$requestedpermissionsarray = explode(',', $statewithscopeonly); // Example: 'userinfo_email,userinfo_profile,openid,email,profile,cloud_print'.
-	$statewithanticsrfonly = preg_replace('/^.*\-/', '', $state);
+	$statewithanticsrfonly = preg_replace('/^.*\-/', '', $stateforparsing);
 }
 
 // Add a test to check that the state parameter is provided into URL when we make the first call to ask the redirect or when we receive the callback
@@ -351,6 +365,7 @@ if (!GETPOST('code')) {
 
 			$username = '';
 			$useremail = '';
+			$handoffuserid = 0;	// Id of user for the DoliDroid handoff token, 0 if not found yet
 
 			// Extract the middle part, base64 decode, then json_decode it
 			if (!empty($jwt[1])) {
@@ -423,6 +438,7 @@ if (!GETPOST('code')) {
 
 					if ($res > 0) {
 						$username = $tmpuser->login;
+						$handoffuserid = $tmpuser->id;
 
 						$_SESSION['googleoauth_receivedlogin'] = dol_hash($conf->file->instance_unique_id.$username, '0');
 						dol_syslog('We set $_SESSION[\'googleoauth_receivedlogin\']='.$_SESSION['googleoauth_receivedlogin']);
@@ -451,6 +467,45 @@ if (!GETPOST('code')) {
 				$db->commit();
 			} else {
 				$db->rollback();
+			}
+
+			// DoliDroid mobile app handoff: instead of the standard session-based redirect,
+			// generate a one-time token and redirect to the dolidroid:// deep link.
+			// The OAuth flow ran in a Chrome Custom Tab (separate cookie jar), so the
+			// session-based login cannot work. The app will load oauth_handoff.php with
+			// this token in its own WebView to complete the login into the app session.
+			if ($isdolidroidhandoff && $forlogin && !$errorincheck && !empty($username) && $handoffuserid > 0) {
+				// Clean up previous handoff tokens: expired ones (any user) and the one
+				// of the current user (a new attempt replaces the previous token).
+				$sql = "DELETE FROM ".MAIN_DB_PREFIX."oauth_token";
+				$sql .= " WHERE service = 'DoliDroidHandoff'";
+				$sql .= " AND (expire_at < '".$db->idate(dol_now())."' OR fk_user = ".((int) $handoffuserid).")";
+				$sql .= " AND entity IN (".getEntity('oauth_token').")";
+				$db->query($sql);
+
+				// Generate new one-time token and store it into llx_oauth_token with a
+				// dedicated service value. The random token is stored into tokenstring
+				// so it can be searched back by oauth_handoff.php.
+				$handofftoken = bin2hex(random_bytes(32));	// 64 hex chars, unguessable
+				$sql = "INSERT INTO ".MAIN_DB_PREFIX."oauth_token";
+				$sql .= " (service, tokenstring, fk_user, expire_at, entity, datec)";
+				$sql .= " VALUES ('DoliDroidHandoff', '".$db->escape($handofftoken)."', ".((int) $handoffuserid).", ";
+				$sql .= "'".$db->idate(dol_now() + 300)."', ".((int) $conf->entity).", '".$db->idate(dol_now())."')";	// 5 minutes TTL
+				$resql = $db->query($sql);
+				if (!$resql) {
+					dol_print_error($db);
+					exit();
+				}
+				dol_syslog("Generated one-time handoff token into llx_oauth_token for DoliDroid, username=".$username);
+
+				$instanceurl = DOL_MAIN_URL_ROOT;
+				if (!preg_match('/\/$/', $instanceurl)) {
+					$instanceurl .= '/';
+				}
+				$deeplink = 'dolidroid://oauth/?token='.$handofftoken.'&url='.urlencode($instanceurl);
+				dol_syslog("Redirecting to DoliDroid deep link (token masked)");
+				header('Location: '.$deeplink);
+				exit();
 			}
 
 			$backtourl = $_SESSION["backtourlsavedbeforeoauthjump"];
