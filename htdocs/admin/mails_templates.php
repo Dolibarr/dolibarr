@@ -15,6 +15,7 @@
  * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2025		Vincent Maury			<vmaury@timgroup.fr>
  * Copyright (C) 2025		Jon Bendtsen			<jon.bendtsen.github@jonb.dk>
+ * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -154,6 +155,9 @@ if (!empty($user->socid)) {
 $permissiontoadd = 1;
 $permissiontoedit = ($user->admin ? 1 : 0);
 $permissiontodelete = ($user->admin ? 1 : 0);
+// Permissions on the public templates of other users. They apply to the current entity only (entity 0 templates are shared by all entities).
+$permissiontoeditall = $user->hasRight('user', 'emailtemplate', 'writeall');
+$permissiontodeleteall = $user->hasRight('user', 'emailtemplate', 'deleteall');
 
 $tmpmailtemplate = new CEmailTemplate($db);
 if ($rowid > 0) {
@@ -161,6 +165,20 @@ if ($rowid > 0) {
 	if ($tmpmailtemplate->fk_user == $user->id) {
 		$permissiontoedit = 1;
 		$permissiontodelete = 1;
+	}
+	if ($result > 0 && empty($tmpmailtemplate->private) && ($permissiontoeditall || $permissiontodeleteall)) {
+		// The entity is not loaded by fetch(), so we read it to restrict these permissions to the templates of the current entity
+		$sqlentity = "SELECT entity FROM ".MAIN_DB_PREFIX."c_email_templates WHERE rowid = ".((int) $rowid);
+		$resqlentity = $db->query($sqlentity);
+		$objentity = ($resqlentity ? $db->fetch_object($resqlentity) : null);
+		if ($objentity && (int) $objentity->entity == $conf->entity) {
+			if ($permissiontoeditall) {
+				$permissiontoedit = 1;
+			}
+			if ($permissiontodeleteall) {
+				$permissiontodelete = 1;
+			}
+		}
 	}
 }
 
@@ -613,7 +631,9 @@ if (empty($reshook)) {
 					} elseif ($keycode == 'langcode' && (GETPOST($keycode) == '0' || GETPOST($keycode) == '-1')) {
 						$sql .= "''"; // langcode must be '' if not defined so the unique key that include lang will work
 					} elseif ($keycode == 'fk_user') {
-						if (!$user->admin) {	// A non admin user can only edit its own template
+						if (!$user->admin && $tmpmailtemplate->fk_user != $user->id) {	// A non admin user editing the template of another user keeps its owner
+							$sql .= ($tmpmailtemplate->fk_user > 0 ? ((int) $tmpmailtemplate->fk_user) : "null");
+						} elseif (!$user->admin) {	// A non admin user can only edit its own template
 							$sql .= ((int) $user->id);
 						} else {
 							$sql .= (GETPOSTINT($keycode) > 0 ? GETPOSTINT($keycode) : "null");
@@ -622,6 +642,8 @@ if (empty($reshook)) {
 						$sql .= "'".$db->escape(GETPOST($keycode, 'restricthtml'))."'";
 					} elseif ($keycode == 'position') {
 						$sql .= (GETPOSTINT($keycode) > 0 ? GETPOSTINT($keycode) : 1);
+					} elseif ($keycode == 'private' && !$user->admin && $tmpmailtemplate->fk_user != $user->id) {
+						$sql .= ((int) $tmpmailtemplate->private);	// Only an admin or the owner can change the visibility of a template
 					} elseif (in_array($keycode, array('joinfiles', 'defaultfortype', 'private'))) {
 						$sql .= GETPOSTINT($keycode);
 					} else {
@@ -631,7 +653,9 @@ if (empty($reshook)) {
 				}
 
 				$sql .= " WHERE ".$db->sanitize($rowidcol)." = ".((int) $rowid);
-				if (!$user->admin) {	// A non admin user can only edit its own template
+				if (!$user->admin && $permissiontoeditall) {	// A non admin user can edit its own templates and the public templates of the current entity
+					$sql .= " AND (fk_user = ".((int) $user->id)." OR (private = 0 AND entity = ".((int) $conf->entity)."))";
+				} elseif (!$user->admin) {	// A non admin user can only edit its own template
 					$sql .= " AND fk_user  = ".((int) $user->id);
 				}
 
@@ -656,7 +680,9 @@ if (empty($reshook)) {
 		$rowidcol = "rowid";
 
 		$sql = "DELETE from ".$db->sanitize($tabname[25])." WHERE rowid = ".((int) $rowid);
-		if (!$user->admin) {	// A non admin user can only edit its own template
+		if (!$user->admin && $permissiontodeleteall) {	// A non admin user can delete its own templates and the public templates of the current entity
+			$sql .= " AND (fk_user = ".((int) $user->id)." OR (private = 0 AND entity = ".((int) $conf->entity)."))";
+		} elseif (!$user->admin) {	// A non admin user can only edit its own template
 			$sql .= " AND fk_user = ".((int) $user->id);
 		}
 		dol_syslog("delete", LOG_DEBUG);
@@ -716,12 +742,16 @@ $morejs = array();
 $morecss = array();
 
 $sql = "SELECT rowid as rowid, module, label, type_template, lang, fk_user, private, position, topic, email_from, email_to, email_tocc, email_tobcc, joinfiles, defaultfortype,";
-$sql .= " content_lines, content, enabled, active, tms, datec";
+$sql .= " content_lines, content, enabled, active, tms, datec, entity";
 $sql .= " FROM ".MAIN_DB_PREFIX."c_email_templates";
 $sql .= " WHERE entity IN (".getEntity('email_template').")";
 if (!$user->admin) {
 	$sql .= " AND (private = 0 OR (private = 1 AND fk_user = ".((int) $user->id)."))"; // Show only public and private to me
-	$sql .= " AND (active = 1 OR fk_user = ".((int) $user->id).")"; // Show only active or owned by me
+	if ($permissiontoeditall) {
+		$sql .= " AND (active = 1 OR fk_user = ".((int) $user->id)." OR entity = ".((int) $conf->entity).")"; // Show also the disabled public templates I can edit
+	} else {
+		$sql .= " AND (active = 1 OR fk_user = ".((int) $user->id).")"; // Show only active or owned by me
+	}
 }
 if ($search_label) {
 	$sql .= natural_search('label', $search_label);
@@ -1502,6 +1532,11 @@ if ($action != 'create') {
 						$iserasable = 0;
 						$canbedisabled = 0;
 						$canbemodified = 0;
+						if (empty($obj->private) && (int) $obj->entity == $conf->entity) {	// Public template of another user in the current entity
+							$iserasable = ($permissiontodeleteall ? 1 : 0);
+							$canbedisabled = ($permissiontoeditall ? 1 : 0);
+							$canbemodified = ($permissiontoeditall ? 1 : 0);
+						}
 					}
 
 					$url = $_SERVER["PHP_SELF"].'?'.($page ? 'page='.$page.'&' : '').'sortfield='.$sortfield.'&sortorder='.$sortorder.'&rowid='.(!empty($obj->rowid) ? $obj->rowid : (!empty($obj->code) ? $obj->code : '')).(!empty($obj->code) ? '&code='.urlencode($obj->code) : '');
@@ -1795,7 +1830,11 @@ function fieldList($fieldlist, $obj = null, $tabname = '', $context = '')
 
 			print '<td'.($classtd ? ' class="'.$classtd.'"' : '').'>';
 			if (in_array($value, array('defaultfortype', 'private')) && $context != 'preview') {
-				if (empty($user->admin)) {
+				if ($value == 'private' && $context == 'edit' && empty($user->admin) && is_object($obj) && $obj->fk_user != $user->id) {
+					// Only an admin or the owner can change the visibility of a template
+					print yn($obj->private);
+					print '<input type="hidden" name="private" value="'.((int) $obj->private).'">';
+				} elseif (empty($user->admin)) {
 					// @phan-suppress-next-line PhanPluginSuspiciousParamPosition
 					print $form->selectyesno($value, GETPOSTISSET($value) ? GETPOSTINT($value) : (($context != 'add' && isset($obj->$value)) ? $obj->$value : '1'), 1, false, 0, 1);
 				} else {
