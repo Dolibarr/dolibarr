@@ -463,3 +463,25 @@ function oauthadmin_prepare_head()
 
 	return $head;
 }
+
+/**
+ * Return the Google OAuth handoff status of the client from its user agent:
+ * 'browser' (standard web browser), 'unsupported' (mobile app without handoff support,
+ * old version without version token) or 'supported' (mobile app >= 3.0.71 with Custom Tab
+ * and deep link support, token "DoliDroid/x.y.z" in user agent).
+ *
+ * @return	string		'browser', 'unsupported' or 'supported'
+ */
+function getMobileAppOAuthHandoffStatus()
+{
+	global $conf;
+
+	$useragent = empty($conf->browser->ua) ? '' : $conf->browser->ua;
+	if (strpos($useragent, 'DoliDroid') === false) {
+		return 'browser';
+	}
+	if (preg_match('/DoliDroid\/(\d+\.\d+\.\d+)/', $useragent, $reg) && version_compare($reg[1], '3.0.71', '>=')) {
+		return 'supported';
+	}
+	return 'unsupported';
+}
