@@ -291,6 +291,138 @@ class SupplierProposals extends DolibarrApi
 	}
 
 	/**
+	 * Update a line of a supplier proposal
+	 *
+	 * @since	25.0.0	Initial implementation
+	 *
+	 * @param	int				$id					Id of supplier proposal
+	 * @param	int				$lineid				Id of line to update
+	 * @param	array			$request_data		Fields of the line to change
+	 * @phan-param ?array<string,mixed> $request_data
+	 * @phpstan-param ?array<string,mixed> $request_data
+	 * @return  Object								Object with cleaned properties
+	 *
+	 * @url	PUT {id}/lines/{lineid}
+	 *
+	 * @throws	RestException
+	 */
+	public function putLine($id, $lineid, $request_data = null)
+	{
+		$line = $this->_fetchDraftLine($id, $lineid);
+
+		$this->supplier_proposal->fetch_thirdparty();
+
+		$request_data = (object) $request_data;
+
+		if (isset($request_data->desc)) {
+			$request_data->desc = sanitizeVal($request_data->desc, 'restricthtml');
+		}
+		if (isset($request_data->label)) {
+			$request_data->label = sanitizeVal($request_data->label);
+		}
+
+		// The price in foreign currency takes priority over subprice, so don't keep the old one when a new subprice is provided
+		$multicurrency_subprice = isset($request_data->subprice) ? 0 : $line->multicurrency_subprice;
+
+		$updateRes = $this->supplier_proposal->updateline(
+			$lineid,
+			isset($request_data->subprice) ? $request_data->subprice : $line->subprice,
+			isset($request_data->qty) ? $request_data->qty : $line->qty,
+			isset($request_data->remise_percent) ? $request_data->remise_percent : $line->remise_percent,
+			isset($request_data->tva_tx) ? $request_data->tva_tx : $line->tva_tx,
+			isset($request_data->localtax1_tx) ? $request_data->localtax1_tx : $line->localtax1_tx,
+			isset($request_data->localtax2_tx) ? $request_data->localtax2_tx : $line->localtax2_tx,
+			isset($request_data->desc) ? $request_data->desc : $line->desc,
+			isset($request_data->price_base_type) ? $request_data->price_base_type : 'HT',
+			isset($request_data->info_bits) ? $request_data->info_bits : $line->info_bits,
+			isset($request_data->special_code) ? $request_data->special_code : $line->special_code,
+			isset($request_data->fk_parent_line) ? $request_data->fk_parent_line : $line->fk_parent_line,
+			0,
+			isset($request_data->fk_fournprice) ? $request_data->fk_fournprice : $line->fk_fournprice,
+			isset($request_data->pa_ht) ? $request_data->pa_ht : $line->pa_ht,
+			isset($request_data->label) ? $request_data->label : $line->label,
+			isset($request_data->product_type) ? $request_data->product_type : $line->product_type,
+			isset($request_data->array_options) ? $request_data->array_options : array(),
+			isset($request_data->ref_fourn) ? $request_data->ref_fourn : $line->ref_fourn,
+			isset($request_data->fk_unit) ? $request_data->fk_unit : $line->fk_unit,
+			isset($request_data->multicurrency_subprice) ? $request_data->multicurrency_subprice : $multicurrency_subprice
+		);
+
+		if ($updateRes <= 0) {
+			throw new RestException(400, $this->supplier_proposal->errorsToString());
+		}
+
+		$result = $this->get($id);
+		unset($result->line);
+		return $this->_cleanObjectDatas($result);
+	}
+
+	/**
+	 * Delete a line of a supplier proposal
+	 *
+	 * @since	25.0.0	Initial implementation
+	 *
+	 * @param	int		$id			Id of supplier proposal
+	 * @param	int		$lineid		Id of line to delete
+	 * @return  Object				Object with cleaned properties
+	 *
+	 * @url	DELETE {id}/lines/{lineid}
+	 *
+	 * @throws	RestException
+	 */
+	public function deleteLine($id, $lineid)
+	{
+		$this->_fetchDraftLine($id, $lineid);
+
+		if ($this->supplier_proposal->deleteLine($lineid) <= 0) {
+			throw new RestException(405, $this->supplier_proposal->errorsToString());
+		}
+
+		return $this->get($id);
+	}
+
+	/**
+	 * Check that a line of a draft supplier proposal can be changed by the user, and load both
+	 *
+	 * @param	int		$id			Id of supplier proposal
+	 * @param	int		$lineid		Id of line
+	 * @return  SupplierProposalLine	The line
+	 *
+	 * @throws	RestException
+	 */
+	private function _fetchDraftLine($id, $lineid)
+	{
+		if (!DolibarrApiAccess::$user->hasRight('supplier_proposal', 'creer')) {
+			throw new RestException(403);
+		}
+
+		$result = $this->supplier_proposal->fetch($id);
+		if ($result <= 0) {
+			throw new RestException(404, 'Supplier Proposal not found');
+		}
+
+		if (!DolibarrApi::_checkAccessToResource('supplier_proposal', $this->supplier_proposal->id)) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
+		if ($this->supplier_proposal->status != SupplierProposal::STATUS_DRAFT) {
+			throw new RestException(405, 'Supplier Proposal is not a draft');
+		}
+
+		$line = new SupplierProposalLine($this->db);
+		$result = $line->fetch($lineid);
+		if ($result <= 0) {
+			throw new RestException(404, 'Supplier Proposal line not found');
+		}
+
+		if ((int) $line->fk_supplier_proposal !== (int) $id) {
+			throw new RestException(403, 'Line does not belong to this supplier proposal');
+		}
+
+		return $line;
+	}
+
+	/**
 	 * List supplier proposals
 	 *
 	 * Get a list of supplier proposals
