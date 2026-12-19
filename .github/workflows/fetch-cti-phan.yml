@@ -1,4 +1,4 @@
-name: Fetch CTI Phan debt
+name: Fetch CTI Phan debt v2
 
 on:
   push:
@@ -11,10 +11,11 @@ jobs:
   fetch:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-
       - name: Download CTI page
-        run: curl -sL --max-time 180 https://cti.dolibarr.org/ -o page.html
+        run: |
+          curl -sL --retry 3 --retry-delay 10 --max-time 180 -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36" https://cti.dolibarr.org/ -o page.html
+          ls -la page.html
+          head -c 300 page.html
 
       - name: Extract Phan technical debt rows
         run: |
@@ -41,10 +42,16 @@ jobs:
           print('rows:', len(out))
           EOF
 
-      - name: Commit result
+      - name: Sparse checkout and commit
         run: |
+          git clone --filter=blob:none --no-checkout https://github.com/${{ github.repository }}.git repo
+          cd repo
+          git sparse-checkout init --cone
+          git sparse-checkout set .github
+          git checkout ${{ github.ref_name }}
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
+          cp ../phan_debt.txt .
           git add phan_debt.txt
           git commit -m "Add extracted Phan debt list [skip ci]" || echo "nothing to commit"
           git push
