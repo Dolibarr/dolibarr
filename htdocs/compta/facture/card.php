@@ -4689,10 +4689,10 @@ if ($action == 'create') {
 				print '<script type="text/javascript">
 				jQuery(document).ready(function() {
 					jQuery("#typestandardinvoice, #valuestandardinvoice").click(function() {
-						jQuery("#radio_standard").prop("checked", true);
+						jQuery("#radio_standard").prop("checked", true).trigger("change");
 					});
 					jQuery("#typedeposit, #valuedeposit").click(function() {
-						jQuery("#radio_deposit").prop("checked", true);
+						jQuery("#radio_deposit").prop("checked", true).trigger("change");
 					});
 					jQuery("#typedeposit").change(function() {
 						console.log("We change type of down payment: "+jQuery("#typedeposit").val());
@@ -4708,7 +4708,8 @@ if ($action == 'create') {
 						jQuery("#radio_deposit").prop("checked", true);
 						setRadioForTypeOfInvoice();
 					});
-					jQuery("#radio_standard, #radio_deposit, #radio_replacement, #radio_creditnote, #radio_template").change(function() {
+					// Any type of invoice (situation included), so the lines unselected by a down payment are selected again
+					jQuery("input[name=type]").change(function() {
 						setRadioForTypeOfInvoice();
 					});
 
@@ -4781,7 +4782,7 @@ if ($action == 'create') {
 				print '<script type="text/javascript">
 				jQuery(document).ready(function() {
 					jQuery("#situations").change(function() {
-						jQuery("#radio_situation_bis").prop("checked", true);
+						jQuery("#radio_situation_bis").prop("checked", true).trigger("change");
 					});
 				});
 				</script>';
