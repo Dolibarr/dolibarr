@@ -200,8 +200,11 @@ if (empty($reshook)) {
 		$ref_fourn_price_id = GETPOSTINT('ref_fourn_price_id');
 		$id_fourn = GETPOSTINT("id_fourn");
 		if (empty($id_fourn)) {
-			$id_fourn = GETPOSTINT("search_id_fourn");
+			$id_fourn = GETPOSTINT("fourn_id");
 		}
+                if (empty($id_fourn)) {
+                        $id_fourn = GETPOSTINT("search_id_fourn");
+                }
 		$ref_fourn = GETPOST("ref_fourn");
 		if (empty($ref_fourn)) {
 			$ref_fourn = GETPOST("search_ref_fourn");
