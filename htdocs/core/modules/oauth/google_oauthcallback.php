@@ -502,7 +502,7 @@ if (!GETPOST('code')) {
 				if (!preg_match('/\/$/', $instanceurl)) {
 					$instanceurl .= '/';
 				}
-				$deeplink = 'dolidroid://oauth/?token='.$handofftoken.'&url='.urlencode($instanceurl);
+				$deeplink = 'dolidroid://oauth/?handoff='.$handofftoken.'&url='.urlencode($instanceurl);
 				dol_syslog("Redirecting to DoliDroid deep link (token masked)");
 				header('Location: '.$deeplink);
 				exit();
