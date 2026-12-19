@@ -1404,6 +1404,9 @@ class Invoices extends DolibarrApi
 	/**
 	 * Sets an invoice as unpaid
 	 *
+	 * Same conditions as the button "Reopen" of the invoice card: the invoice must be paid, or abandoned
+	 * and not replaced by another invoice, and a credit note or deposit must not be converted into a discount.
+	 *
 	 * @since	7.0.0	Initial implementation
 	 *
 	 * @param   int     $id				Order ID
@@ -1411,15 +1414,23 @@ class Invoices extends DolibarrApi
 	 *
 	 * @url POST    {id}/settounpaid
 	 *
-	 * @throws RestException 304
+	 * @throws RestException 304 Invoice is already validated and unpaid
+	 * @throws RestException 400 Invoice is a draft, is replaced by another invoice, or its type can't be reopened
 	 * @throws RestException 401
+	 * @throws RestException 403 Not allowed, or reopening invoices is disabled (INVOICE_DISALLOW_REOPEN)
 	 * @throws RestException 404
+	 * @throws RestException 409 A discount was already created from this credit note, deposit or situation invoice
 	 * @throws RestException 500 System error
 	 */
 	public function settounpaid($id)
 	{
+		require_once DOL_DOCUMENT_ROOT.'/core/class/discount.class.php';
+
 		if (!DolibarrApiAccess::$user->hasRight('facture', 'creer')) {
 			throw new RestException(403);
+		}
+		if (getDolGlobalString('INVOICE_DISALLOW_REOPEN')) {
+			throw new RestException(403, 'Reopening invoices is disabled (INVOICE_DISALLOW_REOPEN)');
 		}
 		$result = $this->invoice->fetch($id);
 		if (!$result) {
@@ -1428,6 +1439,33 @@ class Invoices extends DolibarrApi
 
 		if (!DolibarrApi::_checkAccessToResource('facture', $this->invoice->id)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
+		// Same conditions as the action "reopen" and the button "Reopen" of the invoice card
+		// (status VALIDATED with paye = 1 should not happen but can be found with corrupted data)
+		if ($this->invoice->status == Facture::STATUS_VALIDATED && empty($this->invoice->paye)) {
+			throw new RestException(304, 'Invoice is already validated and unpaid');
+		}
+		if ($this->invoice->status != Facture::STATUS_CLOSED && $this->invoice->status != Facture::STATUS_ABANDONED && $this->invoice->status != Facture::STATUS_VALIDATED) {
+			throw new RestException(400, 'Invoice must be paid or abandoned to be reopened');
+		}
+		if ($this->invoice->status == Facture::STATUS_ABANDONED && $this->invoice->close_code == 'replaced') {
+			$idreplacinginvoice = $this->invoice->getIdReplacingInvoice();
+			if ($idreplacinginvoice < 0) {
+				throw new RestException(500, 'Error: '.$this->db->lasterror());
+			}
+			if ($idreplacinginvoice > 0) {
+				throw new RestException(400, 'Invoice is replaced by another invoice and cannot be reopened');
+			}
+		}
+		if ($this->invoice->type == Facture::TYPE_CREDIT_NOTE || $this->invoice->type == Facture::TYPE_DEPOSIT || $this->invoice->type == Facture::TYPE_SITUATION) {
+			$discountcheck = new DiscountAbsolute($this->db);
+			$discountcheck->fetch(0, $this->invoice->id);
+			if (!empty($discountcheck->id)) {
+				throw new RestException(409, 'A discount was already created from this invoice');
+			}
+		} elseif ($this->invoice->type != Facture::TYPE_STANDARD && $this->invoice->type != Facture::TYPE_REPLACEMENT) {
+			throw new RestException(400, 'Cannot reopen an invoice of this type');
 		}
 
 		$result = $this->invoice->setUnpaid(DolibarrApiAccess::$user);

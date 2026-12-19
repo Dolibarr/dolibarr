@@ -1315,7 +1315,12 @@ if ($ispaymentok) {
 
 						$object->classifyBilled($user);		// The invoice has been created from the order so total is the same, so we can classify order to billed (even if payment may be partial).
 
-						$invoice->validate($user);			// This may re-classify all linked orders to billed (done previously) if amount of invoice is ok by triggers, depending on the workflow module setup.
+						$result = $invoice->validate($user);			// This may re-classify all linked orders to billed (done previously) if amount of invoice is ok by triggers, depending on the workflow module setup.
+						if ($result < 0) {
+							$postactionmessages[] = 'Failed to validate invoice: '.$invoice->error.' '.implode("<br>\n", $invoice->errors);
+							$ispostactionok = -1;
+							$error++;
+						}
 
 						// Creation of payment line (warning: if amount has been modified on page, the payment may be partial)
 						include_once DOL_DOCUMENT_ROOT . '/compta/paiement/class/paiement.class.php';
@@ -2060,7 +2065,12 @@ if ($ispaymentok) {
 					$result = $invoice->createFromContract($object, $user, array((int) $contract_lines));
 					if ($result > 0) {
 						// $object->classifyBilled($user);
-						$invoice->validate($user);
+						$result = $invoice->validate($user);
+						if ($result < 0) {
+							$postactionmessages[] = 'Failed to validate invoice: '.$invoice->error.' '.implode("<br>\n", $invoice->errors);
+							$ispostactionok = -1;
+							$error++;
+						}
 						// Creation of payment line
 						include_once DOL_DOCUMENT_ROOT . '/compta/paiement/class/paiement.class.php';
 						$paiement = new Paiement($db);

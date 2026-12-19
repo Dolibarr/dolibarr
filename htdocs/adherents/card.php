@@ -2055,7 +2055,7 @@ if (is_object($objcanvas) && $objcanvas->displayCanvasExists($action)) {
 				print '<input type="hidden" name="token" value="'.newToken().'">';
 				print '<table class="nobordernopadding">';
 				print '<tr><td>';
-				print $form->select_company($object->socid, 'socid', '', 1);
+				print $form->select_company($object->socid, 'socid', '', 1, 0, 0, array(), 0, 'minwidth100', '', '', 1, array(), false, array(), 0, 1);
 				print '</td>';
 				print '<td class="left"><input type="submit" class="button button-edit smallpaddingimp" value="'.$langs->trans("Modify").'"></td>';
 				print '</tr></table></form>';

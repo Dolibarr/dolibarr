@@ -171,8 +171,9 @@ if ($id > 0 || !empty($ref)) {
 
 		$morehtmlright = '';
 		$morehtmlright .= '<div class="pagination"><ul>';
+		// Link back to the list of statements of the account, before the arrows like with showrefnav() (the statement ref is already in the title)
+		$morehtmlright .= '<li class="noborder litext"><a href="'.dolPrintHTMLForAttributeUrl(DOL_URL_ROOT.'/compta/bank/releve.php?account='.((int) $object->id)).'">'.$langs->trans("BackToList").'</a></li>';
 		$morehtmlright .= '<li class="pagination"><a class="paginationnext" href="'.$_SERVER["PHP_SELF"].'?rel=prev&num='.urlencode($numref).'&account='.$object->id.'"><i class="fa fa-chevron-left" title="'.dol_escape_htmltag($langs->trans("Previous")).'"></i></a></li>';
-		$morehtmlright .= '<li class="pagination"><span class="active">'.$langs->trans("AccountStatement")." ".$numref.'</span></li>';
 		$morehtmlright .= '<li class="pagination"><a class="paginationnext" href="'.$_SERVER["PHP_SELF"].'?rel=next&num='.urlencode($numref).'&account='.$object->id.'"><i class="fa fa-chevron-right" title="'.dol_escape_htmltag($langs->trans("Next")).'"></i></a></li>';
 		$morehtmlright .= '</ul></div>';
 
