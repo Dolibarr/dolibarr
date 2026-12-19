@@ -26,6 +26,71 @@
  */
 
 /**
+ * Summarize gross billing for a proposal from its visible invoices and orders.
+ *
+ * @param Propal $proposal Signed or billed proposal with related objects loaded
+ * @param User   $user     Current user
+ * @return array{totals:array<string,float>,difference:?float,currency:string}
+ */
+function propalGetLinkedBillingSummary(Propal $proposal, User $user)
+{
+	$invoices = $proposal->linkedObjects['facture'] ?? array();
+	if (isModEnabled('order') && $user->hasRight('commande', 'lire')) {
+		foreach ($proposal->linkedObjects['commande'] ?? array() as $order) {
+			if (!restrictedArea($user, 'commande', $order->id, '', '', 'fk_soc', 'rowid', 0, 1)) {
+				continue;
+			}
+			$order->fetchObjectLinked();
+			$invoices = array_merge($invoices, $order->linkedObjects['facture'] ?? array());
+		}
+	}
+
+	$visibleInvoices = array();
+	foreach ($invoices as $invoice) {
+		if ($invoice instanceof Facture && $invoice->socid == $proposal->socid
+			&& !isset($visibleInvoices[$invoice->id])
+			&& restrictedArea($user, 'facture', $invoice->id, '', '', 'fk_soc', 'rowid', 0, 1)) {
+			$visibleInvoices[$invoice->id] = $invoice;
+		}
+	}
+
+	return propalSummarizeLinkedBilling($proposal, $visibleInvoices, getDolCurrency());
+}
+
+/**
+ * Compare the proposal gross amount with linked standard and replacement invoices.
+ *
+ * @param Propal        $proposal        Proposal being billed
+ * @param Facture[]     $visibleInvoices Invoices the user can read, keyed by ID
+ * @param string        $baseCurrency    Currency used for accounting amounts
+ * @return array{totals:array<string,float>,difference:?float,currency:string}
+ */
+function propalSummarizeLinkedBilling(Propal $proposal, array $visibleInvoices, string $baseCurrency)
+{
+	$proposalCurrency = $proposal->multicurrency_code ?: $baseCurrency;
+	$proposalAmount = $proposalCurrency === $baseCurrency ? $proposal->total_ttc : $proposal->multicurrency_total_ttc;
+	$totals = array();
+	foreach ($visibleInvoices as $invoice) {
+		if (!in_array((int) $invoice->status, array(Facture::STATUS_VALIDATED, Facture::STATUS_CLOSED), true)
+			|| !in_array((int) $invoice->type, array(Facture::TYPE_STANDARD, Facture::TYPE_REPLACEMENT), true)) {
+			continue;
+		}
+
+		$currency = $invoice->multicurrency_code ?: $baseCurrency;
+		$amount = $currency === $baseCurrency ? $invoice->total_ttc : $invoice->multicurrency_total_ttc;
+		$totals[$currency] = ($totals[$currency] ?? 0.0) + (float) $amount;
+	}
+	ksort($totals);
+
+	return array(
+		'totals' => $totals,
+		'difference' => count($totals) === 1 && isset($totals[$proposalCurrency]) ? $totals[$proposalCurrency] - (float) $proposalAmount : null,
+		'currency' => $proposalCurrency,
+	);
+}
+
+
+/**
  * Prepare array with list of tabs
  *
  * @param   Propal	$object		Object related to tabs

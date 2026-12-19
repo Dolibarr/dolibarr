@@ -4066,6 +4066,30 @@ if ($action == 'create') {
 		}
 		$somethingshown = $form->showLinkedObjectBlock($object, $linktoelem, $compatibleImportElementsList);
 
+		if (isModEnabled('invoice') && $user->hasRight('facture', 'lire')
+			&& in_array((int) $object->status, array(Propal::STATUS_SIGNED, Propal::STATUS_BILLED), true)) {
+			require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
+			$billingSummary = propalGetLinkedBillingSummary($object, $user);
+			print load_fiche_titre($langs->trans('ProposalLinkedBilling'));
+			if (!$billingSummary['totals']) {
+				print '<p class="opacitymedium">'.$langs->trans('ProposalNoVisibleBillingInvoices').'</p>';
+			} else {
+				print '<p class="opacitymedium">'.$langs->trans('ProposalLinkedBillingScope').'</p>';
+				print '<table class="noborder allwidth">';
+				foreach ($billingSummary['totals'] as $currency => $total) {
+					print '<tr class="oddeven"><td>'.$langs->trans('ProposalLinkedInvoiceGrossTotal').'</td>';
+					print '<td class="right">'.price($total, 0, $langs, 1, -1, -1, $currency).'</td></tr>';
+				}
+				if ($billingSummary['difference'] !== null) {
+					print '<tr class="oddeven"><td>'.$langs->trans('ProposalLinkedInvoiceDifference').'</td>';
+					print '<td class="right">'.price($billingSummary['difference'], 0, $langs, 1, -1, -1, $billingSummary['currency']).'</td></tr>';
+				} else {
+					print '<tr><td colspan="2" class="opacitymedium">'.$langs->trans('ProposalLinkedInvoiceDifferentCurrencies').'</td></tr>';
+				}
+				print '</table>';
+			}
+		}
+
 		// Show online signature link
 		$useonlinesignature = getDolGlobalInt('PROPOSAL_ALLOW_ONLINESIGN');
 
