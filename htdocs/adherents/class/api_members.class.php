@@ -134,14 +134,14 @@ class Members extends DolibarrApi
 	 * @param string $key_account Key of account
 	 *
 	 * @return array|mixed
-	 * @throws RestException 401 Unauthorized: User does not have permission to read thirdparties
+	 * @throws RestException 401 Unauthorized: User does not have permission to read members
 	 * @throws RestException 404 Not Found: Specified thirdparty ID does not belongs to an existing thirdparty
 	 *
 	 * @url GET thirdparty/accounts/{site}/{key_account}
 	 */
 	public function getByThirdpartyAccounts($site, $key_account)
 	{
-		if (!DolibarrApiAccess::$user->hasRight('societe', 'lire')) {
+		if (!DolibarrApiAccess::$user->hasRight('adherent', 'lire')) {
 			throw new RestException(403);
 		}
 
