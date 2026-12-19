@@ -1136,32 +1136,7 @@ class ToolApiBridge extends McpTool
 					'description' => "One task with its project, planned workload, progress and dates (durations in seconds).",
 					'params' => ['includetimespent' => "1 to include the detail of time spent records."]
 				],
-				'put' => [
-					'suffix' => 'update',
-					'description' => "Update fields of an existing task: label, description, progress percent, planned workload, dates. Only the fields given are changed. The user confirms before anything is written.",
-					'write' => [
-						'preview' => 'AIPreviewChangeTask',
-						'required' => ['id'],
-						'object' => 'Task',
-						'label' => 'task',
-						'right' => ['projet', 'creer'],
-						'args' => ['id'],
-						'target' => 'id',
-						'lookup' => 'ref',
-						'dates' => ['date_start', 'date_end'],
-						'hours' => ['planned_workload'],
-						'trim_fields' => ['label', 'description'],
-					],
-					'params' => [
-						'id' => "The task: rowid, or its ref (required).",
-						'label' => "New label.",
-						'description' => "New description.",
-						'progress' => "New progress percent 0-100.",
-						'planned_workload' => "New planned workload in hours.",
-						'date_start' => "New start date YYYY-MM-DD.",
-						'date_end' => "New end date YYYY-MM-DD."
-					]
-				]
+				'put' => $this->taskUpdateMethod()
 			]
 		];
 
@@ -3657,6 +3632,39 @@ class ToolApiBridge extends McpTool
 	}
 
 	/**
+	 * Describe bounded planning edits of an existing task.
+	 *
+	 * @return array<string,mixed> Method enrichment
+	 */
+	private function taskUpdateMethod()
+	{
+		return [
+			'suffix' => 'update',
+			'description' => 'Update a task in a draft or open project by rowid or exact ref. Supply only the fields to change. Planned workload is in HOURS, progress is a percentage and dates accept YYYY-MM-DD or Unix timestamps. No changes to status, hierarchy, project, assignments or time spent. Unavailable with automatic project closure. The user confirms before the write.',
+			'write' => [
+				'preview' => 'AIPreviewUpdateTask',
+				'right' => ['projet', 'creer'], 'read_right' => ['projet', 'lire'],
+				'parent' => 'id', 'ref' => 'ref', 'object' => 'Task',
+				'access' => ['task', '', ''], 'task_update' => true,
+				'trim_fields' => ['label', 'description', 'note_public', 'note_private'],
+				'sanitize_fields' => ['label' => 'alphanohtml', 'description' => 'restricthtml', 'note_public' => 'restricthtml', 'note_private' => 'restricthtml'],
+				'preview_labels' => ['label' => 'Label', 'description' => 'Description', 'note_public' => 'NotePublic', 'note_private' => 'NotePrivate', 'date_start' => 'DateStart', 'date_end' => 'DateEnd', 'planned_workload' => 'AIPlannedWorkloadHours', 'progress' => 'Progress'],
+				'preview_dates' => ['date_start', 'date_end'],
+				'dates' => ['date_start', 'date_end'], 'hours' => ['planned_workload'],
+				'compact_result' => true,
+				'update' => [
+					'label' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 255],
+					'description' => ['type' => 'string'], 'note_public' => ['type' => 'string'], 'note_private' => ['type' => 'string'],
+					'date_start' => ['type' => ['integer', 'string', 'null'], 'minimum' => 1, 'description' => 'YYYY-MM-DD or Unix timestamp. Null clears the date.'],
+					'date_end' => ['type' => ['integer', 'string', 'null'], 'minimum' => 1, 'description' => 'YYYY-MM-DD or Unix timestamp. Null clears the date.'],
+					'planned_workload' => ['type' => ['number', 'string', 'null'], 'minimum' => 0, 'maximum' => 2147483647 / 3600, 'description' => 'Planned workload in hours, including fractions. Null clears the workload.'],
+					'progress' => ['type' => ['integer', 'string'], 'minimum' => 0, 'maximum' => 100, 'description' => 'Progress in percent from 0 to 100.']
+				]
+			]
+		];
+	}
+
+	/**
 	 * Load the REST API runtime (Restler autoloader + DolibarrApi base classes),
 	 * mirroring the bootstrap sequence of htdocs/api/index.php, so that the
 	 * endpoint classes (which extend DolibarrApi and throw RestException) can be
@@ -4862,7 +4870,7 @@ class ToolApiBridge extends McpTool
 	 * @param  string $class Business class declared by the write.
 	 * @param  int    $id    Rowid of the record.
 	 * @param  string $ref   Exact reference when no rowid was supplied.
-	 * @return Facture|Commande|Propal|FactureFournisseur|CommandeFournisseur|SupplierProposal|Societe|Product|Reception|Expedition|Project|Contrat|Fichinter|null Record, or null when it cannot be read.
+	 * @return Facture|Commande|Propal|FactureFournisseur|CommandeFournisseur|SupplierProposal|Societe|Product|Reception|Expedition|Project|Task|Contrat|Fichinter|null Record, or null when it cannot be read.
 	 */
 	protected function fetchBusinessObject($class, $id, $ref = '')
 	{
@@ -4879,6 +4887,7 @@ class ToolApiBridge extends McpTool
 			'Expedition' => '/expedition/class/expedition.class.php',
 			'Ticket' => '/ticket/class/ticket.class.php',
 			'Project' => '/projet/class/project.class.php',
+			'Task' => '/projet/class/task.class.php',
 			'Contrat' => '/contrat/class/contrat.class.php',
 			'Fichinter' => '/fichinter/class/fichinter.class.php'
 		);
@@ -4887,7 +4896,7 @@ class ToolApiBridge extends McpTool
 		}
 		require_once DOL_DOCUMENT_ROOT.$paths[$class];
 		$obj = new $class($this->db);
-		'@phan-var-force Facture|Commande|Propal|FactureFournisseur|CommandeFournisseur|SupplierProposal|Societe|Product|Reception|Expedition|Project|Contrat|Fichinter $obj';
+		'@phan-var-force Facture|Commande|Propal|FactureFournisseur|CommandeFournisseur|SupplierProposal|Societe|Product|Reception|Expedition|Project|Task|Contrat|Fichinter $obj';
 		$result = $ref === '' ? $obj->fetch((int) $id) : $obj->fetch((int) $id, $ref);
 		if ($result > 0) {
 			return $obj;
@@ -4937,7 +4946,7 @@ class ToolApiBridge extends McpTool
 	 *
 	 * @param  array<string,mixed> $write The 'write' enrichment of the tool.
 	 * @param  array<string,mixed> $args  Arguments of the call.
-	 * @return Facture|Commande|Propal|FactureFournisseur|CommandeFournisseur|SupplierProposal|Societe|Product|Project|Contrat|Fichinter|null Record, or null when not found.
+	 * @return Facture|Commande|Propal|FactureFournisseur|CommandeFournisseur|SupplierProposal|Societe|Product|Project|Task|Contrat|Fichinter|null Record, or null when not found.
 	 */
 	private function fetchWriteParent(array $write, array $args)
 	{
@@ -4960,7 +4969,9 @@ class ToolApiBridge extends McpTool
 	private function updateInputSchema(array $write)
 	{
 		$properties = $write['update'];
-		$properties[$write['parent']] = ['type' => 'integer', 'minimum' => 1];
+		$properties[$write['parent']] = !empty($write['task_update'])
+			? ['type' => ['integer', 'string'], 'minimum' => 1, 'minLength' => 1, 'description' => 'Task rowid or exact reference.']
+			: ['type' => 'integer', 'minimum' => 1];
 		$properties[$write['ref']] = ['type' => 'string', 'minLength' => 1];
 		$properties['request_data'] = ['oneOf' => [
 			['type' => 'object', 'additionalProperties' => false, 'properties' => $write['update'], 'minProperties' => 1],
@@ -5022,6 +5033,88 @@ class ToolApiBridge extends McpTool
 	}
 
 	/**
+	 * Preserve the public input units and reference lookup of project_tasks.put.
+	 * The REST method takes seconds and timestamps. Convert exactly once after
+	 * merging the request body, before date checks, preview or dispatch.
+	 *
+	 * @param array<string,mixed> $args Partial task update
+	 * @param array<string,mixed> $write Task write metadata
+	 * @return array<string,mixed> Normalized REST values
+	 * @throws InvalidArgumentException On unsupported input
+	 */
+	private function normaliseTaskUpdateInput(array $args, array $write)
+	{
+		global $langs;
+		if (isset($args['id']) && is_string($args['id']) && !array_key_exists('ref', $args)) {
+			if (ctype_digit($args['id'])) {
+				$args['id'] = filter_var($args['id'], FILTER_VALIDATE_INT);
+			} else {
+				$args['ref'] = $args['id'];
+				unset($args['id']);
+			}
+		}
+		if (array_key_exists('note_private', $args) && !empty($this->user->socid)) {
+			throw new InvalidArgumentException($langs->transnoentitiesnoconv('NotEnoughPermissions'));
+		}
+		foreach ($write['dates'] as $field) {
+			if (isset($args[$field]) && !is_int($args[$field]) && !is_string($args[$field])) {
+				throw new InvalidArgumentException('Invalid value for '.$field);
+			}
+			if (isset($args[$field]) && is_string($args[$field])) {
+				if (!preg_match('/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/D', $args[$field], $parts) || !checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) {
+					throw new InvalidArgumentException('Invalid value for '.$field);
+				}
+			}
+		}
+		if (isset($args['planned_workload'])) {
+			$hours = $args['planned_workload'];
+			if (!is_numeric($hours) || !is_finite((float) $hours) || $hours < 0 || $hours > $write['update']['planned_workload']['maximum']) {
+				throw new InvalidArgumentException('Invalid value for planned_workload');
+			}
+		}
+		if (isset($args['progress'])) {
+			$progress = $args['progress'];
+			if ((!is_int($progress) && !(is_string($progress) && ctype_digit($progress))) || $progress < 0 || $progress > 100) {
+				throw new InvalidArgumentException('Invalid value for progress');
+			}
+			$args['progress'] = (int) $progress;
+		}
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
+		$normalized = $this->normaliseCreateExtras($args, $write);
+		if (array_diff_key($args, $normalized)) {
+			throw new InvalidArgumentException('Invalid task date');
+		}
+		return $normalized;
+	}
+
+	/**
+	 * Check task dates, parent project write access and automatic closure settings.
+	 *
+	 * @param array<string,mixed> $args Normalized update arguments
+	 * @param Task $parent Existing task
+	 * @return void
+	 * @throws InvalidArgumentException When the edit is not safe
+	 */
+	private function validateTaskUpdate(array $args, $parent)
+	{
+		if (getDolGlobalString('PROJECT_CLASSIFY_CLOSED_WHEN_ALL_TASKS_DONE')) {
+			throw new InvalidArgumentException('Task updates are unavailable while automatic project closure is enabled');
+		}
+		$project = $this->fetchBusinessObject('Project', (int) $parent->fk_project);
+		if (!$project || !$this->canAccessWriteObject(['project', '', ''], (int) $project->id) || !$this->canWriteProject($project)) {
+			throw new InvalidArgumentException('Access denied to project');
+		}
+		if (!in_array($project->status ?? null, [0, 1, '0', '1'], true)) {
+			throw new InvalidArgumentException('Only draft or open projects can be edited by this tool');
+		}
+		$start = array_key_exists('date_start', $args) ? $args['date_start'] : $parent->date_start;
+		$end = array_key_exists('date_end', $args) ? $args['date_end'] : $parent->date_end;
+		if ($start && $end && $end < $start) {
+			throw new InvalidArgumentException('End date must not precede start date');
+		}
+	}
+
+	/**
 	 * Normalise and validate partial updates without creation defaults.
 	 *
 	 * @param array<string,mixed> $args Incoming arguments
@@ -5051,6 +5144,9 @@ class ToolApiBridge extends McpTool
 			}
 			$args = array_merge($body, $args);
 		}
+		if (!empty($write['task_update'])) {
+			$args = $this->normaliseTaskUpdateInput($args, $write);
+		}
 		$idkey = $write['parent'];
 		$refkey = $write['ref'];
 		$hasid = array_key_exists($idkey, $args);
@@ -5073,7 +5169,8 @@ class ToolApiBridge extends McpTool
 			$types = (array) $write['update'][$field]['type'];
 			$valid = ($value === null && in_array('null', $types, true))
 				|| (is_string($value) && in_array('string', $types, true))
-				|| (is_int($value) && in_array('integer', $types, true) && $value >= ($write['update'][$field]['minimum'] ?? 0))
+				|| (is_int($value) && in_array('integer', $types, true) && $value >= ($write['update'][$field]['minimum'] ?? 0) && $value <= ($write['update'][$field]['maximum'] ?? PHP_INT_MAX))
+				|| (is_int($value) && in_array('number', $types, true) && !empty($write['task_update']))
 				|| (is_array($value) && in_array('object', $types, true) && !array_filter(array_keys($value), 'is_int'));
 			$definition = $write['update'][$field];
 			if (is_string($value)) {
@@ -5102,6 +5199,9 @@ class ToolApiBridge extends McpTool
 		}
 		if (!empty($write['project_update'])) {
 			$this->validateProjectUpdate($args, $parent);
+		}
+		if (!empty($write['task_update'])) {
+			$this->validateTaskUpdate($args, $parent);
 		}
 		foreach (($write['references'] ?? []) as $field => $access) {
 			if (!empty($changes[$field]) && !$this->canAccessWriteObject($access, (int) $changes[$field])) {
@@ -5656,6 +5756,12 @@ class ToolApiBridge extends McpTool
 			}
 			if (!empty($write['project_update'])) {
 				$context = (string) $parent->title;
+			} elseif (!empty($write['task_update'])) {
+				$project = $this->fetchBusinessObject('Project', (int) $parent->fk_project);
+				if (!$project) {
+					return 'Record not found';
+				}
+				$context = $parent->label.' - '.$project->ref.' - '.$project->title;
 			} else {
 				$supplier = $this->fetchBusinessObject('Societe', (int) $parent->socid);
 				$context = $supplier ? $supplier->name : '';
@@ -5671,6 +5777,14 @@ class ToolApiBridge extends McpTool
 						foreach ($args[$field] as $key => $value) {
 							$changes[] = $label.'.'.$key.': '.json_encode($old[$key] ?? null, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES).' → '.json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 						}
+					} elseif (!empty($write['task_update']) && $field === 'planned_workload') {
+						$before = is_numeric($old) ? ((float) $old) / 3600 : null;
+						$after = is_numeric($args[$field]) ? ((float) $args[$field]) / 3600 : null;
+						$changes[] = $label.': '.json_encode($before).' → '.json_encode($after);
+					} elseif (!empty($write['task_update']) && in_array($field, $write['preview_dates'], true)) {
+						$before = is_numeric($old) ? dol_print_date($old, 'standard', 'tzuserrel') : 'null';
+						$after = is_numeric($args[$field]) ? dol_print_date($args[$field], 'standard', 'tzuserrel') : 'null';
+						$changes[] = $label.': '.$before.' → '.$after;
 					} elseif (!empty($write['preview_objects'][$field])) {
 						// A linked record by its ref and label, "none" when unlinked.
 						$changes[] = $label.': '.$this->previewObjectName((string) $write['preview_objects'][$field], $old).' → '.$this->previewObjectName((string) $write['preview_objects'][$field], $args[$field]);
