@@ -835,3 +835,6 @@ UPDATE llx_accounting_system SET label = 'Plan comptable français des associati
 UPDATE llx_accounting_system SET label = 'Plan comptable général agricole français développé 2014' WHERE pcg_version = 'PCGAFR14-DEV' AND label = 'The developed farm accountancy french plan 2014';
 UPDATE llx_accounting_system SET label = 'Plan comptable abrégé de Nouvelle-Calédonie (PCG 1999)' WHERE pcg_version = 'PCG99-ABREGE-NC' AND label = 'The simple accountancy plan for New Caledonia (PCG 1999)';
 UPDATE llx_accounting_system SET label = 'Plan comptable de base de Nouvelle-Calédonie (PCG 1999)' WHERE pcg_version = 'PCG99-BASE-NC' AND label = 'The base accountancy plan for New Caledonia (PCG 1999)';
+
+-- v25: only a NULL cost_price falls back to the PMP (a stored 0 is used as is). Convert legacy 0 values to NULL: before v25 the product editor stored 0 when the field was cleared.
+UPDATE llx_product SET cost_price = NULL WHERE cost_price = 0;
