@@ -556,3 +556,107 @@ function getSubledgerAccountWithDefault($thirdpartyCode, $type = 'customer')
 
 	return trim(getDolGlobalString($const));
 }
+
+/**
+ * Split an amount across the calendar years covered by the billed part of a service period, prorated on the number of days in each year.
+ * The billed part starts after the part billed by previous documents, so a period billed in two halves puts the first half on the first days of the period.
+ * The share of the document year is the amount minus the shares of the other years, so the shares always sum to the amount.
+ *
+ * @param	float	$amount			Amount to split
+ * @param	string	$datestart		Start of the service period (YYYY-MM-DD, time is ignored)
+ * @param	string	$dateend		End of the service period (YYYY-MM-DD, time is ignored)
+ * @param	int		$docyear		Year of the document date
+ * @param	float	$part			Part of the period billed by the amount (0.5 for half of it)
+ * @param	float	$partbefore		Part of the period already billed by previous documents
+ * @return	array<int,array{days:float,percent:float,amount:float}>	Shares per year, empty when the whole billed part is within the document year
+ */
+function accountingSplitAmountPerYear(float $amount, string $datestart, string $dateend, int $docyear, float $part = 1, float $partbefore = 0): array
+{
+	$utc = new DateTimeZone('UTC');
+	$start = new DateTimeImmutable(substr($datestart, 0, 10), $utc);
+	$end = new DateTimeImmutable(substr($dateend, 0, 10), $utc);
+	if ($end < $start) {
+		return array();
+	}
+
+	$totaldays = $start->diff($end)->days + 1;
+	$billeddays = $part * $totaldays;
+	$billedstart = min($partbefore, 1 - $part) * $totaldays;
+	$billedend = $billedstart + $billeddays;
+	$firstyear = (int) $start->format('Y');
+	$lastyear = (int) $end->format('Y');
+	$shares = array($docyear => array('days' => 0.0, 'percent' => 0.0, 'amount' => 0.0));
+	$amountotheryears = 0.0;
+	for ($year = $firstyear; $year <= $lastyear; $year++) {
+		$yearstart = ($year == $firstyear ? 0 : $start->diff(new DateTimeImmutable($year.'-01-01', $utc))->days);
+		$yearend = ($year == $lastyear ? $totaldays : $start->diff(new DateTimeImmutable($year.'-12-31', $utc))->days + 1);
+		$days = round(min($billedend, $yearend) - max($billedstart, $yearstart), 2);
+		if ($days <= 0) {
+			continue;
+		}
+		$shares[$year] = array('days' => $days, 'percent' => round($days * 100 / $billeddays, 2), 'amount' => 0.0);
+		if ($year != $docyear) {
+			$shares[$year]['amount'] = (float) price2num($amount * $days / $billeddays, 'MT');
+			$amountotheryears += $shares[$year]['amount'];
+		}
+	}
+	if (count($shares) == 1) {
+		return array();
+	}
+	$shares[$docyear]['amount'] = (float) price2num($amount - $amountotheryears, 'MT');
+	ksort($shares);
+
+	return $shares;
+}
+
+/**
+ * Return the accounting lines of an invoice line whose service period overlaps several years, one per year with the year, days and percentage as label.
+ * The share of the document year stays on the account of the line, the shares of other years go to the given accounts with the account of the line and the year as subledger account (e.g. 6570-2028).
+ *
+ * @param	float	$amount					Amount of the invoice line
+ * @param	string	$datestart				Start of the service period
+ * @param	string	$dateend				End of the service period
+ * @param	int		$docyear				Year of the document date
+ * @param	string	$account				Account of the invoice line
+ * @param	string	$previousyearsaccount	Account of the shares of previous years
+ * @param	string	$nextyearsaccount		Account of the shares of next years
+ * @param	float	$part					Part of the period billed by the invoice line (0.5 for half of it)
+ * @param	float	$partbefore				Part of the period already billed by previous invoices
+ * @return	list<array{account:string,subledger:string,subledgeraccount:string,label:string,amount:float}>	Empty when the whole period is within the document year
+ */
+function accountingSplitLinesPerYear(float $amount, string $datestart, string $dateend, int $docyear, string $account, string $previousyearsaccount, string $nextyearsaccount, float $part = 1, float $partbefore = 0): array
+{
+	global $langs;
+
+	$lines = array();
+	foreach (accountingSplitAmountPerYear($amount, $datestart, $dateend, $docyear, $part, $partbefore) as $year => $share) {
+		if ($share['amount'] == 0) {
+			continue;
+		}
+		$label = $langs->transnoentities('AccrualShare', (string) $year, (string) $share['days'], (string) $share['percent']);
+		if ($year == $docyear) {
+			$lines[] = array('account' => $account, 'subledger' => '', 'subledgeraccount' => '', 'label' => $label, 'amount' => $share['amount']);
+		} else {
+			$lines[] = array('account' => ($year < $docyear ? $previousyearsaccount : $nextyearsaccount), 'subledger' => $account.'-'.$year, 'subledgeraccount' => $account, 'label' => $label, 'amount' => $share['amount']);
+		}
+	}
+
+	return $lines;
+}
+
+/**
+ * Return whether an account is one of the accounts set to never be split across years, or a sub-account of one of them.
+ *
+ * @param	string	$account	Account number
+ * @return	bool
+ */
+function accountingAccountIsExcludedFromSplit(string $account): bool
+{
+	foreach (explode(',', getDolGlobalString('ACCOUNTING_SPLIT_AMOUNT_EXCLUDED_ACCOUNTS')) as $excludedaccount) {
+		if ($excludedaccount !== '' && str_starts_with($account, $excludedaccount)) {
+			return true;
+		}
+	}
+
+	return false;
+}
