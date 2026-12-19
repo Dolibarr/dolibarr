@@ -484,6 +484,29 @@ class Inventory extends CommonObject
 	}
 
 	/**
+	 * Lock the record of the inventory until the end of the current transaction and return its status read from database.
+	 * Another transaction calling this method on the same inventory waits for the end of the transaction holding the lock.
+	 *
+	 * @return int		Status of the inventory in database, <0 if KO
+	 */
+	public function lockAndGetStatus()
+	{
+		$sql = "SELECT status FROM ".$this->db->prefix().$this->table_element." WHERE rowid = ".((int) $this->id)." FOR UPDATE";
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			return -1;
+		}
+		$obj = $this->db->fetch_object($resql);
+		$this->db->free($resql);
+		if (!$obj) {
+			$this->error = 'ErrorRecordNotFound';
+			return -2;
+		}
+		return (int) $obj->status;
+	}
+
+	/**
 	 * Clone and object into another one
 	 *
 	 * @param  	User 	$user      	User that creates

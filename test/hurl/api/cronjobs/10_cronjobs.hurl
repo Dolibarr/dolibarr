@@ -412,17 +412,9 @@ HTTP 503
 [Asserts]
 jsonpath "$.error" exists
 
-# Bad syntax: PIN HISTORY — pinned 400 BY-ANALOGY (family), re-pinned
-#   **503** OBSERVED 2026-12-03 (first run, user report): this instance
-#   answers bad sqlfilters syntax with the RAW-error 503 envelope
-#   (#43388 family style), NOT the forge-validation 400 — meaning the
-#   syntax error surfaces at SQL build, not at forgeSQLFromUniversal-
-#   SearchCriteria (or the forge check is laxer here). Same tally
-#   direction as supplierorders (#43388). Raw SQL-ish error text in the
-#   body is expected with the 503.
-# Change this assert deliberately, never accidentally.
+# Bad syntax: forgeSQLFromUniversalSearchCriteria validation -> 400 (#43874)
 GET http://{{hostnport}}/api/index.php/cronjobs?sqlfilters=(t.date_creation%20%3E%3A%20%272000-01-01%27)&limit=10
-HTTP 503
+HTTP 400
 [Asserts]
 jsonpath "$.error" exists
 
@@ -432,14 +424,9 @@ HTTP 200
 [Asserts]
 jsonpath "$" isCollection
 
-# sqlfilters must ALSO be validated in count mode. PIN HISTORY: pinned
-#   400 BY-ANALOGY, re-pinned **503** OBSERVED 2026-12-03 (first run,
-#   user report): the count branch surfaces bad sqlfilters syntax as
-#   the RAW-error 503 envelope too (#43388 family style) — consistent
-#   with the list-mode 503 observed the same run.
-# Change this assert deliberately, never accidentally.
+# sqlfilters must ALSO be validated in count mode -> 400 (#43874)
 GET http://{{hostnport}}/api/index.php/cronjobs?sqlfilters=(bad%20syntax)&count=1
-HTTP 503
+HTTP 400
 [Asserts]
 jsonpath "$.error" exists
 

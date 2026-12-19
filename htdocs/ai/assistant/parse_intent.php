@@ -325,8 +325,8 @@ try {
 	}
 
 	// This is to allow easy test of the parse_intent.php by calling the URL with param query=test
-	if (empty($query) && GETPOST('query', 'alphanohtml') == '/tools') {
-		$query = '/tools';
+	if (empty($query) && in_array(GETPOST('query', 'alphanohtml'), array('/tools', '/toolsmcp'))) {
+		$query = GETPOST('query', 'alphanohtml');
 	}
 
 	if (empty($query)) {
@@ -641,15 +641,35 @@ try {
 		$llmToolsBase   = $mcp->getToolsSchemaForLLM();
 
 		$s = '';
+		// '/toolsmcp': the tools allowed to the MCP server (AI_MCP_SERVER_ALLOWED_TOOLS) instead of the assistant
+		$isMcpServerList = ($query == '/toolsmcp');
 
 		// Special case we ask debug info: the tool families found into ai/tools/
-		if ($query == '/tools') {
+		if ($query == '/tools' || $query == '/toolsmcp') {
+			if ($isMcpServerList) {
+				$mcp = new McpHandler($db, $user, $conf, McpHandler::CTX_MCP_SERVER);
+				$mcp->loadTools();
+				$allToolsSchema = $mcp->getToolsSchema();
+				$llmToolsBase   = $mcp->getToolsSchemaForLLM();
+			}
 			$s .= '<div class="ai-tools-debug">';
 			$s .= '<strong>Tool families loaded ('.count($mcp->loadedTools).')</strong>';
 			$s .= '<ul class="small">';
-			// Tools allowed by the setup of the assistant (system tools are always allowed)
-			$allowedToolNames = McpHandler::resolveAllowList(getDolGlobalString('AI_ASSISTANT_ALLOWED_TOOLS'), array_keys($mcp->toolsByName));
+			// Tools allowed by the setup of the assistant or of the MCP server (system tools are always allowed)
+			$allowedToolNames = McpHandler::resolveAllowList(getDolGlobalString($isMcpServerList ? 'AI_MCP_SERVER_ALLOWED_TOOLS' : 'AI_ASSISTANT_ALLOWED_TOOLS'), array_keys($mcp->toolsByName));
+			// System families (conversation...) are shown last, like their tools in the list below
+			$sortedToolFamilies = array();
 			foreach ($mcp->loadedTools as $familyKey => $familyInstance) {
+				if (!(method_exists($familyInstance, 'isSystem') && $familyInstance->isSystem())) {
+					$sortedToolFamilies[$familyKey] = $familyInstance;
+				}
+			}
+			foreach ($mcp->loadedTools as $familyKey => $familyInstance) {
+				if (method_exists($familyInstance, 'isSystem') && $familyInstance->isSystem()) {
+					$sortedToolFamilies[$familyKey] = $familyInstance;
+				}
+			}
+			foreach ($sortedToolFamilies as $familyKey => $familyInstance) {
 				/** @param object $instance */
 				$toolNamesInFamily = array_keys(array_filter($mcp->toolsByName, function ($instance) use ($familyInstance): bool {
 					return $instance === $familyInstance;
@@ -659,7 +679,7 @@ try {
 				$nbInFamily = count($toolNamesInFamily) - $nbDisabled;
 				$s .= '<li><strong>'.dol_escape_htmltag((string) $familyKey).'</strong> <span class="opacitymedium">'.dol_escape_htmltag(get_class($familyInstance)).' - '.$nbInFamily.' tool(s)</span>';
 				if ($nbDisabled > 0) {
-					$s .= '<br><span class="opacitymedium">... '.$nbDisabled.' other tool(s) are disabled in the AI assistant setup</span>';
+					$s .= '<br><span class="opacitymedium">... '.$nbDisabled.' other tool(s) are disabled in the '.($isMcpServerList ? 'MCP server' : 'AI assistant').' setup</span>';
 				}
 				$s .= '</li>';
 			}
@@ -702,12 +722,15 @@ try {
 
 
 		// Special case we ask debug info
-		if ($query == '/tools') {
-			// Then the tools as sent to the LLM, one folded block per tool, its
-			// parameters as indented JSON.
-			$s .= '<div><strong>Selection</strong> <span class="small">mode '.dol_escape_htmltag($toolSelection['mode']).', objects: '.dol_escape_htmltag(implode(', ', $toolSelection['objects']) ?: '-').'</span></div>';
-			$s .= '<strong>Tools sent to the LLM ('.count($toolsForLLM).')</strong>';
-			foreach ($toolsForLLM as $toolDef) {
+		if ($query == '/tools' || $query == '/toolsmcp') {
+			// Then the complete list of tools, one folded block per tool, its parameters as indented JSON:
+			// the tools of the assistant, that may be sent to the LLM, then the system tools, that never are.
+			// The query '/tools' or '/toolsmcp' matches no business object, so the selection it would give is not shown.
+			$systemTools = array_values(array_filter($allToolsSchema, /** @param array<string,mixed> $toolDef */ static function (array $toolDef): bool {
+				return !empty($toolDef['is_system']);
+			}));
+			$s .= '<strong>Tools of the '.($isMcpServerList ? 'MCP server' : 'assistant').' ('.count($llmToolsBase).')</strong>';
+			foreach ($llmToolsBase as $toolDef) {
 				$toolName = (string) ($toolDef['name'] ?? '');
 				$s .= '<details class="ai-tools-tool">';
 				$s .= '<summary><strong>'.dol_escape_htmltag($toolName).'</strong>';
@@ -716,7 +739,25 @@ try {
 				}
 				$s .= '</summary>';
 				$s .= '<div class="small">'.dol_nl2br(dol_escape_htmltag((string) ($toolDef['description'] ?? ''), 1, 1)).'</div>';
-				$s .= '<pre class="small">'.dol_escape_htmltag((string) json_encode($toolDef['parameters'] ?? array(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 1, 1).'</pre>';
+				$s .= '<pre class="small">'.dol_escape_htmltag((string) json_encode($toolDef['inputSchema'] ?? $toolDef['parameters'] ?? array(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 1, 1).'</pre>';
+				$s .= '</details>';
+			}
+			// The MCP server never offers the system tools (answer channels of the chat only)
+			if ($isMcpServerList) {
+				$systemTools = array();
+			} else {
+				$s .= '<strong>'.dol_escape_htmltag($langs->trans('SystemTools')).' ('.count($systemTools).')</strong>';
+			}
+			foreach ($systemTools as $toolDef) {
+				$toolName = (string) ($toolDef['name'] ?? '');
+				$s .= '<details class="ai-tools-tool">';
+				$s .= '<summary><strong>'.dol_escape_htmltag($toolName).'</strong>';
+				if (isset($mcp->toolsByName[$toolName])) {
+					$s .= ' <span class="opacitymedium small">'.dol_escape_htmltag(get_class($mcp->toolsByName[$toolName])).'</span>';
+				}
+				$s .= '</summary>';
+				$s .= '<div class="small">'.dol_nl2br(dol_escape_htmltag((string) ($toolDef['description'] ?? ''), 1, 1)).'</div>';
+				$s .= '<pre class="small">'.dol_escape_htmltag((string) json_encode($toolDef['inputSchema'] ?? $toolDef['parameters'] ?? array(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 1, 1).'</pre>';
 				$s .= '</details>';
 			}
 			$s .= '</div>';
@@ -726,7 +767,7 @@ try {
 			$finalResponse = [
 				"tool" => "respond_to_user",
 				"arguments" => [
-					"message" => count($toolsForLLM)." tool(s)",
+					"message" => count($llmToolsBase)." tool(s)",
 					"html" => $s
 				]
 			];

@@ -2164,6 +2164,10 @@ ul.attendees li {
 	margin-right: 2px;		/* left must be same than right to keep checkbox centered */
 	vertical-align: middle;
 }
+input[type="checkbox"].checkallactions {	/* Higher priority than the generic input[type="checkbox"] rules that have asymmetric margins */
+	margin-left: 2px;
+	margin-right: 2px;
+}
 select.flat.selectlimit {
 	width: 102px;
 	text-align: end;
@@ -3021,6 +3025,10 @@ td.showDragHandle {
 	white-space: nowrap;
 	min-width: 10px;
 }
+/* Disable native scroll when touching the drag handle, so drag and drop works on touch screens */
+td.tdlineupdown:has(.linegripimg) {
+	touch-action: none;
+}
 
 
 /* ============================================================================== */
@@ -3075,6 +3083,7 @@ td.showDragHandle {
 		box-sizing: border-box;
 		height: calc(100vh - <?php echo $heighttopmenu; ?>px);
 		overflow: auto;
+		position: relative;		/* Containing block of the absolute popups (column selector, AI tools, ...), so they move with the scroll of #id-right */
 	}
 	#id-right > div.fiche {
 		min-width: min-content;		/* The fiche grows with a wide list, so its right margin stays visible at the end of the horizontal scroll */
@@ -4789,6 +4798,11 @@ div.tabBar.tabBarNoTop {
 	border-top: 0;
 }
 
+/* tabBar with a tabs bar just before it */
+div.tabs + div.tabBar {
+	padding-top: 20px;
+}
+
 /* tabBar used for creation/update/send forms */
 div.tabBarWithBottom {
 	padding-bottom: 18px;
@@ -5407,7 +5421,7 @@ table.liste th, table.noborder th, table.noborder tr.liste_titre td, table.nobor
 	padding: 6px 10px 6px 12px;			/* t r b l */
 }
 td.linecoldescription {
-	padding: 6px 10px 6px 12px !important;			/* t r b l */
+	padding: 10px 10px 6px 12px !important;			/* t r b l */
 }
 table.tableforfield td, .tagtr.table-border-row .tagtd, table.border.margintable .trforfield td {
 	padding: 2px 8px 2px 10px;			/* t r b l */
@@ -6279,6 +6293,21 @@ tr.box_titre td.boxclose {
 img.boxhandle, img.boxclose {
 	padding-left: 5px;
 }
+.boxtitlecontainer {
+	display: flex;
+	align-items: center;
+}
+.boxtitlecontainer .boxtitletext {		/* width 0 + flex-grow: title fills the free space but never enlarges the box */
+	flex: 1 1 0;
+	width: 0;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.boxtitlecontainer div.boxclose {
+	flex: 0 0 auto;
+}
 
 .formboxfilter {
 	vertical-align: middle;
@@ -6766,6 +6795,7 @@ a.impayee:hover { font-weight: bold; color: #550000; }
  */
 
 .opened-dash-board-wrap {
+	margin-top: 10px;
 	margin-bottom: 25px;
 }
 
@@ -7584,6 +7614,25 @@ td.peruser_holiday_imp {
 .cal_available { background: #0060d450; }
 .cal_chosen { background: #0060d4; }
 
+<?php
+if (getDolGlobalString('THEME_DARKMODEENABLED')) {
+	print "/* For dark mode */\n";
+	if (getDolGlobalInt('THEME_DARKMODEENABLED') != 2) {
+		print "@media (prefers-color-scheme: dark) {";	// To test, click on the 3 dots menu, then Other options then Display then emulate prefer-color-schemes
+	} else {
+		print "@media not print {";
+	} ?>
+	.cal_current_month, .cal_current_month_peruserleft, .cal_other_month {
+		background: var(--colorbackbody);
+	}
+	.cal_past_month {
+		background: var(--colorbacklinepair2);
+	}
+	<?php
+	print '}';
+}
+?>
+
 
 /* ============================================================================== */
 /*  UI features                                                                   */
@@ -7669,6 +7718,19 @@ td.peruser_holiday_imp {
 		   cursor:pointer;
 		 }
 .ui-autocomplete-input { margin: 0; padding: 4px; }
+
+/* On smartphones, the combo list must take the full width and wrap long labels, */
+/* because the width set inline by jQuery UI according to the content can be larger than the screen */
+@media only screen and (max-width: 570px) {
+	.ui-autocomplete {
+		left: 10px !important;
+		right: 10px !important;
+		width: auto !important;
+	}
+	.ui-autocomplete ul li {
+		height: auto;
+	}
+}
 
 
 /* ============================================================================== */
@@ -7998,6 +8060,11 @@ body > div.cke_screen_reader_only {
 	.cke_inner:not(.cke_maximized) .cke_button:not(.cke_button__maximize) {
 		display: none;
 	}
+}
+
+td.linecoldescription #cke_dp_desc, td.linecoldescription #cke_product_desc {
+	margin-bottom: 0px;
+	margin-top: 10px;
 }
 
 
@@ -10431,6 +10498,9 @@ table.jPicker {
 	span.select2.select2-container.select2-container--default {
 		width: auto !important;
 		max-width: 100%;	/* with width auto, a long tag of a multiselect must not enlarge the combo outside its parent */
+	}
+	div.divsearchfield span.select2.select2-container.select2-container--default {
+		min-width: 100px;	/* with width auto, an empty filter combo of a list would be too small */
 	}
 	li.select2-selection__choice {
 		max-width: 100%;

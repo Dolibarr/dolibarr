@@ -205,12 +205,16 @@ class AllTests
 		$suite->addTestSuite('ApiListStatusFilterTest');
 		require_once dirname(__FILE__).'/ApiListCountTest.php';
 		$suite->addTestSuite('ApiListCountTest');
+		require_once dirname(__FILE__).'/ApiColumnValidationTest.php';
+		$suite->addTestSuite('ApiColumnValidationTest');
 		require_once dirname(__FILE__).'/ApiSupplierOrderHeaderUpdateTest.php';
 		$suite->addTestSuite('ApiSupplierOrderHeaderUpdateTest');
 		//require_once dirname(__FILE__).'/AiMcpWireTest.php';
 		//$suite->addTestSuite('AiMcpWireTest');
 		//require_once dirname(__FILE__).'/AiWriteConfirmationTest.php';
 		//$suite->addTestSuite('AiWriteConfirmationTest');
+		require_once dirname(__FILE__).'/RestlerValidatorTest.php';
+		$suite->addTestSuite('RestlerValidatorTest');
 		require_once dirname(__FILE__).'/CompanyLibTest.php';
 		$suite->addTestSuite('CompanyLibTest');
 		require_once dirname(__FILE__).'/CreditorRefLibTest.php';
@@ -476,6 +480,13 @@ class AllTests
 
 		require_once dirname(__FILE__).'/AccountingAccountTest.php';
 		$suite->addTestSuite('AccountingAccountTest');
+
+		require_once dirname(__FILE__).'/LetteringTest.php';
+		$suite->addTestSuite('LetteringTest');
+
+		require_once dirname(__FILE__).'/FiscalyearTest.php';
+		$suite->addTestSuite('FiscalyearTest');
+
 		require_once dirname(__FILE__).'/AccountancyCategoryTest.php';
 		$suite->addTestSuite('AccountancyCategoryTest');
 		require_once dirname(__FILE__).'/AssetModelTest.php';
@@ -483,8 +494,10 @@ class AllTests
 		require_once dirname(__FILE__).'/AssetTest.php';
 		$suite->addTestSuite('AssetTest');
 
-		require_once dirname(__FILE__).'/BlockedLogAndLNETest.php';
-		$suite->addTestSuite('BlockedLogAndLNETest');
+		require_once dirname(__FILE__).'/BlockedLogTest.php';
+		$suite->addTestSuite('BlockedLogTest');
+		require_once dirname(__FILE__).'/BlockedLogCertTest.php';
+		$suite->addTestSuite('BlockedLogCertTest');
 
 		if ($filter !== 'PHPUNIT_DISABLE_API' && !getenv('PHPUNIT_DISABLE_API')) {
 			print "Run test on APIs.\n";
@@ -498,6 +511,8 @@ class AllTests
 			$suite->addTestSuite('RestAPIAgendaEventsGetTest');
 			require_once dirname(__FILE__).'/RestAPIContactTest.php';
 			$suite->addTestSuite('RestAPIContactTest');
+			require_once dirname(__FILE__).'/RestAPIThirdpartyTest.php';
+			$suite->addTestSuite('RestAPIThirdpartyTest');
 			require_once dirname(__FILE__).'/RestAPIDocumentTest.php';
 			$suite->addTestSuite('RestAPIDocumentTest');
 			require_once dirname(__FILE__).'/RestAPIMoTest.php';
@@ -567,6 +582,8 @@ class AllTests
 		$suite->addTestSuite('FormAdminTest');
 		require_once dirname(__FILE__).'/FormTest.php';
 		$suite->addTestSuite('FormTest');
+		require_once dirname(__FILE__).'/FormSetupTest.php';
+		$suite->addTestSuite('FormSetupTest');
 
 
 		// Payment services
@@ -604,6 +621,8 @@ class AllTests
 			$suite->addTestSuite('CodingSqlTest');
 			require_once dirname(__FILE__).'/CodingPhpTest.php';
 			$suite->addTestSuite('CodingPhpTest');
+			require_once dirname(__FILE__).'/HiddenConfListTest.php';
+			$suite->addTestSuite('HiddenConfListTest');
 		} else {
 			print "Check on source code has been disabled by parameter or env var 'PHPUNIT_DISABLE_SOURCE_SCAN'.\n";
 		}

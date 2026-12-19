@@ -245,6 +245,17 @@ HTTP 200
 [Asserts]
 jsonpath "$" count <= 10
 
+# sqlfilters with a bad syntax or an unknown column is a client error -> 400
+GET http://{{hostnport}}/api/index.php/memberstypes?sqlfilters=(t.rowid%20%3E%3A%20%271%27)&limit=10
+HTTP 400
+[Asserts]
+jsonpath "$.error" exists
+
+GET http://{{hostnport}}/api/index.php/memberstypes?sqlfilters=(t.nosuchcolumn%3A%3D%3A%271%27)&limit=10
+HTTP 400
+[Asserts]
+jsonpath "$.error" exists
+
 # properties projection
 GET http://{{hostnport}}/api/index.php/memberstypes?properties=id%2Clabel&limit=2
 HTTP 200

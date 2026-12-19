@@ -25,6 +25,7 @@
  * Copyright (C) 2026		Anthony Berton		<anthony.berton@bb2a.fr>
 
  * Copyright (C) 2026		José MARTINEZ			<jose.martinez@pichinov.com>
+ * Copyright (C) 2026		Joachim Kueter			<git-jk@bloxera.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -1939,7 +1940,7 @@ abstract class CommonObject
 	{
 		global $langs;
 
-		$langs->loadLangs(array('bills', 'contracts', 'interventions', 'orders', 'projects', 'propal', 'ticket', 'agenda'));
+		$langs->loadLangs(array('bills', 'contracts', 'interventions', 'orders', 'projects', 'propal', 'ticket', 'agenda', 'companies', 'eventorganization', 'products', 'resource', 'sendings', 'stocks'));
 
 		$tab = array();
 
@@ -6823,11 +6824,14 @@ abstract class CommonObject
 			return -1;
 		}
 
-		// Increase limit for PDF build
-		$err = error_reporting();
-		error_reporting(0);
-		@set_time_limit(120);
-		error_reporting($err);
+		// Increase limit for PDF build. Never reduce a higher or unlimited (0) limit: on Windows, the limit counts the real time.
+		$max_execution_time = (int) ini_get('max_execution_time');
+		if ($max_execution_time > 0) {
+			$err = error_reporting();
+			error_reporting(0);
+			@set_time_limit(max(120, $max_execution_time));
+			error_reporting($err);
+		}
 
 		// If selected model is a filename template (then $modele="modelname" or "modelname:filename")
 		$tmp = explode(':', $modele, 2);
@@ -7171,11 +7175,12 @@ abstract class CommonObject
 	 */
 	public function addThumbs($file, $quality = 50)
 	{
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/images.lib.php';
+
 		$file_osencoded = dol_osencode($file);
 
-		if (file_exists($file_osencoded)) {
-			require_once DOL_DOCUMENT_ROOT.'/core/lib/images.lib.php';
-
+		// Not an image file name (e.g. a PDF renamed on a Documents tab): nothing to do
+		if (file_exists($file_osencoded) && image_format_supported($file) >= 0) {
 			$tmparraysize = getDefaultImageSizes();
 			$maxwidthsmall = $tmparraysize['maxwidthsmall'];
 			$maxheightsmall = $tmparraysize['maxheightsmall'];
@@ -13351,8 +13356,16 @@ abstract class CommonObject
 
 		// Clean and check root path
 		if (empty($rootdir)) {
-			$element = $this->element;
-			$rootdir = $conf->$element->multidir_output[$this->entity];
+			// The configuration object of a module is not always named like the element of the
+			// object (fichinter is ficheinter, shipping is expedition, ...), so we use the
+			// standard helper to get the directory of the module.
+			$rootdir = getMultidirOutput($this, $this->element, 0, 'output');
+			if (!is_string($rootdir) || strpos($rootdir, 'error-') === 0) {
+				$rootdir = '';
+			} else {
+				// The helper concatenates the directory of the module and its subdirectory
+				$rootdir = preg_replace('#/+#', '/', $rootdir);
+			}
 		}
 		if (!empty($rootdir)) {
 			$rootdir = rtrim($rootdir, '/') . '/';

@@ -217,7 +217,12 @@ class SupplierInvoices extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve supplier invoice list : ' . $this->db->lasterror());
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('t' => 'facture_fourn', 'ef' => 'facture_fourn_extrafields'));
+			if ($errorcol !== '') {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
+			dol_syslog(__METHOD__.' SQL error when retrieving supplier invoice list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieve supplier invoice list');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
@@ -321,6 +326,7 @@ class SupplierInvoices extends DolibarrApi
 	 * @phpstan-param ?array<string,string> $request_data
 	 * @return 	Object|false				Updated object
 	 *
+	 * @throws RestException 400	A protected or locked field was changed
 	 * @throws RestException 403
 	 * @throws RestException 404
 	 */
@@ -346,6 +352,23 @@ class SupplierInvoices extends DolibarrApi
 		// Keep the previous values so triggers on BILL_SUPPLIER_MODIFY can see what changed
 		$this->invoice->oldcopy = dol_clone($this->invoice, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty
 
+		// Fields that are computed, or changed by dedicated routes, with the property of the invoice that holds them.
+		// They can be sent back unchanged (for example from the result of a GET), but not changed.
+		$protectedfields = array(
+			'ref' => 'ref', 'status' => 'status', 'statut' => 'status', 'fk_statut' => 'status', 'paid' => 'paid', 'paye' => 'paid',
+			'total_ht' => 'total_ht', 'total_tva' => 'total_tva', 'total_localtax1' => 'total_localtax1', 'total_localtax2' => 'total_localtax2', 'total_ttc' => 'total_ttc',
+			'multicurrency_total_ht' => 'multicurrency_total_ht', 'multicurrency_total_tva' => 'multicurrency_total_tva', 'multicurrency_total_ttc' => 'multicurrency_total_ttc',
+			'multicurrency_total_localtax1' => 'multicurrency_total_localtax1', 'multicurrency_total_localtax2' => 'multicurrency_total_localtax2',
+		);
+		// Fields that can't be changed once the invoice is validated, as on the supplier invoice card (the date stays editable until the invoice is closed)
+		$fieldslockedifnotdraft = array('socid' => 'socid', 'type' => 'type', 'fk_facture_source' => 'fk_facture_source');
+		if ($this->invoice->status >= FactureFournisseur::STATUS_CLOSED) {
+			$fieldslockedifnotdraft = array_merge($fieldslockedifnotdraft, array('date' => 'date', 'datef' => 'date'));
+		}
+		if ($this->invoice->status != FactureFournisseur::STATUS_DRAFT) {
+			$protectedfields = array_merge($protectedfields, $fieldslockedifnotdraft);
+		}
+
 		foreach ($request_data as $field => $value) {
 			if ($field == 'id') {
 				continue;
@@ -353,6 +376,28 @@ class SupplierInvoices extends DolibarrApi
 			if ($field === 'caller') {
 				// Add a mention of caller so on trigger called after action, we can filter to avoid a loop if we try to sync back again with the caller
 				$this->invoice->context['caller'] = sanitizeVal($request_data['caller'], 'aZ09');
+				continue;
+			}
+			if ($field == 'lines') {
+				// Lines are not saved by update(), they are changed with the routes of lines
+				continue;
+			}
+			if (array_key_exists($field, $protectedfields)) {
+				$property = $protectedfields[$field];
+				$currentvalue = $this->invoice->$property ?? null;
+				if ($property == 'date') {
+					$newdate = is_numeric($value) ? (int) $value : (int) dol_stringtotime((string) $value);
+					$changed = ($newdate != (int) $currentvalue);
+				} elseif (empty($value) && empty($currentvalue)) {
+					$changed = false;	// For example 0 sent for a property that is null
+				} elseif (is_numeric($value) && is_numeric($currentvalue)) {
+					$changed = ((float) price2num($value, 'MT') != (float) price2num($currentvalue, 'MT'));
+				} else {
+					$changed = ((string) $value !== (string) $currentvalue);
+				}
+				if ($changed) {
+					throw new RestException(400, "Field '".$field."' can't be changed with this method".(array_key_exists($field, $fieldslockedifnotdraft) ? ' once the invoice is validated' : ''));
+				}
 				continue;
 			}
 			if ($field == 'socid' && (int) $value != $this->invoice->socid) {
@@ -497,15 +542,16 @@ class SupplierInvoices extends DolibarrApi
 	 * @since	22.0.0	Initial implementation
 	 *
 	 * @param   int     $id             Id of supplier invoice
-	 * @param   int     $idwarehouse    Warehouse ID
+	 * @param   int     $idwarehouse    Warehouse ID used to reverse the stock movements. Mandatory when stock is changed on supplier invoice validation and the invoice has products
 	 * @param   int     $notrigger      1=Does not execute triggers, 0= execute triggers
 	 * @return  Object                  Object with cleaned properties
 	 *
 	 * @url POST    {id}/settodraft
 	 *
-	 * @throws RestException 304
+	 * @throws RestException 304	Invoice already draft
+	 * @throws RestException 400	Invoice not validated, with payments, exported to accounting, or warehouse missing
 	 * @throws RestException 403
-	 * @throws RestException 404
+	 * @throws RestException 404	Invoice or warehouse not found
 	 * @throws RestException 500 System error
 	 */
 	public function settodraft($id, $idwarehouse = -1, $notrigger = 0)
@@ -520,6 +566,34 @@ class SupplierInvoices extends DolibarrApi
 
 		if (!DolibarrApi::_checkAccessToResource('fournisseur', $id, 'facture_fourn', 'facture')) {
 			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
+		}
+
+		// Same checks as action confirm_edit of fourn/facture/card.php
+		if ($this->invoice->status == FactureFournisseur::STATUS_DRAFT) {
+			throw new RestException(304, 'Nothing done. The invoice is already draft');
+		}
+		if ($this->invoice->status != FactureFournisseur::STATUS_VALIDATED) {
+			throw new RestException(400, 'Only a validated invoice can be set back to draft');
+		}
+		if (price2num($this->invoice->getSommePaiement(), 'MT') != 0) {
+			throw new RestException(400, 'An invoice with payments can not be set back to draft');
+		}
+		if ($this->invoice->getVentilExportCompta()) {
+			throw new RestException(400, 'An invoice with lines exported in accountancy can not be set back to draft');
+		}
+
+		if (isModEnabled('stock') && getDolGlobalString('STOCK_CALCULATE_ON_SUPPLIER_BILL')) {
+			$qualified_for_stock_change = $this->invoice->hasProductsOrServices(getDolGlobalString('STOCK_SUPPORTS_SERVICES') ? 1 : 2);
+			if ($qualified_for_stock_change) {
+				if ($idwarehouse <= 0) {
+					throw new RestException(400, 'Warehouse ID is mandatory to reverse stock movements');
+				}
+				require_once DOL_DOCUMENT_ROOT.'/product/stock/class/entrepot.class.php';
+				$warehouse = new Entrepot($this->db);
+				if ($warehouse->fetch((int) $idwarehouse) <= 0) {
+					throw new RestException(404, 'Warehouse not found');
+				}
+			}
 		}
 
 		$result = $this->invoice->setDraft(DolibarrApiAccess::$user, $idwarehouse, $notrigger);
@@ -701,13 +775,14 @@ class SupplierInvoices extends DolibarrApi
 	 * @since	23.0.0	Initial implementation
 	 *
 	 * @param   int     $id             Supplier invoice ID
-	 * @param   string  $close_code     Optional close code (e.g. discount/escompte case)
+	 * @param   string  $close_code     Close code, only to close an invoice partially paid: 'discount_vat', 'badsupplier' or 'other'. Leave empty if the invoice has no remain to pay.
 	 * @param   string  $close_note     Optional close note/comment
 	 * @return  Object                  Object with cleaned properties
 	 *
 	 * @url POST {id}/settopaid
 	 *
-	 * @throws RestException 304
+	 * @throws RestException 304 Invoice is already paid
+	 * @throws RestException 400 Invoice is not validated, still has an amount to pay without close code, or close code is not allowed
 	 * @throws RestException 403
 	 * @throws RestException 404
 	 * @throws RestException 500 System error
@@ -719,13 +794,52 @@ class SupplierInvoices extends DolibarrApi
 		}
 
 		$result = $this->invoice->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Supplier invoice not found');
 		}
 
 		if (!DolibarrApi::_checkAccessToResource('fournisseur', $this->invoice->id, 'facture_fourn', 'facture')) {
 			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
 		}
+
+		// Same conditions as the buttons "Classify paid" and "Classify paid partially" of the supplier invoice card
+		if ($this->invoice->paid == 1 || $this->invoice->status == FactureFournisseur::STATUS_CLOSED) {
+			throw new RestException(304, 'Supplier invoice is already paid');
+		}
+		if ($this->invoice->status != FactureFournisseur::STATUS_VALIDATED) {
+			throw new RestException(400, 'Supplier invoice must be validated to be classified as paid');
+		}
+
+		$totalpaid = $this->invoice->getSommePaiement();
+		$totalcreditnotes = $this->invoice->getSumCreditNotesUsed();
+		$totaldeposits = $this->invoice->getSumDepositsUsed();
+		$resteapayer = (float) price2num($this->invoice->total_ttc - $totalpaid - $totalcreditnotes - $totaldeposits, 'MT');
+		$canpaidevenifpartially = (getDolGlobalString('SUPPLIER_INVOICE_CAN_SET_PAID_EVEN_IF_PARTIALLY_PAID') && $this->invoice->total_ttc == $resteapayer);
+
+		if (empty($close_code)) {
+			if ($this->invoice->type == FactureFournisseur::TYPE_CREDIT_NOTE) {
+				$canbepaid = ($resteapayer >= 0);
+			} elseif ($this->invoice->type == FactureFournisseur::TYPE_DEPOSIT) {
+				$canbepaid = ($this->invoice->total_ttc > 0 && ($resteapayer == 0 || $canpaidevenifpartially));
+			} else {
+				$canbepaid = ($resteapayer <= 0 || $canpaidevenifpartially);
+			}
+			if (!$canbepaid) {
+				throw new RestException(400, 'Supplier invoice still has an amount to pay. Give a close_code (discount_vat, badsupplier or other) to close it partially paid');
+			}
+		} else {
+			$allowedclosecodes = array(FactureFournisseur::CLOSECODE_DISCOUNTVAT, FactureFournisseur::CLOSECODE_BADCREDIT, FactureFournisseur::CLOSECODE_OTHER);
+			if (!in_array($close_code, $allowedclosecodes, true)) {
+				throw new RestException(400, 'Bad value for close_code. Allowed values are: '.implode(', ', $allowedclosecodes));
+			}
+			if ($resteapayer <= 0 || $canpaidevenifpartially) {
+				throw new RestException(400, 'A close_code can be given only for a supplier invoice partially paid');
+			}
+			if ($totalpaid <= 0 && $totalcreditnotes <= 0) {
+				throw new RestException(400, 'Supplier invoice has no payment nor credit note. It can be abandoned instead of classified as paid');
+			}
+		}
+		$close_note = sanitizeVal($close_note, 'restricthtml');
 
 		$result = $this->invoice->setPaid(DolibarrApiAccess::$user, $close_code, $close_note);
 		if ($result == 0) {
@@ -1170,6 +1284,9 @@ class SupplierInvoices extends DolibarrApi
 	/**
 	 * Update a line to a given supplier invoice
 	 *
+	 * A field absent from the request keeps the value of the line. If tva_tx is absent, the VAT code of the line is kept.
+	 * A tva_tx without code (e.g. '20' instead of '20 (CODE)') can be completed with a vat_src_code field.
+	 *
 	 * @since	12.0.0	Initial implementation
 	 *
 	 * @param int   $id             Id of supplier invoice to update
@@ -1222,12 +1339,31 @@ class SupplierInvoices extends DolibarrApi
 			$request_data->ref_supplier = sanitizeVal($request_data->ref_supplier);
 		}
 
+		// Keep the VAT code: if tva_tx is absent, reuse the rate and code of the line; a vat_src_code field is appended to a tva_tx without code
+		if (isset($request_data->tva_tx)) {
+			$vatrate = (string) $request_data->tva_tx;
+			$vat_src_code = isset($request_data->vat_src_code) ? sanitizeVal($request_data->vat_src_code, 'alphanohtml') : '';
+		} else {
+			$vatrate = (string) $invoiceline->tva_tx;
+			$vat_src_code = isset($request_data->vat_src_code) ? sanitizeVal($request_data->vat_src_code, 'alphanohtml') : (string) $invoiceline->vat_src_code;
+		}
+		if ($vat_src_code !== '' && !preg_match('/\(.*\)/', $vatrate)) {
+			$vatrate .= ' ('.$vat_src_code.')';
+		}
+
+		$array_options = array();
+		if (isset($request_data->array_options) && is_array($request_data->array_options)) {
+			foreach ($request_data->array_options as $index => $val) {
+				$array_options[$index] = $this->_checkValExtrafieldsForAPI($index, $val, $invoiceline);
+			}
+		}
+
 		// A field absent from the request keeps the value of the line
 		$updateRes = $this->invoice->updateline(
 			$lineid,
 			$request_data->description ?? $invoiceline->description,
 			$request_data->pu_ht ?? $invoiceline->subprice,
-			$request_data->tva_tx ?? $invoiceline->tva_tx,
+			$vatrate,
 			$request_data->localtax1_tx ?? $invoiceline->localtax1_tx,
 			$request_data->localtax2_tx ?? $invoiceline->localtax2_tx,
 			$request_data->qty ?? $invoiceline->qty,
@@ -1239,7 +1375,7 @@ class SupplierInvoices extends DolibarrApi
 			0,
 			$request_data->date_start ?? $this->db->jdate($invoiceline->date_start),
 			$request_data->date_end ?? $this->db->jdate($invoiceline->date_end),
-			$request_data->array_options ?? array(),
+			$array_options,
 			$request_data->fk_unit ?? $invoiceline->fk_unit,
 			$request_data->multicurrency_subprice ?? 0,
 			$request_data->ref_supplier ?? $invoiceline->ref_supplier,

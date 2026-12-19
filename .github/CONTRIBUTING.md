@@ -6,13 +6,13 @@ How to contribute to Dolibarr
 <a name="not-a-support-forum"></a>*Note*: **GitHub Issues is not a support forum.**  
 If you have questions about Dolibarr or need help on using the software, please use [the forums](https://www.dolibarr.org/forum.php). Forums exist in different languages.
 
-Issues to inform about a bug or a development trouble and requests for a new feature, are managed on [GitHub](https://github.com/Dolibarr/dolibarr/issues).
+Issues to inform about a bug in a release (stable branch) or to requests for a new feature, are managed on [GitHub](https://github.com/Dolibarr/dolibarr/issues).
 Default **language here is English**. So please prepare your contributions in English (we recommend using an online translation service if you don't speak English).
 
 1. Please [use the search engine](https://help.github.com/articles/searching-issues) to check if anyone else has already reported your issue.
 2. [Create an issue](https://help.github.com/articles/creating-an-issue). Choose an appropriate title. Prepend appropriately with Bug or Feature Request.
-3. Tell us the version you are using!   (look at  /htdocs/admin/system/dolibarr.php?  and check if you are using the latest version) 
-4. Write a report with as much detail as possible (Use [screenshots](https://help.github.com/articles/issue-attachments) or even screencasts and provide logging and debugging information whenever possible).
+3. Follow the report templates defined into .github/ISSUE_TEMPLATE (look at  /htdocs/admin/system/dolibarr.php  and check if you are using the latest version). An issue that does not follow one of these templates (Bug report, Feature request, or Discussion sheet for a subject that needs a large discussion before any development) is closed automatically.
+4. Write a report with as much detail as possible (Use [screenshots](https://help.github.com/articles/issue-attachments) and provide logging and debugging information whenever possible).
 5. One report per issue. If you have several issues, please create several reports.
 6. IMPORTANT: Report the process to reproduce the bug.
 7. **Check your Message at Preview before submitting.**
@@ -87,13 +87,14 @@ Note: Maintainers of a branch can directly commit to the project (in their branc
 
 Unless you're fixing a bug, all pull requests should be made against the *develop* branch.
 
-If you're fixing a simple bug, it is preferred that you make a Pull Request against the stable version.
+If you're fixing a simple bug, it is preferred that you make a Pull Request against the stable or develop version.
 
-If you're fixing a critical bug, it is preferred that you make a Pull request against the oldest version affected
-or detected. First check that the bug is not already fixed in a more recent version and if yes, backport it by 
-doing a cherry-pick instead of rewriting it.
+If you're fixing a critical bug, it is preferred that you make a Pull request against the oldest version affected or detected (but only for critical bugs).
+First check that the bug is not already fixed in a more recent version and if yes, backport it by doing a cherry-pick instead of rewriting it. A bug fix PR that is not a backport of a commit already merged in a
+more recent version will be refused.
 
-Pull Requests on old branches are still going to be merged and propagated into newer versions (so please make a Pull Request on a very old version only for very critical bugs of official features, like security or data integrity). If it is not a visible bug, if it is not enough critical, of it is related to a hidden feature, PR may be refused.
+Pull Requests on old branches are still going to be merged and propagated into newer versions (so please make a Pull Request on an old version only for very critical bugs of official features, like security or data integrity). 
+If it is not a visible bug, if it is not enough critical, of it is related to a hidden feature, PR not on develop branch may be refused.
 
 
 ## General rules
