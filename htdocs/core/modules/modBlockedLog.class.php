@@ -58,7 +58,7 @@ class modBlockedLog extends DolibarrModules
 		$this->description = "Enable a log on some business events into an unalterable log. This module may be mandatory for some countries.";
 
 		// Possible values for version are: 'development', 'experimental', 'dolibarr' or version
-		$this->version = constant('DOLCERT_VERSION');
+		$this->version = constant('BLOCKEDLOG_VERSION');
 		$this->version_if_core = 1;
 		// Key used in llx_const table to save module status enabled/disabled (where MYMODULE is value of property name of module in uppercase)
 		$this->const_name = 'MAIN_MODULE_'.strtoupper($this->name);
@@ -77,7 +77,7 @@ class modBlockedLog extends DolibarrModules
 		$this->hidden = false; // A condition to disable module
 		$this->depends = array('always' => 'modFacture'); // List of modules id that must be enabled if this module is enabled
 		$this->requiredby = array(); // List of modules id to disable if this one is disabled
-		$this->conflictwith = array(); // List of modules id this module is in conflict with
+		$this->conflictwith = array('modBlockedLogCert'); // List of modules id this module is in conflict with. Note: init() refuses the activation while it is enabled.
 		$this->langfiles = array('blockedlog');
 
 		$this->warnings_activation = array();
@@ -187,19 +187,20 @@ class modBlockedLog extends DolibarrModules
 		unset($_SESSION['obfuscationkey_'.((int) $conf->entity)]);
 		unset($conf->cache['obfuscationkey_'.((int) $conf->entity)]);
 
+		// Refuse activation while the conflicting module BlockedLogCert is enabled. The user must disable it first (activateModule() ignores a failed unActivateModule()).
+		if (isModEnabled('blockedlogcert')) {
+			$langs->load("admin");
+			$this->error = $langs->trans("ErrorModuleConflictMustBeDisabledFirst", $this->getName(), $langs->transnoentitiesnoconv("Module3210Name"), $langs->transnoentitiesnoconv("Module3210Name"));
+			dol_syslog(get_class($this)."::init ".$this->error, LOG_WARNING);
+			return 0;
+		}
+
 		require_once DOL_DOCUMENT_ROOT . '/blockedlog/class/blockedlog.class.php';
 		$b = new BlockedLog($this->db);
 
-		// any value of $options except 'acceptredirect' will bypass this redirection
-		if (isALNEQualifiedVersion(1, 1) && $options == 'acceptredirect') {		// Redirect done for all french companies, even if not assujeti.
-			// We first switch on registration page
-			header("Location: ".DOL_URL_ROOT.'/blockedlog/admin/registration.php?origin=initmodule&withtab=0');
-			exit;
-		}
-
 		// Check the context of running company is defined
 		if (empty($mysoc->country_code)) {
-			$errmsg = 'Error: The context of the running company is not defined';
+			$errmsg = 'Error: The context of the running company (country code) is not defined';
 			dol_syslog($errmsg, LOG_ERR);
 			$this->error = $errmsg;
 			return 0;
@@ -228,38 +229,12 @@ class modBlockedLog extends DolibarrModules
 			$hmac_secret_key = 'BLOCKEDLOGHMAC'.$randomsecret;		// Example: 'BLOCKEDLOGHMACY3Ewx37RXbSd8gL9JV8p7Wqw7qvq2K2A'
 			//$hmac_secret_key = 'BLOCKEDLOGHMACY3Ewx37RXbSd8gL9JV8p7Wqw7qvq2K2A';
 
-			$obfuscationkey = '';
-			if (isALNERunningVersion(1) && $mysoc->country_code == 'FR') {
-				try {
-					$obfuscationkey = $b->getObfuscationKey();	// Get the obfuscation key from memory or remote server. If not found, we retrieve it.
-					//$obfuscationkey = '';		// Uncomment this to test if obfuscation key can't be retrieved.
-				} catch (Exception $e) {
-					$error++;
-					setEventMessages($e->getMessage(), null, 'errors');
-					$obfuscationkey = '';
-				}
-
-				if (empty($obfuscationkey)) {
-					$error++;
-					$url_for_ping = getDolGlobalString('MAIN_URL_FOR_PING', "https://ping.dolibarr.org/");
-					setEventMessages($langs->trans('FailedToGetRemoteObfuscationKeyReTryLater', $url_for_ping), null, 'errors');
-				}
-
-				if (!$error) {
-					// Save HMAC key to obfuscate it with the $obfuscationkey
-					//$result = dolibarr_set_const($this->db, 'BLOCKEDLOG_HMAC_KEY', $hmac_secret_key, 'chaine', 0, 'The secret key for HMAC used for blockedlog record', 0);	// Will encrypt the value using dolCrypt and store it.
-					$result = $b->saveHMACSecretKey($hmac_secret_key, 'dolobfuscationv1-'.$mysoc->idprof1, $obfuscationkey); 	// gitleaks:allow
-					if ($result < 0) {
-						$error++;
-						setEventMessages($b->error, $b->errors, 'errors');
-					}
-				}
-			} else {
-				$result = $b->saveHMACSecretKey($hmac_secret_key, 'dolcrypt'); 	// gitleaks:allow
-				if ($result < 0) {
-					$error++;
-					setEventMessages($b->error, $b->errors, 'errors');
-				}
+			// This module is not the LNE certified one (see module BlockedLogCert), so the HMAC key is never obfuscated with the remote obfuscation key.
+			//$result = dolibarr_set_const($this->db, 'BLOCKEDLOG_HMAC_KEY', $hmac_secret_key, 'chaine', 0, 'The secret key for HMAC used for blockedlog record', 0);	// Will encrypt the value using dolCrypt and store it.
+			$result = $b->saveHMACSecretKey($hmac_secret_key, 'dolcrypt'); 	// gitleaks:allow
+			if ($result < 0) {
+				$error++;
+				setEventMessages($b->error, $b->errors, 'errors');
 			}
 		} else {
 			// This case should not happen. If using a certified version, the module can't be disabled and reinitialized, so
@@ -478,26 +453,8 @@ class modBlockedLog extends DolibarrModules
 
 			// Special message for France
 			if ($mysoc->country_code == 'FR') {
-				$islne = isALNEQualifiedVersion(1, 1);
-
-				$versionbadge = '<span class="badge-text badge-secondary">'.getBlockedLogVersionToShow();
-				/*
-				if ($mysoc->country_code == 'FR' && !constant('CERTIF_LNE')) {
-					// Can add an edditional mention
-					$versionbadge .= ' - '.$langs->trans("NeedAThirdPartyStatement");
-				}
-				*/
-				$versionbadge .= '</span>';
-				if ($islne) {
-					if (preg_match('/\-/', DOL_VERSION)) {
-						// This is an alpha or beta version
-						$s .= info_admin($langs->trans("LNECandidateVersionForCertificationFR", $versionbadge), 0, 0, 'info');
-					} else {
-						$s .= info_admin($langs->trans("LNECertifiedVersionFR", $versionbadge), 0, 0, 'info');
-					}
-				} else {
-					$s .= info_admin($langs->trans("NotCertifiedVersionFR", $versionbadge), 0, 0, 'warning');
-				}
+				// This module is not the LNE certified one (see module BlockedLogCert), so a compliance statement is always required in France.
+				$s .= info_admin($langs->trans("NotCertifiedVersionNeedStatementFR"), 0, 0, 'warning');
 			}
 
 			// Add warning to advice users to make regularly archives

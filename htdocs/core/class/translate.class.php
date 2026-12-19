@@ -364,7 +364,8 @@ class Translate
 						 */
 						while ($line = fscanf($fp, "%[^= ]%*[ =]%[^\n\r]")) {
 							if (isset($line[1])) {
-								list($key, $value) = $line;
+								$key = $line[0];
+								$value = $line[1];
 								//if ($domain == 'orders') print "Domain=$domain, found a string for $tab[0] with value $tab[1]. Currently in cache ".$this->tab_translate[$key]."<br>";
 								//if ($key == 'Order') print "Domain=$domain, found a string for key=$key=$tab[0] with value $tab[1]. Currently in cache ".$this->tab_translate[$key]."<br>";
 								if (empty($this->tab_translate[$key])) { // If translation was already found, we must not continue, even if MAIN_FORCELANGDIR is set (MAIN_FORCELANGDIR is to replace lang dir, not to overwrite entries)
@@ -411,7 +412,7 @@ class Translate
 			if ($langofdir == 'ar_AR') {
 				$langofdir = 'ar_SA'; // main parent for ar_EG is not 'ar_AR' but 'ar_SA'
 			}
-			$this->load($domain, $alt + 1, $stopafterdirection, $langofdir, 0, 0, $tabtranslatedomain, $langkey);
+			$this->load($domain, $alt + 1, $stopafterdirection, $langofdir, 0, $forceloadifalreadynotfound, $tabtranslatedomain, $langkey);
 		}
 
 		// Now we complete with reference file (en_US)
@@ -419,7 +420,7 @@ class Translate
 			// This function MUST NOT contains call to syslog
 			//dol_syslog("Translate::Load loading alternate translation file (to complete ".$this->defaultlang."/".$newdomain.".lang file)", LOG_DEBUG);
 			$langofdir = 'en_US';
-			$this->load($domain, $alt + 1, $stopafterdirection, $langofdir, 0, 0, $tabtranslatedomain, $langkey);
+			$this->load($domain, $alt + 1, $stopafterdirection, $langofdir, 0, $forceloadifalreadynotfound, $tabtranslatedomain, $langkey);
 		}
 
 		// We are in the pass of the reference file. No more files to scan to complete.
@@ -517,7 +518,9 @@ class Translate
 		$usecachekey = '';
 		// Using a memcached server
 		if (isModEnabled('memcached') && getDolGlobalString('MEMCACHED_SERVER')) {
-			$usecachekey = $newdomain . '_' . $langofdir; // Should not contains special chars
+			// The SQL below is filtered with getEntity(), so the cached result is entity dependent and the key must be too,
+			// otherwise entities with different overwrite translations share one cache entry (memcached is shared by all entities).
+			$usecachekey = $newdomain . '_' . $langofdir . '_' . str_replace(',', '-', getEntity('overwrite_trans')); // Should not contains special chars
 		} elseif (getDolGlobalInt('MAIN_OPTIMIZE_SPEED') & 0x02) {
 			// Using cache with shmop. Speed gain: 40ms - Memory overusage: 200ko (Size of session cache file)
 			$usecachekey = $newdomain;

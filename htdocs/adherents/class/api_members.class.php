@@ -65,7 +65,7 @@ class Members extends DolibarrApi
 	 *
 	 * Return an array with member information
 	 *
-	 * @param   int     $id				ID of member
+	 * @param   int     $id				ID of member (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @throws	RestException	403		Access denied
@@ -259,6 +259,8 @@ class Members extends DolibarrApi
 	 *
 	 * Get a list of members
 	 *
+	 * @since 25.0.0 Parameter count
+	 *
 	 * @param string    $sortfield  		Sort field
 	 * @param string    $sortorder  		Sort order
 	 * @param int       $limit      		Limit for list
@@ -269,17 +271,20 @@ class Members extends DolibarrApi
 	 *                              		Example: "(t.ref:like:'SO-%') and ((t.date_creation:>:'20160101') or (t.nature:is:NULL))"
 	 * @param string	$properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool      $pagination_data    If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
+	 * @param int		$count				Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return array    					Array of member objects
-	 * @phan-return array<array<string,null|int|float|string>>
-	 * @phpstan-return array<array<string,null|int|float|string>>
+	 * @phan-return array<array<string,null|int|float|string>>|array{count:int}
+	 * @phpstan-return array<array<string,null|int|float|string>>|array{count:int}
 	 *
 	 * @throws	RestException	400		Error on SQL filters
 	 * @throws	RestException	403		Access denied
 	 * @throws	RestException	404		No Member found
 	 * @throws	RestException	503		Error when retrieving Member list
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $typeid = '', $category = 0, $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $typeid = '', $category = 0, $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
+		global $hookmanager;
+
 		$obj_ret = array();
 
 		if (!DolibarrApiAccess::$user->hasRight('adherent', 'lire')) {
@@ -300,6 +305,16 @@ class Members extends DolibarrApi
 			$sql .= " AND c.fk_categorie = ".((int) $category);
 			$sql .= " AND c.fk_member = t.rowid";
 		}
+		// Add where from hooks
+		$parameters = array('sqlfilters' => $sqlfilters, 'apiroute' => 'members', 'apimethod' => __METHOD__);
+		$object = new Adherent($this->db);
+		$action = 'list';
+		$reshook = $hookmanager->executeHooks('printFieldListWhere', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
+		if ($reshook > 0) {
+			$sql = $hookmanager->resPrint;
+		} elseif ($reshook == 0) {
+			$sql .= $hookmanager->resPrint;
+		}
 		// Add sql filters
 		if ($sqlfilters) {
 			$errormessage = '';
@@ -307,10 +322,19 @@ class Members extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('t' => 'adherent', 'ef' => 'adherent_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
+			}
 		}
 
 		//this query will return total orders with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -336,7 +360,8 @@ class Members extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve member list : '.$this->db->lasterror());
+			dol_syslog(__METHOD__.' SQL error when retrieving member list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving member list');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
@@ -351,7 +376,7 @@ class Members extends DolibarrApi
 			$obj_ret['pagination'] = [
 				'total' => (int) $total,
 				'page' => $page, //count starts from 0
-				'page_count' => ceil((int) $total / $limit),
+				'page_count' => ($limit > 0 ? (int) ceil((int) $total / $limit) : 1),
 				'limit' => $limit
 			];
 		}
@@ -378,6 +403,49 @@ class Members extends DolibarrApi
 		// Check mandatory fields
 		$result = $this->_validate($request_data);
 
+		// Handle socid specifically, because linking the new member to a third party
+		// must be validated like on the member card: the third party must exist,
+		// the user must have access to it, and the third party must not already
+		// be linked to another member (a third party can only be linked to one member).
+		// The link is applied with setThirdPartyId() after the member is created.
+		$newthirdpartyid = null;
+		if (is_array($request_data) && array_key_exists('socid', $request_data) && $request_data['socid'] !== null) {
+			$value = $request_data['socid'];
+			if (!is_numeric($value)) {
+				throw new RestException(400, 'socid must be an integer (0 or the id of an existing third party)');
+			}
+			$newthirdpartyid = (int) $value;
+			if ($newthirdpartyid < 0) {
+				throw new RestException(400, 'socid must be 0 or greater than 0, you specified socid='.$newthirdpartyid);
+			}
+			if ($newthirdpartyid > 0) {
+				$thirdparty = new Societe($this->db);
+				$result = $thirdparty->fetch($newthirdpartyid);
+				if (!$result) {
+					throw new RestException(404, 'Thirdparty id='.$newthirdpartyid.' not found');
+				}
+				if (!DolibarrApi::_checkAccessToResource('societe', $newthirdpartyid)) {
+					throw new RestException(403, 'Access to thirdparty id='.$newthirdpartyid.' not allowed for login '.DolibarrApiAccess::$user->login);
+				}
+				// Check the third party is not already linked to another member
+				$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."adherent";
+				$sql .= " WHERE fk_soc = ".((int) $newthirdpartyid);
+				$sql .= " AND entity IN (".getEntity('adherent').")";
+				$resql = $this->db->query($sql);
+				if (!$resql) {
+					throw new RestException(500, 'Error when checking if the third party is already linked to a member: '.$this->db->lasterror());
+				}
+				$obj = $this->db->fetch_object($resql);
+				if ($obj && $obj->rowid > 0) {
+					// Show the name of the other member only if it can be fetched, the id must always be reported
+					$othermember = new Adherent($this->db);
+					global $langs;
+					$othermembername = ($othermember->fetch($obj->rowid) > 0) ? $othermember->getFullName($langs).', ' : '';
+					throw new RestException(400, 'Another member ('.$othermembername.'id='.$obj->rowid.') is already linked to thirdparty id='.$newthirdpartyid.' ('.$thirdparty->name.'). Remove this link first because a third party can only be linked to one single member.');
+				}
+			}
+		}
+
 		$member = new Adherent($this->db);
 		foreach ($request_data as $field => $value) {
 			if (in_array($field, array('pass', 'pass_crypted', 'pass_indatabase', 'pass_indatabase_crypted', 'pass_temp', 'api_key'))) {
@@ -393,11 +461,25 @@ class Members extends DolibarrApi
 				$member->context['caller'] = sanitizeVal($request_data['caller'], 'aZ09');
 				continue;
 			}
+			if ($field == 'socid') {
+				// The link to the third party is handled separately after the member creation,
+				// with setThirdPartyId(), see the check done before the loop.
+				continue;
+			}
 
 			$member->$field = $this->_checkValForAPI($field, $value, $member);
 		}
 		if ($member->create(DolibarrApiAccess::$user) < 0) {
 			throw new RestException(500, 'Error creating member', array_merge(array($member->error), $member->errors));
+		}
+		if ($newthirdpartyid !== null) {
+			// Set the link to the third party (socid=0 is accepted and does nothing more
+			// than leaving the new member unlinked), done with setThirdPartyId() because
+			// Adherent::create() does not remove the link of another member either.
+			$result = $member->setThirdPartyId($newthirdpartyid);
+			if ($result < 0) {
+				throw new RestException(500, 'Error when setting the link to thirdparty id='.$newthirdpartyid.': '.$member->errorsToString());
+			}
 		}
 		return $member->id;
 	}
@@ -431,6 +513,52 @@ class Members extends DolibarrApi
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		// Handle socid specifically, because changing the link to a third party
+		// must be validated like on the member card: the third party must exist,
+		// the user must have access to it, and the third party must not already
+		// be linked to another member (a third party can only be linked to one member).
+		// Also note that the link is applied with setThirdPartyId() after the update,
+		// because Adherent::update() never removes a link (setting socid to 0 is a no-op
+		// in update()) and does not remove the link of another member either.
+		$newthirdpartyid = null;
+		if (is_array($request_data) && array_key_exists('socid', $request_data) && $request_data['socid'] !== null) {
+			$value = $request_data['socid'];
+			if (!is_numeric($value)) {
+				throw new RestException(400, 'socid must be an integer (0 to remove the link to a third party, or the id of an existing third party)');
+			}
+			$newthirdpartyid = (int) $value;
+			if ($newthirdpartyid < 0) {
+				throw new RestException(400, 'socid must be 0 (remove the link to a third party) or greater than 0, you specified socid='.$newthirdpartyid);
+			}
+			if ($newthirdpartyid > 0 && $newthirdpartyid != $member->socid) {
+				$thirdparty = new Societe($this->db);
+				$result = $thirdparty->fetch($newthirdpartyid);
+				if (!$result) {
+					throw new RestException(404, 'Thirdparty id='.$newthirdpartyid.' not found');
+				}
+				if (!DolibarrApi::_checkAccessToResource('societe', $newthirdpartyid)) {
+					throw new RestException(403, 'Access to thirdparty id='.$newthirdpartyid.' not allowed for login '.DolibarrApiAccess::$user->login);
+				}
+				// Check the third party is not already linked to another member
+				$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."adherent";
+				$sql .= " WHERE fk_soc = ".((int) $newthirdpartyid);
+				$sql .= " AND entity IN (".getEntity('adherent').")";
+				$sql .= " AND rowid != ".((int) $member->id);
+				$resql = $this->db->query($sql);
+				if (!$resql) {
+					throw new RestException(500, 'Error when checking if the third party is already linked to a member: '.$this->db->lasterror());
+				}
+				$obj = $this->db->fetch_object($resql);
+				if ($obj && $obj->rowid > 0) {
+					// Show the name of the other member only if it can be fetched, the id must always be reported
+					$othermember = new Adherent($this->db);
+					global $langs;
+					$othermembername = ($othermember->fetch($obj->rowid) > 0) ? $othermember->getFullName($langs).', ' : '';
+					throw new RestException(400, 'Another member ('.$othermembername.'id='.$obj->rowid.') is already linked to thirdparty id='.$newthirdpartyid.' ('.$thirdparty->name.'). Remove this link first because a third party can only be linked to one single member.');
+				}
+			}
+		}
+
 		$sav_user_id = $member->user_id;
 
 		foreach ($request_data as $field => $value) {
@@ -443,6 +571,11 @@ class Members extends DolibarrApi
 				throw new RestException(405, 'The property '.$field." can't be set/modified using the APIs without the permission user->user->create");
 			}
 			if ($field == 'id') {
+				continue;
+			}
+			if ($field == 'socid') {
+				// The link to the third party is handled separately after the update,
+				// with setThirdPartyId(), see the check done before the loop.
 				continue;
 			}
 			if ($field === 'caller') {
@@ -459,20 +592,24 @@ class Members extends DolibarrApi
 			// Process the status separately because it must be updated using
 			// the validate(), resiliate() and exclude() methods of the class Adherent.
 			if ($field == 'statut') {
+				// Resiliating or excluding a member requires the permission to delete members, like on the member card
+				if (in_array((string) $value, array('0', '-2'), true) && (string) $member->status !== (string) $value && !DolibarrApiAccess::$user->hasRight('adherent', 'creer')) {
+					throw new RestException(403, 'Resiliating or excluding a member requires the permission to delete members');
+				}
 				if ($value == '0') {
 					$result = $member->resiliate(DolibarrApiAccess::$user);
 					if ($result < 0) {
-						throw new RestException(500, 'Error when resiliating member: '.$member->error);
+						throw new RestException(500, 'Error when resiliating member: '.$member->errorsToString());
 					}
 				} elseif ($value == '1') {
 					$result = $member->validate(DolibarrApiAccess::$user);
 					if ($result < 0) {
-						throw new RestException(500, 'Error when validating member: '.$member->error);
+						throw new RestException(500, 'Error when validating member: '.$member->errorsToString());
 					}
 				} elseif ($value == '-2') {
 					$result = $member->exclude(DolibarrApiAccess::$user);
 					if ($result < 0) {
-						throw new RestException(500, 'Error when excluding member: '.$member->error);
+						throw new RestException(500, 'Error when excluding member: '.$member->errorsToString());
 					}
 				}
 			} else {
@@ -485,9 +622,18 @@ class Members extends DolibarrApi
 		$nosyncuser = 0;
 		$nosyncpassword = 1;										// Disable password sync. Management of password must be done using the user API only.
 		if ($member->update(DolibarrApiAccess::$user, 0, $nosyncuser, $nosyncpassword) >= 0) {
+			if ($newthirdpartyid !== null) {
+				// Set the link to the third party (or remove it with socid=0), done with setThirdPartyId()
+				// because Adherent::update() never removes a link and does not remove
+				// the link of another member either.
+				$result = $member->setThirdPartyId($newthirdpartyid);
+				if ($result < 0) {
+					throw new RestException(500, 'Error when setting the link to thirdparty id='.$newthirdpartyid.': '.$member->errorsToString());
+				}
+			}
 			return $this->get($id);
 		} else {
-			throw new RestException(500, 'Error when updating member: '.$member->error);
+			throw new RestException(500, 'Error when updating member: '.$member->errorsToString());
 		}
 	}
 
@@ -678,6 +824,10 @@ class Members extends DolibarrApi
 			throw new RestException(404, 'member not found');
 		}
 
+		if (!DolibarrApi::_checkAccessToResource('adherent', $member->id)) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
 		$obj_ret = array();
 		foreach ($member->subscriptions as $subscription) {
 			$obj_ret[] = $this->_cleanObjectDatas($subscription);
@@ -720,9 +870,13 @@ class Members extends DolibarrApi
 			throw new RestException(404, 'member not found');
 		}
 
+		if (!DolibarrApi::_checkAccessToResource('adherent', $member->id)) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
 		$result =  $member->subscription((int) $start_date, (float) $amount, 0, '', $label, '', '', '', (int) $end_date);
 		if ($result < 1) {
-			throw new RestException(500, $member->error);
+			throw new RestException(500, $member->errorsToString());
 		} else {
 			return $result;
 		}
@@ -757,12 +911,16 @@ class Members extends DolibarrApi
 			throw new RestException(404, 'Member not found');
 		}
 
+		if (!DolibarrApi::_checkAccessToResource('adherent', $member->id)) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
 		$categories = new Categorie($this->db);
 
 		$result = $categories->getListForItem($id, 'member', $sortfield, $sortorder, $limit, $page);
 
 		if ($result < 0) {
-			throw new RestException(503, 'Error when retrieve category list : '.$categories->error);
+			throw new RestException(503, 'Error when retrieve category list : '.$categories->errorsToString());
 		}
 
 		return $result;
@@ -776,7 +934,7 @@ class Members extends DolibarrApi
 	 *
 	 * Return an array with member type information
 	 *
-	 * @param   int     $id				ID of member type
+	 * @param   int     $id				ID of member type (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @url GET /types/{id}
@@ -791,7 +949,11 @@ class Members extends DolibarrApi
 		}
 
 		$membertype = new AdherentType($this->db);
-		$result = $membertype->fetch($id);
+		if ($id == 0) {
+			$result = $membertype->initAsSpecimen();
+		} else {
+			$result = $membertype->fetch($id);
+		}
 		if (!$result) {
 			throw new RestException(404, 'member type not found');
 		}
@@ -808,6 +970,8 @@ class Members extends DolibarrApi
 	 *
 	 * Get a list of members types
 	 *
+	 * @since 25.0.0 Parameter count
+	 *
 	 * @param string    $sortfield  		Sort field
 	 * @param string    $sortorder  		Sort order
 	 * @param int       $limit      		Limit for list
@@ -815,9 +979,10 @@ class Members extends DolibarrApi
 	 * @param string    $sqlfilters 		Other criteria to filter answers separated by a comma. Syntax example "(t.libelle:like:'SO-%') and (t.subscription:=:'1')"
 	 * @param string	$properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool      $pagination_data    If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
+	 * @param int		$count				Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return array                		Array of member type objects
-	 * @phan-return array<array<string,null|int|float|string>>
-	 * @phpstan-return array<array<string,null|int|float|string>>
+	 * @phan-return array<array<string,null|int|float|string>>|array{count:int}
+	 * @phpstan-return array<array<string,null|int|float|string>>|array{count:int}
 	 *
 	 * @url GET /types/
 	 *
@@ -825,7 +990,7 @@ class Members extends DolibarrApi
 	 * @throws	RestException	404		No Member Type found
 	 * @throws	RestException	503		Error when retrieving Member list
 	 */
-	public function indexType($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function indexType($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		$obj_ret = array();
 
@@ -842,12 +1007,21 @@ class Members extends DolibarrApi
 			$errormessage = '';
 			$sql .= forgeSQLFromUniversalSearchCriteria($sqlfilters, $errormessage);
 			if ($errormessage) {
-				throw new RestException(503, 'Error when validating parameter sqlfilters -> '.$errormessage);
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
+			}
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('t' => 'adherent_type', 'ef' => 'adherent_type_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
 			}
 		}
 
 		//this query will return total orders with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -873,7 +1047,8 @@ class Members extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve member type list : '.$this->db->lasterror());
+			dol_syslog(__METHOD__.' SQL error when retrieving member type list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving member type list');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
@@ -888,7 +1063,7 @@ class Members extends DolibarrApi
 			$obj_ret['pagination'] = [
 				'total' => (int) $total,
 				'page' => $page, //count starts from 0
-				'page_count' => ceil((int) $total / $limit),
+				'page_count' => ($limit > 0 ? (int) ceil((int) $total / $limit) : 1),
 				'limit' => $limit
 			];
 		}
@@ -989,7 +1164,7 @@ class Members extends DolibarrApi
 		if ($membertype->update(DolibarrApiAccess::$user) >= 0) {
 			return $this->get($id);
 		} else {
-			throw new RestException(500, 'Error when updating member type: '.$membertype->error);
+			throw new RestException(500, 'Error when updating member type: '.$membertype->errorsToString());
 		}
 	}
 
@@ -1096,6 +1271,25 @@ class Members extends DolibarrApi
 		}
 
 		return $this->memberstats->getAmountByMonth($year, $format);
+	}
+
+	/**
+	 *  Return the number, total amount and average amount of subscriptions by year
+	 *
+	 * @return array 				Array of statistics by year, most recent year first
+	 * @phan-return array<array{year:string,nb:int,nb_diff?:float,total?:float,avg?:float,weighted?:float,total_diff?:float,avg_diff?:float,avg_weighted?:float}>
+	 * @phpstan-return array<array{year:string,nb:int,nb_diff?:float,total?:float,avg?:float,weighted?:float,total_diff?:float,avg_diff?:float,avg_weighted?:float}>
+	 *
+	 * @url GET stats/amountbyyear
+	 * @throws	RestException	403		Access denied
+	 */
+	public function getAmountByYear()
+	{
+		if (!DolibarrApiAccess::$user->hasRight('adherent', 'lire')) {
+			throw new RestException(403);
+		}
+
+		return $this->memberstats->getAllByYear();
 	}
 
 	/**

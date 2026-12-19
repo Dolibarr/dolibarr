@@ -2,6 +2,7 @@
 /* Copyright (C) 2017       ATM Consulting          <contact@atm-consulting.fr>
  * Copyright (C) 2017-2018  Laurent Destailleur	    <eldy@users.sourceforge.net>
  * Copyright (C) 2025-2026  Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2026		MDW						<mdeweerd@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -64,19 +65,6 @@ class InterfaceActionsBlockedLog extends DolibarrTriggers
 			return 0; // Module not active, we do nothing
 		}
 
-		// Protect against modification of data that should be immutable on a validated invoice (memory test only, no database access)
-		// Not required, invoice is already protected by the status Validated
-		/*
-		if ($action === 'LINEBILL_INSERT' && in_array($object->element, array('invoiceline', 'facturedet'))) {
-			$invoice = new Facture($this->db);
-			$invoice->fetch($object->fk_facture);
-
-			var_dump($invoice->status, $invoice->posmodule);exit;
-			$this->errors[] = 'Modifying the lines of invoice is not allowed';
-			return -2;
-		}
-		var_dump($object->element);exit;
-		*/
 		if ($action === 'CASHCONTROL_DELETE') {
 			// Test is status of cashcontrol is closed
 			include_once DOL_DOCUMENT_ROOT.'/compta/cashcontrol/class/cashcontrol.class.php';
@@ -115,7 +103,7 @@ class InterfaceActionsBlockedLog extends DolibarrTriggers
 		}
 
 		// Detect if a certified version was installed on an old version. So we can force the user to redo the configuration step with new requirements.
-		if ($mysoc->country_code == 'FR' && $isqualified && !isRegistrationDataSavedAndPushed()) {
+		if (is_object($mysoc) && $mysoc->country_code == 'FR' && $isqualified && !isRegistrationDataSavedAndPushed()) {
 			$errmsg = 'Error: You are using Dolibarr with the module "Blocked Log" to be compliant with the French Law Finance certification, but the registration step was not done or is not complete';
 			$errmsg .= ' (MAIN_FIRST_REGISTRATION_OK_DATE='.getDolGlobalString('MAIN_FIRST_REGISTRATION_OK_DATE').', BLOCKEDLOG_REGISTRATION_NAME='.getDolGlobalString('BLOCKEDLOG_REGISTRATION_NAME').', BLOCKEDLOG_REGISTRATION_EMAIL='.getDolGlobalString('BLOCKEDLOG_REGISTRATION_EMAIL');
 			$errmsg .= ', MAIN_INFO_SIREN='.getDolGlobalString('MAIN_INFO_SIREN').', MAIN_INFO_SIRET='.getDolGlobalString('MAIN_INFO_SIRET').').';
@@ -133,16 +121,16 @@ class InterfaceActionsBlockedLog extends DolibarrTriggers
 			return -1;
 		}
 
+		/** @var Facture|Don|Paiement|PaymentDonation|Subscription|PaymentVarious|CashControl $object */
+		'@phan-var-force Facture|Don|Paiement|PaymentDonation|Subscription|PaymentVarious|CashControl $object';
+
 		if ($action === 'BILL_UNVALIDATE') {
-			/** @var Facture $object */
-			'@phan-var-force Facture $object';
 			if ($object->isEditable() <= 0) {
 				$this->errors[] = 'Modifying this invoice is not allowed';
 				return -2;
 			}
 		}
 
-		/** @var Facture|Don|Paiement|PaymentDonation|Subscription|PaymentVarious|CashControl $object */
 		dol_syslog("Trigger '".$this->name."' for action '".$action."' launched by ".__FILE__.". id=".$object->id);
 
 		require_once DOL_DOCUMENT_ROOT.'/blockedlog/class/blockedlog.class.php';
@@ -195,13 +183,17 @@ class InterfaceActionsBlockedLog extends DolibarrTriggers
 				$this->errors[] = 'Modifying the property Ref of a non draft invoice is not allowed';
 				return -2;
 			}
-			if (($object->oldcopy->total_ht != $object->total_ht) || ($object->oldcopy->total_tva != $object->total_tva) || ($object->oldcopy->total_ttc != $object->total_ttc)
-				|| ($object->oldcopy->date != $object->date) || ($object->oldcopy->revenuestamp != $object->revenuestamp)
-				|| ($object->oldcopy->thirdparty->idprof1 != $object->thirdparty->idprof1)	// Siren
-				|| ($object->oldcopy->thirdparty->idprof2 != $object->thirdparty->idprof2)	// Siret
-				|| ($object->oldcopy->thirdparty->tva_intra != $object->thirdparty->tva_intra)
-				) {
-				$this->errors[] = 'You try to modify a property that is locked once the invoice has been validated (total, revenu stamp, professional id).';
+			if (($object->oldcopy->total_ht != $object->total_ht)
+				|| ($object->oldcopy->total_tva != $object->total_tva)
+				|| ($object->oldcopy->total_ttc != $object->total_ttc)
+				|| ($object->oldcopy->date != $object->date)
+				|| (isset($object->revenuestamp, $object->oldcopy->revenuestamp) && $object->oldcopy->revenuestamp != $object->revenuestamp)
+				// Compare professional IDs only when the third party is loaded on both the object and its oldcopy
+				|| (isset($object->thirdparty, $object->oldcopy->thirdparty) && $object->oldcopy->thirdparty->idprof1 != $object->thirdparty->idprof1)	// Siren
+				|| (isset($object->thirdparty, $object->oldcopy->thirdparty) && $object->oldcopy->thirdparty->idprof2 != $object->thirdparty->idprof2)	// Siret
+				|| (isset($object->thirdparty, $object->oldcopy->thirdparty) && $object->oldcopy->thirdparty->tva_intra != $object->thirdparty->tva_intra)
+			) {
+				$this->errors[] = 'You try to modify a property that is locked once the invoice has been validated (total, revenue stamp, professional id).';
 				return -2;
 			}
 			if ($object->oldcopy->lines != $object->lines) {

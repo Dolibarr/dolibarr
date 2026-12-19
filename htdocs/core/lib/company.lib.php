@@ -208,7 +208,7 @@ function societe_prepare_head(Societe $object, $subtabs = '')
 		&& !getDolGlobalString('THIRDPARTIES_DISABLE_RELATED_OBJECT_TAB')
 	) {
 		$head[$h][0] = dolBuildUrl(DOL_URL_ROOT . '/societe/consumption.php', ['socid' => $object->id]);
-		$head[$h][1] = $langs->trans("Referers");
+		$head[$h][1] = $langs->trans("ReferringItems");
 		$head[$h][2] = 'consumption';
 		$h++;
 	}
@@ -476,7 +476,7 @@ function societe_prepare_head(Societe $object, $subtabs = '')
 		if (!empty($object->note_public)) {
 			$nbNote++;
 		}
-		$head[$h][0] = dolBuildUrl(DOL_URL_ROOT . '/societe/note.php', ['id' => $object->id]);
+		$head[$h][0] = dolBuildUrl(DOL_URL_ROOT . '/core/note.php', ['element' => 'societe', 'id' => $object->id]);
 		$head[$h][1] = $langs->trans("Notes");
 		if ($nbNote > 0) {
 			$head[$h][1] .= '<span class="badge marginleftonlyshort">' . $nbNote . '</span>';
@@ -579,6 +579,63 @@ function societe_prepare_head2($object)
 	$head[$h][1] = $langs->trans("SalesRepresentative");
 	$head[$h][2] = 'salesrepresentative';
 	$h++;
+
+	return $head;
+}
+
+
+/**
+ *  Return array head with list of tabs to view statistics on third parties
+ *
+ *  @param	Societe		$object		Third party (used by tabs added by external modules)
+ *  @return	array<array{0:string,1:string,2:string}>	Array of tabs to show
+ */
+function societe_stats_prepare_head($object)
+{
+	global $conf, $langs, $user;
+
+	$h = 0;
+	$head = array();
+	$head[$h][0] = dolBuildUrl(DOL_URL_ROOT.'/societe/stats/geo.php', ['mode' => 'thirdpartybycountry']);
+	$head[$h][1] = $langs->trans("Country");
+	$head[$h][2] = 'statscountry';
+	$h++;
+
+	$head[$h][0] = dolBuildUrl(DOL_URL_ROOT.'/societe/stats/geo.php', ['mode' => 'thirdpartybyregion']);
+	$head[$h][1] = $langs->trans("Region");
+	$head[$h][2] = 'statsregion';
+	$h++;
+
+	$head[$h][0] = dolBuildUrl(DOL_URL_ROOT.'/societe/stats/geo.php', ['mode' => 'thirdpartybystate']);
+	$head[$h][1] = $langs->trans("State");
+	$head[$h][2] = 'statsstate';
+	$h++;
+
+	$head[$h][0] = dolBuildUrl(DOL_URL_ROOT.'/societe/stats/geo.php', ['mode' => 'thirdpartybytown']);
+	$head[$h][1] = $langs->trans('Town');
+	$head[$h][2] = 'statstown';
+	$h++;
+
+	$head[$h][0] = dolBuildUrl(DOL_URL_ROOT.'/societe/stats/byproperties.php');
+	$head[$h][1] = $langs->trans('ThirdPartiesByNature');
+	$head[$h][2] = 'statsbyproperties';
+	$h++;
+
+	// Tab with the custom reports tool (it does not filter on sales representatives, so it needs the permission to see all third parties)
+	if (empty($user->socid) && $user->hasRight('societe', 'client', 'voir')) {
+		$head[$h][0] = dolBuildUrl(DOL_URL_ROOT.'/societe/stats/geo.php', ['tabfamily' => 'thirdpartystats']);
+		$head[$h][1] = $langs->trans("CustomReport");
+		$head[$h][2] = 'customreports';
+		$h++;
+	}
+
+	// Show more tabs from modules
+	// Entries must be declared in modules descriptor with line
+	// $this->tabs = array('entity:+tabname:Title:@mymodule:/mymodule/mypage.php?id=__ID__');   to add new tab
+	// $this->tabs = array('entity:-tabname);   												to remove a tab
+	complete_head_from_modules($conf, $langs, $object, $head, $h, 'thirdparty_stats');
+
+	complete_head_from_modules($conf, $langs, $object, $head, $h, 'thirdparty_stats', 'remove');
 
 	return $head;
 }
@@ -767,17 +824,20 @@ function getState($id, $withcode = '0', $dbtouse = null, $withregion = 0, $outpu
 				}
 			}
 
+			// The key is prefixed by 'State' so a state code (like 'OK') is not mixed with a generic key of the language files.
+			$statelabel = ($obj->code && $langs->trans('State' . $obj->code) != 'State' . $obj->code) ? $langs->trans('State' . $obj->code) : ($obj->name != '-' ? $obj->name : '');
+
 			if ($withcode == 1) {
 				if ($withregion == 1) {
-					return $label = $obj->region_name . ' - ' . $obj->code . ' - ' . ($langs->trans($obj->code) != $obj->code ? $langs->trans($obj->code) : ($obj->name != '-' ? $obj->name : ''));
+					return $label = $obj->region_name . ' - ' . $obj->code . ' - ' . $statelabel;
 				} else {
-					return $label = $obj->code . ' - ' . ($langs->trans($obj->code) != $obj->code ? $langs->trans($obj->code) : ($obj->name != '-' ? $obj->name : ''));
+					return $label = $obj->code . ' - ' . $statelabel;
 				}
 			} elseif ($withcode == 2) {
 				if ($withregion == 1) {
-					return $label = $obj->region_name . ' - ' . ($langs->trans($obj->code) != $obj->code ? $langs->trans($obj->code) : ($obj->name != '-' ? $obj->name : ''));
+					return $label = $obj->region_name . ' - ' . $statelabel;
 				} else {
-					return $label = ($langs->trans($obj->code) != $obj->code ? $langs->trans($obj->code) : ($obj->name != '-' ? $obj->name : ''));
+					return $label = $statelabel;
 				}
 			} elseif ($withcode === 'all') {
 				if ($withregion == 1) {
@@ -1186,6 +1246,7 @@ function show_projects($conf, $langs, $db, $object, $backtopage = '', $nocreatel
 				print '<td>' . $langs->trans("Name") . '</td>';
 				print '<td class="center">' . $langs->trans("DateStart") . '</td>';
 				print '<td class="center">' . $langs->trans("DateEnd") . '</td>';
+				print '<td class="right">' . $langs->trans("Budget") . '</td>';
 				print '<td class="right">' . $langs->trans("OpportunityAmountShort") . '</td>';
 				print '<td class="center">' . $langs->trans("OpportunityStatusShort") . '</td>';
 				print '<td class="right">' . $langs->trans("OpportunityProbabilityShort") . '</td>';
@@ -1220,6 +1281,12 @@ function show_projects($conf, $langs, $db, $object, $backtopage = '', $nocreatel
 							print '<td class="center">' . dol_print_date($db->jdate($obj->do), "day") . '</td>';
 							// Date end
 							print '<td class="center">' . dol_print_date($db->jdate($obj->de), "day") . '</td>';
+							// Budget amount
+							print '<td class="right">';
+							if ($obj->budget_amount) {
+								print '<span class="amount">' . price($obj->budget_amount, 1, '', 1, -1, -1, '') . '</span>';
+							}
+							print '</td>';
 							// Opp amount
 							print '<td class="right">';
 							if ($obj->opp_status_code) {
@@ -1444,6 +1511,7 @@ function show_contacts($conf, $langs, $db, $object, $backtopage = '', $showuserl
 
 	$varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
 	$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column);  // This also change content of $arrayfields with user setup
+	$showuserlogin = (!empty($showuserlogin) || !empty($arrayfields['u.user']['checked'])) ? 1 : 0;
 	$selectedfields = ($mode != 'kanban' ? $htmlofselectarray : '');
 	$selectedfields .= (count($arrayofmassactions) ? $form->showCheckAddButtons('checkforselect', 1) : '');
 
@@ -1458,7 +1526,9 @@ function show_contacts($conf, $langs, $db, $object, $backtopage = '', $showuserl
 		$param .= '&search_status=' . urlencode((string) ($search_status));
 	}
 	if (count($search_roles) > 0) {
-		$param .= implode('&search_roles[]=', $search_roles);
+		foreach ($search_roles as $search_role) {
+			$param .= '&search_roles[]='.urlencode($search_role);
+		}
 	}
 	if ($search_name != '') {
 		$param .= '&search_name=' . urlencode($search_name);
@@ -1984,6 +2054,8 @@ function show_actions_done($conf, $langs, $db, $filterobj, $objcon = null, $nopr
 			$sql .= ", o.ref";
 		} elseif (is_object($filterobj) && get_class($filterobj) == 'Contrat') {
 			$sql .= ", o.ref";
+		} elseif (is_object($filterobj) && get_class($filterobj) == 'Holiday') {
+			$sql .= ", o.ref";
 		} elseif (is_object($filterobj) && get_class($filterobj) == 'Expedition') {
 			$sql .= ", s.ref";
 		} elseif (is_object($filterobj) && is_array($filterobj->fields) && is_array($filterobj->fields['rowid']) && $filterobj->table_element && $filterobj->element) {
@@ -2057,6 +2129,8 @@ function show_actions_done($conf, $langs, $db, $filterobj, $objcon = null, $nopr
 			$sql .= ", " . MAIN_DB_PREFIX . "bom_bom as o";
 		} elseif (is_object($filterobj) && get_class($filterobj) == 'Contrat') {
 			$sql .= ", " . MAIN_DB_PREFIX . "contrat as o";
+		} elseif (is_object($filterobj) && get_class($filterobj) == 'Holiday') {
+			$sql .= ", " . MAIN_DB_PREFIX . "holiday as o";
 		} elseif (is_object($filterobj) && get_class($filterobj) == 'Expedition') {
 			$sql .= " LEFT JOIN " . MAIN_DB_PREFIX . "expedition as s ON a.fk_element = s.rowid AND a.elementtype = 'shipping'"; // JOIN on the shipping tame using the 'ON' constraint
 		} elseif (is_object($filterobj) && get_class($filterobj) == 'Propal') {
@@ -2113,12 +2187,17 @@ function show_actions_done($conf, $langs, $db, $filterobj, $objcon = null, $nopr
 					$sql .= " AND a.fk_element = " . ((int) $filterobj->id);
 				}
 			} elseif (is_object($filterobj) && get_class($filterobj) == 'BOM') {
-				$sql .= " AND a.fk_element = o.rowid AND a.elementtype = 'bom'";
+				$sql .= " AND a.fk_element = o.rowid AND a.elementtype = 'bom@bom'";
 				if ($filterobj->id) {
 					$sql .= " AND a.fk_element = " . ((int) $filterobj->id);
 				}
 			} elseif (is_object($filterobj) && get_class($filterobj) == 'Contrat') {
 				$sql .= " AND a.fk_element = o.rowid AND a.elementtype = 'contract'";
+				if ($filterobj->id) {
+					$sql .= " AND a.fk_element = " . ((int) $filterobj->id);
+				}
+			} elseif (is_object($filterobj) && get_class($filterobj) == 'Holiday') {
+				$sql .= " AND a.fk_element = o.rowid AND a.elementtype = 'holiday'";
 				if ($filterobj->id) {
 					$sql .= " AND a.fk_element = " . ((int) $filterobj->id);
 				}
@@ -2341,7 +2420,7 @@ function show_actions_done($conf, $langs, $db, $filterobj, $objcon = null, $nopr
 		$contactstatic = new Contact($db);
 		$elementlinkcache = array();
 
-		$out .= '<form name="listactionsfilter" class="listactionsfilter" action="' . $_SERVER["PHP_SELF"] . '" method="POST">';
+		$out .= '<form name="listactionsfilter" class="listactionsfilter" action="' . $_SERVER["PHP_SELF"] . '" method="POST" spellcheck="false">';
 		$out .= '<input type="hidden" name="token" value="' . newToken() . '">';
 		if (
 			$objcon && get_class($objcon) == 'Contact' &&
@@ -2351,10 +2430,12 @@ function show_actions_done($conf, $langs, $db, $filterobj, $objcon = null, $nopr
 		} else {
 			$out .= '<input type="hidden" name="id" value="' . $filterobj->id . '" />';
 		}
-		if ($filterobj && get_class($filterobj) == 'Societe') {
-			$out .= '<input type="hidden" name="socid" value="' . $filterobj->id . '" />';
-		} else {
-			$out .= '<input type="hidden" name="userid" value="' . $filterobj->id . '" />';
+		if (is_object($filterobj)) {
+			if (get_class($filterobj) == 'Societe') {
+				$out .= '<input type="hidden" name="socid" value="' . $filterobj->id . '" />';
+			} else {
+				$out .= '<input type="hidden" name="userid" value="' . $filterobj->id . '" />';
+			}
 		}
 
 		$out .= "\n";
@@ -2377,7 +2458,7 @@ function show_actions_done($conf, $langs, $db, $filterobj, $objcon = null, $nopr
 		}
 
 		// ID
-		$out .= '<td class="liste_titre"><input type="text" class="width50" name="search_rowid" value="' . (isset($filters['search_rowid']) ? $filters['search_rowid'] : '') . '"></td>';
+		$out .= '<td class="liste_titre"><input class="searchstring width50" type="text" name="search_rowid" value="' . (isset($filters['search_rowid']) ? dolPrintLabelForAttribute($filters['search_rowid']) : '') . '"></td>';
 		// Date
 		$out .= '<td class="liste_titre center">';
 		$out .= $form->selectDateToDate($tms_start, $tms_end, 'dateevent', 1);
@@ -2484,9 +2565,9 @@ function show_actions_done($conf, $langs, $db, $filterobj, $objcon = null, $nopr
 			$out .= '</td>';
 
 			// Date
-			$out .= '<td class="center nowraponall nopaddingtopimp nopaddingbottomimp">';
+			$out .= '<td class="center nowraponall celldateheight">';
 
-			$out .= dolOutputDates($histo[$key]['datestart'], $histo[$key]['dateend'], (int) $histo[$key]['fulldayevent'], 0, '', 'tzuserrel', 1);
+			$out .= dolPrintDates($histo[$key]['datestart'], $histo[$key]['dateend'], (int) $histo[$key]['fulldayevent'], 0, '', 'tzuserrel', 1);
 
 			// Add the late warning
 			$late = 0;
@@ -2751,6 +2832,52 @@ function show_subsidiaries($conf, $langs, $db, $object)
 
 	return $i;
 }
+
+/**
+ * Build the "EXISTS(...)" sub-query on llx_societe_commerciaux used to restrict a
+ * thirdparty-related list to the thirdparties handled by one or more sales representatives.
+ *
+ * The returned fragment has no leading " AND " / " OR " so the caller composes it, e.g.:
+ *   $sql .= " AND ".getSalesRepresentativeSqlFilter('s.rowid', $db->sanitize($search_sale));
+ *   $sql .= " AND ".getSalesRepresentativeSqlFilter('c.fk_soc', 0, 1);  // thirdparty assigned to nobody
+ *
+ * @param	string				$socidfield	SQL expression of the thirdparty rowid to test (e.g. 's.rowid', 'c.fk_soc'); passed through $db->sanitize()
+ * @param	int|string|int[]	$userids	Sales representative user id, an array of ids, or a comma-separated list of
+ *                                          ids. 0 / '' / empty array => only test that the thirdparty is assigned to
+ *                                          at least one sales representative.
+ * @param	int<0,1>			$not		1 to return "NOT EXISTS(...)" instead of "EXISTS(...)"
+ * @param	int<0,1>			$allownull	1 to also accept a null $socidfield (i.e. the record is not linked to any thirdparty)
+ * @return	string							SQL "EXISTS(...)" / "NOT EXISTS(...)" fragment
+ */
+function getSalesRepresentativeSqlFilter($socidfield, $userids = 0, $not = 0, $allownull = 0)
+{
+	global $db;
+
+	if (!is_array($userids)) {
+		$userids = ($userids === '' || $userids === null) ? array() : explode(',', (string) $userids);
+	}
+	$userids = array_values(array_filter(array_map('intval', $userids), static function (int $v): bool {
+		return $v > 0;
+	}));
+
+	$sql = "";
+	if ($allownull) {
+		$sql .= "(".$db->sanitize($socidfield)." IS NULL OR ";
+	}
+	$sql .= ($not ? 'NOT EXISTS' : 'EXISTS');
+	// $socidfield is a column expression of the outer query (e.g. 's.rowid'); it is compared to sc.fk_soc
+	$sql .= ' (SELECT sc.fk_soc FROM '.$db->prefix().'societe_commerciaux as sc WHERE '.$db->sanitize($socidfield).' = sc.fk_soc';
+	if (!empty($userids)) {
+		$sql .= ' AND sc.fk_user IN ('.$db->sanitize(implode(',', $userids)).')';
+	}
+	$sql .= ')';
+	if ($allownull) {
+		$sql .= ')';
+	}
+
+	return $sql;
+}
+
 /**
  * 		Add Event Type SQL
  *
@@ -2841,7 +2968,8 @@ function addOtherFilterSQL(&$sql, $donetodo, $now, $filters)
 }
 
 /**
- *  Add Mailing Event Type SQL
+ *  Add Mailing Event Type SQL.
+ *  This generate a part of SQL that may be used into show_actions_done(). Be sure that it returns samenumber of columns than the code that include it.
  *
  *  @param	string	    $actioncode		Action code
  *  @param	Contact		$objcon		    objcon
@@ -2856,7 +2984,7 @@ function addMailingEventTypeSQL($actioncode, $objcon, $filterobj)
 	if (isModEnabled('mailing') && !empty($objcon->email) && (empty($actioncode) || $actioncode == 'AC_OTH_AUTO' || $actioncode == 'AC_EMAILING')) {
 		$sql2 = "SELECT m.rowid as id, m.titre as label, mc.date_envoi as dp, mc.date_envoi as dp2, '100' as percent, 'mailing' as type";
 		$sql2 .= ", null as fk_element, '' as elementtype, null as contact_id";
-		$sql2 .= ", 'AC_EMAILING' as code, 'AC_EMAILING' as acode, '' as alabel, '' as apicto";
+		$sql2 .= ", 'AC_EMAILING' as code, '0' as fulldayevent, 'AC_EMAILING' as acode, '' as alabel, '' as apicto";
 		$sql2 .= ", u.rowid as user_id, u.login as user_login, u.photo as user_photo, u.firstname as user_firstname, u.lastname as user_lastname"; // User that valid action
 		if (is_object($filterobj) && get_class($filterobj) == 'Societe') {
 			$sql2 .= ", '' as lastname, '' as firstname";
@@ -2870,7 +2998,7 @@ function addMailingEventTypeSQL($actioncode, $objcon, $filterobj)
 			$sql2 .= ", '' as ref";
 		}
 		$sql2 .= " FROM " . MAIN_DB_PREFIX . "mailing as m, " . MAIN_DB_PREFIX . "mailing_cibles as mc, " . MAIN_DB_PREFIX . "user as u";
-		$sql2 .= " WHERE mc.email = '" . $db->escape($objcon->email) . "'"; // Search is done on email.
+		$sql2 .= " WHERE mc.email = '" . $db->escape((string) $objcon->email) . "'"; // Search is done on email.
 		$sql2 .= " AND mc.statut = 1";
 		$sql2 .= " AND u.rowid = m.fk_user_valid";
 		$sql2 .= " AND mc.fk_mailing=m.rowid";

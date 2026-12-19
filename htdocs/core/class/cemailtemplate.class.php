@@ -9,6 +9,7 @@
  * Copyright (C) 2023		Anthony Berton			<anthony.berton@bb2a.fr>
  * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2025  		Jon Bendtsen         	<jon.bendtsen.github@jonb.dk>
+ * Copyright (C) 2026		Nick Fragoulis
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -238,11 +239,27 @@ class CEmailTemplate extends CommonObject
 
 		// Check parameters
 		if (!empty($this->label)) {	// We check that label is not already used
-			$result = $this->isExistingObject($this->element, 0, $this->label); // Check label is not yet used
-			if ($result > 0) {
+			$sql = "SELECT t.rowid";
+			$sql .= " FROM ".$this->db->prefix().$this->table_element." as t";
+			$sql .= " WHERE t.entity = ".((int) $conf->entity);
+			$sql .= " AND t.label = '".$this->db->escape($this->label)."'";
+			if (is_null($this->lang)) {
+				$sql .= " AND t.lang IS NULL";
+			} else {
+				$sql .= " AND t.lang = '".$this->db->escape($this->lang)."'";
+			}
+			$sql .= $this->db->plimit(1);
+
+			$resql = $this->db->query($sql);
+			if (!$resql) {
+				$this->error = $this->db->lasterror();
+				return -1;
+			}
+			$num = $this->db->num_rows($resql);
+			$this->db->free($resql);
+			if ($num > 0) {
 				$this->error = 'ErrorLabelAlreadyExists';
 				dol_syslog(get_class($this)."::create ".$this->error, LOG_WARNING);
-				$this->db->rollback();
 				return -1;
 			}
 		}
@@ -488,15 +505,18 @@ class CEmailTemplate extends CommonObject
 	/**
 	 *	Get email template from database.
 	 *
-	 *	@param      int			$id       	row Id of email template
-	 *	@param      string		$label    	label of email template
-	 *	@return     int         			>0 if OK, <0 if KO, 0 if not found
+	 *	@param      int			$id       		row Id of email template
+	 *	@param      string		$label    		label of email template
+	 * 	@param		User		$userrequest	User request
+	 *	@return     int         				Return >0 if OK, <0 if KO, 0 if not found
 	 */
-	public function apifetch($id, $label = '')
+	public function apiFetch($id, $label = '', $userrequest = null)
 	{
+		global $langs;
+
 		// Check parameters
 		if (($id == 0 || empty($id)) && empty($label)) {
-			dol_syslog(get_class($this)."::apifetch id and label are empty", LOG_DEBUG);
+			dol_syslog(get_class($this)."::apiFetch id and label are empty", LOG_DEBUG);
 			$this->error = 'id='.$id.' and label are empty';
 			return -1;
 		}
@@ -506,16 +526,20 @@ class CEmailTemplate extends CommonObject
 		$sql .= " e.defaultfortype, e.enabled, e.active, e.email_from, e.email_to,";
 		$sql .= " e.email_tocc, e.email_tobcc, e.topic, e.joinfiles, e.content,";
 		$sql .= " e.content_lines FROM ".$this->db->prefix().$this->table_element." as e";
+		$sql .= " WHERE entity IN (".getEntity($this->element).")";
 		if ($id) {
-			$sql .= " WHERE e.rowid = ".((int) $id);
-		} else {
-			$sql .= " WHERE e.entity IN (".getEntity($this->table_element).")";
-			if ($label) {
-				$sql .= " AND e.label = '".$this->db->escape($label)."'";
-			}
+			$sql .= " AND e.rowid = ".((int) $id);
+		} elseif ($label) {
+			$sql .= " AND e.label = '".$this->db->escape($label)."'";
+		}
+		if (!$userrequest->admin) {
+			$sql .= " AND (private = 0 OR (private = 1 AND fk_user = ".((int) $userrequest->id)."))"; // Show only public and private to me
+			$sql .= " AND (active = 1 OR fk_user = ".((int) $userrequest->id).")"; // Show only active or owned by me
+		}
+		if (!getDolGlobalInt('MAIN_MULTILANGS')) {
+			$sql .= " AND (lang = '".$this->db->escape($langs->defaultlang)."' OR lang IS NULL OR lang = '')";
 		}
 
-		dol_syslog(get_class($this)."::apifetch", LOG_DEBUG);
 		$result = $this->db->query($sql);
 		if ($result) {
 			$obj = $this->db->fetch_object($result);

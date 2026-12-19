@@ -50,21 +50,24 @@ if (!defined('NOREQUIREAJAX')) {
 	define('NOREQUIREAJAX', '1');
 }
 
-// For direct external download link, we don't need to load/check we are into a login session
-if (isset($_GET["hashp"]) && !defined("NOLOGIN")) {
-	if (!defined("NOLOGIN")) {
-		define("NOLOGIN", 1);
-	}
-	if (!defined("NOCSRFCHECK")) {
-		define("NOCSRFCHECK", 1); // We accept to go on this page from external web site.
-	}
-	if (!defined("NOIPCHECK")) {
-		define("NOIPCHECK", 1); // Do not check IP defined into conf $dolibarr_main_restrict_ip
-	}
+// Some value of modulepart can be used to get resources that are public so no login are required.
+// Note that only directory logo is free to access without login.
+$needlogin = 1;
+// For direct external download link, we don't need to load/check we are into a login session.
+// The parameter is sanitized later with GETPOST('hashp', 'aZ09'), so we check here with the same rules
+// that the value will not be cleaned to '': a value with an unexpected char, or the value 'shared',
+// is forced to '' by GETPOST and must not allow to continue with an anonymous user.
+$tmphashp = (isset($_GET["hashp"]) && is_string($_GET["hashp"]) ? trim($_GET["hashp"]) : '');
+if ($tmphashp !== '' && $tmphashp != 'shared' && !preg_match('/[^a-z0-9_\-\.]/i', $tmphashp) && !defined("NOLOGIN")) {
+	$needlogin = 0;
 }
 // Some value of modulepart can be used to get resources that are public so no login are required.
 // Keep $_GET here, GETPOST is not available yet
 if ((isset($_GET["modulepart"]) && $_GET["modulepart"] == 'medias')) {
+	$needlogin = 0;
+}
+// If nologin required
+if (!$needlogin) {
 	if (!defined("NOLOGIN")) {
 		define("NOLOGIN", 1);
 	}
@@ -155,6 +158,9 @@ if (empty($modulepart) && empty($hashp)) {
 if (empty($original_file) && empty($hashp)) {
 	httponly_accessforbidden('Bad link. Missing identification to find file (original_file or hashp)', 400);
 }
+if ($hashp == 'shared') {
+	httponly_accessforbidden('Bad link. Bad value for parameter hashp', 400);
+}
 if ($modulepart == 'fckeditor') {
 	$modulepart = 'medias'; // For backward compatibility
 }
@@ -188,12 +194,13 @@ if (in_array($modulepart, array('facture_paiement', 'unpaid'))) {
 $ecmfile = '';
 if (!empty($hashp) && $hashp != 'shared') {
 	if (GETPOST('type', 'alpha') == 'link') {
+		// If we request a link
 		require_once DOL_DOCUMENT_ROOT.'/core/class/link.class.php';
 		$link = new Link($db);
 		$result = $link->fetch(0, $hashp);
 		if ($result > 0 && !empty($link->url)) {
 			if (preg_match('/^(http|dav)/', $link->url)) {
-				header('Location: '.$link->url);
+				header('Location: '.$link->url);				// Return the shared link we found in db
 				exit;
 			}
 		} else {
@@ -201,6 +208,7 @@ if (!empty($hashp) && $hashp != 'shared') {
 			httponly_accessforbidden($langs->trans("ErrorLinkNotFoundWithSharedLink"), 403, 1);
 		}
 	} else {
+		// If we request a file
 		include_once DOL_DOCUMENT_ROOT . '/ecm/class/ecmfiles.class.php';
 		$ecmfile = new EcmFiles($db);
 		$result = $ecmfile->fetch(0, '', '', '', $hashp);
@@ -218,7 +226,7 @@ if (!empty($hashp) && $hashp != 'shared') {
 					$original_file = (($tmp[1] ? $tmp[1] . '/' : '') . $ecmfile->filename); // this is relative to module dir
 					//var_dump($original_file); exit;
 				} else {
-					httponly_accessforbidden('Bad link. File is from another module part.', 403);
+					httponly_accessforbidden('Bad entry found. File has a path from another module part.', 403);
 				}
 			} else {
 				$modulepart = $moduleparttocheck;
@@ -258,17 +266,28 @@ if (getDolGlobalString('MAIN_DISABLE_FORCE_SAVEAS')) {
 	$attachment = false;
 }
 
+// A previous version of a file, kept when the file was replaced (.versions/file.ext.v<timestamp>): its type and its name
+// on download are the ones of the file, so it can be opened
+$original_file_for_type = $original_file;
+$versiontimestamp = 0;
+$reg = array();
+if (preg_match('/(^|\/)\.versions\/[^\/]+(\.v(\d+))$/', $original_file, $reg)) {
+	$original_file_for_type = substr($original_file, 0, -strlen($reg[2]));
+	$versiontimestamp = (int) $reg[3];
+}
+
 // Define mime type
 $type = 'application/octet-stream'; // By default
-if (GETPOST('type', 'alpha')) {
-	$type = GETPOST('type', 'alpha');
-} else {
-	$type = dol_mimetype($original_file);
+$type = GETPOST('type', 'alpha');
+// Security: The type given into the URL must not turn a file (like a .txt or a .png that a user can upload) into a page (html, xhtml, svg, xml)
+// that the browser displays instead of downloading it. For such a file, the type is the one of the file extension.
+if (empty($type) || preg_match('/(html|xml|svg)/i', $type)) {
+	$type = dol_mimetype($original_file_for_type);
 }
 // Security: Force to octet-stream if file is a dangerous file. For example when it is a .noexe file
 // We do not force if file is a javascript to be able to get js from website module with <script src="
 // Note: Force whatever is $modulepart seems ok.
-if (!in_array($type, array('text/x-javascript')) && !dolIsAllowedForPreview($original_file)) {
+if (!in_array($type, array('text/x-javascript')) && !dolIsAllowedForPreview($original_file_for_type)) {
 	$type = 'application/octet-stream';
 }
 
@@ -277,19 +296,39 @@ $original_file = preg_replace('/\.\.+/', '..', $original_file);	// Replace '... 
 $original_file = str_replace('../', '/', $original_file);
 $original_file = str_replace('..\\', '/', $original_file);
 
+// Security: Remove remaining '.', '..' and empty segments ('//' -> '/'), like done into viewimage.php and
+// dol_check_secure_access_document(), so the reference of the object extracted from the subdirectory
+// can not be faked with a path like 'REF/./file' or 'REF//file'.
+$pathsegments = explode('/', $original_file);
+foreach ($pathsegments as $key => $pathsegment) {
+	if ($pathsegment === '.' || $pathsegment === '..' || $pathsegment === '') {
+		unset($pathsegments[$key]);
+	}
+}
+$original_file = implode('/', $pathsegments);
+
+// Find the subdirectory name as the reference
+$refname = basename(dirname($original_file)."/");
+if ($refname == 'thumbs' || $refname == 'temp' || $refname == '.versions') {	// .versions: previous versions of the files of the object
+	// If we get the thumbs directory, we must go one step higher. For example original_file='10/thumbs/myfile_small.jpg' -> refname='10'
+	$refname = basename(dirname(dirname($original_file))."/");
+}
+
 // Security check
 if (empty($modulepart)) {
 	accessforbidden('Bad value for parameter modulepart');
 }
 
+$hookmanager->initHooks(array('document'));
+
 // Check security and set return info with full path of file
-$check_access = dol_check_secure_access_document($modulepart, $original_file, (int) $entity, $user, '', 'read');
+$check_access = dol_check_secure_access_document($modulepart, $original_file, (int) $entity, $user, $refname, 'read');
 $accessallowed              = $check_access['accessallowed'];
 $sqlprotectagainstexternals = $check_access['sqlprotectagainstexternals'];
 $fullpath_original_file     = $check_access['original_file']; // $fullpath_original_file is now a full path name
 //var_dump($modulepart.' '.$entity.' '.$fullpath_original_file.' '.$original_file.' '.$accessallowed);exit;
 
-if (!empty($hashp)) {
+if (!empty($hashp) && $hashp != 'shared') {
 	$accessallowed = 1; // When using hashp, link is public so we force $accessallowed
 	$sqlprotectagainstexternals = '';
 } else {
@@ -310,17 +349,14 @@ if (!empty($hashp)) {
 				}
 			}
 		}
-	} elseif ($modulepart == 'ticket' && !getDolGlobalString('TICKET_EMAIL_MUST_EXISTS')) {
-		if ($sqlprotectagainstexternals) {
-			$resql = $db->query($sqlprotectagainstexternals);
-			if ($resql) {
-				$num = $db->num_rows($resql);
-				if ($num > 0) {
-					$accessallowed = 1;
-				}
-			}
-		}
 	}
+}
+
+// Check permission on per object basis
+if ($accessallowed && (empty($hashp) || $hashp == 'shared') && $needlogin) {
+	// If $modulepart is not an object type (userphoto, companylogo, memberphoto, apercuxxx, systemtools...), there is no object to check
+	// a permission on: we keep the result of dol_check_secure_access_document(), that has checked the permission for this modulepart.
+	$accessallowed = checkUserAccessToDocumentObject($user, $modulepart, $original_file, 'read');
 }
 
 // Security:
@@ -341,6 +377,12 @@ if (preg_match('/\.\./', $fullpath_original_file) || preg_match('/[<>|]/', $full
 clearstatcache();
 
 $filename = basename($fullpath_original_file);
+if ($versiontimestamp) {
+	// Previous version: file.ext.v<timestamp> is downloaded as "file (date of the version).ext"
+	$filename = basename($original_file_for_type);
+	$fileext = pathinfo($filename, PATHINFO_EXTENSION);
+	$filename = ($fileext !== '' ? substr($filename, 0, -strlen($fileext) - 1) : $filename).' ('.dol_print_date($versiontimestamp, '%Y-%m-%d %H%M', 'tzuser').')'.($fileext !== '' ? '.'.$fileext : '');
+}
 $filename = preg_replace('/\.noexe$/i', '', $filename);
 
 // Output file on browser
@@ -355,7 +397,6 @@ if (!file_exists($fullpath_original_file_osencoded)) {
 }
 
 // Hooks
-$hookmanager->initHooks(array('document'));
 $parameters = array('ecmfile' => $ecmfile, 'modulepart' => $modulepart, 'original_file' => $original_file,
 	'entity' => $entity, 'fullpath_original_file' => $fullpath_original_file,
 	'filename' => $filename, 'fullpath_original_file_osencoded' => $fullpath_original_file_osencoded);
@@ -364,8 +405,7 @@ $reshook = $hookmanager->executeHooks('downloadDocument', $parameters, $object, 
 if ($reshook < 0) {
 	$errors = $hookmanager->error.(is_array($hookmanager->errors) ? (!empty($hookmanager->error) ? ', ' : '').implode(', ', $hookmanager->errors) : '');
 	dol_syslog("document.php - Errors when executing the hook 'downloadDocument' : ".$errors);
-	print "ErrorDownloadDocumentHooks: ".$errors;
-	exit;
+	httponly_accessforbidden("ErrorDownloadDocumentHooks: ".$errors, 403);
 }
 
 // Set this for test
@@ -374,12 +414,6 @@ if ($reshook < 0) {
 
 // If we show an invoice, we test if we must regenerate the PDF
 if ($modulepart == 'facture') {
-	$refname = basename(dirname($original_file)."/");
-	if ($refname == 'thumbs' || $refname == 'temp') {
-		// If we get the thumbs directory, we must go one step higher. For example original_file='10/thumbs/myfile_small.jpg' -> refname='10'
-		$refname = basename(dirname(dirname($original_file))."/");
-	}
-
 	$invoice = fetchObjectByElement(0, $modulepart, $refname);
 
 	if ($original_file == preg_replace('/facture\//', '', $invoice->last_main_doc)) {
@@ -405,9 +439,18 @@ if ($modulepart == 'facture') {
 
 			// When we reach the second print, we must regenerate the document to have the mention duplicata on PDF)
 			// No need if we are at print 3, 4 or more. The PDF was regenerated when counter was 2,
-			if ($invoice->pos_print_counter == 2) {
+			// The mention DUPLICATA is only added when module blockedlog is enabled, so no need to regenerate otherwise.
+			if ($invoice->pos_print_counter == 2 && (isModEnabled('blockedlog') || isModEnabled('blockedlogcert'))) {
+				// Use the same language as when the document was generated, not the language of the browser
+				$newlang = GETPOST('lang', 'aZ09');
+				if (getDolGlobalInt('MAIN_MULTILANGS') && empty($newlang)) {
+					$invoice->fetch_thirdparty();
+					if (is_object($invoice->thirdparty) && !empty($invoice->thirdparty->default_lang)) {
+						$newlang = $invoice->thirdparty->default_lang;
+					}
+				}
 				$outputlangs = new Translate('', $conf);
-				$outputlangs->setDefaultLang(GETPOST('lang'));
+				$outputlangs->setDefaultLang(empty($newlang) ? $langs->defaultlang : $newlang);
 				$outputlangs->loadLangs(array("admin", "blockedlog"));
 
 				$hidedetails = 0;

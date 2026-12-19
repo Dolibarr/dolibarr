@@ -1,6 +1,5 @@
 <?xml version="1.0"?>
-<!DOCTYPE ruleset SYSTEM "ruleset.dtd">
-<ruleset name="Dolibarr">
+<ruleset name="Dolibarr" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 	<description>Dolibarr coding standard.</description>
 	<arg name="tab-width" value="4"/>
 	<arg name="extensions" value="php" />
@@ -12,14 +11,20 @@
 	<exclude-pattern>/dev/tools/phan/stubs/</exclude-pattern>
 	<!-- <exclude-pattern>dev/initdata/dbf/includes</exclude-pattern> -->
 	<exclude-pattern>/documents/</exclude-pattern>
-	<exclude-pattern>/htdocs/core/class/lessc\.class\.php</exclude-pattern>
 	<exclude-pattern>/htdocs/(custom|includes)/</exclude-pattern>
 	<exclude-pattern>/htdocs/install/doctemplates/websites</exclude-pattern>
 	<exclude-pattern>/htdocs/([^/]+/)?conf\.php</exclude-pattern>
 	<exclude-pattern>*/nltechno*</exclude-pattern>
 	<exclude-pattern>/source/</exclude-pattern>
-	<exclude-pattern>/\.git/</exclude-pattern>
+	<exclude-pattern>/\.agents/</exclude-pattern>
 	<exclude-pattern>/\.cache/</exclude-pattern>
+	<exclude-pattern>/\.git/</exclude-pattern>
+	<exclude-pattern>/\.github/</exclude-pattern>
+	<exclude-pattern>/\.idea/</exclude-pattern>
+	<exclude-pattern>/\.phan/</exclude-pattern>
+	<exclude-pattern>/\.settings/</exclude-pattern>
+	<exclude-pattern>/\.tx/</exclude-pattern>
+	<exclude-pattern>/\.vibe/</exclude-pattern>
 
 	<!-- Custom rules -->
 	<config name="installed_paths" value="/dev/setup/codesniffer" />

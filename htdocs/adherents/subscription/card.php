@@ -1,6 +1,6 @@
 <?php
 /* Copyright (C) 2007-2019	Laurent Destailleur			<eldy@users.sourceforge.net>
- * Copyright (C) 2018-2024  Frédéric France				<frederic.france@free.fr>
+ * Copyright (C) 2018-2026  Frédéric France				<frederic.france@free.fr>
  * Copyright (C) 2024		Alexandre Spangaro			<alexandre@inovea-conseil.com>
  * Copyright (C) 2026		MDW							<mdeweerd@users.noreply.github.com>
  *
@@ -51,6 +51,8 @@ $errmsg = '';
 
 $action = GETPOST("action", 'alpha');
 $rowid = GETPOSTINT("rowid") ? GETPOSTINT("rowid") : GETPOSTINT("id");
+$id = $rowid;
+// Variable $id is required by actions_dellink.inc.php (actions addlink, addlinkbyref and dellink)
 $typeid = GETPOSTINT("typeid");
 $cancel = GETPOST('cancel', 'alpha');
 $confirm = GETPOST('confirm');
@@ -69,7 +71,7 @@ $permissiontoedit = $user->hasRight('adherent', 'cotisation', 'creer'); // Used 
 $hookmanager->initHooks(array('subscriptioncard', 'globalcard'));
 
 // Security check
-$result = restrictedArea($user, 'subscription', 0); // TODO Check on object id
+$result = restrictedArea($user, 'subscription', $rowid);
 
 
 /*
@@ -102,9 +104,16 @@ if ($user->hasRight('adherent', 'cotisation', 'creer') && $action == 'update' &&
 			$accountline = new AccountLine($db);
 			$result = $accountline->fetch($object->fk_bank);
 
+			// A subscription recorded with an invoice shares the bank line of the payment of the invoice: this line must not be changed
+			$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."paiement WHERE fk_bank = ".((int) $object->fk_bank);
+			$resql = $db->query($sql);
+			$islinetoinvoicepayment = ($resql && $db->num_rows($resql) > 0);
+
 			// If transaction consolidated
 			if ($accountline->rappro) {
 				$errmsg = $langs->trans("SubscriptionLinkedToConciliatedTransaction");
+			} elseif ($islinetoinvoicepayment) {
+				// Nothing to update on the bank line
 			} else {
 				$accountline->datev = $newdatestart;
 				$accountline->dateo = $newdatestart;
@@ -156,12 +165,13 @@ if ($user->hasRight('adherent', 'cotisation', 'creer') && $action == 'update' &&
 
 if ($action == 'confirm_delete' && $confirm == 'yes' && $user->hasRight('adherent', 'cotisation', 'creer')) {
 	$result = $object->fetch($rowid);
+	$object->oldcopy = dol_clone($object, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty
 	$result = $object->delete($user);
 	if ($result > 0) {
 		header("Location: ".DOL_URL_ROOT."/adherents/card.php?rowid=".$object->fk_adherent);
 		exit;
 	} else {
-		$errmesg = $adh->error;
+		setEventMessages($object->error, $object->errors, 'errors');
 	}
 }
 
@@ -194,7 +204,7 @@ if ($user->hasRight('adherent', 'cotisation', 'creer') && $action == 'edit') {
 
 	$head = subscription_prepare_head($object);
 
-	print '<form name="update" action="'.$_SERVER["PHP_SELF"].'" method="post">';
+	print '<form name="update" action="'.$_SERVER["PHP_SELF"].'" method="POST" spellcheck="false">';
 	print '<input type="hidden" name="token" value="'.newToken().'">';
 	print "<input type=\"hidden\" name=\"action\" value=\"update\">";
 	print "<input type=\"hidden\" name=\"rowid\" value=\"$rowid\">";
@@ -244,12 +254,12 @@ if ($user->hasRight('adherent', 'cotisation', 'creer') && $action == 'edit') {
 	// Amount
 	print '<tr><td>'.$langs->trans("Amount").'</td>';
 	print '<td class="valeur">';
-	print '<input type="text" class="flat width200" name="amount" value="'.price($object->amount).'"></td></tr>';
+	print '<input type="text" class="width100" name="amount" value="'.price($object->amount).'"></td></tr>';
 
 	// Note
 	print '<tr><td>'.$langs->trans("Note").'</td>';
 	print '<td class="valeur">';
-	print '<input type="text" class="flat" name="note" value="'.$object->note_public.'"></td></tr>';
+	print '<input type="text" class="minwidth500" name="note" value="'.$object->note_public.'"></td></tr>';
 
 	// Bank line
 	if (isModEnabled("bank") && (getDolGlobalString('ADHERENT_BANK_USE') || $object->fk_bank)) {
@@ -374,15 +384,15 @@ if ($rowid && $action != 'edit') {
 
 	if ($user->hasRight('adherent', 'cotisation', 'creer')) {
 		if (empty($bankline) || empty($bankline->rappro)) {
-			print '<div class="inline-block divButAction"><a class="butAction" href="'.$_SERVER["PHP_SELF"]."?rowid=".((int) $object->id).'&action=edit&token='.newToken().'">'.$langs->trans("Modify")."</a></div>";
+			print dolGetButtonAction($langs->trans("Modify"), '', 'edit', $_SERVER["PHP_SELF"]."?rowid=".((int) $object->id).'&action=edit&token='.newToken());
 		} else {
-			print '<div class="inline-block divButAction"><a class="butActionRefused classfortooltip" title="'.$langs->trans("BankLineConciliated").'" href="#">'.$langs->trans("Modify")."</a></div>";
+			print dolGetButtonAction($langs->trans("BankLineConciliated"), $langs->trans("Modify"), 'edit', '', '', -1);
 		}
 	}
 
 	// Delete
 	if ($user->hasRight('adherent', 'cotisation', 'creer')) {
-		print '<div class="inline-block divButAction"><a class="butActionDelete" href="'.$_SERVER["PHP_SELF"]."?rowid=".((int) $object->id).'&action=delete&token='.newToken().'">'.$langs->trans("Delete")."</a></div>\n";
+		print '<div class="inline-block divButAction">'.dolGetButtonAction($langs->trans("Delete"), $langs->trans("Delete"), 'delete', $_SERVER["PHP_SELF"]."?rowid=".((int) $object->id).'&action=delete&token='.newToken(), '', true, array('attr' => array('class' => 'reposition')))."</div>\n";
 	}
 
 	print '</div>';
@@ -412,9 +422,6 @@ if ($rowid && $action != 'edit') {
 	print $htmltoenteralink;
 
 	$compatibleImportElementsList = array();
-	$id = $object->fk_adherent;
-	include DOL_DOCUMENT_ROOT.'/core/actions_dellink.inc.php'; // Must be 'include', not 'include_once'
-	// without that include PHP Warning:  Undefined variable $id in /var/www/html/core/actions_dellink.inc.php on line 47
 	$somethingshown = $form->showLinkedObjectBlock($object, $linktoelem, $compatibleImportElementsList);
 
 	print '</div><div class="fichehalfright">';

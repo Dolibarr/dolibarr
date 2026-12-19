@@ -26,12 +26,11 @@
  *		\remarks	To run this script as CLI:  phpunit filename.php
  */
 
-global $conf,$user,$langs,$db;
+global $conf,$user,$langs,$db,$mysoc;
 //define('TEST_DB_FORCE_TYPE','mysql');	// This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
-require_once dirname(__FILE__).'/../../htdocs/core/class/discount.class.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
+require_once dirname(__FILE__).'/../../htdocs/core/class/discount.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -157,23 +156,10 @@ class DiscountTest extends CommonClassTest
 	 *
 	 * test the scenario of action 'confirm_split' in remx.php, also support 'confirm_split_more'
 	 *
-	 * @param	float 	$total_amount initial amount of discount to split
-	 * @param	float 	$splitamount_1 first half of split discount
-	 * @param	float	$tva_tx vat rate
-	 * @param	float	$localtax1_tx localtax1 rate
-	 * @param	int		$localtax1_type localtax1 type
-	 * @param	float	$localtax2_tx localtax2 rate
-	 * @param	int		$localtax2_type localtax1 type
-	 * @param	float	$ex_ht_amount1 expected amount 1 HT
-	 * @param	float	$ex_total_amount1 expected amount 1 TTC
-	 * @param	float	$ex_ht_amount2 expected amount 2 HT
-	 * @param	float	$ex_total_amount2 expected amount 2 TTC
 	 * @return	int
-	 *
-	 * @dataProvider providerSplitRemiseData
 	 * @depends	testDiscountDelete
 	 */
-	public function testDiscountSplitScenarioConfirmSplit($total_amount, $splitamount_1, $tva_tx, $localtax1_tx, $localtax1_type, $localtax2_tx, $localtax2_type, $ex_ht_amount1, $ex_total_amount1, $ex_ht_amount2, $ex_total_amount2)
+	public function testDiscountSplitScenarioConfirmSplit()
 	{
 		global $conf,$user,$langs,$db;
 		$conf = $this->savconf;
@@ -181,34 +167,131 @@ class DiscountTest extends CommonClassTest
 		$langs = $this->savlangs;
 		$db = $this->savdb;
 
-		/**
-		 * Create a DiscountAbsolute object from spec, split it and
-		 * test results with expected.
-		 */
+		foreach ($this->providerSplitRemiseData() as $case) {
+			$total_amount = $case[0];
+			$splitamount_1 = $case[1];
+			$tva_tx = $case[2];
+			$localtax1_tx = $case[3];
+			$localtax1_type = $case[4];
+			$localtax2_tx = $case[5];
+			$localtax2_type = $case[6];
+			$ex_ht_amount1 = $case[7];
+			$ex_total_amount1 = $case[8];
+			$ex_ht_amount2 = $case[9];
+			$ex_total_amount2 = $case[10];
 
-		$localobject = new DiscountAbsolute($db);
-		$localobject->tva_tx = $tva_tx;
-		$localobject->localtax1_tx = $localtax1_tx;
-		$localobject->localtax1_type = $localtax1_type;
-		$localobject->localtax2_tx = $localtax2_tx;
-		$localobject->localtax2_type = $localtax2_type;
-		$newDiscounts = $localobject->splitAmount($splitamount_1, $total_amount - $splitamount_1);
-		$newdiscount1 = $newDiscounts[0];
-		$newdiscount2 = $newDiscounts[1];
-		// @phan-suppress-next-line PhanUndeclaredMethod
-		$this->assertEquals($ex_ht_amount1, $newdiscount1->amount_ht);
-		// @phan-suppress-next-line PhanUndeclaredMethod
-		$this->assertEquals($ex_total_amount1, $newdiscount1->amount_ttc);
-		// @phan-suppress-next-line PhanUndeclaredMethod
-		$this->assertEquals($ex_ht_amount2, $newdiscount2->amount_ht);
-		// @phan-suppress-next-line PhanUndeclaredMethod
-		$this->assertEquals($ex_total_amount2, $newdiscount2->amount_ttc);
-		$result = 1;
+			/**
+			 * Create a DiscountAbsolute object from spec, split it and
+			 * test results with expected.
+			 */
 
-		print __METHOD__." total_amount=".$total_amount." splitamount_1=".$splitamount_1." tva_tx=".$tva_tx." localtax1_tx=".$localtax1_tx." localtax1_type=".$localtax1_type." localtax2_tx=".$localtax2_tx." localtax2_type=".$localtax2_type." result=".$result."\n";
-		print __METHOD__." discount2: amount_ht=".$newdiscount2->amount_ht." vat=".$newdiscount2->total_tva." localtax1=".$newdiscount2->total_localtax1." localtax2=".$newdiscount2->total_localtax2." ttx=".$newdiscount2->total_ttc."\n";
+			$localobject = new DiscountAbsolute($db);
+			$localobject->tva_tx = $tva_tx;
+			$localobject->localtax1_tx = $localtax1_tx;
+			$localobject->localtax1_type = $localtax1_type;
+			$localobject->localtax2_tx = $localtax2_tx;
+			$localobject->localtax2_type = $localtax2_type;
+			$newDiscounts = $localobject->splitAmount($splitamount_1, $total_amount - $splitamount_1);
+			$newdiscount1 = $newDiscounts[0];
+			$newdiscount2 = $newDiscounts[1];
+			// @phan-suppress-next-line PhanUndeclaredMethod
+			$this->assertEquals($ex_ht_amount1, $newdiscount1->amount_ht);
+			// @phan-suppress-next-line PhanUndeclaredMethod
+			$this->assertEquals($ex_total_amount1, $newdiscount1->amount_ttc);
+			// @phan-suppress-next-line PhanUndeclaredMethod
+			$this->assertEquals($ex_ht_amount2, $newdiscount2->amount_ht);
+			// @phan-suppress-next-line PhanUndeclaredMethod
+			$this->assertEquals($ex_total_amount2, $newdiscount2->amount_ttc);
+			$result = 1;
+
+			print __METHOD__." total_amount=".$total_amount." splitamount_1=".$splitamount_1." tva_tx=".$tva_tx." localtax1_tx=".$localtax1_tx." localtax1_type=".$localtax1_type." localtax2_tx=".$localtax2_tx." localtax2_type=".$localtax2_type." result=".$result."\n";
+			print __METHOD__." discount2: amount_ht=".$newdiscount2->amount_ht." vat=".$newdiscount2->total_tva." localtax1=".$newdiscount2->total_localtax1." localtax2=".$newdiscount2->total_localtax2." ttx=".$newdiscount2->total_ttc."\n";
+		}
 
 		return $result;
+	}
+
+	/**
+	 * testDiscountSplitKeepsMulticurrencyAmounts
+	 *
+	 * Split a stored discount as remx.php does (fetch, splitAmount, create) and check the amounts in currency of the two parts.
+	 *
+	 * @return	void
+	 */
+	public function testDiscountSplitKeepsMulticurrencyAmounts()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$soc = new Societe($db);
+		$soc->name = "DiscountTest Split Multicurrency";
+		$socid = $soc->create($user);
+		$this->assertGreaterThan(0, $socid, $soc->errorsToString());
+
+		// array(amount_ht, amount_tva, amount_ttc, tva_tx, multicurrency_code, multicurrency_tx, multicurrency_amount_ht, multicurrency_amount_tva, multicurrency_amount_ttc, split_ttc_1, split_ttc_2,
+		//       expected multicurrency ht 1, tva 1, ttc 1, expected multicurrency ht 2, tva 2, ttc 2)
+		$cases = array(
+			// 120.00 split into 45.50 + 74.50, credit of 132.00 USD at rate 1.1
+			array(100, 20, 120, 20, 'USD', 1.1, 110, 22, 132, 45.5, 74.5, 41.71, 8.34, 50.05, 68.29, 13.66, 81.95),
+			// 100.00 split in two halves, credit of 100.25 USD: the half is 50.125, so the second part must take the remainder 50.12
+			array(90.91, 9.09, 100, 10, 'USD', 1.0025, 91.14, 9.11, 100.25, 50, 50, 45.57, 4.56, 50.13, 45.56, 4.56, 50.12),
+			// Same currency as the company: amounts in currency equal the amounts
+			array(10, 1.96, 11.96, 19.6, '', 1, 10, 1.96, 11.96, 7.33, 4.63, 6.13, 1.20, 7.33, 3.87, 0.76, 4.63),
+		);
+
+		foreach ($cases as $case) {
+			$discount = new DiscountAbsolute($db);
+			$discount->socid = $socid;
+			$discount->description = 'Split multicurrency test';
+			$discount->amount_ht = $case[0];
+			$discount->amount_tva = $case[1];
+			$discount->amount_ttc = $case[2];
+			$discount->tva_tx = $case[3];
+			$discount->multicurrency_code = $case[4];
+			$discount->multicurrency_tx = $case[5];
+			$discount->multicurrency_amount_ht = $case[6];
+			$discount->multicurrency_amount_tva = $case[7];
+			$discount->multicurrency_amount_ttc = $case[8];
+			$id = $discount->create($user);
+			$this->assertGreaterThan(0, $id, (string) $discount->error);
+
+			$original = new DiscountAbsolute($db);
+			$original->fetch($id);
+			$newDiscounts = $original->splitAmount($case[9], $case[10]);
+
+			$ids = array();
+			foreach ($newDiscounts as $newdiscount) {
+				$newid = $newdiscount->create($user);
+				$this->assertGreaterThan(0, $newid, (string) $newdiscount->error);
+				$ids[] = $newid;
+			}
+
+			$part1 = new DiscountAbsolute($db);
+			$part1->fetch($ids[0]);
+			$part2 = new DiscountAbsolute($db);
+			$part2->fetch($ids[1]);
+
+			print __METHOD__." original=".$case[2]."/".$case[8]." part1=".$part1->amount_ttc."/".$part1->multicurrency_amount_ttc." part2=".$part2->amount_ttc."/".$part2->multicurrency_amount_ttc."\n";
+
+			$this->assertEquals($case[11], $part1->multicurrency_amount_ht, 'multicurrency_amount_ht of part 1');
+			$this->assertEquals($case[12], $part1->multicurrency_amount_tva, 'multicurrency_amount_tva of part 1');
+			$this->assertEquals($case[13], $part1->multicurrency_amount_ttc, 'multicurrency_amount_ttc of part 1');
+			$this->assertEquals($case[14], $part2->multicurrency_amount_ht, 'multicurrency_amount_ht of part 2');
+			$this->assertEquals($case[15], $part2->multicurrency_amount_tva, 'multicurrency_amount_tva of part 2');
+			$this->assertEquals($case[16], $part2->multicurrency_amount_ttc, 'multicurrency_amount_ttc of part 2');
+			// The two parts must give back the original amount in currency, to the cent
+			$this->assertEquals($case[8], price2num($part1->multicurrency_amount_ttc + $part2->multicurrency_amount_ttc, 'MT'), 'Sum of multicurrency_amount_ttc of the parts');
+
+			$original->fk_facture_source = 0;
+			$original->delete($user);
+			$part1->delete($user);
+			$part2->delete($user);
+		}
+
+		$soc->delete($socid, $user);
 	}
 
 	/**
@@ -236,23 +319,9 @@ class DiscountTest extends CommonClassTest
 	 *
 	 * test the scenario of function set_remise_exept of class Societe
 	 *
-	 * @param	float 	$amount amount of discount
-	 * @param	float	$vat_tx vat rate
-	 * @param	float	$localtax1_tx localtax1 rate
-	 * @param	int		$localtax1_type localtax1 type
-	 * @param	float	$localtax2_tx localtax2 rate
-	 * @param	int		$localtax2_type localtax1 type
-	 * @param	string	$price_base ('HT' or something else)
-	 * @param	float	$ex_total_tva expected discount vat amount
-	 * @param	float	$ex_total_localtax1 expected discount localtax1 amount
-	 * @param	float	$ex_total_localtax2 expected discount localtax2 amount
-	 * @param	float	$ex_total_ttc expected discount total TTC amount
-	 * @param	float	$ex_total_ht expected discount HT amount
 	 * @return	int
-	 *
-	 * @dataProvider providerRemiseData
 	 */
-	public function testDiscountScenarioSetRemise($amount, $vat_tx, $localtax1_tx, $localtax1_type, $localtax2_tx, $localtax2_type, $price_base, $ex_total_tva, $ex_total_localtax1, $ex_total_localtax2, $ex_total_ttc, $ex_total_ht)
+	public function testDiscountScenarioSetRemise()
 	{
 		global $conf,$user,$langs,$db;
 		$conf = $this->savconf;
@@ -260,26 +329,41 @@ class DiscountTest extends CommonClassTest
 		$langs = $this->savlangs;
 		$db = $this->savdb;
 
-		/**
-		 * Create a DiscountAbsolute object with spec and test with expected result
-		 */
-		$localobject = new DiscountAbsolute($db);
+		foreach ($this->providerRemiseData() as $case) {
+			$amount = $case[0];
+			$vat_tx = $case[1];
+			$localtax1_tx = $case[2];
+			$localtax1_type = $case[3];
+			$localtax2_tx = $case[4];
+			$localtax2_type = $case[5];
+			$price_base = $case[6];
+			$ex_total_tva = $case[7];
+			$ex_total_localtax1 = $case[8];
+			$ex_total_localtax2 = $case[9];
+			$ex_total_ttc = $case[10];
+			$ex_total_ht = $case[11];
 
-		$localobject->generateFromAmount($amount, ($price_base == 'HT' ? 0 : 1), $vat_tx, $localtax1_tx, $localtax2_tx, $localtax1_type, $localtax2_type);
+			/**
+			 * Create a DiscountAbsolute object with spec and test with expected result
+			 */
+			$localobject = new DiscountAbsolute($db);
 
-		print __METHOD__." amount=".$amount." vat_tx=".$vat_tx." localtax1_tx=".$localtax1_tx." localtax1_type=".$localtax1_type." localtax2_tx=".$localtax2_tx." localtax2_type=".$localtax2_type." price_base=".$price_base."\n";
+			$localobject->generateFromAmount($amount, ($price_base == 'HT' ? 0 : 1), $vat_tx, $localtax1_tx, $localtax2_tx, $localtax1_type, $localtax2_type);
 
-		// @phan-suppress-next-line PhanUndeclaredMethod
-		$this->assertEquals($ex_total_ht, $localobject->total_ht);
-		// @phan-suppress-next-line PhanUndeclaredMethod
-		$this->assertEquals($ex_total_ttc, $localobject->total_ttc);
-		// @phan-suppress-next-line PhanUndeclaredMethod
-		$this->assertEquals($ex_total_tva, $localobject->total_tva);
-		// @phan-suppress-next-line PhanUndeclaredMethod
-		$this->assertEquals($ex_total_localtax1, $localobject->total_localtax1);
-		// @phan-suppress-next-line PhanUndeclaredMethod
-		$this->assertEquals($ex_total_localtax2, $localobject->total_localtax2);
-		$result = 1;
+			print __METHOD__." amount=".$amount." vat_tx=".$vat_tx." localtax1_tx=".$localtax1_tx." localtax1_type=".$localtax1_type." localtax2_tx=".$localtax2_tx." localtax2_type=".$localtax2_type." price_base=".$price_base."\n";
+
+			// @phan-suppress-next-line PhanUndeclaredMethod
+			$this->assertEquals($ex_total_ht, $localobject->total_ht);
+			// @phan-suppress-next-line PhanUndeclaredMethod
+			$this->assertEquals($ex_total_ttc, $localobject->total_ttc);
+			// @phan-suppress-next-line PhanUndeclaredMethod
+			$this->assertEquals($ex_total_tva, $localobject->total_tva);
+			// @phan-suppress-next-line PhanUndeclaredMethod
+			$this->assertEquals($ex_total_localtax1, $localobject->total_localtax1);
+			// @phan-suppress-next-line PhanUndeclaredMethod
+			$this->assertEquals($ex_total_localtax2, $localobject->total_localtax2);
+			$result = 1;
+		}
 
 		return $result;
 	}

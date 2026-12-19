@@ -31,6 +31,13 @@
 
 // Load Dolibarr environment
 require '../../main.inc.php';
+/**
+ * @var Conf $conf
+ * @var DoliDB $db
+ * @var HookManager $hookmanager
+ * @var Translate $langs
+ * @var User $user
+ */
 require_once DOL_DOCUMENT_ROOT.'/core/lib/bank.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
 require_once DOL_DOCUMENT_ROOT.'/adherents/class/adherent.class.php';
@@ -47,15 +54,7 @@ require_once DOL_DOCUMENT_ROOT.'/loan/class/paymentloan.class.php';
 require_once DOL_DOCUMENT_ROOT.'/compta/bank/class/paymentvarious.class.php';
 //show files
 require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
-require_once DOL_DOCUMENT_ROOT.'/core/lib/functions.lib.php';
-
-/**
- * @var Conf $conf
- * @var DoliDB $db
- * @var HookManager $hookmanager
- * @var Translate $langs
- * @var User $user
- */
+require_once DOL_DOCUMENT_ROOT.'/core/class/html.formfile.class.php';
 
 // Load translation files required by the page
 $langs->loadLangs(array("banks", "categories", "companies", "bills", "trips", "donations", "loan", "salaries"));
@@ -115,8 +114,9 @@ if ($id > 0 || !empty($ref)) {
 $contextpage = 'banktransactionlist'.(empty($object->ref) ? '' : '-'.$object->id);
 
 // Security check
-$fieldid = (!empty($ref) ? $ref : $id);
-$fieldname = (!empty($ref) ? 'ref' : 'rowid');
+// The access check by ref keeps only digits of the ref, so we check on the id of the account found with the ref
+$fieldid = $id;
+$fieldname = 'rowid';
 if ($user->socid) {
 	$socid = $user->socid;
 }
@@ -236,6 +236,7 @@ if ($action == 'confirm_editbankreceipt' && !empty($oldbankreceipt) && !empty($n
  */
 
 $form = new Form($db);
+$formfile = new FormFile($db);
 $societestatic = new Societe($db);
 $chargestatic = new ChargeSociales($db);
 $memberstatic = new Adherent($db);
@@ -322,7 +323,7 @@ if (empty($numref)) {
 
 			// If not cash account and can be reconciliate
 			if ($user->hasRight('banque', 'consolidate')) {
-				$buttonreconcile = '<a class="butAction" href="'.DOL_URL_ROOT.'/compta/bank/bankentries_list.php?action=reconcile&sortfield=b.datev,b.dateo,b.rowid&sortorder=asc,asc,asc&search_conciliated=0&search_account='.$id.$param.'">'.$titletoconciliatemanual.'</a>';
+				$buttonreconcile = '<a class="butAction" href="'.DOL_URL_ROOT.'/compta/bank/bankentries_list.php?mode=reconcile&sortfield=b.datev,b.dateo,b.rowid&sortorder=asc,asc,asc&search_conciliated=0&search_account='.$id.$param.'">'.$titletoconciliatemanual.'</a>';
 			} else {
 				$buttonreconcile = '<a class="butActionRefused classfortooltip" title="'.$langs->trans("NotEnoughPermissions").'" href="#">'.$titletoconciliatemanual.'</a>';
 			}
@@ -333,7 +334,7 @@ if (empty($numref)) {
 				if ($user->hasRight('banque', 'consolidate')) {
 					$newparam = $param;
 					$newparam = preg_replace('/search_conciliated=\d+/i', '', $newparam);
-					$buttonreconcile .= ' <a class="butAction" style="margin-bottom: 5px !important; margin-top: 5px !important" href="'.DOL_URL_ROOT.'/compta/bank/bankentries_list.php?action=reconcile&sortfield=b.datev,b.dateo,b.rowid&sortorder=asc,asc,asc&search_conciliated=0'.$newparam.'">'.$titletoconciliateauto.'</a>';
+					$buttonreconcile .= ' <a class="butAction" style="margin-bottom: 5px !important; margin-top: 5px !important" href="'.DOL_URL_ROOT.'/compta/bank/bankentries_list.php?mode=reconcile&sortfield=b.datev,b.dateo,b.rowid&sortorder=asc,asc,asc&search_conciliated=0'.$newparam.'">'.$titletoconciliateauto.'</a>';
 				} else {
 					$buttonreconcile .= ' <a class="butActionRefused" style="margin-bottom: 5px !important; margin-top: 5px !important" title="'.$langs->trans("NotEnoughPermissions").'" href="#">'.$titletoconciliateauto.'</a>';
 				}
@@ -382,6 +383,9 @@ if (empty($numref)) {
 			print '<td>';
 			if ($action != 'editbankreceipt' || $objp->numr != $brref) {
 				print '<a href="releve.php?num='.$objp->numr.'&account='.$object->id.'">'.$objp->numr.'</a>';
+				// Picto with links to download files attached to the statement (nothing shown if there is no file)
+				$statementsubdir = $object->id.'/statement/'.dol_sanitizeFileName($objp->numr);
+				print $formfile->getDocumentsLink('bank', $statementsubdir, $conf->bank->dir_output.'/'.$statementsubdir, '', 'valignmiddle paddingleft2imp', 2);
 			} else {
 				print '<input type="hidden" name="oldbankreceipt" value="'.$objp->numr.'">';
 				print '<input type="text" name="newbankreceipt" value="'.$objp->numr.'">';
@@ -402,7 +406,7 @@ if (empty($numref)) {
 				$balancestart[$objp->numr] = $obj->amount;
 				$db->free($resqlstart);
 			}
-			print '<td class="right"><span class="amount">'.price($balancestart[$objp->numr], 0, $langs, 1, -1, -1, empty($object->currency_code) ? $conf->currency : $object->currency_code).'</span></td>';
+			print '<td class="right"><span class="amount">'.price(price2num($balancestart[$objp->numr], 'MT'), 0, $langs, 1, -1, -1, empty($object->currency_code) ? $conf->currency : $object->currency_code).'</span></td>';
 
 			// Calculate end amount
 			$sql = "SELECT sum(b.amount) as amount";
@@ -415,7 +419,7 @@ if (empty($numref)) {
 				$content[$objp->numr] = $obj->amount;
 				$db->free($resqlend);
 			}
-			print '<td class="right"><span class="amount">'.price(($balancestart[$objp->numr] + $content[$objp->numr]), 0, $langs, 1, -1, -1, empty($object->currency_code) ? $conf->currency : $object->currency_code).'</span></td>';
+			print '<td class="right"><span class="amount">'.price(price2num(($balancestart[$objp->numr] + $content[$objp->numr]), 'MT'), 0, $langs, 1, -1, -1, empty($object->currency_code) ? $conf->currency : $object->currency_code).'</span></td>';
 
 			print '<td class="center">';
 			if ($user->hasRight('banque', 'consolidate') && $action != 'editbankreceipt') {
@@ -452,10 +456,11 @@ if (empty($numref)) {
 
 	$morehtmlright = '';
 	$morehtmlright .= '<div class="pagination"><ul>';
+	// Link back to the list of statements of the account, before the arrows like with showrefnav() (the statement ref is already in the title)
+	$morehtmlright .= '<li class="noborder litext"><a href="'.dolPrintHTMLForAttributeUrl(DOL_URL_ROOT.'/compta/bank/releve.php?account='.((int) $object->id)).'">'.$langs->trans("BackToList").'</a></li>';
 	if ($foundprevious) {
 		$morehtmlright .= '<li class="pagination"><a class="paginationnext" href="'.$_SERVER["PHP_SELF"].'?num='.urlencode($foundprevious).'&amp;ve='.urlencode($ve).'&amp;account='.((int) $object->id).'"><i class="fa fa-chevron-left" title="'.dol_escape_htmltag($langs->trans("Previous")).'"></i></a></li>';
 	}
-	$morehtmlright .= '<li class="pagination"><span class="active">'.$langs->trans("AccountStatement")." ".$numref.'</span></li>';
 	if ($foundnext) {
 		$morehtmlright .= '<li class="pagination"><a class="paginationnext" href="'.$_SERVER["PHP_SELF"].'?num='.urlencode($foundnext).'&amp;ve='.urlencode($ve).'&amp;account='.((int) $object->id).'"><i class="fa fa-chevron-right" title="'.dol_escape_htmltag($langs->trans("Next")).'"></i></a></li>';
 	}
@@ -510,7 +515,7 @@ if (empty($numref)) {
 		// Row with the start balance of the bank statement
 		print '<tr class="oddeven"><td colspan="3"></td>';
 		print '<td colspan="3"><b>'.$langs->trans("InitialBankBalance")." :</b></td>";
-		print '<td class="right"><b>'.price($total).'</b></td><td>&nbsp;</td>';
+		print '<td class="right"><b>'.price(price2num($total, 'MT')).'</b></td><td>&nbsp;</td>';
 		print "</tr>\n";
 
 		while ($i < $num) {
@@ -527,9 +532,9 @@ if (empty($numref)) {
 			print '<span class="spanforajaxedit">'.dol_print_date($db->jdate($objp->dv), "day").'</span>';
 			print '&nbsp;';
 			print '<span class="inline-block">';
-			print '<a class="ajaxforbankoperationchange reposition" href="'.$_SERVER['PHP_SELF'].'?action=dvprev&amp;num='.urlencode($numref).'&amp;account='.$object->id.'&amp;rowid='.$objp->rowid.'&amp;dvid='.$objp->rowid.'">';
+			print '<a class="ajaxforbankoperationchange reposition" href="'.$_SERVER['PHP_SELF'].'?action=dvprev&amp;token='.newToken().'&amp;num='.urlencode($numref).'&amp;account='.$object->id.'&amp;rowid='.$objp->rowid.'&amp;dvid='.$objp->rowid.'">';
 			print img_edit_remove()."</a> ";
-			print '<a class="ajaxforbankoperationchange reposition" href="'.$_SERVER['PHP_SELF'].'?action=dvnext&amp;num='.urlencode($numref).'&amp;account='.$object->id.'&amp;rowid='.$objp->rowid.'&amp;dvid='.$objp->rowid.'">';
+			print '<a class="ajaxforbankoperationchange reposition" href="'.$_SERVER['PHP_SELF'].'?action=dvnext&amp;token='.newToken().'&amp;num='.urlencode($numref).'&amp;account='.$object->id.'&amp;rowid='.$objp->rowid.'&amp;dvid='.$objp->rowid.'">';
 			print img_edit_add()."</a>";
 			print '</span>';
 			print "</td>\n";

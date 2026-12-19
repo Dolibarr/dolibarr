@@ -5,7 +5,7 @@
  * Copyright (C) 2005-2012  Regis Houssin			<regis.houssin@inodbox.com>
  * Copyright (C) 2010-2014  Juanjo Menent			<jmenent@2byte.es>
  * Copyright (C) 2017       Ferran Marcet			<fmarcet@2byte.es>
- * Copyright (C) 2018-2025  Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2018-2026  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2024-2025	MDW							<mdeweerd@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
@@ -80,6 +80,8 @@ if ($id > 0 || !empty($ref)) {
 	$ret = $object->fetch($id, $ref);
 	$isdraft = (($object->status == FactureFournisseur::STATUS_DRAFT) ? 1 : 0);
 	if ($ret > 0) {
+		$id = $object->id;	// The page may be called with the ref only: the security check must be done on the object found
+		$fieldid = 'rowid';	// $id is now the id of the invoice, not its ref
 		$object->fetch_thirdparty();
 	}
 }
@@ -99,9 +101,11 @@ if ($type == 'bank-transfer') {
 }
 
 if ($type == 'bank-transfer') {
-	$usercancreate = ($user->rights->fournisseur->facture->creer || $user->rights->supplier_invoice->creer);
+	$usercancreate = ($user->hasRight('fournisseur', 'facture', 'creer') || $user->hasRight('supplier_invoice', 'creer'));
+	$usercandelete = $user->hasRight('paymentbybanktransfer', 'delete');
 } else {
 	$usercancreate = $user->hasRight('facture', 'creer');
+	$usercandelete = $user->hasRight('prelevement', 'bons', 'delete');
 }
 
 
@@ -145,12 +149,14 @@ if (empty($reshook)) {
 		$action = '';
 	}
 
-	if ($action == "delete" && $usercancreate) {
+	if ($action == "delete" && $usercandelete) {
 		if ($object->id > 0) {
 			$result = $object->demande_prelevement_delete($user, GETPOSTINT('did'));
 			if ($result == 0) {
 				header("Location: ".$_SERVER['PHP_SELF']."?id=".$object->id.'&type='.$type);
 				exit;
+			} else {
+				setEventMessages($object->error, $object->errors, 'errors');
 			}
 		}
 	}
@@ -835,9 +841,13 @@ if ($object->id > 0) {
 					$selectedRib = $companyBankAccount->id;
 				}
 			}
-			$selectedRib = $form->selectRib($selectedRib, 'accountcustomerid', '(fk_soc:=:'.$object->socid.")", $langs->trans("CustomerIBAN"), '', 1, 'maxwidth500 maxwidth250onsmartphone');
+			// otherwise we preselect the default rib of the thirdparty
 			$defaultRibId = $object->thirdparty->getDefaultRib();
-			if ($defaultRibId) {
+			if (empty($selectedRib) && $defaultRibId > 0) {
+				$selectedRib = (int) $defaultRibId;
+			}
+			$selectedRib = $form->selectRib($selectedRib, 'accountcustomerid', '(fk_soc:=:'.$object->socid.")", $langs->trans("CustomerIBAN"), '', 1, 'maxwidth500 maxwidth250onsmartphone');
+			if ($defaultRibId > 0) {
 				$companyBankAccount = new CompanyBankAccount($db);
 				$res = $companyBankAccount->fetch($defaultRibId);
 				if ($res > 0 && !$companyBankAccount->verif()) {
@@ -992,7 +1002,6 @@ if ($object->id > 0) {
 			$tmpuser->email = $obj->email;
 			$tmpuser->lastname = $obj->lastname;
 			$tmpuser->firstname = $obj->firstname;
-			$tmpuser->statut = $obj->user_status;
 			$tmpuser->status = $obj->user_status;
 
 			print '<tr class="oddeven">';
@@ -1000,9 +1009,11 @@ if ($object->id > 0) {
 			// Action column
 			if ($conf->main_checkbox_left_column) {
 				print '<td class="center">';
-				print '<a href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete&token='.newToken().'&did='.$obj->rowid.'&type='.urlencode($type).'">';
-				print img_delete();
-				print '</a>';
+				if ($usercandelete) {
+					print '<a href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete&token='.newToken().'&did='.$obj->rowid.'&type='.urlencode($type).'">';
+					print img_delete();
+					print '</a>';
+				}
 				print '</td>';
 			}
 
@@ -1076,9 +1087,12 @@ if ($object->id > 0) {
 			// Action column
 			if (!$conf->main_checkbox_left_column) {
 				print '<td class="center">';
-				print '<a href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete&token='.newToken().'&did='.$obj->rowid.'&type='.urlencode($type).'">';
-				print img_delete();
-				print '</a></td>';
+				if ($usercandelete) {
+					print '<a href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=delete&token='.newToken().'&did='.$obj->rowid.'&type='.urlencode($type).'">';
+					print img_delete();
+					print '</a>';
+				}
+				print '</td>';
 			}
 
 			print "</tr>\n";
@@ -1128,7 +1142,6 @@ if ($object->id > 0) {
 			$tmpuser->email = $obj->email;
 			$tmpuser->lastname = $obj->lastname;
 			$tmpuser->firstname = $obj->firstname;
-			$tmpuser->statut = $obj->user_status;
 			$tmpuser->status = $obj->user_status;
 			$tmpuser->photo = $obj->user_photo;
 

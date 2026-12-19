@@ -132,7 +132,7 @@ if ($id > 0 || !empty($ref)) {
 	$object->fetch_optionals();
 }
 $extrafields->fetch_name_optionals_label($taskstatic->table_element);
-$search_array_options = $extrafields->getOptionalsFromPost($taskstatic->table_element, '', 'search_');
+$search_array_options = $extrafields->getOptionalsFromPost($taskstatic->table_element, '', 'search_task_');
 
 // Default to no permission
 $permissiontoread = 0;
@@ -306,10 +306,18 @@ if (empty($reshook)) {
 	include DOL_DOCUMENT_ROOT.'/core/actions_massactions.inc.php';
 }
 
+// Load the user setup of visible columns into $arrayfields (needed to build the search filters)
+Form::multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column);
+
 $morewherefilterarray = array();
 
 if (!empty($search_taskref)) {
-	$morewherefilterarray[] = natural_search('t.ref', $search_taskref, 0, 1);
+	if (empty($arrayfields['t.label']['checked'])) {
+		// When task label column is not visible, search on task ref searches both ref and label
+		$morewherefilterarray[] = natural_search(array('t.ref', 't.label'), $search_taskref, 0, 1);
+	} else {
+		$morewherefilterarray[] = natural_search('t.ref', $search_taskref, 0, 1);
+	}
 }
 
 if (!empty($search_tasklabel)) {
@@ -432,7 +440,7 @@ if ($action == 'createtask' && $user->hasRight('projet', 'creer')) {
 					foreach ($contactlist as $key => $contact) {
 						$result = $task->add_contact(((int) $contact["id"]), ($contact["code"] == "PROJECTLEADER" ? 'TASKEXECUTIVE' : "TASKCONTRIBUTOR"), $contact["source"]);
 					}
-				} else {
+				} elseif ($userid > 0) {
 					$result = $task->add_contact(GETPOSTINT("userid"), 'TASKEXECUTIVE', 'internal');
 				}
 			} else {
@@ -632,6 +640,7 @@ if ($id > 0 || !empty($ref)) {
 		$param .= '&optioncss='.urlencode($optioncss);
 	}
 	// Add $param from extra fields
+	$search_options_pattern = 'search_task_options_';
 	include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_param.tpl.php';
 
 	$arrayofmassactions = array();
@@ -658,7 +667,7 @@ if ($id > 0 || !empty($ref)) {
 
 	$morehtmlref = '<div class="refidno">';
 	// Title
-	$morehtmlref .= $object->title;
+	$morehtmlref .= '<span class="banner-object-name-alias">'.$object->title.'</span>';
 	// Thirdparty
 	if (!empty($object->thirdparty->id) && $object->thirdparty->id > 0) {
 		$morehtmlref .= '<br>'.$object->thirdparty->getNomUrl(1, 'project');
@@ -825,7 +834,9 @@ if ($action == 'create' && $user->hasRight('projet', 'creer') && (empty($object-
 		require_once DOL_DOCUMENT_ROOT."/core/modules/project/task/" . getDolGlobalString('PROJECT_TASK_ADDON').'.php';
 		$modTask = new $classnamemodtask();
 		'@phan-var-force ModeleNumRefTask $modTask';
-		$defaultref = $modTask->getNextValue($object->thirdparty, $object);
+		$tasktmp = new Task($db);	// Numbering modules expect a Task object (and use its creation date), not the project
+		$tasktmp->fk_project = $object->id;
+		$defaultref = $modTask->getNextValue($object->thirdparty, $tasktmp);
 	}
 
 	if (is_numeric($defaultref) && $defaultref <= 0) {
@@ -1144,6 +1155,7 @@ if ($action == 'create' && $user->hasRight('projet', 'creer') && (empty($object-
 		print '</td>';
 	}
 
+	$search_options_pattern = 'search_task_options_';
 	include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
 
 	// Fields from hook

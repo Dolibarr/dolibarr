@@ -146,6 +146,17 @@ if ($action == 'add') {
 			$mesgs[] = $langs->trans("ErrorNoValueForLinkType");
 			$action = 'create';
 		}
+		if ($type == 'link' && $param) {
+			// $param is 'ObjectName:classPath'. Check the class file really exists, a wrong path
+			// makes the link render as a raw id later, with nothing shown to the user.
+			$tmplink = explode(':', $param);
+			if (empty($tmplink[1]) || !file_exists(dol_buildpath($tmplink[1]))) {
+				$error++;
+				$langs->load("errors");
+				$mesgs[] = $langs->trans("ErrorFileNotFound", empty($tmplink[1]) ? $param : $tmplink[1]);
+				$action = 'create';
+			}
+		}
 		if ($type == 'radio' && !$param) {
 			$error++;
 			$langs->load("errors");
@@ -212,7 +223,9 @@ if ($action == 'add') {
 					// Else it's separated key/value and coma list
 					foreach ($parameters_array as $param_ligne) {
 						if (strpos($param_ligne, ',') !== false) {
-							list($key, $value) = explode(',', $param_ligne);
+							$tmparray = explode(',', $param_ligne);
+							$key = $tmparray[0];
+							$value = $tmparray[1];
 							if (!array_key_exists('options', $params)) {
 								$params['options'] = array();
 							}
@@ -245,7 +258,7 @@ if ($action == 'add') {
 					(GETPOST('perms', 'alpha') ? GETPOST('perms', 'alpha') : ''),
 					$visibility,
 					GETPOST('help', 'alpha'),
-					GETPOST('computed_value', 'alpha'),
+					GETPOST('computed_value', 'alphanohtmlquote'),
 					(GETPOST('entitycurrentorall', 'alpha') ? 0 : ''),
 					GETPOST('langfile', 'alpha'),
 					'1',
@@ -338,6 +351,17 @@ if ($action == 'update') {
 			$mesgs[] = $langs->trans("ErrorNoValueForRadioType");
 			$action = 'edit';
 		}
+		if ($type == 'link' && $param) {
+			// $param is 'ObjectName:classPath'. Check the class file really exists, a wrong path
+			// makes the link render as a raw id later, with nothing shown to the user.
+			$tmplink = explode(':', $param);
+			if (empty($tmplink[1]) || !file_exists(dol_buildpath($tmplink[1]))) {
+				$error++;
+				$langs->load("errors");
+				$mesgs[] = $langs->trans("ErrorFileNotFound", empty($tmplink[1]) ? $param : $tmplink[1]);
+				$action = 'edit';
+			}
+		}
 		if ((($type == 'radio') || ($type == 'checkbox')) && $param) {
 			// Construct array for parameter (value of select list)
 			$parameters = $param;
@@ -416,7 +440,8 @@ if ($action == 'update') {
 				}
 
 				// Example: is_object($object) ? ($object->id < 10 ? round($object->id / 2, 2) : (2 * $user->id) * (int) substr($mysoc->zip, 1, 2)) : 'objnotdefined'
-				$computedvalue = GETPOST('computed_value', 'nohtml');
+				// Example: isModEnabled('sellyoursaas')
+				$computedvalue = GETPOST('computed_value', 'alphanohtmlquote');
 
 				$result = $extrafields->update(
 					GETPOST('attrname', 'aZ09'),
@@ -436,7 +461,7 @@ if ($action == 'update') {
 					$computedvalue,
 					(GETPOST('entitycurrentorall', 'alpha') ? 0 : ''),
 					GETPOST('langfile'),
-					GETPOST('enabled', 'nohtml'),
+					GETPOST('enabled', 'alphanohtmlquote'),
 					(GETPOST('totalizable', 'alpha') ? 1 : 0),
 					GETPOSTINT('printable'),
 					array('css' => $css, 'cssview' => $cssview, 'csslist' => $csslist),

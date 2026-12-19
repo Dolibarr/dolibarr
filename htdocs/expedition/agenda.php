@@ -87,8 +87,6 @@ $hookmanager->initHooks(array('shippingagenda', 'globalcard'));
 $id = GETPOSTINT("id");
 $socid = 0;
 //if ($user->socid > 0) $socid = $user->socid;
-$result = restrictedArea($user, 'expedition', $id, 'expedition&shipping');
-
 if (!$user->hasRight('expedition', 'lire')) {
 	accessforbidden();
 }
@@ -105,6 +103,10 @@ if ($id > 0 || !empty($ref)) {
 	$object->fetch_thirdparty();
 	// $object->info($object->id);
 }
+if ($object->id > 0) {
+	$id = $object->id;	// The page may be called with the ref only: the security check must be done on the object found
+}
+$result = restrictedArea($user, 'expedition', $id, 'expedition&shipping');
 
 $parameters = array('id' => $socid);
 $reshook = $hookmanager->executeHooks('doActions', $parameters, $object, $action); // Note that $action and $object may have been modified by some hooks
@@ -133,6 +135,10 @@ if (getDolGlobalString('MAIN_HTML_TITLE') && preg_match('/shippingrefonly/', get
 $help_url = "EN:Module_Shippings|FR:Module_Expeditions|ES:M&oacute;dulo_Expediciones";
 llxHeader("", $title, $help_url, '', 0, 0, '', '', '', 'mod-shipping page-card_agenda');
 
+if (empty($object->id)) {
+	recordNotFound('', 0);
+}
+
 $head = shipping_prepare_head($object);
 print dol_get_fiche_head($head, 'agenda', $langs->trans("Shipment"), -1, $object->picto);
 
@@ -160,7 +166,7 @@ if (isModEnabled('project')) {
 	$morehtmlref .= '<br>';
 	if (!empty($object->fk_project)) {
 		$proj = new Project($db);
-		$proj->fetch($object->fk_project);
+		$proj->fetch((int) $object->fk_project);
 		$morehtmlref .= $proj->getNomUrl(1);
 		if ($proj->title) {
 			$morehtmlref .= '<span class="opacitymedium"> - ' . dol_escape_htmltag($proj->title) . '</span>';

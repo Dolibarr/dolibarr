@@ -52,7 +52,7 @@ require_once DOL_DOCUMENT_ROOT.'/expensereport/class/expensereport.class.php';
 require_once DOL_DOCUMENT_ROOT.'/expensereport/class/paymentexpensereport.class.php';
 
 // Load translation files required by the page
-$langs->loadLangs(array("other", "compta", "banks", "bills", "companies", "product", "trips", "admin"));
+$langs->loadLangs(array("other", "compta", "banks", "bills", "companies", "products", "trips", "admin"));
 
 include DOL_DOCUMENT_ROOT.'/compta/tva/initdatesforvat.inc.php';
 /**
@@ -116,6 +116,7 @@ $payment_static = new Paiement($db);
 $paymentfourn_static = new PaiementFourn($db);
 $paymentexpensereport_static = new PaymentExpenseReport($db);
 $user_static = new User($db);
+$userlinks = array();
 
 $morequerystring = '';
 $listofparams = array('date_startmonth', 'date_startyear', 'date_startday', 'date_endmonth', 'date_endyear', 'date_endday');
@@ -262,7 +263,7 @@ if (!is_array($x_coll) || !is_array($x_paye)) {
 			$company_static->name = $x_coll[$my_coll_thirdpartyid]['company_name'][$id];
 			$company_static->name_alias = $x_coll[$my_coll_thirdpartyid]['company_alias'][$id];
 			$company_static->email = $x_coll[$my_coll_thirdpartyid]['company_email'][$id];
-			$company_static->tva_intra = isset($x_coll[$my_coll_thirdpartyid]['tva_intra'][$id]) ? $x_coll[$my_coll_thirdpartyid]['tva_intra'][$id] : '0';  // @phan-suppress-current-line PhanTypeInvalidDimOffset,PhanTypeArraySuspiciousNull
+			$company_static->tva_intra = isset($x_coll[$my_coll_thirdpartyid]['company_tva_intra'][$id]) ? $x_coll[$my_coll_thirdpartyid]['company_tva_intra'][$id] : '0';  // @phan-suppress-current-line PhanTypeInvalidDimOffset,PhanTypeArraySuspiciousNull
 			$company_static->client = $x_coll[$my_coll_thirdpartyid]['company_client'][$id];
 			$company_static->fournisseur = $x_coll[$my_coll_thirdpartyid]['company_fournisseur'][$id];
 			$company_static->status = $x_coll[$my_coll_thirdpartyid]['company_status'][$id];
@@ -278,8 +279,8 @@ if (!is_array($x_coll) || !is_array($x_paye)) {
 				'pid'       => $x_coll[$my_coll_thirdpartyid]['pid'][$id],
 				'pref'      => isset($x_coll[$my_coll_thirdpartyid]['pref'][$id]) ? $x_coll[$my_coll_thirdpartyid]['pref'][$id] : '',
 				'ptype'     => $x_coll[$my_coll_thirdpartyid]['ptype'][$id],
-				'pstatus'   => isset($x_paye[$my_coll_thirdpartyid]['pstatus'][$id]) ? $x_paye[$my_coll_thirdpartyid]['pstatus'][$id] : '',  // @phan-suppress-current-line PhanTypeInvalidDimOffset,PhanTypeArraySuspiciousNull
-				'pstatusbuy' => isset($x_paye[$my_coll_thirdpartyid]['pstatusbuy'][$id]) ? $x_paye[$my_coll_thirdpartyid]['pstatusbuy'][$id] : '',  // @phan-suppress-current-line PhanTypeInvalidDimOffset,PhanTypeArraySuspiciousNull
+				'pstatus'   => isset($x_paye[$my_coll_thirdpartyid]['pstatus'][$id]) ? $x_paye[$my_coll_thirdpartyid]['pstatus'][$id] : '',
+				'pstatusbuy' => isset($x_paye[$my_coll_thirdpartyid]['pstatusbuy'][$id]) ? $x_paye[$my_coll_thirdpartyid]['pstatusbuy'][$id] : '',
 
 				'payment_id' => $x_coll[$my_coll_thirdpartyid]['payment_id'][$id],
 				'payment_ref' => isset($x_coll[$my_coll_thirdpartyid]['payment_ref'][$id]) ? $x_coll[$my_coll_thirdpartyid]['payment_ref'][$id] : '',
@@ -318,6 +319,11 @@ if (!is_array($x_coll) || !is_array($x_paye)) {
 				$expensereport->id = $x_paye[$my_paye_thirdpartyid]['facid'][$id];
 				$expensereport->ref = $x_paye[$my_paye_thirdpartyid]['facnum'][$id];
 				$expensereport->type = $x_paye[$my_paye_thirdpartyid]['type'][$id];
+				$tmpuserid = (int) $x_paye[$my_paye_thirdpartyid]['user_id'][$id];
+				if (!isset($userlinks[$tmpuserid])) {
+					$user_static->fetch($tmpuserid);
+					$userlinks[$tmpuserid] = $user_static->getNomUrl(1);
+				}
 
 				$x_both[$my_paye_thirdpartyid]['paye']['detail'][] = array(
 					'id'				=> $x_paye[$my_paye_thirdpartyid]['facid'][$id],
@@ -326,8 +332,8 @@ if (!is_array($x_coll) || !is_array($x_paye)) {
 					'pid'				=> $x_paye[$my_paye_thirdpartyid]['pid'][$id],
 					'pref'				=> $x_paye[$my_paye_thirdpartyid]['pref'][$id],
 					'ptype'				=> $x_paye[$my_paye_thirdpartyid]['ptype'][$id],
-					'pstatus'           => $x_paye[$my_paye_thirdpartyid]['pstatus'][$id],
-					'pstatusbuy'        => $x_paye[$my_paye_thirdpartyid]['pstatusbuy'][$id],
+					'pstatus'           => 0,
+					'pstatusbuy'        => 0,
 
 					'payment_id'		=> $x_paye[$my_paye_thirdpartyid]['payment_id'][$id],
 					'payment_ref'		=> $x_paye[$my_paye_thirdpartyid]['payment_ref'][$id],
@@ -336,6 +342,9 @@ if (!is_array($x_coll) || !is_array($x_paye)) {
 					'dtotal_ttc'		=> price2num($x_paye[$my_paye_thirdpartyid]['dtotal_ttc'][$id]),
 					'dtype'				=> $x_paye[$my_paye_thirdpartyid]['dtype'][$id],
 					'drate'             => $x_paye[$my_paye_thirdpartyid]['drate'][$id],
+					'datef'				=> $x_paye[$my_paye_thirdpartyid]['datef'][$id],
+					'datep'				=> $x_paye[$my_paye_thirdpartyid]['datep'][$id],
+					'company_link'		=> $userlinks[$tmpuserid],
 					'ddate_start'		=> $x_paye[$my_paye_thirdpartyid]['ddate_start'][$id],
 					'ddate_end'			=> $x_paye[$my_paye_thirdpartyid]['ddate_end'][$id],
 					'totalht'			=> price2num($x_paye[$my_paye_thirdpartyid]['totalht_list'][$id]),
@@ -352,7 +361,7 @@ if (!is_array($x_coll) || !is_array($x_paye)) {
 				$company_static->name = $x_paye[$my_paye_thirdpartyid]['company_name'][$id];
 				$company_static->name_alias = $x_paye[$my_paye_thirdpartyid]['company_alias'][$id];
 				$company_static->email = $x_paye[$my_paye_thirdpartyid]['company_email'][$id];
-				$company_static->tva_intra = $x_paye[$my_paye_thirdpartyid]['tva_intra'][$id];
+				$company_static->tva_intra = isset($x_paye[$my_paye_thirdpartyid]['company_tva_intra'][$id]) ? $x_paye[$my_paye_thirdpartyid]['company_tva_intra'][$id] : '0';
 				$company_static->client = $x_paye[$my_paye_thirdpartyid]['company_client'][$id];
 				$company_static->fournisseur = $x_paye[$my_paye_thirdpartyid]['company_fournisseur'][$id];
 				$company_static->status = $x_paye[$my_paye_thirdpartyid]['company_status'][$id];
@@ -454,10 +463,10 @@ if (!is_array($x_coll) || !is_array($x_paye)) {
 				print '</td><td colspan="'.$span.'"></td>';
 				print '</tr>'."\n";
 
-				foreach ($x_both[$thirdparty_id]['coll']['detail'] as $index => $fields) {
-					// Sort by payment date/invoice date
-					usort($x_both[$thirdparty_id]['coll']['detail'], 'cmp_fields_date');
+				// Sort by payment date/invoice date
+				usort($x_both[$thirdparty_id]['coll']['detail'], 'cmp_fields_date');
 
+				foreach ($x_both[$thirdparty_id]['coll']['detail'] as $index => $fields) {
 					// Define type
 					// We MUST use dtype (type in line). We can use something else, only if dtype is really unknown.
 					$type = (isset($fields['dtype']) ? $fields['dtype'] : $fields['ptype']);
@@ -633,7 +642,7 @@ if (!is_array($x_coll) || !is_array($x_paye)) {
 		$subtot_paye_vat = 0;
 
 		if ($min == 0 || ($min > 0 && $x_both[$thirdparty_id]['paye']['totalht'] > $min)) {
-			if (is_array($x_both[$thirdparty_id]['paye']['detail'])) {
+			if (!empty($x_both[$thirdparty_id]['paye']['detail'])) {
 				print "<tr>";
 				print '<td class="tax_rate">';
 				if (is_numeric($thirdparty_id)) {
@@ -647,10 +656,10 @@ if (!is_array($x_coll) || !is_array($x_paye)) {
 				print '<td colspan="'.($span + 1).'"></td>';
 				print '</tr>'."\n";
 
-				foreach ($x_both[$thirdparty_id]['paye']['detail'] as $index => $fields) {
-					// Sort by payment date/invoice date
-					usort($x_both[$thirdparty_id]['paye']['detail'], 'cmp_fields_date');
+				// Sort by payment date/invoice date
+				usort($x_both[$thirdparty_id]['paye']['detail'], 'cmp_fields_date');
 
+				foreach ($x_both[$thirdparty_id]['paye']['detail'] as $index => $fields) {
 					// Define type
 					// We MUST use dtype (type in line). We can use something else, only if dtype is really unknown.
 					$type = (isset($fields['dtype']) ? $fields['dtype'] : $fields['ptype']);
@@ -732,7 +741,11 @@ if (!is_array($x_coll) || !is_array($x_paye)) {
 					$ratiopaymentinvoice = 1;
 					if ($modetax != 1) {
 						print '<td class="nowrap right">';
-						if ($fields['payment_amount'] && $fields['ftotal_ttc']) {
+						if ($fields['payment_amount'] && $fields['ftotal_ttc'] && $fields['ptype'] == 'ExpenseReportPayment') {
+							$paymentexpensereport_static->id = $fields['payment_id'];
+							$paymentexpensereport_static->ref = $fields['payment_ref'];
+							print $paymentexpensereport_static->getNomUrl(2);
+						} elseif ($fields['payment_amount'] && $fields['ftotal_ttc']) {
 							$paymentfourn_static->id = $fields['payment_id'];
 							$paymentfourn_static->ref = $fields['payment_ref'];
 							print $paymentfourn_static->getNomUrl(2, '', '', 0);
@@ -825,7 +838,7 @@ $db->close();
  * @param array{datep:int,datef:int}	$b	Right argument to compare
  * @return int<-1,1>  Indicates sort order between arguments
  */
-function cmp_fields_date(&$a, &$b)
+function cmp_fields_date($a, $b)
 {
 	// Compare payment date
 	if ($a['datep'] != $b['datep']) {

@@ -4,8 +4,9 @@
  * Copyright (C) 2014		Regis Houssin		<regis.houssin@inodbox.com>
  * Copyright (C) 2016		Juanjo Menent		<jmenent@2byte.es>
  * Copyright (C) 2016		ATM Consulting		<support@atm-consulting.fr>
- * Copyright (C) 2019-2025  Frédéric France     <frederic.france@free.fr>
+ * Copyright (C) 2019-2026  Frédéric France     <frederic.france@free.fr>
  * Copyright (C) 2024-2025	MDW					<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026		Jose MARTINEZ		<jose.martinez@pichinov.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -201,10 +202,10 @@ if ($date && $dateIsValid) {	// Avoid heavy sql if mandatory date is not defined
 		}
 
 		$db->free($resql);
+		$resql = null;	// so the free() at the end of the page does not run on an already closed result
 	} else {
 		dol_print_error($db);
 	}
-	//var_dump($stock_prod_warehouse);
 } elseif ($action == 'filter') {	// Test on permissions not required here
 	setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("Date")), null, 'errors');
 }
@@ -268,12 +269,11 @@ if ($date && $dateIsValid) {
 		}
 
 		$db->free($resql);
+		$resql = null;	// so the free() at the end of the page does not run on an already closed result
 	} else {
 		dol_print_error($db);
 	}
 }
-//var_dump($movements_prod_warehouse);
-//var_dump($movements_prod);
 
 
 /*
@@ -326,6 +326,11 @@ if ($search_nom) {
 	$sql .= natural_search('p.label', $search_nom);
 }
 
+// Add where from hooks
+$parameters = array();
+$reshook = $hookmanager->executeHooks('printFieldListWhere', $parameters); // Note that $action and $object may have been modified by hook
+$sql .= $hookmanager->resPrint;
+
 $sqlGroupBy = ' GROUP BY p.rowid, p.ref, p.label, p.description, p.price, p.pmp, p.price_ttc, p.price_base_type, p.fk_product_type, p.desiredstock, p.seuil_stock_alerte,';
 $sqlGroupBy .= ' p.tms, p.duration, p.tobuy, p.stock';
 
@@ -342,11 +347,6 @@ if ($reshook == 0) {
 }
 
 $sql .= $sqlGroupBy;
-
-// Add where from hooks
-$parameters = array();
-$reshook = $hookmanager->executeHooks('printFieldListWhere', $parameters); // Note that $action and $object may have been modified by hook
-$sql .= $hookmanager->resPrint;
 
 if ($sortfield == 'stock_reel' && empty($search_fk_warehouse)) {
 	$sortfield = 'stock';
@@ -503,6 +503,11 @@ if ($ext == 'csv') {
 		$param .= '&dateyear='.GETPOSTINT('dateyear');
 	}
 
+	// Add $param from hooks
+	$parameters = array();
+	$reshook = $hookmanager->executeHooks('printFieldListSearchParam', $parameters, $object, $action);	// Note that $action and $object may have been modified by hook
+	$param .= $hookmanager->resPrint;
+
 	// TODO Move this into the title line ?
 	print_barre_liste('', $page, $_SERVER["PHP_SELF"], $param, $sortfield, $sortorder, '', $num, $nbtotalofrecords, 'stock', 0, '', '', $limit, 0, 0, 1);
 
@@ -541,14 +546,19 @@ if ($ext == 'csv') {
 	}
 	print '<td class="liste_titre"><input class="flat" type="text" name="search_ref" size="8" value="'.dol_escape_htmltag($search_ref).'"></td>';
 	print '<td class="liste_titre"><input class="flat" type="text" name="search_nom" size="8" value="'.dol_escape_htmltag($search_nom).'"></td>';
-	print '<td class="liste_titre"></td>';
-	print '<td class="liste_titre"></td>';
-	print '<td class="liste_titre"></td>';
 	if ($mode == 'future') {
+		print '<td class="liste_titre"></td>';	// Current stock
 		print '<td class="liste_titre"></td>';
+		print '<td class="liste_titre"></td>';	// Virtual stock at date
+		print '<td class="liste_titre"></td>';	// Virtual stock
 	} else {
-		print '<td class="liste_titre"></td>';
-		print '<td class="liste_titre"></td>';
+		print '<td class="liste_titre"></td>';	// Stock at date
+		if ($usercancreadsupplierprice) {		// Same condition as the title of the column
+			print '<td class="liste_titre"></td>';	// Estimated value at AWP
+		}
+		print '<td class="liste_titre"></td>';	// Estimated value at selling price
+		print '<td class="liste_titre"></td>';	// Movements since date
+		print '<td class="liste_titre"></td>';	// Current stock
 	}
 	// Fields from hook
 	$parameters = array('param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder);
@@ -855,6 +865,10 @@ if ($ext == 'csv') {
 		print '<tr><td colspan="'.$colspan.'"><span class="opacitymedium">'.$langs->trans("EnterADateCriteria").'</span></td></tr>';
 	} else {
 		print '<tr class="liste_total">';
+		// Action column
+		if ($conf->main_checkbox_left_column) {
+			print '<td></td>';
+		}
 		print '<td>'.$langs->trans("Totalforthispage").'</td>';
 		print '<td></td>';
 		if ($mode == 'future') {
@@ -875,7 +889,10 @@ if ($ext == 'csv') {
 			print '<td></td>';
 			print '<td class="right">'.($productid > 0 ? price(price2num($totalcurrentstock, 'MS')) : '').'</td>';
 		}
-		print '<td></td>';
+		// Action column
+		if (!$conf->main_checkbox_left_column) {
+			print '<td></td>';
+		}
 		print '</tr>';
 	}
 

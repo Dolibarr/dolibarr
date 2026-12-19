@@ -4,7 +4,7 @@
  * Copyright (C) 2012       Charles-Fr BENKE    <charles.fr@benke.fr>
  * Copyright (C) 2016       Raphaël Doursenaud  <rdoursenaud@gpcsolutions.fr>
  * Copyright (C) 2024-2026	MDW							<mdeweerd@users.noreply.github.com>
- * Copyright (C) 2025       Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2025-2026  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2026		Alexandre Spangaro			<alexandre@inovea-conseil.com>
  *
  * This program is free software; you can redistribute it and/or modify
@@ -242,9 +242,9 @@ class Export
 											$perm = $val;
 											//print_r("$perm[0]-$perm[1]-$perm[2]<br>");
 											if (!empty($perm[2])) {
-												$bool = isset($user->rights->{$perm[0]}->{$perm[1]}->{$perm[2]}) ? $user->rights->{$perm[0]}->{$perm[1]}->{$perm[2]} : false;
+												$bool = $user->hasRight($perm[0], $perm[1], $perm[2]);
 											} elseif (!empty($perm[1])) {
-												$bool = isset($user->rights->{$perm[0]}->{$perm[1]}) ? $user->rights->{$perm[0]}->{$perm[1]} : false;
+												$bool = $user->hasRight($perm[0], $perm[1]);
 											} else {
 												$bool = false;
 											}
@@ -411,10 +411,18 @@ class Export
 		// build the input field on depend of the type of file
 		switch ($InfoFieldList[0]) {
 			case 'Text':
+				// A leading ! excludes the value (empty values are kept)
+				$exclude = (strlen($ValueField) > 1 && $ValueField[0] == '!');
+				if ($exclude) {
+					$ValueField = substr($ValueField, 1);
+				}
 				if (!(strpos($ValueField, '%') === false)) {
-					$szFilterQuery = " ".$this->db->sanitize($NameField)." LIKE '".$this->db->escape($ValueField)."'";
+					$szFilterQuery = " ".$this->db->sanitize($NameField).($exclude ? " NOT" : "")." LIKE '".$this->db->escape($ValueField)."'";
 				} else {
-					$szFilterQuery = " ".$this->db->sanitize($NameField)." = '".$this->db->escape($ValueField)."'";
+					$szFilterQuery = " ".$this->db->sanitize($NameField).($exclude ? " <>" : " =")." '".$this->db->escape($ValueField)."'";
+				}
+				if ($exclude) {
+					$szFilterQuery = " (".$this->db->sanitize($NameField)." IS NULL OR".$szFilterQuery.")";
 				}
 				break;
 			case 'Date':
@@ -727,6 +735,16 @@ class Export
 				$this->error = "ErrorBadParameter can't find dataset ".$datatoexport." into preload arrays this->array_export_code";
 				return -1;
 			}
+
+			// A saved export model may still list a field that does not exist anymore (a deleted extrafield for example).
+			// build_sql() does not select it, so it must not be written either: the writers would read an undefined property on each line.
+			foreach (array_keys($array_selected) as $key) {
+				if (!array_key_exists($key, $this->array_export_fields[$indice])) {
+					dol_syslog(__METHOD__." field ".$key." is not available anymore in dataset ".$datatoexport.", it is ignored", LOG_WARNING);
+					unset($array_selected[$key]);
+				}
+			}
+
 			$sql = $this->build_sql($indice, $array_selected, $array_filterValue);  // @phan-suppress-current-line SqlInjection
 		}
 
@@ -1033,7 +1051,7 @@ class Export
 				$obj = $this->db->fetch_object($result);
 				$keyModel = array_search($obj->type, $this->array_export_code);
 				print "<tr>";
-				print '<td><a href=export.php?step=2&action=select_model&exportmodelid='.$obj->rowid.'&datatoexport='.$obj->type.'>'.$obj->label.'</a></td>';
+				print '<td><a href=export.php?step=2&action=select_model&token='.newToken().'&exportmodelid='.$obj->rowid.'&datatoexport='.$obj->type.'>'.$obj->label.'</a></td>';
 				print '<td>';
 				print img_object($this->array_export_module[$keyModel]->getName(), $this->array_export_icon[$keyModel]).' ';
 				print $this->array_export_module[$keyModel]->getName().' - ';

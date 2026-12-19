@@ -64,12 +64,11 @@ class StockMovements extends DolibarrApi
 	 *
 	 * @since	23.0.0	Initial implementation
 	 *
-	 * @param	int		$id				ID of stock movement
+	 * @param	int		$id				ID of stock movement (use 0 to get a specimen record)
 	 * @return	Object					Stock movement object with cleaned properties
 	 *
 	 * @url		GET {id}
 	 *
-	 * @throws RestException 400 Bad Request
 	 * @throws RestException 403 Not allowed
 	 * @throws RestException 404 Not found
 	 * @throws RestException 500 Internal Server Error
@@ -80,11 +79,16 @@ class StockMovements extends DolibarrApi
 			throw new RestException(403);
 		}
 		if ($id == 0) {
-			throw new RestException(400, 'No stock movement with id 0 can exist');
+			$result = $this->stockmovement->initAsSpecimen();
+		} else {
+			$result = $this->stockmovement->fetch($id);
 		}
-		$result = $this->stockmovement->fetch($id);
 		if (!$result ) {
 			throw new RestException(404, 'stock movement not found');
+		}
+
+		if (! DolibarrApi::_checkAccessToResource('stockmovement', $this->stockmovement, 'stock_mouvement', '', '', 'rowid', 'fk_entrepot@entrepot')) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
 		return $this->_cleanObjectDatas($this->stockmovement);
@@ -94,6 +98,7 @@ class StockMovements extends DolibarrApi
 	 * Get a list of stock movements
 	 *
 	 * @since	5.0.0	Initial implementation
+	 * @since	25.0.0	Parameter count
 	 *
 	 * @param string	$sortfield			Sort field
 	 * @param string	$sortorder			Sort order
@@ -102,13 +107,14 @@ class StockMovements extends DolibarrApi
 	 * @param string	$sqlfilters			Other criteria to filter answers separated by a comma. Syntax example "(t.fk_product:=:1) and (t.date_creation:>:'20160101')"
 	 * @param string	$properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool		$pagination_data	If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
+	 * @param int		$count				Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return array						Array of warehouse objects
-	 * @phan-return MouvementStock[]
-	 * @phpstan-return MouvementStock[]
+	 * @phan-return MouvementStock[]|array{count:int}
+	 * @phpstan-return MouvementStock[]|array{count:int}
 	 *
 	 * @throws RestException
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		$obj_ret = array();
 
@@ -117,10 +123,11 @@ class StockMovements extends DolibarrApi
 		}
 
 		$sql = "SELECT t.rowid";
-		$sql .= " FROM ".MAIN_DB_PREFIX."stock_mouvement AS t LEFT JOIN ".MAIN_DB_PREFIX."stock_mouvement_extrafields AS ef ON (ef.fk_object = t.rowid)"; // Modification VMR Global Solutions to include extrafields as search parameters in the API GET call, so we will be able to filter on extrafields
+		$sql .= " FROM ".MAIN_DB_PREFIX."stock_mouvement AS t";
+		$sql .= " INNER JOIN ".MAIN_DB_PREFIX."entrepot as e ON t.fk_entrepot = e.rowid";
+		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."stock_mouvement_extrafields AS ef ON (ef.fk_object = t.rowid)";
+		$sql .= " WHERE e.entity IN (".getEntity('stock').")";
 
-		//$sql.= ' WHERE t.entity IN ('.getEntity('stock').')';
-		$sql .= ' WHERE 1 = 1';
 		// Add sql filters
 		if ($sqlfilters) {
 			$errormessage = '';
@@ -132,6 +139,11 @@ class StockMovements extends DolibarrApi
 
 		// this query will return total stock movements with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -172,7 +184,7 @@ class StockMovements extends DolibarrApi
 			$obj_ret['pagination'] = [
 				'total' => (int) $total,
 				'page' => $page, //count starts from 0
-				'page_count' => ceil((int) $total / $limit),
+				'page_count' => ($limit > 0 ? (int) ceil((int) $total / $limit) : 1),
 				'limit' => $limit
 			];
 		}
@@ -234,11 +246,7 @@ class StockMovements extends DolibarrApi
 
 		$this->stockmovement->setOrigin($origin_type, $origin_id);
 		if ($this->stockmovement->_create(DolibarrApiAccess::$user, $product_id, $warehouse_id, $qty, $type, (float) $price, $label, $movementcode, $dateMvt, $dluo, $dlc, $batch) <= 0) {
-			$errormessage = $this->stockmovement->error;
-			if (empty($errormessage)) {
-				$errormessage = implode(',', $this->stockmovement->errors);
-			}
-			throw new RestException(503, 'Error when create stock movement : '.$errormessage);
+			throw new RestException(503, 'Error when create stock movement : '.$this->stockmovement->errorsToString());
 		}
 
 		return $this->stockmovement->id;
@@ -263,7 +271,7 @@ class StockMovements extends DolibarrApi
 			throw new RestException(404, 'stock movement not found');
 		}
 
-		if( ! DolibarrApi::_checkAccessToResource('stock',$this->stockmovement->id)) {
+		if( ! DolibarrApi::_checkAccessToResource('stock', $this->stockmovement)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
@@ -296,7 +304,7 @@ class StockMovements extends DolibarrApi
 			throw new RestException(404, 'stock movement not found');
 		}
 
-		if (! DolibarrApi::_checkAccessToResource('stock',$this->stockmovement->id)) {
+		if (! DolibarrApi::_checkAccessToResource('stock', $this->stockmovement)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 

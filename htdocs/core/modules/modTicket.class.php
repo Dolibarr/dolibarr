@@ -41,7 +41,7 @@ class modTicket extends DolibarrModules
 	 */
 	public function __construct($db)
 	{
-		global $langs, $conf;
+		global $langs, $conf, $user;
 		$langs->load("ticket");
 
 		$this->db = $db;
@@ -122,6 +122,7 @@ class modTicket extends DolibarrModules
 			['MAIN_SECURITY_ENABLECAPTCHA_TICKET', 'chaine', getDolGlobalInt('MAIN_SECURITY_ENABLECAPTCHA_TICKET'), 'Enable captcha code by default', 0],
 			['TICKET_SHOW_COMPANY_LOGO', 'chaine', getDolGlobalInt('TICKET_SHOW_COMPANY_LOGO', 1), 'Enable logo header on ticket public page', 0],
 			['TICKET_SHOW_COMPANY_FOOTER', 'chaine', getDolGlobalInt('TICKET_SHOW_COMPANY_FOOTER', 1), 'Enable footer on ticket public page', 0],
+			['TICKET_EMAIL_TEMPLATE_REMIND_STALE', 'emailtemplate:ticket', '(SendingReminderForStaleTicket)', 'Email template used to remind the assigned user of a late ticket (see TICKET_DELAY_BEFORE_FIRST_RESPONSE and TICKET_DELAY_SINCE_LAST_RESPONSE)', 0],
 		];
 
 		/*
@@ -211,6 +212,27 @@ class modTicket extends DolibarrModules
 			]
 		);
 
+		// Cronjobs
+		$arraydate = dol_getdate(dol_now());
+		$datestart = dol_mktime(22, 0, 0, $arraydate['mon'], $arraydate['mday'], $arraydate['year']);
+		$this->cronjobs = array(
+			0 => array(
+				'label' => 'SendReminderForStaleTicketsTitle',
+				'jobtype' => 'method',
+				'class' => 'ticket/class/ticket.class.php',
+				'objectname' => 'Ticket',
+				'method' => 'sendReminderForStaleTickets',
+				'parameters' => '',
+				'comment' => 'SendReminderForStaleTickets',
+				'frequency' => 1,
+				'unitfrequency' => 3600 * 24,
+				'priority' => 50,
+				'status' => 1,
+				'test' => 'isModEnabled("ticket")',
+				'datestart' => $datestart
+			),
+		);
+
 		// Boxes
 		// Add here list of php file(s) stored in core/boxes that contains class to show a box.
 		$this->boxes = [
@@ -226,46 +248,46 @@ class modTicket extends DolibarrModules
 		$this->rights = []; // Permission array used by this module
 
 		$r = 0;
-		$this->rights[$r][0] = 56001; // id de la permission
-		$this->rights[$r][1] = "Read ticket"; // libelle de la permission
-		$this->rights[$r][2] = 'r'; // type de la permission (deprecated)
-		$this->rights[$r][3] = 0; // La permission est-elle une permission par default
+		$this->rights[$r][0] = 56001; // Permission id (must not be already used)
+		$this->rights[$r][1] = "Read ticket"; // Permission label
+		$this->rights[$r][2] = 'r'; // Permission type (deprecated)
+		$this->rights[$r][3] = 0; // Permission by default for new user (0/1)
 		$this->rights[$r][4] = 'read';
 
 		$r++;
-		$this->rights[$r][0] = 56002; // id de la permission
-		$this->rights[$r][1] = "Create les tickets"; // libelle de la permission
-		$this->rights[$r][2] = 'w'; // type de la permission (deprecated)
-		$this->rights[$r][3] = 0; // La permission est-elle une permission par default
+		$this->rights[$r][0] = 56002; // Permission id (must not be already used)
+		$this->rights[$r][1] = "Create les tickets"; // Permission label
+		$this->rights[$r][2] = 'w'; // Permission type (deprecated)
+		$this->rights[$r][3] = 0; // Permission by default for new user (0/1)
 		$this->rights[$r][4] = 'write';
 
 		$r++;
-		$this->rights[$r][0] = 56003; // id de la permission
-		$this->rights[$r][1] = "Delete les tickets"; // libelle de la permission
-		$this->rights[$r][2] = 'd'; // type de la permission (deprecated)
-		$this->rights[$r][3] = 0; // La permission est-elle une permission par default
+		$this->rights[$r][0] = 56003; // Permission id (must not be already used)
+		$this->rights[$r][1] = "Delete les tickets"; // Permission label
+		$this->rights[$r][2] = 'd'; // Permission type (deprecated)
+		$this->rights[$r][3] = 0; // Permission by default for new user (0/1)
 		$this->rights[$r][4] = 'delete';
 
 		$r++;
-		$this->rights[$r][0] = 56004; // id de la permission
-		$this->rights[$r][1] = "Manage tickets"; // libelle de la permission
-		//$this->rights[$r][2] = 'd'; // type de la permission (deprecated)
-		$this->rights[$r][3] = 0; // La permission est-elle une permission par default
+		$this->rights[$r][0] = 56004; // Permission id (must not be already used)
+		$this->rights[$r][1] = "Manage tickets"; // Permission label
+		//$this->rights[$r][2] = 'd'; // Permission type (deprecated)
+		$this->rights[$r][3] = 0; // Permission by default for new user (0/1)
 		$this->rights[$r][4] = 'manage_advance';
 
 		$r++;
-		$this->rights[$r][0] = 56006; // id de la permission
-		$this->rights[$r][1] = "Export ticket"; // libelle de la permission
-		//$this->rights[$r][2] = 'd'; // type de la permission (deprecated)
-		$this->rights[$r][3] = 0; // La permission est-elle une permission par default
+		$this->rights[$r][0] = 56006; // Permission id (must not be already used)
+		$this->rights[$r][1] = "Export ticket"; // Permission label
+		//$this->rights[$r][2] = 'd'; // Permission type (deprecated)
+		$this->rights[$r][3] = 0; // Permission by default for new user (0/1)
 		$this->rights[$r][4] = 'export';
 
 		/* Seems not used and in conflict with societe->client->voir (see all thirdparties)
 		$r++;
-		$this->rights[$r][0] = 56005; // id de la permission
-		$this->rights[$r][1] = 'See all tickets, even if not assigned to (not effective for external users, always restricted to the thirdpardy they depends on)'; // libelle de la permission
-		$this->rights[$r][2] = 'r'; // type de la permission (deprecated)
-		$this->rights[$r][3] = 0; // La permission est-elle une permission par default
+		$this->rights[$r][0] = 56005; // Permission id (must not be already used)
+		$this->rights[$r][1] = 'See all tickets, even if not assigned to (not effective for external users, always restricted to the thirdpardy they depends on)'; // Permission label
+		$this->rights[$r][2] = 'r'; // Permission type (deprecated)
+		$this->rights[$r][3] = 0; // Permission by default for new user (0/1)
 		$this->rights[$r][4] = 'view';
 		$this->rights[$r][5] = 'all';
 		*/
@@ -281,7 +303,7 @@ class modTicket extends DolibarrModules
 			'prefix' => img_picto('', $this->picto, 'class="paddingright pictofixedwidth em092"'),
 			'mainmenu' => 'ticket',
 			'leftmenu' => 'ticket',
-			'url' => '/ticket/index.php',
+			'url' => '/ticket/index.php?leftmenu=ticket',
 			'langs' => 'ticket',
 			'position' => 101,
 			'enabled' => 'isModEnabled("ticket")',
@@ -296,7 +318,7 @@ class modTicket extends DolibarrModules
 			'type' => 'left',
 			'titre' => 'NewTicket',
 			'mainmenu' => 'ticket',
-			'url' => '/ticket/card.php?action=create&mode=init',
+			'url' => '/ticket/card.php?action=create&mode=init&leftmenu=ticket',
 			'langs' => 'ticket',
 			'position' => 102,
 			'enabled' => 'isModEnabled("ticket")',
@@ -312,7 +334,7 @@ class modTicket extends DolibarrModules
 			'titre' => 'List',
 			'mainmenu' => 'ticket',
 			'leftmenu' => 'ticketlist',
-			'url' => '/ticket/list.php?search_fk_statut=openall',
+			'url' => '/ticket/list.php?search_fk_statut=openall&leftmenu=ticket',
 			'langs' => 'ticket',
 			'position' => 103,
 			'enabled' => 'isModEnabled("ticket")',
@@ -328,7 +350,7 @@ class modTicket extends DolibarrModules
 			'titre' => 'MenuTicketMyAssign',
 			'mainmenu' => 'ticket',
 			'leftmenu' => 'ticketmy',
-			'url' => '/ticket/list.php?mode=mine&search_fk_statut=openall',
+			'url' => '/ticket/list.php?mode=mine&search_fk_statut=openall&leftmenu=ticket',
 			'langs' => 'ticket',
 			'position' => 105,
 			'enabled' => 'isModEnabled("ticket")',
@@ -343,7 +365,7 @@ class modTicket extends DolibarrModules
 			'type' => 'left',
 			'titre' => 'Statistics',
 			'mainmenu' => 'ticket',
-			'url' => '/ticket/stats/index.php',
+			'url' => '/ticket/stats/index.php?leftmenu=ticket',
 			'langs' => 'ticket',
 			'position' => 107,
 			'enabled' => 'isModEnabled("ticket") && getDolGlobalString("MAIN_STATISTICS_IN_MENU")',
@@ -358,7 +380,7 @@ class modTicket extends DolibarrModules
 			'type' => 'left',
 			'titre' => 'Categories',
 			'mainmenu' => 'ticket',
-			'url' => '/categories/categorie_list.php?type=12',
+			'url' => '/categories/categorie_list.php?type=12&leftmenu=ticket',
 			'langs' => 'ticket',
 			'position' => 107,
 			'enabled' => 'isModEnabled("ticket") && isModEnabled("categorie") && getDolGlobalString("CATEGORY_EDIT_IN_MENU_NOT_IN_POPUP")',
@@ -391,6 +413,10 @@ class modTicket extends DolibarrModules
 		$this->export_sql_end[$r] .= ' LEFT JOIN '.MAIN_DB_PREFIX.'ticket_extrafields as extra on (t.rowid = extra.fk_object)';
 		$this->export_sql_end[$r] .= ' WHERE 1 = 1';
 		$this->export_sql_end[$r] .= ' AND t.entity IN ('.getEntity('ticket').')';
+		if (is_object($user) && !$user->hasRight('societe', 'client', 'voir')) {
+			// Restrict to tickets with no thirdparty or with a thirdparty the user is sales representative of
+			$this->export_sql_end[$r] .= ' AND (t.fk_soc IS NULL OR EXISTS (SELECT sc.fk_soc FROM '.MAIN_DB_PREFIX.'societe_commerciaux as sc WHERE sc.fk_soc = t.fk_soc AND sc.fk_user = '.((int) $user->id).'))';
+		}
 		$r++;
 	}
 
@@ -431,14 +457,14 @@ class modTicket extends DolibarrModules
 		}
 
 		$sql = [
-			["sql" => "INSERT INTO ".$this->db->prefix()."c_type_contact(rowid, element, source, code, libelle, active ) values (110120, 'ticket',  'internal', 'SUPPORTTEC', 'Utilisateur assigné au ticket', 1);", "ignoreerror" => 1],
-			["sql" => "INSERT INTO ".$this->db->prefix()."c_type_contact(rowid, element, source, code, libelle, active ) values (110121, 'ticket',  'internal', 'CONTRIBUTOR', 'Intervenant', 1);", "ignoreerror" => 1],
-			["sql" => "INSERT INTO ".$this->db->prefix()."c_type_contact(rowid, element, source, code, libelle, active ) values (110122, 'ticket',  'external', 'SUPPORTCLI', 'Contact client suivi incident', 1);", "ignoreerror" => 1],
-			["sql" => "INSERT INTO ".$this->db->prefix()."c_type_contact(rowid, element, source, code, libelle, active ) values (110123, 'ticket',  'external', 'CONTRIBUTOR', 'Intervenant', 1);", "ignoreerror" => 1],
+			["sql" => "INSERT INTO ".$this->db->prefix()."c_type_contact (rowid, element, source, code, libelle, active) SELECT 110120 AS rowid, 'ticket' AS element, 'internal' AS source, 'SUPPORTTEC' AS code, 'Utilisateur assigné au ticket' AS libelle, 1 AS active FROM (SELECT 1) AS tmp WHERE NOT EXISTS (SELECT 1 FROM ".$this->db->prefix()."c_type_contact WHERE element = 'ticket' AND source = 'internal' AND code = 'SUPPORTTEC')", "ignoreerror" => 1],
+			["sql" => "INSERT INTO ".$this->db->prefix()."c_type_contact (rowid, element, source, code, libelle, active) SELECT 110121 AS rowid, 'ticket' AS element, 'internal' AS source, 'CONTRIBUTOR' AS code, 'Intervenant' AS libelle, 1 AS active FROM (SELECT 1) AS tmp WHERE NOT EXISTS (SELECT 1 FROM ".$this->db->prefix()."c_type_contact WHERE element = 'ticket' AND source = 'internal' AND code = 'CONTRIBUTOR')", "ignoreerror" => 1],
+			["sql" => "INSERT INTO ".$this->db->prefix()."c_type_contact (rowid, element, source, code, libelle, active) SELECT 110122 AS rowid, 'ticket' AS element, 'external' AS source, 'SUPPORTCLI' AS code, 'Contact client suivi incident' AS libelle, 1 AS active FROM (SELECT 1) AS tmp WHERE NOT EXISTS (SELECT 1 FROM ".$this->db->prefix()."c_type_contact WHERE element = 'ticket' AND source = 'external' AND code = 'SUPPORTCLI')", "ignoreerror" => 1],
+			["sql" => "INSERT INTO ".$this->db->prefix()."c_type_contact (rowid, element, source, code, libelle, active) SELECT 110123 AS rowid, 'ticket' AS element, 'external' AS source, 'CONTRIBUTOR' AS code, 'Intervenant' AS libelle, 1 AS active FROM (SELECT 1) AS tmp WHERE NOT EXISTS (SELECT 1 FROM ".$this->db->prefix()."c_type_contact WHERE element = 'ticket' AND source = 'external' AND code = 'CONTRIBUTOR')", "ignoreerror" => 1],
 			// remove old settings
 			["sql" => "DELETE FROM ".$this->db->prefix()."document_model WHERE nom = 'TICKET_ADDON_PDF_ODT_PATH' AND type = 'ticket' AND entity = ".((int) $conf->entity), "ignoreerror" => 1],
 			// activate default odt templates
-			["sql" => "INSERT INTO ".$this->db->prefix()."document_model (nom, type, libelle, entity, description) VALUES('generic_ticket_odt','ticket','ODT templates',".((int) $conf->entity).",'TICKET_ADDON_PDF_ODT_PATH');", "ignoreerror" => 1],
+			["sql" => "INSERT INTO ".$this->db->prefix()."document_model (nom, type, libelle, entity, description) SELECT 'generic_ticket_odt' AS nom, 'ticket' AS type, 'ODT templates' AS libelle, ".((int) $conf->entity)." AS entity, 'TICKET_ADDON_PDF_ODT_PATH' AS description FROM (SELECT 1) AS tmp WHERE NOT EXISTS (SELECT 1 FROM ".$this->db->prefix()."document_model WHERE nom = 'generic_ticket_odt' AND type = 'ticket' AND entity = ".((int) $conf->entity).")", "ignoreerror" => 1],
 		];
 
 		return $this->_init($sql, $options);

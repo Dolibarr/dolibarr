@@ -26,6 +26,7 @@
 use Luracast\Restler\RestException;
 
 require_once DOL_DOCUMENT_ROOT.'/comm/propal/class/propal.class.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
 
 
 /**
@@ -67,7 +68,7 @@ class Proposals extends DolibarrApi
 	 *
 	 * @since	5.0.0	Initial implementation
 	 *
-	 * @param   int         $id				ID of commercial proposal
+	 * @param   int         $id				ID of commercial proposal (use 0 to get a specimen record)
 	 * @param   int         $contact_list	0: Returned array of contacts/addresses contains all properties, 1: Return array contains just id
 	 * @return  Object						Object with cleaned properties
 	 *
@@ -136,10 +137,14 @@ class Proposals extends DolibarrApi
 		if (!DolibarrApiAccess::$user->hasRight('propal', 'lire')) {
 			throw new RestException(403);
 		}
-		if (empty($id) && empty($ref) && empty($ref_ext)) {
-			throw new RestException(400, 'No ID or Ref provided');
+		if ($id == 0 && $ref == '' && $ref_ext == '') {
+			$result = $this->propal->initAsSpecimen();
+		} else {
+			if (empty($id) && empty($ref) && empty($ref_ext)) {
+				throw new RestException(400, 'No ID or Ref provided');
+			}
+			$result = $this->propal->fetch($id, $ref, $ref_ext);
 		}
-		$result = $this->propal->fetch($id, $ref, $ref_ext);
 		if (!$result) {
 			throw new RestException(404, 'Commercial Proposal not found');
 		}
@@ -171,6 +176,7 @@ class Proposals extends DolibarrApi
 	 * Get a list of commercial proposals
 	 *
 	 * @since	5.0.0	Initial implementation
+	 * @since	25.0.0	Parameter count
 	 *
 	 * @param string	$sortfield			Sort field
 	 * @param string	$sortorder			Sort order
@@ -181,13 +187,14 @@ class Proposals extends DolibarrApi
 	 * @param string    $properties	        Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool      $pagination_data    If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
 	 * @param int		$loadlinkedobjects	Load also linked object
+	 * @param int		$count				Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array                       Array of order objects
-	 * @phan-return Propal[]|array{data:Propal[],pagination:array{total:int,page:int,page_count:int,limit:int}}
-	 * @phpstan-return Propal[]|array{data:Propal[],pagination:array{total:int,page:int,page_count:int,limit:int}}
+	 * @phan-return Propal[]|array{data:Propal[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
+	 * @phpstan-return Propal[]|array{data:Propal[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
 	 *
 	 * @throws	RestException
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $thirdparty_ids = '', $sqlfilters = '', $properties = '', $pagination_data = false, $loadlinkedobjects = 0)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $thirdparty_ids = '', $sqlfilters = '', $properties = '', $pagination_data = false, $loadlinkedobjects = 0, $count = 0)
 	{
 		global $hookmanager;
 
@@ -200,9 +207,11 @@ class Proposals extends DolibarrApi
 		// case of external user, $thirdparty_ids param is ignored and replaced by user's socid
 		$socids = DolibarrApiAccess::$user->socid ?: $thirdparty_ids;
 
-		// If the internal user must only see his customers, force searching by him
+		// If the internal user must only see his customers, force searching by him.
+		// The filter also applies when the caller provides thirdparty_ids, so the requested
+		// thirdparties are intersected with the customers of the sale representative.
 		$search_sale = 0;
-		if (!DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir') && !$socids) {
+		if (!DolibarrApiAccess::$user->socid && !DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir')) {
 			$search_sale = DolibarrApiAccess::$user->id;
 		}
 		$sql = "SELECT t.rowid";
@@ -216,9 +225,9 @@ class Proposals extends DolibarrApi
 		// Search on sale representative
 		if ($search_sale && $search_sale != '-1') {
 			if ($search_sale == -2) {
-				$sql .= " AND NOT EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = t.fk_soc)";
+				$sql .= " AND ".getSalesRepresentativeSqlFilter('t.fk_soc', 0, 1);
 			} elseif ($search_sale > 0) {
-				$sql .= " AND EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE sc.fk_soc = t.fk_soc AND sc.fk_user = ".((int) $search_sale).")";
+				$sql .= " AND ".getSalesRepresentativeSqlFilter('t.fk_soc', (int) $search_sale);
 			}
 		}
 		$parameters = array();
@@ -235,6 +244,11 @@ class Proposals extends DolibarrApi
 
 		//this query will return total proposals with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -288,7 +302,7 @@ class Proposals extends DolibarrApi
 			$obj_ret['pagination'] = [
 				'total' => (int) $total,
 				'page' => $page, //count starts from 0
-				'page_count' => ceil((int) $total / $limit),
+				'page_count' => ($limit > 0 ? (int) ceil((int) $total / $limit) : 1),
 				'limit' => $limit
 			];
 		}
@@ -344,15 +358,8 @@ class Proposals extends DolibarrApi
 
 			$this->propal->$field = $this->_checkValForAPI($field, $value, $this->propal);
 		}
-		/*if (isset($request_data["lines"])) {
-		  $lines = array();
-		  foreach ($request_data["lines"] as $line) {
-			array_push($lines, (object) $line);
-		  }
-		  $this->propal->lines = $lines;
-		}*/
 		if ($this->propal->create(DolibarrApiAccess::$user) < 0) {
-			throw new RestException(500, "Error creating order", array_merge(array($this->propal->error), $this->propal->errors));
+			throw new RestException(500, "Error creating proposal", array_merge(array($this->propal->error), $this->propal->errors));
 		}
 
 		return ((int) $this->propal->id);
@@ -474,7 +481,7 @@ class Proposals extends DolibarrApi
 		if ($updateRes > 0) {
 			return $updateRes;
 		} else {
-			throw new RestException(400, $this->propal->error);
+			throw new RestException(400, $this->propal->errorsToString());
 		}
 	}
 
@@ -609,6 +616,10 @@ class Proposals extends DolibarrApi
 			throw new RestException(404, 'Proposal line not found');
 		}
 
+		if ($propalline->fk_propal != $id) {
+			throw new RestException(403, 'Line does not belong to this proposal');
+		}
+
 		$updateRes = $this->propal->updateline(
 			$lineid,
 			isset($request_data->subprice) ? $request_data->subprice : $propalline->subprice,
@@ -677,7 +688,7 @@ class Proposals extends DolibarrApi
 		if ($updateRes > 0) {
 			return $this->get($id);
 		} else {
-			throw new RestException(405, $this->propal->error);
+			throw new RestException(405, $this->propal->errorsToString());
 		}
 	}
 	/**
@@ -945,14 +956,14 @@ class Proposals extends DolibarrApi
 		}
 		if (!empty($this->propal->fin_validite)) {
 			if ($this->propal->set_echeance(DolibarrApiAccess::$user, $this->propal->fin_validite) < 0) {
-				throw new RestException(500, $this->propal->error);
+				throw new RestException(500, $this->propal->errorsToString());
 			}
 		}
 
 		if ($this->propal->update(DolibarrApiAccess::$user) > 0) {
 			return $this->get($id);
 		} else {
-			throw new RestException(500, $this->propal->error);
+			throw new RestException(500, $this->propal->errorsToString());
 		}
 	}
 
@@ -987,7 +998,7 @@ class Proposals extends DolibarrApi
 		}
 
 		if (!$this->propal->delete(DolibarrApiAccess::$user)) {
-			throw new RestException(500, 'Error when delete Commercial Proposal : '.$this->propal->error);
+			throw new RestException(500, 'Error when delete Commercial Proposal : '.$this->propal->errorsToString());
 		}
 
 		return array(
@@ -1029,7 +1040,7 @@ class Proposals extends DolibarrApi
 			throw new RestException(304, 'Nothing done. May be object is already draft');
 		}
 		if ($result < 0) {
-			throw new RestException(500, 'Error : '.$this->propal->error);
+			throw new RestException(500, 'Error : '.$this->propal->errorsToString());
 		}
 
 		$result = $this->propal->fetch($id);
@@ -1088,7 +1099,7 @@ class Proposals extends DolibarrApi
 			throw new RestException(304, 'Error nothing done. May be object is already validated');
 		}
 		if ($result < 0) {
-			throw new RestException(500, 'Error when validating Commercial Proposal: '.$this->propal->error);
+			throw new RestException(500, 'Error when validating Commercial Proposal: '.$this->propal->errorsToString());
 		}
 
 		$result = $this->propal->fetch($id);
@@ -1141,7 +1152,7 @@ class Proposals extends DolibarrApi
 			throw new RestException(304, 'Error nothing done. May be object is already closed');
 		}
 		if ($result < 0) {
-			throw new RestException(500, 'Error when closing Commercial Proposal: '.$this->propal->error);
+			throw new RestException(500, 'Error when closing Commercial Proposal: '.$this->propal->errorsToString());
 		}
 
 		$result = $this->propal->fetch($id);
@@ -1187,7 +1198,7 @@ class Proposals extends DolibarrApi
 
 		$result = $this->propal->classifyBilled(DolibarrApiAccess::$user);
 		if ($result < 0) {
-			throw new RestException(500, 'Error : '.$this->propal->error);
+			throw new RestException(500, 'Error : '.$this->propal->errorsToString());
 		}
 
 		$result = $this->propal->fetch($id);

@@ -36,7 +36,6 @@
  * \brief 		Class accountancy export
  */
 
-require_once DOL_DOCUMENT_ROOT.'/core/lib/functions.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/functions2.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/hookmanager.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
@@ -126,7 +125,7 @@ class AccountancyExport
 	 */
 	public function __construct(DoliDB $db)
 	{
-		global $conf, $hookmanager;
+		global $hookmanager;
 
 		$this->db = $db;
 		$this->separator = getDolGlobalString('ACCOUNTING_EXPORT_SEPARATORCSV');
@@ -400,6 +399,7 @@ class AccountancyExport
 		$downloadFilePath = '';
 		$archiveFullName = '';
 		$archivePath = '';
+		/** @var array<string,array{name:string,path:string}> $archiveFileList */
 		$archiveFileList = array();
 		if ($withAttachment == 1) {
 			if ($downloadMode == 0) {
@@ -478,7 +478,7 @@ class AccountancyExport
 				}
 
 				if ($withAttachment == 1) {
-					$archiveFileList[0] = array(
+					$archiveFileList['0'] = array(
 						'path' => $exportFilePath,
 						'name' => $exportFileFullName,
 					);
@@ -566,7 +566,13 @@ class AccountancyExport
 				// file contents will be created in the hooked function via print and name will be returned.
 				$reshook = $hookmanager->executeHooks('export', $parameters, $TData);
 				if ($reshook != 1) {
+					// No module handled this format: remove the empty export file created above and report failure
 					$this->errors[] = $langs->trans('accountancy_error_modelnotfound');
+					if ($exportFile) {
+						fclose($exportFile);
+						dol_delete_file($exportFilePath, 1, 0, 1, null, false, 0);
+					}
+					return -1;
 				} elseif (!empty($hookmanager->resArray['downloadFileFullName']) && !empty($hookmanager->resArray['downloadFilePath'])) {
 					$exportFileFullName = $hookmanager->resArray['downloadFileFullName'];
 					$exportFilePath = $hookmanager->resArray['downloadFilePath'];
@@ -911,7 +917,7 @@ class AccountancyExport
 	 */
 	public function exportQuadratus($objectLines, $exportFile = null, $archiveFileList = array(), $withAttachment = 0)
 	{
-		global $conf, $db;
+		global $conf;
 
 		$end_line = "\r\n";
 
@@ -936,6 +942,15 @@ class AccountancyExport
 			$line->subledger_label = str_replace(array("- ", "…", "..."), "", $line->subledger_label);
 			$line->subledger_label = dol_string_unaccent($line->subledger_label);
 
+			// Quadratus is a fixed-width format: keep only printable ASCII so multibyte chars do not shift the next fields
+			$line->doc_ref = dol_string_nounprintableascii($line->doc_ref, 1, 1);
+			$line->label_operation = dol_string_nounprintableascii($line->label_operation, 1, 1);
+			$line->numero_compte = dol_string_nounprintableascii($line->numero_compte, 1, 1);
+			$line->label_compte = dol_string_nounprintableascii($line->label_compte, 1, 1);
+			$line->subledger_account = dol_string_nounprintableascii($line->subledger_account, 1, 1);
+			$line->subledger_label = dol_string_nounprintableascii($line->subledger_label, 1, 1);
+			$line->code_journal = dol_string_nounprintableascii($line->code_journal, 1, 1);
+
 			$code_compta = $line->numero_compte;
 			if (!empty($line->subledger_account)) {
 				$code_compta = $line->subledger_account;
@@ -948,12 +963,19 @@ class AccountancyExport
 				$tab['num_compte'] = str_pad(self::trunc($line->subledger_account, 8), 8);
 				$tab['lib_compte'] = str_pad(self::trunc($line->subledger_label, 30), 30);
 
+				// Field "Cle alpha" (7 chars). Old behaviour (before v23) prefixed it with 'C' (customer) or 'F' (supplier)
+				// followed by the 6 first chars of the thirdparty name. Set ACCOUNTING_EXPORT_QUADRATUS_LIBALPHA_PREFIX to keep it.
+				$libalpha_prefix = '';
+				if (getDolGlobalString('ACCOUNTING_EXPORT_QUADRATUS_LIBALPHA_PREFIX')) {
+					$libalpha_prefix = ($line->doc_type == 'supplier_invoice' ? 'F' : 'C');
+				}
+
 				if ($line->doc_type == 'customer_invoice') {
-					$tab['lib_alpha'] = strtoupper(self::trunc(dol_string_unaccent($line->subledger_label), 7));
+					$tab['lib_alpha'] = str_pad(strtoupper($libalpha_prefix.self::trunc(dol_string_unaccent($line->subledger_label), 7 - strlen($libalpha_prefix))), 7);
 					$tab['filler'] = str_repeat(' ', 52);
 					$tab['coll_compte'] = str_pad(self::trunc(getDolGlobalString('ACCOUNTING_ACCOUNT_CUSTOMER'), 8), 8);
 				} elseif ($line->doc_type == 'supplier_invoice') {
-					$tab['lib_alpha'] = strtoupper(self::trunc(dol_string_unaccent($line->subledger_label), 7));
+					$tab['lib_alpha'] = str_pad(strtoupper($libalpha_prefix.self::trunc(dol_string_unaccent($line->subledger_label), 7 - strlen($libalpha_prefix))), 7);
 					$tab['filler'] = str_repeat(' ', 52);
 					$tab['coll_compte'] = str_pad(self::trunc(getDolGlobalString('ACCOUNTING_ACCOUNT_SUPPLIER'), 8), 8);
 				} else {
@@ -1085,7 +1107,7 @@ class AccountancyExport
 					if ($objectDirPath && empty($conf->cache['archiveFileList_notfound'][$attachmentFileKey])) {
 						$arrayofinclusion = array();
 						// If it is a supplier invoice, we want to use last uploaded file
-						$arrayofinclusion[] = '^'.preg_quote($objectFileName, '/').(($line->doc_type == 'supplier_invoice') ? '.+' : '').'\.pdf$';
+						$arrayofinclusion[] = (($line->doc_type == 'supplier_invoice') ? '' : '^'.preg_quote($objectFileName, '/')).'\\.pdf$';
 
 						$fileFoundPath = '';
 						$fileFoundList = dol_dir_list($objectDirPath.'/'.$objectFileName, 'files', 0, implode('|', $arrayofinclusion), '(\.meta|_preview.*\.png)$', 'date', SORT_DESC, 0, 1);
@@ -1094,7 +1116,7 @@ class AccountancyExport
 							$attachmentFileNameTrunc = str_pad(self::trunc((string) $line->piece_num, 8), 8, '0', STR_PAD_LEFT);
 
 							foreach ($fileFoundList as $fileFound) {
-								if (strstr($fileFound['name'], $objectFileName)) {
+								if (strstr($fileFound['name'], $objectFileName) || $line->doc_type == 'supplier_invoice') {
 									// skip native invoice pdfs (canelle)
 									// We want to retrieve an attachment representative of the supplier invoice, not a fake document generated by Dolibarr.
 									if ($line->doc_type == 'supplier_invoice') {
@@ -1551,6 +1573,7 @@ class AccountancyExport
 
 				// FEC:JournalLib
 				$labeljournal = dol_string_unaccent($langs->transnoentities($line->journal_label));
+				$labeljournal = str_replace(array("\t", "\n", "\r"), " ", $labeljournal);
 				$labeljournal = dol_string_nospecial($labeljournal, ' ');
 				$tab[] = $labeljournal;
 
@@ -1564,15 +1587,18 @@ class AccountancyExport
 				$tab[] = length_accountg($line->numero_compte);
 
 				// FEC:CompteLib
+				$line->label_compte = str_replace(array("\t", "\n", "\r"), " ", $line->label_compte);
 				$tab[] = dol_string_unaccent($line->label_compte);
 
 				// FEC:CompAuxNum
 				$tab[] = length_accounta($line->subledger_account);
 
 				// FEC:CompAuxLib
+				$line->subledger_label = str_replace(array("\t", "\n", "\r"), " ", $line->subledger_label);
 				$tab[] = dol_string_unaccent($line->subledger_label);
 
 				// FEC:PieceRef
+				$line->doc_ref = str_replace(array("\t", "\n", "\r"), " ", $line->doc_ref);
 				$tab[] = $line->doc_ref;
 
 				// FEC:PieceDate
@@ -1591,6 +1617,7 @@ class AccountancyExport
 				$tab[] = price2fec($line->credit);
 
 				// FEC:EcritureLet
+				$line->lettering_code = str_replace(array("\t", "\n", "\r"), " ", (string) $line->lettering_code);
 				$tab[] = $line->lettering_code;
 
 				// FEC:DateLet
@@ -1642,7 +1669,7 @@ class AccountancyExport
 						if ($objectDirPath && empty($conf->cache['archiveFileList_notfound'][$attachmentFileKey])) {
 							$arrayofinclusion = array();
 							// If it is a supplier invoice, we want to use last uploaded file
-							$arrayofinclusion[] = '^'.preg_quote($objectFileName, '/').(($line->doc_type == 'supplier_invoice') ? '.+' : '').'\.pdf$';
+							$arrayofinclusion[] = (($line->doc_type == 'supplier_invoice') ? '' : '^'.preg_quote($objectFileName, '/')).'\\.pdf$';
 
 							$fileFoundPath = '';	// The path of last file found
 							$fileFoundList = dol_dir_list($objectDirPath.'/'.$objectFileName, 'files', 0, implode('|', $arrayofinclusion), '(\.meta|_preview.*\.png)$', 'date', SORT_DESC, 0, 1);
@@ -1651,7 +1678,7 @@ class AccountancyExport
 								$attachmentFileNameTrunc = $line->doc_ref;
 
 								foreach ($fileFoundList as $fileFound) {
-									if (strstr($fileFound['name'], $objectFileName)) {
+									if (strstr($fileFound['name'], $objectFileName) || $line->doc_type == 'supplier_invoice') {
 										// skip native invoice pdfs (canelle)
 										// We want to retrieve an attachment representative of the supplier invoice, not a fake document generated by Dolibarr.
 										if ($line->doc_type == 'supplier_invoice') {
@@ -1791,6 +1818,7 @@ class AccountancyExport
 
 				// FEC:JournalLib
 				$labeljournal = dol_string_unaccent($langs->transnoentities($line->journal_label));
+				$labeljournal = str_replace(array("\t", "\n", "\r"), " ", $labeljournal);
 				$labeljournal = dol_string_nospecial($labeljournal, ' ');
 				$tab[] = $labeljournal;
 
@@ -1804,15 +1832,18 @@ class AccountancyExport
 				$tab[] = length_accountg($line->numero_compte);
 
 				// FEC:CompteLib
+				$line->label_compte = str_replace(array("\t", "\n", "\r"), " ", $line->label_compte);
 				$tab[] = dol_string_unaccent($line->label_compte);
 
 				// FEC:CompAuxNum
 				$tab[] = length_accounta($line->subledger_account);
 
 				// FEC:CompAuxLib
+				$line->subledger_label = str_replace(array("\t", "\n", "\r"), " ", $line->subledger_label);
 				$tab[] = dol_string_unaccent($line->subledger_label);
 
 				// FEC:PieceRef
+				$line->doc_ref = str_replace(array("\t", "\n", "\r"), " ", $line->doc_ref);
 				$tab[] = $line->doc_ref;
 
 				// FEC:PieceDate
@@ -1831,6 +1862,7 @@ class AccountancyExport
 				$tab[] = price2fec($line->credit);
 
 				// FEC:EcritureLet
+				$line->lettering_code = str_replace(array("\t", "\n", "\r"), " ", (string) $line->lettering_code);
 				$tab[] = $line->lettering_code;
 
 				// FEC:DateLet
@@ -1882,7 +1914,7 @@ class AccountancyExport
 						if ($objectDirPath && empty($conf->cache['archiveFileList_notfound'][$attachmentFileKey])) {
 							$arrayofinclusion = array();
 							// If it is a supplier invoice, we want to use last uploaded file
-							$arrayofinclusion[] = '^'.preg_quote($objectFileName, '/').(($line->doc_type == 'supplier_invoice') ? '.+' : '').'\.pdf$';
+							$arrayofinclusion[] = (($line->doc_type == 'supplier_invoice') ? '' : '^'.preg_quote($objectFileName, '/')).'\\.pdf$';
 
 							$fileFoundPath = '';	// The path of last file found
 							$fileFoundList = dol_dir_list($objectDirPath.'/'.$objectFileName, 'files', 0, implode('|', $arrayofinclusion), '(\.meta|_preview.*\.png)$', 'date', SORT_DESC, 0, 1);
@@ -1891,7 +1923,7 @@ class AccountancyExport
 								$attachmentFileNameTrunc = $line->doc_ref;
 
 								foreach ($fileFoundList as $fileFound) {
-									if (strstr($fileFound['name'], $objectFileName)) {
+									if (strstr($fileFound['name'], $objectFileName) || $line->doc_type == 'supplier_invoice') {
 										// skip native invoice pdfs (canelle)
 										// We want to retrieve an attachment representative of the supplier invoice, not a fake document generated by Dolibarr.
 										if ($line->doc_type == 'supplier_invoice') {

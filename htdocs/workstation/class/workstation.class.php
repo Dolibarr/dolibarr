@@ -161,6 +161,15 @@ class Workstation extends CommonObject
 	 */
 	public $thm_machine_estimated;
 
+	/**
+	 * @var array<string,array{name:string,fk_element:string,enabled?:string}>	List of child tables. To test if we can delete object.
+	 */
+	protected $childtables = array(
+		'product' => array('name' => 'Product', 'fk_element' => 'fk_default_workstation'),
+		'bom_bomline' => array('name' => 'BOM', 'fk_element' => 'fk_default_workstation', 'enabled' => 'isModEnabled("bom")'),
+		'mrp_production' => array('name' => 'ManufacturingOrder', 'fk_element' => 'fk_default_workstation', 'enabled' => 'isModEnabled("mrp")'),
+	);
+
 	// END MODULEBUILDER PROPERTIES
 
 	/**
@@ -172,6 +181,16 @@ class Workstation extends CommonObject
 	 * @var int[] array of ID
 	 */
 	public $usergroups;
+
+	/**
+	 * @var string Name of the field, in the child tables, that holds the id of the workstation
+	 */
+	public $fk_element = 'fk_workstation';
+
+	/**
+	 * @var string[]	List of child tables. To know object to delete on cascade.
+	 */
+	protected $childtablesoncascade = array('workstation_workstation_usergroup', 'workstation_workstation_resource');
 
 	/**
 	 * Constructor
@@ -225,39 +244,67 @@ class Workstation extends CommonObject
 	 */
 	public function create(User $user, $notrigger = 0)
 	{
-		global $db;
-
-		$id = $this->createCommon($user, $notrigger);
+		$error = 0;
 
 		// Usergroups
 		$groups = GETPOST('groups', 'array:int');	// FIXME We should not GETPOST but receive array as parameter
 		if (empty($groups)) {
 			$groups = $this->usergroups; // createFromClone
 		}
-		if (!empty($groups)) {
-			foreach ($groups as $id_group) {
-				$ws_usergroup = new WorkstationUserGroup($db);
-				$ws_usergroup->fk_workstation = $id;
-				$ws_usergroup->fk_usergroup = $id_group;
-				$ws_usergroup->createCommon($user);
-				$this->usergroups[] = $id_group;
-			}
-		}
+		$groups = is_array($groups) ? array_unique(array_map('intval', $groups)) : array();
 
 		// Resources
 		$resources = GETPOST('resources', 'array:int');	// FIXME We should not GETPOST but receive array as parameter
 		if (empty($resources)) {
 			$resources = $this->resources; // createFromClone
 		}
-		if (!empty($resources)) {
+		$resources = is_array($resources) ? array_unique(array_map('intval', $resources)) : array();
+
+		$this->db->begin();
+
+		$id = $this->createCommon($user, $notrigger);
+		if ($id <= 0) {
+			// Nothing to link to a workstation that was not created
+			$this->db->rollback();
+			return $id;
+		}
+
+		$this->usergroups = array();
+		foreach ($groups as $id_group) {
+			$ws_usergroup = new WorkstationUserGroup($this->db);
+			$ws_usergroup->fk_workstation = $id;
+			$ws_usergroup->fk_usergroup = $id_group;
+			if ($ws_usergroup->createCommon($user) <= 0) {
+				$error++;
+				$this->error = $ws_usergroup->error;
+				$this->errors = array_merge($this->errors, $ws_usergroup->errors);
+				break;
+			}
+			$this->usergroups[] = $id_group;
+		}
+
+		$this->resources = array();
+		if (!$error) {
 			foreach ($resources as $id_resource) {
-				$ws_resource = new WorkstationResource($db);
+				$ws_resource = new WorkstationResource($this->db);
 				$ws_resource->fk_workstation = $id;
 				$ws_resource->fk_resource = $id_resource;
-				$ws_resource->createCommon($user);
+				if ($ws_resource->createCommon($user) <= 0) {
+					$error++;
+					$this->error = $ws_resource->error;
+					$this->errors = array_merge($this->errors, $ws_resource->errors);
+					break;
+				}
 				$this->resources[] = $id_resource;
 			}
 		}
+
+		if ($error) {
+			$this->db->rollback();
+			return -1;
+		}
+
+		$this->db->commit();
 
 		return $id;
 	}
@@ -453,25 +500,30 @@ class Workstation extends CommonObject
 	 */
 	public function update(User $user, $notrigger = 0)
 	{
+		// The user groups and the resources to save are the ones of the object (loaded by fetch() and changed by the
+		// caller if needed), not the ones of a form: an update done from anywhere else than the card must keep them.
 
 		// Usergroups
-		$groups = GETPOST('groups', 'array:int');
-		WorkstationUserGroup::deleteAllGroupsOfWorkstation($this->id);
-		$this->usergroups = array();
+		if (is_array($this->usergroups)) {
+			$groups = array_unique(array_map('intval', $this->usergroups));
+			WorkstationUserGroup::deleteAllGroupsOfWorkstation($this->id);
+			$this->usergroups = array();
 
-		foreach ($groups as $id_group) {
-			$ws_usergroup = new WorkstationUserGroup($this->db);
-			$ws_usergroup->fk_workstation = $this->id;
-			$ws_usergroup->fk_usergroup = (int) $id_group;
-			$ws_usergroup->createCommon($user);
-			$this->usergroups[] = $id_group;
+			foreach ($groups as $id_group) {
+				$ws_usergroup = new WorkstationUserGroup($this->db);
+				$ws_usergroup->fk_workstation = $this->id;
+				$ws_usergroup->fk_usergroup = (int) $id_group;
+				$ws_usergroup->createCommon($user);
+				$this->usergroups[] = $id_group;
+			}
 		}
 
 		// Resources
-		$resources = GETPOST('resources', 'array:int');
-		WorkstationResource::deleteAllResourcesOfWorkstation($this->id);
-		$this->resources = array();
-		if (!empty($resources)) {
+		if (is_array($this->resources)) {
+			$resources = array_unique(array_map('intval', $this->resources));
+			WorkstationResource::deleteAllResourcesOfWorkstation($this->id);
+			$this->resources = array();
+
 			foreach ($resources as $id_resource) {
 				$ws_resource = new WorkstationResource($this->db);
 				$ws_resource->fk_workstation = $this->id;
@@ -493,6 +545,11 @@ class Workstation extends CommonObject
 	 */
 	public function delete(User $user, $notrigger = 0)
 	{
+		global $langs;
+
+		// Labels of the objects that can prevent the deletion (see $childtables)
+		$langs->loadLangs(array('products', 'mrp'));
+
 		return $this->deleteCommon($user, $notrigger);
 		//return $this->deleteCommon($user, $notrigger, 1);
 	}
@@ -658,14 +715,16 @@ class Workstation extends CommonObject
 			if ($withpicto) {
 				require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 
-				list($class, $module) = explode('@', $this->picto);
+				$tmparray = explode('@', $this->picto);
+				$class = $tmparray[0];
+				$module = $tmparray[1];
 				$upload_dir = $conf->$module->multidir_output[$conf->entity]."/$class/".dol_sanitizeFileName($this->ref);
 				$filearray = dol_dir_list($upload_dir, "files");
 				$filename = $filearray[0]['name'];
 				if (!empty($filename)) {
 					$pospoint = strpos($filearray[0]['name'], '.');
 
-					$pathtophoto = $class.'/'.$this->ref.'/thumbs/'.substr($filename, 0, $pospoint).'_mini'.substr($filename, $pospoint);
+					$pathtophoto = $class.'/'.$this->ref.'/thumbs/'.dol_substr($filename, 0, $pospoint).'_mini'.dol_substr($filename, $pospoint);
 					if (!getDolGlobalString(strtoupper($module.'_'.$class).'_FORMATLISTPHOTOSASUSERS')) {
 						$result .= '<div class="floatleft inline-block valignmiddle divphotoref"><div class="photoref"><img class="photo'.$module.'" alt="No photo" border="0" src="'.DOL_URL_ROOT.'/viewimage.php?modulepart='.$module.'&entity='.$conf->entity.'&file='.urlencode($pathtophoto).'"></div></div>';
 					} else {
@@ -782,7 +841,7 @@ class Workstation extends CommonObject
 	 */
 	public function info($id)
 	{
-		$sql = 'SELECT t.rowid, t.date_creation as datec, GREATEST(t.tms, tef.tms) as datem,';
+		$sql = 'SELECT t.rowid, t.date_creation as datec, GREATEST(t.tms, COALESCE(tef.tms, t.tms)) as datem,';
 		$sql .= ' t.fk_user_creat, t.fk_user_modif';
 		$sql .= ' FROM '.MAIN_DB_PREFIX.$this->table_element.' as t';
 		$sql .= ' LEFT JOIN '.MAIN_DB_PREFIX.$this->table_element.'_extrafields as tef ON tef.fk_object=t.rowid';
@@ -825,7 +884,7 @@ class Workstation extends CommonObject
 	public function getNextNumRef()
 	{
 		global $langs, $conf;
-		$langs->load("workstation");
+		$langs->load("mrp");
 
 		if (!getDolGlobalString('WORKSTATION_WORKSTATION_ADDON')) {
 			$conf->global->WORKSTATION_WORKSTATION_ADDON = 'mod_workstation_standard';
@@ -892,11 +951,9 @@ class Workstation extends CommonObject
 
 		$result = 0;
 
-		$langs->load("workstation");
+		$langs->load("mrp");
 
 		if (!dol_strlen($modele)) {
-			$modele = 'standard_workstation';
-
 			if ($this->model_pdf) {
 				$modele = $this->model_pdf;
 			} elseif (getDolGlobalString('WORKSTATION_ADDON_PDF')) {
@@ -906,7 +963,9 @@ class Workstation extends CommonObject
 
 		$modelpath = "core/modules/workstation/doc/";
 
-		$result = $this->commonGenerateDocument($modelpath, $modele, $outputlangs, $hidedetails, $hidedesc, $hideref, $moreparams);
+		if (!empty($modele)) {
+			$result = $this->commonGenerateDocument($modelpath, $modele, $outputlangs, $hidedetails, $hidedesc, $hideref, $moreparams);
+		}
 
 		return $result;
 	}

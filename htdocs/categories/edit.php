@@ -59,9 +59,8 @@ $position = GETPOSTINT('position');
 $visible = GETPOSTINT('visible');
 $parent = GETPOSTINT('parent');
 
-if ($id == "") {
-	dol_print_error(null, 'Missing parameter id');
-	exit();
+if (empty($id)) {
+	recordNotFound();
 }
 
 // Initialize a technical object to manage hooks. Note that conf->hooks_modules contains array array
@@ -72,7 +71,10 @@ $result = restrictedArea($user, 'categorie', $id, '&category');
 
 $object = new Categorie($db);
 $result = $object->fetch($id, $label);
-if ($result <= 0) {
+if ($result == 0) {
+	recordNotFound();
+}
+if ($result < 0) {
 	dol_print_error($db, $object->error);
 	exit;
 }
@@ -157,7 +159,7 @@ if (empty($reshook)) {
 $form = new Form($db);
 $formother = new FormOther($db);
 
-llxHeader("", "", $langs->trans("Categories"));
+llxHeader("", $langs->trans("Categories"));
 
 print load_fiche_titre($langs->trans("ModifCat"));
 
@@ -181,7 +183,7 @@ print '<table class="border centpercent">';
 // Ref
 print '<tr><td class="titlefieldcreate fieldrequired">';
 print $langs->trans("Ref").'</td>';
-print '<td><input type="text" size="25" id="label" name ="label" value="'.$object->label.'" />';
+print '<td><input type="text" size="25" id="label" name ="label" value="'.dolPrintHTMLForAttribute($object->label).'" />';
 print '</tr>';
 
 // Description

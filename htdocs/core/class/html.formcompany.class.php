@@ -284,10 +284,11 @@ class FormCompany extends Form
 	 *    @param    int|string	$country_codeid    	Country code or id: 0=list for all countries, otherwise country code or country rowid to show
 	 *    @param    string		$htmlname			Id of department. If '', we want only the string with <option>
 	 *    @param	string		$morecss			Add more css
+	 *    @param	int			$showempty			Show an empty option even when listing all countries
 	 * 	  @return	string							String with HTML select
 	 *    @see select_country()
 	 */
-	public function select_state($selected = 0, $country_codeid = 0, $htmlname = 'state_id', $morecss = 'maxwidth200onsmartphone  minwidth300')
+	public function select_state($selected = 0, $country_codeid = 0, $htmlname = 'state_id', $morecss = 'maxwidth200onsmartphone  minwidth300', $showempty = 0)
 	{
 		// phpcs:enable
 		global $conf, $langs, $user;
@@ -316,7 +317,7 @@ class FormCompany extends Form
 			if (!empty($htmlname)) {
 				$out .= '<select id="' . $htmlname . '" class="flat' . ($morecss ? ' ' . $morecss : '') . '" name="' . $htmlname . '">';
 			}
-			if ($country_codeid) {
+			if ($country_codeid || $showempty) {
 				$out .= '<option value="0">&nbsp;</option>';
 			}
 			$num = $this->db->num_rows($result);
@@ -343,21 +344,23 @@ class FormCompany extends Form
 							$out .= '<option value="' . $obj->rowid . '">';
 						}
 
-						// If a translation exists, we use it, else we take the default label
+						// If a translation exists, we use it, else we take the default label.
+						// The key is prefixed by 'State' so a state code (like 'OK') is not mixed with a generic key of the language files.
+						$statelabel = ($obj->code && $langs->trans('State' . $obj->code) != 'State' . $obj->code) ? $langs->trans('State' . $obj->code) : ($obj->name != '-' ? $obj->name : '');
 						if (
 							getDolGlobalString('MAIN_SHOW_STATE_CODE') &&
 							(getDolGlobalInt('MAIN_SHOW_STATE_CODE') == 1 || getDolGlobalInt('MAIN_SHOW_STATE_CODE') == 2 || getDolGlobalString('MAIN_SHOW_STATE_CODE') === 'all')
 						) {
 							if (getDolGlobalInt('MAIN_SHOW_REGION_IN_STATE_SELECT') == 1) {
-								$out .= $obj->region_name . ' - ' . $obj->code . ' - ' . ($langs->trans($obj->code) != $obj->code ? $langs->trans($obj->code) : ($obj->name != '-' ? $obj->name : ''));
+								$out .= $obj->region_name . ' - ' . $obj->code . ' - ' . $statelabel;
 							} else {
-								$out .= $obj->code . ' - ' . ($langs->trans($obj->code) != $obj->code ? $langs->trans($obj->code) : ($obj->name != '-' ? $obj->name : ''));
+								$out .= $obj->code . ' - ' . $statelabel;
 							}
 						} else {
 							if (getDolGlobalInt('MAIN_SHOW_REGION_IN_STATE_SELECT') == 1) {
-								$out .= $obj->region_name . ' - ' . ($langs->trans($obj->code) != $obj->code ? $langs->trans($obj->code) : ($obj->name != '-' ? $obj->name : ''));
+								$out .= $obj->region_name . ' - ' . $statelabel;
 							} else {
-								$out .= ($langs->trans($obj->code) != $obj->code ? $langs->trans($obj->code) : ($obj->name != '-' ? $obj->name : ''));
+								$out .= $statelabel;
 							}
 						}
 
@@ -674,7 +677,7 @@ class FormCompany extends Form
 
 		if (!empty($conf->use_javascript_ajax) && getDolGlobalString('COMPANY_USE_SEARCH_TO_SELECT')) {
 			// Use Ajax search
-			$minLength = (is_numeric(getDolGlobalString('COMPANY_USE_SEARCH_TO_SELECT')) ? $conf->global->COMPANY_USE_SEARCH_TO_SELECT : 2);
+			$minLength = (is_numeric(getDolGlobalString('COMPANY_USE_SEARCH_TO_SELECT')) ? getDolGlobalString('COMPANY_USE_SEARCH_TO_SELECT') : 2);
 
 			$socid = 0;
 			$name = '';
@@ -718,11 +721,15 @@ class FormCompany extends Form
 						var htmlname = obj.htmlname;
 						var showempty = obj.showempty;
 						console.log("Run runJsCodeForEvent-' . $htmlname . ' from selectCompaniesForNewContact id="+id+" method="+method+" showempty="+showempty+" url="+url+" htmlname="+htmlname);
+						// Token required: with MAIN_SECURITY_CSRF_WITH_TOKEN >= 3 (the default), a GET with an "action" parameter is refused without it.
+						// currentToken() and not newToken() because the called pages set NOTOKENRENEWAL (same as ajax_combobox()).
 						$.getJSON(url,
 							{
 								action: method,
+								token: \'' . currentToken() . '\',
 								id: id,
-								htmlname: htmlname
+								htmlname: htmlname,
+								token: "' . currentToken() . '"
 							},
 							function(response) {
 								if (response != null)
@@ -788,7 +795,7 @@ class FormCompany extends Form
 			if ($resql) {
 				print '<select class="flat' . ($morecss ? ' ' . $morecss : '') . '" id="' . $htmlname . '" name="' . $htmlname . '"';
 				if ($conf->use_javascript_ajax) {
-					$javaScript = "window.location='" . dol_escape_js($_SERVER['PHP_SELF']) . "?" . $var_id . "=" . ($forceid > 0 ? $forceid : $object->id) . $moreparam . "&" . $htmlname . "=' + form." . $htmlname . ".options[form." . $htmlname . ".selectedIndex].value;";
+					$javaScript = "window.location='" . dol_escape_js($_SERVER['PHP_SELF']) . "?" . $var_id . "=" . ($forceid > 0 ? $forceid : $object->id) . $moreparam . "&" . $htmlname . "=' + form." . $htmlname . ".options[form." . $htmlname . ".selectedIndex].value;";   // Quoting for dol_escape_js is ok @phan-suppress-current-line FunctionMissingSingleQuoteWrapping
 					print ' onChange="' . $javaScript . '"';
 				}
 				print '>';
@@ -891,7 +898,7 @@ class FormCompany extends Form
 	 * @param 	string 		$htmlname 		Html component name and id
 	 * @param 	Contact 	$contact 		Contact Object
 	 * @param 	string 		$rendermode 	view, edit
-	 * @param 	array<array{id:int}>	$selected 	$key=>$val $val is selected Roles for input mode
+	 * @param 	array<array{id:int}>|array<int|string>	$selected 	Selected roles for input mode: array of roles (with key 'id') or array of role ids
 	 * @param	string		$morecss		More css
 	 * @param	string		$placeholder	Placeholder text (used when $rendermode is 'edit')
 	 * @return 	string   					String with contacts roles
@@ -911,14 +918,16 @@ class FormCompany extends Form
 			if (count($selected) > 0) {
 				$newselected = array();
 				foreach ($selected as $key => $val) {
-					if (is_array($val) && array_key_exists('id', $val) && in_array($val['id'], array_keys($contactType))) {
-						$newselected[] = $val['id'];
-					} else {
-						break;
+					// $val may be a role array (from $contact->roles) or a role id (from a GETPOST array)
+					$roleid = (is_array($val) ? (array_key_exists('id', $val) ? $val['id'] : '') : $val);
+					if ($roleid !== '' && in_array($roleid, array_keys($contactType))) {
+						$newselected[] = $roleid;
 					}
 				}
 				if (count($newselected) > 0) {
 					$selected = $newselected;
+				} else {
+					$selected = array();
 				}
 			}
 			return $this->multiselectarray($htmlname, $contactType, $selected, 0, 0, $morecss, 0, '90%', '', '', $placeholder);
@@ -977,6 +986,8 @@ class FormCompany extends Form
 		// phpcs:enable
 		global $hookmanager;
 
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/profid.lib.php';
+
 		$formlength = 0;
 		if (!getDolGlobalString('MAIN_DISABLEPROFIDRULES')) {
 			if ($country_code == 'FR') {
@@ -1003,17 +1014,6 @@ class FormCompany extends Form
 		}
 
 		$selected = $preselected;
-		if (!$selected) {
-			if ($idprof == 1 && !empty($this->idprof1)) {
-				$selected = $this->idprof1;
-			} elseif ($idprof == 2 && !empty($this->idprof2)) {
-				$selected = $this->idprof2;
-			} elseif ($idprof == 3 && !empty($this->idprof3)) {
-				$selected = $this->idprof3;
-			} elseif ($idprof == 4 && !empty($this->idprof4)) {
-				$selected = $this->idprof4;
-			}
-		}
 
 		$maxlength = $formlength;
 		$maxlength += getDolGlobalInt("MAIN_PROFID_MAXLENGTH_PLUS");
@@ -1022,13 +1022,20 @@ class FormCompany extends Form
 			$maxlength = 128;
 		}
 
+		// Such an id is most often copy/pasted from an official document, where it is presented with its
+		// separator spaces (SIREN "849 943 618"). This attribute tells lib_head.js.php to remove them from
+		// the pasted text before it is inserted, so that maxlength applies to the id itself and not to its
+		// presentation: without it the browser silently truncates the paste.
+		$dataprofid = isProfIdWithoutSpace($idprof, $country_code) ? ' data-profidnospace="1"' : '';
+		$dataprofid .= isProfIdWithoutDot($idprof, $country_code) ? ' data-profidnodot="1"' : '';	// Same for dots (SIREN "849.943.618")
+
 		$out = '';
 
 		// Execute hook getInputIdProf to complete or replace $out
 		$parameters = array('formlength' => $formlength, 'selected' => $preselected, 'idprof' => $idprof, 'htmlname' => $htmlname, 'country_code' => $country_code);
 		$reshook = $hookmanager->executeHooks('getInputIdProf', $parameters);
 		if (empty($reshook)) {
-			$out .= '<input type="text" ' . ($morecss ? 'class="' . $morecss . '" ' : '') . 'name="' . $htmlname . '" id="' . $htmlname . '" maxlength="' . $maxlength . '" value="' . $selected . '">';
+			$out .= '<input type="text" ' . ($morecss ? 'class="' . $morecss . '" ' : '') . 'name="' . $htmlname . '" id="' . $htmlname . '" maxlength="' . $maxlength . '"' . $dataprofid . ' value="' . $selected . '">';
 		}
 		$out .= $hookmanager->resPrint;
 
@@ -1186,20 +1193,20 @@ class FormCompany extends Form
 	 *  @param	Contact|Client|null	$prospectstatic Prospect object
 	 *  @param  int					$statusprospect	status of prospect
 	 *  @param  int					$idprospect     id of prospect
-	 *  @param  'html'|'js'			$mode      		select whether to activate the HTML part or JS
+	 *  @param  'html'|'htmlnojs'|'js'	$mode      	'html'=Select with its combo, 'htmlnojs'=Select only (for lists, combo is enabled for all selects by mode 'js'), 'js'=JS code to call once after all the selects
 	 *  @return	void
 	 */
 	public function selectProspectStatus($htmlname, $prospectstatic, $statusprospect, $idprospect, $mode = "html")
 	{
 		global $user, $langs;
 
-		if ($mode === "html") {
+		if ($mode === "html" || $mode === "htmlnojs") {
 			$actioncode = empty($prospectstatic->cacheprospectstatus[$statusprospect]) ? '' : $prospectstatic->cacheprospectstatus[$statusprospect]['code'];
 			$actionpicto = empty($prospectstatic->cacheprospectstatus[$statusprospect]['picto']) ? '' : $prospectstatic->cacheprospectstatus[$statusprospect]['picto'];
 
 			//print $prospectstatic->LibProspCommStatut($statusprospect, 2, $prospectstatic->cacheprospectstatus[$statusprospect]['label'], $prospectstatic->cacheprospectstatus[$statusprospect]['picto']);
 			print img_action('', $actioncode, $actionpicto, 'class="inline-block valignmiddle paddingright pictoprospectstatus"');
-			print '<select class="flat selectprospectstatus maxwidth150" id="'. $htmlname.$idprospect .'" data-socid="'.$idprospect.'" name="' . $htmlname .'"';
+			print '<select class="flat selectprospectstatus'.($mode === "htmlnojs" ? ' selectprospectstatusnojs' : '').' maxwidth150" id="'. $htmlname.$idprospect .'" data-socid="'.$idprospect.'" name="' . $htmlname .'"';
 			if (!$user->hasRight('societe', 'creer')) {
 				print ' disabled';
 			}
@@ -1218,8 +1225,12 @@ class FormCompany extends Form
 				print '</option>';
 			}
 			print '</select>';
-			print ajax_combobox($htmlname.$idprospect);
+			if ($mode === "html") {
+				print ajax_combobox($htmlname.$idprospect);
+			}
 		} elseif ($mode === "js") {
+			// Convert into combo, with one script instead of one per select (slow on long lists), the selects output with mode 'htmlnojs'
+			print ajax_combobox('.selectprospectstatusnojs');
 			print '<script>
 				jQuery(document).ready(function() {
 					$(".selectprospectstatus").on("change", function() {
@@ -1230,7 +1241,7 @@ class FormCompany extends Form
 						$.ajax({
 							type: "POST",
 							url: \'' . DOL_URL_ROOT . '/core/ajax/ajaxstatusprospect.php\',
-							data: { id: statusid, prospectid: prospectid, token: \''. newToken() .'\', action: \'updatestatusprospect\' },
+							data: { id: statusid, prospectid: prospectid, token: \''. currentToken() .'\', action: \'updatestatusprospect\' },
 							success: function(response) {
 								console.log(response.img);
 								image.replaceWith(response.img);

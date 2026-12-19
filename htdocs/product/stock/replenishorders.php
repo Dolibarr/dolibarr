@@ -81,7 +81,15 @@ $offset = $limit * $page;
 if ($user->socid) {
 	$socid = $user->socid;
 }
-$result = restrictedArea($user, 'produit|service');
+
+if (!isModEnabled('stock')) {
+	accessforbidden("Module stock must be enabled to use this feature");
+}
+if (!$user->hasRight('stock', 'read')) {
+	accessforbidden("You need permission to read stock to access this feature");
+}
+
+restrictedArea($user, 'produit|service');
 
 
 /*
@@ -100,7 +108,6 @@ if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x'
 	$search_dateyear = '';
 	$search_product = 0;
 }
-
 
 
 /*
@@ -157,7 +164,7 @@ if ($snom) {
 	$sql .= natural_search('s.nom', $snom);
 }
 if ($suser) {
-	natural_search(array('u.lastname', 'u.firstname', 'u.login'), $suser);
+	$sql .= natural_search(array('u.lastname', 'u.firstname', 'u.login'), $suser);
 }
 if ($sttc) {
 	$sql .= natural_search('cf.total_ttc', $sttc, 1);
@@ -274,7 +281,7 @@ if ($resql) {
 		$_SERVER['PHP_SELF'],
 		'u.login',
 		'',
-		'',
+		$param,
 		'',
 		$sortfield,
 		$sortorder

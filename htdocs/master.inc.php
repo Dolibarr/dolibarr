@@ -51,6 +51,7 @@ require_once 'filefunc.inc.php';
  * @var string $dolibarr_main_db_cryptkey
  * @var string $dolibarr_main_document_root_alt
  * @var string $dolibarr_main_limit_users
+ * @var string $dolibarr_main_limit_sessions_per_user
  * @var string $dolibarr_mailing_limit_sendbyweb
  * @var string $dolibarr_mailing_limit_sendbycli
  * @var	string $dolibarr_mailing_limit_sendbyday
@@ -71,6 +72,7 @@ require_once 'filefunc.inc.php';
 @phan-var-force ?string $dolibarr_main_db_encryption
 @phan-var-force ?string $dolibarr_main_db_cryptkey
 @phan-var-force ?string $dolibarr_main_limit_users
+@phan-var-force ?string $dolibarr_main_limit_sessions_per_user
 @phan-var-force ?string $dolibarr_main_url_root_alt
 ';
 require_once DOL_DOCUMENT_ROOT.'/core/class/conf.class.php';
@@ -164,12 +166,14 @@ if (defined('TEST_DB_FORCE_TYPE')) {
 
 // Set properties specific to conf file
 $conf->file->main_limit_users = $dolibarr_main_limit_users;
+$conf->file->main_limit_sessions_per_user = empty($dolibarr_main_limit_sessions_per_user) ? 0 : $dolibarr_main_limit_sessions_per_user;
 $conf->file->mailing_limit_sendbyweb = empty($dolibarr_mailing_limit_sendbyweb) ? 0 : $dolibarr_mailing_limit_sendbyweb;
 $conf->file->mailing_limit_sendbycli = empty($dolibarr_mailing_limit_sendbycli) ? 0 : $dolibarr_mailing_limit_sendbycli;
 $conf->file->mailing_limit_sendbyday = empty($dolibarr_mailing_limit_sendbyday) ? 0 : $dolibarr_mailing_limit_sendbyday;
 $conf->file->main_authentication = empty($dolibarr_main_authentication) ? 'dolibarr' : $dolibarr_main_authentication; // Identification mode
 $conf->file->main_force_https = empty($dolibarr_main_force_https) ? '' : $dolibarr_main_force_https; // Force https
 $conf->file->strict_mode = empty($dolibarr_strict_mode) ? '' : $dolibarr_strict_mode; // Force php strict mode (for debug)
+$conf->file->restrict_password_generation_none = empty($dolibarr_main_restrict_password_generation_none) ? 0 : $dolibarr_main_restrict_password_generation_none; // Forbid the 'none' password generation model (can only be changed by editing conf.php on the server)
 $conf->file->instance_unique_id = empty($dolibarr_main_instance_unique_id) ? (empty($dolibarr_main_cookie_cryptkey) ? '' : $dolibarr_main_cookie_cryptkey) : $dolibarr_main_instance_unique_id; // Unique id of instance
 $conf->file->dol_main_url_root = $dolibarr_main_url_root;	// Define url inside the config file
 $conf->file->dol_document_root = array('main' => (string) DOL_DOCUMENT_ROOT); // Define an array of document root directories ('/home/htdocs')
@@ -317,7 +321,8 @@ if ($db !== null) {
 
 // Set default language (must be after the setValues setting global conf 'MAIN_LANG_DEFAULT'. Page main.inc.php will overwrite langs->defaultlang with user value later)
 if (!defined('NOREQUIRETRAN')) {
-	$langcode = (GETPOST('lang', 'aZ09') ? GETPOST('lang', 'aZ09', 1) : getDolGlobalString('MAIN_LANG_DEFAULT', 'auto'));
+	// On a public page, the visitor has no user setup: the language of his browser wins over the default language of the backoffice
+	$langcode = (GETPOST('lang', 'aZ09') ? GETPOST('lang', 'aZ09', 1) : ((defined('NOLOGIN') && !empty($_SERVER['HTTP_ACCEPT_LANGUAGE'])) ? 'auto' : getDolGlobalString('MAIN_LANG_DEFAULT', 'auto')));
 	if (defined('MAIN_LANG_DEFAULT')) {	// So a page can force the language whatever is setup and parameters in URL
 		$langcode = constant('MAIN_LANG_DEFAULT');
 	}
@@ -332,6 +337,24 @@ if (!defined('NOREQUIREDB') && !defined('NOREQUIRESOC') && $db != null) {
 	$mysoc = new Societe($db);
 	$mysoc->setMysoc($conf);
 
+	// Can override the country_code with the parameter country_code=XX into URL (GET only)
+	$countrycodefromurl = GETPOST('country_code', 'aZ09', 1);
+	if ($countrycodefromurl !== '' && $countrycodefromurl != $mysoc->country_code) {
+		include_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
+		$tmpcountry = getCountry($countrycodefromurl, 'all', $db);
+		if (is_array($tmpcountry) && !empty($tmpcountry['id'])) {
+			$mysoc->country_id = (int) $tmpcountry['id'];
+			$mysoc->country_code = $tmpcountry['code'];
+			$mysoc->country = $tmpcountry['label'];
+			if (is_object($langs)) {
+				$mysoc->country = ($langs->trans('Country'.$mysoc->country_code) != 'Country'.$mysoc->country_code) ? $langs->trans('Country'.$mysoc->country_code) : $tmpcountry['label'];
+			}
+			dol_syslog("Country of mysoc overridden by parameter country_code from URL: ".$mysoc->country_code, LOG_DEBUG);
+		} else {
+			dol_syslog("Ignore value '".$countrycodefromurl."' of parameter country_code: not a valid country code.", LOG_WARNING);
+		}
+	}
+
 	// We set some specific default values according to country
 
 	if ($mysoc->country_code == 'DE' && !isset($conf->global->MAIN_INVERT_SENDER_RECIPIENT)) {
@@ -339,7 +362,7 @@ if (!defined('NOREQUIREDB') && !defined('NOREQUIRESOC') && $db != null) {
 		$conf->global->MAIN_INVERT_SENDER_RECIPIENT = 1;
 	}
 	if ($mysoc->country_code == 'FR' && !isset($conf->global->INVOICE_CATEGORY_OF_OPERATION)) {
-		// For FR, default value of option to show category of operations is on by default. Decret n°2099-1299 2022-10-07
+		// For FR, default value of option to show category of operations is on by default. Decret n°2022-1299 2022-10-07
 		$conf->global->INVOICE_CATEGORY_OF_OPERATION = 1;
 	}
 	if ($mysoc->country_code == 'FR' && !isset($conf->global->INVOICE_DISABLE_REPLACEMENT)) {

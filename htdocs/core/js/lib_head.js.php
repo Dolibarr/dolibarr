@@ -2,7 +2,7 @@
 /* Copyright (C) 2005-2018  Laurent Destailleur <eldy@users.sourceforge.net>
  * Copyright (C) 2005-2014  Regis Houssin       <regis.houssin@inodbox.com>
  * Copyright (C) 2015       Raphaël Doursenaud  <rdoursenaud@gpcsolutions.fr>
- * Copyright (C) 2024		MDW							<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2024-2026	MDW							<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2024-2026  Frédéric France         <frederic.france@free.fr>
  *
  * This program is free software; you can redistribute it and/or modify
@@ -191,24 +191,24 @@ $(document).ready(function() {
 });
 
 jQuery(function($){
-	$.datepicker.regional['<?php echo dol_escape_js($langs->defaultlang) ?>'] = {
-		closeText: '<?php echo dol_escape_js($langs->trans("Close2")) ?>',
-		prevText: '<?php echo dol_escape_js($langs->trans("Previous")) ?>',
-		nextText: '<?php echo dol_escape_js($langs->trans("Next")) ?>',
-		currentText: '<?php echo dol_escape_js($langs->trans("Now")) ?>',
+	$.datepicker.regional[<?php echo "'".dol_escape_js($langs->defaultlang)."'"; ?>] = {
+		closeText: <?php echo "'".dol_escape_js($langs->trans("Close2"))."'"; ?>,
+		prevText: <?php echo "'".dol_escape_js($langs->trans("Previous"))."'"; ?>,
+		nextText: <?php echo "'".dol_escape_js($langs->trans("Next"))."'"; ?>,
+		currentText: <?php echo "'".dol_escape_js($langs->trans("Now"))."'"; ?>,
 		monthNames: tradMonths,
 		monthNamesShort: tradMonthsShort,
 		dayNames: tradDays,
 		dayNamesShort: tradDaysShort,
 		dayNamesMin: tradDaysMin,
-		weekHeader: '<?php echo dol_escape_js($langs->trans("Week")); ?>',
-		dateFormat: '<?php echo dol_escape_js($langs->trans("FormatDateShortJQuery")); ?>',	/* Note dd/mm/yy means year on 4 digit in jquery format */
+		weekHeader: <?php echo "'".dol_escape_js($langs->trans("Week"))."'"; ?>,
+		dateFormat: <?php echo "'".dol_escape_js($langs->trans("FormatDateShortJQuery"))."'"; ?>,	/* Note dd/mm/yy means year on 4 digit in jquery format */
 		firstDay: <?php echo getDolGlobalInt('MAIN_START_WEEK', 1); ?>,
 		isRTL: <?php echo($langs->trans("DIRECTION") == 'rtl' ? 'true' : 'false'); ?>,
 		showMonthAfterYear: false,  	/* TODO add specific to country	*/
 		 yearSuffix: ''			/* TODO add specific to country */
 	};
-	$.datepicker.setDefaults($.datepicker.regional['<?php echo dol_escape_js($langs->defaultlang) ?>']);
+	$.datepicker.setDefaults($.datepicker.regional[<?php echo "'".dol_escape_js($langs->defaultlang)."'"; ?>]);
 });
 
 
@@ -218,16 +218,16 @@ jQuery(function($){
  */
 
 var select2arrayoflanguage = {
-	matches: function (matches) { return matches + " <?php echo dol_escape_js($langs->transnoentitiesnoconv("Select2ResultFoundUseArrows")); ?>"; },
-	noResults: function () { return "<?php echo dol_escape_js($langs->transnoentitiesnoconv("Select2NotFound")); ?>"; },
+	matches: function (matches) { return matches + <?php echo "' ".dol_escape_js($langs->transnoentitiesnoconv("Select2ResultFoundUseArrows"))."'"; ?>; },
+	noResults: function () { return <?php echo "'".dol_escape_js($langs->transnoentitiesnoconv("Select2NotFound"))."'"; ?>; },
 	inputTooShort: function (input) {
 		var n = input.minimum;
 		/*console.log(input); console.log(input.minimum);*/
-		if (n > 1) return "<?php echo dol_escape_js($langs->transnoentitiesnoconv("Select2Enter")); ?> " + n + " <?php echo dol_escape_js($langs->transnoentitiesnoconv("Select2MoreCharacters")); ?>";
-			else return "<?php echo dol_escape_js($langs->transnoentitiesnoconv("Select2Enter")); ?> " + n + " <?php echo dol_escape_js($langs->transnoentitiesnoconv("Select2MoreCharacter")); ?>"
+		if (n > 1) return <?php echo "'".dol_escape_js($langs->transnoentitiesnoconv("Select2Enter"))." '"; ?> + n + <?php echo "' ".dol_escape_js($langs->transnoentitiesnoconv("Select2MoreCharacters"))."'"; ?>;
+			else return <?php echo "'".dol_escape_js($langs->transnoentitiesnoconv("Select2Enter"))." '"; ?> + n + <?php echo "' ".dol_escape_js($langs->transnoentitiesnoconv("Select2MoreCharacter"))."'"; ?>
 		},
-	loadMore: function (pageNumber) { return "<?php echo dol_escape_js($langs->transnoentitiesnoconv("Select2LoadingMoreResults")); ?>"; },
-	searching: function () { return "<?php echo dol_escape_js($langs->transnoentitiesnoconv("Select2SearchInProgress")); ?>"; }
+	loadMore: function (pageNumber) { return <?php echo "'".dol_escape_js($langs->transnoentitiesnoconv("Select2LoadingMoreResults"))."'"; ?>; },
+	searching: function () { return <?php echo "'".dol_escape_js($langs->transnoentitiesnoconv("Select2SearchInProgress"))."'"; ?>; }
 };
 
 
@@ -584,7 +584,7 @@ function cleanSerialize(expr) {
  */
 function confirmDolibarr(msg, id, popupWidth = 400, popupHeight = 300, disableCancelButton = 0) {
 	let alink = document.getElementById(id);
-	let title = '<?php echo dol_escape_js($langs->transnoentitiesnoconv("Note")); ?>';
+	let title = <?php echo "'".dol_escape_js($langs->transnoentitiesnoconv("Note"))."'"; ?>;
 
 	if (alink.getAttribute("data-alreadyclicked") === "1") {
 		return true;
@@ -594,11 +594,11 @@ function confirmDolibarr(msg, id, popupWidth = 400, popupHeight = 300, disableCa
 
 	let buttons = {};
 	if (disableCancelButton === 0) {
-		buttons['<?php echo dol_escape_js($langs->transnoentitiesnoconv("Cancel")); ?>'] = function () {
+		buttons[<?php echo "'".dol_escape_js($langs->transnoentitiesnoconv("Cancel"))."'"; ?>] = function () {
 		   $(this).dialog("close");
 		};
 	}
-	buttons['<?php echo dol_escape_js($langs->transnoentitiesnoconv("Confirm")); ?>'] = function () {
+	buttons[<?php echo "'".dol_escape_js($langs->transnoentitiesnoconv("Confirm"))."'"; ?>] = function () {
 		console.log("We click OK"); $(this).dialog("close"); alink.setAttribute("data-alreadyclicked", "1"); alink.click(); return false;
 	};
 
@@ -720,7 +720,7 @@ function setConstant(url, code, input, entity, strict, forcereload, userid, toke
 			}
 
 			/* reset page_y param */
-			var page_y = $(document).scrollTop();
+			var page_y = $(dolGetMainScrollElement()).scrollTop();
 			url = url.replace(/page_y=\d+/g, '');
 			if (page_y > 0) {
 				if (url.indexOf('?') > -1) {
@@ -825,7 +825,7 @@ function delConstant(url, code, input, entity, strict, forcereload, userid, toke
 					url = url + "?dol_resetcache=1";
 				}
 			}
-			var page_y = $(document).scrollTop();
+			var page_y = $(dolGetMainScrollElement()).scrollTop();
 			url = url.replace(/page_y=\d+/g, '');
 			if (page_y > 0) {
 				if (url.indexOf('?') > -1) {
@@ -1092,6 +1092,17 @@ function document_preview(file, type, title)
 
 	console.log("document_preview A click was done: file="+file+", type="+type+", title="+title);
 
+	/* If we are into an iframe (like the media manager opened into a dialog popup), we show the preview into the parent window so the modal overlay covers the whole screen */
+	try {
+		if (window.parent && window.parent !== window && typeof window.parent.document_preview === 'function' && window.parent.jQuery && window.parent.jQuery("#dialogforpopup").length > 0) {
+			console.log("document_preview We are into an iframe, so we show the preview into the parent window");
+			window.parent.document_preview(new URL(file, window.location.href).href, type, title);
+			return;
+		}
+	} catch (e) {
+		console.log("document_preview Parent window is not reachable, so we show the preview into the current window");
+	}
+
 	if ($.inArray(type, ValidImageTypes) < 0) {
 		/* Not an image */
 		var object_width = '100%';
@@ -1146,19 +1157,24 @@ function document_preview(file, type, title)
 	/* This function is local to document_preview. Variables like file, type, title, object_width and object_height are global inside this function */
 	function show_preview(mode) {
 		/* console.log("mode="+mode+" file="+file+" type="+type+" title=title+" width="+popupWidth+" height="+popupHeight); */
-		var newElem = '<object name="objectpreview" data="'+file+'" type="'+type+'" width="'+object_width+'" height="'+object_height+'" param="noparam"></object>';
+		/* The content of the object tag is displayed by the browser when it cannot render the
+		   document itself. Chrome on Android does not render a PDF inside an object, so without
+		   this the preview area stays empty and the file cannot be reached at all. */
+		var newElem = '<object name="objectpreview" data="'+file+'" type="'+type+'" width="'+object_width+'" height="'+object_height+'" param="noparam">';
+		newElem += '<a href="'+file+'" target="_blank" rel="noopener noreferrer">'+<?php echo "'".dol_escape_js($langs->transnoentitiesnoconv("Download"))."'"; ?>+'</a>';
+		newElem += '</object>';
 
 		optionsbuttons = {}
 		if (mode == 'image') {
 			var curRot = 0;
 			var savMaxHeight = 0;
 			optionsbuttons = {
-				'<?php echo dol_escape_js($langs->transnoentitiesnoconv("RotateImage")); ?>': function() { curRot += 90; jQuery(".ui-dialog-content.ui-widget-content > object").css("transform","rotate(" + curRot + "deg)"); },
-				'<?php echo dol_escape_js($langs->transnoentitiesnoconv("CloseWindowShort")); ?>': function() { $( this ).dialog( "close" ); }
+				<?php echo "'".dol_escape_js($langs->transnoentitiesnoconv("RotateImage"))."'"; ?>: function() { curRot += 90; jQuery(".ui-dialog-content.ui-widget-content > object").css("transform","rotate(" + curRot + "deg)"); },
+				<?php echo "'".dol_escape_js($langs->transnoentitiesnoconv("CloseWindowShort"))."'"; ?>: function() { $( this ).dialog( "close" ); }
 				};
 			if (showOriginalSizeButton) {
 				optionsbuttons = {
-					'<?php echo dol_escape_js($langs->transnoentitiesnoconv("OriginalSize")); ?>': function() { console.log("Click on original size button"); savMaxHeight = jQuery(".ui-dialog-content.ui-widget-content > object").css("max-height"); console.log("savMaxHeight="+savMaxHeight); jQuery(".ui-dialog-content.ui-widget-content > object").css({ "max-height": (savMaxHeight == "none" ? "100%" : "none") }); },
+					<?php echo "'".dol_escape_js($langs->transnoentitiesnoconv("OriginalSize"))."'"; ?>: function() { console.log("Click on original size button"); savMaxHeight = jQuery(".ui-dialog-content.ui-widget-content > object").css("max-height"); console.log("savMaxHeight="+savMaxHeight); jQuery(".ui-dialog-content.ui-widget-content > object").css({ "max-height": (savMaxHeight == "none" ? "100%" : "none") }); },
 					  ...optionsbuttons
 				};
 			}
@@ -1198,41 +1214,131 @@ function getParameterByName(name, valueifnotfound)
 	return results === null ? valueifnotfound : decodeURIComponent(results[1].replace(/\+/g, " "));
 }
 
+/*
+ * Fix of the tableDnD plugin for touch screens: it returns viewport coordinates (clientY) for touch events but page coordinates for
+ * mouse events, so drag is wrong and its autoscroll keeps scrolling up. We return page coordinates for touch events too.
+ */
+if (typeof jQuery !== 'undefined' && jQuery.tableDnD && typeof jQuery.tableDnD.mouseCoords === 'function') {
+	var dolTableDnDMouseCoordsOrig = jQuery.tableDnD.mouseCoords;
+	jQuery.tableDnD.mouseCoords = function(e) {
+		if (e.originalEvent && e.originalEvent.changedTouches && e.originalEvent.changedTouches.length > 0) {
+			return {
+				x: e.originalEvent.changedTouches[0].pageX,
+				y: e.originalEvent.changedTouches[0].pageY
+			};
+		}
+		return dolTableDnDMouseCoordsOrig.call(this, e);
+	};
+}
+
+/*
+ * Return the element that scrolls the main area of the page: #id-right when the theme makes it scrollable, else the document
+ *
+ * @return	Element				Element to use with jQuery scrollTop()
+ */
+function dolGetMainScrollElement()
+{
+	var idright = document.getElementById("id-right");
+	if (idright) {
+		var overflowy = window.getComputedStyle(idright).overflowY;
+		if (overflowy == "auto" || overflowy == "scroll") {
+			return idright;
+		}
+	}
+	return document.scrollingElement || document.documentElement;
+}
+
+/*
+ * Submit the form of a confirm box. Jump to the target url with a GET, but submit a POST form
+ * instead when this url is too long to be accepted by the web server ("Request-URI Too Long").
+ *
+ * @param	urljump				Target url with all its parameters, for the GET
+ * @param	page				Target page, used as action of the POST form
+ * @param	options				Parameters of the form, as a query string (token included)
+ * @param	maxurllength		Max length of an url we accept to use with a GET
+ * @return	void
+ */
+function dolSubmitConfirmForm(urljump, page, options, maxurllength)
+{
+	// A double quote in a GET parameter is always refused by the WAF (waf.inc.php, type 1),
+	// while a POST body is checked with type 0 which does not apply that rule. So a value
+	// containing a double quote must be posted, whatever the url length is.
+	var hasquote = urljump.indexOf('%22') >= 0 || urljump.indexOf('"') >= 0;
+
+	if (urljump.length <= maxurllength && !hasquote) {
+		location.href = urljump;
+		return;
+	}
+
+	console.log("dolSubmitConfirmForm: url is "+urljump.length+" chars long"+(hasquote ? " or contains a double quote" : "")+", we submit a POST form instead of a GET");
+
+	var form = document.createElement("form");
+	form.method = "POST";
+	form.action = page;
+	form.style.display = "none";
+
+	options.split("&").forEach(function(param) {
+		if (param === "") return;
+		var pos = param.indexOf("=");
+		var input = document.createElement("input");
+		input.type = "hidden";
+		input.name = (pos < 0 ? param : param.substring(0, pos));
+		input.value = (pos < 0 ? "" : decodeURIComponent(param.substring(pos + 1)));
+		form.appendChild(input);
+	});
+
+	document.body.appendChild(form);
+	form.submit();
+}
+
 /**
  * Get the list of possible operators for a given field type that we can use in the generic filter.
  */
 function getOperatorsForFieldType(type, maybenull = 0) {
 	console.log('Get list of operators for type='+type);
 
-	// Define the list of operators for each general field category
+	// Define the list of operators for each general field category (keys starting with 'separator' are shown as a non selectable separator)
 	const operatorList = {
 		selectlink: {
-			Is: '<?php print dol_escape_js($langs->trans('Is')); ?>',
-			IsNot: '<?php print dol_escape_js($langs->trans('IsNot')); ?>',
+			Is: <?php print "'".dol_escape_js($langs->trans('Is'))."'"; ?>,
+			IsNot: <?php print "'".dol_escape_js($langs->trans('IsNot'))."'"; ?>,
+			separator1: '--------',
+			IsInList: <?php print "'".dol_escape_js($langs->trans('IsInList'))."'"; ?>,
+			IsNotInList: <?php print "'".dol_escape_js($langs->trans('IsNotInList'))."'"; ?>
 		},
 		text: {
-			Contains: '<?php print dol_escape_js($langs->trans('Contains')); ?>',
-			DoesNotContain: '<?php print dol_escape_js($langs->trans('DoesNotContain')); ?>',
-			Is: '<?php print dol_escape_js($langs->trans('Is')); ?>',
-			IsNot: '<?php print dol_escape_js($langs->trans('IsNot')); ?>',
-			StartsWith: '<?php print dol_escape_js($langs->trans('StartsWith')); ?>',
-			EndsWith: '<?php print dol_escape_js($langs->trans('EndsWith')); ?>'
+			Is: <?php print "'".dol_escape_js($langs->trans('Is'))."'"; ?>,
+			IsNot: <?php print "'".dol_escape_js($langs->trans('IsNot'))."'"; ?>,
+			separator1: '--------',
+			Contains: <?php print "'".dol_escape_js($langs->trans('Contains'))."'"; ?>,
+			DoesNotContain: <?php print "'".dol_escape_js($langs->trans('DoesNotContain'))."'"; ?>,
+			separator2: '--------',
+			StartsWith: <?php print "'".dol_escape_js($langs->trans('StartsWith'))."'"; ?>,
+			EndsWith: <?php print "'".dol_escape_js($langs->trans('EndsWith'))."'"; ?>,
+			separator3: '--------',
+			IsInList: <?php print "'".dol_escape_js($langs->trans('IsInList'))."'"; ?>,
+			IsNotInList: <?php print "'".dol_escape_js($langs->trans('IsNotInList'))."'"; ?>
 		},
 		number: {
-			'=': '<?php print dol_escape_js($langs->trans('Is')); ?>',
-			'!=': '<?php print dol_escape_js($langs->trans('IsNot')); ?>',
-			'<': '<?php print dol_escape_js($langs->trans('IsLowerThan')); ?>',
-			'>': '<?php print dol_escape_js($langs->trans('IsHigherThan')); ?>',
-			'<=': '<?php print dol_escape_js($langs->trans('IsLowerThanOrEqual')); ?>',
-			'>=': '<?php print dol_escape_js($langs->trans('IsHigherThanOrEqual')); ?>',
+			'=': <?php print "'".dol_escape_js($langs->trans('Is'))."'"; ?>,
+			'!=': <?php print "'".dol_escape_js($langs->trans('IsNot'))."'"; ?>,
+			separator1: '--------',
+			'<': <?php print "'".dol_escape_js($langs->trans('IsLowerThan'))."'"; ?>,
+			'>': <?php print "'".dol_escape_js($langs->trans('IsHigherThan'))."'"; ?>,
+			'<=': <?php print "'".dol_escape_js($langs->trans('IsLowerThanOrEqual'))."'"; ?>,
+			'>=': <?php print "'".dol_escape_js($langs->trans('IsHigherThanOrEqual'))."'"; ?>,
+			separator2: '--------',
+			IsInList: <?php print "'".dol_escape_js($langs->trans('IsInList'))."'"; ?>,
+			IsNotInList: <?php print "'".dol_escape_js($langs->trans('IsNotInList'))."'"; ?>,
 		},
 		date: {
-			Is: '<?php print dol_escape_js($langs->trans('Is')); ?>',
-			IsNot: '<?php print dol_escape_js($langs->trans('IsNot')); ?>',
-			IsBefore: '<?php print dol_escape_js($langs->trans('IsBefore')); ?>',
-			IsAfter: '<?php print dol_escape_js($langs->trans('IsAfter')); ?>',
-			IsOnOrBefore: '<?php print dol_escape_js($langs->trans('IsOnOrBefore')); ?>',
-			IsOnOrAfter: '<?php print dol_escape_js($langs->trans('IsOnOrAfter')); ?>'
+			Is: <?php print "'".dol_escape_js($langs->trans('Is'))."'"; ?>,
+			IsNot: <?php print "'".dol_escape_js($langs->trans('IsNot'))."'"; ?>,
+			separator1: '--------',
+			IsBefore: <?php print "'".dol_escape_js($langs->trans('IsBefore'))."'"; ?>,
+			IsAfter: <?php print "'".dol_escape_js($langs->trans('IsAfter'))."'"; ?>,
+			IsOnOrBefore: <?php print "'".dol_escape_js($langs->trans('IsOnOrBefore'))."'"; ?>,
+			IsOnOrAfter: <?php print "'".dol_escape_js($langs->trans('IsOnOrAfter'))."'"; ?>
 		},
 		html: {
 			Contains: '<?php print $langs->trans('Contains'); ?>'
@@ -1262,8 +1368,9 @@ function getOperatorsForFieldType(type, maybenull = 0) {
 
 	// If maybenull is true, then append the "IsDefined" and "IsNotDefined" operators
 	if (maybenull === 1) {
-		operatorList[generalType]["IsDefined"] = '<?php print dol_escape_js($langs->trans('IsDefined')); ?>';
-		operatorList[generalType]["IsNotDefined"] = '<?php print dol_escape_js($langs->trans('IsNotDefined')); ?>';
+		operatorList[generalType]["separatordefined"] = '--------';
+		operatorList[generalType]["IsDefined"] = <?php print "'".dol_escape_js($langs->trans('IsDefined'))."'"; ?>;
+		operatorList[generalType]["IsNotDefined"] = <?php print "'".dol_escape_js($langs->trans('IsNotDefined'))."'"; ?>;
 	}
 
 	// Return the operators for the general type, or an empty array if not found
@@ -1297,6 +1404,19 @@ function generateFilterString(column, operator, context, fieldType) {
 		case "EndsWith":
 			filter = column + " like \'%" + context + "\'";
 			break;
+		case "IsInList":
+		case "IsNotInList": {
+			// The value is a list of values separated with spaces or commas. We forge directly the universal filter syntax.
+			// Values are quoted, except for numeric fields (quotes and parenthesis are not allowed into values).
+			const isnumericfield = /^(int|integer|float|double|decimal|numeric|tinyint|smallint)/i.test(fieldType);
+			const listofvalues = String(context).replace(/['()]/g, "").split(/[\s,]+/).filter(function(v) { return v !== ""; }).map(function(v) {
+				return ((isnumericfield && /^-?[0-9]+(\.[0-9]+)?$/.test(v)) ? v : "\'" + v + "\'");
+			});
+			if (listofvalues.length > 0) {
+				filter = "(" + column + (operator === "IsNotInList" ? ":notin:" : ":in:") + listofvalues.join(",") + ")";
+			}
+			break;
+		}
 		case "IsDefined":
 			filter = column + ":isnot:null";
 			break;
@@ -1548,26 +1668,71 @@ $(document).ready(function() {
 			, create: null                              // callback that occurs when when the note is created (occurs just before appearing in DOM)
 			, beforeRemove: null                        // callback that occurs when before the notification starts to fade away
 		});
+
+		// Close all notifications (messages, warnings and errors) when the ESC key is pressed
+		$(document).on('keydown', function(e) {
+			if (e.key === 'Escape' || e.keyCode === 27) {
+				$('.jnotify-container .jnotify-notification').remove();
+			}
+		});
 	}
 });
 	<?php
 } ?>
 
+// Allow focus into select2 components (their dropdown is appended to body) when they are used into a modal jQuery UI dialog.
+// Without this, the modal dialog steals the focus of the select2 search field so typing does not filter the list.
+if (typeof $.ui != 'undefined' && typeof $.ui.dialog == 'function') {
+	$.widget("ui.dialog", $.ui.dialog, {
+		_allowInteraction: function(event) {
+			return !!$(event.target).closest(".select2-container").length || this._super(event);
+		}
+	});
+}
 
 
 jQuery(document).ready(function() {
+	// Code to remove the separator spaces of a professional id pasted into a field that never holds one
+	// (SIREN "849 943 618", SIRET "849 943 618 00012"). Cleaning the pasted text before it is inserted
+	// makes the maxlength of the field apply to the id itself instead of to its presentation: without
+	// this the browser silently truncates the paste and the user records an id short of a few digits.
+	// Same for the dots of a field marked with data-profidnodot (SIREN "849.943.618").
+	jQuery(document).on("paste", "input[data-profidnospace], input[data-profidnodot]", function(event) {
+		var clipboardData = (event.originalEvent || event).clipboardData;
+		if (!clipboardData) {
+			return;
+		}
+		var pastedText = clipboardData.getData("text");
+		var cleanedText = pastedText;
+		if (this.hasAttribute("data-profidnospace")) {
+			cleanedText = cleanedText.replace(/\s+/g, "");
+		}
+		if (this.hasAttribute("data-profidnodot")) {
+			cleanedText = cleanedText.replace(/\.+/g, "");
+		}
+		if (cleanedText == pastedText) {
+			return;		// Nothing to remove, leave the paste to the browser
+		}
+		event.preventDefault();
+		// insertText keeps the undo history and, unlike setRangeText, is subject to the maxlength
+		document.execCommand("insertText", false, cleanedText);
+	});
+
+
 	// Force to hide menus when page is inside an iFrame so we can show any page into a dialog popup
 	if (window.location && window.location.pathname.indexOf("core/frames.php") == -1 && window.location.pathname.indexOf("externalsite/frametop.php") == -1 && window.location !== window.parent.location ) {
 		console.log("Page is detected to be into an iframe, we hide by CSS the menus");
 		// The page is in an iframe
 		jQuery(".side-nav-vert, .side-nav, .websitebar").hide();
 		jQuery(".id-container").css('width', '100%');
+		// Without the left menu, #id-right must not stay a table-cell, otherwise its width is reduced to the width of its content
+		jQuery("#id-right").css({"display": "block", "width": "100%"});
 
 	}
 
 
 	// Code to set tooltip on search field
-	jQuery('table.liste tr.liste_titre_filter td.liste_titre input[name^="search"][type=text]:not(".maxwidthdate")').attr('title', '<?php echo dol_escape_js($langs->transnoentities("SearchSyntaxTooltipForStringOrNum")) ?>');
+	jQuery('table.liste tr.liste_titre_filter td.liste_titre input[name^="search"][type=text]:not(".maxwidthdate")').attr('title', <?php echo "'".dol_escape_js($langs->transnoentities("SearchSyntaxTooltipForStringOrNum"))."'"; ?>);
 
 
 	// Code to toggle dropdown components
@@ -1683,6 +1848,8 @@ if (!getDolGlobalString('MAIN_DISABLE_SELECT2_FOCUS_PROTECTION') && !defined('DI
  * TODO: Recheck with the select2 GH issue and remove once this is fixed on their side
  */
 
+if (typeof jQuery.fn.on === 'function') {
+
 $(document).on('select2:open', (e) => {
 	console.log("Execute the focus (click on combo or use space when on component)");
 	const target = $(e.target);
@@ -1691,12 +1858,47 @@ $(document).on('select2:open', (e) => {
 		if (id.substr(-2) == '[]') {
 			id = id.substr(0,id.length-2);
 		}
-		document.querySelector('input[aria-controls*='+id+']').focus();
+		/* Quote the value: an unquoted id with a dot (like 'u.fk_socpeople') is not a valid CSS selector */
+		const searchinput = document.querySelector('input[aria-controls*="'+id.replace(/["\\]/g, '\\$&')+'"]');
+		if (searchinput) {
+			searchinput.focus();
+		}
 	}
 });
+
+}
 	<?php
 }
 ?>
+
+/**
+ * For rtl languages, and for the combo of number of records per page with ltr languages (on the right of the page), align the right edge
+ * of the dropdown of a select2 combo with the right edge of the combo. select2 always positions the dropdown from the left edge of the combo,
+ * so a dropdown larger than the combo overflows on the right. With rtl, the combo of number of records is on the left so we keep this.
+ */
+if (typeof jQuery.fn.on === 'function') {
+	var select2RtlScrollX = 0;
+	$(document).on('select2:opening', function () {
+		select2RtlScrollX = window.scrollX;
+	});
+	$(document).on('select2:open', function (e) {
+		var select2 = $(e.target).data('select2');
+		if (!select2 || !select2.$dropdown || !select2.$container) {
+			return;
+		}
+		if ((window.getComputedStyle(document.body).direction === 'rtl') === select2.$container.hasClass('limit')) {
+			return;
+		}
+		/* Here, select2 has already positioned the dropdown and focused its search field (that may have scrolled the page horizontally) */
+		var $dropdown = select2.$dropdown.find('.select2-dropdown');
+		if (!$dropdown.length) {
+			return;
+		}
+		var delta = $dropdown[0].getBoundingClientRect().right - select2.$container[0].getBoundingClientRect().right;
+		$dropdown.css('margin-left', (parseFloat($dropdown.css('margin-left')) || 0) - delta);
+		window.scrollTo(select2RtlScrollX, window.scrollY);
+	});
+}
 
 
 /**
@@ -1735,25 +1937,61 @@ $(document).ready(function() {
  */
 function onKanbanColumnChange(item, newColumn) {
 	console.log("Call onKanbanColumnChange");
+	var originalColumn = item.data('original-column');
+	var field = newColumn.data('groupbyfield');
+	var data = {
+		field: field,
+		element: item.data('element'),
+		id: item.data('itemid'),
+		/* Token of the current page: this file is cached by the browser, so it must not contain a token */
+		token: jQuery("meta[name=anti-csrf-currenttoken]").attr("content")
+	};
+	/* The column of the records without any value uses the id 'undefined', saved as 0 like the "Undefined" entry of the dictionary */
+	var value = newColumn.data('groupbyid');
+	data['ajaxfield_'+field] = (value === 'undefined' ? 0 : value);
 	jQuery.ajax({
 		method: 'POST',
-		url: '<?php echo DOL_URL_ROOT; ?>/core/ajax/saveinplace.php',
-		data: {
-			field: 'editval_'+newColumn.data('groupbyfield'),
-			element: item.data('element'),
-			table_element: item.data('tableelement'),
-			fk_element: item.data('itemid'),
-			value: newColumn.data('groupbyid'),
-			token: '<?php echo currentToken() ?>'
-		},
+		url: '<?php echo DOL_URL_ROOT; ?>/core/ajax/objectfield.php',
+		data: data,
 		context: document.body,
-		success: function() {
+		dataType: 'json',
+		success: function(response) {
+			if (!response || !response.result) {
+				onKanbanColumnChangeFailed(item, originalColumn, response ? response.msg : '');
+				return;
+			}
+			/* Record is saved, the new column becomes the reference for the next move */
+			item.data('original-column', newColumn);
 			if (newColumn.hasClass('kanbancollapsed')) {
 				item.hide();
 			}
+		},
+		error: function(xhr) {
+			onKanbanColumnChangeFailed(item, originalColumn, (xhr.responseJSON && xhr.responseJSON.msg) ? xhr.responseJSON.msg : xhr.status+' '+xhr.statusText);
 		}
 	});
-	item.data('original-column', newColumn);
+}
+
+/**
+ * Function called when the new value of a dragged item could not be saved. Moves the item back
+ * to the column it came from, so the view never shows a value that is not into the database.
+ *
+ * @param {jQuery} item				The dragged item
+ * @param {jQuery} originalColumn	The column the item came from
+ * @param {string} errormessage		Error to show
+ * @return {void}
+ */
+function onKanbanColumnChangeFailed(item, originalColumn, errormessage) {
+	console.error("onKanbanColumnChange failed: "+errormessage);
+	if (originalColumn && originalColumn.length) {
+		originalColumn.append(item);
+	}
+	var msg = '<?php echo dol_escape_js($langs->transnoentities('ErrorFailedToUpdateRecord')); ?>'+' '+errormessage;
+	if (typeof jQuery.jnotify === 'function') {
+		jQuery.jnotify(msg, 'error', true);
+	} else {
+		window.alert(msg);
+	}
 }
 
 
@@ -1763,6 +2001,12 @@ if (typeof jQuery.fn.on === 'function') {
  * Intuitive table selection (with keyboard selection)
  */
 $(function() {
+
+	// MAIN_ROW_SINGLECLICK_TOSELECT: when enabled, a plain click anywhere on
+	// a .row-with-select row (not on a link/button/field) also toggles its
+	// checkbox, in addition to the Ctrl/Shift+click behaviour below.
+	// Option is read from a meta tag of the page because this file is cached by the browser.
+	let rowSingleClickToSelect = (jQuery('meta[name="MAIN_ROW_SINGLECLICK_TOSELECT"]').length > 0);
 
 	/**
 	 * @param {jQuery}  el
@@ -1849,9 +2093,180 @@ $(function() {
 				setLastClickedRowStatus($(this), 1);
 			}
 		}
+
+		if (!e.ctrlKey && !e.metaKey && !e.shiftKey && rowSingleClickToSelect) {
+			if (!$(e.target).closest('a, button, input, select, textarea, label').length) {
+				checkBox.prop('checked', nextCheckStatus).trigger('change');
+				setLastClickedRowStatus($(this), 1);
+			}
+		}
+	});
+});
+
+
+/*
+ * Left menu with MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER: the sub entries of a block are expanded when mouse stays over its title,
+ * other blocks are collapsed. A mousemove is required, so a title moving under a still mouse during animation does not expand.
+ */
+$(function() {
+	let blocks = $('.blockvmenuexpandonhover');
+	if (blocks.length === 0) {
+		return;
+	}
+	let animationDuration = 250;
+	let hoverDelay = 150;			/* To not expand blocks when mouse just crosses titles */
+	let hoverTimer = null;
+
+	let collapseBlocks = function () {
+		blocks.filter('.blockvmenuexpanded').removeClass('blockvmenuexpanded').children('.menu_subentries').stop(true).slideUp(animationDuration);
+	};
+
+	let expandBlock = function (block) {
+		if (block.hasClass('blockvmenuexpanded')) {
+			return;
+		}
+		collapseBlocks();
+		block.addClass('blockvmenuexpanded').children('.menu_subentries').stop(true).slideDown(animationDuration);
+	};
+
+	/* Expand the block if it has sub entries, else (block with class blockvmenucollapseonhover) collapse the expanded block */
+	let activateBlock = function (block) {
+		if (block.hasClass('blockvmenuexpandonhover')) {
+			expandBlock(block);
+		} else {
+			collapseBlocks();
+		}
+	};
+
+	let isBlockToChange = function (block) {
+		if (block.hasClass('blockvmenuexpandonhover')) {
+			if (block.data('staycollapsed')) {
+				return false;
+			}
+			return !block.hasClass('blockvmenuexpanded');
+		}
+		return blocks.filter('.blockvmenuexpanded').length > 0;
+	};
+
+	blocks.add('.blockvmenucollapseonhover').children('.menu_titre').on('mousemove', function () {
+		let block = $(this).parent();
+		if (hoverTimer === null && isBlockToChange(block)) {
+			hoverTimer = setTimeout(function () {
+				hoverTimer = null;
+				activateBlock(block);
+			}, hoverDelay);
+		}
+	}).on('mouseleave', function () {
+		clearTimeout(hoverTimer);
+		hoverTimer = null;
+		$(this).parent().removeData('staycollapsed');
+	}).on('focusin', function () {
+		activateBlock($(this).parent());
+	});
+
+	/* Click on the arrow expands a collapsed block or collapses an expanded one, instead of following the title link.
+	 * When collapsed, the block stays collapsed while the mouse stays on its title. */
+	$('.blockvmenuexpandonhover .menuexpandarrow').on('click', function (e) {
+		let block = $(this).closest('.blockvmenuexpandonhover');
+		e.preventDefault();
+		if (block.hasClass('blockvmenuexpanded')) {
+			block.data('staycollapsed', true);
+			collapseBlocks();
+		} else {
+			block.removeData('staycollapsed');
+			expandBlock(block);
+		}
 	});
 });
 
 }
+
+/*
+ * Allow the drag and drop of jQuery UI sortable components on touch devices (smartphone, webview):
+ * the touch events done on a drag handle (class boxhandle) are converted into the mouse events expected by jQuery UI.
+ */
+(function () {
+	var dolTouchDragInProgress = false;
+
+	function dolTouchToMouseEvent(event, mouseEventType) {
+		var touch = event.changedTouches[0];
+		var mouseEvent = new MouseEvent(mouseEventType, {
+			bubbles: true,
+			cancelable: true,
+			view: window,
+			detail: 1,
+			screenX: touch.screenX,
+			screenY: touch.screenY,
+			clientX: touch.clientX,
+			clientY: touch.clientY,
+			button: 0,
+			buttons: (mouseEventType === 'mouseup' ? 0 : 1)
+		});
+		touch.target.dispatchEvent(mouseEvent);
+	}
+
+	document.addEventListener('touchstart', function (event) {
+		if (event.touches.length !== 1 || !event.target.closest || !event.target.closest('.boxhandle')) {
+			return;
+		}
+		dolTouchDragInProgress = true;
+		event.preventDefault();		/* Avoid the scroll of the page and the mouse events emulated by the browser */
+		dolTouchToMouseEvent(event, 'mouseover');
+		dolTouchToMouseEvent(event, 'mousemove');
+		dolTouchToMouseEvent(event, 'mousedown');
+	}, {passive: false});
+
+	document.addEventListener('touchmove', function (event) {
+		if (!dolTouchDragInProgress) {
+			return;
+		}
+		event.preventDefault();
+		dolTouchToMouseEvent(event, 'mousemove');
+	}, {passive: false});
+
+	function dolTouchEnd(event) {
+		if (!dolTouchDragInProgress) {
+			return;
+		}
+		dolTouchDragInProgress = false;
+		dolTouchToMouseEvent(event, 'mouseup');
+	}
+	document.addEventListener('touchend', dolTouchEnd);
+	document.addEventListener('touchcancel', dolTouchEnd);
+
+	/* In the DoliDroid webview, a move down on a page at top starts the native "swipe to refresh" that reloads the page.
+	   We disable it during a touch on a drag handle or into an inner area already scrolled. */
+	var dolSwipeRefreshDisabled = false;
+
+	function dolIsInScrolledArea(element) {
+		while (element && element !== document.body && element !== document.documentElement) {
+			if (element.scrollTop > 0) {
+				return true;
+			}
+			element = element.parentElement;
+		}
+		return false;
+	}
+
+	document.addEventListener('touchstart', function (event) {
+		if (typeof window.HTMLOUT === 'undefined' || typeof window.HTMLOUT.setSwipeRefreshAllowed === 'undefined') {
+			return;
+		}
+		var target = event.target;
+		if ((target.closest && target.closest('.boxhandle')) || dolIsInScrolledArea(target)) {
+			dolSwipeRefreshDisabled = true;
+			window.HTMLOUT.setSwipeRefreshAllowed(false);
+		}
+	}, {passive: true, capture: true});
+
+	function dolTouchEndSwipe() {
+		if (dolSwipeRefreshDisabled) {
+			dolSwipeRefreshDisabled = false;
+			window.HTMLOUT.setSwipeRefreshAllowed(true);
+		}
+	}
+	document.addEventListener('touchend', dolTouchEndSwipe);
+	document.addEventListener('touchcancel', dolTouchEndSwipe);
+})();
 
 // End of lib_head.js.php

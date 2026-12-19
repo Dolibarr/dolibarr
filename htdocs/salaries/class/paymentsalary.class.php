@@ -300,9 +300,11 @@ class PaymentSalary extends CommonObject
 			}
 		}
 
-		$result = $this->call_trigger('PAYMENTSALARY_CREATE', $user);
-		if ($result < 0) {
-			$error++;
+		if (!$error) {
+			$result = $this->call_trigger('PAYMENTSALARY_CREATE', $user);
+			if ($result < 0) {
+				$error++;
+			}
 		}
 
 		if ($totalamount != 0 && !$error) {
@@ -377,10 +379,15 @@ class PaymentSalary extends CommonObject
 
 				$this->fk_bank = $obj->bank_line;
 				$this->bank_line = $obj->bank_line;
-			}
-			$this->db->free($resql);
 
-			return 1;
+				$this->db->free($resql);
+
+				return 1;
+			} else {
+				$this->db->free($resql);
+
+				return 0;
+			}
 		} else {
 			$this->error = "Error ".$this->db->lasterror();
 			return -1;
@@ -454,6 +461,15 @@ class PaymentSalary extends CommonObject
 			$this->errors[] = "Error ".$this->db->lasterror();
 		}
 
+		if (!$error && $user && !$notrigger) {
+			// Call trigger
+			$result = $this->call_trigger('PAYMENTSALARY_MODIFY', $user);
+			if ($result < 0) {
+				$error++;
+			}
+			// End call triggers
+		}
+
 		// Commit or rollback
 		if ($error) {
 			foreach ($this->errors as $errmsg) {
@@ -504,6 +520,15 @@ class PaymentSalary extends CommonObject
 				$error++;
 				$this->errors[] = "Error ".$this->db->lasterror();
 			}
+		}
+
+		if (!$error && !$notrigger) {
+			// Call trigger
+			$result = $this->call_trigger('PAYMENTSALARY_DELETE', $user);
+			if ($result < 0) {
+				$error++;
+			}
+			// End call triggers
 		}
 
 		// Commit or rollback
