@@ -1,6 +1,6 @@
 # AGENTS.md (English Version)
 
-AGENTS.md version: 2.7 (any modification of this file must increase this version number)
+AGENTS.md version: 2.8 (any modification of this file must increase this version number)
 
 ## Objective
 
@@ -206,7 +206,7 @@ Before writing any code, the agent **must**:
 - Use `dol_syslog()` for all logging (with appropriate log level: `LOG_DEBUG`, `LOG_WARNING`, `LOG_ERR`)
 - Do not leave `var_dump()`, `print_r()`, or `die()` in committed code
 - Use Dolibarr's `setEventMessages()` to display user-facing messages
-- Log files are called `dolibarr_*.log`
+- Log files are called `dolibarr*.log`
 
 ---
 
@@ -246,6 +246,7 @@ Dolibarr requires a CSRF token and a session cookie. To access any authenticated
 ## Git Workflow
 
 - Never try to make commit or Pull request, except if it was explicitly requested. 
+- Before creating an issue or a Pull Request, read and follow the rules of `.github/CONTRIBUTING.md`.
 - If a git network operation (fetch, pull, push) fails with SSH (e.g. `Permission denied (publickey)`), try with HTTPS using the `gh` credentials, without changing the remote, e.g. `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push https://github.com/Dolibarr/dolibarr.git BRANCH:BRANCH`
 - Branch strategy:
     - One branch per major version (bug fixes only)

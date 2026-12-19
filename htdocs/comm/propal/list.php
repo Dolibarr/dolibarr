@@ -444,7 +444,7 @@ if (empty($reshook)) {
 	include DOL_DOCUMENT_ROOT.'/core/actions_massactions.inc.php';
 }
 
-if ($action == 'validate' && $permissiontovalidate) {
+if (!$error && $action == 'validate' && $permissiontovalidate) {
 	if (GETPOST('confirm') == 'yes') {
 		$tmpproposal = new Propal($db);
 		$db->begin();
@@ -475,7 +475,7 @@ if ($action == 'validate' && $permissiontovalidate) {
 	}
 }
 
-if ($action == "sign" && $permissiontoclose) {
+if (!$error && $action == "sign" && $permissiontoclose) {
 	if (GETPOST('confirm') == 'yes') {
 		$tmpproposal = new Propal($db);
 		$db->begin();
@@ -506,7 +506,7 @@ if ($action == "sign" && $permissiontoclose) {
 	}
 }
 
-if ($action == "nosign" && $permissiontoclose) {
+if (!$error && $action == "nosign" && $permissiontoclose) {
 	if (GETPOST('confirm') == 'yes') {
 		$tmpproposal = new Propal($db);
 		$db->begin();

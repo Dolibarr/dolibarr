@@ -673,7 +673,10 @@ if (empty($reshook)) {
 					}
 				}
 
-				if (!$error && GETPOSTISSET('contactid')) {
+				// The contactid and socid fields are shown only when an admin edits another user, so we
+				// process them only in that case, to prevent a user with the self write right from
+				// linking his own account to any third party.
+				if (!$error && GETPOSTISSET('contactid') && !empty($user->admin) && $user->id != $object->id) {
 					$contactid = GETPOSTINT('contactid');
 					$socid = GETPOSTINT('socid');
 

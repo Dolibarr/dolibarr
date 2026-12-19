@@ -135,16 +135,16 @@ if ($id > 0) {
 	$result = $object->fetch($id);
 }
 
-if (!($object->id > 0) && $action == 'view') {
-	recordNotFound();
-}
-
 // Security check
 $id = GETPOSTINT('id') ? GETPOSTINT('id') : GETPOSTINT('socid');
 if ($user->socid) {
 	$id = $user->socid;
 }
 $result = restrictedArea($user, 'societe', $object->id, '&societe');
+
+if (!($object->id > 0) && $action == 'view') {
+	recordNotFound();
+}
 
 $permissiontoread = $user->hasRight('societe', 'lire');
 $permissiontoadd = $user->hasRight('societe', 'create');

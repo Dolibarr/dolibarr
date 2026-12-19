@@ -120,7 +120,7 @@ $search_state = trim(GETPOST("search_state", 'alpha'));
 $search_region = trim(GETPOST("search_region", 'alpha'));
 $search_import_key = GETPOST("search_import_key", 'alpha');
 $search_country = GETPOST("search_country", 'aZ09');
-$search_roles = GETPOST("search_roles", 'array');
+$search_roles = GETPOST("search_roles", 'array:int');
 $search_level = GETPOST("search_level", 'array');
 $search_stcomm = GETPOST('search_stcomm', 'intcomma');
 
