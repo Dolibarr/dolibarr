@@ -117,7 +117,7 @@ class Members extends DolibarrApi
 		$member = new Adherent($this->db);
 		$result = $member->fetch(0, '', $thirdparty);
 		if (!$result) {
-			throw new RestException(404, 'member not found');
+			throw new RestException(404, "can't find member from the thirdparty");
 		}
 
 		if (!DolibarrApi::_checkAccessToResource('adherent', $member->id)) {
