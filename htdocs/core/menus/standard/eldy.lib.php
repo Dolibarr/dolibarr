@@ -138,10 +138,33 @@ function print_eldy_menu($db, $atarget, $type_user, &$tabMenu, &$menu, $noout = 
 		'module' => 'societe|fournisseur'
 	);
 
+	// Build the tooltip with the list of third party types enabled (prospects, customers, suppliers)
+	$tooltipthirdparties = array("ThirdParties");
+	$tmptypes = array();
+	if (isModEnabled('societe') && !getDolGlobalString('SOCIETE_DISABLE_PROSPECTS')) {
+		$tmptypes[] = "Prospects";
+	}
+	if (isModEnabled('societe') && !getDolGlobalString('SOCIETE_DISABLE_CUSTOMERS')) {
+		$tmptypes[] = "Customers";
+	}
+	if (isModEnabled('societe') && (isModEnabled('supplier_proposal') || isModEnabled('supplier_order') || isModEnabled('supplier_invoice'))) {
+		$tmptypes[] = "Suppliers";
+	}
+	if (!empty($tmptypes)) {
+		$tooltipthirdparties[] = " - ";
+		foreach ($tmptypes as $i => $tmptype) {
+			if ($i > 0) {
+				$tooltipthirdparties[] = " | ";
+			}
+			$tooltipthirdparties[] = $tmptype;
+		}
+	}
+
 	$menu_arr[] = array(
 		'name' => 'Companies',
 		'link' => dolBuildUrl('/societe/index.php', ['mainmenu'=>'companies', 'leftmenu'=>'']),
 		'title' => "ThirdParties",
+		'tooltip' => $tooltipthirdparties,
 		'level' => 0,
 		'enabled' => (int) ($showmode = isVisibleToUserType($type_user, $tmpentry, $listofmodulesforexternal)),
 		'target' => $atarget,
@@ -153,7 +176,7 @@ function print_eldy_menu($db, $atarget, $type_user, &$tabMenu, &$menu, $noout = 
 		'classname' =>  $classname = (!empty($_SESSION["mainmenu"]) && $_SESSION["mainmenu"] == "companies") ? 'class="tmenusel"' : 'class="tmenu"',
 		'prefix' => img_picto('', 'company', 'class="fa-fw pictofixedwidth"'),
 		'session' => ((!empty($_SESSION["mainmenu"]) && $_SESSION["mainmenu"] == "companies") ? 0 : 1),
-		'loadLangs' => array("companies", "suppliers"),
+		'loadLangs' => array("companies", "suppliers", "commercial"),
 		'submenus' => array(),
 	);
 
@@ -510,8 +533,19 @@ function print_eldy_menu($db, $atarget, $type_user, &$tabMenu, &$menu, $noout = 
 			} else {
 				$mtitle = $langs->trans($smenu->title);
 			}
+			// Trans tooltip
+			$mtooltip = '';
+			if (!empty($smenu->tooltip)) {
+				if (is_array($smenu->tooltip)) {
+					foreach ($smenu->tooltip as $item) {
+						$mtooltip .= $langs->trans($item);
+					}
+				} else {
+					$mtooltip = $langs->trans($smenu->tooltip);
+				}
+			}
 			// Add item
-			$menu->add($smenu->link, $mtitle, $smenu->level, $smenu->enabled, $smenu->target, $smenu->mainmenu, $smenu->leftmenu, $smenu->position, $smenu->id, $smenu->idsel, $smenu->classname, (string) $smenu->prefix);
+			$menu->add($smenu->link, $mtitle, $smenu->level, $smenu->enabled, $smenu->target, $smenu->mainmenu, $smenu->leftmenu, $smenu->position, $smenu->id, $smenu->idsel, $smenu->classname, (string) $smenu->prefix, $mtooltip);
 		}
 	}
 
@@ -690,7 +724,7 @@ function print_start_menu_entry($idsel, $classname, $showmode)
  * @param	string	$idsel			Id sel
  * @param	string	$classname		Class name
  * @param	string	$atarget		Target
- * @param	array{}|array{rowid:string,fk_menu:string,langs:string,enabled:int<0,2>,type:string,fk_mainmenu:string,fk_leftmenu:string,url:string,titre:string,perms:string,target:string,mainmenu:string,leftmenu:string,position:int,positionfull:int|string,showtopmenuinframe:int,level?:int,prefix:string} 	$menuval		All the $menuval array
+ * @param	array{}|array{rowid:string,fk_menu:string,langs:string,enabled:int<0,2>,type:string,fk_mainmenu:string,fk_leftmenu:string,url:string,titre:string,perms:string,target:string,mainmenu:string,leftmenu:string,position:int,positionfull:int|string,showtopmenuinframe:int,level?:int,prefix:string,tooltip?:string} 	$menuval		All the $menuval array
  * @return	void
  */
 function print_text_menu_entry($text, $showmode, $url, $id, $idsel, $classname, $atarget, $menuval = array())
@@ -699,10 +733,11 @@ function print_text_menu_entry($text, $showmode, $url, $id, $idsel, $classname, 
 
 	$classnameimg = str_replace('class="', 'class="tmenuimage ', $classname);
 	$classnametxt = str_replace('class="', 'class="tmenulabel ', $classname);
+	$tooltip = (!empty($menuval['tooltip']) ? $menuval['tooltip'] : $text);
 
 	//$conf->global->THEME_TOPMENU_DISABLE_IMAGE=1;
 	if ($showmode == 1) {
-		print '<a '.$classnameimg.' tabindex="-1" href="'.$url.'"'.($atarget ? ' target="'.$atarget.'"' : '').' title="'.dol_escape_htmltag($text).'">';
+		print '<a '.$classnameimg.' tabindex="-1" href="'.$url.'"'.($atarget ? ' target="'.$atarget.'"' : '').' title="'.dol_escape_htmltag($tooltip).'">';
 		print '<div class="'.$id.' '.$idsel.' topmenuimage">';
 		$reg = array();
 		if (!empty($menuval['prefix']) && strpos($menuval['prefix'], '<span') === 0) {
@@ -715,14 +750,14 @@ function print_text_menu_entry($text, $showmode, $url, $id, $idsel, $classname, 
 		print '</div>';
 		print '</a>';
 		if (!getDolGlobalString('THEME_TOPMENU_DISABLE_TEXT')) {
-			print '<a '.$classnametxt.' id="mainmenua_'.$idsel.'" href="'.$url.'"'.($atarget ? ' target="'.$atarget.'"' : '').' title="'.dol_escape_htmltag($text).'">';
+			print '<a '.$classnametxt.' id="mainmenua_'.$idsel.'" href="'.$url.'"'.($atarget ? ' target="'.$atarget.'"' : '').' title="'.dol_escape_htmltag($tooltip).'">';
 			print '<span class="mainmenuaspan">';
 			print $text;
 			print '</span>';
 			print '</a>';
 		}
 	} elseif ($showmode == 2) {
-		print '<div '.$classnameimg.' title="'.dol_escape_htmltag($text.' - '.$langs->trans("NotAllowed")).'">';
+		print '<div '.$classnameimg.' title="'.dol_escape_htmltag($tooltip.' - '.$langs->trans("NotAllowed")).'">';
 		print '<div class="'.$id.' '.$idsel.' topmenuimage tmenudisabled">';
 		if (!empty($menuval['prefix']) && strpos($menuval['prefix'], '<span') === 0) {
 			print $menuval['prefix'];
@@ -732,7 +767,7 @@ function print_text_menu_entry($text, $showmode, $url, $id, $idsel, $classname, 
 		print '</div>';
 		print '</div>';
 		if (!getDolGlobalString('THEME_TOPMENU_DISABLE_TEXT')) {
-			print '<span '.$classnametxt.' id="mainmenua_'.$idsel.'" href="#" title="'.dol_escape_htmltag($text.' - '.$langs->trans("NotAllowed")).'">';
+			print '<span '.$classnametxt.' id="mainmenua_'.$idsel.'" href="#" title="'.dol_escape_htmltag($tooltip.' - '.$langs->trans("NotAllowed")).'">';
 			print '<span class="mainmenuaspan tmenudisabled">';
 			print $text;
 			print '</span>';
