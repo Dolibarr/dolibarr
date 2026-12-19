@@ -2742,3 +2742,54 @@ function GetContentPolicyToArray($forceCSP)
 	}
 	return $forceCSPArr;
 }
+
+/**
+ * Return the ID of the last commit of a git repository, by reading its .git directory (the git command is not called).
+ *
+ * @param	string	$dir		Root directory of the git repository (the one that contains the .git sub-directory)
+ * @param	int		$short		1=Return the short ID (7 first characters), 0=Return the full ID
+ * @return	string				ID of the last commit, or '' if not found
+ */
+function getGitLastCommitId($dir, $short = 1)
+{
+	require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+
+	$gitdir = rtrim($dir, '/').'/.git';
+	if (!dol_is_dir($gitdir) || !dol_is_file($gitdir.'/HEAD')) {
+		return '';
+	}
+
+	$commitid = '';
+	$head = trim((string) @file_get_contents($gitdir.'/HEAD'));
+	$reg = array();
+	if (preg_match('/^ref:\s*(refs\/[a-zA-Z0-9_\-\.\/]+)$/', $head, $reg)) {
+		// HEAD is a reference to a branch, so we read the commit ID from the ref file, or from packed-refs if ref file does not exist
+		$ref = $reg[1];
+		if (strpos($ref, '..') !== false) {
+			return '';
+		}
+		if (dol_is_file($gitdir.'/'.$ref)) {
+			$commitid = trim((string) @file_get_contents($gitdir.'/'.$ref));
+		} elseif (dol_is_file($gitdir.'/packed-refs')) {
+			$lines = @file($gitdir.'/packed-refs', FILE_IGNORE_NEW_LINES);
+			if (is_array($lines)) {
+				foreach ($lines as $line) {
+					$tmparray = explode(' ', trim($line));
+					if (count($tmparray) == 2 && $tmparray[1] == $ref) {
+						$commitid = $tmparray[0];
+						break;
+					}
+				}
+			}
+		}
+	} else {
+		// Detached HEAD, so HEAD contains the commit ID
+		$commitid = $head;
+	}
+
+	if (!preg_match('/^[0-9a-f]{40,64}$/', $commitid)) {
+		return '';
+	}
+
+	return ($short ? dol_substr($commitid, 0, 7) : $commitid);
+}
