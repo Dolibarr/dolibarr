@@ -1975,6 +1975,7 @@ if (($id > 0 || !empty($ref)) || $projectidforalltimes > 0 || $allprojectforuser
 			}
 
 			$i = 0;
+			$notemaxlength = getDolGlobalInt('PROJECT_TIMESPENT_NOTE_MAXLENGTH');
 			while ($i < $num) {
 				$obj = $db->fetch_object($resql);
 
@@ -2660,9 +2661,17 @@ if (($id > 0 || !empty($ref)) || $projectidforalltimes > 0 || $allprojectforuser
 							print '<textarea name="timespent_note_line" class="centpercentimp" rows="' . ROWS_2 . '">' . dol_escape_htmltag($task_time->note, 0, 1) . '</textarea>';
 							print '</td>';
 						} else {
-							print '<td class="small tdoverflowmax150 classfortooltip" title="'.dol_string_onlythesehtmltags(dol_htmlentitiesbr($task_time->note)).'">';
-							print dolGetFirstLineOfText($task_time->note);
-							print '</td>';
+							if ($notemaxlength > 0) {
+								$noteclean = dol_string_nohtmltag((string) $task_time->note, 2, 'UTF-8', 0, 0);
+								$notetoshow = dol_substr($noteclean, 0, $notemaxlength);
+								print '<td class="small wordbreak minwidth300 maxwidth400 classfortooltip" title="'.dol_string_onlythesehtmltags(dol_htmlentitiesbr($task_time->note)).'">';
+								print dol_nl2br(dolPrintText($notetoshow));
+								print '</td>';
+							} else {
+								print '<td class="small tdoverflowmax150 classfortooltip" title="'.dol_string_onlythesehtmltags(dol_htmlentitiesbr($task_time->note)).'">';
+								print dolGetFirstLineOfText($task_time->note);
+								print '</td>';
+							}
 						}
 						if (!$i) {
 							$totalarray['nbfield']++;

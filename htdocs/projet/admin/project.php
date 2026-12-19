@@ -250,6 +250,13 @@ if ($action == 'updateMaskTask') {
 		$timesheetFreezeDuration = GETPOST('timesheetFreezeDuration', 'alpha');
 		dolibarr_set_const($db, 'PROJECT_TIMESHEET_PREVENT_AFTER_MONTHS', intval($timesheetFreezeDuration), 'chaine', 0, '', $conf->entity); //Allow to disable this configuration if empty value
 	}
+	if (GETPOST('PROJECT_TIMESPENT_NOTE_MAXLENGTH')) {
+		$timespentNoteMaxLength = GETPOSTINT('timespentNoteMaxLength');
+		if ($timespentNoteMaxLength < 0) {
+			$timespentNoteMaxLength = 0;
+		}
+		dolibarr_set_const($db, 'PROJECT_TIMESPENT_NOTE_MAXLENGTH', $timespentNoteMaxLength, 'chaine', 0, '', $conf->entity); // Empty or 0 keeps legacy first-line display
+	}
 } elseif (preg_match('/^(set|del)_?([A-Z_]+)$/', $action, $reg)) {
 	// Set boolean (on/off) constants
 	if (!dolibarr_set_const($db, $reg[2], ($reg[1] === 'set' ? '1' : '0'), 'chaine', 0, '', $conf->entity) > 0) {
@@ -553,6 +560,14 @@ print '<td>'.$langs->trans("TimesheetPreventAfterFollowingMonths").'</td>';
 print '<td class="right">';
 print '<input type="number" class="width50" id="timesheetFreezeDuration" name="timesheetFreezeDuration" min="0" step="1" value="' . getDolGlobalString('PROJECT_TIMESHEET_PREVENT_AFTER_MONTHS').'"/>&nbsp;';
 print '<input type="submit" class="button small reposition" name="PROJECT_TIMESHEET_PREVENT_AFTER_MONTHS" value="'.$langs->trans("Modify").'">';
+print '</td>';
+print '</tr>';
+
+print '<tr class="oddeven">';
+print '<td>'.$form->textwithpicto($langs->trans("PROJECT_TIMESPENT_NOTE_MAXLENGTH"), $langs->trans("PROJECT_TIMESPENT_NOTE_MAXLENGTH_help")).'</td>';
+print '<td class="right">';
+print '<input type="number" class="width75" id="timespentNoteMaxLength" name="timespentNoteMaxLength" min="0" step="1" value="'.getDolGlobalInt('PROJECT_TIMESPENT_NOTE_MAXLENGTH').'"/>&nbsp;';
+print '<input type="submit" class="button small reposition" name="PROJECT_TIMESPENT_NOTE_MAXLENGTH" value="'.$langs->trans("Modify").'">';
 print '</td>';
 print '</tr>';
 
