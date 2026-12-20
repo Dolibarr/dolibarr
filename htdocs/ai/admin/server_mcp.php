@@ -184,7 +184,8 @@ if ($action == 'update_external') {
 
 	if ($error) {
 		setEventMessages($langs->trans("ErrorSavingSettings"), null, 'errors');
-	} else {
+	} elseif (!GETPOSTISSET('AI_MCP_BEHIND_BASIC_AUTH_FORM')) {
+		// The Basic Auth checkbox has its own form and must not show the global saved message
 		setEventMessages($langs->trans("SetupSaved"), null, 'mesgs');
 	}
 
@@ -242,7 +243,7 @@ if ($action == 'confirm_generate_key' && GETPOST('confirm', 'alpha') == 'yes') {
 $help_url = '';
 $title = "AiSetup";
 
-llxHeader('', $langs->trans($title), $help_url, '', 0, 0, '', '', '', 'mod-ai page-admin');
+llxHeader('', $langs->trans($title), $help_url, '', 0, 0, array('/ai/js/ai.js'), array(), '', 'mod-ai page-admin');
 
 $linkback = '<a href="'.($backtopage ? $backtopage : DOL_URL_ROOT.'/admin/modules.php?restore_lastsearch_values=1').'">'.img_picto($langs->trans("BackToModuleList"), 'back', 'class="pictofixedwidth"').'<span class="hideonsmartphone">'.$langs->trans("BackToModuleList").'</span></a>';
 
@@ -310,10 +311,15 @@ print ajax_constantonoff('AI_MCP_ENABLED', array(), null, 0, 0, 1);
 //print '</table>';
 print '</div>';
 
+$aimcpenabled = getDolGlobalString('AI_MCP_ENABLED');
+if ($aimcpenabled) {
+	print '<div class="warning">'.$langs->trans('AiEnableToolsWarning').'</div>';
+}
+
 print '<br>';
 print '<br>';
 
-if (getDolGlobalString('AI_MCP_ENABLED')) {
+if ($aimcpenabled) {
 	/*
 	print '<form method="POST" action="'.$_SERVER["PHP_SELF"].'">';
 	print '<input type="hidden" name="token" value="'.newToken().'">';
@@ -536,7 +542,10 @@ if (getDolGlobalString('AI_MCP_ENABLED')) {
 
 	// Configuration Examples
 	print '<br>';
-	print '<div style="background:#fcfcfc; border:1px solid #eee; padding:15px; border-radius:5px;">';
+	print '<span class="classlink cursorpointer mcpexternalconfighelp-toggle">'.img_help(0, $langs->trans('Help')).' '.$langs->trans('McpExternalServerConfigHelp').'...</span>';
+	print '<br>';
+	print '<br>';
+	print '<div id="mcpexternalconfighelp" style="display:none; background:#fcfcfc; border:1px solid #eee; padding:15px; border-radius:5px;">';
 
 	// Choice of the user whose API key is used into the configuration examples
 	print '<form method="GET" action="'.$_SERVER["PHP_SELF"].'">';

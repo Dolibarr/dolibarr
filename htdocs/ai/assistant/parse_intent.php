@@ -706,6 +706,48 @@ try {
 			dol_syslog("AI Pro: categories ".json_encode($detectedCategories).", mode ".$toolSelection['mode'].", objects ".json_encode($toolSelection['objects']).". Filtered to ".count($toolsSchema)." tools.", LOG_DEBUG, 0, '_ai');
 		}
 
+		// Detect relevant tools that were filtered out (by rights or allow-list) so the
+		// LLM can be told why a capability seems missing instead of guessing.
+		$filteredToolsNote = '';
+		$filteredOutTools = $mcp->getFilteredOutToolsInfo();
+		if (!empty($filteredOutTools)) {
+			// Use the unfiltered schema for object detection: the filtered-out tools
+			// must still be visible to classifyQueryObjects(), otherwise a query about
+			// an object whose only tools are filtered would detect no object at all.
+			$allToolsUnfiltered = $mcp->getToolsSchemaUnfiltered();
+			$unfilteredByName = array_column($allToolsUnfiltered, null, 'name');
+			$queryObjects = aiQueryObjects($queryForIntent, $aiPageContextElement, $histTurns, $langs, $allToolsUnfiltered, !isComplexScript($queryForIntent));
+			$relevantFiltered = array();
+			foreach ($filteredOutTools as $toolName => $reason) {
+				if (!isset($unfilteredByName[$toolName])) {
+					continue;
+				}
+				$toolDef = $unfilteredByName[$toolName];
+				$toolObjects = (array) ($toolDef['objects'] ?? array());
+				$toolCategories = (array) ($toolDef['categories'] ?? array());
+				$matchesObject = !empty(array_intersect($toolObjects, $queryObjects));
+				$matchesCategory = !empty(array_intersect($toolCategories, array_merge(array('global'), $detectedCategories)));
+				if ($matchesObject || $matchesCategory) {
+					$relevantFiltered[$toolName] = $reason;
+				}
+			}
+			if (!empty($relevantFiltered)) {
+				$parts = array();
+				foreach ($relevantFiltered as $toolName => $reason) {
+					if (strpos($reason, 'rights:') === 0) {
+						$right = substr($reason, 7);
+						$parts[] = $toolName." (missing right: ".$right.")";
+					} else {
+						$parts[] = $toolName." (disabled in AI assistant setup allow-list)";
+					}
+				}
+				$filteredToolsNote = "\n\n## Unavailable tools\nThe following tools exist but are NOT available to the current user. If the user asks for one of these actions, explain plainly that it is not allowed and why, and suggest contacting an administrator:\n- ".implode("\n- ", $parts)."\n";
+				if (getDolGlobalString("AI_DEBUG")) {
+					dol_syslog("AI Pro: filtered out relevant tools: ".json_encode($relevantFiltered), LOG_DEBUG, 0, '_ai');
+				}
+			}
+		}
+
 		// If we are sending a lot of tools (Non-Latin or Fallback), we strip descriptions.
 		// The 20-tool threshold was likely chosen for GPT-3.5 (4K context window). Modern
 		// LLMs handle the full schema trivially: Gemini 2.5 Flash has a 1M token context,
@@ -808,6 +850,9 @@ try {
 		}
 
 		$systemPrompt .= "## Tools:\n" . json_encode($toolsForLLM, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)."\n";
+		if ($filteredToolsNote !== '') {
+			$systemPrompt .= $filteredToolsNote;
+		}
 		$systemPrompt .= "\n";
 
 		$systemPrompt .= "### sqlfilters format\n";
