@@ -124,6 +124,11 @@ if ($stateforparsing) {
 	$statewithscopeonly = preg_replace('/\-.*$/', '', preg_replace('/^forlogin-/', '', $stateforparsing));
 	$requestedpermissionsarray = explode(',', $statewithscopeonly); // Example: 'userinfo_email,userinfo_profile,openid,email,profile,cloud_print'.
 	$statewithanticsrfonly = preg_replace('/^.*\-/', '', $stateforparsing);
+	if (preg_match('/^forlogin-/', $stateforparsing)) {
+		// For a login flow, the e-mail scope is required to identify the Dolibarr user,
+		// so the scopes can't be taken from the state provided by the visitor.
+		$requestedpermissionsarray = array('openid', 'email', 'profile');
+	}
 }
 
 // Add a test to check that the state parameter is provided into URL when we make the first call to ask the redirect or when we receive the callback
@@ -433,24 +438,32 @@ if (!GETPOST('code')) {
 					// TODO Try remove this	line
 					$storage->clearToken('Google');	// Delete the token called ("Google-".$storage->keyforprovider)
 
-					$tmpuser = new User($db);
-					$res = $tmpuser->fetch(0, '', '', 0, $entitytosearchuser, $useremail, 0, 1);	// Load user. Can load with email_oauth2.
-
-					if ($res > 0) {
-						$username = $tmpuser->login;
-						$handoffuserid = $tmpuser->id;
-
-						$_SESSION['googleoauth_receivedlogin'] = dol_hash($conf->file->instance_unique_id.$username, '0');
-						dol_syslog('We set $_SESSION[\'googleoauth_receivedlogin\']='.$_SESSION['googleoauth_receivedlogin']);
-					} else {
-						$errormessage = "Failed to login using Google. User with the Email '".$useremail."' was not found";
-						if ($entitytosearchuser > 0) {
-							$errormessage .= ' ('.$langs->trans("Entity").' '.$entitytosearchuser.')';
-						}
+					if (empty($useremail)) {
+						// Without the e-mail claim the Dolibarr user can't be identified, so the login is refused
+						$errormessage = "Failed to login using Google. The token does not include the e-mail";
 						$_SESSION["dol_loginmesg"] = $errormessage;
 						$errorincheck++;
 
 						dol_syslog($errormessage);
+					} else {
+						$tmpuser = new User($db);
+						$res = $tmpuser->fetch(0, '', '', 0, $entitytosearchuser, $useremail, 0, 1);	// Load user. Can load with email_oauth2.
+
+						if ($res > 0) {
+							$username = $tmpuser->login;
+
+							$_SESSION['googleoauth_receivedlogin'] = dol_hash($conf->file->instance_unique_id.$username, '0');
+							dol_syslog('We set $_SESSION[\'googleoauth_receivedlogin\']='.$_SESSION['googleoauth_receivedlogin']);
+						} else {
+							$errormessage = "Failed to login using Google. User with the Email '".$useremail."' was not found";
+							if ($entitytosearchuser > 0) {
+								$errormessage .= ' ('.$langs->trans("Entity").' '.$entitytosearchuser.')';
+							}
+							$_SESSION["dol_loginmesg"] = $errormessage;
+							$errorincheck++;
+
+							dol_syslog($errormessage);
+						}
 					}
 				} else {
 					setEventMessages("TokenSaved", null);
