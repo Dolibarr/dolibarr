@@ -140,7 +140,7 @@ abstract class CommonObjectLine extends CommonObject
 	 */
 	public $volume_units;	// scale -3, 0, 3, 6
 	/**
-	 * @var ?array<string,array<string,string>>
+	 * @var ?array<string,array{rowid?:int,label:string,description:string,note?:string,other?:string,array_options?:array<string,mixed>}>	Array for multilangs, same shape as Product::$multilangs it is usually copied from
 	 */
 	public $multilangs;
 
@@ -192,6 +192,11 @@ abstract class CommonObjectLine extends CommonObject
 	 * @var string description in product table
 	 */
 	public $product_desc;
+
+	/**
+	 * @var int tobatch in product table (1 if product is managed with batch or serial number)
+	 */
+	public $product_tobatch;
 
 	/**
 	 * @var ?string Product custom code

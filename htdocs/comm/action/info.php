@@ -76,6 +76,10 @@ $usercancreate = $user->hasRight('agenda', 'allactions', 'create') || (($object-
 $form = new Form($db);
 
 $help_url = 'EN:Module_Agenda_En|FR:Module_Agenda|ES:M&omodulodulo_Agenda|DE:Modul_Terminplanung';
+if (empty($object->id)) {
+	recordNotFound();
+}
+
 llxHeader('', $langs->trans("Agenda"), $help_url);
 
 $object->info($object->id);
@@ -136,7 +140,7 @@ if (isModEnabled('project')) {
 	} else {
 		if (!empty($object->fk_project)) {
 			$proj = new Project($db);
-			$proj->fetch($object->fk_project);
+			$proj->fetch((int) $object->fk_project);
 			$morehtmlref .= $proj->getNomUrl(1);
 			if ($proj->title) {
 				$morehtmlref .= '<span class="opacitymedium"> - '.dol_escape_htmltag($proj->title).'</span>';

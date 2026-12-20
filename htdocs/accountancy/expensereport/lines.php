@@ -318,6 +318,12 @@ if ($result) {
 	if ($limit > 0 && $limit != $conf->liste_limit) {
 		$param .= '&limit='.((int) $limit);
 	}
+	if ($search_lineid != '') {
+		$param .= '&search_lineid='.urlencode($search_lineid);
+	}
+	if ($search_amount != '') {
+		$param .= '&search_amount='.urlencode($search_amount);
+	}
 	if ($search_login) {
 		$param .= '&search_login='.urlencode($search_login);
 	}
@@ -514,7 +520,7 @@ if ($result) {
 		$totalarray['nbfield']++;
 	}
 	// Hook fields
-	$parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder);
+	$parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder, 'totalarray' => &$totalarray);
 	$reshook = $hookmanager->executeHooks('printFieldListTitle', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 	print $hookmanager->resPrint;
 	// Action column
@@ -551,7 +557,7 @@ if ($result) {
 		$userstatic->employee = $objp->employee;
 		$userstatic->photo = $objp->photo;
 
-		$accountingaccountstatic->rowid = $objp->fk_compte;
+		$accountingaccountstatic->rowid = $objp->fk_code_ventilation;
 		$accountingaccountstatic->label = $objp->label;
 		$accountingaccountstatic->labelshort = $objp->labelshort;
 		$accountingaccountstatic->account_number = $objp->account_number;

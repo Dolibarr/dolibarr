@@ -56,6 +56,11 @@ class Salary extends CommonObject
 	public $module = 'salaries';
 
 	/**
+	 * @var string Name of the permission module to check (used by the custom reports tool)
+	 */
+	public $element_for_permission = 'salaries';
+
+	/**
 	 * @var string String with name of icon for myobject. Must be the part after the 'object_' into object_myobject.png
 	 */
 	public $picto = 'salary';
@@ -187,7 +192,7 @@ class Salary extends CommonObject
 		'fk_user' => array('type' => 'integer:User:user/class/user.class.php', 'label' => 'Employee', 'enabled' => 1, 'position' => 15, 'notnull' => 1, 'visible' => 1, 'picto' => 'user'),
 		'tms' => array('type' => 'timestamp', 'label' => 'DateModification', 'enabled' => 1, 'visible' => 0, 'notnull' => 1, 'position' => 20),
 		'salary' => array('type' => 'double(24,8)', 'label' => 'salary', 'enabled' => 1, 'visible' => 0, 'position' => 70),
-		'amount' => array('type' => 'double(24,8)', 'label' => 'Amount', 'enabled' => 1, 'visible' => 1, 'notnull' => 1, 'position' => 80),
+		'amount' => array('type' => 'double(24,8)', 'label' => 'Amount', 'enabled' => 1, 'visible' => 1, 'notnull' => 1, 'position' => 80, 'isameasure' => 1),
 		'fk_projet' => array('type' => 'integer:Project:projet/class/project.class.php:1:(fk_statut:=:1)', 'label' => 'Project', 'enabled' => "isModEnabled('project')", 'visible' => 0, 'position' => 90),
 		'fk_typepayment' => array('type' => 'typepayment', 'label' => 'DefaultPaymentMode', 'enabled' => 1, 'visible' => 1, 'position' => 100, 'comment' => 'Payment type'),
 		'num_payment' => array('type' => 'string', 'label' => 'Reference', 'enabled' => 1, 'visible' => 0, 'position' => 110, 'comment' => 'Reference'),
@@ -213,6 +218,7 @@ class Salary extends CommonObject
 		$this->db = $db;
 		$this->element = 'salary';
 		$this->table_element = 'salary';
+		$this->ismultientitymanaged = 1;
 		$this->isextrafieldmanaged = 1;
 
 		$this->fields['ref_ext']['visible'] = getDolGlobalInt('MAIN_LIST_SHOW_REF_EXT');
@@ -239,21 +245,51 @@ class Salary extends CommonObject
 			return 0;
 		}
 
+		// A template chosen in the list comes as "modelname:/path/to/template.odt"
+		$srctemplatepath = '';
+		$tmp = explode(':', $model, 2);
+		if (!empty($tmp[1])) {
+			$model = $tmp[0];
+			$srctemplatepath = $tmp[1];
+		}
+
+		// Search the file of the template, under the core and under the modules that provide some.
+		// Both prefixes are tried: a model built on a template file is a doc_, not a pdf_.
 		$modelpath = 'core/modules/salaries/doc/';
-		$modelfile = $modelpath."pdf_".$model.".modules.php";
+		$modelbasename = preg_replace('/^(doc|pdf)_/', '', $model);
+		$modelfile = '';
+		$classname = '';
+		$dirmodels = array_merge(array('/'), (array) $conf->modules_parts['models']);
+		foreach ($dirmodels as $reldir) {
+			foreach (array('doc', 'pdf') as $prefix) {
+				$tmpfile = dol_buildpath($reldir.$modelpath.$prefix."_".$modelbasename.".modules.php", 0);
+				if (file_exists($tmpfile)) {
+					$modelfile = $tmpfile;
+					$classname = $prefix.'_'.$modelbasename;
+					break 2;
+				}
+			}
+		}
 
-		// Check if model file exists
-		if (file_exists(DOL_DOCUMENT_ROOT.'/'.$modelfile)) {
-			require_once DOL_DOCUMENT_ROOT.'/'.$modelfile;
+		if ($modelfile !== '') {
+			require_once $modelfile;
 
-			$classname = 'pdf_'.$model;
 			if (class_exists($classname)) {
 				$module = new $classname($this->db);
 
-				// Generate the PDF
+				// Generate the document
 				/** @phan-suppress-next-line PhanPluginUnknownObjectMethodCall */
-				$result = $module->writeFile($this, $outputlangs);
+				$result = $module->writeFile($this, $outputlangs, $srctemplatepath, $hidedetails, $hidedesc, $hideref);
 				if ($result > 0) {
+					// Index file in database, as commonGenerateDocument() does
+					if (!empty($module->result['fullpath'])) {
+						if (dol_is_file($module->result['fullpath'])) {
+							$this->indexFile($module->result['fullpath'], (empty($module->update_main_doc_field) ? 0 : 1));
+						}
+					} else {
+						dol_syslog('Method ->writeFile was called on object '.get_class($module).' and return a success but the return array ->result["fullpath"] was not set.', LOG_WARNING);
+					}
+
 					return 1;
 				} else {
 					$this->error = $module->error;
@@ -266,6 +302,7 @@ class Salary extends CommonObject
 				return 0;
 			}
 		} else {
+			$langs->load("errors");
 			$this->error = $langs->trans("ErrorModuleNotFound", $model);
 			$this->errors[] = $this->error;
 			return 0;
@@ -353,7 +390,7 @@ class Salary extends CommonObject
 	 *
 	 *  @param	int		$id         id object
 	 *  @param  User	$user       User that load
-	 *  @return int         		Return integer <0 if KO, >0 if OK
+	 *  @return int         		Return integer <0 if KO, 0 if not found, >0 if OK
 	 */
 	public function fetch($id, $user = null)
 	{
@@ -416,6 +453,9 @@ class Salary extends CommonObject
 				// Retrieve all extrafield
 				// fetch optionals attributes and labels
 				$this->fetch_optionals();
+			} else {
+				$this->db->free($resql);
+				return 0;
 			}
 			$this->db->free($resql);
 
@@ -886,7 +926,7 @@ class Salary extends CommonObject
 		global $langs;
 
 		// Load translation files required by the page
-		$langs->loadLangs(array("customers", "bills"));
+		$langs->loadLangs(array("companies", "bills"));
 
 		// We reinit status array to force to redefine them because label may change according to properties values.
 		$this->labelStatus = array();
@@ -1098,10 +1138,24 @@ class Salary extends CommonObject
 	public function demande_prelevement_delete($fuser, $did)
 	{
 		// phpcs:enable
+		if (empty($this->id) || (int) $did <= 0) {
+			$this->error = 'ErrorBadParameters';
+			dol_syslog(get_class($this).'::demande_prelevement_delete Error '.$this->error);
+			return -1;
+		}
+
 		$sql = 'DELETE FROM '.$this->db->prefix().'prelevement_demande';
 		$sql .= ' WHERE rowid = '.((int) $did);
 		$sql .= ' AND traite = 0';
-		if ($this->db->query($sql)) {
+		// Add a protection to not delete a payment request of another salary than current one
+		$sql .= ' AND fk_salary = '.((int) $this->id);
+		$resql = $this->db->query($sql);
+		if ($resql) {
+			if ($this->db->affected_rows($resql) <= 0) {
+				$this->error = 'ErrorRecordNotFound';
+				dol_syslog(get_class($this).'::demande_prelevement_delete Error '.$this->error);
+				return -1;
+			}
 			return 0;
 		} else {
 			$this->error = $this->db->lasterror();

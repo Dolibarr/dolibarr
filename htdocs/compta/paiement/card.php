@@ -136,9 +136,10 @@ if (empty($reshook)) {
 		$object->oldcopy = dol_clone($object, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty
 		$result = $object->delete($user);
 		if ($result > 0) {
-			$db->commit();
-
-			if ($backtopage) {
+			if (!$db->commit()) {
+				setEventMessages($db->lasterror(), null, 'errors');
+				$db->rollback();
+			} elseif ($backtopage) {
 				header("Location: ".$backtopage);
 				exit;
 			} else {
@@ -160,12 +161,6 @@ if (empty($reshook)) {
 
 			// Loop on each invoice linked to this payment to rebuild PDF
 			if (!getDolGlobalString('MAIN_DISABLE_PDF_AUTOUPDATE')) {
-				$outputlangs = $langs;
-				if (GETPOST('lang_id', 'aZ09')) {
-					$outputlangs = new Translate("", $conf);
-					$outputlangs->setDefaultLang(GETPOST('lang_id', 'aZ09'));
-				}
-
 				$hidedetails = getDolGlobalString('MAIN_GENERATE_DOCUMENTS_HIDE_DETAILS') ? 1 : 0;
 				$hidedesc = getDolGlobalString('MAIN_GENERATE_DOCUMENTS_HIDE_DESC') ? 1 : 0;
 				$hideref = getDolGlobalString('MAIN_GENERATE_DOCUMENTS_HIDE_REF') ? 1 : 0;
@@ -191,6 +186,20 @@ if (empty($reshook)) {
 								$error++;
 								setEventMessages($invoice->error, $invoice->errors, 'errors');
 								break;
+							}
+
+							// Use the language of the thirdparty, as when the document is generated from the invoice card
+							$outputlangs = $langs;
+							$newlang = GETPOST('lang_id', 'aZ09');
+							if (getDolGlobalInt('MAIN_MULTILANGS') && empty($newlang)) {
+								$invoice->fetch_thirdparty();
+								if (is_object($invoice->thirdparty) && !empty($invoice->thirdparty->default_lang)) {
+									$newlang = $invoice->thirdparty->default_lang;
+								}
+							}
+							if (!empty($newlang)) {
+								$outputlangs = new Translate("", $conf);
+								$outputlangs->setDefaultLang($newlang);
 							}
 
 							if ($invoice->generateDocument($invoice->model_pdf, $outputlangs, $hidedetails, $hidedesc, $hideref) < 0) {
@@ -324,6 +333,12 @@ print '</td></tr>';
 $labeltype = $langs->trans("PaymentType".$object->type_code) != "PaymentType".$object->type_code ? $langs->trans("PaymentType".$object->type_code) : $object->type_label;
 print '<tr><td>'.$langs->trans('PaymentMode').'</td><td>'.$labeltype;
 print $object->num_payment ? ' - '.$object->num_payment : '';
+print '</td></tr>';
+
+// Payment number
+$titlefield=$langs->trans('Numero').' <em>('.$langs->trans("ChequeOrTransferNumber").')</em>';
+print '<tr><td>'.$form->editfieldkey($titlefield, 'num_paiement', $object->num_payment, $object, $object->statut == 0 && $user->hasRight("facture", "creer")).'</td><td>';
+print $form->editfieldval($titlefield, 'num_paiement', $object->num_payment, $object, $object->statut == 0 && $user->hasRight("facture", "creer"), 'string', '', null, $langs->trans('PaymentNumberUpdateSucceeded'));
 print '</td></tr>';
 
 // Amount
@@ -636,13 +651,13 @@ if (getDolGlobalString('BILL_ADD_PAYMENT_VALIDATION')) {
 	}
 }
 
-$params = array();
+$params = array('attr' => array('class' => 'reposition'));
 if (! empty($title_button)) {
-	$params['attr'] = array('title' => $title_button);
+	$params['attr']['title'] = $title_button;
 }
 
 if ($user->socid == 0 && $action == '') {
-	print dolGetButtonAction($langs->trans("Delete"), '', 'delete', $_SERVER["PHP_SELF"].'?id='.$object->id.'&action=delete&token='.newToken(), 'delete', $user->hasRight('facture', 'paiement') && !$disable_delete, $params);
+	print dolGetButtonAction($langs->trans("Delete"), $langs->trans("Delete"), 'delete', $_SERVER["PHP_SELF"].'?id='.$object->id.'&action=delete&token='.newToken(), 'delete', $user->hasRight('facture', 'paiement') && !$disable_delete, $params)."\n";
 }
 
 print '</div>';

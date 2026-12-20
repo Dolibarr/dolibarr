@@ -114,7 +114,7 @@ class InterfaceActionsAuto extends DolibarrTriggers
 		if ($action == 'COMPANY_CREATE' && $object instanceof Societe) {
 			'@phan-var-force Societe $object';
 			// Load translation files required by the page
-			$langs->loadLangs(array("agenda", "other", "companies"));
+			$langs->loadLangs(array("agenda", "other", "companies", "users"));
 
 			if (empty($object->actionmsg2)) {
 				if (empty($object->context['actionmsg2'])) {
@@ -132,7 +132,7 @@ class InterfaceActionsAuto extends DolibarrTriggers
 		} elseif ($action == 'COMPANY_MODIFY' && $object instanceof Societe) {
 			'@phan-var-force Societe $object';
 			// Load translation files required by the page
-			$langs->loadLangs(array("agenda", "other", "companies"));
+			$langs->loadLangs(array("agenda", "other", "companies", "users"));
 
 			if (empty($object->actionmsg2)) {
 				if (empty($object->context['actionmsg2'])) {
@@ -170,7 +170,7 @@ class InterfaceActionsAuto extends DolibarrTriggers
 		} elseif ($action == 'CONTACT_CREATE' && $object instanceof Contact) {
 			'@phan-var-force Contact $object';
 			// Load translation files required by the page
-			$langs->loadLangs(array("agenda", "other", "companies"));
+			$langs->loadLangs(array("agenda", "other", "companies", "users"));
 
 			if (empty($object->actionmsg2)) {
 				if (empty($object->context['actionmsg2'])) {
@@ -188,7 +188,7 @@ class InterfaceActionsAuto extends DolibarrTriggers
 		} elseif ($action == 'CONTACT_MODIFY' && $object instanceof Contact) {
 			'@phan-var-force Contact $object';
 			// Load translation files required by the page
-			$langs->loadLangs(array("agenda", "other", "companies"));
+			$langs->loadLangs(array("agenda", "other", "companies", "users"));
 
 			if (empty($object->actionmsg2)) {
 				if (empty($object->context['actionmsg2'])) {
@@ -1054,7 +1054,7 @@ class InterfaceActionsAuto extends DolibarrTriggers
 			}
 
 			$object->sendtoid = array();
-		} elseif ($action == 'BILL_SUPPLIER_CANCELED' && $object instanceof FactureFournisseur) {
+		} elseif ($action == 'BILL_SUPPLIER_CANCEL' && $object instanceof FactureFournisseur) {
 			// Load translation files required by the page
 			$langs->loadLangs(array("agenda", "other", "bills"));
 
@@ -1609,6 +1609,11 @@ class InterfaceActionsAuto extends DolibarrTriggers
 		}
 		//var_dump($societeforaction);var_dump($contactforaction);var_dump($elementid);var_dump($elementtype);exit;
 
+		$eventDate = $now;
+		if ($action === 'ORDER_SUPPLIER_RECEIVE' && !empty($object->context['supplier_order_receipt_date'])) {
+			$eventDate = (int) $object->context['supplier_order_receipt_date'];
+		}
+
 		// Insertion action
 		require_once DOL_DOCUMENT_ROOT.'/comm/action/class/actioncomm.class.php';
 		$actioncomm = new ActionComm($this->db);
@@ -1617,8 +1622,8 @@ class InterfaceActionsAuto extends DolibarrTriggers
 		$actioncomm->label       = $object->actionmsg2;		// Label of event
 		$actioncomm->note_private = $object->actionmsg;		// Description
 		$actioncomm->fk_project  = $projectid;
-		$actioncomm->datep       = $now;
-		$actioncomm->datef       = $now;
+		$actioncomm->datep       = $eventDate;
+		$actioncomm->datef       = $eventDate;
 		$actioncomm->durationp   = 0;
 		$actioncomm->percentage  = ($actioncomm->type_code === 'AC_EMAIL') ? 100 : -1; // 100 = Done for sent emails, -1 = Not applicable otherwise
 		$actioncomm->socid       = $societeforactionid;

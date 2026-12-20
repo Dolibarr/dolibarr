@@ -109,6 +109,7 @@ if (!$res) {
  * @var string	$dolibarr_api_count_always_enabled
  */
 
+require_once DOL_DOCUMENT_ROOT.'/core/lib/api.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/includes/restler/framework/Luracast/Restler/AutoLoader.php';
 
 call_user_func(
@@ -138,7 +139,7 @@ if (preg_match('/api\/index\.php$/', $url)) {	// sometimes $_SERVER['PHP_SELF'] 
 }
 // Fix for some NGINX setups (this should not be required even with NGINX, however setup of NGINX are often mysterious and this may help is such cases)
 if (getDolGlobalString('MAIN_NGINX_FIX')) {
-	$url = (isset($_SERVER['SCRIPT_URI']) && $_SERVER["SCRIPT_URI"] !== null) ? $_SERVER["SCRIPT_URI"] : $_SERVER['PHP_SELF'];
+	$url = $_SERVER['SCRIPT_URI'] ?? $_SERVER['PHP_SELF'];
 }
 
 // Enable and test if module Api is enabled
@@ -191,8 +192,8 @@ if (!empty($reg[1]) && $reg[1] == 'explorer' && ($reg[2] == '/swagger.json' || $
 	$refreshcache = true;
 	if (!is_writable($conf->api->dir_temp)) {
 		dol_syslog("ErrorFailedToWriteInApiTempDirectory ".$conf->api->dir_temp, LOG_ERR);
-		print 'Erreur temp dir api/temp not writable';
 		header('HTTP/1.1 500 temp dir api/temp not writable');
+		print 'Erreur temp dir api/temp not writable';
 		exit(0);
 	}
 }
@@ -236,8 +237,8 @@ if (getDolGlobalString('API_RESTRICT_ON_IP')) {
 	$ipremote = getUserRemoteIP();
 	if (!in_array($ipremote, $allowedip)) {
 		dol_syslog('Remote ip is '.$ipremote.', not into list ' . getDolGlobalString('API_RESTRICT_ON_IP'));
-		print 'APIs are not allowed from the IP '.$ipremote;
 		header('HTTP/1.1 503 API not allowed from your IP '.$ipremote);
+		print 'APIs are not allowed from the IP '.$ipremote;
 		//session_destroy();
 		exit(0);
 	}
@@ -248,88 +249,19 @@ if (getDolGlobalString('API_RESTRICT_ON_IP')) {
 if (!empty($reg[1]) && $reg[1] == 'explorer' && ($reg[2] == '/swagger.json' || $reg[2] == '/swagger.json/root' || $reg[2] == '/resources.json' || $reg[2] == '/resources.json/root')) {
 	// Scan all API files to load them
 
+	// One description of what an endpoint is, shared with the AI API bridge.
+	// The classes are sorted before being registered: the API Explorer lists them
+	// in registration order and is unreadable otherwise.
 	$listofapis = array();
-
-	$modulesdir = dolGetModulesDirs();
-	foreach ($modulesdir as $dir) {
-		// Search available module
-		dol_syslog("Scan directory ".$dir." for module descriptor files, then search for API files");
-
-		$handle = @opendir(dol_osencode($dir));
-		if (is_resource($handle)) {
-			while (($file = readdir($handle)) !== false) {
-				$regmod = array();
-				if (is_readable($dir.$file) && preg_match("/^mod(.*)\.class\.php$/i", $file, $regmod)) {
-					$module = strtolower($regmod[1]);
-					$moduledirforclass = getModuleDirForApiClass($module);
-					$modulenameforenabled = $module;
-					if ($module == 'propale') {
-						$modulenameforenabled = 'propal';
-					} elseif ($module == 'supplierproposal') {
-						$modulenameforenabled = 'supplier_proposal';
-					} elseif ($module == 'ficheinter') {
-						$modulenameforenabled = 'intervention';
-					} elseif ($module == 'product' && !isModEnabled('product') && isModEnabled('service')) {
-						$modulenameforenabled = 'service';
-					}
-
-					dol_syslog("Found module file ".$file." - module=".$module." - modulenameforenabled=".$modulenameforenabled." - moduledirforclass=".$moduledirforclass);
-
-					// Defined if module is enabled
-					$enabled = true;
-					if (!isModEnabled($modulenameforenabled)) {
-						$enabled = false;
-					}
-
-					if ($enabled) {
-						// If exists, load the API class for enable module
-						// Search files named api_<object>.class.php into /htdocs/<module>/class directory
-						// @todo : use getElementProperties() function ?
-						$dir_part = dol_buildpath('/'.$moduledirforclass.'/class/');
-
-						$handle_part = @opendir(dol_osencode($dir_part));
-						if (is_resource($handle_part)) {
-							while (($file_searched = readdir($handle_part)) !== false) {
-								if ($file_searched == 'api_access.class.php') {
-									continue;
-								}
-
-								//if ($file_searched == 'api_login.class.php' && !getDolGlobalString('API_ENABLE_LOGIN_API')) {
-								//	continue;
-								//}
-
-								//dol_syslog("We scan to search api file with into ".$dir_part.$file_searched);
-
-								$regapi = array();
-								if (is_readable($dir_part.$file_searched) && preg_match("/^api_(.*)\.class\.php$/i", $file_searched, $regapi)) {
-									$classname = ucwords($regapi[1]);
-									$classname = str_replace('_', '', $classname);
-									require_once $dir_part.$file_searched;
-									if (class_exists($classname.'Api')) {
-										//dol_syslog("Found API by index.php: classname=".$classname."Api for module ".$dir." into ".$dir_part.$file_searched);
-										$listofapis[strtolower($classname.'Api')] = $classname.'Api';
-									} elseif (class_exists($classname)) {
-										//dol_syslog("Found API by index.php: classname=".$classname." for module ".$dir." into ".$dir_part.$file_searched);
-										$listofapis[strtolower($classname)] = $classname;
-									} else {
-										dol_syslog("We found an api_xxx file (".$file_searched.") but class ".$classname." does not exists after loading file", LOG_WARNING);
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-		}
+	foreach (dolGetApiEndpoints(true, true) as $apiname => $endpoint) {
+		require_once $endpoint['path'];
+		$listofapis[$apiname] = $endpoint['class'];
 	}
-
-	// Sort the classes before adding them to Restler.
-	// The Restler API Explorer shows the classes in the order they are added and it's a mess if they are not sorted.
 	asort($listofapis);
+
 	foreach ($listofapis as $apiname => $classname) {
 		$api->r->addAPIClass($classname, $apiname);
 	}
-	//var_dump($api->r);
 }
 
 // Call one APIs or one definition of an API
@@ -399,8 +331,8 @@ if (!empty($reg[1]) && ($reg[1] != 'explorer' || ($reg[2] != '/swagger.json' && 
 
 		if (! $endpointisallowed) {
 			dol_syslog('The API with endpoint /'.$classfile.' is forbidden by config API_ENDPOINT_RULES', LOG_WARNING);
-			print 'The API with endpoint /'.$classfile.' is forbidden by config API_ENDPOINT_RULES';
 			header('HTTP/1.1 501 API is forbidden by API_ENDPOINT_RULES');
+			print 'The API with endpoint /'.$classfile.' is forbidden by config API_ENDPOINT_RULES';
 			//session_destroy();
 			exit(0);
 		}
@@ -423,8 +355,8 @@ if (!empty($reg[1]) && ($reg[1] != 'explorer' || ($reg[2] != '/swagger.json' && 
 	}
 	if (!$res) {
 		dol_syslog('Failed to make include_once '.$dir_part_file, LOG_WARNING);
-		print 'API not found (failed to include API file)';
 		header('HTTP/1.1 501 API not found (failed to include API file)');
+		print 'API not found (failed to include API file)';
 		//session_destroy();
 		exit(0);
 	}
@@ -449,8 +381,9 @@ if (!empty($reg[1]) && ($reg[1] != 'explorer' || ($reg[2] != '/swagger.json' && 
 //var_dump($api->r->apiVersionMap);
 //exit;
 
-// We do not want that restler outputs data if we use native compression (default behaviour) but we want to have it returned into a string.
-// If API_DISABLE_COMPRESSION is set, returnResponse is false => It use default handling so output result directly.
+// We do not want that restler outputs data, but we want to have it returned into a string, so we can compress it if we use
+// native compression (default behaviour), and because Restler makes an exit after the output, so code after (count of calls...) is not run.
+// If API_DISABLE_COMPRESSION is set, the result is output directly with no compression.
 $usecompression = (!getDolGlobalString('API_DISABLE_COMPRESSION') && !empty($_SERVER['HTTP_ACCEPT_ENCODING']));
 $foundonealgorithm = 0;
 if ($usecompression) {
@@ -474,13 +407,16 @@ if (getDolGlobalString('MAIN_API_DEBUG')) {
 }
 
 
-Luracast\Restler\Defaults::$returnResponse = $usecompression;
+Luracast\Restler\Defaults::$returnResponse = true;
 
 // Call API (we suppose we found it).
 // The handle will use the file api/temp/routes.php to get data to run the API. If the file exists and the entry for API is not found, it will return 404.
 $responsedata = $api->r->handle();
 
-if (Luracast\Restler\Defaults::$returnResponse) {
+if (!$usecompression) {
+	// Restler did not output data, we return it now with no compression
+	echo $responsedata;
+} else {
 	// We try to compress the data received data
 	if (strpos($_SERVER['HTTP_ACCEPT_ENCODING'], 'br') !== false && function_exists('brotli_compress') && defined('BROTLI_TEXT')) {
 		header('Content-Encoding: br');
@@ -502,49 +438,7 @@ if (Luracast\Restler\Defaults::$returnResponse) {
 }
 
 if ((getDolGlobalInt("API_ENABLE_COUNT_CALLS") || !empty($dolibarr_api_count_always_enabled)) && $api->r->responseCode == 200) {
-	$error = 0;
-	$db->begin();
-	$userid = DolibarrApiAccess::$user->id;
-
-	$sql = "SELECT up.value";
-	$sql .= " FROM ".MAIN_DB_PREFIX."user_param as up";
-	$sql .= " WHERE up.param = 'API_COUNT_CALL'";
-	$sql .= " AND up.fk_user = ".((int) $userid);
-	$sql .= " AND up.entity = ".((int) $conf->entity);
-
-	$result = $db->query($sql);
-	if ($result) {
-		$updateapi = false;
-		$nbrows = $db->num_rows($result);
-		if ($nbrows == 0) {
-			$sql2 = "INSERT INTO ".MAIN_DB_PREFIX."user_param";
-			$sql2 .= " (fk_user, entity, param, value)";
-			$sql2 .= " VALUES (".((int) $userid).", ".((int) $conf->entity).", 'API_COUNT_CALL', 1)";
-		} else {
-			$updateapi = true;
-			$sql2 = "UPDATE ".MAIN_DB_PREFIX."user_param as up";
-			$sql2 .= " SET up.value = up.value + 1";
-			$sql2 .= " WHERE up.param = 'API_COUNT_CALL'";
-			$sql2 .= " AND up.fk_user = ".((int) $userid);
-			$sql2 .= " AND up.entity = ".((int) $conf->entity);
-		}
-
-		$result2 = $db->query($sql2);
-		if (!$result2) {
-			$modeapicall = $updateapi ? 'updating' : 'inserting';
-			dol_syslog('Error while '.$modeapicall. ' API_COUNT_CALL for user '.$userid, LOG_ERR);
-			$error++;
-		}
-	} else {
-		dol_syslog('Error on select API_COUNT_CALL for user '.$userid, LOG_ERR);
-		$error++;
-	}
-
-	if ($error) {
-		$db->rollback();
-	} else {
-		$db->commit();
-	}
+	dolIncrementApiCallCount($db, DolibarrApiAccess::$user->id);
 }
 
 // Call API termination method

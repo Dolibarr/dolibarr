@@ -4,6 +4,7 @@
  * Copyright (C) 2024       MDW                     <mdeweerd@users.noreply.github.com>
  * Copyright (C) 2024-2026  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2025       Valentin Grimal         <valentin.grimal@pichinov.com>
+ * Copyright (C) 2026       Joachim Kueter          <git-jk@bloxera.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -151,6 +152,10 @@ if (getDolGlobalString('MAIN_HTML_TITLE') && preg_match('/ordernamonly/', getDol
 $help_url = 'EN:Module_Suppliers_Orders|FR:CommandeFournisseur|ES:Módulo_Pedidos_a_proveedores';
 llxHeader("", $title, $help_url, '', 0, 0, '', '', '', 'mod-order page-card_messaging');
 
+if (empty($object->id)) {
+	recordNotFound('', 0);
+}
+
 $head = ordersupplier_prepare_head($object);
 
 print dol_get_fiche_head($head, 'agenda', $langs->trans("Order"), -1, $object->picto);
@@ -252,7 +257,7 @@ if (!empty($object->id)) {
 	$cachekey = 'count_events_order_' . $object->id;
 	$nbEvent = dol_getcache($cachekey);
 
-	$titlelist = $langs->trans("ActionsOnOrder") . (is_numeric($nbEvent) ? '<span class="opacitymedium colorblack paddingleft">(' . $nbEvent . ')</span>' : '');
+	$titlelist = $langs->trans("ActionsOnSupplierOrder") . (is_numeric($nbEvent) ? '<span class="opacitymedium colorblack paddingleft">(' . $nbEvent . ')</span>' : '');
 	if (!empty($conf->dol_optimize_smallscreen)) {
 		$titlelist = $langs->trans("Actions") . (is_numeric($nbEvent) ? '<span class="opacitymedium colorblack paddingleft">(' . $nbEvent . ')</span>' : '');
 	}

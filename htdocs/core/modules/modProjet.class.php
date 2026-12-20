@@ -9,6 +9,7 @@
  * Copyright (C) 2023       Gauthier VERDOL         <gauthier.verdol@atm-consulting.fr>
  * Copyright (C) 2024-2026  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2026		MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026		Franck sefu				<franck.sefu@evoludata.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -125,6 +126,13 @@ class modProjet extends DolibarrModules
 				"",
 				0,
 			],
+			[
+				"PROJECT_TASK_EMAIL_TEMPLATE_REMIND_OVERDUE",
+				"emailtemplate:project_task",
+				"(SendingReminderForOverdueTask)",
+				'Email template used to remind the task executives of an overdue task (see MAIN_DELAY_TASKS_TODO)',
+				0,
+			],
 		];
 
 		// Boxes
@@ -147,6 +155,19 @@ class modProjet extends DolibarrModules
 			'frequency' => 1,
 			'unitfrequency' => 86400 * 7,
 			'status' => 0,
+			'test' => 'isModEnabled("project")',
+		);
+		$this->cronjobs[] = array(
+			'label' => 'SendReminderForOverdueTasksTitle',
+			'jobtype' => 'method',
+			'class' => 'projet/class/task.class.php',
+			'objectname' => 'Task',
+			'method' => 'sendReminderForOverdueTasks',
+			'parameters' => '',
+			'comment' => 'SendReminderForOverdueTasks',
+			'frequency' => 1,
+			'unitfrequency' => 86400,
+			'status' => 1,
 			'test' => 'isModEnabled("project")',
 		);
 		// Permissions
@@ -361,11 +382,32 @@ class modProjet extends DolibarrModules
 			$this->import_fieldshidden_array[$r] = array('t.fk_user_creat' => 'user->id', 'extra.fk_object' => 'lastrowid-'.MAIN_DB_PREFIX.'projet_task'); // aliastable.field => ('user->id' or 'lastrowid-'.tableparent)
 			$this->import_convertvalue_array[$r] = array(
 				't.fk_projet' => array('rule' => 'fetchidfromref', 'classfile' => '/projet/class/project.class.php', 'class' => 'Project', 'method' => 'fetch', 'element' => 'Project'),
-				't.ref' => array('rule' => 'getrefifauto', 'class' => (!getDolGlobalString('PROJECT_TASK_ADDON') ? 'mod_task_simple' : $conf->global->PROJECT_TASK_ADDON), 'path' => "/core/modules/project/task/".(!getDolGlobalString('PROJECT_TASK_ADDON') ? 'mod_task_simple' : $conf->global->PROJECT_TASK_ADDON).'.php')
+				't.ref' => array('rule' => 'getrefifauto', 'class' => (!getDolGlobalString('PROJECT_TASK_ADDON') ? 'mod_task_simple' : getDolGlobalString('PROJECT_TASK_ADDON')), 'path' => "/core/modules/project/task/".(!getDolGlobalString('PROJECT_TASK_ADDON') ? 'mod_task_simple' : getDolGlobalString('PROJECT_TASK_ADDON')).'.php')
 			);
 			//$this->import_convertvalue_array[$r]=array('s.fk_soc'=>array('rule'=>'lastrowid',table='t');
 			$this->import_regex_array[$r] = array('t.dateo' => '^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$', 't.datee' => '^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$', 't.datec' => '^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]( [0-9][0-9]:[0-9][0-9]:[0-9][0-9])?$');
 			$this->import_examplevalues_array[$r] = array('t.fk_projet' => 'MyProjectRef', 't.ref' => "auto or TK2010-1234", 't.label' => "My task", 't.progress' => "0 (not started) to 100 (finished)", 't.datec' => '1972-10-10', 't.note_private' => "My private note", 't.note_public' => "My public note");
+
+			//Import list of time spent
+
+			$r++;
+			$this->import_code[$r] = 'taskstimeofprojects';
+			$this->import_label[$r] = 'ImportDatasetTasksTime';
+			$this->import_icon[$r] = 'task';
+			$this->import_entities_array[$r] = array('t.fk_element' => 'projet_task'); // We define here only fields that use another icon that the one defined into import_icon
+			$this->import_tables_array[$r] = array('t' => MAIN_DB_PREFIX.'element_time'); // List of tables to insert into (insert done in same order)
+			$this->import_fields_array[$r] = array('t.fk_element' => 'TaskRef*', 't.elementtype' => 'Type*', 't.element_date' => 'DateOfTimespent*', 't.element_datehour' => "DateHourOfTimeSpent",'t.fk_user' => "LoginOfUser[User name]*", 't.note' => "Note", 't.element_duration' => "Time spent[sec]*", 't.datec' => "DateCreation");
+
+			$keyforselect = 'projet_task_time';
+			$keyforelement = 'element_time';
+			//$keyforaliasextra = 'extra';
+			$this->import_convertvalue_array[$r] = array(
+				't.fk_element' => array('rule' => 'fetchidfromref', 'classfile' => '/projet/class/task.class.php', 'class' => 'Task', 'method' => 'fetch', 'element' => 'Task'),
+				't.fk_user' => array('rule' => 'fetchidfromcodeorlabel', 'classfile' => '/user/class/user.class.php', 'class' => 'User', 'method' => 'fetch', 'element' => 'User'),
+			);
+
+			$this->import_regex_array[$r] = array('t.elementtype'=>'^[task]','t.element_datehour' => '^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]( [0-9][0-9]:[0-9][0-9]:[0-9][0-9])?$', 't.datec' => '^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]( [0-9][0-9]:[0-9][0-9]:[0-9][0-9])?$');
+			$this->import_examplevalues_array[$r] = array('t.fk_element' => 'MyTaskRef','t.elementtype'=>'task', 't.element_date' => "1972-10-10", 't.element_datehour' => '1972-10-10 00:00:00', 't.fk_user' => 'franck.sefu', 't.note' => "My note on timespent on the task", 't.element_duration' => "3600", 't.datec' => '1972-10-10 00:00:00');
 		}
 	}
 
