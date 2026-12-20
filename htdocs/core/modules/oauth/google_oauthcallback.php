@@ -102,17 +102,17 @@ $credentials = new Credentials(
 
 $state = GETPOST('state');
 
-// Detect the DoliDroid mobile app marker appended to the OAuth state by
+// Detect the mobile app marker appended to the OAuth state by
 // functions_googleoauth.php. The marker must be KEPT into $state so it is sent
 // to Google and returned verbatim into the callback (Google returns the state
 // parameter unchanged). Only a stripped copy is used for the scope and
 // anticsrf extraction below.
-$isdolidroidhandoff = false;
+$ismobileapphandoff = false;
 $stateforparsing = $state;
-if ($state && preg_match('/-dolidroid$/', $state)) {
-	$isdolidroidhandoff = true;
-	$stateforparsing = preg_replace('/-dolidroid$/', '', $state);
-	dol_syslog("DoliDroid handoff marker detected in OAuth state");
+if ($state && preg_match('/-mobileapp$/', $state)) {
+	$ismobileapphandoff = true;
+	$stateforparsing = preg_replace('/-mobileapp$/', '', $state);
+	dol_syslog("Mobile app handoff marker detected in OAuth state");
 }
 
 $statewithscopeonly = '';
@@ -365,7 +365,7 @@ if (!GETPOST('code')) {
 
 			$username = '';
 			$useremail = '';
-			$handoffuserid = 0;	// Id of user for the DoliDroid handoff token, 0 if not found yet
+			$handoffuserid = 0;	// Id of user for the mobile app handoff token, 0 if not found yet
 
 			// Extract the middle part, base64 decode, then json_decode it
 			if (!empty($jwt[1])) {
@@ -469,12 +469,12 @@ if (!GETPOST('code')) {
 				$db->rollback();
 			}
 
-			// DoliDroid mobile app handoff: instead of the standard session-based redirect,
+			// Mobile app handoff: instead of the standard session-based redirect,
 			// generate a one-time token and redirect to the dolidroid:// deep link.
 			// The OAuth flow ran in a Chrome Custom Tab (separate cookie jar), so the
 			// session-based login cannot work. The app will load oauth_handoff.php with
 			// this token in its own WebView to complete the login into the app session.
-			if ($isdolidroidhandoff && $forlogin && !$errorincheck && !empty($username) && $handoffuserid > 0) {
+			if ($ismobileapphandoff && $forlogin && !$errorincheck && !empty($username) && $handoffuserid > 0) {
 				// Clean up previous handoff tokens: expired ones (any user) and the one
 				// of the current user (a new attempt replaces the previous token).
 				$sql = "DELETE FROM ".MAIN_DB_PREFIX."oauth_token";
@@ -496,14 +496,14 @@ if (!GETPOST('code')) {
 					dol_print_error($db);
 					exit();
 				}
-				dol_syslog("Generated one-time handoff token into llx_oauth_token for DoliDroid, username=".$username);
+				dol_syslog("Generated one-time handoff token into llx_oauth_token for mobile app, username=".$username);
 
 				$instanceurl = DOL_MAIN_URL_ROOT;
 				if (!preg_match('/\/$/', $instanceurl)) {
 					$instanceurl .= '/';
 				}
-				$deeplink = 'dolidroid://oauth/?token='.$handofftoken.'&url='.urlencode($instanceurl);
-				dol_syslog("Redirecting to DoliDroid deep link (token masked)");
+				$deeplink = 'dolidroid://oauth/?handoff='.$handofftoken.'&url='.urlencode($instanceurl);
+				dol_syslog("Redirecting to mobile app deep link (token masked)");
 				header('Location: '.$deeplink);
 				exit();
 			}
