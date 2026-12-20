@@ -59,7 +59,7 @@ class UniversalLLMAdapter
 	/** @var string Reasoning effort sent to OpenAI-compatible APIs, '' = default of the model */
 	private $reasoningEffort = '';
 
-	/** @var float|null Temperature sent to OpenAI-compatible APIs, null = low default of the assistant (0.1) */
+	/** @var float|null Temperature sent to OpenAI-compatible APIs, null = not sent (default of the model) */
 	private $temperature = null;
 
 	/**
@@ -110,7 +110,7 @@ class UniversalLLMAdapter
 	/**
 	 * Set the temperature sent to OpenAI-compatible APIs (reasoning models may accept only 1)
 	 *
-	 * @param float|null $temperature Temperature from 0 to 2, null = low default of the assistant (0.1)
+	 * @param float|null $temperature Temperature from 0 to 2, null = not sent (default of the model)
 	 * @return bool Always true
 	 */
 	public function setTemperature(?float $temperature): bool
@@ -196,14 +196,17 @@ class UniversalLLMAdapter
 
 		$data = array(
 			"model" => $this->model,
-			"messages" => $messages,
-			"temperature" => ($this->temperature !== null ? $this->temperature : 0.1)	// Low default: the assistant expects a strict JSON
+			"messages" => $messages
 		);
 		if ($this->maxTokens > 0) {
 			$data["max_tokens"] = $this->maxTokens;
 		}
 		if ($this->reasoningEffort !== '') {
 			$data["reasoning_effort"] = $this->reasoningEffort;
+		}
+		// No temperature by default: reasoning models refuse a value other than theirs. Small local models are steadier with a low one set in setup.
+		if ($this->temperature !== null) {
+			$data["temperature"] = $this->temperature;
 		}
 
 		// Only force JSON mode if explicitly requested
@@ -378,6 +381,10 @@ class UniversalLLMAdapter
 	{
 		// Only errors that talk about the model itself, not quota/auth/network ones.
 		if (!preg_match('/model/i', $msg)) {
+			return false;
+		}
+		// A refused temperature (reasoning models accept only their own value) is a setup problem, not an unavailable model
+		if (preg_match('/temperature/i', $msg)) {
 			return false;
 		}
 		return (bool) preg_match('/not.?found|does not exist|not exist|unsupported|not supported|not available|unavailable|deprecated|no longer|retired|invalid/i', $msg);
