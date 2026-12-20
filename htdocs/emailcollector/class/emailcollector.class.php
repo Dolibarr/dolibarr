@@ -2585,7 +2585,8 @@ class EmailCollector extends CommonObject
 							}
 
 							if (get_class($objectemail) != 'Contact') {
-								$contactid = $objectemail->fk_socpeople;
+								// The property fk_socpeople is not declared in all classes (Societe has no fk_socpeople), so we use isset() like for fk_project a few lines below
+								$contactid = isset($objectemail->fk_socpeople) ? $objectemail->fk_socpeople : 0;
 							} else {
 								$contactid = $objectemail->id;
 							}
