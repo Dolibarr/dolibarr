@@ -264,6 +264,10 @@ fi
 echo IS_DOLIBARR_CORE="$IS_DOLIBARR_CORE"
 echo DOL_CTI_ADMIN_LOGIN="$DOL_CTI_ADMIN_LOGIN"
 echo DOL_CTI_ADMIN_PASSWORD="${DOL_CTI_ADMIN_PASSWORD:0:3}..."
+echo DOLISTORE_API_URL="${DOLISTORE_API_URL:-}"
+echo DOLISTORE_API_KEY="${DOLISTORE_API_KEY:0:3}..."
+echo DESTIBETARC="${DESTIBETARC:-}"
+echo DESTISTABLE="${DESTISTABLE:-}"
 
 # gh token to share with the container: the one of the unix user who launches claudes.sh, or the
 # one of the unix user given with --unix-user (useful when claudes.sh is launched by root, which
@@ -447,6 +451,12 @@ if [ "${#MAIL_LOG_GIDS[@]}" -gt 0 ]; then
 fi
 echo "LOG_ARGS=${LOG_ARGS[*]}"
 
+# Share the RPM database directory of the host with the container (read-only mount).
+RPM_ARGS=()
+if [ -d /var/lib/rpm ]; then
+    RPM_ARGS+=(--mount "type=bind,src=/var/lib/rpm,dst=/var/lib/rpm,readonly")
+fi
+
 # Share the Transifex credentials of the host with the tx client of the container (read-only mount).
 TX_ARGS=()
 if [ -f "$HOME/.transifexrc" ]; then
@@ -505,6 +515,7 @@ sudo docker run --rm -it \
   "${GRAPHIC_ARGS[@]}" \
   "${TEST_ARGS[@]}" \
   "${LOG_ARGS[@]}" \
+  "${RPM_ARGS[@]}" \
   "${TX_ARGS[@]}" \
   "${SECURITY_ARGS[@]}" \
   "${CLAUDE_ENV_ARGS[@]}" \
