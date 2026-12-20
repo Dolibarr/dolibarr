@@ -59,6 +59,9 @@ class UniversalLLMAdapter
 	/** @var string Reasoning effort sent to OpenAI-compatible APIs, '' = default of the model */
 	private $reasoningEffort = '';
 
+	/** @var float|null Temperature sent to OpenAI-compatible APIs, null = low default of the assistant (0.1) */
+	private $temperature = null;
+
 	/**
 	 * Constructor
 	 *
@@ -100,6 +103,19 @@ class UniversalLLMAdapter
 	public function setReasoningEffort(string $effort): bool
 	{
 		$this->reasoningEffort = $effort;
+
+		return true;
+	}
+
+	/**
+	 * Set the temperature sent to OpenAI-compatible APIs (reasoning models may accept only 1)
+	 *
+	 * @param float|null $temperature Temperature from 0 to 2, null = low default of the assistant (0.1)
+	 * @return bool Always true
+	 */
+	public function setTemperature(?float $temperature): bool
+	{
+		$this->temperature = $temperature;
 
 		return true;
 	}
@@ -181,7 +197,7 @@ class UniversalLLMAdapter
 		$data = array(
 			"model" => $this->model,
 			"messages" => $messages,
-			"temperature" => 0.1
+			"temperature" => ($this->temperature !== null ? $this->temperature : 0.1)	// Low default: the assistant expects a strict JSON
 		);
 		if ($this->maxTokens > 0) {
 			$data["max_tokens"] = $this->maxTokens;

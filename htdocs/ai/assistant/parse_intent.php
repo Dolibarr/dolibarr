@@ -924,6 +924,7 @@ try {
 		if (!empty($apiKey)) {
 			$adapter = new UniversalLLMAdapter($adapterType, $apiKey, $url, $model, $timeout);
 			$adapter->setReasoningEffort(getAiReasoningEffort($serviceKey));
+			$adapter->setTemperature(getAiTemperature($serviceKey));
 
 			dol_syslog("parse_intent.php Prepare call AI API for model=".$model, LOG_DEBUG);
 			if (getDolGlobalString("AI_DEBUG")) {
@@ -1383,6 +1384,10 @@ try {
 				$message = $langs->transnoentitiesnoconv('AIAnswerTruncated', $reason);
 			} elseif (!empty($attachments) && preg_match($attachmentWords, $reason)) {
 				$message = $langs->transnoentitiesnoconv($hasPdf ? 'AIProviderRejectedPdf' : 'AIProviderRejectedAttachment', getAiAssistantProviderLabel(), $reason);
+			} elseif (preg_match('/temperature/i', $reason)) {
+				// Reasoning models refuse a temperature other than 1: say which setup field fixes it. Checked before the
+				// unknown model test, as "Unsupported value: 'temperature' ... with this model" is no unknown model.
+				$message = $langs->transnoentitiesnoconv('AIModelRefusesTemperature', (isset($model) ? $model : ''), getAiAssistantProviderLabel(), $reason);
 			} elseif (UniversalLLMAdapter::isModelUnavailableError($reason)) {
 				// The chosen model is unknown or retired at the provider: rephrasing
 				// will not help, choosing another model will.

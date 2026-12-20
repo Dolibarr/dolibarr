@@ -188,6 +188,20 @@ if ($action == 'update_external') {
 	exit;
 }
 
+// Purge the cache file of the MCP tool definitions, so the next request rebuilds it
+if ($action == 'purgecache') {
+	require_once DOL_DOCUMENT_ROOT.'/ai/class/mcptool.class.php';
+	require_once DOL_DOCUMENT_ROOT.'/ai/tools/api_bridge.class.php';
+
+	$bridge = new ToolApiBridge($db, $user, $conf);
+	$nbpurged = $bridge->purgeDefsCache();
+	dol_syslog('AI MCP setup: '.$nbpurged.' tool definitions cache file(s) purged', LOG_INFO, 0, '_ai');
+	setEventMessages($langs->trans("McpCachePurged", $nbpurged), null, 'mesgs');
+
+	header("Location: ".$_SERVER["PHP_SELF"]);
+	exit;
+}
+
 // Generate New API Key
 if ($action == 'confirm_generate_key' && GETPOST('confirm', 'alpha') == 'yes') {
 	$newKey = dolGetRandomBytes(64);
@@ -473,6 +487,7 @@ if (getDolGlobalString('AI_MCP_ENABLED')) {
 	print '<td>'.$form->textwithpicto($langs->trans("McpDiscoverTtl"), $langs->trans("McpDiscoverTtlHelp")).'</td>';
 	print '<td>';
 	print '<input type="number" min="0" class="width75" id="AI_MCP_DISCOVER_TTL" name="AI_MCP_DISCOVER_TTL" value="'.getDolGlobalInt('AI_MCP_DISCOVER_TTL', 3600).'"> '.$langs->trans("Seconds");
+	print ' &nbsp; <a class="reposition marginleftonly" href="'.$_SERVER["PHP_SELF"].'?action=purgecache&token='.newToken().'">'.img_picto('', 'refresh', 'class="pictofixedwidth"').$langs->trans("PurgeCache").'</a>';
 	print '</td>';
 	print '<td></td>';
 	print '</tr>';
