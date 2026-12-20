@@ -37,7 +37,7 @@ and uses `skill-doli-code-review` for the code review.
    If the branch is `develop`, check whether it is in **feature freeze** (value `1`, NEW and QUAL PRs
    are then refused by the CI): `gh api repos/Dolibarr/dolibarr/actions/variables/DEVELOP_FEATURE_FREEZE --jq .value`
 2. List the open PRs targeting this branch, oldest first, draft PRs excluded. By default, PRs
-   with the label `PR defered - Not priority` are excluded too (include them only if the user asks).
+   with the label `PR deferred - Not priority` are excluded too (include them only if the user asks).
    PRs with the label `PR to fix - Conflict or CI error to solve` that are in conflict (`mergeable`
    is `CONFLICTING`) are excluded too: the author already has to solve the conflict.
    During a feature freeze of `develop`, PRs with the label `PR postponed` are excluded too:
@@ -45,7 +45,7 @@ and uses `skill-doli-code-review` for the code review.
    ```bash
    gh pr list -R Dolibarr/dolibarr --base BRANCH --state open --limit 200 \
      --json number,title,author,url,isDraft,createdAt,labels,mergeable \
-     --jq '[.[] | select(.isDraft | not) | select([.labels[].name] | index("PR defered - Not priority") | not) | select(([.labels[].name] | index("PR to fix - Conflict or CI error to solve")) and .mergeable == "CONFLICTING" | not)] | sort_by(.createdAt) | .[] | "#\(.number) \(.author.login) - \(.title) \(.url)"'
+     --jq '[.[] | select(.isDraft | not) | select([.labels[].name] | index("PR deferred - Not priority") | not) | select(([.labels[].name] | index("PR to fix - Conflict or CI error to solve")) and .mergeable == "CONFLICTING" | not)] | sort_by(.createdAt) | .[] | "#\(.number) \(.author.login) - \(.title) \(.url)"'
    ```
 
    The `mergeable` value returned by the list can be `UNKNOWN` (not computed yet by GitHub): when
@@ -77,7 +77,7 @@ and uses `skill-doli-code-review` for the code review.
    put the ❌ emoji at the start of the value of that line (e.g. `- CI : ❌ erreur`).
 
    End the message with the choices below and wait for the user to reply with a letter:
-   - **a) Analyze**. When the current branch is not `develop` and the PR is mergeable with the
+   - **a) Analyze code and comments and check if it is already fixed**. When the current branch is not `develop` and the PR is mergeable with the
      CI OK, this choice becomes **a) Analyze code and comments and check if it is already fixed in develop (must
      be a backport in this case)**.
    - **m) Merge** → proposed as soon as the PR is mergeable and no check is in error: checks still
@@ -93,7 +93,6 @@ and uses `skill-doli-code-review` for the code review.
      error (a violation of the rules of the `CONTRIBUTING.md` file). Show the user the exact text of the
      closing comment (see the action **Close for not following the CONTRIBUTING.md rules**). Run that
      action, then go back to step 3 with the next PR.
-   - **n) Next one** → go back to step 3 with the next PR.
    - **r) 🟢 Re-run the CI** → only proposed when it is useful, and always displayed with the 🟢
      emoji in front of it (Markdown has no color). Run the action **Re-run the CI**, then display
      the same PR again with its choices.
@@ -115,9 +114,12 @@ and uses `skill-doli-code-review` for the code review.
      description and branch` failing on the feature freeze). Run the action **Postpone**, then go
      back to step 3 with the next PR. When proposed, explain in the message that the CI error comes
      from the feature freeze.
+   - **n) Next one** → go back to step 3 with the next PR.
 
    When **m)**, **r)**, **b)** or **p)** is not proposed, keep the same letters (a, f, n) so that a letter always
-   means the same choice. There is no Stop choice: when the user asks to stop, go back to the
+   means the same choice. Whatever the other choices proposed are, always display **n) Next one**
+   as the **last** choice of the list.
+   There is no Stop choice: when the user asks to stop, go back to the
    initial branch if needed and give a short summary of the session (PRs processed and actions done).
 4. If **a)**, run the "Process a PR" procedure below. At its end, after the verdict, do not move
    to the next PR on your own: propose again the choices for the same PR, **m) Merge** (only if it
