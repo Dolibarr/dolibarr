@@ -1331,12 +1331,23 @@ try {
 						}
 					}
 					if (!in_array($intentJSON['tool'], $validToolNames)) {
-						dol_syslog("parse_intent.php AI Validation: Tool '" . $intentJSON['tool'] . "' not found in filtered schema. Send error message via respond_to_user.", LOG_WARNING);
+						$requestedTool = (string) $intentJSON['tool'];
+						dol_syslog("parse_intent.php AI Validation: Tool '" . $requestedTool . "' not found in filtered schema. Send error message via respond_to_user.", LOG_WARNING);
+
+						// Build a more helpful error message: distinguish between a rights issue
+						// and a tool that is unknown or filtered out (allow-list, categories).
+						if ($mcp->isToolDeniedByRights($requestedTool)) {
+							$errorMessage = $langs->transnoentitiesnoconv('NotEnoughPermissions');
+						} else {
+							// The tool does not exist or was filtered out of the schema sent to the LLM.
+							// Mention the requested action so the user can rephrase or ask an admin.
+							$errorMessage = $langs->transnoentitiesnoconv('AIToolNotAvailableWithName', $requestedTool);
+						}
 
 						$intentJSON = [
 							"tool" => "respond_to_user",
 							"arguments" => [
-								"message" => $mcp->isToolDeniedByRights((string) $intentJSON['tool']) ? $langs->transnoentitiesnoconv('NotEnoughPermissions') : "I apologize, but the requested functionality is not currently available in the system."
+								"message" => $errorMessage
 							]
 						];
 						$confidence = 1.0;
