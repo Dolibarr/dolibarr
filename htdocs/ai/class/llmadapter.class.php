@@ -199,9 +199,6 @@ class UniversalLLMAdapter
 			"model" => $this->model,
 			"messages" => $messages
 		);
-		if (!$isOfficialOpenAI) {
-			$data["temperature"] = 0.1;
-		}
 		if ($this->maxTokens > 0) {
 			$data[$isOfficialOpenAI ? "max_completion_tokens" : "max_tokens"] = $this->maxTokens;
 		}
@@ -338,9 +335,12 @@ class UniversalLLMAdapter
 		}
 
 		$data = array(
-			"contents" => $contents,
-			"generationConfig" => array("temperature" => 0.1)
+			"contents" => $contents
 		);
+		// No temperature by default, as for the other services: Gemini 3 recommends its default (1.0)
+		if ($this->temperature !== null) {
+			$data["generationConfig"]["temperature"] = $this->temperature;
+		}
 		if ($this->maxTokens > 0) {
 			$data["generationConfig"]["maxOutputTokens"] = $this->maxTokens;
 		}
