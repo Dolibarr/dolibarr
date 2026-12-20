@@ -481,8 +481,16 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 	require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
 
 	$object = new Facture($db);
+	$result = 0;
 	if ($id > 0) {
-		$object->fetch($id);
+		$result = $object->fetch($id);
+	}
+
+	// Only an invoice created by the POS, in an entity of the user, can be read from the POS
+	if ($result <= 0 || $object->module_source != 'takepos' || !in_array($object->entity, explode(',', getEntity('invoice')))) {
+		print json_encode(array('error' => 'Access not allowed'));
+		$db->close();
+		return;
 	}
 
 	// Remove sensitive internal properties before serialization to avoid
