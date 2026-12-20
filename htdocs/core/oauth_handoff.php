@@ -50,18 +50,20 @@ require '../main.inc.php';
 
 $langs->load("oauth");
 
-$token = GETPOST('token', 'alpha');
+// Note: the parameter is named 'handoff' and not 'token' because main.inc.php unsets
+// $_GET['token'] during its CSRF processing (the CSRF token uses that same param name).
+$handofftoken = GETPOST('handoff', 'alpha');
 
-if (empty($token)) {
-	dol_syslog("oauth_handoff: missing token parameter", LOG_ERR);
-	accessforbidden('Missing token parameter', 0, 0, 1);
+if (empty($handofftoken)) {
+	dol_syslog("oauth_handoff: missing handoff parameter", LOG_ERR);
+	accessforbidden('Missing handoff parameter', 0, 0, 1);
 }
 
 // Look up the one-time token stored into llx_oauth_token by google_oauthcallback.php.
 // The random token is stored into the tokenstring column with service 'DoliDroidHandoff'.
 $sql = "SELECT rowid, fk_user, expire_at FROM ".MAIN_DB_PREFIX."oauth_token";
 $sql .= " WHERE service = 'DoliDroidHandoff'";
-$sql .= " AND tokenstring = '".$db->escape($token)."'";
+$sql .= " AND tokenstring = '".$db->escape($handofftoken)."'";
 $sql .= " AND entity IN (".getEntity('oauth_token').")";
 $resql = $db->query($sql);
 if (!$resql) {

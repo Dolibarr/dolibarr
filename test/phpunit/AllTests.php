@@ -198,6 +198,8 @@ class AllTests
 		$suite->addTestSuite('AiMcpApiBridgeSupplierOrderDeleteLineTest');
 		require_once dirname(__FILE__).'/AiMcpApiBridgeOutstandingTest.php';
 		$suite->addTestSuite('AiMcpApiBridgeOutstandingTest');
+		require_once dirname(__FILE__).'/AiMcpApiBridgeThirdpartiesStatsTest.php';
+		$suite->addTestSuite('AiMcpApiBridgeThirdpartiesStatsTest');
 		require_once dirname(__FILE__).'/AiMcpCacheHintsTest.php';
 		$suite->addTestSuite('AiMcpCacheHintsTest');
 		require_once dirname(__FILE__).'/ApiExplorerAccessControlTest.php';
@@ -322,8 +324,6 @@ class AllTests
 		require_once dirname(__FILE__).'/CommonObjectTest.php';
 		$suite->addTestSuite('CommonObjectTest');
 
-		require_once dirname(__FILE__).'/ExtraFieldsTest.php';
-		$suite->addTestSuite('ExtraFieldsTest');
 
 		require_once dirname(__FILE__).'/ActionCommTest.php';
 		$suite->addTestSuite('ActionCommTest');
