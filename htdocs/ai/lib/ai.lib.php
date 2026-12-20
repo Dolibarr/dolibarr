@@ -382,10 +382,11 @@ function testAIConnection(string $service, string $key, string $url): array
 		if (strpos($url, '/chat/completions') === false) $url .= '/chat/completions';
 		$headers[] = "Authorization: Bearer $key";
 
+		$tokenParam = (strtolower((string) parse_url($url, PHP_URL_HOST)) === 'api.openai.com') ? "max_completion_tokens" : "max_tokens";
 		$data = [
 			"model" => $model, // Uses Configured Model (from Priority Chain)
 			"messages" => [["role" => "user", "content" => "Hello"]],
-			"max_tokens" => 5
+			$tokenParam => 5
 		];
 	}
 
@@ -1700,9 +1701,10 @@ function getAiChatAssistantHtml($mode = 'page', $openconversation = 0)
 	$out .= '<button type="button" id="clear-btn" class="icon-btn" title="'.dol_escape_htmltag($langs->trans("AINewConversation")).'">';
 	$out .= img_picto('', 'fa-trash').' <span class="ai-btn-label">'.$langs->trans("Reset").'</span>';
 	$out .= '</button>';
-	// Past conversations (list / reopen / delete), on the page and in the popover alike.
-	$out .= '<button type="button" id="ai-history-btn" class="icon-btn ai-window-btn" title="'.dol_escape_htmltag($langs->trans("AIHistory")).'"><i class="fa fa-history"></i></button>';
 	if ($mode === 'popover') {
+		// Past conversations (list / reopen / delete). Popover only: on the full page, the
+		// conversations column is shown again with its own button at the left edge.
+		$out .= '<button type="button" id="ai-history-btn" class="icon-btn ai-window-btn" title="'.dol_escape_htmltag($langs->trans("AIHistory")).'"><i class="fa fa-history"></i></button>';
 		// Window controls of the popover (handled by the bootstrap JS in main.inc.php).
 		// The expand button opens the standalone full page (/ai/assistant/index.php)
 		// in the current tab; the popover always stays in its large ("expanded") state.
@@ -1725,7 +1727,7 @@ function getAiChatAssistantHtml($mode = 'page', $openconversation = 0)
 		$out .= '<div id="ai-sidebar-list" class="ai-sidebar-list"><div class="opacitymedium ai-sidebar-empty">…</div></div>';
 		$out .= '</aside>';
 		// Shown only while the column is collapsed: reopens it from the left edge
-		$out .= '<button type="button" id="ai-sidebar-expand" class="ai-sidebar-expand" title="'.dol_escape_htmltag($langs->trans("AIShowConversations")).'"><i class="fa fa-angle-double-right"></i></button>';
+		$out .= '<button type="button" id="ai-sidebar-expand" class="ai-sidebar-expand" title="'.dol_escape_htmltag($langs->trans("AIShowConversations")).'"><i class="fa fa-history"></i></button>';
 		$out .= '<div class="ai-chat-main">';
 	}
 
