@@ -186,8 +186,9 @@ if ($action == 'update_external') {
 		setEventMessages($langs->trans("SetupSaved"), null, 'mesgs');
 	}
 
-	// Keep the user selected for the configuration examples
-	header("Location: ".$_SERVER["PHP_SELF"]."?mainmenu=home".($mcpuserid > 0 ? '&mcpuserid='.$mcpuserid : ''));
+	// Keep the user selected for the configuration examples, and the scroll position (page_y) so the page is reloaded at the same place
+	$page_y = GETPOSTINT('page_y');
+	header("Location: ".$_SERVER["PHP_SELF"]."?mainmenu=home".($mcpuserid > 0 ? '&mcpuserid='.$mcpuserid : '').($page_y > 0 ? '&page_y='.$page_y : ''));
 	exit;
 }
 
@@ -512,10 +513,12 @@ if (getDolGlobalString('AI_MCP_ENABLED')) {
 
 	// Choice of the user whose API key is used into the configuration examples
 	print '<form method="GET" action="'.$_SERVER["PHP_SELF"].'">';
+	print '<input type="hidden" name="page_y" value="">';
 	print '<label for="mcpuserid">'.$langs->trans("McpConfigExamplesForUser").'</label> ';
 	print $form->select_dolusers($mcpuser->id, 'mcpuserid', 0, null, 0, '', '', '', 0, 0, '', 0, '', 'minwidth200', 1);
 	print '</form>';
-	print '<script>$(document).ready(function() { $("#mcpuserid").on("change", function() { this.form.submit(); }); });</script>';
+	// Send the scroll position (page_y) with the form, so the page is reloaded at the same place (reposition)
+	print '<script>$(document).ready(function() { $("#mcpuserid").on("change", function() { this.form.page_y.value = jQuery(dolGetMainScrollElement()).scrollTop(); this.form.submit(); }); });</script>';
 	// The link to the user is inserted after the translation, because trans() escapes the img tag of the photo
 	if (!$apiKey) {
 		print '<div class="warning">'.str_replace('__MCPUSER__', $mcpuser->getNomUrl(-1), $langs->trans("McpUserHasNoApiKey", '__MCPUSER__')).'</div>';
@@ -530,7 +533,8 @@ if (getDolGlobalString('AI_MCP_ENABLED')) {
 	print '<input type="hidden" name="action" value="update_external">';
 	print '<input type="hidden" name="mcpuserid" value="'.((int) $mcpuser->id).'">';
 	print '<input type="hidden" name="AI_MCP_BEHIND_BASIC_AUTH_FORM" value="1">';
-	print '<input type="checkbox" id="AI_MCP_BEHIND_BASIC_AUTH" name="AI_MCP_BEHIND_BASIC_AUTH" value="1"'.($behindbasicauth ? ' checked' : '').' onchange="this.form.submit();">';
+	print '<input type="hidden" name="page_y" value="">';
+	print '<input type="checkbox" id="AI_MCP_BEHIND_BASIC_AUTH" name="AI_MCP_BEHIND_BASIC_AUTH" value="1"'.($behindbasicauth ? ' checked' : '').' onchange="this.form.page_y.value = jQuery(dolGetMainScrollElement()).scrollTop(); this.form.submit();">';
 	print ' <label for="AI_MCP_BEHIND_BASIC_AUTH">'.$form->textwithpicto($langs->trans("MCPServerBehindBasicAuth"), $langs->trans("MCPServerBehindBasicAuthHelp", $basicauthplaceholder)).'</label>';
 	print '</form>';
 	print '<br>';
