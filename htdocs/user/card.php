@@ -186,6 +186,13 @@ if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_
 	}
 }
 
+// The API key of a user authenticates both the REST API and the MCP server of the AI module
+$apikeyforapi = isModEnabled('api');
+$apikeyformcp = (isModEnabled('ai') && getDolGlobalString('AI_MCP_ENABLED'));
+$apikeyenabled = ($apikeyforapi || $apikeyformcp);
+$apikeylabel = ($apikeyforapi ? ($apikeyformcp ? 'ApiKeyForApiOrMcp' : 'ApiKeyForApi') : 'ApiKeyForMcp');
+$apicountlabel = ($apikeyforapi ? ($apikeyformcp ? 'TotalAPIOrMCPCall' : 'TotalAPICall') : 'TotalMCPCall');
+
 $permissiontoeditextra = $permissiontoedit;
 if (GETPOST('attribute', 'aZ09') && !empty($extrafields->attributes[$object->table_element]['perms'][GETPOST('attribute', 'aZ09')])) {
 	// For action 'update_extras', is there a specific permission set for the attribute to update
@@ -795,7 +802,7 @@ if (empty($reshook)) {
 				}
 
 				// The API key field is shown in edit form to a user allowed to change only their password, so they can also renew (revoke) it
-				if (isModEnabled('api') && !getDolGlobalString('API_IN_TOKEN_TABLE') && GETPOSTISSET("api_key")) {
+				if ($apikeyenabled && !getDolGlobalString('API_IN_TOKEN_TABLE') && GETPOSTISSET("api_key")) {
 					$newapikey = trim(GETPOST("api_key", 'alphanohtml'));
 					if ($newapikey != $object->api_key) {
 						$ret = $object->setValueFrom('api_key', ($newapikey ? dolEncrypt($newapikey, '', '', 'dolibarr') : ''), '', null, 'text', '', $user);
@@ -1403,10 +1410,10 @@ if ($action == 'create' || $action == 'adduserldap') {
 	}
 
 	if (!getDolGlobalString('API_IN_TOKEN_TABLE')) {
-		if (isModEnabled('api')) {
+		if ($apikeyenabled) {
 			// API key
 			//$generated_password = getRandomPassword(false);
-			print '<tr><td>'.$langs->trans("ApiKey").'</td>';
+			print '<tr><td>'.$langs->trans($apikeylabel).'</td>';
 			print '<td>';
 			print '<input class="minwidth300 maxwidth400 widthcentpercentminusx" minlength="12" maxlength="128" type="text" id="api_key" name="api_key" value="'.GETPOST('api_key', 'alphanohtml').'" autocomplete="off" spellcheck="false">';
 			if (!empty($conf->use_javascript_ajax)) {
@@ -2302,8 +2309,8 @@ if ($action == 'create' || $action == 'adduserldap') {
 			}
 
 			// Token for API
-			if (isModEnabled('api') && ($user->id == $id || $user->admin)) {
-				print '<tr class="nooddeven"><td>'.$langs->trans("ApiKey").'</td>';
+			if ($apikeyenabled && ($user->id == $id || $user->admin)) {
+				print '<tr class="nooddeven"><td>'.$langs->trans($apikeylabel).'</td>';
 				print '<td>';
 				if (getDolGlobalString('API_IN_TOKEN_TABLE')) {
 					print '<div class="centpercent display-flex">';
@@ -2323,8 +2330,8 @@ if ($action == 'create' || $action == 'adduserldap') {
 						print '</span>';
 					}
 					if ($object->api_key && (getDolGlobalString('API_ENABLE_COUNT_CALLS') || !empty($dolibarr_api_count_always_enabled))) {
-						print '<span class="badge badge-info marginleftonly marginrightonly" title="'.$langs->trans("TotalAPICall").'">';
-						print getDolUserInt('API_COUNT_CALL');
+						print '<span class="badge badge-info marginleftonly marginrightonly" title="'.$langs->trans($apicountlabel).'">';
+						print getDolUserInt('API_COUNT_CALL', 0, $object);
 						print '</span>';
 					}
 				}
@@ -2962,8 +2969,8 @@ if ($action == 'create' || $action == 'adduserldap') {
 
 			// API key
 			if (!getDolGlobalString('API_IN_TOKEN_TABLE')) {
-				if (isModEnabled('api')) {
-					print '<tr><td>'.$langs->trans("ApiKey").'</td>';
+				if ($apikeyenabled) {
+					print '<tr><td>'.$langs->trans($apikeylabel).'</td>';
 					print '<td>';
 					if ($permissiontoeditpasswordandsee) {
 						print '<input class="minwidth300 maxwidth400 widthcentpercentminusx" minlength="12" maxlength="128" type="text" id="api_key" name="api_key" value="'.$object->api_key.'" autocomplete="off" spellcheck="false">';
@@ -3451,7 +3458,7 @@ if ($action == 'create' || $action == 'adduserldap') {
 include_once DOL_DOCUMENT_ROOT.'/core/lib/security2.lib.php';
 $usegenericrule = getDolGlobalString('USER_PASSWORD_GENERATED') == 'none' ? 2 : 0;	// 2=Generic password of 16 chars
 print dolJSToSetRandomPassword('password', 'generate_password', $usegenericrule);
-if (isModEnabled('api')) {
+if ($apikeyenabled) {
 	print dolJSToSetRandomPassword('api_key', 'generate_api_key', 1);
 }
 
