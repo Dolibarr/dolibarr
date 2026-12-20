@@ -436,7 +436,7 @@ if (in_array($action, array('confirm_deleteonreconcile', 'confirm_delete')) && $
 			setEventMessages('RecordDeleted', null, 'mesgs');
 		}
 	}
-	if ($action == 'confirm_deleteonreconcile') {
+	if ($action == 'confirm_deleteonreconcile') {	// Test on permission already done
 		$action = 'reconcile';
 	}
 }
