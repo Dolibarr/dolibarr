@@ -58,6 +58,7 @@ RUN apt-get update \
 		postgresql-client \
 		python3 \
 		python3-pip \
+		rpm \
 		rsync \
 		shellcheck \
 		sox \
@@ -66,6 +67,7 @@ RUN apt-get update \
 		time \
 		unzip \
 		w3m \
+		wine \
 		wl-clipboard \
 		xclip \
 		zip \
