@@ -146,7 +146,8 @@ if ($action == 'setdatep' && GETPOST('datepday') && $permissiontoadd) {
 	if ($res === 0) {
 		setEventMessages($langs->trans('PaymentDateUpdateSucceeded'), null, 'mesgs');
 	} else {
-		setEventMessages($langs->trans('PaymentDateUpdateFailed'), null, 'errors');
+		$langs->load('errors');
+		setEventMessages((in_array($res, array(-3, -4)) && !empty($object->error)) ? $langs->trans($object->error) : $langs->trans('PaymentDateUpdateFailed'), $object->errors, 'errors');
 	}
 }
 
@@ -211,9 +212,24 @@ if ($result > 0) {
 	print '</td></tr>';*/
 
 	// Date of payment
-	print '<tr><td class="titlefield">'.$form->editfieldkey("Date", 'datep', $object->date, $object, (int) ($object->statut == 0 && ($user->hasRight("fournisseur", "facture", "creer") || $user->hasRight("supplier_invoice", "creer")))).'</td>';
+	$can_edit_date = ($object->statut == 0 && ($user->hasRight("fournisseur", "facture", "creer") || $user->hasRight("supplier_invoice", "creer")));
+	$date_lock_help = '';
+	if ($can_edit_date) {
+		$date_lock = $object->checkDateUpdateAllowed();
+		if ($date_lock < 0) {
+			$can_edit_date = false;
+			if (in_array($date_lock, array(-3, -4)) && !empty($object->error)) {
+				$langs->load('errors');
+				$date_lock_help = $langs->transnoentitiesnoconv($object->error);
+			} else {
+				$date_lock_help = $langs->transnoentitiesnoconv('PaymentDateUpdateFailed');
+			}
+			$object->error = '';
+		}
+	}
+	print '<tr><td class="titlefield">'.$form->editfieldkey("Date", 'datep', $object->date, $object, (int) $can_edit_date, 'string', '', 0, 0, 'id', $date_lock_help).'</td>';
 	print '<td>';
-	print $form->editfieldval("Date", 'datep', $object->date, $object, $object->statut == 0 && ($user->hasRight("fournisseur", "facture", "creer") || $user->hasRight("supplier_invoice", "creer")), 'datehourpicker', '', null, $langs->trans('PaymentDateUpdateSucceeded'));
+	print $form->editfieldval("Date", 'datep', $object->date, $object, $can_edit_date, 'datehourpicker', '', null, $langs->trans('PaymentDateUpdateSucceeded'));
 	print '</td></tr>';
 
 	// Payment mode
