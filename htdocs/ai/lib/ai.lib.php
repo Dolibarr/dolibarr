@@ -382,10 +382,11 @@ function testAIConnection(string $service, string $key, string $url): array
 		if (strpos($url, '/chat/completions') === false) $url .= '/chat/completions';
 		$headers[] = "Authorization: Bearer $key";
 
+		$tokenParam = (strtolower((string) parse_url($url, PHP_URL_HOST)) === 'api.openai.com') ? "max_completion_tokens" : "max_tokens";
 		$data = [
 			"model" => $model, // Uses Configured Model (from Priority Chain)
 			"messages" => [["role" => "user", "content" => "Hello"]],
-			"max_tokens" => 5
+			$tokenParam => 5
 		];
 	}
 
