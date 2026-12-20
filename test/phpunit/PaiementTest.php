@@ -436,7 +436,7 @@ class PaiementTest extends CommonClassTest
 
 			$payment = new Paiement($db);
 			$this->assertGreaterThan(0, $payment->fetch($pid));
-			$this->assertSame(0, $payment->update_date($newdate), $payment->error);
+			$this->assertSame(0, $payment->update_date($newdate), 'Paiement::update_date failed: '.$payment->error);
 			$this->assertSame($newymd, $this->fetchDateYmd('paiement', 'datep', $pid));
 
 			// 2. Legacy pending bank line (rappro IS NULL): both datep and bank dates update
@@ -458,7 +458,7 @@ class PaiementTest extends CommonClassTest
 
 			$payment = new Paiement($db);
 			$this->assertGreaterThan(0, $payment->fetch($pidnull));
-			$this->assertSame(0, $payment->update_date($newdate), $payment->error);
+			$this->assertSame(0, $payment->update_date($newdate), 'Paiement::update_date failed: '.$payment->error);
 			$this->assertSame($newymd, $this->fetchDateYmd('paiement', 'datep', $pidnull));
 			$this->assertSame($newymd, $this->fetchDateYmd('bank', 'dateo', $bidnull));
 			$this->assertSame($newymd, $this->fetchDateYmd('bank', 'datev', $bidnull));
