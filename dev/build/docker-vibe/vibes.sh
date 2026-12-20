@@ -1,6 +1,6 @@
 #!/bin/bash
 # Launch a vibe container with the current directory mounted as a volume
-# Syntax:  vibes.sh [--no-cache] [--no-yolo] [--no-exit] [--unix-user <unix_user>]
+# Syntax:  vibes.sh [--no-cache] [--no-yolo] [--no-exit] [--show-secrets] [--unix-user <unix_user>]
 #          vibes.sh --list-images
 #          vibes.sh --clean-images
 #          vibes.sh --help
@@ -10,6 +10,8 @@
 # --no-yolo: run vibe without the --yolo option (--yolo is the default)
 # --no-exit: stay into the container with a bash shell after vibe has ended
 #            (by default, when vibe is terminated, the container is terminated too)
+# --show-secrets: share the ~/.ssh directory of the host with the container (SSH keys,
+#            known_hosts, ...). Not shared by default because it contains sensitive files.
 # --unix-user: unix user whose gh token is shared with the container (gh auth token run with
 #            sudo -u), when vibes.sh is launched by another user than the one logged in to gh
 #            (root for example, which has no gh token). By default, when vibes.sh is launched
@@ -41,7 +43,7 @@ print_usage() {
     cat <<EOF
 Launch a vibe container with the current directory mounted as a volume.
 
-Usage: $(basename "$0") [--no-cache] [--no-yolo] [--no-exit] [--unix-user <unix_user>]
+Usage: $(basename "$0") [--no-cache] [--no-yolo] [--no-exit] [--show-secrets] [--unix-user <unix_user>]
        $(basename "$0") --list-images
        $(basename "$0") --clean-images
        $(basename "$0") --help
@@ -53,6 +55,8 @@ Options:
   --no-yolo        Run vibe without the --yolo option (--yolo is the default).
   --no-exit        Stay into the container with a bash shell after vibe has ended
                    (by default, the container is terminated when vibe is terminated).
+  --show-secrets   Share the ~/.ssh directory of the host with the container (SSH keys,
+                   known_hosts, ...). Not shared by default because it contains sensitive files.
   --unix-user <unix_user>
                    Unix user whose gh token is shared with the container (gh auth token run
                    with sudo -u), when vibes.sh is launched by another user than the one logged
@@ -75,6 +79,10 @@ Environment variables:
   DOL_CTI_ADMIN_PASSWORD   Password used by the Dolibarr PHPUnit REST API and login tests.
   DOLISTORE_API_KEY        API key used to call the DoliStore API.
   DOLISTORE_API_URL        URL of the DoliStore API.
+  DESTIBETARC              Path to a directory shared with the host (mounted into the container
+                           at the same path). The variable is propagated into the container.
+  DESTISTABLE              Path to a directory shared with the host (mounted into the container
+                           at the same path). The variable is propagated into the container.
 
 Tip:
   This script runs docker with sudo, so it asks for your password (once per terminal, until sudo
@@ -94,6 +102,7 @@ BUILD_ARGS=()
 ARGS=()
 LIST_IMAGES=0
 CLEAN_IMAGES=0
+SHOW_SECRETS=0
 GH_UNIX_USER=""
 while [ $# -gt 0 ]; do
   if [[ "$1" == "--help" || "$1" == "-h" ]]; then
@@ -105,6 +114,8 @@ while [ $# -gt 0 ]; do
     LIST_IMAGES=1
   elif [[ "$1" == "--clean-images" ]]; then
     CLEAN_IMAGES=1
+  elif [[ "$1" == "--show-secrets" ]]; then
+    SHOW_SECRETS=1
   elif [[ "$1" == "--unix-user" ]]; then
     if [ -z "${2:-}" ]; then
       echo "ERROR: --unix-user requires the unix user name as argument."
@@ -282,6 +293,14 @@ for HOME_FILE in .gitconfig .bash_history; do
     fi
 done
 
+# Share the ~/.ssh directory of the host with the container (SSH keys, known_hosts, ...) only
+# when --show-secrets is provided: it contains sensitive files, so it is not shared by
+# default. Without it, the entrypoint generates a minimal known_hosts with only the keys of
+# github.com into the container (see docker-entrypoint.sh).
+if [ "$SHOW_SECRETS" -eq 1 ] && [ -d "$HOME/.ssh" ]; then
+    HOME_MOUNTS+=(--mount "type=bind,src=$HOME/.ssh,dst=$HOME/.ssh")
+fi
+
 # When working on something else than the Dolibarr core (a module for example), also mount the
 # Dolibarr core sources into the container, so they are available at the same path as on the host.
 # DOLIBARR_SOURCES_DIR gives their full path directly. Without it, the sibling
@@ -397,6 +416,20 @@ done
 if [ "${DOCKER_ALLOW_SMTP:-}" = "1" ]; then
     TEST_ARGS+=(-e "DOCKER_ALLOW_SMTP=1")
 fi
+
+# Propagate the DESTIBETARC and DESTISTABLE variables when they are set on the host,
+# and mount the directories they point to (shared with the host at the same path).
+# The directories are created when missing, docker refusing a bind mount with a missing source.
+for VAR in DESTIBETARC DESTISTABLE; do
+    VAR_VALUE=$(printenv "$VAR" || true)
+    if [ -n "$VAR_VALUE" ]; then
+        TEST_ARGS+=(-e "$VAR=$VAR_VALUE")
+        if [ ! -d "$VAR_VALUE" ]; then
+            mkdir -p "$VAR_VALUE"
+        fi
+        EXTRA_MOUNTS+=(--mount "type=bind,src=$VAR_VALUE,dst=$VAR_VALUE")
+    fi
+done
 
 # Make the Apache logs of the host readable into the container (read-only mount).
 # The GID owning the directory (adm on Debian/Ubuntu) is passed so the entrypoint
