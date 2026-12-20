@@ -49,19 +49,19 @@ class CashControlReportTest extends CommonClassTest
 		// Enable LT1 only
 		$soc->localtax1_assuj = '1';
 		$soc->localtax2_assuj = '0';
-		$this->assertEquals(1, $soc->useLocalTax(1));
-		$this->assertEquals(0, $soc->useLocalTax(2));
+		$this->assertEquals(1, $soc->useLocalTax(1, 1, $soc));
+		$this->assertEquals(0, $soc->useLocalTax(2, 1, $soc));
 
 		// Enable LT2 only
 		$soc->localtax1_assuj = '0';
 		$soc->localtax2_assuj = '1';
-		$this->assertEquals(0, $soc->useLocalTax(1));
-		$this->assertEquals(1, $soc->useLocalTax(2));
+		$this->assertEquals(0, $soc->useLocalTax(1, 1, $soc));
+		$this->assertEquals(1, $soc->useLocalTax(2, 1, $soc));
 
 		// Enable both
 		$soc->localtax1_assuj = '1';
 		$soc->localtax2_assuj = '1';
-		$this->assertEquals(1, $soc->useLocalTax(1));
-		$this->assertEquals(1, $soc->useLocalTax(2));
+		$this->assertEquals(1, $soc->useLocalTax(1, 1, $soc));
+		$this->assertEquals(1, $soc->useLocalTax(2, 1, $soc));
 	}
 }
