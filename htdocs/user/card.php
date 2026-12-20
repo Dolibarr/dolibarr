@@ -2330,7 +2330,7 @@ if ($action == 'create' || $action == 'adduserldap') {
 					}
 					if ($object->api_key && (getDolGlobalString('API_ENABLE_COUNT_CALLS') || !empty($dolibarr_api_count_always_enabled))) {
 						print '<span class="badge badge-info marginleftonly marginrightonly" title="'.$langs->trans("TotalAPICall").'">';
-						print getDolUserInt('API_COUNT_CALL');
+						print getDolUserInt('API_COUNT_CALL', 0, $object);
 						print '</span>';
 					}
 				}
