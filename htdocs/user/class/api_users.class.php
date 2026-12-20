@@ -520,6 +520,11 @@ class Users extends DolibarrApi
 			throw new RestException(403, 'Access on this object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		// A non-admin user cannot modify an admin user
+		if (!empty($this->useraccount->admin) && empty(DolibarrApiAccess::$user->admin) && !$isSelfUpdate) {
+			throw new RestException(403, 'Update of an admin user not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
 		foreach ($request_data as $field => $value) {
 			if (in_array($field, array('pass_crypted', 'pass_indatabase', 'pass_indatabase_crypted', 'pass_temp', 'api_key', 'openid'))) {
 				// This properties can't be set/modified with API
@@ -728,6 +733,9 @@ class Users extends DolibarrApi
 		if (!DolibarrApiAccess::$user->hasRight('user', 'user', 'creer') && empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(403, 'setGroup on users not allowed for login '.DolibarrApiAccess::$user->login);
 		}
+		if (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && !DolibarrApiAccess::$user->hasRight('user', 'group_advance', 'write') && empty(DolibarrApiAccess::$user->admin)) {
+			throw new RestException(403, "Usergroup set not allowed for login ".DolibarrApiAccess::$user->login);
+		}
 
 		$result = $this->useraccount->fetch($id);
 		if (!$result) {
@@ -736,6 +744,12 @@ class Users extends DolibarrApi
 
 		if (!DolibarrApi::_checkAccessToResource('user', $this->useraccount->id, 'user')) {
 			throw new RestException(403, 'Access on this object not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
+		// Check the group exists, like the web page user/card.php does
+		$usergroup = new UserGroup($this->db);
+		if (!(int) $group || $usergroup->fetch((int) $group) <= 0) {
+			throw new RestException(404, 'Group not found');
 		}
 
 		if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && !empty(DolibarrApiAccess::$user->admin) && empty(DolibarrApiAccess::$user->entity)) {
