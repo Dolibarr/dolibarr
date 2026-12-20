@@ -381,8 +381,9 @@ if (!empty($reg[1]) && ($reg[1] != 'explorer' || ($reg[2] != '/swagger.json' && 
 //var_dump($api->r->apiVersionMap);
 //exit;
 
-// We do not want that restler outputs data if we use native compression (default behaviour) but we want to have it returned into a string.
-// If API_DISABLE_COMPRESSION is set, returnResponse is false => It use default handling so output result directly.
+// We do not want that restler outputs data, but we want to have it returned into a string, so we can compress it if we use
+// native compression (default behaviour), and because Restler makes an exit after the output, so code after (count of calls...) is not run.
+// If API_DISABLE_COMPRESSION is set, the result is output directly with no compression.
 $usecompression = (!getDolGlobalString('API_DISABLE_COMPRESSION') && !empty($_SERVER['HTTP_ACCEPT_ENCODING']));
 $foundonealgorithm = 0;
 if ($usecompression) {
@@ -406,13 +407,16 @@ if (getDolGlobalString('MAIN_API_DEBUG')) {
 }
 
 
-Luracast\Restler\Defaults::$returnResponse = $usecompression;
+Luracast\Restler\Defaults::$returnResponse = true;
 
 // Call API (we suppose we found it).
 // The handle will use the file api/temp/routes.php to get data to run the API. If the file exists and the entry for API is not found, it will return 404.
 $responsedata = $api->r->handle();
 
-if (Luracast\Restler\Defaults::$returnResponse) {
+if (!$usecompression) {
+	// Restler did not output data, we return it now with no compression
+	echo $responsedata;
+} else {
 	// We try to compress the data received data
 	if (strpos($_SERVER['HTTP_ACCEPT_ENCODING'], 'br') !== false && function_exists('brotli_compress') && defined('BROTLI_TEXT')) {
 		header('Content-Encoding: br');
