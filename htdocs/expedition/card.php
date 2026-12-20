@@ -452,8 +452,6 @@ if (empty($reshook)) {
 				}
 
 				// If product need a batch or serial number
-				// The property product_tobatch is set dynamically by the fetch() of the source object lines (SQL alias p.tobatch as product_tobatch) but it is not declared in the FactureLigne class
-				// @phan-suppress-next-line PhanUndeclaredProperty
 				if (isModEnabled('productbatch') && $objectsrc->lines[$i]->product_tobatch) {
 					if (GETPOSTISSET($batch)) {
 						//shipment line with batch-enable product
