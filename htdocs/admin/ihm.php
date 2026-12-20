@@ -532,6 +532,12 @@ if ($mode == 'other') {
 	print '</td>';
 	print '</tr>';
 
+	// Option to reduce the left menu to the icons of its blocks with the button of the top menu (themes eldy and md)
+	print '<tr class="oddeven"><td>' . $form->textwithpicto($langs->trans("MenuLeftCollapseToIcons"), $langs->trans("MenuLeftCollapseToIconsDesc")) . '</td><td>';
+	print ajax_constantonoff("MAIN_MENU_LEFT_COLLAPSE_TO_ICONS", array(), $conf->entity, 0, 0, 1, 0, 0, 0, '', 'other');
+	print '</td>';
+	print '</tr>';
+
 	// Title for lists options
 	print '<tr class="liste_titre"><td>';
 	print $langs->trans("Lists");

@@ -19,7 +19,7 @@
  * Copyright (C) 2023       Eric Seigne      		<eric.seigne@cap-rel.fr>
  * Copyright (C) 2024-2026	MDW							<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2026		William Mead			<william@m34d.com>
- * Copyright (C) 2026		Jose MARTINEZ			<jose.martinez@pichinov.com>
+ * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -1632,6 +1632,11 @@ if (!function_exists("llxHeader")) {
 			}
 		}
 
+		// Option to reduce the left menu to its icons on a large screen: the state chosen by the user is restored
+		if (getDolGlobalInt('MAIN_MENU_LEFT_COLLAPSE_TO_ICONS') && in_array($conf->theme, array('eldy', 'md')) && !in_array($conf->browser->layout, array('phone', 'tablet')) && !getDolGlobalString('MAIN_OPTIMIZEFORTEXTBROWSER')) {
+			$tmpcsstouse = (getDolUserInt('MAIN_MENU_LEFT_COLLAPSED') ? 'sidebar-collapse ' : '').'leftmenucollapsetoicons'.($morecssonbody ? ' '.$morecssonbody : '');
+		}
+
 		if (getDolGlobalString('MAIN_OPTIMIZEFORCOLORBLIND')) {
 			$tmpcsstouse .= ' colorblind-'.strip_tags(getDolGlobalString('MAIN_OPTIMIZEFORCOLORBLIND'));
 		}
@@ -2326,6 +2331,10 @@ function top_htmlhead($head, $title = '', $disablejs = 0, $disablehead = 0, $arr
 			print '<!-- Includes JS of Dolibarr -->'."\n";
 			if (!defined('DISABLE_LIB_HEAD_JS')) {
 				print '<script nonce="' . getNonce() . '" src="' . DOL_URL_ROOT . '/core/js/lib_head.js.php?lang=' . $langs->defaultlang . '&' . $ext . '"></script>' . "\n";
+			}
+			// Left menu reduced to its icons (option MAIN_MENU_LEFT_COLLAPSE_TO_ICONS)
+			if (getDolGlobalInt('MAIN_MENU_LEFT_COLLAPSE_TO_ICONS') && in_array($conf->theme, array('eldy', 'md'))) {
+				print '<script nonce="'.getNonce().'" src="'.DOL_URL_ROOT.'/core/js/leftmenucollapse.js?'.$ext.'" data-urlroot="'.dol_escape_htmltag(DOL_URL_ROOT).'"></script>'."\n";
 			}
 
 			// Leaflet

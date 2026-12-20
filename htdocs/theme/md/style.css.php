@@ -10,6 +10,7 @@
  * Copyright (C) 2024-2026	MDW							<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2024-2026  Frédéric France				<frederic.france@free.fr>
  * Copyright (C) 2025		Marc de Lima Lucio			<marc-dll@user.noreply.github.com>
+ * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -2984,6 +2985,119 @@ body.sidebar-collapse .side-nav-vert, body.sidebar-collapse #id-right {
 /* body.sidebar-collapse .side-nav, body.sidebar-collapse .login_block_other, body.sidebar-collapse #topmenu-login-dropdown */
 body.sidebar-collapse .side-nav, body.sidebar-collapse .login_block_other
 {
+	display: none;
+}
+
+/* Option MAIN_MENU_LEFT_COLLAPSE_TO_ICONS (body.leftmenucollapsetoicons): the button of the top menu reduces the left menu
+   to the icons of its blocks instead of hiding it. A block opens in a panel (core/js/leftmenucollapse.js). */
+body.leftmenucollapsetoicons.sidebar-collapse .side-nav {
+	display: block;
+	width: 48px;
+	overflow-x: hidden;
+	scrollbar-width: none;
+}
+body.leftmenucollapsetoicons.sidebar-collapse #id-right {
+	padding-<?php echo $left; ?>: 57px;
+}
+body.leftmenucollapsetoicons.sidebar-collapse .side-nav-vert {
+	margin-<?php echo $left; ?>: 54px;
+}
+body.leftmenucollapsetoicons.sidebar-collapse div.login_block {
+	width: 54px;
+	overflow: hidden;
+}
+body.leftmenucollapsetoicons.sidebar-collapse #id-left, body.leftmenucollapsetoicons.sidebar-collapse .side-nav div.vmenu {
+	width: 48px;
+	margin: 0;
+	padding-left: 0;
+	padding-right: 0;
+	float: none;
+}
+body.leftmenucollapsetoicons.sidebar-collapse #id-left {
+	padding-top: 34px;
+}
+body.leftmenucollapsetoicons.sidebar-collapse .side-nav .blockvmenu, body.leftmenucollapsetoicons.sidebar-collapse .side-nav .blockvmenusearch, body.leftmenucollapsetoicons.sidebar-collapse .side-nav .blockvmenubookmarks {
+	width: 48px;
+	margin: 0;
+	padding: 0 !important;
+	border: 0 !important;
+}
+body.leftmenucollapsetoicons.sidebar-collapse .side-nav .menu_contenu, body.leftmenucollapsetoicons.sidebar-collapse .side-nav .menu_subentries, body.leftmenucollapsetoicons.sidebar-collapse .side-nav .menu_top, body.leftmenucollapsetoicons.sidebar-collapse .side-nav .blockvmenuend,
+body.leftmenucollapsetoicons.sidebar-collapse .side-nav .blockvmenulogo, body.leftmenucollapsetoicons.sidebar-collapse .side-nav .blockvmenuhelp, body.leftmenucollapsetoicons.sidebar-collapse .side-nav .menuexpandarrow,
+body.leftmenucollapsetoicons.sidebar-collapse .side-nav .blockvmenusearch > *, body.leftmenucollapsetoicons.sidebar-collapse .side-nav .blockvmenubookmarks > * {
+	display: none !important;
+}
+body.leftmenucollapsetoicons.sidebar-collapse .side-nav .menu_titre {
+	width: 48px;
+	margin: 0;
+	padding: 0;
+}
+/* Only the icon of the title: the text has a font size of 0 */
+body.leftmenucollapsetoicons.sidebar-collapse .side-nav .menu_titre .vmenu, body.leftmenucollapsetoicons.sidebar-collapse .side-nav .blockvmenusearch, body.leftmenucollapsetoicons.sidebar-collapse .side-nav .blockvmenubookmarks {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 48px;
+	height: 40px;
+	margin: 0;
+	font-size: 0;
+	cursor: pointer;
+}
+body.leftmenucollapsetoicons.sidebar-collapse .side-nav .menu_titre .pictofixedwidth {
+	margin: 0 !important;
+	padding: 0 !important;
+	font-size: 16px;
+	text-align: center;
+}
+body.leftmenucollapsetoicons.sidebar-collapse .side-nav .menu_titre .vmenu:not(:has(.pictofixedwidth, img))::before,
+body.leftmenucollapsetoicons.sidebar-collapse .side-nav .blockvmenusearch::before, body.leftmenucollapsetoicons.sidebar-collapse .side-nav .blockvmenubookmarks::before {
+	font-family: "<?php echo getDolGlobalString('MAIN_FONTAWESOME_FAMILY', 'Font Awesome 5 Free'); ?>";
+	font-weight: 900;
+	font-size: 16px;
+	content: "\f0c8";
+	opacity: 0.6;
+}
+body.leftmenucollapsetoicons.sidebar-collapse .side-nav .blockvmenusearch::before {
+	content: "\f002";
+}
+body.leftmenucollapsetoicons.sidebar-collapse .side-nav .blockvmenubookmarks::before {
+	content: "\f005";
+}
+body.leftmenucollapsetoicons.sidebar-collapse .side-nav .blockvmenu:hover .menu_titre .vmenu, body.leftmenucollapsetoicons.sidebar-collapse .side-nav .leftmenucopy .menu_titre .vmenu {
+	background: rgba(128, 128, 128, 0.16);
+}
+/* Panel of a block of the reduced left menu */
+body div.leftmenupanel {
+	display: none;
+	position: fixed;
+	z-index: 1004;
+	box-sizing: border-box;
+	width: <?php echo $leftmenuwidth + 16; ?>px;
+	margin: 0;
+	padding: 4px 8px 8px 6px;
+	float: none;
+	overflow-y: auto;
+	background: var(--colorbackvmenu1);
+	border: 1px solid rgba(128, 128, 128, 0.28);
+	border-left: 0;
+	border-radius: 0 6px 6px 0;
+	box-shadow: 4px 4px 14px rgba(0, 0, 0, 0.22);
+}
+body div.leftmenupanel.leftmenupanelopen {
+	display: block;
+}
+div.leftmenupanel .blockvmenu, div.leftmenupanel .blockvmenusearch, div.leftmenupanel .blockvmenubookmarks {
+	margin: 0 !important;
+	border: 0 !important;
+}
+/* All entries of the block, also when MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER folds them in a hidden div.menu_subentries */
+div.leftmenupanel .blockvmenu .menu_contenu, div.leftmenupanel .blockvmenu .menu_subentries {
+	display: block !important;
+}
+div.leftmenupanel .blockvmenu .menu_subentries {
+	height: auto !important;
+}
+div.leftmenupanel .menuexpandarrow {
 	display: none;
 }
 <?php if (getDolGlobalString('THEME_STICKY_TOPMENU') != 'disabled') {  ?>
