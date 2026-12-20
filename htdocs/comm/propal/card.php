@@ -4066,7 +4066,8 @@ if ($action == 'create') {
 		}
 		$somethingshown = $form->showLinkedObjectBlock($object, $linktoelem, $compatibleImportElementsList);
 
-		if (isModEnabled('invoice') && $user->hasRight('facture', 'lire')
+		// Hidden option, off by default, like PROPOSAL_SHOW_INVOICED_AMOUNT on the proposal list
+		if (getDolGlobalInt('PROPOSAL_SHOW_LINKED_BILLING_SUMMARY') && isModEnabled('invoice') && $user->hasRight('facture', 'lire')
 			&& in_array((int) $object->status, array(Propal::STATUS_SIGNED, Propal::STATUS_BILLED), true)) {
 			require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
 			$billingSummary = propalGetLinkedBillingSummary($object, $user);
