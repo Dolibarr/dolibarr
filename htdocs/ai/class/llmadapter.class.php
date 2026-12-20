@@ -194,12 +194,16 @@ class UniversalLLMAdapter
 		}
 		$messages[] = array("role" => "user", "content" => $userContent);
 
+		$isOfficialOpenAI = (strtolower((string) parse_url($url, PHP_URL_HOST)) === 'api.openai.com');
 		$data = array(
 			"model" => $this->model,
 			"messages" => $messages
 		);
+		if (!$isOfficialOpenAI) {
+			$data["temperature"] = 0.1;
+		}
 		if ($this->maxTokens > 0) {
-			$data["max_tokens"] = $this->maxTokens;
+			$data[$isOfficialOpenAI ? "max_completion_tokens" : "max_tokens"] = $this->maxTokens;
 		}
 		if ($this->reasoningEffort !== '') {
 			$data["reasoning_effort"] = $this->reasoningEffort;
@@ -589,7 +593,7 @@ class UniversalLLMAdapter
 			$this->lastTruncated = ($stopReason === 'length');
 		}
 		if ($this->lastTruncated) {
-			$maxTokensUsed = (int) ($data['max_tokens'] ?? ($data['generationConfig']['maxOutputTokens'] ?? 0));
+			$maxTokensUsed = (int) ($data['max_tokens'] ?? ($data['max_completion_tokens'] ?? ($data['generationConfig']['maxOutputTokens'] ?? 0)));
 			dol_syslog("Answer truncated by the provider (stop reason = ".$stopReason.", max tokens = ".($maxTokensUsed > 0 ? $maxTokensUsed : 'default of provider').", model = ".$this->model.")", LOG_WARNING, 0, '_ai');
 			return "Error: Answer truncated, the max number of tokens of the answer was reached (".($maxTokensUsed > 0 ? $maxTokensUsed : 'default of provider').")";
 		}
