@@ -57,6 +57,8 @@ if (!isModEnabled('ai')) {
 // Parameters
 $action = GETPOST('action', 'aZ09');
 $backtopage = GETPOST('backtopage', 'alpha');
+// User whose API key is used to fill the configuration examples (current user if not set)
+$mcpuserid = GETPOSTINT('mcpuserid');
 
 
 /**
@@ -184,7 +186,8 @@ if ($action == 'update_external') {
 		setEventMessages($langs->trans("SetupSaved"), null, 'mesgs');
 	}
 
-	header("Location: ".$_SERVER["PHP_SELF"]."?mainmenu=home");
+	// Keep the user selected for the configuration examples
+	header("Location: ".$_SERVER["PHP_SELF"]."?mainmenu=home".($mcpuserid > 0 ? '&mcpuserid='.$mcpuserid : ''));
 	exit;
 }
 
@@ -243,8 +246,35 @@ print dol_get_fiche_head($head, 'servermcp', "MCP Server", -1, "ai");
 
 $form = new Form($db);
 
-// Load Current Values
-$apiKey = getDolGlobalString('AI_MCP_API_KEY');
+// Load the user whose API key fills the configuration examples, the current user by default
+$mcpuser = $user;
+if ($mcpuserid > 0 && $mcpuserid != $user->id) {
+	$tmpuser = new User($db);
+	if ($tmpuser->fetch($mcpuserid) > 0) {
+		$tmpuser->loadRights();
+		$mcpuser = $tmpuser;
+	}
+}
+$apiKey = '';
+if (getDolGlobalString('API_IN_TOKEN_TABLE')) {
+	// API keys are stored into the token table: take the most recent one of the user
+	$sql = "SELECT tokenstring FROM ".$db->prefix()."oauth_token";
+	$sql .= " WHERE service = 'dolibarr_rest_api' AND fk_user = ".((int) $mcpuser->id);
+	$sql .= " AND entity = ".((int) $conf->entity);
+	$sql .= " ORDER BY rowid DESC";
+	$sql .= $db->plimit(1);
+	$resql = $db->query($sql);
+	if ($resql) {
+		$obj = $db->fetch_object($resql);
+		if ($obj) {
+			$apiKey = (string) dolDecrypt($obj->tokenstring);
+		}
+	} else {
+		dol_print_error($db);
+	}
+} else {
+	$apiKey = (string) $mcpuser->api_key;
+}
 
 // Default Prompt Logic
 $defaultPromptText = getAiAssistantDefaultPrompt();
@@ -394,51 +424,18 @@ if (getDolGlobalString('AI_MCP_ENABLED')) {
 	print '<form method="POST" action="'.$_SERVER["PHP_SELF"].'">';
 	print '<input type="hidden" name="token" value="'.newToken().'">';
 	print '<input type="hidden" name="action" value="update_external">';
+	print '<input type="hidden" name="mcpuserid" value="'.((int) $mcpuser->id).'">';
 
 	print '<div class="div-table-responsive-no-min">';
 	print '<table class="noborder centpercent">';
 
 	print '<tr class="liste_titre"><td class="titlefieldmiddle">'.$langs->trans("Parameters").'</td><td></td><td></td></tr>';
 
-	// Service User
-	print '<tr class="oddeven">';
-	print '<td class="fieldrequired">Service User '.img_picto($langs->trans("UserPermissionsTooltip"), 'info').'</td>';
-	print '<td>';
-	print '<div style="display: flex; align-items: center;">';
-	// Use -1 when not set, so select_dolusers() does not preselect the current user
-	print $form->select_dolusers(getDolGlobalInt('AI_MCP_USER_ID', -1), 'AI_MCP_USER_ID', 1);
-	print '</div>';
-	print '<span class="opacitymedium small hideonsmartphone">' . $langs->trans("DedicatedUserRecommendation") . '</span>';
-	print '</td>';
-	print '<td></td>';
-	print '</tr>';
-
-	// API Key
-	print '<tr class="oddeven">';
-	print '<td class="fieldrequired">'.$form->textwithpicto('MCP API Key', $langs->trans("McpApiKeyHelp")).'</td>';
-	print '<td>';
-	// The key is hidden in a password field, the eye picto shows it
-	print '<input type="password" class="minwidth400 input-icon-password" id="AI_MCP_API_KEY" name="AI_MCP_API_KEY" value="'.dolPrintHTMLForAttribute($apiKey).'" autocomplete="new-password">';
-	print showEyeForField('eyeAI_MCP_API_KEY', 'AI_MCP_API_KEY');
-	if (!$apiKey) {
-		print ' <span class="opacitymedium hideonsmartphone">' . $langs->trans("NoKeyWarning") . '</span>';
-	}
-	print '</td>';
-	print '<td class="right nowraponall">';
-	if ($apiKey) {
-		// Replacing an existing key is confirmed first
-		print '<a class="button smallpaddingimp reposition" href="'.$_SERVER["PHP_SELF"].'?action=ask_generate_key&token='.newToken().'">'.img_picto('', 'refresh', 'class="pictofixedwidth"').$langs->trans("RegenerateKey").'</a>';
-	} else {
-		print '<a class="button smallpaddingimp reposition" href="'.$_SERVER["PHP_SELF"].'?action=confirm_generate_key&confirm=yes&token='.newToken().'">'.img_picto('', 'refresh', 'class="pictofixedwidth"').$langs->trans("GenerateKey").'</a>';
-	}
-	print '</td>';
-	print '</tr>';
-
 	$endpoint = dol_buildpath('/ai/server/mcp_server.php', 3);
 	// Name of the MCP server in the configuration examples: the database name, restricted to safe chars for a command line
 	$mcpservername = preg_replace('/[^a-zA-Z0-9_\-]/', '_', $conf->db->name);
 	// Name of the environment variable holding the key, suffixed with the database name so several instances can share the same .env file
-	$mcpapikeyenvname = 'DOLIBARR_MCP_API_KEY_'.dol_strtoupper(preg_replace('/[^a-zA-Z0-9_]/', '_', $conf->db->name));
+	$mcpapikeyenvname = 'DOLIBARR_API_MCP_KEY_'.dol_strtoupper(preg_replace('/[^a-zA-Z0-9_]/', '_', $conf->db->name));
 
 	// Server behind a HTTP Basic authentication: the Authorization header is then taken, so the key goes into the DOLAPIKEY header
 	$behindbasicauth = getDolGlobalInt('AI_MCP_BEHIND_BASIC_AUTH');
@@ -492,6 +489,13 @@ if (getDolGlobalString('AI_MCP_ENABLED')) {
 	print '<td></td>';
 	print '</tr>';
 
+	// API Key: MCP clients authenticate with the API key of a user
+	print '<tr class="oddeven">';
+	print '<td>'.$form->textwithpicto('MCP API Key', $langs->trans("McpApiKeyHelp")).'</td>';
+	print '<td><span class="opacitymedium">'.$langs->trans("McpApiKeyUseUserKey").'</span></td>';
+	print '<td></td>';
+	print '</tr>';
+
 	print '</table>';
 	print '</div>';
 
@@ -506,9 +510,25 @@ if (getDolGlobalString('AI_MCP_ENABLED')) {
 	print '<br>';
 	print '<div style="background:#fcfcfc; border:1px solid #eee; padding:15px; border-radius:5px;">';
 
+	// Choice of the user whose API key is used into the configuration examples
+	print '<form method="GET" action="'.$_SERVER["PHP_SELF"].'">';
+	print '<label for="mcpuserid">'.$langs->trans("McpConfigExamplesForUser").'</label> ';
+	print $form->select_dolusers($mcpuser->id, 'mcpuserid', 0, null, 0, '', '', '', 0, 0, '', 0, '', 'minwidth200', 1);
+	print '</form>';
+	print '<script>$(document).ready(function() { $("#mcpuserid").on("change", function() { this.form.submit(); }); });</script>';
+	// The link to the user is inserted after the translation, because trans() escapes the img tag of the photo
+	if (!$apiKey) {
+		print '<div class="warning">'.str_replace('__MCPUSER__', $mcpuser->getNomUrl(-1), $langs->trans("McpUserHasNoApiKey", '__MCPUSER__')).'</div>';
+	} elseif (!$mcpuser->hasRight('ai', 'assistant', 'use')) {
+		// Same test as the MCP server does on the user owning the key
+		print '<div class="warning">'.str_replace('__MCPUSER__', $mcpuser->getNomUrl(-1), $langs->trans("McpUserHasNoAiRight", '__MCPUSER__')).'</div>';
+	}
+	print '<br>';
+
 	print '<form method="POST" action="'.$_SERVER["PHP_SELF"].'">';
 	print '<input type="hidden" name="token" value="'.newToken().'">';
 	print '<input type="hidden" name="action" value="update_external">';
+	print '<input type="hidden" name="mcpuserid" value="'.((int) $mcpuser->id).'">';
 	print '<input type="hidden" name="AI_MCP_BEHIND_BASIC_AUTH_FORM" value="1">';
 	print '<input type="checkbox" id="AI_MCP_BEHIND_BASIC_AUTH" name="AI_MCP_BEHIND_BASIC_AUTH" value="1"'.($behindbasicauth ? ' checked' : '').' onchange="this.form.submit();">';
 	print ' <label for="AI_MCP_BEHIND_BASIC_AUTH">'.$form->textwithpicto($langs->trans("MCPServerBehindBasicAuth"), $langs->trans("MCPServerBehindBasicAuthHelp", $basicauthplaceholder)).'</label>';
