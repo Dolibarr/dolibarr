@@ -1675,6 +1675,9 @@ class Thirdparties extends DolibarrApi
 			$notification->$field = $this->_checkValForAPI($field, $value, $notification);
 		}
 
+		// The notification must remain attached to the thirdparty of the resource
+		$notification->socid = $id;
+
 		$event = $notification->event;
 		if (!$event) {
 			throw new RestException(500, 'Error creating Thirdparty Notification, request_data missing event');
@@ -1756,6 +1759,9 @@ class Thirdparties extends DolibarrApi
 			}
 			$notification->$field = $this->_checkValForAPI($field, $value, $notification);
 		}
+
+		// The notification must remain attached to the thirdparty of the resource
+		$notification->socid = $id;
 
 		$event = $notification->event;
 		$socid = $notification->socid;
@@ -2002,6 +2008,9 @@ class Thirdparties extends DolibarrApi
 			$account->$field = $this->_checkValForAPI('extrafields', $value, $account);
 		}
 
+		// The bank account must remain attached to the thirdparty of the resource
+		$account->socid = $id;
+
 		if ($account->create(DolibarrApiAccess::$user) < 0) {
 			throw new RestException(500, 'Error creating Company Bank account');
 		}
@@ -2069,6 +2078,9 @@ class Thirdparties extends DolibarrApi
 
 			$account->$field = $this->_checkValForAPI($field, $value, $account);
 		}
+
+		// The bank account must remain attached to the thirdparty of the resource
+		$account->socid = $id;
 
 		if (empty($account->rum)) {
 			require_once DOL_DOCUMENT_ROOT.'/compta/prelevement/class/bonprelevement.class.php';
