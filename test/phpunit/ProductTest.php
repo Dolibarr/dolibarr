@@ -322,4 +322,93 @@ class ProductTest extends CommonClassTest
 
 		$product->delete($user);
 	}
+
+	/**
+	 * testGetSellPriceReturnsNumericCustomerPrice
+	 *
+	 * With prices per customer, getSellPrice() must return the stored numeric prices, not values formatted
+	 * for display ("1,500.00" or "12,34567" are cast to 1 or 12 by the callers that compute amounts).
+	 *
+	 * @return	void
+	 */
+	public function testGetSellPriceReturnsNumericCustomerPrice()
+	{
+		global $conf, $user, $langs, $db, $mysoc;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+		$mysoc = $this->savmysoc;
+
+		require_once DOL_DOCUMENT_ROOT.'/product/class/productcustomerprice.class.php';
+
+		$options = array('PRODUIT_CUSTOMER_PRICES', 'PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES', 'PRODUIT_MULTIPRICES');
+		$saved = array();
+		foreach ($options as $option) {
+			$saved[$option] = getDolGlobalString($option);
+		}
+		$savedDecimalsUnit = getDolGlobalString('MAIN_MAX_DECIMALS_UNIT');
+		$conf->global->MAIN_MAX_DECIMALS_UNIT = '5';
+
+		$product = new Product($db);
+		$product->ref = 'PHPUNIT_GETSELLPRICE_'.dol_print_date(dol_now(), 'dayhourlog').'_'.uniqid();
+		$product->label = 'Test getSellPrice with customer price';
+		$product->price = 100;
+		$product->tva_tx = 20;
+		$product->status = 1;
+		$this->assertGreaterThan(0, $product->create($user), $product->errorsToString());
+
+		// Customer price HT and min price HT, VAT 20% => expected pu_ht, pu_ttc, price_min, price_min_ttc
+		$cases = array(
+			'1500' => array('price' => 1500, 'price_min' => 1200, 'expected' => array(1500.0, 1800.0, 1200.0, 1440.0)),
+			'12.34567' => array('price' => 12.34567, 'price_min' => 10, 'expected' => array(12.34567, 14.8148, 10.0, 12.0)),
+		);
+		$expected = array();
+		$result = array();
+		foreach ($cases as $key => $case) {
+			$thirdparty = new Societe($db);
+			$thirdparty->name = 'TEST GETSELLPRICE '.$key.' '.uniqid();
+			$thirdparty->client = 1;
+			$thirdparty->status = 1;
+			$thirdparty->code_client = -1;
+			$this->assertGreaterThan(0, $thirdparty->create($user), $thirdparty->errorsToString());
+
+			$prodcustprice = new ProductCustomerPrice($db);
+			$prodcustprice->fk_product = $product->id;
+			$prodcustprice->fk_soc = $thirdparty->id;
+			$prodcustprice->price = (string) $case['price'];
+			$prodcustprice->price_min = (string) $case['price_min'];
+			$prodcustprice->price_base_type = 'HT';
+			$prodcustprice->tva_tx = '20';
+			$prodcustprice->recuperableonly = 0;
+			$prodcustprice->localtax1_tx = 0;
+			$prodcustprice->localtax2_tx = 0;
+			$prodcustprice->date_begin = dol_now() - 2 * 86400;
+			$prodcustprice->date_end = dol_now() + 30 * 86400;
+			$this->assertGreaterThan(0, $prodcustprice->create($user), $prodcustprice->errorsToString());
+
+			// The customer price is read by 2 different branches of getSellPrice()
+			foreach (array('PRODUIT_CUSTOMER_PRICES', 'PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES') as $mode) {
+				foreach ($options as $option) {
+					$conf->global->$option = ($option == $mode ? '1' : '0');
+				}
+				$res = $product->getSellPrice($mysoc, $thirdparty, 0);
+
+				$values = array();
+				foreach (array('pu_ht', 'pu_ttc', 'price_min', 'price_min_ttc') as $field) {
+					// A value formatted for display, like "1,500.00", is not numeric
+					$values[] = is_numeric($res[$field]) ? (float) $res[$field] : $res[$field];
+				}
+				$expected[$mode.' '.$key] = $case['expected'];
+				$result[$mode.' '.$key] = $values;
+			}
+		}
+		foreach ($options as $option) {
+			$conf->global->$option = $saved[$option];
+		}
+		$conf->global->MAIN_MAX_DECIMALS_UNIT = $savedDecimalsUnit;
+
+		print __METHOD__." result=".json_encode($result)."\n";
+		$this->assertSame($expected, $result);
+	}
 }
