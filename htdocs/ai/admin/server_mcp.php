@@ -34,6 +34,8 @@ require '../../main.inc.php';
  * @var Translate $langs
  * @var User $user
  * @var Form $form
+ *
+ * @var string $dolibarr_api_count_always_enabled
  */
 require_once DOL_DOCUMENT_ROOT . "/core/lib/admin.lib.php";
 require_once DOL_DOCUMENT_ROOT . "/core/class/html.form.class.php";
@@ -190,6 +192,13 @@ if ($action == 'update_external') {
 	$page_y = GETPOSTINT('page_y');
 	header("Location: ".$_SERVER["PHP_SELF"]."?mainmenu=home".($mcpuserid > 0 ? '&mcpuserid='.$mcpuserid : '').($page_y > 0 ? '&page_y='.$page_y : ''));
 	exit;
+}
+
+// Enable/disable the counting of calls (only when not forced from conf.php). Same constant as on the setup page of module API.
+if ($action == 'setenablecount' && empty($dolibarr_api_count_always_enabled)) {
+	if (dolibarr_set_const($db, 'API_ENABLE_COUNT_CALLS', GETPOSTINT('status'), 'chaine', 0, '', 0) <= 0) {
+		dol_print_error($db);
+	}
 }
 
 // Purge the cache file of the MCP tool definitions, so the next request rebuilds it
@@ -497,6 +506,24 @@ if (getDolGlobalString('AI_MCP_ENABLED')) {
 	print '<td></td>';
 	print '</tr>';
 
+	// Counting of calls, visible on the card of the user owning the key
+	print '<tr class="oddeven">';
+	print '<td>'.$langs->trans("API_ENABLE_COUNT_CALLS").'</td>';
+	print '<td>';
+	if (!empty($dolibarr_api_count_always_enabled)) {
+		print img_picto($langs->trans("AlwaysEnabled"), 'switch_on', 'class="opacitymedium"');
+	} else {
+		$urlenablecount = $_SERVER['PHP_SELF'].'?action=setenablecount&token='.newToken().($mcpuserid > 0 ? '&mcpuserid='.((int) $mcpuserid) : '');
+		if (getDolGlobalInt('API_ENABLE_COUNT_CALLS')) {
+			print '<a class="reposition" href="'.$urlenablecount.'&status=0">'.img_picto($langs->trans("Activated"), 'switch_on').'</a>';
+		} else {
+			print '<a class="reposition" href="'.$urlenablecount.'&status=1">'.img_picto($langs->trans("Disabled"), 'switch_off').'</a>';
+		}
+	}
+	print '</td>';
+	print '<td></td>';
+	print '</tr>';
+
 	print '</table>';
 	print '</div>';
 
@@ -540,7 +567,7 @@ if (getDolGlobalString('AI_MCP_ENABLED')) {
 	print '<br>';
 
 	// Command line to declare the MCP server into Mistral Vibe, the key being read from its .env file
-	print '<strong>' . $langs->trans("MistralVibeConfig") . '</strong><br>';
+	print '<br><strong>' . $langs->trans("MistralVibeConfig") . '</strong><br>';
 	print '<pre style="background:#333; color:#fff; padding:10px; border-radius:4px; overflow:auto; margin-top:10px; white-space: break-spaces;">';
 	if ($behindbasicauth) {
 		echo htmlspecialchars('vibe mcp add '.$mcpservername.' --url '.$endpoint.' --transport streamable-http --header \'Authorization=Basic '.$basicauthvalue.'\' --header \'DOLAPIKEY='.($apiKey ? $apiKey : "YOUR_KEY_HERE").'\'');
