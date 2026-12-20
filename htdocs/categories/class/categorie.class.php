@@ -1533,7 +1533,7 @@ class Categorie extends CommonObject
 	/**
 	 * 	Returns all categories
 	 *
-	 *	@param	null|int|string	$type		Type of category (0, 1, ... or a key of MAP_ID like 'supplier')
+	 *	@param	int|string|null	$type		Type of category (0, 1, ...) or its code (Categorie::TYPE_SUPPLIER...)
 	 *	@param	boolean		$parent		Just parent categories if true
 	 *	@return	array<int,Categorie>|int<-1,-1>	Table of Object Category, -1 on error
 	 */

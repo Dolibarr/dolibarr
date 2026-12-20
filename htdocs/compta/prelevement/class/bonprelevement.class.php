@@ -622,6 +622,14 @@ class BonPrelevement extends CommonObject
 			$sql .= " AND statut = " . self::STATUS_TRANSFERED;
 
 			$resql = $this->db->query($sql);
+			// Order already credited (double submit, concurrent request) -> no payment created twice
+			if ($resql && $this->db->affected_rows($resql) != 1) {
+				$langs->load('withdrawals');
+				$this->error = $langs->trans('WithdrawalCantBeCreditedTwice');
+				dol_syslog(get_class($this)."::set_infocredit order ".$this->id." is no longer in status transferred, nothing done", LOG_WARNING);
+				$this->db->rollback();
+				return -1;
+			}
 			if ($resql) {
 				$langs->load('withdrawals');
 				$subject = $langs->trans("InfoCreditSubject", $this->ref);
@@ -2130,7 +2138,7 @@ class BonPrelevement extends CommonObject
 					//$sql .= " pl.code_banque as cb, pl.code_guichet as cg, pl.number as cc, ";
 					$sql .= " pl.client_nom as nom, pl.amount as somme, pl.fk_prelevement_demande,";
 					$sql .= " s.ref as reffac,";
-					$sql .= " p.fk_salary as idfac,";
+					$sql .= " p.fk_salary as idfac, '' as code, '' as fac_ref_supplier,";	// code and fac_ref_supplier are read for supplier invoices only
 					$sql .= " rib.rowid, rib.datec, rib.iban_prefix as iban, rib.bic as bic, rib.rowid as drum, '' as rum, '' as date_rum";
 					$sql .= " FROM";
 					$sql .= " " . MAIN_DB_PREFIX . "prelevement_lignes as pl,";

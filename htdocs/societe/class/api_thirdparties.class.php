@@ -29,6 +29,7 @@
 use Luracast\Restler\RestException;
 
 require_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/societe/class/societestats.class.php';
 
 /**
  * API class for thirdparties
@@ -53,6 +54,11 @@ class Thirdparties extends DolibarrApi
 	public $company;
 
 	/**
+	 * @var SocieteStats|null Statistics helper
+	 */
+	public $societestats;
+
+	/**
 	 * Constructor
 	 */
 	public function __construct()
@@ -67,6 +73,9 @@ class Thirdparties extends DolibarrApi
 		require_once DOL_DOCUMENT_ROOT.'/core/class/notify.class.php';
 
 		$this->company = new Societe($this->db);
+		if (is_object(DolibarrApiAccess::$user)) {
+			$this->societestats = new SocieteStats($this->db, DolibarrApiAccess::$user);
+		}
 
 		if (getDolGlobalString('SOCIETE_EMAIL_MANDATORY')) {
 			static::$FIELDS[] = 'email';
@@ -80,7 +89,7 @@ class Thirdparties extends DolibarrApi
 	 *
 	 * @since	3.8.0	Initial implementation
 	 *
-	 * @param	int		$id				ID of the third party to load
+	 * @param	int		$id				ID of the third party to load (use 0 to get a specimen record)
 	 * @return	Object					Object with cleaned properties
 	 *
 	 * @throws	RestException
@@ -261,7 +270,12 @@ class Thirdparties extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve third parties : '.$this->db->lasterror());
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('t' => 'societe'));
+			if ($errorcol !== '') {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
+			dol_syslog(__METHOD__.' SQL error when retrieving third parties list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieve third parties');
 		}
 		if (!count($obj_ret)) {
 			$message = '';
@@ -302,6 +316,44 @@ class Thirdparties extends DolibarrApi
 		}
 
 		return $obj_ret;
+	}
+
+	/**
+	 * Return statistics on third parties grouped by a dimension
+	 *
+	 * @since	25.0.0	Initial implementation
+	 *
+	 * @param	string	$dimension	Grouping dimension: country, region, state, town or month
+	 * @param	int		$year		Year used only with dimension=month (0 = all years, grouped by year)
+	 * @param	int		$format		Month label format used only with dimension=month and year>0: 0=translated name, 1=month number, 2=first letter
+	 * @return	array<int, mixed>	Array of statistics
+	 *
+	 * @url		GET		stats
+	 *
+	 * @throws	RestException	400	Invalid dimension
+	 * @throws	RestException	403	Access denied
+	 */
+	public function getStats($dimension = 'country', $year = 0, $format = 1)
+	{
+		if (!is_object(DolibarrApiAccess::$user) || !DolibarrApiAccess::$user->hasRight('societe', 'lire')) {
+			throw new RestException(403);
+		}
+		// Geographical statistics are on all third parties: external users are not allowed, as on the stats page
+		if (DolibarrApiAccess::$user->socid > 0) {
+			throw new RestException(403);
+		}
+
+		$dimension = dol_strtolower((string) $dimension);
+		$allowed = array('country', 'region', 'state', 'town', 'month');
+		if (!in_array($dimension, $allowed, true)) {
+			throw new RestException(400, 'Invalid dimension. Allowed values: '.implode(', ', $allowed));
+		}
+
+		if (!is_object($this->societestats)) {
+			$this->societestats = new SocieteStats($this->db, DolibarrApiAccess::$user);
+		}
+
+		return $this->societestats->getByDimension($dimension, (int) $year, (int) $format);
 	}
 
 	/**

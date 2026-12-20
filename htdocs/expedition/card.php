@@ -971,6 +971,7 @@ if (empty($reshook)) {
 					$update_done = false;
 					$line = new ExpeditionLigne($db);
 					$line->fk_expedition = $object->id;
+					$line->origin_id = $origin_id;
 
 					// Extrafields Lines
 					$line->array_options = $extrafields->getOptionalsFromPost($object->table_element_line);
@@ -1262,7 +1263,7 @@ if (empty($reshook)) {
 		}
 
 		if (!$error && isModEnabled('variants') && $prod_entry_mode != 'free') {
-			if ($combinations = GETPOST('combinations', 'array')) {
+			if ($combinations = array_filter(GETPOST('combinations', 'array'))) {
 				// Check if there is a product with the given combination
 				$prodcomb = new ProductCombination($db);
 
@@ -2305,7 +2306,7 @@ if ($action == 'create' && $usercancreate) {
 
 									$inputName = 'qtyl' . $indiceAsked . '_' . $subj;
 									if (GETPOSTISSET($inputName)) {
-										$deliverableQty = GETPOST($inputName, 'int');
+										$deliverableQty = GETPOSTFLOAT($inputName, 'MS');
 									}
 
 									$tooltipClass = $tooltipTitle = '';
@@ -2442,7 +2443,7 @@ if ($action == 'create' && $usercancreate) {
 
 										$inputName = 'qtyl'.$indiceAsked.'_'.$subj;
 										if (GETPOSTISSET($inputName)) {
-											$deliverableQty = GETPOSTINT($inputName);
+											$deliverableQty = GETPOSTFLOAT($inputName, 'MS');
 										}
 										$qtylValue = $deliverableQty;
 										if (getDolGlobalBool('SHIPMENT_DONT_PREFILL_QTY', false)) {
@@ -2564,7 +2565,7 @@ if ($action == 'create' && $usercancreate) {
 
 										$inputName = 'qtyl' . $indiceAsked . '_' . $subj;
 										if (GETPOSTISSET($inputName)) {
-											$deliverableQty = GETPOSTINT($inputName);
+											$deliverableQty = GETPOSTFLOAT($inputName, 'MS');
 										}
 
 										$tooltipClass = $tooltipTitle = '';
@@ -3379,6 +3380,12 @@ if ($action == 'create' && $usercancreate) {
 			$sql .= " WHERE e.entity IN (" . getEntity('expedition') . ")";
 			$sql .= " AND obj.fk_" . $db->sanitize((string) $origin) . " = " . ((int) $origin_id);
 			$sql .= " AND obj.rowid = ed.fk_elementdet";
+			if ($origin == 'commande') {
+				// The element_type of an order line can be 'commande' or 'order' depending on the code path that created it
+				$sql .= " AND ed.element_type IN ('commande', 'order')";
+			} else {
+				$sql .= " AND ed.element_type = '" . $db->escape($origin) . "'";
+			}
 			$sql .= " AND ed.fk_expedition = e.rowid";
 			//if ($filter) $sql.= $filter;
 			$sql .= " ORDER BY obj.fk_product";

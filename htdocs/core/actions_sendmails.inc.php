@@ -53,6 +53,13 @@
 
 
 /*
+ * Select a template in email form
+ */
+if (GETPOST('modelselected', 'alpha')) {
+	$action = 'presend';
+}
+
+/*
  * Add file in email form
  */
 if (GETPOST('addfile', 'alpha')) {

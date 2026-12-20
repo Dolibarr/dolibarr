@@ -68,7 +68,7 @@ class Proposals extends DolibarrApi
 	 *
 	 * @since	5.0.0	Initial implementation
 	 *
-	 * @param   int         $id				ID of commercial proposal
+	 * @param   int         $id				ID of commercial proposal (use 0 to get a specimen record)
 	 * @param   int         $contact_list	0: Returned array of contacts/addresses contains all properties, 1: Return array contains just id
 	 * @return  Object						Object with cleaned properties
 	 *
@@ -137,10 +137,14 @@ class Proposals extends DolibarrApi
 		if (!DolibarrApiAccess::$user->hasRight('propal', 'lire')) {
 			throw new RestException(403);
 		}
-		if (empty($id) && empty($ref) && empty($ref_ext)) {
-			throw new RestException(400, 'No ID or Ref provided');
+		if ($id == 0 && $ref == '' && $ref_ext == '') {
+			$result = $this->propal->initAsSpecimen();
+		} else {
+			if (empty($id) && empty($ref) && empty($ref_ext)) {
+				throw new RestException(400, 'No ID or Ref provided');
+			}
+			$result = $this->propal->fetch($id, $ref, $ref_ext);
 		}
-		$result = $this->propal->fetch($id, $ref, $ref_ext);
 		if (!$result) {
 			throw new RestException(404, 'Commercial Proposal not found');
 		}

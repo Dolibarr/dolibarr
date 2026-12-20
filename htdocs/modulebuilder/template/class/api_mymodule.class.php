@@ -63,7 +63,7 @@ class MyModuleApi extends DolibarrApi
 	 *
 	 * Return an array with myobject information
 	 *
-	 * @param	int		$id				ID of myobject
+	 * @param	int		$id				ID of myobject (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 * @phan-return	MyObject			Object with cleaned properties
 	 * @phpstan-return	MyObject			Object with cleaned properties
@@ -84,8 +84,12 @@ class MyModuleApi extends DolibarrApi
 			throw new RestException(403, 'Access to instance id='.$id.' of object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
-		$result = $this->myobject->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->myobject->initAsSpecimen();
+		} else {
+			$result = $this->myobject->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'MyObject not found');
 		}
 

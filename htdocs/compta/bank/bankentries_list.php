@@ -79,6 +79,11 @@ $contextpage = 'bankentrieslist';
 $massaction = GETPOST('massaction', 'alpha');
 $optioncss = GETPOST('optioncss', 'aZ09');
 $mode = GETPOST('mode', 'aZ');
+// Compatibility with old links using action=reconcile: the reconcile view is now a mode, so actions like addline can be used inside it
+if ($action == 'reconcile') {
+	$mode = 'reconcile';
+	$action = '';
+}
 
 $dateop = dol_mktime(12, 0, 0, GETPOSTINT("opmonth"), GETPOSTINT("opday"), GETPOSTINT("opyear"));
 $search_debit = GETPOST("search_debit", 'alpha');
@@ -169,7 +174,7 @@ $arrayfields = array(
 	'balancebefore' => array('label' => $langs->trans("BalanceBefore"), 'checked' => '0', 'position' => 110),
 	'balance' => array('label' => $langs->trans("Balance"), 'checked' => '1', 'position' => 120),
 	'b.num_releve' => array('label' => $langs->trans("AccountStatement"), 'checked' => '1', 'position' => 130),
-	'b.conciliated' => array('label' => $langs->trans("BankLineReconciled"), 'enabled' => (string) (int) $object->rappro, 'checked' => ($action == 'reconcile' ? '1' : '0'), 'position' => 140),
+	'b.conciliated' => array('label' => $langs->trans("BankLineReconciled"), 'enabled' => (string) (int) $object->rappro, 'checked' => ($mode == 'reconcile' ? '1' : '0'), 'position' => 140),
 );
 // Extra fields
 include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_array_fields.tpl.php';
@@ -250,6 +255,21 @@ if (empty($reshook)) {
 	include DOL_DOCUMENT_ROOT.'/core/actions_massactions.inc.php';
 }
 
+// Keep in sync with core/ajax/bankconciliate.php
+if (in_array($action, ['doprev', 'donext', 'dvprev', 'dvnext']) && ($user->hasRight('banque', 'modifier') || $user->hasRight('banque', 'consolidate'))) {
+	$bankline = new AccountLine($db);
+	$lineid = GETPOSTINT('rowid');
+	if ($action == 'doprev') {	// Test on permission already done
+		$bankline->dateo_previous($lineid);
+	} elseif ($action == 'donext') {	// Test on permission already done
+		$bankline->dateo_next($lineid);
+	} elseif ($action == 'dvprev') {	// Test on permission already done
+		$bankline->datev_previous($lineid);
+	} else {
+		$bankline->datev_next($lineid);
+	}
+}
+
 $rowids = GETPOST('rowid', 'array:int');
 
 // Conciliation
@@ -295,7 +315,7 @@ if ((GETPOST('confirm_savestatement', 'alpha') || GETPOST('confirm_reconcile', '
 	}
 
 	if (!$error) {
-		$param = 'action=reconcile&contextpage=banktransactionlist&id='.((int) $object->id).'&search_account='.((int) $object->id);
+		$param = 'mode=reconcile&contextpage=banktransactionlist&id='.((int) $object->id).'&search_account='.((int) $object->id);
 		if ($page) {
 			$param .= '&page='.urlencode((string) ($page));
 		}
@@ -395,7 +415,12 @@ if (GETPOST('save') && !$cancel && $user->hasRight('banque', 'modifier')) {
 		$insertid = $objecttmp->addline((int) $dateop, $operation, $label, (float) $amount, $num_chq, ($cat1 > 0 ? $cat1 : 0), $user, '', '', $search_accountancy_code);
 		if ($insertid > 0) {
 			setEventMessages($langs->trans("RecordSaved"), null, 'mesgs');
-			header("Location: ".$_SERVER['PHP_SELF'].($id ? "?id=".$id : ''));
+			$urltoredirect = $_SERVER['PHP_SELF'].($id ? "?id=".$id : '');
+			if ($mode == 'reconcile') {
+				// Go back to the reconcile view, with the same filter on reconciled lines and the same sort
+				$urltoredirect = dolBuildUrl($_SERVER['PHP_SELF'], array('id' => $id, 'mode' => 'reconcile', 'search_account' => $id, 'search_conciliated' => $search_conciliated, 'sortfield' => $sortfield, 'sortorder' => $sortorder));
+			}
+			header("Location: ".$urltoredirect);
 			exit;
 		} else {
 			setEventMessages($object->error, $object->errors, 'errors');
@@ -415,7 +440,7 @@ if ($action == 'confirm_deleteonreconcile' && $confirm == 'yes' && $user->hasRig
 		setEventMessages('RecordDeleted', null, 'mesgs');
 	}
 
-	$action = 'reconcile';
+	$action = '';	// We stay in the reconcile view thanks to mode=reconcile
 }
 
 if ($action == 'confirm_delete' && $confirm == 'yes' && $user->hasRight('banque', 'modifier')) {
@@ -531,8 +556,8 @@ if (GETPOSTINT("search_thirdparty")) {
 if ($optioncss != '') {
 	$param .= '&optioncss='.urlencode($optioncss);
 }
-if ($action == 'reconcile' || $action == 'confirm_deleteonreconcile') {
-	$param .= '&action=reconcile';
+if ($mode == 'reconcile') {
+	$param .= '&mode=reconcile';
 }
 $totalarray = array(
 	'nbfield' => 0,
@@ -570,7 +595,7 @@ if ($id > 0 || !empty($ref)) {
 	// Bank card
 	$head = bank_prepare_head($object);
 	$activetab = 'journal';
-	if ($action == 'reconcile' || $action == 'confirm_deleteonreconcile') {
+	if ($mode == 'reconcile') {
 		$activetab = 'reconcile';
 	}
 	print dol_get_fiche_head($head, $activetab, $langs->trans("FinancialAccount"), 0, 'account');
@@ -798,6 +823,7 @@ if ($resql) {
 	print '<input type="hidden" name="page" value="'.$page.'">';
 	print '<input type="hidden" name="id" value="'.$id.'">';
 	print '<input type="hidden" name="ref" value="'.$ref.'">';
+	print '<input type="hidden" name="page_y" value="">';
 	if (GETPOSTINT('bid')) {
 		print '<input type="hidden" name="bid" value="'.GETPOSTINT("bid").'">';
 	}
@@ -904,7 +930,7 @@ if ($resql) {
 				if (!getDolGlobalString('BANK_USE_OLD_VARIOUS_PAYMENT')) {	// Default is to record miscellaneous direct entries using miscellaneous payments
 					$newcardbutton = dolGetButtonTitle($langs->trans('AddBankRecord'), '', 'fa fa-plus-circle', DOL_URL_ROOT.'/compta/bank/various_payment/card.php?action=create&accountid='.urlencode($search_account).'&backtopage='.urlencode($_SERVER['PHP_SELF'].'?id='.urlencode($search_account)), '', $user->hasRight('banque', 'modifier'));
 				} else { // If direct entries is not done using miscellaneous payments
-					$newcardbutton = dolGetButtonTitle($langs->trans('AddBankRecord'), '', 'fa fa-plus-circle', $_SERVER["PHP_SELF"].'?action=addline&token='.newToken().'&page='.$page.$param, '', $user->hasRight('banque', 'modifier'));
+					$newcardbutton = dolGetButtonTitle($langs->trans('AddBankRecord'), '', 'fa fa-plus-circle', $_SERVER["PHP_SELF"].'?action=addline&token='.newToken().'&page='.$page.$param.($sortfield ? '&sortfield='.urlencode($sortfield) : '').($sortorder ? '&sortorder='.urlencode($sortorder) : ''), '', $user->hasRight('banque', 'modifier'));
 				}
 			}
 		} else {
@@ -914,7 +940,7 @@ if ($resql) {
 
 	$morehtml = '';
 
-	if ($action != 'addline' && $action != 'reconcile' && $action != 'confirm_deleteonreconcile') {
+	if ($action != 'addline' && $mode != 'reconcile') {
 		$morehtml .= $buttonreconcile;
 	}
 
@@ -929,7 +955,7 @@ if ($resql) {
 	print_barre_liste($langs->trans("BankTransactions"), $page, $_SERVER["PHP_SELF"], $param, $sortfield, $sortorder, $massactionbutton.$morehtml, $num, $nbtotalofrecords, $picto, 0, $morehtmlright, '', $limit, 0, 0, 1);
 
 	// Form to reconcile
-	if ($user->hasRight('banque', 'consolidate') && ($action == 'reconcile' || $action == 'confirm_deleteonreconcile')) {
+	if ($user->hasRight('banque', 'consolidate') && $mode == 'reconcile') {
 		// Show last bank statements
 		$nbmax = 12; // We show last 12 receipts (so we can have more than one year)
 		$listoflastreceipts = '';
@@ -962,7 +988,7 @@ if ($resql) {
 
 		print '<!-- form with reconciliation input -->'."\n";
 		print '<div class="valignmiddle inline-block" style="padding-right: 20px;">';
-		if (getDolGlobalInt('NW_RECEIPTNUMBERFORMAT')) {
+		if (getDolGlobalInt('NO_RECEIPTNUMBERFORMAT')) {
 			print '<strong>'.$langs->trans("InputReceiptNumber").'</strong>: ';
 			print '<input class="flat width100 center" id="num_releve" list="num_releve_list" name="num_releve" type="text" value="'.(GETPOST('num_releve') ? GETPOST('num_releve') : '').'">';
 		} else {
@@ -1099,10 +1125,10 @@ if ($resql) {
 	$varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
 	$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column);  // This also change content of $arrayfields with user setup
 	$selectedfields = ($mode != 'kanban' ? $htmlofselectarray : '');
-	$selectedfields .= (($action == 'reconcile' || $action == 'confirm_deleteonreconcile') ? $form->showCheckAddButtons('checkforselect', 1) : '');
+	$selectedfields .= (($mode == 'reconcile') ? $form->showCheckAddButtons('checkforselect', 1) : '');
 
-	// When action is 'reconcile', we force to have the column num_releve always enabled (otherwise we can't make reconciliation).
-	if ($action == 'reconcile' || $action == 'confirm_deleteonreconcile') {
+	// When mode is 'reconcile', we force to have the column num_releve always enabled (otherwise we can't make reconciliation).
+	if ($mode == 'reconcile') {
 		$arrayfields['b.num_releve']['checked'] = 1;
 	}
 
@@ -1363,7 +1389,7 @@ if ($resql) {
 			$balancecalculated = true;
 
 			// Output a line with start balance
-			if ($user->hasRight('banque', 'consolidate') && ($action == 'reconcile' || $action == 'confirm_deleteonreconcile')) {
+			if ($user->hasRight('banque', 'consolidate') && $mode == 'reconcile') {
 				$tmpnbfieldbeforebalance = 0;
 				$tmpnbfieldafterbalance = 0;
 				$balancefieldfound = 0;
@@ -1482,7 +1508,7 @@ if ($resql) {
 		$banklinestatic->amount = $objp->amount;
 
 		// Lines that can be reconciled use the intuitive row selection (Ctrl/Shift+click, and single click if MAIN_ROW_SINGLECLICK_TOSELECT)
-		$lineselectable = (!$objp->conciliated && ($action == 'reconcile' || $action == 'confirm_deleteonreconcile'));
+		$lineselectable = (!$objp->conciliated && ($mode == 'reconcile'));
 
 		print '<tr class="oddeven'.($lineselectable ? ' row-with-select' : '').'" '.$backgroundcolor.'>';
 
@@ -1641,9 +1667,9 @@ if ($resql) {
 			print "</span>";
 			print '&nbsp;';
 			print '<span class="inline-block">';
-			print '<a class="ajaxforbankoperationchange" href="'.$_SERVER['PHP_SELF'].'?action=doprev&amp;account='.$objp->bankid.'&amp;rowid='.$objp->rowid.'">';
+			print '<a class="ajaxforbankoperationchange" href="'.$_SERVER['PHP_SELF'].'?action=doprev&amp;token='.newToken().'&amp;account='.$objp->bankid.'&amp;rowid='.$objp->rowid.'">';
 			print img_edit_remove()."</a> ";
-			print '<a class="ajaxforbankoperationchange" href="'.$_SERVER['PHP_SELF'].'?action=donext&amp;account='.$objp->bankid.'&amp;rowid='.$objp->rowid.'">';
+			print '<a class="ajaxforbankoperationchange" href="'.$_SERVER['PHP_SELF'].'?action=donext&amp;token='.newToken().'&amp;account='.$objp->bankid.'&amp;rowid='.$objp->rowid.'">';
 			print img_edit_add()."</a>";
 			print '</span>';
 			print "</td>\n";
@@ -1660,9 +1686,9 @@ if ($resql) {
 			print "</span>";
 			print '&nbsp;';
 			print '<span class="inline-block">';
-			print '<a class="ajaxforbankoperationchange" href="'.$_SERVER['PHP_SELF'].'?action=dvprev&amp;account='.$objp->bankid.'&amp;rowid='.$objp->rowid.'">';
+			print '<a class="ajaxforbankoperationchange" href="'.$_SERVER['PHP_SELF'].'?action=dvprev&amp;token='.newToken().'&amp;account='.$objp->bankid.'&amp;rowid='.$objp->rowid.'">';
 			print img_edit_remove()."</a> ";
-			print '<a class="ajaxforbankoperationchange" href="'.$_SERVER['PHP_SELF'].'?action=dvnext&amp;account='.$objp->bankid.'&amp;rowid='.$objp->rowid.'">';
+			print '<a class="ajaxforbankoperationchange" href="'.$_SERVER['PHP_SELF'].'?action=dvnext&amp;token='.newToken().'&amp;account='.$objp->bankid.'&amp;rowid='.$objp->rowid.'">';
 			print img_edit_add()."</a>";
 			print '</span>';
 			print "</td>\n";
@@ -1917,10 +1943,8 @@ if ($resql) {
 				}
 			}
 			if ($user->hasRight('banque', 'modifier')) {
-				// Strip the surrounding & so the leading action= we put first stays the only action= in the URL.
-				// Without this the URL ends up with two action= params; PHP picks the last one and the page silently switches to 'reconcile' instead of 'delete'.
-				$parambis = preg_replace('/&?action=(reconcile|confirm_deleteonreconcile)(&|$)/', '\2', $param);
-				print '<a href="'.$_SERVER["PHP_SELF"].'?action='.($action == 'reconcile' ? 'confirm_deleteonreconcile&confirm=yes' : 'delete').'&token='.newToken().'&rowid='.$objp->rowid.'&page='.$page.$parambis.($sortfield ? '&sortfield='.$sortfield : '').($sortorder ? '&sortorder='.$sortorder : '').'">';
+				// The reconcile view is kept with mode=reconcile that is inside $param
+				print '<a href="'.$_SERVER["PHP_SELF"].'?action='.($mode == 'reconcile' ? 'confirm_deleteonreconcile&confirm=yes' : 'delete').'&token='.newToken().'&rowid='.$objp->rowid.'&page='.$page.$param.($sortfield ? '&sortfield='.$sortfield : '').($sortorder ? '&sortorder='.$sortorder : '').'">';
 				print img_delete('', 'class="marginleftonly"');
 				print '</a>';
 			}
@@ -2015,7 +2039,7 @@ if ($resql) {
 
 	// Remember the lines ticked for reconciliation in the browser tab (per bank account), so that
 	// adding or deleting a line, changing page or reloading the page does not lose them.
-	if (($action == 'reconcile' || $action == 'confirm_deleteonreconcile') && !empty($conf->use_javascript_ajax)) {
+	if (($mode == 'reconcile') && !empty($conf->use_javascript_ajax)) {
 		print '<script nonce="'.getNonce().'">
 		$(document).ready(function() {
 			var key = "dol_bankreconcile_checked_'.((int) $object->id).'";

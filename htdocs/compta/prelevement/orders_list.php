@@ -378,19 +378,16 @@ if ($limit > 0 && $limit != $conf->liste_limit) {
 	$query += ['limit' => (int) $limit];
 }
 if ($search_ref) {
-	$param .= '&search_ref='.urlencode((string) $search_ref);
+	$query += ['search_ref' => $search_ref];
 }
 if ($search_amount) {
-	$param .= '&search_amount='.urlencode((string) $search_amount);
+	$query += ['search_amount' => $search_amount];
 }
 if ($optioncss != '') {
 	$query += ['optioncss' => $optioncss];
 }
 if ($search_id != '') {
 	$query += ['search_id' => $search_id];
-}
-if ($search_amount) {
-	$query += ['search_amount' => $search_amount];
 }
 if (is_array($search_status)) {
 	if (!empty($search_status)) {
