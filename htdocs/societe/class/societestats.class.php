@@ -133,7 +133,7 @@ class SocieteStats extends Stats
 	/**
 	 * Return the number of third parties created by year
 	 *
-	 * @return array<array{0:string, 1:int}> Array of nb each year
+	 * @return array<array{0:int, 1:int}> Array of nb each year
 	 */
 	public function getNbByYear()
 	{
