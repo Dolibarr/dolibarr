@@ -2730,8 +2730,8 @@ export function initAiAssistant(container) {
             }).catch(() => { list.innerHTML = '<div class="opacitymedium ai-sidebar-empty">' + t('AIError') + '</div>'; });
         }, 150);
     }
-    // Collapsible: "<<" in the column hides it, the header history button
-    // brings it back; the choice is remembered per browser. Narrow screens
+    // Collapsible: "<<" in the column hides it, the history button at the left
+    // edge brings it back; the choice is remembered per browser. Narrow screens
     // start collapsed (the column would eat the chat).
     function setSidebarCollapsed(collapsed) {
         if (!sidebar) return;
