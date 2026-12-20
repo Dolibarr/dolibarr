@@ -3,6 +3,467 @@ English Dolibarr ChangeLog
 --------------------------------------------------------------
 
 
+***** ChangeLog for 24.0.5 compared to 24.0.4 *****
+
+FIX: #19407 Protect reserved PRE payment code in dictionary
+FIX: #32243 Fix typo in mailing permission check that prevents targets CSV download
+FIX: #37712 Wrong $id in subscription card breaks link actions
+FIX: #38909 Use received date for supplier order agenda events
+FIX: #39670 Variants: price levels ignored when prices are per customer and per level
+FIX: #40343 Add a PHPUnit test for the depreciation plan and timezones
+FIX: #40343 Asset depreciation plan always empty on PostgreSQL
+FIX: #40343 Convert accelerated_depreciation_option to boolean on PostgreSQL
+FIX: #40343 Fix AssetTest on PostgreSQL (boolean columns)
+FIX: #40362 Show an error when a payment term cannot compute a due date
+FIX: #41647 literal <br> in plain text textareas (thirdparty and bank account addresses)
+FIX: #41878 Restore standalone delivery receipt lines
+FIX: #42271 Email template sender loses the address when written as "Name <email>"
+FIX: #42349 Use payment codes for social contribution bank lines
+FIX: #42554 Count every month of a personalized accounting report when the fiscal year does not start in January (backport of #42741)
+FIX: #42778 Preserve textual dictionary keys on activation
+FIX: #42778 Use string quoting only for code/code_iso dictionary keys on activation
+FIX: #42910 Check IBAN and BIC when saving a user bank account
+FIX: #42910 Report a failed save of a user bank account
+FIX: #43086 Photo banner order differs from Documents tab from pos 10
+FIX: #43121 Bank journal: subledger label of misc payments empty
+FIX: #43159 Editing a product cleared its default BOM when the BOM is in draft
+FIX: #43225 Inventory card loses the selected number of records per page
+FIX: #43238 Quadratus export: fields shifted when a label contains a char not handled by dol_string_unaccent
+FIX: #43253 Supplier documents: Subtotal setting ignored for the subtotal line actions
+FIX: #43307 API categories: return 404 when the category id is 0 (#43571)
+FIX: #43330 Editing a product erases its accounting code when the account is disabled
+FIX: #43333 TakePOS: Delete on an empty ticket shows warnings and does not return to the till
+FIX: #43354 API projects: return 404 when the project id is 0
+FIX: #43354 API projects: return 404 when the project id is 0 (#43551)
+FIX: #43356 API projects: check access to the project, not to an intervention, when adding a contact
+FIX: #43357 API projects: wrong total and duplicated rows in alltimespent pagination
+FIX: #43397 Allow six-character payment mode codes
+FIX: #43402 CSV export of miscellaneous journal crashes on discount entries
+FIX: #43403 Export draft journal of miscellaneous journal never downloads on PHP 8
+FIX: #43404 Undefined variable $formatexportset on draft export of journals
+FIX: #43416 BlockedLog: ProfId2 (SIRET) is mandatory for France only
+FIX: #43424 Avoid duplicate dashboard URL root
+FIX: #43424 Use native relative path mode
+FIX: #43620 API multicurrencies: check read right before fetching
+FIX: #43639 Apply the discount percent when invoicing time spent
+FIX: #43661 Document nullable leave workflow timestamps
+FIX: #43661 Serialize unset leave workflow dates as null
+FIX: #43666 Remove stray parenthesis from salary payments SQL
+FIX: #43670 Undefined variable $fk_element in the document list of an event
+FIX: #43709 Quadratus export: allow to keep the 'C'/'F' prefix on the alpha key
+FIX: #43717 API: atomic increment of API_COUNT_CALL for parallel calls
+FIX: #43758 Agenda month view first week row hidden by sticky header
+FIX: #43793 Double HTML encoding in project task tooltip
+FIX: #43835 Return 404 for missing salary payments
+FIX: #43836 Link the late task badge to its filtered task list
+FIX: #43843 Validate intervention API contact types
+FIX: #43844 Index the generated invoice PDF
+FIX: #43844 Keep ODT PDF generation in the document card
+FIX: #43844 Limit stable change to the tested invoice generator
+FIX: #43857 Check parent knowledge record when listing categories
+FIX: #43857 Use knowledge module entity access for categories
+FIX: #43858 Return 404 for knowledge record ID zero
+FIX: #43870 Asset depreciation skips missing fiscal years
+FIX: #43870 Fill gaps in asset depreciation (backport of 14728b923ec)
+FIX: #43876 Webhook API: admin only, like the webhook pages
+FIX: #43898 Workstations API: sqlfilters builds invalid SQL (no WHERE)
+FIX: #43907 No trigger prefix error for DOC_PREVIEW/DOC_DOWNLOAD on invoices
+FIX: #43913 Return 404 for an unknown donation
+FIX: #43921 Shipment card: changes to a lot/serial line were not saved
+FIX: #43947 Return 404 for categories of a missing MO
+FIX: #43951 BOM events missing from card and Agenda tab
+FIX: #43951 create events from the BOM Agenda tab with 'bom@bom'
+FIX: #43951 keep showing legacy 'bom' events on the BOM card
+FIX: #43951 migrate legacy 'bom' agenda events to 'bom@bom'
+FIX: #43951 move the 'bom' agenda events migration to a dedicated PR
+FIX: #43963 Asset documents tab and PDF use wrong subfolder
+FIX: #43963 Asset: generated PDF not shown and wrong count on Linked files tab (wrong directory)
+FIX: #44000 do not expose the SQL query in the error of Commande::fetch
+FIX: #44095 Cron by URL: deprecated dol_clone() warning on each run
+FIX: #44120 Webhook API list returns 404 instead of an empty list
+FIX: #44121 Webhook API sqlfilters always answers 503
+FIX: #44158 Email collector: email linked to contact id 2 when several contacts share the email
+FIX: #44163 PHP 8 warnings in accountancy expense report lines and journal
+FIX: #44195 No online payment link on the PDF of a fully paid invoice
+FIX: #44208 Undefined property $how_many_max in HRM compare
+FIX: #44216 Supplier order list ignores the sales representative restriction
+FIX: #44219 Loan schedule shows the interest twice right after Create
+FIX: #44220 Accounting balance: total row sums only the current page
+FIX: #44221 Module Builder editor must not filter .lang/.sql as HTML
+FIX: #44251 Set a valid IPP natural language
+FIX: #44258 Log tooltip traces only in debug mode
+FIX: #44258 Show the JS console help only in debug mode
+FIX: #44267 Escape fields in the mailing recipient CSV export
+FIX: #44268 Honor lang when fetching a single country
+FIX: #44310 TakePOS split sale moves a line with its parent and child lines
+FIX: #44399 dol_is_url() returns true for any string
+FIX: #44442 Creating an invoice from a standalone shipment ends in a fatal error (backport of #41263 to 24.0)
+FIX: #44445 Email collector: filter withouttrackingidinmsgid kept only emails with a trackid
+FIX: #44448 Email collector: recordjoinpiece uses the prefix of its own operation
+FIX: #44500 dol_htmlcleanlastbr() loses the whole text when it contains a long run of line breaks
+FIX: #44525 Thirdparty website accounts: "Access denied" before "Record not found"
+FIX: - fix the description of the manufactured production displayed in the header of the pdf (case if the description is a html)
+FIX: BOM clone button refused by CSRF check when MAIN_SECURITY_CSRF_WITH_TOKEN is 3
+FIX: Expense report lines in VAT report by thirdparty
+FIX: Fatal error and missing permission check in checkVatGr.php
+FIX: Fatal error on agenda tab of order without order
+FIX: Fatal error on blockedlog archives for user without rights
+FIX: Fatal error on cron job and event tabs without object
+FIX: Fatal error on info tabs of supplier objects without object
+FIX: Fatal error on ticket tab of contract without contract
+FIX: Fetch users who can approve holiday (wrong right detection when in multi entity)
+FIX: Filter customer orders by date in virtual stock at a future date (#42694)
+FIX: Fix empty option on extrafield sellist when MAIN_EXTRAFIELDS_ENABLE_NEW_SELECT2 is activated who is displayed has raw text '&nbsp;' and not a space character
+FIX: Harden AI Assistant CRUD permissions and restore CSRF checks
+FIX: Infinite loop in dbtable.php convert actions on unknown field
+FIX: Intervention ref built without date by mod_pacific
+FIX: Loan info tab always empty, SQL of Loan::info() has no FROM
+FIX: Missing or unknown product on contact tab of product
+FIX: PDF total discount no longer counts unit price rounding as a discount
+FIX: Previous/next navigation broken on expense report payments
+FIX: Remove declaration of deleted box_members widget in modAdherent (#43516)
+FIX: Return 0 in fetchPerMvt() when the transaction is not found (#43558)
+FIX: SQL error in Societe::LoadSupplierCateg(), supplier categories never loaded
+FIX: Show record not found on pages called without a valid id
+FIX: Show record not found on shipment agenda and supplier order tab
+FIX: Sort of lines in VAT report by thirdparty
+FIX: Store TakePOS default cash account label and currency correctly
+FIX: Translation key LinkedToDolibarrThirdParty displayed on member list
+FIX: Translation keys displayed instead of labels on donation stats and payment
+FIX: Translation keys displayed instead of labels on several pages
+FIX: Wrong title and page class on contact tab of product
+FIX: product/price.php without product tried to write prices of product 0 (#43490)
+FIX: remove batch lines whose quantity rounds to zero
+FIX: reopening a fully received purchase order no longer claims a partial reception
+FIX: sanitize batch qty with price2num as suggested in review
+FIX: treat batch qty below stock precision as null
+FIX: AI assistant: keep all the text parts of a Gemini answer
+FIX: AJAX sellist extrafields on objects whose element differs from table_element
+FIX: API GET /tasks/{id}/timespent and /roles checked access on the wrong feature
+FIX: API access check on PUT and DELETE of donations used an unknown feature
+FIX: API access check on invoice contacts, template invoices and time spent used unknown features
+FIX: API accountancy export: FEC filename uses the current period
+FIX: API accountancy export: date_export of exported lines overwritten
+FIX: API accountancy export: invalid custom dates export everything
+FIX: API documents: DELETE leaves the file in the ECM index
+FIX: API documents: download of a directory returns an empty file
+FIX: API members, subscriptions, donations: limit=0 pagination fails
+FIX: API orders, proposals, invoices, thirdparties: limit=0 fails
+FIX: API products, stock movements, warehouses: limit=0 fails
+FIX: API projects, tasks, expense reports, holidays: limit=0 fails
+FIX: API recruitments: candidature list fails on unknown table
+FIX: API setup: public_holiday checks undefined permission holiday lire
+FIX: API supplier orders/invoices/proposals, receptions: limit=0 fails
+FIX: API token list: user filter makes the SQL request fail
+FIX: API users: GET groups/{id} with includepermissions=1 has no rights
+FIX: API users: GET groups/{id} with load_members=1 returns no members
+FIX: Accountancy - Clone and return accounting entries in current entity (multicompany compatibility)
+FIX: Add CSRF token on the edit link of dynamic price updaters
+FIX: Add CSRF token to bank operation/value date links
+FIX: Add line: "+" product/service button calls an undefined JS function
+FIX: Add line: untranslated title of the product/service creation popup
+FIX: Add missing permission checks on payment of social contributions, TakePOS getInvoice and project tasks ajax
+FIX: Add missing product access check on variant API update/delete
+FIX: Add missing translation keys (holiday, interventions, reception, inventory, variants, categories, propal)
+FIX: Add missing translation keys displayed as raw keys (batch 3)
+FIX: Add project access check into Interventions REST API post()
+FIX: Add thirdparty object check in paymentmodes page
+FIX: Agenda view per type: fatal error count(null) and no event shown
+FIX: Agenda: do not load the event owner when the event has none
+FIX: Agenda: entity filter on leave requests
+FIX: Agenda: event of a stock transfer shows Object deleted
+FIX: An invoice printed or downloaded can be set back to draft again
+FIX: An invoice printed or downloaded can be set back to draft or deleted again
+FIX: Asset accounting accounts are stored without checking they exist
+FIX: Asset depreciation plan depends on the timezone of the server
+FIX: Assets setup: preview of a PDF template gives a fatal error
+FIX: Attendee list of a conference: ambiguous column on search
+FIX: Avoid SQL errors in log when the Ticket module is enabled again
+FIX: Avoid false error message when BLOCKEDLOG_HMAC_KEY is missing on blockedlog list page
+FIX: BOM net needs cumulated quantities of different units without converting them
+FIX: Bank entries list: payment type filter lost when sorting
+FIX: Bank entries list: the payment type filter is lost when sorting or changing page
+FIX: Bind public TakePOS auto order flow to the session place and ignore forged invoice id
+FIX: Broken Object-Level Authorization in Agenda Events REST API post(): check access to the project before creating an event into it
+FIX: Broken Object-Level Authorization in Agenda Events REST API put(): check access also to the new project when it was changed
+FIX: Broken Object-Level Authorization in Interventions REST API put(): check access also to the new project when it was changed
+FIX: Broken Object-Level Authorization in Tasks REST API index(): limit task list to projects the user is allowed to see
+FIX: Broken Object-Level Authorization in Tasks REST API post(): check access to the project before creating a task into it
+FIX: Broken Object-Level Authorization in Tasks REST API put(): check access also to the new project when it was changed
+FIX: CEmailTemplate::create(): duplicate label check never ran
+FIX: CI: duplicated PR check workflows on stable branches
+FIX: CI: sanitize the ids of the IN clause of CUnits::unitConverterSameType()
+FIX: Cast the entity to int in the SQL of Conf::setValues()
+FIX: Check access to project of origin task when merging tasks
+FIX: Check access to the project of an event in AgendaEvents REST API
+FIX: Check permission to write project before using generic set actions in eventorganization lists
+FIX: Close anonymous file read via hashp in document.php and viewimage.php
+FIX: Closed shipment could not be classified as billed from its card
+FIX: Contact list: prospect level column never shown, hide contact name alias
+FIX: Contacts list not refreshed after choosing the thirdparty (getContacts sent without CSRF token)
+FIX: Contract card: page times out when the thirdparty has thousands of contracts
+FIX: Contract counters ignore entities shared by multicompany
+FIX: Contract numbering: compatibility with multicompany number sharing
+FIX: Contract service list ignores contract sharing
+FIX: Contract: getListOfContracts() lists contracts of other entities
+FIX: Convert search_ref and search_amount filters to query array in orders list
+FIX: Country filter not shown as selected on the list of partnerships
+FIX: Credit transfer of salaries: no warning on code and fac_ref_supplier when building the SEPA file
+FIX: Critical trouble in blockedlog: On high cuncurrency access, a note of deletion of the end of chain may be recorded when it is not true (false positive). This generate an error in the blocked log report.
+FIX: Customer invoice clone ignores MAIN_KEEP_REF_CUSTOMER_ON_CLONING
+FIX: Decode surrogate pairs in jsUnEscape
+FIX: Default contextpage of the list of salary payments was bomlist
+FIX: Deleting a payment fails when the accounting module is disabled
+FIX: Donation info tab: last modification date not shown
+FIX: Donation payment list: warning on each row
+FIX: Drag and drop of a file on a supplier payment is refused (403)
+FIX: Email form: pressing Enter into a field sends the email
+FIX: Email templates: a non admin user can't save his own templates
+FIX: Enable the multicurrency module in the test of a supplier invoice paid in its currency
+FIX: Endless accumulation of the time parameter on the login page with captcha
+FIX: Escape VAT number and country code reflected into checkVatPopup page
+FIX: Events block of a card: no PHP warning for an event without start date
+FIX: Expense report journal: canceled/refused reports are listed
+FIX: Export stock by lot: SQL error on "Latest movement" filter
+FIX: Export to PDF of the accounting balance fails when there is no date filter
+FIX: ExtraFields::update() logs a SQL error on every save (DROP/ADD of a unique index that does not change)
+FIX: Extrafields: no strtotime(null) deprecation on the first update of an object that has no extrafields line yet
+FIX: Filter lost when sorting the list of miscellaneous payments
+FIX: Filter lost when sorting the list of salaries
+FIX: Filter lost when sorting the list of services of contracts
+FIX: Filter lost when sorting the list of stock movements
+FIX: Filter on amount lost when sorting the list of salary payments
+FIX: Filter on product category lost when sorting the list of order lines
+FIX: Filter on product category lost when sorting the list of supplier invoices
+FIX: Filter on type of message lost when sorting the list of emailings
+FIX: Filters lost when sorting the list of VAT payments
+FIX: Filters lost when sorting the list of accounts of the chart of accounts
+FIX: Filters lost when sorting the list of direct debit orders
+FIX: Filters lost when sorting the list of leave movements (holiday log)
+FIX: Filters lost when sorting the list of lines of direct debit orders
+FIX: Filters lost when sorting the list of purchase orders
+FIX: Filters lost when sorting the list of subscriptions of members
+FIX: Filters lost when sorting the list of supplier invoices
+FIX: Filters lost when sorting the list of supplier price requests
+FIX: Filters lost when sorting the list of surveys
+FIX: Filters lost when sorting the list of users
+FIX: Filters on title and subject lost when sorting the list of emailings
+FIX: Fix PHPUnit test on PostgreSQL CI
+FIX: Full-day events from external iCal calendars shifted one day
+FIX: Generate valid SMTP MIME for inline images
+FIX: HRM setup: "Default" evaluation document model does not work
+FIX: Hide private ticket messages from external users into the ticket API read
+FIX: Holiday API refuse: stored XSS in refusal reason
+FIX: Holiday balances: filters lost when sorting a column
+FIX: Holiday card: escape refusal reason output with dolPrintLabel
+FIX: IDOR: restrict sales representatives to objects of thirdparties they can access
+FIX: Images: a corrupted or truncated image no longer ends in a fatal error when resized or rotated
+FIX: Import: apply the selected import profile on the mapping step
+FIX: Incoterms: no warning on "label" in the location autocompletion without the dictionary
+FIX: Install SQL scripts that never created their table (#39836)
+FIX: Installer: backport the phan annotations of inc.php from develop
+FIX: Installer: create the database user for the host of the GRANT
+FIX: Installer: decode an encrypted database password in conf()
+FIX: Installer: decode the database password with dolDecrypt() only
+FIX: Installer: load security.lib.php so conf() can call dolDecrypt()
+FIX: Intervention: update() did not save the thirdparty
+FIX: Invoice card: Delete tooltip swaps "sent by email" and "printed"
+FIX: Invoice creation: retained warranty percentage truncated
+FIX: Invoice line added before last line when a discount is applied
+FIX: Invoice line added before the last line when a discount is applied
+FIX: Invoice list: search filters lost on sort and pagination
+FIX: Invoice list: sort on "Generated from template" column fails
+FIX: Invoices: limit close_note input to 128 chars
+FIX: JS error opening a select2 combo with no id or a dot in its id
+FIX: Keep customer prices when retrying after a validation error
+FIX: Keep fractional progress when adding a situation invoice line
+FIX: Keep opportunity and billable time filters on the project list
+FIX: Keep payment term chosen when creating a deposit invoice
+FIX: LDAP groups sync: member DN with escaped characters
+FIX: Leave request list: "Modif. date" filter is ignored
+FIX: Leave request: message instead of SQL error when the description is too long
+FIX: Line order: detect the fk_parent_line field from the line class, not with a DDL request
+FIX: Lists: no PHP warning on the third-party type column when the third party has no type
+FIX: Login captcha was skipped when the username is outside the POST body
+FIX: Malformed link of the button Export to PDF on the accounting balance
+FIX: Mass action "Update price": percentage truncated to integer
+FIX: Mass actions: 2 messages shown as raw translation keys
+FIX: Member subscription paid by invoice: keep the payment bank line
+FIX: Member type: duplicate label check fails with a SQL error
+FIX: Members: reminder template erased when saving with reminder off
+FIX: Menu: no PHP warning on the invoice categories entries for a user without category permission
+FIX: Missing ownership check when deleting a direct debit or credit transfer request
+FIX: Move error messages to errors.lang and load it where they are used
+FIX: NPR VAT added to total when MAIN_ROUNDING_RULE_TOT is set
+FIX: Next situation from the new invoice form keeps previous progress
+FIX: Notice object ConferenceOrBooth converted to int on the list of attendees
+FIX: OpenID Connect login: do not keep an ajax call as page to come back to
+FIX: OpenID Connect login: restart the login once when the code was already used
+FIX: Order PDF: bank account block overlapped by the footer free text
+FIX: Order PDF: reduce to the 50 mm reservation when the bank account is shown
+FIX: Order PDF: remove a redundant comment
+FIX: PDF generation on multi-page subtotals title lines after rollbackTransaction
+FIX: PHPStan error that fails every pull request on 22.0: rerun CI (Travis infrastructure failure)
+FIX: Partnership card: access denied for non-admin users
+FIX: Persist the negative stock switch per entity
+FIX: Preserve contact ID when sorting messaging events
+FIX: Preserve expected stock when scanning a new inventory line
+FIX: Preserve the payment type when sorting supplier payments
+FIX: Prevent Google OAuth login when the id_token has no e-mail claim
+FIX: Privilege escalation: a non-admin user manager could take over the SuperAdmin account
+FIX: Product mass VAT change tool: SQL error when the old rate has no VAT code
+FIX: Project PDF beluga: unused query and warning in each section
+FIX: Project creation: "TODO Not yet implemented" printed as JS breaks the add thirdparty popup
+FIX: Project search-to-select ignored when typed text contains a space
+FIX: Project tasks: do not add an empty assignee when creating a task
+FIX: Project::loadTimeSpentMonth() drops last day of month in some TZ
+FIX: Proposal list: search filters lost on sort and pagination
+FIX: Protect users API against PII exposure (salary fields and HR personal information)
+FIX: Public conference and booth suggestion forms fail when several contacts share the email
+FIX: Public holidays not deducted on entities that do not share leave requests
+FIX: Receipt printer: default template prints raw tag names (unknown vatnumber and signaturehashstart tags)
+FIX: Reception PDF: lot/serial numbers of lines never printed
+FIX: Reception card: convert the dates of the other receptions with jdate()
+FIX: Reception: weight and dimensions truncated to integers on creation
+FIX: Recruitment: Send mail button no longer prefills candidate email
+FIX: Remove debug text 'aaaa' displayed after 'Assigned to' in the public ticket view
+FIX: Remove duplicated and broken entity filter lines in agenda SQL
+FIX: Remove the GROUP BY of the group list, no longer needed
+FIX: Rename attached files index on invoice validation outside the first entity
+FIX: Replenishment orders: search on user was ignored
+FIX: SQL error in fetch_users_approver_holiday() (missing space before UNION)
+FIX: SQL error when sorting the list of archives of unalterable logs
+FIX: SQL error when sorting the list of partnerships by town or country
+FIX: SQL injection into contact list search_roles filter
+FIX: Scheduled jobs: no warning on $conf->cron in the list when the module is disabled
+FIX: Scope recruitment candidature API list on the customer of the jobposition
+FIX: Select the mileage rate at range boundaries and for fractional distances
+FIX: Setup API: restrict module enable/disable to admin users
+FIX: Situation invoice: line progress changed on a validated invoice
+FIX: Stock transfer tabs: "Back to list" gives 404 or proposal list
+FIX: Stock transfer: decimal quantity of a line truncated
+FIX: Stored XSS in box_last_ticket: escape origin_email when printing it into the title attribute
+FIX: Substitution: __PROJECT_ID__, __PROJECT_REF__ and __PROJECT_NAME__ stay literal when the object has no project
+FIX: Subtotal lines shifted on supplier orders and invoices
+FIX: Supplier invoice paid in its currency stays partially paid because of a one cent conversion gap
+FIX: Supplier invoice: total discount always 0 (no column subprice)
+FIX: Supplier order ODT: price extrafields of another supplier/product
+FIX: Supplier order card: no empty error message when a form check stops adding a line
+FIX: Supplier order delete: "ReceptionExist" shown untranslated
+FIX: Supplier payment info tab: last modification not shown
+FIX: Supplier proposal card: show a message when the thirdparty can't be loaded
+FIX: Surveys: mass delete does nothing, id_sondage is not an integer
+FIX: Tag links of orders/invoices: import fails, export is empty
+FIX: TakePOS product search truncates terms containing & or #
+FIX: TakePOS: deleting a line sent to kitchen needs editorderedlines
+FIX: Template invoice: SQL error when editing the debit bank account
+FIX: The database backup always ends in error with MariaDB 11.4 when the dump command is mysqldump
+FIX: Third-party list: "Refuse mass emails" column and filter
+FIX: Thirdparties API: siren, siret and ape keys are ignored
+FIX: Thirdparty: accountancy code not saved with an old numbering code
+FIX: Ticket module inserts: add FROM clause for MySQL 5 compatibility
+FIX: Use existing translation keys instead of misspelled ones
+FIX: Use the selected export end date in the ledger
+FIX: User created from a corporation member has an empty name
+FIX: User group list very slow with many members and permissions
+FIX: Users API DELETE: a failed delete answers "User deleted"
+FIX: Validating a payment regenerates invoice PDF in the user language
+FIX: Variants: missing include in ProductCombination::delete()
+FIX: Variants: wrong minimum price on variants of a TTC-based product
+FIX: Warehouse ODT: fatal error, call to an undefined method
+FIX: Warning undefined array key on the card of a lot/serial in create mode
+FIX: Warning undefined property LignePrelevement::$table_element on the list of direct debit lines
+FIX: Website: remove also head section with attributes on page save
+FIX: Workflow: lines of another order counted as shipped or received
+FIX: Write the depreciation date in GMT, as the period bounds now are
+FIX: allow adding a variant parent product line when no attribute is selected
+FIX: api members: align getByThirdparty 404 message with other lookups
+FIX: api members: check adherent read permission in getByThirdpartyAccounts
+FIX: api members: reword 404 message and add multi-thirdparty account case
+FIX: api members: unify 404 messages to prevent enumeration oracle
+FIX: api shipments: DELETE reported success when deletion failed
+FIX: api: check access to new thirdparty when socid is changed via PUT
+FIX: case when right is set on the user and not the usergroup
+FIX: check ECM rights in DAV file server before exposing the ECM directory
+FIX: check glob() expanded results for .. to prevent path traversal in dol_delete_file() and dol_dir_list()
+FIX: checkPHPCode after head section removal so a split payload cannot bypass writephp permission
+FIX: copy_linked_contact() must use the contact type code, not its id
+FIX: cron_run_jobs.php: jobs still run in an entity where module cron is disabled
+FIX: dol_eval_standard: forbid function call through array access to avoid sandbox bypass
+FIX: expense report: the designated approver can also add files and notes again (regression of #41464)
+FIX: expense report: the user designated to approve a report can modify it again (regression of #41464)
+FIX: generate MAILING_EMAIL_UNSUBSCRIBE_KEY at module activation and refuse empty key on public emailing pages
+FIX: getCommonSubstitutionArray: __AMOUNT_TAX3_FORMATED__ read $mysoc->useLocalTax2, which does not exist
+FIX: getElementProperties answers wrong properties for 9 elements
+FIX: implicit casting errors
+FIX: loadLangs() on null in ajax pages when the session user is invalid
+FIX: make_substitutions(): fatal error on lazy-loaded keys when files.lib.php is not loaded (CLI)
+FIX: mandatory fields check blocks reload after thirdparty change
+FIX: merge of thirdparties: duplicate contact roles and events linked to the thirdparty
+FIX: multicompany transverse mode: prevent a user manager of one entity to give himself rights in another entity
+FIX: multicompany: add missing entity filters on holidays into agenda and calendar export, and on mailing target users
+FIX: phpstan: $img can no longer be null or false when it is destroyed
+FIX: phpstan: Productlot::$entity is a non-nullable int on 22.0
+FIX: prevent a user with self write right from changing the third party link of his own account
+FIX: prevent stored XSS via double entity decoding in dol_string_nohtmltag()
+FIX: product creation: values lost when the form is reloaded by country change
+FIX: product list: fourn_id filter fails with unknown column pfp.fk_soc
+FIX: require adherent edit permission for action setuserid on member card
+FIX: rerun CI (Travis infrastructure failure, Launchpad PPA 503)
+FIX: restore complete file content (previous commit was truncated)
+FIX: run per-object permission check also when mass action is called with action=xxx&confirm=yes
+FIX: run_sql: fix SQL injection filter for website template import
+FIX: store voter names in session as array so the voter check of a poll can not be bypassed with a comma into the name
+FIX: stored XSS into copy-to-clipboard banner address
+FIX: timesheet restriction on empty date in addTimeSpent/delTimeSpent
+FIX: use GETPOST for the confirm check to avoid nullable type inference
+FIX: viewimage.php error 500 on photo of a product with a price expression
+FIX: website: prevent PHP injection via cloned page title
+FIX: #43145 The CERFA donation receipt prints __ModePaiement__ instead of the payment mode boxes
+FIX: #43905 Min/max filter of numeric extrafields in emailing targets
+FIX: Adding time spent on a task no longer sets it back to validated
+FIX: Agenda: an event refused at creation shows the filled form again
+FIX: Can't delete a file from the documents block of the task card
+FIX: Cast trim() args to string in product.class.php (PHP 8.1 deprecation) (#40350)
+FIX: FormSetup::saveConfFromPost() ignores a failed saveConfValue()
+FIX: Migrate saved invoice status filters on upgrade to 24.0
+FIX: PHP 8.1 deprecation in Product::fetch() when duration is null
+FIX: PHP 8.1 deprecation in select_produits_fournisseurs_list() for a null supplier ref
+FIX: PHP 8.1 deprecations in CActionComm::liste_array() for an event type without module
+FIX: PHP 8.2 dynamic property DolibarrApiAccess::$restler
+FIX: TypeError with subtotal lines when sending a document by email
+FIX: Undefined array key "type_of_target" in advanced target emailing
+FIX: Undefined array key on unposted extrafields in target emailing
+FIX: Use $db->ifsql instead of CASE WHEN for task status on add time spent
+FIX: Use user module permissions for HR personal information fields when HRM module is disabled
+FIX: Use user module permissions for salary fields when Salaries module is disabled
+FIX: Wrong alias shown for third parties in last modified proposals/orders on comm/index.php (#41383)
+FIX: XLSX import fails when sheet path in workbook rels is absolute
+FIX: addThumbs() logs a warning for non-image files (e.g. renaming a PDF on a Documents tab)
+FIX: agenda events REST API put rejected partial updates and reported errors as success (#42561)
+FIX: cast trim() argument to string in contact.class.php (#40191)
+FIX: deleting a contact from the contacts tab of a third party required the permissions to modify and delete the third party
+FIX: detect fk_parent_line on line class without instantiating it
+FIX: email from a project without thirdparty to a contact without thirdparty
+FIX: empty price base type stored the price with tax as net price
+FIX: getURLContent() fails with an empty HTTP 400 when dns_get_record() gets no answer
+FIX: get_class() without argument in CommonObject::isExistingObject()
+FIX: keep the options of subtotal lines when creating an order from a proposal or an invoice from an order
+FIX: kits show "Not supported on kits" for stockable product even with PRODUIT_SOUSPRODUITS_ALSO_ENABLE_PARENT_STOCK_MOVE
+FIX: moving lines up/down of a contract failed with an SQL error
+FIX: null code in mod_codeclient_monkey::verif()
+FIX: null value in FormWebPortal checkbox and chkbxlst explode()
+FIX: preg_match() on null typent_code in Societe::isACompany()
+FIX: preselect default IBAN of thirdparty on direct debit / credit transfer request
+FIX: propal: clone with price update ignores price level in customer prices and multiprices mode
+FIX: proposal and order PDF show customer address twice when no shipping contact
+FIX: strtr() on null text in dolGetFirstLineOfText()
+FIX: supplier order index uses the customer order document folder
+FIX: trim() on null code in verif() of numbering modules
+FIX: variant added with the price of its parent product
+FIX: variant attribute select lists values of all products instead of the parent
+
+
 ***** ChangeLog for 24.0.4 compared to 24.0.3 *****
 
 FIX: #31043 Move the new test to avoid a conflict with develop
