@@ -1450,12 +1450,13 @@ class AccountancyExport
 			$label_operation = str_replace($search, $replace, $line->label_operation);
 			// encadrement par des ' si le champs contient le separateur
 			$label_operation = preg_match('/'.$separator.'/', $label_operation) ? "'".$label_operation."'" : $label_operation;
+			$ref_piece = ($line->doc_type == 'bank') ? 'BankId '.$line->fk_doc : $line->doc_ref;
 
 			$tab = array();
 			// export configurable
 			$tab[] = $line->piece_num;	// colonne 1 : numero de piece	ISTEA
 			$tab[] = $date_document;	// colonne 2 : date				ISTEA
-			$tab[] = $line->doc_ref;	// colonne 3 : reference piece 	ISTEA
+			$tab[] = $ref_piece;	// colonne 3 : reference piece 	ISTEA
 			$tab[] = array_key_exists($line->piece_num, $tiers) ? $tiers[$line->piece_num] : '';	// colonne 4 : nom tiers	ISTEA
 			$tab[] = length_accountg(($line->subledger_account && (substr($line->subledger_account, 0, 2) == substr($line->numero_compte, 0, 2))) ? $line->subledger_account : $line->numero_compte);	// colonne 5 : numero de compte	ISTEA
 			$tab[] = length_accountg($line->subledger_account ? $line->subledger_account : $line->numero_compte);	// colonne 6 : numero de compte
