@@ -264,6 +264,10 @@ fi
 echo IS_DOLIBARR_CORE="$IS_DOLIBARR_CORE"
 echo DOL_CTI_ADMIN_LOGIN="$DOL_CTI_ADMIN_LOGIN"
 echo DOL_CTI_ADMIN_PASSWORD="${DOL_CTI_ADMIN_PASSWORD:0:3}..."
+echo DOLISTORE_API_URL="${DOLISTORE_API_URL:-}"
+echo DOLISTORE_API_KEY="${DOLISTORE_API_KEY:0:3}..."
+echo DESTIBETARC="${DESTIBETARC:-}"
+echo DESTISTABLE="${DESTISTABLE:-}"
 
 # gh token to share with the container: the one of the unix user who launches claudes.sh, or the
 # one of the unix user given with --unix-user (useful when claudes.sh is launched by root, which
