@@ -191,6 +191,7 @@ $apikeyforapi = isModEnabled('api');
 $apikeyformcp = (isModEnabled('ai') && getDolGlobalString('AI_MCP_ENABLED'));
 $apikeyenabled = ($apikeyforapi || $apikeyformcp);
 $apikeylabel = ($apikeyforapi ? ($apikeyformcp ? 'ApiKeyForApiOrMcp' : 'ApiKeyForApi') : 'ApiKeyForMcp');
+$apicountlabel = ($apikeyforapi ? ($apikeyformcp ? 'TotalAPIOrMCPCall' : 'TotalAPICall') : 'TotalMCPCall');
 
 $permissiontoeditextra = $permissiontoedit;
 if (GETPOST('attribute', 'aZ09') && !empty($extrafields->attributes[$object->table_element]['perms'][GETPOST('attribute', 'aZ09')])) {
@@ -2329,7 +2330,7 @@ if ($action == 'create' || $action == 'adduserldap') {
 						print '</span>';
 					}
 					if ($object->api_key && (getDolGlobalString('API_ENABLE_COUNT_CALLS') || !empty($dolibarr_api_count_always_enabled))) {
-						print '<span class="badge badge-info marginleftonly marginrightonly" title="'.$langs->trans("TotalAPICall").'">';
+						print '<span class="badge badge-info marginleftonly marginrightonly" title="'.$langs->trans($apicountlabel).'">';
 						print getDolUserInt('API_COUNT_CALL', 0, $object);
 						print '</span>';
 					}
