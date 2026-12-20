@@ -20,6 +20,7 @@ RUN apt-get update \
 		wget \
 		curl \
         dialog \
+		dpkg-dev \
 		gh \
 		ghostscript \
 		git \
@@ -40,6 +41,7 @@ RUN apt-get update \
 		nodejs \
 		npm \
 		openssh-client \
+		patch \
 		php \
 		php-ast \
 		php-curl \
@@ -55,6 +57,7 @@ RUN apt-get update \
 		php-imagick \
 		php-cli \
 		pgloader \
+		po-debconf \
 		postgresql-client \
 		python3 \
 		python3-pip \
