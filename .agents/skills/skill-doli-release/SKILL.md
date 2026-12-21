@@ -188,28 +188,53 @@ git commit -m "Version bump to x.y.z"
 
 The script `dev/build/makepack-dolibarr.php` handles package generation.
 
-### Test build (no publish)
+### Required environment variables
+
 ```bash
-php dev/build/makepack-dolibarr.php
+export DESTIBETARC='/path/to/lastbuild'   # For beta/rc builds
+export DESTISTABLE='/path/to/stable'      # For stable releases
+export GITREMOTENAME='origin'             # Git remote used by the script
 ```
 
-### Full build with signature
+### Batch mode (recommended)
+
 ```bash
-php dev/build/makepack-dolibarr.php 0
+GITREMOTENAME=origin php dev/build/makepack-dolibarr.php target=TGZ
+GITREMOTENAME=origin php dev/build/makepack-dolibarr.php target=DEB
+GITREMOTENAME=origin php dev/build/makepack-dolibarr.php target=RPM_GENERIC
+GITREMOTENAME=origin php dev/build/makepack-dolibarr.php target=EXEDOLIWAMP
+GITREMOTENAME=origin php dev/build/makepack-dolibarr.php target=ALL
 ```
 
-### Build specific package types
+Available targets: `TGZ`, `ZIP`, `RPM_GENERIC`, `RPM_FEDORA`, `RPM_MANDRIVA`, `RPM_OPENSUSE`, `DEB`, `EXEDOLIWAMP`, `SNAPSHOT`, `ALL`.
+
+> **Signatures are automatic in batch mode**: since the `-CHKSUM` auto-enable patch,
+> every batch package build (except `SF`, `ASSO`, `SNAPSHOT`) also regenerates
+> `signatures/filelist-x.y.z.xml` on the cleaned buildroot. The file is also
+> included inside the packages (`htdocs/install/filelist-x.y.z.xml`).
+> Note: the build aborts if untracked/non-ignored files exist in SOURCE
+> (`git ls-files . --exclude-standard --others` must return nothing).
+
+### Interactive mode (legacy)
+
 ```bash
-php dev/build/makepack-dolibarr.php 1    # Generate signature file only
-php dev/build/makepack-dolibarr.php 2    # Build TGZ package
-php dev/build/makepack-dolibarr.php 3    # Build DEB package
-php dev/build/makepack-dolibarr.php 4    # Build RPM package
-# ... etc (check script for all options)
+php dev/build/makepack-dolibarr.php        # Menu: 0 = check file + ALL, 1 = check file only, 2+ = targets, 98/99 = publish
 ```
 
-### Verify built packages
-- Files must have relative dir `dolibarr-x.y.z/...`
-- `filelist-x.y.z.xml` must be inside packages
+### Verify built packages (mandatory)
+
+```bash
+# 1. Signature file exists and is recent:
+ls -la "$DESTISTABLE/signatures/filelist-x.y.z.xml"
+
+# 2. Files have relative dir dolibarr-x.y.z/... and filelist is inside the package:
+tar -tzf "$DESTISTABLE/standard/dolibarr-x.y.z.tgz" | grep filelist
+
+# 3. Check the script exit code and summary: since the checkTargetOutput patch,
+#    a failed build reports "Package X FAILED" and exits with code 1.
+#    Always confirm the output files actually exist:
+ls -la "$DESTISTABLE/standard/" "$DESTISTABLE/package_debian-ubuntu/" "$DESTISTABLE/package_rpm_generic/" "$DESTISTABLE/package_windows/"
+```
 
 ---
 
@@ -219,13 +244,15 @@ php dev/build/makepack-dolibarr.php 4    # Build RPM package
 
 ### Publish on dolibarr.org
 ```bash
-php dev/build/makepack-dolibarr.php 98
+php dev/build/makepack-dolibarr.php 98           # interactive
+# or batch: GITREMOTENAME=origin php dev/build/makepack-dolibarr.php target=ASSO
 ```
 This publishes to `/home/dolibarr/wwwroot/files/stable` on www.dolibarr.org.
 
 ### Publish on SourceForge + create git tag
 ```bash
-php dev/build/makepack-dolibarr.php 99
+php dev/build/makepack-dolibarr.php 99           # interactive
+# or batch: GITREMOTENAME=origin php dev/build/makepack-dolibarr.php target=SF
 ```
 This publishes on SourceForge and creates the official git tag `x.y.z`.
 
@@ -369,8 +396,9 @@ git push origin x.y
 | Get last tag | `git describe --tags --abbrev=0` |
 | Count commits since tag | `git log TAG..HEAD --oneline \| wc -l` |
 | Generate changelog (maintenance) | `git log TAG.. --no-merges --pretty=short --oneline \| sed -e "s/^[0-9a-z]* //" \| grep -e '^FIX\|NEW' \| sort -u > /tmp/changelogtocopy` |
-| Test build packages | `php dev/build/makepack-dolibarr.php` |
-| Full build + signature | `php dev/build/makepack-dolibarr.php 0` |
+| Test build packages | `GITREMOTENAME=origin php dev/build/makepack-dolibarr.php target=TGZ` |
+| Full build + signature | `GITREMOTENAME=origin php dev/build/makepack-dolibarr.php target=ALL` (signature auto) |
+| Verify signature file | `ls -la "$DESTISTABLE/signatures/filelist-x.y.z.xml"` |
 | Publish dolibarr.org | `php dev/build/makepack-dolibarr.php 98` |
 | Publish sourceforge + tag | `php dev/build/makepack-dolibarr.php 99` |
 | List web sites | `tools.connector_dolibarr_asso_69e6.api_websites_list({})` |
@@ -439,8 +467,11 @@ git log 24.0.4.. --no-merges --pretty=short --oneline \
 git add ChangeLog htdocs/version.inc.php
 git commit -m "Version bump to 24.0.5"
 
-# 6. Build packages
-php dev/build/makepack-dolibarr.php 0
+# 6. Build packages (signatures filelist-24.0.5.xml is auto-generated)
+GITREMOTENAME=origin php dev/build/makepack-dolibarr.php target=TGZ
+
+# 7. Verify signature file was generated
+ls -la "$DESTISTABLE/signatures/filelist-24.0.5.xml"
 ```
 
 ### Post-Release Actions (via connector on official dolibarr web site www.dolibarr.org)

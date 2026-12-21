@@ -2756,10 +2756,8 @@ if ($id > 0) {
 	 */
 	print load_fiche_titre($title, $linkback, $titlepicto);
 
-	print '<span class="opacitymedium">'.$langs->trans("DictionaryDesc");
-	print " ".$langs->trans("OnlyActiveElementsAreShown")."<br>\n";
-	print '</span><br>';
-	print "<br>\n";
+	print '<div class="info">'.$langs->trans("DictionaryDesc");
+	print " ".$langs->trans("OnlyActiveElementsAreShown").'</div>'."\n";
 
 	$lastlineisempty = false;
 

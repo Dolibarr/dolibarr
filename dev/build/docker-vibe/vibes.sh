@@ -83,6 +83,9 @@ Environment variables:
                            at the same path). The variable is propagated into the container.
   DESTISTABLE              Path to a directory shared with the host (mounted into the container
                            at the same path). The variable is propagated into the container.
+  SKIP                    Comma-separated ids of pre-commit hooks to skip, propagated into the
+                           container when set on the host (ex: SKIP=no-commit-to-branch to allow
+                           committing directly on develop or a stable branch).
 
 Tip:
   This script runs docker with sudo, so it asks for your password (once per terminal, until sudo
@@ -237,6 +240,7 @@ echo DOLISTORE_API_URL="${DOLISTORE_API_URL:-}"
 echo DOLISTORE_API_KEY="${DOLISTORE_API_KEY:0:3}..."
 echo DESTIBETARC="${DESTIBETARC:-}"
 echo DESTISTABLE="${DESTISTABLE:-}"
+echo SKIP="${SKIP:-}"
 
 # gh token to share with the container: the one of the unix user who launches vibes.sh, or the
 # one of the unix user given with --unix-user (useful when vibes.sh is launched by root, which
@@ -415,6 +419,14 @@ for VAR in DOL_CTI_ADMIN_LOGIN DOL_CTI_ADMIN_PASSWORD DOLISTORE_API_KEY DOLISTOR
         TEST_ARGS+=(-e "$VAR=$VAR_VALUE")
     fi
 done
+
+# Propagate SKIP when set on the host, so the pre-commit hooks skipped on the host
+# (for example SKIP=no-commit-to-branch to allow a commit on develop) are also
+# skipped into the container. Nothing is added when the variable is not set.
+SKIP_VALUE=$(printenv SKIP || true)
+if [ -n "$SKIP_VALUE" ]; then
+    TEST_ARGS+=(-e "SKIP=$SKIP_VALUE")
+fi
 
 # DOCKER_ALLOW_SMTP=1 starts the container without the block of the outbound SMTP ports.
 if [ "${DOCKER_ALLOW_SMTP:-}" = "1" ]; then

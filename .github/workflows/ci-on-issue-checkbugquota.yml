@@ -12,8 +12,8 @@
 #   The issue is closed when the author has already created MAX_BUG_REPORT_PER_USER_PER_DAY bug reports during
 #   the last 24 hours, so the first MAX_BUG_REPORT_PER_USER_PER_DAY bug reports of the day are kept and the
 #   next ones are closed.
-#   Security reports (issues with the label "Priority 1 - Security") are excluded from the count and are never
-#   closed by this check.
+#   Security reports (issues with the label "Priority 1 - Security" or with a title starting with "SEC:") are
+#   excluded from the count and are never closed by this check.
 #   The bug reports are counted with the GraphQL list of the issues of the repository (no indexing delay unlike
 #   the search API), so a burst of issues opened within a few seconds or minutes is detected.
 #
@@ -46,13 +46,14 @@ permissions: {}
 jobs:
   check-bug-quota:
     name: Check bug report quota per user
-    # Security reports (label "Priority 1 - Security") and bot accounts are never checked.
+    # Security reports (label "Priority 1 - Security" or title starting with "SEC:") and bot accounts are never checked.
     # On the "labeled" event, only a label "Bug" added by a human triggers the check (a label added by a
     # workflow with GITHUB_TOKEN, like ci-on-issue-autolabel.yml does, does not create a new workflow run).
     # Whether an opened or reopened issue is a bug report is detected into the script (see header comment).
     if: >-
       github.event.issue.user.type != 'Bot'
       && !contains(github.event.issue.labels.*.name, 'Priority 1 - Security')
+      && !startsWith(github.event.issue.title, 'SEC:')
       && (github.event.action != 'labeled' || github.event.label.name == 'Bug')
     runs-on: ubuntu-latest
     permissions:
@@ -104,6 +105,13 @@ jobs:
           # The bot accounts (type "Bot") are excluded: the quota is for the humans that submit the bug reports.
           if [ "${ISSUE_AUTHOR_TYPE}" = "Bot" ]; then
             echo "The author of the issue is a bot account: the quota is not checked."
+            exit 0
+          fi
+
+          # Security reports with a title starting with "SEC:" are excluded too (the job condition also
+          # skips them, this check is a safety net for re-runs and manual triggering).
+          if printf '%s' "${ISSUE_TITLE}" | grep -qiE '^[[:space:]]*SEC[[:space:]]*:'; then
+            echo "Issue #${ISSUE_NUMBER} has a title starting with 'SEC:': it is a security report, the quota is not checked."
             exit 0
           fi
 
@@ -184,7 +192,8 @@ jobs:
           list_recent_issues
 
           # Count the bug reports of the author created during the last 24 hours before this issue (lower
-          # number), excluding the security reports (label "Priority 1 - Security"). A previous issue is
+          # number), excluding the security reports (label "Priority 1 - Security" or title starting with
+          # "SEC:"). A previous issue is
           # counted as a bug report if it has the label "Bug", or if its title has the prefix "Bug:" / "[Bug]"
           # and it has not the label "Feature request" or "Large discussion" (same heuristics as
           # ci-on-issue-autolabel.yml, so a burst of issues created with the API is counted even before
@@ -195,11 +204,12 @@ jobs:
             --arg user "${ISSUE_AUTHOR}" --argjson issue "${ISSUE_NUMBER}" \
             --arg buglabel "${BUG_LABEL}" --arg seclabel "${SECURITY_LABEL}" \
             --arg featlabel "${FEATURE_LABEL}" --arg disclabel "${DISCUSSION_LABEL}" \
-            --arg bugtitle '^[[:space:]]*(\[Bug\]|Bug[[:space:]]*:)' \
+            --arg bugtitle '^[[:space:]]*(\[Bug\]|Bug[[:space:]]*:)' --arg sectitle '^[[:space:]]*SEC[[:space:]]*:' \
             'def haslabel($l): ([.labels.nodes[].name] | contains([$l]));
             [.[] | select((.author.login // "" | ascii_downcase) == ($user | ascii_downcase))
               | select(.number < $issue)
               | select(haslabel($seclabel) | not)
+              | select((.title // "" | test($sectitle; "i")) | not)
               | select(haslabel($buglabel)
                   or ((.title // "" | test($bugtitle; "i")) and ((haslabel($featlabel) or haslabel($disclabel)) | not)))
             ] | length')

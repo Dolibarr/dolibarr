@@ -44,9 +44,15 @@ $action = GETPOST('action', 'aZ09');
 
 
 // Security check
-// if (! $user->hasRight('bookcal', 'myobject', 'read')) {
-// 	accessforbidden();
-// }
+if (!isModEnabled('bookcal')) {
+	accessforbidden('Module bookcal not enabled');
+}
+// The page is a landing page: a user with a read permission on calendars or on
+// availabilities is allowed, anyone else is refused (the menu entry that leads
+// here requires bookcal -> calendar -> read)
+if (!$user->hasRight('bookcal', 'calendar', 'read') && !$user->hasRight('bookcal', 'availabilities', 'read')) {
+	accessforbidden();
+}
 $socid = GETPOSTINT('socid');
 if (!empty($user->socid) && $user->socid > 0) {
 	$action = '';

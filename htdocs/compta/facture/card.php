@@ -7627,9 +7627,9 @@ if ($action == 'create') {
 		$useonlinepayment = count($validpaymentmethod);
 
 		if ($object->status != Facture::STATUS_DRAFT && $useonlinepayment) {
-			print '<br><!-- Link to pay -->'."\n";
+			print '<div class="showlinktopay"><br><!-- Link to pay -->'."\n";
 			require_once DOL_DOCUMENT_ROOT.'/core/lib/payments.lib.php';
-			print showOnlinePaymentUrl('invoice', $object->ref).'<br>';
+			print showOnlinePaymentUrl('invoice', $object->ref).'<br></div>';
 		}
 
 		print '</div><div class="fichehalfright">';
