@@ -280,7 +280,7 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 							}
 						}
 
-						$rows[] = array(
+
 							// Price for the current thirdparty: price by customer (if enabled and a thirdparty is selected), then price by level, then default price
 							$pricehtforresult = empty($objProd->multiprices[$pricelevel]) ? $obj->price : $objProd->multiprices[$pricelevel];
 							$pricettcforresult = empty($objProd->multiprices_ttc[$pricelevel]) ? $obj->price_ttc : $objProd->multiprices_ttc[$pricelevel];
@@ -290,6 +290,7 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 								$pricehtforresult = $customersellprice['pu_ht'];
 								$pricettcforresult = $customersellprice['pu_ttc'];
 							}
+						$rows[] = array(
 							'rowid' => $obj->rowid,
 							'ref' => $obj->ref,
 							'label' => $obj->label,
@@ -408,7 +409,7 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 				}
 			}
 
-			$row = array(
+
 				// Price for the current thirdparty: price by customer (if enabled and a thirdparty is selected), then price by level, then default price
 				$pricehtforresult = empty($objProd->multiprices[$pricelevel]) ? $obj->price : $objProd->multiprices[$pricelevel];
 				$pricettcforresult = empty($objProd->multiprices_ttc[$pricelevel]) ? $obj->price_ttc : $objProd->multiprices_ttc[$pricelevel];
@@ -418,6 +419,7 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 					$pricehtforresult = $customersellprice['pu_ht'];
 					$pricettcforresult = $customersellprice['pu_ttc'];
 				}
+			$row = array(
 				'rowid' => $obj->rowid,
 				'ref' => $obj->ref,
 				'label' => $obj->label,
