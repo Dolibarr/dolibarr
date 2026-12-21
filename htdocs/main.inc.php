@@ -95,19 +95,23 @@ include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/securitycore.lib.php';
 // DOL_AUTOSET_COOKIE=cookiename:val1,val2 and  cookiename_val1=aaa cookiename_val2=bbb will set cookie_name with value json_encode(array('val1'=> , ))
 if (GETPOST("DOL_AUTOSET_COOKIE")) {
 	$tmpautoset = explode(':', GETPOST("DOL_AUTOSET_COOKIE"), 2);
-	$tmplist = explode(',', $tmpautoset[1]);
-	$cookiearrayvalue = array();
-	foreach ($tmplist as $tmpkey) {
-		$postkey = $tmpautoset[0].'_'.$tmpkey;
-		//var_dump('tmpkey='.$tmpkey.' postkey='.$postkey.' value='.GETPOST($postkey);
-		if (GETPOST($postkey)) {
-			$cookiearrayvalue[$tmpkey] = GETPOST($postkey);
-		}
-	}
 	$cookiename = $tmpautoset[0];
-	$cookievalue = json_encode($cookiearrayvalue);
+	// Security: restrict the cookie name to the DOLUSER* prefix (only names used by core code) to avoid
+	// cookie tossing against other applications sharing the same host. Also check the : separator exists.
+	if (count($tmpautoset) == 2 && preg_match('/^DOLUSER[A-Za-z0-9_]*$/', $cookiename)) {
+		$tmplist = explode(',', $tmpautoset[1]);
+		$cookiearrayvalue = array();
+		foreach ($tmplist as $tmpkey) {
+			$postkey = $cookiename.'_'.$tmpkey;
+			//var_dump('tmpkey='.$tmpkey.' postkey='.$postkey.' value='.GETPOST($postkey);
+			if (GETPOST($postkey)) {
+				$cookiearrayvalue[$tmpkey] = GETPOST($postkey);
+			}
+		}
+		$cookievalue = json_encode($cookiearrayvalue);
 
-	dolSetCookie($cookiename, $cookievalue);
+		dolSetCookie($cookiename, $cookievalue);
+	}
 }
 
 // Set the handler of session

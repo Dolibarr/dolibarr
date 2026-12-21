@@ -705,34 +705,24 @@ function setConstant(url, code, input, entity, strict, forcereload, userid, toke
 		}
 
 		if (forcereload) {
-			var url = window.location.href;
+			var url = new URL(window.location.href);
+			url.hash = '';							/* remove fragment so new params are added into query string and not into fragment (a change of fragment only does not reload the page) */
 
 			/* reset action param */
-			url = url.replace(/action=\w+/g, '');
+			url.searchParams.delete('action');
 
 			/* reset dol_resetcache param */
-			if (url.indexOf('dol_resetcache') < 0) {
-				if (url.indexOf('?') > -1) {
-					url = url + "&dol_resetcache=1";
-				} else {
-					url = url + "?dol_resetcache=1";
-				}
-			}
+			url.searchParams.set('dol_resetcache', '1');
 
 			/* reset page_y param */
 			var page_y = $(dolGetMainScrollElement()).scrollTop();
-			url = url.replace(/page_y=\d+/g, '');
+			url.searchParams.delete('page_y');
 			if (page_y > 0) {
-				if (url.indexOf('?') > -1) {
-					url = url + "&page_y="+page_y;
-				} else {
-					url = url + "?page_y="+page_y;
-				}
+				url.searchParams.set('page_y', page_y);
 			}
-			url = url.replace(/&&+/, '&');
-			console.log("url ro redirect = "+url);
+			console.log("url to redirect = "+url.toString());
 
-			window.location.href = url;
+			window.location.href = url.toString();
 			//location.reload();
 			return false;
 		}
@@ -817,27 +807,17 @@ function delConstant(url, code, input, entity, strict, forcereload, userid, toke
 		}
 
 		if (forcereload) {
-			var url = window.location.href;
-			if (url.indexOf('dol_resetcache') < 0) {
-				if (url.indexOf('?') > -1) {
-					url = url + "&dol_resetcache=1";
-				} else {
-					url = url + "?dol_resetcache=1";
-				}
-			}
+			var url = new URL(window.location.href);
+			url.hash = '';							/* remove fragment so new params are added into query string and not into fragment (a change of fragment only does not reload the page) */
+			url.searchParams.set('dol_resetcache', '1');
 			var page_y = $(dolGetMainScrollElement()).scrollTop();
-			url = url.replace(/page_y=\d+/g, '');
+			url.searchParams.delete('page_y');
 			if (page_y > 0) {
-				if (url.indexOf('?') > -1) {
-					url = url + "&page_y="+page_y;
-				} else {
-					url = url + "?page_y="+page_y;
-				}
+				url.searchParams.set('page_y', page_y);
 			}
-			url = url.replace(/&&+/, '&');
-			console.log("url ro redirect = "+url);
+			console.log("url to redirect = "+url.toString());
 
-			window.location.href = url;
+			window.location.href = url.toString();
 			//location.reload();
 			return false;
 		}
