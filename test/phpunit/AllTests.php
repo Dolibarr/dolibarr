@@ -487,6 +487,28 @@ class AllTests
 
 		require_once dirname(__FILE__).'/AccountancyCategoryTest.php';
 		$suite->addTestSuite('AccountancyCategoryTest');
+
+		require_once dirname(__FILE__).'/BookKeepingTest.php';
+		$suite->addTestSuite('BookKeepingTest');
+
+		require_once dirname(__FILE__).'/AccountancyExportTest.php';
+		$suite->addTestSuite('AccountancyExportTest');
+
+		require_once dirname(__FILE__).'/AccountancyImportTest.php';
+		$suite->addTestSuite('AccountancyImportTest');
+
+		require_once dirname(__FILE__).'/AccountingJournalTest.php';
+		$suite->addTestSuite('AccountingJournalTest');
+
+		require_once dirname(__FILE__).'/BookkeepingTemplateTest.php';
+		$suite->addTestSuite('BookkeepingTemplateTest');
+
+		require_once dirname(__FILE__).'/BookkeepingTemplateLineTest.php';
+		$suite->addTestSuite('BookkeepingTemplateLineTest');
+
+		require_once dirname(__FILE__).'/AccountancyReportTest.php';
+		$suite->addTestSuite('AccountancyReportTest');
+
 		require_once dirname(__FILE__).'/AssetModelTest.php';
 		$suite->addTestSuite('AssetModelTest');
 		require_once dirname(__FILE__).'/AssetTest.php';
