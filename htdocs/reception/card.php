@@ -983,7 +983,15 @@ if (empty($reshook)) {
 					$idprod = (int) $reg[1];
 				} elseif ((int) $ipfp > 0) {
 					$productsupplier = new ProductFournisseur($db);
-					$idprod = $productsupplier->get_buyprice((int) $ipfp, (float) price2num(GETPOST('qty', 'alpha'), 'MS'));
+					// Load the product and the supplier of the selected price first. Without them, get_buyprice() falls back
+					// to a search with no product and no supplier filter and can return a price of another product.
+					// Search is forced with qty -1 so the selected price, and so the right product, is always used.
+					$tmpprodfourn = new ProductFournisseur($db);
+					if ($tmpprodfourn->fetch_product_fournisseur_price((int) $ipfp) > 0) {
+						$idprod = $productsupplier->get_buyprice((int) $ipfp, -1, $tmpprodfourn->product_id, 'none', $tmpprodfourn->fourn_id);
+					} else {
+						$idprod = -99;
+					}
 					if ($idprod > 0) {
 						$cost_price_from_pfp = price2num($productsupplier->fourn_unitprice);
 						$reffourn_from_pfp = $productsupplier->ref_supplier;
