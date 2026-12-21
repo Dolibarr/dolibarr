@@ -1,0 +1,245 @@
+---
+# Check that the author of a new bug report does not exceed the daily quota of bug reports.
+# If the quota is exceeded, the label "Bug quota exceeded" is added on the issue, then the issue is closed
+# automatically with a comment that explains why, and the CI fails.
+#
+# Quota - Number of bug reports (issues with the label "Bug") created per user during the last 24 hours
+# (MAX_BUG_REPORT_PER_USER_PER_DAY, default 5):
+#   The window is a rolling window of 24 hours (no reset of the counter at 00:00 UTC).
+#   All the bug reports are counted, whatever their state (open or closed).
+#   Only the bug reports created before the issue being checked are counted (lower number), so an older issue
+#   is never closed because its author created new bug reports after it.
+#   The issue is closed when the author has already created MAX_BUG_REPORT_PER_USER_PER_DAY bug reports during
+#   the last 24 hours, so the first MAX_BUG_REPORT_PER_USER_PER_DAY bug reports of the day are kept and the
+#   next ones are closed.
+#   Security reports (issues with the label "Priority 1 - Security" or with a title starting with "SEC:") are
+#   excluded from the count and are never closed by this check.
+#   The bug reports are counted with the GraphQL list of the issues of the repository (no indexing delay unlike
+#   the search API), so a burst of issues opened within a few seconds or minutes is detected.
+#
+# The quota is checked only for the author of the issue, whoever the author of the comments is.
+# The bot accounts (Copilot, dependabot...) are ignored: the quota is for the humans that submit the bug reports.
+# The Dolibarr maintainers (the accounts listed in the MAINTAINERS file of the default branch) are not counted.
+# When the action is triggered by a maintainer listed into the MAINTAINERS file (github.triggering_actor,
+# that can not be forged unlike the author of an issue), no quota is enforced: it is only displayed as a warning.
+# The check runs when an issue is opened or reopened, and when the label "Bug" is added on an issue by a human
+# (an event triggered by GITHUB_TOKEN, like the label added by ci-on-issue-autolabel.yml, does not create a
+# new workflow run, so it can not be relied on).
+# Whether an issue is a bug report is detected with the same heuristics as ci-on-issue-autolabel.yml:
+# the label "Bug" (web form), the native issue type "Bug", the first heading "### Bug" of the body or the
+# title prefix "Bug:" / "[Bug]". This is needed because issues created with the API, gh CLI or mobile app
+# have no label yet when they are opened.
+# When counting the previous bug reports of the author, an issue is counted if it has the label "Bug" or
+# if its title has the prefix "Bug:" / "[Bug]" and it has not the label "Feature request" or
+# "Large discussion" (so a burst of issues created with the API is counted even before autolabel has
+# labeled them). An issue created with the API with a "### Bug" heading but a neutral title is counted
+# only once autolabel has added the label "Bug" (a few seconds later).
+# A closed issue can be reopened later to run the check again (the quota is computed again on reopening).
+name: Check bug report quota per user
+
+on:
+  issues:
+    types: [opened, labeled, reopened]
+
+permissions: {}
+
+jobs:
+  check-bug-quota:
+    name: Check bug report quota per user
+    # Security reports (label "Priority 1 - Security" or title starting with "SEC:") and bot accounts are never checked.
+    # On the "labeled" event, only a label "Bug" added by a human triggers the check (a label added by a
+    # workflow with GITHUB_TOKEN, like ci-on-issue-autolabel.yml does, does not create a new workflow run).
+    # Whether an opened or reopened issue is a bug report is detected into the script (see header comment).
+    if: >-
+      github.event.issue.user.type != 'Bot'
+      && !contains(github.event.issue.labels.*.name, 'Priority 1 - Security')
+      && !startsWith(github.event.issue.title, 'SEC:')
+      && (github.event.action != 'labeled' || github.event.label.name == 'Bug')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # to read the MAINTAINERS file
+      issues: write # to comment, label and close the issue
+    # The quota can be overwritten by the repository (or organization) variable with the same name.
+    # If the variable is not defined, empty or not a positive integer, the default value is used.
+    env:
+      MAX_BUG_REPORT_PER_USER_PER_DAY: ${{ vars.MAX_BUG_REPORT_PER_USER_PER_DAY || 5 }}
+    steps:
+      - name: Check the number of bug reports created during the last 24 hours for the author of the issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_ACTION: ${{ github.event.action }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+          ISSUE_AUTHOR_TYPE: ${{ github.event.issue.user.type }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_LABELS: ${{ join(github.event.issue.labels.*.name, ',') }}
+          ISSUE_TYPE: ${{ github.event.issue.type.name }}
+          # User that triggered the run (the one that opened, reopened or labeled the issue)
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          REPO: ${{ github.repository }}
+          SERVER_URL: ${{ github.server_url }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          BUG_LABEL: Bug
+          SECURITY_LABEL: Priority 1 - Security
+          FEATURE_LABEL: Feature request
+          DISCUSSION_LABEL: Large discussion
+          # Label added on the issue closed because of the quota (the label must exist in the repository)
+          QUOTA_LABEL: Bug quota exceeded
+        run: |
+          # Data of the issue are read from env vars only, never injected into the script, to avoid shell injection.
+
+          # Use the default value of the quota if the repository variable is not a positive integer.
+          [[ "${MAX_BUG_REPORT_PER_USER_PER_DAY}" =~ ^[1-9][0-9]*$ ]] || MAX_BUG_REPORT_PER_USER_PER_DAY=5
+
+          # The counting is a rolling window of 24 hours: only the bug reports created after this
+          # datetime are counted, so there is no reset of the counter at 00:00 UTC.
+          SINCE_24H=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+
+          echo "Date of the check (UTC): $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "Event: ${EVENT_ACTION}"
+          echo "Bug reports created after this datetime are counted for the daily quota: ${SINCE_24H}"
+          echo "Author of the issue #${ISSUE_NUMBER}: ${ISSUE_AUTHOR}"
+          echo "Maximum number of bug reports allowed per user and per day: ${MAX_BUG_REPORT_PER_USER_PER_DAY}"
+
+          # The bot accounts (type "Bot") are excluded: the quota is for the humans that submit the bug reports.
+          if [ "${ISSUE_AUTHOR_TYPE}" = "Bot" ]; then
+            echo "The author of the issue is a bot account: the quota is not checked."
+            exit 0
+          fi
+
+          # Security reports with a title starting with "SEC:" are excluded too (the job condition also
+          # skips them, this check is a safety net for re-runs and manual triggering).
+          if printf '%s' "${ISSUE_TITLE}" | grep -qiE '^[[:space:]]*SEC[[:space:]]*:'; then
+            echo "Issue #${ISSUE_NUMBER} has a title starting with 'SEC:': it is a security report, the quota is not checked."
+            exit 0
+          fi
+
+          # Detect if the issue is a bug report, with the same heuristics as ci-on-issue-autolabel.yml:
+          # the label "Bug" (set by the web form at creation), the native issue type "Bug", the first
+          # heading "### Bug" of the body or the title prefix "Bug:" / "[Bug]". This detection is needed
+          # because an issue created with the API, gh CLI or mobile app has no label yet when it is opened:
+          # the label is added later by ci-on-issue-autolabel.yml, but an event triggered by GITHUB_TOKEN
+          # does not create a new workflow run, so that "labeled" event can not be relied on.
+          IS_BUG_REPORT=""
+          if [[ ",${ISSUE_LABELS}," == *",${BUG_LABEL},"* ]]; then
+            IS_BUG_REPORT="the label '${BUG_LABEL}'"
+          elif [ "${ISSUE_TYPE}" = "Bug" ]; then
+            IS_BUG_REPORT="the native issue type 'Bug'"
+          else
+            # First non empty line of the body (the template of the web form starts with "### Bug").
+            # A bold first line like "**Bug**" or "__Bug__" is accepted too.
+            firstline=$(printf '%s\n' "${ISSUE_BODY}" | tr -d '\r' | grep -m 1 -v '^[[:space:]]*$' || true)
+            if printf '%s' "${firstline}" | grep -qiE '^(#{1,4}|\*\*|__)[[:space:]]*Bug([^[:alnum:]]|$)'; then
+              IS_BUG_REPORT="the first heading of the body"
+            elif printf '%s' "${ISSUE_TITLE}" | grep -qiE '^[[:space:]]*(\[Bug\]|Bug[[:space:]]*:)'; then
+              IS_BUG_REPORT="the title prefix"
+            fi
+          fi
+          if [ -z "${IS_BUG_REPORT}" ]; then
+            echo "Issue #${ISSUE_NUMBER} is not a bug report (no label '${BUG_LABEL}', no native type 'Bug', no bug heading in the body and no bug title prefix): the quota is not checked."
+            exit 0
+          fi
+          echo "Issue #${ISSUE_NUMBER} is a bug report (detected by ${IS_BUG_REPORT})."
+
+          # Get the Dolibarr maintainers: the github logins found on a line "M: Name <email> / login"
+          # of the MAINTAINERS file of the default branch.
+          MAINTAINERS=$(gh api -H "Accept: application/vnd.github.raw" "repos/${REPO}/contents/MAINTAINERS?ref=${DEFAULT_BRANCH}" \
+            | grep -E '^[[:space:]]*M:.*<[^>]*@[^>]*>[[:space:]]*/[[:space:]]*[A-Za-z0-9-]+[[:space:]]*$' \
+            | sed -E 's|.*/[[:space:]]*([A-Za-z0-9-]+)[[:space:]]*$|\1|' | sort -u || true)
+
+          # The Dolibarr maintainers (from the MAINTAINERS file) are excluded from the quota.
+          if grep -qixF -- "${ISSUE_AUTHOR}" <<< "${MAINTAINERS}"; then
+            echo "${ISSUE_AUTHOR} is a maintainer found into the MAINTAINERS file: the quota is not checked."
+            exit 0
+          fi
+
+          # If the run is triggered by a maintainer (reopen, re-run of the job...), the quota is computed
+          # and displayed but never enforced.
+          MAINTAINER_ACTOR=""
+          echo "Run triggered by: ${TRIGGERING_ACTOR:-unknown}"
+          if [ -n "${TRIGGERING_ACTOR}" ] && grep -qixF -- "${TRIGGERING_ACTOR}" <<< "${MAINTAINERS}"; then
+            MAINTAINER_ACTOR="${TRIGGERING_ACTOR}"
+            echo "${MAINTAINER_ACTOR} is a maintainer found into the MAINTAINERS file: the quota is only displayed, never enforced."
+          fi
+
+          # List into RECENT_ISSUES (one JSON object per line) the issues of the repository created since
+          # SINCE_24H, with the GraphQL list sorted by creation date: it has no indexing delay, unlike the
+          # search API. Pages of 100 issues are read until an issue older than 24 hours is found (at most
+          # 5 pages, 1 is enough for ~50 issues per day). Any error stops the check.
+          list_recent_issues() {
+            local cursor="" result
+            RECENT_ISSUES=""
+            for _ in 1 2 3 4 5; do
+              result=$(gh api graphql -f owner="${REPO%%/*}" -f name="${REPO#*/}" ${cursor:+-f cursor="${cursor}"} -f query='
+                query($owner: String!, $name: String!, $cursor: String) {
+                  repository(owner: $owner, name: $name) {
+                    issues(first: 100, after: $cursor, states: [OPEN, CLOSED], orderBy: {field: CREATED_AT, direction: DESC}) {
+                      pageInfo { hasNextPage endCursor }
+                      nodes { number createdAt title author { login } labels(first: 30) { nodes { name } } }
+                    }
+                  }
+                }') || { echo "::error::Failed to list the issues of ${REPO}: ${result}"; exit 1; }
+              RECENT_ISSUES+=$(printf '%s' "${result}" | jq -c --arg since "${SINCE_24H}" \
+                '.data.repository.issues.nodes[] | select(.createdAt >= $since)')$'\n'
+              # Stop when there is no more page or when the oldest issue of the page is older than 24 hours.
+              printf '%s' "${result}" | jq -e --arg since "${SINCE_24H}" \
+                '.data.repository.issues | .pageInfo.hasNextPage and (.nodes[-1].createdAt >= $since)' > /dev/null || return 0
+              cursor=$(printf '%s' "${result}" | jq -r '.data.repository.issues.pageInfo.endCursor')
+            done
+            echo "::warning::More than 500 issues were created during the last 24 hours, only the last 500 are counted."
+          }
+          list_recent_issues
+
+          # Count the bug reports of the author created during the last 24 hours before this issue (lower
+          # number), excluding the security reports (label "Priority 1 - Security" or title starting with
+          # "SEC:"). A previous issue is
+          # counted as a bug report if it has the label "Bug", or if its title has the prefix "Bug:" / "[Bug]"
+          # and it has not the label "Feature request" or "Large discussion" (same heuristics as
+          # ci-on-issue-autolabel.yml, so a burst of issues created with the API is counted even before
+          # autolabel has labeled them). The login is compared without case. Only the issues created before
+          # this one are counted, so this issue itself is excluded, and an older issue is never closed
+          # because of issues created after it.
+          NB_BUG_REPORTS=$(printf '%s' "${RECENT_ISSUES}" | jq -s \
+            --arg user "${ISSUE_AUTHOR}" --argjson issue "${ISSUE_NUMBER}" \
+            --arg buglabel "${BUG_LABEL}" --arg seclabel "${SECURITY_LABEL}" \
+            --arg featlabel "${FEATURE_LABEL}" --arg disclabel "${DISCUSSION_LABEL}" \
+            --arg bugtitle '^[[:space:]]*(\[Bug\]|Bug[[:space:]]*:)' --arg sectitle '^[[:space:]]*SEC[[:space:]]*:' \
+            'def haslabel($l): ([.labels.nodes[].name] | contains([$l]));
+            [.[] | select((.author.login // "" | ascii_downcase) == ($user | ascii_downcase))
+              | select(.number < $issue)
+              | select(haslabel($seclabel) | not)
+              | select((.title // "" | test($sectitle; "i")) | not)
+              | select(haslabel($buglabel)
+                  or ((.title // "" | test($bugtitle; "i")) and ((haslabel($featlabel) or haslabel($disclabel)) | not)))
+            ] | length')
+
+          echo "Number of bug reports created during the last 24 hours by ${ISSUE_AUTHOR} before this one, excluding security reports: ${NB_BUG_REPORTS}"
+
+          if [ "${NB_BUG_REPORTS}" -ge "${MAX_BUG_REPORT_PER_USER_PER_DAY}" ]; then
+            # A run triggered by a maintainer never enforces the quota.
+            if [ -n "${MAINTAINER_ACTOR}" ]; then
+              echo "::warning::The user ${ISSUE_AUTHOR} has already created ${NB_BUG_REPORTS} bug reports during the last 24 hours and the limit is ${MAX_BUG_REPORT_PER_USER_PER_DAY} bug reports per user and per day. The quota is not enforced (run triggered by the maintainer ${MAINTAINER_ACTOR}), so this issue is not closed."
+              exit 0
+            fi
+
+            COMMENT="This issue has been closed automatically: @${ISSUE_AUTHOR} has already submitted ${NB_BUG_REPORTS} bug reports during the last 24 hours, and the limit is ${MAX_BUG_REPORT_PER_USER_PER_DAY} bug reports per user and per day.
+
+            Submitting bugs in batches, detected and submitted in an automated manner, is not representative of the bugs actually encountered by users. Apart from security flaws, this often generates more noise than real problems encountered in real life. If the submissions are made by AIs rather than real users, from 5 bug reports per day, please focus your use of AI on submitting FIX pull requests for bugs already reported rather than making additional automated reports that was not visible by real users. To avoid the noise that prevents real problems from being prioritized correctly, excess issues will be closed automatically."
+            # Remove the indentation of the lines of the comment, so they are not rendered as code by GitHub
+            COMMENT=$(printf '%s\n' "${COMMENT}" | sed -E 's/^[[:space:]]+//')
+
+            echo "::error::The user ${ISSUE_AUTHOR} has already created ${NB_BUG_REPORTS} bug reports during the last 24 hours and the limit is ${MAX_BUG_REPORT_PER_USER_PER_DAY} bug reports per user and per day. This issue is closed automatically."
+
+            echo "Adding the label '${QUOTA_LABEL}' on the issue #${ISSUE_NUMBER}."
+            gh label create "${QUOTA_LABEL}" --repo "${REPO}" --color d93f0b \
+              --description "Bug report quota exceeded. Issue closed automatically by the bug report quota check." >/dev/null 2>&1 || true
+            gh issue edit "${ISSUE_NUMBER}" --repo "${REPO}" --add-label "${QUOTA_LABEL}" \
+              || echo "::warning::Failed to add the label '${QUOTA_LABEL}' on the issue #${ISSUE_NUMBER}."
+            echo "Closing the issue #${ISSUE_NUMBER}."
+            gh issue close "${ISSUE_NUMBER}" --repo "${REPO}" --reason "not planned" --comment "${COMMENT}" \
+              || echo "::warning::Failed to close the issue #${ISSUE_NUMBER}."
+            exit 1
+          fi
+
+          echo "The number of bug reports created during the last 24 hours is lower than the limit of ${MAX_BUG_REPORT_PER_USER_PER_DAY} bug reports per user and per day. OK."
