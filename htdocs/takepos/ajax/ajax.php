@@ -281,12 +281,6 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 						}
 
 						$rows[] = array(
-							'rowid' => $obj->rowid,
-							'ref' => $obj->ref,
-							'label' => $obj->label,
-							'tosell' => $obj->tosell,
-							'tobuy' => $obj->tobuy,
-							'barcode' => $search_term, // there is only one product matches the barcode rule and so the term is considered as the barcode of this product
 							// Price for the current thirdparty: price by customer (if enabled and a thirdparty is selected), then price by level, then default price
 							$pricehtforresult = empty($objProd->multiprices[$pricelevel]) ? $obj->price : $objProd->multiprices[$pricelevel];
 							$pricettcforresult = empty($objProd->multiprices_ttc[$pricelevel]) ? $obj->price_ttc : $objProd->multiprices_ttc[$pricelevel];
@@ -296,6 +290,12 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 								$pricehtforresult = $customersellprice['pu_ht'];
 								$pricettcforresult = $customersellprice['pu_ttc'];
 							}
+							'rowid' => $obj->rowid,
+							'ref' => $obj->ref,
+							'label' => $obj->label,
+							'tosell' => $obj->tosell,
+							'tobuy' => $obj->tobuy,
+							'barcode' => $search_term, // there is only one product matches the barcode rule and so the term is considered as the barcode of this product
 							'price' => $pricehtforresult,
 							'price_ttc' => $pricettcforresult,
 							'object' => 'product',
@@ -409,12 +409,6 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 			}
 
 			$row = array(
-				'rowid' => $obj->rowid,
-				'ref' => $obj->ref,
-				'label' => $obj->label,
-				'tosell' => $obj->tosell,
-				'tobuy' => $obj->tobuy,
-				'barcode' => $obj->barcode,
 				// Price for the current thirdparty: price by customer (if enabled and a thirdparty is selected), then price by level, then default price
 				$pricehtforresult = empty($objProd->multiprices[$pricelevel]) ? $obj->price : $objProd->multiprices[$pricelevel];
 				$pricettcforresult = empty($objProd->multiprices_ttc[$pricelevel]) ? $obj->price_ttc : $objProd->multiprices_ttc[$pricelevel];
@@ -424,6 +418,12 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 					$pricehtforresult = $customersellprice['pu_ht'];
 					$pricettcforresult = $customersellprice['pu_ttc'];
 				}
+				'rowid' => $obj->rowid,
+				'ref' => $obj->ref,
+				'label' => $obj->label,
+				'tosell' => $obj->tosell,
+				'tobuy' => $obj->tobuy,
+				'barcode' => $obj->barcode,
 				'price' => $pricehtforresult,
 				'price_ttc' => $pricettcforresult,
 				'object' => 'product',
