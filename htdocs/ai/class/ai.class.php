@@ -564,11 +564,11 @@ class Ai
 			} elseif ($this->apiService == 'google') {
 				// Google Gemini response shape: candidates[0].content.parts[*].text
 				// (parts is an array because Gemini can return mixed-modality output;
-				// we concatenate the textual parts.)
+				// we concatenate the textual parts, without the 'thought' ones.)
 				$generatedContent = '';
 				if (!empty($decodedResponse['candidates'][0]['content']['parts'])) {
 					foreach ($decodedResponse['candidates'][0]['content']['parts'] as $part) {
-						if (isset($part['text']) && is_scalar($part['text'])) {
+						if (empty($part['thought']) && isset($part['text']) && is_scalar($part['text'])) {
 							$generatedContent .= (string) $part['text'];
 						}
 					}
