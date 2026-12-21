@@ -2423,6 +2423,145 @@ class AccountLine extends CommonObjectLine
 	}
 
 	/**
+	 * Get the id of the counterpart bank line of an internal transfer.
+	 * Links of type 'banktransfert' are created in both directions (A->B and B->A),
+	 * so a valid pair matches 2 rows that both designate the same counterpart.
+	 *
+	 * @return	int		Id of the counterpart line, 0 if the line is not part of an internal transfer, -1 if a link is broken
+	 */
+	public function getTransferPeerId()
+	{
+		$id = (int) $this->rowid;
+		if ($id <= 0) {
+			return -1;
+		}
+
+		$sql = "SELECT u.fk_bank, u.url_id";
+		$sql .= " FROM ".MAIN_DB_PREFIX."bank_url as u";
+		$sql .= " WHERE u.type = 'banktransfert' AND (u.fk_bank = ".($id)." OR u.url_id = ".($id).")";
+
+		dol_syslog(get_class($this)."::getTransferPeerId", LOG_DEBUG);
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			return -1;
+		}
+
+		$peerid = 0;
+		$nb = 0;
+		while ($obj = $this->db->fetch_object($resql)) {
+			$nb++;
+			$otherid = ((int) $obj->fk_bank === $id) ? (int) $obj->url_id : (int) $obj->fk_bank;
+			if ($peerid > 0 && $otherid !== $peerid) {
+				// Links point to several different counterparts
+				$this->db->free($resql);
+				$this->error = 'ErrorBankTransferLink';
+				return -1;
+			}
+			$peerid = $otherid;
+		}
+		$this->db->free($resql);
+
+		if ($nb === 0) {
+			return 0;	// No transfer link on this line
+		}
+		if ($peerid === $id) {
+			$this->error = 'ErrorBankTransferLink';
+			return -1;
+		}
+
+		// Check the counterpart still exists
+		$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."bank WHERE rowid = ".($peerid);
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			return -1;
+		}
+		$obj = $this->db->fetch_object($resql);
+		$this->db->free($resql);
+		if (!$obj) {
+			// The counterpart was deleted, the link is dangling
+			$this->error = 'ErrorBankTransferLink';
+			return -1;
+		}
+
+		return $peerid;
+	}
+
+	/**
+	 * Delete both lines of an internal transfer in one transaction.
+	 * All checks are done on both lines before firing any delete trigger.
+	 *
+	 * @param	User	$user	User object that delete
+	 * @return	int				Return integer <0 if KO, >0 if OK
+	 */
+	public function deleteTransferPair(User $user)
+	{
+		$id = (int) $this->rowid;
+		$peerid = $this->getTransferPeerId();
+		if ($id <= 0 || $peerid <= 0) {
+			$this->error = 'ErrorBankTransferLink';
+			return -1;
+		}
+		if (!$user->hasRight('banque', 'modifier')) {
+			$this->error = 'ErrorForbidden';
+			return -1;
+		}
+
+		$peer = new AccountLine($this->db);
+		if ($peer->fetch($peerid) <= 0 || $peer->getTransferPeerId() !== $id) {
+			$this->error = 'ErrorBankTransferLink';
+			return -1;
+		}
+
+		// Check both lines before firing any delete trigger
+		foreach (array($this, $peer) as $line) {
+			if (!checkUserAccessToObject($user, array('banque'), $line->fk_account, 'bank_account&bank_account')) {
+				$this->error = 'ErrorForbidden';
+				return -1;
+			}
+			if ($line->rappro) {
+				// Protection to avoid any delete of consolidated lines
+				$this->error = 'ErrorDeleteNotPossibleLineIsConsolidated';
+				return -1;
+			}
+			// Protection to avoid any delete of accounted lines. Protection on by default
+			if (isModEnabled('accounting') && !getDolGlobalString('BANK_ALLOW_TRANSACTION_DELETION_EVEN_IF_IN_ACCOUNTING')) {
+				$sql = "SELECT COUNT(rowid) as nb FROM ".MAIN_DB_PREFIX."accounting_bookkeeping WHERE doc_type = 'bank' AND fk_doc = ".((int) $line->id);
+				$resql = $this->db->query($sql);
+				if (!$resql) {
+					$this->error = $this->db->lasterror();
+					return -1;
+				}
+				$obj = $this->db->fetch_object($resql);
+				$this->db->free($resql);
+				if ($obj && $obj->nb) {
+					$this->error = 'ErrorRecordAlreadyInAccountingDeletionNotPossible';
+					return -1;
+				}
+			}
+		}
+
+		$this->db->begin();
+
+		$result = $this->deleteSingleLine($user);
+		if ($result <= 0) {
+			$this->db->rollback();
+			return $result;
+		}
+		$result = $peer->deleteSingleLine($user);
+		if ($result <= 0) {
+			$this->error = $peer->error;
+			$this->errors = $peer->errors;
+			$this->db->rollback();
+			return $result;
+		}
+
+		$this->db->commit();
+		return 1;
+	}
+
+	/**
 	 * Delete bank transaction record
 	 *
 	 * @param	User		$user		User object that delete
@@ -2430,6 +2569,27 @@ class AccountLine extends CommonObjectLine
 	 * @return	int 					Return integer <0 if KO, >0 if OK
 	 */
 	public function delete($user, $notrigger = 0)
+	{
+		// Protect internal transfers: a line linked to a counterpart can not be deleted
+		// alone. Delete both lines together with deleteTransferPair() instead.
+		$peerid = $this->getTransferPeerId();
+		if ($peerid !== 0) {
+			$this->error = $peerid > 0 ? 'ErrorDeleteBankTransferPair' : 'ErrorBankTransferLink';
+			return -1;
+		}
+
+		return $this->deleteSingleLine($user, $notrigger);
+	}
+
+	/**
+	 * Delete one bank transaction record, without checking internal transfer links.
+	 * The caller must have checked the transfer links itself (see delete() and deleteTransferPair()).
+	 *
+	 * @param	User		$user		User object that delete
+	 * @param	int<0,1>	$notrigger	1=Does not execute triggers, 0= execute triggers
+	 * @return	int			Return integer <0 if KO, >0 if OK
+	 */
+	private function deleteSingleLine($user, $notrigger = 0)
 	{
 		$nbko = 0;
 
@@ -2613,6 +2773,12 @@ class AccountLine extends CommonObjectLine
 		global $conf, $langs;
 
 		$this->db->begin();
+
+		// Refuse to reconcile a line of an internal transfer whose counterpart is missing
+		if ($conciliated && $this->getTransferPeerId() < 0) {
+			$this->db->rollback();
+			return -1;
+		}
 
 		// Check statement field
 		if (getDolGlobalString('BANK_STATEMENT_REGEX_RULE')) {
