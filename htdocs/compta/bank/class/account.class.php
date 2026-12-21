@@ -2438,7 +2438,7 @@ class AccountLine extends CommonObjectLine
 
 		$sql = "SELECT u.fk_bank, u.url_id";
 		$sql .= " FROM ".MAIN_DB_PREFIX."bank_url as u";
-		$sql .= " WHERE u.type = 'banktransfert' AND (u.fk_bank = ".($id)." OR u.url_id = ".($id).")";
+		$sql .= " WHERE u.type = 'banktransfert' AND (u.fk_bank = ".((int) $id)." OR u.url_id = ".((int) $id).")";
 
 		dol_syslog(get_class($this)."::getTransferPeerId", LOG_DEBUG);
 		$resql = $this->db->query($sql);
@@ -2471,7 +2471,7 @@ class AccountLine extends CommonObjectLine
 		}
 
 		// Check the counterpart still exists
-		$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."bank WHERE rowid = ".($peerid);
+		$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."bank WHERE rowid = ".((int) $peerid);
 		$resql = $this->db->query($sql);
 		if (!$resql) {
 			$this->error = $this->db->lasterror();
@@ -2516,7 +2516,7 @@ class AccountLine extends CommonObjectLine
 
 		// Check both lines before firing any delete trigger
 		foreach (array($this, $peer) as $line) {
-			if (!checkUserAccessToObject($user, array('banque'), $line->fk_account, 'bank_account&bank_account')) {
+			if (!checkUserAccessToObject($user, array('banque'), ((int) $line->fk_account), 'bank_account&bank_account')) {
 				$this->error = 'ErrorForbidden';
 				return -1;
 			}
