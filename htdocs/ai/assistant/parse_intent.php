@@ -716,7 +716,7 @@ try {
 			// an object whose only tools are filtered would detect no object at all.
 			$allToolsUnfiltered = $mcp->getToolsSchemaUnfiltered();
 			$unfilteredByName = array_column($allToolsUnfiltered, null, 'name');
-			$queryObjects = aiQueryObjects($queryForIntent, $aiPageContextElement, $histTurns, $langs, $allToolsUnfiltered, !isComplexScript($queryForIntent));
+			$detectedObjects = aiQueryObjects($queryForIntent, $aiPageContextElement, $histTurns, $langs, $allToolsUnfiltered, !isComplexScript($queryForIntent));
 			$relevantFiltered = array();
 			foreach ($filteredOutTools as $toolName => $reason) {
 				if (!isset($unfilteredByName[$toolName])) {
@@ -725,7 +725,7 @@ try {
 				$toolDef = $unfilteredByName[$toolName];
 				$toolObjects = (array) ($toolDef['objects'] ?? array());
 				$toolCategories = (array) ($toolDef['categories'] ?? array());
-				$matchesObject = !empty(array_intersect($toolObjects, $queryObjects));
+				$matchesObject = !empty(array_intersect($toolObjects, $detectedObjects));
 				$matchesCategory = !empty(array_intersect($toolCategories, array_merge(array('global'), $detectedCategories)));
 				if ($matchesObject || $matchesCategory) {
 					$relevantFiltered[$toolName] = $reason;

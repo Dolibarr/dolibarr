@@ -181,7 +181,9 @@ if (empty($reshook)) {
 		$action = '';
 	}
 
-	if ($action == 'setuserid' && ($user->hasRight('user', 'self', 'creer') || $user->hasRight('user', 'user', 'creer'))) {
+	// The link of a member to a user can be changed only with the member edit permission, and not only
+	// with a user permission, so a user without adherent right can not rebind a member to another user account.
+	if ($action == 'setuserid' && $caneditfieldmember && ($user->hasRight('user', 'self', 'creer') || $user->hasRight('user', 'user', 'creer'))) {
 		$error = 0;
 		if (!$user->hasRight('user', 'user', 'creer')) {	// If can edit only itself user, we can link to itself only
 			if ($userid != $user->id && $userid != $object->user_id) {

@@ -173,7 +173,7 @@ if ($id > 0) {
 	// $user is the current logged user, $id is the user we want to edit
 	$permissiontoedit = ((($user->id == $id) && $user->hasRight("user", "self", "write")) || (($user->id != $id) && $user->hasRight("user", "user", "write"))) && (empty($user->socid) || $user->socid == $object->socid);
 	$permissiontoeditpasswordandsee = ((($user->id == $id) && $user->hasRight("user", "self", "password")) || (($user->id != $id) && $user->hasRight("user", "user", "password") && $user->admin))&& (empty($user->socid) || $user->socid == $object->socid);
-	$permissiontoeditpasswordandsend = ((($user->id == $id) && $user->hasRight("user", "self", "password")) || (($user->id != $id) && $user->hasRight("user", "user", "password")))&& (empty($user->socid) || $user->socid == $object->socid);
+	$permissiontoeditpasswordandsend = ((($user->id == $id) && $user->hasRight("user", "self", "password")) || (($user->id != $id) && $user->hasRight("user", "user", "password")))&& (empty($user->socid) || $user->socid == $object->socid) && (empty($object->admin) || !empty($user->admin));
 }
 // Users are shared in transverse mode, so other users can be managed only from the master entity (same rule as user/list.php)
 if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && $conf->entity > 1 && !empty($user->entity)) {
@@ -529,6 +529,13 @@ if (empty($reshook)) {
 
 				$object->oldcopy = clone $object;  // @phan-suppress-current-line PhanTypeMismatchProperty
 
+				if ($object->admin && empty($user->admin) && $user->id != $object->id) {
+					// If user to edit is an admin user and if logged user is not admin, we deny the operation.
+					$error++;
+					setEventMessages($langs->trans("OnlyAdminUsersCanEditAdminUsers"), null, 'errors');
+					$action = "edit";
+				}
+
 				$db->begin();
 
 				$object->civility_code = GETPOST("civility_code", 'aZ09');
@@ -682,7 +689,10 @@ if (empty($reshook)) {
 					}
 				}
 
-				if (!$error && GETPOSTISSET('contactid')) {
+				// The contactid and socid fields are shown only when an admin edits another user, so we
+				// process them only in that case, to prevent a user with the self write right from
+				// linking his own account to any third party.
+				if (!$error && GETPOSTISSET('contactid') && !empty($user->admin) && $user->id != $object->id) {
 					$contactid = GETPOSTINT('contactid');
 					$socid = GETPOSTINT('socid');
 
