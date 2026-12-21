@@ -7,7 +7,7 @@ name: "Close issues not following an issue template"
 
 on:
   issues:
-    types: [opened]
+    types: [opened, reopened]
 
 permissions: {} # none
 
