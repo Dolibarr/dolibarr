@@ -1,50 +1,46 @@
 <?php
 /*
+ * Copyright (C) 2026       Vibe Code
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 3 of the License, or
  * (at your option) any later version.
  *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
  * \file       test/phpunit/AccountancyImportTest.php
  * \ingroup    test
  * \brief      PHPUnit test for AccountancyImport methods
+ *	\remarks    To run this script as CLI:  phpunit filename.php
  */
 
-use PHPUnit\Framework\TestCase;
-
-if (!defined('DOL_DOCUMENT_ROOT')) {
-	define('DOL_DOCUMENT_ROOT', dirname(__FILE__).'/../../htdocs');
-}
-if (!defined('DOL_CLASS_PATH')) {
-	define('DOL_CLASS_PATH', '/class/');
-}
-if (!class_exists('DoliDB', false)) {
-	/**
-	 * Minimal stand-in for tests that do not hit the database
-	 */
-	abstract class DoliDB
-	{
-		/**
-		 * Escape a string value
-		 *
-		 * @param string $s String to escape
-		 * @return string Escaped string
-		 */
-		public function escape($s)
-		{
-			return addslashes($s);
-		}
-	}
-}
-require_once DOL_DOCUMENT_ROOT.'/core/lib/functions.lib.php';
+global $conf,$user,$langs,$db,$mysoc;
+require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/accountancy/class/accountancyimport.class.php';
+
+if (empty($user->id)) {
+	print "Load permissions for admin user nb 1\n";
+	$user->fetch(1);
+	$user->loadRights();
+}
+$conf->global->MAIN_DISABLE_ALL_MAILS = 1;
+
 
 /**
  * Class for PHPUnit tests
  *
  * @backupGlobals disabled
+ * @backupStaticAttributes enabled
+ * @remarks	backupGlobals must be disabled to have db,conf,user and lang not erased.
  */
-class AccountancyImportTest extends TestCase
+class AccountancyImportTest extends CommonClassTest
 {
 	/**
 	 * @var AccountancyImport
@@ -52,9 +48,15 @@ class AccountancyImportTest extends TestCase
 	private $import;
 
 	/**
-	 * @var DoliDB
+	 * setUpBeforeClass
+	 *
+	 * @return void
 	 */
-	private $db;
+	public static function setUpBeforeClass(): void
+	{
+		self::assertTrue(isModEnabled('accounting'), " module double party accounting must be enabled");
+		parent::setUpBeforeClass();
+	}
 
 	/**
 	 * setUp
@@ -63,11 +65,9 @@ class AccountancyImportTest extends TestCase
 	 */
 	protected function setUp(): void
 	{
-		$this->db = $this->createMock(DoliDB::class);
-		$this->db->method('escape')->willReturnCallback(function ($s) {
-			return addslashes($s);
-		});
-		$this->import = new AccountancyImport($this->db);
+		global $db;
+		$db = $this->savdb;
+		$this->import = new AccountancyImport($db);
 	}
 
 	/**
@@ -226,9 +226,6 @@ class AccountancyImportTest extends TestCase
 	 */
 	public function testComputePieceNumWithExplicitValue()
 	{
-		global $conf;
-		$conf = new stdClass();
-
 		$record = array(0 => array('val' => '  PC42  ', 'type' => 1));
 		$result = $this->import->computePieceNum($record, array(), 0);
 		$this->assertSame('PC42', $result);

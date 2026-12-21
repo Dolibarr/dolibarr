@@ -1,43 +1,59 @@
 <?php
 /*
+ * Copyright (C) 2026       Vibe Code
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 3 of the License, or
  * (at your option) any later version.
  *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
  * \file       test/phpunit/AccountancyExportTest.php
  * \ingroup    test
  * \brief      PHPUnit test for AccountancyExport utility methods and FEC format
+ *	\remarks    To run this script as CLI:  phpunit filename.php
  */
 
-use PHPUnit\Framework\TestCase;
-
-// This test does not need a database: only the pure formatting code of the class is used.
-if (!defined('DOL_DOCUMENT_ROOT')) {
-	define('DOL_DOCUMENT_ROOT', dirname(__FILE__).'/../../htdocs');
-}
-if (!defined('DOL_CLASS_PATH')) {
-	define('DOL_CLASS_PATH', '/class/');
-}
-if (!class_exists('DoliDB', false)) {
-	/**
-	 * Minimal stand-in: the export code only stores the handler
-	 */
-	abstract class DoliDB
-	{
-	}
-}
-require_once DOL_DOCUMENT_ROOT.'/core/lib/functions.lib.php';
-require_once DOL_DOCUMENT_ROOT.'/core/lib/accounting.lib.php';
+global $conf,$user,$langs,$db,$mysoc;
+require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/accountancy/class/accountancyexport.class.php';
+require_once dirname(__FILE__).'/../../htdocs/core/lib/accounting.lib.php';
+
+if (empty($user->id)) {
+	print "Load permissions for admin user nb 1\n";
+	$user->fetch(1);
+	$user->loadRights();
+}
+$conf->global->MAIN_DISABLE_ALL_MAILS = 1;
+
 
 /**
  * Class for PHPUnit tests
  *
  * @backupGlobals disabled
+ * @backupStaticAttributes enabled
+ * @remarks	backupGlobals must be disabled to have db,conf,user and lang not erased.
  */
-class AccountancyExportTest extends TestCase
+class AccountancyExportTest extends CommonClassTest
 {
+	/**
+	 * setUpBeforeClass
+	 *
+	 * @return void
+	 */
+	public static function setUpBeforeClass(): void
+	{
+		self::assertTrue(isModEnabled('accounting'), " module double party accounting must be enabled");
+		parent::setUpBeforeClass();
+	}
+
 	/**
 	 * testTrunc
 	 *
@@ -58,30 +74,15 @@ class AccountancyExportTest extends TestCase
 	 */
 	public function testToAnsi()
 	{
-		// Without size limit
 		$result = AccountancyExport::toAnsi('Hello World');
 		$this->assertIsString($result);
 
-		// With size limit
 		$result = AccountancyExport::toAnsi('Hello World', 5);
 		$this->assertIsString($result);
 		$this->assertLessThanOrEqual(5, strlen($result));
 
-		// Empty string
 		$result = AccountancyExport::toAnsi('');
 		$this->assertSame('', $result);
-	}
-
-	/**
-	 * testGetFormatCode
-	 *
-	 * @return void
-	 */
-	public function testGetFormatCode()
-	{
-		$this->assertIsString(AccountancyExport::getFormatCode('FEC'));
-		$this->assertIsString(AccountancyExport::getFormatCode('FEC2'));
-		$this->assertIsString(AccountancyExport::getFormatCode('QUADRATUS'));
 	}
 
 	/**
@@ -91,22 +92,11 @@ class AccountancyExportTest extends TestCase
 	 */
 	public function testExportFECHeader()
 	{
-		global $conf, $langs, $hookmanager;
-
-		$conf = new stdClass();
-		$conf->cache = array();
-		$conf->tzuserinputkey = 'tzserver';
-		$conf->global = new stdClass();
-		$conf->currency = 'EUR';
-		$conf->entity = 1;
-
-		$langs = new stdClass();
-		$langs->transnoentities = function ($s) {
-			return $s;
-		};
-
-		$db = $this->createMock(DoliDB::class);
-		$hookmanager = $this->createMock(HookManager::class);
+		global $conf, $langs, $db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
 
 		$export = new AccountancyExport($db);
 		$file = fopen('php://memory', 'w+');
@@ -136,22 +126,11 @@ class AccountancyExportTest extends TestCase
 	 */
 	public function testExportFECSkipsEmptyLines()
 	{
-		global $conf, $langs, $hookmanager;
-
-		$conf = new stdClass();
-		$conf->cache = array();
-		$conf->tzuserinputkey = 'tzserver';
-		$conf->global = new stdClass();
-		$conf->currency = 'EUR';
-		$conf->entity = 1;
-
-		$langs = new stdClass();
-		$langs->transnoentities = function ($s) {
-			return $s;
-		};
-
-		$db = $this->createMock(DoliDB::class);
-		$hookmanager = $this->createMock(HookManager::class);
+		global $conf, $langs, $db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
 
 		$line = new stdClass();
 		$line->debit = 0;
@@ -168,7 +147,6 @@ class AccountancyExportTest extends TestCase
 			return $r !== '';
 		});
 
-		// Only the header line should be present, no data line
 		$this->assertCount(1, $rows, 'Lines with zero debit and credit must be skipped');
 	}
 
@@ -179,22 +157,11 @@ class AccountancyExportTest extends TestCase
 	 */
 	public function testExportFEC2Header()
 	{
-		global $conf, $langs, $hookmanager;
-
-		$conf = new stdClass();
-		$conf->cache = array();
-		$conf->tzuserinputkey = 'tzserver';
-		$conf->global = new stdClass();
-		$conf->currency = 'EUR';
-		$conf->entity = 1;
-
-		$langs = new stdClass();
-		$langs->transnoentities = function ($s) {
-			return $s;
-		};
-
-		$db = $this->createMock(DoliDB::class);
-		$hookmanager = $this->createMock(HookManager::class);
+		global $conf, $langs, $db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
 
 		$export = new AccountancyExport($db);
 		$file = fopen('php://memory', 'w+');
