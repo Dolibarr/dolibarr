@@ -255,6 +255,14 @@ class ViewImageController extends Controller
 			$fullpath_original_file = $check_access['original_file']; // $fullpath_original_file is now a full path name
 		}
 
+		// Security: In the webportal context, the global $user is the shared service account
+		// (WEBPORTAL_USER_LOGGED), not the logged portal end user. For moduleparts that return no ownership
+		// filter, the access decision is based only on the rights of the service account or on the file path,
+		// so any portal customer would inherit them. We refuse them, except moduleparts public by design.
+		if (empty($hashp) && $accessallowed && empty($sqlprotectagainstexternals) && !in_array($modulepart, array('medias', 'mycompany'))) {
+			$accessallowed = 0;
+		}
+
 		if (!empty($hashp) && $hashp != 'shared') {
 			$accessallowed = 1; // When using hashp, link is public so we force $accessallowed
 			$sqlprotectagainstexternals = '';
