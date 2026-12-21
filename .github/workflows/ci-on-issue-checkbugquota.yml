@@ -22,8 +22,18 @@
 # The Dolibarr maintainers (the accounts listed in the MAINTAINERS file of the default branch) are not counted.
 # When the action is triggered by a maintainer listed into the MAINTAINERS file (github.triggering_actor,
 # that can not be forged unlike the author of an issue), no quota is enforced: it is only displayed as a warning.
-# The check runs when an issue is opened with the label "Bug" (web form) and when the label "Bug" is added on
-# an issue (issues created with the API, gh CLI or mobile app are labeled by ci-on-issue-autolabel.yml).
+# The check runs when an issue is opened or reopened, and when the label "Bug" is added on an issue by a human
+# (an event triggered by GITHUB_TOKEN, like the label added by ci-on-issue-autolabel.yml, does not create a
+# new workflow run, so it can not be relied on).
+# Whether an issue is a bug report is detected with the same heuristics as ci-on-issue-autolabel.yml:
+# the label "Bug" (web form), the native issue type "Bug", the first heading "### Bug" of the body or the
+# title prefix "Bug:" / "[Bug]". This is needed because issues created with the API, gh CLI or mobile app
+# have no label yet when they are opened.
+# When counting the previous bug reports of the author, an issue is counted if it has the label "Bug" or
+# if its title has the prefix "Bug:" / "[Bug]" and it has not the label "Feature request" or
+# "Large discussion" (so a burst of issues created with the API is counted even before autolabel has
+# labeled them). An issue created with the API with a "### Bug" heading but a neutral title is counted
+# only once autolabel has added the label "Bug" (a few seconds later).
 # A closed issue can be reopened later to run the check again (the quota is computed again on reopening).
 name: Check bug report quota per user
 
@@ -36,16 +46,14 @@ permissions: {}
 jobs:
   check-bug-quota:
     name: Check bug report quota per user
-    # Run only on issues that are bug reports: opened or reopened with the label "Bug" (web form), or when the
-    # label "Bug" is added later (issues created with the API or gh CLI are labeled by ci-on-issue-autolabel.yml).
     # Security reports (label "Priority 1 - Security") and bot accounts are never checked.
+    # On the "labeled" event, only a label "Bug" added by a human triggers the check (a label added by a
+    # workflow with GITHUB_TOKEN, like ci-on-issue-autolabel.yml does, does not create a new workflow run).
+    # Whether an opened or reopened issue is a bug report is detected into the script (see header comment).
     if: >-
       github.event.issue.user.type != 'Bot'
       && !contains(github.event.issue.labels.*.name, 'Priority 1 - Security')
-      && (
-        (github.event.action != 'labeled' && contains(github.event.issue.labels.*.name, 'Bug'))
-        || (github.event.action == 'labeled' && github.event.label.name == 'Bug')
-      )
+      && (github.event.action != 'labeled' || github.event.label.name == 'Bug')
     runs-on: ubuntu-latest
     permissions:
       contents: read # to read the MAINTAINERS file
@@ -62,6 +70,10 @@ jobs:
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
           ISSUE_AUTHOR_TYPE: ${{ github.event.issue.user.type }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_LABELS: ${{ join(github.event.issue.labels.*.name, ',') }}
+          ISSUE_TYPE: ${{ github.event.issue.type.name }}
           # User that triggered the run (the one that opened, reopened or labeled the issue)
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
           REPO: ${{ github.repository }}
@@ -69,6 +81,8 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           BUG_LABEL: Bug
           SECURITY_LABEL: Priority 1 - Security
+          FEATURE_LABEL: Feature request
+          DISCUSSION_LABEL: Large discussion
           # Label added on the issue closed because of the quota (the label must exist in the repository)
           QUOTA_LABEL: Bug quota exceeded
         run: |
@@ -92,6 +106,33 @@ jobs:
             echo "The author of the issue is a bot account: the quota is not checked."
             exit 0
           fi
+
+          # Detect if the issue is a bug report, with the same heuristics as ci-on-issue-autolabel.yml:
+          # the label "Bug" (set by the web form at creation), the native issue type "Bug", the first
+          # heading "### Bug" of the body or the title prefix "Bug:" / "[Bug]". This detection is needed
+          # because an issue created with the API, gh CLI or mobile app has no label yet when it is opened:
+          # the label is added later by ci-on-issue-autolabel.yml, but an event triggered by GITHUB_TOKEN
+          # does not create a new workflow run, so that "labeled" event can not be relied on.
+          IS_BUG_REPORT=""
+          if [[ ",${ISSUE_LABELS}," == *",${BUG_LABEL},"* ]]; then
+            IS_BUG_REPORT="the label '${BUG_LABEL}'"
+          elif [ "${ISSUE_TYPE}" = "Bug" ]; then
+            IS_BUG_REPORT="the native issue type 'Bug'"
+          else
+            # First non empty line of the body (the template of the web form starts with "### Bug").
+            # A bold first line like "**Bug**" or "__Bug__" is accepted too.
+            firstline=$(printf '%s\n' "${ISSUE_BODY}" | tr -d '\r' | grep -m 1 -v '^[[:space:]]*$' || true)
+            if printf '%s' "${firstline}" | grep -qiE '^(#{1,4}|\*\*|__)[[:space:]]*Bug([^[:alnum:]]|$)'; then
+              IS_BUG_REPORT="the first heading of the body"
+            elif printf '%s' "${ISSUE_TITLE}" | grep -qiE '^[[:space:]]*(\[Bug\]|Bug[[:space:]]*:)'; then
+              IS_BUG_REPORT="the title prefix"
+            fi
+          fi
+          if [ -z "${IS_BUG_REPORT}" ]; then
+            echo "Issue #${ISSUE_NUMBER} is not a bug report (no label '${BUG_LABEL}', no native type 'Bug', no bug heading in the body and no bug title prefix): the quota is not checked."
+            exit 0
+          fi
+          echo "Issue #${ISSUE_NUMBER} is a bug report (detected by ${IS_BUG_REPORT})."
 
           # Get the Dolibarr maintainers: the github logins found on a line "M: Name <email> / login"
           # of the MAINTAINERS file of the default branch.
@@ -127,7 +168,7 @@ jobs:
                   repository(owner: $owner, name: $name) {
                     issues(first: 100, after: $cursor, states: [OPEN, CLOSED], orderBy: {field: CREATED_AT, direction: DESC}) {
                       pageInfo { hasNextPage endCursor }
-                      nodes { number createdAt author { login } labels(first: 30) { nodes { name } } }
+                      nodes { number createdAt title author { login } labels(first: 30) { nodes { name } } }
                     }
                   }
                 }') || { echo "::error::Failed to list the issues of ${REPO}: ${result}"; exit 1; }
@@ -142,17 +183,25 @@ jobs:
           }
           list_recent_issues
 
-          # Count the bug reports (label "Bug") of the author created during the last 24 hours before this
-          # issue (lower number), excluding the security reports (label "Priority 1 - Security").
-          # The login is compared without case. Only the issues created before this one are counted, so this
-          # issue itself is excluded, and an older issue is never closed because of issues created after it.
+          # Count the bug reports of the author created during the last 24 hours before this issue (lower
+          # number), excluding the security reports (label "Priority 1 - Security"). A previous issue is
+          # counted as a bug report if it has the label "Bug", or if its title has the prefix "Bug:" / "[Bug]"
+          # and it has not the label "Feature request" or "Large discussion" (same heuristics as
+          # ci-on-issue-autolabel.yml, so a burst of issues created with the API is counted even before
+          # autolabel has labeled them). The login is compared without case. Only the issues created before
+          # this one are counted, so this issue itself is excluded, and an older issue is never closed
+          # because of issues created after it.
           NB_BUG_REPORTS=$(printf '%s' "${RECENT_ISSUES}" | jq -s \
             --arg user "${ISSUE_AUTHOR}" --argjson issue "${ISSUE_NUMBER}" \
             --arg buglabel "${BUG_LABEL}" --arg seclabel "${SECURITY_LABEL}" \
-            '[.[] | select((.author.login // "" | ascii_downcase) == ($user | ascii_downcase))
+            --arg featlabel "${FEATURE_LABEL}" --arg disclabel "${DISCUSSION_LABEL}" \
+            --arg bugtitle '^[[:space:]]*(\[Bug\]|Bug[[:space:]]*:)' \
+            'def haslabel($l): ([.labels.nodes[].name] | contains([$l]));
+            [.[] | select((.author.login // "" | ascii_downcase) == ($user | ascii_downcase))
               | select(.number < $issue)
-              | select([.labels.nodes[].name] | contains([$buglabel]))
-              | select([.labels.nodes[].name] | contains([$seclabel]) | not)
+              | select(haslabel($seclabel) | not)
+              | select(haslabel($buglabel)
+                  or ((.title // "" | test($bugtitle; "i")) and ((haslabel($featlabel) or haslabel($disclabel)) | not)))
             ] | length')
 
           echo "Number of bug reports created during the last 24 hours by ${ISSUE_AUTHOR} before this one, excluding security reports: ${NB_BUG_REPORTS}"
