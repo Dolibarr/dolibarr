@@ -1149,7 +1149,7 @@ if ($action != 'create') {
 	*/
 
 	// Title line with search boxes
-	print '<tr class="liste_titre" id="Title line with search boxes">';
+	print '<tr class="liste_titre_filter" id="Title line with search boxes">';
 	// Action column
 	if ($conf->main_checkbox_left_column) {
 		print '<td class="liste_titre center" width="64">';
@@ -1181,9 +1181,10 @@ if ($action != 'create') {
 			print $form->selectarray('search_type_template', $elementList, $search_type_template, 1, 0, 0, '', 0, 0, 0, '', 'minwidth100 maxwidth125', 1, '', 0, 1);
 			print '</td>';
 		} elseif (in_array($value, array('private', 'joinfiles', 'defaultfortype'))) {
-			print '<td class="liste_titre center">';
+			// Class onrightofpage (with parent td class parentonrightofpage) renders the dropdown list inline under the combo, aligned on its right edge
+			print '<td class="liste_titre center'.($value == 'private' ? '' : ' parentonrightofpage').'">';
 			$searchvalue = ($value == 'private' ? $search_private : ($value == 'joinfiles' ? $search_joinfiles : $search_defaultfortype));
-			print $form->selectyesno('search_'.$value, $searchvalue, 1, false, 1, 1, 'maxwidth75');
+			print $form->selectyesno('search_'.$value, $searchvalue, 1, false, 1, 1, ($value == 'private' ? 'maxwidth75' : 'yesno maxwidth100 onrightofpage'));
 			print '</td>';
 		} elseif ($value == 'position') {
 			print '<td class="liste_titre center"><input type="text" class="width50 center" name="search_position" value="'.dol_escape_htmltag($search_position).'" spellcheck="false"></td>';
