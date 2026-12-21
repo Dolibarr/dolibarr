@@ -65,9 +65,8 @@ class AccountancyImportTest extends CommonClassTest
 	 */
 	protected function setUp(): void
 	{
-		global $db;
-		$db = $this->savdb;
-		$this->import = new AccountancyImport($db);
+		parent::setUp();
+		$this->import = new AccountancyImport($this->savdb);
 	}
 
 	/**
