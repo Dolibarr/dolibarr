@@ -80,7 +80,7 @@ function dol_dir_list($utf8_path, $types = "all", $recursive = 0, $filter = "", 
 			} else {
 				// Check that all '/' are escaped.
 				if ((int) preg_match('/(?:^|[^\\\\])\//', $filter) > 0) {
-					$excludefilter_ok = false;
+					$filter_ok = false;
 					$error_info .= " error='filter_has_unescaped_slash'";
 					dol_syslog("'$filter' has unescaped '/'", LOG_ERR);
 				}
@@ -130,7 +130,7 @@ function dol_dir_list($utf8_path, $types = "all", $recursive = 0, $filter = "", 
 		if (is_array($utf8_path_array)) {
 			$utf8_path_filtered = array();
 			foreach ($utf8_path_array as $utf8_path_found) {
-				if (preg_match('/\\.\\//', $utf8_path_found)) {
+				if (preg_match('/\\.\\./', $utf8_path_found)) {
 					dol_syslog("Refused to list directory ".$utf8_path_found, LOG_WARNING);
 					continue;
 				}
@@ -1737,7 +1737,7 @@ function dol_delete_file($file, $disableglob = 0, $nophperrors = 0, $nohook = 0,
 			if (is_array($listoffiles)) {
 				$listoffilesfiltered = array();
 				foreach ($listoffiles as $filenameglob) {
-					if (!$allowdotdot && preg_match('/\\.\\//', $filenameglob)) {
+					if (!$allowdotdot && preg_match('/\\.\\./', $filenameglob)) {
 						dol_syslog("Refused to delete file ".$filenameglob, LOG_WARNING);
 						continue;
 					}
