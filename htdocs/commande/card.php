@@ -4061,9 +4061,9 @@ if ($action == 'create' && $usercancreate) {
 				$useonlinepayment = 0;
 			}
 			if ($object->status != Commande::STATUS_DRAFT && $useonlinepayment) {
-				print '<br><!-- Link to pay -->';
+				print '<div class="showlinktopay"><br><!-- Link to pay -->';
 				require_once DOL_DOCUMENT_ROOT . '/core/lib/payments.lib.php';
-				print showOnlinePaymentUrl('order', $object->ref) . '<br>';
+				print showOnlinePaymentUrl('order', $object->ref) . '<br></div>';
 			}
 
 			// Show online signature link

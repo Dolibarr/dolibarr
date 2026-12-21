@@ -782,6 +782,9 @@ input.buttonpayment, button.buttonpayment, div.buttonpayment {
 	color: #888 !important;
 	height: 60px;
 }
+.showlinktopay {
+	margin-top: 30px;
+}
 .nofocusvisible:focus-visible {
 	outline: none;
 }

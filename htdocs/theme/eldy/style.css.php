@@ -865,6 +865,9 @@ input.buttonpayment, button.buttonpayment, div.buttonpayment {
 	cursor: pointer;
 	max-width: 350px;
 }
+.showlinktopay {
+	margin-top: 30px;
+}
 input.short {
 	width: 40px;
 }
