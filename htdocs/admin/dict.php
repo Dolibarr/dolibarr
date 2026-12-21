@@ -903,7 +903,7 @@ if (empty($reshook)) {
 				continue; // For some pages, department buyer is not mandatory
 			}
 			// Discard check of mandatory fields for other fields
-			$notmandatoryarray = array('localtax1', 'localtax2', 'color', 'formula', 'dayrule', 'einvoice_vatex', 'phone_code', 'trunk_prefix');
+			$notmandatoryarray = array('localtax1', 'localtax2', 'color', 'formula', 'dayrule', 'einvoice_vatex', 'phone_code', 'trunk_prefix', 'keyword');
 			foreach ($notmandatoryarray as $notmandatory) {
 				if ($value == $notmandatory && !GETPOST($notmandatory)) {
 					continue 2;
@@ -1520,6 +1520,10 @@ if ($entity != '') {
 if ($from) {
 	$param .= '&from='.urlencode($from);
 }
+// Keep the number of lines per page chosen by the user in all links (new, pagination, sort...)
+if ($listlimit > 0 && $listlimit != $conf->liste_limit) {
+	$param .= '&listlimit='.((int) $listlimit);
+}
 $paramwithsearch = $param;
 if ($sortorder) {
 	$paramwithsearch .= '&sortorder='.urlencode($sortorder);
@@ -1559,16 +1563,17 @@ if ($id > 0) {
 		DICT_HRM_PUBLIC_HOLIDAY => 'a.code',
 		DICT_UNITS => 'r.code',
 		DICT_SOCIALNETWORKS => 's.code',
-		45 => 'f.code',
-		46 => 'f.code',
-		47 => 'f.code',
-		48 => 'f.code',
 	);
+	$reg = array();
 	if (!empty($tableprefixarray[$id])) {
 		$tablecode = $tableprefixarray[$id];
 		$tableprefix = preg_replace('/\..*$/', '.', $tablecode);
+	} elseif (preg_match('/^\s*SELECT\s+(\w+)\./i', $sqlfields, $reg)) {
+		// Dictionary not known by the core (module dictionary): use the table alias of the first selected column
+		$tablecode = $reg[1].'.code';
+	} else {
+		$tablecode = 'code';	// No alias in the SQL request
 	}
-	$reg = array();
 	if (empty($tableprefix) && preg_match('/SELECT ([a-z]\.)rowid/i', $sqlfields, $reg)) {
 		$tableprefix = $reg[1];
 	}
@@ -1784,7 +1789,7 @@ if ($id > 0) {
 						$valuetoshow = $langs->trans("Country");
 					}
 					if ($value == 'department_buyer') {
-						$valuetoshow = '';
+						$valuetoshow = $langs->trans('DepartmentBuyer');
 					}
 					if ($value == 'recuperableonly') {
 						$valuetoshow = $langs->trans("NPR");
@@ -3119,6 +3124,16 @@ function dictFieldList($fieldlist, $obj = null, $tabname = '', $context = '')
 					print $formcompany->select_state($department_buyer_id, $country_code, 'department_buyer_id', 'minwidth100 maxwidth150 maxwidthonsmartphone');
 				}
 				print '</td>';
+			} elseif ($context == 'add') {
+				// On the add form, the list of departments is reloaded by ajax when the country is changed (all countries if no country selected yet)
+				print '<td class="nowraponall">';
+				$countryforstates = (!empty($obj->country) ? $obj->country : '');
+				if (!GETPOSTISSET('code')) {
+					$countryforstates = GETPOST('countryidforinsert', 'alpha');
+				}
+				$department_buyer_id = (!empty($obj->department_buyer_id) ? (int) $obj->department_buyer_id : 0);
+				print $formcompany->select_state_ajax('country', $department_buyer_id, $countryforstates, 'department_buyer_id', 'minwidth100 maxwidth150 maxwidthonsmartphone');
+				print '</td>';
 			}
 		} elseif ($value == 'department_buyer_id') {
 			if (!in_array('department_buyer', $fieldlist)) { // If there is already a field department buyer, we don't show department buyer id (avoid duplicate)
@@ -3209,7 +3224,7 @@ function dictFieldList($fieldlist, $obj = null, $tabname = '', $context = '')
 			print '<td><input type="text" class="flat minwidth75" value="'.price((!empty($obj->{$value}) ? $obj->{$value} : '')).'" name="'. $value .'"></td>';
 		} elseif ($value == 'code' && isset($obj->{$value})) {
 			print '<td>';
-			if ($tabname == 'c_paiement' && in_array($obj->{$value}, array('LIQ', 'CB', 'CHQ', 'VIR'))) {
+			if ($tabname == 'c_paiement' && in_array($obj->{$value}, array('LIQ', 'CB', 'CHQ', 'VIR', 'PRE'))) {
 				// Case of code that should not be modified
 				print '<input type="hidden" class="flat minwidth75 maxwidth100" value="'.(empty($obj->{$value}) ? '' : $obj->{$value}).'" name="'. $value .'">';
 				print $obj->{$value};

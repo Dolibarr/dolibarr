@@ -536,20 +536,13 @@ if (!GETPOST('action', 'aZ09') || preg_match('/upgrade/i', GETPOST('action', 'aZ
 			$afterversionarray = explode('.', '5.0.9');
 			$beforeversionarray = explode('.', '6.0.9');
 			if (versioncompare($versiontoarray, $afterversionarray) >= 0 && versioncompare($versiontoarray, $beforeversionarray) <= 0) {
-				if (isModEnabled('multicompany')) {
-					global $multicompany_transverse_mode;
+				dol_syslog("Run migrate_... versionto is between ".json_encode($afterversionarray)." and ".json_encode($beforeversionarray));
 
-					// Only if the transverse mode is not used
-					if (empty($multicompany_transverse_mode)) {
-						dol_syslog("Run migrate_... versionto is between ".json_encode($afterversionarray)." and ".json_encode($beforeversionarray));
+				// Migrate to add entity value into llx_user_rights
+				migrate_user_rights_entity($db, $langs, $conf);
 
-						// Migrate to add entity value into llx_user_rights
-						migrate_user_rights_entity($db, $langs, $conf);
-
-						// Migrate to add entity value into llx_usergroup_rights
-						migrate_usergroup_rights_entity($db, $langs, $conf);
-					}
-				}
+				// Migrate to add entity value into llx_usergroup_rights
+				migrate_usergroup_rights_entity($db, $langs, $conf);
 			}
 
 			// Scripts for 7.0
@@ -4239,7 +4232,7 @@ function migrate_user_rights_entity($db, $langs, $conf)
 
 				$sqlUpdate = "UPDATE ".MAIN_DB_PREFIX."user_rights SET";
 				$sqlUpdate .= " entity = ".((int) $obj->entity);
-				$sqlUpdate .= " WHERE fk_user = ".((int) $obj->rowid);
+				$sqlUpdate .= " WHERE fk_user = ".((int) $obj->rowid)." AND entity IS NULL";
 
 				$result = $db->query($sqlUpdate);
 				if (!$result) {
@@ -4304,7 +4297,7 @@ function migrate_usergroup_rights_entity($db, $langs, $conf)
 
 				$sqlUpdate = "UPDATE ".MAIN_DB_PREFIX."usergroup_rights SET";
 				$sqlUpdate .= " entity = ".((int) $obj->entity);
-				$sqlUpdate .= " WHERE fk_usergroup = ".((int) $obj->rowid);
+				$sqlUpdate .= " WHERE fk_usergroup = ".((int) $obj->rowid)." AND entity IS NULL";
 
 				$result = $db->query($sqlUpdate);
 				if (!$result) {
@@ -4421,6 +4414,7 @@ function migrate_delete_old_files($db, $langs, $conf)
 		'/core/modules/syslog/mod_syslog_firephp.php',
 		'/core/modules/syslog/logHandlerInterface.php',
 		'/core/boxes/box_members.php',
+		'/core/boxes/box_last_modified_knowledgerecord.php',	// merged into box_last_knowledgerecord.php in v25
 
 		'/includes/restler/framework/Luracast/Restler/Data/Object.php',
 		'/includes/nusoap/lib/class.*',

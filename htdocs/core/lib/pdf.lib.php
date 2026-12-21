@@ -476,10 +476,9 @@ function pdfBuildThirdpartyName($thirdparty, Translate $outputlangs, $includeali
  * 		@param	int			          $usecontact		    Use contact instead of company
  * 		@param	string  	          $mode				    Address type ('source', 'target', 'targetshipping', 'targetwithdetails', 'targetwithdetails_xxx': target but include also phone/fax/email/url)
  *      @param  ?CommonObject         $object               Object we want to build document for
- *      @param   string               $type                 Type of address ('BILLING' or 'SHIPPING')
  * 		@return	string|int				    		        String with full address or -1 if KO
  */
-function pdf_build_address($outputlangs, $sourcecompany, $targetcompany = '', $targetcontact = '', $usecontact = 0, $mode = 'source', $object = null, $type = 'BILLING')
+function pdf_build_address($outputlangs, $sourcecompany, $targetcompany = '', $targetcontact = '', $usecontact = 0, $mode = 'source', $object = null)
 {
 	global $hookmanager;
 
@@ -489,6 +488,9 @@ function pdf_build_address($outputlangs, $sourcecompany, $targetcompany = '', $t
 	if (($mode == 'target' || $mode == 'targetshipping') && !is_object($targetcompany)) {
 		return -1;
 	}
+
+	// Intra-community VAT and professional ids are shown only on billing address, not on shipping address
+	$type = ($mode == 'targetshipping' ? 'SHIPPING' : 'BILLING');
 
 	if (!empty($sourcecompany->state_id) && empty($sourcecompany->state)) {
 		$sourcecompany->state = getState($sourcecompany->state_id);
@@ -1098,6 +1100,8 @@ function pdfWriteVATArray($docgenerator, &$index, $pdf, $outputlangs, $outputlan
 function pdfWriteAlreadyPaid($docgenerator, &$index, $pdf, $outputlangs, $outputlangsbis, $object, $col1x, $col2x, $largcol2, $tab2_top, $tab2_hl, $deja_regle, $creditnoteamount, $depositsamount, $resteapayer, $resteapayer_origin)
 {
 	global $mysoc;
+
+	include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';	// For isALNERunningVersion()
 
 	$useborder = 0;
 
@@ -3342,12 +3346,21 @@ function pdfGetLineTotalDiscountAmount($object, $i, $outputlangs, $hidedetails =
 
 		if (empty($hidedetails) || $hidedetails > 1) {
 			if (empty($multicurrency)) {
-				$diff = (float) price2num($sign * $object->lines[$i]->subprice * (float) $object->lines[$i]->qty, 'MT', 1) - $object->lines[$i]->total_ht;
-				return (float) price2num($diff, 'MT', 1);
+				$amountBeforeDiscount = $sign * $object->lines[$i]->subprice * (float) $object->lines[$i]->qty;
+				$totalHt = $object->lines[$i]->total_ht;
+				$unitPriceDecimals = getDolGlobalInt('MAIN_MAX_DECIMALS_UNIT');
 			} else {
-				$diff = (float) price2num($sign * $object->lines[$i]->multicurrency_subprice * (float) $object->lines[$i]->qty, 'MT', 1) - $object->lines[$i]->multicurrency_total_ht;
-				return (float) price2num($diff, 'MT', 1);
+				$amountBeforeDiscount = $sign * $object->lines[$i]->multicurrency_subprice * (float) $object->lines[$i]->qty;
+				$totalHt = $object->lines[$i]->multicurrency_total_ht;
+				$unitPriceDecimals = getDolGlobalInt('MAIN_MAX_DECIMALS_CURRENCY_UNIT', getDolGlobalInt('MAIN_MAX_DECIMALS_UNIT'));
 			}
+			// The total is computed with the unit price before it is stored rounded, so qty * subprice may drift from it by this much
+			$roundingDrift = abs((float) $object->lines[$i]->qty) * 0.5 * pow(10, -$unitPriceDecimals) + 0.5 * pow(10, -getDolGlobalInt('MAIN_MAX_DECIMALS_TOT'));
+			if (abs($amountBeforeDiscount - $totalHt) <= $roundingDrift) {
+				return 0;
+			}
+			$diff = (float) price2num($amountBeforeDiscount, 'MT', 1) - $totalHt;
+			return (float) price2num($diff, 'MT', 1);
 		}
 	}
 	return 0;
@@ -3461,6 +3474,13 @@ function pdf_render_subtotals(
 		while ($pdf->getNumPages() < $pageAfter) {
 			$pdf->AddPage();
 		}
+
+		for ($p = $savePage + 1; $p < $pageAfter; $p++) {
+			$pdf->setPage($p);
+			$pdf->SetXY($generator->marge_gauche, $pdf->getMargins()['top']);
+			$pdf->MultiCell($width, $pdf->getPageHeight() - $pdf->getBreakMargin() - $pdf->getMargins()['top'], '', 0, '', true);
+		}
+
 		$pdf->setPage($pageAfter);
 		$pdf->SetXY($generator->marge_gauche, $pdf->getMargins()['top']);
 		$pdf->MultiCell($width, max(0, $yAfter - $pdf->getMargins()['top']), '', 0, '', true);

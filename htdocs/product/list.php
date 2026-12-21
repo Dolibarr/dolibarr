@@ -17,6 +17,7 @@
  * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2024		Benjamin Falière		<benjamin.faliere@altairis.fr>
  * Copyright (C) 2024-2026  Frédéric France             <frederic.france@free.fr>
+ * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -836,7 +837,9 @@ if (!empty($searchCategoryProductList)) {
 	}
 }
 if ($fourn_id > 0) {
-	$sql .= " AND pfp.fk_soc = ".((int) $fourn_id);
+	// The join on product_fournisseur_price was removed (it duplicated lines), so filter with a subquery
+	$sql .= " AND EXISTS (SELECT pfp.rowid FROM ".MAIN_DB_PREFIX."product_fournisseur_price as pfp";
+	$sql .= " WHERE pfp.fk_product = p.rowid AND pfp.fk_soc = ".((int) $fourn_id)." AND pfp.entity IN (".getEntity('productsupplierprice')."))";
 }
 if ($search_customscode !== '') {
 	$sql .= natural_search('p.customcode', $search_customscode);

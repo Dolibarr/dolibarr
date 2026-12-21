@@ -25,6 +25,7 @@
  * Copyright (C) 2026		Anthony Berton		<anthony.berton@bb2a.fr>
 
  * Copyright (C) 2026		José MARTINEZ			<jose.martinez@pichinov.com>
+ * Copyright (C) 2026		Joachim Kueter			<git-jk@bloxera.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -1013,14 +1014,14 @@ abstract class CommonObject
 			$sql .= " AND ref_ext = '".$db->escape($ref_ext)."'";
 		} else {
 			$error = 'ErrorWrongParameters';
-			dol_syslog(get_class()."::isExistingObject ".$error, LOG_ERR);
+			dol_syslog(self::class."::isExistingObject ".$error, LOG_ERR);
 			return -1;
 		}
 		if ($ref || $ref_ext) {		// Because the same ref can exists in 2 different entities, we force the current one in priority
 			$sql .= " AND entity = ".((int) $conf->entity);
 		}
 
-		dol_syslog(get_class()."::isExistingObject", LOG_DEBUG);
+		dol_syslog(self::class."::isExistingObject", LOG_DEBUG);
 		$resql = $db->query($sql);
 		if ($resql) {
 			$num = $db->num_rows($resql);
@@ -1939,7 +1940,7 @@ abstract class CommonObject
 	{
 		global $langs;
 
-		$langs->loadLangs(array('bills', 'contracts', 'interventions', 'orders', 'projects', 'propal', 'ticket', 'agenda'));
+		$langs->loadLangs(array('bills', 'contracts', 'interventions', 'orders', 'projects', 'propal', 'ticket', 'agenda', 'companies', 'eventorganization', 'products', 'resource', 'sendings', 'stocks'));
 
 		$tab = array();
 
@@ -5851,7 +5852,8 @@ abstract class CommonObject
 		if (!empty($this->table_element_line) && ($this->table_element_line != 'expeditiondet')) {
 			$total_discount = 0.00;
 
-			$sql = "SELECT subprice as pu_ht, qty, remise_percent, total_ht";
+			// Lines of supplier invoices store the unit price into pu_ht, other lines into subprice
+			$sql = "SELECT ".($this->table_element_line == 'facture_fourn_det' ? 'pu_ht' : 'subprice')." as pu_ht, qty, remise_percent, total_ht";
 			$sql .= " FROM ".$this->db->prefix().$this->table_element_line;
 			$sql .= " WHERE ".$this->db->sanitize($this->fk_element)." = ".((int) $this->id);
 
@@ -6822,11 +6824,14 @@ abstract class CommonObject
 			return -1;
 		}
 
-		// Increase limit for PDF build
-		$err = error_reporting();
-		error_reporting(0);
-		@set_time_limit(120);
-		error_reporting($err);
+		// Increase limit for PDF build. Never reduce a higher or unlimited (0) limit: on Windows, the limit counts the real time.
+		$max_execution_time = (int) ini_get('max_execution_time');
+		if ($max_execution_time > 0) {
+			$err = error_reporting();
+			error_reporting(0);
+			@set_time_limit(max(120, $max_execution_time));
+			error_reporting($err);
+		}
 
 		// If selected model is a filename template (then $modele="modelname" or "modelname:filename")
 		$tmp = explode(':', $modele, 2);
@@ -7170,11 +7175,12 @@ abstract class CommonObject
 	 */
 	public function addThumbs($file, $quality = 50)
 	{
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/images.lib.php';
+
 		$file_osencoded = dol_osencode($file);
 
-		if (file_exists($file_osencoded)) {
-			require_once DOL_DOCUMENT_ROOT.'/core/lib/images.lib.php';
-
+		// Not an image file name (e.g. a PDF renamed on a Documents tab): nothing to do
+		if (file_exists($file_osencoded) && image_format_supported($file) >= 0) {
 			$tmparraysize = getDefaultImageSizes();
 			$maxwidthsmall = $tmparraysize['maxwidthsmall'];
 			$maxheightsmall = $tmparraysize['maxheightsmall'];
@@ -12225,6 +12231,66 @@ abstract class CommonObject
 
 
 	/**
+	 * Count the records of the object table matching a filter.
+	 * The table of the object is aliased 't' and its extrafields table, if any, 'te'.
+	 *
+	 * @param	string		$filter		Filter USF (Universal Search Filter). Example: '(t.status:=:1) AND (t.label:like:%abc%)'
+	 * @return	int<-1,max>				Return integer <0 if KO, number of records found if OK
+	 */
+	public function fetchCount(string $filter = '')
+	{
+		dol_syslog(__METHOD__, LOG_DEBUG);
+
+		if (empty($this->table_element)) {
+			$this->error = 'Error, property table_element not defined for object '.get_class($this);
+			$this->errors[] = $this->error;
+			return -1;
+		}
+
+		$sql = "SELECT COUNT(t.rowid) as nb";
+		$sql .= " FROM ".$this->db->prefix().$this->table_element." as t";
+		// Join on extrafields only if the filter needs it
+		if (!empty($this->isextrafieldmanaged) && $this->isextrafieldmanaged == 1 && preg_match('/\bte\./', $filter)) {
+			$sql .= " LEFT JOIN ".$this->db->prefix().$this->table_element."_extrafields as te ON te.fk_object = t.rowid";
+		}
+		if (!empty($this->ismultientitymanaged) && (int) $this->ismultientitymanaged == 1) {
+			$sql .= " WHERE t.entity IN (".getEntity($this->element).")";
+		} elseif (preg_match('/^\w+@\w+$/', (string) $this->ismultientitymanaged)) {
+			$tmparray = explode('@', (string) $this->ismultientitymanaged);
+			$sql .= " LEFT JOIN ".$this->db->prefix().$this->db->sanitize($tmparray[1])." as pt ON t.".$this->db->sanitize($tmparray[0])." = pt.rowid";
+			$sql .= " WHERE pt.entity IN (".getEntity($this->element).")";
+		} else {
+			$sql .= " WHERE 1 = 1";
+		}
+
+		// Manage filter
+		$errormessage = '';
+		$sql .= forgeSQLFromUniversalSearchCriteria($filter, $errormessage);
+		if ($errormessage) {
+			$this->error = $errormessage;
+			$this->errors[] = $this->error;
+			dol_syslog(__METHOD__.' '.$this->error, LOG_ERR);
+			return -1;
+		}
+
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			$this->errors[] = $this->error;
+			return -1;
+		}
+
+		$nb = 0;
+		$obj = $this->db->fetch_object($resql);
+		if ($obj) {
+			$nb = (int) $obj->nb;
+		}
+		$this->db->free($resql);
+
+		return $nb;
+	}
+
+	/**
 	 * Load object in memory from the database. This does not load line. This is done by parent fetch() that call fetchCommon
 	 *
 	 * @param	int			$id				Id object
@@ -13290,8 +13356,16 @@ abstract class CommonObject
 
 		// Clean and check root path
 		if (empty($rootdir)) {
-			$element = $this->element;
-			$rootdir = $conf->$element->multidir_output[$this->entity];
+			// The configuration object of a module is not always named like the element of the
+			// object (fichinter is ficheinter, shipping is expedition, ...), so we use the
+			// standard helper to get the directory of the module.
+			$rootdir = getMultidirOutput($this, $this->element, 0, 'output');
+			if (!is_string($rootdir) || strpos($rootdir, 'error-') === 0) {
+				$rootdir = '';
+			} else {
+				// The helper concatenates the directory of the module and its subdirectory
+				$rootdir = preg_replace('#/+#', '/', $rootdir);
+			}
 		}
 		if (!empty($rootdir)) {
 			$rootdir = rtrim($rootdir, '/') . '/';

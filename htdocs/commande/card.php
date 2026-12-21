@@ -286,7 +286,52 @@ if (empty($reshook)) {
 					setEventMessages($object->error, $object->errors, 'errors');
 				}
 			} else {
-				$result = $object->set_reopen($user);
+				// If the order was canceled with the stock option on, the stock was reincremented at cancel time,
+				// so a warehouse is needed to decrease it back: the confirmation popup asks for it.
+				$needstockdecrease = 0;
+				if ($object->status == Commande::STATUS_CANCELED && isModEnabled('stock') && getDolGlobalString('STOCK_CALCULATE_ON_VALIDATE_ORDER')) {
+					if (!getDolGlobalString('STOCK_SUPPORTS_SERVICES')) {
+						$needstockdecrease = $object->hasProductsOrServices(2);
+					} else {
+						$needstockdecrease = $object->hasProductsOrServices(1);
+					}
+				}
+
+				if (empty($needstockdecrease)) {
+					$result = $object->set_reopen($user);
+					if ($result > 0) {
+						setEventMessages($langs->trans('OrderReopened', $object->ref), null);
+					} else {
+						setEventMessages($object->error, $object->errors, 'errors');
+					}
+				}
+				// else: nothing is done here, a warehouse must be selected in the confirmation popup before reopening
+			}
+		}
+	} elseif ($action == 'confirm_reopen' && $confirm == 'yes' && $usercancreate) {
+		// Reopen a canceled order and decrease the stock back in the selected warehouse
+		if ($object->status == Commande::STATUS_CANCELED || $object->status == Commande::STATUS_CLOSED) {
+			$idwarehouse = GETPOSTINT('idwarehouse');
+
+			$qualified_for_stock_change = 0;
+			if (!getDolGlobalString('STOCK_SUPPORTS_SERVICES')) {
+				$qualified_for_stock_change = $object->hasProductsOrServices(2);
+			} else {
+				$qualified_for_stock_change = $object->hasProductsOrServices(1);
+			}
+
+			// Check parameters
+			$error = 0;
+			if ($object->status == Commande::STATUS_CANCELED && isModEnabled('stock') && getDolGlobalString('STOCK_CALCULATE_ON_VALIDATE_ORDER') && $qualified_for_stock_change) {
+				if (!$idwarehouse || $idwarehouse == -1) {
+					$error++;
+					setEventMessages($langs->trans('ErrorFieldRequired', $langs->transnoentitiesnoconv("Warehouse")), null, 'errors');
+					$action = '';
+				}
+			}
+
+			if (!$error) {
+				$result = $object->set_reopen($user, $idwarehouse);
 				if ($result > 0) {
 					setEventMessages($langs->trans('OrderReopened', $object->ref), null);
 				} else {
@@ -1137,7 +1182,7 @@ if (empty($reshook)) {
 		}
 
 		if (!$error && isModEnabled('variants') && $prod_entry_mode != 'free') {
-			if ($combinations = GETPOST('combinations', 'array:alphanohtml')) {
+			if ($combinations = array_filter(GETPOST('combinations', 'array:alphanohtml'))) {
 				//Check if there is a product with the given combination
 				$prodcomb = new ProductCombination($db);
 
@@ -3065,6 +3110,30 @@ if ($action == 'create' && $usercancreate) {
 		// Confirmation of closing
 		if ($action == 'shipped') {
 			$formconfirm = $form->formconfirm(dolBuildUrl($_SERVER["PHP_SELF"], ['id' => $object->id]), $langs->trans('CloseOrder'), $langs->trans('ConfirmCloseOrder'), 'confirm_shipped', '', 0, 1);
+		}
+
+		// Confirmation of reopening a canceled order
+		// The stock was reincremented at cancel time, so a warehouse is needed to decrease it back
+		if ($action == 'reopen' && $object->status == Commande::STATUS_CANCELED && !getDolGlobalInt('ORDER_REOPEN_TO_DRAFT')) {
+			$qualified_for_stock_change = 0;
+			if (!getDolGlobalString('STOCK_SUPPORTS_SERVICES')) {
+				$qualified_for_stock_change = $object->hasProductsOrServices(2);
+			} else {
+				$qualified_for_stock_change = $object->hasProductsOrServices(1);
+			}
+
+			if (isModEnabled('stock') && getDolGlobalString('STOCK_CALCULATE_ON_VALIDATE_ORDER') && $qualified_for_stock_change) {
+				$langs->load("stocks");
+				$forcecombo = 0;
+				if ($conf->browser->name == 'ie') {
+					$forcecombo = 1; // There is a bug in IE10 that make combo inside popup crazy
+				}
+				$formquestion = array(
+					array('type' => 'other', 'name' => 'idwarehouse', 'label' => $langs->trans("SelectWarehouseForStockDecrease"), 'value' => $formproduct->selectWarehouses(GETPOSTINT('idwarehouse') ? GETPOSTINT('idwarehouse') : 'ifone', 'idwarehouse', '', 1, 0, 0, '', 0, $forcecombo))
+				);
+
+				$formconfirm = $form->formconfirm(dolBuildUrl($_SERVER["PHP_SELF"], ['id' => $object->id]), $langs->trans('ReOpen'), $langs->trans('ConfirmReOpenOrder', $object->ref), 'confirm_reopen', $formquestion, 0, 1);
+			}
 		}
 
 		// Confirmation of cancellation

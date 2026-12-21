@@ -59,7 +59,7 @@ class Mos extends DolibarrApi
 	 *
 	 * Return an array with MO information
 	 *
-	 * @param	int		$id				ID of MO
+	 * @param	int		$id				ID of MO (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @url	GET {id}
@@ -71,8 +71,12 @@ class Mos extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->mo->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->mo->initAsSpecimen();
+		} else {
+			$result = $this->mo->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'MO not found');
 		}
 
@@ -104,11 +108,19 @@ class Mos extends DolibarrApi
 	 * @url GET {id}/categories
 	 *
 	 * @throws RestException
+	 * @throws RestException 404 MO not found for a user with MO read permission
 	 */
 	public function getCategories($id, $sortfield = "s.rowid", $sortorder = 'ASC', $limit = 0, $page = 0)
 	{
 		if (!DolibarrApiAccess::$user->hasRight('categorie', 'lire')) {
 			throw new RestException(403);
+		}
+
+		if (DolibarrApiAccess::$user->hasRight('mrp', 'read')) {
+			$result = $this->mo->fetch($id);
+			if ($result <= 0 || !DolibarrApi::_checkAccessToResource('mrp', $this->mo->id, 'mrp_mo')) {
+				throw new RestException(404, 'MO not found');
+			}
 		}
 
 		$categories = new Categorie($this->db);
@@ -755,7 +767,7 @@ class Mos extends DolibarrApi
 									if ($consumedline->role == 'toconsume') {
 										$consumedproduct = new Product($this->db);
 										$consumedproduct->fetch($consumedline->fk_product);
-										$consumedcost = price2num(!empty($consumedproduct->cost_price) ? $consumedproduct->cost_price : $consumedproduct->pmp);
+										$consumedcost = price2num(is_null($consumedproduct->cost_price) ? $consumedproduct->pmp : $consumedproduct->cost_price);
 										if (empty($consumedcost)) {
 											require_once DOL_DOCUMENT_ROOT.'/fourn/class/fournisseur.product.class.php';
 											$productFournisseur = new ProductFournisseur($this->db);

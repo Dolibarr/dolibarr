@@ -2068,10 +2068,10 @@ if (is_object($objcanvas) && $objcanvas->displayCanvasExists($canvasdisplayactio
 			print '</td></tr>';
 
 			// Add logo
-			print '<tr class="hideonsmartphone morefields">';
+			print '<tr class="morefields">';
 			print '<td>'.$form->editfieldkey('Logo', 'photoinput', '', $object, 0).'</td>';
 			print '<td colspan="3">';
-			print '<input class="flat" type="file" name="photo" id="photoinput" />';
+			print '<input class="flat maxwidthinputfileonsmartphone" type="file" name="photo" id="photoinput" />';
 			print '</td>';
 			print '</tr>';
 
@@ -2946,7 +2946,7 @@ if (is_object($objcanvas) && $objcanvas->displayCanvasExists($canvasdisplayactio
 				print '</td></tr>';
 
 				// Logo
-				print '<tr class="hideonsmartphone morefields morefieldsbis">';
+				print '<tr class="morefields morefieldsbis">';
 				print '<td>'.$form->editfieldkey('Logo', 'photoinput', '', $object, 0).'</td>';
 				print '<td colspan="3">';
 				if ($object->logo) {
@@ -2968,7 +2968,7 @@ if (is_object($objcanvas) && $objcanvas->displayCanvasExists($canvasdisplayactio
 					if ($maxmin > 0) {
 						print '<input type="hidden" name="MAX_FILE_SIZE" value="'.($maxmin * 1024).'">';	// MAX_FILE_SIZE must precede the field type=file
 					}
-					print '<input type="file" class="flat" name="photo" id="photoinput">';
+					print '<input type="file" class="flat maxwidthinputfileonsmartphone" name="photo" id="photoinput">';
 					print '</td></tr>';
 					print '</table>';
 				}

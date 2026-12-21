@@ -58,7 +58,7 @@ $langs->loadlangs(array('errors', 'trips'));
 $fk_expense = GETPOSTINT('fk_expense');
 $fk_c_exp_tax_cat = GETPOSTINT('fk_c_exp_tax_cat');
 $vatrate = GETPOSTINT('vatrate');
-$qty = GETPOSTINT('qty');
+$qty = (float) price2num(GETPOST('qty', 'alpha'));
 
 // Security check
 $result = restrictedArea($user, 'expensereport', $fk_expense, 'expensereport');
