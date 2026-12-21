@@ -164,6 +164,13 @@ class ToolApiBridge extends McpTool
 	const BRIDGE_MAX_LIMIT = 100;
 
 	/**
+	 * Line fields a line-add write may carry, under their canonical names once
+	 * normalised: the ones its description advertises and the confirmation
+	 * shows. Anything else a model sent is refused and dropped.
+	 */
+	const LINE_ADD_FIELDS = array('fk_product', 'desc', 'qty', 'subprice', 'tva_tx', 'remise_percent', 'fk_unit', 'array_options');
+
+	/**
 	 * Generic tools replacing all the api_<endpoint>_<suffix> tools of a suffix: one
 	 * tool with an 'object' argument naming the endpoint, instead of one per object.
 	 * 'params' gives a description valid for any object to some arguments.
@@ -5243,7 +5250,19 @@ class ToolApiBridge extends McpTool
 			$parent = $this->fetchWriteParent($write, $args);
 			$this->resetWriteState();
 
-			return $this->normaliseWriteLine($args, $this->socidOf($parent), !empty($write['buy']));
+			$out = $this->normaliseWriteLine($args, $this->socidOf($parent), !empty($write['buy']));
+			// The confirmation describes the line fields the tool advertises:
+			// anything else the model sent (notrigger, object internals) must
+			// not reach the line body, so it is refused and dropped here.
+			foreach ($out as $name => $value) {
+				if (!in_array($name, self::LINE_ADD_FIELDS, true)
+					&& !in_array($name, array('id', 'ref', 'request_data', 'lines', 'requestState'), true)
+					&& substr((string) $name, 0, 1) !== '_') {
+					$this->writeRefusedFields[] = (string) $name;
+					unset($out[$name]);
+				}
+			}
+			return $out;
 		}
 
 		// A write on a record that exists.
@@ -5938,6 +5957,10 @@ class ToolApiBridge extends McpTool
 		// required field left empty (the third party is checked below).
 		if (!empty($this->writeProblems)) {
 			return $this->writeProblems[0];
+		}
+		if (!empty($write['parent']) && !empty($this->writeRefusedFields)) {
+			$langs->load('other');
+			return $langs->transnoentitiesnoconv('AIWriteFieldsNotAllowed', implode(', ', $this->writeRefusedFields), 'product_ref, desc, qty, subprice, tva_tx, remise_percent, fk_unit');
 		}
 		foreach ((array) ($write['required'] ?? array()) as $field) {
 			if ($field !== ($write['thirdparty'] ?? '') && (!isset($args[$field]) || $args[$field] === '' || $args[$field] === array())) {
