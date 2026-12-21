@@ -264,6 +264,9 @@ if ($object->ismultientitymanaged == 1) {
 } else {
 	$sql .= " WHERE 1 = 1";
 }
+if (isModEnabled('multicompany')) {	// The history has no entity, it follows the entity of its target
+	$sql .= " AND EXISTS (SELECT wt.rowid FROM ".MAIN_DB_PREFIX."webhook_target as wt WHERE wt.rowid = t.fk_target AND wt.entity IN (".getEntity('target')."))";
+}
 foreach ($search as $key => $val) {
 	if (array_key_exists($key, $object->fields)) {
 		if ($key == 'status' && $search[$key] == -1) {

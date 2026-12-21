@@ -275,6 +275,20 @@ class FunctionsLibTest extends CommonClassTest
 		$sql = forgeSQLFromUniversalSearchCriteria($filter);
 		$this->assertEquals(" AND ((t.fk_soc IN (SELECT rowid FROM llx_societe WHERE fournisseur = 1)))", $sql);
 
+		// Test use of forbiddenstring
+		$errorstr = '';
+		$filter = "(t.fk_soc:IN:1,2)";
+		$sql = forgeSQLFromUniversalSearchCriteria($filter, $errorstr, 0, 0, 0, array('aaa'));
+		$this->assertEquals(" AND ((t.fk_soc IN (1,2)))", $sql);
+
+		$filter = "(t.api_key:IN:1,2)";
+		$sql = forgeSQLFromUniversalSearchCriteria($filter, $errorstr, 0, 0, 0, array('aaa'));
+		$this->assertEquals(" AND (1=1)", $sql);
+
+		$filter = "(t.fk_soc:IN:1,2)";
+		$sql = forgeSQLFromUniversalSearchCriteria($filter, $errorstr, 0, 0, 0, array('fk_soc'));
+		$this->assertEquals(" AND (1=1)", $sql);
+
 		return true;
 	}
 
@@ -582,6 +596,20 @@ class FunctionsLibTest extends CommonClassTest
 		$this->assertEquals('tablet', $tmp['layout']);
 		$this->assertEquals('iphone', $tmp['phone']);
 
+		// Android phone : its user agent contains "Linux", the OS stays android
+		$user_agent = 'Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/90.0.4430.91 Mobile Safari/537.36';
+		$tmp = getBrowserInfo($user_agent);
+		$this->assertEquals('chrome', $tmp['browsername']);
+		$this->assertEquals('android', $tmp['browseros']);
+		$this->assertEquals('phone', $tmp['layout']);
+		$this->assertEquals('android', $tmp['phone']);
+
+		// Linux desktop : still linux
+		$user_agent = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+		$tmp = getBrowserInfo($user_agent);
+		$this->assertEquals('linux', $tmp['browseros']);
+		$this->assertEquals('classic', $tmp['layout']);
+
 		// Lynx
 		$user_agent = 'Lynx/2.8.8dev.3 libwww‑FM/2.14 SSL‑MM/1.4.1';
 		$tmp = getBrowserInfo($user_agent);
@@ -762,6 +790,11 @@ class FunctionsLibTest extends CommonClassTest
 		$input = "A string\n<br><br />\n\n";
 		$after = dol_htmlcleanlastbr($input);
 		$this->assertEquals("A string", $after);
+
+		// A long run of line breaks inside the text must not exhaust the PCRE backtrack limit (the text was lost)
+		$input = "A string first".str_repeat("<br>\n", 30)."A string second<br>\n";
+		$after = dol_htmlcleanlastbr($input);
+		$this->assertEquals("A string first".str_repeat("<br>\n", 30)."A string second", $after);
 
 		return true;
 	}

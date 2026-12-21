@@ -86,7 +86,7 @@ class Salaries extends DolibarrApi
 		}
 
 		$sql = "SELECT rowid FROM " . MAIN_DB_PREFIX . "salary as t";
-		$sql .= ' WHERE t.entity IN ('.getEntity('user').')';
+		$sql .= ' WHERE t.entity IN ('.getEntity('salary').')';
 		if (!DolibarrApiAccess::$user->hasRight('salaries', 'readall')) {
 			if (!DolibarrApiAccess::$user->hasRight('salaries', 'readchild')) {
 				$sql .= ' AND t.fk_user = '.((int) DolibarrApiAccess::$user->id);
@@ -294,7 +294,7 @@ class Salaries extends DolibarrApi
 		$sql .= ' WHERE s.rowid = t.fk_salary AND t.entity IN ('.getEntity('salary').')';
 		if (!DolibarrApiAccess::$user->hasRight('salaries', 'readall')) {
 			if (!DolibarrApiAccess::$user->hasRight('salaries', 'readchild')) {
-				$sql .= ' AND s.fk_user = '.((int) DolibarrApiAccess::$user->id).')';
+				$sql .= ' AND s.fk_user = '.((int) DolibarrApiAccess::$user->id);
 			} else {
 				$childids = DolibarrApiAccess::$user->getAllChildIds(1);
 				$sql .= ' AND s.fk_user IN ('.$this->db->sanitize(implode(',', $childids)).')';

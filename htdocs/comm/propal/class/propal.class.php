@@ -706,7 +706,7 @@ class Propal extends CommonObject
 			$txlocaltax1 = price2num($txlocaltax1);
 			$txlocaltax2 = price2num($txlocaltax2);
 			$pa_ht = price2num($pa_ht);  // do not convert to float here, it breaks the functioning of $pa_ht is empty string
-			if ($price_base_type == 'HT') {
+			if ($price_base_type != 'TTC') {
 				$pu = $pu_ht;
 			} else {
 				$pu = $pu_ttc;
@@ -1524,7 +1524,7 @@ class Propal extends CommonObject
 		// update prices
 		if ($update_prices === true || $update_desc === true) {
 			if ($objsoc->id > 0 && !empty($object->lines)) {
-				if ($update_prices === true && getDolGlobalString('PRODUIT_CUSTOMER_PRICES')) {
+				if ($update_prices === true && (getDolGlobalString('PRODUIT_CUSTOMER_PRICES') || getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES'))) {
 					// If price per customer
 					require_once DOL_DOCUMENT_ROOT . '/product/class/productcustomerprice.class.php';
 				}
@@ -1548,7 +1548,8 @@ class Propal extends CommonObject
 											$tva_tx = (string) $prod->multiprices_tva_tx[$objsoc->price_level];
 										}
 									}
-								} elseif (getDolGlobalString('PRODUIT_CUSTOMER_PRICES')) {
+								} elseif (getDolGlobalString('PRODUIT_CUSTOMER_PRICES') || getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES')) {
+									$pricebycustomerexist = false;
 									$prodcustprice = new ProductCustomerPrice($this->db);
 									$filter = array('t.fk_product' => (string) $prod->id, 't.fk_soc' => (string) $objsoc->id);
 									$result = $prodcustprice->fetchAll('', '', 0, 0, $filter);
@@ -1564,8 +1565,18 @@ class Propal extends CommonObject
 														$tva_tx .= ' (' . $custprice_line->default_vat_code . ')';
 													}
 													$remise_percent = $custprice_line->discount_percent;
+													$pricebycustomerexist = true;
 													break;
 												}
+											}
+										}
+									}
+									// Price per customer and per level: without a customer price valid today, use the price of the level of the customer
+									if (getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES') && !$pricebycustomerexist && $objsoc->price_level > 0) {
+										$pu_ht = $prod->multiprices[$objsoc->price_level];
+										if (getDolGlobalString('PRODUIT_MULTIPRICES_USE_VAT_PER_LEVEL')) {  // using this option is a bug. kept for backward compatibility
+											if (isset($prod->multiprices_tva_tx[$objsoc->price_level])) {
+												$tva_tx = (string) $prod->multiprices_tva_tx[$objsoc->price_level];
 											}
 										}
 									}
@@ -2730,6 +2741,9 @@ class Propal extends CommonObject
 				$outputlangs = $langs;
 				if (getDolGlobalInt('MAIN_MULTILANGS')) {
 					$outputlangs = new Translate("", $conf);
+					if (empty($this->thirdparty)) {
+						$this->fetch_thirdparty();
+					}
 					$newlang = (GETPOST('lang_id', 'aZ09') ? GETPOST('lang_id', 'aZ09') : $this->thirdparty->default_lang);
 					$outputlangs->setDefaultLang($newlang);
 				}
@@ -2828,6 +2842,9 @@ class Propal extends CommonObject
 				$outputlangs = $langs;
 				if (getDolGlobalInt('MAIN_MULTILANGS')) {
 					$outputlangs = new Translate("", $conf);
+					if (empty($this->thirdparty)) {
+						$this->fetch_thirdparty();
+					}
 					$newlang = (GETPOST('lang_id', 'aZ09') ? GETPOST('lang_id', 'aZ09') : $this->thirdparty->default_lang);
 					$outputlangs->setDefaultLang($newlang);
 				}

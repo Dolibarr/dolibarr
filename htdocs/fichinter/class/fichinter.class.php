@@ -372,6 +372,7 @@ class Fichinter extends CommonObject
 		$result = $this->db->query($sql);
 		if ($result) {
 			$this->id = $this->db->last_insert_id(MAIN_DB_PREFIX."fichinter");
+			$this->datec = $now;
 
 			if ($this->id) {
 				$this->ref = '(PROV'.$this->id.')';
@@ -454,6 +455,9 @@ class Fichinter extends CommonObject
 		$sql .= "description  = '".$this->db->escape($this->description)."'";
 		$sql .= ", duree = ".((int) $this->duration);
 		$sql .= ", ref_client = ".($this->ref_client ? "'".$this->db->escape($this->ref_client)."'" : "null");
+		if ((int) $this->socid > 0) {
+			$sql .= ", fk_soc = ".((int) $this->socid);
+		}
 		if ((int) $this->fk_project > 0) {
 			$sql .= ", fk_projet = ".((int) $this->fk_project);
 		}

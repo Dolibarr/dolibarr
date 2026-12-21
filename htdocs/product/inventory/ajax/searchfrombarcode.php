@@ -57,7 +57,7 @@ $response = "";
 $fk_entrepot = GETPOSTINT("fk_entrepot");
 $fk_inventory = GETPOSTINT("fk_inventory");
 $fk_product = GETPOSTINT("fk_product");
-$reelqty = GETPOSTINT("reelqty");
+$reelqty = (float) price2num(GETPOST("reelqty", "alpha"), 'MS');
 $batch = GETPOST("batch", "alphanohtml"); // Lot/serial number may contain chars like '/' so we must not use aZ09 sanitizing here. Value is escaped before SQL use.
 $mode = GETPOST("mode", "aZ");
 
@@ -80,7 +80,7 @@ top_httphead('application/json');
 
 if ($action == "existbarcode" && !empty($barcode) && $user->hasRight('stock', 'lire')) {
 	if (!empty($mode) && $mode == "lotserial") {
-		$sql = "SELECT ps.fk_entrepot, ps.fk_product, p.barcode, ps.reel, pb.batch";
+		$sql = "SELECT ps.fk_entrepot, ps.fk_product, p.barcode, pb.qty as reel, pb.batch";
 		$sql .= " FROM ".MAIN_DB_PREFIX."product_batch as pb";
 		$sql .= " JOIN ".MAIN_DB_PREFIX."product_stock as ps ON pb.fk_product_stock = ps.rowid JOIN ".MAIN_DB_PREFIX."product as p ON ps.fk_product = p.rowid";
 		$sql .= " WHERE pb.batch = '".$db->escape($barcode)."'";
@@ -129,7 +129,18 @@ if ($action == "existbarcode" && !empty($barcode) && $user->hasRight('stock', 'l
 if ($action == "addnewlineproduct" && $user->hasRight('stock', 'creer')) {
 	require_once DOL_DOCUMENT_ROOT."/product/inventory/class/inventory.class.php";
 	$inventoryline = new InventoryLine($db);
-	if (!empty($fk_inventory)) {
+	// Same permission and status as the counting form of the inventory page
+	if (!getDolGlobalString('MAIN_USE_ADVANCED_PERMS')) {
+		$permissiontoupdatestock = $user->hasRight('stock', 'mouvement', 'creer');
+	} else {
+		$permissiontoupdatestock = $user->hasRight('stock', 'inventory_advance', 'write');
+	}
+	$inventory = new Inventory($db);
+	if (!$permissiontoupdatestock) {
+		$response = array('status' => 'error', 'errorcode' => 'NotEnoughPermissions', 'message' => "Not enough permissions");
+	} elseif (!empty($fk_inventory) && ($inventory->fetch($fk_inventory) <= 0 || $inventory->status != $inventory::STATUS_VALIDATED)) {
+		$response = array('status' => 'error', 'errorcode' => 'BadStatus', 'message' => "Inventory not found or not in a status that allows counting");
+	} elseif (!empty($fk_inventory)) {
 		$inventoryline->fk_inventory = $fk_inventory;
 
 		$inventoryline->fk_warehouse = $fk_entrepot;

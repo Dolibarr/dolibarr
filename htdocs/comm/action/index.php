@@ -1164,6 +1164,7 @@ if ($user->hasRight("holiday", "read")) {
 	$sql = "SELECT u.rowid as uid, u.lastname, u.firstname, u.statut, x.rowid, x.date_debut as date_start, x.date_fin as date_end, x.halfday, x.statut as status";
 	$sql .= " FROM ".MAIN_DB_PREFIX."holiday as x, ".MAIN_DB_PREFIX."user as u";
 	$sql .= " WHERE u.rowid = x.fk_user";
+	$sql .= " AND x.entity IN (".getEntity('holiday').")";
 	$sql .= " AND u.statut = '1'"; // Show only active users  (0 = inactive user, 1 = active user)
 	$sql .= " AND (x.statut = '2' OR x.statut = '3')"; // Show only public leaves (2 = leave wait for approval, 3 = leave approved)
 	if ($mode == 'show_day') {
@@ -2036,7 +2037,7 @@ function show_day_events($db, $day, $month, $year, $monthshown, $style, &$eventa
 					if (in_array($user->id, $keysofuserassigned)) {
 						$cssclass = 'family_mytasks';
 
-						if (empty($cacheusers[$event->userownerid])) {
+						if ($event->userownerid > 0 && empty($cacheusers[$event->userownerid])) {
 							$newuser = new User($db);
 							$newuser->fetch($event->userownerid);
 							$cacheusers[$event->userownerid] = $newuser;
@@ -2077,7 +2078,7 @@ function show_day_events($db, $day, $month, $year, $monthshown, $style, &$eventa
 						$color = ($event->icalcolor ? $event->icalcolor : -1);
 						$cssclass = (!empty($event->icalname) ? 'family_ext'.md5($event->icalname) : 'family_other');
 
-						if (empty($cacheusers[$event->userownerid])) {
+						if ($event->userownerid > 0 && empty($cacheusers[$event->userownerid])) {
 							$newuser = new User($db);
 							$newuser->fetch($event->userownerid);
 							$cacheusers[$event->userownerid] = $newuser;

@@ -6,6 +6,7 @@
  * Copyright (C) 2006 	    Jean Heimburger         <jean@tiaris.info>
  * Copyright (C) 2024-2025  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2024-2025	MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026		Nick Fragoulis
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -550,7 +551,7 @@ class Conf extends stdClass
 			$sql = "SELECT ".$db->decrypt('name')." as name,";
 			$sql .= " ".$db->decrypt('value')." as value, entity";
 			$sql .= " FROM ".$db->prefix()."const";
-			$sql .= " WHERE entity IN (0,".$this->entity.")";
+			$sql .= " WHERE entity IN (0,".((int) $this->entity).")";
 			$sql .= " ORDER BY entity"; // This is to have entity 0 first, then entity 1 that overwrite.
 
 			$resql = $db->query($sql);
@@ -704,6 +705,9 @@ class Conf extends stdClass
 			}
 			if (!isset($this->global->FACTURE_TVAOPTION)) {
 				$this->global->FACTURE_TVAOPTION = 1;
+			}
+			if (!getDolGlobalString('MAIN_IMAP_USE_PHPIMAP') && !function_exists('imap_open')) {
+				$this->global->MAIN_IMAP_USE_PHPIMAP = 1;	// No imap extension (removed from PHP 8.4): use the bundled IMAP library
 			}
 			/*if (!isset($this->global->INVOICE_CHECK_POSTERIOR_DATE)) {
 				$this->global->INVOICE_CHECK_POSTERIOR_DATE = 1;

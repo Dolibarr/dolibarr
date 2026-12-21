@@ -159,6 +159,9 @@ class AllTests
 		require_once dirname(__FILE__).'/CMailFileTest.php';
 		$suite->addTestSuite('CMailFileTest');
 
+		require_once dirname(__FILE__).'/CUnitsTest.php';
+		$suite->addTestSuite('CUnitsTest');
+
 		require_once dirname(__FILE__).'/CommonObjectTest.php';
 		$suite->addTestSuite('CommonObjectTest');
 
@@ -263,6 +266,8 @@ class AllTests
 		// Rest
 		require_once dirname(__FILE__).'/RestAPIUserTest.php';
 		$suite->addTestSuite('RestAPIUserTest');
+		require_once dirname(__FILE__).'/RestAPIAgendaEventsPutTest.php';
+		$suite->addTestSuite('RestAPIAgendaEventsPutTest');
 		require_once dirname(__FILE__).'/RestAPIContactTest.php';
 		$suite->addTestSuite('RestAPIContactTest');
 		require_once dirname(__FILE__).'/RestAPIDocumentTest.php';
@@ -300,6 +305,8 @@ class AllTests
 		$suite->addTestSuite('FormAdminTest');
 		require_once dirname(__FILE__).'/FormTest.php';
 		$suite->addTestSuite('FormTest');
+		require_once dirname(__FILE__).'/FormSetupTest.php';
+		$suite->addTestSuite('FormSetupTest');
 
 
 		// Payment services
