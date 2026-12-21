@@ -100,7 +100,7 @@ class SocieteStats extends Stats
 		$sql = "SELECT date_format(s.datec,'%m') as dm, count(*)";
 		$sql .= ' FROM '.$this->db->sanitize($this->from, 0, 1, 1);
 		$sql .= ' WHERE '.dolSqlDateFilter('s.datec', 0, 0, (int) $year, 1);
-		$sql .= ' AND '.$this->where;
+		$sql .= " AND ".$this->where;
 		$sql .= ' GROUP BY dm';
 		$sql .= $this->db->order('dm', 'DESC');
 
@@ -139,7 +139,7 @@ class SocieteStats extends Stats
 	{
 		$sql = "SELECT date_format(s.datec,'%Y') as dm, count(*)";
 		$sql .= ' FROM '.$this->db->sanitize($this->from, 0, 1, 1);
-		$sql .= ' WHERE '.$this->where;
+		$sql .= " WHERE ".$this->where;
 		$sql .= ' GROUP BY dm';
 		$sql .= $this->db->order('dm', 'DESC');
 
@@ -170,7 +170,7 @@ class SocieteStats extends Stats
 		if ($dimension === 'region') {
 			$sql .= ' LEFT JOIN '.MAIN_DB_PREFIX.'c_regions as r ON st.fk_region = r.code_region';
 		}
-		$sql .= ' WHERE '.$this->where;
+		$sql .= " WHERE ".$this->where;
 		$sql .= ' GROUP BY co.code, co.label';
 		if ($dimension === 'region') {
 			$sql .= ', r.nom';
