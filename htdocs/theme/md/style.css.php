@@ -6303,7 +6303,7 @@ a.impayee:hover { font-weight: bold; color: #550000; }
  */
 
 .opened-dash-board-wrap {
-	margin-top: 10px;
+	margin-top: 14px;
 	margin-bottom: 25px;
 }
 
@@ -7063,6 +7063,25 @@ td.peruser_holiday_imp {
 
 .cal_available { background: #0060d450; }
 .cal_chosen { background: #0060d4; }
+
+<?php
+if (getDolGlobalString('THEME_DARKMODEENABLED')) {
+	print "/* For dark mode */\n";
+	if (getDolGlobalInt('THEME_DARKMODEENABLED') != 2) {
+		print "@media (prefers-color-scheme: dark) {";	// To test, click on the 3 dots menu, then Other options then Display then emulate prefer-color-schemes
+	} else {
+		print "@media not print {";
+	} ?>
+	.cal_current_month, .cal_current_month_peruserleft, .cal_other_month {
+		background: var(--colorbackbody);
+	}
+	.cal_past_month {
+		background: var(--colorbacklinepair2);
+	}
+	<?php
+	print '}';
+}
+?>
 
 
 

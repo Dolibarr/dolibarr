@@ -2988,6 +2988,11 @@ class AccountLine extends CommonObjectLine
 		if ($option == 'showall' || $option == 'showconciliated' || $option == 'showconciliatedandaccounted') {
 			$result .= $langs->trans("BankLineConciliated").': ';
 			$result .= yn($this->rappro);
+			// Show the bank statement the line was reconciled with, with a link to it
+			if ($this->rappro && (string) $this->num_releve !== '') {
+				$urlstatement = DOL_URL_ROOT.'/compta/bank/releve.php?num='.urlencode((string) $this->num_releve).'&account='.((int) $this->fk_account);
+				$result .= ', <a href="'.dolPrintHTMLForAttributeUrl($urlstatement).'" title="'.dolPrintHTMLForAttribute($langs->transnoentitiesnoconv("AccountStatement").' '.$this->num_releve).'">'.dolPrintLabel($this->num_releve).'</a>';
+			}
 		}
 		if (isModEnabled('accounting') && ($option == 'showall' || $option == 'showconciliatedandaccounted')) {
 			$sql = "SELECT COUNT(rowid) as nb, MAX(piece_num) as banktransactionid FROM ".MAIN_DB_PREFIX."accounting_bookkeeping";

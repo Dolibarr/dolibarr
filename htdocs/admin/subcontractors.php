@@ -68,15 +68,32 @@ if (($action == 'update' && !GETPOST("cancel", 'alpha')) || ($action == 'updatee
 	// Not required
 
 	// Test the idprof1 and 2 of IT supplier
-	$country_code_itprovider_array = getCountry(GETPOSTINT('itprovider_country_id'), 'all', $db, $langs, 0);
-	$country_code_itprovider = $country_code_itprovider_array['code'];
-	$tmpthirdparty = new Societe($db);
-	$tmpthirdparty->country_code = $country_code_itprovider;
-	$tmpthirdparty->country_id = getCountry($country_code_itprovider, '3', $db, $langs, 0);
-	$tmpthirdparty->idprof1 = GETPOST("itprovider_idprof1");
-	$tmpthirdparty->idprof2 = GETPOST("itprovider_idprof2");
+	$has_itprovider = (
+		GETPOST('itprovider_nom', 'alphanohtml') !== ''
+		|| GETPOST('itprovider_address', 'alphanohtml') !== ''
+		|| GETPOST('itprovider_town', 'alphanohtml') !== ''
+		|| GETPOST('itprovider_zipcode', 'alphanohtml') !== ''
+		|| GETPOSTINT('itprovider_state_id') > 0
+		|| GETPOST('itprovider_region_code', 'alphanohtml') !== ''
+		|| GETPOSTINT('itprovider_country_id') > 0
+		|| GETPOST('itprovider_phone', 'alphanohtml') !== ''
+		|| GETPOST('itprovider_mail', 'alphanohtml') !== ''
+		|| GETPOST('itprovider_web', 'alphanohtml') !== ''
+		|| GETPOST('itprovider_idprof1', 'alphanohtml') !== ''
+		|| GETPOST('itprovider_idprof2', 'alphanohtml') !== ''
+		|| GETPOST('itprovider_code', 'alphanohtml') !== ''
+		|| GETPOST('itprovider_note', 'restricthtml') !== ''
+	);
 
-	if ($mysoc->country_code == 'FR') {
+	if ($mysoc->country_code == 'FR' && $has_itprovider) {
+		$country_code_itprovider_array = getCountry(GETPOSTINT('itprovider_country_id'), 'all', $db, $langs, 0);
+		$country_code_itprovider = $country_code_itprovider_array['code'];
+		$tmpthirdparty = new Societe($db);
+		$tmpthirdparty->country_code = $country_code_itprovider;
+		$tmpthirdparty->country_id = getCountry($country_code_itprovider, '3', $db, $langs, 0);
+		$tmpthirdparty->idprof1 = GETPOST("itprovider_idprof1");
+		$tmpthirdparty->idprof2 = GETPOST("itprovider_idprof2");
+
 		if (empty($tmpthirdparty->country_code)) {
 			$langs->loadLangs(array("errors", "companies"));
 			setEventMessages($langs->trans("ErrorBadValueForParameter", $tmpthirdparty->country_code, $langs->trans("Country")), null, 'errors');

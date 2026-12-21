@@ -595,6 +595,7 @@ if (!empty($line->remise_percent) && $line->special_code != 3) {
 }
 
 // Fields for situation invoices
+// situation_cycle_ref is declared into the Facture class only: @phan-suppress-next-line PhanUndeclaredProperty
 if (isset($this->situation_cycle_ref) && $this->situation_cycle_ref) {
 	include_once DOL_DOCUMENT_ROOT.'/core/lib/price.lib.php';
 	$coldisplay++;
@@ -726,6 +727,7 @@ if ($this->status == 0 && $tmppermtoedit && $action != 'selectlines') {
 	print '</td>';
 
 	// Move up-down picto
+	// situation_counter and situation_cycle_ref are declared into the Facture class only: @phan-suppress-next-line PhanUndeclaredProperty
 	if ($num > 1 && $conf->browser->layout != 'phone' && ((property_exists($this, 'situation_counter') && $this->situation_counter == 1) || empty($this->situation_cycle_ref)) && empty($disablemove)) {
 		print '<td class="linecolmove tdlineupdown center">';
 		$coldisplay++;

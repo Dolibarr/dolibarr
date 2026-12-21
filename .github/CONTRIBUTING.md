@@ -6,16 +6,25 @@ How to contribute to Dolibarr
 <a name="not-a-support-forum"></a>*Note*: **GitHub Issues is not a support forum.**  
 If you have questions about Dolibarr or need help on using the software, please use [the forums](https://www.dolibarr.org/forum.php). Forums exist in different languages.
 
-Issues to inform about a bug or a development trouble and requests for a new feature, are managed on [GitHub](https://github.com/Dolibarr/dolibarr/issues).
+Issues to inform about a bug in a release (stable branch) or to requests for a new feature, are managed on [GitHub](https://github.com/Dolibarr/dolibarr/issues).
 Default **language here is English**. So please prepare your contributions in English (we recommend using an online translation service if you don't speak English).
 
 1. Please [use the search engine](https://help.github.com/articles/searching-issues) to check if anyone else has already reported your issue.
 2. [Create an issue](https://help.github.com/articles/creating-an-issue). Choose an appropriate title. Prepend appropriately with Bug or Feature Request.
-3. Tell us the version you are using!   (look at  /htdocs/admin/system/dolibarr.php?  and check if you are using the latest version) 
-4. Write a report with as much detail as possible (Use [screenshots](https://help.github.com/articles/issue-attachments) or even screencasts and provide logging and debugging information whenever possible).
+3. Follow the report templates defined into .github/ISSUE_TEMPLATE (look at  /htdocs/admin/system/dolibarr.php  and check if you are using the latest version). An issue that does not follow one of these templates (Bug report, Feature request, or Discussion sheet for a subject that needs a large discussion before any development) is closed automatically.
+4. Write a report with as much detail as possible (Use [screenshots](https://help.github.com/articles/issue-attachments) and provide logging and debugging information whenever possible).
 5. One report per issue. If you have several issues, please create several reports.
 6. IMPORTANT: Report the process to reproduce the bug.
 7. **Check your Message at Preview before submitting.**
+
+Note also that, to fight against excessive AI reports, there is a quota of bug reports per user (defined into the CI):
+- 5 bug reports created during the last 24 hours (rolling window; all bug reports are counted, whatever their state, security reports excluded).
+
+This quota is checked for the author of the issue only (bot accounts and maintainers are excluded). A bug report that exceeds the quota is closed automatically with the label "Bug quota exceeded".
+Any violation of this quota is a breach of the rules of the project, and may lead to the blocking of your account.
+
+Submitting bug reports in bursts (many of them submitted within a short time, typically by a script or an AI agent) is also forbidden, even below this quota, and may lead to the blocking of your account too.
+If you use AI to find bugs, please concentrate your usage on submitting FIX pull requests for bugs already reported, rather than submitting additional automated reports not confirmed by a real user.
 
 
 

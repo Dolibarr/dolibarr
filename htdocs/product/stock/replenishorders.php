@@ -281,7 +281,7 @@ if ($resql) {
 		$_SERVER['PHP_SELF'],
 		'u.login',
 		'',
-		'',
+		$param,
 		'',
 		$sortfield,
 		$sortorder
