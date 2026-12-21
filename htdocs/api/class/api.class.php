@@ -135,6 +135,11 @@ class DolibarrApi
 				throw new RestException(403, 'Changing entity of an object using the APIs is not possible');
 			}
 
+			// An external user can't set or change the private note
+			if ($field == 'note_private' && is_object(DolibarrApiAccess::$user) && DolibarrApiAccess::$user->socid > 0 && (string) $value !== (string) (isset($object->note_private) ? $object->note_private : '')) {
+				throw new RestException(403, 'Setting the private note is not allowed for an external user');
+			}
+
 			// Sanitize the value using its type declared into ->fields of $object
 			if (!empty($object->fields) && !empty($object->fields[$field]) && !empty($object->fields[$field]['type'])) {
 				if (strpos($object->fields[$field]['type'], 'int') === 0 || strpos($object->fields[$field]['type'], 'double') === 0 || in_array($object->fields[$field]['type'], array('real', 'price', 'stock'))) {
@@ -363,6 +368,10 @@ class DolibarrApi
 		unset($object->mode_reglement);		// We use mode_reglement_id now
 		unset($object->cond_reglement);		// We use cond_reglement_id now
 		unset($object->note);				// We use note_public or note_private now
+		// The private note must never be returned to an external user
+		if (is_object(DolibarrApiAccess::$user) && DolibarrApiAccess::$user->socid > 0) {
+			unset($object->note_private);
+		}
 		unset($object->contact);			// We use contact_id now
 		unset($object->thirdparty);			// We use thirdparty_id or fk_soc or socid now
 		unset($object->warehouse);			// We use warehouse_id now
@@ -501,56 +510,143 @@ class DolibarrApi
 	}
 
 	/**
-	 * Validate that all column references (alias.column) used in a sqlfilters
-	 * string exist in the tables mapped to each alias. Allows to reject an
-	 * unknown column with a clean 400 error instead of leaking a raw database
-	 * error to API clients.
+	 * Check the columns referenced in a sqlfilters string (alias.column) against the real database, using one zero-row SELECT per involved
+	 * table (LIMIT 0 costs nothing: the planner stops immediately, see EXPLAIN "Zero limit"). Used when a list query has failed to decide
+	 * whether the failure was caused by an unknown column in sqlfilters (client error, answer 400) instead of leaking the raw database
+	 * error (server error, answer 503).
 	 *
-	 * Note: not an API route. The "@access private" tag keeps Restler from
-	 * publishing this helper as GET /<class>/validatesqlfilterscolumns.
+	 * Note: not an API route. The "@access private" tag keeps Restler from publishing this helper as GET /<class>/checksqlfilterscolumnsagainstdb.
+	 * This helper uses a plain SELECT on the application tables like any other endpoint does: no information_schema metadata access, no
+	 * special privileges, portable between databases and safe inside a transaction.
 	 *
 	 * @access private
 	 *
-	 * @param  string               $sqlfilters  Sql filters string
-	 * @param  array<string,string> $aliasTables Map of SQL alias => table name (without prefix)
-	 * @return string                            '' if all columns are valid, else a message like "Unknown column 't.xxx'"
+	 * @param  string               $sqlfilters  The sqlfilters string as received from the client
+	 * @param  array<string,string> $aliasTables Map of SQL alias => table name (without MAIN_DB_PREFIX), e.g. array('t' => 'product', 'ef' => 'product_extrafields')
+	 * @return string                            '' when every referenced column exists (the failure had another cause),
+	 *                                           else a message "Unknown column: ..." with the database error message naming the offending column
 	 */
-	protected function validateSqlFiltersColumns($sqlfilters, array $aliasTables)
+	protected function checkSqlFiltersColumnsAgainstDb($sqlfilters, array $aliasTables)
 	{
+		// If a column is wrong, an error will already be reported by the main query.
+		// No need to add several extra calls for nothing (when call is correct this is useless and when call is not, the error will already be reported)
+		// So test is added only if API_CHECK_DB_COLUMNS_AT_EACH_CALL is set.
+		if (!getDolGlobalString('API_CHECK_DB_COLUMNS_AT_EACH_CALL')) {
+			return '';
+		}
+
 		$matches = array();
 		if (!preg_match_all('/\b([a-zA-Z][a-zA-Z0-9_]*)\.([a-zA-Z][a-zA-Z0-9_]*)/', (string) $sqlfilters, $matches)) {
 			return '';
 		}
 
-		static $columnsCache = array();
-
+		// Collect alias => list of referenced columns, ignoring unknown aliases
+		$aliasColumns = array();
 		$nb = count($matches[1]);
 		for ($i = 0; $i < $nb; $i++) {
-			$alias = strtolower($matches[1][$i]);
-			$column = strtolower($matches[2][$i]);
-
-			if (!isset($aliasTables[$alias])) {
+			$tablealiastouse = strtolower($matches[1][$i]);
+			if (!isset($aliasTables[$tablealiastouse])) {
 				continue; // Alias not managed by this endpoint
 			}
-			$table = $this->db->prefix().$aliasTables[$alias];
+			$aliasColumns[$tablealiastouse][] = $matches[2][$i];
+		}
 
-			if (!isset($columnsCache[$table])) {
-				// Get list of columns once per table, from information_schema (works for MySQL and PostgreSQL)
-				$sql = "SELECT LOWER(column_name) as cname FROM information_schema.columns";
-				$sql .= " WHERE table_name = '".$this->db->escape($table)."'";
-				$resql = $this->db->query($sql);
-				if (!$resql) {
-					dol_syslog(__METHOD__.' Could not list columns of '.$table.': '.$this->db->lasterror(), LOG_WARNING);
-					return ''; // Do not block valid queries if the column list cannot be fetched
+		return $this->probeColumnsAgainstDb($aliasColumns, $aliasTables);
+	}
+
+	/**
+	 * Check the columns referenced in a sortfield string (alias.column)
+	 * against the real database, using one zero-row SELECT per involved
+	 * table (LIMIT 0 costs nothing: the planner stops immediately, see
+	 * EXPLAIN "Zero limit"). Used when a list query has failed to decide
+	 * whether the failure was caused by an unknown column in sortfield
+	 * (client error, answer 400) instead of leaking the raw database
+	 * error (server error, answer 503).
+	 *
+	 * Unlike sqlfilters, every entry of a sortfield is an explicit
+	 * alias.column reference, so an alias not managed by the endpoint or
+	 * a malformed entry can never be honored by the query and is reported
+	 * as a client error.
+	 *
+	 * Note: not an API route. The "@access private" tag keeps Restler from
+	 * publishing this helper as GET /<class>/checksortfieldcolumnsagainstdb.
+	 * This helper uses a plain SELECT on the application tables like any
+	 * other endpoint does: no information_schema metadata access, no
+	 * special privileges, portable between databases and safe inside a
+	 * transaction.
+	 *
+	 * @access private
+	 *
+	 * @param  string               $sortfield   The sortfield string as received from the client, e.g. "t.rowid" or "t.ref, t.date_creation"
+	 * @param  array<string,string> $aliasTables Map of SQL alias => table name (without MAIN_DB_PREFIX), e.g. array('t' => 'societe', 'ef' => 'societe_extrafields')
+	 * @return string                            '' when every referenced column exists (the failure had another cause),
+	 *                                           else a message "Unknown column: ..." with the database error message naming the offending column
+	 */
+	protected function checkSortFieldColumnsAgainstDb($sortfield, array $aliasTables)
+	{
+		// Collect alias => list of referenced columns; unmapped aliases and malformed entries are client errors
+		$aliasColumns = array();
+		$parts = explode(',', (string) $sortfield);
+		foreach ($parts as $part) {
+			$part = trim($part);
+			if (preg_match('/^([a-zA-Z][a-zA-Z0-9_]*)\.([a-zA-Z][a-zA-Z0-9_]*)$/', $part, $reg)) {
+				$tablealiastouse = strtolower($reg[1]);
+				if (!isset($aliasTables[$tablealiastouse])) {
+					return "Unknown column '".$tablealiastouse.'.'.$reg[2]."'";
 				}
-				$columnsCache[$table] = array();
-				while ($obj = $this->db->fetch_object($resql)) {
-					$columnsCache[$table][] = $obj->cname;
-				}
+				$aliasColumns[$tablealiastouse][] = $reg[2];
+			} else {
+				return "Unknown column '".$part."'";
 			}
-			if (!in_array($column, $columnsCache[$table], true)) {
-				return "Unknown column '".$matches[1][$i].'.'.$matches[2][$i]."'";
+		}
+
+		return $this->probeColumnsAgainstDb($aliasColumns, $aliasTables);
+	}
+
+	/**
+	 * Zero-row probe of columns for a set of SQL aliases. Shared core of
+	 * checkSqlFiltersColumnsAgainstDb() and checkSortFieldColumnsAgainstDb().
+	 * Runs one zero-row SELECT per involved table (LIMIT 0 costs nothing:
+	 * the planner stops immediately, see EXPLAIN "Zero limit") and reports
+	 * the first unknown column it finds.
+	 *
+	 * @access private
+	 *
+	 * @param  array<string,string[]> $aliasColumns Map of SQL alias => list of referenced column names
+	 * @param  array<string,string>   $aliasTables  Map of SQL alias => table name (without MAIN_DB_PREFIX)
+	 * @return string                               '' when every referenced column exists (the failure had another cause),
+	 *                                              else a message "Unknown column: ..." with the database error message naming the offending column
+	 */
+	private function probeColumnsAgainstDb(array $aliasColumns, array $aliasTables)
+	{
+		// One zero-row probe per involved table
+		foreach ($aliasColumns as $tablealiastouse => $columns) {
+			$tablename = $aliasTables[$tablealiastouse];
+			// $tablealiastouse is matched by [a-zA-Z0-9_]+ and must be a key of the in-code $aliasTables allowlist;
+			// $tablename comes exclusively from that in-code map, never from user input.
+			$sql = "SELECT ";
+			// @phan-suppress-next-line SqlInjection
+			$sql .= $tablealiastouse.".".implode(", ".$tablealiastouse.".", array_unique($columns));
+			// @phan-suppress-next-line SqlInjection
+			$sql .= " FROM ".$this->db->prefix().$tablename." AS ".$tablealiastouse;
+			$sql .= ' LIMIT 0';
+
+			// usesavepoint = 1 so a probe in error does not abort the surrounding transaction: on PostgreSQL, once a probe fails,
+			// the next probes would fail with DB_ERROR_25P02 and lasterror() would keep the previous probe error message.
+			$resql = $this->db->query($sql, 1);
+			if ($resql) {
+				$this->db->free($resql);
+				continue; // All referenced columns of this alias exist
 			}
+
+			// The probe failed: lasterrno() returns the error code translated by the database driver, common to all drivers
+			if ($this->db->lasterrno() == 'DB_ERROR_NOSUCHFIELD') {
+				// The error message of the database names the offending column, so we return it as is with a generic prefix
+				return "Unknown column: ".$this->db->lasterror();
+			}
+			// Unexpected probe error (not an unknown-column problem): do not block, let the caller report the original failure
+			dol_syslog(__METHOD__.' Probe query failed on table '.$tablename.': '.$this->db->lasterror(), LOG_WARNING);
+			return '';
 		}
 
 		return '';

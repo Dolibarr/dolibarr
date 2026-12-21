@@ -958,7 +958,8 @@ class Asset extends CommonObject
 			return -1;
 		}
 
-		if (! empty($this->not_depreciated)) {
+		// not_depreciated is a boolean column, on PostgreSQL the value fetched is the string 't' or 'f', both truthy in PHP
+		if (! empty($this->not_depreciated) && $this->not_depreciated !== 'f') {
 			return 1;
 		}
 
@@ -1189,8 +1190,8 @@ class Asset extends CommonObject
 					}
 
 					if ($last_depreciation_date < $fiscal_period_end && ($first_period_date <= $start_date || $first_period_found)) {
-						// Disposal not depreciated
-						if ($fiscal_period_start <= $disposal_date && $disposal_date <= $fiscal_period_end && empty($this->disposal_depreciated)) {
+						// Disposal not depreciated (disposal_depreciated is a boolean column, on PostgreSQL the value fetched is the string 't' or 'f')
+						if ($fiscal_period_start <= $disposal_date && $disposal_date <= $fiscal_period_end && (empty($this->disposal_depreciated) || $this->disposal_depreciated === 'f')) {
 							break;
 						}
 
@@ -1307,6 +1308,11 @@ class Asset extends CommonObject
 							// If a later fiscal year exists before the generated end date, stop right before it to avoid overlap
 							if ($next_fy !== null && $next_fy['date_start'] <= $fiscal_period_end) {
 								$fiscal_period_end = dol_get_last_hour(dol_time_plus_duree($next_fy['date_start'], -1, 'd', 0, 'tzserver'), 'tzserver');
+							}
+
+							// If a later fiscal year exists before the generated end date, stop right before it to avoid overlap
+							if ($next_fy !== null && $next_fy['date_start'] <= $fiscal_period_end) {
+								$fiscal_period_end = dol_get_last_hour(dol_time_plus_duree($next_fy['date_start'], -1, 'd'), 'gmt');
 							}
 
 							// If the amortization end date is exceeded, there is no need to continue after that.

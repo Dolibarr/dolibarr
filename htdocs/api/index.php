@@ -381,8 +381,9 @@ if (!empty($reg[1]) && ($reg[1] != 'explorer' || ($reg[2] != '/swagger.json' && 
 //var_dump($api->r->apiVersionMap);
 //exit;
 
-// We do not want that restler outputs data if we use native compression (default behaviour) but we want to have it returned into a string.
-// If API_DISABLE_COMPRESSION is set, returnResponse is false => It use default handling so output result directly.
+// We do not want that restler outputs data, but we want to have it returned into a string, so we can compress it if we use
+// native compression (default behaviour), and because Restler makes an exit after the output, so code after (count of calls...) is not run.
+// If API_DISABLE_COMPRESSION is set, the result is output directly with no compression.
 $usecompression = (!getDolGlobalString('API_DISABLE_COMPRESSION') && !empty($_SERVER['HTTP_ACCEPT_ENCODING']));
 $foundonealgorithm = 0;
 if ($usecompression) {
@@ -406,13 +407,16 @@ if (getDolGlobalString('MAIN_API_DEBUG')) {
 }
 
 
-Luracast\Restler\Defaults::$returnResponse = $usecompression;
+Luracast\Restler\Defaults::$returnResponse = true;
 
 // Call API (we suppose we found it).
 // The handle will use the file api/temp/routes.php to get data to run the API. If the file exists and the entry for API is not found, it will return 404.
 $responsedata = $api->r->handle();
 
-if (Luracast\Restler\Defaults::$returnResponse) {
+if (!$usecompression) {
+	// Restler did not output data, we return it now with no compression
+	echo $responsedata;
+} else {
 	// We try to compress the data received data
 	if (strpos($_SERVER['HTTP_ACCEPT_ENCODING'], 'br') !== false && function_exists('brotli_compress') && defined('BROTLI_TEXT')) {
 		header('Content-Encoding: br');
@@ -434,34 +438,7 @@ if (Luracast\Restler\Defaults::$returnResponse) {
 }
 
 if ((getDolGlobalInt("API_ENABLE_COUNT_CALLS") || !empty($dolibarr_api_count_always_enabled)) && $api->r->responseCode == 200) {
-	$userid = DolibarrApiAccess::$user->id;
-
-	// Increment the counter with a single atomic UPDATE (no prior SELECT in a transaction), so that
-	// parallel calls of the same user do not lose increments nor fail with "Record has changed since last read".
-	$sqlupdate = "UPDATE ".MAIN_DB_PREFIX."user_param";
-	$sqlupdate .= " SET value = value + 1";
-	$sqlupdate .= " WHERE param = 'API_COUNT_CALL'";
-	$sqlupdate .= " AND fk_user = ".((int) $userid);
-	$sqlupdate .= " AND entity = ".((int) $conf->entity);
-
-	$result = $db->query($sqlupdate);
-	if (!$result) {
-		dol_syslog('Error while updating API_COUNT_CALL for user '.$userid, LOG_ERR);
-	} elseif ($db->affected_rows($result) == 0) {
-		// First call of this user: create the counter
-		$sqlinsert = "INSERT INTO ".MAIN_DB_PREFIX."user_param";
-		$sqlinsert .= " (fk_user, entity, param, value)";
-		$sqlinsert .= " VALUES (".((int) $userid).", ".((int) $conf->entity).", 'API_COUNT_CALL', 1)";
-
-		$result = $db->query($sqlinsert);
-		if (!$result) {
-			// The row may have been created by a parallel call in the meantime: increment it
-			$result = $db->query($sqlupdate);
-			if (!$result) {
-				dol_syslog('Error while inserting API_COUNT_CALL for user '.$userid, LOG_ERR);
-			}
-		}
-	}
+	dolIncrementApiCallCount($db, DolibarrApiAccess::$user->id);
 }
 
 // Call API termination method

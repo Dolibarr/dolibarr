@@ -865,6 +865,9 @@ input.buttonpayment, button.buttonpayment, div.buttonpayment {
 	cursor: pointer;
 	max-width: 350px;
 }
+.showlinktopay {
+	margin-top: 30px;
+}
 input.short {
 	width: 40px;
 }
@@ -2164,6 +2167,10 @@ ul.attendees li {
 	margin-right: 2px;		/* left must be same than right to keep checkbox centered */
 	vertical-align: middle;
 }
+input[type="checkbox"].checkallactions {	/* Higher priority than the generic input[type="checkbox"] rules that have asymmetric margins */
+	margin-left: 2px;
+	margin-right: 2px;
+}
 select.flat.selectlimit {
 	width: 102px;
 	text-align: end;
@@ -2439,7 +2446,7 @@ table.paymenttable td.amountpaymentcomplete, table.paymenttable td.amountremaint
 	margin-bottom: 12px;
 }
 #builddoc_form ~ .showlinkedobjectblock {
-	margin-top: 20px;
+	margin-top: 40px;
 }
 
 /* For the long description of module */
@@ -3079,6 +3086,7 @@ td.tdlineupdown:has(.linegripimg) {
 		box-sizing: border-box;
 		height: calc(100vh - <?php echo $heighttopmenu; ?>px);
 		overflow: auto;
+		position: relative;		/* Containing block of the absolute popups (column selector, AI tools, ...), so they move with the scroll of #id-right */
 	}
 	#id-right > div.fiche {
 		min-width: min-content;		/* The fiche grows with a wide list, so its right margin stays visible at the end of the horizontal scroll */
@@ -4793,6 +4801,11 @@ div.tabBar.tabBarNoTop {
 	border-top: 0;
 }
 
+/* tabBar with a tabs bar just before it */
+div.tabs + div.tabBar {
+	padding-top: 20px;
+}
+
 /* tabBar used for creation/update/send forms */
 div.tabBarWithBottom {
 	padding-bottom: 18px;
@@ -6283,6 +6296,21 @@ tr.box_titre td.boxclose {
 img.boxhandle, img.boxclose {
 	padding-left: 5px;
 }
+.boxtitlecontainer {
+	display: flex;
+	align-items: center;
+}
+.boxtitlecontainer .boxtitletext {		/* width 0 + flex-grow: title fills the free space but never enlarges the box */
+	flex: 1 1 0;
+	width: 0;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.boxtitlecontainer div.boxclose {
+	flex: 0 0 auto;
+}
 
 .formboxfilter {
 	vertical-align: middle;
@@ -6770,6 +6798,7 @@ a.impayee:hover { font-weight: bold; color: #550000; }
  */
 
 .opened-dash-board-wrap {
+	margin-top: 14px;
 	margin-bottom: 25px;
 }
 
@@ -6904,7 +6933,7 @@ table.table-fiche-title, div.fiche>table.table-fiche-title {
 	margin-bottom: 0 !important;
 }
 .fichehalfleft table.table-fiche-title, .fichehalfright table.table-fiche-title {
-	margin-bottom: 8px;
+	margin-bottom: 4px;
 }
 
 
@@ -7587,6 +7616,25 @@ td.peruser_holiday_imp {
 
 .cal_available { background: #0060d450; }
 .cal_chosen { background: #0060d4; }
+
+<?php
+if (getDolGlobalString('THEME_DARKMODEENABLED')) {
+	print "/* For dark mode */\n";
+	if (getDolGlobalInt('THEME_DARKMODEENABLED') != 2) {
+		print "@media (prefers-color-scheme: dark) {";	// To test, click on the 3 dots menu, then Other options then Display then emulate prefer-color-schemes
+	} else {
+		print "@media not print {";
+	} ?>
+	.cal_current_month, .cal_current_month_peruserleft, .cal_other_month {
+		background: var(--colorbackbody);
+	}
+	.cal_past_month {
+		background: var(--colorbacklinepair2);
+	}
+	<?php
+	print '}';
+}
+?>
 
 
 /* ============================================================================== */
@@ -9233,6 +9281,7 @@ dl.dropdown {
 	padding:0px;
 	vertical-align: middle;
 	display: inline-block;
+	position: relative;	/* To allow the dropdownup variant to position the list above the link */
 }
 .dropdown dd, .dropdown dt {
 	margin:0px;
@@ -9274,6 +9323,15 @@ dl.dropdown {
 	overflow: auto;
 	border-radius: 6px;
 	z-index: 1;
+}
+/* Variant to open the dropdown list above the link (class dropdownup is added by js when there is not enough space below) */
+.dropdown.dropdownup dd {
+	position: static;	/* So the list is positioned relative to dl.dropdown and not to dd */
+}
+.dropdown.dropdownup dd ul {
+	top: auto;
+	bottom: 100%;
+	margin: 0 0 2px 0;
 }
 .dropdown dd ul.selectedfieldsleft {
 	<?php echo $right; ?>: auto;
@@ -10453,6 +10511,9 @@ table.jPicker {
 	span.select2.select2-container.select2-container--default {
 		width: auto !important;
 		max-width: 100%;	/* with width auto, a long tag of a multiselect must not enlarge the combo outside its parent */
+	}
+	div.divsearchfield span.select2.select2-container.select2-container--default {
+		min-width: 100px;	/* with width auto, an empty filter combo of a list would be too small */
 	}
 	li.select2-selection__choice {
 		max-width: 100%;

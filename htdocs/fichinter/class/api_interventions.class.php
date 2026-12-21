@@ -320,6 +320,13 @@ class Interventions extends DolibarrApi
 			$this->fichinter->$field = $this->_checkValForAPI($field, $value, $this->fichinter);
 		}
 
+		// Check access also to the project when one was provided into request data
+		if ((int) $this->fichinter->fk_project > 0) {
+			if (!DolibarrApi::_checkAccessToResource('project', (int) $this->fichinter->fk_project)) {
+				throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+			}
+		}
+
 		if ($this->fichinter->create(DolibarrApiAccess::$user) < 0) {
 			throw new RestException(500, "Error creating intervention", array_merge(array($this->fichinter->error), $this->fichinter->errors));
 		}
@@ -377,6 +384,18 @@ class Interventions extends DolibarrApi
 					$this->fichinter->array_options[$index] = $this->_checkValExtrafieldsForAPI($index, $val, $this->fichinter);
 				}
 				continue;
+			}
+
+			if ($field == 'socid' && (int) $value > 0) {
+				$new_socid = (int) $value;
+				$thirdpartytmp = new Societe($this->db);
+				$new_thirdparty_result = $thirdpartytmp->fetch($new_socid);
+				if ($new_thirdparty_result < 1) {
+					throw new RestException(404, 'Thirdparty with id='.$new_socid.' not found or not allowed');
+				}
+				if (!DolibarrApi::_checkAccessToResource('societe', $new_socid)) {
+					throw new RestException(403, 'Access to new thirdparty='.$new_socid.' is not allowed for login '.DolibarrApiAccess::$user->login);
+				}
 			}
 
 			$this->fichinter->$field = $this->_checkValForAPI($field, $value, $this->fichinter);

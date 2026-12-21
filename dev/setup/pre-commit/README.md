@@ -41,7 +41,7 @@ If you're running MacOS, you can use [homebrew](https://brew.sh/) as a package m
    `sudo apt install php-codesniffer`
 
    If you're running MacOS, you can follow the steps above by replacing the commands by the following:\
-   Install [pipx](https://pipx.pypa.io/latest/installation/): `brew install pipx` and then `pipx ensurepath`\
+   Install [pipx](https://pipx.pypa.io/stable/how-to/install-pipx.html): `brew install pipx` and then `pipx ensurepath`\
    Install pre-commit tool: `pipx install pre-commit\
    Install phpcbf and phpcs: `brew install php-codesniffer`\
 
