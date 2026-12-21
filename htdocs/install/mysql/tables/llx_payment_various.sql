@@ -28,9 +28,6 @@ create table llx_payment_various
   datev                 date,                       -- value date (this field should not be here, only into bank tables)
   sens                  smallint DEFAULT 0 NOT NULL,-- Sens of the operation: 0 for debit operation, 1 for credit operation
   amount                double(24,8) DEFAULT 0 NOT NULL,
-  multicurrency_amount  double(24,8) DEFAULT 0,   -- amount in payment currency
-  multicurrency_code    varchar(3),               -- payment currency code
-  multicurrency_tx      double(24,8) DEFAULT 1,   -- conversion rate from payment currency to company currency
   fk_typepayment        integer NOT NULL,
   accountancy_code      varchar(32),
   subledger_account     varchar(32),
