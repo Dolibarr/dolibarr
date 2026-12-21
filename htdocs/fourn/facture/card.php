@@ -2191,17 +2191,21 @@ if (empty($reshook)) {
 					$productsupplier->get_buyprice(0, -1, $idprod, 'none', $fksoctosearch); // We force qty to -1 to be sure to find if a supplier price exist
 				}
 			} elseif (GETPOSTINT('idprodfournprice') > 0) {  // Should be an int at this point
-				$qtytosearch = (float) $qty; // Requested quantity, used for the warning below. Not used to found vat.
+				$qtytosearch = (float) $qty; // Requested quantity, used for the search and the warning below. Not used to found vat.
 				//$qtytosearch=-1;	       // We force qty to -1 to be sure to find if a supplier price exist
 				// Load the product and the supplier of the selected price first. Without them, get_buyprice() falls back
 				// to a search with no product and no supplier filter and can return a price of another product.
-				// Search is forced with qty -1 so the selected price is used even below its minimum quantity: the supplier
-				// minimum quantity is a purchase commitment constraint (enforced on the order), not a blocker here.
 				$tmpprodfourn = new ProductFournisseur($db);
 				if ($tmpprodfourn->fetch_product_fournisseur_price(GETPOSTINT('idprodfournprice')) > 0) {
-					$idprod = $productsupplier->get_buyprice(GETPOSTINT('idprodfournprice'), -1, $tmpprodfourn->product_id, 'none', $tmpprodfourn->fourn_id);
-					if ($idprod > 0 && $qtytosearch > 0 && $qtytosearch < (float) $productsupplier->fourn_qty) {
-						setEventMessages($langs->trans("WarningQtyTooLowForThisSupplier"), null, 'warnings');
+					if (getDolGlobalInt('SUPPLIER_INVOICE_WITH_PREDEFINED_PRICES_ONLY') == 1) {
+						// Strict mode: the supplier minimum quantity is enforced, error if no price break matches the quantity
+						$idprod = $productsupplier->get_buyprice(GETPOSTINT('idprodfournprice'), $qtytosearch, $tmpprodfourn->product_id, 'none', $tmpprodfourn->fourn_id);
+					} else {
+						// Default mode: the selected price is used even below its minimum quantity, with a non-blocking warning
+						$idprod = $productsupplier->get_buyprice(GETPOSTINT('idprodfournprice'), -1, $tmpprodfourn->product_id, 'none', $tmpprodfourn->fourn_id);
+						if ($idprod > 0 && $qtytosearch > 0 && $qtytosearch < (float) $productsupplier->fourn_qty) {
+							setEventMessages($langs->trans("WarningQtyTooLowForThisSupplier"), null, 'warnings');
+						}
 					}
 					$res = $productsupplier->fetch($idprod);
 				} else {
