@@ -132,8 +132,17 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 				unset($prod->fields);
 				unset($prod->db);
 
-				$prod->price_formated = price(price2num(empty($prod->multiprices[$pricelevel]) ? $prod->price : $prod->multiprices[$pricelevel], 'MT'), 1, $langs, 1, -1, -1, $conf->currency);
-				$prod->price_ttc_formated = price(price2num(empty($prod->multiprices_ttc[$pricelevel]) ? $prod->price_ttc : $prod->multiprices_ttc[$pricelevel], 'MT'), 1, $langs, 1, -1, -1, $conf->currency);
+				// Price for the current thirdparty: price by customer (if enabled and a thirdparty is selected), then price by level, then default price
+				$pricehtforresult = empty($prod->multiprices[$pricelevel]) ? $prod->price : $prod->multiprices[$pricelevel];
+				$pricettcforresult = empty($prod->multiprices_ttc[$pricelevel]) ? $prod->price_ttc : $prod->multiprices_ttc[$pricelevel];
+				if ((getDolGlobalString('PRODUIT_CUSTOMER_PRICES') || getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES')) && !empty($thirdparty->id)) {
+					// getSellPrice returns the price by customer if one exists, with the same rules as when the product is added to the order (see #36286)
+					$customersellprice = $prod->getSellPrice($mysoc, $thirdparty, 0);
+					$pricehtforresult = $customersellprice['pu_ht'];
+					$pricettcforresult = $customersellprice['pu_ttc'];
+				}
+				$prod->price_formated = price(price2num($pricehtforresult, 'MT'), 1, $langs, 1, -1, -1, $conf->currency);
+				$prod->price_ttc_formated = price(price2num($pricettcforresult, 'MT'), 1, $langs, 1, -1, -1, $conf->currency);
 
 				// Add entries to product from hooks, like the 'search' action below does for its rows.
 				// Browsing a category returns product objects, so the values returned by hooks are set as
@@ -278,8 +287,17 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 							'tosell' => $obj->tosell,
 							'tobuy' => $obj->tobuy,
 							'barcode' => $search_term, // there is only one product matches the barcode rule and so the term is considered as the barcode of this product
-							'price' => empty($objProd->multiprices[$pricelevel]) ? $obj->price : $objProd->multiprices[$pricelevel],
-							'price_ttc' => empty($objProd->multiprices_ttc[$pricelevel]) ? $obj->price_ttc : $objProd->multiprices_ttc[$pricelevel],
+							// Price for the current thirdparty: price by customer (if enabled and a thirdparty is selected), then price by level, then default price
+							$pricehtforresult = empty($objProd->multiprices[$pricelevel]) ? $obj->price : $objProd->multiprices[$pricelevel];
+							$pricettcforresult = empty($objProd->multiprices_ttc[$pricelevel]) ? $obj->price_ttc : $objProd->multiprices_ttc[$pricelevel];
+							if ((getDolGlobalString('PRODUIT_CUSTOMER_PRICES') || getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES')) && !empty($thirdparty->id)) {
+								// getSellPrice returns the price by customer if one exists, with the same rules as when the product is added to the order (see #36286)
+								$customersellprice = $objProd->getSellPrice($mysoc, $thirdparty, 0);
+								$pricehtforresult = $customersellprice['pu_ht'];
+								$pricettcforresult = $customersellprice['pu_ttc'];
+							}
+							'price' => $pricehtforresult,
+							'price_ttc' => $pricettcforresult,
 							'object' => 'product',
 							'img' => $ig,
 							'qty' => $qty,
@@ -397,13 +415,22 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 				'tosell' => $obj->tosell,
 				'tobuy' => $obj->tobuy,
 				'barcode' => $obj->barcode,
-				'price' => empty($objProd->multiprices[$pricelevel]) ? $obj->price : $objProd->multiprices[$pricelevel],
-				'price_ttc' => empty($objProd->multiprices_ttc[$pricelevel]) ? $obj->price_ttc : $objProd->multiprices_ttc[$pricelevel],
+				// Price for the current thirdparty: price by customer (if enabled and a thirdparty is selected), then price by level, then default price
+				$pricehtforresult = empty($objProd->multiprices[$pricelevel]) ? $obj->price : $objProd->multiprices[$pricelevel];
+				$pricettcforresult = empty($objProd->multiprices_ttc[$pricelevel]) ? $obj->price_ttc : $objProd->multiprices_ttc[$pricelevel];
+				if ((getDolGlobalString('PRODUIT_CUSTOMER_PRICES') || getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES')) && !empty($thirdparty->id)) {
+					// getSellPrice returns the price by customer if one exists, with the same rules as when the product is added to the order (see #36286)
+					$customersellprice = $objProd->getSellPrice($mysoc, $thirdparty, 0);
+					$pricehtforresult = $customersellprice['pu_ht'];
+					$pricettcforresult = $customersellprice['pu_ttc'];
+				}
+				'price' => $pricehtforresult,
+				'price_ttc' => $pricettcforresult,
 				'object' => 'product',
 				'img' => $ig,
 				'qty' => 1,
-				'price_formated' => price(price2num(empty($objProd->multiprices[$pricelevel]) ? $obj->price : $objProd->multiprices[$pricelevel], 'MT'), 1, $langs, 1, -1, -1, $conf->currency),
-				'price_ttc_formated' => price(price2num(empty($objProd->multiprices_ttc[$pricelevel]) ? $obj->price_ttc : $objProd->multiprices_ttc[$pricelevel], 'MT'), 1, $langs, 1, -1, -1, $conf->currency)
+				'price_formated' => price(price2num($pricehtforresult, 'MT'), 1, $langs, 1, -1, -1, $conf->currency),
+				'price_ttc_formated' => price(price2num($pricettcforresult, 'MT'), 1, $langs, 1, -1, -1, $conf->currency)
 			);
 			// Add entries to row from hooks
 			$parameters = array();
