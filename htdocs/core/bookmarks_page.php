@@ -156,14 +156,19 @@ if (empty($reshook)) {
 
 print "\n";
 print "<!-- Begin Bookmarks list -->\n";
-print '<div class="center"><div class="center" style="padding: 30px;">';
+print '<div class="center"><div class="center" style="padding: 30px 0;">';
 print '<style>
 .menu_titre { padding-top: 7px; }
 /* Style to render this page like the bookmark dropdown of the top menu */
-.bookmark-header { padding: 8px 12px 8px 16px; margin-bottom: 15px; }
-.bookmark-footer { border-top: 1px solid #f0f0f0; background-color: #f9f9f9; padding: 10px; text-align: start; }
-.bookmark-footer a.top-menu-dropdown-link { display: block; margin: 5px 0px; white-space: normal; word-break: break-word; }
-.bookmark-body { max-height: none; overflow-y: visible; }
+/* The tools area uses the full page width, so the side margins are set on the other areas only */
+#blockvmenusearch { display: block; width: auto; margin: 0; padding-left: 0; padding-right: 0; }
+.bookmark-header { padding: 8px 12px 8px 16px; margin: 0 30px 15px 30px; }
+.bookmark-footer { border-top: 1px solid #f0f0f0; background-color: #f9f9f9; padding: 10px 50px; text-align: start; }
+.bookmark-footer a.top-menu-dropdown-link { display: block; margin: 5px 0px; padding-left: 0; padding-right: 0; white-space: normal; word-break: break-word; }
+.bookmark-body { margin: 0 30px; padding: 20px; max-height: none; overflow-y: visible; }
+/* Same picto size and offset for tools and bookmarks, so all texts are aligned */
+.bookmark-body .dropdown-item.bookmark-item { padding-left: 0; padding-right: 0; }
+.bookmark-footer .pictofixedwidth, .bookmark-body .bookmark-item:before { box-sizing: content-box; width: 20px; padding: 0 0 0 2px; margin: 0; margin-inline-end: 5px; text-align: center; }
 </style>';
 print '<div id="blockvmenusearch" class="tagtable center searchpage">'."\n";
 
