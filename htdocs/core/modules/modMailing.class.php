@@ -80,6 +80,13 @@ class modMailing extends DolibarrModules
 				'Default value for field "Refuse bulk email" when creating a contact',
 				0,
 			],
+			[
+				"MAILING_EMAIL_UNSUBSCRIBE_KEY",
+				"chaine",
+				getRandomPassword(true),
+				"Security key used to hash the securitykey parameter of public emailing pages (must not be empty)",
+				0,
+			],
 		];
 
 		// Boxes

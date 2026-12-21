@@ -82,6 +82,20 @@ if ($user->socid) {
 if ($socid && $socid != $object->thirdparty->id) {
 	accessforbidden();
 }
+// For an internal user that is not allowed to see all thirdparties, check he is sales representative of the thirdparty of the payment
+if (empty($user->socid) && isModEnabled('societe') && !$user->hasRight('societe', 'client', 'voir') && !empty($object->thirdparty->id)) {
+	$salesRepresentativeIds = getDolGlobalInt('MAIN_SEE_SUBORDINATES') ? $user->getAllChildIds(1) : array((int) $user->id);
+	$sql = "SELECT COUNT(*) as nb FROM ".MAIN_DB_PREFIX."societe_commerciaux";
+	$sql .= " WHERE fk_soc = ".((int) $object->thirdparty->id)." AND fk_user IN (".$db->sanitize(implode(',', $salesRepresentativeIds)).")";
+	$resql = $db->query($sql);
+	if (!$resql) {
+		dol_print_error($db);
+	}
+	$obj = $db->fetch_object($resql);
+	if (!$obj || empty($obj->nb)) {
+		accessforbidden();
+	}
+}
 
 $stripecu = null;
 $stripeacc = null;
