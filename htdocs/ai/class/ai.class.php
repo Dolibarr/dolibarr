@@ -424,6 +424,9 @@ class Ai
 			}
 			if ($function != 'file') {
 				$headers[] = 'Content-Type: application/json';
+				if (strtolower((string) parse_url($this->apiEndpoint, PHP_URL_HOST)) === 'api.perplexity.ai' && !array_key_exists('x-pplx-integration', array_change_key_case($moreheaders, CASE_LOWER))) {
+					$headers[] = 'X-Pplx-Integration: dolibarr';
+				}
 			}
 			if (!empty($moreheaders)) {
 				foreach ($moreheaders as $morekey => $moreval) {
