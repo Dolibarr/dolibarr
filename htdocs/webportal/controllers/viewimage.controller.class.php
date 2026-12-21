@@ -151,7 +151,7 @@ class ViewImageController extends Controller
 			$ecmfile = new EcmFiles($this->db);
 			$result = $ecmfile->fetch(0, '', '', '', $hashp);
 			if ($result > 0) {
-				$tmp = explode('/', $ecmfile->filepath, 2); // $ecmfile->filepath is relative to document directory
+				$tmp = explode('/', (string) $ecmfile->filepath, 2); // $ecmfile->filepath is relative to document directory
 				// filepath can be 'users/X' or 'X/propale/PR11111'
 				if (is_numeric($tmp[0])) { // If first tmp is numeric, it is subdir of company for multicompany, we take next part.
 					$tmp = explode('/', $tmp[1], 2);
