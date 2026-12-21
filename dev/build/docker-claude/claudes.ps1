@@ -193,7 +193,7 @@ if (-not $IsCore) {
 # "-e NAME" without value: docker reads the value from the environment, so the secrets do not
 # appear into the command line.
 $PassedVars = 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'DOCKER_ALLOW_SMTP',
-    'DOL_CTI_ADMIN_LOGIN', 'DOL_CTI_ADMIN_PASSWORD', 'DOLISTORE_API_KEY', 'DOLISTORE_API_URL'
+    'DOL_CTI_ADMIN_LOGIN', 'DOL_CTI_ADMIN_PASSWORD', 'DOLISTORE_API_KEY', 'DOLISTORE_API_URL', 'SKIP'
 foreach ($var in $PassedVars) {
     if ([Environment]::GetEnvironmentVariable($var)) { $RunArgs += '-e', $var }
 }

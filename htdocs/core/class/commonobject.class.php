@@ -4657,6 +4657,10 @@ abstract class CommonObject
 			$total_ht_by_vats  = array();
 			$total_tva_by_vats = array();
 			$total_ttc_by_vats = array();
+			$total_localtax1_by_vats = array();
+			$total_localtax2_by_vats = array();
+			$total_localtax1_base_by_vats = array();
+			$total_localtax2_base_by_vats = array();
 			$this->multicurrency_total_ht = 0;
 			$this->multicurrency_total_tva	= 0;
 			$this->multicurrency_total_ttc	= 0;
@@ -4750,6 +4754,37 @@ abstract class CommonObject
 				$total_tva_by_vats[$obj->vatrate] += $obj->total_tva;
 				$total_ttc_by_vats[$obj->vatrate] += $obj->total_ttc;
 
+				// Key used to group lines that share the same localtax rate and type (independently of the VAT rounding groups)
+				$keylocaltax1 = $obj->vatrate.'_'.$obj->localtax1_tx.'_'.$obj->localtax1_type;
+				$keylocaltax2 = $obj->vatrate.'_'.$obj->localtax2_tx.'_'.$obj->localtax2_type;
+				$applylocaltax1 = 0;
+				$applylocaltax2 = 0;
+				$producttypefordispatch = (isset($obj->product_type) ? (int) $obj->product_type : 0);
+				if (!empty($obj->localtax1_tx) && in_array((string) $obj->localtax1_type, array('2', '4', '6'))
+					&& ($obj->localtax1_type == '2' || ($obj->localtax1_type == '4' && $producttypefordispatch == 0) || ($obj->localtax1_type == '6' && $producttypefordispatch == 1))) {
+					$applylocaltax1 = 1;
+				}
+				if (!empty($obj->localtax2_tx) && in_array((string) $obj->localtax2_type, array('2', '4', '6'))
+					&& ($obj->localtax2_type == '2' || ($obj->localtax2_type == '4' && $producttypefordispatch == 0) || ($obj->localtax2_type == '6' && $producttypefordispatch == 1))) {
+					$applylocaltax2 = 1;
+				}
+				if ($applylocaltax1) {
+					if (!isset($total_localtax1_by_vats[$keylocaltax1])) {
+						$total_localtax1_by_vats[$keylocaltax1] = 0;
+						$total_localtax1_base_by_vats[$keylocaltax1] = 0;
+					}
+					$total_localtax1_by_vats[$keylocaltax1] += $obj->total_localtax1;
+					$total_localtax1_base_by_vats[$keylocaltax1] += price2num($obj->total_ht + $obj->total_tva, 'MT');
+				}
+				if ($applylocaltax2) {
+					if (!isset($total_localtax2_by_vats[$keylocaltax2])) {
+						$total_localtax2_by_vats[$keylocaltax2] = 0;
+						$total_localtax2_base_by_vats[$keylocaltax2] = 0;
+					}
+					$total_localtax2_by_vats[$keylocaltax2] += $obj->total_localtax2;
+					$total_localtax2_base_by_vats[$keylocaltax2] += price2num($obj->total_ht + $obj->total_tva, 'MT');
+				}
+
 				if ($forcedroundingmode == '1') {	// Check if we need adjustment onto line for vat. TODO This works on the company currency but not on foreign currency
 					if ($base_price_type == 'TTC') {
 						$tmpvat = price2num($total_ttc_by_vats[$obj->vatrate] * $obj->vatrate / (100 + $obj->vatrate), 'MT', 1);
@@ -4791,6 +4826,45 @@ abstract class CommonObject
 						} else {
 							$this->total_ttc = (float) price2num($this->total_ttc - (float) $diff, '', 1);
 							$total_ttc_by_vats[$obj->vatrate] = (float) price2num($total_ttc_by_vats[$obj->vatrate] - (float) $diff, '', 1);
+						}
+					}
+
+					// Check if we need adjustment onto line for localtax1 and localtax2, so that, when MAIN_ROUNDOFTOTAL_NOT_TOTALOFROUND is on,
+					// the local taxes are also rounded on the total per group of rates and not as a sum of roundings of each line (see #35382).
+					// The base of a local tax is the total HT + main VAT of the lines of the group (see calcul_price_total).
+					if ($base_price_type != 'TTC' && ($applylocaltax1 || $applylocaltax2)) {
+						$maxdiffforlocaltax = (10 * pow(10, -1 * getDolGlobalInt('MAIN_MAX_DECIMALS_TOT', 0)));
+						if ($applylocaltax1) {
+							$tmplocaltax1 = price2num($total_localtax1_base_by_vats[$keylocaltax1] * $obj->localtax1_tx / 100, 'MT', 1);
+							$difflocaltax1 = price2num($total_localtax1_by_vats[$keylocaltax1] - (float) $tmplocaltax1, 'MT', 1);
+							if ($difflocaltax1 && abs((float) $difflocaltax1) <= $maxdiffforlocaltax) {
+								$sqlfix = "UPDATE ".$this->db->prefix().$this->table_element_line." SET ".$this->db->sanitize($fieldlocaltax1)." = ".price2num($obj->total_localtax1 - (float) $difflocaltax1).", total_ttc = total_ttc - ".price2num((float) $difflocaltax1)." WHERE rowid = ".((int) $obj->rowid);
+								dol_syslog('We found a difference of '.$difflocaltax1.' for line rowid = '.$obj->rowid.' between TotalHTWithVAT('.$total_localtax1_base_by_vats[$keylocaltax1].')*LocalTax1Rate('.$obj->localtax1_tx.')='.$tmplocaltax1.' and total in database='.$total_localtax1_by_vats[$keylocaltax1].". We fix the total_localtax1 and total_ttc of line by running sqlfix = ".$sqlfix);
+								$resqlfix = $this->db->query($sqlfix);
+								if (!$resqlfix) {
+									dol_print_error($this->db, 'Failed to update line');
+								}
+								$this->total_localtax1 = (float) price2num($this->total_localtax1 - (float) $difflocaltax1, '', 1);
+								$total_localtax1_by_vats[$keylocaltax1] = (float) price2num($total_localtax1_by_vats[$keylocaltax1] - (float) $difflocaltax1, '', 1);
+								$this->total_ttc = (float) price2num($this->total_ttc - (float) $difflocaltax1, '', 1);
+								$obj->total_localtax1 = (float) price2num($obj->total_localtax1 - (float) $difflocaltax1, '', 1);
+							}
+						}
+						if ($applylocaltax2) {
+							$tmplocaltax2 = price2num($total_localtax2_base_by_vats[$keylocaltax2] * $obj->localtax2_tx / 100, 'MT', 1);
+							$difflocaltax2 = price2num($total_localtax2_by_vats[$keylocaltax2] - (float) $tmplocaltax2, 'MT', 1);
+							if ($difflocaltax2 && abs((float) $difflocaltax2) <= $maxdiffforlocaltax) {
+								$sqlfix = "UPDATE ".$this->db->prefix().$this->table_element_line." SET ".$this->db->sanitize($fieldlocaltax2)." = ".price2num($obj->total_localtax2 - (float) $difflocaltax2).", total_ttc = total_ttc - ".price2num((float) $difflocaltax2)." WHERE rowid = ".((int) $obj->rowid);
+								dol_syslog('We found a difference of '.$difflocaltax2.' for line rowid = '.$obj->rowid.' between TotalHTWithVAT('.$total_localtax2_base_by_vats[$keylocaltax2].')*LocalTax2Rate('.$obj->localtax2_tx.')='.$tmplocaltax2.' and total in database='.$total_localtax2_by_vats[$keylocaltax2].". We fix the total_localtax2 and total_ttc of line by running sqlfix = ".$sqlfix);
+								$resqlfix = $this->db->query($sqlfix);
+								if (!$resqlfix) {
+									dol_print_error($this->db, 'Failed to update line');
+								}
+								$this->total_localtax2 = (float) price2num($this->total_localtax2 - (float) $difflocaltax2, '', 1);
+								$total_localtax2_by_vats[$keylocaltax2] = (float) price2num($total_localtax2_by_vats[$keylocaltax2] - (float) $difflocaltax2, '', 1);
+								$this->total_ttc = (float) price2num($this->total_ttc - (float) $difflocaltax2, '', 1);
+								$obj->total_localtax2 = (float) price2num($obj->total_localtax2 - (float) $difflocaltax2, '', 1);
+							}
 						}
 					}
 				}
