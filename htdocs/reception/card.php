@@ -983,12 +983,17 @@ if (empty($reshook)) {
 					$idprod = (int) $reg[1];
 				} elseif ((int) $ipfp > 0) {
 					$productsupplier = new ProductFournisseur($db);
+					$qtytosearch = (float) price2num(GETPOST('qty', 'alpha'), 'MS'); // Requested quantity, used for the warning below
 					// Load the product and the supplier of the selected price first. Without them, get_buyprice() falls back
-					// to a search with no product and no supplier filter when the quantity is lower than the minimum quantity,
-					// and can return a price of another product.
+					// to a search with no product and no supplier filter and can return a price of another product.
+					// Search is forced with qty -1 so the selected price is used even below its minimum quantity: the supplier
+					// minimum quantity is a purchase commitment constraint (enforced on the order), not a blocker here.
 					$tmpprodfourn = new ProductFournisseur($db);
 					if ($tmpprodfourn->fetch_product_fournisseur_price((int) $ipfp) > 0) {
-						$idprod = $productsupplier->get_buyprice((int) $ipfp, (float) price2num(GETPOST('qty', 'alpha'), 'MS'), $tmpprodfourn->product_id, 'none', $tmpprodfourn->fourn_id);
+						$idprod = $productsupplier->get_buyprice((int) $ipfp, -1, $tmpprodfourn->product_id, 'none', $tmpprodfourn->fourn_id);
+						if ($idprod > 0 && $qtytosearch > 0 && $qtytosearch < (float) $productsupplier->fourn_qty) {
+							setEventMessages($langs->trans("WarningQtyTooLowForThisSupplier"), null, 'warnings');
+						}
 					} else {
 						$idprod = -99;
 					}
