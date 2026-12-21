@@ -389,6 +389,10 @@ class FactureFournisseurTest extends CommonClassTest
 
 		return [(float) $obj->total_tva, (float) $obj->total_ttc];
 	}
+
+	/**
+	 * testUpdatePriceKeepsSupplierInvoiceLineEnteredIncludingTax
+	 *	
 	 * Validating a draft supplier invoice must rename the index lines of its attached files,
 	 * also outside the first entity, where the indexed path starts with the entity number.
 	 *
