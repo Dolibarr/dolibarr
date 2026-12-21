@@ -8704,11 +8704,11 @@ class ToolApiBridge extends McpTool
 			'thirdparties' => 'societe',
 			'contacts' => 'socpeople',
 			'invoices' => 'facture',
-			'supplierinvoices' => 'facture_fourn',
+			'supplier_invoices' => 'facture_fourn',
 			'orders' => 'commande',
-			'supplierorders' => 'commande_fournisseur',
+			'supplier_orders' => 'commande_fournisseur',
 			'proposals' => 'propal',
-			'supplierproposals' => 'supplier_proposal',
+			'supplier_proposals' => 'supplier_proposal',
 			'products' => 'product',
 			'contracts' => 'contrat',
 			'interventions' => 'fichinter',
@@ -8734,7 +8734,11 @@ class ToolApiBridge extends McpTool
 			'workstations' => 'workstation_workstation',
 			'socialcontributions' => 'chargesociales',
 			'variouspayments' => 'payment_various',
-			'vatdeclarations' => 'tva'
+			'vatdeclarations' => 'tva',
+			'users' => 'user',
+			'websites' => 'website',
+			'stockmovements' => 'stockmouvement',
+			'objectlinks' => 'link'
 		);
 
 		return $map[$key] ?? '';
