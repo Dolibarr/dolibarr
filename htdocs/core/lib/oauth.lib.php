@@ -465,10 +465,76 @@ function oauthadmin_prepare_head()
 }
 
 /**
+ * Return whether a mobile OAuth state nonce has the expected format.
+ *
+ * @param	mixed	$nonce	Nonce to check
+ * @return	bool			True for 64 lowercase hexadecimal characters
+ */
+function isValidMobileAppOAuthStateNonce($nonce)
+{
+	return is_string($nonce) && preg_match('/^[a-f0-9]{64}$/', $nonce) === 1;
+}
+
+/**
+ * Check the state binding of a mobile handoff token.
+ *
+ * @param	mixed	$tokenstate		State stored with the token
+ * @param	mixed	$sessionstate	State saved in the login session
+ * @param	mixed	$nonce			Nonce supplied by the app
+ * @return	bool					True when all values match
+ */
+function isValidMobileAppOAuthHandoffTokenState($tokenstate, $sessionstate, $nonce)
+{
+	if (!is_string($tokenstate) || !is_string($sessionstate) || !isValidMobileAppOAuthStateNonce($nonce)) {
+		return false;
+	}
+	return hash_equals($tokenstate, $sessionstate.'~'.$nonce);
+}
+
+/**
+ * Split the optional DoliDroid nonce from a mobile OAuth state.
+ *
+ * @param	mixed	$state	OAuth state
+ * @return	array{stateforoauth:string,stateforparsing:string,ismobileapphandoff:bool,mobileappstate:string,valid:bool}
+ */
+function parseMobileAppOAuthState($state)
+{
+	$state = is_string($state) ? $state : '';
+	$result = array(
+		'stateforoauth' => $state,
+		'stateforparsing' => $state,
+		'ismobileapphandoff' => false,
+		'mobileappstate' => '',
+		'valid' => true,
+	);
+	if ($state === '' || strpos($state, '-mobileapp') === false || !preg_match('/-mobileapp(?:~|$)/', $state)) {
+		return $result;
+	}
+
+	$result['ismobileapphandoff'] = true;
+	$parts = explode('~', $state);
+	if (count($parts) === 1 && preg_match('/-mobileapp$/', $parts[0])) {
+		// The initial request has no nonce yet; DoliDroid adds it to the Google URL.
+		$result['stateforparsing'] = preg_replace('/-mobileapp$/', '', $parts[0]);
+		return $result;
+	}
+	if (count($parts) !== 2 || !preg_match('/-mobileapp$/', $parts[0]) || !isValidMobileAppOAuthStateNonce($parts[1])) {
+		$result['valid'] = false;
+		$result['stateforparsing'] = preg_replace('/-mobileapp(?:~.*)?$/', '', $state);
+		return $result;
+	}
+
+	$result['stateforoauth'] = $parts[0];
+	$result['stateforparsing'] = preg_replace('/-mobileapp$/', '', $parts[0]);
+	$result['mobileappstate'] = $parts[1];
+	return $result;
+}
+
+/**
  * Return the Google OAuth handoff status of the client from its user agent:
  * 'browser' (standard web browser), 'unsupported' (mobile app without handoff support,
- * old version without version token) or 'supported' (mobile app >= 3.0.71 with Custom Tab
- * and deep link support, token "DoliDroid/x.y.z" in user agent).
+ * old version without version token) or 'supported' (mobile app >= 3.0.72 with Custom Tab,
+ * deep link and OAuth state binding, token "DoliDroid/x.y.z" in user agent).
  *
  * @return	string		'browser', 'unsupported' or 'supported'
  */
@@ -480,7 +546,7 @@ function getMobileAppOAuthHandoffStatus()
 	if (strpos($useragent, 'DoliDroid') === false) {
 		return 'browser';
 	}
-	if (preg_match('/DoliDroid\/(\d+\.\d+\.\d+)/', $useragent, $reg) && version_compare($reg[1], '3.0.71', '>=')) {
+	if (preg_match('/DoliDroid\/(\d+\.\d+\.\d+)/', $useragent, $reg) && version_compare($reg[1], '3.0.72', '>=')) {
 		return 'supported';
 	}
 	return 'unsupported';
