@@ -392,7 +392,7 @@ class FactureFournisseurTest extends CommonClassTest
 
 	/**
 	 * testUpdatePriceKeepsSupplierInvoiceLineEnteredIncludingTax
-	 *	
+	 *
 	 * Validating a draft supplier invoice must rename the index lines of its attached files,
 	 * also outside the first entity, where the indexed path starts with the entity number.
 	 *
