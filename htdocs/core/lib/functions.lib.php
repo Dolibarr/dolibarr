@@ -4783,6 +4783,14 @@ function price($amount, $form = 0, $outlangs = '', $trunc = 1, $rounding = -1, $
 		$amount = 0; // To have a numeric value if amount not defined or = ''
 	}
 	$amount = (is_numeric($amount) ? $amount : 0); // Check if amount is numeric, for example, an error occurred when amount value = o (letter) instead 0 (number)
+	// A float computation leaves a residue in the value (0.1 + 0.7 - 0.8 is not exactly 0, and 100 - 99.99
+	// is 0.010000000000000009). We round to a precision that is far below the precision Dolibarr can store
+	// and far above that residue, so the residue is not shown as extra decimals by the code below.
+	// A value that is 0 after this is a real 0: this also removes the sign of a negative residue.
+	$amount = round($amount, 10);
+	if ($amount == 0) {
+		$amount = 0;
+	}
 	if ($rounding == -1) {
 		$curcode = $currency_code;
 		if ($curcode === 'auto') {
