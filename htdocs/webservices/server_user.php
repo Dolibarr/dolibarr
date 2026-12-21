@@ -531,9 +531,10 @@ function createUserFromThirdparty($authentication, $thirdpartywithuser)
 			// If a contact / company already exists with the email, return the corresponding socid
 			$sql = "SELECT s.rowid as socid FROM ".MAIN_DB_PREFIX."societe as s";
 			$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."socpeople as sp ON sp.fk_soc = s.rowid";
+			// The entity filter must apply to the two branches of the email test, so the OR is in parentheses
 			$sql .= " WHERE s.entity=".((int) $conf->entity);
-			$sql .= " AND s.email='".$db->escape($thirdpartywithuser['email'])."'";
-			$sql .= " OR sp.email='".$db->escape($thirdpartywithuser['email'])."'";
+			$sql .= " AND (s.email='".$db->escape($thirdpartywithuser['email'])."'";
+			$sql .= " OR sp.email='".$db->escape($thirdpartywithuser['email'])."')";
 			$sql .= $db->plimit(1);
 
 			$resql = $db->query($sql);
