@@ -738,8 +738,16 @@ if (empty($reshook)) {
 			} elseif (GETPOSTINT('idprodfournprice') > 0) {  // field is not idprod_..., should be int
 				$qtytosearch = (float) $qty; // Just to see if a price exists for the quantity. Not used to find vat.
 				//$qtytosearch = -1;	 // We force qty to -1 to be sure to find if a supplier price exist
-				$idprod = $productsupplier->get_buyprice(GETPOSTINT('idprodfournprice'), $qtytosearch);
-				$res = $productsupplier->fetch($idprod);
+				// Load the product and the supplier of the selected price first. Without them, get_buyprice() falls back
+				// to a search with no product and no supplier filter when the quantity is lower than the minimum quantity,
+				// and can return a price of another product.
+				$tmpprodfourn = new ProductFournisseur($db);
+				if ($tmpprodfourn->fetch_product_fournisseur_price(GETPOSTINT('idprodfournprice')) > 0) {
+					$idprod = $productsupplier->get_buyprice(GETPOSTINT('idprodfournprice'), $qtytosearch, $tmpprodfourn->product_id, 'none', $tmpprodfourn->fourn_id);
+					$res = $productsupplier->fetch($idprod);
+				} else {
+					$idprod = -99;
+				}
 			}
 
 			if ($idprod > 0) {
