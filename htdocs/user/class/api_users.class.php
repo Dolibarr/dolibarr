@@ -600,7 +600,9 @@ class Users extends DolibarrApi
 		if ($this->useraccount->update(DolibarrApiAccess::$user) >= 0) {
 			return $this->get($id);
 		} else {
-			throw new RestException(500, $this->useraccount->error);
+			// Do not return the raw error to the client, it can contain database internals
+			dol_syslog('Error when updating user: '.$this->useraccount->error, LOG_ERR);
+			throw new RestException(500, 'Error when updating user');
 		}
 	}
 
