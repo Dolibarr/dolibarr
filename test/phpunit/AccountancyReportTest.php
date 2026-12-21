@@ -75,23 +75,15 @@ class AccountancyReportTest extends CommonClassTest
 
 		print __METHOD__." result=".$result." id=".$report->id."\n";
 
-		// The create method returns $this->id which may not be set by the raw SQL insert
-		// So we fetch by code to get the actual ID
-		if ($result > 0 || $report->id > 0) {
-			$report2 = new AccountancyReport($db);
-			$report2->fetch(0, 'PHPUNIT_RPT');
-			return (int) $report2->id;
-		}
-
-		// If create didn't return a positive ID, try to fetch by code
+		// The create method may not set $this->id (raw SQL insert without last_insert_id)
+		// So we fetch by code to get the actual ID and assert the record exists
 		$report2 = new AccountancyReport($db);
 		$fetchResult = $report2->fetch(0, 'PHPUNIT_RPT');
-		if ($fetchResult > 0 && $report2->id > 0) {
-			return (int) $report2->id;
-		}
+		$this->assertGreaterThan(0, $fetchResult, 'Report must be fetchable by code after create: '.implode(',', $report->errors));
+		$this->assertGreaterThan(0, (int) $report2->id, 'Report ID must be set after fetch');
+		$this->assertEquals('PHPUNIT_RPT', $report2->code);
 
-		$this->fail('Cannot create accountancy report: '.implode(',', $report->errors));
-		return 0;
+		return (int) $report2->id;
 	}
 
 	/**

@@ -44,11 +44,6 @@ $conf->global->MAIN_DISABLE_ALL_MAILS = 1;
 class BookkeepingTemplateLineTest extends CommonClassTest
 {
 	/**
-	 * @var int		Template ID shared across tests
-	 */
-	private static $templateId = 0;
-
-	/**
 	 * setUpBeforeClass
 	 *
 	 * @return void
@@ -62,9 +57,9 @@ class BookkeepingTemplateLineTest extends CommonClassTest
 	/**
 	 * testBookkeepingTemplateLineCreate
 	 *
-	 * @return int		the ID of the created object
+	 * @return array{lineid:int, templateid:int}		IDs of created objects
 	 */
-	public function testBookkeepingTemplateLineCreate(): int
+	public function testBookkeepingTemplateLineCreate(): array
 	{
 		global $conf,$user,$langs,$db;
 		$conf = $this->savconf;
@@ -79,10 +74,10 @@ class BookkeepingTemplateLineTest extends CommonClassTest
 		$template->label = 'PHPUnit Template For Lines';
 		$result = $template->create($user);
 		$this->assertGreaterThan(0, $result, 'Cannot create parent template: '.implode(',', $template->errors));
-		self::$templateId = $template->id;
+		$templateId = $template->id;
 
 		$line = new BookkeepingTemplateLine($db);
-		$line->fk_transaction_template = self::$templateId;
+		$line->fk_transaction_template = $templateId;
 		$line->general_account = '411000';
 		$line->general_label = 'Customers';
 		$line->subledger_account = '411CUST';
@@ -92,21 +87,21 @@ class BookkeepingTemplateLineTest extends CommonClassTest
 		$line->credit = '0.00';
 		$result = $line->create($user);
 
-		print __METHOD__." result=".$result." id=".$line->id."\n";
+		print __METHOD__." result=".$result." id=".$line->id." templateid=".$templateId."\n";
 		$this->assertGreaterThan(0, $result, 'Cannot create bookkeeping template line: '.implode(',', $line->errors));
 
-		return $line->id;
+		return array('lineid' => $line->id, 'templateid' => $templateId);
 	}
 
 	/**
 	 * testBookkeepingTemplateLineFetch
 	 *
-	 * @param	int		$id			 Id of bookkeeping template line entry
-	 * @return	BookkeepingTemplateLine    BookkeepingTemplateLine record object
+	 * @param	array{lineid:int, templateid:int}	$ids		IDs of created objects
+	 * @return	array{line:BookkeepingTemplateLine, templateid:int}
 	 *
 	 * @depends	testBookkeepingTemplateLineCreate
 	 */
-	public function testBookkeepingTemplateLineFetch($id)
+	public function testBookkeepingTemplateLineFetch($ids)
 	{
 		global $conf,$user,$langs,$db;
 		$conf = $this->savconf;
@@ -115,27 +110,27 @@ class BookkeepingTemplateLineTest extends CommonClassTest
 		$db = $this->savdb;
 
 		$line = new BookkeepingTemplateLine($db);
-		$result = $line->fetch($id);
-		print __METHOD__." id=".$id." result=".$result."\n";
+		$result = $line->fetch($ids['lineid']);
+		print __METHOD__." id=".$ids['lineid']." result=".$result."\n";
 		$this->assertGreaterThan(0, $result);
-		$this->assertEquals(self::$templateId, (int) $line->fk_transaction_template);
+		$this->assertEquals($ids['templateid'], (int) $line->fk_transaction_template);
 		$this->assertEquals('411000', $line->general_account);
 		$this->assertEquals('Customers', $line->general_label);
 		$this->assertEquals('411CUST', $line->subledger_account);
 		$this->assertEquals('100.00', $line->debit);
 
-		return $line;
+		return array('line' => $line, 'templateid' => $ids['templateid']);
 	}
 
 	/**
 	 * testBookkeepingTemplateLineFetchAll
 	 *
-	 * @param	BookkeepingTemplateLine	$line	BookkeepingTemplateLine object
-	 * @return	void
+	 * @param	array{line:BookkeepingTemplateLine, templateid:int}	$data		Data from previous test
+	 * @return	array{line:BookkeepingTemplateLine, templateid:int}
 	 *
 	 * @depends	testBookkeepingTemplateLineFetch
 	 */
-	public function testBookkeepingTemplateLineFetchAll($line)
+	public function testBookkeepingTemplateLineFetchAll($data)
 	{
 		global $conf,$user,$langs,$db;
 		$conf = $this->savconf;
@@ -144,26 +139,28 @@ class BookkeepingTemplateLineTest extends CommonClassTest
 		$db = $this->savdb;
 
 		$lineObj = new BookkeepingTemplateLine($db);
-		$result = $lineObj->fetchAll('ASC', 'rowid', 0, 0, array('customsql' => 'fk_transaction_template = '.((int) self::$templateId)));
+		$result = $lineObj->fetchAll('ASC', 'rowid', 0, 0, array('customsql' => 'fk_transaction_template = '.((int) $data['templateid'])));
 
 		print __METHOD__." count=".(is_array($result) ? count($result) : $result)."\n";
 		$this->assertIsArray($result);
 		$this->assertCount(1, $result, 'Expected exactly one line for the template');
 
 		$fetchedLine = reset($result);
-		$this->assertEquals($line->id, $fetchedLine->id);
+		$this->assertEquals($data['line']->id, $fetchedLine->id);
 		$this->assertEquals('411000', $fetchedLine->general_account);
+
+		return $data;
 	}
 
 	/**
 	 * testBookkeepingTemplateLineUpdate
 	 *
-	 * @param	BookkeepingTemplateLine	$line	BookkeepingTemplateLine object
-	 * @return	int								ID of the line
+	 * @param	array{line:BookkeepingTemplateLine, templateid:int}	$data		Data from previous test
+	 * @return	array{lineid:int, templateid:int}
 	 *
-	 * @depends	testBookkeepingTemplateLineFetch
+	 * @depends	testBookkeepingTemplateLineFetchAll
 	 */
-	public function testBookkeepingTemplateLineUpdate($line)
+	public function testBookkeepingTemplateLineUpdate($data)
 	{
 		global $conf,$user,$langs,$db;
 		$conf = $this->savconf;
@@ -171,6 +168,7 @@ class BookkeepingTemplateLineTest extends CommonClassTest
 		$langs = $this->savlangs;
 		$db = $this->savdb;
 
+		$line = $data['line'];
 		$line->operation_label = 'Updated operation label';
 		$line->debit = '150.00';
 		$result = $line->update($user);
@@ -178,18 +176,18 @@ class BookkeepingTemplateLineTest extends CommonClassTest
 		print __METHOD__." id=".$line->id." result=".$result."\n";
 		$this->assertGreaterThan(0, $result, 'Cannot update bookkeeping template line: '.implode(',', $line->errors));
 
-		return $line->id;
+		return array('lineid' => $line->id, 'templateid' => $data['templateid']);
 	}
 
 	/**
 	 * testBookkeepingTemplateLineDelete
 	 *
-	 * @param	int		$id			 Id of the line
+	 * @param	array{lineid:int, templateid:int}	$ids		IDs from previous test
 	 * @return	void
 	 *
 	 * @depends	testBookkeepingTemplateLineUpdate
 	 */
-	public function testBookkeepingTemplateLineDelete($id)
+	public function testBookkeepingTemplateLineDelete($ids)
 	{
 		global $conf,$user,$langs,$db;
 		$conf = $this->savconf;
@@ -198,24 +196,22 @@ class BookkeepingTemplateLineTest extends CommonClassTest
 		$db = $this->savdb;
 
 		$line = new BookkeepingTemplateLine($db);
-		$result = $line->fetch($id);
+		$result = $line->fetch($ids['lineid']);
 		$this->assertGreaterThan(0, $result);
 
 		$result = $line->delete($user);
 
-		print __METHOD__." id=".$id." result=".$result."\n";
+		print __METHOD__." id=".$ids['lineid']." result=".$result."\n";
 		$this->assertGreaterThan(0, $result, 'Cannot delete bookkeeping template line: '.implode(',', $line->errors));
 
 		// Cleanup: also delete the parent template
-		if (self::$templateId > 0) {
-			$template = new BookkeepingTemplate($db);
-			$template->fetch(self::$templateId);
-			$template->delete($user);
-		}
+		$template = new BookkeepingTemplate($db);
+		$template->fetch($ids['templateid']);
+		$template->delete($user);
 
 		// Verify it's gone
 		$line2 = new BookkeepingTemplateLine($db);
-		$result = $line2->fetch($id);
+		$result = $line2->fetch($ids['lineid']);
 		$this->assertLessThan(1, $result, 'Line should not be found after deletion');
 	}
 }
