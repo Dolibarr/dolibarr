@@ -180,7 +180,8 @@ if ($reshook < 0) {
 if ($action == 'setcost_price' && $usercancreate) {
 	if ($id) {
 		$result = $object->fetch($id);
-		$object->cost_price = (float) price2num($cost_price);
+		$costprice = price2num($cost_price);
+		$object->cost_price = ($costprice === '') ? null : (float) $costprice;
 		$result = $object->update($object->id, $user);
 		if ($result > 0) {
 			setEventMessages($langs->trans("RecordSaved"), null, 'mesgs');

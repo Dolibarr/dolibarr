@@ -104,6 +104,26 @@ INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc
 INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (11801, 'PT', '', 0, 'PT', 'Papua Tengah');
 UPDATE llx_c_departements SET ncc = 'BE' WHERE fk_region = 11801 AND code_departement = 'BE' AND ncc = 'BA';
 
+-- Backfill n-n links for existing expense report payments
+INSERT INTO llx_paymentexpensereport_expensereport
+	(fk_payment, fk_expensereport, amount, multicurrency_code, multicurrency_tx, multicurrency_amount)
+SELECT
+	pe.rowid AS fk_payment,
+	pe.fk_expensereport,
+	pe.amount,
+	NULL AS multicurrency_code,
+	1 AS multicurrency_tx,
+	pe.amount AS multicurrency_amount
+FROM llx_payment_expensereport AS pe
+WHERE pe.fk_expensereport IS NOT NULL
+	AND pe.fk_expensereport > 0
+	AND NOT EXISTS (
+		SELECT 1
+		FROM llx_paymentexpensereport_expensereport AS per
+		WHERE per.fk_payment = pe.rowid
+			AND per.fk_expensereport = pe.fk_expensereport
+	);
+
 -- Add per entity payment terms/modes and bank account (issue #39146)
 ALTER TABLE llx_societe_perentity ADD COLUMN fk_account integer DEFAULT NULL;
 ALTER TABLE llx_societe_perentity ADD COLUMN mode_reglement integer DEFAULT NULL;
@@ -835,3 +855,6 @@ UPDATE llx_accounting_system SET label = 'Plan comptable français des associati
 UPDATE llx_accounting_system SET label = 'Plan comptable général agricole français développé 2014' WHERE pcg_version = 'PCGAFR14-DEV' AND label = 'The developed farm accountancy french plan 2014';
 UPDATE llx_accounting_system SET label = 'Plan comptable abrégé de Nouvelle-Calédonie (PCG 1999)' WHERE pcg_version = 'PCG99-ABREGE-NC' AND label = 'The simple accountancy plan for New Caledonia (PCG 1999)';
 UPDATE llx_accounting_system SET label = 'Plan comptable de base de Nouvelle-Calédonie (PCG 1999)' WHERE pcg_version = 'PCG99-BASE-NC' AND label = 'The base accountancy plan for New Caledonia (PCG 1999)';
+
+-- v25: only a NULL cost_price falls back to the PMP (a stored 0 is used as is). Convert legacy 0 values to NULL: before v25 the product editor stored 0 when the field was cleared.
+UPDATE llx_product SET cost_price = NULL WHERE cost_price = 0;

@@ -48,9 +48,11 @@ require '../../main.inc.php';
  * @var DoliDB $db
  * @var Conf $conf
  * @var User $user
+ * @var string $dolibarr_api_count_always_enabled
  */
 require_once DOL_DOCUMENT_ROOT . '/ai/class/mcp_protocol.class.php';
 require_once DOL_DOCUMENT_ROOT . '/ai/class/mcpauth.class.php';
+require_once DOL_DOCUMENT_ROOT . '/core/lib/api.lib.php';
 
 while (ob_get_level()) {
 	ob_end_clean();
@@ -207,6 +209,25 @@ function mcp_log_request(array $req, $resp, float $tStart, string $rawInput): vo
 	);
 }
 
+/**
+ * Tell if a JSON-RPC request is a successful tools/call, to count it into API_COUNT_CALL like a successful REST API call.
+ *
+ * @param array<string,mixed>	$req		The JSON-RPC request
+ * @param ?mixed				$resp		The JSON-RPC response (null for notifications)
+ * @return int<0,1>							1 if the request is a successful tools/call, 0 otherwise
+ */
+function mcp_is_successful_tool_call(array $req, $resp): int
+{
+	if (!isset($req['method']) || $req['method'] !== 'tools/call' || !is_array($resp) || isset($resp['error'])) {
+		return 0;
+	}
+
+	return empty($resp['result']['isError']) ? 1 : 0;
+}
+
+// Count the successful tools/call into the counter of API calls of the user, if this count is enabled
+$mcpcountcalls = (getDolGlobalInt('API_ENABLE_COUNT_CALLS') || !empty($dolibarr_api_count_always_enabled));
+
 // For debug, a plain GET (browser, curl) with debug=1 returns the list of tools. Any other GET gets a 405, as
 // required by the MCP Streamable HTTP spec when no SSE stream is offered.
 $acceptHeader = isset($headers['accept']) ? (string) $headers['accept'] : '';
@@ -289,6 +310,7 @@ try {
 		}
 
 		// Answer to all MCP requests following the MCP protocol
+		$nbtoolcalls = 0;
 		foreach ($request as $req) {
 			if (!is_array($req)) {
 				continue;
@@ -303,9 +325,16 @@ try {
 
 			// Log each tools/call separately so the admin log viewer shows them individually.
 			mcp_log_request($req, $res, $reqStart, (string) json_encode($req));
+
+			$nbtoolcalls += mcp_is_successful_tool_call($req, $res);
 		}
 
 		echo json_encode($responses);
+
+		// One update of the counter for the whole batch
+		if ($mcpcountcalls && $nbtoolcalls > 0) {
+			dolIncrementApiCallCount($db, $serviceUser->id, $nbtoolcalls);
+		}
 	} else {
 		// Single request
 		if (!is_array($request)) {
@@ -334,6 +363,10 @@ try {
 		// Log this tools/call to llx_ai_request_log (no-op unless AI_LOG_REQUESTS is enabled
 		// and the method is tools/call).
 		mcp_log_request($request, $response, $tStart, $rawInput);
+
+		if ($mcpcountcalls && mcp_is_successful_tool_call($request, $response)) {
+			dolIncrementApiCallCount($db, $serviceUser->id);
+		}
 	}
 } catch (Exception $e) {
 	dol_syslog(

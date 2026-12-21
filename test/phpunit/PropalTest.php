@@ -541,4 +541,84 @@ class PropalTest extends CommonClassTest
 		// Best supplier price net of the supplier discount: 50 * (1 - 20%)
 		$this->assertEquals(40, (float) $clone->lines[0]->pa_ht);
 	}
+
+	/**
+	 * testPropalCloneUpdatePricesUsesCustomerPrice
+	 *
+	 * With PRODUIT_CUSTOMER_PRICES, a clone with "update prices" must use the numeric customer price,
+	 * including amounts with a thousands separator once formatted (1500).
+	 *
+	 * @return	void
+	 */
+	public function testPropalCloneUpdatePricesUsesCustomerPrice()
+	{
+		global $conf, $user, $langs, $db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		require_once DOL_DOCUMENT_ROOT.'/product/class/productcustomerprice.class.php';
+
+		$savedCustomerPrices = getDolGlobalString('PRODUIT_CUSTOMER_PRICES');
+		$savedMultiPrices = getDolGlobalString('PRODUIT_MULTIPRICES');
+		$conf->global->PRODUIT_CUSTOMER_PRICES = '1';
+		$conf->global->PRODUIT_MULTIPRICES = '0';
+
+		$product = new Product($db);
+		$product->ref = 'TESTCLONECUSTPRICE'.dol_print_date(dol_now(), 'dayhourlog').'-'.uniqid();
+		$product->label = 'Test clone customer price';
+		$product->price = 100;
+		$product->tva_tx = 20;
+		$product->status = 1;
+		$this->assertGreaterThan(0, $product->create($user), $product->errorsToString());
+
+		// Customer price => expected clone line (subprice, total_ht, total_tva, total_ttc) for qty 2 and VAT 20%
+		$cases = array(
+			'1500' => array(1500, 3000, 600, 3600),
+			'250' => array(250, 500, 100, 600),
+		);
+		$result = array();
+		foreach ($cases as $custprice => $expected) {
+			$thirdparty = new Societe($db);
+			$thirdparty->name = 'TEST CLONE CUSTPRICE '.$custprice.' '.dol_print_date(dol_now(), 'dayhourlog');
+			$thirdparty->client = 1;
+			$thirdparty->status = 1;
+			$thirdparty->code_client = -1;
+			$this->assertGreaterThan(0, $thirdparty->create($user), $thirdparty->errorsToString());
+
+			$prodcustprice = new ProductCustomerPrice($db);
+			$prodcustprice->fk_product = $product->id;
+			$prodcustprice->fk_soc = $thirdparty->id;
+			$prodcustprice->price = (string) $custprice;
+			$prodcustprice->price_base_type = 'HT';
+			$prodcustprice->tva_tx = '20';
+			$prodcustprice->recuperableonly = 0;
+			$prodcustprice->localtax1_tx = 0;
+			$prodcustprice->localtax2_tx = 0;
+			$prodcustprice->date_begin = dol_now() - 2 * 86400;
+			$prodcustprice->date_end = dol_now() + 30 * 86400;
+			$this->assertGreaterThan(0, $prodcustprice->create($user), $prodcustprice->errorsToString());
+
+			$propal = new Propal($db);
+			$propal->socid = $thirdparty->id;
+			$propal->date = dol_now();
+			$propal->duree_validite = 15;
+			$this->assertGreaterThan(0, $propal->create($user), $propal->errorsToString());
+			$this->assertGreaterThan(0, $propal->addline('Line', 100, 2, 20, 0, 0, $product->id));
+
+			$cloneId = $propal->createFromClone($user, $thirdparty->id, null, true);
+			$this->assertGreaterThan(0, $cloneId, $propal->errorsToString());
+
+			$clone = new Propal($db);
+			$clone->fetch($cloneId);
+			$line = $clone->lines[0];
+			$result[$custprice] = array((float) $line->subprice, (float) $line->total_ht, (float) $line->total_tva, (float) $line->total_ttc);
+		}
+		$conf->global->PRODUIT_CUSTOMER_PRICES = $savedCustomerPrices;
+		$conf->global->PRODUIT_MULTIPRICES = $savedMultiPrices;
+
+		print __METHOD__." result=".json_encode($result)."\n";
+		$this->assertEquals($cases, $result);
+	}
 }
