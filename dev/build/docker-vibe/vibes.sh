@@ -457,6 +457,12 @@ if [ "${#MAIL_LOG_GIDS[@]}" -gt 0 ]; then
 fi
 echo "LOG_ARGS=${LOG_ARGS[*]}"
 
+# Share the RPM database directory of the host with the container (read-only mount).
+RPM_ARGS=()
+if [ -d /var/lib/rpm ]; then
+    RPM_ARGS+=(--mount "type=bind,src=/var/lib/rpm,dst=/var/lib/rpm,readonly")
+fi
+
 # Share the Transifex credentials of the host with the tx client of the container (read-only mount).
 TX_ARGS=()
 if [ -f "$HOME/.transifexrc" ]; then
@@ -491,6 +497,7 @@ sudo docker run --rm -it \
   "${AUDIO_ARGS[@]}" \
   "${TEST_ARGS[@]}" \
   "${LOG_ARGS[@]}" \
+  "${RPM_ARGS[@]}" \
   "${TX_ARGS[@]}" \
   "${SECURITY_ARGS[@]}" \
   --network=host \
