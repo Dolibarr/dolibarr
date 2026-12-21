@@ -26,7 +26,9 @@
 if (!defined('NOTOKENRENEWAL')) {
 	define('NOTOKENRENEWAL', 1);
 }
-if (!defined('NOCSRFCHECK')) {		// TODO Enable the CSRF check
+// The payload can also be read from the raw php://input body, so the CSRF token cannot be
+// checked by main.inc.php. It is checked explicitly below by aiCheckCsrfToken().
+if (!defined('NOCSRFCHECK')) {
 	define('NOCSRFCHECK', 1);
 }
 
@@ -52,7 +54,7 @@ if (!$user->hasRight('ai', 'assistant', 'use')) {
 // Must not be reachable from another site
 aiCheckCsrfToken('ai/assistant/download_pdf.php');
 
-$langs->loadLangs(array('products', 'stocks', 'suppliers', 'companies', 'margins', 'bills', 'main', 'reports@reports'));
+$langs->loadLangs(array('products', 'stocks', 'suppliers', 'companies', 'margins', 'bills', 'main', 'other'));
 
 /**
  * Translated header for a raw API field name (mirrors FIELD_LABELS in ai_assistant.js).

@@ -38,7 +38,19 @@
 --noqa:disable=RF03
 
 
+-- __MEMBER_CIVILITY__ was renamed into __MEMBER_TITLE__ in v21: migrate existing e-mail templates
+UPDATE llx_c_email_templates SET topic = REPLACE(topic, '__MEMBER_CIVILITY__', '__MEMBER_TITLE__') WHERE topic LIKE '%MEMBER_CIVILITY%';
+UPDATE llx_c_email_templates SET content = REPLACE(content, '__MEMBER_CIVILITY__', '__MEMBER_TITLE__') WHERE content LIKE '%MEMBER_CIVILITY%';
+
 ALTER TABLE llx_product_lot ADD COLUMN entity integer DEFAULT 1;
+
+-- Widget box_members.php removed in v16, but added again by activation of the Members module until v24
+DELETE FROM llx_boxes WHERE box_id IN (SELECT rowid FROM llx_boxes_def WHERE file = 'box_members.php');
+DELETE FROM llx_boxes_def WHERE file = 'box_members.php';
+
+-- Widget box_last_modified_knowledgerecord.php merged into box_last_knowledgerecord.php in v25
+DELETE FROM llx_boxes WHERE box_id IN (SELECT rowid FROM llx_boxes_def WHERE file = 'box_last_modified_knowledgerecord.php');
+DELETE FROM llx_boxes_def WHERE file = 'box_last_modified_knowledgerecord.php';
 
 -- Forgotten in previous versions: sequences of renamed tables were not renamed with pgsql
 -- VPGSQL8.2 ALTER SEQUENCE IF EXISTS llx_c_methode_commande_fournisseur_rowid_seq RENAME TO llx_c_input_method_rowid_seq;
@@ -73,17 +85,44 @@ ALTER TABLE llx_reception ADD COLUMN fk_warehouse integer DEFAULT NULL AFTER fk_
 -- v25 migration
 
 -- Add the 11 Algerian wilayas created by Law 26-06 and numbered by Decree 26-206.
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 1301 AS fk_region, '59' AS code_departement, '' AS cheflieu, 0 AS tncc, '' AS ncc, 'Aflou' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 1301 AND code_departement = '59');
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 1301 AS fk_region, '60' AS code_departement, '' AS cheflieu, 0 AS tncc, '' AS ncc, 'Barika' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 1301 AND code_departement = '60');
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 1301 AS fk_region, '61' AS code_departement, '' AS cheflieu, 0 AS tncc, '' AS ncc, 'El Kantara' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 1301 AND code_departement = '61');
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 1301 AS fk_region, '62' AS code_departement, '' AS cheflieu, 0 AS tncc, '' AS ncc, 'Bir El Ater' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 1301 AND code_departement = '62');
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 1301 AS fk_region, '63' AS code_departement, '' AS cheflieu, 0 AS tncc, '' AS ncc, 'El Aricha' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 1301 AND code_departement = '63');
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 1301 AS fk_region, '64' AS code_departement, '' AS cheflieu, 0 AS tncc, '' AS ncc, 'Ksar Chellala' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 1301 AND code_departement = '64');
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 1301 AS fk_region, '65' AS code_departement, '' AS cheflieu, 0 AS tncc, '' AS ncc, 'Aïn Ouessara' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 1301 AND code_departement = '65');
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 1301 AS fk_region, '66' AS code_departement, '' AS cheflieu, 0 AS tncc, '' AS ncc, 'Messaad' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 1301 AND code_departement = '66');
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 1301 AS fk_region, '67' AS code_departement, '' AS cheflieu, 0 AS tncc, '' AS ncc, 'Ksar El Boukhari' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 1301 AND code_departement = '67');
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 1301 AS fk_region, '68' AS code_departement, '' AS cheflieu, 0 AS tncc, '' AS ncc, 'Bou Saâda' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 1301 AND code_departement = '68');
-INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) SELECT 1301 AS fk_region, '69' AS code_departement, '' AS cheflieu, 0 AS tncc, '' AS ncc, 'El Abiodh Sidi Cheikh' AS nom WHERE NOT EXISTS (SELECT 1 FROM llx_c_departements WHERE fk_region = 1301 AND code_departement = '69');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (1301, '59', '', 0, '', 'Aflou');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (1301, '60', '', 0, '', 'Barika');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (1301, '61', '', 0, '', 'El Kantara');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (1301, '62', '', 0, '', 'Bir El Ater');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (1301, '63', '', 0, '', 'El Aricha');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (1301, '64', '', 0, '', 'Ksar Chellala');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (1301, '65', '', 0, '', 'Aïn Ouessara');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (1301, '66', '', 0, '', 'Messaad');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (1301, '67', '', 0, '', 'Ksar El Boukhari');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (1301, '68', '', 0, '', 'Bou Saâda');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (1301, '69', '', 0, '', 'El Abiodh Sidi Cheikh');
+
+-- Add the four Indonesian provinces created in 2022 (UU No. 14, 15, 16 and 29 Tahun 2022) and fix the ncc of Bengkulu.
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (11801, 'PD', '', 0, 'PD', 'Papua Barat Daya');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (11801, 'PE', '', 0, 'PE', 'Papua Pegunungan');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (11801, 'PS', '', 0, 'PS', 'Papua Selatan');
+INSERT INTO llx_c_departements (fk_region, code_departement, cheflieu, tncc, ncc, nom) VALUES (11801, 'PT', '', 0, 'PT', 'Papua Tengah');
+UPDATE llx_c_departements SET ncc = 'BE' WHERE fk_region = 11801 AND code_departement = 'BE' AND ncc = 'BA';
+
+-- Backfill n-n links for existing expense report payments
+INSERT INTO llx_paymentexpensereport_expensereport
+	(fk_payment, fk_expensereport, amount, multicurrency_code, multicurrency_tx, multicurrency_amount)
+SELECT
+	pe.rowid AS fk_payment,
+	pe.fk_expensereport,
+	pe.amount,
+	NULL AS multicurrency_code,
+	1 AS multicurrency_tx,
+	pe.amount AS multicurrency_amount
+FROM llx_payment_expensereport AS pe
+WHERE pe.fk_expensereport IS NOT NULL
+	AND pe.fk_expensereport > 0
+	AND NOT EXISTS (
+		SELECT 1
+		FROM llx_paymentexpensereport_expensereport AS per
+		WHERE per.fk_payment = pe.rowid
+			AND per.fk_expensereport = pe.fk_expensereport
+	);
 
 -- Add per entity payment terms/modes and bank account (issue #39146)
 ALTER TABLE llx_societe_perentity ADD COLUMN fk_account integer DEFAULT NULL;
@@ -185,6 +224,11 @@ ALTER TABLE llx_product ADD INDEX idx_product_entity_tobuy (entity, tobuy);
 ALTER TABLE llx_product ADD INDEX idx_product_datec (datec);
 ALTER TABLE llx_product ADD INDEX idx_product_tms (tms);
 
+-- Indexes on email_msgid: the Email Collector and the agenda look an email up by its Message-ID before recording it again
+ALTER TABLE llx_actioncomm ADD INDEX idx_actioncomm_email_msgid (email_msgid);
+ALTER TABLE llx_ticket ADD INDEX idx_ticket_email_msgid (email_msgid);
+ALTER TABLE llx_projet ADD INDEX idx_projet_email_msgid (email_msgid);
+
 -- Optional fine position for rights_def, used by rights filed into another module's
 -- section via module_origin (KEY_MODULE) to sort next to a given native right of that module
 ALTER TABLE llx_rights_def ADD COLUMN right_position integer DEFAULT 0 NOT NULL AFTER family_position;
@@ -227,6 +271,17 @@ ALTER TABLE llx_inventory ADD COLUMN last_main_doc varchar(255) DEFAULT NULL AFT
 
 ALTER TABLE llx_facturedet ADD INDEX idx_facturedet_fk_prev_id (fk_prev_id);
 ALTER TABLE llx_facture ADD INDEX idx_facture_situation_cycle_ref (situation_cycle_ref);
+
+-- Lines of a credit note of a situation invoice cycle cancel a progress of the source lines, so their situation_percent must be negative
+UPDATE llx_facturedet SET situation_percent = -situation_percent WHERE situation_percent > 0 AND fk_facture IN (SELECT f.rowid FROM llx_facture as f WHERE f.type = 2 AND f.situation_cycle_ref > 0);
+
+-- Reduce response times with high transaction volume
+ALTER TABLE llx_facture ADD INDEX idx_facture_status_date (paye, fk_statut, datef);
+
+-- Index on (fk_product, fk_contrat) replaces the redundant index on fk_product alone (it must be created before the drop, as the foreign key fk_contratdet_fk_product needs an index)
+ALTER TABLE llx_contratdet ADD INDEX idx_contratdet_fkproduct_fkcontrat (fk_product, fk_contrat);
+-- VMYSQL4.1 DROP INDEX idx_contratdet_fk_product ON llx_contratdet;
+-- VPGSQL8.2 DROP INDEX idx_contratdet_fk_product;
 
 -- Short-lived tombstone log of deleted agenda events (see llx_deletion_log.sql).
 CREATE TABLE llx_deletion_log(
@@ -336,9 +391,11 @@ ALTER TABLE llx_product_attribute_combination_price_level ADD CONSTRAINT fk_prod
 -- llx_notify_def.entity was never written, every row kept its DEFAULT 1, so filtering the
 -- notification queries on it would hide the existing subscriptions. Give each row the entity of the
 -- third party or the user it belongs to. Rows tied to neither keep their current value.
--- VMYSQL10.3 UPDATE llx_notify_def INNER JOIN llx_societe ON llx_notify_def.fk_soc = llx_societe.rowid SET llx_notify_def.entity = llx_societe.entity WHERE llx_notify_def.fk_soc > 0;
+-- The MySQL variant is tagged 4.1, not 10.3: the tag is compared with the server version, and MySQL 5.x, 8.x
+-- and 9.x are all below 10.3, so with 10.3 only MariaDB ran it.
+-- VMYSQL4.1 UPDATE llx_notify_def INNER JOIN llx_societe ON llx_notify_def.fk_soc = llx_societe.rowid SET llx_notify_def.entity = llx_societe.entity WHERE llx_notify_def.fk_soc > 0;
 -- VPGSQL9.1 UPDATE llx_notify_def SET entity = llx_societe.entity FROM llx_societe WHERE llx_notify_def.fk_soc = llx_societe.rowid AND llx_notify_def.fk_soc > 0;
--- VMYSQL10.3 UPDATE llx_notify_def INNER JOIN llx_user ON llx_notify_def.fk_user = llx_user.rowid SET llx_notify_def.entity = llx_user.entity WHERE llx_notify_def.fk_user > 0;
+-- VMYSQL4.1 UPDATE llx_notify_def INNER JOIN llx_user ON llx_notify_def.fk_user = llx_user.rowid SET llx_notify_def.entity = llx_user.entity WHERE llx_notify_def.fk_user > 0;
 -- VPGSQL9.1 UPDATE llx_notify_def SET entity = llx_user.entity FROM llx_user WHERE llx_notify_def.fk_user = llx_user.rowid AND llx_notify_def.fk_user > 0;
 
 -- Payment tables predate the modulebuilder convention of always adding import_key, so unlike
@@ -495,7 +552,7 @@ create table llx_ai_chat_message
   rowid						integer AUTO_INCREMENT PRIMARY KEY,
   fk_conversation			integer NOT NULL,
   role						varchar(16) NOT NULL,
-  content_raw				text,
+  content_raw				mediumtext,
   content_html				MEDIUMTEXT,
   tool_name					varchar(255),
   pinned					smallint DEFAULT 0,
@@ -536,6 +593,11 @@ UPDATE llx_c_action_trigger SET elementtype = 'holiday', label = 'Holiday approv
 -- The trigger BILL_SUPPLIER_CANCELED is renamed into BILL_SUPPLIER_CANCEL to be consistent with the trigger BILL_CANCEL of customer invoices.
 -- Same values as in data/llx_c_action_trigger.sql.
 UPDATE llx_c_action_trigger SET code = 'BILL_SUPPLIER_CANCEL' WHERE code = 'BILL_SUPPLIER_CANCELED';
+
+-- On PostgreSQL, repair rowid of llx_c_type_contact that was not set as auto-incremented by migration 20
+-- VPGSQL8.2 CREATE SEQUENCE IF NOT EXISTS llx_c_type_contact_rowid_seq OWNED BY llx_c_type_contact.rowid;
+-- VPGSQL8.2 ALTER TABLE llx_c_type_contact ALTER COLUMN rowid SET DEFAULT nextval('llx_c_type_contact_rowid_seq');
+-- VPGSQL8.2 SELECT setval('llx_c_type_contact_rowid_seq', MAX(rowid)) FROM llx_c_type_contact;
 
 -- Add type of contacts for stock transfer (module is new in v25). Same values as in data/llx_c_type_contact.sql.
 INSERT INTO llx_c_type_contact (element, source, code, libelle, active ) VALUES ('stocktransfer', 'internal', 'STRESP', 'Responsible for stock transfers', 1);
@@ -581,13 +643,14 @@ ALTER TABLE llx_oauth_token ADD COLUMN passkey_aaguid varchar(36) NULL;
 ALTER TABLE llx_oauth_token ADD COLUMN passkey_backup_eligible smallint NULL;
 ALTER TABLE llx_oauth_token ADD COLUMN passkey_backup_state smallint NULL;
 ALTER TABLE llx_oauth_token ADD UNIQUE INDEX uk_oauth_token_passkey_credential_id (passkey_credential_id);
--- 1 if the user must log in with a passkey, 0 if not, NULL to use the global setup MAIN_AUTHENTICATION_PASSKEY_REQUIRED
-ALTER TABLE llx_user ADD COLUMN passkey_required tinyint DEFAULT NULL AFTER force_pass_change;
+ALTER TABLE llx_oauth_token ADD INDEX idx_oauth_token_fk_user (fk_user);
 
 -- RF or national reference the supplier provides to accept payments
 ALTER TABLE llx_societe_rib ADD COLUMN payment_reference varchar(35) AFTER date_rum;
 
 ALTER TABLE llx_facture_fourn MODIFY COLUMN payment_reference varchar(35);
+
+ALTER TABLE llx_chargesociales MODIFY COLUMN libelle varchar(128) NOT NULL;
 
 ALTER TABLE llx_bank_account ADD COLUMN sepa_transfer_schema_version varchar(2) AFTER sepa_local_instrument;
 ALTER TABLE llx_bank_account ADD COLUMN sepa_charge_bearer varchar(4) DEFAULT 'SHAR' AFTER sepa_transfer_schema_version;
@@ -650,3 +713,148 @@ ALTER TABLE llx_commandedet ADD COLUMN ref_customer varchar(128) DEFAULT NULL AF
 ALTER TABLE llx_facturedet ADD COLUMN pos_printer_id integer NULL AFTER fk_warehouse;
 UPDATE llx_facturedet SET pos_printer_id = 1, special_code = 0 WHERE special_code = 4 AND fk_facture IN (SELECT rowid FROM llx_facture WHERE module_source = 'takepos' AND fk_statut = 0);
 UPDATE llx_facturedet SET special_code = 0 WHERE special_code IN (1, 2, 3) AND fk_facture IN (SELECT rowid FROM llx_facture WHERE module_source = 'takepos' AND fk_statut = 0);
+
+-- Bank accounts of users: an empty currency is the company currency, and each user has one default bank account per currency
+UPDATE llx_user_rib SET currency_code = (SELECT __DECRYPT('value')__ FROM llx_const WHERE __DECRYPT('name')__ = 'MAIN_MONNAIE' AND entity = llx_user_rib.entity) WHERE currency_code IS NULL OR currency_code = '';
+UPDATE llx_user_rib SET default_rib = 1 WHERE rowid IN (SELECT rowid FROM (SELECT MIN(rowid) as rowid FROM llx_user_rib GROUP BY fk_user, currency_code HAVING MAX(default_rib) = 0) as tmp);
+
+-- Social and fiscal tax types for Australia
+ALTER TABLE llx_c_chargesociales MODIFY COLUMN code varchar(24) NOT NULL;
+insert into llx_c_chargesociales (fk_pays, id, libelle, deductible, active, code) values (28, 2801, 'PAYG withholding (PAYGW)',               0, 1, 'TAXAUPAYGW');
+insert into llx_c_chargesociales (fk_pays, id, libelle, deductible, active, code) values (28, 2802, 'PAYG income tax instalment (PAYGI)',     0, 1, 'TAXAUPAYGI');
+insert into llx_c_chargesociales (fk_pays, id, libelle, deductible, active, code) values (28, 2803, 'Company income tax',                     0, 1, 'TAXAUCIT');
+insert into llx_c_chargesociales (fk_pays, id, libelle, deductible, active, code) values (28, 2804, 'Fringe benefits tax (FBT)',              1, 1, 'TAXAUFBT');
+insert into llx_c_chargesociales (fk_pays, id, libelle, deductible, active, code) values (28, 2805, 'Superannuation guarantee contributions', 1, 1, 'TAXAUSUPER');
+insert into llx_c_chargesociales (fk_pays, id, libelle, deductible, active, code) values (28, 2806, 'Superannuation guarantee charge (SGC)',  1, 1, 'TAXAUSGC');
+insert into llx_c_chargesociales (fk_pays, id, libelle, deductible, active, code) values (28, 2807, 'Payroll tax (state or territory)',       1, 1, 'TAXAUPAYROLL');
+insert into llx_c_chargesociales (fk_pays, id, libelle, deductible, active, code) values (28, 2808, 'Workers compensation premium',           1, 1, 'TAXAUWORKCOMP');
+insert into llx_c_chargesociales (fk_pays, id, libelle, deductible, active, code) values (28, 2809, 'Land tax (state or territory)',          1, 1, 'TAXAULAND');
+insert into llx_c_chargesociales (fk_pays, id, libelle, deductible, active, code) values (28, 2810, 'ATO interest charges (GIC / SIC)',       0, 1, 'TAXAUGIC');
+insert into llx_c_chargesociales (fk_pays, id, libelle, deductible, active, code) values (28, 2811, 'Activity statement (BAS / IAS)',         0, 1, 'TAXAUBAS');
+
+-- Empty general accounts of thirdparties and users were stored as '-1' (value of the empty option of the select of accounting accounts)
+UPDATE llx_societe SET accountancy_code_customer_general = NULL WHERE accountancy_code_customer_general = '-1';
+UPDATE llx_societe SET accountancy_code_supplier_general = NULL WHERE accountancy_code_supplier_general = '-1';
+UPDATE llx_societe_perentity SET accountancy_code_customer_general = NULL WHERE accountancy_code_customer_general = '-1';
+UPDATE llx_societe_perentity SET accountancy_code_supplier_general = NULL WHERE accountancy_code_supplier_general = '-1';
+UPDATE llx_user SET accountancy_code_user_general = NULL WHERE accountancy_code_user_general = '-1';
+
+ALTER TABLE llx_website_page MODIFY COLUMN aliasalt text;
+ALTER TABLE llx_website_page MODIFY COLUMN htmlheader longtext;
+ALTER TABLE llx_website_page MODIFY COLUMN content longtext;
+
+ALTER TABLE llx_ai_chat_message MODIFY COLUMN content_raw mediumtext;
+
+INSERT INTO llx_c_type_resource (code, label, active) VALUES ('RES_MACHINES', 'Machines', 1);
+
+-- Module QuickMemo moved from the id 141916 (range of external modules) to the core id 55020: rename its permission ids 141916xx into 55020xx
+UPDATE llx_rights_def SET id = id - 14191600 + 5502000 WHERE id IN (14191611, 14191612, 14191613);
+UPDATE llx_user_rights SET fk_id = fk_id - 14191600 + 5502000 WHERE fk_id IN (14191611, 14191612, 14191613);
+UPDATE llx_usergroup_rights SET fk_id = fk_id - 14191600 + 5502000 WHERE fk_id IN (14191611, 14191612, 14191613);
+DELETE FROM llx_rights_def WHERE id IN (14191611, 14191612, 14191613);
+
+-- Remove duplicate indexes (index on columns that are already the first columns of a unique index)
+ALTER TABLE llx_accounting_category_account DROP INDEX idx_accounting_category_account_fk_accounting_category;
+ALTER TABLE llx_accounting_transaction_template DROP INDEX idx_accounting_transaction_template_code;
+ALTER TABLE llx_asset_model DROP INDEX idx_asset_model_entity;
+ALTER TABLE llx_bank DROP INDEX idx_bank_fk_account;
+ALTER TABLE llx_bom_bom DROP INDEX idx_bom_bom_ref;
+ALTER TABLE llx_c_ziptown DROP INDEX idx_c_ziptown_zip;
+ALTER TABLE llx_emailcollector_emailcollectoraction DROP INDEX idx_emailcollector_fk_emailcollector;
+ALTER TABLE llx_emailcollector_emailcollectorfilter DROP INDEX idx_emailcollector_fk_emailcollector;
+ALTER TABLE llx_eventorganization_conferenceorboothattendee DROP INDEX idx_eventorganization_conferenceorboothattendee_fk_project;
+ALTER TABLE llx_paiement_facture DROP INDEX idx_paiement_facture_fk_paiement;
+ALTER TABLE llx_paiementfourn_facturefourn DROP INDEX idx_paiementfourn_facturefourn_fk_paiement;
+ALTER TABLE llx_product DROP INDEX idx_product_barcode;
+ALTER TABLE llx_product_attribute_combination2val DROP INDEX idx_product_att_com2v_prod_combination;
+ALTER TABLE llx_product_batch DROP INDEX idx_fk_product_stock;
+ALTER TABLE llx_product_fournisseur_price DROP INDEX idx_product_barcode;
+ALTER TABLE llx_product_lot DROP INDEX idx_product_lot_barcode;
+ALTER TABLE llx_product_perentity DROP INDEX idx_product_perentity_fk_product;
+ALTER TABLE llx_product_price_by_qty DROP INDEX idx_product_price_by_qty_fk_product_price;
+ALTER TABLE llx_product_stock DROP INDEX idx_product_stock_fk_product;
+ALTER TABLE llx_projet DROP INDEX idx_projet_ref;
+ALTER TABLE llx_projet_task_dependency DROP INDEX idx_projet_task_dependency_fk_task;
+ALTER TABLE llx_societe_perentity DROP INDEX idx_societe_perentity_fk_soc;
+ALTER TABLE llx_subscription DROP INDEX idx_subscription_fk_adherent;
+
+-- Remove index of llx_quickmemo_memo_user on fk_memo (duplicate of uk_memo_user). Mysql only: with pgsql, this name is the one of an index of llx_quickmemo_memo
+-- VMYSQL4.1 DROP INDEX idx_quickmemo_memo_rowid ON llx_quickmemo_memo_user;
+
+create table llx_categorie_skill
+(
+  fk_categorie integer NOT NULL,
+  fk_skill     integer NOT NULL,
+  import_key   varchar(14)
+)ENGINE=innodb;
+
+--noqa:disable=PRS
+ALTER TABLE llx_categorie_skill ADD PRIMARY KEY pk_categorie_skill (fk_categorie, fk_skill);
+--noqa:enable=PRS
+ALTER TABLE llx_categorie_skill ADD INDEX idx_categorie_skill_fk_skill (fk_skill);
+
+ALTER TABLE llx_categorie_skill ADD CONSTRAINT fk_categorie_skill_categorie_rowid FOREIGN KEY (fk_categorie) REFERENCES llx_categorie (rowid);
+ALTER TABLE llx_categorie_skill ADD CONSTRAINT fk_categorie_skill_fk_skill_rowid FOREIGN KEY (fk_skill) REFERENCES llx_hrm_skill (rowid);
+
+ALTER TABLE llx_accounting_bookkeeping ADD COLUMN doc_date_hour datetime NULL AFTER doc_date;
+ALTER TABLE llx_accounting_bookkeeping_tmp ADD COLUMN doc_date_hour datetime NULL AFTER doc_date;
+-- Hour of source document is unknown for existing records, so we use doc_date at 12:00:00
+-- VMYSQL4.1 UPDATE llx_accounting_bookkeeping SET doc_date_hour = TIMESTAMP(doc_date, '12:00:00') WHERE doc_date_hour IS NULL;
+-- VMYSQL4.1 UPDATE llx_accounting_bookkeeping_tmp SET doc_date_hour = TIMESTAMP(doc_date, '12:00:00') WHERE doc_date_hour IS NULL;
+-- VPGSQL8.2 UPDATE llx_accounting_bookkeeping SET doc_date_hour = doc_date + time '12:00:00' WHERE doc_date_hour IS NULL;
+-- VPGSQL8.2 UPDATE llx_accounting_bookkeeping_tmp SET doc_date_hour = doc_date + time '12:00:00' WHERE doc_date_hour IS NULL;
+
+ALTER TABLE llx_workstation_workstation ADD COLUMN model_pdf varchar(255) AFTER import_key;
+ALTER TABLE llx_workstation_workstation ADD COLUMN last_main_doc varchar(255) AFTER model_pdf;
+
+-- Remove the system prompt of the AI assistant saved by previous versions, so the new default prompt of v25 is used
+--noqa:disable=PRS
+DELETE FROM llx_const WHERE __DECRYPT('name')__ = 'AI_INTENT_PROMPT';
+--noqa:enable=PRS
+
+-- Remove MAIN_JS_GRAPH: jflot was removed in v12 and a value other than 'chart' kept from older versions disables all charts (#13773)
+--noqa:disable=PRS
+DELETE FROM llx_const WHERE __DECRYPT('name')__ = 'MAIN_JS_GRAPH';
+--noqa:enable=PRS
+
+-- Rename workflow option to classify supplier proposals as billed when a supplier invoice is validated
+--noqa:disable=PRS
+UPDATE llx_const SET name = __ENCRYPT('WORKFLOW_SUPPLIER_INVOICE_CLASSIFY_BILLED_SUPPLIER_PROPOSAL')__ WHERE __DECRYPT('name')__ = 'WORKFLOW_ORDER_CLASSIFY_BILLED_SUPPLIER_PROPOSAL';
+UPDATE llx_const SET name = __ENCRYPT('WORKFLOW_SUPPLIER_INVOICE_CLASSIFY_BILLED_SUPPLIER_PROPOSAL')__ WHERE __DECRYPT('name')__ = 'WORKFLOW_INVOICE_CLASSIFY_BILLED_SUPPLIER_PROPOSAL';
+--noqa:enable=PRS
+
+-- Index on the date of the stock movements: lists and widgets of latest movements are sorted on it
+ALTER TABLE llx_stock_mouvement ADD INDEX idx_stock_mouvement_datem (datem);
+
+-- Fix sign of multicurrency amounts of supplier invoice lines. Updating a line of a supplier credit note stored the multicurrency amounts
+-- without the sign forced on the other amounts, so the multicurrency totals of the invoice were wrong.
+-- Same rule as the fix of lines in repair.sql: the multicurrency amount of a line must have the same sign as the same amount in main currency.
+-- Totals of invoices having at least one inconsistent line are recalculated first, like update_price() does (lines with product_type 9
+-- excluded), using the fixed sign of lines: inverting the sign of the total like in repair.sql is not enough when only some lines were wrong.
+-- Can be replayed: once lines are consistent, no line nor invoice matches anymore.
+UPDATE llx_facture_fourn SET
+  multicurrency_total_ht = (SELECT SUM(CASE WHEN d.total_ht * d.multicurrency_total_ht < 0 THEN -d.multicurrency_total_ht ELSE d.multicurrency_total_ht END) FROM llx_facture_fourn_det AS d WHERE d.fk_facture_fourn = llx_facture_fourn.rowid AND d.product_type <> 9),
+  multicurrency_total_tva = (SELECT SUM(CASE WHEN d.tva * d.multicurrency_total_tva < 0 THEN -d.multicurrency_total_tva ELSE d.multicurrency_total_tva END) FROM llx_facture_fourn_det AS d WHERE d.fk_facture_fourn = llx_facture_fourn.rowid AND d.product_type <> 9),
+  multicurrency_total_ttc = (SELECT SUM(CASE WHEN d.total_ttc * d.multicurrency_total_ttc < 0 THEN -d.multicurrency_total_ttc ELSE d.multicurrency_total_ttc END) FROM llx_facture_fourn_det AS d WHERE d.fk_facture_fourn = llx_facture_fourn.rowid AND d.product_type <> 9)
+  WHERE rowid IN (SELECT d.fk_facture_fourn FROM llx_facture_fourn_det AS d WHERE d.product_type <> 9 AND (d.total_ht * d.multicurrency_total_ht < 0 OR d.tva * d.multicurrency_total_tva < 0 OR d.total_ttc * d.multicurrency_total_ttc < 0));
+UPDATE llx_facture_fourn_det SET multicurrency_subprice = -multicurrency_subprice WHERE pu_ht * multicurrency_subprice < 0;
+UPDATE llx_facture_fourn_det SET multicurrency_total_ht = -multicurrency_total_ht WHERE total_ht * multicurrency_total_ht < 0;
+UPDATE llx_facture_fourn_det SET multicurrency_total_tva = -multicurrency_total_tva WHERE tva * multicurrency_total_tva < 0;
+UPDATE llx_facture_fourn_det SET multicurrency_total_ttc = -multicurrency_total_ttc WHERE total_ttc * multicurrency_total_ttc < 0;
+
+-- Column is boolean on fresh installs but stayed integer on PostgreSQL databases migrated before v19 (broken VPGSQL line in migration 18.0.0-19.0.0), align the type so the boolean field can be written
+-- VPGSQL8.2 ALTER TABLE llx_asset_depreciation_options_economic ALTER COLUMN accelerated_depreciation_option DROP DEFAULT, ALTER COLUMN accelerated_depreciation_option TYPE boolean USING accelerated_depreciation_option::integer <> 0, ALTER COLUMN accelerated_depreciation_option SET DEFAULT false;
+
+-- An analytic account code is unique within its axis, not across axes: the same code (e.g. an overhead code) can exist on several axes
+ALTER TABLE llx_accounting_analytic_account DROP INDEX uk_accounting_analytic_account;
+ALTER TABLE llx_accounting_analytic_account ADD UNIQUE INDEX uk_accounting_analytic_account(fk_axis, code, entity);
+
+-- The French and New Caledonian charts of accounts are named in French, like the other charts named in the language of their country
+UPDATE llx_accounting_system SET label = 'Plan comptable général français développé 2025' WHERE pcg_version = 'PCG25-DEV' AND label = 'The developed accountancy french plan 2025';
+UPDATE llx_accounting_system SET label = 'Plan comptable français des associations et fondations 2018' WHERE pcg_version = 'PCG18-ASSOC' AND label = 'French foundation chart of accounts 2018';
+UPDATE llx_accounting_system SET label = 'Plan comptable général agricole français développé 2014' WHERE pcg_version = 'PCGAFR14-DEV' AND label = 'The developed farm accountancy french plan 2014';
+UPDATE llx_accounting_system SET label = 'Plan comptable abrégé de Nouvelle-Calédonie (PCG 1999)' WHERE pcg_version = 'PCG99-ABREGE-NC' AND label = 'The simple accountancy plan for New Caledonia (PCG 1999)';
+UPDATE llx_accounting_system SET label = 'Plan comptable de base de Nouvelle-Calédonie (PCG 1999)' WHERE pcg_version = 'PCG99-BASE-NC' AND label = 'The base accountancy plan for New Caledonia (PCG 1999)';
+
+-- v25: only a NULL cost_price falls back to the PMP (a stored 0 is used as is). Convert legacy 0 values to NULL: before v25 the product editor stored 0 when the field was cleared.
+UPDATE llx_product SET cost_price = NULL WHERE cost_price = 0;

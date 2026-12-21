@@ -24,7 +24,7 @@
  *                  computes, because those names reach the routing table.
  */
 
-// htdocs/api/class/api_documents.class.php loads main.inc.php when it is included.
+// The discovery includes all the API classes, and one of them (for example of an external module) may load main.inc.php.
 // Declare what htdocs/api/index.php declares, so the web bootstrap does not try to
 // start a session or emit headers from a command line test run.
 if (!defined('NOSESSION')) {

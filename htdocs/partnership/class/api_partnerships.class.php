@@ -60,10 +60,10 @@ class Partnerships extends DolibarrApi
 	 *
 	 * Return an array with partnership information
 	 *
-	 * @param	int		$id				ID of partnership
+	 * @param	int		$id				ID of partnership (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
-	 * @url	GET partnerships/{id}
+	 * @url	GET {id}
 	 *
 	 * @throws RestException 403 Not allowed
 	 * @throws RestException 404 Not found
@@ -74,12 +74,16 @@ class Partnerships extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->partnership->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->partnership->initAsSpecimen();
+		} else {
+			$result = $this->partnership->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'Partnership not found');
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('partnership', $this->partnership->id, 'partnership')) {
+		if (!DolibarrApi::_checkAccessToResource('partnership', $this->partnership->id, 'partnership') && $id > 0) {
 			throw new RestException(403, 'Access to instance id='.$this->partnership->id.' of object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
@@ -92,21 +96,25 @@ class Partnerships extends DolibarrApi
 	 *
 	 * Get a list of partnerships
 	 *
+	 * @since 25.0.0 Parameter count
+	 *
 	 * @param string		   $sortfield			Sort field
 	 * @param string		   $sortorder			Sort order
 	 * @param int			   $limit				Limit for list
 	 * @param int			   $page				Page number
 	 * @param string           $sqlfilters          Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
 	 * @param string		   $properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
+	 * @param int			$count					Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array                               Array of order objects
-	 * @phan-return Partnership[]
-	 * @phpstan-return Partnership[]
+	 * @phan-return Partnership[]|array{count:int}
+	 * @phpstan-return Partnership[]|array{count:int}
 	 *
 	 * @throws RestException
 	 *
 	 * @url	GET /partnerships/
+	 * @url	GET /
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '')
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $count = 0)
 	{
 		$obj_ret = array();
 		$tmpobject = new Partnership($this->db);
@@ -152,6 +160,11 @@ class Partnerships extends DolibarrApi
 			}
 		}
 
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
+
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
 			if ($page < 0) {
@@ -193,6 +206,7 @@ class Partnerships extends DolibarrApi
 	 * @throws RestException
 	 *
 	 * @url	POST partnerships/
+	 * @url	POST /
 	 */
 	public function post($request_data = null)
 	{
@@ -234,6 +248,7 @@ class Partnerships extends DolibarrApi
 	 * @throws RestException
 	 *
 	 * @url	PUT partnerships/{id}
+	 * @url	PUT {id}
 	 */
 	public function put($id, $request_data = null)
 	{
@@ -289,7 +304,7 @@ class Partnerships extends DolibarrApi
 	 *
 	 * @throws RestException
 	 *
-	 * @url	DELETE partnerships/{id}
+	 * @url	DELETE {id}
 	 */
 	public function delete($id)
 	{

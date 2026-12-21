@@ -5,6 +5,7 @@
  * Copyright (C) 2019 	    Ferran Marcet           <fmarcet@2byte.es>
  * Copyright (C) 2019-2026  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -142,9 +143,11 @@ if (!$error && isset($toselect) && is_array($toselect) && count($toselect) > $ma
 // The ids in $toselect come from the request and not from the list: the list only showed the objects the user can see, the
 // request can contain any id. Refuse the selection if the user can not access one of the objects, with the same rules as the
 // lists and the cards (entity, third parties of the sales representative, projects the user can see...).
+// The check must also run when the treatment was called with action=xxx&confirm=yes and not only with massaction=xxx,
+// because the confirmation dialog of the lists posts exactly action=xxx&confirm=yes.
 // Note: some mass actions are done on ids that are not ids of $objectclass: users for 'increaseholiday' (holiday/define_holiday.php),
 // lines of invoices or expense reports for 'ventil' and 'set_default_account' (accountancy/.../list.php).
-if (!$error && $massaction && !in_array($massaction, array('increaseholiday', 'ventil', 'set_default_account')) && !empty($toselect) && is_array($toselect)) {
+if (!$error && ($massaction || (GETPOST('action', 'alpha') !== '' && GETPOST('confirm', 'alpha') == 'yes')) && !in_array($massaction, array('increaseholiday', 'ventil', 'set_default_account')) && !empty($toselect) && is_array($toselect)) {
 	$objecttmpforaccesscheck = new $objectclass($db);
 	$refusedids = getObjectIdsRefusedToUser($user, $objecttmpforaccesscheck, $toselect);
 	if (!empty($refusedids)) {
@@ -378,6 +381,17 @@ if (!$error && $massaction == 'confirm_presend') {
 
 				// Test recipient
 				if (empty($sendto)) { 	// For the case, no recipient were set (multi thirdparties send)
+					// Hook to allow an external module to define the recipient of an object (for example a thirdparty in charge instead of the thirdparty of the object)
+					$parameters = array('objectid' => $objectid, 'thirdpartyid' => $thirdpartyid, 'listofobjectcontacts' => $listofobjectcontacts);
+					$reshook = $hookmanager->executeHooks('getMassActionRecipient', $parameters, $objectobj, $action); // Note that $action and $objectobj may have been modified by some hooks
+					if ($reshook < 0) {
+						setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
+					} elseif ($reshook > 0 && !empty($hookmanager->resArray['sendto'])) {
+						$sendto = $hookmanager->resArray['sendto'];
+						$contactidtosend = (empty($hookmanager->resArray['sendtoid']) ? array() : (array) $hookmanager->resArray['sendtoid']);
+					}
+				}
+				if (empty($sendto)) {
 					if ($objectobj->element == 'societe') {
 						$sendto = $objectobj->email;
 					} elseif ($objectobj->element == 'expensereport') {
@@ -1443,7 +1457,7 @@ if (!$error && ($action == 'updateprice' && $confirm == 'yes') && $permissiontoa
 	$nbok = 0;
 	$db->begin();
 	if (GETPOSTISSET('pricerate')) {
-		$pricepercentage = GETPOSTINT('pricerate');
+		$pricepercentage = GETPOSTFLOAT('pricerate');
 		if ($pricepercentage == 0) {
 			setEventMessages($langs->trans("RecordsModified", 0), null);
 		} else {
@@ -1538,6 +1552,7 @@ if (!$error && ($action == 'setsupervisor' && $confirm == 'yes') && $permissiont
 }
 
 if (!$error && ($action == 'affectuser' && $confirm == 'yes') && $permissiontoadd) {
+	'@phan-var-force Project $object';
 	$nbok = 0;
 	$db->begin();
 
@@ -1677,10 +1692,17 @@ if (!$error && $action == 'confirm_edit_value_extrafields' && $confirm == 'yes' 
 		$objecttmp = new $objectclass($db); // to avoid ghost data
 		$result = $objecttmp->fetch($toselectid);
 		if ($result > 0) {
+			$objecttmp->oldcopy = dol_clone($objecttmp, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty
 			// Fill array 'array_options' with data from add form
 			$ret = $e->setOptionalsFromPost(null, $objecttmp, $extrafieldKeyToUpdate);
 			if ($ret > 0) {
-				$objecttmp->insertExtraFields();
+				// Call the MODIFY trigger of the object, like the card does for 'update_extras', so modules are told of the change
+				$result = $objecttmp->insertExtraFields(empty($objecttmp->TRIGGER_PREFIX) ? '' : $objecttmp->TRIGGER_PREFIX.'_MODIFY', $user);
+				if ($result < 0) {
+					$error++;
+					setEventMessages($objecttmp->error, $objecttmp->errors, 'errors');
+					break;
+				}
 				$nbok++;
 			} else {
 				$error++;

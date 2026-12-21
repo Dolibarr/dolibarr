@@ -202,6 +202,7 @@ trait CommonPeople
 		}
 		if ($this->element === 'user' && $this instanceof User) {
 			$contactid = $this->contact_id;
+			// @phan-suppress-next-line PhanUndeclaredProperty
 			$thirdpartyid = empty($object->fk_soc) ? 0 : $object->fk_soc;
 		}
 		if ($this->element == 'recruitmentcandidature' && $this instanceof RecruitmentCandidature) {
@@ -221,7 +222,7 @@ trait CommonPeople
 				}
 				$namecoords .= $this->getFullName($langs, 1).'<br>'.$coords;
 				// hideonsmatphone because copyToClipboard call jquery dialog that does not work with jmobile
-				$out .= '<a href="#" class="hideonsmartphone" tabindex="-1" onclick="return copyToClipboard(\''.dol_escape_js($namecoords).'\', \''.dol_escape_js('<span class="opacitymedium">'.$langs->trans("HelpCopyToClipboard").'</span>').'\', \''.dol_escape_js($langs->trans("Copy").' / '.$langs->trans("Paste")).'\');">';
+				$out .= '<a href="#" class="hideonsmartphone" tabindex="-1" onclick="return copyToClipboard(\''.dol_escape_htmltag(dol_escape_js($namecoords)).'\', \''.dol_escape_js('<span class="opacitymedium">'.$langs->trans("HelpCopyToClipboard").'</span>').'\', \''.dol_escape_js($langs->trans("Copy").' / '.$langs->trans("Paste")).'\');">';
 				$out .= img_picto($langs->trans("Address"), 'map-marker-alt');
 				$out .= '</a> ';
 			}
@@ -256,7 +257,7 @@ trait CommonPeople
 					foreach ($arrayoflangcode as $extralangcode) {
 						$s = picto_from_langcode($extralangcode, 'class="pictoforlang paddingright"');
 						// This also call dol_format_address()
-						$coords = $this->getFullAddress(1, ', ', $conf->global->MAIN_SHOW_REGION_IN_STATE_SELECT, $extralangcode);
+						$coords = $this->getFullAddress(1, ', ', getDolGlobalInt('MAIN_SHOW_REGION_IN_STATE_SELECT'), $extralangcode);
 						$htmltext .= $s.dol_print_address($coords, 'address_'.$htmlkey.'_'.$this->id, $this->element, $this->id, 1, ', ');
 					}
 					$out .= $form->textwithpicto('', $htmltext, -1, 'language', 'opacitymedium paddingleft');
@@ -279,7 +280,8 @@ trait CommonPeople
 			$out = '<div class="address inline-block">'.$out.'</div>';
 		}
 
-		if (!empty($this->phone) || !empty($this->phone_pro) || !empty($this->phone_mobile) || !empty($this->phone_perso) || !empty($this->fax) || !empty($this->office_phone) || !empty($this->user_mobile) || !empty($this->office_fax)) {
+		// Add a line break between the address and the phones/emails block
+		if (!empty($this->phone) || !empty($this->phone_pro) || !empty($this->phone_mobile) || !empty($this->phone_perso) || !empty($this->fax) || !empty($this->office_phone) || !empty($this->user_mobile) || !empty($this->office_fax) || !empty($this->email) || !empty($this->url)) {
 			$out .= ($outdone ? '<br>' : '');
 		}
 
@@ -287,68 +289,69 @@ trait CommonPeople
 		$outphonedone = 0;
 		if (!empty($this->phone) && empty($this->phone_pro)) {		// For objects that store pro phone into ->phone
 			// $out .= ($outphonedone ? ' ' : '');
-			$out .= dol_print_phone($this->phone, $this->country_code, $contactid, $thirdpartyid, 'AC_TEL', '&nbsp;', 'phone', $langs->trans("PhonePro"));
+			$out .= dol_print_phone($this->phone, $this->country_code, $contactid, $thirdpartyid, 'AC_TEL', '&nbsp;', 'phone', $langs->trans("PhonePro"), 0, 'marginrightonly', 1);
 			$outdone++;
 			$outphonedone++;
 		}
 		if (!empty($this->phone_pro)) {
 			$out .= ($outphonedone ? ' ' : '');
-			$out .= dol_print_phone($this->phone_pro, $this->country_code, $contactid, $thirdpartyid, 'AC_TEL', '&nbsp;', 'phone', $langs->trans("PhonePro"));
+			$out .= dol_print_phone($this->phone_pro, $this->country_code, $contactid, $thirdpartyid, 'AC_TEL', '&nbsp;', 'phone', $langs->trans("PhonePro"), 0, 'marginrightonly', 1);
 			$outdone++;
 			$outphonedone++;
 		}
 		if (!empty($this->phone_mobile)) {
 			$out .= ($outphonedone ? ' ' : '');
-			$out .= dol_print_phone($this->phone_mobile, $this->country_code, $contactid, $thirdpartyid, 'AC_TEL', '&nbsp;', 'mobile', $langs->trans("PhoneMobile"));
+			$out .= dol_print_phone($this->phone_mobile, $this->country_code, $contactid, $thirdpartyid, 'AC_TEL', '&nbsp;', 'mobile', $langs->trans("PhoneMobile"), 0, 'marginrightonly', 1);
 			$outdone++;
 			$outphonedone++;
 		}
 		if (!empty($this->phone_perso)) {
 			$out .= ($outphonedone ? ' ' : '');
-			$out .= dol_print_phone($this->phone_perso, $this->country_code, $contactid, $thirdpartyid, 'AC_TEL', '&nbsp;', 'phone', $langs->trans("PhonePerso"));
+			$out .= dol_print_phone($this->phone_perso, $this->country_code, $contactid, $thirdpartyid, 'AC_TEL', '&nbsp;', 'phone', $langs->trans("PhonePerso"), 0, 'marginrightonly', 1);
 			$outdone++;
 			$outphonedone++;
 		}
 		if (!empty($this->office_phone)) {
 			$out .= ($outphonedone ? ' ' : '');
-			$out .= dol_print_phone($this->office_phone, $this->country_code, $contactid, $thirdpartyid, 'AC_TEL', '&nbsp;', 'phone', $langs->trans("PhonePro"));
+			$out .= dol_print_phone($this->office_phone, $this->country_code, $contactid, $thirdpartyid, 'AC_TEL', '&nbsp;', 'phone', $langs->trans("PhonePro"), 0, 'marginrightonly', 1);
 			$outdone++;
 			$outphonedone++;
 		}
 		if (!empty($this->user_mobile)) {
 			$out .= ($outphonedone ? ' ' : '');
-			$out .= dol_print_phone($this->user_mobile, $this->country_code, $contactid, $thirdpartyid, 'AC_TEL', '&nbsp;', 'mobile', $langs->trans("PhoneMobile"));
+			$out .= dol_print_phone($this->user_mobile, $this->country_code, $contactid, $thirdpartyid, 'AC_TEL', '&nbsp;', 'mobile', $langs->trans("PhoneMobile"), 0, 'marginrightonly', 1);
 			$outdone++;
 			$outphonedone++;
 		}
 		if (!empty($this->fax)) {
 			$out .= ($outphonedone ? ' ' : '');
-			$out .= dol_print_phone($this->fax, $this->country_code, $contactid, $thirdpartyid, 'AC_FAX', '&nbsp;', 'fax', $langs->trans("Fax"));
+			$out .= dol_print_phone($this->fax, $this->country_code, $contactid, $thirdpartyid, 'AC_FAX', '&nbsp;', 'fax', $langs->trans("Fax"), 0, 'marginrightonly', 1);
 			$outdone++;
 			$outphonedone++;
 		}
 		if (!empty($this->office_fax)) {
 			$out .= ($outphonedone ? ' ' : '');
-			$out .= dol_print_phone($this->office_fax, $this->country_code, $contactid, $thirdpartyid, 'AC_FAX', '&nbsp;', 'fax', $langs->trans("Fax"));
+			$out .= dol_print_phone($this->office_fax, $this->country_code, $contactid, $thirdpartyid, 'AC_FAX', '&nbsp;', 'fax', $langs->trans("Fax"), 0, 'marginrightonly', 1);
 			$outdone++;
 			$outphonedone++;
 		}
 
-		if ($out) {
-			$out .= '<div style="clear: both;"></div>';
-		}
 		$outdone = 0;
+		$outemailurl = '';
 		if (!empty($this->email)) {
-			$out .= dol_print_email($this->email, $this->id, $object->id, 1, 0, 1, 1);
+			$outemailurl .= dol_print_email($this->email, $this->id, $object->id, 1, 0, 1, 1);
 			$outdone++;
 		}
 		if (!empty($this->url)) {
 			//$out.=dol_print_url($this->url,'_goout',0,1);//steve changed to blank
 			if (!empty($this->email)) {
-				$out .= ' ';
+				$outemailurl .= ' ';
 			}
-			$out .= dol_print_url($this->url, '_blank', 0, 1);
+			$outemailurl .= dol_print_url($this->url, '_blank', 0, 1);
 			$outdone++;
+		}
+		if ($outemailurl) {
+			$out .= '<div class="emailurl inline-block">'.$outemailurl.'</div>';
 		}
 
 		if (isModEnabled('socialnetworks')) {

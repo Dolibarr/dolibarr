@@ -312,7 +312,12 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 		if (!$error) {
 			$contact = new Contact($db);
 			$resultcontact = $contact->fetch(0, null, '', $email);
-			if ($resultcontact <= 0) {
+			if ($resultcontact == 2) {
+				// Several contacts use this email, so none was loaded: restrict to the thirdparty
+				// @phan-suppress-next-line PhanPluginSuspiciousParamPosition
+				$resultcontact = $contact->fetch(0, null, '', $email, 0, $thirdparty->id);
+			}
+			if ($resultcontact <= 0 || $resultcontact == 2) {
 				// Need to create a contact
 				$contact->socid = $thirdparty->id;
 				$contact->lastname = (string) GETPOST("lastname", 'alpha');
@@ -681,7 +686,7 @@ print '<span class="star">*</span>';
 print '</td><td>';
 $country_id = GETPOST('country_id');
 if (!$country_id && getDolGlobalString('MEMBER_NEWFORM_FORCECOUNTRYCODE')) {
-	$country_id = getCountry($conf->global->MEMBER_NEWFORM_FORCECOUNTRYCODE, '2', $db, $langs);
+	$country_id = getCountry(getDolGlobalString('MEMBER_NEWFORM_FORCECOUNTRYCODE'), '2', $db, $langs);
 }
 if (!$country_id && !empty($conf->geoipmaxmind->enabled)) {
 	$country_code = dol_user_country();

@@ -6,16 +6,25 @@ How to contribute to Dolibarr
 <a name="not-a-support-forum"></a>*Note*: **GitHub Issues is not a support forum.**  
 If you have questions about Dolibarr or need help on using the software, please use [the forums](https://www.dolibarr.org/forum.php). Forums exist in different languages.
 
-Issues to inform about a bug or a development trouble and requests for a new feature, are managed on [GitHub](https://github.com/Dolibarr/dolibarr/issues).
+Issues to inform about a bug in a release (stable branch) or to requests for a new feature, are managed on [GitHub](https://github.com/Dolibarr/dolibarr/issues).
 Default **language here is English**. So please prepare your contributions in English (we recommend using an online translation service if you don't speak English).
 
 1. Please [use the search engine](https://help.github.com/articles/searching-issues) to check if anyone else has already reported your issue.
 2. [Create an issue](https://help.github.com/articles/creating-an-issue). Choose an appropriate title. Prepend appropriately with Bug or Feature Request.
-3. Tell us the version you are using!   (look at  /htdocs/admin/system/dolibarr.php?  and check if you are using the latest version) 
-4. Write a report with as much detail as possible (Use [screenshots](https://help.github.com/articles/issue-attachments) or even screencasts and provide logging and debugging information whenever possible).
+3. Follow the report templates defined into .github/ISSUE_TEMPLATE (look at  /htdocs/admin/system/dolibarr.php  and check if you are using the latest version). An issue that does not follow one of these templates (Bug report, Feature request, or Discussion sheet for a subject that needs a large discussion before any development) is closed automatically.
+4. Write a report with as much detail as possible (Use [screenshots](https://help.github.com/articles/issue-attachments) and provide logging and debugging information whenever possible).
 5. One report per issue. If you have several issues, please create several reports.
 6. IMPORTANT: Report the process to reproduce the bug.
 7. **Check your Message at Preview before submitting.**
+
+Note also that, to fight against excessive AI reports, there is a quota of bug reports per user (defined into the CI):
+- 5 bug reports created during the last 24 hours (rolling window; all bug reports are counted, whatever their state, security reports excluded).
+
+This quota is checked for the author of the issue only (bot accounts and maintainers are excluded). A bug report that exceeds the quota is closed automatically with the label "Bug quota exceeded".
+Any violation of this quota is a breach of the rules of the project, and may lead to the blocking of your account.
+
+Submitting bug reports in bursts (many of them submitted within a short time, typically by a script or an AI agent) is also forbidden, even below this quota, and may lead to the blocking of your account too.
+If you use AI to find bugs, please concentrate your usage on submitting FIX pull requests for bugs already reported, rather than submitting additional automated reports not confirmed by a real user.
 
 
 
@@ -40,15 +49,33 @@ As the Developer:
 3. Clone your fork.
 4. Choose a branch(See the [Branches](#branches) section below).
 5. Read our developer documentation on the [Dolibarr Wiki](https://wiki.dolibarr.org/index.php?title=Developer_documentation).
-6. Prepare your environment if you are using IA: Create a symlink AGENTS.md to the .agents/AGENTS.md file in root repository directory. Create a symlink with name of your IA setup dir (.claude, .vibe, ...) to the directory .agents.
+6. Prepare your environment if you are using IA: Create a symlink AGENTS.md to the .agents/AGENTS.md file in root repository directory. Create a symlink with name of your IA setup dir (.claude, .vibe, ...) to the directory .agents. Create also a symlink with the name of the ignore file of your IA (.claudeignore, .vibeignore, ...) to the file .agentsignore. These symlinks are mandatory: without them, your IA does not read the Dolibarr rules for IA and your contribution will not comply with them.
 7. Commit your changes - follow rules of [Commits](#commits).
 8. Make your pull requests - follow rules of [Pull Requests](#pull-requests). See also [Make a pull request](https://help.github.com/articles/creating-a-pull-request).
 
-If a CI error is thrown, the developer must fix it (The maintener will not process it). This is true even if the CI error is reported an another line of code than the one you modified. This is the principle of solidarity of Dolibarr project.
+As a consequence of point 6, Pull Requests submitted by a web AI agent (an AI chat or an online AI service that generates code or PRs from a browser) are not accepted, when this agent is not a harness able to load and follow the file `.agents/AGENTS.md` and the skills of the directory `.agents/skills` of your local clone. Such tools do not read the Dolibarr rules for AI, so the code they produce does not comply with them.
+
+If you are using AI, only the following models are recommended:
+- GLM 5.3+,
+- Claude Opus 5.5+,
+- Codex GPT-5.6+,
+- Mistral Large 4+
+
+Do not use the "flash" models or other cheap models: the code they produce does not reach the quality expected by the project.
+
+If a CI error is thrown, the developer must fix it (The maintainer will not process it). This is true even if the CI error is reported an another line of code than the one you modified. This is the principle of solidarity of Dolibarr project.
 
 If a conflict is reported (so PR is not mergeable, status "Mergeable" appear on the PR itself), the developer must fix it too, also if the conflict is not the fault of yourself. Again the principle of solidarity rules.
 
-Note also that, to fight against excessive AI reports, there is a quota of PR per day and per user (defined into the CI).
+Note also that, to fight against excessive AI reports, there are quotas of PR per user (defined into the CI):
+- 10 PR created during the last 24 hours (rolling window; all PR are counted, whatever their state, drafts included),
+- 10 other open PR with a CI error (fix or close your PR in error before submitting a new one),
+- 10 open draft PR.
+
+These quotas are checked for the author of the PR only, whoever the authors of its commits are. A PR that exceeds a quota is closed automatically with the label "PR quota exceeded".
+Any violation of these quotas is a breach of the rules of the project, and may lead to the blocking of your account.
+
+Sending pull requests or commits in bursts (many of them submitted or pushed within a short time, typically by a script or an AI agent) is also forbidden, even below these quotas, and may lead to the blocking of your account too.
 
 
 As the PR Maintainer:
@@ -60,7 +87,7 @@ As the Release Maintainer:
 9. A tag will be added to take a snapshot of the code with all the changes approved by PR Maintainers, when ready to do a release.
 
 
-Note: Mainteners of a branch can directly commit to the project (in their branch) without a PR. Of course anyone can check commit history and comment!
+Note: Maintainers of a branch can directly commit to the project (in their branch) without a PR. Of course anyone can check commit history and comment!
 
 
 <span id="branches" name="branches"></span>
@@ -69,13 +96,14 @@ Note: Mainteners of a branch can directly commit to the project (in their branch
 
 Unless you're fixing a bug, all pull requests should be made against the *develop* branch.
 
-If you're fixing a simple bug, it is preferred that you make a Pull Request against the stable version.
+If you're fixing a simple bug, it is preferred that you make a Pull Request against the stable or develop version.
 
-If you're fixing a critical bug, it is preferred that you make a Pull request against the oldest version affected
-or detected. First check that the bug is not already fixed in a more recent version and if yes, backport it by 
-doing a cherry-pick instead of rewriting it.
+If you're fixing a critical bug, it is preferred that you make a Pull request against the oldest version affected or detected (but only for critical bugs).
+First check that the bug is not already fixed in a more recent version and if yes, backport it by doing a cherry-pick instead of rewriting it. A bug fix PR that is not a backport of a commit already merged in a
+more recent version will be refused.
 
-Pull Requests on old branches are still going to be merged and propagated into newer versions (so please make a Pull Request on a very old version only for very critical bugs of official features, like security or data integrity). If it is not a visible bug, if it is not enough critical, of it is related to a hidden feature, PR may be refused.
+Pull Requests on old branches are still going to be merged and propagated into newer versions (so please make a Pull Request on an old version only for very critical bugs of official features, like security or data integrity). 
+If it is not a visible bug, if it is not enough critical, of it is related to a hidden feature, PR not on develop branch may be refused.
 
 
 ## General rules
@@ -84,7 +112,7 @@ Pull Requests on old branches are still going to be merged and propagated into n
 
 - As the Developer: Do not submit changes into files xx_XX/afile.lang. They are language files and are updated/synced automatically from Transifex. If you need to add a new language file, just add it for the en_US language.
 
-- As the Developor: For code contribution on stable branches (non develop), PR must contains 1 and only 1 bug fix at once.
+- As the Developer: For code contribution on stable branches (non develop), PR must contains 1 and only 1 bug fix at once.
 
 - As the Release Maintainer: The Release Maintainer will decide to make a new release as soon as the planning of the release is reached and the code in the branch to release reach the status of "No more known serious bugs". 
 
@@ -101,11 +129,11 @@ Use clear commit messages with the following structure:
 LONGDESC
 ```
 
-We provide a [.gitmessage](/.gitmessage) file to help you fit the template.
+We provide a [gitmessage](/dev/setup/git/gitmessage) file to help you fit the template.
 
 You can add it to your git configuration using:
 ```
-git config --local commit.template .gitmessage
+git config --local commit.template dev/setup/git/gitmessage
 ```
 
 with
@@ -172,7 +200,7 @@ If your PR contains more than 10 files, it is not an atomic PR.
 
 ### Submit a sample first
 
-When submitting code changes with similare patterns in different files in a PR, first try to submit a first one for one file. 
+When submitting code changes with similar patterns in different files in a PR, first try to submit a first one for one file. 
 If first PR is accepted, you could reproduce it for more files but do not try to send all PR before the first one is accepted.
 
 ### Description of PR
@@ -182,7 +210,7 @@ If your pull request only contains 1 commit, GitHub will be smart enough to fill
 
 When creating your Pull Request, make sure the option **"Allow edits from maintainers"** is checked (this is the default on GitHub, but check it manually if your tool does not set it). This allows the PR Maintainer to push fixes directly into your PR branch, so it can be integrated faster instead of being closed.
 
-A screenshot is mandatory for any PR of change/addition related to the User Interface. The CI detects the PRs that change the User Interface (title starting with UXUI or modification of UI files like .tpl, .css, .js, ...) and refuses the PR if no screenshot is found into the description or the comments.
+A screenshot is mandatory for any PR of change/addition related to the User Interface. The CI detects the PRs that change the User Interface (title starting with UXUI or modification of UI files like .tpl, .css, .js, ...) and refuses the PR if no screenshot is found into the description or the comments. If your PR modifies UI files but has no visual effect, add "No visual change" into the title of the PR to skip this check.
 
 ### CI checks
 
@@ -191,7 +219,7 @@ Your Pull Request (PR) must pass the Continuous Integration checks and code qual
 ### Change on translation files
 
 Never include changes on non en_US files:Translation are managed by transifex and files for local languages are erased during synchronization with Transifex.
-Only mainteners car push change on non en_US files (for the transifex synchronization process).
+Only maintainers car push change on non en_US files (for the transifex synchronization process).
 
 ### PR that need pre-approbation
 

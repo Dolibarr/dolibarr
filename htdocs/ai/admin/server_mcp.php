@@ -34,6 +34,8 @@ require '../../main.inc.php';
  * @var Translate $langs
  * @var User $user
  * @var Form $form
+ *
+ * @var string $dolibarr_api_count_always_enabled
  */
 require_once DOL_DOCUMENT_ROOT . "/core/lib/admin.lib.php";
 require_once DOL_DOCUMENT_ROOT . "/core/class/html.form.class.php";
@@ -57,6 +59,8 @@ if (!isModEnabled('ai')) {
 // Parameters
 $action = GETPOST('action', 'aZ09');
 $backtopage = GETPOST('backtopage', 'alpha');
+// User whose API key is used to fill the configuration examples (current user if not set)
+$mcpuserid = GETPOSTINT('mcpuserid');
 
 
 /**
@@ -158,6 +162,18 @@ if ($action == 'update_external') {
 		}
 	}
 
+	// Cache duration (in seconds) returned as ttlMs by server/discover. Empty means default value.
+	if (GETPOSTISSET('AI_MCP_DISCOVER_TTL')) {
+		if (GETPOST('AI_MCP_DISCOVER_TTL', 'alphanohtml') !== '') {
+			$res = dolibarr_set_const($db, "AI_MCP_DISCOVER_TTL", max(0, GETPOSTINT('AI_MCP_DISCOVER_TTL')), 'int', 0, '', $conf->entity);
+		} else {
+			$res = dolibarr_del_const($db, "AI_MCP_DISCOVER_TTL", $conf->entity);
+		}
+		if ($res < 0) {
+			$error++;
+		}
+	}
+
 	// Checkbox has its own form, flagged by a hidden field because an unchecked checkbox is not posted
 	if (GETPOSTISSET('AI_MCP_BEHIND_BASIC_AUTH_FORM')) {
 		$res = dolibarr_set_const($db, "AI_MCP_BEHIND_BASIC_AUTH", GETPOSTINT("AI_MCP_BEHIND_BASIC_AUTH"), 'int', 0, '', $conf->entity);
@@ -168,11 +184,35 @@ if ($action == 'update_external') {
 
 	if ($error) {
 		setEventMessages($langs->trans("ErrorSavingSettings"), null, 'errors');
-	} else {
+	} elseif (!GETPOSTISSET('AI_MCP_BEHIND_BASIC_AUTH_FORM')) {
+		// The Basic Auth checkbox has its own form and must not show the global saved message
 		setEventMessages($langs->trans("SetupSaved"), null, 'mesgs');
 	}
 
-	header("Location: ".$_SERVER["PHP_SELF"]."?mainmenu=home");
+	// Keep the user selected for the configuration examples, and the scroll position (page_y) so the page is reloaded at the same place
+	$page_y = GETPOSTINT('page_y');
+	header("Location: ".$_SERVER["PHP_SELF"]."?mainmenu=home".($mcpuserid > 0 ? '&mcpuserid='.$mcpuserid : '').($page_y > 0 ? '&page_y='.$page_y : ''));
+	exit;
+}
+
+// Enable/disable the counting of calls (only when not forced from conf.php). Same constant as on the setup page of module API.
+if ($action == 'setenablecount' && empty($dolibarr_api_count_always_enabled)) {
+	if (dolibarr_set_const($db, 'API_ENABLE_COUNT_CALLS', GETPOSTINT('status'), 'chaine', 0, '', 0) <= 0) {
+		dol_print_error($db);
+	}
+}
+
+// Purge the cache file of the MCP tool definitions, so the next request rebuilds it
+if ($action == 'purgecache') {
+	require_once DOL_DOCUMENT_ROOT.'/ai/class/mcptool.class.php';
+	require_once DOL_DOCUMENT_ROOT.'/ai/tools/api_bridge.class.php';
+
+	$bridge = new ToolApiBridge($db, $user, $conf);
+	$nbpurged = $bridge->purgeDefsCache();
+	dol_syslog('AI MCP setup: '.$nbpurged.' tool definitions cache file(s) purged', LOG_INFO, 0, '_ai');
+	setEventMessages($langs->trans("McpCachePurged", $nbpurged), null, 'mesgs');
+
+	header("Location: ".$_SERVER["PHP_SELF"]);
 	exit;
 }
 
@@ -203,7 +243,7 @@ if ($action == 'confirm_generate_key' && GETPOST('confirm', 'alpha') == 'yes') {
 $help_url = '';
 $title = "AiSetup";
 
-llxHeader('', $langs->trans($title), $help_url, '', 0, 0, '', '', '', 'mod-ai page-admin');
+llxHeader('', $langs->trans($title), $help_url, '', 0, 0, array('/ai/js/ai.js'), array(), '', 'mod-ai page-admin');
 
 $linkback = '<a href="'.($backtopage ? $backtopage : DOL_URL_ROOT.'/admin/modules.php?restore_lastsearch_values=1').'">'.img_picto($langs->trans("BackToModuleList"), 'back', 'class="pictofixedwidth"').'<span class="hideonsmartphone">'.$langs->trans("BackToModuleList").'</span></a>';
 
@@ -217,20 +257,38 @@ print dol_get_fiche_head($head, 'servermcp', "MCP Server", -1, "ai");
 
 $form = new Form($db);
 
-// Load Current Values
-$apiKey = getDolGlobalString('AI_MCP_API_KEY');
+// Load the user whose API key fills the configuration examples, the current user by default
+$mcpuser = $user;
+if ($mcpuserid > 0 && $mcpuserid != $user->id) {
+	$tmpuser = new User($db);
+	if ($tmpuser->fetch($mcpuserid) > 0) {
+		$tmpuser->loadRights();
+		$mcpuser = $tmpuser;
+	}
+}
+$apiKey = '';
+if (getDolGlobalString('API_IN_TOKEN_TABLE')) {
+	// API keys are stored into the token table: take the most recent one of the user
+	$sql = "SELECT tokenstring FROM ".$db->prefix()."oauth_token";
+	$sql .= " WHERE service = 'dolibarr_rest_api' AND fk_user = ".((int) $mcpuser->id);
+	$sql .= " AND entity = ".((int) $conf->entity);
+	$sql .= " ORDER BY rowid DESC";
+	$sql .= $db->plimit(1);
+	$resql = $db->query($sql);
+	if ($resql) {
+		$obj = $db->fetch_object($resql);
+		if ($obj) {
+			$apiKey = (string) dolDecrypt($obj->tokenstring);
+		}
+	} else {
+		dol_print_error($db);
+	}
+} else {
+	$apiKey = (string) $mcpuser->api_key;
+}
 
 // Default Prompt Logic
-$defaultPromptText = " ROLE: Dolibarr ERP AI.
-GOAL: Map user intent to specific JSON commands.
-
-CONSTRAINTS:
-1. OUTPUT: Single valid JSON object ONLY. No Markdown. No text.
-   Format: {\"tool\": \"tool_name\", \"arguments\": {\"argument_name\": \"argument_value\", ...}}
-2. TOOLS: Use ONLY provided tools. If no tool or thirdparty fits, you must first use 'respond_to_user' to inform user.
-3. ARGS: strict adherence to schema. Do not invent parameters.
-4. MISSING INFO: If a required argument (like an ID) is missing, use 'ask_for_clarification'.
-5. SAFETY: For DELETE/UPDATE actions, you MUST use 'ask_for_confirmation'.";
+$defaultPromptText = getAiAssistantDefaultPrompt();
 
 $currentPrompt = getDolGlobalString('AI_INTENT_PROMPT', $defaultPromptText);
 
@@ -253,13 +311,16 @@ print ajax_constantonoff('AI_MCP_ENABLED', array(), null, 0, 0, 1);
 //print '</table>';
 print '</div>';
 
+$aimcpenabled = getDolGlobalString('AI_MCP_ENABLED');
+if ($aimcpenabled) {
+	print '<div class="warning">'.$langs->trans('AiEnableToolsWarning').'</div>';
+}
+
 print '<br>';
 print '<br>';
 
-if (getDolGlobalString('AI_MCP_ENABLED')) {
+if ($aimcpenabled) {
 	/*
-	print load_fiche_titre($langs->trans("PrivateModeTitle"), '', 'fas fa-lock');
-
 	print '<form method="POST" action="'.$_SERVER["PHP_SELF"].'">';
 	print '<input type="hidden" name="token" value="'.newToken().'">';
 	print '<input type="hidden" name="action" value="update">';
@@ -370,7 +431,6 @@ if (getDolGlobalString('AI_MCP_ENABLED')) {
 	*/
 
 	// External Access Configuration
-	print load_fiche_titre($langs->trans("AiMcpExternalAccess"), '', 'fas fa-lock-open');
 
 	// A new key makes the current one useless for the tools already using it: ask first
 	if ($action == 'ask_generate_key') {
@@ -380,70 +440,18 @@ if (getDolGlobalString('AI_MCP_ENABLED')) {
 	print '<form method="POST" action="'.$_SERVER["PHP_SELF"].'">';
 	print '<input type="hidden" name="token" value="'.newToken().'">';
 	print '<input type="hidden" name="action" value="update_external">';
+	print '<input type="hidden" name="mcpuserid" value="'.((int) $mcpuser->id).'">';
 
 	print '<div class="div-table-responsive-no-min">';
 	print '<table class="noborder centpercent">';
 
-	// Service User
-	print '<tr class="oddeven">';
-	print '<td class="fieldrequired">Service User '.img_picto($langs->trans("UserPermissionsTooltip"), 'info').'</td>';
-	print '<td>';
-	print '<div style="display: flex; align-items: center;">';
-	// Use -1 when not set, so select_dolusers() does not preselect the current user
-	print $form->select_dolusers(getDolGlobalInt('AI_MCP_USER_ID', -1), 'AI_MCP_USER_ID', 1);
-	print '</div>';
-	print '<span class="opacitymedium small">' . $langs->trans("DedicatedUserRecommendation") . '</span>';
-	print '</td>';
-	print '<td></td>';
-	print '</tr>';
-
-	// API Key
-	print '<tr class="oddeven">';
-	print '<td class="fieldrequired">'.$form->textwithpicto('MCP API Key', $langs->trans("McpApiKeyHelp")).'</td>';
-	print '<td>';
-	// The key is hidden in a password field, the eye picto shows it
-	print '<input type="password" class="minwidth400 input-icon-password" id="AI_MCP_API_KEY" name="AI_MCP_API_KEY" value="'.dolPrintHTMLForAttribute($apiKey).'" autocomplete="new-password">';
-	print showEyeForField('eyeAI_MCP_API_KEY', 'AI_MCP_API_KEY');
-	if (!$apiKey) {
-		print ' <span class="opacitymedium">' . $langs->trans("NoKeyWarning") . '</span>';
-	}
-	print '</td>';
-	print '<td class="right nowraponall">';
-	if ($apiKey) {
-		// Replacing an existing key is confirmed first
-		print '<a class="button smallpaddingimp reposition" href="'.$_SERVER["PHP_SELF"].'?action=ask_generate_key&token='.newToken().'">'.img_picto('', 'refresh', 'class="pictofixedwidth"').$langs->trans("RegenerateKey").'</a>';
-	} else {
-		print '<a class="button smallpaddingimp reposition" href="'.$_SERVER["PHP_SELF"].'?action=confirm_generate_key&confirm=yes&token='.newToken().'">'.img_picto('', 'refresh', 'class="pictofixedwidth"').$langs->trans("GenerateKey").'</a>';
-	}
-	print '</td>';
-	print '</tr>';
+	print '<tr class="liste_titre"><td class="titlefieldmiddle">'.$langs->trans("Parameters").'</td><td></td><td></td></tr>';
 
 	$endpoint = dol_buildpath('/ai/server/mcp_server.php', 3);
 	// Name of the MCP server in the configuration examples: the database name, restricted to safe chars for a command line
 	$mcpservername = preg_replace('/[^a-zA-Z0-9_\-]/', '_', $conf->db->name);
 	// Name of the environment variable holding the key, suffixed with the database name so several instances can share the same .env file
-	$mcpapikeyenvname = 'DOLIBARR_MCP_API_KEY_'.dol_strtoupper(preg_replace('/[^a-zA-Z0-9_]/', '_', $conf->db->name));
-
-	print '<tr class="oddeven">';
-	print '<td>MCP Endpoint URL</td>';
-	print '<td>';
-	print '<input type="text" id="endpoint" value="'.$endpoint.'" readonly style="width:600px; border:none; background:transparent;">';
-	print '</td>';
-	print '<td></td>';
-	print '</tr>';
-
-	print '</table>';
-	print '</div>';
-
-	print '<div class="center"><input type="submit" class="button" value="'.$langs->trans("Save").'"></div>';
-
-	print '</form>';
-
-	print '<br>';
-
-	// Configuration Examples
-	print '<br>';
-	print '<div style="background:#fcfcfc; border:1px solid #eee; padding:15px; border-radius:5px;">';
+	$mcpapikeyenvname = 'DOLIBARR_API_MCP_KEY_'.dol_strtoupper(preg_replace('/[^a-zA-Z0-9_]/', '_', $conf->db->name));
 
 	// Server behind a HTTP Basic authentication: the Authorization header is then taken, so the key goes into the DOLAPIKEY header
 	$behindbasicauth = getDolGlobalInt('AI_MCP_BEHIND_BASIC_AUTH');
@@ -461,17 +469,114 @@ if (getDolGlobalString('AI_MCP_ENABLED')) {
 	if (getDolGlobalString('AI_MCP_BEHIND_BASIC_AUTH') === '' && $basicauthvalue != $basicauthplaceholder) {
 		$behindbasicauth = 1;
 	}
+	// Custom connector of Mistral Vibe web: the Basic authentication credentials, if any, are put into the URL
+	$vibeweburl = $endpoint;
+	if ($behindbasicauth) {
+		$credentials = 'LOGIN:PASSWORD';
+		$decoded = ($basicauthvalue != $basicauthplaceholder) ? base64_decode($basicauthvalue, true) : false;
+		if (!empty($_SERVER['PHP_AUTH_USER'])) {
+			$credentials = rawurlencode($_SERVER['PHP_AUTH_USER']).':'.rawurlencode(empty($_SERVER['PHP_AUTH_PW']) ? '' : $_SERVER['PHP_AUTH_PW']);
+		} elseif ($decoded !== false && strpos($decoded, ':') !== false) {
+			$tmparray = explode(':', $decoded, 2);
+			$basiclogin = $tmparray[0];
+			$basicpass = $tmparray[1];
+			$credentials = rawurlencode($basiclogin).':'.rawurlencode($basicpass);
+		}
+		$vibeweburl = preg_replace('/^(https?:\/\/)/i', '${1}'.$credentials.'@', $endpoint);
+	}
+	// URL to test in a browser the answer of the MCP server with the list of tools
+	$testurl = $vibeweburl.'?DOLAPIKEY='.urlencode($apiKey ? $apiKey : 'YOUR_KEY_HERE').'&debug=1';
+
+	print '<tr class="oddeven">';
+	print '<td>'.$form->textwithpicto('MCP Endpoint URL', $langs->trans("MCPEndpointTestHelp", '<br><br><span class="wordbreak">'.$testurl.'</span>'), 1, 'info', '', 1, 3, 'mcpendpointtest').'</td>';
+	print '<td>';
+	print '<input type="text" id="endpoint" value="'.$endpoint.'" readonly style="width:600px; border:none; background:transparent;">';
+	print '</td>';
+	print '<td></td>';
+	print '</tr>';
+
+	// Cache duration of the server/discover answer
+	print '<tr class="oddeven">';
+	print '<td>'.$form->textwithpicto($langs->trans("McpDiscoverTtl"), $langs->trans("McpDiscoverTtlHelp")).'</td>';
+	print '<td>';
+	print '<input type="number" min="0" class="width75" id="AI_MCP_DISCOVER_TTL" name="AI_MCP_DISCOVER_TTL" value="'.getDolGlobalInt('AI_MCP_DISCOVER_TTL', 3600).'"> '.$langs->trans("Seconds");
+	print ' &nbsp; <a class="reposition marginleftonly" href="'.$_SERVER["PHP_SELF"].'?action=purgecache&token='.newToken().'">'.img_picto('', 'refresh', 'class="pictofixedwidth"').$langs->trans("PurgeCache").'</a>';
+	print '</td>';
+	print '<td></td>';
+	print '</tr>';
+
+	// API Key: MCP clients authenticate with the API key of a user
+	print '<tr class="oddeven">';
+	print '<td>'.$form->textwithpicto('MCP API Key', $langs->trans("McpApiKeyHelp")).'</td>';
+	print '<td><span class="opacitymedium">'.$langs->trans("McpApiKeyUseUserKey").'</span></td>';
+	print '<td></td>';
+	print '</tr>';
+
+	// Counting of calls, visible on the card of the user owning the key
+	print '<tr class="oddeven">';
+	print '<td>'.$langs->trans("API_ENABLE_COUNT_CALLS").'</td>';
+	print '<td>';
+	if (!empty($dolibarr_api_count_always_enabled)) {
+		print img_picto($langs->trans("AlwaysEnabled"), 'switch_on', 'class="opacitymedium"');
+	} else {
+		$urlenablecount = $_SERVER['PHP_SELF'].'?action=setenablecount&token='.newToken().($mcpuserid > 0 ? '&mcpuserid='.((int) $mcpuserid) : '');
+		if (getDolGlobalInt('API_ENABLE_COUNT_CALLS')) {
+			print '<a class="reposition" href="'.$urlenablecount.'&status=0">'.img_picto($langs->trans("Activated"), 'switch_on').'</a>';
+		} else {
+			print '<a class="reposition" href="'.$urlenablecount.'&status=1">'.img_picto($langs->trans("Disabled"), 'switch_off').'</a>';
+		}
+	}
+	print '</td>';
+	print '<td></td>';
+	print '</tr>';
+
+	print '</table>';
+	print '</div>';
+
+	print '<div class="center"><input type="submit" class="button" value="'.$langs->trans("Save").'"> &nbsp; </div>';
+
+	print '</form>';
+	print '<br>';
+
+	print '<br>';
+
+	// Configuration Examples
+	print '<br>';
+	print '<span class="classlink cursorpointer mcpexternalconfighelp-toggle">'.img_help(0, $langs->trans('Help')).' '.$langs->trans('McpExternalServerConfigHelp').'...</span>';
+	print '<br>';
+	print '<br>';
+	print '<div id="mcpexternalconfighelp" style="display:none; background:#fcfcfc; border:1px solid #eee; padding:15px; border-radius:5px;">';
+
+	// Choice of the user whose API key is used into the configuration examples
+	print '<form method="GET" action="'.$_SERVER["PHP_SELF"].'">';
+	print '<input type="hidden" name="page_y" value="">';
+	print '<label for="mcpuserid">'.$langs->trans("McpConfigExamplesForUser").'</label> ';
+	print $form->select_dolusers($mcpuser->id, 'mcpuserid', 0, null, 0, '', '', '', 0, 0, '', 0, '', 'minwidth200', 1);
+	print '</form>';
+	// Send the scroll position (page_y) with the form, so the page is reloaded at the same place (reposition)
+	print '<script>$(document).ready(function() { $("#mcpuserid").on("change", function() { this.form.page_y.value = jQuery(dolGetMainScrollElement()).scrollTop(); this.form.submit(); }); });</script>';
+	// The link to the user is inserted after the translation, because trans() escapes the img tag of the photo
+	if (!$apiKey) {
+		print '<div class="warning">'.str_replace('__MCPUSER__', $mcpuser->getNomUrl(-1), $langs->trans("McpUserHasNoApiKey", '__MCPUSER__')).'</div>';
+	} elseif (!$mcpuser->hasRight('ai', 'assistant', 'use')) {
+		// Same test as the MCP server does on the user owning the key
+		print '<div class="warning">'.str_replace('__MCPUSER__', $mcpuser->getNomUrl(-1), $langs->trans("McpUserHasNoAiRight", '__MCPUSER__')).'</div>';
+	}
+	print '<br>';
+
 	print '<form method="POST" action="'.$_SERVER["PHP_SELF"].'">';
 	print '<input type="hidden" name="token" value="'.newToken().'">';
 	print '<input type="hidden" name="action" value="update_external">';
+	print '<input type="hidden" name="mcpuserid" value="'.((int) $mcpuser->id).'">';
 	print '<input type="hidden" name="AI_MCP_BEHIND_BASIC_AUTH_FORM" value="1">';
-	print '<input type="checkbox" id="AI_MCP_BEHIND_BASIC_AUTH" name="AI_MCP_BEHIND_BASIC_AUTH" value="1"'.($behindbasicauth ? ' checked' : '').' onchange="this.form.submit();">';
+	print '<input type="hidden" name="page_y" value="">';
+	print '<input type="checkbox" id="AI_MCP_BEHIND_BASIC_AUTH" name="AI_MCP_BEHIND_BASIC_AUTH" value="1"'.($behindbasicauth ? ' checked' : '').' onchange="this.form.page_y.value = jQuery(dolGetMainScrollElement()).scrollTop(); this.form.submit();">';
 	print ' <label for="AI_MCP_BEHIND_BASIC_AUTH">'.$form->textwithpicto($langs->trans("MCPServerBehindBasicAuth"), $langs->trans("MCPServerBehindBasicAuthHelp", $basicauthplaceholder)).'</label>';
 	print '</form>';
 	print '<br>';
 
 	// Command line to declare the MCP server into Mistral Vibe, the key being read from its .env file
-	print '<strong>' . $langs->trans("MistralVibeConfig") . '</strong><br>';
+	print '<br><strong>' . $langs->trans("MistralVibeConfig") . '</strong><br>';
 	print '<pre style="background:#333; color:#fff; padding:10px; border-radius:4px; overflow:auto; margin-top:10px; white-space: break-spaces;">';
 	if ($behindbasicauth) {
 		echo htmlspecialchars('vibe mcp add '.$mcpservername.' --url '.$endpoint.' --transport streamable-http --header \'Authorization=Basic '.$basicauthvalue.'\' --header \'DOLAPIKEY='.($apiKey ? $apiKey : "YOUR_KEY_HERE").'\'');
@@ -482,19 +587,6 @@ if (getDolGlobalString('AI_MCP_ENABLED')) {
 	}
 	print '</pre>';
 
-	// Custom connector of Mistral Vibe web: the Basic authentication credentials, if any, are put into the URL
-	$vibeweburl = $endpoint;
-	if ($behindbasicauth) {
-		$credentials = 'LOGIN:PASSWORD';
-		$decoded = ($basicauthvalue != $basicauthplaceholder) ? base64_decode($basicauthvalue, true) : false;
-		if (!empty($_SERVER['PHP_AUTH_USER'])) {
-			$credentials = rawurlencode($_SERVER['PHP_AUTH_USER']).':'.rawurlencode(empty($_SERVER['PHP_AUTH_PW']) ? '' : $_SERVER['PHP_AUTH_PW']);
-		} elseif ($decoded !== false && strpos($decoded, ':') !== false) {
-			list($basiclogin, $basicpass) = explode(':', $decoded, 2);
-			$credentials = rawurlencode($basiclogin).':'.rawurlencode($basicpass);
-		}
-		$vibeweburl = preg_replace('/^(https?:\/\/)/i', '${1}'.$credentials.'@', $endpoint);
-	}
 	print '<br><strong>' . $langs->trans("MistralVibeWebConnector") . '</strong><br>';
 	print '<pre style="background:#333; color:#fff; padding:10px; border-radius:4px; overflow:auto; margin-top:10px; white-space: break-spaces;">';
 	echo htmlspecialchars($langs->transnoentitiesnoconv("MistralVibeWebConnectorUrl")."\n");

@@ -877,6 +877,7 @@ class Product extends CommonObject
 		'entity'        => array('type' => 'integer', 'label' => 'Entity', 'enabled' => 1, 'visible' => 0, 'default' => '1', 'notnull' => 1, 'index' => 1, 'position' => 5),
 		'ref'           => array('type' => 'varchar(128)', 'label' => 'Ref', 'enabled' => 1, 'visible' => 1, 'notnull' => 1, 'showoncombobox' => 1, 'index' => 1, 'position' => 10, 'searchall' => 1, 'comment' => 'Reference of object'),
 		'label'         => array('type' => 'varchar(255)', 'label' => 'Label', 'enabled' => 1, 'visible' => 1, 'notnull' => 1, 'showoncombobox' => 2, 'position' => 11, 'csslist' => 'tdoverflowmax250'),
+		'fk_product_type' => array('type' => 'integer', 'label' => 'TypeProductOrService', 'langfile' => 'products', 'enabled' => 1, 'visible' => 1, 'default' => '0', 'position' => 12, 'arrayofkeyval' => array(0 => 'Product', 1 => 'Service')),
 		'barcode'       => array('type' => 'varchar(255)', 'label' => 'Barcode', 'enabled' => 'isModEnabled("barcode")', 'position' => 20, 'visible' => -1, 'showoncombobox' => 3, 'cssview' => 'tdwordbreak', 'csslist' => 'tdoverflowmax125'),
 		'fk_barcode_type' => array('type' => 'integer', 'label' => 'BarcodeType', 'enabled' => 1, 'position' => 21, 'notnull' => 0, 'visible' => -1,),
 		'note_public'   => array('type' => 'html', 'label' => 'NotePublic', 'enabled' => 1, 'visible' => 0, 'position' => 61, 'uieditable' => 1),
@@ -1667,7 +1668,7 @@ class Product extends CommonObject
 				$sql .= ", accountancy_code_sell_export= '" . $this->db->escape($this->accountancy_code_sell_export) . "'";
 			}
 			$sql .= ", desiredstock = ".((isset($this->desiredstock) && is_numeric($this->desiredstock)) ? (float) $this->desiredstock : "null");
-			$sql .= ", cost_price = ".($this->cost_price != '' ? ((float) $this->cost_price) : 'null');
+			$sql .= ", cost_price = ".((isset($this->cost_price) && $this->cost_price !== '') ? ((float) $this->cost_price) : 'null');
 			$sql .= ", fk_unit= ".(!$this->fk_unit ? 'NULL' : (int) $this->fk_unit);
 			$sql .= ", price_autogen = ".(!$this->price_autogen ? 0 : 1);
 			$sql .= ", fk_price_expression = ".($this->fk_price_expression != 0 ? (int) $this->fk_price_expression : 'NULL');
@@ -2619,10 +2620,10 @@ class Product extends CommonObject
 					foreach ($prodcustprice->lines as $k => $custprice_line) {
 						if ($custprice_line->date_begin <= $date_now && (empty($custprice_line->date_end) || $date_now <= $custprice_line->date_end)) {
 							$pricebycustomerexist = true;
-							$pu_ht = price($custprice_line->price);
-							$price_min = price($custprice_line->price_min);
-							$price_min_ttc = price($custprice_line->price_min_ttc);
-							$pu_ttc = price($custprice_line->price_ttc);
+							$pu_ht = $custprice_line->price;
+							$price_min = $custprice_line->price_min;
+							$price_min_ttc = $custprice_line->price_min_ttc;
+							$pu_ttc = $custprice_line->price_ttc;
 							$price_base_type = $custprice_line->price_base_type;
 							$tva_tx = $custprice_line->tva_tx;
 							if ($custprice_line->default_vat_code && !preg_match('/\(.*\)/', $tva_tx)) {
@@ -2689,10 +2690,10 @@ class Product extends CommonObject
 					$date_now = (int) floor(dol_now() / 86400) * 86400; // date without hours
 					foreach ($prodcustprice->lines as $k => $custprice_line) {
 						if ($custprice_line->date_begin <= $date_now && (empty($custprice_line->date_end) || $date_now <= $custprice_line->date_end)) {
-							$pu_ht = price($custprice_line->price);
-							$price_min = price($custprice_line->price_min);
-							$price_min_ttc = price($custprice_line->price_min_ttc);
-							$pu_ttc = price($custprice_line->price_ttc);
+							$pu_ht = $custprice_line->price;
+							$price_min = $custprice_line->price_min;
+							$price_min_ttc = $custprice_line->price_min_ttc;
+							$pu_ttc = $custprice_line->price_ttc;
 							$price_base_type = $custprice_line->price_base_type;
 							$tva_tx = $custprice_line->tva_tx;
 							if ($custprice_line->default_vat_code && !preg_match('/\(.*\)/', $tva_tx)) {
@@ -2975,6 +2976,10 @@ class Product extends CommonObject
 
 		dol_syslog(get_class($this)."::update_price id=".$id." newprice=".$newprice." newpricebase=".$newpricebase." newminprice=".$newminprice." level=".$level." npr=".$newnpr." newdefaultvatcode=".$newdefaultvatcode);
 
+		if (is_null($this->oldcopy) || (is_object($this->oldcopy) && empty($this->oldcopy->id))) {
+			$this->oldcopy = dol_clone($this, 2);
+		}
+
 		// Clean parameters
 		if (empty($this->tva_tx)) {
 			$this->tva_tx = 0.0;
@@ -3188,10 +3193,28 @@ class Product extends CommonObject
 
 				if (!$updatedefaultprice) {
 					// The price of the level is now saved, so we can restore the default price of the product
-					list($this->price, $this->price_label, $this->price_ttc, $this->price_min, $this->price_min_ttc, $this->price_base_type) = $savdefaultprice;
+					$this->price = $savdefaultprice[0];
+					$this->price_label = $savdefaultprice[1];
+					$this->price_ttc = $savdefaultprice[2];
+					$this->price_min = $savdefaultprice[3];
+					$this->price_min_ttc = $savdefaultprice[4];
+					$this->price_base_type = $savdefaultprice[5];
 				}
 
 				$this->level = $level; // Store level of price edited for trigger
+
+				// The price of a variant is recalculated from its parent at each update of the parent, with its price impact.
+				// So a price set directly on a variant must update its price impact, else the next update of the parent restores the previous price.
+				if (isModEnabled('variants') && empty($this->context['variant_price_set_by_parent'])) {
+					include_once DOL_DOCUMENT_ROOT.'/variants/class/ProductCombination.class.php';
+					$prodcomb = new ProductCombination($this->db);
+					if ($prodcomb->setVariationFromChildPrice($this, $level) < 0) {
+						$this->error = $prodcomb->error;
+						$this->errors = array_merge($this->errors, $prodcomb->errors);
+						$this->db->rollback();
+						return -1;
+					}
+				}
 
 				// Call trigger
 				if (!$notrigger) {
@@ -3397,7 +3420,7 @@ class Product extends CommonObject
 
 				$this->duration = $obj->duration;
 				$matches = [];
-				preg_match('/([\d.]+)(\w+)/', $obj->duration, $matches);
+				preg_match('/([\d.]+)(\w+)/', (string) $obj->duration, $matches);
 				$this->duration_value = !empty($matches[1]) ? (float) $matches[1] : 0;
 				$this->duration_unit = !empty($matches[2]) ? (string) $matches[2] : null;
 				$this->canvas = $obj->canvas;
@@ -3932,9 +3955,10 @@ class Product extends CommonObject
 	 * @param  int    $socid           Id thirdparty to filter on a thirdparty
 	 * @param  string $filtrestatut    Id status to filter on a status
 	 * @param  int    $forVirtualStock Ignore rights filter for virtual stock calculation. Set when load_stats_commande is used for virtual stock calculation.
+	 * @param  int    $dateofvirtualstock Date of virtual stock. Only orders with a delivery date before this date, or with no delivery date, are counted.
 	 * @return integer                 Array of stats in $this->stats_commande (nb=nb of order, qty=qty ordered), <0 if ko or >0 if ok
 	 */
-	public function load_stats_commande($socid = 0, $filtrestatut = '', $forVirtualStock = 0)
+	public function load_stats_commande($socid = 0, $filtrestatut = '', $forVirtualStock = 0, $dateofvirtualstock = null)
 	{
 		// phpcs:enable
 		global $user, $hookmanager, $action;
@@ -3957,6 +3981,9 @@ class Product extends CommonObject
 		}
 		if ($filtrestatut != '') {
 			$sql .= " AND c.fk_statut IN (".$this->db->sanitize($filtrestatut).")";
+		}
+		if (!empty($dateofvirtualstock)) {
+			$sql .= " AND (c.date_livraison IS NULL OR c.date_livraison <= '".$this->db->idate($dateofvirtualstock)."')";
 		}
 		// Add where from hooks
 		$parameters = array('socid' => $socid, 'type_element' => 'order');
@@ -4005,6 +4032,9 @@ class Product extends CommonObject
 					$sql .= " JOIN ".$this->db->prefix()."commande as c ON el.fk_source = c.rowid";
 					$sql .= " WHERE c.fk_statut IN (".$this->db->sanitize($filtrestatut).") AND c.facture = 0 AND fd.fk_product = ".((int) $this->id);
 					$sql .= " AND EXISTS (SELECT cd.fk_product FROM ".$this->db->prefix()."commandedet as cd WHERE cd.fk_product = fd.fk_product AND cd.fk_commande = c.rowid)"; // We check that the product is in order lines
+					if (!empty($dateofvirtualstock)) {
+						$sql .= " AND (c.date_livraison IS NULL OR c.date_livraison <= '".$this->db->idate($dateofvirtualstock)."')";
+					}
 
 					$sql .= " UNION ";
 
@@ -4014,6 +4044,9 @@ class Product extends CommonObject
 					$sql .= " JOIN ".$this->db->prefix()."commande as c ON el.fk_target = c.rowid";
 					$sql .= " WHERE c.fk_statut IN (".$this->db->sanitize($filtrestatut).") AND c.facture = 0 AND fd.fk_product = ".((int) $this->id);
 					$sql .= " AND EXISTS (SELECT cd.fk_product FROM ".$this->db->prefix()."commandedet as cd WHERE cd.fk_product = fd.fk_product AND cd.fk_commande = c.rowid)"; // We check that the product is in order lines
+					if (!empty($dateofvirtualstock)) {
+						$sql .= " AND (c.date_livraison IS NULL OR c.date_livraison <= '".$this->db->idate($dateofvirtualstock)."')";
+					}
 					// Add where from hooks
 					$parameters = array('socid' => $socid, 'type_element' => 'order');
 					$reshook = $hookmanager->executeHooks('printFieldListWhere', $parameters, $this); // Note that $action and $object may have been modified by hook
@@ -4039,6 +4072,9 @@ class Product extends CommonObject
 					$sql .= " JOIN ".$this->db->prefix()."commande as c ON el.fk_source = c.rowid";
 					$sql .= " WHERE c.fk_statut IN (".$this->db->sanitize($filtrestatut).") AND f.fk_statut > ".Facture::STATUS_DRAFT." AND fd.fk_product = ".((int) $this->id);
 					$sql .= " AND EXISTS (SELECT cd.fk_product FROM ".$this->db->prefix()."commandedet as cd WHERE cd.fk_product = fd.fk_product AND cd.fk_commande = c.rowid)"; // We check that the product is in order lines
+					if (!empty($dateofvirtualstock)) {
+						$sql .= " AND (c.date_livraison IS NULL OR c.date_livraison <= '".$this->db->idate($dateofvirtualstock)."')";
+					}
 
 					$sql .= " UNION ALL ";
 
@@ -4048,6 +4084,9 @@ class Product extends CommonObject
 					$sql .= " JOIN ".$this->db->prefix()."commande as c ON el.fk_target = c.rowid";
 					$sql .= " WHERE c.fk_statut IN (".$this->db->sanitize($filtrestatut).") AND f.fk_statut > ".Facture::STATUS_DRAFT." AND fd.fk_product = ".((int) $this->id);
 					$sql .= " AND EXISTS (SELECT cd.fk_product FROM ".$this->db->prefix()."commandedet as cd WHERE cd.fk_product = fd.fk_product AND cd.fk_commande = c.rowid)"; // We check that the product is in order lines
+					if (!empty($dateofvirtualstock)) {
+						$sql .= " AND (c.date_livraison IS NULL OR c.date_livraison <= '".$this->db->idate($dateofvirtualstock)."')";
+					}
 
 					dol_syslog(__METHOD__.":: sql $sql", LOG_NOTICE);
 					// Add where from hooks
@@ -4157,9 +4196,10 @@ class Product extends CommonObject
 	 * @param   string      $filtrestatut           [=''] Ids order status separated by comma
 	 * @param   int         $forVirtualStock        Ignore rights filter for virtual stock calculation.
 	 * @param   string      $filterShipmentStatus   [=''] Ids shipment status separated by comma
+	 * @param   int         $dateofvirtualstock     Date of virtual stock. Same filter on the order delivery date as load_stats_commande().
 	 * @return  int                                 Array of stats in $this->stats_expedition, <0 if ko or >0 if ok
 	 */
-	public function load_stats_sending($socid = 0, $filtrestatut = '', $forVirtualStock = 0, $filterShipmentStatus = '')
+	public function load_stats_sending($socid = 0, $filtrestatut = '', $forVirtualStock = 0, $filterShipmentStatus = '', $dateofvirtualstock = null)
 	{
 		// phpcs:enable
 		global $user, $hookmanager, $action;
@@ -4188,6 +4228,9 @@ class Product extends CommonObject
 		}
 		if (!empty($filterShipmentStatus)) {
 			$sql .= " AND e.fk_statut IN (".$this->db->sanitize($filterShipmentStatus).")";
+		}
+		if (!empty($dateofvirtualstock)) {
+			$sql .= " AND (c.date_livraison IS NULL OR c.date_livraison <= '".$this->db->idate($dateofvirtualstock)."')";
 		}
 
 		$result = $this->db->query($sql);
@@ -4243,9 +4286,10 @@ class Product extends CommonObject
 	 * @param	int    	$forVirtualStock 	Ignore rights filter for virtual stock calculation.
 	 * @param	int		$dateofvirtualstock	Date of virtual stock
 	 * @param	int		$dateofvirtualstockmin	Lower bound of the virtual stock window: ignore orders planned before this date
+	 * @param	string	$filterReceptionStatus	Id of reception status to filter on the reception status ('' for no filter)
 	 * @return	int                   		Array of stats in $this->stats_reception, <0 if ko or >0 if ok
 	 */
-	public function load_stats_reception($socid = 0, $filtrestatut = '', $forVirtualStock = 0, $dateofvirtualstock = null, $dateofvirtualstockmin = null)
+	public function load_stats_reception($socid = 0, $filtrestatut = '', $forVirtualStock = 0, $dateofvirtualstock = null, $dateofvirtualstockmin = null, $filterReceptionStatus = '')
 	{
 		// phpcs:enable
 		global $user, $hookmanager, $action;
@@ -4268,8 +4312,13 @@ class Product extends CommonObject
 		if ($filtrestatut != '') {
 			$sql .= " AND cf.fk_statut IN (".$this->db->sanitize($filtrestatut).")";
 		}
+		if ($filterReceptionStatus != '') {
+			// Quantities dispatched from the supplier order without a reception object have no fk_reception, they are always counted
+			$sql .= " AND (fd.fk_reception IS NULL OR fd.fk_reception = 0 OR fd.fk_reception IN (SELECT r.rowid FROM ".$this->db->prefix()."reception as r WHERE r.fk_statut IN (".$this->db->sanitize($filterReceptionStatus).")))";
+		}
 		if (!empty($dateofvirtualstock)) {
-			$sql .= " AND fd.datec <= '".$this->db->idate($dateofvirtualstock)."'";
+			// Same filter as load_stats_commande_fournisseur(): received and ordered qty must cover the same orders
+			$sql .= " AND cf.date_livraison <= '".$this->db->idate($dateofvirtualstock)."'";
 		}
 		if (!empty($dateofvirtualstockmin)) {
 			// Same window as the supplier order side: both halves of the subtraction must always run on the same population of
@@ -4348,7 +4397,11 @@ class Product extends CommonObject
 			$sql .= " AND COALESCE(m.date_end_planned, m.date_valid) >= '".$this->db->idate($dateofvirtualstockmin)."'";
 			$sql .= " AND COALESCE(m.date_end_planned, m.date_valid) <= '".$this->db->idate($dateofvirtualstock)."'";
 		} elseif (!empty($dateofvirtualstock)) {
-			$sql .= " AND m.date_valid <= '".$this->db->idate($dateofvirtualstock)."'"; // better date to code ? end of production ?
+			// Components leave stock when production starts, products enter stock when it ends
+			$sql .= " AND (";
+			$sql .= "(mp.role IN ('toconsume', 'consumed') AND COALESCE(m.date_start_planned, m.date_valid) <= '".$this->db->idate($dateofvirtualstock)."')";
+			$sql .= " OR (mp.role IN ('toproduce', 'produced') AND COALESCE(m.date_end_planned, m.date_valid) <= '".$this->db->idate($dateofvirtualstock)."')";
+			$sql .= ")";
 		}
 		if (!$serviceStockIsEnabled) {
 			$sql .= "AND EXISTS (SELECT p.rowid FROM ".$this->db->prefix()."product AS p WHERE p.rowid = ".((int) $this->id)." AND p.fk_product_type IN (0))";
@@ -6806,7 +6859,7 @@ class Product extends CommonObject
 		}
 
 		if (isModEnabled('order')) {
-			$result = $this->load_stats_commande(0, '1,2', 1);
+			$result = $this->load_stats_commande(0, '1,2', 1, $dateofvirtualstock);
 			if ($result < 0) {
 				dol_print_error($this->db, $this->error);
 			}
@@ -6820,7 +6873,7 @@ class Product extends CommonObject
 			} elseif (getDolGlobalString('STOCK_CALCULATE_ON_SHIPMENT_CLOSE')) {
 				$filterShipmentStatus = Expedition::STATUS_CLOSED;
 			}
-			$result = $this->load_stats_sending(0, '1,2', 1, $filterShipmentStatus);
+			$result = $this->load_stats_sending(0, '1,2', 1, $filterShipmentStatus, $dateofvirtualstock);
 			if ($result < 0) {
 				dol_print_error($this->db, $this->error);
 			}
@@ -6829,7 +6882,7 @@ class Product extends CommonObject
 		// Include supplier order lines
 		if (isModEnabled("supplier_order")) {
 			$filterStatus = getDolGlobalString('SUPPLIER_ORDER_STATUS_FOR_VIRTUAL_STOCK', '3,4');
-			if (isset($includedraftpoforvirtual)) {
+			if (!empty($includedraftpoforvirtual)) {
 				$filterStatus = '0,1,2,'.$filterStatus;	// 1,2 may have already been inside $filterStatus but it is better to have twice than missing $filterStatus does not include them
 			}
 			$result = $this->load_stats_commande_fournisseur(0, $filterStatus, 1, $dateofvirtualstock, $dateofvirtualstockmin);
@@ -6840,11 +6893,26 @@ class Product extends CommonObject
 		}
 		// Include reception lines
 		if (isModEnabled("supplier_order") || isModEnabled("supplier_invoice")) {
+			// Same option as the supplier order side above: both halves of the subtraction must run on the
+			// same population of supplier orders, otherwise orders are counted while their receptions are
+			// not and the virtual stock comes out too high. The historical default of this side is kept.
 			$filterStatus = getDolGlobalString('SUPPLIER_ORDER_STATUS_FOR_VIRTUAL_STOCK', '4');
-			if (isset($includedraftpoforvirtual)) {
+			if (!empty($includedraftpoforvirtual)) {
 				$filterStatus = '0,'.$filterStatus;
 			}
-			$result = $this->load_stats_reception(0, $filterStatus, 1, $dateofvirtualstock, $dateofvirtualstockmin);
+			// Filter on the status of the reception, like the shipment status on the customer side:
+			// quantities into receptions that did not yet change the real stock (a draft reception when
+			// stock is increased on reception validation, or a validated reception when it is increased on
+			// reception close) must not be counted into the received half of the virtual stock.
+			require_once DOL_DOCUMENT_ROOT.'/reception/class/reception.class.php';
+			$filterReceptionStatus = '';
+			if (getDolGlobalString('STOCK_CALCULATE_ON_RECEPTION')) {
+				$filterReceptionStatus = Reception::STATUS_VALIDATED.','.Reception::STATUS_CLOSED;
+			} elseif (getDolGlobalString('STOCK_CALCULATE_ON_RECEPTION_CLOSE')) {
+				$filterReceptionStatus = Reception::STATUS_CLOSED;
+			}
+			$filterReceptionStatus = getDolGlobalString('RECEPTION_STATUS_FOR_VIRTUAL_STOCK', $filterReceptionStatus);
+			$result = $this->load_stats_reception(0, $filterStatus, 1, $dateofvirtualstock, $dateofvirtualstockmin, $filterReceptionStatus);
 			if ($result < 0) {
 				dol_print_error($this->db, $this->error);
 			}
@@ -7567,6 +7635,12 @@ class Product extends CommonObject
 		}
 
 		if (!$error) {
+			// The introspection of the tables must not be done into the SQL transaction below
+			$listOfInstalledTables = array();
+			foreach (array('bom_bom', 'mrp_mo') as $tableName) {
+				$listOfInstalledTables[$tableName] = $this->db->DDLListTables((string) $conf->db->name, $this->db->prefix().$tableName);
+			}
+
 			$this->db->begin();
 
 			// Recopy some data
@@ -7653,10 +7727,10 @@ class Product extends CommonObject
 					'TimeSpent' => '/core/class/timespent.class.php',
 				);
 				// Tables of these modules exist only if module was enabled once
-				if ($this->db->DDLListTables((string) $conf->db->name, $this->db->prefix().'bom_bom')) {
+				if ($listOfInstalledTables['bom_bom']) {
 					$objects['Bom'] = '/bom/class/bom.class.php';
 				}
-				if ($this->db->DDLListTables((string) $conf->db->name, $this->db->prefix().'mrp_mo')) {
+				if ($listOfInstalledTables['mrp_mo']) {
 					$objects['Mo'] = '/mrp/class/mo.class.php';
 				}
 
