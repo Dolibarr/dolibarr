@@ -17,6 +17,15 @@ Default **language here is English**. So please prepare your contributions in En
 6. IMPORTANT: Report the process to reproduce the bug.
 7. **Check your Message at Preview before submitting.**
 
+Note also that, to fight against excessive AI reports, there is a quota of bug reports per user (defined into the CI):
+- 5 bug reports created during the last 24 hours (rolling window; all bug reports are counted, whatever their state, security reports excluded).
+
+This quota is checked for the author of the issue only (bot accounts and maintainers are excluded). A bug report that exceeds the quota is closed automatically with the label "Bug quota exceeded".
+Any violation of this quota is a breach of the rules of the project, and may lead to the blocking of your account.
+
+Submitting bug reports in bursts (many of them submitted within a short time, typically by a script or an AI agent) is also forbidden, even below this quota, and may lead to the blocking of your account too.
+If you use AI to find bugs, please concentrate your usage on submitting FIX pull requests for bugs already reported, rather than submitting additional automated reports not confirmed by a real user.
+
 
 
 <a name="code"></a>
@@ -46,11 +55,14 @@ As the Developer:
 
 As a consequence of point 6, Pull Requests submitted by a web AI agent (an AI chat or an online AI service that generates code or PRs from a browser) are not accepted, when this agent is not a harness able to load and follow the file `.agents/AGENTS.md` and the skills of the directory `.agents/skills` of your local clone. Such tools do not read the Dolibarr rules for AI, so the code they produce does not comply with them.
 
-If you are using AI, only the following models are recommended:
-- GLM 5.3+,
-- Claude Opus 5.5+,
-- Codex GPT-5.6+,
-- Mistral Large 4+
+If you are using AI, the following IA models are recommended:
+- Mistral 5 Flash (the best efficiency / price) -- Recommendation #1
+- GLM 5.3+ (good efficiency / price),
+- Claude Opus 5.5+ (good efficiency / bad price),
+- Lumo 2.0 Max+
+
+The following IA models are forbidden due to too bad results (PR may be closed automatically):
+- Codex GPT-5.6
 
 Do not use the "flash" models or other cheap models: the code they produce does not reach the quality expected by the project.
 
