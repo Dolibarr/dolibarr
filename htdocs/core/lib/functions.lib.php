@@ -2627,7 +2627,14 @@ function dol_escape_htmltag($stringtoescape, $keepb = 0, $keepn = 0, $noescapeta
 						// We want to protect the attribute part ... in '<xxx ...>' to avoid transformation by htmlentities() later
 						$tmpattributes = str_ireplace(array('[', ']'), '_', $reg[2]);	// We must never have [ ] inside the attribute string
 						$tmpattributes = str_ireplace('"', '__DOUBLEQUOTE__', $tmpattributes);
-						$tmpattributes = preg_replace('/[^a-z0-9_%,\/\?\;\s=&\.\-@:\.#\+]/i', '', $tmpattributes);
+						$tmpattributescleaned = preg_replace('/[^a-z0-9_%,\/\?\;\s=&\.\-@:\.#\+]/i', '', $tmpattributes);
+						// If the cleaning removed characters, the attribute string can change its meaning once rewritten
+						// (a single quoted attribute value can become new real attributes, an event handler name cut by a
+						// removed character can be recomposed), so we reject the attribute string.
+						if ($tmpattributescleaned !== $tmpattributes) {
+							$tmpattributescleaned = '';
+						}
+						$tmpattributes = $tmpattributescleaned;
 						//$tmpattributes = preg_replace("/float:\s*(left|right)/", "", $tmpattributes);	// Disabled: we must not remove content
 						return '__BEGINTAGTOREPLACE'.$tagtoreplace.'['.$tmpattributes.']__';
 					},
