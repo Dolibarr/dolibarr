@@ -591,10 +591,13 @@ class Conf extends stdClass
 							if (preg_match('/^MAIN_MODULE_([0-9A-Z_]+)_TABS_/i', $key)) {
 								$partname = 'tabs';
 								$params = explode(':', $value, 2);
-								if (!is_array($this->modules_parts[$partname])) {
-									$this->modules_parts[$partname] = array();
+								// Read the part into a local variable to avoid narrowing the type of the property
+								$partcontent = $this->modules_parts[$partname] ?? null;
+								if (!is_array($partcontent)) {
+									$partcontent = array();
 								}
-								$this->modules_parts[$partname][$params[0]][] = $value; // $value may be a string or an array
+								$partcontent[$params[0]][] = $value; // $value may be a string or an array
+								$this->modules_parts[$partname] = $partcontent;
 							} elseif (preg_match('/^MAIN_MODULE_([0-9A-Z_]+)_([A-Z]+)$/i', $key, $reg)) {
 								// If this is a constant for all generic part activated by a module. It initializes
 								// modules_parts['login'], modules_parts['menus'], modules_parts['substitutions'], modules_parts['triggers'], modules_parts['tpl'],

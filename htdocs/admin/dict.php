@@ -1520,6 +1520,10 @@ if ($entity != '') {
 if ($from) {
 	$param .= '&from='.urlencode($from);
 }
+// Keep the number of lines per page chosen by the user in all links (new, pagination, sort...)
+if ($listlimit > 0 && $listlimit != $conf->liste_limit) {
+	$param .= '&listlimit='.((int) $listlimit);
+}
 $paramwithsearch = $param;
 if ($sortorder) {
 	$paramwithsearch .= '&sortorder='.urlencode($sortorder);
@@ -1785,7 +1789,7 @@ if ($id > 0) {
 						$valuetoshow = $langs->trans("Country");
 					}
 					if ($value == 'department_buyer') {
-						$valuetoshow = '';
+						$valuetoshow = $langs->trans('DepartmentBuyer');
 					}
 					if ($value == 'recuperableonly') {
 						$valuetoshow = $langs->trans("NPR");
@@ -2752,10 +2756,8 @@ if ($id > 0) {
 	 */
 	print load_fiche_titre($title, $linkback, $titlepicto);
 
-	print '<span class="opacitymedium">'.$langs->trans("DictionaryDesc");
-	print " ".$langs->trans("OnlyActiveElementsAreShown")."<br>\n";
-	print '</span><br>';
-	print "<br>\n";
+	print '<div class="info">'.$langs->trans("DictionaryDesc");
+	print " ".$langs->trans("OnlyActiveElementsAreShown").'</div>'."\n";
 
 	$lastlineisempty = false;
 
@@ -3119,6 +3121,16 @@ function dictFieldList($fieldlist, $obj = null, $tabname = '', $context = '')
 				if ($country_code != '') {
 					print $formcompany->select_state($department_buyer_id, $country_code, 'department_buyer_id', 'minwidth100 maxwidth150 maxwidthonsmartphone');
 				}
+				print '</td>';
+			} elseif ($context == 'add') {
+				// On the add form, the list of departments is reloaded by ajax when the country is changed (all countries if no country selected yet)
+				print '<td class="nowraponall">';
+				$countryforstates = (!empty($obj->country) ? $obj->country : '');
+				if (!GETPOSTISSET('code')) {
+					$countryforstates = GETPOST('countryidforinsert', 'alpha');
+				}
+				$department_buyer_id = (!empty($obj->department_buyer_id) ? (int) $obj->department_buyer_id : 0);
+				print $formcompany->select_state_ajax('country', $department_buyer_id, $countryforstates, 'department_buyer_id', 'minwidth100 maxwidth150 maxwidthonsmartphone');
 				print '</td>';
 			}
 		} elseif ($value == 'department_buyer_id') {

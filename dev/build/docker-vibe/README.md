@@ -179,7 +179,7 @@ This cache grows with the old revisions of the hooks: to clean it, run `pre-comm
 ## Playwright and Chromium
 
 Playwright for Python and Chromium are installed into the image, to test the pages of Dolibarr in a browser (screenshots, javascript errors).
-The browsers are into `/opt/pw-browsers` (`PLAYWRIGHT_BROWSERS_PATH`) and the full browser is also available at `/usr/local/bin/chromium`.
+The browsers are into `/opt/pw-browsers` (`PLAYWRIGHT_BROWSERS_PATH`) and the headless shell is also available at `/usr/local/bin/chromium` (only the headless shell is installed: the pages are tested headless, the container has no display for a headful browser).
 Playwright is installed into the system python: run the scripts with `/usr/bin/python3`, because `python3` is the python of the Vibe venv (`/opt/vibe/bin` is first into the `PATH`).
 
 ## Transifex CLI
