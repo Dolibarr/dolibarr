@@ -120,6 +120,12 @@ report_header($name, '', $period, $periodlink, $description, $builddate, $export
 
 $idpays = $mysoc->country_id;
 
+// Get only one VAT rate by line, the one of the entity first, or the amounts of the line would be counted several times
+$sqlvat = "SELECT t.rowid FROM ".MAIN_DB_PREFIX."c_tva as t";
+$sqlvat .= " WHERE t.taux = fd.tva_tx AND t.recuperableonly = fd.info_bits AND t.fk_pays = ".((int) $idpays);
+$sqlvat .= " AND t.entity IN (".getEntity('c_tva').")";
+$sqlvat .= " ORDER BY CASE WHEN t.code = COALESCE(fd.vat_src_code, '') THEN 0 ELSE 1 END, t.entity DESC, t.rowid";
+$sqlvat .= $db->plimit(1);
 
 $sql = "SELECT f.rowid, f.ref_supplier, f.type, f.datef, f.libelle as label,";
 $sql .= " fd.total_ttc, fd.tva_tx, fd.total_ht, fd.tva as total_tva, fd.product_type, fd.localtax1_tx, fd.localtax2_tx, fd.total_localtax1, fd.total_localtax2,";
@@ -127,12 +133,11 @@ $sql .= " s.rowid as socid, s.nom as name, s.code_compta_fournisseur,";
 $sql .= " p.rowid as pid, p.ref as ref, p.accountancy_code_buy,";
 $sql .= " ct.accountancy_code_buy as account_tva, ct.recuperableonly";
 $sql .= " FROM ".MAIN_DB_PREFIX."facture_fourn_det as fd";
-$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."c_tva as ct ON fd.tva_tx = ct.taux AND fd.info_bits = ct.recuperableonly AND ct.fk_pays = ".((int) $idpays);
+$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."c_tva as ct ON ct.rowid = (".$sqlvat.")";
 $sql .= " LEFT JOIN ".MAIN_DB_PREFIX."product as p ON p.rowid = fd.fk_product";
 $sql .= " JOIN ".MAIN_DB_PREFIX."facture_fourn as f ON f.rowid = fd.fk_facture_fourn";
 $sql .= " JOIN ".MAIN_DB_PREFIX."societe as s ON s.rowid = f.fk_soc";
-$sql .= " WHERE f.fk_statut > 0 AND f.entity IN (".getEntity('invoice').")";
-$sql .= " AND ct.entity IN (".getEntity('invoice').")";
+$sql .= " WHERE f.fk_statut > 0 AND f.entity IN (".getEntity('supplier_invoice').")";
 if (getDolGlobalString('FACTURE_SUPPLIER_DEPOSITS_ARE_JUST_PAYMENTS')) {
 	$sql .= " AND f.type IN (0,1,2)";
 } else {
