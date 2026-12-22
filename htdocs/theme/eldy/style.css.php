@@ -10215,6 +10215,12 @@ div.clipboardCPValue.hidewithsize {
 	aspect-ratio: 0.6;
 	box-shadow: 0 0 5px #bbb;
 }
+@media only screen and (max-width: 570px)
+{
+	#virtualcard-iframe {
+		min-width: 130px;
+	}
+}
 .nopointervent {
 	pointer-events: none;
 }
