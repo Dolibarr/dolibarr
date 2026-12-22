@@ -629,6 +629,23 @@ if ($ext == 'csv') {
 	print "</tr>\n";
 }
 
+// A module can replace the stock value of some products: the hook returns > 0 and sets results['stockvalues'], a list of
+// array('fk_product' => id, 'value' => amount or null if it can't be added to the others (the total is then not shown),
+// 'html' => HTML to show, 'csv' => text to export, 'tooltip' => text of the tooltip)
+$stockvalues = array();
+if ($date && $dateIsValid && $mode != 'future' && $usercancreadsupplierprice) {
+	$parameters = array('stock_prod_warehouse' => $stock_prod_warehouse, 'movements_prod_warehouse' => $movements_prod_warehouse);
+	$reshook = $hookmanager->executeHooks('getStockValuesAtDate', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
+	if ($reshook < 0) {
+		setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
+	} elseif ($reshook > 0 && !empty($hookmanager->resArray['stockvalues'])) {
+		foreach ($hookmanager->resArray['stockvalues'] as $stockvalue) {
+			$stockvalues[(int) $stockvalue['fk_product']] = $stockvalue;
+		}
+	}
+}
+$showtotalbuyingprice = true;
+
 $totalbuyingprice = 0;
 $totalsellingprice = 0;
 $totalcurrentstock = 0;
@@ -703,6 +720,18 @@ while ($i < ($limit ? min($num, $limit) : $num)) {
 			}
 		}
 
+		// Stock value
+		$estimatedvalue = $stock * $objp->pmp;
+		$estimatedvaluecsv = price2num($estimatedvalue, 'MT');
+		$estimatedvaluehtml = (price2num($estimatedvalue, 'MT') ? '<span class="amount">'.price(price2num($estimatedvalue, 'MT'), 1).'</span>' : '');
+		$estimatedvaluetooltip = $langs->trans("AverageUnitPricePMPShort").' ('.$langs->trans("Currently").'): '.price(price2num($objp->pmp, 'MU'), 1);
+		if (isset($stockvalues[$objp->rowid])) {
+			$estimatedvalue = (float) $stockvalues[$objp->rowid]['value'];
+			$estimatedvaluecsv = $stockvalues[$objp->rowid]['csv'];
+			$estimatedvaluehtml = $stockvalues[$objp->rowid]['html'];
+			$estimatedvaluetooltip = $stockvalues[$objp->rowid]['tooltip'];
+			$showtotalbuyingprice = ($showtotalbuyingprice && $stockvalues[$objp->rowid]['value'] !== null);
+		}
 
 		if ($ext == 'csv') {
 			if ($mode == 'future') {
@@ -718,12 +747,12 @@ while ($i < ($limit ? min($num, $limit) : $num)) {
 					'"'.$objp->ref.'"',
 					'"'.$objp->label.'"',
 					'"'.price(price2num($stock, 'MS')).'"',
-					($usercancreadsupplierprice ? (price2num($stock * $objp->pmp, 'MT') ? '"'.price2num($stock * $objp->pmp, 'MT').'"' : '') : ''),
+					($usercancreadsupplierprice && $estimatedvaluecsv ? '"'.$estimatedvaluecsv.'"' : ''),
 					(!getDolGlobalString('PRODUIT_MULTIPRICES') && !getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES')) ? '"'.price2num($stock * $objp->price, 'MT').'"' : '"'.$langs->trans("Variable").'('.$langs->trans("OptionMULTIPRICESIsOn").')"',
 					"$nbofmovement",
 					'"'.price2num($currentstock, 'MS').'"'))."\r\n";
 				if ($usercancreadsupplierprice) {
-					$totalbuyingprice += $stock * $objp->pmp;
+					$totalbuyingprice += $estimatedvalue;
 				}
 				$totalsellingprice += $stock * $objp->price;
 			}
@@ -762,14 +791,9 @@ while ($i < ($limit ? min($num, $limit) : $num)) {
 				print '<td class="right">'.($stock ? price(price2num($stock, 'MS')) : ('<span class="opacitymedium">0</span>')).'</td>';
 
 				// PMP value
-				$estimatedvalue = $stock * $objp->pmp;
 				if ($usercancreadsupplierprice) {
-					print '<td class="right" title="'.dolPrintHTMLForAttribute($langs->trans("AverageUnitPricePMPShort").' ('.$langs->trans("Currently").'): '.price(price2num($objp->pmp, 'MU'), 1)).'">';
-					if (price2num($estimatedvalue, 'MT')) {
-						print '<span class="amount">'.price(price2num($estimatedvalue, 'MT'), 1).'</span>';
-					} else {
-						print '';
-					}
+					print '<td class="right" title="'.dolPrintHTMLForAttribute($estimatedvaluetooltip).'">';
+					print $estimatedvaluehtml;
 					$totalbuyingprice += $estimatedvalue;
 					print '</td>';
 				}
@@ -865,7 +889,7 @@ if ($ext == 'csv') {
 		'"'.$langs->trans("Totalforthispage").'"',
 		'',
 		'',
-		'"'.($usercancreadsupplierprice ? price2num($totalbuyingprice, 'MT') : '').'"',
+		'"'.($usercancreadsupplierprice && $showtotalbuyingprice ? price2num($totalbuyingprice, 'MT') : '').'"',
 		(!getDolGlobalString('PRODUIT_MULTIPRICES') && !getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES')) ? '"'.price2num($totalsellingprice, 'MT').'"' : '',
 		'',
 		$productid > 0 ? price2num($totalcurrentstock, 'MS') : '')
@@ -889,7 +913,7 @@ if ($ext == 'csv') {
 		} else {
 			print '<td></td>';
 			if ($usercancreadsupplierprice) {
-				print '<td class="right">'.price(price2num($totalbuyingprice, 'MT')).'</td>';
+				print '<td class="right">'.($showtotalbuyingprice ? price(price2num($totalbuyingprice, 'MT')) : '').'</td>';
 			}
 			if (!getDolGlobalString('PRODUIT_MULTIPRICES') && !getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES')) {
 				print '<td class="right">'.price(price2num($totalsellingprice, 'MT')).'</td>';
