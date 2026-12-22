@@ -1405,14 +1405,16 @@ function sanitizeVal($out = '', $check = 'alphanohtml', $filter = null, $options
 	// that read an array with a scalar check (GETPOST('receiver', 'alphawithlgt'), GETPOST('xxx') on a multiselect...)
 	// and nested arrays read with 'array' (sub-arrays are sanitized with 'alphanohtml') keep working.
 	if (is_array($out) && in_array($check, array('aZ', 'aZ09', 'aZ09arobase', 'aZ09comma', 'alpha', 'alphanohtml', 'alphanohtmlquote', 'alphawithlgt'))) {
-		$sanitized = array();
+		$outarray = array();
 		foreach ($out as $key => $val) {
 			if (!is_int($key)) {
+				// @phan-suppress-next-line UnknownSanitizeType
 				$key = sanitizeVal((string) $key, $check, $filter, $options);
 			}
-			$sanitized[$key] = sanitizeVal($val, $check, $filter, $options);
+			// @phan-suppress-next-line UnknownSanitizeType
+			$outarray[$key] = sanitizeVal($val, $check, $filter, $options);
 		}
-		return $sanitized;
+		return $outarray;
 	}
 	switch ($check) {
 		case 'none':
