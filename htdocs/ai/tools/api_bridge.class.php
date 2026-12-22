@@ -5339,7 +5339,7 @@ class ToolApiBridge extends McpTool
 			if ($named !== '') {
 				$sql = "SELECT rowid FROM ".$this->db->prefix()."societe";
 				$sql .= " WHERE entity IN (".getEntity('societe').")";
-				$sql .= " AND (nom = '".$this->db->escape($named)."' OR code_client = '".$this->db->escape($named)."' OR code_fournisseur = '".$this->db->escape($named)."')";
+				$sql .= " AND (nom = '".$this->db->escape($named)."' OR name_alias = '".$this->db->escape($named)."' OR code_client = '".$this->db->escape($named)."' OR code_fournisseur = '".$this->db->escape($named)."')";
 				$sql .= " LIMIT 2";
 				$resql = $this->db->query($sql);
 				if ($resql && $this->db->num_rows($resql) === 1) {
@@ -7698,7 +7698,7 @@ class ToolApiBridge extends McpTool
 		} else {
 			$sql = "SELECT rowid FROM ".$this->db->prefix()."societe";
 			$sql .= " WHERE entity IN (".getEntity('societe').")";
-			$sql .= " AND (nom = '".$this->db->escape($said)."' OR code_fournisseur = '".$this->db->escape($said)."')";
+			$sql .= " AND (nom = '".$this->db->escape($said)."' OR name_alias = '".$this->db->escape($said)."' OR code_fournisseur = '".$this->db->escape($said)."')";
 			$sql .= " LIMIT 2";
 			$resql = $this->db->query($sql);
 			$obj = ($resql && $this->db->num_rows($resql) === 1) ? $this->db->fetch_object($resql) : null;
