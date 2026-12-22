@@ -275,6 +275,89 @@ if ($date && $dateIsValid) {
 	}
 }
 
+// For MultiCompany PMP per entity: with shared stocks, each warehouse is valued with the PMP of the entity that owns it
+$separatedPMP = (getDolGlobalString('MULTICOMPANY_PRODUCT_SHARING_ENABLED') && getDolGlobalString('MULTICOMPANY_PMP_PER_ENTITY_ENABLED'));
+$values_prod = array();		// Stock value at date, per product and currency
+$pmps_prod = array();		// PMP used for this value, per product, currency and entity
+if ($separatedPMP && $date && $dateIsValid && $mode != 'future' && $usercancreadsupplierprice) {
+	require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
+
+	// Get the entity of each warehouse
+	$entitybywarehouse = array();
+	$resql = $db->query("SELECT w.rowid, w.entity FROM ".MAIN_DB_PREFIX."entrepot as w WHERE w.entity IN (".getEntity('stock').")");
+	if ($resql) {
+		while ($obj = $db->fetch_object($resql)) {
+			$entitybywarehouse[(int) $obj->rowid] = (int) $obj->entity;
+		}
+		$db->free($resql);
+	} else {
+		dol_print_error($db);
+	}
+
+	// Get the PMP of each product, common and per entity
+	$pmpcommon = array();
+	$pmpbyentity = array();
+	$sql = "SELECT p.rowid, p.pmp, pa.entity, pa.pmp as pmpentity";
+	$sql .= " FROM ".MAIN_DB_PREFIX."product as p";
+	$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."product_perentity as pa ON pa.fk_product = p.rowid AND pa.entity IN (".getEntity('stock').")";
+	$sql .= " WHERE p.entity IN (".getEntity('product').")";
+	if ($productid > 0) {
+		$sql .= " AND p.rowid = ".((int) $productid);
+	}
+	if ($search_ref) {
+		$sql .= natural_search("p.ref", $search_ref);
+	}
+	if ($search_nom) {
+		$sql .= natural_search("p.label", $search_nom);
+	}
+	$resql = $db->query($sql);
+	if ($resql) {
+		while ($obj = $db->fetch_object($resql)) {
+			$pmpcommon[(int) $obj->rowid] = (float) $obj->pmp;
+			if (!is_null($obj->pmpentity)) {
+				$pmpbyentity[(int) $obj->rowid][(int) $obj->entity] = (float) $obj->pmpentity;
+			}
+		}
+		$db->free($resql);
+	} else {
+		dol_print_error($db);
+	}
+	$resql = null;	// so the free() at the end of the page does not run on an already closed result
+
+	$currencybyentity = array();
+	foreach ($pmpcommon as $tmpproductid => $tmppmpcommon) {
+		$tmpstocks = empty($stock_prod_warehouse[$tmpproductid]) ? array() : $stock_prod_warehouse[$tmpproductid];
+		$tmpmovements = empty($movements_prod_warehouse[$tmpproductid]) ? array() : $movements_prod_warehouse[$tmpproductid];
+		// A warehouse emptied since the date may have movements but no more stock line
+		foreach (array_keys($tmpstocks + $tmpmovements) as $tmpwarehouseid) {
+			if (!isset($entitybywarehouse[$tmpwarehouseid])) {
+				continue;
+			}
+			$tmpentity = $entitybywarehouse[$tmpwarehouseid];
+			// A product may have no row yet in llx_product_perentity (rows are created on the
+			// first stock movement), so fall back on the global p.pmp like Product::fetch() does.
+			$tmppmp = isset($pmpbyentity[$tmpproductid][$tmpentity]) ? $pmpbyentity[$tmpproductid][$tmpentity] : $tmppmpcommon;
+			$tmpstock = (float) price2num((isset($tmpstocks[$tmpwarehouseid]) ? $tmpstocks[$tmpwarehouseid] : 0) - (isset($tmpmovements[$tmpwarehouseid]) ? $tmpmovements[$tmpwarehouseid] : 0), 'MS');
+			if (empty($tmpstock) || empty($tmppmp)) {
+				continue;
+			}
+			if (!isset($currencybyentity[$tmpentity])) {
+				$tmpcurrency = dolibarr_get_const($db, 'MAIN_MONNAIE', $tmpentity);
+				$currencybyentity[$tmpentity] = ($tmpcurrency ? $tmpcurrency : $conf->currency);
+			}
+			$tmpcurrency = $currencybyentity[$tmpentity];
+			$values_prod[$tmpproductid][$tmpcurrency] = (isset($values_prod[$tmpproductid][$tmpcurrency]) ? $values_prod[$tmpproductid][$tmpcurrency] : 0) + $tmpstock * $tmppmp;
+			$pmps_prod[$tmpproductid][$tmpcurrency][$tmpentity] = $tmppmp;
+		}
+	}
+	$stockcurrencies = array_values(array_unique($currencybyentity));
+} else {
+	$stockcurrencies = array();
+}
+$showtotalvalue = (count($stockcurrencies) <= 1);	// Amounts in different currencies can't be added
+$showcurrency = (!$showtotalvalue || (count($stockcurrencies) == 1 && $stockcurrencies[0] != $conf->currency));
+$totalcurrency = ($showcurrency && $showtotalvalue ? $stockcurrencies[0] : '');
+
 
 /*
  * View
@@ -288,18 +371,28 @@ $num = 0;
 
 $title = $langs->trans('StockAtDate');
 
-// For MultiCompany PMP per entity
-$separatedPMP = (getDolGlobalString('MULTICOMPANY_PRODUCT_SHARING_ENABLED') && getDolGlobalString('MULTICOMPANY_PMP_PER_ENTITY_ENABLED'));
-// COALESCE: a product may have no row yet in llx_product_perentity (rows are created on the
-// first stock movement), so fall back on the global p.pmp like Product::fetch() does.
-$sql = "SELECT p.rowid, p.ref, p.label, p.description, p.price, ".($separatedPMP ? "COALESCE(pa.pmp, p.pmp)" : "p.pmp")." as pmp,";
+$sql = "SELECT p.rowid, p.ref, p.label, p.description, p.price, p.pmp,";
 $sql .= ' p.price_ttc, p.price_base_type, p.fk_product_type, p.desiredstock, p.seuil_stock_alerte,';
 $sql .= ' p.tms as datem, p.duration, p.tobuy, p.stock, ';
+if ($separatedPMP) {
+	$sql .= " (SELECT SUM(COALESCE(pa.pmp, p.pmp) * psv.reel) FROM ".MAIN_DB_PREFIX."product_stock as psv";
+	$sql .= " INNER JOIN ".MAIN_DB_PREFIX."entrepot as ev ON ev.rowid = psv.fk_entrepot AND ev.entity IN (".getEntity('stock').")";
+	$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."product_perentity as pa ON pa.fk_product = psv.fk_product AND pa.entity = ev.entity";
+	$sql .= " WHERE psv.fk_product = p.rowid";
+	if (!empty($search_fk_warehouse)) {
+		$sql .= " AND psv.fk_entrepot IN (".$db->sanitize(implode(",", $search_fk_warehouse)).")";
+	}
+	$sql .= ") as currentvalue,";
+} elseif (!empty($search_fk_warehouse)) {
+	$sql .= " SUM(p.pmp * ps.reel) as currentvalue,";
+} else {
+	$sql .= " SUM(p.pmp * p.stock) as currentvalue,";
+}
 if (!empty($search_fk_warehouse)) {
-	$sql .= " SUM(".($separatedPMP ? "COALESCE(pa.pmp, p.pmp)" : "p.pmp")." * ps.reel) as currentvalue, SUM(p.price * ps.reel) as sellvalue";
+	$sql .= " SUM(p.price * ps.reel) as sellvalue";
 	$sql .= ', SUM(ps.reel) as stock_reel';
 } else {
-	$sql .= " SUM(".($separatedPMP ? "COALESCE(pa.pmp, p.pmp)" : "p.pmp")." * p.stock) as currentvalue, SUM(p.price * p.stock) as sellvalue";
+	$sql .= " SUM(p.price * p.stock) as sellvalue";
 }
 // Add fields from hooks
 $parameters = array();
@@ -311,9 +404,6 @@ $sqlfields = $sql;
 $sql .= ' FROM '.MAIN_DB_PREFIX.'product as p';
 if (!empty($search_fk_warehouse)) {
 	$sql .= ' LEFT JOIN '.MAIN_DB_PREFIX.'product_stock as ps ON p.rowid = ps.fk_product AND ps.fk_entrepot IN ('.$db->sanitize(implode(",", $search_fk_warehouse)).")";
-}
-if ($separatedPMP) {
-	$sql .= ' LEFT JOIN '.MAIN_DB_PREFIX.'product_perentity as pa ON pa.fk_product = p.rowid AND pa.entity = '.((int) $conf->entity);
 }
 // Add fields from hooks
 $parameters = array();
@@ -340,9 +430,6 @@ $sql .= $hookmanager->resPrint;
 
 $sqlGroupBy = ' GROUP BY p.rowid, p.ref, p.label, p.description, p.price, p.pmp, p.price_ttc, p.price_base_type, p.fk_product_type, p.desiredstock, p.seuil_stock_alerte,';
 $sqlGroupBy .= ' p.tms, p.duration, p.tobuy, p.stock';
-if ($separatedPMP) {
-	$sqlGroupBy .= ', pa.pmp';
-}
 
 $parameters = array('sqlGroupBy' => $sqlGroupBy);
 $reshook = $hookmanager->executeHooks('printFieldListGroupBy', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
@@ -704,7 +791,21 @@ while ($i < ($limit ? min($num, $limit) : $num)) {
 		}
 
 
+		// Stock value, one amount per currency (only one, except when PMP per entity is used and the entities have different currencies)
+		if ($separatedPMP) {
+			$estimatedvalues = empty($values_prod[$objp->rowid]) ? array() : $values_prod[$objp->rowid];
+		} else {
+			$estimatedvalues = array($conf->currency => $stock * $objp->pmp);
+		}
+		$estimatedvalue = array_sum($estimatedvalues);	// Has a meaning only if $showtotalvalue is true
+
 		if ($ext == 'csv') {
+			$csvvalues = array();
+			foreach ($estimatedvalues as $tmpcurrency => $tmpvalue) {
+				if (price2num($tmpvalue, 'MT')) {
+					$csvvalues[] = price2num($tmpvalue, 'MT').($showcurrency ? ' '.$tmpcurrency : '');
+				}
+			}
 			if ($mode == 'future') {
 				print implode(";", array(
 					'"'.$objp->ref.'"',
@@ -718,12 +819,12 @@ while ($i < ($limit ? min($num, $limit) : $num)) {
 					'"'.$objp->ref.'"',
 					'"'.$objp->label.'"',
 					'"'.price(price2num($stock, 'MS')).'"',
-					($usercancreadsupplierprice ? (price2num($stock * $objp->pmp, 'MT') ? '"'.price2num($stock * $objp->pmp, 'MT').'"' : '') : ''),
+					($usercancreadsupplierprice && count($csvvalues) ? '"'.implode(' + ', $csvvalues).'"' : ''),
 					(!getDolGlobalString('PRODUIT_MULTIPRICES') && !getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES')) ? '"'.price2num($stock * $objp->price, 'MT').'"' : '"'.$langs->trans("Variable").'('.$langs->trans("OptionMULTIPRICESIsOn").')"',
 					"$nbofmovement",
 					'"'.price2num($currentstock, 'MS').'"'))."\r\n";
 				if ($usercancreadsupplierprice) {
-					$totalbuyingprice += $stock * $objp->pmp;
+					$totalbuyingprice += $estimatedvalue;
 				}
 				$totalsellingprice += $stock * $objp->price;
 			}
@@ -762,14 +863,25 @@ while ($i < ($limit ? min($num, $limit) : $num)) {
 				print '<td class="right">'.($stock ? price(price2num($stock, 'MS')) : ('<span class="opacitymedium">0</span>')).'</td>';
 
 				// PMP value
-				$estimatedvalue = $stock * $objp->pmp;
 				if ($usercancreadsupplierprice) {
-					print '<td class="right" title="'.dolPrintHTMLForAttribute($langs->trans("AverageUnitPricePMPShort").' ('.$langs->trans("Currently").'): '.price(price2num($objp->pmp, 'MU'), 1)).'">';
-					if (price2num($estimatedvalue, 'MT')) {
-						print '<span class="amount">'.price(price2num($estimatedvalue, 'MT'), 1).'</span>';
+					$pmpstoshow = array();
+					if ($separatedPMP) {
+						foreach ((empty($pmps_prod[$objp->rowid]) ? array() : $pmps_prod[$objp->rowid]) as $tmpcurrency => $tmppmps) {
+							foreach ($tmppmps as $tmppmp) {
+								$pmpstoshow[] = price(price2num($tmppmp, 'MU'), 1).($showcurrency ? ' '.$tmpcurrency : '');
+							}
+						}
 					} else {
-						print '';
+						$pmpstoshow[] = price(price2num($objp->pmp, 'MU'), 1);
 					}
+					print '<td class="right"'.(count($pmpstoshow) ? ' title="'.dolPrintHTMLForAttribute($langs->trans("AverageUnitPricePMPShort").' ('.$langs->trans("Currently").'): '.implode(' / ', array_unique($pmpstoshow))).'"' : '').'>';
+					$amountstoshow = array();
+					foreach ($estimatedvalues as $tmpcurrency => $tmpvalue) {
+						if (price2num($tmpvalue, 'MT')) {
+							$amountstoshow[] = '<span class="amount nowraponall">'.price(price2num($tmpvalue, 'MT'), 1).($showcurrency ? ' '.dol_escape_htmltag($tmpcurrency) : '').'</span>';
+						}
+					}
+					print implode('<br>', $amountstoshow);
 					$totalbuyingprice += $estimatedvalue;
 					print '</td>';
 				}
@@ -865,7 +977,7 @@ if ($ext == 'csv') {
 		'"'.$langs->trans("Totalforthispage").'"',
 		'',
 		'',
-		'"'.($usercancreadsupplierprice ? price2num($totalbuyingprice, 'MT') : '').'"',
+		'"'.($usercancreadsupplierprice && $showtotalvalue ? price2num($totalbuyingprice, 'MT').($totalcurrency ? ' '.$totalcurrency : '') : '').'"',
 		(!getDolGlobalString('PRODUIT_MULTIPRICES') && !getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES')) ? '"'.price2num($totalsellingprice, 'MT').'"' : '',
 		'',
 		$productid > 0 ? price2num($totalcurrentstock, 'MS') : '')
@@ -889,7 +1001,7 @@ if ($ext == 'csv') {
 		} else {
 			print '<td></td>';
 			if ($usercancreadsupplierprice) {
-				print '<td class="right">'.price(price2num($totalbuyingprice, 'MT')).'</td>';
+				print '<td class="right">'.($showtotalvalue ? price(price2num($totalbuyingprice, 'MT')).($totalcurrency ? ' '.dol_escape_htmltag($totalcurrency) : '') : '').'</td>';
 			}
 			if (!getDolGlobalString('PRODUIT_MULTIPRICES') && !getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES')) {
 				print '<td class="right">'.price(price2num($totalsellingprice, 'MT')).'</td>';
