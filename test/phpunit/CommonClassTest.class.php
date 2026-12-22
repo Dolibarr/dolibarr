@@ -429,6 +429,7 @@ abstract class CommonClassTest extends TestCase
 		'mrp' => 'Mrp',
 		'multicompany' => null, // Not provided by default, no module tests
 		'multicurrency' => 'MultiCurrency',
+		'multientity' => null, // Not provided by default (external multi-entity module, alternative to multicompany), no module tests
 		'mymodule' => null, // modMyModule - Name used in module builder (avoid false positives)
 		'notification' => 'Notification',
 		'numberwords' => null, // Not provided by default, no module tests
