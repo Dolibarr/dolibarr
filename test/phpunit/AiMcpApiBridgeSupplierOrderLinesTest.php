@@ -35,7 +35,7 @@ class AiMcpApiBridgeSupplierOrderLinesTest extends CommonClassTest
 		global $langs;
 		$langs->setDefaultLang('en_US');
 		$this->actor = new AiSupplierOrderLineUserFixture();
-		$this->bridge = new AiSupplierOrderLineBridgeFixture(null, $this->actor);
+		$this->bridge = new AiSupplierOrderLineBridgeFixture(new AiSupplierOrderConfirmationDbFixture(), $this->actor);
 		AiSupplierOrderLineEndpointFixture::$received = array();
 	}
 
@@ -305,6 +305,21 @@ class AiSupplierOrderLineEndpointFixture
 class AiSupplierOrderConfirmationDbFixture
 {
 	public $sql = '';
+
+	/** @return string */
+	public function prefix()
+	{
+		return MAIN_DB_PREFIX;
+	}
+
+	/**
+	 * @param mixed $result Query result.
+	 * @return int
+	 */
+	public function num_rows($result) // phpcs:ignore PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps -- Implements the DoliDB method name.
+	{
+		return 0;
+	}
 
 	/**
 	 * @param string $value Value to escape.
