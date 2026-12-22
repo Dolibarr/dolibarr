@@ -1400,11 +1400,21 @@ function sanitizeVal($out = '', $check = 'alphanohtml', $filter = null, $options
 	if ($out === null) {
 		$out = '';
 	}
-	// If the check is a scalar check but the value is an array, the parameter is invalid: we return ''
-	// so no unsanitized raw array can reach the caller (the 'array:' prefixed checks are the legit
-	// way to get a sanitized array).
+	// If the check is a scalar check but the value is an array (param sent as name[] or name[key]), we sanitize each
+	// key and value recursively with the same check, so no unsanitized raw array can reach the caller while callers
+	// that read an array with a scalar check (GETPOST('receiver', 'alphawithlgt'), GETPOST('xxx') on a multiselect...)
+	// and nested arrays read with 'array' (sub-arrays are sanitized with 'alphanohtml') keep working.
 	if (is_array($out) && in_array($check, array('aZ', 'aZ09', 'aZ09arobase', 'aZ09comma', 'alpha', 'alphanohtml', 'alphanohtmlquote', 'alphawithlgt'))) {
-		return '';
+		$outarray = array();
+		foreach ($out as $key => $val) {
+			if (!is_int($key)) {
+				// @phan-suppress-next-line UnknownSanitizeType
+				$key = sanitizeVal((string) $key, $check, $filter, $options);
+			}
+			// @phan-suppress-next-line UnknownSanitizeType
+			$outarray[$key] = sanitizeVal($val, $check, $filter, $options);
+		}
+		return $outarray;
 	}
 	switch ($check) {
 		case 'none':
