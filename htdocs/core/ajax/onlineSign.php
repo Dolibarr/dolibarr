@@ -66,6 +66,11 @@ require_once DOL_DOCUMENT_ROOT . '/core/lib/files.lib.php';
 $action = GETPOST('action', 'aZ09');
 
 $signature = GETPOST('signaturebase64');
+if (is_array($signature)) {
+	// A scalar parameter was expected. When the parameter is forged into an array,
+	// sanitizeVal() skips sanitization and arbitrary content could be written on disk.
+	$signature = '';
+}
 // Match the filter the producer uses in newonlinesign.php:97 ('alpha').
 // Refs such as PR2601-0003 contain a dash, which aZ09 strips. After stripping
 // the dash, dol_verifyHash fails because the security key was built from the
