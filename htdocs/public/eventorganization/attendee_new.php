@@ -305,9 +305,12 @@ if (empty($reshook) && $action == 'add' && (!empty($conference->id) && $conferen
 			$errmsg .= $confattendee->error;
 			$errors = array_merge($errors, $confattendee->errors);
 		} elseif (is_array($resultfetchconfattendee) && count($resultfetchconfattendee) > 0) {
-			// Found confattendee
-			$confattendee = array_shift($resultfetchconfattendee);
-			$attendeealreadyexists = true;
+			// Found confattendee, but we refuse to update it: this public page has no proof that the
+			// submitter owns this email address, so accepting an update would allow an attacker to
+			// overwrite the registration of another attendee (IDOR).
+			$langs->load("errors");
+			$error++;
+			$errmsg .= $langs->trans("ErrorEmailAlreadyExists", $email)."<br>\n";
 		} else {
 			// Need to create a confattendee
 			$confattendee->date_creation = dol_now();
