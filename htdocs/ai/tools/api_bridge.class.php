@@ -8821,8 +8821,7 @@ class ToolApiBridge extends McpTool
 			'vatdeclarations' => 'tva',
 			'users' => 'user',
 			'websites' => 'website',
-			'stockmovements' => 'stockmouvement',
-			'objectlinks' => 'link'
+			'stockmovements' => 'stock_mouvement'
 		);
 
 		return $map[$key] ?? '';
