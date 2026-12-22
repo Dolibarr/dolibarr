@@ -244,7 +244,7 @@ if (isModEnabled('tax') && $user->hasRight('tax', 'charges', 'lire')) {
 			print '</td>';
 
 			// Label
-			print '<td class="tdoverflowmax150" title="' . dol_escape_htmltag($obj->label) . '">' . dol_escape_htmltag($obj->label) . '</td>';
+			print '<td class="tdoverflowmax150" title="' . dol_escape_htmltag($obj->label) . '"><span class="spantitle">' . dol_escape_htmltag($obj->label) . '</span></td>';
 
 			// Date
 			$date = $db->jdate($obj->datev);

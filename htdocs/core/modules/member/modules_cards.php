@@ -83,11 +83,14 @@ function members_card_pdf_create($db, $arrayofmembers, $modele, $outputlangs, $o
 	global $conf, $langs;
 	$langs->load("members");
 
-	// Increase limit for PDF build
-	$err = error_reporting();
-	error_reporting(0);
-	@set_time_limit(120);
-	error_reporting($err);
+	// Increase limit for PDF build. Never reduce a higher or unlimited (0) limit: on Windows, the limit counts the real time.
+	$max_execution_time = (int) ini_get('max_execution_time');
+	if ($max_execution_time > 0) {
+		$err = error_reporting();
+		error_reporting(0);
+		@set_time_limit(max(120, $max_execution_time));
+		error_reporting($err);
+	}
 
 	$code = '';
 	$srctemplatepath = '';
@@ -149,7 +152,8 @@ function members_card_pdf_create($db, $arrayofmembers, $modele, $outputlangs, $o
 		// output format that does not support UTF8.
 		$sav_charset_output = $outputlangs->charset_output;
 
-		if ($obj->write_file($arrayofmembers, $outputlangs, $srctemplatepath, 'member', 0, $filename) > 0) {
+		// The loaded class is a member cards template (see pdf_standard_member) whose write_file() accepts the array of members.
+		if ($obj->write_file($arrayofmembers, $outputlangs, $srctemplatepath, 'member', 0, $filename) > 0) {  // @phan-suppress-current-line PhanTypeMismatchArgument
 			$outputlangs->charset_output = $sav_charset_output;
 			return 1;
 		} else {

@@ -152,6 +152,80 @@ class RestAPIExpenseReportTest extends AbstractRestAPITest
 	}
 
 	/**
+	 * Create an internal user whose supervisor is the admin user. It is deleted at end of the test.
+	 *
+	 * @param string							$test	Text to be added to output
+	 * @param array<array{0:string,1:string}>	$rights	List of array(module, perms) to add to the user
+	 * @return array{0:int,1:string}					Id and API key of the user
+	 */
+	private function createUser($test, $rights = array())
+	{
+		global $db, $user;
+
+		$password = 'Ab1-'.bin2hex(random_bytes(8));
+
+		$tmpuser = new User($db);
+		$tmpuser->login = 'testrestexpensereport'.mt_rand(0, 99999999);
+		$tmpuser->lastname = $tmpuser->login;
+		$tmpuser->entity = 1;
+		$tmpuser->fk_user = $user->id;		// So the user is in the hierarchy of the admin user
+
+		// The API server reads the user with its own connection, so it must be committed out of the transaction of the test class
+		$db->commit();
+		$id = $tmpuser->create($user);
+		$resultpassword = ($id > 0 ? $tmpuser->setPassword($user, $password) : '');
+		$tmpuser->addrights(0, 'user', 'self');		// Needed by the login API to generate the API key
+		foreach ($rights as $right) {
+			$tmpuser->addrights(0, $right[0], $right[1]);
+		}
+		$db->begin();
+
+		$this->assertGreaterThan(0, $id, "$test Creation of user failed: ".$tmpuser->error);
+		$this->assertNotEmpty($resultpassword, "$test Password of user not set: ".$tmpuser->error);
+		array_unshift($this->userstodelete, $id);
+
+		$result = $this->getUrl('login', $test, 'GET', array("login" => $tmpuser->login, "password" => $password));
+
+		return array($id, (string) $result['content']['success']['token']);
+	}
+
+	/**
+	 * Create a draft expense report for a user, with the admin user. It is deleted at end of the test.
+	 *
+	 * @param string	$test				Text to be added to output
+	 * @param int		$fk_user_author		Id of the user the expense report is for
+	 * @return int							Id of the expense report
+	 */
+	private function createExpenseReportForUser($test, $fk_user_author)
+	{
+		$data = array(
+			"fk_user_author" => $fk_user_author,
+			"date_debut" => dol_now() - 86400,
+			"date_fin" => dol_now(),
+		);
+		$result = $this->getUrl('expensereports', $test, 'POST', $data);
+		$id = (int) $result['content'];
+		$this->assertGreaterThan(0, $id, "$test Id of expense report is not > 0");
+		array_unshift($this->reportstodelete, $id);
+
+		return $id;
+	}
+
+	/**
+	 * Read the user an expense report is for, with the admin user
+	 *
+	 * @param string	$test	Text to be added to output
+	 * @param int		$id		Id of the expense report
+	 * @return int				Id of the user the expense report is for
+	 */
+	private function getAuthor($test, $id)
+	{
+		$result = $this->getUrl('expensereports/'.$id, $test, 'GET');
+
+		return (int) ($result['content']['fk_user_author'] ?? 0);
+	}
+
+	/**
 	 * Check the status of an expense report
 	 *
 	 * @param int		$id			Id of the expense report
@@ -318,6 +392,68 @@ class RestAPIExpenseReportTest extends AbstractRestAPITest
 
 		$this->getUrl('expensereports/'.$id.'/validate', $test, 'POST', array("notrigger" => 0));
 		$this->assertStatus($id, ExpenseReport::STATUS_VALIDATED, $test);
+	}
+
+	/**
+	 * testRestExpenseReportPutAuthorInHierarchy
+	 *
+	 * @return void
+	 */
+	public function testRestExpenseReportPutAuthorInHierarchy()
+	{
+		global $user;
+
+		$test = "Move an expense report to a user of the hierarchy";
+
+		list($subordinate_id) = $this->createUser($test);
+		$id = $this->createExpenseReportForUser($test, $user->id);
+
+		$result = $this->getUrl('expensereports/'.$id, $test, 'PUT', array("fk_user_author" => $subordinate_id));
+		$this->assertEquals($subordinate_id, (int) ($result['content']['fk_user_author'] ?? 0), "$test Update must return the new user");
+
+		$this->assertEquals($subordinate_id, $this->getAuthor("$test (read after update)", $id), "$test The new user must be stored");
+	}
+
+	/**
+	 * testRestExpenseReportPutAuthorOutsideHierarchy
+	 *
+	 * @return void
+	 */
+	public function testRestExpenseReportPutAuthorOutsideHierarchy()
+	{
+		global $user;
+
+		$test = "Move an expense report to a user outside the hierarchy";
+
+		list($restricted_id, $api_key) = $this->createUser($test, array(array('expensereport', 'lire'), array('expensereport', 'creer')));
+		$id = $this->createExpenseReportForUser($test, $restricted_id);
+
+		// The admin user is the supervisor of the restricted user, so not in his hierarchy
+		$this->getUrl('expensereports/'.$id, $test, 'PUT', array("fk_user_author" => $user->id), 403, $api_key);
+		$this->assertEquals($restricted_id, $this->getAuthor("$test (read after refused update)", $id), "$test The user must not change");
+
+		// Sending the current user is not a change, so the update is allowed
+		$note = "Updated note ".mt_rand(0, 99999999);
+		$result = $this->getUrl('expensereports/'.$id, "$test (same user)", 'PUT', array("fk_user_author" => $restricted_id, "note_public" => $note), 0, $api_key);
+		$this->assertEquals($note, $result['content']['note_public'] ?? null, "$test The note must be updated");
+		$this->assertEquals($restricted_id, (int) ($result['content']['fk_user_author'] ?? 0), "$test The user must not change");
+	}
+
+	/**
+	 * testRestExpenseReportPutAuthorNotFound
+	 *
+	 * @return void
+	 */
+	public function testRestExpenseReportPutAuthorNotFound()
+	{
+		global $user;
+
+		$test = "Move an expense report to a user that does not exist";
+
+		$id = $this->createExpenseReportForUser($test, $user->id);
+
+		$this->getUrl('expensereports/'.$id, $test, 'PUT', array("fk_user_author" => 999999999), 400);
+		$this->assertEquals($user->id, $this->getAuthor("$test (read after refused update)", $id), "$test The user must not change");
 	}
 
 	/**
@@ -826,5 +962,144 @@ class RestAPIExpenseReportTest extends AbstractRestAPITest
 
 		$result = $this->getUrl('expensereports/'.$id, $test, 'GET');
 		$this->assertEquals(10, (float) $result['content']['total_ttc'], "$test Total of the report must not change");
+	}
+
+	/**
+	 * Create an approved expense report of the API user with one line
+	 *
+	 * @param string	$test		Text to be added to output
+	 * @param float		$amount		Amount including tax of the line
+	 * @return int					Id of the expense report
+	 */
+	private function createApprovedExpenseReport($test, $amount)
+	{
+		global $db;
+
+		// Any active expense type, without assuming a given code exists in the dictionary
+		$fk_c_type_fees = 0;
+		$resql = $db->query("SELECT id FROM ".MAIN_DB_PREFIX."c_type_fees WHERE active = 1 ORDER BY id");
+		if ($resql && ($obj = $db->fetch_object($resql))) {
+			$fk_c_type_fees = (int) $obj->id;
+		}
+		$this->assertGreaterThan(0, $fk_c_type_fees, "$test No active expense type");
+
+		$id = $this->createExpenseReport($test);
+
+		$data = array(
+			"date" => dol_now(),
+			"fk_c_type_fees" => $fk_c_type_fees,
+			"qty" => 1,
+			"value_unit" => $amount,
+			"vatrate" => 0,
+			"comments" => "Line created by ".get_class($this),
+		);
+		$this->getUrl('expensereports/'.$id.'/line', $test, 'POST', $data);
+
+		$this->getUrl('expensereports/'.$id.'/validate', $test, 'POST', array("notrigger" => 0));
+		$this->getUrl('expensereports/'.$id.'/approve', $test, 'POST', array("notrigger" => 0));
+		$this->assertStatus($id, ExpenseReport::STATUS_APPROVED, $test);
+
+		return $id;
+	}
+
+	/**
+	 * Mandatory data of a payment, with a bank account when the bank module is enabled
+	 *
+	 * @param string	$test		Text to be added to output
+	 * @param float		$amount		Amount of the payment
+	 * @return array<string,mixed>	Data of the payment
+	 */
+	private function getPaymentData($test, $amount)
+	{
+		global $db, $conf;
+
+		$result = $this->getUrl('users/info', $test, 'GET');
+		$userid = (int) ($result['content']['id'] ?? 0);
+
+		$fk_typepayment = 0;
+		$resql = $db->query("SELECT id FROM ".MAIN_DB_PREFIX."c_paiement WHERE active = 1 ORDER BY id");
+		if ($resql && ($obj = $db->fetch_object($resql))) {
+			$fk_typepayment = (int) $obj->id;
+		}
+		$this->assertGreaterThan(0, $fk_typepayment, "$test No active payment type");
+
+		$data = array(
+			"fk_typepayment" => $fk_typepayment,
+			"datep" => dol_now(),
+			"amounts" => array($userid => $amount),
+			"note_public" => "Payment created by ".get_class($this),
+		);
+
+		if (isModEnabled('bank')) {
+			$ref = "ER".mt_rand(0, 99999999);	// ref is 12 chars max, ref and label must be unique
+			$account = array(
+				"ref" => $ref,
+				"label" => "testRestExpenseReportPayment ".$ref,
+				"type" => 1,
+				"currency_code" => $conf->currency,
+				"country_id" => 1,
+			);
+			$result = $this->getUrl('bankaccounts', $test, 'POST', $account);
+			$this->assertGreaterThan(0, (int) $result['content'], "$test Id of bank account is not > 0");
+			$data["accountid"] = (int) $result['content'];
+		}
+
+		return $data;
+	}
+
+	/**
+	 * A payment is created on the report and the report is set paid once fully paid
+	 *
+	 * @return void
+	 */
+	public function testRestExpenseReportAddPayment()
+	{
+		$test = "Add payments to an approved expense report";
+
+		$id = $this->createApprovedExpenseReport($test, 10);
+
+		$result = $this->getUrl('expensereports/'.$id.'/payments', $test, 'POST', $this->getPaymentData($test, 4));
+		$pid = (int) $result['content'];
+		$this->assertGreaterThan(0, $pid, "$test Id of payment is not > 0");
+
+		$result = $this->getUrl('expensereports/payments/'.$pid, $test, 'GET');
+		$this->assertEquals($id, (int) ($result['content']['fk_expensereport'] ?? 0), "$test Payment must be on expense report ".$id);
+		$this->assertEquals(4, (float) ($result['content']['amount'] ?? 0), "$test Amount of payment");
+		$this->assertStatus($id, ExpenseReport::STATUS_APPROVED, $test);
+
+		// More than the remainder to pay is refused
+		$this->getUrl('expensereports/'.$id.'/payments', $test, 'POST', $this->getPaymentData($test, 7), 400);
+
+		$this->getUrl('expensereports/'.$id.'/payments', $test, 'POST', $this->getPaymentData($test, 6));
+		$this->assertStatus($id, ExpenseReport::STATUS_CLOSED, $test);
+	}
+
+	/**
+	 * The request can not move the payment to another expense report or set server side fields
+	 *
+	 * @return void
+	 */
+	public function testRestExpenseReportAddPaymentOtherReport()
+	{
+		$test = "Add a payment with fk_expensereport of another expense report";
+
+		$id = $this->createApprovedExpenseReport($test, 10);
+		$otherid = $this->createApprovedExpenseReport($test, 10);
+
+		$result = $this->getUrl('users/info', $test, 'GET');
+		$userid = (int) ($result['content']['id'] ?? 0);
+
+		$data = $this->getPaymentData($test, 3);
+		$data["fk_expensereport"] = $otherid;
+		$data["id"] = 999999;
+		$data["fk_user_creat"] = $userid + 1000;
+		$result = $this->getUrl('expensereports/'.$id.'/payments', $test, 'POST', $data);
+		$pid = (int) $result['content'];
+		$this->assertGreaterThan(0, $pid, "$test Id of payment is not > 0");
+		$this->assertNotEquals(999999, $pid, "$test Id of payment must not come from the request");
+
+		$result = $this->getUrl('expensereports/payments/'.$pid, $test, 'GET');
+		$this->assertEquals($id, (int) ($result['content']['fk_expensereport'] ?? 0), "$test Payment must be on expense report ".$id." of the route, not ".$otherid);
+		$this->assertEquals($userid, (int) ($result['content']['fk_user_creat'] ?? 0), "$test Creator of payment must be the API user");
 	}
 }

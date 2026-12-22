@@ -1,0 +1,130 @@
+# Close a new issue that does not follow one of the issue templates of .github/ISSUE_TEMPLATE (Bug report, Feature request, Discussion sheet).
+# "blank_issues_enabled: false" (config.yml) applies only to the web interface, not to the API, gh CLI or mobile app.
+# An issue is valid if, for each required field of a template, it contains "### <label>" followed by a content (like the web form).
+# Required fields are read from the templates. Owner, members, collaborators and bots are not checked.
+# The issue is never reopened automatically, even if its description is edited later.
+name: "Close issues not following an issue template"
+
+on:
+  issues:
+    types: [opened, reopened]
+
+permissions: {} # none
+
+jobs:
+  checktemplate:
+    if: >-
+      github.event.issue.user.type != 'Bot'
+      && !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)
+    permissions:
+      contents: read # to get the issue templates
+      issues: write # to comment, label and close the issue
+    runs-on: ubuntu-latest
+    steps:
+    - name: Get the issue templates
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: .github/ISSUE_TEMPLATE
+        persist-credentials: false
+
+    - name: Check the description of the issue follows one of the templates
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        GH_REPO: ${{ github.repository }}
+        SERVER_URL: ${{ github.server_url }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        ISSUE_NUMBER: ${{ github.event.issue.number }}
+        ISSUE_BODY: ${{ github.event.issue.body }}
+        LABEL: "Issue not following a template"
+      run: |
+        # Data of the issue are read from env vars only, never injected into the script, to avoid shell injection.
+
+        body=$(printf '%s\n' "$ISSUE_BODY" | tr -d '\r')
+
+        # Return 0 if the description contains the heading "### <FIELD>" followed by a content that is not empty and is not
+        # "_No response_" (set by the web form for an empty optional field). The content of the field ends at the heading of
+        # another field of the template ($2: labels separated by newlines), so a "### ..." written inside a field is content.
+        has_field() {
+          FIELD="$1" LABELS="$2" awk '
+            BEGIN {
+              want = tolower(ENVIRON["FIELD"]); infield = 0; found = 0
+              n = split(tolower(ENVIRON["LABELS"]), arr, "\n")
+              for (k = 1; k <= n; k++) { if (arr[k] != "") { labels[arr[k]] = 1 } }
+            }
+            { line = $0; gsub(/^[[:space:]]+|[[:space:]]+$/, "", line) }
+            /^###[[:space:]]/ {
+              title = line
+              sub(/^###[[:space:]]*/, "", title)
+              title = tolower(title)
+              if (title in labels) {
+                if (infield && title != want) { exit }
+                if (title == want) { infield = 1 }
+                next
+              }
+            }
+            infield && line != "" && line != "_No response_" { found = 1 }
+            END { exit (found ? 0 : 1) }
+          ' <<< "$body"
+        }
+
+        valid=""
+        templates_help=""
+        for file in .github/ISSUE_TEMPLATE/*.yml .github/ISSUE_TEMPLATE/*.yaml; do
+          [[ -f "$file" ]] || continue
+          # An invalid template is ignored by GitHub and would make valid issues be closed, so stop without closing anything
+          if ! yq '.' "$file" > /dev/null; then
+            echo "::error::The template $file is not a valid YAML file. Check skipped."
+            exit 1
+          fi
+          # Ignore config.yml and any file that is not an issue form
+          [[ "$(yq '.body | length' "$file")" -gt 0 ]] || continue
+          name=$(yq '.name' "$file")
+          mapfile -t fields < <(yq '.body[] | select(.type != "markdown" and .validations.required == true) | .attributes.label' "$file")
+          labels=$(yq '.body[] | select(.type != "markdown") | .attributes.label' "$file")
+          if [[ ${#fields[@]} -eq 0 ]]; then
+            echo "::warning::The template $file has no required field. It is ignored."
+            continue
+          fi
+
+          # shellcheck disable=SC2016 # The backticks are markdown, not a command substitution
+          list=$(printf '`### %s`, ' "${fields[@]}")
+          templates_help+="- **${name}**: ${list%, }"$'\n'
+
+          missing=()
+          for field in "${fields[@]}"; do
+            has_field "$field" "$labels" || missing+=("$field")
+          done
+          if [[ ${#missing[@]} -eq 0 ]]; then
+            valid="$name"
+            break
+          fi
+          echo "Template '$name': required fields missing or empty: $(printf "'%s' " "${missing[@]}")"
+        done
+
+        # Never close an issue if no template could be read
+        if [[ -z "$valid" && -z "$templates_help" ]]; then
+          echo "::error::No issue template with required fields found into .github/ISSUE_TEMPLATE. Check skipped."
+          exit 1
+        fi
+
+        if [[ -n "$valid" ]]; then
+          echo "Issue #$ISSUE_NUMBER follows the template '$valid'."
+          exit 0
+        fi
+
+        comment="This issue has been closed automatically because its description does not follow one of the issue templates of the project.
+
+        Please create a new issue with the web form of one of the templates: ${SERVER_URL}/${GH_REPO}/issues/new/choose
+
+        If you create the issue with the API or the gh CLI, its description must contain, for one of the templates, each of the following headings followed by its content (as the web form does):
+
+        ${templates_help}
+        Note: GitHub Issues is not a support forum. If you have questions about Dolibarr or need help on using the software, please use [the forums](https://www.dolibarr.org/forum.php).
+        See the contributing guidelines: ${SERVER_URL}/${GH_REPO}/blob/${DEFAULT_BRANCH}/.github/CONTRIBUTING.md"
+        # Remove the indentation of the lines of the comment, so they are not rendered as code by GitHub
+        comment=$(printf '%s\n' "$comment" | sed -E 's/^[[:space:]]+//')
+
+        echo "Close issue #$ISSUE_NUMBER: it does not follow any issue template."
+        gh label create "$LABEL" --color d93f0b --description "Issue not following an issue template. Closed as a violation of rules of CONTRIBUTING.md file." >/dev/null 2>&1 || true
+        gh issue edit "$ISSUE_NUMBER" --add-label "$LABEL"
+        gh issue close "$ISSUE_NUMBER" --reason "not planned" --comment "$comment"

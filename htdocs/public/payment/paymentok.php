@@ -2,7 +2,7 @@
 /* Copyright (C) 2001-2002	Rodolphe Quiedeville	<rodolphe@quiedeville.org>
  * Copyright (C) 2006-2013	Laurent Destailleur		<eldy@users.sourceforge.net>
  * Copyright (C) 2012		Regis Houssin			<regis.houssin@inodbox.com>
- * Copyright (C) 2021-2023	Waël Almoman			<info@almoman.com>
+ * Copyright (C) 2021-2026	Waël Almoman			<info@almoman.com>
  * Copyright (C) 2021		Maxime Demarest			<maxime@indelog.fr>
  * Copyright (C) 2021		Dorian Vabre			<dorian.vabre@gmail.com>
  * Copyright (C) 2024-2025  Frédéric France         <frederic.france@free.fr>
@@ -166,6 +166,8 @@ $onlinepaymentsessionid = $onlinepaymentsessionservice = ''; // ID and service o
 $PAYMENTSTATUS = $TRANSACTIONID = $LONGTRANSACTIONID = $TAXAMT = $NOTE = '';
 // If payment is ko
 $ErrorCode = $ErrorShortMsg = $ErrorLongMsg = $ErrorSeverityCode = '';
+$voucherdetails = null;	// Details of a Stripe voucher (Multibanco, OXXO, Boleto...) still waiting to be paid
+$ispaymentpending = false;	// True when the payment gateway reports the payment as still in progress (nothing is recorded and it is not an error)
 
 
 $object = new stdClass(); // For triggers
@@ -231,8 +233,8 @@ $conf->dol_hide_topmenu = 1;
 $conf->dol_hide_leftmenu = 1;
 
 
-// Show header
-if (empty($doactionsthenredirect)) {
+// Show header (also shown when the payment is pending, so the waiting message is visible even when a redirect was expected)
+if (empty($doactionsthenredirect) || $ispaymentpending) {
 	$replacemainarea = (empty($conf->dol_hide_leftmenu) ? '<div>' : '').'<div>';
 	llxHeader($head, $langs->trans("PaymentForm"), '', '', 0, 0, '', '', '', 'onlinepaymentbody', $replacemainarea);
 
@@ -452,7 +454,7 @@ if (isModEnabled('stripe') && $paymentmethod === 'stripe') {
 	}
 
 	// Check on payment platform that the payment has been really validated
-	if (!$error && $TRANSACTIONID) {
+	if ($TRANSACTIONID) {
 		// Stripe payment verification via Stripe API
 		try {
 			include_once DOL_DOCUMENT_ROOT.'/stripe/class/stripe.class.php';
@@ -496,9 +498,26 @@ if (isModEnabled('stripe') && $paymentmethod === 'stripe') {
 					dol_syslog($errmsg, LOG_ERR, 0, '_payment');
 				}
 				if ($paymentIntent->status !== 'succeeded') {
-					$error++;
-					$errmsg = 'Stripe payment not succeeded. Status: ' . $paymentIntent->status;
-					dol_syslog($errmsg, LOG_ERR, 0, '_payment');
+					// Classify the PaymentIntent status read from the API (redirect_status is never used here):
+					// 'processing', and 'requires_action' with an asynchronous next_action (redirect_to_url
+					// for Twint/Bancontact..., *_display_details for a voucher), mean the payment is pending
+					// on the gateway side. A 3DS challenge (use_stripe_sdk) or a missing next_action means
+					// the customer abandoned the authentication, so it stays an error.
+					$nextaction = $paymentIntent->next_action;
+					$nextactiontype = (empty($nextaction) ? '' : (string) $nextaction->type);
+					if ($paymentIntent->status === 'processing'
+						|| ($paymentIntent->status === 'requires_action' && ($nextactiontype === 'redirect_to_url' || preg_match('/_display_details$/', $nextactiontype)))) {
+						$ispaymentpending = true;
+						dol_syslog('Stripe PaymentIntent '.$TRANSACTIONID.' is pending (status='.$paymentIntent->status.($nextactiontype ? ', next_action='.$nextactiontype : '').'), nothing is recorded yet', LOG_DEBUG, 0, '_payment');
+						if (preg_match('/_display_details$/', $nextactiontype)) {
+							// A voucher (Multibanco, OXXO, Boleto, Konbini...) is paid later: keep its details to display them
+							$voucherdetails = $nextaction->{$nextactiontype};
+						}
+					} else {
+						$error++;
+						$errmsg = 'Stripe payment not succeeded. Status: ' . $paymentIntent->status . ($nextactiontype ? ' (next_action: '.$nextactiontype.')' : '');
+						dol_syslog($errmsg, LOG_ERR, 0, '_payment');
+					}
 				}
 
 				// Get $customerid and $pkey to forge $LONGTRANSACTIONID
@@ -537,10 +556,10 @@ if (isModEnabled('stripe') && $paymentmethod === 'stripe') {
 		setEventMessages($errmsg, null, 'errors');
 	}
 
-	if (!$error) {
+	if (!$error && !$ispaymentpending) {
 		$ispaymentok = true; // We will do the rest of code
 	} else {
-		$ispaymentok = false; // We won't do the rest of code
+		$ispaymentok = false; // We won't do the rest of code (also when the payment is only pending)
 	}
 }
 
@@ -1112,7 +1131,8 @@ if ($ispaymentok) {
 		/** @var Facture $object */
 		$result = $object->fetch((int) $tmptag['INV']);
 		if ($result) {
-			$FinalPaymentAmt = $_SESSION["FinalPaymentAmt"];
+			// $FinalPaymentAmt is the amount already verified against the payment platform (recorded into llx_onlinepayment_session for Stripe).
+			// We must not reload it from the PHP session, that can be poisoned with a second payment request.
 
 			$paymentTypeId = 0;
 			if ($paymentmethod === 'paybox') {
@@ -1258,7 +1278,8 @@ if ($ispaymentok) {
 		if ($result) {
 			dol_syslog("We have loaded the order id=".$object->id." to use to create the invoice", LOG_DEBUG, 0, '_payment');
 
-			$FinalPaymentAmt = $_SESSION["FinalPaymentAmt"];
+			// $FinalPaymentAmt is the amount already verified against the payment platform (recorded into llx_onlinepayment_session for Stripe).
+			// We must not reload it from the PHP session, that can be poisoned with a second payment request.
 
 			$paymentTypeId = 0;
 			if ($paymentmethod == 'paybox') {
@@ -1307,7 +1328,12 @@ if ($ispaymentok) {
 
 						$object->classifyBilled($user);		// The invoice has been created from the order so total is the same, so we can classify order to billed (even if payment may be partial).
 
-						$invoice->validate($user);			// This may re-classify all linked orders to billed (done previously) if amount of invoice is ok by triggers, depending on the workflow module setup.
+						$result = $invoice->validate($user);			// This may re-classify all linked orders to billed (done previously) if amount of invoice is ok by triggers, depending on the workflow module setup.
+						if ($result < 0) {
+							$postactionmessages[] = 'Failed to validate invoice: '.$invoice->error.' '.implode("<br>\n", $invoice->errors);
+							$ispostactionok = -1;
+							$error++;
+						}
 
 						// Creation of payment line (warning: if amount has been modified on page, the payment may be partial)
 						include_once DOL_DOCUMENT_ROOT . '/compta/paiement/class/paiement.class.php';
@@ -1791,7 +1817,8 @@ if ($ispaymentok) {
 		$object = new Facture($db);
 		$result = $object->fetch((int) $ref);  // @phan-suppress-current-line PhanPluginSuspiciousParamPosition
 		if ($result) {
-			$FinalPaymentAmt = $_SESSION["FinalPaymentAmt"];
+			// $FinalPaymentAmt is the amount already verified against the payment platform (recorded into llx_onlinepayment_session for Stripe).
+			// We must not reload it from the PHP session, that can be poisoned with a second payment request.
 
 			$paymentTypeId = 0;
 			if ($paymentmethod == 'paybox') {
@@ -2009,7 +2036,8 @@ if ($ispaymentok) {
 		$object = new Contrat($db);
 		$result = $object->fetch((int) $tmptag['CON']);
 		if ($result) {
-			$FinalPaymentAmt = $_SESSION["FinalPaymentAmt"];
+			// $FinalPaymentAmt is the amount already verified against the payment platform (recorded into llx_onlinepayment_session for Stripe).
+			// We must not reload it from the PHP session, that can be poisoned with a second payment request.
 
 			$paymentTypeId = 0;
 			if ($paymentmethod == 'paybox') {
@@ -2050,7 +2078,12 @@ if ($ispaymentok) {
 					$result = $invoice->createFromContract($object, $user, array((int) $contract_lines));
 					if ($result > 0) {
 						// $object->classifyBilled($user);
-						$invoice->validate($user);
+						$result = $invoice->validate($user);
+						if ($result < 0) {
+							$postactionmessages[] = 'Failed to validate invoice: '.$invoice->error.' '.implode("<br>\n", $invoice->errors);
+							$ispostactionok = -1;
+							$error++;
+						}
 						// Creation of payment line
 						include_once DOL_DOCUMENT_ROOT . '/compta/paiement/class/paiement.class.php';
 						$paiement = new Paiement($db);
@@ -2165,7 +2198,7 @@ if ($ispaymentok) {
 	}
 }
 
-dol_syslog("ispaymentok=".$ispaymentok." ispostactionok=".$ispostactionok." doactionsthenredirect=".$doactionsthenredirect, LOG_DEBUG, 0, '_payment');
+dol_syslog("ispaymentok=".$ispaymentok." ispaymentpending=".$ispaymentpending." ispostactionok=".$ispostactionok." doactionsthenredirect=".$doactionsthenredirect, LOG_DEBUG, 0, '_payment');
 
 if ($ispaymentok) {
 	// Get on url call
@@ -2202,7 +2235,7 @@ if ($ispaymentok) {
 
 
 // Show result message
-if (empty($doactionsthenredirect)) {
+if (empty($doactionsthenredirect) || $ispaymentpending) {
 	if ($ispaymentok) {
 		print $langs->trans("YourPaymentHasBeenRecorded")."<br>\n";
 		if ($TRANSACTIONID) {
@@ -2255,6 +2288,20 @@ if (empty($doactionsthenredirect)) {
 				print "<br>\n";
 				print "Please, send a screenshot of this page to ".$mysoc->email."<br>\n";
 			}
+		}
+	} elseif ($ispaymentpending) {
+		// The payment is still in progress on the payment gateway side: this is not an error and nothing is recorded yet
+		if (!empty($voucherdetails)) {
+			// A voucher (Multibanco, OXXO, Boleto, Konbini...) must still be paid by the customer
+			print $langs->trans('StripeVoucherPending')."<br>\n";
+			if (!empty($voucherdetails->hosted_voucher_url)) {
+				print '<a href="'.dolPrintHTMLForAttributeUrl((string) $voucherdetails->hosted_voucher_url).'" target="_blank" rel="noopener noreferrer">'.$langs->trans('StripeVoucherShow').'</a><br>'."\n";
+			}
+		} else {
+			print $langs->trans('StripePaymentPending')."<br>\n";
+		}
+		if ($TRANSACTIONID) {
+			print $langs->trans("ThisIsTransactionId")." : ".dol_escape_htmltag($TRANSACTIONID)."<br><br>\n";
 		}
 	} else {
 		print $langs->trans('DoExpressCheckoutPaymentAPICallFailed')."<br>\n";
@@ -2384,7 +2431,8 @@ if ($ispaymentok) {
 			//dol_syslog("Failed to send EMail to ".$sendto, LOG_ERR, 0);
 		}
 	}
-} else {
+} elseif (!$ispaymentpending) {
+	// When the payment is only pending, no PAYMENTONLINE_PAYMENT_KO trigger and no failure email are sent
 	$sendemail = getDolGlobalString('ONLINE_PAYMENT_SENDEMAIL');
 
 	// Get on url call
@@ -2457,12 +2505,15 @@ if ($ispaymentok && $onlinepaymentsessionid) {
 }
 
 // Clean session variables to avoid duplicate actions if post is resent
-unset($_SESSION["FinalPaymentAmt"]);
-unset($_SESSION["TRANSACTIONID"]);
+// (they are kept when the payment is only pending, so the page can be reloaded to check the payment status again)
+if (!$ispaymentpending) {
+	unset($_SESSION["FinalPaymentAmt"]);
+	unset($_SESSION["TRANSACTIONID"]);
+}
 
 
 // Close page content id="dolpaymentdiv"
-if (empty($doactionsthenredirect)) {
+if (empty($doactionsthenredirect) || $ispaymentpending) {
 	print "\n</div>\n";
 
 	print "<!-- Info for payment: FinalPaymentAmt=".dol_escape_htmltag($FinalPaymentAmt)." paymentTypeId=".dol_escape_htmltag((string) $paymentTypeId)." currencyCodeType=".dol_escape_htmltag($currencyCodeType)." -->\n";
@@ -2470,7 +2521,7 @@ if (empty($doactionsthenredirect)) {
 
 
 // Show footer
-if (empty($doactionsthenredirect)) {
+if (empty($doactionsthenredirect) || $ispaymentpending) {
 	htmlPrintOnlineFooter($mysoc, $langs, 0, $suffix);
 
 	llxFooter('', 'public');
@@ -2497,8 +2548,8 @@ if (!empty($doactionsthenredirect)) {
 		dol_syslog("Now do a redirect using a Location: ".$ext_urlok, LOG_DEBUG, 0, '_payment');
 		header("Location: ".$ext_urlok);
 		exit;
-	} else {
-		// Redirect to an error page
+	} elseif (!$ispaymentpending) {
+		// Redirect to an error page (not done when the payment is only pending: the pending message is shown instead)
 		$randomseckey = getRandomPassword(true, null, 20);
 		$_SESSION['paymentkosessioncode'] = $randomseckey;		// key propagated between paymentok.php to another page like a paymentko of the website.
 
