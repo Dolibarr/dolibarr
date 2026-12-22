@@ -677,6 +677,31 @@ if (GETPOSTISSET('THEME_SATURATE_RATIO')) {
 	margin-bottom: 0px;
 	margin-<?php echo $left; ?>: 10px;
 }
+/* Home page opened dashboard: use a grid so all thumbs have the same width and height,
+   are always spaced by the same horizontal and vertical gap and each full line reaches the right border. */
+.opened-dash-board-wrap .box-flex-container {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+	grid-auto-rows: 1fr;
+	gap: 20px 20px;
+	width: 100%;
+	margin: 0;
+}
+.opened-dash-board-wrap .box-flex-item {
+	width: auto;
+	min-width: 0;
+	margin: 0 !important;	/* !important to override the margin rule of media query for small screens */
+}
+.opened-dash-board-wrap .box-flex-item.filler {
+	display: none;
+}
+.opened-dash-board-wrap .box-flex-item-with-margin, .opened-dash-board-wrap .info-box {
+	height: 100%;
+	box-sizing: border-box;	/* So the border added on small screens does not make the thumb overflow its grid cell */
+}
+.opened-dash-board-wrap .info-box {
+	margin-bottom: 0;	/* Spacing between thumbs is now managed by the grid gap */
+}
 .kanbanlabel {
 	background: var(--colorbacktitle1);
 	padding: 5px;

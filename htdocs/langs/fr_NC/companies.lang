@@ -1,3 +1,12 @@
 # Dolibarr language file - Source file is en_US - companies
 VATIsUsed=Assujetti à la TGC
 VATIsNotUsed=Non assujetti à la TGC
+VATIsUsedWhenSelling=Ceci définit si un tiers inclut une taxe de vente (tgc) ou non lorsqu'il fait une facture à ses propres clients
+VATReverseCharge=Autoliquidation de la TGC
+VATReverseChargeByDefault=Autoliquidation de la TGC par défaut
+VATReverseChargeByDefaultDesc=Sur facture fournisseur, l'autoliquidation de la TGC est utilisée par défaut
+VATIntra=Numéro de TGC
+VATIntraShort=Numéro TGC
+VATPaymentFrequency=Fréquence de paiement de la TGC
+ProfId1NC=Ridet
+ProfId2NC=RCS

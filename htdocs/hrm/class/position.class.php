@@ -882,11 +882,14 @@ class Position extends CommonObject
 			$vacantId = $keyprefix.$key.'vacant'.$keysuffix;
 
 			$out = parent::showInputField(null, $key, $value, $moreparam, $keysuffix, $keyprefix, $morecss);
-			$out .= '<label class="nowrap position-fk-user classfortooltip" title="'.dolPrintHTMLForAttribute($langs->trans('VacantCheckboxHelper')).'"><input type="checkbox" id="'.$vacantId.'" name="'.$vacantId.'">&nbsp;'.$langs->trans("Vacant").'</label>'; ?>
+			$out .= '<label class="nowrap position-fk-user classfortooltip" title="'.dolPrintHTMLForAttribute($langs->trans('VacantCheckboxHelper')).'"><input type="checkbox" id="'.$vacantId.'" name="'.$vacantId.'"'.(GETPOST($vacantId, 'alphanohtml') === 'on' && !GETPOST('button_removefilter', 'alpha') && !GETPOST('button_removefilter_x', 'alpha') && !GETPOST('button_removefilter.x', 'alpha') ? ' checked' : '').'>&nbsp;'.$langs->trans("Vacant").'</label>'; ?>
 			<script type="text/javascript">
 				$(document).ready(function () {
 					var checkbox = $('#<?php print $vacantId; ?>');
 					var searchfkuser = $('#<?php print $keyprefix.$key.$keysuffix; ?>');
+					if (checkbox.prop('checked')) {
+						searchfkuser.prop('disabled', 1);
+					}
 					checkbox.click(function () {
 						if (checkbox.prop('checked')) {
 							searchfkuser.val(0).trigger('change');

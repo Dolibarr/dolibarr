@@ -99,6 +99,9 @@ if (!isModEnabled('webhook')) {
 if (!$permissiontoread) {
 	accessforbidden();
 }
+if ($object->id > 0 && isMultiEntity() && !in_array($object->entity, explode(',', getEntity($object->element)))) {
+	accessforbidden();
+}
 
 
 /*

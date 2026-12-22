@@ -1504,7 +1504,7 @@ class Memo extends CommonObject
 	{
 		return array(
 			// Index pages
-			'accountancyindex' => array('modules' => 'accounting|comptabilite|asset|intracommreport', 'rights' => array(array('compta', 'resultat', 'lire'), array('accounting', 'comptarapport', 'lire'), array('accounting', 'mouvements', 'lire'), array('asset', 'read'), array('intracommreport', 'read'))),
+			'accountancyindex' => array('modules' => 'accounting|comptabilite|asset|intracommreport', 'rights' => array(array('compta', 'resultat', 'lire'), array('accounting', 'comptarapport', 'lire'), array('accounting', 'mouvements', 'lire'), array('accounting', 'chartofaccount'), array('accounting', 'bind', 'write'), array('asset', 'read'), array('intracommreport', 'read'))),
 			'activityindex' => array('modules' => 'project', 'rights' => array(array('projet', 'lire'))),
 			'categoryindex' => array('modules' => 'category', 'rights' => array(array('categorie', 'lire'))),
 			'commercialindex' => array('modules' => 'societe', 'rights' => array(array('societe', 'lire'))),

@@ -25,6 +25,7 @@
  * Copyright (C) 2026		Anthony Berton		<anthony.berton@bb2a.fr>
 
  * Copyright (C) 2026		José MARTINEZ			<jose.martinez@pichinov.com>
+ * Copyright (C) 2026		Joachim Kueter			<git-jk@bloxera.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -1013,14 +1014,14 @@ abstract class CommonObject
 			$sql .= " AND ref_ext = '".$db->escape($ref_ext)."'";
 		} else {
 			$error = 'ErrorWrongParameters';
-			dol_syslog(get_class()."::isExistingObject ".$error, LOG_ERR);
+			dol_syslog(self::class."::isExistingObject ".$error, LOG_ERR);
 			return -1;
 		}
 		if ($ref || $ref_ext) {		// Because the same ref can exists in 2 different entities, we force the current one in priority
 			$sql .= " AND entity = ".((int) $conf->entity);
 		}
 
-		dol_syslog(get_class()."::isExistingObject", LOG_DEBUG);
+		dol_syslog(self::class."::isExistingObject", LOG_DEBUG);
 		$resql = $db->query($sql);
 		if ($resql) {
 			$num = $db->num_rows($resql);
@@ -1939,7 +1940,7 @@ abstract class CommonObject
 	{
 		global $langs;
 
-		$langs->loadLangs(array('bills', 'contracts', 'interventions', 'orders', 'projects', 'propal', 'ticket', 'agenda'));
+		$langs->loadLangs(array('bills', 'contracts', 'interventions', 'orders', 'projects', 'propal', 'ticket', 'agenda', 'companies', 'eventorganization', 'products', 'resource', 'sendings', 'stocks'));
 
 		$tab = array();
 
@@ -4019,6 +4020,17 @@ abstract class CommonObject
 			// The goal of this part is to reorder all lines, with all children lines sharing the same counter that parents.
 			$rows = array();
 
+			// Some line tables have no fk_parent_line field (contratdet, expensereport_det...). The line class tells it
+			// (declared property or entry in $fields), read without instantiating it. No DDL request (forbidden inside a transaction).
+			// @phan-suppress-next-line PhanUndeclaredProperty
+			$classelementline = property_exists($this, 'class_element_line') ? (string) $this->class_element_line : '';
+			if ($fk_parent_line && $classelementline !== '' && class_exists($classelementline)) {
+				$classvars = get_class_vars($classelementline);
+				if (!property_exists($classelementline, 'fk_parent_line') && empty($classvars['fields']['fk_parent_line'])) {
+					$fk_parent_line = false;
+				}
+			}
+
 			// We first search all lines that are parent lines (for multilevel details lines)
 			$sql = "SELECT rowid FROM ".$this->db->prefix().$this->db->sanitize($this->table_element_line);
 			$sql .= " WHERE ".$this->db->sanitize($this->fk_element)." = ".((int) $this->id);
@@ -4645,6 +4657,10 @@ abstract class CommonObject
 			$total_ht_by_vats  = array();
 			$total_tva_by_vats = array();
 			$total_ttc_by_vats = array();
+			$total_localtax1_by_vats = array();
+			$total_localtax2_by_vats = array();
+			$total_localtax1_base_by_vats = array();
+			$total_localtax2_base_by_vats = array();
 			$this->multicurrency_total_ht = 0;
 			$this->multicurrency_total_tva	= 0;
 			$this->multicurrency_total_ttc	= 0;
@@ -4738,6 +4754,37 @@ abstract class CommonObject
 				$total_tva_by_vats[$obj->vatrate] += $obj->total_tva;
 				$total_ttc_by_vats[$obj->vatrate] += $obj->total_ttc;
 
+				// Key used to group lines that share the same localtax rate and type (independently of the VAT rounding groups)
+				$keylocaltax1 = $obj->vatrate.'_'.$obj->localtax1_tx.'_'.$obj->localtax1_type;
+				$keylocaltax2 = $obj->vatrate.'_'.$obj->localtax2_tx.'_'.$obj->localtax2_type;
+				$applylocaltax1 = 0;
+				$applylocaltax2 = 0;
+				$producttypefordispatch = (isset($obj->product_type) ? (int) $obj->product_type : 0);
+				if (!empty($obj->localtax1_tx) && in_array((string) $obj->localtax1_type, array('2', '4', '6'))
+					&& ($obj->localtax1_type == '2' || ($obj->localtax1_type == '4' && $producttypefordispatch == 0) || ($obj->localtax1_type == '6' && $producttypefordispatch == 1))) {
+					$applylocaltax1 = 1;
+				}
+				if (!empty($obj->localtax2_tx) && in_array((string) $obj->localtax2_type, array('2', '4', '6'))
+					&& ($obj->localtax2_type == '2' || ($obj->localtax2_type == '4' && $producttypefordispatch == 0) || ($obj->localtax2_type == '6' && $producttypefordispatch == 1))) {
+					$applylocaltax2 = 1;
+				}
+				if ($applylocaltax1) {
+					if (!isset($total_localtax1_by_vats[$keylocaltax1])) {
+						$total_localtax1_by_vats[$keylocaltax1] = 0;
+						$total_localtax1_base_by_vats[$keylocaltax1] = 0;
+					}
+					$total_localtax1_by_vats[$keylocaltax1] += $obj->total_localtax1;
+					$total_localtax1_base_by_vats[$keylocaltax1] += price2num($obj->total_ht + $obj->total_tva, 'MT');
+				}
+				if ($applylocaltax2) {
+					if (!isset($total_localtax2_by_vats[$keylocaltax2])) {
+						$total_localtax2_by_vats[$keylocaltax2] = 0;
+						$total_localtax2_base_by_vats[$keylocaltax2] = 0;
+					}
+					$total_localtax2_by_vats[$keylocaltax2] += $obj->total_localtax2;
+					$total_localtax2_base_by_vats[$keylocaltax2] += price2num($obj->total_ht + $obj->total_tva, 'MT');
+				}
+
 				if ($forcedroundingmode == '1') {	// Check if we need adjustment onto line for vat. TODO This works on the company currency but not on foreign currency
 					if ($base_price_type == 'TTC') {
 						$tmpvat = price2num($total_ttc_by_vats[$obj->vatrate] * $obj->vatrate / (100 + $obj->vatrate), 'MT', 1);
@@ -4779,6 +4826,45 @@ abstract class CommonObject
 						} else {
 							$this->total_ttc = (float) price2num($this->total_ttc - (float) $diff, '', 1);
 							$total_ttc_by_vats[$obj->vatrate] = (float) price2num($total_ttc_by_vats[$obj->vatrate] - (float) $diff, '', 1);
+						}
+					}
+
+					// Check if we need adjustment onto line for localtax1 and localtax2, so that, when MAIN_ROUNDOFTOTAL_NOT_TOTALOFROUND is on,
+					// the local taxes are also rounded on the total per group of rates and not as a sum of roundings of each line (see #35382).
+					// The base of a local tax is the total HT + main VAT of the lines of the group (see calcul_price_total).
+					if ($base_price_type != 'TTC' && ($applylocaltax1 || $applylocaltax2)) {
+						$maxdiffforlocaltax = (10 * pow(10, -1 * getDolGlobalInt('MAIN_MAX_DECIMALS_TOT', 0)));
+						if ($applylocaltax1) {
+							$tmplocaltax1 = price2num($total_localtax1_base_by_vats[$keylocaltax1] * $obj->localtax1_tx / 100, 'MT', 1);
+							$difflocaltax1 = price2num($total_localtax1_by_vats[$keylocaltax1] - (float) $tmplocaltax1, 'MT', 1);
+							if ($difflocaltax1 && abs((float) $difflocaltax1) <= $maxdiffforlocaltax) {
+								$sqlfix = "UPDATE ".$this->db->prefix().$this->table_element_line." SET ".$this->db->sanitize($fieldlocaltax1)." = ".price2num($obj->total_localtax1 - (float) $difflocaltax1).", total_ttc = total_ttc - ".price2num((float) $difflocaltax1)." WHERE rowid = ".((int) $obj->rowid);
+								dol_syslog('We found a difference of '.$difflocaltax1.' for line rowid = '.$obj->rowid.' between TotalHTWithVAT('.$total_localtax1_base_by_vats[$keylocaltax1].')*LocalTax1Rate('.$obj->localtax1_tx.')='.$tmplocaltax1.' and total in database='.$total_localtax1_by_vats[$keylocaltax1].". We fix the total_localtax1 and total_ttc of line by running sqlfix = ".$sqlfix);
+								$resqlfix = $this->db->query($sqlfix);
+								if (!$resqlfix) {
+									dol_print_error($this->db, 'Failed to update line');
+								}
+								$this->total_localtax1 = (float) price2num($this->total_localtax1 - (float) $difflocaltax1, '', 1);
+								$total_localtax1_by_vats[$keylocaltax1] = (float) price2num($total_localtax1_by_vats[$keylocaltax1] - (float) $difflocaltax1, '', 1);
+								$this->total_ttc = (float) price2num($this->total_ttc - (float) $difflocaltax1, '', 1);
+								$obj->total_localtax1 = (float) price2num($obj->total_localtax1 - (float) $difflocaltax1, '', 1);
+							}
+						}
+						if ($applylocaltax2) {
+							$tmplocaltax2 = price2num($total_localtax2_base_by_vats[$keylocaltax2] * $obj->localtax2_tx / 100, 'MT', 1);
+							$difflocaltax2 = price2num($total_localtax2_by_vats[$keylocaltax2] - (float) $tmplocaltax2, 'MT', 1);
+							if ($difflocaltax2 && abs((float) $difflocaltax2) <= $maxdiffforlocaltax) {
+								$sqlfix = "UPDATE ".$this->db->prefix().$this->table_element_line." SET ".$this->db->sanitize($fieldlocaltax2)." = ".price2num($obj->total_localtax2 - (float) $difflocaltax2).", total_ttc = total_ttc - ".price2num((float) $difflocaltax2)." WHERE rowid = ".((int) $obj->rowid);
+								dol_syslog('We found a difference of '.$difflocaltax2.' for line rowid = '.$obj->rowid.' between TotalHTWithVAT('.$total_localtax2_base_by_vats[$keylocaltax2].')*LocalTax2Rate('.$obj->localtax2_tx.')='.$tmplocaltax2.' and total in database='.$total_localtax2_by_vats[$keylocaltax2].". We fix the total_localtax2 and total_ttc of line by running sqlfix = ".$sqlfix);
+								$resqlfix = $this->db->query($sqlfix);
+								if (!$resqlfix) {
+									dol_print_error($this->db, 'Failed to update line');
+								}
+								$this->total_localtax2 = (float) price2num($this->total_localtax2 - (float) $difflocaltax2, '', 1);
+								$total_localtax2_by_vats[$keylocaltax2] = (float) price2num($total_localtax2_by_vats[$keylocaltax2] - (float) $difflocaltax2, '', 1);
+								$this->total_ttc = (float) price2num($this->total_ttc - (float) $difflocaltax2, '', 1);
+								$obj->total_localtax2 = (float) price2num($obj->total_localtax2 - (float) $difflocaltax2, '', 1);
+							}
 						}
 					}
 				}
@@ -5840,7 +5926,8 @@ abstract class CommonObject
 		if (!empty($this->table_element_line) && ($this->table_element_line != 'expeditiondet')) {
 			$total_discount = 0.00;
 
-			$sql = "SELECT subprice as pu_ht, qty, remise_percent, total_ht";
+			// Lines of supplier invoices store the unit price into pu_ht, other lines into subprice
+			$sql = "SELECT ".($this->table_element_line == 'facture_fourn_det' ? 'pu_ht' : 'subprice')." as pu_ht, qty, remise_percent, total_ht";
 			$sql .= " FROM ".$this->db->prefix().$this->table_element_line;
 			$sql .= " WHERE ".$this->db->sanitize($this->fk_element)." = ".((int) $this->id);
 
@@ -6811,11 +6898,14 @@ abstract class CommonObject
 			return -1;
 		}
 
-		// Increase limit for PDF build
-		$err = error_reporting();
-		error_reporting(0);
-		@set_time_limit(120);
-		error_reporting($err);
+		// Increase limit for PDF build. Never reduce a higher or unlimited (0) limit: on Windows, the limit counts the real time.
+		$max_execution_time = (int) ini_get('max_execution_time');
+		if ($max_execution_time > 0) {
+			$err = error_reporting();
+			error_reporting(0);
+			@set_time_limit(max(120, $max_execution_time));
+			error_reporting($err);
+		}
 
 		// If selected model is a filename template (then $modele="modelname" or "modelname:filename")
 		$tmp = explode(':', $modele, 2);
@@ -7159,11 +7249,12 @@ abstract class CommonObject
 	 */
 	public function addThumbs($file, $quality = 50)
 	{
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/images.lib.php';
+
 		$file_osencoded = dol_osencode($file);
 
-		if (file_exists($file_osencoded)) {
-			require_once DOL_DOCUMENT_ROOT.'/core/lib/images.lib.php';
-
+		// Not an image file name (e.g. a PDF renamed on a Documents tab): nothing to do
+		if (file_exists($file_osencoded) && image_format_supported($file) >= 0) {
 			$tmparraysize = getDefaultImageSizes();
 			$maxwidthsmall = $tmparraysize['maxwidthsmall'];
 			$maxheightsmall = $tmparraysize['maxheightsmall'];
@@ -7529,10 +7620,16 @@ abstract class CommonObject
 					/**
 					 * We are in a situation where the current object has no values in its extra fields.
 					 * We want to initialize all the values to null so that the array_option is accessible in other contexts (especially in document generation).
+					 * An empty date gets the same value as when the line exists with an empty date (jdate() of NULL returns ''),
+					 * so insertExtraFields() does not call strtotime(null) (deprecated since PHP 8.1) on the next update.
 					 **/
 					if (is_array($extrafields->attributes[$this->table_element]['label'])) {
 						foreach ($extrafields->attributes[$this->table_element]['label'] as $key => $val) {
-							$this->array_options['options_' . $key] = null;
+							if (in_array($extrafields->attributes[$this->table_element]['type'][$key], array('date', 'datetime'))) {
+								$this->array_options['options_' . $key] = '';
+							} else {
+								$this->array_options['options_' . $key] = null;
+							}
 						}
 					}
 				}
@@ -12208,6 +12305,66 @@ abstract class CommonObject
 
 
 	/**
+	 * Count the records of the object table matching a filter.
+	 * The table of the object is aliased 't' and its extrafields table, if any, 'te'.
+	 *
+	 * @param	string		$filter		Filter USF (Universal Search Filter). Example: '(t.status:=:1) AND (t.label:like:%abc%)'
+	 * @return	int<-1,max>				Return integer <0 if KO, number of records found if OK
+	 */
+	public function fetchCount(string $filter = '')
+	{
+		dol_syslog(__METHOD__, LOG_DEBUG);
+
+		if (empty($this->table_element)) {
+			$this->error = 'Error, property table_element not defined for object '.get_class($this);
+			$this->errors[] = $this->error;
+			return -1;
+		}
+
+		$sql = "SELECT COUNT(t.rowid) as nb";
+		$sql .= " FROM ".$this->db->prefix().$this->table_element." as t";
+		// Join on extrafields only if the filter needs it
+		if (!empty($this->isextrafieldmanaged) && $this->isextrafieldmanaged == 1 && preg_match('/\bte\./', $filter)) {
+			$sql .= " LEFT JOIN ".$this->db->prefix().$this->table_element."_extrafields as te ON te.fk_object = t.rowid";
+		}
+		if (!empty($this->ismultientitymanaged) && (int) $this->ismultientitymanaged == 1) {
+			$sql .= " WHERE t.entity IN (".getEntity($this->element).")";
+		} elseif (preg_match('/^\w+@\w+$/', (string) $this->ismultientitymanaged)) {
+			$tmparray = explode('@', (string) $this->ismultientitymanaged);
+			$sql .= " LEFT JOIN ".$this->db->prefix().$this->db->sanitize($tmparray[1])." as pt ON t.".$this->db->sanitize($tmparray[0])." = pt.rowid";
+			$sql .= " WHERE pt.entity IN (".getEntity($this->element).")";
+		} else {
+			$sql .= " WHERE 1 = 1";
+		}
+
+		// Manage filter
+		$errormessage = '';
+		$sql .= forgeSQLFromUniversalSearchCriteria($filter, $errormessage);
+		if ($errormessage) {
+			$this->error = $errormessage;
+			$this->errors[] = $this->error;
+			dol_syslog(__METHOD__.' '.$this->error, LOG_ERR);
+			return -1;
+		}
+
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			$this->errors[] = $this->error;
+			return -1;
+		}
+
+		$nb = 0;
+		$obj = $this->db->fetch_object($resql);
+		if ($obj) {
+			$nb = (int) $obj->nb;
+		}
+		$this->db->free($resql);
+
+		return $nb;
+	}
+
+	/**
 	 * Load object in memory from the database. This does not load line. This is done by parent fetch() that call fetchCommon
 	 *
 	 * @param	int			$id				Id object
@@ -13273,8 +13430,16 @@ abstract class CommonObject
 
 		// Clean and check root path
 		if (empty($rootdir)) {
-			$element = $this->element;
-			$rootdir = $conf->$element->multidir_output[$this->entity];
+			// The configuration object of a module is not always named like the element of the
+			// object (fichinter is ficheinter, shipping is expedition, ...), so we use the
+			// standard helper to get the directory of the module.
+			$rootdir = getMultidirOutput($this, $this->element, 0, 'output');
+			if (!is_string($rootdir) || strpos($rootdir, 'error-') === 0) {
+				$rootdir = '';
+			} else {
+				// The helper concatenates the directory of the module and its subdirectory
+				$rootdir = preg_replace('#/+#', '/', $rootdir);
+			}
 		}
 		if (!empty($rootdir)) {
 			$rootdir = rtrim($rootdir, '/') . '/';

@@ -228,6 +228,10 @@ class UserGroup extends CommonObject
 			$sql .= " AND g.entity IS NOT NULL";
 		} else {
 			$sql .= " AND g.entity IN (0,".((int) $conf->entity).")";
+			if (isMultiEntity() && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
+				// In transverse mode, groups are shared by all entities: only the memberships of the current entity must be returned
+				$sql .= " AND ug.entity IN (".getEntity('usergroup').")";
+			}
 		}
 		$sql .= " ORDER BY g.nom";
 
@@ -286,6 +290,14 @@ class UserGroup extends CommonObject
 		}
 		if (isMultiEntity() && $conf->entity == 1 && $user->admin && !$user->entity) {
 			$sql .= " AND u.entity IS NOT NULL";
+		} elseif (isMultiEntity() && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
+			// In transverse mode, all users are in the master entity: the filter is done on the memberships of the current entity (same as User::fetchAll)
+			$sql .= " AND u.entity IN (".getEntity('user').")";
+			if (!empty($this->id)) {
+				$sql .= " AND ug.entity IN (".getEntity('usergroup').")";
+			} else {
+				$sql .= " AND (u.entity = 0 OR EXISTS (SELECT ug2.rowid FROM ".$this->db->prefix()."usergroup_user as ug2 WHERE ug2.fk_user = u.rowid AND ug2.entity IN (".getEntity('usergroup').")))";
+			}
 		} else {
 			$sql .= " AND u.entity IN (0,".((int) $conf->entity).")";
 		}

@@ -593,22 +593,22 @@ if ($action == "view_ticketlist") {
 
 					// Date ticket
 					if (!empty($arrayfields['t.datec']['checked'])) {
-						print '<td>';
-						print dol_print_date($db->jdate($obj->datec), 'dayhour', 'tzuserrel');
+						print '<td class="celldateheight">';
+						print dolPrintDates($db->jdate($obj->datec));
 						print '</td>';
 					}
 
 					// Date read
 					if (!empty($arrayfields['t.date_read']['checked'])) {
-						print '<td>';
-						print dol_print_date($db->jdate($obj->date_read), 'dayhour', 'tzuserrel');
+						print '<td class="celldateheight">';
+						print dolPrintDates($db->jdate($obj->date_read));
 						print '</td>';
 					}
 
 					// Date close
 					if (!empty($arrayfields['t.date_close']['checked'])) {
-						print '<td>';
-						print dol_print_date($db->jdate($obj->date_close), 'dayhour', 'tzuserrel');
+						print '<td class="celldateheight">';
+						print dolPrintDates($db->jdate($obj->date_close));
 						print '</td>';
 					}
 
@@ -688,7 +688,7 @@ if ($action == "view_ticketlist") {
 					}
 
 					if (!empty($arrayfields['t.tms']['checked'])) {
-						print '<td>'.dol_print_date($db->jdate($obj->tms), 'dayhour').'</td>';
+						print '<td class="celldateheight">'.dolPrintDates($db->jdate($obj->tms)).'</td>';
 					}
 
 					// Extra fields

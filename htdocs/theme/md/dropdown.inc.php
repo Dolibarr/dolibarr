@@ -334,6 +334,9 @@ a.top-menu-dropdown-link {
 	max-height: 60vh ; /* fallback for browsers without support for calc() */
 	max-height: calc(90vh - 200px) ;
 }
+#topmenu-quickadd-dropdown .dropdown-body {
+	max-height: calc(100vh - 150px) ;	/* The quick add dropdown has no header nor footer, so it can use nearly all the height under the top menu */
+}
 #topmenu-quickmemo-dropdown .dropdown-body {
 	padding: 10px 10px 10px 15px;
 }

@@ -1281,6 +1281,11 @@ class FunctionsLibTest extends CommonClassTest
 		$after = dol_htmlcleanlastbr($input);
 		$this->assertEquals("A string", $after);
 
+		// A long run of line breaks inside the text must not exhaust the PCRE backtrack limit (the text was lost)
+		$input = "A string first".str_repeat("<br>\n", 30)."A string second<br>\n";
+		$after = dol_htmlcleanlastbr($input);
+		$this->assertEquals("A string first".str_repeat("<br>\n", 30)."A string second", $after);
+
 		return true;
 	}
 

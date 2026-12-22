@@ -599,12 +599,13 @@ function ajax_combobox($htmlname, $events = array(), $minLengthToAutocomplete = 
 				return data.text;
 			},
 			templateSelection: function (selection) {		/* Format visible output of selected value */
-				if (selection.id == \''.(dol_escape_js($idforemptyvalue)).'\') return \'<span class="placeholder">\'+selection.text+\'</span>\';
+				/* data-select-html is tested first so it can also be used on the empty option (to show a picto instead of the placeholder) */
 				if (selection.element && $(selection.element).attr("data-select-html") != undefined) {
 					if (typeof htmlEntityDecodeJs === "function") {
 						return htmlEntityDecodeJs($(selection.element).attr("data-select-html"));
 					}
 				}
+				if (selection.id == \''.(dol_escape_js($idforemptyvalue)).'\') return \'<span class="placeholder">\'+selection.text+\'</span>\';
 				return selection.text;
 			},
 			escapeMarkup: function(markup) {

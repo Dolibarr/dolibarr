@@ -126,6 +126,12 @@ if (!isModEnabled('comptabilite') && !isModEnabled('accounting')) {
 if ($user->socid > 0) {
 	accessforbidden();
 }
+if (isModEnabled('comptabilite') && !$user->hasRight('compta', 'resultat', 'lire')) {
+	accessforbidden();
+}
+if (isModEnabled('accounting') && !$user->hasRight('accounting', 'mouvements', 'lire')) {
+	accessforbidden();
+}
 
 // Define $arrayofentities if multientity is set.
 $arrayofentities = array();

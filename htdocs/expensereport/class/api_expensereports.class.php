@@ -82,6 +82,13 @@ class ExpenseReports extends DolibarrApi
 		'ref', 'entity',
 	);
 
+	/**
+	 * @var string[]	Properties never taken from the request by addPayment(): set from the route or by the server
+	 */
+	public static $FIELDSPAYMENTNOTUPDATABLE = array(
+		'id', 'rowid', 'fk_expensereport', 'fk_bank', 'fk_user_creat', 'fk_user_modif', 'datec', 'tms',
+	);
+
 
 	/**
 	 * Constructor
@@ -101,7 +108,7 @@ class ExpenseReports extends DolibarrApi
 	 *
 	 * @since	5.0.0	Initial implementation
 	 *
-	 * @param	int		$id		ID of Expense Report
+	 * @param	int		$id		ID of Expense Report (use 0 to get a specimen record)
 	 * @return	Object			Object with cleaned properties
 	 *
 	 * @throws	RestException
@@ -112,7 +119,11 @@ class ExpenseReports extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->expensereport->fetch($id);
+		if ($id == 0) {
+			$result = $this->expensereport->initAsSpecimen();
+		} else {
+			$result = $this->expensereport->fetch($id);
+		}
 		if ($result < 0) {
 			throw new RestException(500, 'Error when retrieving expense report: '.$this->expensereport->errorsToString());
 		}
@@ -264,12 +275,9 @@ class ExpenseReports extends DolibarrApi
 		// Check mandatory fields
 		$result = $this->_validate($request_data);
 
-		// Same rule as expensereport/card.php: a report can be created only for the user or a user of his hierarchy
 		$fk_user_author = (int) ($request_data['fk_user_author'] ?? 0);
-		if ($fk_user_author > 0 && $fk_user_author != DolibarrApiAccess::$user->id
-			&& (!getDolGlobalString('MAIN_USE_ADVANCED_PERMS') || !DolibarrApiAccess::$user->hasRight('expensereport', 'writeall_advance'))
-			&& !in_array($fk_user_author, DolibarrApiAccess::$user->getAllChildIds(1))) {
-			throw new RestException(403, 'User '.$fk_user_author.' is not in the hierarchy of login '.DolibarrApiAccess::$user->login);
+		if ($fk_user_author > 0) {
+			$this->checkUserAuthorAllowed($fk_user_author);
 		}
 		// Exclude properties that must be set by the workflow methods or computed from the lines
 		foreach (ExpenseReports::$FIELDSNOTUPDATABLE as $field) {
@@ -391,7 +399,7 @@ class ExpenseReports extends DolibarrApi
 
 		$request_data = (object) $request_data;
 
-		$request_data->comments = sanitizeVal($request_data->comments, 'restricthtml');
+		$request_data->comments = sanitizeVal($request_data->comments ?? '', 'restricthtml');
 
 		$result = $this->expensereport->addline(
 			$request_data->qty,
@@ -400,10 +408,10 @@ class ExpenseReports extends DolibarrApi
 			$request_data->vatrate,
 			$request_data->date,
 			$request_data->comments,
-			$request_data->fk_project,
-			(int) $request_data->fk_c_exp_tax_cat,
-			$request_data->type,
-			$request_data->fk_ecm_files
+			$request_data->fk_project ?? 0,
+			(int) ($request_data->fk_c_exp_tax_cat ?? 0),
+			$request_data->type ?? 0,
+			$request_data->fk_ecm_files ?? 0
 		);
 
 		if ($result > 0) {
@@ -546,13 +554,15 @@ class ExpenseReports extends DolibarrApi
 	 * @param	array	$request_data		Expense report data
 	 * @phan-param ?array<string,string> $request_data
 	 * @phpstan-param ?array<string,string> $request_data
+	 * @param	int		$notrigger			1=Does not execute triggers, 0=Execute triggers
 	 * @return	Object						Updated object
 	 *
-	 * @throws	RestException	401		Not allowed
+	 * @throws	RestException	400		User given in fk_user_author not found
+	 * @throws	RestException	403		Not allowed
 	 * @throws  RestException	404		Expense report not found
 	 * @throws	RestException	500		System error
 	 */
-	public function put($id, $request_data = null)
+	public function put($id, $request_data = null, $notrigger = 0)
 	{
 		if (!DolibarrApiAccess::$user->hasRight('expensereport', 'creer')) {
 			throw new RestException(403);
@@ -573,12 +583,22 @@ class ExpenseReports extends DolibarrApi
 		if (!in_array($this->expensereport->status, array(ExpenseReport::STATUS_DRAFT, ExpenseReport::STATUS_REFUSED))) {
 			throw new RestException(403, 'Only a draft or refused expense report can be modified');
 		}
+		// The user the expense report is for can be changed only to a user allowed by the same rule as post()
+		$userofexpensereport = null;
+		$fk_user_author = (int) ($request_data['fk_user_author'] ?? 0);
+		if ($fk_user_author > 0 && $fk_user_author != $this->expensereport->fk_user_author) {
+			$userofexpensereport = new User($this->db);
+			if ($userofexpensereport->fetch($fk_user_author) <= 0) {
+				throw new RestException(400, 'User '.$fk_user_author.' not found');
+			}
+			$this->checkUserAuthorAllowed($fk_user_author);
+		}
 		// Exclude properties that must be set by the workflow methods or computed from the lines
 		foreach (ExpenseReports::$FIELDSNOTUPDATABLE as $field) {
 			unset($request_data[$field]);
 		}
 		foreach ($request_data as $field => $value) {
-			if ($field == 'id') {
+			if ($field == 'id' || $field == 'notrigger') {
 				continue;
 			}
 			if ($field === 'caller') {
@@ -594,15 +614,32 @@ class ExpenseReports extends DolibarrApi
 				continue;
 			}
 
-			if (!in_array($field, array('fk_statut', 'fk_user_approve'))) {	// Exclude properties that must be set by other workflow methods
-				$this->expensereport->$field = $this->_checkValForAPI($field, $value, $this->expensereport);
-			}
+			$this->expensereport->$field = $this->_checkValForAPI($field, $value, $this->expensereport);
 		}
 
-		if ($this->expensereport->update(DolibarrApiAccess::$user) > 0) {
+		if ($this->expensereport->update(DolibarrApiAccess::$user, $notrigger, $userofexpensereport) > 0) {
 			return $this->get($id);
 		} else {
 			throw new RestException(500, $this->expensereport->errorsToString());
+		}
+	}
+
+	/**
+	 * Check the API user can have an expense report for a given user.
+	 * Same rule as expensereport/card.php: the user himself or a user of his hierarchy,
+	 * or anybody with the advanced permission to write the expense reports of everybody.
+	 *
+	 * @param	int		$fk_user_author		Id of the user the expense report is for
+	 * @return	void
+	 *
+	 * @throws	RestException	403		User not allowed
+	 */
+	private function checkUserAuthorAllowed($fk_user_author)
+	{
+		if ($fk_user_author != DolibarrApiAccess::$user->id
+			&& (!getDolGlobalString('MAIN_USE_ADVANCED_PERMS') || !DolibarrApiAccess::$user->hasRight('expensereport', 'writeall_advance'))
+			&& !in_array($fk_user_author, DolibarrApiAccess::$user->getAllChildIds(1))) {
+			throw new RestException(403, 'User '.$fk_user_author.' is not in the hierarchy of login '.DolibarrApiAccess::$user->login);
 		}
 	}
 
@@ -1118,11 +1155,16 @@ class ExpenseReports extends DolibarrApi
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		// Exclude properties set from the route or by the server, so the payment is always created on the report checked above
+		foreach (ExpenseReports::$FIELDSPAYMENTNOTUPDATABLE as $field) {
+			unset($request_data[$field]);
+		}
+
 		$paymentExpenseReport = new PaymentExpenseReport($this->db);
-		$paymentExpenseReport->fk_expensereport = $id;
 		foreach ($request_data as $field => $value) {
 			$paymentExpenseReport->$field = $this->_checkValForAPI($field, $value, $paymentExpenseReport);
 		}
+		$paymentExpenseReport->fk_expensereport = $this->expensereport->id;
 
 		// Same checks as expensereport/payment/payment.php: only an approved report is paid, never more than the remainder
 		if ($this->expensereport->status != ExpenseReport::STATUS_APPROVED) {
@@ -1343,6 +1385,7 @@ class ExpenseReports extends DolibarrApi
 		unset($object->country_code);
 
 		unset($object->note); // We already use note_public and note_pricate
+		unset($object->line); // Work buffer of addline()/updateline(), it embeds the db handler (a resource with pgsql)
 
 		return $object;
 	}
