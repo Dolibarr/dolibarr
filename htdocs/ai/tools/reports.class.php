@@ -39,6 +39,11 @@ require_once DOL_DOCUMENT_ROOT . '/core/lib/date.lib.php';
 class ToolReports extends McpTool
 {
 	/**
+	 * @var array<int,string> Names of the thirdparties a name lookup could not decide between (empty unless the last resolveThirdparty() call was ambiguous).
+	 */
+	private $thirdpartyMatches = array();
+
+	/**
 	 * 	Constructor
 	 *
 	 * 	Aligned with McpHandler's instantiation contract: new $className($db, $user, $conf).
@@ -245,11 +250,37 @@ class ToolReports extends McpTool
 	}
 
 	/**
+	 * Same visibility restriction as getThirdpartyRestrictionSql(), for a query
+	 * on the societe table itself (rowid instead of fk_soc).
+	 *
+	 * @param string $alias Alias of the societe table.
+	 * @return string SQL condition starting with " AND ", or '' when no restriction.
+	 */
+	private function getSocieteRestrictionSql($alias)
+	{
+		if (!is_object($this->user)) {
+			return " AND 1 = 0";
+		}
+		if ($this->user->socid > 0) {
+			return " AND ".$this->db->sanitize($alias).".rowid = ".((int) $this->user->socid);
+		}
+		if (!$this->user->hasRight('societe', 'client', 'voir')) {
+			return " AND EXISTS (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc WHERE ".$this->db->sanitize($alias).".rowid = sc.fk_soc AND sc.fk_user = ".((int) $this->user->id).")";
+		}
+
+		return '';
+	}
+
+	/**
 	 * Resolves a Thirdparty ID from either an ID or a name.
 	 *
 	 * If `thirdparty_id` is provided, it is returned directly.
 	 * Otherwise, if `thirdparty_name` is provided, the function searches
-	 * the Dolibarr societe table using a LIKE match and returns the first match.
+	 * the Dolibarr societe table: an exact match on nom or name_alias wins,
+	 * and a partial match is used only when it is unique — LIKE '%name%' LIMIT 1
+	 * would otherwise pick an arbitrary company and the report would silently
+	 * describe the wrong one. On an ambiguous name, $this->thirdpartyMatches
+	 * is filled with the candidate names and null is returned.
 	 *
 	 * @param array<string, mixed> $args Input parameters (thirdparty_id, thirdparty_name)
 	 *
@@ -257,6 +288,7 @@ class ToolReports extends McpTool
 	 */
 	private function resolveThirdparty($args)
 	{
+		$this->thirdpartyMatches = array();
 
 		if (!empty($args['thirdparty_id'])) {
 			return (int) $args['thirdparty_id'];
@@ -265,18 +297,62 @@ class ToolReports extends McpTool
 		if (!empty($args['thirdparty_name'])) {
 			$sqlName = $this->db->escape($args['thirdparty_name']);
 
-			$sql = "SELECT rowid FROM " . MAIN_DB_PREFIX . "societe
-			WHERE nom LIKE '%" . $sqlName . "%'
-			AND entity IN (" . getEntity('societe') . ")
-			LIMIT 1";
+			$sql = "SELECT s.rowid, s.nom, s.name_alias FROM " . MAIN_DB_PREFIX . "societe as s
+			WHERE s.entity IN (" . getEntity('societe') . ")" . $this->getSocieteRestrictionSql('s') . "
+			AND (s.nom = '" . $sqlName . "' OR s.name_alias = '" . $sqlName . "' OR s.nom LIKE '%" . $sqlName . "%' OR s.name_alias LIKE '%" . $sqlName . "%')
+			ORDER BY s.nom
+			LIMIT 5";
 
+			$matches = array();
 			$resql = $this->db->query($sql);
-			if ($resql && $obj = $this->db->fetch_object($resql)) {
-				return $obj->rowid;
+			if ($resql) {
+				while ($obj = $this->db->fetch_object($resql)) {
+					$matches[] = $obj;
+				}
+				$this->db->free($resql);
+			}
+
+			$exact = array();
+			$name = dol_strtolower((string) $args['thirdparty_name']);
+			foreach ($matches as $m) {
+				if (dol_strtolower((string) $m->nom) === $name || dol_strtolower((string) $m->name_alias) === $name) {
+					$exact[] = $m;
+				}
+			}
+			if (count($exact) === 1) {
+				return (int) $exact[0]->rowid;
+			}
+			if (count($matches) === 1) {
+				return (int) $matches[0]->rowid;
+			}
+			if (count($matches) > 1) {
+				foreach ($matches as $m) {
+					$this->thirdpartyMatches[] = (string) $m->nom;
+				}
 			}
 		}
 
 		return null;
+	}
+
+	/**
+	 * Error row returned when a report was asked for one third party by name and
+	 * the name could not be resolved to exactly one record: never fall back to a
+	 * global report, which would be presented as the asked-for one.
+	 *
+	 * @param array<string, mixed> $args Input parameters (thirdparty_name)
+	 * @return array<int, array<string, string>> Single error row.
+	 */
+	private function thirdpartyNameError($args)
+	{
+		global $langs;
+
+		$langs->loadLangs(array('errors', 'other'));
+		$msg = $this->thirdpartyMatches
+			? $langs->transnoentitiesnoconv('AIWriteSeveralThirdparties', (string) $args['thirdparty_name'], implode(', ', $this->thirdpartyMatches))
+			: $langs->transnoentitiesnoconv('ErrorThirdPartyNotFound');
+
+		return array(array($langs->transnoentitiesnoconv('Error') => $msg));
 	}
 
 	/**
@@ -296,6 +372,9 @@ class ToolReports extends McpTool
 		$dateEnd   = dol_stringtotime($args['date_end']);
 		$socid     = $this->resolveThirdparty($args);
 		$groupBy   = isset($args['group_by']) ? (string) $args['group_by'] : 'thirdparty';
+		if (!$socid && !empty($args['thirdparty_name'])) {
+			return $this->thirdpartyNameError($args);
+		}
 
 		$list      = [];
 		$totalSum  = 0.0;
@@ -589,8 +668,12 @@ class ToolReports extends McpTool
 
 		$socid = $this->resolveThirdparty($args);
 		$groupBy = isset($args['group_by']) ? (string) $args['group_by'] : 'supplier';
+		$limit = isset($args['limit']) ? (int) $args['limit'] : 50;
 		$dateStart = dol_stringtotime($args['date_start']);
 		$dateEnd = dol_stringtotime($args['date_end']);
+		if (!$socid && !empty($args['thirdparty_name'])) {
+			return $this->thirdpartyNameError($args);
+		}
 		$list = [];
 		$totalSum = 0.0;
 		$chartLabels = [];
@@ -606,7 +689,7 @@ class ToolReports extends McpTool
 					AND f.datef >= '" . $this->db->idate($dateStart) . "'
 					AND f.datef <= '" . $this->db->idate($dateEnd) . "'
 					AND f.fk_statut > 0" . $this->getThirdpartyRestrictionSql('f') . "
-					ORDER BY f.datef DESC";
+					ORDER BY f.datef DESC LIMIT " . ((int) $limit);
 
 			$resql = $this->db->query($sql);
 			if ($resql) {
@@ -645,7 +728,7 @@ class ToolReports extends McpTool
 				AND f.datef <= '" . $this->db->idate($dateEnd) . "'
 				AND f.fk_statut > 0" . $this->getThirdpartyRestrictionSql('f') . "
 				GROUP BY group_key
-				ORDER BY total_amount DESC";
+				ORDER BY total_amount DESC LIMIT " . ((int) max(1, $limit));
 
 			$resql = $this->db->query($sql);
 			if ($resql) {
