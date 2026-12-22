@@ -2215,24 +2215,8 @@ class User extends CommonObject
 				}
 			}
 
-			if ($result > 0 && $member->socid) {	// If member is linked to a thirdparty
-				$sql = "UPDATE ".$this->db->prefix()."user";
-				$sql .= " SET fk_soc=".((int) $member->socid);
-				$sql .= " WHERE rowid=".((int) $this->id);
-
-				dol_syslog(get_class($this)."::create_from_member", LOG_DEBUG);
-				$resql = $this->db->query($sql);
-				if ($resql) {
-					$this->db->commit();
-					return $this->id;
-				} else {
-					$this->error = $this->db->lasterror();
-
-					$this->db->rollback();
-					return -1;
-				}
-			}
-		}
+			// The member thirdparty is not propagated to the user here, like in Adherent::update(),
+			// because setting fk_soc would transform the new user into an external user (#36626).
 
 		if ($result > 0) {
 			$this->db->commit();
