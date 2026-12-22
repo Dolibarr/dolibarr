@@ -5424,6 +5424,19 @@ class ToolApiBridge extends McpTool
 			$args['_name'] = trim(((string) ($args['firstname'] ?? '')).' '.((string) ($args['lastname'] ?? '')));
 		}
 
+		// Writes without an 'update' spec (kind '') never reach normaliseUpdateArgs;
+		// apply the same declared text fixes here or they silently do nothing.
+		foreach ((array) ($write['trim_fields'] ?? array()) as $field) {
+			if (isset($args[$field]) && is_string($args[$field])) {
+				$args[$field] = trim($args[$field]);
+			}
+		}
+		foreach ((array) ($write['sanitize_fields'] ?? array()) as $field => $check) {
+			if (isset($args[$field]) && is_string($args[$field]) && sanitizeVal($args[$field], $check) !== $args[$field]) {
+				throw new InvalidArgumentException('Text would be changed by API sanitization: '.$field);
+			}
+		}
+
 		return $args;
 	}
 
