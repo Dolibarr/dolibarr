@@ -214,7 +214,7 @@ if ($idvote > 0) {
 			if ($resupdate) {
 				$votestatus = 'ok';
 				$_SESSION["savevotes"] = $hashedvote.','.(empty($_SESSION["savevotes"]) ? '' : $_SESSION["savevotes"]); // Save voter
-				dol_setcookie('dol_savevotes_'.$id, $hashedvote.','.(empty($_COOKIE['dol_savevotes_'.$id]) ? '' : $_COOKIE['dol_savevotes_'.$id]), dol_now() + 31536000, '/', '', 0, false); // Save voter into cookie
+				dolSetCookie('dol_savevotes_'.$id, $hashedvote.','.(empty($_COOKIE['dol_savevotes_'.$id]) ? '' : $_COOKIE['dol_savevotes_'.$id]), -1); // Save voter into cookie
 			} else {
 				//Error during update
 				$votestatus = 'err';
