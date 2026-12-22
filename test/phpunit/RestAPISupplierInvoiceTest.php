@@ -165,6 +165,45 @@ class RestAPISupplierInvoiceTest extends AbstractRestAPITest
 	}
 
 	/**
+	 * Add a payment to a supplier invoice, on a new bank account
+	 *
+	 * @param string	$test		Text to be added to output
+	 * @param int		$invoice_id	Id of the invoice
+	 * @param float		$amount		Amount of payment, or null to pay the remain to pay
+	 *
+	 * @return int		Id of the payment
+	 */
+	private function addPayment($test, $invoice_id, $amount = null)
+	{
+		$ref = "TS".mt_rand(0, 99999999);	// ref is 12 chars max, ref and label must be unique
+		$data = array(
+			"ref" => $ref,
+			"label" => "RestAPISupplierInvoiceTest ".$ref,
+			"type" => 1,
+			"currency_code" => "EUR",
+			"country_id" => 1,
+		);
+		$result = $this->getUrl('bankaccounts', "$test (create bank account)", 'POST', $data);
+		$account_id = (int) $result['content'];
+		$this->assertGreaterThan(0, $account_id, "$test Id of bank account is not > 0");
+
+		$data = array(
+			"datepaye" => dol_now(),
+			"payment_mode_id" => 2,	// VIR
+			"closepaidinvoices" => "no",
+			"accountid" => $account_id,
+		);
+		if ($amount !== null) {
+			$data["amount"] = $amount;
+		}
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id.'/payments', "$test (add payment)", 'POST', $data);
+		$payment_id = (int) $result['content'];
+		$this->assertGreaterThan(0, $payment_id, "$test Id of payment is not > 0");
+
+		return $payment_id;
+	}
+
+	/**
 	 * testRestSupplierInvoiceGetLines
 	 *
 	 * @return void
@@ -364,6 +403,52 @@ class RestAPISupplierInvoiceTest extends AbstractRestAPITest
 	}
 
 	/**
+	 * testRestSupplierInvoiceLineUpdateKeepsVatCode
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceLineUpdateKeepsVatCode()
+	{
+		global $db;
+
+		$test = "Update a supplier invoice line with a VAT code";
+
+		$invoice_id = $this->createInvoice($test);
+		$line_id = $this->addLine($test, $invoice_id, 3);
+
+		// Set a rate with a VAT code by SQL, committed because the API server does not see the transaction of the test class
+		$db->query("UPDATE ".MAIN_DB_PREFIX."facture_fourn_det SET tva_tx = 20, vat_src_code = 'TESTCODE' WHERE rowid = ".((int) $line_id));
+		$db->commit();
+
+		// tva_tx not sent: the rate and the VAT code of the line are kept
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/lines/'.$line_id, $test, 'PUT', array("qty" => 2));
+		$db->begin();
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id.'/lines', $test, 'GET');
+		$line = $result['content'][0];
+		$this->assertEquals(2, $line['qty'] ?? null, "$test Quantity must be updated");
+		$this->assertEquals(20, $line['tva_tx'] ?? null, "$test VAT rate not sent must not change");
+		$this->assertEquals('TESTCODE', $line['vat_src_code'] ?? null, "$test VAT code must be kept when tva_tx is not sent");
+
+		// tva_tx sent without code, with a separate vat_src_code field
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/lines/'.$line_id, $test, 'PUT', array("tva_tx" => 10, "vat_src_code" => "TESTCODE2"));
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id.'/lines', $test, 'GET');
+		$line = $result['content'][0];
+		$this->assertEquals(10, $line['tva_tx'] ?? null, "$test VAT rate must be updated");
+		$this->assertEquals('TESTCODE2', $line['vat_src_code'] ?? null, "$test VAT code sent must be used");
+
+		// tva_tx sent without code and no vat_src_code field: the code is cleared
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/lines/'.$line_id, $test, 'PUT', array("tva_tx" => 10));
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id.'/lines', $test, 'GET');
+		$line = $result['content'][0];
+		$this->assertEquals('', $line['vat_src_code'] ?? '', "$test VAT code must be cleared when a rate without code is sent");
+
+		$this->getUrl('supplierinvoices/'.$invoice_id, $test, 'DELETE');
+	}
+
+	/**
 	 * testRestSupplierInvoiceValidatedLinesCannotBeChanged
 	 *
 	 * @return void
@@ -388,5 +473,240 @@ class RestAPISupplierInvoiceTest extends AbstractRestAPITest
 		$result = $this->getUrl('supplierinvoices/'.$invoice_id, $test, 'GET');
 		$this->assertEquals(20, $result['content']['total_ht'] ?? null, "$test Total must be unchanged");
 		$this->assertEquals(20, $result['content']['total_ttc'] ?? null, "$test Total with tax must be unchanged");
+	}
+
+	/**
+	 * Computed fields, or fields changed by dedicated routes, can't be changed with a PUT of the supplier invoice
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoicePutProtectedFieldsAreRefused()
+	{
+		$test = "Change protected fields of a supplier invoice";
+
+		$invoice_id = $this->createInvoice($test);
+		$this->addLine($test, $invoice_id, 2);
+		$before = $this->getUrl('supplierinvoices/'.$invoice_id, $test, 'GET')['content'];
+
+		$changes = array(
+			"ref" => "RestAPISupplierInvoiceTest",
+			"status" => 2,
+			"statut" => 2,
+			"fk_statut" => 2,
+			"paid" => 1,
+			"paye" => 1,
+			"total_ht" => 1,
+			"total_tva" => 1,
+			"total_ttc" => 1,
+			"multicurrency_total_ttc" => 1,
+		);
+		foreach ($changes as $field => $value) {
+			$this->getUrl('supplierinvoices/'.$invoice_id, "$test ($field)", 'PUT', array($field => $value, "note_public" => "changed"), 400);
+		}
+
+		$after = $this->getUrl('supplierinvoices/'.$invoice_id, $test, 'GET')['content'];
+		foreach (array('ref', 'status', 'paid', 'total_ht', 'total_tva', 'total_ttc', 'multicurrency_total_ttc', 'note_public') as $field) {
+			$this->assertEquals($before[$field] ?? null, $after[$field] ?? null, "$test Field $field must be unchanged");
+		}
+	}
+
+	/**
+	 * A validated supplier invoice can't change of third party or type, but other fields can be edited
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoicePutValidated()
+	{
+		$test = "Update a validated supplier invoice";
+
+		$invoice_id = $this->createInvoice($test);
+		$this->addLine($test, $invoice_id, 2);
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/validate', $test, 'POST', array("idwarehouse" => 0, "notrigger" => 0));
+		$before = $this->getUrl('supplierinvoices/'.$invoice_id, $test, 'GET')['content'];
+
+		$result = $this->getUrl('thirdparties', "$test (create third party)", 'POST', array("name" => "RestAPISupplierInvoiceTest".mt_rand()));
+		$othersocid = (int) $result['content'];
+		$this->assertGreaterThan(0, $othersocid, "$test Id of third party is not > 0");
+
+		$this->getUrl('supplierinvoices/'.$invoice_id, "$test (socid)", 'PUT', array("socid" => $othersocid), 400);
+		$this->getUrl('supplierinvoices/'.$invoice_id, "$test (type)", 'PUT', array("type" => 2), 400);
+
+		// Fields that can be edited on a validated supplier invoice, with the protected fields sent back unchanged
+		$data = array(
+			"ref" => $before['ref'],
+			"status" => $before['status'],
+			"socid" => $before['socid'],
+			"total_ttc" => $before['total_ttc'],
+			"lines" => $before['lines'] ?? array(),
+			"fk_facture_source" => 0,	// Sent as 0 while the invoice has none
+			"ref_supplier" => "RestAPISupplierInvoiceTest".mt_rand(0, 99999999),
+			"label" => "RestAPISupplierInvoiceTest label",
+			"note_public" => "RestAPISupplierInvoiceTest public",
+		);
+		$this->getUrl('supplierinvoices/'.$invoice_id, $test, 'PUT', $data);
+
+		$after = $this->getUrl('supplierinvoices/'.$invoice_id, $test, 'GET')['content'];
+		$this->assertEquals($data['ref_supplier'], $after['ref_supplier'] ?? null, "$test Supplier ref");
+		$this->assertEquals($data['label'], $after['label'] ?? null, "$test Label");
+		$this->assertEquals($data['note_public'], $after['note_public'] ?? null, "$test Public note");
+		foreach (array('ref', 'status', 'socid', 'type', 'total_ttc') as $field) {
+			$this->assertEquals($before[$field] ?? null, $after[$field] ?? null, "$test Field $field must be unchanged");
+		}
+	}
+
+	/**
+	 * testRestSupplierInvoiceSetToUnpaidDraftIsRefused
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceSetToUnpaidDraftIsRefused()
+	{
+		$test = "Reopen a draft supplier invoice";
+
+		$invoice_id = $this->createInvoice($test);
+		$this->addLine($test, $invoice_id, 1);
+
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/settounpaid', $test, 'POST', array(), 400);
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id, $test, 'GET');
+		$this->assertEquals(0, $result['content']['status'] ?? null, "$test Invoice must still be a draft");
+	}
+
+	/**
+	 * testRestSupplierInvoiceSetToUnpaidPaidInvoice
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceSetToUnpaidPaidInvoice()
+	{
+		$test = "Reopen a paid supplier invoice";
+
+		$invoice_id = $this->createInvoice($test);
+		$this->addLine($test, $invoice_id, 1);
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/validate', $test, 'POST', array("idwarehouse" => 0, "notrigger" => 0));
+		$this->addPayment($test, $invoice_id);
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/settopaid', $test, 'POST', array());
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id.'/settounpaid', $test, 'POST', array());
+		$this->assertEquals(1, $result['content']['status'] ?? null, "$test Invoice must be validated again");
+		$this->assertEmpty($result['content']['paid'] ?? null, "$test Invoice must be unpaid");
+	}
+
+	/**
+	 * testRestSupplierInvoiceSetToUnpaidDepositWithCreditIsRefused
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceSetToUnpaidDepositWithCreditIsRefused()
+	{
+		$test = "Reopen a supplier deposit converted into a credit";
+
+		$data = array(
+			"socid" => 1,
+			"ref_supplier" => "TEST".mt_rand(0, 99999999),
+			"type" => 3,
+		);
+		$result = $this->getUrl('supplierinvoices', $test, 'POST', $data);
+		$invoice_id = (int) $result['content'];
+		$this->assertGreaterThan(0, $invoice_id, "$test Id of invoice is not > 0");
+
+		$this->addLine($test, $invoice_id, 1);
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/validate', $test, 'POST', array("idwarehouse" => 0, "notrigger" => 0));
+		$this->addPayment($test, $invoice_id);
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/settopaid', $test, 'POST', array());
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/markAsCreditAvailable', $test, 'POST', array());
+
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/settounpaid', $test, 'POST', array(), 409);
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id, $test, 'GET');
+		$this->assertEquals(2, $result['content']['status'] ?? null, "$test Deposit must stay paid");
+	}
+
+	/**
+	 * testRestSupplierInvoiceSetToDraft
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceSetToDraft()
+	{
+		$test = "Set a supplier invoice back to draft";
+
+		$invoice_id = $this->createInvoice($test);
+		$this->addLine($test, $invoice_id, 1);
+
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/validate', $test, 'POST', array("idwarehouse" => 0, "notrigger" => 0));
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id.'/settodraft', $test, 'POST', array());
+		$this->assertEquals(0, $result['content']['status'] ?? null, "$test Invoice must be a draft again");
+	}
+
+	/**
+	 * testRestSupplierInvoiceSetToDraftClosedIsRefused
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceSetToDraftClosedIsRefused()
+	{
+		$test = "Set a paid supplier invoice back to draft";
+
+		$invoice_id = $this->createInvoice($test);
+		$this->addLine($test, $invoice_id, 1);
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/validate', $test, 'POST', array("idwarehouse" => 0, "notrigger" => 0));
+		$this->addPayment($test, $invoice_id);
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/settopaid', $test, 'POST', array());
+
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/settodraft', $test, 'POST', array(), 400);
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id, $test, 'GET');
+		$this->assertEquals(2, $result['content']['status'] ?? null, "$test Invoice must stay paid");
+	}
+
+	/**
+	 * A draft supplier invoice can't be classified as paid
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceSetToPaidDraftIsRefused()
+	{
+		$test = "Classify paid a draft supplier invoice";
+
+		$invoice_id = $this->createInvoice($test);
+		$this->addLine($test, $invoice_id, 1);
+
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/settopaid', $test, 'POST', array(), 400);
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id, $test, 'GET');
+		$this->assertEquals(0, $result['content']['status'] ?? null, "$test Invoice must still be a draft");
+	}
+
+	/**
+	 * A supplier invoice with a remain to pay can be closed only with an allowed close code, once partially paid
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceSetToPaidPartially()
+	{
+		$test = "Classify paid a supplier invoice partially paid";
+
+		$invoice_id = $this->createInvoice($test);
+		$this->addLine($test, $invoice_id, 2);	// 20 to pay
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/validate', $test, 'POST', array("idwarehouse" => 0, "notrigger" => 0));
+
+		// No payment yet: nothing can close it (abandon is another action)
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/settopaid', "$test (no payment)", 'POST', array(), 400);
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/settopaid', "$test (no payment, close code)", 'POST', array("close_code" => "other"), 400);
+
+		$this->addPayment($test, $invoice_id, 5);
+
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/settopaid', "$test (no close code)", 'POST', array(), 400);
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/settopaid', "$test (close code replaced)", 'POST', array("close_code" => "replaced"), 400);
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/settopaid', "$test (close code abandon)", 'POST', array("close_code" => "abandon"), 400);
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id, $test, 'GET');
+		$this->assertEquals(1, $result['content']['status'] ?? null, "$test Invoice must still be validated");
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id.'/settopaid', $test, 'POST', array("close_code" => "discount_vat", "close_note" => "RestAPISupplierInvoiceTest"));
+		$this->assertEquals(2, $result['content']['status'] ?? null, "$test Invoice must be closed");
+		$this->assertEquals("discount_vat", $result['content']['close_code'] ?? null, "$test Close code");
 	}
 }

@@ -559,6 +559,19 @@ abstract class CommonClassTest extends TestCase
 		}
 	}
 
+	/**
+	 * Return the directory for temporary files of tests, created if not found.
+	 * Never use sys_get_temp_dir(): it may be outside of open_basedir (it is on the Windows CI).
+	 *
+	 * @return string	Path of the temporary directory
+	 */
+	protected static function getTempDir()
+	{
+		$dir = DOL_DATA_ROOT.'/admin/temp';
+		dol_mkdir($dir);
+		return $dir;
+	}
+
 
 	/**
 	 * Skip test if test is not running on "Unix"

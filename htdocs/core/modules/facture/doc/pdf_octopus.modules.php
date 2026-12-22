@@ -1504,6 +1504,10 @@ class pdf_octopus extends ModelePDFFactures
 			$pdf->SetXY($posxval, $posy);
 			$lib_condition_paiement = ($outputlangs->transnoentities("PaymentCondition".$object->cond_reglement_code) != 'PaymentCondition'.$object->cond_reglement_code) ? $outputlangs->transnoentities("PaymentCondition".$object->cond_reglement_code) : $outputlangs->convToOutputCharset($object->cond_reglement_doc ? $object->cond_reglement_doc : $object->cond_reglement_label);
 			$lib_condition_paiement = str_replace('\n', "\n", $lib_condition_paiement);
+			if (strpos($lib_condition_paiement, '__DEPOSIT_PERCENT__') !== false) {
+				// An invoice has no deposit_percent of its own: use the one of the payment term
+				$lib_condition_paiement = str_replace('__DEPOSIT_PERCENT__', (string) getDictionaryValue('c_payment_term', 'deposit_percent', (int) $object->cond_reglement_id), $lib_condition_paiement);
+			}
 			$pdf->MultiCell($posxend - $posxval, 4, $lib_condition_paiement, 0, 'L');
 
 			$posy = $pdf->GetY() + 3; // We need spaces for 2 lines payment conditions
@@ -1597,7 +1601,8 @@ class pdf_octopus extends ModelePDFFactures
 				}
 
 
-				if ($object->status != Facture::STATUS_DRAFT && $useonlinepayment) {
+				// No online payment link once the invoice is fully paid: nothing is left to pay (same rule as for the EPC QR code)
+				if ($object->status != Facture::STATUS_DRAFT && $useonlinepayment && $object->getRemainToPay() > 0) {
 					require_once DOL_DOCUMENT_ROOT.'/core/lib/payments.lib.php';
 					global $langs;
 

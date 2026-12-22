@@ -1,7 +1,6 @@
 <?php
 /* Copyright (C) 2007-2017 Laurent Destailleur  <eldy@users.sourceforge.net>
  * Copyright (C) 2023 Alexandre Janniaux   <alexandre.janniaux@gmail.com>
- * Copyright (C) ---Put here your own copyright and developer email---
  * Copyright (C) 2024-2026  Frédéric France         <frederic.france@free.fr>
  *
  * This program is free software: you can redistribute it and/or modify
@@ -19,9 +18,9 @@
  */
 
 /**
- * \file    test/unit/BlockedLogAndLNETest.php
+ * \file    test/phpunit/BlockedLogTest.php
  * \ingroup core
- * \brief   PHPUnit test for the BlockedLog and LNE class.
+ * \brief   PHPUnit test for the BlockedLog class.
  */
 
 global $conf,$user,$langs,$db,$mysoc;
@@ -51,7 +50,7 @@ $langs->load("main");
  * @backupStaticAttributes enabled
  * @remarks	backupGlobals must be disabled to have db,conf,user and lang not erased.
  */
-class BlockedLogAndLNETest extends CommonClassTest
+class BlockedLogTest extends CommonClassTest
 {
 	/**
 	 * setUpBeforeClass
@@ -72,7 +71,7 @@ class BlockedLogAndLNETest extends CommonClassTest
 
 		$moduleiniterror = 0;
 
-		print 'BlockedLogAndLNETest mysoc country_code = '.$mysoc->country_code."\n";
+		print 'BlockedLogTest mysoc country_code = '.$mysoc->country_code."\n";
 
 		//$result = $blockedlogmodule->remove();
 		$result = $blockedlogmodule->init();
@@ -106,13 +105,13 @@ class BlockedLogAndLNETest extends CommonClassTest
 	}
 
 	/**
-	 * testBlockedLogAndLNETest
+	 * testBlockedLogTest
 	 *
 	 * #LNE8-QU2507-0048
 	 *
 	 * @return int
 	 */
-	public function testBlockedLogAndLNETest()
+	public function testBlockedLogTest()
 	{
 		global $conf,$user,$langs,$db;
 		$conf = $this->savconf;

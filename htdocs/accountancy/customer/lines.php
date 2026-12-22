@@ -378,6 +378,12 @@ if ($result) {
 	if ($limit > 0 && $limit != $conf->liste_limit) {
 		$param .= '&limit='.((int) $limit);
 	}
+	if ($search_lineid != '') {
+		$param .= '&search_lineid='.urlencode($search_lineid);
+	}
+	if ($search_amount != '') {
+		$param .= '&search_amount='.urlencode($search_amount);
+	}
 	if ($search_societe) {
 		$param .= "&search_societe=".urlencode($search_societe);
 	}
