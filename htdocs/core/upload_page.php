@@ -176,7 +176,7 @@ if ($action == 'displayfile') {	// Test on permission not required here. Only fi
 	exit(0);
 }
 
-if ($action == 'uploadfile') {	// Test on permission is done below, according to modulepart
+if ($action == 'uploadfile') {	// Test on permission is done later, according to modulepart
 	if (!$modulepart) {			// Should not happen
 		print 'Error, modulepart param is empty';
 		exit(1);
