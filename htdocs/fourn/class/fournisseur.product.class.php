@@ -1373,7 +1373,7 @@ class ProductFournisseur extends Product
 	 *  Used getNomUrl of ProductFournisseur if a specific supplier ref is loaded. Otherwise use Product->getNomUrl().
 	 *
 	 *	@param	int		$withpicto					Include picto in link (0=No picto, 1=Include picto into link, 2=Only picto)
-	 *	@param	string	$option						On what the link point to ('nolink', ...)
+	 *	@param	string	$option						On what the link point to ('nolink', ...), or 'supplierref' to show the supplier ref only (without the product ref)
 	 *  @param	int		$maxlength					Maxlength of ref
 	 *  @param  int     $save_lastsearch_value    	-1=Auto, 0=No save of lastsearch_values when clicking, 1=Save lastsearch_values whenclicking
 	 *  @param	int		$notooltip					No tooltip
@@ -1521,10 +1521,10 @@ class ProductFournisseur extends Product
 			$result .= img_object(($notooltip ? '' : $label), ($this->picto ? $this->picto : 'generic'), ($notooltip ? (($withpicto != 2) ? 'class="paddingright"' : '') : 'class="'.(($withpicto != 2) ? 'paddingright ' : '').'classfortooltip"'), 0, 0, $notooltip ? 0 : 1, $allowothertags);
 		}
 		if ($withpicto != 2) {
-			if ($newref !== '' && $this->ref_supplier) {
-				$result .= $newref.' ('.$this->ref_supplier.')';
+			if ($option == 'supplierref') {
+				$result .= dol_escape_htmltag((string) $this->ref_supplier);
 			} else {
-				$result .= $newref.$this->ref_supplier;	// No parentheses when the supplier ref is alone, so it can be copied as is
+				$result .= $newref.($this->ref_supplier ? ' ('.$this->ref_supplier.')' : '');
 			}
 		}
 		$result .= $linkend;
