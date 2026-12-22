@@ -260,6 +260,7 @@ if (empty($reshook)) {
 		$search_date_sync = "";
 		$search_date_sync_end = "";
 		$search_rate = "";
+		$search_rate_direct = "";
 		$search_code = "";
 		$search_array_options = array();
 	}
@@ -392,6 +393,9 @@ if ($search_date_sync && $search_date_sync_end) {
 if ($search_rate) {
 	$sql .= natural_search('cr.rate', $search_rate, 1);
 }
+if ($search_rate_direct) {
+	$sql .= natural_search('cr.rate_direct', $search_rate_direct, 1);
+}
 if ($search_code) {
 	$sql .= natural_search('m.code', $search_code);
 }
@@ -451,6 +455,9 @@ if ($resql) {
 	}
 	if ($search_rate) {
 		$param .= "&search_rate=".urlencode($search_rate);
+	}
+	if ($search_rate_direct) {
+		$param .= "&search_rate_direct=".urlencode($search_rate_direct);
 	}
 	if ($search_code != '') {
 		$param .= "&search_code=".urlencode($search_code);

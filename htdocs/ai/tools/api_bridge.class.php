@@ -1178,6 +1178,61 @@ class ToolApiBridge extends McpTool
 						'date_start' => "New start date YYYY-MM-DD.",
 						'date_end' => "New end date YYYY-MM-DD."
 					]
+				],
+				'getContacts' => [
+					'suffix' => 'contacts_list',
+					'description' => "Contacts linked to a task and their role. Roles (type code): TASKEXECUTIVE (person in charge) or TASKCONTRIBUTOR (contributor); each entry is a third-party contact (source 'external') or a Dolibarr user (source 'internal').",
+					'params' => [
+						'id' => "Rowid of the task.",
+						'type' => "Optional role code to restrict the list to: TASKEXECUTIVE or TASKCONTRIBUTOR."
+					]
+				],
+				'addContact' => [
+					'suffix' => 'add_contact',
+					'description' => "Link a contact to a task. The user confirms before anything is written.",
+					'write' => [
+						'preview' => 'AIPreviewAddTaskContact',
+						'required' => ['id', 'contactid', 'type'],
+						'object' => 'Task',
+						'label' => 'task',
+						'right' => ['projet', 'creer'],
+						'args' => ['contactid', 'id'],
+						'target' => 'id',
+						'lookup' => 'ref',
+						'contact' => 'project_task',
+						// The task REST method calls the contact fk_socpeople
+						// and the role type_contact; the flat schema keeps the
+						// names tickets already taught (contactid, type).
+						'rename_args' => ['fk_socpeople' => 'contactid', 'type_contact' => 'type'],
+					],
+					'params' => [
+						'id' => "The task: rowid, or its ref (required).",
+						'contactid' => "Rowid of the contact (a person of a third party) when source is 'external', of the user when 'internal', or 'me' (required).",
+						'type' => "Role on the task (required): TASKEXECUTIVE (person in charge) or TASKCONTRIBUTOR (contributor).",
+						'source' => "'external' for a third-party contact, 'internal' (default 'external') for a Dolibarr user."
+					]
+				],
+				'deleteContact' => [
+					'suffix' => 'remove_contact',
+					'description' => "Unlink a contact or a user from a task, given by the task rowid or ref and the linked person + role. The user confirms before anything is written.",
+					'write' => [
+						'preview' => 'AIPreviewRemoveTaskContact',
+						'required' => ['id', 'contactid', 'type'],
+						'object' => 'Task',
+						'label' => 'task',
+						'right' => ['projet', 'creer'],
+						'args' => ['contactid', 'id'],
+						'target' => 'id',
+						'lookup' => 'ref',
+						// The pair (contactid, type) must be linked to the task,
+						// or the REST method silently unlinks nothing.
+						'contact_link' => true,
+					],
+					'params' => [
+						'id' => "The task: rowid, or its ref (required).",
+						'contactid' => "Rowid of the linked person — a third-party contact or a user, 'me' for yourself (required).",
+						'type' => "Role the person has on the task (required): TASKEXECUTIVE or TASKCONTRIBUTOR."
+					]
 				]
 			]
 		];
@@ -6711,6 +6766,9 @@ class ToolApiBridge extends McpTool
 		if (!empty($write['contact']) && $canCheck) {
 			$source = ((string) ($args['source'] ?? 'external') === 'internal') ? 'internal' : 'external';
 			$args['source'] = $source;
+			if (($args['contactid'] ?? '') === 'me' && $source === 'internal') {
+				$args['contactid'] = (int) $this->user->id;
+			}
 			$cid = (int) ($args['contactid'] ?? 0);
 			if ($cid > 0) {
 				if ($source === 'internal') {
@@ -6739,6 +6797,29 @@ class ToolApiBridge extends McpTool
 					$this->writeProblems[] = $langs->transnoentitiesnoconv('AIWriteUnknownRole', (string) $args['type'], implode(', ', $codes));
 				}
 				$args['type'] = $type;
+			}
+		}
+
+		// A write that unlinks a contact must name a link that exists, or the
+		// confirmation approves a no-op (the REST method silently finds none).
+		if (!empty($write['contact_link']) && $canCheck && isset($obj) && $obj instanceof CommonObject) {
+			if (($args['contactid'] ?? '') === 'me') {
+				$args['contactid'] = (int) $this->user->id;
+			}
+			$cid = (int) ($args['contactid'] ?? 0);
+			$type = strtoupper(trim((string) ($args['type'] ?? '')));
+			$args['type'] = $type;
+			$linked = false;
+			foreach (array('internal', 'external') as $linksource) {
+				foreach ((array) $obj->liste_contact(-1, $linksource) as $linkedcontact) {
+					if ((int) ($linkedcontact['id'] ?? 0) === $cid && (string) ($linkedcontact['code'] ?? '') === $type) {
+						$linked = true;
+						break 2;
+					}
+				}
+			}
+			if (!$linked) {
+				$this->writeProblems[] = $langs->transnoentitiesnoconv('AIWriteContactNotLinked', (string) $cid, $label, (string) $obj->ref, $type);
 			}
 		}
 
@@ -8704,10 +8785,13 @@ class ToolApiBridge extends McpTool
 			'thirdparties' => 'societe',
 			'contacts' => 'socpeople',
 			'invoices' => 'facture',
+			'supplier_invoices' => 'facture_fourn',
 			'supplierinvoices' => 'facture_fourn',
 			'orders' => 'commande',
+			'supplier_orders' => 'commande_fournisseur',
 			'supplierorders' => 'commande_fournisseur',
 			'proposals' => 'propal',
+			'supplier_proposals' => 'supplier_proposal',
 			'supplierproposals' => 'supplier_proposal',
 			'products' => 'product',
 			'contracts' => 'contrat',
@@ -8734,7 +8818,10 @@ class ToolApiBridge extends McpTool
 			'workstations' => 'workstation_workstation',
 			'socialcontributions' => 'chargesociales',
 			'variouspayments' => 'payment_various',
-			'vatdeclarations' => 'tva'
+			'vatdeclarations' => 'tva',
+			'users' => 'user',
+			'websites' => 'website',
+			'stockmovements' => 'stock_mouvement'
 		);
 
 		return $map[$key] ?? '';
@@ -9110,12 +9197,19 @@ class ToolApiBridge extends McpTool
 			// 'notrigger' or any other option the schema never showed). A write
 			// on an existing record is the exception: its arguments were rebuilt
 			// from scratch by normaliseTargetArgs(), with the options fixed there.
-			if (array_key_exists($pname, $args)
-				&& (empty($writemeta) || empty($methodmeta['params']) || array_key_exists($pname, $methodmeta['params'])
+			// 'rename_args' lets the schema keep the name a model knows
+			// ('contactid') when the REST parameter is called something else
+			// ('fk_socpeople'): it maps the parameter name to the declared one.
+			$argkey = $pname;
+			if (!array_key_exists($argkey, $args) && isset($writemeta['rename_args'][$pname])) {
+				$argkey = (string) $writemeta['rename_args'][$pname];
+			}
+			if (array_key_exists($argkey, $args)
+				&& (empty($writemeta) || empty($methodmeta['params']) || array_key_exists($argkey, $methodmeta['params'])
 					|| isset($methodmeta['fixed_params'][$pname])
 					|| in_array($writekind, array('update', 'action', 'delete', 'payment', 'line'), true))) {
 				// Cap an explicit 'limit': one call must not pull thousands of full objects.
-				$callArgs[] = ($pname == 'limit') ? min((int) $args[$pname], self::BRIDGE_MAX_LIMIT) : $args[$pname];
+				$callArgs[] = ($pname == 'limit') ? min((int) $args[$argkey], self::BRIDGE_MAX_LIMIT) : $args[$argkey];
 			} elseif ($p->isOptional()) {
 				// Bridge default for an omitted 'limit' is smaller than the API's 100.
 				$callArgs[] = ($pname == 'limit') ? self::BRIDGE_DEFAULT_LIMIT : $p->getDefaultValue();

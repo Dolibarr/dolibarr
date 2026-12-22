@@ -438,6 +438,39 @@ class AiSupplierWorkflowTransactionFixture
 {
 	public $transactions = array();
 
+	/** @return string */
+	public function prefix()
+	{
+		return MAIN_DB_PREFIX;
+	}
+
+	/**
+	 * @param mixed $result Query result.
+	 * @return int
+	 */
+	public function num_rows($result) // phpcs:ignore PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps -- Implements the DoliDB method name.
+	{
+		return 0;
+	}
+
+	/**
+	 * @param string $value Value to escape.
+	 * @return string
+	 */
+	public function escape($value)
+	{
+		return addslashes($value);
+	}
+
+	/**
+	 * @param string $sql Statement to run.
+	 * @return bool
+	 */
+	public function query($sql)
+	{
+		return true;
+	}
+
 	/** @return int */
 	public function begin()
 	{
