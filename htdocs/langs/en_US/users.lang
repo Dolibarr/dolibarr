@@ -161,6 +161,8 @@ NewToken=New token
 BackToTokenList=Back to token list
 MyTeam=My team
 TotalAPICall=Total API Calls
+TotalAPIOrMCPCall=Total API or MCP Calls
+TotalMCPCall=Total MCP Calls
 TOTP=TOTP (Time-base One-Time Password)
 2FA=Two-factor authentication (2FA)
 TOTPEnrolledOn=Enabled on
@@ -203,6 +205,7 @@ UserDoesNotHaveRightsToChangeHisPassword=This user doesn't have the rights to ch
 NotPossible=Not possible
 NoPasswordGenerationRuleConfigured=The engine or rule to generate password has not been set or is set to empty password in the setup page.
 OnlyAdminUsersCanDeleteAdminUsers=Only admin users can delete admin users
+OnlyAdminUsersCanEditAdminUsers=Only admin users can edit admin users
 OnlySuperAdminUsersCanDeleteSuperAdminUsers=Only superadmin users can delete superadmin users
 # Email signature quality score
 SignatureQuality=Signature quality

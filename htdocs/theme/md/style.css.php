@@ -782,6 +782,9 @@ input.buttonpayment, button.buttonpayment, div.buttonpayment {
 	color: #888 !important;
 	height: 60px;
 }
+.showlinktopay {
+	margin-top: 30px;
+}
 .nofocusvisible:focus-visible {
 	outline: none;
 }
@@ -2284,7 +2287,7 @@ select.flat.selectlimit {
 	margin-bottom: 12px;
 }
 #builddoc_form ~ .showlinkedobjectblock {
-	margin-top: 20px;
+	margin-top: 40px;
 }
 
 /* For the long description of module */
@@ -6303,7 +6306,7 @@ a.impayee:hover { font-weight: bold; color: #550000; }
  */
 
 .opened-dash-board-wrap {
-	margin-top: 10px;
+	margin-top: 14px;
 	margin-bottom: 25px;
 }
 
@@ -6422,7 +6425,7 @@ table.notopnoleftnoright.table-fiche-title {
 	margin-bottom: 15px;
 }
 .fichehalfleft table.table-fiche-title, .fichehalfright table.table-fiche-title {
-	margin-bottom: 8px;
+	margin-bottom: 4px;
 }
 
 /*
@@ -8662,6 +8665,7 @@ dl.dropdown {
 	margin-right: 2px;
 	vertical-align: middle;
 	display: inline-block;
+	position: relative;	/* To allow the dropdownup variant to position the list above the link */
 }
 .dropdown dd, .dropdown dt {
 	margin:0px;
@@ -8702,6 +8706,15 @@ dl.dropdown {
 	max-height: 267px;
 	overflow: auto;
 	z-index: 1;
+}
+/* Variant to open the dropdown list above the link (class dropdownup is added by js when there is not enough space below) */
+.dropdown.dropdownup dd {
+	position: static;	/* So the list is positioned relative to dl.dropdown and not to dd */
+}
+.dropdown.dropdownup dd ul {
+	top: auto;
+	bottom: 100%;
+	margin: 0 0 2px 0;
 }
 .dropdown dd ul.selectedfieldsleft {
 	<?php echo $right; ?>: auto;
@@ -9575,6 +9588,12 @@ div.clipboardCPValue.hidewithsize {
 	border-radius: 10px;
 	aspect-ratio: 0.6;
 	box-shadow: 0 0 5px #bbb;
+}
+@media only screen and (max-width: 570px)
+{
+	#virtualcard-iframe {
+		min-width: 130px;
+	}
 }
 .nopointervent {
 	pointer-events: none;

@@ -91,6 +91,13 @@ Environment variables:
   DOL_CTI_ADMIN_PASSWORD   Password used by the Dolibarr PHPUnit REST API and login tests.
   DOLISTORE_API_KEY        API key used to call the DoliStore API.
   DOLISTORE_API_URL        URL of the DoliStore API.
+  DESTIBETARC              Path to a directory shared with the host (mounted into the container
+                           at the same path). The variable is propagated into the container.
+  DESTISTABLE              Path to a directory shared with the host (mounted into the container
+                           at the same path). The variable is propagated into the container.
+  SKIP                    Comma-separated ids of pre-commit hooks to skip, propagated into the
+                           container when set on the host (ex: SKIP=no-commit-to-branch to allow
+                           committing directly on develop or a stable branch).
 
 Tip:
   This script runs docker with sudo, so it asks for your password (once per terminal, until sudo
@@ -260,6 +267,11 @@ fi
 echo IS_DOLIBARR_CORE="$IS_DOLIBARR_CORE"
 echo DOL_CTI_ADMIN_LOGIN="$DOL_CTI_ADMIN_LOGIN"
 echo DOL_CTI_ADMIN_PASSWORD="${DOL_CTI_ADMIN_PASSWORD:0:3}..."
+echo DOLISTORE_API_URL="${DOLISTORE_API_URL:-}"
+echo DOLISTORE_API_KEY="${DOLISTORE_API_KEY:0:3}..."
+echo DESTIBETARC="${DESTIBETARC:-}"
+echo DESTISTABLE="${DESTISTABLE:-}"
+echo SKIP="${SKIP:-}"
 
 # gh token to share with the container: the one of the unix user who launches claudes.sh, or the
 # one of the unix user given with --unix-user (useful when claudes.sh is launched by root, which
@@ -407,6 +419,28 @@ for VAR in DOL_CTI_ADMIN_LOGIN DOL_CTI_ADMIN_PASSWORD DOLISTORE_API_KEY DOLISTOR
     fi
 done
 
+# Propagate SKIP when set on the host, so the pre-commit hooks skipped on the host
+# (for example SKIP=no-commit-to-branch to allow a commit on develop) are also
+# skipped into the container. Nothing is added when the variable is not set.
+SKIP_VALUE=$(printenv SKIP || true)
+if [ -n "$SKIP_VALUE" ]; then
+    TEST_ARGS+=(-e "SKIP=$SKIP_VALUE")
+fi
+
+# Propagate the DESTIBETARC and DESTISTABLE variables when they are set on the host,
+# and mount the directories they point to (shared with the host at the same path).
+# The directories are created when missing, docker refusing a bind mount with a missing source.
+for VAR in DESTIBETARC DESTISTABLE; do
+    VAR_VALUE=$(printenv "$VAR" || true)
+    if [ -n "$VAR_VALUE" ]; then
+        TEST_ARGS+=(-e "$VAR=$VAR_VALUE")
+        if [ ! -d "$VAR_VALUE" ]; then
+            mkdir -p "$VAR_VALUE"
+        fi
+        EXTRA_MOUNTS+=(--mount "type=bind,src=$VAR_VALUE,dst=$VAR_VALUE")
+    fi
+done
+
 # Make the Apache logs of the host readable into the container (read-only mount).
 # The GID owning the directory (adm on Debian/Ubuntu) is passed so the entrypoint
 # can add the user to this group, as the directory is not readable by others.
@@ -428,6 +462,12 @@ if [ "${#MAIL_LOG_GIDS[@]}" -gt 0 ]; then
     LOG_ARGS+=(-e "HOST_MAIL_LOG_GIDS=${MAIL_LOG_GIDS[*]}")
 fi
 echo "LOG_ARGS=${LOG_ARGS[*]}"
+
+# Share the RPM database directory of the host with the container (read-only mount).
+RPM_ARGS=()
+if [ -d /var/lib/rpm ]; then
+    RPM_ARGS+=(--mount "type=bind,src=/var/lib/rpm,dst=/var/lib/rpm,readonly")
+fi
 
 # Share the Transifex credentials of the host with the tx client of the container (read-only mount).
 TX_ARGS=()
@@ -487,6 +527,7 @@ sudo docker run --rm -it \
   "${GRAPHIC_ARGS[@]}" \
   "${TEST_ARGS[@]}" \
   "${LOG_ARGS[@]}" \
+  "${RPM_ARGS[@]}" \
   "${TX_ARGS[@]}" \
   "${SECURITY_ARGS[@]}" \
   "${CLAUDE_ENV_ARGS[@]}" \

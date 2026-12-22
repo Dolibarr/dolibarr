@@ -25,6 +25,7 @@
 
 // Load Dolibarr environment
 require '../../main.inc.php';
+
 /**
  * @var Conf $conf
  * @var DoliDB $db
@@ -33,13 +34,14 @@ require '../../main.inc.php';
  * @var Translate $langs
  * @var User $user
  */
+
 require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/accounting.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/accountancy/class/accountingjournal.class.php';
 require_once DOL_DOCUMENT_ROOT.'/accountancy/class/bookkeeping.class.php';
 
 // Load translation files required by the page
-$langs->loadLangs(array("banks", "accountancy", "compta", "other"));
+$langs->loadLangs(array("banks", "accountancy", "compta", "other", "errors"));
 
 $id_journal = GETPOSTINT('id_journal');
 $action = GETPOST('action', 'aZ09');
@@ -53,6 +55,17 @@ $date_endyear = GETPOSTINT('date_endyear');
 $in_bookkeeping = GETPOST('in_bookkeeping');
 if ($in_bookkeeping == '') {
 	$in_bookkeeping = 'notyet';
+}
+
+// Security check
+if (!isModEnabled('accounting')) {
+	accessforbidden();
+}
+if ($user->socid > 0) {
+	accessforbidden();
+}
+if (!$user->hasRight('accounting', 'bind', 'write')) {
+	accessforbidden();
 }
 
 // Get information of a journal
@@ -106,18 +119,6 @@ $journal_data = $object->getData($user, $data_type, $date_start, $date_end, $in_
 if (!is_array($journal_data)) {
 	setEventMessages($object->error, $object->errors, 'errors');
 }
-
-// Security check
-if (!isModEnabled('accounting')) {
-	accessforbidden();
-}
-if ($user->socid > 0) {
-	accessforbidden();
-}
-if (!$user->hasRight('accounting', 'bind', 'write')) {
-	accessforbidden();
-}
-
 
 /*
  * Actions
