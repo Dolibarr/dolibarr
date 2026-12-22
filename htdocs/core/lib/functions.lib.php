@@ -13409,8 +13409,12 @@ function printCommonFooter($zone = 'private')
 								// Add 'field required' class on closest td for all input elements : input, textarea and select
 								//print '}, 500);'; // 500 milliseconds delay
 
-								// Now set the class "fieldrequired"
-								print 'jQuery(\':input[name="' . dol_escape_js($paramkey) . '"]\').closest("tr").find("td:first").addClass("fieldrequired");' . "\n";
+								// Now set the class "fieldrequired" on the label td, just before the field td: several fields may share one tr (e.g. zip and town)
+								print 'jQuery(\':input[name="' . dol_escape_js($paramkey) . '"]\').each(function () {';
+								print ' const $fieldtd = jQuery(this).closest("td");';
+								print ' const $labeltd = $fieldtd.prev("td").length ? $fieldtd.prev("td") : $fieldtd.closest("tr").find("td:first");';
+								print ' $labeltd.addClass("fieldrequired");';
+								print ' });' . "\n";
 							}
 
 							// If we submit using the cancel button, we remove the required attributes
