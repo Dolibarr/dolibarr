@@ -503,6 +503,45 @@ class McpHandler
 	}
 
 	/**
+	 * Return the list of tools that were filtered out of getToolsSchemaForLLM(),
+	 * with the reason why each was excluded. Used to build a helpful message
+	 * when the LLM claims a capability is missing: the tool may exist but be
+	 * denied by rights or by the allow-list setup.
+	 *
+	 * @return array<string, string> Map of tool name => reason ('rights:module/perm' or 'allowlist')
+	 */
+	public function getFilteredOutToolsInfo(): array
+	{
+		$allowed = $this->getAllowedToolsList();
+		$filtered = array();
+
+		foreach ($this->loadedTools as $tool) {
+			if ($this->isSystemTool($tool)) {
+				continue;
+			}
+
+			foreach ($tool->getDefinitions() as $def) {
+				$name = isset($def['name']) ? $def['name'] : '';
+				if ($name === '' || !empty($def['is_system'])) {
+					continue;
+				}
+
+				$missingRight = $this->checkToolRights($tool, $name);
+				if ($missingRight !== '') {
+					$filtered[$name] = 'rights:'.$missingRight;
+					continue;
+				}
+
+				if (!empty($allowed) && !in_array($name, $allowed, true)) {
+					$filtered[$name] = 'allowlist';
+				}
+			}
+		}
+
+		return $filtered;
+	}
+
+	/**
 	 * Normalize a tool input schema to ensure broad compatibility with LLM
 	 * function-calling APIs (e.g. Google Gemini, Claude, OpenAI).
 	 *
@@ -552,7 +591,7 @@ class McpHandler
 	 * Tell whether a tool exists in this tool context but the acting user lacks a right it declares.
 	 *
 	 * @param string $toolName Tool name.
-	 * @return bool
+	 * @return bool True if the tool exists but the acting user lacks a right it declares.
 	 */
 	public function isToolDeniedByRights(string $toolName): bool
 	{

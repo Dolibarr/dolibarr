@@ -80,7 +80,7 @@ function dol_dir_list($utf8_path, $types = "all", $recursive = 0, $filter = "", 
 			} else {
 				// Check that all '/' are escaped.
 				if ((int) preg_match('/(?:^|[^\\\\])\//', $filter) > 0) {
-					$excludefilter_ok = false;
+					$filter_ok = false;
 					$error_info .= " error='filter_has_unescaped_slash'";
 					dol_syslog("'$filter' has unescaped '/'", LOG_ERR);
 				}
@@ -126,6 +126,18 @@ function dol_dir_list($utf8_path, $types = "all", $recursive = 0, $filter = "", 
 
 	if (preg_match('/\*/', $utf8_path)) {
 		$utf8_path_array = glob($utf8_path, GLOB_ONLYDIR);	// This scan dir for files. If file does not exists, return empty.
+		// Security: glob() can expand patterns like .? or .* into .., so we check the expanded results
+		if (is_array($utf8_path_array)) {
+			$utf8_path_filtered = array();
+			foreach ($utf8_path_array as $utf8_path_found) {
+				if (preg_match('/\\.\\./', $utf8_path_found)) {
+					dol_syslog("Refused to list directory ".$utf8_path_found, LOG_WARNING);
+					continue;
+				}
+				$utf8_path_filtered[] = $utf8_path_found;
+			}
+			$utf8_path_array = $utf8_path_filtered;
+		}
 		//$os_path_array = dol_dir_list($utf8_path);
 	} else {
 		$utf8_path_array = array($utf8_path);
@@ -676,7 +688,7 @@ function dol_is_writable($folderorfile)
 function dol_is_url($uri)
 {
 	$prots = array('file', 'http', 'https', 'ftp', 'zlib', 'data', 'ssh', 'ssh2', 'ogg', 'expect');
-	return false !== preg_match('/^('.implode('|', $prots).'):/i', $uri);
+	return preg_match('/^('.implode('|', $prots).'):/i', $uri) === 1;
 }
 
 /**
@@ -1720,6 +1732,19 @@ function dol_delete_file($file, $disableglob = 0, $nophperrors = 0, $nohook = 0,
 			$globencoded = str_replace('[', '\[', $file_osencoded);
 			$globencoded = str_replace(']', '\]', $globencoded);
 			$listoffiles = glob($globencoded);	// This scan dir for files. If file does not exists, return empty.
+
+			// Security: glob() can expand patterns like .? or .* into .., so we check the expanded results
+			if (is_array($listoffiles)) {
+				$listoffilesfiltered = array();
+				foreach ($listoffiles as $filenameglob) {
+					if (!$allowdotdot && preg_match('/\\.\\./', $filenameglob)) {
+						dol_syslog("Refused to delete file ".$filenameglob, LOG_WARNING);
+						continue;
+					}
+					$listoffilesfiltered[] = $filenameglob;
+				}
+				$listoffiles = $listoffilesfiltered;
+			}
 
 			if (!empty($listoffiles) && is_array($listoffiles)) {
 				foreach ($listoffiles as $filename) {

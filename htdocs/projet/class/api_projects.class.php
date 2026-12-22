@@ -439,11 +439,11 @@ class Projects extends DolibarrApi
 		}
 
 		$result = $this->project->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'project not found');
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('ficheinter', $this->project->id)) {
+		if (!DolibarrApi::_checkAccessToResource('project', $this->project->id)) {
 			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
 		}
 
@@ -478,7 +478,7 @@ class Projects extends DolibarrApi
 
 		$result = $this->project->fetch($id);
 
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Project not found');
 		}
 
@@ -760,6 +760,18 @@ class Projects extends DolibarrApi
 					$this->project->array_options[$index] = $this->_checkValExtrafieldsForAPI($index, $val, $this->project);
 				}
 				continue;
+			}
+
+			if ($field == 'socid' && (int) $value > 0) {
+				$new_socid = (int) $value;
+				$thirdpartytmp = new Societe($this->db);
+				$new_thirdparty_result = $thirdpartytmp->fetch($new_socid);
+				if ($new_thirdparty_result < 1) {
+					throw new RestException(404, 'Thirdparty with id='.$new_socid.' not found or not allowed');
+				}
+				if (!DolibarrApi::_checkAccessToResource('societe', $new_socid)) {
+					throw new RestException(403, 'Access to new thirdparty='.$new_socid.' is not allowed for login '.DolibarrApiAccess::$user->login);
+				}
 			}
 
 			$this->project->$field = $this->_checkValForAPI($field, $value, $this->project);
@@ -1120,7 +1132,7 @@ class Projects extends DolibarrApi
 		}
 
 		$result = $this->project->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Project not found');
 		}
 
@@ -1163,7 +1175,7 @@ class Projects extends DolibarrApi
 		}
 
 		$result = $this->project->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Project not found');
 		}
 
@@ -1195,7 +1207,7 @@ class Projects extends DolibarrApi
 		}
 
 		$result = $this->project->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Project not found');
 		}
 
@@ -1223,7 +1235,7 @@ class Projects extends DolibarrApi
 		}
 
 		$result = $this->project->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Project not found');
 		}
 
@@ -1266,7 +1278,7 @@ class Projects extends DolibarrApi
 		}
 
 		$result = $this->project->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Project not found');
 		}
 

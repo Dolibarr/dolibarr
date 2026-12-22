@@ -43,7 +43,7 @@ class ApiSupplierOrderHeaderUpdateTest extends CommonClassTest
 		$this->previousLangs = $langs;
 		$this->previousUser = $user;
 		$langs = new ApiSupplierOrderHeaderLanguageFixture();
-		$this->bridge = new ApiSupplierOrderHeaderBridgeFixture(null, new ApiSupplierOrderHeaderUserFixture());
+		$this->bridge = new ApiSupplierOrderHeaderBridgeFixture(new ApiSupplierOrderHeaderDbFixture(), new ApiSupplierOrderHeaderUserFixture());
 		ApiSupplierOrderHeaderEndpointFixture::$received = [];
 		ApiSupplierOrderHeaderEndpointFixture::$fail = false;
 	}
@@ -177,7 +177,7 @@ class ApiSupplierOrderHeaderUpdateTest extends CommonClassTest
 		foreach (['lire', 'creer'] as $denied) {
 			$actingUser = new ApiSupplierOrderHeaderUserFixture();
 			$actingUser->denied = $denied;
-			$bridge = new ApiSupplierOrderHeaderBridgeFixture(null, $actingUser);
+			$bridge = new ApiSupplierOrderHeaderBridgeFixture(new ApiSupplierOrderHeaderDbFixture(), $actingUser);
 			$this->assertNotSame('', $bridge->writePrecheck('api_supplier_orders_update', ['id' => 42, 'note_private' => 'new']));
 		}
 		$this->bridge->allowAccess = false;
@@ -267,6 +267,59 @@ class ApiSupplierOrderHeaderUserFixture
 	public function hasRight($module, $object, $right)
 	{
 		return $right !== $this->denied;
+	}
+}
+
+/** Database fixture declaring the extrafields used by the tests, none flagged as personal data. */
+class ApiSupplierOrderHeaderDbFixture
+{
+	private $rows = [];
+
+	/** @return string */
+	public function prefix()
+	{
+		return MAIN_DB_PREFIX;
+	}
+
+	/**
+	 * @param string $value Value to escape.
+	 * @return string
+	 */
+	public function escape($value)
+	{
+		return addslashes($value);
+	}
+
+	/**
+	 * @param string $sql Statement to run.
+	 * @return bool
+	 */
+	public function query($sql)
+	{
+		$columns = ['size', 'fieldunique', 'fieldrequired', 'param', 'pos', 'alwayseditable', 'emptyonclone', 'perms', 'langs', 'list', 'printable', 'showintooltip', 'totalizable', 'fielddefault', 'fieldcomputed', 'help', 'aiprompt', 'css', 'cssview', 'csslist', 'personal_data', 'module'];
+		$this->rows = [];
+		foreach (['reference', 'other', 'zero', 'null', 'empty'] as $name) {
+			$this->rows[] = (object) (['name' => $name, 'label' => $name, 'type' => 'varchar', 'elementtype' => 'commande_fournisseur', 'entity' => 0, 'enabled' => '1'] + array_fill_keys($columns, null));
+		}
+		return true;
+	}
+
+	/**
+	 * @param mixed $result Query result.
+	 * @return int
+	 */
+	public function num_rows($result) // phpcs:ignore PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps -- Implements the DoliDB method name.
+	{
+		return count($this->rows);
+	}
+
+	/**
+	 * @param mixed $result Query result.
+	 * @return object|null
+	 */
+	public function fetch_object($result) // phpcs:ignore PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps -- Implements the DoliDB method name.
+	{
+		return array_shift($this->rows);
 	}
 }
 

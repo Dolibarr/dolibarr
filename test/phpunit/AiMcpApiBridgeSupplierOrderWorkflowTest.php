@@ -39,6 +39,8 @@ class AiMcpApiBridgeSupplierOrderWorkflowTest extends CommonClassTest
 		$this->previousModules = $conf->modules;
 		$conf->modules['stock'] = true;
 		unset($conf->modules['reception']);
+		// The transaction fixture is not a full database handler, so no query must be done by the bridge constructor.
+		unset($conf->modules['tax']);
 		$langs->setDefaultLang('en_US');
 		$this->actor = new AiSupplierWorkflowUserFixture();
 		$this->database = new AiSupplierWorkflowTransactionFixture();
@@ -435,6 +437,39 @@ class AiSupplierWorkflowEndpointFixture
 class AiSupplierWorkflowTransactionFixture
 {
 	public $transactions = array();
+
+	/** @return string */
+	public function prefix()
+	{
+		return MAIN_DB_PREFIX;
+	}
+
+	/**
+	 * @param mixed $result Query result.
+	 * @return int
+	 */
+	public function num_rows($result) // phpcs:ignore PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps -- Implements the DoliDB method name.
+	{
+		return 0;
+	}
+
+	/**
+	 * @param string $value Value to escape.
+	 * @return string
+	 */
+	public function escape($value)
+	{
+		return addslashes($value);
+	}
+
+	/**
+	 * @param string $sql Statement to run.
+	 * @return bool
+	 */
+	public function query($sql)
+	{
+		return true;
+	}
 
 	/** @return int */
 	public function begin()

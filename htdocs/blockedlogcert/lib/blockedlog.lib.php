@@ -35,10 +35,12 @@ include_once DOL_DOCUMENT_ROOT.'/blockedlogcert/lib/securitycore.lib.php';	// Fo
  */
 function getBlockedLogCertVersionToShow()
 {
-	$versionbadge = constant('DOLCERT_VERSION');
+	// Use the constants of module BlockedLogCert only, so the version is dissociated from the one of module BlockedLog.
+	$versionbadge = constant('BLOCKEDLOGCERT_VERSION');
+	$versionname = constant('BLOCKEDLOGCERT_NAME');
 
-	if (constant('DOLCERT_NAME') != 'BlockedLog' && constant('DOLCERT_NAME') != 'BlockedLogCert') {		// Can add a prefix name before version text for clarity.
-		$versionbadge = constant('DOLCERT_NAME').'-'.$versionbadge;
+	if ($versionname != 'BlockedLogCert') {		// Can add a prefix name before version text for clarity.
+		$versionbadge = $versionname.'-'.$versionbadge;
 	}
 
 	return $versionbadge;
@@ -178,7 +180,7 @@ function isRegistrationDataSavedCert()
  */
 function isRegistrationDataSavedAndPushedCert()
 {
-	return isRegistrationDataSavedCert() && (bool) getDolGlobalString('MAIN_FIRST_REGISTRATION_OK_DATE');
+	return isRegistrationDataSavedCert() && (bool) getDolGlobalString('MAIN_FIRST_REGISTRATIONCERT_OK_DATE');
 }
 
 
@@ -445,8 +447,9 @@ function callApiToGetObfuscationKeyCert($idprof1, $registrationnumber, $force = 
 		$data .= '&datesys='.urlencode(dol_print_date(dol_now('gmt'), 'standard', 'gmt').'.'.$micro);
 		$data .= '&version='.(float) DOL_VERSION;
 		$data .= '&version_full='.urlencode(DOL_VERSION);
-		$data .= '&versionblockedlog='.(float) getBlockedLogCertVersionToShow();
-		$data .= '&versionblockedlog_full='.urlencode(getBlockedLogCertVersionToShow());
+		// Send the version of module BlockedLogCert with its own parameter name, so it is dissociated from the version of module BlockedLog
+		$data .= '&versionblockedlogcert='.(float) getBlockedLogCertVersionToShow();
+		$data .= '&versionblockedlogcert_full='.urlencode(getBlockedLogCertVersionToShow());
 
 		$data .= '&entity='.(int) $conf->entity;
 
@@ -566,8 +569,9 @@ function callApiToPushCounterCert($id, $signature, $datecreation, $test, $previo
 		$data .= '&datesys='.urlencode(dol_print_date(dol_now('gmt'), 'standard', 'gmt').'.'.$micro);
 		$data .= '&version='.(float) DOL_VERSION;
 		$data .= '&version_full='.urlencode(DOL_VERSION);
-		$data .= '&versionblockedlog='.(float) getBlockedLogCertVersionToShow();
-		$data .= '&versionblockedlog_full='.urlencode(getBlockedLogCertVersionToShow());
+		// Send the version of module BlockedLogCert with its own parameter name, so it is dissociated from the version of module BlockedLog
+		$data .= '&versionblockedlogcert='.(float) getBlockedLogCertVersionToShow();
+		$data .= '&versionblockedlogcert_full='.urlencode(getBlockedLogCertVersionToShow());
 
 		$data .= '&entity='.(int) $conf->entity;
 
@@ -768,24 +772,17 @@ function migrate_blockedlogcert_add_end_file()
 			}
 
 			$stringtowriteencoded = dolEncryptCert($stringtowrite, $remoteobfuscationkey, '', '', 'dolobfuscationv1-'.$mysoc->idprof1.'-'.$blocklog_static->id);
+			$flagnote = $blocklog_static->getObfuscationNote('dolobfuscationv1', $remoteobfuscationkey);
 		} else {
 			$stringtowriteencoded = dolEncryptCert($stringtowrite, '', '', '', 'dolcrypt-'.$mysoc->idprof1.'-'.$blocklog_static->id);
+			$flagnote = $blocklog_static->getObfuscationNote('dolcrypt');
 		}
 
 		// Update or create the .end flag file.
 		if (defined('BLOCKEDLOGCERT_END_FLAG_IN_A_FILE')) {		// If we want to store the .end flag into a files instead of database (not used, may be for a future need)
-			$lockhandle = fopen($lockfile, 'w+');
-			if ($lockhandle) {
-				if (fwrite($lockhandle, $stringtowriteencoded."\n") === false) {
-					print "Cannot write to the blockedlog .end file ".$lockfile;
-					print '</td></tr>';
-					return -1;
-				}
-
-				fclose($lockhandle);	// Remove the lock
-				dolChmod($lockfile);
-			} else {
-				print "Cannot open for writing the blockedlog .end file ".$lockfile;
+			$resultofwrite = $blocklog_static->writeEndOfChainFlagFile($lockfile, $stringtowriteencoded."\n");
+			if ($resultofwrite < 0) {
+				print $blocklog_static->error;
 				print '</td></tr>';
 				return -1;
 			}
@@ -794,8 +791,10 @@ function migrate_blockedlogcert_add_end_file()
 			$sql .= " WHERE name = '".$db->escape(basename($lockfile))."' AND entity = ".((int) $conf->entity);
 			$resql = $db->query($sql);
 
+			$flagnotelabel = 'Blockedlog end of chain flag - '.$flagnote;
+
 			$sql = "INSERT INTO ".MAIN_DB_PREFIX."const(name, value, type, visible, note, entity)";
-			$sql .= " VALUES('".$db->escape(basename($lockfile))."', '".$db->escape($stringtowriteencoded)."', 'chaine', 0, 'Blockedlog end of chain flag', ".((int) $conf->entity).")";
+			$sql .= " VALUES('".$db->escape(basename($lockfile))."', '".$db->escape($stringtowriteencoded)."', 'chaine', 0, '".$db->escape($flagnotelabel)."', ".((int) $conf->entity).")";
 			$resql = $db->query($sql);
 			if (!$resql) {
 				print "Cannot open for writing the blockedlog .end file ".basename($lockfile);

@@ -440,7 +440,7 @@ class VatDeclarations extends DolibarrApi
 		$payment = new PaymentVAT($this->db);
 		$result = $payment->fetch($pid);
 		if ($result <= 0 || empty($payment->id)) {
-			throw new RestException(404, 'VAT payment not found');
+			throw new RestException(404, 'Payment not found');
 		}
 
 		return $this->_cleanObjectDatas($payment);
@@ -540,7 +540,7 @@ class VatDeclarations extends DolibarrApi
 		$payment = new PaymentVAT($this->db);
 		$result = $payment->fetch($pid);
 		if ($result <= 0 || empty($payment->id)) {
-			throw new RestException(404, 'VAT payment not found');
+			throw new RestException(404, 'Payment not found');
 		}
 
 		if ($payment->delete(DolibarrApiAccess::$user) < 0) {
@@ -550,7 +550,7 @@ class VatDeclarations extends DolibarrApi
 		return array(
 			'success' => array(
 				'code' => 200,
-				'message' => 'VAT payment deleted'
+				'message' => 'Payment deleted'
 			)
 		);
 	}

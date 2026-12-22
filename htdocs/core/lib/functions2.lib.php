@@ -54,6 +54,10 @@ function jsUnEscape($source)
 				$pos++;
 				$unicodeHexVal = substr($source, $pos, 4);
 				$unicode = hexdec($unicodeHexVal);
+				if ($unicode >= 0xD800 && $unicode <= 0xDBFF && preg_match('/^%u([dD][c-fC-F][0-9a-fA-F]{2})/', substr($source, $pos + 4), $matches)) {
+					$unicode = 0x10000 + (($unicode - 0xD800) << 10) + hexdec($matches[1]) - 0xDC00;
+					$pos += 6;
+				}
 				$entity = "&#".$unicode.';';
 				$decodedStr .= mb_convert_encoding($entity, 'UTF-8', 'ISO-8859-1');
 				$pos += 4;
@@ -3225,9 +3229,15 @@ function printCodeForPing($constanttosavelastko, $constanttosavefirstok, $arrayo
 	global $db, $conf;
 
 	require_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
+	require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/lib/blockedlog.lib.php';		// For getBlockedLogCertVersionToShow() so the version of module BlockedLogCert is dissociated from the one of module BlockedLog
 
 	$algo = 'sha256';
 	$hash_unique_id = getHashUniqueIdOfRegistration($algo);
+
+	// For registration actions, send only the version of the module concerned.
+	$action = isset($arrayofdata['action']) ? $arrayofdata['action'] : '';
+	$sendversionblockedlog = ($action != 'dolibarrregistrationcert');
+	$sendversionblockedlogcert = ($action != 'dolibarrregistration');
 
 	// Disable ping if $constanttosavelastpingko is set and is recent (this month)
 	if (getDolGlobalString($constanttosavelastko) && substr(getDolGlobalString($constanttosavelastko), 0, 6) == dol_print_date(dol_now(), '%Y%m') && !$forceping) {
@@ -3265,8 +3275,14 @@ function printCodeForPing($constanttosavelastko, $constanttosavefirstok, $arrayo
 						hash_unique_id: <?php echo "'".dol_escape_js($hash_unique_id)."'"; ?>,
 						version: '<?php echo (float) DOL_VERSION; ?>',
 						version_full: '<?php echo DOL_VERSION; ?>',
+						<?php if ($sendversionblockedlog) { ?>
 						versionblockedlog: '<?php echo (float) getBlockedLogVersionToShow(); ?>',
 						versionblockedlog_full: '<?php echo getBlockedLogVersionToShow(); ?>',
+						<?php } ?>
+						<?php if ($sendversionblockedlogcert) { ?>
+						versionblockedlogcert: '<?php echo (float) getBlockedLogCertVersionToShow(); ?>',
+						versionblockedlogcert_full: '<?php echo getBlockedLogCertVersionToShow(); ?>',
+						<?php } ?>
 						instance_entity: '<?php echo (int) $conf->entity; ?>',
 						dbtype: <?php echo "'".dol_escape_js($db->type)."'"; ?>,
 						php_version: <?php echo "'".dol_escape_js(phpversion())."'"; ?>,

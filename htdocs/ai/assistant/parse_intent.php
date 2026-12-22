@@ -325,8 +325,8 @@ try {
 	}
 
 	// This is to allow easy test of the parse_intent.php by calling the URL with param query=test
-	if (empty($query) && GETPOST('query', 'alphanohtml') == '/tools') {
-		$query = '/tools';
+	if (empty($query) && in_array(GETPOST('query', 'alphanohtml'), array('/tools', '/toolsmcp'))) {
+		$query = GETPOST('query', 'alphanohtml');
 	}
 
 	if (empty($query)) {
@@ -641,14 +641,22 @@ try {
 		$llmToolsBase   = $mcp->getToolsSchemaForLLM();
 
 		$s = '';
+		// '/toolsmcp': the tools allowed to the MCP server (AI_MCP_SERVER_ALLOWED_TOOLS) instead of the assistant
+		$isMcpServerList = ($query == '/toolsmcp');
 
 		// Special case we ask debug info: the tool families found into ai/tools/
-		if ($query == '/tools') {
+		if ($query == '/tools' || $query == '/toolsmcp') {
+			if ($isMcpServerList) {
+				$mcp = new McpHandler($db, $user, $conf, McpHandler::CTX_MCP_SERVER);
+				$mcp->loadTools();
+				$allToolsSchema = $mcp->getToolsSchema();
+				$llmToolsBase   = $mcp->getToolsSchemaForLLM();
+			}
 			$s .= '<div class="ai-tools-debug">';
 			$s .= '<strong>Tool families loaded ('.count($mcp->loadedTools).')</strong>';
 			$s .= '<ul class="small">';
-			// Tools allowed by the setup of the assistant (system tools are always allowed)
-			$allowedToolNames = McpHandler::resolveAllowList(getDolGlobalString('AI_ASSISTANT_ALLOWED_TOOLS'), array_keys($mcp->toolsByName));
+			// Tools allowed by the setup of the assistant or of the MCP server (system tools are always allowed)
+			$allowedToolNames = McpHandler::resolveAllowList(getDolGlobalString($isMcpServerList ? 'AI_MCP_SERVER_ALLOWED_TOOLS' : 'AI_ASSISTANT_ALLOWED_TOOLS'), array_keys($mcp->toolsByName));
 			// System families (conversation...) are shown last, like their tools in the list below
 			$sortedToolFamilies = array();
 			foreach ($mcp->loadedTools as $familyKey => $familyInstance) {
@@ -671,7 +679,7 @@ try {
 				$nbInFamily = count($toolNamesInFamily) - $nbDisabled;
 				$s .= '<li><strong>'.dol_escape_htmltag((string) $familyKey).'</strong> <span class="opacitymedium">'.dol_escape_htmltag(get_class($familyInstance)).' - '.$nbInFamily.' tool(s)</span>';
 				if ($nbDisabled > 0) {
-					$s .= '<br><span class="opacitymedium">... '.$nbDisabled.' other tool(s) are disabled in the AI assistant setup</span>';
+					$s .= '<br><span class="opacitymedium">... '.$nbDisabled.' other tool(s) are disabled in the '.($isMcpServerList ? 'MCP server' : 'AI assistant').' setup</span>';
 				}
 				$s .= '</li>';
 			}
@@ -698,6 +706,48 @@ try {
 			dol_syslog("AI Pro: categories ".json_encode($detectedCategories).", mode ".$toolSelection['mode'].", objects ".json_encode($toolSelection['objects']).". Filtered to ".count($toolsSchema)." tools.", LOG_DEBUG, 0, '_ai');
 		}
 
+		// Detect relevant tools that were filtered out (by rights or allow-list) so the
+		// LLM can be told why a capability seems missing instead of guessing.
+		$filteredToolsNote = '';
+		$filteredOutTools = $mcp->getFilteredOutToolsInfo();
+		if (!empty($filteredOutTools)) {
+			// Use the unfiltered schema for object detection: the filtered-out tools
+			// must still be visible to classifyQueryObjects(), otherwise a query about
+			// an object whose only tools are filtered would detect no object at all.
+			$allToolsUnfiltered = $mcp->getToolsSchemaUnfiltered();
+			$unfilteredByName = array_column($allToolsUnfiltered, null, 'name');
+			$detectedObjects = aiQueryObjects($queryForIntent, $aiPageContextElement, $histTurns, $langs, $allToolsUnfiltered, !isComplexScript($queryForIntent));
+			$relevantFiltered = array();
+			foreach ($filteredOutTools as $toolName => $reason) {
+				if (!isset($unfilteredByName[$toolName])) {
+					continue;
+				}
+				$toolDef = $unfilteredByName[$toolName];
+				$toolObjects = (array) ($toolDef['objects'] ?? array());
+				$toolCategories = (array) ($toolDef['categories'] ?? array());
+				$matchesObject = !empty(array_intersect($toolObjects, $detectedObjects));
+				$matchesCategory = !empty(array_intersect($toolCategories, array_merge(array('global'), $detectedCategories)));
+				if ($matchesObject || $matchesCategory) {
+					$relevantFiltered[$toolName] = $reason;
+				}
+			}
+			if (!empty($relevantFiltered)) {
+				$parts = array();
+				foreach ($relevantFiltered as $toolName => $reason) {
+					if (strpos($reason, 'rights:') === 0) {
+						$right = substr($reason, 7);
+						$parts[] = $toolName." (missing right: ".$right.")";
+					} else {
+						$parts[] = $toolName." (disabled in AI assistant setup allow-list)";
+					}
+				}
+				$filteredToolsNote = "\n\n## Unavailable tools\nThe following tools exist but are NOT available to the current user. If the user asks for one of these actions, explain plainly that it is not allowed and why, and suggest contacting an administrator:\n- ".implode("\n- ", $parts)."\n";
+				if (getDolGlobalString("AI_DEBUG")) {
+					dol_syslog("AI Pro: filtered out relevant tools: ".json_encode($relevantFiltered), LOG_DEBUG, 0, '_ai');
+				}
+			}
+		}
+
 		// If we are sending a lot of tools (Non-Latin or Fallback), we strip descriptions.
 		// The 20-tool threshold was likely chosen for GPT-3.5 (4K context window). Modern
 		// LLMs handle the full schema trivially: Gemini 2.5 Flash has a 1M token context,
@@ -714,14 +764,14 @@ try {
 
 
 		// Special case we ask debug info
-		if ($query == '/tools') {
+		if ($query == '/tools' || $query == '/toolsmcp') {
 			// Then the complete list of tools, one folded block per tool, its parameters as indented JSON:
 			// the tools of the assistant, that may be sent to the LLM, then the system tools, that never are.
-			// The query '/tools' matches no business object, so the selection it would give is not shown.
-			$systemTools = array_values(array_filter($allToolsSchema, static function (array $toolDef): bool {
+			// The query '/tools' or '/toolsmcp' matches no business object, so the selection it would give is not shown.
+			$systemTools = array_values(array_filter($allToolsSchema, /** @param array<string,mixed> $toolDef */ static function (array $toolDef): bool {
 				return !empty($toolDef['is_system']);
 			}));
-			$s .= '<strong>Tools of the assistant ('.count($llmToolsBase).')</strong>';
+			$s .= '<strong>Tools of the '.($isMcpServerList ? 'MCP server' : 'assistant').' ('.count($llmToolsBase).')</strong>';
 			foreach ($llmToolsBase as $toolDef) {
 				$toolName = (string) ($toolDef['name'] ?? '');
 				$s .= '<details class="ai-tools-tool">';
@@ -734,7 +784,12 @@ try {
 				$s .= '<pre class="small">'.dol_escape_htmltag((string) json_encode($toolDef['inputSchema'] ?? $toolDef['parameters'] ?? array(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 1, 1).'</pre>';
 				$s .= '</details>';
 			}
-			$s .= '<strong>'.dol_escape_htmltag($langs->trans('SystemTools')).' ('.count($systemTools).')</strong>';
+			// The MCP server never offers the system tools (answer channels of the chat only)
+			if ($isMcpServerList) {
+				$systemTools = array();
+			} else {
+				$s .= '<strong>'.dol_escape_htmltag($langs->trans('SystemTools')).' ('.count($systemTools).')</strong>';
+			}
 			foreach ($systemTools as $toolDef) {
 				$toolName = (string) ($toolDef['name'] ?? '');
 				$s .= '<details class="ai-tools-tool">';
@@ -795,6 +850,9 @@ try {
 		}
 
 		$systemPrompt .= "## Tools:\n" . json_encode($toolsForLLM, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)."\n";
+		if ($filteredToolsNote !== '') {
+			$systemPrompt .= $filteredToolsNote;
+		}
 		$systemPrompt .= "\n";
 
 		$systemPrompt .= "### sqlfilters format\n";
@@ -911,6 +969,7 @@ try {
 		if (!empty($apiKey)) {
 			$adapter = new UniversalLLMAdapter($adapterType, $apiKey, $url, $model, $timeout);
 			$adapter->setReasoningEffort(getAiReasoningEffort($serviceKey));
+			$adapter->setTemperature(getAiTemperature($serviceKey));
 
 			dol_syslog("parse_intent.php Prepare call AI API for model=".$model, LOG_DEBUG);
 			if (getDolGlobalString("AI_DEBUG")) {
@@ -1317,12 +1376,23 @@ try {
 						}
 					}
 					if (!in_array($intentJSON['tool'], $validToolNames)) {
-						dol_syslog("parse_intent.php AI Validation: Tool '" . $intentJSON['tool'] . "' not found in filtered schema. Send error message via respond_to_user.", LOG_WARNING);
+						$requestedTool = (string) $intentJSON['tool'];
+						dol_syslog("parse_intent.php AI Validation: Tool '" . $requestedTool . "' not found in filtered schema. Send error message via respond_to_user.", LOG_WARNING);
+
+						// Build a more helpful error message: distinguish between a rights issue
+						// and a tool that is unknown or filtered out (allow-list, categories).
+						if ($mcp->isToolDeniedByRights($requestedTool)) {
+							$errorMessage = $langs->transnoentitiesnoconv('NotEnoughPermissions');
+						} else {
+							// The tool does not exist or was filtered out of the schema sent to the LLM.
+							// Mention the requested action so the user can rephrase or ask an admin.
+							$errorMessage = $langs->transnoentitiesnoconv('AIToolNotAvailableWithName', $requestedTool);
+						}
 
 						$intentJSON = [
 							"tool" => "respond_to_user",
 							"arguments" => [
-								"message" => $mcp->isToolDeniedByRights((string) $intentJSON['tool']) ? $langs->transnoentitiesnoconv('NotEnoughPermissions') : "I apologize, but the requested functionality is not currently available in the system."
+								"message" => $errorMessage
 							]
 						];
 						$confidence = 1.0;
@@ -1370,6 +1440,10 @@ try {
 				$message = $langs->transnoentitiesnoconv('AIAnswerTruncated', $reason);
 			} elseif (!empty($attachments) && preg_match($attachmentWords, $reason)) {
 				$message = $langs->transnoentitiesnoconv($hasPdf ? 'AIProviderRejectedPdf' : 'AIProviderRejectedAttachment', getAiAssistantProviderLabel(), $reason);
+			} elseif (preg_match('/temperature/i', $reason)) {
+				// Reasoning models refuse a temperature other than 1: say which setup field fixes it. Checked before the
+				// unknown model test, as "Unsupported value: 'temperature' ... with this model" is no unknown model.
+				$message = $langs->transnoentitiesnoconv('AIModelRefusesTemperature', (isset($model) ? $model : ''), getAiAssistantProviderLabel(), $reason);
 			} elseif (UniversalLLMAdapter::isModelUnavailableError($reason)) {
 				// The chosen model is unknown or retired at the provider: rephrasing
 				// will not help, choosing another model will.

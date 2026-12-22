@@ -200,7 +200,7 @@ $nbofjobslaunchedok = 0;
 $nbofjobslaunchedko = 0;
 
 if (is_array($object->lines) && (count($object->lines) > 0)) {
-	$savconf = dol_clone($conf, 0);
+	$savconf = dol_clone($conf, 1); // Native mode 2 (default) drops object properties like $conf->db, so restoring $conf from it later would leave those undefined
 
 	// Loop over job
 	foreach ($object->lines as $line) {
@@ -230,6 +230,7 @@ if (is_array($object->lines) && (count($object->lines) > 0)) {
 						exit(1);
 					}
 				}
+				$user->clearrights(); // Remove permissions of the previous entity
 				$user->loadRights();
 			}
 		}
