@@ -1503,7 +1503,11 @@ class ProductFournisseur extends Product
 			$result .= img_object(($notooltip ? '' : $label), ($this->picto ? $this->picto : 'generic'), ($notooltip ? (($withpicto != 2) ? 'class="paddingright"' : '') : 'class="'.(($withpicto != 2) ? 'paddingright ' : '').'classfortooltip"'), 0, 0, $notooltip ? 0 : 1, $allowothertags);
 		}
 		if ($withpicto != 2) {
-			$result .= $newref.($this->ref_supplier ? ' ('.$this->ref_supplier.')' : '');
+			if ($newref !== '' && $this->ref_supplier) {
+				$result .= $newref.' ('.$this->ref_supplier.')';
+			} else {
+				$result .= $newref.$this->ref_supplier;	// No parentheses when the supplier ref is alone, so it can be copied as is
+			}
 		}
 		$result .= $linkend;
 		if ($withpicto != 2) {
