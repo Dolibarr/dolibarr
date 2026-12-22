@@ -2215,8 +2215,8 @@ class User extends CommonObject
 				}
 			}
 
-			// The member thirdparty is not propagated to the user here, like in Adherent::update(),
-			// because setting fk_soc would transform the new user into an external user (#36626).
+			// The member thirdparty is not propagated to the user, like it is done into Adherent::update().
+			// Setting fk_soc would transform the new user into an external user. See issue #36626.
 
 		if ($result > 0) {
 			$this->db->commit();
