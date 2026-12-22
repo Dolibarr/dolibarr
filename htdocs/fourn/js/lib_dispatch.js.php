@@ -54,7 +54,7 @@ require_once '../../main.inc.php';
  */
 
 // Load translation files required by the page
-$langs->loadLangs(array("productbatch"));
+$langs->loadLangs(array("productbatch", "orders"));
 
 // Define javascript type
 top_httphead('text/javascript; charset=UTF-8');
@@ -62,6 +62,82 @@ top_httphead('text/javascript; charset=UTF-8');
 header('Cache-Control: max-age=10800, public, must-revalidate');
 
 ?>
+var allowOverDispatch = <?php echo getDolGlobalString('SUPPLIER_ORDER_ALLOW_OVER_DISPATCH') ? 'true' : 'false'; ?>;
+
+/**
+ * Return remaining quantity to dispatch for a product row index, or null if not constrained.
+ *
+ * @param	index	int		index of product line
+ * @return	number|null
+ */
+function getRemainToDispatch(index) {
+	var val = $("#qty_ordered_0_" + index).data('remaintodispatch');
+	if (val === undefined || val === null || val === '') {
+		return null;
+	}
+	var parsed = parseFloat(val);
+	return isNaN(parsed) ? null : parsed;
+}
+
+/**
+ * Sum currently entered dispatch quantities for a product row index.
+ *
+ * @param	index			int		index of product line
+ * @param	excludeRowIdx	int|null	optional row index to exclude
+ * @return	number
+ */
+function getDispatchedSum(index, excludeRowIdx) {
+	var sum = 0;
+	$("input.qtydispatchinput[id$='_" + index + "']").each(function () {
+		var id = $(this).attr("id") || "";
+		var parts = id.split("_");
+		if (parts.length === 3 && parseInt(parts[2], 10) === parseInt(index, 10)) {
+			var rowIdx = parseInt(parts[1], 10);
+			if (excludeRowIdx !== undefined && excludeRowIdx !== null && rowIdx === excludeRowIdx) {
+				return;
+			}
+			var v = parseFloat($(this).val());
+			if (!isNaN(v)) {
+				sum += v;
+			}
+		}
+	});
+	return sum;
+}
+
+/**
+ * Dynamically update max attribute on all split qty inputs for a product row index.
+ *
+ * @param	index	int		index of product line
+ */
+function updateDispatchLineMax(index) {
+	if (allowOverDispatch) {
+		return;
+	}
+	var remain = getRemainToDispatch(index);
+	if (remain === null) {
+		return;
+	}
+	var totalSum = getDispatchedSum(index, null);
+	$("input.qtydispatchinput[id$='_" + index + "']").each(function () {
+		var id = $(this).attr("id") || "";
+		var parts = id.split("_");
+		if (parts.length === 3 && parseInt(parts[2], 10) === parseInt(index, 10)) {
+			var currentVal = parseFloat($(this).val());
+			if (isNaN(currentVal)) {
+				currentVal = 0;
+			}
+			var otherSum = totalSum - currentVal;
+			var available = Math.max(0, Math.round((remain - otherSum) * 100000) / 100000);
+			var tobatch = parseInt($(this).data('tobatch'), 10);
+			if (tobatch === 2) {
+				$(this).attr('max', Math.min(1, available));
+			} else {
+				$(this).attr('max', available);
+			}
+		}
+	});
+}
 /**
  * addDispatchLine
  * Adds new table row for dispatching to multiple stock locations or multiple lot/serial
@@ -104,6 +180,16 @@ function addDispatchLine(index, type, mode, lotnumber) {
 		}
 	}
 	console.log("qtyDispatched=" + qtyDispatched + " qtyOrdered=" + qtyOrdered+ " qty=" + qty);
+
+	if (!allowOverDispatch) {
+		var remainLimit = getRemainToDispatch(index);
+		if (remainLimit !== null && lotnumber === '' && parseInt($("#qty_0_" + index).data('tobatch'), 10) === 2) {
+			if (getDispatchedSum(index, null) >= remainLimit) {
+				window.alert("Remain quantity to dispatch is too low to be split");
+				return;
+			}
+		}
+	}
 
 	if (qty <= 1 && lotnumber === '') {
 		window.alert("Remain quantity to dispatch is too low to be split");
@@ -172,6 +258,7 @@ function addDispatchLine(index, type, mode, lotnumber) {
 				console.log("fourn/js/lib_dispatch.js.php Reset trigger for id = qty_" + idrow);
 				$("#qty_" + idrow).val("");
 			}
+			updateDispatchLineMax(index);
 		});
 
 		if (mode === 'lessone')
@@ -198,6 +285,7 @@ function addDispatchLine(index, type, mode, lotnumber) {
 		} else {
 			$("#qty_" + (nbrTrs) + "_" + index).focus().select();
 		}
+		updateDispatchLineMax(index);
 	}
 }
 
@@ -223,8 +311,26 @@ function addDispatchLinesFromSerialList(index, type) {
 		return jQuery("#seriallist").val().split(/\r\n|\r|\n/).map(function(s) { return s.trim(); }).filter(function(s) { return s !== ''; });
 	};
 
+	var remainLimit = allowOverDispatch ? null : getRemainToDispatch(index);
+	var getAvailableForSerials = function() {
+		if (remainLimit === null) {
+			return null;
+		}
+		var nbrTrs = $("tr[name^='" + type + "_'][name$='_" + index + "']").length;
+		var $lastlot = $("#lot_number_" + (nbrTrs - 1) + "_" + index);
+		var isLastEmpty = (!$lastlot.prop('disabled') && $lastlot.val().trim() === '');
+		var usedByOthers = getDispatchedSum(index, isLastEmpty ? (nbrTrs - 1) : null);
+		return Math.max(0, Math.floor(remainLimit - usedByOthers + 1e-9));
+	};
+
 	jQuery("#seriallist").on("input", function() {
-		jQuery("#seriallistmessage").removeClass("error").text(<?php echo "'".dol_escape_js($langs->transnoentitiesnoconv("NbOfSerialNumbersDetected", "%s"))."'" ; ?>.replace('%s', getSerialList().length));
+		var serials = getSerialList();
+		var avail = getAvailableForSerials();
+		if (avail !== null && serials.length > avail) {
+			jQuery("#seriallistmessage").addClass("error").text(<?php echo "'".dol_escape_js($langs->transnoentitiesnoconv("ErrorTooManySerialNumbersInList", "%s", "%s"))."'"; ?>.replace('%s', serials.length).replace('%s', avail));
+		} else {
+			jQuery("#seriallistmessage").removeClass("error").text(<?php echo "'".dol_escape_js($langs->transnoentitiesnoconv("NbOfSerialNumbersDetected", "%s"))."'" ; ?>.replace('%s', serials.length));
+		}
 	});
 
 	$dialog.dialog({
@@ -238,6 +344,11 @@ function addDispatchLinesFromSerialList(index, type) {
 				click: function() {
 					var serials = getSerialList();
 					if (serials.length == 0) {
+						return;
+					}
+					var avail = getAvailableForSerials();
+					if (avail !== null && serials.length > avail) {
+						jQuery("#seriallistmessage").addClass("error").text(<?php echo "'".dol_escape_js($langs->transnoentitiesnoconv("ErrorTooManySerialNumbersInList", "%s", "%s"))."'"; ?>.replace('%s', serials.length).replace('%s', avail));
 						return;
 					}
 					// Cheap early check of duplicates inside the list. Uniqueness in stock is still checked by MouvementStock.
@@ -262,6 +373,7 @@ function addDispatchLinesFromSerialList(index, type) {
 					for (; k < serials.length; k++) {
 						addDispatchLine(index, type, 'qtymissing', serials[k]);
 					}
+					updateDispatchLineMax(index);
 
 					jQuery(this).dialog("close");
 				}
@@ -314,6 +426,14 @@ function onChangeDispatchLineQty(element) {
 }
 
 $(document).ready(function () {
+	$(document).on('input change', '.qtydispatchinput', function () {
+		var id = $(this).attr("id") || "";
+		var parts = id.split("_");
+		if (parts.length === 3) {
+			updateDispatchLineMax(parts[2]);
+		}
+	});
+
 	$(document).on('keydown', '.inputlotnumber', function (e) {
 		if (e.key === 'Enter' || e.keyCode === 13 || e.which === 13) {
 			e.preventDefault();
