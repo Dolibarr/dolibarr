@@ -74,7 +74,7 @@ if (isModEnabled('multicurrency')) {
 	print $form->editfieldkey('Currency', 'multicurrency_code', '', $object, 0);
 	print '</td>';
 	if ($usercancreate && $action != 'editmulticurrencycode' && $currencyIsEditable) {
-		print '<td class="right"><a class="editfielda" href="'.$_SERVER["PHP_SELF"].'?action=editmulticurrencycode&token='.newToken().'&id='.$object->id.'">'.img_edit($langs->transnoentitiesnoconv('SetMultiCurrencyCode'), 1).'</a></td>';
+		print '<td class="right"><a class="editfielda reposition" href="'.$_SERVER["PHP_SELF"].'?action=editmulticurrencycode&token='.newToken().'&id='.$object->id.'">'.img_edit($langs->transnoentitiesnoconv('SetMultiCurrencyCode'), 1).'</a></td>';
 	}
 	print '</tr></table>';
 	print '</td><td'.($colspan == 2 ? ' colspan="2"' : '').'>';
@@ -90,7 +90,7 @@ if (isModEnabled('multicurrency')) {
 		print $form->editfieldkey('CurrencyRate', 'multicurrency_tx', '', $object, 0);
 		print '</td>';
 		if ($usercancreate && $action != 'editmulticurrencyrate' && $currencyIsEditable && $object->multicurrency_code && $object->multicurrency_code != $conf->currency) {
-			print '<td class="right"><a class="editfielda" href="'.$_SERVER["PHP_SELF"].'?action=editmulticurrencyrate&token='.newToken().'&id='.$object->id.'">'.img_edit($langs->transnoentitiesnoconv('SetMultiCurrencyRate'), 1).'</a></td>';
+			print '<td class="right"><a class="editfielda reposition" href="'.$_SERVER["PHP_SELF"].'?action=editmulticurrencyrate&token='.newToken().'&id='.$object->id.'">'.img_edit($langs->transnoentitiesnoconv('SetMultiCurrencyRate'), 1).'</a></td>';
 		}
 		print '</tr></table>';
 		print '</td><td'.($colspan == 2 ? ' colspan="2"' : '').'>';
@@ -100,9 +100,17 @@ if (isModEnabled('multicurrency')) {
 				$object->fk_multicurrency = $tmparray[0];
 				$object->multicurrency_tx = $tmparray[1];
 			}
-			$form->form_multicurrency_rate($_SERVER['PHP_SELF'].'?id='.$object->id, $object->multicurrency_tx, ($usercancreate ? 'multicurrency_tx' : 'none'), $object->multicurrency_code);
+			// Last known rate of the currency, used by the arrow shown before the input field to fill it
+			$lastrate = 0.0;
+			if ($usercancreate && $object->multicurrency_code && $object->multicurrency_code != $conf->currency) {
+				require_once DOL_DOCUMENT_ROOT.'/multicurrency/class/multicurrency.class.php';
+				$tmparraylastrate = MultiCurrency::getIdAndTxFromCode($object->db, $object->multicurrency_code);
+				$lastrate = (float) $tmparraylastrate[1];
+			}
+			$form->form_multicurrency_rate($_SERVER['PHP_SELF'].'?id='.$object->id, $object->multicurrency_tx, ($usercancreate ? 'multicurrency_tx' : 'none'), $object->multicurrency_code, 0.0, $lastrate);
 		} else {
 			$form->form_multicurrency_rate($_SERVER['PHP_SELF'].'?id='.$object->id, $object->multicurrency_tx, 'none', $object->multicurrency_code);
+			/*
 			if ($object->status == $object::STATUS_DRAFT && $object->multicurrency_code && $object->multicurrency_code != $conf->currency) {
 				print '<div class="inline-block"> &nbsp; &nbsp; &nbsp; &nbsp; ';
 				print '<a href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&action=actualizemulticurrencyrate&token='.newToken().'" title="'.$langs->trans("ActualizeCurrency").'">';
@@ -111,6 +119,7 @@ if (isModEnabled('multicurrency')) {
 				print '</a>';
 				print '</div>';
 			}
+			*/
 		}
 		print '</td></tr>';
 	}

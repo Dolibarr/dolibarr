@@ -344,7 +344,7 @@ if (empty($reshook)) {
 
 						$fk_parent_line = 0;
 						$num = count($lines);
-						$rang = 0;
+						$rang = 1;	// Position of the first line, positions start at 1
 
 						for ($i = 0; $i < $num; $i++) {
 							$product_type = ($lines[$i]->product_type ? $lines[$i]->product_type : 0);
@@ -762,6 +762,9 @@ if (empty($reshook)) {
 			if ($objectline->fetch($idline) < 0) {
 				setEventMessages($objectline->error, $objectline->errors, 'errors');
 				$error++;
+			}
+			if (!$error && $objectline->fk_contrat != $object->id) {
+				accessforbidden();
 			}
 			$objectline->fetch_optionals();
 
@@ -1695,7 +1698,7 @@ if ($action == 'create') {
 		}
 
 
-		$arrayothercontracts = $object->getListOfContracts('others');	// array or -1 if technical error
+		$arrayothercontracts = $object->getListOfContracts('others', [], [], [], 1);	// array or -1 if technical error
 
 		/*
 		 * Lines of contracts

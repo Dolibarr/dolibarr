@@ -194,6 +194,11 @@ abstract class CommonObjectLine extends CommonObject
 	public $product_desc;
 
 	/**
+	 * @var int tobatch in product table (1 if product is managed with batch or serial number)
+	 */
+	public $product_tobatch;
+
+	/**
 	 * @var ?string Product custom code
 	 */
 	public $product_custom_code;
