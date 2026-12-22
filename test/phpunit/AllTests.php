@@ -253,6 +253,8 @@ class AllTests
 		$suite->addTestSuite('GetUrlLibTest');
 		require_once dirname(__FILE__).'/JsonLibTest.php';
 		$suite->addTestSuite('JsonLibTest');
+		require_once dirname(__FILE__).'/OAuthLibTest.php';
+		$suite->addTestSuite('OAuthLibTest');
 		require_once dirname(__FILE__).'/PasskeyLibTest.php';
 		$suite->addTestSuite('PasskeyLibTest');
 		require_once dirname(__FILE__).'/LoadBoardTest.php';

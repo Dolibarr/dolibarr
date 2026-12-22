@@ -39,6 +39,7 @@ define('NOLOGIN', 1);
 
 // Load Dolibarr environment
 require '../main.inc.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/oauth.lib.php';
 
 /**
  * @var Conf $conf
@@ -53,22 +54,27 @@ $langs->load("oauth");
 // Note: the parameter is named 'handoff' and not 'token' because main.inc.php unsets
 // $_GET['token'] during its CSRF processing (the CSRF token uses that same param name).
 $handofftoken = GETPOST('handoff', 'alpha');
+$handoffstate = GETPOST('state', 'aZ09');
 
 if (empty($handofftoken)) {
 	dol_syslog("oauth_handoff: missing handoff parameter", LOG_ERR);
 	accessforbidden('Missing handoff parameter', 0, 0, 1);
 }
+if (!isValidMobileAppOAuthStateNonce($handoffstate)) {
+	dol_syslog("oauth_handoff: missing or invalid state parameter", LOG_ERR);
+	accessforbidden($langs->trans('OAuthMissingHandoffState'), 0, 0, 1);
+}
 
 // Look up the one-time token stored into llx_oauth_token by google_oauthcallback.php.
 // The random token is stored into the tokenstring column with service 'DoliDroidHandoff'.
-$sql = "SELECT rowid, fk_user, expire_at FROM ".MAIN_DB_PREFIX."oauth_token";
+$sql = "SELECT rowid, fk_user, expire_at, state FROM ".MAIN_DB_PREFIX."oauth_token";
 $sql .= " WHERE service = 'DoliDroidHandoff'";
 $sql .= " AND tokenstring = '".$db->escape($handofftoken)."'";
 $sql .= " AND entity IN (".getEntity('oauth_token').")";
 $resql = $db->query($sql);
 if (!$resql) {
-	dol_print_error($db);
-	exit();
+	dol_syslog("oauth_handoff: database error while reading the token", LOG_ERR);
+	accessforbidden($langs->trans('OAuthHandoffTokenDatabaseError'), 0, 0, 1);
 }
 $obj = $db->fetch_object($resql);
 
@@ -86,9 +92,25 @@ if ($db->jdate($obj->expire_at) < dol_now()) {
 	accessforbidden('Token expired', 0, 0, 1);
 }
 
-// Delete the token immediately to enforce single-use
+// Bind the token to both the app nonce and the session that started login.
+$sessionstate = isset($_SESSION['oauthstateanticsrf']) ? $_SESSION['oauthstateanticsrf'] : '';
+if (!isValidMobileAppOAuthHandoffTokenState($obj->state, $sessionstate, $handoffstate)) {
+	dol_syslog("oauth_handoff: state does not match the handoff token", LOG_ERR);
+	accessforbidden($langs->trans('OAuthInvalidHandoffState'), 0, 0, 1);
+}
+
+// Delete the token immediately and require one winner for single-use.
 $sql = "DELETE FROM ".MAIN_DB_PREFIX."oauth_token WHERE rowid = ".((int) $obj->rowid);
-$db->query($sql);
+$resql = $db->query($sql);
+if (!$resql) {
+	dol_syslog("oauth_handoff: database error while consuming the token", LOG_ERR);
+	accessforbidden($langs->trans('OAuthHandoffTokenDatabaseError'), 0, 0, 1);
+}
+if ($db->affected_rows($resql) != 1) {
+	dol_syslog("oauth_handoff: token was already consumed", LOG_ERR);
+	accessforbidden($langs->trans('OAuthHandoffTokenAlreadyUsed'), 0, 0, 1);
+}
+unset($_SESSION['oauthstateanticsrf']);
 
 // Load the user to get the login
 $tmpuser = new User($db);

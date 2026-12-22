@@ -35,7 +35,7 @@ class AiMcpApiBridgeSupplierOrderDeleteLineTest extends CommonClassTest
 		global $langs;
 		$langs->setDefaultLang('en_US');
 		$this->actor = new AiSupplierOrderDeleteLineUserFixture();
-		$this->bridge = new AiSupplierOrderDeleteLineBridgeFixture(null, $this->actor);
+		$this->bridge = new AiSupplierOrderDeleteLineBridgeFixture(new AiSupplierOrderDeleteConfirmationDbFixture(), $this->actor);
 		AiSupplierOrderDeleteLineEndpointFixture::$received = array();
 	}
 
@@ -277,6 +277,21 @@ class AiSupplierOrderDeleteLineEndpointFixture
 class AiSupplierOrderDeleteConfirmationDbFixture
 {
 	public $sql = '';
+
+	/** @return string */
+	public function prefix()
+	{
+		return MAIN_DB_PREFIX;
+	}
+
+	/**
+	 * @param mixed $result Query result.
+	 * @return int
+	 */
+	public function num_rows($result) // phpcs:ignore PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps -- Implements the DoliDB method name.
+	{
+		return 0;
+	}
 
 	/**
 	 * @param string $value Value to escape.

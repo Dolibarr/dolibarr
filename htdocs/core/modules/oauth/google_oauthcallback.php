@@ -41,6 +41,7 @@ if (!defined('NOLOGIN') && $forlogin) {
 // Load Dolibarr environment
 require '../../../main.inc.php';
 require_once DOL_DOCUMENT_ROOT.'/includes/OAuth/bootstrap.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/oauth.lib.php';
 /**
  * @var Conf $conf
  * @var DoliDB $db
@@ -101,17 +102,21 @@ $credentials = new Credentials(
 );
 
 $state = GETPOST('state');
+if (!is_string($state)) {
+	$state = '';
+}
 
-// Detect the mobile app marker appended to the OAuth state by
-// functions_googleoauth.php. The marker must be KEPT into $state so it is sent
-// to Google and returned verbatim into the callback (Google returns the state
-// parameter unchanged). Only a stripped copy is used for the scope and
-// anticsrf extraction below.
-$ismobileapphandoff = false;
-$stateforparsing = $state;
-if ($state && preg_match('/-mobileapp$/', $state)) {
-	$ismobileapphandoff = true;
-	$stateforparsing = preg_replace('/-mobileapp$/', '', $state);
+// Keep the original state for OAuth validation and separate the app nonce.
+$mobileappstateinfo = parseMobileAppOAuthState($state);
+$stateforoauth = $mobileappstateinfo['stateforoauth'];
+$stateforparsing = $mobileappstateinfo['stateforparsing'];
+$ismobileapphandoff = $mobileappstateinfo['ismobileapphandoff'];
+$mobileappstate = $mobileappstateinfo['mobileappstate'];
+if (!$mobileappstateinfo['valid'] || (GETPOST('code') && $ismobileapphandoff && $mobileappstate === '')) {
+	dol_syslog("Invalid or missing mobile app OAuth state", LOG_ERR);
+	accessforbidden($langs->trans('OAuthInvalidMobileAppState'), 0, 0, 1);
+}
+if ($ismobileapphandoff) {
 	dol_syslog("Mobile app handoff marker detected in OAuth state");
 }
 
@@ -267,7 +272,7 @@ if (!GETPOST('code')) {
 
 	$_SESSION["backtourlsavedbeforeoauthjump"] = $backtourl;
 	$_SESSION["oauthkeyforproviderbeforeoauthjump"] = $keyforprovider;
-	$_SESSION['oauthstateanticsrf'] = $state;
+	$_SESSION['oauthstateanticsrf'] = $stateforoauth;
 
 	// Save more data into session
 	// No need to save more data in sessions. We have several info into $_SESSION['datafromloginform'], saved when form is posted with a click
@@ -283,8 +288,12 @@ if (!GETPOST('code')) {
 
 	// This may create record into oauth_state before the header redirect.
 	// Creation of record with state, create record or just update column state of table llx_oauth_token (and create/update entry in llx_oauth_state) depending on the Provider used (see its constructor).
-	if ($state) {
+	if ($stateforoauth) {
 		$url = $apiService->getAuthorizationUri(array('state' => $state));
+		if ($mobileappstate !== '') {
+			// Keep the base state for validation when the provider returns the nonce.
+			$storage->storeAuthorizationState('Google', $stateforoauth);
+		}
 	} else {
 		$url = $apiService->getAuthorizationUri(); // Parameter state will be randomly generated
 	}
@@ -327,12 +336,12 @@ if (!GETPOST('code')) {
 	exit();
 } else {
 	// We are coming from the return of an OAuth2 provider page.
-	dol_syslog(basename(__FILE__)." We are coming from the oauth provider page keyforprovider=".$keyforprovider." code=".dol_trunc(GETPOST('code'), 5));
+	dol_syslog(basename(__FILE__)." We are coming from the oauth provider page keyforprovider=".$keyforprovider." code=hidden");
 
 	// We must validate that the $state is the same than the one into $_SESSION['oauthstateanticsrf'], return error if not.
-	if (isset($_SESSION['oauthstateanticsrf']) && $state != $_SESSION['oauthstateanticsrf']) {
+	if (isset($_SESSION['oauthstateanticsrf']) && $stateforoauth != $_SESSION['oauthstateanticsrf']) {
 		//var_dump($_SESSION['oauthstateanticsrf']);exit;
-		print 'Value for state='.dol_escape_htmltag($state).' differs from value in $_SESSION["oauthstateanticsrf"]. Code is refused.';
+		print 'Value for state='.dol_escape_htmltag($stateforoauth).' differs from value in $_SESSION["oauthstateanticsrf"]. Code is refused.';
 		unset($_SESSION['oauthstateanticsrf']);
 	} else {
 		// This was a callback request from service, get the token
@@ -349,7 +358,7 @@ if (!GETPOST('code')) {
 			try {
 				// This requests the token from the received OAuth code (call of the https://oauth2.googleapis.com/token endpoint)
 				// Result is stored into object managed by class DoliStorage into includes/OAuth/Common/Storage/DoliStorage.php and into database table llx_oauth_token
-				$token = $apiService->requestAccessToken(GETPOST('code'), $state);
+				$token = $apiService->requestAccessToken(GETPOST('code'), $stateforoauth);
 			} catch (Exception $e) {
 				dol_syslog("Failed to get token with requestAccessToken: ".$e->getMessage(), LOG_ERR);
 				setEventMessages("Failed to get token with requestAccessToken: ".$e->getMessage(), null, 'errors');
@@ -451,9 +460,10 @@ if (!GETPOST('code')) {
 
 						if ($res > 0) {
 							$username = $tmpuser->login;
+							$handoffuserid = $tmpuser->id;
 
 							$_SESSION['googleoauth_receivedlogin'] = dol_hash($conf->file->instance_unique_id.$username, '0');
-							dol_syslog('We set $_SESSION[\'googleoauth_receivedlogin\']='.$_SESSION['googleoauth_receivedlogin']);
+							dol_syslog('We set $_SESSION[\'googleoauth_receivedlogin\']=hidden');
 						} else {
 							$errormessage = "Failed to login using Google. User with the Email '".$useremail."' was not found";
 							if ($entitytosearchuser > 0) {
@@ -487,7 +497,7 @@ if (!GETPOST('code')) {
 			// The OAuth flow ran in a Chrome Custom Tab (separate cookie jar), so the
 			// session-based login cannot work. The app will load oauth_handoff.php with
 			// this token in its own WebView to complete the login into the app session.
-			if ($ismobileapphandoff && $forlogin && !$errorincheck && !empty($username) && $handoffuserid > 0) {
+			if ($ismobileapphandoff && $forlogin && !$errorincheck && !empty($username) && $handoffuserid > 0 && isValidMobileAppOAuthStateNonce($mobileappstate)) {
 				// Clean up previous handoff tokens: expired ones (any user) and the one
 				// of the current user (a new attempt replaces the previous token).
 				$sql = "DELETE FROM ".MAIN_DB_PREFIX."oauth_token";
@@ -501,13 +511,13 @@ if (!GETPOST('code')) {
 				// so it can be searched back by oauth_handoff.php.
 				$handofftoken = bin2hex(random_bytes(32));	// 64 hex chars, unguessable
 				$sql = "INSERT INTO ".MAIN_DB_PREFIX."oauth_token";
-				$sql .= " (service, tokenstring, fk_user, expire_at, entity, datec)";
-				$sql .= " VALUES ('DoliDroidHandoff', '".$db->escape($handofftoken)."', ".((int) $handoffuserid).", ";
+				$sql .= " (service, tokenstring, state, fk_user, expire_at, entity, datec)";
+				$sql .= " VALUES ('DoliDroidHandoff', '".$db->escape($handofftoken)."', '".$db->escape($stateforoauth.'~'.$mobileappstate)."', ".((int) $handoffuserid).", ";
 				$sql .= "'".$db->idate(dol_now() + 300)."', ".((int) $conf->entity).", '".$db->idate(dol_now())."')";	// 5 minutes TTL
 				$resql = $db->query($sql);
 				if (!$resql) {
-					dol_print_error($db);
-					exit();
+					dol_syslog("Failed to store the mobile handoff token", LOG_ERR);
+					accessforbidden($langs->trans('OAuthHandoffTokenDatabaseError'), 0, 0, 1);
 				}
 				dol_syslog("Generated one-time handoff token into llx_oauth_token for mobile app, username=".$username);
 
@@ -515,7 +525,7 @@ if (!GETPOST('code')) {
 				if (!preg_match('/\/$/', $instanceurl)) {
 					$instanceurl .= '/';
 				}
-				$deeplink = 'dolidroid://oauth/?handoff='.$handofftoken.'&url='.urlencode($instanceurl);
+				$deeplink = 'dolidroid://oauth/?handoff='.$handofftoken.'&url='.urlencode($instanceurl).'&state='.urlencode($mobileappstate);
 				dol_syslog("Redirecting to mobile app deep link (token masked)");
 				header('Location: '.$deeplink);
 				exit();
@@ -545,7 +555,7 @@ if (!GETPOST('code')) {
 				}
 			}
 
-			dol_syslog("Redirect now on backtourl=".$backtourl);
+			dol_syslog("Redirect now on backtourl (url masked)");
 
 			header('Location: '.$backtourl);
 			exit();
