@@ -50,6 +50,12 @@ require_once DOL_DOCUMENT_ROOT . '/core/class/fieldsmanager.class.php';
  * @var User $user
  */
 
+$context = Context::getInstance();
+if (empty($context->userIsLog())) {
+	// This ajax endpoint must not answer to an unauthenticated caller
+	httponly_accessforbidden($langs->trans('ErrorForbidden'));
+}
+
 // object id
 $objectid = GETPOST('objectid', 'aZ09');
 // 'module' or 'myobject@mymodule', 'mymodule_myobject'
@@ -85,6 +91,13 @@ if ($usesublevelpermission && !$user->hasRight($module, $element)) {	// There is
 // print $object->id.' - '.$object->module.' - '.$object->element.' - '.$object->table_element.' - '.$usesublevelpermission."\n";
 
 // Security check
+// Note: $user is the webportal service account, so restrictedArea() can not restrict the access to the scope
+// of the thirdparty of the logged portal user. Entity-scoped object types (user, usergroup, product, categorie, ...)
+// have no link with a thirdparty, so we refuse them: a portal user must not get their content.
+$arrayofentityonlyfeatures = array('adherent', 'banque', 'bom', 'don', 'mrp', 'user', 'usergroup', 'payment', 'payment_supplier', 'payment_sc', 'payment_vat', 'payment_donation', 'product', 'produit', 'service', 'categorie', 'resource', 'expensereport', 'holiday', 'salaries', 'website', 'recruitment', 'chargesociales', 'knowledgemanagement', 'stock', 'stockmovement');
+if (in_array($object->element, $arrayofentityonlyfeatures)) {
+	httponly_accessforbidden($langs->trans('ErrorForbidden'));
+}
 restrictedArea($user, $object->module, $object, $object->table_element, $usesublevelpermission);
 if (!isModEnabled('webportal')) {
 	accessforbidden();
