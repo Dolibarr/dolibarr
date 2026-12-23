@@ -946,7 +946,7 @@ class Productlot extends CommonObject
 		if (!$user->hasRight('societe', 'client', 'voir')) {
 			$sql .= ", ".$this->db->prefix()."societe_commerciaux as sc";
 		}
-		$sql .= " WHERE cf.entity IN (".getEntity('expedition').")";
+		$sql .= " WHERE cf.entity IN (".getEntity('supplier_order').")";
 		$sql .= " AND cfdi.batch = '".($this->db->escape($this->batch))."'";
 		$sql .= " AND cfdi.fk_product = " . (int) $this->fk_product;
 		if (!$user->hasRight('societe', 'client', 'voir')) {

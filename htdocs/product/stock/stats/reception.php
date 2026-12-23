@@ -242,7 +242,7 @@ if ($id > 0 || !empty($ref)) {
 			if (!$user->hasRight('societe', 'client', 'voir')) {
 				$sql .= ", ".MAIN_DB_PREFIX."societe_commerciaux as sc";
 			}
-			$sql .= " WHERE recep.entity IN (".getEntity('product').")";
+			$sql .= " WHERE recep.entity IN (".getEntity('reception').")";
 			$sql .= " AND d.batch = '".($db->escape($object->batch))."'";
 			if (!empty($search_month)) {
 				$sql .= ' AND MONTH(recep.date_creation) IN ('.$db->sanitize((string) $search_month).')';
