@@ -2792,14 +2792,22 @@ if (empty($reshook)) {
 		$vat_rate = str_replace('*', '', $vat_rate);
 		$localtax1_rate = get_localtax($vat_rate, 1, $object->thirdparty, $mysoc);
 		$localtax2_rate = get_localtax($vat_rate, 2, $object->thirdparty, $mysoc);
+		// Amount kept for each line: as the line was entered (default), its unit price excl. or incl. tax, or the price of the product
+		$recalcbase = GETPOST('recalcbaseforalllines', 'aZ09');
+		$pricelevel = GETPOSTINT('pricelevelforalllines');
+		$nbnoproductprice = 0;
 		foreach ($object->lines as $line) {
 			if ($line->special_code == SUBTOTALS_SPECIAL_CODE) {
 				continue;
 			}
-			// Preserve the original entry mode of the line so the total is not drifted by rounding.
-			$line_price_base_type = $line->getPriceBaseType();
-			$line_pu = ($line_price_base_type === 'TTC') ? (float) $line->subprice_ttc : (float) $line->subprice;
-			$result = $object->updateline($line->id, $line->desc, $line_pu, $line->qty, $line->remise_percent, $line->date_start, $line->date_end, $vat_rate, $localtax1_rate, $localtax2_rate, $line_price_base_type, $line->info_bits, $line->product_type, $line->fk_parent_line, 0, $line->fk_fournprice, $line->pa_ht, $line->label, $line->special_code, $line->array_options, $line->situation_percent, $line->fk_unit, $line->multicurrency_subprice);
+			$lineprice = $line->getUnitPriceForRecalc($recalcbase, $pricelevel);
+			if ($lineprice['source'] == 'noproductprice') {
+				$nbnoproductprice++;
+			}
+			$result = $object->updateline($line->id, $line->desc, $lineprice['pu'], $line->qty, $line->remise_percent, $line->date_start, $line->date_end, $vat_rate, $localtax1_rate, $localtax2_rate, $lineprice['price_base_type'], $line->info_bits, $line->product_type, $line->fk_parent_line, 0, $line->fk_fournprice, $line->pa_ht, $line->label, $line->special_code, $line->array_options, $line->situation_percent, $line->fk_unit, $lineprice['pu_devise']);
+		}
+		if ($nbnoproductprice > 0) {
+			setEventMessages($langs->trans('RecalcBaseNoProductPrice', $nbnoproductprice), null, 'warnings');
 		}
 	} elseif ($action == 'addline' && GETPOST('submitforalllines', 'alpha') && GETPOST('remiseforalllines', 'alpha') !== '' && $usercancreate) {
 		// Define vat_rate

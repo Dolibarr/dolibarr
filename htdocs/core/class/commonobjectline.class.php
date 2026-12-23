@@ -4,6 +4,7 @@
  * Copyright (C) 2024-2026  MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2024-2025  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2026		Lionel Vessiller		<lvessiller@open-dsi.fr>
+ * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -447,5 +448,63 @@ abstract class CommonObjectLine extends CommonObject
 	public function getPriceBaseType()
 	{
 		return $this->wasEnteredIncludingTax() ? 'TTC' : 'HT';
+	}
+
+	/**
+	 *	Return the unit price, and its base, to give back to updateline() when a bulk action recalculates the line,
+	 *	for example a new VAT rate for all lines. The base says which amount is kept: the other one is recalculated.
+	 *
+	 *	@param	string	$recalcbase		'AUTO' or '' = as entered (see getPriceBaseType()), 'HT' or 'TTC' = unit price of the line,
+	 *									'PRODUCT_HT' or 'PRODUCT_TTC' = price of the product (a line without product price keeps its own)
+	 *	@param	int		$pricelevel		Price level of the product, used when prices per customer segment are enabled
+	 *	@return	array{pu:float,price_base_type:string,pu_devise:float,source:string}	Unit price, its base, unit price in currency
+	 *									(0 = computed), and its source: 'line', 'product' or 'noproductprice'
+	 */
+	public function getUnitPriceForRecalc($recalcbase = '', $pricelevel = 1)
+	{
+		if (!in_array($recalcbase, array('HT', 'TTC', 'PRODUCT_HT', 'PRODUCT_TTC'))) {
+			// As the line was entered: keep the typed value so the total does not drift with rounding
+			$price_base_type = $this->getPriceBaseType();
+			return array(
+				'pu' => ($price_base_type === 'TTC') ? (float) $this->subprice_ttc : (float) $this->subprice,
+				'price_base_type' => $price_base_type,
+				'pu_devise' => (float) $this->multicurrency_subprice,
+				'source' => 'line',
+			);
+		}
+
+		$price_base_type = ($recalcbase === 'TTC' || $recalcbase === 'PRODUCT_TTC') ? 'TTC' : 'HT';
+		$source = 'line';
+
+		if (($recalcbase === 'PRODUCT_HT' || $recalcbase === 'PRODUCT_TTC') && $this->fk_product > 0) {
+			$source = 'noproductprice';
+			if ($this->fetch_product() > 0) {
+				$product = $this->product;
+				if (getDolGlobalString('PRODUIT_MULTIPRICES') || getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES') || getDolGlobalString('PRODUIT_CUSTOMER_PRICES_BY_QTY_MULTIPRICES')) {
+					$level = min(max(1, (int) $pricelevel), max(1, getDolGlobalInt('PRODUIT_MULTIPRICES_LIMIT')));
+					$productprice = ($price_base_type === 'TTC') ? ($product->multiprices_ttc[$level] ?? 0) : ($product->multiprices[$level] ?? 0);
+				} else {
+					$productprice = ($price_base_type === 'TTC') ? $product->price_ttc : $product->price;
+				}
+				// A price at 0 is taken as "no price": the line keeps its own price instead of becoming free
+				if ((float) $productprice != 0) {
+					return array('pu' => (float) $productprice, 'price_base_type' => $price_base_type, 'pu_devise' => 0.0, 'source' => 'product');
+				}
+			}
+		}
+
+		if ($price_base_type === 'HT') {
+			return array('pu' => (float) $this->subprice, 'price_base_type' => 'HT', 'pu_devise' => (float) $this->multicurrency_subprice, 'source' => $source);
+		}
+
+		// Unit price incl. tax of the line: the typed value, or the unit price excl. tax with the VAT of the line
+		// (local taxes are not part of it: they are added on top of a unit price incl. tax, see calcul_price_total())
+		if ($this->wasEnteredIncludingTax()) {
+			$pu = (float) $this->subprice_ttc;
+		} else {
+			$pu = (float) price2num((float) $this->subprice * (1 + ((((int) $this->info_bits & 1) ? 0 : (float) $this->tva_tx) / 100)), 'MU');
+		}
+
+		return array('pu' => $pu, 'price_base_type' => 'TTC', 'pu_devise' => 0.0, 'source' => $source);
 	}
 }

@@ -4,6 +4,7 @@
  * Copyright (C) 2024-2026	MDW							<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2024-2026  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2026       Lionel Vessiller        <lvessiller@open-dsi.fr>
+ * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -406,6 +407,8 @@ class AllTests
 		$suite->addTestSuite('FactureTestRounding');
 		require_once dirname(__FILE__).'/TtcRoundingTest.php';
 		$suite->addTestSuite('TtcRoundingTest');
+		require_once dirname(__FILE__).'/VatForAllLinesRecalcTest.php';
+		$suite->addTestSuite('VatForAllLinesRecalcTest');
 		require_once dirname(__FILE__).'/PaiementTest.php';
 		$suite->addTestSuite('PaiementTest');
 		require_once dirname(__FILE__).'/RemiseChequeTest.php';

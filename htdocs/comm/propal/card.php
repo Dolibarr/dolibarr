@@ -22,6 +22,7 @@
  * Copyright (C) 2025		Benjamin Falière			<benjamin@faliere.com>
  * Copyright (C) 2025		Anthony Berton				<anthony.berton@bb2a.fr>
  * Copyright (C) 2026		Nick Fragoulis
+ * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -1142,15 +1143,23 @@ if (empty($reshook)) {
 		$vat_rate = str_replace('*', '', $vat_rate);
 		$localtax1_rate = get_localtax($vat_rate, 1, $object->thirdparty, $mysoc);
 		$localtax2_rate = get_localtax($vat_rate, 2, $object->thirdparty, $mysoc);
+		// Amount kept for each line: as the line was entered (default), its unit price excl. or incl. tax, or the price of the product
+		$recalcbase = GETPOST('recalcbaseforalllines', 'aZ09');
+		$pricelevel = GETPOSTINT('pricelevelforalllines');
+		$nbnoproductprice = 0;
 		foreach ($object->lines as $key => $line) {
 			if ($line->special_code == SUBTOTALS_SPECIAL_CODE) {
 				continue;
 			}
-			// Preserve the original entry mode of the line so the total is not drifted by rounding.
-			$line_price_base_type = $line->getPriceBaseType();
-			$line_pu = ($line_price_base_type === 'TTC') ? (float) $line->subprice_ttc : (float) $line->subprice;
-			$result = $object->updateline($line->id, $line_pu, $line->qty, $line->remise_percent, $vat_rate, $localtax1_rate, $localtax2_rate, $line->desc, $line_price_base_type, $line->info_bits, $line->special_code, $line->fk_parent_line, 0, $line->fk_fournprice, $line->pa_ht, $line->label, $line->product_type, $line->date_start, $line->date_end, $line->array_options, $line->fk_unit, $line->multicurrency_subprice);
+			$lineprice = $line->getUnitPriceForRecalc($recalcbase, $pricelevel);
+			if ($lineprice['source'] == 'noproductprice') {
+				$nbnoproductprice++;
+			}
+			$result = $object->updateline($line->id, $lineprice['pu'], $line->qty, $line->remise_percent, $vat_rate, $localtax1_rate, $localtax2_rate, $line->desc, $lineprice['price_base_type'], $line->info_bits, $line->special_code, $line->fk_parent_line, 0, $line->fk_fournprice, $line->pa_ht, $line->label, $line->product_type, $line->date_start, $line->date_end, $line->array_options, $line->fk_unit, $lineprice['pu_devise']);
 			$object->lines[$key] = $object->line;
+		}
+		if ($nbnoproductprice > 0) {
+			setEventMessages($langs->trans('RecalcBaseNoProductPrice', $nbnoproductprice), null, 'warnings');
 		}
 	} elseif ($action == 'addline' && GETPOST('submitforalllines', 'alpha') && GETPOST('remiseforalllines', 'alpha') !== '' && $usercancreate) {
 		// Define a discount for all lines
