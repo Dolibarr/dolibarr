@@ -2231,7 +2231,7 @@ class SecurityTest extends CommonClassTest
 		$internal->socid = 0;
 
 		$savhookmanager = $hookmanager;
-		$hookmanager = $this->getMockBuilder(HookManager::class)->setConstructorArgs(array($db))->onlyMethods(array('executeHooks'))->getMock();
+		$hookmanager = $this->getMockBuilder(HookManager::class)->setConstructorArgs(array($db))->setMethods(array('executeHooks'))->getMock();
 		$hookmanager->method('executeHooks')->willReturnOnConsecutiveCalls(0, 1, -1, 0, 1);
 
 		$this->assertFalse(dolTotpIsRequired($db, $internal), 'Not required when neither the setup nor a module requires it');
