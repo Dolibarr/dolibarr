@@ -183,6 +183,26 @@ class Contrat extends CommonObject
 	public $date_contrat;
 
 	/**
+	 * @var int|string		Contract start date
+	 */
+	public $date_start;
+
+	/**
+	 * @var int|string		Contract end date
+	 */
+	public $date_end;
+
+	/**
+	 * @var string			Billing frequency
+	 */
+	public $frequency_billing;
+
+	/**
+	 * @var int				Tacit renewal
+	 */
+	public $tacit_renewal;
+
+	/**
 	 * @var ?int
 	 */
 	public $commercial_signature_id;
@@ -284,6 +304,10 @@ class Contrat extends CommonObject
 		'tms' => array('type' => 'timestamp', 'label' => 'DateModification', 'enabled' => 1, 'visible' => -1, 'notnull' => 1, 'position' => 35),
 		'datec' => array('type' => 'datetime', 'label' => 'DateCreation', 'enabled' => 1, 'visible' => -1, 'position' => 40),
 		'date_contrat' => array('type' => 'datetime', 'label' => 'Date contrat', 'enabled' => 1, 'visible' => -1, 'position' => 45),
+		'date_start' => array('type' => 'datetime', 'label' => 'DateStartContract', 'enabled' => 1, 'visible' => -1, 'position' => 46),
+		'date_end' => array('type' => 'datetime', 'label' => 'DateEndContract', 'enabled' => 1, 'visible' => -1, 'position' => 47),
+		'frequency_billing' => array('type' => 'varchar(20)', 'label' => 'FrequencyBilling', 'enabled' => 1, 'visible' => -1, 'position' => 48, 'arrayofkeyval' => array('monthly' => 'Monthly', 'bimonthly' => 'Bimonthly', 'quarterly' => 'Quarterly', 'semiannual' => 'Semiannual', 'annual' => 'Annual')),
+		'tacit_renewal' => array('type' => 'smallint(6)', 'label' => 'TacitRenewal', 'enabled' => 1, 'visible' => -1, 'position' => 49, 'arrayofkeyval' => array(0 => 'No', 1 => 'Yes'), 'default' => '0'),
 		'signed_status' => array('type' => 'smallint(6)', 'label' => 'SignedStatus', 'enabled' => 1, 'visible' => -1, 'position' => 50, 'arrayofkeyval' => array(0 => 'NoSignature', 1 => 'SignedSender', 2 => 'SignedReceiver', 3 => 'SignedReceiverOnline', 9 => 'SignedAll')),
 		'fk_soc' => array('type' => 'integer:Societe:societe/class/societe.class.php', 'label' => 'ThirdParty', 'enabled' => 'isModEnabled("societe")', 'visible' => -1, 'notnull' => 1, 'position' => 70),
 		'fk_projet' => array('type' => 'integer:Project:projet/class/project.class.php:1:(fk_statut:=:1)', 'label' => 'Project', 'enabled' => "isModEnabled('project')", 'visible' => -1, 'position' => 75),
@@ -744,6 +768,9 @@ class Contrat extends CommonObject
 		$sql .= " entity,";
 		$sql .= " signed_status,";
 		$sql .= " date_contrat as datecontrat,";
+		$sql .= " date_start as datestart,";
+		$sql .= " date_end as dateend,";
+		$sql .= " frequency_billing, tacit_renewal,";
 		$sql .= " fk_user_author,";
 		$sql .= " fk_projet as fk_project,";
 		$sql .= " fk_commercial_signature, fk_commercial_suivi,";
@@ -790,6 +817,10 @@ class Contrat extends CommonObject
 
 					$this->date_contrat = $this->db->jdate($obj->datecontrat);
 					$this->date_creation = $this->db->jdate($obj->datecontrat);
+					$this->date_start = $this->db->jdate($obj->datestart);
+					$this->date_end = $this->db->jdate($obj->dateend);
+					$this->frequency_billing = $obj->frequency_billing;
+					$this->tacit_renewal = $obj->tacit_renewal;
 
 					$this->user_author_id = $obj->fk_user_author;
 
@@ -1093,11 +1124,16 @@ class Contrat extends CommonObject
 
 		// Insert contract
 		$sql = "INSERT INTO ".MAIN_DB_PREFIX."contrat (datec, fk_soc, fk_user_author, date_contrat,";
+		$sql .= " date_start, date_end, frequency_billing, tacit_renewal,";
 		$sql .= " fk_commercial_signature, fk_commercial_suivi, fk_projet,";
 		$sql .= " ref, entity, signed_status, note_private, note_public, ref_customer, ref_supplier, ref_ext, fk_contract_type,";
 		$sql .= " fk_multicurrency, multicurrency_code, multicurrency_tx)";
 		$sql .= " VALUES ('".$this->db->idate($now)."', ".((int) $this->socid).", ".((int) $user->id);
 		$sql .= ", ".(dol_strlen($this->date_contrat) != 0 ? "'".$this->db->idate($this->date_contrat)."'" : "NULL");
+		$sql .= ", ".(dol_strlen($this->date_start) != 0 ? "'".$this->db->idate($this->date_start)."'" : "NULL");
+		$sql .= ", ".(dol_strlen($this->date_end) != 0 ? "'".$this->db->idate($this->date_end)."'" : "NULL");
+		$sql .= ", ".(!empty($this->frequency_billing) ? ("'".$this->db->escape($this->frequency_billing)."'") : "NULL");
+		$sql .= ", ".((int) $this->tacit_renewal);
 		$sql .= ",".($this->commercial_signature_id > 0 ? ((int) $this->commercial_signature_id) : "NULL");
 		$sql .= ",".($this->commercial_suivi_id > 0 ? ((int) $this->commercial_suivi_id) : "NULL");
 		$sql .= ",".($this->fk_project > 0 ? ((int) $this->fk_project) : "NULL");
@@ -1457,6 +1493,10 @@ class Contrat extends CommonObject
 		$sql .= " ref_ext=".(isset($this->ref_ext) ? "'".$this->db->escape($this->ref_ext)."'" : "null").",";
 		$sql .= " entity=".((int) $conf->entity).",";
 		$sql .= " date_contrat=".(dol_strlen($this->date_contrat) != 0 ? "'".$this->db->idate($this->date_contrat)."'" : 'null').",";
+		$sql .= " date_start=".(dol_strlen($this->date_start) != 0 ? "'".$this->db->idate($this->date_start)."'" : 'null').",";
+		$sql .= " date_end=".(dol_strlen($this->date_end) != 0 ? "'".$this->db->idate($this->date_end)."'" : 'null').",";
+		$sql .= " frequency_billing=".(isset($this->frequency_billing) ? "'".$this->db->escape($this->frequency_billing)."'" : 'null').",";
+		$sql .= " tacit_renewal=".(isset($this->tacit_renewal) ? ((int) $this->tacit_renewal) : 'null').",";
 		$sql .= " statut=".(isset($this->statut) ? ((int) $this->statut) : (isset($this->status) ? ((int) $this->status) : "null")).",";
 		$sql .= " fk_soc=".($this->socid > 0 ? ((int) $this->socid) : "null").",";
 		$sql .= " fk_projet=".($this->fk_project > 0 ? ((int) $this->fk_project) : "null").",";
