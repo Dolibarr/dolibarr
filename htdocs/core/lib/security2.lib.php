@@ -977,6 +977,7 @@ function dolTotpIsDisabledByConf()
  *  Tell if the security setup requires the TOTP two-factor authentication for a user: for all the internal users, all the external
  *  users or the members of some groups. Never required when this instance can't store a secret, nor when the rescue option of conf.php
  *  disables the two-factor authentication (an enrollment is then refused), so nobody is locked out of its setup.
+ *  A module can also require it with the hook isTotpRequired (context totprequirement).
  *
  *  @param		DoliDB		$db				Database handler
  *  @param		User		$user			User to test
@@ -985,11 +986,25 @@ function dolTotpIsDisabledByConf()
  */
 function dolTotpIsRequired($db, $user)
 {
-	if (!getDolGlobalString('MAIN_SECURITY_ALLOW_TOTP') || dolTotpIsDisabledByConf() || empty($user->id)) {
+	global $hookmanager;
+
+	if (dolTotpIsDisabledByConf() || empty($user->id)) {
 		return false;
 	}
 
-	$required = (empty($user->socid) ? getDolGlobalInt('MAIN_SECURITY_TOTP_REQUIRED_FOR_INTERNAL') : getDolGlobalInt('MAIN_SECURITY_TOTP_REQUIRED_FOR_EXTERNAL')) > 0;
+	// A module can require a 2FA for this user (return > 0), but can't remove the requirement of the setup. On error (return < 0), we fail closed.
+	$reshook = 0;
+	if (is_object($hookmanager)) {
+		$hookmanager->initHooks(array('totprequirement'));
+		$parameters = array();
+		$action = '';
+		$reshook = $hookmanager->executeHooks('isTotpRequired', $parameters, $user, $action);
+	}
+	if ($reshook == 0 && !getDolGlobalString('MAIN_SECURITY_ALLOW_TOTP')) {
+		return false;
+	}
+
+	$required = ($reshook != 0 || (empty($user->socid) ? getDolGlobalInt('MAIN_SECURITY_TOTP_REQUIRED_FOR_INTERNAL') : getDolGlobalInt('MAIN_SECURITY_TOTP_REQUIRED_FOR_EXTERNAL')) > 0);
 	$groupids = array_filter(array_map('intval', explode(',', getDolGlobalString('MAIN_SECURITY_TOTP_REQUIRED_FOR_GROUPS'))));
 	if (!$required && !empty($groupids)) {
 		$sql = "SELECT COUNT(ug.rowid) as nb FROM ".$db->prefix()."usergroup_user as ug";
