@@ -851,6 +851,10 @@ if ($object->fetch($id) >= 0) {
 		print '<td class="liste_titre">';
 		print '<input class="flat maxwidth75" type="text" name="search_email" value="'.dol_escape_htmltag($search_email).'">';
 		print '</td>';
+		// Opt-out (No_Email column, no filter available)
+		print '<td class="liste_titre">';
+		print '&nbsp;';
+		print '</td>';
 		// Name
 		print '<td class="liste_titre">';
 		print '<input class="flat maxwidth50" type="text" name="search_lastname" value="'.dol_escape_htmltag($search_lastname).'">';
@@ -1048,11 +1052,11 @@ if ($object->fetch($id) >= 0) {
 			}
 		} else {
 			if ($object->status < $object::STATUS_SENTPARTIALY) {
-				print '<tr><td colspan="9">';
+				print '<tr><td colspan="10">';
 				print '<span class="opacitymedium">'.$langs->trans("NoTargetYet").'</span>';
 				print '</td></tr>';
 			} else {
-				print '<tr><td colspan="9">';
+				print '<tr><td colspan="10">';
 				print '<span class="opacitymedium">'.$langs->trans("NoRecordFound").'</span>';
 				print '</td></tr>';
 			}
