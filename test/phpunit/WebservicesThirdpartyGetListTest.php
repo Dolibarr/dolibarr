@@ -96,7 +96,7 @@ namespace DolibarrTestWebservicesThirdparty {
 		 * @param bool   $forceload   Force reload
 		 * @return array
 		 */
-		public function fetch_name_optionals_label($elementtype, $forceload = false)
+		public function fetch_name_optionals_label($elementtype, $forceload = false) // phpcs:ignore PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps -- Implements the ExtraFields method name.
 		{
 			return array();
 		}
@@ -141,7 +141,7 @@ namespace DolibarrTestWebservicesThirdparty {
 		 * @param mixed $resql Query result handle
 		 * @return int
 		 */
-		public function num_rows($resql)
+		public function num_rows($resql) // phpcs:ignore PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps -- Implements the DoliDB method name.
 		{
 			return count($this->rows);
 		}
@@ -152,7 +152,7 @@ namespace DolibarrTestWebservicesThirdparty {
 		 * @param mixed $resql Query result handle
 		 * @return object|null
 		 */
-		public function fetch_object($resql)
+		public function fetch_object($resql) // phpcs:ignore PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps -- Implements the DoliDB method name.
 		{
 			if ($this->cursor < count($this->rows)) {
 				return $this->rows[$this->cursor++];
