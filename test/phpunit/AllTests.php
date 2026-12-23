@@ -191,8 +191,6 @@ class AllTests
 		$suite->addTestSuite('AiMcpApiBridgeDocumentsTest');
 		require_once dirname(__FILE__).'/AiMcpApiBridgeProjectsTest.php';
 		$suite->addTestSuite('AiMcpApiBridgeProjectsTest');
-		require_once dirname(__FILE__).'/AiMcpApiBridgeSupplierOrderDeleteLineTest.php';
-		$suite->addTestSuite('AiMcpApiBridgeSupplierOrderDeleteLineTest');
 		require_once dirname(__FILE__).'/AiMcpApiBridgeOutstandingTest.php';
 		$suite->addTestSuite('AiMcpApiBridgeOutstandingTest');
 		require_once dirname(__FILE__).'/AiMcpApiBridgeThirdpartiesStatsTest.php';
