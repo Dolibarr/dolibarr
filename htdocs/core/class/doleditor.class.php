@@ -210,7 +210,7 @@ class DolEditor
 		// syntax is [] for attributes and {} for value inside style
 		$extraAllowedContent = 'a[target]{text-decoration};';
 		$extraAllowedContent .= 'section[contenteditable,id];';
-		$extraAllowedContent .= 'table{border-spacing};';
+		$extraAllowedContent .= 'table{border-spacing,max-width,margin-left,margin-right};';
 		$extraAllowedContent .= 'td{padding};';
 		$extraAllowedContent .= 'p{margin-left,margin-right,margin-top,margin-bottom,padding,line-height};';
 		$extraAllowedContent .= 'div{background-color,color,display,float,height,margin,margin-top,margin-bottom,padding,padding-left,padding-right,padding-top,padding-bottom,width,border-radius,border-top-left-radius,border-top-right-radius,border-bottom-left-radius,border-bottom-right-radius,box-shadow}';
@@ -300,6 +300,7 @@ class DolEditor
             						customConfig: ckeditorConfig,
 									removePlugins: \''.dol_escape_js($pluginstodisable).'\',
 									versionCheck: false,
+									startupShowBorders: false,					/* Disable dotted borders CKEditor adds on tables with border=0 (visual aid only, not in final output) */
             						readOnly: '.($this->readonly ? 'true' : 'false').',
                             		htmlEncodeOutput: '.($htmlencode_force ? 'true' : 'false').',
             						allowedContent: '.($restrictContent ? 'false' : 'true').',			/* Advanced Content Filter (ACF) is on when allowedContent is false */
