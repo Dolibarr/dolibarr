@@ -118,6 +118,37 @@ if (in_array($object->element, array('propal', 'commande', 'facture', 'supplier_
 		$societe_acheteuse = strpos($object->element, 'supplier') === false ? $object->thirdparty : $mysoc;
 		$vat_mode = strpos($object->element, 'supplier') === false ? 1 : 2;
 		print $form->load_tva('vatforalllines', '', $societe_vendeuse, $societe_acheteuse, 0, 0, '', false, 1, $vat_mode);
+		if (in_array($object->element, array('propal', 'commande', 'facture'))) {
+			// Amount to keep when the rate changes (see CommonObjectLine::getUnitPriceForRecalc())
+			$arrayofrecalcbase = array(
+				'AUTO' => $langs->trans('RecalcBaseAsEntered'),
+				'HT' => $langs->trans('RecalcBaseLineHT'),
+				'TTC' => $langs->trans('RecalcBaseLineTTC'),
+				'PRODUCT_HT' => $langs->trans('RecalcBaseProductHT'),
+				'PRODUCT_TTC' => $langs->trans('RecalcBaseProductTTC'),
+			);
+			print ' '.$form->selectarray('recalcbaseforalllines', $arrayofrecalcbase, 'AUTO', 0, 0, 0, 'title="'.dol_escape_htmltag($langs->trans('RecalcBaseHelp')).'"', 0, 0, 0, '', 'maxwidth200 valignmiddle', 0);
+			if (getDolGlobalString('PRODUIT_MULTIPRICES') || getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES') || getDolGlobalString('PRODUIT_CUSTOMER_PRICES_BY_QTY_MULTIPRICES')) {
+				$arrayofpricelevel = array();
+				$nbpricelevel = getDolGlobalInt('PRODUIT_MULTIPRICES_LIMIT');
+				for ($i = 1; $i <= $nbpricelevel; $i++) {
+					$arrayofpricelevel[$i] = $langs->trans('RecalcBasePriceLevel', $i).(getDolGlobalString('PRODUIT_MULTIPRICES_LABEL'.$i) ? ' - '.$langs->trans(getDolGlobalString('PRODUIT_MULTIPRICES_LABEL'.$i)) : '');
+				}
+				$defaultpricelevel = (is_object($object->thirdparty) && !empty($object->thirdparty->price_level)) ? (int) $object->thirdparty->price_level : 1;
+				print '<span id="pricelevelforalllines_span"> '.$form->selectarray('pricelevelforalllines', $arrayofpricelevel, $defaultpricelevel, 0, 0, 0, '', 0, 0, 0, '', 'maxwidth200 valignmiddle', 0).'</span>';
+				if (!empty($conf->use_javascript_ajax)) {
+					print '<script>
+					$(document).ready(function() {
+						function showPriceLevelForAllLines() {
+							$("#pricelevelforalllines_span").toggle($("#recalcbaseforalllines").val().indexOf("PRODUCT_") === 0);
+						}
+						$("#recalcbaseforalllines").on("change", showPriceLevelForAllLines);
+						showPriceLevelForAllLines();
+					});
+					</script>';
+				}
+			}
+		}
 		print '<input class="inline-block button smallpaddingimp valignmiddle" type="submit" name="submitforalllines" value="'.$langs->trans("Update").'">';
 		print '</div>';
 	}
