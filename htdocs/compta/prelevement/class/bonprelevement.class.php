@@ -1020,17 +1020,33 @@ class BonPrelevement extends CommonObject
 		}
 	}
 
+	/**
+	 *	Get number of invoices waiting for payment that are shared from other entities.
+	 *	An order only takes those of the current entity (see create()).
+	 *
+	 *	@param	'direct-debit'|'bank-transfer'	$mode	'direct-debit' or 'bank-transfer'
+	 *  @param  string  $type        for salary invoice
+	 *	@return	int					Return integer <O if KO, number of invoices if OK
+	 */
+	public function nbOfInvoiceToPayInOtherEntities($mode = 'direct-debit', $type = '')
+	{
+		return $this->NbFactureAPrelever($mode, ($type === 'salary' ? 1 : 0), 1);
+	}
+
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
 	/**
 	 *	Get number of invoices to pay
 	 *
 	 *	@param	string	$type		'direct-debit' or 'bank-transfer'
 	 *  @param  int     $forsalary  0= for facture & facture_supplier, 1=for salary
+	 *  @param  int     $otherentities  1=only those of the other entities shared with the current one
 	 *	@return	int					Return integer <O if KO, number of invoices if OK
 	 */
-	public function NbFactureAPrelever($type = 'direct-debit', $forsalary = 0)
+	public function NbFactureAPrelever($type = 'direct-debit', $forsalary = 0, $otherentities = 0)
 	{
 		// phpcs:enable
+		global $conf;
+
 		if ($forsalary == 1) {
 			$sql = "SELECT count(s.rowid) as nb";
 			$sql .= " FROM " . MAIN_DB_PREFIX . "salary as s";
@@ -1046,11 +1062,17 @@ class BonPrelevement extends CommonObject
 		$sql .= ", " . MAIN_DB_PREFIX . "prelevement_demande as pd";
 		if ($forsalary == 1) {
 			$sql .= " WHERE s.entity IN (" . getEntity('invoice') . ")";
+			if ($otherentities) {
+				$sql .= " AND s.entity <> " . ((int) $conf->entity);
+			}
 			if (!getDolGlobalString('WITHDRAWAL_ALLOW_ANY_INVOICE_STATUS')) {
 				$sql .= " AND s.paye = 0";
 			}
 		} else {
 			$sql .= " WHERE f.entity IN (" . getEntity('invoice') . ")";
+			if ($otherentities) {
+				$sql .= " AND f.entity <> " . ((int) $conf->entity);
+			}
 			if (!getDolGlobalString('WITHDRAWAL_ALLOW_ANY_INVOICE_STATUS')) {
 				$sql .= " AND f.fk_statut = " . Facture::STATUS_VALIDATED;
 			}
@@ -1149,13 +1171,15 @@ class BonPrelevement extends CommonObject
 
 		$error = 0;
 		// Pre-store some values into variables to simplify following sql requests
+		// Only the invoices or salaries of the current entity: the payment of an order is recorded
+		// in the entity of the order and of its bank account, so an invoice shared from another
+		// entity must be paid by an order made in its own entity, or both accountings are wrong.
+		$entity = (int) $conf->entity;
 		if ($sourcetype != 'salary') {
-			$entity = $type != 'bank-transfer' ? getEntity('invoice', 1) : getEntity('supplier_invoice', 1);	// Return entity
 			$sqlTable = $type != 'bank-transfer' ? "facture" : "facture_fourn";
 			$socOrUser = 'fk_soc';
 			$societeOrUser = 'societe';
 		} else {
-			$entity = getEntity('salary', 1);		// Return entity
 			$sqlTable = 'salary';
 			$socOrUser = 'fk_user';
 			$societeOrUser = 'user';
@@ -1236,7 +1260,7 @@ class BonPrelevement extends CommonObject
 			// If we add a test on sr.default_rib = 1, we must also check we have a correct error management to stop if no default BAN is found.
 			// Also it may be found for on thirdparty and not for the other.
 		}
-		$sql .= " WHERE f.entity IN (".((int) $entity).')';
+		$sql .= " WHERE f.entity = ".((int) $entity);
 		if ($sourcetype != 'salary') {
 			$sql .= " AND f.fk_statut = ".Facture::STATUS_VALIDATED; // Invoice validated
 			$sql .= " AND f.paye = 0";
