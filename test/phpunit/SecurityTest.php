@@ -2118,7 +2118,7 @@ class SecurityTest extends CommonClassTest
 		$this->assertEquals(0, dolTotpReserveAttempt($db, $rowid, $lockeduntil), 'Past the limit, the codes must be refused without being checked, whatever the session');
 
 		$obj = $db->getRow("SELECT tokenstring FROM ".$db->prefix()."oauth_token WHERE rowid = ".((int) $rowid));
-		$this->assertTrue(is_object($obj), 'The test enrollment must be read again');
+		$this->assertIsObject($obj, 'The test enrollment must be read again');
 		$enrollmentdata = json_decode((string) $obj->tokenstring, true);
 		$this->assertEquals('dolcrypt:AES-256-CTR:test', $enrollmentdata['secret'], 'The secret must be kept');
 		$this->assertGreaterThan(dol_now(), (int) $enrollmentdata['lockeduntil'], 'The lock must end in the future');
