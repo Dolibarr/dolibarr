@@ -510,7 +510,14 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 
 		if ($result >= 0) {
 			$resultinccounter++;
-			$object->pos_print_counter++;	// increase counter to match the change in database
+			if ($object->status == Facture::STATUS_CLOSED) {
+				// If no more a temporary receipt, we increase counter by 1 (same rule as in receipt.php)
+				$sql = "UPDATE ".MAIN_DB_PREFIX."facture SET pos_print_counter = pos_print_counter + 1";
+				$sql .= " WHERE rowid = ".((int) $object->id);
+				$db->query($sql);
+
+				$object->pos_print_counter += 1;
+			}
 
 			$templateidtouse = getDolGlobalInt('TAKEPOS_TEMPLATE_TO_USE_FOR_INVOICES'.$term);	// Note that this may not be ignored by the sendToPrinter()
 		}
