@@ -211,7 +211,7 @@ if ($action == 'confirm_refusepropal' && $confirm == 'yes') {	// Test on permiss
 
 	$sql  = "UPDATE ".MAIN_DB_PREFIX."propal";
 	$sql .= " SET fk_statut = ".((int) $object::STATUS_NOTSIGNED).", note_private = '".$db->escape((string) $object->note_private)."', date_signature = '".$db->idate(dol_now())."'";
-	$sql .= " WHERE rowid = ".((int) $object->id);
+	$sql .= " WHERE rowid = ".((int) $object->id)." AND fk_statut = ".((int) $object::STATUS_VALIDATED);
 
 	dol_syslog(__FILE__, LOG_DEBUG);
 	$resql = $db->query($sql);

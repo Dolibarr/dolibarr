@@ -1211,6 +1211,9 @@ if (empty($reshook)) {
 	}
 
 	if ($action == 'confirm_delete' && $confirm == 'yes') {       // delete
+		if (empty($user->admin)) {
+			accessforbidden();
+		}
 		if ($tabrowid[$id]) {
 			$rowidcol = $tabrowid[$id];
 		} else {
