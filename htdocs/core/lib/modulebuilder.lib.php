@@ -1761,3 +1761,138 @@ function applyModuleBuilderAccessPolicyToClass(string $file, ?AccessPolicyConfig
 {
 	return resolveModuleBuilderAccessPolicyBlock($file, ($policy === null) ? null : renderModuleBuilderAccessPolicyProperty($policy));
 }
+
+/**
+ * Return the permissions an object is generated with.
+ *
+ * @param	string				$mode	'none', 'auto' or 'custom'
+ * @param	string				$key	Custom mode only: second level of the permission, empty for the object key
+ * @param	array<string,mixed>	$map	Custom mode only: code checked for each operation read, write and delete
+ * @return	array<string,string>	Empty when no permission is generated, else keys 'key', 'read', 'write', 'delete'
+ * @throws	\InvalidArgumentException	When a value is not valid
+ */
+function getModuleBuilderRights(string $mode, string $key = '', array $map = array()): array
+{
+	$codes = array('read', 'write', 'delete');
+	if ($mode === 'none') {
+		return array();
+	}
+	if ($mode === 'auto') {
+		return array('key' => '', 'read' => 'read', 'write' => 'write', 'delete' => 'delete');
+	}
+	if ($mode !== 'custom') {
+		throw new \InvalidArgumentException('Unknown permission mode "'.$mode.'"');
+	}
+	if ($key !== '' && !preg_match('/^[a-z][a-z0-9_]*$/', $key)) {
+		throw new \InvalidArgumentException('Bad permission key "'.$key.'"');
+	}
+	$rights = array('key' => $key);
+	foreach ($codes as $operation) {
+		$code = isset($map[$operation]) ? $map[$operation] : '';
+		if (!in_array($code, $codes, true)) {
+			throw new \InvalidArgumentException('Bad permission code for '.$operation);
+		}
+		$rights[$operation] = $code;
+	}
+	return $rights;
+}
+
+/**
+ * Return the arguments of the hasRight() call that checks an operation, with the names of the templates.
+ *
+ * @param	array<string,string>	$rights		Permissions of the object, not empty
+ * @param	string					$operation	'read', 'write' or 'delete'
+ * @param	string					$quote		Quote used in the PHP code
+ * @return	string
+ */
+function getModuleBuilderRightsArgs(array $rights, string $operation, string $quote = "'"): string
+{
+	return $quote.'mymodule'.$quote.', '.$quote.($rights['key'] !== '' ? $rights['key'] : 'myobject').$quote.', '.$quote.$rights[$operation].$quote;
+}
+
+/**
+ * Resolve the RIGHTS blocks of a generated page.
+ * With permissions, the block keeps the checks of the template, mapped on the chosen permissions. Without, it keeps the code that checks nothing.
+ *
+ * @param	string						$file	Path of the generated page
+ * @param	array<string,string>|null	$rights	Permissions of the object, null to keep the template code (object generated before they were stored)
+ * @return	int									1 on success, -1 on error
+ */
+function applyModuleBuilderRightsToPage(string $file, ?array $rights): int
+{
+	$content = file_exists($file) ? file_get_contents($file) : false;
+	if ($content === false) {
+		dol_syslog(__FUNCTION__.": unable to read ".$file, LOG_ERR);
+		return -1;
+	}
+
+	try {
+		$updated = preg_replace_callback(
+			'/^\/\/ BEGIN MODULEBUILDER RIGHTS\R(.*?)^\/\/ END MODULEBUILDER RIGHTS\R/ms',
+			/**
+			 * @param	string[]	$matches	Block, then content between the markers
+			 * @return	string
+			 */
+			static function ($matches) use ($rights) {
+				if ($rights === null) {
+					return $matches[1];
+				}
+				$branches = array();
+				if (preg_match('/^if \(\$enablepermissioncheck\) \{\R(.*?)^\} else \{\R(.*?)^\}\R/ms', $matches[1], $branches)) {
+					$code = preg_replace('/^\t/m', '', $branches[empty($rights) ? 2 : 1]);
+				} elseif (!empty($rights)) {
+					$code = $matches[1];
+				} else {
+					throw new \InvalidArgumentException('page can not be generated without permission');
+				}
+				if (empty($rights)) {
+					return $code;
+				}
+				$allowed = array();
+				foreach (array('read', 'write', 'delete') as $operation) {
+					$allowed["->hasRight('mymodule', 'myobject', '".$operation."')"] = '->hasRight('.getModuleBuilderRightsArgs($rights, $operation).')';
+				}
+				$code = strtr($code, $allowed);
+				// A generated page must never check a permission that is not declared
+				if (strpos(str_replace($allowed, '', $code), '->hasRight(') !== false) {
+					throw new \InvalidArgumentException('unexpected permission check');
+				}
+				return $code;
+			},
+			$content
+		);
+	} catch (\InvalidArgumentException $e) {
+		dol_syslog(__FUNCTION__.": ".$file.": ".$e->getMessage(), LOG_ERR);
+		return -1;
+	}
+
+	if ($updated === null || file_put_contents($file, $updated) === false) {
+		dol_syslog(__FUNCTION__.": unable to write ".$file, LOG_ERR);
+		return -1;
+	}
+	return 1;
+}
+
+/**
+ * Load the permissions stored in a generated object class.
+ *
+ * @param	string	$file	Path of the generated class
+ * @return	array<string,string>|null	Null when the class stores none (object generated before they were stored)
+ * @throws	\InvalidArgumentException	When the stored value is not valid
+ */
+function getModuleBuilderRightsFromClassFile(string $file): ?array
+{
+	$content = file_exists($file) ? file_get_contents($file) : false;
+	$matches = array();
+	if ($content === false || !preg_match('/^\h*\/\/ MODULEBUILDER RIGHTS (\S.*?)\h*$/m', $content, $matches)) {
+		return null;
+	}
+	$stored = json_decode($matches[1], true);
+	if (!is_array($stored)) {
+		throw new \InvalidArgumentException('Bad permissions stored in '.$file);
+	}
+	if (empty($stored)) {
+		return array();
+	}
+	return getModuleBuilderRights('custom', isset($stored['key']) ? (string) $stored['key'] : '', $stored);
+}
