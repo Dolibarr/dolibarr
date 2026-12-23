@@ -5098,21 +5098,20 @@ class ToolApiBridge extends McpTool
 	 * Check resulting dates, project write access and native update side effects.
 	 *
 	 * @param array<string,mixed> $args Normalized update arguments
-	 * @param Project $parent Existing project
+	 * @param Project $project Existing project
 	 * @param Task|null $task Task being edited, when the dates belong to a task
 	 * @return void
 	 * @throws InvalidArgumentException When the edit is not safe
 	 */
-	private function validateProjectUpdate(array $args, $parent, $task = null)
+	private function validateProjectUpdate(array $args, $project, $task = null)
 	{
-		$project = $parent;
 		if (!$project || !$this->canAccessWriteObject(['project', '', ''], (int) $project->id) || !$this->canWriteProject($project)) {
 			throw new InvalidArgumentException('Access denied to project');
 		}
 		if (!in_array($project->status ?? null, [0, 1, '0', '1'], true)) {
 			throw new InvalidArgumentException('Only draft or open projects can be edited by this tool');
 		}
-		$record = $task ?? $parent;
+		$record = $task ?? $project;
 		$start = array_key_exists('date_start', $args) ? $args['date_start'] : $record->date_start;
 		$end = array_key_exists('date_end', $args) ? $args['date_end'] : $record->date_end;
 		if ($start && $end && $end < $start) {
@@ -5864,7 +5863,7 @@ class ToolApiBridge extends McpTool
 					}
 				}
 			}
-			return dol_escape_htmltag($langs->transnoentitiesnoconv($write['preview'], $parent->ref, (string) $context, implode('; ', $changes)));
+			return dol_escape_htmltag($langs->transnoentitiesnoconv($write['preview'], (string) $parent->ref, (string) $context, implode('; ', $changes)));
 		}
 
 		$args = $this->normaliseWriteArgs($args, $write);
