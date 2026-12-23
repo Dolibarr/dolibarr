@@ -767,7 +767,7 @@ class Mos extends DolibarrApi
 									if ($consumedline->role == 'toconsume') {
 										$consumedproduct = new Product($this->db);
 										$consumedproduct->fetch($consumedline->fk_product);
-										$consumedcost = price2num(!empty($consumedproduct->cost_price) ? $consumedproduct->cost_price : $consumedproduct->pmp);
+										$consumedcost = price2num(is_null($consumedproduct->cost_price) ? $consumedproduct->pmp : $consumedproduct->cost_price);
 										if (empty($consumedcost)) {
 											require_once DOL_DOCUMENT_ROOT.'/fourn/class/fournisseur.product.class.php';
 											$productFournisseur = new ProductFournisseur($this->db);

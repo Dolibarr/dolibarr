@@ -1362,16 +1362,26 @@ if (empty($action) || $action == 'view') {
 
 
 	// Button to write into Ledger
-	if (getDolGlobalString('ACCOUNTING_ACCOUNT_CUSTOMER') == "" || getDolGlobalString('ACCOUNTING_ACCOUNT_CUSTOMER') == '-1'
-		|| getDolGlobalString('ACCOUNTING_ACCOUNT_SUPPLIER') == "" || getDolGlobalString('ACCOUNTING_ACCOUNT_SUPPLIER') == '-1'
-		|| (isModEnabled("salaries") && (getDolGlobalString('SALARIES_ACCOUNTING_ACCOUNT_PAYMENT') == "" || getDolGlobalString('SALARIES_ACCOUNTING_ACCOUNT_PAYMENT') == '-1'))
-		|| (isModEnabled("expensereport") && (getDolGlobalString('ACCOUNTING_ACCOUNT_EXPENSEREPORT') == "" || getDolGlobalString('ACCOUNTING_ACCOUNT_EXPENSEREPORT') == '-1'))) {
-
-
+	$listofmissingdefaultaccounts = array();
+	$listofmandatorydefaultaccounts = array('ACCOUNTING_ACCOUNT_CUSTOMER', 'ACCOUNTING_ACCOUNT_SUPPLIER');
+	if (isModEnabled("salaries")) {
+		$listofmandatorydefaultaccounts[] = 'SALARIES_ACCOUNTING_ACCOUNT_PAYMENT';
+	}
+	if (isModEnabled("expensereport")) {
+		$listofmandatorydefaultaccounts[] = 'ACCOUNTING_ACCOUNT_EXPENSEREPORT';
+	}
+	foreach ($listofmandatorydefaultaccounts as $constname) {
+		if (getDolGlobalString($constname) == "" || getDolGlobalString($constname) == '-1') {
+			$listofmissingdefaultaccounts[] = $langs->trans($constname);
+		}
+	}
+	if (!empty($listofmissingdefaultaccounts)) {
 		print($desc ? '' : '<br>').'<div class="warning">'.img_warning().' '.$langs->trans("SomeMandatoryStepsOfSetupWereNotDone");
 		$desc = ' : '.$langs->trans("AccountancyAreaDescMisc", 4, '{link}');
 		$desc = str_replace('{link}', '<strong>'.$langs->transnoentitiesnoconv("MenuAccountancy").'-'.$langs->transnoentitiesnoconv("Setup")."-".$langs->transnoentitiesnoconv("MenuDefaultAccounts").'</strong>', $desc);
 		print $desc;
+		// Show which default accounts are missing, so the user knows what to define
+		print '<ul><li>'.implode('</li><li>', $listofmissingdefaultaccounts).'</li></ul>';
 		print '</div>';
 	}
 

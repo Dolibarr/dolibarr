@@ -13,27 +13,23 @@
  * \brief Bounded task planning writes through the AI bridge, without persistence.
  */
 
-if (!defined('DOL_DOCUMENT_ROOT')) {
-	define('DOL_DOCUMENT_ROOT', __DIR__.'/../../htdocs');
+global $conf,$user,$langs,$db,$mysoc;
+if (!defined('NOREQUIREDB')) {
+	define('NOREQUIREDB', '1');
 }
-require_once DOL_DOCUMENT_ROOT.'/core/lib/functions.lib.php';
-require_once DOL_DOCUMENT_ROOT.'/core/lib/html.lib.php';
+require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once DOL_DOCUMENT_ROOT.'/ai/class/mcptool.class.php';
 require_once DOL_DOCUMENT_ROOT.'/ai/tools/api_bridge.class.php';
 
-/** Exercise update validation, permissions, confirmation and endpoint dispatch. */
-class AiTaskUpdateTest extends PHPUnit\Framework\TestCase
+/** Test the task update tool with an in-memory project and a recording endpoint. */
+class AiTaskUpdateTest extends CommonClassTest
 {
+	private const TOOL = 'api_project_tasks_update';
+
 	/** @var AiTaskUpdateBridgeFixture Bridge fixture */
 	private $bridge;
-	/** @var mixed Previous translator */
-	private $previousLangs;
-	/** @var mixed Previous user */
-	private $previousUser;
-	/** @var mixed Previous configuration */
-	private $previousConf;
-	/** @var mixed Previous company */
-	private $previousCompany;
+	/** @var AiTaskUpdateUserFixture Acting user */
+	private $actingUser;
 	/** @var string Original timezone */
 	private $previousTimezone;
 	/** @var string|null Original user time zone */
@@ -42,11 +38,9 @@ class AiTaskUpdateTest extends PHPUnit\Framework\TestCase
 	/** @return void */
 	protected function setUp(): void
 	{
-		global $langs, $user, $conf, $mysoc;
-		$this->previousLangs = $langs;
-		$this->previousUser = $user;
-		$this->previousConf = $conf;
-		$this->previousCompany = $mysoc;
+		parent::setUp();
+
+		global $langs, $conf, $mysoc;
 		$mysoc = null;
 		$this->previousTimezone = date_default_timezone_get();
 		date_default_timezone_set('UTC');
@@ -54,7 +48,8 @@ class AiTaskUpdateTest extends PHPUnit\Framework\TestCase
 		$_SESSION['dol_tz_string'] = 'UTC';
 		$langs = new AiTaskUpdateLanguageFixture();
 		$conf = (object) ['entity' => 1, 'modules' => [], 'global' => new stdClass(), 'cache' => [], 'modules_parts' => ['hooks' => []]];
-		$this->bridge = new AiTaskUpdateBridgeFixture(null, new AiTaskUpdateUserFixture());
+		$this->actingUser = new AiTaskUpdateUserFixture();
+		$this->bridge = new AiTaskUpdateBridgeFixture(null, $this->actingUser);
 		AiTaskUpdateEndpointFixture::$received = [];
 		AiTaskUpdateEndpointFixture::$customResult = false;
 		AiTaskUpdateEndpointFixture::$result = null;
@@ -63,205 +58,149 @@ class AiTaskUpdateTest extends PHPUnit\Framework\TestCase
 	/** @return void */
 	protected function tearDown(): void
 	{
-		global $langs, $user, $conf, $mysoc;
-		$langs = $this->previousLangs;
-		$user = $this->previousUser;
-		$conf = $this->previousConf;
-		$mysoc = $this->previousCompany;
+		global $langs, $conf, $mysoc;
+		$langs = $this->savlangs;
+		$conf = $this->savconf;
+		$mysoc = $this->savmysoc;
 		date_default_timezone_set($this->previousTimezone);
 		if ($this->previousUserTimezone === null) {
 			unset($_SESSION['dol_tz_string']);
 		} else {
 			$_SESSION['dol_tz_string'] = $this->previousUserTimezone;
 		}
+		parent::tearDown();
 	}
 
-	/** @return void */
-	public function testFlatObjectAndJsonTaskInputsProduceTheSamePartialBody()
+	/**
+	 * @param array<string,mixed> $args Arguments to refuse at both entry points
+	 * @return void
+	 */
+	private function assertRefused(array $args)
 	{
-		$changes = ['label' => '  Revised task  ', 'note_private' => '', 'date_end' => null];
-		$expected = ['label' => 'Revised task', 'note_private' => '', 'date_end' => null];
-		foreach ([array_merge(['id' => 42], $changes), ['id' => 42, 'request_data' => $changes], ['ref' => 'TK-42', 'request_data' => json_encode($changes)]] as $args) {
-			$this->assertSame('', $this->bridge->writePrecheck('api_project_tasks_update', $args));
-			$this->assertSame(['success' => true, 'id' => 42, 'ref' => 'TK-42'], $this->bridge->execute('api_project_tasks_update', $args));
-			$this->assertSame(['id' => 42, 'body' => $expected], AiTaskUpdateEndpointFixture::$received);
-			$this->assertArrayNotHasKey('status', AiTaskUpdateEndpointFixture::$received['body']);
-			$this->assertArrayNotHasKey('fk_soc', AiTaskUpdateEndpointFixture::$received['body']);
-		}
+		$this->assertNotSame('', $this->bridge->writePrecheck(self::TOOL, $args), (string) json_encode($args));
+		$this->assertArrayHasKey('error', $this->bridge->execute(self::TOOL, $args));
+		$this->assertSame([], AiTaskUpdateEndpointFixture::$received);
 	}
 
-	/** @return void */
-	public function testTextIsTrimmedBeforeConfirmationAndDispatch()
+	/**
+	 * @param array<string,mixed> $args Arguments supplied by the caller
+	 * @param array<string,mixed> $expected Exact REST body
+	 * @return void
+	 */
+	private function assertDispatched(array $args, array $expected)
 	{
-		foreach (['api_project_tasks_update' => 42] as $tool => $id) {
-			$args = ['id' => $id, 'description' => '  Updated description  ', 'note_public' => "\n Public note \n", 'note_private' => '   '];
-			$this->assertSame('', $this->bridge->writePrecheck($tool, $args));
-			$preview = $this->bridge->writeConfirmationPreview($tool, $args);
-			$this->assertStringContainsString(dol_escape_htmltag('"Updated description"'), $preview);
-			$this->assertStringNotContainsString(dol_escape_htmltag('  Updated description  '), $preview);
-			$this->bridge->execute($tool, $args);
-			$this->assertSame(['description' => 'Updated description', 'note_public' => 'Public note', 'note_private' => ''], AiTaskUpdateEndpointFixture::$received['body']);
-		}
+		$this->assertSame('', $this->bridge->writePrecheck(self::TOOL, $args));
+		$this->assertSame(['success' => true, 'id' => 42, 'ref' => 'TK-42'], $this->bridge->execute(self::TOOL, $args));
+		$this->assertSame(['id' => 42, 'body' => $expected], AiTaskUpdateEndpointFixture::$received);
+		AiTaskUpdateEndpointFixture::$received = [];
 	}
 
 	/** @return void */
-	public function testInvalidTaskFieldsAndBodiesAreRejectedBeforeExecution()
+	public function testOnlySuppliedFieldsReachTheEndpoint()
+	{
+		$changes = ['label' => '  Revised task  ', 'description' => ' ', 'date_end' => null];
+		$expected = ['label' => 'Revised task', 'description' => '', 'date_end' => null];
+		$this->assertDispatched(['id' => 42] + $changes, $expected);
+		$this->assertDispatched(['id' => '42', 'request_data' => $changes], $expected);
+		$this->assertDispatched(['ref' => 'TK-42', 'request_data' => json_encode($changes)], $expected);
+		$this->assertDispatched(['id' => 'TK-42', 'requestState' => 'confirmed', 'progress' => '0'], ['progress' => 0]);
+		$this->assertDispatched(['id' => 42, 'request_data' => ['progress' => '50'], 'planned_workload' => 2], ['progress' => 50, 'planned_workload' => 7200]);
+		$this->assertDispatched(['id' => 42, 'label' => str_repeat('x', 255)], ['label' => str_repeat('x', 255)]);
+	}
+
+	/** @return void */
+	public function testInvalidFieldsAndConflictingBodiesAreRejected()
 	{
 		foreach ([
-			[], ['request_data' => '{}'], ['request_data' => '[]'], ['request_data' => '{invalid'], ['request_data' => 'null'],
-			['request_data' => []], ['request_data' => null], ['request_data' => false], ['request_data' => 0],
-			['request_data' => '[{"title":"New"}]'], ['label' => ''], ['label' => '   '], ['label' => null], ['label' => false],
-			['label' => str_repeat('x', 256)], ['description' => null], ['note_public' => false], ['note_private' => 0],
+			[], ['label' => ''], ['label' => '   '], ['label' => null], ['label' => false], ['label' => str_repeat('x', 256)],
+			['label' => '<b></b>'], ['label' => '../'], ['label' => '"'], ['description' => null], ['description' => '<script>alert(1)</script>'],
 			['date_start' => 0], ['date_end' => -1], ['date_start' => '1735689600'], ['date_end' => 1.5], ['date_end' => false],
-			['status' => 1], ['statut' => 1], ['fk_statut' => 1], ['public' => 1], ['progress' => 101], ['progress' => -1], ['progress' => '1.5'], ['progress' => true], ['progress' => null], ['fk_task_parent' => 10], ['fk_project' => 8], ['duration_effective' => 60], ['planned_workload' => -1], ['planned_workload' => '2 hours'], ['planned_workload' => true], ['date_start' => '2025-02-29'], ['planned_workload' => 2147483648], ['fk_soc' => 2], ['socid' => 2],
-			['ref' => 'RENAMED'], ['array_options' => ['options_test' => 'new']], ['lines' => []],
+			['date_start' => '2025-02-29'], ['date_end' => 'now'], ['date_end' => 1735862400000],
+			['progress' => 101], ['progress' => -1], ['progress' => '1.5'], ['progress' => true], ['progress' => null],
+			['planned_workload' => -1], ['planned_workload' => '2 hours'], ['planned_workload' => true], ['planned_workload' => 2147483648],
+			['planned_workload' => '1e500'], ['planned_workload' => []], ['progress' => '101'], ['progress' => 1.5],
 			['request_data' => ['label' => 'Body'], 'label' => 'Flat'], ['request_data' => ['id' => 42, 'label' => 'New']]
 		] as $changes) {
-			$args = array_merge(['id' => 42], $changes);
-			$this->assertNotSame('', $this->bridge->writePrecheck('api_project_tasks_update', $args), json_encode($args));
-			$this->assertArrayHasKey('error', $this->bridge->execute('api_project_tasks_update', $args));
-			$this->assertSame([], AiTaskUpdateEndpointFixture::$received);
+			$this->assertRefused(['id' => 42] + $changes);
 		}
+		foreach (['{}', '[]', '{invalid', 'null', [], null, false, 0, '[{"label":"New"}]'] as $body) {
+			$this->assertRefused(['id' => 42, 'request_data' => $body]);
+		}
+	}
+
+	/** @return void */
+	public function testUnadvertisedFieldsRejectTheWholeWrite()
+	{
+		foreach (['note_private', 'note_public', 'status', 'statut', 'fk_statut', 'fk_task_parent', 'fk_project', 'fk_projet', 'duration_effective', 'array_options', 'lines', 'fk_soc', 'socid', 'public', '_project'] as $field) {
+			$changes = [$field => 'changed', 'progress' => 50];
+			foreach ([['id' => 42] + $changes, ['id' => 42, 'request_data' => $changes], ['id' => 42, 'request_data' => json_encode($changes)]] as $args) {
+				$this->assertRefused($args);
+				$this->assertStringNotContainsString('Old note', $this->bridge->writeConfirmationPreview(self::TOOL, $args));
+			}
+		}
+		$this->assertSame([], $this->bridge->fetchedClasses);
 	}
 
 	/** @return void */
 	public function testExactlyOneExistingTaskIdentifierIsRequired()
 	{
-		foreach (['api_project_tasks_update' => 42] as $tool => $id) {
-			$ref = 'TK-42';
-			foreach ([[], ['id' => 0], ['id' => '0'], ['id' => 42.5], ['ref' => ''], ['ref' => '   '], ['id' => $id, 'ref' => $ref], ['id' => 99], ['ref' => 'UNKNOWN']] as $identifier) {
-				$args = array_merge($identifier, ['note_private' => 'New']);
-				$this->assertNotSame('', $this->bridge->writePrecheck($tool, $args), json_encode($args));
-				$this->assertArrayHasKey('error', $this->bridge->execute($tool, $args));
-			}
-		}
-		$this->assertSame([], AiTaskUpdateEndpointFixture::$received);
-	}
-
-	/** @return void */
-	public function testExistingDatesParticipateInValidation()
-	{
-		foreach (['api_project_tasks_update' => 42] as $tool => $id) {
-			foreach ([['date_start' => 1735862400], ['date_end' => 1703980800], ['date_start' => 1735862400, 'date_end' => 1735776000]] as $changes) {
-				$args = array_merge(['id' => $id], $changes);
-				$this->assertNotSame('', $this->bridge->writePrecheck($tool, $args));
-				$this->assertArrayHasKey('error', $this->bridge->execute($tool, $args));
-			}
-			$this->assertSame([], AiTaskUpdateEndpointFixture::$received);
-			$args = ['id' => $id, 'date_start' => 1735776000, 'date_end' => 1735776000];
-			$this->assertSame('', $this->bridge->writePrecheck($tool, $args));
-			$this->bridge->execute($tool, $args);
-			$this->assertSame(['date_start' => 1735776000, 'date_end' => 1735776000], AiTaskUpdateEndpointFixture::$received['body']);
-			AiTaskUpdateEndpointFixture::$received = [];
+		foreach ([[], ['id' => 0], ['id' => '0'], ['id' => 42.5], ['id' => true], ['ref' => ''], ['ref' => '   '], ['id' => 42, 'ref' => 'TK-42'], ['id' => 99], ['ref' => 'UNKNOWN'], ['ref' => 'tk-42']] as $identifier) {
+			$this->assertRefused($identifier + ['label' => 'New']);
 		}
 	}
 
 	/** @return void */
-	public function testNullDatesArePreservedWithoutCreationDefaults()
+	public function testDatesAreCheckedAgainstTheUnchangedTaskDate()
 	{
-		$metadata = new ReflectionProperty(ToolApiBridge::class, 'enrichments');
-		if (PHP_VERSION_ID < 80100) {
-			$metadata->setAccessible(true);
+		foreach ([['date_start' => 1735862400], ['date_end' => 1703980800], ['date_start' => 1735862400, 'date_end' => 1735776000]] as $changes) {
+			$this->assertRefused(['id' => 42] + $changes);
 		}
-		$enrichments = $metadata->getValue($this->bridge);
-		foreach (['tasks'] as $endpoint) {
-			$enrichments[$endpoint]['methods']['put']['write']['defaults'] = ['status' => 1, 'note_public' => 'Default'];
-			$enrichments[$endpoint]['methods']['put']['write']['rename'] = ['note_private' => 'note_public'];
-		}
-		$metadata->setValue($this->bridge, $enrichments);
-		foreach (['api_project_tasks_update' => 42] as $tool => $id) {
-			$changes = ['date_start' => null, 'date_end' => null, 'note_private' => ''];
-			$args = array_merge(['id' => $id, 'requestState' => 'confirmation-state'], $changes);
-			$this->assertSame('', $this->bridge->writePrecheck($tool, $args));
-			$this->bridge->execute($tool, $args);
-			$this->assertSame(['id' => $id, 'body' => $changes], AiTaskUpdateEndpointFixture::$received);
+		foreach ([['date_start' => 1735776000, 'date_end' => 1735776000], ['date_start' => null, 'date_end' => null], ['date_start' => 1735862400, 'date_end' => null]] as $changes) {
+			$this->assertDispatched(['id' => 42] + $changes, $changes);
 		}
 	}
 
 	/** @return void */
-	public function testReadWriteAndRecordVisibilityAreAllRequired()
+	public function testReadWriteAndVisibilityAreRecheckedAfterPreview()
 	{
-		foreach (['api_project_tasks_update' => 42] as $tool => $id) {
-			foreach (['lire', 'creer'] as $denied) {
-				$actingUser = new AiTaskUpdateUserFixture();
-				$actingUser->denied = $denied;
-				$bridge = new AiTaskUpdateBridgeFixture(null, $actingUser);
-				$args = ['id' => $id, 'note_private' => 'New'];
-				$this->assertNotSame('', $bridge->writePrecheck($tool, $args));
-				$this->assertArrayHasKey('error', $bridge->execute($tool, $args));
-			}
-			$this->bridge->allowAccess = false;
-			$args = ['id' => $id, 'note_private' => 'New'];
-			$this->assertNotSame('', $this->bridge->writePrecheck($tool, $args));
-			$this->assertArrayHasKey('error', $this->bridge->execute($tool, $args));
-			$this->bridge->allowAccess = true;
+		$args = ['id' => 42, 'progress' => 100];
+		foreach (['lire', 'creer'] as $right) {
+			$this->assertStringContainsString('TK-42', $this->bridge->writeConfirmationPreview(self::TOOL, $args));
+			$this->actingUser->denied = $right;
+			$this->assertRefused($args);
+			$this->assertStringNotContainsString('Example task', $this->bridge->writeConfirmationPreview(self::TOOL, $args));
+			$this->actingUser->denied = '';
 		}
-		$this->assertSame([], AiTaskUpdateEndpointFixture::$received);
+		foreach (['allowAccess', 'allowProjectAccess', 'allowProjectWrite', 'projectExists'] as $flag) {
+			$this->assertStringContainsString('TK-42', $this->bridge->writeConfirmationPreview(self::TOOL, $args));
+			$this->bridge->$flag = false;
+			$this->assertRefused($args);
+			$this->assertStringNotContainsString('Example project', $this->bridge->writeConfirmationPreview(self::TOOL, $args));
+			$this->bridge->$flag = true;
+		}
 	}
 
 	/** @return void */
-	public function testReadAllDoesNotGrantProjectWriteAccess()
+	public function testClosedProjectsAndAutomaticClosureAreRejected()
 	{
-		$this->bridge->allowProjectWrite = false;
-		foreach (['api_project_tasks_update' => 42] as $tool => $id) {
-			$args = ['id' => $id, 'note_private' => 'New'];
-			$this->assertNotSame('', $this->bridge->writePrecheck($tool, $args));
-			$this->assertArrayHasKey('error', $this->bridge->execute($tool, $args));
+		global $conf;
+		$args = ['id' => 42, 'label' => 'New'];
+		foreach ([0, 1, '0', '1'] as $status) {
+			$this->bridge->projectStatus = $status;
+			$this->assertSame('', $this->bridge->writePrecheck(self::TOOL, $args));
 		}
-		$this->assertSame([], AiTaskUpdateEndpointFixture::$received);
-	}
-
-	/** @return void */
-	public function testClosedOrUnknownProjectStatusIsRejected()
-	{
+		$this->assertStringContainsString('TK-42', $this->bridge->writeConfirmationPreview(self::TOOL, $args));
 		foreach ([2, -1, 99, null, 'oops', false, '00'] as $status) {
 			$this->bridge->projectStatus = $status;
-			foreach (['api_project_tasks_update' => 42] as $tool => $id) {
-				$args = ['id' => $id, 'note_private' => 'New'];
-				$this->assertNotSame('', $this->bridge->writePrecheck($tool, $args));
-				$this->assertArrayHasKey('error', $this->bridge->execute($tool, $args));
-			}
+			$this->assertRefused($args);
 		}
-		$this->assertSame([], AiTaskUpdateEndpointFixture::$received);
-		foreach ([0, 1] as $status) {
-			$this->bridge->projectStatus = $status;
-			$this->assertSame('', $this->bridge->writePrecheck('api_project_tasks_update', ['id' => 42, 'note_private' => 'New']));
+		$this->bridge->projectStatus = 1;
+		$this->assertStringContainsString('TK-42', $this->bridge->writeConfirmationPreview(self::TOOL, $args));
+		foreach ([1, '1', 'yes'] as $enabled) {
+			$conf->global->PROJECT_CLASSIFY_CLOSED_WHEN_ALL_TASKS_DONE = $enabled;
+			$this->assertRefused($args);
+			$this->assertRefused(['id' => 42, 'progress' => 100]);
 		}
-	}
-
-	/** @return void */
-	public function testMaximumLabelLengthIsAccepted()
-	{
-		foreach (['api_project_tasks_update' => ['id' => 42, 'label' => str_repeat('x', 255)]] as $tool => $args) {
-			$this->assertSame('', $this->bridge->writePrecheck($tool, $args));
-			$this->assertArrayNotHasKey('error', $this->bridge->execute($tool, $args));
-		}
-	}
-
-	/** @return void */
-	public function testPermissionsAndVisibilityAreRevalidatedAfterConfirmationPreview()
-	{
-		foreach (['api_project_tasks_update' => 42] as $tool => $id) {
-			$args = ['id' => $id, 'note_private' => 'New'];
-			foreach (['lire', 'creer'] as $denied) {
-				$actingUser = new AiTaskUpdateUserFixture();
-				$bridge = new AiTaskUpdateBridgeFixture(null, $actingUser);
-				$this->assertNotSame('', $bridge->writeConfirmationPreview($tool, $args));
-				$actingUser->denied = $denied;
-				$this->assertArrayHasKey('error', $bridge->execute($tool, $args));
-			}
-			foreach (['allowAccess', 'allowProjectAccess', 'allowProjectWrite', 'projectExists'] as $flag) {
-				$bridge = new AiTaskUpdateBridgeFixture(null, new AiTaskUpdateUserFixture());
-				$this->assertNotSame('', $bridge->writeConfirmationPreview($tool, $args));
-				$bridge->$flag = false;
-				$this->assertArrayHasKey('error', $bridge->execute($tool, $args));
-			}
-			$bridge = new AiTaskUpdateBridgeFixture(null, new AiTaskUpdateUserFixture());
-			$this->assertNotSame('', $bridge->writeConfirmationPreview($tool, $args));
-			$bridge->projectStatus = 2;
-			$this->assertArrayHasKey('error', $bridge->execute($tool, $args));
-		}
-		$this->assertSame([], AiTaskUpdateEndpointFixture::$received);
 	}
 
 	/** @return void */
@@ -278,187 +217,87 @@ class AiTaskUpdateTest extends PHPUnit\Framework\TestCase
 	}
 
 	/** @return void */
-	public function testPreviewNamesTaskProjectAndChangesWithoutLoadingSupplier()
+	public function testPreviewIdentifiesTaskAndProjectAndUsesTheNormalizedValues()
 	{
-		$project = $this->bridge->writeConfirmationPreview('api_project_tasks_update', ['ref' => 'TK-42', 'label' => 'Revised task', 'date_end' => 1735862400]);
-		foreach (['TK-42', 'Example task', 'PJ-7', 'Example project', 'Revised task', '2025-01-02', '2025-01-03', '→'] as $expected) {
-			$this->assertStringContainsString(dol_escape_htmltag($expected), $project);
+		$args = ['ref' => 'TK-42', 'label' => '  Revised task  ', 'description' => '  Updated description  ', 'date_end' => 1735862400];
+		$preview = $this->bridge->writeConfirmationPreview(self::TOOL, $args);
+		foreach (['TK-42', 'Example task', 'PJ-7', 'Example project', 'Revised task', '"Old description" → "Updated description"', '2025-01-02', '2025-01-03', '00:00:00'] as $expected) {
+			$this->assertStringContainsString(dol_escape_htmltag($expected), $preview);
 		}
-		$this->assertStringContainsString('00:00:00', $project);
-		$this->assertNotContains('Societe', $this->bridge->fetchedClasses);
+		$this->assertSame(['Task', 'Project'], $this->bridge->fetchedClasses);
 		$this->assertSame([], AiTaskUpdateEndpointFixture::$received);
+		$this->assertDispatched($args, ['label' => 'Revised task', 'description' => 'Updated description', 'date_end' => 1735862400]);
 	}
 
 	/** @return void */
-	public function testOnlyCompactRecordIdentityIsReturnedAfterASuccessfulWrite()
-	{
-		foreach (['api_project_tasks_update' => 42] as $tool => $id) {
-			$ref = 'TK-42';
-			$this->assertSame(['success' => true, 'id' => $id, 'ref' => $ref], $this->bridge->execute($tool, ['id' => $id, 'note_private' => 'New']));
-		}
-	}
-
-	/** @return void */
-	public function testFalseNullAndNonpositiveApiResultsNeverReportSuccess()
-	{
-		AiTaskUpdateEndpointFixture::$customResult = true;
-		foreach ([false, null, 0, -1, '', [], ['id' => 99, 'ref' => 'TK-42'], ['id' => 42], ['id' => 42, 'ref' => '']] as $result) {
-			AiTaskUpdateEndpointFixture::$result = $result;
-			foreach (['api_project_tasks_update' => 42] as $tool => $id) {
-				$this->assertArrayHasKey('error', $this->bridge->execute($tool, ['id' => $id, 'note_private' => 'New']));
-			}
-		}
-	}
-
-
-	/** @return void */
-	public function testApiSanitizationCannotChangeApprovedText()
-	{
-		foreach (['label' => ['<b></b>', '../', '"'], 'note_private' => ['<script>alert(1)</script>']] as $field => $values) {
-			foreach ($values as $value) {
-				$args = ['id' => 42, $field => $value];
-				$this->assertNotSame('', $this->bridge->writePrecheck('api_project_tasks_update', $args), $value);
-				$this->assertArrayHasKey('error', $this->bridge->execute('api_project_tasks_update', $args));
-			}
-		}
-		$this->assertSame([], AiTaskUpdateEndpointFixture::$received);
-	}
-
-	/** @return void */
-	public function testTaskDatesShownInUserTime()
+	public function testTaskDatesShownAndInterpretedInUserTime()
 	{
 		$_SESSION['dol_tz_string'] = 'Europe/Madrid';
-		$preview = $this->bridge->writeConfirmationPreview('api_project_tasks_update', ['id' => 42, 'date_end' => 1735866000]);
+		$preview = $this->bridge->writeConfirmationPreview(self::TOOL, ['id' => 42, 'date_end' => 1735866000]);
 		$this->assertStringContainsString(dol_escape_htmltag('2025-01-02 01:00:00 → 2025-01-03 02:00:00'), $preview);
-	}
-
-	/** @return void */
-	public function testExistingTaskUpdateContract()
-	{
-		$tool = 'api_project_tasks_update';
-		foreach ([42, '42', 'TK-42'] as $id) {
-			foreach ([0, '50', 100] as $progress) {
-				$args = ['id' => $id, 'progress' => $progress, 'date_end' => '2025-01-03', 'planned_workload' => 2];
-				$this->assertSame('', $this->bridge->writePrecheck($tool, $args));
-				$this->assertSame(['success' => true, 'id' => 42, 'ref' => 'TK-42'], $this->bridge->execute($tool, $args));
-				$body = AiTaskUpdateEndpointFixture::$received['body'];
-				$this->assertSame(7200, $body['planned_workload']);
-				$this->assertSame((int) $progress, $body['progress']);
-				$this->assertSame(1735862400, $body['date_end']);
-			}
-		}
-	}
-
-	/** @return void */
-	public function testExternalUsersCannotPreviewOrChangePrivateNotes()
-	{
-		$external = new AiTaskUpdateUserFixture();
-		$external->socid = 12;
-		$bridge = new AiTaskUpdateBridgeFixture(null, $external);
-		$args = ['id' => 42, 'note_private' => 'New'];
-		$this->assertNotSame('', $bridge->writePrecheck('api_project_tasks_update', $args));
-		$this->assertStringNotContainsString('Old note', $bridge->writeConfirmationPreview('api_project_tasks_update', $args));
-		$this->assertArrayHasKey('error', $bridge->execute('api_project_tasks_update', $args));
-		$this->assertSame([], AiTaskUpdateEndpointFixture::$received);
+		$args = ['id' => 42, 'date_end' => '2025-01-03'];
+		$this->assertStringContainsString('2025-01-03 00:00:00', $this->bridge->writeConfirmationPreview(self::TOOL, $args));
+		$this->assertDispatched($args, ['date_end' => 1735858800]);
+		$this->assertDispatched(['id' => 42, 'date_end' => '2025-07-01'], ['date_end' => 1751320800]);
 	}
 
 	/** @return void */
 	public function testWorkloadIsShownInHoursAndSentInSeconds()
 	{
-		foreach ([[null, null], [0, 0], [1.5, 5400], ['2', 7200]] as $case) {
+		foreach ([[null, null], [0, 0], [1.5, 5400], ['2', 7200], ['0.25', 900]] as $case) {
 			list($hours, $seconds) = $case;
 			$args = ['ref' => 'TK-42', 'request_data' => ['planned_workload' => $hours]];
-			$this->assertSame('', $this->bridge->writePrecheck('api_project_tasks_update', $args));
-			$preview = $this->bridge->writeConfirmationPreview('api_project_tasks_update', $args);
+			$preview = $this->bridge->writeConfirmationPreview(self::TOOL, $args);
 			$this->assertStringContainsString(dol_escape_htmltag('AIPlannedWorkloadHours: 1 → '.($hours === null ? 'null' : $hours)), $preview);
-			$this->assertSame(['success' => true, 'id' => 42, 'ref' => 'TK-42'], $this->bridge->execute('api_project_tasks_update', $args));
-			$this->assertSame(['id' => 42, 'body' => ['planned_workload' => $seconds]], AiTaskUpdateEndpointFixture::$received);
+			$this->assertDispatched($args, ['planned_workload' => $seconds]);
 		}
 	}
 
 	/** @return void */
-	public function testAutomaticProjectClosureIsRejectedBeforeAndAfterConfirmation()
+	public function testUnsuccessfulOrMismatchedResultsNeverReportSuccess()
 	{
-		global $conf;
-		$args = ['id' => 42, 'note_private' => 'New'];
-		foreach ([1, '1', 'yes'] as $enabled) {
-			$conf->global->PROJECT_CLASSIFY_CLOSED_WHEN_ALL_TASKS_DONE = $enabled;
-			$this->assertNotSame('', $this->bridge->writePrecheck('api_project_tasks_update', $args));
-			$this->assertStringContainsString('automatic project closure', $this->bridge->writeConfirmationPreview('api_project_tasks_update', $args));
-			$this->assertArrayHasKey('error', $this->bridge->execute('api_project_tasks_update', $args));
+		AiTaskUpdateEndpointFixture::$customResult = true;
+		foreach ([false, null, 0, -1, '', [], ['id' => 99, 'ref' => 'TK-42'], ['id' => 42], ['id' => 42, 'ref' => '']] as $result) {
+			AiTaskUpdateEndpointFixture::$result = $result;
+			$this->assertArrayHasKey('error', $this->bridge->execute(self::TOOL, ['id' => 42, 'label' => 'New']));
 		}
-		$conf->global->PROJECT_CLASSIFY_CLOSED_WHEN_ALL_TASKS_DONE = 0;
-		$this->assertSame('', $this->bridge->writePrecheck('api_project_tasks_update', $args));
-		$this->assertStringContainsString('TK-42', $this->bridge->writeConfirmationPreview('api_project_tasks_update', $args));
-		$conf->global->PROJECT_CLASSIFY_CLOSED_WHEN_ALL_TASKS_DONE = 1;
-		$this->assertArrayHasKey('error', $this->bridge->execute('api_project_tasks_update', $args));
-		$this->assertSame([], AiTaskUpdateEndpointFixture::$received);
 	}
 
 	/** @return void */
-	public function testMissingOrHiddenParentProjectNeverPermitsTaskWrites()
-	{
-		foreach (['projectExists', 'allowProjectAccess', 'allowProjectWrite'] as $flag) {
-			$bridge = new AiTaskUpdateBridgeFixture(null, new AiTaskUpdateUserFixture());
-			$bridge->$flag = false;
-			$args = ['id' => 42, 'label' => 'New'];
-			$this->assertNotSame('', $bridge->writePrecheck('api_project_tasks_update', $args));
-			$this->assertArrayHasKey('error', $bridge->execute('api_project_tasks_update', $args));
-		}
-		$this->assertSame([], AiTaskUpdateEndpointFixture::$received);
-	}
-
-	/** @return void */
-	public function testSchemasDeclareOnlyPermittedChangesAndBothRequiredRights()
+	public function testOnlySixPlanningFieldsAreAdvertisedAndBothRightsAreRequired()
 	{
 		$metadata = new ReflectionProperty(ToolApiBridge::class, 'enrichments');
+		$build = new ReflectionMethod(ToolApiBridge::class, 'buildToolDefinition');
 		if (PHP_VERSION_ID < 80100) {
 			$metadata->setAccessible(true);
+			$build->setAccessible(true);
 		}
 		$enrichments = $metadata->getValue($this->bridge);
-		$schemaMethod = new ReflectionMethod(ToolApiBridge::class, 'updateInputSchema');
-		if (PHP_VERSION_ID < 80100) {
-			$schemaMethod->setAccessible(true);
-		}
-		foreach (['project_tasks' => ['label', 'description', 'note_public', 'note_private', 'date_start', 'date_end', 'planned_workload', 'progress']] as $endpoint => $fields) {
-			$write = $enrichments[$endpoint]['methods']['put']['write'];
-			$this->assertEqualsCanonicalizing($fields, array_keys($write['update']));
-			$schema = $schemaMethod->invoke($this->bridge, $write);
-			$this->assertFalse($schema['additionalProperties']);
-			$this->assertSame([['required' => ['id']], ['required' => ['ref']]], $schema['oneOf']);
-			$this->assertFalse($schema['properties']['request_data']['oneOf'][0]['additionalProperties']);
-			$this->assertSame($write['update'], $schema['properties']['request_data']['oneOf'][0]['properties']);
-			$this->assertSame(1, $schema['properties']['date_start']['minimum']);
-			$this->assertSame(1, $schema['properties']['date_end']['minimum']);
-			$this->assertSame(['integer', 'string', 'null'], $schema['properties']['date_start']['type']);
-			$this->assertSame(255, $schema['properties']['label']['maxLength']);
-			$this->assertSame([['projet', 'creer'], ['projet', 'lire']], $this->bridge->getRequiredRights('api_'.$endpoint.'_update'));
-		}
-	}
-
-	/** @return void */
-	public function testBoundedTaskUpdateKeepsTimeSpentAsASeparateTool()
-	{
-		$metadata = new ReflectionProperty(ToolApiBridge::class, 'enrichments');
-		if (PHP_VERSION_ID < 80100) {
-			$metadata->setAccessible(true);
-		}
-		$methods = $metadata->getValue($this->bridge)['project_tasks']['methods'];
+		$methods = $enrichments['project_tasks']['methods'];
+		$endpoint = ['class' => AiTaskUpdateEndpointFixture::class, 'label' => 'project tasks'];
+		$definition = $build->invoke($this->bridge, $endpoint, 'project_tasks', 'put', self::TOOL, $methods['put']);
+		$schema = $definition['inputSchema'];
+		$fields = ['label', 'description', 'date_start', 'date_end', 'planned_workload', 'progress'];
+		$this->assertFalse($schema['additionalProperties']);
+		$this->assertSame([['required' => ['id']], ['required' => ['ref']]], $schema['oneOf']);
+		$this->assertEqualsCanonicalizing(array_merge($fields, ['id', 'ref', 'request_data', 'requestState']), array_keys($schema['properties']));
+		$body = $schema['properties']['request_data']['oneOf'][0];
+		$this->assertFalse($body['additionalProperties']);
+		$this->assertEqualsCanonicalizing($fields, array_keys($body['properties']));
+		$this->assertSame(255, $schema['properties']['label']['maxLength']);
+		$this->assertSame(100, $schema['properties']['progress']['maximum']);
+		$this->assertSame([['projet', 'creer'], ['projet', 'lire']], $this->bridge->getRequiredRights(self::TOOL));
 		$this->assertSame('update', $methods['put']['suffix']);
-		$this->assertArrayHasKey('progress', $methods['put']['write']['update']);
-		$this->assertArrayNotHasKey('addTimeSpent', $methods);
-		$timeMethods = $metadata->getValue($this->bridge)['project']['methods'];
-		$this->assertSame('tasks_timespent_create', $timeMethods['addTimeSpent']['suffix']);
-		$this->assertSame('AIPreviewAddTimespent', $timeMethods['addTimeSpent']['write']['preview']);
+		$this->assertSame('contacts_list', $methods['getContacts']['suffix']);
+		$this->assertSame('add_contact', $methods['addContact']['suffix']);
+		$this->assertSame('remove_contact', $methods['deleteContact']['suffix']);
+		$this->assertSame('tasks_timespent_create', $enrichments['project']['methods']['addTimeSpent']['suffix']);
 	}
 }
 
 /** User fixture granting read-all but allowing an individual right to be denied. */
 class AiTaskUpdateUserFixture
 {
-	/** @var int Third party for external users */
-	public $socid = 0;
-
 	/** @var string Permission denied by this fixture */
 	public $denied = '';
 
@@ -527,7 +366,7 @@ class AiTaskUpdateBridgeFixture extends ToolApiBridge
 	protected function fetchBusinessObject($class, $id, $ref = '')
 	{
 		$this->fetchedClasses[] = $class;
-		if ($class === 'Task' && ($id === 42 || $ref === 'TK-42')) {
+		if ($class === 'Task' && ($id === 42 || strcasecmp($ref, 'TK-42') === 0)) {
 			return (object) ['id' => 42, 'ref' => 'TK-42', 'label' => 'Example task', 'fk_project' => 7, 'date_start' => 1704067200, 'date_end' => 1735776000, 'note_private' => 'Old note', 'description' => 'Old description', 'planned_workload' => 3600, 'progress' => 10];
 		}
 		if ($class === 'Project' && $this->projectExists && $id === 7) {

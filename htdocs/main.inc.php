@@ -95,19 +95,23 @@ include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/securitycore.lib.php';
 // DOL_AUTOSET_COOKIE=cookiename:val1,val2 and  cookiename_val1=aaa cookiename_val2=bbb will set cookie_name with value json_encode(array('val1'=> , ))
 if (GETPOST("DOL_AUTOSET_COOKIE")) {
 	$tmpautoset = explode(':', GETPOST("DOL_AUTOSET_COOKIE"), 2);
-	$tmplist = explode(',', $tmpautoset[1]);
-	$cookiearrayvalue = array();
-	foreach ($tmplist as $tmpkey) {
-		$postkey = $tmpautoset[0].'_'.$tmpkey;
-		//var_dump('tmpkey='.$tmpkey.' postkey='.$postkey.' value='.GETPOST($postkey);
-		if (GETPOST($postkey)) {
-			$cookiearrayvalue[$tmpkey] = GETPOST($postkey);
-		}
-	}
 	$cookiename = $tmpautoset[0];
-	$cookievalue = json_encode($cookiearrayvalue);
+	// Security: restrict the cookie name to the DOLUSER* prefix (only names used by core code) to avoid
+	// cookie tossing against other applications sharing the same host. Also check the : separator exists.
+	if (count($tmpautoset) == 2 && preg_match('/^DOLUSER[A-Za-z0-9_]*$/', $cookiename)) {
+		$tmplist = explode(',', $tmpautoset[1]);
+		$cookiearrayvalue = array();
+		foreach ($tmplist as $tmpkey) {
+			$postkey = $cookiename.'_'.$tmpkey;
+			//var_dump('tmpkey='.$tmpkey.' postkey='.$postkey.' value='.GETPOST($postkey);
+			if (GETPOST($postkey)) {
+				$cookiearrayvalue[$tmpkey] = GETPOST($postkey);
+			}
+		}
+		$cookievalue = json_encode($cookiearrayvalue);
 
-	dolSetCookie($cookiename, $cookievalue);
+		dolSetCookie($cookiename, $cookievalue);
+	}
 }
 
 // Set the handler of session
@@ -121,6 +125,10 @@ if (!empty($php_session_save_handler) && $php_session_save_handler == 'db') {
 // Note: the function dol_getprefix() is defined into functions.lib.php but may have been defined to return a different key to manage another area to protect.
 $prefix = dol_getprefix('');
 $sessionname = 'DOLSESSID_'.$prefix;
+// Use another name in HTTP, so a Secure session cookie with the same name, set by a previous HTTPS access, can't prevent login in HTTP
+if (empty($dolibarr_main_force_https) && isHTTPS() === false) {
+	$sessionname .= '_http';
+}
 $sessiontimeout = 'DOLSESSTIMEOUT_'.$prefix;
 if (!empty($_COOKIE[$sessiontimeout])) {
 	ini_set('session.gc_maxlifetime', max(120, min(3600 * 24, (int) $_COOKIE[$sessiontimeout])));	// Between 120 and 86400
@@ -1735,6 +1743,14 @@ function top_httphead($contenttype = 'text/html', $forcenocache = 0)
 		if (!preg_match('/dolibarr\.org/', $contentsecuritypolicy)) {
 			$contentsecuritypolicy = preg_replace('/default-src \'self\'/', 'default-src \'self\' *.dolibarr.org', $contentsecuritypolicy);
 		}
+		// Add Gravatar to Content-Security-Policy when module Gravatar is enabled (images are loaded from www.gravatar.com)
+		if (isModEnabled('gravatar') && !preg_match('/gravatar\.com/', $contentsecuritypolicy)) {
+			if (preg_match('/img-src /', $contentsecuritypolicy)) {
+				$contentsecuritypolicy = preg_replace('/img-src /', 'img-src *.gravatar.com ', $contentsecuritypolicy);
+			} else {
+				$contentsecuritypolicy = preg_replace('/default-src \'self\'/', 'default-src \'self\' *.gravatar.com', $contentsecuritypolicy);
+			}
+		}
 
 		if (!empty($contentsecuritypolicy)) {
 			header("Content-Security-Policy-Report-Only: ".$contentsecuritypolicy);
@@ -1776,6 +1792,14 @@ function top_httphead($contenttype = 'text/html', $forcenocache = 0)
 		// Add Dolibarr to Content-Security-Policy
 		if (!preg_match('/dolibarr\.org/', $contentsecuritypolicy)) {
 			$contentsecuritypolicy = preg_replace('/default-src \'self\'/', 'default-src \'self\' *.dolibarr.org', $contentsecuritypolicy);
+		}
+		// Add Gravatar to Content-Security-Policy when module Gravatar is enabled (images are loaded from www.gravatar.com)
+		if (isModEnabled('gravatar') && !preg_match('/gravatar\.com/', $contentsecuritypolicy)) {
+			if (preg_match('/img-src /', $contentsecuritypolicy)) {
+				$contentsecuritypolicy = preg_replace('/img-src /', 'img-src *.gravatar.com ', $contentsecuritypolicy);
+			} else {
+				$contentsecuritypolicy = preg_replace('/default-src \'self\'/', 'default-src \'self\' *.gravatar.com', $contentsecuritypolicy);
+			}
 		}
 
 		if (!empty($contentsecuritypolicy)) {

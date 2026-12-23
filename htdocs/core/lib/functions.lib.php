@@ -3078,6 +3078,9 @@ function dol_print_date($time, $format = '', $tzoutput = 'auto', $outputlangs = 
 		$ssec	= (!empty($reg[6]) ? $reg[6] : '');
 
 		$time = dol_mktime((int) $shour, (int) $smin, (int) $ssec, (int) $smonth, (int) $sday, (int) $syear, true);
+		if ($time === '') {
+			return '';	// Bad date value (like 0000-00-00)
+		}
 
 		if ($to_gmt) {
 			$tzo = new DateTimeZone('UTC');	// when to_gmt is true, base for offsettz and offsetdst (so timetouse) is UTC
@@ -4761,7 +4764,7 @@ function vatrate($rate, $addpercent = false, $info_bits = 0, $usestarfornpr = 0,
  *		Function to format a value into an amount for visual output
  *		Function used into PDF and HTML pages
  *
- *		@param	int|float|string|null	$amount			Amount value to format
+ *		@param	int|float|string|null	$amount			Amount value to format. If the value is the result of a float computation, it must have been rounded first with price2num() (with 'MU' or 'MT') before being passed here, otherwise the residue of the float computation may be displayed as extra decimals.
  *		@param	int<0,1>				$form			Type of formatting: 1=HTML, 0=no formatting (no by default)
  *		@param	Translate|string|null	$outlangs		Object langs for output. '' use default lang. 'none' use international separators.
  *		@param	int						$trunc			1=Truncate if there is more decimals than MAIN_MAX_DECIMALS_SHOWN (default), 0=Does not truncate. Deprecated because amount are rounded (to unit or total amount accuracy) before being inserted into database or after a computation, so this parameter should be useless.
@@ -6144,29 +6147,38 @@ function dol_string_nohtmltag($stringtoclean, $removelinefeed = 1, $pagecodeto =
 	$temp = str_replace('< ', '__ltspace__', $temp);
 	$temp = str_replace('<:', '__lttwopoints__', $temp);
 
-	if ($strip_tags) {
-		$temp = strip_tags($temp);
-	} else {
-		// Remove '<' into remaining, so remove non closing html tags like '<abc' or '<<abc'. Note: '<123abc' is not a html tag (can be kept), but '<abc123' is (must be removed).
-		$pattern = "/<[^<>]+>/";
-		// Example of $temp: <a href="/myurl" title="<u>A title</u>">0000-021</a>
-		// pass 1 - $temp after pass 1: <a href="/myurl" title="A title">0000-021
-		// pass 2 - $temp after pass 2: 0000-021
-		$tempbis = $temp;
-		do {
+	// Decode entities and remove tags until the string does not change, so that double-encoded entities
+	// cannot reveal a new tag after the last tag removal (protection against stored XSS).
+	$loopcount = 0;
+	do {
+		$tempprevious = $temp;
+
+		if ($strip_tags) {
+			$temp = strip_tags($temp);
+		} else {
+			// Remove '<' into remaining, so remove non closing html tags like '<abc' or '<<abc'. Note: '<123abc' is not a html tag (can be kept), but '<abc123' is (must be removed).
+			$pattern = "/<[^<>]+>/";
+			// Example of $temp: <a href="/myurl" title="<u>A title</u>">0000-021</a>
+			// pass 1 - $temp after pass 1: <a href="/myurl" title="A title">0000-021
+			// pass 2 - $temp after pass 2: 0000-021
+			$tempbis = $temp;
+			do {
+				$temp = $tempbis;
+				$tempbis = str_replace('<>', '', $temp);	// No reason to have this into a text, except if value is to try bypass the next html cleaning
+				$tempbis = preg_replace($pattern, '', $tempbis);
+				//$idowhile++; print $temp.'-'.$tempbis."\n"; if ($idowhile > 100) break;
+			} while ($tempbis != $temp);
+
 			$temp = $tempbis;
-			$tempbis = str_replace('<>', '', $temp);	// No reason to have this into a text, except if value is to try bypass the next html cleaning
-			$tempbis = preg_replace($pattern, '', $tempbis);
-			//$idowhile++; print $temp.'-'.$tempbis."\n"; if ($idowhile > 100) break;
-		} while ($tempbis != $temp);
 
-		$temp = $tempbis;
+			// Remove '<' into remaining, so remove non closing html tags like '<abc' or '<<abc'. Note: '<123abc' is not a html tag (can be kept), but '<abc123' is (must be removed).
+			$temp = preg_replace('/<+([a-z]+)/i', '\1', $temp);
+		}
 
-		// Remove '<' into remaining, so remove non closing html tags like '<abc' or '<<abc'. Note: '<123abc' is not a html tag (can be kept), but '<abc123' is (must be removed).
-		$temp = preg_replace('/<+([a-z]+)/i', '\1', $temp);
-	}
+		$temp = dol_html_entity_decode($temp, ENT_COMPAT, $pagecodeto);
 
-	$temp = dol_html_entity_decode($temp, ENT_COMPAT, $pagecodeto);
+		$loopcount++;
+	} while ($temp != $tempprevious && $loopcount < 10);
 
 	// Remove also carriage returns
 	if ($removelinefeed == 1) {
@@ -6332,7 +6344,9 @@ function dol_string_onlythesehtmltags($stringtoclean, $cleanalsosomestyles = 1, 
 		$temp = preg_replace('/z-index\s*:/i', '', $temp); // Note: If hacker try to introduce css comment into string to bypass this regex, the string must also be encoded by the dol_htmlentitiesbr during output so it become harmless
 	}
 	if ($removeclassattribute) {	// Clean for remaining html tags
-		$temp = preg_replace('/(<[^>]+)\s+class=((["\']).*?\\3|\\w*)/i', '\\1', $temp);
+		// Must not backtrack: on a huge tag (pasted image) preg_replace() returns null and the content is emptied
+		// \G continues where the previous match ended, so all class attributes of a tag are removed in one pass
+		$temp = preg_replace('/((?:<[^\s>]++|\G(?!^))(?:\s++(?!class\s*+=)[^\s>]++)*+)\s++class\s*+=\s*+(?:"[^"\'>]*+"|\'[^"\'>]*+\'|[^\s"\'<>]*+)/i', '\\1', $temp);
 	}
 
 	// Remove 'javascript:' that we should not find into a text
@@ -7090,7 +7104,12 @@ function dol_htmlentitiesbr_decode($stringtodecode, $pagecodeto = 'UTF-8')
 function dol_htmlcleanlastbr($stringtodecode)
 {
 	$ret = preg_replace('/&nbsp;$/i', "", (string) $stringtodecode);		// Because wysiwyg editor may add a &nbsp; at end of last line
-	$ret = preg_replace('/(<br>|<br(\s[\sa-zA-Z_="]*)?\/?>|' . "\n" . '|' . "\r" . ')+$/i', "", $ret);
+	// Alternatives must not overlap and the group must be possessive: otherwise a long run of line breaks inside the
+	// text exhausts the PCRE backtrack limit, preg_replace() returns null and the whole text is lost.
+	$tmp = preg_replace('/(?:<br(?:\s[\sa-zA-Z_="]*)?\/?>|' . "\n" . '|' . "\r" . ')++$/i', "", (string) $ret);
+	if ($tmp !== null) {
+		$ret = $tmp;
+	}
 	return $ret;
 }
 
@@ -11466,6 +11485,9 @@ function fetchObjectByElement($element_id, $element_type, $element_ref = '', $us
 			$objecttmp = new $className($db);
 			'@phan-var-force CommonObject $objecttmp';
 			/** @var CommonObject $objecttmp */
+			if (empty($objecttmp->module)) {
+				$objecttmp->module = $element_prop['module'];
+			}
 
 			if ($element_id > 0 || !empty($element_ref)) {
 				// Special case for job, there is no ref, it is the id
@@ -11477,10 +11499,6 @@ function fetchObjectByElement($element_id, $element_type, $element_ref = '', $us
 
 				$ret = $objecttmp->fetch($element_id, $element_ref);
 				if ($ret > 0) {
-					if (empty($objecttmp->module)) {
-						$objecttmp->module = $element_prop['module'];
-					}
-
 					if ($useCache > 0) {
 						if (!isset($conf->cache['fetchObjectByElement'][$element_type])) {
 							$conf->cache['fetchObjectByElement'][$element_type] = [];

@@ -1583,6 +1583,10 @@ class pdf_sponge extends ModelePDFFactures
 			$pdf->SetXY($posxval, $posy);
 			$lib_condition_paiement = ($outputlangs->transnoentities("PaymentCondition".$object->cond_reglement_code) != 'PaymentCondition'.$object->cond_reglement_code) ? $outputlangs->transnoentities("PaymentCondition".$object->cond_reglement_code) : $outputlangs->convToOutputCharset($object->cond_reglement_doc ? $object->cond_reglement_doc : $object->cond_reglement_label);
 			$lib_condition_paiement = str_replace('\n', "\n", $lib_condition_paiement);
+			if (strpos($lib_condition_paiement, '__DEPOSIT_PERCENT__') !== false) {
+				// An invoice has no deposit_percent of its own: use the one of the payment term
+				$lib_condition_paiement = str_replace('__DEPOSIT_PERCENT__', (string) getDictionaryValue('c_payment_term', 'deposit_percent', (int) $object->cond_reglement_id), $lib_condition_paiement);
+			}
 			$pdf->MultiCell($posxend - $posxval, 4, $lib_condition_paiement, 0, 'L');
 
 			$posy = $pdf->GetY() + 3; // We need spaces for 2 lines payment conditions
@@ -1889,7 +1893,7 @@ class pdf_sponge extends ModelePDFFactures
 
 		$total_a_payer = 0;
 		$total_a_payer_ttc = 0;
-		foreach ($TPreviousIncoice as &$fac) {
+		foreach ($TPreviousIncoice as $fac) {
 			$total_a_payer += $fac->total_ht;
 			$total_a_payer_ttc += $fac->total_ttc;
 		}
@@ -1910,7 +1914,7 @@ class pdf_sponge extends ModelePDFFactures
 			$pdf->setY($tab2_top);
 			$posy = $pdf->GetY();
 
-			foreach ($TPreviousIncoice as &$fac) {
+			foreach ($TPreviousIncoice as $fac) {
 				if ($posy > $this->page_hauteur - 4 - $this->heightforfooter) {
 					$this->_pagefoot($pdf, $object, $outputlangs, 1, $this->getHeightForQRInvoice($pdf->getPage(), $object, $outputlangs));
 					$pdf->addPage();

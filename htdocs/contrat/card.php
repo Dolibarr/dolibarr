@@ -763,6 +763,9 @@ if (empty($reshook)) {
 				setEventMessages($objectline->error, $objectline->errors, 'errors');
 				$error++;
 			}
+			if (!$error && $objectline->fk_contrat != $object->id) {
+				accessforbidden();
+			}
 			$objectline->fetch_optionals();
 
 			$objectline->oldcopy = dol_clone($objectline, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty

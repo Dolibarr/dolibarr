@@ -77,7 +77,7 @@ and uses `skill-doli-code-review` for the code review.
    put the ❌ emoji at the start of the value of that line (e.g. `- CI : ❌ erreur`).
 
    End the message with the choices below and wait for the user to reply with a letter:
-   - **a) Analyze**. When the current branch is not `develop` and the PR is mergeable with the
+   - **a) Analyze code and comments and check if it is already fixed**. When the current branch is not `develop` and the PR is mergeable with the
      CI OK, this choice becomes **a) Analyze code and comments and check if it is already fixed in develop (must
      be a backport in this case)**.
    - **m) Merge** → proposed as soon as the PR is mergeable and no check is in error: checks still

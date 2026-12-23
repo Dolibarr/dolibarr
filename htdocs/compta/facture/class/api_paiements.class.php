@@ -174,6 +174,18 @@ class Paiements extends DolibarrApi
 			$sql .= " WHERE pf.fk_paiement = t.rowid AND pf.fk_facture = f.rowid AND f.fk_soc = ".((int) $socid).")";
 			$sql .= " AND NOT EXISTS (SELECT pf2.rowid FROM ".$this->db->prefix()."paiement_facture as pf2, ".$this->db->prefix()."facture as f2";
 			$sql .= " WHERE pf2.fk_paiement = t.rowid AND pf2.fk_facture = f2.rowid AND f2.fk_soc <> ".((int) $socid).")";
+		} elseif (isModEnabled('societe') && !DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir')) {
+			// Case of internal user that is sales representative: restrict to payments linked only to invoices of his thirdparties
+			$apiUser = DolibarrApiAccess::$user;
+			$salesRepresentativeIds = getDolGlobalInt('MAIN_SEE_SUBORDINATES') ? $apiUser->getAllChildIds(1) : array((int) $apiUser->id);
+			$sql .= " AND EXISTS (SELECT pf.rowid FROM ".$this->db->prefix()."paiement_facture as pf, ".$this->db->prefix()."facture as f";
+			$sql .= " WHERE pf.fk_paiement = t.rowid AND pf.fk_facture = f.rowid";
+			$sql .= " AND EXISTS (SELECT sc.fk_soc FROM ".$this->db->prefix()."societe_commerciaux as sc";
+			$sql .= " WHERE sc.fk_soc = f.fk_soc AND sc.fk_user IN (".$this->db->sanitize(implode(',', $salesRepresentativeIds)).")))";
+			$sql .= " AND NOT EXISTS (SELECT pf2.rowid FROM ".$this->db->prefix()."paiement_facture as pf2, ".$this->db->prefix()."facture as f2";
+			$sql .= " WHERE pf2.fk_paiement = t.rowid AND pf2.fk_facture = f2.rowid";
+			$sql .= " AND NOT EXISTS (SELECT sc2.fk_soc FROM ".$this->db->prefix()."societe_commerciaux as sc2";
+			$sql .= " WHERE sc2.fk_soc = f2.fk_soc AND sc2.fk_user IN (".$this->db->sanitize(implode(',', $salesRepresentativeIds)).")))";
 		}
 		if ($sqlfilters) {
 			$errormessage = '';
@@ -331,6 +343,26 @@ class Paiements extends DolibarrApi
 		// phpcs:enable
 		$socid = (int) DolibarrApiAccess::$user->socid;
 		if ($socid <= 0) {
+			// Internal user without the permission to see all thirdparties: the payment
+			// must be linked only to invoices of thirdparties the user is sales representative of
+			$apiUser = DolibarrApiAccess::$user;
+			if (isModEnabled('societe') && !$apiUser->hasRight('societe', 'client', 'voir')) {
+				$salesRepresentativeIds = getDolGlobalInt('MAIN_SEE_SUBORDINATES') ? $apiUser->getAllChildIds(1) : array((int) $apiUser->id);
+				$sql = "SELECT COUNT(*) as nb";
+				$sql .= " FROM ".$this->db->prefix()."paiement_facture as pf, ".$this->db->prefix()."facture as f";
+				$sql .= " WHERE pf.fk_facture = f.rowid AND pf.fk_paiement = ".((int) $paymentid);
+				$sql .= " AND NOT EXISTS (SELECT sc.fk_soc FROM ".$this->db->prefix()."societe_commerciaux as sc";
+				$sql .= " WHERE sc.fk_soc = f.fk_soc AND sc.fk_user IN (".$this->db->sanitize(implode(',', $salesRepresentativeIds))."))";
+				$resql = $this->db->query($sql);
+				if (!$resql) {
+					throw new RestException(503, 'Error when checking access to payment: '.$this->db->lasterror());
+				}
+				$obj = $this->db->fetch_object($resql);
+				$this->db->free($resql);
+				if ($obj && (int) $obj->nb > 0) {
+					return false;
+				}
+			}
 			return true;
 		}
 

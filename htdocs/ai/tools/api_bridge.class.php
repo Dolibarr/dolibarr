@@ -322,7 +322,7 @@ class ToolApiBridge extends McpTool
 	 * 'get_by' (argument => API method: a get by rowid also reachable by ref, email...).
 	 * 'id_me' (true: the argument 'id' also accepts 'me', the rowid of the user running the tool).
 	 * 'with_lines' (true: a boolean argument withLines, true by default, false removes the lines from the record returned).
-	 * 'dispatch_by' (argument => (value => API method): one tool for several API methods, the first value is the default).
+	 * 'dispatch_by' (argument => (value => API method or array{method:string, set?:array<string,mixed>}): one tool for several API methods, the first value is the default. An array value also forces extra args set on the call).
 	 * 'param_defaults' (argument => value used when the caller omits it, instead of the API default).
 	 * An entry may set 'endpoint' to call the REST class of another key, so
 	 * several groups of tools can share one REST class (documents_*).
@@ -335,7 +335,7 @@ class ToolApiBridge extends McpTool
 	 * endpoint absent from this map is still exposed, with the description and
 	 * parameter docs reflection gives — that is the whole point of scanning.
 	 *
-	 * @var array<string, array{endpoint?:string, label?:string, methods?:array<string, array{suffix?:string, description?:string, params?:array<string,string>, fixed_params?:array<string,string>, get_by?:array<string,string>, id_me?:bool, with_lines?:bool, dispatch_by?:array<string,array<string,string>>, param_defaults?:array<string,mixed>}>}>
+	 * @var array<string, array{endpoint?:string, label?:string, methods?:array<string, array{suffix?:string, description?:string, params?:array<string,string>, fixed_params?:array<string,string>, get_by?:array<string,string>, id_me?:bool, with_lines?:bool, dispatch_by?:array<string,array<string,string|array{method:string, set?:array<string,mixed>}>>, param_defaults?:array<string,mixed>}>}>
 	 */
 	private $enrichments = [];
 
@@ -505,14 +505,31 @@ class ToolApiBridge extends McpTool
 						'barcode' => "Barcode value of the third party, alternative to id."
 					]
 				],
-				// One tool for the 3 outstanding amounts: 'nature' selects the API method to call.
+				'getStats' => [
+					'suffix' => 'stats',
+					'description' => "Statistics on third parties: count by country, region, state, town, or by creation month/year. Use 'dimension' to choose the grouping. With dimension='month', omit 'year' for counts per year or set it for counts per month of that year.",
+					'right' => ['societe', 'lire'],
+					'params' => [
+						'dimension' => "Grouping: 'country' (default), 'region', 'state', 'town' or 'month'.",
+						'year' => "Only with dimension='month': year to get monthly counts. Omit it to get counts per year.",
+						'format' => "Only with dimension='month' and year given. Label of each month: 1 (default) month number, 0 translated month name, 2 first letter of the month."
+					],
+					'param_defaults' => ['dimension' => 'country', 'format' => 1]
+				],
+				// One tool for the outstanding amounts: 'outstanding' selects the API method and the mode.
 				'getOutStandingInvoices' => [
 					'suffix' => 'outstanding',
-					'description' => "Outstanding amount of one third party, in the company currency. Returns {opened: amount}. Use 'nature' to choose what is summed: 'invoices' (default) = amount still due on validated unpaid invoices, 'orders' = open orders not yet invoiced, 'proposals' = open commercial proposals.",
-					'dispatch_by' => ['nature' => ['invoices' => 'getOutStandingInvoices', 'orders' => 'getOutStandingOrder', 'proposals' => 'getOutStandingProposals']],
+					'description' => "Outstanding amount of one third party, in the company currency. Returns {opened: amount}. Use 'outstanding' to choose what is summed: 'customer_invoices' (default) = amount still due on validated unpaid customer invoices, 'supplier_invoices' = same for supplier invoices, 'customer_orders' = open customer orders not yet invoiced, 'supplier_orders' = open supplier orders not yet invoiced, 'customer_proposals' = open customer commercial proposals, 'supplier_proposals' = open supplier proposals.",
+					'dispatch_by' => ['outstanding' => [
+						'customer_invoices' => ['method' => 'getOutStandingInvoices', 'set' => ['mode' => 'customer']],
+						'supplier_invoices' => ['method' => 'getOutStandingInvoices', 'set' => ['mode' => 'supplier']],
+						'customer_orders' => ['method' => 'getOutStandingOrder', 'set' => ['mode' => 'customer']],
+						'supplier_orders' => ['method' => 'getOutStandingOrder', 'set' => ['mode' => 'supplier']],
+						'customer_proposals' => ['method' => 'getOutStandingProposals', 'set' => ['mode' => 'customer']],
+						'supplier_proposals' => ['method' => 'getOutStandingProposals', 'set' => ['mode' => 'supplier']]
+					]],
 					'params' => [
-						'nature' => "What is summed: 'invoices' (default), 'orders' or 'proposals'.",
-						'mode' => "'customer' (default) for customer documents, 'supplier' for supplier documents."
+						'outstanding' => "What is summed: 'customer_invoices' (default), 'supplier_invoices', 'customer_orders', 'supplier_orders', 'customer_proposals' or 'supplier_proposals'."
 					]
 				]
 			]
@@ -1044,6 +1061,25 @@ class ToolApiBridge extends McpTool
 						'fk_user_assign' => "Rowid of the user to assign it to, 'me' for yourself, or 0 to unassign."
 					]
 				],
+				'delete' => [
+					'suffix' => 'delete',
+					'description' => "Delete a support ticket for good, whatever its status: its linked contacts, links and extra fields go with it. Give 'id' (rowid, or its ref, e.g. TS2401-0001). The user confirms before anything is written.",
+					'write' => [
+						'kind' => 'delete',
+						'preview' => 'AIPreviewDelete',
+						'object' => 'Ticket',
+						'label' => 'ticket',
+						'target' => 'id',
+						'lookup' => 'ref',
+						// A ticket is not an accounting document: it can be
+						// deleted at any status, like the card allows it.
+						'any_status' => true,
+						'right' => ['ticket', 'delete'],
+					],
+					'params' => [
+						'id' => "The ticket: rowid, or its ref (e.g. TS2401-0001)."
+					]
+				],
 				'index' => [
 					// track_id stays out of list results on purpose: it is the
 					// bearer credential of the public ticket interface, and api_tickets_get
@@ -1117,7 +1153,62 @@ class ToolApiBridge extends McpTool
 					'description' => "One task with its project, planned workload, progress and dates (durations in seconds).",
 					'params' => ['includetimespent' => "1 to include the detail of time spent records."]
 				],
-				'put' => $this->taskUpdateMethod()
+				'put' => $this->taskUpdateMethod(),
+				'getContacts' => [
+					'suffix' => 'contacts_list',
+					'description' => "Contacts linked to a task and their role. Roles (type code): TASKEXECUTIVE (person in charge) or TASKCONTRIBUTOR (contributor); each entry is a third-party contact (source 'external') or a Dolibarr user (source 'internal').",
+					'params' => [
+						'id' => "Rowid of the task.",
+						'type' => "Optional role code to restrict the list to: TASKEXECUTIVE or TASKCONTRIBUTOR."
+					]
+				],
+				'addContact' => [
+					'suffix' => 'add_contact',
+					'description' => "Link a contact to a task. The user confirms before anything is written.",
+					'write' => [
+						'preview' => 'AIPreviewAddTaskContact',
+						'required' => ['id', 'contactid', 'type'],
+						'object' => 'Task',
+						'label' => 'task',
+						'right' => ['projet', 'creer'],
+						'args' => ['contactid', 'id'],
+						'target' => 'id',
+						'lookup' => 'ref',
+						'contact' => 'project_task',
+						// The task REST method calls the contact fk_socpeople
+						// and the role type_contact; the flat schema keeps the
+						// names tickets already taught (contactid, type).
+						'rename_args' => ['fk_socpeople' => 'contactid', 'type_contact' => 'type'],
+					],
+					'params' => [
+						'id' => "The task: rowid, or its ref (required).",
+						'contactid' => "Rowid of the contact (a person of a third party) when source is 'external', of the user when 'internal', or 'me' (required).",
+						'type' => "Role on the task (required): TASKEXECUTIVE (person in charge) or TASKCONTRIBUTOR (contributor).",
+						'source' => "'external' for a third-party contact, 'internal' (default 'external') for a Dolibarr user."
+					]
+				],
+				'deleteContact' => [
+					'suffix' => 'remove_contact',
+					'description' => "Unlink a contact or a user from a task, given by the task rowid or ref and the linked person + role. The user confirms before anything is written.",
+					'write' => [
+						'preview' => 'AIPreviewRemoveTaskContact',
+						'required' => ['id', 'contactid', 'type'],
+						'object' => 'Task',
+						'label' => 'task',
+						'right' => ['projet', 'creer'],
+						'args' => ['contactid', 'id'],
+						'target' => 'id',
+						'lookup' => 'ref',
+						// The pair (contactid, type) must be linked to the task,
+						// or the REST method silently unlinks nothing.
+						'contact_link' => true,
+					],
+					'params' => [
+						'id' => "The task: rowid, or its ref (required).",
+						'contactid' => "Rowid of the linked person — a third-party contact or a user, 'me' for yourself (required).",
+						'type' => "Role the person has on the task (required): TASKEXECUTIVE or TASKCONTRIBUTOR."
+					]
+				]
 			]
 		];
 
@@ -2631,7 +2722,7 @@ class ToolApiBridge extends McpTool
 			'members' => array(
 				// One tool for both statistics: per year, or per month of the year when one is given
 				'getNbByYear' => array(
-					'suffix' => 'count',
+					'suffix' => 'stats',
 					'description' => "Number of new members: per year, or per month of one year when 'year' is given.",
 					'get_by' => array('year' => 'getNbByMonth'),
 					'params' => array(
@@ -2643,7 +2734,7 @@ class ToolApiBridge extends McpTool
 				),
 				// One tool for both statistics: per year, or per month of the year when one is given
 				'getAmountByYear' => array(
-					'suffix' => 'subscriptions_count',
+					'suffix' => 'subscriptions_stats',
 					'description' => "Amount of the subscriptions of members: per year (with the number of subscriptions, the total, the average and the change in % from the year before), or per month of one year when 'year' is given.",
 					'get_by' => array('year' => 'getAmountByMonth'),
 					'params' => array(
@@ -3619,25 +3710,28 @@ class ToolApiBridge extends McpTool
 	 */
 	private function taskUpdateMethod()
 	{
+		$date = [
+			'type' => ['integer', 'string', 'null'], 'minimum' => 1, 'maximum' => 253402300799, // Last second of 9999 UTC.
+			'description' => 'YYYY-MM-DD in the user time zone, or a Unix timestamp in seconds. Null clears the date.'
+		];
 		return [
 			'suffix' => 'update',
-			'description' => 'Update a task in a draft or open project by rowid or exact ref. Supply only the fields to change. Planned workload is in HOURS, progress is a percentage and dates accept YYYY-MM-DD or Unix timestamps. No changes to status, hierarchy, project, assignments or time spent. Unavailable with automatic project closure. The user confirms before the write.',
+			'description' => 'Update the label, description, progress, planned workload or dates of an existing task by id or exact ref. Give only the changes. Workload is in hours, progress in percent. The user confirms before writing. Requires a draft or open project and automatic project closure disabled.',
 			'write' => [
 				'preview' => 'AIPreviewUpdateTask',
 				'right' => ['projet', 'creer'], 'read_right' => ['projet', 'lire'],
 				'parent' => 'id', 'ref' => 'ref', 'object' => 'Task',
 				'access' => ['task', '', ''], 'task_update' => true,
-				'trim_fields' => ['label', 'description', 'note_public', 'note_private'],
-				'sanitize_fields' => ['label' => 'alphanohtml', 'description' => 'restricthtml', 'note_public' => 'restricthtml', 'note_private' => 'restricthtml'],
-				'preview_labels' => ['label' => 'Label', 'description' => 'Description', 'note_public' => 'NotePublic', 'note_private' => 'NotePrivate', 'date_start' => 'DateStart', 'date_end' => 'DateEnd', 'planned_workload' => 'AIPlannedWorkloadHours', 'progress' => 'Progress'],
+				'trim_fields' => ['label', 'description'],
+				'sanitize_fields' => ['label' => 'alphanohtml', 'description' => 'restricthtml'],
+				'preview_labels' => ['label' => 'Label', 'description' => 'Description', 'date_start' => 'DateStart', 'date_end' => 'DateEnd', 'planned_workload' => 'AIPlannedWorkloadHours', 'progress' => 'Progress'],
 				'preview_dates' => ['date_start', 'date_end'],
-				'dates' => ['date_start', 'date_end'], 'hours' => ['planned_workload'],
 				'compact_result' => true,
 				'update' => [
 					'label' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 255],
-					'description' => ['type' => 'string'], 'note_public' => ['type' => 'string'], 'note_private' => ['type' => 'string'],
-					'date_start' => ['type' => ['integer', 'string', 'null'], 'minimum' => 1, 'description' => 'YYYY-MM-DD or Unix timestamp. Null clears the date.'],
-					'date_end' => ['type' => ['integer', 'string', 'null'], 'minimum' => 1, 'description' => 'YYYY-MM-DD or Unix timestamp. Null clears the date.'],
+					'description' => ['type' => 'string'],
+					'date_start' => $date,
+					'date_end' => $date,
 					'planned_workload' => ['type' => ['number', 'string', 'null'], 'minimum' => 0, 'maximum' => 2147483647 / 3600, 'description' => 'Planned workload in hours, including fractions. Null clears the workload.'],
 					'progress' => ['type' => ['integer', 'string'], 'minimum' => 0, 'maximum' => 100, 'description' => 'Progress in percent from 0 to 100.']
 				]
@@ -4550,6 +4644,8 @@ class ToolApiBridge extends McpTool
 		}
 
 		// One tool for several API methods ('dispatch_by'): the argument choosing the method is an enum, first value by default.
+		// A value can be a string (the method name) or an array with 'method' and optional 'set' (extra args forced on the call, hidden from the schema).
+		$dispatchSetArgs = [];
 		foreach ((array) ($meta['dispatch_by'] ?? array()) as $byarg => $bymethods) {
 			$properties[$byarg] = [
 				'type' => 'string',
@@ -4557,6 +4653,15 @@ class ToolApiBridge extends McpTool
 				'enum' => array_map('strval', array_keys((array) $bymethods)),
 				'default' => (string) (array_keys((array) $bymethods)[0] ?? '')
 			];
+			foreach ((array) $bymethods as $target) {
+				if (is_array($target)) {
+					$dispatchSetArgs = array_merge($dispatchSetArgs, array_keys((array) ($target['set'] ?? array())));
+				}
+			}
+		}
+		if ($dispatchSetArgs) {
+			$properties = array_diff_key($properties, array_flip($dispatchSetArgs));
+			$required = array_values(array_diff($required, $dispatchSetArgs));
 		}
 
 		// Defaults of the bridge replacing the API ones (also for the parameters of a 'get_by' method).
@@ -4993,11 +5098,12 @@ class ToolApiBridge extends McpTool
 	 * Check resulting dates, project write access and native update side effects.
 	 *
 	 * @param array<string,mixed> $args Normalized update arguments
-	 * @param Project $parent Existing record
+	 * @param Project $parent Existing project
+	 * @param Task|null $task Task being edited, when the dates belong to a task
 	 * @return void
 	 * @throws InvalidArgumentException When the edit is not safe
 	 */
-	private function validateProjectUpdate(array $args, $parent)
+	private function validateProjectUpdate(array $args, $parent, $task = null)
 	{
 		$project = $parent;
 		if (!$project || !$this->canAccessWriteObject(['project', '', ''], (int) $project->id) || !$this->canWriteProject($project)) {
@@ -5006,8 +5112,9 @@ class ToolApiBridge extends McpTool
 		if (!in_array($project->status ?? null, [0, 1, '0', '1'], true)) {
 			throw new InvalidArgumentException('Only draft or open projects can be edited by this tool');
 		}
-		$start = array_key_exists('date_start', $args) ? $args['date_start'] : $parent->date_start;
-		$end = array_key_exists('date_end', $args) ? $args['date_end'] : $parent->date_end;
+		$record = $task ?? $parent;
+		$start = array_key_exists('date_start', $args) ? $args['date_start'] : $record->date_start;
+		$end = array_key_exists('date_end', $args) ? $args['date_end'] : $record->date_end;
 		if ($start && $end && $end < $start) {
 			throw new InvalidArgumentException('End date must not precede start date');
 		}
@@ -5028,71 +5135,40 @@ class ToolApiBridge extends McpTool
 		global $langs;
 		if (isset($args['id']) && is_string($args['id']) && !array_key_exists('ref', $args)) {
 			if (ctype_digit($args['id'])) {
-				$args['id'] = filter_var($args['id'], FILTER_VALIDATE_INT);
+				$args['id'] = filter_var(ltrim($args['id'], '0'), FILTER_VALIDATE_INT);
 			} else {
 				$args['ref'] = $args['id'];
 				unset($args['id']);
 			}
 		}
-		if (array_key_exists('note_private', $args) && !empty($this->user->socid)) {
-			throw new InvalidArgumentException($langs->transnoentitiesnoconv('NotEnoughPermissions'));
-		}
-		foreach ($write['dates'] as $field) {
-			if (isset($args[$field]) && !is_int($args[$field]) && !is_string($args[$field])) {
-				throw new InvalidArgumentException('Invalid value for '.$field);
+		foreach ($write['preview_dates'] as $field) {
+			if (!isset($args[$field])) {
+				continue;
 			}
-			if (isset($args[$field]) && is_string($args[$field])) {
-				if (!preg_match('/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/D', $args[$field], $parts) || !checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) {
-					throw new InvalidArgumentException('Invalid value for '.$field);
-				}
+			$value = $args[$field];
+			if (is_string($value) && preg_match('/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/D', $value, $parts) && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) {
+				$value = dol_mktime(0, 0, 0, (int) $parts[2], (int) $parts[3], (int) $parts[1], 'tzuserrel');
 			}
+			if (!is_int($value) || $value < 1 || $value > $write['update'][$field]['maximum']) {
+				throw new InvalidArgumentException($langs->transnoentitiesnoconv('ErrorWrongValueForParameterX', $field));
+			}
+			$args[$field] = $value;
 		}
 		if (isset($args['planned_workload'])) {
 			$hours = $args['planned_workload'];
 			if (!is_numeric($hours) || !is_finite((float) $hours) || $hours < 0 || $hours > $write['update']['planned_workload']['maximum']) {
-				throw new InvalidArgumentException('Invalid value for planned_workload');
+				throw new InvalidArgumentException($langs->transnoentitiesnoconv('ErrorWrongValueForParameterX', 'planned_workload'));
 			}
+			$args['planned_workload'] = (int) round((float) $hours * 3600);
 		}
 		if (isset($args['progress'])) {
 			$progress = $args['progress'];
 			if ((!is_int($progress) && !(is_string($progress) && ctype_digit($progress))) || $progress < 0 || $progress > 100) {
-				throw new InvalidArgumentException('Invalid value for progress');
+				throw new InvalidArgumentException($langs->transnoentitiesnoconv('ErrorWrongValueForParameterX', 'progress'));
 			}
 			$args['progress'] = (int) $progress;
 		}
-		require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
-		$normalized = $this->normaliseCreateExtras($args, $write);
-		if (array_diff_key($args, $normalized)) {
-			throw new InvalidArgumentException('Invalid task date');
-		}
-		return $normalized;
-	}
-
-	/**
-	 * Check task dates, parent project write access and automatic closure settings.
-	 *
-	 * @param array<string,mixed> $args Normalized update arguments
-	 * @param Task $parent Existing task
-	 * @return void
-	 * @throws InvalidArgumentException When the edit is not safe
-	 */
-	private function validateTaskUpdate(array $args, $parent)
-	{
-		if (getDolGlobalString('PROJECT_CLASSIFY_CLOSED_WHEN_ALL_TASKS_DONE')) {
-			throw new InvalidArgumentException('Task updates are unavailable while automatic project closure is enabled');
-		}
-		$project = $this->fetchBusinessObject('Project', (int) $parent->fk_project);
-		if (!$project || !$this->canAccessWriteObject(['project', '', ''], (int) $project->id) || !$this->canWriteProject($project)) {
-			throw new InvalidArgumentException('Access denied to project');
-		}
-		if (!in_array($project->status ?? null, [0, 1, '0', '1'], true)) {
-			throw new InvalidArgumentException('Only draft or open projects can be edited by this tool');
-		}
-		$start = array_key_exists('date_start', $args) ? $args['date_start'] : $parent->date_start;
-		$end = array_key_exists('date_end', $args) ? $args['date_end'] : $parent->date_end;
-		if ($start && $end && $end < $start) {
-			throw new InvalidArgumentException('End date must not precede start date');
-		}
+		return $args;
 	}
 
 	/**
@@ -5105,6 +5181,8 @@ class ToolApiBridge extends McpTool
 	 */
 	private function normaliseUpdateArgs(array $args, array $write)
 	{
+		global $langs;
+
 		if (array_key_exists('request_data', $args)) {
 			$body = $args['request_data'];
 			if (is_string($body)) {
@@ -5126,6 +5204,7 @@ class ToolApiBridge extends McpTool
 			$args = array_merge($body, $args);
 		}
 		if (!empty($write['task_update'])) {
+			$langs->load('other');
 			$args = $this->normaliseTaskUpdateInput($args, $write);
 		}
 		$idkey = $write['parent'];
@@ -5150,8 +5229,8 @@ class ToolApiBridge extends McpTool
 			$types = (array) $write['update'][$field]['type'];
 			$valid = ($value === null && in_array('null', $types, true))
 				|| (is_string($value) && in_array('string', $types, true))
-				|| (is_int($value) && in_array('integer', $types, true) && $value >= ($write['update'][$field]['minimum'] ?? 0) && $value <= ($write['update'][$field]['maximum'] ?? PHP_INT_MAX))
-				|| (is_int($value) && in_array('number', $types, true) && !empty($write['task_update']))
+				|| (is_int($value) && in_array('integer', $types, true) && $value >= ($write['update'][$field]['minimum'] ?? 0))
+				|| (!empty($write['task_update']) && is_int($value) && in_array('number', $types, true))
 				|| (is_array($value) && in_array('object', $types, true) && !array_filter(array_keys($value), 'is_int'));
 			$definition = $write['update'][$field];
 			if (is_string($value)) {
@@ -5167,22 +5246,30 @@ class ToolApiBridge extends McpTool
 			}
 		}
 		$parent = $this->fetchWriteParent($write, $args);
-		if (!$parent) {
+		if (!$parent || (!empty($write['task_update']) && $hasref && (string) $parent->ref !== $args[$refkey])) {
 			throw new InvalidArgumentException('Record not found');
 		}
 		if (!$this->canAccessWriteObject($write['access'], (int) $parent->id)) {
 			throw new InvalidArgumentException('Access denied to record');
 		}
 		if (!empty($write['draft_only']) && (int) $parent->status !== 0) {
-			global $langs;
 			$langs->load('other');
 			throw new InvalidArgumentException($langs->transnoentitiesnoconv('AIWriteNotDraftEdit', (string) $write['label'], (string) $parent->ref));
 		}
 		if (!empty($write['project_update'])) {
 			$this->validateProjectUpdate($args, $parent);
-		}
-		if (!empty($write['task_update'])) {
-			$this->validateTaskUpdate($args, $parent);
+		} elseif (!empty($write['task_update'])) {
+			$project = $this->fetchBusinessObject('Project', (int) $parent->fk_project);
+			if (!$project) {
+				throw new InvalidArgumentException($langs->transnoentitiesnoconv('NotEnoughPermissions'));
+			}
+			$this->validateProjectUpdate($args, $project, $parent);
+			// Task::update can close a project as a side effect of any edit.
+			if (getDolGlobalString('PROJECT_CLASSIFY_CLOSED_WHEN_ALL_TASKS_DONE')) {
+				throw new InvalidArgumentException($langs->transnoentitiesnoconv('AIWriteTaskAutoClose'));
+			}
+			$this->writeTarget = $parent;
+			$args['_project'] = $project->ref.' - '.$project->title;
 		}
 		foreach (($write['references'] ?? []) as $field => $access) {
 			if (!empty($changes[$field]) && !$this->canAccessWriteObject($access, (int) $changes[$field])) {
@@ -5731,18 +5818,14 @@ class ToolApiBridge extends McpTool
 			} catch (InvalidArgumentException $e) {
 				return dol_escape_htmltag($e->getMessage());
 			}
-			$parent = $this->fetchWriteParent($write, $args);
+			$parent = !empty($write['task_update']) ? $this->writeTarget : $this->fetchWriteParent($write, $args);
 			if (!$parent) {
 				return 'Record not found';
 			}
 			if (!empty($write['project_update'])) {
 				$context = (string) $parent->title;
 			} elseif (!empty($write['task_update'])) {
-				$project = $this->fetchBusinessObject('Project', (int) $parent->fk_project);
-				if (!$project) {
-					return 'Record not found';
-				}
-				$context = $parent->label.' - '.$project->ref.' - '.$project->title;
+				$context = $parent->label.' - '.$args['_project'];
 			} else {
 				$supplier = $this->fetchBusinessObject('Societe', (int) $parent->socid);
 				$context = $supplier ? $supplier->name : '';
@@ -6778,6 +6861,9 @@ class ToolApiBridge extends McpTool
 		if (!empty($write['contact']) && $canCheck) {
 			$source = ((string) ($args['source'] ?? 'external') === 'internal') ? 'internal' : 'external';
 			$args['source'] = $source;
+			if (($args['contactid'] ?? '') === 'me' && $source === 'internal') {
+				$args['contactid'] = (int) $this->user->id;
+			}
 			$cid = (int) ($args['contactid'] ?? 0);
 			if ($cid > 0) {
 				if ($source === 'internal') {
@@ -6806,6 +6892,29 @@ class ToolApiBridge extends McpTool
 					$this->writeProblems[] = $langs->transnoentitiesnoconv('AIWriteUnknownRole', (string) $args['type'], implode(', ', $codes));
 				}
 				$args['type'] = $type;
+			}
+		}
+
+		// A write that unlinks a contact must name a link that exists, or the
+		// confirmation approves a no-op (the REST method silently finds none).
+		if (!empty($write['contact_link']) && $canCheck && isset($obj) && $obj instanceof CommonObject) {
+			if (($args['contactid'] ?? '') === 'me') {
+				$args['contactid'] = (int) $this->user->id;
+			}
+			$cid = (int) ($args['contactid'] ?? 0);
+			$type = strtoupper(trim((string) ($args['type'] ?? '')));
+			$args['type'] = $type;
+			$linked = false;
+			foreach (array('internal', 'external') as $linksource) {
+				foreach ((array) $obj->liste_contact(-1, $linksource) as $linkedcontact) {
+					if ((int) ($linkedcontact['id'] ?? 0) === $cid && (string) ($linkedcontact['code'] ?? '') === $type) {
+						$linked = true;
+						break 2;
+					}
+				}
+			}
+			if (!$linked) {
+				$this->writeProblems[] = $langs->transnoentitiesnoconv('AIWriteContactNotLinked', (string) $cid, $label, (string) $obj->ref, $type);
 			}
 		}
 
@@ -8771,10 +8880,13 @@ class ToolApiBridge extends McpTool
 			'thirdparties' => 'societe',
 			'contacts' => 'socpeople',
 			'invoices' => 'facture',
+			'supplier_invoices' => 'facture_fourn',
 			'supplierinvoices' => 'facture_fourn',
 			'orders' => 'commande',
+			'supplier_orders' => 'commande_fournisseur',
 			'supplierorders' => 'commande_fournisseur',
 			'proposals' => 'propal',
+			'supplier_proposals' => 'supplier_proposal',
 			'supplierproposals' => 'supplier_proposal',
 			'products' => 'product',
 			'contracts' => 'contrat',
@@ -8801,7 +8913,10 @@ class ToolApiBridge extends McpTool
 			'workstations' => 'workstation_workstation',
 			'socialcontributions' => 'chargesociales',
 			'variouspayments' => 'payment_various',
-			'vatdeclarations' => 'tva'
+			'vatdeclarations' => 'tva',
+			'users' => 'user',
+			'websites' => 'website',
+			'stockmovements' => 'stock_mouvement'
 		);
 
 		return $map[$key] ?? '';
@@ -9055,6 +9170,7 @@ class ToolApiBridge extends McpTool
 			}
 		}
 		// One tool for several API methods: the value of the 'dispatch_by' argument chooses the method (first one by default).
+		// A value can be a string (the method name) or an array with 'method' and optional 'set' (extra args forced on the call).
 		foreach ((array) ($methodmeta['dispatch_by'] ?? array()) as $byarg => $bymethods) {
 			$byvalue = (string) ($args[$byarg] ?? '');
 			if ($byvalue === '') {
@@ -9063,7 +9179,15 @@ class ToolApiBridge extends McpTool
 			if (!isset($bymethods[$byvalue])) {
 				return ['error' => "Unknown value '".$byvalue."' for '".$byarg."'. Allowed values: ".implode(', ', array_keys((array) $bymethods))."."];
 			}
-			$method = (string) $bymethods[$byvalue];
+			$target = $bymethods[$byvalue];
+			if (is_array($target)) {
+				$method = (string) ($target['method'] ?? '');
+				foreach ((array) ($target['set'] ?? array()) as $setarg => $setvalue) {
+					$args[$setarg] = $setvalue;
+				}
+			} else {
+				$method = (string) $target;
+			}
 			unset($args[$byarg]);
 		}
 		if (!empty($methodmeta['default_properties']) && !array_key_exists('properties', $args)) {
@@ -9168,12 +9292,19 @@ class ToolApiBridge extends McpTool
 			// 'notrigger' or any other option the schema never showed). A write
 			// on an existing record is the exception: its arguments were rebuilt
 			// from scratch by normaliseTargetArgs(), with the options fixed there.
-			if (array_key_exists($pname, $args)
-				&& (empty($writemeta) || empty($methodmeta['params']) || array_key_exists($pname, $methodmeta['params'])
+			// 'rename_args' lets the schema keep the name a model knows
+			// ('contactid') when the REST parameter is called something else
+			// ('fk_socpeople'): it maps the parameter name to the declared one.
+			$argkey = $pname;
+			if (!array_key_exists($argkey, $args) && isset($writemeta['rename_args'][$pname])) {
+				$argkey = (string) $writemeta['rename_args'][$pname];
+			}
+			if (array_key_exists($argkey, $args)
+				&& (empty($writemeta) || empty($methodmeta['params']) || array_key_exists($argkey, $methodmeta['params'])
 					|| isset($methodmeta['fixed_params'][$pname])
 					|| in_array($writekind, array('update', 'action', 'delete', 'payment', 'line'), true))) {
 				// Cap an explicit 'limit': one call must not pull thousands of full objects.
-				$callArgs[] = ($pname == 'limit') ? min((int) $args[$pname], self::BRIDGE_MAX_LIMIT) : $args[$pname];
+				$callArgs[] = ($pname == 'limit') ? min((int) $args[$argkey], self::BRIDGE_MAX_LIMIT) : $args[$argkey];
 			} elseif ($p->isOptional()) {
 				// Bridge default for an omitted 'limit' is smaller than the API's 100.
 				$callArgs[] = ($pname == 'limit') ? self::BRIDGE_DEFAULT_LIMIT : $p->getDefaultValue();
@@ -9199,20 +9330,32 @@ class ToolApiBridge extends McpTool
 					// The record the user named, under its ref (a new one once
 					// validated), rather than the whole object the API returns.
 					$targetid = (int) ($args[$writemeta['target'] ?? 'id'] ?? 0);
-					$done = array('success' => true, 'id' => $targetid);
-					if ($writekind === 'payment') {
-						$done['payment_id'] = (int) $result;
+					// Some REST writes report failure without throwing: no answer, a
+					// false, a non-positive number or an array with an error.
+					// Reporting success for one would tell the user a write that
+					// did not happen went through.
+					$failed = ($result === false || $result === null
+						|| (is_numeric($result) && !is_bool($result) && (float) $result <= 0)
+						|| (is_array($output) && (isset($output['error']) || !empty($output['errors']))));
+					if ($failed) {
+						$output = array('error' => 'The write on the '.$writemeta['label'].' '.$targetid.' failed.', 'http_status' => 500);
+						dol_syslog(get_class($this).'::execute '.$name.' returned a failure without throwing: '.json_encode($result), LOG_ERR);
+					} else {
+						$done = array('success' => true, 'id' => $targetid);
+						if ($writekind === 'payment') {
+							$done['payment_id'] = (int) $result;
+						}
+						$ref = ($writekind === 'delete') ? $refbefore : $this->refOfCreatedObject((string) $writemeta['object'], $targetid);
+						// Some REST deletes answer success when core failed: check.
+						if ($writekind === 'delete' && $this->fetchRecord((string) $writemeta['object'], $targetid)) {
+							$done = array('error' => 'The '.$writemeta['label'].' '.$refbefore.' could not be deleted.', 'http_status' => 500);
+							dol_syslog(get_class($this).'::execute '.$name.' reported success but the record is still there', LOG_ERR);
+						}
+						if ($ref !== '') {
+							$done['ref'] = $ref;
+						}
+						$output = $done;
 					}
-					$ref = ($writekind === 'delete') ? $refbefore : $this->refOfCreatedObject((string) $writemeta['object'], $targetid);
-					// Some REST deletes answer success when core failed: check.
-					if ($writekind === 'delete' && $this->fetchRecord((string) $writemeta['object'], $targetid)) {
-						$done = array('error' => 'The '.$writemeta['label'].' '.$refbefore.' could not be deleted.', 'http_status' => 500);
-						dol_syslog(get_class($this).'::execute '.$name.' reported success but the record is still there', LOG_ERR);
-					}
-					if ($ref !== '') {
-						$done['ref'] = $ref;
-					}
-					$output = $done;
 				} elseif (!empty($writemeta['compact_result'])) {
 					if (!is_array($output) || (int) ($output['id'] ?? 0) !== (int) $args[$writemeta['parent']] || !is_string($output['ref'] ?? null) || $output['ref'] === '') {
 						throw new RuntimeException('The API did not return the updated record');

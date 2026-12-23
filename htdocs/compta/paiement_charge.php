@@ -55,6 +55,9 @@ if ($user->socid > 0) {
 
 $charge = new ChargeSociales($db);
 
+// Security check
+restrictedArea($user, 'tax', $chid, 'chargesociales', 'charges');
+
 
 /*
  * Actions
