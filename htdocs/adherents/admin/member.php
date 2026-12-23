@@ -177,7 +177,7 @@ if ($action == 'updateMask') {
 	}
 } elseif ($action == 'updatemainoptions') {
 	$db->begin();
-	$res1 = $res2 = $res3 = $res4 = $res5 = $res6 = $res7 = $res8 = $res9 = $res10 = 0;
+	$res1 = $res2 = $res3 = $res4 = $res5 = $res6 = $res7 = $res8 = $res9 = 0;
 	$res1 = dolibarr_set_const($db, 'ADHERENT_LOGIN_NOT_REQUIRED', GETPOST('ADHERENT_LOGIN_NOT_REQUIRED', 'alpha') ? 0 : 1, 'chaine', 0, '', $conf->entity);
 	$res2 = dolibarr_set_const($db, 'ADHERENT_MAIL_REQUIRED', GETPOST('ADHERENT_MAIL_REQUIRED', 'alpha'), 'chaine', 0, '', $conf->entity);
 	$res3 = dolibarr_set_const($db, 'ADHERENT_DEFAULT_SENDINFOBYMAIL', GETPOST('ADHERENT_DEFAULT_SENDINFOBYMAIL', 'alpha'), 'chaine', 0, '', $conf->entity);
@@ -190,16 +190,13 @@ if ($action == 'updateMask') {
 	$res9 = dolibarr_set_const($db, 'MEMBER_SUBSCRIPTION_START_AFTER', GETPOST('MEMBER_SUBSCRIPTION_START_AFTER', 'alpha'), 'chaine', 0, '', $conf->entity);
 	// Use vat for invoice creation
 	if (isModEnabled('invoice')) {
-		$res4 = dolibarr_set_const($db, 'ADHERENT_VAT_FOR_SUBSCRIPTIONS', GETPOST('ADHERENT_VAT_FOR_SUBSCRIPTIONS', 'alpha'), 'chaine', 0, '', $conf->entity);
-		if (GETPOSTISSET('ADHERENT_VAT_CODE_FOR_SUBSCRIPTIONS')) {
-			$res10 = dolibarr_set_const($db, 'ADHERENT_VAT_CODE_FOR_SUBSCRIPTIONS', GETPOST('ADHERENT_VAT_CODE_FOR_SUBSCRIPTIONS', 'alphanohtml'), 'chaine', 0, '', $conf->entity);
-		}
+		$res4 = dolibarr_set_const($db, 'ADHERENT_VAT_RATE_ID_FOR_SUBSCRIPTIONS', GETPOST('ADHERENT_VAT_RATE_ID_FOR_SUBSCRIPTIONS', 'alpha'), 'chaine', 0, '', $conf->entity);
 		$res5 = dolibarr_set_const($db, 'ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS', GETPOST('ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS', 'alpha'), 'chaine', 0, '', $conf->entity);
 		if (isModEnabled("product") || isModEnabled("service")) {
 			$res6 = dolibarr_set_const($db, 'ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS', GETPOST('ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS', 'alpha'), 'chaine', 0, '', $conf->entity);
 		}
 	}
-	if ($res1 < 0 || $res2 < 0 || $res3 < 0 || $res4 < 0 || $res5 < 0 || $res6 < 0 || $res7 < 0 || $res8 < 0 || $res9 < 0 || $res10 < 0) {
+	if ($res1 < 0 || $res2 < 0 || $res3 < 0 || $res4 < 0 || $res5 < 0 || $res6 < 0 || $res7 < 0 || $res8 < 0 || $res9 < 0) {
 		setEventMessages('SetupNotSaved', null, 'errors');
 		$db->rollback();
 	} else {
@@ -655,52 +652,23 @@ if (isModEnabled('invoice')) {
 	print '<tr class="oddeven"><td>'.$langs->trans("VATToUseForSubscriptions").'</td>';
 	if (isModEnabled("bank")) {
 		print '<td>';
-		// TODO Use the vat selector
-		print $form->selectarray('ADHERENT_VAT_FOR_SUBSCRIPTIONS', array('0' => $langs->trans("NoVatOnSubscription"), 'defaultforfoundationcountry' => $langs->trans("Default")), getDolGlobalString('ADHERENT_VAT_FOR_SUBSCRIPTIONS', '0'), 0);
-
-		// Optional VAT exemption reason (code of the VAT dictionary), only when "No VAT" is selected
-		$vatcodes = array('' => $langs->trans("None"));
-		$sqlvat = "SELECT t.code, t.einvoice_vatex, t.note";
-		$sqlvat .= " FROM ".MAIN_DB_PREFIX."c_tva as t";
-		$sqlvat .= " WHERE t.taux = 0 AND t.active = 1 AND t.code <> ''";
-		$sqlvat .= " AND t.type_vat IN (0, 1)";
-		$sqlvat .= " AND t.fk_pays = ".((int) $mysoc->country_id);
-		$sqlvat .= " AND t.entity IN (".getEntity('c_tva').")";
-		$sqlvat .= " ORDER BY t.code";
-		$resqlvat = $db->query($sqlvat);
-		if ($resqlvat) {
-			while ($objvat = $db->fetch_object($resqlvat)) {
-				$labelvat = array();
-				if (!empty($objvat->einvoice_vatex)) {
-					$labelvat[] = $objvat->einvoice_vatex;
-				}
-				$labelvat[] = $objvat->code;
-				if (!empty($objvat->note)) {
-					$labelvat[] = $objvat->note;
-				}
-				$vatcodes[$objvat->code] = implode(' - ', $labelvat);
+		$selectedvatid = getDolGlobalString('ADHERENT_VAT_RATE_ID_FOR_SUBSCRIPTIONS', '0');
+		// Build the rate value to preselect (load_tva selects on rate+code, not on rowid)
+		$selectedrate = '';
+		if (is_numeric($selectedvatid) && (int) $selectedvatid > 0) {
+			$sqlvat = "SELECT t.taux, t.code FROM ".MAIN_DB_PREFIX."c_tva as t";
+			$sqlvat .= " WHERE t.rowid = ".((int) $selectedvatid);
+			$sqlvat .= " AND t.entity IN (".getEntity('c_tva').")";
+			$resqlvat = $db->query($sqlvat);
+			if ($resqlvat && $objvat = $db->fetch_object($resqlvat)) {
+				$selectedrate = $objvat->taux.($objvat->code ? ' ('.$objvat->code.')' : '');
 			}
-			$db->free($resqlvat);
-		} else {
-			dol_print_error($db);
 		}
-		print '<div id="divvatcodeforsubscriptions" style="padding-top: 5px;">';
-		print $form->textwithpicto($langs->trans("VATCodeForSubscriptions"), $langs->trans("VATCodeForSubscriptionsHelp")).' ';
-		print $form->selectarray('ADHERENT_VAT_CODE_FOR_SUBSCRIPTIONS', $vatcodes, getDolGlobalString('ADHERENT_VAT_CODE_FOR_SUBSCRIPTIONS'), 0);
-		print '</div>';
-		print '<script>
-		jQuery(document).ready(function() {
-			function showHideVatCodeForSubscriptions() {
-				if (jQuery("#ADHERENT_VAT_FOR_SUBSCRIPTIONS").val() == "0") {
-					jQuery("#divvatcodeforsubscriptions").show();
-				} else {
-					jQuery("#divvatcodeforsubscriptions").hide();
-				}
-			}
-			showHideVatCodeForSubscriptions();
-			jQuery("#ADHERENT_VAT_FOR_SUBSCRIPTIONS").on("change", showHideVatCodeForSubscriptions);
-		});
-		</script>';
+		print '<select class="flat valignmiddle minwidth75imp maxwidth200" id="ADHERENT_VAT_RATE_ID_FOR_SUBSCRIPTIONS" name="ADHERENT_VAT_RATE_ID_FOR_SUBSCRIPTIONS">';
+		print '<option value="0"'.($selectedvatid === '0' ? ' selected' : '').'>'.$langs->trans("NoVatOnSubscription").'</option>';
+		print '<option value="default"'.($selectedvatid === 'default' ? ' selected' : '').'>'.$langs->trans("Default").'</option>';
+		print $form->load_tva('ADHERENT_VAT_RATE_ID_FOR_SUBSCRIPTIONS', $selectedrate, $mysoc, null, 0, 0, '', true, -1);
+		print '</select>';
 		print '</td>';
 	} else {
 		print '<td class="right">';
