@@ -450,6 +450,7 @@ foreach ($search as $key => $val) {
 if ($search_fk_uservacant) {
 	$param .= '&search_fk_uservacant=on';
 }
+$object->search_vacant = $search_fk_uservacant;
 // Add $param from extra fields
 include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_param.tpl.php';
 // Add $param from hooks
