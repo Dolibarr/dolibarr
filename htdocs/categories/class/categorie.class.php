@@ -1034,7 +1034,9 @@ class Categorie extends CommonObject
 
 	/**
 	 * Return list of fetched instances of elements having the current category.
-	 * WARNING: Do not use this. It can return an array with a very high number of element making an out of memory. Try by using instead getListForItem() or containing().
+	 * WARNING: Do not use this with $onlyids = 0. It can return an array with a very high number of element
+	 * making an out of memory. Call it with $onlyids = 1 to get the ids of the objects of the category.
+	 * getListForItem() and containing() return the categories of an object, which is the opposite.
 	 *
 	 * @param   string     	$type       	Type of category ('customer', 'supplier', 'contact', 'product', 'member', 'knowledge_management', ...)
 	 * @param   int        	$onlyids    	Return only ids of objects (consume less memory)
@@ -1055,7 +1057,7 @@ class Categorie extends CommonObject
 		global $user;
 
 		if (empty($onlyids)) {
-			dol_syslog("getObjectsInCateg: This method used with parameter onlyids=0 is deprecated. Try by using instead getListForItem().", LOG_WARNING);
+			dol_syslog("getObjectsInCateg: This method used with parameter onlyids=0 is deprecated. Call it with onlyids=1 to get the ids of the objects of the category.", LOG_WARNING);
 		}
 
 		$objs = array();
