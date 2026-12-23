@@ -1,6 +1,6 @@
 # AGENTS.md (English Version)
 
-AGENTS.md version: 2.11 (any modification of this file must increase this version number)
+AGENTS.md version: 2.12 (any modification of this file must increase this version number)
 
 ## Objective
 
@@ -220,6 +220,7 @@ Before any modification, verify:
 ### Code check
 
 - If making a major change or adding an important function, add or update PHPUnit test files into `test/phpunit/` (check to have the entry into file `test/phpunit/AllTests.php`).
+- PHPUnit tests must stay compatible with both PHPUnit 7.5 (used by the CI with PHP 7.2) and PHPUnit 9. Never use the MockBuilder methods `onlyMethods()` or `addMethods()`, they do not exist in PHPUnit 7.5: use `setMethods()` instead.
 - If code validation with `phpstan` is expected, you must add the parameter `-a dev/build/phpstan/bootstrap_action.php` to the phpstan command line. For example:
 	`phpstan analyse --no-progress -a dev/build/phpstan/bootstrap_action.php  [list_of_modified_file.php ...]`
 - Do not validate the code with `phan` as it is too slow, except if it is explicitly requested. In this case, you must add the parameter `-k .phan/config.php -B dev/tools/phan/baseline.txt --quick` to the phan command line, and always restrict the analysis to the modified files with the `-I` parameter (comma-separated list): files given as plain arguments are added to the project and the whole code base is analyzed, which takes too much memory and time. For example:
