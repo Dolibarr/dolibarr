@@ -152,7 +152,7 @@ if ($massaction == 'preupdateprice'
  )) {
 	$formquestion = array();
 
-	$valuefield = '<div style="display: flex; align-items: center; justify-content: flex-end; padding-right: 150px">';
+	$valuefield = '<div style="display: flex; align-items: center;">';
 	$valuefield .= '<input class="width50 right" type="text" name="pricerate" id="pricerate" min="-100" placeholder="0" value="" /> %';
 	$valuefield .= '</div>';
 
