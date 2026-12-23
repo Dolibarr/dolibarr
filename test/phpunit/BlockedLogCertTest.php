@@ -29,6 +29,9 @@ global $conf,$user,$langs,$db,$mysoc;
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/compta/facture/class/facture.class.php';
 require_once dirname(__FILE__).'/../../htdocs/blockedlog/class/blockedlog.class.php';
+require_once dirname(__FILE__).'/../../htdocs/blockedlogcert/class/blockedlogcert.class.php';
+require_once dirname(__FILE__).'/../../htdocs/blockedlogcert/lib/securitycore.lib.php';
+require_once dirname(__FILE__).'/../../htdocs/core/lib/admin.lib.php';
 require_once dirname(__FILE__).'/../../htdocs/core/modules/modBlockedLog.class.php';
 
 if (empty($user->id)) {
@@ -52,6 +55,9 @@ $langs->load("main");
  */
 class BlockedLogCertTest extends CommonClassTest
 {
+	/** @var bool	True if the table llx_blockedlogcert was created by this test */
+	private static $tablecreated = false;
+
 	/**
 	 * setUpBeforeClass
 	 *
@@ -63,10 +69,18 @@ class BlockedLogCertTest extends CommonClassTest
 
 		self::assertTrue(isModEnabled('invoice'), " module customer invoice must be enabled");
 		self::assertFalse(isModEnabled('ecotaxdeee'), " module ecotaxdeee must not be enabled");
+
+		// The table is created at the first activation of module BlockedLogCert, so it may not exist yet.
+		// This is done before parent::setUpBeforeClass() because it starts a transaction.
+		global $db;
+		if (!$db->DDLListTables($db->database_name, MAIN_DB_PREFIX.'blockedlogcert')) {
+			run_sql(DOL_DOCUMENT_ROOT.'/install/mysql/tables/llx_blockedlogcert-blockedlogcert.sql', 1);
+			self::$tablecreated = true;
+		}
+
 		parent::setUpBeforeClass();
 
 		// We disable module blocked log to avoid interference with tests
-		global $db;
 		$blockedlogmodule = new modBlockedLog($db);
 
 		$moduleiniterror = 0;
@@ -101,6 +115,22 @@ class BlockedLogCertTest extends CommonClassTest
 		} else {
 			print "Failed to check if entry BLOCKEDLOG_HMAC_KEY exists in llx_const: ".$db->lasterror().". We can't start test.\n";
 			exit -1;
+		}
+	}
+
+	/**
+	 * tearDownAfterClass
+	 *
+	 * @return void
+	 */
+	public static function tearDownAfterClass(): void
+	{
+		global $db;
+
+		parent::tearDownAfterClass();
+
+		if (self::$tablecreated) {
+			$db->DDLDropTable(MAIN_DB_PREFIX.'blockedlogcert');
 		}
 	}
 
@@ -156,6 +186,72 @@ class BlockedLogCertTest extends CommonClassTest
 		$result = $db->getNextAutoIncrementId(MAIN_DB_PREFIX.'blockedlog');
 		$this->assertGreaterThan(0, $result);	// Must be strictlyhigher than 0
 		print __METHOD__." result=".$result."\n";
+	}
+
+
+	/**
+	 * testCreateDoesNotShowObfuscationKeyInError
+	 * When the end of chain flag can't be decoded, the record must be refused and the error must not contain the obfuscation key.
+	 *
+	 * @return	void
+	 */
+	public function testCreateDoesNotShowObfuscationKeyInError()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$obfuscationkey = 'FakeObfuscationKeyForPHPUnit';
+		$testentity = 9999;		// Use a dedicated entity, so we never touch the key, the flag or the records of a real entity
+		$saventity = $conf->entity;
+		$savcache = $conf->cache;
+		$savfingerprint = getDolGlobalString('BLOCKEDLOGCERT_ENTITY_FINGERPRINT');
+
+		try {
+			$conf->entity = $testentity;
+
+			$element = new Facture($db);
+			$element->initAsSpecimen();
+			$element->entity = $testentity;
+
+			// Start with a known HMAC key
+			$localobject = new BlockedLogCert($db);
+			$localobject->setObjectData($element, 'TEST', 0);
+			$result = $localobject->saveHMACSecretKey('BLOCKEDLOGCERTHMACForPHPUnit', 'dolcrypt');
+			$this->assertGreaterThan(0, $result, $localobject->error);
+
+			// A first record is accepted and creates a valid flag
+			$result = $localobject->create($user);
+			print __METHOD__." result with valid flag=".$result."\n";
+			$this->assertGreaterThan(0, $result, $localobject->error);
+
+			// Replace the flag with a flag encrypted with another key
+			$badflag = dolEncryptCert('BLOCKEDLOGCERTHEAD 1 2026-01-01T00:00:00Z abc', 'AnotherKey', '', '', 'dolobfuscationv1-phpunit');
+			$flagname = basename($localobject->getEndOfChainFlagFile());
+			$sql = "UPDATE ".MAIN_DB_PREFIX."const SET value = '".$db->escape($badflag)."'";
+			$sql .= " WHERE name = '".$db->escape($flagname)."' AND entity = ".((int) $testentity);
+			$resql = $db->query($sql);
+			$this->assertEquals(1, $db->affected_rows($resql));
+
+			// Set the obfuscation key into the memory cache, so the remote server is not called
+			$localobject = new BlockedLogCert($db);
+			$localobject->setObjectData($element, 'TEST', 0);
+			$conf->cache['obfuscationkeycert_'.((int) $testentity)] = $obfuscationkey;
+
+			$result = $localobject->create($user);
+			print __METHOD__." result with bad flag=".$result."\n";
+			$this->assertLessThan(0, $result);
+			$this->assertStringContainsString('Failed to decode the content of the .end flag', $localobject->error);
+			$this->assertStringNotContainsString($obfuscationkey, $localobject->error);
+		} finally {
+			$db->query("DELETE FROM ".MAIN_DB_PREFIX."blockedlogcert WHERE entity = ".((int) $testentity));
+			$db->query("DELETE FROM ".MAIN_DB_PREFIX."const WHERE entity = ".((int) $testentity));
+			$conf->entity = $saventity;
+			$conf->cache = $savcache;
+			$conf->global->BLOCKEDLOGCERT_ENTITY_FINGERPRINT = $savfingerprint;
+		}
 	}
 
 
