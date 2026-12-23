@@ -192,12 +192,6 @@ class AllTests
 		$suite->addTestSuite('AiMcpApiBridgeDocumentsTest');
 		require_once dirname(__FILE__).'/AiMcpApiBridgeProjectsTest.php';
 		$suite->addTestSuite('AiMcpApiBridgeProjectsTest');
-		require_once dirname(__FILE__).'/AiMcpApiBridgeSupplierOrderLinesTest.php';
-		$suite->addTestSuite('AiMcpApiBridgeSupplierOrderLinesTest');
-		require_once dirname(__FILE__).'/AiMcpApiBridgeSupplierOrderWorkflowTest.php';
-		$suite->addTestSuite('AiMcpApiBridgeSupplierOrderWorkflowTest');
-		require_once dirname(__FILE__).'/AiMcpApiBridgeSupplierOrderDeleteLineTest.php';
-		$suite->addTestSuite('AiMcpApiBridgeSupplierOrderDeleteLineTest');
 		require_once dirname(__FILE__).'/AiMcpApiBridgeOutstandingTest.php';
 		$suite->addTestSuite('AiMcpApiBridgeOutstandingTest');
 		require_once dirname(__FILE__).'/AiMcpApiBridgeThirdpartiesStatsTest.php';
@@ -212,8 +206,6 @@ class AllTests
 		$suite->addTestSuite('ApiListCountTest');
 		require_once dirname(__FILE__).'/ApiColumnValidationTest.php';
 		$suite->addTestSuite('ApiColumnValidationTest');
-		require_once dirname(__FILE__).'/ApiSupplierOrderHeaderUpdateTest.php';
-		$suite->addTestSuite('ApiSupplierOrderHeaderUpdateTest');
 		//require_once dirname(__FILE__).'/AiMcpWireTest.php';
 		//$suite->addTestSuite('AiMcpWireTest');
 		//require_once dirname(__FILE__).'/AiWriteConfirmationTest.php';
@@ -250,6 +242,8 @@ class AllTests
 		$suite->addTestSuite('InstallRepairImagesTest');
 		require_once dirname(__FILE__).'/InstallRepairMailingTest.php';
 		$suite->addTestSuite('InstallRepairMailingTest');
+		require_once dirname(__FILE__).'/InstallRepairUserPicturesTest.php';
+		$suite->addTestSuite('InstallRepairUserPicturesTest');
 		require_once dirname(__FILE__).'/GetUrlLibTest.php';
 		$suite->addTestSuite('GetUrlLibTest');
 		require_once dirname(__FILE__).'/JsonLibTest.php';

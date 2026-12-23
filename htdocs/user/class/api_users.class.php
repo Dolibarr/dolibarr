@@ -646,7 +646,9 @@ class Users extends DolibarrApi
 			return $this->get($id);
 		} else {
 			$this->db->rollback();
-			throw new RestException(500, $this->useraccount->errorsToString());
+			// Do not return the raw error to the client, it can contain database internals
+			dol_syslog('Error when updating user: '.$this->useraccount->error, LOG_ERR);
+			throw new RestException(500, 'Error when updating user');
 		}
 	}
 
