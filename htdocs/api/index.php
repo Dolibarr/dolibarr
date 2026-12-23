@@ -234,7 +234,7 @@ UploadFormat::$allowedMimeTypes = array('image/jpeg', 'image/png', 'text/plain',
 // Restrict API to some IPs
 if (getDolGlobalString('API_RESTRICT_ON_IP')) {
 	$allowedip = explode(' ', getDolGlobalString('API_RESTRICT_ON_IP'));
-	$ipremote = getUserRemoteIP();
+	$ipremote = getUserRemoteIP(1);	// Trusted mode so the IP can not be forged by a X-Forwarded-For header
 	if (!in_array($ipremote, $allowedip)) {
 		dol_syslog('Remote ip is '.$ipremote.', not into list ' . getDolGlobalString('API_RESTRICT_ON_IP'));
 		header('HTTP/1.1 503 API not allowed from your IP '.$ipremote);
