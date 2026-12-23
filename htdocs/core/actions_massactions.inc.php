@@ -1510,6 +1510,13 @@ if (!$error && ($action == 'updateprice' && $confirm == 'yes') && $permissiontoa
 		}
 		$db->commit();
 		$toselect = array();
+
+		// When confirmed from the popup, the action is in the url. We must remove it, otherwise reloading the page would update the prices again.
+		if (isset($_GET['action'])) {
+			$paramstokeep = array_diff_key($_GET, array_flip(array('action', 'confirm', 'token', 'pricerate', 'toselectids')));
+			header('Location: '.$_SERVER["PHP_SELF"].'?'.http_build_query($paramstokeep));
+			exit;
+		}
 	} else {
 		$db->rollback();
 	}
