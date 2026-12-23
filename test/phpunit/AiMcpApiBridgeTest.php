@@ -195,7 +195,7 @@ class AiMcpApiBridgeTest extends CommonClassTest
 			}
 
 			/**
-			 * @param  string $str
+			 * @param  string $str Input string
 			 * @return string
 			 */
 			public function escape($str)
@@ -204,7 +204,7 @@ class AiMcpApiBridgeTest extends CommonClassTest
 			}
 
 			/**
-			 * @param  string $str
+			 * @param  string $str Input string
 			 * @return string
 			 */
 			public function escapeforlike($str)
@@ -213,7 +213,7 @@ class AiMcpApiBridgeTest extends CommonClassTest
 			}
 
 			/**
-			 * @param  string $sql
+			 * @param  string $sql SQL query string
 			 * @return array<int, object>
 			 */
 			public function query($sql)
@@ -226,25 +226,25 @@ class AiMcpApiBridgeTest extends CommonClassTest
 			}
 
 			/**
-			 * @param  array<int, object> $resql
+			 * @param  array<int, object> $resql Query result handle
 			 * @return int
 			 */
-			public function num_rows($resql)
+			public function num_rows($resql) // phpcs:ignore PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps -- Implements the DoliDB method name.
 			{
 				return is_array($resql) ? count($resql) : 0;
 			}
 
 			/**
-			 * @param  array<int, object> $resql
+			 * @param  array<int, object> $resql Query result handle
 			 * @return object|null
 			 */
-			public function fetch_object($resql)
+			public function fetch_object($resql) // phpcs:ignore PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps -- Implements the DoliDB method name.
 			{
 				return (is_array($resql) && isset($resql[0])) ? $resql[0] : null;
 			}
 
 			/**
-			 * @param  mixed $resql
+			 * @param  mixed $resql Query result handle
 			 * @return void
 			 */
 			public function free($resql)
