@@ -1,4 +1,4 @@
-<?php
+successfully downloaded text file (SHA: 9f71ef835d79d1f6b34adfd118da69072ba420b3)<?php
 /* Copyright (C) 2004-2024	Laurent Destailleur		<eldy@users.sourceforge.net>
  * Copyright (C) 2005-2012	Regis Houssin			<regis.houssin@inodbox.com>
  * Copyright (C) 2008		Raphael Bertrand		<raphael.bertrand@resultic.fr>
@@ -2015,7 +2015,8 @@ class pdf_sponge extends ModelePDFFactures
 			$total_discount_on_lines += (is_numeric($resdiscount) ? $resdiscount : 0);
 			$multicurrency_total_discount_on_lines += (is_numeric($multicurrency_resdiscount) ? $multicurrency_resdiscount : 0);
 			// If line was a negative line, we do not count the discount as a discount
-			if ($line->total_ht < 0) {
+			// A down payment line is negative by construction but it is not a discount, so we exclude it
+			if ($line->total_ht < 0 && $line->description != '(DEPOSIT)') {
 				$total_discount_on_lines += -$line->total_ht;
 				$multicurrency_total_discount_on_lines += -$line->multicurrency_total_ht;
 			}
