@@ -1,4 +1,4 @@
-successfully downloaded text file (SHA: 9f71ef835d79d1f6b34adfd118da69072ba420b3)<?php
+<?php
 /* Copyright (C) 2004-2024	Laurent Destailleur		<eldy@users.sourceforge.net>
  * Copyright (C) 2005-2012	Regis Houssin			<regis.houssin@inodbox.com>
  * Copyright (C) 2008		Raphael Bertrand		<raphael.bertrand@resultic.fr>
