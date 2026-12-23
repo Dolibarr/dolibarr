@@ -3940,8 +3940,8 @@ function dol_check_secure_access_document($modulepart, $original_file, $entity, 
 		$original_file = $conf->export->dir_temp.'/'.$fuser->id.'/'.$original_file;
 	} elseif ($modulepart == 'import' && !empty($conf->import->dir_temp)) {
 		// Wrapping for import module
-		$accessallowed = $user->hasRight('import', 'run');
-		$original_file = $conf->import->dir_temp.'/'.$original_file;
+		$accessallowed = $fuser->hasRight('import', 'run');
+		$original_file = $conf->import->dir_temp.'/'.$fuser->id.'/'.$original_file;
 	} elseif ($modulepart == 'recruitment' && !empty($conf->recruitment->dir_output)) {
 		// Wrapping for recruitment module
 		$accessallowed = $fuser->hasRight('recruitment', 'recruitmentjobposition', $read);
