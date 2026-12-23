@@ -482,7 +482,13 @@ if (empty($reshook)) {
 
 		$db->begin();
 
-		if ($invoice->total_ttc < 0) {
+		// Hook: a module may keep a negative ticket as a standard invoice instead of a credit note (e.g. return of goods
+		// that must follow the routing of a sale). The module sets $this->results['keepstandardinvoice'] = 1 for that.
+		$parameters = array();
+		$hookmanager->executeHooks('takeposBeforeCreditNote', $parameters, $invoice, $action);
+		$keepStandardInvoice = !empty($hookmanager->resArray['keepstandardinvoice']);
+
+		if ($invoice->total_ttc < 0 && !$keepStandardInvoice) {
 			$invoice->type = $invoice::TYPE_CREDIT_NOTE;
 
 			$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."facture";
@@ -515,7 +521,7 @@ if (empty($reshook)) {
 		} elseif ($invoice->status != Facture::STATUS_DRAFT) {
 			//If invoice is validated but it is not fully paid is not error and make the payment
 			$remaintopay = $invoice->getRemainToPay();
-			if (($remaintopay > 0 && $invoice->type != Facture::TYPE_CREDIT_NOTE) || ($remaintopay < 0 && $invoice->type == Facture::TYPE_CREDIT_NOTE)) {
+			if (($remaintopay > 0 && $invoice->type != Facture::TYPE_CREDIT_NOTE) || ($remaintopay < 0 && ($invoice->type == Facture::TYPE_CREDIT_NOTE || $keepStandardInvoice))) {
 				$res = 1;
 			} else {
 				dol_syslog("Sale already validated");
@@ -557,7 +563,7 @@ if (empty($reshook)) {
 		if (!$error && $res >= 0) {
 			$remaintopay = $invoice->getRemainToPay();
 			// Credit notes have negative remaintopay; regular invoices have positive
-			if (($remaintopay > 0 && $invoice->type != Facture::TYPE_CREDIT_NOTE) || ($remaintopay < 0 && $invoice->type == Facture::TYPE_CREDIT_NOTE)) {
+			if (($remaintopay > 0 && $invoice->type != Facture::TYPE_CREDIT_NOTE) || ($remaintopay < 0 && ($invoice->type == Facture::TYPE_CREDIT_NOTE || $keepStandardInvoice))) {
 				$payment = new Paiement($db);
 
 				$payment->datepaye = $now;
