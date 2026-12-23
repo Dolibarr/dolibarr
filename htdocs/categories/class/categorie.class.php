@@ -1034,9 +1034,9 @@ class Categorie extends CommonObject
 
 	/**
 	 * Return list of fetched instances of elements having the current category.
-	 * WARNING: Do not use this. It can return an array with a very high number of element making an out of memory (even with $onlyids = 1).
-	 * There is no direct replacement, the calling code must be designed differently: get the categories of an object with getListForItem() or containing()
-	 * (the opposite direction), or use a SQL join on the category table to filter objects, or a SQL select with a limit and a pagination.
+	 * WARNING: Do not use this without $limit (even with $onlyids = 1). It can return an array with a very high number of element making an out of memory.
+	 * Using it with $onlyids = 1 and a $limit is ok. Otherwise, the calling code must be designed differently: get the categories of an object with getListForItem() or containing()
+	 * (the opposite direction), or use a SQL join on the category table to filter objects.
 	 *
 	 * @param   string     	$type       	Type of category ('customer', 'supplier', 'contact', 'product', 'member', 'knowledge_management', ...)
 	 * @param   int        	$onlyids    	Return only ids of objects (consume less memory)
@@ -1057,7 +1057,7 @@ class Categorie extends CommonObject
 		global $user;
 
 		if (empty($onlyids)) {
-			dol_syslog("getObjectsInCateg: This method used with parameter onlyids=0 is deprecated. Rework the calling code to never load all objects of a category: get the categories of an object with getListForItem() (opposite direction), or use a SQL join to filter, or a select with limit and pagination.", LOG_WARNING);
+			dol_syslog("getObjectsInCateg: This method used with parameter onlyids=0 is deprecated. Use onlyids=1 with a limit, or rework the calling code to get the categories of an object with getListForItem() (opposite direction), or use a SQL join to filter.", LOG_WARNING);
 		}
 
 		$objs = array();
