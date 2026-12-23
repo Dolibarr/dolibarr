@@ -9122,10 +9122,13 @@ class ToolApiBridge extends McpTool
 			'thirdparties' => 'societe',
 			'contacts' => 'socpeople',
 			'invoices' => 'facture',
+			'supplier_invoices' => 'facture_fourn',
 			'supplierinvoices' => 'facture_fourn',
 			'orders' => 'commande',
+			'supplier_orders' => 'commande_fournisseur',
 			'supplierorders' => 'commande_fournisseur',
 			'proposals' => 'propal',
+			'supplier_proposals' => 'supplier_proposal',
 			'supplierproposals' => 'supplier_proposal',
 			'products' => 'product',
 			'contracts' => 'contrat',
@@ -9152,7 +9155,10 @@ class ToolApiBridge extends McpTool
 			'workstations' => 'workstation_workstation',
 			'socialcontributions' => 'chargesociales',
 			'variouspayments' => 'payment_various',
-			'vatdeclarations' => 'tva'
+			'vatdeclarations' => 'tva',
+			'users' => 'user',
+			'websites' => 'website',
+			'stockmovements' => 'stock_mouvement'
 		);
 
 		return $map[$key] ?? '';
@@ -9566,20 +9572,32 @@ class ToolApiBridge extends McpTool
 					// The record the user named, under its ref (a new one once
 					// validated), rather than the whole object the API returns.
 					$targetid = (int) ($args[$writemeta['target'] ?? 'id'] ?? 0);
-					$done = array('success' => true, 'id' => $targetid);
-					if ($writekind === 'payment') {
-						$done['payment_id'] = (int) $result;
+					// Some REST writes report failure without throwing: no answer, a
+					// false, a non-positive number or an array with an error.
+					// Reporting success for one would tell the user a write that
+					// did not happen went through.
+					$failed = ($result === false || $result === null
+						|| (is_numeric($result) && !is_bool($result) && (float) $result <= 0)
+						|| (is_array($output) && (isset($output['error']) || !empty($output['errors']))));
+					if ($failed) {
+						$output = array('error' => 'The write on the '.$writemeta['label'].' '.$targetid.' failed.', 'http_status' => 500);
+						dol_syslog(get_class($this).'::execute '.$name.' returned a failure without throwing: '.json_encode($result), LOG_ERR);
+					} else {
+						$done = array('success' => true, 'id' => $targetid);
+						if ($writekind === 'payment') {
+							$done['payment_id'] = (int) $result;
+						}
+						$ref = ($writekind === 'delete') ? $refbefore : $this->refOfCreatedObject((string) $writemeta['object'], $targetid);
+						// Some REST deletes answer success when core failed: check.
+						if ($writekind === 'delete' && $this->fetchRecord((string) $writemeta['object'], $targetid)) {
+							$done = array('error' => 'The '.$writemeta['label'].' '.$refbefore.' could not be deleted.', 'http_status' => 500);
+							dol_syslog(get_class($this).'::execute '.$name.' reported success but the record is still there', LOG_ERR);
+						}
+						if ($ref !== '') {
+							$done['ref'] = $ref;
+						}
+						$output = $done;
 					}
-					$ref = ($writekind === 'delete') ? $refbefore : $this->refOfCreatedObject((string) $writemeta['object'], $targetid);
-					// Some REST deletes answer success when core failed: check.
-					if ($writekind === 'delete' && $this->fetchRecord((string) $writemeta['object'], $targetid)) {
-						$done = array('error' => 'The '.$writemeta['label'].' '.$refbefore.' could not be deleted.', 'http_status' => 500);
-						dol_syslog(get_class($this).'::execute '.$name.' reported success but the record is still there', LOG_ERR);
-					}
-					if ($ref !== '') {
-						$done['ref'] = $ref;
-					}
-					$output = $done;
 				} elseif (!empty($writemeta['compact_result'])) {
 					if (!is_array($output) || (int) ($output['id'] ?? 0) !== (int) $args[$writemeta['parent']] || !is_string($output['ref'] ?? null) || $output['ref'] === '') {
 						throw new RuntimeException('The API did not return the updated record');

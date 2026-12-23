@@ -2206,6 +2206,55 @@ class SecurityTest extends CommonClassTest
 	}
 
 	/**
+	 * testDolTotpIsRequiredWithHook
+	 * A module can require a 2FA with the hook isTotpRequired, but can't remove the requirement of the setup.
+	 *
+	 * @return	int
+	 */
+	public function testDolTotpIsRequiredWithHook()
+	{
+		global $conf, $db, $hookmanager;
+
+		$constnames = array('MAIN_SECURITY_ALLOW_TOTP', 'MAIN_SECURITY_TOTP_REQUIRED_FOR_INTERNAL', 'MAIN_SECURITY_TOTP_REQUIRED_FOR_GROUPS');
+		$saved = array();
+		foreach ($constnames as $constname) {
+			$saved[$constname] = getDolGlobalString($constname);
+			$conf->global->$constname = '';
+		}
+		global $dolibarr_main_disable_totp;
+		$savdisabletotp = isset($dolibarr_main_disable_totp) ? $dolibarr_main_disable_totp : null;
+		$dolibarr_main_disable_totp = '0';
+		$canstore = (strpos(dolEncrypt('totp'), 'dolcrypt:') === 0);
+
+		$internal = new User($db);
+		$internal->id = 1;
+		$internal->socid = 0;
+
+		$savhookmanager = $hookmanager;
+		$hookmanager = $this->getMockBuilder(HookManager::class)->setConstructorArgs(array($db))->onlyMethods(array('executeHooks'))->getMock();
+		$hookmanager->method('executeHooks')->willReturnOnConsecutiveCalls(0, 1, -1, 0, 1);
+
+		$this->assertFalse(dolTotpIsRequired($db, $internal), 'Not required when neither the setup nor a module requires it');
+		$this->assertEquals($canstore, dolTotpIsRequired($db, $internal), 'Required by a module, even if the setup does not allow the TOTP');
+		$this->assertEquals($canstore, dolTotpIsRequired($db, $internal), 'Required when the hook fails');
+
+		$conf->global->MAIN_SECURITY_ALLOW_TOTP = 1;
+		$conf->global->MAIN_SECURITY_TOTP_REQUIRED_FOR_INTERNAL = 1;
+		$this->assertEquals($canstore, dolTotpIsRequired($db, $internal), 'A module can not remove the requirement of the setup');
+
+		$dolibarr_main_disable_totp = '1';
+		$this->assertFalse(dolTotpIsRequired($db, $internal), 'Never required while the 2FA is disabled by dolibarr_main_disable_totp');
+
+		$hookmanager = $savhookmanager;
+		foreach ($saved as $constname => $value) {
+			$conf->global->$constname = $value;
+		}
+		$dolibarr_main_disable_totp = $savdisabletotp;
+
+		return 0;
+	}
+
+	/**
 	 * testDolTotpEnrollmentUniqueAndDeletedWithUser
 	 *
 	 * @return	int
