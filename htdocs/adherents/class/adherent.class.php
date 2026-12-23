@@ -2148,6 +2148,10 @@ class Adherent extends CommonObject
 				}
 
 				$vattouse = 0;
+				if (getDolGlobalString('ADHERENT_VAT_CODE_FOR_SUBSCRIPTIONS')) {
+					// VAT code that contains exemption reason from the dictionary
+					$vattouse = '0 (' . getDolGlobalString('ADHERENT_VAT_CODE_FOR_SUBSCRIPTIONS') . ')';
+				}
 				if (getDolGlobalString('ADHERENT_VAT_FOR_SUBSCRIPTIONS') == 'defaultforfoundationcountry') {
 					$vattouse = get_default_tva($mysoc, $mysoc, $idprodsubscription);
 				} elseif (getDolGlobalInt('ADHERENT_VAT_FOR_SUBSCRIPTIONS') > 0) {
