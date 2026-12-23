@@ -475,9 +475,15 @@ function loanRecalculateSchedule($db, $user, $loan, $lines, $from, $capital, $ra
 	}
 
 	// Write the lines: update existing ones, add the missing ones, delete the ones no longer needed
-	// The charge of a payment is worked out from the new number of payments, as the recalculated schedule has changed it
+	// Spread only the remaining total charge over the recalculated lines.
+	$chargeleft = (float) $loan->insurance_amount;
+	if (!$loan->charge_per_payment) {
+		for ($i = 0; $i < $from; $i++) {
+			$chargeleft -= (float) $lines[$i]->amount_insurance;
+		}
+	}
 	$nbnew = $from + count($new);
-	$tmparray = loanChargePerPayment($loan->insurance_amount, $loan->charge_per_payment, $nbnew);
+	$tmparray = loanChargePerPayment($chargeleft, $loan->charge_per_payment, count($new));
 	$charge = $tmparray[0];
 	$chargeregul = $tmparray[1];
 	$enddate = $lastdate;
@@ -495,7 +501,7 @@ function loanRecalculateSchedule($db, $user, $loan, $lines, $from, $capital, $ra
 		}
 		$line->amount_capital = $amounts[0];
 		$line->amount_interest = $amounts[1];
-		$line->amount_insurance = (float) price2num($charge + ($i == 0 ? $chargeregul : 0), 'MT');
+		$line->amount_insurance = (float) price2num($charge + ($i == $from ? $chargeregul : 0), 'MT');
 		$line->tms = dol_now();
 		$line->fk_user_modif = $user->id;
 		$result = ($i < $total ? $line->update($user, 0) : $line->create($user));
