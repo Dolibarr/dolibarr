@@ -229,4 +229,83 @@ class BankAccountTest extends CommonClassTest
 		$this->assertLessThan($result, 0);
 		return $result;
 	}
+
+	/**
+	 * testInternalTransferIntegrity
+	 *
+	 * Check that a line of an internal transfer can not be deleted alone,
+	 * that a line whose counterpart is missing can not be reconciled,
+	 * and that deleteTransferPair() deletes both lines of the pair.
+	 *
+	 * @return  void
+	 */
+	public function testInternalTransferIntegrity()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$db->begin();
+		try {
+			// Create 2 bank accounts with one line each
+			$accounts = array();
+			$lines = array();
+			foreach (array(-25, 25) as $index => $amount) {
+				$account = new Account($db);
+				$account->initAsSpecimen();
+				$account->ref = 'TRTEST'.$index;
+				$account->label = 'TRTEST'.$index;
+				$account->date_solde = dol_now();
+				$result = $account->create($user);
+				$this->assertGreaterThan(0, $result);
+				$accounts[] = $account;
+
+				$idline = $account->addline(dol_now(), 'VIR', 'Internal transfer test', $amount, '', 0, $user);
+				$this->assertGreaterThan(0, $idline);
+				$line = new AccountLine($db);
+				$this->assertGreaterThan(0, $line->fetch($idline));
+				$lines[] = $line;
+			}
+
+			// Link the 2 lines as an internal transfer (links are created in both directions)
+			$result = $accounts[0]->add_url_line($lines[0]->id, $lines[1]->id, '/compta/bank/line.php?rowid=', '(banktransfert)', 'banktransfert');
+			$this->assertGreaterThan(0, $result);
+			$result = $accounts[1]->add_url_line($lines[1]->id, $lines[0]->id, '/compta/bank/line.php?rowid=', '(banktransfert)', 'banktransfert');
+			$this->assertGreaterThan(0, $result);
+
+			// Each line detects its counterpart
+			$this->assertSame((int) $lines[1]->id, $lines[0]->getTransferPeerId());
+			$this->assertSame((int) $lines[0]->id, $lines[1]->getTransferPeerId());
+
+			// A line of the pair can not be deleted alone
+			$this->assertLessThan(0, $lines[0]->delete($user));
+
+			// Deletion of the pair is refused when one line is reconciled
+			$lines[1]->num_releve = '202601';
+			$this->assertGreaterThan(0, $lines[1]->update_conciliation($user, 0));
+			$this->assertLessThan(0, $lines[0]->deleteTransferPair($user));
+			$this->assertGreaterThan(0, $lines[1]->update_conciliation($user, 0, 0));	// Unreconcile
+
+			// Deletion of the pair succeeds and removes both lines
+			$this->assertGreaterThan(0, $lines[0]->deleteTransferPair($user));
+			$this->assertSame(0, $lines[0]->fetch($lines[0]->id));
+			$this->assertSame(0, $lines[1]->fetch($lines[1]->id));
+
+			// A line whose counterpart was deleted can not be reconciled
+			$idline = $accounts[0]->addline(dol_now(), 'VIR', 'Orphan test', -25, '', 0, $user);
+			$this->assertGreaterThan(0, $idline);
+			// Simulate a dangling link left by an old one-sided deletion
+			$result = $accounts[0]->add_url_line($idline, $lines[1]->id, '/compta/bank/line.php?rowid=', '(banktransfert)', 'banktransfert');
+			$this->assertGreaterThan(0, $result);
+			$orphan = new AccountLine($db);
+			$this->assertGreaterThan(0, $orphan->fetch($idline));
+			$this->assertSame(-1, $orphan->getTransferPeerId());
+			$orphan->num_releve = '202601';
+			$this->assertLessThan(0, $orphan->update_conciliation($user, 0));
+		} finally {
+			$db->rollback();
+		}
+	}
 }
