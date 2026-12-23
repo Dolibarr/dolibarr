@@ -40,6 +40,7 @@ require '../../main.inc.php';
  * @var DoliDB $db
  * @var HookManager $hookmanager
  * @var Translate $langs
+ * @var Societe $mysoc
  * @var User $user
  *
  * @var array<string,array{name:string,paper-size:string|array{0:float,1:float},orientation:string,metric:string,marginLeft:float,marginTop:float,NX:int,NY:int,SpaceX:float,SpaceY:float,width:float,height:float,font-size:int,custom_x:float,custom_y:float}> $_Avery_Labels
@@ -189,7 +190,7 @@ if ($action == 'updateMask') {
 	$res9 = dolibarr_set_const($db, 'MEMBER_SUBSCRIPTION_START_AFTER', GETPOST('MEMBER_SUBSCRIPTION_START_AFTER', 'alpha'), 'chaine', 0, '', $conf->entity);
 	// Use vat for invoice creation
 	if (isModEnabled('invoice')) {
-		$res4 = dolibarr_set_const($db, 'ADHERENT_VAT_FOR_SUBSCRIPTIONS', GETPOST('ADHERENT_VAT_FOR_SUBSCRIPTIONS', 'alpha'), 'chaine', 0, '', $conf->entity);
+		$res4 = dolibarr_set_const($db, 'ADHERENT_VAT_RATE_ID_FOR_SUBSCRIPTIONS', GETPOST('ADHERENT_VAT_RATE_ID_FOR_SUBSCRIPTIONS', 'alpha'), 'chaine', 0, '', $conf->entity);
 		$res5 = dolibarr_set_const($db, 'ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS', GETPOST('ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS', 'alpha'), 'chaine', 0, '', $conf->entity);
 		if (isModEnabled("product") || isModEnabled("service")) {
 			$res6 = dolibarr_set_const($db, 'ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS', GETPOST('ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS', 'alpha'), 'chaine', 0, '', $conf->entity);
@@ -651,8 +652,23 @@ if (isModEnabled('invoice')) {
 	print '<tr class="oddeven"><td>'.$langs->trans("VATToUseForSubscriptions").'</td>';
 	if (isModEnabled("bank")) {
 		print '<td>';
-		// TODO Use the vat selector
-		print $form->selectarray('ADHERENT_VAT_FOR_SUBSCRIPTIONS', array('0' => $langs->trans("NoVatOnSubscription"), 'defaultforfoundationcountry' => $langs->trans("Default")), getDolGlobalString('ADHERENT_VAT_FOR_SUBSCRIPTIONS', '0'), 0);
+		$selectedvatid = getDolGlobalString('ADHERENT_VAT_RATE_ID_FOR_SUBSCRIPTIONS', '0');
+		// Build the rate value to preselect (load_tva selects on rate+code, not on rowid)
+		$selectedrate = '';
+		if (is_numeric($selectedvatid) && (int) $selectedvatid > 0) {
+			$sqlvat = "SELECT t.taux, t.code FROM ".MAIN_DB_PREFIX."c_tva as t";
+			$sqlvat .= " WHERE t.rowid = ".((int) $selectedvatid);
+			$sqlvat .= " AND t.entity IN (".getEntity('c_tva').")";
+			$resqlvat = $db->query($sqlvat);
+			if ($resqlvat && $objvat = $db->fetch_object($resqlvat)) {
+				$selectedrate = $objvat->taux.($objvat->code ? ' ('.$objvat->code.')' : '');
+			}
+		}
+		print '<select class="flat valignmiddle minwidth75imp maxwidth200" id="ADHERENT_VAT_RATE_ID_FOR_SUBSCRIPTIONS" name="ADHERENT_VAT_RATE_ID_FOR_SUBSCRIPTIONS">';
+		print '<option value="0"'.($selectedvatid === '0' ? ' selected' : '').'>'.$langs->trans("NoVatOnSubscription").'</option>';
+		print '<option value="default"'.($selectedvatid === 'default' ? ' selected' : '').'>'.$langs->trans("Default").'</option>';
+		print $form->load_tva('ADHERENT_VAT_RATE_ID_FOR_SUBSCRIPTIONS', $selectedrate, $mysoc, null, 0, 0, '', true, -1);
+		print '</select>';
 		print '</td>';
 	} else {
 		print '<td class="right">';
@@ -662,7 +678,7 @@ if (isModEnabled('invoice')) {
 	print "</tr>\n";
 
 	if (isModEnabled("product") || isModEnabled("service")) {
-		print '<tr class="oddeven"><td>'.$langs->trans("ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS").'</td>';
+		print '<tr class="oddeven"><td>'.$form->textwithpicto($langs->trans("ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS"), $langs->trans("ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONSHelp")).'</td>';
 		print '<td>';
 		$selected = getDolGlobalString('ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS');
 		print img_picto('', 'product', 'class="pictofixedwidth"');
