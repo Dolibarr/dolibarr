@@ -226,16 +226,12 @@ class McpHandler
 					// When the API bridge is on, it replaces the other native tools (they would
 					// duplicate what the API endpoints already offer). System tools are kept
 					// because parse_intent.php needs them to drive the conversation.
-					if (!in_array($basename, ['api_bridge', 'coffeemaker', 'conversation', 'email_cleaner', 'navigation', 'reports'])
+					if (!in_array($basename, ['api_bridge', 'coffeemaker', 'conversation', 'email_cleaner', 'navigation'])
 						&& !$this->isSystemTool($toolInstance)) {
 						continue;
 					}
 					// Easter egg tool family is loaded only when its hidden option is set
 					if ($basename == 'coffeemaker' && !getDolGlobalInt('AI_COFFEE_EASTER_EGG')) {
-						continue;
-					}
-					// The predefined report tools are loaded only when their option is set
-					if ($basename == 'reports' && !getDolGlobalBool('AI_ENABLE_PREDEFINED_REPORTS')) {
 						continue;
 					}
 					// The EmailCollector AI cleaner tools are loaded only when their option is set
