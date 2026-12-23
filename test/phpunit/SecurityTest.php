@@ -420,7 +420,7 @@ class SecurityTest extends CommonClassTest
 
 		$hugeimage = '<img class="big" src="data:image/png;base64,'.str_repeat('A', 2000000).'">';
 		$decodedstring = dol_string_onlythesehtmltags('<p class="x">text class=foo</p>'.$hugeimage, 1, 1, 1);
-		$this->assertTrue($decodedstring === '<p>text class=foo</p>'.str_replace(' class="big"', '', $hugeimage), 'Function must not empty a content with a huge tag (test 5b)');
+		$this->assertSame('<p>text class=foo</p>'.str_replace(' class="big"', '', $hugeimage), $decodedstring, 'Function must not empty a content with a huge tag (test 5b)');
 
 		return 0;
 	}

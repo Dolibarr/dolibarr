@@ -74,7 +74,7 @@ class AiMcpWireTest extends CommonClassTest
 		$res = $this->getServer()->handleRequest(array('jsonrpc' => '2.0', 'id' => 1, 'method' => 'server/discover'));
 
 		// Test
-		$this->assertTrue($res !== null);
+		$this->assertNotSame(null, $res);
 
 		$this->assertArrayHasKey('result', $res);
 		$r = $res['result'];
@@ -218,7 +218,7 @@ class AiMcpWireTest extends CommonClassTest
 	{
 		$server = $this->getServer();
 		$err = $server->validateTransportHeaders(array('Mcp-Method' => 'ping'), array('jsonrpc' => '2.0', 'id' => 7, 'method' => 'server/discover'));
-		$this->assertTrue($err !== null);
+		$this->assertNotSame(null, $err);
 		$this->assertEquals(-32020, $err['error']['code']);
 		$this->assertEquals(400, $server->getHttpStatus(), 'batch item mismatch must drive the HTTP status to 400');
 
