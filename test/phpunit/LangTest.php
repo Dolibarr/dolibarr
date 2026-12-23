@@ -247,7 +247,7 @@ class LangTest extends CommonClassTest
 
 				$result = strpos($filecontent, '％');	// A special % char we don't want. We want the common one.
 				//print $prefix."Result for checking we don't have bad percent char = ".$result.PHP_EOL;
-				$this->assertSame(false, $result, 'Found a bad percent char ％ instead of % in file '.$code.'/'.$file);
+				$this->assertFalse($result, 'Found a bad percent char ％ instead of % in file '.$code.'/'.$file);
 
 				$reg = array();
 				$result = preg_match('/(.*)([^%])%$/m', $filecontent, $reg);	// A sequence of char we don't want
