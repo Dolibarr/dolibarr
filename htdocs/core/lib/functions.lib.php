@@ -147,7 +147,7 @@ function formatLogObject($data)
  * Return the full path of the directory where a module (or an object of a module) stores its files.
  * Path may depends on the entity if a multicompany module is enabled.
  *
- * @param 	CommonObject|BlockedLog|null	$object 	Dolibarr common object.
+ * @param 	CommonObject|BlockedLog|BlockedLogCert|null	$object 	Dolibarr common object.
  * @param 	string 							$module 	Override object element, for example to use 'mycompany' instead of 'societe'
  * @param	int								$forobject	Use 1 to return the more complete path for the given object (including ref) instead of for the module only.
  * @param	string							$mode		'output' (full main dir) or 'outputrel' (relative dir) or 'temp' (full dir for temporary files) or 'version' (full dir for archived files)
@@ -843,13 +843,15 @@ function getBrowserInfo($user_agent)
 		}
 	}
 
-	// OS
-	if (preg_match('/linux/i', $user_agent)) {
-		$os = 'linux';
-	} elseif (preg_match('/macintosh/i', $user_agent)) {
-		$os = 'macintosh';
-	} elseif (preg_match('/windows/i', $user_agent)) {
-		$os = 'windows';
+	// OS, when not already found as a mobile OS (the user agent of Android contains "Linux")
+	if ($os == 'unknown') {
+		if (preg_match('/linux/i', $user_agent)) {
+			$os = 'linux';
+		} elseif (preg_match('/macintosh/i', $user_agent)) {
+			$os = 'macintosh';
+		} elseif (preg_match('/windows/i', $user_agent)) {
+			$os = 'windows';
+		}
 	}
 
 	// Name
@@ -1119,8 +1121,8 @@ function GETPOSTDATE($prefix, $hourTime = '', $gm = 'auto', $saverestore = '')
  *  @param 'int'|'intcomma'|'array'|'array:int'|'array:intcomma'|'array:alpha'|'array:alphanohtml'|'array:aZ09'|'array:restricthtml'|'password'|'email'|'alpha'|'alphanohtml'|'alphanohtmlquote'|'nohtml'|'restricthtml'|'alphawithlgt'|'aZ09'|'aZ'|'aZ09arobase'|'aZ09comma'|'url'|'san_alpha'|'custom'|'none'|'restricthtmlallowclass'|'restricthtmlallowunvalid'|'restricthtmlallowiframe'|'restricthtmlallowlinkscript'|'' $check Type of check
  *                                                                                                                                                                                                                                                                                                                                                                                                                                    '' or 'none'=no check (deprecated)
  *                                                                                                                                                                                                                                                                                                                                                                                                                                    'password'=allow characters for a password
- *                                                                                                                                                                                                                                                                                                                                                                                                                                    'email'=allow characters for an email "email@domain.com"
- *                                                                                                                                                                                                                                                                                                                                                                                                                                    'url'=allow characters for an url
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'email'=allow characters for an email "email@domain.com" (when option MAIN_ALLOW_UTF8_FOR_EMAILS is on, UTF-8/EAI/SMTPUTF8 emails are also kept)
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'url'=allow characters for an url (when option MAIN_ALLOW_UTF8_FOR_URLS is on, UTF-8/internationalized urls are also kept)
  *                                                                                                                                                                                                                                                                                                                                                                                                                                    'array', 'array:restricthtml' or 'array:aZ09' to check it's an array
  *                                                                                                                                                                                                                                                                                                                                                                                                                                    'int'=check it's numeric (integer or float)
  *                                                                                                                                                                                                                                                                                                                                                                                                                                    'intcomma'=check it's integer+comma ('1,2,3,4...')
@@ -1149,7 +1151,7 @@ function GETPOSTDATE($prefix, $hourTime = '', $gm = 'auto', $saverestore = '')
  *      $check is 'int' ? numeric-string|'' :
  *      $check is 'array:int' ? numeric-string[]|array{} :
  *      $check is 'array' | 'array:aZ09' | 'array:alpha' | 'array:intcomma' | 'array:restricthtml' ? string[] :
- *      $check is 'alpha' | 'aZ' | 'aZ09' | 'aZ09arobase' | 'aZ09comma' | 'password' | 'email' | 'url' | 'alphanohtml' | 'alphanohtmlquote' |'nohtml' | 'restricthtml' | 'alphawithlgt' | 'intcomma' | 'restricthtmlallowclass' | 'restricthtmlallowunvalid' | 'restricthtmlallowiframe' | 'restricthtmlallowlinkscript' ? string : string|array<mixed>
+ *      $check is 'alpha' | 'aZ' | 'aZ09' | 'aZ09arobase' | 'aZ09comma' | 'password' | 'email' | 'url' | 'alphanohtml' | 'alphanohtmlquote' | 'nohtml' | 'restricthtml' | 'alphawithlgt' | 'intcomma' | 'restricthtmlallowclass' | 'restricthtmlallowunvalid' | 'restricthtmlallowiframe' | 'restricthtmlallowlinkscript' ? string : string|array<mixed>
  *  )
  */
 function GETPOST($paramname, $check = 'alphanohtml', $method = 0, $filter = null, $options = null, $noreplace = 0, $nodefault = 0)
@@ -1442,6 +1444,22 @@ function sanitizeVal($out = '', $check = 'alphanohtml', $filter = null, $options
 	if ($out === null) {
 		$out = '';
 	}
+	// If the check is a scalar check but the value is an array (param sent as name[] or name[key]), we sanitize each
+	// key and value recursively with the same check, so no unsanitized raw array can reach the caller while callers
+	// that read an array with a scalar check (GETPOST('receiver', 'alphawithlgt'), GETPOST('xxx') on a multiselect...)
+	// and nested arrays read with 'array' (sub-arrays are sanitized with 'alphanohtml') keep working.
+	if (is_array($out) && in_array($check, array('aZ', 'aZ09', 'aZ09arobase', 'aZ09comma', 'alpha', 'alphanohtml', 'alphanohtmlquote', 'alphawithlgt'))) {
+		$outarray = array();
+		foreach ($out as $key => $val) {
+			if (!is_int($key)) {
+				// @phan-suppress-next-line UnknownSanitizeType
+				$key = sanitizeVal((string) $key, $check, $filter, $options);
+			}
+			// @phan-suppress-next-line UnknownSanitizeType
+			$outarray[$key] = sanitizeVal($val, $check, $filter, $options);
+		}
+		return $outarray;
+	}
 	switch ($check) {
 		case 'none':
 		case 'password':
@@ -1461,14 +1479,33 @@ function sanitizeVal($out = '', $check = 'alphanohtml', $filter = null, $options
 			break;
 		case 'san_alpha':
 			dol_syslog("Use of parameter value 'san_alpha' in GETPOST is deprecated. Use 'alphanohtml', 'aZ09comma', ...", LOG_WARNING);
-			$out = filter_var($out, FILTER_SANITIZE_STRING);
+			if (PHP_VERSION_ID < 80100) {
+				$out = filter_var($out, FILTER_SANITIZE_STRING);	// @phan-suppress-current-line PhanDeprecatedGlobalConstant
+			} else {
+				// Replacement of the deprecated FILTER_SANITIZE_STRING: remove tags and remaining '<', encode quotes
+				$out = str_replace(array('<', "'", '"'), array('', '&#39;', '&#34;'), strip_tags((string) $out));
+			}
 			break;
 		case 'email':
-			$out = filter_var($out, FILTER_SANITIZE_EMAIL);
+			if (getDolGlobalBool('MAIN_ALLOW_UTF8_FOR_EMAILS') && !is_array($out)) {
+				// EAI email addresses (RFC 6531) can contain UTF-8 chars. We can't use FILTER_SANITIZE_EMAIL because
+				// it removes all non ASCII chars and would break the email. So we use the same allowed chars, plus UTF-8 letters, marks and digits.
+				$tmpval = preg_replace('/[^\p{L}\p{M}\p{N}!#$%&\'*+\-=?^_`{|}~@.\[\]]/u', '', $out);
+				$out = is_null($tmpval) ? '' : $tmpval;	// preg_replace returns null if value is not a valid UTF-8 string
+			} else {
+				$out = filter_var($out, FILTER_SANITIZE_EMAIL);
+			}
 			break;
 		case 'url':
 			//$out = filter_var($out, FILTER_SANITIZE_URL);	// Not reliable, replaced with FILTER_VALIDATE_URL
-			$out = preg_replace('/[^:\/\[\]a-z0-9@\$\'\*\~\.\-_,;\?\!=%&+#]+/i', '', $out);
+			if (getDolGlobalBool('MAIN_ALLOW_UTF8_FOR_URLS') && !is_array($out)) {
+				// Internationalized URLs/IRIs (RFC 3987) can contain UTF-8 chars, like the email case with MAIN_ALLOW_UTF8_FOR_EMAILS.
+				// We use the same allowed chars, plus UTF-8 letters, marks and digits.
+				$tmpval = preg_replace('/[^\p{L}\p{M}\p{N}:\/\[\]@\$\'\*\~\.\-_,;\?\!=%&+#]+/u', '', $out);
+				$out = is_null($tmpval) ? '' : $tmpval;	// preg_replace returns null if value is not a valid UTF-8 string
+			} else {
+				$out = preg_replace('/[^:\/\[\]a-z0-9@\$\'\*\~\.\-_,;\?\!=%&+#]+/i', '', $out);
+			}
 			// TODO Allow ( ) but only into password of https://login:password@domain...
 			break;
 		case 'aZ':
@@ -1714,6 +1751,7 @@ function dol_include_once($relpath, $classname = '')
  *  											1=Used for an URL path (output relative),
  *  											2=Used for an URL path (output full path using same host that current url),
  *  											3=Used for an URL path (output full path using host defined into $dolibarr_main_url_root of conf file, for an access from internet)
+ *  											-1=Used for an URL path (output relative to DOL_URL_ROOT, so without the DOL_URL_ROOT part, whatever the file is into main or alternate root)
  *  @param	int		$returnemptyifnotfound		0:If $type==0 and if file was not found into alternate dir, return default path into main dir (no test on it)
  *  											1:If $type==0 and if file was not found into alternate dir, return empty string
  *  											2:If $type==0 and if file was not found into alternate dir, test into main dir, return default path if found, empty string if not found
@@ -1755,6 +1793,9 @@ function dol_buildpath($path, $type = 0, $returnemptyifnotfound = 0)
 		// works only for some web server and some setup. This is bugged when
 		// using proxy, rewriting, virtual path, etc...
 		$res = '';
+		if ($type == -1) {
+			$res = '/' . $path; // Standard value without the DOL_URL_ROOT part (url is relative to it)
+		}
 		if ($type == 1) {
 			$res = DOL_URL_ROOT . '/' . $path; // Standard value
 		}
@@ -1785,8 +1826,8 @@ function dol_buildpath($path, $type = 0, $returnemptyifnotfound = 0)
 				//print $key.' - '.$dirroot.' - '.$path.' - '.$conf->file->dol_url_root[$key].' - '.$regs[1].'<br>'."\n";
 				//if (file_exists($dirroot.'/'.$regs[1])) {
 				if (@file_exists($dirroot . '/' . $regs[1])) {	// avoid [php:warn]
-					if ($type == 1) {
-						$res = (preg_match('/^http/i', $conf->file->dol_url_root[$key]) ? '' : DOL_URL_ROOT) . $conf->file->dol_url_root[$key] . '/' . $path;
+					if ($type == 1 || $type == -1) {
+						$res = (($type == -1 || preg_match('/^http/i', $conf->file->dol_url_root[$key])) ? '' : DOL_URL_ROOT) . $conf->file->dol_url_root[$key] . '/' . $path;
 					} elseif ($type == 2) {
 						$res = (preg_match('/^http/i', $conf->file->dol_url_root[$key]) ? '' : DOL_MAIN_URL_ROOT) . $conf->file->dol_url_root[$key] . '/' . $path;
 					} elseif ($type == 3) {
@@ -2315,12 +2356,36 @@ function dol_string_nospecial($str, $newstr = '_', $badcharstoreplace = '', $bad
  *                                 4 bytes are: byte 1 \xf0-\xf7, byte 2 = \x80-\xbf, byte 3 = \x80-\xbf, byte 4 = \x80-\xbf
  *	@param	string	$str            	String to clean
  *  @param	int		$removetabcrlf		Remove also CR-LF
+ *  @param	int<0,1>	$allnonascii	0=Keep UTF8 chars (default), 1=Remove also all chars that are not ASCII, after converting
+ *                                      them into their ASCII equivalent when there is one ("’" -> "'", "Œ" -> "OE", "€" -> "EUR"...).
+ *                                      Useful for fixed-width formats, where a multibyte char shifts the next fields.
  * 	@return string          			Cleaned string
  *
  * 	@see    		dol_sanitizeFilename(), dol_string_unaccent(), dol_string_nospecial()
  */
-function dol_string_nounprintableascii($str, $removetabcrlf = 1)
+function dol_string_nounprintableascii($str, $removetabcrlf = 1, $allnonascii = 0)
 {
+	if ($allnonascii) {
+		// Convert each non ASCII char into its ASCII equivalent, or remove it when there is none.
+		// Done char by char because iconv returns "?" for a char it can't convert ("°"), and it can't be distinguished from a real "?".
+		$chars = preg_split('//u', (string) $str, -1, PREG_SPLIT_NO_EMPTY);
+		if ($chars === false) {
+			// String is not valid UTF8: remove all non ASCII bytes
+			$str = preg_replace('/[\x80-\xFF]/', '', (string) $str);
+		} else {
+			$str = '';
+			foreach ($chars as $char) {
+				if (ord($char) > 0x7F) {
+					$char = function_exists('iconv') ? @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $char) : false;
+					if ($char === false || strpos($char, '?') !== false) {
+						$char = '';
+					}
+				}
+				$str .= $char;
+			}
+		}
+	}
+
 	if ($removetabcrlf) {
 		return preg_replace('/[\x00-\x1F\x7F]/u', '', $str); // /u operator makes UTF8 valid characters being ignored so are not included into the replace
 	} else {
@@ -3029,6 +3094,9 @@ function dol_print_date($time, $format = '', $tzoutput = 'auto', $outputlangs = 
 		$ssec	= (!empty($reg[6]) ? $reg[6] : '');
 
 		$time = dol_mktime((int) $shour, (int) $smin, (int) $ssec, (int) $smonth, (int) $sday, (int) $syear, true);
+		if ($time === '') {
+			return '';	// Bad date value (like 0000-00-00)
+		}
 
 		if ($to_gmt) {
 			$tzo = new DateTimeZone('UTC');	// when to_gmt is true, base for offsettz and offsetdst (so timetouse) is UTC
@@ -3729,9 +3797,10 @@ function dol_print_profids($profID, $profIDtype, $countrycode = '', $addcpButton
  *  @param	string	$titlealt	    Text to show on alt
  *  @param  int     $adddivfloat    Add div float around phone.
  *  @param	string	$morecss		Add more css
+ *  @param	int		$showasbadge	1=Show picto and number into a bordered badge, 2=Same but formatted number is shortened to its 5 first and 2 last chars and full number is into tooltip
  * 	@return string 				    Formatted phone number
  */
-function dol_print_phone($phone, $countrycode = '', $contactid = 0, $socid = 0, $addlink = '', $separ = "&nbsp;", $withpicto = '', $titlealt = '', $adddivfloat = 0, $morecss = 'paddingright')
+function dol_print_phone($phone, $countrycode = '', $contactid = 0, $socid = 0, $addlink = '', $separ = "&nbsp;", $withpicto = '', $titlealt = '', $adddivfloat = 0, $morecss = 'paddingright', $showasbadge = 0)
 {
 	global $conf, $user, $langs, $mysoc, $hookmanager;
 
@@ -3958,6 +4027,16 @@ function dol_print_phone($phone, $countrycode = '', $contactid = 0, $socid = 0, 
 		}
 	}
 
+	// Shorten the formatted number (only if this makes it shorter), the full formatted number is kept for the tooltip
+	$newphonefull = '';
+	if ($showasbadge == 2 && $separ != 'hidenum') {
+		$newphonefull = $newphone;
+		$newphonedecoded = dol_html_entity_decode($newphone, ENT_QUOTES | ENT_HTML5);	// So a separator like &nbsp; counts as 1 char
+		if (dol_strlen($newphonedecoded) > 10) {
+			$newphone = dol_escape_htmltag(dol_substr($newphonedecoded, 0, 5) . '...' . dol_substr($newphonedecoded, -2));
+		}
+	}
+
 	$newphoneastart = $newphoneaend = '';
 	if (!empty($addlink)) {	// Link on phone number (+ link to add action if conf->global->AGENDA_ADDACTIONFORPHONE set)
 		if ($addlink == 'tel' || $conf->browser->layout == 'phone' || (isModEnabled('clicktodial') && getDolGlobalString('CLICKTODIAL_USE_TEL_LINK_ON_PHONE_NUMBERS'))) {	// If phone or option for, we use link of phone
@@ -4049,16 +4128,25 @@ function dol_print_phone($phone, $countrycode = '', $contactid = 0, $socid = 0, 
 				$picto = '';
 			}
 		}
+		// In badge mode, the wrapper is a bordered badge. When number is shortened, the tooltip of the badge shows the full number.
+		$moreattrforwrapper = '';
+		if ($showasbadge && $separ != 'hidenum') {
+			$morecss .= ($morecss ? ' ' : '') . 'phone-border';
+		}
+		if ($newphonefull !== '') {
+			$morecss .= ' classfortooltip';
+			$moreattrforwrapper = ' title="' . dolPrintHTMLForAttribute($newphonefull) . '"';
+		}
 		if ($adddivfloat == 1) {
-			$rep .= '<div class="nospan float' . ($morecss ? ' ' . $morecss : '') . '">';
+			$rep .= '<div class="nospan float' . ($morecss ? ' ' . $morecss : '') . '"' . $moreattrforwrapper . '>';
 		} elseif (empty($adddivfloat)) {
-			$rep .= '<span' . ($morecss ? ' class="' . $morecss . '"' : '') . '>';
+			$rep .= '<span' . ($morecss ? ' class="' . $morecss . '"' : '') . $moreattrforwrapper . '>';
 		}
 
 		$rep .= $newphoneastart;
-		$rep .= ($withpicto ? img_picto($titlealt, $picto) : '');
+		$rep .= ($withpicto ? img_picto($titlealt, $picto, ($separ != 'hidenum' ? 'class="pictofixedwidth"' : ''), 0, 0, ($newphonefull !== '' ? 1 : 0)) : '');	// The fixed width picto replaces the space before the number
 		if ($separ != 'hidenum') {
-			$rep .= ($withpicto ? ' ' : '') . $newphone;
+			$rep .= $newphone;
 		}
 		$rep .= $newphoneaend;
 
@@ -4358,7 +4446,7 @@ function dol_user_country()
  */
 function dol_print_address($address, $htmlid, $element, $id, $noprint = 0, $charfornl = '')
 {
-	global $hookmanager;
+	global $hookmanager, $langs;
 
 	$out = '';
 
@@ -4402,12 +4490,17 @@ function dol_print_address($address, $htmlid, $element, $id, $noprint = 0, $char
 				$showomap = 1;
 			}
 			if ($showgmap) {
-				$url = dol_buildpath('/google/gmaps.php?mode=' . $element . '&id=' . $id, 1);
-				$out .= ' <a href="' . $url . '" target="_gmaps"><img id="' . $htmlid . '" class="valigntextbottom" src="' . DOL_URL_ROOT . '/theme/common/gmap.png"></a>';
+				// dol_buildpath(..., -1) returns the url relative to DOL_URL_ROOT (dolButtonToOpenUrlInDialogPopup() will add the DOL_URL_ROOT part)
+				$url = dol_buildpath('/google/gmaps.php?mode=' . $element . '&id=' . $id, -1);
+				$picto = '<img id="' . $htmlid . '" class="valigntextbottom" src="' . DOL_URL_ROOT . '/theme/common/gmap.png">';
+				// Open the map page into a dialog popup (fallback on a new tab if javascript is disabled)
+				$out .= ' ' . dolButtonToOpenUrlInDialogPopup('showongmap' . $element . $id, $langs->trans("ShowOnMap"), $picto, $url, '', 'valignmiddle');
 			}
 			if ($showomap) {
-				$url = dol_buildpath('/openstreetmap/maps.php?mode=' . $element . '&id=' . $id, 1);
-				$out .= ' <a href="' . $url . '" target="_gmaps"><img id="' . $htmlid . '_openstreetmap" class="valigntextbottom" src="' . DOL_URL_ROOT . '/theme/common/gmap.png"></a>';
+				$url = dol_buildpath('/openstreetmap/maps.php?mode=' . $element . '&id=' . $id, -1);
+				$picto = '<img id="' . $htmlid . '_openstreetmap" class="valigntextbottom" src="' . DOL_URL_ROOT . '/theme/common/gmap.png">';
+				// Open the map page into a dialog popup (fallback on a new tab if javascript is disabled)
+				$out .= ' ' . dolButtonToOpenUrlInDialogPopup('showonomap' . $element . $id, $langs->trans("ShowOnMap"), $picto, $url, '', 'valignmiddle');
 			}
 		}
 	}
@@ -4687,7 +4780,7 @@ function vatrate($rate, $addpercent = false, $info_bits = 0, $usestarfornpr = 0,
  *		Function to format a value into an amount for visual output
  *		Function used into PDF and HTML pages
  *
- *		@param	int|float|string|null	$amount			Amount value to format
+ *		@param	int|float|string|null	$amount			Amount value to format. If the value is the result of a float computation, it must have been rounded first with price2num() (with 'MU' or 'MT') before being passed here, otherwise the residue of the float computation may be displayed as extra decimals.
  *		@param	int<0,1>				$form			Type of formatting: 1=HTML, 0=no formatting (no by default)
  *		@param	Translate|string|null	$outlangs		Object langs for output. '' use default lang. 'none' use international separators.
  *		@param	int						$trunc			1=Truncate if there is more decimals than MAIN_MAX_DECIMALS_SHOWN (default), 0=Does not truncate. Deprecated because amount are rounded (to unit or total amount accuracy) before being inserted into database or after a computation, so this parameter should be useless.
@@ -5711,7 +5804,8 @@ function get_default_tva(Societe $thirdparty_seller, Societe $thirdparty_buyer, 
 			// TODO This is the case of VAT exemption 'VATEX-EU-IC'
 			// If entry for the VAT exemption code exists in llx_vat, we can return '0 (VATEX-EU-IC)'
 			// If not, we add it and we return '0 (VATEX-EU-IC)'
-			$vatvalue = 0;
+			$vatcode = getDolGlobalString('MAIN_VATRULE6_CODE');
+			$vatvalue = !empty($vatcode) ? '0 (' . $vatcode . ')' : 0;
 			$vatrule = 'VATRULE 6';
 		}
 	}
@@ -5733,6 +5827,12 @@ function get_default_tva(Societe $thirdparty_seller, Societe $thirdparty_buyer, 
 	// TODO This is the case of VAT exemption 'VATEX-EU-G'
 	// If entry for the VAT exemption code exists in llx_vat, we can return '0 (VATEX-xxx)'
 	// If not, we add it and we return '0 (VATEX-xxx)'
+	if (empty($vatrule)) {
+		//print 'VATRULE 7';
+		$vatcode = getDolGlobalString('MAIN_VATRULE7_CODE');
+		$vatvalue = !empty($vatcode) ? '0 (' . $vatcode . ')' : 0;
+		$vatrule = 'VATRULE 7';
+	}
 
 	// Allow an external module to bypass the calculation of prices
 	$parameters = array('vatvalue' => $vatvalue, 'vatrule' => $vatrule);
@@ -6063,29 +6163,38 @@ function dol_string_nohtmltag($stringtoclean, $removelinefeed = 1, $pagecodeto =
 	$temp = str_replace('< ', '__ltspace__', $temp);
 	$temp = str_replace('<:', '__lttwopoints__', $temp);
 
-	if ($strip_tags) {
-		$temp = strip_tags($temp);
-	} else {
-		// Remove '<' into remaining, so remove non closing html tags like '<abc' or '<<abc'. Note: '<123abc' is not a html tag (can be kept), but '<abc123' is (must be removed).
-		$pattern = "/<[^<>]+>/";
-		// Example of $temp: <a href="/myurl" title="<u>A title</u>">0000-021</a>
-		// pass 1 - $temp after pass 1: <a href="/myurl" title="A title">0000-021
-		// pass 2 - $temp after pass 2: 0000-021
-		$tempbis = $temp;
-		do {
+	// Decode entities and remove tags until the string does not change, so that double-encoded entities
+	// cannot reveal a new tag after the last tag removal (protection against stored XSS).
+	$loopcount = 0;
+	do {
+		$tempprevious = $temp;
+
+		if ($strip_tags) {
+			$temp = strip_tags($temp);
+		} else {
+			// Remove '<' into remaining, so remove non closing html tags like '<abc' or '<<abc'. Note: '<123abc' is not a html tag (can be kept), but '<abc123' is (must be removed).
+			$pattern = "/<[^<>]+>/";
+			// Example of $temp: <a href="/myurl" title="<u>A title</u>">0000-021</a>
+			// pass 1 - $temp after pass 1: <a href="/myurl" title="A title">0000-021
+			// pass 2 - $temp after pass 2: 0000-021
+			$tempbis = $temp;
+			do {
+				$temp = $tempbis;
+				$tempbis = str_replace('<>', '', $temp);	// No reason to have this into a text, except if value is to try bypass the next html cleaning
+				$tempbis = preg_replace($pattern, '', $tempbis);
+				//$idowhile++; print $temp.'-'.$tempbis."\n"; if ($idowhile > 100) break;
+			} while ($tempbis != $temp);
+
 			$temp = $tempbis;
-			$tempbis = str_replace('<>', '', $temp);	// No reason to have this into a text, except if value is to try bypass the next html cleaning
-			$tempbis = preg_replace($pattern, '', $tempbis);
-			//$idowhile++; print $temp.'-'.$tempbis."\n"; if ($idowhile > 100) break;
-		} while ($tempbis != $temp);
 
-		$temp = $tempbis;
+			// Remove '<' into remaining, so remove non closing html tags like '<abc' or '<<abc'. Note: '<123abc' is not a html tag (can be kept), but '<abc123' is (must be removed).
+			$temp = preg_replace('/<+([a-z]+)/i', '\1', $temp);
+		}
 
-		// Remove '<' into remaining, so remove non closing html tags like '<abc' or '<<abc'. Note: '<123abc' is not a html tag (can be kept), but '<abc123' is (must be removed).
-		$temp = preg_replace('/<+([a-z]+)/i', '\1', $temp);
-	}
+		$temp = dol_html_entity_decode($temp, ENT_COMPAT, $pagecodeto);
 
-	$temp = dol_html_entity_decode($temp, ENT_COMPAT, $pagecodeto);
+		$loopcount++;
+	} while ($temp != $tempprevious && $loopcount < 10);
 
 	// Remove also carriage returns
 	if ($removelinefeed == 1) {
@@ -6226,7 +6335,7 @@ function dol_string_onlythesehtmltags($stringtoclean, $cleanalsosomestyles = 1, 
 	$allowed_tags_string = implode("><", $allowed_tags);
 	$allowed_tags_string = '<' . $allowed_tags_string . '>';
 
-	$stringtoclean = str_replace('<!DOCTYPE html>', '__!DOCTYPE_HTML__', $stringtoclean);	// Replace DOCTYPE to avoid to have it removed by the strip_tags
+	$stringtoclean = str_replace('<!DOCTYPE html>', '__!DOCTYPE_HTML__', (string) $stringtoclean);	// Replace DOCTYPE to avoid to have it removed by the strip_tags
 
 	$stringtoclean = dol_string_nounprintableascii($stringtoclean, 0);
 
@@ -6251,7 +6360,9 @@ function dol_string_onlythesehtmltags($stringtoclean, $cleanalsosomestyles = 1, 
 		$temp = preg_replace('/z-index\s*:/i', '', $temp); // Note: If hacker try to introduce css comment into string to bypass this regex, the string must also be encoded by the dol_htmlentitiesbr during output so it become harmless
 	}
 	if ($removeclassattribute) {	// Clean for remaining html tags
-		$temp = preg_replace('/(<[^>]+)\s+class=((["\']).*?\\3|\\w*)/i', '\\1', $temp);
+		// Must not backtrack: on a huge tag (pasted image) preg_replace() returns null and the content is emptied
+		// \G continues where the previous match ended, so all class attributes of a tag are removed in one pass
+		$temp = preg_replace('/((?:<[^\s>]++|\G(?!^))(?:\s++(?!class\s*+=)[^\s>]++)*+)\s++class\s*+=\s*+(?:"[^"\'>]*+"|\'[^"\'>]*+\'|[^\s"\'<>]*+)/i', '\\1', $temp);
 	}
 
 	// Remove 'javascript:' that we should not find into a text
@@ -6542,7 +6653,7 @@ function dolGetFirstLineOfText($text, $nboflines = 1, $charset = 'UTF-8')
 			$repTable = array("\t" => " ", "\n" => "<br>", "\r" => " ", "\0" => " ", "\x0B" => " ");
 		}
 
-		$text = strtr($text, $repTable);
+		$text = strtr((string) $text, $repTable);
 		if ($charset == 'UTF-8') {
 			$pattern = '/(<br[^>]*>)/Uu';
 		} else {
@@ -7008,8 +7119,13 @@ function dol_htmlentitiesbr_decode($stringtodecode, $pagecodeto = 'UTF-8')
  */
 function dol_htmlcleanlastbr($stringtodecode)
 {
-	$ret = preg_replace('/&nbsp;$/i', "", $stringtodecode);		// Because wysiwyg editor may add a &nbsp; at end of last line
-	$ret = preg_replace('/(<br>|<br(\s[\sa-zA-Z_="]*)?\/?>|' . "\n" . '|' . "\r" . ')+$/i', "", $ret);
+	$ret = preg_replace('/&nbsp;$/i', "", (string) $stringtodecode);		// Because wysiwyg editor may add a &nbsp; at end of last line
+	// Alternatives must not overlap and the group must be possessive: otherwise a long run of line breaks inside the
+	// text exhausts the PCRE backtrack limit, preg_replace() returns null and the whole text is lost.
+	$tmp = preg_replace('/(?:<br(?:\s[\sa-zA-Z_="]*)?\/?>|' . "\n" . '|' . "\r" . ')++$/i', "", (string) $ret);
+	if ($tmp !== null) {
+		$ret = $tmp;
+	}
 	return $ret;
 }
 
@@ -7048,7 +7164,7 @@ function dol_html_entity_decode($a, $b, $c = 'UTF-8', $keepsomeentities = 0)
  */
 function dol_htmlentities($string, $flags = ENT_QUOTES | ENT_SUBSTITUTE, $encoding = 'UTF-8', $double_encode = false)
 {
-	return htmlentities($string, $flags, $encoding, $double_encode);
+	return htmlentities((string) $string, $flags, $encoding, $double_encode);
 }
 
 /**
@@ -7204,8 +7320,8 @@ function dol_textishtml($msg, $option = 0)
 			return true; // must accept <a href="http://example.com/aaa.png" />
 		} elseif (preg_match('/<h[0-9]>/i', $msg)) {
 			return true;
-		} elseif (preg_match('/&[A-Z0-9]{1,6};/i', $msg)) {
-			// TODO If content is 'A link https://aaa?param=abc&amp;param2=def', it return true but must be false
+		} elseif (preg_match('/&(?!amp;)[A-Z0-9]{1,6};/i', $msg)) {
+			// The '&amp;' entity alone is not a markup signal: a plain text with an escaped ampersand must stay a plain text
 			return true; // Html entities names (http://www.w3schools.com/tags/ref_entities.asp)
 		} elseif (preg_match('/&#[0-9]{2,3};/i', $msg)) {
 			return true; // Html entities numbers (http://www.w3schools.com/tags/ref_entities.asp)
@@ -7688,13 +7804,18 @@ function getCommonSubstitutionArray($outputlangs, $onlykey = 0, $exclude = null,
 					if (!empty($object->fk_project) && $object->fk_project > 0) {
 						$project_id = $object->fk_project;
 					} elseif (!empty($object->fk_projet) && $object->fk_projet > 0) {
-						$project_id = $object->fk_project;
+						$project_id = $object->fk_projet;
 					}
 					if ($project_id > 0) {
 						// path:class:method:id
 						$substitutionarray['__PROJECT_ID__@lazyload'] = '/projet/class/project.class.php:Project:fetchAndSetSubstitution:' . $project_id;
 						$substitutionarray['__PROJECT_REF__@lazyload'] = '/projet/class/project.class.php:Project:fetchAndSetSubstitution:' . $project_id;
 						$substitutionarray['__PROJECT_NAME__@lazyload'] = '/projet/class/project.class.php:Project:fetchAndSetSubstitution:' . $project_id;
+					} else {
+						// Object is not linked to a project: substitute with an empty value instead of leaving the keys in the text
+						$substitutionarray['__PROJECT_ID__'] = '';
+						$substitutionarray['__PROJECT_REF__'] = '';
+						$substitutionarray['__PROJECT_NAME__'] = '';
 					}
 				}
 			}
@@ -8068,7 +8189,7 @@ function getCommonSubstitutionArray($outputlangs, $onlykey = 0, $exclude = null,
 			if ($mysocuselocaltax1) {
 				$substitutionarray['__AMOUNT_TAX2_FORMATED__'] = $substitutionarray['__AMOUNT_TAX2_FORMATTED__'];
 			}
-			if ($mysoc->useLocalTax2) {
+			if ($mysocuselocaltax2) {
 				$substitutionarray['__AMOUNT_TAX3_FORMATED__'] = $substitutionarray['__AMOUNT_TAX3_FORMATTED__'];
 			}
 		}
@@ -8307,6 +8428,7 @@ function make_substitutions($text, $substitutionarray, $outputlangs = null, $con
 
 						// load class file and init object list in memory
 						if (!isset($memory_object_list[$class])) {
+							require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';	// For dol_is_file(), not loaded by master.inc.php (CLI scripts, cron jobs)
 							if (dol_is_file(DOL_DOCUMENT_ROOT . $path)) {
 								require_once DOL_DOCUMENT_ROOT . $path;
 								if (class_exists($class)) {
@@ -9267,6 +9389,8 @@ function dol_eval_standard($s, $hideerrors = 1, $onlysimplestring = '1')
 			$forbiddenphpregex .= '}\s*\[';
 			$forbiddenphpregex .= '|';			// or
 			$forbiddenphpregex .= '\)\s*\(';
+			$forbiddenphpregex .= '|';		// or
+			$forbiddenphpregex .= '\]\s*\(';	// Forbid the call of a function or method through an array access, so a string like ['new User'](...) can not bypass the whitelist of allowed functions
 
 			// Now scan all forbidden patterns
 			do {
@@ -10016,8 +10140,11 @@ function natural_search($fields, $value, $mode = 0, $nofirstand = 0, $sqltoadd =
 						if (isset($extrafields->attributes['product']['type'][$extrafieldName]) && $extrafields->attributes['product']['type'][$extrafieldName] === 'sellist') {
 							$isSellist = true;
 							$paramArray = $extrafields->attributes['product']['param'][$extrafieldName]['options'] ?? [];
-							$param = array_key_first($paramArray);
-							list($table, $label, $key) = explode(':', $param);
+							$param = (string) (array_keys($paramArray)[0] ?? '');	// array_key_first() needs PHP 7.3
+							$tmparray = explode(':', $param);
+							$table = $tmparray[0];
+							$label = $tmparray[1];
+							$key = $tmparray[2];
 						}
 					}
 
@@ -10079,7 +10206,8 @@ function natural_search($fields, $value, $mode = 0, $nofirstand = 0, $sqltoadd =
 		}
 		$i1++;
 	}
-	$res = ($nofirstand ? "" : " AND ") . "(" . $res . ")";
+	// No valid criteria (for example only an operator like '>' in numeric mode): return a neutral condition instead of an empty "()"
+	$res = ($nofirstand ? "" : " AND ") . "(" . ($res !== '' ? $res : '1 = 1') . ")";
 
 	return $res;
 }
@@ -10653,7 +10781,7 @@ function isVisibleToUserType($type_user, &$menuentry, &$listofmodulesforexternal
  */
 function roundUpToNextMultiple($n, $x = 5)
 {
-	$result = (ceil($n) % $x === 0) ? ceil($n) : (round(($n + $x / 2) / $x) * $x);
+	$result = (((int) ceil($n)) % $x === 0) ? ceil($n) : (round(($n + $x / 2) / $x) * $x);
 	return (int) $result;
 }
 
@@ -10747,7 +10875,8 @@ function getElementProperties($elementType)
 		$element = 'chequereceipt';
 		$subelement = 'cheque';
 		$table_element = 'bordereau_cheque';
-	} elseif ($elementType == 'category') {
+	} elseif ($elementType == 'category' || $elementType == 'categorie') {	// 'categorie': old name, used by link extrafields
+		$element = 'category';
 		$classpath = 'categories/class';
 		$module = 'categorie';
 		$subelement = 'categorie';
@@ -11372,6 +11501,9 @@ function fetchObjectByElement($element_id, $element_type, $element_ref = '', $us
 			$objecttmp = new $className($db);
 			'@phan-var-force CommonObject $objecttmp';
 			/** @var CommonObject $objecttmp */
+			if (empty($objecttmp->module)) {
+				$objecttmp->module = $element_prop['module'];
+			}
 
 			if ($element_id > 0 || !empty($element_ref)) {
 				// Special case for job, there is no ref, it is the id
@@ -11383,10 +11515,6 @@ function fetchObjectByElement($element_id, $element_type, $element_ref = '', $us
 
 				$ret = $objecttmp->fetch($element_id, $element_ref);
 				if ($ret > 0) {
-					if (empty($objecttmp->module)) {
-						$objecttmp->module = $element_prop['module'];
-					}
-
 					if ($useCache > 0) {
 						if (!isset($conf->cache['fetchObjectByElement'][$element_type])) {
 							$conf->cache['fetchObjectByElement'][$element_type] = [];
@@ -11832,6 +11960,14 @@ function dolForgeSQLCriteriaCallback($matches)
 	$newforbiddenfields[] = 'pass_crypted';
 	$newforbiddenfields[] = 'pass_temp';
 	$newforbiddenfields[] = 'api_key';
+	// SQL keywords that return server information without parenthesis (mysql/mariadb/pgsql), so they could be guessed by comparison
+	$newforbiddenfields[] = 'current_user';
+	$newforbiddenfields[] = 'session_user';
+	$newforbiddenfields[] = 'system_user';
+	$newforbiddenfields[] = 'user';
+	$newforbiddenfields[] = 'current_role';
+	$newforbiddenfields[] = 'current_schema';
+	$newforbiddenfields[] = 'current_catalog';
 
 	$operand = preg_replace('/[^a-z0-9\._]/i', '', trim($tmp[0]));
 
@@ -11886,8 +12022,17 @@ function dolForgeSQLCriteriaCallback($matches)
 				$tmpelemarray[$tmpkey] = (float) $tmpelem;
 			} elseif (!empty($dolibarr_allow_unsecured_select_in_extrafields_filter)) {
 				$tmpelemarray[$tmpkey] = preg_replace('/[^a-z0-9_<>=!\s]/i', '', $tmpelem);	// it can be a full subrequest (should be removed in a future as it allows blind SQL injection)
+				// No word of the subrequest must be a forbidden field (it could be guessed by comparison)
+				$tmpwords = preg_split('/[^a-z0-9_]+/', dol_strtolower($tmpelemarray[$tmpkey]), -1, PREG_SPLIT_NO_EMPTY);
+				if (is_array($tmpwords) && !empty($newforbiddenfields) && count(array_intersect($tmpwords, (array) $newforbiddenfields)) > 0) {
+					return '1=1';
+				}
 			} else {
 				$tmpelemarray[$tmpkey] = preg_replace('/[^a-z0-9_]/i', '', $tmpelem);	// it can be a name of field or a substitution variable like '__NOW__'
+				// A field name used as a value must not be a forbidden field (it could be guessed by comparison)
+				if (!empty($newforbiddenfields) && in_array(dol_strtolower($tmpelemarray[$tmpkey]), (array) $newforbiddenfields)) {
+					return '1=1';
+				}
 			}
 		}
 		$tmpescaped2 .= implode(',', $tmpelemarray);
@@ -11913,6 +12058,10 @@ function dolForgeSQLCriteriaCallback($matches)
 			$tmpescaped = (float) $tmpescaped;
 		} else {
 			$tmpescaped = preg_replace('/[^a-z0-9_]/i', '', $tmpescaped);	// it can be a name of field or a substitution variable like '__NOW__'
+			// A field name used as a value must not be a forbidden field (it could be guessed by comparison)
+			if (!empty($newforbiddenfields) && in_array(dol_strtolower($tmpescaped), (array) $newforbiddenfields)) {
+				return '1=1';
+			}
 		}
 	}
 
@@ -12273,12 +12422,30 @@ function getObjectSocId($obj)
 function getListLimitFromScreenHeight()
 {
 	$default = 10;
+	/*
 	if (!empty($_SESSION['dol_screenheight']) && $_SESSION['dol_screenheight'] < 700) {
 		$default = 8;
 	} elseif (!empty($_SESSION['dol_screenheight']) && $_SESSION['dol_screenheight'] < 950) {
 		$default = 10;
 	} elseif (!empty($_SESSION['dol_screenheight']) && $_SESSION['dol_screenheight'] > 1130) {
 		$default = 15;
+	}
+	*/
+	$screenheight = empty($_SESSION['dol_screenheight']) ? 0 : (int) $_SESSION['dol_screenheight'];
+	if ($screenheight > 0) {
+		// Height of viewport, minus the area used by menu, title, buttons, filters, total line, pagination and horizontal scrollbar, divided by the height of one line
+		// A line is 49px (td of table.liste has height 32px + padding 2x8px + border 1px). Overhead measured up to 376px on the customer invoice list.
+		$heightoverhead = 385;
+		$heightline = 49;
+		$nblines = (int) floor(($screenheight - $heightoverhead) / $heightline);
+		// Round down to the nearest allowed value, so the list still fits into the screen
+		$allowedvalues = array(5, 6, 8, 10, 12, 15, 20, 25);
+		$default = $allowedvalues[0];
+		foreach ($allowedvalues as $allowedvalue) {
+			if ($allowedvalue <= $nblines) {
+				$default = $allowedvalue;
+			}
+		}
 	}
 
 	return $default;

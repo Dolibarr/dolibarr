@@ -402,6 +402,13 @@ if ($mode == 'desc') {
 	}
 
 	$text .= '<br><span class="opacitymedium">'.$langs->trans("Version").':</span> '.$version;
+	// If module directory is a git repository, show the ID of its last commit
+	if ($objMod->isCoreOrExternalModule() == 'external' && !empty($dirofmodule)) {
+		$tmpgitcommitid = getGitLastCommitId(preg_replace('/\/core\/modules\/?$/', '', $dirofmodule), 0);
+		if ($tmpgitcommitid) {
+			$text .= ' - <span class="opacitymedium">'.$langs->trans("CurrentCommitID").':</span> <span title="'.dolPrintHTMLForAttribute($tmpgitcommitid).'">'.dolPrintLabel(dol_substr($tmpgitcommitid, 0, 7)).'</span>';
+		}
+	}
 
 	// Show PHP and Dolibarr min/max versions required by module (only when they are defined)
 	$arrayofversionstrings = array();

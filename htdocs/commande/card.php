@@ -286,7 +286,52 @@ if (empty($reshook)) {
 					setEventMessages($object->error, $object->errors, 'errors');
 				}
 			} else {
-				$result = $object->set_reopen($user);
+				// If the order was canceled with the stock option on, the stock was reincremented at cancel time,
+				// so a warehouse is needed to decrease it back: the confirmation popup asks for it.
+				$needstockdecrease = 0;
+				if ($object->status == Commande::STATUS_CANCELED && isModEnabled('stock') && getDolGlobalString('STOCK_CALCULATE_ON_VALIDATE_ORDER')) {
+					if (!getDolGlobalString('STOCK_SUPPORTS_SERVICES')) {
+						$needstockdecrease = $object->hasProductsOrServices(2);
+					} else {
+						$needstockdecrease = $object->hasProductsOrServices(1);
+					}
+				}
+
+				if (empty($needstockdecrease)) {
+					$result = $object->set_reopen($user);
+					if ($result > 0) {
+						setEventMessages($langs->trans('OrderReopened', $object->ref), null);
+					} else {
+						setEventMessages($object->error, $object->errors, 'errors');
+					}
+				}
+				// else: nothing is done here, a warehouse must be selected in the confirmation popup before reopening
+			}
+		}
+	} elseif ($action == 'confirm_reopen' && $confirm == 'yes' && $usercancreate) {
+		// Reopen a canceled order and decrease the stock back in the selected warehouse
+		if ($object->status == Commande::STATUS_CANCELED || $object->status == Commande::STATUS_CLOSED) {
+			$idwarehouse = GETPOSTINT('idwarehouse');
+
+			$qualified_for_stock_change = 0;
+			if (!getDolGlobalString('STOCK_SUPPORTS_SERVICES')) {
+				$qualified_for_stock_change = $object->hasProductsOrServices(2);
+			} else {
+				$qualified_for_stock_change = $object->hasProductsOrServices(1);
+			}
+
+			// Check parameters
+			$error = 0;
+			if ($object->status == Commande::STATUS_CANCELED && isModEnabled('stock') && getDolGlobalString('STOCK_CALCULATE_ON_VALIDATE_ORDER') && $qualified_for_stock_change) {
+				if (!$idwarehouse || $idwarehouse == -1) {
+					$error++;
+					setEventMessages($langs->trans('ErrorFieldRequired', $langs->transnoentitiesnoconv("Warehouse")), null, 'errors');
+					$action = '';
+				}
+			}
+
+			if (!$error) {
+				$result = $object->set_reopen($user, $idwarehouse);
 				if ($result > 0) {
 					setEventMessages($langs->trans('OrderReopened', $object->ref), null);
 				} else {
@@ -1137,7 +1182,7 @@ if (empty($reshook)) {
 		}
 
 		if (!$error && isModEnabled('variants') && $prod_entry_mode != 'free') {
-			if ($combinations = GETPOST('combinations', 'array:alphanohtml')) {
+			if ($combinations = array_filter(GETPOST('combinations', 'array:alphanohtml'))) {
 				//Check if there is a product with the given combination
 				$prodcomb = new ProductCombination($db);
 
@@ -1527,11 +1572,11 @@ if (empty($reshook)) {
 
 			// Check price is not lower than minimum
 			if ($usermustrespectpricemin) {
-				if ($pu_equivalent && $price_min && (((float) price2num($pu_equivalent) * (1 - $remise_percent / 100)) < (float) price2num($price_min)) && $price_base_type == 'HT') {
+				if ((string) $pu_equivalent !== '' && $price_min && (((float) price2num($pu_equivalent) * (1 - $remise_percent / 100)) < (float) price2num($price_min)) && $price_base_type == 'HT') {
 					$mesg = $langs->trans("CantBeLessThanMinPrice", price(price2num($price_min, 'MU'), 0, $langs, 0, 0, -1, $conf->currency));
 					setEventMessages($mesg, null, 'errors');
 					$error++;
-				} elseif ($pu_equivalent_ttc && $price_min_ttc && (((float) price2num($pu_equivalent_ttc) * (1 - $remise_percent / 100)) < (float) price2num($price_min_ttc)) && $price_base_type == 'TTC') {
+				} elseif ((string) $pu_equivalent_ttc !== '' && $price_min_ttc && (((float) price2num($pu_equivalent_ttc) * (1 - $remise_percent / 100)) < (float) price2num($price_min_ttc)) && $price_base_type == 'TTC') {
 					$mesg = $langs->trans("CantBeLessThanMinPriceInclTax", price(price2num($price_min_ttc, 'MU'), 0, $langs, 0, 0, -1, $conf->currency));
 					setEventMessages($mesg, null, 'errors');
 					$error++;
@@ -1614,6 +1659,9 @@ if (empty($reshook)) {
 
 					setEventMessages($object->error, $object->errors, 'errors');
 				}
+			} else {
+				// A check before the insert failed (e.g. price lower than minimum price): close the transaction opened above
+				$db->rollback();
 			}
 		}
 	} elseif ($action == 'updatetitleline' && GETPOSTISSET("save") && $usercancreate && !GETPOST('cancel', 'alpha')) {
@@ -1863,12 +1911,12 @@ if (empty($reshook)) {
 
 			// Check price is not lower than minimum
 			if ($usermustrespectpricemin) {
-				if ($pu_equivalent && $price_min && (((float) price2num($pu_equivalent) * (1 - (float) $remise_percent / 100)) < (float) price2num($price_min)) && $price_base_type == 'HT') {
+				if ((string) $pu_equivalent !== '' && $price_min && (((float) price2num($pu_equivalent) * (1 - (float) $remise_percent / 100)) < (float) price2num($price_min)) && $price_base_type == 'HT') {
 					$mesg = $langs->trans("CantBeLessThanMinPrice", price(price2num($price_min, 'MU'), 0, $langs, 0, 0, -1, $conf->currency));
 					setEventMessages($mesg, null, 'errors');
 					$error++;
 					$action = 'editline';
-				} elseif ($pu_equivalent_ttc && $price_min_ttc && (((float) price2num($pu_equivalent_ttc) * (1 - (float) $remise_percent / 100)) < (float) price2num($price_min_ttc)) && $price_base_type == 'TTC') {
+				} elseif ((string) $pu_equivalent_ttc !== '' && $price_min_ttc && (((float) price2num($pu_equivalent_ttc) * (1 - (float) $remise_percent / 100)) < (float) price2num($price_min_ttc)) && $price_base_type == 'TTC') {
 					$mesg = $langs->trans("CantBeLessThanMinPriceInclTax", price(price2num($price_min_ttc, 'MU'), 0, $langs, 0, 0, -1, $conf->currency));
 					setEventMessages($mesg, null, 'errors');
 					$error++;
@@ -2748,7 +2796,7 @@ if ($action == 'create' && $usercancreate) {
 			// TODO for compatibility
 			if ($origin == 'contrat') {
 				// Calcul contrat->price (HT), contrat->total (TTC), contrat->tva
-				$objectsrc->update_price(1);
+				$objectsrc->update_price(1, 'auto', 1, $mysoc);	// Totals are only needed in memory: the contract table has no tva/multicurrency columns
 			}
 
 			print "\n<!-- " . $classname . " info -->\n";
@@ -3062,6 +3110,30 @@ if ($action == 'create' && $usercancreate) {
 		// Confirmation of closing
 		if ($action == 'shipped') {
 			$formconfirm = $form->formconfirm(dolBuildUrl($_SERVER["PHP_SELF"], ['id' => $object->id]), $langs->trans('CloseOrder'), $langs->trans('ConfirmCloseOrder'), 'confirm_shipped', '', 0, 1);
+		}
+
+		// Confirmation of reopening a canceled order
+		// The stock was reincremented at cancel time, so a warehouse is needed to decrease it back
+		if ($action == 'reopen' && $object->status == Commande::STATUS_CANCELED && !getDolGlobalInt('ORDER_REOPEN_TO_DRAFT')) {
+			$qualified_for_stock_change = 0;
+			if (!getDolGlobalString('STOCK_SUPPORTS_SERVICES')) {
+				$qualified_for_stock_change = $object->hasProductsOrServices(2);
+			} else {
+				$qualified_for_stock_change = $object->hasProductsOrServices(1);
+			}
+
+			if (isModEnabled('stock') && getDolGlobalString('STOCK_CALCULATE_ON_VALIDATE_ORDER') && $qualified_for_stock_change) {
+				$langs->load("stocks");
+				$forcecombo = 0;
+				if ($conf->browser->name == 'ie') {
+					$forcecombo = 1; // There is a bug in IE10 that make combo inside popup crazy
+				}
+				$formquestion = array(
+					array('type' => 'other', 'name' => 'idwarehouse', 'label' => $langs->trans("SelectWarehouseForStockDecrease"), 'value' => $formproduct->selectWarehouses(GETPOSTINT('idwarehouse') ? GETPOSTINT('idwarehouse') : 'ifone', 'idwarehouse', '', 1, 0, 0, '', 0, $forcecombo))
+				);
+
+				$formconfirm = $form->formconfirm(dolBuildUrl($_SERVER["PHP_SELF"], ['id' => $object->id]), $langs->trans('ReOpen'), $langs->trans('ConfirmReOpenOrder', $object->ref), 'confirm_reopen', $formquestion, 0, 1);
+			}
 		}
 
 		// Confirmation of cancellation
@@ -3989,9 +4061,9 @@ if ($action == 'create' && $usercancreate) {
 				$useonlinepayment = 0;
 			}
 			if ($object->status != Commande::STATUS_DRAFT && $useonlinepayment) {
-				print '<br><!-- Link to pay -->';
+				print '<div class="showlinktopay"><br><!-- Link to pay -->';
 				require_once DOL_DOCUMENT_ROOT . '/core/lib/payments.lib.php';
-				print showOnlinePaymentUrl('order', $object->ref) . '<br>';
+				print showOnlinePaymentUrl('order', $object->ref) . '<br></div>';
 			}
 
 			// Show online signature link

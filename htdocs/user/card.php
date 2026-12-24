@@ -90,7 +90,7 @@ $backtopage = GETPOST('backtopage');
 $backtopageforcancel = GETPOST('backtopageforcancel');
 $forcepasswordchange = GETPOSTINT('forcepasswordchange');
 
-if (empty($id) && $action != 'add' && $action != 'create') {
+if (empty($id) && $action != 'add' && $action != 'create' && $action!='adduserldap') {
 	$id = $user->id;
 }
 
@@ -150,6 +150,15 @@ if (getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && $conf->entity > 1) {
 	$permissiontocloneuser = false;
 }
 
+// Can manage users only in master entity if transverse mode is used (except superadmin), like the user list and the group card do
+if (getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && $conf->entity > 1 && !empty($user->entity)) {
+	$permissiontoadd = false;
+	$permissiontoedit = false;
+	$permissiontodisable = false;
+	$permissiontoreadgroup = false;
+	$permissiontoeditgroup = false;
+}
+
 if ($user->id != $id && !$permissiontoread) {
 	accessforbidden();
 }
@@ -164,9 +173,31 @@ if ($id > 0) {
 	// $user is the current logged user, $id is the user we want to edit
 	$permissiontoedit = ((($user->id == $id) && $user->hasRight("user", "self", "write")) || (($user->id != $id) && $user->hasRight("user", "user", "write"))) && (empty($user->socid) || $user->socid == $object->socid);
 	$permissiontoeditpasswordandsee = ((($user->id == $id) && $user->hasRight("user", "self", "password")) || (($user->id != $id) && $user->hasRight("user", "user", "password") && $user->admin))&& (empty($user->socid) || $user->socid == $object->socid);
-	$permissiontoeditpasswordandsend = ((($user->id == $id) && $user->hasRight("user", "self", "password")) || (($user->id != $id) && $user->hasRight("user", "user", "password")))&& (empty($user->socid) || $user->socid == $object->socid);
+	$permissiontoeditpasswordandsend = ((($user->id == $id) && $user->hasRight("user", "self", "password")) || (($user->id != $id) && $user->hasRight("user", "user", "password")))&& (empty($user->socid) || $user->socid == $object->socid) && (empty($object->admin) || !empty($user->admin));
+}
+// Users are shared in transverse mode, so other users can be managed only from the master entity (same rule as user/list.php)
+if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && $conf->entity > 1 && !empty($user->entity)) {
+	$permissiontoadd = false;
+	$permissiontodisable = false;
+	if ($user->id != $id) {
+		$permissiontoedit = false;
+		$permissiontoeditpasswordandsee = false;
+		$permissiontoeditpasswordandsend = false;
+	}
 }
 
+// The API key of a user authenticates both the REST API and the MCP server of the AI module
+$apikeyforapi = isModEnabled('api');
+$apikeyformcp = (isModEnabled('ai') && getDolGlobalString('AI_MCP_ENABLED'));
+$apikeyenabled = ($apikeyforapi || $apikeyformcp);
+$apikeylabel = ($apikeyforapi ? ($apikeyformcp ? 'ApiKeyForApiOrMcp' : 'ApiKeyForApi') : 'ApiKeyForMcp');
+$apicountlabel = ($apikeyforapi ? ($apikeyformcp ? 'TotalAPIOrMCPCall' : 'TotalAPICall') : 'TotalMCPCall');
+
+$permissiontoeditextra = $permissiontoedit;
+if (GETPOST('attribute', 'aZ09') && !empty($extrafields->attributes[$object->table_element]['perms'][GETPOST('attribute', 'aZ09')])) {
+	// For action 'update_extras', is there a specific permission set for the attribute to update
+	$permissiontoeditextra = dol_eval((string) $extrafields->attributes[$object->table_element]['perms'][GETPOST('attribute', 'aZ09')]);
+}
 // Permission to read salary and hourly rate
 $permissiontoseesalary = (empty($user->socid) && (
 	(isModEnabled('salaries') && $user->hasRight("salaries", "read") && ($id == 0 || in_array($id, $childids)))		// If user is a manager of employee
@@ -193,7 +224,7 @@ if (empty($reshook)) {
 
 	if (empty($backtopage) || ($cancel && empty($id))) {
 		if (empty($backtopage) || ($cancel && strpos($backtopage, '__ID__'))) {
-			if (empty($id) && (($action != 'add' && $action != 'create') || $cancel)) {
+			if (empty($id) && (($action != 'add' && $action != 'create' && $action!='adduserldap') || $cancel)) {
 				$backtopage = $backurlforlist;
 			} else {
 				$backtopage = DOL_URL_ROOT.'/user/card.php?id='.((!empty($id) && $id > 0) ? $id : '__ID__');
@@ -416,6 +447,7 @@ if (empty($reshook)) {
 			$db->begin();
 
 			$id = $object->create($user);
+
 			if ($id > 0) {
 				$resPass = 0;
 				if (GETPOST('password', 'password')) {
@@ -496,6 +528,13 @@ if (empty($reshook)) {
 				$object->fetch($id);
 
 				$object->oldcopy = clone $object;  // @phan-suppress-current-line PhanTypeMismatchProperty
+
+				if ($object->admin && empty($user->admin) && $user->id != $object->id) {
+					// If user to edit is an admin user and if logged user is not admin, we deny the operation.
+					$error++;
+					setEventMessages($langs->trans("OnlyAdminUsersCanEditAdminUsers"), null, 'errors');
+					$action = "edit";
+				}
 
 				$db->begin();
 
@@ -650,7 +689,10 @@ if (empty($reshook)) {
 					}
 				}
 
-				if (!$error && GETPOSTISSET('contactid')) {
+				// The contactid and socid fields are shown only when an admin edits another user, so we
+				// process them only in that case, to prevent a user with the self write right from
+				// linking his own account to any third party.
+				if (!$error && GETPOSTISSET('contactid') && !empty($user->admin) && $user->id != $object->id) {
 					$contactid = GETPOSTINT('contactid');
 					$socid = GETPOSTINT('socid');
 
@@ -770,7 +812,7 @@ if (empty($reshook)) {
 				}
 
 				// The API key field is shown in edit form to a user allowed to change only their password, so they can also renew (revoke) it
-				if (isModEnabled('api') && !getDolGlobalString('API_IN_TOKEN_TABLE') && GETPOSTISSET("api_key")) {
+				if ($apikeyenabled && !getDolGlobalString('API_IN_TOKEN_TABLE') && GETPOSTISSET("api_key")) {
 					$newapikey = trim(GETPOST("api_key", 'alphanohtml'));
 					if ($newapikey != $object->api_key) {
 						$ret = $object->setValueFrom('api_key', ($newapikey ? dolEncrypt($newapikey, '', '', 'dolibarr') : ''), '', null, 'text', '', $user);
@@ -782,6 +824,31 @@ if (empty($reshook)) {
 					}
 				}
 			}
+		}
+	}
+
+	// Update extrafields
+	if ($action == 'update_extras' && $permissiontoeditextra) {
+		$object->oldcopy = dol_clone($object, 2);   // @phan-suppress-current-line PhanTypeMismatchProperty
+
+		$attribute_name = GETPOST('attribute', 'aZ09');
+
+		// Fill array 'array_options' with data from update form
+		$ret = $extrafields->setOptionalsFromPost(null, $object, $attribute_name);
+		if ($ret < 0) {
+			$error++;
+		}
+
+		if (!$error) {
+			$result = $object->updateExtraField($attribute_name, 'USER_MODIFY');
+			if ($result < 0) {
+				setEventMessages($object->error, $object->errors, 'errors');
+				$error++;
+			}
+		}
+
+		if ($error) {
+			$action = 'edit_extras';
 		}
 	}
 
@@ -1353,10 +1420,10 @@ if ($action == 'create' || $action == 'adduserldap') {
 	}
 
 	if (!getDolGlobalString('API_IN_TOKEN_TABLE')) {
-		if (isModEnabled('api')) {
+		if ($apikeyenabled) {
 			// API key
 			//$generated_password = getRandomPassword(false);
-			print '<tr><td>'.$langs->trans("ApiKey").'</td>';
+			print '<tr><td>'.$langs->trans($apikeylabel).'</td>';
 			print '<td>';
 			print '<input class="minwidth300 maxwidth400 widthcentpercentminusx" minlength="12" maxlength="128" type="text" id="api_key" name="api_key" value="'.GETPOST('api_key', 'alphanohtml').'" autocomplete="off" spellcheck="false">';
 			if (!empty($conf->use_javascript_ajax)) {
@@ -2179,16 +2246,16 @@ if ($action == 'create' || $action == 'adduserldap') {
 				if ($totpenrollment !== null) {
 					print '<span class="badge badge-status4 badge-status">'.$langs->trans("Enabled").'</span>';
 					if (!is_array($totpenrollment)) {
-						print ' '.img_warning($langs->trans("TOTPUnreadableEnrollment"));
+						print ' '.$form->textwithpicto('', $langs->trans("TOTPUnreadableEnrollment"), 1, 'warning', '', 0, 3, 'totpunreadableonsmartphone');
 					}
 					if (dolTotpIsDisabledByConf()) {
-						print ' '.img_warning($langs->trans("TOTPDisabledByConf"));
+						print ' '.$form->textwithpicto('', $langs->trans("TOTPDisabledByConf"), 1, 'warning', '', 0, 3, 'totpdisabledbyconfonsmartphone');
 					}
 				} else {
 					print '<span class="opacitymedium">'.$langs->trans("Disabled").'</span>';
 					require_once DOL_DOCUMENT_ROOT.'/core/lib/passkey.lib.php';
 					if (dolTotpIsRequired($db, $object) && !passkeyUserHasPasskey($db, $object->id)) {	// A passkey fulfills the requirement too
-						print ' '.img_warning($langs->trans("TOTPRequiredNotSetUp"));
+						print ' '.$form->textwithpicto('', $langs->trans("TOTPRequiredNotSetUp"), 1, 'warning', '', 0, 3, 'totprequiredonsmartphone');
 					}
 				}
 				print '<div class="left inline-block">';
@@ -2252,8 +2319,8 @@ if ($action == 'create' || $action == 'adduserldap') {
 			}
 
 			// Token for API
-			if (isModEnabled('api') && ($user->id == $id || $user->admin)) {
-				print '<tr class="nooddeven"><td>'.$langs->trans("ApiKey").'</td>';
+			if ($apikeyenabled && ($user->id == $id || $user->admin)) {
+				print '<tr class="nooddeven"><td>'.$langs->trans($apikeylabel).'</td>';
 				print '<td>';
 				if (getDolGlobalString('API_IN_TOKEN_TABLE')) {
 					print '<div class="centpercent display-flex">';
@@ -2273,8 +2340,8 @@ if ($action == 'create' || $action == 'adduserldap') {
 						print '</span>';
 					}
 					if ($object->api_key && (getDolGlobalString('API_ENABLE_COUNT_CALLS') || !empty($dolibarr_api_count_always_enabled))) {
-						print '<span class="badge badge-info marginleftonly marginrightonly" title="'.$langs->trans("TotalAPICall").'">';
-						print getDolUserInt('API_COUNT_CALL');
+						print '<span class="badge badge-info marginleftonly marginrightonly" title="'.$langs->trans($apicountlabel).'">';
+						print getDolUserInt('API_COUNT_CALL', 0, $object);
 						print '</span>';
 					}
 				}
@@ -2912,8 +2979,8 @@ if ($action == 'create' || $action == 'adduserldap') {
 
 			// API key
 			if (!getDolGlobalString('API_IN_TOKEN_TABLE')) {
-				if (isModEnabled('api')) {
-					print '<tr><td>'.$langs->trans("ApiKey").'</td>';
+				if ($apikeyenabled) {
+					print '<tr><td>'.$langs->trans($apikeylabel).'</td>';
 					print '<td>';
 					if ($permissiontoeditpasswordandsee) {
 						print '<input class="minwidth300 maxwidth400 widthcentpercentminusx" minlength="12" maxlength="128" type="text" id="api_key" name="api_key" value="'.$object->api_key.'" autocomplete="off" spellcheck="false">';
@@ -3401,7 +3468,7 @@ if ($action == 'create' || $action == 'adduserldap') {
 include_once DOL_DOCUMENT_ROOT.'/core/lib/security2.lib.php';
 $usegenericrule = getDolGlobalString('USER_PASSWORD_GENERATED') == 'none' ? 2 : 0;	// 2=Generic password of 16 chars
 print dolJSToSetRandomPassword('password', 'generate_password', $usegenericrule);
-if (isModEnabled('api')) {
+if ($apikeyenabled) {
 	print dolJSToSetRandomPassword('api_key', 'generate_api_key', 1);
 }
 

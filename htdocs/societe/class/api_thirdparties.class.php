@@ -29,6 +29,7 @@
 use Luracast\Restler\RestException;
 
 require_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/societe/class/societestats.class.php';
 
 /**
  * API class for thirdparties
@@ -53,6 +54,11 @@ class Thirdparties extends DolibarrApi
 	public $company;
 
 	/**
+	 * @var SocieteStats|null Statistics helper
+	 */
+	public $societestats;
+
+	/**
 	 * Constructor
 	 */
 	public function __construct()
@@ -67,6 +73,9 @@ class Thirdparties extends DolibarrApi
 		require_once DOL_DOCUMENT_ROOT.'/core/class/notify.class.php';
 
 		$this->company = new Societe($this->db);
+		if (is_object(DolibarrApiAccess::$user)) {
+			$this->societestats = new SocieteStats($this->db, DolibarrApiAccess::$user);
+		}
 
 		if (getDolGlobalString('SOCIETE_EMAIL_MANDATORY')) {
 			static::$FIELDS[] = 'email';
@@ -80,7 +89,7 @@ class Thirdparties extends DolibarrApi
 	 *
 	 * @since	3.8.0	Initial implementation
 	 *
-	 * @param	int		$id				ID of the third party to load
+	 * @param	int		$id				ID of the third party to load (use 0 to get a specimen record)
 	 * @return	Object					Object with cleaned properties
 	 *
 	 * @throws	RestException
@@ -137,6 +146,7 @@ class Thirdparties extends DolibarrApi
 	 *
 	 * @since	3.8.0	Initial implementation
 	 * @since	21.0.0	Data pagination
+	 * @since	25.0.0	Parameter count
 	 *
 	 * @param	string	$sortfield			Sort field
 	 * @param	string	$sortorder			Sort order
@@ -147,16 +157,17 @@ class Thirdparties extends DolibarrApi
 	 * @param	string	$sqlfilters			Other criteria to filter answers separated by a comma. Syntax example "((t.nom:like:'TheCompany%') or (t.name_alias:like:'TheCompany%')) and (t.datec:<:'20160101')"
 	 * @param	string	$properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param	bool	$pagination_data	If this parameter is set to true, the response will include pagination data. The default value is false. Page starts from 0*
+	 * @param	int		$count				Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return	array						Array of third party objects
-	 * @phan-return Societe[]|array{data:Societe[],pagination:array{total:int,page:int,page_count:int,limit:int}}
-	 * @phpstan-return Societe[]|array{data:Societe[],pagination:array{total:int,page:int,page_count:int,limit:int}}
+	 * @phan-return Societe[]|array{data:Societe[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
+	 * @phpstan-return Societe[]|array{data:Societe[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
 	 *
 	 * @throws RestException 400
 	 * @throws RestException 403
 	 * @throws RestException 404
 	 * @throws RestException 503
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $mode = 0, $category = 0, $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $mode = 0, $category = 0, $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		$obj_ret = array();
 
@@ -227,6 +238,11 @@ class Thirdparties extends DolibarrApi
 		//this query will return total thirdparties with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
 
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
+
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
 			if ($page < 0) {
@@ -254,7 +270,12 @@ class Thirdparties extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve third parties : '.$this->db->lasterror());
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('t' => 'societe'));
+			if ($errorcol !== '') {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
+			dol_syslog(__METHOD__.' SQL error when retrieving third parties list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieve third parties');
 		}
 		if (!count($obj_ret)) {
 			$message = '';
@@ -298,6 +319,44 @@ class Thirdparties extends DolibarrApi
 	}
 
 	/**
+	 * Return statistics on third parties grouped by a dimension
+	 *
+	 * @since	25.0.0	Initial implementation
+	 *
+	 * @param	string	$dimension	Grouping dimension: country, region, state, town or month
+	 * @param	int		$year		Year used only with dimension=month (0 = all years, grouped by year)
+	 * @param	int		$format		Month label format used only with dimension=month and year>0: 0=translated name, 1=month number, 2=first letter
+	 * @return	array<int, mixed>	Array of statistics
+	 *
+	 * @url		GET		stats
+	 *
+	 * @throws	RestException	400	Invalid dimension
+	 * @throws	RestException	403	Access denied
+	 */
+	public function getStats($dimension = 'country', $year = 0, $format = 1)
+	{
+		if (!is_object(DolibarrApiAccess::$user) || !DolibarrApiAccess::$user->hasRight('societe', 'lire')) {
+			throw new RestException(403);
+		}
+		// Geographical statistics are on all third parties: external users are not allowed, as on the stats page
+		if (DolibarrApiAccess::$user->socid > 0) {
+			throw new RestException(403);
+		}
+
+		$dimension = dol_strtolower((string) $dimension);
+		$allowed = array('country', 'region', 'state', 'town', 'month');
+		if (!in_array($dimension, $allowed, true)) {
+			throw new RestException(400, 'Invalid dimension. Allowed values: '.implode(', ', $allowed));
+		}
+
+		if (!is_object($this->societestats)) {
+			$this->societestats = new SocieteStats($this->db, DolibarrApiAccess::$user);
+		}
+
+		return $this->societestats->getByDimension($dimension, (int) $year, (int) $format);
+	}
+
+	/**
 	 * Create a third party
 	 *
 	 * @since	3.8.0	Initial implementation
@@ -327,6 +386,8 @@ class Thirdparties extends DolibarrApi
 
 		// Check mandatory fields
 		$result = $this->_validate($request_data);
+
+		$request_data = $this->_mapDeprecatedProfIdFields($request_data);
 
 		foreach ($request_data as $field => $value) {
 			if ($field === 'caller') {
@@ -387,6 +448,8 @@ class Thirdparties extends DolibarrApi
 		if (!DolibarrApi::_checkAccessToResource('societe', $this->company->id)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
+
+		$request_data = $this->_mapDeprecatedProfIdFields($request_data);
 
 		foreach ($request_data as $field => $value) {
 			if ($field == 'id') {
@@ -1705,6 +1768,9 @@ class Thirdparties extends DolibarrApi
 			$notification->$field = $this->_checkValForAPI($field, $value, $notification);
 		}
 
+		// The notification must remain attached to the thirdparty of the resource
+		$notification->socid = $id;
+
 		$event = $notification->event;
 		if (!$event) {
 			throw new RestException(500, 'Error creating Thirdparty Notification, request_data missing event');
@@ -1786,6 +1852,9 @@ class Thirdparties extends DolibarrApi
 			}
 			$notification->$field = $this->_checkValForAPI($field, $value, $notification);
 		}
+
+		// The notification must remain attached to the thirdparty of the resource
+		$notification->socid = $id;
 
 		$event = $notification->event;
 		$socid = $notification->socid;
@@ -2032,6 +2101,9 @@ class Thirdparties extends DolibarrApi
 			$account->$field = $this->_checkValForAPI('extrafields', $value, $account);
 		}
 
+		// The bank account must remain attached to the thirdparty of the resource
+		$account->socid = $id;
+
 		if ($account->create(DolibarrApiAccess::$user) < 0) {
 			throw new RestException(500, 'Error creating Company Bank account');
 		}
@@ -2099,6 +2171,9 @@ class Thirdparties extends DolibarrApi
 
 			$account->$field = $this->_checkValForAPI($field, $value, $account);
 		}
+
+		// The bank account must remain attached to the thirdparty of the resource
+		$account->socid = $id;
 
 		if (empty($account->rum)) {
 			require_once DOL_DOCUMENT_ROOT.'/compta/prelevement/class/bonprelevement.class.php';
@@ -2765,6 +2840,31 @@ class Thirdparties extends DolibarrApi
 		unset($object->fk_delivery_address); // deprecated feature
 
 		return $object;
+	}
+
+	/**
+	 * Replace the deprecated keys siren, siret and ape by idprof1, idprof2 and idprof3.
+	 * Societe::create() and Societe::update() save only the idprofX properties.
+	 * If a request sends both keys, the idprofX value is kept.
+	 *
+	 * @param ?array<string,string> $request_data   Request data
+	 * @return array<string,string>                Request data with the deprecated keys replaced
+	 */
+	private function _mapDeprecatedProfIdFields($request_data)
+	{
+		if ($request_data === null) {
+			return array();
+		}
+		$deprecatedfields = array('siren' => 'idprof1', 'siret' => 'idprof2', 'ape' => 'idprof3');
+		foreach ($deprecatedfields as $deprecatedfield => $field) {
+			if (array_key_exists($deprecatedfield, $request_data)) {
+				if (!array_key_exists($field, $request_data)) {
+					$request_data[$field] = $request_data[$deprecatedfield];
+				}
+				unset($request_data[$deprecatedfield]);
+			}
+		}
+		return $request_data;
 	}
 
 	/**

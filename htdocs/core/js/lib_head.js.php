@@ -223,8 +223,8 @@ var select2arrayoflanguage = {
 	inputTooShort: function (input) {
 		var n = input.minimum;
 		/*console.log(input); console.log(input.minimum);*/
-		if (n > 1) return <?php echo "'".dol_escape_js($langs->transnoentitiesnoconv("Select2Enter"))." '"; ?> + n + <?php echo "'".dol_escape_js($langs->transnoentitiesnoconv("Select2MoreCharacters"))."'"; ?>;
-			else return <?php echo "'".dol_escape_js($langs->transnoentitiesnoconv("Select2Enter"))." '"; ?> + n + <?php echo "'".dol_escape_js($langs->transnoentitiesnoconv("Select2MoreCharacter"))."'"; ?>
+		if (n > 1) return <?php echo "'".dol_escape_js($langs->transnoentitiesnoconv("Select2Enter"))." '"; ?> + n + <?php echo "' ".dol_escape_js($langs->transnoentitiesnoconv("Select2MoreCharacters"))."'"; ?>;
+			else return <?php echo "'".dol_escape_js($langs->transnoentitiesnoconv("Select2Enter"))." '"; ?> + n + <?php echo "' ".dol_escape_js($langs->transnoentitiesnoconv("Select2MoreCharacter"))."'"; ?>
 		},
 	loadMore: function (pageNumber) { return <?php echo "'".dol_escape_js($langs->transnoentitiesnoconv("Select2LoadingMoreResults"))."'"; ?>; },
 	searching: function () { return <?php echo "'".dol_escape_js($langs->transnoentitiesnoconv("Select2SearchInProgress"))."'"; ?>; }
@@ -705,34 +705,24 @@ function setConstant(url, code, input, entity, strict, forcereload, userid, toke
 		}
 
 		if (forcereload) {
-			var url = window.location.href;
+			var url = new URL(window.location.href);
+			url.hash = '';							/* remove fragment so new params are added into query string and not into fragment (a change of fragment only does not reload the page) */
 
 			/* reset action param */
-			url = url.replace(/action=\w+/g, '');
+			url.searchParams.delete('action');
 
 			/* reset dol_resetcache param */
-			if (url.indexOf('dol_resetcache') < 0) {
-				if (url.indexOf('?') > -1) {
-					url = url + "&dol_resetcache=1";
-				} else {
-					url = url + "?dol_resetcache=1";
-				}
-			}
+			url.searchParams.set('dol_resetcache', '1');
 
 			/* reset page_y param */
-			var page_y = $(document).scrollTop();
-			url = url.replace(/page_y=\d+/g, '');
+			var page_y = $(dolGetMainScrollElement()).scrollTop();
+			url.searchParams.delete('page_y');
 			if (page_y > 0) {
-				if (url.indexOf('?') > -1) {
-					url = url + "&page_y="+page_y;
-				} else {
-					url = url + "?page_y="+page_y;
-				}
+				url.searchParams.set('page_y', page_y);
 			}
-			url = url.replace(/&&+/, '&');
-			console.log("url ro redirect = "+url);
+			console.log("url to redirect = "+url.toString());
 
-			window.location.href = url;
+			window.location.href = url.toString();
 			//location.reload();
 			return false;
 		}
@@ -817,27 +807,17 @@ function delConstant(url, code, input, entity, strict, forcereload, userid, toke
 		}
 
 		if (forcereload) {
-			var url = window.location.href;
-			if (url.indexOf('dol_resetcache') < 0) {
-				if (url.indexOf('?') > -1) {
-					url = url + "&dol_resetcache=1";
-				} else {
-					url = url + "?dol_resetcache=1";
-				}
-			}
-			var page_y = $(document).scrollTop();
-			url = url.replace(/page_y=\d+/g, '');
+			var url = new URL(window.location.href);
+			url.hash = '';							/* remove fragment so new params are added into query string and not into fragment (a change of fragment only does not reload the page) */
+			url.searchParams.set('dol_resetcache', '1');
+			var page_y = $(dolGetMainScrollElement()).scrollTop();
+			url.searchParams.delete('page_y');
 			if (page_y > 0) {
-				if (url.indexOf('?') > -1) {
-					url = url + "&page_y="+page_y;
-				} else {
-					url = url + "?page_y="+page_y;
-				}
+				url.searchParams.set('page_y', page_y);
 			}
-			url = url.replace(/&&+/, '&');
-			console.log("url ro redirect = "+url);
+			console.log("url to redirect = "+url.toString());
 
-			window.location.href = url;
+			window.location.href = url.toString();
 			//location.reload();
 			return false;
 		}
@@ -1092,6 +1072,17 @@ function document_preview(file, type, title)
 
 	console.log("document_preview A click was done: file="+file+", type="+type+", title="+title);
 
+	/* If we are into an iframe (like the media manager opened into a dialog popup), we show the preview into the parent window so the modal overlay covers the whole screen */
+	try {
+		if (window.parent && window.parent !== window && typeof window.parent.document_preview === 'function' && window.parent.jQuery && window.parent.jQuery("#dialogforpopup").length > 0) {
+			console.log("document_preview We are into an iframe, so we show the preview into the parent window");
+			window.parent.document_preview(new URL(file, window.location.href).href, type, title);
+			return;
+		}
+	} catch (e) {
+		console.log("document_preview Parent window is not reachable, so we show the preview into the current window");
+	}
+
 	if ($.inArray(type, ValidImageTypes) < 0) {
 		/* Not an image */
 		var object_width = '100%';
@@ -1201,6 +1192,40 @@ function getParameterByName(name, valueifnotfound)
 	var regex = new RegExp("[\\?&]" + name + "=([^&#]*)"),
 		results = regex.exec(location.search);
 	return results === null ? valueifnotfound : decodeURIComponent(results[1].replace(/\+/g, " "));
+}
+
+/*
+ * Fix of the tableDnD plugin for touch screens: it returns viewport coordinates (clientY) for touch events but page coordinates for
+ * mouse events, so drag is wrong and its autoscroll keeps scrolling up. We return page coordinates for touch events too.
+ */
+if (typeof jQuery !== 'undefined' && jQuery.tableDnD && typeof jQuery.tableDnD.mouseCoords === 'function') {
+	var dolTableDnDMouseCoordsOrig = jQuery.tableDnD.mouseCoords;
+	jQuery.tableDnD.mouseCoords = function(e) {
+		if (e.originalEvent && e.originalEvent.changedTouches && e.originalEvent.changedTouches.length > 0) {
+			return {
+				x: e.originalEvent.changedTouches[0].pageX,
+				y: e.originalEvent.changedTouches[0].pageY
+			};
+		}
+		return dolTableDnDMouseCoordsOrig.call(this, e);
+	};
+}
+
+/*
+ * Return the element that scrolls the main area of the page: #id-right when the theme makes it scrollable, else the document
+ *
+ * @return	Element				Element to use with jQuery scrollTop()
+ */
+function dolGetMainScrollElement()
+{
+	var idright = document.getElementById("id-right");
+	if (idright) {
+		var overflowy = window.getComputedStyle(idright).overflowY;
+		if (overflowy == "auto" || overflowy == "scroll") {
+			return idright;
+		}
+	}
+	return document.scrollingElement || document.documentElement;
 }
 
 /*
@@ -1813,7 +1838,11 @@ $(document).on('select2:open', (e) => {
 		if (id.substr(-2) == '[]') {
 			id = id.substr(0,id.length-2);
 		}
-		document.querySelector('input[aria-controls*='+id+']').focus();
+		/* Quote the value: an unquoted id with a dot (like 'u.fk_socpeople') is not a valid CSS selector */
+		const searchinput = document.querySelector('input[aria-controls*="'+id.replace(/["\\]/g, '\\$&')+'"]');
+		if (searchinput) {
+			searchinput.focus();
+		}
 	}
 });
 
@@ -1821,6 +1850,35 @@ $(document).on('select2:open', (e) => {
 	<?php
 }
 ?>
+
+/**
+ * For rtl languages, and for the combo of number of records per page with ltr languages (on the right of the page), align the right edge
+ * of the dropdown of a select2 combo with the right edge of the combo. select2 always positions the dropdown from the left edge of the combo,
+ * so a dropdown larger than the combo overflows on the right. With rtl, the combo of number of records is on the left so we keep this.
+ */
+if (typeof jQuery.fn.on === 'function') {
+	var select2RtlScrollX = 0;
+	$(document).on('select2:opening', function () {
+		select2RtlScrollX = window.scrollX;
+	});
+	$(document).on('select2:open', function (e) {
+		var select2 = $(e.target).data('select2');
+		if (!select2 || !select2.$dropdown || !select2.$container) {
+			return;
+		}
+		if ((window.getComputedStyle(document.body).direction === 'rtl') === select2.$container.hasClass('limit')) {
+			return;
+		}
+		/* Here, select2 has already positioned the dropdown and focused its search field (that may have scrolled the page horizontally) */
+		var $dropdown = select2.$dropdown.find('.select2-dropdown');
+		if (!$dropdown.length) {
+			return;
+		}
+		var delta = $dropdown[0].getBoundingClientRect().right - select2.$container[0].getBoundingClientRect().right;
+		$dropdown.css('margin-left', (parseFloat($dropdown.css('margin-left')) || 0) - delta);
+		window.scrollTo(select2RtlScrollX, window.scrollY);
+	});
+}
 
 
 /**
@@ -1927,7 +1985,8 @@ $(function() {
 	// MAIN_ROW_SINGLECLICK_TOSELECT: when enabled, a plain click anywhere on
 	// a .row-with-select row (not on a link/button/field) also toggles its
 	// checkbox, in addition to the Ctrl/Shift+click behaviour below.
-	let rowSingleClickToSelect = <?php echo getDolGlobalInt('MAIN_ROW_SINGLECLICK_TOSELECT') ? 'true' : 'false'; ?>;
+	// Option is read from a meta tag of the page because this file is cached by the browser.
+	let rowSingleClickToSelect = (jQuery('meta[name="MAIN_ROW_SINGLECLICK_TOSELECT"]').length > 0);
 
 	/**
 	 * @param {jQuery}  el
@@ -2061,6 +2120,9 @@ $(function() {
 
 	let isBlockToChange = function (block) {
 		if (block.hasClass('blockvmenuexpandonhover')) {
+			if (block.data('staycollapsed')) {
+				return false;
+			}
 			return !block.hasClass('blockvmenuexpanded');
 		}
 		return blocks.filter('.blockvmenuexpanded').length > 0;
@@ -2077,22 +2139,114 @@ $(function() {
 	}).on('mouseleave', function () {
 		clearTimeout(hoverTimer);
 		hoverTimer = null;
+		$(this).parent().removeData('staycollapsed');
 	}).on('focusin', function () {
 		activateBlock($(this).parent());
 	});
 
-	/* Click on the arrow expands a collapsed block or collapses an expanded one, instead of following the title link */
+	/* Click on the arrow expands a collapsed block or collapses an expanded one, instead of following the title link.
+	 * When collapsed, the block stays collapsed while the mouse stays on its title. */
 	$('.blockvmenuexpandonhover .menuexpandarrow').on('click', function (e) {
 		let block = $(this).closest('.blockvmenuexpandonhover');
 		e.preventDefault();
 		if (block.hasClass('blockvmenuexpanded')) {
+			block.data('staycollapsed', true);
 			collapseBlocks();
 		} else {
+			block.removeData('staycollapsed');
 			expandBlock(block);
 		}
 	});
 });
 
 }
+
+/*
+ * Allow the drag and drop of jQuery UI sortable components on touch devices (smartphone, webview):
+ * the touch events done on a drag handle (class boxhandle) are converted into the mouse events expected by jQuery UI.
+ */
+(function () {
+	var dolTouchDragInProgress = false;
+
+	function dolTouchToMouseEvent(event, mouseEventType) {
+		var touch = event.changedTouches[0];
+		var mouseEvent = new MouseEvent(mouseEventType, {
+			bubbles: true,
+			cancelable: true,
+			view: window,
+			detail: 1,
+			screenX: touch.screenX,
+			screenY: touch.screenY,
+			clientX: touch.clientX,
+			clientY: touch.clientY,
+			button: 0,
+			buttons: (mouseEventType === 'mouseup' ? 0 : 1)
+		});
+		touch.target.dispatchEvent(mouseEvent);
+	}
+
+	document.addEventListener('touchstart', function (event) {
+		if (event.touches.length !== 1 || !event.target.closest || !event.target.closest('.boxhandle')) {
+			return;
+		}
+		dolTouchDragInProgress = true;
+		event.preventDefault();		/* Avoid the scroll of the page and the mouse events emulated by the browser */
+		dolTouchToMouseEvent(event, 'mouseover');
+		dolTouchToMouseEvent(event, 'mousemove');
+		dolTouchToMouseEvent(event, 'mousedown');
+	}, {passive: false});
+
+	document.addEventListener('touchmove', function (event) {
+		if (!dolTouchDragInProgress) {
+			return;
+		}
+		event.preventDefault();
+		dolTouchToMouseEvent(event, 'mousemove');
+	}, {passive: false});
+
+	function dolTouchEnd(event) {
+		if (!dolTouchDragInProgress) {
+			return;
+		}
+		dolTouchDragInProgress = false;
+		dolTouchToMouseEvent(event, 'mouseup');
+	}
+	document.addEventListener('touchend', dolTouchEnd);
+	document.addEventListener('touchcancel', dolTouchEnd);
+
+	/* In the DoliDroid webview, a move down on a page at top starts the native "swipe to refresh" that reloads the page.
+	   We disable it during a touch on a drag handle or into an inner area already scrolled. */
+	var dolSwipeRefreshDisabled = false;
+
+	function dolIsInScrolledArea(element) {
+		while (element && element !== document.body && element !== document.documentElement) {
+			if (element.scrollTop > 0) {
+				return true;
+			}
+			element = element.parentElement;
+		}
+		return false;
+	}
+
+	document.addEventListener('touchstart', function (event) {
+		if (typeof window.HTMLOUT === 'undefined' || typeof window.HTMLOUT.setSwipeRefreshAllowed === 'undefined') {
+			return;
+		}
+		var target = event.target;
+		if ((target.closest && target.closest('.boxhandle')) || dolIsInScrolledArea(target)) {
+			dolSwipeRefreshDisabled = true;
+			window.HTMLOUT.setSwipeRefreshAllowed(false);
+		}
+	}, {passive: true, capture: true});
+
+	function dolTouchEndSwipe() {
+		if (dolSwipeRefreshDisabled) {
+			dolSwipeRefreshDisabled = false;
+			window.HTMLOUT.setSwipeRefreshAllowed(true);
+		}
+	}
+	document.addEventListener('touchend', dolTouchEndSwipe);
+	document.addEventListener('touchcancel', dolTouchEndSwipe);
+})();
 
 // End of lib_head.js.php
