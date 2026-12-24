@@ -1034,7 +1034,9 @@ class Categorie extends CommonObject
 
 	/**
 	 * Return list of fetched instances of elements having the current category.
-	 * WARNING: Do not use this. It can return an array with a very high number of element making an out of memory. Try by using instead getListForItem() or containing().
+	 * WARNING: Do not use this without $limit (even with $onlyids = 1). It can return an array with a very high number of element making an out of memory.
+	 * Using it with $onlyids = 1 and a $limit is ok. Otherwise, the calling code must be designed differently: get the categories of an object with getListForItem() or containing()
+	 * (the opposite direction), or use a SQL join on the category table to filter objects.
 	 *
 	 * @param   string     	$type       	Type of category ('customer', 'supplier', 'contact', 'product', 'member', 'knowledge_management', ...)
 	 * @param   int        	$onlyids    	Return only ids of objects (consume less memory)
@@ -1055,7 +1057,7 @@ class Categorie extends CommonObject
 		global $user;
 
 		if (empty($onlyids)) {
-			dol_syslog("getObjectsInCateg: This method used with parameter onlyids=0 is deprecated. Try by using instead getListForItem().", LOG_WARNING);
+			dol_syslog("getObjectsInCateg: This method used with parameter onlyids=0 is deprecated. Use onlyids=1 with a limit, or rework the calling code to get the categories of an object with getListForItem() (opposite direction), or use a SQL join to filter.", LOG_WARNING);
 		}
 
 		$objs = array();
@@ -1533,7 +1535,7 @@ class Categorie extends CommonObject
 	/**
 	 * 	Returns all categories
 	 *
-	 *	@param	?int		$type		Type of category (0, 1, ...)
+	 *	@param	int|string|null	$type		Type of category (0, 1, ...) or its code (Categorie::TYPE_SUPPLIER...)
 	 *	@param	boolean		$parent		Just parent categories if true
 	 *	@return	array<int,Categorie>|int<-1,-1>	Table of Object Category, -1 on error
 	 */

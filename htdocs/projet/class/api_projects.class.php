@@ -71,7 +71,7 @@ class Projects extends DolibarrApi
 	 * Return an array with project information
 	 *
 	 * @since	5.0.0	Initial implementation
-	 * @param   int         $id         ID of project
+	 * @param   int         $id         ID of project (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @throws	RestException
@@ -82,7 +82,11 @@ class Projects extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->project->fetch($id);
+		if ($id == 0) {
+			$result = $this->project->initAsSpecimen();
+		} else {
+			$result = $this->project->fetch($id);
+		}
 		if ($result <= 0) {
 			throw new RestException(404, 'Project with supplied id not found');
 		}
@@ -435,11 +439,11 @@ class Projects extends DolibarrApi
 		}
 
 		$result = $this->project->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'project not found');
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('ficheinter', $this->project->id)) {
+		if (!DolibarrApi::_checkAccessToResource('project', $this->project->id)) {
 			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
 		}
 
@@ -474,7 +478,7 @@ class Projects extends DolibarrApi
 
 		$result = $this->project->fetch($id);
 
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Project not found');
 		}
 
@@ -515,7 +519,7 @@ class Projects extends DolibarrApi
 		}
 
 		$result = $this->project->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Project not found');
 		}
 
@@ -556,7 +560,7 @@ class Projects extends DolibarrApi
 		}
 
 		$result = $this->project->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Project not found');
 		}
 
@@ -758,6 +762,18 @@ class Projects extends DolibarrApi
 				continue;
 			}
 
+			if ($field == 'socid' && (int) $value > 0) {
+				$new_socid = (int) $value;
+				$thirdpartytmp = new Societe($this->db);
+				$new_thirdparty_result = $thirdpartytmp->fetch($new_socid);
+				if ($new_thirdparty_result < 1) {
+					throw new RestException(404, 'Thirdparty with id='.$new_socid.' not found or not allowed');
+				}
+				if (!DolibarrApi::_checkAccessToResource('societe', $new_socid)) {
+					throw new RestException(403, 'Access to new thirdparty='.$new_socid.' is not allowed for login '.DolibarrApiAccess::$user->login);
+				}
+			}
+
 			$this->project->$field = $this->_checkValForAPI($field, $value, $this->project);
 		}
 
@@ -784,7 +800,7 @@ class Projects extends DolibarrApi
 			throw new RestException(403);
 		}
 		$result = $this->project->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Project not found');
 		}
 
@@ -833,7 +849,7 @@ class Projects extends DolibarrApi
 			throw new RestException(403);
 		}
 		$result = $this->project->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Project not found');
 		}
 
@@ -933,32 +949,40 @@ class Projects extends DolibarrApi
 			$sql .= " AND c.fk_categorie = ".((int) $category)." AND c.fk_project = t.rowid ";
 		}
 
+		// List of properties we can't filter or sort on, whatever are permissions (to avoid guess by search binary attack).
+		// This includes sensitive properties of table llx_user joined by the request
+		$forbiddenfilterfields = array(
+			'pass',
+			'pass_crypted',
+			'pass_temp',
+			'api_key',
+			'openid',
+			'national_registration_number',
+			'birth',
+			'address',
+			'personal_mobile',
+			'personal_email',
+			'note_private',
+			'iplastlogin',
+			'ippreviouslogin'
+		);
+		// Salary data of user is sensitive payroll data, so it is forbidden if the caller has no permission to read salaries (same rule as for the users API)
+		if (!$canreadsalary) {
+			$forbiddenfilterfields[] = 'salary';
+			$forbiddenfilterfields[] = 'salaryextra';
+			$forbiddenfilterfields[] = 'thm';
+			$forbiddenfilterfields[] = 'tjm';
+		}
+		// Test that sort fields are not forbidden fields
+		foreach (explode(',', (string) $sortfield) as $tmpsortfield) {
+			$tmpsortfield = preg_replace('/^.*\./', '', preg_replace('/[^a-z0-9_\.]/i', '', $tmpsortfield));	// Remove prefix like t. or ef.
+			if (in_array(dol_strtolower($tmpsortfield), $forbiddenfilterfields)) {
+				throw new RestException(403, 'Sorting on field '.$tmpsortfield.' is not allowed');
+			}
+		}
+
 		// Add sql filters
 		if ($sqlfilters) {
-			// List of properties we can't filter on, whatever are permissions (to avoid guess by search binary attack).
-			// This includes sensitive properties of table llx_user joined by the request
-			$forbiddenfilterfields = array(
-				'pass',
-				'pass_crypted',
-				'pass_temp',
-				'api_key',
-				'openid',
-				'national_registration_number',
-				'birth',
-				'address',
-				'personal_mobile',
-				'personal_email',
-				'note_private',
-				'iplastlogin',
-				'ippreviouslogin'
-			);
-			// Salary data of user is sensitive payroll data, so it is forbidden if the caller has no permission to read salaries (same rule as for the users API)
-			if (!$canreadsalary) {
-				$forbiddenfilterfields[] = 'salary';
-				$forbiddenfilterfields[] = 'salaryextra';
-				$forbiddenfilterfields[] = 'thm';
-				$forbiddenfilterfields[] = 'tjm';
-			}
 			$errormessage = '';
 			$sql .= forgeSQLFromUniversalSearchCriteria($sqlfilters, $errormessage, 0, 0, 0, $forbiddenfilterfields);
 			if ($errormessage) {
@@ -1006,6 +1030,7 @@ class Projects extends DolibarrApi
 			$total = $this->_getCountOfRecords($sqlTotals)['count'];
 
 			$tmp = $obj_ret;
+			$obj_ret = [];
 			$obj_ret['data'] = $tmp;
 			$obj_ret['pagination'] = [
 				'total' => (int) $total,
@@ -1115,7 +1140,7 @@ class Projects extends DolibarrApi
 		}
 
 		$result = $this->project->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Project not found');
 		}
 
@@ -1158,7 +1183,7 @@ class Projects extends DolibarrApi
 		}
 
 		$result = $this->project->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Project not found');
 		}
 
@@ -1190,7 +1215,7 @@ class Projects extends DolibarrApi
 		}
 
 		$result = $this->project->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Project not found');
 		}
 
@@ -1218,7 +1243,7 @@ class Projects extends DolibarrApi
 		}
 
 		$result = $this->project->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Project not found');
 		}
 
@@ -1261,7 +1286,7 @@ class Projects extends DolibarrApi
 		}
 
 		$result = $this->project->fetch($id);
-		if (!$result) {
+		if ($result <= 0) {
 			throw new RestException(404, 'Project not found');
 		}
 

@@ -97,6 +97,7 @@ class TicketTest extends CommonClassTest
 		$langs = $this->savlangs;
 		$db = $this->savdb;
 
+		require_once dirname(__FILE__).'/../../htdocs/api/class/api.class.php';	// Parent class DolibarrApi, not loaded by the api class itself
 		require_once dirname(__FILE__).'/../../htdocs/ticket/class/api_tickets.class.php';
 
 		$api = new Tickets();

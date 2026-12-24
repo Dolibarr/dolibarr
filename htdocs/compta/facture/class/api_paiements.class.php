@@ -59,9 +59,9 @@ class Paiements extends DolibarrApi
 	/**
 	 * Get properties of a paiement object
 	 *
-	 * Return an array with paiement information
+	 * Return paiement information, with amounts for visible invoices keyed by invoice ID.
 	 *
-	 * @param	int		$id				ID of paiement
+	 * @param	int		$id				ID of paiement (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 * @phan-return	Paiement			Object with cleaned properties
 	 * @phpstan-return	Paiement			Object with cleaned properties
@@ -71,19 +71,59 @@ class Paiements extends DolibarrApi
 	 *
 	 * @throws RestException 403 Not allowed
 	 * @throws RestException 404 Not found
+	 * @throws RestException 503 System error
 	 */
 	public function get($id)
 	{
-		if (!DolibarrApiAccess::$user->hasRight('facture', 'lire')) {
+		$apiUser = DolibarrApiAccess::$user;
+		if (!$apiUser->hasRight('facture', 'lire')) {
 			throw new RestException(403);
 		}
 
-		$result = $this->paiement->fetch($id);
+		if ($id < 0) {
+			throw new RestException(404, 'Paiement not found');
+		}
+
+		if ($id == 0) {
+			$result = $this->paiement->initAsSpecimen();
+		} else {
+			$result = $this->paiement->fetch($id);
+			if ($result < 0) {
+				throw new RestException(503, 'Error when retrieving payment');
+			}
+		}
 		if (!$result) {
 			throw new RestException(404, 'Paiement not found');
 		}
-		if (!$this->_checkAccessToPaymentForExternalUser((int) $this->paiement->id)) {
+		if ($id > 0 && !$this->_checkAccessToPaymentForExternalUser((int) $this->paiement->id)) {
 			throw new RestException(403, 'Access to this payment not allowed for this user');
+		}
+
+		if ($id > 0) {
+			$sql = 'SELECT pf.fk_facture, pf.amount, pf.multicurrency_amount';
+			$sql .= ' FROM '.$this->db->prefix().'paiement_facture AS pf';
+			$sql .= ' INNER JOIN '.$this->db->prefix().'facture AS f ON f.rowid = pf.fk_facture';
+			$sql .= ' WHERE pf.fk_paiement = '.((int) $id);
+			$sql .= ' AND f.entity IN ('.getEntity('invoice').')';
+			if ($apiUser->socid > 0) {
+				$sql .= ' AND f.fk_soc = '.((int) $apiUser->socid);
+			} elseif (isModEnabled('societe') && !$apiUser->hasRight('societe', 'client', 'voir')) {
+				// Use the same sales representative scope as checkUserAccessToObject() for invoice details.
+				$salesRepresentativeIds = getDolGlobalInt('MAIN_SEE_SUBORDINATES') ? $apiUser->getAllChildIds(1) : array((int) $apiUser->id);
+				$sql .= ' AND EXISTS (SELECT sc.fk_soc FROM '.$this->db->prefix().'societe_commerciaux AS sc';
+				$sql .= ' WHERE sc.fk_soc = f.fk_soc AND sc.fk_user IN ('.$this->db->sanitize(implode(',', $salesRepresentativeIds)).'))';
+			}
+			$resql = $this->db->query($sql);
+			if (!$resql) {
+				throw new RestException(503, 'Error when retrieving payment amounts');
+			}
+			$this->paiement->amounts = array();
+			$this->paiement->multicurrency_amounts = array();
+			while ($obj = $this->db->fetch_object($resql)) {
+				$this->paiement->amounts[$obj->fk_facture] = $obj->amount;
+				$this->paiement->multicurrency_amounts[$obj->fk_facture] = $obj->multicurrency_amount;
+			}
+			$this->db->free($resql);
 		}
 
 		return $this->_cleanObjectDatas($this->paiement);
@@ -134,6 +174,18 @@ class Paiements extends DolibarrApi
 			$sql .= " WHERE pf.fk_paiement = t.rowid AND pf.fk_facture = f.rowid AND f.fk_soc = ".((int) $socid).")";
 			$sql .= " AND NOT EXISTS (SELECT pf2.rowid FROM ".$this->db->prefix()."paiement_facture as pf2, ".$this->db->prefix()."facture as f2";
 			$sql .= " WHERE pf2.fk_paiement = t.rowid AND pf2.fk_facture = f2.rowid AND f2.fk_soc <> ".((int) $socid).")";
+		} elseif (isModEnabled('societe') && !DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir')) {
+			// Case of internal user that is sales representative: restrict to payments linked only to invoices of his thirdparties
+			$apiUser = DolibarrApiAccess::$user;
+			$salesRepresentativeIds = getDolGlobalInt('MAIN_SEE_SUBORDINATES') ? $apiUser->getAllChildIds(1) : array((int) $apiUser->id);
+			$sql .= " AND EXISTS (SELECT pf.rowid FROM ".$this->db->prefix()."paiement_facture as pf, ".$this->db->prefix()."facture as f";
+			$sql .= " WHERE pf.fk_paiement = t.rowid AND pf.fk_facture = f.rowid";
+			$sql .= " AND EXISTS (SELECT sc.fk_soc FROM ".$this->db->prefix()."societe_commerciaux as sc";
+			$sql .= " WHERE sc.fk_soc = f.fk_soc AND sc.fk_user IN (".$this->db->sanitize(implode(',', $salesRepresentativeIds)).")))";
+			$sql .= " AND NOT EXISTS (SELECT pf2.rowid FROM ".$this->db->prefix()."paiement_facture as pf2, ".$this->db->prefix()."facture as f2";
+			$sql .= " WHERE pf2.fk_paiement = t.rowid AND pf2.fk_facture = f2.rowid";
+			$sql .= " AND NOT EXISTS (SELECT sc2.fk_soc FROM ".$this->db->prefix()."societe_commerciaux as sc2";
+			$sql .= " WHERE sc2.fk_soc = f2.fk_soc AND sc2.fk_user IN (".$this->db->sanitize(implode(',', $salesRepresentativeIds)).")))";
 		}
 		if ($sqlfilters) {
 			$errormessage = '';
@@ -260,9 +312,10 @@ class Paiements extends DolibarrApi
 			throw new RestException(403, 'Access to this payment not allowed for this user');
 		}
 
-		if ($this->paiement->delete(DolibarrApiAccess::$user) == 0) {
+		$result = $this->paiement->delete(DolibarrApiAccess::$user);
+		if ($result == 0) {
 			throw new RestException(409, 'Error when deleting Paiement : '.$this->paiement->errorsToString());
-		} elseif ($this->paiement->delete(DolibarrApiAccess::$user) < 0) {
+		} elseif ($result < 0) {
 			throw new RestException(500, 'Error when deleting Paiement : '.$this->paiement->errorsToString());
 		}
 
@@ -290,6 +343,26 @@ class Paiements extends DolibarrApi
 		// phpcs:enable
 		$socid = (int) DolibarrApiAccess::$user->socid;
 		if ($socid <= 0) {
+			// Internal user without the permission to see all thirdparties: the payment
+			// must be linked only to invoices of thirdparties the user is sales representative of
+			$apiUser = DolibarrApiAccess::$user;
+			if (isModEnabled('societe') && !$apiUser->hasRight('societe', 'client', 'voir')) {
+				$salesRepresentativeIds = getDolGlobalInt('MAIN_SEE_SUBORDINATES') ? $apiUser->getAllChildIds(1) : array((int) $apiUser->id);
+				$sql = "SELECT COUNT(*) as nb";
+				$sql .= " FROM ".$this->db->prefix()."paiement_facture as pf, ".$this->db->prefix()."facture as f";
+				$sql .= " WHERE pf.fk_facture = f.rowid AND pf.fk_paiement = ".((int) $paymentid);
+				$sql .= " AND NOT EXISTS (SELECT sc.fk_soc FROM ".$this->db->prefix()."societe_commerciaux as sc";
+				$sql .= " WHERE sc.fk_soc = f.fk_soc AND sc.fk_user IN (".$this->db->sanitize(implode(',', $salesRepresentativeIds))."))";
+				$resql = $this->db->query($sql);
+				if (!$resql) {
+					throw new RestException(503, 'Error when checking access to payment: '.$this->db->lasterror());
+				}
+				$obj = $this->db->fetch_object($resql);
+				$this->db->free($resql);
+				if ($obj && (int) $obj->nb > 0) {
+					return false;
+				}
+			}
 			return true;
 		}
 

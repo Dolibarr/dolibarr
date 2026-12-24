@@ -121,7 +121,7 @@ $search_state = trim(GETPOST("search_state", 'alpha'));
 $search_region = trim(GETPOST("search_region", 'alpha'));
 $search_import_key = GETPOST("search_import_key", 'alpha');
 $search_country = GETPOST("search_country", 'aZ09');
-$search_roles = GETPOST("search_roles", 'array');
+$search_roles = GETPOST("search_roles", 'array:int');
 $search_level = GETPOST("search_level", 'array');
 $search_stcomm = GETPOST('search_stcomm', 'intcomma');
 
@@ -1980,7 +1980,10 @@ while ($i < $imaxinloop) {
 				// Prospect Level
 				case 'p.fk_prospectlevel':
 					print '<td class="center">';
-					print $contactstatic->getLibProspLevel();
+					$labelprospectlevel = $contactstatic->getLibProspLevel();
+					if ($labelprospectlevel) {
+						print '<span class="badge badgeneutral">'.$labelprospectlevel.'</span>';
+					}
 					print "</td>";
 					if (!$i) {
 						$totalarray['nbfield']++;
@@ -2029,8 +2032,8 @@ while ($i < $imaxinloop) {
 
 				// Date creation
 				case 'p.datec':
-					print '<td class="center nowraponall">';
-					print dol_print_date($db->jdate($obj->date_creation), 'dayhour', 'tzuser');
+					print '<td class="center nowraponall celldateheight">';
+					print dolPrintDates($db->jdate($obj->date_creation));
 					print '</td>';
 					if (!$i) {
 						$totalarray['nbfield']++;
@@ -2039,8 +2042,8 @@ while ($i < $imaxinloop) {
 
 				// Date modification
 				case 'p.tms':
-					print '<td class="center nowraponall">';
-					print dol_print_date($db->jdate($obj->date_modification), 'dayhour', 'tzuser');
+					print '<td class="center nowraponall celldateheight">';
+					print dolPrintDates($db->jdate($obj->date_modification));
 					print '</td>';
 					if (!$i) {
 						$totalarray['nbfield']++;

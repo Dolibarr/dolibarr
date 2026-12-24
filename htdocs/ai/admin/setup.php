@@ -126,6 +126,12 @@ foreach ($arrayofai as $ia => $iarecord) {
 		$item->fieldParams['trClass'] = 'iaservice '.$ia;
 		$item->cssClass = 'minwidth100 input'.$ia;
 		$item->helpText = $langs->trans("AI_API_REASONING_EFFORTHelp");
+
+		$item = $formSetup->newItem('AI_API_'.strtoupper($ia).'_TEMPERATURE');
+		$item->nameText = $langs->trans("AI_API_TEMPERATURE").' ('.$ialabel.')';
+		$item->fieldParams['trClass'] = 'iaservice '.$ia;
+		$item->cssClass = 'width100 input'.$ia;
+		$item->helpText = $langs->trans("AI_API_TEMPERATUREHelp");
 	}
 }
 
@@ -190,7 +196,7 @@ if ($action == 'edit') {
 } elseif (!empty($formSetup->items)) {
 	print $formSetup->generateOutput();
 	print '<div class="tabsAction">';
-	print '<a class="butAction" href="'.$_SERVER["PHP_SELF"].'?action=edit&token='.newToken().'">'.$langs->trans("Modify").'</a>';
+	print dolGetButtonAction($langs->trans("Modify"), '', 'edit', $_SERVER["PHP_SELF"].'?action=edit&token='.newToken());
 	print '</div>';
 } else {
 	print $langs->trans("NothingToSetup");

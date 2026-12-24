@@ -175,6 +175,11 @@ if ($action == 'confirm_merge' && $confirm == 'yes' && $user->hasRight('projet',
 			$error++;
 		}
 		if (!$error) {
+			// Security check: the merge copies data from and deletes the origin task, so we must also
+			// check the user has access to the project of the origin task (it can be a private project of another user)
+			restrictedArea($user, 'projet', $task_origin->fk_project, 'projet&project');
+		}
+		if (!$error) {
 			$result = $object->mergeTask($task_origin_id);
 			if ($result < 0) {
 				$error++;
@@ -270,8 +275,9 @@ if ($action == 'remove_file' && $user->hasRight('projet', 'creer')) {
 	require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 
 	$langs->load("other");
-	$upload_dir = $conf->project->dir_output."/".dol_sanitizeFileName($projectstatic->ref)."/".dol_sanitizeFileName($object->ref);
-	$file = $upload_dir.'/'.dol_sanitizeFileName(GETPOST('file'));
+	$upload_dir = $conf->project->multidir_output[$object->entity ?? $conf->entity]."/".dol_sanitizeFileName($projectstatic->ref)."/".dol_sanitizeFileName($object->ref);
+	// The delete link of showdocuments() sends file=<project ref>/<task ref>/<filename>, so we keep only the filename
+	$file = $upload_dir.'/'.dol_sanitizeFileName(basename(GETPOST('file', 'alpha')));
 
 	$ret = dol_delete_file($file, 1);
 	if ($ret) {
@@ -790,7 +796,7 @@ if ($id > 0 || !empty($ref)) {
 					print '<a class="butAction reposition" href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=reopen&token='.newToken().'&withproject='.((int) $withproject).'">'.$langs->trans('ReOpen').'</a>';
 				}
 				//if ($object->status != $object::STATUS_CLOSED) {
-				print '<a class="butAction reposition" href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=edit&token='.newToken().'&withproject='.((int) $withproject).'">'.$langs->trans('Modify').'</a>';
+				print dolGetButtonAction($langs->trans('Modify'), '', 'edit', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=edit&token='.newToken().'&withproject='.((int) $withproject), '', true, ['attr' => ['class' => 'reposition']]);
 				//}
 
 				if ($object->status != $object::STATUS_CLOSED) {
@@ -801,7 +807,7 @@ if ($id > 0 || !empty($ref)) {
 
 				print '<a class="butActionDelete classfortooltip reposition" href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=merge&token='.newToken().'&withproject='.((int) $withproject).'" title="'.$langs->trans("MergeTasks").'">'.$langs->trans('Merge').'</a>';
 			} else {
-				print '<a class="butActionRefused classfortooltip reposition" href="#" title="'.$langs->trans("NotAllowed").'">'.$langs->trans('Modify').'</a>';
+				print dolGetButtonAction($langs->trans("NotAllowed"), $langs->trans('Modify'), 'edit', '', '', -1, ['attr' => ['class' => 'reposition']]);
 			}
 
 			// Delete
