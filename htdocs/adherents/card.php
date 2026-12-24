@@ -657,11 +657,27 @@ if (empty($reshook)) {
 			setEventMessages($langs->trans("ErrorUserPermissionAllowsToLinksToItselfOnly"), null, 'errors');
 		}
 
+		// Check if we need to also synchronize password information to the linked user account,
+		// like the update action does, so the password right is required to change the password of the linked user
+		$nosyncuserpass = 1;	// no by default
+		if (!empty($pass) && $object->user_id > 0) {	// If a password is provided and member is linked to a user
+			$nosyncuserpass = 0;	// We may try to sync password
+			if ($object->user_id == $user->id) {
+				if (!$user->hasRight('user', 'self', 'password')) {
+					$nosyncuserpass = 1; // Disable synchronizing
+				}
+			} else {
+				if (!$user->hasRight('user', 'user', 'password')) {
+					$nosyncuserpass = 1; // Disable synchronizing
+				}
+			}
+		}
+
 		if (!$error) {
 			$db->begin();
 
 			// Create the member
-			$result = $object->create($user);
+			$result = $object->create($user, 0, $nosyncuserpass);
 			if ($result > 0) {
 				// Foundation categories
 				$memcats = GETPOST('memcats', 'array');
