@@ -188,16 +188,16 @@ class pdf_standard_asset extends ModelePDFAsset
 			$hidetop = getDolGlobalString('MAIN_PDF_DISABLE_COL_HEAD_TITLE');
 		}
 
-		if ($conf->asset->dir_output.'/asset') {
+		if ($conf->asset->dir_output) {
 			$object->fetch_thirdparty();
 
 			// Definition of $dir and $file
 			if ($object->specimen) {
-				$dir = $conf->asset->dir_output.'/asset';
+				$dir = $conf->asset->dir_output;
 				$file = $dir."/SPECIMEN.pdf";
 			} else {
 				$objectref = dol_sanitizeFileName($object->ref);
-				$dir = $conf->asset->dir_output.'/asset/'.$objectref;
+				$dir = $conf->asset->dir_output.'/'.$objectref;
 				$file = $dir."/".$objectref.".pdf";
 			}
 			if (!file_exists($dir)) {

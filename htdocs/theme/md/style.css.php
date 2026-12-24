@@ -782,6 +782,9 @@ input.buttonpayment, button.buttonpayment, div.buttonpayment {
 	color: #888 !important;
 	height: 60px;
 }
+.showlinktopay {
+	margin-top: 30px;
+}
 .nofocusvisible:focus-visible {
 	outline: none;
 }
@@ -2016,6 +2019,10 @@ input > ul.attendees {
 	margin-right: 2px;		/* left must be same than right to keep checkbox centered */
 	vertical-align: middle;
 }
+input[type="checkbox"].checkallactions {	/* Higher priority than the generic input[type="checkbox"] rules that have asymmetric margins */
+	margin-left: 2px;
+	margin-right: 2px;
+}
 select.flat.selectlimit {
 	max-width: 75px;
 }
@@ -2280,7 +2287,7 @@ select.flat.selectlimit {
 	margin-bottom: 12px;
 }
 #builddoc_form ~ .showlinkedobjectblock {
-	margin-top: 20px;
+	margin-top: 40px;
 }
 
 /* For the long description of module */
@@ -2671,7 +2678,7 @@ select.widthcentpercentminusxx, span.widthcentpercentminusxx:not(.select2-select
 	.login_vertical_align {
 		padding-left: 0;
 	}
-	.login_table input#username, .login_table input#password, .login_table input#securitycode, .login_table input#totpcode {
+	.login_table input#username, .login_table input#password, .login_table input#securitycode, .login_table input#totpcode, .login_table input#newpassword, .login_table input#newpassword2 {
 		margin-left: 5px !important;
 	}
 	div#login_left, div#login_right {
@@ -2832,6 +2839,10 @@ td.showDragHandle {
 .tdlineupdown {
 	white-space: nowrap;
 	min-width: 10px;
+}
+/* Disable native scroll when touching the drag handle, so drag and drop works on touch screens */
+td.tdlineupdown:has(.linegripimg) {
+	touch-action: none;
 }
 
 
@@ -3834,7 +3845,7 @@ form#login {
 
 	border-top:solid 1px #f8f8f8;
 }
-.login_table input#username, .login_table input#password, .login_table input#securitycode, .login_table input#totpcode{
+.login_table input#username, .login_table input#password, .login_table input#securitycode, .login_table input#totpcode, .login_table input#newpassword, .login_table input#newpassword2 {
 	/* border: none; */
 	/* border-bottom: solid 1px rgba(180,180,180,.4); */
 	padding: 5px;
@@ -3843,7 +3854,7 @@ form#login {
 	margin-top: 5px;
 	margin-bottom: 5px;
 }
-.login_table input#username:focus, .login_table input#password:focus, .login_table input#securitycode:focus, .login_table input#totpcode:focus {
+.login_table input#username:focus, .login_table input#password:focus, .login_table input#securitycode:focus, .login_table input#totpcode:focus, .login_table input#newpassword:focus, .login_table input#newpassword2:focus {
 	outline: none !important;
 }
 .login_table .trinputlogin {
@@ -5047,7 +5058,7 @@ tr#trlinefordates td {
 }
 
 td.linecoldescription {
-	padding: 6px 10px 6px 12px !important;			/* t r b l */
+	padding: 10px 10px 6px 12px !important;			/* t r b l */
 }
 
 table.liste th, table.noborder th, table.noborder tr.liste_titre td, table.noborder tr.box_titre td {
@@ -5630,6 +5641,16 @@ ul.noborder li:nth-child(even):not(.liste_titre) {
 	padding-left: 0px;
 	padding-bottom: 12px;
 }
+/* Empty box used as drop zone to drag&drop widgets (div id boxto_A or boxto_B): we collapse it when not alone into its column, to avoid blank space at bottom of page.
+   It keeps its height only when it is the single content of the column, so an empty column still offers a zone where to drop a widget. */
+div.boxdropzone:not(:only-child) {
+	min-height: 0;
+	padding: 0;
+	margin: 0;
+	border: 0;
+	font-size: 0;
+	line-height: 0;
+}
 .boxstats, .boxstats130 {
 	display: inline-block;
 	margin: 8px;
@@ -5810,6 +5831,21 @@ tr.box_titre td.boxclose {
 }
 img.boxhandle, img.boxclose {
 	padding-left: 5px;
+}
+.boxtitlecontainer {
+	display: flex;
+	align-items: center;
+}
+.boxtitlecontainer .boxtitletext {		/* width 0 + flex-grow: title fills the free space but never enlarges the box */
+	flex: 1 1 0;
+	width: 0;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.boxtitlecontainer div.boxclose {
+	flex: 0 0 auto;
 }
 
 .formboxfilter {
@@ -6280,6 +6316,7 @@ a.impayee:hover { font-weight: bold; color: #550000; }
  */
 
 .opened-dash-board-wrap {
+	margin-top: 14px;
 	margin-bottom: 25px;
 }
 
@@ -6398,7 +6435,7 @@ table.notopnoleftnoright.table-fiche-title {
 	margin-bottom: 15px;
 }
 .fichehalfleft table.table-fiche-title, .fichehalfright table.table-fiche-title {
-	margin-bottom: 8px;
+	margin-bottom: 4px;
 }
 
 /*
@@ -7040,6 +7077,25 @@ td.peruser_holiday_imp {
 .cal_available { background: #0060d450; }
 .cal_chosen { background: #0060d4; }
 
+<?php
+if (getDolGlobalString('THEME_DARKMODEENABLED')) {
+	print "/* For dark mode */\n";
+	if (getDolGlobalInt('THEME_DARKMODEENABLED') != 2) {
+		print "@media (prefers-color-scheme: dark) {";	// To test, click on the 3 dots menu, then Other options then Display then emulate prefer-color-schemes
+	} else {
+		print "@media not print {";
+	} ?>
+	.cal_current_month, .cal_current_month_peruserleft, .cal_other_month {
+		background: var(--colorbackbody);
+	}
+	.cal_past_month {
+		background: var(--colorbacklinepair2);
+	}
+	<?php
+	print '}';
+}
+?>
+
 
 
 /* ============================================================================== */
@@ -7114,6 +7170,19 @@ td.peruser_holiday_imp {
 		   cursor:pointer;
 		 }
 .ui-autocomplete-input { margin: 0; padding: 4px; }
+
+/* On smartphones, the combo list must take the full width and wrap long labels, */
+/* because the width set inline by jQuery UI according to the content can be larger than the screen */
+@media only screen and (max-width: 570px) {
+	.ui-autocomplete {
+		left: 10px !important;
+		right: 10px !important;
+		width: auto !important;
+	}
+	.ui-autocomplete ul li {
+		height: auto;
+	}
+}
 
 
 /* ============================================================================== */
@@ -7420,6 +7489,10 @@ a.cke_button, a.cke_combo_button {
 div.cke_notifications_area .cke_notification_warning {
 	visibility: hidden;
 }
+/* The 1px div added by CKEditor at end of body must not overflow the page (or we get a 2nd vertical scrollbar) */
+body > div.cke_screen_reader_only {
+	top: 0;
+}
 
 .cke.cke_reset {
 	margin-top: 8px;
@@ -7444,6 +7517,11 @@ div.cke_notifications_area .cke_notification_warning {
 	.cke_inner:not(.cke_maximized) .cke_button:not(.cke_button__maximize) {
 		display: none;
 	}
+}
+
+td.linecoldescription #cke_dp_desc {
+	margin-bottom: 0px;
+	margin-top: 10px;
 }
 
 
@@ -8138,6 +8216,26 @@ li.select2-selection__choice {
 	border-radius: 0;
 	box-shadow: none !important;
 }
+/* Combo to add a widget: when closed, only a picto is visible (no border, no arrow) */
+.select2-container--default.combowidget .select2-selection--single.selectwidget,
+.select2-container--default.combowidget .select2-selection--single.selectwidget:hover,
+.select2-container--default.combowidget .select2-selection--single.selectwidget:focus {
+	border: none !important;	/* !important to cancel the border-bottom of rule .select2-container--focus (combo still focused after close) */
+	background: transparent;
+	cursor: pointer;
+}
+.select2-container--default.combowidget .select2-selection--single .select2-selection__rendered {
+	padding: 0;
+	text-align: center;
+	text-overflow: clip;
+}
+.select2-container--default.combowidget .select2-selection--single .select2-selection__arrow {
+	display: none;
+}
+.pictoaddwidget {
+	font-size: 1.3em;
+	vertical-align: middle;
+}
 <?php if (!getDolGlobalString('THEME_SHOW_BORDER_ON_INPUT')) { ?>
 .select2-container--default.select2-container--focus .select2-selection--multiple {
 	border-top: none;
@@ -8404,6 +8502,23 @@ select.multiselectononeline {
 		/* border-top: 1px solid #aaaaaa; */
 	}
 }
+/* On smartphone, the dropdown list to add a widget must not be reduced to the width of the picto (text displayed one char per line) */
+@media only screen and (max-width: 766px)
+{
+	.combowidget.select2-container.select2-container--open .select2-dropdown.select2-dropdown--below,
+	.combowidget.select2-container.select2-container--open .select2-dropdown.select2-dropdown--above {
+		min-width: 250px !important;
+		max-width: calc(100vw - 20px);
+	}
+}
+/* The dropdown list to add a widget is larger when there is enough space (no reduction 3). Must be after the rule with min-width 300px (same specificity). */
+@media only screen and (min-width: 767px) and (min-width: <?php echo(getDolGlobalInt('THEME_ELDY_WITDHOFFSET_FOR_REDUC3', (int) round($nbtopmenuentries * 44, 0) + 320) + 1); ?>px)	/* no reduction 3 */
+{
+	.combowidget.select2-container.select2-container--open .select2-dropdown.select2-dropdown--below:not(.onrightofpage),
+	.combowidget.select2-container.select2-container--open .select2-dropdown.select2-dropdown--above:not(.onrightofpage) {
+		min-width: 450px !important;
+	}
+}
 
 /* must be after the other .select2-container.select2-container--open .select2-dropdown.ui-dialog */
 .limit.select2-container.select2-container--open .select2-dropdown.ui-dialog {
@@ -8560,6 +8675,7 @@ dl.dropdown {
 	margin-right: 2px;
 	vertical-align: middle;
 	display: inline-block;
+	position: relative;	/* To allow the dropdownup variant to position the list above the link */
 }
 .dropdown dd, .dropdown dt {
 	margin:0px;
@@ -8600,6 +8716,15 @@ dl.dropdown {
 	max-height: 267px;
 	overflow: auto;
 	z-index: 1;
+}
+/* Variant to open the dropdown list above the link (class dropdownup is added by js when there is not enough space below) */
+.dropdown.dropdownup dd {
+	position: static;	/* So the list is positioned relative to dl.dropdown and not to dd */
+}
+.dropdown.dropdownup dd ul {
+	top: auto;
+	bottom: 100%;
+	margin: 0 0 2px 0;
 }
 .dropdown dd ul.selectedfieldsleft {
 	<?php echo $right; ?>: auto;
@@ -9474,6 +9599,12 @@ div.clipboardCPValue.hidewithsize {
 	aspect-ratio: 0.6;
 	box-shadow: 0 0 5px #bbb;
 }
+@media only screen and (max-width: 570px)
+{
+	#virtualcard-iframe {
+		min-width: 130px;
+	}
+}
 .nopointervent {
 	pointer-events: none;
 }
@@ -9906,6 +10037,19 @@ table.jPicker {
 	pre {
 		white-space: normal;
 		word-break: break-word;
+	}
+}
+
+/* Must be after the rule of div.tabBar for 767px and the default rule of table.border td */
+@media only screen and (max-width: 570px)
+{
+	div.tabBar {
+		padding-left: 0;		/* Like eldy, so a card form is not larger than a smartphone screen */
+		padding-right: 0;
+	}
+	table.border td, table.bordernooddeven td, div.border div div.tagtd, div.table-border div div.tagtd {
+		padding-left: 4px;
+		padding-right: 4px;
 	}
 }
 

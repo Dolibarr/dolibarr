@@ -971,6 +971,7 @@ if (empty($reshook)) {
 					$update_done = false;
 					$line = new ExpeditionLigne($db);
 					$line->fk_expedition = $object->id;
+					$line->origin_id = $origin_id;
 
 					// Extrafields Lines
 					$line->array_options = $extrafields->getOptionalsFromPost($object->table_element_line);
@@ -1262,7 +1263,7 @@ if (empty($reshook)) {
 		}
 
 		if (!$error && isModEnabled('variants') && $prod_entry_mode != 'free') {
-			if ($combinations = GETPOST('combinations', 'array')) {
+			if ($combinations = array_filter(GETPOST('combinations', 'array'))) {
 				// Check if there is a product with the given combination
 				$prodcomb = new ProductCombination($db);
 
@@ -2272,13 +2273,13 @@ if ($action == 'create' && $usercancreate) {
 							$subj = 0;
 							// Define nb of lines suggested for this order line
 							$nbofsuggested = 0;
-							if (is_object($product->stock_warehouse[$warehouse_id]) && !empty($product->stock_warehouse[$warehouse_id]->detail_batch)) {
+							if (isset($product->stock_warehouse[$warehouse_id]) && !empty($product->stock_warehouse[$warehouse_id]->detail_batch)) {
 								foreach ($product->stock_warehouse[$warehouse_id]->detail_batch as $dbatch) {
 									$nbofsuggested++;
 								}
 							}
 							print '<input name="idl'.$indiceAsked.'" type="hidden" value="'.$line->id.'">';
-							if (is_object($product->stock_warehouse[$warehouse_id]) && !empty($product->stock_warehouse[$warehouse_id]->detail_batch)) {
+							if (isset($product->stock_warehouse[$warehouse_id]) && !empty($product->stock_warehouse[$warehouse_id]->detail_batch)) {
 								foreach ($product->stock_warehouse[$warehouse_id]->detail_batch as $dbatch) {	// $dbatch is instance of Productbatch
 									//var_dump($dbatch);
 									$batchStock = +$dbatch->qty; // To get a numeric
@@ -2305,7 +2306,7 @@ if ($action == 'create' && $usercancreate) {
 
 									$inputName = 'qtyl' . $indiceAsked . '_' . $subj;
 									if (GETPOSTISSET($inputName)) {
-										$deliverableQty = GETPOST($inputName, 'int');
+										$deliverableQty = GETPOSTFLOAT($inputName, 'MS');
 									}
 
 									$tooltipClass = $tooltipTitle = '';
@@ -2442,7 +2443,7 @@ if ($action == 'create' && $usercancreate) {
 
 										$inputName = 'qtyl'.$indiceAsked.'_'.$subj;
 										if (GETPOSTISSET($inputName)) {
-											$deliverableQty = GETPOSTINT($inputName);
+											$deliverableQty = GETPOSTFLOAT($inputName, 'MS');
 										}
 										$qtylValue = $deliverableQty;
 										if (getDolGlobalBool('SHIPMENT_DONT_PREFILL_QTY', false)) {
@@ -2564,7 +2565,7 @@ if ($action == 'create' && $usercancreate) {
 
 										$inputName = 'qtyl' . $indiceAsked . '_' . $subj;
 										if (GETPOSTISSET($inputName)) {
-											$deliverableQty = GETPOSTINT($inputName);
+											$deliverableQty = GETPOSTFLOAT($inputName, 'MS');
 										}
 
 										$tooltipClass = $tooltipTitle = '';
@@ -3379,6 +3380,12 @@ if ($action == 'create' && $usercancreate) {
 			$sql .= " WHERE e.entity IN (" . getEntity('expedition') . ")";
 			$sql .= " AND obj.fk_" . $db->sanitize((string) $origin) . " = " . ((int) $origin_id);
 			$sql .= " AND obj.rowid = ed.fk_elementdet";
+			if ($origin == 'commande') {
+				// The element_type of an order line can be 'commande' or 'order' depending on the code path that created it
+				$sql .= " AND ed.element_type IN ('commande', 'order')";
+			} else {
+				$sql .= " AND ed.element_type = '" . $db->escape($origin) . "'";
+			}
 			$sql .= " AND ed.fk_expedition = e.rowid";
 			//if ($filter) $sql.= $filter;
 			$sql .= " ORDER BY obj.fk_product";
@@ -3946,11 +3953,15 @@ if ($action == 'create' && $usercancreate) {
 			}
 
 			// Set Billed and Closed
-			if ($object->status == Expedition::STATUS_VALIDATED) {
+			if ($object->status == Expedition::STATUS_VALIDATED || $object->status == Expedition::STATUS_CLOSED) {
 				if ($user->hasRight('expedition', 'creer') && $object->status > 0) {
 					if (!$object->billed && getDolGlobalString('WORKFLOW_BILL_ON_SHIPMENT') !== '0') {
 						print dolGetButtonAction('', $langs->trans('ClassifyBilled'), 'default', $_SERVER["PHP_SELF"] . '?action=classifybilled&token=' . newToken() . '&id=' . $object->id, '');
 					}
+				}
+			}
+			if ($object->status == Expedition::STATUS_VALIDATED) {
+				if ($user->hasRight('expedition', 'creer') && $object->status > 0) {
 					print dolGetButtonAction('', $langs->trans("Close"), 'default', $_SERVER["PHP_SELF"] . '?action=classifyclosed&token=' . newToken() . '&id=' . $object->id, '');
 				}
 			}

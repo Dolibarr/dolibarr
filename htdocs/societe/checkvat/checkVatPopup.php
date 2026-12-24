@@ -68,8 +68,8 @@ if (!$vatNumber) {
 	$countryCode = substr($vatNumber, 0, 2);
 	$vatNumber = substr($vatNumber, 2);
 
-	print '<b>'.$langs->trans("Country").'</b>: '.$countryCode.'<br>';
-	print '<b>'.$langs->trans("VATIntraShort").'</b>: '.$vatNumber.'<br>';
+	print '<b>'.$langs->trans("Country").'</b>: '.dol_escape_htmltag($countryCode).'<br>';
+	print '<b>'.$langs->trans("VATIntraShort").'</b>: '.dol_escape_htmltag($vatNumber).'<br>';
 	print '<br>';
 
 	// Set the parameters to send to the WebService

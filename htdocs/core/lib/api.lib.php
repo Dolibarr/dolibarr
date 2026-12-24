@@ -272,3 +272,49 @@ function dolGetDeclaredClasses($filepath)
 
 	return $classes;
 }
+
+/**
+ * Increment the counter of calls of a user to the REST API or to the MCP server (user parameter API_COUNT_CALL).
+ * The caller must check before that the count is enabled (API_ENABLE_COUNT_CALLS or $dolibarr_api_count_always_enabled).
+ *
+ * @param	DoliDB	$db			Database handler
+ * @param	int		$userid		Id of the user who made the calls
+ * @param	int		$nb			Number of calls to add
+ * @return	int					Return integer <0 if KO, >0 if OK
+ */
+function dolIncrementApiCallCount($db, $userid, $nb = 1)
+{
+	global $conf;
+
+	// Increment the counter with a single atomic UPDATE (no prior SELECT in a transaction), so that
+	// parallel calls of the same user do not lose increments nor fail with "Record has changed since last read".
+	$sqlupdate = "UPDATE ".$db->prefix()."user_param";
+	$sqlupdate .= " SET value = value + ".((int) $nb);
+	$sqlupdate .= " WHERE param = 'API_COUNT_CALL'";
+	$sqlupdate .= " AND fk_user = ".((int) $userid);
+	$sqlupdate .= " AND entity = ".((int) $conf->entity);
+
+	$result = $db->query($sqlupdate);
+	if (!$result) {
+		dol_syslog('Error while updating API_COUNT_CALL for user '.$userid, LOG_ERR);
+		return -1;
+	}
+	if ($db->affected_rows($result) == 0) {
+		// First call of this user: create the counter
+		$sqlinsert = "INSERT INTO ".$db->prefix()."user_param";
+		$sqlinsert .= " (fk_user, entity, param, value)";
+		$sqlinsert .= " VALUES (".((int) $userid).", ".((int) $conf->entity).", 'API_COUNT_CALL', ".((int) $nb).")";
+
+		$result = $db->query($sqlinsert);
+		if (!$result) {
+			// The row may have been created by a parallel call in the meantime: increment it
+			$result = $db->query($sqlupdate);
+			if (!$result) {
+				dol_syslog('Error while inserting API_COUNT_CALL for user '.$userid, LOG_ERR);
+				return -1;
+			}
+		}
+	}
+
+	return 1;
+}

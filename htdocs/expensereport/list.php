@@ -361,6 +361,9 @@ if ($search_date_endend) {
 if ($search_amount_ht != '') {
 	$sql .= natural_search('d.total_ht', $search_amount_ht, 1);
 }
+if ($search_amount_vat != '') {
+	$sql .= natural_search('d.total_tva', $search_amount_vat, 1);
+}
 if ($search_amount_ttc != '') {
 	$sql .= natural_search('d.total_ttc', $search_amount_ttc, 1);
 }
@@ -448,6 +451,9 @@ if (!empty($contextpage) && $contextpage != $_SERVER["PHP_SELF"]) {
 }
 if ($limit > 0 && $limit != $conf->liste_limit) {
 	$param .= '&limit='.((int) $limit);
+}
+if ($search_amount_vat != '') {
+	$param .= '&search_amount_vat='.urlencode($search_amount_vat);
 }
 if ($optioncss != '') {
 	$param .= '&optioncss='.urlencode($optioncss);
@@ -1148,8 +1154,8 @@ if ($num > 0) {
 					case 'd.date_creation':
 						// Date creation
 						if (!empty($arrayfields['d.date_creation']['checked'])) {
-							print '<td class="nowrap center">';
-							print dol_print_date($db->jdate($obj->date_creation), 'dayhour');
+							print '<td class="nowrap center celldateheight">';
+							print dolPrintDates($db->jdate($obj->date_creation));
 							print '</td>';
 							if (!$i) {
 								$totalarray['nbfield']++;
@@ -1159,8 +1165,8 @@ if ($num > 0) {
 					case 'd.tms':
 						// Date modification
 						if (!empty($arrayfields['d.tms']['checked'])) {
-							print '<td class="nowrap center">';
-							print dol_print_date($db->jdate($obj->date_modif), 'dayhour');
+							print '<td class="nowrap center celldateheight">';
+							print dolPrintDates($db->jdate($obj->date_modif));
 							print '</td>';
 							if (!$i) {
 								$totalarray['nbfield']++;

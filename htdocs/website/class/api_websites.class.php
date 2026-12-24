@@ -63,7 +63,7 @@ class Websites extends DolibarrApi
 	 *
 	 * Return an array with website information.
 	 *
-	 * @param   int     $id             ID of website
+	 * @param   int     $id             ID of website (use 0 to get a specimen record)
 	 * @return  array|mixed             Properties of website
 	 * @phan-return Website
 	 * @phpstan-return Website
@@ -75,6 +75,13 @@ class Websites extends DolibarrApi
 	 */
 	public function get($id)
 	{
+		if ($id == 0) {
+			if (!DolibarrApiAccess::$user->hasRight('website', 'read')) {
+				throw new RestException(403);
+			}
+			$this->website->initAsSpecimen();
+			return $this->_cleanObjectDatas($this->website);
+		}
 		return $this->_fetchWebsite($id);
 	}
 
@@ -171,7 +178,12 @@ class Websites extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve website list : '.$this->db->lasterror());
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('t' => 'website'));
+			if ($errorcol !== '') {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
+			dol_syslog(__METHOD__.' SQL error when retrieving website list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieve website list');
 		}
 
 		// If pagination data is requested (page > 0), the response will contain element data with all values and element pagination with pagination data
@@ -280,7 +292,12 @@ class Websites extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve page list : '.$this->db->lasterror());
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('t' => 'website_page'));
+			if ($errorcol !== '') {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
+			dol_syslog(__METHOD__.' SQL error when retrieving website page list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieve page list');
 		}
 
 		if ($page > 0) {
@@ -322,6 +339,10 @@ class Websites extends DolibarrApi
 	{
 		if (!DolibarrApiAccess::$user->hasRight('website', 'read')) {
 			throw new RestException(403);
+		}
+
+		if ($pageid <= 0) {
+			throw new RestException(404, 'Page not found');
 		}
 
 		$result = $this->website->fetch($id);
@@ -422,7 +443,12 @@ class Websites extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve page list : '.$this->db->lasterror());
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('t' => 'website_page', 'w' => 'website'));
+			if ($errorcol !== '') {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
+			dol_syslog(__METHOD__.' SQL error when retrieving website page list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieve page list');
 		}
 
 		if ($page > 0) {
@@ -449,7 +475,7 @@ class Websites extends DolibarrApi
 	 *
 	 * Return an array with page information. The website of the page is found from the page.
 	 *
-	 * @param   int     $pageid         ID of page
+	 * @param   int     $pageid         ID of page (use 0 to get a specimen record)
 	 * @return  array|mixed             Object with cleaned properties
 	 * @phan-return WebsitePage
 	 * @phpstan-return WebsitePage
@@ -463,6 +489,15 @@ class Websites extends DolibarrApi
 	{
 		if (!DolibarrApiAccess::$user->hasRight('website', 'read')) {
 			throw new RestException(403);
+		}
+
+		if ($pageid == 0) {
+			$this->websitepage->initAsSpecimen();
+			return $this->_cleanObjectDatas($this->websitepage);
+		}
+
+		if ($pageid < 0) {
+			throw new RestException(404, 'Page not found');
 		}
 
 		$result = $this->websitepage->fetch($pageid);
@@ -653,6 +688,10 @@ class Websites extends DolibarrApi
 	{
 		if (!DolibarrApiAccess::$user->hasRight('website', 'write')) {
 			throw new RestException(403);
+		}
+
+		if ($pageid <= 0) {
+			throw new RestException(404, 'Page not found');
 		}
 
 		$result = $this->website->fetch($id);

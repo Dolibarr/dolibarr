@@ -273,6 +273,9 @@ if ($resql) {
 	if ($search_id != '') {
 		$param .= '&search_id='.urlencode($search_id);
 	}
+	if ($search_ref != '') {
+		$param .= '&search_ref='.urlencode($search_ref);
+	}
 	if ($search_amount != '') {
 		$param .= '&search_amount='.urlencode($search_amount);
 	}
@@ -591,7 +594,7 @@ if ($resql) {
 						case 'bc.date_bordereau':
 							// Date
 							if (!empty($arrayfields['bc.date_bordereau']['checked'])) {
-								print '<td class="center">'.dol_print_date($db->jdate($objp->date_bordereau), 'dayhour', 'tzuser').'</td>';
+								print '<td class="center celldateheight">'.dolPrintDates($db->jdate($objp->date_bordereau)).'</td>';
 								if (!$i) {
 									$totalarray['nbfield']++;
 								}

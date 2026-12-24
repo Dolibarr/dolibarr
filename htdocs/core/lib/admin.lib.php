@@ -340,23 +340,34 @@ function run_sql($sqlfile, $silent = 1, $entity = 0, $usesavepoint = 1, $handler
 		if ($sql) {
 			// Test if the SQL is allowed SQL
 			if ($onlysqltoimportwebsite) {
-				$newsql = str_replace(array("\'"), '__BACKSLASHQUOTE__', $sql);	// Replace the \' char
-
-				// Remove all strings contents including the ' so we can analyse SQL instruction only later
-				$l = strlen($newsql);
+				// Remove all string contents and comments with the same rules as the MySQL lexer
+				// so nothing can be concealed behind escape sequences or comments (backslash
+				// escapes inside strings, single and double quoted strings, backtick identifiers,
+				// # and -- comments are all taken into account)
+				$l = strlen($sql);
 				$is = 0;
-				$quoteopen = 0;
+				$quotechar = '';
 				$newsqlclean = '';
 				while ($is < $l) {
-					$char = $newsql[$is];
-					if ($char == "'") {
-						if ($quoteopen) {
-							$quoteopen--;
+					$char = $sql[$is];
+					if ($quotechar === '') {
+						if ($char == "'" || $char == '"' || $char == '`') {
+							// Start of a string or of a quoted identifier
+							$quotechar = $char;
+						} elseif ($char == '#' || ($char == '-' && $is + 1 < $l && $sql[$is + 1] == '-' && ($is + 2 >= $l || $sql[$is + 2] == ' '))) {
+							// Start of a comment: the rest of the request is a comment for the database too, we stop the analysis here
+							break;
 						} else {
-							$quoteopen++;
+							$newsqlclean .= $char;
 						}
-					} elseif (empty($quoteopen)) {
-						$newsqlclean .= $char;
+					} else {
+						if ($char == '\\' && $is + 1 < $l) {
+							// Escaped char inside a string or identifier, skip the next char
+							$is++;
+						} elseif ($char == $quotechar) {
+							// End of the string or of the quoted identifier
+							$quotechar = '';
+						}
 					}
 					$is++;
 				}
@@ -366,7 +377,9 @@ function run_sql($sqlfile, $silent = 1, $entity = 0, $usesavepoint = 1, $handler
 				$qualified = 0;
 
 				// A very small control. This can still by bypassed by adding a second SQL request concatenated
-				if (preg_match('/^--/', $newsqlclean)) {
+				// Note: Comment lines are qualified from the raw string, because the analysis of $newsqlclean
+				// stops at the beginning of a comment, so $newsqlclean is empty for a comment line.
+				if (preg_match('/^--/', $sql)) {
 					$qualified = 1;
 				} elseif (preg_match('/^UPDATE llx_website SET \w+ = \d+\+\d+ WHERE rowid = \d+;$/', $newsqlclean)) {
 					$qualified = 1;
@@ -2728,4 +2741,78 @@ function GetContentPolicyToArray($forceCSP)
 		}
 	}
 	return $forceCSPArr;
+}
+
+/**
+ * Return the ID of the last commit of a git repository, by reading its .git directory (the git command is not called).
+ * The .git directory is searched into the provided directory and its parents, without going above DOL_DOCUMENT_ROOT.
+ *
+ * @param	string	$dir		Directory of the module or root directory of the git repository
+ * @param	int		$short		1=Return the short ID (7 first characters), 0=Return the full ID
+ * @return	string				ID of the last commit, or '' if not found
+ */
+function getGitLastCommitId($dir, $short = 1)
+{
+	require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+
+	$currentdir = realpath($dir);
+	if ($currentdir === false || !dol_is_dir($currentdir)) {
+		return '';
+	}
+
+	$documentroot = realpath(DOL_DOCUMENT_ROOT);
+	$gitdir = '';
+	while (true) {
+		if (dol_is_dir($currentdir.'/.git') || dol_is_file($currentdir.'/.git')) {
+			$gitdir = $currentdir.'/.git';
+			break;
+		}
+		// Do not attribute the commit of the Dolibarr core repository to an external module installed below htdocs
+		if ($currentdir === $documentroot) {
+			break;
+		}
+		$parentdir = dirname($currentdir);
+		if ($parentdir === $currentdir) {
+			break;
+		}
+		$currentdir = $parentdir;
+	}
+
+	if (empty($gitdir) || !dol_is_dir($gitdir) || !dol_is_file($gitdir.'/HEAD')) {
+		return '';
+	}
+
+	$commitid = '';
+	$head = trim((string) @file_get_contents($gitdir.'/HEAD'));
+	$reg = array();
+	if (preg_match('/^ref:\s*(refs\/[a-zA-Z0-9_\-\.\/]+)$/', $head, $reg)) {
+		// HEAD is a reference to a branch, so we read the commit ID from the ref file, or from packed-refs if ref file does not exist
+		$ref = $reg[1];
+		if (strpos($ref, '..') !== false) {
+			return '';
+		}
+		if (dol_is_file($gitdir.'/'.$ref)) {
+			$commitid = trim((string) @file_get_contents($gitdir.'/'.$ref));
+		} elseif (dol_is_file($gitdir.'/packed-refs')) {
+			$lines = @file($gitdir.'/packed-refs', FILE_IGNORE_NEW_LINES);
+			if (is_array($lines)) {
+				foreach ($lines as $line) {
+					$tmparray = explode(' ', trim($line));
+					if (count($tmparray) == 2 && $tmparray[1] == $ref) {
+						$commitid = $tmparray[0];
+						break;
+					}
+				}
+			}
+		}
+	} else {
+		// Detached HEAD, so HEAD contains the commit ID
+		$commitid = $head;
+	}
+
+	if (!preg_match('/^[0-9a-f]{40,64}$/', $commitid)) {
+		return '';
+	}
+
+	return ($short ? dol_substr($commitid, 0, 7) : $commitid);
 }

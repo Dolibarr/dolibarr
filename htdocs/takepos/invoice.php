@@ -229,6 +229,18 @@ if ($paycode) {
 }
 
 $invoice = new Facture($db);
+if (defined('INCLUDE_PHONEPAGE_FROM_PUBLIC_PAGE')) {
+	// Public auto order flow: bind the anonymous session to a single place and
+	// ignore any invoice id provided by the visitor (there is no object
+	// authorization on a public page, so the invoice is always the draft of
+	// the session place, never a record chosen by the caller)
+	if (!isset($_SESSION['takepos_public_place']) || $_SESSION['takepos_public_place'] === '') {
+		$_SESSION['takepos_public_place'] = $place;
+	} else {
+		$place = $_SESSION['takepos_public_place'];
+	}
+	$invoiceid = 0;
+}
 if ($invoiceid > 0) {
 	$ret = $invoice->fetch($invoiceid);
 } else {
@@ -288,6 +300,23 @@ $clonebatch = GETPOSTINT('clonebatch');
 if (in_array($action, array('deleteline', 'updateqty', 'updateprice', 'updatereduction', 'update_reduction_global')) && !$user->hasRight('takepos', 'editlines')) {
 	dol_htmloutput_errors($langs->trans("NotEnoughPermissions", "TakePos"), array(), 1);
 	$action = '';
+}
+
+// A line already sent to an order printer can be deleted only with the "edit ordered lines" permission,
+// like updateqty and updateprice. A line sent is flagged with special_code = 4.
+if ($action == 'deleteline' && $placeid > 0 && !defined('INCLUDE_PHONEPAGE_FROM_PUBLIC_PAGE') && !$user->hasRight('takepos', 'editorderedlines')) {
+	$lineidtodelete = $idline;
+	if ($lineidtodelete <= 0) {	// No line selected: the last line of the invoice is deleted
+		foreach ($invoice->lines as $line) {
+			$lineidtodelete = max($lineidtodelete, (int) $line->id);
+		}
+	}
+	foreach ($invoice->lines as $line) {
+		if ($line->id == $lineidtodelete && $line->special_code == "4") {
+			dol_htmloutput_errors($langs->trans("NotEnoughPermissions", "TakePos").' - No permission to deleteline', array(), 1);
+			$action = '';
+		}
+	}
 }
 
 
@@ -1226,7 +1255,7 @@ if (empty($reshook)) {
 
 		$db->commit();
 
-		if (count($invoice->lines) == 0) {
+		if ($invoice->id > 0 && count($invoice->lines) == 0) {	// No invoice yet (empty ticket): nothing to delete
 			// Keep an empty draft invoice alive when a non-default customer was
 			// already attached so deleting the last line does not silently lose
 			// the customer that was just selected (#38219). Only drop the invoice
