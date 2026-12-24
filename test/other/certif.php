@@ -276,12 +276,12 @@ function getPaymentModeId($code)
 {
 	global $db;
 
-	$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."c_paiement WHERE code = '".$db->escape($code)."'";
+	$sql = "SELECT id FROM ".MAIN_DB_PREFIX."c_paiement WHERE code = '".$db->escape($code)."'";
 	$resql = $db->query($sql);
 	if ($resql) {
 		$obj = $db->fetch_object($resql);
 		if ($obj) {
-			return (int) $obj->rowid;
+			return (int) $obj->id;
 		}
 	}
 	return 0;
@@ -1220,7 +1220,7 @@ function action_createsale($params)
 		$invoice->date = dol_now();
 		if ($source == 'takepos') {
 			$invoice->module_source = 'takepos';
-			$invoice->pos_number = (string) $terminalid;
+			$invoice->pos_source = (string) $terminalid;
 		}
 		$invoiceid = $invoice->create($user);
 		if ($invoiceid <= 0) {
@@ -2783,12 +2783,10 @@ function getLastArchiveFile($module)
 // Get command line arguments (with a fallback for SAPI that does not provide argv)
 $argv = (isset($_SERVER['argv']) && is_array($_SERVER['argv'])) ? $_SERVER['argv'] : array();
 
-print "\n***** ".$script_file." (".$version.") pid=".dol_getmypid()." *****\n";
-dol_syslog($script_file." launched with arg ".implode(',', $argv));
-
 // Parse command line
 $action = '';
 $params = array();
+$badargument = '';
 for ($i = 1, $nbofargs = count($argv); $i < $nbofargs; $i++) {
 	$arg = $argv[$i];
 	if ($arg == '--help' || $arg == '-h' || $arg == 'help' || $arg == 'action=help') {
@@ -2808,7 +2806,27 @@ for ($i = 1, $nbofargs = count($argv); $i < $nbofargs; $i++) {
 		$action = $arg;
 		continue;
 	}
-	output("Error: bad syntax for argument ".$arg);
+	$badargument = $arg;
+	break;
+}
+
+// Print header. For business operations, we also show the unalterable log module currently enabled.
+$headermodule = '';
+if (in_array($action, array('createsale', 'addpayment', 'deletepayment', 'printticket', 'sendticket', 'createcreditnote', 'consumecreditnote', 'createcashcontrol', 'closecashcontrol'))) {
+	$arrayofenabledlogmodule = array();
+	if (isModEnabled('blockedlog')) {
+		$arrayofenabledlogmodule[] = 'blockedlog';
+	}
+	if (isModEnabled('blockedlogcert')) {
+		$arrayofenabledlogmodule[] = 'blockedlogcert';
+	}
+	$headermodule = (count($arrayofenabledlogmodule) > 0 ? implode(',', $arrayofenabledlogmodule) : 'none');
+}
+print "\n***** ".$script_file." (".$version.") pid=".dol_getmypid().($headermodule != '' ? " - unalterable log module: ".$headermodule : '')." *****\n";
+dol_syslog($script_file." launched with arg ".implode(',', $argv));
+
+if ($badargument != '') {
+	output("Error: bad syntax for argument ".$badargument);
 	exit(1);
 }
 
