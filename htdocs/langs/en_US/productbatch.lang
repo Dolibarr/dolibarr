@@ -58,3 +58,4 @@ EnterMultipleSerialNumbers=Enter multiple serial numbers
 EnterOneSerialNumberPerLine=Type, paste or scan the serial numbers, one per line
 NbOfSerialNumbersDetected=%s serial number(s) detected
 ErrorDuplicateSerialNumberInList=Serial number %s is present several times in the list
+ErrorTooManySerialNumbersInList=Too many serial numbers (%s) for remaining quantity to dispatch (%s)
