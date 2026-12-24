@@ -1525,4 +1525,22 @@ class MouvementStock extends CommonObject
 
 		return $date;
 	}
+
+	/**
+	 * Function used to replace a product id with another one.
+	 * Used by the merge of products, so the stock movements of the deleted product are kept with the kept product.
+	 *
+	 * @param	DoliDB	$dbs		Database handler
+	 * @param	int		$origin_id	Old product id
+	 * @param	int		$dest_id	New product id
+	 * @return	bool
+	 */
+	public static function replaceProduct(DoliDB $dbs, $origin_id, $dest_id)
+	{
+		$tables = array(
+			'stock_mouvement'
+		);
+
+		return CommonObject::commonReplaceProduct($dbs, $origin_id, $dest_id, $tables);
+	}
 }
