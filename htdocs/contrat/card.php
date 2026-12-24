@@ -310,6 +310,8 @@ if (empty($reshook)) {
 			$object->ref = GETPOST('ref', 'alpha');
 			$object->ref_customer				= GETPOST('ref_customer', 'alpha');
 			$object->ref_supplier				= GETPOST('ref_supplier', 'alpha');
+			$object->label   = GETPOST('label', 'alphanohtml');
+			$object->libelle = $object->label; // deprecated
 			$object->fk_contract_type = GETPOSTINT('contract_type');
 			if (isModEnabled('multicurrency')) {
 				$object->multicurrency_code = GETPOST('multicurrency_code', 'alpha');
@@ -1068,6 +1070,14 @@ if (empty($reshook)) {
 			header("Location: ".$_SERVER['PHP_SELF']."?id=".$id);
 			exit;
 		}
+	} elseif ($action == 'setlabel' && $permissiontoadd) {
+		// Set label
+		$object->fetch($id);
+		$object->label = GETPOST('label');
+		$result = $object->update($user);
+		if ($result < 0) {
+			setEventMessages($object->error, $object->errors, 'errors');
+		}
 	}
 
 	// Actions when printing a doc from card
@@ -1266,6 +1276,9 @@ if ($action == 'create') {
 		print '<tr><td>'.$langs->trans('RefSupplier').'</td>';
 		print '<td><input type="text" class="maxwidth150" name="ref_supplier" id="ref_supplier" value="'.dol_escape_htmltag(GETPOST('ref_supplier', 'alpha')).'"></td></tr>';
 	}
+
+	// Label
+	print '<tr><td>'.$langs->trans('Label').'</td><td><input class="minwidth300" name="label" value="'.dol_escape_htmltag(GETPOST('label')).'" type="text"></td></tr>';
 
 	// Thirdparty
 	print '<tr>';
@@ -1571,6 +1584,12 @@ if ($action == 'create') {
 			print '<span class="hideonsmartphone opacitymedium">'.$langs->trans("CompanyHasNoAbsoluteDiscount").'.</span>';
 		}
 		print '</td></tr>';
+
+		// Label
+		print '<tr>';
+		print '<td>'.$form->editfieldkey("Label", 'label', $object->label, $object, (int) $permissiontoadd).'</td>';
+		print '<td>'.$form->editfieldval("Label", 'label', $object->label, $object, (int) $permissiontoadd, 'string', '', null, null, '', 0).'</td>';
+		print '</tr>';
 
 		// Date
 		print '<tr>';
