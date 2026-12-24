@@ -1297,7 +1297,7 @@ class DolibarrModules // Can not be abstract, because we need to instantiate it 
 	 *
 	 * @param  	string 	$reldir 			Relative directory where to scan files. Example: '/install/mysql/' or '/module/sql/'
 	 * @param	string	$onlywithsuffix		Only load filenames containing '-<suffix>.' (empty to disable filtering)
-	 * @return 	int<0,1>             			Return integer <=0 if KO, >0 if OK
+	 * @return 	int<-1,1>           			Return -1 if error when loading SQL files, 0 if KO or nothing loaded, 1 if OK
 	 */
 	protected function _load_tables($reldir, $onlywithsuffix = '')
 	{
@@ -1469,6 +1469,11 @@ class DolibarrModules // Can not be abstract, because we need to instantiate it 
 		if (!$dirfound) {
 			dol_syslog("A module wants to load sql files from ".$reldir." but this directory was not found.", LOG_WARNING);
 		}
+
+		if ($error > 0) {
+			return -1;
+		}
+
 		return $ok;
 	}
 
