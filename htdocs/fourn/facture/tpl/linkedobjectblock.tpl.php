@@ -51,6 +51,7 @@ $langs->load("bills");
 $total = 0;
 $ilink = 0;
 foreach ($linkedObjectBlock as $key => $objectlink) {
+	/** @var FactureFournisseur $objectlink */
 	$ilink++;
 	$refSupplierWithThirdparty = $objectlink->ref_supplier ? dolPrintHTML($objectlink->ref_supplier).'<br>' : '';
 
