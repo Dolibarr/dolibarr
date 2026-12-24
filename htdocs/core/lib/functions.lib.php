@@ -1444,6 +1444,22 @@ function sanitizeVal($out = '', $check = 'alphanohtml', $filter = null, $options
 	if ($out === null) {
 		$out = '';
 	}
+	// If the check is a scalar check but the value is an array (param sent as name[] or name[key]), we sanitize each
+	// key and value recursively with the same check, so no unsanitized raw array can reach the caller while callers
+	// that read an array with a scalar check (GETPOST('receiver', 'alphawithlgt'), GETPOST('xxx') on a multiselect...)
+	// and nested arrays read with 'array' (sub-arrays are sanitized with 'alphanohtml') keep working.
+	if (is_array($out) && in_array($check, array('aZ', 'aZ09', 'aZ09arobase', 'aZ09comma', 'alpha', 'alphanohtml', 'alphanohtmlquote', 'alphawithlgt'))) {
+		$outarray = array();
+		foreach ($out as $key => $val) {
+			if (!is_int($key)) {
+				// @phan-suppress-next-line UnknownSanitizeType
+				$key = sanitizeVal((string) $key, $check, $filter, $options);
+			}
+			// @phan-suppress-next-line UnknownSanitizeType
+			$outarray[$key] = sanitizeVal($val, $check, $filter, $options);
+		}
+		return $outarray;
+	}
 	switch ($check) {
 		case 'none':
 		case 'password':
@@ -3078,6 +3094,9 @@ function dol_print_date($time, $format = '', $tzoutput = 'auto', $outputlangs = 
 		$ssec	= (!empty($reg[6]) ? $reg[6] : '');
 
 		$time = dol_mktime((int) $shour, (int) $smin, (int) $ssec, (int) $smonth, (int) $sday, (int) $syear, true);
+		if ($time === '') {
+			return '';	// Bad date value (like 0000-00-00)
+		}
 
 		if ($to_gmt) {
 			$tzo = new DateTimeZone('UTC');	// when to_gmt is true, base for offsettz and offsetdst (so timetouse) is UTC
@@ -4761,7 +4780,7 @@ function vatrate($rate, $addpercent = false, $info_bits = 0, $usestarfornpr = 0,
  *		Function to format a value into an amount for visual output
  *		Function used into PDF and HTML pages
  *
- *		@param	int|float|string|null	$amount			Amount value to format
+ *		@param	int|float|string|null	$amount			Amount value to format. If the value is the result of a float computation, it must have been rounded first with price2num() (with 'MU' or 'MT') before being passed here, otherwise the residue of the float computation may be displayed as extra decimals.
  *		@param	int<0,1>				$form			Type of formatting: 1=HTML, 0=no formatting (no by default)
  *		@param	Translate|string|null	$outlangs		Object langs for output. '' use default lang. 'none' use international separators.
  *		@param	int						$trunc			1=Truncate if there is more decimals than MAIN_MAX_DECIMALS_SHOWN (default), 0=Does not truncate. Deprecated because amount are rounded (to unit or total amount accuracy) before being inserted into database or after a computation, so this parameter should be useless.
@@ -6144,29 +6163,38 @@ function dol_string_nohtmltag($stringtoclean, $removelinefeed = 1, $pagecodeto =
 	$temp = str_replace('< ', '__ltspace__', $temp);
 	$temp = str_replace('<:', '__lttwopoints__', $temp);
 
-	if ($strip_tags) {
-		$temp = strip_tags($temp);
-	} else {
-		// Remove '<' into remaining, so remove non closing html tags like '<abc' or '<<abc'. Note: '<123abc' is not a html tag (can be kept), but '<abc123' is (must be removed).
-		$pattern = "/<[^<>]+>/";
-		// Example of $temp: <a href="/myurl" title="<u>A title</u>">0000-021</a>
-		// pass 1 - $temp after pass 1: <a href="/myurl" title="A title">0000-021
-		// pass 2 - $temp after pass 2: 0000-021
-		$tempbis = $temp;
-		do {
+	// Decode entities and remove tags until the string does not change, so that double-encoded entities
+	// cannot reveal a new tag after the last tag removal (protection against stored XSS).
+	$loopcount = 0;
+	do {
+		$tempprevious = $temp;
+
+		if ($strip_tags) {
+			$temp = strip_tags($temp);
+		} else {
+			// Remove '<' into remaining, so remove non closing html tags like '<abc' or '<<abc'. Note: '<123abc' is not a html tag (can be kept), but '<abc123' is (must be removed).
+			$pattern = "/<[^<>]+>/";
+			// Example of $temp: <a href="/myurl" title="<u>A title</u>">0000-021</a>
+			// pass 1 - $temp after pass 1: <a href="/myurl" title="A title">0000-021
+			// pass 2 - $temp after pass 2: 0000-021
+			$tempbis = $temp;
+			do {
+				$temp = $tempbis;
+				$tempbis = str_replace('<>', '', $temp);	// No reason to have this into a text, except if value is to try bypass the next html cleaning
+				$tempbis = preg_replace($pattern, '', $tempbis);
+				//$idowhile++; print $temp.'-'.$tempbis."\n"; if ($idowhile > 100) break;
+			} while ($tempbis != $temp);
+
 			$temp = $tempbis;
-			$tempbis = str_replace('<>', '', $temp);	// No reason to have this into a text, except if value is to try bypass the next html cleaning
-			$tempbis = preg_replace($pattern, '', $tempbis);
-			//$idowhile++; print $temp.'-'.$tempbis."\n"; if ($idowhile > 100) break;
-		} while ($tempbis != $temp);
 
-		$temp = $tempbis;
+			// Remove '<' into remaining, so remove non closing html tags like '<abc' or '<<abc'. Note: '<123abc' is not a html tag (can be kept), but '<abc123' is (must be removed).
+			$temp = preg_replace('/<+([a-z]+)/i', '\1', $temp);
+		}
 
-		// Remove '<' into remaining, so remove non closing html tags like '<abc' or '<<abc'. Note: '<123abc' is not a html tag (can be kept), but '<abc123' is (must be removed).
-		$temp = preg_replace('/<+([a-z]+)/i', '\1', $temp);
-	}
+		$temp = dol_html_entity_decode($temp, ENT_COMPAT, $pagecodeto);
 
-	$temp = dol_html_entity_decode($temp, ENT_COMPAT, $pagecodeto);
+		$loopcount++;
+	} while ($temp != $tempprevious && $loopcount < 10);
 
 	// Remove also carriage returns
 	if ($removelinefeed == 1) {
@@ -7292,8 +7320,8 @@ function dol_textishtml($msg, $option = 0)
 			return true; // must accept <a href="http://example.com/aaa.png" />
 		} elseif (preg_match('/<h[0-9]>/i', $msg)) {
 			return true;
-		} elseif (preg_match('/&[A-Z0-9]{1,6};/i', $msg)) {
-			// TODO If content is 'A link https://aaa?param=abc&amp;param2=def', it return true but must be false
+		} elseif (preg_match('/&(?!amp;)[A-Z0-9]{1,6};/i', $msg)) {
+			// The '&amp;' entity alone is not a markup signal: a plain text with an escaped ampersand must stay a plain text
 			return true; // Html entities names (http://www.w3schools.com/tags/ref_entities.asp)
 		} elseif (preg_match('/&#[0-9]{2,3};/i', $msg)) {
 			return true; // Html entities numbers (http://www.w3schools.com/tags/ref_entities.asp)
@@ -11473,6 +11501,9 @@ function fetchObjectByElement($element_id, $element_type, $element_ref = '', $us
 			$objecttmp = new $className($db);
 			'@phan-var-force CommonObject $objecttmp';
 			/** @var CommonObject $objecttmp */
+			if (empty($objecttmp->module)) {
+				$objecttmp->module = $element_prop['module'];
+			}
 
 			if ($element_id > 0 || !empty($element_ref)) {
 				// Special case for job, there is no ref, it is the id
@@ -11484,10 +11515,6 @@ function fetchObjectByElement($element_id, $element_type, $element_ref = '', $us
 
 				$ret = $objecttmp->fetch($element_id, $element_ref);
 				if ($ret > 0) {
-					if (empty($objecttmp->module)) {
-						$objecttmp->module = $element_prop['module'];
-					}
-
 					if ($useCache > 0) {
 						if (!isset($conf->cache['fetchObjectByElement'][$element_type])) {
 							$conf->cache['fetchObjectByElement'][$element_type] = [];

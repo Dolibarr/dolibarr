@@ -322,7 +322,7 @@ class ToolApiBridge extends McpTool
 	 * 'get_by' (argument => API method: a get by rowid also reachable by ref, email...).
 	 * 'id_me' (true: the argument 'id' also accepts 'me', the rowid of the user running the tool).
 	 * 'with_lines' (true: a boolean argument withLines, true by default, false removes the lines from the record returned).
-	 * 'dispatch_by' (argument => (value => API method): one tool for several API methods, the first value is the default).
+	 * 'dispatch_by' (argument => (value => API method or array{method:string, set?:array<string,mixed>}): one tool for several API methods, the first value is the default. An array value also forces extra args set on the call).
 	 * 'param_defaults' (argument => value used when the caller omits it, instead of the API default).
 	 * An entry may set 'endpoint' to call the REST class of another key, so
 	 * several groups of tools can share one REST class (documents_*).
@@ -335,7 +335,7 @@ class ToolApiBridge extends McpTool
 	 * endpoint absent from this map is still exposed, with the description and
 	 * parameter docs reflection gives — that is the whole point of scanning.
 	 *
-	 * @var array<string, array{endpoint?:string, label?:string, methods?:array<string, array{suffix?:string, description?:string, params?:array<string,string>, fixed_params?:array<string,string>, get_by?:array<string,string>, id_me?:bool, with_lines?:bool, dispatch_by?:array<string,array<string,string>>, param_defaults?:array<string,mixed>}>}>
+	 * @var array<string, array{endpoint?:string, label?:string, methods?:array<string, array{suffix?:string, description?:string, params?:array<string,string>, fixed_params?:array<string,string>, get_by?:array<string,string>, id_me?:bool, with_lines?:bool, dispatch_by?:array<string,array<string,string|array{method:string, set?:array<string,mixed>}>>, param_defaults?:array<string,mixed>}>}>
 	 */
 	private $enrichments = [];
 
@@ -505,14 +505,31 @@ class ToolApiBridge extends McpTool
 						'barcode' => "Barcode value of the third party, alternative to id."
 					]
 				],
-				// One tool for the 3 outstanding amounts: 'nature' selects the API method to call.
+				'getStats' => [
+					'suffix' => 'stats',
+					'description' => "Statistics on third parties: count by country, region, state, town, or by creation month/year. Use 'dimension' to choose the grouping. With dimension='month', omit 'year' for counts per year or set it for counts per month of that year.",
+					'right' => ['societe', 'lire'],
+					'params' => [
+						'dimension' => "Grouping: 'country' (default), 'region', 'state', 'town' or 'month'.",
+						'year' => "Only with dimension='month': year to get monthly counts. Omit it to get counts per year.",
+						'format' => "Only with dimension='month' and year given. Label of each month: 1 (default) month number, 0 translated month name, 2 first letter of the month."
+					],
+					'param_defaults' => ['dimension' => 'country', 'format' => 1]
+				],
+				// One tool for the outstanding amounts: 'outstanding' selects the API method and the mode.
 				'getOutStandingInvoices' => [
 					'suffix' => 'outstanding',
-					'description' => "Outstanding amount of one third party, in the company currency. Returns {opened: amount}. Use 'nature' to choose what is summed: 'invoices' (default) = amount still due on validated unpaid invoices, 'orders' = open orders not yet invoiced, 'proposals' = open commercial proposals.",
-					'dispatch_by' => ['nature' => ['invoices' => 'getOutStandingInvoices', 'orders' => 'getOutStandingOrder', 'proposals' => 'getOutStandingProposals']],
+					'description' => "Outstanding amount of one third party, in the company currency. Returns {opened: amount}. Use 'outstanding' to choose what is summed: 'customer_invoices' (default) = amount still due on validated unpaid customer invoices, 'supplier_invoices' = same for supplier invoices, 'customer_orders' = open customer orders not yet invoiced, 'supplier_orders' = open supplier orders not yet invoiced, 'customer_proposals' = open customer commercial proposals, 'supplier_proposals' = open supplier proposals.",
+					'dispatch_by' => ['outstanding' => [
+						'customer_invoices' => ['method' => 'getOutStandingInvoices', 'set' => ['mode' => 'customer']],
+						'supplier_invoices' => ['method' => 'getOutStandingInvoices', 'set' => ['mode' => 'supplier']],
+						'customer_orders' => ['method' => 'getOutStandingOrder', 'set' => ['mode' => 'customer']],
+						'supplier_orders' => ['method' => 'getOutStandingOrder', 'set' => ['mode' => 'supplier']],
+						'customer_proposals' => ['method' => 'getOutStandingProposals', 'set' => ['mode' => 'customer']],
+						'supplier_proposals' => ['method' => 'getOutStandingProposals', 'set' => ['mode' => 'supplier']]
+					]],
 					'params' => [
-						'nature' => "What is summed: 'invoices' (default), 'orders' or 'proposals'.",
-						'mode' => "'customer' (default) for customer documents, 'supplier' for supplier documents."
+						'outstanding' => "What is summed: 'customer_invoices' (default), 'supplier_invoices', 'customer_orders', 'supplier_orders', 'customer_proposals' or 'supplier_proposals'."
 					]
 				]
 			]
@@ -1160,6 +1177,61 @@ class ToolApiBridge extends McpTool
 						'planned_workload' => "New planned workload in hours.",
 						'date_start' => "New start date YYYY-MM-DD.",
 						'date_end' => "New end date YYYY-MM-DD."
+					]
+				],
+				'getContacts' => [
+					'suffix' => 'contacts_list',
+					'description' => "Contacts linked to a task and their role. Roles (type code): TASKEXECUTIVE (person in charge) or TASKCONTRIBUTOR (contributor); each entry is a third-party contact (source 'external') or a Dolibarr user (source 'internal').",
+					'params' => [
+						'id' => "Rowid of the task.",
+						'type' => "Optional role code to restrict the list to: TASKEXECUTIVE or TASKCONTRIBUTOR."
+					]
+				],
+				'addContact' => [
+					'suffix' => 'add_contact',
+					'description' => "Link a contact to a task. The user confirms before anything is written.",
+					'write' => [
+						'preview' => 'AIPreviewAddTaskContact',
+						'required' => ['id', 'contactid', 'type'],
+						'object' => 'Task',
+						'label' => 'task',
+						'right' => ['projet', 'creer'],
+						'args' => ['contactid', 'id'],
+						'target' => 'id',
+						'lookup' => 'ref',
+						'contact' => 'project_task',
+						// The task REST method calls the contact fk_socpeople
+						// and the role type_contact; the flat schema keeps the
+						// names tickets already taught (contactid, type).
+						'rename_args' => ['fk_socpeople' => 'contactid', 'type_contact' => 'type'],
+					],
+					'params' => [
+						'id' => "The task: rowid, or its ref (required).",
+						'contactid' => "Rowid of the contact (a person of a third party) when source is 'external', of the user when 'internal', or 'me' (required).",
+						'type' => "Role on the task (required): TASKEXECUTIVE (person in charge) or TASKCONTRIBUTOR (contributor).",
+						'source' => "'external' for a third-party contact, 'internal' (default 'external') for a Dolibarr user."
+					]
+				],
+				'deleteContact' => [
+					'suffix' => 'remove_contact',
+					'description' => "Unlink a contact or a user from a task, given by the task rowid or ref and the linked person + role. The user confirms before anything is written.",
+					'write' => [
+						'preview' => 'AIPreviewRemoveTaskContact',
+						'required' => ['id', 'contactid', 'type'],
+						'object' => 'Task',
+						'label' => 'task',
+						'right' => ['projet', 'creer'],
+						'args' => ['contactid', 'id'],
+						'target' => 'id',
+						'lookup' => 'ref',
+						// The pair (contactid, type) must be linked to the task,
+						// or the REST method silently unlinks nothing.
+						'contact_link' => true,
+					],
+					'params' => [
+						'id' => "The task: rowid, or its ref (required).",
+						'contactid' => "Rowid of the linked person — a third-party contact or a user, 'me' for yourself (required).",
+						'type' => "Role the person has on the task (required): TASKEXECUTIVE or TASKCONTRIBUTOR."
 					]
 				]
 			]
@@ -2675,7 +2747,7 @@ class ToolApiBridge extends McpTool
 			'members' => array(
 				// One tool for both statistics: per year, or per month of the year when one is given
 				'getNbByYear' => array(
-					'suffix' => 'count',
+					'suffix' => 'stats',
 					'description' => "Number of new members: per year, or per month of one year when 'year' is given.",
 					'get_by' => array('year' => 'getNbByMonth'),
 					'params' => array(
@@ -2687,7 +2759,7 @@ class ToolApiBridge extends McpTool
 				),
 				// One tool for both statistics: per year, or per month of the year when one is given
 				'getAmountByYear' => array(
-					'suffix' => 'subscriptions_count',
+					'suffix' => 'subscriptions_stats',
 					'description' => "Amount of the subscriptions of members: per year (with the number of subscriptions, the total, the average and the change in % from the year before), or per month of one year when 'year' is given.",
 					'get_by' => array('year' => 'getAmountByMonth'),
 					'params' => array(
@@ -4561,6 +4633,8 @@ class ToolApiBridge extends McpTool
 		}
 
 		// One tool for several API methods ('dispatch_by'): the argument choosing the method is an enum, first value by default.
+		// A value can be a string (the method name) or an array with 'method' and optional 'set' (extra args forced on the call, hidden from the schema).
+		$dispatchSetArgs = [];
 		foreach ((array) ($meta['dispatch_by'] ?? array()) as $byarg => $bymethods) {
 			$properties[$byarg] = [
 				'type' => 'string',
@@ -4568,6 +4642,15 @@ class ToolApiBridge extends McpTool
 				'enum' => array_map('strval', array_keys((array) $bymethods)),
 				'default' => (string) (array_keys((array) $bymethods)[0] ?? '')
 			];
+			foreach ((array) $bymethods as $target) {
+				if (is_array($target)) {
+					$dispatchSetArgs = array_merge($dispatchSetArgs, array_keys((array) ($target['set'] ?? array())));
+				}
+			}
+		}
+		if ($dispatchSetArgs) {
+			$properties = array_diff_key($properties, array_flip($dispatchSetArgs));
+			$required = array_values(array_diff($required, $dispatchSetArgs));
 		}
 
 		// Defaults of the bridge replacing the API ones (also for the parameters of a 'get_by' method).
@@ -6683,6 +6766,9 @@ class ToolApiBridge extends McpTool
 		if (!empty($write['contact']) && $canCheck) {
 			$source = ((string) ($args['source'] ?? 'external') === 'internal') ? 'internal' : 'external';
 			$args['source'] = $source;
+			if (($args['contactid'] ?? '') === 'me' && $source === 'internal') {
+				$args['contactid'] = (int) $this->user->id;
+			}
 			$cid = (int) ($args['contactid'] ?? 0);
 			if ($cid > 0) {
 				if ($source === 'internal') {
@@ -6711,6 +6797,29 @@ class ToolApiBridge extends McpTool
 					$this->writeProblems[] = $langs->transnoentitiesnoconv('AIWriteUnknownRole', (string) $args['type'], implode(', ', $codes));
 				}
 				$args['type'] = $type;
+			}
+		}
+
+		// A write that unlinks a contact must name a link that exists, or the
+		// confirmation approves a no-op (the REST method silently finds none).
+		if (!empty($write['contact_link']) && $canCheck && isset($obj) && $obj instanceof CommonObject) {
+			if (($args['contactid'] ?? '') === 'me') {
+				$args['contactid'] = (int) $this->user->id;
+			}
+			$cid = (int) ($args['contactid'] ?? 0);
+			$type = strtoupper(trim((string) ($args['type'] ?? '')));
+			$args['type'] = $type;
+			$linked = false;
+			foreach (array('internal', 'external') as $linksource) {
+				foreach ((array) $obj->liste_contact(-1, $linksource) as $linkedcontact) {
+					if ((int) ($linkedcontact['id'] ?? 0) === $cid && (string) ($linkedcontact['code'] ?? '') === $type) {
+						$linked = true;
+						break 2;
+					}
+				}
+			}
+			if (!$linked) {
+				$this->writeProblems[] = $langs->transnoentitiesnoconv('AIWriteContactNotLinked', (string) $cid, $label, (string) $obj->ref, $type);
 			}
 		}
 
@@ -8676,10 +8785,13 @@ class ToolApiBridge extends McpTool
 			'thirdparties' => 'societe',
 			'contacts' => 'socpeople',
 			'invoices' => 'facture',
+			'supplier_invoices' => 'facture_fourn',
 			'supplierinvoices' => 'facture_fourn',
 			'orders' => 'commande',
+			'supplier_orders' => 'commande_fournisseur',
 			'supplierorders' => 'commande_fournisseur',
 			'proposals' => 'propal',
+			'supplier_proposals' => 'supplier_proposal',
 			'supplierproposals' => 'supplier_proposal',
 			'products' => 'product',
 			'contracts' => 'contrat',
@@ -8706,7 +8818,10 @@ class ToolApiBridge extends McpTool
 			'workstations' => 'workstation_workstation',
 			'socialcontributions' => 'chargesociales',
 			'variouspayments' => 'payment_various',
-			'vatdeclarations' => 'tva'
+			'vatdeclarations' => 'tva',
+			'users' => 'user',
+			'websites' => 'website',
+			'stockmovements' => 'stock_mouvement'
 		);
 
 		return $map[$key] ?? '';
@@ -8960,6 +9075,7 @@ class ToolApiBridge extends McpTool
 			}
 		}
 		// One tool for several API methods: the value of the 'dispatch_by' argument chooses the method (first one by default).
+		// A value can be a string (the method name) or an array with 'method' and optional 'set' (extra args forced on the call).
 		foreach ((array) ($methodmeta['dispatch_by'] ?? array()) as $byarg => $bymethods) {
 			$byvalue = (string) ($args[$byarg] ?? '');
 			if ($byvalue === '') {
@@ -8968,7 +9084,15 @@ class ToolApiBridge extends McpTool
 			if (!isset($bymethods[$byvalue])) {
 				return ['error' => "Unknown value '".$byvalue."' for '".$byarg."'. Allowed values: ".implode(', ', array_keys((array) $bymethods))."."];
 			}
-			$method = (string) $bymethods[$byvalue];
+			$target = $bymethods[$byvalue];
+			if (is_array($target)) {
+				$method = (string) ($target['method'] ?? '');
+				foreach ((array) ($target['set'] ?? array()) as $setarg => $setvalue) {
+					$args[$setarg] = $setvalue;
+				}
+			} else {
+				$method = (string) $target;
+			}
 			unset($args[$byarg]);
 		}
 		if (!empty($methodmeta['default_properties']) && !array_key_exists('properties', $args)) {
@@ -9073,12 +9197,19 @@ class ToolApiBridge extends McpTool
 			// 'notrigger' or any other option the schema never showed). A write
 			// on an existing record is the exception: its arguments were rebuilt
 			// from scratch by normaliseTargetArgs(), with the options fixed there.
-			if (array_key_exists($pname, $args)
-				&& (empty($writemeta) || empty($methodmeta['params']) || array_key_exists($pname, $methodmeta['params'])
+			// 'rename_args' lets the schema keep the name a model knows
+			// ('contactid') when the REST parameter is called something else
+			// ('fk_socpeople'): it maps the parameter name to the declared one.
+			$argkey = $pname;
+			if (!array_key_exists($argkey, $args) && isset($writemeta['rename_args'][$pname])) {
+				$argkey = (string) $writemeta['rename_args'][$pname];
+			}
+			if (array_key_exists($argkey, $args)
+				&& (empty($writemeta) || empty($methodmeta['params']) || array_key_exists($argkey, $methodmeta['params'])
 					|| isset($methodmeta['fixed_params'][$pname])
 					|| in_array($writekind, array('update', 'action', 'delete', 'payment', 'line'), true))) {
 				// Cap an explicit 'limit': one call must not pull thousands of full objects.
-				$callArgs[] = ($pname == 'limit') ? min((int) $args[$pname], self::BRIDGE_MAX_LIMIT) : $args[$pname];
+				$callArgs[] = ($pname == 'limit') ? min((int) $args[$argkey], self::BRIDGE_MAX_LIMIT) : $args[$argkey];
 			} elseif ($p->isOptional()) {
 				// Bridge default for an omitted 'limit' is smaller than the API's 100.
 				$callArgs[] = ($pname == 'limit') ? self::BRIDGE_DEFAULT_LIMIT : $p->getDefaultValue();
@@ -9104,20 +9235,32 @@ class ToolApiBridge extends McpTool
 					// The record the user named, under its ref (a new one once
 					// validated), rather than the whole object the API returns.
 					$targetid = (int) ($args[$writemeta['target'] ?? 'id'] ?? 0);
-					$done = array('success' => true, 'id' => $targetid);
-					if ($writekind === 'payment') {
-						$done['payment_id'] = (int) $result;
+					// Some REST writes report failure without throwing: no answer, a
+					// false, a non-positive number or an array with an error.
+					// Reporting success for one would tell the user a write that
+					// did not happen went through.
+					$failed = ($result === false || $result === null
+						|| (is_numeric($result) && !is_bool($result) && (float) $result <= 0)
+						|| (is_array($output) && (isset($output['error']) || !empty($output['errors']))));
+					if ($failed) {
+						$output = array('error' => 'The write on the '.$writemeta['label'].' '.$targetid.' failed.', 'http_status' => 500);
+						dol_syslog(get_class($this).'::execute '.$name.' returned a failure without throwing: '.json_encode($result), LOG_ERR);
+					} else {
+						$done = array('success' => true, 'id' => $targetid);
+						if ($writekind === 'payment') {
+							$done['payment_id'] = (int) $result;
+						}
+						$ref = ($writekind === 'delete') ? $refbefore : $this->refOfCreatedObject((string) $writemeta['object'], $targetid);
+						// Some REST deletes answer success when core failed: check.
+						if ($writekind === 'delete' && $this->fetchRecord((string) $writemeta['object'], $targetid)) {
+							$done = array('error' => 'The '.$writemeta['label'].' '.$refbefore.' could not be deleted.', 'http_status' => 500);
+							dol_syslog(get_class($this).'::execute '.$name.' reported success but the record is still there', LOG_ERR);
+						}
+						if ($ref !== '') {
+							$done['ref'] = $ref;
+						}
+						$output = $done;
 					}
-					$ref = ($writekind === 'delete') ? $refbefore : $this->refOfCreatedObject((string) $writemeta['object'], $targetid);
-					// Some REST deletes answer success when core failed: check.
-					if ($writekind === 'delete' && $this->fetchRecord((string) $writemeta['object'], $targetid)) {
-						$done = array('error' => 'The '.$writemeta['label'].' '.$refbefore.' could not be deleted.', 'http_status' => 500);
-						dol_syslog(get_class($this).'::execute '.$name.' reported success but the record is still there', LOG_ERR);
-					}
-					if ($ref !== '') {
-						$done['ref'] = $ref;
-					}
-					$output = $done;
 				} elseif (!empty($writemeta['compact_result'])) {
 					if (!is_array($output) || (int) ($output['id'] ?? 0) !== (int) $args[$writemeta['parent']] || !is_string($output['ref'] ?? null) || $output['ref'] === '') {
 						throw new RuntimeException('The API did not return the updated record');

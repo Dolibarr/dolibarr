@@ -755,6 +755,7 @@ class Context
 				}
 			} else {
 				dol_syslog(__METHOD__ . ' Many third-party account found for login"' . $login . '" and site="dolibarr_portal"', LOG_ERR);
+				sleep(1); // Brut force protection. Must be same delay when password is not valid
 				return -2;
 			}
 		} else {
@@ -807,6 +808,7 @@ class Context
 				}
 			} else {
 				dol_syslog(__METHOD__ . ' Many member account found for login"' . $login . '"', LOG_ERR);
+				sleep(1); // Brut force protection. Must be same delay when password is not valid
 				return -2;
 			}
 		} else {
