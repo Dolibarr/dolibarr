@@ -5,6 +5,7 @@
  * Copyright (C) 2023       Benjamin GREMBI         <benjamin@oarces.com>
  * Copyright (C) 2024-2026  Frédéric France			<frederic.france@free.fr>
  * Copyright (C) 2024		MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026       Joachim Kueter          <git-jk@bloxera.com>
  * Copyright (C) 2026		Lenin Rivas				<lenin.rivas777@gmail.com>
  *
  * This program is free software; you can redistribute it and/or modify
@@ -437,6 +438,33 @@ if ($action == 'presend') {
 	}
 
 	$formmail->withto = $liste;
+	// Preselect the recipient by contact role when exactly one contact with an email is assigned in the matching role.
+	// Skips silently when the user already chose a recipient, MAIN_MAIL_NO_WITH_TO_SELECTED is set, the element type isn't in the role map,
+	// or not exactly one assigned contact of that role is in $liste (none, no email, or several). Then the usual behaviour applies.
+	if (!GETPOSTISSET('receiver') && getDolGlobalInt('MAIN_MAIL_PRESELECT_BY_CONTACT_ROLE') && !getDolGlobalInt('MAIN_MAIL_NO_WITH_TO_SELECTED')) {
+		$roleByElement = array(
+			'facture'          => 'BILLING',
+			'invoice_supplier' => 'BILLING',
+			'propal'           => 'CUSTOMER',
+			'commande'         => 'CUSTOMER',
+			'order_supplier'   => 'BILLING',
+			'shipping'         => 'SHIPPING',
+			'reception'        => 'SHIPPING',
+			'contrat'          => 'BILLING',
+		);
+		if (isset($roleByElement[$object->element])) {
+			$cids = $object->getIdContact('external', $roleByElement[$object->element]);
+			$candidates = array();
+			foreach ((array) $cids as $cid) {
+				if (isset($liste[$cid])) {
+					$candidates[$cid] = $cid;
+				}
+			}
+			if (count($candidates) == 1) {
+				$_POST['receiver'] = array((string) reset($candidates));
+			}
+		}
+	}
 	$formmail->withtofree = (GETPOST('sendto', 'alphawithlgt') ? GETPOST('sendto', 'alphawithlgt') : '1');
 	$formmail->withtocc = $liste;
 	$formmail->withtoccc = getDolGlobalString('MAIN_EMAIL_USECCC');
