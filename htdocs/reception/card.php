@@ -983,7 +983,15 @@ if (empty($reshook)) {
 					$idprod = (int) $reg[1];
 				} elseif ((int) $ipfp > 0) {
 					$productsupplier = new ProductFournisseur($db);
-					$idprod = $productsupplier->get_buyprice((int) $ipfp, (float) price2num(GETPOST('qty', 'alpha'), 'MS'));
+					// Load the product and the supplier of the selected price first. Without them, get_buyprice() falls back
+					// to a search with no product and no supplier filter and can return a price of another product.
+					// Search is forced with qty -1 so the selected price, and so the right product, is always used.
+					$tmpprodfourn = new ProductFournisseur($db);
+					if ($tmpprodfourn->fetch_product_fournisseur_price((int) $ipfp) > 0) {
+						$idprod = $productsupplier->get_buyprice((int) $ipfp, -1, $tmpprodfourn->product_id, 'none', $tmpprodfourn->fourn_id);
+					} else {
+						$idprod = -99;
+					}
 					if ($idprod > 0) {
 						$cost_price_from_pfp = price2num($productsupplier->fourn_unitprice);
 						$reffourn_from_pfp = $productsupplier->ref_supplier;
@@ -1958,6 +1966,10 @@ if ($action == 'create' && $permissiontoadd) {
 							$ent = "entl".$indiceAsked;
 							$idl = "idl".$indiceAsked;
 							$tmpentrepot_id = is_numeric(GETPOST($ent)) ? GETPOSTINT($ent) : $warehouse_id;
+							if (empty($tmpentrepot_id) || $tmpentrepot_id < 0) {
+								// No warehouse chosen for the line: use the default warehouse of the form, else of the setup, instead of the first one of the list
+								$tmpentrepot_id = (GETPOSTINT('fk_warehouse') > 0 ? GETPOSTINT('fk_warehouse') : '-2');
+							}
 							if ($line->fk_product > 0) {
 								print '<!-- Show warehouse selection -->';
 								print $formproduct->selectWarehouses($tmpentrepot_id, 'entl'.$indiceAsked, '', 0, 0, $line->fk_product, '', 1);
@@ -3076,8 +3088,12 @@ if ($action == 'create' && $permissiontoadd) {
 		print $formfile->showdocuments('reception', $objectref, $filedir, $urlsource, $genallowed, $delallowed, $object->model_pdf, 1, 0, 0, 28, 0, '', '', '', $soc->default_lang);
 
 		// Show links to link elements
-		//$tmparray = $form->showLinkToObjectBlock($object, null, array('order'), 1);
-		$somethingshown = $form->showLinkedObjectBlock($object, '');
+		$tmparray = $form->showLinkToObjectBlock($object, array(), array('shipping'), 1);
+		$linktoelem = $tmparray['linktoelem'];
+		$htmltoenteralink = $tmparray['htmltoenteralink'];
+		print $htmltoenteralink;
+
+		$somethingshown = $form->showLinkedObjectBlock($object, $linktoelem);
 
 		print '</div><div class="fichehalfright">';
 

@@ -180,27 +180,35 @@ class Holidays extends DolibarrApi
 			$sql .= " AND t.fk_user IN (".$this->db->sanitize(implode(',', $childids)).")";
 		}
 
+		// List of properties we can't filter or sort on, whatever are permissions (to avoid guess by search binary attack).
+		// This includes sensitive properties of table llx_user joined by the request
+		$forbiddenfilterfields = array(
+			'pass',
+			'pass_crypted',
+			'pass_temp',
+			'api_key',
+			'openid',
+			'national_registration_number',
+			'salary',
+			'salaryextra',
+			'birth',
+			'address',
+			'personal_mobile',
+			'personal_email',
+			'note_private',
+			'iplastlogin',
+			'ippreviouslogin'
+		);
+		// Test that sort fields are not forbidden fields
+		foreach (explode(',', (string) $sortfield) as $tmpsortfield) {
+			$tmpsortfield = preg_replace('/^.*\./', '', preg_replace('/[^a-z0-9_\.]/i', '', $tmpsortfield));	// Remove prefix like t. or ef.
+			if (in_array(dol_strtolower($tmpsortfield), $forbiddenfilterfields)) {
+				throw new RestException(403, 'Sorting on field '.$tmpsortfield.' is not allowed');
+			}
+		}
+
 		// Add sql filters
 		if ($sqlfilters) {
-			// List of properties we can't filter on, whatever are permissions (to avoid guess by search binary attack).
-			// This includes sensitive properties of table llx_user joined by the request
-			$forbiddenfilterfields = array(
-				'pass',
-				'pass_crypted',
-				'pass_temp',
-				'api_key',
-				'openid',
-				'national_registration_number',
-				'salary',
-				'salaryextra',
-				'birth',
-				'address',
-				'personal_mobile',
-				'personal_email',
-				'note_private',
-				'iplastlogin',
-				'ippreviouslogin'
-			);
 			$errormessage = '';
 			$sql .= forgeSQLFromUniversalSearchCriteria($sqlfilters, $errormessage, 0, 0, 0, $forbiddenfilterfields);
 			if ($errormessage) {
@@ -506,7 +514,9 @@ class Holidays extends DolibarrApi
 			throw new RestException(400, 'Only a draft, canceled or refused leave can be deleted');
 		}
 
-		if (!$this->holiday->delete(DolibarrApiAccess::$user)) {
+		// Same as holiday/card.php, so triggers can read the deleted leave
+		$this->holiday->oldcopy = dol_clone($this->holiday, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty
+		if ($this->holiday->delete(DolibarrApiAccess::$user) <= 0) {
 			throw new RestException(500, 'Error when deleting Leave : '.$this->holiday->errorsToString());
 		}
 
@@ -815,6 +825,12 @@ class Holidays extends DolibarrApi
 		}
 		if (DolibarrApiAccess::$user->id != $this->holiday->fk_validator && !DolibarrApiAccess::$user->hasRight('holiday', 'writeall')) {
 			throw new RestException(403, 'Only the approver of the leave can refuse it');
+		}
+
+		// Reason is required and stored without HTML (same rule as confirm_refuse in holiday/card.php)
+		$detail_refuse = sanitizeVal($detail_refuse, 'alphanohtml');
+		if ($detail_refuse === '') {
+			throw new RestException(400, 'Field detail_refuse is required');
 		}
 
 		$this->holiday->date_refuse = dol_now();
