@@ -208,10 +208,13 @@ if (empty($reshook)) {
 		if (!$error) {
 			if ($socid != $object->socid) {	// If link differs from currently in database
 				$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."adherent";
-				$sql .= " WHERE socid = ".((int) $socid);
-				$sql .= " AND entity = ".((int) $conf->entity);
+				$sql .= " WHERE fk_soc = ".((int) $socid);
+				$sql .= " AND entity IN (".getEntity('adherent').")";
 				$resql = $db->query($sql);
-				if ($resql) {
+				if (!$resql) {
+					$error++;
+					setEventMessages($db->lasterror(), null, 'errors');
+				} else {
 					$obj = $db->fetch_object($resql);
 					if ($obj && $obj->rowid > 0) {
 						$othermember = new Adherent($db);
@@ -219,7 +222,7 @@ if (empty($reshook)) {
 						$thirdparty = new Societe($db);
 						$thirdparty->fetch($socid);
 						$error++;
-						setEventMessages($langs->trans("ErrorMemberIsAlreadyLinkedToThisThirdParty", $othermember->getFullName($langs), $othermember->login, $thirdparty->name), null, 'errors');
+						setEventMessages($langs->trans("ErrorMemberIsAlreadyLinkedToThisThirdParty", $othermember->getNomUrl(1, 0, 'card'), $thirdparty->getNomUrl(1)), null, 'errors');
 					}
 				}
 
