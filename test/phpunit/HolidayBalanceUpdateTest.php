@@ -54,7 +54,7 @@ class HolidayBalanceUpdateTest extends PHPUnit\Framework\TestCase
 						$database->expects($shouldUpdate ? $this->once() : $this->never())->method('commit')->willReturn(1);
 						$database->expects($this->never())->method('rollback');
 						$holiday = $this->getMockBuilder(Holiday::class)->setConstructorArgs(array($database))
-							->onlyMethods(array('updateSoldeCP'))->getMock();
+							->setMethods(array('updateSoldeCP'))->getMock();
 						$holiday->expects($shouldUpdate ? $this->once() : $this->never())->method('updateSoldeCP')->willReturn(1);
 						$this->assertSame(0, $fromPage ? $holiday->updateBalance(true) : $holiday->updateBalance());
 					}
@@ -88,7 +88,7 @@ class HolidayBalanceUpdateTest extends PHPUnit\Framework\TestCase
 			$database->expects($this->never())->method('commit');
 			$database->expects($this->exactly(2))->method('rollback');
 			$holiday = $this->getMockBuilder(Holiday::class)->setConstructorArgs(array($database))
-				->onlyMethods(array('updateSoldeCP'))->getMock();
+				->setMethods(array('updateSoldeCP'))->getMock();
 			$holiday->expects($this->exactly(2))->method('updateSoldeCP')->willReturn(-1);
 			$conf->global->HOLIDAY_BALANCE_UPDATE_BY_CRON = 1;
 			$this->assertSame(0, $holiday->updateBalance(true));
@@ -122,7 +122,7 @@ class HolidayBalanceUpdateTest extends PHPUnit\Framework\TestCase
 			$database->expects($this->exactly(2))->method('commit')->willReturn(1);
 			$database->expects($this->never())->method('rollback');
 			$holiday = $this->getMockBuilder(Holiday::class)->setConstructorArgs(array($database))
-				->onlyMethods(array('updateSoldeCP'))->getMock();
+				->setMethods(array('updateSoldeCP'))->getMock();
 			$holiday->expects($this->exactly(2))->method('updateSoldeCP')->willReturn(1);
 			$this->assertSame(0, $holiday->updateBalance(true));
 			$this->assertSame(0, $holiday->updateBalance(true));
@@ -158,7 +158,7 @@ class HolidayBalanceUpdateTest extends PHPUnit\Framework\TestCase
 			$database->expects($this->once())->method('rollback');
 			$database->method('lasterror')->willReturn('Simulated commit failure');
 			$holiday = $this->getMockBuilder(Holiday::class)->setConstructorArgs(array($database))
-				->onlyMethods(array('updateSoldeCP'))->getMock();
+				->setMethods(array('updateSoldeCP'))->getMock();
 			$holiday->expects($this->exactly(2))->method('updateSoldeCP')->willReturn(1);
 			$this->assertSame(-1, $holiday->updateBalance(true));
 			$this->assertFalse(isset($_SESSION['holiday_balance_update_month'][1]));
@@ -194,7 +194,7 @@ class HolidayBalanceUpdateTest extends PHPUnit\Framework\TestCase
 			$database->expects($this->never())->method('rollback');
 			$database->method('lasterror')->willReturn('Simulated transaction start failure');
 			$holiday = $this->getMockBuilder(Holiday::class)->setConstructorArgs(array($database))
-				->onlyMethods(array('updateSoldeCP'))->getMock();
+				->setMethods(array('updateSoldeCP'))->getMock();
 			$holiday->expects($this->never())->method('updateSoldeCP');
 			$this->assertSame(-1, $holiday->updateBalance());
 		} finally {

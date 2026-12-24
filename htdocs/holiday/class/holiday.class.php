@@ -356,6 +356,8 @@ class Holiday extends CommonObject
 			return -1;
 		}
 
+		$this->entity = setEntity($this);
+
 		// Insert request
 		$sql = "INSERT INTO ".MAIN_DB_PREFIX."holiday(";
 		$sql .= "ref,";
@@ -382,7 +384,7 @@ class Holiday extends CommonObject
 		$sql .= " ".((int) $this->fk_validator).",";
 		$sql .= " ".((int) $this->fk_type).",";
 		$sql .= " ".((int) $user->id).",";
-		$sql .= " ".((int) $conf->entity);
+		$sql .= " ".((int) $this->entity);
 		$sql .= ")";
 
 		$this->db->begin();
@@ -843,10 +845,12 @@ class Holiday extends CommonObject
 		}
 		$this->newref = dol_sanitizeFileName($num);
 
+		$now = dol_now();
+
 		// Update status
 		$sql = "UPDATE ".MAIN_DB_PREFIX."holiday SET";
 		$sql .= " fk_user_valid = ".((int) $user->id).",";
-		$sql .= " date_valid = '".$this->db->idate(dol_now())."',";
+		$sql .= " date_valid = '".$this->db->idate($now)."',";
 		if (!empty($this->status) && is_numeric($this->status)) {
 			$sql .= " statut = ".((int) $this->status).",";
 		} else {
@@ -918,6 +922,14 @@ class Holiday extends CommonObject
 					}
 				}
 			}
+		}
+
+		// Set new ref and validation data (after the rename block, which uses $this->ref as the old ref)
+		if (!$error) {
+			$this->ref = $num;
+			$this->date_valid = $now;
+			$this->fk_user_valid = (int) $user->id;
+			$this->user_validation_id = (int) $user->id;
 		}
 
 

@@ -25,6 +25,7 @@
  * Copyright (C) 2026		Anthony Berton		<anthony.berton@bb2a.fr>
 
  * Copyright (C) 2026		José MARTINEZ			<jose.martinez@pichinov.com>
+ * Copyright (C) 2026		Joachim Kueter			<git-jk@bloxera.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -1939,7 +1940,7 @@ abstract class CommonObject
 	{
 		global $langs;
 
-		$langs->loadLangs(array('bills', 'contracts', 'interventions', 'orders', 'projects', 'propal', 'ticket', 'agenda'));
+		$langs->loadLangs(array('bills', 'contracts', 'interventions', 'orders', 'projects', 'propal', 'ticket', 'agenda', 'companies', 'eventorganization', 'products', 'resource', 'sendings', 'stocks'));
 
 		$tab = array();
 
@@ -4601,13 +4602,16 @@ abstract class CommonObject
 		$fieldlocaltax1 = 'total_localtax1';
 		$fieldlocaltax2 = 'total_localtax2';
 		$fieldup = 'subprice';
+		$fieldupttc = '';
 		$base_price_type = 'HT';
 		if ($this->element == 'facture_fourn' || $this->element == 'invoice_supplier') {
 			$fieldtva = 'tva';
 			$fieldup = 'pu_ht';
+			$fieldupttc = 'pu_ttc';
 		}
 		if ($this->element == 'invoice_supplier_rec') {
 			$fieldup = 'pu_ht';
+			$fieldupttc = 'pu_ttc';
 		}
 		if ($this->element == 'expensereport') {
 			// Force rounding mode to '0', otherwise when you set MAIN_ROUNDOFTOTAL_NOT_TOTALOFROUND to 1, you may have lines with different totals.
@@ -4619,6 +4623,9 @@ abstract class CommonObject
 		}
 
 		$sql = "SELECT rowid, qty, ".$this->db->sanitize($fieldup)." as up, remise_percent,";
+		if ($fieldupttc) {
+			$sql .= " ".$this->db->sanitize($fieldupttc)." as up_ttc,";
+		}
 		$sql .= " total_ht, ".$this->db->sanitize($fieldtva)." as total_tva, total_ttc, ".$this->db->sanitize($fieldlocaltax1)." as total_localtax1, ".$this->db->sanitize($fieldlocaltax2)." as total_localtax2,";
 		$sql .= ' tva_tx as vatrate, localtax1_tx, localtax2_tx, localtax1_type, localtax2_type,';
 		$sql .= ' info_bits, product_type,';
@@ -4656,6 +4663,10 @@ abstract class CommonObject
 			$total_ht_by_vats  = array();
 			$total_tva_by_vats = array();
 			$total_ttc_by_vats = array();
+			$total_localtax1_by_vats = array();
+			$total_localtax2_by_vats = array();
+			$total_localtax1_base_by_vats = array();
+			$total_localtax2_base_by_vats = array();
 			$this->multicurrency_total_ht = 0;
 			$this->multicurrency_total_tva	= 0;
 			$this->multicurrency_total_ttc	= 0;
@@ -4703,7 +4714,9 @@ abstract class CommonObject
 						if ((float) $tmpcal[0] == (float) $obj->total_ht) {
 							// In rare cases, we can have the unit price that was not saved as original (like when adding a line from a discount of down payment). In this case, recalculation from unit price
 							// will give different results than the one stored in database (the good one are the one in database and we must not fix anything).
-							if ($obj->description != '(DEPOSIT)' && !getDolGlobalInt('MAIN_DISABLE_AUTOFIX_CORRUPTED_LINES_WHEN_TOTAL_DOES_NOT_MATCH_RECALCULATION_FROM_UP')) {
+							// A line entered including tax keeps the total including tax computed from its unit price including tax.
+							$isenteredincludingtax = ($fieldupttc && (float) $obj->total_ttc == (float) price2num($obj->up_ttc * $obj->qty * (1 - $obj->remise_percent / 100), 'MT'));
+							if (strpos((string) $obj->description, '(DEPOSIT)') !== 0 && !$isenteredincludingtax && !getDolGlobalInt('MAIN_DISABLE_AUTOFIX_CORRUPTED_LINES_WHEN_TOTAL_DOES_NOT_MATCH_RECALCULATION_FROM_UP')) {
 								// After calculation from HT, totals sum of all part is consistent ($diff_on_current_total) + total_ht is same + we are not on a line with a bad unit amount + we have found a difference between VAT part calculated from unit price and the VAT part into database,
 								// and we ask to force the use of rounding on line (like what we did on initial calculation) so this should not happen, so we force the update of line to fix this.
 								// This part of code must be called only to fix corrupted data due to the use of the old feature to round total instead of rounding lines.
@@ -4749,6 +4762,37 @@ abstract class CommonObject
 				$total_tva_by_vats[$obj->vatrate] += $obj->total_tva;
 				$total_ttc_by_vats[$obj->vatrate] += $obj->total_ttc;
 
+				// Key used to group lines that share the same localtax rate and type (independently of the VAT rounding groups)
+				$keylocaltax1 = $obj->vatrate.'_'.$obj->localtax1_tx.'_'.$obj->localtax1_type;
+				$keylocaltax2 = $obj->vatrate.'_'.$obj->localtax2_tx.'_'.$obj->localtax2_type;
+				$applylocaltax1 = 0;
+				$applylocaltax2 = 0;
+				$producttypefordispatch = (isset($obj->product_type) ? (int) $obj->product_type : 0);
+				if (!empty($obj->localtax1_tx) && in_array((string) $obj->localtax1_type, array('2', '4', '6'))
+					&& ($obj->localtax1_type == '2' || ($obj->localtax1_type == '4' && $producttypefordispatch == 0) || ($obj->localtax1_type == '6' && $producttypefordispatch == 1))) {
+					$applylocaltax1 = 1;
+				}
+				if (!empty($obj->localtax2_tx) && in_array((string) $obj->localtax2_type, array('2', '4', '6'))
+					&& ($obj->localtax2_type == '2' || ($obj->localtax2_type == '4' && $producttypefordispatch == 0) || ($obj->localtax2_type == '6' && $producttypefordispatch == 1))) {
+					$applylocaltax2 = 1;
+				}
+				if ($applylocaltax1) {
+					if (!isset($total_localtax1_by_vats[$keylocaltax1])) {
+						$total_localtax1_by_vats[$keylocaltax1] = 0;
+						$total_localtax1_base_by_vats[$keylocaltax1] = 0;
+					}
+					$total_localtax1_by_vats[$keylocaltax1] += $obj->total_localtax1;
+					$total_localtax1_base_by_vats[$keylocaltax1] += price2num($obj->total_ht + $obj->total_tva, 'MT');
+				}
+				if ($applylocaltax2) {
+					if (!isset($total_localtax2_by_vats[$keylocaltax2])) {
+						$total_localtax2_by_vats[$keylocaltax2] = 0;
+						$total_localtax2_base_by_vats[$keylocaltax2] = 0;
+					}
+					$total_localtax2_by_vats[$keylocaltax2] += $obj->total_localtax2;
+					$total_localtax2_base_by_vats[$keylocaltax2] += price2num($obj->total_ht + $obj->total_tva, 'MT');
+				}
+
 				if ($forcedroundingmode == '1') {	// Check if we need adjustment onto line for vat. TODO This works on the company currency but not on foreign currency
 					if ($base_price_type == 'TTC') {
 						$tmpvat = price2num($total_ttc_by_vats[$obj->vatrate] * $obj->vatrate / (100 + $obj->vatrate), 'MT', 1);
@@ -4790,6 +4834,45 @@ abstract class CommonObject
 						} else {
 							$this->total_ttc = (float) price2num($this->total_ttc - (float) $diff, '', 1);
 							$total_ttc_by_vats[$obj->vatrate] = (float) price2num($total_ttc_by_vats[$obj->vatrate] - (float) $diff, '', 1);
+						}
+					}
+
+					// Check if we need adjustment onto line for localtax1 and localtax2, so that, when MAIN_ROUNDOFTOTAL_NOT_TOTALOFROUND is on,
+					// the local taxes are also rounded on the total per group of rates and not as a sum of roundings of each line (see #35382).
+					// The base of a local tax is the total HT + main VAT of the lines of the group (see calcul_price_total).
+					if ($base_price_type != 'TTC' && ($applylocaltax1 || $applylocaltax2)) {
+						$maxdiffforlocaltax = (10 * pow(10, -1 * getDolGlobalInt('MAIN_MAX_DECIMALS_TOT', 0)));
+						if ($applylocaltax1) {
+							$tmplocaltax1 = price2num($total_localtax1_base_by_vats[$keylocaltax1] * $obj->localtax1_tx / 100, 'MT', 1);
+							$difflocaltax1 = price2num($total_localtax1_by_vats[$keylocaltax1] - (float) $tmplocaltax1, 'MT', 1);
+							if ($difflocaltax1 && abs((float) $difflocaltax1) <= $maxdiffforlocaltax) {
+								$sqlfix = "UPDATE ".$this->db->prefix().$this->table_element_line." SET ".$this->db->sanitize($fieldlocaltax1)." = ".price2num($obj->total_localtax1 - (float) $difflocaltax1).", total_ttc = total_ttc - ".price2num((float) $difflocaltax1)." WHERE rowid = ".((int) $obj->rowid);
+								dol_syslog('We found a difference of '.$difflocaltax1.' for line rowid = '.$obj->rowid.' between TotalHTWithVAT('.$total_localtax1_base_by_vats[$keylocaltax1].')*LocalTax1Rate('.$obj->localtax1_tx.')='.$tmplocaltax1.' and total in database='.$total_localtax1_by_vats[$keylocaltax1].". We fix the total_localtax1 and total_ttc of line by running sqlfix = ".$sqlfix);
+								$resqlfix = $this->db->query($sqlfix);
+								if (!$resqlfix) {
+									dol_print_error($this->db, 'Failed to update line');
+								}
+								$this->total_localtax1 = (float) price2num($this->total_localtax1 - (float) $difflocaltax1, '', 1);
+								$total_localtax1_by_vats[$keylocaltax1] = (float) price2num($total_localtax1_by_vats[$keylocaltax1] - (float) $difflocaltax1, '', 1);
+								$this->total_ttc = (float) price2num($this->total_ttc - (float) $difflocaltax1, '', 1);
+								$obj->total_localtax1 = (float) price2num($obj->total_localtax1 - (float) $difflocaltax1, '', 1);
+							}
+						}
+						if ($applylocaltax2) {
+							$tmplocaltax2 = price2num($total_localtax2_base_by_vats[$keylocaltax2] * $obj->localtax2_tx / 100, 'MT', 1);
+							$difflocaltax2 = price2num($total_localtax2_by_vats[$keylocaltax2] - (float) $tmplocaltax2, 'MT', 1);
+							if ($difflocaltax2 && abs((float) $difflocaltax2) <= $maxdiffforlocaltax) {
+								$sqlfix = "UPDATE ".$this->db->prefix().$this->table_element_line." SET ".$this->db->sanitize($fieldlocaltax2)." = ".price2num($obj->total_localtax2 - (float) $difflocaltax2).", total_ttc = total_ttc - ".price2num((float) $difflocaltax2)." WHERE rowid = ".((int) $obj->rowid);
+								dol_syslog('We found a difference of '.$difflocaltax2.' for line rowid = '.$obj->rowid.' between TotalHTWithVAT('.$total_localtax2_base_by_vats[$keylocaltax2].')*LocalTax2Rate('.$obj->localtax2_tx.')='.$tmplocaltax2.' and total in database='.$total_localtax2_by_vats[$keylocaltax2].". We fix the total_localtax2 and total_ttc of line by running sqlfix = ".$sqlfix);
+								$resqlfix = $this->db->query($sqlfix);
+								if (!$resqlfix) {
+									dol_print_error($this->db, 'Failed to update line');
+								}
+								$this->total_localtax2 = (float) price2num($this->total_localtax2 - (float) $difflocaltax2, '', 1);
+								$total_localtax2_by_vats[$keylocaltax2] = (float) price2num($total_localtax2_by_vats[$keylocaltax2] - (float) $difflocaltax2, '', 1);
+								$this->total_ttc = (float) price2num($this->total_ttc - (float) $difflocaltax2, '', 1);
+								$obj->total_localtax2 = (float) price2num($obj->total_localtax2 - (float) $difflocaltax2, '', 1);
+							}
 						}
 					}
 				}
@@ -13355,8 +13438,16 @@ abstract class CommonObject
 
 		// Clean and check root path
 		if (empty($rootdir)) {
-			$element = $this->element;
-			$rootdir = $conf->$element->multidir_output[$this->entity];
+			// The configuration object of a module is not always named like the element of the
+			// object (fichinter is ficheinter, shipping is expedition, ...), so we use the
+			// standard helper to get the directory of the module.
+			$rootdir = getMultidirOutput($this, $this->element, 0, 'output');
+			if (!is_string($rootdir) || strpos($rootdir, 'error-') === 0) {
+				$rootdir = '';
+			} else {
+				// The helper concatenates the directory of the module and its subdirectory
+				$rootdir = preg_replace('#/+#', '/', $rootdir);
+			}
 		}
 		if (!empty($rootdir)) {
 			$rootdir = rtrim($rootdir, '/') . '/';
