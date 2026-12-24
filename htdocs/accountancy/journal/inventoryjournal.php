@@ -139,9 +139,9 @@ if ($pmpperentity) {
 	$sql .= " ppe.pmp as ppe_pmp,";
 }
 if (!getDolGlobalString('MAIN_PRODUCT_PERENTITY_SHARED')) {
-	$sql .= " p.accountancy_code_buy, p.accountancy_code_buy_intra, p.accountancy_code_buy_export, p.accountancy_code_sell,";
+	$sql .= " p.accountancy_code_buy, p.accountancy_code_buy_intra, p.accountancy_code_buy_export, p.accountancy_code_cogs, p.accountancy_code_cogs_intra, p.accountancy_code_cogs_export, p.accountancy_code_sell,";
 } else {
-	$sql .= " ppe.accountancy_code_buy, ppe.accountancy_code_buy_intra, ppe.accountancy_code_buy_export, ppe.accountancy_code_sell,";
+	$sql .= " ppe.accountancy_code_buy, ppe.accountancy_code_buy_intra, ppe.accountancy_code_buy_export, ppe.accountancy_code_cogs, ppe.accountancy_code_cogs_intra, ppe.accountancy_code_cogs_export, ppe.accountancy_code_sell,";
 }
 $sql .= " e.rowid as warehouse_id, e.ref as warehouse_ref, e.lieu as warehouse_lieu,";
 $sql .= " co.code as thirdparty_country_code";
@@ -328,13 +328,33 @@ if ($result) {
 		}
 
 		// Resolve COGS / Stock variation account based on destination (Domestic / Intra-EEC / Export)
-		$isForeign = (!empty($obj->thirdparty_country_code) && !empty($mysoc->country_code) && $obj->thirdparty_country_code != $mysoc->country_code);
-		if ($isForeign && $isSellerInEEC && in_array($obj->thirdparty_country_code, $country_code_in_EEC)) {
-			$compta_cogs = !empty($default_account_cogs_intra) ? $default_account_cogs_intra : $default_account_cogs;
+		$thirdpartyCountry = (string) $obj->thirdparty_country_code;
+		$isForeign = (!empty($thirdpartyCountry) && !empty($mysoc->country_code) && $thirdpartyCountry != $mysoc->country_code);
+		$productCogsDomestic = (!empty($obj->accountancy_code_cogs) && $obj->accountancy_code_cogs != '-1') ? $obj->accountancy_code_cogs : '';
+		$productCogsIntra = (!empty($obj->accountancy_code_cogs_intra) && $obj->accountancy_code_cogs_intra != '-1') ? $obj->accountancy_code_cogs_intra : '';
+		$productCogsExport = (!empty($obj->accountancy_code_cogs_export) && $obj->accountancy_code_cogs_export != '-1') ? $obj->accountancy_code_cogs_export : '';
+		if ($isForeign && $isSellerInEEC && in_array($thirdpartyCountry, $country_code_in_EEC, true)) {
+			if (!empty($productCogsIntra)) {
+				$compta_cogs = $productCogsIntra;
+			} elseif (!empty($default_account_cogs_intra)) {
+				$compta_cogs = $default_account_cogs_intra;
+			} elseif (!empty($productCogsDomestic)) {
+				$compta_cogs = $productCogsDomestic;
+			} else {
+				$compta_cogs = $default_account_cogs;
+			}
 		} elseif ($isForeign) {
-			$compta_cogs = !empty($default_account_cogs_export) ? $default_account_cogs_export : $default_account_cogs;
+			if (!empty($productCogsExport)) {
+				$compta_cogs = $productCogsExport;
+			} elseif (!empty($default_account_cogs_export)) {
+				$compta_cogs = $default_account_cogs_export;
+			} elseif (!empty($productCogsDomestic)) {
+				$compta_cogs = $productCogsDomestic;
+			} else {
+				$compta_cogs = $default_account_cogs;
+			}
 		} else {
-			$compta_cogs = $default_account_cogs;
+			$compta_cogs = !empty($productCogsDomestic) ? $productCogsDomestic : $default_account_cogs;
 		}
 
 		// Determine unit cost for valuation:
