@@ -272,6 +272,7 @@ class AiMcpApiBridgeTest extends CommonClassTest
 
 		$fakeDb = $this->makeNameAliasDbStub();
 		$bridge = new ToolApiBridge($fakeDb, $user, $conf);
+		$fakeDb->queries = array();	// The constructor may run its own queries (social contribution types)
 
 		$method = new ReflectionMethod('ToolApiBridge', 'normaliseWriteArgs');
 		if (PHP_VERSION_ID < 80100) {
@@ -296,6 +297,7 @@ class AiMcpApiBridgeTest extends CommonClassTest
 
 		$fakeDb = $this->makeNameAliasDbStub();
 		$bridge = new ToolApiBridge($fakeDb, $user, $conf);
+		$fakeDb->queries = array();	// The constructor may run its own queries (social contribution types)
 
 		$method = new ReflectionMethod('ToolApiBridge', 'resolveSupplierId');
 		if (PHP_VERSION_ID < 80100) {
