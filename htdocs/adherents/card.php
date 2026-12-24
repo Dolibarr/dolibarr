@@ -639,6 +639,11 @@ if (empty($reshook)) {
 			$langs->load("errors");
 			setEventMessages($langs->trans("ErrorBadEMail", $email), null, 'errors');
 		}
+		if (!empty($object->url) && !isValidUrl($object->url)) {
+			$error++;
+			$langs->load("errors");
+			setEventMessages($langs->trans("ErrorBadUrl", $object->url), null, 'errors');
+		}
 		// Check permission to link the member to a user account, like the setuserid action does, so a user
 		// with only the member rights can't set the password of another user through the linked account
 		if ($userid > 0 && !($user->hasRight('user', 'self', 'creer') || $user->hasRight('user', 'user', 'creer'))) {
