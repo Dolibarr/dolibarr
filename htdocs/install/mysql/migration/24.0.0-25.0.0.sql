@@ -858,3 +858,11 @@ UPDATE llx_accounting_system SET label = 'Plan comptable de base de Nouvelle-Cal
 
 -- v25: only a NULL cost_price falls back to the PMP (a stored 0 is used as is). Convert legacy 0 values to NULL: before v25 the product editor stored 0 when the field was cleared.
 UPDATE llx_product SET cost_price = NULL WHERE cost_price = 0;
+
+-- Add COGS accounting codes to product tables
+ALTER TABLE llx_product ADD COLUMN accountancy_code_cogs varchar(32) AFTER accountancy_code_buy_export;
+ALTER TABLE llx_product ADD COLUMN accountancy_code_cogs_intra varchar(32) AFTER accountancy_code_cogs;
+ALTER TABLE llx_product ADD COLUMN accountancy_code_cogs_export varchar(32) AFTER accountancy_code_cogs_intra;
+ALTER TABLE llx_product_perentity ADD COLUMN accountancy_code_cogs varchar(32) AFTER accountancy_code_buy_export;
+ALTER TABLE llx_product_perentity ADD COLUMN accountancy_code_cogs_intra varchar(32) AFTER accountancy_code_cogs;
+ALTER TABLE llx_product_perentity ADD COLUMN accountancy_code_cogs_export varchar(32) AFTER accountancy_code_cogs_intra;
