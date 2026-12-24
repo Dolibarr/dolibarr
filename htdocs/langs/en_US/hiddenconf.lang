@@ -179,6 +179,7 @@ HiddenConfTitle_MAIN_WEIGHT_DEFAULT_ROUND=Number of decimals of weight totals
 HiddenConfTitle_MAIN_WEIGHT_DEFAULT_UNIT=Unit used to display weight totals and preselected on new products
 HiddenConfDesc_MAIN_WEIGHT_DEFAULT_UNIT=Power of ten relative to kg: <code>0</code> kg, <code>-3</code> g, <code>3</code> t. By default the best unit is chosen for totals.
 HiddenConfTitle_SHOW_SOCINFO_ON_PRINT=Add your company details on pages printed with the print button
+HiddenConfTitle_SOCIETE_ALLOW_COMMENT_ON_THIRDPARTY=Enable comments on third parties
 HiddenConfTitle_SOCIETE_ON_SEARCH_AND_LIST_GO_ON_CUSTOMER_OR_SUPPLIER_CARD=Link third parties in lists and search to their customer or supplier card
 HiddenConfTitle_USER_HIDE_INACTIVE_IN_COMBOBOX=Hide disabled users in user selection lists
 
@@ -739,6 +740,7 @@ HiddenConfTitle_RESOURCE_ON_PRODUCTS=Add a Resources tab on products to link res
 HiddenConfTitle_RESOURCE_ON_SERVICES=Add a Resources tab on services to link resources to them
 
 # Projects Module
+HiddenConfTitle_PRODUCT_ALLOW_COMMENT_ON_PRODUCT=Enable comments on products and services
 HiddenConfTitle_PROJECT_ALLOW_COMMENT_ON_PROJECT=Enable comments on projects
 HiddenConfTitle_PROJECT_ALLOW_COMMENT_ON_TASK=Enable comments on project tasks
 HiddenConfTitle_PROJECT_ALLOW_TO_LINK_FROM_OTHER_COMPANY=Allow linking an object to projects of other third parties

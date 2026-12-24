@@ -221,6 +221,21 @@ function product_prepare_head($object)
 		$h++;
 	}
 
+	// Comments
+	if (getDolGlobalString('PRODUCT_ALLOW_COMMENT_ON_PRODUCT')) {
+		if (method_exists($object, 'fetchComments') && empty($object->comments)) {
+			$object->fetchComments();
+		}
+		$nbComments = $object->getNbComments();
+		$head[$h][0] = dolBuildUrl(DOL_URL_ROOT.'/product/comment.php', ['id' => $object->id]);
+		$head[$h][1] = $langs->trans("CommentLink");
+		if ($nbComments > 0) {
+			$head[$h][1] .= '<span class="badge marginleftonlyshort">'.$nbComments.'</span>';
+		}
+		$head[$h][2] = 'comment';
+		$h++;
+	}
+
 	// Attachments
 	require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 	require_once DOL_DOCUMENT_ROOT.'/core/class/link.class.php';
