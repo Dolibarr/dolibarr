@@ -602,6 +602,61 @@ class BonPrelevementTest extends CommonClassTest
 	}
 
 	/**
+	 * testSequenceIsTheOneOfTheForcedRib
+	 *
+	 * Verifies that the filter on the SEPA sequence (FRST or RCUR) uses the bank account
+	 * selected on the request, and not the default bank account of the third party.
+	 *
+	 * Scenario (default bank account of COMPANY_A is RCUR, the specific one is FRST):
+	 *   INV_A1 (100) -> forced: RIB_A_SPECIFIC      -> only in the FRST order
+	 *   INV_A2 (200) -> no forced RIB -> default    -> only in the RCUR order
+	 *
+	 * @return void
+	 */
+	public function testSequenceIsTheOneOfTheForcedRib()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$this->assertGreaterThan(0, self::$socidA, 'setUpBeforeClass() did not create fixtures (socidA): '.self::$setUpError);
+		$this->assertGreaterThan(0, self::$fkBankAccount, 'setUpBeforeClass() did not create issuer account: '.self::$setUpError);
+
+		// The specific bank account has never been debited yet
+		$rib = new CompanyBankAccount($db);
+		$rib->fetch(self::$ribASpecificId);
+		$rib->frstrecur = 'FRST';
+		$this->assertGreaterThan(0, $rib->update($user), 'CompanyBankAccount::update() failed: '.$rib->errorsToString());
+
+		$facA1 = $this->createValidatedInvoice(self::$socidA, 100.0);
+		$facA2 = $this->createValidatedInvoice(self::$socidA, 200.0);
+		$dids = array(
+			$this->createPaymentRequest($facA1, 100.0, self::$ribASpecificId),
+			$this->createPaymentRequest($facA2, 200.0)
+		);
+
+		// Order of first collections: the forced bank account only
+		$bonfrst = new BonPrelevement($db);
+		$result = $bonfrst->create('', '', 'real', 'FRST', 0, 0, 'direct-debit', $dids, self::$fkBankAccount);
+		$this->assertEquals(1, $result, 'The FRST order must contain the request with the FRST bank account: '.$bonfrst->errorsToString());
+		$this->assertEquals(array(self::IBAN_A_SPECIFIC => 100.0), $this->parseSepaIbanAmounts($bonfrst->filename));
+		$this->assertSepaXmlValid($bonfrst->filename);
+
+		// Order of recurrent collections: the default bank account only
+		$bonrcur = new BonPrelevement($db);
+		$result = $bonrcur->create('', '', 'real', 'RCUR', 0, 0, 'direct-debit', $dids, self::$fkBankAccount);
+		$this->assertEquals(1, $result, 'The RCUR order must contain the request with the RCUR bank account: '.$bonrcur->errorsToString());
+		$this->assertEquals(array(self::IBAN_A_DEFAULT => 200.0), $this->parseSepaIbanAmounts($bonrcur->filename));
+		$this->assertSepaXmlValid($bonrcur->filename);
+
+		// Restore the fixture for the other tests
+		$rib->frstrecur = 'RCUR';
+		$rib->update($user);
+	}
+
+	/**
 	 * testMixedOrderFourInvoices
 	 *
 	 * Verifies that bank account assignment remains correct when direct debit
