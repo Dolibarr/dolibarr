@@ -243,29 +243,29 @@ class LangTest extends CommonClassTest
 
 				$result = preg_match('/=--$/m', $filecontent);	// A special % char we don't want. We want the common one.
 				//print $prefix."Result for checking we don't have bad percent char = ".$result.PHP_EOL;
-				$this->assertTrue($result == 0, 'Found a translation KEY=-- in file '.$code.'/'.$file.'. We probably want Key=- instead.');
+				$this->assertEquals(0, $result, 'Found a translation KEY=-- in file '.$code.'/'.$file.'. We probably want Key=- instead.');
 
 				$result = strpos($filecontent, '％');	// A special % char we don't want. We want the common one.
 				//print $prefix."Result for checking we don't have bad percent char = ".$result.PHP_EOL;
-				$this->assertTrue($result === false, 'Found a bad percent char ％ instead of % in file '.$code.'/'.$file);
+				$this->assertFalse($result, 'Found a bad percent char ％ instead of % in file '.$code.'/'.$file);
 
 				$reg = array();
 				$result = preg_match('/(.*)([^%])%$/m', $filecontent, $reg);	// A sequence of char we don't want
 				//print $prefix."Result for checking we don't have bad percent char = ".$result.PHP_EOL;
-				$this->assertTrue($result == 0, 'Found the character % alone in the translation file '.$code.'/'.$file.' on line '.(empty($reg[1]) ? '' : $reg[1]).(empty($reg[2]) ? '' : $reg[2]).'. We probably want %s or %%');
+				$this->assertEquals(0, $result, 'Found the character % alone in the translation file '.$code.'/'.$file.' on line '.(empty($reg[1]) ? '' : $reg[1]).(empty($reg[2]) ? '' : $reg[2]).'. We probably want %s or %%');
 
 				$result = preg_match('/%n/m', $filecontent);	// A sequence of char we don't want
 				//print $prefix."Result for checking we don't have bad percent char = ".$result.PHP_EOL;
-				$this->assertTrue($result == 0, 'Found a sequence %n in the translation file '.$code.'/'.$file.'. We probably want %s');
+				$this->assertEquals(0, $result, 'Found a sequence %n in the translation file '.$code.'/'.$file.'. We probably want %s');
 
 				$result = preg_match('/<<<<</m', $filecontent);	// A sequence of char we don't want
 				//print $prefix."Result for checking we don't have bad percent char = ".$result.PHP_EOL;
-				$this->assertTrue($result == 0, 'Found a sequence <<<<< in the translation file '.$code.'/'.$file.'. Probably a bad merge of code were done.');
+				$this->assertEquals(0, $result, 'Found a sequence <<<<< in the translation file '.$code.'/'.$file.'. Probably a bad merge of code were done.');
 
 				$reg = array();
 				$result = preg_match('/(.*)\'notranslate\'/im', $filecontent, $reg);	// A sequence of char we don't want
 				//print $prefix."Result for checking we don't have bad percent char = ".$result.PHP_EOL;
-				$this->assertTrue($result == 0, 'Found a sequence tag \'notranslate\' in the translation file '.$code.'/'.$file.' in line '.(empty($reg[1]) ? '' : $reg[1]));
+				$this->assertEquals(0, $result, 'Found a sequence tag \'notranslate\' in the translation file '.$code.'/'.$file.' in line '.(empty($reg[1]) ? '' : $reg[1]));
 
 				if (!in_array($code, array('ar_SA'))) {
 					$reg = array();
