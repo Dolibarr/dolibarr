@@ -85,9 +85,13 @@ if ($mysoc->isInEEC()) {
 	$list_account[] = 'ACCOUNTING_PRODUCT_BUY_INTRA_ACCOUNT';
 }
 $list_account[] = 'ACCOUNTING_PRODUCT_BUY_EXPORT_ACCOUNT';
-if (isModEnabled('stock')) {
+$isPerpetualInventory = (isModEnabled('stock') && getDolGlobalString('ACCOUNTING_INVENTORY_MODE') && getDolGlobalString('ACCOUNTING_INVENTORY_MODE') != 'none');
+if ($isPerpetualInventory) {
 	$list_account[] = 'ACCOUNTING_PRODUCT_COGS_ACCOUNT';
-	$list_account[] = 'ACCOUNTING_PRODUCT_STOCK_ACCOUNT';
+	if ($mysoc->isInEEC()) {
+		$list_account[] = 'ACCOUNTING_PRODUCT_COGS_INTRA_ACCOUNT';
+	}
+	$list_account[] = 'ACCOUNTING_PRODUCT_COGS_EXPORT_ACCOUNT';
 }
 
 $list_account[] = '---Service---';
@@ -325,7 +329,18 @@ foreach ($list_account as $key) {
 	} else {
 		print '<tr class="oddeven value">';
 		// Param
-		$label = $langs->trans($key);
+		$labelKey = $key;
+		if ($isPerpetualInventory && in_array($key, array(
+			'ACCOUNTING_PRODUCT_SOLD_ACCOUNT',
+			'ACCOUNTING_PRODUCT_SOLD_INTRA_ACCOUNT',
+			'ACCOUNTING_PRODUCT_SOLD_EXPORT_ACCOUNT',
+			'ACCOUNTING_PRODUCT_BUY_ACCOUNT',
+			'ACCOUNTING_PRODUCT_BUY_INTRA_ACCOUNT',
+			'ACCOUNTING_PRODUCT_BUY_EXPORT_ACCOUNT',
+		))) {
+			$labelKey = $key.'_PERPETUAL';
+		}
+		$label = $langs->trans($labelKey);
 		print '<td>';
 		if (preg_match('/^ACCOUNTING_PRODUCT/', $key)) {
 			print img_picto('', 'product', 'class="pictofixedwidth"');
