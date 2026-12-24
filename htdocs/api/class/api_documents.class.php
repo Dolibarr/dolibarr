@@ -500,7 +500,14 @@ class Documents extends DolibarrApi
 		}
 
 		// Check object-level permissions
-		$ok = checkUserAccessToObject(DolibarrApiAccess::$user, array($object->element), $object, $object->table_element, '');
+		$feature = $object->element;
+		$dbt_select = 'rowid';
+		if ($object->element == 'action') {
+			// The check on owner and attendees of an event is done on feature 'agenda' only, and the primary key of its table is id
+			$feature = 'agenda';
+			$dbt_select = 'id';
+		}
+		$ok = checkUserAccessToObject(DolibarrApiAccess::$user, array($feature), $object, $object->table_element, '', 'fk_soc', $dbt_select);
 		if (empty($ok)) {
 			throw new RestException(403, 'Access not allowed to this object (refused by checkUserAccessToObject)');
 		}
