@@ -11326,7 +11326,7 @@ class Form
 	 * If a saved selection of fields exists for user (into $user->conf->MAIN_SELECTEDFIELDS_contextofpage), we use this one instead of default.
 	 *
 	 * @param string 		$htmlname 	Name of HTML field
-	 * @param array<string,array{label:string,checked?:string,enabled?:string,type?:string,langfile?:string,position?:int,help?:string}> 	$array 	Array with array of fields we could show. This array may be modified according to setup of user.
+	 * @param array<string,array{label:string,checked?:string,enabled?:string,type?:string,langfile?:string,position?:int,help?:string,forceshow?:int}> 	$array 	Array with array of fields we could show. This array may be modified according to setup of user. Set 'forceshow' to 1 to show a field even if the user has not selected it (for example because a filter is set on it); the saved selection of the user is not changed.
 	 * @param string 		$varpage 	Id of context for page. Can be set by caller with $varpage=(empty($contextpage)?$_SERVER["PHP_SELF"]:$contextpage);
 	 * @param int|string 	$pos 		Position of the colon in list: 1 or 'left' or '' (meaning 'right').
 	 *  @param	int<0,1>	$draganddrop				Enable drag and drop feature (0 by default and drag and drop disabled), !=0 drag and drop enabled
@@ -11363,6 +11363,15 @@ class Form
 				if (!empty($array[$key]['checked']) && $array[$key]['checked'] < 0) {
 					$array[$key]['checked'] = 0;
 				}
+			}
+		}
+
+		// Fields not selected by the user but that must be shown
+		$listforcedstring = '';
+		foreach ($array as $key => $val) {
+			if (!empty($val['forceshow']) && empty($val['checked'])) {
+				$array[$key]['checked'] = 1;
+				$listforcedstring .= $key . ',';
 			}
 		}
 
@@ -11409,6 +11418,7 @@ class Form
               ' . img_picto('', 'list') . '
             </a>
             <input type="hidden" class="' . $htmlname . '" name="' . $htmlname . '" value="' . $listcheckedstring . '">
+            ' . ($listforcedstring ? '<input type="hidden" name="' . $htmlname . '_forced" value="' . $listforcedstring . '">' : '') . '
             </dt>
             <dd class="dropdowndd">
                 <div class="multiselectcheckbox'.$htmlname.'">

@@ -43,7 +43,9 @@ if (GETPOST('formfilteraction', 'alphanohtml') == 'listafterchangingselectedfiel
 	$varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
 
 	if (GETPOST("selectedfields")) {
-		$tabparam["MAIN_SELECTEDFIELDS_".$varpage] = GETPOST("selectedfields");
+		// Fields shown only because a filter is set on them were not selected by the user, so we do not save them
+		$tmpselectedfields = array_diff(explode(',', GETPOST("selectedfields")), array_filter(explode(',', GETPOST("selectedfields_forced"))));
+		$tabparam["MAIN_SELECTEDFIELDS_".$varpage] = implode(',', $tmpselectedfields);
 	} else {
 		$tabparam["MAIN_SELECTEDFIELDS_".$varpage] = '';
 	}

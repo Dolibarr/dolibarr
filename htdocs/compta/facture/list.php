@@ -431,6 +431,10 @@ if ($reshook < 0) {
 
 
 include DOL_DOCUMENT_ROOT.'/core/actions_changeselectedfields.inc.php';
+// If the status column was removed, its filter is removed too
+if (GETPOST('formfilteraction', 'alphanohtml') == 'listafterchangingselectedfields' && !in_array('f.fk_statut', explode(',', GETPOST('selectedfields')))) {
+	$search_status = [];
+}
 
 // Do we click on purge search criteria ?
 if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter', 'alpha') || GETPOST('button_removefilter.x', 'alpha')) { // All tests are required to be compatible with all browsers
@@ -805,6 +809,10 @@ $title = $langs->trans('BillsCustomers').' '.(($socid > 0 && $soc !== null) ? ' 
 $help_url = 'EN:Customers_Invoices|FR:Factures_Clients|ES:Facturas_a_clientes';
 
 $varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
+// If there is a filter on status, the column must be shown, so the filter is visible and is kept when the form is submitted
+if (!empty($search_status) && isset($arrayfields['f.fk_statut'])) {
+	$arrayfields['f.fk_statut']['forceshow'] = 1;
+}
 $selectedfields = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage); // This also change content of $arrayfields
 
 // Build and execute select
