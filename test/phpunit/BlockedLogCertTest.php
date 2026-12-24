@@ -190,12 +190,12 @@ class BlockedLogCertTest extends CommonClassTest
 
 
 	/**
-	 * testCreateDoesNotShowObfuscationKeyInError
-	 * When the end of chain flag can't be decoded, the record must be refused and the error must not contain the obfuscation key.
+	 * testCreateMasksObfuscationKeyInError
+	 * When the end of chain flag can't be decoded, the record must be refused and the error must show only the first 3 characters of the obfuscation key.
 	 *
 	 * @return	void
 	 */
-	public function testCreateDoesNotShowObfuscationKeyInError()
+	public function testCreateMasksObfuscationKeyInError()
 	{
 		global $conf,$user,$langs,$db;
 		$conf = $this->savconf;
@@ -244,6 +244,7 @@ class BlockedLogCertTest extends CommonClassTest
 			print __METHOD__." result with bad flag=".$result."\n";
 			$this->assertLessThan(0, $result);
 			$this->assertStringContainsString('Failed to decode the content of the .end flag', $localobject->error);
+			$this->assertStringContainsString('(remote obfuscation key = Fak...)', $localobject->error);
 			$this->assertStringNotContainsString($obfuscationkey, $localobject->error);
 		} finally {
 			$db->query("DELETE FROM ".MAIN_DB_PREFIX."blockedlogcert WHERE entity = ".((int) $testentity));
