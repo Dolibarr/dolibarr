@@ -420,7 +420,7 @@ class SecurityTest extends CommonClassTest
 
 		$hugeimage = '<img class="big" src="data:image/png;base64,'.str_repeat('A', 2000000).'">';
 		$decodedstring = dol_string_onlythesehtmltags('<p class="x">text class=foo</p>'.$hugeimage, 1, 1, 1);
-		$this->assertTrue($decodedstring === '<p>text class=foo</p>'.str_replace(' class="big"', '', $hugeimage), 'Function must not empty a content with a huge tag (test 5b)');
+		$this->assertSame('<p>text class=foo</p>'.str_replace(' class="big"', '', $hugeimage), $decodedstring, 'Function must not empty a content with a huge tag (test 5b)');
 
 		return 0;
 	}
@@ -2118,7 +2118,7 @@ class SecurityTest extends CommonClassTest
 		$this->assertEquals(0, dolTotpReserveAttempt($db, $rowid, $lockeduntil), 'Past the limit, the codes must be refused without being checked, whatever the session');
 
 		$obj = $db->getRow("SELECT tokenstring FROM ".$db->prefix()."oauth_token WHERE rowid = ".((int) $rowid));
-		$this->assertTrue(is_object($obj), 'The test enrollment must be read again');
+		$this->assertIsObject($obj, 'The test enrollment must be read again');
 		$enrollmentdata = json_decode((string) $obj->tokenstring, true);
 		$this->assertEquals('dolcrypt:AES-256-CTR:test', $enrollmentdata['secret'], 'The secret must be kept');
 		$this->assertGreaterThan(dol_now(), (int) $enrollmentdata['lockeduntil'], 'The lock must end in the future');
