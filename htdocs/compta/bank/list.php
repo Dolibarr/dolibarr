@@ -889,7 +889,7 @@ foreach ($accounts as $accountid => $type) {
 						if (is_numeric($result) && $result < 0) {
 							setEventMessages($objecttmp->error, $objecttmp->errors, 'errors');
 						} else {
-							print '<a href="'.DOL_URL_ROOT.'/compta/bank/bankentries_list.php?action=reconcile&sortfield=b.datev,b.dateo,b.rowid&sortorder=asc,asc,asc&id='.((int) $objecttmp->id).'&search_account='.((int) $objecttmp->id).'&search_conciliated=0&contextpage=banktransactionlist">';
+							print '<a href="'.DOL_URL_ROOT.'/compta/bank/bankentries_list.php?mode=reconcile&sortfield=b.datev,b.dateo,b.rowid&sortorder=asc,asc,asc&id='.((int) $objecttmp->id).'&search_account='.((int) $objecttmp->id).'&search_conciliated=0&contextpage=banktransactionlist">';
 							print '<span class="badge badge-info classfortooltip" title="'.dol_htmlentities($langs->trans("TransactionsToConciliate")).'">';
 							print $result->nbtodo;
 							print '</span>';

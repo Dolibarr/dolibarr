@@ -164,3 +164,7 @@ Confirmed=Confirmed
 NotSelected=Not selected
 TheLinkIsAvailableOnTheProjectEventCard=The links to suggest or vote for a conference or apply for a booth is provided into the page of the project/event
 ShowedUp=Showed up
+# Contact types (roles) of conferences and booths
+TypeContact_conferenceorbooth_internal_MANAGER=Conference or booth manager
+TypeContact_conferenceorbooth_external_SPEAKER=Conference speaker
+TypeContact_conferenceorbooth_external_RESPONSIBLE=Booth manager

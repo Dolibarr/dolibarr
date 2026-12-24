@@ -51,16 +51,13 @@ $langs->loadLangs(array("main", "exports", "other"));
 $action = GETPOST('action', 'aZ09');
 $modulepart = GETPOST('modulepart', 'aZ09');
 $socid = GETPOSTINT('socid');
-// The product selector returns 'idprod_X' (X = product id) or the id of a supplier price, so we convert it into a product id
+// The product selector returns the product id, hidden fields and backtopage urls return 'idprod_X' (X = product id), so we convert it into a product id
 $prodid = 0;
 $reg = array();
 if (preg_match('/^idprod_(\d+)$/', GETPOST('prodid', 'alpha'), $reg)) {
 	$prodid = (int) $reg[1];
 } elseif (GETPOSTINT('prodid') > 0) {
-	$tmpproductfournisseur = new ProductFournisseur($db);
-	if ($tmpproductfournisseur->fetch_product_fournisseur_price(GETPOSTINT('prodid')) > 0) {
-		$prodid = (int) $tmpproductfournisseur->fk_product;
-	}
+	$prodid = GETPOSTINT('prodid');
 }
 // The selector of type of fees of the upload form returns the code of the type, the one of the summary page returns the id, so we convert it into an id
 $feetypeid = 0;
@@ -156,6 +153,11 @@ if (!isModEnabled('ai')) {
 	accessforbidden('ErrorAIModuleNotActive', 1, 1, 1);
 }
 
+$canUploadSupplierInvoice = isModEnabled('supplier_invoice') && ($user->hasRight('fournisseur', 'facture', 'creer') || $user->hasRight('supplier_invoice', 'creer'));
+$canUploadExpenseReport = isModEnabled('expensereport') && ($user->hasRight('expensereport', 'creer') || (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && $user->hasRight('expensereport', 'writeall_advance')));
+$canUploadSalaries = isModEnabled('salaries') && $user->hasRight('salaries', 'write');
+$canUploadTax = isModEnabled('tax') && $user->hasRight('tax', 'charges', 'creer');
+
 if ($action == 'displayfile') {	// Test on permission not required here. Only files uploaded by the current user are returned: the file name embeds the user id.
 	$filetodisplay = dol_sanitizeFileName(GETPOST('originalfilename', 'alphanohtml'));
 	$mimetodisplay = dol_mimetype($filetodisplay);
@@ -174,10 +176,16 @@ if ($action == 'displayfile') {	// Test on permission not required here. Only fi
 	exit(0);
 }
 
-if ($action == 'uploadfile') {	// Test on permission not required here. Done later
+if ($action == 'uploadfile') {	// Test on permission is done later, according to modulepart
 	if (!$modulepart) {			// Should not happen
 		print 'Error, modulepart param is empty';
 		exit(1);
+	}
+
+	// The zones of a user without permission are not usable, but the request may still be forged
+	$permissiontoupload = array('fournisseur' => $canUploadSupplierInvoice, 'invoice_supplier' => $canUploadSupplierInvoice, 'expensereport' => $canUploadExpenseReport, 'salaries' => $canUploadSalaries, 'chargesociales' => $canUploadTax);
+	if (isset($permissiontoupload[$modulepart]) && !$permissiontoupload[$modulepart]) {
+		accessforbidden();
 	}
 
 	// $modulepart can be 'invoice_supplier', ...
@@ -702,7 +710,7 @@ $uploadform = '';
 if (empty($action)) {
 	$uploadform = '<div class="display-flex">';
 
-	if (isModEnabled('supplier_invoice')) {
+	if ($canUploadSupplierInvoice) {
 		$prodtext = $langs->trans("RefOrLabel");
 
 		$langs->load("bills");
@@ -721,7 +729,8 @@ if (empty($action)) {
 
 		//$uploadform .= $form->select_produits_fournisseurs(0, $prodid, 'prodid', '', '', 0, 1, 2, $prodtext, 0, array(), GETPOSTINT('socid'), '1', 0, 'maxwidth200 disableautoopen', 0, '', null, 1);
 		$uploadform .= img_picto('', 'product', 'class="pictofixedwidth"');
-		$uploadform .= $form->select_produits_fournisseurs(0, $prodid, 'prodid', '', '', array(), 1, 1, 'maxwidth200 disableautoopen', $prodtext, 1);
+		// One line per product (not one per supplier price), restricted to products on purchase
+		$uploadform .= $form->select_produits($prodid, 'prodid', '', 0, 0, -1, 2, '', 1, array(), 0, $prodtext, 0, 'maxwidth200 disableautoopen', 1, '', null, 1, 1);
 
 		$uploadform .= '<br>';
 
@@ -729,10 +738,18 @@ if (empty($action)) {
 		<small class="opacitymedium">'.$langs->trans("OrClickToSelectAFile").'...</small>
 		</div>
 		</div>';
+	} elseif (isModEnabled('supplier_invoice')) {
+		$langs->load("bills");
+		$uploadform .= '
+		<div class="flex-item flex-item-uploadfile opacitymedium cursornotallowed">'.img_picto('', 'bill', 'class="fa-2x"').'<br>
+		<div>'.$langs->trans("SupplierInvoice").'<br><br>
+		<small>'.$langs->trans("NotEnoughPermissions").'</small>
+		</div>
+		</div>';
 	}
 
 	// Form to upload an expense report
-	if (isModEnabled('expensereport')) {
+	if ($canUploadExpenseReport) {
 		$langs->load("trips");
 		$uploadform .= '
 		<div id="userexpensereport" class="flex-item flex-item-uploadfile">'.img_picto('', 'expensereport', 'class="fa-2x"').'<br>
@@ -754,11 +771,19 @@ if (empty($action)) {
 		<small class="opacitymedium">'.$langs->trans("OrClickToSelectAFile").'...</small>
 		</div>
 		</div>';
+	} elseif (isModEnabled('expensereport')) {
+		$langs->load("trips");
+		$uploadform .= '
+		<div class="flex-item flex-item-uploadfile opacitymedium cursornotallowed">'.img_picto('', 'expensereport', 'class="fa-2x"').'<br>
+		<div>'.$langs->trans("ExpenseReport").'<br><br>
+		<small>'.$langs->trans("NotEnoughPermissions").'</small>
+		</div>
+		</div>';
 	}
 
 
 	// Form to upload a salary document
-	if (isModEnabled('salaries')) {
+	if ($canUploadSalaries) {
 		$langs->load("salaries");
 		$uploadform .= '
 		<div id="userpayroll" class="flex-item flex-item-uploadfile">'.img_picto('', 'salary', 'class="fa-2x"').'<br>
@@ -773,10 +798,18 @@ if (empty($action)) {
 		<small class="opacitymedium">'.$langs->trans("OrClickToSelectAFile").'...</small>
 		</div>
 		</div>';
+	} elseif (isModEnabled('salaries')) {
+		$langs->load("salaries");
+		$uploadform .= '
+		<div class="flex-item flex-item-uploadfile opacitymedium cursornotallowed">'.img_picto('', 'salary', 'class="fa-2x"').'<br>
+		<div>'.$langs->trans("Salaries").'<br><br>
+		<small>'.$langs->trans("NotEnoughPermissions").'</small>
+		</div>
+		</div>';
 	}
 
 	// Form to upload a salary document
-	if (isModEnabled('tax')) {
+	if ($canUploadTax) {
 		$langs->loadLangs(array("compta"));
 		$uploadform .= '
 		<div id="socialcontribution" class="flex-item flex-item-uploadfile">'.img_picto('', 'invoice', 'class="fa-2x"').'<br>
@@ -795,6 +828,14 @@ if (empty($action)) {
 
 		$uploadform .= '<br>
 		<small class="opacitymedium">'.$langs->trans("OrClickToSelectAFile").'...</small>
+		</div>
+		</div>';
+	} elseif (isModEnabled('tax')) {
+		$langs->loadLangs(array("compta"));
+		$uploadform .= '
+		<div class="flex-item flex-item-uploadfile opacitymedium cursornotallowed">'.img_picto('', 'invoice', 'class="fa-2x"').'<br>
+		<div>'.$langs->trans("SocialContribution").'<br><br>
+		<small>'.$langs->trans("NotEnoughPermissions").'</small>
 		</div>
 		</div>';
 	}
@@ -1300,7 +1341,8 @@ if ($action == 'showsummary') {
 		print $s;
 		print '<br><br>';
 		if (empty($tmpproduct->id)) {
-			print $form->select_produits_fournisseurs(0, ($prodid > 0 ? 'idprod_'.$prodid : $prodid), 'prodid', '', '', array(), 1, 1, 'minwidth300 maxwidth400 disableautoopen', $langs->trans("ChooseTheProductOrServiceTouse"), 1);
+			// One line per product (not one per supplier price), restricted to products on purchase
+			print $form->select_produits(($prodid > 0 ? $prodid : 0), 'prodid', '', 0, 0, -1, 2, '', 1, array(), 0, $langs->trans("ChooseTheProductOrServiceTouse"), 0, 'minwidth300 maxwidth400 disableautoopen', 1, '', null, 1, 1);
 
 			// TODO On selection of product, refresh next section with the product price ref
 
@@ -1905,7 +1947,7 @@ if ($action == 'showsummary') {
 
 		// Drag and drop of a file on an upload zone. A counter is used because dragenter/dragleave are also fired by child elements.
 		var modulepartforzone = {'supplierinvoice': 'invoice_supplier', 'userexpensereport': 'expensereport', 'userpayroll': 'salaries', 'socialcontribution': 'chargesociales'};
-		jQuery('.flex-item-uploadfile').each(function() {
+		jQuery('.flex-item-uploadfile:not(.cursornotallowed)').each(function() {
 			var zone = $(this);
 			var dragcounter = 0;
 			zone.on('dragenter', function(ev) {

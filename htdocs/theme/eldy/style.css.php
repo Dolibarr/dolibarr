@@ -865,6 +865,9 @@ input.buttonpayment, button.buttonpayment, div.buttonpayment {
 	cursor: pointer;
 	max-width: 350px;
 }
+.showlinktopay {
+	margin-top: 30px;
+}
 input.short {
 	width: 40px;
 }
@@ -2443,7 +2446,7 @@ table.paymenttable td.amountpaymentcomplete, table.paymenttable td.amountremaint
 	margin-bottom: 12px;
 }
 #builddoc_form ~ .showlinkedobjectblock {
-	margin-top: 20px;
+	margin-top: 40px;
 }
 
 /* For the long description of module */
@@ -3083,6 +3086,7 @@ td.tdlineupdown:has(.linegripimg) {
 		box-sizing: border-box;
 		height: calc(100vh - <?php echo $heighttopmenu; ?>px);
 		overflow: auto;
+		position: relative;		/* Containing block of the absolute popups (column selector, AI tools, ...), so they move with the scroll of #id-right */
 	}
 	#id-right > div.fiche {
 		min-width: min-content;		/* The fiche grows with a wide list, so its right margin stays visible at the end of the horizontal scroll */
@@ -4797,6 +4801,11 @@ div.tabBar.tabBarNoTop {
 	border-top: 0;
 }
 
+/* tabBar with a tabs bar just before it */
+div.tabs + div.tabBar {
+	padding-top: 20px;
+}
+
 /* tabBar used for creation/update/send forms */
 div.tabBarWithBottom {
 	padding-bottom: 18px;
@@ -5996,6 +6005,16 @@ ul.noborder li:nth-child(even):not(.liste_titre) {
 	padding-left: 0px;
 	/* padding-bottom: 10px; */
 }
+/* Empty box used as drop zone to drag&drop widgets (div id boxto_A or boxto_B): we collapse it when not alone into its column, to avoid blank space at bottom of page.
+   It keeps its height only when it is the single content of the column, so an empty column still offers a zone where to drop a widget. */
+div.boxdropzone:not(:only-child) {
+	min-height: 0;
+	padding: 0;
+	margin: 0;
+	border: 0;
+	font-size: 0;
+	line-height: 0;
+}
 .boxstatsborder {
 	/* border: 1px solid #CCC !important; */
 }
@@ -6789,6 +6808,7 @@ a.impayee:hover { font-weight: bold; color: #550000; }
  */
 
 .opened-dash-board-wrap {
+	margin-top: 14px;
 	margin-bottom: 25px;
 }
 
@@ -6923,7 +6943,7 @@ table.table-fiche-title, div.fiche>table.table-fiche-title {
 	margin-bottom: 0 !important;
 }
 .fichehalfleft table.table-fiche-title, .fichehalfright table.table-fiche-title {
-	margin-bottom: 8px;
+	margin-bottom: 4px;
 }
 
 
@@ -7606,6 +7626,25 @@ td.peruser_holiday_imp {
 
 .cal_available { background: #0060d450; }
 .cal_chosen { background: #0060d4; }
+
+<?php
+if (getDolGlobalString('THEME_DARKMODEENABLED')) {
+	print "/* For dark mode */\n";
+	if (getDolGlobalInt('THEME_DARKMODEENABLED') != 2) {
+		print "@media (prefers-color-scheme: dark) {";	// To test, click on the 3 dots menu, then Other options then Display then emulate prefer-color-schemes
+	} else {
+		print "@media not print {";
+	} ?>
+	.cal_current_month, .cal_current_month_peruserleft, .cal_other_month {
+		background: var(--colorbackbody);
+	}
+	.cal_past_month {
+		background: var(--colorbacklinepair2);
+	}
+	<?php
+	print '}';
+}
+?>
 
 
 /* ============================================================================== */
@@ -9252,6 +9291,7 @@ dl.dropdown {
 	padding:0px;
 	vertical-align: middle;
 	display: inline-block;
+	position: relative;	/* To allow the dropdownup variant to position the list above the link */
 }
 .dropdown dd, .dropdown dt {
 	margin:0px;
@@ -9293,6 +9333,15 @@ dl.dropdown {
 	overflow: auto;
 	border-radius: 6px;
 	z-index: 1;
+}
+/* Variant to open the dropdown list above the link (class dropdownup is added by js when there is not enough space below) */
+.dropdown.dropdownup dd {
+	position: static;	/* So the list is positioned relative to dl.dropdown and not to dd */
+}
+.dropdown.dropdownup dd ul {
+	top: auto;
+	bottom: 100%;
+	margin: 0 0 2px 0;
 }
 .dropdown dd ul.selectedfieldsleft {
 	<?php echo $right; ?>: auto;
@@ -10175,6 +10224,12 @@ div.clipboardCPValue.hidewithsize {
 	border-radius: 10px;
 	aspect-ratio: 0.6;
 	box-shadow: 0 0 5px #bbb;
+}
+@media only screen and (max-width: 570px)
+{
+	#virtualcard-iframe {
+		min-width: 130px;
+	}
 }
 .nopointervent {
 	pointer-events: none;

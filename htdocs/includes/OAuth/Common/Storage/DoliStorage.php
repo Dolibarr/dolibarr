@@ -292,7 +292,8 @@ class DoliStorage implements TokenStorageInterface
 	{
 		global $conf;
 
-		dol_syslog("storeAuthorizationState service=".$service." state=".$state);
+		$stateprefix = is_string($state) ? dol_substr($state, 0, 12) : '';
+		dol_syslog("storeAuthorizationState service=".$service." state=".$stateprefix."... (masked)");
 
 		if (!isset($this->states) || !is_array($this->states)) {
 			$this->states = array();

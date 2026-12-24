@@ -181,7 +181,9 @@ if (empty($reshook)) {
 		$action = '';
 	}
 
-	if ($action == 'setuserid' && ($user->hasRight('user', 'self', 'creer') || $user->hasRight('user', 'user', 'creer'))) {
+	// The link of a member to a user can be changed only with the member edit permission, and not only
+	// with a user permission, so a user without adherent right can not rebind a member to another user account.
+	if ($action == 'setuserid' && $caneditfieldmember && ($user->hasRight('user', 'self', 'creer') || $user->hasRight('user', 'user', 'creer'))) {
 		$error = 0;
 		if (!$user->hasRight('user', 'user', 'creer')) {	// If can edit only itself user, we can link to itself only
 			if ($userid != $user->id && $userid != $object->user_id) {
@@ -2055,7 +2057,7 @@ if (is_object($objcanvas) && $objcanvas->displayCanvasExists($action)) {
 				print '<input type="hidden" name="token" value="'.newToken().'">';
 				print '<table class="nobordernopadding">';
 				print '<tr><td>';
-				print $form->select_company($object->socid, 'socid', '', 1);
+				print $form->select_company($object->socid, 'socid', '', 1, 0, 0, array(), 0, 'minwidth100', '', '', 1, array(), false, array(), 0, 1);
 				print '</td>';
 				print '<td class="left"><input type="submit" class="button button-edit smallpaddingimp" value="'.$langs->trans("Modify").'"></td>';
 				print '</tr></table></form>';

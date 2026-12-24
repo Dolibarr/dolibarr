@@ -553,6 +553,11 @@ class Users extends DolibarrApi
 			throw new RestException(400, 'No data provided to update the user');
 		}
 
+		// A non-admin user cannot modify an admin user
+		if (!empty($this->useraccount->admin) && empty(DolibarrApiAccess::$user->admin) && !$isSelfUpdate) {
+			throw new RestException(403, 'Update of an admin user not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
 		// The status change is stored here and applied only once all fields are validated
 		$newstatus = null;
 
@@ -641,7 +646,9 @@ class Users extends DolibarrApi
 			return $this->get($id);
 		} else {
 			$this->db->rollback();
-			throw new RestException(500, $this->useraccount->errorsToString());
+			// Do not return the raw error to the client, it can contain database internals
+			dol_syslog('Error when updating user: '.$this->useraccount->error, LOG_ERR);
+			throw new RestException(500, 'Error when updating user');
 		}
 	}
 
@@ -774,6 +781,9 @@ class Users extends DolibarrApi
 		if (!DolibarrApiAccess::$user->hasRight('user', 'user', 'creer') && empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(403, 'setGroup on users not allowed for login '.DolibarrApiAccess::$user->login);
 		}
+		if (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && !DolibarrApiAccess::$user->hasRight('user', 'group_advance', 'write') && empty(DolibarrApiAccess::$user->admin)) {
+			throw new RestException(403, "Usergroup set not allowed for login ".DolibarrApiAccess::$user->login);
+		}
 
 		$result = $this->useraccount->fetch($id);
 		if (!$result) {
@@ -782,6 +792,12 @@ class Users extends DolibarrApi
 
 		if (!DolibarrApi::_checkAccessToResource('user', $this->useraccount->id, 'user')) {
 			throw new RestException(403, 'Access on this object not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
+		// Check the group exists, like the web page user/card.php does
+		$usergroup = new UserGroup($this->db);
+		if (!(int) $group || $usergroup->fetch((int) $group) <= 0) {
+			throw new RestException(404, 'Group not found');
 		}
 
 		if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && !empty(DolibarrApiAccess::$user->admin) && empty(DolibarrApiAccess::$user->entity)) {
