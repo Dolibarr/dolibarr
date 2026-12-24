@@ -481,6 +481,27 @@ class Conf extends stdClass
 	}
 
 	/**
+	 * Set the constants forced by a DOLIBARR_<NAME> server variable ($_SERVER, then $_ENV) that are not in database.
+	 * MAIN_MODULE_* constants are not set: a module is enabled by its activation, not by its constant only.
+	 *
+	 * @return void
+	 */
+	private function setServerForcedConstantsNotInDatabase()
+	{
+		foreach (array_merge($_ENV, $_SERVER) as $servername => $value) {
+			$reg = [];
+			if (!preg_match('/^DOLIBARR_([A-Z0-9_]+)$/', (string) $servername, $reg)) {
+				continue;
+			}
+			$key = $reg[1];
+			if (!is_scalar($value) || isset($this->global->$key) || strpos($key, 'MAIN_MODULE_') === 0) {
+				continue;
+			}
+			$this->global->$key = dolDecrypt((string) $value);
+		}
+	}
+
+	/**
 	 *  Load setup values into conf object (read llx_const)
 	 *  Note that this->db->xxx, this->file->xxx have been already set when setValues is called.
 	 *
@@ -667,6 +688,8 @@ class Conf extends stdClass
 
 				$db->free($resql);
 			}
+
+			$this->setServerForcedConstantsNotInDatabase();
 
 			// Include other local file xxx/zzz_consts.php to overwrite some variables
 			if (!empty($this->global->LOCAL_CONSTS_FILES)) {
