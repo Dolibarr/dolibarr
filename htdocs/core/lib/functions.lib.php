@@ -2487,9 +2487,26 @@ function dolPrintHTMLForAttribute($s, $escapeonlyhtmltags = 0, $allowothertags =
 	// The dol_htmlentitiesbr will convert simple text into html, including switching accent into HTML entities
 	// The dol_escape_htmltag will escape html tags.
 	if ($escapeonlyhtmltags) {
-		return dol_escape_htmltag(dol_string_onlythesehtmltags($s, 1, 0, 0, 0, $allowedtags), 1, -1, '', 1, 1);
+		$tmp = dol_string_onlythesehtmltags($s, 1, 0, 0, 0, $allowedtags);
+
+		// Remove event-handler attributes, like dol_htmlwithnojs() does. The removal of position:/z-index: strings
+		// inside dol_string_onlythesehtmltags() can create an event-handler attribute out of an inert one
+		// (stored form like onmouseposition:fixedover), and the value is rendered as HTML by the jQuery UI tooltips.
+		do {
+			$oldtmp = $tmp;
+			$tmp = preg_replace('/\son[a-z]+\s*=/i', ' ', $tmp);
+		} while ($oldtmp != $tmp);
+
+		return dol_escape_htmltag($tmp, 1, -1, '', 1, 1);
 	} else {
-		return dol_escape_htmltag(dol_string_onlythesehtmltags(dol_htmlentitiesbr($s), 1, 0, 0, 0, $allowedtags), 1, -1, '', 0, 1);
+		$tmp = dol_string_onlythesehtmltags(dol_htmlentitiesbr($s), 1, 0, 0, 0, $allowedtags);
+
+		do {
+			$oldtmp = $tmp;
+			$tmp = preg_replace('/\son[a-z]+\s*=/i', ' ', $tmp);
+		} while ($oldtmp != $tmp);
+
+		return dol_escape_htmltag($tmp, 1, -1, '', 0, 1);
 	}
 }
 
