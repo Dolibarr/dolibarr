@@ -1973,7 +1973,7 @@ class EmailCollector extends CommonObject
 					$msgid = str_replace(array('<', '>'), '', $overview[0]->message_id);
 				}
 				$operationslog .= " - MsgId: ".$msgid;
-				$operationslog .= " - Date: ".($headers['Date'] ?? $langs->transnoentitiesnoconv("NotFound"));
+				$operationslog .= " - Date: ".dol_escape_htmltag($headers['Date'] ?? $langs->transnoentitiesnoconv("NotFound"));
 				$operationslog .= " - References: ".dol_escape_htmltag($headers['References'] ?? $langs->transnoentitiesnoconv("NotFound"))." - Subject: ".dol_escape_htmltag($headers['Subject']);
 
 				dol_syslog("-- Process email #".$iforemailloop.", MsgId: ".$msgid.", Date: ".($headers['Date'] ?? '').", References: ".($headers['References'] ?? '').", Subject: ".$headers['Subject']);
@@ -2586,7 +2586,7 @@ class EmailCollector extends CommonObject
 
 							if (get_class($objectemail) != 'Contact') {
 								// The property fk_socpeople is not declared in all classes (Societe has no fk_socpeople), so we use isset() like for fk_project a few lines below
-								$contactid = isset($objectemail->fk_socpeople) ? $objectemail->fk_socpeople : 0;
+								$contactid = isset($objectemail->fk_socpeople) ? $objectemail->fk_socpeople : 0;	// @phan-suppress-current-line PhanUndeclaredProperty	// Societe has no fk_socpeople property
 							} else {
 								$contactid = $objectemail->id;
 							}
