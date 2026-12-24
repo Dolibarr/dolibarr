@@ -60,6 +60,12 @@
 class Form
 {
 	/**
+	 * Years listed by the date picker of a date expected in the future (ex: expiry date of a lot).
+	 * Must stay relative to today, not to the shown year: the list must not move when a year is picked.
+	 */
+	const YEAR_RANGE_FUTURE_DATE = '-1:+10';
+
+	/**
 	 * @var DoliDB Database handler.
 	 */
 	public $db;
@@ -8942,10 +8948,11 @@ class Form
 	 * @param string 				$placeholder 	Placeholder
 	 * @param 'auto'|'gmt'|'tzserver'|'tzuserrel'	$gm 	'auto' (for backward compatibility, avoid this), 'gmt' or 'tzserver' or 'tzuserrel'
 	 * @param string				$calendarpicto 	URL of the icon/image used to display the calendar
+	 * @param string				$yearrange 		Years listed by the jQuery calendar, with jQuery UI yearRange syntax (ex: Form::YEAR_RANGE_FUTURE_DATE). '' to use MIN_YEAR_SELECT_DATE and MAX_YEAR_SELECT_DATE.
 	 * @return string               	         	Html for selectDate
 	 * @see    form_date(), select_month(), select_year(), select_dayofweek()
 	 */
-	public function selectDate($set_time = '', $prefix = 're', $h = 0, $m = 0, $empty = 0, $form_name = "", $d = 1, $addnowlink = 0, $disabled = 0, $fullday = '', $addplusone = '', $adddateof = '', $openinghours = '', $stepminutes = 1, $labeladddateof = '', $placeholder = '', $gm = 'auto', $calendarpicto = '')
+	public function selectDate($set_time = '', $prefix = 're', $h = 0, $m = 0, $empty = 0, $form_name = "", $d = 1, $addnowlink = 0, $disabled = 0, $fullday = '', $addplusone = '', $adddateof = '', $openinghours = '', $stepminutes = 1, $labeladddateof = '', $placeholder = '', $gm = 'auto', $calendarpicto = '', $yearrange = '')
 	{
 		global $conf, $langs;
 
@@ -9092,15 +9099,16 @@ class Form
 				} elseif ($usecalendar == 'jquery' || $usecalendar == 'html') {
 					if (!$disabled && $usecalendar != 'html') {
 						// Output javascript for datepicker
-						$minYear = getDolGlobalInt('MIN_YEAR_SELECT_DATE', (idate('Y') - 100));
-						$maxYear = getDolGlobalInt('MAX_YEAR_SELECT_DATE', (idate('Y') + 100));
+						if ($yearrange === '') {
+							$yearrange = getDolGlobalInt('MIN_YEAR_SELECT_DATE', (idate('Y') - 100)).':'.getDolGlobalInt('MAX_YEAR_SELECT_DATE', (idate('Y') + 100));
+						}
 
 						$retstring .= '<!-- datepicker usecalendar='.$usecalendar.' --><script nonce="' . getNonce() . '" type="text/javascript">';
 						$retstring .= "$(function(){ $('#" . $prefix . "').datepicker({
 							dateFormat: '" . dol_escape_js($formatjquery) . "',
 							autoclose: true,
 							todayHighlight: true,
-							yearRange: '" . $minYear . ":" . $maxYear . "',";
+							yearRange: '" . dol_escape_js($yearrange) . "',";
 						if (!empty($conf->dol_use_jmobile)) {
 							$retstring .= "
 								beforeShow: function (input, datePicker) {
