@@ -1403,6 +1403,10 @@ function activateModule($value, $withdeps = 1, $noconfverification = 0, $options
 		}
 	}
 
+	if ($result > 0) {
+		runModuleActivationTrigger('MODULE_ENABLE', $objMod);
+	}
+
 	return $ret;
 }
 
@@ -1449,9 +1453,13 @@ function unActivateModule($value, $requiredby = 1, $options = '')
 		'@phan-var-force DolibarrModules $objMod';
 		/** @var DolibarrModules $objMod */
 
+		$wasenabled = getDolGlobalString($objMod->const_name);
+
 		$result = $objMod->remove($options);
 		if ($result <= 0) {
 			$ret = $objMod->error;
+		} elseif ($wasenabled) {
+			runModuleActivationTrigger('MODULE_DISABLE', $objMod);
 		}
 	} else { // We come here when we try to unactivate a module when module does not exists anymore in sources
 		//print $dir.$modFile;exit;
@@ -1462,7 +1470,10 @@ function unActivateModule($value, $requiredby = 1, $options = '')
 		$genericMod->rights_class = strtolower(preg_replace('/^mod/i', '', $modName));
 		$genericMod->const_name = 'MAIN_MODULE_'.strtoupper(preg_replace('/^mod/i', '', $modName));
 		dol_syslog("modules::unActivateModule Failed to find module file, we use generic function with name ".$modName);
-		$genericMod->remove('');
+		$wasenabled = getDolGlobalString($genericMod->const_name);
+		if ($genericMod->remove('') > 0 && $wasenabled) {
+			runModuleActivationTrigger('MODULE_DISABLE', $genericMod);
+		}
 	}
 
 	// Disable modules that depends on module we disable
@@ -1475,6 +1486,32 @@ function unActivateModule($value, $requiredby = 1, $options = '')
 	}
 
 	return $ret;
+}
+
+/**
+ *  Run the trigger MODULE_ENABLE or MODULE_DISABLE once a module has been enabled or disabled.
+ *  It allows to keep a history of module activations, for example with the security audit events.
+ *  A trigger error is only logged: it never cancels the activation or deactivation already done.
+ *
+ *  @param	'MODULE_ENABLE'|'MODULE_DISABLE'	$action		Trigger code
+ *  @param	DolibarrModules						$objMod		Descriptor of the module enabled or disabled
+ *  @return	void
+ */
+function runModuleActivationTrigger($action, $objMod)
+{
+	global $db, $user, $langs, $conf;
+
+	include_once DOL_DOCUMENT_ROOT.'/core/class/interfaces.class.php';
+	include_once DOL_DOCUMENT_ROOT.'/user/class/user.class.php';
+
+	// During install or from a script, there may be no logged user
+	$triggeruser = (($user instanceof User) ? $user : new User($db));
+
+	$interface = new Interfaces($db);
+	$result = $interface->run_triggers($action, $objMod, $triggeruser, $langs, $conf);
+	if ($result < 0) {
+		dol_syslog(__FUNCTION__." Error in trigger ".$action." for module ".get_class($objMod).": ".implode(', ', $interface->errors), LOG_WARNING);
+	}
 }
 
 
