@@ -110,13 +110,22 @@ if (GETPOST('removeAll', 'alpha')) {
 	$formmail = new FormMail($db);
 	$formmail->trackid = $trackid;
 
+	// Set tmp user directory
+	$vardir = $conf->user->dir_output."/".$user->id;
+	$upload_dir_tmp = $vardir.'/temp';
+
 	foreach ($listofpaths as $key => $value) {
 		$pathtodelete = $value;
 		$filetodelete = $listofnames[$key];
-		$result = dol_delete_file($pathtodelete, 1); // Delete uploaded Files
 
-		$langs->load("other");
-		setEventMessages($langs->trans("FileWasRemoved", $filetodelete), null, 'mesgs');
+		// Delete only files that was uploaded from the email form (files into the user temp directory),
+		// so a path recorded into the session with a forged value can't delete an arbitrary file
+		if (strpos($pathtodelete, $upload_dir_tmp.'/') === 0) {
+			$result = dol_delete_file($pathtodelete, 1); // Delete uploaded Files
+
+			$langs->load("other");
+			setEventMessages($langs->trans("FileWasRemoved", $filetodelete), null, 'mesgs');
+		}
 
 		$formmail->remove_attached_files($key); // Update Session
 	}
