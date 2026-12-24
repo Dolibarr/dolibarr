@@ -179,10 +179,9 @@ class Thirdparties extends DolibarrApi
 		$sql .= " FROM ".MAIN_DB_PREFIX."societe as t";
 		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."societe_extrafields AS ef ON ef.fk_object = t.rowid";	// So we will be able to filter on extrafields
 		if ($category > 0) {
-			if ($mode != 4) {
+			if (!empty($mode) && $mode != 4) {
 				$sql .= ", ".MAIN_DB_PREFIX."categorie_societe as c";
-			}
-			if (!in_array($mode, array(1, 2, 3))) {
+			} elseif (!empty($mode) && $mode == 4) {
 				$sql .= ", ".MAIN_DB_PREFIX."categorie_fournisseur as cc";
 			}
 		}
@@ -203,7 +202,8 @@ class Thirdparties extends DolibarrApi
 			} elseif (!empty($mode) && $mode == 4) {
 				$sql .= " AND cc.fk_categorie = ".((int) $category)." AND cc.fk_soc = t.rowid";
 			} else {
-				$sql .= " AND ((c.fk_categorie = ".((int) $category)." AND c.fk_soc = t.rowid) OR (cc.fk_categorie = ".((int) $category)." AND cc.fk_soc = t.rowid))";
+				$sql .= " AND (EXISTS (SELECT c.fk_soc FROM ".MAIN_DB_PREFIX."categorie_societe as c WHERE c.fk_soc = t.rowid AND c.fk_categorie = ".((int) $category).")";
+				$sql .= " OR EXISTS (SELECT cc.fk_soc FROM ".MAIN_DB_PREFIX."categorie_fournisseur as cc WHERE cc.fk_soc = t.rowid AND cc.fk_categorie = ".((int) $category)."))";
 			}
 		}
 		if ($socids) {
