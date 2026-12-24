@@ -687,7 +687,7 @@ function restrictedArea(User $user, $features, $object = 0, $tableandshare = '',
 	// Check create user permission (special case)
 	$createuserok = 1;
 	if (GETPOST('action', 'aZ09') == 'confirm_create_user' && GETPOST("confirm", 'aZ09') == 'yes') {
-		if (!$user->hasRight('user', 'user', 'creer')) {
+		if (!$user->hasRight('user', 'user', 'creer') && !(getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && $user->hasRight('user', 'user_advance', 'write'))) {
 			$createuserok = 0;
 		}
 

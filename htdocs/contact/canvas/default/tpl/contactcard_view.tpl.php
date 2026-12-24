@@ -153,7 +153,7 @@ if (empty($user->socid)) {
 		print dolGetButtonAction($langs->trans('Modify'), '', 'edit', $_SERVER["PHP_SELF"].'?id='.$this->control->tpl['id'].'&action=edit&token='.newToken().'&canvas='.$canvas);
 	}
 
-	if (!$this->control->tpl['user_id'] && $user->hasRight('user', 'user', 'creer')) {
+	if (!$this->control->tpl['user_id'] && ($user->hasRight('user', 'user', 'creer') || (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && $user->hasRight('user', 'user_advance', 'write') && !empty($this->control->tpl['company_id'])))) {
 		print '<a class="butAction" href="'.$_SERVER["PHP_SELF"].'?id='.$this->control->tpl['id'].'&action=create_user&token='.newToken().'&canvas='.$canvas.'">'.$langs->trans("CreateDolibarrLogin").'</a>';
 	}
 
