@@ -48,7 +48,7 @@ $cancel = GETPOST('cancel', 'alpha');
 $selection = GETPOSTINT('selection');
 
 // Security check
-if (!$user->admin) {
+if (!$user->admin || !isModEnabled('dynamicprices')) {
 	accessforbidden();
 }
 
