@@ -318,7 +318,6 @@ if (!is_array($x_coll) || !is_array($x_paye)) {
 			if ($x_paye[$my_paye_thirdpartyid]['ptype'][$id] == 'ExpenseReportPayment') {
 				$expensereport->id = $x_paye[$my_paye_thirdpartyid]['facid'][$id];
 				$expensereport->ref = $x_paye[$my_paye_thirdpartyid]['facnum'][$id];
-				$expensereport->type = $x_paye[$my_paye_thirdpartyid]['type'][$id];
 				$tmpuserid = (int) $x_paye[$my_paye_thirdpartyid]['user_id'][$id];
 				if (!isset($userlinks[$tmpuserid])) {
 					$user_static->fetch($tmpuserid);
