@@ -318,6 +318,12 @@ if ($result) {
 	if ($limit > 0 && $limit != $conf->liste_limit) {
 		$param .= '&limit='.((int) $limit);
 	}
+	if ($search_lineid != '') {
+		$param .= '&search_lineid='.urlencode($search_lineid);
+	}
+	if ($search_amount != '') {
+		$param .= '&search_amount='.urlencode($search_amount);
+	}
 	if ($search_login) {
 		$param .= '&search_login='.urlencode($search_login);
 	}
@@ -551,7 +557,7 @@ if ($result) {
 		$userstatic->employee = $objp->employee;
 		$userstatic->photo = $objp->photo;
 
-		$accountingaccountstatic->rowid = $objp->fk_compte;
+		$accountingaccountstatic->rowid = $objp->fk_code_ventilation;
 		$accountingaccountstatic->label = $objp->label;
 		$accountingaccountstatic->labelshort = $objp->labelshort;
 		$accountingaccountstatic->account_number = $objp->account_number;

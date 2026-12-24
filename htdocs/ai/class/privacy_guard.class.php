@@ -1,6 +1,6 @@
 <?php
 /* Copyright (C) 2026		Laurent Destailleur		<eldy@users.sourceforge.net>
- * Copyright (C) 2026		Nick Fragoulis
+ * Copyright (C) 2026		Nick Fragoulis			<sonikf@users.noreply.github.com>
  * Copyright (C) 2026		MDW						<mdeweerd@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
@@ -74,6 +74,13 @@ class PrivacyGuard
 			$text
 		);
 
+		// IBAN electronic form or print form (groups of four separated by spaces) as banks accept.
+		$text = preg_replace_callback(
+			'/\b[A-Za-z]{2}[0-9]{2}(?:[A-Za-z0-9]{10,30}|(?:(?: |\xC2\xA0)[A-Za-z0-9]{4}){2,7}(?:(?: |\xC2\xA0)[A-Za-z0-9]{1,4})?)\b/',
+			[$this, 'maskIbanCallback'],
+			$text
+		);
+
 		// References / IDs (e.g. FA24-001, CUS-999)
 		// Must contain letters and numbers and separators. A house number with one
 		// letter (221B, 5a) is left to the address patterns below.
@@ -94,19 +101,6 @@ class PrivacyGuard
 		$text = preg_replace_callback(
 			'/\b(?:\d[ -]*?){13,19}\b/',
 			[$this, 'maskCreditCardCallback'],
-			$text
-		);
-
-		// IBAN (International Bank Account Number)
-		$text = preg_replace_callback(
-			'/\b[A-Z]{2}[0-9]{2}[a-zA-Z0-9]{4,30}\b/',
-			/**
-			 * @param array<int, string> $m
-			 * @return string
-			 */
-			function (array $m) {
-				return $this->createToken($m[0], 'IBAN');
-			},
 			$text
 		);
 
@@ -456,6 +450,36 @@ class PrivacyGuard
 		return $text;
 	}
 
+
+	/**
+	 * Mask an IBAN the way banks read it: spaces removed then checked with php-iban.
+	 * Characters past the IBAN length of its country stay as they are.
+	 *
+	 * @param array<int, string> $m Match of the IBAN pattern.
+	 * @return string Token followed by any extra characters, or the match unchanged when it is no valid IBAN.
+	 */
+	private function maskIbanCallback(array $m)
+	{
+		require_once DOL_DOCUMENT_ROOT.'/includes/php-iban/php-iban.php';
+
+		$compact = (string) preg_replace('/[^A-Z0-9]/', '', strtoupper($m[0]));
+		$length = (int) iban_country_get_iban_length(substr($compact, 0, 2));
+		if ($length <= 0 || strlen($compact) < $length || !verify_iban(substr($compact, 0, $length), true)) {
+			return $m[0];
+		}
+
+		// Where the IBAN ends in the match, counting its letters and digits only
+		$end = 0;
+		$count = 0;
+		while ($end < strlen($m[0]) && $count < $length) {
+			if (ctype_alnum($m[0][$end])) {
+				$count++;
+			}
+			$end++;
+		}
+
+		return $this->createToken(substr($m[0], 0, $end), 'IBAN').substr($m[0], $end);
+	}
 	/**
 	 * Callback function for preg_replace_callback to mask credit cards.
 	 * It first validates the number using the Luhn algorithm.

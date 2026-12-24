@@ -33,7 +33,7 @@ include_once DOL_DOCUMENT_ROOT.'/ai/class/privacy_guard.class.php';
  * Max number of objects whose tools the model of the AI assistant may ask with load_tools for one question.
  * A set of objects this small, asked or found by the code, is sent whatever the size budget (aiToolsFitBudget()).
  *
- * @return int
+ * @return int Max number of objects whose tools may be loaded for one question.
  */
 function aiLoadToolsMaxObjects(): int
 {
@@ -382,10 +382,11 @@ function testAIConnection(string $service, string $key, string $url): array
 		if (strpos($url, '/chat/completions') === false) $url .= '/chat/completions';
 		$headers[] = "Authorization: Bearer $key";
 
+		$tokenParam = (strtolower((string) parse_url($url, PHP_URL_HOST)) === 'api.openai.com') ? "max_completion_tokens" : "max_tokens";
 		$data = [
 			"model" => $model, // Uses Configured Model (from Priority Chain)
 			"messages" => [["role" => "user", "content" => "Hello"]],
-			"max_tokens" => 5
+			$tokenParam => 5
 		];
 	}
 
@@ -1468,6 +1469,7 @@ function getAiChatAssistantConfig()
 		'AIHelpClear',
 		'AIHelpStatus',
 		'AIHelpTools',
+		'AIHelpToolsMcp',
 		'AIHelpReload',
 		'AIReloadDone',
 		'AIReloadNothing',
@@ -1699,9 +1701,10 @@ function getAiChatAssistantHtml($mode = 'page', $openconversation = 0)
 	$out .= '<button type="button" id="clear-btn" class="icon-btn" title="'.dol_escape_htmltag($langs->trans("AINewConversation")).'">';
 	$out .= img_picto('', 'fa-trash').' <span class="ai-btn-label">'.$langs->trans("Reset").'</span>';
 	$out .= '</button>';
-	// Past conversations (list / reopen / delete), on the page and in the popover alike.
-	$out .= '<button type="button" id="ai-history-btn" class="icon-btn ai-window-btn" title="'.dol_escape_htmltag($langs->trans("AIHistory")).'"><i class="fa fa-history"></i></button>';
 	if ($mode === 'popover') {
+		// Past conversations (list / reopen / delete). Popover only: on the full page, the
+		// conversations column is shown again with its own button at the left edge.
+		$out .= '<button type="button" id="ai-history-btn" class="icon-btn ai-window-btn" title="'.dol_escape_htmltag($langs->trans("AIHistory")).'"><i class="fa fa-history"></i></button>';
 		// Window controls of the popover (handled by the bootstrap JS in main.inc.php).
 		// The expand button opens the standalone full page (/ai/assistant/index.php)
 		// in the current tab; the popover always stays in its large ("expanded") state.
@@ -1724,7 +1727,7 @@ function getAiChatAssistantHtml($mode = 'page', $openconversation = 0)
 		$out .= '<div id="ai-sidebar-list" class="ai-sidebar-list"><div class="opacitymedium ai-sidebar-empty">…</div></div>';
 		$out .= '</aside>';
 		// Shown only while the column is collapsed: reopens it from the left edge
-		$out .= '<button type="button" id="ai-sidebar-expand" class="ai-sidebar-expand" title="'.dol_escape_htmltag($langs->trans("AIShowConversations")).'"><i class="fa fa-angle-double-right"></i></button>';
+		$out .= '<button type="button" id="ai-sidebar-expand" class="ai-sidebar-expand" title="'.dol_escape_htmltag($langs->trans("AIShowConversations")).'"><i class="fa fa-history"></i></button>';
 		$out .= '<div class="ai-chat-main">';
 	}
 
@@ -2729,7 +2732,7 @@ function aiPaletteToolTitle($langs, $name, $route)
 		'partnerships' => array('partnership', 'Partnership', 'Partnerships'),
 		'multicurrencies' => array('main', 'Currency', ''),
 		'socialcontributions' => array('compta', 'SocialContribution', 'SocialContributions'),
-		'vatpayments' => array('compta', 'VATDeclaration', 'VATDeclarations'),
+		'vatdeclarations' => array('compta', 'VATDeclaration', 'VATDeclarations'),
 		'variouspayments' => array('banks', 'VariousPayment', 'VariousPayments')
 	);
 	$endpoint = (string) $route['endpoint'];
@@ -3332,7 +3335,7 @@ function filterToolsProfessional(array $allTools, array $activeCategories)
  * Return the size of the tools as written in the prompt of the AI assistant, in bytes of their JSON
  *
  * @param	array<int,array<string,mixed>>	$tools	Tools
- * @return	int
+ * @return	int	Size of the JSON encoding of the tools in bytes
  */
 function aiToolsSize(array $tools): int
 {
@@ -3343,7 +3346,7 @@ function aiToolsSize(array $tools): int
  * Return whether so many tools are sent to the model of the AI assistant that their schema is compressed (cleanToolSchemaForLLM())
  *
  * @param	array<int,array<string,mixed>>	$tools	Tools
- * @return	bool
+ * @return	bool	True if so many tools are sent to the model that their schema must be compressed
  */
 function aiToolsAreLargeSchema(array $tools): bool
 {
@@ -3356,7 +3359,7 @@ function aiToolsAreLargeSchema(array $tools): bool
  * @param	array<string,mixed>	$tool				Tool
  * @param	string[]			$knownObjects		Objects of the vocabulary (getAiToolsVocabulary())
  * @param	string[]			$targetCategories	Categories kept, 'global' included
- * @return	bool
+ * @return	bool	True if the tool works on no object of the vocabulary and is kept by its categories
  */
 function aiToolKeptByCategories(array $tool, array $knownObjects, array $targetCategories): bool
 {
@@ -3431,7 +3434,7 @@ function aiSelectTools(array $tools, array $signals, array $categories, int $max
  * @param	array<int,array<string,mixed>>	$tools		Tools of the objects
  * @param	string[]						$objects	Objects
  * @param	int								$maxSize	Size budget of the tools in bytes (aiToolsSize()), 0 for no budget
- * @return	bool
+ * @return	bool	True if the tools are under the size budget
  */
 function aiToolsFitBudget(array $tools, array $objects, int $maxSize): bool
 {

@@ -270,8 +270,8 @@ if ($action == 'update') {
 			// No HMAC key yet, we generate one.
 			$randomsecret = bin2hex(random_bytes(32)); 	// 64 char hex - 256 bits
 
-			$hmac_secret_key = 'BLOCKEDLOGHMAC'.$randomsecret;		// Example: 'BLOCKEDLOGHMACY3Ewx37RXbSd8gL9JV8p7Wqw7qvq2K2A'
-			//$hmac_secret_key = 'BLOCKEDLOGHMACY3Ewx37RXbSd8gL9JV8p7Wqw7qvq2K2A';
+			$hmac_secret_key = 'BLOCKEDLOGCERTHMAC'.$randomsecret;		// Example: 'BLOCKEDLOGCERTHMACY3Ewx37RXbSd8gL9JV8p7Wqw7qvq2K2A'
+			//$hmac_secret_key = 'BLOCKEDLOGCERTHMACY3Ewx37RXbSd8gL9JV8p7Wqw7qvq2K2A';
 
 			$obfuscationkey = '';
 			if (isALNERunningVersionCert(1) && $mysoc->country_code == 'FR') {	// Note we are here if registration page requested, so for all french users ($mysoc->country_code is always 'FR'), even if not assujeti.
@@ -445,11 +445,11 @@ if (in_array($mysoc->country_code, array('FR'))) {
 	} else {
 		$htmltext = ($infotoshow ? $infotoshow.'<br>' : '');
 		$htmltext .= $langs->trans("ApplicationHasBeenRegistered");
-		$htmltext .= ' '.$langs->trans("RegistrationNumber").': <span class="badge-text badge-secondary" title="Flag stored into MAIN_FIRST_REGISTRATION_OK_DATE. Registered data saved into BLOCKEDLOGCERT_REGISTRATION_...">'.dol_trunc($registrationnumber, 10).'</span>';
+		$htmltext .= ' '.$langs->trans("RegistrationNumber").': <span class="badge-text badge-secondary" title="Flag stored into MAIN_FIRST_REGISTRATIONCERT_OK_DATE. Registered data saved into BLOCKEDLOGCERT_REGISTRATION_...">'.dol_trunc($registrationnumber, 10).'</span>';
 		$htmltext .= '<br>';
 		$htmltext .= $langs->trans("LastRegistrationDate").' : ';
-		//$htmltext .= dol_print_date(getDolGlobalString('MAIN_FIRST_REGISTRATION_OK_DATE'), 'dayhour', 'tzuserrel');
-		$htmltext .= getDolGlobalString('MAIN_FIRST_REGISTRATION_OK_DATE');
+		//$htmltext .= dol_print_date(getDolGlobalString('MAIN_FIRST_REGISTRATIONCERT_OK_DATE'), 'dayhour', 'tzuserrel');
+		$htmltext .= getDolGlobalString('MAIN_FIRST_REGISTRATIONCERT_OK_DATE');
 
 		print info_admin($htmltext, 0, 0, 'info');
 
@@ -469,7 +469,7 @@ if ($mode == "forceregistration") {
 		$company_state = getState(getDolGlobalInt('BLOCKEDLOGCERT_REGISTRATION_STATE'));
 	}
 	$arrayofdata = array(
-		'action' => 'dolibarrregistration',
+		'action' => 'dolibarrregistrationcert',	// To distinguish registrations done from module BlockedLogCert from those of module BlockedLog
 
 		'company_name' => getDolGlobalString('BLOCKEDLOGCERT_REGISTRATION_NAME', $mysoc->name),
 		'company_email' => getDolGlobalString('BLOCKEDLOGCERT_REGISTRATION_EMAIL', $mysoc->email),
@@ -495,7 +495,7 @@ if ($mode == "forceregistration") {
 
 	// Output js code to register data.
 	// Note: You can force the registration message by calling page /index.php?foreceregistration=1
-	printCodeForPing("MAIN_LAST_REGISTRATION_KO_DATE", "MAIN_FIRST_REGISTRATION_OK_DATE", $arrayofdata, 1);
+	printCodeForPing("MAIN_LAST_REGISTRATIONCERT_KO_DATE", "MAIN_FIRST_REGISTRATIONCERT_OK_DATE", $arrayofdata, 1);
 
 	if (!isModEnabled("blockedlogcert")) {
 		$modblckedlog = new modBlockedLogCert($db);

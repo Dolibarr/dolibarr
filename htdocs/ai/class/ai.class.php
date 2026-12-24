@@ -424,6 +424,9 @@ class Ai
 			}
 			if ($function != 'file') {
 				$headers[] = 'Content-Type: application/json';
+				if (strtolower((string) parse_url($this->apiEndpoint, PHP_URL_HOST)) === 'api.perplexity.ai' && !array_key_exists('x-pplx-integration', array_change_key_case($moreheaders, CASE_LOWER))) {
+					$headers[] = 'X-Pplx-Integration: dolibarr';
+				}
 			}
 			if (!empty($moreheaders)) {
 				foreach ($moreheaders as $morekey => $moreval) {
@@ -561,11 +564,11 @@ class Ai
 			} elseif ($this->apiService == 'google') {
 				// Google Gemini response shape: candidates[0].content.parts[*].text
 				// (parts is an array because Gemini can return mixed-modality output;
-				// we concatenate the textual parts.)
+				// we concatenate the textual parts, without the 'thought' ones.)
 				$generatedContent = '';
 				if (!empty($decodedResponse['candidates'][0]['content']['parts'])) {
 					foreach ($decodedResponse['candidates'][0]['content']['parts'] as $part) {
-						if (isset($part['text']) && is_scalar($part['text'])) {
+						if (empty($part['thought']) && isset($part['text']) && is_scalar($part['text'])) {
 							$generatedContent .= (string) $part['text'];
 						}
 					}
@@ -695,7 +698,12 @@ class Ai
 		}
 
 		$mimetype = dol_mimetype($filepath);
-		$filecontentb64 = base64_encode((string) file_get_contents(dol_osencode($filepath)));
+		$filecontent = (string) @file_get_contents(dol_osencode($filepath));
+		if ($filecontent === '') {
+			dol_syslog("ai->getPayloadToConvertRawFileIntoText File ".$filepath." not found or empty", LOG_WARNING);
+			return array('error' => true, 'message' => 'File '.dol_basename($filepath).' not found or empty');
+		}
+		$filecontentb64 = base64_encode($filecontent);
 
 		if ($this->apiService == 'mistral') {
 			// Mistral OCR endpoint: it accepts images and PDF files as a base64 into a data URI
