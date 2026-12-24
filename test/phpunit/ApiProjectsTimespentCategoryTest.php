@@ -25,23 +25,8 @@
 global $conf,$user,$langs,$db;
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once DOL_DOCUMENT_ROOT.'/api/class/api.class.php';
-// Restler unregisters existing loaders; keep PHPUnit's Composer loader available.
-call_user_func(
-	/** @return void */
-	static function () {
-		$autoloaders = spl_autoload_functions();
-		try {
-			require_once DOL_DOCUMENT_ROOT.'/api/class/api_access.class.php';
-			require_once DOL_DOCUMENT_ROOT.'/projet/class/api_projects.class.php';
-		} finally {
-			foreach (array_reverse($autoloaders) as $autoloader) {
-				if (!in_array($autoloader, spl_autoload_functions(), true)) {
-					spl_autoload_register($autoloader, true, true);
-				}
-			}
-		}
-	}
-);
+require_once DOL_DOCUMENT_ROOT.'/api/class/api_access.class.php';
+require_once DOL_DOCUMENT_ROOT.'/projet/class/api_projects.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
