@@ -506,13 +506,30 @@ if (!$error && $massaction == 'confirm_presend') {
 						}
 					}
 
+					$attachedfilesobj = array('paths' => array(), 'names' => array(), 'mimes' => array());
 					if ($filepath_found) {
-						// Create form object
-						$attachedfilesThirdpartyObj[$thirdpartyid][$objectid] = array(
+						$attachedfilesobj = array(
 							'paths' => array($filepath_found),
 							'names' => array($filename_found),
 							'mimes' => array(dol_mimetype($filepath_found))
 						);
+					}
+
+					// Hook to allow an external module to complete or replace the attachments of an object
+					// (for example to add an e-invoice XML file next to the PDF, or to send the XML only)
+					$parameters = array('objectid' => $objectid, 'thirdpartyid' => $thirdpartyid, 'file_check_list' => $file_check_list, 'attachedfiles' => $attachedfilesobj);
+					$reshook = $hookmanager->executeHooks('getMassActionAttachments', $parameters, $objectobj, $action); // Note that $action and $objectobj may have been modified by some hooks
+					if ($reshook < 0) {
+						$nbignored++;
+						$resaction .= '<div class="error">'.dol_escape_htmltag($objectobj->ref.': '.$hookmanager->error).'</div><br>';
+						continue;
+					} elseif ($reshook > 0 && isset($hookmanager->resArray['attachedfiles']) && is_array($hookmanager->resArray['attachedfiles'])) {
+						$attachedfilesobj = $hookmanager->resArray['attachedfiles'];
+					}
+
+					if (!empty($attachedfilesobj['paths'])) {
+						// Create form object
+						$attachedfilesThirdpartyObj[$thirdpartyid][$objectid] = $attachedfilesobj;
 					} else {
 						$nbignored++;
 						$langs->load("errors");
