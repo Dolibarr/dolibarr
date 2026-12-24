@@ -2640,7 +2640,7 @@ class FunctionsLibTest extends CommonClassTest
 
 		$result = fetchObjectByElement(0, 'product');
 
-		$this->assertTrue(is_object($result));
+		$this->assertIsObject($result);
 
 		$hasvariantsmodule = array_key_exists('variants', $conf->modules);
 		$originalvariantsmodule = $hasvariantsmodule ? $conf->modules['variants'] : null;
