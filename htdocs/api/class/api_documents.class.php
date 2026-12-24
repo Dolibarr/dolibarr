@@ -1215,6 +1215,11 @@ class Documents extends DolibarrApi
 		$sqlprotectagainstexternals = $check_access['sqlprotectagainstexternals'];
 		$original_file = $check_access['original_file'];
 
+		// Files of the manual tree of the ECM module are deleted with the permission to upload, as in ecm/index.php and as POST /upload
+		if ($modulepart == 'ecm' && isModEnabled('ecm') && DolibarrApiAccess::$user->hasRight('ecm', 'upload')) {
+			$accessallowed = 1;
+		}
+
 		if (preg_match('/\.\./', $original_file) || preg_match('/[<>|]/', $original_file)) {
 			throw new RestException(403);
 		}
