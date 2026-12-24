@@ -57,12 +57,9 @@ $sortfield = GETPOST('sortfield', 'aZ09comma');
 $sortorder = GETPOST('sortorder', 'aZ09comma');
 $limit = GETPOSTINT('limit') > 0 ? GETPOSTINT('limit') : $conf->liste_limit;
 $page = GETPOSTISSET('pageplusone') ? (GETPOSTINT('pageplusone') - 1) : GETPOSTINT("page");
-if (empty($page) || $page == -1) {
+if ($page < 0 || (GETPOSTISSET('previouslimit') && GETPOSTINT('previouslimit') != $limit)) {
 	$page = 0;
 }
-$offset = $limit * $page;
-$pageprev = $page - 1;
-$pagenext = $page + 1;
 
 $fk_warehouse = GETPOSTINT('fk_warehouse');
 $fk_product = GETPOSTINT('fk_product');
@@ -383,7 +380,11 @@ if (empty($reshook)) {
 		}
 
 		if (!$error) {
-			$db->commit();
+			if ($db->commit() > 0 && GETPOSTISSET('previouslimit') && !GETPOST('addline', 'alpha')
+				&& (GETPOSTINT('previouslimit') != $limit || GETPOSTINT('pageplusoneold') != $page + 1)) {
+				header('Location: '.$_SERVER['PHP_SELF'].'?id='.$object->id.'&page='.$page.$paramwithsearch);
+				exit;
+			}
 		} else {
 			$db->rollback();
 		}
@@ -628,13 +629,40 @@ print '<div class="clearboth"></div>';
 
 print dol_get_fiche_end();
 
+// Request to show lines of inventory (prefilled after start/validate step)
+$sql = 'SELECT id.rowid, id.datec as date_creation, id.tms as date_modification, id.fk_inventory, id.fk_warehouse,';
+$sql .= ' id.fk_product, id.batch, id.qty_stock, id.qty_view, id.qty_regulated, id.fk_movement, id.pmp_real, id.pmp_expected';
+$sql .= ' FROM ' . $db->prefix() . 'inventorydet as id';
+$sql .= ' LEFT JOIN ' . $db->prefix() . 'product as p ON id.fk_product = p.rowid';
+$sql .= ' LEFT JOIN ' . $db->prefix() . 'entrepot as e ON id.fk_warehouse = e.rowid';
+$sql .= ' WHERE id.fk_inventory = ' . ((int) $object->id);
+$nbtotalofrecords = '';
+$resqlcount = $db->query('SELECT COUNT(*) as nbtotalofrecords FROM '.$db->prefix().'inventorydet WHERE fk_inventory = '.((int) $object->id));
+if ($resqlcount) {
+	$count = $db->fetch_object($resqlcount);
+	$nbtotalofrecords = is_object($count) ? (int) $count->nbtotalofrecords : 0;
+	$db->free($resqlcount);
+	if ($page > 0 && ($limit <= 0 || $page > intdiv(max(0, $nbtotalofrecords - 1), $limit))) {
+		$page = 0;
+	}
+}
+
+$sql .= $db->order($sortfieldforsql, $sortorderforsql);
+if ($limit > 0) {
+	$sql .= $db->plimit($limit + 1, $limit * $page);
+}
+$resql = $db->query($sql);
+$num = $resql ? $db->num_rows($resql) : 0;
+
 print '<form id="formrecord" name="formrecord" method="POST" action="'.$_SERVER["PHP_SELF"].'?page='.$page.'&id='.$object->id.'">';
 print '<input type="hidden" name="token" value="'.newToken().'">';
-print '<input type="hidden" name="action" value="updateinventorylines">';
+if ($permissiontoupdatestock && ($object->status == $object::STATUS_DRAFT || $object->status == $object::STATUS_VALIDATED)) {
+	print '<input type="hidden" name="action" value="updateinventorylines">';
+}
 print '<input type="hidden" name="id" value="'.$object->id.'">';
 print '<input type="hidden" name="sortfield" value="' . $sortfield . '">';
 print '<input type="hidden" name="sortorder" value="' . $sortorder . '">';
-print '<input type="hidden" name="limit" value="' . ((int) $limit) . '">';
+print '<input type="hidden" name="previouslimit" value="' . ((int) $limit) . '">';
 if ($backtopage) {
 	print '<input type="hidden" name="backtopage" value="'.$backtopage.'">';
 }
@@ -991,6 +1019,10 @@ print '<div class="clearboth"></div>';
 
 //print load_fiche_titre($langs->trans('Consumption'), '', '');
 
+if ($resql) {
+	print_barre_liste('', $page, $_SERVER['PHP_SELF'], '&id='.$object->id.$paramwithsearch, '', '', '', $num, $nbtotalofrecords, '', 0, '', '', $limit);
+}
+
 print '<div class="div-table-responsive-no-min">';
 print '<table id="tablelines" class="noborder noshadow centpercent">';
 
@@ -1080,32 +1112,15 @@ if ($object->status == $object::STATUS_DRAFT || $object->status == $object::STAT
 	print '</tr>';
 }
 
-// Request to show lines of inventory (prefilled after start/validate step)
-$sql = 'SELECT id.rowid, id.datec as date_creation, id.tms as date_modification, id.fk_inventory, id.fk_warehouse,';
-$sql .= ' id.fk_product, id.batch, id.qty_stock, id.qty_view, id.qty_regulated, id.fk_movement, id.pmp_real, id.pmp_expected';
-$sql .= ' FROM ' . $db->prefix() . 'inventorydet as id';
-$sql .= ' LEFT JOIN ' . $db->prefix() . 'product as p ON id.fk_product = p.rowid';
-$sql .= ' LEFT JOIN ' . $db->prefix() . 'entrepot as e ON id.fk_warehouse = e.rowid';
-$sql .= ' WHERE id.fk_inventory = ' . ((int) $object->id);
-$sql .= $db->order($sortfieldforsql, $sortorderforsql);
-$sql .= $db->plimit($limit, $offset);
-
 $cacheOfProducts = array();
 $cacheOfWarehouses = array();
 
-//$sql = '';
-$resql = $db->query($sql);
 if ($resql) {
-	$num = $db->num_rows($resql);
-
-	if (!empty($limit != 0) || $num > $limit || $page) {
-		print_fleche_navigation($page, $_SERVER["PHP_SELF"], '&id='.$object->id.$paramwithsearch, ($num >= $limit ? 1 : 0), '<li class="pagination"><span>' . $langs->trans("Page") . ' ' . ($page + 1) . '</span></li>', '', $limit);
-	}
-
+	$imaxinloop = $limit > 0 ? min($num, $limit) : $num;
 	$i = 0;
 	$hasinput = false;
 	$totalarray = array();
-	while ($i < $num) {
+	while ($i < $imaxinloop) {
 		$obj = $db->fetch_object($resql);
 
 		if (isset($cacheOfWarehouses[$obj->fk_warehouse])) {
@@ -1327,33 +1342,16 @@ print '</form>';
 print '<script type="text/javascript">
 					$(document).ready(function() {
 
-                        $(".paginationnext:last").click(function(e){
-                            var form = $("#formrecord");
-   							var actionURL = "'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&page='.($page).$paramwithsearch.'";
-   							$.ajax({
-      					 	url: actionURL,
-        					data: form.serialize(),
-        					cache: false,
-        					success: function(result){
-           				 	window.location.href = "'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&page='.($page + 1).$paramwithsearch.'";
-    						}});
-							return false;
-    					});
-
-
-                        $(".paginationprevious:last").click(function(e){
-                            var form = $("#formrecord");
-   							var actionURL = "'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&page='.($page).$paramwithsearch.'";
-   							$.ajax({
-      					 	url: actionURL,
-        					data: form.serialize(),
-        					cache: false,
-        					success: function(result){
-           				 	window.location.href = "'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&page='.($page - 1).$paramwithsearch.'";
-       					 	}});
-							return false;
+						'.($permissiontoupdatestock && ($object->status == $object::STATUS_DRAFT || $object->status == $object::STATUS_VALIDATED) ? '
+						// Save the edited quantities before following a native pagination link.
+						$("#formrecord .pagination a.reposition").on("click", function(e) {
+							if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
+								return;
+							}
+							e.preventDefault();
+							$("#formrecord").attr("action", this.href).submit();
 						});
-
+						' : '').'
                         $("#idbuttonmakemovementandclose").click(function(e){
                             var form = $("#formrecord");
    							var actionURL = "'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&page='.($page).$paramwithsearch.'";
