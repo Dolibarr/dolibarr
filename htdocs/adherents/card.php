@@ -640,15 +640,44 @@ if (empty($reshook)) {
 			setEventMessages($langs->trans("ErrorBadEMail", $email), null, 'errors');
 		}
 		if (!empty($object->url) && !isValidUrl($object->url)) {
+			$error++;
 			$langs->load("errors");
 			setEventMessages($langs->trans("ErrorBadUrl", $object->url), null, 'errors');
+		}
+		// Check permission to link the member to a user account, like the setuserid action does, so a user
+		// with only the member rights can't set the password of another user through the linked account
+		if ($userid > 0 && !($user->hasRight('user', 'self', 'creer') || $user->hasRight('user', 'user', 'creer'))) {
+			$error++;
+			$langs->load("errors");
+			setEventMessages($langs->trans("ErrorUserPermissionAllowsToLinksToItselfOnly"), null, 'errors');
+		} elseif ($userid > 0 && !$user->hasRight('user', 'user', 'creer') && $userid != $user->id) {
+			// If can edit only itself user, we can link to itself only
+			$error++;
+			$langs->load("errors");
+			setEventMessages($langs->trans("ErrorUserPermissionAllowsToLinksToItselfOnly"), null, 'errors');
+		}
+
+		// Check if we need to also synchronize password information to the linked user account,
+		// like the update action does, so the password right is required to change the password of the linked user
+		$nosyncuserpass = 1;	// no by default
+		if (!empty($pass) && $object->user_id > 0) {	// If a password is provided and member is linked to a user
+			$nosyncuserpass = 0;	// We may try to sync password
+			if ($object->user_id == $user->id) {
+				if (!$user->hasRight('user', 'self', 'password')) {
+					$nosyncuserpass = 1; // Disable synchronizing
+				}
+			} else {
+				if (!$user->hasRight('user', 'user', 'password')) {
+					$nosyncuserpass = 1; // Disable synchronizing
+				}
+			}
 		}
 
 		if (!$error) {
 			$db->begin();
 
 			// Create the member
-			$result = $object->create($user);
+			$result = $object->create($user, 0, $nosyncuserpass);
 			if ($result > 0) {
 				// Foundation categories
 				$memcats = GETPOST('memcats', 'array');
