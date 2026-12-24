@@ -5668,6 +5668,12 @@ div.boxdropzone:not(:only-child) {
 	width: 100px;
 	min-height: 40px;
 }
+.boxstats.boxstatsoutstandingok {
+	border-left: 6px solid <?php echo $badgeStatus4; ?>;
+}
+.boxstats.boxstatsoutstandingko {
+	border-left: 6px solid <?php echo $badgeDanger; ?>;
+}
 .boxstats130 {
 	width: 135px;
 	height: 54px;
