@@ -691,6 +691,78 @@ class RestAPIContractTest extends AbstractRestAPITest
 	}
 
 	/**
+	 * testRestContractPutLinePartialKeepsOtherFields
+	 *
+	 * @return void
+	 */
+	public function testRestContractPutLinePartialKeepsOtherFields()
+	{
+		$test = "Partial update of a line";
+
+		$contract_id = $this->createContract($test);
+
+		try {
+			$date_start = dol_now() + 24 * 3600;
+			$date_end = dol_now() + 30 * 24 * 3600;
+			$data = array("desc" => "API test partial", "subprice" => 100, "qty" => 2, "tva_tx" => 20, "remise_percent" => 10, "price_base_type" => "HT", "date_start" => $date_start, "date_end" => $date_end);
+			$result = $this->getUrl('contracts/'.$contract_id.'/lines', "$test (create line)", 'POST', $data);
+			$line_id = (int) $result['content'];
+			$this->assertGreaterThan(0, $line_id, "$test Id of line is not > 0");
+
+			$before = $this->getContractLine($contract_id, $line_id, "$test (before update)");
+
+			$this->getUrl('contracts/'.$contract_id.'/lines/'.$line_id, $test, 'PUT', array("qty" => 3));
+
+			$line = $this->getContractLine($contract_id, $line_id, "$test (after update)");
+			$this->assertEquals(3, (float) $line['qty'], "$test Quantity must be updated");
+			$this->assertEquals("API test partial", $line['description'] ?? '', "$test Description must be kept");
+			$this->assertEquals(100, (float) $line['subprice'], "$test Unit price must be kept");
+			$this->assertEquals(20, (float) $line['tva_tx'], "$test VAT rate must be kept");
+			$this->assertEquals(10, (float) $line['remise_percent'], "$test Discount must be kept");
+			$this->assertEquals(270, (float) $line['total_ht'], "$test Total excl. tax must be recomputed");
+			$this->assertEquals(324, (float) $line['total_ttc'], "$test Total incl. tax must be recomputed");
+			$this->assertEquals($before['date_start'], $line['date_start'], "$test Planned start date must be kept");
+			$this->assertEquals($before['date_end'], $line['date_end'], "$test Planned end date must be kept");
+
+			// An explicit null still clears a date
+			$this->getUrl('contracts/'.$contract_id.'/lines/'.$line_id, "$test (clear date_end)", 'PUT', array("date_end" => null));
+			$line = $this->getContractLine($contract_id, $line_id, "$test (after clear)");
+			$this->assertEmpty($line['date_end'] ?? '', "$test Planned end date must be cleared");
+			$this->assertEquals($before['date_start'], $line['date_start'], "$test Planned start date must still be kept");
+		} finally {
+			$this->getUrl('contracts/'.$contract_id, "$test (cleanup contract)", 'DELETE');
+		}
+	}
+
+	/**
+	 * testRestContractPutLinePartialKeepsTTC
+	 *
+	 * @return void
+	 */
+	public function testRestContractPutLinePartialKeepsTTC()
+	{
+		$test = "Partial update of a line priced including tax";
+
+		$contract_id = $this->createContract($test);
+
+		try {
+			$data = array("desc" => "API test partial TTC", "subprice_inc_tax" => 120, "qty" => 2, "tva_tx" => 20, "price_base_type" => "TTC");
+			$result = $this->getUrl('contracts/'.$contract_id.'/lines', "$test (create line)", 'POST', $data);
+			$line_id = (int) $result['content'];
+			$this->assertGreaterThan(0, $line_id, "$test Id of line is not > 0");
+
+			$this->getUrl('contracts/'.$contract_id.'/lines/'.$line_id, $test, 'PUT', array("qty" => 3));
+
+			$line = $this->getContractLine($contract_id, $line_id, "$test (after update)");
+			$this->assertEquals(100, (float) $line['subprice'], "$test Unit price excl. tax must be kept");
+			$this->assertEquals(120, (float) $line['subprice_ttc'], "$test Unit price incl. tax must be kept");
+			$this->assertEquals(360, (float) $line['total_ttc'], "$test Total incl. tax must be recomputed");
+		} finally {
+			$this->getUrl('contracts/'.$contract_id, "$test (cleanup contract)", 'DELETE');
+		}
+	}
+
+	/**
 	 * testRestContractPostExtrafieldHtml
 	 *
 	 * @return void

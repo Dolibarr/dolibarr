@@ -554,28 +554,50 @@ class Contracts extends DolibarrApi
 
 		$request_data = (object) $request_data;
 
-		$request_data->desc = sanitizeVal($request_data->desc, 'restricthtml');
-		$request_data->price_base_type = sanitizeVal($request_data->price_base_type);
+		// Fields omitted from the request keep the current value of the line (partial update)
+		$desc = isset($request_data->desc) ? sanitizeVal($request_data->desc, 'restricthtml') : $contractline->description;
+
+		// Without price_base_type, keep the entry mode of the line, unless a new unit price is sent (it is then HT)
+		if (!empty($request_data->price_base_type)) {
+			$price_base_type = sanitizeVal($request_data->price_base_type);
+		} else {
+			$price_base_type = (!isset($request_data->subprice) && $contractline->wasEnteredIncludingTax()) ? 'TTC' : 'HT';
+		}
+		$subprice = $request_data->subprice ?? null;
+		if ($subprice === null) {
+			if ($price_base_type == 'TTC' && $contractline->wasEnteredIncludingTax()) {
+				$subprice = $contractline->subprice_ttc;
+			} else {
+				$subprice = $contractline->subprice;
+				$price_base_type = 'HT';
+			}
+		}
+
+		// For dates, an explicit null or empty value clears the date; only an omitted key keeps it
+		$date_start = property_exists($request_data, 'date_start') ? $request_data->date_start : $contractline->date_start;
+		$date_end = property_exists($request_data, 'date_end') ? $request_data->date_end : $contractline->date_end;
+		$date_start_real = property_exists($request_data, 'date_start_real') ? $request_data->date_start_real : $contractline->date_start_real;
+		$date_end_real = property_exists($request_data, 'date_end_real') ? $request_data->date_end_real : $contractline->date_end_real;
 
 		$updateRes = $this->contract->updateline(
 			$lineid,
-			$request_data->desc,
-			$request_data->subprice,
-			$request_data->qty,
-			$request_data->remise_percent,
-			$request_data->date_start,
-			$request_data->date_end,
-			$request_data->tva_tx,
-			$request_data->localtax1_tx,
-			$request_data->localtax2_tx,
-			$request_data->date_start_real,
-			$request_data->date_end_real,
-			$request_data->price_base_type ? $request_data->price_base_type : 'HT',
-			$request_data->info_bits,
-			$request_data->fk_fourn_price,
-			$request_data->pa_ht,
-			$request_data->array_options,
-			$request_data->fk_unit,
+			$desc,
+			$subprice,
+			$request_data->qty ?? $contractline->qty,
+			$request_data->remise_percent ?? $contractline->remise_percent,
+			$date_start,
+			$date_end,
+			$request_data->tva_tx ?? $contractline->tva_tx,
+			$request_data->localtax1_tx ?? $contractline->localtax1_tx,
+			$request_data->localtax2_tx ?? $contractline->localtax2_tx,
+			$date_start_real,
+			$date_end_real,
+			$price_base_type,
+			$request_data->info_bits ?? $contractline->info_bits,
+			$request_data->fk_fourn_price ?? $contractline->fk_fournprice,
+			$request_data->pa_ht ?? $contractline->pa_ht,
+			$request_data->array_options ?? array(),	// updateline() only replaces the extrafields given, so others are kept
+			$request_data->fk_unit ?? $contractline->fk_unit,
 			$request_data->rang ?? $contractline->rang
 		);
 
