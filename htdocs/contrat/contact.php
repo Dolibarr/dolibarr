@@ -66,6 +66,9 @@ $hookmanager->initHooks(array('contractcontactcard', 'globalcard'));
 
 $permissiontoadd   = $user->hasRight('contrat', 'creer');     //  Used by the include of actions_addupdatedelete.inc.php and actions_lineupdown.inc.php
 
+if ($id > 0 || !empty($ref)) {	// Load the object before the check, otherwise the check runs on an empty id
+	$object->fetch($id, $ref);
+}
 $result = restrictedArea($user, 'contrat', $object->id);
 
 

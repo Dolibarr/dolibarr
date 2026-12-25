@@ -435,6 +435,9 @@ if (empty($reshook)) {
 		$search_array_options = array();
 
 		$socid = 0;
+		if ($user->socid > 0) {	// External user: keep the limit to his own third party after removing filters
+			$socid = $user->socid;
+		}
 	}
 
 	// Mass actions

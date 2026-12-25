@@ -48,6 +48,7 @@ $id = 0;
 if ($user->socid > 0) {
 	$action = '';
 	$id = $user->socid;
+	$socid = $user->socid;	// External user: displayed third party must be his own, not the URL one
 }
 $result = restrictedArea($user, 'societe', $id, '&societe', '', 'fk_soc', 'rowid', 0);
 

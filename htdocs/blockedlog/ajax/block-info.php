@@ -57,6 +57,9 @@ $block = new BlockedLog($db);
 if ((!$user->admin && !$user->hasRight('blockedlog', 'read')) || empty($conf->blockedlog->enabled)) {
 	accessforbidden();
 }
+if (!empty($user->socid)) {	// External users must not read archived objects of other third parties
+	accessforbidden();
+}
 
 $langs->loadLangs(array("admin", "bills", "blockedlog", "cashdesk", "companies", "compta", "mails", "members", "products"));
 
