@@ -87,8 +87,8 @@ $hookmanager->initHooks(array('propalagenda', 'globalcard'));
 if ($user->socid > 0) {
 	$socid = $user->socid;
 }
-$isdraft = (($object->status == $object::STATUS_DRAFT) ? 1 : 0);
-restrictedArea($user, 'propal', $object->id, '', '', 'fk_soc', 'rowid', $isdraft);
+// The check on the third party is done after the object is loaded below (the check on an empty object only tests the module permission)
+restrictedArea($user, 'propal', 0);
 
 
 
@@ -101,6 +101,8 @@ $object = new Propal($db); // Changed from Project
 if ($id > 0 || !empty($ref)) {
 	$object->fetch($id, $ref);
 	$object->fetch_thirdparty();
+	$isdraft = (($object->status == $object::STATUS_DRAFT) ? 1 : 0);
+	restrictedArea($user, 'propal', $object->id, '', '', 'fk_soc', 'rowid', $isdraft);
 	// if (getDolGlobalString('PROJECT_ALLOW_COMMENT_ON_PROJECT') && method_exists($object, 'fetchComments') && empty($object->comments)) {
 	// 	$object->fetchComments();
 	// }
