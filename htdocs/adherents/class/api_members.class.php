@@ -300,6 +300,9 @@ class Members extends DolibarrApi
 			$sql .= ", ".MAIN_DB_PREFIX."categorie_member as c";
 		}
 		$sql .= ' WHERE t.entity IN ('.getEntity('adherent').')';
+		if (!empty(DolibarrApiAccess::$user->socid)) {	// External user: only members of his own third party
+			$sql .= ' AND t.fk_soc = '.((int) DolibarrApiAccess::$user->socid);
+		}
 		if (!empty($typeid)) {
 			$sql .= ' AND t.fk_adherent_type='.((int) $typeid);
 		}
