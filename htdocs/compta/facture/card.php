@@ -7035,15 +7035,12 @@ if ($action == 'create') {
 			}
 
 			// Retained warranty : usually use on construction industry
-			if (!empty($object->situation_final) && !empty($object->retained_warranty) && $displayWarranty) {
-				// Billed - retained warranty
-				if ($object->isSituationInvoice()) {
-					$retainedWarranty = $total_global_ttc * $object->retained_warranty / 100;
-				} else {
-					// Because one day retained warranty could be used on standard invoices
-					$retainedWarranty = $object->total_ttc * $object->retained_warranty / 100;
-				}
-
+			// displayRetainedWarranty() takes the INVOICE_RETAINED_WARRANTY_LIMITED_TO_FINAL_SITUATION option
+			// into account, so when this option is off, the retained warranty is shown on every situation
+			// invoice and not only on the final one (see issues #38848 and #38853)
+			if ($object->displayRetainedWarranty() && $displayWarranty) {
+				// Billed - retained warranty, like the PDF templates and the accountancy sells journal
+				$retainedWarranty = $object->getRetainedWarrantyAmount('MT');
 				$billedWithRetainedWarranty = $object->total_ttc - $retainedWarranty;
 
 				print '<tr>';
