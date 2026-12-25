@@ -51,6 +51,8 @@ $errmsg = '';
 
 $action = GETPOST("action", 'alpha');
 $rowid = GETPOSTINT("rowid") ? GETPOSTINT("rowid") : GETPOSTINT("id");
+$id = $rowid;
+// Variable $id is required by actions_dellink.inc.php (actions addlink, addlinkbyref and dellink)
 $typeid = GETPOSTINT("typeid");
 $cancel = GETPOST('cancel', 'alpha');
 $confirm = GETPOST('confirm');
@@ -102,9 +104,16 @@ if ($user->hasRight('adherent', 'cotisation', 'creer') && $action == 'update' &&
 			$accountline = new AccountLine($db);
 			$result = $accountline->fetch($object->fk_bank);
 
+			// A subscription recorded with an invoice shares the bank line of the payment of the invoice: this line must not be changed
+			$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."paiement WHERE fk_bank = ".((int) $object->fk_bank);
+			$resql = $db->query($sql);
+			$islinetoinvoicepayment = ($resql && $db->num_rows($resql) > 0);
+
 			// If transaction consolidated
 			if ($accountline->rappro) {
 				$errmsg = $langs->trans("SubscriptionLinkedToConciliatedTransaction");
+			} elseif ($islinetoinvoicepayment) {
+				// Nothing to update on the bank line
 			} else {
 				$accountline->datev = $newdatestart;
 				$accountline->dateo = $newdatestart;
@@ -250,7 +259,7 @@ if ($user->hasRight('adherent', 'cotisation', 'creer') && $action == 'edit') {
 	// Note
 	print '<tr><td>'.$langs->trans("Note").'</td>';
 	print '<td class="valeur">';
-	print '<input type="text" class="minwidth500" name="note" value="'.$object->note_public.'"></td></tr>';
+	print '<input type="text" class="minwidth500" name="note" value="'.dolPrintHTMLForAttribute($object->note_public).'"></td></tr>';
 
 	// Bank line
 	if (isModEnabled("bank") && (getDolGlobalString('ADHERENT_BANK_USE') || $object->fk_bank)) {
@@ -375,9 +384,9 @@ if ($rowid && $action != 'edit') {
 
 	if ($user->hasRight('adherent', 'cotisation', 'creer')) {
 		if (empty($bankline) || empty($bankline->rappro)) {
-			print '<div class="inline-block divButAction"><a class="butAction" href="'.$_SERVER["PHP_SELF"]."?rowid=".((int) $object->id).'&action=edit&token='.newToken().'">'.$langs->trans("Modify")."</a></div>";
+			print dolGetButtonAction($langs->trans("Modify"), '', 'edit', $_SERVER["PHP_SELF"]."?rowid=".((int) $object->id).'&action=edit&token='.newToken());
 		} else {
-			print '<div class="inline-block divButAction"><a class="butActionRefused classfortooltip" title="'.$langs->trans("BankLineConciliated").'" href="#">'.$langs->trans("Modify")."</a></div>";
+			print dolGetButtonAction($langs->trans("BankLineConciliated"), $langs->trans("Modify"), 'edit', '', '', -1);
 		}
 	}
 
@@ -413,9 +422,6 @@ if ($rowid && $action != 'edit') {
 	print $htmltoenteralink;
 
 	$compatibleImportElementsList = array();
-	$id = $object->fk_adherent;
-	include DOL_DOCUMENT_ROOT.'/core/actions_dellink.inc.php'; // Must be 'include', not 'include_once'
-	// without that include PHP Warning:  Undefined variable $id in /var/www/html/core/actions_dellink.inc.php on line 47
 	$somethingshown = $form->showLinkedObjectBlock($object, $linktoelem, $compatibleImportElementsList);
 
 	print '</div><div class="fichehalfright">';

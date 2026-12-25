@@ -2,6 +2,7 @@
 /* Copyright (C) 2026   Laurent Destailleur     <eldy@users.sourceforge.net>
  * Copyright (C) 2026	Nick Fragoulis
  * Copyright (C) 2026	MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026	Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -225,7 +226,7 @@ class McpHandler
 					// When the API bridge is on, it replaces the other native tools (they would
 					// duplicate what the API endpoints already offer). System tools are kept
 					// because parse_intent.php needs them to drive the conversation.
-					if (!in_array($basename, ['api_bridge', 'coffeemaker', 'conversation', 'email_cleaner', 'navigation', 'reports'])
+					if (!in_array($basename, ['api_bridge', 'coffeemaker', 'conversation', 'email_cleaner', 'navigation'])
 						&& !$this->isSystemTool($toolInstance)) {
 						continue;
 					}
@@ -233,8 +234,8 @@ class McpHandler
 					if ($basename == 'coffeemaker' && !getDolGlobalInt('AI_COFFEE_EASTER_EGG')) {
 						continue;
 					}
-					// The predefined report tools are loaded only when their option is set
-					if ($basename == 'reports' && !getDolGlobalBool('AI_ENABLE_PREDEFINED_REPORTS')) {
+					// The EmailCollector AI cleaner tools are loaded only when their option is set
+					if ($basename == 'email_cleaner' && (!isModEnabled('emailcollector') || !getDolGlobalInt('AI_EMAILCLEANER_ENABLED'))) {
 						continue;
 					}
 					$this->registerTool($basename, $toolInstance);
@@ -498,6 +499,45 @@ class McpHandler
 	}
 
 	/**
+	 * Return the list of tools that were filtered out of getToolsSchemaForLLM(),
+	 * with the reason why each was excluded. Used to build a helpful message
+	 * when the LLM claims a capability is missing: the tool may exist but be
+	 * denied by rights or by the allow-list setup.
+	 *
+	 * @return array<string, string> Map of tool name => reason ('rights:module/perm' or 'allowlist')
+	 */
+	public function getFilteredOutToolsInfo(): array
+	{
+		$allowed = $this->getAllowedToolsList();
+		$filtered = array();
+
+		foreach ($this->loadedTools as $tool) {
+			if ($this->isSystemTool($tool)) {
+				continue;
+			}
+
+			foreach ($tool->getDefinitions() as $def) {
+				$name = isset($def['name']) ? $def['name'] : '';
+				if ($name === '' || !empty($def['is_system'])) {
+					continue;
+				}
+
+				$missingRight = $this->checkToolRights($tool, $name);
+				if ($missingRight !== '') {
+					$filtered[$name] = 'rights:'.$missingRight;
+					continue;
+				}
+
+				if (!empty($allowed) && !in_array($name, $allowed, true)) {
+					$filtered[$name] = 'allowlist';
+				}
+			}
+		}
+
+		return $filtered;
+	}
+
+	/**
 	 * Normalize a tool input schema to ensure broad compatibility with LLM
 	 * function-calling APIs (e.g. Google Gemini, Claude, OpenAI).
 	 *
@@ -509,6 +549,58 @@ class McpHandler
 	public static function normalizeInputSchema(array $schema): array
 	{
 		return McpTool::normalizeInputSchema($schema);
+	}
+
+	/**
+	 * Check that the arguments a model sent have the scalar types of the tool schema.
+	 * A one-value list (["ACME"]) is unwrapped and an empty one removed. A 'string' may stand for a PHP array
+	 * (ToolApiBridge::docTypeToJson()), so only an integer, number or boolean refuses a longer list, and objects are kept.
+	 *
+	 * @param array<string,mixed> $args   Arguments sent by the model
+	 * @param array<string,mixed> $schema Input schema of the tool
+	 * @return array{args:array<string,mixed>,error:string} Arguments to run with, or the error to return
+	 */
+	public static function checkArgumentTypes(array $args, array $schema): array
+	{
+		foreach ((array) ($schema['properties'] ?? array()) as $name => $property) {
+			$type = is_array($property) ? ($property['type'] ?? '') : '';
+			if (!in_array($type, array('string', 'integer', 'number', 'boolean'), true) || !isset($args[$name]) || !is_array($args[$name])) {
+				continue;
+			}
+			$values = array_values($args[$name]);
+			if ($values !== $args[$name]) {
+				continue;	// An object ({"product_ref": ...}) is left to the tool
+			}
+			if (count($values) === 0) {
+				unset($args[$name]);
+			} elseif (count($values) === 1 && is_scalar($values[0])) {
+				$args[$name] = $values[0];
+			} elseif ($type !== 'string') {
+				return array('args' => $args, 'error' => "Argument '".$name."' must be a ".$type.", not a list or an object.");
+			}
+		}
+
+		return array('args' => $args, 'error' => '');
+	}
+
+	/**
+	 * Tell whether a tool exists in this tool context but the acting user lacks a right it declares.
+	 *
+	 * @param string $toolName Tool name.
+	 * @return bool True if the tool exists but the acting user lacks a right it declares.
+	 */
+	public function isToolDeniedByRights(string $toolName): bool
+	{
+		if (!isset($this->toolsByName[$toolName]) || $this->isSystemTool($this->toolsByName[$toolName])) {
+			return false;
+		}
+		$allowed = $this->getAllowedToolsList();
+		if (!empty($allowed) && !in_array($toolName, $allowed, true)) {
+			return false;
+		}
+		$missingRight = $this->checkToolRights($this->toolsByName[$toolName], $toolName);
+
+		return $missingRight !== '' && $missingRight !== 'undeclared';
 	}
 
 	/**
@@ -660,6 +752,11 @@ class McpHandler
 				);
 				return array('error' => "Tool '" . $toolName . "' is not available in this tool context.");
 			}
+		} elseif ($this->toolcontext === self::CTX_MCP_SERVER) {
+			// The system tools are the answer channels of the chat of Dolibarr. They are not
+			// listed to an MCP client, so they are not run for it either.
+			dol_syslog("[McpHandler] Blocked execution of system tool '$toolName' in tool context '{$this->toolcontext}'.", LOG_WARNING);
+			return array('error' => "Tool '" . $toolName . "' is not available in this tool context.");
 		}
 
 		// execute
@@ -670,6 +767,17 @@ class McpHandler
 				return array('error' => ($missingRight === 'undeclared')
 					? "Tool '".$toolName."' cannot run: it declares no required rights."
 					: "Permission denied: '".$toolName."' requires the right ".$missingRight.".");
+			}
+
+			foreach ($toolInstance->getDefinitions() as $def) {
+				if (($def['name'] ?? '') === $toolName) {
+					$checked = self::checkArgumentTypes($args, (array) ($def['inputSchema'] ?? $def['parameters'] ?? array()));
+					if ($checked['error'] !== '') {
+						return array('error' => $checked['error']);
+					}
+					$args = $checked['args'];
+					break;
+				}
 			}
 
 			// Writes do not execute on the first call: the caller gets a preview and

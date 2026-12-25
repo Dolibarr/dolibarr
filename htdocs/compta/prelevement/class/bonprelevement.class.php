@@ -622,6 +622,14 @@ class BonPrelevement extends CommonObject
 			$sql .= " AND statut = " . self::STATUS_TRANSFERED;
 
 			$resql = $this->db->query($sql);
+			// Order already credited (double submit, concurrent request) -> no payment created twice
+			if ($resql && $this->db->affected_rows($resql) != 1) {
+				$langs->load('withdrawals');
+				$this->error = $langs->trans('WithdrawalCantBeCreditedTwice');
+				dol_syslog(get_class($this)."::set_infocredit order ".$this->id." is no longer in status transferred, nothing done", LOG_WARNING);
+				$this->db->rollback();
+				return -1;
+			}
 			if ($resql) {
 				$langs->load('withdrawals');
 				$subject = $langs->trans("InfoCreditSubject", $this->ref);
@@ -1012,17 +1020,33 @@ class BonPrelevement extends CommonObject
 		}
 	}
 
+	/**
+	 *	Get number of invoices waiting for payment that are shared from other entities.
+	 *	An order only takes those of the current entity (see create()).
+	 *
+	 *	@param	'direct-debit'|'bank-transfer'	$mode	'direct-debit' or 'bank-transfer'
+	 *  @param  string  $type        for salary invoice
+	 *	@return	int					Return integer <O if KO, number of invoices if OK
+	 */
+	public function nbOfInvoiceToPayInOtherEntities($mode = 'direct-debit', $type = '')
+	{
+		return $this->NbFactureAPrelever($mode, ($type === 'salary' ? 1 : 0), 1);
+	}
+
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
 	/**
 	 *	Get number of invoices to pay
 	 *
 	 *	@param	string	$type		'direct-debit' or 'bank-transfer'
 	 *  @param  int     $forsalary  0= for facture & facture_supplier, 1=for salary
+	 *  @param  int     $otherentities  1=only those of the other entities shared with the current one
 	 *	@return	int					Return integer <O if KO, number of invoices if OK
 	 */
-	public function NbFactureAPrelever($type = 'direct-debit', $forsalary = 0)
+	public function NbFactureAPrelever($type = 'direct-debit', $forsalary = 0, $otherentities = 0)
 	{
 		// phpcs:enable
+		global $conf;
+
 		if ($forsalary == 1) {
 			$sql = "SELECT count(s.rowid) as nb";
 			$sql .= " FROM " . MAIN_DB_PREFIX . "salary as s";
@@ -1038,11 +1062,17 @@ class BonPrelevement extends CommonObject
 		$sql .= ", " . MAIN_DB_PREFIX . "prelevement_demande as pd";
 		if ($forsalary == 1) {
 			$sql .= " WHERE s.entity IN (" . getEntity('invoice') . ")";
+			if ($otherentities) {
+				$sql .= " AND s.entity <> " . ((int) $conf->entity);
+			}
 			if (!getDolGlobalString('WITHDRAWAL_ALLOW_ANY_INVOICE_STATUS')) {
 				$sql .= " AND s.paye = 0";
 			}
 		} else {
 			$sql .= " WHERE f.entity IN (" . getEntity('invoice') . ")";
+			if ($otherentities) {
+				$sql .= " AND f.entity <> " . ((int) $conf->entity);
+			}
 			if (!getDolGlobalString('WITHDRAWAL_ALLOW_ANY_INVOICE_STATUS')) {
 				$sql .= " AND f.fk_statut = " . Facture::STATUS_VALIDATED;
 			}
@@ -1141,13 +1171,15 @@ class BonPrelevement extends CommonObject
 
 		$error = 0;
 		// Pre-store some values into variables to simplify following sql requests
+		// Only the invoices or salaries of the current entity: the payment of an order is recorded
+		// in the entity of the order and of its bank account, so an invoice shared from another
+		// entity must be paid by an order made in its own entity, or both accountings are wrong.
+		$entity = (int) $conf->entity;
 		if ($sourcetype != 'salary') {
-			$entity = $type != 'bank-transfer' ? getEntity('invoice', 1) : getEntity('supplier_invoice', 1);	// Return entity
 			$sqlTable = $type != 'bank-transfer' ? "facture" : "facture_fourn";
 			$socOrUser = 'fk_soc';
 			$societeOrUser = 'societe';
 		} else {
-			$entity = getEntity('salary', 1);		// Return entity
 			$sqlTable = 'salary';
 			$socOrUser = 'fk_user';
 			$societeOrUser = 'user';
@@ -1228,7 +1260,7 @@ class BonPrelevement extends CommonObject
 			// If we add a test on sr.default_rib = 1, we must also check we have a correct error management to stop if no default BAN is found.
 			// Also it may be found for on thirdparty and not for the other.
 		}
-		$sql .= " WHERE f.entity IN (".((int) $entity).')';
+		$sql .= " WHERE f.entity = ".((int) $entity);
 		if ($sourcetype != 'salary') {
 			$sql .= " AND f.fk_statut = ".Facture::STATUS_VALIDATED; // Invoice validated
 			$sql .= " AND f.paye = 0";
@@ -2130,7 +2162,7 @@ class BonPrelevement extends CommonObject
 					//$sql .= " pl.code_banque as cb, pl.code_guichet as cg, pl.number as cc, ";
 					$sql .= " pl.client_nom as nom, pl.amount as somme, pl.fk_prelevement_demande,";
 					$sql .= " s.ref as reffac,";
-					$sql .= " p.fk_salary as idfac,";
+					$sql .= " p.fk_salary as idfac, '' as code, '' as fac_ref_supplier,";	// code and fac_ref_supplier are read for supplier invoices only
 					$sql .= " rib.rowid, rib.datec, rib.iban_prefix as iban, rib.bic as bic, rib.rowid as drum, '' as rum, '' as date_rum";
 					$sql .= " FROM";
 					$sql .= " " . MAIN_DB_PREFIX . "prelevement_lignes as pl,";
@@ -2681,7 +2713,7 @@ class BonPrelevement extends CommonObject
 				$XML_DEBITOR .= '			<DrctDbtTxInf>' . $CrLf;
 				$XML_DEBITOR .= '				<PmtId>' . $CrLf;
 				// Add EndToEndId. Must be a unique ID for each payment (for example by including bank, buyer or seller, date, checksum)
-				$XML_DEBITOR .= '					<EndToEndId>' . ((getDolGlobalString('PRELEVEMENT_END_TO_END') != "") ? $conf->global->PRELEVEMENT_END_TO_END : ('DD-' . dol_trunc($row_idfac . '-' . $row_ref, 20, 'right', 'UTF-8', 1)) . '-' . $Rowing) . '</EndToEndId>' . $CrLf; // ISO20022 states that EndToEndId has a MaxLength of 35 characters
+				$XML_DEBITOR .= '					<EndToEndId>' . ((getDolGlobalString('PRELEVEMENT_END_TO_END') != "") ? getDolGlobalString('PRELEVEMENT_END_TO_END') : ('DD-' . dol_trunc($row_idfac . '-' . $row_ref, 20, 'right', 'UTF-8', 1)) . '-' . $Rowing) . '</EndToEndId>' . $CrLf; // ISO20022 states that EndToEndId has a MaxLength of 35 characters
 				$XML_DEBITOR .= '				</PmtId>' . $CrLf;
 				$XML_DEBITOR .= '				<InstdAmt Ccy="EUR">' . $row_somme . '</InstdAmt>' . $CrLf;
 				$XML_DEBITOR .= '				<DrctDbtTx>' . $CrLf;
@@ -2725,14 +2757,22 @@ class BonPrelevement extends CommonObject
 
 				$scheme = dolPayRefDetectScheme($paymentref);
 
-				if ($scheme == 'SCOR' || $scheme == 'BBA') {
+				// The finnish banks expect a valid national reference with the SCOR code
+				// too, see the ISO 20022 payment guide of Finance Finland.
+				$finnishscor = false;
+				if ($scheme == 'FI') {
+					include_once DOL_DOCUMENT_ROOT . '/core/lib/functions_fi.lib.php';
+					$finnishscor = dolFIIsValidReference($paymentref);
+				}
+
+				if ($scheme == 'SCOR' || $scheme == 'BBA' || $finnishscor) {
 					// ISO 20022 needs the reference inside a CdtrRefInf block. SCOR is the
 					// code for ISO 11649, BBA the proprietary scheme of the belgian banks.
 					$XML_DEBITOR .= '					<Strd>' . $CrLf;
 					$XML_DEBITOR .= '						<CdtrRefInf>' . $CrLf;
 					$XML_DEBITOR .= '							<Tp>' . $CrLf;
 					$XML_DEBITOR .= '								<CdOrPrtry>' . $CrLf;
-					if ($scheme == 'SCOR') {
+					if ($scheme == 'SCOR' || $finnishscor) {
 						$XML_DEBITOR .= '									<Cd>SCOR</Cd>' . $CrLf;
 					} else {
 						$XML_DEBITOR .= '									<Prtry>BBA</Prtry>' . $CrLf;
@@ -2743,7 +2783,7 @@ class BonPrelevement extends CommonObject
 					$XML_DEBITOR .= '						</CdtrRefInf>' . $CrLf;
 					$XML_DEBITOR .= '					</Strd>' . $CrLf;
 				} elseif ($scheme == 'FI') {
-					// A finnish national reference has no ISO 20022 code, it travels as free text
+					// Digits that are not a valid finnish reference travel as free text
 					$XML_DEBITOR .= '					<Ustrd>' . dolEscapeXML($paymentref) . '</Ustrd>' . $CrLf;
 				} else {
 					// A string with some information on payment - 140 max

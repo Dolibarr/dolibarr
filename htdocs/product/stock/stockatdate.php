@@ -288,14 +288,18 @@ $num = 0;
 
 $title = $langs->trans('StockAtDate');
 
-$sql = 'SELECT p.rowid, p.ref, p.label, p.description, p.price, p.pmp,';
+// For MultiCompany PMP per entity
+$separatedPMP = (getDolGlobalString('MULTICOMPANY_PRODUCT_SHARING_ENABLED') && getDolGlobalString('MULTICOMPANY_PMP_PER_ENTITY_ENABLED'));
+// COALESCE: a product may have no row yet in llx_product_perentity (rows are created on the
+// first stock movement), so fall back on the global p.pmp like Product::fetch() does.
+$sql = "SELECT p.rowid, p.ref, p.label, p.description, p.price, ".($separatedPMP ? "COALESCE(pa.pmp, p.pmp)" : "p.pmp")." as pmp,";
 $sql .= ' p.price_ttc, p.price_base_type, p.fk_product_type, p.desiredstock, p.seuil_stock_alerte,';
 $sql .= ' p.tms as datem, p.duration, p.tobuy, p.stock, ';
 if (!empty($search_fk_warehouse)) {
-	$sql .= " SUM(p.pmp * ps.reel) as currentvalue, SUM(p.price * ps.reel) as sellvalue";
+	$sql .= " SUM(".($separatedPMP ? "COALESCE(pa.pmp, p.pmp)" : "p.pmp")." * ps.reel) as currentvalue, SUM(p.price * ps.reel) as sellvalue";
 	$sql .= ', SUM(ps.reel) as stock_reel';
 } else {
-	$sql .= " SUM(p.pmp * p.stock) as currentvalue, SUM(p.price * p.stock) as sellvalue";
+	$sql .= " SUM(".($separatedPMP ? "COALESCE(pa.pmp, p.pmp)" : "p.pmp")." * p.stock) as currentvalue, SUM(p.price * p.stock) as sellvalue";
 }
 // Add fields from hooks
 $parameters = array();
@@ -307,6 +311,9 @@ $sqlfields = $sql;
 $sql .= ' FROM '.MAIN_DB_PREFIX.'product as p';
 if (!empty($search_fk_warehouse)) {
 	$sql .= ' LEFT JOIN '.MAIN_DB_PREFIX.'product_stock as ps ON p.rowid = ps.fk_product AND ps.fk_entrepot IN ('.$db->sanitize(implode(",", $search_fk_warehouse)).")";
+}
+if ($separatedPMP) {
+	$sql .= ' LEFT JOIN '.MAIN_DB_PREFIX.'product_perentity as pa ON pa.fk_product = p.rowid AND pa.entity = '.((int) $conf->entity);
 }
 // Add fields from hooks
 $parameters = array();
@@ -326,8 +333,16 @@ if ($search_nom) {
 	$sql .= natural_search('p.label', $search_nom);
 }
 
+// Add where from hooks
+$parameters = array();
+$reshook = $hookmanager->executeHooks('printFieldListWhere', $parameters); // Note that $action and $object may have been modified by hook
+$sql .= $hookmanager->resPrint;
+
 $sqlGroupBy = ' GROUP BY p.rowid, p.ref, p.label, p.description, p.price, p.pmp, p.price_ttc, p.price_base_type, p.fk_product_type, p.desiredstock, p.seuil_stock_alerte,';
 $sqlGroupBy .= ' p.tms, p.duration, p.tobuy, p.stock';
+if ($separatedPMP) {
+	$sqlGroupBy .= ', pa.pmp';
+}
 
 $parameters = array('sqlGroupBy' => $sqlGroupBy);
 $reshook = $hookmanager->executeHooks('printFieldListGroupBy', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
@@ -342,11 +357,6 @@ if ($reshook == 0) {
 }
 
 $sql .= $sqlGroupBy;
-
-// Add where from hooks
-$parameters = array();
-$reshook = $hookmanager->executeHooks('printFieldListWhere', $parameters); // Note that $action and $object may have been modified by hook
-$sql .= $hookmanager->resPrint;
 
 if ($sortfield == 'stock_reel' && empty($search_fk_warehouse)) {
 	$sortfield = 'stock';
@@ -546,14 +556,19 @@ if ($ext == 'csv') {
 	}
 	print '<td class="liste_titre"><input class="flat" type="text" name="search_ref" size="8" value="'.dol_escape_htmltag($search_ref).'"></td>';
 	print '<td class="liste_titre"><input class="flat" type="text" name="search_nom" size="8" value="'.dol_escape_htmltag($search_nom).'"></td>';
-	print '<td class="liste_titre"></td>';
-	print '<td class="liste_titre"></td>';
-	print '<td class="liste_titre"></td>';
 	if ($mode == 'future') {
+		print '<td class="liste_titre"></td>';	// Current stock
 		print '<td class="liste_titre"></td>';
+		print '<td class="liste_titre"></td>';	// Virtual stock at date
+		print '<td class="liste_titre"></td>';	// Virtual stock
 	} else {
-		print '<td class="liste_titre"></td>';
-		print '<td class="liste_titre"></td>';
+		print '<td class="liste_titre"></td>';	// Stock at date
+		if ($usercancreadsupplierprice) {		// Same condition as the title of the column
+			print '<td class="liste_titre"></td>';	// Estimated value at AWP
+		}
+		print '<td class="liste_titre"></td>';	// Estimated value at selling price
+		print '<td class="liste_titre"></td>';	// Movements since date
+		print '<td class="liste_titre"></td>';	// Current stock
 	}
 	// Fields from hook
 	$parameters = array('param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder);
@@ -860,6 +875,10 @@ if ($ext == 'csv') {
 		print '<tr><td colspan="'.$colspan.'"><span class="opacitymedium">'.$langs->trans("EnterADateCriteria").'</span></td></tr>';
 	} else {
 		print '<tr class="liste_total">';
+		// Action column
+		if ($conf->main_checkbox_left_column) {
+			print '<td></td>';
+		}
 		print '<td>'.$langs->trans("Totalforthispage").'</td>';
 		print '<td></td>';
 		if ($mode == 'future') {
@@ -880,7 +899,10 @@ if ($ext == 'csv') {
 			print '<td></td>';
 			print '<td class="right">'.($productid > 0 ? price(price2num($totalcurrentstock, 'MS')) : '').'</td>';
 		}
-		print '<td></td>';
+		// Action column
+		if (!$conf->main_checkbox_left_column) {
+			print '<td></td>';
+		}
 		print '</tr>';
 	}
 

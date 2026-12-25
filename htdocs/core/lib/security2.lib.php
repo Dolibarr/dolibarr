@@ -138,7 +138,7 @@ if (!function_exists('dol_loginfunction')) {
 		global $dolibarr_main_demo, $dolibarr_main_force_https;
 		global $db, $hookmanager;
 
-		$langs->loadLangs(array("main", "other", "help", "admin"));
+		$langs->loadLangs(array("main", "other", "admin"));
 
 		// Instantiate hooks of thirdparty module only if not already define
 		$hookmanager->initHooks(array('mainloginpage'));
@@ -151,7 +151,7 @@ if (!function_exists('dol_loginfunction')) {
 
 		// Title
 		$appli = constant('DOL_APPLICATION_TITLE');
-		$title = $appli.(getDolGlobalString('MAIN_OPTIMIZEFORTEXTBROWSER') ? '' : ' '.constant('DOL_VERSION'));
+		$title = $appli.((getDolGlobalString('MAIN_OPTIMIZEFORTEXTBROWSER') || getDolGlobalInt('MAIN_HIDE_VERSION')) ? '' : ' '.constant('DOL_VERSION'));
 
 		$customapplication = getDolGlobalString('MAIN_APPLICATION_TITLE');
 		if ($customapplication) {
@@ -162,6 +162,10 @@ if (!function_exists('dol_loginfunction')) {
 			}
 		}
 		$titletruedolibarrversion = constant('DOL_VERSION'); // $title used by login template after the @ to inform of true Dolibarr version
+		if (getDolGlobalInt('MAIN_HIDE_VERSION')) {
+			// Keep the pattern x.y.z expected by webviews, without the maintenance number
+			$titletruedolibarrversion = preg_replace('/^(\d+\.\d+)\..*$/', '\1.x', $titletruedolibarrversion);
+		}
 
 		// Note: $conf->css looks like '/theme/eldy/style.css.php'
 		/*
@@ -378,7 +382,7 @@ function encodedecode_dbpassconf($level = 0)
 
 	if ($fp = fopen(DOL_DOCUMENT_ROOT.'/conf/conf.php', 'r')) {
 		while (!feof($fp)) {
-			$buffer = fgets($fp, 4096);
+			$buffer = fgets($fp, 16384); // 16384 to allow very long lines in conf.php
 
 			$lineofpass = 0;
 
@@ -816,6 +820,7 @@ function dolTotpGetEnrollment($db, $fk_user)
 {
 	$sql = "SELECT rowid, tokenstring, state, datec, lastaccess FROM ".$db->prefix()."oauth_token";
 	$sql .= " WHERE service = 'dolibarr_totp' AND fk_user = ".((int) $fk_user);
+	$sql .= " ORDER BY rowid ASC";
 
 	$resql = $db->query($sql);
 	if (!$resql) {
@@ -827,6 +832,10 @@ function dolTotpGetEnrollment($db, $fk_user)
 	$db->free($resql);
 	if ($num == 0) {
 		return null;
+	}
+	if ($num > 1) {	// Never more than one enrollment: we can't know which secret is the right one
+		dol_syslog("dolTotpGetEnrollment: ".$num." enrollments found for user ".((int) $fk_user), LOG_ERR);
+		return -1;
 	}
 	if (empty($obj)) {	// A row exists but can't be fetched: not the same as no row
 		dol_syslog("dolTotpGetEnrollment: row of user ".((int) $fk_user)." can't be fetched", LOG_ERR);
@@ -850,7 +859,7 @@ function dolTotpGetEnrollment($db, $fk_user)
  *  @param		string		$secret			Secret in base32
  *  @param		int			$laststep		Time step of the code that confirmed the enrollment
  *  @param		int			$entity			Entity of the user
- *  @return		int							1 if OK, -1 if KO, -2 if the secret can't be encrypted (no instance key or no openssl)
+ *  @return		int							1 if OK, -1 if KO, -2 if the secret can't be encrypted (no instance key or no openssl), -3 if the user is already enrolled
  */
 function dolTotpSaveEnrollment($db, $fk_user, $secret, $laststep, $entity = 1)
 {
@@ -862,13 +871,33 @@ function dolTotpSaveEnrollment($db, $fk_user, $secret, $laststep, $entity = 1)
 	$tokenstring = json_encode(array('secret' => $encryptedsecret));
 	$now = dol_now();
 
+	$db->begin();
+
+	// The row of the user is locked until the end of the transaction, so two enrollments of the same user confirmed at the
+	// same time (from two sessions) are done one after the other, and the second one finds the first one and is refused.
+	$sql = "SELECT rowid FROM ".$db->prefix()."user WHERE rowid = ".((int) $fk_user)." FOR UPDATE";
+	if (!$db->query($sql)) {
+		dol_syslog("dolTotpSaveEnrollment ".$db->lasterror(), LOG_ERR);
+		$db->rollback();
+		return -1;
+	}
+	$enrollment = dolTotpGetEnrollment($db, $fk_user);
+	if ($enrollment !== null) {
+		dol_syslog("dolTotpSaveEnrollment: user ".((int) $fk_user)." is already enrolled", LOG_WARNING);
+		$db->rollback();
+		return ($enrollment === -1 ? -1 : -3);
+	}
+
 	$sql = "INSERT INTO ".$db->prefix()."oauth_token(service, tokenstring, state, fk_user, entity, datec, lastaccess)";
 	$sql .= " VALUES ('dolibarr_totp', '".$db->escape($tokenstring)."', '".$db->escape(dolTotpFormatStep($laststep))."', ".((int) $fk_user).", ".((int) $entity).", '".$db->idate($now)."', '".$db->idate($now)."')";
 
 	if (!$db->query($sql)) {
 		dol_syslog("dolTotpSaveEnrollment ".$db->lasterror(), LOG_ERR);
+		$db->rollback();
 		return -1;
 	}
+
+	$db->commit();
 
 	return 1;
 }
@@ -932,18 +961,146 @@ function dolTotpDeleteEnrollment($db, $fk_user)
 }
 
 /**
+ *  Return if the two-factor authentication is disabled for the whole instance by the parameter $dolibarr_main_disable_totp of conf.php.
+ *  This is a rescue option: when it is set, a password is enough to log in, even for a user with a TOTP enrollment.
+ *
+ *  @return		bool		True if the two-factor authentication is disabled
+ */
+function dolTotpIsDisabledByConf()
+{
+	global $dolibarr_main_disable_totp;
+
+	return !empty($dolibarr_main_disable_totp);
+}
+
+/**
+ *  Tell if the security setup requires the TOTP two-factor authentication for a user: for all the internal users, all the external
+ *  users or the members of some groups. Never required when this instance can't store a secret, nor when the rescue option of conf.php
+ *  disables the two-factor authentication (an enrollment is then refused), so nobody is locked out of its setup.
+ *  A module can also require it with the hook isTotpRequired (context totprequirement).
+ *
+ *  @param		DoliDB		$db				Database handler
+ *  @param		User		$user			User to test
+ *  @return		bool						True if this user must use a TOTP
+ *  @see dolTotpMustEnroll()
+ */
+function dolTotpIsRequired($db, $user)
+{
+	global $hookmanager;
+
+	if (dolTotpIsDisabledByConf() || empty($user->id)) {
+		return false;
+	}
+
+	// A module can require a 2FA for this user (return > 0), but can't remove the requirement of the setup. On error (return < 0), we fail closed.
+	$reshook = 0;
+	if (is_object($hookmanager)) {
+		$hookmanager->initHooks(array('totprequirement'));
+		$parameters = array();
+		$action = '';
+		$reshook = $hookmanager->executeHooks('isTotpRequired', $parameters, $user, $action);
+	}
+	if ($reshook == 0 && !getDolGlobalString('MAIN_SECURITY_ALLOW_TOTP')) {
+		return false;
+	}
+
+	$required = ($reshook != 0 || (empty($user->socid) ? getDolGlobalInt('MAIN_SECURITY_TOTP_REQUIRED_FOR_INTERNAL') : getDolGlobalInt('MAIN_SECURITY_TOTP_REQUIRED_FOR_EXTERNAL')) > 0);
+	$groupids = array_filter(array_map('intval', explode(',', getDolGlobalString('MAIN_SECURITY_TOTP_REQUIRED_FOR_GROUPS'))));
+	if (!$required && !empty($groupids)) {
+		$sql = "SELECT COUNT(ug.rowid) as nb FROM ".$db->prefix()."usergroup_user as ug";
+		$sql .= " WHERE ug.fk_user = ".((int) $user->id)." AND ug.fk_usergroup IN (".$db->sanitize(implode(',', $groupids)).")";
+		$resql = $db->query($sql);
+		if (!$resql) {
+			dol_syslog("dolTotpIsRequired ".$db->lasterror(), LOG_ERR);
+			$required = true;	// We fail closed: the user is asked to set up a TOTP rather than let in with the password only
+		} else {
+			$obj = $db->fetch_object($resql);
+			$required = !empty($obj->nb);
+			$db->free($resql);
+		}
+	}
+
+	// dolTotpSaveEnrollment() refuses to store a secret in clear: requiring a TOTP would then lock out the users concerned, the admin included
+	if ($required && strpos(dolEncrypt('totp'), 'dolcrypt:') !== 0) {
+		dol_syslog("dolTotpIsRequired: the setup requires a TOTP but this instance has no encryption key or no openssl to store one", LOG_WARNING);
+		return false;
+	}
+
+	return $required;
+}
+
+/**
+ *  Tell if the second step of the TOTP two-factor authentication follows a login done with an authentication mode. Always after the modes
+ *  dolibarr and ldap, which check a password typed into the login form. A module that provides such a login mode can ask for the second step
+ *  after it with the hook isTotpAskedAfterAuthMode (context totprequirement). Never after a passkey, a two-factor authentication on its own.
+ *
+ *  @param		string		$authmode		Authentication mode that validated the login
+ *  @return		bool						True if the second step follows this mode
+ *  @see dolTotpStartSecondFactor(), dolTotpMustEnroll()
+ */
+function dolTotpIsAskedAfterAuthMode($authmode)
+{
+	global $hookmanager;
+
+	if (in_array($authmode, array('dolibarr', 'ldap'))) {	// A module can't remove the second step of these modes
+		return true;
+	}
+	if (empty($authmode) || $authmode == 'passkey' || !is_object($hookmanager)) {
+		return false;
+	}
+
+	$hookmanager->initHooks(array('totprequirement'));
+	$parameters = array('authmode' => $authmode);
+	$object = null;
+	$action = '';
+	$reshook = $hookmanager->executeHooks('isTotpAskedAfterAuthMode', $parameters, $object, $action);
+
+	return ($reshook != 0);		// On error (return < 0), we fail closed
+}
+
+/**
+ *  Tell if the logged user must set up a TOTP before going further: the security setup requires one for this user, none is set up yet,
+ *  and the session was opened with a mode that asks for the second step.
+ *
+ *  @param		DoliDB		$db				Database handler
+ *  @param		User		$user			Logged user
+ *  @return		bool						True if this user must set up a TOTP first
+ *  @see dolTotpIsRequired()
+ */
+function dolTotpMustEnroll($db, $user)
+{
+	if (empty($_SESSION['dol_authmode']) || !dolTotpIsAskedAfterAuthMode($_SESSION['dol_authmode'])) {
+		return false;	// The second step is asked only with these modes, the others check the user their own way
+	}
+
+	if (!dolTotpIsRequired($db, $user) || dolTotpGetEnrollment($db, $user->id) !== null) {
+		return false;
+	}
+
+	// A passkey is a two-factor authentication too: a user who has one fulfills the requirement and must log in with it (see dolTotpStartSecondFactor())
+	require_once DOL_DOCUMENT_ROOT.'/core/lib/passkey.lib.php';
+
+	return !passkeyUserHasPasskey($db, $user->id);
+}
+
+/**
  *  Start the second step of a two-factor authentication, just after a password has been validated.
  *  The session is not opened here: we only remember that the first step succeeded, so a code can be asked for in the next request.
  *
  *  @param		DoliDB		$db				Database handler
  *  @param		string		$login			Login validated by the first step
  *  @param		int			$entity			Entity the login was tested on
- *  @return		string						The login if this user has no 2FA, or '' to ask for a code first
+ *  @return		string						The login if this user has no 2FA, or '' to ask for a code first (or to refuse the password of a user who must log in with his passkey)
  *  @see dolTotpCheckPendingLogin()
  */
 function dolTotpStartSecondFactor($db, $login, $entity)
 {
 	global $conf, $langs;
+
+	if (dolTotpIsDisabledByConf()) {	// Rescue option of conf.php, checked first so it works even if the enrollment can't be read
+		dol_syslog("dolTotpStartSecondFactor: two-factor authentication is disabled by dolibarr_main_disable_totp in conf.php, the password is enough for ".$login, LOG_WARNING);
+		return $login;
+	}
 
 	$tmpuser = new User($db);
 	if ($tmpuser->fetch(0, $login, '', 0, ($entity > 0 ? $entity : -1)) <= 0) {	// Just validated but not loadable: we fail closed rather than skip the second factor
@@ -953,6 +1110,14 @@ function dolTotpStartSecondFactor($db, $login, $entity)
 	}
 	$enrollment = dolTotpGetEnrollment($db, $tmpuser->id);
 	if ($enrollment === null) {
+		// A user to whom the security setup imposes a two-factor authentication and who has a passkey for it must log in with the passkey: the password alone is refused
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/passkey.lib.php';
+		if (dolTotpIsRequired($db, $tmpuser) && passkeyUserHasPasskey($db, $tmpuser->id)) {
+			dol_syslog("dolTotpStartSecondFactor: password refused for ".$login.", a two-factor authentication is required and this user has a passkey for it", LOG_NOTICE);
+			$langs->load("users");
+			$_SESSION["dol_loginmesg"] = $langs->transnoentitiesnoconv("PasskeyRequiredForLogin");
+			return '';
+		}
 		return $login;		// No 2FA for this user, the password is enough
 	}
 	if (!is_array($enrollment)) {	// An enrollment exists but can't be read: we fail closed, an admin has to remove it from the user card
@@ -1013,6 +1178,22 @@ function dolTotpCheckPendingLogin($db)
 		return '';
 	}
 
+	// The wrong codes are also counted on the enrollment itself, so they add up whatever the session or the IP address: the limit of 3
+	// tries of the pending login above is reset each time the password is typed again, which alone would let codes be tried without end.
+	$lockeduntil = 0;
+	$reserved = dolTotpReserveAttempt($db, $enrollment['rowid'], $lockeduntil);
+	if ($reserved <= 0) {
+		unset($_SESSION['dol_totp_pending']);
+		dol_syslog("Two-factor authentication code refused for ".$pending['login'].($reserved == 0 ? ": too many wrong codes, locked for now" : ": the attempt could not be counted"), LOG_WARNING);
+		if ($reserved == 0) {
+			$minutesleft = max(1, (int) ceil(($lockeduntil - dol_now()) / 60));	// Time left before the end of the lock, not its configured duration
+			$_SESSION["dol_loginmesg"] = $langs->transnoentitiesnoconv("TOTPTooManyWrongCodes", (string) $minutesleft);
+		} else {
+			$_SESSION["dol_loginmesg"] = $langs->transnoentitiesnoconv("TOTPBadCode");
+		}
+		return '';
+	}
+
 	$laststep = dolTotpCheckCode($enrollment['secret'], GETPOST('totpcode', 'alphanohtml', 2));	// Read from POST only, so a code never ends up in an access log
 	if ($laststep <= 0 || $laststep <= $enrollment['laststep']) {	// A code already accepted once is refused, so a captured code can't be played again
 		$pending['tries'] = (empty($pending['tries']) ? 0 : (int) $pending['tries']) + 1;
@@ -1032,12 +1213,122 @@ function dolTotpCheckPendingLogin($db)
 		$_SESSION["dol_loginmesg"] = $langs->transnoentitiesnoconv("TOTPBadCode");
 		return '';
 	}
+	dolTotpResetAttempts($db, $enrollment['rowid']);	// A right code clears the count of wrong ones
 	$conf->authmode = $pending['authmode'];		// Same value checkLoginPassEntity() set on the first step
 	if (session_status() === PHP_SESSION_ACTIVE && !session_regenerate_id(true)) {	// Fully authenticated: a fresh session id again
 		dol_syslog("dolTotpCheckPendingLogin: session id could not be regenerated", LOG_WARNING);
 	}
 
 	return $pending['login'];
+}
+
+/**
+ *  Count one more attempt of code on a TOTP enrollment, before the code is checked, and tell if it may be checked.
+ *  The count is kept in the tokenstring of the enrollment (keys 'fails' and 'lockeduntil', next to the secret), so it does not depend on the
+ *  session nor on the IP address. Once MAIN_SECURITY_TOTP_MAX_WRONG_CODES attempts (10 by default) are counted without a right code, the
+ *  codes of this user are refused without being checked for MAIN_SECURITY_TOTP_LOCK_MINUTES minutes (15 by default).
+ *  The update is conditional on the value read, so two requests at the same time can't both use the same attempt: the second one is refused.
+ *
+ *  @param		DoliDB		$db				Database handler
+ *  @param		int			$rowid			Id of the row of the enrollment
+ *  @param		int			$lockeduntil	Output: end of the lock (timestamp) when the codes of this user are locked, 0 otherwise
+ *  @param-out	int			$lockeduntil
+ *  @return		int							1 if the code may be checked, 0 if the codes of this user are locked for now, -1 if KO or concurrent request
+ *  @see dolTotpResetAttempts()
+ */
+function dolTotpReserveAttempt($db, $rowid, &$lockeduntil = 0)
+{
+	$lockeduntil = 0;
+
+	$sql = "SELECT tokenstring FROM ".$db->prefix()."oauth_token WHERE rowid = ".((int) $rowid)." AND service = 'dolibarr_totp'";
+	$resql = $db->query($sql);
+	if (!$resql) {
+		dol_syslog("dolTotpReserveAttempt ".$db->lasterror(), LOG_ERR);
+		return -1;
+	}
+	$obj = $db->fetch_object($resql);
+	$db->free($resql);
+	if (empty($obj)) {
+		return -1;
+	}
+	$oldtokenstring = (string) $obj->tokenstring;
+	$data = json_decode($oldtokenstring, true);
+	if (!is_array($data) || empty($data['secret'])) {
+		return -1;
+	}
+
+	$now = dol_now();
+	if (!empty($data['lockeduntil']) && (int) $data['lockeduntil'] > $now) {
+		$lockeduntil = (int) $data['lockeduntil'];
+		return 0;
+	}
+	$maxwrongcodes = max(1, getDolGlobalInt('MAIN_SECURITY_TOTP_MAX_WRONG_CODES', 10));
+	$data['fails'] = (empty($data['fails']) ? 0 : (int) $data['fails']) + 1;
+	unset($data['lockeduntil']);
+	if ($data['fails'] >= $maxwrongcodes) {	// This attempt is the last one allowed: it is checked, and the next ones wait for the end of the lock
+		$data['fails'] = 0;
+		$data['lockeduntil'] = $now + 60 * max(1, getDolGlobalInt('MAIN_SECURITY_TOTP_LOCK_MINUTES', 15));
+	}
+	$newtokenstring = json_encode($data);
+	if ($newtokenstring === false) {	// The tokenstring holds the secret: it must never be overwritten by an empty value
+		dol_syslog("dolTotpReserveAttempt: the tokenstring can not be encoded", LOG_ERR);
+		return -1;
+	}
+
+	$sql = "UPDATE ".$db->prefix()."oauth_token SET tokenstring = '".$db->escape($newtokenstring)."'";
+	$sql .= " WHERE rowid = ".((int) $rowid)." AND tokenstring = '".$db->escape($oldtokenstring)."'";
+	$resql = $db->query($sql);
+	if (!$resql) {
+		dol_syslog("dolTotpReserveAttempt ".$db->lasterror(), LOG_ERR);
+		return -1;
+	}
+	if ($db->affected_rows($resql) < 1) {	// Changed meanwhile by another request: this attempt is not counted, so it is not checked either
+		return -1;
+	}
+
+	return 1;
+}
+
+/**
+ *  Clear the count of wrong codes of a TOTP enrollment, after a right code.
+ *
+ *  @param		DoliDB		$db				Database handler
+ *  @param		int			$rowid			Id of the row of the enrollment
+ *  @return		int							1 if OK, -1 if KO
+ *  @see dolTotpReserveAttempt()
+ */
+function dolTotpResetAttempts($db, $rowid)
+{
+	$sql = "SELECT tokenstring FROM ".$db->prefix()."oauth_token WHERE rowid = ".((int) $rowid)." AND service = 'dolibarr_totp'";
+	$resql = $db->query($sql);
+	if (!$resql) {
+		dol_syslog("dolTotpResetAttempts ".$db->lasterror(), LOG_ERR);
+		return -1;
+	}
+	$obj = $db->fetch_object($resql);
+	$db->free($resql);
+	$data = (empty($obj) ? null : json_decode((string) $obj->tokenstring, true));
+	if (!is_array($data) || empty($data['secret'])) {
+		return -1;
+	}
+	if (empty($data['fails']) && empty($data['lockeduntil'])) {
+		return 1;
+	}
+	unset($data['fails'], $data['lockeduntil']);
+	$newtokenstring = json_encode($data);
+	if ($newtokenstring === false) {	// The tokenstring holds the secret: it must never be overwritten by an empty value
+		dol_syslog("dolTotpResetAttempts: the tokenstring can not be encoded", LOG_ERR);
+		return -1;
+	}
+
+	$sql = "UPDATE ".$db->prefix()."oauth_token SET tokenstring = '".$db->escape($newtokenstring)."'";
+	$sql .= " WHERE rowid = ".((int) $rowid);
+	if (!$db->query($sql)) {
+		dol_syslog("dolTotpResetAttempts ".$db->lasterror(), LOG_ERR);
+		return -1;
+	}
+
+	return 1;
 }
 
 /**
