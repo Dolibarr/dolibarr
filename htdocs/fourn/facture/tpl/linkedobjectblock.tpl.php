@@ -44,6 +44,8 @@ if (empty($conf) || !is_object($conf)) {
 }
 
 
+'@phan-var-force CommonObject $object';
+
 print "<!-- BEGIN PHP TEMPLATE fourn/facture/tpl/linkedobjectblock.tpl.php -->\n";
 
 $langs->load("bills");
@@ -51,7 +53,7 @@ $langs->load("bills");
 $total = 0;
 $ilink = 0;
 foreach ($linkedObjectBlock as $key => $objectlink) {
-	/** @var FactureFournisseur $objectlink */
+	'@phan-var-force FactureFournisseur $objectlink';
 	$ilink++;
 	$refSupplierWithThirdparty = $objectlink->ref_supplier ? dolPrintHTML($objectlink->ref_supplier).'<br>' : '';
 
