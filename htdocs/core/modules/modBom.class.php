@@ -300,6 +300,18 @@ class modBom extends DolibarrModules
 
 		$this->export_entities_array[$r]['p.ref'] = 'product';
 		$this->export_entities_array[$r]['p.label'] = 'product';
+
+		// Add parent product reference and name
+		unset($this->export_fields_array[$r]['t.fk_product']);
+
+		$this->export_fields_array[$r]['pp.ref'] = 'Parent Product Ref';
+		$this->export_fields_array[$r]['pp.label'] = 'Parent Product Name';
+
+		$this->export_TypeFields_array[$r]['pp.ref'] = 'Text';
+		$this->export_TypeFields_array[$r]['pp.label'] = 'Text';
+
+		$this->export_entities_array[$r]['pp.ref'] = 'product';
+		$this->export_entities_array[$r]['pp.label'] = 'product';
 		$keyforselect = 'bom_bom';
 		$keyforaliasextra = 'extra';
 		$keyforelement = 'bom';
@@ -314,6 +326,7 @@ class modBom extends DolibarrModules
 		$this->export_sql_end[$r] .= ' LEFT JOIN '.MAIN_DB_PREFIX.'bom_bom_extrafields as extra on (t.rowid = extra.fk_object)';
 		$this->export_sql_end[$r] .= ' LEFT JOIN '.MAIN_DB_PREFIX.'bom_bomline as tl ON tl.fk_bom = t.rowid';
 		$this->export_sql_end[$r] .= ' LEFT JOIN '.MAIN_DB_PREFIX.'product as p ON p.rowid = tl.fk_product';
+		$this->export_sql_end[$r] .= ' LEFT JOIN '.MAIN_DB_PREFIX.'product as pp ON pp.rowid = t.fk_product';
 		$this->export_sql_end[$r] .= ' LEFT JOIN '.MAIN_DB_PREFIX.'bom_bomline_extrafields as extraline ON tl.rowid = extraline.fk_object';
 		$this->export_sql_end[$r] .= ' WHERE 1 = 1';
 		$this->export_sql_end[$r] .= ' AND t.entity IN ('.getEntity('bom').')';
