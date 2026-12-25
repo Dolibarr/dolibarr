@@ -237,6 +237,13 @@ if ($user->hasRight('banque', 'modifier') && $action == "update") {
 		}
 
 		if (!$error) {
+			$result = $object->call_trigger('BANKACCOUNTLINE_MODIFY', $user);
+			if ($result < 0) {
+				$error++;
+			}
+		}
+
+		if (!$error) {
 			setEventMessages($langs->trans("RecordSaved"), null, 'mesgs');
 			$db->commit();
 		} else {
@@ -254,6 +261,12 @@ if ($user->hasRight('banque', 'consolidate') && ($action == 'num_releve' || $act
 	// Check parameters
 	if ($rappro && empty($num_rel)) {
 		setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("AccountStatement")), null, 'errors');
+		$error++;
+	}
+
+	// Refuse to reconcile a line of an internal transfer whose counterpart is missing
+	if (!$error && $rappro && $object->getTransferPeerId() < 0) {
+		setEventMessages($langs->trans("ErrorBankTransferLink"), null, 'errors');
 		$error++;
 	}
 
@@ -278,6 +291,18 @@ if ($user->hasRight('banque', 'consolidate') && ($action == 'num_releve' || $act
 		dol_syslog("line.php update bank line to set the new bank receipt number", LOG_DEBUG);
 
 		$result = $db->query($sql);
+
+		if ($result) {
+			$object->num_releve = $num_rel;
+			$object->rappro = (empty($num_rel) ? 0 : $rappro);
+
+			// Call trigger
+			$triggerres = $object->call_trigger('BANKACCOUNTLINE_MODIFY', $user);
+			if ($triggerres < 0) {
+				$result = false;
+			}
+			// End call triggers
+		}
 
 		// We must not rename the directory of the bank receipt when we change 1 line of bank receipt. Other lines may share the same old ref.
 		// Renaming can be done when we rename globally a bank receipt but not when changing 1 line from one receipt into another one.
@@ -388,7 +413,7 @@ if ($result) {
 		print '<div class="fichecenter2">';
 
 		print '<div class="underbanner clearboth"></div>';
-		print '<table class="border centpercent tableforfield">';
+		print '<table class="border centpercent tableforfield margintoponly">';
 
 		$i++;
 
@@ -410,9 +435,7 @@ if ($result) {
 			print '<tr><td class="tdtop">'.$langs->trans("Links").'</td>';
 			print '<td>';
 			foreach ($links as $key => $val) {
-				if ($key) {
-					print '<br>';
-				}
+				print '<div class="paddingbottom">';
 				if ($links[$key]['type'] == 'payment') {
 					require_once DOL_DOCUMENT_ROOT.'/compta/paiement/class/paiement.class.php';
 					$paymenttmp = new Paiement($db);
@@ -516,6 +539,7 @@ if ($result) {
 					print $links[$key]['label'];
 					print '</a>';
 				}
+				print '</div>';
 			}
 			print '</td></tr>';
 		}
@@ -766,6 +790,8 @@ if ($result) {
 			print '</table>';
 
 			print '</div>';
+
+			print '<hr>';
 
 			print '<div class="center">';
 

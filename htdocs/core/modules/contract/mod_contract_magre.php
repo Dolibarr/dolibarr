@@ -37,6 +37,12 @@ class mod_contract_magre extends ModelNumRefContracts
 	public $error = '';
 
 	/**
+	 * @var int		Position
+	 */
+	public $position = 30;
+
+
+	/**
 	 *	Constructor
 	 */
 	public function __construct()
@@ -133,7 +139,9 @@ class mod_contract_magre extends ModelNumRefContracts
 			return 0;
 		}
 
-		$numFinal = get_next_value($db, $mask, 'contrat', 'ref', '', $objsoc, $contract->date_contrat);
+		$entity = getEntity('contractnumber', 1, $contract);
+
+		$numFinal = get_next_value($db, $mask, 'contrat', 'ref', '', $objsoc, $contract->date_contrat, 'next', false, null, $entity);
 
 		return  $numFinal;
 	}

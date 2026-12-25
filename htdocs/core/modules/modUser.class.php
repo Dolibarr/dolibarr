@@ -42,7 +42,7 @@ class modUser extends DolibarrModules
 	 */
 	public function __construct($db)
 	{
-		global $conf;
+		global $conf, $user;
 
 		$this->db = $db;
 		$this->numero = 0;
@@ -120,7 +120,7 @@ class modUser extends DolibarrModules
 
 		$r++;
 		$this->rights[$r][self::KEY_ID] = 255;
-		$this->rights[$r][self::KEY_LABEL] = 'Modify the password of other users';
+		$this->rights[$r][self::KEY_LABEL] = 'Modify the password or API access key of other users';
 		$this->rights[$r][self::KEY_DEFAULT] = 0;
 		$this->rights[$r][self::KEY_FIRST_LEVEL] = 'user';
 		$this->rights[$r][self::KEY_SECOND_LEVEL] = 'password';
@@ -148,7 +148,7 @@ class modUser extends DolibarrModules
 
 		$r++;
 		$this->rights[$r][self::KEY_ID] = 343;
-		$this->rights[$r][self::KEY_LABEL] = 'Modify its own password';
+		$this->rights[$r][self::KEY_LABEL] = 'Modify its own password or API access key';
 		$this->rights[$r][self::KEY_DEFAULT] = 0;
 		$this->rights[$r][self::KEY_FIRST_LEVEL] = 'self';
 		$this->rights[$r][self::KEY_SECOND_LEVEL] = 'password';
@@ -269,10 +269,14 @@ class modUser extends DolibarrModules
 		$this->export_sql_start[$r] = 'SELECT DISTINCT ';
 		$this->export_sql_end[$r]  = ' FROM '.MAIN_DB_PREFIX.'user as u';
 		$this->export_sql_end[$r] .= ' LEFT JOIN '.MAIN_DB_PREFIX.'user_extrafields as extra ON u.rowid = extra.fk_object';
-		$this->export_sql_end[$r] .= ' LEFT JOIN '.MAIN_DB_PREFIX.'usergroup_user as ug ON u.rowid = ug.fk_user';
+		$this->export_sql_end[$r] .= ' LEFT JOIN '.MAIN_DB_PREFIX.'usergroup_user as ug ON u.rowid = ug.fk_user AND ug.entity IN ('.getEntity('usergroup').')';
 		$this->export_sql_end[$r] .= ' LEFT JOIN '.MAIN_DB_PREFIX.'usergroup as g ON ug.fk_usergroup = g.rowid';
 		$this->export_sql_end[$r] .= ' LEFT JOIN '.MAIN_DB_PREFIX.'adherent as a ON u.fk_member = a.rowid';
 		$this->export_sql_end[$r] .= ' WHERE u.entity IN ('.getEntity('user').')';
+		if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && !(!empty($user->admin) && empty($user->entity) && $conf->entity == 1)) {
+			// In transverse mode, all users are in entity 1, so filter on the membership to the current entity (same as User::fetchAll)
+			$this->export_sql_end[$r] .= ' AND (u.entity = 0 OR EXISTS (SELECT ug2.rowid FROM '.MAIN_DB_PREFIX.'usergroup_user as ug2 WHERE ug2.fk_user = u.rowid AND ug2.entity IN ('.getEntity('usergroup').')))';
+		}
 
 
 		$r++;
@@ -316,6 +320,7 @@ class modUser extends DolibarrModules
 		$r++;
 		$this->import_code[$r] = $this->rights_class.'_'.$r;
 		$this->import_label[$r] = 'ImportDataset_user_1';
+		$this->import_permission[$r] = array(array("user"));	// Only admin (dataset allows to set admin flag, password and API key)
 		$this->import_icon[$r] = 'user';
 		$this->import_entities_array[$r] = array(); // We define here only fields that use another icon that the one defined into import_icon
 		$this->import_tables_array[$r] = array('u' => MAIN_DB_PREFIX.'user', 'extra' => MAIN_DB_PREFIX.'user_extrafields'); // List of tables to insert into (insert done in same order)
@@ -332,6 +337,11 @@ class modUser extends DolibarrModules
 			'u.datec' => "DateCreation",
 			'u.statut' => 'Status'
 		);
+		// The civility of a user is only shown on its card when MAIN_USE_TITLE_FOR_USER is set
+		// (see user/card.php), so the import offers it under the same condition.
+		if (getDolGlobalString('MAIN_USE_TITLE_FOR_USER')) {
+			$this->import_fields_array[$r]['u.civility'] = "UserTitle";
+		}
 		// Add extra fields
 		$keyforselect = 'user';
 		$keyforelement = 'user';
@@ -351,7 +361,7 @@ class modUser extends DolibarrModules
 			'u.birth' => '^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$'
 		);
 		$this->import_examplevalues_array[$r] = array(
-			'u.lastname' => "Doe", 'u.firstname' => 'John', 'u.login' => 'jdoe', 'u.employee' => '0 or 1', 'u.job' => 'CTO', 'u.gender' => 'man or woman',
+			'u.lastname' => "Doe", 'u.firstname' => 'John', 'u.login' => 'jdoe', 'u.employee' => '0 or 1', 'u.job' => 'CTO', 'u.gender' => 'man or woman', 'u.civility' => 'Title of civility eg: MR...matches field "code" in table "'.MAIN_DB_PREFIX.'c_civility"',
 			'u.pass_crypted' => 'Encrypted password',
 			'u.fk_soc' => '0 (internal user) or company name (external user)', 'u.address' => "61 jump street",
 			'u.zip' => "123456", 'u.town' => "Big town", 'u.fk_country' => 'US, FR, DE...', 'u.office_phone' => "0101010101", 'u.office_fax' => "0101010102",

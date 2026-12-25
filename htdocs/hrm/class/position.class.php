@@ -164,6 +164,11 @@ class Position extends CommonObject
 
 	// END MODULEBUILDER PROPERTIES
 
+	/**
+	 * @var bool True if the "Vacant" filter of the list is checked
+	 */
+	public $search_vacant = false;
+
 
 	// If this object has a subtable with lines
 
@@ -334,15 +339,6 @@ class Position extends CommonObject
 			// copy internal contacts
 			if ($this->copy_linked_contact($object, 'internal') < 0) {
 				$error++;
-			}
-		}
-
-		if (!$error) {
-			// copy external contacts if same company
-			if (property_exists($this, 'fk_soc') && $this->fk_soc == $object->socid) {
-				if ($this->copy_linked_contact($object, 'external') < 0) {
-					$error++;
-				}
 			}
 		}
 
@@ -779,7 +775,9 @@ class Position extends CommonObject
 			if ($withpicto) {
 				require_once DOL_DOCUMENT_ROOT . '/core/lib/files.lib.php';
 
-				list($class, $module) = explode('@', $this->picto);
+				$tmparray = explode('@', $this->picto);
+				$class = $tmparray[0];
+				$module = $tmparray[1];
 				$upload_dir = $conf->$module->multidir_output[$conf->entity] . "/$class/" . dol_sanitizeFileName($this->ref);
 				$filearray = dol_dir_list($upload_dir, "files");
 				$filename = $filearray[0]['name'];
@@ -889,11 +887,14 @@ class Position extends CommonObject
 			$vacantId = $keyprefix.$key.'vacant'.$keysuffix;
 
 			$out = parent::showInputField(null, $key, $value, $moreparam, $keysuffix, $keyprefix, $morecss);
-			$out .= '<label class="nowrap position-fk-user classfortooltip" title="'.dolPrintHTMLForAttribute($langs->trans('VacantCheckboxHelper')).'"><input type="checkbox" id="'.$vacantId.'" name="'.$vacantId.'">&nbsp;'.$langs->trans("Vacant").'</label>'; ?>
+			$out .= '<label class="nowrap position-fk-user classfortooltip" title="'.dolPrintHTMLForAttribute($langs->trans('VacantCheckboxHelper')).'"><input type="checkbox" id="'.$vacantId.'" name="'.$vacantId.'"'.($this->search_vacant ? ' checked' : '').'>&nbsp;'.$langs->trans("Vacant").'</label>'; ?>
 			<script type="text/javascript">
 				$(document).ready(function () {
 					var checkbox = $('#<?php print $vacantId; ?>');
 					var searchfkuser = $('#<?php print $keyprefix.$key.$keysuffix; ?>');
+					if (checkbox.prop('checked')) {
+						searchfkuser.prop('disabled', 1);
+					}
 					checkbox.click(function () {
 						if (checkbox.prop('checked')) {
 							searchfkuser.val(0).trigger('change');

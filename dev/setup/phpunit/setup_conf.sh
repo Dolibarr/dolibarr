@@ -50,8 +50,7 @@ function save_db_cache() (
 	target_version=${target_version:=23.0.0}
 
 	# Sequence of versions for upgrade process (to be completed)
-	VERSIONS=("3.5.0" "3.6.0" "3.7.0" "3.8.0" "3.9.0")
-	VERSIONS+=("4.0.0")
+	VERSIONS=("4.0.0")
 	# Next versions are automatic
 
 	# Append versions up to the current dolibarr version
@@ -97,7 +96,7 @@ else
 		echo '$'dolibarr_main_data_root=\'${TRAVIS_DATA_ROOT_PHP}\'';'
 		echo '$'dolibarr_main_db_host=\'127.0.0.1\'';'
 		echo '$'dolibarr_main_db_name=\'travis\'';'
-		echo '$'dolibarr_main_instance_unique_id=\'travis1234567890\'';'
+		echo '$'dolibarr_main_instance_unique_id=\'11f3c81e86fc9e3b3fd11d81c9a31bd0\'';'
 		if [ "$DB" = 'mysql' ] || [ "$DB" = 'mariadb' ]; then
 			echo '$'dolibarr_main_db_type=\'mysqli\'';'
 			echo '$'dolibarr_main_db_port=3306';'
@@ -182,9 +181,9 @@ if [ "$DB" = 'mysql' ] || [ "$DB" = 'mariadb' ] || [ "$DB" = 'postgresql' ]; the
 
 
 	# Compute md5 based on install file contents, and on db prefix
-	# filefunc.inc.php holds the version, so include it"
+	# version.inc.php holds the version, so include it"
 	# shellcheck disable=2046
-	sum=$(md5sum "$ME" $(find "${TRAVIS_BUILD_DIR}/htdocs/install" -type f -not -path "${TRAVIS_BUILD_DIR}/htdocs/install/doctemplates/*" ; echo "${TRAVIS_BUILD_DIR}/filefunc.inc.php" ) | md5sum)
+	sum=$(md5sum "$ME" $(find "${TRAVIS_BUILD_DIR}/htdocs/install" -type f -not -path "${TRAVIS_BUILD_DIR}/htdocs/install/doctemplates/*" ; echo "${TRAVIS_BUILD_DIR}/htdocs/version.inc.php" ) | md5sum)
 	# shellcheck disable=2046
 	cnt=$(md5sum "$ME" $(find "${TRAVIS_BUILD_DIR}/htdocs/install" -type f -not -path "${TRAVIS_BUILD_DIR}/htdocs/install/doctemplates/*") | wc)
 	echo "MD5SUM $sum COUNT:$cnt"
@@ -199,7 +198,7 @@ if [ "$DB" = 'mysql' ] || [ "$DB" = 'mariadb' ] || [ "$DB" = 'postgresql' ]; the
 		eval ${SUDO} "${MYSQL}" --force ${USERPASS_OPT} -h 127.0.0.1 -D travis < ${DB_CACHE_FILE} | tee $TRAVIS_BUILD_DIR/db_from_cacheinit.log
 	else
 		echo "MySQL load initial sql"
-		sed 's/\([ `]\)llx_/\1'"${DB_PREFIX}/g" < "${TRAVIS_BUILD_DIR}/dev/initdemo/mysqldump_dolibarr_3.5.0.sql" | eval ${SUDO} "${MYSQL}" --force ${USERPASS_OPT} -h 127.0.0.1 -D travis | tee $TRAVIS_BUILD_DIR/initial_350.log
+		sed 's/\([ `]\)llx_/\1'"${DB_PREFIX}/g" < "${TRAVIS_BUILD_DIR}/dev/initdemo/mysqldump_dolibarr_4.0.0.sql" | eval ${SUDO} "${MYSQL}" --force ${USERPASS_OPT} -h 127.0.0.1 -D travis | tee $TRAVIS_BUILD_DIR/initial_400.log
 	fi
 elif [ "$DB" = 'postgresql' ]; then
 	echo Install pgsql if run is for pgsql

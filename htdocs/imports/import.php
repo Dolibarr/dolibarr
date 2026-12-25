@@ -43,7 +43,7 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/images.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/import.lib.php';
 
 // Load translation files required by the page
-$langs->loadLangs(array('exports', 'compta', 'errors', 'projects', 'admin', 'products', 'margins'));
+$langs->loadLangs(array('exports', 'compta', 'projects', 'admin', 'products', 'margins'));
 
 // Initialize a technical object to manage hooks of page. Note that conf->hooks_modules contains an array of hook context
 $hookmanager->initHooks(array('imports'));
@@ -161,8 +161,8 @@ $excludefirstline = (GETPOST('excludefirstline', 'alphanohtml', 3) ? GETPOST('ex
 $endatlinenb = (GETPOST('endatlinenb', 'alphanohtml', 3) ? GETPOST('endatlinenb', 'alphanohtml', 3) : '');
 $updatekeys			= (GETPOST('updatekeys', 'array', 3) ? GETPOST('updatekeys', 'array', 3) : array());
 $importtriggermode = GETPOST('importtriggermode', 'alpha', 3);
-$separator			= (GETPOST('separator', 'nohtml') ? GETPOST('separator', 'nohtml', 3) : '');
-$enclosure			= (GETPOST('enclosure', 'nohtml') ? GETPOST('enclosure', 'nohtml') : '"');	// We must use 'nohtml' and not 'alphanohtml' because we must accept "
+$separator			= (GETPOST('separator', 'nohtml') ? GETPOST('separator', 'nohtml', 3) : '');	// We must use 'nohtml' and not 'alphanohtml' because we must accept "
+$enclosure			= (GETPOST('enclosure', 'nohtml') ? GETPOST('enclosure', 'nohtml') : '"');		// We must use 'nohtml' and not 'alphanohtml' because we must accept "
 $charset            = GETPOST('charset', 'aZ09');
 $separator_used     = str_replace('\t', "\t", $separator);
 $relativepath = '';
@@ -176,6 +176,11 @@ if (!in_array($importtriggermode, array('strict_line', 'fast_bulk'), true)) {
 
 $objimport = new Import($db);
 $objimport->load_arrays($user, ($step == 1 ? '' : $datatoimport));
+
+// Check permission on the requested dataset
+if ($step != 1 && $datatoimport && empty($objimport->array_import_perms[0])) {
+	accessforbidden();
+}
 
 if (empty($updatekeys) && !empty($objimport->array_import_preselected_updatekeys[0])) {
 	$updatekeys = $objimport->array_import_preselected_updatekeys[0];
@@ -210,6 +215,9 @@ if ($action == 'deleteprof' && $user->hasRight('import', 'run')) {
 	if (GETPOSTINT("id")) {
 		$objimport->fetch(GETPOSTINT("id"));
 		$result = $objimport->delete($user);
+		if ($result < 0) {
+			setEventMessages($objimport->error, $objimport->errors, 'errors');
+		}
 	}
 }
 
@@ -249,10 +257,10 @@ if ($action == 'add_import_model' && $user->hasRight('import', 'run')) {
 
 if ($step == 2 && $datatoimport) {
 	if (GETPOST('sendit') && getDolGlobalString('MAIN_UPLOAD_DOC')) {
-		dol_mkdir($conf->import->dir_temp);
+		dol_mkdir($conf->import->dir_temp.'/'.$user->id);
 		$nowyearmonth = dol_print_date(dol_now(), '%Y%m%d%H%M%S');
 
-		$fullpath = $conf->import->dir_temp."/".$nowyearmonth.'-'.dol_string_nohtmltag(dol_sanitizeFileName($_FILES['userfile']['name']));
+		$fullpath = $conf->import->dir_temp."/".$user->id."/".$nowyearmonth.'-'.dol_string_nohtmltag(dol_sanitizeFileName($_FILES['userfile']['name']));
 		// Note: the returned value is a string when the file was refused and, in PHP 8, such a string compares as greater than 0
 		$resultupload = dol_move_uploaded_file($_FILES['userfile']['tmp_name'], $fullpath, 1);
 		if (is_numeric($resultupload) && $resultupload > 0) {
@@ -275,11 +283,12 @@ if ($step == 2 && $datatoimport) {
 			$param .= '&endatlinenb='.urlencode($endatlinenb);
 		}
 
-		$file = $conf->import->dir_temp.'/'.GETPOST('urlfile');
+		$file = $conf->import->dir_temp.'/'.$user->id.'/'.GETPOST('urlfile');
 		$ret = dol_delete_file($file, 1);
 		if ($ret) {
 			setEventMessages($langs->trans("FileWasRemoved", GETPOST('urlfile')), null, 'mesgs');
 		} else {
+			$langs->load('errors');
 			setEventMessages($langs->trans("ErrorFailToDeleteFile", GETPOST('urlfile')), null, 'errors');
 		}
 		header('Location: '.$_SERVER["PHP_SELF"].'?step='.$step.$param);
@@ -287,7 +296,7 @@ if ($step == 2 && $datatoimport) {
 	}
 }
 
-if ($step == 4 && $action == 'select_model' && $user->hasRight('import', 'run')) {
+if ($step == 3 && $action == 'select_model' && $user->hasRight('import', 'run')) {
 	// Reinit match arrays
 	$_SESSION["dol_array_match_file_to_database"] = '';
 	$serialized_array_match_file_to_database = '';
@@ -511,7 +520,7 @@ if ($step == 2 && $datatoimport) {
 
 
 	if ($format == 'xlsx' && !class_exists('XMLWriter')) {
-		$langs->load("install");
+		$langs->loadLangs(array("install", "errors"));
 		print info_admin($langs->trans("ErrorPHPDoesNotSupport", 'php-xml'), 0, 0, '1', 'error');
 	}
 
@@ -575,7 +584,7 @@ if ($step == 2 && $datatoimport) {
 	if ($maxmin > 0) {
 		print '<input type="hidden" name="MAX_FILE_SIZE" value="'.($maxmin * 1024).'">';	// MAX_FILE_SIZE must precede the field type=file
 	}
-	print '<input type="file" name="userfile" size="20" maxlength="80"> &nbsp; &nbsp; ';
+	print '<input type="file" class="maxwidthinputfileonsmartphone" name="userfile" size="20" maxlength="80"> &nbsp; &nbsp; ';
 	$out = (!getDolGlobalString('MAIN_UPLOAD_DOC') ? ' disabled' : '');
 	print '<input type="submit" class="button small" value="'.$langs->trans("AddFile").'"'.$out.' name="sendit">';
 	$out = '';
@@ -634,12 +643,12 @@ if ($step == 2 && $datatoimport) {
 	print '<br><br>';
 
 	// Search available imports
-	$filearray = dol_dir_list($conf->import->dir_temp, 'files', 0, '', '', 'name', SORT_DESC);
+	$filearray = dol_dir_list($conf->import->dir_temp.'/'.$user->id, 'files', 0, '', '', 'name', SORT_DESC);
 	if (count($filearray) > 0) {
 		print '<div class="div-table-responsive-no-min">'; // You can use div-table-responsive-no-min if you don't need reserved height for your table
 		print '<table class="noborder centpercent" width="100%" cellpadding="4">';
 
-		$dir = $conf->import->dir_temp;
+		$dir = $conf->import->dir_temp.'/'.$user->id;
 
 		// Search available files to import
 		$i = 0;
@@ -720,14 +729,14 @@ if ($step == 3 && $datatoimport) {
 	$list = $objmodelimport->listOfAvailableImportFormat($db);
 
 	if (empty($separator)) {
-		$separator = (!getDolGlobalString('IMPORT_CSV_SEPARATOR_TO_USE') ? ',' : $conf->global->IMPORT_CSV_SEPARATOR_TO_USE);
+		$separator = (!getDolGlobalString('IMPORT_CSV_SEPARATOR_TO_USE') ? ',' : getDolGlobalString('IMPORT_CSV_SEPARATOR_TO_USE'));
 	}
 
 	// The separator has been defined, if it is a unique char, we check it is valid by reading the source file
 	if ($model == 'csv' && strlen($separator) == 1 && !GETPOSTISSET('separator')) {
 		'@phan-var-force ImportCsv $obj';
 		// Count the char in first line of file.
-		$fh = fopen($conf->import->dir_temp.'/'.$filetoimport, 'r');
+		$fh = fopen($conf->import->dir_temp.'/'.$user->id.'/'.$filetoimport, 'r');
 		if ($fh) {
 			$sline = fgets($fh, 1000000);
 			fclose($fh);
@@ -788,7 +797,7 @@ if ($step == 3 && $datatoimport) {
 	// Load the source fields from input file into variable $arrayrecord
 	$fieldssource = array();
 	/** @var array<string,string> $fieldssource */
-	$result = $obj->import_open_file($conf->import->dir_temp.'/'.$filetoimport);
+	$result = $obj->import_open_file($conf->import->dir_temp.'/'.$user->id.'/'.$filetoimport);
 	if ($result >= 0) {
 		// Read first line
 		$arrayrecord = $obj->import_read_record();
@@ -1021,7 +1030,7 @@ if ($step == 3 && $datatoimport) {
 	print $s;
 	print '</span> ';
 	$htmlother->select_import_model((string) $importmodelid, 'importmodelid', $datatoimport, 1, $user->id);
-	print '<input type="submit" class="button smallpaddingimp reposition" id="applyprofile" name="applyprofile" value="'.$langs->trans("Apply").'">';
+	print '<input type="submit" class="button smallpaddingimp reposition nomargintop nomarginbottom" id="applyprofile" name="applyprofile" value="'.$langs->trans("Apply").'">';
 	// Add js to show button
 	if (!empty($conf->use_javascript_ajax)) {
 		print '<script>
@@ -1575,7 +1584,7 @@ if ($step == 4 && $datatoimport) {
 
 	// Load source fields in input file
 	$fieldssource = array();
-	$result = $obj->import_open_file($conf->import->dir_temp.'/'.$filetoimport);
+	$result = $obj->import_open_file($conf->import->dir_temp.'/'.$user->id.'/'.$filetoimport);
 
 	if ($result >= 0) {
 		// Read first line
@@ -1589,7 +1598,7 @@ if ($step == 4 && $datatoimport) {
 		$obj->import_close_file();
 	}
 
-	$nboflines = $obj->import_get_nb_of_lines($conf->import->dir_temp.'/'.$filetoimport);
+	$nboflines = $obj->import_get_nb_of_lines($conf->import->dir_temp.'/'.$user->id.'/'.$filetoimport);
 
 	$param = '&leftmenu=import&format='.urlencode($format).'&datatoimport='.urlencode($datatoimport).'&filetoimport='.urlencode($filetoimport).'&nboflines='.((int) $nboflines).'&separator='.urlencode($separator).'&enclosure='.urlencode($enclosure).'&importtriggermode='.urlencode($importtriggermode);
 	$param2 = $param; // $param2 = $param without excludefirstline and endatlinenb
@@ -1904,7 +1913,7 @@ if ($step == 4 && $datatoimport) {
 
 		// Open input file
 		$nbok = 0;
-		$pathfile = $conf->import->dir_temp.'/'.$filetoimport;
+		$pathfile = $conf->import->dir_temp.'/'.$user->id.'/'.$filetoimport;
 		$result = $obj->import_open_file($pathfile);
 		if ($result > 0) {
 			global $tablewithentity_cache;
@@ -2019,6 +2028,7 @@ if ($step == 4 && $datatoimport) {
 		// Show Errors
 		//var_dump($arrayoferrors);
 		if (count($arrayoferrors)) {
+			$langs->load('errors');
 			print img_error().' <b>'.$langs->trans("ErrorsOnXLines", count($arrayoferrors)).'</b><br>';
 			print '<table width="100%" class="border"><tr><td>';
 			foreach ($arrayoferrors as $key => $val) {
@@ -2039,6 +2049,7 @@ if ($step == 4 && $datatoimport) {
 		// Show Warnings
 		//var_dump($arrayoferrors);
 		if (count($arrayofwarnings)) {
+			$langs->load('errors');
 			print img_warning().' <b>'.$langs->trans("WarningsOnXLines", count($arrayofwarnings)).'</b><br>';
 			print '<table width="100%" class="border"><tr><td>';
 			foreach ($arrayofwarnings as $key => $val) {
@@ -2127,7 +2138,7 @@ if ($step == 5 && $datatoimport) {
 
 	// Load source fields in input file
 	$fieldssource = array();
-	$result = $obj->import_open_file($conf->import->dir_temp.'/'.$filetoimport);
+	$result = $obj->import_open_file($conf->import->dir_temp.'/'.$user->id.'/'.$filetoimport);
 	if ($result >= 0) {
 		// Read first line
 		$arrayrecord = $obj->import_read_record();
@@ -2140,7 +2151,7 @@ if ($step == 5 && $datatoimport) {
 		$obj->import_close_file();
 	}
 
-	$nboflines = (GETPOSTISSET("nboflines") ? GETPOSTINT("nboflines") : dol_count_nb_of_line($conf->import->dir_temp.'/'.$filetoimport));
+	$nboflines = (GETPOSTISSET("nboflines") ? GETPOSTINT("nboflines") : dol_count_nb_of_line($conf->import->dir_temp.'/'.$user->id.'/'.$filetoimport));
 
 	$param = '&format='.$format.'&datatoimport='.urlencode($datatoimport).'&filetoimport='.urlencode($filetoimport).'&nboflines='.((int) $nboflines).'&importtriggermode='.urlencode($importtriggermode);
 	if ($excludefirstline) {
@@ -2340,8 +2351,8 @@ if ($step == 5 && $datatoimport) {
 	// Launch import
 	$arrayoferrors = array();
 	$arrayofwarnings = array();
-	$maxnboferrors = !getDolGlobalString('IMPORT_MAX_NB_OF_ERRORS') ? 50 : $conf->global->IMPORT_MAX_NB_OF_ERRORS;
-	$maxnbofwarnings = !getDolGlobalString('IMPORT_MAX_NB_OF_WARNINGS') ? 50 : $conf->global->IMPORT_MAX_NB_OF_WARNINGS;
+	$maxnboferrors = !getDolGlobalString('IMPORT_MAX_NB_OF_ERRORS') ? 50 : getDolGlobalString('IMPORT_MAX_NB_OF_ERRORS');
+	$maxnbofwarnings = !getDolGlobalString('IMPORT_MAX_NB_OF_WARNINGS') ? 50 : getDolGlobalString('IMPORT_MAX_NB_OF_WARNINGS');
 	$nboferrors = 0;
 	$nbofwarnings = 0;
 
@@ -2353,7 +2364,7 @@ if ($step == 5 && $datatoimport) {
 
 	// Open input file
 	$nbok = 0;
-	$pathfile = $conf->import->dir_temp.'/'.$filetoimport;
+	$pathfile = $conf->import->dir_temp.'/'.$user->id.'/'.$filetoimport;
 	$result = $obj->import_open_file($pathfile);
 	if ($result > 0) {
 		global $tablewithentity_cache;
@@ -2617,7 +2628,7 @@ function getnewkey(&$fieldssource, &$listofkey)
  *
  * @param	array<int|string,array{label?:string,example1?:string,required?:bool,imported?:bool|int<0,1>,position?:int}>		$array			Array of field source
  * @param	int		$position		key of position to insert to
- * @param	array{label?:string,example1?:string,required?:bool,imported?:bool|int<0,1>,position?:int}		$insertArray	Array to insert
+ * @param	array<int|string,array{label?:string,example1?:string,required?:bool,imported?:bool|int<0,1>,position?:int}>		$insertArray	Array (key => field) to insert
  * @return	array<int|string,array{label?:string,example1?:string,required?:bool,imported?:bool|int<0,1>,position?:int}>
  */
 function arrayInsert($array, $position, $insertArray)

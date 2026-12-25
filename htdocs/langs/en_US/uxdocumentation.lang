@@ -7,6 +7,8 @@ DocLinkSectionResources=Resources
 DocHowContribute=How to contribute ?
 DocHowContributeDescription=This documentation is currently being written. Learn how to contribute and enrich this documentation
 DocListLinks=List of links - %s
+DocPageSummary=Summary
+DocBackToTop=Back to top
 DocGroupIndexDescription= This page brings together all the links from the "%s" section.
 DocCodeForMenuOrModuleBuilder=Image code to use for menu setup or fields in modulebuilder
 DocExampleForPHPCode=Example of code to use in PHP
@@ -188,17 +190,43 @@ DocTitleMoreContentDescription=You can further customize the headings by adding 
 DocTitleWithFilters=Display title with filters, buttons or navigation
 DocTitleWithFiltersDescription=If you want to display a title with many navigation options like on list pages, you can use the print_barre_liste() function which is a bit more complex. See code below or core/lib/functions.lib.php file to see how it works.
 JSDolibarrhooksReadyVsInit = Difference between Dolibarr:Init and Dolibarr:Ready
+JSDolibarrhooksLateScripts = Scripts loaded after Ready (sticky events)
 SetAndUseContextVars = Set and use context vars
+AddContextVarsFromModule = Add context vars from a module (PHP hook)
 
 
 ConsoleHelp = Console help
 JSDolibarrhooks = JS Dolibarr hooks
 JSDolibarrAwaitHooks = JS Dolibarr Async Hooks (Await Hooks) - sequential execution
 ExampleOfCreatingNewContextTool = Dolibarr Tool : Example of creating a new context tool
+JSContextCompatAndDeprecations = Backward compatibility and deprecations
 SetEventMessageTool = Dolibarr Tool : Set event message
+FetchTool = Dolibarr Tool : Fetch (ajax requests)
+ReplaceContentTool = Dolibarr Tool : Replace content
+ObjectTool = Dolibarr Tool : Object (read and update an object in ajax)
+CardTool = Dolibarr Tool : Card (controller of the card of an object displayed in the page)
 
 ContextLangToolTest = This text is in english
 LangsLocalChangedTo = Language locale changed to %s. Translations will now use the new locale.
 CacheCleared = Cache cleared
 
 JSDolibarrhooksAjaxSpecial = Dom reloaded Hook
+
+# Hidden conf doc
+AddedInVersion = Added in version
+DocHiddenConfTitle = Non official & Unsupported conf list
+DocHiddenConfDescription = Some options are not visible in the interface (often because they are deprecated or are beta features). In most cases you do not need these functions and their use may make the application unstable or may not work as expected.
+DocHiddenConfDisclaimer = This page contains the list of some advanced development parameters. In most cases, they are parameters for internal usage, development, external modules, features in development not stable or that may lead to security risk. For standard usage of Dolibarr, such parameters SHOULD NOT be used. All experimental options are NOT supported. They may be removed in a future, modified at any version and break stability of your application.
+HiddenConf = Non official & Unsupported conf
+DocHiddenConfIndexDescription = List of non official & unsupported configuration constants available in Dolibarr
+DocHiddenConfHowTo = To set a constant, add its name and value in <a href="%s">Home > Setup > Other setup</a>. Unless otherwise stated, set it to 1 to enable it.
+HiddenConfRemovedInVersion = Removed in version
+HiddenConfCurrentValue = Current value
+HiddenConfIsSet = Set
+HiddenConfRemoved = Removed
+HiddenConfInSetup = Now in setup
+HiddenConfOpenSetupPage = Open the setup page
+HiddenConfSeeWiki = See the wiki for details
+HiddenConfCounter = Results:
+HiddenConfObsoleteSet = These constants are set but are removed or deprecated:
+HiddenConfRemark = Remark

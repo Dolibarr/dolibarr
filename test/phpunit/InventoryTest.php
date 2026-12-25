@@ -29,9 +29,8 @@
 global $conf,$user,$langs,$db,$mysoc;
 //define('TEST_DB_FORCE_TYPE','mysql');	// This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
-require_once dirname(__FILE__).'/../../htdocs/product/inventory/class/inventory.class.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
+require_once dirname(__FILE__).'/../../htdocs/product/inventory/class/inventory.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -194,6 +193,39 @@ class InventoryTest extends CommonClassTest
 
 		$this->assertLessThan($result, 0);
 		$this->assertEquals($localobject->status, '2');
+		return $localobject;
+	}
+
+	/**
+	 * testInventoryLockAndGetStatus
+	 *
+	 * @param   Inventory $localobject Inventory
+	 * @return  Inventory
+	 *
+	 * @depends testInventorySetRecorded
+	 * The depends says test is run only if previous is ok
+	 */
+	public function testInventoryLockAndGetStatus($localobject)
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$db->begin();
+		$result = $localobject->lockAndGetStatus();
+		$db->commit();
+		print __METHOD__." id=".$localobject->id." result=".$result."\n";
+		$this->assertEquals(Inventory::STATUS_RECORDED, $result);
+
+		// An inventory that does not exist returns an error
+		$unknownobject = new Inventory($db);
+		$unknownobject->id = 0;
+		$result = $unknownobject->lockAndGetStatus();
+		print __METHOD__." id=0 result=".$result."\n";
+		$this->assertEquals(-2, $result);
+
 		return $localobject;
 	}
 

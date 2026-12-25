@@ -45,7 +45,7 @@ require_once DOL_DOCUMENT_ROOT.'/core/class/html.formcompany.class.php';
 require_once DOL_DOCUMENT_ROOT.'/categories/class/categorie.class.php';
 
 // Load translation files required by the page
-$langs->loadLangs(array("products", "categories", "errors", 'accountancy'));
+$langs->loadLangs(array("products", "categories", 'accountancy'));
 
 // Security pack (data & check)
 $socid = GETPOSTINT('socid');
@@ -62,6 +62,10 @@ if (isModEnabled('comptabilite')) {
 }
 if (isModEnabled('accounting')) {
 	$result = restrictedArea($user, 'accounting', '', '', 'comptarapport');
+}
+// When no accountancy module is enabled, no permission covers this page, so we refuse the access.
+if (!isModEnabled('comptabilite') && !isModEnabled('accounting')) {
+	accessforbidden();
 }
 
 // Define modecompta ('CREANCES-DETTES' or 'RECETTES-DEPENSES')

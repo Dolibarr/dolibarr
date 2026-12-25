@@ -65,6 +65,25 @@ function prompt(string $message = ''): string
 	return trim(fgets(STDIN) ?: '');
 }
 
+/**
+ * Check a build target produced its expected output files, else mark it as failed.
+ *
+ * @param string $tgt            Target name
+ * @param array  $files          Expected output files (absolute paths)
+ * @param array  $CHOOSEDTARGET  Targets status, modified by reference
+ * @return void
+ */
+function checkTargetOutput(string $tgt, array $files, array &$CHOOSEDTARGET): void
+{
+	foreach ($files as $file) {
+		if (!is_file($file)) {
+			echo "ERROR: Build of target $tgt FAILED: expected file not produced: $file\n";
+			$CHOOSEDTARGET[$tgt] = -2;
+			return;
+		}
+	}
+}
+
 
 // ============================================================================
 // Configuration
@@ -349,6 +368,11 @@ $CHOOSEDPUBLISH = [];
 
 if ($target) {
 	$targetUpper = strtoupper($target);
+	// Auto-generate the xml check file (signatures) on batch package builds so it
+	// can never be forgotten. Excluded: publish targets (SF, ASSO) and SNAPSHOT.
+	if ($targetUpper !== 'SF' && $targetUpper !== 'ASSO' && $targetUpper !== 'SNAPSHOT') {
+		$CHOOSEDTARGET['-CHKSUM'] = 1;
+	}
 	if ($targetUpper === 'ALL') {
 		foreach ($LISTETARGET as $key) {
 			if ($key !== 'SNAPSHOT' && $key !== 'SF' && $key !== 'ASSO') {				// @phpstan-ignore-line
@@ -617,6 +641,9 @@ if ($nboftargetok) {
 			@mkdir("$BUILDROOT/$PROJECT", 0777, true);
 			echo "Copy $SOURCE/. into $BUILDROOT/$PROJECT\n";
 			run("cp -pr \"$SOURCE/.\" \"$BUILDROOT/$PROJECT\"");
+			// Keep only real files: symbolic links are local (not tracked by git) and may become broken once their target is cleaned
+			echo "Remove symbolic links from $BUILDROOT/$PROJECT\n";
+			run("find \"$BUILDROOT/$PROJECT\" -type l -delete");
 		}
 
 		echo "Clean $BUILDROOT\n";
@@ -624,6 +651,7 @@ if ($nboftargetok) {
 		run("rm -f  $BUILDROOT/$PROJECT/.agentsignore");
 		run("rm -f  $BUILDROOT/$PROJECT/.buildpath");
 		run("rm -fr $BUILDROOT/$PROJECT/.cache");
+		run("rm -fr $BUILDROOT/$PROJECT/.claude");
 		run("rm -fr $BUILDROOT/$PROJECT/.codeclimate.yml");
 		run("rm -fr $BUILDROOT/$PROJECT/.editorconfig");
 		run("rm -fr $BUILDROOT/$PROJECT/.externalToolBuilders");
@@ -638,6 +666,8 @@ if ($nboftargetok) {
 		run("rm -fr $BUILDROOT/$PROJECT/.stickler.yml");
 		run("rm -fr $BUILDROOT/$PROJECT/.travis.yml");
 		run("rm -fr $BUILDROOT/$PROJECT/.tx");
+		run("rm -fr $BUILDROOT/$PROJECT/.vibe");
+		run("rm -fr $BUILDROOT/$PROJECT/.vibeignore");
 		run("rm -f  $BUILDROOT/$PROJECT/build.xml");
 		run("rm -fr $BUILDROOT/$PROJECT/pyproject.toml");
 
@@ -884,6 +914,7 @@ if ($nboftargetok) {
 			// Move to final dir
 			echo "Move $FILENAMESNAPSHOT.tgz to $NEWDESTI/$FILENAMESNAPSHOT.tgz\n";
 			run("mv \"$FILENAMESNAPSHOT.tgz\" \"$NEWDESTI/$FILENAMESNAPSHOT.tgz\"");
+			checkTargetOutput($tgt, ["$NEWDESTI/$FILENAMESNAPSHOT.tgz"], $CHOOSEDTARGET);
 			continue;
 		}
 
@@ -915,6 +946,7 @@ if ($nboftargetok) {
 			// Move to final dir
 			echo "Move $BUILDROOT/$FILENAMETGZ.tgz to $NEWDESTI/$FILENAMETGZ.tgz\n";
 			run("mv \"$BUILDROOT/$FILENAMETGZ.tgz\" \"$NEWDESTI/$FILENAMETGZ.tgz\"");
+			checkTargetOutput($tgt, ["$NEWDESTI/$FILENAMETGZ.tgz"], $CHOOSEDTARGET);
 			continue;
 		}
 
@@ -951,6 +983,7 @@ if ($nboftargetok) {
 			// Move to final dir
 			echo "Move $FILENAMEXZ.xz to $NEWDESTI/$FILENAMEXZ.xz\n";
 			run("mv \"$BUILDROOT/$FILENAMEXZ.xz\" \"$NEWDESTI/$FILENAMEXZ.xz\"");
+			checkTargetOutput($tgt, ["$NEWDESTI/$FILENAMEXZ.xz"], $CHOOSEDTARGET);
 			continue;
 		}
 
@@ -987,6 +1020,7 @@ if ($nboftargetok) {
 			// Move to final dir
 			echo "Move $FILENAMEZIP.zip to $NEWDESTI/$FILENAMEZIP.zip\n";
 			run("mv \"$BUILDROOT/$FILENAMEZIP.zip\" \"$NEWDESTI/$FILENAMEZIP.zip\"");
+			checkTargetOutput($tgt, ["$NEWDESTI/$FILENAMEZIP.zip"], $CHOOSEDTARGET);
 			continue;
 		}
 
@@ -1072,6 +1106,7 @@ if ($nboftargetok) {
 			run($cmd);
 			echo "Move $RPMDIR/SOURCES/$FILENAMETGZ2.tgz into $NEWDESTI/$FILENAMETGZ2.tgz\n";
 			// This line was commented out in original: $cmd="mv ..."; $ret=`$cmd`;
+			checkTargetOutput($tgt, ["$NEWDESTI/$FILENAMERPM", "$NEWDESTI/$FILENAMERPMSRC"], $CHOOSEDTARGET);
 			continue;
 		}
 
@@ -1265,6 +1300,7 @@ if ($nboftargetok) {
 			run("mv $BUILDROOT/*.orig.tar.gz \"$NEWDESTI/\"");
 			run("mv $BUILDROOT/*.debian.tar.gz \"$NEWDESTI/\"");
 			run("mv $BUILDROOT/*.changes \"$NEWDESTI/\"");
+			checkTargetOutput($tgt, ["$NEWDESTI/${FILENAMEDEB}_all.deb"], $CHOOSEDTARGET);
 			continue;
 		}
 
@@ -1279,6 +1315,9 @@ if ($nboftargetok) {
 
 			echo "Remove target $NEWDESTI/$FILENAMEEXEDOLIWAMP.exe...\n";
 			@unlink("$NEWDESTI/$FILENAMEEXEDOLIWAMP.exe");
+
+			echo "Remove tmp file $SOURCE/dev/build/exe/doliwamp/doliwamp.tmp.iss\n";
+			@unlink("$SOURCE/dev/build/exe/doliwamp/doliwamp.tmp.iss");
 
 			if ($OS === 'windows') {
 				echo "Check that ISCC.exe is in your PATH.\n";
@@ -1303,6 +1342,9 @@ if ($nboftargetok) {
 			$cmd = '';
 			if ($OS === 'windows') {
 				$cmd = "ISCC.exe \"$SOURCEBACK\\dev\\build\\exe\\doliwamp\\doliwamp.tmp.iss\"";
+			} else {
+				// On Linux or macOS, ISCC.exe must be a wrapper script into the PATH that calls Wine (Z: drive must point to /)
+				$cmd = "ISCC.exe \"Z:$SOURCEBACK\\dev\\build\\exe\\doliwamp\\doliwamp.tmp.iss\"";
 			}
 			if ($cmd) {
 				echo "$cmd\n";
@@ -1313,9 +1355,7 @@ if ($nboftargetok) {
 			// Move to final dir
 			echo "Move \"$SOURCE/dev/build/$FILENAMEEXEDOLIWAMP.exe\" to $NEWDESTI/$FILENAMEEXEDOLIWAMP.exe\n";
 			@rename("$SOURCE/dev/build/$FILENAMEEXEDOLIWAMP.exe", "$NEWDESTI/$FILENAMEEXEDOLIWAMP.exe");
-
-			echo "Remove tmp file $SOURCE/dev/build/exe/doliwamp/doliwamp.tmp.iss\n";
-			@unlink("$SOURCE/dev/build/exe/doliwamp/doliwamp.tmp.iss");
+			checkTargetOutput($tgt, ["$NEWDESTI/$FILENAMEEXEDOLIWAMP.exe"], $CHOOSEDTARGET);
 
 			continue;
 		}
@@ -1446,14 +1486,19 @@ if ($nboftargetok) {
 
 echo "\n----- Summary -----\n";
 
+$exitcode = 0;
 ksort($CHOOSEDTARGET);
 foreach ($CHOOSEDTARGET as $tgt => $val) {
 	if ($tgt === '-CHKSUM') {
 		echo "Checksum was generated\n";
 		continue;
 	}
-	if ($val < 0) {
+	if ($val === -1) {
 		echo "Package $tgt not built (bad requirement).\n";
+		$exitcode = 1;
+	} elseif ($val === -2) {
+		echo "Package $tgt FAILED (see errors above).\n";
+		$exitcode = 1;
 	} else {
 		echo "Package $tgt built successfully in $DESTI\n";
 	}
@@ -1463,4 +1508,4 @@ if (!$batch) {
 	prompt("\nPress key to finish...");
 }
 
-exit(0);
+exit($exitcode);

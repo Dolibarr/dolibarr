@@ -28,10 +28,9 @@
 global $conf,$user,$langs,$db,$mysoc;
 //define('TEST_DB_FORCE_TYPE','mysql');	// This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
+require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/categories/class/categorie.class.php';
 require_once dirname(__FILE__).'/../../htdocs/product/class/product.class.php';
-require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -217,7 +216,7 @@ class CategorieTest extends CommonClassTest
 
 		$retarray = $localobject->liste_photos(DOL_DATA_ROOT."/categorie");
 		print __METHOD__." retarray size=".count($retarray)."\n";
-		$this->assertTrue(is_array($retarray));
+		$this->assertIsArray($retarray);
 
 		return $localobject->id;
 	}
@@ -267,7 +266,7 @@ class CategorieTest extends CommonClassTest
 		$retarray = $localobject->get_full_arbo(3);
 
 		print __METHOD__." retarray size=".count($retarray)."\n";
-		$this->assertTrue(is_array($retarray));
+		$this->assertIsArray($retarray);
 		return $retarray;
 	}
 }

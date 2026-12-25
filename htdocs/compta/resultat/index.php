@@ -43,7 +43,7 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/report.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
 
 // Load translation files required by the page
-$langs->loadLangs(array('compta', 'bills', 'donation', 'accountancy', 'salaries'));
+$langs->loadLangs(array('compta', 'bills', 'donations', 'accountancy', 'salaries'));
 
 $date_startday = GETPOSTINT('date_startday');
 $date_startmonth = GETPOSTINT('date_startmonth');
@@ -139,6 +139,10 @@ if (isModEnabled('comptabilite')) {
 }
 if (isModEnabled('accounting')) {
 	$result = restrictedArea($user, 'accounting', '', '', 'comptarapport');
+}
+// When no accountancy module is enabled, no permission covers this page, so we refuse the access.
+if (!isModEnabled('comptabilite') && !isModEnabled('accounting')) {
+	accessforbidden();
 }
 
 
@@ -946,10 +950,14 @@ if (getDolGlobalString('ACCOUNTING_REPORTS_INCLUDE_LOAN') && isModEnabled('loan'
  */
 
 if (isModEnabled('accounting') && ($modecompta == 'BOOKKEEPING')) {
+	// Some shipped charts of accounts (e.g. US-BASE) split income and expense
+	// accounts across more than one pcg_type value (COGS, OTHER_REVENUE,
+	// OTHER_EXPENSES), unlike FR/GB-style charts which only use INCOME/EXPENSE.
+	// Include those here so this report does not silently omit them.
 	$sanitizedpredefinedgroupwhere = "(";
-	$sanitizedpredefinedgroupwhere .= " (aa.pcg_type = 'EXPENSE')";
+	$sanitizedpredefinedgroupwhere .= " (aa.pcg_type IN ('EXPENSE', 'COGS', 'OTHER_EXPENSES'))";
 	$sanitizedpredefinedgroupwhere .= " OR ";
-	$sanitizedpredefinedgroupwhere .= " (aa.pcg_type = 'INCOME')";
+	$sanitizedpredefinedgroupwhere .= " (aa.pcg_type IN ('INCOME', 'OTHER_REVENUE'))";
 	$sanitizedpredefinedgroupwhere .= ")";
 
 	$charofaccountstring = getDolGlobalInt('CHARTOFACCOUNTS');
@@ -980,14 +988,14 @@ if (isModEnabled('accounting') && ($modecompta == 'BOOKKEEPING')) {
 			while ($i < $num) {
 				$obj = $db->fetch_object($result);
 
-				if ($obj->pcg_type == 'INCOME') {
+				if (in_array($obj->pcg_type, array('INCOME', 'OTHER_REVENUE'))) {
 					if (!isset($encaiss[$obj->dm])) {
 						$encaiss[$obj->dm] = 0;	// To avoid warning of var not defined
 					}
 					$encaiss[$obj->dm] += $obj->credit;
 					$encaiss[$obj->dm] -= $obj->debit;
 				}
-				if ($obj->pcg_type == 'EXPENSE') {
+				if (in_array($obj->pcg_type, array('EXPENSE', 'COGS', 'OTHER_EXPENSES'))) {
 					if (!isset($decaiss[$obj->dm])) {
 						$decaiss[$obj->dm] = 0;	// To avoid warning of var not defined
 					}
@@ -1066,7 +1074,7 @@ print '</tr>';
 
 
 // Loop on each month
-$nb_mois_decalage = $conf->global->SOCIETE_FISCAL_MONTH_START ? ($conf->global->SOCIETE_FISCAL_MONTH_START - 1) : 0;
+$nb_mois_decalage = getDolGlobalInt('SOCIETE_FISCAL_MONTH_START') ? (getDolGlobalInt('SOCIETE_FISCAL_MONTH_START') - 1) : 0;
 for ($mois = 1 + $nb_mois_decalage; $mois <= 12 + $nb_mois_decalage; $mois++) {
 	$mois_modulo = $mois;
 	if ($mois > 12) {

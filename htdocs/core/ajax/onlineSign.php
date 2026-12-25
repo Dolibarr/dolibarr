@@ -67,6 +67,11 @@ require_once DOL_DOCUMENT_ROOT . '/core/lib/files.lib.php';
 $action = GETPOST('action', 'aZ09');
 
 $signature = GETPOST('signaturebase64');
+if (is_array($signature)) {
+	// A scalar parameter was expected. When the parameter is forged into an array,
+	// sanitizeVal() skips sanitization and arbitrary content could be written on disk.
+	$signature = '';
+}
 // Match the filter the producer uses in newonlinesign.php:97 ('alpha').
 // Refs such as PR2601-0003 contain a dash, which aZ09 strips. After stripping
 // the dash, dol_verifyHash fails because the security key was built from the
@@ -82,7 +87,9 @@ $response = "";
 $type = $mode;
 
 global $dolibarr_main_instance_unique_id;
-$defaultsalt = substr(dol_hash('dolibarr'.$dolibarr_main_instance_unique_id, 'sha256'), 0, 32);		// Fallback if no specific salt was set
+// Fallback if no specific salt was set. It must not be the hash printed by the Ping (getHashUniqueIdOfRegistration()),
+// that is visible to any visitor with forceping=1, so we use a different string to forge this default salt.
+$defaultsalt = substr(dol_hash('onlinesignature'.$dolibarr_main_instance_unique_id, 'sha256'), 0, 32);
 
 // Security check
 $securekeyseed = '';
@@ -127,8 +134,24 @@ if ($action == "importSignature") {
 		if ($mode == "propale" || $mode == 'proposal') {
 			require_once DOL_DOCUMENT_ROOT . '/comm/propal/class/propal.class.php';
 			require_once DOL_DOCUMENT_ROOT . '/core/lib/pdf.lib.php';
+			require_once DOL_DOCUMENT_ROOT . '/core/lib/date.lib.php';
 			$object = new Propal($db);
 			$object->fetch(0, $ref);
+
+			if (getDolGlobalInt('PROPOSAL_ONLINESIGN_REFUSE_IF_VALIDITY_DATE_PASSED') && !empty($object->fin_validite)
+				&& dol_get_first_hour($object->fin_validite) < dol_get_first_hour(dol_now())) {
+				// The proposal is no more valid. Tested before anything is written, and on
+				// calendar days: validity runs until the end of the due day.
+				$langs->load("errors");
+				print $langs->transnoentitiesnoconv("ErrorProposalValidityDatePassed", dol_print_date($object->fin_validite, 'day'));	// Must be a print that is shown by a javascript alert().
+				$error++;
+			} elseif ($object->status != $object::STATUS_VALIDATED) {
+				// Protection so we can't sign a proposal that is no more with status validated.
+				// The same test exists on the UPDATE request below, but it runs after the signed PDF has been generated.
+				$langs->load("errors");
+				print $langs->transnoentitiesnoconv("ErrorCantSignDocument");	// Must be a print that is shown by a javascript alert().
+				$error++;
+			}
 
 			$upload_dir = !empty($conf->propal->multidir_output[$object->entity ?? $conf->entity]) ? $conf->propal->multidir_output[$object->entity ?? $conf->entity] : $conf->propal->dir_output;
 			$upload_dir .= '/' . dol_sanitizeFileName($object->ref) . '/';
@@ -139,7 +162,7 @@ if ($action == "importSignature") {
 
 			$date = dol_print_date(dol_now(), "%Y%m%d%H%M%S");
 			$filename = "signatures/" . $date . "_signature.png";
-			if (!is_dir($upload_dir . "signatures/")) {
+			if (!$error && !is_dir($upload_dir . "signatures/")) {
 				if (!dol_mkdir($upload_dir . "signatures/")) {
 					$response = "Error mkdir. Failed to create dir " . $upload_dir . "signatures/";
 					$error++;
@@ -332,7 +355,7 @@ if ($action == "importSignature") {
 							$response = "error in trigger " . $object->error;
 						} else {
 							$soc = new Societe($db);
-							$soc->id = $object->socid;
+							$soc->fetch($object->socid);
 							$result = $soc->setAsCustomer();
 							if ($result < 0) {
 								$error++;

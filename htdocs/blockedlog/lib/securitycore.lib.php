@@ -38,11 +38,22 @@ define('MAIN_SECURITY_REVERSIBLE_ALGO', 'AES-256-CTR');
  */
 function isHTTPS()
 {
+	global $dolibarr_main_trusted_proxies;
+
 	$isSecure = false;
 	if (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] == 'on') {
 		$isSecure = true;
-	} elseif (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] == 'https' || !empty($_SERVER['HTTP_X_FORWARDED_SSL']) && $_SERVER['HTTP_X_FORWARDED_SSL'] == 'on') {
-		$isSecure = true;
+	} else {
+		// X-Forwarded-Proto and X-Forwarded-SSL headers can be forged by the client.
+		// So we can trust them only when the direct peer is a declared trusted reverse proxy
+		// (comma separated list of IPs into the $dolibarr_main_trusted_proxies variable of conf.php).
+		$remoteaddr = empty($_SERVER['REMOTE_ADDR']) ? '' : $_SERVER['REMOTE_ADDR'];
+		$arrayoftrustedproxies = array_map('trim', explode(',', empty($dolibarr_main_trusted_proxies) ? '' : $dolibarr_main_trusted_proxies));
+		if ($remoteaddr && in_array($remoteaddr, $arrayoftrustedproxies)) {
+			if (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] == 'https' || !empty($_SERVER['HTTP_X_FORWARDED_SSL']) && $_SERVER['HTTP_X_FORWARDED_SSL'] == 'on') {
+				$isSecure = true;
+			}
+		}
 	}
 	return $isSecure;
 }
@@ -344,5 +355,10 @@ function dol_verifyHash($chain, $hash, $type = '0')
 		return false;
 	}
 
-	return dol_hash($chain, $type) == $hash;
+	// password_hash() is salted, so hash must be checked with password_verify() and not compared to a new hash
+	if (($type == '6' || $type == 'password_hash') && function_exists('password_verify')) {
+		return password_verify($chain, (string) $hash);
+	}
+
+	return hash_equals((string) dol_hash($chain, $type), (string) $hash);
 }

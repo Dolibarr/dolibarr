@@ -152,6 +152,11 @@ class UserGroup extends CommonObject
 	 */
 	protected $childtablesoncascade = array('usergroup_rights', 'usergroup_user');
 
+	/**
+	 * @var int<0,1>	Does object support extrafields ? 0=No, 1=Yes
+	 */
+	public $isextrafieldmanaged = 1;
+
 
 	/**
 	 *    Class constructor
@@ -223,6 +228,10 @@ class UserGroup extends CommonObject
 			$sql .= " AND g.entity IS NOT NULL";
 		} else {
 			$sql .= " AND g.entity IN (0,".((int) $conf->entity).")";
+			if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
+				// In transverse mode, groups are shared by all entities: only the memberships of the current entity must be returned
+				$sql .= " AND ug.entity IN (".getEntity('usergroup').")";
+			}
 		}
 		$sql .= " ORDER BY g.nom";
 
@@ -281,6 +290,14 @@ class UserGroup extends CommonObject
 		}
 		if (isModEnabled('multicompany') && $conf->entity == 1 && $user->admin && !$user->entity) {
 			$sql .= " AND u.entity IS NOT NULL";
+		} elseif (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
+			// In transverse mode, all users are in the master entity: the filter is done on the memberships of the current entity (same as User::fetchAll)
+			$sql .= " AND u.entity IN (".getEntity('user').")";
+			if (!empty($this->id)) {
+				$sql .= " AND ug.entity IN (".getEntity('usergroup').")";
+			} else {
+				$sql .= " AND (u.entity = 0 OR EXISTS (SELECT ug2.rowid FROM ".$this->db->prefix()."usergroup_user as ug2 WHERE ug2.fk_user = u.rowid AND ug2.entity IN (".getEntity('usergroup').")))";
+			}
 		} else {
 			$sql .= " AND u.entity IN (0,".((int) $conf->entity).")";
 		}
@@ -734,7 +751,7 @@ class UserGroup extends CommonObject
 	 */
 	public function update($notrigger = 0)
 	{
-		global $user, $conf;
+		global $user;
 
 		if (!empty($this->name)) {
 			$this->nom = $this->name; // Field for 'name' is called 'nom' in database
@@ -763,7 +780,7 @@ class UserGroup extends CommonObject
 		$lastname = $this->lastname;
 		$firstname = $this->firstname;
 		if (empty($lastname)) {
-			$lastname = (isset($this->lastname) ? $this->lastname : (isset($this->name) ? $this->name : (isset($this->nom) ? $this->nom : (isset($this->societe) ? $this->societe : (isset($this->company) ? $this->company : '')))));
+			$lastname = (isset($this->lastname) ? $this->lastname : (isset($this->name) ? $this->name : (isset($this->nom) ? $this->nom : '')));
 		}
 
 		$ret = '';
@@ -1039,7 +1056,7 @@ class UserGroup extends CommonObject
 	{
 		global $conf, $user, $langs;
 
-		$langs->load("user");
+		$langs->load("users");
 
 		// Set the model to the name of the model to use
 		if (!dol_strlen($modele)) {

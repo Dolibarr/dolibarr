@@ -174,7 +174,7 @@ class DolEditor
 			$this->htmlname 			= $htmlname;
 			$this->toolbarname = $shorttoolbarname;
 			$this->toolbarstartexpanded = $toolbarstartexpanded;
-			$this->rows					= max(ROWS_3, $rows);
+			$this->rows					= max((defined('ROWS_3') ? ROWS_3 : 3), $rows);	// ROWS_3 is defined by main.inc.php only
 			$this->cols					= (preg_match('/%/', $cols) ? $cols : max(40, $cols)); // If $cols is a percent, we keep it, otherwise, we take max
 			$this->height               = $height;
 			$this->width				= $width;
@@ -210,7 +210,7 @@ class DolEditor
 		// syntax is [] for attributes and {} for value inside style
 		$extraAllowedContent = 'a[target]{text-decoration};';
 		$extraAllowedContent .= 'section[contenteditable,id];';
-		$extraAllowedContent .= 'table{border-spacing};';
+		$extraAllowedContent .= 'table{border-spacing,max-width,margin-left,margin-right};';
 		$extraAllowedContent .= 'td{padding};';
 		$extraAllowedContent .= 'p{margin-left,margin-right,margin-top,margin-bottom,padding,line-height};';
 		$extraAllowedContent .= 'div{background-color,color,display,float,height,margin,margin-top,margin-bottom,padding,padding-left,padding-right,padding-top,padding-bottom,width,border-radius,border-top-left-radius,border-top-right-radius,border-bottom-left-radius,border-bottom-right-radius,box-shadow}';
@@ -247,6 +247,9 @@ class DolEditor
 				$out   .= ' cols="'.$this->cols.'"';
 			}
 			$out .= ' '.($moreparam ? $moreparam : '');
+			if (!preg_match('/spellcheck=/i', (string) $moreparam)) {
+				$out .= ' spellcheck="true"';	// Free text: enable back the spell checker disabled on the body of the page
+			}
 			$out .= ' class="flat '.dol_string_nohtmltag($this->toolbarname).' '.$morecss.'">';
 			$out .= htmlspecialchars($this->content);
 			$out .= '</textarea>';
@@ -297,6 +300,7 @@ class DolEditor
             						customConfig: ckeditorConfig,
 									removePlugins: \''.dol_escape_js($pluginstodisable).'\',
 									versionCheck: false,
+									startupShowBorders: false,					/* Disable dotted borders CKEditor adds on tables with border=0 (visual aid only, not in final output) */
             						readOnly: '.($this->readonly ? 'true' : 'false').',
                             		htmlEncodeOutput: '.($htmlencode_force ? 'true' : 'false').',
             						allowedContent: '.($restrictContent ? 'false' : 'true').',			/* Advanced Content Filter (ACF) is on when allowedContent is false */
@@ -328,6 +332,10 @@ class DolEditor
                                                         breakAfterClose : true
                                                     });
                                                 },
+												contentDom : function(ev) {
+													/* Use the same font than the Dolibarr page into the editable area (also called after switching back from Source mode) */
+													this.document.appendStyleText(\'.cke_editable { font-size: \' + jQuery(\'body\').css(\'font-size\') + \'; font-family: \' + jQuery(\'body\').css(\'font-family\') + \'; }\');
+												},
 										},
 									disableNativeSpellChecker: '.(getDolGlobalString('CKEDITOR_NATIVE_SPELLCHECKER') ? 'false' : 'true');
 
@@ -436,8 +444,9 @@ class DolEditor
 			$out .= "\n".'<!-- Output Ace editor '.dol_string_nohtmltag($this->htmlname).' -->'."\n";
 
 			if ($titlecontent) {
-				$out .= '<div class="aceeditorstatusbar" id="statusBar'.$this->htmlname.'">'.$titlecontent;
-				$out .= ' &nbsp; - &nbsp; <span id="morelines" class="right classlink cursorpointer morelines'.$this->htmlname.'">'.dol_escape_htmltag($langs->trans("ShowMoreLines")).'</span> &nbsp; &nbsp; ';
+				$out .= '<div class="aceeditorstatusbar" id="statusBar'.$this->htmlname.'">';
+				$out .= '<span class="paddingright">'.$titlecontent.' &nbsp;</span>';
+				$out .= '<span class="morelinescontainer'.$this->htmlname.'" style="display: none"><span id="morelines" class="right classlink cursorpointer morelines'.$this->htmlname.'" title="'.dol_escape_htmltag($langs->trans("ShowMoreLines")).'">'.img_picto('', 'fa-arrows-alt-v', 'class="fa-fw"').'</span> &nbsp; &nbsp; </span>';
 				$out .= '</div>';
 				$out .= '<script nonce="'.getNonce().'" type="text/javascript">'."\n";
 				$out .= 'jQuery(document).ready(function() {'."\n";
@@ -448,6 +457,15 @@ class DolEditor
 	        			   	var statusBar = new StatusBar(aceEditor, document.getElementById("statusBar'.dol_escape_all($this->htmlname).'"));	// Init status bar. Need lib ext-statusbar
 
 							var oldNbOfLines = 0;
+
+							// Show the link "Show more/less lines" only if content has more lines than the initial max number of visible lines
+							function updateMoreLinesVisibility() {
+								var initialMaxLines = (oldNbOfLines > 0 ? oldNbOfLines : aceEditor.getOption("maxLines"));
+								jQuery(".morelinescontainer'.dol_escape_all($this->htmlname).'").toggle(aceEditor.session.getLength() > initialMaxLines);
+							}
+							updateMoreLinesVisibility();
+							aceEditor.session.on("change", updateMoreLinesVisibility);
+
 							jQuery(".morelines'.dol_escape_all($this->htmlname).'").click(function() {
 	        	    				var aceEditorClicked = window.ace.edit("'.$this->htmlname.'aceeditorid");
 									currentline = aceEditorClicked.getOption("maxLines");
