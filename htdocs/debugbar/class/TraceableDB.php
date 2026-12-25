@@ -147,6 +147,19 @@ class TraceableDB extends DoliDB
 	}
 
 	/**
+	 * Take a named lock, shared by all the sessions of the database, and keep it until the end of the current SQL transaction.
+	 * The lock is released automatically by the final commit or rollback. A transaction must be opened with begin() before.
+	 *
+	 * @param	string	$lockname	Name of the lock
+	 * @param	int		$timeout	Max time to wait for the lock, in seconds
+	 * @return	int					1 if lock acquired (or not supported by the database), 0 if lock not acquired before timeout, -1 if error
+	 */
+	public function lockForTransaction($lockname, $timeout = 10)
+	{
+		return $this->db->lockForTransaction($lockname, $timeout);
+	}
+
+	/**
 	 * Create a new database
 	 * Do not use function xxx_create_db (xxx=mysql, ...) as they are deprecated
 	 * We force to create database with charset this->forcecharset and collate this->forcecollate

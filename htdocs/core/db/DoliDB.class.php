@@ -277,6 +277,19 @@ abstract class DoliDB implements Database
 	}
 
 	/**
+	 * Take a named lock, shared by all the sessions of the database, and keep it until the end of the current SQL transaction.
+	 * The lock is released automatically by the final commit or rollback. A transaction must be opened with begin() before.
+	 *
+	 * @param	string	$lockname	Name of the lock
+	 * @param	int		$timeout	Max time to wait for the lock, in seconds
+	 * @return	int					1 if lock acquired (or not supported by the database), 0 if lock not acquired before timeout, -1 if error
+	 */
+	public function lockForTransaction($lockname, $timeout = 10)
+	{
+		return 1;	// No lock support by default. Drivers that support it must overwrite this method.
+	}
+
+	/**
 	 *	Define limits and offset of request
 	 *
 	 *	@param	int		$limit      Maximum number of lines returned (-1=conf->liste_limit, 0=no limit)

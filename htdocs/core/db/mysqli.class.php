@@ -48,6 +48,9 @@ class DoliDBMysqli extends DoliDB
 	/** @var bool|mysqli_result Resultset of last query */
 	private $_results;
 
+	/** @var array<string,int> Locks owned by the current SQL transaction */
+	private $transactionlocks = array();
+
 	/**
 	 *	Constructor.
 	 *	This create an opened connection to a database server and eventually to a database
@@ -1361,6 +1364,87 @@ class DoliDBMysqli extends DoliDB
 		}
 
 		return -1;
+	}
+
+	/**
+	 * Take a named lock, shared by all the sessions of the database, and keep it until the end of the current SQL transaction.
+	 * The lock is released automatically by the final commit or rollback. A transaction must be opened with begin() before.
+	 *
+	 * @param	string	$lockname	Name of the lock
+	 * @param	int		$timeout	Max time to wait for the lock, in seconds
+	 * @return	int					1 if lock acquired, 0 if lock not acquired before timeout, -1 if error
+	 */
+	public function lockForTransaction($lockname, $timeout = 10)
+	{
+		if (!$this->transaction_opened) {
+			dol_syslog(get_class($this)."::lockForTransaction Called without an opened transaction", LOG_ERR);
+			return -1;
+		}
+
+		// GET_LOCK names are shared by all databases of the server and limited to 64 chars
+		$lockkey = 'dol_'.md5($this->database_name.'.'.$this->prefix().$lockname);
+		if (isset($this->transactionlocks[$lockkey])) {
+			return 1;	// Already owned by the current transaction
+		}
+
+		$resql = $this->query("SELECT GET_LOCK('".$this->escape($lockkey)."', ".((int) $timeout).") as lockstatus");
+		if (!$resql) {
+			return -1;
+		}
+		$obj = $this->fetch_object($resql);
+		$this->free($resql);
+		if (!$obj || is_null($obj->lockstatus)) {
+			return -1;
+		}
+		if ((int) $obj->lockstatus !== 1) {
+			return 0;
+		}
+
+		$this->transactionlocks[$lockkey] = 1;
+		return 1;
+	}
+
+	/**
+	 * Release the locks taken by lockForTransaction(), if the SQL transaction is really finished
+	 *
+	 * @return	void
+	 */
+	private function releaseTransactionLocks()
+	{
+		if ($this->transaction_opened) {
+			return;
+		}
+		foreach (array_keys($this->transactionlocks) as $lockkey) {
+			// Native query, to not overwrite the lastquery and lasterror of the caller
+			$this->db->query("DO RELEASE_LOCK('".$this->escape($lockkey)."')");
+		}
+		$this->transactionlocks = array();
+	}
+
+	/**
+	 * Validate a database transaction
+	 *
+	 * @param	string	$log		Add more log to default log line
+	 * @return	int         		1 if validation is OK or transaction level no started, 0 if ERROR
+	 */
+	public function commit($log = '')
+	{
+		$ret = parent::commit($log);
+		$this->releaseTransactionLocks();
+		return $ret;
+	}
+
+	/**
+	 * Cancel a transaction and go back to initial data values
+	 *
+	 * @param	string			$log		Add more log to default log line
+	 * @return	resource|int         		1 if cancellation is ok or transaction not open, 0 if error
+	 */
+	public function rollback($log = '')
+	{
+		$ret = parent::rollback($log);
+		$this->releaseTransactionLocks();
+		return $ret;
 	}
 
 	/**
