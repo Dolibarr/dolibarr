@@ -463,6 +463,17 @@ class Paiement extends CommonObject
 
 		$this->db->begin();
 
+		// Get a lock on the payment ref generation, so that 2 payments created at the same moment
+		// can not receive the same reference (the numbering is based on MAX(ref) + 1, see #38627)
+		$lockresult = $this->lockRefGeneration();
+		if ($lockresult <= 0) {
+			$langs->load("errors");
+			$this->error = $langs->trans('ErrorFailedToLockPaymentRef');
+			$this->errors[] = $this->error;
+			$this->db->rollback();
+			return -1;
+		}
+
 		$this->ref = $this->getNextNumRef(is_object($thirdparty) ? $thirdparty : '');
 
 		if (empty($this->ref_ext)) {
@@ -700,10 +711,67 @@ class Paiement extends CommonObject
 			$this->multicurrency_currency = $currencyofinvoices;
 
 			$this->db->commit();
+			$this->unlockRefGeneration();
 			return $this->id;
 		} else {
 			$this->db->rollback();
+			$this->unlockRefGeneration();
 			return -1;
+		}
+	}
+
+	/**
+	 * Take a lock on the payment ref generation, so that 2 payments created at the same moment
+	 * can not receive the same reference (the numbering is based on MAX(ref) + 1, see issue #38627).
+	 * On PostgreSQL, the lock is bound to the current SQL transaction and released at commit or rollback.
+	 * On MySQL/MariaDB, it must be released with unlockRefGeneration() once the transaction is finished.
+	 *
+	 * @return	int		1 if lock acquired or not supported by the database, 0 if lock not acquired, -1 if error
+	 */
+	protected function lockRefGeneration()
+	{
+		global $conf;
+
+		$lockname = 'paiement_ref_'.$conf->entity;
+
+		if ($this->db->type == 'pgsql') {
+			$sqllock = "SELECT pg_advisory_xact_lock(hashtext('".$this->db->escape($lockname)."'))";
+		} elseif ($this->db->type == 'mysql' || $this->db->type == 'mysqli') {
+			$sqllock = "SELECT GET_LOCK('".$this->db->escape($lockname)."', 10) as lockstatus";
+		} else {
+			return 1;	// No advisory lock support for this database, we keep the previous behavior
+		}
+
+		$resqllock = $this->db->query($sqllock);
+		if (!$resqllock) {
+			dol_syslog(get_class($this).'::lockRefGeneration Error '.$this->db->error(), LOG_ERR);
+			return -1;
+		}
+		if ($this->db->type == 'pgsql') {
+			$this->db->free($resqllock);
+			return 1;
+		}
+		$objlock = $this->db->fetch_object($resqllock);
+		$this->db->free($resqllock);
+		if (is_object($objlock) && (int) $objlock->lockstatus === 1) {
+			return 1;
+		}
+		return 0;
+	}
+
+	/**
+	 * Release the lock taken by lockRefGeneration() (does nothing on PostgreSQL where
+	 * the lock is released with the end of the SQL transaction).
+	 *
+	 * @return	void
+	 */
+	protected function unlockRefGeneration()
+	{
+		global $conf;
+
+		if ($this->db->type == 'mysql' || $this->db->type == 'mysqli') {
+			$sqllock = "SELECT RELEASE_LOCK('".$this->db->escape('paiement_ref_'.$conf->entity)."')";
+			$this->db->query($sqllock);
 		}
 	}
 
