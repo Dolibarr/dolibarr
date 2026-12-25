@@ -266,6 +266,14 @@ if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x'
 	$usergroup = '';
 	$toselect = array();
 	$search_array_options = array();
+
+	// Set again the limits that come from the user permissions and not from the search form
+	if ($user->socid) {
+		$socid = $user->socid;
+	}
+	if (!$user->hasRight('agenda', 'allactions', 'read')) {
+		$filtert = (string) $user->id;
+	}
 }
 
 if (empty($reshook) && !empty($massaction)) {
