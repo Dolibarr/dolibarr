@@ -25,6 +25,7 @@ global $conf, $user, $langs, $db;
 require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/agenda.lib.php';
 require_once dirname(__FILE__).'/../../htdocs/comm/action/class/actioncomm.class.php';
+require_once dirname(__FILE__).'/../../htdocs/societe/class/societe.class.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
 if (empty($user->id)) {
@@ -132,5 +133,54 @@ class AgendaLibTest extends CommonClassTest
 				unset($_SESSION['dol_tz_string']);
 			}
 		}
+	}
+
+	/**
+	 * testAgendaBuildEventarrayExternalUser
+	 *
+	 * An external user sees the events of its own company without being one of its sales representatives.
+	 * An internal user without "Read all third parties" still needs to be one.
+	 *
+	 * @return	void
+	 */
+	public function testAgendaBuildEventarrayExternalUser()
+	{
+		global $db, $hookmanager, $user;
+
+		$soc = new Societe($db);
+		$soc->name = 'AgendaLibTest '.dol_print_date(dol_now(), 'dayhourlog');
+		$soc->client = 1;
+		$soc->code_client = 'auto';
+		$socid = $soc->create($user);
+		$this->assertGreaterThan(0, $socid, $soc->errorsToString());
+
+		$event = new ActionComm($db);
+		$event->type_code = 'AC_OTH';
+		$event->label = 'AgendaLibTest';
+		$event->datep = dol_mktime(12, 0, 0, 10, 5, 2026);
+		$event->datef = dol_mktime(13, 0, 0, 10, 5, 2026);
+		$event->socid = $socid;
+		$event->userownerid = $user->id;
+		$event->percentage = 0;
+		$eventid = $event->create($user);
+		$this->assertGreaterThan(0, $eventid, $event->errorsToString());
+
+		// A user with no permission, so without "Read all third parties"
+		$viewer = new User($db);
+		$viewer->id = 999999999;
+
+		$filters = array('usergroup' => '', 'filtert' => '-1', 'resourceid' => 0, 'actioncode' => '', 'pid' => 0, 'socid' => $socid, 'type' => '', 'status' => '', 'search_categ_cus' => 0);
+		$start = dol_mktime(0, 0, 0, 10, 1, 2026);
+		$end = dol_mktime(0, 0, 0, 11, 1, 2026);
+		$object = null;
+		$action = '';
+
+		$viewer->socid = $socid;
+		$result = agenda_build_eventarray($db, $hookmanager, $viewer, $object, $action, 'show_month', 2026, 10, 5, $start, $end, $filters);
+		$this->assertEquals(1, $result['nbevents'], 'External user of the company');
+
+		$viewer->socid = null;
+		$result = agenda_build_eventarray($db, $hookmanager, $viewer, $object, $action, 'show_month', 2026, 10, 5, $start, $end, $filters);
+		$this->assertEquals(0, $result['nbevents'], 'Internal user who is not a sales representative of the company');
 	}
 }
