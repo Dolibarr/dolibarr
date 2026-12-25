@@ -2424,12 +2424,11 @@ class ToolApiBridge extends McpTool
 		);
 
 		// Mass emailings. Only the content of drafts is written: validation, recipients, deletion and sending stay in the hands of the user.
-		// The REST class sanitizes the body as a text without HTML.
 		$mailingfrom = $this->setupValue('MAILING_EMAIL_FROM');
 		$mailingfields = array(
 			'title' => "Internal title of the emailing, not seen by the recipients.",
 			'sujet' => "Subject of the email.",
-			'body' => "Body of the email, as plain text: HTML tags are removed. It may contain substitution variables such as __FIRSTNAME__ or __LASTNAME__.",
+			'body' => "Body of the email, in HTML or plain text. Scripts and javascript events are removed. It may contain substitution variables such as __FIRSTNAME__ or __LASTNAME__.",
 			'email_from' => "Email address of the sender.",
 			'email_replyto' => "Email address for the replies.",
 			'email_errorsto' => "Email address that receives the delivery errors."
@@ -2457,7 +2456,7 @@ class ToolApiBridge extends McpTool
 				),
 				'post' => array(
 					'suffix' => 'create',
-					'description' => "Create a DRAFT mass emailing. Give title, sujet (subject) and body (plain text). It has no recipient and nothing is validated or sent: the user does it in Dolibarr. The user confirms before anything is written.",
+					'description' => "Create a DRAFT mass emailing. Give title, sujet (subject) and body (HTML or plain text). It has no recipient and nothing is validated or sent: the user does it in Dolibarr. The user confirms before anything is written.",
 					'write' => array(
 						'preview' => 'AIPreviewCreateMailing',
 						'required' => ($mailingfrom === '' ? array('title', 'sujet', 'body', 'email_from') : array('title', 'sujet', 'body')),
