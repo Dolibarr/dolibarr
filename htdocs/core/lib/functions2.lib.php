@@ -54,6 +54,10 @@ function jsUnEscape($source)
 				$pos++;
 				$unicodeHexVal = substr($source, $pos, 4);
 				$unicode = hexdec($unicodeHexVal);
+				if ($unicode >= 0xD800 && $unicode <= 0xDBFF && preg_match('/^%u([dD][c-fC-F][0-9a-fA-F]{2})/', substr($source, $pos + 4), $matches)) {
+					$unicode = 0x10000 + (($unicode - 0xD800) << 10) + hexdec($matches[1]) - 0xDC00;
+					$pos += 6;
+				}
 				$entity = "&#".$unicode.';';
 				$decodedStr .= mb_convert_encoding($entity, 'UTF-8', 'ISO-8859-1');
 				$pos += 4;
@@ -385,7 +389,7 @@ function dol_print_object_info($object, $usetable = 0)
 	}
 
 	// Signature
-	if (!empty($object->user_signature) || !empty($object->user_signature_id) || !empty($object->date_signature)) {
+	if (!empty($object->user_signature_id) || !empty($object->date_signature)) {
 		'@phan-var-force Propal $object';
 		if ($usetable) {
 			print '<tr><td class="titlefield">';
@@ -396,20 +400,14 @@ function dol_print_object_info($object, $usetable = 0)
 		} else {
 			print ': ';
 		}
-		if (is_object($object->user_signature)) {
-			if ($object->user_signature->id) {
-				print $object->user_signature->getNomUrl(-1, '', 0, 0, 0);
-			} else {
-				print $langs->trans('Unknown');
-			}
+		$userstatic = new User($db);
+		if (!empty($object->user_signature_id)) {
+			$userstatic->fetch($object->user_signature_id);
+		}
+		if ($userstatic->id) {
+			print $userstatic->getNomUrl(-1, '', 0, 0, 0);
 		} else {
-			$userstatic = new User($db);
-			$userstatic->fetch($object->user_signature_id ? $object->user_signature_id : $object->user_signature);
-			if ($userstatic->id) {
-				print $userstatic->getNomUrl(-1, '', 0, 0, 0);
-			} else {
-				print $langs->trans('Unknown');
-			}
+			print $langs->trans('Unknown');
 		}
 
 		if (!empty($object->date_signature)) {
@@ -566,7 +564,9 @@ function dolAddEmailTrackId($email, $trackingid)
  */
 function isValidMailDomain($mail)
 {
-	list($user, $domain) = explode("@", $mail, 2);
+	$tmparray = explode("@", $mail, 2);
+	$user = $tmparray[0];
+	$domain = $tmparray[1];
 	return ($domain ? isValidMXRecord($domain) : 0);
 }
 
@@ -645,7 +645,7 @@ function isValidVATID($company)
 		elseif ($vatprefix == 'MC') $vatprefix = 'FR';	// Monaco is using french VAT numbers
 		else $vatprefix = preg_quote($vatprefix, '/');*/
 		$vatprefix = '[a-zA-Z][a-zA-Z]';
-		if (!preg_match('/^'.$vatprefix.'[a-zA-Z0-9\-\.]{5,14}$/i', str_replace(' ', '', $company->tva_intra))) {
+		if (!preg_match('/^'.$vatprefix.'[a-zA-Z0-9\-\.]{5,14}$/i', str_replace(' ', '', (string) $company->tva_intra))) {
 			return 0;
 		}
 	}
@@ -2118,7 +2118,7 @@ function dolGetElementUrl($objectid, $objecttype, $withpicto = 0, $option = '')
 		$module = 'commande';
 		$myobject = 'commande';
 	} elseif ($objecttype == 'mailing') {
-		$langs->load('mailing');
+		$langs->load('mails');
 		$classpath = 'comm/mailing/class';
 	} elseif ($objecttype == 'propal') {
 		$langs->load('propal');
@@ -2180,6 +2180,10 @@ function dolGetElementUrl($objectid, $objecttype, $withpicto = 0, $option = '')
 		$classpath = 'product/stock/class';
 		$module = 'stock';
 		$myobject = 'productlot';
+	} elseif ($objecttype == 'stocktransfer') {
+		$classpath = 'product/stock/stocktransfer/class';
+		$module = 'stocktransfer';
+		$myobject = 'stocktransfer';
 	}
 
 	// Generic case for $classfile and $classname
@@ -2226,7 +2230,7 @@ function dolGetElementUrl($objectid, $objecttype, $withpicto = 0, $option = '')
 				if ($res > 0) {
 					$ret = $object->getNomUrl($withpicto, $option);
 				} elseif ($res == 0) {
-					$ret = $langs->trans('Deleted');
+					$ret = '<span class="opacitymedium">'.$langs->trans('Deleted').'</span>';
 				}
 				unset($object);
 			} else {
@@ -2749,7 +2753,7 @@ function getModuleDirForApiClass($moduleobject)
 		$moduledirforclass = 'don';
 	} elseif ($moduleobject == 'banque' || $moduleobject == 'bankaccounts' || $moduleobject == 'variouspayments') {
 		$moduledirforclass = 'compta/bank';
-	} elseif (in_array($moduleobject, array('vatpayments', 'localtaxes', 'socialcontributions'))) {
+	} elseif (in_array($moduleobject, array('vatdeclarations', 'localtaxes', 'socialcontributions'))) {
 		// The tax module exposes its API classes from htdocs/tax/class/ (its module dir),
 		// even though the business classes live under compta/tva, compta/localtax and
 		// compta/sociales. The API Explorer discovers them there via the default 'tax' dir.
@@ -2876,11 +2880,11 @@ function price2fec($amount)
 	$amount = (is_numeric($amount) ? $amount : 0); // Check if amount is numeric, for example, an error occurred when amount value = o (letter) instead 0 (number)
 
 	// Output decimal number by default
-	$nbdecimal = (!getDolGlobalString('ACCOUNTING_FEC_DECIMAL_LENGTH') ? 2 : $conf->global->ACCOUNTING_FEC_DECIMAL_LENGTH);
+	$nbdecimal = (!getDolGlobalString('ACCOUNTING_FEC_DECIMAL_LENGTH') ? 2 : getDolGlobalString('ACCOUNTING_FEC_DECIMAL_LENGTH'));
 
 	// Output separators by default
-	$dec = (!getDolGlobalString('ACCOUNTING_FEC_DECIMAL_SEPARATOR') ? ',' : $conf->global->ACCOUNTING_FEC_DECIMAL_SEPARATOR);
-	$thousand = (!getDolGlobalString('ACCOUNTING_FEC_THOUSAND_SEPARATOR') ? '' : $conf->global->ACCOUNTING_FEC_THOUSAND_SEPARATOR);
+	$dec = (!getDolGlobalString('ACCOUNTING_FEC_DECIMAL_SEPARATOR') ? ',' : getDolGlobalString('ACCOUNTING_FEC_DECIMAL_SEPARATOR'));
+	$thousand = (!getDolGlobalString('ACCOUNTING_FEC_THOUSAND_SEPARATOR') ? '' : getDolGlobalString('ACCOUNTING_FEC_THOUSAND_SEPARATOR'));
 
 	// Format number
 	$output = number_format($amount, $nbdecimal, $dec, $thousand);
@@ -3227,9 +3231,15 @@ function printCodeForPing($constanttosavelastko, $constanttosavefirstok, $arrayo
 	global $db, $conf;
 
 	require_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
+	require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/lib/blockedlog.lib.php';		// For getBlockedLogCertVersionToShow() so the version of module BlockedLogCert is dissociated from the one of module BlockedLog
 
 	$algo = 'sha256';
 	$hash_unique_id = getHashUniqueIdOfRegistration($algo);
+
+	// For registration actions, send only the version of the module concerned.
+	$action = isset($arrayofdata['action']) ? $arrayofdata['action'] : '';
+	$sendversionblockedlog = ($action != 'dolibarrregistrationcert');
+	$sendversionblockedlogcert = ($action != 'dolibarrregistration');
 
 	// Disable ping if $constanttosavelastpingko is set and is recent (this month)
 	if (getDolGlobalString($constanttosavelastko) && substr(getDolGlobalString($constanttosavelastko), 0, 6) == dol_print_date(dol_now(), '%Y%m') && !$forceping) {
@@ -3267,8 +3277,14 @@ function printCodeForPing($constanttosavelastko, $constanttosavefirstok, $arrayo
 						hash_unique_id: <?php echo "'".dol_escape_js($hash_unique_id)."'"; ?>,
 						version: '<?php echo (float) DOL_VERSION; ?>',
 						version_full: '<?php echo DOL_VERSION; ?>',
+						<?php if ($sendversionblockedlog) { ?>
 						versionblockedlog: '<?php echo (float) getBlockedLogVersionToShow(); ?>',
 						versionblockedlog_full: '<?php echo getBlockedLogVersionToShow(); ?>',
+						<?php } ?>
+						<?php if ($sendversionblockedlogcert) { ?>
+						versionblockedlogcert: '<?php echo (float) getBlockedLogCertVersionToShow(); ?>',
+						versionblockedlogcert_full: '<?php echo getBlockedLogCertVersionToShow(); ?>',
+						<?php } ?>
 						instance_entity: '<?php echo (int) $conf->entity; ?>',
 						dbtype: <?php echo "'".dol_escape_js($db->type)."'"; ?>,
 						php_version: <?php echo "'".dol_escape_js(phpversion())."'"; ?>,
@@ -3316,7 +3332,7 @@ function printCodeForPing($constanttosavelastko, $constanttosavefirstok, $arrayo
  */
 function validateZipFile($zip, $originalfilename, $zipfile, $langs)
 {
-	global $count, $results;
+	global $conf, $count, $results;
 
 	$error = 0;
 	$return = array(
@@ -3328,8 +3344,9 @@ function validateZipFile($zip, $originalfilename, $zipfile, $langs)
 	dol_syslog("Validate zip file " . $originalfilename);
 	$subdir = basename($zipfile);
 	//$dir='/home/dolibarr/dolistore.com/tmp/'.$subdir;
-	$dir = sys_get_temp_dir().'/unzip-dir-'.$subdir;
-	mkdir($dir, 0777, true);
+	// Use the Dolibarr temp dir, the system temp dir may be outside of open_basedir
+	$dir = $conf->admin->dir_temp.'/unzip-dir-'.$subdir;
+	dol_mkdir($dir);
 	$zip->extractTo($dir.'/');
 	$zip->close();
 

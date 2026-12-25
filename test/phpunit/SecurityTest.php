@@ -407,6 +407,21 @@ class SecurityTest extends CommonClassTest
 		$decodedstring = dol_string_onlythesehtmltags($stringtotest, 1, 1, 1, 0, array(), 1);
 		$this->assertEquals('text <link href="aaa"> text', $decodedstring, 'Function did not sanitize correctly with test 4b');
 
+		$decodedstring = dol_string_onlythesehtmltags('<p  class="x" title="aaa  bbb">a</p><p class=btn-primary>b</p>', 1, 1, 1);
+		$this->assertEquals('<p title="aaa  bbb">a</p><p>b</p>', $decodedstring, 'Function did not sanitize correctly with test 5a');
+
+		// Spaces around = are allowed by browsers, but text outside tags must not be modified
+		$decodedstring = dol_string_onlythesehtmltags('<p class = "x">per class = 25</p><p CLASS =y title="t">b</p>', 1, 1, 1);
+		$this->assertEquals('<p>per class = 25</p><p title="t">b</p>', $decodedstring, 'Function did not sanitize correctly with test 5c');
+
+		// All class attributes of a tag are removed (browsers use the first one, so keeping any of them is a bypass)
+		$decodedstring = dol_string_onlythesehtmltags(' class=a <p class="a" title="t" class = "b" class=c>x class=d</p>', 1, 1, 1);
+		$this->assertEquals(' class=a <p title="t">x class=d</p>', $decodedstring, 'Function did not sanitize correctly with test 5d');
+
+		$hugeimage = '<img class="big" src="data:image/png;base64,'.str_repeat('A', 2000000).'">';
+		$decodedstring = dol_string_onlythesehtmltags('<p class="x">text class=foo</p>'.$hugeimage, 1, 1, 1);
+		$this->assertSame('<p>text class=foo</p>'.str_replace(' class="big"', '', $hugeimage), $decodedstring, 'Function must not empty a content with a huge tag (test 5b)');
+
 		return 0;
 	}
 
@@ -724,6 +739,100 @@ class SecurityTest extends CommonClassTest
 		}
 	}
 
+
+	/**
+	 * testCheckUserAccessToDocumentObject
+	 *
+	 * Non regression test: checkUserAccessToDocumentObject() must give to restrictedArea() the table of the object when it differs
+	 * from the modulepart (llx_socpeople for contact, llx_fichinter for ficheinter, llx_bom_bom for bom). If not, the check was done
+	 * on a table that does not exist, so the access to the documents was always refused.
+	 *
+	 * @return void
+	 */
+	public function testCheckUserAccessToDocumentObject()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		// The test uses third parties and contacts, interventions and BOMs
+		foreach (array('societe', 'ficheinter', 'bom') as $modulename) {
+			if (!isModEnabled($modulename)) {
+				$this->markTestSkipped('Module '.$modulename.' must be enabled for this test.');
+			}
+		}
+
+		require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/contact/class/contact.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/fichinter/class/fichinter.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/bom/class/bom.class.php';
+
+		$soc = new Societe($db);
+		$soc->name = 'testCheckUserAccessToDocumentObject '.mt_rand(0, 99999);
+		$soc->client = 1;
+		$soc->code_client = -1;
+		$socid = $soc->create($user);
+		$this->assertGreaterThan(0, $socid, 'Third party must be created');
+
+		$contact = new Contact($db);
+		$contact->initAsSpecimen();
+		$contact->socid = $socid;
+		$contactid = $contact->create($user);
+		$this->assertGreaterThan(0, $contactid, 'Contact must be created');
+
+		$fichinter = new Fichinter($db);
+		$fichinter->initAsSpecimen();
+		$fichinter->socid = $socid;
+		$fichinterid = $fichinter->create($user);
+		$this->assertGreaterThan(0, $fichinterid, 'Intervention must be created');
+		$fichinter->fetch($fichinterid);
+
+		$bom = new BOM($db);
+		$bom->initAsSpecimen();
+		$bom->ref = 'BOMTESTACCESS'.mt_rand(0, 99999);
+		$bomid = $bom->create($user);
+		$this->assertGreaterThan(0, $bomid, 'BOM must be created');
+		$bom->fetch($bomid);
+
+		try {
+			// A user with the permissions of the admin user, but who can see only the third parties assigned to him
+			$restricteduser = new User($db);
+			$restricteduser->fetch($user->id);
+			$restricteduser->loadRights();
+			$restricteduser->admin = 0;
+			$restricteduser->socid = 0;
+			$restricteduser->rights->societe->client->voir = 0;
+
+			// The object of a document is found from its subdirectory (ref, or id for contacts), also for previews
+			$documentobject = fetchObjectOfDocument('apercuficheinter', $fichinter->ref.'/'.$fichinter->ref.'.pdf_preview.png');
+			$this->assertEquals('ficheinter', $documentobject['modulepart'], 'The prefix apercu must be removed from the modulepart');
+			$this->assertEquals($fichinterid, (is_object($documentobject['object']) ? $documentobject['object']->id : 0), 'The intervention of the preview must be found');
+			$documentobject = fetchObjectOfDocument('contact', $contactid.'/./photo.jpg');
+			$this->assertEquals($contactid.'/photo.jpg', $documentobject['original_file'], 'The path must be normalized');
+			$this->assertEquals($contactid, (is_object($documentobject['object']) ? $documentobject['object']->id : 0), 'The contact must be found from its id');
+			$documentobject = fetchObjectOfDocument('ficheinter', 'NOTEXISTINGREF/NOTEXISTINGREF.pdf');
+			$this->assertNull($documentobject['object'], 'No object must be found for an unknown ref');
+
+			$this->assertEquals(0, checkUserAccessToDocumentObject($restricteduser, 'contact', $contactid.'/photo.jpg', 'read'), 'The contact of a third party not assigned to the restricted user must be refused');
+			$this->assertEquals(0, checkUserAccessToDocumentObject($restricteduser, 'fichinter', $fichinter->ref.'/'.$fichinter->ref.'.pdf', 'read'), 'The intervention of a third party not assigned to the restricted user must be refused');
+
+			// The restricted user, once he is a sales representative of the third party
+			$this->assertGreaterThanOrEqual(0, $soc->add_commercial($user, $restricteduser->id), 'User must be added as sales representative');
+			$this->assertEquals(1, checkUserAccessToDocumentObject($restricteduser, 'contact', $contactid.'/photo.jpg', 'read'), 'The sales representative can access the documents of the contact (table llx_socpeople)');
+			$this->assertEquals(1, checkUserAccessToDocumentObject($restricteduser, 'fichinter', $fichinter->ref.'/'.$fichinter->ref.'.pdf', 'read'), 'The sales representative can access the documents of the intervention (table llx_fichinter)');
+
+			// A BOM is not linked to a third party, only its entity is checked
+			$this->assertEquals(1, checkUserAccessToDocumentObject($restricteduser, 'bom', $bom->ref.'/'.$bom->ref.'.pdf', 'read'), 'The documents of a BOM must be allowed (table llx_bom_bom)');
+			$this->assertEquals(1, checkUserAccessToDocumentObject($user, 'bom', $bom->ref.'/'.$bom->ref.'.pdf', 'read'), 'The documents of a BOM must be allowed to the admin user (table llx_bom_bom)');
+		} finally {
+			$bom->delete($user);
+			$fichinter->delete($user);
+			$contact->delete($user);
+			$soc->delete($socid, $user);
+		}
+	}
 
 	/**
 	 * testDolSanitizeUrl
@@ -1718,6 +1827,28 @@ class SecurityTest extends CommonClassTest
 		return 0;
 	}
 
+	/**
+	 * testDolPrintTextForTextArea
+	 *
+	 * @return int
+	 */
+	public function testDolPrintTextForTextArea()
+	{
+		// Line feeds and indentation are kept, double quotes and special chars are escaped once
+		$s = "Line 1: {\"tool\": 'x'} & é < b\n\n  Line 3";
+		$expectedresult = "Line 1: {&quot;tool&quot;: 'x'} &amp; &eacute; &lt; b\n\n  Line 3";
+		$result = dolPrintTextForTextArea($s);
+		$this->assertEquals($expectedresult, $result, 'Error on test dolPrintTextForTextArea with text');
+
+		// HTML tags, including javascript, are removed
+		$s = "<b>Bold</b> <script>alert(1)</script>\" onclick=\"alert(2)";
+		$expectedresult = "Bold alert(1)&quot; onclick=&quot;alert(2)";
+		$result = dolPrintTextForTextArea($s);
+		$this->assertEquals($expectedresult, $result, 'Error on test dolPrintTextForTextArea with html');
+
+		return 0;
+	}
+
 
 	/**
 	 * testDolHtmlWithNoJs()
@@ -1959,6 +2090,64 @@ class SecurityTest extends CommonClassTest
 	}
 
 	/**
+	 * testDolTotpReserveAttempt
+	 *
+	 * @return	int
+	 */
+	public function testDolTotpReserveAttempt()
+	{
+		global $conf, $db;
+
+		$saved = array('MAIN_SECURITY_TOTP_MAX_WRONG_CODES' => getDolGlobalString('MAIN_SECURITY_TOTP_MAX_WRONG_CODES'), 'MAIN_SECURITY_TOTP_LOCK_MINUTES' => getDolGlobalString('MAIN_SECURITY_TOTP_LOCK_MINUTES'));
+		$conf->global->MAIN_SECURITY_TOTP_MAX_WRONG_CODES = 3;
+		$conf->global->MAIN_SECURITY_TOTP_LOCK_MINUTES = 15;
+
+		// An enrollment of a user that does not exist, written directly: only the count of attempts kept next to the secret is tested here
+		$tokenstring = json_encode(array('secret' => 'dolcrypt:AES-256-CTR:test'));
+		$sql = "INSERT INTO ".$db->prefix()."oauth_token(service, tokenstring, state, fk_user, entity, datec)";
+		$sql .= " VALUES ('dolibarr_totp', '".$db->escape($tokenstring)."', '".dolTotpFormatStep(0)."', 999999999, 1, '".$db->idate(dol_now())."')";
+		$resql = $db->query($sql);
+		$this->assertTrue((bool) $resql, 'The test enrollment must be inserted');
+		$rowid = $db->last_insert_id($db->prefix()."oauth_token");
+
+		$this->assertEquals(1, dolTotpReserveAttempt($db, $rowid), 'The first attempt must be allowed');
+		$this->assertEquals(1, dolTotpReserveAttempt($db, $rowid), 'The second attempt must be allowed');
+		$lockeduntil = -1;
+		$this->assertEquals(1, dolTotpReserveAttempt($db, $rowid, $lockeduntil), 'The last attempt allowed must be allowed');
+		$this->assertEquals(0, $lockeduntil, 'No end of lock is returned when the code may be checked');
+		$this->assertEquals(0, dolTotpReserveAttempt($db, $rowid, $lockeduntil), 'Past the limit, the codes must be refused without being checked, whatever the session');
+
+		$obj = $db->getRow("SELECT tokenstring FROM ".$db->prefix()."oauth_token WHERE rowid = ".((int) $rowid));
+		$this->assertIsObject($obj, 'The test enrollment must be read again');
+		$enrollmentdata = json_decode((string) $obj->tokenstring, true);
+		$this->assertEquals('dolcrypt:AES-256-CTR:test', $enrollmentdata['secret'], 'The secret must be kept');
+		$this->assertGreaterThan(dol_now(), (int) $enrollmentdata['lockeduntil'], 'The lock must end in the future');
+		$this->assertEquals((int) $enrollmentdata['lockeduntil'], $lockeduntil, 'The end of the lock must be returned, to tell the user the time left');
+
+		// The lock is over: attempts are counted again from zero
+		$enrollmentdata['lockeduntil'] = dol_now() - 1;
+		$db->query("UPDATE ".$db->prefix()."oauth_token SET tokenstring = '".$db->escape(json_encode($enrollmentdata))."' WHERE rowid = ".((int) $rowid));
+		$this->assertEquals(1, dolTotpReserveAttempt($db, $rowid), 'After the lock, an attempt must be allowed again');
+		$this->assertEquals(1, dolTotpReserveAttempt($db, $rowid), 'After the lock, the count must start again from zero');
+
+		// A right code clears the count
+		$this->assertEquals(1, dolTotpResetAttempts($db, $rowid), 'The count must be cleared');
+		$this->assertEquals(1, dolTotpReserveAttempt($db, $rowid), 'First attempt after a right code');
+		$this->assertEquals(1, dolTotpReserveAttempt($db, $rowid), 'Second attempt after a right code');
+		$this->assertEquals(1, dolTotpReserveAttempt($db, $rowid), 'Last attempt allowed after a right code');
+		$this->assertEquals(0, dolTotpReserveAttempt($db, $rowid), 'Locked again past the limit');
+
+		$this->assertEquals(-1, dolTotpReserveAttempt($db, 0), 'An enrollment that does not exist must be refused');
+
+		$db->query("DELETE FROM ".$db->prefix()."oauth_token WHERE rowid = ".((int) $rowid));
+		foreach ($saved as $constname => $value) {
+			$conf->global->$constname = $value;
+		}
+
+		return 0;
+	}
+
+	/**
 	 * testDolTotpIsRequired
 	 *
 	 * @return	int
@@ -1973,6 +2162,10 @@ class SecurityTest extends CommonClassTest
 			$saved[$constname] = getDolGlobalString($constname);
 			$conf->global->$constname = '';
 		}
+		// The rescue option of conf.php may be set on the test instance: the test starts with the 2FA enabled by conf.php
+		global $dolibarr_main_disable_totp;
+		$savdisabletotp = isset($dolibarr_main_disable_totp) ? $dolibarr_main_disable_totp : null;
+		$dolibarr_main_disable_totp = '0';
 		// Without an encryption key no TOTP can be saved, so none is ever required
 		$canstore = (strpos(dolEncrypt('totp'), 'dolcrypt:') === 0);
 
@@ -1996,11 +2189,9 @@ class SecurityTest extends CommonClassTest
 		$this->assertEquals($canstore, dolTotpIsRequired($db, $external), 'Required for an external user');
 
 		// The rescue option of conf.php refuses any enrollment: requiring one would lock the user on the setup page
-		global $dolibarr_main_disable_totp;
-		$savdisabletotp = isset($dolibarr_main_disable_totp) ? $dolibarr_main_disable_totp : null;
 		$dolibarr_main_disable_totp = '1';
 		$this->assertFalse(dolTotpIsRequired($db, $external), 'Never required while the 2FA is disabled by dolibarr_main_disable_totp');
-		$dolibarr_main_disable_totp = $savdisabletotp;
+		$dolibarr_main_disable_totp = '0';
 
 		$conf->global->MAIN_SECURITY_TOTP_REQUIRED_FOR_EXTERNAL = 0;
 		$conf->global->MAIN_SECURITY_TOTP_REQUIRED_FOR_GROUPS = '-1,abc';
@@ -2009,6 +2200,139 @@ class SecurityTest extends CommonClassTest
 		foreach ($saved as $constname => $value) {
 			$conf->global->$constname = $value;
 		}
+		$dolibarr_main_disable_totp = $savdisabletotp;
+
+		return 0;
+	}
+
+	/**
+	 * testDolTotpIsRequiredWithHook
+	 * A module can require a 2FA with the hook isTotpRequired, but can't remove the requirement of the setup.
+	 *
+	 * @return	int
+	 */
+	public function testDolTotpIsRequiredWithHook()
+	{
+		global $conf, $db, $hookmanager;
+
+		$constnames = array('MAIN_SECURITY_ALLOW_TOTP', 'MAIN_SECURITY_TOTP_REQUIRED_FOR_INTERNAL', 'MAIN_SECURITY_TOTP_REQUIRED_FOR_GROUPS');
+		$saved = array();
+		foreach ($constnames as $constname) {
+			$saved[$constname] = getDolGlobalString($constname);
+			$conf->global->$constname = '';
+		}
+		global $dolibarr_main_disable_totp;
+		$savdisabletotp = isset($dolibarr_main_disable_totp) ? $dolibarr_main_disable_totp : null;
+		$dolibarr_main_disable_totp = '0';
+		$canstore = (strpos(dolEncrypt('totp'), 'dolcrypt:') === 0);
+
+		$internal = new User($db);
+		$internal->id = 1;
+		$internal->socid = 0;
+
+		$savhookmanager = $hookmanager;
+		$hookmanager = $this->getMockBuilder(HookManager::class)->setConstructorArgs(array($db))->setMethods(array('executeHooks'))->getMock();
+		$hookmanager->method('executeHooks')->willReturnOnConsecutiveCalls(0, 1, -1, 0, 1);
+
+		$this->assertFalse(dolTotpIsRequired($db, $internal), 'Not required when neither the setup nor a module requires it');
+		$this->assertEquals($canstore, dolTotpIsRequired($db, $internal), 'Required by a module, even if the setup does not allow the TOTP');
+		$this->assertEquals($canstore, dolTotpIsRequired($db, $internal), 'Required when the hook fails');
+
+		$conf->global->MAIN_SECURITY_ALLOW_TOTP = 1;
+		$conf->global->MAIN_SECURITY_TOTP_REQUIRED_FOR_INTERNAL = 1;
+		$this->assertEquals($canstore, dolTotpIsRequired($db, $internal), 'A module can not remove the requirement of the setup');
+
+		$dolibarr_main_disable_totp = '1';
+		$this->assertFalse(dolTotpIsRequired($db, $internal), 'Never required while the 2FA is disabled by dolibarr_main_disable_totp');
+
+		$hookmanager = $savhookmanager;
+		foreach ($saved as $constname => $value) {
+			$conf->global->$constname = $value;
+		}
+		$dolibarr_main_disable_totp = $savdisabletotp;
+
+		return 0;
+	}
+
+	/**
+	 * testDolTotpIsAskedAfterAuthMode
+	 * A module can ask for the second step after its own login mode with the hook isTotpAskedAfterAuthMode, but can't remove it from the modes of Dolibarr.
+	 *
+	 * @return	int
+	 */
+	public function testDolTotpIsAskedAfterAuthMode()
+	{
+		global $db, $hookmanager;
+
+		$savhookmanager = $hookmanager;
+		$savauthmode = isset($_SESSION['dol_authmode']) ? $_SESSION['dol_authmode'] : null;
+
+		// The hook must not be called for these modes
+		$hookmanager = $this->getMockBuilder(HookManager::class)->setConstructorArgs(array($db))->onlyMethods(array('executeHooks'))->getMock();
+		$hookmanager->expects($this->never())->method('executeHooks');
+		$this->assertTrue(dolTotpIsAskedAfterAuthMode('dolibarr'), 'Always asked after the mode dolibarr');
+		$this->assertTrue(dolTotpIsAskedAfterAuthMode('ldap'), 'Always asked after the mode ldap');
+		$this->assertFalse(dolTotpIsAskedAfterAuthMode('passkey'), 'Never asked after a passkey');
+		$this->assertFalse(dolTotpIsAskedAfterAuthMode(''), 'Never asked without a mode');
+
+		$hookmanager = $this->getMockBuilder(HookManager::class)->setConstructorArgs(array($db))->onlyMethods(array('executeHooks'))->getMock();
+		$hookmanager->method('executeHooks')->willReturnOnConsecutiveCalls(0, 1, -1, 0);
+		$this->assertFalse(dolTotpIsAskedAfterAuthMode('mymode'), 'Not asked after another mode when no module asks for it');
+		$this->assertTrue(dolTotpIsAskedAfterAuthMode('mymode'), 'Asked after the mode of a module that asks for it');
+		$this->assertTrue(dolTotpIsAskedAfterAuthMode('mymode'), 'Asked when the hook fails');
+
+		$user = new User($db);
+		$user->id = 1;
+		$_SESSION['dol_authmode'] = 'mymode';
+		$this->assertFalse(dolTotpMustEnroll($db, $user), 'No enrollment imposed after a mode the second step does not follow');
+
+		$hookmanager = $savhookmanager;
+		if ($savauthmode === null) {
+			unset($_SESSION['dol_authmode']);
+		} else {
+			$_SESSION['dol_authmode'] = $savauthmode;
+		}
+
+		return 0;
+	}
+
+	/**
+	 * testDolTotpEnrollmentUniqueAndDeletedWithUser
+	 *
+	 * @return	int
+	 */
+	public function testDolTotpEnrollmentUniqueAndDeletedWithUser()
+	{
+		global $user;
+
+		if (strpos(dolEncrypt('totp'), 'dolcrypt:') !== 0) {
+			$this->markTestSkipped('No encryption key: a TOTP secret can not be saved');
+		}
+
+		$db = $this->savdb;
+		$newuser = new User($db);
+		$newuser->initAsSpecimen();
+		$newuser->login = 'phpunittotp'.dol_now();
+		$newuser->email = $newuser->login.'@example.com';
+		$this->assertGreaterThan(0, $newuser->create($user), 'Creation of user has failed: '.$newuser->error);
+
+		$secret = dolTotpNewSecret();
+		$step = (int) floor(dol_now() / 30);
+		$this->assertEquals(1, dolTotpSaveEnrollment($db, $newuser->id, $secret, $step, $newuser->entity), 'First enrollment must be saved');
+		$this->assertEquals(-3, dolTotpSaveEnrollment($db, $newuser->id, dolTotpNewSecret(), $step, $newuser->entity), 'A second enrollment must be refused');
+		$enrollment = dolTotpGetEnrollment($db, $newuser->id);
+		$this->assertIsArray($enrollment);
+		$this->assertEquals($secret, $enrollment['secret'], 'The first secret must be kept');
+
+		// Two rows can not be read: the login is then refused rather than using one of them at random
+		$sql = "INSERT INTO ".$db->prefix()."oauth_token(service, tokenstring, state, fk_user, entity, datec)";
+		$sql .= " VALUES ('dolibarr_totp', '".$db->escape(json_encode(array('secret' => dolEncrypt(dolTotpNewSecret()))))."', '', ".((int) $newuser->id).", ".((int) $newuser->entity).", '".$db->idate(dol_now())."')";
+		$this->assertNotFalse($db->query($sql));
+		$this->assertEquals(-1, dolTotpGetEnrollment($db, $newuser->id), 'Two enrollments must be refused');
+
+		// The enrollment must not stay in database once the user is deleted
+		$this->assertGreaterThan(0, $newuser->delete($user), 'Deletion of user has failed: '.$newuser->error);
+		$this->assertNull(dolTotpGetEnrollment($db, $newuser->id), 'The enrollment must be deleted with the user');
 
 		return 0;
 	}

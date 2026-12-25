@@ -71,6 +71,12 @@ if (getDolGlobalString('MAIN_VIEW_LINE_NUMBER')) {
 if ($line->qty > 0) { ?>
 	<td class="linecollabel" <?php echo $line_text_style ?>><?php echo str_repeat('&nbsp;', (int) ($line->qty - 1) * 8); ?>
 		<?php
+		// Button to collapse/expand the lines of the block (state is managed in javascript, see subtotal_collapse.tpl.php)
+		if (!empty($conf->use_javascript_ajax)) {
+			echo '<span class="cursorpointer subtotalcollapse marginrightonly">';
+			echo img_picto($langs->trans("CollapseBlock"), 'chevron-down', '', 0, 0, 0, '', 'subtotalcollapsepicto');
+			echo '</span>';
+		}
 		echo dol_escape_htmltag($line->desc);
 		if (array_key_exists('titleshowuponpdf', $line_options)) {
 			echo '&nbsp;' . img_picto($langs->trans("ShowUPOnPDF"), 'invoicing');
@@ -81,12 +87,20 @@ if ($line->qty > 0) { ?>
 		if (array_key_exists('titleforcepagebreak', $line_options)) {
 			echo '&nbsp;' . img_picto($langs->trans("ForcePageBreak"), 'file');
 		}
-		// Handling td for ref supplier
-		if (in_array($object->element, ['supplier_proposal'])) {
-			echo '<td></td>';
+		// Button to duplicate the block (the title line, the lines it contains and the subtotal line)
+		if ($this->status == 0 && in_array($object->element, array('propal', 'commande', 'facture', 'facturerec'))) {
+			echo '&nbsp;<a class="reposition" href="' . $_SERVER["PHP_SELF"] . '?id=' . $this->id . '&action=ask_duplicate_subtotalblock&token=' . newToken() . '&lineid=' . $line->id . '">';
+			echo img_picto($langs->trans("DuplicateBlock"), 'clone');
+			echo '</a>';
 		}
 		?>
 	</td>
+	<?php
+	// Handling td for ref supplier
+	if (in_array($object->element, ['supplier_proposal', 'order_supplier', 'invoice_supplier', 'invoice_supplier_rec'])) {
+		echo '<td class="linecolrefsupplier"></td>';
+	}
+	?>
 	<td class="linecolvat nowrap right">
 		<?php
 		if ($this->status == 0 && $object->element != 'facturerec') {
@@ -211,7 +225,7 @@ if ($line->qty > 0) { ?>
 		$colspan += 1;
 	}
 	// Handling colspan if supplier object
-	if (in_array($object->element, ['supplier_proposal'])) {
+	if (in_array($object->element, ['supplier_proposal', 'order_supplier', 'invoice_supplier', 'invoice_supplier_rec'])) {
 		$colspan += 1;
 	}
 	?>
@@ -278,7 +292,7 @@ if ($line->qty > 0) { ?>
 		$colspan += 1;
 	}
 	// Handling colspan if supplier object
-	if (in_array($object->element, ['supplier_proposal'])) {
+	if (in_array($object->element, ['supplier_proposal', 'order_supplier', 'invoice_supplier', 'invoice_supplier_rec'])) {
 		$colspan += 1;
 	}
 
@@ -291,6 +305,11 @@ if ($line->qty > 0) { ?>
 <?php }
 
 if ($this->status == 0) {
+	// Handling td for asset column (only for supplier invoices when asset module is enabled, like on product lines)
+	if (isModEnabled('asset') && $object->element == 'invoice_supplier') {
+		echo '<td class="linecolasset center"></td>';
+	}
+
 	// Edit picto
 	echo '<td class="linecoledit center">';
 	echo '<a class="reposition" href="' . $_SERVER["PHP_SELF"] . '?id=' . $this->id . '&action=editline&token=' . newToken() . '&lineid=' . $line->id . '">';

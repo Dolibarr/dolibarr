@@ -1,0 +1,50 @@
+name: Discussion sheet
+description: Open a large discussion on a subject that needs an analysis or a decision before any development
+labels: ["Large discussion"]
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This template is for a subject that needs a large discussion before any development (architecture, important change of a feature, new module, rules of the project...). You may use [Github Markdown](https://help.github.com/articles/getting-started-with-writing-and-formatting-on-github/) syntax to format your sheet.
+        To report a bug or to request a simple feature, use the template "Bug report" or "Feature request" instead.
+
+  - type: textarea
+    id: discussion-topic
+    attributes:
+      label: Discussion topic
+      description: Short description of the subject to discuss
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Context and problem
+      description: Current situation and why a change or a decision is needed
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposals
+    attributes:
+      label: Proposals
+      description: Possible solutions or options, with their advantages and drawbacks
+
+  - type: textarea
+    id: impacts
+    attributes:
+      label: Impacts
+      description: Modules, database structure, API, compatibility, migration, performance, security...
+
+  - type: textarea
+    id: questions
+    attributes:
+      label: Points to decide
+      description: List of the questions that need an answer or a decision
+
+  - type: textarea
+    id: links
+    attributes:
+      label: Related issues, PR or documents
+      description: Links to existing issues, PR, wiki pages or other documents

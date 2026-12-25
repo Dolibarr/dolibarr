@@ -34,6 +34,7 @@ require '../main.inc.php';
  * @var User $user
  * @var	Societe	$mysoc
  */
+require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 
 // Load translation files required by the page
 $langs->loadLangs(array('admin', 'bills', 'companies'));
@@ -170,7 +171,7 @@ print '<br>';
 // list of the entry, or if its descriptor declares the country (and direction):
 // $this->module_parts = array('einvoice' => array('DE' => array('issue', 'receive')));
 $arrayofeinvoiceneed = array(
-	'FR' => array('module' => array('einvoice', 'pdpconnectfr'), 'search' => 'e-invoice'),
+	'FR' => array('module' => array('einvoicing', 'einvoice', 'pdpconnectfr'), 'search' => 'e-invoice'),
 	'ES' => array('search' => 'verifactu'),
 	'BE' => array('search' => 'peppol'),
 	'PL' => array('module' => array('ksef'), 'search' => 'ksef'),
@@ -197,10 +198,19 @@ if ($mysoc->country_code && in_array($mysoc->country_code, array_keys($arrayofei
 			}
 		}
 		$modulefound = '';
+		$moduleenabled = '';
 		foreach ($modules as $module) {
 			if (isModEnabled($module)) {
+				$moduleenabled = $module;
 				$modulefound = $module;
 				break;
+			}
+			// Check if module directory exists on disk (into main root or custom dirs)
+			foreach ($conf->file->dol_document_root as $dirroot) {
+				if (dol_is_dir($dirroot.'/'.$module)) {
+					$modulefound = $module;
+					break 2;
+				}
 			}
 		}
 		if (!$modulefound) {
@@ -212,7 +222,7 @@ if ($mysoc->country_code && in_array($mysoc->country_code, array_keys($arrayofei
 			$urleinvoice = $url;
 		}
 		$einvoicetext .= '<br><br>'.(empty($einvoiceneed['label']) ? '' : $langs->trans($einvoiceneed['label']).': ');
-		if ($modulefound || getDolGlobalString('MAIN_FAKE_EINVOICE_MODULE_FOUND')) {
+		if ($moduleenabled || getDolGlobalString('MAIN_FAKE_EINVOICE_MODULE_FOUND')) {
 			$einvoicetext .= $langs->trans("AnEInvoiceModuleHasBeenEnabled", $mysoc->country_code);
 		} else {
 			$einvoicetext .= $langs->trans("SetupDescriptionEInvoice", $mysoc->country_code);

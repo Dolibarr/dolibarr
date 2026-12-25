@@ -155,6 +155,14 @@ if ($id > 0) {
 	$permissiontoeditpasswordandsee = ((($user->id == $id) && $user->hasRight("user", "self", "password")) || (($user->id != $id) && $user->hasRight("user", "user", "password") && $user->admin)) && (empty($user->socid) || $user->socid == $object->socid);
 	$permissiontoeditpasswordandsend = ((($user->id == $id) && $user->hasRight("user", "self", "password")) || (($user->id != $id) && $user->hasRight("user", "user", "password"))) && (empty($user->socid) || $user->socid == $object->socid);
 }
+// Users are shared in transverse mode, so other users can be managed only from the master entity (same rule as user/card.php),
+// and the two-factor authentication of a superadmin can be removed only by a superadmin (same rule as the deletion in user/card.php)
+if (isModEnabled('multicompany') && $user->id != $id && !empty($user->entity)
+	&& ((getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && $conf->entity > 1) || (!empty($object->admin) && empty($object->entity)))) {
+	$permissiontoedit = false;
+	$permissiontoeditpasswordandsee = false;
+	$permissiontoeditpasswordandsend = false;
+}
 
 // A user to whom the security setup imposes a TOTP can set it up without the permission to change their password: this page is the only one they can reach
 $mustenrolltotp = ($id > 0 && $user->id == $id && dolTotpMustEnroll($db, $user));
@@ -242,6 +250,10 @@ if (empty($reshook)) {
 					unset($_SESSION['dol_totp_enroll'][$object->id]);
 					setEventMessages($langs->trans("TOTPNoEncryptionKey"), null, 'errors');
 					$action = '';
+				} elseif ($result == -3) {	// Enrolled meanwhile from another session: the existing secret is kept
+					unset($_SESSION['dol_totp_enroll'][$object->id]);
+					setEventMessages($langs->trans("TOTPAlreadyEnrolled"), null, 'warnings');
+					$action = '';
 				} else {
 					setEventMessages($db->lasterror(), null, 'errors');
 					$action = 'addtotp';
@@ -300,7 +312,13 @@ llxHeader('', $title, $help_url, '', 0, 0, '', '', '', 'mod-user page-credential
 
 if ($mustenrolltotp) {
 	print load_fiche_titre($langs->trans("TOTPRequired"), '', 'fa-lock');
-	print '<div class="warning">'.$langs->trans("TOTPRequiredExplain").'</div>';
+	print '<div class="warning">'.$langs->trans("TOTPRequiredExplain");
+	// A passkey fulfills the requirement too (see dolTotpMustEnroll())
+	require_once DOL_DOCUMENT_ROOT.'/core/lib/passkey.lib.php';
+	if (passkeyIsEnabled() && empty($user->socid)) {
+		print '<br>'.$langs->trans("PasskeyInsteadOfTOTP").' <a href="'.DOL_URL_ROOT.'/user/passkeys.php?id='.((int) $user->id).'" target="_top">'.img_picto('', 'fa-fingerprint', 'class="pictofixedwidth"').$langs->trans("AddPasskey").'</a>';
+	}
+	print '</div>';
 }
 
 $param = '';

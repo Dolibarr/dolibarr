@@ -260,6 +260,7 @@ if (empty($reshook)) {
 		$search_date_sync = "";
 		$search_date_sync_end = "";
 		$search_rate = "";
+		$search_rate_direct = "";
 		$search_code = "";
 		$search_array_options = array();
 	}
@@ -375,6 +376,12 @@ $reshook = $hookmanager->executeHooks('printFieldListSelect', $parameters); // N
 $sql .= $hookmanager->resPrint;
 $sql .= ' FROM '.MAIN_DB_PREFIX.'multicurrency_rate as cr ';
 $sql .= " INNER JOIN ".MAIN_DB_PREFIX."multicurrency AS m ON cr.fk_multicurrency = m.rowid";
+// Add table from hooks
+$parameters = array();
+$reshook = $hookmanager->executeHooks('printFieldListFrom', $parameters); // Note that $action and $object may have been modified by hook
+$sql .= $hookmanager->resPrint;
+$sql .= " WHERE cr.entity IN (".getEntity('multicurrency').")";
+$sql .= " AND m.code <> '".$db->escape(getDolCurrency())."'";
 if ($search_all) {
 	$sql .= natural_search(array_keys($fieldstosearchall), $search_all);
 }
@@ -386,11 +393,12 @@ if ($search_date_sync && $search_date_sync_end) {
 if ($search_rate) {
 	$sql .= natural_search('cr.rate', $search_rate, 1);
 }
+if ($search_rate_direct) {
+	$sql .= natural_search('cr.rate_direct', $search_rate_direct, 1);
+}
 if ($search_code) {
 	$sql .= natural_search('m.code', $search_code);
 }
-$sql .= " WHERE cr.entity IN (".getEntity('multicurrency').")";
-$sql .= " AND m.code <> '".$db->escape(getDolCurrency())."'";
 
 // Add where from hooks
 $parameters = array();
@@ -447,6 +455,9 @@ if ($resql) {
 	}
 	if ($search_rate) {
 		$param .= "&search_rate=".urlencode($search_rate);
+	}
+	if ($search_rate_direct) {
+		$param .= "&search_rate_direct=".urlencode($search_rate_direct);
 	}
 	if ($search_code != '') {
 		$param .= "&search_code=".urlencode($search_code);

@@ -55,6 +55,8 @@ if (!defined('NOBROWSERNOTIF')) {
 @phan-var-force string $focus_element
 @phan-var-force string $mode
 @phan-var-force string $message
+	@phan-var-force string $newpass1
+	@phan-var-force string $newpass2
 @phan-var-force string $title
 @phan-var-force string $urllogo
 @phan-var-force User $user
@@ -370,7 +372,7 @@ if ($mode == 'dolibarr' || !$disabled) {
 
 <?php
 if (getDolGlobalString('MAIN_HTML_FOOTER')) {
-	print $conf->global->MAIN_HTML_FOOTER;
+	print getDolGlobalString('MAIN_HTML_FOOTER');
 }
 
 if (!empty($morelogincontent) && is_array($morelogincontent)) {

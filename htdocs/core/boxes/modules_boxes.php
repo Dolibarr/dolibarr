@@ -285,10 +285,12 @@ class ModeleBoxes // Can't be abstract as it is instantiated to build "empty" bo
 				$nbcol = count($contents[0]);
 			}
 			$nblines = count($contents);
+			// A box with no head and no line is an empty box used as drop zone to drag&drop widgets, so we tag it with class boxdropzone to let CSS collapse it when not alone into its column
+			$isemptybox = empty($head['text']) && empty($head['sublink']) && empty($head['subpicto']) && !$nblines;
 
 			$out .= "\n<!-- Box ".get_class($this)." start -->\n";
 
-			$out .= '<div class="box divboxtable boxdraggable" id="boxto_'.$this->box_id.'">'."\n";
+			$out .= '<div class="box divboxtable boxdraggable'.($isemptybox ? ' boxdropzone' : '').'" id="boxto_'.$this->box_id.'">'."\n";
 			if (!empty($head['text']) || !empty($head['sublink']) || !empty($head['subpicto']) || $nblines) {
 				$out .= '<table summary="boxtable'.$this->box_id.'" class="noborder boxtable centpercent">'."\n";
 			}
@@ -311,7 +313,9 @@ class ModeleBoxes // Can't be abstract as it is instantiated to build "empty" bo
 				$out .= ' title="'.dolPrintHTMLForAttribute($s).'"';
 				$out .= '>';
 				if (!empty($conf->use_javascript_ajax)) {
-					$out .= '<div class="tdoverflowmax400 maxwidth250onsmartphone float">';
+					// Flex container so the title uses all the width left by the icons, without enlarging the table
+					$out .= '<div class="boxtitlecontainer">';
+					$out .= '<div class="boxtitletext">';
 				}
 				if (!empty($head['text']) && !is_array($head['text'])) {
 					$out .= $s;
@@ -343,6 +347,7 @@ class ModeleBoxes // Can't be abstract as it is instantiated to build "empty" bo
 					}
 					$out .= '<input type="hidden" id="boxlabelentry'.$this->box_id.'" value="'.dolPrintHTMLForAttribute($label).'">';
 					$out .= '</div>';
+					$out .= '</div>';	// End of boxtitlecontainer
 				}
 
 				$out .= "</th>";

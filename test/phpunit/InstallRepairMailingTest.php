@@ -45,7 +45,7 @@ class InstallRepairMailingTest extends PHPUnit\Framework\TestCase
 		global $conf;
 		$this->previousconf = $conf ?? null;
 		$conf = new Conf();
-		$this->documentroot = sys_get_temp_dir().'/dolibarr-mailing-repair-'.bin2hex(random_bytes(8));
+		$this->documentroot = DOL_DATA_ROOT.'/admin/temp/dolibarr-mailing-repair-'.bin2hex(random_bytes(8));
 		dol_mkdir($this->documentroot.'/2/mailing/1/0/thumbs');
 		file_put_contents($this->documentroot.'/2/mailing/1/0/attachment.pdf', 'owner');
 		file_put_contents($this->documentroot.'/2/mailing/1/0/thumbs/photo.png', 'thumbnail');
@@ -87,7 +87,7 @@ class InstallRepairMailingTest extends PHPUnit\Framework\TestCase
 		$report = repairMailingFiles($mailing, $directory, $this->documentroot);
 		$this->assertSame('', $report['error']);
 		$this->assertCount(2, $report['files']);
-		$this->assertSame('0', $conf->global->MAILING_USE_NEW_PATH_FOR_FILES);
+		$this->assertSame('0', getDolGlobalString('MAILING_USE_NEW_PATH_FOR_FILES'));
 		$this->assertFalse(dol_is_dir($directory.'/101'));
 		$this->assertSame('owner', file_get_contents($directory.'/1/0/attachment.pdf'));
 		$this->assertSame($directory.'/101/thumbs/photo.png', $report['files'][1]['target']);

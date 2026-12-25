@@ -273,13 +273,13 @@ if ($object->id) {
 				if ($nbbyrow) {
 					print '</td>';
 				}
-				if ($nbbyrow && ($nbphoto % $nbbyrow == 0)) {
+				if ($nbbyrow && ($nbphoto % ((int) $nbbyrow) == 0)) {
 					print '</tr>';
 				}
 			}
 
 			// Close array
-			while ($nbphoto % $nbbyrow) {
+			while ($nbphoto % ((int) $nbbyrow)) {
 				print '<td width="'.ceil(100 / $nbbyrow).'%">&nbsp;</td>';
 				$nbphoto++;
 			}

@@ -46,8 +46,75 @@ function passkeyIsEnabled()
 	return (in_array('passkey', array_map('trim', explode(',', $authentication))) && passkeyIsAvailable());
 }
 
+/**
+ * Return if a user can log in with a passkey: the authentication mode 'passkey' is enabled and the user has at least one passkey.
+ * A login with a passkey is a two-factor authentication (the device, and its biometrics or PIN), so such a user fulfills
+ * the two-factor authentication required by the security setup (see dolTotpMustEnroll() and dolTotpStartSecondFactor()).
+ *
+ * @param	DoliDB	$db			Database handler
+ * @param	int		$fk_user	Id of the user
+ * @return	bool				False also if the passkeys can't be counted, so the user is asked for a TOTP instead
+ */
+function passkeyUserHasPasskey($db, $fk_user)
+{
+	if (!passkeyIsEnabled() || empty($fk_user)) {
+		return false;
+	}
 
+	require_once DOL_DOCUMENT_ROOT.'/user/class/userpasskey.class.php';
+	$passkeystatic = new UserPasskey($db);
 
+	return ($passkeystatic->countForUser($fk_user) > 0);
+}
+
+/**
+ * Return the entity a login with a passkey is done in: the entity chosen on the login page, if any. When the login page
+ * sends none (entity selector hidden by the module multicompany), the entity of the owner of the passkey outside the
+ * transverse mode of multicompany, as his login is only found there. In transverse mode, the current entity if the
+ * owner is a member of one of its groups, else the first active entity (not a template) where he is a member of a group, like
+ * the login with a password of the module multicompany does. Otherwise the current entity.
+ *
+ * @param	DoliDB	$db				Database handler
+ * @param	User	$owner			Owner of the passkey
+ * @param	int		$postedentity	Entity sent by the login page, 0 if none
+ * @return	int						Entity to log in
+ */
+function passkeyGetLoginEntity($db, $owner, $postedentity)
+{
+	global $conf;
+
+	$currententity = (!empty($conf->entity) ? (int) $conf->entity : 1);
+
+	if ($postedentity > 0) {
+		return (int) $postedentity;
+	}
+	if (!isModEnabled('multicompany') || empty($owner->entity)) {
+		return $currententity;
+	}
+	if (!getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
+		return (int) $owner->entity;
+	}
+
+	if (!empty($owner->id)) {
+		$sql = "SELECT DISTINCT uu.entity FROM ".$db->prefix()."usergroup_user as uu";
+		$sql .= " INNER JOIN ".$db->prefix()."entity as e ON e.rowid = uu.entity AND e.visible < 2 AND e.active = 1";
+		$sql .= " WHERE uu.fk_user = ".((int) $owner->id);
+		$sql .= " ORDER BY uu.entity";
+		$resql = $db->query($sql);
+		if ($resql) {
+			$entities = array();
+			while ($obj = $db->fetch_object($resql)) {
+				$entities[] = (int) $obj->entity;
+			}
+			$db->free($resql);
+			if (!empty($entities) && !in_array($currententity, $entities)) {
+				return $entities[0];
+			}
+		}
+	}
+
+	return $currententity;
+}
 
 /**
  * Return the origin (scheme://host[:port]) the browser must report in the WebAuthn client data.
