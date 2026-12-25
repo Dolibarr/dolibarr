@@ -1030,6 +1030,35 @@ function dolTotpIsRequired($db, $user)
 }
 
 /**
+ *  Tell if the second step of the TOTP two-factor authentication follows a login done with an authentication mode. Always after the modes
+ *  dolibarr and ldap, which check a password typed into the login form. A module that provides such a login mode can ask for the second step
+ *  after it with the hook isTotpAskedAfterAuthMode (context totprequirement). Never after a passkey, a two-factor authentication on its own.
+ *
+ *  @param		string		$authmode		Authentication mode that validated the login
+ *  @return		bool						True if the second step follows this mode
+ *  @see dolTotpStartSecondFactor(), dolTotpMustEnroll()
+ */
+function dolTotpIsAskedAfterAuthMode($authmode)
+{
+	global $hookmanager;
+
+	if (in_array($authmode, array('dolibarr', 'ldap'))) {	// A module can't remove the second step of these modes
+		return true;
+	}
+	if (empty($authmode) || $authmode == 'passkey' || !is_object($hookmanager)) {
+		return false;
+	}
+
+	$hookmanager->initHooks(array('totprequirement'));
+	$parameters = array('authmode' => $authmode);
+	$object = null;
+	$action = '';
+	$reshook = $hookmanager->executeHooks('isTotpAskedAfterAuthMode', $parameters, $object, $action);
+
+	return ($reshook != 0);		// On error (return < 0), we fail closed
+}
+
+/**
  *  Tell if the logged user must set up a TOTP before going further: the security setup requires one for this user, none is set up yet,
  *  and the session was opened with a mode that asks for the second step.
  *
@@ -1040,7 +1069,7 @@ function dolTotpIsRequired($db, $user)
  */
 function dolTotpMustEnroll($db, $user)
 {
-	if (empty($_SESSION['dol_authmode']) || !in_array($_SESSION['dol_authmode'], array('dolibarr', 'ldap'))) {
+	if (empty($_SESSION['dol_authmode']) || !dolTotpIsAskedAfterAuthMode($_SESSION['dol_authmode'])) {
 		return false;	// The second step is asked only with these modes, the others check the user their own way
 	}
 
