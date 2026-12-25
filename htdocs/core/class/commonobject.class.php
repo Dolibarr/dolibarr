@@ -448,6 +448,11 @@ abstract class CommonObject
 	public $ref_ext;
 
 	/**
+	 * @var ?string		The object's reference for its supplier or from its supplier (when object is linked to a supplier flow)
+	 */
+	public $ref_supplier;
+
+	/**
 	 * @var string 		The object's previous reference
 	 */
 	public $ref_previous;
@@ -808,6 +813,11 @@ abstract class CommonObject
 	 * @var integer|''|null		Object closing date
 	 */
 	public $date_cloture;
+
+	/**
+	 * @var integer|''|null		Object date (main date of the object when it has only one)
+	 */
+	public $date;
 
 	/**
 	 * @var int|null	User id author/creation
