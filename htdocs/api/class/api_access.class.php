@@ -37,6 +37,7 @@ require_once DOL_DOCUMENT_ROOT.'/includes/restler/framework/Luracast/Restler/iUs
 require_once DOL_DOCUMENT_ROOT.'/includes/restler/framework/Luracast/Restler/Resources.php';
 require_once DOL_DOCUMENT_ROOT.'/includes/restler/framework/Luracast/Restler/Defaults.php';
 require_once DOL_DOCUMENT_ROOT.'/includes/restler/framework/Luracast/Restler/RestException.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/api.lib.php';
 
 use Luracast\Restler\iAuthenticate;
 use Luracast\Restler\Resources;
@@ -156,8 +157,15 @@ class DolibarrApiAccess implements iAuthenticate
 		if ($api_key) {
 			$userentity = 0;
 			$token_rowid = 0;
+			$moduleuser = $this->getUserOfModuleApiKey($api_key);	// null if key is not managed by a module
 
-			if (!getDolGlobalString('API_IN_TOKEN_TABLE')) {
+			if ($moduleuser !== null) {
+				// Key resolved by a module: we search the user by its id, the key is never part of the SQL request
+				$sql = "SELECT u.login, u.datec, u.entity, '' as api_key, ".($moduleuser['entity'] > 0 ? (int) $moduleuser['entity'] : 1)." as token_entity, 0 as token_rowid,";
+				$sql .= " u.tms as date_modification";
+				$sql .= " FROM ".$this->db->prefix()."user as u";
+				$sql .= " WHERE u.rowid = ".((int) $moduleuser['user_id'])." AND u.entity = ".((int) $moduleuser['entity']);
+			} elseif (!getDolGlobalString('API_IN_TOKEN_TABLE')) {
 				if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && defined("DOLENTITY")) {
 					$sql = "SELECT DISTINCT u.login, u.datec, u.api_key as use_api, u.api_key as api_key, 0 as token_rowid,";
 					$sql .= " u.tms as date_modification,";
@@ -275,7 +283,7 @@ class DolibarrApiAccess implements iAuthenticate
 				throw new RestException(503, 'Error when fetching user api_key :'.$this->db->lasterror());
 			}
 
-			if ($login && $stored_key != $api_key) {		// This should not happen since we did a search on api_key
+			if ($login && $moduleuser === null && $stored_key != $api_key) {		// This should not happen since we did a search on api_key
 				$userClass::setCacheIdentifier($api_key);
 				return false;
 			}
@@ -289,7 +297,15 @@ class DolibarrApiAccess implements iAuthenticate
 			}
 
 			$fuser = new User($this->db);
-			$result = $fuser->fetch(0, $login, '', 0, (empty($userentity) ? -1 : $conf->entity)); // If user is not entity 0, we search in working entity $conf->entity  (that may have been forced to a different value than user entity)
+			$result = $fuser->fetch($moduleuser !== null ? $moduleuser['user_id'] : 0, $moduleuser !== null ? '' : $login, '', 0, (empty($userentity) ? -1 : $conf->entity)); // If user is not entity 0, we search in working entity $conf->entity  (that may have been forced to a different value than user entity)
+			if ($moduleuser !== null) {
+				if ($result < 0) {
+					throw new RestException(503, 'Error when fetching user of the api key');
+				}
+				if ((int) $fuser->entity !== $moduleuser['entity']) {
+					$result = 0;	// A fetch by id does not filter on entity
+				}
+			}
 			if ($result <= 0) {
 				dol_syslog("functions_isallowed::check_user_api_key Authentication KO for '".$login."': Failed to fetch on entity", LOG_NOTICE);
 				sleep(1); // Anti brute force protection. Must be same delay when user and password are not valid.
@@ -372,6 +388,98 @@ class DolibarrApiAccess implements iAuthenticate
 			$requirefortest = explode(',', $requirefortest);
 		}
 		return in_array(static::$role, (array) $requirefortest) || static::$role == 'admin';
+	}
+
+	/**
+	 * Ask to modules the user of an api key, if the key has a prefix declared by a module (see dolGetApiKeyPrefixesOfModules()).
+	 *
+	 * @param	string	$api_key	Api key
+	 * @return	array{user_id:int,entity:int}|null	User and entity of the key (user_id is 0 if key is refused), null if key is not managed by a module
+	 *
+	 * @throws RestException 401 Key of a module sent in the URL
+	 * @throws RestException 503 Technical error
+	 */
+	private function getUserOfModuleApiKey($api_key)
+	{
+		global $hookmanager;
+
+		$prefixes = dolGetApiKeyPrefixesOfModules($hookmanager);
+		if ($prefixes === null) {
+			throw new RestException(503, 'Error when getting the prefixes of api keys of modules');
+		}
+
+		foreach (array('api_key', 'DOLAPIKEY') as $param) {
+			if (isset($_GET[$param]) && is_scalar($_GET[$param]) && dolIsApiKeyOfModule((string) dol_string_nounprintableascii((string) $_GET[$param], 1), $prefixes)) {
+				throw new RestException(401, 'API keys of this type must be sent in the HTTP header, not in the URL');
+			}
+		}
+
+		if (!dolIsApiKeyOfModule($api_key, $prefixes)) {
+			return null;
+		}
+
+		$object = null;
+		$action = '';
+		$hookmanager->resArray = array();
+		try {
+			$reshook = $hookmanager->executeHooks('apiKeyLookup', array('api_key' => $api_key), $object, $action);
+			$lookup = self::evaluateApiKeyLookup($reshook, $hookmanager->resArray);
+		} catch (\Throwable $e) {
+			$lookup = array('result' => 'error', 'user_id' => 0, 'entity' => 0);
+		}
+		if ($lookup['result'] != 'match' && $lookup['result'] != 'none') {
+			dol_syslog("getUserOfModuleApiKey Error with hook apiKeyLookup: result is ".$lookup['result'], LOG_ERR);
+			throw new RestException(503, 'Error when fetching user from api key hook');
+		}
+
+		// The entity asked by the client, if any, must be the entity of the key. Note: api/index.php casts any value into an integer.
+		$keyentity = $lookup['entity'] > 0 ? $lookup['entity'] : 1;
+		if ((isset($_SERVER['HTTP_DOLAPIENTITY']) && !preg_match('/^0*[1-9][0-9]*\z/', (string) $_SERVER['HTTP_DOLAPIENTITY']))
+			|| (defined("DOLENTITY") && (int) DOLENTITY !== $keyentity)) {
+			$lookup['user_id'] = 0;
+		}
+
+		return array('user_id' => $lookup['user_id'], 'entity' => $lookup['entity']);
+	}
+
+	/**
+	 * Evaluate the answers of modules to the hook apiKeyLookup. A module returns 0 and, only if it has something to say, sets
+	 * $this->results['apiKeyLookup'] to array(array('result' => 'match', 'user_id' => int > 0, 'entity' => int >= 0)) or to array(array('result' => 'error'))
+	 * The entity is the one of the user record. Without module MultiCompany, an admin of entity 1 is refused, because User::fetch() moves it to entity 0.
+	 *
+	 * @param	mixed	$reshook	Return of executeHooks()
+	 * @param	mixed	$resarray	$hookmanager->resArray after executeHooks()
+	 * @return	array{result:string,user_id:int,entity:int}	Result is 'none', 'match', 'ambiguous' or 'error'
+	 *
+	 * @access private
+	 */
+	public static function evaluateApiKeyLookup($reshook, $resarray): array
+	{
+		$error = array('result' => 'error', 'user_id' => 0, 'entity' => 0);
+
+		// A negative return is an error, a positive one replaces the answers of the other modules: we refuse both
+		if ($reshook !== 0 || !is_array($resarray)) {
+			return $error;
+		}
+		$entries = array_key_exists('apiKeyLookup', $resarray) ? $resarray['apiKeyLookup'] : array();
+		if (!is_array($entries) || array_keys($entries) !== array_keys(array_keys($entries))) {	// Must be a list
+			return $error;
+		}
+
+		$match = null;
+		foreach ($entries as $entry) {
+			if (!is_array($entry) || !isset($entry['result'], $entry['user_id'], $entry['entity']) || $entry['result'] !== 'match'
+				|| !is_int($entry['user_id']) || $entry['user_id'] <= 0 || !is_int($entry['entity']) || $entry['entity'] < 0) {
+				return $error;	// Includes the answer 'error' of a module
+			}
+			$match = array('result' => 'match', 'user_id' => $entry['user_id'], 'entity' => $entry['entity']);
+		}
+
+		if ($match === null) {
+			return array('result' => 'none', 'user_id' => 0, 'entity' => 0);
+		}
+
+		return count($entries) == 1 ? $match : array('result' => 'ambiguous', 'user_id' => 0, 'entity' => 0);
 	}
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName
