@@ -891,6 +891,8 @@ abstract class CommonDocGenerator
 	public function get_substitutionarray_lines($line, $outputlangs, $linenumber = 0)
 	{
 		// phpcs:enable
+		// A title or subtotal line carries the level in qty, not a quantity. The PDF hides it, see pdf_getlineqty().
+		$isSubtotalLine = (!empty($line->special_code) && ($line->special_code == 3 || (defined('SUBTOTALS_SPECIAL_CODE') && $line->special_code == SUBTOTALS_SPECIAL_CODE)));
 		$resarray = array(
 			'line_pos' => $linenumber,
 			'line_fulldesc' => doc_getlinedesc($line, $outputlangs),
@@ -907,9 +909,8 @@ abstract class CommonDocGenerator
 			'line_up_locale' => price($line->subprice, 0, $outputlangs),
 			'line_total_up' => price2num($line->subprice * (float) $line->qty),
 			'line_total_up_locale' => price($line->subprice * (float) $line->qty, 0, $outputlangs),
-			// A title or subtotal line of the Subtotals module (special_code 3) carries the level in qty, not a quantity. The PDF hides it, see pdf_getlineqty().
-			'line_qty' => (empty($line->special_code) || $line->special_code != 3) ? $line->qty : '',
-			'line_qty_locale' => (empty($line->special_code) || $line->special_code != 3) ? price($line->qty) : '',
+			'line_qty' => $isSubtotalLine ? '' : $line->qty,
+			'line_qty_locale' => $isSubtotalLine ? '' : price($line->qty),
 			'line_discount_percent' => ($line->remise_percent ? $line->remise_percent.'%' : ''),
 			'line_price_ht' => price2num($line->total_ht),
 			'line_price_ttc' => price2num($line->total_ttc),
