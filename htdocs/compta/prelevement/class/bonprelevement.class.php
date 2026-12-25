@@ -1318,15 +1318,6 @@ class BonPrelevement extends CommonObject
 
 					// Check if $fac[8] s.nom is null
 					if ($fac[8] != null) {
-						if ($type != 'bank-transfer') {
-							if ($format == 'FRST' && $fac[12] && $fac[12] != 'FRST') {
-								continue;
-							}
-							if ($format == 'RCUR' && $fac[12] && $fac[12] != 'RCUR') {
-								continue;
-							}
-						}
-
 						// If a bank account was forced on llx_prelevement_demande (the direct debit or credit transfer request),
 						// we must use this one, so we reload values from soc_rib_id
 						if (!empty($fac[15])) {
@@ -1339,8 +1330,19 @@ class BonPrelevement extends CommonObject
 								$fac[6] = $bankaccount->cle_rib;
 								$fac[10] = $bankaccount->bic;
 								$fac[11] = $bankaccount->iban;
+								$fac[12] = $bankaccount->frstrecur;
 								$fac[14] = $bankaccount->rum;
 								//var_dump('fetch id='.(int) $fac[14].' => '.$fac[3].'-'.$fac[4].'-'.$fac[5].'-'.$fac[6].'-'.$fac[10]."-".$fac[11]."-".$fac[14]);
+							}
+						}
+
+						// Keep only the mandates of the requested sequence. Must be done once we know the bank account really used.
+						if ($type != 'bank-transfer') {
+							if ($format == 'FRST' && $fac[12] && $fac[12] != 'FRST') {
+								continue;
+							}
+							if ($format == 'RCUR' && $fac[12] && $fac[12] != 'RCUR') {
+								continue;
 							}
 						}
 
