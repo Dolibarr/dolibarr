@@ -258,4 +258,56 @@ class RestAPIThirdpartyTest extends AbstractRestAPITest
 			}
 		}
 	}
+
+	/**
+	 * testRestListThirdpartiesByCategory
+	 *
+	 * Filter the list by category without mode: a thirdparty linked to the category
+	 * must be returned once, whatever the number of links to supplier categories.
+	 *
+	 * @return void
+	 */
+	public function testRestListThirdpartiesByCategory()
+	{
+		$addheaders = array('Content-Type: application/json', 'Accept: application/json', 'DOLAPIKEY: '.$this->api_key);
+		$api_url = $this->api_url;
+		$call = function ($method, $endpoint, $body = '') use ($api_url, $addheaders) {
+			$result = getURLContent($api_url.$endpoint, $method, $body, 1, $addheaders, array('http', 'https'), 2);
+			$this->assertEquals(0, $result['curl_error_no'], $method.' '.$endpoint.' must not have a curl error');
+			$object = json_decode($result['content'], true);
+			$this->assertNotNull($object, $method.' '.$endpoint.' - Parsing of json result must not be null: '.$result['content']);
+			return $object;
+		};
+
+		$thirdpartyid = 0;
+		$categoryids = array();
+		try {
+			$thirdpartyid = (int) $call('POST', '/thirdparties', json_encode(array('name' => 'testRestListThirdpartiesByCategory'.mt_rand(), 'client' => 1, 'fournisseur' => 1, 'code_client' => 'auto', 'code_fournisseur' => 'auto')));
+			$this->assertGreaterThan(0, $thirdpartyid, 'Thirdparty must be created');
+
+			// One customer category (type 2) and two supplier categories (type 1)
+			foreach (array(2, 1, 1) as $type) {
+				$categoryid = (int) $call('POST', '/categories', json_encode(array('label' => 'testRestListThirdpartiesByCategory '.mt_rand(), 'type' => $type)));
+				$this->assertGreaterThan(0, $categoryid, 'Category must be created');
+				$categoryids[] = $categoryid;
+				$object = $call('PUTALREADYFORMATED', '/thirdparties/'.$thirdpartyid.'/'.($type == 2 ? 'categories' : 'supplier_categories').'/'.$categoryid);
+				$this->assertArrayNotHasKey('error', $object, 'Linking the category must succeed');
+			}
+
+			foreach ($categoryids as $categoryid) {
+				$object = $call('GET', '/thirdparties?category='.$categoryid.'&pagination_data=true');
+				$this->assertArrayNotHasKey('error', $object, 'List by category must succeed');
+				$this->assertEquals(array($thirdpartyid), array_column($object['data'], 'id'), 'The thirdparty must be returned once');
+				$this->assertEquals(1, $object['pagination']['total'], 'Bad total');
+			}
+		} finally {
+			// Clean up
+			if ($thirdpartyid > 0) {
+				getURLContent($api_url.'/thirdparties/'.$thirdpartyid, 'DELETE', '', 1, $addheaders, array('http', 'https'), 2);
+			}
+			foreach ($categoryids as $categoryid) {
+				getURLContent($api_url.'/categories/'.$categoryid, 'DELETE', '', 1, $addheaders, array('http', 'https'), 2);
+			}
+		}
+	}
 }

@@ -214,6 +214,7 @@ class Mailing extends CommonObject
 	public $fields = array(
 		'rowid' => array('type' => 'integer', 'label' => 'TechnicalID', 'enabled' => 1, 'visible' => -2, 'notnull' => 1, 'index' => 1, 'position' => 1, 'comment' => 'Id'),
 		'fk_project' => array('type' => 'integer:Project:projet/class/project.class.php:1:(fk_statut:=:1)', 'label' => 'Project', 'enabled' => "isModEnabled('project')", 'visible' => -1, 'position' => 10),
+		'body' => array('type' => 'html', 'label' => 'MailMessage', 'enabled' => 1, 'visible' => 0, 'position' => 50, 'searchall' => 0),
 	);
 
 	const STATUS_DRAFT = 0;
