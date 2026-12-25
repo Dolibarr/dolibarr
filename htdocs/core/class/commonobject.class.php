@@ -448,7 +448,7 @@ abstract class CommonObject
 	public $ref_ext;
 
 	/**
-	 * @var ?string		The object's reference for its supplier or from its supplier (when object is linked to a supplier flow)
+	 * @var string		The object's reference for its supplier or from its supplier (when object is linked to a supplier flow)
 	 */
 	public $ref_supplier;
 
@@ -815,7 +815,7 @@ abstract class CommonObject
 	public $date_cloture;
 
 	/**
-	 * @var integer|''|null		Object date (main date of the object when it has only one)
+	 * @var int|string|null		Object date (main date of the object when it has only one)
 	 */
 	public $date;
 
