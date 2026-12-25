@@ -1574,42 +1574,6 @@ class DoliDBPgsql extends DoliDB
 
 
 	/**
-	 * Take a named lock, shared by all the sessions of the database, and keep it until the end of the current SQL transaction.
-	 * The lock is released automatically by the final commit or rollback. A transaction must be opened with begin() before.
-	 *
-	 * @param	string	$lockname	Name of the lock
-	 * @param	int		$timeout	Max time to wait for the lock, in seconds
-	 * @return	int					1 if lock acquired, 0 if lock not acquired before timeout, -1 if error
-	 */
-	public function lockForTransaction($lockname, $timeout = 10)
-	{
-		if (!$this->transaction_opened) {
-			dol_syslog(get_class($this)."::lockForTransaction Called without an opened transaction", LOG_ERR);
-			return -1;
-		}
-
-		// Advisory locks are specific to each database, so the name only needs the table prefix
-		$sql = "SELECT CASE WHEN pg_try_advisory_xact_lock(hashtext('".$this->escape($this->prefix().$lockname)."')) THEN 1 ELSE 0 END as lockstatus";
-
-		$endtime = microtime(true) + $timeout;
-		while (true) {
-			$resql = $this->query($sql);
-			if (!$resql) {
-				return -1;
-			}
-			$obj = $this->fetch_object($resql);
-			$this->free($resql);
-			if ($obj && (int) $obj->lockstatus === 1) {
-				return 1;
-			}
-			if (microtime(true) >= $endtime) {
-				return 0;
-			}
-			usleep(100000);
-		}
-	}
-
-	/**
 	 * Prepare a SQL statement for execution (PostgreSQL prepared statement).
 	 *
 	 * The portable '?' placeholders are translated to PostgreSQL's $1, $2, ... form

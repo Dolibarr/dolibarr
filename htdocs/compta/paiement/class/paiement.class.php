@@ -463,17 +463,6 @@ class Paiement extends CommonObject
 
 		$this->db->begin();
 
-		// Get a lock on the payment ref generation, so that 2 payments created at the same moment
-		// can not receive the same reference (the numbering is based on MAX(ref) + 1, see #38627)
-		$lockresult = $this->db->lockForTransaction('paiement_ref_'.$conf->entity);
-		if ($lockresult <= 0) {
-			$langs->load("errors");
-			$this->error = $langs->trans('ErrorFailedToLockPaymentRef');
-			$this->errors[] = $this->error;
-			$this->db->rollback();
-			return -1;
-		}
-
 		$this->ref = $this->getNextNumRef(is_object($thirdparty) ? $thirdparty : '');
 
 		if (empty($this->ref_ext)) {

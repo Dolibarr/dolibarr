@@ -545,16 +545,6 @@ interface Database
 	// phpcs:enable
 
 	/**
-	 * Take a named lock, shared by all the sessions of the database, and keep it until the end of the current SQL transaction.
-	 * The lock is released automatically by the final commit or rollback. A transaction must be opened with begin() before.
-	 *
-	 * @param	string	$lockname	Name of the lock
-	 * @param	int		$timeout	Max time to wait for the lock, in seconds
-	 * @return	int					1 if lock acquired (or not supported by the database), 0 if lock not acquired before timeout, -1 if error
-	 */
-	public function lockForTransaction($lockname, $timeout = 10);
-
-	/**
 	 * Prepare a SQL statement for execution. Use '?' as the placeholder for every bound value.
 	 *
 	 * @param	string	$sql	SQL query with '?' placeholders
