@@ -27,6 +27,7 @@ NotPossibleForThisStatusOfWithdrawReceiptORLine=Not yet possible. Withdraw statu
 NbOfInvoiceToWithdraw=No. of qualified customer invoices with waiting direct debit order
 NbOfInvoiceToWithdrawWithInfo=No. of customer invoice with direct debit payment orders having defined bank account information
 NbOfInvoiceToPayByBankTransfer=No. of qualified supplier invoices waiting for a payment by credit transfer
+WithdrawRequestsOfOtherEntitiesExcluded=%s pending request(s) belong to other entities sharing their invoices with this one. They are not listed here and cannot be part of an order made from this entity, because the payment is recorded in the entity of the order. Create their order from their own entity.
 SupplierInvoiceWaitingWithdraw=Vendor invoice waiting for payment by credit transfer
 InvoiceWaitingWithdraw=Invoice waiting for direct debit
 InvoiceWaitingPaymentByBankTransfer=Invoice waiting for credit transfer

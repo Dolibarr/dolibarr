@@ -98,6 +98,38 @@ class LoanTest extends CommonClassTest
 	}
 
 	/**
+	 * testLoanBalloonGreaterThanCapital
+	 *
+	 * @param	int		$id		Id of loan
+	 * @return	void
+	 *
+	 * @depends	testLoanCreate
+	 * The depends says test is run only if previous is ok
+	 */
+	public function testLoanBalloonGreaterThanCapital($id)
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$localobject = new Loan($db);
+		$localobject->initAsSpecimen();
+		$localobject->balloon_amount = (float) $localobject->capital + 1;
+		$this->assertLessThan(0, $localobject->create($user), 'Create must refuse a balloon greater than the capital');
+
+		$localobject = new Loan($db);
+		$localobject->fetch($id);
+		$localobject->balloon_amount = (float) $localobject->capital + 1;
+		$this->assertLessThan(0, $localobject->update($user), 'Update must refuse a balloon greater than the capital');
+
+		// Equal to the capital is an interest-only loan
+		$localobject->balloon_amount = (float) $localobject->capital;
+		$this->assertGreaterThan(0, $localobject->update($user), 'Update must accept a balloon equal to the capital');
+	}
+
+	/**
 	 * testLoanOther
 	 *
 	 * @param	Loan	$localobject	Loan
