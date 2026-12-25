@@ -1444,6 +1444,22 @@ function sanitizeVal($out = '', $check = 'alphanohtml', $filter = null, $options
 	if ($out === null) {
 		$out = '';
 	}
+	// If the check is a scalar check but the value is an array (param sent as name[] or name[key]), we sanitize each
+	// key and value recursively with the same check, so no unsanitized raw array can reach the caller while callers
+	// that read an array with a scalar check (GETPOST('receiver', 'alphawithlgt'), GETPOST('xxx') on a multiselect...)
+	// and nested arrays read with 'array' (sub-arrays are sanitized with 'alphanohtml') keep working.
+	if (is_array($out) && in_array($check, array('aZ', 'aZ09', 'aZ09arobase', 'aZ09comma', 'alpha', 'alphanohtml', 'alphanohtmlquote', 'alphawithlgt'))) {
+		$outarray = array();
+		foreach ($out as $key => $val) {
+			if (!is_int($key)) {
+				// @phan-suppress-next-line UnknownSanitizeType
+				$key = sanitizeVal((string) $key, $check, $filter, $options);
+			}
+			// @phan-suppress-next-line UnknownSanitizeType
+			$outarray[$key] = sanitizeVal($val, $check, $filter, $options);
+		}
+		return $outarray;
+	}
 	switch ($check) {
 		case 'none':
 		case 'password':
@@ -7304,8 +7320,8 @@ function dol_textishtml($msg, $option = 0)
 			return true; // must accept <a href="http://example.com/aaa.png" />
 		} elseif (preg_match('/<h[0-9]>/i', $msg)) {
 			return true;
-		} elseif (preg_match('/&[A-Z0-9]{1,6};/i', $msg)) {
-			// TODO If content is 'A link https://aaa?param=abc&amp;param2=def', it return true but must be false
+		} elseif (preg_match('/&(?!amp;)[A-Z0-9]{1,6};/i', $msg)) {
+			// The '&amp;' entity alone is not a markup signal: a plain text with an escaped ampersand must stay a plain text
 			return true; // Html entities names (http://www.w3schools.com/tags/ref_entities.asp)
 		} elseif (preg_match('/&#[0-9]{2,3};/i', $msg)) {
 			return true; // Html entities numbers (http://www.w3schools.com/tags/ref_entities.asp)

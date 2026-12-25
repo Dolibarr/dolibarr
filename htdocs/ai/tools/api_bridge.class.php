@@ -122,6 +122,7 @@ class ToolApiBridge extends McpTool
 		'partnerships' => array('thirdparty', 'commercial'),
 		'multicurrencies' => array('billing', 'reporting'),
 		'websites' => array('commercial'),
+		'mailings' => array('commercial', 'thirdparty'),
 		'users' => array('thirdparty', 'project')
 	);
 
@@ -144,7 +145,8 @@ class ToolApiBridge extends McpTool
 		'workstations' => array('index'),
 		'knowledgemanagement' => array('index'),
 		'partnerships' => array('index'),
-		'websites' => array('index', 'indexAllPages')
+		'websites' => array('index', 'indexAllPages'),
+		'mailings' => array('index')
 	);
 
 	/**
@@ -2420,6 +2422,58 @@ class ToolApiBridge extends McpTool
 				)
 			)
 		);
+
+		// Mass emailings. Only the content of drafts is written: validation, recipients, deletion and sending stay in the hands of the user.
+		$mailingfrom = $this->setupValue('MAILING_EMAIL_FROM');
+		$mailingfields = array(
+			'title' => "Internal title of the emailing, not seen by the recipients.",
+			'sujet' => "Subject of the email.",
+			'body' => "Body of the email, in HTML or plain text. Scripts and javascript events are removed. It may contain substitution variables such as __FIRSTNAME__ or __LASTNAME__.",
+			'email_from' => "Email address of the sender.",
+			'email_replyto' => "Email address for the replies.",
+			'email_errorsto' => "Email address that receives the delivery errors."
+		);
+		$this->enrichments['mailings'] = array(
+			'label' => 'mass emailings',
+			'element' => 'mailing',
+			'langs' => array('mails'),
+			'keys' => array('Mailing', 'EMailings'),
+			'synonyms' => array('mailing', 'emailing', 'mass email', 'newsletter'),
+			'methods' => array(
+				'index' => array(
+					'default_properties' => 'id,title,sujet,status,email_from,nbemail,date_creation,date_envoi',
+					'description' => "Mass emailings: title, subject (sujet), sender, number of recipients (nbemail). Statuses: 0 draft, 1 validated, 2 sent partially, 3 sent completely. In sqlfilters the title is t.titre and the status is t.statut, e.g. \"(t.titre:like:'%news%') AND (t.statut:=:0)\". Other useful fields: t.sujet, t.date_creation, t.date_envoi (sending date).",
+					'params' => array(
+						'fk_projects' => "Rowids of projects, separated by commas, to restrict the list to their emailings.",
+						'pagination_data' => "Set to true to get {data, pagination:{total,page,page_count,limit}} instead of a bare list."
+					),
+					'right' => array('mailing', 'lire')
+				),
+				'get' => array(
+					'description' => "One mass emailing, with its body, by its rowid.",
+					'params' => array('id' => "Rowid of the mass emailing."),
+					'right' => array('mailing', 'lire')
+				),
+				'post' => array(
+					'suffix' => 'create',
+					'description' => "Create a DRAFT mass emailing. Give title, sujet (subject) and body (HTML or plain text). It has no recipient and nothing is validated or sent: the user does it in Dolibarr. The user confirms before anything is written.",
+					'write' => array(
+						'preview' => 'AIPreviewCreateMailing',
+						'required' => ($mailingfrom === '' ? array('title', 'sujet', 'body', 'email_from') : array('title', 'sujet', 'body')),
+						'object' => 'Mailing',
+						'args' => array('title', 'sujet'),
+						'defaults' => ($mailingfrom === '' ? array() : array('email_from' => $mailingfrom)),
+						'right' => array('mailing', 'creer')
+					),
+					'params' => array_merge($mailingfields, array('email_from' => "Email address of the sender.".($mailingfrom === '' ? '' : " Omit for the default sender of the setup.")))
+				),
+				'put' => $this->updateMethod('mass emailing', 'Mailing', array('mailing', 'creer'), $mailingfields, '')
+			)
+		);
+		// Once validated, an emailing may be being sent: its content is changed only on a draft
+		$this->enrichments['mailings']['methods']['put']['description'] .= " Only a DRAFT can be changed.";
+		$this->enrichments['mailings']['methods']['put']['write']['states'] = array(0);
+		$this->enrichments['mailings']['methods']['put']['write']['state_error'] = 'AIWriteMailingNotDraft';
 
 		// Contacts (people of third parties), read side.
 		$this->enrichments['contacts'] = array(
@@ -5339,7 +5393,7 @@ class ToolApiBridge extends McpTool
 			if ($named !== '') {
 				$sql = "SELECT rowid FROM ".$this->db->prefix()."societe";
 				$sql .= " WHERE entity IN (".getEntity('societe').")";
-				$sql .= " AND (nom = '".$this->db->escape($named)."' OR code_client = '".$this->db->escape($named)."' OR code_fournisseur = '".$this->db->escape($named)."')";
+				$sql .= " AND (nom = '".$this->db->escape($named)."' OR name_alias = '".$this->db->escape($named)."' OR code_client = '".$this->db->escape($named)."' OR code_fournisseur = '".$this->db->escape($named)."')";
 				$sql .= " LIMIT 2";
 				$resql = $this->db->query($sql);
 				if ($resql && $this->db->num_rows($resql) === 1) {
@@ -5422,6 +5476,19 @@ class ToolApiBridge extends McpTool
 		}
 		if (($write['object'] ?? '') === 'Contact') {
 			$args['_name'] = trim(((string) ($args['firstname'] ?? '')).' '.((string) ($args['lastname'] ?? '')));
+		}
+
+		// Writes without an 'update' spec (kind '') never reach normaliseUpdateArgs;
+		// apply the same declared text fixes here or they silently do nothing.
+		foreach ((array) ($write['trim_fields'] ?? array()) as $field) {
+			if (isset($args[$field]) && is_string($args[$field])) {
+				$args[$field] = trim($args[$field]);
+			}
+		}
+		foreach ((array) ($write['sanitize_fields'] ?? array()) as $field => $check) {
+			if (isset($args[$field]) && is_string($args[$field]) && sanitizeVal($args[$field], $check) !== $args[$field]) {
+				throw new InvalidArgumentException('Text would be changed by API sanitization: '.$field);
+			}
 		}
 
 		return $args;
@@ -6337,6 +6404,7 @@ class ToolApiBridge extends McpTool
 			'WebsitePage' => '/website/class/websitepage.class.php',
 			'Website' => '/website/class/website.class.php',
 			'Cronjob' => '/cron/class/cronjob.class.php',
+			'Mailing' => '/comm/mailing/class/mailing.class.php',
 			'ActionComm' => '/comm/action/class/actioncomm.class.php'
 		);
 	}
@@ -6379,7 +6447,7 @@ class ToolApiBridge extends McpTool
 		}
 		require_once DOL_DOCUMENT_ROOT.$paths[$class];
 		$obj = new $class($this->db);
-		'@phan-var-force Facture|Commande|Propal|FactureFournisseur|CommandeFournisseur|SupplierProposal|Societe|Product|Contact|Project|Task|Ticket|Fichinter|Contrat|Reception|Expedition|WebsitePage|Website|Cronjob|ActionComm $obj';
+		'@phan-var-force Facture|Commande|Propal|FactureFournisseur|CommandeFournisseur|SupplierProposal|Societe|Product|Contact|Project|Task|Ticket|Fichinter|Contrat|Reception|Expedition|WebsitePage|Website|Cronjob|Mailing|ActionComm $obj';
 		if ((int) $id > 0) {
 			$found = ($obj->fetch((int) $id) > 0);
 		} elseif ($obj instanceof Contact || $obj instanceof Societe) {
@@ -6474,7 +6542,8 @@ class ToolApiBridge extends McpTool
 			'Expedition' => array('expedition', '', ''),
 			'Contrat' => array('contrat', '', ''),
 			'Fichinter' => array('ficheinter', '', ''),
-			'Website' => array('website', '', '')
+			'Website' => array('website', '', ''),
+			'Mailing' => array('mailing', '', '')
 		);
 		// A website page has no entity: it is reached through its website, as the REST class checks it.
 		if ($class === 'WebsitePage') {
@@ -6533,6 +6602,9 @@ class ToolApiBridge extends McpTool
 		}
 		if ($obj instanceof Ticket && (string) $obj->subject !== '') {
 			$parts[] = (string) $obj->subject;
+		}
+		if ($obj instanceof Mailing && (string) $obj->title !== '') {
+			$parts[] = (string) $obj->title;
 		}
 		if ($this->socidOf($obj) > 0) {
 			require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
@@ -7698,7 +7770,7 @@ class ToolApiBridge extends McpTool
 		} else {
 			$sql = "SELECT rowid FROM ".$this->db->prefix()."societe";
 			$sql .= " WHERE entity IN (".getEntity('societe').")";
-			$sql .= " AND (nom = '".$this->db->escape($said)."' OR code_fournisseur = '".$this->db->escape($said)."')";
+			$sql .= " AND (nom = '".$this->db->escape($said)."' OR name_alias = '".$this->db->escape($said)."' OR code_fournisseur = '".$this->db->escape($said)."')";
 			$sql .= " LIMIT 2";
 			$resql = $this->db->query($sql);
 			$obj = ($resql && $this->db->num_rows($resql) === 1) ? $this->db->fetch_object($resql) : null;
@@ -8518,6 +8590,9 @@ class ToolApiBridge extends McpTool
 		$kind = (string) $write['kind'];
 
 		if ($kind === 'update') {
+			if (isset($write['states']) && !in_array((int) $obj->status, (array) $write['states'], true)) {
+				return $langs->transnoentitiesnoconv((string) $write['state_error'], $label, (string) $obj->ref);
+			}
 			if (!empty($this->writeRefusedFields)) {
 				return $langs->transnoentitiesnoconv('AIWriteFieldsNotAllowed', implode(', ', $this->writeRefusedFields), implode(', ', (array) $write['fields']));
 			}
@@ -8785,10 +8860,13 @@ class ToolApiBridge extends McpTool
 			'thirdparties' => 'societe',
 			'contacts' => 'socpeople',
 			'invoices' => 'facture',
+			'supplier_invoices' => 'facture_fourn',
 			'supplierinvoices' => 'facture_fourn',
 			'orders' => 'commande',
+			'supplier_orders' => 'commande_fournisseur',
 			'supplierorders' => 'commande_fournisseur',
 			'proposals' => 'propal',
+			'supplier_proposals' => 'supplier_proposal',
 			'supplierproposals' => 'supplier_proposal',
 			'products' => 'product',
 			'contracts' => 'contrat',
@@ -8815,7 +8893,10 @@ class ToolApiBridge extends McpTool
 			'workstations' => 'workstation_workstation',
 			'socialcontributions' => 'chargesociales',
 			'variouspayments' => 'payment_various',
-			'vatdeclarations' => 'tva'
+			'vatdeclarations' => 'tva',
+			'users' => 'user',
+			'websites' => 'website',
+			'stockmovements' => 'stock_mouvement'
 		);
 
 		return $map[$key] ?? '';
@@ -9229,20 +9310,32 @@ class ToolApiBridge extends McpTool
 					// The record the user named, under its ref (a new one once
 					// validated), rather than the whole object the API returns.
 					$targetid = (int) ($args[$writemeta['target'] ?? 'id'] ?? 0);
-					$done = array('success' => true, 'id' => $targetid);
-					if ($writekind === 'payment') {
-						$done['payment_id'] = (int) $result;
+					// Some REST writes report failure without throwing: no answer, a
+					// false, a non-positive number or an array with an error.
+					// Reporting success for one would tell the user a write that
+					// did not happen went through.
+					$failed = ($result === false || $result === null
+						|| (is_numeric($result) && !is_bool($result) && (float) $result <= 0)
+						|| (is_array($output) && (isset($output['error']) || !empty($output['errors']))));
+					if ($failed) {
+						$output = array('error' => 'The write on the '.$writemeta['label'].' '.$targetid.' failed.', 'http_status' => 500);
+						dol_syslog(get_class($this).'::execute '.$name.' returned a failure without throwing: '.json_encode($result), LOG_ERR);
+					} else {
+						$done = array('success' => true, 'id' => $targetid);
+						if ($writekind === 'payment') {
+							$done['payment_id'] = (int) $result;
+						}
+						$ref = ($writekind === 'delete') ? $refbefore : $this->refOfCreatedObject((string) $writemeta['object'], $targetid);
+						// Some REST deletes answer success when core failed: check.
+						if ($writekind === 'delete' && $this->fetchRecord((string) $writemeta['object'], $targetid)) {
+							$done = array('error' => 'The '.$writemeta['label'].' '.$refbefore.' could not be deleted.', 'http_status' => 500);
+							dol_syslog(get_class($this).'::execute '.$name.' reported success but the record is still there', LOG_ERR);
+						}
+						if ($ref !== '') {
+							$done['ref'] = $ref;
+						}
+						$output = $done;
 					}
-					$ref = ($writekind === 'delete') ? $refbefore : $this->refOfCreatedObject((string) $writemeta['object'], $targetid);
-					// Some REST deletes answer success when core failed: check.
-					if ($writekind === 'delete' && $this->fetchRecord((string) $writemeta['object'], $targetid)) {
-						$done = array('error' => 'The '.$writemeta['label'].' '.$refbefore.' could not be deleted.', 'http_status' => 500);
-						dol_syslog(get_class($this).'::execute '.$name.' reported success but the record is still there', LOG_ERR);
-					}
-					if ($ref !== '') {
-						$done['ref'] = $ref;
-					}
-					$output = $done;
 				} elseif (!empty($writemeta['compact_result'])) {
 					if (!is_array($output) || (int) ($output['id'] ?? 0) !== (int) $args[$writemeta['parent']] || !is_string($output['ref'] ?? null) || $output['ref'] === '') {
 						throw new RuntimeException('The API did not return the updated record');
