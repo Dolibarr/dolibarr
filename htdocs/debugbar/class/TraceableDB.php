@@ -96,7 +96,7 @@ class TraceableDB extends DoliDB
 	 */
 	public function regexpsql($subject, $pattern, $sqlstring = 0): string
 	{
-		return $this->db->regexpsql($subject, $pattern, $sqlstring = 0);
+		return $this->db->regexpsql($subject, $pattern, $sqlstring);
 	}
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
