@@ -79,3 +79,7 @@ LOAN_ACCOUNTING_ACCOUNT_INTEREST=Account (from the Chart Of Account) to be used 
 LOAN_ACCOUNTING_ACCOUNT_INSURANCE=Account (from the Chart Of Account) to be used by default for insurance (Loan module)
 CreateCalcSchedule=Edit financial commitment
 TemplatePDFLoans=Template for loans PDF
+# Cron
+LoanCreatePaymentsOfDueTerms=Create the payments of the loan terms that are due
+LoanCreatePaymentsOfDueTermsComment=For each loan with a schedule, create the payment (and its bank transaction) of the terms that are due. Parameter: ignore the terms due more than this number of days ago (0 = no limit).
+LoanNbPaymentsCreated=%s loan payment(s) created

@@ -651,4 +651,155 @@ class LoanSchedule extends CommonObject
 
 		return $result;
 	}
+
+	/**
+	 *  Create the payments of the terms that are due, for all loans that have a schedule and are not fully paid.
+	 *  A loan is classified as paid once its last term is paid.
+	 *  CAN BE A CRON TASK
+	 *
+	 *  @param	int		$nbdaysmax	Ignore terms that were due more than this number of days ago (0=No limit)
+	 *  @return	int					0 if OK, <>0 if KO (this function is used also by cron so only 0 is OK)
+	 */
+	public function createPaymentsOfDueTerms($nbdaysmax = 30)
+	{
+		global $conf, $langs, $user;
+
+		$langs->load("loan");
+
+		$this->output = '';
+		$this->error = '';
+		$this->errors = array();
+
+		if (!isModEnabled('loan')) { // Should not happen. If module disabled, cron job should not be visible.
+			$this->output = $langs->trans('ModuleNotEnabled', $langs->transnoentitiesnoconv("Loan"));
+			return 0;
+		}
+
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
+		require_once DOL_DOCUMENT_ROOT.'/loan/class/loan.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/loan/class/paymentloan.class.php';
+
+		$nbdaysmax = (int) $nbdaysmax;
+		$tmp = dol_getdate(dol_now());
+		$startofday = dol_mktime(0, 0, 0, $tmp['mon'], $tmp['mday'], $tmp['year'], 'tzserver');
+		$endofday = dol_mktime(23, 59, 59, $tmp['mon'], $tmp['mday'], $tmp['year'], 'tzserver');
+
+		// The link to the payment is kept on the term when a payment is deleted, so a payment deleted by a user is not created again
+		$sql = "SELECT ls.rowid, ls.fk_loan, l.label, l.fk_bank";
+		$sql .= " FROM ".MAIN_DB_PREFIX."loan_schedule as ls";
+		$sql .= " INNER JOIN ".MAIN_DB_PREFIX."loan as l ON l.rowid = ls.fk_loan";
+		$sql .= " WHERE l.entity = ".((int) $conf->entity); // Do not use getEntity('loan') here, we want the batch to be on its entity only
+		$sql .= " AND l.paid <> ".((int) Loan::STATUS_PAID);
+		$sql .= " AND (ls.fk_bank IS NULL OR ls.fk_bank = 0)";
+		$sql .= " AND (ls.fk_payment_loan IS NULL OR ls.fk_payment_loan = 0)";
+		$sql .= " AND ls.datep <= '".$this->db->idate($endofday)."'";
+		if ($nbdaysmax > 0) {
+			$sql .= " AND ls.datep >= '".$this->db->idate(dol_time_plus_duree($startofday, -$nbdaysmax, 'd'))."'";
+		}
+		$sql .= " ORDER BY ls.fk_loan, ls.datep, ls.rowid";
+
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			return 1;
+		}
+
+		$nbok = 0;
+		while ($obj = $this->db->fetch_object($resql)) {
+			$term = new LoanSchedule($this->db);
+			if ($term->fetch($obj->rowid) <= 0) {
+				$this->errors[] = $obj->label.': '.$term->error;
+				continue;
+			}
+			if ($term->createPayment($user, (int) $obj->fk_bank, (string) $obj->label) > 0) {
+				$nbok++;
+			} else {
+				$this->errors[] = $obj->label.' ('.dol_print_date($term->datep, 'day').'): '.$term->error;
+			}
+		}
+		$this->db->free($resql);
+
+		$this->output = $langs->trans('LoanNbPaymentsCreated', $nbok);
+		if (count($this->errors) > 0) {
+			$this->error = implode(', ', $this->errors);
+			dol_syslog(__METHOD__.' '.$this->error, LOG_ERR);
+			return 1;
+		}
+
+		return 0;
+	}
+
+	/**
+	 *  Create the payment of this term, on its due date and with its amounts, and classify the loan as paid if no term remains unpaid
+	 *
+	 *  @param	User	$user			User that creates the payment
+	 *  @param	int		$accountid		Id of the bank account to debit
+	 *  @param	string	$label			Label of the loan
+	 *  @return	int						Id of the payment if OK, <0 if KO
+	 */
+	private function createPayment($user, $accountid, $label)
+	{
+		global $langs;
+
+		require_once DOL_DOCUMENT_ROOT.'/loan/class/loan.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/loan/class/paymentloan.class.php';
+
+		if (isModEnabled("bank") && $accountid <= 0) {
+			$this->error = $langs->transnoentitiesnoconv("ErrorFieldRequired", $langs->transnoentitiesnoconv("BankAccount"));
+			return -1;
+		}
+
+		$this->db->begin();
+
+		$payment = new PaymentLoan($this->db);
+		$payment->chid = $this->fk_loan;
+		$payment->datep = $this->datep;
+		$payment->label = $label;
+		$payment->amount_capital = $this->amount_capital;
+		$payment->amount_insurance = $this->amount_insurance;
+		$payment->amount_interest = $this->amount_interest;
+		$payment->paymenttype = $this->fk_typepayment;
+
+		$result = $payment->create($user);
+		if ($result > 0) {
+			// @phan-suppress-next-line PhanPluginSuspiciousParamOrder
+			$result = $payment->addPaymentToBank($user, $this->fk_loan, 'payment_loan', '(LoanPayment)', $accountid, '', '');
+		}
+		if ($result <= 0) {
+			$this->error = ($payment->error ? $payment->error : $langs->transnoentitiesnoconv('ErrorNoPaymentDefined'));
+			$this->db->rollback();
+			return -1;
+		}
+
+		$this->fk_bank = $payment->fk_bank;
+		$this->fk_payment_loan = $payment->id;
+		if ($this->update($user) <= 0) {
+			$this->error = $this->errorsToString();
+			$this->db->rollback();
+			return -1;
+		}
+
+		// A term is unpaid when it has no bank line, or no payment if the module bank is disabled
+		$sql = "SELECT COUNT(rowid) as nb FROM ".MAIN_DB_PREFIX."loan_schedule";
+		$sql .= " WHERE fk_loan = ".((int) $this->fk_loan);
+		$sql .= " AND (".(isModEnabled("bank") ? "fk_bank IS NULL OR fk_bank = 0" : "fk_payment_loan IS NULL OR fk_payment_loan = 0").")";
+		$resql = $this->db->query($sql);
+		$obj = ($resql ? $this->db->fetch_object($resql) : null);
+		if (!$obj) {
+			$this->error = $this->db->lasterror();
+			$this->db->rollback();
+			return -1;
+		}
+		if ((int) $obj->nb == 0) {
+			$loan = new Loan($this->db);
+			if ($loan->fetch($this->fk_loan) <= 0 || $loan->setPaid($user) <= 0) {
+				$this->error = $loan->error;
+				$this->db->rollback();
+				return -1;
+			}
+		}
+
+		$this->db->commit();
+		return $payment->id;
+	}
 }

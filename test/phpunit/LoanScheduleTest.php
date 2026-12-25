@@ -270,4 +270,135 @@ class LoanScheduleTest extends CommonClassTest
 		print __METHOD__." id=".$id." result=".$result."\n";
 		return $result;
 	}
+
+	/**
+	 * Count the payments of a loan, and the terms of its schedule that are linked to a payment and to its bank line
+	 *
+	 * @param	DoliDB	$db			Database handler
+	 * @param	int		$loanid		Loan ID
+	 * @return	int[]				Number of payments, number of terms correctly linked
+	 */
+	private function countPayments($db, $loanid)
+	{
+		$counts = array();
+		$sql = "SELECT COUNT(p.rowid) as nb, COUNT(ls.rowid) as nblinked";
+		$sql .= " FROM ".MAIN_DB_PREFIX."payment_loan as p";
+		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."loan_schedule as ls ON ls.fk_payment_loan = p.rowid AND ls.fk_bank = p.fk_bank AND ls.datep = p.datep AND p.fk_bank > 0";
+		$sql .= " WHERE p.fk_loan = ".((int) $loanid);
+		$resql = $db->query($sql);
+		$this->assertNotFalse($resql, $db->lasterror());
+		$obj = $db->fetch_object($resql);
+		$counts[] = (int) $obj->nb;
+		$counts[] = (int) $obj->nblinked;
+
+		return $counts;
+	}
+
+	/**
+	 * testLoanScheduleCreatePaymentsOfDueTerms
+	 *
+	 * @return void
+	 */
+	public function testLoanScheduleCreatePaymentsOfDueTerms()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		require_once dirname(__FILE__).'/../../htdocs/core/lib/date.lib.php';
+		require_once dirname(__FILE__).'/../../htdocs/compta/bank/class/account.class.php';
+		require_once dirname(__FILE__).'/../../htdocs/loan/class/paymentloan.class.php';
+
+		if (!isModEnabled('bank')) {
+			$this->markTestSkipped('module bank must be enabled');
+		}
+
+		$typepaymentid = dol_getIdFromCode($db, 'PRE', 'c_paiement', 'code', 'id', 1);
+		$now = dol_now();
+
+		$account = new Account($db);
+		$account->initAsSpecimen();
+		$account->ref = 'LOAN'.dol_print_date($now, '%H%M%S');
+		$account->label = $account->ref;
+		$account->date_solde = $now;
+		$accountid = $account->create($user);
+		$this->assertGreaterThan(0, $accountid, $account->errorsToString());
+
+		// One term too old for the limit of 30 days, two terms due (one of them today), one term to come
+		$loan = new Loan($db);
+		$loan->initAsSpecimen();
+		$loan->fk_bank = $accountid;
+		$loanid = $loan->create($user);
+		$this->assertGreaterThan(0, $loanid, $loan->errorsToString());
+		$termids = array();
+		foreach (array(-60, -29, 0, 5) as $nbdays) {
+			$term = new LoanSchedule($db);
+			$term->fk_loan = $loanid;
+			$term->datep = dol_time_plus_duree($now, $nbdays, 'd');
+			$term->amount_capital = 100;
+			$term->amount_insurance = 5;
+			$term->amount_interest = 10;
+			$term->fk_typepayment = $typepaymentid;
+			$termids[$nbdays] = $term->create($user);
+			$this->assertGreaterThan(0, $termids[$nbdays], $term->errorsToString());
+		}
+
+		$cron = new LoanSchedule($db);
+		$this->assertSame(0, $cron->createPaymentsOfDueTerms(30), $cron->error);
+		$this->assertSame(array(2, 2), $this->countPayments($db, $loanid), 'Only the terms due within the limit must be paid');
+		$this->assertEqualsWithDelta(-230.0, (float) $account->solde(0), 0.00001);
+		$loan->fetch($loanid);
+		$this->assertEquals(Loan::STATUS_STARTED, $loan->paid);
+
+		// A second run must not pay the same terms again
+		$this->assertSame(0, $cron->createPaymentsOfDueTerms(30), $cron->error);
+		$this->assertSame(array(2, 2), $this->countPayments($db, $loanid));
+
+		// A payment deleted by a user must not be created again
+		$term = new LoanSchedule($db);
+		$term->fetch($termids[0]);
+		$payment = new PaymentLoan($db);
+		$payment->fetch($term->fk_payment_loan);
+		$this->assertGreaterThan(0, $payment->delete($user), $payment->errorsToString());
+		$this->assertSame(0, $cron->createPaymentsOfDueTerms(30), $cron->error);
+		$this->assertSame(array(1, 1), $this->countPayments($db, $loanid));
+
+		// Without limit, the old term is paid too, but the loan still has unpaid terms
+		$this->assertSame(0, $cron->createPaymentsOfDueTerms(0), $cron->error);
+		$this->assertSame(array(2, 2), $this->countPayments($db, $loanid));
+		$loan->fetch($loanid);
+		$this->assertEquals(Loan::STATUS_STARTED, $loan->paid);
+
+		// The loan is classified as paid with its last term
+		$loan2 = new Loan($db);
+		$loan2->initAsSpecimen();
+		$loan2->fk_bank = $accountid;
+		$loan2id = $loan2->create($user);
+		$term = new LoanSchedule($db);
+		$term->fk_loan = $loan2id;
+		$term->datep = $now;
+		$term->amount_capital = 100;
+		$term->amount_insurance = 0;
+		$term->amount_interest = 0;
+		$term->fk_typepayment = $typepaymentid;
+		$this->assertGreaterThan(0, $term->create($user), $term->errorsToString());
+		$this->assertSame(0, $cron->createPaymentsOfDueTerms(30), $cron->error);
+		$loan2->fetch($loan2id);
+		$this->assertEquals(Loan::STATUS_PAID, $loan2->paid);
+
+		// A loan without bank account is reported as an error, and nothing is created for it
+		$loan3 = new Loan($db);
+		$loan3->initAsSpecimen();
+		$loan3->fk_bank = 0;
+		$loan3id = $loan3->create($user);
+		$term->fk_loan = $loan3id;
+		$term->fk_bank = 0;
+		$term->fk_payment_loan = 0;
+		$this->assertGreaterThan(0, $term->create($user), $term->errorsToString());
+		$this->assertNotSame(0, $cron->createPaymentsOfDueTerms(30));
+		$this->assertNotEmpty($cron->error);
+		$this->assertSame(array(0, 0), $this->countPayments($db, $loan3id));
+	}
 }
