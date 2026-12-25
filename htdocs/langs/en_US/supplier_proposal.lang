@@ -56,3 +56,5 @@ AllPriceRequests=All requests
 TypeContact_supplier_proposal_external_SHIPPING=Vendor contact for delivery
 TypeContact_supplier_proposal_external_BILLING=Vendor contact for billing
 TypeContact_supplier_proposal_external_SERVICE=Representative following-up proposal
+TypeContact_supplier_proposal_external_CUSTOMER=Vendor contact for pricing and quotation
+TypeContact_supplier_proposal_internal_SALESREPFOLL=Pricing and quotation manager

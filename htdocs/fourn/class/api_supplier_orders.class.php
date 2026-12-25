@@ -23,6 +23,7 @@ use Luracast\Restler\RestException;
 
 require_once DOL_DOCUMENT_ROOT.'/fourn/class/fournisseur.commande.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
 
 /**
  * API class for supplier orders
@@ -63,7 +64,7 @@ class SupplierOrders extends DolibarrApi
 	 *
 	 * @since	6.0.0	Initial implementation
 	 *
-	 * @param	int		$id ID of supplier order
+	 * @param	int		$id ID of supplier order (use 0 to get a specimen record)
 	 * @return	array|mixed data without useless information
 	 *
 	 * @throws	RestException
@@ -74,12 +75,16 @@ class SupplierOrders extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->order->fetch($id);
-		if (!$result) {
+		if ($id == 0) {
+			$result = $this->order->initAsSpecimen();
+		} else {
+			$result = $this->order->fetch($id);
+		}
+		if ($result <= 0) {
 			throw new RestException(404, 'Supplier order not found');
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('fournisseur', $this->order->id, 'commande_fournisseur', 'commande')) {
+		if (!DolibarrApi::_checkAccessToResource('fournisseur', $this->order->id, 'commande_fournisseur', 'commande') && $id > 0) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
@@ -96,6 +101,7 @@ class SupplierOrders extends DolibarrApi
 	 * @since	12.0.0	Added product_ids parameter
 	 * @since	19.0.0	Added sqlfilterlines and properties parameters
 	 * @since	21.0.0	Added pagination_data parameter
+	 * @since	25.0.0	Parameter count
 	 *
 	 * @param string	$sortfield		  Sort field
 	 * @param string	$sortorder		  Sort order
@@ -108,13 +114,14 @@ class SupplierOrders extends DolibarrApi
 	 * @param string    $sqlfilterlines   Other criteria to filter answers separated by a comma. Syntax example "(tl.fk_product:=:'17') and (tl.price:<:'250')"
 	 * @param string    $properties		  Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool      $pagination_data  If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
+	 * @param int		$count			Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return array                      Array of order objects
-	 * @phan-return CommandeFournisseur[]|array{data:CommandeFournisseur[],pagination:array{total:int,page:int,page_count:int,limit:int}}
-	 * @phpstan-return CommandeFournisseur[]|array{data:CommandeFournisseur[],pagination:array{total:int,page:int,page_count:int,limit:int}}
+	 * @phan-return CommandeFournisseur[]|array{data:CommandeFournisseur[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
+	 * @phpstan-return CommandeFournisseur[]|array{data:CommandeFournisseur[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
 	 *
 	 * @throws RestException
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $thirdparty_ids = '', $product_ids = '', $status = '', $sqlfilters = '', $sqlfilterlines = '', $properties = '', $pagination_data = false)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $thirdparty_ids = '', $product_ids = '', $status = '', $sqlfilters = '', $sqlfilterlines = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		if (!DolibarrApiAccess::$user->hasRight("fournisseur", "commande", "lire")) {
 			throw new RestException(403);
@@ -205,6 +212,11 @@ class SupplierOrders extends DolibarrApi
 		//this query will return total supplier orders with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
 
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
+
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
 			if ($page < 0) {
@@ -229,7 +241,12 @@ class SupplierOrders extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve supplier order list : '.$this->db->lasterror());
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('t' => 'commande_fournisseur', 'ef' => 'commande_fournisseur_extrafields'));
+			if ($errorcol !== '') {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
+			dol_syslog(__METHOD__.' SQL error when retrieving supplier order list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieve supplier order list');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
@@ -347,6 +364,18 @@ class SupplierOrders extends DolibarrApi
 				$this->order->context['caller'] = sanitizeVal($request_data['caller'], 'aZ09');
 				continue;
 			}
+			if ($field == 'socid' && (int) $value != $this->order->socid) {
+				// Check access to the new thirdparty to avoid a cross-customer supplier order reassignment
+				$new_socid = (int) $value;
+				$thirdparty = new Societe($this->db);
+				$result = $thirdparty->fetch($new_socid);
+				if ($result < 1) {
+					throw new RestException(404, 'Thirdparty with id='.$new_socid.' not found or not allowed');
+				}
+				if (!DolibarrApi::_checkAccessToResource('societe', $new_socid)) {
+					throw new RestException(403, 'Access to new thirdparty='.$new_socid.' is not allowed for login '.DolibarrApiAccess::$user->login);
+				}
+			}
 			if ($field == 'array_options' && is_array($value)) {
 				foreach ($value as $index => $val) {
 					$this->order->array_options[$index] = $this->_checkValExtrafieldsForAPI($index, $val, $this->order);
@@ -422,7 +451,7 @@ class SupplierOrders extends DolibarrApi
 			$request_data->origin_id,
 			// -1 is the "append at the end" value of addline(). An absent rang is null, which empty() turns into 0,
 			// so without this every line added through the API is stored with rang 0 instead of being appended.
-			isset($request_data->rang) ? $request_data->rang : -1,
+			$request_data->rang ?? -1,
 			$request_data->special_code
 		);
 
@@ -711,6 +740,7 @@ class SupplierOrders extends DolibarrApi
 	 *
 	 * @url	POST {id}/contact/{contactid}/{type}/{source}
 	 *
+	 * @throws RestException 400
 	 * @throws RestException 401
 	 * @throws RestException 404
 	 */
@@ -736,7 +766,7 @@ class SupplierOrders extends DolibarrApi
 		}
 
 		if ($result == 0) {
-			throw new RestException(304, 'contact already added');
+			throw new RestException(400, 'Contact already linked to the order, or type/source not valid for a supplier order');
 		}
 
 		return array(
@@ -1110,7 +1140,7 @@ class SupplierOrders extends DolibarrApi
 	 */
 	public function makeOrder($id, $date, $method, $comment = '')
 	{
-		if (!DolibarrApiAccess::$user->hasRight("fournisseur", "commande", "creer") && !DolibarrApiAccess::$user->hasRight("supplier_order", "creer")) {
+		if (!DolibarrApiAccess::$user->hasRight("fournisseur", "commande", "commander")) {
 			throw new RestException(403);
 		}
 		$result = $this->order->fetch($id);

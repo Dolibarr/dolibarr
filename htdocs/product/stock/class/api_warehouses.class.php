@@ -62,12 +62,11 @@ class Warehouses extends DolibarrApi
 	 *
 	 * @since	5.0.0	Initial implementation
 	 *
-	 * @param	int		$id				ID of warehouse
+	 * @param	int		$id				ID of warehouse (use 0 to get a specimen record)
 	 * @return	Object					Object with cleaned properties
 	 *
 	 * @url	GET {id}
 	 *
-	 * @throws RestException 400 Bad Request
 	 * @throws RestException 403 Not allowed
 	 * @throws RestException 404 Not found
 	 */
@@ -77,9 +76,10 @@ class Warehouses extends DolibarrApi
 			throw new RestException(403);
 		}
 		if ($id == 0) {
-			throw new RestException(400, 'No warehouse with id=0 can exist');
+			$result = $this->warehouse->initAsSpecimen();
+		} else {
+			$result = $this->warehouse->fetch($id);
 		}
-		$result = $this->warehouse->fetch($id);
 		if (!$result) {
 			throw new RestException(404, 'warehouse not found');
 		}
@@ -98,6 +98,7 @@ class Warehouses extends DolibarrApi
 	 *
 	 * @since	4.0.0	Initial implementation
 	 * @since	23.0.0	Data pagination
+	 * @since	25.0.0	Parameter count
 	 *
 	 * @param string	$sortfield			Sort field
 	 * @param string	$sortorder			Sort order
@@ -107,9 +108,10 @@ class Warehouses extends DolibarrApi
 	 * @param string	$sqlfilters			Other criteria to filter answers separated by a comma. Syntax example "(t.label:like:'WH-%') and (t.date_creation:>:'20160101')"
 	 * @param string	$properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool		$pagination_data	If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
+	 * @param int		$count				Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return array						Array of warehouse objects
-	 * @phan-return Entrepot[]
-	 * @phpstan-return Entrepot[]
+	 * @phan-return Entrepot[]|array{count:int}
+	 * @phpstan-return Entrepot[]|array{count:int}
 	 *
 	 * @url	GET
 	 *
@@ -117,7 +119,7 @@ class Warehouses extends DolibarrApi
 	 * @throws RestException 403 Not allowed
 	 * @throws RestException 500 Internal Server Error
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $category = 0, $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $category = 0, $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		$obj_ret = array();
 
@@ -143,10 +145,19 @@ class Warehouses extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('t' => 'entrepot', 'ef' => 'entrepot_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
+			}
 		}
 
 		//this query will return total warehouses with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -172,7 +183,8 @@ class Warehouses extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve warehouse list : '.$this->db->lasterror());
+			dol_syslog(__METHOD__.' SQL error when retrieving warehouse list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving warehouse list');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)

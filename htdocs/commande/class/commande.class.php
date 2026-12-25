@@ -734,7 +734,8 @@ class Commande extends CommonOrder
 			$this->oldcopy = clone $this;
 
 			// If stock is decremented on validate order, we must reincrement it
-			if (isModEnabled('stock') && getDolGlobalInt('STOCK_CALCULATE_ON_VALIDATE_ORDER') == 1) {
+			// except if the order was canceled, because canceling already reincremented it
+			if ($this->status != self::STATUS_CANCELED && isModEnabled('stock') && getDolGlobalInt('STOCK_CALCULATE_ON_VALIDATE_ORDER') == 1) {
 				$result = 0;
 
 				require_once DOL_DOCUMENT_ROOT.'/product/stock/class/mouvementstock.class.php';
@@ -788,11 +789,14 @@ class Commande extends CommonOrder
 	 *	Function used when order is reopend after being closed.
 	 *
 	 *	@param      User	$user       Object user that change status
+	 *	@param		int		$idwarehouse	Warehouse ID to use for stock change (only when STOCK_CALCULATE_ON_VALIDATE_ORDER is on and the order was canceled)
 	 *	@return     int         		Return integer <0 if KO, 0 if nothing is done, >0 if OK
 	 */
-	public function set_reopen($user)
+	public function set_reopen($user, $idwarehouse = -1)
 	{
 		// phpcs:enable
+		global $langs;
+
 		$error = 0;
 
 		if ($this->status != self::STATUS_CANCELED && $this->status != self::STATUS_CLOSED) {
@@ -810,12 +814,42 @@ class Commande extends CommonOrder
 		dol_syslog(get_class($this)."::set_reopen", LOG_DEBUG);
 		$resql = $this->db->query($sql);
 		if ($resql) {
-			// Call trigger
-			$result = $this->call_trigger('ORDER_REOPEN', $user);
-			if ($result < 0) {
-				$error++;
+			// If stock was reincremented when the order was canceled, we must decrement it again, except
+			// if no warehouse was provided (then no stock movement can be recorded, like for setDraft() or delete()).
+			// If the order was closed, no stock movement was done on close, so there is nothing to do.
+			if ($this->status == self::STATUS_CANCELED && isModEnabled('stock') && getDolGlobalInt('STOCK_CALCULATE_ON_VALIDATE_ORDER') == 1 && $idwarehouse > 0) {
+				require_once DOL_DOCUMENT_ROOT.'/product/stock/class/mouvementstock.class.php';
+				$langs->load("agenda");
+
+				if (empty($this->lines)) {
+					$this->fetch_lines();
+				}
+
+				$num = count($this->lines);
+				for ($i = 0; $i < $num; $i++) {
+					if ($this->lines[$i]->fk_product > 0) {
+						$mouvP = new MouvementStock($this->db);
+						$mouvP->origin = &$this;
+						$mouvP->setOrigin($this->element, $this->id);
+						// We decrement stock of product (and sub-products). Price is 0, we don't want WAP to be changed
+						$result = $mouvP->livraison($user, $this->lines[$i]->fk_product, $idwarehouse, $this->lines[$i]->qty, 0, $langs->transnoentitiesnoconv("OrderReopenedInDolibarr", $this->ref));
+						if ($result < 0) {
+							$error++;
+							$this->setErrorsFromObject($mouvP);
+							break;
+						}
+					}
+				}
 			}
-			// End call triggers
+
+			if (!$error) {
+				// Call trigger
+				$result = $this->call_trigger('ORDER_REOPEN', $user);
+				if ($result < 0) {
+					$error++;
+				}
+				// End call triggers
+			}
 		} else {
 			$error++;
 			$this->error = $this->db->lasterror();
@@ -1018,7 +1052,9 @@ class Commande extends CommonOrder
 
 		// Multicurrency (test on $this->multicurrency_tx because we should take the default rate only if not using origin rate)
 		if (!empty($this->multicurrency_code) && empty($this->multicurrency_tx)) {
-			list($this->fk_multicurrency, $this->multicurrency_tx) = MultiCurrency::getIdAndTxFromCode($this->db, $this->multicurrency_code, $date);
+			$tmparray = MultiCurrency::getIdAndTxFromCode($this->db, $this->multicurrency_code, $date);
+			$this->fk_multicurrency = $tmparray[0];
+			$this->multicurrency_tx = $tmparray[1];
 		} else {
 			$this->fk_multicurrency = MultiCurrency::getIdFromCode($this->db, $this->multicurrency_code);
 		}
@@ -1504,6 +1540,9 @@ class Commande extends CommonOrder
 			$line->origin           = $object->element;
 			$line->origin_id        = $object->lines[$i]->id;
 
+			// Keep the extra parameters of the original line (for example the options of subtotal lines)
+			$line->extraparams      = $object->lines[$i]->extraparams;
+
 			// get extrafields from original line
 			$object->lines[$i]->fetch_optionals();
 			foreach ($object->lines[$i]->array_options as $options_key => $value) {
@@ -1679,8 +1718,10 @@ class Commande extends CommonOrder
 				return -1;
 			}
 
-			foreach ($items as list($line, $productsupplier)) {
-				$tva_tx = get_default_tva($order->thirdparty, $mysoc, $line->fk_product, $productsupplier->product_fourn_price_id);
+			foreach ($items as $tmparray) {
+				$line = $tmparray[0];
+				$productsupplier = $tmparray[1];
+				$tva_tx =get_default_tva($order->thirdparty, $mysoc, $line->fk_product, $productsupplier->product_fourn_price_id);
 				$localtax1_tx = get_localtax($tva_tx, 1, $mysoc, $order->thirdparty);
 				$localtax2_tx = get_localtax($tva_tx, 2, $mysoc, $order->thirdparty);
 				$ret = $order->addline($line->desc, $productsupplier->fourn_unitprice, $line->qty, $tva_tx, $localtax1_tx, $localtax2_tx, $line->fk_product, $productsupplier->product_fourn_price_id, $productsupplier->ref_supplier, (float) $productsupplier->fourn_remise_percent, 'HT', 0, $line->product_type, 0, 0, null, null, array(), $line->fk_unit, 0, $this->element, $line->id);
@@ -1794,7 +1835,7 @@ class Commande extends CommonOrder
 			}
 			$txlocaltax1 = price2num($txlocaltax1);
 			$txlocaltax2 = price2num($txlocaltax2);
-			if ($price_base_type == 'HT') {
+			if ($price_base_type != 'TTC') {
 				$pu = $pu_ht;
 			} else {
 				$pu = $pu_ttc;
@@ -2261,7 +2302,7 @@ class Commande extends CommonOrder
 				}
 				return 1;
 			} else {
-				$this->error = 'Order with id '.$id.' not found sql='.$sql;
+				$this->error = 'Order with id '.$id.' not found';
 				return 0;
 			}
 		} else {

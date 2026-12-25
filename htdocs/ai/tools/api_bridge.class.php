@@ -75,6 +75,11 @@ class ToolApiBridge extends McpTool
 	 * carry this vocabulary — anything else gets every bridge tool filtered
 	 * out of the prompt. Endpoints absent from this map (external modules)
 	 * fall back to all categories so they stay selectable.
+	 * A query naming objects is narrowed first to their tools: give its $enrichments entry 'langs', 'keys' and 'synonyms' (classifyQueryObjects()),
+	 * and 'combines' (object found => keys) when another object plus one of these words names it ("pedidos de proveedores").
+	 * With these words, 'element' (the element of its card, as sent in the page context) keeps its tools while that card is open,
+	 * and 'fields' (CONTACT_FIELDS) gives its tools to a query that names only these fields (aiQueryFieldObjects()).
+	 * Its 'label' names it in the catalog of objects the model asks the tools of (aiToolsCatalog()).
 	 */
 	const ENDPOINT_CATEGORIES = array(
 		'thirdparties' => array('thirdparty', 'billing', 'commercial'),
@@ -105,7 +110,7 @@ class ToolApiBridge extends McpTool
 		'bankaccounts' => array('billing', 'reporting'),
 		'variouspayments' => array('billing', 'reporting'),
 		'socialcontributions' => array('billing', 'reporting'),
-		'vatpayments' => array('billing', 'reporting'),
+		'vatdeclarations' => array('billing', 'reporting'),
 		'donations' => array('billing', 'thirdparty'),
 		'holidays' => array('project', 'reporting'),
 		'boms' => array('stock'),
@@ -117,6 +122,7 @@ class ToolApiBridge extends McpTool
 		'partnerships' => array('thirdparty', 'commercial'),
 		'multicurrencies' => array('billing', 'reporting'),
 		'websites' => array('commercial'),
+		'mailings' => array('commercial', 'thirdparty'),
 		'users' => array('thirdparty', 'project')
 	);
 
@@ -139,7 +145,16 @@ class ToolApiBridge extends McpTool
 		'workstations' => array('index'),
 		'knowledgemanagement' => array('index'),
 		'partnerships' => array('index'),
-		'websites' => array('index', 'indexAllPages')
+		'websites' => array('index', 'indexAllPages'),
+		'mailings' => array('index')
+	);
+
+	/**
+	 * Fields of a person or a company, as named by the user: translation keys and words matched as they are
+	 */
+	const CONTACT_FIELDS = array(
+		'keys' => array('Phone', 'PhoneMobile', 'EMail', 'Address', 'Zip', 'Town'),
+		'synonyms' => array('mail', 'e-mail'),
 	);
 
 	/**
@@ -156,6 +171,9 @@ class ToolApiBridge extends McpTool
 	 * 'params' gives a description valid for any object to some arguments.
 	 * 'via' (optional): a tool run for the objects with no tool of their own, its argument
 	 * 'arg' set from 'object' (object => array(value of 'arg', module that must be enabled)).
+	 * The same mechanism merges the status change tools of ONE endpoint ('endpoint') into
+	 * a single tool: 'statuses' maps every value of its 'status' argument to the suffix of
+	 * the tool that performs the change, 'arg' names the argument ('status').
 	 */
 	const MERGED_TOOLS = array(
 		'api_objects_contacts_list' => array(
@@ -237,6 +255,24 @@ class ToolApiBridge extends McpTool
 					'interventions' => array('fichinter', 'intervention')
 				)
 			)
+		),
+		// The status changes of a sale order, one tool instead of one per status
+		'api_orders_set_status' => array(
+			'endpoint' => 'orders',
+			'arg' => 'status',
+			'statuses' => array(
+				'draft' => 'set_draft',
+				'validated' => 'validate',
+				'delivered' => 'close',
+				'billed' => 'set_billed',
+				'reopened' => 'reopen'
+			),
+			'description' => "Change the lifecycle status of a sale order, as the buttons of the order card do.",
+			'status' => "Lifecycle status to force on the order: 'draft' (set a validated order back to draft, so it can be edited again), 'validated' (validate a draft: it gets its definitive reference and can no longer be edited), 'delivered' (classify a validated or in-process order as delivered), 'billed' (classify a validated order not billed yet as billed), 'reopened' (reopen a delivered or canceled order: it becomes validated again).",
+			'params' => array(
+				'id' => "The sale order: rowid, or its ref.",
+				'warehouse' => "Warehouse the stock leaves from (validating), or goes back into (back to draft): name or rowid. Only needed when the change moves stock and there are several warehouses."
+			)
 		)
 	);
 
@@ -270,6 +306,14 @@ class ToolApiBridge extends McpTool
 	private $endpoints = [];
 
 	/**
+	 * Active social contribution types of the country of the company, as "CODE: label", built by addReadEndpoints().
+	 * Shown in the description of api_socialcontributions_create, so part of the signature of the definitions cache.
+	 *
+	 * @var string
+	 */
+	private $socialContributionTypes = '';
+
+	/**
 	 * Endpoint map + method whitelist: endpoint key => module condition, api class
 	 * file/class, and the EXPLICIT list of exposed methods with their optional
 	 * hand-written enrichment. A method absent from 'methods' is never exposed.
@@ -278,6 +322,9 @@ class ToolApiBridge extends McpTool
 	 * (per-parameter doc overriding what the docblock parser guessed),
 	 * 'fixed_params' (arguments forced on the call and hidden from the schema).
 	 * 'get_by' (argument => API method: a get by rowid also reachable by ref, email...).
+	 * 'id_me' (true: the argument 'id' also accepts 'me', the rowid of the user running the tool).
+	 * 'with_lines' (true: a boolean argument withLines, true by default, false removes the lines from the record returned).
+	 * 'dispatch_by' (argument => (value => API method or array{method:string, set?:array<string,mixed>}): one tool for several API methods, the first value is the default. An array value also forces extra args set on the call).
 	 * 'param_defaults' (argument => value used when the caller omits it, instead of the API default).
 	 * An entry may set 'endpoint' to call the REST class of another key, so
 	 * several groups of tools can share one REST class (documents_*).
@@ -290,7 +337,7 @@ class ToolApiBridge extends McpTool
 	 * endpoint absent from this map is still exposed, with the description and
 	 * parameter docs reflection gives — that is the whole point of scanning.
 	 *
-	 * @var array<string, array{endpoint?:string, label?:string, methods?:array<string, array{suffix?:string, description?:string, params?:array<string,string>, fixed_params?:array<string,string>, get_by?:array<string,string>, param_defaults?:array<string,mixed>}>}>
+	 * @var array<string, array{endpoint?:string, label?:string, methods?:array<string, array{suffix?:string, description?:string, params?:array<string,string>, fixed_params?:array<string,string>, get_by?:array<string,string>, id_me?:bool, with_lines?:bool, dispatch_by?:array<string,array<string,string|array{method:string, set?:array<string,mixed>}>>, param_defaults?:array<string,mixed>}>}>
 	 */
 	private $enrichments = [];
 
@@ -357,6 +404,7 @@ class ToolApiBridge extends McpTool
 		'page' => "Zero-based page index for pagination.",
 		'sqlfilters' => "Dolibarr Universal Search Filter (see 'sqlfilters format' in instructions): (t.field:operator:'value') combined with AND/OR and parentheses. E.g. \"(t.ref:like:'AB%') AND (t.datefield:>=:'2026-01-01')\"",
 		'properties' => "Comma-separated list of properties to include in the response, to reduce its size (e.g. 'id,ref,label').",
+		'count' => "Set to 1 to get only the number of records matching the filters, as {\"count\": N}, instead of the records (limit, page and sort are then ignored). Use it to answer a 'how many' question.",
 		'id' => "Integer technical ID of the record."
 	];
 
@@ -381,7 +429,7 @@ class ToolApiBridge extends McpTool
 
 
 		// Third parties
-		$descriptioncreate = "Create a third party (customer, prospect or supplier). The user must confirms before anything is written.";
+		$descriptioncreate = "Create a third party (customer, prospect or supplier) with what is known of it: address, country, phone, email, VAT number, professional ids. From a supplier document (delivery note, invoice), set fournisseur to 1 and give what its header shows. The customer or supplier code is numbered by Dolibarr unless one is given. A third party that already exists under this name is refused: use it. The user must confirm before anything is written.";
 
 		$descriptionlist = "List third parties (prospects, customers, suppliers,...).";
 		$descriptionlist .= "Use parameter 'mode' to restrict to a nature of third party (0=all, 1=only customers, 2=only prospects, 3=neither customer nor prospect, 4=suppliers).\n";
@@ -403,6 +451,11 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['thirdparties'] = [
 			'label' => 'third parties (customers, prospects, suppliers)',
+			'element' => 'societe',
+			'fields' => self::CONTACT_FIELDS,
+			'langs' => array('companies', 'commercial', 'suppliers'),
+			'keys' => array('ThirdParty', 'ThirdParties', 'Customer', 'Prospect', 'Supplier', 'Company', 'Customers', 'Prospects', 'Suppliers', 'Companies'),
+			'synonyms' => array('client', 'customer', 'prospect', 'supplier', 'vendor', 'company'),
 			'methods' => [
 				'post' => [
 					'suffix' => 'create',
@@ -412,12 +465,28 @@ class ToolApiBridge extends McpTool
 						'required' => ['name'],
 						'object' => 'Societe',
 						'args' => ['name'],
+						'party_create' => true,
+						// The country is said by its name or code, the REST class stores its rowid.
+						'rename' => ['country' => 'country_id'],
 						'right' => ['societe', 'creer']
 					],
 					'params' => [
 						"name" => "Company or person name.",
 						"client" => "1 customer, 2 prospect, 3 both, 0 none.",
-						"fournisseur" => "1 when the third party is a supplier."
+						"fournisseur" => "1 when the third party is a supplier.",
+						"name_alias" => "Trade name, the name people use.",
+						"address" => "Street address.",
+						"zip" => "Postal code.",
+						"town" => "Town.",
+						"country" => "Country: its ISO code (FR, ES, DE...) or its name. Omit for the country of the company.",
+						"phone" => "Phone.",
+						"email" => "Email of the company.",
+						"url" => "Website.",
+						"tva_intra" => "Intra-community VAT number.",
+						"idprof1" => "First professional id of the country (SIREN in France).",
+						"idprof2" => "Second professional id of the country (SIRET in France).",
+						"code_client" => "Customer code. Omit to let Dolibarr number it.",
+						"code_fournisseur" => "Supplier code. Omit to let Dolibarr number it."
 					]
 				],
 				'index' => [
@@ -426,7 +495,7 @@ class ToolApiBridge extends McpTool
 					'params' => [
 						'mode' => "Nature filter: 0=all (default), 1=customers/prospects, 2=prospects only, 3=neither customer nor prospect, 4=suppliers.",
 						'category' => "Rowid of a third-party category (tag) to restrict the list to.",
-						'pagination_data' => "Set to true to get {data, pagination:{total,page,page_count,limit}} instead of a bare list; use it to know the total count."
+						'pagination_data' => "Set to true to get {data, pagination:{total,page,page_count,limit}} instead of a bare list. To know only how many third parties match, use count=1 instead."
 					]
 				],
 				'get' => [
@@ -438,26 +507,42 @@ class ToolApiBridge extends McpTool
 						'barcode' => "Barcode value of the third party, alternative to id."
 					]
 				],
+				'getStats' => [
+					'suffix' => 'stats',
+					'description' => "Statistics on third parties: count by country, region, state, town, or by creation month/year. Use 'dimension' to choose the grouping. With dimension='month', omit 'year' for counts per year or set it for counts per month of that year.",
+					'right' => ['societe', 'lire'],
+					'params' => [
+						'dimension' => "Grouping: 'country' (default), 'region', 'state', 'town' or 'month'.",
+						'year' => "Only with dimension='month': year to get monthly counts. Omit it to get counts per year.",
+						'format' => "Only with dimension='month' and year given. Label of each month: 1 (default) month number, 0 translated month name, 2 first letter of the month."
+					],
+					'param_defaults' => ['dimension' => 'country', 'format' => 1]
+				],
+				// One tool for the outstanding amounts: 'outstanding' selects the API method and the mode.
 				'getOutStandingInvoices' => [
-					'suffix' => 'outstanding_invoices',
-					'description' => "Total amount still due on validated, unpaid invoices of one third party. Returns {opened: amount} in the company currency.",
-					'params' => ['mode' => "'customer' (default) for customer invoices, 'supplier' for supplier invoices."]
-				],
-				'getOutStandingOrder' => [
-					'suffix' => 'outstanding_orders',
-					'description' => "Total amount of open (not yet invoiced) orders of one third party. Returns {opened: amount}.",
-					'params' => ['mode' => "'customer' (default) for sales orders, 'supplier' for purchase orders."]
-				],
-				'getOutStandingProposals' => [
-					'suffix' => 'outstanding_proposals',
-					'description' => "Total amount of open commercial proposals of one third party. Returns {opened: amount}.",
-					'params' => ['mode' => "'customer' (default) or 'supplier'."]
+					'suffix' => 'outstanding',
+					'description' => "Outstanding amount of one third party, in the company currency. Returns {opened: amount}. Use 'outstanding' to choose what is summed: 'customer_invoices' (default) = amount still due on validated unpaid customer invoices, 'supplier_invoices' = same for supplier invoices, 'customer_orders' = open customer orders not yet invoiced, 'supplier_orders' = open supplier orders not yet invoiced, 'customer_proposals' = open customer commercial proposals, 'supplier_proposals' = open supplier proposals.",
+					'dispatch_by' => ['outstanding' => [
+						'customer_invoices' => ['method' => 'getOutStandingInvoices', 'set' => ['mode' => 'customer']],
+						'supplier_invoices' => ['method' => 'getOutStandingInvoices', 'set' => ['mode' => 'supplier']],
+						'customer_orders' => ['method' => 'getOutStandingOrder', 'set' => ['mode' => 'customer']],
+						'supplier_orders' => ['method' => 'getOutStandingOrder', 'set' => ['mode' => 'supplier']],
+						'customer_proposals' => ['method' => 'getOutStandingProposals', 'set' => ['mode' => 'customer']],
+						'supplier_proposals' => ['method' => 'getOutStandingProposals', 'set' => ['mode' => 'supplier']]
+					]],
+					'params' => [
+						'outstanding' => "What is summed: 'customer_invoices' (default), 'supplier_invoices', 'customer_orders', 'supplier_orders', 'customer_proposals' or 'supplier_proposals'."
+					]
 				]
 			]
 		];
 
 		$this->enrichments['categories'] = [
 			'label' => 'categories / tags',
+			'element' => 'category',
+			'langs' => array('main'),
+			'keys' => array('Category', 'Categories'),
+			'synonyms' => array('category', 'categorie', 'tag'),
 			'methods' => [
 				'post' => [
 					'suffix' => 'create',
@@ -495,6 +580,11 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['supplier_invoices'] = [
 			'label' => 'supplier invoices (vendor bills)',
+			'element' => 'invoice_supplier',
+			'langs' => array('bills', 'companies', 'suppliers'),
+			'keys' => array('SupplierInvoice', 'BillsSuppliers'),
+			'synonyms' => array('supplier invoice'),
+			'combines' => array('invoices' => array('Supplier', 'Suppliers')),
 			'methods' => [
 				'index' => [
 					'description' => "List supplier invoices (vendor bills). Filter with sqlfilters, for example to restrict to one supplier.",
@@ -532,6 +622,11 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['supplier_orders'] = [
 			'label' => 'supplier order (purchase order)',
+			'element' => 'order_supplier',
+			'langs' => array('orders', 'companies', 'suppliers'),
+			'keys' => array('SupplierOrder', 'SuppliersOrders'),
+			'synonyms' => array('purchase order', 'supplier order'),
+			'combines' => array('orders' => array('Supplier', 'Suppliers')),
 			'methods' => [
 				'post' => [
 					'suffix' => 'create',
@@ -586,6 +681,11 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['supplier_proposals'] = [
 			'label' => 'supplier proposal (price request)',
+			'element' => 'supplier_proposal',
+			'langs' => array('supplier_proposal', 'companies', 'suppliers'),
+			'keys' => array('SupplierProposalShort', 'SupplierProposalsShort', 'SupplierProposal'),
+			'synonyms' => array('price request', 'supplier proposal'),
+			'combines' => array('proposals' => array('Supplier', 'Suppliers')),
 			'methods' => [
 				'post' => [
 					'suffix' => 'create',
@@ -616,6 +716,10 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['invoices'] = [
 			'label' => 'customer invoices',
+			'element' => 'facture',
+			'langs' => array('bills'),
+			'keys' => array('Invoice', 'Invoices', 'Bill'),
+			'synonyms' => array('invoice', 'bill'),
 			'methods' => [
 				'post' => [
 					'suffix' => 'create',
@@ -646,7 +750,7 @@ class ToolApiBridge extends McpTool
 						'status' => "One of 'draft', 'unpaid' (validated and not fully paid), 'paid', 'cancelled'. Empty = all.",
 						'withLines' => "false to omit invoice lines from each record (recommended for lists).",
 						'loadlinkedobjects' => "1 to include linked objects (orders, proposals, shipments) — slower, default 0.",
-						'pagination_data' => "Set to true to get {data, pagination:{total,page,page_count,limit}}; use it to know how many invoices match."
+						'pagination_data' => "Set to true to get {data, pagination:{total,page,page_count,limit}}. To know only how many invoices match, use count=1 instead."
 					]
 				],
 				'get' => [
@@ -683,6 +787,10 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['orders'] = [
 			'label' => 'sale orders',
+			'element' => 'commande',
+			'langs' => array('orders'),
+			'keys' => array('Order', 'Orders'),
+			'synonyms' => array('order'),
 			'methods' => [
 				'post' => [
 					'suffix' => 'create',
@@ -709,7 +817,7 @@ class ToolApiBridge extends McpTool
 					'params' => [
 						'thirdparty_ids' => "Comma-separated third-party rowids to restrict to (e.g. '1,5'). Look the rowid up with api_thirdparties_list first when only a name is known.",
 						'loadlinkedobjects' => "1 to include linked objects (proposals, shipments, invoices) — slower, default 0.",
-						'pagination_data' => "Set to true to get {data, pagination:{total,page,page_count,limit}}; use it to know how many orders match."
+						'pagination_data' => "Set to true to get {data, pagination:{total,page,page_count,limit}}. To know only how many orders match, use count=1 instead."
 					]
 				],
 				'get' => [
@@ -727,6 +835,10 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['proposals'] = [
 			'label' => 'commercial proposals (quotes / devis)',
+			'element' => 'propal',
+			'langs' => array('propal'),
+			'keys' => array('Proposal', 'Proposals'),
+			'synonyms' => array('proposal', 'quote', 'propal', 'propale', 'devis'),
 			'methods' => [
 				'post' => [
 					'suffix' => 'create',
@@ -751,7 +863,7 @@ class ToolApiBridge extends McpTool
 					'params' => [
 						'thirdparty_ids' => "Comma-separated third-party rowids to restrict to (e.g. '1,5'). Look the rowid up with api_thirdparties_list first when only a name is known.",
 						'loadlinkedobjects' => "1 to include linked objects (orders, invoices) — slower, default 0.",
-						'pagination_data' => "Set to true to get {data, pagination:{total,page,page_count,limit}}; use it to know how many proposals match."
+						'pagination_data' => "Set to true to get {data, pagination:{total,page,page_count,limit}}. To know only how many proposals match, use count=1 instead."
 					]
 				],
 				'get' => [
@@ -769,6 +881,10 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['tickets'] = [
 			'label' => 'support tickets',
+			'element' => 'ticket',
+			'langs' => array('ticket'),
+			'keys' => array('Ticket', 'Tickets'),
+			'synonyms' => array('ticket', 'incident', 'support'),
 			'methods' => [
 				'post' => [
 					'suffix' => 'create',
@@ -947,6 +1063,25 @@ class ToolApiBridge extends McpTool
 						'fk_user_assign' => "Rowid of the user to assign it to, 'me' for yourself, or 0 to unassign."
 					]
 				],
+				'delete' => [
+					'suffix' => 'delete',
+					'description' => "Delete a support ticket for good, whatever its status: its linked contacts, links and extra fields go with it. Give 'id' (rowid, or its ref, e.g. TS2401-0001). The user confirms before anything is written.",
+					'write' => [
+						'kind' => 'delete',
+						'preview' => 'AIPreviewDelete',
+						'object' => 'Ticket',
+						'label' => 'ticket',
+						'target' => 'id',
+						'lookup' => 'ref',
+						// A ticket is not an accounting document: it can be
+						// deleted at any status, like the card allows it.
+						'any_status' => true,
+						'right' => ['ticket', 'delete'],
+					],
+					'params' => [
+						'id' => "The ticket: rowid, or its ref (e.g. TS2401-0001)."
+					]
+				],
 				'index' => [
 					// track_id stays out of list results on purpose: it is the
 					// bearer credential of the public ticket interface, and api_tickets_get
@@ -973,6 +1108,10 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['projects'] = [
 			'label' => 'projects (including opportunities/leads)',
+			'element' => 'project',
+			'langs' => array('main'),
+			'keys' => array('Project', 'Projects'),
+			'synonyms' => array('project'),
 			'methods' => [
 				'index' => [
 					'default_properties' => 'id,ref,title,fk_soc,public,date_start,date_end,fk_statut,opp_status,opp_amount',
@@ -999,6 +1138,10 @@ class ToolApiBridge extends McpTool
 		$this->enrichments['project_tasks'] = [
 			'endpoint' => 'tasks',
 			'label' => 'project tasks',
+			'element' => 'project_task',
+			'langs' => array('projects'),
+			'keys' => array('Task', 'Tasks'),
+			'synonyms' => array('task'),
 			'methods' => [
 				'index' => [
 					'default_properties' => 'id,ref,label,fk_projet,progress,planned_workload,duration_effective,date_start,date_end',
@@ -1037,6 +1180,61 @@ class ToolApiBridge extends McpTool
 						'date_start' => "New start date YYYY-MM-DD.",
 						'date_end' => "New end date YYYY-MM-DD."
 					]
+				],
+				'getContacts' => [
+					'suffix' => 'contacts_list',
+					'description' => "Contacts linked to a task and their role. Roles (type code): TASKEXECUTIVE (person in charge) or TASKCONTRIBUTOR (contributor); each entry is a third-party contact (source 'external') or a Dolibarr user (source 'internal').",
+					'params' => [
+						'id' => "Rowid of the task.",
+						'type' => "Optional role code to restrict the list to: TASKEXECUTIVE or TASKCONTRIBUTOR."
+					]
+				],
+				'addContact' => [
+					'suffix' => 'add_contact',
+					'description' => "Link a contact to a task. The user confirms before anything is written.",
+					'write' => [
+						'preview' => 'AIPreviewAddTaskContact',
+						'required' => ['id', 'contactid', 'type'],
+						'object' => 'Task',
+						'label' => 'task',
+						'right' => ['projet', 'creer'],
+						'args' => ['contactid', 'id'],
+						'target' => 'id',
+						'lookup' => 'ref',
+						'contact' => 'project_task',
+						// The task REST method calls the contact fk_socpeople
+						// and the role type_contact; the flat schema keeps the
+						// names tickets already taught (contactid, type).
+						'rename_args' => ['fk_socpeople' => 'contactid', 'type_contact' => 'type'],
+					],
+					'params' => [
+						'id' => "The task: rowid, or its ref (required).",
+						'contactid' => "Rowid of the contact (a person of a third party) when source is 'external', of the user when 'internal', or 'me' (required).",
+						'type' => "Role on the task (required): TASKEXECUTIVE (person in charge) or TASKCONTRIBUTOR (contributor).",
+						'source' => "'external' for a third-party contact, 'internal' (default 'external') for a Dolibarr user."
+					]
+				],
+				'deleteContact' => [
+					'suffix' => 'remove_contact',
+					'description' => "Unlink a contact or a user from a task, given by the task rowid or ref and the linked person + role. The user confirms before anything is written.",
+					'write' => [
+						'preview' => 'AIPreviewRemoveTaskContact',
+						'required' => ['id', 'contactid', 'type'],
+						'object' => 'Task',
+						'label' => 'task',
+						'right' => ['projet', 'creer'],
+						'args' => ['contactid', 'id'],
+						'target' => 'id',
+						'lookup' => 'ref',
+						// The pair (contactid, type) must be linked to the task,
+						// or the REST method silently unlinks nothing.
+						'contact_link' => true,
+					],
+					'params' => [
+						'id' => "The task: rowid, or its ref (required).",
+						'contactid' => "Rowid of the linked person — a third-party contact or a user, 'me' for yourself (required).",
+						'type' => "Role the person has on the task (required): TASKEXECUTIVE or TASKCONTRIBUTOR."
+					]
 				]
 			]
 		];
@@ -1045,6 +1243,9 @@ class ToolApiBridge extends McpTool
 		$this->enrichments['project'] = [
 			'endpoint' => 'tasks',
 			'label' => 'project tasks',
+			'langs' => array('projects'),
+			'keys' => array('Task', 'TimeSpent', 'Tasks'),
+			'synonyms' => array('task', 'timesheet', 'time spent'),
 			'methods' => [
 				'addTimeSpent' => [
 					'suffix' => 'tasks_timespent_create',
@@ -1078,7 +1279,96 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['agendaevents'] = [
 			'label' => 'agenda / calendar events (meetings, calls)',
+			'element' => 'action',
+			'langs' => array('main', 'agenda', 'commercial'),
+			'keys' => array('Event', 'Events', 'Agenda', 'ActionAC_RDV'),
+			'synonyms' => array('event', 'meeting', 'appointment', 'rdv'),
 			'methods' => [
+				'post' => [
+					'suffix' => 'create',
+					'description' => "Schedule an agenda event (meeting, phone call, to-do): label and start (datep) are mandatory. The owner is the acting user unless userownerid names another (which requires allactions->create). The user confirms before anything is written.",
+					'write' => [
+						'preview' => 'AIPreviewCreateEvent',
+						'required' => ['label', 'datep'],
+						'object' => 'ActionComm',
+						'label' => 'agenda event',
+						'thirdparty' => 'socid',
+						'right' => ['agenda', 'myactions', 'create'],
+						'args' => ['label', 'datep'],
+						'dates' => ['datep', 'datef'],
+						// The API makes userownerid and type_code mandatory: the
+						// acting user owns the event, a generic type by default.
+						'defaults' => ['userownerid' => 'me', 'type_code' => 'AC_OTH'],
+					],
+					'params' => [
+						'label' => "Title of the event (required).",
+						'datep' => "Start date-time, 'YYYY-MM-DD HH:MM' or a unix timestamp (required).",
+						'datef' => "End date-time (defaults to the start when omitted).",
+						'type_code' => "Nature of the event (default AC_OTH): AC_RDV=meeting, AC_TEL=phone call, AC_EMAIL=email, AC_OTH=other.",
+						'fulldayevent' => "1 for an all-day event, 0 (default) otherwise.",
+						'percentage' => "-1 for a plain event (default), 0-99 for a to-do in progress, 100 when done.",
+						'location' => "Where the event happens.",
+						'socid' => "Rowid of the third party the event relates to, or its name as said.",
+						'contact_id' => "Rowid of the contact the event relates to.",
+						'userownerid' => "Rowid of the owning user, or 'me' (default) for the acting user.",
+						'fk_project' => "Rowid of a project the event relates to.",
+						'note_public' => "Note visible on the event.",
+						'note_private' => "Internal note."
+					]
+				],
+				'put' => [
+					'suffix' => 'update',
+					'description' => "Update an existing agenda event — rename it, move it (datep/datef), change its type, progress, third party or owner. Give 'id' (rowid, or its ref) plus only the fields to change. The user confirms before anything is written.",
+					'write' => [
+						'kind' => 'update',
+						'preview' => 'AIPreviewUpdateRecord',
+						'required' => ['id'],
+						'object' => 'ActionComm',
+						'label' => 'agenda event',
+						'right' => ['agenda', 'myactions', 'create'],
+						'target' => 'id',
+						'lookup' => 'ref',
+						'fields' => ['label', 'type_code', 'datep', 'datef', 'fulldayevent', 'percentage', 'location', 'priority', 'transparency', 'socid', 'contact_id', 'userownerid', 'fk_project', 'note_public', 'note_private'],
+						'dates' => ['datep', 'datef'],
+						// The API insists on userownerid in the body: the acting user.
+						'defaults' => ['userownerid' => 'me'],
+					],
+					'params' => [
+						'id' => "The event: rowid, or its ref (required).",
+						'label' => "New title of the event.",
+						'type_code' => "New nature: AC_RDV=meeting, AC_TEL=phone call, AC_EMAIL=email, AC_OTH=other.",
+						'datep' => "New start date-time, 'YYYY-MM-DD HH:MM' or a unix timestamp.",
+						'datef' => "New end date-time.",
+						'fulldayevent' => "1 for an all-day event, 0 otherwise.",
+						'percentage' => "New progress: -1 = plain event, 0-99 = to-do in progress, 100 = done.",
+						'location' => "New place.",
+						'socid' => "Rowid of the third party to relate the event to, or its name as said.",
+						'contact_id' => "Rowid of the contact to relate the event to.",
+						'userownerid' => "Rowid of the user the event goes to, or 'me' (default).",
+						'fk_project' => "Rowid of a project to relate the event to.",
+						'note_public' => "New note visible on the event.",
+						'note_private' => "New internal note."
+					]
+				],
+				'delete' => [
+					'suffix' => 'delete',
+					'description' => "Delete an agenda event, given by its rowid or its ref. The user confirms before anything is written.",
+					'write' => [
+						'kind' => 'delete',
+						'preview' => 'AIPreviewDelete',
+						'required' => ['id'],
+						'object' => 'ActionComm',
+						'label' => 'agenda event',
+						'right' => ['agenda', 'myactions', 'delete'],
+						'target' => 'id',
+						'lookup' => 'ref',
+						// An event has no draft state: it may be deleted whatever its progress.
+						'any_status' => true,
+					],
+					'params' => [
+						'id' => "The event: rowid, or its ref (required)."
+					]
+				],
 				'index' => [
 					'default_properties' => 'id,ref,label,type_code,datep,datef,fulldayevent,percentage,fk_soc,userownerid',
 					'description' => "Default sortfield is t.id — pass sortfield 't.datep' with sortorder 'ASC' for chronological order. Nature in type_code (AC_RDV=meeting, AC_TEL=phone call, AC_EMAIL=email, AC_OTH=other, AC_OTH_AUTO=automatic log). percentage: -1 = plain event, 0-99 = to-do in progress, 100 = done. Dates are unix timestamps: datep (start), datef (end). Upcoming events: sqlfilters \"(t.datep:>=:'YYYY-MM-DD')\". Other useful fields: t.label, t.fk_soc, t.fk_element/t.elementtype (linked business object).",
@@ -1095,6 +1385,10 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['interventions'] = [
 			'label' => 'field service interventions',
+			'element' => 'fichinter',
+			'langs' => array('interventions'),
+			'keys' => array('Intervention', 'Interventions'),
+			'synonyms' => array('intervention'),
 			'methods' => [
 				'index' => [
 					'default_properties' => 'id,ref,socid,fk_statut,description,datec,duration',
@@ -1112,6 +1406,10 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['contracts'] = [
 			'label' => 'contracts (recurring services)',
+			'element' => 'contrat',
+			'langs' => array('contracts'),
+			'keys' => array('Contract', 'Contracts'),
+			'synonyms' => array('contract'),
 			'methods' => [
 				'index' => [
 					'default_properties' => 'id,ref,socid,date_contrat,statut',
@@ -1136,6 +1434,10 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['members'] = [
 			'label' => 'foundation/association members',
+			'element' => 'member',
+			'langs' => array('members'),
+			'keys' => array('Member', 'Members'),
+			'synonyms' => array('member', 'adherent', 'membership'),
 			'methods' => [
 				'index' => [
 					'default_properties' => 'id,ref,firstname,lastname,societe,email,typeid,statut,datefin',
@@ -1164,6 +1466,9 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['subscriptions'] = [
 			'label' => 'subscriptions',
+			'langs' => array('members'),
+			'keys' => array('Subscription', 'Subscriptions'),
+			'synonyms' => array('subscription', 'cotisation', 'adhesion', 'membership'),
 			'methods' => [
 				'index' => [
 					'description' => "All membership subscriptions (with fee payments or not) across members: fk_adherent (member rowid), dateh (period start), datef (period end), amount. NB: the default sortfield here is 'dateadh' WITHOUT the 't.' prefix (API quirk). To get the fees of one member prefer api_members_subscriptions_list.",
@@ -1179,6 +1484,9 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['stockmovements'] = [
 			'label' => 'stock movements (in/out/transfer history)',
+			'langs' => array('stocks'),
+			'keys' => array('StockMovement', 'StockMovements'),
+			'synonyms' => array('stock movement', 'stock'),
 			'methods' => [
 				'index' => [
 					'default_properties' => 'id,product_id,warehouse_id,qty,date,type,label,inventorycode',
@@ -1193,6 +1501,10 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['warehouses'] = [
 			'label' => 'warehouses',
+			'element' => 'stock',
+			'langs' => array('stocks'),
+			'keys' => array('Warehouse', 'Warehouses'),
+			'synonyms' => array('warehouse'),
 			'methods' => [
 				'index' => [
 					'description' => "Warehouses/locations: ref (name), lieu (short location), statut (1=open, 0=closed). Search by name with sqlfilters on t.ref. Per-product stock by warehouse is NOT here — use api_products_get with includestockdata=1.",
@@ -1209,6 +1521,10 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['shipments'] = [
 			'label' => 'customer shipments (expéditions, goods sent)',
+			'element' => 'shipping',
+			'langs' => array('sendings'),
+			'keys' => array('Shipment', 'Shipments', 'Sending'),
+			'synonyms' => array('shipment', 'shipping', 'delivery'),
 			'methods' => [
 				'post' => [
 					'suffix' => 'create',
@@ -1240,22 +1556,23 @@ class ToolApiBridge extends McpTool
 					'description' => "Statuses (t.fk_statut): 0=draft (reference '(PROVnn)' until validated), 1=validated (goods left), 2=closed (billed / processed). Dates are unix timestamps: date_shipping (sent), date_delivery (planned delivery). Useful sqlfilters fields: t.ref, t.ref_customer, t.fk_soc, t.fk_statut, t.date_delivery.",
 					'params' => [
 						'thirdparty_ids' => "Comma-separated third-party rowids to restrict to (e.g. '1,5'). Look the rowid up with api_thirdparties_list first when only a name is known.",
-						'pagination_data' => "Set to true to get {data, pagination:{total,page,page_count,limit}}; use it to know how many shipments match."
+						'pagination_data' => "Set to true to get {data, pagination:{total,page,page_count,limit}}. To know only how many shipments match, use count=1 instead."
 					]
 				],
 				'get' => [
-					'description' => "One shipment: customer, source order, dates, status, tracking number; the lines are in api_shipments_lines_get."
-				],
-				'getLines' => [
-					'suffix' => 'lines_get',
-					'description' => "Lines of a shipment: product, quantity shipped, batch/lot when the product is tracked.",
-					'params' => ['id' => "Rowid of the shipment."]
+					'description' => "One shipment: customer, source order, dates, status, tracking number, and its lines (product, quantity shipped, warehouse, batch/lot when the product is tracked). Set withLines=false when the lines are not needed.",
+					'with_lines' => true,
+					'params' => ['withLines' => "false to omit the lines of the shipment (default true)."]
 				]
 			]
 		];
 
 		$this->enrichments['receptions'] = [
 			'label' => 'supplier receptions (réceptions, goods received)',
+			'element' => 'reception',
+			'langs' => array('receptions'),
+			'keys' => array('Reception', 'Receptions'),
+			'synonyms' => array('reception', 'receive'),
 			'methods' => [
 				'post' => [
 					'suffix' => 'create',
@@ -1291,22 +1608,23 @@ class ToolApiBridge extends McpTool
 					'description' => "Statuses (t.fk_statut): 0=draft (reference '(PROVnn)' until validated), 1=validated (goods received into stock), 2=closed / processed. Dates are unix timestamps: date_reception (received), date_delivery (planned). Useful sqlfilters fields: t.ref, t.ref_supplier, t.fk_soc, t.fk_statut, t.date_delivery. A draft created by the chat keeps its '(PROVnn)' reference: search it by id or with sqlfilters on t.ref_supplier.",
 					'params' => [
 						'thirdparty_ids' => "Comma-separated supplier rowids to restrict to (e.g. '1,5'). Look the rowid up with api_thirdparties_list first when only a name is known.",
-						'pagination_data' => "Set to true to get {data, pagination:{total,page,page_count,limit}}; use it to know how many receptions match."
+						'pagination_data' => "Set to true to get {data, pagination:{total,page,page_count,limit}}. To know only how many receptions match, use count=1 instead."
 					]
 				],
 				'get' => [
-					'description' => "One reception: supplier, supplier reference, dates, status; the lines are in api_receptions_lines_get."
-				],
-				'getLines' => [
-					'suffix' => 'lines_get',
-					'description' => "Lines of a reception: product, quantity received, batch/lot and warehouse when tracked.",
-					'params' => ['id' => "Rowid of the reception."]
+					'description' => "One reception: supplier, supplier reference, dates, status, and its lines (product, quantity received, warehouse, cost price, batch/lot when tracked). Set withLines=false when the lines are not needed.",
+					'with_lines' => true,
+					'params' => ['withLines' => "false to omit the lines of the reception (default true)."]
 				]
 			]
 		];
 
 		$this->enrichments['expensereports'] = [
 			'label' => 'employee expense reports (notes de frais)',
+			'element' => 'expensereport',
+			'langs' => array('main'),
+			'keys' => array('ExpenseReport', 'ExpenseReports'),
+			'synonyms' => array('expense report', 'expense'),
 			'methods' => [
 				'index' => [
 					'default_properties' => 'id,ref,fk_user_author,date_debut,date_fin,total_ht,total_ttc,fk_statut',
@@ -1323,7 +1641,7 @@ class ToolApiBridge extends McpTool
 		];
 
 		// Sale orders
-		$descriptioncreate = "Create a product or service in the catalog. The user must confirm before anything is written.";
+		$descriptioncreate = "Create a product or service in the catalog with what is known of it: description, barcode, weight, unit, VAT rate, selling price, lot or serial tracking, default warehouse. It is on sale and on purchase unless said otherwise. A reference or a barcode already used by a product is refused, naming that product: use it. For a product bought from a supplier, record afterwards what the supplier charges and the reference the supplier uses with api_products_purchase_price_create. The user must confirm before anything is written.";
 
 		$descriptionlist = "Search products using the sqlfilters (e.g. \"(t.label:like:'%screw%')\").\n";
 		$descriptionlist .= "Prefer 'properties' (e.g. 'id,ref,label,type,price,price_ttc,tva_tx,status,status_buy') and a small 'limit'.\n";
@@ -1342,6 +1660,10 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['products'] = [
 			'label' => 'products and services catalog',
+			'element' => 'product',
+			'langs' => array('products'),
+			'keys' => array('Product', 'Products', 'Service'),
+			'synonyms' => array('product', 'item', 'sku', 'stock'),
 			'methods' => [
 				'post' => [
 					'suffix' => 'create',
@@ -1351,11 +1673,25 @@ class ToolApiBridge extends McpTool
 						'required' => ['ref', 'label'],
 						'object' => 'Product',
 						'args' => ['label'],
+						'product_create' => true,
+						// As the creation form proposes: on sale, on purchase, a weight in kilograms.
+						'defaults' => ['status' => 1, 'status_buy' => 1, 'weight_units' => 0],
+						// Said by name, stored by rowid. The type of the barcode is read by the product class as barcode_type.
+						'rename' => ['unit' => 'fk_unit', 'default_warehouse' => 'fk_default_warehouse', 'fk_barcode_type' => 'barcode_type'],
 						'right' => ['produit', 'creer']
 					],
 					'params' => [
 						"ref" => "Internal reference.", "label" => "Product label.", "price" => "Selling price excl. tax.", "type" => "0 product, 1 service.",
-						"tva_tx" => "VAT rate in percent (e.g. 20). Omit it to use the default VAT rate of the company."
+						"tva_tx" => "VAT rate in percent (e.g. 20). Omit it to use the default VAT rate of the company.",
+						"description" => "Description.",
+						"barcode" => "Barcode (EAN, UPC...).",
+						"fk_barcode_type" => "Rowid of the barcode type. Omit for the default type of this Dolibarr.",
+						"weight" => "Weight, in kilograms.",
+						"unit" => "Unit, by name (piece, kg, litre, hour...).",
+						"status" => "On sale: 1 yes (default), 0 no.",
+						"status_buy" => "On purchase: 1 yes (default), 0 no.",
+						"status_batch" => "Tracking: 0 none (default), 1 by lot, 2 by serial number.",
+						"default_warehouse" => "Default warehouse, by name or rowid."
 					]
 				],
 				'index' => [
@@ -1365,7 +1701,7 @@ class ToolApiBridge extends McpTool
 						'mode' => "0=all (default), 1=products only, 2=services only.",
 						'category' => "Rowid of a product category to restrict the list to.",
 						'variant_filter' => "0=all (default), 1=products without variants, 2=parents of variants only, 3=variants only.",
-						'ids_only' => "true to return only rowids (fast, use for counting).",
+						'ids_only' => "true to return only rowids (fast). To know only how many products match, use count=1 instead.",
 						'includestockdata' => "1 to add stock_reel / stock_theorique per product (slower; requires the Stock module).",
 						'pagination_data' => "Set to true to get {data, pagination:{total,page,page_count,limit}}."
 					]
@@ -1598,6 +1934,8 @@ class ToolApiBridge extends McpTool
 	 * under the module name since the results of all modules are merged:
 	 *   array('mymodule' => array('endpointkey' => array('label' => ..., 'methods' => array(...))))
 	 * where 'endpointkey' is the X of the module's api_X.class.php file.
+	 * Optional 'langs' (lang files, e.g. 'mymodule@mymodule'), 'keys', 'synonyms' and 'combines' (see ENDPOINT_CATEGORIES) name the object in a query:
+	 * the assistant then sends its tools only when the query names it, as for the core endpoints; 'element' also when its card is open.
 	 *
 	 * @return void
 	 */
@@ -1643,6 +1981,35 @@ class ToolApiBridge extends McpTool
 	}
 
 	/**
+	 * Active social contribution types of the country of the company, for the description of the create tool.
+	 *
+	 * @return string	"CODE: label" separated by "; ", empty if the module is disabled or none is active
+	 */
+	private function loadSocialContributionTypes()
+	{
+		global $mysoc;
+
+		if (empty($this->db) || !isModEnabled('tax') || empty($mysoc->country_id)) {
+			return '';
+		}
+		$types = array();
+		$sql = "SELECT c.code, c.libelle as label FROM ".$this->db->prefix()."c_chargesociales as c";
+		$sql .= " WHERE c.active = 1 AND c.fk_pays = ".((int) $mysoc->country_id);
+		$sql .= " ORDER BY c.code ASC";
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			dol_syslog(__METHOD__." ".$this->db->lasterror(), LOG_ERR);
+			return '';
+		}
+		while ($obj = $this->db->fetch_object($resql)) {
+			$types[] = $obj->code.': '.$obj->label;
+		}
+		$this->db->free($resql);
+
+		return implode('; ', $types);
+	}
+
+	/**
 	 * Read-only tools the whitelist did not reach yet: new endpoints (bank,
 	 * donations, leave, manufacturing, lots, knowledge base, member types,
 	 * partnerships, workstations, taxes, currencies, contacts) and the read
@@ -1657,10 +2024,17 @@ class ToolApiBridge extends McpTool
 	{
 		global $mysoc, $dolibarr_website_allow_custom_php;
 
-		$pagination = "Set to true to get {data, pagination:{total,page,page_count,limit}}; use it to know how many records match.";
+		// pagination_data of the list methods, that also accept count=1 to only count the records
+		$pagination = "Set to true to get {data, pagination:{total,page,page_count,limit}}. To know only how many records match, use count=1 instead.";
+		// pagination_data of the list methods with no parameter count
+		$paginationnocount = "Set to true to get {data, pagination:{total,page,page_count,limit}}; use it to know how many records match.";
 
 		$this->enrichments['bankaccounts'] = array(
 			'label' => 'bank and cash accounts',
+			'element' => 'bank_account',
+			'langs' => array('banks'),
+			'keys' => array('BankAccount', 'BankAccounts', 'Bank'),
+			'synonyms' => array('bank'),
 			'methods' => array(
 				'index' => array(
 					'default_properties' => 'id,ref,label,bank,currency_code,clos,courant',
@@ -1687,6 +2061,9 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['variouspayments'] = array(
 			'label' => 'miscellaneous bank payments',
+			'langs' => array('banks'),
+			'keys' => array('VariousPayment', 'VariousPayments'),
+			'synonyms' => array('various payment'),
 			'methods' => array(
 				'index' => array(
 					'description' => "Payments recorded directly on a bank account, outside invoices: date (datep), amount, sens (0 money out, 1 money in), label, accounting account.",
@@ -1696,8 +2073,12 @@ class ToolApiBridge extends McpTool
 			)
 		);
 
+		$this->socialContributionTypes = $this->loadSocialContributionTypes();
 		$this->enrichments['socialcontributions'] = array(
 			'label' => 'social and fiscal contributions (taxes, charges)',
+			'langs' => array('compta'),
+			'keys' => array('SocialContribution', 'SocialContributions'),
+			'synonyms' => array('social contribution'),
 			'methods' => array(
 				'index' => array(
 					'description' => "Social and fiscal charges to pay: label, type, period, amount, paye (1 paid). Unpaid ones: sqlfilters \"(t.paye:=:0)\".",
@@ -1724,12 +2105,35 @@ class ToolApiBridge extends McpTool
 					'description' => "One payment of a social or fiscal charge, by its payment rowid.",
 					'params' => array('pid' => "Rowid of the payment."),
 					'right' => array('tax', 'charges', 'lire')
+				),
+				'post' => array(
+					'suffix' => 'create',
+					'description' => "Create an unpaid social or fiscal charge (tax, contribution). Give label, type_code, amount, date_ech (due date) and period. The user confirms before anything is written. Codes of type_code (code: label): ".($this->socialContributionTypes !== '' ? $this->socialContributionTypes : 'none active for the country of the company').".",
+					'write' => array(
+						'preview' => 'AIPreviewCreateSocialContribution',
+						'required' => array('label', 'type_code', 'amount', 'date_ech', 'period'),
+						'args' => array('label', 'amount'),
+						'dates' => array('date_ech', 'period'),
+						'right' => array('tax', 'charges', 'creer')
+					),
+					'params' => array(
+						'label' => "Label of the charge.",
+						'type_code' => "Code of the type of the charge, one of the codes listed in the description of this tool.",
+						'amount' => "Amount to pay.",
+						'date_ech' => "Due date YYYY-MM-DD.",
+						'period' => "Period the charge relates to, as a date YYYY-MM-DD (usually the end of the period).",
+						'fk_account' => "Rowid of the bank account it is planned to be paid from. Optional.",
+						'fk_project' => "Rowid of a related project. Optional."
+					)
 				)
 			)
 		);
 
-		$this->enrichments['vatpayments'] = array(
+		$this->enrichments['vatdeclarations'] = array(
 			'label' => 'VAT declarations and payments',
+			'langs' => array('compta', 'main'),
+			'keys' => array('VATDeclaration', 'VATDeclarations', 'VATPayment', 'VAT'),
+			'synonyms' => array('vat'),
 			'methods' => array(
 				'index' => array(
 					'description' => "VAT to pay or refund per period: label, period end (datev), amount, paye (1 paid).",
@@ -1762,6 +2166,10 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['donations'] = array(
 			'label' => 'donations',
+			'element' => 'don',
+			'langs' => array('donations'),
+			'keys' => array('Donation', 'Donations'),
+			'synonyms' => array('donation'),
 			'methods' => array(
 				'index' => array(
 					'description' => "Donations received: donor, amount, date, project. Statuses (t.fk_statut): 0 draft, 1 validated (promised), 2 paid, -1 canceled.",
@@ -1776,6 +2184,10 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['holidays'] = array(
 			'label' => 'leave requests (holidays, days off)',
+			'element' => 'holiday',
+			'langs' => array('holiday'),
+			'keys' => array('Holiday', 'Holidays', 'Leave'),
+			'synonyms' => array('leave', 'holiday'),
 			'methods' => array(
 				'index' => array(
 					'description' => "Leave requests of employees: fk_user (the employee, a USER rowid), date_debut / date_fin (start / end), leave type (fk_type). Statuses (t.statut): 1 draft, 2 waiting for approval, 3 approved, 4 canceled, 5 refused. Who is off on a day: approved ones with sqlfilters \"(t.date_debut:<=:'YYYY-MM-DD') AND (t.date_fin:>=:'YYYY-MM-DD')\".",
@@ -1795,6 +2207,10 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['boms'] = array(
 			'label' => 'bills of materials (BOM)',
+			'element' => 'bom',
+			'langs' => array('mrp'),
+			'keys' => array('BillOfMaterials', 'Bom', 'BOM'),
+			'synonyms' => array('bom'),
 			'methods' => array(
 				'index' => array(
 					'description' => "Bills of materials: ref, label, the product it makes (fk_product), quantity made. Statuses (t.status): 0 draft, 1 validated, 9 canceled. The components are in api_boms_lines_list."
@@ -1810,6 +2226,10 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['mos'] = array(
 			'label' => 'manufacturing orders (MO)',
+			'element' => 'mo',
+			'langs' => array('mrp'),
+			'keys' => array('ManufacturingOrder', 'MOs'),
+			'synonyms' => array('manufacturing order'),
 			'methods' => array(
 				'index' => array(
 					'description' => "Manufacturing orders: ref, product to make (fk_product), quantity, bill of materials (fk_bom), planned dates. Statuses (t.status): 0 draft, 1 validated (to produce), 2 in progress, 3 produced, 9 canceled."
@@ -1820,6 +2240,9 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['productlots'] = array(
 			'label' => 'product lots and serial numbers',
+			'langs' => array('productbatch'),
+			'keys' => array('Batch'),
+			'synonyms' => array('lot', 'batch', 'serial'),
 			'methods' => array(
 				'index' => array(
 					'description' => "Lots and serial numbers of products: batch (the number), fk_product, eat-by date (eatby), sell-by date (sellby). Lots of one product: sqlfilters \"(t.fk_product:=:ID)\".",
@@ -1831,6 +2254,9 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['workstations'] = array(
 			'label' => 'workstations (manufacturing)',
+			'langs' => array('mrp'),
+			'keys' => array('Workstation', 'Workstations'),
+			'synonyms' => array('workstation'),
 			'methods' => array(
 				'index' => array('description' => "Workstations used in manufacturing: ref, label, type, hourly costs."),
 				'get' => array(
@@ -1843,6 +2269,8 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['knowledgemanagement'] = array(
 			'label' => 'knowledge base articles',
+			'element' => 'knowledgerecord',
+			'synonyms' => array('knowledge'),
 			'methods' => array(
 				'index' => array(
 					'description' => "Knowledge base articles: ref, question, answer, language. Statuses (t.status): 0 draft, 1 validated, 9 canceled. Search the question with sqlfilters \"(t.question:like:'%word%')\".",
@@ -1857,6 +2285,9 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['memberstypes'] = array(
 			'label' => 'member types',
+			'langs' => array('members'),
+			'keys' => array('MemberType', 'MembersTypes'),
+			'synonyms' => array('member type'),
 			'methods' => array(
 				'index' => array('description' => "Types of members: label, whether a subscription is due, its amount and duration."),
 				'get' => array('description' => "One member type.")
@@ -1865,6 +2296,9 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['partnerships'] = array(
 			'label' => 'partnerships',
+			'langs' => array('partnership'),
+			'keys' => array('Partnership', 'Partnerships'),
+			'synonyms' => array('partner', 'partnership'),
 			'methods' => array(
 				'index' => array('description' => "Partnerships with third parties or members: type, dates. Statuses (t.status): 0 draft, 1 validated, 2 approved, 3 refused, 9 canceled."),
 				'get' => array('description' => "One partnership.")
@@ -1873,6 +2307,9 @@ class ToolApiBridge extends McpTool
 
 		$this->enrichments['multicurrencies'] = array(
 			'label' => 'currencies and exchange rates',
+			'langs' => array('main'),
+			'keys' => array('Currency'),
+			'synonyms' => array('currency'),
 			'methods' => array(
 				'index' => array('description' => "Currencies in use, with their code and current rate."),
 				'get' => array(
@@ -1899,6 +2336,10 @@ class ToolApiBridge extends McpTool
 		$websitephpcontent = ($websitephpallowed ? "PHP code (<?php ... ?>) is allowed only if the user has the permission to edit PHP content." : "Never add or change PHP code: keep the existing PHP blocks (<?php ... ?>) exactly as they are.");
 		$this->enrichments['websites'] = array(
 			'label' => 'websites (website module)',
+			'element' => 'websitepage',
+			'langs' => array('main'),
+			'keys' => array('WebSite'),
+			'synonyms' => array('website', 'webpage', 'blog'),
 			'methods' => array(
 				'index' => array(
 					'description' => "Websites built with the website module: ref, description, main language, virtual host, home page (fk_default_home). Statuses (t.status): 0 offline, 1 online.",
@@ -1921,7 +2362,7 @@ class ToolApiBridge extends McpTool
 				),
 				'postPage' => array(
 					'suffix' => 'pages_create',
-					'description' => "Create a page (type_container 'page') or a blog post (type_container 'blogpost') in a website. Give id (rowid of the website), pageurl (alias, only a-z, 0-9, - and _), title and content (HTML, put inside a <section> tag, ".$websitephpcreate."). It is created offline (status 0) unless status 1 is given. The user confirms before anything is written.",
+					'description' => "Create a page (type_container 'page') or a blog post (type_container 'blogpost') in a website. Give id (rowid of the website, or its exact ref), pageurl (alias, only a-z, 0-9, - and _), title and content (HTML, put inside a <section> tag, ".$websitephpcreate."). A blog post gets the header and footer of its language (or else of the main language of the website) found automatically; give header and/or footer (alias of a page of type 'header' or 'footer' of the website) only to choose them, never inside content. It is created offline (status 0) unless status 1 is given. The user confirms before anything is written.",
 					'write' => array(
 						'preview' => 'AIPreviewCreateWebsitePage',
 						'required' => array('id', 'pageurl', 'title'),
@@ -1931,7 +2372,7 @@ class ToolApiBridge extends McpTool
 						'right' => array('website', 'write')
 					),
 					'params' => array(
-						'id' => "Rowid of the website.",
+						'id' => "Rowid of the website, or its exact ref.",
 						'pageurl' => "Alias of the page, used in its URL: only a-z, 0-9, - and _.",
 						'title' => "Title of the page.",
 						'type_container' => "Kind of page: 'page' (default) or 'blogpost' for an article of a blog.",
@@ -1940,7 +2381,9 @@ class ToolApiBridge extends McpTool
 						'keywords' => "Keywords, separated by commas.",
 						'lang' => "Language code of the page, e.g. 'en' or 'fr'. Omit for the website language.",
 						'author_alias' => "Name of the author to show.",
-						'status' => "0 offline (default), 1 online."
+						'status' => "0 offline (default), 1 online.",
+						'header' => "Alias (pageurl) of a page of type 'header' of the website, included at the top of the page instead of the one found automatically. Pages of type header: api_websites_pages_list with sqlfilters \"(t.type_container:=:'header')\". Omit it to keep the automatic one.",
+						'footer' => "Alias (pageurl) of a page of type 'footer' of the website, included at the bottom of the page instead of the one found automatically. Pages of type footer: api_websites_pages_list with sqlfilters \"(t.type_container:=:'footer')\". Omit it to keep the automatic one."
 					)
 				),
 				'putPage' => array(
@@ -1980,9 +2423,66 @@ class ToolApiBridge extends McpTool
 			)
 		);
 
+		// Mass emailings. Only the content of drafts is written: validation, recipients, deletion and sending stay in the hands of the user.
+		$mailingfrom = $this->setupValue('MAILING_EMAIL_FROM');
+		$mailingfields = array(
+			'title' => "Internal title of the emailing, not seen by the recipients.",
+			'sujet' => "Subject of the email.",
+			'body' => "Body of the email, in HTML or plain text. Scripts and javascript events are removed. It may contain substitution variables such as __FIRSTNAME__ or __LASTNAME__.",
+			'email_from' => "Email address of the sender.",
+			'email_replyto' => "Email address for the replies.",
+			'email_errorsto' => "Email address that receives the delivery errors."
+		);
+		$this->enrichments['mailings'] = array(
+			'label' => 'mass emailings',
+			'element' => 'mailing',
+			'langs' => array('mails'),
+			'keys' => array('Mailing', 'EMailings'),
+			'synonyms' => array('mailing', 'emailing', 'mass email', 'newsletter'),
+			'methods' => array(
+				'index' => array(
+					'default_properties' => 'id,title,sujet,status,email_from,nbemail,date_creation,date_envoi',
+					'description' => "Mass emailings: title, subject (sujet), sender, number of recipients (nbemail). Statuses: 0 draft, 1 validated, 2 sent partially, 3 sent completely. In sqlfilters the title is t.titre and the status is t.statut, e.g. \"(t.titre:like:'%news%') AND (t.statut:=:0)\". Other useful fields: t.sujet, t.date_creation, t.date_envoi (sending date).",
+					'params' => array(
+						'fk_projects' => "Rowids of projects, separated by commas, to restrict the list to their emailings.",
+						'pagination_data' => "Set to true to get {data, pagination:{total,page,page_count,limit}} instead of a bare list."
+					),
+					'right' => array('mailing', 'lire')
+				),
+				'get' => array(
+					'description' => "One mass emailing, with its body, by its rowid.",
+					'params' => array('id' => "Rowid of the mass emailing."),
+					'right' => array('mailing', 'lire')
+				),
+				'post' => array(
+					'suffix' => 'create',
+					'description' => "Create a DRAFT mass emailing. Give title, sujet (subject) and body (HTML or plain text). It has no recipient and nothing is validated or sent: the user does it in Dolibarr. The user confirms before anything is written.",
+					'write' => array(
+						'preview' => 'AIPreviewCreateMailing',
+						'required' => ($mailingfrom === '' ? array('title', 'sujet', 'body', 'email_from') : array('title', 'sujet', 'body')),
+						'object' => 'Mailing',
+						'args' => array('title', 'sujet'),
+						'defaults' => ($mailingfrom === '' ? array() : array('email_from' => $mailingfrom)),
+						'right' => array('mailing', 'creer')
+					),
+					'params' => array_merge($mailingfields, array('email_from' => "Email address of the sender.".($mailingfrom === '' ? '' : " Omit for the default sender of the setup.")))
+				),
+				'put' => $this->updateMethod('mass emailing', 'Mailing', array('mailing', 'creer'), $mailingfields, '')
+			)
+		);
+		// Once validated, an emailing may be being sent: its content is changed only on a draft
+		$this->enrichments['mailings']['methods']['put']['description'] .= " Only a DRAFT can be changed.";
+		$this->enrichments['mailings']['methods']['put']['write']['states'] = array(0);
+		$this->enrichments['mailings']['methods']['put']['write']['state_error'] = 'AIWriteMailingNotDraft';
+
 		// Contacts (people of third parties), read side.
 		$this->enrichments['contacts'] = array(
 			'label' => 'contacts (people of third parties)',
+			'element' => 'contact',
+			'fields' => self::CONTACT_FIELDS,
+			'langs' => array('companies'),
+			'keys' => array('Contact', 'Contacts'),
+			'synonyms' => array('contact'),
 			'methods' => array(
 				'index' => array(
 					'default_properties' => 'id,firstname,lastname,poste,email,phone_pro,phone_mobile,socid,statut',
@@ -2038,6 +2538,9 @@ class ToolApiBridge extends McpTool
 		// creation, password, group assignment) is left out on purpose.
 		$this->enrichments['users'] = array(
 			'label' => 'users (staff accounts) and user groups',
+			'langs' => array('main'),
+			'keys' => array('User', 'Users', 'Group'),
+			'synonyms' => array('user', 'employee'),
 			'methods' => array(
 				'index' => array(
 					'default_properties' => 'id,login,firstname,lastname,email,job,statut,admin,employee',
@@ -2049,20 +2552,16 @@ class ToolApiBridge extends McpTool
 					'right' => array('user', 'user', 'lire')
 				),
 				'get' => array(
-					'description' => "One user with login, name, email, phones, job and status, by its rowid (id), by its exact login (login) or by its exact email address (email). Set includegroups=1 to also get the groups he belongs to.",
+					'description' => "One user with login, name, email, phones, job and status, by its rowid (id), by its exact login (login) or by its exact email address (email). Set includegroups=1 to also get the groups he belongs to. For the user currently connected ('who am I', 'my email', 'my permissions'), set id to 'me'.",
 					'get_by' => array('login' => 'getByLogin', 'email' => 'getByEmail'),
+					'id_me' => true,
 					'params' => array(
-						'id' => "Rowid of the user (use 0 when identifying by login or email).",
+						'id' => "Rowid of the user, or 'me' for the user currently connected (use 0 when identifying by login or email).",
 						'login' => "Exact login of the user, alternative to id.",
 						'email' => "Exact email address of the user, alternative to id.",
 						'includepermissions' => "1 to also load his permission set (heavy, default 0).",
 						'includegroups' => "1 to also load the groups the user belongs to, in user_group_list (default 0)."
 					)
-				),
-				'getInfo' => array(
-					'suffix' => 'me',
-					'description' => "The user currently connected: answers 'who am I', 'my email', 'my permissions'.",
-					'params' => array('includepermissions' => "1 to also load his permission set (heavy, default 0).")
 				),
 				'listGroups' => array(
 					'suffix' => 'groups_list',
@@ -2111,6 +2610,7 @@ class ToolApiBridge extends McpTool
 		// to a model, even behind a confirmation. delete stays out too.
 		$this->enrichments['cronjobs'] = array(
 			'label' => 'scheduled cron jobs',
+			'synonyms' => array('cron', 'scheduled job'),
 			'methods' => array(
 				'index' => array(
 					'default_properties' => 'id,label,jobtype,module_name,command,classesname,methodename,frequency,unitfrequency,status,datelastrun,datenextrun,lastresult,nbrun',
@@ -2147,6 +2647,9 @@ class ToolApiBridge extends McpTool
 		$this->enrichments['project_tasks_timespent'] = array(
 			'endpoint' => 'projects',
 			'label' => 'time spent on project tasks',
+			'langs' => array('projects'),
+			'keys' => array('Task', 'TimeSpent', 'Tasks'),
+			'synonyms' => array('task', 'timesheet', 'time spent'),
 			'methods' => array(
 				'listTimespent' => array(
 					'suffix' => 'list',
@@ -2162,12 +2665,14 @@ class ToolApiBridge extends McpTool
 				'listProducts' => array(
 					'suffix' => 'products_list',
 					'description' => "Products stored in one warehouse, with their stock there when includestockdata=1. Answers \"what is in warehouse X\".",
-					'params' => array('id' => "Rowid of the warehouse.", 'includestockdata' => "1 to add the stock of each product.", 'pagination_data' => $pagination)
+					'params' => array('id' => "Rowid of the warehouse.", 'includestockdata' => "1 to add the stock of each product.", 'pagination_data' => $paginationnocount)
 				)
 			),
 			'products' => array(
 				'getSubproducts' => array(
 					'suffix' => 'subproducts',
+					// Only when the kit (virtual product) feature is on
+					'setup' => array('PRODUIT_SOUSPRODUITS'),
 					'description' => "Components of a kit (virtual product): each sub-product with its quantity.",
 					'params' => array('id' => "Rowid of the kit product.")
 				),
@@ -2296,7 +2801,7 @@ class ToolApiBridge extends McpTool
 			'members' => array(
 				// One tool for both statistics: per year, or per month of the year when one is given
 				'getNbByYear' => array(
-					'suffix' => 'count',
+					'suffix' => 'stats',
 					'description' => "Number of new members: per year, or per month of one year when 'year' is given.",
 					'get_by' => array('year' => 'getNbByMonth'),
 					'params' => array(
@@ -2308,7 +2813,7 @@ class ToolApiBridge extends McpTool
 				),
 				// One tool for both statistics: per year, or per month of the year when one is given
 				'getAmountByYear' => array(
-					'suffix' => 'subscriptions_amount',
+					'suffix' => 'subscriptions_stats',
 					'description' => "Amount of the subscriptions of members: per year (with the number of subscriptions, the total, the average and the change in % from the year before), or per month of one year when 'year' is given.",
 					'get_by' => array('year' => 'getAmountByMonth'),
 					'params' => array(
@@ -2415,6 +2920,8 @@ class ToolApiBridge extends McpTool
 			'email' => "Email of the company.",
 			'url' => "Website.",
 			'tva_intra' => "Intra-community VAT number.",
+			'idprof1' => "First professional id of the country (SIREN in France).",
+			'idprof2' => "Second professional id of the country (SIRET in France).",
 			'note_public' => "Public note.",
 			'note_private' => "Private note.",
 			'client' => "1 customer, 2 prospect, 3 both, 0 none.",
@@ -2428,6 +2935,7 @@ class ToolApiBridge extends McpTool
 			'status' => "On sale: 1 yes, 0 no.",
 			'status_buy' => "On purchase: 1 yes, 0 no.",
 			'weight' => "Weight.",
+			'barcode' => "Barcode (EAN, UPC...).",
 			'note_public' => "Public note.",
 			'note_private' => "Private note."
 		);
@@ -2437,6 +2945,38 @@ class ToolApiBridge extends McpTool
 			$productfields['price'] = "Selling price excl. tax.";
 		}
 		$this->enrichments['products']['methods']['put'] = $this->updateMethod('product', 'Product', array('produit', 'creer'), $productfields, 'ref');
+
+		// What a supplier charges for a product and the reference the supplier knows it by:
+		// the tab "Buying prices" of the product, and what lets a delivery note name the
+		// product by the supplier's own reference. Same right as the REST method.
+		$this->enrichments['products']['methods']['addPurchasePrice'] = array(
+			'suffix' => 'purchase_price_create',
+			'module' => 'fournisseur',
+			'description' => "Record what a supplier charges for a product and the reference the supplier uses for it, as the Buying prices tab of the product does. This is what lets a later delivery note, order or invoice of that supplier name the product by the supplier's own reference. Give 'id' (the product: rowid, or its ref), supplier (name or rowid), ref_fourn (the supplier's reference) and buyprice (unit purchase price excl. tax); qty is the minimum quantity the price applies to (1 by default). The same supplier and quantity again updates the price. The user confirms before anything is written.",
+			'write' => array(
+				'kind' => 'action',
+				'supplier_price' => true,
+				'preview' => 'AIPreviewSupplierPrice',
+				'object' => 'Product',
+				'label' => 'product',
+				'target' => 'id',
+				'lookup' => 'ref',
+				// Whatever its status on sale (0 or 1): a product bought is not always sold.
+				'states' => array(0, 1),
+				'state_error' => 'AIWriteRecordNotFound',
+				'right' => array('produit', 'creer')
+			),
+			'params' => array(
+				'id' => "The product: rowid, or its ref.",
+				'supplier' => "The supplier: its name or its rowid.",
+				'ref_fourn' => "Reference the supplier uses for this product.",
+				'buyprice' => "Unit purchase price excl. tax, for the quantity given.",
+				'qty' => "Minimum quantity this price applies to. 1 by default.",
+				'tva_tx' => "VAT rate of the purchase, in percent. Omit for the default rate with this supplier.",
+				'delivery_time_days' => "Delivery time, in days.",
+				'desc_fourn' => "Description the supplier gives of the product."
+			)
+		);
 
 		$this->enrichments['contacts']['methods']['post'] = array(
 			'suffix' => 'create',
@@ -2579,6 +3119,7 @@ class ToolApiBridge extends McpTool
 			$this->enrichments[$key]['methods']['delete'] = $this->deleteMethod($d[0], $d[1], $d[2]);
 		}
 
+		$receiptRight = isModEnabled('reception') ? array('reception', 'creer') : array('fournisseur', 'commande', 'receptionner');
 		foreach (array('makeOrder' => 'make_order', 'receiveOrder' => 'receive_order') as $method => $suffix) {
 			$receive = $method === 'receiveOrder';
 			$this->enrichments['supplier_orders']['methods'][$method] = array(
@@ -2587,8 +3128,8 @@ class ToolApiBridge extends McpTool
 				'write' => array(
 					'kind' => 'action', 'supplier_workflow' => $method, 'object' => 'CommandeFournisseur',
 					'label' => 'supplier order', 'target' => 'id', 'lookup' => 'ref',
-					'right' => array('fournisseur', 'commande', 'creer'), 'read_right' => array('fournisseur', 'commande', 'lire'),
-					'additional_rights' => array($receive && isModEnabled('reception') ? array('reception', 'creer') : array('fournisseur', 'commande', $receive ? 'receptionner' : 'commander')),
+					'right' => array('fournisseur', 'commande', $receive ? 'creer' : 'commander'), 'read_right' => array('fournisseur', 'commande', 'lire'),
+					'additional_rights' => $receive ? array($receiptRight) : array(),
 					'access' => array('fournisseur', 'commande_fournisseur', 'commande'),
 					'states' => $receive ? array(3, 4) : array(2),
 					'state_error' => $receive ? 'AIReceiveSupplierOrderStatus' : 'AIMakeSupplierOrderStatus',
@@ -3515,6 +4056,11 @@ class ToolApiBridge extends McpTool
 				$def = $this->buildToolDefinition($ep, $key, $method, $toolname, $meta);
 				if ($def) {
 					$def['categories'] = self::ENDPOINT_CATEGORIES[$key] ?? array('billing', 'commercial', 'thirdparty', 'stock', 'project', 'reporting');
+					$def['objects'] = array($key);
+					$words = array_intersect_key($this->enrichments[$key], array_flip(array('langs', 'keys', 'synonyms', 'combines')));
+					if (!empty($words)) {
+						$def['vocabulary'] = array($key => $words + array_intersect_key($this->enrichments[$key], array('element' => 1, 'fields' => 1, 'label' => 1)));
+					}
 					$this->defs[] = $def;
 					$this->routes[$toolname] = [$key, $method];
 				}
@@ -3522,7 +4068,11 @@ class ToolApiBridge extends McpTool
 		}
 
 		foreach (array_keys(self::MERGED_TOOLS) as $mergedName) {
-			$this->mergeTools($mergedName);
+			if (!empty(self::MERGED_TOOLS[$mergedName]['statuses'])) {
+				$this->mergeStatusTool($mergedName);
+			} else {
+				$this->mergeTools($mergedName);
+			}
 		}
 
 		// Alphabetical order of the tool names (merged tools are appended at the end by mergeTools()).
@@ -3566,6 +4116,7 @@ class ToolApiBridge extends McpTool
 		$viaobjects = array();
 		if ($viadef !== null) {
 			foreach ($viaconf['objects'] as $obj => $typeandmodule) {
+				// @phan-suppress-next-line PhanTypeInvalidDimOffset
 				if (!isset($merged[$obj]) && isModEnabled($typeandmodule[1])) {
 					$viaobjects[] = $obj;
 				}
@@ -3591,6 +4142,7 @@ class ToolApiBridge extends McpTool
 		$objectsOf = array();
 		$categories = array();
 		$descriptions = array();
+		$vocabulary = array();
 		foreach ($sources as $key => $def) {
 			foreach ((array) ($def['inputSchema']['properties'] ?? array()) as $pname => $pdef) {
 				$objectsOf[$pname][] = $key;
@@ -3605,6 +4157,7 @@ class ToolApiBridge extends McpTool
 			$categories = array_merge($categories, (array) ($def['categories'] ?? array()));
 			if (isset($merged[$key])) {
 				$descriptions[] = $key.': '.(string) ($def['description'] ?? '');
+				$vocabulary = array_merge($vocabulary, (array) ($def['vocabulary'] ?? array()));
 			}
 		}
 		if (!empty($viaobjects)) {
@@ -3624,9 +4177,94 @@ class ToolApiBridge extends McpTool
 			'name' => $mergedName,
 			'description' => $mconf['description'].' '.implode(' ', $descriptions),
 			'inputSchema' => array('type' => 'object', 'properties' => $properties, 'required' => array_values(array_unique(array_merge(array('object'), (array) $required)))),
-			'categories' => array_values(array_unique($categories))
+			'categories' => array_values(array_unique($categories)),
+			'objects' => array_keys($sources),
+			'vocabulary' => $vocabulary
 		);
 		$this->defs = $kept;
+	}
+
+	/**
+	 * Replace every status change tool of one endpoint (validate, set back to
+	 * draft, classify billed...) by a single tool whose 'status' argument
+	 * chooses the change. The routes of the original tools are kept: execute()
+	 * and the write gate dispatch the merged tool to them according to its
+	 * 'status' argument.
+	 *
+	 * @param  string $mergedName Name of the merged tool, key of MERGED_TOOLS.
+	 * @return void
+	 */
+	private function mergeStatusTool($mergedName)
+	{
+		$mconf = self::MERGED_TOOLS[$mergedName];
+		$endpoint = (string) $mconf['endpoint'];
+		$byName = array();
+		foreach ((array) $mconf['statuses'] as $status => $suffix) {
+			$byName['api_'.$endpoint.'_'.$suffix] = (string) $status;
+		}
+
+		$merged = array();
+		$kept = array();
+		foreach ((array) $this->defs as $def) {
+			$name = (string) ($def['name'] ?? '');
+			if (isset($byName[$name]) && (($this->routes[$name][0] ?? '') === $endpoint)) {
+				$merged[$byName[$name]] = $def;
+			} else {
+				$kept[] = $def;
+			}
+		}
+		if (empty($merged)) {
+			return;
+		}
+		$this->defs = $kept;
+
+		// The statuses in the order they are declared, the arguments: the union
+		// of those of the merged tools, required when required by all.
+		$sources = array();
+		foreach ($byName as $status) {
+			if (isset($merged[$status])) {
+				$sources[$status] = $merged[$status];
+			}
+		}
+		$arg = (string) ($mconf['arg'] ?? 'status');
+		$properties = array($arg => array('type' => 'string', 'enum' => array_keys($sources), 'description' => (string) $mconf[$arg]));
+		$required = null;
+		$statusesOf = array();
+		$categories = array();
+		$descriptions = array();
+		$vocabulary = array();
+		foreach ($sources as $status => $def) {
+			foreach ((array) ($def['inputSchema']['properties'] ?? array()) as $pname => $pdef) {
+				$statusesOf[$pname][] = $status;
+				if (!isset($properties[$pname])) {
+					$properties[$pname] = $pdef;
+				} elseif (isset($pdef['type']) && isset($properties[$pname]['type']) && $pdef['type'] !== $properties[$pname]['type']) {
+					$properties[$pname]['type'] = 'string';
+				}
+			}
+			$required = ($required === null) ? (array) ($def['inputSchema']['required'] ?? array()) : array_intersect($required, (array) ($def['inputSchema']['required'] ?? array()));
+			$categories = array_merge($categories, (array) ($def['categories'] ?? array()));
+			$descriptions[] = $status.': '.(string) ($def['description'] ?? '');
+			$vocabulary = array_merge($vocabulary, (array) ($def['vocabulary'] ?? array()));
+		}
+		foreach ((array) $mconf['params'] as $pname => $pdesc) {
+			$properties[$pname] = array_merge(array('type' => 'string'), $properties[$pname] ?? array(), array('description' => $pdesc));
+		}
+		// An argument only some statuses take says which.
+		foreach ($statusesOf as $pname => $statuses) {
+			if ($pname !== $arg && !isset($mconf['params'][$pname]) && count($statuses) < count($sources)) {
+				$properties[$pname]['description'] = trim(rtrim((string) ($properties[$pname]['description'] ?? ''), '. ').'. Only for: '.implode(', ', $statuses).'.');
+			}
+		}
+
+		$this->defs[] = array(
+			'name' => $mergedName,
+			'description' => $mconf['description'].' '.implode(' ', $descriptions),
+			'inputSchema' => array('type' => 'object', 'properties' => $properties, 'required' => array_values(array_unique(array_merge(array($arg), (array) $required)))),
+			'categories' => array_values(array_unique($categories)),
+			'objects' => array($endpoint),
+			'vocabulary' => $vocabulary
+		);
 	}
 
 	/**
@@ -3642,6 +4280,18 @@ class ToolApiBridge extends McpTool
 			return null;
 		}
 		$this->getDefinitions();	// ensure routes are built
+		$mconf = self::MERGED_TOOLS[$name];
+		// A merge of the status changes of one endpoint: the value of the
+		// 'status' argument names the tool that performs the change.
+		if (!empty($mconf['statuses'])) {
+			$status = (string) ($args[$this->mergedToolArg($name)] ?? '');
+			if (!isset($mconf['statuses'][$status])) {
+				return '';
+			}
+			$target = 'api_'.$mconf['endpoint'].'_'.$mconf['statuses'][$status];
+
+			return !empty($this->routes[$target]) ? $target : '';
+		}
 		$object = (string) ($args['object'] ?? '');
 		$target = 'api_'.$object.'_'.self::MERGED_TOOLS[$name]['suffix'];
 		if (!preg_match('/^[a-z0-9_]+$/', $object)) {
@@ -3650,6 +4300,7 @@ class ToolApiBridge extends McpTool
 		if (empty($this->routes[$target])) {
 			// No tool of its own: the 'via' tool, when it serves this object.
 			$via = self::MERGED_TOOLS[$name]['via'] ?? array();
+			// @phan-suppress-next-line PhanTypeInvalidDimOffset
 			if (!empty($via['objects'][$object]) && isModEnabled($via['objects'][$object][1]) && !empty($this->routes[$via['tool']])) {
 				return $via['tool'];
 			}
@@ -3667,13 +4318,37 @@ class ToolApiBridge extends McpTool
 	 */
 	private function mergedToolWrites($name)
 	{
+		$mconf = self::MERGED_TOOLS[$name];
+		if (!empty($mconf['statuses'])) {
+			foreach ((array) $mconf['statuses'] as $suffix) {
+				$toolName = 'api_'.$mconf['endpoint'].'_'.$suffix;
+				if (!empty($this->routes[$toolName])) {
+					return !empty($this->writeMetaFor($toolName));
+				}
+			}
+
+			return false;
+		}
 		foreach (array_keys($this->routes) as $toolName) {
-			if ($toolName === 'api_'.$this->routes[$toolName][0].'_'.self::MERGED_TOOLS[$name]['suffix']) {
+			if ($toolName === 'api_'.$this->routes[$toolName][0].'_'.$mconf['suffix']) {
 				return !empty($this->writeMetaFor($toolName));
 			}
 		}
 
 		return false;
+	}
+
+	/**
+	 * The argument a generic tool of MERGED_TOOLS dispatches on: 'object' for
+	 * a merge across endpoints, the lifecycle status for a merge of the status
+	 * changes of one endpoint.
+	 *
+	 * @param  string $name Generic tool name, key of MERGED_TOOLS.
+	 * @return string       Argument name.
+	 */
+	private function mergedToolArg($name)
+	{
+		return (string) (self::MERGED_TOOLS[$name]['arg'] ?? 'object');
 	}
 
 	/**
@@ -3756,6 +4431,8 @@ class ToolApiBridge extends McpTool
 		// them would silently keep serving the wider cached toolset for up to
 		// a full TTL (review sonikf on the initial version).
 		$signature .= '|'.getDolGlobalString('AI_MCP_API_BRIDGE_METHODS');
+		// Dictionary content shown in a tool description: editing the dictionary switches to a fresh cache file.
+		$signature .= '|'.$this->socialContributionTypes;
 		// The setup the writes are declared with: the validation right and the
 		// product fields an edit offers.
 		foreach (array('MAIN_USE_ADVANCED_PERMS', 'PRODUCT_PRICE_UNIQ', 'PRODUIT_CUSTOMER_PRICES') as $const) {
@@ -3921,6 +4598,9 @@ class ToolApiBridge extends McpTool
 				'description' => $pdesc
 			];
 			$prop += $constraints;
+			if ($pname === 'id' && !empty($meta['id_me'])) {
+				$prop['type'] = array('integer', 'string');	// a rowid or 'me', resolved by execute()
+			}
 			if ($p->isOptional()) {
 				try {
 					$prop['default'] = ($pname == 'limit') ? self::BRIDGE_DEFAULT_LIMIT : $p->getDefaultValue();
@@ -3999,6 +4679,32 @@ class ToolApiBridge extends McpTool
 					$properties[$bypname] = ['type' => $bytype, 'description' => (string) ($meta['params'][$bypname] ?? "Exact ".$bypname.", alternative to id.")];
 				}
 			}
+		}
+
+		// 'with_lines': an argument of the bridge only (the REST method always returns the lines), applied by execute().
+		if (!empty($meta['with_lines']) && !isset($properties['withLines'])) {
+			$properties['withLines'] = ['type' => 'boolean', 'description' => (string) ($meta['params']['withLines'] ?? "false to omit the lines (default true)."), 'default' => true];
+		}
+
+		// One tool for several API methods ('dispatch_by'): the argument choosing the method is an enum, first value by default.
+		// A value can be a string (the method name) or an array with 'method' and optional 'set' (extra args forced on the call, hidden from the schema).
+		$dispatchSetArgs = [];
+		foreach ((array) ($meta['dispatch_by'] ?? array()) as $byarg => $bymethods) {
+			$properties[$byarg] = [
+				'type' => 'string',
+				'description' => (string) ($meta['params'][$byarg] ?? ''),
+				'enum' => array_map('strval', array_keys((array) $bymethods)),
+				'default' => (string) (array_keys((array) $bymethods)[0] ?? '')
+			];
+			foreach ((array) $bymethods as $target) {
+				if (is_array($target)) {
+					$dispatchSetArgs = array_merge($dispatchSetArgs, array_keys((array) ($target['set'] ?? array())));
+				}
+			}
+		}
+		if ($dispatchSetArgs) {
+			$properties = array_diff_key($properties, array_flip($dispatchSetArgs));
+			$required = array_values(array_diff($required, $dispatchSetArgs));
 		}
 
 		// Defaults of the bridge replacing the API ones (also for the parameters of a 'get_by' method).
@@ -4687,7 +5393,7 @@ class ToolApiBridge extends McpTool
 			if ($named !== '') {
 				$sql = "SELECT rowid FROM ".$this->db->prefix()."societe";
 				$sql .= " WHERE entity IN (".getEntity('societe').")";
-				$sql .= " AND (nom = '".$this->db->escape($named)."' OR code_client = '".$this->db->escape($named)."' OR code_fournisseur = '".$this->db->escape($named)."')";
+				$sql .= " AND (nom = '".$this->db->escape($named)."' OR name_alias = '".$this->db->escape($named)."' OR code_client = '".$this->db->escape($named)."' OR code_fournisseur = '".$this->db->escape($named)."')";
 				$sql .= " LIMIT 2";
 				$resql = $this->db->query($sql);
 				if ($resql && $this->db->num_rows($resql) === 1) {
@@ -4770,6 +5476,19 @@ class ToolApiBridge extends McpTool
 		}
 		if (($write['object'] ?? '') === 'Contact') {
 			$args['_name'] = trim(((string) ($args['firstname'] ?? '')).' '.((string) ($args['lastname'] ?? '')));
+		}
+
+		// Writes without an 'update' spec (kind '') never reach normaliseUpdateArgs;
+		// apply the same declared text fixes here or they silently do nothing.
+		foreach ((array) ($write['trim_fields'] ?? array()) as $field) {
+			if (isset($args[$field]) && is_string($args[$field])) {
+				$args[$field] = trim($args[$field]);
+			}
+		}
+		foreach ((array) ($write['sanitize_fields'] ?? array()) as $field => $check) {
+			if (isset($args[$field]) && is_string($args[$field]) && sanitizeVal($args[$field], $check) !== $args[$field]) {
+				throw new InvalidArgumentException('Text would be changed by API sanitization: '.$field);
+			}
 		}
 
 		return $args;
@@ -5063,9 +5782,9 @@ class ToolApiBridge extends McpTool
 		$target = $this->mergedToolTarget($toolName, $args);
 		if ($target !== null) {
 			if ($target === '') {
-				return $this->mergedToolWrites($toolName) ? "Unknown or missing value for 'object'." : McpTool::NO_WRITE;
+				return $this->mergedToolWrites($toolName) ? "Unknown or missing value for '".$this->mergedToolArg($toolName)."'." : McpTool::NO_WRITE;
 			}
-			unset($args['object']);
+			unset($args[$this->mergedToolArg($toolName)]);
 
 			return $this->writeConfirmationPreview($target, $args);
 		}
@@ -5221,6 +5940,10 @@ class ToolApiBridge extends McpTool
 		if (is_array($value)) {
 			return '';
 		}
+		// An argument resolved to a rowid (a country, a unit, a warehouse) is shown by the name kept next to it.
+		if (isset($args['_label_'.$argname]) && is_scalar($args['_label_'.$argname]) && (string) $args['_label_'.$argname] !== '') {
+			return (string) $args['_label_'.$argname];
+		}
 		$value = (string) $value;
 		if ($value !== '' && in_array($argname, (array) ($write['hours'] ?? array()), true) && is_numeric($value)) {
 			return convertSecondToTime((int) $value, 'allhourmin');
@@ -5283,13 +6006,13 @@ class ToolApiBridge extends McpTool
 		$target = $this->mergedToolTarget($toolName, $args);
 		if ($target !== null) {
 			if ($target === '') {
-				return $this->mergedToolWrites($toolName) ? "Unknown or missing value for 'object'." : '';
+				return $this->mergedToolWrites($toolName) ? "Unknown or missing value for '".$this->mergedToolArg($toolName)."'." : '';
 			}
 			$refused = $this->mergedToolRightsRefusal($target);
 			if ($refused !== '') {
 				return $refused;
 			}
-			unset($args['object']);
+			unset($args[$this->mergedToolArg($toolName)]);
 
 			return $this->writePrecheck($target, $args);
 		}
@@ -5651,7 +6374,7 @@ class ToolApiBridge extends McpTool
 			$parts[] = "'".((string) $wanted)."'".(empty($close) ? '' : ' (close refs: '.implode(', ', $close).')');
 		}
 
-		return "Product ".implode(', ', $parts)." not found, or several products match it. A supplier reference is looked up in the catalogue of the resolved supplier only. Use a close ref if it is the right product, search with api_products_list, or create it with api_products_create first.";
+		return "Product ".implode(', ', $parts)." not found, or several products match it. A supplier reference is looked up in the catalogue of the resolved supplier only. Use a close ref if it is the right product, search with api_products_list, or create it with api_products_create first and record its supplier reference with api_products_purchase_price_create, so that the next document of this supplier finds it.";
 	}
 
 	/**
@@ -5680,7 +6403,9 @@ class ToolApiBridge extends McpTool
 			'Expedition' => '/expedition/class/expedition.class.php',
 			'WebsitePage' => '/website/class/websitepage.class.php',
 			'Website' => '/website/class/website.class.php',
-			'Cronjob' => '/cron/class/cronjob.class.php'
+			'Cronjob' => '/cron/class/cronjob.class.php',
+			'Mailing' => '/comm/mailing/class/mailing.class.php',
+			'ActionComm' => '/comm/action/class/actioncomm.class.php'
 		);
 	}
 
@@ -5722,7 +6447,7 @@ class ToolApiBridge extends McpTool
 		}
 		require_once DOL_DOCUMENT_ROOT.$paths[$class];
 		$obj = new $class($this->db);
-		'@phan-var-force Facture|Commande|Propal|FactureFournisseur|CommandeFournisseur|SupplierProposal|Societe|Product|Contact|Project|Task|Ticket|Fichinter|Contrat|Reception|Expedition|WebsitePage|Website|Cronjob $obj';
+		'@phan-var-force Facture|Commande|Propal|FactureFournisseur|CommandeFournisseur|SupplierProposal|Societe|Product|Contact|Project|Task|Ticket|Fichinter|Contrat|Reception|Expedition|WebsitePage|Website|Cronjob|Mailing|ActionComm $obj';
 		if ((int) $id > 0) {
 			$found = ($obj->fetch((int) $id) > 0);
 		} elseif ($obj instanceof Contact || $obj instanceof Societe) {
@@ -5737,9 +6462,12 @@ class ToolApiBridge extends McpTool
 	/**
 	 * Record a targeted write is about, from the id or the words the model sent.
 	 *
-	 * @param  array<string,mixed> $write The 'write' enrichment of the tool.
-	 * @param  mixed               $value Rowid, ref or name given by the model.
-	 * @return CommonObject|null          Record, or null when none or several fit (the reason is in writeProblems).
+	 * @param  array<string,mixed> $write 	The 'write' enrichment of the tool. Only 3 keys are used:
+	 *                                    	'object' (business class of the record, e.g. 'Website'),
+	 *                                    	'lookup' (how a non numeric value is found: 'ref', 'thirdparty' for a name, or '' for rowid only),
+	 *                                    	'label' (name of the record in messages, 'object' when not set).
+	 * @param  mixed               $value 	Rowid, ref or name given by the model.
+	 * @return CommonObject|null          	Record, or null when none or several fit (the reason is in writeProblems).
 	 */
 	private function resolveWriteTarget(array $write, $value)
 	{
@@ -5799,6 +6527,7 @@ class ToolApiBridge extends McpTool
 		$map = array(
 			'Task' => array('task', '', ''),
 			'Ticket' => array('ticket', '', ''),
+			'ActionComm' => array('actioncomm', 'actioncomm', ''),
 			'Facture' => array('facture', '', ''),
 			'Commande' => array('commande', '', ''),
 			'Propal' => array('propal', '', ''),
@@ -5813,7 +6542,8 @@ class ToolApiBridge extends McpTool
 			'Expedition' => array('expedition', '', ''),
 			'Contrat' => array('contrat', '', ''),
 			'Fichinter' => array('ficheinter', '', ''),
-			'Website' => array('website', '', '')
+			'Website' => array('website', '', ''),
+			'Mailing' => array('mailing', '', '')
 		);
 		// A website page has no entity: it is reached through its website, as the REST class checks it.
 		if ($class === 'WebsitePage') {
@@ -5872,6 +6602,9 @@ class ToolApiBridge extends McpTool
 		}
 		if ($obj instanceof Ticket && (string) $obj->subject !== '') {
 			$parts[] = (string) $obj->subject;
+		}
+		if ($obj instanceof Mailing && (string) $obj->title !== '') {
+			$parts[] = (string) $obj->title;
 		}
 		if ($this->socidOf($obj) > 0) {
 			require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
@@ -6105,6 +6838,9 @@ class ToolApiBridge extends McpTool
 		if (!empty($write['contact']) && $canCheck) {
 			$source = ((string) ($args['source'] ?? 'external') === 'internal') ? 'internal' : 'external';
 			$args['source'] = $source;
+			if (($args['contactid'] ?? '') === 'me' && $source === 'internal') {
+				$args['contactid'] = (int) $this->user->id;
+			}
 			$cid = (int) ($args['contactid'] ?? 0);
 			if ($cid > 0) {
 				if ($source === 'internal') {
@@ -6133,6 +6869,29 @@ class ToolApiBridge extends McpTool
 					$this->writeProblems[] = $langs->transnoentitiesnoconv('AIWriteUnknownRole', (string) $args['type'], implode(', ', $codes));
 				}
 				$args['type'] = $type;
+			}
+		}
+
+		// A write that unlinks a contact must name a link that exists, or the
+		// confirmation approves a no-op (the REST method silently finds none).
+		if (!empty($write['contact_link']) && $canCheck && isset($obj) && $obj instanceof CommonObject) {
+			if (($args['contactid'] ?? '') === 'me') {
+				$args['contactid'] = (int) $this->user->id;
+			}
+			$cid = (int) ($args['contactid'] ?? 0);
+			$type = strtoupper(trim((string) ($args['type'] ?? '')));
+			$args['type'] = $type;
+			$linked = false;
+			foreach (array('internal', 'external') as $linksource) {
+				foreach ((array) $obj->liste_contact(-1, $linksource) as $linkedcontact) {
+					if ((int) ($linkedcontact['id'] ?? 0) === $cid && (string) ($linkedcontact['code'] ?? '') === $type) {
+						$linked = true;
+						break 2;
+					}
+				}
+			}
+			if (!$linked) {
+				$this->writeProblems[] = $langs->transnoentitiesnoconv('AIWriteContactNotLinked', (string) $cid, $label, (string) $obj->ref, $type);
 			}
 		}
 
@@ -6352,8 +7111,21 @@ class ToolApiBridge extends McpTool
 					$this->writeRefusedFields[] = (string) $name;
 				}
 			}
+			// The business classes want timestamps, a model writes dates as text ("move it to friday 10:00").
+			foreach ((array) ($write['dates'] ?? array()) as $datefield) {
+				if (isset($out[$datefield]) && $out[$datefield] !== 'now' && !is_numeric($out[$datefield])) {
+					$out[$datefield] = $this->writeDate($datefield, $out[$datefield], 0);
+					if ($out[$datefield] === null) {
+						unset($out[$datefield]);
+					}
+				}
+			}
 
 			return $out;
+		}
+
+		if ($kind === 'action' && !empty($write['supplier_price'])) {
+			return $this->normaliseSupplierPrice($args, $out);
 		}
 
 		if ($kind === 'action') {
@@ -6735,6 +7507,378 @@ class ToolApiBridge extends McpTool
 	}
 
 	/**
+	 * A third party to create, as the card would save it: the country by its
+	 * rowid (the one of the company when none is said), a code numbered by
+	 * Dolibarr, and never a second record under a name that exists already.
+	 *
+	 * @param  array<string,mixed> $args Arguments as received.
+	 * @return array<string,mixed>       Arguments for the REST create.
+	 */
+	private function normaliseThirdpartyCreate(array $args)
+	{
+		global $langs, $mysoc;
+
+		$langs->loadLangs(array('other', 'dict'));
+		$aliases = array('alias' => 'name_alias', 'trade_name' => 'name_alias', 'postcode' => 'zip', 'postal_code' => 'zip', 'zipcode' => 'zip', 'cp' => 'zip', 'city' => 'town', 'ville' => 'town', 'country_code' => 'country', 'country_id' => 'country', 'pays' => 'country', 'website' => 'url', 'vat_number' => 'tva_intra', 'vat' => 'tva_intra', 'tva' => 'tva_intra', 'siren' => 'idprof1', 'siret' => 'idprof2', 'supplier_code' => 'code_fournisseur', 'customer_code' => 'code_client');
+		foreach ($aliases as $from => $to) {
+			if (isset($args[$from]) && !isset($args[$to]) && !is_array($args[$from])) {
+				$args[$to] = $args[$from];
+			}
+			unset($args[$from]);
+		}
+
+		// The same company twice is the usual accident of a creation asked from a document.
+		$name = trim((string) ($args['name'] ?? ''));
+		if ($name !== '' && $this->db) {
+			$sql = "SELECT rowid FROM ".$this->db->prefix()."societe";
+			$sql .= " WHERE entity IN (".getEntity('societe').") AND nom = '".$this->db->escape($name)."'";
+			$sql .= " LIMIT 1";
+			$resql = $this->db->query($sql);
+			$obj = $resql ? $this->db->fetch_object($resql) : null;
+			if ($obj) {
+				$this->writeProblems[] = $langs->transnoentitiesnoconv('AIWriteThirdpartyExists', $name, $this->userCanReach('Societe', (int) $obj->rowid) ? ' (id '.((int) $obj->rowid).')' : '');
+			}
+		}
+
+		$given = $args['country'] ?? '';
+		if (is_scalar($given) && trim((string) $given) !== '') {
+			$country = $this->resolveCountry((string) $given);
+			if ($country !== null) {
+				$args['country'] = $country['id'];
+				$args['_label_country'] = $country['label'];
+			} else {
+				unset($args['country']);
+			}
+		} elseif (is_object($mysoc) && (int) $mysoc->country_id > 0) {
+			// As the creation form does: the country of the company unless another is said.
+			$args['country'] = (int) $mysoc->country_id;
+			$args['_label_country'] = $langs->transnoentitiesnoconv('Country'.$mysoc->country_code).' ('.$mysoc->country_code.')';
+		} else {
+			unset($args['country']);
+		}
+
+		// A code left empty is refused by most numbering rules: Dolibarr gives the next one.
+		if (!empty($args['client']) && trim((string) ($args['code_client'] ?? '')) === '') {
+			$args['code_client'] = 'auto';
+		}
+		if (!empty($args['fournisseur']) && trim((string) ($args['code_fournisseur'] ?? '')) === '') {
+			$args['code_fournisseur'] = 'auto';
+		}
+
+		// The codes, checked as the creation will check them. A numbering rule that leaves the code free
+		// does not number it: when the code is mandatory, core refuses the creation once the user has
+		// approved, with nothing that says why. Asked for now instead.
+		if ($this->db && (!empty($args['client']) || !empty($args['fournisseur']))) {
+			require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
+			$probe = new Societe($this->db);
+			$probe->name = $name;
+			$probe->client = (int) ($args['client'] ?? 0);
+			$probe->fournisseur = empty($args['fournisseur']) ? 0 : 1;
+			$probe->country_id = (int) ($args['country'] ?? 0);
+			if ($probe->client) {
+				$probe->code_client = is_scalar($args['code_client']) ? trim((string) $args['code_client']) : '';
+				$numbered = in_array($probe->code_client, array('auto', '-1'), true);
+				if ($numbered) {
+					$probe->get_codeclient($probe, 0);
+				}
+				$this->thirdpartyCodeProblem($probe->check_codeclient(), $numbered, (string) $probe->code_client, 'code_client', 'CustomerCode', array(-1 => 'ErrorBadCustomerCodeSyntax', -3 => 'ErrorCustomerCodeAlreadyUsed', -4 => 'ErrorPrefixRequired'));
+			}
+			if ($probe->fournisseur) {
+				$probe->code_fournisseur = is_scalar($args['code_fournisseur']) ? trim((string) $args['code_fournisseur']) : '';
+				$numbered = in_array($probe->code_fournisseur, array('auto', '-1'), true);
+				if ($numbered) {
+					$probe->get_codefournisseur($probe, 1);
+				}
+				$this->thirdpartyCodeProblem($probe->check_codefournisseur(), $numbered, (string) $probe->code_fournisseur, 'code_fournisseur', 'SupplierCode', array(-1 => 'ErrorBadSupplierCodeSyntax', -3 => 'ErrorSupplierCodeAlreadyUsed', -4 => 'ErrorPrefixRequired'));
+			}
+		}
+
+		return $args;
+	}
+
+	/**
+	 * Say why the code of a third party to create would be refused, from the answer of the numbering rule.
+	 *
+	 * @param  int               $rescode  Answer of Societe::check_codeclient() or check_codefournisseur() (0 or -5 = accepted).
+	 * @param  bool              $numbered True when the code was left to Dolibarr.
+	 * @param  string            $code     Code checked.
+	 * @param  string            $field    Argument that carries the code.
+	 * @param  string            $labelkey Translation key of the name of the code.
+	 * @param  array<int,string> $errors   Translation key of the reason, by answer.
+	 * @return void
+	 */
+	private function thirdpartyCodeProblem($rescode, $numbered, $code, $field, $labelkey, array $errors)
+	{
+		global $langs;
+
+		if ($rescode == 0 || $rescode == -5) {
+			return;
+		}
+		$langs->loadLangs(array('other', 'errors', 'companies'));
+		$label = dol_strtolower($langs->transnoentitiesnoconv($labelkey));
+		if ($rescode == -2 || ($numbered && $code === '')) {
+			// A mandatory code that the numbering rule does not give.
+			$this->writeProblems[] = $langs->transnoentitiesnoconv('AIWriteThirdpartyCodeRequired', $label, $field);
+		} else {
+			$reason = isset($errors[$rescode]) ? $langs->transnoentitiesnoconv($errors[$rescode]) : $langs->transnoentitiesnoconv('Error').' '.$rescode;
+			$this->writeProblems[] = $langs->transnoentitiesnoconv('AIWriteThirdpartyCodeRefused', $label, $code, $reason);
+		}
+	}
+
+	/**
+	 * Country from the words of the user: its rowid, its ISO code or its name.
+	 *
+	 * @param  string $value What was said.
+	 * @return array{id:int,label:string}|null Country, null when none fits (the reason is in writeProblems).
+	 */
+	private function resolveCountry($value)
+	{
+		global $langs;
+
+		$langs->loadLangs(array('dict', 'other'));
+		$value = trim($value);
+		$want = dol_strtolower($value);
+		$found = array();
+		$resql = $this->db ? $this->db->query("SELECT rowid, code, code_iso, label FROM ".$this->db->prefix()."c_country WHERE active = 1") : false;
+		while ($resql && ($obj = $this->db->fetch_object($resql))) {
+			$code = (string) $obj->code;
+			$translated = $langs->transnoentitiesnoconv('Country'.$code);
+			if (in_array($want, array((string) $obj->rowid, dol_strtolower($code), dol_strtolower((string) $obj->code_iso), dol_strtolower((string) $obj->label), dol_strtolower($translated)), true)) {
+				$found[(int) $obj->rowid] = (($translated !== 'Country'.$code) ? $translated : (string) $obj->label).' ('.$code.')';
+			}
+		}
+		if (count($found) === 1) {
+			return array('id' => (int) key($found), 'label' => (string) reset($found));
+		}
+		$this->writeProblems[] = $langs->transnoentitiesnoconv('AIWriteCountryNotFound', $value);
+
+		return null;
+	}
+
+	/**
+	 * A product to create, as the card would save it: numbers as numbers, the
+	 * unit and the default warehouse by their rowid, and never a reference or a
+	 * barcode another product already has.
+	 *
+	 * @param  array<string,mixed> $args Arguments as received.
+	 * @return array<string,mixed>       Arguments for the REST create.
+	 */
+	private function normaliseProductCreate(array $args)
+	{
+		global $langs;
+
+		$langs->load('other');
+		$aliases = array('reference' => 'ref', 'desc' => 'description', 'ean' => 'barcode', 'ean13' => 'barcode', 'gtin' => 'barcode', 'upc' => 'barcode', 'code_barre' => 'barcode', 'vat_rate' => 'tva_tx', 'vat' => 'tva_tx', 'selling_price' => 'price', 'price_ht' => 'price', 'tosell' => 'status', 'on_sale' => 'status', 'tobuy' => 'status_buy', 'on_purchase' => 'status_buy', 'tobatch' => 'status_batch', 'batch' => 'status_batch', 'lot' => 'status_batch', 'fk_unit' => 'unit', 'warehouse' => 'default_warehouse', 'fk_default_warehouse' => 'default_warehouse');
+		foreach ($aliases as $from => $to) {
+			if (isset($args[$from]) && !isset($args[$to]) && !is_array($args[$from])) {
+				$args[$to] = $args[$from];
+			}
+			unset($args[$from]);
+		}
+		foreach (array('price', 'weight', 'tva_tx') as $num) {
+			// A VAT rate given with its code ("20 (XYZ)") is left as it is.
+			$raw = $args[$num] ?? '';
+			if (is_scalar($raw) && (string) $raw !== '' && strpos((string) $raw, '(') === false) {
+				$args[$num] = (float) price2num(trim(str_replace('%', '', (string) $raw)));
+			}
+		}
+		foreach (array('status', 'status_buy') as $flag) {
+			if (isset($args[$flag]) && is_scalar($args[$flag]) && (string) $args[$flag] !== '') {
+				$args[$flag] = empty($args[$flag]) ? 0 : 1;
+			}
+		}
+
+		// A reference or a barcode another product has: core would refuse it once the
+		// user has approved. Said now, with the product, which is often the one wanted.
+		foreach (array('ref' => 'AIWriteProductRefExists', 'barcode' => 'AIWriteBarcodeExists') as $field => $key) {
+			$value = trim((string) (is_scalar($args[$field] ?? '') ? ($args[$field] ?? '') : ''));
+			if ($value === '' || !$this->db) {
+				continue;
+			}
+			$sql = "SELECT rowid, ref, label FROM ".$this->db->prefix()."product";
+			$sql .= " WHERE entity IN (".getEntity('product').") AND ".$this->db->sanitize($field)." = '".$this->db->escape($value)."'";
+			$sql .= " LIMIT 1";
+			$resql = $this->db->query($sql);
+			$obj = $resql ? $this->db->fetch_object($resql) : null;
+			if ($obj) {
+				$this->writeProblems[] = $langs->transnoentitiesnoconv($key, $value, ((string) $obj->ref).' - '.((string) $obj->label));
+			}
+		}
+		if (trim((string) ($args['barcode'] ?? '')) !== '' && empty($args['fk_barcode_type']) && getDolGlobalInt('PRODUIT_DEFAULT_BARCODE_TYPE') > 0) {
+			$args['fk_barcode_type'] = getDolGlobalInt('PRODUIT_DEFAULT_BARCODE_TYPE');
+		}
+
+		if (isset($args['status_batch']) && is_scalar($args['status_batch']) && (string) $args['status_batch'] !== '') {
+			$words = array('none' => 0, 'no' => 0, 'lot' => 1, 'batch' => 1, 'serial' => 2, 'serial number' => 2);
+			$said = dol_strtolower(trim((string) $args['status_batch']));
+			$tracking = isset($words[$said]) ? $words[$said] : (int) $said;
+			if ($tracking > 0 && !isModEnabled('productbatch')) {
+				$this->writeProblems[] = $langs->transnoentitiesnoconv('AIWriteLotTrackingOff');
+			}
+			$args['status_batch'] = in_array($tracking, array(0, 1, 2), true) ? $tracking : 0;
+		} else {
+			unset($args['status_batch']);
+		}
+		if (isset($args['unit']) && is_scalar($args['unit']) && trim((string) $args['unit']) !== '') {
+			$said = trim((string) $args['unit']);
+			$unit = ctype_digit($said) ? (int) $said : $this->unitIdFromName($said);
+			if ($unit > 0) {
+				$args['unit'] = $unit;
+				$args['_label_unit'] = $this->unitLabel($unit);
+			} else {
+				$this->writeProblems[] = $langs->transnoentitiesnoconv('AIWriteUnknownUnit', $said);
+				unset($args['unit']);
+			}
+		} else {
+			unset($args['unit']);
+		}
+		if (isset($args['default_warehouse']) && is_scalar($args['default_warehouse']) && trim((string) $args['default_warehouse']) !== '') {
+			$warehouse = $this->resolveWarehouse((string) $args['default_warehouse']);	// says itself when none or several fit
+			if ($warehouse > 0) {
+				$args['default_warehouse'] = $warehouse;
+				$args['_label_default_warehouse'] = $this->warehouseLabel($warehouse);
+			} else {
+				unset($args['default_warehouse']);
+			}
+		} else {
+			unset($args['default_warehouse']);
+		}
+
+		return $args;
+	}
+
+	/**
+	 * Supplier from the words of the user: its rowid, its exact name or code, or
+	 * words that fit one third party only. It must be flagged as a supplier.
+	 *
+	 * @param  mixed $value What was said.
+	 * @return int          Rowid, 0 when none fits (the reason is in writeProblems).
+	 */
+	private function resolveSupplierId($value)
+	{
+		global $langs, $user;
+
+		$langs->load('other');
+		$said = is_scalar($value) ? trim((string) $value) : '';
+		if ($said === '' || !$this->db) {
+			$this->writeProblems[] = $langs->transnoentitiesnoconv('AIWriteMissingField', 'supplier');
+			return 0;
+		}
+		$id = 0;
+		if (ctype_digit($said)) {
+			$id = (int) $said;
+		} else {
+			$sql = "SELECT rowid FROM ".$this->db->prefix()."societe";
+			$sql .= " WHERE entity IN (".getEntity('societe').")";
+			$sql .= " AND (nom = '".$this->db->escape($said)."' OR name_alias = '".$this->db->escape($said)."' OR code_fournisseur = '".$this->db->escape($said)."')";
+			$sql .= " LIMIT 2";
+			$resql = $this->db->query($sql);
+			$obj = ($resql && $this->db->num_rows($resql) === 1) ? $this->db->fetch_object($resql) : null;
+			if ($obj) {
+				$id = (int) $obj->rowid;
+			} else {
+				require_once DOL_DOCUMENT_ROOT.'/ai/lib/ai.lib.php';
+				$found = aiFindThirdpartiesInText($this->db, $user, $said);
+				if (count($found) === 1 && $found[0]['start'] === 0 && $found[0]['end'] === strlen($said) && count($found[0]['candidates']) === 1) {
+					$id = (int) key($found[0]['candidates']);
+				}
+			}
+		}
+		$soc = ($id > 0) ? $this->fetchRecord('Societe', $id) : null;
+		if (!($soc instanceof Societe) || !$this->userCanReach('Societe', $id)) {
+			$this->writeProblems[] = $langs->transnoentitiesnoconv('AIWriteThirdpartyNotFound', $said);
+			return 0;
+		}
+		if (empty($soc->fournisseur)) {
+			$this->writeProblems[] = $langs->transnoentitiesnoconv('AIWriteNotASupplier', (string) $soc->name);
+			return 0;
+		}
+
+		return $id;
+	}
+
+	/**
+	 * What a supplier charges for a product: the positional arguments of the REST
+	 * method, the supplier by its rowid, the VAT rate of a purchase from it when
+	 * none is said.
+	 *
+	 * @param  array<string,mixed> $args Arguments as received.
+	 * @param  array<string,mixed> $out  Arguments so far: the product by its rowid.
+	 * @return array<string,mixed>       Arguments for the REST method, and the supplier name for the sentence.
+	 */
+	private function normaliseSupplierPrice(array $args, array $out)
+	{
+		global $conf, $langs;
+
+		$langs->load('other');
+		$aliases = array('supplier_ref' => 'ref_fourn', 'ref_supplier' => 'ref_fourn', 'reference' => 'ref_fourn', 'price' => 'buyprice', 'buy_price' => 'buyprice', 'purchase_price' => 'buyprice', 'cost_price' => 'buyprice', 'unit_price' => 'buyprice', 'quantity' => 'qty', 'min_qty' => 'qty', 'vat_rate' => 'tva_tx', 'socid' => 'supplier', 'fourn_id' => 'supplier', 'thirdparty' => 'supplier', 'delivery_days' => 'delivery_time_days', 'description' => 'desc_fourn');
+		foreach ($aliases as $from => $to) {
+			if (isset($args[$from]) && !isset($args[$to]) && !is_array($args[$from])) {
+				$args[$to] = $args[$from];
+			}
+		}
+		$product = $this->writeTarget;
+		$supplier = $this->resolveSupplierId($args['supplier'] ?? '');
+		$soc = ($supplier > 0) ? $this->fetchRecord('Societe', $supplier) : null;
+		$out['fourn_id'] = $supplier;
+		$out['_supplier'] = ($soc instanceof Societe) ? (string) $soc->name : '';
+		$out['ref_fourn'] = is_scalar($args['ref_fourn'] ?? '') ? trim((string) ($args['ref_fourn'] ?? '')) : '';
+		$qty = $args['qty'] ?? '';
+		$out['qty'] = (is_scalar($qty) && (string) $qty !== '') ? (float) price2num((string) $qty) : 1.0;
+		$price = $args['buyprice'] ?? '';
+		$out['buyprice'] = (is_scalar($price) && (string) $price !== '') ? (float) price2num((string) $price) : -1.0;
+		$out['price_base_type'] = 'HT';
+		$out['availability'] = 0;
+		if (isModEnabled('multicurrency')) {
+			// With several currencies core derives the price from the amount in currency, and stores
+			// zero when none is given: the amount is said in the currency of the company, at rate 1.
+			$out['multicurrency_buyprice'] = max(0.0, $out['buyprice']);
+			$out['multicurrency_price_base_type'] = 'HT';
+			$out['multicurrency_tx'] = 1;
+			$out['multicurrency_code'] = (string) $conf->currency;
+		}
+		$vat = $args['tva_tx'] ?? '';
+		if (is_scalar($vat) && trim((string) $vat) !== '') {
+			$out['tva_tx'] = (float) price2num(trim(str_replace('%', '', (string) $vat)));
+		} else {
+			$out['tva_tx'] = ($product && $supplier > 0) ? $this->defaultVatRate($supplier, (int) $product->id, true) : 0.0;
+		}
+		if (isset($args['delivery_time_days']) && is_numeric($args['delivery_time_days'])) {
+			$out['delivery_time_days'] = (int) $args['delivery_time_days'];
+		}
+		if (isset($args['desc_fourn']) && is_string($args['desc_fourn'])) {
+			$out['desc_fourn'] = $args['desc_fourn'];
+		}
+
+		// What the price cannot go without, asked before the confirmation.
+		if ($supplier > 0 && $out['ref_fourn'] === '') {
+			$this->writeProblems[] = $langs->transnoentitiesnoconv('AIWriteMissingField', 'ref_fourn');
+		}
+		if ($supplier > 0 && $out['buyprice'] < 0) {
+			$this->writeProblems[] = $langs->transnoentitiesnoconv('AIWriteMissingField', 'buyprice');
+		}
+		if ($out['qty'] <= 0) {
+			$this->writeProblems[] = $langs->transnoentitiesnoconv('AIWriteLineQtyZero');
+		}
+		// The same reference of this supplier on another product: core refuses it, and
+		// that product is usually the one the document meant.
+		if ($supplier > 0 && $out['ref_fourn'] !== '' && $product && $this->db) {
+			$sql = "SELECT p.ref, p.label FROM ".$this->db->prefix()."product_fournisseur_price as pfp, ".$this->db->prefix()."product as p";
+			$sql .= " WHERE p.rowid = pfp.fk_product AND pfp.fk_soc = ".((int) $supplier);
+			$sql .= " AND pfp.ref_fourn = '".$this->db->escape($out['ref_fourn'])."' AND pfp.fk_product <> ".((int) $product->id);
+			$sql .= " AND pfp.entity IN (".getEntity('productsupplierprice').")";
+			$sql .= " LIMIT 1";
+			$resql = $this->db->query($sql);
+			$obj = $resql ? $this->db->fetch_object($resql) : null;
+			if ($obj) {
+				$this->writeProblems[] = $langs->transnoentitiesnoconv('AIWriteSupplierRefTaken', $out['_supplier'], $out['ref_fourn'], ((string) $obj->ref).' - '.((string) $obj->label));
+			}
+		}
+
+		return $out;
+	}
+
+	/**
 	 * Arguments of a create that names a project, or gives dates or hours.
 	 *
 	 * @param  array<string,mixed> $args  Arguments, third party already resolved.
@@ -6745,6 +7889,12 @@ class ToolApiBridge extends McpTool
 	{
 		global $langs;
 
+		if (!empty($write['party_create'])) {
+			$args = $this->normaliseThirdpartyCreate($args);
+		}
+		if (!empty($write['product_create'])) {
+			$args = $this->normaliseProductCreate($args);
+		}
 		if (!empty($write['project'])) {
 			$field = (string) $write['project'];
 			$given = $args[$field] ?? ($args['project'] ?? '');
@@ -6769,6 +7919,22 @@ class ToolApiBridge extends McpTool
 					$langs->load('other');
 					$this->writeProblems[] = $langs->transnoentitiesnoconv('AIWriteProjectNotFound', (string) $given);
 				}
+			}
+		}
+		// A record named by an argument (the website a page is created in) may be given by its ref:
+		// resolved to its rowid here, or refused before the confirmation when not found.
+		$canCheck = !empty($this->db) && $this->user instanceof User;
+		foreach ((array) ($write['args_objects'] ?? array()) as $field => $class) {		// Loop on each arguments that designate an object that is not the object we want to create
+			$given = $args[$field] ?? '';
+			if (!$canCheck || is_array($given) || (string) $given === '' || (string) $given === '0') {
+				continue;
+			}
+			$obj = $this->resolveWriteTarget(array('object' => (string) $class, 'lookup' => 'ref'), $given);	// If $given is already an id, nothing is done, if a ref, it is converted in id if possible.
+			if ($obj && $this->userCanReach((string) $class, (int) $obj->id)) {
+				$args[$field] = (int) $obj->id;
+			} else {
+				$langs->load('other');
+				$this->writeProblems[] = $langs->transnoentitiesnoconv('AIWriteRecordNotFound', dol_strtolower((string) $class), (string) $given);
 			}
 		}
 		foreach ((array) ($write['dates'] ?? array()) as $field) {
@@ -7269,6 +8435,14 @@ class ToolApiBridge extends McpTool
 			return dol_escape_htmltag($langs->transnoentitiesnoconv($write['preview'], price((float) ($args['_amount'] ?? 0)), $what, $how));
 		}
 
+		// A supplier price: who sells it, under which reference, how much and from which quantity.
+		if (!empty($write['supplier_price'])) {
+			// Five values at most in a translated sentence: the quantity and the VAT rate make one.
+			$terms = $langs->transnoentitiesnoconv('AIPreviewSupplierPriceTerms', (string) ((float) ($args['qty'] ?? 1)), (string) ((float) ($args['tva_tx'] ?? 0)));
+
+			return dol_escape_htmltag($langs->transnoentitiesnoconv($write['preview'], $what, (string) ($args['_supplier'] ?? ''), (string) ($args['ref_fourn'] ?? ''), price((float) ($args['buyprice'] ?? 0)), $terms));
+		}
+
 		// Other actions: who the record goes to, or the other way to end it.
 		if (array_key_exists('fk_user_assign', $args) && !empty($write['preview_unassign'])) {
 			if ((int) $args['fk_user_assign'] <= 0) {
@@ -7416,6 +8590,9 @@ class ToolApiBridge extends McpTool
 		$kind = (string) $write['kind'];
 
 		if ($kind === 'update') {
+			if (isset($write['states']) && !in_array((int) $obj->status, (array) $write['states'], true)) {
+				return $langs->transnoentitiesnoconv((string) $write['state_error'], $label, (string) $obj->ref);
+			}
 			if (!empty($this->writeRefusedFields)) {
 				return $langs->transnoentitiesnoconv('AIWriteFieldsNotAllowed', implode(', ', $this->writeRefusedFields), implode(', ', (array) $write['fields']));
 			}
@@ -7480,7 +8657,9 @@ class ToolApiBridge extends McpTool
 			return '';
 		}
 		if ($kind === 'action' || $kind === 'delete') {
-			if ((int) $obj->status !== 0) {
+			// Most writes here act on documents a draft state protects; a
+			// record with none (a ticket, an event) opts out with 'any_status'.
+			if (empty($write['any_status']) && (int) $obj->status !== 0) {
 				return $langs->transnoentitiesnoconv($kind === 'action' ? 'AIWriteNotDraftValidate' : 'AIWriteNotDraftDelete', $label, (string) $obj->ref);
 			}
 			if ($kind === 'action' && count((array) $obj->lines) === 0) {
@@ -7681,10 +8860,13 @@ class ToolApiBridge extends McpTool
 			'thirdparties' => 'societe',
 			'contacts' => 'socpeople',
 			'invoices' => 'facture',
+			'supplier_invoices' => 'facture_fourn',
 			'supplierinvoices' => 'facture_fourn',
 			'orders' => 'commande',
+			'supplier_orders' => 'commande_fournisseur',
 			'supplierorders' => 'commande_fournisseur',
 			'proposals' => 'propal',
+			'supplier_proposals' => 'supplier_proposal',
 			'supplierproposals' => 'supplier_proposal',
 			'products' => 'product',
 			'contracts' => 'contrat',
@@ -7711,7 +8893,10 @@ class ToolApiBridge extends McpTool
 			'workstations' => 'workstation_workstation',
 			'socialcontributions' => 'chargesociales',
 			'variouspayments' => 'payment_various',
-			'vatpayments' => 'tva'
+			'vatdeclarations' => 'tva',
+			'users' => 'user',
+			'websites' => 'website',
+			'stockmovements' => 'stock_mouvement'
 		);
 
 		return $map[$key] ?? '';
@@ -7884,7 +9069,7 @@ class ToolApiBridge extends McpTool
 		$target = $this->mergedToolTarget($name, $args);
 		if ($target !== null) {
 			if ($target === '') {
-				return ['error' => "Unknown or missing value for 'object'."];
+				return ['error' => "Unknown or missing value for '".$this->mergedToolArg($name)."'."];
 			}
 			$refused = $this->mergedToolRightsRefusal($target);
 			if ($refused !== '') {
@@ -7893,9 +9078,10 @@ class ToolApiBridge extends McpTool
 			// The 'via' tool gets its argument (e.g. the category type) from 'object'.
 			$via = self::MERGED_TOOLS[$name]['via'] ?? array();
 			if (!empty($via) && $target === $via['tool']) {
+				// @phan-suppress-next-line PhanTypeInvalidDimOffset
 				$args[$via['arg']] = $via['objects'][(string) $args['object']][0];
 			}
-			unset($args['object']);
+			unset($args[$this->mergedToolArg($name)]);
 
 			return $this->execute($target, $args);
 		}
@@ -7920,7 +9106,9 @@ class ToolApiBridge extends McpTool
 		if (empty($this->routes[$name])) {
 			return ["error" => "Tool function '$name' not found."];
 		}
-		list($key, $method) = $this->routes[$name];
+		$tmparray = $this->routes[$name];
+		$key = $tmparray[0];
+		$method = $tmparray[1];
 		$epkey = (string) ($this->enrichments[$key]['endpoint'] ?? $key);	// REST endpoint the tool group calls
 		$ep = $this->endpoints[$epkey];
 
@@ -7946,6 +9134,13 @@ class ToolApiBridge extends McpTool
 		// caller did not choose, the default applies; an explicit 'properties'
 		// from the model always wins.
 		$methodmeta = isset($this->enrichments[$key]['methods'][$method]) ? $this->enrichments[$key]['methods'][$method] : array();
+		// 'me' as id: the user running the tool.
+		if (!empty($methodmeta['id_me']) && isset($args['id']) && is_string($args['id']) && dol_strtolower(trim($args['id'])) === 'me') {
+			if (!($this->user instanceof User) || empty($this->user->id)) {
+				return ['error' => "No user is connected: 'me' cannot be resolved."];
+			}
+			$args['id'] = (int) $this->user->id;
+		}
 		// A get by rowid or by another key: no id but a ref (or email...) calls the matching method of the API.
 		foreach ((array) ($methodmeta['get_by'] ?? array()) as $byarg => $bymethod) {
 			if (empty($args['id']) && (string) ($args[$byarg] ?? '') !== '') {
@@ -7953,6 +9148,27 @@ class ToolApiBridge extends McpTool
 				unset($args['id']);
 				break;
 			}
+		}
+		// One tool for several API methods: the value of the 'dispatch_by' argument chooses the method (first one by default).
+		// A value can be a string (the method name) or an array with 'method' and optional 'set' (extra args forced on the call).
+		foreach ((array) ($methodmeta['dispatch_by'] ?? array()) as $byarg => $bymethods) {
+			$byvalue = (string) ($args[$byarg] ?? '');
+			if ($byvalue === '') {
+				$byvalue = (string) (array_keys((array) $bymethods)[0] ?? '');
+			}
+			if (!isset($bymethods[$byvalue])) {
+				return ['error' => "Unknown value '".$byvalue."' for '".$byarg."'. Allowed values: ".implode(', ', array_keys((array) $bymethods))."."];
+			}
+			$target = $bymethods[$byvalue];
+			if (is_array($target)) {
+				$method = (string) ($target['method'] ?? '');
+				foreach ((array) ($target['set'] ?? array()) as $setarg => $setvalue) {
+					$args[$setarg] = $setvalue;
+				}
+			} else {
+				$method = (string) $target;
+			}
+			unset($args[$byarg]);
 		}
 		if (!empty($methodmeta['default_properties']) && !array_key_exists('properties', $args)) {
 			$args['properties'] = $methodmeta['default_properties'];
@@ -8056,12 +9272,19 @@ class ToolApiBridge extends McpTool
 			// 'notrigger' or any other option the schema never showed). A write
 			// on an existing record is the exception: its arguments were rebuilt
 			// from scratch by normaliseTargetArgs(), with the options fixed there.
-			if (array_key_exists($pname, $args)
-				&& (empty($writemeta) || empty($methodmeta['params']) || array_key_exists($pname, $methodmeta['params'])
+			// 'rename_args' lets the schema keep the name a model knows
+			// ('contactid') when the REST parameter is called something else
+			// ('fk_socpeople'): it maps the parameter name to the declared one.
+			$argkey = $pname;
+			if (!array_key_exists($argkey, $args) && isset($writemeta['rename_args'][$pname])) {
+				$argkey = (string) $writemeta['rename_args'][$pname];
+			}
+			if (array_key_exists($argkey, $args)
+				&& (empty($writemeta) || empty($methodmeta['params']) || array_key_exists($argkey, $methodmeta['params'])
 					|| isset($methodmeta['fixed_params'][$pname])
 					|| in_array($writekind, array('update', 'action', 'delete', 'payment', 'line'), true))) {
 				// Cap an explicit 'limit': one call must not pull thousands of full objects.
-				$callArgs[] = ($pname == 'limit') ? min((int) $args[$pname], self::BRIDGE_MAX_LIMIT) : $args[$pname];
+				$callArgs[] = ($pname == 'limit') ? min((int) $args[$argkey], self::BRIDGE_MAX_LIMIT) : $args[$argkey];
 			} elseif ($p->isOptional()) {
 				// Bridge default for an omitted 'limit' is smaller than the API's 100.
 				$callArgs[] = ($pname == 'limit') ? self::BRIDGE_DEFAULT_LIMIT : $p->getDefaultValue();
@@ -8087,20 +9310,32 @@ class ToolApiBridge extends McpTool
 					// The record the user named, under its ref (a new one once
 					// validated), rather than the whole object the API returns.
 					$targetid = (int) ($args[$writemeta['target'] ?? 'id'] ?? 0);
-					$done = array('success' => true, 'id' => $targetid);
-					if ($writekind === 'payment') {
-						$done['payment_id'] = (int) $result;
+					// Some REST writes report failure without throwing: no answer, a
+					// false, a non-positive number or an array with an error.
+					// Reporting success for one would tell the user a write that
+					// did not happen went through.
+					$failed = ($result === false || $result === null
+						|| (is_numeric($result) && !is_bool($result) && (float) $result <= 0)
+						|| (is_array($output) && (isset($output['error']) || !empty($output['errors']))));
+					if ($failed) {
+						$output = array('error' => 'The write on the '.$writemeta['label'].' '.$targetid.' failed.', 'http_status' => 500);
+						dol_syslog(get_class($this).'::execute '.$name.' returned a failure without throwing: '.json_encode($result), LOG_ERR);
+					} else {
+						$done = array('success' => true, 'id' => $targetid);
+						if ($writekind === 'payment') {
+							$done['payment_id'] = (int) $result;
+						}
+						$ref = ($writekind === 'delete') ? $refbefore : $this->refOfCreatedObject((string) $writemeta['object'], $targetid);
+						// Some REST deletes answer success when core failed: check.
+						if ($writekind === 'delete' && $this->fetchRecord((string) $writemeta['object'], $targetid)) {
+							$done = array('error' => 'The '.$writemeta['label'].' '.$refbefore.' could not be deleted.', 'http_status' => 500);
+							dol_syslog(get_class($this).'::execute '.$name.' reported success but the record is still there', LOG_ERR);
+						}
+						if ($ref !== '') {
+							$done['ref'] = $ref;
+						}
+						$output = $done;
 					}
-					$ref = ($writekind === 'delete') ? $refbefore : $this->refOfCreatedObject((string) $writemeta['object'], $targetid);
-					// Some REST deletes answer success when core failed: check.
-					if ($writekind === 'delete' && $this->fetchRecord((string) $writemeta['object'], $targetid)) {
-						$done = array('error' => 'The '.$writemeta['label'].' '.$refbefore.' could not be deleted.', 'http_status' => 500);
-						dol_syslog(get_class($this).'::execute '.$name.' reported success but the record is still there', LOG_ERR);
-					}
-					if ($ref !== '') {
-						$done['ref'] = $ref;
-					}
-					$output = $done;
 				} elseif (!empty($writemeta['compact_result'])) {
 					if (!is_array($output) || (int) ($output['id'] ?? 0) !== (int) $args[$writemeta['parent']] || !is_string($output['ref'] ?? null) || $output['ref'] === '') {
 						throw new RuntimeException('The API did not return the updated record');
@@ -8195,6 +9430,14 @@ class ToolApiBridge extends McpTool
 			$output = array('error' => (string) $methodmeta['needs_id'], 'http_status' => 404);
 		}
 
+		// withLines=false on a method returning the lines anyway: they are removed here.
+		$withlines = $args['withLines'] ?? true;
+		if (!is_bool($withlines)) {
+			$withlines = !in_array(dol_strtolower(trim((string) $withlines)), array('false', '0', 'no', ''), true);
+		}
+		if (!empty($methodmeta['with_lines']) && !$withlines) {
+			$methodmeta['drop_fields'] = array_merge((array) ($methodmeta['drop_fields'] ?? array()), array('lines'));
+		}
 		// A list the REST method does not bound, and fields that stay on the server.
 		if (is_array($output) && !isset($output['error']) && (!empty($methodmeta['max_items']) || !empty($methodmeta['drop_fields']))) {
 			$output = $this->shapeReadOutput($output, $methodmeta);
@@ -8227,12 +9470,26 @@ class ToolApiBridge extends McpTool
 	{
 		$this->getDefinitions();
 		if (isset(self::MERGED_TOOLS[$name])) {
+			// A merge of the status changes of one endpoint: the endpoint, the
+			// merged tool names what happens to it.
+			if (!empty(self::MERGED_TOOLS[$name]['statuses'])) {
+				$endpoint = (string) self::MERGED_TOOLS[$name]['endpoint'];
+
+				return array(
+					'endpoint' => $endpoint,
+					'method' => '',
+					'suffix' => (string) substr($name, strlen('api_'.$endpoint.'_')),
+					'label' => (string) ($this->enrichments[$endpoint]['label'] ?? $endpoint)
+				);
+			}
 			return array('endpoint' => 'objects', 'method' => self::MERGED_TOOLS[$name]['method'], 'suffix' => self::MERGED_TOOLS[$name]['suffix'], 'label' => 'objects');
 		}
 		if (empty($this->routes[$name])) {
 			return null;
 		}
-		list($key, $method) = $this->routes[$name];
+		$tmparray = $this->routes[$name];
+		$key = $tmparray[0];
+		$method = $tmparray[1];
 
 		return array(
 			'endpoint' => (string) $key,
@@ -8255,7 +9512,9 @@ class ToolApiBridge extends McpTool
 		if ($found === null) {
 			return '';
 		}
-		list($epkey, $method, $rm) = $found;
+		$epkey = $found[0];
+		$method = $found[1];
+		$rm = $found[2];
 		if (preg_match('/@url\s+(GET|POST|PUT|PATCH|DELETE)\s+(\S*)/i', (string) $rm->getDocComment(), $reg)) {
 			$path = trim($reg[2], '/');
 			return dol_strtoupper($reg[1]).' /'.$epkey.($path !== '' ? '/'.$path : '');
@@ -8333,7 +9592,9 @@ class ToolApiBridge extends McpTool
 		if (empty($this->routes[$name])) {
 			return null;
 		}
-		list($key, $method) = $this->routes[$name];
+		$tmparray = $this->routes[$name];
+		$key = $tmparray[0];
+		$method = $tmparray[1];
 		$epkey = (string) ($this->enrichments[$key]['endpoint'] ?? $key);
 		if (empty($this->endpoints[$epkey]) || !$this->resolveEndpointClass($epkey)) {
 			return null;

@@ -274,6 +274,7 @@ class Ai
 					$arrayforpayload['messages'][] = array('role' => 'system', 'content' => $prePrompt);
 				}
 				$arrayforpayload['messages'][] = array('role' => 'user', 'content' => $fullInstructions);
+				$arrayforpayload = $this->addServiceOptions($arrayforpayload);
 			}
 		}
 
@@ -423,6 +424,9 @@ class Ai
 			}
 			if ($function != 'file') {
 				$headers[] = 'Content-Type: application/json';
+				if (strtolower((string) parse_url($this->apiEndpoint, PHP_URL_HOST)) === 'api.perplexity.ai' && !array_key_exists('x-pplx-integration', array_change_key_case($moreheaders, CASE_LOWER))) {
+					$headers[] = 'X-Pplx-Integration: dolibarr';
+				}
 			}
 			if (!empty($moreheaders)) {
 				foreach ($moreheaders as $morekey => $moreval) {
@@ -560,11 +564,11 @@ class Ai
 			} elseif ($this->apiService == 'google') {
 				// Google Gemini response shape: candidates[0].content.parts[*].text
 				// (parts is an array because Gemini can return mixed-modality output;
-				// we concatenate the textual parts.)
+				// we concatenate the textual parts, without the 'thought' ones.)
 				$generatedContent = '';
 				if (!empty($decodedResponse['candidates'][0]['content']['parts'])) {
 					foreach ($decodedResponse['candidates'][0]['content']['parts'] as $part) {
-						if (isset($part['text']) && is_scalar($part['text'])) {
+						if (empty($part['thought']) && isset($part['text']) && is_scalar($part['text'])) {
 							$generatedContent .= (string) $part['text'];
 						}
 					}
@@ -694,7 +698,12 @@ class Ai
 		}
 
 		$mimetype = dol_mimetype($filepath);
-		$filecontentb64 = base64_encode((string) file_get_contents(dol_osencode($filepath)));
+		$filecontent = (string) @file_get_contents(dol_osencode($filepath));
+		if ($filecontent === '') {
+			dol_syslog("ai->getPayloadToConvertRawFileIntoText File ".$filepath." not found or empty", LOG_WARNING);
+			return array('error' => true, 'message' => 'File '.dol_basename($filepath).' not found or empty');
+		}
+		$filecontentb64 = base64_encode($filecontent);
 
 		if ($this->apiService == 'mistral') {
 			// Mistral OCR endpoint: it accepts images and PDF files as a base64 into a data URI
@@ -722,7 +731,27 @@ class Ai
 			),
 			'model' => $model
 		);
-		return array('payload' => $payload, 'function' => 'docparsing');
+		return array('payload' => $this->addServiceOptions($payload), 'function' => 'docparsing');
+	}
+
+	/**
+	 * Add the reasoning effort and the temperature of the service to an OpenAI-compatible payload, when they are set
+	 *
+	 * @param	array<string,mixed>	$payload	Payload
+	 * @return	array<string,mixed>				Payload
+	 */
+	private function addServiceOptions(array $payload): array
+	{
+		$reasoningEffort = getAiReasoningEffort($this->apiService);
+		if ($reasoningEffort !== '') {
+			$payload['reasoning_effort'] = $reasoningEffort;
+		}
+		$temperature = getAiTemperature($this->apiService);
+		if ($temperature !== null) {
+			$payload['temperature'] = $temperature;
+		}
+
+		return $payload;
 	}
 
 	/**
@@ -857,12 +886,19 @@ class Ai
 						if (!empty($vendoraddress['city'])) {
 							$tmparray['vendor_town'] = $vendoraddress['city'];
 						}
-						if (!empty($vendoraddress['country'])) {
+						if (!empty($vendoraddress['country_code'])) {
+							$tmparray['vendor_country'] = $vendoraddress['country_code'];
+						} elseif (!empty($vendoraddress['country'])) {
 							$tmparray['vendor_country'] = $vendoraddress['country'];
 						}
 					} else {
 						$tmparray['vendor_address'] = $arrayforthirdparty['address'];
 					}
+				}
+				// If no country found, guess it from the prefix of an intra-community VAT number (EL is the VAT prefix of Greece)
+				if (empty($tmparray['vendor_country']) && !empty($tmparray['vendor_vat_number']) && is_string($tmparray['vendor_vat_number'])
+					&& preg_match('/^([A-Z]{2})[0-9A-Z]/', dol_strtoupper(str_replace(array(' ', '.', '-'), '', $tmparray['vendor_vat_number'])), $reg)) {
+					$tmparray['vendor_country'] = ($reg[1] == 'EL' ? 'GR' : $reg[1]);
 				}
 				if (!empty($arrayforthirdparty['phone'])) {
 					$tmparray['vendor_phone'] = $arrayforthirdparty['phone'];

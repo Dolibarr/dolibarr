@@ -88,12 +88,14 @@ if ($line->qty > 0) { ?>
 			echo img_picto($langs->trans("DuplicateBlock"), 'clone');
 			echo '</a>';
 		}
-		// Handling td for ref supplier
-		if (in_array($object->element, ['supplier_proposal'])) {
-			echo '<td></td>';
-		}
 		?>
 	</td>
+	<?php
+	// Handling td for ref supplier
+	if (in_array($object->element, ['supplier_proposal', 'order_supplier', 'invoice_supplier', 'invoice_supplier_rec'])) {
+		echo '<td class="linecolrefsupplier"></td>';
+	}
+	?>
 	<td class="linecolvat nowrap right">
 		<?php
 		if ($this->status == 0 && $object->element != 'facturerec') {
@@ -230,7 +232,7 @@ if ($line->qty > 0) { ?>
 		$colspan += 1;
 	}
 	// Handling colspan if supplier object
-	if (in_array($object->element, ['supplier_proposal'])) {
+	if (in_array($object->element, ['supplier_proposal', 'order_supplier', 'invoice_supplier', 'invoice_supplier_rec'])) {
 		$colspan += 1;
 	}
 	?>
@@ -297,7 +299,7 @@ if ($line->qty > 0) { ?>
 		$colspan += 1;
 	}
 	// Handling colspan if supplier object
-	if (in_array($object->element, ['supplier_proposal'])) {
+	if (in_array($object->element, ['supplier_proposal', 'order_supplier', 'invoice_supplier', 'invoice_supplier_rec'])) {
 		$colspan += 1;
 	}
 
@@ -310,6 +312,11 @@ if ($line->qty > 0) { ?>
 <?php }
 
 if ($this->status == 0) {
+	// Handling td for asset column (only for supplier invoices when asset module is enabled, like on product lines)
+	if (isModEnabled('asset') && $object->element == 'invoice_supplier') {
+		echo '<td class="linecolasset center"></td>';
+	}
+
 	// Edit picto
 	echo '<td class="linecoledit center">';
 	echo '<a class="reposition" href="' . $_SERVER["PHP_SELF"] . '?id=' . $this->id . '&action=editline&token=' . newToken() . '&lineid=' . $line->id . '">';
