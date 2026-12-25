@@ -81,15 +81,18 @@ $offset = $limit * $page;
 $pageprev = $page - 1;
 $pagenext = $page + 1;
 
-if (empty($id) && empty($label)) {
-	recordNotFound();
-}
-
 // Initialize a technical object to manage hooks. Note that conf->hooks_modules contains array array
 $hookmanager->initHooks(array('categorycard', 'globalcard'));
 
 $object = new Categorie($db);
-$result = $object->fetch($id, $label);
+$result = 0;
+if ($id > 0 || !empty($label)) {
+	$result = $object->fetch($id, $label);
+}
+
+// Security check
+restrictedArea($user, 'categorie', $object->id, '&category');
+
 if ($result == 0) {
 	recordNotFound();
 }
@@ -97,9 +100,6 @@ if ($result < 0) {
 	dol_print_error($db, $object->error);
 	exit;
 }
-
-// Security check
-$result = restrictedArea($user, 'categorie', $object->id, '&category');
 
 $type = $object->type;
 if (is_numeric($type)) {

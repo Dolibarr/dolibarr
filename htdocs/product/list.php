@@ -100,7 +100,7 @@ $search_note_private = GETPOST('search_note_private', 'alphanohtml');
 $search_type = GETPOST("search_type", "int");
 $search_vatrate = GETPOST("search_vatrate", 'alpha');
 $searchCategoryProductOperator = 0;
-if (GETPOSTISSET('formfilteraction')) {
+if (GETPOSTISSET('formfilteraction') || GETPOSTISSET('search_category_product_operator')) {
 	$searchCategoryProductOperator = GETPOSTINT('search_category_product_operator');
 } elseif (getDolGlobalString('MAIN_SEARCH_CAT_OR_BY_DEFAULT')) {
 	$searchCategoryProductOperator = getDolGlobalString('MAIN_SEARCH_CAT_OR_BY_DEFAULT');
@@ -929,8 +929,8 @@ if ($optioncss != '') {
 if ($search_all) {
 	$param .= "&search_all=".urlencode($search_all);
 }
-if ($searchCategoryProductOperator == 1) {
-	$param .= "&search_category_product_operator=".urlencode((string) ($searchCategoryProductOperator));
+if (!empty($searchCategoryProductList)) {
+	$param .= "&search_category_product_operator=".((int) $searchCategoryProductOperator);
 }
 foreach ($searchCategoryProductList as $searchCategoryProduct) {
 	$param .= "&search_category_product_list[]=".urlencode($searchCategoryProduct);

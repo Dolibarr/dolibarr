@@ -164,6 +164,11 @@ class Position extends CommonObject
 
 	// END MODULEBUILDER PROPERTIES
 
+	/**
+	 * @var bool True if the "Vacant" filter of the list is checked
+	 */
+	public $search_vacant = false;
+
 
 	// If this object has a subtable with lines
 
@@ -882,7 +887,7 @@ class Position extends CommonObject
 			$vacantId = $keyprefix.$key.'vacant'.$keysuffix;
 
 			$out = parent::showInputField(null, $key, $value, $moreparam, $keysuffix, $keyprefix, $morecss);
-			$out .= '<label class="nowrap position-fk-user classfortooltip" title="'.dolPrintHTMLForAttribute($langs->trans('VacantCheckboxHelper')).'"><input type="checkbox" id="'.$vacantId.'" name="'.$vacantId.'"'.(GETPOST($vacantId, 'alphanohtml') === 'on' && !GETPOST('button_removefilter', 'alpha') && !GETPOST('button_removefilter_x', 'alpha') && !GETPOST('button_removefilter.x', 'alpha') ? ' checked' : '').'>&nbsp;'.$langs->trans("Vacant").'</label>'; ?>
+			$out .= '<label class="nowrap position-fk-user classfortooltip" title="'.dolPrintHTMLForAttribute($langs->trans('VacantCheckboxHelper')).'"><input type="checkbox" id="'.$vacantId.'" name="'.$vacantId.'"'.($this->search_vacant ? ' checked' : '').'>&nbsp;'.$langs->trans("Vacant").'</label>'; ?>
 			<script type="text/javascript">
 				$(document).ready(function () {
 					var checkbox = $('#<?php print $vacantId; ?>');

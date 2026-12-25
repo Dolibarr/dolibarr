@@ -2148,15 +2148,16 @@ class Adherent extends CommonObject
 				}
 
 				$vattouse = 0;
-				if (getDolGlobalString('ADHERENT_VAT_FOR_SUBSCRIPTIONS') == 'defaultforfoundationcountry') {
+				$vatidforsubscription = getDolGlobalString('ADHERENT_VAT_RATE_ID_FOR_SUBSCRIPTIONS', '0');
+				if ($vatidforsubscription == 'default') {
 					$vattouse = get_default_tva($mysoc, $mysoc, $idprodsubscription);
-				} elseif (getDolGlobalInt('ADHERENT_VAT_FOR_SUBSCRIPTIONS') > 0) {
+				} elseif ((int) $vatidforsubscription > 0) {
 					$sql = "SELECT t.taux as vat_default_rate, t.code as vat_default_code, einvoice_vatex";
 					$sql .= " FROM " . $this->db->prefix() . "c_tva as t";
 					//$sql .= " INNER JOIN " . $this->db->prefix() . "c_departements as d ON t.fk_department_buyer = d.rowid";
 					$sql .= " WHERE t.active > 0";
 					$sql .= " AND t.entity IN (".getEntity('c_tva').")";
-					$sql .= " AND t.rowid = ".(getDolGlobalInt('ADHERENT_VAT_FOR_SUBSCRIPTIONS'));
+					$sql .= " AND t.rowid = ".((int) $vatidforsubscription);
 
 					$res = $this->db->query($sql);
 					if ($res) {
