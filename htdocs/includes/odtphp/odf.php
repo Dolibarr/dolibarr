@@ -1028,11 +1028,11 @@ IMG;
 					}
 
 					if (getDolGlobalString('MAIN_DISABLE_PDF_AUTOUPDATE')) {
-						$name = preg_replace('/\.od(x|t)/i', '', $name);
+						$namewithoutext = preg_replace('/\.od(x|t)/i', '', $name);
 
 						header('Content-type: application/pdf');
-						header('Content-Disposition: attachment; filename="' . basename($name) . '.pdf"');
-						readfile($name . ".pdf");
+						header('Content-Disposition: attachment; filename="' . basename($namewithoutext) . '.pdf"');
+						readfile($namewithoutext . ".pdf");
 					}
 				}
 			}

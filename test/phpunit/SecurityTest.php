@@ -420,7 +420,7 @@ class SecurityTest extends CommonClassTest
 
 		$hugeimage = '<img class="big" src="data:image/png;base64,'.str_repeat('A', 2000000).'">';
 		$decodedstring = dol_string_onlythesehtmltags('<p class="x">text class=foo</p>'.$hugeimage, 1, 1, 1);
-		$this->assertTrue($decodedstring === '<p>text class=foo</p>'.str_replace(' class="big"', '', $hugeimage), 'Function must not empty a content with a huge tag (test 5b)');
+		$this->assertSame('<p>text class=foo</p>'.str_replace(' class="big"', '', $hugeimage), $decodedstring, 'Function must not empty a content with a huge tag (test 5b)');
 
 		return 0;
 	}
@@ -2118,7 +2118,7 @@ class SecurityTest extends CommonClassTest
 		$this->assertEquals(0, dolTotpReserveAttempt($db, $rowid, $lockeduntil), 'Past the limit, the codes must be refused without being checked, whatever the session');
 
 		$obj = $db->getRow("SELECT tokenstring FROM ".$db->prefix()."oauth_token WHERE rowid = ".((int) $rowid));
-		$this->assertTrue(is_object($obj), 'The test enrollment must be read again');
+		$this->assertIsObject($obj, 'The test enrollment must be read again');
 		$enrollmentdata = json_decode((string) $obj->tokenstring, true);
 		$this->assertEquals('dolcrypt:AES-256-CTR:test', $enrollmentdata['secret'], 'The secret must be kept');
 		$this->assertGreaterThan(dol_now(), (int) $enrollmentdata['lockeduntil'], 'The lock must end in the future');
@@ -2231,7 +2231,7 @@ class SecurityTest extends CommonClassTest
 		$internal->socid = 0;
 
 		$savhookmanager = $hookmanager;
-		$hookmanager = $this->getMockBuilder(HookManager::class)->setConstructorArgs(array($db))->onlyMethods(array('executeHooks'))->getMock();
+		$hookmanager = $this->getMockBuilder(HookManager::class)->setConstructorArgs(array($db))->setMethods(array('executeHooks'))->getMock();
 		$hookmanager->method('executeHooks')->willReturnOnConsecutiveCalls(0, 1, -1, 0, 1);
 
 		$this->assertFalse(dolTotpIsRequired($db, $internal), 'Not required when neither the setup nor a module requires it');
@@ -2250,6 +2250,48 @@ class SecurityTest extends CommonClassTest
 			$conf->global->$constname = $value;
 		}
 		$dolibarr_main_disable_totp = $savdisabletotp;
+
+		return 0;
+	}
+
+	/**
+	 * testDolTotpIsAskedAfterAuthMode
+	 * A module can ask for the second step after its own login mode with the hook isTotpAskedAfterAuthMode, but can't remove it from the modes of Dolibarr.
+	 *
+	 * @return	int
+	 */
+	public function testDolTotpIsAskedAfterAuthMode()
+	{
+		global $db, $hookmanager;
+
+		$savhookmanager = $hookmanager;
+		$savauthmode = isset($_SESSION['dol_authmode']) ? $_SESSION['dol_authmode'] : null;
+
+		// The hook must not be called for these modes
+		$hookmanager = $this->getMockBuilder(HookManager::class)->setConstructorArgs(array($db))->onlyMethods(array('executeHooks'))->getMock();
+		$hookmanager->expects($this->never())->method('executeHooks');
+		$this->assertTrue(dolTotpIsAskedAfterAuthMode('dolibarr'), 'Always asked after the mode dolibarr');
+		$this->assertTrue(dolTotpIsAskedAfterAuthMode('ldap'), 'Always asked after the mode ldap');
+		$this->assertFalse(dolTotpIsAskedAfterAuthMode('passkey'), 'Never asked after a passkey');
+		$this->assertFalse(dolTotpIsAskedAfterAuthMode(''), 'Never asked without a mode');
+
+		$hookmanager = $this->getMockBuilder(HookManager::class)->setConstructorArgs(array($db))->onlyMethods(array('executeHooks'))->getMock();
+		$hookmanager->method('executeHooks')->willReturnOnConsecutiveCalls(0, 1, -1, 0);
+		$this->assertFalse(dolTotpIsAskedAfterAuthMode('mymode'), 'Not asked after another mode when no module asks for it');
+		$this->assertTrue(dolTotpIsAskedAfterAuthMode('mymode'), 'Asked after the mode of a module that asks for it');
+		$this->assertTrue(dolTotpIsAskedAfterAuthMode('mymode'), 'Asked when the hook fails');
+
+		$user = new User($db);
+		$user->id = 1;
+		$_SESSION['dol_authmode'] = 'mymode';
+		$this->assertFalse(dolTotpMustEnroll($db, $user), 'No enrollment imposed after a mode the second step does not follow');
+
+		$hookmanager = $savhookmanager;
+		if ($savauthmode === null) {
+			unset($_SESSION['dol_authmode']);
+		} else {
+			$_SESSION['dol_authmode'] = $savauthmode;
+		}
 
 		return 0;
 	}
