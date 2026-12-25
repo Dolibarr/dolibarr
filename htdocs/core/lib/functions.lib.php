@@ -12698,6 +12698,14 @@ function dol_eval_standard($s, $hideerrors = 1, $onlysimplestring = '1')
 		}
 
 		if (!empty($dolibarr_main_restrict_eval_methods)) {
+			// Check if there is a static call using the syntax "::" (like ClassName::method(), $var::method() or new Class($db)::method()).
+			// A static call bypasses the check on classes, that is done on the "new ClassName" string only, so we forbid it like
+			// it was before the refactoring of this function (constant to allow it kept for backward compatibility).
+			if (!getDolGlobalString('MAIN_ALLOW_DOUBLE_COLON_IN_DOL_EVAL') && strpos($s, '::') !== false) {
+				dol_syslog('Bad string syntax to evaluate (found a static call using the syntax "::"): ' . $s, LOG_WARNING);
+				return 'Bad string syntax to evaluate (found a static call using the syntax "::"): ' . $s;
+			}
+
 			// Accept only white-listed allowed function and classes
 			// TODO Get all pattern '/([\s\w]+)\(/', then check that $matches[1] is a defined class or a function into a given list
 			$pattern = '/([\s\w\'\]\"]+)\(/';
