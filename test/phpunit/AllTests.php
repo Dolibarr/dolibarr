@@ -203,6 +203,8 @@ class AllTests
 		$suite->addTestSuite('ApiListStatusFilterTest');
 		require_once dirname(__FILE__).'/ApiListCountTest.php';
 		$suite->addTestSuite('ApiListCountTest');
+		require_once dirname(__FILE__).'/ApiMailingsBodyTest.php';
+		$suite->addTestSuite('ApiMailingsBodyTest');
 		require_once dirname(__FILE__).'/ApiColumnValidationTest.php';
 		$suite->addTestSuite('ApiColumnValidationTest');
 		//require_once dirname(__FILE__).'/AiMcpWireTest.php';
