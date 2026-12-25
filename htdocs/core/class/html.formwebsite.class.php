@@ -172,12 +172,20 @@ class FormWebsite
 						$lasttypecontainer = $obj->typecontainer;
 					}
 
-					if ($selected == $obj->rowid || $selected == $obj->code) {
-						$out .= '<option value="'.$obj->code.'" selected>';
-					} else {
-						$out .= '<option value="'.$obj->code.'">';
+					$label = $langs->trans($obj->label);
+					$labelwithcode = $label;
+					$optionhtml = dolPrintHTMLForAttribute($label);
+					if (dol_strtolower($obj->code) != dol_strtolower($label)) {
+						// Show the code into parenthesis only when it differs from the translated label, greyed when select2 is used (data-html).
+						$labelwithcode .= ' ('.$obj->code.')';
+						$optionhtml = dolPrintHTMLForAttribute($label.' <span class="opacitymedium">('.$obj->code.')</span>');
 					}
-					$out .= $langs->trans($obj->label);
+					if ($selected == $obj->rowid || $selected == $obj->code) {
+						$out .= '<option value="'.$obj->code.'" selected data-html="'.$optionhtml.'" data-select-html="'.$optionhtml.'">';
+					} else {
+						$out .= '<option value="'.$obj->code.'" data-html="'.$optionhtml.'" data-select-html="'.$optionhtml.'">';
+					}
+					$out .= dolPrintLabel($labelwithcode);
 					$out .= '</option>';
 
 					$conf->cache['type_of_container'][$obj->code] = $obj->label;

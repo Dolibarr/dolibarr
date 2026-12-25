@@ -216,7 +216,7 @@ class CategorieTest extends CommonClassTest
 
 		$retarray = $localobject->liste_photos(DOL_DATA_ROOT."/categorie");
 		print __METHOD__." retarray size=".count($retarray)."\n";
-		$this->assertTrue(is_array($retarray));
+		$this->assertIsArray($retarray);
 
 		return $localobject->id;
 	}
@@ -266,7 +266,7 @@ class CategorieTest extends CommonClassTest
 		$retarray = $localobject->get_full_arbo(3);
 
 		print __METHOD__." retarray size=".count($retarray)."\n";
-		$this->assertTrue(is_array($retarray));
+		$this->assertIsArray($retarray);
 		return $retarray;
 	}
 }
