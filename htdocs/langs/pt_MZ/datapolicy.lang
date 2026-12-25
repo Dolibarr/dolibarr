@@ -1,0 +1,29 @@
+# Dolibarr language file - Source file is en_US - datapolicy
+Module4100Desc =Módulo de gestão da privacidade de dados (conformidade com o GDPR)
+datapolicySetup =Configuração do módulo de política de privacidade de dados
+DataDeletion=Eliminação de dados
+DataAnonymizationOrDeletion=Anonimização ou eliminação de dados
+datapolicySetupPage =Dependendo da legislação do seu país (por exemplo, o <a href="http://www.privacy-regulation.eu/en/5.htm" target="_blank" rel="noopener noreferrer external">artigo 5</a> do GDPR), os dados pessoais devem ser conservados apenas durante o período necessário à finalidade para a qual foram recolhidos, exceto para fins de arquivo.<br>Este módulo anonimiza automaticamente os dados após um determinado período sem eventos (definido abaixo), desde que o objeto não tenha objetos de negócio dependentes existentes.
+DATAPOLICY_TIERS_PROSPECT =Potencial cliente
+DATAPOLICY_TIERS_PROSPECT_CLIENT =Potencial cliente/cliente
+DATAPOLICY_TIERS_NIPROSPECT_NICLIENT =Nem potencial cliente nem cliente
+DATAPOLICY_CONTACT_PROSPECT =Potencial cliente
+DATAPOLICY_CONTACT_PROSPECT_CLIENT =Potencial cliente/cliente
+DATAPOLICY_CONTACT_NIPROSPECT_NICLIENT =Nem potencial cliente nem cliente
+DATAPOLICY_RECRUITMENT_CANDIDATURE =Candidatura
+DATAPOLICY_Tooltip_SETUP=A anonimização é efetuada pela tarefa agendada "%s", executada pelo módulo "%s". Por isso, o módulo tem de estar ativado e a funcionar corretamente.
+SendAgreementText =Pode enviar uma mensagem de correio eletrónico sobre o GDPR aos contactos relevantes que ainda não tenham recebido uma mensagem e para os quais ainda não tenha registado uma decisão sobre o consentimento GDPR. Utilize o botão seguinte.
+SendAgreement =Enviar mensagens de correio eletrónico
+AllAgreementSend =Todas as mensagens de correio eletrónico foram enviadas
+TXTLINKDATAPOLICYACCEPT =Texto da ligação "consentimento"
+TXTLINKDATAPOLICYREFUSE =Texto da ligação "recusa"
+DelayForAnonymization=Prazo para anonimização
+DelayForDeletion=Prazo para eliminação
+DATAPOLICY_opposition_prospection =Opõe-se ao tratamento dos seus dados pessoais para efeitos de prospeção
+DATAPOLICY_date =Data do consentimento/recusa GDPR
+DATAPOLICY_send =Data de envio da mensagem de consentimento
+MailSent =A mensagem de correio eletrónico foi enviada
+NUMBER_MONTH_BEFORE_DELETION =Número de meses antes da eliminação
+TheFollowingFieldsAreReplaceWith=Alguns campos serão substituídos por um valor único:
+OtherFieldsAreReplaceWithStaticValues=Outros campos serão substituídos por um valor fixo:
+QualifiedNumber=Número de registos elegíveis

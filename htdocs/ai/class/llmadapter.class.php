@@ -35,6 +35,9 @@ class UniversalLLMAdapter
 	/** @var array{input?:int,output?:int,model?:string} Token usage reported by the provider for the LAST call (empty when the call failed before a usable response) */
 	public $lastUsage = array();
 
+	/** @var bool True when the answer of the LAST call was cut because it reached the max number of tokens of the answer */
+	public $lastTruncated = false;
+
 	/** @var string The type of LLM (e.g., 'openai', 'ollama') */
 	private $type;
 
@@ -52,6 +55,12 @@ class UniversalLLMAdapter
 
 	/** @var int Maximum number of tokens of the answer, 0 = default of each provider */
 	private $maxTokens = 0;
+
+	/** @var string Reasoning effort sent to OpenAI-compatible APIs, '' = default of the model */
+	private $reasoningEffort = '';
+
+	/** @var float|null Temperature sent to OpenAI-compatible APIs, null = not sent (default of the model) */
+	private $temperature = null;
 
 	/**
 	 * Constructor
@@ -81,6 +90,32 @@ class UniversalLLMAdapter
 	public function setMaxTokens(int $maxTokens): bool
 	{
 		$this->maxTokens = max(0, $maxTokens);
+
+		return true;
+	}
+
+	/**
+	 * Set the reasoning effort sent to OpenAI-compatible APIs ('none' turns off the thinking of local models)
+	 *
+	 * @param string $effort Reasoning effort, '' = default of the model
+	 * @return bool Always true
+	 */
+	public function setReasoningEffort(string $effort): bool
+	{
+		$this->reasoningEffort = $effort;
+
+		return true;
+	}
+
+	/**
+	 * Set the temperature sent to OpenAI-compatible APIs (reasoning models may accept only 1)
+	 *
+	 * @param float|null $temperature Temperature from 0 to 2, null = not sent (default of the model)
+	 * @return bool Always true
+	 */
+	public function setTemperature(?float $temperature): bool
+	{
+		$this->temperature = $temperature;
 
 		return true;
 	}
@@ -159,15 +194,20 @@ class UniversalLLMAdapter
 		}
 		$messages[] = array("role" => "user", "content" => $userContent);
 
+		$isOfficialOpenAI = (strtolower((string) parse_url($url, PHP_URL_HOST)) === 'api.openai.com');
 		$data = array(
 			"model" => $this->model,
-			"messages" => $messages,
-			"temperature" => 0.1
+			"messages" => $messages
 		);
 		if ($this->maxTokens > 0) {
-			$data["max_tokens"] = $this->maxTokens;
-		} elseif (!empty($attachments)) {
-			$data["max_tokens"] = 8192;	// a multi-line document (e.g. a delivery note) serializes to an intent JSON far beyond 4096 tokens
+			$data[$isOfficialOpenAI ? "max_completion_tokens" : "max_tokens"] = $this->maxTokens;
+		}
+		if ($this->reasoningEffort !== '') {
+			$data["reasoning_effort"] = $this->reasoningEffort;
+		}
+		// No temperature by default: reasoning models refuse a value other than theirs. Small local models are steadier with a low one set in setup.
+		if ($this->temperature !== null) {
+			$data["temperature"] = $this->temperature;
 		}
 
 		// Only force JSON mode if explicitly requested
@@ -209,7 +249,10 @@ class UniversalLLMAdapter
 		// With attachments, content becomes an array of typed blocks: PDFs go as
 		// 'document' blocks, images as 'image' blocks (Anthropic native formats).
 		$userContent = $msg;
-		$maxTokens = 1024;
+		$maxTokens = getDolGlobalInt('AI_API_ANTHROPIC_MAX_TOKENS', 100000);
+		if ($maxTokens <= 0) {
+			$maxTokens = 100000;	// max_tokens is mandatory for Anthropic, an empty setup must not send 0
+		}
 		if (!empty($attachments)) {
 			$userContent = array();
 			foreach ($attachments as $att) {
@@ -221,7 +264,6 @@ class UniversalLLMAdapter
 				);
 			}
 			$userContent[] = array("type" => "text", "text" => $msg);
-			$maxTokens = 8192;	// a multi-line document (e.g. a delivery note) serializes to an intent JSON far beyond 4096 tokens
 		}
 
 		$messages = array();
@@ -293,9 +335,12 @@ class UniversalLLMAdapter
 		}
 
 		$data = array(
-			"contents" => $contents,
-			"generationConfig" => (empty($attachments) ? array("temperature" => 0.1) : array("temperature" => 0.1, "maxOutputTokens" => 16384))	// thinking models count their reasoning tokens INSIDE maxOutputTokens: at 4096 a multi-line reception intent came back finishReason=MAX_TOKENS, cut mid-JSON
+			"contents" => $contents
 		);
+		// No temperature by default, as for the other services: Gemini 3 recommends its default (1.0)
+		if ($this->temperature !== null) {
+			$data["generationConfig"]["temperature"] = $this->temperature;
+		}
 		if ($this->maxTokens > 0) {
 			$data["generationConfig"]["maxOutputTokens"] = $this->maxTokens;
 		}
@@ -340,6 +385,10 @@ class UniversalLLMAdapter
 	{
 		// Only errors that talk about the model itself, not quota/auth/network ones.
 		if (!preg_match('/model/i', $msg)) {
+			return false;
+		}
+		// A refused temperature (reasoning models accept only their own value) is a setup problem, not an unavailable model
+		if (preg_match('/temperature/i', $msg)) {
 			return false;
 		}
 		return (bool) preg_match('/not.?found|does not exist|not exist|unsupported|not supported|not available|unavailable|deprecated|no longer|retired|invalid/i', $msg);
@@ -446,6 +495,7 @@ class UniversalLLMAdapter
 		// at construction time is honored (getURLContent's $timeoutresponse is the 10th arg;
 		// preceding args $ssl_verifypeer=-1 and $timeoutconnect=0 keep their defaults).
 		$this->lastUsage = array();	// never carry over the previous call's usage
+		$this->lastTruncated = false;
 
 		$result = getURLContent($url, 'POST', json_encode($data), 1, $headers, array('http', 'https'), $localurl, -1, 0, $this->timeout);
 
@@ -531,6 +581,23 @@ class UniversalLLMAdapter
 			$this->lastUsage['output'] = (int) ($json['usage']['completion_tokens'] ?? 0);
 		}
 
+		// An answer cut by the max tokens limit is unusable (half a JSON, half a page content): never return it as a valid answer
+		if ($isClaude) {
+			$stopReason = (string) ($json['stop_reason'] ?? '');
+			$this->lastTruncated = ($stopReason === 'max_tokens');
+		} elseif ($isGemini) {
+			$stopReason = (string) ($json['candidates'][0]['finishReason'] ?? '');
+			$this->lastTruncated = ($stopReason === 'MAX_TOKENS');
+		} else {
+			$stopReason = (string) ($json['choices'][0]['finish_reason'] ?? '');
+			$this->lastTruncated = ($stopReason === 'length');
+		}
+		if ($this->lastTruncated) {
+			$maxTokensUsed = (int) ($data['max_tokens'] ?? ($data['max_completion_tokens'] ?? ($data['generationConfig']['maxOutputTokens'] ?? 0)));
+			dol_syslog("Answer truncated by the provider (stop reason = ".$stopReason.", max tokens = ".($maxTokensUsed > 0 ? $maxTokensUsed : 'default of provider').", model = ".$this->model.")", LOG_WARNING, 0, '_ai');
+			return "Error: Answer truncated, the max number of tokens of the answer was reached (".($maxTokensUsed > 0 ? $maxTokensUsed : 'default of provider').")";
+		}
+
 		// Extraction Logic
 		$answer = null;
 		if ($isClaude) {
@@ -538,7 +605,14 @@ class UniversalLLMAdapter
 			// on recent models), a 'thinking' block comes before the 'text' one.
 			$answer = $json['content'] ?? null;
 		} elseif ($isGemini) {
-			$answer = $json['candidates'][0]['content']['parts'][0]['text'] ?? null;
+			// The answer can be split into several parts: concatenate the text ones, without the 'thought' ones
+			$text = '';
+			foreach ((array) ($json['candidates'][0]['content']['parts'] ?? array()) as $part) {
+				if (empty($part['thought']) && isset($part['text']) && is_string($part['text'])) {
+					$text .= $part['text'];
+				}
+			}
+			$answer = ($text !== '') ? $text : null;
 		}
 
 		if ($answer === null) {

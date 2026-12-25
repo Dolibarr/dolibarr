@@ -180,7 +180,8 @@ if ($reshook < 0) {
 if ($action == 'setcost_price' && $usercancreate) {
 	if ($id) {
 		$result = $object->fetch($id);
-		$object->cost_price = (float) price2num($cost_price);
+		$costprice = price2num($cost_price);
+		$object->cost_price = ($costprice === '') ? null : (float) $costprice;
 		$result = $object->update($object->id, $user);
 		if ($result > 0) {
 			setEventMessages($langs->trans("RecordSaved"), null, 'mesgs');
@@ -567,52 +568,9 @@ if ($id > 0 || $ref) {
 		$helpurl = 'EN:Module_Services_En|FR:Module_Services|ES:M&oacute;dulo_Servicios';
 	}
 
-	llxHeader('', $title, $helpurl, '', 0, 0, '', '', '', 'mod-product page-card_stock_product');
+	$arrayofjs = (isModEnabled('productbatch') && !empty($conf->use_javascript_ajax)) ? array('/core/js/lib_batchlines_toggle.js') : array();
 
-	if (!empty($conf->use_javascript_ajax)) {
-		?>
-		<script type="text/javascript">
-			$(document).ready(function() {
-				$(".collapse_batch").click(function() {
-					console.log("We click on collapse_batch");
-					var id_entrepot = $(this).attr('id').replace('ent', '');
-
-					if($(this).text().indexOf('+') > 0) {
-						$(".batch_warehouse" + id_entrepot).show();
-						$(this).html('(-)');
-						jQuery("#show_all").hide();
-						jQuery("#hide_all").show();
-					}
-					else {
-						$(".batch_warehouse" + id_entrepot).hide();
-						$(this).html('(+)');
-					}
-
-					return false;
-				});
-
-				$("#show_all").click(function() {
-					console.log("We click on show_all");
-					$("[class^=batch_warehouse]").show();
-					$("[class^=collapse_batch]").html('(-)');
-					jQuery("#show_all").hide();
-					jQuery("#hide_all").show();
-					return false;
-				});
-
-				$("#hide_all").click(function() {
-					console.log("We click on hide_all");
-					$("[class^=batch_warehouse]").hide();
-					$("[class^=collapse_batch]").html('(+)');
-					jQuery("#hide_all").hide();
-					jQuery("#show_all").show();
-					return false;
-				});
-
-			});
-		</script>
-		<?php
-	}
+	llxHeader('', $title, $helpurl, '', 0, 0, $arrayofjs, '', '', 'mod-product page-card_stock_product');
 
 	if ($result > 0) {
 		$head = product_prepare_head($object);
@@ -655,7 +613,7 @@ if ($id > 0 || $ref) {
 			if (($object->isProduct() || getDolGlobalInt('STOCK_SUPPORTS_SERVICES')) && isModEnabled('stock')) {	// Do not use isStockManaged here.We must sow info even if stock not managed
 				print '<tr><td>' . $form->textwithpicto($langs->trans("StockableProduct"), $langs->trans('StockableProductDescription')) . '</td>';
 				print '<td>';
-				if ($iskit) {
+				if ($iskit && !getDolGlobalInt('PRODUIT_SOUSPRODUITS_ALSO_ENABLE_PARENT_STOCK_MOVE')) {
 					print '<input type="checkbox" readonly disabled> <span class="opacitymedium">' . $langs->trans("NotSupportedOnKits").'</span>';
 				} else {
 					print '<input type="checkbox" readonly disabled '.($object->stockable_product == 1 ? 'checked' : '').'>';
@@ -962,6 +920,7 @@ if ($id > 0 || $ref) {
 }
 
 
+$showBatchByDefault = empty($conf->use_javascript_ajax) || getDolGlobalString('STOCK_SHOW_ALL_BATCH_BY_DEFAULT');
 $showstockdetails = 1;
 if ($variants && !getDolGlobalString('VARIANT_ALLOW_STOCK_MOVEMENT_ON_VARIANT_PARENT')) {
 	$showstockdetails = 0;
@@ -1031,10 +990,7 @@ if ($showstockdetails) {
 		$colspan = 3;
 		print '<tr class="liste_titre"><td class="minwidth200">';
 		if (!empty($conf->use_javascript_ajax)) {
-			print '<a id="show_all" href="#" class="hideobject">'.img_picto('', 'folder-open', 'class="paddingright"').$langs->trans("ShowAllLots").'</a>';
-			//print ' &nbsp; ';
-			print '<a id="hide_all" href="#">'.img_picto('', 'folder', 'class="paddingright"').$langs->trans("HideLots").'</a>';
-			//print '&nbsp;'.$form->textwithpicto('', $langs->trans('CollapseBatchDetailHelp'), 1, 'help', '');
+			print getBatchLinesToggleHeader($langs, $showBatchByDefault);
 		}
 		print '</td>';
 		print '<td class="right">'.$langs->trans("batch_number").'</td>';
@@ -1056,14 +1012,43 @@ if ($showstockdetails) {
 		print '</tr>';
 	}
 
-	$sql = "SELECT e.rowid, e.ref, e.lieu, e.fk_parent, e.statut as status, ps.reel, ps.rowid as product_stock_id, p.pmp";
-	$sql .= " FROM ".MAIN_DB_PREFIX."entrepot as e,";
-	$sql .= " ".MAIN_DB_PREFIX."product_stock as ps";
-	$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."product as p ON p.rowid = ps.fk_product";
-	$sql .= " WHERE ps.reel != 0";
-	$sql .= " AND ps.fk_entrepot = e.rowid";
-	$sql .= " AND e.entity IN (".getEntity('stock').")";
-	$sql .= " AND ps.fk_product = ".((int) $object->id);
+	// For MultiCompany PMP per entity: with shared stocks, each warehouse is valued with the PMP of the entity that owns it
+	$separatedPMP = (getDolGlobalString('MULTICOMPANY_PRODUCT_SHARING_ENABLED') && getDolGlobalString('MULTICOMPANY_PMP_PER_ENTITY_ENABLED'));
+	// COALESCE: a product may have no row yet in llx_product_perentity (rows are created on the
+	// first stock movement), so fall back on the global p.pmp like Product::fetch() does.
+	$sqlfrom = " FROM ".MAIN_DB_PREFIX."entrepot as e";
+	$sqlfrom .= " INNER JOIN ".MAIN_DB_PREFIX."product_stock as ps ON ps.fk_entrepot = e.rowid";
+	$sqlfrom .= " LEFT JOIN ".MAIN_DB_PREFIX."product as p ON p.rowid = ps.fk_product";
+	if ($separatedPMP) {
+		$sqlfrom .= " LEFT JOIN ".MAIN_DB_PREFIX."product_perentity as pa ON pa.fk_product = ps.fk_product AND pa.entity = e.entity";
+	}
+	$sqlfrom .= " WHERE ps.reel != 0";
+	$sqlfrom .= " AND e.entity IN (".getEntity('stock').")";
+	$sqlfrom .= " AND ps.fk_product = ".((int) $object->id);
+
+	// The entities may have different currencies: get the currency of each entity that has a stock value to show
+	$currencybyentity = array();
+	if ($separatedPMP) {
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
+		$resql = $db->query("SELECT DISTINCT e.entity".$sqlfrom." AND COALESCE(pa.pmp, p.pmp) <> 0");
+		if ($resql) {
+			while ($obj = $db->fetch_object($resql)) {
+				$entitycurrency = dolibarr_get_const($db, 'MAIN_MONNAIE', (int) $obj->entity);
+				$currencybyentity[(int) $obj->entity] = ($entitycurrency ? $entitycurrency : $conf->currency);
+			}
+			$db->free($resql);
+		} else {
+			dol_print_error($db);
+		}
+	}
+	$stockcurrencies = array_unique(array_values($currencybyentity));
+	$showtotalvalue = (count($stockcurrencies) <= 1);	// Amounts in different currencies can't be added
+	// Show the currency code and not its symbol, that several currencies may share ($ for ARS and CLP)
+	$showcurrency = (!$showtotalvalue || (count($stockcurrencies) == 1 && $stockcurrencies[0] != $conf->currency));
+	$totalcurrency = ($showcurrency && $showtotalvalue ? ' '.dol_escape_htmltag($stockcurrencies[0]) : '');
+
+	$sql = "SELECT e.rowid, e.ref, e.lieu, e.fk_parent, e.statut as status, e.entity, ps.reel, ps.rowid as product_stock_id, ".($separatedPMP ? "COALESCE(pa.pmp, p.pmp)" : "p.pmp")." as pmp";
+	$sql .= $sqlfrom;
 	$sql .= " ORDER BY e.ref";
 
 	$entrepotstatic = new Entrepot($db);
@@ -1092,26 +1077,26 @@ if ($showstockdetails) {
 			$entrepotstatic->status = $obj->status;
 
 			$stock_real = price2num($obj->reel, 'MS');
+			$pmp = (float) ($separatedPMP ? $obj->pmp : $object->pmp);
+			$linecurrency = ($showcurrency && isset($currencybyentity[(int) $obj->entity]) ? ' '.dol_escape_htmltag($currencybyentity[(int) $obj->entity]) : '');
 			print '<tr class="oddeven">';
 
 			// Warehouse
 			print '<td colspan="4">';
 			print $entrepotstatic->getNomUrl(1);
 			if (!empty($conf->use_javascript_ajax) && isModEnabled('productbatch') && $object->hasbatch()) {
-				print '<a class="collapse_batch marginleftonly" id="ent' . $entrepotstatic->id . '" href="#">';
-				print(!getDolGlobalString('STOCK_SHOW_ALL_BATCH_BY_DEFAULT') ? '(+)' : '(-)');
-				print '</a>';
+				print getBatchLineToggleLink('ent'.$entrepotstatic->id, $showBatchByDefault);
 			}
 			print '</td>';
 
 			print '<td class="right">'.$stock_real.($stock_real < 0 ? ' '.img_warning() : '').'</td>';
 
 			// PMP
-			print '<td class="right nowraponall">'.($usercancreadsupplierprice ? (price2num($object->pmp) ? price2num($object->pmp, 'MU') : '') : '').'</td>';
+			print '<td class="right nowraponall">'.($usercancreadsupplierprice ? (price2num($pmp) ? price2num($pmp, 'MU').$linecurrency : '') : '').'</td>';
 
 			// Value purchase
 			if ($usercancreadsupplierprice) {
-				print '<td class="right amount nowraponall">'.(price2num($object->pmp) ? price(price2num($object->pmp * $obj->reel, 'MT')) : '').'</td>';
+				print '<td class="right amount nowraponall">'.(price2num($pmp) ? price(price2num($pmp * $obj->reel, 'MT')).$linecurrency : '').'</td>';
 			} else {
 				print '<td class="right amount nowraponall"></td>';
 			}
@@ -1169,10 +1154,10 @@ if ($showstockdetails) {
 			print '<td></td>';
 			print '</tr>';
 			$total += $obj->reel;
-			if (price2num($object->pmp)) {
+			if (price2num($pmp)) {
 				$totalwithpmp += $obj->reel;
 			}
-			$totalvalue += ($object->pmp * $obj->reel);
+			$totalvalue += ($pmp * $obj->reel);
 			$totalvaluesell += ($object->price * $obj->reel);
 			// Batch Detail
 			if ((isModEnabled('productbatch')) && $object->hasbatch()) {
@@ -1213,7 +1198,7 @@ if ($showstockdetails) {
 						print '<td></td>';
 						print '</tr>';
 					} else {
-						print "\n".'<tr style="display:'.(!getDolGlobalString('STOCK_SHOW_ALL_BATCH_BY_DEFAULT') ? 'none' : 'visible').';" class="batch_warehouse'.$entrepotstatic->id.'"><td class="left">';
+						print "\n".'<tr class="batch_warehouse'.$entrepotstatic->id.'" '.getBatchLineChildRowAttributes('ent'.$entrepotstatic->id, $showBatchByDefault).'><td class="left">';
 						print '</td>';
 						print '<td class="right nowraponall">';
 						if ($product_lot_static->id > 0) {
@@ -1272,13 +1257,13 @@ if ($showstockdetails) {
 	print '<td class="liste_total right">'.price2num($total, 'MS').'</td>';
 	print '<td class="liste_total right">';
 	if ($usercancreadsupplierprice) {
-		print($totalwithpmp ? price(price2num($totalvalue / $totalwithpmp, 'MU')) : '&nbsp;'); // This value may have rounding errors
+		print($totalwithpmp && $showtotalvalue ? price(price2num($totalvalue / $totalwithpmp, 'MU')).$totalcurrency : '&nbsp;'); // This value may have rounding errors
 	}
 	print '</td>';
 	// Value purchase
 	print '<td class="liste_total right">';
 	if ($usercancreadsupplierprice) {
-		print $totalvalue ? price(price2num($totalvalue, 'MT'), 1) : '&nbsp;';
+		print $totalvalue && $showtotalvalue ? price(price2num($totalvalue, 'MT'), 1).$totalcurrency : '&nbsp;';
 	}
 	print '</td>';
 	print '<td class="liste_total right">';

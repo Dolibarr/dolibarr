@@ -322,8 +322,10 @@ class SecurityGETPOSTTest extends CommonClassTest
 		//$_POST["param0"] = 'A real string with <a href="rrr" title="aabb">aaa</a> and " inside content';
 		$result = GETPOST("param0", 'restricthtml');
 		$resultexpected = 'A real string with <a href="rrr" title=\'aa"bb\'>aaa</a> and " and \' and &amp; inside content';
+		// The HTML5 serializer of libxml >= 2.14 rewrites the attribute title='aa"bb' into title="aa&quot;bb"
+		$resultexpected2 = 'A real string with <a href="rrr" title="aa&quot;bb">aaa</a> and " and \' and &amp; inside content';
 		print __METHOD__." result for param0=".$result."\n";
-		$this->assertEquals($resultexpected, $result, 'Test on param0');
+		$this->assertContains($result, array($resultexpected, $resultexpected2), 'Test on param0');
 
 		$result = GETPOST("param15b", 'restricthtml');		// param15b = <img onerror<=alert(document.domain)> src=>0xbeefed that is a dangerous string
 		print __METHOD__." result for param15b=".$result."\n";
@@ -519,5 +521,42 @@ class SecurityGETPOSTTest extends CommonClassTest
 
 
 		return $result;
+	}
+
+	/**
+	 * testGETPOSTArrayWithScalarCheck
+	 *
+	 * An array parameter read with a scalar check must be sanitized recursively (keys and values), not returned raw
+	 * nor emptied (core callers such as GETPOST('receiver', 'alphawithlgt') rely on getting the array).
+	 *
+	 * @return void
+	 */
+	public function testGETPOSTArrayWithScalarCheck()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$_POST['arrayparam1'] = array('thirdparty', '12');
+		$_POST['arrayparam2'] = array('a"><img src=x onerror=alert(1)>', '../../etc' => 'k');
+		$_POST['arrayparam3'] = array(12 => array(5 => '3', 'new1' => '2<script>alert(1)</script>'));
+
+		$result = GETPOST('arrayparam1', 'alphawithlgt');
+		print __METHOD__." result=".json_encode($result)."\n";
+		$this->assertEquals(array('thirdparty', '12'), $result, 'Array read with a scalar check must not be emptied');
+
+		$result = GETPOST('arrayparam2');
+		print __METHOD__." result=".json_encode($result)."\n";
+		$this->assertEquals(array(0 => 'a>', 'etc' => 'k'), $result, 'Keys and values of an array read with a scalar check must be sanitized');
+
+		$result = GETPOST('arrayparam3', 'array');
+		print __METHOD__." result=".json_encode($result)."\n";
+		$this->assertEquals(array(12 => array(5 => '3', 'new1' => '2alert(1)')), $result, 'Nested array read with array check must be sanitized and not emptied');
+
+		$result = GETPOST('arrayparam1', 'int');
+		print __METHOD__." result=".json_encode($result)."\n";
+		$this->assertEquals('', $result, 'Array read with int check is still refused');
 	}
 }

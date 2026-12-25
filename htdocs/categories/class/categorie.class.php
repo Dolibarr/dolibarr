@@ -666,9 +666,10 @@ class Categorie extends CommonObject
 	 *
 	 *	@param	User	$user	Object user
 	 *  @param	int<0,1>		$notrigger	1=Does not execute triggers, 0= execute triggers
-	 * 	@return	int<-2,1>		1 : OK
+	 * 	@return	int<-3,1>		1 : OK
 	 *          				-1 : SQL error
 	 *          				-2 : invalid category
+	 *          				-3 : a category with the same label already exists at the same level
 	 */
 	public function update(User $user, $notrigger = 0)
 	{
@@ -710,7 +711,8 @@ class Categorie extends CommonObject
 		if ($this->already_exists()) {
 			$this->error = $langs->trans("ImpossibleUpdateCat");
 			$this->error .= " : ".$langs->trans("CategoryExistsAtSameLevel");
-			return -1;
+			dol_syslog($this->error, LOG_WARNING);
+			return -3;
 		}
 
 		$this->db->begin();
@@ -1032,7 +1034,9 @@ class Categorie extends CommonObject
 
 	/**
 	 * Return list of fetched instances of elements having the current category.
-	 * WARNING: Do not use this. It can return an array with a very high number of element making an out of memory. Try by using instead getListForItem() or containing().
+	 * WARNING: Do not use this without $limit (even with $onlyids = 1). It can return an array with a very high number of element making an out of memory.
+	 * Using it with $onlyids = 1 and a $limit is ok. Otherwise, the calling code must be designed differently: get the categories of an object with getListForItem() or containing()
+	 * (the opposite direction), or use a SQL join on the category table to filter objects.
 	 *
 	 * @param   string     	$type       	Type of category ('customer', 'supplier', 'contact', 'product', 'member', 'knowledge_management', ...)
 	 * @param   int        	$onlyids    	Return only ids of objects (consume less memory)
@@ -1053,7 +1057,7 @@ class Categorie extends CommonObject
 		global $user;
 
 		if (empty($onlyids)) {
-			dol_syslog("getObjectsInCateg: This method used with parameter onlyids=0 is deprecated. Try by using instead getListForItem().", LOG_WARNING);
+			dol_syslog("getObjectsInCateg: This method used with parameter onlyids=0 is deprecated. Use onlyids=1 with a limit, or rework the calling code to get the categories of an object with getListForItem() (opposite direction), or use a SQL join to filter.", LOG_WARNING);
 		}
 
 		$objs = array();
@@ -1213,15 +1217,13 @@ class Categorie extends CommonObject
 				dol_print_error($this->db);
 			}
 
-			if (($limit >= (int) $nbtotalofrecords) && $page > 0) {
-				return [];
+			if ($resql) {
+				$this->db->free($resql);
 			}
 
-			if (($page * $limit) >= (int) $nbtotalofrecords) {	// if total resultset is smaller or equal then paging size (filtering), goto and load page 0
-				$page = 0;
-				$offset = 0;
+			if ($page > 0 && ($page * $limit) >= (int) $nbtotalofrecords) {	// requested page is after the last one, so there is nothing to return
+				return [];
 			}
-			$this->db->free($resql);
 		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
@@ -1533,7 +1535,7 @@ class Categorie extends CommonObject
 	/**
 	 * 	Returns all categories
 	 *
-	 *	@param	?int		$type		Type of category (0, 1, ...)
+	 *	@param	int|string|null	$type		Type of category (0, 1, ...) or its code (Categorie::TYPE_SUPPLIER...)
 	 *	@param	boolean		$parent		Just parent categories if true
 	 *	@return	array<int,Categorie>|int<-1,-1>	Table of Object Category, -1 on error
 	 */

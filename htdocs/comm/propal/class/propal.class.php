@@ -172,9 +172,9 @@ class Propal extends CommonObject
 	public $date_signature;
 
 	/**
-	 * @var User
+	 * @var int|null
 	 */
-	public $user_signature;
+	public $user_signature_id;
 
 	/**
 	 * @var integer|'' date of the quote;
@@ -730,7 +730,7 @@ class Propal extends CommonObject
 			$txlocaltax1 = price2num($txlocaltax1);
 			$txlocaltax2 = price2num($txlocaltax2);
 			$pa_ht = price2num($pa_ht);  // do not convert to float here, it breaks the functioning of $pa_ht is empty string
-			if ($price_base_type == 'HT') {
+			if ($price_base_type != 'TTC') {
 				$pu = $pu_ht;
 			} else {
 				$pu = $pu_ttc;
@@ -1213,7 +1213,9 @@ class Propal extends CommonObject
 
 		// Multicurrency (test on $this->multicurrency_tx because we should take the default rate only if not using origin rate)
 		if (!empty($this->multicurrency_code) && empty($this->multicurrency_tx)) {
-			list($this->fk_multicurrency, $this->multicurrency_tx) = MultiCurrency::getIdAndTxFromCode($this->db, $this->multicurrency_code, $this->date);
+			$tmparray = MultiCurrency::getIdAndTxFromCode($this->db, $this->multicurrency_code, $this->date);
+			$this->fk_multicurrency = $tmparray[0];
+			$this->multicurrency_tx = $tmparray[1];
 		} else {
 			$this->fk_multicurrency = MultiCurrency::getIdFromCode($this->db, $this->multicurrency_code);
 		}
@@ -1574,7 +1576,7 @@ class Propal extends CommonObject
 		// update prices
 		if ($update_prices === true || $update_desc === true) {
 			if ($objsoc->id > 0 && !empty($object->lines)) {
-				if ($update_prices === true && getDolGlobalString('PRODUIT_CUSTOMER_PRICES')) {
+				if ($update_prices === true && (getDolGlobalString('PRODUIT_CUSTOMER_PRICES') || getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES'))) {
 					// If price per customer
 					require_once DOL_DOCUMENT_ROOT . '/product/class/productcustomerprice.class.php';
 				}
@@ -1588,6 +1590,7 @@ class Propal extends CommonObject
 						if ($res > 0) {
 							if ($update_prices === true) {
 								$pu_ht = $prod->price;
+								$pu_ttc = 0;
 								$tva_tx = (string) get_default_tva($mysoc, $objsoc, $prod->id);
 								$remise_percent = $objsoc->remise_percent;
 
@@ -1598,7 +1601,8 @@ class Propal extends CommonObject
 											$tva_tx = (string) $prod->multiprices_tva_tx[$objsoc->price_level];
 										}
 									}
-								} elseif (getDolGlobalString('PRODUIT_CUSTOMER_PRICES')) {
+								} elseif (getDolGlobalString('PRODUIT_CUSTOMER_PRICES') || getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES')) {
+									$pricebycustomerexist = false;
 									$prodcustprice = new ProductCustomerPrice($this->db);
 									$filter = array('t.fk_product' => (string) $prod->id, 't.fk_soc' => (string) $objsoc->id);
 									$result = $prodcustprice->fetchAll('', '', 0, 0, $filter);
@@ -1608,14 +1612,27 @@ class Propal extends CommonObject
 											$date_now = (int) floor(dol_now() / 86400) * 86400; // date without hours
 											foreach ($prodcustprice->lines as $k => $custprice_line) {
 												if ($custprice_line->date_begin <= $date_now && (empty($custprice_line->date_end) || $date_now <= $custprice_line->date_end)) {
-													$pu_ht = price($custprice_line->price);
+													$pu_ht = (float) $custprice_line->price;
 													$tva_tx = ($custprice_line->default_vat_code ? $custprice_line->tva_tx . ' (' . $custprice_line->default_vat_code . ' )' : $custprice_line->tva_tx);
 													if ($custprice_line->default_vat_code && !preg_match('/\(.*\)/', $tva_tx)) {
 														$tva_tx .= ' (' . $custprice_line->default_vat_code . ')';
 													}
 													$remise_percent = $custprice_line->discount_percent;
+													$pricebycustomerexist = true;
+													if ($custprice_line->price_base_type == 'TTC') {
+														$pu_ttc = $custprice_line->price_ttc;
+													}
 													break;
 												}
+											}
+										}
+									}
+									// Price per customer and per level: without a customer price valid today, use the price of the level of the customer
+									if (getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES') && !$pricebycustomerexist && $objsoc->price_level > 0) {
+										$pu_ht = $prod->multiprices[$objsoc->price_level];
+										if (getDolGlobalString('PRODUIT_MULTIPRICES_USE_VAT_PER_LEVEL')) {  // using this option is a bug. kept for backward compatibility
+											if (isset($prod->multiprices_tva_tx[$objsoc->price_level])) {
+												$tva_tx = (string) $prod->multiprices_tva_tx[$objsoc->price_level];
 											}
 										}
 									}
@@ -1623,6 +1640,15 @@ class Propal extends CommonObject
 
 								$line->subprice = $pu_ht;
 								$line->tva_tx = $tva_tx;
+								// A line entered including tax is re-added by create() from subprice_ttc, so refresh it too,
+								// otherwise the clone keeps the old price.
+								if ($line->wasEnteredIncludingTax()) {
+									if ((float) $pu_ttc == 0) {
+										$vat_rate = (float) price2num(preg_replace('/\s*\(.*\)/', '', $tva_tx));
+										$pu_ttc = (float) price2num($pu_ht) * (1 + $vat_rate / 100);
+									}
+									$line->subprice_ttc = (float) price2num($pu_ttc, 'MU');
+								}
 								$line->remise_percent = $remise_percent;
 
 								// Also update the buy price (margin) with the same fallback logic used when a line is added or updated
@@ -2736,22 +2762,22 @@ class Propal extends CommonObject
 
 		if (!getDolGlobalString('PROPALE_KEEP_OLD_SIGNATURE_INFO')) {
 			$date_signature = $now;
-			$fk_user_signature = $user->id;
+			$user_signature_id = $user->id;
 		} else {
 			$this->info($this->id);
 			if (!isset($this->date_signature) || $this->date_signature == '') {
 				$date_signature = $now;
-				$fk_user_signature = $user->id;
+				$user_signature_id = $user->id;
 			} else {
 				$date_signature = $this->date_signature;
-				$fk_user_signature = $this->user_signature->id;
+				$user_signature_id = $this->user_signature_id;
 			}
 		}
 
 		$sql  = "UPDATE ".MAIN_DB_PREFIX.$this->table_element;
 		$sql .= " SET fk_statut = ".((int) $status).", note_private = '".$this->db->escape($newprivatenote)."', note_public = '".$this->db->escape($newpublicnote)."'";
 		if ($status == self::STATUS_SIGNED) {
-			$sql .= ", date_signature='".$this->db->idate($now)."', fk_user_signature = ".((int) $fk_user_signature);
+			$sql .= ", date_signature='".$this->db->idate($now)."', fk_user_signature = ".((int) $user_signature_id);
 		}
 		$sql .= " WHERE rowid = ".((int) $this->id);
 
@@ -2782,6 +2808,9 @@ class Propal extends CommonObject
 				$outputlangs = $langs;
 				if (getDolGlobalInt('MAIN_MULTILANGS')) {
 					$outputlangs = new Translate("", $conf);
+					if (empty($this->thirdparty)) {
+						$this->fetch_thirdparty();
+					}
 					$newlang = (GETPOST('lang_id', 'aZ09') ? GETPOST('lang_id', 'aZ09') : $this->thirdparty->default_lang);
 					$outputlangs->setDefaultLang($newlang);
 				}
@@ -2880,6 +2909,9 @@ class Propal extends CommonObject
 				$outputlangs = $langs;
 				if (getDolGlobalInt('MAIN_MULTILANGS')) {
 					$outputlangs = new Translate("", $conf);
+					if (empty($this->thirdparty)) {
+						$this->fetch_thirdparty();
+					}
 					$newlang = (GETPOST('lang_id', 'aZ09') ? GETPOST('lang_id', 'aZ09') : $this->thirdparty->default_lang);
 					$outputlangs->setDefaultLang($newlang);
 				}
@@ -3488,13 +3520,7 @@ class Propal extends CommonObject
 
 				$this->user_creation_id = $obj->fk_user_author;
 				$this->user_validation_id = $obj->fk_user_valid;
-
-				if ($obj->fk_user_signature) {
-					$user_signature = new User($this->db);
-					$user_signature->fetch($obj->fk_user_signature);
-					$this->user_signature = $user_signature;
-				}
-
+				$this->user_signature_id = $obj->fk_user_signature;
 				$this->user_closing_id = $obj->fk_user_cloture;
 			}
 			$this->db->free($result);
@@ -3924,7 +3950,7 @@ class Propal extends CommonObject
 				$datas['refcustomer'] = '<br><b>'.$langs->trans('RefCustomer').':</b> '.$this->ref_customer;
 			}
 			if (!$nofetch) {
-				$langs->load('project');
+				$langs->load('projects');
 				if (is_null($this->project) || (is_object($this->project) && empty($this->project->id))) {
 					$res = $this->fetchProject();
 					if ($res > 0 && $this->project instanceof Project) {
@@ -4133,7 +4159,7 @@ class Propal extends CommonObject
 	 */
 	public function generateDocument($modele, $outputlangs, $hidedetails = 0, $hidedesc = 0, $hideref = 0, $moreparams = null)
 	{
-		$outputlangs->loadLangs(array("propale", "products"));
+		$outputlangs->loadLangs(array("propal", "products"));
 
 		if (!dol_strlen($modele)) {
 			$modele = getDolGlobalString('PROPALE_ADDON_PDF', 'cyan');

@@ -3,6 +3,8 @@
  * Copyright (C) 2024-2026  Frédéric France     <frederic.france@free.fr>
  * Copyright (C) 2024-2026	MDW				<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2026		Vincent de Grandpré	<vincent@de-grandpre.quebec>
+ * Copyright (C) 2026		Joachim Kueter		<git-jk@bloxera.com>
+ * Copyright (C) 2026       Nick Fragoulis
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -1129,7 +1131,7 @@ class EmailCollector extends CommonObject
 
 		dol_syslog("EmailCollector::doCollectOneCollector start for id=".$this->id." - ".$this->ref, LOG_INFO);
 
-		$langs->loadLangs(array("project", "companies", "mails", "errors", "ticket", "agenda", "commercial"));
+		$langs->loadLangs(array("projects", "companies", "mails", "errors", "ticket", "agenda", "commercial"));
 
 		$error = 0;
 		$this->output = '';
@@ -1140,6 +1142,7 @@ class EmailCollector extends CommonObject
 		$searchhead = '';
 		$searchfilterdoltrackid = 0;
 		$searchfilternodoltrackid = 0;
+		$searchfilternodoltrackidinmsgid = 0;
 		$searchfilterisanswer = 0;
 		$searchfilterisnotanswer = 0;
 		$searchfilterreplyto = 0;
@@ -1273,8 +1276,10 @@ class EmailCollector extends CommonObject
 						$refreshtoken = $tokenobj->getRefreshToken();
 						$tokenobj = $apiService->refreshAccessToken($tokenobj);
 
-						// We have to save the token because answer give it only once
-						$tokenobj->setRefreshToken($refreshtoken);
+						// Keep the previous refresh token only when the provider did not return a new one.
+						if (empty($tokenobj->getRefreshToken())) {
+							$tokenobj->setRefreshToken($refreshtoken);
+						}
 						$storage->storeAccessToken($OAUTH_SERVICENAME, $tokenobj);
 					}
 					$tokenobj = $storage->retrieveAccessToken($OAUTH_SERVICENAME);
@@ -1526,8 +1531,8 @@ class EmailCollector extends CommonObject
 					$searchhead .= '/Message-ID.*@'.preg_quote($host, '/').'/';
 				}
 				if ($rule['type'] == 'withouttrackingidinmsgid') {
-					$searchfilterdoltrackid++;
-					$searchhead .= '/Message-ID.*@'.preg_quote($host, '/').'/';
+					$searchfilternodoltrackidinmsgid++;
+					$searchhead .= '! /Message-ID.*@'.preg_quote($host, '/').'/';
 				}
 				if ($rule['type'] == 'withtrackingid') {
 					$searchfilterdoltrackid++;
@@ -1729,8 +1734,8 @@ class EmailCollector extends CommonObject
 					$searchhead .= '/Message-ID.*@'.preg_quote($host, '/').'/';
 				}
 				if ($rule['type'] == 'withouttrackingidinmsgid') {
-					$searchfilterdoltrackid++;
-					$searchhead .= '/Message-ID.*@'.preg_quote($host, '/').'/';
+					$searchfilternodoltrackidinmsgid++;
+					$searchhead .= '! /Message-ID.*@'.preg_quote($host, '/').'/';
 				}
 				if ($rule['type'] == 'withtrackingid') {
 					$searchfilterdoltrackid++;
@@ -1919,6 +1924,8 @@ class EmailCollector extends CommonObject
 			// Sort email found by ascending date
 			$richarrayofemail = dol_sort_array($richarrayofemail, 'date', 'asc');
 
+			$maxemailsize = getDolGlobalInt('EMAILCOLLECTOR_MAX_EMAIL_SIZE');	// Max size of an email in bytes (0 = no limit)
+			$nbemailtoobig = 0;
 
 			$iforemailloop = 0;
 			foreach ($richarrayofemail as $tmpval) {
@@ -1966,7 +1973,7 @@ class EmailCollector extends CommonObject
 					$msgid = str_replace(array('<', '>'), '', $overview[0]->message_id);
 				}
 				$operationslog .= " - MsgId: ".$msgid;
-				$operationslog .= " - Date: ".($headers['Date'] ?? $langs->transnoentitiesnoconv("NotFound"));
+				$operationslog .= " - Date: ".dol_escape_htmltag($headers['Date'] ?? $langs->transnoentitiesnoconv("NotFound"));
 				$operationslog .= " - References: ".dol_escape_htmltag($headers['References'] ?? $langs->transnoentitiesnoconv("NotFound"))." - Subject: ".dol_escape_htmltag($headers['Subject']);
 
 				dol_syslog("-- Process email #".$iforemailloop.", MsgId: ".$msgid.", Date: ".($headers['Date'] ?? '').", References: ".($headers['References'] ?? '').", Subject: ".$headers['Subject']);
@@ -2029,6 +2036,13 @@ class EmailCollector extends CommonObject
 					if (!empty($trackidfoundintorecipienttype) || !empty($trackidfoundintomsgidtype) || (!empty($referencesForFilter) && preg_match('/@'.preg_quote($host, '/').'/', $referencesForFilter))) {
 						$nbemailprocessed++;
 						dol_syslog(" Discarded - Suffix found into email recipient, or Header 'References/In-Reply-To' found and matching signature of application so with a trackid");
+						continue; // Exclude email
+					}
+				}
+				if ($searchfilternodoltrackidinmsgid > 0) {
+					if (!empty($trackidfoundintomsgidtype) || preg_match('/@'.preg_quote($host, '/').'/', $msgid)) {
+						$nbemailprocessed++;
+						dol_syslog(" Discarded - Message-ID has a trackid or the signature of the application, so the email was sent by the application");
 						continue; // Exclude email
 					}
 				}
@@ -2127,6 +2141,7 @@ class EmailCollector extends CommonObject
 				$nbactiondoneforemail = 0;
 				$errorforemail = 0;
 				$errorforactions = 0;
+				$filessavedforemail = array();	// Files written on disk by recordjoinpiece for this email, deleted if its transaction is rolled back
 				$thirdpartyfoundby = '';
 				$contactfoundby = '';
 				$projectfoundby = '';
@@ -2150,6 +2165,22 @@ class EmailCollector extends CommonObject
 					// Removed emojis
 					$overview[0]->subject = removeEmoji($overview[0]->subject, getDolGlobalInt('MAIN_EMAIL_COLLECTOR_ACCEPT_EMOJIS', 1));
 				}
+
+				// Discard emails too big, before loading body and attachments
+				if ($maxemailsize > 0) {
+					if (getDolGlobalInt('MAIN_IMAP_USE_PHPIMAP')) {
+						$emailsize = strlen((string) $imapemail->getRawBody());	// @phan-suppress-current-line PhanPluginUnknownObjectMethodCall
+					} else {
+						$emailsize = empty($overview[0]->size) ? 0 : (int) $overview[0]->size;
+					}
+					if ($emailsize > $maxemailsize) {
+						$nbemailprocessed++;
+						$nbemailtoobig++;
+						dol_syslog(" Discarded - Email size ".$emailsize." is greater than EMAILCOLLECTOR_MAX_EMAIL_SIZE", LOG_WARNING);
+						continue; // Exclude email
+					}
+				}
+
 				// GET IMAP email structure/content
 				global $htmlmsg, $plainmsg, $charset, $attachments;
 
@@ -2175,8 +2206,12 @@ class EmailCollector extends CommonObject
 				} else {
 					$getMsg = $this->getmsg($connection, $imapemail); // This set global var $charset, $htmlmsg, $plainmsg, $attachments
 					if ($getMsg < 0) {
-						$this->errors = array_merge($this->errors, [$this->error]);
-						return $getMsg;
+						// We can't read this email. We do not stop the collect, so the other emails are still processed and moved,
+						// but this email is not processed and stays into the source directory.
+						$error++;
+						$this->errors[] = 'Failed to read email '.$this->uidAsString($imapemail).', the email stays into the source directory';	// The IMAP error was already added by getmsg()
+						$operationslog .= '<br>Failed to read email '.$this->uidAsString($imapemail).', the email stays into the source directory';
+						continue;
 					}
 				}
 				'@phan-var-force Webklex\PHPIMAP\Attachment[] $attachments';
@@ -2550,7 +2585,8 @@ class EmailCollector extends CommonObject
 							}
 
 							if (get_class($objectemail) != 'Contact') {
-								$contactid = $objectemail->fk_socpeople;
+								// The property fk_socpeople is not declared in all classes (Societe has no fk_socpeople), so we use isset() like for fk_project a few lines below
+								$contactid = isset($objectemail->fk_socpeople) ? $objectemail->fk_socpeople : 0;	// @phan-suppress-current-line PhanUndeclaredProperty	// Societe has no fk_socpeople property
 							} else {
 								$contactid = $objectemail->id;
 							}
@@ -3206,7 +3242,7 @@ class EmailCollector extends CommonObject
 								$actioncomm->percentage  = -1; // Not applicable
 								$actioncomm->socid       = $thirdpartystatic->id;
 								$actioncomm->contact_id = $contactstatic->id;
-								$actioncomm->socpeopleassigned = (!empty($contactstatic->id) ? array($contactstatic->id) : array());
+								$actioncomm->socpeopleassigned = (!empty($contactstatic->id) ? array($contactstatic->id => $contactstatic->id) : array());
 								$actioncomm->authorid    = $user->id; // User saving action
 								$actioncomm->userownerid = $user->id; // Owner of action
 								// Fields when action is an email (content should be added into note)
@@ -3361,6 +3397,7 @@ class EmailCollector extends CommonObject
 									'expedition' => array('table' => 'expedition',
 										'fields' => array('ref'),
 										'class' => 'expedition/class/expedition.class.php',
+										'dir' => 'expedition/sending',
 										'object' => 'Expedition'),
 									'contract' => array('table' => 'contrat',
 										'fields' => array('ref'),
@@ -3376,7 +3413,7 @@ class EmailCollector extends CommonObject
 										'object' => 'Ticket'),
 									'knowledgemanagement' => array('table' => 'knowledgemanagement_knowledgerecord',
 										'fields' => array('ref'),
-										'class' => 'knowledgemanagement/class/knowledgemanagement.class.php',
+										'class' => 'knowledgemanagement/class/knowledgerecord.class.php',
 										'object' => 'KnowledgeRecord'),
 									'supplier_proposal' => array('table' => 'supplier_proposal',
 										'fields' => array('ref'),
@@ -3385,13 +3422,13 @@ class EmailCollector extends CommonObject
 									'fournisseur/commande' => array('table' => 'commande_fournisseur',
 										'fields' => array('ref', 'ref_supplier'),
 										'class' => 'fourn/class/fournisseur.commande.class.php',
-										'object' => 'SupplierProposal'),
+										'object' => 'CommandeFournisseur'),
 									'facture' => array('table' => 'facture',
 										'fields' => array('ref'),
 										'class' => 'compta/facture/class/facture.class.php',
 										'object' => 'Facture'),
 									'fournisseur/facture' => array('table' => 'facture_fourn',
-										'fields' => array('ref', 'ref_client'),
+										'fields' => array('ref', 'ref_supplier'),
 										'class' => 'fourn/class/fournisseur.facture.class.php',
 										'object' => 'FactureFournisseur'),
 									'produit' => array('table' => 'product',
@@ -3404,7 +3441,7 @@ class EmailCollector extends CommonObject
 										'object' => 'Productlot'),
 									'projet' => array('table' => 'projet',
 										'fields' => array('ref'),
-										'class' => 'projet/class/projet.class.php',
+										'class' => 'projet/class/project.class.php',
 										'object' => 'Project'),
 									'projet_task' => array('table' => 'projet_task',
 										'fields' => array('ref'),
@@ -3412,7 +3449,8 @@ class EmailCollector extends CommonObject
 										'object' => 'Task'),
 									'ressource' => array('table' => 'resource',
 										'fields' => array('ref'),
-										'class' => 'ressource/class/dolressource.class.php',
+										'class' => 'resource/class/dolresource.class.php',
+										'dir' => 'resource',
 										'object' => 'Dolresource'),
 									'bom' => array('table' => 'bom_bom',
 										'fields' => array('ref'),
@@ -3456,26 +3494,45 @@ class EmailCollector extends CommonObject
 								$dirs = array();
 								foreach ($resultobj as $mod => $ids) {
 									$moddesc = $arrayobject[$mod];
-									$elementpath = $mod;
+									$elementpath = empty($moddesc['dir']) ? $mod : $moddesc['dir'];	// Folder under DOL_DATA_ROOT when getMultidirOutput() does not know the element
 									dol_include_once($moddesc['class']);
 									$objectmanaged = new $moddesc['object']($this->db);
 									'@phan-var-force CommonObject $objectmanaged';
 									foreach ($ids as $val) {
 										$res = $objectmanaged->fetch($val);
-										if ($res) {
-											$path = ($objectmanaged->entity > 1 ? "/" . $objectmanaged->entity : '');
-											$dirs[] = DOL_DATA_ROOT . $path . "/" . $elementpath . '/' . dol_sanitizeFileName($objectmanaged->ref) . '/';
+										if ($res > 0) {
+											// The record's own Documents folder, the one its Documents tab reads
+											$dir = getMultidirOutput($objectmanaged, '', 1);
+											if ($objectmanaged->element == 'project_task' && (empty($dir) || strpos($dir, 'error') === 0)) {
+												// A task's files are in its project's folder
+												$objectmanaged->fetchProject();
+												$dir = $conf->project->dir_output . '/' . dol_sanitizeFileName($objectmanaged->project->ref) . '/' . dol_sanitizeFileName($objectmanaged->ref);
+											} elseif (empty($dir) || strpos($dir, 'error') === 0) {
+												// Element not known by getMultidirOutput(): path from the key, as before
+												$path = ($objectmanaged->entity > 1 ? "/" . $objectmanaged->entity : '');
+												$dir = DOL_DATA_ROOT . $path . "/" . $elementpath . '/' . dol_sanitizeFileName($objectmanaged->ref);
+											} elseif ($objectmanaged->element == 'invoice_supplier') {
+												// get_exdir() gives only the sub-folders of the id for supplier invoices, the ref comes after
+												$dir .= dol_sanitizeFileName($objectmanaged->ref);
+											}
+											$dirs[] = rtrim($dir, '/') . '/';
 										} else {
 											$this->errors[] = 'object not found';
 										}
 									}
 								}
 								foreach ($dirs as $target) {
-									$prefix = $this->actions[$this->id]['actionparam'];
+									$prefix = $operation['actionparam'];
 									foreach ($data as $filename => $content) {
-										$resr = $this->saveAttachment($target, $prefix . '_' . $filename, $content);
-										if ($resr == -1) {
+										// The same email can be collected again (no target directory, or move failed), so we do not save again
+										// a file already saved with the same content
+										$resr = $this->saveAttachment($target, $prefix . '_' . $filename, $content, true);
+										if ($resr === -1) {
 											$this->errors[] = 'Doc not saved';
+										} elseif ($resr === 0) {
+											$operationslog .= '<br>File '.dol_escape_htmltag($prefix . '_' . $filename).' already saved with the same content into '.dol_escape_htmltag($target).', not saved again';
+										} else {
+											$filessavedforemail[] = $resr;
 										}
 									}
 								}
@@ -3627,8 +3684,8 @@ class EmailCollector extends CommonObject
 												} else {
 													$getMsg = $this->getmsg($connection, $imapemail, $destdir);
 													if ($getMsg < 0) {
-														$this->errors = array_merge($this->errors, [$this->error]);
-														return $getMsg;
+														// Error for this email only (the IMAP error was already added by getmsg()): its transaction is rolled back and it stays into the source directory
+														$errorforactions++;
 													}
 												}
 
@@ -3799,8 +3856,8 @@ class EmailCollector extends CommonObject
 												} else {
 													$getMsg = $this->getmsg($connection, $imapemail, $destdir);
 													if ($getMsg < 0) {
-														$this->errors = array_merge($this->errors, [$this->error]);
-														return $getMsg;
+														// Error for this email only (the IMAP error was already added by getmsg()): its transaction is rolled back and it stays into the source directory
+														$errorforactions++;
 													}
 												}
 
@@ -3950,6 +4007,7 @@ class EmailCollector extends CommonObject
 							if ($reshook < 0) {
 								$errorforthisaction++;
 								$this->error = $hookmanager->resPrint;
+								$this->errors[] = (!empty($hookmanager->resPrint) ? $hookmanager->resPrint : 'Hook doCollectImapOneCollector returned an error');
 								if (!empty($hookmanager->resPrint)) {
 									$operationslog .= '<br>Hook error: '.dol_escape_htmltag($hookmanager->resPrint);
 								}
@@ -3969,7 +4027,21 @@ class EmailCollector extends CommonObject
 				}
 
 				// Error for email or not ?
-				if (!$errorforactions) {
+				// Note: we must test also $errorforemail (set for example by an error of SQL request to find the object linked to the
+				// email), because the transaction of the email is rolled back if $errorforemail is set, so the email must not be moved.
+				// Close the transaction for this email before queuing the move.
+				if ($errorforactions || $errorforemail || !empty($mode)) {
+					$this->db->rollback();
+					$this->deleteFilesOfRolledBackEmail($filessavedforemail);
+				} elseif (!$this->db->commit()) {
+					$errorforemail++;
+					$this->error = $this->db->lasterror() ?: $langs->trans('ErrorFailedToUpdateRecord');
+					$this->errors[] = $this->error;
+					$this->db->rollback();
+					$this->deleteFilesOfRolledBackEmail($filessavedforemail);
+				}
+
+				if (!$errorforactions && !$errorforemail) {
 					if (!empty($targetdir)) {
 						if (getDolGlobalString('MAIN_IMAP_USE_PHPIMAP')) {
 							// Move mail using PHP-IMAP
@@ -3993,7 +4065,10 @@ class EmailCollector extends CommonObject
 						}
 					}
 				} else {
+					// This email is not moved into the target directory, so it stays into the source directory and will be processed again by next collect
 					$errorforemail++;
+					$this->errors[] = 'Error during processing of email with MsgId '.dol_escape_htmltag($msgid).', the email stays into the source directory';
+					$operationslog .= '<br>Error during processing of email, the email stays into the source directory';
 				}
 
 
@@ -4008,12 +4083,6 @@ class EmailCollector extends CommonObject
 					$nbactiondone += $nbactiondoneforemail;
 					$nbemailok++;
 
-					if (empty($mode)) {
-						$this->db->commit();
-					} else {
-						$this->db->rollback();
-					}
-
 					// Stop the loop to process email if we reach maximum collected per collect
 					if ($this->maxemailpercollect > 0 && $nbemailok >= $this->maxemailpercollect) {
 						dol_syslog("EmailCollect::doCollectOneCollector We reach maximum of ".$nbemailok." collected with success, so we stop this collector now.");
@@ -4022,12 +4091,13 @@ class EmailCollector extends CommonObject
 					}
 				} else {
 					$error++;
-
-					$this->db->rollback();
 				}
 			}
 
 			$output = $langs->trans('XEmailsDoneYActionsDone', $nbemailprocessed, $nbemailok, $nbactiondone);
+			if ($nbemailtoobig) {
+				$output .= ' - '.$langs->trans('XEmailsTooBigDiscarded', $nbemailtoobig, $maxemailsize);
+			}
 
 			dol_syslog("End of loop on emails", LOG_INFO, -1);
 		} else {
@@ -4036,7 +4106,9 @@ class EmailCollector extends CommonObject
 			$output .= ' (defaultlang='.$langs->defaultlang.')';
 		}
 
-		// Disconnect
+		// Move emails into the target directory, then disconnect.
+		// Note: $arrayofemailtodelete contains only the emails whose operations succeeded, so we move them even if another email
+		// of this collect had an error (that email is not into $arrayofemailtodelete and stays into the source directory).
 		if (getDolGlobalString('MAIN_IMAP_USE_PHPIMAP')) {
 			// We sort to move/delete array with the more recent first (with higher number) so renumbering does not affect number of others to delete
 			krsort($arrayofemailtodelete, SORT_NUMERIC);
@@ -4046,7 +4118,7 @@ class EmailCollector extends CommonObject
 
 				$operationslog .= "<br> move email ".$imapemailnum.($mode > 0 ? ' (test)' : '');
 
-				if (empty($mode) && empty($error)) {
+				if (empty($mode)) {
 					$tmptargetdir = $targetdir;
 					if (!getDolGlobalString('MAIL_DISABLE_UTF7_ENCODE_OF_DIR')) {
 						$tmptargetdir = $this->getEncodedUtf7($targetdir);
@@ -4067,7 +4139,7 @@ class EmailCollector extends CommonObject
 				}
 			}
 
-			if (empty($mode) && empty($error)) {
+			if (empty($mode)) {
 				dol_syslog("Expunge", LOG_DEBUG);
 				$operationslog .= "<br>Expunge";
 
@@ -4081,7 +4153,7 @@ class EmailCollector extends CommonObject
 
 				$operationslog .= "<br> delete email ".$imapemail." ".$msgid.($mode > 0 ? ' (test)' : '');
 
-				if (empty($mode) && empty($error)) {
+				if (empty($mode)) {
 					$res = imap_mail_move($connection, $imapemail, $targetdir, CP_UID);
 					if (!$res) {
 						// $errorforemail++;  // Not in loop, not needed, not initialised
@@ -4095,7 +4167,7 @@ class EmailCollector extends CommonObject
 				}
 			}
 
-			if (empty($mode) && empty($error)) {
+			if (empty($mode)) {
 				dol_syslog("Expunge", LOG_DEBUG);
 				$operationslog .= "<br>Expunge";
 
@@ -4532,9 +4604,10 @@ class EmailCollector extends CommonObject
 	 * @param  string 		$destdir	destination
 	 * @param  string 		$filename 	filename
 	 * @param  string 		$content  	content
-	 * @return string|-1 				Return the path to the saved file, or -1 if error
+	 * @param  bool 		$skipifsamecontent	If true, do not save the file if the same file name, or one of its numbered copies name(N).ext, already exists with the same content
+	 * @return string|int<-1,0>			Return the path to the saved file, 0 if not saved because already saved with the same content, or -1 if error
 	 */
-	private function saveAttachment($destdir, $filename, $content)
+	private function saveAttachment($destdir, $filename, $content, $skipifsamecontent = false)
 	{
 		global $conf;
 
@@ -4569,7 +4642,16 @@ class EmailCollector extends CommonObject
 		$i = 1;
 		$filepath = $destdir . (preg_match('/\/$/', $destdir) ? '' : '/') . $filename . $ext;
 
+		$contenthash = null;
 		while (file_exists($filepath)) {
+			if ($skipifsamecontent && is_file($filepath) && filesize($filepath) == strlen($content)) {
+				if ($contenthash === null) {
+					$contenthash = hash('sha256', $content);
+				}
+				if (hash_file('sha256', $filepath) === $contenthash) {
+					return 0;
+				}
+			}
 			$filepath = $destdir . (preg_match('/\/$/', $destdir) ? '' : '/') . $filename . '(' . $i . ')' . $ext;
 			$i++;
 		}
@@ -4617,6 +4699,28 @@ class EmailCollector extends CommonObject
 		addFileIntoDatabaseIndex($destdir, $filename);
 
 		return $filepath;
+	}
+
+	/**
+	 * Delete the files saved on disk for an email whose transaction was rolled back, with their thumbs
+	 *
+	 * @param	string[]	$files		Full paths of files saved by saveAttachment()
+	 * @return	void
+	 */
+	private function deleteFilesOfRolledBackEmail($files)
+	{
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/images.lib.php';
+
+		foreach ($files as $file) {
+			if (image_format_supported($file) == 1) {
+				// getImageFileNameForSize() returns the name with its subdirectory thumbs/
+				dol_delete_file(dirname($file).'/'.getImageFileNameForSize(basename($file), '_small'), 1, 1, 1);
+				dol_delete_file(dirname($file).'/'.getImageFileNameForSize(basename($file), '_mini'), 1, 1, 1);
+			}
+			dol_delete_file($file, 1, 1, 1);
+			dol_syslog("EmailCollector::deleteFilesOfRolledBackEmail file ".$file." deleted because the transaction of its email was rolled back");
+		}
 	}
 
 	/**

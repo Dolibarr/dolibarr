@@ -32,6 +32,11 @@ if (!$res && !empty($_SERVER["CONTEXT_DOCUMENT_ROOT"])) {
 // Try main.inc.php into web root detected using web root calculated from SCRIPT_FILENAME
 $tmp = empty($_SERVER['SCRIPT_FILENAME']) ? '' : $_SERVER['SCRIPT_FILENAME'];
 $tmp2 = realpath(__FILE__);
+
+// Normalize directory separators to "/" (Windows may return "\") so both paths can be compared
+$tmp = str_replace('\\', '/', $tmp);
+$tmp2 = str_replace('\\', '/', $tmp2);
+
 $i = strlen($tmp) - 1;  // @phan-suppress-current-line DolibarrForbiddenFunctionPlugin
 $j = strlen($tmp2) - 1;  // @phan-suppress-current-line DolibarrForbiddenFunctionPlugin
 while ($i > 0 && $j > 0 && isset($tmp[$i]) && isset($tmp2[$j]) && $tmp[$i] == $tmp2[$j]) {
@@ -160,8 +165,8 @@ $item->helpText = $langs->transnoentities('MYMODULE_MYPARAM10');
 // Setup conf for a category selection
 $formSetup->newItem('MYMODULE_CATEGORY_ID_XXX')->setAsCategory('product');
 
-// Setup conf MYMODULE_MYPARAM10
-$item = $formSetup->newItem('MYMODULE_MYPARAM10');
+// Setup conf MYMODULE_MYPARAM14
+$item = $formSetup->newItem('MYMODULE_MYPARAM14');
 $item->setAsColor();
 $item->defaultFieldValue = '#FF0000';
 //$item->fieldValue = '';
@@ -342,7 +347,7 @@ echo '<span class="opacitymedium">'.$langs->trans("MyModuleSetupPage").'</span><
  } elseif (!empty($formSetup->items)) {
  print $formSetup->generateOutput();
  print '<div class="tabsAction">';
- print '<a class="butAction" href="'.$_SERVER["PHP_SELF"].'?action=edit&token='.newToken().'">'.$langs->trans("Modify").'</a>';
+ print dolGetButtonAction($langs->trans("Modify"), '', 'edit', $_SERVER["PHP_SELF"].'?action=edit&token='.newToken());
  print '</div>';
  }
  */
@@ -445,7 +450,7 @@ if (!empty($refGenerationObjects)) {
 
 				print '<td class="center">';
 				$constforvar = 'MYMODULE_'.dol_strtoupper($myTmpObjectKey).'_ADDON';
-				$defaultifnotset = 'thevaluetousebydefault';
+				$defaultifnotset = 'mod_'.dol_strtolower($myTmpObjectKey).'_standard';
 				$activenumberingmodel = getDolGlobalString($constforvar, $defaultifnotset);
 
 				if ($activenumberingmodel == $file) {

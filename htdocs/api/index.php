@@ -234,7 +234,7 @@ UploadFormat::$allowedMimeTypes = array('image/jpeg', 'image/png', 'text/plain',
 // Restrict API to some IPs
 if (getDolGlobalString('API_RESTRICT_ON_IP')) {
 	$allowedip = explode(' ', getDolGlobalString('API_RESTRICT_ON_IP'));
-	$ipremote = getUserRemoteIP();
+	$ipremote = getUserRemoteIP(1);	// Trusted mode so the IP can not be forged by a X-Forwarded-For header
 	if (!in_array($ipremote, $allowedip)) {
 		dol_syslog('Remote ip is '.$ipremote.', not into list ' . getDolGlobalString('API_RESTRICT_ON_IP'));
 		header('HTTP/1.1 503 API not allowed from your IP '.$ipremote);
@@ -381,8 +381,9 @@ if (!empty($reg[1]) && ($reg[1] != 'explorer' || ($reg[2] != '/swagger.json' && 
 //var_dump($api->r->apiVersionMap);
 //exit;
 
-// We do not want that restler outputs data if we use native compression (default behaviour) but we want to have it returned into a string.
-// If API_DISABLE_COMPRESSION is set, returnResponse is false => It use default handling so output result directly.
+// We do not want that restler outputs data, but we want to have it returned into a string, so we can compress it if we use
+// native compression (default behaviour), and because Restler makes an exit after the output, so code after (count of calls...) is not run.
+// If API_DISABLE_COMPRESSION is set, the result is output directly with no compression.
 $usecompression = (!getDolGlobalString('API_DISABLE_COMPRESSION') && !empty($_SERVER['HTTP_ACCEPT_ENCODING']));
 $foundonealgorithm = 0;
 if ($usecompression) {
@@ -406,13 +407,16 @@ if (getDolGlobalString('MAIN_API_DEBUG')) {
 }
 
 
-Luracast\Restler\Defaults::$returnResponse = $usecompression;
+Luracast\Restler\Defaults::$returnResponse = true;
 
 // Call API (we suppose we found it).
 // The handle will use the file api/temp/routes.php to get data to run the API. If the file exists and the entry for API is not found, it will return 404.
 $responsedata = $api->r->handle();
 
-if (Luracast\Restler\Defaults::$returnResponse) {
+if (!$usecompression) {
+	// Restler did not output data, we return it now with no compression
+	echo $responsedata;
+} else {
 	// We try to compress the data received data
 	if (strpos($_SERVER['HTTP_ACCEPT_ENCODING'], 'br') !== false && function_exists('brotli_compress') && defined('BROTLI_TEXT')) {
 		header('Content-Encoding: br');
@@ -434,49 +438,7 @@ if (Luracast\Restler\Defaults::$returnResponse) {
 }
 
 if ((getDolGlobalInt("API_ENABLE_COUNT_CALLS") || !empty($dolibarr_api_count_always_enabled)) && $api->r->responseCode == 200) {
-	$error = 0;
-	$db->begin();
-	$userid = DolibarrApiAccess::$user->id;
-
-	$sql = "SELECT up.value";
-	$sql .= " FROM ".MAIN_DB_PREFIX."user_param as up";
-	$sql .= " WHERE up.param = 'API_COUNT_CALL'";
-	$sql .= " AND up.fk_user = ".((int) $userid);
-	$sql .= " AND up.entity = ".((int) $conf->entity);
-
-	$result = $db->query($sql);
-	if ($result) {
-		$updateapi = false;
-		$nbrows = $db->num_rows($result);
-		if ($nbrows == 0) {
-			$sql2 = "INSERT INTO ".MAIN_DB_PREFIX."user_param";
-			$sql2 .= " (fk_user, entity, param, value)";
-			$sql2 .= " VALUES (".((int) $userid).", ".((int) $conf->entity).", 'API_COUNT_CALL', 1)";
-		} else {
-			$updateapi = true;
-			$sql2 = "UPDATE ".MAIN_DB_PREFIX."user_param as up";
-			$sql2 .= " SET up.value = up.value + 1";
-			$sql2 .= " WHERE up.param = 'API_COUNT_CALL'";
-			$sql2 .= " AND up.fk_user = ".((int) $userid);
-			$sql2 .= " AND up.entity = ".((int) $conf->entity);
-		}
-
-		$result2 = $db->query($sql2);
-		if (!$result2) {
-			$modeapicall = $updateapi ? 'updating' : 'inserting';
-			dol_syslog('Error while '.$modeapicall. ' API_COUNT_CALL for user '.$userid, LOG_ERR);
-			$error++;
-		}
-	} else {
-		dol_syslog('Error on select API_COUNT_CALL for user '.$userid, LOG_ERR);
-		$error++;
-	}
-
-	if ($error) {
-		$db->rollback();
-	} else {
-		$db->commit();
-	}
+	dolIncrementApiCallCount($db, DolibarrApiAccess::$user->id);
 }
 
 // Call API termination method
