@@ -116,6 +116,10 @@ if (!defined('LOG_DEBUG')) {
 	}
 }
 
+// Define values of special_code for lines of documents
+if (!defined('LINE_OPTION_SPECIAL_CODE')) {
+	define('LINE_OPTION_SPECIAL_CODE', 3);
+}
 if (!defined('SUBTOTALS_SPECIAL_CODE')) {
 	define('SUBTOTALS_SPECIAL_CODE', 81);
 }

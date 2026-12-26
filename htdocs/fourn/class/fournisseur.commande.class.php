@@ -110,7 +110,7 @@ class CommandeFournisseur extends CommonOrder
 	public $ref;
 
 	/**
-	 * @var ?string Supplier reference
+	 * @var string Supplier reference
 	 */
 	public $ref_supplier;
 
