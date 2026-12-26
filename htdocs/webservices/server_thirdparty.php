@@ -735,70 +735,81 @@ function getListOfThirdParties($authentication, $filterthirdparty)
 	// Check parameters
 
 	if (!$error) {
-		$sql  = "SELECT s.rowid as socRowid, s.nom as ref, s.ref_ext, s.address, s.zip, s.town, c.label as country, s.phone, s.fax, s.url, extra.*";
-		$sql .= " FROM ".MAIN_DB_PREFIX."societe as s";
-		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."c_country as c ON s.fk_pays = c.rowid";
-		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."societe_extrafields as extra ON s.rowid=fk_object";
+		$fuser->loadRights();
 
-		$sql .= " WHERE entity=".((int) $conf->entity);
-		foreach ($filterthirdparty as $key => $val) {
-			if ($key == 'name' && $val != '') {
-				$sql .= " AND s.name LIKE '%".$db->escape($val)."%'";
+		if ($fuser->hasRight('societe', 'lire')) {
+			$sql  = "SELECT s.rowid as socRowid, s.nom as ref, s.ref_ext, s.address, s.zip, s.town, c.label as country, s.phone, s.fax, s.url, extra.*";
+			$sql .= " FROM ".MAIN_DB_PREFIX."societe as s";
+			$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."c_country as c ON s.fk_pays = c.rowid";
+			$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."societe_extrafields as extra ON s.rowid=fk_object";
+
+			$sql .= " WHERE entity=".((int) $conf->entity);
+			if ($fuser->socid > 0) {
+				$sql .= " AND s.rowid = ".((int) $fuser->socid);
 			}
-			if ($key == 'client' && (int) $val > 0) {
-				$sql .= " AND s.client = ".((int) $val);
+			foreach ($filterthirdparty as $key => $val) {
+				if ($key == 'name' && $val != '') {
+					$sql .= " AND s.name LIKE '%".$db->escape($val)."%'";
+				}
+				if ($key == 'client' && (int) $val > 0) {
+					$sql .= " AND s.client = ".((int) $val);
+				}
+				if ($key == 'supplier' && (int) $val > 0) {
+					$sql .= " AND s.fournisseur = ".((int) $val);
+				}
+				if ($key == 'category' && (int) $val > 0) {
+					$sql .= " AND s.rowid IN (SELECT fk_soc FROM ".MAIN_DB_PREFIX."categorie_societe WHERE fk_categorie = ".((int) $val).") ";
+				}
 			}
-			if ($key == 'supplier' && (int) $val > 0) {
-				$sql .= " AND s.fournisseur = ".((int) $val);
-			}
-			if ($key == 'category' && (int) $val > 0) {
-				$sql .= " AND s.rowid IN (SELECT fk_soc FROM ".MAIN_DB_PREFIX."categorie_societe WHERE fk_categorie = ".((int) $val).") ";
-			}
-		}
-		dol_syslog("Function: getListOfThirdParties", LOG_DEBUG);
+			dol_syslog("Function: getListOfThirdParties", LOG_DEBUG);
 
-		$elementtype = 'societe';
+			$elementtype = 'societe';
 
-		$extrafields = new ExtraFields($db);
-		$extrafields->fetch_name_optionals_label($elementtype, true);
+			$extrafields = new ExtraFields($db);
+			$extrafields->fetch_name_optionals_label($elementtype, true);
 
 
-		$resql = $db->query($sql);
-		if ($resql) {
-			$num = $db->num_rows($resql);
+			$resql = $db->query($sql);
+			if ($resql) {
+				$num = $db->num_rows($resql);
 
-			$i = 0;
-			while ($i < $num) {
-				$extrafieldsOptions = array();
-				$obj = $db->fetch_object($resql);
+				$i = 0;
+				while ($i < $num) {
+					$extrafieldsOptions = array();
+					$obj = $db->fetch_object($resql);
 
-				if (isset($extrafields->attributes[$elementtype]['label']) && is_array($extrafields->attributes[$elementtype]['label']) && count($extrafields->attributes[$elementtype]['label'])) {
-					foreach ($extrafields->attributes[$elementtype]['label'] as $key => $label) {
-						if (isset($obj->{$key})) {
-							$extrafieldsOptions['options_'.$key] = $obj->$key;
+					if (isset($extrafields->attributes[$elementtype]['label']) && is_array($extrafields->attributes[$elementtype]['label']) && count($extrafields->attributes[$elementtype]['label'])) {
+						foreach ($extrafields->attributes[$elementtype]['label'] as $key => $label) {
+							if (isset($obj->{$key})) {
+								$extrafieldsOptions['options_'.$key] = $obj->$key;
+							}
 						}
 					}
+
+					$arraythirdparties[] = array('id' => $obj->socRowid,
+						'ref' => $obj->ref,
+						'ref_ext' => $obj->ref_ext,
+						'address' => $obj->address,
+						'zip' => $obj->zip,
+						'town' => $obj->town,
+						'country' => $obj->country,
+						'phone' => $obj->phone,
+						'fax' => $obj->fax,
+						'url' => $obj->url
+					);
+					$arraythirdparties[$i] = array_merge($arraythirdparties[$i], $extrafieldsOptions);
+
+					$i++;
 				}
-
-				$arraythirdparties[] = array('id' => $obj->socRowid,
-					'ref' => $obj->ref,
-					'ref_ext' => $obj->ref_ext,
-					'address' => $obj->address,
-					'zip' => $obj->zip,
-					'town' => $obj->town,
-					'country' => $obj->country,
-					'phone' => $obj->phone,
-					'fax' => $obj->fax,
-					'url' => $obj->url
-				);
-				$arraythirdparties[$i] = array_merge($arraythirdparties[$i], $extrafieldsOptions);
-
-				$i++;
+			} else {
+				$error++;
+				$errorcode = $db->lasterrno();
+				$errorlabel = $db->lasterror();
 			}
 		} else {
 			$error++;
-			$errorcode = $db->lasterrno();
-			$errorlabel = $db->lasterror();
+			$errorcode = 'PERMISSION_DENIED';
+			$errorlabel = 'User does not have permission for this request';
 		}
 	}
 

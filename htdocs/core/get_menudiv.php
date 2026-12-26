@@ -117,6 +117,7 @@ print '
 <style>
     body {
         font-size: 16px;
+        -webkit-tap-highlight-color: transparent;	/* Remove the blue flash on tap of an entry on mobile browsers */
     }
     body ul {
         margin: 0;

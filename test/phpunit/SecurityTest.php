@@ -407,6 +407,21 @@ class SecurityTest extends CommonClassTest
 		$decodedstring = dol_string_onlythesehtmltags($stringtotest, 1, 1, 1, 0, array(), 1);
 		$this->assertEquals('text <link href="aaa"> text', $decodedstring, 'Function did not sanitize correctly with test 4b');
 
+		$decodedstring = dol_string_onlythesehtmltags('<p  class="x" title="aaa  bbb">a</p><p class=btn-primary>b</p>', 1, 1, 1);
+		$this->assertEquals('<p title="aaa  bbb">a</p><p>b</p>', $decodedstring, 'Function did not sanitize correctly with test 5a');
+
+		// Spaces around = are allowed by browsers, but text outside tags must not be modified
+		$decodedstring = dol_string_onlythesehtmltags('<p class = "x">per class = 25</p><p CLASS =y title="t">b</p>', 1, 1, 1);
+		$this->assertEquals('<p>per class = 25</p><p title="t">b</p>', $decodedstring, 'Function did not sanitize correctly with test 5c');
+
+		// All class attributes of a tag are removed (browsers use the first one, so keeping any of them is a bypass)
+		$decodedstring = dol_string_onlythesehtmltags(' class=a <p class="a" title="t" class = "b" class=c>x class=d</p>', 1, 1, 1);
+		$this->assertEquals(' class=a <p title="t">x class=d</p>', $decodedstring, 'Function did not sanitize correctly with test 5d');
+
+		$hugeimage = '<img class="big" src="data:image/png;base64,'.str_repeat('A', 2000000).'">';
+		$decodedstring = dol_string_onlythesehtmltags('<p class="x">text class=foo</p>'.$hugeimage, 1, 1, 1);
+		$this->assertSame('<p>text class=foo</p>'.str_replace(' class="big"', '', $hugeimage), $decodedstring, 'Function must not empty a content with a huge tag (test 5b)');
+
 		return 0;
 	}
 
@@ -2103,7 +2118,7 @@ class SecurityTest extends CommonClassTest
 		$this->assertEquals(0, dolTotpReserveAttempt($db, $rowid, $lockeduntil), 'Past the limit, the codes must be refused without being checked, whatever the session');
 
 		$obj = $db->getRow("SELECT tokenstring FROM ".$db->prefix()."oauth_token WHERE rowid = ".((int) $rowid));
-		$this->assertTrue(is_object($obj), 'The test enrollment must be read again');
+		$this->assertIsObject($obj, 'The test enrollment must be read again');
 		$enrollmentdata = json_decode((string) $obj->tokenstring, true);
 		$this->assertEquals('dolcrypt:AES-256-CTR:test', $enrollmentdata['secret'], 'The secret must be kept');
 		$this->assertGreaterThan(dol_now(), (int) $enrollmentdata['lockeduntil'], 'The lock must end in the future');
@@ -2186,6 +2201,97 @@ class SecurityTest extends CommonClassTest
 			$conf->global->$constname = $value;
 		}
 		$dolibarr_main_disable_totp = $savdisabletotp;
+
+		return 0;
+	}
+
+	/**
+	 * testDolTotpIsRequiredWithHook
+	 * A module can require a 2FA with the hook isTotpRequired, but can't remove the requirement of the setup.
+	 *
+	 * @return	int
+	 */
+	public function testDolTotpIsRequiredWithHook()
+	{
+		global $conf, $db, $hookmanager;
+
+		$constnames = array('MAIN_SECURITY_ALLOW_TOTP', 'MAIN_SECURITY_TOTP_REQUIRED_FOR_INTERNAL', 'MAIN_SECURITY_TOTP_REQUIRED_FOR_GROUPS');
+		$saved = array();
+		foreach ($constnames as $constname) {
+			$saved[$constname] = getDolGlobalString($constname);
+			$conf->global->$constname = '';
+		}
+		global $dolibarr_main_disable_totp;
+		$savdisabletotp = isset($dolibarr_main_disable_totp) ? $dolibarr_main_disable_totp : null;
+		$dolibarr_main_disable_totp = '0';
+		$canstore = (strpos(dolEncrypt('totp'), 'dolcrypt:') === 0);
+
+		$internal = new User($db);
+		$internal->id = 1;
+		$internal->socid = 0;
+
+		$savhookmanager = $hookmanager;
+		$hookmanager = $this->getMockBuilder(HookManager::class)->setConstructorArgs(array($db))->setMethods(array('executeHooks'))->getMock();
+		$hookmanager->method('executeHooks')->willReturnOnConsecutiveCalls(0, 1, -1, 0, 1);
+
+		$this->assertFalse(dolTotpIsRequired($db, $internal), 'Not required when neither the setup nor a module requires it');
+		$this->assertEquals($canstore, dolTotpIsRequired($db, $internal), 'Required by a module, even if the setup does not allow the TOTP');
+		$this->assertEquals($canstore, dolTotpIsRequired($db, $internal), 'Required when the hook fails');
+
+		$conf->global->MAIN_SECURITY_ALLOW_TOTP = 1;
+		$conf->global->MAIN_SECURITY_TOTP_REQUIRED_FOR_INTERNAL = 1;
+		$this->assertEquals($canstore, dolTotpIsRequired($db, $internal), 'A module can not remove the requirement of the setup');
+
+		$dolibarr_main_disable_totp = '1';
+		$this->assertFalse(dolTotpIsRequired($db, $internal), 'Never required while the 2FA is disabled by dolibarr_main_disable_totp');
+
+		$hookmanager = $savhookmanager;
+		foreach ($saved as $constname => $value) {
+			$conf->global->$constname = $value;
+		}
+		$dolibarr_main_disable_totp = $savdisabletotp;
+
+		return 0;
+	}
+
+	/**
+	 * testDolTotpIsAskedAfterAuthMode
+	 * A module can ask for the second step after its own login mode with the hook isTotpAskedAfterAuthMode, but can't remove it from the modes of Dolibarr.
+	 *
+	 * @return	int
+	 */
+	public function testDolTotpIsAskedAfterAuthMode()
+	{
+		global $db, $hookmanager;
+
+		$savhookmanager = $hookmanager;
+		$savauthmode = isset($_SESSION['dol_authmode']) ? $_SESSION['dol_authmode'] : null;
+
+		// The hook must not be called for these modes
+		$hookmanager = $this->getMockBuilder(HookManager::class)->setConstructorArgs(array($db))->onlyMethods(array('executeHooks'))->getMock();
+		$hookmanager->expects($this->never())->method('executeHooks');
+		$this->assertTrue(dolTotpIsAskedAfterAuthMode('dolibarr'), 'Always asked after the mode dolibarr');
+		$this->assertTrue(dolTotpIsAskedAfterAuthMode('ldap'), 'Always asked after the mode ldap');
+		$this->assertFalse(dolTotpIsAskedAfterAuthMode('passkey'), 'Never asked after a passkey');
+		$this->assertFalse(dolTotpIsAskedAfterAuthMode(''), 'Never asked without a mode');
+
+		$hookmanager = $this->getMockBuilder(HookManager::class)->setConstructorArgs(array($db))->onlyMethods(array('executeHooks'))->getMock();
+		$hookmanager->method('executeHooks')->willReturnOnConsecutiveCalls(0, 1, -1, 0);
+		$this->assertFalse(dolTotpIsAskedAfterAuthMode('mymode'), 'Not asked after another mode when no module asks for it');
+		$this->assertTrue(dolTotpIsAskedAfterAuthMode('mymode'), 'Asked after the mode of a module that asks for it');
+		$this->assertTrue(dolTotpIsAskedAfterAuthMode('mymode'), 'Asked when the hook fails');
+
+		$user = new User($db);
+		$user->id = 1;
+		$_SESSION['dol_authmode'] = 'mymode';
+		$this->assertFalse(dolTotpMustEnroll($db, $user), 'No enrollment imposed after a mode the second step does not follow');
+
+		$hookmanager = $savhookmanager;
+		if ($savauthmode === null) {
+			unset($_SESSION['dol_authmode']);
+		} else {
+			$_SESSION['dol_authmode'] = $savauthmode;
+		}
 
 		return 0;
 	}

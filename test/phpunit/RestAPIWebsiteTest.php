@@ -157,7 +157,7 @@ class RestAPIWebsiteTest extends AbstractRestAPITest
 		);
 		$result = $this->getUrl('websites/'.$websiteid.'/pages', $test, 'POST', $data);
 
-		$this->assertTrue(is_int($result['content']), $test." Result data is expected to be integer");
+		$this->assertIsInt($result['content'], $test." Result data is expected to be integer");
 		$this->assertGreaterThan(0, $result['content'], $test." Id returned is not > 0");
 
 		return array('websiteid' => $websiteid, 'pageid' => $result['content'], 'title' => $title);

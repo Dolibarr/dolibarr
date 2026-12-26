@@ -2037,6 +2037,7 @@ if (empty($reshook)) {
 	} elseif ($action == 'addline' && GETPOST('submitforalllines', 'aZ09') && GETPOST('vatforalllines', 'alpha') != '' && $usercancreate) {
 		// Define vat_rate
 		$vat_rate = (GETPOST('vatforalllines') ? GETPOST('vatforalllines') : 0);
+		$npr = (preg_match('/\*/', GETPOST('vatforalllines', 'alpha')) ? 0x01 : 0);
 		$vat_rate = str_replace('*', '', $vat_rate);
 		$localtax1_rate = get_localtax($vat_rate, 1, $object->thirdparty, $mysoc);
 		$localtax2_rate = get_localtax($vat_rate, 2, $object->thirdparty, $mysoc);
@@ -2044,7 +2045,7 @@ if (empty($reshook)) {
 			// Preserve the original entry mode of the line so the total is not drifted by rounding.
 			$line_price_base_type = $line->getPriceBaseType();
 			$line_pu = ($line_price_base_type === 'TTC') ? (float) $line->subprice_ttc : (float) $line->subprice;
-			$result = $object->updateline($line->id, $line->desc, $line_pu, $vat_rate, $localtax1_rate, $localtax2_rate, $line->qty, $line->fk_product, $line_price_base_type, $line->info_bits, $line->product_type, $line->remise_percent, 0, $line->date_start, $line->date_end, $line->array_options, $line->fk_unit, $line->multicurrency_subprice, $line->ref_supplier, $line->rang);
+			$result = $object->updateline($line->id, $line->desc, $line_pu, $vat_rate, $localtax1_rate, $localtax2_rate, $line->qty, $line->fk_product, $line_price_base_type, ($line->info_bits & ~0x01) | $npr, $line->product_type, $line->remise_percent, 0, $line->date_start, $line->date_end, $line->array_options, $line->fk_unit, $line->multicurrency_subprice, $line->ref_supplier, $line->rang);
 		}
 	} elseif ($action == 'addline' && $usercancreate) {
 		// Add a product line
@@ -2191,10 +2192,22 @@ if (empty($reshook)) {
 					$productsupplier->get_buyprice(0, -1, $idprod, 'none', $fksoctosearch); // We force qty to -1 to be sure to find if a supplier price exist
 				}
 			} elseif (GETPOSTINT('idprodfournprice') > 0) {  // Should be an int at this point
-				$qtytosearch = (float) $qty; // Just to see if a price exists for the quantity. Not used to found vat.
+				$qtytosearch = (float) $qty; // Requested quantity, used for the warning below. Not used to found vat.
 				//$qtytosearch=-1;	       // We force qty to -1 to be sure to find if a supplier price exist
-				$idprod = $productsupplier->get_buyprice(GETPOSTINT('idprodfournprice'), $qtytosearch);
-				$res = $productsupplier->fetch($idprod);
+				// Load the product and the supplier of the selected price first. Without them, get_buyprice() falls back
+				// to a search with no product and no supplier filter and can return a price of another product.
+				// Search is forced with qty -1 so the selected price is used even below its minimum quantity, with a
+				// non-blocking warning: the supplier minimum quantity must not block the line on the cards.
+				$tmpprodfourn = new ProductFournisseur($db);
+				if ($tmpprodfourn->fetch_product_fournisseur_price(GETPOSTINT('idprodfournprice')) > 0) {
+					$idprod = $productsupplier->get_buyprice(GETPOSTINT('idprodfournprice'), -1, $tmpprodfourn->product_id, 'none', $tmpprodfourn->fourn_id);
+					if ($idprod > 0 && $qtytosearch > 0 && $qtytosearch < (float) $productsupplier->fourn_qty) {
+						setEventMessages($langs->trans("WarningQtyTooLowForThisSupplier"), null, 'warnings');
+					}
+					$res = $productsupplier->fetch($idprod);
+				} else {
+					$idprod = -99;
+				}
 			}
 
 			if ($idprod > 0) {
@@ -2428,7 +2441,7 @@ if (empty($reshook)) {
 
 		if (!$ventilExportCompta) {
 			// We verify that no payment was done
-			if ($resteapayer == price2num($object->total_ttc, 'MT', 1) && $object->status == FactureFournisseur::STATUS_VALIDATED) {
+			if ((getDolGlobalString('SUPPLIER_INVOICE_CAN_BE_EDITED_EVEN_IF_PAYMENT_DONE') || $resteapayer == price2num($object->total_ttc, 'MT', 1)) && $object->status == FactureFournisseur::STATUS_VALIDATED) {
 				$idwarehouse = GETPOST('idwarehouse');
 
 				$object->fetch_thirdparty();
@@ -4719,7 +4732,7 @@ if ($action == 'create') {
 					print dolGetButtonAction('', $langs->trans('SubTotal'), 'default', $url_button, '', true);
 				}
 				// Modify a validated invoice with no payments
-				if ($object->status == FactureFournisseur::STATUS_VALIDATED && $action != 'confirm_edit' && $object->getSommePaiement() == 0 && $usercancreate) {
+				if ($object->status == FactureFournisseur::STATUS_VALIDATED && $action != 'confirm_edit' && (getDolGlobalString('SUPPLIER_INVOICE_CAN_BE_EDITED_EVEN_IF_PAYMENT_DONE') || $object->getSommePaiement() == 0) && $usercancreate) {
 					// We check if lines of invoice are not already transferred into accountancy
 					$ventilExportCompta = $object->getVentilExportCompta(); // Should be 0 since the sum of payments are zero. But we keep the protection.
 

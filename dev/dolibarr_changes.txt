@@ -683,6 +683,12 @@ NOTES   :
         +   $paramType = $param->getType();
         +   (ReflectionClass of the named type, self and parent resolved; 'array'; or null)
 
+==> FILE   : Routes.php, function addAPIClass()
+    REASON : $m and $p stay bound by reference after the loop on parameters, and $p is reused as loop variable for each
+             @url: the metadata of the last parameter was overwritten for the next @url of the same method.
+    DIFF   :
+        +   unset($m, $p); // @CHANGE DOL
+
 ==> FILE   : Data/Validator.php, Restler.php
     REASON : Implicitly nullable parameter types are deprecated since PHP 8.4 (logged on each API call that validates
              a parameter), and Scope::get() sets $restler on the Validator instance (dynamic property, PHP 8.2).
@@ -695,6 +701,18 @@ NOTES   :
 ==> FILE   : explorer/index.html
     REASON : Use swagger 2 provided into /explorer.
     CHANGE : Content of file changed.
+
+==> FILE   : Data/Validator.php, function validate()
+    REASON : A PHPDoc union type (datetime|string, string|float) is stored as an array in
+             ValidationInfo::type, and using it as a key of $preFilters is a fatal TypeError on
+             PHP 8, raised before the endpoint's own code runs. The union branch further down
+             re-enters validate() once per type, so the prefilter still runs there with a scalar
+             type and nothing is lost by skipping it on the array pass.
+    NOTES  : Guarded by test/phpunit/RestlerValidatorTest.php, so the patch is not lost silently
+             the next time the library is updated.
+    DIFF   :
+        +   !is_array($info->type) &&
+            isset(static::$preFilters[$info->type]) &&
 
 
 

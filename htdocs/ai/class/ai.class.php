@@ -424,6 +424,9 @@ class Ai
 			}
 			if ($function != 'file') {
 				$headers[] = 'Content-Type: application/json';
+				if (strtolower((string) parse_url($this->apiEndpoint, PHP_URL_HOST)) === 'api.perplexity.ai' && !array_key_exists('x-pplx-integration', array_change_key_case($moreheaders, CASE_LOWER))) {
+					$headers[] = 'X-Pplx-Integration: dolibarr';
+				}
 			}
 			if (!empty($moreheaders)) {
 				foreach ($moreheaders as $morekey => $moreval) {
@@ -561,11 +564,11 @@ class Ai
 			} elseif ($this->apiService == 'google') {
 				// Google Gemini response shape: candidates[0].content.parts[*].text
 				// (parts is an array because Gemini can return mixed-modality output;
-				// we concatenate the textual parts.)
+				// we concatenate the textual parts, without the 'thought' ones.)
 				$generatedContent = '';
 				if (!empty($decodedResponse['candidates'][0]['content']['parts'])) {
 					foreach ($decodedResponse['candidates'][0]['content']['parts'] as $part) {
-						if (isset($part['text']) && is_scalar($part['text'])) {
+						if (empty($part['thought']) && isset($part['text']) && is_scalar($part['text'])) {
 							$generatedContent .= (string) $part['text'];
 						}
 					}

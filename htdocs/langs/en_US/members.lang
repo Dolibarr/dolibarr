@@ -229,6 +229,7 @@ ByProperties=By nature
 VATToUseForSubscriptions=VAT rate to use for membership payment
 NoVatOnSubscription=No VAT for membership payment
 ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS=Product used for membership line into invoice: %s
+ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONSHelp=Make sure the VAT rate defined on this product is correctly configured.
 NameOrCompany=Name or company
 SubscriptionRecorded=Contribution recorded
 NoEmailSentToMember=No email sent to member

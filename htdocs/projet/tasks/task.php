@@ -275,8 +275,9 @@ if ($action == 'remove_file' && $user->hasRight('projet', 'creer')) {
 	require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 
 	$langs->load("other");
-	$upload_dir = $conf->project->dir_output."/".dol_sanitizeFileName($projectstatic->ref)."/".dol_sanitizeFileName($object->ref);
-	$file = $upload_dir.'/'.dol_sanitizeFileName(GETPOST('file'));
+	$upload_dir = $conf->project->multidir_output[$object->entity ?? $conf->entity]."/".dol_sanitizeFileName($projectstatic->ref)."/".dol_sanitizeFileName($object->ref);
+	// The delete link of showdocuments() sends file=<project ref>/<task ref>/<filename>, so we keep only the filename
+	$file = $upload_dir.'/'.dol_sanitizeFileName(basename(GETPOST('file', 'alpha')));
 
 	$ret = dol_delete_file($file, 1);
 	if ($ret) {

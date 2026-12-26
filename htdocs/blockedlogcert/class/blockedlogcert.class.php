@@ -1557,7 +1557,7 @@ class BlockedLogCert
 						}
 					} elseif ($headstring != '') {
 						// Failed to decrypt the head
-						throw new Exception("Failed to decode the content of the .end flag ".basename($lockfile).", content = ".$line." (remote obfuscation key = ".$remoteobfuscationkey."), so we can't record the head file so we abort the transaction.");
+						throw new Exception("Failed to decode the content of the .end flag ".basename($lockfile).", content = ".$line." (remote obfuscation key = ".dol_substr((string) $remoteobfuscationkey, 0, 3)."...), so we can't record the head file so we abort the transaction.");
 					}
 
 					// If a note has been added to track an anomaly (signature is also different in this case).
@@ -1607,8 +1607,10 @@ class BlockedLogCert
 						$sql .= " WHERE name = '".$this->db->escape(basename($lockfile))."' AND entity = ".((int) $conf->entity);
 						$resql = $this->db->query($sql);
 
+						$flagnotelabel = 'Blockedlog end of chain flag - '.$flagnote;
+
 						$sql = "INSERT INTO ".MAIN_DB_PREFIX."const(name, value, type, visible, note, entity)";
-						$sql .= " VALUES('".$this->db->escape(basename($lockfile))."', '".$this->db->escape($stringtowriteencoded)."', 'chaine', 0, '".$this->db->escape('Blockedlog end of chain flag - '.$flagnote)."', ".((int) $conf->entity).")";
+						$sql .= " VALUES('".$this->db->escape(basename($lockfile))."', '".$this->db->escape($stringtowriteencoded)."', 'chaine', 0, '".$this->db->escape($flagnotelabel)."', ".((int) $conf->entity).")";
 						$resql = $this->db->query($sql);
 						if (!$resql) {
 							throw new Exception("Cannot update the blockedlog .end flag ".basename($lockfile));

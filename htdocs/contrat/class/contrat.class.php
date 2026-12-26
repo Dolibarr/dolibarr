@@ -107,7 +107,7 @@ class Contrat extends CommonObject
 
 	/**
 	 * Supplier reference of the contract
-	 * @var ?string
+	 * @var string
 	 */
 	public $ref_supplier;
 
@@ -1781,6 +1781,11 @@ class Contrat extends CommonObject
 	public function updateline($rowid, $desc, $pu, $qty, $remise_percent, $date_start, $date_end, $tvatx, $localtax1tx = 0.0, $localtax2tx = 0.0, $date_start_real = '', $date_end_real = '', $price_base_type = 'HT', $info_bits = 0, $fk_fournprice = null, $pa_ht = 0, $array_options = array(), $fk_unit = null, $rang = 0, $pu_ht_devise = 0.0)
 	{
 		global $user, $langs, $mysoc;
+
+		if (!$this->isLineOfObject($rowid)) {
+			$this->error = 'ErrorLineIDDoesNotMatchWithObjectID';
+			return -1;
+		}
 
 		if (!$this->isLineOfObject($rowid)) {
 			$this->error = 'ErrorLineIDDoesNotMatchWithObjectID';

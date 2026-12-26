@@ -553,10 +553,27 @@ class Users extends DolibarrApi
 			throw new RestException(400, 'No data provided to update the user');
 		}
 
+		// A non-admin user cannot modify an admin user
+		if (!empty($this->useraccount->admin) && empty(DolibarrApiAccess::$user->admin) && !$isSelfUpdate) {
+			throw new RestException(403, 'Update of an admin user not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
 		// The status change is stored here and applied only once all fields are validated
 		$newstatus = null;
 
+		// Fields a user can't change on their own account without permission to edit other users (as in htdocs/user/card.php)
+		$canEditAllFields = (!empty(DolibarrApiAccess::$user->admin) || DolibarrApiAccess::$user->hasRight('user', 'user', 'creer') || DolibarrApiAccess::$user->hasRight('user', 'user', 'write'));
+		$selfRestrictedFields = array('login', 'status', 'statut', 'socid', 'contact_id', 'fk_member', 'fk_user', 'fk_user_expense_validator', 'fk_user_holiday_validator', 'datestartvalidity', 'dateendvalidity', 'employee', 'salary', 'salaryextra', 'thm', 'tjm');
+
 		foreach ($request_data as $field => $value) {
+			// Sending back an unchanged value is allowed
+			if ($isSelfUpdate && !$canEditAllFields && in_array($field, $selfRestrictedFields, true)) {
+				$currentvalue = (($field == 'statut') ? $this->useraccount->status : $this->useraccount->$field);
+				if (!$this->isUnchangedValueForPut($value, $currentvalue)) {
+					throw new RestException(403, 'The property '.$field." can't be modified on your own account without permission to edit users");
+				}
+			}
+
 			if (in_array($field, array('pass_crypted', 'pass_indatabase', 'pass_indatabase_crypted', 'pass_temp', 'api_key', 'openid'))) {
 				// This properties can't be set/modified with API
 				throw new RestException(405, 'The property '.$field." can't be set/modified using the APIs");
@@ -641,8 +658,33 @@ class Users extends DolibarrApi
 			return $this->get($id);
 		} else {
 			$this->db->rollback();
-			throw new RestException(500, $this->useraccount->errorsToString());
+			// Do not return the raw error to the client, it can contain database internals
+			dol_syslog('Error when updating user: '.$this->useraccount->error, LOG_ERR);
+			throw new RestException(500, 'Error when updating user');
 		}
+	}
+
+	/**
+	 * Return true if a value sent to put() is the same as the current value of the property
+	 *
+	 * @param	mixed	$value			Value sent in the request
+	 * @param	mixed	$currentvalue	Current value of the property
+	 * @return	bool					True if unchanged
+	 */
+	private function isUnchangedValueForPut($value, $currentvalue)
+	{
+		// Empty values (null, '', 0) are equivalent, numbers are compared as numbers (ex: "10.00000000" and 10)
+		if (empty($value) && empty($currentvalue)) {
+			return true;
+		}
+		if (is_numeric($value) && is_numeric($currentvalue)) {
+			return ((float) $value == (float) $currentvalue);
+		}
+		if (is_scalar($value) && is_scalar($currentvalue)) {
+			return ((string) $value === (string) $currentvalue);
+		}
+
+		return false;
 	}
 
 	/**
@@ -774,6 +816,9 @@ class Users extends DolibarrApi
 		if (!DolibarrApiAccess::$user->hasRight('user', 'user', 'creer') && empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(403, 'setGroup on users not allowed for login '.DolibarrApiAccess::$user->login);
 		}
+		if (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && !DolibarrApiAccess::$user->hasRight('user', 'group_advance', 'write') && empty(DolibarrApiAccess::$user->admin)) {
+			throw new RestException(403, "Usergroup set not allowed for login ".DolibarrApiAccess::$user->login);
+		}
 
 		$result = $this->useraccount->fetch($id);
 		if (!$result) {
@@ -782,6 +827,12 @@ class Users extends DolibarrApi
 
 		if (!DolibarrApi::_checkAccessToResource('user', $this->useraccount->id, 'user')) {
 			throw new RestException(403, 'Access on this object not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
+		// Check the group exists, like the web page user/card.php does
+		$usergroup = new UserGroup($this->db);
+		if (!(int) $group || $usergroup->fetch((int) $group) <= 0) {
+			throw new RestException(404, 'Group not found');
 		}
 
 		if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && !empty(DolibarrApiAccess::$user->admin) && empty(DolibarrApiAccess::$user->entity)) {

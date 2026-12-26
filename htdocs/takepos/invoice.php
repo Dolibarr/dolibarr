@@ -229,6 +229,18 @@ if ($paycode) {
 }
 
 $invoice = new Facture($db);
+if (defined('INCLUDE_PHONEPAGE_FROM_PUBLIC_PAGE')) {
+	// Public auto order flow: bind the anonymous session to a single place and
+	// ignore any invoice id provided by the visitor (there is no object
+	// authorization on a public page, so the invoice is always the draft of
+	// the session place, never a record chosen by the caller)
+	if (!isset($_SESSION['takepos_public_place']) || $_SESSION['takepos_public_place'] === '') {
+		$_SESSION['takepos_public_place'] = $place;
+	} else {
+		$place = $_SESSION['takepos_public_place'];
+	}
+	$invoiceid = 0;
+}
 if ($invoiceid > 0) {
 	$ret = $invoice->fetch($invoiceid);
 } else {
