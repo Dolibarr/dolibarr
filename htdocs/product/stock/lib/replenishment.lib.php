@@ -2,6 +2,7 @@
 /*
  * Copyright (C) 2013   Cédric Salvador    <csalvador@gpcsolutions.fr>
  * Copyright (C) 2026		MDW					<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -24,6 +25,39 @@
  */
 
 require_once DOL_DOCUMENT_ROOT.'/fourn/class/fournisseur.commande.class.php';
+
+/**
+ * Prepare the array of tabs of the replenishment pages
+ *
+ * @return	array<array{0:string,1:string,2:string}>	Array of tabs to show
+ */
+function replenishment_prepare_head()
+{
+	global $langs, $conf;
+
+	$h = 0;
+	$head = array();
+
+	$head[$h][0] = DOL_URL_ROOT.'/product/stock/replenish.php';
+	$head[$h][1] = $langs->trans('MissingStocks');
+	$head[$h][2] = 'replenish';
+	$h++;
+
+	$head[$h][0] = DOL_URL_ROOT.'/product/stock/replenishorders.php';
+	$head[$h][1] = $langs->trans('ReplenishmentOrders');
+	$head[$h][2] = 'replenishorders';
+	$h++;
+
+	// Show more tabs from modules
+	// Entries must be declared in modules descriptor with line
+	// $this->tabs = array('replenishment:+tabname:Title:@mymodule:/mymodule/mypage.php');   to add new tab
+	// $this->tabs = array('replenishment:-tabname);   												to remove a tab
+	complete_head_from_modules($conf, $langs, null, $head, $h, 'replenishment');
+
+	complete_head_from_modules($conf, $langs, null, $head, $h, 'replenishment', 'remove');
+
+	return $head;
+}
 
 /**
  * Check if there is still some dispatching of stock to do.
