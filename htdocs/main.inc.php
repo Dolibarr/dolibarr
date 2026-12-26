@@ -846,8 +846,8 @@ if (!defined('NOLOGIN')) {
 				if ($login === '--bad-login-validity--') {
 					$login = '';
 				}
-				if ($login && in_array($conf->authmode, array('dolibarr', 'ldap'))) {
-					// The password is right, but a user with a two-factor authentication needs a code before any session is opened. Only the modes with a password typed in the form are concerned.
+				if ($login && dolTotpIsAskedAfterAuthMode($conf->authmode)) {
+					// The password is right, but a user with a two-factor authentication needs a code before any session is opened. Only the modes with a password typed in the form are concerned: dolibarr, ldap and the ones of modules.
 					$login = dolTotpStartSecondFactor($db, $login, $entitytotest);
 					$totpaskingforcode = ($login ? 0 : 1);
 				}

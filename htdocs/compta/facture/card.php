@@ -2789,6 +2789,7 @@ if (empty($reshook)) {
 	} elseif ($action == 'addline' && GETPOST('submitforalllines', 'alpha') && GETPOST('vatforalllines', 'alpha') !== '' && $usercancreate) {
 		// Define vat_rate
 		$vat_rate = (GETPOST('vatforalllines') ? GETPOST('vatforalllines') : 0);
+		$npr = (preg_match('/\*/', GETPOST('vatforalllines', 'alpha')) ? 0x01 : 0);
 		$vat_rate = str_replace('*', '', $vat_rate);
 		$localtax1_rate = get_localtax($vat_rate, 1, $object->thirdparty, $mysoc);
 		$localtax2_rate = get_localtax($vat_rate, 2, $object->thirdparty, $mysoc);
@@ -2804,7 +2805,7 @@ if (empty($reshook)) {
 			if ($lineprice['source'] == 'noproductprice') {
 				$nbnoproductprice++;
 			}
-			$result = $object->updateline($line->id, $line->desc, $lineprice['pu'], $line->qty, $line->remise_percent, $line->date_start, $line->date_end, $vat_rate, $localtax1_rate, $localtax2_rate, $lineprice['price_base_type'], $line->info_bits, $line->product_type, $line->fk_parent_line, 0, $line->fk_fournprice, $line->pa_ht, $line->label, $line->special_code, $line->array_options, $line->situation_percent, $line->fk_unit, $lineprice['pu_devise']);
+			$result = $object->updateline($line->id, $line->desc, $lineprice['pu'], $line->qty, $line->remise_percent, $line->date_start, $line->date_end, $vat_rate, $localtax1_rate, $localtax2_rate, $lineprice['price_base_type'], ($line->info_bits & ~0x01) | $npr, $line->product_type, $line->fk_parent_line, 0, $line->fk_fournprice, $line->pa_ht, $line->label, $line->special_code, $line->array_options, $line->situation_percent, $line->fk_unit, $lineprice['pu_devise']);
 		}
 		if ($nbnoproductprice > 0) {
 			setEventMessages($langs->trans('RecalcBaseNoProductPrice', $nbnoproductprice), null, 'warnings');

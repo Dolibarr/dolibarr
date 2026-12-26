@@ -683,6 +683,12 @@ NOTES   :
         +   $paramType = $param->getType();
         +   (ReflectionClass of the named type, self and parent resolved; 'array'; or null)
 
+==> FILE   : Routes.php, function addAPIClass()
+    REASON : $m and $p stay bound by reference after the loop on parameters, and $p is reused as loop variable for each
+             @url: the metadata of the last parameter was overwritten for the next @url of the same method.
+    DIFF   :
+        +   unset($m, $p); // @CHANGE DOL
+
 ==> FILE   : Data/Validator.php, Restler.php
     REASON : Implicitly nullable parameter types are deprecated since PHP 8.4 (logged on each API call that validates
              a parameter), and Scope::get() sets $restler on the Validator instance (dynamic property, PHP 8.2).

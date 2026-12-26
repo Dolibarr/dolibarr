@@ -365,7 +365,7 @@ class AdherentTest extends CommonClassTest
 		$thirdparty->initAsSpecimen();
 		$result = $thirdparty->create($user);
 		print __METHOD__." third party id=".$thirdparty->id." result=".$result."\n";
-		$this->assertTrue($result > 0, 'Test to create a thirdparty specimen to use it to set as thirdparty of a member');
+		$this->assertGreaterThan(0, $result, 'Test to create a thirdparty specimen to use it to set as thirdparty of a member');
 
 		//Set Third Party ID
 		$result = $localobject->setThirdPartyId($thirdparty->id);

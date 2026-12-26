@@ -224,6 +224,7 @@ class Routes
                 }
                 $position++;
             }
+            unset($m, $p); // @CHANGE DOL $p is reused as loop variable below: break the references, or it overwrites $metadata for the next @url
             $accessLevel = 0;
             if ($method->isProtected()) {
                 $accessLevel = 3;
