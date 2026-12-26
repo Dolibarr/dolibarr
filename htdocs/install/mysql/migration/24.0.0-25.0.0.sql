@@ -861,3 +861,15 @@ UPDATE llx_accounting_system SET label = 'Plan comptable de base de Nouvelle-Cal
 
 -- v25: only a NULL cost_price falls back to the PMP (a stored 0 is used as is). Convert legacy 0 values to NULL: before v25 the product editor stored 0 when the field was cleared.
 UPDATE llx_product SET cost_price = NULL WHERE cost_price = 0;
+
+-- Payments: the ref must be unique per entity (#38627).
+UPDATE llx_paiement SET ref = rowid WHERE ref IS NULL OR ref = '';
+-- Rename existing duplicates before adding the unique key. The oldest payment keeps its ref, each request adds a suffix on the most recent one still in duplicate.
+UPDATE llx_paiement SET ref = CONCAT(ref, 'b') WHERE rowid IN (SELECT maxid FROM (SELECT MAX(rowid) as maxid FROM llx_paiement GROUP BY ref, entity HAVING COUNT(*) > 1) as tmp);
+UPDATE llx_paiement SET ref = CONCAT(ref, 'c') WHERE rowid IN (SELECT maxid FROM (SELECT MAX(rowid) as maxid FROM llx_paiement GROUP BY ref, entity HAVING COUNT(*) > 1) as tmp);
+UPDATE llx_paiement SET ref = CONCAT(ref, 'd') WHERE rowid IN (SELECT maxid FROM (SELECT MAX(rowid) as maxid FROM llx_paiement GROUP BY ref, entity HAVING COUNT(*) > 1) as tmp);
+UPDATE llx_paiement SET ref = CONCAT(ref, 'e') WHERE rowid IN (SELECT maxid FROM (SELECT MAX(rowid) as maxid FROM llx_paiement GROUP BY ref, entity HAVING COUNT(*) > 1) as tmp);
+UPDATE llx_paiement SET ref = CONCAT(ref, 'f') WHERE rowid IN (SELECT maxid FROM (SELECT MAX(rowid) as maxid FROM llx_paiement GROUP BY ref, entity HAVING COUNT(*) > 1) as tmp);
+UPDATE llx_paiement SET ref = CONCAT(ref, 'g') WHERE rowid IN (SELECT maxid FROM (SELECT MAX(rowid) as maxid FROM llx_paiement GROUP BY ref, entity HAVING COUNT(*) > 1) as tmp);
+UPDATE llx_paiement SET ref = CONCAT(ref, 'h') WHERE rowid IN (SELECT maxid FROM (SELECT MAX(rowid) as maxid FROM llx_paiement GROUP BY ref, entity HAVING COUNT(*) > 1) as tmp);
+ALTER TABLE llx_paiement ADD UNIQUE INDEX uk_paiement_ref (ref, entity);
