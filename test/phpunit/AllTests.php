@@ -177,6 +177,8 @@ class AllTests
 		$suite->addTestSuite('AdminLibTest');
 		require_once dirname(__FILE__).'/CashControlReportTest.php';
 		$suite->addTestSuite('CashControlReportTest');
+		require_once dirname(__FILE__).'/OnlineSignatureLibTest.php';
+		$suite->addTestSuite('OnlineSignatureLibTest');
 		require_once dirname(__FILE__).'/RestlerAutoLoaderTest.php';
 		$suite->addTestSuite('RestlerAutoLoaderTest');
 		require_once dirname(__FILE__).'/ApiEndpointDiscoveryTest.php';
