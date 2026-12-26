@@ -2356,6 +2356,11 @@ class SecurityTest extends CommonClassTest
 			$this->assertEquals(1, encodedecode_dbpassconf(0));
 			$result = file_get_contents($conffile);
 			$this->assertStringContainsString("\$dolibarr_main_db_pass='pa\\'ss\\\\back';", (string) $result);
+
+			// Encrypt then decrypt: the password must be the same at the end
+			$this->assertEquals(1, encodedecode_dbpassconf(1));
+			$this->assertEquals(1, encodedecode_dbpassconf(0));
+			$this->assertEquals($result, file_get_contents($conffile));
 		} finally {
 			file_put_contents($conffile, $original);
 		}

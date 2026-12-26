@@ -427,7 +427,7 @@ function encodedecode_dbpassconf($level = 0)
 					$val = dol_encode($val);
 					*/
 					$mode = 'dolcrypt:';
-					$passwd_crypted = preg_replace('/^dolcrypt:/', '', dolEncrypt($val));
+					$passwd_crypted = preg_replace('/^dolcrypt:/', '', dolEncrypt($passwd));
 				}
 				$lineofpass = 1;
 			}
@@ -436,10 +436,10 @@ function encodedecode_dbpassconf($level = 0)
 			if ($lineofpass) {
 				// Add value at end of file
 				if ($level == 0) {
-					$config .= '$dolibarr_main_db_pass='.var_export($passwd, true).';'."\n";
+					$config .= '$dolibarr_main_db_pass=\''.dol_escape_php($passwd, 3).'\';'."\n";
 				}
 				if ($level == 1) {
-					$config .= '$dolibarr_main_db_pass='.var_export($mode.$passwd_crypted, true).';'."\n";
+					$config .= '$dolibarr_main_db_pass=\''.dol_escape_php($mode.$passwd_crypted, 3).'\';'."\n";
 				}
 
 				//print 'passwd = '.$passwd.' - passwd_crypted = '.$passwd_crypted;
