@@ -264,8 +264,8 @@ if ($user->hasRight('banque', 'consolidate') && ($action == 'num_releve' || $act
 		$error++;
 	}
 
-	// Refuse to reconcile a line of an internal transfer whose counterpart is missing
-	if (!$error && $rappro && $object->getTransferPeerId() < 0) {
+	// Refuse to reconcile a line of an internal transfer whose counterpart is missing or ambiguous
+	if (!$error && $rappro && !$object->hasValidTransferLink()) {
 		setEventMessages($langs->trans("ErrorBankTransferLink"), null, 'errors');
 		$error++;
 	}
