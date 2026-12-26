@@ -157,6 +157,18 @@ class DolibarrApiAccess implements iAuthenticate
 			$userentity = 0;
 			$token_rowid = 0;
 
+			// With API_KEY_LOOKUP_ENCRYPTED_ONLY, only the encrypted value of the key is searched, so the key in clear never
+			// appears in the SQL request (that may be written into the log). Keys stored in clear can then no longer be used.
+			// No effect if dolEncrypt() can't encrypt (no openssl, no unique id of instance).
+			$api_key_encrypted = $this->db->escape(dolEncrypt($api_key, '', '', 'dolibarr'));
+			if (getDolGlobalInt('API_KEY_LOOKUP_ENCRYPTED_ONLY')) {
+				$sqlfilteruser = "u.api_key = '".$api_key_encrypted."'";
+				$sqlfiltertoken = "oat.tokenstring = '".$api_key_encrypted."'";
+			} else {
+				$sqlfilteruser = "u.api_key = '".$this->db->escape($api_key)."' OR u.api_key = '".$api_key_encrypted."'";
+				$sqlfiltertoken = "(oat.tokenstring = '".$this->db->escape($api_key)."' OR oat.tokenstring = '".$api_key_encrypted."')";
+			}
+
 			if (!getDolGlobalString('API_IN_TOKEN_TABLE')) {
 				if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && defined("DOLENTITY")) {
 					$sql = "SELECT DISTINCT u.login, u.datec, u.api_key as use_api, u.api_key as api_key, 0 as token_rowid,";
@@ -164,12 +176,12 @@ class DolibarrApiAccess implements iAuthenticate
 					$sql .= " gu.entity, gu.entity as token_entity";
 					$sql .= " FROM ".$this->db->prefix()."user as u";
 					$sql .= " JOIN ".$this->db->prefix()."usergroup_user as gu ON u.rowid = gu.fk_user AND gu.entity = ".((int) $conf->entity);
-					$sql .= " WHERE u.api_key = '".$this->db->escape($api_key)."' OR u.api_key = '".$this->db->escape(dolEncrypt($api_key, '', '', 'dolibarr'))."'";
+					$sql .= " WHERE ".$sqlfilteruser;
 				} else {
 					$sql = "SELECT u.login, u.datec, u.api_key as use_api, u.entity, u.api_key as api_key, u.entity as token_entity, 0 as token_rowid,";
 					$sql .= " u.tms as date_modification";
 					$sql .= " FROM ".$this->db->prefix()."user as u";
-					$sql .= " WHERE u.api_key = '".$this->db->escape($api_key)."' OR u.api_key = '".$this->db->escape(dolEncrypt($api_key, '', '', 'dolibarr'))."'";
+					$sql .= " WHERE ".$sqlfilteruser;
 				}
 			} else {
 				if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && defined("DOLENTITY")) {
@@ -179,8 +191,7 @@ class DolibarrApiAccess implements iAuthenticate
 					$sql .= " FROM ".$this->db->prefix()."oauth_token AS oat";
 					$sql .= " JOIN ".$this->db->prefix()."user AS u ON u.rowid = oat.fk_user";
 					$sql .= " JOIN ".$this->db->prefix()."usergroup_user as gu ON u.rowid = gu.fk_user AND gu.entity = ".((int) $conf->entity);
-					$sql .= " WHERE (oat.tokenstring = '".$this->db->escape($api_key)."'";
-					$sql .= " OR oat.tokenstring = '".$this->db->escape(dolEncrypt($api_key, '', '', 'dolibarr'))."')";
+					$sql .= " WHERE ".$sqlfiltertoken;
 					$sql .= " AND gu.entity = oat.entity";
 					$sql .= " AND oat.service = 'dolibarr_rest_api'";
 				} else {
@@ -188,8 +199,7 @@ class DolibarrApiAccess implements iAuthenticate
 					$sql .= " oat.tms as date_modification";
 					$sql .= " FROM ".$this->db->prefix()."oauth_token AS oat";
 					$sql .= " JOIN ".$this->db->prefix()."user AS u ON u.rowid = oat.fk_user";
-					$sql .= " WHERE (oat.tokenstring = '".$this->db->escape($api_key)."'";
-					$sql .= " OR oat.tokenstring = '".$this->db->escape(dolEncrypt($api_key, '', '', 'dolibarr'))."')";
+					$sql .= " WHERE ".$sqlfiltertoken;
 					$sql .= " AND oat.service = 'dolibarr_rest_api'";
 				}
 			}

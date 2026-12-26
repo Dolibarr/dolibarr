@@ -289,18 +289,30 @@ class McpAuth
 	 */
 	private function fetchUserIdFromApiKey($credential)
 	{
+		// Same as the REST API (see DolibarrApiAccess::__isAllowed()): with API_KEY_LOOKUP_ENCRYPTED_ONLY, the credential
+		// in clear is not part of the SQL request.
+		$encryptedonly = getDolGlobalInt('API_KEY_LOOKUP_ENCRYPTED_ONLY');
+		$credentialencrypted = $this->db->escape(dolEncrypt($credential, '', '', 'dolibarr'));
 		if (getDolGlobalString('API_IN_TOKEN_TABLE')) {
 			$sql = "SELECT u.rowid, u.login, u.statut, oat.tokenstring as storedkey";
 			$sql .= " FROM ".$this->db->prefix()."oauth_token as oat";
 			$sql .= " INNER JOIN ".$this->db->prefix()."user as u ON u.rowid = oat.fk_user";
-			$sql .= " WHERE (oat.tokenstring = '".$this->db->escape($credential)."'";
-			$sql .= " OR oat.tokenstring = '".$this->db->escape(dolEncrypt($credential, '', '', 'dolibarr'))."')";
+			if ($encryptedonly) {
+				$sql .= " WHERE oat.tokenstring = '".$credentialencrypted."'";
+			} else {
+				$sql .= " WHERE (oat.tokenstring = '".$this->db->escape($credential)."'";
+				$sql .= " OR oat.tokenstring = '".$credentialencrypted."')";
+			}
 			$sql .= " AND oat.service = 'dolibarr_rest_api'";
 		} else {
 			$sql = "SELECT u.rowid, u.login, u.statut, u.api_key as storedkey";
 			$sql .= " FROM ".$this->db->prefix()."user as u";
-			$sql .= " WHERE u.api_key = '".$this->db->escape($credential)."'";
-			$sql .= " OR u.api_key = '".$this->db->escape(dolEncrypt($credential, '', '', 'dolibarr'))."'";
+			if ($encryptedonly) {
+				$sql .= " WHERE u.api_key = '".$credentialencrypted."'";
+			} else {
+				$sql .= " WHERE u.api_key = '".$this->db->escape($credential)."'";
+				$sql .= " OR u.api_key = '".$credentialencrypted."'";
+			}
 		}
 
 		$resql = $this->db->query($sql);
