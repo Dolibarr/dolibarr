@@ -92,9 +92,16 @@ if (!defined('USE_CUSTOM_REPORT_AS_INCLUDE')) {
 		return preg_replace('/[^a-z0-9\._\-]+/', '', $value);
 	}
 
-	$sanitized_search_measures = array_map('sanititzekey', $search_measures);
+	// Sanitize also the array keys, because they are used into SQL aliases (keys are user controlled)
+	$sanitized_search_measures = array();
+	foreach ($search_measures as $tmpkey => $tmpval) {
+		$sanitized_search_measures[sanititzekey((string) $tmpkey)] = sanititzekey($tmpval);
+	}
 	$sanitized_search_xaxis = array_map('sanititzekey', $search_xaxis);
-	$sanitized_search_yaxis = array_map('sanititzekey', $search_yaxis);
+	$sanitized_search_yaxis = array();
+	foreach ($search_yaxis as $tmpkey => $tmpval) {
+		$sanitized_search_yaxis[sanititzekey((string) $tmpkey)] = sanititzekey($tmpval);
+	}
 	$sanitized_search_groupby = array_map('sanititzekey', $search_groupby);
 
 	// Load variable for pagination
