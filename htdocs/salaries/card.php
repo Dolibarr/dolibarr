@@ -354,7 +354,7 @@ if ($action == 'add' && empty($cancel) && $permissiontoadd) {
 	$action = 'create';
 }
 
-if ($action == 'confirm_delete' && $permissiontodelete) {
+if ($action == 'confirm_delete' && $confirm == 'yes' && $permissiontodelete) {
 	$result = $object->fetch($id);
 	$totalpaid = $object->getSommePaiement();
 

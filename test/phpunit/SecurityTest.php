@@ -2336,4 +2336,33 @@ class SecurityTest extends CommonClassTest
 
 		return 0;
 	}
+
+	/**
+	 * testConfirmDeleteHandlersRequireConfirmation
+	 *
+	 * The confirm_delete handlers below must not delete on a single
+	 * request: they require the confirmation step (confirm == 'yes'),
+	 * as the other card pages do.
+	 *
+	 * @return	int
+	 */
+	public function testConfirmDeleteHandlersRequireConfirmation()
+	{
+		$handlers = array(
+			'htdocs/societe/contact.php' => "confirm_delete' && $confirm == 'yes'",
+			'htdocs/salaries/card.php' => "confirm_delete' && $confirm == 'yes'",
+			'htdocs/compta/cashcontrol/cashcontrol_card.php' => "confirm_delete' && GETPOST('confirm') == 'yes'",
+			'htdocs/accountancy/bookkeeping/card.php' => 'confirm_delete" && $confirm == \'yes\'',
+			'htdocs/adherents/type.php' => "confirm_delete' && GETPOST('confirm') == 'yes'",
+			'htdocs/variants/combinations.php' => "confirm_deletecombination' && $confirm == 'yes'",
+			'htdocs/admin/oauth.php' => "confirm_delete' && GETPOST('confirm') == 'yes'",
+		);
+		foreach ($handlers as $file => $expected) {
+			$content = file_get_contents(dirname(__FILE__).'/../../'.$file);
+			$this->assertNotFalse($content, 'Can not read '.$file);
+			$this->assertStringContainsString($expected, $content, $file.' must require confirm == yes before deleting');
+		}
+
+		return 0;
+	}
 }
