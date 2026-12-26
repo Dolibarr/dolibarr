@@ -261,7 +261,7 @@ if (empty($reshook)) {
 				$action = '';
 			}
 		}
-	} elseif ($action == "confirm_delete" && $permissiontoadd) {	// Delete line
+	} elseif ($action == "confirm_delete" && $confirm == 'yes' && $permissiontoadd) {	// Delete line
 		$object = new BookKeeping($db);
 
 		$result = $object->fetch($id, null, $mode);
