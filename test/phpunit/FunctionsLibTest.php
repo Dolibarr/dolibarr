@@ -1210,6 +1210,12 @@ class FunctionsLibTest extends CommonClassTest
 		$input = "A text\nwith a link https://aaa?param=abc&amp;param2=def";
 		$after = dol_textishtml($input);
 		$this->assertFalse($after);
+
+		// An escaped ampersand alone does not make a text an HTML content, but any other entity does
+		$input = "Text with R&amp;D\nand a line feed";
+		$this->assertFalse(dol_textishtml($input));
+		$this->assertEquals("Text with R&amp;D<br>\nand a line feed", dol_htmlentitiesbr($input));
+		$this->assertTrue(dol_textishtml("Text with R&amp;D\nand a char &eacute;"));
 	}
 
 
@@ -1247,6 +1253,11 @@ class FunctionsLibTest extends CommonClassTest
 		$input = "A string\n<br><br />\n\n";
 		$after = dol_htmlcleanlastbr($input);
 		$this->assertEquals("A string", $after);
+
+		// A long run of line breaks inside the text must not exhaust the PCRE backtrack limit (the text was lost)
+		$input = "A string first".str_repeat("<br>\n", 30)."A string second<br>\n";
+		$after = dol_htmlcleanlastbr($input);
+		$this->assertEquals("A string first".str_repeat("<br>\n", 30)."A string second", $after);
 
 		return true;
 	}
@@ -2629,7 +2640,7 @@ class FunctionsLibTest extends CommonClassTest
 
 		$result = fetchObjectByElement(0, 'product');
 
-		$this->assertTrue(is_object($result));
+		$this->assertIsObject($result);
 
 		$hasvariantsmodule = array_key_exists('variants', $conf->modules);
 		$originalvariantsmodule = $hasvariantsmodule ? $conf->modules['variants'] : null;

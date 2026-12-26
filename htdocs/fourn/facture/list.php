@@ -206,10 +206,10 @@ $checkedtypetiers = '0';
 $arrayfields = array(
 	'f.rowid' => array('label' => "TechnicalID", 'checked' => (getDolGlobalInt('MAIN_SHOW_TECHNICAL_ID') ? '1' : '-1'), 'enabled' => '1', 'position' => 1),
 	'f.ref' => array('label' => "Ref", 'checked' => '1', 'position' => 5),
-	'f.ref_supplier' => array('label' => "RefSupplier", 'checked' => '1', 'position' => 7),
+	'f.ref_supplier' => array('label' => "RefSupplier", 'checked' => '0', 'position' => 7),
 	'f.type' => array('label' => "Type", 'checked' => '0', 'position' => 15),
 	'f.subtype' => array('label' => "InvoiceSubtype", 'checked' => '0', 'position' => 17),
-	'f.label' => array('label' => "Label", 'checked' => '0', 'position' => 20),
+	'f.label' => array('label' => "Label", 'checked' => '1', 'position' => 20),
 	'f.datef' => array('label' => "DateInvoice", 'checked' => '1', 'position' => 25),
 	'f.date_lim_reglement' => array('label' => "DateDue", 'checked' => '1', 'position' => 27),
 	'p.ref' => array('label' => "ProjectRef", 'checked' => '1', 'position' => 30, 'enabled' => (isModEnabled('project') ? '1' : '0')),
@@ -633,14 +633,14 @@ if ($search_id != '') {
 	$sql .= natural_search('f.rowid', $search_id, 1);
 }
 if ($search_ref) {
-	if (is_numeric($search_ref)) {
-		$sql .= natural_search(array('f.ref'), $search_ref);
+	// When the supplier ref column is hidden, the supplier ref is shown under the ref, so the search applies to both
+	$tmpselectedfields = 'MAIN_SELECTEDFIELDS_'.(empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage);
+	if (!empty($user->conf->$tmpselectedfields)) {
+		$refsuppliercolumnvisible = in_array('f.ref_supplier', explode(',', $user->conf->$tmpselectedfields));
 	} else {
-		$sql .= natural_search('f.ref', $search_ref);
+		$refsuppliercolumnvisible = !empty($arrayfields['f.ref_supplier']['checked']) && $arrayfields['f.ref_supplier']['checked'] > 0;
 	}
-}
-if ($search_ref) {
-	$sql .= natural_search('f.ref', $search_ref);
+	$sql .= natural_search($refsuppliercolumnvisible ? 'f.ref' : array('f.ref', 'f.ref_supplier'), $search_ref);
 }
 if ($search_refsupplier) {
 	$sql .= natural_search('f.ref_supplier', $search_refsupplier);
@@ -1017,6 +1017,12 @@ if (!empty($contextpage) && $contextpage != $_SERVER["PHP_SELF"]) {
 }
 if ($limit > 0 && $limit != $conf->liste_limit) {
 	$param .= '&limit='.((int) $limit);
+}
+if ($search_note_public != '') {
+	$param .= '&search_note_public='.urlencode($search_note_public);
+}
+if ($search_note_private != '') {
+	$param .= '&search_note_private='.urlencode($search_note_private);
 }
 if ($optioncss != '') {
 	$param .= '&optioncss='.urlencode($optioncss);
@@ -2026,18 +2032,23 @@ while ($i < $imaxinloop) {
 					}
 					break;
 				case 'f.ref':
-					print '<td class="nowraponall">';
+					// When the supplier ref column is not displayed, we show the supplier ref under the ref
+					$showrefsupplierunderref = (empty($arrayfields['f.ref_supplier']['checked']) && (string) $obj->ref_supplier !== '');
+					print '<td class="nowraponall'.($showrefsupplierunderref ? ' tdlineheightsmall' : '').'">';
 
-					print '<table class="nobordernopadding"><tr class="nocellnopadd">';
+					// No overflow hidden on this div, so the dropdown of documents is not cut. Only the supplier ref is truncated.
+					print '<div class="inline-block lineheightsmall">';
 					// Picto + Ref
-					print '<td class="nobordernopadding nowraponall">';
 					print $facturestatic->getNomUrl(1, '', 0, 0, '', 0, -1, 1);
 
 					$filename = dol_sanitizeFileName($obj->ref);
 					$filedir = getMultidirOutput($facturestatic) . '/' . get_exdir($obj->facid, 2, 0, 0, $facturestatic, 'invoice_supplier') . dol_sanitizeFileName($obj->ref);
 					$subdir = get_exdir($obj->facid, 2, 0, 0, $facturestatic, 'invoice_supplier').dol_sanitizeFileName($obj->ref);
 					print $formfile->getDocumentsLink('facture_fournisseur', $subdir, $filedir);
-					print '</td></tr></table>';
+					if ($showrefsupplierunderref) {
+						print '<div class="tdoverflowmax200"><span class="spantitle" title="'.dolPrintHTMLForAttribute($obj->ref_supplier).'">'.dolPrintHTML($obj->ref_supplier).'</span></div>';
+					}
+					print '</div>';
 
 					print "</td>\n";
 					if (!$i) {
@@ -2057,8 +2068,8 @@ while ($i < $imaxinloop) {
 					break;
 				// Type
 				case 'f.type':
-					print '<td class="nowrap">';
-					print $facturestatic->getLibType();
+					print '<td class="nowraponall tdoverflowmax100" title="'.dolPrintHTMLForAttribute($facturestatic->getLibType()).'">';
+					print $facturestatic->getLibType(2);
 					print "</td>";
 					if (!$i) {
 						$totalarray['nbfield']++;
@@ -2237,7 +2248,7 @@ while ($i < $imaxinloop) {
 					break;
 				// Bank account
 				case 'ba.label':
-					print '<td>';
+					print '<td class="tdoverflowmax150">';
 					if (!empty($obj->bid)) {
 						$accountstatic->id = $obj->bid;
 						$accountstatic->ref = $obj->bref;
@@ -2374,7 +2385,16 @@ while ($i < $imaxinloop) {
 					break;
 				// Currency
 				case 'f.multicurrency_code':
-					print '<td class="nowrap">'.$obj->multicurrency_code.' - '.$langs->trans('Currency'.$obj->multicurrency_code)."</td>\n";
+					if (!getDolGlobalString('MAIN_SHOW_ONLY_CODE_MULTICURRENCY') && !empty($obj->multicurrency_code)) {
+						$title = $obj->multicurrency_code.' - '.$langs->transnoentitiesnoconv('Currency'.$obj->multicurrency_code);
+						$label = $langs->transnoentitiesnoconv('Currency'.$obj->multicurrency_code);
+					} else {
+						$title = $obj->multicurrency_code;
+						$label = $obj->multicurrency_code;
+					}
+					print '<td class="nowraponall tdoverflowmax125" title="'.dolPrintHTMLForAttribute($title).'">';
+					print dolPrintHTML($label);
+					print "</td>\n";
 					if (!$i) {
 						$totalarray['nbfield']++;
 					}

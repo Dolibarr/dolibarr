@@ -1030,7 +1030,7 @@ class FactureFournisseurRec extends CommonInvoice
 		$info_bits = !empty($info_bits) ? $info_bits : 0;
 		$info_bits = !empty($info_bits) ? $info_bits : 0;
 
-		$pu = ($price_base_type == 'HT' ? $pu_ht : $pu_ttc);
+		$pu = ($price_base_type != 'TTC' ? $pu_ht : $pu_ttc);
 
 		// Calculation of the gross total (TTC) and VAT for the line from qty, pu, remise_percent and txtva
 		// VERY IMPORTANT: It's at the time of line insertion that we must store the net, VAT, and gross amounts,
@@ -1109,9 +1109,9 @@ class FactureFournisseurRec extends CommonInvoice
 		$sql .= ", '" . $this->db->escape($vat_src_code) . "'";
 		$sql .= ', ' . price2num($txtva);
 		$sql .= ', ' . price2num($txlocaltax1);
-		$sql .= ", '" . $this->db->escape(isset($localtaxes_type[0]) ? $localtaxes_type[0] : '') . "'";
+		$sql .= ", '" . $this->db->escape($localtaxes_type[0] ?? '') . "'";
 		$sql .= ', ' . price2num($txlocaltax2);
-		$sql .= ", '" . $this->db->escape(isset($localtaxes_type[2]) ? $localtaxes_type[2] : '') . "'";
+		$sql .= ", '" . $this->db->escape($localtaxes_type[2] ?? '') . "'";
 		$sql .= ', ' . price2num($total_ht);
 		$sql .= ', ' . price2num($total_tva);
 		$sql .= ', ' . price2num($total_localtax1);
@@ -1214,7 +1214,7 @@ class FactureFournisseurRec extends CommonInvoice
 		$this->multicurrency_total_tva = empty($this->multicurrency_total_tva) ? 0 : $this->multicurrency_total_tva;
 		$this->multicurrency_total_ttc = empty($this->multicurrency_total_ttc) ? 0 : $this->multicurrency_total_ttc;
 
-		$pu = ($price_base_type == 'HT' ? $pu_ht : $pu_ttc);
+		$pu = ($price_base_type != 'TTC' ? $pu_ht : $pu_ttc);
 
 
 		// Calculation of the gross total (TTC) and VAT for the line from qty, pu, remise_percent and txtva

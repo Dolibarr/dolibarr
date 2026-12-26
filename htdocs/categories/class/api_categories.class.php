@@ -1109,7 +1109,7 @@ class Categories extends DolibarrApi
 	 * @since	10.0.0	Initial implementation
 	 *
 	 * @param int        $id         ID of category
-	 * @param string     $type       Type of category ('member', 'customer', 'supplier', 'product', 'contact', 'project')
+	 * @param string     $type       Type of object ('member', 'customer', 'supplier', 'product', 'contact', 'project', 'ticket')
 	 * @param int        $onlyids    Return only ids of objects (consume less memory)
 	 *
 	 * @return mixed
@@ -1153,7 +1153,10 @@ class Categories extends DolibarrApi
 			'project' => array(DolibarrApiAccess::$user->hasRight('projet', 'lire'), 'project', ''),
 			'ticket' => array(DolibarrApiAccess::$user->hasRight('ticket', 'read'), 'ticket', ''),
 		);
-		if (isset($readaccess[$type]) && !$readaccess[$type][0]) {
+		if (!isset($readaccess[$type])) {
+			throw new RestException(400, "this type is not recognized yet.");
+		}
+		if (!$readaccess[$type][0]) {
 			throw new RestException(403, 'Access to the objects of type '.$type.' not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
@@ -1183,7 +1186,7 @@ class Categories extends DolibarrApi
 		if (is_object($objects_api)) {
 			foreach ($objects as $obj) {
 				$objid = is_object($obj) ? (int) $obj->id : (int) $obj;
-				if (isset($readaccess[$type]) && !DolibarrApi::_checkAccessToResource($readaccess[$type][1], $objid, $readaccess[$type][2])) {
+				if (!DolibarrApi::_checkAccessToResource($readaccess[$type][1], $objid, $readaccess[$type][2])) {
 					continue;
 				}
 				$cleaned_objects[] = $objects_api->_cleanObjectDatas($obj);

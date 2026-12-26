@@ -505,7 +505,7 @@ class Adherent extends CommonObject
 		}
 
 		// Send mail confirmation
-		$email_from = getDolGlobalString('ADHERENT_MAIL_FROM', $conf->email_from);
+		$email_from = getDolGlobalString('ADHERENT_MAIL_FROM', getDolGlobalString('MAIN_MAIL_EMAIL_FROM', $conf->email_from));
 
 		$trackid = 'mem'.$this->id;
 
@@ -2148,15 +2148,16 @@ class Adherent extends CommonObject
 				}
 
 				$vattouse = 0;
-				if (getDolGlobalString('ADHERENT_VAT_FOR_SUBSCRIPTIONS') == 'defaultforfoundationcountry') {
+				$vatidforsubscription = getDolGlobalString('ADHERENT_VAT_RATE_ID_FOR_SUBSCRIPTIONS', '0');
+				if ($vatidforsubscription == 'default') {
 					$vattouse = get_default_tva($mysoc, $mysoc, $idprodsubscription);
-				} elseif (getDolGlobalInt('ADHERENT_VAT_FOR_SUBSCRIPTIONS') > 0) {
+				} elseif ((int) $vatidforsubscription > 0) {
 					$sql = "SELECT t.taux as vat_default_rate, t.code as vat_default_code, einvoice_vatex";
 					$sql .= " FROM " . $this->db->prefix() . "c_tva as t";
 					//$sql .= " INNER JOIN " . $this->db->prefix() . "c_departements as d ON t.fk_department_buyer = d.rowid";
 					$sql .= " WHERE t.active > 0";
 					$sql .= " AND t.entity IN (".getEntity('c_tva').")";
-					$sql .= " AND t.rowid = ".(getDolGlobalInt('ADHERENT_VAT_FOR_SUBSCRIPTIONS'));
+					$sql .= " AND t.rowid = ".((int) $vatidforsubscription);
 
 					$res = $this->db->query($sql);
 					if ($res) {
@@ -3437,7 +3438,8 @@ class Adherent extends CommonObject
 
 							$subject = make_substitutions($arraydefaultmessage->topic, $substitutionarray, $outputlangs);
 							$msg = make_substitutions($arraydefaultmessage->content, $substitutionarray, $outputlangs);
-							$email_from = getDolGlobalString('ADHERENT_MAIL_FROM', $conf->email_from);
+							$email_from = !empty($arraydefaultmessage) && !empty($arraydefaultmessage->email_from) ? $arraydefaultmessage->email_from : getDolGlobalString('ADHERENT_MAIL_FROM', getDolGlobalString('MAIN_MAIL_EMAIL_FROM', $conf->email_from));
+
 							$to = $adherent->email;
 							$cc = getDolGlobalString('ADHERENT_CC_MAIL_FROM');
 

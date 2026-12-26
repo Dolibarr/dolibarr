@@ -139,12 +139,41 @@ if (!defined('JS_JQUERY_DISABLE_DROPDOWN')) {
                   	  console.log("toggle dropdown dt a");
 
                       //$(this).parent().parent().find(\'dd ul\').slideToggle(\'fast\');
-                      $(".ulselectedfields").removeClass("open");
+                      // Close the other open dropdowns, but not the current one, so a click on its picto can toggle (close) it
+                      $(".ulselectedfields").not($(this).parent().parent().find(\'dd ul\')).removeClass("open");
 					  $(this).parent().parent().find(\'dd ul\').toggleClass("open");
+					  $(this).parent().parent().removeClass(\'dropdownup\');
+					  $(this).parent().parent().find(\'dd ul\').css(\'max-height\', \'\');	// Reset any previous inline cap of the list height
 
 					  if ($(this).parent().parent().find(\'dd ul\').hasClass("open")) {
 					  	  lastopendropdown = $(this).parent().parent().find(\'dd ul\');
 					  	  //console.log(lastopendropdown);
+						// If there is not enough space below the link to show the dropdown list, we open the list above the link
+						var dt = $(this).closest(\'dt\');
+						var ddul = $(this).parent().parent().find(\'dd ul\');
+						var ulheight = ddul.outerHeight();
+						// Find the scroll container of the link (we use the window if there is none)
+						var scrollparent = dt.parents().filter(function () {
+							var overflowy = $(this).css(\'overflow-y\');
+							return (overflowy == \'auto\' || overflowy == \'scroll\') && this.scrollHeight > this.clientHeight;
+						}).first();
+						var visibletop = 0;
+						var visiblebottom = $(window).height();
+						if (scrollparent.length) {
+							var sprect = scrollparent[0].getBoundingClientRect();
+							visibletop = Math.max(sprect.top, 0);
+							visiblebottom = Math.min(sprect.bottom, $(window).height());
+						}
+						var dtrect = dt[0].getBoundingClientRect();
+						var spacebelow = visiblebottom - dtrect.bottom;
+						var spaceabove = dtrect.top - visibletop;
+						if (ulheight > spacebelow && spaceabove > spacebelow) {
+							$(this).parent().parent().addClass(\'dropdownup\');
+							if (ulheight > spaceabove) {
+								ddul.css(\'max-height\', (spaceabove - 4) + \'px\');	// Cap the height so the list is not clipped by the scroll container
+							}
+							console.log("Not enough space below the link (ulheight="+ulheight+", spacebelow="+spacebelow+"), so the dropdown is opened above the link");
+						}
 					  } else {
 						  // We closed the dropdown for hamburger selectfields
 						  if ($("input:hidden[name=formfilteraction]").val() == "listafterchangingselectedfields") {
@@ -155,19 +184,6 @@ if (!defined('JS_JQUERY_DISABLE_DROPDOWN')) {
 					      }
 					  }
 
-                      // Note: Did not find a way to get exact height (value is update at exit) so i calculate a generic from nb of lines
-                      heigthofcontent = 21 * $(this).parent().parent().find(\'dd div ul li\').length;
-                      if (heigthofcontent > 300) heigthofcontent = 300; // limited by max-height on css .dropdown dd ul
-                      posbottom = $(this).parent().parent().find(\'dd\').offset().top + heigthofcontent + 8;
-                      var scrollBottom = $(window).scrollTop() + $(window).height();
-                      diffoutsidebottom = (posbottom - scrollBottom);
-                      console.log("heigthofcontent="+heigthofcontent+", diffoutsidebottom (posbottom="+posbottom+" - scrollBottom="+scrollBottom+") = "+diffoutsidebottom);
-                      if (diffoutsidebottom > 0)
-                      {
-                            pix = "-"+(diffoutsidebottom+8)+"px";
-                            console.log("We reposition top by "+pix);
-                            $(this).parent().parent().find(\'dd\').css("top", pix);
-                      }
                   });
 
                   // Click on a link into the popup "link to" or other dropdown that ask to close drop down on element click, so close dropdown
@@ -175,6 +191,7 @@ if (!defined('JS_JQUERY_DISABLE_DROPDOWN')) {
                       console.log("Link has class dropdowncloseonclick, so we close/hide the popup ul");
                       //$(this).parent().parent().hide();		// $(this).parent().parent() is ul
 					  $(this).parent().parent().removeClass("open");	// $(this).parent().parent() is ul
+					  $(this).closest(\'dl.dropdown\').removeClass(\'dropdownup\');
                   });
 
 				  // Click outside of any dropdown
@@ -184,6 +201,7 @@ if (!defined('JS_JQUERY_DISABLE_DROPDOWN')) {
                           //console.log("close dropdown dd ul - we click outside");
 						  //$(".dropdown dd ul").hide();
 						  $(".dropdown dd ul").removeClass("open");
+						  $(".dropdown").removeClass(\'dropdownup\');
 
 						  if ($("input:hidden[name=formfilteraction]").val() == "listafterchangingselectedfields") {
 							  console.log("resubmit form saved into lastopendropdown after clicking outside of dropdown and having change selectlist from selectlist field of hamburger dropdown");

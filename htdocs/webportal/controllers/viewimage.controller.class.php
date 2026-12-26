@@ -151,7 +151,7 @@ class ViewImageController extends Controller
 			$ecmfile = new EcmFiles($this->db);
 			$result = $ecmfile->fetch(0, '', '', '', $hashp);
 			if ($result > 0) {
-				$tmp = explode('/', $ecmfile->filepath, 2); // $ecmfile->filepath is relative to document directory
+				$tmp = explode('/', (string) $ecmfile->filepath, 2); // $ecmfile->filepath is relative to document directory
 				// filepath can be 'users/X' or 'X/propale/PR11111'
 				if (is_numeric($tmp[0])) { // If first tmp is numeric, it is subdir of company for multicompany, we take next part.
 					$tmp = explode('/', $tmp[1], 2);
@@ -253,6 +253,14 @@ class ViewImageController extends Controller
 			$accessallowed = $check_access['accessallowed'];
 			$sqlprotectagainstexternals = $check_access['sqlprotectagainstexternals'];
 			$fullpath_original_file = $check_access['original_file']; // $fullpath_original_file is now a full path name
+		}
+
+		// Security: In the webportal context, the global $user is the shared service account
+		// (WEBPORTAL_USER_LOGGED), not the logged portal end user. For moduleparts that return no ownership
+		// filter, the access decision is based only on the rights of the service account or on the file path,
+		// so any portal customer would inherit them. We refuse them, except moduleparts public by design.
+		if (empty($hashp) && $accessallowed && empty($sqlprotectagainstexternals) && !in_array($modulepart, array('medias', 'mycompany'))) {
+			$accessallowed = 0;
 		}
 
 		if (!empty($hashp) && $hashp != 'shared') {

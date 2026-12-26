@@ -400,7 +400,14 @@ function dol_escape_htmltag($stringtoescape, $keepb = 0, $keepn = 0, $noescapeta
 						// We want to protect the attribute part ... in '<xxx ...>' to avoid transformation by htmlentities() later
 						$tmpattributes = str_ireplace(array('[', ']'), '_', $reg[2]);	// We must never have [ ] inside the attribute string
 						$tmpattributes = str_ireplace('"', '__DOUBLEQUOTE__', $tmpattributes);
-						$tmpattributes = preg_replace('/[^a-z0-9_%,\/\?\;\s=&\.\-@:\.#\+]/i', '', $tmpattributes);
+						$tmpattributescleaned = preg_replace('/[^a-z0-9_%,\/\?\;\s=&\.\-@:\.#\+]/i', '', $tmpattributes);
+						// If the cleaning removed characters, the attribute string can change its meaning once rewritten
+						// (a single quoted attribute value can become new real attributes, an event handler name cut by a
+						// removed character can be recomposed), so we reject the attribute string.
+						if ($tmpattributescleaned !== $tmpattributes) {
+							$tmpattributescleaned = '';
+						}
+						$tmpattributes = $tmpattributescleaned;
 						//$tmpattributes = preg_replace("/float:\s*(left|right)/", "", $tmpattributes);	// Disabled: we must not remove content
 						return '__BEGINTAGTOREPLACE'.$tagtoreplace.'['.$tmpattributes.']__';
 					},
@@ -3366,7 +3373,7 @@ function print_fleche_navigation($page, $file, $options = '', $nextpage = 0, $be
 				print '<datalist id="limitlist">';
 			} else {
 				print '<li class="paginationcombolimit valignmiddle">';
-				print '<select id="limit' . (is_numeric($selectlimitsuffix) ? '' : $selectlimitsuffix) . '" name="'.(is_numeric($selectlimitsuffix) ? 'limit' : $selectlimitsuffix).'" class="flat selectlimit nopadding maxwidth75 center' . (is_numeric($selectlimitsuffix) ? '' : ' ' . $selectlimitsuffix) . '" title="' . dol_escape_htmltag($langs->trans("MaxNbOfRecordPerPage")) . '">';
+				print '<select id="limit' . (is_numeric($selectlimitsuffix) ? '' : $selectlimitsuffix) . '" name="'.((is_numeric($selectlimitsuffix) || empty($selectlimitsuffix)) ? 'limit' : $selectlimitsuffix).'" class="flat selectlimit nopadding maxwidth75 center' . (is_numeric($selectlimitsuffix) ? '' : ' ' . $selectlimitsuffix) . '" title="' . dol_escape_htmltag($langs->trans("MaxNbOfRecordPerPage")) . '">';
 			}
 			$tmpchoice = explode(',', $pagesizechoices);
 			$tmpkey = $limit . ':' . $limit;
@@ -4155,8 +4162,12 @@ function printCommonFooter($zone = 'private')
 								// Add 'field required' class on closest td for all input elements : input, textarea and select
 								//print '}, 500);'; // 500 milliseconds delay
 
-								// Now set the class "fieldrequired"
-								print 'jQuery(\':input[name="' . dol_escape_js($paramkey) . '"]\').closest("tr").find("td:first").addClass("fieldrequired");' . "\n";
+								// Now set the class "fieldrequired" on the label td, just before the field td: several fields may share one tr (e.g. zip and town)
+								print 'jQuery(\':input[name="' . dol_escape_js($paramkey) . '"]\').each(function () {';
+								print ' const $fieldtd = jQuery(this).closest("td");';
+								print ' const $labeltd = $fieldtd.prev("td").length ? $fieldtd.prev("td") : $fieldtd.closest("tr").find("td:first");';
+								print ' $labeltd.addClass("fieldrequired");';
+								print ' });' . "\n";
 							}
 
 							// If we submit using the cancel button, we remove the required attributes

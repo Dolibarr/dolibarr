@@ -1121,8 +1121,8 @@ function GETPOSTDATE($prefix, $hourTime = '', $gm = 'auto', $saverestore = '')
  *  @param 'int'|'intcomma'|'array'|'array:int'|'array:intcomma'|'array:alpha'|'array:alphanohtml'|'array:aZ09'|'array:restricthtml'|'password'|'email'|'alpha'|'alphanohtml'|'alphanohtmlquote'|'nohtml'|'restricthtml'|'alphawithlgt'|'aZ09'|'aZ'|'aZ09arobase'|'aZ09comma'|'url'|'san_alpha'|'custom'|'none'|'restricthtmlallowclass'|'restricthtmlallowunvalid'|'restricthtmlallowiframe'|'restricthtmlallowlinkscript'|'' $check Type of check
  *                                                                                                                                                                                                                                                                                                                                                                                                                                    '' or 'none'=no check (deprecated)
  *                                                                                                                                                                                                                                                                                                                                                                                                                                    'password'=allow characters for a password
- *                                                                                                                                                                                                                                                                                                                                                                                                                                    'email'=allow characters for an email "email@domain.com"
- *                                                                                                                                                                                                                                                                                                                                                                                                                                    'url'=allow characters for an url
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'email'=allow characters for an email "email@domain.com" (when option MAIN_ALLOW_UTF8_FOR_EMAILS is on, UTF-8/EAI/SMTPUTF8 emails are also kept)
+ *                                                                                                                                                                                                                                                                                                                                                                                                                                    'url'=allow characters for an url (when option MAIN_ALLOW_UTF8_FOR_URLS is on, UTF-8/internationalized urls are also kept)
  *                                                                                                                                                                                                                                                                                                                                                                                                                                    'array', 'array:restricthtml' or 'array:aZ09' to check it's an array
  *                                                                                                                                                                                                                                                                                                                                                                                                                                    'int'=check it's numeric (integer or float)
  *                                                                                                                                                                                                                                                                                                                                                                                                                                    'intcomma'=check it's integer+comma ('1,2,3,4...')
@@ -1444,6 +1444,22 @@ function sanitizeVal($out = '', $check = 'alphanohtml', $filter = null, $options
 	if ($out === null) {
 		$out = '';
 	}
+	// If the check is a scalar check but the value is an array (param sent as name[] or name[key]), we sanitize each
+	// key and value recursively with the same check, so no unsanitized raw array can reach the caller while callers
+	// that read an array with a scalar check (GETPOST('receiver', 'alphawithlgt'), GETPOST('xxx') on a multiselect...)
+	// and nested arrays read with 'array' (sub-arrays are sanitized with 'alphanohtml') keep working.
+	if (is_array($out) && in_array($check, array('aZ', 'aZ09', 'aZ09arobase', 'aZ09comma', 'alpha', 'alphanohtml', 'alphanohtmlquote', 'alphawithlgt'))) {
+		$outarray = array();
+		foreach ($out as $key => $val) {
+			if (!is_int($key)) {
+				// @phan-suppress-next-line UnknownSanitizeType
+				$key = sanitizeVal((string) $key, $check, $filter, $options);
+			}
+			// @phan-suppress-next-line UnknownSanitizeType
+			$outarray[$key] = sanitizeVal($val, $check, $filter, $options);
+		}
+		return $outarray;
+	}
 	switch ($check) {
 		case 'none':
 		case 'password':
@@ -1471,11 +1487,25 @@ function sanitizeVal($out = '', $check = 'alphanohtml', $filter = null, $options
 			}
 			break;
 		case 'email':
-			$out = filter_var($out, FILTER_SANITIZE_EMAIL);
+			if (getDolGlobalBool('MAIN_ALLOW_UTF8_FOR_EMAILS') && !is_array($out)) {
+				// EAI email addresses (RFC 6531) can contain UTF-8 chars. We can't use FILTER_SANITIZE_EMAIL because
+				// it removes all non ASCII chars and would break the email. So we use the same allowed chars, plus UTF-8 letters, marks and digits.
+				$tmpval = preg_replace('/[^\p{L}\p{M}\p{N}!#$%&\'*+\-=?^_`{|}~@.\[\]]/u', '', $out);
+				$out = is_null($tmpval) ? '' : $tmpval;	// preg_replace returns null if value is not a valid UTF-8 string
+			} else {
+				$out = filter_var($out, FILTER_SANITIZE_EMAIL);
+			}
 			break;
 		case 'url':
 			//$out = filter_var($out, FILTER_SANITIZE_URL);	// Not reliable, replaced with FILTER_VALIDATE_URL
-			$out = preg_replace('/[^:\/\[\]a-z0-9@\$\'\*\~\.\-_,;\?\!=%&+#]+/i', '', $out);
+			if (getDolGlobalBool('MAIN_ALLOW_UTF8_FOR_URLS') && !is_array($out)) {
+				// Internationalized URLs/IRIs (RFC 3987) can contain UTF-8 chars, like the email case with MAIN_ALLOW_UTF8_FOR_EMAILS.
+				// We use the same allowed chars, plus UTF-8 letters, marks and digits.
+				$tmpval = preg_replace('/[^\p{L}\p{M}\p{N}:\/\[\]@\$\'\*\~\.\-_,;\?\!=%&+#]+/u', '', $out);
+				$out = is_null($tmpval) ? '' : $tmpval;	// preg_replace returns null if value is not a valid UTF-8 string
+			} else {
+				$out = preg_replace('/[^:\/\[\]a-z0-9@\$\'\*\~\.\-_,;\?\!=%&+#]+/i', '', $out);
+			}
 			// TODO Allow ( ) but only into password of https://login:password@domain...
 			break;
 		case 'aZ':
@@ -3064,6 +3094,9 @@ function dol_print_date($time, $format = '', $tzoutput = 'auto', $outputlangs = 
 		$ssec	= (!empty($reg[6]) ? $reg[6] : '');
 
 		$time = dol_mktime((int) $shour, (int) $smin, (int) $ssec, (int) $smonth, (int) $sday, (int) $syear, true);
+		if ($time === '') {
+			return '';	// Bad date value (like 0000-00-00)
+		}
 
 		if ($to_gmt) {
 			$tzo = new DateTimeZone('UTC');	// when to_gmt is true, base for offsettz and offsetdst (so timetouse) is UTC
@@ -4747,7 +4780,7 @@ function vatrate($rate, $addpercent = false, $info_bits = 0, $usestarfornpr = 0,
  *		Function to format a value into an amount for visual output
  *		Function used into PDF and HTML pages
  *
- *		@param	int|float|string|null	$amount			Amount value to format
+ *		@param	int|float|string|null	$amount			Amount value to format. If the value is the result of a float computation, it must have been rounded first with price2num() (with 'MU' or 'MT') before being passed here, otherwise the residue of the float computation may be displayed as extra decimals.
  *		@param	int<0,1>				$form			Type of formatting: 1=HTML, 0=no formatting (no by default)
  *		@param	Translate|string|null	$outlangs		Object langs for output. '' use default lang. 'none' use international separators.
  *		@param	int						$trunc			1=Truncate if there is more decimals than MAIN_MAX_DECIMALS_SHOWN (default), 0=Does not truncate. Deprecated because amount are rounded (to unit or total amount accuracy) before being inserted into database or after a computation, so this parameter should be useless.
@@ -6130,29 +6163,38 @@ function dol_string_nohtmltag($stringtoclean, $removelinefeed = 1, $pagecodeto =
 	$temp = str_replace('< ', '__ltspace__', $temp);
 	$temp = str_replace('<:', '__lttwopoints__', $temp);
 
-	if ($strip_tags) {
-		$temp = strip_tags($temp);
-	} else {
-		// Remove '<' into remaining, so remove non closing html tags like '<abc' or '<<abc'. Note: '<123abc' is not a html tag (can be kept), but '<abc123' is (must be removed).
-		$pattern = "/<[^<>]+>/";
-		// Example of $temp: <a href="/myurl" title="<u>A title</u>">0000-021</a>
-		// pass 1 - $temp after pass 1: <a href="/myurl" title="A title">0000-021
-		// pass 2 - $temp after pass 2: 0000-021
-		$tempbis = $temp;
-		do {
+	// Decode entities and remove tags until the string does not change, so that double-encoded entities
+	// cannot reveal a new tag after the last tag removal (protection against stored XSS).
+	$loopcount = 0;
+	do {
+		$tempprevious = $temp;
+
+		if ($strip_tags) {
+			$temp = strip_tags($temp);
+		} else {
+			// Remove '<' into remaining, so remove non closing html tags like '<abc' or '<<abc'. Note: '<123abc' is not a html tag (can be kept), but '<abc123' is (must be removed).
+			$pattern = "/<[^<>]+>/";
+			// Example of $temp: <a href="/myurl" title="<u>A title</u>">0000-021</a>
+			// pass 1 - $temp after pass 1: <a href="/myurl" title="A title">0000-021
+			// pass 2 - $temp after pass 2: 0000-021
+			$tempbis = $temp;
+			do {
+				$temp = $tempbis;
+				$tempbis = str_replace('<>', '', $temp);	// No reason to have this into a text, except if value is to try bypass the next html cleaning
+				$tempbis = preg_replace($pattern, '', $tempbis);
+				//$idowhile++; print $temp.'-'.$tempbis."\n"; if ($idowhile > 100) break;
+			} while ($tempbis != $temp);
+
 			$temp = $tempbis;
-			$tempbis = str_replace('<>', '', $temp);	// No reason to have this into a text, except if value is to try bypass the next html cleaning
-			$tempbis = preg_replace($pattern, '', $tempbis);
-			//$idowhile++; print $temp.'-'.$tempbis."\n"; if ($idowhile > 100) break;
-		} while ($tempbis != $temp);
 
-		$temp = $tempbis;
+			// Remove '<' into remaining, so remove non closing html tags like '<abc' or '<<abc'. Note: '<123abc' is not a html tag (can be kept), but '<abc123' is (must be removed).
+			$temp = preg_replace('/<+([a-z]+)/i', '\1', $temp);
+		}
 
-		// Remove '<' into remaining, so remove non closing html tags like '<abc' or '<<abc'. Note: '<123abc' is not a html tag (can be kept), but '<abc123' is (must be removed).
-		$temp = preg_replace('/<+([a-z]+)/i', '\1', $temp);
-	}
+		$temp = dol_html_entity_decode($temp, ENT_COMPAT, $pagecodeto);
 
-	$temp = dol_html_entity_decode($temp, ENT_COMPAT, $pagecodeto);
+		$loopcount++;
+	} while ($temp != $tempprevious && $loopcount < 10);
 
 	// Remove also carriage returns
 	if ($removelinefeed == 1) {
@@ -6318,7 +6360,9 @@ function dol_string_onlythesehtmltags($stringtoclean, $cleanalsosomestyles = 1, 
 		$temp = preg_replace('/z-index\s*:/i', '', $temp); // Note: If hacker try to introduce css comment into string to bypass this regex, the string must also be encoded by the dol_htmlentitiesbr during output so it become harmless
 	}
 	if ($removeclassattribute) {	// Clean for remaining html tags
-		$temp = preg_replace('/(<[^>]+)\s+class=((["\']).*?\\3|\\w*)/i', '\\1', $temp);
+		// Must not backtrack: on a huge tag (pasted image) preg_replace() returns null and the content is emptied
+		// \G continues where the previous match ended, so all class attributes of a tag are removed in one pass
+		$temp = preg_replace('/((?:<[^\s>]++|\G(?!^))(?:\s++(?!class\s*+=)[^\s>]++)*+)\s++class\s*+=\s*+(?:"[^"\'>]*+"|\'[^"\'>]*+\'|[^\s"\'<>]*+)/i', '\\1', $temp);
 	}
 
 	// Remove 'javascript:' that we should not find into a text
@@ -6609,7 +6653,7 @@ function dolGetFirstLineOfText($text, $nboflines = 1, $charset = 'UTF-8')
 			$repTable = array("\t" => " ", "\n" => "<br>", "\r" => " ", "\0" => " ", "\x0B" => " ");
 		}
 
-		$text = strtr($text, $repTable);
+		$text = strtr((string) $text, $repTable);
 		if ($charset == 'UTF-8') {
 			$pattern = '/(<br[^>]*>)/Uu';
 		} else {
@@ -7076,7 +7120,12 @@ function dol_htmlentitiesbr_decode($stringtodecode, $pagecodeto = 'UTF-8')
 function dol_htmlcleanlastbr($stringtodecode)
 {
 	$ret = preg_replace('/&nbsp;$/i', "", (string) $stringtodecode);		// Because wysiwyg editor may add a &nbsp; at end of last line
-	$ret = preg_replace('/(<br>|<br(\s[\sa-zA-Z_="]*)?\/?>|' . "\n" . '|' . "\r" . ')+$/i', "", $ret);
+	// Alternatives must not overlap and the group must be possessive: otherwise a long run of line breaks inside the
+	// text exhausts the PCRE backtrack limit, preg_replace() returns null and the whole text is lost.
+	$tmp = preg_replace('/(?:<br(?:\s[\sa-zA-Z_="]*)?\/?>|' . "\n" . '|' . "\r" . ')++$/i', "", (string) $ret);
+	if ($tmp !== null) {
+		$ret = $tmp;
+	}
 	return $ret;
 }
 
@@ -7271,8 +7320,8 @@ function dol_textishtml($msg, $option = 0)
 			return true; // must accept <a href="http://example.com/aaa.png" />
 		} elseif (preg_match('/<h[0-9]>/i', $msg)) {
 			return true;
-		} elseif (preg_match('/&[A-Z0-9]{1,6};/i', $msg)) {
-			// TODO If content is 'A link https://aaa?param=abc&amp;param2=def', it return true but must be false
+		} elseif (preg_match('/&(?!amp;)[A-Z0-9]{1,6};/i', $msg)) {
+			// The '&amp;' entity alone is not a markup signal: a plain text with an escaped ampersand must stay a plain text
 			return true; // Html entities names (http://www.w3schools.com/tags/ref_entities.asp)
 		} elseif (preg_match('/&#[0-9]{2,3};/i', $msg)) {
 			return true; // Html entities numbers (http://www.w3schools.com/tags/ref_entities.asp)
@@ -9340,6 +9389,8 @@ function dol_eval_standard($s, $hideerrors = 1, $onlysimplestring = '1')
 			$forbiddenphpregex .= '}\s*\[';
 			$forbiddenphpregex .= '|';			// or
 			$forbiddenphpregex .= '\)\s*\(';
+			$forbiddenphpregex .= '|';		// or
+			$forbiddenphpregex .= '\]\s*\(';	// Forbid the call of a function or method through an array access, so a string like ['new User'](...) can not bypass the whitelist of allowed functions
 
 			// Now scan all forbidden patterns
 			do {
@@ -10089,7 +10140,7 @@ function natural_search($fields, $value, $mode = 0, $nofirstand = 0, $sqltoadd =
 						if (isset($extrafields->attributes['product']['type'][$extrafieldName]) && $extrafields->attributes['product']['type'][$extrafieldName] === 'sellist') {
 							$isSellist = true;
 							$paramArray = $extrafields->attributes['product']['param'][$extrafieldName]['options'] ?? [];
-							$param = array_key_first($paramArray);
+							$param = (string) (array_keys($paramArray)[0] ?? '');	// array_key_first() needs PHP 7.3
 							$tmparray = explode(':', $param);
 							$table = $tmparray[0];
 							$label = $tmparray[1];
@@ -11450,6 +11501,9 @@ function fetchObjectByElement($element_id, $element_type, $element_ref = '', $us
 			$objecttmp = new $className($db);
 			'@phan-var-force CommonObject $objecttmp';
 			/** @var CommonObject $objecttmp */
+			if (empty($objecttmp->module)) {
+				$objecttmp->module = $element_prop['module'];
+			}
 
 			if ($element_id > 0 || !empty($element_ref)) {
 				// Special case for job, there is no ref, it is the id
@@ -11461,10 +11515,6 @@ function fetchObjectByElement($element_id, $element_type, $element_ref = '', $us
 
 				$ret = $objecttmp->fetch($element_id, $element_ref);
 				if ($ret > 0) {
-					if (empty($objecttmp->module)) {
-						$objecttmp->module = $element_prop['module'];
-					}
-
 					if ($useCache > 0) {
 						if (!isset($conf->cache['fetchObjectByElement'][$element_type])) {
 							$conf->cache['fetchObjectByElement'][$element_type] = [];
@@ -12383,9 +12433,10 @@ function getListLimitFromScreenHeight()
 	*/
 	$screenheight = empty($_SESSION['dol_screenheight']) ? 0 : (int) $_SESSION['dol_screenheight'];
 	if ($screenheight > 0) {
-		// Height of viewport, minus the area used by menu, title, buttons, filters and pagination, divided by the height of one line
-		$heightoverhead = 430;
-		$heightline = 37;
+		// Height of viewport, minus the area used by menu, title, buttons, filters, total line, pagination and horizontal scrollbar, divided by the height of one line
+		// A line is 49px (td of table.liste has height 32px + padding 2x8px + border 1px). Overhead measured up to 376px on the customer invoice list.
+		$heightoverhead = 385;
+		$heightline = 49;
 		$nblines = (int) floor(($screenheight - $heightoverhead) / $heightline);
 		// Round down to the nearest allowed value, so the list still fits into the screen
 		$allowedvalues = array(5, 6, 8, 10, 12, 15, 20, 25);

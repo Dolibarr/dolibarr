@@ -1056,6 +1056,7 @@ class WebsitePage extends CommonObject
 		global $user;
 
 		$this->id = 0;
+		$this->specimen = 1;
 
 		$now = dol_now();
 

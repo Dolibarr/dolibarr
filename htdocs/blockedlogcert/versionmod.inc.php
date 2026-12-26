@@ -23,14 +23,14 @@
 
 // The name of the module to manage the Unalterable Log.
 // If you develop a different application, your can change this name.
-if (!defined('DOLCERT_NAME')) {
-	define('DOLCERT_NAME', 'BlockedLogCert');	// BlockedlogCert = "Log inalterables certifiées" in french.
+if (!defined('BLOCKEDLOGCERT_NAME')) {
+	define('BLOCKEDLOGCERT_NAME', 'BlockedLogCert');		// BlockedLogCert = "Log inalterable certifie" in french.
 }
 
 // The version of the POS system (Immutable Log system)
 // This is the constant used to build answer of function getBlockedLogCertVersionToShow().
-if (!defined('DOLCERT_VERSION')) {
-	define('DOLCERT_VERSION', '3.0.0-beta');
+if (!defined('BLOCKEDLOGCERT_VERSION')) {
+	define('BLOCKEDLOGCERT_VERSION', '3.0.0-beta');
 }
 
 // 1 was used for beta version candidate for certification, or for stable version that has been certified.

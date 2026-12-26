@@ -88,9 +88,11 @@ if (isset($_GET["modulepart"])) {
 	}
 }
 // For direct external download link (when files was shared for download using a hash link), we don't need to load/check we are into a login session.
-// The parameter is sanitized later with GETPOST('hashp', 'aZ09'), so we check here that the value is not
-// empty once sanitized: a value cleaned to '' must not allow to continue with an anonymous user.
-if (isset($_GET["hashp"]) && preg_replace('/[^a-zA-Z0-9]/', '', $_GET["hashp"]) !== '') {
+// The parameter is sanitized later with GETPOST('hashp', 'aZ09'), so we check here with the same rules
+// that the value will not be cleaned to '': a value with an unexpected char, or the value 'shared',
+// is forced to '' by GETPOST and must not allow to continue with an anonymous user.
+$tmphashp = (isset($_GET["hashp"]) && is_string($_GET["hashp"]) ? trim($_GET["hashp"]) : '');
+if ($tmphashp !== '' && $tmphashp != 'shared' && !preg_match('/[^a-z0-9_\-\.]/i', $tmphashp)) {
 	$needlogin = 0;
 }
 // If nologin required

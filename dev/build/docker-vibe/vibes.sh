@@ -1,6 +1,6 @@
 #!/bin/bash
 # Launch a vibe container with the current directory mounted as a volume
-# Syntax:  vibes.sh [--no-cache] [--no-yolo] [--no-exit] [--unix-user <unix_user>]
+# Syntax:  vibes.sh [--no-cache] [--no-yolo] [--no-exit] [--show-secrets] [--unix-user <unix_user>]
 #          vibes.sh --list-images
 #          vibes.sh --clean-images
 #          vibes.sh --help
@@ -10,6 +10,8 @@
 # --no-yolo: run vibe without the --yolo option (--yolo is the default)
 # --no-exit: stay into the container with a bash shell after vibe has ended
 #            (by default, when vibe is terminated, the container is terminated too)
+# --show-secrets: share the ~/.ssh directory of the host with the container (SSH keys,
+#            known_hosts, ...). Not shared by default because it contains sensitive files.
 # --unix-user: unix user whose gh token is shared with the container (gh auth token run with
 #            sudo -u), when vibes.sh is launched by another user than the one logged in to gh
 #            (root for example, which has no gh token). By default, when vibes.sh is launched
@@ -28,6 +30,8 @@
 # or dolibarr, or are not next to the current directory.
 # When it is the Dolibarr core sources without a documents directory, the directory
 # dolibarr_documents found next to it (when it exists) is mounted as its documents directory.
+# The Vibe update check is disabled into the container (VIBE_ENABLE_UPDATE_CHECKS=false): the
+# version of the vibe binary is the one of the image, updating it from inside is not intended.
 
 # Label set on the images built by vibes.sh, so --clean-images can find them
 VIBES_LABEL="org.dolibarr.docker-vibe"
@@ -39,7 +43,7 @@ print_usage() {
     cat <<EOF
 Launch a vibe container with the current directory mounted as a volume.
 
-Usage: $(basename "$0") [--no-cache] [--no-yolo] [--no-exit] [--unix-user <unix_user>]
+Usage: $(basename "$0") [--no-cache] [--no-yolo] [--no-exit] [--show-secrets] [--unix-user <unix_user>]
        $(basename "$0") --list-images
        $(basename "$0") --clean-images
        $(basename "$0") --help
@@ -51,6 +55,8 @@ Options:
   --no-yolo        Run vibe without the --yolo option (--yolo is the default).
   --no-exit        Stay into the container with a bash shell after vibe has ended
                    (by default, the container is terminated when vibe is terminated).
+  --show-secrets   Share the ~/.ssh directory of the host with the container (SSH keys,
+                   known_hosts, ...). Not shared by default because it contains sensitive files.
   --unix-user <unix_user>
                    Unix user whose gh token is shared with the container (gh auth token run
                    with sudo -u), when vibes.sh is launched by another user than the one logged
@@ -73,6 +79,23 @@ Environment variables:
   DOL_CTI_ADMIN_PASSWORD   Password used by the Dolibarr PHPUnit REST API and login tests.
   DOLISTORE_API_KEY        API key used to call the DoliStore API.
   DOLISTORE_API_URL        URL of the DoliStore API.
+  DESTIBETARC              Path to a directory shared with the host (mounted into the container
+                           at the same path). The variable is propagated into the container.
+  DESTISTABLE              Path to a directory shared with the host (mounted into the container
+                           at the same path). The variable is propagated into the container.
+  SKIP                    Comma-separated ids of pre-commit hooks to skip, propagated into the
+                           container when set on the host (ex: SKIP=no-commit-to-branch to allow
+                           committing directly on develop or a stable branch).
+
+Tip:
+  This script runs docker with sudo, so it asks for your password (once per terminal, until sudo
+  forgets it). To avoid it, allow your user to run docker with sudo without password:
+    echo '$(id -un) ALL=(root) NOPASSWD: $(command -v docker || echo /usr/bin/docker)' > /tmp/docker-nopasswd
+    visudo -c -f /tmp/docker-nopasswd && sudo install -m 0440 -o root -g root /tmp/docker-nopasswd /etc/sudoers.d/docker-nopasswd
+  Check it with: sudo -n docker ps
+  Warning: running docker as root is the same as being root, so your user can then become root
+  without password (same level of access as the docker group).
+  To undo it: sudo rm /etc/sudoers.d/docker-nopasswd
 EOF
 }
 
@@ -82,6 +105,7 @@ BUILD_ARGS=()
 ARGS=()
 LIST_IMAGES=0
 CLEAN_IMAGES=0
+SHOW_SECRETS=0
 GH_UNIX_USER=""
 while [ $# -gt 0 ]; do
   if [[ "$1" == "--help" || "$1" == "-h" ]]; then
@@ -93,6 +117,8 @@ while [ $# -gt 0 ]; do
     LIST_IMAGES=1
   elif [[ "$1" == "--clean-images" ]]; then
     CLEAN_IMAGES=1
+  elif [[ "$1" == "--show-secrets" ]]; then
+    SHOW_SECRETS=1
   elif [[ "$1" == "--unix-user" ]]; then
     if [ -z "${2:-}" ]; then
       echo "ERROR: --unix-user requires the unix user name as argument."
@@ -210,6 +236,11 @@ fi
 echo IS_DOLIBARR_CORE="$IS_DOLIBARR_CORE"
 echo DOL_CTI_ADMIN_LOGIN="$DOL_CTI_ADMIN_LOGIN"
 echo DOL_CTI_ADMIN_PASSWORD="${DOL_CTI_ADMIN_PASSWORD:0:3}..."
+echo DOLISTORE_API_URL="${DOLISTORE_API_URL:-}"
+echo DOLISTORE_API_KEY="${DOLISTORE_API_KEY:0:3}..."
+echo DESTIBETARC="${DESTIBETARC:-}"
+echo DESTISTABLE="${DESTISTABLE:-}"
+echo SKIP="${SKIP:-}"
 
 # gh token to share with the container: the one of the unix user who launches vibes.sh, or the
 # one of the unix user given with --unix-user (useful when vibes.sh is launched by root, which
@@ -269,6 +300,14 @@ for HOME_FILE in .gitconfig .bash_history; do
         HOME_MOUNTS+=(--mount "type=bind,src=$HOME/$HOME_FILE,dst=$HOME/$HOME_FILE")
     fi
 done
+
+# Share the ~/.ssh directory of the host with the container (SSH keys, known_hosts, ...) only
+# when --show-secrets is provided: it contains sensitive files, so it is not shared by
+# default. Without it, the entrypoint generates a minimal known_hosts with only the keys of
+# github.com into the container (see docker-entrypoint.sh).
+if [ "$SHOW_SECRETS" -eq 1 ] && [ -d "$HOME/.ssh" ]; then
+    HOME_MOUNTS+=(--mount "type=bind,src=$HOME/.ssh,dst=$HOME/.ssh")
+fi
 
 # When working on something else than the Dolibarr core (a module for example), also mount the
 # Dolibarr core sources into the container, so they are available at the same path as on the host.
@@ -381,10 +420,32 @@ for VAR in DOL_CTI_ADMIN_LOGIN DOL_CTI_ADMIN_PASSWORD DOLISTORE_API_KEY DOLISTOR
     fi
 done
 
+# Propagate SKIP when set on the host, so the pre-commit hooks skipped on the host
+# (for example SKIP=no-commit-to-branch to allow a commit on develop) are also
+# skipped into the container. Nothing is added when the variable is not set.
+SKIP_VALUE=$(printenv SKIP || true)
+if [ -n "$SKIP_VALUE" ]; then
+    TEST_ARGS+=(-e "SKIP=$SKIP_VALUE")
+fi
+
 # DOCKER_ALLOW_SMTP=1 starts the container without the block of the outbound SMTP ports.
 if [ "${DOCKER_ALLOW_SMTP:-}" = "1" ]; then
     TEST_ARGS+=(-e "DOCKER_ALLOW_SMTP=1")
 fi
+
+# Propagate the DESTIBETARC and DESTISTABLE variables when they are set on the host,
+# and mount the directories they point to (shared with the host at the same path).
+# The directories are created when missing, docker refusing a bind mount with a missing source.
+for VAR in DESTIBETARC DESTISTABLE; do
+    VAR_VALUE=$(printenv "$VAR" || true)
+    if [ -n "$VAR_VALUE" ]; then
+        TEST_ARGS+=(-e "$VAR=$VAR_VALUE")
+        if [ ! -d "$VAR_VALUE" ]; then
+            mkdir -p "$VAR_VALUE"
+        fi
+        EXTRA_MOUNTS+=(--mount "type=bind,src=$VAR_VALUE,dst=$VAR_VALUE")
+    fi
+done
 
 # Make the Apache logs of the host readable into the container (read-only mount).
 # The GID owning the directory (adm on Debian/Ubuntu) is passed so the entrypoint
@@ -407,6 +468,12 @@ if [ "${#MAIL_LOG_GIDS[@]}" -gt 0 ]; then
     LOG_ARGS+=(-e "HOST_MAIL_LOG_GIDS=${MAIL_LOG_GIDS[*]}")
 fi
 echo "LOG_ARGS=${LOG_ARGS[*]}"
+
+# Share the RPM database directory of the host with the container (read-only mount).
+RPM_ARGS=()
+if [ -d /var/lib/rpm ]; then
+    RPM_ARGS+=(--mount "type=bind,src=/var/lib/rpm,dst=/var/lib/rpm,readonly")
+fi
 
 # Share the Transifex credentials of the host with the tx client of the container (read-only mount).
 TX_ARGS=()
@@ -437,10 +504,12 @@ sudo docker run --rm -it \
   -e HOST_USER="$(id -un)" \
   -e HOST_GROUP="$(id -un)" \
   -e GH_TOKEN="$GH_TOKEN" \
+  -e "VIBE_ENABLE_UPDATE_CHECKS=false" \
   "${GRAPHIC_ARGS[@]}" \
   "${AUDIO_ARGS[@]}" \
   "${TEST_ARGS[@]}" \
   "${LOG_ARGS[@]}" \
+  "${RPM_ARGS[@]}" \
   "${TX_ARGS[@]}" \
   "${SECURITY_ARGS[@]}" \
   --network=host \

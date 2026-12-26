@@ -435,4 +435,105 @@ class RestAPIHolidayTest extends AbstractRestAPITest
 		$result = $this->getUrl('holidays/'.$pastid.'/cancel', "$test (approver)", 'POST', array('notrigger' => 0), 0, $approverkey);
 		$this->assertEquals(Holiday::STATUS_CANCELED, (int) $result['content']['status'], "$test (approver) Wrong status");
 	}
+
+	/**
+	 * Canceling an approved leave request credits its working days back to the balance of the employee
+	 *
+	 * @return void
+	 */
+	public function testRestHolidayCancelCreditsBalance()
+	{
+		global $db;
+
+		$test = "Cancel an approved leave request";
+
+		list($employeeid, $employeekey) = $this->createUserWithRights($test, array(array('holiday', 'write')));
+		list($approverid) = $this->createUserWithRights($test, array(array('holiday', 'approve')));
+
+		// From Monday to Friday, at noon so it is the same day in the timezone of the API server
+		$id = $this->createApprovedHoliday($test, $employeeid, $approverid, dol_mktime(12, 0, 0, 3, 11, 2030), dol_mktime(12, 0, 0, 3, 15, 2030));
+
+		$holiday = new Holiday($db);
+		$holiday->fetch($id);
+		$balancebefore = (float) $holiday->getCPforUser($employeeid, $holiday->fk_type);
+
+		$result = $this->getUrl('holidays/'.$id.'/cancel', $test, 'POST', array('notrigger' => 0), 0, $employeekey);
+		$this->assertEquals(Holiday::STATUS_CANCELED, (int) $result['content']['status'], "$test Wrong status");
+
+		// The balance was updated by the API server, so it is read out of the transaction of the test class
+		$db->commit();
+		$balanceafter = (float) $holiday->getCPforUser($employeeid, $holiday->fk_type);
+		$db->begin();
+
+		$this->assertEquals($balancebefore + 5, $balanceafter, "$test The 5 days of the leave must be credited back");
+	}
+
+	/**
+	 * The reason of a refusal is required and is stored without HTML (same rule as confirm_refuse in holiday/card.php)
+	 *
+	 * @return void
+	 */
+	public function testRestHolidayRefuseReason()
+	{
+		global $db, $user;
+
+		$test = "Refuse a leave request";
+
+		list($employeeid) = $this->createUserWithRights($test, array());
+		list($approverid, $approverkey) = $this->createUserWithRights($test, array(array('holiday', 'approve')));
+
+		$id = $this->createHoliday($test, $employeeid, $approverid);
+
+		$holiday = new Holiday($db);
+		$holiday->fetch($id);
+		$holiday->status = Holiday::STATUS_VALIDATED;
+		$holiday->date_valid = dol_now();
+		$holiday->fk_user_valid = $approverid;
+
+		// The API server reads the leave request with its own connection, so it must be committed out of the transaction of the test class
+		$db->commit();
+		$result = $holiday->update($user, 1);
+		$db->begin();
+
+		$this->assertGreaterThan(0, $result, "$test Validation of leave request failed: ".$holiday->error);
+
+		// Empty reason, or reason that is empty once HTML is removed
+		$this->getUrl('holidays/'.$id.'/refuse', "$test (empty reason)", 'POST', array('detail_refuse' => '', 'notrigger' => 0), 400, $approverkey);
+		$this->getUrl('holidays/'.$id.'/refuse', "$test (HTML only reason)", 'POST', array('detail_refuse' => '<img src=x onerror=alert(1)>', 'notrigger' => 0), 400, $approverkey);
+
+		$result = $this->getUrl('holidays/'.$id.'/refuse', "$test (HTML in reason)", 'POST', array('detail_refuse' => 'Not <b>enough</b> staff<script>alert(1)</script>', 'notrigger' => 0), 0, $approverkey);
+		$this->assertEquals(Holiday::STATUS_REFUSED, (int) $result['content']['status'], "$test (HTML in reason) Wrong status");
+
+		// The leave request was updated by the API server, so it is read out of the transaction of the test class
+		$db->commit();
+		$holiday = new Holiday($db);
+		$holiday->fetch($id);
+		$db->begin();
+
+		$this->assertEquals('Not enough staffalert(1)', $holiday->detail_refuse, "$test (HTML in reason) HTML must be removed from the stored reason");
+	}
+
+	/**
+	 * Only a draft, canceled or refused leave request can be deleted, and a deleted leave request is gone
+	 *
+	 * @return void
+	 */
+	public function testRestHolidayDelete()
+	{
+		$test = "Delete a leave request";
+
+		list($employeeid) = $this->createUserWithRights($test, array());
+		list($approverid) = $this->createUserWithRights($test, array(array('holiday', 'approve')));
+		list(, $deleterkey) = $this->createUserWithRights($test, array(array('holiday', 'readall'), array('holiday', 'delete')));
+
+		// Noon, so it is the same day in the timezone of the API server
+		$approvedid = $this->createApprovedHoliday($test, $employeeid, $approverid, dol_mktime(12, 0, 0, 1, 7, 2030), dol_mktime(12, 0, 0, 1, 11, 2030));
+		$this->getUrl('holidays/'.$approvedid, "$test (approved)", 'DELETE', null, 400, $deleterkey);
+		$this->getUrl('holidays/'.$approvedid, "$test (approved) still exists", 'GET', null, 0, $deleterkey);
+
+		$id = $this->createHoliday($test, $employeeid, $approverid);
+		$result = $this->getUrl('holidays/'.$id, "$test (draft)", 'DELETE', null, 0, $deleterkey);
+		$this->assertEquals(200, (int) $result['content']['success']['code'], "$test (draft) Wrong result");
+		$this->getUrl('holidays/'.$id, "$test (draft) is gone", 'GET', null, 404, $deleterkey);
+	}
 }

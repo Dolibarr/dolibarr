@@ -241,7 +241,12 @@ class SupplierOrders extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve supplier order list : '.$this->db->lasterror());
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('t' => 'commande_fournisseur', 'ef' => 'commande_fournisseur_extrafields'));
+			if ($errorcol !== '') {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
+			dol_syslog(__METHOD__.' SQL error when retrieving supplier order list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieve supplier order list');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
@@ -446,7 +451,7 @@ class SupplierOrders extends DolibarrApi
 			$request_data->origin_id,
 			// -1 is the "append at the end" value of addline(). An absent rang is null, which empty() turns into 0,
 			// so without this every line added through the API is stored with rang 0 instead of being appended.
-			isset($request_data->rang) ? $request_data->rang : -1,
+			$request_data->rang ?? -1,
 			$request_data->special_code
 		);
 
@@ -735,6 +740,7 @@ class SupplierOrders extends DolibarrApi
 	 *
 	 * @url	POST {id}/contact/{contactid}/{type}/{source}
 	 *
+	 * @throws RestException 400
 	 * @throws RestException 401
 	 * @throws RestException 404
 	 */
@@ -760,7 +766,7 @@ class SupplierOrders extends DolibarrApi
 		}
 
 		if ($result == 0) {
-			throw new RestException(304, 'contact already added');
+			throw new RestException(400, 'Contact already linked to the order, or type/source not valid for a supplier order');
 		}
 
 		return array(
