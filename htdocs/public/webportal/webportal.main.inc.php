@@ -199,8 +199,8 @@ if (getDolGlobalInt('WEBPORTAL_LOGIN_BY_MODULE') && !empty($conf->modules_parts[
 						$error++;
 						dol_syslog($langs->transnoentitiesnoconv('WebPortalErrorFetchThirdPartyAccountFromLogin', str_replace(array("\r", "\n"), '', (string) $login)), LOG_WARNING);
 					} else {
-						if (session_status() === PHP_SESSION_ACTIVE) {
-							session_regenerate_id(true);
+						if (session_status() === PHP_SESSION_ACTIVE && !session_regenerate_id(true)) {
+							dol_syslog("WebPortal: session id could not be regenerated after login", LOG_WARNING);
 						}
 						$_SESSION["webportal_logged_thirdparty_account_id"] = $thirdparty_account_id;
 						$webportal_logged_thirdparty_account_id = $thirdparty_account_id;
@@ -214,8 +214,8 @@ if (getDolGlobalInt('WEBPORTAL_LOGIN_BY_MODULE') && !empty($conf->modules_parts[
 						$error++;
 						dol_syslog($langs->transnoentitiesnoconv('WebPortalErrorFetchMemberAccountFromLogin', str_replace(array("\r", "\n"), '', (string) $login)), LOG_WARNING);
 					} else {
-						if (session_status() === PHP_SESSION_ACTIVE) {
-							session_regenerate_id(true);
+						if (session_status() === PHP_SESSION_ACTIVE && !session_regenerate_id(true)) {
+							dol_syslog("WebPortal: session id could not be regenerated after login", LOG_WARNING);
 						}
 						$_SESSION["webportal_logged_member_account_id"] = $member_account_id;
 						$webportal_logged_member_account_id = $member_account_id;
