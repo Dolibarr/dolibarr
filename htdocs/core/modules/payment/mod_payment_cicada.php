@@ -107,6 +107,7 @@ class mod_payment_cicada extends ModeleNumRefPayments
 		$sql = "SELECT MAX(CAST(SUBSTRING(ref FROM ".((int) $posindice).") AS SIGNED)) as max";
 		$sql .= " FROM ".MAIN_DB_PREFIX."paiement";
 		$sql .= " WHERE ref LIKE '".$db->escape($this->prefix)."____-%'";
+		$sql .= " AND ".$db->regexpsql("SUBSTRING(ref FROM ".((int) $posindice).")", '^[0-9]+$', 1);	// Ignore refs with a suffix (PostgreSQL can't cast them)
 		$sql .= " AND entity = ".((int) $conf->entity);
 
 		$resql = $db->query($sql);
@@ -142,6 +143,7 @@ class mod_payment_cicada extends ModeleNumRefPayments
 		$sql = "SELECT MAX(CAST(SUBSTRING(ref FROM ".((int) $posindice).") AS SIGNED)) as max";
 		$sql .= " FROM ".MAIN_DB_PREFIX."paiement";
 		$sql .= " WHERE ref LIKE '".$db->escape($this->prefix)."____-%'";
+		$sql .= " AND ".$db->regexpsql("SUBSTRING(ref FROM ".((int) $posindice).")", '^[0-9]+$', 1);	// Ignore refs with a suffix (PostgreSQL can't cast them)
 		$sql .= " AND entity = ".((int) $conf->entity);
 
 		$resql = $db->query($sql);
