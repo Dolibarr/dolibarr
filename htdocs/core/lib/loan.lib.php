@@ -475,7 +475,15 @@ function loanRecalculateSchedule($db, $user, $loan, $lines, $from, $capital, $ra
 	}
 
 	// Write the lines: update existing ones, add the missing ones, delete the ones no longer needed
-	$tmparray = loanChargePerPayment($loan->insurance_amount, $loan->charge_per_payment, $loan->nbterm);
+	// Spread only the remaining total charge over the recalculated lines.
+	$chargeleft = (float) $loan->insurance_amount;
+	if (!$loan->charge_per_payment) {
+		for ($i = 0; $i < $from; $i++) {
+			$chargeleft -= (float) $lines[$i]->amount_insurance;
+		}
+	}
+	$nbnew = $from + count($new);
+	$tmparray = loanChargePerPayment($chargeleft, $loan->charge_per_payment, count($new));
 	$charge = $tmparray[0];
 	$chargeregul = $tmparray[1];
 	$enddate = $lastdate;
@@ -487,13 +495,13 @@ function loanRecalculateSchedule($db, $user, $loan, $lines, $from, $capital, $ra
 			$line->fk_loan = $loan->id;
 			$line->datec = dol_now();
 			$line->datep = loanTermDate($lastdate, $i - ($total - 1), $frequency);
-			$line->amount_insurance = $charge;
 			$line->fk_typepayment = (int) $lines[$total - 1]->fk_typepayment;
 			$line->fk_bank = 0;
 			$line->fk_user_creat = $user->id;
 		}
 		$line->amount_capital = $amounts[0];
 		$line->amount_interest = $amounts[1];
+		$line->amount_insurance = (float) price2num($charge + ($i == $from ? $chargeregul : 0), 'MT');
 		$line->tms = dol_now();
 		$line->fk_user_modif = $user->id;
 		$result = ($i < $total ? $line->update($user, 0) : $line->create($user));
@@ -503,7 +511,6 @@ function loanRecalculateSchedule($db, $user, $loan, $lines, $from, $capital, $ra
 		}
 		$enddate = (int) $line->datep;
 	}
-	$nbnew = $from + count($new);
 	for ($i = $nbnew; $i < $total; $i++) {
 		if ($lines[$i]->delete($user) < 0) {
 			$res['error'] = ($lines[$i]->error ? $lines[$i]->error : 'Error');
