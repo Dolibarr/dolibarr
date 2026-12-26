@@ -152,6 +152,16 @@ if (!getDolGlobalString('MAIN_FICHINTER_XCAL_EXPORTKEY')) {
 	exit;
 }
 
+// Check exportkey
+if (!GETPOST("exportkey") || !hash_equals(getDolGlobalString('MAIN_FICHINTER_XCAL_EXPORTKEY'), (string) GETPOST("exportkey"))) {
+	top_httphead();
+
+	print '<html><title>Export fichinter cal</title><body>';
+	print '<div class="error">Bad value for key.</div>';
+	print '</body></html>';
+	exit;
+}
+
 // Initialize technical object to manage hooks. Note that conf->hooks_modules contains array of hooks
 $hookmanager->initHooks(array('fichinterexport'));
 
@@ -167,16 +177,6 @@ if ($reshook < 0) {
 		print '<div class="error">'.$hookmanager->error.'</div>';
 	}
 	print '</body></html>';
-} elseif (empty($reshook)) {
-	// Check exportkey
-	if (!GETPOST("exportkey") || !hash_equals(getDolGlobalString('MAIN_FICHINTER_XCAL_EXPORTKEY'), (string) GETPOST("exportkey"))) {
-		top_httphead();
-
-		print '<html><title>Export fichinter cal</title><body>';
-		print '<div class="error">Bad value for key.</div>';
-		print '</body></html>';
-		exit;
-	}
 }
 
 // Define filename with prefix based on filter criteria (each criterion set must have a corresponding cache file)
