@@ -28,6 +28,7 @@ require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/comm/propal/class/propal.class.php';
 require_once dirname(__FILE__).'/../../htdocs/commande/class/commande.class.php';
 require_once dirname(__FILE__).'/../../htdocs/compta/facture/class/facture.class.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/propal.lib.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -218,6 +219,65 @@ class PropalCommandeFactureWorkflowTest extends CommonClassTest
 
 		return $facture;
 	}
+
+	/**
+	 * @param Propal $propal Proposal created by the workflow test
+	 * @param Facture $invoice Invoice created from the proposal's order
+	 * @return void
+	 * @depends testWorkflowCreateAndValidatePropal
+	 * @depends testWorkflowCreateInvoiceFromOrder
+	 */
+	public function testWorkflowBillingSummaryCountsInvoiceThroughItsOrderOnce($propal, $invoice)
+	{
+		$propal->clearObjectLinkedCache();
+		$propal->fetchObjectLinked();
+
+		$summary = propalGetLinkedBillingSummary($propal, $this->savuser);
+		$this->assertEqualsWithDelta((float) $invoice->total_ttc, $summary['totals'][getDolCurrency()], 0.01);
+		$this->assertEqualsWithDelta(0.0, $summary['difference'], 0.01);
+
+		$this->assertGreaterThan(0, $invoice->add_object_linked('propal', $propal->id));
+		$propal->clearObjectLinkedCache();
+		$propal->fetchObjectLinked();
+		$this->assertContains((int) $invoice->id, array_map('intval', $propal->linkedObjectsIds['facture']));
+		$duplicateSummary = propalGetLinkedBillingSummary($propal, $this->savuser);
+		$this->assertSame($summary, $duplicateSummary);
+	}
+
+	/**
+	 * @return void
+	 */
+	public function testBillingSummarySeparatesCurrenciesAndExcludesDraftsAndCreditNotes()
+	{
+		$propal = new Propal($this->savdb);
+		$propal->total_ttc = 100.0;
+		$propal->multicurrency_code = 'USD';
+
+		$invoice = new Facture($this->savdb);
+		$invoice->status = Facture::STATUS_VALIDATED;
+		$invoice->type = Facture::TYPE_STANDARD;
+		$invoice->multicurrency_code = 'USD';
+		$invoice->total_ttc = 60.01;
+
+		$foreign = clone $invoice;
+		$foreign->multicurrency_code = 'EUR';
+		$foreign->multicurrency_total_ttc = 36.0;
+
+		$draft = clone $invoice;
+		$draft->status = Facture::STATUS_DRAFT;
+
+		$credit = clone $invoice;
+		$credit->type = Facture::TYPE_CREDIT_NOTE;
+
+		$summary = propalSummarizeLinkedBilling($propal, array($invoice, $draft, $credit), 'USD');
+		$this->assertSame(array('USD' => 60.01), $summary['totals']);
+		$this->assertEqualsWithDelta(-39.99, $summary['difference'], 0.00001);
+
+		$summary = propalSummarizeLinkedBilling($propal, array($invoice, $foreign, $draft, $credit), 'USD');
+		$this->assertSame(array('EUR' => 36.0, 'USD' => 60.01), $summary['totals']);
+		$this->assertSame(null, $summary['difference']);
+	}
+
 
 	/**
 	 * testUpdateLinkedBuyPrice
