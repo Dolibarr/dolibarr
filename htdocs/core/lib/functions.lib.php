@@ -2486,10 +2486,10 @@ function dol_escape_json($stringtoescape)
  *  Returns text escaped for inclusion into a php string, build with double quotes " or '
  *
  *  @param      ?string		$stringtoescape		String to escape
- *  @param		int<1,3>	$stringforquotes	2=String for doublequotes, 1=String for simple quotes (\ is removed and " is replaced with '), 3=String for simple quotes with no loss of characters
+ *  @param		int<1,3>	$stringforquotes	2=String for doublequotes, 1=String for simple quotes (backslashes are removed and double quotes are replaced with simple quotes), 3=String for simple quotes with no loss of characters
  *  @return     string     		 				Escaped string for PHP content.
  */
-function dol_escape_php(?string $stringtoescape, int $stringforquotes = 2)
+function dol_escape_php($stringtoescape, $stringforquotes = 2)
 {
 	if (is_null($stringtoescape)) {
 		return '';
