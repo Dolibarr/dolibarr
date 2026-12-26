@@ -197,6 +197,8 @@ class AllTests
 		$suite->addTestSuite('AiMcpApiBridgeOutstandingTest');
 		require_once dirname(__FILE__).'/AiMcpApiBridgeThirdpartiesStatsTest.php';
 		$suite->addTestSuite('AiMcpApiBridgeThirdpartiesStatsTest');
+		require_once dirname(__FILE__).'/ApiProjectsTimespentCategoryTest.php';
+		$suite->addTestSuite('ApiProjectsTimespentCategoryTest');
 		require_once dirname(__FILE__).'/AiMcpCacheHintsTest.php';
 		$suite->addTestSuite('AiMcpCacheHintsTest');
 		require_once dirname(__FILE__).'/ApiExplorerAccessControlTest.php';
