@@ -4280,9 +4280,11 @@ class Product extends CommonObject
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
 	/**
 	 * Loads supplier reception statistics table for given product or service
+	 * Without any filter (tab "Referring objects"), the stats count the receptions themselves,
+	 * including the receptions made without supplier order. Otherwise, only the qty received on supplier orders is counted.
 	 *
 	 * @param	int    	$socid           	Id thirdparty to filter on a thirdparty
-	 * @param	string 	$filtrestatut    	Id status to filter on a status
+	 * @param	string 	$filtrestatut    	Id status of supplier order to filter on a status
 	 * @param	int    	$forVirtualStock 	Ignore rights filter for virtual stock calculation.
 	 * @param	int		$dateofvirtualstock	Date of virtual stock
 	 * @param	int		$dateofvirtualstockmin	Lower bound of the virtual stock window: ignore orders planned before this date
@@ -4293,6 +4295,10 @@ class Product extends CommonObject
 	{
 		// phpcs:enable
 		global $user, $hookmanager, $action;
+
+		if (empty($forVirtualStock) && (string) $filtrestatut === '' && empty($dateofvirtualstock) && empty($dateofvirtualstockmin) && (string) $filterReceptionStatus === '') {
+			return $this->loadStatsReceptionAllReceptions($socid);
+		}
 
 		$sql = "SELECT COUNT(DISTINCT cf.fk_soc) as nb_suppliers, COUNT(DISTINCT cf.rowid) as nb,";
 		$sql .= " COUNT(fd.rowid) as nb_rows, SUM(fd.qty) as qty";
@@ -4340,6 +4346,52 @@ class Product extends CommonObject
 			$this->stats_reception['qty'] = $obj->qty ? $obj->qty : 0;
 
 			$parameters = array('socid' => $socid, 'filtrestatut' => $filtrestatut, 'forVirtualStock' => $forVirtualStock);
+			$reshook = $hookmanager->executeHooks('loadStatsReception', $parameters, $this, $action);
+			if ($reshook > 0) {
+				$this->stats_reception = $hookmanager->resArray['stats_reception'];
+			}
+
+			return 1;
+		} else {
+			$this->error = $this->db->error();
+			return -1;
+		}
+	}
+
+	/**
+	 *  Load the stats of receptions of the product for the tab "Referring objects": the receptions themselves are counted,
+	 *  including the ones made without supplier order, like ProductLot::loadStatsReception() and the list product/stats/reception.php.
+	 *  The virtual stock and the replenishment must not use it: they need the qty received on supplier orders only.
+	 *
+	 * @param	int		$socid		Id thirdparty to filter on a thirdparty
+	 * @return	int					Array of stats in $this->stats_reception, <0 if ko or >0 if ok
+	 */
+	protected function loadStatsReceptionAllReceptions($socid = 0)
+	{
+		global $user, $hookmanager, $action;
+
+		$sql = "SELECT COUNT(DISTINCT r.fk_soc) as nb_suppliers, COUNT(DISTINCT r.rowid) as nb,";
+		$sql .= " COUNT(fd.rowid) as nb_rows, SUM(fd.qty) as qty";
+		$sql .= " FROM ".$this->db->prefix()."receptiondet_batch as fd";
+		$sql .= " INNER JOIN ".$this->db->prefix()."reception as r ON r.rowid = fd.fk_reception";
+		$sql .= " WHERE r.entity IN (".getEntity('reception').")";
+		$sql .= " AND fd.fk_product = ".((int) $this->id);
+		if (empty($user->fk_soc) && !$user->hasRight('societe', 'client', 'voir')) {	// For external user, restriction is done on filter on fk_soc directly
+			$sql .= " AND EXISTS (SELECT 1 FROM ".$this->db->prefix()."societe_commerciaux as sc WHERE sc.fk_soc = r.fk_soc AND sc.fk_user = ".((int) $user->id).")";
+		}
+		if ($socid > 0) {
+			$sql .= " AND r.fk_soc = ".((int) $socid);
+		}
+
+		$result = $this->db->query($sql);
+		if ($result) {
+			$obj = $this->db->fetch_object($result);
+			$this->stats_reception['suppliers'] = $obj->nb_suppliers;
+			$this->stats_reception['nb'] = $obj->nb;
+			$this->stats_reception['rows'] = $obj->nb_rows;
+			$this->stats_reception['qty'] = $obj->qty ? $obj->qty : 0;
+
+			$parameters = array('socid' => $socid, 'filtrestatut' => '', 'forVirtualStock' => 0);
 			$reshook = $hookmanager->executeHooks('loadStatsReception', $parameters, $this, $action);
 			if ($reshook > 0) {
 				$this->stats_reception = $hookmanager->resArray['stats_reception'];
