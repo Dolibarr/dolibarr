@@ -173,7 +173,8 @@ class SqlInjectionVisitor extends \Phan\PluginV3\PluginAwarePostAnalysisVisitor
 			'defaultQuote' => '"',
 			'quoteMap' => [
 				1 => "'",
-				2 => '"'
+				2 => '"',
+				3 => "'"
 			]
 		],
 	];

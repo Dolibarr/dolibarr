@@ -2336,4 +2336,33 @@ class SecurityTest extends CommonClassTest
 
 		return 0;
 	}
+
+	/**
+	 * testEncodeDecodeDbPassConfWithQuote
+	 *
+	 * A database password containing a single quote or a backslash must survive
+	 * encodedecode_dbpassconf() unchanged and keep conf.php valid PHP.
+	 *
+	 * @return  void
+	 */
+	public function testEncodeDecodeDbPassConfWithQuote()
+	{
+		$conffile = DOL_DOCUMENT_ROOT.'/conf/conf.php';
+		$original = file_get_contents($conffile);
+		$this->assertNotFalse($original);
+
+		try {
+			file_put_contents($conffile, "<?php\n\$dolibarr_main_db_pass='pa\\'ss\\\\back';\n");
+			$this->assertEquals(1, encodedecode_dbpassconf(0));
+			$result = file_get_contents($conffile);
+			$this->assertStringContainsString("\$dolibarr_main_db_pass='pa\\'ss\\\\back';", (string) $result);
+
+			// Encrypt then decrypt: the password must be the same at the end
+			$this->assertEquals(1, encodedecode_dbpassconf(1));
+			$this->assertEquals(1, encodedecode_dbpassconf(0));
+			$this->assertEquals($result, file_get_contents($conffile));
+		} finally {
+			file_put_contents($conffile, $original);
+		}
+	}
 }

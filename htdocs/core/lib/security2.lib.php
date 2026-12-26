@@ -419,13 +419,15 @@ function encodedecode_dbpassconf($level = 0)
 					$val = dolDecrypt($val);
 					$passwd = $val;
 				} else {
-					$passwd = $val;
+					// Undo the escaping of a single-quoted PHP string (only \\ and \' are escapes),
+					// so a password containing a quote or a backslash is read back unchanged.
+					$passwd = strtr($val, array("\\'" => "'", "\\\\" => "\\"));
 					/* old method
 					$mode = 'crypted:';
 					$val = dol_encode($val);
 					*/
 					$mode = 'dolcrypt:';
-					$passwd_crypted = preg_replace('/^dolcrypt:/', '', dolEncrypt($val));
+					$passwd_crypted = preg_replace('/^dolcrypt:/', '', dolEncrypt($passwd));
 				}
 				$lineofpass = 1;
 			}
@@ -434,10 +436,10 @@ function encodedecode_dbpassconf($level = 0)
 			if ($lineofpass) {
 				// Add value at end of file
 				if ($level == 0) {
-					$config .= '$dolibarr_main_db_pass=\''.$passwd.'\';'."\n";
+					$config .= '$dolibarr_main_db_pass=\''.dol_escape_php($passwd, 3).'\';'."\n";
 				}
 				if ($level == 1) {
-					$config .= '$dolibarr_main_db_pass=\''.$mode.$passwd_crypted.'\';'."\n";
+					$config .= '$dolibarr_main_db_pass=\''.dol_escape_php($mode.$passwd_crypted, 3).'\';'."\n";
 				}
 
 				//print 'passwd = '.$passwd.' - passwd_crypted = '.$passwd_crypted;
