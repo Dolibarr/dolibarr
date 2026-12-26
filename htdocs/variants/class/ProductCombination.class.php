@@ -120,6 +120,12 @@ class ProductCombination
 	public $variation_ref_ext = '';
 
 	/**
+	 * Attributes of this combination (set by the API and other callers)
+	 * @var ProductCombination2ValuePair[]
+	 */
+	public $attributes;
+
+	/**
 	 * Error message
 	 * @var string
 	 */
