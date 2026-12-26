@@ -2086,7 +2086,8 @@ $(function() {
 
 /*
  * Left menu with MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER: the sub entries of a block are expanded when mouse stays over its title,
- * other blocks are collapsed. A mousemove is required, so a title moving under a still mouse during animation does not expand.
+ * other blocks opened by hover are collapsed. The block of the current page (class blockvmenucurrent) stays expanded, except if the user
+ * collapses it with its arrow. A mousemove is required, so a title moving under a still mouse during animation does not expand.
  */
 $(function() {
 	let blocks = $('.blockvmenuexpandonhover');
@@ -2097,15 +2098,30 @@ $(function() {
 	let hoverDelay = 150;			/* To not expand blocks when mouse just crosses titles */
 	let hoverTimer = null;
 
-	let collapseBlocks = function () {
-		blocks.filter('.blockvmenuexpanded').removeClass('blockvmenuexpanded').children('.menu_subentries').stop(true).slideUp(animationDuration);
+	/* Blocks opened by hover: expanded, but not the block of the current page (blockvmenucurrent) */
+	let getPeekBlocks = function () {
+		return blocks.filter('.blockvmenuexpanded:not(.blockvmenucurrent)');
+	};
+
+	/* Block opened by hover with the keyboard focus on one of its sub entries (a focus on its title does not count) */
+	let getFocusedBlock = function () {
+		return $(document.activeElement).closest('.menu_subentries').parent().filter(getPeekBlocks());
+	};
+
+	let collapseBlock = function (block) {
+		block.removeClass('blockvmenuexpanded').children('.menu_subentries').stop(true).slideUp(animationDuration);
+	};
+
+	/* Collapse the blocks opened by hover, except the block of the current page and the block in spare */
+	let collapseBlocks = function (spare) {
+		collapseBlock(getPeekBlocks().not(spare));
 	};
 
 	let expandBlock = function (block) {
+		collapseBlocks(block);
 		if (block.hasClass('blockvmenuexpanded')) {
 			return;
 		}
-		collapseBlocks();
 		block.addClass('blockvmenuexpanded').children('.menu_subentries').stop(true).slideDown(animationDuration);
 	};
 
@@ -2119,13 +2135,11 @@ $(function() {
 	};
 
 	let isBlockToChange = function (block) {
-		if (block.hasClass('blockvmenuexpandonhover')) {
-			if (block.data('staycollapsed')) {
-				return false;
-			}
-			return !block.hasClass('blockvmenuexpanded');
+		let isexpandable = block.hasClass('blockvmenuexpandonhover');
+		if (getFocusedBlock().not(block).length > 0 || (isexpandable && block.data('staycollapsed'))) {
+			return false;
 		}
-		return blocks.filter('.blockvmenuexpanded').length > 0;
+		return getPeekBlocks().not(block).length > 0 || (isexpandable && !block.hasClass('blockvmenuexpanded'));
 	};
 
 	blocks.add('.blockvmenucollapseonhover').children('.menu_titre').on('mousemove', function () {
@@ -2133,7 +2147,9 @@ $(function() {
 		if (hoverTimer === null && isBlockToChange(block)) {
 			hoverTimer = setTimeout(function () {
 				hoverTimer = null;
-				activateBlock(block);
+				if (isBlockToChange(block)) {	/* State may have changed during the delay (focus, arrow click) */
+					activateBlock(block);
+				}
 			}, hoverDelay);
 		}
 	}).on('mouseleave', function () {
@@ -2151,11 +2167,25 @@ $(function() {
 		e.preventDefault();
 		if (block.hasClass('blockvmenuexpanded')) {
 			block.data('staycollapsed', true);
-			collapseBlocks();
+			collapseBlock(block);
 		} else {
 			block.removeData('staycollapsed');
 			expandBlock(block);
 		}
+	});
+
+	/* When the mouse or the focus leaves the menu, collapse the blocks opened by hover (not the one with a focused sub entry) */
+	let menucontainer = blocks.first().closest('.side-nav');
+	menucontainer.on('mouseleave', function () {
+		clearTimeout(hoverTimer);
+		hoverTimer = null;
+		collapseBlocks(getFocusedBlock());
+	}).on('focusout', function () {
+		setTimeout(function () {
+			if (!menucontainer[0].contains(document.activeElement) && !menucontainer.is(':hover')) {
+				collapseBlocks(getFocusedBlock());
+			}
+		}, 0);
 	});
 });
 

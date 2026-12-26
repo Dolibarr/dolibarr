@@ -1116,7 +1116,7 @@ function print_left_eldy_menu($db, $menu_array_before, $menu_array_after, &$tabM
 				}
 				$morecssblock = '';
 				if (isset($blockswithsubentries[$i])) {
-					$morecssblock = ' blockvmenuexpandonhover'.($blockexpanded === $i ? ' blockvmenuexpanded' : '');
+					$morecssblock = ' blockvmenuexpandonhover'.($blockexpanded === $i ? ' blockvmenuexpanded blockvmenucurrent' : '');
 				} elseif ($expandonhover) {	// A block without sub entries must collapse the expanded block when mouse is over its title
 					$morecssblock = ' blockvmenucollapseonhover';
 				}
