@@ -924,7 +924,14 @@ IMG;
 			if ($pdfaversion >= 1 && $pdfaversion <= 3) {
 				$converttarget = 'pdf:writer_pdf_Export:{"SelectPdfVersion":{"type":"long","value":"'.$pdfaversion.'"}}';
 			}
-			$command ='soffice --headless -env:UserInstallation=file:'.escapeshellarg($userinstallation).' --convert-to '.escapeshellarg($converttarget).' --outdir '. escapeshellarg(dirname($name)). " ".escapeshellarg($name);
+			// On Windows, we must use the console entry point of LibreOffice (soffice.com):
+			// the graphical entry point (soffice.exe) detaches from the PHP process, so the conversion
+			// is not finished when exec() returns and the PDF file is not generated (issue #38651).
+			$sofficebinary = 'soffice';
+			if (preg_match('/^win/i', PHP_OS)) {
+				$sofficebinary = 'soffice.com';
+			}
+			$command = $sofficebinary.' --headless -env:UserInstallation=file:'.escapeshellarg($userinstallation).' --convert-to '.escapeshellarg($converttarget).' --outdir '. escapeshellarg(dirname($name)). " ".escapeshellarg($name);
 		} elseif (preg_match('/unoconv/', getDolGlobalString('MAIN_ODT_AS_PDF'))) {
 			// This feature is now disabled by default. Must set var in conf.php to allow it.
 			global $dolibarr_main_allow_unoconv;
@@ -1028,11 +1035,11 @@ IMG;
 					}
 
 					if (getDolGlobalString('MAIN_DISABLE_PDF_AUTOUPDATE')) {
-						$name = preg_replace('/\.od(x|t)/i', '', $name);
+						$namewithoutext = preg_replace('/\.od(x|t)/i', '', $name);
 
 						header('Content-type: application/pdf');
-						header('Content-Disposition: attachment; filename="' . basename($name) . '.pdf"');
-						readfile($name . ".pdf");
+						header('Content-Disposition: attachment; filename="' . basename($namewithoutext) . '.pdf"');
+						readfile($namewithoutext . ".pdf");
 					}
 				}
 			}
