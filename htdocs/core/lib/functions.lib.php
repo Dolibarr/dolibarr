@@ -1506,6 +1506,9 @@ function sanitizeVal($out = '', $check = 'alphanohtml', $filter = null, $options
 			} else {
 				$out = preg_replace('/[^:\/\[\]a-z0-9@\$\'\*\~\.\-_,;\?\!=%&+#]+/i', '', $out);
 			}
+			if (is_string($out)) {
+				$out = dol_sanitizeUrl($out, 0);
+			}
 			// TODO Allow ( ) but only into password of https://login:password@domain...
 			break;
 		case 'aZ':
@@ -1608,7 +1611,7 @@ function sanitizeVal($out = '', $check = 'alphanohtml', $filter = null, $options
 			break;
 		default:
 			dol_syslog("Error, you call sanitizeVal() with a bad value for the check type. Data will be sanitized with alphanohtml.", LOG_ERR);
-			$out = GETPOST($out, 'alphanohtml');
+			$out = sanitizeVal($out, 'alphanohtml');
 			break;
 	}
 
@@ -2436,11 +2439,12 @@ function dol_escape_js($stringtoescape, $mode = 0, $noescapebackslashn = 0)
 	}
 
 	// escape quotes and backslashes, newlines, etc.
-	$substitjs = array("&#039;" => "\\'", "\r" => '\\r');
+	$substitjs = array("&#039;" => "\\'", "\r" => '\\r', '\\' => '\\\\');
 	//$substitjs['</']='<\/';	// We removed this. Should be useless.
 	if (empty($noescapebackslashn)) {
 		$substitjs["\n"] = '\\n';
-		$substitjs['\\'] = '\\\\';
+	} else {
+		$substitjs['\n'] = '\n';
 	}
 	if (empty($mode)) {
 		$substitjs["'"] = "\\'";
@@ -6368,6 +6372,22 @@ function dol_string_onlythesehtmltags($stringtoclean, $cleanalsosomestyles = 1, 
 	// Remove 'javascript:' that we should not find into a text
 	// Warning: This is not reliable to fight against obfuscated javascript, there is a lot of other solution to include js into a common html tag (only filtered by a GETPOST(.., powerfullfilter)).
 	if ($cleanalsojavascript) {
+		// Decode numeric HTML character references for ASCII letters and colon (e.g. &#115;, &#x73;) before checking for javascript:
+		$temp = preg_replace_callback(
+			'/&#0*([0-9]+);?|&#x0*([0-9a-f]+);?/i',
+			/**
+			 * @param string[] $m
+			 * @return string
+			 */
+			static function ($m) {
+				$code = ($m[1] !== '') ? (int) $m[1] : hexdec($m[2]);
+				if (($code >= 65 && $code <= 90) || ($code >= 97 && $code <= 122) || $code === 58) {
+					return chr((int) $code);
+				}
+				return $m[0];
+			},
+			$temp
+		);
 		$temp = preg_replace('/j\s*a\s*v\s*a\s*s\s*c\s*r\s*i\s*p\s*t\s*:/i', '', $temp);
 	}
 
@@ -6970,6 +6990,31 @@ function dol_htmlwithnojs($stringtoencode, $nouseofiframesandbox = 0, $check = '
 			$out = preg_replace('/on(repeat|begin|finish|beforeinput)[a-z]*\s*=/i', '', $out);
 			// Add also a generic removal of any onxxx= attribute
 			$out = preg_replace('/\son[a-z]+\s*=/i', ' ', $out);
+			$out = preg_replace_callback(
+				'/<[^>]+>/',
+				/**
+				 * @param string[] $m
+				 * @return string
+				 */
+				static function ($m) {
+					$res = preg_replace_callback(
+						'/"[^"]*"|\'[^\']*\'|\/on[a-z]+\s*=/i',
+						/**
+						 * @param string[] $sub
+						 * @return string
+						 */
+						static function ($sub) {
+							if ($sub[0][0] === '/') {
+								return ' ';
+							}
+							return $sub[0];
+						},
+						$m[0]
+					);
+					return $res !== null ? $res : $m[0];
+				},
+				$out
+			);
 		} while ($oldstringtoclean != $out);
 
 		// Check the limit of external links that are automatically executed in a Rich text content. We count:

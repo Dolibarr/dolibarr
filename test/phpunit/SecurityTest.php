@@ -422,6 +422,15 @@ class SecurityTest extends CommonClassTest
 		$decodedstring = dol_string_onlythesehtmltags('<p class="x">text class=foo</p>'.$hugeimage, 1, 1, 1);
 		$this->assertSame('<p>text class=foo</p>'.str_replace(' class="big"', '', $hugeimage), $decodedstring, 'Function must not empty a content with a huge tag (test 5b)');
 
+		$decodedstring = dol_string_onlythesehtmltags('java&#115;cript:alert(1)', 1, 1, 1);
+		$this->assertSame('alert(1)', $decodedstring, 'Decimal entity obfuscated javascript: must be stripped');
+
+		$decodedstring = dol_string_onlythesehtmltags('java&#x73;cript:alert(1)', 1, 1, 1);
+		$this->assertSame('alert(1)', $decodedstring, 'Hex entity obfuscated javascript: must be stripped');
+
+		$decodedstring = dol_string_onlythesehtmltags('&#0;text', 1, 1, 1);
+		$this->assertSame('&#0;text', $decodedstring, 'Null numeric entity must not trigger warning or be decoded');
+
 		return 0;
 	}
 
@@ -1961,6 +1970,12 @@ class SecurityTest extends CommonClassTest
 		//$result = dol_string_onlythesehtmltags($aa, 0, 1, 1);
 		print __METHOD__." result=".$result."\n";
 		$this->assertEquals('alert("hello")', $result, 'Test js sanitizing without tidy');
+
+		$result = dol_htmlwithnojs('<img src="x"/oncustom=alert(1)>', 1, 'restricthtml');
+		$this->assertStringNotContainsStringIgnoringCase('oncustom=', $result, 'Slash-separated event handler must be stripped');
+
+		$result = dol_htmlwithnojs('<a href="https://example.com/only=1">link</a>', 1, 'restricthtml');
+		$this->assertStringContainsString('https://example.com/only=1', $result, 'URL containing /on*= inside href must not be corrupted');
 
 		$conf->global->MAIN_RESTRICTHTML_ONLY_VALID_HTML = $sav1;
 		$conf->global->MAIN_RESTRICTHTML_ONLY_VALID_HTML_TIDY = $sav2;
