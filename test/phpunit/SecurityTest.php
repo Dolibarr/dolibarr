@@ -2349,12 +2349,12 @@ class SecurityTest extends CommonClassTest
 	public function testConfirmDeleteHandlersRequireConfirmation()
 	{
 		$handlers = array(
-			'htdocs/societe/contact.php' => "confirm_delete' && $confirm == 'yes'",
-			'htdocs/salaries/card.php' => "confirm_delete' && $confirm == 'yes'",
+			'htdocs/societe/contact.php' => "confirm_delete' && \$confirm == 'yes'",
+			'htdocs/salaries/card.php' => "confirm_delete' && \$confirm == 'yes'",
 			'htdocs/compta/cashcontrol/cashcontrol_card.php' => "confirm_delete' && GETPOST('confirm') == 'yes'",
 			'htdocs/accountancy/bookkeeping/card.php' => 'confirm_delete" && $confirm == \'yes\'',
 			'htdocs/adherents/type.php' => "confirm_delete' && GETPOST('confirm') == 'yes'",
-			'htdocs/variants/combinations.php' => "confirm_deletecombination' && $confirm == 'yes'",
+			'htdocs/variants/combinations.php' => "confirm_deletecombination' && \$confirm == 'yes'",
 			'htdocs/admin/oauth.php' => "confirm_delete' && GETPOST('confirm') == 'yes'",
 		);
 		foreach ($handlers as $file => $expected) {
