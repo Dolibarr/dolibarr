@@ -2587,6 +2587,27 @@ class AccountLine extends CommonObjectLine
 	}
 
 	/**
+	 * Check that a transfer counterpart points back without conflicts.
+	 *
+	 * @return bool True for ordinary entries and unambiguous transfers
+	 */
+	public function hasValidTransferLink()
+	{
+		$peerid = $this->getTransferPeerId();
+		if ($peerid <= 0) {
+			return $peerid === 0;
+		}
+
+		$peer = new AccountLine($this->db);
+		if ($peer->fetch($peerid) <= 0 || $peer->getTransferPeerId() !== (int) $this->rowid) {
+			$this->error = 'ErrorBankTransferLink';
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
 	 * Delete both lines of an internal transfer in one transaction.
 	 * All checks are done on both lines before firing any delete trigger.
 	 *
@@ -2596,8 +2617,12 @@ class AccountLine extends CommonObjectLine
 	public function deleteTransferPair(User $user)
 	{
 		$id = (int) $this->rowid;
+		if ($id <= 0 || $this->fetch($id) <= 0) {
+			$this->error = 'ErrorBankTransferLink';
+			return -1;
+		}
 		$peerid = $this->getTransferPeerId();
-		if ($id <= 0 || $peerid <= 0) {
+		if ($peerid <= 0) {
 			$this->error = 'ErrorBankTransferLink';
 			return -1;
 		}
@@ -2642,12 +2667,12 @@ class AccountLine extends CommonObjectLine
 
 		$this->db->begin();
 
-		$result = $this->deleteSingleLine($user);
+		$result = $this->deleteSingleLine($user, 0, true);
 		if ($result <= 0) {
 			$this->db->rollback();
 			return $result;
 		}
-		$result = $peer->deleteSingleLine($user);
+		$result = $peer->deleteSingleLine($user, 0, true);
 		if ($result <= 0) {
 			$this->error = $peer->error;
 			$this->errors = $peer->errors;
@@ -2685,9 +2710,10 @@ class AccountLine extends CommonObjectLine
 	 *
 	 * @param	User		$user		User object that delete
 	 * @param	int<0,1>	$notrigger	1=Does not execute triggers, 0= execute triggers
+	 * @param	bool		$transferPair	Check reconciliation again at deletion time
 	 * @return	int			Return integer <0 if KO, >0 if OK
 	 */
-	private function deleteSingleLine($user, $notrigger = 0)
+	private function deleteSingleLine($user, $notrigger = 0, $transferPair = false)
 	{
 		$nbko = 0;
 
@@ -2747,9 +2773,15 @@ class AccountLine extends CommonObjectLine
 		}
 
 		$sql = "DELETE FROM ".MAIN_DB_PREFIX."bank WHERE rowid=".(int) $this->rowid;
+		if ($transferPair) {
+			$sql .= " AND rappro = 0";
+		}
 		dol_syslog(get_class($this)."::delete", LOG_DEBUG);
 		$result = $this->db->query($sql);
 		if (!$result) {
+			$nbko++;
+		} elseif ($transferPair && (int) $this->db->affected_rows($result) !== 1) {
+			$this->error = 'ErrorDeleteNotPossibleLineIsConsolidated';
 			$nbko++;
 		}
 
@@ -2883,8 +2915,8 @@ class AccountLine extends CommonObjectLine
 
 		$this->db->begin();
 
-		// Refuse to reconcile a line of an internal transfer whose counterpart is missing
-		if ($conciliated && $this->getTransferPeerId() < 0) {
+		// Refuse to reconcile a line of an internal transfer whose counterpart is missing or ambiguous
+		if ($conciliated && !$this->hasValidTransferLink()) {
 			$this->db->rollback();
 			return -1;
 		}
