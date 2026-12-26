@@ -701,7 +701,7 @@ class dolReceiptPrinter extends Printer
 			$this->template .= "{dol_cut_paper_full}";
 		}
 
-		$now = dol_now('tzuser');
+		$now = dol_now('gmt');
 		// Placeholders to replace with the actual value before further parsing (dol_value_xxx)
 		$this->template = str_replace('{dol_value_object_id}', (string) $object->id, $this->template);
 		$this->template = str_replace('{dol_value_object_ref}', $object->ref, $this->template);
