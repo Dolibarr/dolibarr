@@ -236,6 +236,18 @@ class modBanque extends DolibarrModules
 			'p.ref'=>'project', 'p.title'=>'project',
 			'v.fk_soc'=>'company', 's.nom'=>'company'
 		);
+		// Add multicurrency fields
+		if (isModEnabled('multicurrency')) {
+			$this->export_fields_array[$r]['v.multicurrency_code'] = 'Currency';
+			$this->export_fields_array[$r]['v.multicurrency_tx'] = 'CurrencyRate';
+			$this->export_fields_array[$r]['v.multicurrency_amount'] = 'MulticurrencyPaymentAmount';
+			$this->export_TypeFields_array[$r]['v.multicurrency_code'] = 'Text';
+			$this->export_TypeFields_array[$r]['v.multicurrency_tx'] = 'Numeric';
+			$this->export_TypeFields_array[$r]['v.multicurrency_amount'] = 'Numeric';
+			$this->export_entities_array[$r]['v.multicurrency_code'] = 'payment';
+			$this->export_entities_array[$r]['v.multicurrency_tx'] = 'payment';
+			$this->export_entities_array[$r]['v.multicurrency_amount'] = 'payment';
+		}
 		// Hide thirdparty fields if the option is not enabled
 		$keystounset = array();
 		if (!getDolGlobalString('BANK_VARIOUS_PAYMENT_USE_THIRDPARTY')) {
@@ -255,10 +267,111 @@ class modBanque extends DolibarrModules
 		$this->export_sql_end[$r] .= ' LEFT JOIN '.MAIN_DB_PREFIX."c_paiement as cp ON v.fk_typepayment = cp.id";
 		$this->export_sql_end[$r] .= ' LEFT JOIN '.MAIN_DB_PREFIX.'payment_various_extrafields as extra ON v.rowid = extra.fk_object';
 		$this->export_sql_end[$r] .= ' LEFT JOIN '.MAIN_DB_PREFIX.'societe as s ON v.fk_soc = s.rowid';
-		if (getDolGlobalString('BANK_VARIOUS_PAYMENT_USE_THIRDPARTY')) {
-			$this->export_sql_end[$r] .= ' WHERE v.entity IN (' . getEntity('payment_various') . ')';
-		}
+		$this->export_sql_end[$r] .= ' WHERE v.entity IN ('.getEntity('payment_various').')';
 		$this->export_sql_order[$r] = ' ORDER BY v.datep';
+
+		// Imports
+		//--------
+		$r = 0;
+
+		// Various Payment
+		$r++;
+		$this->import_code[$r] = $this->rights_class.'_'.$r;
+		$this->import_label[$r] = 'VariousPayments';
+		$this->import_icon[$r] = 'payment';
+		$this->import_permission[$r] = array(array('banque', 'modifier'));
+		$this->import_entities_array[$r] = array();
+		$this->import_tables_array[$r] = array('v' => MAIN_DB_PREFIX.'payment_various', 'extra' => MAIN_DB_PREFIX.'payment_various_extrafields');
+		$this->import_tables_creator_array[$r] = array('v' => 'fk_user_author');
+		$this->import_fields_array[$r] = array(
+			'v.label' => 'VariousPaymentLabel*',
+			'v.datev' => 'DateValue*',
+			'v.datep' => 'DateOperation*',
+			'v.num_payment' => 'ChequeOrTransferNumber',
+			'v.amount' => 'Amount*',
+			'v.sens' => 'Sens*',
+			'v.fk_typepayment' => 'PaymentMode*',
+			'v.accountancy_code' => 'AccountAccounting',
+			'v.subledger_account' => 'SubledgerAccount',
+			'v.note' => 'Note',
+			'v.datec' => 'DateCreation',
+			'v.fk_projet' => 'ProjectRef'
+		);
+		if (getDolGlobalString('BANK_VARIOUS_PAYMENT_USE_THIRDPARTY')) {
+			$this->import_fields_array[$r]['v.fk_soc'] = 'ThirdParty';
+		}
+		if (isModEnabled('multicurrency')) {
+			$this->import_fields_array[$r]['v.multicurrency_code'] = 'Currency';
+			$this->import_fields_array[$r]['v.multicurrency_tx'] = 'CurrencyRate';
+			$this->import_fields_array[$r]['v.multicurrency_amount'] = 'MulticurrencyPaymentAmount';
+		}
+		// Add extra fields
+		$import_extrafield_sample = array();
+		$keyforselect = 'payment_various';
+		$keyforelement = 'payment';
+		$keyforaliasextra = 'extra';
+		include DOL_DOCUMENT_ROOT.'/core/extrafieldsinimport.inc.php';
+		$this->import_fieldshidden_array[$r] = array('extra.fk_object' => 'lastrowid-'.MAIN_DB_PREFIX.'payment_various');
+		$this->import_regex_array[$r] = array(
+			'v.sens' => '^[01]$',
+			'v.fk_typepayment' => 'id@'.MAIN_DB_PREFIX.'c_paiement',
+			'v.fk_projet' => 'rowid@'.MAIN_DB_PREFIX.'projet'
+		);
+		if (getDolGlobalString('BANK_VARIOUS_PAYMENT_USE_THIRDPARTY')) {
+			$this->import_regex_array[$r]['v.fk_soc'] = 'rowid@'.MAIN_DB_PREFIX.'societe';
+		}
+		if (isModEnabled('multicurrency')) {
+			$this->import_regex_array[$r]['v.multicurrency_code'] = 'code@'.MAIN_DB_PREFIX.'multicurrency';
+		}
+		$import_sample = array(
+			'v.label' => 'Miscellaneous payment',
+			'v.datev' => '2026-01-01',
+			'v.datep' => '2026-01-01',
+			'v.num_payment' => '',
+			'v.amount' => '100',
+			'v.sens' => '0',
+			'v.fk_typepayment' => 'CHQ',
+			'v.accountancy_code' => '',
+			'v.subledger_account' => '',
+			'v.note' => '',
+			'v.datec' => '2026-01-01',
+			'v.fk_projet' => ''
+		);
+		if (getDolGlobalString('BANK_VARIOUS_PAYMENT_USE_THIRDPARTY')) {
+			$import_sample['v.fk_soc'] = '';
+		}
+		if (isModEnabled('multicurrency')) {
+			$import_sample['v.multicurrency_code'] = 'EUR';
+			$import_sample['v.multicurrency_tx'] = '1';
+			$import_sample['v.multicurrency_amount'] = '100';
+		}
+		$this->import_examplevalues_array[$r] = array_merge($import_sample, $import_extrafield_sample);
+		$this->import_updatekeys_array[$r] = array('v.label' => 'VariousPaymentLabel', 'v.datep' => 'DateOperation', 'v.amount' => 'Amount');
+		$this->import_convertvalue_array[$r] = array(
+			'v.fk_typepayment' => array(
+				'rule' => 'fetchidfromref',
+				'classfile' => '/compta/paiement/class/cpaiement.class.php',
+				'class' => 'Cpaiement',
+				'method' => 'fetch',
+				'element' => 'Cpaiement'
+			),
+			'v.fk_projet' => array(
+				'rule' => 'fetchidfromref',
+				'file' => '/projet/class/project.class.php',
+				'class' => 'Project',
+				'method' => 'fetch',
+				'element' => 'Project'
+			)
+		);
+		if (getDolGlobalString('BANK_VARIOUS_PAYMENT_USE_THIRDPARTY')) {
+			$this->import_convertvalue_array[$r]['v.fk_soc'] = array(
+				'rule' => 'fetchidfromref',
+				'file' => '/societe/class/societe.class.php',
+				'class' => 'Societe',
+				'method' => 'fetch',
+				'element' => 'ThirdParty'
+			);
+		}
 	}
 
 

@@ -36,6 +36,7 @@ successRateDelete=Rate deleted
 errorRateDelete=Error when deleting the rate
 successUpdateRate=Modification made
 ErrorUpdateRate=Error when changing the rate
+ErrorFailedToGetCurrencyRate=Failed to get currency rate for %s. Please check that the currency is configured with a valid rate.
 Codemulticurrency=currency code
 UpdateRate=change the rate
 CancelUpdate=cancel
