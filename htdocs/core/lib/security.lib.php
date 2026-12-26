@@ -761,11 +761,11 @@ function restrictedArea(User $user, $features, $object = 0, $tableandshare = '',
 					$deleteok = 0;
 				}
 			} elseif ($feature == 'paymentbybanktransfer') {
-				if (!$user->hasRight('paymentbybanktransfer', 'create')) {	// There is no delete permission
+				if (!$user->hasRight('paymentbybanktransfer', 'delete')) {
 					$deleteok = 0;
 				}
 			} elseif ($feature == 'prelevement') {
-				if (!$user->hasRight('prelevement', 'bons', 'creer')) {		// There is no delete permission
+				if (!$user->hasRight('prelevement', 'bons', 'delete')) {
 					$deleteok = 0;
 				}
 			} elseif (!empty($feature2)) {							// This is for permissions on 2 levels

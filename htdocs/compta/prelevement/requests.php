@@ -45,6 +45,7 @@ $langs->loadLangs(array('banks', 'categories', 'bills', 'companies', 'withdrawal
 
 // Get supervariables
 $action = GETPOST('action', 'aZ09');
+$confirm = GETPOST('confirm', 'alpha');
 
 $id = GETPOSTINT('id');
 $ref = GETPOST('ref', 'alpha');
@@ -90,14 +91,14 @@ if ($type == 'bank-transfer') {
 	$permissiontoadd = $user->hasRight('paymentbybanktransfer', 'create');
 	$permissiontosend = $user->hasRight('paymentbybanktransfer', 'send');
 	$permissiontocreditdebit = $user->hasRight('paymentbybanktransfer', 'debit');
-	$permissiontodelete = $user->hasRight('paymentbybanktransfer', 'read');
+	$permissiontodelete = $user->hasRight('paymentbybanktransfer', 'delete');
 } else {
 	$result = restrictedArea($user, 'prelevement', '', '', 'bons');
 
 	$permissiontoadd = $user->hasRight('prelevement', 'bons', 'creer');
 	$permissiontosend = $user->hasRight('prelevement', 'bons', 'send');
 	$permissiontocreditdebit = $user->hasRight('prelevement', 'bons', 'credit');
-	$permissiontodelete = $user->hasRight('prelevement', 'bons', 'read');
+	$permissiontodelete = $user->hasRight('prelevement', 'bons', 'delete');
 }
 
 
@@ -194,7 +195,7 @@ if (empty($reshook)) {
 		}
 	}
 
-	if ($action == 'confirm_delete' && $permissiontodelete) {
+	if ($action == 'confirm_delete' && $confirm == 'yes' && $permissiontodelete) {
 		$savtype = $object->type;
 		$object->oldcopy = dol_clone($object, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty
 		$res = $object->delete($user);
@@ -479,9 +480,9 @@ if ($id > 0 || $ref) {
 			}
 
 			if ($object->type == 'bank-transfer') {
-				print dolGetButtonAction($langs->trans("Delete"), $langs->trans("Delete"), 'delete', 'requests.php?action=delete&token='.newToken().'&id='.$object->id, '', $user->hasRight('paymentbybanktransfer', 'create'), array('attr' => array('class' => 'reposition')))."\n";
+				print dolGetButtonAction($langs->trans("Delete"), $langs->trans("Delete"), 'delete', 'requests.php?action=delete&token='.newToken().'&id='.$object->id, '', $permissiontodelete, array('attr' => array('class' => 'reposition')))."\n";
 			} else {
-				print dolGetButtonAction($langs->trans("Delete"), $langs->trans("Delete"), 'delete', 'requests.php?action=delete&token='.newToken().'&id='.$object->id, '', $user->hasRight('prelevement', 'bons', 'creer'), array('attr' => array('class' => 'reposition')))."\n";
+				print dolGetButtonAction($langs->trans("Delete"), $langs->trans("Delete"), 'delete', 'requests.php?action=delete&token='.newToken().'&id='.$object->id, '', $permissiontodelete, array('attr' => array('class' => 'reposition')))."\n";
 			}
 		}
 		print '</div>';
