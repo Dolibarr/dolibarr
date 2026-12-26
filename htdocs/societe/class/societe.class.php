@@ -5691,7 +5691,7 @@ class Societe extends CommonObject
 		}
 
 		if (!empty($late)) {
-			$today = dol_get_first_hour(dol_now('tzuser'));
+			$today = dol_get_first_hour(dol_now('gmt'), 'tzserver');
 			if (empty($invoice->date_lim_reglement) || $invoice->date_lim_reglement >= $today) {
 				return 0;
 			}
@@ -5723,7 +5723,7 @@ class Societe extends CommonObject
 		 $alreadypayed=price2num($paiement + $creditnotes + $deposits,'MT');
 		 $remaintopay=price2num($invoice->total_ttc - $paiement - $creditnotes - $deposits,'MT');
 		 */
-		$today = dol_get_first_hour(dol_now('tzuser')); // Returns today at 00:00 in the user's time zone
+		$today = dol_get_first_hour(dol_now('gmt'), 'tzserver'); // Returns today at 00:00 in the user's time zone
 
 		if ($mode == 'supplier') {
 			require_once DOL_DOCUMENT_ROOT.'/fourn/class/fournisseur.facture.class.php';
