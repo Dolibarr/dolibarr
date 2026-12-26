@@ -422,10 +422,10 @@ class SecurityTest extends CommonClassTest
 		$decodedstring = dol_string_onlythesehtmltags('<p class="x">text class=foo</p>'.$hugeimage, 1, 1, 1);
 		$this->assertSame('<p>text class=foo</p>'.str_replace(' class="big"', '', $hugeimage), $decodedstring, 'Function must not empty a content with a huge tag (test 5b)');
 
-		$decodedstring = dol_string_onlythesehtmltags('java&#115;cript:alert(1)', 1, 1, 1);
+		$decodedstring = dol_string_onlythesehtmltags('jav&#97;script:alert(1)', 1, 1, 1);
 		$this->assertSame('alert(1)', $decodedstring, 'Decimal entity obfuscated javascript: must be stripped');
 
-		$decodedstring = dol_string_onlythesehtmltags('java&#x73;cript:alert(1)', 1, 1, 1);
+		$decodedstring = dol_string_onlythesehtmltags('jav&#x61;script:alert(1)', 1, 1, 1);
 		$this->assertSame('alert(1)', $decodedstring, 'Hex entity obfuscated javascript: must be stripped');
 
 		$decodedstring = dol_string_onlythesehtmltags('&#0;text', 1, 1, 1);
