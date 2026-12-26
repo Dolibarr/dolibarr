@@ -581,6 +581,16 @@ IMG;
 		// Replace END<text:s/>xxx into END xxx
 		$this->contentXml = preg_replace('/\[!--\sEND<text:s[^>]>(row.[\S]*)\s--\]/sm', '[!-- END \\1 --]', $this->contentXml);
 
+		// Collect the names of the segments that are not row segments, to be able to detect conflicts of names later
+		$existingSegmentNames = array();
+		$matchesNames = array();
+		preg_match_all('/\[!--\sBEGIN\s(\S*)\s--\]/', $this->contentXml, $matchesNames);
+		foreach ($matchesNames[1] as $segmentName) {
+			if (!preg_match('/^row\./', $segmentName)) {
+				$existingSegmentNames[$segmentName] = true;
+			}
+		}
+
 		// Search all possible rows in the document
 		$reg1 = "#<table:table-row[^>]*>(.*)</table:table-row>#smU";
 		$matches = array();
@@ -591,7 +601,11 @@ IMG;
 			$matches2 = array();
 			if (preg_match($reg2, $matches[0][$i], $matches2)) {
 				$balise = str_replace('row.', '', $matches2[1]);
-				// Move segment tags around the row
+
+				// The stripped name is the one used by the application to address the segment, so it must be free
+				if (isset($existingSegmentNames[$balise])) {
+					throw new OdfException('Conflict of segment names into the ODT template: the row segment "'.$matches2[1].'" would use the name "'.$balise.'" that is already used by another segment.');
+				}				// Move segment tags around the row
 				$replace = array(
 					'[!-- BEGIN ' . $matches2[1] . ' --]'	=> '',
 					'[!-- END ' . $matches2[1] . ' --]'		=> '',
