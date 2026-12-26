@@ -58,6 +58,10 @@
  * @var int[] $toselect
  * @var int[] $arrayofselected
  * @var ?string $search_all
+ * @var ?string $param
+ * @var ?string $sortfield
+ * @var ?string $sortorder
+ * @var null|int|string $page
  */
 '
 @phan-var-force string $string
@@ -152,23 +156,28 @@ if ($massaction == 'preupdateprice'
  )) {
 	$formquestion = array();
 
-	$valuefield = '<div style="display: flex; align-items: center; justify-content: flex-end; padding-right: 150px">';
-	$valuefield .= '<input class="width50 right" type="text" name="pricerate" id="pricerate" min="-100" placeholder="0" value="" /> %';
-	$valuefield .= '</div>';
-
 	$formquestion[] = array(
 				'type' => 'other',
 				'name' => 'pricerate',
 				'label' => $langs->trans("Rate"),
-				'value' => $valuefield
+				'value' => '<input class="width50 right" type="text" name="pricerate" id="pricerate" placeholder="0" value="" autofocus /> %'
 			);
+
+	// The popup is submitted on its own, without the form of the list, so we must provide the selected records.
+	// If there is no popup (no javascript), the confirmation is inside the form of the list and the checkboxes are used.
+	if (!empty($conf->use_javascript_ajax) && empty($conf->dol_use_jmobile)) {
+		$formquestion[] = array('type' => 'hidden', 'name' => 'toselectids', 'value' => implode(',', $toselect), 'inputko' => 1);
+	}
 
 	$descConfirmPreUpdatePrice = $langs->trans("ConfirmUpdatePriceQuestion", count($toselect));
 	if (getDolGlobalString('PRODUIT_MULTIPRICES')) {
 		$descConfirmPreUpdatePrice = $langs->trans("ConfirmUpdatePriceQuestion", count($toselect) * getDolGlobalInt('PRODUIT_MULTIPRICES_LIMIT') .' ('.$langs->transnoentities('PricingRule').', '.$langs->transnoentities('MultiPricesNumPrices').')');
 	}
 
-	print $form->formconfirm($_SERVER["PHP_SELF"], $langs->trans("ConfirmUpdatePrice"), $descConfirmPreUpdatePrice, "updateprice", $formquestion, 1, 0, 200, 500, 1);
+	// Keep the filters, the sort order and the page of the list
+	$urlforconfirm = $_SERVER["PHP_SELF"].'?sortfield='.urlencode((string) $sortfield).'&sortorder='.urlencode((string) $sortorder).'&page='.((int) $page).$param;
+
+	print $form->formconfirm($urlforconfirm, $langs->trans("ConfirmUpdatePrice"), $descConfirmPreUpdatePrice, "updateprice", $formquestion, 1, 2, 0, 500, 1);
 }
 
 if ($massaction == 'presetsupervisor') {
