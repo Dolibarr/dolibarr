@@ -1,6 +1,6 @@
 # AGENTS.md (English Version)
 
-AGENTS.md version: 2.13 (any modification of this file must increase this version number)
+AGENTS.md version: 2.14 (any modification of this file must increase this version number)
 
 ## Objective
 
@@ -220,6 +220,7 @@ Before any modification, verify:
 ### Code check
 
 - If making a major change or adding an important function, add or update PHPUnit test files into `test/phpunit/` (check to have the entry into file `test/phpunit/AllTests.php`). Do not add a test when the change only suppresses a warning or modifies log messages: such changes do not alter the behavior and are checked by the existing test suite and code review.
+- Add PHPUnit tests only for server-side functions or methods. Do not add PHPUnit tests to validate screen behavior (UI rendering, page display, or user interaction); validate those behaviors with manual or dedicated UI tests instead.
 - PHPUnit tests must stay compatible with both PHPUnit 7.5 (used by the CI with PHP 7.2) and PHPUnit 9. Never use the MockBuilder methods `onlyMethods()` or `addMethods()`, they do not exist in PHPUnit 7.5: use `setMethods()` instead.
 - If code validation with `phpstan` is expected, you must add the parameter `-a dev/build/phpstan/bootstrap_action.php` to the phpstan command line. For example:
 	`phpstan analyse --no-progress -a dev/build/phpstan/bootstrap_action.php  [list_of_modified_file.php ...]`
