@@ -143,7 +143,7 @@ if (empty($reshook)) {
 	include DOL_DOCUMENT_ROOT.'/core/actions_changeselectedfields.inc.php';
 }
 
-if ($action == 'confirm_delete' && $user->hasRight('societe', 'contact', 'delete')) {
+if ($action == 'confirm_delete' && $confirm == 'yes' && $user->hasRight('societe', 'contact', 'delete')) {
 	$id = GETPOSTINT('id');
 	if ($id > 0 && $socid > 0) {
 		$contact = new Contact($db);

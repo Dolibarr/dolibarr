@@ -175,7 +175,7 @@ if ($action == 'update') {
 	}
 }
 
-if ($action == 'confirm_delete') {
+if ($action == 'confirm_delete' && GETPOST('confirm') == 'yes') {
 	$provider = GETPOST('provider', 'aZ09');
 	$label = GETPOST('label');
 
