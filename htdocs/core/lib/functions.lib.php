@@ -2485,8 +2485,8 @@ function dol_escape_json($stringtoescape)
 /**
  *  Returns text escaped for inclusion into a php string, build with double quotes " or '
  *
- *  @param      string		$stringtoescape		String to escape
- *  @param		int<1,2>	$stringforquotes	2=String for doublequotes, 1=String for simple quotes
+ *  @param      ?string		$stringtoescape		String to escape
+ *  @param		int<1,3>	$stringforquotes	2=String for doublequotes, 1=String for simple quotes (backslashes are removed and double quotes are replaced with simple quotes), 3=String for simple quotes with no loss of characters
  *  @return     string     		 				Escaped string for PHP content.
  */
 function dol_escape_php($stringtoescape, $stringforquotes = 2)
@@ -2505,6 +2505,9 @@ function dol_escape_php($stringtoescape, $stringforquotes = 2)
 		// $a='...' will give $ac='abc\\';phpcodedanger;
 		$stringtoescape = str_replace('\\', '', $stringtoescape);
 		return str_replace("'", "\'", str_replace('"', "'", $stringtoescape));
+	} elseif ($stringforquotes == 3) {
+		// The \ must be escaped before the ' so the value is restored unchanged when PHP reads the string
+		return str_replace("'", "\\'", str_replace('\\', '\\\\', $stringtoescape));
 	}
 
 	return 'Bad parameter for stringforquotes in dol_escape_php';
