@@ -1256,12 +1256,12 @@ if ($action == 'create') {
 		print '</td></tr>';
 	}
 
-	if (getDolGlobalString('COINTRACT_ASK_CONTRACT_REF_FOR_CUSTOMER_AT_CREATION')) {
+	if (getDolGlobalString('CONTRACT_ASK_CONTRACT_REF_FOR_CUSTOMER_AT_CREATION', getDolGlobalString('COINTRACT_ASK_CONTRACT_REF_FOR_CUSTOMER_AT_CREATION'))) {
 		// Ref customer
 		print '<tr><td>'.$langs->trans('RefCustomer').'</td>';
 		print '<td><input type="text" class="maxwidth150" name="ref_customer" id="ref_customer" value="'.dol_escape_htmltag(GETPOST('ref_customer', 'alpha')).'"></td></tr>';
 	}
-	if (getDolGlobalString('COINTRACT_ASK_CONTRACT_REF_FOR_SUPPLIER_AT_CREATION')) {
+	if (getDolGlobalString('CONTRACT_ASK_CONTRACT_REF_FOR_SUPPLIER_AT_CREATION', getDolGlobalString('COINTRACT_ASK_CONTRACT_REF_FOR_SUPPLIER_AT_CREATION'))) {
 		// Ref supplier
 		print '<tr><td>'.$langs->trans('RefSupplier').'</td>';
 		print '<td><input type="text" class="maxwidth150" name="ref_supplier" id="ref_supplier" value="'.dol_escape_htmltag(GETPOST('ref_supplier', 'alpha')).'"></td></tr>';
