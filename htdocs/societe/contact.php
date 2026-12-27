@@ -143,7 +143,7 @@ if (empty($reshook)) {
 	include DOL_DOCUMENT_ROOT.'/core/actions_changeselectedfields.inc.php';
 }
 
-if ($action == 'confirm_delete' && $user->hasRight('societe', 'contact', 'delete')) {
+if ($action == 'confirm_delete' && $confirm == 'yes' && $user->hasRight('societe', 'contact', 'delete')) {
 	$id = GETPOSTINT('id');
 	if ($id > 0 && $socid > 0) {
 		$contact = new Contact($db);
@@ -227,7 +227,7 @@ if ($action != 'presend') {
 }
 if ($action == 'delete') {
 	$formconfirm = $form->formconfirm(
-		$_SERVER["PHP_SELF"].'?id='.GETPOST('id').'&socid='.$object->id,
+		$_SERVER["PHP_SELF"].'?id='.GETPOSTINT('id').'&socid='.$object->id,
 		$langs->trans('Delete'),
 		$langs->trans('ConfirmDeleteContact', GETPOST('id', 'alpha')),
 		'confirm_delete',
