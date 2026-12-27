@@ -1914,10 +1914,15 @@ function PrintBox(id, action) {
 	return true;
 }
 
-/* Open the popup of the receipt to allow printing */
+/* Print the receipt with the native app bridge or open the browser popup */
 function PrintByBrowser(id, gift) {
 	console.log("Call PrintByBrowser() to generate the receipt.");
-	$.colorbox({href:"receipt.php?facid="+id+"&gift="+gift, width:"40%", height:"90%", transition:"none", iframe:"true", title:<?php echo "'".dol_escape_js($langs->trans("PrintTicket"))."'" ; ?>});
+	var receiptUrl = "receipt.php?facid="+id+"&gift="+gift;
+	if (typeof window.HTMLOUT !== "undefined" && typeof window.HTMLOUT.printReceipt !== "undefined") {
+		window.HTMLOUT.printReceipt(receiptUrl);
+	} else {
+		$.colorbox({href:receiptUrl, width:"40%", height:"90%", transition:"none", iframe:"true", title:<?php echo "'".dol_escape_js($langs->trans("PrintTicket"))."'" ; ?>});
+	}
 	return true;
 }
 
