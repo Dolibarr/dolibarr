@@ -1367,6 +1367,10 @@ class ModeleImports
 										$error++;
 									}
 								} elseif ($objimport->array_import_convertvalue[0][$val]['rule'] == 'numeric') {
+									// A single comma is a decimal separator, regardless of the user's locale.
+									if (preg_match('/^[+-]?(?:[0-9]+(?:,[0-9]*)?|,[0-9]+)$/', trim((string) $newval))) {
+										$newval = str_replace(',', '.', trim((string) $newval));
+									}
 									$newval = price2num($newval);
 								} elseif ($objimport->array_import_convertvalue[0][$val]['rule'] == 'accountingaccount') {
 									if (!getDolGlobalString('ACCOUNTING_MANAGE_ZERO')) {

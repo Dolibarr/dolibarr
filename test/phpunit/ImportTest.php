@@ -71,6 +71,54 @@ if (! defined("NOLOGIN")) {
 class ImportTest extends CommonClassTest
 {
 	/**
+	 * Numeric import fields accept decimal commas and points under either locale.
+	 *
+	 * @return void
+	 */
+	public function testImportDecimalSeparators()
+	{
+		global $conf, $langs, $tablewithentity_cache;
+
+		require_once DOL_DOCUMENT_ROOT.'/core/modules/import/modules_import.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/core/db/mysqli.class.php';
+
+		$savedlangs = $langs;
+		$savedcache = $tablewithentity_cache;
+		try {
+			foreach (array('en_US', 'de_DE') as $locale) {
+				$langs = new Translate('', $conf);
+				$langs->setDefaultLang($locale);
+				$langs->load('main');
+				foreach (array('0,25' => '0.25', '0.25' => '0.25', '-0,25' => '-0.250', '-0.25' => '-0.250', '12,345' => '12.345', '12.345' => '12.345', '0' => '0') as $value => $expected) {
+					$value = (string) $value;
+					$database = $this->getMockBuilder(DoliDBMysqli::class)->disableOriginalConstructor()->setMethods(array('query', 'escape', 'last_insert_id'))->getMock();
+					$database->method('escape')->willReturnArgument(0);
+					$database->method('last_insert_id')->willReturn(1);
+					$database->expects($this->once())->method('query')->with($this->stringContains("VALUES('".$expected."', '".$expected."', 'decimal-test')"))->willReturn(true);
+					$tablewithentity_cache = array('test_decimal_import' => 0);
+					$descriptor = (object) array(
+						'array_import_tables' => array(array('p' => 'test_decimal_import')),
+						'array_import_fields' => array(array('p.weight' => 'Weight', 'p.cost_price' => 'CostPrice')),
+						'array_import_convertvalue' => array(array('p.weight' => array('rule' => 'numeric'), 'p.cost_price' => array('rule' => 'numeric'))),
+						'array_import_regex' => array(array()),
+						'array_import_fieldshidden' => array(array()),
+						'array_import_tables_creator' => array(array()),
+					);
+					$importer = new ModeleImports();
+					$importer->db = $database;
+					$importer->importissimulation = 1;
+					$record = array(array('val' => $value, 'type' => 1), array('val' => $value, 'type' => 1));
+					$this->assertGreaterThanOrEqual(0, $importer->import_insert($record, array(1 => 'p.weight', 2 => 'p.cost_price'), $descriptor, 2, 'decimal-test', array()));
+					$this->assertSame(array(), $importer->errors);
+				}
+			}
+		} finally {
+			$langs = $savedlangs;
+			$tablewithentity_cache = $savedcache;
+		}
+	}
+
+	/**
 	 * Test profile decoding and validation for static values.
 	 *
 	 * @return void
