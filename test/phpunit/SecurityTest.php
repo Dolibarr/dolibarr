@@ -58,6 +58,7 @@ require_once dirname(__FILE__).'/../../htdocs/main.inc.php';	// We force include
 require_once dirname(__FILE__).'/../../htdocs/core/lib/security.lib.php';
 require_once dirname(__FILE__).'/../../htdocs/blockedlog/lib/securitycore.lib.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/security2.lib.php';
+require_once dirname(__FILE__).'/../../htdocs/core/lib/files.lib.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
 if (empty($user->id)) {
@@ -421,6 +422,15 @@ class SecurityTest extends CommonClassTest
 		$hugeimage = '<img class="big" src="data:image/png;base64,'.str_repeat('A', 2000000).'">';
 		$decodedstring = dol_string_onlythesehtmltags('<p class="x">text class=foo</p>'.$hugeimage, 1, 1, 1);
 		$this->assertSame('<p>text class=foo</p>'.str_replace(' class="big"', '', $hugeimage), $decodedstring, 'Function must not empty a content with a huge tag (test 5b)');
+
+		$decodedstring = dol_string_onlythesehtmltags('jav&#97;script:alert(1)', 1, 1, 1);
+		$this->assertSame('alert(1)', $decodedstring, 'Decimal entity obfuscated javascript: must be stripped');
+
+		$decodedstring = dol_string_onlythesehtmltags('jav&#x61;script:alert(1)', 1, 1, 1);
+		$this->assertSame('alert(1)', $decodedstring, 'Hex entity obfuscated javascript: must be stripped');
+
+		$decodedstring = dol_string_onlythesehtmltags('&#0;text', 1, 1, 1);
+		$this->assertSame('&#0;text', $decodedstring, 'Null numeric entity must not trigger warning or be decoded');
 
 		return 0;
 	}
@@ -1962,6 +1972,12 @@ class SecurityTest extends CommonClassTest
 		print __METHOD__." result=".$result."\n";
 		$this->assertEquals('alert("hello")', $result, 'Test js sanitizing without tidy');
 
+		$result = dol_htmlwithnojs('<img src="x"/oncustom=alert(1)>', 1, 'restricthtml');
+		$this->assertStringNotContainsStringIgnoringCase('oncustom=', $result, 'Slash-separated event handler must be stripped');
+
+		$result = dol_htmlwithnojs('<a href="https://example.com/only=1">link</a>', 1, 'restricthtml');
+		$this->assertStringContainsString('https://example.com/only=1', $result, 'URL containing /on*= inside href must not be corrupted');
+
 		$conf->global->MAIN_RESTRICTHTML_ONLY_VALID_HTML = $sav1;
 		$conf->global->MAIN_RESTRICTHTML_ONLY_VALID_HTML_TIDY = $sav2;
 
@@ -2333,6 +2349,69 @@ class SecurityTest extends CommonClassTest
 		// The enrollment must not stay in database once the user is deleted
 		$this->assertGreaterThan(0, $newuser->delete($user), 'Deletion of user has failed: '.$newuser->error);
 		$this->assertNull(dolTotpGetEnrollment($db, $newuser->id), 'The enrollment must be deleted with the user');
+
+		return 0;
+	}
+
+	/**
+	 * testEncodeDecodeDbPassConfWithQuote
+	 *
+	 * A database password containing a single quote or a backslash must survive
+	 * encodedecode_dbpassconf() unchanged and keep conf.php valid PHP.
+	 *
+	 * @return  void
+	 */
+	public function testEncodeDecodeDbPassConfWithQuote()
+	{
+		// Work on a temporary file, the conf.php of the instance must never be modified by a test
+		$conffile = self::getTempDir().'/securitytest-conf-'.getmypid().'.php';
+		$realconffile = DOL_DOCUMENT_ROOT.'/conf/conf.php';
+		$original = file_get_contents($realconffile);
+		$this->assertNotFalse($original);
+
+		try {
+			file_put_contents($conffile, "<?php\n\$dolibarr_main_db_pass='pa\\'ss\\\\back';\n");
+			$this->assertEquals(1, encodedecode_dbpassconf(0, $conffile));
+			$result = file_get_contents($conffile);
+			$this->assertStringContainsString("\$dolibarr_main_db_pass='pa\\'ss\\\\back';", (string) $result);
+
+			// Encrypt then decrypt: the password must be the same at the end
+			$this->assertEquals(1, encodedecode_dbpassconf(1, $conffile));
+			$this->assertStringContainsString("\$dolibarr_main_db_pass='dolcrypt:", (string) file_get_contents($conffile));
+			$this->assertEquals(1, encodedecode_dbpassconf(0, $conffile));
+			$this->assertEquals($result, file_get_contents($conffile));
+		} finally {
+			dol_delete_file($conffile, 0, 0, 1);
+		}
+
+		$this->assertEquals($original, file_get_contents($realconffile), 'The conf.php of the instance must not be modified');
+	}
+
+	/**
+	 * testConfirmDeleteHandlersRequireConfirmation
+	 *
+	 * The confirm_delete handlers below must not delete on a single
+	 * request: they require the confirmation step (confirm == 'yes'),
+	 * as the other card pages do.
+	 *
+	 * @return	int
+	 */
+	public function testConfirmDeleteHandlersRequireConfirmation()
+	{
+		$handlers = array(
+			'htdocs/societe/contact.php' => "confirm_delete' && \$confirm == 'yes'",
+			'htdocs/salaries/card.php' => "confirm_delete' && \$confirm == 'yes'",
+			'htdocs/compta/cashcontrol/cashcontrol_card.php' => "confirm_delete' && GETPOST('confirm') == 'yes'",
+			'htdocs/accountancy/bookkeeping/card.php' => 'confirm_delete" && $confirm == \'yes\'',
+			'htdocs/adherents/type.php' => "confirm_delete' && GETPOST('confirm') == 'yes'",
+			'htdocs/variants/combinations.php' => "confirm_deletecombination' && \$confirm == 'yes'",
+			'htdocs/admin/oauth.php' => "confirm_delete' && GETPOST('confirm') == 'yes'",
+		);
+		foreach ($handlers as $file => $expected) {
+			$content = file_get_contents(dirname(__FILE__).'/../../'.$file);
+			$this->assertNotFalse($content, 'Can not read '.$file);
+			$this->assertStringContainsString($expected, $content, $file.' must require confirm == yes before deleting');
+		}
 
 		return 0;
 	}
