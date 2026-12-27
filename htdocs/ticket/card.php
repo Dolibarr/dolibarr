@@ -269,6 +269,29 @@ if (empty($reshook)) {
 			$object->fk_project = GETPOSTINT('projectid');
 			$object->fk_contract = GETPOSTISSET('contractid') ? GETPOSTINT('contractid') : GETPOSTINT('contratid');
 
+			// Security: an external user can only create or update a ticket of his own company,
+			// cannot choose the assigned internal user, and can link the ticket only to a project
+			// or a contract of his own company (the user interface already hides these fields)
+			if ($user->socid > 0) {
+				$object->fk_soc = $user->socid;
+				$fk_user_assign = 0;
+				$object->fk_user_assign = 0;
+				if ($object->fk_project > 0) {
+					dol_include_once('projet/class/project.class.php');
+					$projecttmp = new Project($db);
+					if ($projecttmp->fetch($object->fk_project) <= 0 || $projecttmp->socid != $user->socid) {
+						$object->fk_project = 0;
+					}
+				}
+				if ($object->fk_contract > 0) {
+					dol_include_once('contrat/class/contrat.class.php');
+					$contracttmp = new Contrat($db);
+					if ($contracttmp->fetch($object->fk_contract) <= 0 || $contracttmp->socid != $user->socid) {
+						$object->fk_contract = 0;
+					}
+				}
+			}
+
 			if ($fk_user_assign > 0) {
 				$object->fk_user_assign = $fk_user_assign;
 				$object->status = $object::STATUS_ASSIGNED;
@@ -321,7 +344,17 @@ if (empty($reshook)) {
 					}
 
 					if ($projectid > 0) {
-						$object->setProject($projectid);
+						// Security: an external user can link the ticket only to a project of his own company
+						if ($user->socid > 0) {
+							dol_include_once('projet/class/project.class.php');
+							$projecttmp = new Project($db);
+							if ($projecttmp->fetch($projectid) <= 0 || $projecttmp->socid != $user->socid) {
+								$projectid = 0;
+							}
+						}
+						if ($projectid > 0) {
+							$object->setProject($projectid);
+						}
 					}
 
 					// Auto mark as read if created from backend
@@ -383,7 +416,7 @@ if (empty($reshook)) {
 	}
 
 	// Assign to someone
-	if ($action == "assign_user" && GETPOST('btn_assign_user', 'alpha') && $permissiontomanage) {
+	if ($action == "assign_user" && GETPOST('btn_assign_user', 'alpha') && $permissiontomanage && empty($user->socid)) {	// Security: an external user cannot assign the ticket to an internal user
 		$object->fetch(0, '', GETPOST("track_id", 'alpha'));
 		$useroriginassign = $object->fk_user_assign;
 		$usertoassign = GETPOSTINT('fk_user_assign');
@@ -524,7 +557,7 @@ if (empty($reshook)) {
 	}
 
 	// Set parent company
-	if ($action == 'set_thirdparty' && $permissiontoadd) {
+	if ($action == 'set_thirdparty' && $permissiontoadd && empty($user->socid)) {	// Security: an external user cannot move the ticket to another company
 		if ($object->fetch(GETPOSTINT('id'), '', GETPOST('track_id', 'alpha')) >= 0) {
 			$result = $object->setCustomer(GETPOSTINT('editcustomer'));
 			$url = $_SERVER["PHP_SELF"] . '?track_id=' . GETPOST('track_id', 'alpha');
@@ -598,7 +631,7 @@ if (empty($reshook)) {
 				}
 			}
 		}
-	} elseif ($action == 'classin' && $permissiontoadd) {
+	} elseif ($action == 'classin' && $permissiontoadd && empty($user->socid)) {	// Security: an external user cannot link the ticket to a project
 		// Categorisation dans projet
 		if ($object->fetch(GETPOSTINT('id'), '', GETPOST('track_id', 'alpha')) >= 0) {
 			$object->setProject($projectid);
@@ -606,7 +639,7 @@ if (empty($reshook)) {
 			header("Location: " . $url);
 			exit();
 		}
-	} elseif ($action == 'setcontract' && $permissiontoadd) {
+	} elseif ($action == 'setcontract' && $permissiontoadd && empty($user->socid)) {	// Security: an external user cannot link the ticket to a contract
 		// Categorisation dans contrat
 		if ($object->fetch(GETPOSTINT('id'), '', GETPOST('track_id', 'alpha')) >= 0) {
 			$object->setContract(GETPOSTINT('contractid'));
