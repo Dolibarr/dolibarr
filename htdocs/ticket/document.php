@@ -120,7 +120,7 @@ if ($reshook < 0) {
 }
 
 // Set parent company
-if ($action == 'set_thirdparty' && $user->hasRight('ticket', 'write')) {
+if ($action == 'set_thirdparty' && $user->hasRight('ticket', 'write') && empty($user->socid)) {	// Security: an external user cannot move the ticket to another company
 	if ($object->fetch(GETPOSTINT('id'), '', GETPOST('track_id', 'alpha')) >= 0) {
 		$result = $object->setCustomer(GETPOSTINT('editcustomer'));
 		$url = $_SERVER["PHP_SELF"].'?track_id='.GETPOST('track_id', 'alpha');
