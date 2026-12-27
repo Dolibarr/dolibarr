@@ -26,6 +26,9 @@
  *      \brief      Pages of import Wizard
  */
 
+if (isset($_POST['action']) && $_POST['action'] === 'savemapping' && !defined('NOTOKENRENEWAL')) {
+	define('NOTOKENRENEWAL', 1);
+}
 require_once '../main.inc.php';
 /**
  * @var Conf $conf
@@ -223,7 +226,11 @@ if ($action == 'deleteprof' && $user->hasRight('import', 'run')) {
 
 // Save import config to database
 if ($action == 'add_import_model' && $user->hasRight('import', 'run')) {
-	if ($import_name) {
+	$staticmappings = isset($_SESSION['dol_import_static_mappings']) && is_array($_SESSION['dol_import_static_mappings']) ? $_SESSION['dol_import_static_mappings'] : array();
+	$mappingerror = import_validate_mapping($array_match_file_to_database, $staticmappings, $objimport->array_import_fields[0]);
+	if ($mappingerror) {
+		setEventMessages($langs->trans($mappingerror), null, 'errors');
+	} elseif ($import_name) {
 		// Set save string
 		$hexa = '';
 		foreach ($array_match_file_to_database as $key => $val) {
@@ -232,13 +239,21 @@ if ($action == 'add_import_model' && $user->hasRight('import', 'run')) {
 			}
 			$hexa .= $key.'='.$val;
 		}
+		if ($staticmappings) {
+			$hexa = json_encode(array('version' => 1, 'columns' => $array_match_file_to_database, 'static' => $staticmappings), JSON_UNESCAPED_UNICODE);
+		}
 
 		$objimport->model_name = $import_name;
 		$objimport->datatoimport = $datatoimport;
-		$objimport->hexa = $hexa;
 		$objimport->fk_user = (GETPOST('visibility', 'aZ09') == 'all' ? 0 : $user->id);
 
-		$result = $objimport->create($user);
+		$result = -1;
+		if ($hexa === false || strlen($hexa) > 65535) {
+			$objimport->error = $langs->trans("ImportProfileTooLarge");
+		} else {
+			$objimport->hexa = $hexa;
+			$result = $objimport->create($user);
+		}
 		if ($result >= 0) {
 			setEventMessages($langs->trans("ImportModelSaved", $objimport->model_name), null, 'mesgs');
 			$import_name = '';
@@ -301,24 +316,50 @@ if ($step == 3 && $action == 'select_model' && $user->hasRight('import', 'run'))
 	$_SESSION["dol_array_match_file_to_database"] = '';
 	$serialized_array_match_file_to_database = '';
 	$array_match_file_to_database = array();
+	$_SESSION['dol_import_static_mappings'] = array();
 
 	// Load model from $importmodelid and set $array_match_file_to_database
 	// and $_SESSION["dol_array_match_file_to_database"]
 	$result = $objimport->fetch($importmodelid);
-	if ($result > 0) {
-		$serialized_array_match_file_to_database = $objimport->hexa;
-		$fieldsarray = explode(',', $serialized_array_match_file_to_database);
-		foreach ($fieldsarray as $elem) {
-			$tabelem = explode('=', $elem);
-			$key = $tabelem[0];
-			$val = $tabelem[1];
-			if ($key && $val) {
-				$array_match_file_to_database[$key] = $val;
-			}
+	if ($result > 0 && $objimport->datatoimport === $datatoimport && (getDolGlobalString('EXPORTS_SHARE_MODELS') || (int) $objimport->fk_user === 0 || (int) $objimport->fk_user === (int) $user->id)) {
+		$mapping = import_decode_mapping($objimport->hexa);
+		$mappingerror = ($mapping === false ? 'ImportInvalidProfile' : import_validate_mapping($mapping['columns'], $mapping['static'], $objimport->array_import_fields[0]));
+		if ($mappingerror) {
+			setEventMessages($langs->trans($mappingerror), null, 'errors');
+		} else {
+			$array_match_file_to_database = $mapping['columns'];
+			$_SESSION['dol_import_static_mappings'] = $mapping['static'];
+		}
+		$serialized_array_match_file_to_database = '';
+		foreach ($array_match_file_to_database as $key => $val) {
+			$serialized_array_match_file_to_database .= ($serialized_array_match_file_to_database ? ',' : '').$key.'='.$val;
 		}
 		$_SESSION["dol_array_match_file_to_database"] = $serialized_array_match_file_to_database;
 		$_SESSION['dol_array_match_file_to_database_select'] = $_SESSION["dol_array_match_file_to_database"];
+	} else {
+		setEventMessages($langs->trans("ImportInvalidProfile"), null, 'errors');
 	}
+}
+if ($action == 'savemapping' && $user->hasRight('import', 'run')) {
+	$rawmapping = GETPOST('mapping', 'none', 2);
+	$mapping = is_string($rawmapping) ? import_decode_mapping($rawmapping) : false;
+	$error = '';
+	if ($mapping === false) {
+		$error = 'ImportInvalidProfile';
+	} elseif (GETPOSTINT('validate')) {
+		$error = import_validate_mapping($mapping['columns'], $mapping['static'], $objimport->array_import_fields[0]);
+	}
+	if (!$error) {
+		$entries = array();
+		foreach ($mapping['columns'] as $key => $target) {
+			$entries[] = $key.'='.$target;
+		}
+		$_SESSION['dol_array_match_file_to_database_select'] = implode(',', $entries);
+		$_SESSION['dol_import_static_mappings'] = $mapping['static'];
+	}
+	header('Content-Type: application/json');
+	echo json_encode(array('ok' => !$error, 'error' => $error ? $langs->trans($error) : ''));
+	exit;
 }
 if ($action == 'saveselectorder' && $user->hasRight('import', 'run')) {
 	// Save the position of the fields
@@ -337,6 +378,24 @@ if ($action == 'saveselectorder' && $user->hasRight('import', 'run')) {
 	exit(0);
 }
 
+if (($step == 4 || $step == 5) && $datatoimport) {
+	$staticmappings = isset($_SESSION['dol_import_static_mappings']) && is_array($_SESSION['dol_import_static_mappings']) ? $_SESSION['dol_import_static_mappings'] : array();
+	$mappingerror = import_validate_mapping($array_match_file_to_database, $staticmappings, $objimport->array_import_fields[0]);
+	if ($mappingerror) {
+		setEventMessages($langs->trans($mappingerror), null, 'errors');
+		$redirect = $_SERVER['PHP_SELF'].'?step=3&datatoimport='.urlencode($datatoimport).'&format='.urlencode($format).'&filetoimport='.urlencode($filetoimport).'&excludefirstline='.urlencode($excludefirstline).'&endatlinenb='.urlencode($endatlinenb).'&separator='.urlencode($separator).'&enclosure='.urlencode($enclosure);
+		header('Location: '.$redirect);
+		exit;
+	}
+	$mappingforsimulation = array('dataset' => $datatoimport, 'file' => $filetoimport, 'columns' => $array_match_file_to_database, 'static' => $staticmappings);
+	if ($step == 5 && ($staticmappings || !empty($_SESSION['dol_import_simulated_mapping']['static'])) && (!isset($_SESSION['dol_import_simulated_mapping']) || $_SESSION['dol_import_simulated_mapping'] !== $mappingforsimulation)) {
+		setEventMessages($langs->trans("ImportMappingNeedsSimulation"), null, 'errors');
+		$redirect = $_SERVER['PHP_SELF'].'?step=4&datatoimport='.urlencode($datatoimport).'&format='.urlencode($format).'&filetoimport='.urlencode($filetoimport).'&excludefirstline='.urlencode($excludefirstline).'&endatlinenb='.urlencode($endatlinenb).'&separator='.urlencode($separator).'&enclosure='.urlencode($enclosure);
+		header('Location: '.$redirect);
+		exit;
+	}
+}
+
 
 /*
  * View
@@ -351,6 +410,8 @@ if ($step == 1 || !$datatoimport) {
 	$array_match_file_to_database = array();
 	$_SESSION["dol_array_match_file_to_database"] = '';
 	$_SESSION["dol_array_match_file_to_database_select"] = '';
+	$_SESSION['dol_import_static_mappings'] = array();
+	unset($_SESSION['dol_import_simulated_mapping']);
 
 	$param = '';
 	if ($excludefirstline) {
@@ -822,13 +883,14 @@ if ($step == 3 && $datatoimport) {
 	//var_dump($array_match_file_to_database);
 
 
+	$staticmappings = isset($_SESSION['dol_import_static_mappings']) && is_array($_SESSION['dol_import_static_mappings']) ? $_SESSION['dol_import_static_mappings'] : array();
 	$initialloadofstep4 = false;
-	if (empty($_SESSION['dol_array_match_file_to_database_select'])) {
+	if (empty($_SESSION['dol_array_match_file_to_database_select']) && !$staticmappings) {
 		$initialloadofstep4 = true;
 	}
 
 	// Is it a first time in page (if yes, we must initialize array_match_file_to_database)
-	if (count($array_match_file_to_database) == 0) {
+	if (count($array_match_file_to_database) == 0 && !$staticmappings) {
 		// This is first input in screen, we need to define
 		// $array_match_file_to_database
 		// $serialized_array_match_file_to_database
@@ -1097,7 +1159,15 @@ if ($step == 3 && $datatoimport) {
 
 	print "</div>\n";
 	print "<!-- End box left container -->\n";
-
+	print '<div id="import-static-values">';
+	foreach ($staticmappings as $row) {
+		print '<div class="import-static-value" style="height:32px"><input type="text" class="minwidth300 marginleftonly" value="'.dol_escape_htmltag($row['value']).'" aria-label="'.dol_escape_htmltag($langs->trans("ImportStaticValue")).'"></div>';
+	}
+	print '</div>';
+	if (!empty($conf->use_javascript_ajax)) {
+		print '<button type="button" class="button" id="add-import-static">'.$langs->trans("ImportAddStaticValue").'</button>';
+		print '<div id="import-mapping-error" class="error" role="alert" style="display:none"></div>';
+	}
 
 	print '</td><td width="50%" class="nopaddingrightimp">';
 
@@ -1220,6 +1290,7 @@ if ($step == 3 && $datatoimport) {
 			$htmltext .= $langs->trans("InformationOnTargetTables").': &nbsp; <b>'.$tablename."->".preg_replace('/^.*\./', '', $tmpcode)."</b>";
 
 			$labelhtml = $label.' '.$form->textwithpicto('', $htmltext, 1, 'help', '', 1);
+			$optionsall[$tmpcode]['html'] = $labelhtml;
 
 
 			$selectforline .= '<option value="'.$tmpcode.'"';
@@ -1298,7 +1369,18 @@ if ($step == 3 && $datatoimport) {
 		print '</tr>';
 		$i++;
 	}
+	print '<tbody id="import-static-targets">';
+	foreach ($staticmappings as $row) {
+		print '<tr style="height:32px" class="import-static-target"><td class="nowraponall hideonsmartphone">=&gt; </td><td class="nowraponall">';
+		print '<select class="targetselectchange import-static-select minwidth300"><option value="-1">&nbsp;</option>';
+		foreach ($optionsall as $targetcode => $target) {
+			print '<option value="'.dol_escape_htmltag($targetcode).'"'.($row['target'] === $targetcode ? ' selected' : '').(isset($target['html']) ? ' data-html="'.dol_escape_htmltag($target['html']).'"' : '').'>'.dol_escape_htmltag($target['label'].($target['required'] ? '*' : '')).'</option>';
+		}
+		print '</select> <button type="button" class="button remove-import-static" aria-label="'.dol_escape_htmltag($langs->trans("ImportRemoveStaticValue")).'">'.img_delete().'</button></td></tr>';
+	}
+	print '</tbody>';
 	print '</table>';
+	print ajax_combobox('.import-static-select:not(.select2-hidden-accessible):not(span)');
 
 	print '</td></tr>';
 
@@ -1317,6 +1399,7 @@ if ($step == 3 && $datatoimport) {
 		print 'var arrayofselectedvalues = [];'."\n";
 		print 'var arrayoftargetfields = [];'."\n";
 		print 'var arrayoftargetmandatoryfields = [];'."\n";
+		print 'var importMappingQueue = $.Deferred().resolve().promise();'."\n";
 
 		// Loop on $fieldstarget (seems sorted by 'position') to store php array into javascript array
 		$tmpi = 0;
@@ -1369,12 +1452,12 @@ if ($step == 3 && $datatoimport) {
 		print '}'."\n";
 
 		// Function to save the selection in database
-		print 'function saveSelection() {'."\n";
+		print 'function saveSelection(validate) {'."\n";
 		//print '		console.log(arrayofselectedvalues);'."\n";
 		print '		arrayselectedfields = [];'."\n";
 		print '		arrayselectedfields.push(0);'."\n";
 
-		print '     $.each( arrayofselectedvalues, function( key, value ) {'."\n";
+		print '     $.each( arrayofselectedvalues.slice(0, '.count($fieldssource).'), function( key, value ) {'."\n";
 		print '         if (value != -1) {'."\n";
 		print '				arrayselectedfields.push(value);'."\n";
 		print '			} else {'."\n";
@@ -1382,15 +1465,17 @@ if ($step == 3 && $datatoimport) {
 		print '			}'."\n";
 		print '		});'."\n";
 
-		print "		$.ajax({\n";
-		print "			type: 'POST',\n";
-		print "			dataType: 'json',\n";
-		print "			url: '".dol_escape_js($_SERVER["PHP_SELF"])."?action=saveselectorder&token=".newToken()."',\n";
-		print "			data: 'selectorder='+arrayselectedfields.toString(),\n";
-		print "			success: function(){\n";
-		print "				console.log('The selected fields have been saved into '+arrayselectedfields.toString());\n";
-		print "			},\n";
-		print '		});'."\n";
+		print '        var columns = {}, staticRows = [];'."\n";
+		print '        $.each(arrayselectedfields, function(key, value) { if (key && value !== 0) columns[key] = value; });'."\n";
+		print '        $("#import-static-targets .import-static-target").each(function(index) {'."\n";
+		print '            var target = $(this).find("select").val(), value = $("#import-static-values .import-static-value").eq(index).find("input").val();'."\n";
+		print '            staticRows.push({target: target, value: value});'."\n";
+		print '            if (target !== "-1" && value !== "") arrayselectedfields.push(target);'."\n";
+		print '        });'."\n";
+		print '        var mapping = JSON.stringify({version: 1, columns: columns, static: staticRows});'."\n";
+		print '        var send = function() { return $.ajax({type: "POST", dataType: "json", url: '.json_encode($_SERVER["PHP_SELF"]).', data: {action: "savemapping", token: '.json_encode(currentToken()).', step: 3, datatoimport: '.json_encode($datatoimport).', mapping: mapping, validate: validate ? 1 : 0}}).then(function(result) { if (!result.ok) return $.Deferred().reject(result.error).promise(); return result; }); };'."\n";
+		print '        importMappingQueue = importMappingQueue.then(send, send);'."\n";
+		print '        importMappingQueue.then(function() { $("#import-mapping-error").text("").hide(); }, function(error) { $("#import-mapping-error").text(typeof error === "string" && error ? error : '.json_encode($langs->trans("ImportMappingSaveFailed")).').show(); });'."\n";
 
 		// Now we loop on all target fields that are mandatory to show if they are not mapped yet.
 		print '     console.log("arrayselectedfields");';
@@ -1414,10 +1499,11 @@ if ($step == 3 && $datatoimport) {
 					}
 		";
 
+		print '        return importMappingQueue;'."\n";
 		print '}'."\n";
 
 		// If we make a change on a selectbox
-		print '$(".targetselectchange").change(function(){'."\n";
+		print '$(document).on("change", ".targetselectchange", function(){'."\n";
 		print '     setOptionsToDisabled();'."\n";
 
 		print '		if(previousselectedlabelimport != "" && previousselectedvalueimport != -1) {'."\n";
@@ -1437,6 +1523,22 @@ if ($step == 3 && $datatoimport) {
 
 		print '		saveSelection()'."\n";
 		print '});'."\n";
+		print '$("#add-import-static").on("click", function() {'."\n";
+		print '    var input = $("<input>", {type: "text", "class": "minwidth300 marginleftonly", "aria-label": '.json_encode($langs->trans("ImportStaticValue")).'});'."\n";
+		print '    $("<div>", {"class": "import-static-value", style: "height:32px"}).append(input).appendTo("#import-static-values");'."\n";
+		print '    var select = $("<select>", {"class": "targetselectchange import-static-select minwidth300"});'."\n";
+		print '    $("select.targetselectchange").first().find("option").clone().prop("selected", false).appendTo(select);'."\n";
+		print '    select.val("-1");'."\n";
+		print '    var remove = $("<button>", {type: "button", "class": "button remove-import-static", "aria-label": '.json_encode($langs->trans("ImportRemoveStaticValue")).'}).text("×");'."\n";
+		print '    $("<tr>", {"class": "import-static-target", style: "height:32px"}).append($("<td>", {"class": "nowraponall hideonsmartphone"}).text("=> ")).append($("<td>", {"class": "nowraponall"}).append(select, " ", remove)).appendTo("#import-static-targets");'."\n";
+		print '    select.after('.json_encode(ajax_combobox('.import-static-select:not(.select2-hidden-accessible):not(span)')).');'."\n";
+		print '    setOptionsToDisabled(); saveSelection(); input.trigger("focus");'."\n";
+		print '});'."\n";
+		print '$(document).on("click", ".remove-import-static", function() { var row = $(this).closest("tr"), index = row.index(); $("#import-static-values .import-static-value").eq(index).remove(); row.remove(); setOptionsToDisabled(); saveSelection(); });'."\n";
+		print '$(document).on("change", "#import-static-values input", function() { setOptionsToDisabled(); saveSelection(); });'."\n";
+		print '$("a.saveorderselect").on("click", function(event) { event.preventDefault(); var url = this.href; setOptionsToDisabled(); saveSelection(true).then(function() { window.location.href = url; }, function(error) { alert(typeof error === "string" ? error : '.json_encode($langs->trans("ImportMappingSaveFailed")).'); }); });'."\n";
+		print '$(document).on("click", "a[href*=\'step=\']:not(.saveorderselect)", function(event) { var url = new URL(this.href, window.location.href); if (url.pathname !== window.location.pathname) return; event.preventDefault(); setOptionsToDisabled(); var nextStep = url.searchParams.get("step"); saveSelection(nextStep === "4" || nextStep === "5").then(function() { window.location.href = url.href; }, function(error) { alert(typeof error === "string" ? error : '.json_encode($langs->trans("ImportMappingSaveFailed")).'); }); });'."\n";
+		print '$("#save-import-profile").on("submit", function(event) { event.preventDefault(); var form = this; setOptionsToDisabled(); saveSelection(true).then(function() { form.submit(); }, function(error) { alert(typeof error === "string" ? error : '.json_encode($langs->trans("ImportMappingSaveFailed")).'); }); });'."\n";
 
 		print '})'."\n";
 		print '</script>'."\n";
@@ -1447,7 +1549,7 @@ if ($step == 3 && $datatoimport) {
 	 */
 	print '<div class="tabsAction">';
 
-	if (count($array_match_file_to_database)) {
+	if (count($array_match_file_to_database) || count($staticmappings)) {
 		if ($mandatoryfieldshavesource) {
 			print '<a class="butAction saveorderselect" href="import.php?step=4'.$param.'&filetoimport='.urlencode($filetoimport).'">'.$langs->trans("NextStep").'</a>';
 		} else {
@@ -1459,12 +1561,12 @@ if ($step == 3 && $datatoimport) {
 
 
 	// Area for profils import
-	if (count($array_match_file_to_database)) {
+	if (count($array_match_file_to_database) || count($staticmappings)) {
 		print '<br>'."\n";
 		print '<!-- Area to add new import profile -->'."\n";
 		print '<div class="marginbottomonly"><span class="opacitymedium">'.$langs->trans("SaveImportModel").'</span></div>';
 
-		print '<form class="nocellnopadd" action="'.$_SERVER["PHP_SELF"].'" method="post">';
+		print '<form id="save-import-profile" class="nocellnopadd" action="'.$_SERVER["PHP_SELF"].'" method="post">';
 		print '<input type="hidden" name="token" value="'.newToken().'">';
 		print '<input type="hidden" name="action" value="add_import_model">';
 		print '<input type="hidden" name="step" value="'.$step.'">';
@@ -1596,6 +1698,10 @@ if ($step == 4 && $datatoimport) {
 			$i++;
 		}
 		$obj->import_close_file();
+	}
+
+	foreach ($staticmappings as $offset => $row) {
+		$array_match_file_to_database[count($fieldssource) + $offset + 1] = $row['target'];
 	}
 
 	$nboflines = $obj->import_get_nb_of_lines($conf->import->dir_temp.'/'.$user->id.'/'.$filetoimport);
@@ -1789,7 +1895,7 @@ if ($step == 4 && $datatoimport) {
 	$sort_array_match_file_to_database = $array_match_file_to_database;
 	foreach ($array_match_file_to_database as $code => $label) {
 		//var_dump($fieldssource);
-		if ($code > count($fieldssource)) {
+		if ($code > count($fieldssource) + count($staticmappings)) {
 			continue;
 		}
 		//print $code.'-'.$label;
@@ -1834,12 +1940,17 @@ if ($step == 4 && $datatoimport) {
 	foreach ($sort_array_match_file_to_database as $code => $label) {
 		$i++;
 		//var_dump($fieldssource);
-		if ($code > count($fieldssource)) {
+		if ($code > count($fieldssource) + count($staticmappings)) {
 			continue;
 		}
 		//print $code.'-'.$label;
 		$alias = preg_replace('/(\..*)$/i', '', $label);
-		$listfields[$i] = '<span class="nowrap">'.$langs->trans("Column").' '.num2Alpha((int) $code - 1).' -> '.$label.'</span>';
+		if ($code > count($fieldssource)) {
+			$value = $staticmappings[$code - count($fieldssource) - 1]['value'];
+			$listfields[$i] = '<span class="nowrap">'.$langs->trans("ImportStaticValue").' '.dol_escape_htmltag($value).' -&gt; '.dol_escape_htmltag($label).'</span>';
+		} else {
+			$listfields[$i] = '<span class="nowrap">'.$langs->trans("Column").' '.num2Alpha((int) $code - 1).' -> '.$label.'</span>';
+		}
 	}
 	print count($listfields) ? (implode(', ', $listfields)) : $langs->trans("Error");
 	print '</td></tr>';
@@ -1915,6 +2026,8 @@ if ($step == 4 && $datatoimport) {
 		$nbok = 0;
 		$pathfile = $conf->import->dir_temp.'/'.$user->id.'/'.$filetoimport;
 		$result = $obj->import_open_file($pathfile);
+		$simulationfileopened = ($result > 0);
+		unset($_SESSION['dol_import_simulated_mapping']);
 		if ($result > 0) {
 			global $tablewithentity_cache;
 			$tablewithentity_cache = array();
@@ -1939,6 +2052,9 @@ if ($step == 4 && $datatoimport) {
 					break;
 				}
 
+				if ($staticmappings) {
+					$arrayrecord = import_append_static_values($arrayrecord, count($fieldssource), $model == 'xlsx' ? 1 : 0, $staticmappings);
+				}
 				$parameters = array(
 					'step'                         => $step,
 					'datatoimport'                 => $datatoimport,
@@ -1964,7 +2080,7 @@ if ($step == 4 && $datatoimport) {
 
 				if (empty($reshook)) {
 					// Run import
-					$result = $obj->import_insert($arrayrecord, $array_match_file_to_database, $objimport, count($fieldssource), $importid, $updatekeys);
+					$result = $obj->import_insert($arrayrecord, $array_match_file_to_database, $objimport, count($fieldssource) + count($staticmappings), $importid, $updatekeys);
 
 					if (count($obj->errors)) {
 						$arrayoferrors[$sourcelinenb] = $obj->errors;
@@ -2083,6 +2199,9 @@ if ($step == 4 && $datatoimport) {
 		print '<div class="center">';
 		if ($user->hasRight('import', 'run')) {
 			if (empty($nboferrors)) {
+				if ($simulationfileopened) {
+					$_SESSION['dol_import_simulated_mapping'] = $mappingforsimulation;
+				}
 				print '<a class="butAction" href="'.DOL_URL_ROOT.'/imports/import.php?leftmenu=import&step=5&importid='.$importid.$param.'">'.$langs->trans("RunImportFile").'</a>';
 			} else {
 				//print '<input type="submit" class="butAction" value="'.dol_escape_htmltag($langs->trans("RunSimulateImportFile")).'">';
@@ -2149,6 +2268,10 @@ if ($step == 5 && $datatoimport) {
 			$i++;
 		}
 		$obj->import_close_file();
+	}
+
+	foreach ($staticmappings as $offset => $row) {
+		$array_match_file_to_database[count($fieldssource) + $offset + 1] = $row['target'];
 	}
 
 	$nboflines = (GETPOSTISSET("nboflines") ? GETPOSTINT("nboflines") : dol_count_nb_of_line($conf->import->dir_temp.'/'.$user->id.'/'.$filetoimport));
@@ -2292,7 +2415,7 @@ if ($step == 5 && $datatoimport) {
 	$listtables = array();
 	foreach ($array_match_file_to_database as $code => $label) {
 		//var_dump($fieldssource);
-		if ($code > count($fieldssource)) {
+		if ($code > count($fieldssource) + count($staticmappings)) {
 			continue;
 		}
 		//print $code.'-'.$label;
@@ -2335,12 +2458,17 @@ if ($step == 5 && $datatoimport) {
 	foreach ($sort_array_match_file_to_database as $code => $label) {
 		$i++;
 		//var_dump($fieldssource);
-		if ($code > count($fieldssource)) {
+		if ($code > count($fieldssource) + count($staticmappings)) {
 			continue;
 		}
 		//print $code.'-'.$label;
 		$alias = preg_replace('/(\..*)$/i', '', $label);
-		$listfields[$i] = $langs->trans("Field").' '.$code.'->'.$label;
+		if ($code > count($fieldssource)) {
+			$value = $staticmappings[$code - count($fieldssource) - 1]['value'];
+			$listfields[$i] = $langs->trans("ImportStaticValue").' '.dol_escape_htmltag($value).' -&gt; '.dol_escape_htmltag($label);
+		} else {
+			$listfields[$i] = $langs->trans("Field").' '.$code.'->'.$label;
+		}
 	}
 	print count($listfields) ? (implode(', ', $listfields)) : $langs->trans("Error");
 	print '</td></tr>';
@@ -2387,6 +2515,9 @@ if ($step == 5 && $datatoimport) {
 				break;
 			}
 
+			if ($staticmappings) {
+				$arrayrecord = import_append_static_values($arrayrecord, count($fieldssource), $model == 'xlsx' ? 1 : 0, $staticmappings);
+			}
 			$parameters = array(
 				'step'                         => $step,
 				'datatoimport'                 => $datatoimport,
@@ -2412,7 +2543,7 @@ if ($step == 5 && $datatoimport) {
 
 			if (empty($reshook)) {
 				// Run import
-				$result = $obj->import_insert($arrayrecord, $array_match_file_to_database, $objimport, count($fieldssource), $importid, $updatekeys);
+				$result = $obj->import_insert($arrayrecord, $array_match_file_to_database, $objimport, count($fieldssource) + count($staticmappings), $importid, $updatekeys);
 
 				if (count($obj->errors)) {
 					$arrayoferrors[$sourcelinenb] = $obj->errors;

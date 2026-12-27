@@ -71,6 +71,55 @@ if (! defined("NOLOGIN")) {
 class ImportTest extends CommonClassTest
 {
 	/**
+	 * Test profile decoding and validation for static values.
+	 *
+	 * @return void
+	 */
+	public function testStaticImportProfile()
+	{
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/import.lib.php';
+
+		$legacy = import_decode_mapping('1=p.ref,2=0,3=p.label');
+		$this->assertSame(array(1 => 'p.ref', 3 => 'p.label'), $legacy['columns']);
+		$this->assertSame(array(), $legacy['static']);
+
+		$mapping = array(
+			'version' => 1,
+			'columns' => array(1 => 'p.ref'),
+			'static' => array(
+				array('target' => 'p.status', 'value' => '0'),
+				array('target' => 'p.label', 'value' => "été, = \"test\""),
+			),
+		);
+		$decoded = import_decode_mapping(json_encode($mapping, JSON_UNESCAPED_UNICODE));
+		$this->assertSame($mapping['columns'], $decoded['columns']);
+		$this->assertSame($mapping['static'], $decoded['static']);
+		$targets = array('p.ref' => 'Ref*', 'p.status' => 'Status*', 'p.label' => 'Label');
+		$this->assertSame('', import_validate_mapping($decoded['columns'], $decoded['static'], $targets));
+		$this->assertSame('ImportDuplicateTarget', import_validate_mapping(array(1 => 'p.status'), $decoded['static'], $targets));
+		$this->assertSame('ImportStaticValueRequired', import_validate_mapping(array(), array(array('target' => 'p.status', 'value' => '')), $targets));
+		$this->assertSame('ImportInvalidTarget', import_validate_mapping(array(), array(array('target' => 'p.unknown', 'value' => '1')), $targets));
+		$this->assertFalse(import_decode_mapping('{"version":1,"columns":[],"static":[{"target":"p.status"}]}'));
+	}
+
+	/**
+	 * Test virtual static values for CSV and XLSX, including short and blank rows.
+	 *
+	 * @return void
+	 */
+	public function testStaticImportRecord()
+	{
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/import.lib.php';
+
+		$static = array(array('target' => 'p.status', 'value' => '0'));
+		$first = array('val' => 'P1', 'type' => 1);
+		$blank = array('val' => '', 'type' => -1);
+		$this->assertSame(array($first, $blank, array('val' => '0', 'type' => 1)), import_append_static_values(array($first), 2, 0, $static));
+		$this->assertSame(array(1 => $first, 2 => $blank, 3 => array('val' => '0', 'type' => 1)), import_append_static_values(array(1 => $first), 2, 1, $static));
+		$this->assertSame(array($blank), import_append_static_values(array($blank), 2, 0, $static));
+	}
+
+	/**
 	 * testImportSample1
 	 *
 	 * @return boolean
