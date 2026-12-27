@@ -58,6 +58,7 @@ require_once dirname(__FILE__).'/../../htdocs/main.inc.php';	// We force include
 require_once dirname(__FILE__).'/../../htdocs/core/lib/security.lib.php';
 require_once dirname(__FILE__).'/../../htdocs/blockedlog/lib/securitycore.lib.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/security2.lib.php';
+require_once dirname(__FILE__).'/../../htdocs/core/lib/files.lib.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
 if (empty($user->id)) {
@@ -2335,6 +2336,40 @@ class SecurityTest extends CommonClassTest
 		$this->assertNull(dolTotpGetEnrollment($db, $newuser->id), 'The enrollment must be deleted with the user');
 
 		return 0;
+	}
+
+	/**
+	 * testEncodeDecodeDbPassConfWithQuote
+	 *
+	 * A database password containing a single quote or a backslash must survive
+	 * encodedecode_dbpassconf() unchanged and keep conf.php valid PHP.
+	 *
+	 * @return  void
+	 */
+	public function testEncodeDecodeDbPassConfWithQuote()
+	{
+		// Work on a temporary file, the conf.php of the instance must never be modified by a test
+		$conffile = self::getTempDir().'/securitytest-conf-'.getmypid().'.php';
+		$realconffile = DOL_DOCUMENT_ROOT.'/conf/conf.php';
+		$original = file_get_contents($realconffile);
+		$this->assertNotFalse($original);
+
+		try {
+			file_put_contents($conffile, "<?php\n\$dolibarr_main_db_pass='pa\\'ss\\\\back';\n");
+			$this->assertEquals(1, encodedecode_dbpassconf(0, $conffile));
+			$result = file_get_contents($conffile);
+			$this->assertStringContainsString("\$dolibarr_main_db_pass='pa\\'ss\\\\back';", (string) $result);
+
+			// Encrypt then decrypt: the password must be the same at the end
+			$this->assertEquals(1, encodedecode_dbpassconf(1, $conffile));
+			$this->assertStringContainsString("\$dolibarr_main_db_pass='dolcrypt:", (string) file_get_contents($conffile));
+			$this->assertEquals(1, encodedecode_dbpassconf(0, $conffile));
+			$this->assertEquals($result, file_get_contents($conffile));
+		} finally {
+			dol_delete_file($conffile, 0, 0, 1);
+		}
+
+		$this->assertEquals($original, file_get_contents($realconffile), 'The conf.php of the instance must not be modified');
 	}
 
 	/**
