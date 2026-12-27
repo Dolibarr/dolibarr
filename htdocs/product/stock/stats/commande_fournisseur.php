@@ -239,7 +239,7 @@ if ($id > 0 || !empty($ref)) {
 			if (!$user->hasRight('societe', 'client', 'voir')) {
 				$sql .= ", ".MAIN_DB_PREFIX."societe_commerciaux as sc";
 			}
-			$sql .= " WHERE cf.entity IN (".getEntity('product').")";
+			$sql .= " WHERE cf.entity IN (".getEntity('supplier_order').")";
 			$sql .= " AND cfdi.batch = '".($db->escape($object->batch))."'";
 			$sql .= " AND cfdi.fk_product = " . (int) $object->fk_product;
 			if (!empty($search_month)) {

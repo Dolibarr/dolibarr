@@ -1507,6 +1507,13 @@ function getAllImages($object, $objectpage, $urltograb, &$tmp, &$action, $modify
 			continue;
 		}
 
+		// Security: refuse to save a file with a name that starts with a dot (like .htaccess) or
+		// with an executable content (like .php): the medias directory is served by the web server
+		// of the website and the name comes from the external page.
+		if (preg_match('/\/\.[^\/]+$/', $filetosave) || isAFileWithExecutableContent($filetosave)) {
+			continue;
+		}
+
 		if (empty($alreadygrabbed[$urltograbbis])) {
 			if ($grabimages) {
 				$tmpgeturl = getURLContent($urltograbbis, 'GET', '', 1, array(), array('http', 'https'), 0);
@@ -1583,6 +1590,13 @@ function getAllImages($object, $objectpage, $urltograb, &$tmp, &$action, $modify
 		// ../../a/../../a/../ is cleaned only in part.
 		if (preg_match('/(^|\/)\.\.(\/|$)/', $filetosave)) {
 			dol_syslog('getAllImages refused image with a path outside the medias directory: '.$regs[2][$key], LOG_WARNING);
+			continue;
+		}
+
+		// Security: refuse to save a file with a name that starts with a dot (like .htaccess) or
+		// with an executable content (like .php): the medias directory is served by the web server
+		// of the website and the name comes from the external page.
+		if (preg_match('/\/\.[^\/]+$/', $filetosave) || isAFileWithExecutableContent($filetosave)) {
 			continue;
 		}
 

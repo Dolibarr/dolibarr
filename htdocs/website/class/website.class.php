@@ -1360,6 +1360,15 @@ class Website extends CommonObject
 		}
 
 
+		// Security: if user has no permission for dynamic PHP content, the .htaccess file of the
+		// website must not be replaced by the one of the template (same rule as for action updatecss)
+		if (!$user->hasRight('website', 'writephp')) {
+			$filehtaccessintemplate = $conf->website->dir_temp.'/'.$object->ref.'/containers/.htaccess';
+			if (dol_is_file($filehtaccessintemplate)) {
+				dol_delete_file($filehtaccessintemplate);
+			}
+		}
+
 		// Copy tmp containers directory
 		dolCopyDir($conf->website->dir_temp.'/'.$object->ref.'/containers', $conf->website->dir_output.'/'.$object->ref, '0', 1); // Overwrite if exists
 
@@ -1372,6 +1381,24 @@ class Website extends CommonObject
 			$error++;
 		}
 
+
+		// Security: delete from the media directories of the template the files with a name that
+		// starts with a dot or with an executable content. They are copied into a directory that the web
+		// server of the website serves, and a user without the website/writephp permission must not be
+		// able to make it execute PHP code. The .js files are kept: they are executed by the browser, not by the
+		// server, and the directory medias/js of a template is dedicated to them.
+		$arrayoftmpmediadir = array($conf->website->dir_temp.'/'.$object->ref.'/medias/image/websitekey', $conf->website->dir_temp.'/'.$object->ref.'/medias/js/websitekey');
+		foreach ($arrayoftmpmediadir as $tmpmediadir) {
+			if (dol_is_dir($tmpmediadir)) {
+				$arrayoffiles = dol_dir_list($tmpmediadir, 'files', 1);
+				foreach ($arrayoffiles as $filetocheck) {
+					if (preg_match('/^\./', $filetocheck['name']) || (isAFileWithExecutableContent($filetocheck['name']) && !preg_match('/\.js$/i', $filetocheck['name']))) {
+						dol_syslog('importWebSite deleted media file with forbidden name from website template: '.$filetocheck['fullname'], LOG_WARNING);
+						dol_delete_file($filetocheck['fullname']);
+					}
+				}
+			}
+		}
 
 		// Copy dir medias/image/websitekey
 		if (dol_is_dir($conf->website->dir_temp.'/'.$object->ref.'/medias/image/websitekey')) {
