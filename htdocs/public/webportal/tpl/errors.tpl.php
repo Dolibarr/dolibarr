@@ -24,7 +24,7 @@ print '
 					';
 
 foreach ($context->errors as $err) {
-	print '<blockquote class="blockquote m-0">' . $err . '</blockquote>';
+	print '<blockquote class="blockquote m-0">' . dol_escape_htmltag($err) . '</blockquote>';
 }
 
 print '

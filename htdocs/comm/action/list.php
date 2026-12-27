@@ -818,7 +818,7 @@ $viewmode .= '</div>';
 
 $viewmode .= '<span class="marginrightonly"></span>';
 
-$tmpforcreatebutton = dol_getdate(dol_now('tzuserrel'), true);
+$tmpforcreatebutton = dol_getdate(dol_now('tzuserrel'), true, 'gmt');
 
 $newparam = '?month='.str_pad((string) $month, 2, "0", STR_PAD_LEFT).'&year='.$tmpforcreatebutton['year'];
 
