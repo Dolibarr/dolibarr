@@ -2002,7 +2002,7 @@ function show_actions_done($conf, $langs, $db, $filterobj, $objcon = null, $nopr
 	$out = '';
 	$histo = array();
 	$numaction = 0;
-	$now = dol_now('gmt');
+	$now = dol_now();
 
 	// Open DSI -- Fix order by -- Begin
 	$sortfield_list = explode(',', $sortfield);

@@ -1794,7 +1794,7 @@ class Facture extends CommonInvoice
 	 * Creates a deposit from a proposal or an order by grouping lines by VAT rates
 	 *
 	 * @param	Propal|Commande	$origin					The original proposal or order
-	 * @param	int				$date					Invoice date
+	 * @param	int				$date					Invoice date, midnight in server timezone
 	 * @param	int				$payment_terms_id		Invoice payment terms
 	 * @param	User			$user					Object user
 	 * @param	int<0,1>		$notrigger				1=Does not execute triggers, 0= execute triggers
@@ -1818,7 +1818,7 @@ class Facture extends CommonInvoice
 
 		require_once DOL_DOCUMENT_ROOT . '/core/lib/date.lib.php';
 
-		if ($date > (dol_get_last_hour(dol_now('gmt'), 'tzserver') + getDolGlobalInt('INVOICE_MAX_FUTURE_DELAY'))) {
+		if ($date > (dol_get_last_hour(dol_now(), 'tzserver') + getDolGlobalInt('INVOICE_MAX_FUTURE_DELAY'))) {
 			$origin->error = 'ErrorDateIsInFuture';
 			return null;
 		}
