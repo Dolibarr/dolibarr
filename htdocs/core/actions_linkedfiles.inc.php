@@ -302,7 +302,10 @@ if ($action == 'confirm_deletefile' && $confirm == 'yes' && !empty($permissionto
 					$publicmediasdirwithslash .= '/';
 				}
 
-				if (strpos($dirforfile, $publicmediasdirwithslash) !== 0) {	// We never add .noexe on files into media directory
+				// Like for upload (dol_move_uploaded_file), we also add .noexe on files into media
+				// directory, unless MAIN_DOCUMENT_DISABLE_NOEXE_IN_MEDIAS_DIR is set, because this
+				// directory is served by the web server of the website.
+				if (strpos($dirforfile, $publicmediasdirwithslash) !== 0 || !getDolGlobalInt('MAIN_DOCUMENT_DISABLE_NOEXE_IN_MEDIAS_DIR')) {
 					$filenameto .= '.noexe';
 				}
 			}

@@ -1498,6 +1498,13 @@ function getAllImages($object, $objectpage, $urltograb, &$tmp, &$action, $modify
 		$filetosave = preg_replace('/\/[^\/]+\/\.\./', '', $filetosave);
 		$filename = preg_replace('/\/[^\/]+\/\.\./', '', $filename);
 
+		// Security: refuse to save a file with a name that starts with a dot (like .htaccess) or
+		// with an executable content (like .php): the medias directory is served by the web server
+		// of the website and the name comes from the external page.
+		if (preg_match('/\/\.[^\/]+$/', $filetosave) || isAFileWithExecutableContent($filetosave)) {
+			continue;
+		}
+
 		if (empty($alreadygrabbed[$urltograbbis])) {
 			if ($grabimages) {
 				$tmpgeturl = getURLContent($urltograbbis, 'GET', '', 1, array(), array('http', 'https'), 0);
@@ -1567,6 +1574,13 @@ function getAllImages($object, $objectpage, $urltograb, &$tmp, &$action, $modify
 		// Clean the aa/bb/../cc into aa/cc
 		$filetosave = preg_replace('/\/[^\/]+\/\.\./', '', $filetosave);
 		$filename = preg_replace('/\/[^\/]+\/\.\./', '', $filename);
+
+		// Security: refuse to save a file with a name that starts with a dot (like .htaccess) or
+		// with an executable content (like .php): the medias directory is served by the web server
+		// of the website and the name comes from the external page.
+		if (preg_match('/\/\.[^\/]+$/', $filetosave) || isAFileWithExecutableContent($filetosave)) {
+			continue;
+		}
 
 		if (empty($alreadygrabbed[$urltograbbis])) {
 			if ($grabimages) {
