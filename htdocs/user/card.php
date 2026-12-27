@@ -610,8 +610,11 @@ if (empty($reshook)) {
 					$object->tjm = price2num($object->tjm);
 					$object->salary = GETPOST("salary", 'alphanohtml') != '' ? GETPOSTFLOAT("salary") : '';
 					$object->salary = price2num($object->salary);
-					$object->salaryextra = GETPOST("salaryextra", 'alphanohtml') != '' ? GETPOSTFLOAT("salaryextra") : '';
-					$object->salaryextra = price2num($object->salaryextra);
+					// Protection against deletion of salaryextra while the field is not present in the user tab
+					if (GETPOSTISSET("salaryextra")) {
+						$object->salaryextra = GETPOST("salaryextra", 'alphanohtml') != '' ? GETPOSTFLOAT("salaryextra") : '';
+						$object->salaryextra = price2num($object->salaryextra);
+					}
 					$object->weeklyhours = GETPOST("weeklyhours", 'alphanohtml') != '' ? GETPOSTFLOAT("weeklyhours") : '';
 					$object->weeklyhours = price2num($object->weeklyhours);
 				}

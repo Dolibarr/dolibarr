@@ -107,7 +107,7 @@ class Contrat extends CommonObject
 
 	/**
 	 * Supplier reference of the contract
-	 * @var ?string
+	 * @var string
 	 */
 	public $ref_supplier;
 
