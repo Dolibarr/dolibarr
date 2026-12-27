@@ -295,11 +295,13 @@ class RestAPISupplierInvoiceTest extends AbstractRestAPITest
 			$this->getUrl('supplierinvoices/templates', $test, 'GET', array('limit' => 1));
 			$this->getUrl($path, $test, 'PUT', array('nb_gen_done' => 2), 400);
 			$this->getUrl($path.'/lines', $test, 'POST', array('label' => 'Fee', 'qty' => 1, 'pu_ht' => 5, 'tva_tx' => 0), 400);
-			$this->getUrl($path.'/lines', $test, 'POST', array('description' => 'Fee', 'qty' => 1, 'pu_ht' => 5, 'tva_tx' => 0));
+			$added = $this->getUrl($path.'/lines', $test, 'POST', array('description' => 'Fee', 'qty' => 1, 'pu_ht' => 4, 'tva_tx' => 7.7));
+			$this->getUrl($path.'/lines/'.$added['content'], $test, 'PUT', array('pu_ht' => 5));
 			$result = $this->getUrl($path, $test);
 			$this->assertEquals($result['content']['title'], $result['content']['ref_supplier']);
 			$this->assertCount(2, $result['content']['lines']);
 			$this->assertContains('Rent', array_column($result['content']['lines'], 'description'));
+			$this->assertContains(7.7, array_map('floatval', array_column($result['content']['lines'], 'tva_tx')));
 			$this->assertEquals(35, $result['content']['total_ht']);
 		} finally {
 			$this->deleteTemplate($template_id);

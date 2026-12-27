@@ -1279,9 +1279,9 @@ class FactureFournisseurRec extends CommonInvoice
 		$sql .= ", vat_src_code = '" . $this->db->escape($vat_src_code) . "'";
 		$sql .= ', tva_tx = ' . price2num($txtva);
 		$sql .= ', localtax1_tx = ' . (float) $txlocaltax1;
-		$sql .= ", localtax1_type = '" . $this->db->escape($localtaxes_type[0]) . "'";
+		$sql .= ", localtax1_type = '" . $this->db->escape($localtaxes_type[0] ?? '') . "'";
 		$sql .= ', localtax2_tx = ' . (float) $txlocaltax2;
-		$sql .= ", localtax2_type = '" . $this->db->escape($localtaxes_type[2]) . "'";
+		$sql .= ", localtax2_type = '" . $this->db->escape($localtaxes_type[2] ?? '') . "'";
 		$sql .= ", total_ht = '" . price2num($total_ht) . "'";
 		$sql .= ", total_tva = '" . price2num($total_tva) . "'";
 		$sql .= ", total_localtax1 = '" . price2num($total_localtax1) . "'";
