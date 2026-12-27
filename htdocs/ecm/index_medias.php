@@ -56,7 +56,7 @@ $section = GETPOSTINT('section') ? GETPOSTINT('section') : GETPOSTINT('section_i
 if (!$section) {
 	$section = 0;
 }
-$section_dir = GETPOST('section_dir', 'alpha');
+$section_dir = dol_sanitizePathName(GETPOST('section_dir', 'alpha'));	// Protect against path traversal ('..' is not removed by 'alpha' filter)
 $overwritefile = GETPOSTINT('overwritefile');
 
 if (empty($action) && $file_manager) {
