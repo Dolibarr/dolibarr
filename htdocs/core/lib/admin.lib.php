@@ -333,6 +333,29 @@ function run_sql($sqlfile, $silent = 1, $entity = 0, $usesavepoint = 1, $handler
 		if ($sql) {
 			// Test if the SQL is allowed SQL
 			if ($onlysqltoimportwebsite) {
+				// Replace for encrypt/decrypt data before the security check, so that the text analyzed
+				// is exactly the text that the database will receive (the replacement adds quote characters
+				// and can change the way the database reads the request)
+				if (preg_match_all('/__ENCRYPT\(\'([^\']+)\'\)__/i', $sql, $reg)) {
+					$num = count($reg[0]);
+
+					for ($j = 0; $j < $num; $j++) {
+						$from = $reg[0][$j];  // @phan-suppress-current-line SqlInjection
+						$to = $db->encrypt($reg[1][$j]);
+						$sql = str_replace($from, $to, $sql);  // @phan-suppress-current-line SqlInjection
+					}
+				}
+
+				if (preg_match_all('/__DECRYPT\(\'([A-Za-z0-9_]+)\'\)__/i', $sql, $reg)) {
+					$num = count($reg[0]);
+
+					for ($j = 0; $j < $num; $j++) {
+						$from = $reg[0][$j];  // @phan-suppress-current-line SqlInjection
+						$to = $db->decrypt($reg[1][$j]);
+						$sql = str_replace($from, $to, $sql);  // @phan-suppress-current-line SqlInjection
+					}
+				}
+
 				// Remove all string contents and comments with the same rules as the MySQL lexer
 				// so nothing can be concealed behind escape sequences or comments (backslash
 				// escapes inside strings, single and double quoted strings, backtick identifiers,
@@ -354,8 +377,9 @@ function run_sql($sqlfile, $silent = 1, $entity = 0, $usesavepoint = 1, $handler
 							$newsqlclean .= $char;
 						}
 					} else {
-						if ($char == '\\' && $is + 1 < $l) {
-							// Escaped char inside a string or identifier, skip the next char
+						if ($char == '\\' && $is + 1 < $l && $quotechar != '`') {
+							// Escaped char inside a string (' or "), but not inside a backtick quoted identifier
+							// (MySQL and MariaDB do not use the backslash as an escape character into backticks), skip the next char
 							$is++;
 						} elseif ($char == $quotechar) {
 							// End of the string or of the quoted identifier
