@@ -371,16 +371,21 @@ function makesalt($type = CRYPT_SALT_LENGTH)
  *  Encode or decode database password in config file
  *
  *  @param   	int		$level   	Encode level: 0 no encoding, 1 encoding
+ *  @param   	string	$conffile	Full path of the config file to update ('' = conf/conf.php of the instance)
  *	@return		int					Return integer <0 if KO, >0 if OK
  */
-function encodedecode_dbpassconf($level = 0)
+function encodedecode_dbpassconf($level = 0, $conffile = '')
 {
+	if (empty($conffile)) {
+		$conffile = DOL_DOCUMENT_ROOT.'/conf/conf.php';
+	}
+
 	dol_syslog("encodedecode_dbpassconf level=".$level, LOG_DEBUG);
 	$config = '';
 	$passwd = '';
 	$passwd_crypted = '';
 
-	if ($fp = fopen(DOL_DOCUMENT_ROOT.'/conf/conf.php', 'r')) {
+	if ($fp = fopen($conffile, 'r')) {
 		while (!feof($fp)) {
 			$buffer = fgets($fp, 16384); // 16384 to allow very long lines in conf.php
 
@@ -451,7 +456,7 @@ function encodedecode_dbpassconf($level = 0)
 		fclose($fp);
 
 		// Write new conf file
-		$file = DOL_DOCUMENT_ROOT.'/conf/conf.php';
+		$file = $conffile;
 		if ($fp = @fopen($file, 'w')) {
 			fwrite($fp, $config);
 			fflush($fp);
