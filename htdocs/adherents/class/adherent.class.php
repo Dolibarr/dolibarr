@@ -654,9 +654,10 @@ class Adherent extends CommonObject
 	 *
 	 *	@param	User	$user        	Object user qui demande la creation
 	 *	@param  int		$notrigger		1 ne declenche pas les triggers, 0 sinon
+	 *	@param  int		$nosyncuserpass	0=Synchronize password of linked user, 1=Do not synchronize password of linked user
 	 *	@return	int						Return integer <0 if KO, >0 if OK
 	 */
-	public function create($user, $notrigger = 0)
+	public function create($user, $notrigger = 0, $nosyncuserpass = 0)
 	{
 		global $langs, $mysoc;
 
@@ -728,7 +729,7 @@ class Adherent extends CommonObject
 				}
 
 				// Update minor fields
-				$result = $this->update($user, 1, 1, 0, 0, 'add'); // nosync is 1 to avoid update data of user
+				$result = $this->update($user, 1, 1, $nosyncuserpass, 0, 'add'); // nosyncuser is 1 to avoid update data of user
 				if ($result < 0) {
 					$this->db->rollback();
 					return -1;

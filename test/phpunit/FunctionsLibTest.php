@@ -1641,6 +1641,24 @@ class FunctionsLibTest extends CommonClassTest
 		$result = dol_escape_js($input);
 		print __METHOD__." result=".$result."\n";
 		$this->assertEquals("a<\\/script><script>alert(1)<\\/SCRIPT >", $result, "Test closing script tag");
+
+		$result = dol_escape_js("\\';x", 0, 1);
+		$this->assertEquals("\\\\\\';x", $result, "Test backslash escaped when noescapebackslashn=1");
+
+		$result = dol_escape_js('line1\nline2', 0, 1);
+		$this->assertEquals('line1\nline2', $result, "Test literal \\n preserved when noescapebackslashn=1");
+	}
+
+	/**
+	 * testSanitizeVal
+	 *
+	 * @return	void
+	 */
+	public function testSanitizeVal()
+	{
+		$this->assertEquals('hi', sanitizeVal('<b>hi</b>', 'badtype'), 'Unknown check type must fall back to alphanohtml');
+		$this->assertStringNotContainsStringIgnoringCase('javascript:', sanitizeVal('javascript:location=1', 'url'), 'url check must strip javascript: scheme');
+		$this->assertEquals('https://example.com/path?a=1', sanitizeVal('https://example.com/path?a=1', 'url'), 'url check must preserve valid https URL');
 	}
 
 

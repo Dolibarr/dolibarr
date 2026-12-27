@@ -234,7 +234,7 @@ class Conf extends stdClass
 	public $main_checkbox_left_column;
 
 	/**
-	 * @var string  Use 'tzuserrel' to always store date in GMT and show date in time zone of user.
+	 * @var string  Use 'tzuserrel' to always store date in GMT and show date in time zone of user (experimentalfor test prupose only, keep tzserver for now).
 	 */
 	public $tzuserinputkey = 'tzserver';
 
