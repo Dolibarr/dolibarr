@@ -135,7 +135,6 @@ if ($action == "importSignature") {
 		}
 	}
 	if ($issignatureok) {
-
 		if ($mode == "propale" || $mode == 'proposal') {
 			require_once DOL_DOCUMENT_ROOT . '/comm/propal/class/propal.class.php';
 			require_once DOL_DOCUMENT_ROOT . '/core/lib/pdf.lib.php';
