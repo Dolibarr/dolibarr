@@ -405,12 +405,15 @@ class Warehouses extends DolibarrApi
 		if (!$existsresult) {
 			throw new RestException(404, 'warehouse not found');
 		}
+		if (!DolibarrApi::_checkAccessToResource('stock', $this->warehouse->id, 'entrepot')) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
 		$obj_ret = array();
 
 		$sql = "SELECT t.rowid FROM ".MAIN_DB_PREFIX."product_stock as ps";
 		$sql.= " INNER JOIN ".MAIN_DB_PREFIX."product as t ON ps.fk_product = t.rowid";
 		$sql.= " WHERE ps.fk_entrepot =".((int) $id);
-		$sql.= " AND t.entity IN (".getEntity('stock').")";
+		$sql.= " AND t.entity IN (".getEntity('product').")";
 
 		//this query will return total warehouses with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
