@@ -261,6 +261,9 @@ $parameters = array();
 $reshook = $hookmanager->executeHooks('printFieldListFrom', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 $sql .= $hookmanager->resPrint;
 $sql .= " WHERE d.entity IN (".getEntity('adherent').")";
+if ($user->socid > 0) {	// External user: only subscriptions of members of his own third party
+	$sql .= " AND d.fk_soc = ".((int) $user->socid);
+}
 if (isset($date_select) && $date_select != '') {
 	$sql .= " AND c.dateadh >= '".((int) $date_select)."-01-01 00:00:00'";
 	$sql .= " AND c.dateadh < '".((int) $date_select + 1)."-01-01 00:00:00'";

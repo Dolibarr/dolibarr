@@ -603,6 +603,8 @@ class AllTests
 		// Website
 		require_once dirname(__FILE__).'/WebsiteTest.php';
 		$suite->addTestSuite('WebsiteTest');
+		require_once dirname(__FILE__).'/WebPortalPublicSecurityTest.php';
+		$suite->addTestSuite('WebPortalPublicSecurityTest');
 
 		// Test /custom dir
 		require_once dirname(__FILE__).'/RepositoryTest.php';
