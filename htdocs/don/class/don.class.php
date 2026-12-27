@@ -728,6 +728,7 @@ class Don extends CommonObject
 				$this->fk_project         = $obj->fk_project;
 				$this->public             = $obj->public;
 				$this->mode_reglement_id  = $obj->fk_payment;
+				$this->modepaymentid      = (int) $obj->fk_payment; // Used by update()
 				$this->mode_reglement_code = $obj->payment_code;
 				$this->mode_reglement     = $obj->payment_label;
 				$this->paid = $obj->paid;
