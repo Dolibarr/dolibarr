@@ -175,7 +175,7 @@ if ($action == 'update') {
 	}
 }
 
-if ($action == 'confirm_delete') {
+if ($action == 'confirm_delete' && GETPOST('confirm') == 'yes') {
 	$provider = GETPOST('provider', 'aZ09');
 	$label = GETPOST('label');
 
@@ -244,7 +244,7 @@ llxHeader('', $title, $help_url, '', 0, 0, '', '', '', 'mod-admin page-oauth');
 // Confirmation of action process
 if ($action == 'delete') {
 	$formquestion = array();
-	$formconfirm = $form->formconfirm($_SERVER["PHP_SELF"].'?provider='.GETPOST('provider').'&label='.GETPOST('label'), $langs->trans('OAuthServiceConfirmDeleteTitle'), $langs->trans('OAuthServiceConfirmDeleteMessage'), 'confirm_delete', $formquestion, 0, 1, 220);
+	$formconfirm = $form->formconfirm($_SERVER["PHP_SELF"].'?provider='.urlencode(GETPOST('provider')).'&label='.urlencode(GETPOST('label')), $langs->trans('OAuthServiceConfirmDeleteTitle'), $langs->trans('OAuthServiceConfirmDeleteMessage'), 'confirm_delete', $formquestion, 0, 1, 220);
 	print $formconfirm;
 }
 

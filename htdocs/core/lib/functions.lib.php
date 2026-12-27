@@ -1506,6 +1506,9 @@ function sanitizeVal($out = '', $check = 'alphanohtml', $filter = null, $options
 			} else {
 				$out = preg_replace('/[^:\/\[\]a-z0-9@\$\'\*\~\.\-_,;\?\!=%&+#]+/i', '', $out);
 			}
+			if (is_string($out)) {
+				$out = dol_sanitizeUrl($out, 0);
+			}
 			// TODO Allow ( ) but only into password of https://login:password@domain...
 			break;
 		case 'aZ':
@@ -1608,7 +1611,7 @@ function sanitizeVal($out = '', $check = 'alphanohtml', $filter = null, $options
 			break;
 		default:
 			dol_syslog("Error, you call sanitizeVal() with a bad value for the check type. Data will be sanitized with alphanohtml.", LOG_ERR);
-			$out = GETPOST($out, 'alphanohtml');
+			$out = sanitizeVal($out, 'alphanohtml');
 			break;
 	}
 
@@ -2436,11 +2439,12 @@ function dol_escape_js($stringtoescape, $mode = 0, $noescapebackslashn = 0)
 	}
 
 	// escape quotes and backslashes, newlines, etc.
-	$substitjs = array("&#039;" => "\\'", "\r" => '\\r');
+	$substitjs = array("&#039;" => "\\'", "\r" => '\\r', '\\' => '\\\\');
 	//$substitjs['</']='<\/';	// We removed this. Should be useless.
 	if (empty($noescapebackslashn)) {
 		$substitjs["\n"] = '\\n';
-		$substitjs['\\'] = '\\\\';
+	} else {
+		$substitjs['\n'] = '\n';
 	}
 	if (empty($mode)) {
 		$substitjs["'"] = "\\'";
@@ -2485,8 +2489,8 @@ function dol_escape_json($stringtoescape)
 /**
  *  Returns text escaped for inclusion into a php string, build with double quotes " or '
  *
- *  @param      string		$stringtoescape		String to escape
- *  @param		int<1,2>	$stringforquotes	2=String for doublequotes, 1=String for simple quotes
+ *  @param      ?string		$stringtoescape		String to escape
+ *  @param		int<1,3>	$stringforquotes	2=String for doublequotes, 1=String for simple quotes (backslashes are removed and double quotes are replaced with simple quotes), 3=String for simple quotes with no loss of characters
  *  @return     string     		 				Escaped string for PHP content.
  */
 function dol_escape_php($stringtoescape, $stringforquotes = 2)
@@ -2505,6 +2509,9 @@ function dol_escape_php($stringtoescape, $stringforquotes = 2)
 		// $a='...' will give $ac='abc\\';phpcodedanger;
 		$stringtoescape = str_replace('\\', '', $stringtoescape);
 		return str_replace("'", "\'", str_replace('"', "'", $stringtoescape));
+	} elseif ($stringforquotes == 3) {
+		// The \ must be escaped before the ' so the value is restored unchanged when PHP reads the string
+		return str_replace("'", "\\'", str_replace('\\', '\\\\', $stringtoescape));
 	}
 
 	return 'Bad parameter for stringforquotes in dol_escape_php';
@@ -6368,6 +6375,22 @@ function dol_string_onlythesehtmltags($stringtoclean, $cleanalsosomestyles = 1, 
 	// Remove 'javascript:' that we should not find into a text
 	// Warning: This is not reliable to fight against obfuscated javascript, there is a lot of other solution to include js into a common html tag (only filtered by a GETPOST(.., powerfullfilter)).
 	if ($cleanalsojavascript) {
+		// Decode numeric HTML character references for ASCII letters and colon (e.g. &#115;, &#x73;) before checking for javascript:
+		$temp = preg_replace_callback(
+			'/&#0*([0-9]+);?|&#x0*([0-9a-f]+);?/i',
+			/**
+			 * @param string[] $m
+			 * @return string
+			 */
+			static function ($m) {
+				$code = ($m[1] !== '') ? (int) $m[1] : hexdec($m[2]);
+				if (($code >= 65 && $code <= 90) || ($code >= 97 && $code <= 122) || $code === 58) {
+					return chr((int) $code);
+				}
+				return $m[0];
+			},
+			$temp
+		);
 		$temp = preg_replace('/j\s*a\s*v\s*a\s*s\s*c\s*r\s*i\s*p\s*t\s*:/i', '', $temp);
 	}
 
@@ -6970,6 +6993,31 @@ function dol_htmlwithnojs($stringtoencode, $nouseofiframesandbox = 0, $check = '
 			$out = preg_replace('/on(repeat|begin|finish|beforeinput)[a-z]*\s*=/i', '', $out);
 			// Add also a generic removal of any onxxx= attribute
 			$out = preg_replace('/\son[a-z]+\s*=/i', ' ', $out);
+			$out = preg_replace_callback(
+				'/<[^>]+>/',
+				/**
+				 * @param string[] $m
+				 * @return string
+				 */
+				static function ($m) {
+					$res = preg_replace_callback(
+						'/"[^"]*"|\'[^\']*\'|\/on[a-z]+\s*=/i',
+						/**
+						 * @param string[] $sub
+						 * @return string
+						 */
+						static function ($sub) {
+							if ($sub[0][0] === '/') {
+								return ' ';
+							}
+							return $sub[0];
+						},
+						$m[0]
+					);
+					return $res !== null ? $res : $m[0];
+				},
+				$out
+			);
 		} while ($oldstringtoclean != $out);
 
 		// Check the limit of external links that are automatically executed in a Rich text content. We count:
@@ -9349,6 +9397,14 @@ function dol_eval_standard($s, $hideerrors = 1, $onlysimplestring = '1')
 		}
 
 		if (!empty($dolibarr_main_restrict_eval_methods)) {
+			// Check if there is a static call using the syntax "::" (like ClassName::method(), $var::method() or new Class($db)::method()).
+			// A static call bypasses the check on classes, that is done on the "new ClassName" string only, so we forbid it like
+			// it was before the refactoring of this function (constant to allow it kept for backward compatibility).
+			if (!getDolGlobalString('MAIN_ALLOW_DOUBLE_COLON_IN_DOL_EVAL') && strpos($s, '::') !== false) {
+				dol_syslog('Bad string syntax to evaluate (found a static call using the syntax "::"): ' . $s, LOG_WARNING);
+				return 'Bad string syntax to evaluate (found a static call using the syntax "::"): ' . $s;
+			}
+
 			// Accept only white-listed allowed function and classes
 			// TODO Get all pattern '/([\s\w]+)\(/', then check that $matches[1] is a defined class or a function into a given list
 			$pattern = '/([\s\w\'\]\"]+)\(/';
