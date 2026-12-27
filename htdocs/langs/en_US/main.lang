@@ -548,6 +548,7 @@ ChartGenerated=Chart generated
 ChartNotGenerated=Chart not generated
 GeneratedOn=Build on %s
 Generate=Generate
+GenerateText=Generate text
 Duration=Duration
 TotalDuration=Total duration
 Summary=Summary
