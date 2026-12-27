@@ -24,6 +24,7 @@
  */
 
 require_once __DIR__."/AbstractRestAPITest.php";
+require_once __DIR__."/../../htdocs/fourn/class/fournisseur.facture-rec.class.php";
 
 /**
  * Class for PHPUnit tests
@@ -201,6 +202,108 @@ class RestAPISupplierInvoiceTest extends AbstractRestAPITest
 		$this->assertGreaterThan(0, $payment_id, "$test Id of payment is not > 0");
 
 		return $payment_id;
+	}
+
+	/**
+	 * Remove a template created by the API outside the transaction of the test class.
+	 *
+	 * @param int $id Template ID
+	 * @return void
+	 */
+	private function deleteTemplate($id)
+	{
+		global $db, $user;
+
+		$template = new FactureFournisseurRec($db);
+		$template->id = $id;
+		$db->commit();
+		$result = $template->delete($user);
+		$db->begin();
+		$this->assertGreaterThan(0, $result, $template->errorsToString());
+	}
+
+	/**
+	 * A price change on a template applies to the next draft only.
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceTemplateGeneration()
+	{
+		$test = "Generate a supplier invoice from a revised template";
+		$invoice_id = $this->createInvoice($test);
+		$template_id = 0;
+		try {
+			$this->addLine($test, $invoice_id, 2);
+			$ref = 'RENT'.mt_rand();
+			$result = $this->getUrl('supplierinvoices/templates', $test, 'POST', array(
+				'invoice_id' => $invoice_id, 'title' => $ref, 'ref_supplier' => $ref, 'label' => 'Warehouse rent',
+				'frequency' => 1, 'unit_frequency' => 'm', 'date_when' => dol_now(), 'nb_gen_max' => 1,
+			));
+			$template_id = (int) $result['content'];
+			$this->assertGreaterThan(0, $template_id);
+			$path = 'supplierinvoices/templates/'.$template_id;
+			$result = $this->getUrl($path, $test);
+			$this->assertCount(1, $result['content']['lines']);
+			$line = $result['content']['lines'][0];
+			$this->getUrl($path, $test, 'PUT', array('title' => $ref.' revised'));
+			$this->getUrl($path.'/lines/'.$line['id'], $test, 'PUT', array('pu_ht' => 12));
+			$result = $this->getUrl($path, $test);
+			$this->assertEquals($ref.' revised', $result['content']['title']);
+			$this->assertEquals(2, $result['content']['lines'][0]['qty']);
+			$this->assertEquals($line['description'], $result['content']['lines'][0]['description']);
+			$this->assertEquals(24, $result['content']['total_ht']);
+
+			$this->getUrl('supplierinvoices/templates/0/generate', $test, 'POST', array(), 404);
+			$this->getUrl($path.'/generate?note_public=override', $test, 'POST', array(), 400);
+			$result = $this->getUrl($path.'/generate', $test, 'POST', array());
+			$this->assertEquals(1, $result['content']['nb_gen_done']);
+			$this->assertEquals('Warehouse rent', $result['content']['label']);
+			$this->getUrl($path.'/generate', $test, 'POST', array(), 409);
+			$result = $this->getUrl('supplierinvoices', $test, 'GET', array('sqlfilters' => '(t.fk_fac_rec_source:=:'.$template_id.')'));
+			$this->assertCount(1, $result['content']);
+			$draft = $result['content'][0];
+			$this->assertEquals($template_id, $draft['fk_fac_rec_source']);
+			$this->getUrl('supplierinvoices/'.$draft['id'], $test, 'DELETE');
+			$this->assertEquals($line['description'], $draft['lines'][0]['description']);
+			$this->assertEquals(24, $draft['total_ht']);
+			$result = $this->getUrl('supplierinvoices/'.$invoice_id, $test);
+			$this->assertEquals(20, $result['content']['total_ht'], 'The source invoice must not change');
+		} finally {
+			if ($template_id > 0) {
+				$this->deleteTemplate($template_id);
+			}
+			$this->getUrl('supplierinvoices/'.$invoice_id, $test, 'DELETE');
+		}
+	}
+
+	/**
+	 * Create a template with its own lines without a source invoice.
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceTemplateWithoutInvoice()
+	{
+		$test = "Create a supplier invoice template from scratch";
+		$result = $this->getUrl('supplierinvoices/templates', $test, 'POST', array(
+			'socid' => 1, 'title' => 'Lease '.mt_rand(),
+			'lines' => array(array('description' => 'Rent', 'qty' => 3, 'pu_ht' => 10, 'tva_tx' => 0)),
+		));
+		$template_id = (int) $result['content'];
+		$this->assertGreaterThan(0, $template_id);
+		try {
+			$path = 'supplierinvoices/templates/'.$template_id;
+			$this->getUrl('supplierinvoices/templates', $test, 'GET', array('limit' => 1));
+			$this->getUrl($path, $test, 'PUT', array('nb_gen_done' => 2), 400);
+			$this->getUrl($path.'/lines', $test, 'POST', array('label' => 'Fee', 'qty' => 1, 'pu_ht' => 5, 'tva_tx' => 0), 400);
+			$this->getUrl($path.'/lines', $test, 'POST', array('description' => 'Fee', 'qty' => 1, 'pu_ht' => 5, 'tva_tx' => 0));
+			$result = $this->getUrl($path, $test);
+			$this->assertEquals($result['content']['title'], $result['content']['ref_supplier']);
+			$this->assertCount(2, $result['content']['lines']);
+			$this->assertContains('Rent', array_column($result['content']['lines'], 'description'));
+			$this->assertEquals(35, $result['content']['total_ht']);
+		} finally {
+			$this->deleteTemplate($template_id);
+		}
 	}
 
 	/**
