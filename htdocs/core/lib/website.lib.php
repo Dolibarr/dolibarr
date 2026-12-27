@@ -1498,6 +1498,15 @@ function getAllImages($object, $objectpage, $urltograb, &$tmp, &$action, $modify
 		$filetosave = preg_replace('/\/[^\/]+\/\.\./', '', $filetosave);
 		$filename = preg_replace('/\/[^\/]+\/\.\./', '', $filename);
 
+		// Security: refuse images with a path that tries to escape the medias directory.
+		// The cleaning above does not remove all the forms of '..': one pass of the regular
+		// expression does not clean '..//' (the OS reads '//' as '/'), and a name like
+		// ../../a/../../a/../ is cleaned only in part.
+		if (preg_match('/(^|\/)\.\.(\/|$)/', $filetosave)) {
+			dol_syslog('getAllImages refused image with a path outside the medias directory: '.$regs[2][$key], LOG_WARNING);
+			continue;
+		}
+
 		// Security: refuse to save a file with a name that starts with a dot (like .htaccess) or
 		// with an executable content (like .php): the medias directory is served by the web server
 		// of the website and the name comes from the external page.
@@ -1574,6 +1583,15 @@ function getAllImages($object, $objectpage, $urltograb, &$tmp, &$action, $modify
 		// Clean the aa/bb/../cc into aa/cc
 		$filetosave = preg_replace('/\/[^\/]+\/\.\./', '', $filetosave);
 		$filename = preg_replace('/\/[^\/]+\/\.\./', '', $filename);
+
+		// Security: refuse images with a path that tries to escape the medias directory.
+		// The cleaning above does not remove all the forms of '..': one pass of the regular
+		// expression does not clean '..//' (the OS reads '//' as '/'), and a name like
+		// ../../a/../../a/../ is cleaned only in part.
+		if (preg_match('/(^|\/)\.\.(\/|$)/', $filetosave)) {
+			dol_syslog('getAllImages refused image with a path outside the medias directory: '.$regs[2][$key], LOG_WARNING);
+			continue;
+		}
 
 		// Security: refuse to save a file with a name that starts with a dot (like .htaccess) or
 		// with an executable content (like .php): the medias directory is served by the web server
