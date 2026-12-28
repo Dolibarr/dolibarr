@@ -64,15 +64,16 @@ function import_prepare_head($param, $maxstep = 0)
  * Decode a saved import mapping, including legacy profiles.
  *
  * @param string $serialized Saved mapping
- * @return array{columns:array<int,string>,static:array<int,array{target:string,value:string}>}|false
+ * @return array{columns:array<int,string>,static:array<int,array{target:string,value:string}>,calculated:array<int,array{target:string,expression:string,rounding:?int}>}|false
  */
 function import_decode_mapping($serialized)
 {
 	$columns = array();
 	$static = array();
+	$calculated = array();
 	if (substr($serialized, 0, 1) === '{') {
 		$data = json_decode($serialized, true);
-		if (!is_array($data) || !isset($data['version'], $data['columns'], $data['static']) || $data['version'] !== 1 || !is_array($data['columns']) || !is_array($data['static'])) {
+		if (!is_array($data) || !isset($data['version'], $data['columns'], $data['static']) || !in_array($data['version'], array(1, 2), true) || !is_array($data['columns']) || !is_array($data['static'])) {
 			return false;
 		}
 		foreach ($data['columns'] as $position => $target) {
@@ -86,6 +87,17 @@ function import_decode_mapping($serialized)
 				return false;
 			}
 			$static[] = array('target' => $row['target'], 'value' => $row['value']);
+		}
+		if ($data['version'] === 2) {
+			if (!isset($data['calculated']) || !is_array($data['calculated'])) {
+				return false;
+			}
+			foreach ($data['calculated'] as $row) {
+				if (!is_array($row) || !isset($row['target'], $row['expression']) || !is_string($row['target']) || !is_string($row['expression']) || (isset($row['rounding']) && !is_int($row['rounding']))) {
+					return false;
+				}
+				$calculated[] = array('target' => $row['target'], 'expression' => $row['expression'], 'rounding' => isset($row['rounding']) ? $row['rounding'] : null);
+			}
 		}
 	} else {
 		if ($serialized === '') {
@@ -101,7 +113,7 @@ function import_decode_mapping($serialized)
 			}
 		}
 	}
-	return array('columns' => $columns, 'static' => $static);
+	return array('columns' => $columns, 'static' => $static, 'calculated' => $calculated);
 }
 
 /**
@@ -110,9 +122,11 @@ function import_decode_mapping($serialized)
  * @param array<int,string> $columns File column mappings
  * @param array<int,array{target:string,value:string}> $static Static mappings
  * @param array<string,string> $targets Available targets
+ * @param array<int,array{target:string,expression:string,rounding:?int}> $calculated Calculated mappings
+ * @param int|null $sourcecount Source columns, if known
  * @return string Empty on success, otherwise a translation key
  */
-function import_validate_mapping($columns, $static, $targets)
+function import_validate_mapping($columns, $static, $targets, $calculated = array(), $sourcecount = null)
 {
 	$selected = array();
 	foreach ($columns as $target) {
@@ -136,7 +150,78 @@ function import_validate_mapping($columns, $static, $targets)
 		}
 		$selected[$row['target']] = true;
 	}
+	foreach ($calculated as $row) {
+		if ($row['expression'] === '' || $row['target'] === '' || $row['target'] === '-1') {
+			return 'ImportCalculatedValueRequired';
+		}
+		if (!isset($targets[$row['target']])) {
+			return 'ImportInvalidTarget';
+		}
+		if (isset($selected[$row['target']])) {
+			return 'ImportDuplicateTarget';
+		}
+		$selected[$row['target']] = true;
+		require_once __DIR__.'/../../imports/class/importformula.class.php';
+		try {
+			$formula = new ImportFormula($row['expression'], $row['rounding']);
+			if ($sourcecount !== null) {
+				$formula->validateColumns($sourcecount);
+			}
+		} catch (InvalidArgumentException $e) {
+			return $e->getMessage();
+		}
+	}
 	return '';
+}
+
+/**
+ * Prepare calculated expressions once for an import request.
+ *
+ * @param array<int,array{target:string,expression:string,rounding:?int}> $calculated Calculated mappings
+ * @param int $sourcecount Number of source columns
+ * @return array<string,ImportFormula> Expressions indexed by target
+ * @throws InvalidArgumentException Invalid expression or column reference
+ */
+function import_compile_calculated_values($calculated, $sourcecount)
+{
+	require_once __DIR__.'/../../imports/class/importformula.class.php';
+	$formulas = array();
+	foreach ($calculated as $row) {
+		$formula = new ImportFormula($row['expression'], $row['rounding']);
+		$formula->validateColumns($sourcecount);
+		$formulas[$row['target']] = $formula;
+	}
+	return $formulas;
+}
+
+/**
+ * Calculate all generated values before hooks or SQL can act on the row.
+ *
+ * @param array<int,array{val:mixed,type:int}> $record Original source record
+ * @param int $sourcecount Source column count
+ * @param int $base Source index base
+ * @param array<int,array{target:string,value:string}> $static Static mappings
+ * @param array<string,ImportFormula> $formulas Compiled calculated mappings
+ * @return array{record:array<int,array{val:mixed,type:int}>,error:string,target:string}
+ */
+function import_prepare_generated_values($record, $sourcecount, $base, $static, $formulas)
+{
+	$values = array_values($record);
+	if (count($values) === 0 || (count($values) === 1 && ($values[0]['val'] === '' || $values[0]['val'] === null))) {
+		return array('record' => $record, 'error' => '', 'target' => '');
+	}
+	$generated = $static;
+	foreach ($formulas as $target => $formula) {
+		try {
+			$value = $formula->evaluate($record, $base);
+		} catch (InvalidArgumentException $e) {
+			return array('record' => $record, 'error' => $e->getMessage(), 'target' => $target);
+		} catch (DolSafeEvalException $e) {
+			return array('record' => $record, 'error' => 'ImportFormulaCalculationFailed', 'target' => $target);
+		}
+		$generated[] = array('target' => $target, 'value' => $value);
+	}
+	return array('record' => import_append_static_values($record, $sourcecount, $base, $generated), 'error' => '', 'target' => '');
 }
 
 /**
@@ -151,7 +236,7 @@ function import_validate_mapping($columns, $static, $targets)
 function import_append_static_values($record, $sourcecount, $base, $static)
 {
 	$values = array_values($record);
-	if (count($values) === 0 || (count($values) === 1 && empty($values[0]['val']))) {
+	if (count($values) === 0 || (count($values) === 1 && ($values[0]['val'] === '' || $values[0]['val'] === null))) {
 		return $record;
 	}
 	for ($i = 0; $i < $sourcecount; $i++) {

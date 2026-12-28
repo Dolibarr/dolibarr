@@ -920,7 +920,9 @@ class modProduct extends DolibarrModules
 
 			$this->import_convertvalue_array[$r] = array(
 					'sp.fk_soc' => array('rule' => 'fetchidfromref', 'classfile' => '/societe/class/societe.class.php', 'class' => 'Societe', 'method' => 'fetch', 'element' => 'ThirdParty'),
-					'sp.fk_product' => array('rule' => 'fetchidfromref', 'classfile' => '/product/class/product.class.php', 'class' => 'Product', 'method' => 'fetch', 'element' => 'Product')
+					'sp.fk_product' => array('rule' => 'fetchidfromref', 'classfile' => '/product/class/product.class.php', 'class' => 'Product', 'method' => 'fetch', 'element' => 'Product'),
+					'sp.price' => array('rule' => 'numeric'),
+					'sp.unitprice' => array('rule' => 'numeric')
 			);
 
 			$this->import_regex_array[$r] = array(
