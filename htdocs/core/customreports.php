@@ -111,18 +111,26 @@ if (!defined('USE_CUSTOM_REPORT_AS_INCLUDE')) {
 	/**
 	 * Sanitize key
 	 *
-	 * @param	string	$value		Value
-	 * @return	string				Sanitized value
+	 * @param	string|string[]	$value		Value or array (keys and values are sanitized recursively)
+	 * @return	string|string[]				Sanitized value or array
 	 */
 	function sanititzekey($value)
 	{
+		if (is_array($value)) {
+			$result = array();
+			foreach ($value as $tmpkey => $tmpval) {
+				$result[sanititzekey((string) $tmpkey)] = sanititzekey($tmpval);
+			}
+			return $result;
+		}
 		return preg_replace('/[^a-z0-9\._\-]+/', '', $value);
 	}
 
-	$sanitized_search_measures = array_map('sanititzekey', $search_measures);
-	$sanitized_search_xaxis = array_map('sanititzekey', $search_xaxis);
-	$sanitized_search_yaxis = array_map('sanititzekey', $search_yaxis);
-	$sanitized_search_groupby = array_map('sanititzekey', $search_groupby);
+	// Sanitize values and also array keys, because they are used into SQL aliases (keys are user controlled)
+	$sanitized_search_measures = sanititzekey($search_measures);
+	$sanitized_search_xaxis = sanititzekey($search_xaxis);
+	$sanitized_search_yaxis = sanititzekey($search_yaxis);
+	$sanitized_search_groupby = sanititzekey($search_groupby);
 
 	// Load variable for pagination
 	$limit = GETPOSTINT('limit') ? GETPOSTINT('limit') : $conf->liste_limit;
@@ -234,7 +242,7 @@ $ObjectClassName = '';
 $arrayoftype = array(
 	'thirdparty' => array('label' => 'ThirdParties', 'picto' => 'company', 'ObjectClassName' => 'Societe', 'enabled' => isModEnabled('societe'), 'ClassPath' => "/societe/class/societe.class.php", 'langs' => 'companies'),
 	'contact' => array('label' => 'Contacts', 'picto' => 'contact', 'ObjectClassName' => 'Contact', 'enabled' => isModEnabled('societe'), 'ClassPath' => "/contact/class/contact.class.php"),
-	'product' => array('label' => 'ProductsAndServices', 'picto' => 'product', 'ObjectClassName' => 'Product', 'enabled' => (isModEnabled('product') || isModEnabled('service')), 'ClassPath' => "/product/class/product.class.php", 'langs' => 'products'),
+	'product' => array('label' => 'ProductsAndServices', 'picto' => 'product', 'ObjectClassName' => 'Product', 'enabled' => (isModEnabled('product') || isModEnabled('service')), 'ClassPath' => "/product/class/product.class.php", 'langs' => 'products,margins'),
 	'proposal' => array('label' => 'Proposals', 'picto' => 'proposal', 'ObjectClassName' => 'Propal', 'enabled' => isModEnabled('propal'), 'ClassPath' => "/comm/propal/class/propal.class.php", 'langs' => 'propal'),
 	'proposaldet' => array('label' => 'ProposalLines', 'picto' => 'proposal', 'ObjectClassName' => 'PropaleLigne', 'enabled' => isModEnabled('propal'), 'ClassPath' => "/comm/propal/class/propaleligne.class.php", 'langs' => 'propal'),
 	'order' => array('label' => 'Orders', 'picto' => 'order', 'ObjectClassName' => 'Commande', 'enabled' => isModEnabled('order'), 'ClassPath' => "/commande/class/commande.class.php", 'langs' => 'orders'),
@@ -518,7 +526,7 @@ foreach ($arrayoftype as $key => $val) {
 		$newarrayoftype[$key] = $arrayoftype[$key];
 	}
 	if (!empty($val['langs'])) {
-		$langs->load($val['langs']);
+		$langs->loadLangs(explode(',', $val['langs']));
 	}
 }
 
