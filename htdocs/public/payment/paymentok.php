@@ -197,6 +197,7 @@ $PAYMENTSTATUS = $TRANSACTIONID = $LONGTRANSACTIONID = $TAXAMT = $NOTE = '';
 $ErrorCode = $ErrorShortMsg = $ErrorLongMsg = $ErrorSeverityCode = '';
 $voucherdetails = null;	// Details of a Stripe voucher (Multibanco, OXXO, Boleto...) still waiting to be paid
 $ispaymentpending = false;	// True when the payment gateway reports the payment as still in progress (nothing is recorded and it is not an error)
+$payerID = $onlinetoken = '';	// Initialized here for the static analyser, their real value is loaded later from the online payment session or the session
 
 
 $object = new stdClass(); // For triggers
