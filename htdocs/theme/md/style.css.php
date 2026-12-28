@@ -5893,8 +5893,6 @@ img.boxhandle, img.boxclose {
 	padding: 9px;
 	box-shadow: 1px 1px 10px #aaa;
 	z-index: 1000;
-	top: 208.933px;
-	left: 352.683px;
 }
 .search-component-assistance .assistance-title {
 	font-size: 15px;
