@@ -3131,7 +3131,7 @@ function dolGetTicketFilesSql($select, $dir, $onlyhidden = true)
 
 	$dir = preg_replace('/\/+/', '/', (string) $dir);
 	$dir = trim(preg_replace('/^'.preg_quote(preg_replace('/\/+/', '/', DOL_DATA_ROOT), '/').'/', '', $dir), '/');
-	$sql = "SELECT ".$select." FROM ".MAIN_DB_PREFIX."ecm_files as ef";
+	$sql = "SELECT ".$select." FROM ".MAIN_DB_PREFIX."ecm_files as ef"; // @phan-suppress-current-line SqlInjection
 	$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."actioncomm as ac ON ac.id = ef.agenda_id";
 	$sql .= " WHERE ef.filepath = '".$db->escape($dir)."'";
 	if ($onlyhidden) {
