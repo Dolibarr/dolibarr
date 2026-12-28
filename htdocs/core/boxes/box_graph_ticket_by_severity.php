@@ -136,6 +136,11 @@ class box_graph_ticket_by_severity extends ModeleBoxes
 			$sql .= " FROM " . MAIN_DB_PREFIX . "ticket as t";
 			$sql .= " WHERE t.entity IN (".getEntity('ticket').")";
 			$sql .= " AND t.fk_statut <> 8";
+			// External users: only tickets of their third party
+			if (!empty($user->socid)) {
+				$sql .= " AND t.fk_soc = ".((int) $user->socid);
+			}
+
 			$sql .= " GROUP BY t.severity_code";
 			$resql = $this->db->query($sql);
 			if ($resql) {
