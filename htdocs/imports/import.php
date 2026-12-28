@@ -347,7 +347,8 @@ if ($step == 3 && $action == 'select_model' && $user->hasRight('import', 'run'))
 	}
 }
 if ($action == 'savemapping' && $user->hasRight('import', 'run')) {
-	$rawmapping = GETPOST('mapping', 'none', 2);
+	$encodedmapping = GETPOST('mapping', 'alpha', 2);
+	$rawmapping = is_string($encodedmapping) ? base64_decode($encodedmapping, true) : false;
 	$mapping = is_string($rawmapping) ? import_decode_mapping($rawmapping) : false;
 	$error = '';
 	if ($mapping === false) {
@@ -1575,7 +1576,7 @@ if ($step == 3 && $datatoimport) {
 		print '            calculatedRows.push({target: target, expression: expression, rounding: precision === "" ? null : Number(precision)});'."\n";
 		print '            if (target !== "-1" && expression.trim() !== "") arrayselectedfields.push(target);'."\n";
 		print '        });'."\n";
-		print '        var mapping = JSON.stringify({version: 2, columns: columns, static: staticRows, calculated: calculatedRows});'."\n";
+		print '        var mapping = btoa(Array.from(new TextEncoder().encode(JSON.stringify({version: 2, columns: columns, static: staticRows, calculated: calculatedRows})), function(c) { return String.fromCharCode(c); }).join(""));'."\n";
 		print '        var send = function() { return $.ajax({type: "POST", dataType: "json", url: '.json_encode($_SERVER["PHP_SELF"]).', data: {action: "savemapping", token: '.json_encode(currentToken()).', step: 3, datatoimport: '.json_encode($datatoimport).', mapping: mapping, validate: validate ? 1 : 0}}).then(function(result) { if (!result.ok) return $.Deferred().reject(result.error).promise(); return result; }); };'."\n";
 		print '        importMappingQueue = importMappingQueue.then(send, send);'."\n";
 		print '        importMappingQueue.then(function() { $("#import-mapping-error").text("").hide(); }, function(error) { $("#import-mapping-error").text(typeof error === "string" && error ? error : '.json_encode($langs->trans("ImportMappingSaveFailed")).').show(); });'."\n";
