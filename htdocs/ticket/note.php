@@ -100,7 +100,7 @@ if ($id > 0 || !empty($ref)) {
 	$linkback = '<a href="'.DOL_URL_ROOT.'/ticket/list.php?restore_lastsearch_values=1'.(!empty($socid) ? '&socid='.$socid : '').'">'.$langs->trans("BackToList").'</a>';
 
 	$morehtmlref = '<div class="refidno">';
-	$morehtmlref .= $object->subject;
+	$morehtmlref .= dolPrintLabel($object->subject);
 	// Author
 	if ($object->fk_user_create > 0) {
 		$morehtmlref .= '<br>';

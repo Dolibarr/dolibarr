@@ -371,9 +371,9 @@ class ModeleBoxes // Can't be abstract as it is instantiated to build "empty" bo
 							}
 
 							$text = isset($contents[$i][$j]['text']) ? $contents[$i][$j]['text'] : '';
-							$textwithnotags = preg_replace('/<([^>]+)>/i', '', $text);
+							$textwithnotags = str_replace('<', '&lt;', preg_replace('/<([^>]+)>/i', '', $text)); // the preg_replace keeps a tag that is not closed
 							$text2 = isset($contents[$i][$j]['text2']) ? $contents[$i][$j]['text2'] : '';
-							$text2withnotags = preg_replace('/<([^>]+)>/i', '', $text2);
+							$text2withnotags = str_replace('<', '&lt;', preg_replace('/<([^>]+)>/i', '', $text2)); // the preg_replace keeps a tag that is not closed
 
 							$textnoformat = isset($contents[$i][$j]['textnoformat']) ? $contents[$i][$j]['textnoformat'] : '';
 							//$out.= "xxx $textwithnotags y";

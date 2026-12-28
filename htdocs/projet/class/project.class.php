@@ -1394,7 +1394,7 @@ class Project extends CommonObject
 			$datas['picto'] .= ' '.$this->getLibStatut(5);
 		}
 		$datas['ref'] = (isset($datas['picto']) ? '<br>' : '').'<b>'.$langs->trans('Ref').': </b>'.$this->ref; // The space must be after the : to not being explode when showing the title in img_picto
-		$datas['label'] = '<br><b>'.$langs->trans('Label').': </b>'.$this->title; // The space must be after the : to not being explode when showing the title in img_picto
+		$datas['label'] = '<br><b>'.$langs->trans('Label').': </b>'.dol_escape_htmltag((string) $this->title); // The space must be after the : to not being explode when showing the title in img_picto
 		if (isset($this->public)) {
 			$datas['visibility'] = '<br><b>'.$langs->trans("Visibility").":</b> ";
 			$datas['visibility'] .= ($this->public ? img_picto($langs->trans('SharedProject'), 'world', 'class="pictofixedwidth"').$langs->trans("SharedProject") : img_picto($langs->trans('PrivateProject'), 'private', 'class="pictofixedwidth"').$langs->trans("PrivateProject"));
@@ -1520,7 +1520,7 @@ class Project extends CommonObject
 		}
 		$result .= $linkend;
 		if ($withpicto != 2) {
-			$result .= (($addlabel > 0 && $this->title) ? '<span class="opacitymedium">'.$sep.dol_trunc($this->title, ($addlabel > 1 ? $addlabel : 0)).'</span>' : '');
+			$result .= (($addlabel > 0 && $this->title) ? '<span class="opacitymedium">'.$sep.dol_escape_htmltag(dol_trunc($this->title, ($addlabel > 1 ? $addlabel : 0))).'</span>' : '');
 		}
 
 		global $action;

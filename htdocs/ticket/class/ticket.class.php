@@ -1653,7 +1653,7 @@ class Ticket extends CommonObject
 		$datas['picto'] .= ' '.$this->getLibStatut(4);
 		$datas['ref'] = '<br><b>'.$langs->trans('Ref').':</b> '.$this->ref;
 		$datas['track_id'] = '<br><b>'.$langs->trans('TicketTrackId').':</b> '.$this->track_id;
-		$datas['subject'] = '<br><b>'.$langs->trans('Subject').':</b> '.$this->subject;
+		$datas['subject'] = '<br><b>'.$langs->trans('Subject').':</b> '.dol_escape_htmltag((string) $this->subject);
 		if ($this->date_creation) {
 			$datas['date_creation'] = '<br><b>'.$langs->trans('DateCreation').':</b> '.dol_print_date($this->date_creation, 'dayhour');
 		}

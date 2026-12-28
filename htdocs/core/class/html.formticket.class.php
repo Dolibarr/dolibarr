@@ -1781,7 +1781,7 @@ class FormTicket
 						$ticketstat->fetch_thirdparty();
 
 						if (!empty($ticketstat->thirdparty->email) && !in_array($ticketstat->thirdparty->email, $sendto)) {
-							$sendto[] = $ticketstat->thirdparty->email.' <small class="opacitymedium">('.$langs->trans('Customer').')</small>';
+							$sendto[] = dol_escape_htmltag((string) $ticketstat->thirdparty->email).' <small class="opacitymedium">('.$langs->trans('Customer').')</small>';
 						}
 					}
 
@@ -1833,7 +1833,7 @@ class FormTicket
 		}
 		print '<tr class="email_line"><td class="fieldrequired">'.$langs->trans('MailTopic').'</td>';
 		if (empty($topic)) {
-			print '<td><input type="text" class="text minwidth500" name="subject" value="['.getDolGlobalString('MAIN_INFO_SOCIETE_NOM').' - '.$langs->trans("Ticket").' '.$ticketstat->ref.'] '. $ticketstat->subject .'"  spellcheck="false">';
+			print '<td><input type="text" class="text minwidth500" name="subject" value="['.getDolGlobalString('MAIN_INFO_SOCIETE_NOM').' - '.$langs->trans("Ticket").' '.$ticketstat->ref.'] '. dol_escape_htmltag($ticketstat->subject) .'"  spellcheck="false">';
 		} else {
 			print '<td><input type="text" class="text minwidth500" name="subject" value="'.make_substitutions($topic, $this->substit).'" spellcheck="false">';
 		}

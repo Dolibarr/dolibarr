@@ -230,7 +230,7 @@ if ($id > 0 || !empty($track_id) || !empty($ref)) {
 		print dol_get_fiche_head($head, 'contact', $langs->trans("Ticket"), -1, 'ticket');
 
 		$morehtmlref = '<div class="refidno">';
-		$morehtmlref .= $object->subject;
+		$morehtmlref .= dolPrintLabel($object->subject);
 		// Author
 		if ($object->fk_user_create > 0) {
 			$morehtmlref .= '<br>';

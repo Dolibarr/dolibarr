@@ -9375,7 +9375,7 @@ abstract class CommonObject
 			if (!empty($value) && preg_match('/^text/', (string) $type) && !preg_match('/search_/', $keyprefix) && !empty($param['options'])) {
 				$value = str_replace(',', "\n", $value);
 			}
-			$value = dol_htmlentitiesbr((string) $value);
+			$value = preg_match('/^varchar/', (string) $type) ? dol_escape_htmltag((string) $value) : dolPrintHTML((string) $value);
 		}
 
 		//print $type.'-'.$size.'-'.$value;
