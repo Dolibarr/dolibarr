@@ -2419,7 +2419,7 @@ if ((($action == 'updatesource' || $action == 'updatecontent' || $action == 'con
 			}
 
 			$objectpage = new WebsitePage($db);
-			$resultpage = $objectpage->createFromClone($user, $pageid, GETPOST('newpageurl', 'aZ09'), (GETPOST('newlang', 'aZ09') ? GETPOST('newlang', 'aZ09') : ''), $istranslation, $newwebsiteid, GETPOST('newtitle', 'alphanohtml'), $tmpwebsite);
+			$resultpage = $objectpage->createFromClone($user, $pageid, GETPOST('newpageurl', 'aZ09'), (GETPOST('newlang', 'aZ09') ? GETPOST('newlang', 'aZ09') : ''), $istranslation, $newwebsiteid, str_replace(array('<', '>'), '', GETPOST('newtitle', 'alphanohtml')), $tmpwebsite);
 			if ($resultpage < 0) {
 				$error++;
 				setEventMessages($objectpage->error, $objectpage->errors, 'errors');
@@ -2493,6 +2493,11 @@ if ((($action == 'updatesource' || $action == 'updatecontent' || $action == 'con
 
 			$objectpage->content = GETPOST('PAGE_CONTENT', 'none');	// any HTML content allowed
 
+			// Clean data. We remove all the head section, before the PHP security analysis so that
+			// a payload split around the removed head section cannot re-create a PHP tag after the check.
+			$objectpage->content = preg_replace('/<head(\s[^>]*)?>.*<\/head\s*>/ims', '', $objectpage->content);
+			/* $objectpage->content = preg_replace('/<base\s+href=[\'"][^\'"]+[\'"]\s/?>/s', '', $objectpage->content); */
+
 			$phpfullcodestring = dolKeepOnlyPhpCode($objectpage->content);
 
 			// Security analysis (check PHP content and check permission website->writephp if php content is modified)
@@ -2506,10 +2511,6 @@ if ((($action == 'updatesource' || $action == 'updatecontent' || $action == 'con
 					$action = 'editcontent';
 				}
 			}
-
-			// Clean data. We remove all the head section.
-			$objectpage->content = preg_replace('/<head>.*<\/head>/ims', '', $objectpage->content);
-			/* $objectpage->content = preg_replace('/<base\s+href=[\'"][^\'"]+[\'"]\s/?>/s', '', $objectpage->content); */
 
 
 			$res = $objectpage->update($user);

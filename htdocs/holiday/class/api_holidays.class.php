@@ -180,27 +180,35 @@ class Holidays extends DolibarrApi
 			$sql .= " AND t.fk_user IN (".$this->db->sanitize(implode(',', $childids)).")";
 		}
 
+		// List of properties we can't filter or sort on, whatever are permissions (to avoid guess by search binary attack).
+		// This includes sensitive properties of table llx_user joined by the request
+		$forbiddenfilterfields = array(
+			'pass',
+			'pass_crypted',
+			'pass_temp',
+			'api_key',
+			'openid',
+			'national_registration_number',
+			'salary',
+			'salaryextra',
+			'birth',
+			'address',
+			'personal_mobile',
+			'personal_email',
+			'note_private',
+			'iplastlogin',
+			'ippreviouslogin'
+		);
+		// Test that sort fields are not forbidden fields
+		foreach (explode(',', (string) $sortfield) as $tmpsortfield) {
+			$tmpsortfield = preg_replace('/^.*\./', '', preg_replace('/[^a-z0-9_\.]/i', '', $tmpsortfield));	// Remove prefix like t. or ef.
+			if (in_array(dol_strtolower($tmpsortfield), $forbiddenfilterfields)) {
+				throw new RestException(403, 'Sorting on field '.$tmpsortfield.' is not allowed');
+			}
+		}
+
 		// Add sql filters
 		if ($sqlfilters) {
-			// List of properties we can't filter on, whatever are permissions (to avoid guess by search binary attack).
-			// This includes sensitive properties of table llx_user joined by the request
-			$forbiddenfilterfields = array(
-				'pass',
-				'pass_crypted',
-				'pass_temp',
-				'api_key',
-				'openid',
-				'national_registration_number',
-				'salary',
-				'salaryextra',
-				'birth',
-				'address',
-				'personal_mobile',
-				'personal_email',
-				'note_private',
-				'iplastlogin',
-				'ippreviouslogin'
-			);
 			$errormessage = '';
 			$sql .= forgeSQLFromUniversalSearchCriteria($sqlfilters, $errormessage, 0, 0, 0, $forbiddenfilterfields);
 			if ($errormessage) {

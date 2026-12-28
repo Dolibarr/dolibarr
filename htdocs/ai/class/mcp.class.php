@@ -226,16 +226,12 @@ class McpHandler
 					// When the API bridge is on, it replaces the other native tools (they would
 					// duplicate what the API endpoints already offer). System tools are kept
 					// because parse_intent.php needs them to drive the conversation.
-					if (!in_array($basename, ['api_bridge', 'coffeemaker', 'conversation', 'email_cleaner', 'navigation', 'reports'])
+					if (!in_array($basename, ['api_bridge', 'coffeemaker', 'conversation', 'email_cleaner', 'navigation'])
 						&& !$this->isSystemTool($toolInstance)) {
 						continue;
 					}
 					// Easter egg tool family is loaded only when its hidden option is set
 					if ($basename == 'coffeemaker' && !getDolGlobalInt('AI_COFFEE_EASTER_EGG')) {
-						continue;
-					}
-					// The predefined report tools are loaded only when their option is set
-					if ($basename == 'reports' && !getDolGlobalBool('AI_ENABLE_PREDEFINED_REPORTS')) {
 						continue;
 					}
 					// The EmailCollector AI cleaner tools are loaded only when their option is set
@@ -500,6 +496,45 @@ class McpHandler
 		}
 
 		return $schema;
+	}
+
+	/**
+	 * Return the list of tools that were filtered out of getToolsSchemaForLLM(),
+	 * with the reason why each was excluded. Used to build a helpful message
+	 * when the LLM claims a capability is missing: the tool may exist but be
+	 * denied by rights or by the allow-list setup.
+	 *
+	 * @return array<string, string> Map of tool name => reason ('rights:module/perm' or 'allowlist')
+	 */
+	public function getFilteredOutToolsInfo(): array
+	{
+		$allowed = $this->getAllowedToolsList();
+		$filtered = array();
+
+		foreach ($this->loadedTools as $tool) {
+			if ($this->isSystemTool($tool)) {
+				continue;
+			}
+
+			foreach ($tool->getDefinitions() as $def) {
+				$name = isset($def['name']) ? $def['name'] : '';
+				if ($name === '' || !empty($def['is_system'])) {
+					continue;
+				}
+
+				$missingRight = $this->checkToolRights($tool, $name);
+				if ($missingRight !== '') {
+					$filtered[$name] = 'rights:'.$missingRight;
+					continue;
+				}
+
+				if (!empty($allowed) && !in_array($name, $allowed, true)) {
+					$filtered[$name] = 'allowlist';
+				}
+			}
+		}
+
+		return $filtered;
 	}
 
 	/**

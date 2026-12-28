@@ -259,6 +259,16 @@ $(document).ready(function () {
 });
 </script>
 <?php } ?>
+<script>
+/* Login page reached (logout, session expired...): clear the flag that hides the security warnings
+   of the home page (kept into the sessionStorage by index.php), so they are shown again on the new session */
+try {
+	for (var i = sessionStorage.length - 1; i >= 0; i--) {
+		var key = sessionStorage.key(i);
+		if (key && key.indexOf('dolhidesecuritywarnings_') === 0) { sessionStorage.removeItem(key); }
+	}
+} catch (e) { /* storage not available */ }
+</script>
 <?php if (isModEnabled('ai')) { ?>
 <script>
 /* Login page reached (logout, session expired...): clear the AI chat conversations kept in sessionStorage */
@@ -547,7 +557,11 @@ if (getDolGlobalInt('MAIN_AUTHENTICATION_OIDC_ON', 0) > 0 && isset($conf->file->
 	print '</div>';
 }
 
-if (isset($conf->file->main_authentication) && preg_match('/google/', $conf->file->main_authentication) && strpos($conf->browser->ua, 'DoliDroid') === false) {
+require_once DOL_DOCUMENT_ROOT.'/core/lib/oauth.lib.php';
+
+// Mobile app: show the Google button only for app versions supporting the OAuth handoff
+// flow (Custom Tab + deep link), older versions would get a broken login.
+if (isset($conf->file->main_authentication) && preg_match('/google/', $conf->file->main_authentication) && getMobileAppOAuthHandoffStatus() !== 'unsupported') {
 	$langs->load("users");
 
 	echo '<div class="center" style="margin-top: 20px; margin-bottom: 10px">';

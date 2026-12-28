@@ -156,6 +156,12 @@ if (!getDolGlobalString('LDAP_USER_DN')) {
 	exit(1);
 }
 
+if (!getDolGlobalString('LDAP_FIELD_LOGIN')) {
+	// Avoid a silent failure later with an empty LDAP attribute key when the constant has not been set (#36562)
+	print $langs->trans("Error").': '.$langs->trans("LDAP setup for users not defined inside Dolibarr").': constant LDAP_FIELD_LOGIN (the login field of the LDAP users setup page) is empty.';
+	exit(1);
+}
+
 // Load table of correspondence of countries
 $hashlib2rowid = array();
 $countries = array();

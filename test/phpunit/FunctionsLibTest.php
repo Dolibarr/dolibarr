@@ -1210,6 +1210,12 @@ class FunctionsLibTest extends CommonClassTest
 		$input = "A text\nwith a link https://aaa?param=abc&amp;param2=def";
 		$after = dol_textishtml($input);
 		$this->assertFalse($after);
+
+		// An escaped ampersand alone does not make a text an HTML content, but any other entity does
+		$input = "Text with R&amp;D\nand a line feed";
+		$this->assertFalse(dol_textishtml($input));
+		$this->assertEquals("Text with R&amp;D<br>\nand a line feed", dol_htmlentitiesbr($input));
+		$this->assertTrue(dol_textishtml("Text with R&amp;D\nand a char &eacute;"));
 	}
 
 
@@ -1247,6 +1253,11 @@ class FunctionsLibTest extends CommonClassTest
 		$input = "A string\n<br><br />\n\n";
 		$after = dol_htmlcleanlastbr($input);
 		$this->assertEquals("A string", $after);
+
+		// A long run of line breaks inside the text must not exhaust the PCRE backtrack limit (the text was lost)
+		$input = "A string first".str_repeat("<br>\n", 30)."A string second<br>\n";
+		$after = dol_htmlcleanlastbr($input);
+		$this->assertEquals("A string first".str_repeat("<br>\n", 30)."A string second", $after);
 
 		return true;
 	}
@@ -1630,6 +1641,24 @@ class FunctionsLibTest extends CommonClassTest
 		$result = dol_escape_js($input);
 		print __METHOD__." result=".$result."\n";
 		$this->assertEquals("a<\\/script><script>alert(1)<\\/SCRIPT >", $result, "Test closing script tag");
+
+		$result = dol_escape_js("\\';x", 0, 1);
+		$this->assertEquals("\\\\\\';x", $result, "Test backslash escaped when noescapebackslashn=1");
+
+		$result = dol_escape_js('line1\nline2', 0, 1);
+		$this->assertEquals('line1\nline2', $result, "Test literal \\n preserved when noescapebackslashn=1");
+	}
+
+	/**
+	 * testSanitizeVal
+	 *
+	 * @return	void
+	 */
+	public function testSanitizeVal()
+	{
+		$this->assertEquals('hi', sanitizeVal('<b>hi</b>', 'badtype'), 'Unknown check type must fall back to alphanohtml');
+		$this->assertStringNotContainsStringIgnoringCase('javascript:', sanitizeVal('javascript:location=1', 'url'), 'url check must strip javascript: scheme');
+		$this->assertEquals('https://example.com/path?a=1', sanitizeVal('https://example.com/path?a=1', 'url'), 'url check must preserve valid https URL');
 	}
 
 
@@ -2629,7 +2658,7 @@ class FunctionsLibTest extends CommonClassTest
 
 		$result = fetchObjectByElement(0, 'product');
 
-		$this->assertTrue(is_object($result));
+		$this->assertIsObject($result);
 
 		$hasvariantsmodule = array_key_exists('variants', $conf->modules);
 		$originalvariantsmodule = $hasvariantsmodule ? $conf->modules['variants'] : null;

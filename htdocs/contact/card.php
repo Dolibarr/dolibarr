@@ -98,12 +98,6 @@ if ($id > 0) {
 	$object->info($id);
 }
 
-if (!($object->id > 0) && $action == 'view') {
-	$langs->load("errors");
-	print($langs->trans('ErrorRecordNotFound'));
-	exit;
-}
-
 $triggermodname = 'CONTACT_MODIFY';
 $permissiontoadd = $user->hasRight('societe', 'contact', 'creer');
 $permissiontoeditextra = $permissiontoadd;
@@ -600,6 +594,11 @@ if (empty($reshook)) {
 /*
  *	View
  */
+
+// Show "Record not found." here, after the security check, like in the modulebuilder page template
+if (!($object->id > 0) && $action == 'view') {
+	recordNotFound();
+}
 
 $form = new Form($db);
 $formadmin = new FormAdmin($db);

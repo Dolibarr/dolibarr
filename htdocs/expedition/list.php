@@ -988,6 +988,9 @@ if (!empty($contextpage) && $contextpage != $_SERVER["PHP_SELF"]) {
 if ($limit > 0 && $limit != $conf->liste_limit) {
 	$param .= '&limit='.((int) $limit);
 }
+if ($search_state != '') {
+	$param .= '&search_state='.urlencode($search_state);
+}
 if ($search_all) {
 	$param .= "&search_all=".urlencode($search_all);
 }

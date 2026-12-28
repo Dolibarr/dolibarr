@@ -397,7 +397,7 @@ if (empty($reshook)) {
 $productCombinations = $prodcomb->fetchAllByFkProductParent($object->id, true);
 
 if (empty($reshook)) {
-	if ($action === 'confirm_deletecombination' && $usercancreate) {
+	if ($action === 'confirm_deletecombination' && $confirm == 'yes' && $usercancreate) {
 		if ($prodcomb->fetch($combination_id) > 0) {
 			$db->begin();
 

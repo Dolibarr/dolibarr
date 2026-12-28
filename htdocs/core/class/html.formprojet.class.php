@@ -943,7 +943,7 @@ class FormProjets extends Form
 	 *
 	 *  @param	string $page       		Page
 	 *  @param  string $selected   		Id preselected
-	 *  @param 	''|int $percent_value	percentage of the opportunity
+	 *  @param 	''|int|float|string $percent_value	percentage of the opportunity, as a numeric value (not formatted)
 	 *  @param	string $htmlname_status	name of HTML element for status select
 	 *  @param	string $htmlname_percent	name of HTML element for percent input
 	 *  @param  string $filter         	Optional filter criteria
@@ -962,7 +962,7 @@ class FormProjets extends Form
 			$out .= '<input type="hidden" name="token" value="' . newToken() . '">';
 			$out .= $this->selectOpportunityStatus($htmlname_status, $selected, 1, 0, 0, 0, 'minwidth150 inline-block valignmiddle', 1, 1);
 			$out .= ' / <span title="'.$langs->trans("OpportunityProbability").'"> ';
-			$out .= '<input class="width50 right" type="text" id="'.$htmlname_percent.'" name="'.$htmlname_percent.'" title="'.dol_escape_htmltag($langs->trans("OpportunityProbability")).'" value="'.$percent_value.'"> %';
+			$out .= '<input class="width50 right" type="text" id="'.$htmlname_percent.'" name="'.$htmlname_percent.'" title="'.dol_escape_htmltag($langs->trans("OpportunityProbability")).'" value="'.dol_escape_htmltag($percent_value === '' ? '' : price($percent_value, 0, $langs, 1, 0)).'"> %';
 			$out .= '</span>';
 			$out .= '<input type="submit" class="button smallpaddingimp valignmiddle" value="' . $langs->trans("Modify") . '">';
 			$out .= '</form>';
