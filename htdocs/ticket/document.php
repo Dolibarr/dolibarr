@@ -100,6 +100,8 @@ $result = restrictedArea($user, 'ticket', $object->id);
 if ($user->socid > 0 && ($object->fk_soc != $user->socid)) {
 	accessforbidden();
 }
+// External users: act only on the ticket checked above
+ticketCheckRequestOfExternalUser($user, $object);
 // or for unauthorized internals users
 if (!$user->socid && getDolGlobalString('TICKET_LIMIT_VIEW_ASSIGNED_ONLY') && $object->fk_user_assign != $user->id && !$permissiontomanage) {
 	accessforbidden();
@@ -110,6 +112,30 @@ if (!$user->socid && getDolGlobalString('TICKET_LIMIT_VIEW_ASSIGNED_ONLY') && $o
 /*
  * Actions
  */
+
+// External users: a hidden file can't be deleted, renamed or replaced, and a new link (URL) is always for this ticket
+if ($user->socid > 0) {
+	$tmprefuse = (bool) GETPOST('section', 'alpha');
+	foreach (array('urlfile', 'renamefilefrom', 'renamefileto') as $tmpkey) {
+		foreach (array(GETPOST($tmpkey, 'alpha'), GETPOST($tmpkey, 'alpha', 0, null, null, 1)) as $tmpvalue) {
+			if ((string) $tmpvalue === '') {
+				continue;
+			}
+			$tmpclean = dol_sanitizeFileName($tmpvalue, '_', 0);
+			foreach (array($tmpvalue, dol_sanitizeFileName(basename($tmpvalue), '_', 0), $tmpclean, dol_string_nohtmltag($tmpclean)) as $tmpname) {
+				$tmprefuse = ($tmprefuse || dolIsTicketFileReserved((string) $upload_dir, $tmpname));
+			}
+		}
+	}
+	if ($tmprefuse) {
+		accessforbidden();
+	}
+	if (GETPOST('linkit', 'restricthtml')) {
+		unset($_GET['objecttype'], $_GET['objectid']);
+		$_POST['objecttype'] = $object->element;
+		$_POST['objectid'] = (string) $object->id;
+	}
+}
 
 include DOL_DOCUMENT_ROOT.'/core/actions_linkedfiles.inc.php';
 
@@ -226,27 +252,15 @@ if ($object->id && $upload_dir !== null) {
 
 	// Build file list
 	$filearray = dol_dir_list($upload_dir, "files", 0, '', '\.meta$', $sortfield, (strtolower($sortorder) == 'desc' ? SORT_DESC : SORT_ASC), 1);
-
-	// Hide files attached to private messages from external users
-	if (!empty($user->socid)) {
-		$reldir = preg_replace('/^'.preg_quote(DOL_DATA_ROOT, '/').'\/?/', '', $upload_dir);
-		$reldir = preg_replace('/^[\\/]/', '', $reldir);
-		$privateattachments = array();
-		$sql = 'SELECT e.filename FROM '.MAIN_DB_PREFIX.'ecm_files as e';
-		$sql .= ' INNER JOIN '.MAIN_DB_PREFIX.'actioncomm as a ON a.rowid = e.agenda_id';
-		$sql .= " WHERE e.filepath = '".$db->escape($reldir)."' AND a.code LIKE 'TICKET_MSG_PRIVATE%'";
-		$resql = $db->query($sql);
-		if ($resql) {
-			while ($obj = $db->fetch_object($resql)) {
-				$privateattachments[strtolower($obj->filename)] = 1;
+	// External users: files of private messages are not listed
+	if ($user->socid > 0) {
+		$tmphidden = dolGetTicketHiddenFiles($upload_dir);
+		foreach ($filearray as $tmpkey => $tmpfile) {
+			if (dolIsTicketFileHidden($tmpfile['name'], $tmphidden)) {
+				unset($filearray[$tmpkey]);
 			}
 		}
-		foreach ($filearray as $key => $file) {
-			$filenamesearch = preg_replace('/(_small|_mini|_medium)\.([^.]+)$/', '.$2', $file['name']);
-			if (!empty($privateattachments[strtolower($filenamesearch)]) || !empty($privateattachments[strtolower($file['name'])])) {
-				unset($filearray[$key]);
-			}
-		}
+		$filearray = array_values($filearray);
 	}
 
 	$totalsize = 0;
