@@ -939,7 +939,7 @@ while ($i < $imaxinloop) {
 				if (!$i) {
 					$totalarray['nbfield']++;
 				}
-				if (!empty($val['isameasure']) && $val['isameasure'] == 1) {
+				if (!empty($val['isameasure']) && $val['isameasure'] == 1 && $key != 'rowid') {
 					if (!$i) {
 						$totalarray['pos'][$totalarray['nbfield']] = 't.'.$key;
 					}

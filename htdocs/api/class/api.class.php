@@ -209,11 +209,12 @@ class DolibarrApi
 
 		if (!is_array($value)) {
 			// Sanitize the value using its type declared into ->fields of $object
+			$attrname = (strpos($field, 'options_') === 0) ? substr($field, 8) : $field;
 			$typeOfExtraField = '';
 			if (!empty($extrafields->attributes) && !empty($extrafields->attributes[$object->table_element])
 				&& !empty($extrafields->attributes[$object->table_element]['type'])
-				&& !empty($extrafields->attributes[$object->table_element]['type'][$field])) {
-				$typeOfExtraField = $extrafields->attributes[$object->table_element]['type'][$field];
+				&& !empty($extrafields->attributes[$object->table_element]['type'][$attrname])) {
+				$typeOfExtraField = $extrafields->attributes[$object->table_element]['type'][$attrname];
 			}
 
 			if ($typeOfExtraField) {

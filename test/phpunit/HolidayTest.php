@@ -179,16 +179,16 @@ class HolidayTest extends CommonClassTest
 		$db = $this->savdb;
 
 		$result = $localobject->fetchUsers(true, true, '');
-		$this->assertNotEquals($result, -1);
+		$this->assertNotEquals(-1, $result);
 
 		$result = $localobject->fetchUsers(true, false, '');
-		$this->assertNotEquals($result, -1);
+		$this->assertNotEquals(-1, $result);
 
 		$result = $localobject->fetchUsers(false, true, '');
-		$this->assertNotEquals($result, -1);
+		$this->assertNotEquals(-1, $result);
 
 		$result = $localobject->fetchUsers(false, false, '');
-		$this->assertNotEquals($result, -1);
+		$this->assertNotEquals(-1, $result);
 
 		return $localobject->id;
 	}
@@ -299,7 +299,7 @@ class HolidayTest extends CommonClassTest
 
 		$localobjecta->updateConfCP('lastUpdate', '20100101120000');
 		$result = $localobjecta->updateBalance();
-		$this->assertEquals($result, 0);
+		$this->assertEquals(0, $result);
 	}
 
 	/**
