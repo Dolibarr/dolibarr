@@ -112,6 +112,35 @@ if (empty($FULLTAG)) {
 $source = GETPOST('s', 'alpha') ? GETPOST('s', 'alpha') : GETPOST('source', 'alpha');
 $ref = GETPOST('ref');
 
+// A replay of the payment confirmation page can happen when the customer browser re-loads
+// the return URL after the PHP session is gone (for example a mobile browser re-focusing
+// its tab long after the payment). The session code of the URL can not match the session
+// any more, so the checks done later report a payment failure although the payment was
+// already recorded during the first call. When the object of the URL is already paid,
+// the replay is a no-op: the confirmation page is shown again, nothing is recorded twice
+// and no payment failure notification is sent.
+$isreplayonalreadypaid = false;
+if (!GETPOST('payment_intent', 'alphanohtml') && (string) GETPOST('paymentoksessioncode', 'alphanohtml') !== '' && GETPOST('paymentoksessioncode', 'alphanohtml') !== (isset($_SESSION['paymentoksessioncode']) ? $_SESSION['paymentoksessioncode'] : null)) {
+	$replayobjectispaid = false;
+	if (in_array($source, array('order', 'commande')) && isModEnabled('order')) {
+		require_once DOL_DOCUMENT_ROOT.'/commande/class/commande.class.php';
+		$replayobject = new Commande($db);
+		if ($replayobject->fetch('', $ref) > 0) {
+			$replayobjectispaid = !empty($replayobject->billed);
+		}
+	} elseif (in_array($source, array('invoice', 'facture')) && isModEnabled('facture')) {
+		require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
+		$replayobject = new Facture($db);
+		if ($replayobject->fetch('', $ref) > 0) {
+			$replayobjectispaid = !empty($replayobject->paye);
+		}
+	}
+	if ($replayobjectispaid) {
+		$isreplayonalreadypaid = true;
+		dol_syslog("Replay of the paymentok page with a lost session, but the object (source=" . $source . " ref=" . $ref . ") is already paid, so we show the confirmation page again without recording anything", LOG_INFO, 0, '_payment');
+	}
+}
+
 $suffix = GETPOST("suffix", 'aZ09');
 $membertypeid = GETPOSTINT("membertypeid");
 
@@ -442,7 +471,7 @@ if (isModEnabled('stripe') && $paymentmethod === 'stripe') {
 		$currencyCodeType = empty($onlinepaymentsession->currencyCodeType) ? '' : $onlinepaymentsession->currencyCodeType;
 		$ipaddress = empty($onlinepaymentsession->ipaddress) ? '' : $onlinepaymentsession->ipaddress;
 		$paymentType = empty($onlinepaymentsession->paymentType) ? '' : $onlinepaymentsession->paymentType;
-	} elseif (!GETPOST('payment_intent', 'alphanohtml') && GETPOST('paymentoksessioncode') !== $_SESSION['paymentoksessioncode']) {
+	} elseif (empty($isreplayonalreadypaid) && !GETPOST('payment_intent', 'alphanohtml') && GETPOST('paymentoksessioncode') !== $_SESSION['paymentoksessioncode']) {
 		// Data not found in database, same check than before, with the session
 		//TODO : Remove this check
 		// Check we are coming from the newpaymentpage
@@ -550,10 +579,14 @@ if (isModEnabled('stripe') && $paymentmethod === 'stripe') {
 			dol_syslog($errmsg, LOG_ERR, 0, '_payment');
 		}
 	} else {
-		$error++;
-		$errmsg = 'Stripe payment verification failed: TRANSACTIONID is not set or session key does not match.';
-		dol_syslog($errmsg, LOG_ERR, 0, '_payment');
-		setEventMessages($errmsg, null, 'errors');
+		// When this is a replay after the session was lost and the object is already paid,
+		// the absence of TRANSACTIONID is not a payment failure
+		if (empty($isreplayonalreadypaid)) {
+			$error++;
+			$errmsg = 'Stripe payment verification failed: TRANSACTIONID is not set or session key does not match.';
+			dol_syslog($errmsg, LOG_ERR, 0, '_payment');
+			setEventMessages($errmsg, null, 'errors');
+		}
 	}
 
 	if (!$error && !$ispaymentpending) {
@@ -633,10 +666,11 @@ if ($ispaymentok && !empty($TRANSACTIONID)) {
 
 
 // Make complementary actions (post payment actions if payment is ok)
+// They are also skipped on a replay after a lost session: they were already done during the first call
 $ispostactionok = 0;
 $paymentTypeId = 0;
 $postactionmessages = array();
-if ($ispaymentok) {
+if ($ispaymentok && empty($isreplayonalreadypaid)) {
 	// Set permission for the anonymous user
 	if (empty($user->rights->societe)) {
 		$user->rights->societe = new stdClass();
@@ -2200,7 +2234,7 @@ if ($ispaymentok) {
 
 dol_syslog("ispaymentok=".$ispaymentok." ispaymentpending=".$ispaymentpending." ispostactionok=".$ispostactionok." doactionsthenredirect=".$doactionsthenredirect, LOG_DEBUG, 0, '_payment');
 
-if ($ispaymentok) {
+if ($ispaymentok && empty($isreplayonalreadypaid)) {
 	// Get on url call
 	$onlinetoken        = empty($PAYPALTOKEN) ? $_SESSION['onlinetoken'] : $PAYPALTOKEN;
 	if (is_object($onlinepaymentsession)) {
@@ -2326,8 +2360,8 @@ if (empty($doactionsthenredirect) || $ispaymentpending) {
 }
 
 
-// Send email
-if ($ispaymentok) {
+// Send email (not on a replay after a lost session, nothing new to report)
+if ($ispaymentok && empty($isreplayonalreadypaid)) {
 	$sendemail = getDolGlobalString('ONLINE_PAYMENT_SENDEMAIL');
 
 	$tmptag = dolExplodeIntoArray($fulltag, '.', '=');
@@ -2431,7 +2465,7 @@ if ($ispaymentok) {
 			//dol_syslog("Failed to send EMail to ".$sendto, LOG_ERR, 0);
 		}
 	}
-} elseif (!$ispaymentpending) {
+} elseif (!$ispaymentpending && empty($isreplayonalreadypaid)) {
 	// When the payment is only pending, no PAYMENTONLINE_PAYMENT_KO trigger and no failure email are sent
 	$sendemail = getDolGlobalString('ONLINE_PAYMENT_SENDEMAIL');
 
