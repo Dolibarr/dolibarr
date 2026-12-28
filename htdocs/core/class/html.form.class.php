@@ -9619,7 +9619,7 @@ class Form
 	 */
 	public function selectTicketsList($selected = '', $htmlname = 'ticketid', $filtertype = '', $limit = 20, $filterkey = '', $status = 1, $outputmode = 0, $showempty = '1', $forcecombo = 0, $morecss = '')
 	{
-		global $langs;
+		global $langs, $user;
 
 		$out = '';
 		$outarray = array();
@@ -9631,8 +9631,8 @@ class Form
 		$sql .= " FROM " . $this->db->prefix() . "ticket as p";
 		$sql .= ' WHERE p.entity IN (' . getEntity('ticket') . ')';
 		// External users: only tickets of their third party
-		if (!empty($GLOBALS['user']->socid)) {
-			$sql .= " AND p.fk_soc = ".((int) $GLOBALS['user']->socid);
+		if (!empty($user->socid)) {
+			$sql .= " AND p.fk_soc = ".((int) $user->socid);
 		}
 
 		// Add criteria on ref/label

@@ -874,7 +874,7 @@ class Project extends CommonObject
 	{
 		// phpcs:enable
 
-		global $hookmanager;
+		global $hookmanager, $user;
 
 		$elements = array();
 
@@ -886,7 +886,7 @@ class Project extends CommonObject
 
 		if ($type == 'agenda') {
 			$sql = "SELECT id as rowid FROM ".MAIN_DB_PREFIX."actioncomm WHERE fk_project IN (".$this->db->sanitize((string) $ids).") AND entity IN (".getEntity('agenda').")";
-			$sql .= getSqlFilterEventsOfExternalUser($GLOBALS['user'] ?? null);	// External users: only events they can see
+			$sql .= getSqlFilterEventsOfExternalUser($user);	// External users: only events they can see
 		} elseif ($type == 'expensereport') {
 			$sql = "SELECT ed.rowid FROM ".MAIN_DB_PREFIX."expensereport as e, ".MAIN_DB_PREFIX."expensereport_det as ed WHERE e.rowid = ed.fk_expensereport AND e.entity IN (".getEntity('expensereport').") AND ed.fk_projet IN (".$this->db->sanitize((string) $ids).")";
 		} elseif ($type == 'project_task') {
