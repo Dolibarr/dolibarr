@@ -179,11 +179,11 @@ class SecurityGETPOSTTest extends CommonClassTest
 
 		$result = GETPOST("param2", 'aZ09');  // Must return '' as string contains car not in aZ09 definition
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, '');
+		$this->assertEquals('', $result);
 
 		$result = GETPOST("param3", 'aZ09');  // Must return '' as string contains car not in aZ09 definition
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, '');
+		$this->assertEquals('', $result);
 
 		$result = GETPOST("param4a", 'aZ09');  // Must return '' as string contains car not in aZ09 definition
 		print __METHOD__." result=".$result."\n";

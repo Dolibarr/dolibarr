@@ -130,8 +130,6 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 						}
 					}
 				}
-				unset($prod->fields);
-				unset($prod->db);
 
 				// Price for the current thirdparty: price by customer (if enabled and a thirdparty is selected), then price by level, then default price
 				$pricehtforresult = empty($prod->multiprices[$pricelevel]) ? $prod->price : $prod->multiprices[$pricelevel];
@@ -160,6 +158,11 @@ if ($action == 'getProducts' && $user->hasRight('takepos', 'run')) {
 						$prod->$key = $val;
 					}
 				}
+
+				// Removed properties we don't need into the JSON output. Done at the end so `db` and `fields`
+				// stay available for the processing above (getSellPrice needs db to read customer prices).
+				unset($prod->fields);
+				unset($prod->db);
 
 				$res[] = $prod;
 			}
