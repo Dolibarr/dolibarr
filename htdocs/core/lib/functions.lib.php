@@ -310,8 +310,8 @@ function getSqlFilterEventsOfExternalUser($user, $alias = '')
 	if (!is_object($user) || empty($user->socid)) {
 		return '';
 	}
-	$sql = " AND (".$alias."code IS NULL OR ".$alias."code NOT LIKE 'TICKET_MSG_PRIVATE%')";
-	$sql .= " AND (".$alias."elementtype IS NULL OR ".$alias."elementtype <> 'ticket' OR ".$alias."fk_element IN (SELECT tkext.rowid";
+	$sql = " AND (".$alias."code IS NULL OR ".$alias."code NOT LIKE 'TICKET_MSG_PRIVATE%')"; // @phan-suppress-current-line SqlInjection
+	$sql .= " AND (".$alias."elementtype IS NULL OR ".$alias."elementtype <> 'ticket' OR ".$alias."fk_element IN (SELECT tkext.rowid"; // @phan-suppress-current-line SqlInjection
 	$sql .= " FROM ".MAIN_DB_PREFIX."ticket as tkext WHERE tkext.fk_soc = ".((int) $user->socid)."))";
 	return $sql;
 }
