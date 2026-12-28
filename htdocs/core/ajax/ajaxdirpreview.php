@@ -181,7 +181,6 @@ if ($user->socid > 0 && (strpos((string) GETPOST('file'), '..') !== false || str
 // Check permissions
 if ($modulepart == 'ecm') {
 	if (!$user->hasRight('ecm', 'read')) {
-++ b/htdocs/core/ajax/saveinplace.php
 		accessforbidden();
 	}
 } elseif ($modulepart == 'medias' || $modulepart == 'website') {

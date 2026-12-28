@@ -1967,7 +1967,6 @@ if ($action == 'create') {
 		//var_dump('origin='.$origin.' originid='.$originid.' hasPermissionOnLinkedObject='.$hasPermissionOnLinkedObject);
 
 		if (! in_array($origin, array('societe', 'project', 'project_task', 'user'))) {
-++ b/htdocs/comm/action/class/actioncomm.class.php
 			// We do not use link for object that already contains a hard coded field to make links with agenda events
 			print '<tr><td class="titlefieldcreate">'.$langs->trans("LinkedObject").'</td>';
 			print '<td colspan="3">';

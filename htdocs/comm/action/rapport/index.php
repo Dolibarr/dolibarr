@@ -70,7 +70,6 @@ if (!$user->hasRight("agenda", "allactions", "read") || !empty($user->socid)) {
 	accessforbidden();
 }
 
-++ b/htdocs/core/actions_builddoc.inc.php
 
 /*
  * Actions

@@ -63,7 +63,6 @@ if (!empty($user->socid) && in_array($action, array('addlink', 'addlinkbyref')))
 
 // Link object to another object
 if ($action == 'addlink' && !empty($permissiondellink) && !$cancellink && $id > 0 && !empty($addlinkids)) {
-++ b/htdocs/core/actions_linkedfiles.inc.php
 	$object->fetch($id);
 	$object->fetch_thirdparty();
 	foreach ($addlinkids as $addlinkid) {

@@ -1467,7 +1467,6 @@ class ActionComm extends CommonObject
 		if (!empty($elementtype)) {
 			if ($elementtype == 'project') {
 				$sql .= ' AND a.fk_project = '.((int) $fk_element);
-++ b/htdocs/comm/action/index.php
 			} elseif ($elementtype == 'contact') {
 				$sql .= ' AND EXISTS';
 				$sql .= " (SELECT r.rowid FROM ".MAIN_DB_PREFIX."actioncomm_resources as r WHERE";

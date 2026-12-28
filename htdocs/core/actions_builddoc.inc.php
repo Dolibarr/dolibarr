@@ -196,7 +196,6 @@ if ($action == 'remove_file' && $permissiontoadd) {
 				if (file_exists(dol_osencode($dirthumb.$photo_vignette))) {
 					dol_delete_file($dirthumb.$photo_vignette);
 				}
-++ b/htdocs/core/actions_dellink.inc.php
 			}
 
 			setEventMessages($langs->trans("FileWasRemoved", $filetodelete), null, 'mesgs');

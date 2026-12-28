@@ -1085,7 +1085,6 @@ class Categorie extends CommonObject
 
 			// Add where from hooks (for example to restrict to objects an external module shares
 			// with the current entity by a granularity finer than this category's own)
-++ b/htdocs/categories/viewcat.php
 			global $hookmanager;
 			if (is_object($hookmanager)) {
 				$parameters = array('type' => $type, 'alias' => 'o');

@@ -94,7 +94,6 @@ if (!$result || (!empty($user->socid) && $object->element == 'ticket')) {
 	httponly_accessforbidden('Not allowed by restrictArea');
 }
 
-++ b/htdocs/core/boxes/box_graph_nb_ticket_last_x_days.php
 if (!getDolGlobalString('MAIN_USE_EDIT_IN_PLACE')) {
 	httponly_accessforbidden('Can be used only when option MAIN_USE_EDIT_IN_PLACE is set');
 }

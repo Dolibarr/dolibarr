@@ -765,7 +765,6 @@ if (!empty($user->socid)) {	// Private ticket messages must not be visible to ex
 
 // Condition on actioncode
 if (!empty($actioncode)) {
-++ b/htdocs/comm/action/rapport/index.php
 	if (!getDolGlobalString('AGENDA_USE_EVENT_TYPE')) {
 		if ((is_array($actioncode) && in_array('AC_NON_AUTO', $actioncode)) || $actioncode == 'AC_NON_AUTO') {
 			$sql .= " AND ca.type != 'systemauto'";
