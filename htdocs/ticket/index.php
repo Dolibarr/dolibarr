@@ -191,6 +191,7 @@ if ($user->socid > 0) {
 $sql .= " GROUP BY t.fk_statut";
 
 $dataseries = array();
+$colorseries = array();
 $result = $db->query($sql);
 if ($result) {
 	while ($objp = $db->fetch_object($result)) {
