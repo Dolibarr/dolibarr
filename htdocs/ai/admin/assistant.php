@@ -265,10 +265,15 @@ print ajax_constantonoff('AI_ASSISTANT_ENABLED', array(), null, 0, 0, 1);
 //print '</table>';
 print '</div>';
 
+$aiassistantenabled = getDolGlobalString('AI_ASSISTANT_ENABLED');
+if ($aiassistantenabled) {
+	print '<div class="warning">'.$langs->trans('AiEnableToolsWarning').'</div>';
+}
+
 print '<br>';
 print '<br>';
 
-if (getDolGlobalString('AI_ASSISTANT_ENABLED')) {
+if ($aiassistantenabled) {
 	print '<form method="POST" action="'.$_SERVER["PHP_SELF"].'" spellcheck="false">';
 	print '<input type="hidden" name="token" value="'.newToken().'">';
 	print '<input type="hidden" name="action" value="update">';
@@ -408,7 +413,7 @@ if (getDolGlobalString('AI_ASSISTANT_ENABLED')) {
 	// System Prompt
 	print '<tr class="oddeven">';
 	print '<td colspan="2">';
-	print $form->textwithpicto($langs->trans("SystemPrompt"), $langs->trans("SystemPromptHelp")) . '<br><br>';
+	print $form->textwithpicto($langs->trans("SystemPrompt"), $langs->trans("SystemPromptHelp")) . '<br>';
 	$doleditor = new DolEditor('AI_INTENT_PROMPT', $currentPrompt, '', 260, 'dolibarr_notes', 'In', false, false, false, 0, '90%');
 	$doleditor->Create(0, '', true, '', '', 'spellcheck="false"');
 	print '</td>';

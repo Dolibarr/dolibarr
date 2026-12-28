@@ -152,14 +152,14 @@ class Accountancy extends DolibarrApi
 		$now_year = $now_arr['year'];
 		if ($period == 'custom') {
 			if ($date_min != '') {
-				$time_min = strtotime($date_min);
-				if ($time_min !== false) {
+				$time_min = dol_stringtotime($date_min);
+				if ($time_min !== false && $time_min > 0) {
 					$doc_date_start = $time_min;
 				}
 			}
 			if ($date_max != '') {
-				$time_max = strtotime($date_max);
-				if ($time_max !== false) {
+				$time_max = dol_stringtotime($date_max);
+				if ($time_max !== false && $time_max > 0) {
 					$doc_date_end = $time_max;
 				}
 			}

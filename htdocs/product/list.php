@@ -100,7 +100,7 @@ $search_note_private = GETPOST('search_note_private', 'alphanohtml');
 $search_type = GETPOST("search_type", "int");
 $search_vatrate = GETPOST("search_vatrate", 'alpha');
 $searchCategoryProductOperator = 0;
-if (GETPOSTISSET('formfilteraction')) {
+if (GETPOSTISSET('formfilteraction') || GETPOSTISSET('search_category_product_operator')) {
 	$searchCategoryProductOperator = GETPOSTINT('search_category_product_operator');
 } elseif (getDolGlobalString('MAIN_SEARCH_CAT_OR_BY_DEFAULT')) {
 	$searchCategoryProductOperator = getDolGlobalString('MAIN_SEARCH_CAT_OR_BY_DEFAULT');
@@ -569,7 +569,16 @@ if (!getDolGlobalString('MAIN_PRODUCT_PERENTITY_SHARED')) {
 } else {
 	$sql .= " ppe.accountancy_code_sell, ppe.accountancy_code_sell_intra, ppe.accountancy_code_sell_export, ppe.accountancy_code_buy, ppe.accountancy_code_buy_intra, ppe.accountancy_code_buy_export,";
 }
-$sql .= ' p.datec as date_creation, p.tms as date_modification, p.pmp, p.stock, p.cost_price,';
+// For MultiCompany PMP per entity
+$separatedPMP = (getDolGlobalString('MULTICOMPANY_PRODUCT_SHARING_ENABLED') && getDolGlobalString('MULTICOMPANY_PMP_PER_ENTITY_ENABLED'));
+$sql .= ' p.datec as date_creation, p.tms as date_modification, p.stock, p.cost_price,';
+if ($separatedPMP) {
+	// COALESCE: a product may have no row yet in llx_product_perentity (rows are created on the
+	// first stock movement), so fall back on the global p.pmp like Product::fetch() does.
+	$sql .= ' COALESCE(pa.pmp, p.pmp) as pmp,';
+} else {
+	$sql .= ' p.pmp,';
+}
 $sql .= ' p.weight, p.weight_units, p.length, p.length_units, p.width, p.width_units, p.height, p.height_units, p.surface, p.surface_units, p.volume, p.volume_units,';
 $sql .= ' p.customcode, p.fk_country, p.fk_state, p.stockable_product,';
 $sql .= ' p.note_public, p.note as note_private,';
@@ -615,6 +624,9 @@ if (isModEnabled('workstation')) {
 if (getDolGlobalString('MAIN_PRODUCT_PERENTITY_SHARED')) {
 	$sqljoinsremovableforcount['ppe'] = " LEFT JOIN " . MAIN_DB_PREFIX . "product_perentity as ppe ON ppe.fk_product = p.rowid AND ppe.entity = " . ((int) $conf->entity);
 	$sql .= $sqljoinsremovableforcount['ppe'];
+}
+if ($separatedPMP) {
+	$sql .= " LEFT JOIN " . MAIN_DB_PREFIX . "product_perentity as pa ON pa.fk_product = p.rowid AND pa.entity = " . ((int) $conf->entity);
 }
 if (!empty($extrafields->attributes[$object->table_element]['label']) && is_array($extrafields->attributes[$object->table_element]['label']) && count($extrafields->attributes[$object->table_element]['label'])) {
 	$sqljoinsremovableforcount['ef'] = " LEFT JOIN ".MAIN_DB_PREFIX."product_extrafields as ef on (p.rowid = ef.fk_object)";
@@ -917,8 +929,8 @@ if ($optioncss != '') {
 if ($search_all) {
 	$param .= "&search_all=".urlencode($search_all);
 }
-if ($searchCategoryProductOperator == 1) {
-	$param .= "&search_category_product_operator=".urlencode((string) ($searchCategoryProductOperator));
+if (!empty($searchCategoryProductList)) {
+	$param .= "&search_category_product_operator=".((int) $searchCategoryProductOperator);
 }
 foreach ($searchCategoryProductList as $searchCategoryProduct) {
 	$param .= "&search_category_product_list[]=".urlencode($searchCategoryProduct);

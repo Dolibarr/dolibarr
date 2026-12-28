@@ -706,6 +706,48 @@ try {
 			dol_syslog("AI Pro: categories ".json_encode($detectedCategories).", mode ".$toolSelection['mode'].", objects ".json_encode($toolSelection['objects']).". Filtered to ".count($toolsSchema)." tools.", LOG_DEBUG, 0, '_ai');
 		}
 
+		// Detect relevant tools that were filtered out (by rights or allow-list) so the
+		// LLM can be told why a capability seems missing instead of guessing.
+		$filteredToolsNote = '';
+		$filteredOutTools = $mcp->getFilteredOutToolsInfo();
+		if (!empty($filteredOutTools)) {
+			// Use the unfiltered schema for object detection: the filtered-out tools
+			// must still be visible to classifyQueryObjects(), otherwise a query about
+			// an object whose only tools are filtered would detect no object at all.
+			$allToolsUnfiltered = $mcp->getToolsSchemaUnfiltered();
+			$unfilteredByName = array_column($allToolsUnfiltered, null, 'name');
+			$detectedObjects = aiQueryObjects($queryForIntent, $aiPageContextElement, $histTurns, $langs, $allToolsUnfiltered, !isComplexScript($queryForIntent));
+			$relevantFiltered = array();
+			foreach ($filteredOutTools as $toolName => $reason) {
+				if (!isset($unfilteredByName[$toolName])) {
+					continue;
+				}
+				$toolDef = $unfilteredByName[$toolName];
+				$toolObjects = (array) ($toolDef['objects'] ?? array());
+				$toolCategories = (array) ($toolDef['categories'] ?? array());
+				$matchesObject = !empty(array_intersect($toolObjects, $detectedObjects));
+				$matchesCategory = !empty(array_intersect($toolCategories, array_merge(array('global'), $detectedCategories)));
+				if ($matchesObject || $matchesCategory) {
+					$relevantFiltered[$toolName] = $reason;
+				}
+			}
+			if (!empty($relevantFiltered)) {
+				$parts = array();
+				foreach ($relevantFiltered as $toolName => $reason) {
+					if (strpos($reason, 'rights:') === 0) {
+						$right = substr($reason, 7);
+						$parts[] = $toolName." (missing right: ".$right.")";
+					} else {
+						$parts[] = $toolName." (disabled in AI assistant setup allow-list)";
+					}
+				}
+				$filteredToolsNote = "\n\n## Unavailable tools\nThe following tools exist but are NOT available to the current user. If the user asks for one of these actions, explain plainly that it is not allowed and why, and suggest contacting an administrator:\n- ".implode("\n- ", $parts)."\n";
+				if (getDolGlobalString("AI_DEBUG")) {
+					dol_syslog("AI Pro: filtered out relevant tools: ".json_encode($relevantFiltered), LOG_DEBUG, 0, '_ai');
+				}
+			}
+		}
+
 		// If we are sending a lot of tools (Non-Latin or Fallback), we strip descriptions.
 		// The 20-tool threshold was likely chosen for GPT-3.5 (4K context window). Modern
 		// LLMs handle the full schema trivially: Gemini 2.5 Flash has a 1M token context,
@@ -808,6 +850,9 @@ try {
 		}
 
 		$systemPrompt .= "## Tools:\n" . json_encode($toolsForLLM, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)."\n";
+		if ($filteredToolsNote !== '') {
+			$systemPrompt .= $filteredToolsNote;
+		}
 		$systemPrompt .= "\n";
 
 		$systemPrompt .= "### sqlfilters format\n";
@@ -924,6 +969,7 @@ try {
 		if (!empty($apiKey)) {
 			$adapter = new UniversalLLMAdapter($adapterType, $apiKey, $url, $model, $timeout);
 			$adapter->setReasoningEffort(getAiReasoningEffort($serviceKey));
+			$adapter->setTemperature(getAiTemperature($serviceKey));
 
 			dol_syslog("parse_intent.php Prepare call AI API for model=".$model, LOG_DEBUG);
 			if (getDolGlobalString("AI_DEBUG")) {
@@ -1330,12 +1376,23 @@ try {
 						}
 					}
 					if (!in_array($intentJSON['tool'], $validToolNames)) {
-						dol_syslog("parse_intent.php AI Validation: Tool '" . $intentJSON['tool'] . "' not found in filtered schema. Send error message via respond_to_user.", LOG_WARNING);
+						$requestedTool = (string) $intentJSON['tool'];
+						dol_syslog("parse_intent.php AI Validation: Tool '" . $requestedTool . "' not found in filtered schema. Send error message via respond_to_user.", LOG_WARNING);
+
+						// Build a more helpful error message: distinguish between a rights issue
+						// and a tool that is unknown or filtered out (allow-list, categories).
+						if ($mcp->isToolDeniedByRights($requestedTool)) {
+							$errorMessage = $langs->transnoentitiesnoconv('NotEnoughPermissions');
+						} else {
+							// The tool does not exist or was filtered out of the schema sent to the LLM.
+							// Mention the requested action so the user can rephrase or ask an admin.
+							$errorMessage = $langs->transnoentitiesnoconv('AIToolNotAvailableWithName', $requestedTool);
+						}
 
 						$intentJSON = [
 							"tool" => "respond_to_user",
 							"arguments" => [
-								"message" => $mcp->isToolDeniedByRights((string) $intentJSON['tool']) ? $langs->transnoentitiesnoconv('NotEnoughPermissions') : "I apologize, but the requested functionality is not currently available in the system."
+								"message" => $errorMessage
 							]
 						];
 						$confidence = 1.0;
@@ -1383,6 +1440,10 @@ try {
 				$message = $langs->transnoentitiesnoconv('AIAnswerTruncated', $reason);
 			} elseif (!empty($attachments) && preg_match($attachmentWords, $reason)) {
 				$message = $langs->transnoentitiesnoconv($hasPdf ? 'AIProviderRejectedPdf' : 'AIProviderRejectedAttachment', getAiAssistantProviderLabel(), $reason);
+			} elseif (preg_match('/temperature/i', $reason)) {
+				// Reasoning models refuse a temperature other than 1: say which setup field fixes it. Checked before the
+				// unknown model test, as "Unsupported value: 'temperature' ... with this model" is no unknown model.
+				$message = $langs->transnoentitiesnoconv('AIModelRefusesTemperature', (isset($model) ? $model : ''), getAiAssistantProviderLabel(), $reason);
 			} elseif (UniversalLLMAdapter::isModelUnavailableError($reason)) {
 				// The chosen model is unknown or retired at the provider: rephrasing
 				// will not help, choosing another model will.

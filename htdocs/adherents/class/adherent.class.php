@@ -654,9 +654,10 @@ class Adherent extends CommonObject
 	 *
 	 *	@param	User	$user        	Object user qui demande la creation
 	 *	@param  int		$notrigger		1 ne declenche pas les triggers, 0 sinon
+	 *	@param  int		$nosyncuserpass	0=Synchronize password of linked user, 1=Do not synchronize password of linked user
 	 *	@return	int						Return integer <0 if KO, >0 if OK
 	 */
-	public function create($user, $notrigger = 0)
+	public function create($user, $notrigger = 0, $nosyncuserpass = 0)
 	{
 		global $langs, $mysoc;
 
@@ -728,7 +729,7 @@ class Adherent extends CommonObject
 				}
 
 				// Update minor fields
-				$result = $this->update($user, 1, 1, 0, 0, 'add'); // nosync is 1 to avoid update data of user
+				$result = $this->update($user, 1, 1, $nosyncuserpass, 0, 'add'); // nosyncuser is 1 to avoid update data of user
 				if ($result < 0) {
 					$this->db->rollback();
 					return -1;
@@ -2148,15 +2149,16 @@ class Adherent extends CommonObject
 				}
 
 				$vattouse = 0;
-				if (getDolGlobalString('ADHERENT_VAT_FOR_SUBSCRIPTIONS') == 'defaultforfoundationcountry') {
+				$vatidforsubscription = getDolGlobalString('ADHERENT_VAT_RATE_ID_FOR_SUBSCRIPTIONS', '0');
+				if ($vatidforsubscription == 'default') {
 					$vattouse = get_default_tva($mysoc, $mysoc, $idprodsubscription);
-				} elseif (getDolGlobalInt('ADHERENT_VAT_FOR_SUBSCRIPTIONS') > 0) {
+				} elseif ((int) $vatidforsubscription > 0) {
 					$sql = "SELECT t.taux as vat_default_rate, t.code as vat_default_code, einvoice_vatex";
 					$sql .= " FROM " . $this->db->prefix() . "c_tva as t";
 					//$sql .= " INNER JOIN " . $this->db->prefix() . "c_departements as d ON t.fk_department_buyer = d.rowid";
 					$sql .= " WHERE t.active > 0";
 					$sql .= " AND t.entity IN (".getEntity('c_tva').")";
-					$sql .= " AND t.rowid = ".(getDolGlobalInt('ADHERENT_VAT_FOR_SUBSCRIPTIONS'));
+					$sql .= " AND t.rowid = ".((int) $vatidforsubscription);
 
 					$res = $this->db->query($sql);
 					if ($res) {

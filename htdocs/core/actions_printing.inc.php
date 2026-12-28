@@ -80,8 +80,8 @@ if ($action == 'print_file' && $user->hasRight('printing', 'read')) {
 						$refinvoice = preg_replace('/[\/\\\\].*$/', '', $filetoprint);
 						$tmpinvoice = new Facture($db);
 						$tmpinvoice->fetch(0, $refinvoice);
-						if ($tmpinvoice->id > 0) {
-							// Increase counter by 1
+						if ($tmpinvoice->id > 0 && $tmpinvoice->status == Facture::STATUS_CLOSED) {
+							// If no more a temporary invoice, we increase counter by 1 (same rule as in document.php)
 							$sql = "UPDATE ".MAIN_DB_PREFIX."facture SET pos_print_counter = pos_print_counter + 1";
 							$sql .= " WHERE rowid = ".((int) $tmpinvoice->id);
 							$db->query($sql);

@@ -66,7 +66,7 @@ $cancel = GETPOST('cancel', 'alpha');
 $contextpage = GETPOST('contextpage', 'aZ') ? GETPOST('contextpage', 'aZ') : 'pricesuppliercard';
 
 $socid = GETPOSTINT('socid');
-$cost_price = GETPOSTFLOAT('cost_price');
+$cost_price = GETPOST('cost_price', 'alpha');
 $pmp = GETPOSTFLOAT('pmp');
 
 $backtopage = GETPOST('backtopage', 'alpha');
@@ -155,7 +155,8 @@ if (empty($reshook)) {
 			$result = $object->fetch($id);
 			//Need dol_clone methode 1 (same object class) because update product use hasbatch method on oldcopy
 			$object->oldcopy = dol_clone($object, 1);  // @phan-suppress-current-line PhanTypeMismatchProperty
-			$object->cost_price = $cost_price;
+			$costprice = price2num($cost_price);
+			$object->cost_price = ($costprice === '') ? null : (float) $costprice;
 			$result = $object->update($object->id, $user);
 			if ($result > 0) {
 				setEventMessages($langs->trans("RecordSaved"), null, 'mesgs');

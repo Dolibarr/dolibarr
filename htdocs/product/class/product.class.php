@@ -880,6 +880,9 @@ class Product extends CommonObject
 		'fk_product_type' => array('type' => 'integer', 'label' => 'TypeProductOrService', 'langfile' => 'products', 'enabled' => 1, 'visible' => 1, 'default' => '0', 'position' => 12, 'arrayofkeyval' => array(0 => 'Product', 1 => 'Service')),
 		'barcode'       => array('type' => 'varchar(255)', 'label' => 'Barcode', 'enabled' => 'isModEnabled("barcode")', 'position' => 20, 'visible' => -1, 'showoncombobox' => 3, 'cssview' => 'tdwordbreak', 'csslist' => 'tdoverflowmax125'),
 		'fk_barcode_type' => array('type' => 'integer', 'label' => 'BarcodeType', 'enabled' => 1, 'position' => 21, 'notnull' => 0, 'visible' => -1,),
+		'price'       => array('type' => 'double(24,8)', 'label' => 'SellingPrice', 'langfile' => 'products', 'enabled' => 1, 'position' => 30, 'visible' => -1, 'isameasure' => 1),
+		'cost_price'  => array('type' => 'double(24,8)', 'label' => 'CostPrice', 'langfile' => 'margins', 'enabled' => '$user->hasRight("fournisseur", "lire")', 'position' => 31, 'visible' => -1, 'isameasure' => 1),
+		'pmp'         => array('type' => 'double(24,8)', 'label' => 'PMPValue', 'langfile' => 'products', 'enabled' => '$user->hasRight("fournisseur", "lire")', 'position' => 32, 'visible' => -1, 'isameasure' => 1),
 		'note_public'   => array('type' => 'html', 'label' => 'NotePublic', 'enabled' => 1, 'visible' => 0, 'position' => 61, 'uieditable' => 1),
 		'note'          => array('type' => 'html', 'label' => 'NotePrivate', 'enabled' => 1, 'visible' => 0, 'position' => 62),
 		'datec'         => array('type' => 'datetime', 'label' => 'DateCreation', 'enabled' => 1, 'visible' => -2, 'notnull' => 1, 'position' => 500),
@@ -1668,7 +1671,7 @@ class Product extends CommonObject
 				$sql .= ", accountancy_code_sell_export= '" . $this->db->escape($this->accountancy_code_sell_export) . "'";
 			}
 			$sql .= ", desiredstock = ".((isset($this->desiredstock) && is_numeric($this->desiredstock)) ? (float) $this->desiredstock : "null");
-			$sql .= ", cost_price = ".($this->cost_price != '' ? ((float) $this->cost_price) : 'null');
+			$sql .= ", cost_price = ".((isset($this->cost_price) && $this->cost_price !== '') ? ((float) $this->cost_price) : 'null');
 			$sql .= ", fk_unit= ".(!$this->fk_unit ? 'NULL' : (int) $this->fk_unit);
 			$sql .= ", price_autogen = ".(!$this->price_autogen ? 0 : 1);
 			$sql .= ", fk_price_expression = ".($this->fk_price_expression != 0 ? (int) $this->fk_price_expression : 'NULL');
@@ -2620,10 +2623,10 @@ class Product extends CommonObject
 					foreach ($prodcustprice->lines as $k => $custprice_line) {
 						if ($custprice_line->date_begin <= $date_now && (empty($custprice_line->date_end) || $date_now <= $custprice_line->date_end)) {
 							$pricebycustomerexist = true;
-							$pu_ht = price($custprice_line->price);
-							$price_min = price($custprice_line->price_min);
-							$price_min_ttc = price($custprice_line->price_min_ttc);
-							$pu_ttc = price($custprice_line->price_ttc);
+							$pu_ht = $custprice_line->price;
+							$price_min = $custprice_line->price_min;
+							$price_min_ttc = $custprice_line->price_min_ttc;
+							$pu_ttc = $custprice_line->price_ttc;
 							$price_base_type = $custprice_line->price_base_type;
 							$tva_tx = $custprice_line->tva_tx;
 							if ($custprice_line->default_vat_code && !preg_match('/\(.*\)/', $tva_tx)) {
@@ -2690,10 +2693,10 @@ class Product extends CommonObject
 					$date_now = (int) floor(dol_now() / 86400) * 86400; // date without hours
 					foreach ($prodcustprice->lines as $k => $custprice_line) {
 						if ($custprice_line->date_begin <= $date_now && (empty($custprice_line->date_end) || $date_now <= $custprice_line->date_end)) {
-							$pu_ht = price($custprice_line->price);
-							$price_min = price($custprice_line->price_min);
-							$price_min_ttc = price($custprice_line->price_min_ttc);
-							$pu_ttc = price($custprice_line->price_ttc);
+							$pu_ht = $custprice_line->price;
+							$price_min = $custprice_line->price_min;
+							$price_min_ttc = $custprice_line->price_min_ttc;
+							$pu_ttc = $custprice_line->price_ttc;
 							$price_base_type = $custprice_line->price_base_type;
 							$tva_tx = $custprice_line->tva_tx;
 							if ($custprice_line->default_vat_code && !preg_match('/\(.*\)/', $tva_tx)) {

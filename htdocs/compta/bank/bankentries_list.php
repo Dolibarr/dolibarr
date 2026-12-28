@@ -79,6 +79,9 @@ $contextpage = 'bankentrieslist';
 $massaction = GETPOST('massaction', 'alpha');
 $optioncss = GETPOST('optioncss', 'aZ09');
 $mode = GETPOST('mode', 'aZ');
+if ($action == 'confirm_deleteonreconcile' || GETPOSTINT('fromreconcile')) {
+	$mode = 'reconcile';
+}
 // Compatibility with old links using action=reconcile: the reconcile view is now a mode, so actions like addline can be used inside it
 if ($action == 'reconcile') {
 	$mode = 'reconcile';
@@ -430,28 +433,28 @@ if (GETPOST('save') && !$cancel && $user->hasRight('banque', 'modifier')) {
 	}
 }
 
-if ($action == 'confirm_deleteonreconcile' && $confirm == 'yes' && $user->hasRight('banque', 'modifier')) {
+if (in_array($action, array('confirm_deleteonreconcile', 'confirm_delete')) && $confirm == 'yes' && $user->hasRight('banque', 'modifier')) {
 	$accline = new AccountLine($db);
-	$result = $accline->fetch(GETPOSTINT("rowid"));
-	$result = $accline->delete($user);
-	if ($result <= 0) {
-		setEventMessages($accline->error, $accline->errors, 'errors');
+	if ($accline->fetch(GETPOSTINT("rowid")) > 0) {
+		$peerid = $accline->getTransferPeerId();
+		if ($peerid > 0) {
+			// Line of an internal transfer: delete both lines of the pair
+			$result = $accline->deleteTransferPair($user);
+		} elseif ($peerid < 0) {
+			$result = -1;	// Broken transfer link, error already set by getTransferPeerId
+		} else {
+			$result = $accline->delete($user);
+		}
+		if ($result <= 0) {
+			setEventMessages($accline->error, $accline->errors, 'errors');
+		} else {
+			setEventMessages('RecordDeleted', null, 'mesgs');
+		}
 	} else {
-		setEventMessages('RecordDeleted', null, 'mesgs');
+		setEventMessages($langs->trans('ErrorRecordNotFound'), null, 'errors');
 	}
 
 	$action = '';	// We stay in the reconcile view thanks to mode=reconcile
-}
-
-if ($action == 'confirm_delete' && $confirm == 'yes' && $user->hasRight('banque', 'modifier')) {
-	$accline = new AccountLine($db);
-	$result = $accline->fetch(GETPOSTINT("rowid"));
-	$result = $accline->delete($user);
-	if ($result <= 0) {
-		setEventMessages($accline->error, $accline->errors, 'errors');
-	} else {
-		setEventMessages('RecordDeleted', null, 'mesgs');
-	}
 }
 
 
@@ -803,8 +806,26 @@ if ($resql) {
 
 	// Confirmation delete
 	if ($action == 'delete') {
-		$text = $langs->trans('ConfirmDeleteTransaction');
-		print $form->formconfirm($_SERVER['PHP_SELF'].'?id='.$object->id.'&rowid='.GETPOSTINT("rowid"), $langs->trans('DeleteTransaction'), $text, 'confirm_delete', null, '', 1);
+		$accline = new AccountLine($db);
+		if ($accline->fetch(GETPOSTINT("rowid")) > 0) {
+			$peerid = $accline->getTransferPeerId();
+			if ($peerid < 0) {
+				// Broken transfer link, deletion is refused
+				setEventMessages($langs->trans('ErrorBankTransferLink'), null, 'errors');
+			} else {
+				$text = $langs->trans('ConfirmDeleteTransaction');
+				if ($peerid > 0) {
+					// Line of an internal transfer: ask confirmation to delete both lines of the pair
+					$peer = new AccountLine($db);
+					if ($peer->fetch($peerid) > 0) {
+						$text = $langs->trans('ConfirmDeleteBankTransferPair', $accline->id, $peerid, dol_escape_htmltag($peer->bank_account_ref));
+					}
+				}
+				$urlconfirm = $_SERVER['PHP_SELF'].'?id='.$object->id.'&rowid='.GETPOSTINT("rowid").(GETPOSTINT('fromreconcile') ? '&fromreconcile=1' : '').'&page='.$page.$param.($sortfield ? '&sortfield='.$sortfield : '').($sortorder ? '&sortorder='.$sortorder : '');
+				$actionconfirm = GETPOSTINT('fromreconcile') ? 'confirm_deleteonreconcile' : 'confirm_delete';
+				print $form->formconfirm($urlconfirm, $langs->trans('DeleteTransaction'), $text, $actionconfirm, null, '', 1);
+			}
+		}
 	}
 
 	// Lines of title fields
@@ -1349,6 +1370,7 @@ if ($resql) {
 	while ($i < $imaxinloop) {
 		$objp = $db->fetch_object($resql);
 		$links = $bankaccountstatic->get_url($objp->rowid);
+		$isTransfer = is_array($links) && in_array('banktransfert', array_column($links, 'type'), true);
 		// If we are in a situation where we need/can show balance, we calculate the start of balance
 		if (!$balancecalculated && (!empty($arrayfields['balancebefore']['checked']) || !empty($arrayfields['balance']['checked'])) && ($mode_balance_ok || $search_conciliated === '0')) {
 			if (!$search_account) {
@@ -1944,7 +1966,9 @@ if ($resql) {
 			}
 			if ($user->hasRight('banque', 'modifier')) {
 				// The reconcile view is kept with mode=reconcile that is inside $param
-				print '<a href="'.$_SERVER["PHP_SELF"].'?action='.($mode == 'reconcile' ? 'confirm_deleteonreconcile&confirm=yes' : 'delete').'&token='.newToken().'&rowid='.$objp->rowid.'&page='.$page.$param.($sortfield ? '&sortfield='.$sortfield : '').($sortorder ? '&sortorder='.$sortorder : '').'">';
+				// A line of an internal transfer must go through the confirmation page, to confirm the deletion of both lines of the pair
+				$actiondelete = ($mode == 'reconcile' && !$isTransfer) ? 'confirm_deleteonreconcile&confirm=yes' : 'delete';
+				print '<a href="'.$_SERVER["PHP_SELF"].'?action='.$actiondelete.($mode == 'reconcile' && $isTransfer ? '&fromreconcile=1' : '').'&token='.newToken().'&rowid='.$objp->rowid.'&page='.$page.$param.($sortfield ? '&sortfield='.$sortfield : '').($sortorder ? '&sortorder='.$sortorder : '').'">';
 				print img_delete('', 'class="marginleftonly"');
 				print '</a>';
 			}

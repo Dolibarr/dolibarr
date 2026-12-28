@@ -234,7 +234,7 @@ class Conf extends stdClass
 	public $main_checkbox_left_column;
 
 	/**
-	 * @var string  Use 'tzuserrel' to always store date in GMT and show date in time zone of user.
+	 * @var string  Use 'tzuserrel' to always store date in GMT and show date in time zone of user (experimentalfor test prupose only, keep tzserver for now).
 	 */
 	public $tzuserinputkey = 'tzserver';
 
@@ -1362,10 +1362,6 @@ class Conf extends stdClass
 
 			if (!isset($this->global->MAIL_SMTP_USE_FROM_FOR_HELO)) {
 				$this->global->MAIL_SMTP_USE_FROM_FOR_HELO = 2;	// Use the domain in $dolibarr_main_url_root (mydomain.com)
-			}
-
-			if (!empty($this->use_javascript_ajax) && getDolGlobalInt('MAIN_FEATURES_LEVEL') >= 1) {
-				$this->global->EMAILING_USE_ADVANCED_SELECTOR = 1;
 			}
 
 			// Security
