@@ -189,6 +189,18 @@ if (!getDolGlobalString('MAIN_AGENDA_XCAL_EXPORTKEY')) {
 	exit;
 }
 
+// Check exportkey
+if (!GETPOST("exportkey") || !hash_equals(getDolGlobalString('MAIN_AGENDA_XCAL_EXPORTKEY'), (string) GETPOST("exportkey"))) {
+	$user->loadRights();
+
+	top_httphead();
+
+	llxHeaderVierge("");
+	print '<div class="error">Bad value for key.</div>';
+	llxFooterVierge();
+	exit;
+}
+
 // Initialize a technical object to manage hooks. Note that conf->hooks_modules contains array of hooks
 $hookmanager->initHooks(array('agendaexport'));
 
@@ -203,18 +215,6 @@ if ($reshook < 0) {
 		print '<div class="error">'.$hookmanager->error.'</div>';
 	}
 	llxFooterVierge();
-} elseif (empty($reshook)) {
-	// Check exportkey
-	if (!GETPOST("exportkey") || !hash_equals(getDolGlobalString('MAIN_AGENDA_XCAL_EXPORTKEY'), (string) GETPOST("exportkey"))) {
-		$user->loadRights();
-
-		top_httphead();
-
-		llxHeaderVierge("");
-		print '<div class="error">Bad value for key.</div>';
-		llxFooterVierge();
-		exit;
-	}
 }
 
 
