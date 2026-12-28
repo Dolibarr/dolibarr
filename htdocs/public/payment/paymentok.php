@@ -128,7 +128,7 @@ if (!GETPOST('payment_intent', 'alphanohtml') && (string) GETPOST('paymentoksess
 		if ($replayobject->fetch('', $ref) > 0) {
 			$replayobjectispaid = !empty($replayobject->billed);
 		}
-	} elseif (in_array($source, array('invoice', 'facture')) && isModEnabled('facture')) {
+	} elseif (in_array($source, array('invoice', 'facture')) && isModEnabled('invoice')) {
 		require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
 		$replayobject = new Facture($db);
 		if ($replayobject->fetch('', $ref) > 0) {
