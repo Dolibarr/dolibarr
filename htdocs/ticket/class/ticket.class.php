@@ -2743,8 +2743,10 @@ class Ticket extends CommonObject
 				$now = dol_now();
 				$destfile = $destdir.'/'.$pathinfo['filename'].' - '.dol_print_date($now, 'dayhourlog').(isset($pathinfo['extension']) ? '.'.$pathinfo['extension'] : '');
 				// Never replace an existing file
-				for ($tmpnum = 2; $tmpnum < 1000 && dolIsTicketFileNameUsed($destdir, basename($destfile)); $tmpnum++) {
+				$tmpnum = 2;
+				while ($tmpnum < 1000 && dolIsTicketFileNameUsed($destdir, basename($destfile))) {
 					$destfile = $destdir.'/'.$pathinfo['filename'].' - '.dol_print_date($now, 'dayhourlog').' - '.$tmpnum.(isset($pathinfo['extension']) ? '.'.$pathinfo['extension'] : '');
+					$tmpnum++;
 				}
 			}
 
