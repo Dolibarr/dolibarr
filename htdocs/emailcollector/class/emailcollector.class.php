@@ -2790,7 +2790,7 @@ class EmailCollector extends CommonObject
 									}
 								}
 								foreach ($dirs as $target) {
-									$prefix = $this->actions[$this->id]['actionparam'];
+									$prefix = $operation['actionparam'];
 									foreach ($data as $filename => $content) {
 										$resr = $this->saveAttachment($target, $prefix . '_' . $filename, $content);
 										if ($resr == -1) {
