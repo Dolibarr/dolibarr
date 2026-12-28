@@ -560,6 +560,9 @@ if (($filtert != '-1' && $filtert != '-2') || $usergroup > 0) {
 
 $sql .= " WHERE a.fk_action = ca.id";
 $sql .= " AND a.entity IN (".getEntity('agenda').")";	// bookcal is a "virtual view" of agenda
+if (!empty($user->socid)) {	// Private ticket messages must not be visible to external users
+	$sql .= " AND (a.code IS NULL OR a.code NOT LIKE 'TICKET_MSG_PRIVATE%')";
+}
 
 // Condition on actioncode
 if (!empty($actioncode)) {

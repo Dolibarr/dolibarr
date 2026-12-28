@@ -449,6 +449,11 @@ if (empty($reshook) && $action == 'add' && $usercancreate) {
 			} elseif ($user->hasRight($modulecodetouseforpermissioncheck, $submodulecodetouseforpermissioncheck, 'read')) {
 				$hasPermissionOnLinkedObject = 1;
 			}
+			// External users: an event can be linked only to a ticket of their third party
+			if ($hasPermissionOnLinkedObject && $user->socid > 0 && strtolower((string) $modulecodetouseforpermissioncheck) == 'ticket') {
+				require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+				$hasPermissionOnLinkedObject = dolIsTicketOfExternalUser(GETPOSTINT("fk_element"), $user);
+			}
 
 			if ($hasPermissionOnLinkedObject) {
 				$object->fk_element = GETPOSTINT("fk_element");
@@ -1068,6 +1073,12 @@ if (empty($reshook) && $action == 'update' && $usercancreate) {
 			if ($user->hasRight($modulecodetouseforpermissioncheck, 'read')) {
 				$hasPermissionOnLinkedObject = 1;
 			}
+			// External users: an event can be linked only to a ticket of their third party
+			if ($hasPermissionOnLinkedObject && $user->socid > 0 && strtolower((string) $modulecodetouseforpermissioncheck) == 'ticket') {
+				require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+				$hasPermissionOnLinkedObject = dolIsTicketOfExternalUser(GETPOSTINT("fk_element"), $user);
+			}
+
 			if ($hasPermissionOnLinkedObject) {
 				$object->fk_element = GETPOSTINT("fk_element");
 				$object->elementid = GETPOSTINT("fk_element");
@@ -1947,6 +1958,12 @@ if ($action == 'create') {
 		if ($user->hasRight($modulecodetouseforpermissioncheck, 'read') || $user->hasRight($modulecodetouseforpermissioncheck, $elProp['element'], 'read')) {
 			$hasPermissionOnLinkedObject = 1;
 		}
+		// External users: an event can be linked only to a ticket of their third party
+		if ($hasPermissionOnLinkedObject && $user->socid > 0 && strtolower((string) $modulecodetouseforpermissioncheck) == 'ticket') {
+			require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+			$hasPermissionOnLinkedObject = dolIsTicketOfExternalUser((int) $originid, $user);
+		}
+
 		//var_dump('origin='.$origin.' originid='.$originid.' hasPermissionOnLinkedObject='.$hasPermissionOnLinkedObject);
 
 		if (! in_array($origin, array('societe', 'project', 'project_task', 'user'))) {
