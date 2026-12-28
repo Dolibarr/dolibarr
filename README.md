@@ -198,6 +198,8 @@ See the [ChangeLog](https://github.com/Dolibarr/dolibarr/blob/develop/ChangeLog)
 - Payment platforms integration (PayPal, Stripe, Paybox...)
 - Email-Collector
 - AI support via API
+- APIs (REST)
+- Embedded AI features
 
 (around 100 modules available by default, 1000+ addons at the official marketplace Dolistore.com)
 
@@ -210,7 +212,6 @@ See the [ChangeLog](https://github.com/Dolibarr/dolibarr/blob/develop/ChangeLog)
 - Very user-friendly and easy to use
 - Customizable dashboards
 - Highly customizable: enable only the modules you need, add custom fields, choose your skin, several menu managers (can be used by internal users as a back-office with a particular menu, or by external users as a front-office with another one)
-- APIs (REST, SOAP)
 - Easily adaptable and extensible, using external modules or with the help of AI
 - Code that is easy to understand, maintain and develop (PHP with no heavy framework; trigger and hook architecture)
 - Support for many country-specific features:
