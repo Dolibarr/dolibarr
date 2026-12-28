@@ -27,7 +27,7 @@ create table llx_datapolicy_dpo
   email            varchar(255) NOT NULL,
   phone            varchar(64) NOT NULL,
   contact_form_url varchar(255) DEFAULT NULL,
-  gdpr_prerequisites_validated     tinyint(1) DEFAULT 0 NOT NULL,
+  gdpr_prerequisites_validated     tinyint DEFAULT 0 NOT NULL,
   gdpr_skills_certificate_file     varchar(255) DEFAULT NULL,
   gdpr_authority_declaration_file  varchar(255) DEFAULT NULL,
   date_start                       date NOT NULL,
