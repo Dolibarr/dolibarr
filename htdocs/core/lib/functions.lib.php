@@ -299,6 +299,41 @@ function getMultidirVersion($object, $module = '', $forobject = 0)
 
 
 /**
+ * SQL filter on events for external users: no private ticket message, and no event of a ticket of another third party
+ *
+ * @param	User	$user	User
+ * @param	string	$alias	Alias of the table llx_actioncomm with its dot, or ''
+ * @return	string			SQL that starts with AND, or '' for internal users
+ */
+function getSqlFilterEventsOfExternalUser($user, $alias = '')
+{
+	if (!is_object($user) || empty($user->socid)) {
+		return '';
+	}
+	$sql = " AND (".$alias."code IS NULL OR ".$alias."code NOT LIKE 'TICKET_MSG_PRIVATE%')";
+	$sql .= " AND (".$alias."elementtype IS NULL OR ".$alias."elementtype <> 'ticket' OR ".$alias."fk_element IN (SELECT tkext.rowid";
+	$sql .= " FROM ".MAIN_DB_PREFIX."ticket as tkext WHERE tkext.fk_soc = ".((int) $user->socid)."))";
+	return $sql;
+}
+
+/**
+ * Tell if an object belongs to the third party of an external user, and is not a private ticket message
+ *
+ * @param	User	$user			External user
+ * @param	mixed	$object			Result of fetchObjectByElement()
+ * @param	bool	$orcompany		Accept the third party of the user too
+ * @return	bool					True = yes
+ */
+function isObjectOfExternalUser($user, $object, $orcompany = true)
+{
+	if (!is_object($object) || empty($object->id) || empty($user->socid)) {
+		return false;
+	}
+	$socid = ($object->element == 'societe' ? ($orcompany ? $object->id : 0) : ($object->socid ?? $object->fk_soc ?? 0));
+	return ((int) $socid === (int) $user->socid && !preg_match('/^TICKET_MSG_PRIVATE/i', (string) ($object->code ?? '')));
+}
+
+/**
  * Return a Dolibarr global constant string value
  *
  * @param 	string 				$key 		Key to return value, return $default if not set
@@ -17019,6 +17054,7 @@ function show_actions_messaging($conf, $langs, $db, $filterobj, $objcon = null, 
 			$sql .= " AND u.rowid = " . ((int) $filterobj->id);
 		}
 
+		$sql .= getSqlFilterEventsOfExternalUser($user, 'a.');	// External users: no event of tickets of other third parties
 		// Condition on actioncode
 		if (!empty($actioncode) && $actioncode != '-1') {
 			if (!getDolGlobalString('AGENDA_USE_EVENT_TYPE')) {
