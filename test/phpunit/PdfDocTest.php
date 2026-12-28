@@ -114,6 +114,149 @@ class PdfDocTest extends CommonClassTest
 	}
 
 	/**
+	 * Check filtering of local image sources in HTML line descriptions.
+	 *
+	 * @return void
+	 */
+	public function testPdfFilterHtmlImages()
+	{
+		global $conf, $db, $langs;
+
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+
+		$baseDir = self::getTempDir().'/pdf-html-images-'.getmypid();
+		$allowedDir = $baseDir.'/allowed';
+		$outsideDir = $baseDir.'/allowed-evil';
+		dol_delete_dir_recursive($baseDir);
+		dol_mkdir($allowedDir);
+		dol_mkdir($outsideDir);
+
+		$allowedFile = $allowedDir.'/allowed.png';
+		$outsideFile = $outsideDir.'/outside.png';
+		$allowedSvg = $allowedDir.'/allowed.svg';
+		$maliciousSvg = $allowedDir.'/malicious.svg';
+		file_put_contents($allowedFile, 'allowed');
+		file_put_contents($outsideFile, 'outside');
+		file_put_contents($allowedSvg, '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="allowed.png"/></svg>');
+		file_put_contents($maliciousSvg, '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="'.$outsideFile.'"/></svg>');
+
+		$hadMultidir = isset($conf->medias->multidir_output);
+		$savedMultidir = $hadMultidir ? $conf->medias->multidir_output : null;
+		$conf->medias->multidir_output = array($allowedDir);
+		$hadDocumentRoot = array_key_exists('DOCUMENT_ROOT', $_SERVER);
+		$savedDocumentRoot = $hadDocumentRoot ? $_SERVER['DOCUMENT_ROOT'] : null;
+
+		try {
+			$dataSvgAllowed = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="'.$allowedFile.'"/></svg>';
+			$dataSvgDenied = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="'.$outsideFile.'"/></svg>';
+			$cases = array(
+				'allowed absolute path' => array('<img src="'.$allowedFile.'">', true),
+				'allowed file URL' => array('<img src="file://'.$allowedFile.'">', true),
+				'allowed file URL with host-like prefix' => array('<img src="file://'.ltrim($allowedFile, '/').'">', true),
+				'allowed file path' => array('<img src="file:'.$allowedFile.'">', true),
+				'allowed single quoted source' => array("<img src='".$allowedFile."'>", true),
+				'allowed unquoted source' => array('<img src='.$allowedFile.'>', true),
+				'outside absolute path' => array('<img src="'.$outsideFile.'">', false),
+				'outside file URL' => array('<img src="file://'.$outsideFile.'">', false),
+				'path traversal' => array('<img src="'.$allowedDir.'/../allowed-evil/outside.png">', false),
+				'HTTP image' => array('<img src="https://example.com/image.png">', true),
+				'malformed HTTP URL' => array('<img src="http://'.$outsideFile.'">', false),
+				'embedded image' => array('<img src="data:image/png;base64,'.base64_encode('png').'">', true),
+				'invalid embedded image' => array('<img src="data:image/png;base64,%%%">', false),
+				'empty file source' => array('<img src="file:">', false),
+				'invalid SVG content' => array('<img src="data:image/svg+xml;base64,'.base64_encode('<svg'.chr(0)).'">', false),
+				'single quoted source' => array("<img src='".$outsideFile."'>", false),
+				'mixed quote duplicate source' => array('<img src="'.$allowedFile.'" src=\''.$outsideFile.'\'>', false),
+				'missing whitespace duplicate source' => array('<img src="'.$allowedFile.'"src="'.$outsideFile.'">', false),
+				'unquoted attribute before source' => array('<img src="'.$allowedFile.'" data=src="'.$outsideFile.'">', false),
+				'allowed local SVG' => array('<img src="'.$allowedSvg.'">', true),
+				'SVG with outside reference' => array('<img src="'.$maliciousSvg.'">', false),
+				'allowed embedded SVG' => array('<img src="data:image/svg+xml;base64,'.base64_encode($dataSvgAllowed).'">', true),
+				'embedded SVG with outside reference' => array('<img src="data:image/svg+xml;base64,'.base64_encode($dataSvgDenied).'">', false),
+				'embedded SVG stream with outside reference' => array('<img src="@'.base64_encode($dataSvgDenied).'">', false),
+				'remote SVG' => array('<img src="https://example.com/image.svg">', false),
+				'allowed inline SVG image' => array('<image xlink:href="'.$allowedFile.'"/>', true),
+				'outside inline SVG image' => array('<image xlink:href="'.$outsideFile.'"/>', false),
+			);
+			foreach ($cases as $label => $case) {
+				$result = pdf_filterHtmlImages($case[0]);
+				$this->assertSame($case[1] ? $case[0] : '', $result, $label);
+			}
+
+			$object = new Facture($db);
+			$object->initAsSpecimen();
+			$object->lines = array();
+			$object->lines[0] = new FactureLigne($db);
+			$object->lines[0]->label = 'Label';
+			$object->lines[0]->desc = '<img src="'.$allowedFile.'"><img src="'.$outsideFile.'">';
+
+			$pdf = new class () {
+				/** @var string */
+				public $html = '';
+
+				/**
+				 * Capture the HTML sent to the PDF.
+				 *
+				 * @param float $w Width
+				 * @param float $h Height
+				 * @param float $x X position
+				 * @param float $y Y position
+				 * @param string $html HTML content
+				 * @param mixed $border Border
+				 * @param int $ln Line feed
+				 * @param bool $fill Fill
+				 * @param bool $reseth Reset height
+				 * @param string $align Alignment
+				 * @param bool $autopadding Auto padding
+				 * @return void
+				 */
+				public function writeHTMLCell($w, $h, $x, $y, $html, $border = 0, $ln = 0, $fill = false, $reseth = true, $align = '', $autopadding = true)
+				{
+					$this->html = $html;
+				}
+
+				/**
+				 * Set list indent width (no-op).
+				 *
+				 * @param float $width Width
+				 * @return void
+				 */
+				public function setListIndentWidth($width)
+				{
+				}
+
+				/**
+				 * Set HTML vertical space (no-op).
+				 *
+				 * @param array $space Vertical space definition
+				 * @return void
+				 */
+				public function setHtmlVSpace($space)
+				{
+				}
+			};
+			pdf_writelinedesc($pdf, $object, 0, $langs, 100, 3, 0, 0);
+			$this->assertStringContainsString($allowedFile, $pdf->html);
+			$this->assertStringNotContainsString($outsideFile, $pdf->html);
+
+			$_SERVER['DOCUMENT_ROOT'] = '/nonexistent';
+			$this->assertSame('', pdf_filterHtmlImages('<img src="'.$allowedFile.'">'), 'document root prefix');
+		} finally {
+			if ($hadDocumentRoot) {
+				$_SERVER['DOCUMENT_ROOT'] = $savedDocumentRoot;
+			} else {
+				unset($_SERVER['DOCUMENT_ROOT']);
+			}
+			if ($hadMultidir) {
+				$conf->medias->multidir_output = $savedMultidir;
+			} else {
+				unset($conf->medias->multidir_output);
+			}
+			dol_delete_dir_recursive($baseDir);
+		}
+	}
+
+	/**
 	 * Check that the Dolibarr factory configures the TCPDF meta link through the generic setter.
 	 *
 	 * @return void

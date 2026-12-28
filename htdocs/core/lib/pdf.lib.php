@@ -1910,6 +1910,231 @@ function pdf_writeLinkedObjects($pdf, $object, $outputlangs, $posx, $posy, $w, $
 }
 
 /**
+ * Return whether an image source is allowed in a PDF line description.
+ *
+ * @param string $source Image source (URL, data URI or local path)
+ * @param string $baseDir Base directory for relative paths in SVG content
+ * @param int $depth Current SVG recursion depth
+ * @return bool True if the source can be read
+ */
+function pdf_isImageSourceAllowed($source, $baseDir = '', $depth = 0)
+{
+	global $conf;
+
+	$source = trim((string) $source);
+	if ($source === '') {
+		return true;
+	}
+	if ($depth > 5 || !defined('DOL_DATA_ROOT')) {
+		return false;
+	}
+	$source = dol_html_entity_decode($source, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+	if (preg_match('/^data:image\/([^;]+);base64,(.*)$/is', $source, $matches)) {
+		$data = base64_decode($matches[2], true);
+		if ($data === false) {
+			return false;
+		}
+		if (stripos($matches[1], 'svg') !== false) {
+			return pdf_isSvgImageAllowed($data, $baseDir, $depth + 1);
+		}
+		return true;
+	}
+	if ($source[0] === '@') {
+		$data = base64_decode(dol_substr($source, 1), true);
+		if ($data === false) {
+			return false;
+		}
+		if (preg_match('/<svg\b/i', $data)) {
+			return pdf_isSvgImageAllowed($data, $baseDir, $depth + 1);
+		}
+		return true;
+	}
+	if (preg_match('|^https?://|i', $source)) {
+		$urlparts = parse_url($source);
+		if (!is_array($urlparts) || empty($urlparts['host'])) {
+			return false;
+		}
+		$path = isset($urlparts['path']) ? $urlparts['path'] : '';
+		if (dol_strtolower(pathinfo($path, PATHINFO_EXTENSION)) === 'svg') {
+			// Remote SVG content cannot be validated without reading it again.
+			return false;
+		}
+		$query = isset($urlparts['query']) ? $urlparts['query'] : '';
+		if (empty($query) && defined('K_PATH_URL') && defined('K_PATH_MAIN') && K_PATH_URL !== '') {
+			$converted = str_replace(K_PATH_URL, K_PATH_MAIN, $source);
+			if ($converted !== $source) {
+				return false;
+			}
+		}
+		return true;
+	}
+	if ($source[0] === '#') {
+		return true;
+	}
+
+	$file = $source;
+	$isfilewrapper = false;
+	if (stripos($file, 'file://') === 0) {
+		$isfilewrapper = true;
+		$file = str_replace('file://', '/', $file);
+	} elseif (stripos($file, 'file:') === 0) {
+		$isfilewrapper = true;
+		$file = dol_substr($file, 5);
+	}
+	$file = urldecode($file);
+	if ($file === '' || strpos($file, chr(0)) !== false) {
+		return false;
+	}
+	if (!$isfilewrapper && $file[0] === '/' && !empty($_SERVER['DOCUMENT_ROOT']) && $_SERVER['DOCUMENT_ROOT'] !== '/') {
+		$findroot = strpos($file, $_SERVER['DOCUMENT_ROOT']);
+		if ($findroot === false || $findroot > 1) {
+			return false;
+		}
+	}
+	if ($baseDir !== '' && $file[0] !== '/' && !preg_match('/^[a-z]:/i', $file)) {
+		$file = $baseDir.'/'.$file;
+	}
+	$real = realpath($file);
+	if ($real === false) {
+		return false;
+	}
+	$realforcompare = str_replace('\\', '/', $real);
+
+	$dirs = array(DOL_DATA_ROOT.'/medias');
+	if (isset($conf->medias->multidir_output) && is_array($conf->medias->multidir_output)) {
+		$dirs = array_merge($dirs, array_values($conf->medias->multidir_output));
+	}
+	foreach ($dirs as $dir) {
+		$dir = realpath((string) $dir);
+		if ($dir === false) {
+			continue;
+		}
+		$dir = rtrim(str_replace('\\', '/', $dir), '/');
+		if ($dir === '' || strpos($realforcompare, $dir.'/') !== 0) {
+			continue;
+		}
+		if (dol_strtolower(pathinfo($real, PATHINFO_EXTENSION)) === 'svg') {
+			$svg = @file_get_contents($real);
+			if ($svg === false) {
+				return false;
+			}
+			return pdf_isSvgImageAllowed($svg, dirname($real), $depth + 1);
+		}
+		return true;
+	}
+	return false;
+}
+
+/**
+ * Return whether all images referenced by an SVG content are allowed.
+ *
+ * @param string $svg SVG content
+ * @param string $baseDir Base directory for relative image paths
+ * @param int $depth Current recursion depth
+ * @return bool True if the SVG content can be read
+ */
+function pdf_isSvgImageAllowed($svg, $baseDir = '', $depth = 0)
+{
+	if ($depth > 5 || !class_exists('DOMDocument')) {
+		return false;
+	}
+
+	$dom = new DOMDocument();
+	$previous = libxml_use_internal_errors(true);
+	try {
+		$loaded = $dom->loadXML($svg, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+	} catch (Throwable $e) {
+		$loaded = false;
+	} finally {
+		libxml_clear_errors();
+		libxml_use_internal_errors($previous);
+	}
+	if (!$loaded) {
+		return false;
+	}
+
+	$images = $dom->getElementsByTagNameNS('*', 'image');
+	foreach ($images as $image) {
+		if (!$image instanceof DOMElement) {
+			continue;
+		}
+		$href = $image->getAttribute('xlink:href');
+		if ($href === '') {
+			$href = $image->getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+		}
+		if ($href === '') {
+			$href = $image->getAttribute('href');
+		}
+		if ($href !== '' && !pdf_isImageSourceAllowed($href, $baseDir, $depth)) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/**
+ * Filter one HTML or SVG image tag.
+ *
+ * @param array<int, string> $matches Matches from the image tag regex
+ * @return string The tag if allowed, an empty string otherwise
+ */
+function pdf_filterHtmlImageTag($matches)
+{
+	$tag = $matches[0];
+	$issvgimage = preg_match('/^<image\b/i', $tag) === 1;
+	$attributes = array();
+	$attributenames = array();
+	$attributeresult = preg_match_all('/([^\s=]*)[\s]*=[\s]*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))/', $tag, $attributes, PREG_SET_ORDER);
+	$nameresult = preg_match_all('/([^\s=]*)[\s]*=[\s]*/', $tag, $attributenames, PREG_SET_ORDER);
+	if ($attributeresult === false || $nameresult === false) {
+		return '';
+	}
+
+	$sourcecount = 0;
+	foreach ($attributenames as $attribute) {
+		$name = dol_strtolower($attribute[1]);
+		if ((!$issvgimage && $name === 'src') || ($issvgimage && ($name === 'xlink:href' || $name === 'href'))) {
+			$sourcecount++;
+		}
+	}
+
+	$found = 0;
+	foreach ($attributes as $attribute) {
+		$name = dol_strtolower($attribute[1]);
+		if ((!$issvgimage && $name === 'src') || ($issvgimage && ($name === 'xlink:href' || $name === 'href'))) {
+			$found++;
+			$value = $attribute[2];
+			if (count($attribute) >= 5) {
+				$value = $attribute[4];
+			} elseif (count($attribute) >= 4) {
+				$value = $attribute[3];
+			}
+			if (!pdf_isImageSourceAllowed($value)) {
+				return '';
+			}
+		}
+	}
+	return $found > 0 && $found === $sourcecount ? $tag : '';
+}
+
+/**
+ * Filter local image paths in HTML line descriptions.
+ *
+ * @param string $html HTML content
+ * @return string Filtered HTML content
+ */
+function pdf_filterHtmlImages($html)
+{
+	$filtered = preg_replace_callback('/<img\b[^>]*>/i', 'pdf_filterHtmlImageTag', (string) $html);
+	if ($filtered === null) {
+		return '';
+	}
+	$filtered = preg_replace_callback('/<image\b[^>]*>/i', 'pdf_filterHtmlImageTag', $filtered);
+	return $filtered === null ? '' : $filtered;
+}
+
+/**
  *	Output line description into PDF
  *
  *  @param  TCPDF			$pdf               	PDF object
@@ -1958,6 +2183,9 @@ function pdf_writelinedesc($pdf, $object, $i, $outputlangs, $w, $h, $posx, $posy
 		// We make the reverse, so PDF generation has the real URL.
 		$nbrep = 0;
 		$labelproductservice = preg_replace('/(<img[^>]*src=")([^"]*)(&amp;)([^"]*")/', '\1\2&\4', $labelproductservice, -1, $nbrep);
+
+		// Restrict local images to the medias directories before TCPDF reads the HTML
+		$labelproductservice = pdf_filterHtmlImages($labelproductservice);
 
 		if (getDolGlobalString('MARGIN_TOP_ZERO_UL')) {
 			$pdf->setListIndentWidth(5);
