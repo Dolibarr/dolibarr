@@ -9630,6 +9630,10 @@ class Form
 		$sql .= $this->db->sanitize($selectFields, 0, 0, 1);
 		$sql .= " FROM " . $this->db->prefix() . "ticket as p";
 		$sql .= ' WHERE p.entity IN (' . getEntity('ticket') . ')';
+		// External users: only tickets of their third party
+		if (!empty($GLOBALS['user']->socid)) {
+			$sql .= " AND p.fk_soc = ".((int) $GLOBALS['user']->socid);
+		}
 
 		// Add criteria on ref/label
 		if ($filterkey != '') {

@@ -510,6 +510,12 @@ class FileUpload
 				}
 
 				$file_path = dol_sanitizePathName($this->options['upload_dir']).dol_sanitizeFileName($file->name);
+				// External users: a hidden file can't be replaced (the prefix may have changed the name)
+				if (!empty($GLOBALS['user']->socid) && dolGetTicketRelativePath($this->options['upload_dir']) !== null && dolIsTicketFileReserved($this->options['upload_dir'], $file_path)) {
+					$file->error = 'ErrorFileAlreadyExists';
+					return $file;
+				}
+
 				$append_file = !$this->options['discard_aborted_uploads'] && dol_is_file($file_path) && $file->size > dol_filesize($file_path);
 
 				clearstatcache();

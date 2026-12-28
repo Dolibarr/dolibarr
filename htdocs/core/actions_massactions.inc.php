@@ -147,7 +147,7 @@ if (!$error && isset($toselect) && is_array($toselect) && count($toselect) > $ma
 // because the confirmation dialog of the lists posts exactly action=xxx&confirm=yes.
 // Note: some mass actions are done on ids that are not ids of $objectclass: users for 'increaseholiday' (holiday/define_holiday.php),
 // lines of invoices or expense reports for 'ventil' and 'set_default_account' (accountancy/.../list.php).
-if (!$error && ($massaction || (GETPOST('action', 'alpha') !== '' && GETPOST('confirm', 'alpha') == 'yes')) && !in_array($massaction, array('increaseholiday', 'ventil', 'set_default_account')) && !empty($toselect) && is_array($toselect)) {
+if (!$error && ($massaction || (GETPOST('action', 'alpha') !== '' && GETPOST('confirm', 'alpha') == 'yes') || (!empty($user->socid) && $objectclass == 'Ticket')) && !in_array($massaction, array('increaseholiday', 'ventil', 'set_default_account')) && !empty($toselect) && is_array($toselect)) {
 	$objecttmpforaccesscheck = new $objectclass($db);
 	$refusedids = getObjectIdsRefusedToUser($user, $objecttmpforaccesscheck, $toselect);
 	if (!empty($refusedids)) {

@@ -392,7 +392,7 @@ function project_prepare_head(Project $project, $moreparam = '')
 		$nbEvent = 0;
 		// Enable caching of project count actioncomm
 		require_once DOL_DOCUMENT_ROOT.'/core/lib/memory.lib.php';
-		$cachekey = 'count_events_project_'.$project->id;
+		$cachekey = 'count_events_project_'.(empty($user->socid) ? '' : 'ext'.((int) $user->socid).'_').$project->id;
 		$dataretrieved = dol_getcache($cachekey);
 		if (!is_null($dataretrieved)) {
 			$nbEvent = $dataretrieved;
@@ -400,6 +400,7 @@ function project_prepare_head(Project $project, $moreparam = '')
 			$sql = "SELECT COUNT(id) as nb";
 			$sql .= " FROM ".MAIN_DB_PREFIX."actioncomm";
 			$sql .= " WHERE fk_project = ".((int) $project->id);
+			$sql .= getSqlFilterEventsOfExternalUser($user);	// External users: only events they can see
 			$resql = $db->query($sql);
 			if ($resql) {
 				$obj = $db->fetch_object($resql);

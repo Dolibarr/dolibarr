@@ -629,6 +629,11 @@ function noteLoadTicket()
 	$result = restrictedArea($user, 'ticket', $id, 'ticket');
 	$object->fetch_thirdparty();
 
+	// External users: previous and next links stay on tickets of their third party
+	if ($user->socid > 0) {
+		$object->next_prev_filter = "te.fk_soc:=:".((int) $user->socid);
+	}
+
 	$permissiontoadd = $user->hasRight('ticket', 'write');
 	$permissionnote = $user->hasRight('ticket', 'write'); // Used by the include of actions_setnotes.inc.php
 
