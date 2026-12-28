@@ -227,6 +227,28 @@ if ($object->id && $upload_dir !== null) {
 	// Build file list
 	$filearray = dol_dir_list($upload_dir, "files", 0, '', '\.meta$', $sortfield, (strtolower($sortorder) == 'desc' ? SORT_DESC : SORT_ASC), 1);
 
+	// Hide files attached to private messages from external users
+	if (!empty($user->socid)) {
+		$reldir = preg_replace('/^'.preg_quote(DOL_DATA_ROOT, '/').'\/?/', '', $upload_dir);
+		$reldir = preg_replace('/^[\\/]/', '', $reldir);
+		$privateattachments = array();
+		$sql = 'SELECT e.filename FROM '.MAIN_DB_PREFIX.'ecm_files as e';
+		$sql .= ' INNER JOIN '.MAIN_DB_PREFIX.'actioncomm as a ON a.rowid = e.agenda_id';
+		$sql .= " WHERE e.filepath = '".$db->escape($reldir)."' AND a.code LIKE 'TICKET_MSG_PRIVATE%'";
+		$resql = $db->query($sql);
+		if ($resql) {
+			while ($obj = $db->fetch_object($resql)) {
+				$privateattachments[strtolower($obj->filename)] = 1;
+			}
+		}
+		foreach ($filearray as $key => $file) {
+			$filenamesearch = preg_replace('/(_small|_mini|_medium)\.([^.]+)$/', '.$2', $file['name']);
+			if (!empty($privateattachments[strtolower($filenamesearch)]) || !empty($privateattachments[strtolower($file['name'])])) {
+				unset($filearray[$key]);
+			}
+		}
+	}
+
 	$totalsize = 0;
 	foreach ($filearray as $key => $file) {
 		$totalsize += $file['size'];
