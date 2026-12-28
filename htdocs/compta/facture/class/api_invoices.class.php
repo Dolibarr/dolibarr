@@ -1204,7 +1204,7 @@ class Invoices extends DolibarrApi
 			$request_data->situation_percent ?? 100,
 			$request_data->fk_prev_id ?? 0,
 			$request_data->fk_unit ?? null,
-			0,
+			$request_data->multicurrency_subprice ?? 0,
 			$request_data->ref_ext ?? ''
 		);
 
