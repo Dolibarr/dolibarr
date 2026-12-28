@@ -147,6 +147,15 @@ if ($user->socid > 0) {
 	$socid = $user->socid;
 }
 $result = restrictedArea($user, 'ticket', $object->id);
+// External users: act only on the ticket checked above, and only with contacts of their third party
+ticketCheckRequestOfExternalUser($user, $object);
+if ($user->socid > 0 && GETPOSTINT('contactid') > 0) {
+	$tmpcontactext = new Contact($db);
+	if ($tmpcontactext->fetch(GETPOSTINT('contactid')) <= 0 || $tmpcontactext->socid != $user->socid) {
+		unset($_GET['contactid'], $_POST['contactid'], $_REQUEST['contactid']);
+		$contactid = 0;
+	}
+}
 
 $triggermodname = 'TICKET_MODIFY';
 
@@ -233,6 +242,10 @@ if (empty($reshook)) {
 			$error++;
 		}
 		$getRef = GETPOST('ref', 'alpha');
+		// External users can't choose the ref (it is also the name of the directory of files)
+		if ($user->socid > 0) {
+			$getRef = ($action == 'add' ? '' : $object->ref);
+		}
 
 		if (!empty($getRef)) {
 			$isExistingRef = $object->checkExistingRef($action, $getRef);
@@ -749,6 +762,17 @@ if (empty($reshook)) {
 	include DOL_DOCUMENT_ROOT . '/core/actions_printing.inc.php';
 
 	// Actions to build doc
+	// External users: a hidden file can't be deleted
+	if ($user->socid > 0 && $action == 'remove_file') {
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+		$tmpdir = $conf->ticket->dir_output.'/'.dol_sanitizeFileName($object->ref);
+		$tmpisthumb = (strpos(GETPOST('file', 'alpha'), 'thumbs/') !== false);
+		if (dolIsTicketFileReserved($tmpdir, GETPOST('file', 'alpha')) || dolIsTicketFileHidden(GETPOST('file', 'alpha'), dolGetTicketHiddenFiles($tmpdir), $tmpisthumb)) {
+			setEventMessages($langs->trans("ErrorFailToDeleteFile", GETPOST('file', 'alpha')), null, 'errors');
+			$action = 'view';
+		}
+	}
+
 	include DOL_DOCUMENT_ROOT . '/core/actions_builddoc.inc.php';
 
 	// Actions to send emails
