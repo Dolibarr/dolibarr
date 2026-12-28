@@ -4005,6 +4005,28 @@ function dol_check_secure_access_document($modulepart, $original_file, $entity, 
 			$sqlprotectagainstexternals .= ' )';
 		}
 		$original_file = $conf->ticket->multidir_output[$entity].'/'.$original_file;
+
+		// Protection for external users and users of the public interface: a file attached to a private message
+		// of the ticket must not be visible nor downloadable by them.
+		if (!empty($fuser->socid) || empty($fuser->id)) {
+			// Thumbnails are not registered into the llx_ecm_files table, so we map the name of a thumbnail
+			// to the name of its source image.
+			$filenametosearch = preg_replace('/(_small|_mini|_medium)\.([^.]+)$/', '.$2', basename($original_file));
+			$refdir = basename(dirname($original_file));
+
+			$sqlcheckprivate = 'SELECT a.code FROM '.MAIN_DB_PREFIX.'ecm_files as e';
+			$sqlcheckprivate .= ' INNER JOIN '.MAIN_DB_PREFIX.'actioncomm as a ON a.rowid = e.agenda_id';
+			$sqlcheckprivate .= " WHERE e.filename = '".$db->escape($filenametosearch)."'";
+			$sqlcheckprivate .= " AND e.filepath LIKE '%/".$db->escape($refdir)."' AND a.code LIKE 'TICKET_MSG_PRIVATE%'";
+			$resqlcheckprivate = $db->query($sqlcheckprivate);
+			if ($resqlcheckprivate) {
+				if ($db->num_rows($resqlcheckprivate) > 0) {
+					$accessallowed = 0;
+				}
+			} else {
+				dol_syslog('Failed to check the privacy of a ticket attachment', LOG_ERR);
+			}
+		}
 		// If modulepart=module_user_temp	Allows any module to open a file if file is in directory called DOL_DATA_ROOT/modulepart/temp/iduser
 		// If modulepart=module_temp		Allows any module to open a file if file is in directory called DOL_DATA_ROOT/modulepart/temp
 		// If modulepart=module_user		Allows any module to open a file if file is in directory called DOL_DATA_ROOT/modulepart/iduser
