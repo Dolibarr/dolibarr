@@ -1171,9 +1171,49 @@ if ($step == 3 && $datatoimport) {
 
 	print "</div>\n";
 	print "<!-- End box left container -->\n";
+	print '<style>
+		#import-static-values .tableimport, #import-calculated-values .tableimport {
+			table-layout: fixed;
+		}
+		#import-static-values .nocellnopadd, #import-calculated-values .nocellnopadd {
+			width: 22px;
+		}
+		#import-static-values .trimport > td:nth-child(2), #import-calculated-values .trimport > td:nth-child(2) {
+			padding-left: 10px;
+		}
+		.import-generated-label {
+			display: inline-block;
+			min-width: 9em;
+		}
+		#import-static-values input, #import-calculated-values input, #import-calculated-values select.import-calculated-rounding,
+		#import-static-targets .select2-container, #import-calculated-targets .select2-container,
+		#import-static-targets select.targetselectchange, #import-calculated-targets select.targetselectchange {
+			vertical-align: middle;
+		}
+		#import-calculated-values select.import-calculated-rounding {
+			height: 28px;
+			box-sizing: border-box;
+		}
+		#import-static-targets .remove-import-static, #import-calculated-targets .remove-import-calculated {
+			height: 28px;
+			min-width: 28px;
+			padding: 0 6px;
+			margin: 0 5px;
+			box-sizing: border-box;
+			vertical-align: middle;
+		}
+	</style>';
+	$staticvalueicon = img_picto('', 'fa-pen_fa', 'class="pictofixedwidth marginleftonly" aria-hidden="true"');
+	$computedvalueicon = img_picto('', 'fa-calculator', 'class="pictofixedwidth marginleftonly" aria-hidden="true"');
+	$staticvaluelabel = $langs->transnoentities("ImportStaticValueLabel").':';
+	$computedvaluelabel = $langs->transnoentities("ImportComputedValueLabel").':';
 	print '<div id="import-static-values">';
 	foreach ($staticmappings as $row) {
-		print '<div class="import-static-value" style="height:32px"><input type="text" class="minwidth300 marginleftonly" value="'.dol_escape_htmltag($row['value']).'" aria-label="'.dol_escape_htmltag($langs->trans("ImportStaticValue")).'"></div>';
+		print '<div class="box boximport import-static-value" style="padding: 0;">';
+		print '<table summary="boxtable_static" class="nobordernopadding centpercent tableimport"><tr class="trimport oddevenimport" style="height:32px">';
+		print '<td class="nocellnopadd" width="16" style="font-weight: normal">'.$staticvalueicon.'</td>';
+		print '<td class="nowraponall" style="font-weight: normal"><label><span class="import-generated-label">'.dol_escape_htmltag($staticvaluelabel).'</span> <input type="text" style="width:300px;max-width:100%" value="'.dol_escape_htmltag($row['value']).'"></label></td>';
+		print '</tr></table></div>';
 	}
 	print '</div>';
 	$roundingoptions = '<option value="">'.dol_escape_htmltag($langs->transnoentities("ImportNoRounding")).'</option>';
@@ -1182,11 +1222,13 @@ if ($step == 3 && $datatoimport) {
 	}
 	print '<div id="import-calculated-values">';
 	foreach ($calculatedmappings as $index => $row) {
-		print '<div class="import-calculated-value nowraponall" style="height:32px">';
-		print '<input type="text" class="minwidth300 marginleftonly import-calculated-expression" value="'.dol_escape_htmltag($row['expression']).'" aria-label="'.dol_escape_htmltag($langs->transnoentities("ImportCalculatedExpression")).'"> ';
+		print '<div class="box boximport import-calculated-value" style="padding: 0;">';
+		print '<table summary="boxtable_calculated" class="nobordernopadding centpercent tableimport"><tr class="trimport oddevenimport" style="height:32px">';
+		print '<td class="nocellnopadd" width="16" style="font-weight: normal">'.$computedvalueicon.'</td>';
+		print '<td class="nowraponall" style="font-weight: normal"><label><span class="import-generated-label">'.dol_escape_htmltag($computedvaluelabel).'</span> <input type="text" class="import-calculated-expression" style="width:300px;max-width:100%" value="'.dol_escape_htmltag($row['expression']).'"></label> ';
 		print '<select class="import-calculated-rounding" aria-label="'.dol_escape_htmltag($langs->transnoentities("ImportRounding")).'">';
 		print str_replace('value="'.(string) $row['rounding'].'"', 'value="'.(string) $row['rounding'].'" selected', $roundingoptions);
-		print '</select></div>';
+		print '</select></td></tr></table></div>';
 	}
 	print '</div>';
 	if (!empty($conf->use_javascript_ajax)) {
@@ -1403,7 +1445,7 @@ if ($step == 3 && $datatoimport) {
 		foreach ($optionsall as $targetcode => $target) {
 			print '<option value="'.dol_escape_htmltag($targetcode).'"'.($row['target'] === $targetcode ? ' selected' : '').(isset($target['html']) ? ' data-html="'.dol_escape_htmltag($target['html']).'"' : '').'>'.dol_escape_htmltag($target['label'].($target['required'] ? '*' : '')).'</option>';
 		}
-		print '</select> <button type="button" class="button remove-import-static" aria-label="'.dol_escape_htmltag($langs->trans("ImportRemoveStaticValue")).'">'.img_delete().'</button></td></tr>';
+		print '</select></td><td class="nowraponall" style="font-weight:normal; text-align:right"><button type="button" class="button remove-import-static" aria-label="'.dol_escape_htmltag($langs->trans("ImportRemoveStaticValue")).'">'.img_delete().'</button></td></tr>';
 	}
 	print '</tbody>';
 	print '<tbody id="import-calculated-targets">';
@@ -1413,7 +1455,7 @@ if ($step == 3 && $datatoimport) {
 		foreach ($optionsall as $targetcode => $target) {
 			print '<option value="'.dol_escape_htmltag($targetcode).'"'.($row['target'] === $targetcode ? ' selected' : '').(isset($target['html']) ? ' data-html="'.dol_escape_htmltag($target['html']).'"' : '').'>'.dol_escape_htmltag($target['label'].($target['required'] ? '*' : '')).'</option>';
 		}
-		print '</select> <button type="button" class="button remove-import-calculated" aria-label="'.dol_escape_htmltag($langs->transnoentities("ImportRemoveCalculatedField")).'">'.img_delete().'</button></td></tr>';
+		print '</select></td><td class="nowraponall" style="font-weight:normal; text-align:right"><button type="button" class="button remove-import-calculated" aria-label="'.dol_escape_htmltag($langs->transnoentities("ImportRemoveCalculatedField")).'">'.img_delete().'</button></td></tr>';
 	}
 	print '</tbody>';
 	print '</table>';
@@ -1453,13 +1495,18 @@ if ($step == 3 && $datatoimport) {
 		print '$(document).ready(function () {'."\n";
 
 		print 'function alignGeneratedRows() {'."\n";
+		print '    var labels = $("#import-static-values .import-generated-label, #import-calculated-values .import-generated-label"), labelWidth = 0;'."\n";
+		print '    labels.css("width", "");'."\n";
+		print '    labels.each(function() { labelWidth = Math.max(labelWidth, $(this).outerWidth()); });'."\n";
+		print '    labels.css("width", labelWidth + "px");'."\n";
 		print '    ["static", "calculated"].forEach(function(kind) {'."\n";
 		print '        var targets = $("#import-" + kind + "-targets .import-" + kind + "-target");'."\n";
 		print '        $("#import-" + kind + "-values .import-" + kind + "-value").each(function(index) {'."\n";
 		print '            var inputRow = $(this), targetRow = targets.eq(index);'."\n";
 		print '            inputRow.css("height", ""); targetRow.css("height", "");'."\n";
+		print '            inputRow.find("tr.trimport").css("height", "32px");'."\n";
 		print '            var height = Math.max(32, inputRow.outerHeight(), targetRow.outerHeight());'."\n";
-		print '            inputRow.height(height); targetRow.css("height", height + "px");'."\n";
+		print '            inputRow.height(height); inputRow.find("tr.trimport").css("height", height + "px"); targetRow.css("height", height + "px");'."\n";
 		print '        });'."\n";
 		print '    });'."\n";
 		print '}'."\n";
@@ -1579,14 +1626,24 @@ if ($step == 3 && $datatoimport) {
 
 		print '		saveSelection()'."\n";
 		print '});'."\n";
+		print 'function appendGeneratedRow(kind, icon, label, rounding) {'."\n";
+		print '    var row = $("<tr>", {"class": "trimport oddevenimport", style: "height:32px"});'."\n";
+		print '    row.append($("<td>", {"class": "nocellnopadd", style: "font-weight: normal"}).attr("width", "16").append(icon));'."\n";
+		print '    var field = $("<td>", {"class": "nowraponall", style: "font-weight: normal"}).append(label);'."\n";
+		print '    if (rounding) field.append(" ", rounding);'."\n";
+		print '    row.append(field);'."\n";
+		print '    var table = $("<table>", {summary: "boxtable_" + kind, "class": "nobordernopadding centpercent tableimport"}).append($("<tbody>").append(row));'."\n";
+		print '    $("<div>", {"class": "box boximport import-" + kind + "-value", style: "padding: 0;"}).append(table).appendTo("#import-" + kind + "-values");'."\n";
+		print '}'."\n";
 		print '$("#add-import-static").on("click", function() {'."\n";
-		print '    var input = $("<input>", {type: "text", "class": "minwidth300 marginleftonly", "aria-label": '.json_encode($langs->trans("ImportStaticValue")).'});'."\n";
-		print '    $("<div>", {"class": "import-static-value", style: "height:32px"}).append(input).appendTo("#import-static-values");'."\n";
+		print '    var input = $("<input>", {type: "text", style: "width:300px;max-width:100%"});'."\n";
+		print '    var label = $("<label>").append($("<span>", {"class": "import-generated-label"}).text('.json_encode($staticvaluelabel, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT).'), " ", input);'."\n";
+		print '    appendGeneratedRow("static", '.json_encode($staticvalueicon, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT).', label);'."\n";
 		print '    var select = $("<select>", {"class": "targetselectchange import-static-select minwidth300"});'."\n";
 		print '    $("select.targetselectchange").first().find("option").clone().prop("selected", false).appendTo(select);'."\n";
 		print '    select.val("-1");'."\n";
-		print '    var remove = $("<button>", {type: "button", "class": "button remove-import-static", "aria-label": '.json_encode($langs->trans("ImportRemoveStaticValue")).'}).text("×");'."\n";
-		print '    $("<tr>", {"class": "import-static-target", style: "height:32px"}).append($("<td>", {"class": "nowraponall hideonsmartphone", style: "vertical-align:top"}).text("=> ")).append($("<td>", {"class": "nowraponall", style: "vertical-align:top"}).append(select, " ", remove)).appendTo("#import-static-targets");'."\n";
+		print '    var remove = $("<button>", {type: "button", "class": "button remove-import-static", "aria-label": '.json_encode($langs->trans("ImportRemoveStaticValue")).'}).append('.json_encode(img_delete(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT).');'."\n";
+		print '    $("<tr>", {"class": "import-static-target", style: "height:32px"}).append($("<td>", {"class": "nowraponall hideonsmartphone", style: "vertical-align:top"}).text("=> ")).append($("<td>", {"class": "nowraponall", style: "vertical-align:top"}).append(select)).append($("<td>", {"class": "nowraponall", style: "font-weight:normal; text-align:right"}).append(remove)).appendTo("#import-static-targets");'."\n";
 		print '    select.after('.json_encode(ajax_combobox('.import-static-select:not(.select2-hidden-accessible):not(span)')).');'."\n";
 		print '    setOptionsToDisabled(); saveSelection(); input.trigger("focus");'."\n";
 		print '});'."\n";
@@ -1599,13 +1656,14 @@ if ($step == 3 && $datatoimport) {
 		print '}'."\n";
 		print '$("#import-calculated-values .import-calculated-value").each(function() { updateImportRounding($(this)); });'."\n";
 		print '$("#add-import-calculated").on("click", function() {'."\n";
-		print '    var input = $("<input>", {type: "text", "class": "minwidth300 marginleftonly import-calculated-expression", "aria-label": '.json_encode($langs->transnoentities("ImportCalculatedExpression")).'});'."\n";
+		print '    var input = $("<input>", {type: "text", "class": "import-calculated-expression", style: "width:300px;max-width:100%"});'."\n";
+		print '    var label = $("<label>").append($("<span>", {"class": "import-generated-label"}).text('.json_encode($computedvaluelabel, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT).'), " ", input);'."\n";
 		print '    var rounding = $("<select>", {"class": "import-calculated-rounding", "aria-label": '.json_encode($langs->transnoentities("ImportRounding")).'}).html('.json_encode($roundingoptions).');'."\n";
-		print '    $("<div>", {"class": "import-calculated-value nowraponall", style: "height:32px"}).append(input, " ", rounding).appendTo("#import-calculated-values");'."\n";
+		print '    appendGeneratedRow("calculated", '.json_encode($computedvalueicon, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT).', label, rounding);'."\n";
 		print '    var select = $("<select>", {"class": "targetselectchange import-calculated-select minwidth300"});'."\n";
 		print '    $("select.targetselectchange").first().find("option").clone().prop("selected", false).appendTo(select); select.val("-1");'."\n";
-		print '    var remove = $("<button>", {type: "button", "class": "button remove-import-calculated", "aria-label": '.json_encode($langs->transnoentities("ImportRemoveCalculatedField")).'}).text("×");'."\n";
-		print '    $("<tr>", {"class": "import-calculated-target", style: "height:32px"}).append($("<td>", {"class": "nowraponall hideonsmartphone", style: "vertical-align:top"}).text("=> ")).append($("<td>", {"class": "nowraponall", style: "vertical-align:top"}).append(select, " ", remove)).appendTo("#import-calculated-targets");'."\n";
+		print '    var remove = $("<button>", {type: "button", "class": "button remove-import-calculated", "aria-label": '.json_encode($langs->transnoentities("ImportRemoveCalculatedField")).'}).append('.json_encode(img_delete(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT).');'."\n";
+		print '    $("<tr>", {"class": "import-calculated-target", style: "height:32px"}).append($("<td>", {"class": "nowraponall hideonsmartphone", style: "vertical-align:top"}).text("=> ")).append($("<td>", {"class": "nowraponall", style: "vertical-align:top"}).append(select)).append($("<td>", {"class": "nowraponall", style: "font-weight:normal; text-align:right"}).append(remove)).appendTo("#import-calculated-targets");'."\n";
 		print '    select.after('.json_encode(ajax_combobox('.import-calculated-select:not(.select2-hidden-accessible):not(span)')).');'."\n";
 		print '    setOptionsToDisabled(); saveSelection(); input.trigger("focus");'."\n";
 		print '});'."\n";
