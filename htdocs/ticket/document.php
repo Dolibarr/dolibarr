@@ -123,7 +123,7 @@ if ($user->socid > 0) {
 			}
 			$tmpclean = dol_sanitizeFileName($tmpvalue, '_', 0);
 			foreach (array($tmpvalue, dol_sanitizeFileName(basename($tmpvalue), '_', 0), $tmpclean, dol_string_nohtmltag($tmpclean)) as $tmpname) {
-				$tmprefuse = ($tmprefuse || dolIsTicketFileReserved($upload_dir, $tmpname));
+				$tmprefuse = ($tmprefuse || dolIsTicketFileReserved((string) $upload_dir, $tmpname));
 			}
 		}
 	}
