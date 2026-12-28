@@ -125,13 +125,13 @@ if (!GETPOST('payment_intent', 'alphanohtml') && (string) GETPOST('paymentoksess
 	if (in_array($source, array('order', 'commande')) && isModEnabled('order')) {
 		require_once DOL_DOCUMENT_ROOT.'/commande/class/commande.class.php';
 		$replayobject = new Commande($db);
-		if ($replayobject->fetch('', $ref) > 0) {
+		if ($replayobject->fetch(0, $ref) > 0) {
 			$replayobjectispaid = !empty($replayobject->billed);
 		}
 	} elseif (in_array($source, array('invoice', 'facture')) && isModEnabled('invoice')) {
 		require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
 		$replayobject = new Facture($db);
-		if ($replayobject->fetch('', $ref) > 0) {
+		if ($replayobject->fetch(0, $ref) > 0) {
 			$replayobjectispaid = !empty($replayobject->paye);
 		}
 	}
