@@ -466,7 +466,7 @@ function noteLoadProjet()
 	$notemorehtmlref = function (Project $object, Form $form, string $action): string {
 		$morehtmlref = '<div class="refidno">';
 		// Title
-		$morehtmlref .= '<span class="banner-object-name-alias">'.$object->title.'</span>';
+		$morehtmlref .= '<span class="banner-object-name-alias">'.dolPrintLabel($object->title).'</span>';
 		// Thirdparty
 		if (!empty($object->thirdparty->id) && $object->thirdparty->id > 0) {
 			$morehtmlref .= '<br>'.$object->thirdparty->getNomUrl(1, 'project');
@@ -637,7 +637,7 @@ function noteLoadTicket()
 
 	$notemorehtmlref = function (Ticket $object, Form $form, string $action) use ($db, $langs, $permissiontoadd, $url_page_current): string {
 		$morehtmlref = '<div class="refidno">';
-		$morehtmlref .= $object->subject;
+		$morehtmlref .= dolPrintLabel($object->subject);
 		// Author
 		if ($object->fk_user_create > 0) {
 			$morehtmlref .= '<br>';

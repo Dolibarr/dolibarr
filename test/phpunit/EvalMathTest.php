@@ -58,19 +58,19 @@ class EvalMathTest extends CommonClassTest
 	{
 		$localobject = new EvalMath();
 		$result = $localobject->evaluate('1+1');
-		$this->assertEquals($result, 2);
+		$this->assertEquals(2, $result);
 		print __METHOD__." result=".$result."\n";
 
 		$result = $localobject->evaluate('10-4/4');
-		$this->assertEquals($result, 9);
+		$this->assertEquals(9, $result);
 		print __METHOD__." result=".$result."\n";
 
 		$result = $localobject->evaluate('3^3');
-		$this->assertEquals($result, 27);
+		$this->assertEquals(27, $result);
 		print __METHOD__." result=".$result."\n";
 
 		$result = $localobject->evaluate('');
-		$this->assertEquals($result, '');
+		$this->assertEquals('', $result);
 		print __METHOD__." result=".$result."\n";
 	}
 }

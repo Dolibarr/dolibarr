@@ -3515,15 +3515,15 @@ function dol_print_email($email, $contactid = 0, $socid = 0, $addlink = 0, $max 
 		if (!preg_match('/^mailto:/i', $email)) {
 			$newemail .= 'mailto:';
 		}
-		$newemail .= $email;
+		$newemail .= dol_escape_htmltag($email);
 		$newemail .= '" target="_blank">';
 
 		$newemail .= ($withpicto ? img_picto($langs->trans("EMail") . ' : ' . $email, (is_numeric($withpicto) ? 'email' : $withpicto), 'class="paddingrightonly"') : '');
 
 		if ($max > 0) {
-			$newemail .= dol_trunc($email, $max);
+			$newemail .= dol_escape_htmltag(dol_trunc($email, $max));
 		} else {
-			$newemail .= $email;
+			$newemail .= dol_escape_htmltag($email);
 		}
 		$newemail .= '</a>';
 

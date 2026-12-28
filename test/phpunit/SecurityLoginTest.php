@@ -87,22 +87,22 @@ class SecurityLoginTest extends CommonClassTest
 	{
 		$login = checkLoginPassEntity('loginbidon', 'passwordbidon', 1, array('dolibarr'));
 		print __METHOD__." login=".$login."\n";
-		$this->assertEquals($login, '', 'Try with non existing login should return empty string');
+		$this->assertEquals('', $login, 'Try with non existing login should return empty string');
 
 		$login = checkLoginPassEntity('admin', 'passwordbidon', 1, array('dolibarr'));
 		print __METHOD__." login=".$login."\n";
-		$this->assertEquals($login, '', 'Try with bad password should return empty string');
+		$this->assertEquals('', $login, 'Try with bad password should return empty string');
 
 		$login = getenv("DOL_CTI_ADMIN_LOGIN") ? getenv("DOL_CTI_ADMIN_LOGIN") : 'admin';
 		$password = getenv('DOL_CTI_ADMIN_PASSWORD') ? getenv('DOL_CTI_ADMIN_PASSWORD') : 'admin';
 
 		$login = checkLoginPassEntity($login, $password, 1, array('dolibarr'));            // Should works because admin/admin exists
 		print __METHOD__." login=".$login."\n";
-		$this->assertEquals($login, 'admin', 'The test to check if pass of user "admin" is "admin" has failed');
+		$this->assertEquals('admin', $login, 'The test to check if pass of user "admin" is "admin" has failed');
 
 		$login = checkLoginPassEntity($login, $password, 1, array('http','dolibarr'));    // Should work because of second authentication method
 		print __METHOD__." login=".$login."\n";
-		$this->assertEquals($login, 'admin');
+		$this->assertEquals('admin', $login);
 
 		$login = checkLoginPassEntity($login, $password, 1, array('forceuser'));
 		print __METHOD__." login=".$login."\n";
