@@ -559,16 +559,16 @@ function ajax_combobox($htmlname, $events = array(), $minLengthToAutocomplete = 
 						return htmlEntityDecodeJs($(data.element).attr("data-html"));
 					}
 				}
-				return data.text;
+				return $("<span>").text(data.text);
 			},
 			templateSelection: function (selection) {		/* Format visible output of selected value */
-				if (selection.id == \''.(dol_escape_js($idforemptyvalue)).'\') return \'<span class="placeholder">\'+selection.text+\'</span>\';
+				if (selection.id == \''.(dol_escape_js($idforemptyvalue)).'\') return $("<span class=\"placeholder\">").text(selection.text);
 				if (selection.element && $(selection.element).attr("data-select-html") != undefined) {
 					if (typeof htmlEntityDecodeJs === "function") {
 						return htmlEntityDecodeJs($(selection.element).attr("data-select-html"));
 					}
 				}
-				return selection.text;
+				return $("<span>").text(selection.text);
 			},
 			escapeMarkup: function(markup) {
 				return markup;
