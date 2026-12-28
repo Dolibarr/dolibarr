@@ -187,16 +187,16 @@ class UtilsTest extends CommonClassTest
 		$result = $localobject->executeCLI('ls', $conf->admin->dir_temp.'/out.tmp', 1);
 		print __METHOD__." ls with param 1 result=".$result['result']."\n";
 		print var_export($result, true);
-		$this->assertEquals($result['result'], 0);
-		$this->assertEquals($result['error'], '');
+		$this->assertEquals(0, $result['result']);
+		$this->assertEquals('', $result['error']);
 		//$this->assertEquals(preg_match('/phpunit/', $result['output']), 1);
 
 		$localobject = new Utils($db);
 		$result = $localobject->executeCLI('ls', $conf->admin->dir_temp.'/out.tmp', 2);
 		print __METHOD__." ls with param 2 result=".$result['result']."\n";
 		print var_export($result, true);
-		$this->assertEquals($result['result'], 0);
-		$this->assertEquals($result['error'], '');
+		$this->assertEquals(0, $result['result']);
+		$this->assertEquals('', $result['error']);
 		//$this->assertEquals(preg_match('/phpunit/', $result['output']), 1);
 
 		return $result;

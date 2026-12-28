@@ -359,7 +359,7 @@ if ($id > 0 || !empty($ref)) {
 
 		$morehtmlref = '<div class="refidno">';
 		// Title
-		$morehtmlref .= '<span class="banner-object-name-alias">'.$projectstatic->title.'</span>';
+		$morehtmlref .= '<span class="banner-object-name-alias">'.dolPrintLabel($projectstatic->title).'</span>';
 		// Thirdparty
 		if (!empty($projectstatic->thirdparty->id) && $projectstatic->thirdparty->id > 0) {
 			$morehtmlref .= '<br>'.$projectstatic->thirdparty->getNomUrl(1, 'project');

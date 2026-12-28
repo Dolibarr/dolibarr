@@ -2276,13 +2276,13 @@ class Form
 						if (($obj->fournisseur) && (!empty($obj->code_fournisseur)) && $showcode != 'customer') {
 							$label .= $obj->code_fournisseur . ' - ';
 						}
-						$label .= ' ' . $obj->name;
+						$label .= ' ' . dol_string_nohtmltag($obj->name);
 					} else {
-						$label = $obj->name;
+						$label = dol_string_nohtmltag($obj->name);
 					}
 
 					if (!empty($obj->name_alias)) {
-						$label .= ' (' . $obj->name_alias . ')';
+						$label .= ' (' . dol_string_nohtmltag($obj->name_alias) . ')';
 					}
 
 					// Show the name of the member already linked to this thirdparty, so a bad link can be spotted
@@ -11212,7 +11212,7 @@ class Form
 					$tmplabelhtml = ($translate ? $langs->trans($tmplabelhtml) : $tmplabelhtml);
 					$tmplabelhtml = ($key_in_label ? $tmpkey . ' - ' . $tmplabelhtml : $tmplabelhtml);
 
-					$out .= '<option value="' . $tmpkey . '"';
+					$out .= '<option value="' . dol_escape_htmltag((string) $tmpkey) . '"';
 					if (is_array($selected) && !empty($selected) && in_array((string) $tmpkey, $selected) && ((string) $tmpkey != '')) {
 						$out .= ' selected';
 					}
