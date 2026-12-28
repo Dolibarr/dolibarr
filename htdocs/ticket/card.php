@@ -763,7 +763,7 @@ if (empty($reshook)) {
 
 	// Actions to build doc
 	// External users: a hidden file can't be deleted
-	if ($user->socid > 0 && $action == 'remove_file') {
+	if ($user->socid > 0 && $action == 'remove_file') {	// Test on permission done later
 		require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 		$tmpdir = $conf->ticket->dir_output.'/'.dol_sanitizeFileName($object->ref);
 		$tmpisthumb = (strpos(GETPOST('file', 'alpha'), 'thumbs/') !== false);

@@ -121,7 +121,8 @@ $reshook = $hookmanager->executeHooks('doActions', $parameters, $object, $action
 // External users: only tickets of their third party can be added to a category or removed from it
 if ($user->socid > 0 && $type == Categorie::TYPE_TICKET && in_array($action, array('unlink', 'addintocategory'))) {
 	require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
-	if (!dolIsTicketOfExternalUser($action == 'unlink' ? $removeelem : $elemid, $user)) {
+	$rowidtotest = ($action == 'unlink' ? $removeelem : $elemid);
+	if (!dolIsTicketOfExternalUser($rowidtotest, $user)) {
 		accessforbidden();
 	}
 }
