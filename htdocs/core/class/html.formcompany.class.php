@@ -814,7 +814,7 @@ class FormCompany extends Form
 						if (is_array($limitto) && count($limitto) && !in_array($obj->rowid, $limitto)) {
 							$disabled = 1;
 						}
-						$nameAlias = !empty($obj->name_alias) ? ' (' . $obj->name_alias . ')' : '';
+						$nameAlias = !empty($obj->name_alias) ? ' (' . dol_escape_htmltag($obj->name_alias, 0, 0, '', 0, 1) . ')' : '';
 						if ($selected > 0 && $selected == $obj->rowid) {
 							print '<option value="' . $obj->rowid . '"';
 							if ($disabled) {

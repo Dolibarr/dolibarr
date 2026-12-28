@@ -736,7 +736,7 @@ class RecruitmentCandidature extends CommonObject
 
 		$ret .= dolGetFirstLastname((string) $firstname, (string) $lastname, $nameorder);
 
-		return dol_trunc($ret, $maxlen);
+		return dol_escape_htmltag(dol_trunc($ret, $maxlen));
 	}
 
 	/**
@@ -765,7 +765,7 @@ class RecruitmentCandidature extends CommonObject
 			$datas['ref'] = '<br><b>' . $langs->trans('Ref') . ':</b> ' . $this->ref;
 		}
 		if (!empty($this->email)) {
-			$datas['email'] = '<br>' . $langs->trans('Email') . ':</b> ' . $this->email;
+			$datas['email'] = '<br>' . $langs->trans('Email') . ':</b> ' . dol_escape_htmltag($this->email);
 		}
 		$datas['name'] = '<br>' . $langs->trans('Email') . ':</b> ' . $this->getFullName($langs);
 

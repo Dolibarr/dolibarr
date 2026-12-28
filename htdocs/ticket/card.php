@@ -1012,7 +1012,7 @@ if ($action == 'create' || $action == 'presend') {
 			$morehtmlref .= '<input type="hidden" name="action" value="setsubject">';
 			$morehtmlref .= '<input type="hidden" name="token" value="'.newToken().'">';
 			$morehtmlref .= '<input type="hidden" name="id" value="'.$object->id.'">';
-			$morehtmlref .= '<input type="text" class="minwidth300" id="subject" name="subject" value="'.$object->subject.'" autofocus="" spellcheck="false">';
+			$morehtmlref .= '<input type="text" class="minwidth300" id="subject" name="subject" value="'.dol_escape_htmltag($object->subject).'" autofocus="" spellcheck="false">';
 			$morehtmlref .= '<input type="submit" class="smallpaddingimp button valignmiddle" name="modify" value="'.$langs->trans("Modify").'">';
 			$morehtmlref .= '<input type="submit" class="smallpaddingimp button button-cancel valignmiddle" name="cancel" value="'.$langs->trans("Cancel").'">';
 			$morehtmlref .= '</form>';
@@ -1043,7 +1043,7 @@ if ($action == 'create' || $action == 'presend') {
 		//var_dump($object);
 		$htmltooltip = '';
 		if ($createdfrompublicticket) {
-			$htmltooltip .= $langs->trans("OriginEmail").': '.$object->origin_email;
+			$htmltooltip .= $langs->trans("OriginEmail").': '.dol_escape_htmltag((string) $object->origin_email);
 			$htmltooltip .= '<br>'.$langs->trans("IP").': '.dol_print_ip($object->ip);
 			$morehtmlref .= ($createdbyshown ? ' - ' : '<br>');
 			//$morehtmlref .= ($createdbyshown ? '' : '<span class="opacitymedium">'.$langs->trans("CreatedBy").' </span> ');
@@ -1052,11 +1052,11 @@ if ($action == 'create' || $action == 'presend') {
 		} elseif ($createdfromemailcollector) {
 			$langs->load("mails");
 
-			$htmltooltip .= '<b>'.$langs->trans("EmailMsgID").':</b> '.$object->email_msgid;
+			$htmltooltip .= '<b>'.$langs->trans("EmailMsgID").':</b> '.dol_escape_htmltag((string) $object->email_msgid);
 			$htmltooltip .= '<br><b>'.$langs->trans("EmailDate").':</b> '.dol_print_date($object->email_date, 'dayhour');
-			$htmltooltip .= '<br><b>'.$langs->trans("MailFrom").':</b> '.$object->origin_email;
-			$htmltooltip .= '<br><b>'.$langs->trans("MailReply").':</b> '.$object->origin_replyto;
-			$htmltooltip .= '<br><b>'.$langs->trans("MailReferences").':</b> '.$object->origin_references;
+			$htmltooltip .= '<br><b>'.$langs->trans("MailFrom").':</b> '.dol_escape_htmltag((string) $object->origin_email);
+			$htmltooltip .= '<br><b>'.$langs->trans("MailReply").':</b> '.dol_escape_htmltag((string) $object->origin_replyto);
+			$htmltooltip .= '<br><b>'.$langs->trans("MailReferences").':</b> '.dol_escape_htmltag((string) $object->origin_references);
 			$morehtmlref .= ($createdbyshown ? ' - ' : '<br>');
 			//$morehtmlref .= ($createdbyshown ? '' : '<span class="opacitymedium">'.$langs->trans("CreatedBy").'</span> ');
 			$morehtmlref .= img_picto('From', 'email', 'class="paddingrightonly"');

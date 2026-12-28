@@ -162,7 +162,7 @@ if ($object->id && $upload_dir !== null) {
 	print dol_get_fiche_head($head, 'tabTicketDocument', $langs->trans("Ticket"), 0, 'ticket', 0, '', '', 0, '', 1);
 
 	$morehtmlref = '<div class="refidno">';
-	$morehtmlref .= $object->subject;
+	$morehtmlref .= dolPrintLabel($object->subject);
 	// Author
 	if ($object->fk_user_create > 0) {
 		$morehtmlref .= '<br>';
