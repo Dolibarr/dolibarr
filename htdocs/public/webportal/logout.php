@@ -33,6 +33,9 @@ if (!defined('NOREQUIREHTML')) {
 if (!defined('NOREQUIREAJAX')) {
 	define('NOREQUIREAJAX', '1');
 }
+if (!defined('CSRFCHECK_WITH_TOKEN')) {
+	define('CSRFCHECK_WITH_TOKEN', '1');
+}
 
 include 'webportal.main.inc.php';
 
@@ -40,6 +43,15 @@ global $db;
 
 /** @var Context $context */
 $context = Context::getInstance();
+
+// Validate CSRF token explicitly before destroying the session
+$token = GETPOST('token', 'alpha');
+if (empty($token) || GETPOST('errorcode', 'aZ09') === 'InvalidToken' || empty($_SESSION['token']) || !hash_equals((string) $_SESSION['token'], (string) $token)) {
+	http_response_code(403);
+	print 'Invalid CSRF token';
+	$db->close();
+	exit;
+}
 
 // Destroy session
 dol_syslog("End of session " . session_id());

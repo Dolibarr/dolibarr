@@ -145,6 +145,7 @@ class UserTest extends CommonClassTest
 		$this->changeProperties($newlocalobject);	// Change some properties int $newlocalobject
 
 		$this->assertEquals(
+			array(),
 			$this->objCompare(    // Actual, Expected
 				$localobject,
 				$newlocalobject,
@@ -173,8 +174,7 @@ class UserTest extends CommonClassTest
 					'ippreviouslogin',
 					'trackid'
 				)
-			),
-			array()
+			)
 		);
 		return $localobject;
 	}
@@ -266,7 +266,7 @@ class UserTest extends CommonClassTest
 
 		$localobject->info($localobject->id);
 		print __METHOD__." localobject->date_creation=".$localobject->date_creation."\n";
-		$this->assertNotEquals($localobject->date_creation, '');
+		$this->assertNotEquals('', $localobject->date_creation);
 
 		return $localobject;
 	}
@@ -292,11 +292,11 @@ class UserTest extends CommonClassTest
 		print __METHOD__." id=". $localobject->id ."\n";
 		//$this->assertNotEquals($user->date_creation, '');
 		$localobject->addrights(0, 'supplier_proposal');
-		$this->assertEquals($localobject->hasRight('member', ''), 0);
-		$this->assertEquals($localobject->hasRight('member', 'member'), 0);
-		$this->assertEquals($localobject->hasRight('product', 'member', 'read'), 0);
-		$this->assertEquals($localobject->hasRight('member', 'member'), 0);
-		$this->assertEquals($localobject->hasRight('produit', 'member', 'read'), 0);
+		$this->assertEquals(0, $localobject->hasRight('member', ''));
+		$this->assertEquals(0, $localobject->hasRight('member', 'member'));
+		$this->assertEquals(0, $localobject->hasRight('product', 'member', 'read'));
+		$this->assertEquals(0, $localobject->hasRight('member', 'member'));
+		$this->assertEquals(0, $localobject->hasRight('produit', 'member', 'read'));
 
 		return $localobject;
 	}

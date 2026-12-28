@@ -51,6 +51,15 @@ $addlink = GETPOST('addlink', 'alpha');
 $addlinkids = GETPOST('idtolinkto', 'array:int');
 $addlinkref = GETPOST('reftolinkto', 'alpha');
 $cancellink = GETPOST('cancel', 'alpha');
+// External users: only objects of their third party can be linked
+if (!empty($user->socid) && in_array($action, array('addlink', 'addlinkbyref'))) {
+	foreach (($action == 'addlink' ? (array) $addlinkids : array($addlinkref)) as $tmptarget) {
+		$tmplinked = ($action == 'addlink' ? fetchObjectByElement((int) $tmptarget, $addlink) : fetchObjectByElement(0, $addlink, $tmptarget));
+		if (!isObjectOfExternalUser($user, $tmplinked, false)) {
+			$permissiondellink = 0;
+		}
+	}
+}
 
 // Link object to another object
 if ($action == 'addlink' && !empty($permissiondellink) && !$cancellink && $id > 0 && !empty($addlinkids)) {

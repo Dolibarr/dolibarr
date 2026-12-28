@@ -73,6 +73,11 @@ abstract class CommonObjectLine extends CommonObject
 	public $fk_unit;
 
 	/**
+	 * @var int|null		Line rank (position of the line into its parent object)
+	 */
+	public $rang;
+
+	/**
 	 * @var int|''
 	 */
 	public $date_debut_prevue;

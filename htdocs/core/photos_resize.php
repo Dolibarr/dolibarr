@@ -295,6 +295,19 @@ if ($modulepart == 'produit' || $modulepart == 'product' || $modulepart == 'serv
 	print 'Bug: Action crop for modulepart = '.$modulepart.' is not supported yet by photos_resize.php.';
 }
 
+// External users: pictures of tickets are available only from their own ticket, if they are not hidden
+if ($user->socid > 0) {
+	require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+	$tmprelative = dolGetTicketRelativePath($dir.'/'.$original_file);
+	if (empty($dir) || preg_match('/(^|\/)\.\.(\/|$)/', $original_file) || ($modulepart == 'ticket' && $tmprelative === null)) {
+		accessforbidden();
+	}
+	if ($tmprelative !== null && ($modulepart != 'ticket' || !is_object($object) || dirname($tmprelative) !== dol_sanitizeFileName($object->ref)
+		|| dolIsTicketFileHidden($tmprelative, dolGetTicketHiddenFiles(dirname($dir.'/'.$original_file))))) {
+		accessforbidden();
+	}
+}
+
 if (empty($backtourl)) {
 	$regs = array();
 

@@ -251,6 +251,12 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 	}
 
 	$tmpcode = '';
+	if (empty($project->accept_conference_suggestions) || $project->accept_conference_suggestions == 3) {
+		// The project must accept conference suggestions (value 3 means votes only)
+		$error++;
+		$errmsg .= $langs->trans("NoPublicActionsAllowedForThisEvent")."<br>\n";
+	}
+
 	if (!$error) {
 		// Getting the thirdparty or creating it
 		$thirdparty = new Societe($db);
@@ -340,8 +346,9 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 			}
 		}
 
-		if (!$error) {
-			// Adding supplier tag and tag from setup to thirdparty
+		if (!$error && $resultfetchthirdparty == 0) {
+			// Adding supplier tag and tag from setup to thirdparty.
+			// A thirdparty that already exists is only linked to the suggestion, it must not be modified from a public page.
 			$category = new Categorie($db);
 
 			$resultcategory = $category->fetch(getDolGlobalInt('EVENTORGANIZATION_CATEG_THIRDPARTY_CONF'));

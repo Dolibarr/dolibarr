@@ -184,6 +184,18 @@ function restrictedArea(User $user, $features, $object = 0, $tableandshare = '',
 {
 	global $hookmanager;
 
+	// External users: the origin of a form must be an object of their third party (some pages read originid, others origin_id)
+	if (!empty($user->socid) && GETPOST('origin', 'alpha')) {
+		foreach (array(GETPOSTINT('originid'), GETPOSTINT('origin_id')) as $tmporiginid) {
+			if ($tmporiginid > 0 && !isObjectOfExternalUser($user, fetchObjectByElement($tmporiginid, GETPOST('origin', 'alpha')))) {
+				if ($nodie) {
+					return 0;
+				}
+				accessforbidden();
+			}
+		}
+	}
+
 	// Define $objectid
 	if (is_object($object)) {
 		$objectid = $object->id;
@@ -1147,6 +1159,23 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 			}
 		}
 
+		// External users must only reach members (and their subscriptions) of their own third party.
+		// 'adherent' is otherwise treated as an entity-only object, so without this the fk_soc link is never tested.
+		if ($feature == 'adherent' && !empty($user->socid) && !empty($objectid)) {
+			if ($dbtablename == 'subscription') {
+				$sqladh = "SELECT COUNT(s.rowid) as nb FROM ".MAIN_DB_PREFIX."subscription as s, ".MAIN_DB_PREFIX."adherent as a";
+				$sqladh .= " WHERE s.rowid IN (".$db->sanitize($objectid, 1).") AND a.rowid = s.fk_adherent AND a.fk_soc = ".((int) $user->socid);
+			} else {
+				$sqladh = "SELECT COUNT(rowid) as nb FROM ".MAIN_DB_PREFIX."adherent";
+				$sqladh .= " WHERE rowid IN (".$db->sanitize($objectid, 1).") AND fk_soc = ".((int) $user->socid);
+			}
+			$resqladh = $db->query($sqladh);
+			$objadh = $resqladh ? $db->fetch_object($resqladh) : null;
+			if (!$objadh || $objadh->nb == 0) {
+				return false;
+			}
+		}
+
 		// $objectid was already sanitized at begin of this method (can be an int or a list of int separated by comma).
 		// To avoid an access forbidden with a numeric ref
 		if ($dbt_select != 'rowid' && $dbt_select != 'id') {
@@ -1354,6 +1383,17 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 				$sql .= " FROM ".MAIN_DB_PREFIX.$db->sanitize($dbtablename)." as dbt";
 				$sql .= " WHERE dbt.".$db->sanitize($dbt_select)." IN (".$db->sanitize($objectid, 1).")";
 				$sql .= " AND dbt.entity IN (".getEntity($sharedelement, 1).")";
+			}
+		}
+
+		// Private ticket messages must not be visible to external users
+		if ($feature === 'agenda' && $dbtablename == 'actioncomm' && !empty($objectid) && !empty($user->socid)) {
+			$sqlprivate = "SELECT COUNT(a.id) as nb FROM ".MAIN_DB_PREFIX."actioncomm as a";
+			$sqlprivate .= " WHERE a.id IN (".$db->sanitize($objectid, 1).") AND a.code LIKE 'TICKET_MSG_PRIVATE%'";
+			$resqlprivate = $db->query($sqlprivate);
+			$objprivate = $resqlprivate ? $db->fetch_object($resqlprivate) : null;
+			if (!$objprivate || $objprivate->nb > 0) {
+				return false;
 			}
 		}
 
