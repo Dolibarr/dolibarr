@@ -155,6 +155,11 @@ if ($id > 0 || !empty($ref)) {
 	}
 	$morehtmlref .= '</div>';
 
+
+	// External users: previous and next links stay on tickets of their third party
+	if ($user->socid > 0) {
+		$object->next_prev_filter = "te.fk_soc:=:".((int) $user->socid);
+	}
 	dol_banner_tab($object, 'ref', $linkback, 1, 'ref', 'ref', $morehtmlref);
 
 	print '<div class="fichecenter">';
