@@ -110,6 +110,11 @@ class box_graph_nb_ticket_last_x_days extends ModeleBoxes
 			$sql = "SELECT CAST(t.datec AS DATE) as datec, COUNT(t.datec) as nb";
 			$sql .= " FROM ".MAIN_DB_PREFIX."ticket as t";
 			$sql .= " WHERE t.entity IN (".getEntity('ticket').")";
+			// External users: only tickets of their third party
+			if (!empty($user->socid)) {
+				$sql .= " AND t.fk_soc = ".((int) $user->socid);
+			}
+
 			$sql .= " AND CAST(t.datec AS DATE) > '".$this->db->idate($minimumdatec)."'";
 			$sql .= " GROUP BY CAST(t.datec AS DATE)";
 
