@@ -2767,7 +2767,7 @@ class Ticket extends CommonObject
 			if (!$res) {
 				// dol_move() can fail after the move, if the file can't be recorded: do not leave an unprotected file
 				if (!empty($this->private) && dol_is_file($destfile)) {
-					dol_move($destfile, $filepath[$i], '0', 1, 0, 0);
+					dol_move($destfile, $filepath[$i], '0', 1, 0, 0); // @phan-suppress-current-line PhanPluginSuspiciousParamPosition
 				}
 
 				// Move has failed
