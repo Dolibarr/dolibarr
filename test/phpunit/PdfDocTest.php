@@ -106,11 +106,11 @@ class PdfDocTest extends CommonClassTest
 		$file = dirname(__FILE__).'/img250x50.jpg';
 		$result = pdf_getHeightForLogo($file);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, 20);
+		$this->assertEquals(20, $result);
 		$file = dirname(__FILE__).'/img250x20.png';
 		$result = pdf_getHeightForLogo($file);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, 10.4);
+		$this->assertEquals(10.4, $result);
 	}
 
 	/**

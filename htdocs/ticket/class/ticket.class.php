@@ -1668,7 +1668,7 @@ class Ticket extends CommonObject
 		$datas['picto'] .= ' '.$this->getLibStatut(4);
 		$datas['ref'] = '<br><b>'.$langs->trans('Ref').':</b> '.$this->ref;
 		$datas['track_id'] = '<br><b>'.$langs->trans('TicketTrackId').':</b> '.$this->track_id;
-		$datas['subject'] = '<br><b>'.$langs->trans('Subject').':</b> '.$this->subject;
+		$datas['subject'] = '<br><b>'.$langs->trans('Subject').':</b> '.dol_escape_htmltag((string) $this->subject);
 		if ($this->date_creation) {
 			$datas['date_creation'] = '<br><b>'.$langs->trans('DateCreation').':</b> '.dol_print_date($this->date_creation, 'dayhour');
 		}
@@ -2077,7 +2077,7 @@ class Ticket extends CommonObject
 					//if (dol_mkdir($destdir) >= 0) {
 					//require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 					//dol_move($filespath, $destfile);	// Disabled, a file for a ticket should be stored into ticket directory. It generates big trouble.
-					if (in_array($actioncomm->code, array('TICKET_MSG', 'TICKET_MSG_SENTBYMAIL', 'TICKET_MSG_PRIVATE'))) {
+					if (in_array($actioncomm->code, array('TICKET_MSG', 'TICKET_MSG_SENTBYMAIL', 'TICKET_MSG_PRIVATE', 'TICKET_MSG_PRIVATE_SENTBYMAIL'))) {
 						$ecmfile = new EcmFiles($this->db);
 						$destdir = preg_replace('/^'.preg_quote(DOL_DATA_ROOT, '/').'/', '', $destdir);
 						$destdir = preg_replace('/[\\/]$/', '', $destdir);

@@ -294,6 +294,15 @@ if ($action == 'confirm_deletefile' && $confirm == 'yes' && !empty($permissionto
 				$dirforfile = $upload_dirold;
 			}
 
+			// Security: the directory must not contain '..'. The 'alpha' filter removes '../' and
+			// '..\' but not the value '..', so a section_dir of '..' makes the action work on the
+			// parent directory of the media directory (like the upload and delete actions already
+			// refuse with their own check on '..').
+			if (preg_match('/\.\./', $dirforfile)) {
+				$error++;
+				$langs->load("errors");
+				setEventMessages($langs->trans("ErrorWrongFileName"), null, 'errors');
+			}
 			// Security:
 			// Disallow file with some extensions. We rename them.
 			// Because if we put the documents directory into a directory inside web root (very bad), this allows to execute on demand arbitrary code.
@@ -304,7 +313,10 @@ if ($action == 'confirm_deletefile' && $confirm == 'yes' && !empty($permissionto
 					$publicmediasdirwithslash .= '/';
 				}
 
-				if (strpos($dirforfile, $publicmediasdirwithslash) !== 0) {	// We never add .noexe on files into media directory
+				// Like for upload (dol_move_uploaded_file), we also add .noexe on files into media
+				// directory, unless MAIN_DOCUMENT_DISABLE_NOEXE_IN_MEDIAS_DIR is set, because this
+				// directory is served by the web server of the website.
+				if (strpos($dirforfile, $publicmediasdirwithslash) !== 0 || !getDolGlobalInt('MAIN_DOCUMENT_DISABLE_NOEXE_IN_MEDIAS_DIR')) {
 					$filenameto .= '.noexe';
 				}
 			}

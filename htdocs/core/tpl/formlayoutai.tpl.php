@@ -133,6 +133,12 @@ if (!empty($showlinktoai)) {
 
 	$out .= '<script>
 						$(document).ready(function() {
+							// Fix positioning: make parent of AI dropdowns relative so absolute positioning works correctly
+							jQuery(".ai_dropdown'.$htmlname.'").each(function() {
+								if (jQuery(this).parent().css("position") == "static") {
+									jQuery(this).parent().css("position", "relative");
+								}
+							});
   							$("#linkforaiprompt'.$showlinktoai.'").click(function() {
 								console.log("formlayoutai.tpl: We click on linkforaiprompt'.$showlinktoai.', we toggle .ai_input'.$showlinktoai.'");
 								event.preventDefault();

@@ -6385,8 +6385,6 @@ img.boxhandle, img.boxclose {
 	box-shadow: 0 1px 10px rgb(0, 0, 0, 0.3);
 	border-radius: 6px;
 	z-index: 1000;
-	top: 208.933px;
-	left: 352.683px;
 }
 .search-component-assistance .assistance-title {
 	font-size: 15px;

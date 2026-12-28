@@ -2276,13 +2276,13 @@ class Form
 						if (($obj->fournisseur) && (!empty($obj->code_fournisseur)) && $showcode != 'customer') {
 							$label .= $obj->code_fournisseur . ' - ';
 						}
-						$label .= ' ' . $obj->name;
+						$label .= ' ' . dol_string_nohtmltag($obj->name);
 					} else {
-						$label = $obj->name;
+						$label = dol_string_nohtmltag($obj->name);
 					}
 
 					if (!empty($obj->name_alias)) {
-						$label .= ' (' . $obj->name_alias . ')';
+						$label .= ' (' . dol_string_nohtmltag($obj->name_alias) . ')';
 					}
 
 					// Show the name of the member already linked to this thirdparty, so a bad link can be spotted
@@ -11212,7 +11212,7 @@ class Form
 					$tmplabelhtml = ($translate ? $langs->trans($tmplabelhtml) : $tmplabelhtml);
 					$tmplabelhtml = ($key_in_label ? $tmpkey . ' - ' . $tmplabelhtml : $tmplabelhtml);
 
-					$out .= '<option value="' . $tmpkey . '"';
+					$out .= '<option value="' . dol_escape_htmltag((string) $tmpkey) . '"';
 					if (is_array($selected) && !empty($selected) && in_array((string) $tmpkey, $selected) && ((string) $tmpkey != '')) {
 						$out .= ' selected';
 					}
@@ -13712,11 +13712,26 @@ class Form
 					if ($(e.target).closest(".tagsearch").length) {
 						return;
 					}
-					const inputPosition = $("#search_component_params_input").offset();
-					const inputHeight = $("#search_component_params_input").outerHeight();
+					// The popup is position: absolute, so its top/left are relative to its offset parent (the nearest
+					// positioned ancestor), not to the document. We convert the document position of the input into
+					// the coordinates of this offset parent, including its own scroll (for example #id-right is a
+					// scroll area and the offset parent of the popup when the sticky top menu is enabled).
+					const $input = $("#search_component_params_input");
+					const $offsetParent = $input.offsetParent();
+					let parentTop = 0, parentLeft = 0, parentScrollTop = 0, parentScrollLeft = 0;
+					if ($offsetParent.length && !$offsetParent.is("body") && !$offsetParent.is("html")) {
+						const parentOffset = $offsetParent.offset();
+						parentTop = parentOffset.top;
+						parentLeft = parentOffset.left;
+						parentScrollTop = $offsetParent.scrollTop();
+						parentScrollLeft = $offsetParent.scrollLeft();
+					}
+					const inputOffset = $input.offset();
+					const inputHeight = $input.outerHeight();
+					const tagsOffset = $("#divsearch_component_params").offset();
 					$(".search-component-assistance").css({
-						top: inputPosition.top + inputHeight + 5 + "px",
-						left: $("#divsearch_component_params").position().left
+						top: (inputOffset.top - parentTop + parentScrollTop + inputHeight + 5) + "px",
+						left: (tagsOffset.left - parentLeft + parentScrollLeft) + "px"
 					}).slideToggle(200);
 				});
 				$(document).on("click", function(e) {

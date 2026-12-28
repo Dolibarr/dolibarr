@@ -66,12 +66,7 @@ require_once DOL_DOCUMENT_ROOT . '/core/lib/files.lib.php';
 
 $action = GETPOST('action', 'aZ09');
 
-$signature = GETPOST('signaturebase64');
-if (is_array($signature)) {
-	// A scalar parameter was expected. When the parameter is forged into an array,
-	// sanitizeVal() skips sanitization and arbitrary content could be written on disk.
-	$signature = '';
-}
+$signature = GETPOST('signaturebase64', 'array');
 // Match the filter the producer uses in newonlinesign.php:97 ('alpha').
 // Refs such as PR2601-0003 contain a dash, which aZ09 strips. After stripping
 // the dash, dol_verifyHash fails because the security key was built from the
@@ -126,11 +121,20 @@ $hookmanager->initHooks(array('ajaxonlinesign'));
 top_httphead();
 
 if ($action == "importSignature") {
-	$issignatureok = (!empty($signature) && $signature[0] == "image/png;base64");
+	$issignatureok = false;
+	$data = false;
+	if (is_array($signature) && count($signature) === 2 && isset($signature[0], $signature[1])
+		&& is_string($signature[0]) && is_string($signature[1]) && $signature[0] === "image/png;base64") {
+		$decoded = base64_decode($signature[1], true);
+		if (is_string($decoded) && $decoded !== '' && strncmp($decoded, "\x89PNG\r\n\x1a\n", 8) === 0) {
+			$imginfo = function_exists('getimagesizefromstring') ? @getimagesizefromstring($decoded) : true;
+			if ($imginfo === true || (is_array($imginfo) && $imginfo[2] === IMAGETYPE_PNG)) {
+				$issignatureok = true;
+				$data = $decoded;
+			}
+		}
+	}
 	if ($issignatureok) {
-		$signature = $signature[1];
-		$data = base64_decode($signature);
-
 		if ($mode == "propale" || $mode == 'proposal') {
 			require_once DOL_DOCUMENT_ROOT . '/comm/propal/class/propal.class.php';
 			require_once DOL_DOCUMENT_ROOT . '/core/lib/pdf.lib.php';
