@@ -142,7 +142,7 @@ class InventoryTest extends CommonClassTest
 		print __METHOD__." id=".$localobject->id." result=".$result."\n";
 
 		$this->assertLessThan($result, 0);
-		$this->assertEquals($localobject->status, '1');
+		$this->assertEquals('1', $localobject->status);
 		return $localobject;
 	}
 
@@ -167,7 +167,7 @@ class InventoryTest extends CommonClassTest
 		print __METHOD__." id=".$localobject->id." result=".$result."\n";
 
 		$this->assertLessThan($result, 0);
-		$this->assertEquals($localobject->status, '0');
+		$this->assertEquals('0', $localobject->status);
 		return $localobject;
 	}
 
@@ -192,7 +192,7 @@ class InventoryTest extends CommonClassTest
 		print __METHOD__." id=".$localobject->id." result=".$result."\n";
 
 		$this->assertLessThan($result, 0);
-		$this->assertEquals($localobject->status, '2');
+		$this->assertEquals('2', $localobject->status);
 		return $localobject;
 	}
 
@@ -250,7 +250,7 @@ class InventoryTest extends CommonClassTest
 		print __METHOD__." id=".$localobject->id." result=".$result."\n";
 
 		$this->assertLessThan($result, 0);
-		$this->assertEquals($localobject->status, '9');
+		$this->assertEquals('9', $localobject->status);
 		return $localobject;
 	}
 
@@ -272,7 +272,7 @@ class InventoryTest extends CommonClassTest
 
 		$localobject->info($localobject->id);
 		print __METHOD__." localobject->date_creation=".$localobject->date_creation."\n";
-		$this->assertNotEquals($localobject->date_creation, '');
+		$this->assertNotEquals('', $localobject->date_creation);
 		return $localobject->id;
 	}
 

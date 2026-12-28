@@ -531,7 +531,7 @@ class FactureTest extends CommonClassTest
 
 		$localobject->info($localobject->id);
 		print __METHOD__." localobject->date_creation=".$localobject->date_creation."\n";
-		$this->assertNotEquals($localobject->date_creation, '');
+		$this->assertNotEquals('', $localobject->date_creation);
 
 		$result = $localobject->demande_prelevement($user);
 		print __METHOD__." result=".$result."\n";
