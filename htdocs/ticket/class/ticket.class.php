@@ -1168,7 +1168,9 @@ class Ticket extends CommonObject
 				if (is_dir(dol_osencode($tmproot.'/'.$tmpdirs[0])) && !file_exists(dol_osencode($tmproot.'/'.$tmpdirs[1]))) {
 					if (@rename(dol_osencode($tmproot.'/'.$tmpdirs[0]), dol_osencode($tmproot.'/'.$tmpdirs[1]))) {
 						$tmprel = trim(preg_replace('/^'.preg_quote(DOL_DATA_ROOT, '/').'/', '', $tmproot), '/');
-						$this->db->query("UPDATE ".MAIN_DB_PREFIX."ecm_files SET filepath = '".$this->db->escape($tmprel.'/'.$tmpdirs[1])."' WHERE filepath = '".$this->db->escape($tmprel.'/'.$tmpdirs[0])."'");
+						$tmpnewpath = $tmprel.'/'.$tmpdirs[1];
+						$tmpoldpath = $tmprel.'/'.$tmpdirs[0];
+						$this->db->query("UPDATE ".MAIN_DB_PREFIX."ecm_files SET filepath = '".$this->db->escape($tmpnewpath)."' WHERE filepath = '".$this->db->escape($tmpoldpath)."'");
 					} else {
 						dol_syslog(get_class($this)."::update the folder of the files could not be renamed after the change of the ref", LOG_ERR);
 					}
