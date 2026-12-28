@@ -11,6 +11,9 @@
 #   because its author created new PR after it (for example when commits are pushed on the older PR).
 #   If the quota is exceeded, the comment invites the author to try again the next day.
 #   This quota is enforced only when the PR is opened or reopened, not when commits are pushed on it.
+#   It is not even computed in this case (nor when a PR is converted to draft), to save API calls.
+#   The PR are counted with the GraphQL list of the PR of the repository (no indexing delay unlike the
+#   search API), so a burst of PR opened within a few seconds or minutes is detected.
 #
 # Quota 2 - Number of open PR with a CI check in error per user (MAX_OPEN_PR_IN_ERROR_PER_USER):
 #   The open PR (drafts included) of the user whose last commit has a CI status in failure or error
@@ -37,13 +40,13 @@
 # The check does not run at all on the PR targeting the branch 18.0 (end of life version).
 # The check runs when the PR is opened or reopened, each time commits are pushed
 # on the branch of the PR (synchronize, no quota is enforced, so a PR reopened by a maintainer is not closed again), and when a PR is converted to draft
-# (only quota 3 is enforced). The quotas 1 and 2 are always computed and displayed into the log. A quota exceeded but not enforced for the event
+# (only quota 3 is enforced). The quota 2 is always computed and displayed into the log (the quota 1 only when the PR is opened or reopened). A quota exceeded but not enforced for the event
 # only displays a warning: the label is not added and the PR is not closed.
 # When the action (reopen, "Update branch", re-run of the job...) is triggered by a maintainer listed into the MAINTAINERS file
 # (github.triggering_actor, that can not be forged unlike the author of a commit), no quota is enforced: they are only displayed as warnings.
 # A closed PR can be reopened (or submitted again) later to run the check again.
-# Note: the GitHub search API used to count the PR has an indexing delay of 1 or 2 minutes,
-# so a burst of PR opened at the same time may not be all detected by this control.
+# Note: the GitHub search API used to count the draft PR (quota 3) has an indexing delay of 1 or 2 minutes.
+# The quota 1 does not use it, but PR opened within the same second may still not see each other.
 name: Check PR quota per user
 
 # Note: pull_request_target gives a write token even for PRs from forks (needed to comment and close the PR).
@@ -131,6 +134,32 @@ jobs:
             exit 1
           }
 
+          # List into RECENT_PR (one JSON object per line) the PR of the repository created since SINCE_24H, with the GraphQL
+          # list sorted by creation date: it has no indexing delay, unlike the search API. Pages of 100 PR are read until
+          # a PR older than 24 hours is found (at most 5 pages, 1 is enough for ~50 PR per day). Any error stops the check.
+          list_recent_pr() {
+            local cursor="" result
+            RECENT_PR=""
+            for _ in 1 2 3 4 5; do
+              result=$(gh api graphql -f owner="${REPO%%/*}" -f name="${REPO#*/}" ${cursor:+-f cursor="${cursor}"} -f query='
+                query($owner: String!, $name: String!, $cursor: String) {
+                  repository(owner: $owner, name: $name) {
+                    pullRequests(first: 100, after: $cursor, orderBy: {field: CREATED_AT, direction: DESC}) {
+                      pageInfo { hasNextPage endCursor }
+                      nodes { number createdAt baseRefName author { login } }
+                    }
+                  }
+                }') || { echo "::error::Failed to list the pull requests of ${REPO}: ${result}"; exit 1; }
+              RECENT_PR+=$(printf '%s' "${result}" | jq -c --arg since "${SINCE_24H}" \
+                '.data.repository.pullRequests.nodes[] | select(.createdAt >= $since)')$'\n'
+              # Stop when there is no more page or when the oldest PR of the page is older than 24 hours.
+              printf '%s' "${result}" | jq -e --arg since "${SINCE_24H}" \
+                '.data.repository.pullRequests | .pageInfo.hasNextPage and (.nodes[-1].createdAt >= $since)' > /dev/null || return 0
+              cursor=$(printf '%s' "${result}" | jq -r '.data.repository.pullRequests.pageInfo.endCursor')
+            done
+            echo "::warning::More than 500 PR were created during the last 24 hours, only the last 500 are counted."
+          }
+
           # Use the default value of a quota if the repository variable is not a positive integer.
           [[ "${MAX_PR_PER_USER_PER_DAY}" =~ ^[1-9][0-9]*$ ]] || MAX_PR_PER_USER_PER_DAY=10
           [[ "${MAX_OPEN_PR_IN_ERROR_PER_USER}" =~ ^[1-9][0-9]*$ ]] || MAX_OPEN_PR_IN_ERROR_PER_USER=10
@@ -184,22 +213,32 @@ jobs:
             NOT_ENFORCED="PR converted to draft, no new PR created"
           fi
           QUOTA_OK=1
+          # The quota is not computed when it is not enforced because of the event, to save API calls.
+          USERS_TO_CHECK_24H="${USERS_TO_CHECK}"
+          if [ -n "${NOT_ENFORCED}" ]; then
+            echo "Count of the PR created during the last 24 hours skipped (${NOT_ENFORCED})."
+            USERS_TO_CHECK_24H=""
+          fi
+          RECENT_PR_LISTED=0
           while IFS= read -r USER_TO_CHECK; do
             # If the author of the PR is a maintainer or a bot, there is no user left to check.
             if [ -z "${USER_TO_CHECK}" ]; then
               continue
             fi
 
-            # Get the PR created by the user during the last 24 hours,
-            # using the GitHub search API so no git history is needed (no checkout).
-            # The PR targeting the branch 18.0 are excluded from the count with -base:18.0.
+            # Get the PR created by the user during the last 24 hours from the list of the recent PR of the
+            # repository (read once), so no git history is needed (no checkout). The login is compared without case.
+            # The PR targeting the branch 18.0 are excluded from the count.
             # Only the PR created before this one (lower number) are counted, so this PR itself is
             # excluded, and an older PR is never closed because of PR created after it.
-            search_pr "${USER_TO_CHECK}" \
-              "repo:${REPO} is:pr author:${USER_TO_CHECK} created:>=${SINCE_24H} -base:18.0" || continue
+            if [ "${RECENT_PR_LISTED}" = "0" ]; then
+              list_recent_pr
+              RECENT_PR_LISTED=1
+            fi
 
-            NB_PR_24H=$(echo "${SEARCH_RESULT}" | jq --argjson pr "${PR_NUMBER}" \
-              '[.items[].number | select(. < $pr)] | length')
+            NB_PR_24H=$(printf '%s' "${RECENT_PR}" | jq -s --arg user "${USER_TO_CHECK}" --argjson pr "${PR_NUMBER}" \
+              '[.[] | select((.author.login // "" | ascii_downcase) == ($user | ascii_downcase))
+                | select(.baseRefName != "18.0" and .number < $pr)] | length')
 
             echo "Number of PR created during the last 24 hours by ${USER_TO_CHECK} before this one, except those targeting branch 18.0: ${NB_PR_24H}"
 
@@ -212,9 +251,9 @@ jobs:
                 "" \
                 "Please try again tomorrow: reopen this pull request (or submit it again) once your previous pull requests are more than 24 hours old.")"
             fi
-          done <<< "${USERS_TO_CHECK}"
+          done <<< "${USERS_TO_CHECK_24H}"
 
-          [ "${QUOTA_OK}" = "0" ] || echo "The number of PR created during the last 24 hours is lower than the limit of ${MAX_PR_PER_USER_PER_DAY} PR per user and per day. OK."
+          [ -n "${NOT_ENFORCED}" ] || [ "${QUOTA_OK}" = "0" ] || echo "The number of PR created during the last 24 hours is lower than the limit of ${MAX_PR_PER_USER_PER_DAY} PR per user and per day. OK."
 
           # --- Quota 2: number of open PR with a CI check in error ---
           # Enforced only when the PR is opened or reopened. Otherwise the values are only displayed:

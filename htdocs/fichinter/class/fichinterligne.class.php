@@ -57,6 +57,11 @@ class FichinterLigne extends CommonObjectLine
 	public $desc;
 
 	/**
+	 * @var string Label of the line (set on lines loaded from recurring intervention templates)
+	 */
+	public $label;
+
+	/**
 	 * @var int Date of intervention
 	 */
 	public $date;

@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   checkmajorversion:
-    name: Check lock on fileset unalterable_files with generate_filelist_xml.php
+    name: Check lock on fileset unalterable_files_cert with generate_filelist_xml.php
     runs-on: ubuntu-latest
 
     permissions:
@@ -71,7 +71,7 @@ jobs:
         continue-on-error: true
         run: |
           # shellcheck disable=2086
-          dev/build/generate_filelist_xml.php checklock=auto unalterable_files
+          dev/build/generate_filelist_xml.php checklock=auto unalterable_files_cert
 
 
       # Assign reviewers one-by-one with fine-grained error handling

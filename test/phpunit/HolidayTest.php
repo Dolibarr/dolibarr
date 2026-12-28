@@ -301,4 +301,45 @@ class HolidayTest extends CommonClassTest
 		$result = $localobjecta->updateBalance();
 		$this->assertEquals($result, 0);
 	}
+
+	/**
+	 * testHolidayValidate
+	 *
+	 * @return void
+	 */
+	public function testHolidayValidate()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$localobject = new Holiday($db);
+		$localobject->initAsSpecimen();
+		$localobject->status = Holiday::STATUS_DRAFT;
+		$localobject->date_valid = '';
+		$id = $localobject->create($user);
+		$this->assertGreaterThan(0, $id, 'Holiday::create error '.$localobject->error);
+		$this->assertSame(1, preg_match('/^\(PROV/', $localobject->ref), 'Ref of draft should be provisional');
+
+		// validate() must leave the new ref and validation data into the object
+		$localobject->status = Holiday::STATUS_VALIDATED;
+		$result = $localobject->validate($user);
+		print __METHOD__." id=".$id." result=".$result." ref=".$localobject->ref."\n";
+		$this->assertGreaterThan(0, $result, 'Holiday::validate error '.$localobject->error);
+		$this->assertSame(0, preg_match('/^\(PROV/', $localobject->ref), 'Ref should be definitive after validate');
+		$this->assertNotEmpty($localobject->date_valid);
+		$this->assertEquals($user->id, $localobject->fk_user_valid);
+
+		$newobject = new Holiday($db);
+		$result = $newobject->fetch($id);
+		$this->assertGreaterThan(0, $result, 'Holiday::fetch error');
+		$this->assertEquals($newobject->ref, $localobject->ref);
+		$this->assertEquals($newobject->date_valid, $localobject->date_valid);
+		$this->assertEquals($newobject->fk_user_valid, $localobject->fk_user_valid);
+
+		$result = $newobject->delete($user);
+		$this->assertGreaterThan(0, $result, 'Holiday::delete error');
+	}
 }

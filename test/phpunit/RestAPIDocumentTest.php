@@ -580,6 +580,35 @@ class RestAPIDocumentTest extends AbstractRestAPITest
 	}
 
 	/**
+	 * Build with an original_file whose directory is not the one of the object of its file name must be refused.
+	 * The access was checked on the object of the directory, but the document of the object of the file name was generated.
+	 *
+	 * @return void
+	 */
+	public function testBuildDocumentIntoDirectoryOfAnotherObject()
+	{
+		global $conf;
+
+		$refs = array();
+		foreach (array('A', 'B') as $key) {
+			$id = $this->createObject('interventions', array("socid" => 1, "fk_project" => 0, "description" => "Intervention ".$key." to build"));
+			$result = $this->callApi('GET', 'interventions/'.$id, $this->api_key);
+			$this->assertEquals(200, $result['code'], 'Intervention must be found');
+			$refs[$key] = dol_sanitizeFileName($result['content']['ref']);
+			$this->dirstodelete[] = $conf->ficheinter->dir_output.'/'.$refs[$key];
+		}
+
+		foreach (array($refs['A'].'/'.$refs['B'].'.pdf', $refs['B'].'.pdf', $refs['B'].'/./'.$refs['B'].'.pdf') as $originalfile) {
+			$data = array('modulepart' => 'ficheinter', 'original_file' => $originalfile);
+			$result = $this->callApi('PUT', 'documents/builddoc', $this->api_key, $data);
+			$this->assertEquals(400, $result['code'], "Build of $originalfile must be refused: ".var_export($result, true));
+		}
+		$this->assertFalse(dol_is_file($conf->ficheinter->dir_output.'/'.$refs['B'].'/'.$refs['B'].'.pdf'), 'The document of B must not be generated');
+
+		$this->assertDocumentBuilt('ficheinter', $refs['B'].'/'.$refs['B'].'.pdf');
+	}
+
+	/**
 	 * Upload a file into the directory of an object with the admin user
 	 *
 	 * @param string				$modulepart		Modulepart

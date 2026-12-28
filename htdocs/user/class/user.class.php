@@ -1865,8 +1865,8 @@ class User extends CommonObject
 			$this->error = $this->db->lasterror();
 		}
 
-		// Remove the passkeys of the user
-		$sql = "DELETE FROM ".$this->db->prefix()."oauth_token WHERE fk_user = ".((int) $this->id)." AND service = 'passkey'";
+		// Remove the credentials of the user (passkeys, TOTP and API tokens), so a user created later with the same id can't inherit them
+		$sql = "DELETE FROM ".$this->db->prefix()."oauth_token WHERE fk_user = ".((int) $this->id)." AND service IN ('passkey', 'dolibarr_totp', 'dolibarr_rest_api')";
 		if (!$error && !$this->db->query($sql)) {
 			$error++;
 			$this->error = $this->db->lasterror();

@@ -184,11 +184,16 @@ fi
 
 install -d -m 700 -o "$USER_NAME" -g "$USER_NAME" "/home/$USER_NAME/.ssh"
 
-# shellcheck disable=SC2016  # $HOME must expand in the su subshell, not here
-su -s /bin/sh "$USER_NAME" -c \
-    'ssh-keyscan -t ed25519,rsa github.com > "$HOME/.ssh/known_hosts" 2>/dev/null'
+# When the ~/.ssh directory of the host is not mounted by vibes.sh (--show-secrets), generate
+# a minimal known_hosts with the keys of github.com so git over SSH works. When it is mounted,
+# it is kept as is: it is shared with the host, it must not be overwritten.
+if [ ! -f "/home/$USER_NAME/.ssh/known_hosts" ]; then
+    # shellcheck disable=SC2016  # $HOME must expand in the su subshell, not here
+    su -s /bin/sh "$USER_NAME" -c \
+        'ssh-keyscan -t ed25519,rsa github.com > "$HOME/.ssh/known_hosts" 2>/dev/null'
 
-chmod 644 "/home/$USER_NAME/.ssh/known_hosts"
+    chmod 644 "/home/$USER_NAME/.ssh/known_hosts"
+fi
 
 
 # --yolo is the default mode. Use --no-yolo to disable it.

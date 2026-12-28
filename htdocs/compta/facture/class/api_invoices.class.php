@@ -180,9 +180,10 @@ class Invoices extends DolibarrApi
 			if (is_array($tmparray)) {
 				$this->invoice->contacts_ids = $tmparray;
 			}
+			// Add internal contacts ids
 			$tmparray = $this->invoice->liste_contact(-1, 'internal', $contact_list);
 			if (is_array($tmparray)) {
-				$this->invoice->contacts_ids = $tmparray;
+				$this->invoice->contacts_ids_internal = $tmparray;
 			}
 		}
 
@@ -281,6 +282,10 @@ class Invoices extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('t' => 'facture', 's' => 'societe', 'ef' => 'facture_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
+			}
 		}
 
 		//this query will return total invoices with the filters given
@@ -343,7 +348,8 @@ class Invoices extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve invoice list : '.$this->db->lasterror());
+			dol_syslog(__METHOD__.' SQL error when retrieving invoice list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving invoice list');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
@@ -602,8 +608,12 @@ class Invoices extends DolibarrApi
 
 		$request_data = (object) $request_data;
 
-		$request_data->desc = sanitizeVal($request_data->desc, 'restricthtml');
-		$request_data->label = sanitizeVal($request_data->label);
+		if (isset($request_data->desc)) {
+			$request_data->desc = sanitizeVal($request_data->desc, 'restricthtml');
+		}
+		if (isset($request_data->label)) {
+			$request_data->label = sanitizeVal($request_data->label);
+		}
 
 		$invoiceline = new FactureLigne($this->db);
 		$result = $invoiceline->fetch($lineid);
@@ -615,33 +625,43 @@ class Invoices extends DolibarrApi
 			throw new RestException(403, 'Line does not belong to this invoice');
 		}
 
+		// A field absent from the request keeps the value of the line
+		$vatrate = $request_data->tva_tx ?? $invoiceline->tva_tx.(empty($invoiceline->vat_src_code) ? '' : ' ('.$invoiceline->vat_src_code.')');
+		$price = $request_data->subprice ?? 0;
+		$price_base_type = !empty($request_data->price_base_type) ? $request_data->price_base_type : 'HT';
+		if (!isset($request_data->subprice) && empty($request_data->multicurrency_subprice)) {
+			// No price sent: keep the price of the line, with tax if it was entered with tax
+			$price_base_type = $invoiceline->getPriceBaseType();
+			$price = (float) (($price_base_type == 'TTC') ? $invoiceline->subprice_ttc : $invoiceline->subprice);
+		}
+
 		$updateRes = $this->invoice->updateline(
 			$lineid,
-			$request_data->desc,
-			$request_data->subprice,
-			$request_data->qty,
-			$request_data->remise_percent,
-			$request_data->date_start,
-			$request_data->date_end,
-			$request_data->tva_tx,
-			$request_data->localtax1_tx,
-			$request_data->localtax2_tx,
-			$request_data->price_base_type ? $request_data->price_base_type : 'HT',
-			$request_data->info_bits,
-			$request_data->product_type,
-			$request_data->fk_parent_line,
+			$request_data->desc ?? $invoiceline->desc,
+			$price,
+			$request_data->qty ?? $invoiceline->qty,
+			$request_data->remise_percent ?? $invoiceline->remise_percent,
+			$request_data->date_start ?? $invoiceline->date_start,
+			$request_data->date_end ?? $invoiceline->date_end,
+			$vatrate,
+			$request_data->localtax1_tx ?? $invoiceline->localtax1_tx,
+			$request_data->localtax2_tx ?? $invoiceline->localtax2_tx,
+			$price_base_type,
+			$request_data->info_bits ?? $invoiceline->info_bits,
+			$request_data->product_type ?? $invoiceline->product_type,
+			$request_data->fk_parent_line ?? $invoiceline->fk_parent_line,
 			0,
-			$request_data->fk_fournprice,
-			$request_data->pa_ht,
-			$request_data->label,
-			$request_data->special_code,
-			$request_data->array_options,
-			$request_data->situation_percent,
-			$request_data->fk_unit,
-			$request_data->multicurrency_subprice,
+			$request_data->fk_fournprice ?? $invoiceline->fk_fournprice,
+			$request_data->pa_ht ?? $invoiceline->pa_ht,
+			$request_data->label ?? $invoiceline->label,
+			$request_data->special_code ?? $invoiceline->special_code,
+			$request_data->array_options ?? array(),
+			$request_data->situation_percent ?? $invoiceline->situation_percent,
+			$request_data->fk_unit ?? $invoiceline->fk_unit,
+			$request_data->multicurrency_subprice ?? 0,
 			0,
-			$request_data->ref_ext,
-			$request_data->rang
+			$request_data->ref_ext ?? $invoiceline->ref_ext,
+			$request_data->rang ?? $invoiceline->rang
 		);
 
 		if ($updateRes > 0) {
@@ -744,7 +764,7 @@ class Invoices extends DolibarrApi
 		if (!$result) {
 			throw new RestException(404, 'Invoice not found');
 		}
-		if (!DolibarrApi::_checkAccessToResource('invoice', $this->invoice->id)) {
+		if (!DolibarrApi::_checkAccessToResource('facture', $this->invoice->id)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
@@ -1016,6 +1036,19 @@ class Invoices extends DolibarrApi
 				continue;
 			}
 
+
+			if ($field == 'socid' && (int) $value > 0) {
+				$new_socid = (int) $value;
+				$thirdpartytmp = new Societe($this->db);
+				$new_thirdparty_result = $thirdpartytmp->fetch($new_socid);
+				if ($new_thirdparty_result < 1) {
+					throw new RestException(404, 'Thirdparty with id='.$new_socid.' not found or not allowed');
+				}
+				if (!DolibarrApi::_checkAccessToResource('societe', $new_socid)) {
+					throw new RestException(403, 'Access to new thirdparty='.$new_socid.' is not allowed for login '.DolibarrApiAccess::$user->login);
+				}
+			}
+
 			$this->invoice->$field = $this->_checkValForAPI($field, $value, $this->invoice);
 
 			// If cond reglement => update date lim reglement
@@ -1171,7 +1204,7 @@ class Invoices extends DolibarrApi
 			$request_data->situation_percent ?? 100,
 			$request_data->fk_prev_id ?? 0,
 			$request_data->fk_unit ?? null,
-			0,
+			$request_data->multicurrency_subprice ?? 0,
 			$request_data->ref_ext ?? ''
 		);
 
@@ -1398,6 +1431,9 @@ class Invoices extends DolibarrApi
 	/**
 	 * Sets an invoice as unpaid
 	 *
+	 * Same conditions as the button "Reopen" of the invoice card: the invoice must be paid, or abandoned
+	 * and not replaced by another invoice, and a credit note or deposit must not be converted into a discount.
+	 *
 	 * @since	7.0.0	Initial implementation
 	 *
 	 * @param   int     $id				Order ID
@@ -1405,15 +1441,23 @@ class Invoices extends DolibarrApi
 	 *
 	 * @url POST    {id}/settounpaid
 	 *
-	 * @throws RestException 304
+	 * @throws RestException 304 Invoice is already validated and unpaid
+	 * @throws RestException 400 Invoice is a draft, is replaced by another invoice, or its type can't be reopened
 	 * @throws RestException 401
+	 * @throws RestException 403 Not allowed, or reopening invoices is disabled (INVOICE_DISALLOW_REOPEN)
 	 * @throws RestException 404
+	 * @throws RestException 409 A discount was already created from this credit note, deposit or situation invoice
 	 * @throws RestException 500 System error
 	 */
 	public function settounpaid($id)
 	{
+		require_once DOL_DOCUMENT_ROOT.'/core/class/discount.class.php';
+
 		if (!DolibarrApiAccess::$user->hasRight('facture', 'creer')) {
 			throw new RestException(403);
+		}
+		if (getDolGlobalString('INVOICE_DISALLOW_REOPEN')) {
+			throw new RestException(403, 'Reopening invoices is disabled (INVOICE_DISALLOW_REOPEN)');
 		}
 		$result = $this->invoice->fetch($id);
 		if (!$result) {
@@ -1422,6 +1466,33 @@ class Invoices extends DolibarrApi
 
 		if (!DolibarrApi::_checkAccessToResource('facture', $this->invoice->id)) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
+		// Same conditions as the action "reopen" and the button "Reopen" of the invoice card
+		// (status VALIDATED with paye = 1 should not happen but can be found with corrupted data)
+		if ($this->invoice->status == Facture::STATUS_VALIDATED && empty($this->invoice->paye)) {
+			throw new RestException(304, 'Invoice is already validated and unpaid');
+		}
+		if ($this->invoice->status != Facture::STATUS_CLOSED && $this->invoice->status != Facture::STATUS_ABANDONED && $this->invoice->status != Facture::STATUS_VALIDATED) {
+			throw new RestException(400, 'Invoice must be paid or abandoned to be reopened');
+		}
+		if ($this->invoice->status == Facture::STATUS_ABANDONED && $this->invoice->close_code == 'replaced') {
+			$idreplacinginvoice = $this->invoice->getIdReplacingInvoice();
+			if ($idreplacinginvoice < 0) {
+				throw new RestException(500, 'Error: '.$this->db->lasterror());
+			}
+			if ($idreplacinginvoice > 0) {
+				throw new RestException(400, 'Invoice is replaced by another invoice and cannot be reopened');
+			}
+		}
+		if ($this->invoice->type == Facture::TYPE_CREDIT_NOTE || $this->invoice->type == Facture::TYPE_DEPOSIT || $this->invoice->type == Facture::TYPE_SITUATION) {
+			$discountcheck = new DiscountAbsolute($this->db);
+			$discountcheck->fetch(0, $this->invoice->id);
+			if (!empty($discountcheck->id)) {
+				throw new RestException(409, 'A discount was already created from this invoice');
+			}
+		} elseif ($this->invoice->type != Facture::TYPE_STANDARD && $this->invoice->type != Facture::TYPE_REPLACEMENT) {
+			throw new RestException(400, 'Cannot reopen an invoice of this type');
 		}
 
 		$result = $this->invoice->setUnpaid(DolibarrApiAccess::$user);
@@ -2472,6 +2543,10 @@ class Invoices extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('t' => 'facture_rec', 's' => 'societe', 'ef' => 'facture_rec_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
+			}
 		}
 
 		//this query will return total template invoices with the filters given
@@ -2515,7 +2590,8 @@ class Invoices extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieving recurring invoice templates: '.$this->db->lasterror());
+			dol_syslog(__METHOD__.' SQL error when retrieving recurring invoice templates: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving recurring invoice templates');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
@@ -2562,7 +2638,7 @@ class Invoices extends DolibarrApi
 			throw new RestException(404, 'Template invoice not found');
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('facturerec', $this->template_invoice->id)) {
+		if (!DolibarrApi::_checkAccessToResource('facture', $this->template_invoice->id, 'facture_rec')) {
 			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 

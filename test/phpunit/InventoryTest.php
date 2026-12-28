@@ -197,6 +197,39 @@ class InventoryTest extends CommonClassTest
 	}
 
 	/**
+	 * testInventoryLockAndGetStatus
+	 *
+	 * @param   Inventory $localobject Inventory
+	 * @return  Inventory
+	 *
+	 * @depends testInventorySetRecorded
+	 * The depends says test is run only if previous is ok
+	 */
+	public function testInventoryLockAndGetStatus($localobject)
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$db->begin();
+		$result = $localobject->lockAndGetStatus();
+		$db->commit();
+		print __METHOD__." id=".$localobject->id." result=".$result."\n";
+		$this->assertEquals(Inventory::STATUS_RECORDED, $result);
+
+		// An inventory that does not exist returns an error
+		$unknownobject = new Inventory($db);
+		$unknownobject->id = 0;
+		$result = $unknownobject->lockAndGetStatus();
+		print __METHOD__." id=0 result=".$result."\n";
+		$this->assertEquals(-2, $result);
+
+		return $localobject;
+	}
+
+	/**
 		 * testInventorySetCanceled
 		 *
 		 * @param   Inventory $localobject Invoice

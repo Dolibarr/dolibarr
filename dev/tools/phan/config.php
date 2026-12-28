@@ -102,6 +102,7 @@ $VALID_MODULE_MAPPING = array(
 	'ecm' => 'ECM',
 	'ecotax' => null,
 	'einvoice' => null,
+	'einvoicing' => null,  // External module
 	'emailcollector' => 'EmailCollector',
 	'eventorganization' => 'EventOrganization',
 	'expensereport' => 'ExpenseReport',

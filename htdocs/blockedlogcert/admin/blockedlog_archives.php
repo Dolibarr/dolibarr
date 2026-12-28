@@ -256,9 +256,9 @@ if ($action == 'export' && $user->hasRight('blockedlogcert', 'read')) {		// read
 	$yearmonthdateofexport = dol_print_date(dol_now(), 'dayhourrfc', 'gmt');
 	$yearmonthdateofexportstandard = dol_print_date(dol_now(), 'dayhourlog', 'gmt');
 
-	$nameofdownoadedfile = "unalterable-log-archive-".$dolibarr_main_db_name."-".str_replace('-', '', $yearmonthtoexport).'-'.$yearmonthdateofexportstandard.'UTC-'.$suffixperiod.'.csv';
+	$nameofdownoadedfile = "immutable-log-archive-".$dolibarr_main_db_name."-".str_replace('-', '', $yearmonthtoexport).'-'.$yearmonthdateofexportstandard.'UTC-'.$suffixperiod.'.csv';
 
-	//$tmpfile = $conf->admin->dir_temp.'/unalterable-log-archive-tmp-'.$user->id.'.csv';
+	//$tmpfile = $conf->admin->dir_temp.'/immutable-log-archive-tmp-'.$user->id.'.csv';
 	$tmpfileshort = 'blockedlogcert/archives/'.$nameofdownoadedfile;
 	$tmpfile = getMultidirOutput($block_static, 'blockedlogcert').'/archives/'.$nameofdownoadedfile;
 
@@ -527,7 +527,7 @@ if ($action == 'export' && $user->hasRight('blockedlogcert', 'read')) {		// read
 					if (! $error) {
 						$headstring = '';
 						if (preg_match('/^dolcrypt/', $lockline)) {
-							$headstring = dolDecryptCert($lockline, '', 'BLOCKEDLOGHEAD');
+							$headstring = dolDecryptCert($lockline, '', 'BLOCKEDLOGCERTHEAD');
 						} elseif (preg_match('/^dolobfuscation/', $lockline)) {
 							try {
 								$remoteobfuscationkey = $block_static->getObfuscationKey();
@@ -541,11 +541,11 @@ if ($action == 'export' && $user->hasRight('blockedlogcert', 'read')) {		// read
 								setEventMessages($langs->trans("FailedToGetRemoteObfuscationKeyReTryLater", $url_for_ping), null, 'errors');
 								setEventMessages($langs->trans("CantValidateEndOfChain"), null, 'errors');
 							}
-							$headstring = dolDecryptCert($lockline, $remoteobfuscationkey, 'BLOCKEDLOGHEAD');
+							$headstring = dolDecryptCert($lockline, $remoteobfuscationkey, 'BLOCKEDLOGCERTHEAD');
 						}
 
 						$reg = array();
-						if (preg_match('/^BLOCKEDLOGHEAD (\d+) ([^\s]+) ([a-zA-Z0-9\-]+)/', (string) $headstring, $reg)) {	// Failed to decypt the head
+						if (preg_match('/^BLOCKEDLOGCERTHEAD (\d+) ([^\s]+) ([a-zA-Z0-9\-]+)/', (string) $headstring, $reg)) {	// Failed to decypt the head
 							// Compare with last line
 							$lastrecordid = $lastrecord['id'];
 							$lastrecorddate = $lastrecord['date'];
@@ -708,7 +708,7 @@ if ($action == 'export' && $user->hasRight('blockedlogcert', 'read')) {		// read
 
 				// There is no trigger for export of archive files, so we force the action code here
 
-				$action = 'BLOCKEDLOG_EXPORT';
+				$action = 'BLOCKEDLOGCERT_EXPORT';
 
 				$result = $b->setObjectData($object, $action, 0, $user, 0);
 
@@ -876,7 +876,7 @@ if ($action == 'check' || $action == 'checkconfirmed') {
 				// Here module "captureserver" is on. We can search the full registration number and prefill value
 				$sql = "SELECT registerid from ".MAIN_DB_PREFIX."captureserver_captureserver";
 				$sql .= " WHERE registerid LIKE '".$db->escape($regnumber)."%'";
-				$sql .= " AND type = 'dolibarrregistration'";
+				$sql .= " AND type = 'dolibarrregistrationcert'";
 				$sql .= " LIMIT 1";
 
 				$resql = $db->query($sql);

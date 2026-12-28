@@ -1291,6 +1291,10 @@ a.msg-action-btn.primary span {
 #ai-history-panel .ai-sidebar-rename { flex: 1 1 auto; min-width: 0; }
 
 /* /tools debug output: one folded block per tool, parameters as indented JSON */
+.ai-tools-debug > strong {
+    display: block;
+    margin-top: 14px;
+}
 .ai-tools-debug ul {
     margin: 4px 0 10px;
     padding-left: 18px;

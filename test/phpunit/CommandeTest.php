@@ -682,4 +682,41 @@ class CommandeTest extends CommonClassTest
 		$this->assertStringNotContainsString('sql=', $localobject->error);
 		$this->assertStringNotContainsString('SELECT', $localobject->error);
 	}
+
+	/**
+	 * testCommandeAddlineEmptyPriceBaseTypeIsNetPrice
+	 *
+	 * An empty price base type must be read as a net price, as calcul_price_total() does.
+	 *
+	 * @return void
+	 */
+	public function testCommandeAddlineEmptyPriceBaseTypeIsNetPrice()
+	{
+		global $conf, $user, $langs, $db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$soc = new Societe($db);
+		$soc->name = "CommandeTest EmptyPriceBaseType";
+		$socid = $soc->create($user);
+		$this->assertGreaterThan(0, $socid, $soc->errorsToString());
+
+		$order = new Commande($db);
+		$order->initAsSpecimen();
+		$order->socid = $socid;
+		$order->lines = array();
+		$orderid = $order->create($user);
+		$this->assertGreaterThan(0, $orderid, $order->errorsToString());
+
+		$lineid = $order->addline('Line with empty price base type', 50, 1, 20, 0, 0, 0, 0, 0, 0, '', 60);
+		$this->assertGreaterThan(0, $lineid, $order->errorsToString());
+
+		$line = new OrderLine($db);
+		$line->fetch($lineid);
+		$this->assertEquals(50, (float) $line->subprice);
+		$this->assertEquals(50, (float) $line->total_ht);
+		$this->assertEquals(60, (float) $line->total_ttc);
+	}
 }

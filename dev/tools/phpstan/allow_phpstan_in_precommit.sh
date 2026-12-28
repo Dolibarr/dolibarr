@@ -6,7 +6,7 @@
 # To enable it, create a file ~/.run-phpstan
 # To disable it, remove this file ~/.run-phpstan
 
-echo "Running PHPStan on files ~/vendor/bin/phpstan --level=9 -v analyze -a dev/build/phpstan/bootstrap.php $@"
+echo "Running PHPStan on files ~/vendor/bin/phpstan --level=9 -v analyze -a dev/build/phpstan/bootstrap_action.php $@"
 
 # Test presence of file
 if [ ! -f ~/.run-phpstan ]; then
@@ -34,7 +34,7 @@ if [ ${#filtered[@]} -eq 0 ]; then
 	exit 0
 fi
 
-output=$(~/vendor/bin/phpstan --level=9 -v analyze -a dev/build/phpstan/bootstrap.php "${filtered[@]}" 2>&1)
+output=$(~/vendor/bin/phpstan --level=9 -v analyze -a dev/build/phpstan/bootstrap_action.php "${filtered[@]}" 2>&1)
 result=$?
 echo "$output"
 

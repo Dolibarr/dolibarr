@@ -133,6 +133,48 @@ class ContratTest extends CommonClassTest
 	}
 
 	/**
+	 * testGetListOfContractsNoFetch
+	 *
+	 * @return	void
+	 */
+	public function testGetListOfContractsNoFetch()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$soc = new Societe($db);
+		$soc->name = "ContratTest getListOfContracts";
+		$socid = $soc->create($user);
+		$this->assertGreaterThan(0, $socid, $soc->errorsToString());
+
+		$ids = array();
+		for ($i = 0; $i < 2; $i++) {
+			$contract = new Contrat($db);
+			$contract->initAsSpecimen();
+			$contract->socid = $socid;
+			$ids[$i] = $contract->create($user);
+			$this->assertGreaterThan(0, $ids[$i], $contract->errorsToString());
+		}
+
+		$current = new Contrat($db);
+		$current->fetch($ids[0]);
+
+		$full = $current->getListOfContracts('others');
+		$light = $current->getListOfContracts('others', [], [], [], 1);
+
+		// nofetch mode must return the same contracts as full mode, with id and ref loaded
+		$this->assertIsArray($light);
+		$this->assertSame(array_keys($full), array_keys($light));
+		$this->assertSame(array($ids[1]), array_keys($light));
+		$this->assertSame($full[$ids[1]]->ref, $light[$ids[1]]->ref);
+		$this->assertSame($socid, $light[$ids[1]]->socid);
+		$this->assertEmpty($light[$ids[1]]->lines);
+	}
+
+	/**
 	 * testContratUpdate
 	 *
 	 * @param	Contrat		$localobject	Object contract

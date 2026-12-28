@@ -486,6 +486,7 @@ if (empty($reshook)) {
 	} elseif ($action == 'addline' && GETPOST('submitforalllines', 'aZ09') && GETPOST('vatforalllines', 'alpha') !== '' && $usercancreate) {
 		// Define new vat_rate for all lines
 		$vat_rate = (GETPOST('vatforalllines') ? GETPOST('vatforalllines') : 0);
+		$npr = (preg_match('/\*/', GETPOST('vatforalllines', 'alpha')) ? 0x01 : 0);
 		$vat_rate = str_replace('*', '', $vat_rate);
 		$localtax1_rate = get_localtax($vat_rate, 1, $object->thirdparty, $mysoc);
 		$localtax2_rate = get_localtax($vat_rate, 2, $object->thirdparty, $mysoc);
@@ -496,7 +497,7 @@ if (empty($reshook)) {
 			// Preserve the original entry mode of the line so the total is not drifted by rounding.
 			$line_price_base_type = $line->getPriceBaseType();
 			$line_pu = ($line_price_base_type === 'TTC') ? (float) $line->subprice_ttc : (float) $line->subprice;
-			$result = $object->updateline($line->id, $line->desc, $line_pu, $line->qty, (float) $line->remise_percent, $vat_rate, $localtax1_rate, $localtax2_rate, $line_price_base_type, $line->info_bits, $line->product_type, 0, $line->date_start, $line->date_end, $line->array_options, $line->fk_unit, $line->multicurrency_subprice, $line->ref_supplier);
+			$result = $object->updateline($line->id, $line->desc, $line_pu, $line->qty, (float) $line->remise_percent, $vat_rate, $localtax1_rate, $localtax2_rate, $line_price_base_type, ($line->info_bits & ~0x01) | $npr, $line->product_type, 0, $line->date_start, $line->date_end, $line->array_options, $line->fk_unit, $line->multicurrency_subprice, $line->ref_supplier);
 		}
 	} elseif ($action == 'confirm_addtextline' && $usercancreate) {
 		// Handling adding a new text line for subtotals module
@@ -736,10 +737,22 @@ if (empty($reshook)) {
 					$productsupplier->get_buyprice(0, -1, $idprod, 'none', $fksoctosearch); // We force qty to -1 to be sure to find if a supplier price exist
 				}
 			} elseif (GETPOSTINT('idprodfournprice') > 0) {  // field is not idprod_..., should be int
-				$qtytosearch = (float) $qty; // Just to see if a price exists for the quantity. Not used to find vat.
+				$qtytosearch = (float) $qty; // Requested quantity, used for the warning below. Not used to find vat.
 				//$qtytosearch = -1;	 // We force qty to -1 to be sure to find if a supplier price exist
-				$idprod = $productsupplier->get_buyprice(GETPOSTINT('idprodfournprice'), $qtytosearch);
-				$res = $productsupplier->fetch($idprod);
+				// Load the product and the supplier of the selected price first. Without them, get_buyprice() falls back
+				// to a search with no product and no supplier filter and can return a price of another product.
+				// Search is forced with qty -1 so the selected price is used even below its minimum quantity, with a
+				// non-blocking warning: the supplier minimum quantity must not block the line on the cards.
+				$tmpprodfourn = new ProductFournisseur($db);
+				if ($tmpprodfourn->fetch_product_fournisseur_price(GETPOSTINT('idprodfournprice')) > 0) {
+					$idprod = $productsupplier->get_buyprice(GETPOSTINT('idprodfournprice'), -1, $tmpprodfourn->product_id, 'none', $tmpprodfourn->fourn_id);
+					if ($idprod > 0 && $qtytosearch > 0 && $qtytosearch < (float) $productsupplier->fourn_qty) {
+						setEventMessages($langs->trans("WarningQtyTooLowForThisSupplier"), null, 'warnings');
+					}
+					$res = $productsupplier->fetch($idprod);
+				} else {
+					$idprod = -99;
+				}
 			}
 
 			if ($idprod > 0) {
@@ -1725,6 +1738,8 @@ if (empty($reshook)) {
 						$element = 'supplier_proposal';
 						$subelement = 'supplier_proposal';
 					}
+					// Lines of a customer document carry selling prices: supplier prices must be fetched instead
+					$isCustomerOrigin = in_array($subelement, ['commande', 'propal']);
 
 					$object->origin = $origin;
 					$object->origin_type = $origin;
@@ -1764,10 +1779,10 @@ if (empty($reshook)) {
 
 							for ($i = 0; $i < $num; $i++) {
 								// The empty subprice test comes from the creation from a price request, where a line without a
-								// price must be skipped. From a customer order the sale price is not used at all: it is reset to 0
+								// price must be skipped. From a customer order or proposal the sale price is not used at all: it is reset to 0
 								// below and replaced by the supplier price, so a line sold at 0 must still be ordered.
 								if (
-									(empty($lines[$i]->subprice) && $origin != 'commande' && $origin != 'order')
+									(empty($lines[$i]->subprice) && !$isCustomerOrigin)
 									|| $lines[$i]->qty < 0
 									|| !in_array($lines[$i]->id, $selectedLines)
 									|| $lines[$i]->special_code == SUBTOTALS_SPECIAL_CODE
@@ -1793,37 +1808,16 @@ if (empty($reshook)) {
 
 								$ref_supplier = '';
 								$product_fourn_price_id = 0;
-								if ($origin == "commande") {
+								if ($isCustomerOrigin) {
 									$productsupplier = new ProductFournisseur($db);
 									$result = $productsupplier->find_min_price_product_fournisseur($lines[$i]->fk_product, $lines[$i]->qty, $object->socid);
 									$lines[$i]->subprice = 0;
+									$lines[$i]->remise_percent = 0;
 									if ($result > 0) {
 										$ref_supplier = $productsupplier->ref_supplier;
 										$product_fourn_price_id = $productsupplier->product_fourn_price_id;
-										// we need supplier subprice
-										foreach ($srcobject->lines as $li) {
-											$sql = 'SELECT price, unitprice, tva_tx, remise_percent, entity, ref_fourn';
-											$sql .= ' FROM '.MAIN_DB_PREFIX.'product_fournisseur_price';
-											$sql .= ' WHERE fk_product = '.((int) $li->fk_product);
-											$sql .= ' AND entity IN ('.getEntity('product_fournisseur_price').')';
-											$sql .= ' AND fk_soc = '.((int) $object->socid);
-											$sql .= ' ORDER BY unitprice ASC';
-
-											$resql = $db->query($sql);
-											if ($resql) {
-												$num_row = $db->num_rows($resql);
-												if (empty($num_row)) {
-													$li->remise_percent = 0;
-												} else {
-													$obj = $db->fetch_object($resql);
-													$li->subprice = $obj->unitprice;
-													$li->remise_percent = $obj->remise_percent;
-												}
-											} else {
-												dol_print_error($db);
-											}
-											$db->free($resql);
-										}
+										$lines[$i]->subprice = $productsupplier->fourn_unitprice;
+										$lines[$i]->remise_percent = $productsupplier->fourn_remise_percent;
 									}
 								} else {
 									$ref_supplier = $lines[$i]->ref_fourn;
@@ -1832,7 +1826,7 @@ if (empty($reshook)) {
 
 								$tva_tx = $lines[$i]->tva_tx;
 
-								if ($origin == "commande") {
+								if ($isCustomerOrigin) {
 									$soc = new Societe($db);
 									$soc->fetch($socid);
 									$tva_tx = get_default_tva($soc, $mysoc, $lines[$i]->fk_product, $product_fourn_price_id);
@@ -2288,7 +2282,7 @@ if ($action == 'create') {
 
 		print '<tr><td>'.$langs->trans('NotePublic').'</td>';
 		print '<td>';
-		$doleditor = new DolEditor('note_public', isset($note_public) ? $note_public : GETPOST('note_public', 'restricthtml'), '', 80, 'dolibarr_notes', 'In', false, false, !getDolGlobalString('FCKEDITOR_ENABLE_NOTE_PUBLIC') ? 0 : 1, ROWS_3, '90%');
+		$doleditor = new DolEditor('note_public', $note_public ?? GETPOST('note_public', 'restricthtml'), '', 80, 'dolibarr_notes', 'In', false, false, !getDolGlobalString('FCKEDITOR_ENABLE_NOTE_PUBLIC') ? 0 : 1, ROWS_3, '90%');
 		print $doleditor->Create(1);
 		print '</td>';
 		//print '<textarea name="note_public" wrap="soft" cols="60" rows="'.ROWS_5.'"></textarea>';
@@ -2296,7 +2290,7 @@ if ($action == 'create') {
 
 		print '<tr><td>'.$langs->trans('NotePrivate').'</td>';
 		print '<td>';
-		$doleditor = new DolEditor('note_private', isset($note_private) ? $note_private : GETPOST('note_private', 'restricthtml'), '', 80, 'dolibarr_notes', 'In', false, false, !getDolGlobalString('FCKEDITOR_ENABLE_NOTE_PRIVATE') ? 0 : 1, ROWS_3, '90%');
+		$doleditor = new DolEditor('note_private', $note_private ?? GETPOST('note_private', 'restricthtml'), '', 80, 'dolibarr_notes', 'In', false, false, !getDolGlobalString('FCKEDITOR_ENABLE_NOTE_PRIVATE') ? 0 : 1, ROWS_3, '90%');
 		print $doleditor->Create(1);
 		print '</td>';
 		//print '<td><textarea name="note_private" wrap="soft" cols="60" rows="'.ROWS_5.'"></textarea></td>';
