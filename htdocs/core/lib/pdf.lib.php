@@ -194,6 +194,9 @@ function pdf_getInstance($format = '', $metric = 'mm', $pagetype = 'P')
 	} else {
 		$pdf = new TCPDF($pagetype, $metric, $format, true, 'UTF-8', false, $pdfa);
 	}
+	// Configure the TCPDF meta link from Dolibarr setup
+	$pdf->setTcpdfLink(!getDolGlobalInt('MAIN_PDF_DISABLE_TCPDF_LINK'));
+
 	// Allow "file://..." image src values (used to embed local server paths translated from a public URL)
 	$pdf->setAllowLocalFiles(true);
 

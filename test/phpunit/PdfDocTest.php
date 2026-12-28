@@ -256,6 +256,49 @@ class PdfDocTest extends CommonClassTest
 		}
 	}
 
+	/**
+	 * Check that the Dolibarr factory configures the TCPDF meta link through the generic setter.
+	 *
+	 * @return void
+	 */
+	public function testPdfGetInstanceConfiguresTcpdfLink()
+	{
+		global $conf;
+
+		$hasDisableLink = isset($conf->global->MAIN_PDF_DISABLE_TCPDF_LINK);
+		$savedDisableLink = $hasDisableLink ? $conf->global->MAIN_PDF_DISABLE_TCPDF_LINK : null;
+
+		try {
+			$conf->global->MAIN_PDF_DISABLE_TCPDF_LINK = 1;
+			$pdf = pdf_getInstance();
+			$property = new ReflectionProperty('TCPDF', 'tcpdflink');
+			if (PHP_VERSION_ID < 80100) {
+				$property->setAccessible(true);
+			}
+			$this->assertFalse($property->getValue($pdf));
+
+			// A direct TCPDF instance keeps the upstream default, independently of Dolibarr setup.
+			$directPdf = new TCPDF();
+			$this->assertTrue($property->getValue($directPdf));
+			unset($directPdf);
+
+			$pdf->setTcpdfLink(true);
+			$this->assertTrue($property->getValue($pdf));
+			$pdf->setTcpdfLink(false);
+			$this->assertFalse($property->getValue($pdf));
+
+			$conf->global->MAIN_PDF_DISABLE_TCPDF_LINK = 0;
+			$pdf = pdf_getInstance();
+			$this->assertTrue($property->getValue($pdf));
+		} finally {
+			if ($hasDisableLink) {
+				$conf->global->MAIN_PDF_DISABLE_TCPDF_LINK = $savedDisableLink;
+			} else {
+				unset($conf->global->MAIN_PDF_DISABLE_TCPDF_LINK);
+			}
+		}
+	}
+
 
 	/**
 	 * testPdfGetLinkedObjectsHidesSupplierProposalOfOtherThirdparty
