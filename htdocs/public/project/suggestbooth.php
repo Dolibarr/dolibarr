@@ -247,6 +247,12 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 		$errmsg .= $langs->trans("ErrorBadEMail", GETPOST("email"))."<br>\n";
 	}
 
+	if (empty($project->accept_booth_suggestions)) {
+		// The project must accept booth suggestions
+		$error++;
+		$errmsg .= $langs->trans("NoPublicActionsAllowedForThisEvent")."<br>\n";
+	}
+
 	$thirdparty = null;
 	$contact = null;
 	if (!$error) {
@@ -338,8 +344,9 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 			}
 		}
 
-		if (!$error) {
-			// Adding supplier tag and tag from setup to thirdparty
+		if (!$error && $resultfetchthirdparty == 0) {
+			// Adding supplier tag and tag from setup to thirdparty.
+			// A thirdparty that already exists is only linked to the suggestion, it must not be modified from a public page.
 			$category = new Categorie($db);
 
 			$resultcategory = $category->fetch(getDolGlobalInt('EVENTORGANIZATION_CATEG_THIRDPARTY_BOOTH'));
