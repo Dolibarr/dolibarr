@@ -573,9 +573,11 @@ class PaymentLoan extends CommonObject
 			}
 
 			// Insert payment into llx_bank
+			// $this->paymenttype is the payment mode ID, but Account::addline() expects a payment mode code
+			$paymenttypecode = dol_getIdFromCode($this->db, (int) $this->paymenttype, 'c_paiement', 'id', 'code', 1);
 			$bank_line_id = $acc->addline(
 				$this->datep,
-				$this->paymenttype, // Payment mode ID or code ("CHQ or VIR for example") it's integer in db
+				$paymenttypecode, // Payment mode code ("CHQ" or "VIR" for example)
 				$label,
 				$total,
 				$this->num_payment,

@@ -6005,6 +6005,16 @@ ul.noborder li:nth-child(even):not(.liste_titre) {
 	padding-left: 0px;
 	/* padding-bottom: 10px; */
 }
+/* Empty box used as drop zone to drag&drop widgets (div id boxto_A or boxto_B): we collapse it when not alone into its column, to avoid blank space at bottom of page.
+   It keeps its height only when it is the single content of the column, so an empty column still offers a zone where to drop a widget. */
+div.boxdropzone:not(:only-child) {
+	min-height: 0;
+	padding: 0;
+	margin: 0;
+	border: 0;
+	font-size: 0;
+	line-height: 0;
+}
 .boxstatsborder {
 	/* border: 1px solid #CCC !important; */
 }
@@ -6375,8 +6385,6 @@ img.boxhandle, img.boxclose {
 	box-shadow: 0 1px 10px rgb(0, 0, 0, 0.3);
 	border-radius: 6px;
 	z-index: 1000;
-	top: 208.933px;
-	left: 352.683px;
 }
 .search-component-assistance .assistance-title {
 	font-size: 15px;

@@ -1211,6 +1211,9 @@ if (empty($reshook)) {
 	}
 
 	if ($action == 'confirm_delete' && $confirm == 'yes') {       // delete
+		if (empty($user->admin)) {
+			accessforbidden();
+		}
 		if ($tabrowid[$id]) {
 			$rowidcol = $tabrowid[$id];
 		} else {
@@ -2525,6 +2528,7 @@ if ($id > 0) {
 								}
 								//$valuetoshow = $form->textwithpicto($valuetoshow, $htmltext);
 								$valuetoshow .= '<br><span class="opacitymedium small">'.$htmltext.'</span>';
+								$class = 'tdlineheightsmall';	// Cell content is on 2 lines, so we reduce the padding to keep same height than a cell with 1 line
 							} elseif ($value == 'type' && $tabname[$id] == 'c_paiement') {
 								$payment_type_list = array(0 => $langs->trans('PaymentTypeCustomer'), 1 => $langs->trans('PaymentTypeSupplier'), 2 => $langs->trans('PaymentTypeBoth'));
 								$valuetoshow = $payment_type_list[$valuetoshow];

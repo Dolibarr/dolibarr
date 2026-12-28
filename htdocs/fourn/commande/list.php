@@ -236,7 +236,7 @@ foreach ($object->fields as $key => $val) {
 			'checked' => (($visible < 0) ? '0' : '1'),
 			'enabled' => (string) (int) (abs($visible) != 3 && (bool) dol_eval((string) $val['enabled'], 1)),
 			'position' => $val['position'],
-			'help' => isset($val['help']) ? $val['help'] : ''
+			'help' => $val['help'] ?? ''
 		);
 	}
 }

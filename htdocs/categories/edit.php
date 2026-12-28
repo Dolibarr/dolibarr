@@ -59,15 +59,15 @@ $position = GETPOSTINT('position');
 $visible = GETPOSTINT('visible');
 $parent = GETPOSTINT('parent');
 
-if (empty($id)) {
-	recordNotFound();
-}
-
 // Initialize a technical object to manage hooks. Note that conf->hooks_modules contains array array
 $hookmanager->initHooks(array('categorycard'));
 
 // Security check
 $result = restrictedArea($user, 'categorie', $id, '&category');
+
+if (empty($id)) {
+	recordNotFound();
+}
 
 $object = new Categorie($db);
 $result = $object->fetch($id, $label);

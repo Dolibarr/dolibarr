@@ -15,6 +15,7 @@
  * Copyright (C) 2024-2025	MDW							<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2024		Alexandre Spangaro			<alexandre@inovea-conseil.com>
  * Copyright (C) 2026		Josep Lluís Amador			<joseplluis@lliuretic.cat>
+ * Copyright (C) 2026		Jose Martinez				<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -97,7 +98,7 @@ $search_product_category_array = array();
 $searchCategoryProductOperator = 0;
 if (isModEnabled('category')) {
 	$search_product_category_array = GETPOST("search_category_".Categorie::TYPE_PRODUCT."_list", "array");
-	if (GETPOSTISSET('formfilteraction')) {
+	if (GETPOSTISSET('formfilteraction') || GETPOSTISSET('search_category_product_operator')) {
 		$searchCategoryProductOperator = GETPOSTINT('search_category_product_operator');
 	} elseif (getDolGlobalString('MAIN_SEARCH_CAT_OR_BY_DEFAULT')) {
 		$searchCategoryProductOperator = getDolGlobalString('MAIN_SEARCH_CAT_OR_BY_DEFAULT');
@@ -855,6 +856,7 @@ if ($resql) {
 		$param .= '&search_type_thirdparty='.urlencode((string) ($search_type_thirdparty));
 	}
 	if (!empty($search_product_category_array)) {
+		$param .= '&search_category_product_operator='.((int) $searchCategoryProductOperator);
 		foreach ($search_product_category_array as $tmpval) {
 			$param .= '&search_category_product_list[]='.urlencode($tmpval);
 		}

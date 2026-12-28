@@ -512,7 +512,8 @@ if (!GETPOST('code')) {
 				$handofftoken = bin2hex(random_bytes(32));	// 64 hex chars, unguessable
 				$sql = "INSERT INTO ".MAIN_DB_PREFIX."oauth_token";
 				$sql .= " (service, tokenstring, state, fk_user, expire_at, entity, datec)";
-				$sql .= " VALUES ('DoliDroidHandoff', '".$db->escape($handofftoken)."', '".$db->escape($stateforoauth.'~'.$mobileappstate)."', ".((int) $handoffuserid).", ";
+				$handoffstate = $stateforoauth.'~'.$mobileappstate;
+				$sql .= " VALUES ('DoliDroidHandoff', '".$db->escape($handofftoken)."', '".$db->escape($handoffstate)."', ".((int) $handoffuserid).", ";
 				$sql .= "'".$db->idate(dol_now() + 300)."', ".((int) $conf->entity).", '".$db->idate(dol_now())."')";	// 5 minutes TTL
 				$resql = $db->query($sql);
 				if (!$resql) {
