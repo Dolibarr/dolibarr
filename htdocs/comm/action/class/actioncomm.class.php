@@ -1435,7 +1435,7 @@ class ActionComm extends CommonObject
 	 */
 	public function getActions($socid = 0, $fk_element = 0, $elementtype = '', $sqlfilter = '', $sortfield = 'a.datep', $sortorder = 'DESC', $limit = 0)
 	{
-		global $hookmanager;
+		global $hookmanager, $user;
 
 		$resarray = array();
 
@@ -1463,9 +1463,11 @@ class ActionComm extends CommonObject
 		if (!empty($socid)) {
 			$sql .= " AND a.fk_soc = ".((int) $socid);
 		}
+		$sql .= getSqlFilterEventsOfExternalUser($user, 'a.');	// External users: no event of tickets of other third parties
 		if (!empty($elementtype)) {
 			if ($elementtype == 'project') {
 				$sql .= ' AND a.fk_project = '.((int) $fk_element);
+++ b/htdocs/comm/action/index.php
 			} elseif ($elementtype == 'contact') {
 				$sql .= ' AND EXISTS';
 				$sql .= " (SELECT r.rowid FROM ".MAIN_DB_PREFIX."actioncomm_resources as r WHERE";

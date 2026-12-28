@@ -173,9 +173,15 @@ if (preg_match('/\.\./', $upload_dir) || preg_match('/[<>|]/', $upload_dir)) {
 	dol_print_error(null, $langs->trans("ErrorFileNameInvalid", $upload_dir));
 	exit;
 }
+// External users: refuse any '..'
+if ($user->socid > 0 && (strpos((string) GETPOST('file'), '..') !== false || strpos((string) GETPOST('section_dir'), '..') !== false || strpos(urldecode((string) GETPOST('file')), '..') !== false)) {
+	accessforbidden();
+}
+
 // Check permissions
 if ($modulepart == 'ecm') {
 	if (!$user->hasRight('ecm', 'read')) {
+++ b/htdocs/core/ajax/saveinplace.php
 		accessforbidden();
 	}
 } elseif ($modulepart == 'medias' || $modulepart == 'website') {

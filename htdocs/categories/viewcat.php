@@ -118,9 +118,18 @@ if ($confirm == 'no') {
 }
 $parameters = array('type' => $type, 'id' => $id, 'label' => $label);
 $reshook = $hookmanager->executeHooks('doActions', $parameters, $object, $action); // Note that $action and $object may have been modified by some hooks
+// External users: only tickets of their third party can be added to a category or removed from it
+if ($user->socid > 0 && $type == Categorie::TYPE_TICKET && in_array($action, array('unlink', 'addintocategory'))) {
+	require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+	if (!dolIsTicketOfExternalUser($action == 'unlink' ? $removeelem : $elemid, $user)) {
+		accessforbidden();
+	}
+}
+
 // Remove element from category
 if ($id > 0 && $removeelem > 0 && $action == 'unlink') {	// Test on permission not required here. Done later according to type of object.
 	$tmpobject = null;
+++ b/htdocs/comm/action/card.php
 	$elementtype = '';
 	if ($type == Categorie::TYPE_PRODUCT && ($user->hasRight('produit', 'creer') || $user->hasRight('service', 'creer'))) {
 		require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';

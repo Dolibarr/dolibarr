@@ -90,10 +90,11 @@ print 'object->id='.$object->id.' - object->module='.$object->module.' - object-
 
 // Security check
 $result = restrictedArea($user, $object->module, $object, $object->table_element, $usesublevelpermission, 'fk_soc', 'rowid', 0, 1, 'write');	// Call with nodie return
-if (!$result) {
+if (!$result || (!empty($user->socid) && $object->element == 'ticket')) {
 	httponly_accessforbidden('Not allowed by restrictArea');
 }
 
+++ b/htdocs/core/boxes/box_graph_nb_ticket_last_x_days.php
 if (!getDolGlobalString('MAIN_USE_EDIT_IN_PLACE')) {
 	httponly_accessforbidden('Can be used only when option MAIN_USE_EDIT_IN_PLACE is set');
 }
