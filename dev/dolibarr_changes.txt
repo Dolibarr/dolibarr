@@ -293,23 +293,6 @@ NOTES   :
         parses base64 data-URIs natively with its own properly-scoped $reg, and now has its own
         (opt-in) file:// branch that this patch replaces the body of.
 
-==> FILE   : tcpdf.php, method isPictureOfHtmlAllowed() and HTML/SVG image handling
-    REASON : Security. Prevent HTML/SVG image paths from reading arbitrary local files during PDF
-             generation (see PR #44928). Embedded images and HTTP(S) URLs remain allowed. Local
-             files are allowed only in the medias directory and its configured multidir_output dirs.
-    DIFF   :
-        +   protected function isPictureOfHtmlAllowed($file) { ... }
-        +   if (!$this->isPictureOfHtmlAllowed($imgsrc)) {
-        +       break;
-        +   }
-        +   if (!$this->isPictureOfHtmlAllowed($img[4] ?? '')) {
-        +       break;
-        +   }
-        +   if (!$this->isPictureOfHtmlAllowed($img)) {
-        +       $this->StopTransform();
-        +       break;
-        +   }
-
 ==> FILE   : include/tcpdf_static.php, function fopenLocal()
     REASON : Support shared folders on a (windows) server, e.g. "//[MyServerName]/[MySharedFolder]/".
     DIFF   :

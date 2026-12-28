@@ -17337,33 +17337,6 @@ class TCPDF {
 	}
 
 	/**
-	 * Tell if a picture named into HTML or SVG content can be read: embedded pictures, web addresses and files of medias
-	 *
-	 * @param	string	$file	Name of the picture, after its conversion to a path
-	 * @return	bool			True = can be read
-	 */
-	protected function isPictureOfHtmlAllowed($file) {
-		global $conf;
-
-		$file = (string) $file;
-		if ($file === '' || $file[0] === '@' || preg_match('|^https?://|i', $file) || !defined('DOL_DATA_ROOT')) {
-			return true;
-		}
-		$real = realpath($file);
-		$dirs = array(DOL_DATA_ROOT.'/medias');
-		if (!empty($conf->medias->multidir_output) && is_array($conf->medias->multidir_output)) {
-			$dirs = array_merge($dirs, array_values($conf->medias->multidir_output));
-		}
-		foreach ($dirs as $dir) {
-			$dir = realpath((string) $dir);
-			if ($dir !== false && $real !== false && strpos($real, $dir.'/') === 0) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	/**
 	 * Calculates the hash value of the given data.
 	 *
 	 * @param string $data The data to be hashed.
@@ -19265,10 +19238,6 @@ class TCPDF {
 					// get image type
 					$type = TCPDF_IMAGES::getImageFileType($imgsrc);
 				}
-				if (!$this->isPictureOfHtmlAllowed($imgsrc)) {
-					break;
-				}
-
 				if (!isset($tag['width'])) {
 					$tag['width'] = 0;
 				}
@@ -20837,10 +20806,6 @@ class TCPDF {
 			}
 			case 'img': {
 				// 1=>type, 2=>width, 3=>height, 4=>image.ext
-				if (!$this->isPictureOfHtmlAllowed($img[4] ?? '')) {
-					break;
-				}
-
 				$lspace += $img[2];
 				if ($this->rtl) {;
 					$this->x += $lspace;
@@ -24685,11 +24650,6 @@ class TCPDF {
 							$img = str_replace(K_PATH_MAIN, K_PATH_URL, $img);
 						}
 					}
-					if (!$this->isPictureOfHtmlAllowed($img)) {
-						$this->StopTransform();
-						break;
-					}
-
 					// get image type
 					$imgtype = TCPDF_IMAGES::getImageFileType($img);
 					if (($imgtype == 'eps') OR ($imgtype == 'ai')) {
