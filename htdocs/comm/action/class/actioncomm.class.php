@@ -10,6 +10,7 @@
  * Copyright (C) 2024		William Mead			<william.mead@manchenumerique.fr>
  * Copyright (C) 2026		Joachim Kueter			<git-jk@bloxera.com>
  * Copyright (C) 2026		Nick Fragoulis
+ * Copyright (C) 2026		Clarisse Ferand			<clarisse.ferand@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -1435,12 +1436,8 @@ class ActionComm extends CommonObject
 		$sql .= ", fk_user_mod = ".((int) $user->id);
 		$sql .= ", fk_user_action = ".($userownerid > 0 ? ((int) $userownerid) : "null");
 		$sql .= ", fk_task = ".(!empty($this->fk_task) ? ((int) $this->fk_task) : "null");
-		if (!empty($this->fk_element)) {
-			$sql .= ", fk_element=".($this->fk_element ? ((int) $this->fk_element) : "null");
-		}
-		if (!empty($this->elementtype)) {
-			$sql .= ", elementtype=".($this->elementtype ? "'".$this->db->escape($this->elementtype)."'" : "null");
-		}
+		$sql .= ", fk_element = ".($this->fk_element > 0 ? ((int) $this->fk_element) : "null");
+		$sql .= ", elementtype = ".(($this->fk_element > 0 && !empty($this->elementtype)) ? "'".$this->db->escape($this->elementtype)."'" : "null");
 		if (!empty($this->num_vote)) {
 			$sql .= ", num_vote=".($this->num_vote ? (int) $this->num_vote : null);
 		}
