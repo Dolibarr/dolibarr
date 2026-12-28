@@ -2157,13 +2157,13 @@ class Form
 						if (($obj->fournisseur) && (!empty($obj->code_fournisseur))) {
 							$label .= $obj->code_fournisseur . ' - ';
 						}
-						$label .= ' ' . $obj->name;
+						$label .= ' ' . dol_string_nohtmltag($obj->name);
 					} else {
-						$label = $obj->name;
+						$label = dol_string_nohtmltag($obj->name);
 					}
 
 					if (!empty($obj->name_alias)) {
-						$label .= ' (' . $obj->name_alias . ')';
+						$label .= ' (' . dol_string_nohtmltag($obj->name_alias) . ')';
 					}
 
 					if (getDolGlobalString('SOCIETE_SHOW_VAT_IN_LIST') && !empty($obj->tva_intra)) {
@@ -10614,7 +10614,7 @@ class Form
 					$tmplabelhtml = ($translate ? $langs->trans($tmplabelhtml) : $tmplabelhtml);
 					$tmplabelhtml = ($key_in_label ? $tmpkey . ' - ' . $tmplabelhtml : $tmplabelhtml);
 
-					$out .= '<option value="' . $tmpkey . '"';
+					$out .= '<option value="' . dol_escape_htmltag((string) $tmpkey) . '"';
 					if (is_array($selected) && !empty($selected) && in_array((string) $tmpkey, $selected) && ((string) $tmpkey != '')) {
 						$out .= ' selected';
 					}
