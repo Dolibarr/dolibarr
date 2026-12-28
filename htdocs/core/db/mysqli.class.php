@@ -353,10 +353,12 @@ class DoliDBMysqli extends DoliDB
 			}
 		}
 
+		$exceptionmsg = '';
 		try {
 			$ret = $this->db->query($query, $result_mode);
 		} catch (Throwable $e) {
-			dol_syslog(get_class($this)."::query Exception in query instead of returning an error: ".$e->getMessage(), LOG_ERR);
+			// Mysqli may throw an exception instead of returning false. No log here to avoid a duplicate log, the common error process below will log it.
+			$exceptionmsg = $e->getMessage();
 			$ret = false;
 		}
 
@@ -366,6 +368,9 @@ class DoliDBMysqli extends DoliDB
 				$this->lastqueryerror = $query;
 				$this->lasterror = $this->error();
 				$this->lasterrno = $this->errno();
+				if (empty($this->lasterror) && !empty($exceptionmsg)) {
+					$this->lasterror = $exceptionmsg; // Fallback when exception was not a SQL error (driver error properties are empty)
+				}
 
 				if (getDolGlobalInt('SYSLOG_LEVEL') < LOG_DEBUG) {
 					dol_syslog(get_class($this)."::query SQL Error query: ".$query, LOG_ERR); // Log of request was not yet done previously
