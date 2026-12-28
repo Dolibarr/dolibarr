@@ -3170,20 +3170,6 @@ function dolGetTicketHiddenFiles($dir)
 		$list[dolGetTicketFileKey($obj->filename)] = 1;
 	}
 	$db->free($resql);
-	// Files of private messages sent by mail were recorded without a link to the message: find them by author and time
-	$sql = str_replace(' ON ac.id = ef.agenda_id', " ON ac.elementtype = 'ticket' AND ac.fk_element = ef.src_object_id AND ac.fk_user_author = ef.fk_user_c", dolGetTicketFilesSql('ef.filename, ef.date_c, ac.datec', $dir, false));
-	$sql .= " AND (ef.agenda_id IS NULL OR ef.agenda_id = 0) AND ef.src_object_type = 'ticket' AND ef.description = 'File saved by copyFilesForTicket' AND ac.code LIKE 'TICKET_MSG_PRIVATE%'";
-	$resql = $db->query($sql);
-	if (!$resql) {
-		return null;
-	}
-	while ($obj = $db->fetch_object($resql)) {
-		$delay = (int) $db->jdate($obj->datec) - (int) $db->jdate($obj->date_c);
-		if ($delay >= 0 && $delay <= 120) {
-			$list[dolGetTicketFileKey($obj->filename)] = 1;
-		}
-	}
-	$db->free($resql);
 	return $list;
 }
 
