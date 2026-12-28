@@ -426,7 +426,7 @@ if ($user->hasRight('ticket', 'read')) {
 
 				// Subject
 				print '<td class="nowrap tdoverflowmax150">';
-				print '<a href="card.php?track_id='.$objp->track_id.'" title="'.dolPrintHTMLForAttribute($objp->subject).'">'.dol_trunc($objp->subject, 30).'</a>';
+				print '<a href="card.php?track_id='.$objp->track_id.'" title="'.dolPrintHTMLForAttribute($objp->subject).'">'.dol_escape_htmltag(dol_trunc($objp->subject, 30)).'</a>';
 				print "</td>\n";
 
 				// Type

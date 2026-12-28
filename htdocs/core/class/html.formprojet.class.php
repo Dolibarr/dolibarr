@@ -239,11 +239,11 @@ class FormProjets extends Form
 						$labeltoshow = dol_trunc($obj->ref, 18);
 						//if ($obj->public) $labeltoshow.=' ('.$langs->trans("SharedProject").')';
 						//else $labeltoshow.=' ('.$langs->trans("Private").')';
-						$labeltoshow .= ' - ' . dol_trunc($obj->title, $maxlength);
+						$labeltoshow .= ' - ' . dol_escape_htmltag(dol_trunc($obj->title, $maxlength));
 						if ($obj->name) {
-							$labeltoshow .= ' - ' . $obj->name;
+							$labeltoshow .= ' - ' . dol_escape_htmltag($obj->name);
 							if ($obj->name_alias) {
-								$labeltoshow .= ' (' . $obj->name_alias . ')';
+								$labeltoshow .= ' (' . dol_escape_htmltag($obj->name_alias) . ')';
 							}
 						}
 
@@ -446,12 +446,12 @@ class FormProjets extends Form
 							$labeltoshow .= dol_trunc($obj->ref, 18); // Project ref
 							//if ($obj->public) $labeltoshow.=' ('.$langs->trans("SharedProject").')';
 							//else $labeltoshow.=' ('.$langs->trans("Private").')';
-							$labeltoshow .= ' ' . dol_trunc($obj->title, $maxlength);
+							$labeltoshow .= ' ' . dol_string_nohtmltag(dol_trunc($obj->title, $maxlength));
 							$labeltoshowhtml = $labeltoshow;
 
 							if ($obj->name) {
-								$labeltoshow .= ' (' . $obj->name . ')';
-								$labeltoshowhtml .= ' <span class="opacitymedium">(' . $obj->name . ')</span>';
+								$labeltoshow .= ' (' . dol_string_nohtmltag($obj->name) . ')';
+								$labeltoshowhtml .= ' <span class="opacitymedium">(' . dol_string_nohtmltag($obj->name) . ')</span>';
 							}
 
 							$disabled = 0;
