@@ -422,6 +422,14 @@ class Contacts extends DolibarrApi
 				}
 			}
 
+			if ($field == 'user_id') {
+				// Security: linking a contact to a user account synchronizes the contact data (email, phone, ...) onto
+				// the user, so we require the permission to edit users, like the contact card form does
+				if (!DolibarrApiAccess::$user->hasRight('user', 'user', 'creer')
+					&& !((int) $value === (int) DolibarrApiAccess::$user->id && DolibarrApiAccess::$user->hasRight('user', 'self', 'creer'))) {
+					throw new RestException(403, 'No permission to set user_id on this contact');
+				}
+			}
 			$this->contact->$field = $this->_checkValForAPI($field, $value, $this->contact);
 		}
 
@@ -519,6 +527,14 @@ class Contacts extends DolibarrApi
 				}
 			}
 
+			if ($field == 'user_id') {
+				// Security: linking a contact to a user account synchronizes the contact data (email, phone, ...) onto
+				// the user, so we require the permission to edit users, like the contact card form does
+				if (!DolibarrApiAccess::$user->hasRight('user', 'user', 'creer')
+					&& !((int) $value === (int) DolibarrApiAccess::$user->id && DolibarrApiAccess::$user->hasRight('user', 'self', 'creer'))) {
+					throw new RestException(403, 'No permission to set user_id on this contact');
+				}
+			}
 			$this->contact->$field = $this->_checkValForAPI($field, $value, $this->contact);
 		}
 

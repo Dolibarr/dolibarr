@@ -8088,10 +8088,10 @@ class Form
 			print '<input type="hidden" name="token" value="' . newToken() . '">';
 			print '<input type="hidden" name="page_y" value="">';
 			// Keep the value entered by the user when the page is submitted again (for example after an error)
-			$ratetoshow = (GETPOSTISSET($htmlname) ? GETPOST($htmlname, 'alpha') : (!empty($rate) ? price(price2num($rate, 'CR')) : 1));
+			$ratetoshow = (GETPOSTISSET($htmlname) ? GETPOST($htmlname, 'alpha') : (!empty($rate) ? price2num($rate, 'CR') : 1));
 			if (!empty($rate_last)) {
 				// Arrow to fill the input field with the last known rate of the currency
-				print '<a href="#" id="' . $htmlname . '_uselastrate" class="valignmiddle paddingright" data-rate="' . dolPrintHTMLForAttribute(price(price2num($rate_last, 'CR'))) . '" title="' . dolPrintHTMLForAttribute($langs->transnoentitiesnoconv("ActualizeCurrency")) . '">';
+				print '<a href="#" id="' . $htmlname . '_uselastrate" class="valignmiddle paddingright" data-rate="' . dolPrintHTMLForAttribute(price2num($rate_last, 'CR')) . '" title="' . dolPrintHTMLForAttribute($langs->transnoentitiesnoconv("ActualizeCurrency")) . '">';
 				print img_picto('', 'undo');
 				print '</a>';
 				print '<script>';
@@ -13712,11 +13712,26 @@ class Form
 					if ($(e.target).closest(".tagsearch").length) {
 						return;
 					}
-					const inputPosition = $("#search_component_params_input").offset();
-					const inputHeight = $("#search_component_params_input").outerHeight();
+					// The popup is position: absolute, so its top/left are relative to its offset parent (the nearest
+					// positioned ancestor), not to the document. We convert the document position of the input into
+					// the coordinates of this offset parent, including its own scroll (for example #id-right is a
+					// scroll area and the offset parent of the popup when the sticky top menu is enabled).
+					const $input = $("#search_component_params_input");
+					const $offsetParent = $input.offsetParent();
+					let parentTop = 0, parentLeft = 0, parentScrollTop = 0, parentScrollLeft = 0;
+					if ($offsetParent.length && !$offsetParent.is("body") && !$offsetParent.is("html")) {
+						const parentOffset = $offsetParent.offset();
+						parentTop = parentOffset.top;
+						parentLeft = parentOffset.left;
+						parentScrollTop = $offsetParent.scrollTop();
+						parentScrollLeft = $offsetParent.scrollLeft();
+					}
+					const inputOffset = $input.offset();
+					const inputHeight = $input.outerHeight();
+					const tagsOffset = $("#divsearch_component_params").offset();
 					$(".search-component-assistance").css({
-						top: inputPosition.top + inputHeight + 5 + "px",
-						left: $("#divsearch_component_params").position().left
+						top: (inputOffset.top - parentTop + parentScrollTop + inputHeight + 5) + "px",
+						left: (tagsOffset.left - parentLeft + parentScrollLeft) + "px"
 					}).slideToggle(200);
 				});
 				$(document).on("click", function(e) {
