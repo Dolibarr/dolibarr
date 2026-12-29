@@ -708,7 +708,7 @@ if ($step == 2 && $datatoexport) {
 		$i++;
 
 		$entity = (!empty($objexport->array_export_entities[0][$code]) ? $objexport->array_export_entities[0][$code] : $objexport->array_export_icon[0]);
-		$entityicon = strtolower(!empty($entitytoicon[$entity]) ? $entitytoicon[$entity] : $entity);
+		$entityicon = (!empty($entitytoicon[$entity]) ? $entitytoicon[$entity] : $entity);
 		$entitylang = (!empty($entitytolang[$entity]) ? $entitytolang[$entity] : $entity);
 
 		print '<td class="nowraponall">';
@@ -720,6 +720,7 @@ if ($step == 2 && $datatoexport) {
 			$entityicon = $tmparray[0];
 			$entitylang = $tmparray[1];
 		}
+		$entityicon = strtolower((string) $entityicon);
 		print img_object('', $entityicon).' '.$langs->trans((string) $entitylang);
 		print '</td>';
 
