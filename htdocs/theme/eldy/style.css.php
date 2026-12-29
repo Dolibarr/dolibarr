@@ -4507,6 +4507,7 @@ input.vmenusearchselectcombo[type=text] {
 
 
 a.vmenu:link, a.vmenu:visited, a.vmenu:hover, a.vmenu:active, span.vmenu, span.vsmenu {
+	text-decoration: none;
 	white-space: nowrap; font-family: <?php print $fontlist ?>; text-align: <?php print $left; ?>;
 }
 a.vmenu:link, a.vmenu:visited, a.vmenu:hover, a.vmenu:active,
@@ -4520,6 +4521,7 @@ a.vmenu:link, a.vmenu:visited {
 }
 
 a.vsmenu:link, a.vsmenu:visited, a.vsmenu:hover, a.vsmenu:active, span.vmenu, span.vsmenu {
+	text-decoration: none;
 	font-family: <?php print $fontlist ?>;
 	text-align: <?php print $left; ?>;
 	color: var(--colortextbackvmenu);

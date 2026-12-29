@@ -1664,6 +1664,8 @@ class Adherent extends CommonObject
 	/**
 	 *	Load member from database
 	 *
+	 *	Without any criteria, the object is initialized with initAsSpecimen() and its id is 0.
+	 *
 	 *	@param	int		$rowid      			Id of object to load
 	 * 	@param	string	$ref					To load member from its ref
 	 * 	@param	int		$socid					To load member from its link to third party
@@ -1675,6 +1677,11 @@ class Adherent extends CommonObject
 	public function fetch($rowid, $ref = '', $socid = 0, $ref_ext = '', $fetch_optionals = true, $fetch_subscriptions = true)
 	{
 		global $langs;
+
+		// Without any criteria, the request would return the first member found
+		if (empty($rowid) && empty($ref) && (int) $socid <= 0 && empty($ref_ext)) {
+			return $this->initAsSpecimen();
+		}
 
 		$sql = "SELECT d.rowid, d.ref, d.ref_ext, d.civility as civility_code, d.gender, d.firstname, d.lastname,";
 		$sql .= " d.societe as company, d.fk_soc as socid, d.statut, d.public, d.address, d.zip, d.town, d.note_private,";

@@ -105,18 +105,26 @@ if (!defined('USE_CUSTOM_REPORT_AS_INCLUDE')) {
 	/**
 	 * Sanitize key
 	 *
-	 * @param	string	$value		Value
-	 * @return	string				Sanitized value
+	 * @param	string|string[]	$value		Value or array (keys and values are sanitized recursively)
+	 * @return	string|string[]				Sanitized value or array
 	 */
 	function sanititzekey($value)
 	{
+		if (is_array($value)) {
+			$result = array();
+			foreach ($value as $tmpkey => $tmpval) {
+				$result[sanititzekey((string) $tmpkey)] = sanititzekey($tmpval);
+			}
+			return $result;
+		}
 		return preg_replace('/[^a-z0-9\._\-]+/', '', $value);
 	}
 
-	$sanitized_search_measures = array_map('sanititzekey', $search_measures);
-	$sanitized_search_xaxis = array_map('sanititzekey', $search_xaxis);
-	$sanitized_search_yaxis = array_map('sanititzekey', $search_yaxis);
-	$sanitized_search_groupby = array_map('sanititzekey', $search_groupby);
+	// Sanitize values and also array keys, because they are used into SQL aliases (keys are user controlled)
+	$sanitized_search_measures = sanititzekey($search_measures);
+	$sanitized_search_xaxis = sanititzekey($search_xaxis);
+	$sanitized_search_yaxis = sanititzekey($search_yaxis);
+	$sanitized_search_groupby = sanititzekey($search_groupby);
 
 	// Load variable for pagination
 	$limit = GETPOSTINT('limit') ? GETPOSTINT('limit') : $conf->liste_limit;

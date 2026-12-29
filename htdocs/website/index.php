@@ -97,7 +97,7 @@ $dol_hide_leftmenu = GETPOSTINT('dol_hide_leftmenu');
 $dol_openinpopup = GETPOST('dol_openinpopup', 'aZ09');
 
 $type_container = GETPOST('WEBSITE_TYPE_CONTAINER', 'alpha');
-$section_dir = GETPOST('section_dir', 'alpha');
+$section_dir = dol_sanitizePathName(GETPOST('section_dir', 'alpha'));	// Protect against path traversal ('..' is not removed by 'alpha' filter)
 $file_manager = GETPOST('file_manager', 'alpha');
 $replacesite = GETPOST('replacesite', 'alpha');
 $mode = GETPOST('mode', 'alpha');

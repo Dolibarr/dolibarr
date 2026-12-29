@@ -80,9 +80,9 @@ class FactureTestRounding extends CommonClassTest
 		$newlocalobject->fetch($result);
 		//var_dump($newlocalobject);
 
-		$this->assertEquals($newlocalobject->total_ht, 2.48);
-		$this->assertEquals($newlocalobject->total_tva, 0.24);
-		$this->assertEquals($newlocalobject->total_ttc, 2.72);
+		$this->assertEquals(2.48, $newlocalobject->total_ht);
+		$this->assertEquals(0.24, $newlocalobject->total_tva);
+		$this->assertEquals(2.72, $newlocalobject->total_ttc);
 		return $result;
 	}
 
@@ -122,7 +122,7 @@ class FactureTestRounding extends CommonClassTest
 		$newlocalobject->fetch($result);
 		//var_dump($newlocalobject);
 
-		$this->assertEquals($newlocalobject->total_ht, 2.48);
+		$this->assertEquals(2.48, $newlocalobject->total_ht);
 		//$this->assertEquals($newlocalobject->total_tva, 0.25);
 		//$this->assertEquals($newlocalobject->total_ttc, 2.73);
 		return $result;
