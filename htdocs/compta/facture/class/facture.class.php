@@ -29,6 +29,7 @@
  * Copyright (C) 2026		José MARTINEZ			<jose.martinez@pichinov.com>
  * Copyright (C) 2026		Nick Fragoulis
  * Copyright (C) 2026		Joachim Kueter			<git-jk@bloxera.com>
+ * Copyright (C) 2026		Clarisse Ferand			<clarisse.ferand@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -2269,7 +2270,7 @@ class Facture extends CommonInvoice
 			$dataparams = ' data-params="'.dol_escape_htmltag(json_encode($params)).'"';
 			$label = '';
 		} else {
-			$label = implode($this->getTooltipContentArray($params));
+			$label = $this->getTooltipContent($params);
 		}
 
 		$linkclose = ($target ? ' target="'.$target.'"' : '');
