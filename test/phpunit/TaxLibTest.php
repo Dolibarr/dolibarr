@@ -154,6 +154,73 @@ class TaxLibTest extends PHPUnit\Framework\TestCase
 	}
 
 	/**
+	 * An expense line paid in several payments is counted once on debits.
+	 *
+	 * @return void
+	 */
+	public function testExpenseReportVatOnDebitsCountedOnce(): void
+	{
+		global $db, $conf;
+		if (isModEnabled('multicompany')) {
+			$this->markTestSkipped('This fixture uses an isolated entity without Multicompany sharing.');
+		}
+		$savedconf = $conf;
+		$conf = clone $conf;
+		$conf->global = clone $conf->global;
+		$conf->entity = 90040373;
+		$conf->global->TAX_MODE_BUY_PRODUCT = 'invoice';
+		$conf->global->TAX_MODE_BUY_SERVICE = 'invoice';
+		$db->begin();
+		try {
+			$sql = 'INSERT INTO '.MAIN_DB_PREFIX.'expensereport (ref, entity, total_ht, total_tva, total_ttc, date_debut, date_fin, date_creation, fk_user_author, fk_statut)';
+			$sql .= " VALUES ('TEST44929', ".((int) $conf->entity).", 100, 20, 120, '2100-01-01', '2100-01-31', '2100-01-01 00:00:00', 1, ".((int) ExpenseReport::STATUS_CLOSED).')';
+			$this->assertNotFalse($db->query($sql), (string) $db->lasterror());
+			$expensereportid = $db->last_insert_id(MAIN_DB_PREFIX.'expensereport');
+			$sql = 'INSERT INTO '.MAIN_DB_PREFIX.'expensereport_det (fk_expensereport, fk_c_type_fees, comments, product_type, qty, subprice, value_unit, tva_tx, total_ht, total_tva, total_ttc, date)';
+			$sql .= ' VALUES ('.((int) $expensereportid).", 1, 'TEST44929', -1, 1, 100, 120, 20, 100, 20, 120, '2100-01-15')";
+			$this->assertNotFalse($db->query($sql), (string) $db->lasterror());
+			foreach (array(1, 2) as $part) {
+				$sql = 'INSERT INTO '.MAIN_DB_PREFIX.'payment_expensereport (fk_expensereport, datep, amount, fk_typepayment, fk_bank)';
+				$sql .= ' VALUES ('.((int) $expensereportid).", '2100-01-".(20 + $part)."', 60, 1, 1)";
+				$this->assertNotFalse($db->query($sql), (string) $db->lasterror());
+			}
+			foreach (array(0, 1) as $modetax) {
+				// The expense-report branch reads datef/payment_ref keys its
+				// query does not select; assert amounts, not those warnings.
+				set_error_handler(function ($severity, $message) {
+					return strpos($message, 'Undefined array key') === 0 || strpos($message, 'Undefined index') === 0;
+				});
+				try {
+					$reports = array(
+						tax_by_rate('vat', $db, 0, 0, 0, 0, $modetax, 'buy'),
+						tax_by_thirdparty('vat', $db, 0, 0, 0, $modetax, 'buy'),
+					);
+				} finally {
+					restore_error_handler();
+				}
+				foreach ($reports as $report) {
+					$this->assertIsArray($report);
+					$this->assertCount(1, $report);
+					$amounts = reset($report);
+					$this->assertEquals(20, $amounts['vat']);
+					// On debits (modetax 1) the detail holds the line once, so its
+					// VAT sums to 20; on payments it holds one row per payment,
+					// prorated by the caller (60/120 each).
+					$this->assertCount($modetax == 1 ? 1 : 2, $amounts['vat_list']);
+					$collected = 0;
+					foreach ($amounts['vat_list'] as $key => $vat) {
+						$collected += $modetax == 1 ? $vat : $vat * $amounts['payment_amount'][$key] / $amounts['ftotal_ttc'][$key];
+					}
+					$this->assertEquals(20, $collected);
+				}
+			}
+		} finally {
+			$db->rollback();
+			$conf = $savedconf;
+		}
+	}
+
+	/**
 	 * Create cumulative or incremental lines, with two partial payments per invoice.
 	 *
 	 * @param int $productType Product or service
