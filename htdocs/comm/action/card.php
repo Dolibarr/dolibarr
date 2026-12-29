@@ -1077,10 +1077,13 @@ if (empty($reshook) && $action == 'update' && $usercancreate) {
 			if ($user->hasRight($modulecodetouseforpermissioncheck, 'read')) {
 				$hasPermissionOnLinkedObject = 1;
 			}
-			if ($hasPermissionOnLinkedObject) {
+			if ($hasPermissionOnLinkedObject && GETPOSTISSET('fk_element')) {
 				$object->fk_element = GETPOSTINT("fk_element");
 				$object->elementid = GETPOSTINT("fk_element");
 				$object->elementtype = GETPOST("elementtype", 'alpha');
+				if ($object->fk_element <= 0) {
+					$object->context['actioncomm_unlink_element'] = 1;
+				}
 			}
 		}
 

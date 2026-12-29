@@ -1358,6 +1358,8 @@ class ActionComm extends CommonObject
 	 *    @param    User		$user			Object user making change
 	 *    @param    int<0,1>	$notrigger		1 = disable triggers, 0 = enable triggers
 	 *    @return   int<-2,1>   				Return integer <0 if KO, >0 if OK
+	 *
+	 *    The context key 'actioncomm_unlink_element' must be set to 1 to explicitly remove the linked object.
 	 */
 	public function update(User $user, $notrigger = 0)
 	{
@@ -1436,8 +1438,19 @@ class ActionComm extends CommonObject
 		$sql .= ", fk_user_mod = ".((int) $user->id);
 		$sql .= ", fk_user_action = ".($userownerid > 0 ? ((int) $userownerid) : "null");
 		$sql .= ", fk_task = ".(!empty($this->fk_task) ? ((int) $this->fk_task) : "null");
-		$sql .= ", fk_element = ".($this->fk_element > 0 ? ((int) $this->fk_element) : "null");
-		$sql .= ", elementtype = ".(($this->fk_element > 0 && !empty($this->elementtype)) ? "'".$this->db->escape($this->elementtype)."'" : "null");
+		// Empty properties preserve the existing link unless removal was explicitly requested.
+		$unlink_element = !empty($this->context['actioncomm_unlink_element']);
+		if ($unlink_element) {
+			$sql .= ", fk_element = null";
+			$sql .= ", elementtype = null";
+		} else {
+			if (!empty($this->fk_element)) {
+				$sql .= ", fk_element=".($this->fk_element ? ((int) $this->fk_element) : "null");
+			}
+			if (!empty($this->elementtype)) {
+				$sql .= ", elementtype=".($this->elementtype ? "'".$this->db->escape($this->elementtype)."'" : "null");
+			}
+		}
 		if (!empty($this->num_vote)) {
 			$sql .= ", num_vote=".($this->num_vote ? (int) $this->num_vote : null);
 		}
@@ -1531,6 +1544,7 @@ class ActionComm extends CommonObject
 
 			if (!$error) {
 				$this->db->commit();
+				unset($this->context['actioncomm_unlink_element']);
 				return 1;
 			} else {
 				$this->db->rollback();
