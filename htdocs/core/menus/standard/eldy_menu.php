@@ -134,9 +134,9 @@ class MenuManager
 			$leftmenu = $forceleftmenu;
 		}
 
-		// When left menu entries are expanded on hover, the menu entries of modules must be loaded for all values of leftmenu
+		// When left menu entries are expanded on hover or click, the menu entries of modules must be loaded for all values of leftmenu
 		require_once DOL_DOCUMENT_ROOT.'/core/menus/standard/eldy.lib.php';
-		if (empty($forceleftmenu) && isLeftMenuExpandOnHover()) {
+		if (empty($forceleftmenu) && (isLeftMenuExpandOnHover() || isLeftMenuExpandOnClick())) {
 			$leftmenu = 'all';
 		}
 

@@ -6,10 +6,12 @@ Establishments=Establishments
 Establishment=Establishment
 NewEstablishment=New establishment
 NoActiveEstablishmentDefined=No active establishment defined
+NoEstablishmentFound=No establishment found
 DeleteEstablishment=Delete establishment
 ConfirmDeleteEstablishment=Are you sure you wish to delete this establishment?
 OpenEtablishment=Open establishment
 CloseEtablishment=Close establishment
+EstablishmentUserHelp=Establishments can be configured in the setup of the HRM module --> Tab "Establishments"
 # Dictionary
 DictionaryPublicHolidays=Leave - Public holidays
 DictionaryDepartment=HRM - Organizational Unit

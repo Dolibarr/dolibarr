@@ -10,6 +10,7 @@
  * Copyright (C) 2024		William Mead			<william.mead@manchenumerique.fr>
  * Copyright (C) 2026		Joachim Kueter			<git-jk@bloxera.com>
  * Copyright (C) 2026		Nick Fragoulis
+ * Copyright (C) 2026		Clarisse Ferand			<clarisse.ferand@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -1357,6 +1358,8 @@ class ActionComm extends CommonObject
 	 *    @param    User		$user			Object user making change
 	 *    @param    int<0,1>	$notrigger		1 = disable triggers, 0 = enable triggers
 	 *    @return   int<-2,1>   				Return integer <0 if KO, >0 if OK
+	 *
+	 *    The context key 'actioncomm_unlink_element' must be set to 1 to explicitly remove the linked object.
 	 */
 	public function update(User $user, $notrigger = 0)
 	{
@@ -1435,11 +1438,18 @@ class ActionComm extends CommonObject
 		$sql .= ", fk_user_mod = ".((int) $user->id);
 		$sql .= ", fk_user_action = ".($userownerid > 0 ? ((int) $userownerid) : "null");
 		$sql .= ", fk_task = ".(!empty($this->fk_task) ? ((int) $this->fk_task) : "null");
-		if (!empty($this->fk_element)) {
-			$sql .= ", fk_element=".($this->fk_element ? ((int) $this->fk_element) : "null");
-		}
-		if (!empty($this->elementtype)) {
-			$sql .= ", elementtype=".($this->elementtype ? "'".$this->db->escape($this->elementtype)."'" : "null");
+		// Empty properties preserve the existing link unless removal was explicitly requested.
+		$unlink_element = !empty($this->context['actioncomm_unlink_element']);
+		if ($unlink_element) {
+			$sql .= ", fk_element = null";
+			$sql .= ", elementtype = null";
+		} else {
+			if (!empty($this->fk_element)) {
+				$sql .= ", fk_element=".($this->fk_element ? ((int) $this->fk_element) : "null");
+			}
+			if (!empty($this->elementtype)) {
+				$sql .= ", elementtype=".($this->elementtype ? "'".$this->db->escape($this->elementtype)."'" : "null");
+			}
 		}
 		if (!empty($this->num_vote)) {
 			$sql .= ", num_vote=".($this->num_vote ? (int) $this->num_vote : null);
@@ -1534,6 +1544,7 @@ class ActionComm extends CommonObject
 
 			if (!$error) {
 				$this->db->commit();
+				unset($this->context['actioncomm_unlink_element']);
 				return 1;
 			} else {
 				$this->db->rollback();
@@ -1636,7 +1647,7 @@ class ActionComm extends CommonObject
 	 */
 	public function getActions($socid = 0, $fk_element = 0, $elementtype = '', $sqlfilter = '', $sortfield = 'a.datep', $sortorder = 'DESC', $limit = 0)
 	{
-		global $hookmanager;
+		global $hookmanager, $user;
 
 		$resarray = array();
 
@@ -1664,6 +1675,7 @@ class ActionComm extends CommonObject
 		if (!empty($socid)) {
 			$sql .= " AND a.fk_soc = ".((int) $socid);
 		}
+		$sql .= getSqlFilterEventsOfExternalUser($user, 'a.');	// External users: no event of tickets of other third parties
 		if (!empty($elementtype)) {
 			if ($elementtype == 'project') {
 				$sql .= ' AND a.fk_project = '.((int) $fk_element);
