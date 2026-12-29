@@ -1984,6 +1984,8 @@ class Task extends CommonObjectLine
 			$this->timespent_duration = $timespent->element_duration;
 			$this->timespent_fk_user	= $timespent->fk_user;
 			$this->timespent_fk_product	= $timespent->fk_product;
+			$this->timespent_invoiceid = $timespent->invoice_id;
+			$this->timespent_invoicelineid = $timespent->invoice_line_id;
 			$this->timespent_thm    	= $timespent->thm; // hourly rate
 			$this->timespent_note = $timespent->note;
 
