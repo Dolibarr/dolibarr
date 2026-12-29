@@ -1008,6 +1008,7 @@ if ($resql) {
 		}
 
 		print '<!-- form with reconciliation input -->'."\n";
+		print '<input type="submit" name="button_search_x" value="x" style="display: none" tabindex="-1">'; // Hidden button BEFORE so it is the one used when we submit with ENTER.
 		print '<div class="valignmiddle inline-block" style="padding-right: 20px;">';
 		if (getDolGlobalInt('NO_RECEIPTNUMBERFORMAT')) {
 			print '<strong>'.$langs->trans("InputReceiptNumber").'</strong>: ';
