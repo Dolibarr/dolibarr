@@ -172,6 +172,7 @@ function getMultidirOutput($object, $module = '', $forobject = 0, $mode = 'outpu
 			$module = 'ficheinter';
 			break;
 		case 'invoice_supplier':
+		case 'facture_fournisseur':
 			$module = 'supplier_invoice';
 			break;
 		case 'order_supplier':
