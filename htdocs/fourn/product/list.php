@@ -535,7 +535,7 @@ while ($i < $imaxinloop) {
 	if (!empty($arrayfields['ppf.fk_soc']['checked'])) {
 		$companystatic->name = $objp->name;
 		$companystatic->id = $objp->socid;
-		print '<td>';
+		print '<td class="tdoverflowmax125">';
 		if ($companystatic->id > 0) {
 			print $companystatic->getNomUrl(1, 'supplier');
 		}
