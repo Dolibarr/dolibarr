@@ -142,6 +142,8 @@ class SqlInjectionVisitor extends \Phan\PluginV3\PluginAwarePostAnalysisVisitor
 		'transformToSQL', // Returns sql (advtargetemailing)
 		// 'get_exdir',  // Not safe if directory could look like SQL (forged, e.g. sql as invoice ref)
 		'getSQLFactLines', // intracommreport.class.php
+		'getSqlFilterEventsOfExternalUser', // Safe, variables protected in function
+		'dolGetTicketFilesSql', // Safe, variables protected in function
 	];
 
 	/**

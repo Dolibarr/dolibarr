@@ -114,6 +114,10 @@ if ($object->priv && $object->user_creation_id != $user->id) {
 	accessforbidden();
 }
 $result = restrictedArea($user, 'contact', $id, 'socpeople&societe', '', '', 'rowid', 0); // If we create a contact with no company (shared contacts), no check on write permission
+// Security check: when a thirdparty is submitted for a contact creation or update, check the user has access to it
+if (in_array($action, array('add', 'update')) && $socid > 0) {
+	restrictedArea($user, 'societe', $socid, '&societe', '', '', 'rowid', 0, 0, 'read');
+}
 
 
 /*
@@ -404,6 +408,9 @@ if (empty($reshook)) {
 
 		if (!$error) {
 			$contactid = GETPOSTINT("contactid");
+			// Security check: the contact saved can be another contact than the one into the url that was
+			// already checked by restrictedArea(), so we must also check access to the submitted contact
+			restrictedArea($user, 'contact', $contactid, 'socpeople&societe', '', '', 'rowid', 0);
 			$object->fetch($contactid);
 			$object->fetchRoles();
 
