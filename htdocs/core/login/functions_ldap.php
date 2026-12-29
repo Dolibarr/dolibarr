@@ -65,6 +65,10 @@ function check_user_password_ldap($usertotest, $passwordtotest, $entitytotest)
 		return '';
 	}
 
+	if ((string) $passwordtotest === '') {	// Some directories answer a bind without a password with success, and it does not check anything (RFC 4513, 5.1.2)
+		return '';
+	}
+
 	if ($usertotest) {
 		dol_syslog("functions_ldap::check_user_password_ldap usertotest=".$usertotest." passwordtotest=".preg_replace('/./', '*', $passwordtotest)." entitytotest=".$entitytotest);
 

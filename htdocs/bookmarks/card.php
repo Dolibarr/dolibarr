@@ -117,6 +117,16 @@ if (($action == 'add' || $action == 'addproduct' || $action == 'update') && $per
 		setEventMessages($langs->transnoentities("ErrorFieldRequired", $langs->trans("UrlOrLink")), null, 'errors');
 	}
 
+	// Security check: the url must not use a dangerous URI scheme like javascript: (stored XSS)
+	$tmpurl = preg_replace('/[\x00-\x20]+/', '', $url);	// Remove control chars and spaces, ignored by browsers into URI schemes
+	if (preg_match('/^([a-zA-Z][a-zA-Z0-9+.\-]*):/', $tmpurl, $reg)) {
+		if (!in_array(dol_strtolower($reg[1]), array('http', 'https', 'ftp', 'ftps', 'mailto', 'tel'))) {
+			$error++;
+			$langs->load("errors");
+			setEventMessages($langs->transnoentities("ErrorBadUrl", $url), null, 'errors');
+		}
+	}
+
 	if (dol_strlen($title) > 64) {	// Size of the field title in database
 		$error++;
 		$langs->load("errors");
@@ -290,7 +300,7 @@ if ($id > 0 && !preg_match('/^add/i', $action)) {
 	if ($action == 'edit') {
 		print '<input class="flat minwidth500 quatrevingtpercent" name="url" value="'.(GETPOSTISSET("url") ? GETPOST("url") : $object->url).'">';
 	} else {
-		print '<a href="'.(preg_match('/^http/i', $object->url) ? $object->url : DOL_URL_ROOT.$object->url).'"'.($object->target ? ' target="_blank" rel="noopener noreferrer"' : '').'>';
+		print '<a href="'.dolPrintHTMLForAttributeUrl((string) (preg_match('/^http/i', $object->url) ? $object->url : DOL_URL_ROOT.$object->url)).'"'.($object->target ? ' target="_blank" rel="noopener noreferrer"' : '').'>';
 		print img_picto('', 'globe', 'class="paddingright"');
 		print $object->url;
 		print '</a>';
