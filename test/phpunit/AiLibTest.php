@@ -1,5 +1,6 @@
 <?php
 /* Copyright (C) 2026	Nicolas Vidal	<nicolas.vidal@atm-consulting.fr>
+ * Copyright (C) 2026	Clarisse Ferand	<clarisse.ferand@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -552,5 +553,33 @@ class AiLibTest extends CommonClassTest
 		$this->assertSame(array(), aiLoadToolsObjects(array('contacts'), $tools, true), 'One load_tools per question');
 		$this->assertSame(array(), aiLoadToolsObjects('contacts', $tools, false));
 		$this->assertSame(array(), aiLoadToolsObjects(array('contacts'), array(), false), 'An object of no tool the user may use is refused');
+	}
+
+	/**
+	 * An object whose element type is not known (endpoint of an external module)
+	 * loses the extrafields flagged as personal data on any element type.
+	 *
+	 * @return void
+	 */
+	public function testStripPersonalExtrafieldsOfUnknownElement()
+	{
+		global $db;
+
+		$db->begin();
+		$db->query("INSERT INTO ".$db->prefix()."extrafields (name, entity, elementtype, label, type, personal_data) VALUES ('zzaitestpersonal', 0, 'zzaitestmodule_object', 'Personal', 'varchar', 1)");
+
+		$payload = array(
+			'id' => 1,
+			'array_options' => array('options_zzaitestpersonal' => 'secret', 'options_zzaitestother' => 'kept'),
+		);
+		$list = array($payload, $payload);
+		$stripped = aiStripPersonalExtrafields($db, $payload, '*');
+		$strippedlist = aiStripPersonalExtrafields($db, $list, '*');
+
+		$db->rollback();
+
+		$this->assertSame(array('options_zzaitestother' => 'kept'), $stripped['array_options']);
+		$this->assertSame(array('options_zzaitestother' => 'kept'), $strippedlist[1]['array_options']);
+		$this->assertSame($payload, aiStripPersonalExtrafields($db, $payload, ''), 'No element type, nothing to strip');
 	}
 }
