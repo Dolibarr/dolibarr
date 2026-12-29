@@ -57,6 +57,12 @@ if ($action == 'addlink' && !empty($permissiondellink) && !$cancellink && $id > 
 	$object->fetch($id);
 	$object->fetch_thirdparty();
 	foreach ($addlinkids as $addlinkid) {
+		$tmplinked = fetchObjectByElement((int) $addlinkid, $addlink);
+		if (empty($user->socid) && is_object($tmplinked) && !empty($tmplinked->id) && !isObjectReadableByUser($user, $tmplinked)) {
+			$langs->load('errors');
+			setEventMessages($langs->trans('ErrorRecordNotFound'), null, 'errors');
+			continue;
+		}
 		$result = $object->add_object_linked($addlink, $addlinkid);
 	}
 	$object->clearObjectLinkedCache();
@@ -72,6 +78,9 @@ if ($action == 'addlinkbyref' && !empty($permissiondellink) && !$cancellink && $
 		'@phan-var-force CommonObject $objecttmp';
 		/** @var CommonObject $objecttmp */
 		$ret = $objecttmp->fetch(0, $addlinkref);
+		if ($ret > 0 && empty($user->socid) && !isObjectReadableByUser($user, $objecttmp)) {
+			$ret = 0;	// Same answer as a ref that does not exist, so refs can't be guessed
+		}
 		if ($ret > 0) {
 			$object->fetch($id);
 			$object->fetch_thirdparty();
