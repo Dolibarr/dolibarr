@@ -1323,6 +1323,9 @@ function agenda_build_eventarray($db, $hookmanager, $user, &$object, &$action, $
 	$sql .= $hookmanager->resPrint;
 
 	$sql .= " WHERE a.entity IN (".getEntity('agenda').")";	// bookcal is a "virtual view" of agenda
+	if (!empty($user->socid)) {	// Private ticket messages must not be visible to external users
+		$sql .= " AND (a.code IS NULL OR a.code NOT LIKE 'TICKET_MSG_PRIVATE%')";
+	}
 	// Condition on actioncode
 	if (!empty($actioncode)) {
 		if (!getDolGlobalString('AGENDA_USE_EVENT_TYPE')) {

@@ -172,6 +172,7 @@ function getMultidirOutput($object, $module = '', $forobject = 0, $mode = 'outpu
 			$module = 'ficheinter';
 			break;
 		case 'invoice_supplier':
+		case 'facture_fournisseur':
 			$module = 'supplier_invoice';
 			break;
 		case 'order_supplier':
@@ -314,6 +315,41 @@ function getMultidirVersion($object, $module = '', $forobject = 0)
 	return getMultidirOutput($object, $module, $forobject, 'version');
 }
 
+
+/**
+ * SQL filter on events for external users: no private ticket message, and no event of a ticket of another third party
+ *
+ * @param	User	$user	User
+ * @param	string	$alias	Alias of the table llx_actioncomm with its dot, or ''
+ * @return	string			SQL that starts with AND, or '' for internal users
+ */
+function getSqlFilterEventsOfExternalUser($user, $alias = '')
+{
+	if (!is_object($user) || empty($user->socid)) {
+		return '';
+	}
+	$sql = " AND (".$alias."code IS NULL OR ".$alias."code NOT LIKE 'TICKET_MSG_PRIVATE%')"; // @phan-suppress-current-line SqlInjection
+	$sql .= " AND (".$alias."elementtype IS NULL OR ".$alias."elementtype <> 'ticket' OR ".$alias."fk_element IN (SELECT tkext.rowid"; // @phan-suppress-current-line SqlInjection
+	$sql .= " FROM ".MAIN_DB_PREFIX."ticket as tkext WHERE tkext.fk_soc = ".((int) $user->socid)."))";
+	return $sql;
+}
+
+/**
+ * Tell if an object belongs to the third party of an external user, and is not a private ticket message
+ *
+ * @param	User	$user			External user
+ * @param	mixed	$object			Result of fetchObjectByElement()
+ * @param	bool	$orcompany		Accept the third party of the user too
+ * @return	bool					True = yes
+ */
+function isObjectOfExternalUser($user, $object, $orcompany = true)
+{
+	if (!is_object($object) || empty($object->id) || empty($user->socid)) {
+		return false;
+	}
+	$socid = ($object->element == 'societe' ? ($orcompany ? $object->id : 0) : ($object->socid ?? $object->fk_soc ?? 0));
+	return ((int) $socid === (int) $user->socid && !preg_match('/^TICKET_MSG_PRIVATE/i', (string) ($object->code ?? '')));
+}
 
 /**
  * Return a Dolibarr global constant string value
