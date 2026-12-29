@@ -3054,7 +3054,7 @@ td.tdlineupdown:has(.linegripimg) {
 	vertical-align: top;
 }
 #id-left {
-	padding-top: 20px;
+	padding-top: 24px;
 	padding-bottom: 5px;
 	<?php if (getDolGlobalString('MAIN_USE_TOP_MENU_SEARCH_DROPDOWN')) { ?>
 	padding-top: 18px;
@@ -3091,6 +3091,7 @@ td.tdlineupdown:has(.linegripimg) {
 	#id-right > div.fiche {
 		min-width: min-content;		/* The fiche grows with a wide list, so its right margin stays visible at the end of the horizontal scroll */
 		display: flow-root;			/* Contain floats (fichehalfleft/right), so the bottom padding of #id-right is kept at the end of the scroll */
+		padding-top: 4px;
 	}
 	div.fiche>form>div.div-table-responsive, div.fiche>div.div-table-responsive {
 		overflow-x: visible;		/* The horizontal scroll of a full page list is done by #id-right */
