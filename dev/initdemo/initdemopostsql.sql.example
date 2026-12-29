@@ -1,0 +1,22 @@
+-- Example file for initdemopostsql.sql
+--
+-- The scripts dev/initdemo/initdemo.sh and dev/initdemo/initdemopassword.sh
+-- execute the file dev/initdemo/initdemopostsql.sql into the database
+-- (after loading the demo dump or after resetting a login password),
+-- if this file exists and is not empty.
+--
+-- To use this example: copy this file into dev/initdemo/initdemopostsql.sql
+-- and adapt the SQL to your needs.
+--
+-- This example adds the demo login and password on top of the MAIN_HOME
+-- welcome message (the one that says "Note that a lot of features/modules
+-- are disabled in this demonstration."), so it is visible on the login page.
+
+
+REPLACE INTO llx_const (name, value, entity) VALUES ('MAIN_RESTRICTHTML_ONLY_VALID_HTML', 1, 0);
+REPLACE INTO llx_const (name, value, entity) VALUES ('MAIN_RESTRICTHTML_REMOVE_ALSO_BAD_ATTRIBUTES', 1, 0);
+REPLACE INTO llx_const (name, value, entity) VALUES ('MAIN_DISALLOW_EXT_URL_INTO_DESCRIPTIONS', 1, 0);
+
+-- Show the demo login/password on the login page, above the MAIN_HOME welcome note
+-- The syntax __(TranslationKey)__ is translated at display time.
+UPDATE llx_const SET value = '<span style="font-size:14px;">Login&nbsp;: demo / demo</span><br><span style="font-size:11px;">__(NoteSomeFeaturesAreDisabled)__</span>' WHERE name = 'MAIN_HOME';

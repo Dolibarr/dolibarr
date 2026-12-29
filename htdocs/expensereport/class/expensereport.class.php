@@ -622,7 +622,7 @@ class ExpenseReport extends CommonObject
 	 *
 	 * @param   User    $user                   User making change
 	 * @param   int     $notrigger              Disable triggers
-	 * @param   User    $userofexpensereport    New user we want to have the expense report on.
+	 * @param   ?User   $userofexpensereport    New user we want to have the expense report on, null to keep the current one.
 	 * @return  int                             Return integer <0 if KO, >0 if OK
 	 */
 	public function update($user, $notrigger = 0, $userofexpensereport = null)
@@ -2094,7 +2094,7 @@ class ExpenseReport extends CommonObject
 	 * Check constraint of rules and update price if needed
 	 *
 	 * @param	int		$type		Type of line
-	 * @param	string	$seller		Seller, but actually he is unknown
+	 * @param	string|Societe	$seller	Seller, but actually he is unknown
 	 * @return 	boolean				true or false
 	 */
 	public function checkRules($type = 0, $seller = '')
@@ -2841,12 +2841,12 @@ class ExpenseReport extends CommonObject
 				for ($i = 0; $i < $num; $i++) {
 					if ($i < ($num - 1)) {
 						// @phan-suppress-next-line PhanTypeInvalidDimOffset
-						if ($qty > $ranges[$i]->range_ik && $qty < $ranges[$i + 1]->range_ik) {
+						if ($qty >= $ranges[$i]->range_ik && $qty < $ranges[$i + 1]->range_ik) {
 							$coef = $ranges[$i]->coef;
 							$offset = $ranges[$i]->ikoffset;
 						}
 					} else {
-						if ($qty > $ranges[$i]->range_ik) {
+						if ($qty >= $ranges[$i]->range_ik) {
 							$coef = $ranges[$i]->coef;
 							$offset = $ranges[$i]->ikoffset;
 						}

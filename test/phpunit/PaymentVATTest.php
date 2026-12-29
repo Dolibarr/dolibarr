@@ -154,6 +154,26 @@ class PaymentVATTest extends CommonClassTest
 	}
 
 	/**
+	 * testPaymentVATFetchNotFound
+	 *
+	 * @return	void
+	 */
+	public function testPaymentVATFetchNotFound()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$localobject = new PaymentVAT($db);
+		$result = $localobject->fetch(999999999);
+
+		$this->assertSame(0, $result, 'fetch() of a missing id must return 0');
+		$this->assertEmpty($localobject->id);
+	}
+
+	/**
 	 * testPaymentVATUpdate
 	 *
 	 * @param	PaymentVAT	$localobject	VAT payment

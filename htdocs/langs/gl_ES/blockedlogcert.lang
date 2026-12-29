@@ -1,0 +1,23 @@
+# Dolibarr language file - Source file is en_US - blockedlogcert
+# Keys needed only when CERTIF_LNE is defined. This file is loaded only by the module BlockedLogCert.
+BlockedLogCert=Rexistros inalterables (certificados)
+BlockedLogCountryChangeNotAllowedFR=En Francia, non pode cambiar o país da súa empresa cando use unha versión certificada, unha vez que se usou o módulo Rexistros inalterables.
+BlockedLogProfID1ChangeNotAllowedFR=En Francia, non pode cambiar o SIREN da súa empresa cando usa unha versión certificada, unha vez que se usou o módulo Rexistros inalterables porque o SIREN úsase para ocultar a clave de cifrado para rexistros inmutables. Debería crear unha nova instancia.
+LNECertifiedVersionFR=A versión %s do módulo "Rexistros inalterables (certificados)" é unha versión certificada. Máis información en https://www.dolibarr.org/certifications.php
+LNECandidateVersionForCertificationFR=A versión %s do módulo "Rexistros inalterables (certificados)" é unha versión candidata para converterse nunha versión certificada polo LNE. Aínda non está certificada.
+LNECertifiedPOSSystem=Sistema de punto de venda certificado por LNE
+LNECandidatePOSSystem=Candidato a sistema de TPV para a certificación LNE
+InvoiceGeneratedWithLNECertifiedPOSSystem=Factura xerada cun sistema de TPV certificado por LNE
+InvoiceGeneratedWithLNECandidatePOSSystem=Factura xerada cun candidato para o sistema de TPV certificado polo LNE
+FailedToGetRemoteObfuscationKeyReTryLater=Non se puido obter a clave de ofuscación remota. Pode ser que o servidor %s non sexa accesible. Ténteo de novo máis tarde.
+CantValidateEndOfChain=Non é posible validar a integridade do final da cadea.
+# Labels of the setup parameters of the module BlockedLogCert
+BLOCKEDLOGCERT_REGISTRATION_NAME=Razón social
+BLOCKEDLOGCERT_REGISTRATION_EMAIL=Correo electrónico da empresa
+BLOCKEDLOGCERT_REGISTRATION_COUNTRY_CODE=País da empresa
+BLOCKEDLOGCERT_REGISTRATION_IDPROF1=ID  profesional da empresa 1 (SIREN)
+BLOCKEDLOGCERT_REGISTRATION_IDPROF2=Id. profesional 2 da empresa 2 (SIRET)
+BLOCKEDLOGCERT_REGISTRATION_ADDRESS=Enderezo da empresa
+BLOCKEDLOGCERT_REGISTRATION_STATE=Estado/provincia da empresa
+BLOCKEDLOGCERT_REGISTRATION_ZIP=Código postal da empresa
+BLOCKEDLOGCERT_REGISTRATION_TOWN=Cidade da empresa

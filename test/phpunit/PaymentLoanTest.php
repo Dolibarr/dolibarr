@@ -130,7 +130,8 @@ class PaymentLoanTest extends CommonClassTest
 		$langs = $this->savlangs;
 		$db = $this->savdb;
 
-		list($id, $loanid) = $data;
+		$id = $data[0];
+		$loanid = $data[1];
 
 		$localobject = new PaymentLoan($db);
 		$result = $localobject->fetch($id);
@@ -145,6 +146,26 @@ class PaymentLoanTest extends CommonClassTest
 		$this->assertSame('VIR', $localobject->type_code);
 
 		return $localobject;
+	}
+
+	/**
+	 * testPaymentLoanFetchNotFound
+	 *
+	 * @return	void
+	 */
+	public function testPaymentLoanFetchNotFound()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$localobject = new PaymentLoan($db);
+		$result = $localobject->fetch(999999999);
+
+		$this->assertSame(0, $result, 'fetch() of a missing id must return 0');
+		$this->assertEmpty($localobject->id);
 	}
 
 	/**

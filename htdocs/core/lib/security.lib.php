@@ -184,6 +184,18 @@ function restrictedArea(User $user, $features, $object = 0, $tableandshare = '',
 {
 	global $hookmanager;
 
+	// External users: the origin of a form must be an object of their third party (some pages read originid, others origin_id)
+	if (!empty($user->socid) && GETPOST('origin', 'alpha')) {
+		foreach (array(GETPOSTINT('originid'), GETPOSTINT('origin_id')) as $tmporiginid) {
+			if ($tmporiginid > 0 && !isObjectOfExternalUser($user, fetchObjectByElement($tmporiginid, GETPOST('origin', 'alpha')))) {
+				if ($nodie) {
+					return 0;
+				}
+				accessforbidden();
+			}
+		}
+	}
+
 	// Define $objectid
 	if (is_object($object)) {
 		$objectid = $object->id;
@@ -221,8 +233,26 @@ function restrictedArea(User $user, $features, $object = 0, $tableandshare = '',
 	} elseif ($features == 'supplier_invoicerec') {
 		$features = 'fournisseur';
 		$feature2 = 'facture';
+	} elseif ($features == 'fournisseur' && is_object($object) && $object->element == 'payment_supplier') {
+		// A caller that gives the module of the object (like core/ajax/fileupload.php) must get the same checks
+		// as the pages of a supplier payment, which give its element: permissions of the supplier invoices.
+		$features = 'payment_supplier';
 	} elseif ($features == 'company') {
 		$features = 'societe';
+	} elseif (in_array($features, array('societe', 'societeaccount')) && is_object($object) && $object->element == 'societeaccount') {
+		// A website account has no permission of its own: the check is done on its thirdparty (like societe/website.php),
+		// not with the id of the account as id of a thirdparty. An account with no thirdparty is refused to restricted users.
+		if (empty($object->fk_soc) && (!empty($user->socid) || !$user->hasRight('societe', 'client', 'voir'))) {
+			if ($nodie) {
+				return 0;
+			} else {
+				accessforbidden();
+			}
+		}
+		$features = 'societe';
+		$tableandshare = 'societe';
+		$objectid = (int) $object->fk_soc;
+		$object = $objectid;
 	} elseif ($features == 'mo') {
 		$features = 'mrp';
 	} elseif ($features == 'member') {
@@ -805,26 +835,40 @@ function restrictedArea(User $user, $features, $object = 0, $tableandshare = '',
 }
 
 /**
- * Check that a user can access the object a document is attached to. The permission on the module must have been checked
- * before with dol_check_secure_access_document() with $mode as parameter.
- * This function adds the check per object (thirdparties of a restricted sales representative, ...) by calling restrictedArea().
+ * Return the object a document is attached to, found from the modulepart and the path of the document (the subdirectory is the ref
+ * of the object, or its id for thirdparties and contacts). The object is searched into the entities visible from the current entity.
  *
- * @param	User		$user			User to check
  * @param	string		$modulepart		Modulepart of the document
  * @param	string		$original_file	Path of the file relative to the directory of the modulepart (for example 'IN2601-0001/IN2601-0001.pdf')
- * @param	string		$mode			Check permission for 'read' or 'write'
- * @return	int<0,1>					1 if access is allowed, 0 if not
- * @see dol_check_secure_access_document(), restrictedArea()
+ * @return	array{object:?CommonObject,modulepart:string,original_file:string,linkedtothirdparty:?string[]}	Object found (null if not found), modulepart and path normalized, properties of the modulepart if linked to a thirdparty (null if not)
+ * @see checkUserAccessToDocumentObject(), dol_check_secure_access_document()
  */
-function checkUserAccessToDocumentObject(User $user, $modulepart, $original_file, $mode = 'read')
+function fetchObjectOfDocument($modulepart, $original_file)
 {
+	// Same split than into dol_check_secure_access_document(): for a modulepart with a dash like 'module-myobject',
+	// the modulepart is 'module' and the directory 'myobject' is prefixed to the file.
+	$tmpmodulepart = explode('-', $modulepart);
+	if (!empty($tmpmodulepart[1]) && !preg_match('/^tax-/', $modulepart)) {
+		$modulepart = $tmpmodulepart[0];
+		$original_file = $tmpmodulepart[1].'/'.$original_file;
+	}
+	// Same fix than into dol_check_secure_access_document(): documents of supplier orders and supplier invoices are
+	// into the directory of the modulepart 'fournisseur', into a subdirectory 'commande/' or 'facture/'.
+	if ($modulepart == 'fournisseur' && strpos($original_file, 'commande/') === 0) {
+		$modulepart = 'commande_fournisseur';
+		$original_file = preg_replace('/^commande\//', '', $original_file);
+	} elseif ($modulepart == 'fournisseur' && strpos($original_file, 'facture/') === 0) {
+		$modulepart = 'facture_fournisseur';
+		$original_file = preg_replace('/^facture\//', '', $original_file);
+	}
+
 	// Moduleparts of documents linked to a thirdparty: modulepart => array(element used to fetch the object, feature for restrictedArea(), [table for restrictedArea(), [feature2 for restrictedArea()]])
 	$modulepartlinkedtothirdparty = array(
 		'societe' => array('societe', 'societe'),
 		'company' => array('societe', 'societe'),
 		'thirdparty' => array('societe', 'societe'),
-		'contact' => array('contact', 'contact'),
-		'socpeople' => array('contact', 'contact'),
+		'contact' => array('contact', 'contact', 'socpeople&societe'),
+		'socpeople' => array('contact', 'contact', 'socpeople&societe'),
 		'facture' => array('facture', 'facture'),
 		'invoice' => array('facture', 'facture'),
 		'propal' => array('propal', 'propal'),
@@ -840,9 +884,9 @@ function checkUserAccessToDocumentObject(User $user, $modulepart, $original_file
 		'supplier_invoice' => array('invoice_supplier', 'fournisseur', 'facture_fourn', 'facture'),
 		'contract' => array('contrat', 'contrat'),
 		'contrat' => array('contrat', 'contrat'),
-		'fichinter' => array('fichinter', 'ficheinter'),
-		'ficheinter' => array('fichinter', 'ficheinter'),
-		'intervention' => array('fichinter', 'ficheinter'),
+		'fichinter' => array('fichinter', 'ficheinter', 'fichinter'),
+		'ficheinter' => array('fichinter', 'ficheinter', 'fichinter'),
+		'intervention' => array('fichinter', 'ficheinter', 'fichinter'),
 		'ticket' => array('ticket', 'ticket'),
 		'expedition' => array('expedition', 'expedition'),
 		'shipment' => array('expedition', 'expedition'),
@@ -880,12 +924,48 @@ function checkUserAccessToDocumentObject(User $user, $modulepart, $original_file
 
 	// Find the subdirectory name as the reference
 	$refname = basename(dirname($original_file)."/");
-	if ($refname == 'thumbs' || $refname == 'temp') {
+	if ($refname == 'thumbs' || $refname == 'temp' || $refname == '.versions') {	// .versions: previous versions of the files of the object
 		$refname = basename(dirname(dirname($original_file))."/");
 	}
 
-	if (empty($modulepartlinkedtothirdparty[$modulepart])) {
+	$linkedtothirdparty = (empty($modulepartlinkedtothirdparty[$modulepart]) ? null : $modulepartlinkedtothirdparty[$modulepart]);
+	if (empty($linkedtothirdparty)) {
 		$object = fetchObjectByElement(0, $modulepart, $refname);
+	} elseif (in_array($modulepart, $modulepartwithid)) {
+		$tmparray = explode('/', ltrim($original_file, '/'));
+		$object = fetchObjectByElement((int) $tmparray[0], $linkedtothirdparty[0]);
+	} elseif (in_array($modulepart, $modulepartwithfirstdirasref)) {
+		$tmparray = explode('/', ltrim($original_file, '/'));
+		$object = fetchObjectByElement(0, $linkedtothirdparty[0], (count($tmparray) > 1 ? $tmparray[0] : ''));
+	} else {
+		$object = fetchObjectByElement(0, $linkedtothirdparty[0], $refname);
+	}
+
+	return array('object' => (is_object($object) ? $object : null), 'modulepart' => $modulepart, 'original_file' => $original_file, 'linkedtothirdparty' => $linkedtothirdparty);
+}
+
+/**
+ * Check that a user can access the object a document is attached to. The permission on the module must have been checked
+ * before with dol_check_secure_access_document() with $mode as parameter.
+ * This function adds the check per object (thirdparties of a restricted sales representative, ...) by calling restrictedArea().
+ *
+ * @param	User		$user			User to check
+ * @param	string		$modulepart		Modulepart of the document
+ * @param	string		$original_file	Path of the file relative to the directory of the modulepart (for example 'IN2601-0001/IN2601-0001.pdf')
+ * @param	string		$mode			Check permission for 'read' or 'write'
+ * @return	int<0,1>					1 if access is allowed, 0 if not
+ * @see dol_check_secure_access_document(), restrictedArea(), fetchObjectOfDocument()
+ */
+function checkUserAccessToDocumentObject(User $user, $modulepart, $original_file, $mode = 'read')
+{
+	// The object is found like into dol_check_secure_access_document() when it uses the entity of the object of the document
+	$documentobject = fetchObjectOfDocument($modulepart, $original_file);
+	$object = $documentobject['object'];
+	$modulepart = $documentobject['modulepart'];
+	$original_file = $documentobject['original_file'];
+	$linkedtothirdparty = $documentobject['linkedtothirdparty'];
+
+	if (empty($linkedtothirdparty)) {
 		if (is_object($object)) {
 			// Same than generic case of dol_check_secure_access_document(): file 'myobject/REF/file' may be protected by permission modulepart->myobject->read
 			$feature2 = '';
@@ -893,28 +973,19 @@ function checkUserAccessToDocumentObject(User $user, $modulepart, $original_file
 			if (count($tmparray) > 2 && ($user->hasRight($modulepart, $tmparray[0], $mode))) {
 				$feature2 = $tmparray[0];
 			}
+			// The table of the object must be provided, the default table guessed from $modulepart may not exist (llx_bom instead of llx_bom_bom, ...)
 			// Call checkUserAccessToObject() directly (module permission already checked by dol_check_secure_access_document())
-			return checkUserAccessToObject($user, array($modulepart), $object, '', $feature2, 'fk_soc', 'rowid') ? 1 : 0;
+			return checkUserAccessToObject($user, array($modulepart), $object, (string) $object->table_element, $feature2, 'fk_soc', 'rowid') ? 1 : 0;
 		}
 		// If $modulepart is not an object type (userphoto, companylogo, memberphoto, apercuxxx, systemtools...), there is no object to check
 		return 1;
 	}
 
-	if (in_array($modulepart, $modulepartwithid)) {
-		$tmparray = explode('/', ltrim($original_file, '/'));
-		$object = fetchObjectByElement((int) $tmparray[0], $modulepartlinkedtothirdparty[$modulepart][0]);
-	} elseif (in_array($modulepart, $modulepartwithfirstdirasref)) {
-		$tmparray = explode('/', ltrim($original_file, '/'));
-		$object = fetchObjectByElement(0, $modulepartlinkedtothirdparty[$modulepart][0], (count($tmparray) > 1 ? $tmparray[0] : ''));
-	} else {
-		$object = fetchObjectByElement(0, $modulepartlinkedtothirdparty[$modulepart][0], $refname);
-	}
-
 	if (is_object($object) && $object->id > 0) {
-		$tableandshare = (empty($modulepartlinkedtothirdparty[$modulepart][2]) ? '' : $modulepartlinkedtothirdparty[$modulepart][2]);
-		$feature2 = (empty($modulepartlinkedtothirdparty[$modulepart][3]) ? '' : $modulepartlinkedtothirdparty[$modulepart][3]);
+		$tableandshare = (empty($linkedtothirdparty[2]) ? '' : $linkedtothirdparty[2]);
+		$feature2 = (empty($linkedtothirdparty[3]) ? '' : $linkedtothirdparty[3]);
 		// Call checkUserAccessToObject() directly (module permission already checked by dol_check_secure_access_document())
-		return checkUserAccessToObject($user, array($modulepartlinkedtothirdparty[$modulepart][1]), $object, $tableandshare, $feature2, 'fk_soc', 'rowid') ? 1 : 0;
+		return checkUserAccessToObject($user, array($linkedtothirdparty[1]), $object, $tableandshare, $feature2, 'fk_soc', 'rowid') ? 1 : 0;
 	}
 
 	// Object not found (file outside the directory of an object or faked path like 'REF/./file'): refused to users restricted to some thirdparties
@@ -968,9 +1039,6 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 		//var_dump($feature);exit;
 
 		// Normalize table and feature name for compatibility
-		if ($feature == 'bom') {
-			$feature = 'bom_bom';
-		}
 		if ($feature == 'societe' && !empty($feature2) && is_array($feature2) && in_array('contact', $feature2)) {
 			$feature = 'contact';
 			$feature2 = '';
@@ -986,6 +1054,9 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 		}
 		if (!$tablegivenbycaller && $feature == 'contract') {
 			$dbtablename = 'contrat';
+		}
+		if (!$tablegivenbycaller && $feature == 'bom') {
+			$dbtablename = 'bom_bom';
 		}
 		if (!$tablegivenbycaller && $feature == 'mrp') {
 			$dbtablename = 'mrp_mo';
@@ -1088,6 +1159,23 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 			}
 		}
 
+		// External users must only reach members (and their subscriptions) of their own third party.
+		// 'adherent' is otherwise treated as an entity-only object, so without this the fk_soc link is never tested.
+		if ($feature == 'adherent' && !empty($user->socid) && !empty($objectid)) {
+			if ($dbtablename == 'subscription') {
+				$sqladh = "SELECT COUNT(s.rowid) as nb FROM ".MAIN_DB_PREFIX."subscription as s, ".MAIN_DB_PREFIX."adherent as a";
+				$sqladh .= " WHERE s.rowid IN (".$db->sanitize($objectid, 1).") AND a.rowid = s.fk_adherent AND a.fk_soc = ".((int) $user->socid);
+			} else {
+				$sqladh = "SELECT COUNT(rowid) as nb FROM ".MAIN_DB_PREFIX."adherent";
+				$sqladh .= " WHERE rowid IN (".$db->sanitize($objectid, 1).") AND fk_soc = ".((int) $user->socid);
+			}
+			$resqladh = $db->query($sqladh);
+			$objadh = $resqladh ? $db->fetch_object($resqladh) : null;
+			if (!$objadh || $objadh->nb == 0) {
+				return false;
+			}
+		}
+
 		// $objectid was already sanitized at begin of this method (can be an int or a list of int separated by comma).
 		// To avoid an access forbidden with a numeric ref
 		if ($dbt_select != 'rowid' && $dbt_select != 'id') {
@@ -1105,6 +1193,12 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 					if ($conf->entity == 1 && $user->admin && !$user->entity) {
 						$sql .= " WHERE dbt.".$db->sanitize($dbt_select)." IN (".$db->sanitize($objectid, 1).")";
 						$sql .= " AND dbt.entity IS NOT NULL";
+					} elseif ($feature == 'usergroup') {
+						// For a group, we can not compare the group id with a user id. In transverse mode, groups are
+						// shared and managed from the master entity only (like the user group card does), so we check
+						// the current entity is the master one to allow access to the group.
+						$sql .= " WHERE dbt.".$db->sanitize($dbt_select)." IN (".$db->sanitize($objectid, 1).")";
+						$sql .= " AND ".((int) $conf->entity)." = 1";
 					} else {
 						$sql .= ",".MAIN_DB_PREFIX."usergroup_user as ug";
 						$sql .= " WHERE dbt.".$db->sanitize($dbt_select)." IN (".$db->sanitize($objectid, 1).")";
@@ -1289,6 +1383,17 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 				$sql .= " FROM ".MAIN_DB_PREFIX.$db->sanitize($dbtablename)." as dbt";
 				$sql .= " WHERE dbt.".$db->sanitize($dbt_select)." IN (".$db->sanitize($objectid, 1).")";
 				$sql .= " AND dbt.entity IN (".getEntity($sharedelement, 1).")";
+			}
+		}
+
+		// Private ticket messages must not be visible to external users
+		if ($feature === 'agenda' && $dbtablename == 'actioncomm' && !empty($objectid) && !empty($user->socid)) {
+			$sqlprivate = "SELECT COUNT(a.id) as nb FROM ".MAIN_DB_PREFIX."actioncomm as a";
+			$sqlprivate .= " WHERE a.id IN (".$db->sanitize($objectid, 1).") AND a.code LIKE 'TICKET_MSG_PRIVATE%'";
+			$resqlprivate = $db->query($sqlprivate);
+			$objprivate = $resqlprivate ? $db->fetch_object($resqlprivate) : null;
+			if (!$objprivate || $objprivate->nb > 0) {
+				return false;
 			}
 		}
 
@@ -1793,7 +1898,9 @@ function getMaxFileSizeArray()
  */
 function checkIPInCidr($ip, $cidr)
 {
-	list($network, $prefix) = explode('/', $cidr, 2);
+	$tmparray = explode('/', $cidr, 2);
+	$network = $tmparray[0];
+	$prefix = $tmparray[1];
 
 	// Convert IPs to binary format
 	$ip_bin = @inet_pton($ip);

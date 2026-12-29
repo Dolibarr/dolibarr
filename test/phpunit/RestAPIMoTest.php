@@ -109,7 +109,7 @@ class RestAPIMoTest extends AbstractRestAPITest
 		$result = $this->getUrl('mos', $test, 'POST', $data);
 
 		print json_encode($result, JSON_PRETTY_PRINT);
-		$this->assertTrue(is_int($result['content']), "$test Result data is expected to be integer");
+		$this->assertIsInt($result['content'], "$test Result data is expected to be integer");
 
 		/// return $object['id'];
 		return $result['content'];
@@ -138,6 +138,18 @@ class RestAPIMoTest extends AbstractRestAPITest
 		$this->assertEquals($mos_id, $result['content'][0]['id'] ?? null, $test." First item in the reversed list should be new item.");
 
 		return $mos_id;
+	}
+
+	/**
+	 * testRestMoCategoriesOfUnknownMo
+	 *
+	 * @return void
+	 */
+	public function testRestMoCategoriesOfUnknownMo()
+	{
+		$test = "Categories of unknown MO";
+
+		$this->getUrl("mos/99999999/categories", $test, 'GET', null, 404);
 	}
 
 	/**

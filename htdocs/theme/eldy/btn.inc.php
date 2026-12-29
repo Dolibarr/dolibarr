@@ -232,12 +232,14 @@ span.butActionNewRefused>span.fa, span.butActionNewRefused>span.fa:hover
 #action-clone .textbutton, .butAction.butActionClone .textbutton {
   font-size: 0;
   display: inline-block;
+  vertical-align: middle;
 }
 #action-clone .textbutton::before, .butAction.butActionClone .textbutton::before {
   content: "\f24d";            /* fa-clone */
   font-family: "Font Awesome 5 Free";  /* ou "Font Awesome 5 Free" selon votre version */
   font-weight: 900;            /* obligatoire pour la version "solid" */
   font-size: 14px;				/* using 1em does not work */
+  line-height: 1;				/* so the picto is not higher than the text of other buttons */
   /* vertical-align: middle; */
   display: inline-block;		/* required for transform on a pseudo element */
   transform: rotate(90deg);
@@ -248,24 +250,28 @@ span.butActionNewRefused>span.fa, span.butActionNewRefused>span.fa:hover
 #action-email .textbutton, .butAction.butActionEmail .textbutton {
   font-size: 0;
   display: inline-block;
+  vertical-align: middle;
 }
 #action-email .textbutton::before, .butAction.butActionEmail .textbutton::before {
   content: "\f0e0";            /* fas fa-envelope */
   font-family: "Font Awesome 5 Free";
   font-weight: 900;            /* required for the "solid" version */
   font-size: 14px;				/* using 1em does not work */
+  line-height: 1;				/* so the picto is not higher than the text of other buttons */
 }
 
 /* Button Delete */
 #action-delete .textbutton, .butAction.butActionDelete .textbutton {
   font-size: 0;
   display: inline-block;
+  vertical-align: middle;
 }
 #action-delete .textbutton::before, .butAction.butActionDelete .textbutton::before {
   content: "\f1f8";            /* fa-trash */
   font-family: "Font Awesome 5 Free";
   font-weight: 900;            /* required for the "solid" version */
   font-size: 14px;				/* using 1em does not work */
+  line-height: 1;				/* so the picto is not higher than the text of other buttons */
 }
 
 .butActionRefused {
@@ -423,7 +429,7 @@ table.table-fiche-title tr.titre td.col-right a.btnTitle {
 
 
 /* rule to reduce top menu - 2nd reduction: Reduce width of top menu icons again */
-@media only screen and (max-width: <?php echo !getDolGlobalString('THEME_ELDY_WITDHOFFSET_FOR_REDUC2') ? round($nbtopmenuentries * 69, 0) + 130 : $conf->global->THEME_ELDY_WITDHOFFSET_FOR_REDUC2; ?>px)	/* reduction 2 */
+@media only screen and (max-width: <?php echo !getDolGlobalString('THEME_ELDY_WITDHOFFSET_FOR_REDUC2') ? round($nbtopmenuentries * 69, 0) + 130 : getDolGlobalString('THEME_ELDY_WITDHOFFSET_FOR_REDUC2'); ?>px)	/* reduction 2 */
 {
 	.butAction, .butActionRefused, .butActionDelete {
 		font-size: 0.95em;
@@ -431,7 +437,7 @@ table.table-fiche-title tr.titre td.col-right a.btnTitle {
 }
 
 /* rule to reduce top menu - 3rd reduction: The menu for user is on left */
-@media only screen and (max-width: <?php echo !getDolGlobalString('THEME_ELDY_WITDHOFFSET_FOR_REDUC3') ? round($nbtopmenuentries * 47, 0) + 130 : $conf->global->THEME_ELDY_WITDHOFFSET_FOR_REDUC3; ?>px)	/* reduction 3 */
+@media only screen and (max-width: <?php echo !getDolGlobalString('THEME_ELDY_WITDHOFFSET_FOR_REDUC3') ? round($nbtopmenuentries * 47, 0) + 130 : getDolGlobalString('THEME_ELDY_WITDHOFFSET_FOR_REDUC3'); ?>px)	/* reduction 3 */
 {
 	.butAction, .butActionRefused, .butActionDelete {
 		font-size: 0.9em;

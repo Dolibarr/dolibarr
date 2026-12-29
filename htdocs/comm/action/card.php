@@ -10,6 +10,7 @@
  * Copyright (C) 2018-2026  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2019       Ferran Marcet	        <fmarcet@2byte.es>
  * Copyright (C) 2024-2026	MDW				        <mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026		Joachim Kueter			<git-jk@bloxera.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -449,6 +450,11 @@ if (empty($reshook) && $action == 'add' && $usercancreate) {
 			} elseif ($user->hasRight($modulecodetouseforpermissioncheck, $submodulecodetouseforpermissioncheck, 'read')) {
 				$hasPermissionOnLinkedObject = 1;
 			}
+			// External users: an event can be linked only to a ticket of their third party
+			if ($hasPermissionOnLinkedObject && $user->socid > 0 && strtolower((string) $modulecodetouseforpermissioncheck) == 'ticket') {
+				require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+				$hasPermissionOnLinkedObject = dolIsTicketOfExternalUser(GETPOSTINT("fk_element"), $user);
+			}
 
 			if ($hasPermissionOnLinkedObject) {
 				$object->fk_element = GETPOSTINT("fk_element");
@@ -825,7 +831,7 @@ if (empty($reshook) && $action == 'add' && $usercancreate) {
 
 			while ($datep <= $repeateventlimitdate && !$error) {
 				$finalobject = clone $object;
-
+				$finalobject->uid = '';	// Each occurrence is a new event, create() gives it its own uid (the uid column is unique)
 
 				$finalobject->datep = $datep;
 				$finalobject->datef = $datef;
@@ -930,15 +936,18 @@ if (empty($reshook) && $action == 'add' && $usercancreate) {
 			$db->commit();
 		}
 
-		if (!empty($backtopage) && !$error) {
-			dol_syslog("Back to ".$backtopage.($moreparam ? (preg_match('/\?/', $backtopage) ? '&'.$moreparam : '?'.$moreparam) : ''));
-			header("Location: ".$backtopage.($moreparam ? (preg_match('/\?/', $backtopage) ? '&'.$moreparam : '?'.$moreparam) : ''));
-		} elseif ($idaction) {
-			header("Location: ".DOL_URL_ROOT.'/comm/action/card.php?id='.$idaction.($moreparam ? '&'.$moreparam : ''));
-		} else {
-			header("Location: ".DOL_URL_ROOT.'/comm/action/index.php'.($moreparam ? '?'.$moreparam : ''));
+		// On error, $action was set back to 'create': show the creation form again with the posted values
+		if ($action != 'create') {
+			if (!empty($backtopage) && !$error) {
+				dol_syslog("Back to ".$backtopage.($moreparam ? (preg_match('/\?/', $backtopage) ? '&'.$moreparam : '?'.$moreparam) : ''));
+				header("Location: ".$backtopage.($moreparam ? (preg_match('/\?/', $backtopage) ? '&'.$moreparam : '?'.$moreparam) : ''));
+			} elseif ($idaction > 0) {
+				header("Location: ".DOL_URL_ROOT.'/comm/action/card.php?id='.$idaction.($moreparam ? '&'.$moreparam : ''));
+			} else {
+				header("Location: ".DOL_URL_ROOT.'/comm/action/index.php'.($moreparam ? '?'.$moreparam : ''));
+			}
+			exit;
 		}
-		exit;
 	}
 }
 
@@ -1072,6 +1081,12 @@ if (empty($reshook) && $action == 'update' && $usercancreate) {
 			if ($user->hasRight($modulecodetouseforpermissioncheck, 'read')) {
 				$hasPermissionOnLinkedObject = 1;
 			}
+			// External users: an event can be linked only to a ticket of their third party
+			if ($hasPermissionOnLinkedObject && $user->socid > 0 && strtolower((string) $modulecodetouseforpermissioncheck) == 'ticket') {
+				require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+				$hasPermissionOnLinkedObject = dolIsTicketOfExternalUser(GETPOSTINT("fk_element"), $user);
+			}
+
 			if ($hasPermissionOnLinkedObject) {
 				$object->fk_element = GETPOSTINT("fk_element");
 				$object->elementid = GETPOSTINT("fk_element");
@@ -1905,6 +1920,12 @@ if ($action == 'create') {
 		if ($user->hasRight($modulecodetouseforpermissioncheck, 'read') || $user->hasRight($modulecodetouseforpermissioncheck, $elProp['element'], 'read')) {
 			$hasPermissionOnLinkedObject = 1;
 		}
+		// External users: an event can be linked only to a ticket of their third party
+		if ($hasPermissionOnLinkedObject && $user->socid > 0 && strtolower((string) $modulecodetouseforpermissioncheck) == 'ticket') {
+			require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+			$hasPermissionOnLinkedObject = dolIsTicketOfExternalUser((int) $originid, $user);
+		}
+
 		//var_dump('origin='.$origin.' originid='.$originid.' hasPermissionOnLinkedObject='.$hasPermissionOnLinkedObject);
 
 		if (! in_array($origin, array('societe', 'project', 'project_task', 'user'))) {
@@ -2670,7 +2691,7 @@ if ($id > 0 && $action != 'create') {
 
 		// Clone event
 		if ($action == 'clone') {
-			$formconfirm = $form->formconfirm($_SERVER["PHP_SELF"].'?id='.GETPOST('id'), $langs->trans('ToClone'), $langs->trans('ConfirmCloneEvent', $object->label), 'confirm_clone', [], 'yes', 1);
+			$formconfirm = $form->formconfirm($_SERVER["PHP_SELF"].'?id='.GETPOSTINT('id'), $langs->trans('ToClone'), $langs->trans('ConfirmCloneEvent', $object->label), 'confirm_clone', [], 'yes', 1);
 		}
 
 		// Call Hook formConfirm
@@ -3040,22 +3061,22 @@ if ($id > 0 && $action != 'create') {
 		if ($action != 'edit') {
 			if ($user->hasRight('agenda', 'allactions', 'create') ||
 			   (($object->authorid == $user->id || $object->userownerid == $user->id) && $user->hasRight('agenda', 'myactions', 'create'))) {
-				print '<div class="inline-block divButAction"><a class="butAction" href="card.php?action=edit&token='.newToken().'&id='.$object->id.'">'.$langs->trans("Modify").'</a></div>';
+				print dolGetButtonAction($langs->trans("Modify"), '', 'edit', 'card.php?action=edit&token='.newToken().'&id='.$object->id);
 			} else {
-				print '<div class="inline-block divButAction"><a class="butActionRefused classfortooltip" href="#" title="'.$langs->trans("NotAllowed").'">'.$langs->trans("Modify").'</a></div>';
+				print dolGetButtonAction($langs->trans("NotAllowed"), $langs->trans("Modify"), 'edit', '', '', -1);
 			}
 
 			if ($user->hasRight('agenda', 'allactions', 'create') ||
 			   (($object->authorid == $user->id || $object->userownerid == $user->id) && $user->hasRight('agenda', 'myactions', 'create'))) {
 				print '<div class="inline-block divButAction">'.dolGetButtonAction($langs->trans("ToClone"), $langs->trans("ToClone"), 'clone', 'card.php?action=clone&token='.newToken().'&object='.$object->element.'&id='.$object->id, '', true, array('attr' => array('class' => 'reposition'))).'</div>';
 			} else {
-				print '<div class="inline-block divButAction"><a class="butActionRefused classfortooltip" href="#" title="'.$langs->trans("NotAllowed").'">'.$langs->trans("ToClone").'</a></div>';
+				print dolGetButtonAction($langs->trans("NotAllowed"), $langs->trans("ToClone"), 'clone', '', '', -1);
 			}
 
 			if ($usercandelete) {
 				print '<div class="inline-block divButAction">'.dolGetButtonAction($langs->trans("Delete"), $langs->trans("Delete"), 'delete', 'card.php?action=delete&token='.newToken().'&id='.$object->id, '', true, array('attr' => array('class' => 'reposition'))).'</div>'."\n";
 			} else {
-				print '<div class="inline-block divButAction"><a class="butActionRefused classfortooltip" href="#" title="'.$langs->trans("NotAllowed").'">'.$langs->trans("Delete").'</a></div>';
+				print dolGetButtonAction($langs->trans("NotAllowed"), $langs->trans("Delete"), 'delete', '', '', -1);
 			}
 		}
 	}

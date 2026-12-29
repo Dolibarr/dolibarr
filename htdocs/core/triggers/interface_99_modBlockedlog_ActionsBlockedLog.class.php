@@ -65,19 +65,6 @@ class InterfaceActionsBlockedLog extends DolibarrTriggers
 			return 0; // Module not active, we do nothing
 		}
 
-		// Protect against modification of data that should be immutable on a validated invoice (memory test only, no database access)
-		// Not required, invoice is already protected by the status Validated
-		/*
-		if ($action === 'LINEBILL_INSERT' && in_array($object->element, array('invoiceline', 'facturedet'))) {
-			$invoice = new Facture($this->db);
-			$invoice->fetch($object->fk_facture);
-
-			var_dump($invoice->status, $invoice->posmodule);exit;
-			$this->errors[] = 'Modifying the lines of invoice is not allowed';
-			return -2;
-		}
-		var_dump($object->element);exit;
-		*/
 		if ($action === 'CASHCONTROL_DELETE') {
 			// Test is status of cashcontrol is closed
 			include_once DOL_DOCUMENT_ROOT.'/compta/cashcontrol/class/cashcontrol.class.php';
@@ -116,7 +103,7 @@ class InterfaceActionsBlockedLog extends DolibarrTriggers
 		}
 
 		// Detect if a certified version was installed on an old version. So we can force the user to redo the configuration step with new requirements.
-		if ($mysoc->country_code == 'FR' && $isqualified && !isRegistrationDataSavedAndPushed()) {
+		if (is_object($mysoc) && $mysoc->country_code == 'FR' && $isqualified && !isRegistrationDataSavedAndPushed()) {
 			$errmsg = 'Error: You are using Dolibarr with the module "Blocked Log" to be compliant with the French Law Finance certification, but the registration step was not done or is not complete';
 			$errmsg .= ' (MAIN_FIRST_REGISTRATION_OK_DATE='.getDolGlobalString('MAIN_FIRST_REGISTRATION_OK_DATE').', BLOCKEDLOG_REGISTRATION_NAME='.getDolGlobalString('BLOCKEDLOG_REGISTRATION_NAME').', BLOCKEDLOG_REGISTRATION_EMAIL='.getDolGlobalString('BLOCKEDLOG_REGISTRATION_EMAIL');
 			$errmsg .= ', MAIN_INFO_SIREN='.getDolGlobalString('MAIN_INFO_SIREN').', MAIN_INFO_SIRET='.getDolGlobalString('MAIN_INFO_SIRET').').';

@@ -113,7 +113,14 @@ if ($withtab) {
 }
 
 if (!userIsTaxAuditor()) {
-	print '<span class="opacitymedium">'.$langs->trans("BlockedLogDesc")."</span><br>\n";
+	print '<div class="justify">';
+	print '<span class="opacitymedium">';
+	print $langs->trans("BlockedLogDesc")."<br>\n";
+	print $langs->trans("FilesIntegrityDesc").': ';
+	print '</span>';
+	print '<a href="'.DOL_URL_ROOT.'/blockedlog/admin/filecheck.php">'.img_picto('', 'url', 'class="pictofixedwidth"').$langs->trans("FileCheck").'</a>';
+	print '<br>';
+	print "</div>\n";
 }
 
 // Version
@@ -123,19 +130,7 @@ $versionbadge = '<span class="badge-text badge-secondary">'.getBlockedLogVersion
 // Special additional message for FR only
 $infotoshow = '';
 if ($mysoc->country_code == 'FR') {
-	$islne = isALNEQualifiedVersion(1, 1);
-	if ($islne) {
-		if (preg_match('/\-/', getBlockedLogVersionToShow())) {
-			// This is an alpha or beta version
-			$infotoshow = $langs->trans("LNECandidateVersionForCertificationFR", $versionbadge);
-		} else {
-			$infotoshow = $langs->trans("LNECertifiedVersionFR", $versionbadge);
-		}
-	} else {
-		$infotoshow = $langs->trans("NotCertifiedVersionFR", $versionbadge);
-	}
-
-	$infotoshow .= ' - <a href="'.DOL_URL_ROOT.'/blockedlog/admin/filecheck.php">'.img_picto('', 'url', 'class="pictofixedwidth"').$langs->trans("FileCheck").'</a>';
+	$infotoshow = $langs->trans("NotCertifiedVersionNeedStatementFR", $versionbadge);
 }
 
 // Show generic message (for countries that need registration) to explain we need registration to collect data and why

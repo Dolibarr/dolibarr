@@ -424,7 +424,7 @@ function product_admin_prepare_head()
 	$h++;
 
 	// Multilangs Extrafields
-	if (getDolGlobalInt('MAIN_MULTILANGS')) {
+	if (getDolGlobalInt('MAIN_MULTILANGS') && getDolGlobalString('PRODUCT_ENABLED_TRANSLATION_EXTRAFIELDS_TAB')) {
 		$head[$h][0] = dolBuildUrl(DOL_URL_ROOT.'/admin/extrafields.php', array('elementtype' => 'product_lang'));
 		$head[$h][1] = $langs->trans("TranslationsExtrafields");
 		$nbExtrafields = isset($extrafields->attributes['product_lang']['count']) ? $extrafields->attributes['product_lang']['count'] : 0;
@@ -819,7 +819,9 @@ function show_stats_for_company($product, $socid)
 		print '</tr>';
 	}
 	$parameters = array('socid' => $socid);
-	$reshook = $hookmanager->executeHooks('addMoreProductStat', $parameters, $product, $nblines); // Note that $action and $object may have been modified by some hooks // TODO: Verify that $nblines is the correct value for argument $action
+	// Rendering hook: there is no action in progress, so we pass an empty string as $action
+	$action = '';
+	$reshook = $hookmanager->executeHooks('addMoreProductStat', $parameters, $product, $action); // Note that $action and $object may have been modified by some hooks
 	if ($reshook < 0) {
 		setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
 	}
@@ -939,7 +941,9 @@ function show_stats_for_batch($batch, $socid)
 	}
 
 	$parameters = array('socid' => $socid);
-	$reshook = $hookmanager->executeHooks('addMoreBatchProductStat', $parameters, $batch, $nblines); // Note that $action and $object may have been modified by some hooks  // TODO: Verify that $nblines is the correct value for argument $action
+	// Rendering hook: there is no action in progress, so we pass an empty string as $action
+	$action = '';
+	$reshook = $hookmanager->executeHooks('addMoreBatchProductStat', $parameters, $batch, $action); // Note that $action and $object may have been modified by some hooks
 	if ($reshook < 0) {
 		setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
 	}

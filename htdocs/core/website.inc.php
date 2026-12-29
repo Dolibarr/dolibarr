@@ -355,8 +355,12 @@ if (empty($dolibarr_website_allow_custom_php) || ($dolibarr_website_allow_custom
 	exit;		// Stop here to PHP later won't be executed
 }
 
-
+// Make the session cookie (defined when running into backoffice) invisible to js content. Note: it is still reabable by PHP code with $_SERVER['HTTP_COOKIE'] and sessions_id()
 $_COOKIE[$sessionname] = 'obfuscatedcookie';
+if (isset($_COOKIE[$sessionname.'_http'])) {	// Session cookie name used in HTTP (see main.inc.php)
+	$_COOKIE[$sessionname.'_http'] = 'obfuscatedcookie';
+}
+// Make other secrets invisible to PHP content.
 unset($conf->file->instance_unique_id);
 
 unset($dolibarr_main_instance_unique_id);

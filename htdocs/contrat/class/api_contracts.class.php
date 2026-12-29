@@ -66,7 +66,7 @@ class Contracts extends DolibarrApi
 	 * @since	7.0.0	Initial implementation
 	 * @since	23.0.0	Added properties and withLines parameters
 	 *
-	 * @param   int         $id         ID of contract
+	 * @param   int         $id         ID of contract (use 0 to get a specimen record)
 	 * @param 	string 		$properties Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param 	bool 		$withLines 	true or false to display or hide lines
 	 * @return  Object					Object with cleaned properties
@@ -81,9 +81,10 @@ class Contracts extends DolibarrApi
 			throw new RestException(403);
 		}
 		if ($id == 0) {
-			throw new RestException(400, 'No contract with id=0 can exist');
+			$result = $this->contract->initAsSpecimen();
+		} else {
+			$result = $this->contract->fetch($id);
 		}
-		$result = $this->contract->fetch($id);
 		if (!$result) {
 			throw new RestException(404, 'Contract not found');
 		}
@@ -92,7 +93,14 @@ class Contracts extends DolibarrApi
 			throw new RestException(403, 'Access to this contract is not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
-		$this->contract->fetchObjectLinked();
+		// Only linkedObjectsIds is returned (_cleanObjectDatas() removes linkedObjects), so do not load the linked objects
+		if ($this->contract->id > 0) {
+			$resultlinked = $this->contract->fetchObjectLinked(null, '', null, '', 'OR', 1, 'sourcetype', 0);
+			if ($resultlinked < 0) {
+				dol_syslog(__METHOD__.' Error when retrieving objects linked to contract: '.$this->db->lasterror(), LOG_ERR);
+				throw new RestException(503, 'Error when retrieving objects linked to contract');
+			}
+		}
 
 		if (!$withLines) {
 			unset($this->contract->lines);
@@ -110,6 +118,7 @@ class Contracts extends DolibarrApi
 	 * @since	19.0.0	Added properties parameter
 	 * @since	21.0.0	Added pagination_data parameter
 	 * @since	23.0.0	Added withLines parameter
+	 * @since	25.0.0	Parameter count
 	 *
 	 * @param string		   $sortfield			Sort field
 	 * @param string		   $sortorder			Sort order
@@ -120,15 +129,16 @@ class Contracts extends DolibarrApi
 	 * @param string		   $properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool             $pagination_data     If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
 	 * @param bool 			   $withLines 			true or false to display or hide lines
+	 * @param int			$count					Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array                               Array of order objects
-	 * @phan-return Contrat[]|array{data:Contrat[],pagination:array{total:int,page:int,page_count:int,limit:int}}
-	 * @phpstan-return Contrat[]|array{data:Contrat[],pagination:array{total:int,page:int,page_count:int,limit:int}}
+	 * @phan-return Contrat[]|array{data:Contrat[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
+	 * @phpstan-return Contrat[]|array{data:Contrat[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
 	 *
 	 * @throws RestException 400 Bad Request
 	 * @throws RestException 403 Access denied
 	 * @throws RestException 503 Error
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $thirdparty_ids = '', $sqlfilters = '', $properties = '', $pagination_data = false, $withLines = true)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $thirdparty_ids = '', $sqlfilters = '', $properties = '', $pagination_data = false, $withLines = true, $count = 0)
 	{
 		global $db, $conf;
 
@@ -141,9 +151,11 @@ class Contracts extends DolibarrApi
 		// case of external user, $thirdparty_ids param is ignored and replaced by user's socid
 		$socids = DolibarrApiAccess::$user->socid ?: $thirdparty_ids;
 
-		// If the internal user must only see his customers, force searching by him
+		// If the internal user must only see his customers, force searching by him.
+		// The filter also applies when the caller provides thirdparty_ids, so the requested
+		// thirdparties are intersected with the customers of the sale representative.
 		$search_sale = 0;
-		if (!DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir') && !$socids) {
+		if (!DolibarrApiAccess::$user->socid && !DolibarrApiAccess::$user->hasRight('societe', 'client', 'voir')) {
 			$search_sale = DolibarrApiAccess::$user->id;
 		}
 
@@ -170,10 +182,19 @@ class Contracts extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('t' => 'contrat', 's' => 'societe', 'ef' => 'contrat_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
+			}
 		}
 
 		//this query will return total orders with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -203,7 +224,8 @@ class Contracts extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve contrat list : '.$this->db->lasterror());
+			dol_syslog(__METHOD__.' SQL error when retrieving contrat list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving contrat list');
 		}
 
 		//if $pagination_data is true the response will contain element data with all values and element pagination with pagination data(total,page,limit)
@@ -319,7 +341,7 @@ class Contracts extends DolibarrApi
 	 * @param string	$sortorder			Sort order
 	 * @param int		$limit				Limit for list
 	 * @param int		$page				Page number
-	 * @param string	$sqlfilters			Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
+	 * @param string	$sqlfilters			Other criteria to filter answers separated by a comma. d is the alias for contract lines table, c is the alias for contract table. Syntax example "(d.fk_product:=:1) and (d.statut:=:4)"
 	 * @param string 	$properties 		Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool 		$pagination_data 	If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0*
 	 * @return array						Array of contrat det objects
@@ -361,6 +383,10 @@ class Contracts extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('d' => 'contratdet', 'c' => 'contrat', 'ef' => 'contratdet_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
+			}
 		}
 
 		$sqlTotals = str_replace('SELECT d.rowid', 'SELECT count(d.rowid) as total', $sql);
@@ -389,7 +415,8 @@ class Contracts extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve contratdet list : '.$this->db->lasterror());
+			dol_syslog(__METHOD__.' SQL error when retrieving contratdet list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving contratdet list');
 		}
 
 		if ($pagination_data) {
@@ -413,6 +440,9 @@ class Contracts extends DolibarrApi
 	/**
 	 * Add a line to given contract
 	 *
+	 * Unit price: give 'subprice' (excl. tax) with price_base_type 'HT' (default),
+	 * or 'subprice_inc_tax' (incl. tax) with price_base_type 'TTC'.
+	 *
 	 * @since	7.0.0	Initial implementation
 	 *
 	 * @param int   $id             Id of contrat to update
@@ -422,7 +452,11 @@ class Contracts extends DolibarrApi
 	 *
 	 * @url	POST {id}/lines
 	 *
-	 * @return int|bool
+	 * @return int  Id of the new contract line
+	 *
+	 * @throws RestException 403 Access denied
+	 * @throws RestException 404 Contract not found
+	 * @throws RestException 500 Error when adding the line
 	 */
 	public function postLine($id, $request_data = null)
 	{
@@ -441,34 +475,38 @@ class Contracts extends DolibarrApi
 
 		$request_data = (object) $request_data;
 
-		$request_data->desc = sanitizeVal($request_data->desc, 'restricthtml');
-		$request_data->price_base_type = sanitizeVal($request_data->price_base_type);
+		$request_data->desc = sanitizeVal($request_data->desc ?? '', 'restricthtml');
+		$request_data->price_base_type = sanitizeVal($request_data->price_base_type ?? '');
+
+		// Unit price including tax, used when price_base_type is TTC.
+		$subprice_inc_tax = $request_data->subprice_inc_tax ?? 0;
 
 		$updateRes = $this->contract->addline(
 			$request_data->desc,
-			$request_data->subprice,
-			$request_data->qty,
-			$request_data->tva_tx,
-			$request_data->localtax1_tx,
-			$request_data->localtax2_tx,
-			$request_data->fk_product,
-			$request_data->remise_percent,
-			$request_data->date_start,
-			$request_data->date_end,
+			$request_data->subprice ?? 0,
+			$request_data->qty ?? 1,
+			$request_data->tva_tx ?? 0,
+			$request_data->localtax1_tx ?? 0,
+			$request_data->localtax2_tx ?? 0,
+			$request_data->fk_product ?? 0,
+			$request_data->remise_percent ?? 0,
+			$request_data->date_start ?? 0,
+			$request_data->date_end ?? 0,
 			$request_data->price_base_type ? $request_data->price_base_type : 'HT',
-			$request_data->subprice_excl_tax,
-			$request_data->info_bits,
-			$request_data->fk_fournprice,
-			$request_data->pa_ht,
-			$request_data->array_options,
-			$request_data->fk_unit,
-			$request_data->rang
+			$subprice_inc_tax,
+			$request_data->info_bits ?? 0,
+			$request_data->fk_fournprice ?? null,
+			$request_data->pa_ht ?? 0,
+			$request_data->array_options ?? array(),
+			$request_data->fk_unit ?? null,
+			$request_data->rang ?? 0
 		);
 
 		if ($updateRes > 0) {
 			return $updateRes;
 		}
-		return false;
+
+		throw new RestException(500, 'Error when adding contract line: '.$this->contract->errorsToString());
 	}
 
 	/**
@@ -844,6 +882,10 @@ class Contracts extends DolibarrApi
 			}
 			if ($field == 'entity' && $value != $this->contract->entity) {
 				throw new RestException(400, 'Changing entity of a contract using the APIs is not possible');
+			}
+			// The status has its own routes, which run the checks, the ref numbering and the triggers
+			if (($field == 'statut' || $field == 'status') && (int) $value != (int) $this->contract->status) {
+				throw new RestException(400, 'Changing the status of a contract is not possible with this method, use the dedicated routes');
 			}
 			if ($field === 'caller') {
 				// Add a mention of caller so on trigger called after action, we can filter to avoid a loop if we try to sync back again with the caller

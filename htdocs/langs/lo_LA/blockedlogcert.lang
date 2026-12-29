@@ -1,0 +1,23 @@
+# Dolibarr language file - Source file is en_US - blockedlogcert
+# Keys needed only when CERTIF_LNE is defined. This file is loaded only by the module BlockedLogCert.
+BlockedLogCert=Immutable Logs (certified)
+BlockedLogCountryChangeNotAllowedFR=ໃນຝຣັ່ງ, ທ່ານບໍ່ສາມາດປ່ຽນປະເທດຂອງບໍລິສັດຂອງທ່ານເມື່ອໃຊ້ເວີຊັນທີ່ໄດ້ຮັບການຮັບຮອງ, ເມື່ອໂມດູນບັນທຶກທີ່ບໍ່ສາມາດປ່ຽນແປງໄດ້ຖືກນຳໃຊ້ແລ້ວ.
+BlockedLogProfID1ChangeNotAllowedFR=ໃນຝຣັ່ງ, ທ່ານບໍ່ສາມາດປ່ຽນ SIREN ຂອງບໍລິສັດຂອງທ່ານເມື່ອໃຊ້ເວີຊັນທີ່ໄດ້ຮັບການຮັບຮອງ, ເມື່ອໂມດູນບັນທຶກທີ່ບໍ່ສາມາດປ່ຽນແປງໄດ້ຖືກນຳໃຊ້ແລ້ວ ເພາະວ່າ SIREN ຖືກໃຊ້ເພື່ອປົກປິດລະຫັດການເຂົ້າລະຫັດສຳລັບບັນທຶກທີ່ບໍ່ສາມາດປ່ຽນແປງໄດ້. ທ່ານຄວນສ້າງການຕິດຕັ້ງໃໝ່.
+LNECertifiedVersionFR=The version %s of module 'Immutable Logs (certified)' is a certified version. More information on https://www.dolibarr.org/certifications.php
+LNECandidateVersionForCertificationFR=The version %s of the module 'Immutable Logs (certified)' is a candidate version to become a LNE certified version. Not yet certified.
+LNECertifiedPOSSystem=ລະບົບ POS ທີ່ໄດ້ຮັບການຮັບຮອງຈາກ LNE
+LNECandidatePOSSystem=ລະບົບ POS ທີ່ກຳລັງລໍຖ້າການຮັບຮອງຈາກ LNE
+InvoiceGeneratedWithLNECertifiedPOSSystem=ໃບເກັບເງິນທີ່ສ້າງຂຶ້ນດ້ວຍລະບົບ POS ທີ່ໄດ້ຮັບການຮັບຮອງຈາກ LNE
+InvoiceGeneratedWithLNECandidatePOSSystem=ໃບເກັບເງິນທີ່ສ້າງຂຶ້ນດ້ວຍລະບົບ POS ທີ່ກຳລັງລໍຖ້າການຮັບຮອງຈາກ LNE
+FailedToGetRemoteObfuscationKeyReTryLater=Failed to get the remote obfuscation key. Maybe the server %s is not reachable. Please retry later.
+CantValidateEndOfChain=ບໍ່ສາມາດຢືນຢັນຄວາມຖືກຕ້ອງຄົບຖ້ວນຂອງສ່ວນທ້າຍຕ່ອງໂສ້ໄດ້.
+# Labels of the setup parameters of the module BlockedLogCert
+BLOCKEDLOGCERT_REGISTRATION_NAME=ຊື່ບໍລິສັດ
+BLOCKEDLOGCERT_REGISTRATION_EMAIL=ອີເມລບໍລິສັດ
+BLOCKEDLOGCERT_REGISTRATION_COUNTRY_CODE=ປະເທດຂອງບໍລິສັດ
+BLOCKEDLOGCERT_REGISTRATION_IDPROF1=ເລກປະຈຳຕົວວິສາຫະກິດ 1 (SIREN)
+BLOCKEDLOGCERT_REGISTRATION_IDPROF2=ເລກປະຈຳຕົວວິສາຫະກິດ 2 (SIRET)
+BLOCKEDLOGCERT_REGISTRATION_ADDRESS=ທີ່ຢູ່ບໍລິສັດ
+BLOCKEDLOGCERT_REGISTRATION_STATE=ແຂວງ/ລັດ ຂອງບໍລິສັດ
+BLOCKEDLOGCERT_REGISTRATION_ZIP=ລະຫັດໄປສະນີບໍລິສັດ
+BLOCKEDLOGCERT_REGISTRATION_TOWN=ເມືອງຂອງບໍລິສັດ

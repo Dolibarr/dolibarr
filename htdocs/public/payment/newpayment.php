@@ -1844,7 +1844,7 @@ if ($source == 'donation') {
 	dol_syslog("newpayment.php source=donation", LOG_DEBUG);
 
 	$found = true;
-	$langs->load("don");
+	$langs->load("donations");
 
 	require_once DOL_DOCUMENT_ROOT.'/don/class/don.class.php';
 
@@ -1860,11 +1860,10 @@ if ($source == 'donation') {
 	$object = $don;
 
 	if ($action != 'dopayment') { // Do not change amount if we just click on first dopayment
-		if (GETPOST("amount", 'alpha')) {
-			$amount = GETPOST("amount", 'alpha');
-		} else {
-			$amount = $don->getRemainToPay();
-		}
+		// The amount of a payment on a donation record is the amount of the record. It must not be
+		// taken from the request: the securekey covers only the source and the ref, not the amount,
+		// so the payer could otherwise change the amount of the payment (pay 0.01 for a 250 donation).
+		$amount = $don->getRemainToPay();
 		$amount = price2num($amount);
 	}
 
@@ -1887,17 +1886,22 @@ if ($source == 'donation') {
 
 	// Debitor
 	print '<tr class="CTableRow2"><td class="CTableRow2">'.$langs->trans("ThirdParty");
-	print '</td><td class="CTableRow2"><b>';
+	print '</td><td class="CTableRow2">';
+	$thirdpartyname = '';
 	if (!empty($don->societe)) {
-		print $don->societe;
+		$thirdpartyname = $don->societe;
 	} else {
-		print $don->getFullName($langs);
+		$thirdpartyname = $don->getFullName($langs);
 	}
-	print '</b>';
+	if (empty($thirdpartyname)) {
+		print '<span class="opacitymedium">'.$langs->trans("Anonymous").'</span>';
+	} else {
+		print '<b>'.$thirdpartyname.'</b>';
+	}
 	print '</td></tr>'."\n";
 
 	// Object
-	$text = '<b>'.$langs->trans("PaymentDonation").'</b>';
+	$text = '<b>'.$langs->trans("DonationPayment").'</b>';
 	if (GETPOST('desc', 'alpha')) {
 		$text = '<b>'.$langs->trans(GETPOST('desc', 'alpha')).'</b>';
 	}

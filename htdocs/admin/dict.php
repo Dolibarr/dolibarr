@@ -312,7 +312,7 @@ $tabsql[DICT_AVAILABILITY] = "SELECT c.rowid as rowid, c.code, c.label, c.type_d
 $tabsql[DICT_INPUT_REASON] = "SELECT t.rowid as rowid, t.code, t.label, t.active FROM ".MAIN_DB_PREFIX."c_input_reason as t";
 $tabsql[DICT_REVENUESTAMP] = "SELECT t.rowid as rowid, t.taux, t.revenuestamp_type, c.label as country, c.code as country_code, t.fk_pays as country_id, t.note, t.active, t.accountancy_code_sell, t.accountancy_code_buy FROM ".MAIN_DB_PREFIX."c_revenuestamp as t, ".MAIN_DB_PREFIX."c_country as c WHERE t.fk_pays=c.rowid";
 $tabsql[DICT_TYPE_RESOURCE] = "SELECT t.rowid as rowid, t.code, t.label, t.active FROM ".MAIN_DB_PREFIX."c_type_resource as t";
-$tabsql[DICT_TYPE_CONTAINER] = "SELECT t.rowid as rowid, t.entity, t.code, t.label, t.active, t.module FROM ".MAIN_DB_PREFIX."c_type_container as t WHERE t.entity IN (".getEntity($tabname[DICT_TYPE_CONTAINER]).")";
+$tabsql[DICT_TYPE_CONTAINER] = "SELECT t.rowid as rowid, t.entity, t.code, t.label, t.position, t.active, t.module FROM ".MAIN_DB_PREFIX."c_type_container as t WHERE t.entity IN (".getEntity($tabname[DICT_TYPE_CONTAINER]).")";
 //$tabsql[DICT_UNITS]= "SELECT t.rowid as rowid, t.code, t.label, t.short_label, t.active FROM ".MAIN_DB_PREFIX."c_units as t";
 $tabsql[DICT_STCOMM] = "SELECT t.id    as rowid, t.code, t.libelle, t.picto, t.active FROM ".MAIN_DB_PREFIX."c_stcomm as t";
 $tabsql[DICT_HOLIDAY_TYPES] = "SELECT h.rowid as rowid, h.entity, h.code, h.label, h.affect, h.delay, h.newbymonth, h.fk_country as country_id, c.code as country_code, c.label as country, h.block_if_negative, h.sortorder, h.active FROM ".MAIN_DB_PREFIX."c_holiday_types as h LEFT JOIN ".MAIN_DB_PREFIX."c_country as c ON h.fk_country=c.rowid WHERE h.entity IN (".getEntity($tabname[DICT_HOLIDAY_TYPES]).")";
@@ -406,7 +406,7 @@ $tabfield[DICT_AVAILABILITY] = "code,label,qty,type_duration,position";
 $tabfield[DICT_INPUT_REASON] = "code,label";
 $tabfield[DICT_REVENUESTAMP] = "country_id,country,taux,revenuestamp_type,accountancy_code_sell,accountancy_code_buy,note";
 $tabfield[DICT_TYPE_RESOURCE] = "code,label";
-$tabfield[DICT_TYPE_CONTAINER] = "code,label";
+$tabfield[DICT_TYPE_CONTAINER] = "code,label,position";
 //$tabfield[DICT_UNITS]= "code,label,short_label";
 $tabfield[DICT_STCOMM] = "code,libelle,picto";
 $tabfield[DICT_HOLIDAY_TYPES] = "code,label,affect,delay,newbymonth,country_id,country,block_if_negative,sortorder";
@@ -457,7 +457,7 @@ $tabfieldmain[DICT_AVAILABILITY] = "code,label,qty,type_duration,position";
 $tabfieldmain[DICT_INPUT_REASON] = "code,label";
 $tabfieldmain[DICT_REVENUESTAMP] = "country,taux,revenuestamp_type,accountancy_code_sell,accountancy_code_buy,note";
 $tabfieldmain[DICT_TYPE_RESOURCE] = "code,label";
-$tabfieldmain[DICT_TYPE_CONTAINER] = "code,label";
+$tabfieldmain[DICT_TYPE_CONTAINER] = "code,label,position";
 $tabfieldmain[DICT_STCOMM] = "code,libelle,picto";
 $tabfieldmain[DICT_HOLIDAY_TYPES] = "code,label,affect,delay,newbymonth,country,block_if_negative,sortorder";
 $tabfieldmain[DICT_LEAD_STATUS] = "code,label,percent,position";
@@ -503,7 +503,7 @@ $tabfieldvalue[DICT_AVAILABILITY] = "code,label,qty,type_duration,position";
 $tabfieldvalue[DICT_INPUT_REASON] = "code,label";
 $tabfieldvalue[DICT_REVENUESTAMP] = "country,taux,revenuestamp_type,accountancy_code_sell,accountancy_code_buy,note";
 $tabfieldvalue[DICT_TYPE_RESOURCE] = "code,label";
-$tabfieldvalue[DICT_TYPE_CONTAINER] = "code,label";
+$tabfieldvalue[DICT_TYPE_CONTAINER] = "code,label,position";
 //$tabfieldvalue[DICT_UNITS]= "code,label,short_label";
 $tabfieldvalue[DICT_STCOMM] = "code,libelle,picto";
 $tabfieldvalue[DICT_HOLIDAY_TYPES] = "code,label,affect,delay,newbymonth,country,block_if_negative,sortorder";
@@ -550,7 +550,7 @@ $tabfieldinsert[DICT_AVAILABILITY] = "code,label,qty,type_duration,position";
 $tabfieldinsert[DICT_INPUT_REASON] = "code,label";
 $tabfieldinsert[DICT_REVENUESTAMP] = "fk_pays,taux,revenuestamp_type,accountancy_code_sell,accountancy_code_buy,note";
 $tabfieldinsert[DICT_TYPE_RESOURCE] = "code,label";
-$tabfieldinsert[DICT_TYPE_CONTAINER] = "code,label,entity";
+$tabfieldinsert[DICT_TYPE_CONTAINER] = "code,label,position,entity";
 //$tabfieldinsert[DICT_UNITS]= "code,label,short_label";
 $tabfieldinsert[DICT_STCOMM] = "code,libelle,picto";
 $tabfieldinsert[DICT_HOLIDAY_TYPES] = "code,label,affect,delay,newbymonth,fk_country,block_if_negative,sortorder,entity";
@@ -712,7 +712,7 @@ $tabcomplete = array(
 	'c_availability' => array('picto' => 'shipment', 'help' => array('code' => $langs->trans("EnterAnyCode"))),
 	'c_revenuestamp' => array('picto' => 'bill', 'help' => array('revenuestamp_type' => $langs->trans('FixedOrPercent'))),
 	'c_type_resource' => array('picto' => 'resource', 'help' => array('code' => $langs->trans("EnterAnyCode"))),
-	'c_type_container' => array('picto' => 'website', 'help' => array('code' => $langs->trans("EnterAnyCode"))),
+	'c_type_container' => array('picto' => 'website', 'help' => array('code' => $langs->trans("EnterAnyCode"), 'position' => $langs->trans("PositionIntoComboList"))),
 	'c_stcomm' => array('picto' => 'company', 'help' => array('code' => $langs->trans("EnterAnyCode"), 'picto' => $langs->trans("PictoHelp"))),
 	'c_holiday_types' => array('picto' => 'holiday', 'help' => array('affect' => $langs->trans("FollowedByACounter"), 'delay' => $langs->trans("MinimumNoticePeriod"), 'newbymonth' => $langs->trans("NbAddedAutomatically"))),
 	'c_lead_status' => array('picto' => 'project', 'help' => array('code' => $langs->trans("EnterAnyCode"), 'percent' => $langs->trans("OpportunityPercent"), 'position' => $langs->trans("PositionIntoComboList"))),
@@ -903,7 +903,7 @@ if (empty($reshook)) {
 				continue; // For some pages, department buyer is not mandatory
 			}
 			// Discard check of mandatory fields for other fields
-			$notmandatoryarray = array('localtax1', 'localtax2', 'color', 'formula', 'dayrule', 'einvoice_vatex', 'phone_code', 'trunk_prefix');
+			$notmandatoryarray = array('localtax1', 'localtax2', 'color', 'formula', 'dayrule', 'einvoice_vatex', 'phone_code', 'trunk_prefix', 'keyword');
 			foreach ($notmandatoryarray as $notmandatory) {
 				if ($value == $notmandatory && !GETPOST($notmandatory)) {
 					continue 2;
@@ -1005,7 +1005,7 @@ if (empty($reshook)) {
 			$langs->load('errors');
 			setEventMessages($langs->transnoentities("ErrorCountryCodeMustBe2Char", $langs->transnoentities("Code")), null, 'errors');
 		}
-		if ($id == DICT_PAIEMENT && strlen(GETPOST("code")) >= 6) {  // 6 char max on code for payment mode codes
+		if ($id == DICT_PAIEMENT && strlen(GETPOST("code")) > 6) {  // 6 char max on code for payment mode codes
 			$ok = 0;
 			$langs->load('errors');
 			setEventMessages($langs->transnoentities("ErrorFieldMustHaveLessThanXChar", $langs->transnoentities("Code"), '6'), null, 'errors');
@@ -1211,6 +1211,9 @@ if (empty($reshook)) {
 	}
 
 	if ($action == 'confirm_delete' && $confirm == 'yes') {       // delete
+		if (empty($user->admin)) {
+			accessforbidden();
+		}
 		if ($tabrowid[$id]) {
 			$rowidcol = $tabrowid[$id];
 		} else {
@@ -1245,7 +1248,11 @@ if (empty($reshook)) {
 		$tablename = preg_replace('/^'.preg_quote(MAIN_DB_PREFIX, '/').'/', '', $tablename);
 
 		if ($rowid) {
-			$sql = "UPDATE ".MAIN_DB_PREFIX.$db->sanitize($tablename)." SET active = 1 WHERE ".$db->sanitize($rowidcol)." = ".((int) $rowid).($entity != '' ? " AND entity = ".(int) $entity : '');
+			if (in_array($rowidcol, array('code', 'code_iso'))) {
+				$sql = "UPDATE ".MAIN_DB_PREFIX.$db->sanitize($tablename)." SET active = 1 WHERE ".$db->sanitize($rowidcol)." = '".$db->escape($rowid)."'".($entity != '' ? " AND entity = ".(int) $entity : '');
+			} else {
+				$sql = "UPDATE ".MAIN_DB_PREFIX.$db->sanitize($tablename)." SET active = 1 WHERE ".$db->sanitize($rowidcol)." = ".((int) $rowid).($entity != '' ? " AND entity = ".(int) $entity : '');
+			}
 		} elseif ($code) {
 			$sql = "UPDATE ".MAIN_DB_PREFIX.$db->sanitize($tablename)." SET active = 1 WHERE code = '".$db->escape(dol_escape_htmltag($code))."'".($entity != '' ? " AND entity = ".(int) $entity : '');
 		} else {
@@ -1516,6 +1523,10 @@ if ($entity != '') {
 if ($from) {
 	$param .= '&from='.urlencode($from);
 }
+// Keep the number of lines per page chosen by the user in all links (new, pagination, sort...)
+if ($listlimit > 0 && $listlimit != $conf->liste_limit) {
+	$param .= '&listlimit='.((int) $listlimit);
+}
 $paramwithsearch = $param;
 if ($sortorder) {
 	$paramwithsearch .= '&sortorder='.urlencode($sortorder);
@@ -1555,16 +1566,17 @@ if ($id > 0) {
 		DICT_HRM_PUBLIC_HOLIDAY => 'a.code',
 		DICT_UNITS => 'r.code',
 		DICT_SOCIALNETWORKS => 's.code',
-		45 => 'f.code',
-		46 => 'f.code',
-		47 => 'f.code',
-		48 => 'f.code',
 	);
+	$reg = array();
 	if (!empty($tableprefixarray[$id])) {
 		$tablecode = $tableprefixarray[$id];
 		$tableprefix = preg_replace('/\..*$/', '.', $tablecode);
+	} elseif (preg_match('/^\s*SELECT\s+(\w+)\./i', $sqlfields, $reg)) {
+		// Dictionary not known by the core (module dictionary): use the table alias of the first selected column
+		$tablecode = $reg[1].'.code';
+	} else {
+		$tablecode = 'code';	// No alias in the SQL request
 	}
-	$reg = array();
 	if (empty($tableprefix) && preg_match('/SELECT ([a-z]\.)rowid/i', $sqlfields, $reg)) {
 		$tableprefix = $reg[1];
 	}
@@ -1780,7 +1792,7 @@ if ($id > 0) {
 						$valuetoshow = $langs->trans("Country");
 					}
 					if ($value == 'department_buyer') {
-						$valuetoshow = '';
+						$valuetoshow = $langs->trans('DepartmentBuyer');
 					}
 					if ($value == 'recuperableonly') {
 						$valuetoshow = $langs->trans("NPR");
@@ -2292,6 +2304,9 @@ if ($id > 0) {
 				if ($tabname[$id] == "c_actioncomm") {
 					$canbemodified = 1;
 				}
+				if ($id == DICT_TYPE_CONTAINER) {
+					$canbemodified = 1;	// Edit is allowed to change the position. Code and label of system rows remain read-only, see dictFieldList().
+				}
 
 				if ($tabname[$id] == "c_product_nature" && in_array($obj->code, array(0, 1))) {
 					$canbedisabled = 0;
@@ -2513,6 +2528,7 @@ if ($id > 0) {
 								}
 								//$valuetoshow = $form->textwithpicto($valuetoshow, $htmltext);
 								$valuetoshow .= '<br><span class="opacitymedium small">'.$htmltext.'</span>';
+								$class = 'tdlineheightsmall';	// Cell content is on 2 lines, so we reduce the padding to keep same height than a cell with 1 line
 							} elseif ($value == 'type' && $tabname[$id] == 'c_paiement') {
 								$payment_type_list = array(0 => $langs->trans('PaymentTypeCustomer'), 1 => $langs->trans('PaymentTypeSupplier'), 2 => $langs->trans('PaymentTypeBoth'));
 								$valuetoshow = $payment_type_list[$valuetoshow];
@@ -2747,10 +2763,8 @@ if ($id > 0) {
 	 */
 	print load_fiche_titre($title, $linkback, $titlepicto);
 
-	print '<span class="opacitymedium">'.$langs->trans("DictionaryDesc");
-	print " ".$langs->trans("OnlyActiveElementsAreShown")."<br>\n";
-	print '</span><br>';
-	print "<br>\n";
+	print '<div class="info">'.$langs->trans("DictionaryDesc");
+	print " ".$langs->trans("OnlyActiveElementsAreShown").'</div>'."\n";
 
 	$lastlineisempty = false;
 
@@ -3075,6 +3089,13 @@ function dictFieldList($fieldlist, $obj = null, $tabname = '', $context = '')
 			print '<input type="hidden" name="'. $value .'" value="'.$hidden.'">';
 			print $langs->trans($hidden);
 			print '</td>';
+		} elseif (in_array($value, array('code', 'label')) && $tabname == "c_type_container" && $context == 'edit' && isset($obj->module) && $obj->module == 'system') {
+			// Special case for c_type_container (code and label of system rows must not be modified, only the position can be changed)
+			$hidden = (!empty($obj->{$value}) ? $obj->{$value} : '');
+			print '<td>';
+			print '<input type="hidden" name="'. $value .'" value="'.dol_escape_htmltag($hidden).'">';
+			print dol_escape_htmltag($hidden);
+			print '</td>';
 		} elseif ($value == 'country') {
 			if (in_array('region_id', $fieldlist)) {
 				print '<td>';
@@ -3114,6 +3135,16 @@ function dictFieldList($fieldlist, $obj = null, $tabname = '', $context = '')
 				if ($country_code != '') {
 					print $formcompany->select_state($department_buyer_id, $country_code, 'department_buyer_id', 'minwidth100 maxwidth150 maxwidthonsmartphone');
 				}
+				print '</td>';
+			} elseif ($context == 'add') {
+				// On the add form, the list of departments is reloaded by ajax when the country is changed (all countries if no country selected yet)
+				print '<td class="nowraponall">';
+				$countryforstates = (!empty($obj->country) ? $obj->country : '');
+				if (!GETPOSTISSET('code')) {
+					$countryforstates = GETPOST('countryidforinsert', 'alpha');
+				}
+				$department_buyer_id = (!empty($obj->department_buyer_id) ? (int) $obj->department_buyer_id : 0);
+				print $formcompany->select_state_ajax('country', $department_buyer_id, $countryforstates, 'department_buyer_id', 'minwidth100 maxwidth150 maxwidthonsmartphone');
 				print '</td>';
 			}
 		} elseif ($value == 'department_buyer_id') {
@@ -3205,7 +3236,7 @@ function dictFieldList($fieldlist, $obj = null, $tabname = '', $context = '')
 			print '<td><input type="text" class="flat minwidth75" value="'.price((!empty($obj->{$value}) ? $obj->{$value} : '')).'" name="'. $value .'"></td>';
 		} elseif ($value == 'code' && isset($obj->{$value})) {
 			print '<td>';
-			if ($tabname == 'c_paiement' && in_array($obj->{$value}, array('LIQ', 'CB', 'CHQ', 'VIR'))) {
+			if ($tabname == 'c_paiement' && in_array($obj->{$value}, array('LIQ', 'CB', 'CHQ', 'VIR', 'PRE'))) {
 				// Case of code that should not be modified
 				print '<input type="hidden" class="flat minwidth75 maxwidth100" value="'.(empty($obj->{$value}) ? '' : $obj->{$value}).'" name="'. $value .'">';
 				print $obj->{$value};

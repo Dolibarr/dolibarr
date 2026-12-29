@@ -821,7 +821,7 @@ if (!empty($arrayfields['p.statut']['checked'])) {
 // Extra fields
 include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
 // Hook fields
-$parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder);
+$parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder, 'totalarray' => &$totalarray);
 $reshook = $hookmanager->executeHooks('printFieldListTitle', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 print $hookmanager->resPrint;
 // Action column
@@ -1046,8 +1046,8 @@ while ($i < $imaxinloop) {
 
 		// Date last change
 		if (!empty($arrayfields['p.tms']['checked'])) {
-			print '<td class="tdoverflowmax200">';
-			print dol_print_date($obj->tms, 'dayhour', 'tzuserrel').'</span>';
+			print '<td class="tdoverflowmax200 celldateheight">';
+			print dolPrintDates($obj->tms);
 			print '</td>';
 			if (!$i) {
 				$totalarray['nbfield']++;

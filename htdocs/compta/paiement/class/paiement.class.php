@@ -253,6 +253,8 @@ class Paiement extends CommonObject
 			$sql .= " AND p.ref = '".$this->db->escape($ref)."'";
 		} elseif ($fk_bank) {
 			$sql .= ' AND p.fk_bank = '.((int) $fk_bank);
+		} else {
+			return 0;
 		}
 
 		$resql = $this->db->query($sql);
@@ -1046,12 +1048,83 @@ class Paiement extends CommonObject
 		}
 	}
 
+	/**
+	 * Check whether the payment date can be updated without desynchronizing
+	 * reconciled bank transactions or posted accounting entries.
+	 *
+	 * @param	int[]	$banklineids	Output list of linked bank line IDs (llx_bank.rowid)
+	 * @return	int						0 if editable, -2 on DB error, -3 if reconciled, -4 if already in accounting
+	 */
+	public function checkDateUpdateAllowed(&$banklineids = array())
+	{
+		$banklineids = array();
+
+		if ($this->id <= 0 && $this->bank_line <= 0) {
+			return 0;
+		}
+
+		$sql = "SELECT b.rowid, b.rappro";
+		$sql .= " FROM ".MAIN_DB_PREFIX."bank as b";
+		$sql .= " INNER JOIN ".MAIN_DB_PREFIX."bank_url as bu ON bu.fk_bank = b.rowid";
+		$sql .= " WHERE bu.type = '".$this->db->escape($this->element)."' AND bu.url_id = ".((int) $this->id);
+		if ($this->bank_line > 0) {
+			$sql .= " UNION";
+			$sql .= " SELECT b.rowid, b.rappro";
+			$sql .= " FROM ".MAIN_DB_PREFIX."bank as b";
+			$sql .= " WHERE b.rowid = ".((int) $this->bank_line);
+		}
+
+		dol_syslog(get_class($this)."::checkDateUpdateAllowed", LOG_DEBUG);
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = 'Error -1 '.$this->db->error();
+			dol_syslog(get_class($this)."::checkDateUpdateAllowed ".$this->error, LOG_ERR);
+			return -2;
+		}
+
+		while ($obj = $this->db->fetch_object($resql)) {
+			if (!empty($obj->rappro)) {
+				$banklineids = array();
+				$this->error = 'ErrorCantUpdatePaymentDateReconciliated';
+				$this->db->free($resql);
+				return -3;
+			}
+			$banklineids[] = (int) $obj->rowid;
+		}
+		$this->db->free($resql);
+
+		if (isModEnabled('accounting') && !empty($banklineids)) {
+			$sql = "SELECT COUNT(ab.rowid) as nb";
+			$sql .= " FROM ".MAIN_DB_PREFIX."accounting_bookkeeping as ab";
+			$sql .= " WHERE ab.doc_type = 'bank'";
+			$sql .= " AND ab.fk_doc IN (".$this->db->sanitize(implode(',', $banklineids)).")";
+
+			$resql = $this->db->query($sql);
+			if (!$resql) {
+				$banklineids = array();
+				$this->error = 'Error -1 '.$this->db->error();
+				dol_syslog(get_class($this)."::checkDateUpdateAllowed ".$this->error, LOG_ERR);
+				return -2;
+			}
+
+			$obj = $this->db->fetch_object($resql);
+			$this->db->free($resql);
+			if ($obj && (int) $obj->nb > 0) {
+				$banklineids = array();
+				$this->error = 'ErrorCantUpdatePaymentDateInAccounting';
+				return -4;
+			}
+		}
+
+		return 0;
+	}
+
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
 	/**
 	 *	Updates the payment date
 	 *
 	 *  @param	int	$date   New date
-	 *  @return int					Return integer <0 if KO, 0 if OK
+	 *  @return int					Return integer <0 if KO (-1 invalid/validated, -2 DB error, -3 reconciled, -4 in accounting), 0 if OK
 	 */
 	public function update_date($date)
 	{
@@ -1063,6 +1136,13 @@ class Paiement extends CommonObject
 
 			dol_syslog(get_class($this)."::update_date with date = ".$date, LOG_DEBUG);
 
+			$banklineids = array();
+			$lockstatus = $this->checkDateUpdateAllowed($banklineids);
+			if ($lockstatus < 0) {
+				$this->db->rollback();
+				return $lockstatus;
+			}
+
 			$sql = "UPDATE ".MAIN_DB_PREFIX.$this->table_element;
 			$sql .= " SET datep = '".$this->db->idate($date)."'";
 			$sql .= " WHERE rowid = ".((int) $this->id);
@@ -1073,17 +1153,17 @@ class Paiement extends CommonObject
 				$this->error = 'Error -1 '.$this->db->error();
 			}
 
-			$type = $this->element;
+			if (!$error && !empty($banklineids)) {
+				$sql = "UPDATE ".MAIN_DB_PREFIX.'bank';
+				$sql .= " SET dateo = '".$this->db->idate($date)."', datev = '".$this->db->idate($date)."'";
+				$sql .= " WHERE rowid IN (".$this->db->sanitize(implode(',', $banklineids)).")";
+				$sql .= " AND (rappro = 0 OR rappro IS NULL)";
 
-			$sql = "UPDATE ".MAIN_DB_PREFIX.'bank';
-			$sql .= " SET dateo = '".$this->db->idate($date)."', datev = '".$this->db->idate($date)."'";
-			$sql .= " WHERE rowid IN (SELECT fk_bank FROM ".MAIN_DB_PREFIX."bank_url WHERE type = '".$this->db->escape($type)."' AND url_id = ".((int) $this->id).")";
-			$sql .= " AND rappro = 0";
-
-			$result = $this->db->query($sql);
-			if (!$result) {
-				$error++;
-				$this->error = 'Error -1 '.$this->db->error();
+				$result = $this->db->query($sql);
+				if (!$result) {
+					$error++;
+					$this->error = 'Error -1 '.$this->db->error();
+				}
 			}
 
 			if (!$error) {

@@ -140,5 +140,4 @@ WebsiteSetup=Configuración del sitio web del módulo
 WEBSITE_KEYWORDS=Palabras clave
 LinesToImport=Líneas para importar
 FTPFailedToRemoveFile=Falló al eliminar el archivo <b>%s</b>.
-ListOfBookmarks =Lista de marcadores
 ShowBookmark =Mostrar marcador

@@ -23,6 +23,7 @@
  *          - /invoice, /order, /proposal, /supplier-invoice, /supplier-order:
  *            a draft from "customer qty [unit] product [price]; ...", through
  *            the API bridge, so the write still stops at the confirmation.
+ *            Where the company uses invoice subtypes, the user picks one by its label.
  *          - /total: totals of the rows ticked on a list (or of the rows shown).
  */
 
@@ -69,12 +70,21 @@ $langs->loadLangs(array('main', 'other', 'bills'));
 // Document commands: the bridge tool that writes, and the word the syntax uses
 // for the third party.
 $documentCommands = array(
-	'invoice' => array('tool' => 'api_invoices_create', 'label' => 'AICmdInvoice', 'who' => 'Customer'),
+	'invoice' => array('tool' => 'api_invoices_create', 'label' => 'AICmdInvoice', 'who' => 'Customer', 'subtype' => true),
 	'order' => array('tool' => 'api_orders_create', 'label' => 'AICmdOrder', 'who' => 'Customer'),
 	'proposal' => array('tool' => 'api_proposals_create', 'label' => 'AICmdProposal', 'who' => 'Customer'),
-	'supplier-invoice' => array('tool' => 'api_supplier_invoices_create', 'label' => 'AICmdSupplierInvoice', 'who' => 'Supplier', 'ref' => true),
+	'supplier-invoice' => array('tool' => 'api_supplier_invoices_create', 'label' => 'AICmdSupplierInvoice', 'who' => 'Supplier', 'ref' => true, 'subtype' => true),
 	'supplier-order' => array('tool' => 'api_supplier_orders_create', 'label' => 'AICmdSupplierOrder', 'who' => 'Supplier'),
 );
+// Invoice subtypes where the company uses them (Greece): mandatory on invoices, as on the card.
+$invoiceSubtypes = array();	// code => rowid
+$invoiceSubtypeLabels = array();	// rowid => label
+if (getDolGlobalInt('INVOICE_SUBTYPE_ENABLED')) {
+	require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
+	$tmpinvoice = new Facture($db);
+	$invoiceSubtypes = $tmpinvoice->getArrayOfInvoiceSubtypes(1);
+	$invoiceSubtypeLabels = $tmpinvoice->getArrayOfInvoiceSubtypes(0);
+}
 // Lists /total can add up: table, read right, and the payments table for invoices.
 $totalElements = array(
 	'facture' => array('table' => 'facture', 'right' => array('facture', 'lire'), 'paid' => array('paiement_facture', 'fk_facture')),
@@ -209,6 +219,7 @@ $text = is_array($input) ? trim((string) ($input['text'] ?? '')) : '';
 $context = (is_array($input) && isset($input['context']) && is_array($input['context'])) ? $input['context'] : array();
 $choices = (is_array($input) && isset($input['thirdparty_choices']) && is_array($input['thirdparty_choices'])) ? $input['thirdparty_choices'] : array();
 $productChoices = (is_array($input) && isset($input['product_choices']) && is_array($input['product_choices'])) ? $input['product_choices'] : array();
+$subtypeChoice = (is_array($input) && isset($input['subtype_choice']) && is_scalar($input['subtype_choice'])) ? trim((string) $input['subtype_choice']) : '';
 $startTime = microtime(true);
 
 /**
@@ -407,9 +418,25 @@ foreach ($parsed['lines'] as $li => $line) {
 	)), 'Confirm');
 }
 
+// The invoice subtype: picked by its label, as on the card. The code stays internal.
+$subtype = $subtypeChoice;
+if (!empty($def['subtype']) && !empty($invoiceSubtypes) && !isset($invoiceSubtypes[$subtype])) {
+	$options = array();
+	foreach ($invoiceSubtypes as $code => $rowid) {
+		$options[] = array('id' => (string) $code, 'label' => (string) ($invoiceSubtypeLabels[$rowid] ?? $code));
+	}
+	aiCommandAnswer($db, $user, $typedQuery, $startTime, array('tool' => 'ask_for_clarification', 'arguments' => array(
+		'question' => $langs->transnoentitiesnoconv('AICmdWhichSubtype'),
+		'subtype_choice' => array('options' => $options)
+	)), 'Confirm');
+}
+
 $args = array('socid' => $socid, 'lines' => $parsed['lines']);
 if ($parsed['ref'] !== '') {
 	$args['ref_supplier'] = $parsed['ref'];
+}
+if (!empty($def['subtype']) && !empty($invoiceSubtypes)) {
+	$args['subtype'] = $subtype;
 }
 // Through the tool, as the chat would call it: rights, refusal and the
 // confirmation all apply. The first call only prepares the confirmation.

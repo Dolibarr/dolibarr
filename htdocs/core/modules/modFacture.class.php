@@ -231,7 +231,7 @@ class modFacture extends DolibarrModules
 		//--------
 		$r = 1;
 
-		if (!isModEnabled('blockedlog')) {		// This import profile is disabled for the moment to avoid confusion for the moment
+		if (!isModEnabled('blockedlog') && !isModEnabled('blockedlogcert')) {		// This import profile is disabled to avoid troubles
 			$r++;
 			$this->import_code[$r] = $this->rights_class.'_'.$r;
 			$this->import_label[$r] = "Invoices"; // Translation key

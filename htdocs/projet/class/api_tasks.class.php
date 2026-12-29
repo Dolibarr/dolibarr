@@ -68,7 +68,7 @@ class Tasks extends DolibarrApi
 	 *
 	 * @since	5.0.0	Initial implementation
 	 *
-	 * @param   int         $id                     ID of task
+	 * @param   int         $id                     ID of task (use 0 to get a specimen record)
 	 * @param   int         $includetimespent       0=Return only task. 1=Include a summary of time spent, 2=Include details of time spent lines
 	 * @return	array|mixed                         data without useless information
 	 *
@@ -80,7 +80,11 @@ class Tasks extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		$result = $this->task->fetch($id);
+		if ($id == 0) {
+			$result = $this->task->initAsSpecimen();
+		} else {
+			$result = $this->task->fetch($id);
+		}
 		if (!$result) {
 			throw new RestException(404, 'Task not found');
 		}
@@ -107,6 +111,7 @@ class Tasks extends DolibarrApi
 	 * Get a list of tasks
 	 *
 	 * @since	5.0.0	Initial implementation
+	 * @since	25.0.0	Parameter count
 	 *
 	 * @param	string			$sortfield			Sort field
 	 * @param	string			$sortorder			Sort order
@@ -116,11 +121,12 @@ class Tasks extends DolibarrApi
 	 * @param	string			$properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param	bool			$pagination_data	If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0
 	 * @param	int				$includetimespent	0=Return only task. 1=Include a summary of time spent, 2=Include details of time spent lines
+	 * @param	int				$count				Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return	array								Array of project objects
-	 * @phan-return Task[]
-	 * @phpstan-return Task[]
+	 * @phan-return Task[]|array{count:int}
+	 * @phpstan-return Task[]|array{count:int}
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false, $includetimespent = 0)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false, $includetimespent = 0, $count = 0)
 	{
 		global $db, $conf;
 
@@ -147,6 +153,12 @@ class Tasks extends DolibarrApi
 		if ($socids) {
 			$sql .= " AND p.fk_soc IN (" . $this->db->sanitize((string) $socids) . ")";
 		}
+		// If user has no permission to see all projects, we force the search on tasks of projects he is allowed to see only (public projects or projects he is a contact of), like the api_projects list does
+		if (!DolibarrApiAccess::$user->hasRight('projet', 'all', 'lire')) {
+			$project_static = new Project($this->db);
+			$projectsListId = $project_static->getProjectsAuthorizedForUser(DolibarrApiAccess::$user, 0, 1, 0);
+			$sql .= " AND p.rowid IN (" . $this->db->sanitize($projectsListId) . ")";
+		}
 		// Search on sale representative
 		if ($search_sale && $search_sale != '-1') {
 			if ($search_sale == -2) {
@@ -166,6 +178,11 @@ class Tasks extends DolibarrApi
 
 		//this query will return total tasks with the filters given
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -250,6 +267,13 @@ class Tasks extends DolibarrApi
 
 			$this->task->$field = $this->_checkValForAPI($field, $value, $this->task);
 		}
+		// Check access to the project the task is attached to before creating it (a project is mandatory, 0 would skip the project check)
+		if ((int) $this->task->fk_project < 1) {
+			throw new RestException(400, 'fk_project must be a valid project id');
+		}
+		if (!DolibarrApi::_checkAccessToResource('project', (int) $this->task->fk_project)) {
+			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
+		}
 		/*if (isset($request_data["lines"])) {
 		  $lines = array();
 		  foreach ($request_data["lines"] as $line) {
@@ -328,7 +352,7 @@ class Tasks extends DolibarrApi
 			throw new RestException(404, 'Task not found');
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('tasks', $this->task->id)) {
+		if (!DolibarrApi::_checkAccessToResource('task', $this->task->id)) {
 			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
 		}
 
@@ -368,7 +392,7 @@ class Tasks extends DolibarrApi
 			throw new RestException(404, 'Task not found');
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('tasks', $this->task->id)) {
+		if (!DolibarrApi::_checkAccessToResource('task', $this->task->id)) {
 			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
 		}
 
@@ -546,6 +570,7 @@ class Tasks extends DolibarrApi
 		if (!DolibarrApi::_checkAccessToResource('task', $this->task->id)) {
 			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
 		}
+		$previous_project_id = $this->task->fk_project;
 		foreach ($request_data as $field => $value) {
 			if ($field == 'id') {
 				continue;
@@ -563,6 +588,16 @@ class Tasks extends DolibarrApi
 			}
 
 			$this->task->$field = $this->_checkValForAPI($field, $value, $this->task);
+		}
+
+		// Check access also to the new project when it was changed
+		if ($this->task->fk_project != $previous_project_id) {
+			if ((int) $this->task->fk_project < 1) {
+				throw new RestException(400, 'fk_project must be a valid project id');
+			}
+			if (!DolibarrApi::_checkAccessToResource('project', (int) $this->task->fk_project)) {
+				throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
+			}
 		}
 
 		if ($this->task->update(DolibarrApiAccess::$user) > 0) {
@@ -641,13 +676,9 @@ class Tasks extends DolibarrApi
 
 		$timespent = new TimeSpent($this->db);
 		$timeresult = $timespent->fetch($timespent_id);
-		if (!$timeresult ) {
+		if ($timeresult <= 0 || $timespent->elementtype !== 'task' || $timespent->fk_element != $this->task->id) {
 			throw new RestException(404, 'Timespent with id='.$timespent_id.' not found');
 		}
-		if (!DolibarrApi::_checkAccessToResource('time', $timespent->id)) {
-			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
-		}
-
 		return $this->_cleanTimeSpentObjectDatas($timespent);
 	}
 

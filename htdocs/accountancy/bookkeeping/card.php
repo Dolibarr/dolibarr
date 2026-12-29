@@ -261,7 +261,7 @@ if (empty($reshook)) {
 				$action = '';
 			}
 		}
-	} elseif ($action == "confirm_delete" && $permissiontoadd) {	// Delete line
+	} elseif ($action == "confirm_delete" && $confirm == 'yes' && $permissiontoadd) {	// Delete line
 		$object = new BookKeeping($db);
 
 		$result = $object->fetch($id, null, $mode);
@@ -970,6 +970,16 @@ if ($action == 'create') {
 
 				if ($result > 0) {
 					$label_element = $expensereportstatic->getNomUrl(1);
+				} else {
+					$label_element = $object->doc_ref;
+				}
+			} elseif ($object->doc_type === 'stock_mouvement' && !empty($object->fk_doc)) {
+				require_once DOL_DOCUMENT_ROOT.'/product/stock/class/mouvementstock.class.php';
+				$mouvementstockstatic = new MouvementStock($db);
+				$result = $mouvementstockstatic->fetch($object->fk_doc);
+
+				if ($result > 0) {
+					$label_element = $mouvementstockstatic->getNomUrl(1, 'movements').' ('.dolPrintHTML($object->doc_ref).')';
 				} else {
 					$label_element = $object->doc_ref;
 				}

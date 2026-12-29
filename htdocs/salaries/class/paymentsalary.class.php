@@ -379,10 +379,15 @@ class PaymentSalary extends CommonObject
 
 				$this->fk_bank = $obj->bank_line;
 				$this->bank_line = $obj->bank_line;
-			}
-			$this->db->free($resql);
 
-			return 1;
+				$this->db->free($resql);
+
+				return 1;
+			} else {
+				$this->db->free($resql);
+
+				return 0;
+			}
 		} else {
 			$this->error = "Error ".$this->db->lasterror();
 			return -1;

@@ -52,3 +52,11 @@ The script `dolibarr_dev/dev/pullmerge.sh` must be run from this parent director
 
    Before restarting, check with `git status` / `git log` in the directory that the merge commit exists and was pushed.
    Then repeat step 2 on the next failure, until the script ends with `Success !`.
+
+5. Once finished (the script ends with `Success !`, or you stop to report a conflict at step 3), go back to the
+   original directory, the one you were in before running the first `pullmerge.sh` (usually the parent directory),
+   so the next commands of the session are not run from a branch directory:
+
+   ```bash
+   cd <original directory>
+   ```
