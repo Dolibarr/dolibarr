@@ -202,9 +202,9 @@ class box_receivables_payables extends ModeleBoxes
 		if (!$px->isGraphKo()) {
 			$labels = array(
 				$langs->transnoentitiesnoconv("NotLate"),
-				$langs->transnoentitiesnoconv("BoxDaysRange", 1, 30),
-				$langs->transnoentitiesnoconv("BoxDaysRange", 31, 60),
-				$langs->transnoentitiesnoconv("BoxDaysMoreThan", 60)
+				$langs->transnoentitiesnoconv("BoxDaysRange", "1", "30"),
+				$langs->transnoentitiesnoconv("BoxDaysRange", "31", "60"),
+				$langs->transnoentitiesnoconv("BoxDaysMoreThan", "60")
 			);
 			$data = array();
 			foreach ($labels as $slice => $label) {
