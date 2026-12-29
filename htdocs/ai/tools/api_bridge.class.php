@@ -2,6 +2,7 @@
 /* Copyright (C) 2026	Jose Martinez			<jose.martinez@pichinov.com>
  * Copyright (C) 2026	Nick Fragoulis
  * Copyright (C) 2026	Carlos Herrera			<cehojac@gmail.com>
+ * Copyright (C) 2026	Clarisse Ferand			<clarisse.ferand@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -9444,8 +9445,13 @@ class ToolApiBridge extends McpTool
 		}
 
 		// Extrafields flagged as personal data (GDPR) must not reach an AI provider.
+		// The element type of an endpoint of an external module is not known: the
+		// extrafields flagged on any element type are dropped.
 		$elementForExtrafields = $this->extrafieldsElementForEndpoint($epkey);
-		if ($elementForExtrafields !== '' && empty($writemeta['compact_result'])) {
+		if ($elementForExtrafields === '') {
+			$elementForExtrafields = '*';
+		}
+		if (empty($writemeta['compact_result'])) {
 			require_once DOL_DOCUMENT_ROOT.'/ai/lib/ai.lib.php';
 			$output = aiStripPersonalExtrafields($this->db, $output, $elementForExtrafields);
 		}
