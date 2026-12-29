@@ -69,9 +69,9 @@ foreach ($linkedObjectBlock as $key => $objectlink) {
 	}
 	echo $langs->trans("Bom");
 	echo '</td>';
-	echo '<td class="linkedcol-name tdoverflowmax150" >'.$objectlink->getNomUrl(1).'</td>';
+	echo '<td class="linkedcol-name tdoverflowmax125" >'.$objectlink->getNomUrl(1).'</td>';
 
-	echo '<td class="linkedcol-ref tdoverflowmax150">';
+	echo '<td class="linkedcol-ref tdoverflowmax125">';
 	$result = $product_static->fetch($objectlink->fk_product);
 	if ($result < 0) {
 		setEventMessage($product_static->error, 'errors');
