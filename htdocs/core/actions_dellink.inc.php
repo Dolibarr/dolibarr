@@ -30,6 +30,7 @@
 // $permissiondellink must be defined
 
 /**
+ * @var User $user
  * @var CommonObject $object
  * @var DoliDB $db
  * @var Translate $langs
