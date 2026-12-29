@@ -485,11 +485,7 @@ if ($id > 0 || $ref) {
 				}
 			}
 
-			if ($object->type == 'bank-transfer') {
-				print dolGetButtonAction($langs->trans("Delete"), $langs->trans("Delete"), 'delete', 'card.php?action=delete&token='.newToken().'&id='.$object->id, '', $permissiontodelete, array('attr' => array('class' => 'reposition')))."\n";
-			} else {
-				print dolGetButtonAction($langs->trans("Delete"), $langs->trans("Delete"), 'delete', 'card.php?action=delete&token='.newToken().'&id='.$object->id, '', $permissiontodelete, array('attr' => array('class' => 'reposition')))."\n";
-			}
+			print dolGetButtonAction($langs->trans("Delete"), $langs->trans("Delete"), 'delete', 'card.php?action=delete&token='.newToken().'&id='.$object->id, '', $permissiontodelete, array('attr' => array('class' => 'reposition')))."\n";
 		}
 		print '</div>';
 	}
