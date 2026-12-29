@@ -2,6 +2,7 @@
 /* Copyright (C) 2026	Jose Martinez			<jose.martinez@pichinov.com>
  * Copyright (C) 2026	Nick Fragoulis
  * Copyright (C) 2026	Carlos Herrera			<cehojac@gmail.com>
+ * Copyright (C) 2026	Clarisse Ferand			<clarisse.ferand@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -340,6 +341,15 @@ class ToolApiBridge extends McpTool
 	 * @var array<string, array{endpoint?:string, label?:string, methods?:array<string, array{suffix?:string, description?:string, params?:array<string,string>, fixed_params?:array<string,string>, get_by?:array<string,string>, id_me?:bool, with_lines?:bool, dispatch_by?:array<string,array<string,string|array{method:string, set?:array<string,mixed>}>>, param_defaults?:array<string,mixed>}>}>
 	 */
 	private $enrichments = [];
+
+	/**
+	 * Business classes of external modules that their 'write' blocks declare
+	 * with 'class_file' and 'access': class => file of the class and access
+	 * check of the record (see canAccessWriteObject()).
+	 *
+	 * @var array<string,array{file:string,access:array<int,string>}>
+	 */
+	private $moduleRecordClasses = [];
 
 	/**
 	 * Product names given by the last normaliseWriteArgs() call that matched no
@@ -1936,6 +1946,10 @@ class ToolApiBridge extends McpTool
 	 * where 'endpointkey' is the X of the module's api_X.class.php file.
 	 * Optional 'langs' (lang files, e.g. 'mymodule@mymodule'), 'keys', 'synonyms' and 'combines' (see ENDPOINT_CATEGORIES) name the object in a query:
 	 * the assistant then sends its tools only when the query names it, as for the core endpoints; 'element' also when its card is open.
+	 * A 'write' block naming a business class of the module ('object') can give the file of the class ('class_file', e.g.
+	 * '/mymodule/class/myobject.class.php') and its access check ('access', see canAccessWriteObject(), e.g.
+	 * array('mymodule', 'mymodule_myobject', '')): a write 'kind' => 'update' then finds the record, checks it and shows
+	 * its current values, as for a core class. Without 'access', the class is not loaded. A core class cannot be declared again.
 	 *
 	 * @return void
 	 */
@@ -1973,10 +1987,38 @@ class ToolApiBridge extends McpTool
 						$entry['methods'] = $this->defaultMethods();
 					}
 					$this->enrichments[$key] = $entry;
+					$this->registerModuleRecordClasses($entry['methods']);
 				}
 			}
 		} catch (\Throwable $e) {
 			dol_syslog("[ToolApiBridge] Error during 'addMcpApiBridgeEnrichments' hook execution: ".$e->getMessage(), LOG_ERR);
+		}
+	}
+
+	/**
+	 * Keep the business classes the 'write' blocks of a module declare with
+	 * 'class_file' and 'access' (see loadExternalEnrichments()).
+	 *
+	 * @param  array<mixed> $methods Methods of a module endpoint.
+	 * @return void
+	 */
+	private function registerModuleRecordClasses(array $methods)
+	{
+		$coreClasses = $this->recordClassFiles();
+		foreach ($methods as $meta) {
+			$write = (is_array($meta) && isset($meta['write']) && is_array($meta['write'])) ? $meta['write'] : array();
+			$class = (string) ($write['object'] ?? '');
+			$file = (string) ($write['class_file'] ?? '');
+			if ($class === '' || $file === '' || isset($coreClasses[$class])) {
+				continue;	// no module class, or a core one: core wins
+			}
+			$access = $write['access'] ?? null;
+			if (!preg_match('/^\/[a-z0-9_\/]+\.class\.php$/i', $file) || strpos($file, '..') !== false
+				|| !is_array($access) || !in_array(count($access), array(3, 4), true) || (string) reset($access) === '') {
+				dol_syslog("[ToolApiBridge] Class ".$class." of a module ignored: invalid 'class_file', or 'access' is not the 3 or 4 arguments of the access check", LOG_WARNING);
+				continue;
+			}
+			$this->moduleRecordClasses[$class] = array('file' => $file, 'access' => array_map('strval', array_values($access)));
 		}
 	}
 
@@ -5114,13 +5156,33 @@ class ToolApiBridge extends McpTool
 	/**
 	 * Check object visibility with the same resource arguments as REST.
 	 *
-	 * @param array<int,string> $access Resource, table and subfeature
+	 * An optional 4th value names the field of the third party of the record
+	 * ('fk_soc' when not given). '' is a record with no third party (a table
+	 * of a module with no fk_soc): as checkUserAccessToObject() does for the
+	 * core tables of this kind (asset, loan...), an external user is refused
+	 * and the entity of the record is checked.
+	 *
+	 * @param array<int,string> $access Resource, table&shared element, subfeature and optionally the third party field
 	 * @param int $id Object ID
 	 * @return bool Whether the acting user can access the object
 	 */
 	protected function canAccessWriteObject(array $access, $id)
 	{
-		return checkUserAccessToObject($this->user, [$access[0]], $id, $access[1], $access[2] === '' ? '' : [$access[2]], 'fk_soc');
+		if (isset($access[3]) && $access[3] === '') {
+			if (!empty($this->user->socid)) {
+				return false;
+			}
+			$tableandshare = explode('&', (string) $access[1]);
+			$table = ($tableandshare[0] !== '' ? $tableandshare[0] : (string) $access[0]);
+			$sql = "SELECT COUNT(t.rowid) as nb FROM ".$this->db->prefix().$this->db->sanitize($table)." as t";
+			$sql .= " WHERE t.rowid = ".((int) $id)." AND t.entity IN (".getEntity(!empty($tableandshare[1]) ? $tableandshare[1] : $table, 1).")";
+			$resql = $this->db->query($sql);
+			$obj = $resql ? $this->db->fetch_object($resql) : null;
+
+			return $obj && (int) $obj->nb > 0;
+		}
+
+		return checkUserAccessToObject($this->user, [$access[0]], $id, $access[1], $access[2] === '' ? '' : [$access[2]], $access[3] ?? 'fk_soc');
 	}
 
 	/**
@@ -6419,13 +6481,29 @@ class ToolApiBridge extends McpTool
 	{
 		$paths = $this->recordClassFiles();
 		if (empty($paths[$class])) {
-			return null;
+			return $this->newModuleRecord($class);
 		}
 		require_once DOL_DOCUMENT_ROOT.$paths[$class];
 		$obj = new $class($this->db);
 		'@phan-var-force CommonObject $obj';
 
 		return $obj;
+	}
+
+	/**
+	 * A new, unsaved record of a business class a module declared.
+	 *
+	 * @param  string $class Business class.
+	 * @return CommonObject|null Record, or null for a class no module declared.
+	 */
+	private function newModuleRecord($class)
+	{
+		if (empty($this->moduleRecordClasses[$class]) || !dol_include_once($this->moduleRecordClasses[$class]['file']) || !class_exists($class)) {
+			return null;
+		}
+		$obj = new $class($this->db);
+
+		return ($obj instanceof CommonObject) ? $obj : null;
 	}
 
 	/**
@@ -6442,8 +6520,17 @@ class ToolApiBridge extends McpTool
 	{
 		$paths = $this->recordClassFiles();
 		$ref = trim((string) $ref);
-		if (empty($paths[$class]) || ((int) $id <= 0 && $ref === '')) {
+		if ((int) $id <= 0 && $ref === '') {
 			return null;
+		}
+		if (empty($paths[$class])) {
+			$obj = $this->newModuleRecord($class);
+			if (!$obj || !method_exists($obj, 'fetch')) {
+				return null;
+			}
+			$found = ((int) $id > 0 ? $obj->fetch((int) $id) : $obj->fetch(0, $ref)) > 0;
+
+			return ($found && (int) $obj->id > 0) ? $obj : null;
 		}
 		require_once DOL_DOCUMENT_ROOT.$paths[$class];
 		$obj = new $class($this->db);
@@ -6553,6 +6640,11 @@ class ToolApiBridge extends McpTool
 			}
 			$class = 'Website';
 			$id = (int) $page->fk_website;
+		}
+		// A class of a module: the access check it declared, as its REST class makes it.
+		if (isset($this->moduleRecordClasses[$class])) {
+			require_once DOL_DOCUMENT_ROOT.'/core/lib/security.lib.php';
+			return $this->canAccessWriteObject($this->moduleRecordClasses[$class]['access'], (int) $id);
 		}
 		if (!isset($map[$class])) {
 			return true;

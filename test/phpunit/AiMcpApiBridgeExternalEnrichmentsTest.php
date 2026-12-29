@@ -1,5 +1,6 @@
 <?php
 /* Copyright (C) 2026 Carlos Herrera <cehojac@gmail.com>
+ * Copyright (C) 2026 Clarisse Ferand <clarisse.ferand@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -166,5 +167,64 @@ class AiMcpApiBridgeExternalEnrichmentsTest extends CommonClassTest
 
 		$this->assertArrayHasKey('tickets', $enrichments);
 		$this->assertArrayNotHasKey('projectbytag', $enrichments);
+	}
+
+	/**
+	 * Business classes the 'write' blocks of a module declare, as the bridge keeps them.
+	 *
+	 * @param  array<string,mixed> $write The 'write' block of a module method.
+	 * @return array<string,array{file:string,access:array<int,string>}>
+	 */
+	private function moduleRecordClassesFor(array $write)
+	{
+		$GLOBALS['hookmanager'] = new AiMcpExternalHookStub();
+		$GLOBALS['hookmanager']->resArray = array(
+			array('myobject' => array('label' => 'my objects', 'methods' => array('put' => array('suffix' => 'update', 'write' => $write)))),
+		);
+		$property = new ReflectionProperty(ToolApiBridge::class, 'moduleRecordClasses');
+		if (PHP_VERSION_ID < 80100) {
+			$property->setAccessible(true);
+		}
+		return $property->getValue(new ToolApiBridge(null));
+	}
+
+	/**
+	 * A write of a module naming its class file and its access check makes its records reachable.
+	 *
+	 * @return void
+	 */
+	public function testModuleRecordClassIsRegistered()
+	{
+		$classes = $this->moduleRecordClassesFor(array('kind' => 'update', 'object' => 'MyObject', 'class_file' => '/mymodule/class/myobject.class.php', 'access' => array('mymodule', 'mymodule_myobject', '')));
+
+		$this->assertSame(array('MyObject' => array('file' => '/mymodule/class/myobject.class.php', 'access' => array('mymodule', 'mymodule_myobject', ''))), $classes);
+
+		// A table with no third party says so with a 4th value
+		$classes = $this->moduleRecordClassesFor(array('kind' => 'update', 'object' => 'MyObject', 'class_file' => '/mymodule/class/myobject.class.php', 'access' => array('mymodule', 'mymodule_myobject', '', '')));
+		$this->assertSame(array('mymodule', 'mymodule_myobject', '', ''), $classes['MyObject']['access']);
+	}
+
+	/**
+	 * A module cannot declare again the file of a core class.
+	 *
+	 * @return void
+	 */
+	public function testModuleCannotRedeclareCoreClass()
+	{
+		$classes = $this->moduleRecordClassesFor(array('kind' => 'update', 'object' => 'Facture', 'class_file' => '/mymodule/class/facture.class.php', 'access' => array('mymodule', '', '')));
+
+		$this->assertSame(array(), $classes);
+	}
+
+	/**
+	 * Without an access check, or with an invalid class file, the class is not loaded.
+	 *
+	 * @return void
+	 */
+	public function testModuleRecordClassNeedsAccessAndModulePath()
+	{
+		$this->assertSame(array(), $this->moduleRecordClassesFor(array('kind' => 'update', 'object' => 'MyObject', 'class_file' => '/mymodule/class/myobject.class.php')));
+		$this->assertSame(array(), $this->moduleRecordClassesFor(array('kind' => 'update', 'object' => 'MyObject', 'class_file' => '/mymodule/../../conf/conf.php', 'access' => array('mymodule', '', ''))));
+		$this->assertSame(array(), $this->moduleRecordClassesFor(array('kind' => 'update', 'object' => 'MyObject', 'access' => array('mymodule', '', ''))));
 	}
 }
