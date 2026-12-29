@@ -1133,6 +1133,9 @@ if ($search_warehouse > 0) {
 if ($search_user) {
 	$param .= '&search_user='.urlencode($search_user);
 }
+if ($search_qty != '') {
+	$param .= '&search_qty='.urlencode($search_qty);
+}
 if ($idproduct > 0) {
 	$param .= '&idproduct='.urlencode((string) ($idproduct));
 }

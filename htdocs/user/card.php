@@ -368,6 +368,9 @@ if (empty($reshook)) {
 
 			$object->email = preg_replace('/\s+/', '', GETPOST("email", 'alphanohtml'));
 			$object->job = GETPOST("job", 'alphanohtml');
+			if (isModEnabled('hrm')) {
+				$object->fk_establishment = GETPOSTINT('fk_establishment');
+			}
 			$object->signature = GETPOST("signature", 'restricthtml');
 			// restricthtml may swap the value with the literal 'ErrorTooManyLinksIntoHTMLString'
 			// when the html exceeds MAIN_SECURITY_MAX_IMG_IN_HTML_CONTENT (see issue #27987).
@@ -584,6 +587,10 @@ if (empty($reshook)) {
 
 				$object->email = preg_replace('/\s+/', '', GETPOST("email", 'alphanohtml'));
 				$object->job = GETPOST("job", 'alphanohtml');
+				// Protection against deletion of the establishment while the field is not present in the form
+				if (isModEnabled('hrm') && GETPOSTISSET('fk_establishment')) {
+					$object->fk_establishment = GETPOSTINT('fk_establishment');
+				}
 				$object->signature = GETPOST("signature", 'restricthtml');
 				// restricthtml may swap the value with the literal 'ErrorTooManyLinksIntoHTMLString'
 				// when the html exceeds MAIN_SECURITY_MAX_IMG_IN_HTML_CONTENT (see issue #27987).
@@ -1646,6 +1653,15 @@ if ($action == 'create' || $action == 'adduserldap') {
 	print '<input class="maxwidth200 maxwidth150onsmartphone" type="text" name="job" value="'.dol_escape_htmltag(GETPOST('job', 'alphanohtml')).'">';
 	print '</td></tr>';
 
+	// Establishment
+	if (isModEnabled('hrm')) {
+		print '<tr><td>'.$form->textwithpicto($langs->trans("Establishment"), $langs->trans("EstablishmentUserHelp"), 1, 'help').'</td>';
+		print '<td>';
+		print img_picto('', 'establishment', 'class="pictofixedwidth"');
+		$form->selectEstablishments((string) GETPOSTINT('fk_establishment'), 'fk_establishment', 1, '', 1);
+		print '</td></tr>';
+	}
+
 	if ($permissiontoseesalary) {
 		$langs->load("salaries");
 
@@ -1946,6 +1962,22 @@ if ($action == 'create' || $action == 'adduserldap') {
 			print '<tr><td>'.$langs->trans("PostOrFunction").'</td>';
 			print '<td>'.dol_escape_htmltag($object->job).'</td>';
 			print '</tr>'."\n";
+
+			// Establishment
+			if (isModEnabled('hrm')) {
+				print '<tr><td>'.$form->textwithpicto($langs->trans("Establishment"), $langs->trans("EstablishmentUserHelp"), 1, 'help').'</td>';
+				print '<td>';
+				if ($object->fk_establishment > 0) {
+					require_once DOL_DOCUMENT_ROOT.'/hrm/class/establishment.class.php';
+					$establishmentstatic = new Establishment($db);
+					if ($establishmentstatic->fetch($object->fk_establishment) > 0) {
+						// The establishment card is restricted to admin users
+						print $establishmentstatic->getNomUrl(1, $user->admin ? '' : 'nolink');
+					}
+				}
+				print '</td>';
+				print '</tr>'."\n";
+			}
 
 			// Weeklyhours
 			print '<tr><td>'.$langs->trans("WeeklyHours").'</td>';
@@ -3323,6 +3355,19 @@ if ($action == 'create' || $action == 'adduserldap') {
 				print dol_escape_htmltag($object->job);
 			}
 			print '</td></tr>';
+
+			// Establishment
+			if (isModEnabled('hrm')) {
+				print '<tr><td>'.$form->textwithpicto($langs->trans("Establishment"), $langs->trans("EstablishmentUserHelp"), 1, 'help').'</td>';
+				print '<td>';
+				if ($permissiontoedit) {
+					print img_picto('', 'establishment', 'class="pictofixedwidth"');
+					$form->selectEstablishments((string) $object->fk_establishment, 'fk_establishment', 1, '', 1);
+				} else {
+					print dol_escape_htmltag((string) $object->label_establishment);
+				}
+				print '</td></tr>';
+			}
 
 			// Weeklyhours
 			print '<tr><td>'.$langs->trans("WeeklyHours").'</td>';
