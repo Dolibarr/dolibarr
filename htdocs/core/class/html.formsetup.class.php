@@ -798,8 +798,9 @@ class FormSetupItem
 
 		// Modify constant only if key was posted (avoid resetting key to the null value)
 		if ($this->type != 'title') {
-			$valueToSave = $this->fieldValue;
-			if (($this->type == 'password' || $this->type == 'genericpassword') && (string) $valueToSave !== '') {
+			$keyforproperty = $this->confKey;
+			$valueToSave = (string) $this->fieldValue;
+			if (($this->type == 'password' || $this->type == 'genericpassword') && $valueToSave !== '') {
 				// Encrypt password fields even when the constant name is not detected as sensitive.
 				include_once DOL_DOCUMENT_ROOT.'/core/lib/security.lib.php';
 				$valueToSave = dolEncrypt($valueToSave);
@@ -810,9 +811,9 @@ class FormSetupItem
 				return -1;
 			} else {
 				// Keep the plaintext value in memory when dolibarr_set_const() saved the encrypted value.
-				$globalValue = $conf->global->{$this->confKey} ?? null;
-				if ($result === 1 && $valueToSave !== $this->fieldValue && $globalValue === $valueToSave) {
-					$conf->global->{$this->confKey} = (string) $this->fieldValue;
+				$globalValue = $conf->global->$keyforproperty ?? null;
+				if ($result === 1 && $valueToSave !== (string) $this->fieldValue && $globalValue === $valueToSave) {
+					$conf->global->$keyforproperty = (string) $this->fieldValue;
 				}
 				return 1;
 			}
