@@ -228,7 +228,7 @@ foreach ($report->lines as $line) {
 			case 'refunds':
 			case 'credited':
 			case 'applied':
-				print price($line->{$key});
+				print price($line->$key);
 				break;
 			case 'pay.last_payment':
 				print dol_print_date($line->last_payment, 'day', 'tzserver');

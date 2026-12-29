@@ -5,6 +5,7 @@
  * Copyright (C) 2026		Anthony Damhet			<a.damhet@progiseize.fr>
  * Copyright (C) 2026		Nick Fragoulis
  * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
+ * Copyright (C) 2026		Clarisse Ferand			<clarisse.ferand@pichinov.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -1872,9 +1873,13 @@ function aiCheckCsrfToken($context = '')
  * The per-element list is cached for the life of the process: a change to the
  * personal_data flag is honored from the next request on.
  *
+ * '*' is an object whose element type is not known (the endpoint of an
+ * external module): the extrafields flagged as personal data on any element
+ * type are dropped.
+ *
  * @param DoliDB              $db          Database handler.
  * @param array<mixed>|mixed  $payload     Serialized API output (object or list of objects).
- * @param string              $elementtype Element type as used by ExtraFields (e.g. 'facture').
+ * @param string              $elementtype Element type as used by ExtraFields (e.g. 'facture'), or '*' for any.
  * @return array<mixed>|mixed Payload without personal-data extrafields.
  */
 function aiStripPersonalExtrafields($db, $payload, $elementtype)
@@ -1884,6 +1889,17 @@ function aiStripPersonalExtrafields($db, $payload, $elementtype)
 	}
 
 	static $cache = array();
+	if (!isset($cache[$elementtype]) && $elementtype === '*') {
+		global $conf;
+		$personal = array();
+		$sql = "SELECT DISTINCT name FROM ".$db->prefix()."extrafields";
+		$sql .= " WHERE personal_data = 1 AND entity IN (0, ".((int) $conf->entity).")";
+		$resql = $db->query($sql);
+		while ($resql && ($obj = $db->fetch_object($resql))) {
+			$personal[] = 'options_'.$obj->name;
+		}
+		$cache[$elementtype] = $personal;
+	}
 	if (!isset($cache[$elementtype])) {
 		require_once DOL_DOCUMENT_ROOT.'/core/class/extrafields.class.php';
 		$extrafields = new ExtraFields($db);
