@@ -2128,7 +2128,7 @@ if (empty($reshook)) {
 				setEventMessages($object->error, $object->errors, 'errors');
 			}
 		}
-	} elseif ($action == 'confirm_modif' && $usercancreate) {
+	} elseif ($action == 'confirm_modif' && $confirm == 'yes' && $usercancreate) {
 		// Go back to draft status
 		$idwarehouse = GETPOST('idwarehouse');
 
