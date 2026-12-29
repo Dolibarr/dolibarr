@@ -2091,6 +2091,8 @@ if (!$error && $action == 'createcreditnote' && $permissiontoadd) {
 
 	$objecttmp = new $objectclass($db);
 	if ($objecttmp->element == 'facture' || $objecttmp->element == 'invoice') {
+		'@phan-var-force Facture $objecttmp';
+		/** @var Facture $objecttmp */
 		$nbok = 0;
 		/** @var string[] $TMsg */
 		$TMsg = array();
