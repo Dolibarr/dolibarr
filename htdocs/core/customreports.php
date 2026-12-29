@@ -429,7 +429,7 @@ $sqlrestrictsoc = '';
 $fieldsoc = (!empty($object->element) && $object->element == 'societe') ? 'rowid' : (isset($object->fields['fk_soc']) ? 'fk_soc' : '');
 if ($fieldsoc && isModEnabled('societe') && !$user->hasRight('societe', 'client', 'voir')) {
 	$userids = getDolGlobalInt('MAIN_SEE_SUBORDINATES') ? $user->getAllChildIds(1) : array($user->id);
-	$sqlrestrictsoc = " AND (t.".$fieldsoc." IS NULL OR t.".$fieldsoc." IN (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc";
+	$sqlrestrictsoc = " AND (t.".$db->sanitize($fieldsoc)." IS NULL OR t.".$db->sanitize($fieldsoc)." IN (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc";
 	$sqlrestrictsoc .= " WHERE sc.fk_user IN (".$db->sanitize(implode(',', $userids)).")))";
 }
 
