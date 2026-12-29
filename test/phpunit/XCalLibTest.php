@@ -72,7 +72,7 @@ class XCalLibTest extends CommonClassTest
 			'r1' => array('uid' => '12', 'startdate' => 1792000000, 'summary' => $summary, 'desc' => $description, 'url' => $url,
 				'author' => 'me', 'category' => 'c]]>d', 'image' => 'https://example.org/i.png?a=1&b="2"'),
 		);
-		$file = tempnam(sys_get_temp_dir(), 'xcal');
+		$file = tempnam(self::getTempDir(), 'xcal');
 		$result = build_rssfile('rss', 'R&D <agenda>', 'D', $events, $file, '', 'https://example.org/feed?a=1&b=2', 'fr');
 		$this->assertEquals(1, $result);
 
@@ -155,7 +155,7 @@ class XCalLibTest extends CommonClassTest
 			'j1' => array('uid' => 'u2', 'type' => 'journal', 'startdate' => 1791000000, 'duration' => 0, 'enddate' => 0, 'summary' => 'Note', 'category' => '', 'priority' => 0,
 				'fulldayevent' => 0, 'location' => '', 'email' => '', 'url' => '', 'transparency' => '', 'desc' => 'x', 'created' => 0, 'modified' => 0),
 		);
-		$file = tempnam(sys_get_temp_dir(), 'xcal');
+		$file = tempnam(self::getTempDir(), 'xcal');
 		$result = build_calfile('ical', 'Agenda, test', 'Desc; x', $events, $file);
 		$this->assertEquals(2, $result);
 

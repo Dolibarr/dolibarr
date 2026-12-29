@@ -552,6 +552,9 @@ function resolveDns($hosttocheck)
 	// Resolve $hosttocheck to get the IP $iptocheck
 	if (function_exists('dns_get_record') && !getDolGlobalString('MAIN_DISABLE_DNS_GET_RECORD_FOR_IP_RESOLUTION')) {
 		try {
+			// dns_get_record() queries the DNS servers only (no /etc/hosts), and it fails as a whole, with the warning
+			// "A temporary server error occurred", as soon as one of its A or AAAA queries fails, which happens on a resolver
+			// whose cache has just expired. The resolver of the system is tried below when it gives no answer.
 			// A failed resolution (host not found, DNS server failure) raises a PHP warning, that we silence: the caller handles the "not resolved" case.
 			// The try/catch is still needed when an error handler converts warnings into exceptions (the @ does not prevent that).
 			$records = @dns_get_record($hosttocheck, DNS_A + DNS_AAAA);
@@ -564,10 +567,11 @@ function resolveDns($hosttocheck)
 		} catch (Exception $e) {
 			// Nothing done
 		}
-	} elseif (function_exists('gethostbyname')) {	// resolve only ipv4
-		$iptocheck = gethostbyname($hosttocheck);
-	} else {
-		$iptocheck = $hosttocheck;
+	}
+
+	// dns_get_record() disabled, not available or without answer: use the resolver of the system (resolve only ipv4)
+	if ($iptocheck === null && function_exists('gethostbyname')) {
+		$iptocheck = gethostbyname($hosttocheck);	// Returns $hosttocheck unchanged if resolution fails
 	}
 
 	if ($iptocheck === null) {

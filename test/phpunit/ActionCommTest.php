@@ -229,6 +229,65 @@ class ActionCommTest extends CommonClassTest
 	}
 
 	/**
+	 * testActionCommUpdateLinkedObject
+	 *
+	 * Checks that an empty link is preserved unless removal is explicitly requested.
+	 *
+	 * @return void
+	 */
+	public function testActionCommUpdateLinkedObject()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$localobject = new ActionComm($db);
+		$localobject->type_code = 'AC_OTH';
+		$localobject->label = 'Event used to check the linked object update';
+		$localobject->datep = dol_now();
+		$localobject->datef = $localobject->datep;
+		$localobject->percentage = -1;
+		$localobject->authorid = $user->id;
+		$localobject->userownerid = $user->id;
+		$localobject->fk_element = 12345;
+		$localobject->elementid = 12345;
+		$localobject->elementtype = 'order';
+
+		$id = 0;
+		try {
+			$id = $localobject->create($user);
+			$this->assertGreaterThan(0, $id, 'the event could not be created: '.$localobject->error.' '.implode(' ', $localobject->errors));
+
+			$localobject->fetch($id);
+			$localobject->label = 'Updated without unlinking';
+			$localobject->fk_element = 0;
+			$localobject->elementid = 0;
+			$result = $localobject->update($user);
+			$this->assertGreaterThan(0, $result, 'the event could not be updated: '.$localobject->error.' '.implode(' ', $localobject->errors));
+
+			$fetched = new ActionComm($db);
+			$fetched->fetch($id);
+			$this->assertSame(12345, (int) $fetched->fk_element, 'update() erased the linked object without an explicit unlink request');
+			$this->assertSame('order', $fetched->elementtype, 'update() erased the linked object type without an explicit unlink request');
+
+			$localobject->context['actioncomm_unlink_element'] = 1;
+			$result = $localobject->update($user);
+			$this->assertGreaterThan(0, $result, 'the explicit unlink could not be saved: '.$localobject->error.' '.implode(' ', $localobject->errors));
+
+			$fetched->fetch($id);
+			$this->assertSame(0, (int) $fetched->fk_element, 'the explicit unlink did not clear the linked object');
+			$this->assertSame('', (string) $fetched->elementtype, 'the explicit unlink did not clear the linked object type');
+		} finally {
+			if ($id > 0) {
+				$localobject->fetch($id);
+				$localobject->delete($user);
+			}
+		}
+	}
+
+	/**
 	 * testActionCommDelete
 	 *
 	 * @param   int $id         Id of action comm

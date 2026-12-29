@@ -726,8 +726,8 @@ class pdf_cornas extends ModelePDFSuppliersOrders
 
 					$localtax1ligne = $object->lines[$i]->total_localtax1;
 					$localtax2ligne = $object->lines[$i]->total_localtax2;
-					$localtax1_rate = $object->lines[$i]->localtax1_tx;
-					$localtax2_rate = $object->lines[$i]->localtax2_tx;
+					$localtax1_rate = (string) $object->lines[$i]->localtax1_tx;
+					$localtax2_rate = (string) $object->lines[$i]->localtax2_tx;
 					$localtax1_type = $object->lines[$i]->localtax1_type;
 					$localtax2_type = $object->lines[$i]->localtax2_type;
 

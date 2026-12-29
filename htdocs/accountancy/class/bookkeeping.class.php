@@ -2098,7 +2098,7 @@ class BookKeeping extends CommonObject
 	 *
 	 * @param int $piecenum Accounting document to get
 	 * @param string $mode Mode
-	 * @return int Return integer <0 if KO, >0 if OK
+	 * @return int Return integer <0 if KO, 0 if not found, >0 if OK
 	 */
 	public function fetchPerMvt($piecenum, $mode = '')
 	{
@@ -2118,6 +2118,10 @@ class BookKeeping extends CommonObject
 		$result = $this->db->query($sql);
 		if ($result) {
 			$obj = $this->db->fetch_object($result);
+			$this->db->free($result);
+			if (!$obj) {
+				return 0;
+			}
 
 			$this->piece_num = $obj->piece_num;
 			$this->ref = $obj->ref;
@@ -2930,7 +2934,8 @@ class BookKeeping extends CommonObject
 				while ($obj = $this->db->fetch_object($resql)) {
 					$date_start = $this->db->jdate($obj->date_start);
 					$date_end_base = $this->db->jdate($obj->date_end);
-					$date_end = dol_get_last_hour($date_end_base);
+					// A fiscal period may have no end date (open period)
+					$date_end = ($date_end_base === '' ? '' : dol_get_last_hour($date_end_base));
 					$list[] = array(
 						'date_start' => $date_start,
 						'date_end' => $date_end,
@@ -2956,7 +2961,8 @@ class BookKeeping extends CommonObject
 				while ($obj = $this->db->fetch_object($resql)) {
 					$date_start = $this->db->jdate($obj->date_start);
 					$date_end_base = $this->db->jdate($obj->date_end);
-					$date_end = dol_get_last_hour($date_end_base);
+					// A fiscal period may have no end date (open period)
+					$date_end = ($date_end_base === '' ? '' : dol_get_last_hour($date_end_base));
 
 					$list[] = array(
 						'date_start' => $date_start,

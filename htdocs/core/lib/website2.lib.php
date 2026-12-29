@@ -212,16 +212,17 @@ function dolSavePageContent($filetpl, Website $object, WebsitePage $objectpage, 
 		// If a language was forced on page, we use it, else we use the lang of visitor else the lang of web site
 		$tplcontent .= '<html'.($objectpage->lang ? ' lang="'.preg_replace('/[^a-z]/i', '', substr($objectpage->lang, 0, 2)).'"' : '<?php echo $weblangs->shortlang ? \' lang="\'.$weblangs->shortlang.\'"\' : \'\' ?>').'>'."\n";
 		$tplcontent .= '<head>'."\n";
-		$tplcontent .= '<title>'.dol_string_nohtmltag($objectpage->title, 1, 'UTF-8').'</title>'."\n";
+		$tplcontent .= '<title>'.dol_escape_htmltag(dol_string_nohtmltag($objectpage->title, 1, 'UTF-8')).'</title>'."\n";
 		$tplcontent .= '<meta charset="utf-8">'."\n";
 		$tplcontent .= '<meta http-equiv="content-type" content="text/html; charset=utf-8" />'."\n";
 		$tplcontent .= '<meta name="robots" content="'.($objectpage->index ? 'index' : 'noindex').', '.($objectpage->follow ? 'follow' : 'nofollow').'" />'."\n";
 		$tplcontent .= '<meta name="viewport" content="width=device-width, initial-scale=1.0">'."\n";
-		$tplcontent .= '<meta name="keywords" content="'.dol_string_nohtmltag($objectpage->keywords, 1, 'UTF-8').'" />'."\n";
-		$tplcontent .= '<meta name="title" content="'.dol_string_nohtmltag($objectpage->title, 1, 'UTF-8').'" />'."\n";
-		$tplcontent .= '<meta name="description" content="'.dol_string_nohtmltag($objectpage->description, 1, 'UTF-8').'" />'."\n";
+		$tplcontent .= '<meta name="keywords" content="'.dol_escape_htmltag(dol_string_nohtmltag($objectpage->keywords, 1, 'UTF-8')).'" />'."\n";
+		$tplcontent .= '<meta name="title" content="'.dol_escape_htmltag(dol_string_nohtmltag($objectpage->title, 1, 'UTF-8')).'" />'."\n";
+		$tplcontent .= '<meta name="description" content="'.dol_escape_htmltag(dol_string_nohtmltag($objectpage->description, 1, 'UTF-8')).'" />'."\n";
 		$tplcontent .= '<meta name="generator" content="'.DOL_APPLICATION_TITLE.' '.DOL_VERSION.' (https://www.dolibarr.org)" />'."\n";
-		$tplcontent .= '<meta name="dolibarr:pageid" content="'.((int) $objectpage->id).'" />'."\n";
+		$tplcontent .= '<meta name="dolibarr:websiteid" content="'.((int) $object->id).'" />'."\n";
+		$tplcontent .= '<meta name="dolibarr:websitepageid" content="'.((int) $objectpage->id).'" />'."\n";
 
 		// Add favicon if not already done in htmlheader
 		$htmldeaderindestdir = dol_sanitizePathName($conf->website->dir_temp.'/'.$object->ref.'/containers/htmlheader.html');

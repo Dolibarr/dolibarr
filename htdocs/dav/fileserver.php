@@ -79,7 +79,7 @@ if (empty($conf->dav->enabled)) {
 // Restrict API to some IPs
 if (getDolGlobalString('DAV_RESTRICT_ON_IP')) {
 	$allowedip = explode(' ', getDolGlobalString('DAV_RESTRICT_ON_IP'));
-	$ipremote = getUserRemoteIP();
+	$ipremote = getUserRemoteIP(1);	// Trusted mode so the IP can not be forged by a X-Forwarded-For header
 	if (!in_array($ipremote, $allowedip)) {
 		dol_syslog('Remote ip is '.$ipremote.', not into list ' . getDolGlobalString('DAV_RESTRICT_ON_IP'));
 		print 'DAV not allowed from the IP '.$ipremote;
@@ -208,7 +208,13 @@ if (getDolGlobalString('DAV_ALLOW_PUBLIC_DIR')) {
 $nodes[] = new \Sabre\DAV\FS\Directory($privateDir);
 // ECM dir
 if (isModEnabled('ecm') && getDolGlobalString('DAV_ALLOW_ECM_DIR')) {
-	$nodes[] = new \Sabre\DAV\FS\Directory($ecmDir);
+	// Check ECM rights like the ECM web interface does: read for read methods, upload for write methods
+	$ecmpermissiontoread = $user->hasRight('ecm', 'read');
+	$ecmpermissiontoupload = $user->hasRight('ecm', 'upload');
+	$readmethod = in_array($_SERVER['REQUEST_METHOD'], array('GET', 'HEAD', 'OPTIONS', 'PROPFIND'));
+	if (($readmethod && $ecmpermissiontoread) || (!$readmethod && $ecmpermissiontoread && $ecmpermissiontoupload)) {
+		$nodes[] = new \Sabre\DAV\FS\Directory($ecmDir);
+	}
 }
 
 

@@ -489,7 +489,7 @@ if ($object->id > 0) {
 			$adh->ref = $adh->getFullName($langs);
 			print $adh->getNomUrl(1);
 		} else {
-			print $langs->trans("ThirdpartyNotLinkedToMember");
+			print '<span class="opacitymedium hideonsmartphone">'.$langs->trans("ThirdpartyNotLinkedToMember").'</span>';
 		}
 		print '</td>';
 		print "</tr>\n";
@@ -650,7 +650,9 @@ if ($object->id > 0) {
 		print '<div class="div-table-responsive-no-min">';
 		print '<table class="noborder centpercent lastrecordtable">';
 		print '<tr class="liste_titre'.(($num == 0) ? ' nobottom' : '').'">';
-		print '<td colspan="2">'.$langs->trans("ProductsAndServices").'</td><td class="right" colspan="2">';
+		// On smartphone, the right cell shows only a badge, so the title can use 3 columns to stay on 1 line
+		$colspantitle = (empty($conf->dol_optimize_smallscreen) ? 2 : 3);
+		print '<td colspan="'.$colspantitle.'">'.$langs->trans("ProductsAndServices").'</td><td class="right" colspan="'.(4 - $colspantitle).'">';
 		print '<a class="notasortlink" href="'.DOL_URL_ROOT.'/fourn/product/list.php?fourn_id='.$object->id.'"><span class="hideonsmartphone">'.$langs->trans("AllProductReferencesOfSupplier").'</span><span class="badge marginleftonlyshort">'.$object->nbOfProductRefs().'</span>';
 		print '</a></td></tr>';
 

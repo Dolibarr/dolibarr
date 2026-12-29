@@ -68,7 +68,7 @@ class Proposals extends DolibarrApi
 	 *
 	 * @since	5.0.0	Initial implementation
 	 *
-	 * @param   int         $id				ID of commercial proposal
+	 * @param   int         $id				ID of commercial proposal (use 0 to get a specimen record)
 	 * @param   int         $contact_list	0: Returned array of contacts/addresses contains all properties, 1: Return array contains just id
 	 * @return  Object						Object with cleaned properties
 	 *
@@ -137,10 +137,14 @@ class Proposals extends DolibarrApi
 		if (!DolibarrApiAccess::$user->hasRight('propal', 'lire')) {
 			throw new RestException(403);
 		}
-		if (empty($id) && empty($ref) && empty($ref_ext)) {
-			throw new RestException(400, 'No ID or Ref provided');
+		if ($id == 0 && $ref == '' && $ref_ext == '') {
+			$result = $this->propal->initAsSpecimen();
+		} else {
+			if (empty($id) && empty($ref) && empty($ref_ext)) {
+				throw new RestException(400, 'No ID or Ref provided');
+			}
+			$result = $this->propal->fetch($id, $ref, $ref_ext);
 		}
-		$result = $this->propal->fetch($id, $ref, $ref_ext);
 		if (!$result) {
 			throw new RestException(404, 'Commercial Proposal not found');
 		}
@@ -941,6 +945,19 @@ class Proposals extends DolibarrApi
 					$this->propal->array_options[$index] = $this->_checkValExtrafieldsForAPI($index, $val, $this->propal);
 				}
 				continue;
+			}
+
+
+			if ($field == 'socid' && (int) $value > 0) {
+				$new_socid = (int) $value;
+				$thirdpartytmp = new Societe($this->db);
+				$new_thirdparty_result = $thirdpartytmp->fetch($new_socid);
+				if ($new_thirdparty_result < 1) {
+					throw new RestException(404, 'Thirdparty with id='.$new_socid.' not found or not allowed');
+				}
+				if (!DolibarrApi::_checkAccessToResource('societe', $new_socid)) {
+					throw new RestException(403, 'Access to new thirdparty='.$new_socid.' is not allowed for login '.DolibarrApiAccess::$user->login);
+				}
 			}
 
 			$this->propal->$field = $this->_checkValForAPI($field, $value, $this->propal);

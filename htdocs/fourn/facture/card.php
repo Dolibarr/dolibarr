@@ -379,10 +379,25 @@ if (empty($reshook)) {
 		$discount = new DiscountAbsolute($db);
 		$result = $discount->fetch(GETPOSTINT("discountid"));
 		if ($result > 0 && $object->id > 0 && $discount->fk_invoice_supplier == $object->id) {	// The credit note must be linked to this invoice
-			$discount->unlink_invoice();
-			$object->fetch($id);
-			if ($object->paye == 1 && (float) $object->getRemainToPay() > 0) {
-				$object->setUnpaid($user);
+			$db->begin();
+
+			$result = $discount->unlink_invoice();
+			if ($result < 0) {
+				$error++;
+				setEventMessages($discount->error, $discount->errors, 'errors');
+			}
+			if (!$error && $object->paye == 1 && (float) $object->getRemainToPay() > 0) {
+				$result = $object->setUnpaid($user);
+				if ($result < 0) {
+					$error++;
+					setEventMessages($object->error, $object->errors, 'errors');
+				}
+			}
+
+			if (!$error) {
+				$db->commit();
+			} else {
+				$db->rollback();
 			}
 		} else {
 			setEventMessages($langs->trans("ErrorRecordNotFound"), null, 'errors');
@@ -545,7 +560,7 @@ if (empty($reshook)) {
 		}
 	} elseif ($action == 'setdatef' && $usercancreate) {
 		$newdate = dol_mktime(0, 0, 0, GETPOSTINT('datefmonth'), GETPOSTINT('datefday'), GETPOSTINT('datefyear'), 'tzserver');
-		if ($newdate > (dol_now('tzuserrel') + getDolGlobalInt('INVOICE_MAX_FUTURE_DELAY'))) {
+		if ($newdate > (dol_now() + getDolGlobalInt('INVOICE_MAX_FUTURE_DELAY'))) {
 			if (!getDolGlobalString('INVOICE_MAX_FUTURE_DELAY')) {
 				setEventMessages($langs->trans("WarningInvoiceDateInFuture"), null, 'warnings');
 			} else {
@@ -1156,7 +1171,7 @@ if (empty($reshook)) {
 				$action = 'create';
 				//$_GET['socid'] = $_POST['socid'];
 				$error++;
-			} elseif ($dateinvoice > (dol_get_last_hour(dol_now('tzuserrel')) + getDolGlobalInt('INVOICE_MAX_FUTURE_DELAY'))) {
+			} elseif ($dateinvoice > (dol_get_last_hour(dol_now(), 'tzserver') + getDolGlobalInt('INVOICE_MAX_FUTURE_DELAY'))) {
 				$error++;
 				setEventMessages($langs->trans("ErrorDateIsInFuture"), null, 'errors');
 				$action = 'create';
@@ -1226,7 +1241,7 @@ if (empty($reshook)) {
 				$action = 'create';
 				//$_GET['socid'] = $_POST['socid'];
 				$error++;
-			} elseif ($dateinvoice > (dol_get_last_hour(dol_now('tzuserrel')) + getDolGlobalInt('INVOICE_MAX_FUTURE_DELAY'))) {
+			} elseif ($dateinvoice > (dol_get_last_hour(dol_now(), 'tzserver') + getDolGlobalInt('INVOICE_MAX_FUTURE_DELAY'))) {
 				$error++;
 				setEventMessages($langs->trans("ErrorDateIsInFuture"), null, 'errors');
 				$action = 'create';
@@ -1307,6 +1322,7 @@ if (empty($reshook)) {
 							$line->total_ttc = -$line->total_ttc;
 							$line->total_localtax1 = -$line->total_localtax1;
 							$line->total_localtax2 = -$line->total_localtax2;
+							$line->multicurrency_subprice = -$line->multicurrency_subprice;
 							$line->multicurrency_total_ht = -$line->multicurrency_total_ht;
 							$line->multicurrency_total_tva = -$line->multicurrency_total_tva;
 							$line->multicurrency_total_ttc = -$line->multicurrency_total_ttc;
@@ -1363,7 +1379,7 @@ if (empty($reshook)) {
 				$error++;
 				setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("Date")), null, 'errors');
 				$action = 'create';
-			} elseif ($dateinvoice > (dol_get_last_hour(dol_now('tzuserrel')) + getDolGlobalInt('INVOICE_MAX_FUTURE_DELAY'))) {
+			} elseif ($dateinvoice > (dol_get_last_hour(dol_now(), 'tzserver') + getDolGlobalInt('INVOICE_MAX_FUTURE_DELAY'))) {
 				$error++;
 				setEventMessages($langs->trans("ErrorDateIsInFuture"), null, 'errors');
 				$action = 'create';
@@ -1418,7 +1434,7 @@ if (empty($reshook)) {
 				$action = 'create';
 				//$_GET['socid'] = $_POST['socid'];
 				$error++;
-			} elseif ($dateinvoice > (dol_get_last_hour(dol_now('tzuserrel')) + getDolGlobalInt('INVOICE_MAX_FUTURE_DELAY'))) {
+			} elseif ($dateinvoice > (dol_get_last_hour(dol_now(), 'tzserver') + getDolGlobalInt('INVOICE_MAX_FUTURE_DELAY'))) {
 				$error++;
 				setEventMessages($langs->trans("ErrorDateIsInFuture"), null, 'errors');
 				$action = 'create';
@@ -1468,6 +1484,12 @@ if (empty($reshook)) {
 				// Auto calculation of date due if not filled by user
 				if (empty($object->date_echeance)) {
 					$object->date_echeance = $object->calculate_date_lim_reglement();
+					if (is_string($object->date_echeance) && !is_numeric($object->date_echeance)) {
+						// The payment term returned an error message instead of a date
+						$langs->load('errors');
+						$object->error = $langs->trans('ErrorPaymentTermCannotComputeDueDate');
+						$error++;
+					}
 				}
 
 				$object->fetch_thirdparty();
@@ -2015,6 +2037,7 @@ if (empty($reshook)) {
 	} elseif ($action == 'addline' && GETPOST('submitforalllines', 'aZ09') && GETPOST('vatforalllines', 'alpha') != '' && $usercancreate) {
 		// Define vat_rate
 		$vat_rate = (GETPOST('vatforalllines') ? GETPOST('vatforalllines') : 0);
+		$npr = (preg_match('/\*/', GETPOST('vatforalllines', 'alpha')) ? 0x01 : 0);
 		$vat_rate = str_replace('*', '', $vat_rate);
 		$localtax1_rate = get_localtax($vat_rate, 1, $object->thirdparty, $mysoc);
 		$localtax2_rate = get_localtax($vat_rate, 2, $object->thirdparty, $mysoc);
@@ -2022,7 +2045,7 @@ if (empty($reshook)) {
 			// Preserve the original entry mode of the line so the total is not drifted by rounding.
 			$line_price_base_type = $line->getPriceBaseType();
 			$line_pu = ($line_price_base_type === 'TTC') ? (float) $line->subprice_ttc : (float) $line->subprice;
-			$result = $object->updateline($line->id, $line->desc, $line_pu, $vat_rate, $localtax1_rate, $localtax2_rate, $line->qty, $line->fk_product, $line_price_base_type, $line->info_bits, $line->product_type, $line->remise_percent, 0, $line->date_start, $line->date_end, $line->array_options, $line->fk_unit, $line->multicurrency_subprice, $line->ref_supplier, $line->rang);
+			$result = $object->updateline($line->id, $line->desc, $line_pu, $vat_rate, $localtax1_rate, $localtax2_rate, $line->qty, $line->fk_product, $line_price_base_type, ($line->info_bits & ~0x01) | $npr, $line->product_type, $line->remise_percent, 0, $line->date_start, $line->date_end, $line->array_options, $line->fk_unit, $line->multicurrency_subprice, $line->ref_supplier, $line->rang);
 		}
 	} elseif ($action == 'addline' && $usercancreate) {
 		// Add a product line
@@ -2131,7 +2154,7 @@ if (empty($reshook)) {
 		}
 
 		if (!$error && isModEnabled('variants') && $prod_entry_mode != 'free') {
-			if ($combinations = GETPOST('combinations', 'array:alphanohtml')) {
+			if ($combinations = array_filter(GETPOST('combinations', 'array:alphanohtml'))) {
 				//Check if there is a product with the given combination
 				$prodcomb = new ProductCombination($db);
 
@@ -2169,10 +2192,22 @@ if (empty($reshook)) {
 					$productsupplier->get_buyprice(0, -1, $idprod, 'none', $fksoctosearch); // We force qty to -1 to be sure to find if a supplier price exist
 				}
 			} elseif (GETPOSTINT('idprodfournprice') > 0) {  // Should be an int at this point
-				$qtytosearch = (float) $qty; // Just to see if a price exists for the quantity. Not used to found vat.
+				$qtytosearch = (float) $qty; // Requested quantity, used for the warning below. Not used to found vat.
 				//$qtytosearch=-1;	       // We force qty to -1 to be sure to find if a supplier price exist
-				$idprod = $productsupplier->get_buyprice(GETPOSTINT('idprodfournprice'), $qtytosearch);
-				$res = $productsupplier->fetch($idprod);
+				// Load the product and the supplier of the selected price first. Without them, get_buyprice() falls back
+				// to a search with no product and no supplier filter and can return a price of another product.
+				// Search is forced with qty -1 so the selected price is used even below its minimum quantity, with a
+				// non-blocking warning: the supplier minimum quantity must not block the line on the cards.
+				$tmpprodfourn = new ProductFournisseur($db);
+				if ($tmpprodfourn->fetch_product_fournisseur_price(GETPOSTINT('idprodfournprice')) > 0) {
+					$idprod = $productsupplier->get_buyprice(GETPOSTINT('idprodfournprice'), -1, $tmpprodfourn->product_id, 'none', $tmpprodfourn->fourn_id);
+					if ($idprod > 0 && $qtytosearch > 0 && $qtytosearch < (float) $productsupplier->fourn_qty) {
+						setEventMessages($langs->trans("WarningQtyTooLowForThisSupplier"), null, 'warnings');
+					}
+					$res = $productsupplier->fetch($idprod);
+				} else {
+					$idprod = -99;
+				}
 			}
 
 			if ($idprod > 0) {
@@ -2406,7 +2441,7 @@ if (empty($reshook)) {
 
 		if (!$ventilExportCompta) {
 			// We verify that no payment was done
-			if ($resteapayer == price2num($object->total_ttc, 'MT', 1) && $object->status == FactureFournisseur::STATUS_VALIDATED) {
+			if ((getDolGlobalString('SUPPLIER_INVOICE_CAN_BE_EDITED_EVEN_IF_PAYMENT_DONE') || $resteapayer == price2num($object->total_ttc, 'MT', 1)) && $object->status == FactureFournisseur::STATUS_VALIDATED) {
 				$idwarehouse = GETPOST('idwarehouse');
 
 				$object->fetch_thirdparty();
@@ -3676,7 +3711,7 @@ if ($action == 'create') {
 			}
 
 			// Create a form table
-			$formquestion = array('text' => $langs->trans("ConfirmClassifyPaidPartiallyQuestion"), 0 => array('type' => 'radio', 'name' => 'close_code', 'label' => $langs->trans("Reason"), 'values' => $arrayreasons), 1 => array('type' => 'text', 'name' => 'close_note', 'label' => $langs->trans("Comment"), 'value' => '', 'morecss' => 'minwidth300'));
+			$formquestion = array('text' => $langs->trans("ConfirmClassifyPaidPartiallyQuestion"), 0 => array('type' => 'radio', 'name' => 'close_code', 'label' => $langs->trans("Reason"), 'values' => $arrayreasons), 1 => array('type' => 'text', 'name' => 'close_note', 'moreattr' => 'maxlength="128"', 'label' => $langs->trans("Comment"), 'value' => '', 'morecss' => 'minwidth300'));
 			// Incomplete payment. We ask if the reason is discount or other
 			$formconfirm = $form->formconfirm($_SERVER["PHP_SELF"].'?facid='.$object->id, $langs->trans('ClassifyPaid'), $langs->trans('ConfirmClassifyPaidPartially', $object->ref), 'confirm_paid_partially', $formquestion, "yes", 1, 310);
 		}
@@ -3697,7 +3732,7 @@ if ($action == 'create') {
 			$arrayreasons[$close[2]['code']] = $close[2]['reason'];
 
 			// Create a form table
-			$formquestion = array('text' => $langs->trans("ConfirmCancelBillQuestion"), 0 => array('type' => 'radio', 'name' => 'close_code', 'label' => $langs->trans("Reason"), 'values' => $arrayreasons), 1 => array('type' => 'text', 'name' => 'close_note', 'label' => $langs->trans("Comment"), 'value' => '', 'morecss' => 'minwidth300'));
+			$formquestion = array('text' => $langs->trans("ConfirmCancelBillQuestion"), 0 => array('type' => 'radio', 'name' => 'close_code', 'label' => $langs->trans("Reason"), 'values' => $arrayreasons), 1 => array('type' => 'text', 'name' => 'close_note', 'moreattr' => 'maxlength="128"', 'label' => $langs->trans("Comment"), 'value' => '', 'morecss' => 'minwidth300'));
 
 			$formconfirm = $form->formconfirm($_SERVER['PHP_SELF'].'?id='.$object->id, $langs->trans('CancelBill'), $langs->trans('ConfirmCancelBill', $object->ref), 'confirm_canceled', $formquestion, "yes", 1, 280);
 		}
@@ -4672,7 +4707,7 @@ if ($action == 'create') {
 
 					$url_button[] = array(
 						'lang' => 'subtotals',
-						'enabled' => true,
+						'enabled' => (bool) getDolGlobalString('SUBTOTAL_TITLE_'.strtoupper($object->element)),
 						'perm' => (bool) $usercancreate,
 						'label' => $langs->trans('AddTitleLine'),
 						'url' => dolBuildUrl('/fourn/facture/card.php', ['id' => $object->id, 'action' => 'add_title_line'], true)
@@ -4680,7 +4715,7 @@ if ($action == 'create') {
 
 					$url_button[] = array(
 						'lang' => 'subtotals',
-						'enabled' => true,
+						'enabled' => (bool) getDolGlobalString('SUBTOTAL_'.strtoupper($object->element)),
 						'perm' => (bool) $usercancreate,
 						'label' => $langs->trans('AddSubtotalLine'),
 						'url' => dolBuildUrl('/fourn/facture/card.php', ['id' => $object->id, 'action' => 'add_subtotal_line'], true)
@@ -4688,7 +4723,7 @@ if ($action == 'create') {
 
 					$url_button[] = array(
 						'lang' => 'subtotals',
-						'enabled' => true,
+						'enabled' => (bool) getDolGlobalString('SUBTOTAL_TEXT_'.strtoupper($object->element)),
 						'perm' => (bool) $usercancreate,
 						'label' => $langs->trans('AddTextLine'),
 						'url' => dolBuildUrl($_SERVER['PHP_SELF'], ['id' => $object->id, 'action' => 'add_text_line'], true)
@@ -4697,7 +4732,7 @@ if ($action == 'create') {
 					print dolGetButtonAction('', $langs->trans('SubTotal'), 'default', $url_button, '', true);
 				}
 				// Modify a validated invoice with no payments
-				if ($object->status == FactureFournisseur::STATUS_VALIDATED && $action != 'confirm_edit' && $object->getSommePaiement() == 0 && $usercancreate) {
+				if ($object->status == FactureFournisseur::STATUS_VALIDATED && $action != 'confirm_edit' && (getDolGlobalString('SUPPLIER_INVOICE_CAN_BE_EDITED_EVEN_IF_PAYMENT_DONE') || $object->getSommePaiement() == 0) && $usercancreate) {
 					// We check if lines of invoice are not already transferred into accountancy
 					$ventilExportCompta = $object->getVentilExportCompta(); // Should be 0 since the sum of payments are zero. But we keep the protection.
 

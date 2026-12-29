@@ -546,7 +546,7 @@ class SupplierProposal extends CommonObject
 		$txlocaltax1 = price2num($txlocaltax1);
 		$txlocaltax2 = price2num($txlocaltax2);
 		$pa_ht = price2num($pa_ht);
-		if ($price_base_type == 'HT') {
+		if ($price_base_type != 'TTC') {
 			$pu = $pu_ht;
 		} else {
 			$pu = $pu_ttc;
@@ -824,6 +824,11 @@ class SupplierProposal extends CommonObject
 	public function updateline($rowid, $pu, $qty, $remise_percent, $txtva, $txlocaltax1 = 0, $txlocaltax2 = 0, $desc = '', $price_base_type = 'HT', $info_bits = 0, $special_code = 0, $fk_parent_line = 0, $skip_update_total = 0, $fk_fournprice = 0, $pa_ht = 0, $label = '', $type = 0, $array_options = [], $ref_supplier = '', $fk_unit = 0, $pu_ht_devise = 0)
 	{
 		global $mysoc, $langs;
+
+		if (!$this->isLineOfObject($rowid)) {
+			$this->error = 'ErrorLineIDDoesNotMatchWithObjectID';
+			return -1;
+		}
 
 		if (!$this->isLineOfObject($rowid)) {
 			$this->error = 'ErrorLineIDDoesNotMatchWithObjectID';

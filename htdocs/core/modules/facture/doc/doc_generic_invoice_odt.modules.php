@@ -194,7 +194,7 @@ class doc_generic_invoice_odt extends ModelePDFFactures
 		if ($maxmin > 0) {
 			$texte .= '<input type="hidden" name="MAX_FILE_SIZE" value="'.($maxmin * 1024).'">';	// MAX_FILE_SIZE must precede the field type=file
 		}
-		$texte .= ' <input type="file" name="uploadfile">';
+		$texte .= ' <input type="file" class="maxwidthinputfileonsmartphone" name="uploadfile">';
 		$texte .= '<input type="hidden" value="FACTURE_ADDON_PDF_ODT_PATH" name="keyforuploaddir">';
 		$texte .= '<input type="submit" class="button smallpaddingimp reposition" value="'.dol_escape_htmltag($langs->trans("Upload")).'" name="upload">';
 		$texte .= '</div>';
@@ -553,7 +553,7 @@ class doc_generic_invoice_odt extends ModelePDFFactures
 				// Write new file
 				if (getDolGlobalString('MAIN_ODT_AS_PDF')) {
 					try {
-						$odfHandler->exportAsAttachedPDF($file);
+						$odfHandler->exportAsAttachedPDF($file, 0);
 					} catch (Exception $e) {
 						$this->error = $e->getMessage();
 						dol_syslog($e->getMessage(), LOG_INFO);
@@ -571,11 +571,18 @@ class doc_generic_invoice_odt extends ModelePDFFactures
 				$parameters = array('odfHandler' => &$odfHandler, 'file' => $file, 'object' => $object, 'outputlangs' => $outputlangs, 'substitutionarray' => &$tmparray);
 				$reshook = $hookmanager->executeHooks('afterODTCreation', $parameters, $this, $action); // Note that $action and $object may have been modified by some hooks
 
-				dolChmod($file);
+				$documentfile = $file;
+				if (getDolGlobalString('MAIN_ODT_AS_PDF') && getDolGlobalString('MAIN_ODT_AS_PDF_DEL_SOURCE') && !dol_is_file($file)) {
+					$pdffile = $dir.'/'.pathinfo($file, PATHINFO_FILENAME).'.pdf';
+					if (dol_is_file($pdffile)) {
+						$documentfile = $pdffile;
+					}
+				}
+				dolChmod($documentfile);
 
 				$odfHandler = null; // Destroy object
 
-				$this->result = array('fullpath' => $file);
+				$this->result = array('fullpath' => $documentfile);
 
 				return 1; // Success
 			} else {

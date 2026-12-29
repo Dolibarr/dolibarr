@@ -155,7 +155,7 @@ function tax_get_situation_ratio($db, $lineid)
  *  @param  int			 $y           	Year
  *  @param  int|''		 $date_start  	Start date
  *  @param  int|''		 $date_end    	End date
- *  @param  int			 $modetax     	Not used
+ *  @param  int			 $modetax     	Tax mode (1 = VAT on debits, expense lines counted once)
  *  @param  'sell'|'buy' $direction     'sell' or 'buy'
  *  @param  int<0,12>	 $m				Month
  *  @param  int<0,4>	 $q           	Quarter
@@ -670,7 +670,16 @@ function tax_by_thirdparty($type, $db, $y, $date_start, $date_end, $modetax, $di
 		if ($resql) {
 			$company_id = -1;
 			$oldrowid = '';
+			$seenexpenselines = array();
 			while ($assoc = $db->fetch_array($resql)) {
+				if ($modetax == 1) {
+					// VAT on debits: the join returns one row per payment, but each
+					// expense line must be counted only once (no payment prorating).
+					if (isset($seenexpenselines[$assoc['rowid']])) {
+						continue;
+					}
+					$seenexpenselines[$assoc['rowid']] = 1;
+				}
 				$assoc['company_id'] = 'userid_'.((int) $assoc['fk_user_author']);
 				if (!isset($list[$assoc['company_id']]['totalht'])) {
 					$list[$assoc['company_id']]['totalht'] = 0;
@@ -758,7 +767,7 @@ function tax_by_thirdparty($type, $db, $y, $date_start, $date_end, $modetax, $di
  *  @param  int<0,4>	 $q           	Quarter
  *  @param  int|''		 $date_start  	Start date
  *  @param  int|''		 $date_end    	End date
- *  @param  int			 $modetax     	Not used
+ *  @param  int			 $modetax     	Tax mode (1 = VAT on debits, expense lines counted once)
  *  @param  'sell'|'buy' $direction   	'sell' (customer invoice) or 'buy' (supplier invoices)
  *  @param  int<0,12>	 $m           	Month
  *  @return int<-3,-1>|array<int|string,array{totalht?:int|float,vat?:int|float,localtax1?:int|float,localtax2?:int|float,dtotal_ttc?:float[],dtype?:(int|string)[],datef?:(''|int)[],datep?:(''|int)[],company_name?:string[],company_id?:int[],company_alias?:string[],company_email?:string[],company_tva_intra?:string[],company_client?:int[],company_fournisseur?:int[],company_customer_code?:string[],company_supplier_code?:string[],company_customer_accounting_code?:string[],company_supplier_accounting_code?:string[],company_status?:int[],user_id?:int[],ddate_start?:(''|int)[],ddate_end?:(''|int)[],facid?:int[],facnum?:string[],type?:int[],ftotal_ttc?:float[],descr?:string[],totalht_list?:float[],vat_list?:float[],localtax1_list?:float[],localtax2_list?:float[],pid?:int[],pref?:string[],ptype?:(int|string)[],payment_id?:int[],payment_ref?:string[],payment_amount?:float[]}>  Array with details of VATs (per rate), -1 if no accountancy module, -2 if not yet developed, -3 if error
@@ -1245,7 +1254,16 @@ function tax_by_rate($type, $db, $y, $q, $date_start, $date_end, $modetax, $dire
 		if ($resql) {
 			$rate = -1;
 			$oldrowid = '';
+			$seenexpenselines = array();
 			while ($assoc = $db->fetch_array($resql)) {
+				if ($modetax == 1) {
+					// VAT on debits: the join returns one row per payment, but each
+					// expense line must be counted only once (no payment prorating).
+					if (isset($seenexpenselines[$assoc['rowid']])) {
+						continue;
+					}
+					$seenexpenselines[$assoc['rowid']] = 1;
+				}
 				$rate_key = $assoc['rate'];
 				if ($f_rate == 'tva_tx' && !empty($assoc['vat_src_code']) && !preg_match('/\(/', $rate_key)) {
 					$rate_key .= ' (' . $assoc['vat_src_code'] . ')';

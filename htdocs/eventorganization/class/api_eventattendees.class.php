@@ -164,7 +164,7 @@ class EventAttendees extends DolibarrApi
 	 *
 	 * Return an array with event attendee information
 	 *
-	 * @param   int         $id		ID of event attendee
+	 * @param   int         $id		ID of event attendee (use 0 to get a specimen record)
 	 * @return  Object				Object with cleaned properties
 	 * @phan-return		ConferenceOrBoothAttendee
 	 * @phpstan-return	ConferenceOrBoothAttendee
@@ -176,6 +176,13 @@ class EventAttendees extends DolibarrApi
 	 */
 	public function getById($id)
 	{
+		if ($id == 0) {
+			if (!$this->_checkAccessRights('read', 0)) {
+				throw new RestException(403, 'denied read access to Event attendees');
+			}
+			$this->event_attendees->initAsSpecimen();
+			return $this->_cleanObjectDatas($this->event_attendees);
+		}
 		return $this->_fetch($id, '');
 	}
 

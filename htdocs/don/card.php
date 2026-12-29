@@ -965,9 +965,9 @@ if (!empty($id) && $action != 'edit') {
 	$useonlinepayment = count($validpaymentmethod);
 
 	if ($useonlinepayment) { //$object->statut != Facture::STATUS_DRAFT &&
-		print '<br><!-- Link to pay -->'."\n";
+		print '<div class="showlinktopay"><br><!-- Link to pay -->'."\n";
 		require_once DOL_DOCUMENT_ROOT.'/core/lib/payments.lib.php';
-		print showOnlinePaymentUrl('donation', $object->ref).'<br>';
+		print showOnlinePaymentUrl('donation', $object->ref).'<br></div>';
 	}
 
 	print '</div><div class="fichehalfright">';

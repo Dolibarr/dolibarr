@@ -21,7 +21,7 @@ set -euo pipefail
 # Files that always require the build, even when the ignore list below matches
 BUILD_FORCE_REGEX='^(\.travis\.yml|\.github/workflows/(gh-travis|travis-emulated|ci-on-push|ci-on-pull_request)\.yml|\.github/scripts/get_changed_php\.sh|dev/build/ci/build_required\.sh|composer\.json|htdocs/langs/[a-zA-Z_]+/main\.lang|dev/initdemo/)'
 # Files that can never change the result of the build
-BUILD_IGNORE_REGEX='^(doc|dev|\.tx|\.phan|\.github|htdocs/langs)/|\.(md|txt|css|less|scss|png|jpg|jpeg|gif|svg|ico|webp|woff|woff2|ttf|eot)$|^(ChangeLog|COPYING|COPYRIGHT|DCO|\.editorconfig|\.gitignore|\.gitattributes|\.mailmap|\.pre-commit-config\.yaml|\.codeclimate\.yml|phpstan\.neon\.dist|pyproject\.toml)$'
+BUILD_IGNORE_REGEX='^(doc|dev|test/hurl|\.tx|\.phan|\.github|htdocs/langs)/|\.(md|txt|css|less|scss|png|jpg|jpeg|gif|svg|ico|webp|woff|woff2|ttf|eot)$|^(ChangeLog|COPYING|COPYRIGHT|DCO|\.editorconfig|\.gitignore|\.gitattributes|\.mailmap|\.pre-commit-config\.yaml|\.codeclimate\.yml|phpstan\.neon\.dist|pyproject\.toml)$'
 
 # Read the file names from the command line or from the standard input
 if [ "$#" -gt 0 ]; then

@@ -2717,6 +2717,27 @@ class Societe extends CommonObject
 				}
 			}
 
+			// Delete the events through ActionComm, so their attendees, links, files and triggers are handled too
+			if (!$error) {
+				require_once DOL_DOCUMENT_ROOT.'/comm/action/class/actioncomm.class.php';
+				$sql = "SELECT id FROM ".MAIN_DB_PREFIX."actioncomm WHERE fk_soc = ".((int) $id);
+				$resql = $this->db->query($sql);
+				if ($resql) {
+					$actioncomm = new ActionComm($this->db);
+					while ($obj = $this->db->fetch_object($resql)) {
+						if ($actioncomm->fetch($obj->id) > 0 && $actioncomm->delete($fuser) < 0) {
+							$error++;
+							$this->errors[] = $actioncomm->error;
+							break;
+						}
+					}
+					$this->db->free($resql);
+				} else {
+					$error++;
+					$this->errors[] = $this->db->lasterror();
+				}
+			}
+
 			if (!$error) {
 				foreach ($this->childtablesoncascade as $tabletodelete) {
 					$deleteFromObject = explode(':', $tabletodelete, 4);
@@ -4090,6 +4111,7 @@ class Societe extends CommonObject
 		// phpcs:enable
 		require_once DOL_DOCUMENT_ROOT.'/societe/class/companybankaccount.class.php';
 		$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."societe_rib WHERE type = 'ban' AND fk_soc = ".((int) $this->id);
+		$sql .= " AND entity IN (".getEntity('societe_rib').")";
 		$result = $this->db->query($sql);
 		if (!$result) {
 			$this->error = $this->db->lasterror();
@@ -4117,6 +4139,7 @@ class Societe extends CommonObject
 		// phpcs:enable
 		require_once DOL_DOCUMENT_ROOT.'/societe/class/companybankaccount.class.php';
 		$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."societe_rib WHERE type = 'ban' AND default_rib = 1 AND fk_soc = ". (int) $this->id;
+		$sql .= " AND entity IN (".getEntity('societe_rib').")";
 		$resql = $this->db->query($sql);
 		if (!$resql) {
 			$this->error = $this->db->lasterror();
@@ -4814,7 +4837,7 @@ class Societe extends CommonObject
 			$isACompany = 3;
 		} else {
 			if (!getDolGlobalString('MAIN_CUSTOMERS_ARE_COMPANIES_EVEN_IF_SET_AS_INDIVIDUAL')) {	// never or rarely set
-				if (preg_match('/^TE_PRIVATE/', $this->typent_code)) {	// TODO Add a field is_a_company into dictionary
+				if (preg_match('/^TE_PRIVATE/', (string) $this->typent_code)) {	// TODO Add a field is_a_company into dictionary
 					$isACompany = 0;
 				}
 			} else {
@@ -5581,12 +5604,13 @@ class Societe extends CommonObject
 	}
 
 	/**
-	 *  Return amount of order not yet paid and total and list of all orders
+	 *  Return amount of order not yet paid and total and list of orders, optionally filtered by status
 	 *
 	 *  @param     'customer'|'supplier'|''	$mode	'customer' or 'supplier'
-	 *  @return    array{opened:float,total_ht:float,total_ttc:float}|array{}	array('opened'=>Amount including tax that remains to pay, 'total_ht'=>Total amount without tax of all objects paid or not, 'total_ttc'=>Total amount including tax of all object paid or not)
+	 *  @param     list<int>				$statuses	Order statuses to include (empty means all statuses)
+	 *  @return    array{opened:float,total_ht:float,total_ttc:float,refs:array<int,string>}|array{}	Amounts and references of matching orders, or an empty array on query failure
 	 */
-	public function getOutstandingOrders($mode = 'customer')
+	public function getOutstandingOrders($mode = 'customer', $statuses = array())
 	{
 		global $hookmanager;
 		$table = 'commande';
@@ -5596,6 +5620,9 @@ class Societe extends CommonObject
 
 		$sql  = "SELECT rowid, ref, total_ht, total_ttc, fk_statut as status FROM ".MAIN_DB_PREFIX.$table." as f";
 		$sql .= " WHERE fk_soc = ".((int) $this->id);
+		if (!empty($statuses)) {
+			$sql .= " AND f.fk_statut IN (".$this->db->sanitize(implode(',', array_map('intval', $statuses))).")";
+		}
 		if ($mode == 'supplier') {
 			$sql .= " AND entity IN (".getEntity('supplier_order').")";
 		} else {
@@ -5617,8 +5644,9 @@ class Societe extends CommonObject
 				$arrayofref[$obj->rowid] = $obj->ref;
 				$outstandingTotal += $obj->total_ht;
 				$outstandingTotalIncTax += $obj->total_ttc;
-				if ($obj->status != 0) {
-					// Not a draft
+				// Customer order statuses: -1 is canceled, 0 is draft. Supplier order statuses 6, 7 and 9 are not handled here.
+				if (($mode == 'supplier' && $obj->status != 0) || ($mode != 'supplier' && $obj->status > 0)) {
+					// Not a draft and not a canceled order
 					$outstandingOpened += $obj->total_ttc;
 				}
 			}
@@ -5665,7 +5693,7 @@ class Societe extends CommonObject
 		}
 
 		if (!empty($late)) {
-			$today = dol_get_first_hour(dol_now('tzuser'));
+			$today = dol_get_first_hour(dol_now(), 'tzserver');
 			if (empty($invoice->date_lim_reglement) || $invoice->date_lim_reglement >= $today) {
 				return 0;
 			}
@@ -5697,7 +5725,7 @@ class Societe extends CommonObject
 		 $alreadypayed=price2num($paiement + $creditnotes + $deposits,'MT');
 		 $remaintopay=price2num($invoice->total_ttc - $paiement - $creditnotes - $deposits,'MT');
 		 */
-		$today = dol_get_first_hour(dol_now('tzuser')); // Returns today at 00:00 in the user's time zone
+		$today = dol_get_first_hour(dol_now(), 'tzserver'); // Returns today at 00:00 in the server time zone
 
 		if ($mode == 'supplier') {
 			require_once DOL_DOCUMENT_ROOT.'/fourn/class/fournisseur.facture.class.php';
@@ -6068,7 +6096,7 @@ class Societe extends CommonObject
 		$sql = 'SELECT o.rowid as origin_rowid, o.label, o.type as o_type, d.type as d_type,';
 		$sql .= ' o.iban_prefix as o_iban, d.iban_prefix as d_iban';
 		$sql .= ' FROM '.MAIN_DB_PREFIX.'societe_rib as o';
-		$sql .= ' INNER JOIN '.MAIN_DB_PREFIX.'societe_rib as d ON d.label = o.label AND d.fk_soc = '.(int) $dest_id;
+		$sql .= ' INNER JOIN '.MAIN_DB_PREFIX.'societe_rib as d ON d.label = o.label AND d.entity = o.entity AND d.fk_soc = '.(int) $dest_id;
 		$sql .= ' WHERE o.fk_soc = '.(int) $origin_id;
 
 		$resql = $dbs->query($sql);
@@ -6096,13 +6124,13 @@ class Societe extends CommonObject
 			}
 		}
 
-		// Only one default account per type: the one of the kept thirdparty wins, those of the old thirdparty are set to 0
-		$resql = $dbs->query("SELECT DISTINCT type FROM ".MAIN_DB_PREFIX."societe_rib WHERE fk_soc = ".(int) $dest_id." AND default_rib = 1");
+		// Only one default account per type and entity: the one of the kept thirdparty wins, those of the old thirdparty are set to 0
+		$resql = $dbs->query("SELECT DISTINCT type, entity FROM ".MAIN_DB_PREFIX."societe_rib WHERE fk_soc = ".(int) $dest_id." AND default_rib = 1");
 		if (!$resql) {
 			return false;
 		}
 		while ($obj = $dbs->fetch_object($resql)) {
-			$res = $dbs->query("UPDATE ".MAIN_DB_PREFIX."societe_rib SET default_rib = 0 WHERE fk_soc = ".(int) $origin_id." AND type = '".$dbs->escape($obj->type)."'");
+			$res = $dbs->query("UPDATE ".MAIN_DB_PREFIX."societe_rib SET default_rib = 0 WHERE fk_soc = ".(int) $origin_id." AND type = '".$dbs->escape($obj->type)."' AND entity = ".((int) $obj->entity));
 			if (!$res) {
 				return false;
 			}

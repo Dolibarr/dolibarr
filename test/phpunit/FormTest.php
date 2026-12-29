@@ -89,14 +89,14 @@ class FormTest extends CommonClassTest
 		$localobject = new Form($db);
 		$result = $localobject->select_produits_list('', 'productid', '', 5, 0, '', 1, 2, 1);
 
-		$this->assertEquals(count($result), 5);
+		$this->assertEquals(5, count($result));
 		print __METHOD__." count result=".count($result)."\n";
 
 		$conf->global->ENTREPOT_EXTRA_STATUS = 1;
 
 		// Exclude stock in warehouseinternal
 		$result = $localobject->select_produits_list('', 'productid', '', 5, 0, '', 1, 2, 1, 0, '1', 0, '', 0, 'warehouseclosed,warehouseopen');
-		$this->assertEquals(count($result), 5);
+		$this->assertEquals(5, count($result));
 		print __METHOD__." count result=".count($result)."\n";
 
 		return $result;

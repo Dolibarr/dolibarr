@@ -58,7 +58,7 @@ class InstallRepairEcmTest extends PHPUnit\Framework\TestCase
 		global $conf, $main_data_dir;
 		$this->previousconf = $conf ?? null;
 		$conf = new Conf();
-		$this->documentroot = sys_get_temp_dir().'/dolibarr-ecm-repair-'.bin2hex(random_bytes(8));
+		$this->documentroot = DOL_DATA_ROOT.'/admin/temp/dolibarr-ecm-repair-'.bin2hex(random_bytes(8));
 		$this->assertGreaterThanOrEqual(0, dol_mkdir($this->documentroot.'/invoice'));
 		$this->assertGreaterThanOrEqual(0, dol_mkdir($this->documentroot.'/2/invoice'));
 		$previousdatadir = $main_data_dir ?? null;
@@ -217,7 +217,7 @@ class InstallRepairEcmTest extends PHPUnit\Framework\TestCase
 	public function testFailedCommitRollsBackTheBatch()
 	{
 		$this->addEntry(1, 2, '2/invoice');
-		$database = $this->getMockBuilder(DoliDBSqlite3::class)->disableOriginalConstructor()->onlyMethods(array('commit'))->getMock();
+		$database = $this->getMockBuilder(DoliDBSqlite3::class)->disableOriginalConstructor()->setMethods(array('commit'))->getMock();
 		$database->db = $this->database->db;
 		$database->transaction_opened = 0;
 		$database->expects($this->once())->method('commit')->willReturn(0);
@@ -231,7 +231,7 @@ class InstallRepairEcmTest extends PHPUnit\Framework\TestCase
 	public function testFailedBeginDoesNotDelete()
 	{
 		$this->addEntry(1, 2, '2/invoice');
-		$database = $this->getMockBuilder(DoliDBSqlite3::class)->disableOriginalConstructor()->onlyMethods(array('begin'))->getMock();
+		$database = $this->getMockBuilder(DoliDBSqlite3::class)->disableOriginalConstructor()->setMethods(array('begin'))->getMock();
 		$database->db = $this->database->db;
 		$database->expects($this->once())->method('begin')->willReturn(0);
 		$report = repairEcmFiles($database, 2, $this->documentroot, true);
@@ -245,7 +245,7 @@ class InstallRepairEcmTest extends PHPUnit\Framework\TestCase
 	{
 		$this->addEntry(1, 2, '2/invoice', 'first.pdf');
 		$this->addEntry(2, 2, '2/invoice', 'second.pdf');
-		$database = $this->getMockBuilder(DoliDBSqlite3::class)->disableOriginalConstructor()->onlyMethods(array('query'))->getMock();
+		$database = $this->getMockBuilder(DoliDBSqlite3::class)->disableOriginalConstructor()->setMethods(array('query'))->getMock();
 		$database->db = $this->database->db;
 		$database->transaction_opened = 0;
 		$database->method('query')->willReturnCallback(function ($sql) {

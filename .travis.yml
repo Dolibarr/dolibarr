@@ -2,6 +2,10 @@
 # from Dolibarr GitHub repository.
 # For syntax, see https://docs.travis-ci.com/user/languages/php/
 
+# Build only develop and x.y branches. For a pull request, branch is the target branch, so pull requests to develop or x.y are still built.
+# Other branches (fix branches, tmp branches, dependabot, release tags...) are not built.
+if: branch = develop OR branch =~ /^[0-9]+\.[0-9]+$/
+
 # We use dist: focal = 20.04, jammy = 22.04
 os: linux
 dist: jammy
@@ -20,8 +24,10 @@ services:
 - postgresql
 
 
-addons:
-  mariadb: '10.6'
+# MariaDB 10.6 is installed from the Ubuntu archive in before_install, after the checks that can stop the build early.
+# The addon was slow (from 45s to more than 3 minutes) because of the keyserver, the MariaDB mirror and an apt update of all repositories.
+#addons:
+#  mariadb: '10.6'
 
 
 env:
@@ -152,21 +158,40 @@ before_install:
   echo 'Dpkg::Progress-Fancy "0";' | sudo tee /etc/apt/apt.conf.d/99noprogressbar > /dev/null
   #sudo add-apt-repository -y ppa:ondrej/php
   #sudo apt update
-  echo "Run apt update to discover all PHP versions"
-  sudo add-apt-repository -y -n ppa:ondrej/php
-  mkdir -p /tmp/ppa-only
-  cp /etc/apt/sources.list.d/ondrej-ubuntu-php-* /tmp/ppa-only/
+  #echo "Run apt update to discover all PHP versions"
+  #sudo add-apt-repository -y -n ppa:ondrej/php
+  #mkdir -p /tmp/ppa-only
+  #cp /etc/apt/sources.list.d/ondrej-ubuntu-php-* /tmp/ppa-only/
+  #sudo apt-get -q update \
+  #  -o Dir::Etc::sourcelist=/dev/null \
+  #  -o Dir::Etc::sourceparts=/tmp/ppa-only \
+  #  -o APT::Get::List-Cleanup=0
+  # The PPA ondrej/php is frozen, its packages are now published on packages.sury.org. We add this repository
+  # directly: add-apt-repository calls the Launchpad API that takes from 25s to 4 minutes.
+  echo "Add the repository packages.sury.org/php"
+  curl -sSL --retry 3 https://packages.sury.org/debsuryorg-archive-keyring.deb -o /tmp/debsuryorg-archive-keyring.deb
+  sudo dpkg -i /tmp/debsuryorg-archive-keyring.deb
+  printf 'Types: deb\nURIs: https://packages.sury.org/php/\nSuites: %s\nComponents: main\nSigned-By: /usr/share/keyrings/debsuryorg-archive-keyring.gpg\n' "$(lsb_release -sc)" | sudo tee /etc/apt/sources.list.d/php.sources > /dev/null
+  echo "Run apt update on the Ubuntu archive (for MariaDB) and on packages.sury.org only, not on the other repositories of the Travis image"
+  mkdir -p /tmp/apt-sourceparts
+  for f in /etc/apt/sources.list.d/*; do
+    if grep -qE 'ubuntu\.com/ubuntu|packages\.sury\.org' "$f"; then cp "$f" /tmp/apt-sourceparts/; fi
+  done
   sudo apt-get -q update \
-    -o Dir::Etc::sourcelist=/dev/null \
-    -o Dir::Etc::sourceparts=/tmp/ppa-only \
+    -o Dir::Etc::sourceparts=/tmp/apt-sourceparts \
     -o APT::Get::List-Cleanup=0
   echo TRAVIS_PHP_VERSION=$TRAVIS_PHP_VERSION
   echo TRAVIS_TYPE=$TRAVIS_TYPE
 
 - |
-  echo ===== $(date) Install packages for PHP
+  echo ===== $(date) Install packages for MariaDB and PHP
+  # MariaDB is required also when DB=postgresql: the SQL dump is loaded into MariaDB, then copied into PostgreSQL by pgloader.
+  # The package mariadb-server-10.6 replaces the MySQL 8 server of the Travis image.
+  sudo apt-get -q install -y --no-install-recommends -o Dpkg::Options::='--force-confnew' mariadb-server-10.6
+  mysql --version
   if [ "$DB" = 'postgresql' ]; then
-    sudo apt -q install --no-install-recommends -y pgloader memcached
+    # Retry the download, the Ubuntu mirror sometimes closes the connection during the download of pgloader
+    travis_retry sudo apt -q install --no-install-recommends -y -o Acquire::Retries=3 pgloader memcached
   fi
   if [ "$TRAVIS_PHP_VERSION" = '7.1' ]; then
     sudo apt -q install --no-install-recommends unzip apache2 php7.1 php7.1-cli php7.1-curl php7.1-mysql php7.1-pgsql php7.1-gd php7.1-imap php7.1-intl php7.1-ldap php7.1-xml php7.1-mbstring php7.1-xml php7.1-zip php7.1-tidy php7.1-opcache libapache2-mod-php7.1
@@ -198,7 +223,10 @@ before_install:
   echo ===== $(date) Install pgsql if run is for pgsql
   if [ "$DB" = 'postgresql' ]; then
     echo "Check pgloader version"
-    pgloader --version
+    if ! pgloader --version; then
+      echo "pgloader is not installed (failure of its download ?), the database can't be loaded into PostgreSQL, so we stop here"
+      travis_terminate 1
+    fi
     #ps fauxww | grep postgres
     ls /etc/postgresql/13/main/
 
@@ -403,6 +431,8 @@ before_script:
       echo 'ALTER SEQUENCE llx_accounting_account_rowid_seq RESTART WITH 1000001;' | psql 'postgresql://postgres:postgres@127.0.0.1:5432/travis'
       # pgloader renames indexes into idx_<oid>_<name>, so the "DROP INDEX uk_ecm_files" of migration scripts fails and the old unique key (label, entity) is kept. We drop it here.
       psql 'postgresql://postgres:postgres@127.0.0.1:5432/travis' -At -c "SELECT 'DROP INDEX ' || quote_ident(schemaname) || '.' || quote_ident(indexname) || ';' FROM pg_indexes WHERE tablename = 'llx_ecm_files' AND indexname LIKE 'idx_%_uk_ecm_files'" | psql 'postgresql://postgres:postgres@127.0.0.1:5432/travis'
+      # Same for llx_bank_url: v4 dump has old unique key (fk_bank, type), kept because pgloader renamed it, so migration 9.0.0-10.0.0.sql cannot drop it.
+      psql 'postgresql://postgres:postgres@127.0.0.1:5432/travis' -At -c "SELECT 'DROP INDEX ' || quote_ident(schemaname) || '.' || quote_ident(indexname) || ';' FROM pg_indexes WHERE tablename = 'llx_bank_url' AND indexname LIKE 'idx_%_uk_bank_url'" | psql 'postgresql://postgres:postgres@127.0.0.1:5432/travis'
 
       #echo '\d llx_adherent' | psql 'postgresql://postgres:postgres@127.0.0.1:5432/travis'
       #echo '\d llx_c_country' | psql 'postgresql://postgres:postgres@127.0.0.1:5432/travis'
@@ -425,9 +455,9 @@ before_script:
     echo '$'dolibarr_main_data_root=\'$TRAVIS_BUILD_DIR/documents\'';' >> $CONF_FILE
     echo '$'dolibarr_main_db_host=\'127.0.0.1\'';' >> $CONF_FILE
     echo '$'dolibarr_main_db_name=\'travis\'';' >> $CONF_FILE
-    echo '$'dolibarr_main_db_character=\'utf8mb4\'';' >> $CONF_FILE
-    #echo '$'dolibarr_main_db_collation=\'travis\'';' >> $CONF_FILE
-    echo '$'dolibarr_main_instance_unique_id=\'travis1234567890\'';' >> $CONF_FILE
+    echo '$'dolibarr_main_db_character_set=\'utf8mb4\'';' >> $CONF_FILE
+    echo '$'dolibarr_main_db_collation=\'utf8mb4_unicode_ci\'';' >> $CONF_FILE
+    echo '$'dolibarr_main_instance_unique_id=\'11f3c81e86fc9e3b3fd11d81c9a31bd0\'';' >> $CONF_FILE
     if [ "$DB" = 'mysql' ] || [ "$DB" = 'mariadb' ]; then
       echo '$'dolibarr_main_db_type=\'mysqli\'';' >> $CONF_FILE
       echo '$'dolibarr_main_db_port=3306';' >> $CONF_FILE
@@ -666,10 +696,11 @@ script:
     # The step still fails because the last command returns the phpunit result.
     set +e
     # Execute phpunit, check its exit status and that the phpunit output shows a test summary
+    # The junit file gives the duration of each test, the slowest ones are shown in after_script
     if [ "x$TRAVIS_RUN_PHPUNIT_SOURCE_SCAN" = "xyes" ]; then
-      phpunit -d memory_limit=-1 -c test/phpunit/phpunittest.xml test/phpunit/AllTests.php | tee /dev/tty | grep -qE "(OK .*[0-9]+ tests.*[0-9]+ assertions|Tests: [0-9]+)" ; phpunitresult=$((PIPESTATUS[0]?PIPESTATUS[0]:PIPESTATUS[2]))
+      phpunit -d memory_limit=-1 -c test/phpunit/phpunittest.xml --log-junit $TRAVIS_BUILD_DIR/phpunit-junit.xml test/phpunit/AllTests.php | tee /dev/tty | grep -qE "(OK .*[0-9]+ tests.*[0-9]+ assertions|Tests: [0-9]+)" ; phpunitresult=$((PIPESTATUS[0]?PIPESTATUS[0]:PIPESTATUS[2]))
     else
-      PHPUNIT_DISABLE_SOURCE_SCAN=1 phpunit -d memory_limit=-1 -c test/phpunit/phpunittest.xml test/phpunit/AllTests.php | tee /dev/tty | grep -qE "(OK .*[0-9]+ tests.*[0-9]+ assertions|Tests: [0-9]+)" ; phpunitresult=$((PIPESTATUS[0]?PIPESTATUS[0]:PIPESTATUS[2]))
+      PHPUNIT_DISABLE_SOURCE_SCAN=1 phpunit -d memory_limit=-1 -c test/phpunit/phpunittest.xml --log-junit $TRAVIS_BUILD_DIR/phpunit-junit.xml test/phpunit/AllTests.php | tee /dev/tty | grep -qE "(OK .*[0-9]+ tests.*[0-9]+ assertions|Tests: [0-9]+)" ; phpunitresult=$((PIPESTATUS[0]?PIPESTATUS[0]:PIPESTATUS[2]))
     fi
     echo "Phpunit return code = $phpunitresult"
     echo "Content of end of apache error.log"
@@ -686,6 +717,26 @@ after_script:
     echo "After script - Output last lines of apache error.log"
     sudo ls /var/log/apache2
     sudo tail -n 200 /var/log/apache2/travis_error_log
+
+  - |
+    echo ===== $(date) After script - The 20 slowest phpunit tests and test classes
+    if [ -s $TRAVIS_BUILD_DIR/phpunit-junit.xml ]; then
+      php -r '
+        $xml = @simplexml_load_file($argv[1]);
+        if ($xml === false) { echo "Can not read the junit file of phpunit\n"; exit(0); }
+        $tests = array(); $classes = array();
+        foreach ($xml->xpath("//testcase") as $testcase) {
+          $class = (string) $testcase["class"];
+          $tests[$class."::".$testcase["name"]] = (float) $testcase["time"];
+          $classes[$class] = (isset($classes[$class]) ? $classes[$class] : 0) + (float) $testcase["time"];
+        }
+        foreach (array("Slowest tests" => $tests, "Slowest test classes" => $classes) as $label => $list) {
+          arsort($list);
+          echo $label.":\n";
+          foreach (array_slice($list, 0, 20, true) as $name => $seconds) { printf("%8.2fs %s\n", $seconds, $name); }
+        }
+      ' $TRAVIS_BUILD_DIR/phpunit-junit.xml
+    fi
 
 after_success:
   - |

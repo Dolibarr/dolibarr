@@ -169,7 +169,7 @@ class mod_codeclient_monkey extends ModeleThirdPartyCode
 	public function verif($db, &$code, $soc, $type)
 	{
 		$result = 0;
-		$code = strtoupper(trim($code));
+		$code = strtoupper(trim((string) $code));
 
 		if (empty($code) && $this->code_null && !getDolGlobalString('MAIN_COMPANY_CODE_ALWAYS_REQUIRED')) {
 			$result = 0;

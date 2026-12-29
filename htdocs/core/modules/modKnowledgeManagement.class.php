@@ -213,10 +213,6 @@ class modKnowledgeManagement extends DolibarrModules
 				'file' => 'box_last_knowledgerecord.php',
 				'enabledbydefaulton' => 'ticketindex',
 			),
-			1 => array(
-				'file' => 'box_last_modified_knowledgerecord.php',
-				'enabledbydefaulton' => 'ticketindex',
-			),
 		);
 
 		// Cronjobs (List of cron jobs entries to add when module is enabled)

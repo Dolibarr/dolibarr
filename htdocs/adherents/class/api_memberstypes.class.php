@@ -50,7 +50,7 @@ class MembersTypes extends DolibarrApi
 	 *
 	 * Return an array with member type information
 	 *
-	 * @param   int     $id				ID of member type
+	 * @param   int     $id				ID of member type (use 0 to get a specimen record)
 	 * @return  Object					Object with cleaned properties
 	 *
 	 * @throws  RestException
@@ -62,7 +62,11 @@ class MembersTypes extends DolibarrApi
 		}
 
 		$membertype = new AdherentType($this->db);
-		$result = $membertype->fetch($id);
+		if ($id == 0) {
+			$result = $membertype->initAsSpecimen();
+		} else {
+			$result = $membertype->fetch($id);
+		}
 		if (!$result) {
 			throw new RestException(404, 'member type not found');
 		}
@@ -111,7 +115,11 @@ class MembersTypes extends DolibarrApi
 			$errormessage = '';
 			$sql .= forgeSQLFromUniversalSearchCriteria($sqlfilters, $errormessage);
 			if ($errormessage) {
-				throw new RestException(503, 'Error when validating parameter sqlfilters -> '.$errormessage);
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
+			}
+			$columnerrormessage = $this->checkSqlFiltersColumnsAgainstDb($sqlfilters, array('t' => 'adherent_type', 'ef' => 'adherent_type_extrafields'));
+			if ($columnerrormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$columnerrormessage);
 			}
 		}
 
@@ -144,7 +152,8 @@ class MembersTypes extends DolibarrApi
 				$i++;
 			}
 		} else {
-			throw new RestException(503, 'Error when retrieve member type list : '.$this->db->lasterror());
+			dol_syslog(__METHOD__.' SQL error when retrieving member type list: '.$this->db->lasterror(), LOG_ERR);
+			throw new RestException(503, 'Error when retrieving member type list');
 		}
 
 		return $obj_ret;
@@ -312,6 +321,7 @@ class MembersTypes extends DolibarrApi
 		unset($object->array_options);
 		unset($object->linkedObjectsIds);
 		unset($object->context);
+		unset($object->members);
 		unset($object->canvas);
 		unset($object->fk_project);
 		unset($object->contact);

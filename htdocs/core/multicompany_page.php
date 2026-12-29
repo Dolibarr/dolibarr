@@ -47,6 +47,8 @@ require_once '../main.inc.php';
  * @var HookManager $hookmanager
  * @var Translate $langs
  * @var User $user
+ *
+ * @var ActionsMulticompany	$mc		May be defined into conf.class.php
  */
 
 $action = GETPOST('action', 'aZ');
@@ -61,9 +63,6 @@ if (GETPOST('lang', 'aZ09')) {
 }
 
 $langs->load("main");
-
-$right = ($langs->trans("DIRECTION") == 'rtl' ? 'left' : 'right');
-$left = ($langs->trans("DIRECTION") == 'rtl' ? 'right' : 'left');
 
 if (!isModEnabled('multicompany') && $action) {
 	httponly_accessforbidden('No multicompany module enabled');
@@ -123,7 +122,7 @@ if (!isModEnabled('multicompany')) {
 		$listofentities = array();
 	}
 
-	$multicompanyList .= '<ul class="ullistonly left" style="list-style: none; padding: 10px; padding-top: 20px;">';
+	$multicompanyList .= '<ul class="ullistonly left" style="list-style: none; padding: 10px; margin-top: 0; padding-top: 0;">';
 
 	// Get list of all images for all entities
 	// Logo is inside MAIN_INFO_SOCIETE_LOGO_SQUARRED/_MINI/_SMALL else MAIN_INFO_SOCIETE_LOGO/_MINI/_SMALL
@@ -156,7 +155,7 @@ if (!isModEnabled('multicompany')) {
 			continue;
 		}
 		$url = DOL_URL_ROOT.'/core/multicompany_page.php?action=switchentity&token='.newToken().'&entity='.((int) $entityid).($backtourl ? '&backtourl='.urlencode($backtourl) : '');
-		$multicompanyList .= '<li class="lilistonly" style="height: 4em; font-size: 1.5em;">';
+		$multicompanyList .= '<li class="lilistonly" style="min-height: 3em; font-size: 1.2em;">';
 		$multicompanyList .= '<a class="dropdown-item multicompany-item paddingtopimp paddingbottomimp" id="multicompany-item-'.$entityid.'" data-id="'.$entityid.'" href="'.dol_escape_htmltag($url).'">';
 
 		$urlforimage = DOL_URL_ROOT.'/public/theme/common/company.png';
@@ -167,13 +166,14 @@ if (!isModEnabled('multicompany')) {
 				$urlforimage = DOL_URL_ROOT.'/viewimage.php?modulepart=mycompany&entity='.$entityid.'&file='.urlencode('logos/'.$imagesofentities[$entityid]['file']);
 			}
 		}
-		$multicompanyList .= '<img class="photocontact photorefnoborder valignmiddle marginrightonly" alt="" src="'.$urlforimage.'">';
+		$multicompanyList .= '<img class="photocontact photorefnoborder valignmiddle marginrightonly" style="margin-top: 5px; margin-bottom: 5px;" alt="" src="'.$urlforimage.'">';
 
 		$multicompanyList .= dol_escape_htmltag($entitycursor);
 		if ($conf->entity == $entityid) {
 			$multicompanyList .= ' <span class="opacitymedium">'.img_picto($langs->trans("Currently"), 'tick').'</span>';
 		}
 		$multicompanyList .= '</a>';
+		$multicompanyList .= '<hr class="opacitymedium" style="margin: 0;">';
 		$multicompanyList .= '</li>';
 	}
 	$multicompanyList .= '</ul>';
@@ -190,9 +190,9 @@ if (!isModEnabled('multicompany')) {
 
 print "\n";
 print "<!-- Begin Multicompany list -->\n";
-print '<div class="center"><div class="center" style="padding: 6px;">';
+print '<div class="center"><div class="center" style="padding: 0px 6px 6px 6px;">';
 print '<style>.menu_titre { padding-top: 7px; }</style>';
-print '<div id="blockvmenusearch" class="tagtable center searchpage">'."\n";
+print '<div id="blockvmenusearch" class="tagtable center searchpage" style="width: 100%; margin-left: 0; margin-right: 0;">'."\n";
 print $multicompanyList;
 print '</div>'."\n";
 print '</div></div>';

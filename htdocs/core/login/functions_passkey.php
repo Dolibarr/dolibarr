@@ -52,6 +52,7 @@ function check_user_password_passkey($usertotest, $passwordtotest, $entitytotest
 
 	if (!empty($receivedlogin['login']) && is_string($usertotest) && $usertotest !== ''
 		&& hash_equals((string) $receivedlogin['login'], $usertotest)
+		&& isset($receivedlogin['entity']) && (int) $receivedlogin['entity'] == (int) $entitytotest
 		&& $receivedlogin['date'] >= (dol_now() - 60)) {
 		dol_syslog("Login validated by a passkey and saved into session. This login is ".$usertotest);
 		$login = $usertotest;
@@ -65,6 +66,23 @@ function check_user_password_passkey($usertotest, $passwordtotest, $entitytotest
 		dol_syslog("functions_passkey::check_user_password_passkey Authentication KO", LOG_NOTICE);
 	}
 	unset($_SESSION['passkey_loginerror']);
+
+	// With the authentication mode 'ldap', the directory is the reference of the accounts, but a passkey does not ask it: a user
+	// disabled, locked, expired or removed in the directory would keep his access while his Dolibarr user is enabled.
+	// The state of his account is read first. When the directory can't be read the login is refused, as a password would be.
+	global $dolibarr_main_authentication;
+	$authmodes = array_map('trim', explode(',', (string) $dolibarr_main_authentication));
+	if ($login !== '' && in_array('ldap', $authmodes)) {
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/ldap.lib.php';
+		$state = ldapGetAccountState($login);
+		// A user unknown in the directory can still log in when the mode 'dolibarr' is also used
+		if ($state['status'] != 'ok' && !($state['status'] == 'missing' && in_array('dolibarr', $authmodes))) {
+			dol_syslog("functions_passkey::check_user_password_passkey login ".$login." refused, state of the LDAP account: ".$state['status']." ".$state['detail'], LOG_WARNING);
+			$langs->loadLangs(array('main', 'errors', 'users'));
+			$_SESSION["dol_loginmesg"] = $langs->transnoentitiesnoconv($state['status'] == 'error' ? "PasskeyErrorLdapUnreachable" : "PasskeyErrorLdapAccountRefused");
+			$login = '';
+		}
+	}
 
 	return $login;
 }

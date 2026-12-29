@@ -321,7 +321,7 @@ class AdherentTest extends CommonClassTest
 		//We associate member with user
 		$result = $localobject->setUserId($user->id);
 		print __METHOD__." id=".$localobject->id." result=".$result."\n";
-		$this->assertEquals($result, 1);
+		$this->assertEquals(1, $result);
 
 		//We update user object
 		$user->fetch($user->id);
@@ -332,7 +332,7 @@ class AdherentTest extends CommonClassTest
 		//We remove association with user
 		$result = $localobject->setUserId(0);
 		print __METHOD__." id=".$localobject->id." result=".$result."\n";
-		$this->assertEquals($result, 1);
+		$this->assertEquals(1, $result);
 
 		//We update user object
 		$user->fetch($user->id);
@@ -365,11 +365,11 @@ class AdherentTest extends CommonClassTest
 		$thirdparty->initAsSpecimen();
 		$result = $thirdparty->create($user);
 		print __METHOD__." third party id=".$thirdparty->id." result=".$result."\n";
-		$this->assertTrue($result > 0, 'Test to create a thirdparty specimen to use it to set as thirdparty of a member');
+		$this->assertGreaterThan(0, $result, 'Test to create a thirdparty specimen to use it to set as thirdparty of a member');
 
 		//Set Third Party ID
 		$result = $localobject->setThirdPartyId($thirdparty->id);
-		$this->assertEquals($result, 1, 'Set thirdparty');
+		$this->assertEquals(1, $result, 'Set thirdparty');
 		print __METHOD__." id=".$localobject->id." result=".$result."\n";
 
 		//Adherent is updated with new data
@@ -379,7 +379,7 @@ class AdherentTest extends CommonClassTest
 
 		//We remove the third party association
 		$result = $localobject->setThirdPartyId(0);
-		$this->assertEquals($result, 1, 'Removed the link with thirdparty');
+		$this->assertEquals(1, $result, 'Removed the link with thirdparty');
 
 		//And check if it has been updated
 		$localobject->fetch($localobject->id);
@@ -387,7 +387,7 @@ class AdherentTest extends CommonClassTest
 
 		//Now we remove the third party
 		$result = $thirdparty->delete($thirdparty->id, $user);
-		$this->assertEquals($result, 1, 'Delete thirdparty');
+		$this->assertEquals(1, $result, 'Delete thirdparty');
 
 		return $localobject;
 	}
@@ -440,7 +440,7 @@ class AdherentTest extends CommonClassTest
 
 		$localobject->info($localobject->id);
 		print __METHOD__." localobject->date_creation=".$localobject->date_creation."\n";
-		$this->assertNotEquals($localobject->date_creation, '');
+		$this->assertNotEquals('', $localobject->date_creation);
 
 		return $localobject;
 	}
@@ -465,19 +465,19 @@ class AdherentTest extends CommonClassTest
 		//Let's resilie un adherent
 		$result = $localobject->resiliate($user);
 		print __METHOD__." id=".$localobject->id." result=".$result."\n";
-		$this->assertEquals($result, 1);
+		$this->assertEquals(1, $result);
 
 		//Is statut updated?
-		$this->assertEquals($localobject->statut, 0);
+		$this->assertEquals(0, $localobject->statut);
 
 		//We update the object and let's check if it was updated on DB
 		$localobject->fetch($localobject->id);
-		$this->assertEquals($localobject->statut, 0);
+		$this->assertEquals(0, $localobject->statut);
 
 		//Now that status=0, resiliate should return 0
 		$result = $localobject->resiliate($user);
 		print __METHOD__." id=".$localobject->id." result=".$result."\n";
-		$this->assertEquals($result, 0);
+		$this->assertEquals(0, $result);
 
 		return $localobject;
 	}

@@ -307,7 +307,10 @@ class FormSetup
 
 			$res = $item->setValueFromPost();
 			if ($res > 0) {
-				$item->saveConfValue();
+				if ($item->saveConfValue() < 0) {
+					$error++;
+					break;
+				}
 			} elseif ($res < 0) {
 				$error++;
 				break;
@@ -776,7 +779,7 @@ class FormSetupItem
 	 */
 	public function saveConfValue()
 	{
-		global $hookmanager;
+		global $conf, $hookmanager;
 
 		$parameters = array();
 		$reshook = $hookmanager->executeHooks('formSetupBeforeSaveConfValue', $parameters, $this); // Note that $action and $object may have been modified by some hooks
@@ -795,10 +798,23 @@ class FormSetupItem
 
 		// Modify constant only if key was posted (avoid resetting key to the null value)
 		if ($this->type != 'title') {
-			$result = dolibarr_set_const($this->db, $this->confKey, $this->fieldValue, 'chaine', 0, '', $this->entity);
+			$keyforproperty = $this->confKey;
+			$valueToSave = (string) $this->fieldValue;
+			if (($this->type == 'password' || $this->type == 'genericpassword') && $valueToSave !== '') {
+				// Encrypt password fields even when the constant name is not detected as sensitive.
+				include_once DOL_DOCUMENT_ROOT.'/core/lib/security.lib.php';
+				$valueToSave = dolEncrypt($valueToSave);
+			}
+
+			$result = dolibarr_set_const($this->db, $this->confKey, $valueToSave, 'chaine', 0, '', $this->entity);
 			if ($result < 0) {
 				return -1;
 			} else {
+				// Keep the plaintext value in memory when dolibarr_set_const() saved the encrypted value.
+				$globalValue = $conf->global->$keyforproperty ?? null;
+				if ($result === 1 && $valueToSave !== (string) $this->fieldValue && $globalValue === $valueToSave) {
+					$conf->global->$keyforproperty = (string) $this->fieldValue;
+				}
 				return 1;
 			}
 		}

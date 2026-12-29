@@ -176,14 +176,14 @@ if (isset($argv[4]) && $argv[4] == '--force') {
 // Create a jobs object
 $object = new Cronjob($db);
 
-$filter = array();
+$filter = '';
 if (!empty($id)) {
 	if (!is_numeric($id)) {
 		echo "Error: Bad value for parameter job id\n";
 		dol_syslog("cron_run_jobs.php Bad value for parameter job id", LOG_WARNING);
 		exit(2);
 	}
-	$filter['t.rowid'] = $id;
+	$filter = '(t.rowid:=:'.((int) $id).')';
 }
 
 
@@ -299,6 +299,7 @@ if (is_array($object->lines) && (count($object->lines) > 0)) {
 						exit(1);
 					}
 				}
+				$user->clearrights(); // Remove permissions of the previous entity
 				$user->loadRights('', 1); // We force rights reload to have the correct permissions for user in the entity we just switched in
 			}
 

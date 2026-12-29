@@ -76,9 +76,10 @@ $offset = $limit * $page;
 $pageprev = $page - 1;
 $pagenext = $page + 1;
 
-$outputdir = $conf->cron->dir_output;
+// $conf->cron does not exist when the module is disabled (access is refused below, after the permission check)
+$outputdir = $conf->cron->dir_output ?? '';
 if (empty($outputdir)) {
-	$outputdir = $conf->cronjob->dir_output;
+	$outputdir = $conf->cronjob->dir_output ?? '';
 }
 
 // Initialize technical objects
