@@ -84,6 +84,7 @@ NoSupplierOrder=No purchase order recorded
 BoxLatestSupplierOrders=Latest purchase orders
 BoxLatestSupplierOrdersAwaitingReception=Latest Purchase Orders (with a pending reception)
 BoxCustomersInvoicesPerMonth=Customer Invoices per month
+BoxCumulativeCustomersTurnover=Cumulative customer turnover (excl. tax)
 BoxSuppliersInvoicesPerMonth=Vendor Invoices per month
 BoxCustomersOrdersPerMonth=Sales Orders per month
 BoxSuppliersOrdersPerMonth=Vendor Orders per month
