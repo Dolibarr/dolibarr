@@ -436,7 +436,7 @@ if ($action == "valid" && $permissiontoadd) {	// validate = close
 }
 
 // Action to delete
-if ($action == 'confirm_delete' && !empty($permissiontodelete)) {
+if ($action == 'confirm_delete' && GETPOST('confirm') == 'yes' && !empty($permissiontodelete)) {
 	$object->fetch($id);
 
 	if (!($object->id > 0)) {
@@ -498,6 +498,11 @@ $theoricalnbofinvoiceforterminal = array();
 
 
 llxHeader('', $langs->trans("CashControl"));
+
+// Confirmation to delete
+if ($action == 'delete') {
+	print $form->formconfirm($_SERVER["PHP_SELF"].'?id='.((int) $id), $langs->trans('Delete'), $langs->trans('ConfirmDeleteObject'), 'confirm_delete', '', 0, 1);
+}
 
 
 // Calculate initial amount estimation and final amount
@@ -1047,7 +1052,7 @@ if (empty($action) || $action == "view" || $action == "close") {
 			if ($object->status == CashControl::STATUS_DRAFT) {
 				print '<div class="inline-block divButAction"><a class="butAction" href="'.$_SERVER["PHP_SELF"].'?id='.((int) $id).'&action=close&token='.newToken().'&contextpage='.$contextpage.'">'.$langs->trans('Close').'</a></div>';
 
-				print '<div class="inline-block divButAction">'.dolGetButtonAction($langs->trans('Delete'), $langs->trans('Delete'), 'delete', $_SERVER["PHP_SELF"].'?id='.((int) $id).'&action=confirm_delete&token='.newToken(), '', true, array('attr' => array('class' => 'reposition'))).'</div>'."\n";
+				print '<div class="inline-block divButAction">'.dolGetButtonAction($langs->trans('Delete'), $langs->trans('Delete'), 'delete', $_SERVER["PHP_SELF"].'?id='.((int) $id).'&action=delete&token='.newToken(), '', true, array('attr' => array('class' => 'reposition'))).'</div>'."\n";
 			} else {
 				if (!isALNERunningVersion()) {
 					if ($permissiontoreopen) {

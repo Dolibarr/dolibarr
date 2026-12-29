@@ -466,7 +466,7 @@ function noteLoadProjet()
 	$notemorehtmlref = function (Project $object, Form $form, string $action): string {
 		$morehtmlref = '<div class="refidno">';
 		// Title
-		$morehtmlref .= '<span class="banner-object-name-alias">'.$object->title.'</span>';
+		$morehtmlref .= '<span class="banner-object-name-alias">'.dolPrintLabel($object->title).'</span>';
 		// Thirdparty
 		if (!empty($object->thirdparty->id) && $object->thirdparty->id > 0) {
 			$morehtmlref .= '<br>'.$object->thirdparty->getNomUrl(1, 'project');
@@ -629,6 +629,11 @@ function noteLoadTicket()
 	$result = restrictedArea($user, 'ticket', $id, 'ticket');
 	$object->fetch_thirdparty();
 
+	// External users: previous and next links stay on tickets of their third party
+	if ($user->socid > 0) {
+		$object->next_prev_filter = "te.fk_soc:=:".((int) $user->socid);
+	}
+
 	$permissiontoadd = $user->hasRight('ticket', 'write');
 	$permissionnote = $user->hasRight('ticket', 'write'); // Used by the include of actions_setnotes.inc.php
 
@@ -637,7 +642,7 @@ function noteLoadTicket()
 
 	$notemorehtmlref = function (Ticket $object, Form $form, string $action) use ($db, $langs, $permissiontoadd, $url_page_current): string {
 		$morehtmlref = '<div class="refidno">';
-		$morehtmlref .= $object->subject;
+		$morehtmlref .= dolPrintLabel($object->subject);
 		// Author
 		if ($object->fk_user_create > 0) {
 			$morehtmlref .= '<br>';
@@ -3537,6 +3542,7 @@ function noteLoadTriggerHistory()
 	global $db, $langs, $user, $conf, $extrafields;
 
 	require_once DOL_DOCUMENT_ROOT.'/webhook/class/triggerhistory.class.php';
+	require_once DOL_DOCUMENT_ROOT.'/webhook/class/target.class.php';
 	require_once DOL_DOCUMENT_ROOT.'/webhook/lib/webhook_triggerhistory.lib.php';
 
 	// Load translation files required by the page
@@ -3572,6 +3578,13 @@ function noteLoadTriggerHistory()
 	}
 	if (!$permissiontoread) {
 		accessforbidden();
+	}
+	// The history has no entity, it follows the entity of its target
+	if ($object->id > 0 && isModEnabled('multicompany')) {
+		$tmptarget = new Target($db);
+		if ($tmptarget->fetch($object->fk_target) <= 0 || !in_array($tmptarget->entity, explode(',', getEntity($tmptarget->element)))) {
+			accessforbidden();
+		}
 	}
 
 	$query = array('restore_lastsearch_values' => 1);

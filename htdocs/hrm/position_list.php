@@ -100,6 +100,7 @@ if (!$sortorder) {
 
 // Initialize array of search criteria
 $search_all = trim(GETPOST('search_all', 'alphanohtml'));
+$search_fk_uservacant = (GETPOST('search_fk_uservacant', 'alphanohtml') === 'on');
 $search = array();
 foreach ($object->fields as $key => $val) {
 	if (GETPOST('search_'.$key, 'alpha') !== '') {
@@ -210,6 +211,7 @@ if (empty($reshook)) {
 			}
 		}
 		$search_all = '';
+		$search_fk_uservacant = false;
 		$toselect = array();
 		$search_array_options = array();
 	}
@@ -316,8 +318,7 @@ foreach ($search as $key => $val) {
 		}
 	}
 }
-$vacant = GETPOST('search_fk_uservacant', 'alphanohtml') === 'on';
-if ($vacant) {
+if ($search_fk_uservacant) {
 	$sql .= ' AND t.fk_user = 0';
 }
 if ($search_all) {
@@ -446,6 +447,10 @@ foreach ($search as $key => $val) {
 		$param .= '&search_'.$key.'='.urlencode($search[$key]);
 	}
 }
+if ($search_fk_uservacant) {
+	$param .= '&search_fk_uservacant=on';
+}
+$object->search_vacant = $search_fk_uservacant;
 // Add $param from extra fields
 include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_param.tpl.php';
 // Add $param from hooks

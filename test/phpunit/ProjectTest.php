@@ -237,8 +237,8 @@ class ProjectTest extends CommonClassTest
 		$tasksrole = $taskstatic->getUserRolesForProjectsOrTasks(null, $usertoprocess, $localobject->fk_project, 0, $onlyopenedproject);
 
 		print __METHOD__." id=".$localobject->id."\n";
-		$this->assertEquals(count($projectsrole), 0);
-		$this->assertEquals(count($tasksrole), 0);
+		$this->assertEquals(0, count($projectsrole));
+		$this->assertEquals(0, count($tasksrole));
 
 		return $localobject->fk_project;
 	}

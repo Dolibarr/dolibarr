@@ -287,6 +287,13 @@ if ($action == 'update') {
 		//dolibarr_set_const($db, "MAIN_DISABLE_JAVASCRIPT", GETPOST("MAIN_DISABLE_JAVASCRIPT", 'aZ09'), 'chaine', 0, '', $conf->entity);
 		//dolibarr_set_const($db, "MAIN_BUTTON_HIDE_UNAUTHORIZED", GETPOST("MAIN_BUTTON_HIDE_UNAUTHORIZED", 'aZ09'), 'chaine', 0, '', $conf->entity);
 		//dolibarr_set_const($db, "MAIN_MENU_HIDE_UNAUTHORIZED", GETPOST("MAIN_MENU_HIDE_UNAUTHORIZED", 'aZ09'), 'chaine', 0, '', $conf->entity);
+		if (GETPOSTISSET("MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER")) {
+			$menudisplaymode = GETPOSTINT("MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER");
+			if (in_array($menudisplaymode, array(0, 1, 2), true)) {
+				dolibarr_set_const($db, "MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER", $menudisplaymode, 'chaine', 0, '', $conf->entity);
+			}
+		}
+
 		dolibarr_set_const($db, "MAIN_START_WEEK", GETPOSTINT("MAIN_START_WEEK"), 'chaine', 0, '', $conf->entity);
 
 		dolibarr_set_const($db, "MAIN_DEFAULT_WORKING_DAYS", GETPOST("MAIN_DEFAULT_WORKING_DAYS", 'alphanohtml'), 'chaine', 0, '', $conf->entity);
@@ -493,15 +500,14 @@ if ($mode == 'other') {
 
 	if (!empty($conf->use_javascript_ajax)) {
 		// Show Quick Add link
-		print '<tr class="oddeven"><td>' . $langs->trans("ShowQuickAddLink") . '</td><td>';
+		print '<tr class="oddeven"><td>' . img_picto('', 'add', 'class="pictofixedwidth"'). ' '.$langs->trans("ShowQuickAddLink") .'</td><td>';
 		print ajax_constantonoff("MAIN_USE_TOP_MENU_QUICKADD_DROPDOWN", array(), $conf->entity, 0, 0, 1, 0, 0, 0, '', 'other');
 		print '</td>';
 		print '</tr>';
 	}
 
 	// Hide wiki link on login page
-	$pictohelp = '<span class="fa fa-question-circle"></span>';
-	print '<tr class="oddeven"><td>' . str_replace('{picto}', $pictohelp, $langs->trans("DisableLinkToHelp", '{picto}')) . '</td><td>';
+	print '<tr class="oddeven"><td>' . img_picto('', 'help', 'class="pictofixedwidth"'). ' '.$langs->trans("DisableLinkToHelp") . '</td><td>';
 	print ajax_constantonoff("MAIN_HELP_DISABLELINK", array(), $conf->entity, 0, 0, 1, 0, 0, 0, '', 'other');
 	print '</td>';
 	print '</tr>';
@@ -526,9 +532,14 @@ if ($mode == 'other') {
 	print '</td>';
 	print '</tr>';
 
-	// Option to show entries of menu level 2 only when mouse is over the menu title of level 1 (also available on page admin/menus.php)
+	// Option to choose how entries of menu level 2 are expanded (also available on page admin/menus.php)
 	print '<tr class="oddeven"><td>' . $form->textwithpicto($langs->trans("MenuExpandLeftLevel2OnHover"), $langs->trans("MenuExpandLeftLevel2OnHoverDesc")) . '</td><td>';
-	print ajax_constantonoff("MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER", array(), $conf->entity, 1, 0, 1, 0, 0, 0, '', 'other');
+	$menudisplaymodeoptions = array(
+		1 => $langs->trans("MenuExpandLeftLevel2OnHoverLegacy"),
+		0 => $langs->trans("MenuExpandLeftLevel2OnHoverAutoCollapse"),
+		2 => $langs->trans("MenuExpandLeftLevel2OnHoverClick"),
+	);
+	print $form->selectarray('MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER', $menudisplaymodeoptions, getDolGlobalInt('MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER', 0), 0, 0, 0, '', 0, 0, 0, '', 'minwidth300');
 	print '</td>';
 	print '</tr>';
 

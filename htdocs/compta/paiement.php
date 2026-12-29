@@ -713,18 +713,20 @@ if ($result > 0) {
 			print '<td class="center">'.$langs->trans('Date').'</td>';
 			print '<td class="center">'.$langs->trans('DateDue').'</td>';
 			if (isModEnabled("multicurrency")) {
-				$langs->load("multicurrency");
-				$labeltoshow = $langs->trans("MulticurrencyOriginalCurrency");
 				print '<td>'.$langs->trans('Currency').'</th>';
-				print '<td class="right">'.$langs->trans('AmountTTC').' <span class="opacitymedium small nowraponall">('.$labeltoshow.')</span></td>';
-				print '<td class="right">'.$multicurrencyalreadypayedlabel.' <span class="opacitymedium small nowraponall">('.$labeltoshow.')</span></td>';
-				print '<td class="right">'.$multicurrencyremaindertopay.' <span class="opacitymedium small nowraponall">('.$labeltoshow.')</span></td>';
-				print '<td class="center">'.$langs->trans('PaymentAmount').' <span class="opacitymedium small nowraponall">('.$labeltoshow.')</span></td>';
 			}
 			print '<td class="right">'.$langs->trans('AmountTTC').'</td>';
 			print '<td class="right">'.$alreadypayedlabel.'</td>';
 			print '<td class="right">'.$remaindertopay.'</td>';
 			print '<td class="right">'.$langs->trans('PaymentAmount').'</td>';
+			if (isModEnabled("multicurrency")) {
+				$langs->load("multicurrency");
+				$labeltoshow = $langs->trans("MulticurrencyOriginalCurrency");
+				print '<td class="right">'.$langs->trans('AmountTTC').' <span class="opacitymedium small nowraponall">('.$labeltoshow.')</span></td>';
+				print '<td class="right">'.$multicurrencyalreadypayedlabel.' <span class="opacitymedium small nowraponall">('.$labeltoshow.')</span></td>';
+				print '<td class="right">'.$multicurrencyremaindertopay.' <span class="opacitymedium small nowraponall">('.$labeltoshow.')</span></td>';
+				print '<td class="center">'.$langs->trans('PaymentAmount').' <span class="opacitymedium small nowraponall">('.$labeltoshow.')</span></td>';
+			}
 
 			$parameters = array();
 			$reshook = $hookmanager->executeHooks('printFieldListTitle', $parameters, $facture, $action); // Note that $action and $object may have been modified by hook
@@ -830,67 +832,6 @@ if ($result > 0) {
 					print '<td class="center">'.$objp->multicurrency_code."</td>\n";
 				}
 
-				// Multicurrency full amount
-				if (isModEnabled('multicurrency')) {
-					print '<td class="right">';
-					if ($objp->multicurrency_code && $objp->multicurrency_code != $conf->currency) {
-						print '<span class="amount classfortooltip" title="'.$tooltiponmulticurrencyfullamount.'">' . price($sign * $objp->multicurrency_total_ttc, 0, $langs, 0, -1, -1, $objp->multicurrency_code);
-					}
-					print '</span></td>';
-
-					// Multicurrency Price
-					print '<td class="right">';
-					print '<span class="amount">';
-					if ($objp->multicurrency_code && $objp->multicurrency_code != $conf->currency) {
-						print price($sign * $multicurrency_payment, 0, $langs, 0, -1, -1, $objp->multicurrency_code);
-						if ($multicurrency_creditnotes) {
-							print '+'.price($multicurrency_creditnotes, 0, $langs, 0, -1, -1, $objp->multicurrency_code);
-						}
-						if ($multicurrency_deposits) {
-							print '+'.price($multicurrency_deposits, 0, $langs, 0, -1, -1, $objp->multicurrency_code);
-						}
-					}
-					print '</span>';
-					print '</td>';
-
-					// Multicurrency remain to pay
-					print '<td class="right">';
-					if ($objp->multicurrency_code && $objp->multicurrency_code != $conf->currency) {
-						print '<span class="amount">'.price($sign * (float) $multicurrency_remaintopay, 0, $langs, 0, -1, -1, $objp->multicurrency_code).'</span>';
-					}
-					print '</td>';
-
-					print '<td class="right nowraponall">';
-
-					// Add remind multicurrency amount
-					$namef = 'multicurrency_amount_'.$objp->facid;
-					$nameRemain = 'multicurrency_remain_'.$objp->facid;
-					$min = $max = '';
-					if ($displayAllInvoices) {
-						if ($objp->type == Facture::TYPE_CREDIT_NOTE) {
-							$max = ' max="0" ';
-						} else {
-							$min = ' min="0" ';
-						}
-					}
-
-					if ($objp->multicurrency_code && $objp->multicurrency_code != $conf->currency) {
-						if ($action != 'add_paiement' || $useajaxconfirm) {
-							if (!empty($conf->use_javascript_ajax)) {
-								print '<button type="button" class="btn-low-emphasis --btn-icon AutoFillAmount" data-rowname="'.$namef.'" data-value="'.($sign * (float) $multicurrency_remaintopay).'">';
-								print img_picto("Auto fill", 'rightarrow.png');
-								print '</button>';
-							}
-							print '<input '.$min.' '.$max.' type="text" class="multicurrency_amount right maxwidth100" name="'.$namef.'" placeholder="'.dol_escape_htmltag($langs->getCurrencySymbol($objp->multicurrency_code)).'" value="'.GETPOST($namef).'">';
-							print '<input type="hidden" class="multicurrency_remain" name="'.$nameRemain.'" value="'.$multicurrency_remaintopay.'">';
-						} else {
-							print '<input type="text" class="maxwidth75" name="'.$namef.'_disabled" placeholder="'.dol_escape_htmltag($langs->getCurrencySymbol($objp->multicurrency_code)).'" value="'.(GETPOST($namef) != '0' ? GETPOST($namef) : '').'" disabled>';
-							print '<input type="hidden" name="'.$namef.'" value="'.GETPOST($namef).'">';
-						}
-					}
-					print "</td>";
-				}
-
 				// Full amount
 				print '<td class="right"><span class="amount classfortooltip" title="'.$tooltiponfullamount.'">'.price($sign * $objp->total_ttc).'</span></td>';
 
@@ -962,6 +903,67 @@ if ($result > 0) {
 				}
 				print "</td>";
 
+				// Multicurrency full amount
+				if (isModEnabled('multicurrency')) {
+					print '<td class="right">';
+					if ($objp->multicurrency_code && $objp->multicurrency_code != $conf->currency) {
+						print '<span class="amount classfortooltip" title="'.$tooltiponmulticurrencyfullamount.'">' . price($sign * $objp->multicurrency_total_ttc, 0, $langs, 0, -1, -1, $objp->multicurrency_code);
+					}
+					print '</span></td>';
+
+					// Multicurrency Price
+					print '<td class="right">';
+					print '<span class="amount">';
+					if ($objp->multicurrency_code && $objp->multicurrency_code != $conf->currency) {
+						print price($sign * $multicurrency_payment, 0, $langs, 0, -1, -1, $objp->multicurrency_code);
+						if ($multicurrency_creditnotes) {
+							print '+'.price($multicurrency_creditnotes, 0, $langs, 0, -1, -1, $objp->multicurrency_code);
+						}
+						if ($multicurrency_deposits) {
+							print '+'.price($multicurrency_deposits, 0, $langs, 0, -1, -1, $objp->multicurrency_code);
+						}
+					}
+					print '</span>';
+					print '</td>';
+
+					// Multicurrency remain to pay
+					print '<td class="right">';
+					if ($objp->multicurrency_code && $objp->multicurrency_code != $conf->currency) {
+						print '<span class="amount">'.price($sign * (float) $multicurrency_remaintopay, 0, $langs, 0, -1, -1, $objp->multicurrency_code).'</span>';
+					}
+					print '</td>';
+
+					print '<td class="right nowraponall">';
+
+					// Add remind multicurrency amount
+					$namef = 'multicurrency_amount_'.$objp->facid;
+					$nameRemain = 'multicurrency_remain_'.$objp->facid;
+					$min = $max = '';
+					if ($displayAllInvoices) {
+						if ($objp->type == Facture::TYPE_CREDIT_NOTE) {
+							$max = ' max="0" ';
+						} else {
+							$min = ' min="0" ';
+						}
+					}
+
+					if ($objp->multicurrency_code && $objp->multicurrency_code != $conf->currency) {
+						if ($action != 'add_paiement' || $useajaxconfirm) {
+							if (!empty($conf->use_javascript_ajax)) {
+								print '<button type="button" class="btn-low-emphasis --btn-icon AutoFillAmount" data-rowname="'.$namef.'" data-value="'.($sign * (float) $multicurrency_remaintopay).'">';
+								print img_picto("Auto fill", 'rightarrow.png');
+								print '</button>';
+							}
+							print '<input '.$min.' '.$max.' type="text" class="multicurrency_amount right maxwidth100" name="'.$namef.'" placeholder="'.dol_escape_htmltag($langs->getCurrencySymbol($objp->multicurrency_code)).'" value="'.GETPOST($namef).'">';
+							print '<input type="hidden" class="multicurrency_remain" name="'.$nameRemain.'" value="'.$multicurrency_remaintopay.'">';
+						} else {
+							print '<input type="text" class="maxwidth75" name="'.$namef.'_disabled" placeholder="'.dol_escape_htmltag($langs->getCurrencySymbol($objp->multicurrency_code)).'" value="'.(GETPOST($namef) != '0' ? GETPOST($namef) : '').'" disabled>';
+							print '<input type="hidden" name="'.$namef.'" value="'.GETPOST($namef).'">';
+						}
+					}
+					print "</td>";
+				}
+
 				$parameters = array();
 				$reshook = $hookmanager->executeHooks('printFieldListValue', $parameters, $objp, $action); // Note that $action and $object may have been modified by hook
 
@@ -1011,6 +1013,19 @@ if ($result > 0) {
 				print '<td colspan="'.$colspan.'" class="left">'.$langs->trans('TotalTTC').'</td>';
 				if (isModEnabled('multicurrency')) {
 					print '<td></td>';
+				}
+				print '<td class="right"><b>'.price($sign * $total_ttc).'</b></td>';
+				print '<td class="right"><b>'.price($sign * $totalrecu);
+				if ($totalrecucreditnote) {
+					print '+'.price($totalrecucreditnote);
+				}
+				if ($totalrecudeposits) {
+					print '+'.price($totalrecudeposits);
+				}
+				print '</b></td>';
+				print '<td class="right"><b>'.price($sign * (float) price2num($total_ttc - $totalrecu - $totalrecucreditnote - $totalrecudeposits, 'MT')).'</b></td>';
+				print '<td class="right" id="result" style="font-weight: bold;"></td>'; // Autofilled
+				if (isModEnabled('multicurrency')) {
 					if ($showtotalmulticurrency) {
 						print '<td class="right"><b>'.price($sign * $multicurrency_total_ttc, 0, $langs, 0, -1, -1, $multicurrencycodetotal).'</b></td>';
 						print '<td class="right"><b>'.price($sign * $multicurrency_totalrecu, 0, $langs, 0, -1, -1, $multicurrencycodetotal);
@@ -1030,17 +1045,6 @@ if ($result > 0) {
 						print '<td></td>';
 					}
 				}
-				print '<td class="right"><b>'.price($sign * $total_ttc).'</b></td>';
-				print '<td class="right"><b>'.price($sign * $totalrecu);
-				if ($totalrecucreditnote) {
-					print '+'.price($totalrecucreditnote);
-				}
-				if ($totalrecudeposits) {
-					print '+'.price($totalrecudeposits);
-				}
-				print '</b></td>';
-				print '<td class="right"><b>'.price($sign * (float) price2num($total_ttc - $totalrecu - $totalrecucreditnote - $totalrecudeposits, 'MT')).'</b></td>';
-				print '<td class="right" id="result" style="font-weight: bold;"></td>'; // Autofilled
 				print '<td align="center">&nbsp;</td>';
 				print "</tr>\n";
 			}

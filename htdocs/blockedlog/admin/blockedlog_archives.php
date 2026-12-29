@@ -247,9 +247,9 @@ if ($action == 'export' && $user->hasRight('blockedlog', 'read')) {		// read is 
 	$yearmonthdateofexport = dol_print_date(dol_now(), 'dayhourrfc', 'gmt');
 	$yearmonthdateofexportstandard = dol_print_date(dol_now(), 'dayhourlog', 'gmt');
 
-	$nameofdownoadedfile = "unalterable-log-archive-".$dolibarr_main_db_name."-".str_replace('-', '', $yearmonthtoexport).'-'.$yearmonthdateofexportstandard.'UTC-'.$suffixperiod.'.csv';
+	$nameofdownoadedfile = "immutable-log-archive-".$dolibarr_main_db_name."-".str_replace('-', '', $yearmonthtoexport).'-'.$yearmonthdateofexportstandard.'UTC-'.$suffixperiod.'.csv';
 
-	//$tmpfile = $conf->admin->dir_temp.'/unalterable-log-archive-tmp-'.$user->id.'.csv';
+	//$tmpfile = $conf->admin->dir_temp.'/immutable-log-archive-tmp-'.$user->id.'.csv';
 	$tmpfileshort = 'blockedlog/archives/'.$nameofdownoadedfile;
 	$tmpfile = getMultidirOutput($block_static, 'blockedlog').'/archives/'.$nameofdownoadedfile;
 
@@ -273,7 +273,7 @@ if ($action == 'export' && $user->hasRight('blockedlog', 'read')) {		// read is 
 		$remoteobfuscationkey = '';
 
 		// Now restart request with all data, so without the limit(1) in sql request
-		$sql = "SELECT rowid, entity, date_creation, tms, user_fullname, action, module_source, pos_source, amounts_taxexcl, amounts, element, fk_object, date_object, ref_object,";
+		$sql = "SELECT rowid, entity, date_creation, tms, user_fullname, action, module_source, pos_source, amounts_taxexcl, amounts, element, fk_object, date_object, ref_object, type_code,";
 		$sql .= " linktoref, linktype, signature, fk_user, object_data, object_version, object_format, debuginfo, note";
 		$sql .= " FROM ".MAIN_DB_PREFIX."blockedlog";
 		$sql .= " WHERE entity = ".((int) $conf->entity);
@@ -345,6 +345,7 @@ if ($action == 'export' && $user->hasRight('blockedlog', 'read')) {		// read is 
 				$block_static->fk_object = $obj->fk_object;							// Not in signature
 				$block_static->date_object = $db->jdate($obj->date_object, $tz);	// jdate(date_object) is UTC
 				$block_static->ref_object = $obj->ref_object;
+				$block_static->type_code = $obj->type_code;
 
 				$block_static->linktoref = $obj->linktoref;
 				$block_static->linktype = $obj->linktype;

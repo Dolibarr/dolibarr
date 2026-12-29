@@ -364,7 +364,7 @@ foreach ($output_arrglpu as $valgitlog) {		// The most recent lines are first.
 				if (!array_key_exists('branch', $tmpval)) {
 					$tmpval['branch'] = array();
 				}
-				if (preg_match('/^\s*origin\/(develop|\d)/', $valbranch)) {
+				if (preg_match('/^\s*origin\/(develop|\d+\.0)\s*$/', $valbranch)) {	// Keep only main branches (x.0 or develop), not branches like 24.0_xxx or develop_xxx
 					$tmpval['branch'][] = preg_replace('/^\s*origin\//', '', $valbranch);
 				}
 			}
@@ -386,7 +386,7 @@ foreach ($output_arrglpu as $valgitlog) {		// The most recent lines are first.
 				if (!array_key_exists('branch', $tmpval)) {
 					$tmpval['branch'] = array();
 				}
-				if (preg_match('/^\s*origin\/(develop|\d)/', $valbranch)) {
+				if (preg_match('/^\s*origin\/(develop|\d+\.0)\s*$/', $valbranch)) {	// Keep only main branches (x.0 or develop), not branches like 24.0_xxx or develop_xxx
 					$tmpval['branch'][] = preg_replace('/^\s*origin\//', '', $valbranch);
 				}
 			}
@@ -891,6 +891,62 @@ if (count($output_phan_json) != 0) {
 }
 
 
+// Technical debt PHPstan
+
+if ($dirphpstan != 'disabled') {
+	$datatable_script .= '
+ if (typeof(DataTable)==="function") {jQuery(".sourcephpstan").toggle(true);}
+ let phpstantable = new DataTable("#technicaldebt table", {
+    lengthMenu: [
+        [10, 25, 50, 100, -1],
+        [10, 25, 50, 100, \'All\']
+    ]});
+';
+	$html .= "<section class=\"chapter\" id=\"technicaldebt\">\n";
+	$html .= '<h2><span class="fas fa-book-dead pictofixedwidth"></span>Technical debt <span class="opacitymedium">('.$phpstanversion.' - level '.$PHPSTANLEVEL.' -> '.$nblines." warnings)</span></h2>\n";
+
+	$html .= "<div class=\"boxallwidth\">\n";
+	$html .= "<div class=\"div-table-responsive\">\n";
+	$html .= "<table class=\"list_technical_debt centpercent\">\n";
+	$html .= "<thead><tr class=\"trgroup\"><td>File</td><td>Line</td><td>Type</td></tr></thead><tbody>\n";
+	$html .= $tmpstan;
+	$html .= '</tbody></table>';
+	// Disabled, no more required as list is managed with datatable
+	//$html .= '<div><span class="seedetail" data-source="phpstan" id="sourcephpstan">Show all...</span></div>';
+	$html .= '</div></div>';
+
+	$html .= "</section>\n";
+}
+
+
+// Technical debt Phan
+
+if ($dirphan != 'disabled') {
+	$datatable_script .= '
+ if (typeof(DataTable)==="function") {jQuery(".sourcephan").toggle(true);}
+ let phantable = new DataTable("#technicaldebtphan table", {
+    lengthMenu: [
+        [10, 25, 50, 100, -1],
+        [10, 25, 50, 100, \'All\']
+    ]});
+';
+	$html .= "<section class=\"chapter\" id=\"technicaldebtphan\">\n";
+	$html .= '<h2><span class="fas fa-book-dead pictofixedwidth"></span>Technical debt <span class="opacitymedium">('.$phpphanversion.' -> '.$phan_nblines." warnings)</span></h2>\n";
+
+	$html .= "<div class=\"boxallwidth\">\n";
+	$html .= "<div class=\"div-table-responsive\">\n";
+	$html .= "<table class=\"list_technical_debt centpercent\">\n";
+	$html .= "<thead><tr class=\"trgroup\"><td>File</td><td>Line</td><td>Detail</td></tr></thead><tbody>\n";
+	$html .= $tmpphan;
+	$html .= '</tbody></table>';
+	// Disabled, no more required as list is managed with datatable
+	//$html .= '<div><span class="seedetail" data-source="phan" id="sourcephan">Show all...</span></div>';
+	$html .= '</div></div>';
+
+	$html .= "</section>\n";
+}
+
+
 // Last security errors
 $title_security_short = "Last security issues";
 $title_security = ($project ? "[".$project."] " : "").$title_security_short;
@@ -1072,62 +1128,6 @@ if ($fh) {
 	print 'Failed to generate the RSS file '.$outputdir.'/'.$outputfilerss."\n";
 }
 
-
-
-// Technical debt PHPstan
-
-if ($dirphpstan != 'disabled') {
-	$datatable_script .= '
- if (typeof(DataTable)==="function") {jQuery(".sourcephpstan").toggle(true);}
- let phpstantable = new DataTable("#technicaldebt table", {
-    lengthMenu: [
-        [10, 25, 50, 100, -1],
-        [10, 25, 50, 100, \'All\']
-    ]});
-';
-	$html .= "<section class=\"chapter\" id=\"technicaldebt\">\n";
-	$html .= '<h2><span class="fas fa-book-dead pictofixedwidth"></span>Technical debt <span class="opacitymedium">('.$phpstanversion.' - level '.$PHPSTANLEVEL.' -> '.$nblines." warnings)</span></h2>\n";
-
-	$html .= "<div class=\"boxallwidth\">\n";
-	$html .= "<div class=\"div-table-responsive\">\n";
-	$html .= "<table class=\"list_technical_debt centpercent\">\n";
-	$html .= "<thead><tr class=\"trgroup\"><td>File</td><td>Line</td><td>Type</td></tr></thead><tbody>\n";
-	$html .= $tmpstan;
-	$html .= '</tbody></table>';
-	// Disabled, no more required as list is managed with datatable
-	//$html .= '<div><span class="seedetail" data-source="phpstan" id="sourcephpstan">Show all...</span></div>';
-	$html .= '</div></div>';
-
-	$html .= "</section>\n";
-}
-
-
-// Technical debt Phan
-
-if ($dirphan != 'disabled') {
-	$datatable_script .= '
- if (typeof(DataTable)==="function") {jQuery(".sourcephan").toggle(true);}
- let phantable = new DataTable("#technicaldebtphan table", {
-    lengthMenu: [
-        [10, 25, 50, 100, -1],
-        [10, 25, 50, 100, \'All\']
-    ]});
-';
-	$html .= "<section class=\"chapter\" id=\"technicaldebtphan\">\n";
-	$html .= '<h2><span class="fas fa-book-dead pictofixedwidth"></span>Technical debt <span class="opacitymedium">('.$phpphanversion.' -> '.$phan_nblines." warnings)</span></h2>\n";
-
-	$html .= "<div class=\"boxallwidth\">\n";
-	$html .= "<div class=\"div-table-responsive\">\n";
-	$html .= "<table class=\"list_technical_debt centpercent\">\n";
-	$html .= "<thead><tr class=\"trgroup\"><td>File</td><td>Line</td><td>Detail</td></tr></thead><tbody>\n";
-	$html .= $tmpphan;
-	$html .= '</tbody></table>';
-	// Disabled, no more required as list is managed with datatable
-	//$html .= '<div><span class="seedetail" data-source="phan" id="sourcephan">Show all...</span></div>';
-	$html .= '</div></div>';
-
-	$html .= "</section>\n";
-}
 
 
 // JS code to allow to expand/collapse

@@ -342,7 +342,7 @@ class doc_generic_proposal_odt extends ModelePDFPropales
 				//print "file=".$file;
 				//print "conf->propal->dir_temp=".$conf->propal->dir_temp;
 
-				dol_mkdir($conf->propal->multidir_temp[$object->entity]);
+				dol_mkdir($conf->propal->multidir_temp[(int) $object->entity]);
 				if (!is_writable($conf->propal->dir_temp)) {
 					$this->error = $langs->transnoentities("ErrorFailedToWriteInTempDirectory", $conf->propal->dir_temp);
 					dol_syslog('Error in write_file: ' . $this->error, LOG_ERR);
@@ -399,7 +399,7 @@ class doc_generic_proposal_odt extends ModelePDFPropales
 					$odfHandler = new Odf(
 						$srctemplatepath,
 						array(
-							'PATH_TO_TMP'	  => $conf->propal->multidir_temp[$object->entity],
+							'PATH_TO_TMP'	  => $conf->propal->multidir_temp[(int) $object->entity],
 							'ZIP_PROXY'		  => getDolGlobalString('MAIN_ODF_ZIP_PROXY', 'PclZipProxy'), // PhpZipProxy or PclZipProxy. Got "bad compression method" error when using PhpZipProxy.
 							'DELIMITER_LEFT'  => '{',
 							'DELIMITER_RIGHT' => '}'

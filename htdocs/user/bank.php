@@ -171,12 +171,28 @@ if ($action == 'add' && !$cancel && $permissiontoaddbankaccount) {
 	$account->currency_code = trim(GETPOST("account_currency_code"));
 	$account->state_id = GETPOSTINT("account_state_id");
 	$account->country_id = GETPOSTINT("account_country_id");
+	$account->country_code = getCountry($account->country_id, '2');
 
+	if ($account->needIBAN() == 1) {
+		if (!GETPOST('iban')) {
+			setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("IBAN")), null, 'errors');
+			$action = 'create';
+		}
+	}
+	if ($account->needBIC() == 1) {
+		if (!GETPOST('bic') && (getDolGlobalInt('WITHDRAWAL_WITHOUT_BIC') == 0)) {
+			setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("BIC")), null, 'errors');
+			$action = 'create';
+		}
+	}
+}
+
+if ($action == 'add' && !$cancel && $permissiontoaddbankaccount) {
 	$result = $account->create($user);
 
-	if (!$result) {
+	if ($result <= 0) {
 		setEventMessages($account->error, $account->errors, 'errors');
-		$action = 'edit'; // Force chargement page edition
+		$action = 'create'; // Force chargement page edition
 	} else {
 		setEventMessages($langs->trans('RecordSaved'), null, 'mesgs');
 		$action = '';
@@ -203,10 +219,26 @@ if ($action == 'update' && !$cancel && $permissiontoaddbankaccount) {
 	$account->currency_code = trim(GETPOST("account_currency_code"));
 	$account->state_id = GETPOSTINT("account_state_id");
 	$account->country_id = GETPOSTINT("account_country_id");
+	$account->country_code = getCountry($account->country_id, '2');
 
+	if ($account->needIBAN() == 1) {
+		if (!GETPOST('iban')) {
+			setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("IBAN")), null, 'errors');
+			$action = 'edit';
+		}
+	}
+	if ($account->needBIC() == 1) {
+		if (!GETPOST('bic') && (getDolGlobalInt('WITHDRAWAL_WITHOUT_BIC') == 0)) {
+			setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("BIC")), null, 'errors');
+			$action = 'edit';
+		}
+	}
+}
+
+if ($action == 'update' && !$cancel && $permissiontoaddbankaccount) {
 	$result = $account->update($user);
 
-	if (!$result) {
+	if ($result <= 0) {
 		setEventMessages($account->error, $account->errors, 'errors');
 		$action = 'edit'; // Force chargement page edition
 	} else {
@@ -1079,7 +1111,7 @@ if ($id && ($action == 'edit' || $action == 'create') && $permissiontoaddbankacc
 			$name = 'bic';
 			$size = 12;
 			$content = $bankaccount->bic;
-			if ($bankaccount->needIBAN()) {
+			if ($bankaccount->needBIC() && (getDolGlobalInt('WITHDRAWAL_WITHOUT_BIC') == 0)) {
 				$require = true;
 			}
 			$tooltip = $langs->trans("Example").': LIABLT2XXXX';

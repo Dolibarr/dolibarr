@@ -334,6 +334,8 @@ class Holiday extends CommonObject
 			return -1;
 		}
 
+		$this->entity = setEntity($this);
+
 		// Insert request
 		$sql = "INSERT INTO ".MAIN_DB_PREFIX."holiday(";
 		$sql .= "ref,";
@@ -360,7 +362,7 @@ class Holiday extends CommonObject
 		$sql .= " ".((int) $this->fk_validator).",";
 		$sql .= " ".((int) $this->fk_type).",";
 		$sql .= " ".((int) $user->id).",";
-		$sql .= " ".((int) $conf->entity);
+		$sql .= " ".((int) $this->entity);
 		$sql .= ")";
 
 		$this->db->begin();
@@ -821,10 +823,12 @@ class Holiday extends CommonObject
 		}
 		$this->newref = dol_sanitizeFileName($num);
 
+		$now = dol_now();
+
 		// Update status
 		$sql = "UPDATE ".MAIN_DB_PREFIX."holiday SET";
 		$sql .= " fk_user_valid = ".((int) $user->id).",";
-		$sql .= " date_valid = '".$this->db->idate(dol_now())."',";
+		$sql .= " date_valid = '".$this->db->idate($now)."',";
 		if (!empty($this->status) && is_numeric($this->status)) {
 			$sql .= " statut = ".((int) $this->status).",";
 		} else {
@@ -896,6 +900,14 @@ class Holiday extends CommonObject
 					}
 				}
 			}
+		}
+
+		// Set new ref and validation data (after the rename block, which uses $this->ref as the old ref)
+		if (!$error) {
+			$this->ref = $num;
+			$this->date_valid = $now;
+			$this->fk_user_valid = (int) $user->id;
+			$this->user_validation_id = (int) $user->id;
 		}
 
 
@@ -1494,6 +1506,12 @@ class Holiday extends CommonObject
 		$nofetch = !empty($params['nofetch']);
 
 		$datas = array();
+		// Tooltip for the disabled Delete button: explain why the leave request can not be deleted, depending on its status
+		if (!empty($params['option']) && $params['option'] == 'delete') {
+			$datas['picto'] = img_picto('', $this->picto).' <u class="paddingrightonly">'.$langs->trans("DeleteCP").'</u> '.$this->getLibStatut(5);
+			$datas['reason'] = '<br>'.$langs->trans('ErrorLeaveRequestMustBeDraftCanceledOrRefusedToBeDeleted', $this->ref);
+			return $datas;
+		}
 		$datas['picto'] = img_picto('', $this->picto).' <u class="paddingrightonly">'.$langs->trans("Holiday").'</u>';
 		if (isset($this->status)) {
 			$datas['picto'] .= ' '.$this->getLibStatut(5);

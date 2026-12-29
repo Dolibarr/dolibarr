@@ -2220,7 +2220,7 @@ class CMailFile
 							$this->html_images[$i]["content_type"] = $this->image_types[$ext];
 						}
 						// cid
-						$this->html_images[$i]["cid"] = dol_hash($this->html_images[$i]["fullpath"], 'md5'); // Force md5 hash (does not contain special chars)
+						$this->html_images[$i]["cid"] = dol_hash($this->related_boundary.$this->html_images[$i]["fullpath"], 'md5').'@dolibarr.org';
 						// type
 						$this->html_images[$i]["type"] = 'cidfromurl';
 
@@ -2323,9 +2323,10 @@ class CMailFile
 				// We save the image to send in disk
 				$filecontent = $matches[2][$key];
 
-				$cid = 'cid000'.dol_hash($filecontent, 'md5');		// The id must not change if image is same
+				$imagekey = 'cid000'.dol_hash($filecontent, 'md5');
+				$cid = dol_hash($this->related_boundary.$imagekey, 'md5').'@dolibarr.org';
 
-				$destfiletmp = $images_dir.'/'.$cid.'.'.$ext;
+				$destfiletmp = $images_dir.'/'.$imagekey.'.'.$ext;
 
 				if (!dol_is_file($destfiletmp)) {	// If file does not exist yet (this is the case for the first email sent with a data:image inside)
 					dol_syslog("write the cid file ".$destfiletmp);

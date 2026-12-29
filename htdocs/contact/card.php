@@ -98,12 +98,6 @@ if ($id > 0) {
 	$object->info($id);
 }
 
-if (!($object->id > 0) && $action == 'view') {
-	$langs->load("errors");
-	print($langs->trans('ErrorRecordNotFound'));
-	exit;
-}
-
 $triggermodname = 'CONTACT_MODIFY';
 $permissiontoadd = $user->hasRight('societe', 'contact', 'creer');
 $permissiontoeditextra = $permissiontoadd;
@@ -120,6 +114,10 @@ if ($object->priv && $object->user_creation_id != $user->id) {
 	accessforbidden();
 }
 $result = restrictedArea($user, 'contact', $id, 'socpeople&societe', '', '', 'rowid', 0); // If we create a contact with no company (shared contacts), no check on write permission
+// Security check: when a thirdparty is submitted for a contact creation or update, check the user has access to it
+if (in_array($action, array('add', 'update')) && $socid > 0) {
+	restrictedArea($user, 'societe', $socid, '&societe', '', '', 'rowid', 0, 0, 'read');
+}
 
 
 /*
@@ -410,6 +408,9 @@ if (empty($reshook)) {
 
 		if (!$error) {
 			$contactid = GETPOSTINT("contactid");
+			// Security check: the contact saved can be another contact than the one into the url that was
+			// already checked by restrictedArea(), so we must also check access to the submitted contact
+			restrictedArea($user, 'contact', $contactid, 'socpeople&societe', '', '', 'rowid', 0);
 			$object->fetch($contactid);
 			$object->fetchRoles();
 
@@ -600,6 +601,11 @@ if (empty($reshook)) {
 /*
  *	View
  */
+
+// Show "Record not found." here, after the security check, like in the modulebuilder page template
+if (!($object->id > 0) && $action == 'view') {
+	recordNotFound();
+}
 
 $form = new Form($db);
 $formadmin = new FormAdmin($db);

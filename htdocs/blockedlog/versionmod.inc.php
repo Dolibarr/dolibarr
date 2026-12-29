@@ -23,14 +23,14 @@
 
 // The name of the module to manage the Unalterable Log.
 // If you develop a different application, your can change this name.
-if (!defined('DOLCERT_NAME')) {
-	define('DOLCERT_NAME', 'BlockedLog');	// Blockedlog = "Log inalterables" in french.
+if (!defined('BLOCKEDLOG_NAME')) {
+	define('BLOCKEDLOG_NAME', 'BlockedLog');		// BlockedLog = "Log inalterable" in french.
 }
 
 // The version of the POS system (Immutable Log system)
 // This is the constant used to build answer of function getBlockedLogVersionToShow().
-if (!defined('DOLCERT_VERSION')) {
-	define('DOLCERT_VERSION', DOL_VERSION);
+if (!defined('BLOCKEDLOG_VERSION')) {
+	define('BLOCKEDLOG_VERSION', DOL_VERSION);
 }
 
 // Note: The constant CERTIF_LNE is no more defined here. It is defined by htdocs/blockedlogcert/versionmod.inc.php.
@@ -46,6 +46,6 @@ $arrayofunalterablefiles = array(
 	array('dir' => dirname(dirname(dirname(__FILE__))).'/htdocs/core/class', 'file' => 'all', 'regextoinclude' => '(interfaces.class.php|commontrigger.class.php)$', 'regextoexclude' => ''),
 	array('dir' => dirname(dirname(dirname(__FILE__))).'/htdocs/core/modules', 'file' => 'modBlockedLog.class.php'),
 	array('dir' => dirname(dirname(dirname(__FILE__))).'/htdocs/core/triggers', 'file' => 'interface_99_modBlockedlog_ActionsBlockedLog.class.php'),
-	array('dir' => dirname(dirname(dirname(__FILE__))).'/htdocs/install/mysql/tables', 'file' => 'all', 'regextoinclude' => 'llx_blockedlog.*(\.php|\.sql)$', 'regextoexclude' => ''),
+	array('dir' => dirname(dirname(dirname(__FILE__))).'/htdocs/install/mysql/tables', 'file' => 'all', 'regextoinclude' => 'llx_blockedlog\..*(php|sql)$', 'regextoexclude' => ''),
 	array('dir' => dirname(dirname(dirname(__FILE__))).'/htdocs/takepos', 'file' => 'all', 'regextoinclude' => '(receipt|send.php).php')
 );

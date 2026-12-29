@@ -505,7 +505,7 @@ class Adherent extends CommonObject
 		}
 
 		// Send mail confirmation
-		$email_from = getDolGlobalString('ADHERENT_MAIL_FROM', $conf->email_from);
+		$email_from = getDolGlobalString('ADHERENT_MAIL_FROM', getDolGlobalString('MAIN_MAIL_EMAIL_FROM', $conf->email_from));
 
 		$trackid = 'mem'.$this->id;
 
@@ -654,9 +654,10 @@ class Adherent extends CommonObject
 	 *
 	 *	@param	User	$user        	Object user qui demande la creation
 	 *	@param  int		$notrigger		1 ne declenche pas les triggers, 0 sinon
+	 *	@param  int		$nosyncuserpass	0=Synchronize password of linked user, 1=Do not synchronize password of linked user
 	 *	@return	int						Return integer <0 if KO, >0 if OK
 	 */
-	public function create($user, $notrigger = 0)
+	public function create($user, $notrigger = 0, $nosyncuserpass = 0)
 	{
 		global $langs, $mysoc;
 
@@ -728,7 +729,7 @@ class Adherent extends CommonObject
 				}
 
 				// Update minor fields
-				$result = $this->update($user, 1, 1, 0, 0, 'add'); // nosync is 1 to avoid update data of user
+				$result = $this->update($user, 1, 1, $nosyncuserpass, 0, 'add'); // nosyncuser is 1 to avoid update data of user
 				if ($result < 0) {
 					$this->db->rollback();
 					return -1;
@@ -1663,6 +1664,8 @@ class Adherent extends CommonObject
 	/**
 	 *	Load member from database
 	 *
+	 *	Without any criteria, the object is initialized with initAsSpecimen() and its id is 0.
+	 *
 	 *	@param	int		$rowid      			Id of object to load
 	 * 	@param	string	$ref					To load member from its ref
 	 * 	@param	int		$socid					To load member from its link to third party
@@ -1674,6 +1677,11 @@ class Adherent extends CommonObject
 	public function fetch($rowid, $ref = '', $socid = 0, $ref_ext = '', $fetch_optionals = true, $fetch_subscriptions = true)
 	{
 		global $langs;
+
+		// Without any criteria, the request would return the first member found
+		if (empty($rowid) && empty($ref) && (int) $socid <= 0 && empty($ref_ext)) {
+			return $this->initAsSpecimen();
+		}
 
 		$sql = "SELECT d.rowid, d.ref, d.ref_ext, d.civility as civility_code, d.gender, d.firstname, d.lastname,";
 		$sql .= " d.societe as company, d.fk_soc as socid, d.statut, d.public, d.address, d.zip, d.town, d.note_private,";
@@ -2148,15 +2156,16 @@ class Adherent extends CommonObject
 				}
 
 				$vattouse = 0;
-				if (getDolGlobalString('ADHERENT_VAT_FOR_SUBSCRIPTIONS') == 'defaultforfoundationcountry') {
+				$vatidforsubscription = getDolGlobalString('ADHERENT_VAT_RATE_ID_FOR_SUBSCRIPTIONS', '0');
+				if ($vatidforsubscription == 'default') {
 					$vattouse = get_default_tva($mysoc, $mysoc, $idprodsubscription);
-				} elseif (getDolGlobalInt('ADHERENT_VAT_FOR_SUBSCRIPTIONS') > 0) {
+				} elseif ((int) $vatidforsubscription > 0) {
 					$sql = "SELECT t.taux as vat_default_rate, t.code as vat_default_code, einvoice_vatex";
 					$sql .= " FROM " . $this->db->prefix() . "c_tva as t";
 					//$sql .= " INNER JOIN " . $this->db->prefix() . "c_departements as d ON t.fk_department_buyer = d.rowid";
 					$sql .= " WHERE t.active > 0";
 					$sql .= " AND t.entity IN (".getEntity('c_tva').")";
-					$sql .= " AND t.rowid = ".(getDolGlobalInt('ADHERENT_VAT_FOR_SUBSCRIPTIONS'));
+					$sql .= " AND t.rowid = ".((int) $vatidforsubscription);
 
 					$res = $this->db->query($sql);
 					if ($res) {
@@ -3437,7 +3446,8 @@ class Adherent extends CommonObject
 
 							$subject = make_substitutions($arraydefaultmessage->topic, $substitutionarray, $outputlangs);
 							$msg = make_substitutions($arraydefaultmessage->content, $substitutionarray, $outputlangs);
-							$email_from = getDolGlobalString('ADHERENT_MAIL_FROM', $conf->email_from);
+							$email_from = !empty($arraydefaultmessage) && !empty($arraydefaultmessage->email_from) ? $arraydefaultmessage->email_from : getDolGlobalString('ADHERENT_MAIL_FROM', getDolGlobalString('MAIN_MAIL_EMAIL_FROM', $conf->email_from));
+
 							$to = $adherent->email;
 							$cc = getDolGlobalString('ADHERENT_CC_MAIL_FROM');
 

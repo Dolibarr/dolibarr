@@ -139,13 +139,30 @@ function dolPrintHTMLForAttribute($s, $escapeonlyhtmltags = 0, $allowothertags =
 	// The dol_htmlentitiesbr will convert simple text into html, including switching accent into HTML entities
 	// The dol_escape_htmltag will escape html tags.
 	if ($escapeonlyhtmltags) {
-		return dol_escape_htmltag(dol_string_onlythesehtmltags($s, 1, 0, 0, 0, $allowedtags), 1, -1, '', 1, 1);
+		$tmp = dol_string_onlythesehtmltags($s, 1, 0, 0, 0, $allowedtags);
+
+		// Remove event-handler attributes, like dol_htmlwithnojs() does. The removal of position:/z-index: strings
+		// inside dol_string_onlythesehtmltags() can create an event-handler attribute out of an inert one
+		// (stored form like onmouseposition:fixedover), and the value is rendered as HTML by the jQuery UI tooltips.
+		do {
+			$oldtmp = $tmp;
+			$tmp = preg_replace('/\son[a-z]+\s*=/i', ' ', $tmp);
+		} while ($oldtmp != $tmp);
+
+		return dol_escape_htmltag($tmp, 1, -1, '', 1, 1);
 	} else {
 		/*print "aaa ".$s."\n";
 		print "xxx ".dol_htmlentitiesbr($s)."\n"; // this is html
 		print "yyy ".dol_string_onlythesehtmltags(dol_htmlentitiesbr($s), 1, 0, 0, 0, $allowedtags)."\n";
 		print "zzz ".dol_escape_htmltag(dol_string_onlythesehtmltags(dol_htmlentitiesbr($s), 1, 0, 0, 0, $allowedtags), 1, -1, '', 0, 1)."\n";*/
-		return dol_escape_htmltag(dol_string_onlythesehtmltags(dol_htmlentitiesbr($s), 1, 0, 0, 0, $allowedtags), 1, -1, '', 0, 1);
+		$tmp = dol_string_onlythesehtmltags(dol_htmlentitiesbr($s), 1, 0, 0, 0, $allowedtags);
+
+		do {
+			$oldtmp = $tmp;
+			$tmp = preg_replace('/\son[a-z]+\s*=/i', ' ', $tmp);
+		} while ($oldtmp != $tmp);
+
+		return dol_escape_htmltag($tmp, 1, -1, '', 0, 1);
 	}
 }
 
@@ -400,7 +417,14 @@ function dol_escape_htmltag($stringtoescape, $keepb = 0, $keepn = 0, $noescapeta
 						// We want to protect the attribute part ... in '<xxx ...>' to avoid transformation by htmlentities() later
 						$tmpattributes = str_ireplace(array('[', ']'), '_', $reg[2]);	// We must never have [ ] inside the attribute string
 						$tmpattributes = str_ireplace('"', '__DOUBLEQUOTE__', $tmpattributes);
-						$tmpattributes = preg_replace('/[^a-z0-9_%,\/\?\;\s=&\.\-@:\.#\+]/i', '', $tmpattributes);
+						$tmpattributescleaned = preg_replace('/[^a-z0-9_%,\/\?\;\s=&\.\-@:\.#\+]/i', '', $tmpattributes);
+						// If the cleaning removed characters, the attribute string can change its meaning once rewritten
+						// (a single quoted attribute value can become new real attributes, an event handler name cut by a
+						// removed character can be recomposed), so we reject the attribute string.
+						if ($tmpattributescleaned !== $tmpattributes) {
+							$tmpattributescleaned = '';
+						}
+						$tmpattributes = $tmpattributescleaned;
 						//$tmpattributes = preg_replace("/float:\s*(left|right)/", "", $tmpattributes);	// Disabled: we must not remove content
 						return '__BEGINTAGTOREPLACE'.$tagtoreplace.'['.$tmpattributes.']__';
 					},
@@ -3366,7 +3390,7 @@ function print_fleche_navigation($page, $file, $options = '', $nextpage = 0, $be
 				print '<datalist id="limitlist">';
 			} else {
 				print '<li class="paginationcombolimit valignmiddle">';
-				print '<select id="limit' . (is_numeric($selectlimitsuffix) ? '' : $selectlimitsuffix) . '" name="'.(is_numeric($selectlimitsuffix) ? 'limit' : $selectlimitsuffix).'" class="flat selectlimit nopadding maxwidth75 center' . (is_numeric($selectlimitsuffix) ? '' : ' ' . $selectlimitsuffix) . '" title="' . dol_escape_htmltag($langs->trans("MaxNbOfRecordPerPage")) . '">';
+				print '<select id="limit' . (is_numeric($selectlimitsuffix) ? '' : $selectlimitsuffix) . '" name="'.((is_numeric($selectlimitsuffix) || empty($selectlimitsuffix)) ? 'limit' : $selectlimitsuffix).'" class="flat selectlimit nopadding maxwidth75 center' . (is_numeric($selectlimitsuffix) ? '' : ' ' . $selectlimitsuffix) . '" title="' . dol_escape_htmltag($langs->trans("MaxNbOfRecordPerPage")) . '">';
 			}
 			$tmpchoice = explode(',', $pagesizechoices);
 			$tmpkey = $limit . ':' . $limit;
@@ -4155,8 +4179,12 @@ function printCommonFooter($zone = 'private')
 								// Add 'field required' class on closest td for all input elements : input, textarea and select
 								//print '}, 500);'; // 500 milliseconds delay
 
-								// Now set the class "fieldrequired"
-								print 'jQuery(\':input[name="' . dol_escape_js($paramkey) . '"]\').closest("tr").find("td:first").addClass("fieldrequired");' . "\n";
+								// Now set the class "fieldrequired" on the label td, just before the field td: several fields may share one tr (e.g. zip and town)
+								print 'jQuery(\':input[name="' . dol_escape_js($paramkey) . '"]\').each(function () {';
+								print ' const $fieldtd = jQuery(this).closest("td");';
+								print ' const $labeltd = $fieldtd.prev("td").length ? $fieldtd.prev("td") : $fieldtd.closest("tr").find("td:first");';
+								print ' $labeltd.addClass("fieldrequired");';
+								print ' });' . "\n";
 							}
 
 							// If we submit using the cancel button, we remove the required attributes
@@ -5561,6 +5589,7 @@ function show_actions_messaging($conf, $langs, $db, $filterobj, $objcon = null, 
 			$sql .= " AND u.rowid = " . ((int) $filterobj->id);
 		}
 
+		$sql .= getSqlFilterEventsOfExternalUser($user, 'a.');	// External users: no event of tickets of other third parties
 		// Condition on actioncode
 		if (!empty($actioncode) && $actioncode != '-1') {
 			if (!getDolGlobalString('AGENDA_USE_EVENT_TYPE')) {

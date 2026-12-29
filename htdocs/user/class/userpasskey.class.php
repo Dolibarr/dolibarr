@@ -290,29 +290,44 @@ class UserPasskey extends CommonObject
 	 *
 	 * @param	int		$sign_count		New signature counter
 	 * @param	int		$backup_state	1 if the passkey is currently synced
-	 * @return	int						Return integer <0 if KO, >0 if OK
+	 * @return	int						Return integer <0 if KO, 0 if the counter is not greater than the saved one, >0 if OK
 	 */
 	public function updateAfterLogin($sign_count, $backup_state)
 	{
 		$now = dol_now();
-
-		// Synced passkeys always return 0, so keep the highest counter ever seen
-		$this->sign_count = max((int) $this->sign_count, (int) $sign_count);
-		$this->backup_state = ($backup_state ? 1 : 0);
-		$this->date_last_use = $now;
+		$sign_count = (int) $sign_count;
 
 		$sql = "UPDATE ".$this->db->prefix().$this->table_element." SET";
-		$sql .= " passkey_sign_count = ".((int) $this->sign_count);
-		$sql .= ", passkey_backup_state = ".((int) $this->backup_state);
+		$sql .= " passkey_backup_state = ".($backup_state ? 1 : 0);
 		$sql .= ", lastaccess = '".$this->db->idate($now)."'";
+		// Synced passkeys always return 0 and keep the saved counter. A non zero counter is saved only if it is greater than
+		// the saved one, in the same query, so two logins with the same counter (cloned authenticator) can't both succeed.
+		if ($sign_count > 0) {
+			$sql .= ", passkey_sign_count = ".((int) $sign_count);
+		}
 		$sql .= " WHERE rowid = ".((int) $this->id);
+		if ($sign_count > 0) {
+			$sql .= " AND (passkey_sign_count IS NULL OR passkey_sign_count < ".((int) $sign_count).")";
+		}
 
 		dol_syslog(get_class($this)."::updateAfterLogin", LOG_DEBUG);
-		if (!$this->db->query($sql)) {
+		$resql = $this->db->query($sql);
+		if (!$resql) {
 			$this->error = $this->db->lasterror();
 			$this->errors[] = $this->error;
 			return -1;
 		}
+		if ($sign_count > 0 && $this->db->affected_rows($resql) < 1) {
+			$this->error = 'Signature counter '.$sign_count.' is not greater than the saved one';
+			$this->errors[] = $this->error;
+			return 0;
+		}
+
+		if ($sign_count > 0) {
+			$this->sign_count = $sign_count;
+		}
+		$this->backup_state = ($backup_state ? 1 : 0);
+		$this->date_last_use = $now;
 
 		return 1;
 	}

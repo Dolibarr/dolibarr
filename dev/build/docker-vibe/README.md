@@ -176,10 +176,17 @@ They are stored into the directory `/var/cache/pre-commit` of the container (dec
 So the hooks of a revision are downloaded only once, at their first use, then reused by all the next containers, whatever the repository.
 This cache grows with the old revisions of the hooks: to clean it, run `pre-commit gc` into the container (removes the unused revisions) or remove the directory from the host.
 
+## JDK, Android SDK and Gradle cache
+
+On Linux, `vibes.sh` shares the host JDK and Android SDK with the container when they are available. `JAVA_HOME` is used when set, otherwise the JDK is detected from `javac`, then `/usr/lib/jvm/default-java`, then `~/Android` (`~/Android/android-studio/jbr` first, then the other `~/Android/*` directories containing a JDK, the highest version first). The SDK path comes from `ANDROID_SDK_ROOT`, then `ANDROID_HOME`, then `$HOME/Android/Sdk`.
+These directories are mounted read-only at the same absolute path and the variables are propagated into the container. `PATH` includes the JDK `bin`, SDK `platform-tools` and `cmdline-tools/latest/bin` directories. A warning is displayed and the container starts without them when they are not found.
+The Gradle cache is persistent and shared between containers and repositories: `~/.cache/docker-vibe/gradle` on the host is mounted as `~/.gradle` into the container. These launcher changes do not require an image rebuild.
+For Android projects, `local.properties` must use the same SDK path (`sdk.dir=...`) or be absent so `ANDROID_SDK_ROOT` is used. Install the required SDK packages on the host: the read-only mount does not allow `sdkmanager` to install them from the container. This setup is provided by `vibes.sh`, not by `vibes.ps1`.
+
 ## Playwright and Chromium
 
 Playwright for Python and Chromium are installed into the image, to test the pages of Dolibarr in a browser (screenshots, javascript errors).
-The browsers are into `/opt/pw-browsers` (`PLAYWRIGHT_BROWSERS_PATH`) and the full browser is also available at `/usr/local/bin/chromium`.
+The browsers are into `/opt/pw-browsers` (`PLAYWRIGHT_BROWSERS_PATH`) and the headless shell is also available at `/usr/local/bin/chromium` (only the headless shell is installed: the pages are tested headless, the container has no display for a headful browser).
 Playwright is installed into the system python: run the scripts with `/usr/bin/python3`, because `python3` is the python of the Vibe venv (`/opt/vibe/bin` is first into the `PATH`).
 
 ## Transifex CLI

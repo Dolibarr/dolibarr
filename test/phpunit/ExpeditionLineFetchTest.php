@@ -254,4 +254,125 @@ class ExpeditionLineFetchTest extends CommonClassTest
 		$this->assertSame(-1, $shipment->updatelinefree(42, 4, 'shipping', 0, 0, 1, 'Updated line', 0, 1));
 		$this->assertSame('Shipment line read failed', $shipment->error);
 	}
+
+	/**
+	 * Build a source row as returned by the union query of fetch_lines().
+	 *
+	 * @param int    $lineId       Id of shipment line
+	 * @param string $elementType  Type of source object
+	 * @param int    $fkElementdet Id of source line
+	 * @param float  $qtyShipped   Shipped quantity
+	 * @return stdClass Database result row
+	 */
+	private function createSourceRow($lineId, $elementType, $fkElementdet, $qtyShipped)
+	{
+		return (object) array(
+			'rowid' => $fkElementdet,
+			'fk_product' => 7,
+			'custom_label' => 'Test line',
+			'description' => 'Shipment line',
+			'qty_asked' => 4,
+			'product_type' => 0,
+			'fk_unit' => null,
+			'total_ht' => 10,
+			'total_localtax1' => 0,
+			'total_localtax2' => 0,
+			'total_ttc' => 12,
+			'total_tva' => 2,
+			'fk_remise_except' => 0,
+			'fk_fournprice' => 0,
+			'vat_src_code' => '',
+			'tva_tx' => 0,
+			'localtax1_tx' => 0,
+			'localtax2_tx' => 0,
+			'localtax1_type' => '0',
+			'localtax2_type' => '0',
+			'info_bits' => 0,
+			'price' => 10,
+			'subprice' => 10,
+			'remise_percent' => 0,
+			'pa_ht' => 0,
+			'fk_multicurrency' => 0,
+			'multicurrency_code' => '',
+			'multicurrency_subprice' => 0,
+			'multicurrency_total_ht' => 0,
+			'multicurrency_total_tva' => 0,
+			'multicurrency_total_ttc' => 0,
+			'rang' => 1,
+			'date_start' => null,
+			'date_end' => null,
+			'special_code' => 0,
+			'line_id' => $lineId,
+			'qty_shipped' => $qtyShipped,
+			'fk_element' => 23,
+			'fk_elementdet' => $fkElementdet,
+			'element_type' => $elementType,
+			'fk_entrepot' => 3,
+			'extraparams' => null,
+			'product_ref' => 'PRODUCT7',
+			'product_label' => 'Product 7',
+			'fk_product_type' => 0,
+			'product_barcode' => null,
+			'weight' => 2,
+			'weight_units' => 0,
+			'length' => null,
+			'length_units' => null,
+			'width' => null,
+			'width_units' => null,
+			'height' => null,
+			'height_units' => null,
+			'surface' => null,
+			'surface_units' => null,
+			'volume' => null,
+			'volume_units' => null,
+			'product_tosell' => 1,
+			'product_tobuy' => 1,
+			'product_tobatch' => 0,
+			'stockable_product' => 1,
+		);
+	}
+
+	/**
+	 * fetch_lines() must resolve each line against the source table of its own element_type,
+	 * so an order line and a proposal line sharing the same fk_elementdet stay separate,
+	 * and lines of both order spellings are loaded through the union query.
+	 *
+	 * @return void
+	 */
+	public function testFetchLinesSeparatesLinesByElementType()
+	{
+		global $extrafields;
+
+		$orderRow = $this->createSourceRow(51, 'order', 24, 2);
+		$propalRow = $this->createSourceRow(52, 'propal', 24, 1);
+
+		$db = $this->createMock(Database::class);
+		$db->method('sanitize')->willReturnArgument(0);
+		$db->expects($this->once())->method('query')->willReturnCallback(function ($sql) {
+			// One union query must cover all source types and filter on element_type
+			$this->assertStringContainsString('UNION ALL', $sql);
+			$this->assertStringContainsString("ed.element_type IN ('commande','order')", $sql);
+			$this->assertStringContainsString("ed.element_type IN ('propal')", $sql);
+			$this->assertStringContainsString('INNER JOIN', $sql);
+			return true;
+		});
+		$db->expects($this->once())->method('num_rows')->willReturn(2);
+		$db->expects($this->exactly(2))->method('fetch_object')->willReturnOnConsecutiveCalls($orderRow, $propalRow);
+		$db->expects($this->once())->method('free');
+		$extrafields = new ExtraFields($db);
+		$extrafields->attributes['expeditiondet'] = array('loaded' => 1, 'label' => array());
+
+		$shipment = new Expedition($db);
+		$shipment->id = 12;
+		$this->assertSame(1, $shipment->fetch_lines());
+
+		// An order line and a propal line with the same fk_elementdet are two separate shipment lines
+		$this->assertCount(2, $shipment->lines);
+		$this->assertSame('order', $shipment->lines[0]->element_type);
+		$this->assertSame(24, $shipment->lines[0]->origin_line_id);
+		$this->assertSame(2, $shipment->lines[0]->qty_shipped);
+		$this->assertSame('propal', $shipment->lines[1]->element_type);
+		$this->assertSame(24, $shipment->lines[1]->origin_line_id);
+		$this->assertSame(1, $shipment->lines[1]->qty_shipped);
+	}
 }

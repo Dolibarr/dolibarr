@@ -88,9 +88,12 @@ class GetUrlLibTest extends CommonClassTest
 
 			// A name the DNS gives no answer for, but the resolver of the system resolves (a short IPv4 notation here), is
 			// resolved: the system resolver is used when dns_get_record() fails, as it does when the DNS cache has just expired.
-			$result = resolveDns('127.1');
-			print __METHOD__." 127.1 mode ".$mode." result=".$result."\n";
-			$this->assertEquals('127.0.0.1', $result, 'Test resolveDNS 7 mode '.$mode);
+			// The resolver of Windows does not know the short IPv4 notation (the name is then refused by getURLContent()).
+			if (strtoupper(substr(PHP_OS, 0, 3)) !== 'WIN') {
+				$result = resolveDns('127.1');
+				print __METHOD__." 127.1 mode ".$mode." result=".$result."\n";
+				$this->assertEquals('127.0.0.1', $result, 'Test resolveDNS 7 mode '.$mode);
+			}
 
 			// name if ip that resolve both on ipv4and ipv6
 

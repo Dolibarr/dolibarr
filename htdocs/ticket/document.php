@@ -100,6 +100,8 @@ $result = restrictedArea($user, 'ticket', $object->id);
 if ($user->socid > 0 && ($object->fk_soc != $user->socid)) {
 	accessforbidden();
 }
+// External users: act only on the ticket checked above
+ticketCheckRequestOfExternalUser($user, $object);
 // or for unauthorized internals users
 if (!$user->socid && getDolGlobalString('TICKET_LIMIT_VIEW_ASSIGNED_ONLY') && $object->fk_user_assign != $user->id && !$permissiontomanage) {
 	accessforbidden();
@@ -111,6 +113,30 @@ if (!$user->socid && getDolGlobalString('TICKET_LIMIT_VIEW_ASSIGNED_ONLY') && $o
  * Actions
  */
 
+// External users: a hidden file can't be deleted, renamed or replaced, and a new link (URL) is always for this ticket
+if ($user->socid > 0) {
+	$tmprefuse = (bool) GETPOST('section', 'alpha');
+	foreach (array('urlfile', 'renamefilefrom', 'renamefileto') as $tmpkey) {
+		foreach (array(GETPOST($tmpkey, 'alpha'), GETPOST($tmpkey, 'alpha', 0, null, null, 1)) as $tmpvalue) {
+			if ((string) $tmpvalue === '') {
+				continue;
+			}
+			$tmpclean = dol_sanitizeFileName($tmpvalue, '_', 0);
+			foreach (array($tmpvalue, dol_sanitizeFileName(basename($tmpvalue), '_', 0), $tmpclean, dol_string_nohtmltag($tmpclean)) as $tmpname) {
+				$tmprefuse = ($tmprefuse || dolIsTicketFileReserved((string) $upload_dir, $tmpname));
+			}
+		}
+	}
+	if ($tmprefuse) {
+		accessforbidden();
+	}
+	if (GETPOST('linkit', 'restricthtml')) {
+		unset($_GET['objecttype'], $_GET['objectid']);
+		$_POST['objecttype'] = $object->element;
+		$_POST['objectid'] = (string) $object->id;
+	}
+}
+
 include DOL_DOCUMENT_ROOT.'/core/actions_linkedfiles.inc.php';
 
 $parameters = array();
@@ -120,7 +146,7 @@ if ($reshook < 0) {
 }
 
 // Set parent company
-if ($action == 'set_thirdparty' && $user->hasRight('ticket', 'write')) {
+if ($action == 'set_thirdparty' && $user->hasRight('ticket', 'write') && empty($user->socid)) {	// Security: an external user cannot move the ticket to another company
 	if ($object->fetch(GETPOSTINT('id'), '', GETPOST('track_id', 'alpha')) >= 0) {
 		$result = $object->setCustomer(GETPOSTINT('editcustomer'));
 		$url = $_SERVER["PHP_SELF"].'?track_id='.GETPOST('track_id', 'alpha');
@@ -162,7 +188,7 @@ if ($object->id && $upload_dir !== null) {
 	print dol_get_fiche_head($head, 'tabTicketDocument', $langs->trans("Ticket"), 0, 'ticket', 0, '', '', 0, '', 1);
 
 	$morehtmlref = '<div class="refidno">';
-	$morehtmlref .= $object->subject;
+	$morehtmlref .= dolPrintLabel($object->subject);
 	// Author
 	if ($object->fk_user_create > 0) {
 		$morehtmlref .= '<br>';
@@ -226,6 +252,16 @@ if ($object->id && $upload_dir !== null) {
 
 	// Build file list
 	$filearray = dol_dir_list($upload_dir, "files", 0, '', '\.meta$', $sortfield, (strtolower($sortorder) == 'desc' ? SORT_DESC : SORT_ASC), 1);
+	// External users: files of private messages are not listed
+	if ($user->socid > 0) {
+		$tmphidden = dolGetTicketHiddenFiles($upload_dir);
+		foreach ($filearray as $tmpkey => $tmpfile) {
+			if (dolIsTicketFileHidden($tmpfile['name'], $tmphidden)) {
+				unset($filearray[$tmpkey]);
+			}
+		}
+		$filearray = array_values($filearray);
+	}
 
 	$totalsize = 0;
 	foreach ($filearray as $key => $file) {

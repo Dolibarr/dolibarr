@@ -341,7 +341,7 @@ if (empty($reshook)) {
 		$nbok = 0;
 		foreach ($toselect as $toselectid) {
 			if ($toselectid == $user->id) {
-				setEventMessages($langs->trans($massaction == 'disable' ? 'CantDisableYourself' : 'CanEnableYourself'), null, 'errors');
+				setEventMessages($langs->trans($massaction == 'disable' ? 'CantDisableYourself' : 'CantEnableYourself'), null, 'errors');
 				$error++;
 				break;
 			}

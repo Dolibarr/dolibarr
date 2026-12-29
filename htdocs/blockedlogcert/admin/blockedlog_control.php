@@ -215,7 +215,7 @@ if ($inputregistrationnumber && strlen($inputregistrationnumber) < 8) {
 		$sql .= " versiondolibarr, versionblockedlog, country_code";
 		$sql .= " FROM ".MAIN_DB_PREFIX."captureserver_captureserver";
 		$sql .= " WHERE registerid LIKE '".$db->escape($inputregistrationnumber)."%'";
-		$sql .= " AND type = 'dolibarrregistration'";
+		$sql .= " AND type = 'dolibarrregistrationcert'";
 		$sql .= " LIMIT 100";		// Should have only 1 record, so a limit of 100 is enough
 
 		$resql = $db->query($sql);

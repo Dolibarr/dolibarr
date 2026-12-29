@@ -52,4 +52,25 @@ jQuery(document).ready(function($) {
 			modal: true
 		});
 	});
+
+	/**
+	 * Keep the external MCP configuration help state across page reloads.
+	 */
+	var mcpHelpStorageKey = 'dolibarr_mcp_external_config_help_open_' + window.location.pathname;
+	try {
+		if (window.sessionStorage.getItem(mcpHelpStorageKey) === '1') {
+			$('#mcpexternalconfighelp').show();
+		}
+	} catch (e) {
+		// sessionStorage can be unavailable in hardened browsers
+	}
+	$('.mcpexternalconfighelp-toggle').on('click', function(event) {
+		event.preventDefault();
+		$('#mcpexternalconfighelp').toggle();
+		try {
+			window.sessionStorage.setItem(mcpHelpStorageKey, $('#mcpexternalconfighelp').is(':visible') ? '1' : '0');
+		} catch (e) {
+			// sessionStorage can be unavailable in hardened browsers
+		}
+	});
 });

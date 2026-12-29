@@ -197,4 +197,39 @@ class AdminLibTest extends CommonClassTest
 			dolModuleBuilderSqlIdentifier('idx_', str_repeat('m', 30), str_repeat('t', 20), 'fk_product_child')
 		);
 	}
+
+	/**
+	 * Test getting the commit ID from a module repository or one of its parents
+	 *
+	 * @return void
+	 */
+	public function testGetGitLastCommitId()
+	{
+		$tmpdir = self::getTempDir().'/'.uniqid('gitcommitid', true);
+		$repositorydir = $tmpdir.'/repository';
+		$moduledir = $repositorydir.'/marketplace';
+		$gitdir = $repositorydir.'/.git';
+		$refsdir = $gitdir.'/refs/heads';
+		$linkdir = $tmpdir.'/marketplace-link';
+		$commitid = '0123456789abcdef0123456789abcdef01234567';
+
+		try {
+			$this->assertGreaterThanOrEqual(0, dol_mkdir($refsdir));
+			$this->assertGreaterThanOrEqual(0, dol_mkdir($moduledir));
+			$this->assertNotFalse(file_put_contents($gitdir.'/HEAD', "ref: refs/heads/develop\n"));
+			$this->assertNotFalse(file_put_contents($refsdir.'/develop', $commitid."\n"));
+
+			$this->assertSame($commitid, getGitLastCommitId($repositorydir, 0));
+			$this->assertSame($commitid, getGitLastCommitId($moduledir, 0));
+			$this->assertSame(dol_substr($commitid, 0, 7), getGitLastCommitId($moduledir));
+			$this->assertSame('', getGitLastCommitId($tmpdir.'/missing', 0));
+
+			if (!$this->fakeAssertIfNotUnix(__METHOD__.' symlink test only works on *nix')) {
+				$this->assertTrue(@symlink($moduledir, $linkdir));
+				$this->assertSame($commitid, getGitLastCommitId($linkdir, 0));
+			}
+		} finally {
+			dol_delete_dir_recursive($tmpdir);
+		}
+	}
 }

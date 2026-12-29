@@ -21,7 +21,7 @@ and the useful `gh` commands) and uses `skill-doli-code-review` when a fix is co
   turns out to be a security report, warn the user and suggest the private channel (GitHub Security
   Advisory, security@dolibarr.org) instead of a public discussion.
 - Never comment on, close or label an issue, and never push a fix or create a PR, unless the user
-  explicitly asks for it by choosing **c) Comment**, **d) Close** or **x) Fix**.
+  explicitly asks for it by choosing **c) Close**, **d) Comment** or **f) Fix**.
 - Do not claim a feature exists, a bug is fixed or a bug can not be reproduced without checking
   the code (see `skill-doli-github`).
 - Remember the issues already proposed during the session (processed or skipped) so they are never
@@ -62,22 +62,24 @@ and the useful `gh` commands) and uses `skill-doli-code-review` when a fix is co
      (`updatedAt`), e.g. `- Commentaires : 3 (dernière activité : 2026-11-12)`
 
    End the message with the choices below and wait for the user to reply with a letter:
-   - **a) Analyse si corrigé en develop / tri** → run the "Process an issue" procedure below,
+   - **a) Analyze if corrected in develop / sort** → run the "Process an issue" procedure below,
      whose first goal is to check whether the bug is already fixed in `develop`. At its end, do
      not move to the next issue on your own: display the same issue again with the choices,
-     oriented by the diagnosis (e.g. propose **d) Fermer en doublon** when the issue is a
+     oriented by the diagnosis (e.g. propose **c) Close as duplicate** when the issue is a
      duplicate), and wait for the user's answer.
-   - **c) Commenter** → run the action **Comment**. It can be run without a full analysis
+   - **c) Close** → only proposed after an analysis (a reason to close is needed): run the
+     action **Close**, then go back to step 3 with the next issue.
+   - **d) Comment** → run the action **Comment**. It can be run without a full analysis
      (e.g. to ask for the missing version and steps to reproduce), but run the analysis first
      when the answer needs one. Then display the same issue again with its choices.
-   - **d) Fermer** → only proposed after an analysis (a reason to close is needed): run the
-     action **Close**, then go back to step 3 with the next issue.
-   - **x) Corriger** → run the action **Fix** (code the fix and open a PR). When the diagnosis
+   - **f) Fix** → run the action **Fix** (code the fix and open a PR). When the diagnosis
      is not established yet, run the "Process an issue" procedure first.
-   - **n) Suivante** → go back to step 3 with the next issue.
+   - **n) Next** → go back to step 3 with the next issue.
 
    Keep the same letters even when a choice is not proposed, so that a letter always means the
-   same choice. There is no Stop choice: when the user asks to stop, go back to the initial branch
+   same choice. Whatever the other choices proposed are (even after an analysis oriented by the
+   diagnosis), always display **n) Next** as the **last** choice of the list.
+   There is no Stop choice: when the user asks to stop, go back to the initial branch
    if needed and give a short summary of the session (issues processed and actions done).
 4. When the list is empty, say so and stop.
 

@@ -239,7 +239,6 @@ class LoanSchedule extends CommonObject
 		}
 
 		if ($totalamount != 0 && !$error) {
-			$this->amount_capital = $totalamount;
 			$this->db->commit();
 			return $this->id;
 		} else {

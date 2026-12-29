@@ -73,6 +73,11 @@ abstract class CommonObjectLine extends CommonObject
 	public $fk_unit;
 
 	/**
+	 * @var int|null		Line rank (position of the line into its parent object)
+	 */
+	public $rang;
+
+	/**
 	 * @var int|''
 	 */
 	public $date_debut_prevue;
@@ -192,6 +197,11 @@ abstract class CommonObjectLine extends CommonObject
 	 * @var string description in product table
 	 */
 	public $product_desc;
+
+	/**
+	 * @var int tobatch in product table (1 if product is managed with batch or serial number)
+	 */
+	public $product_tobatch;
 
 	/**
 	 * @var ?string Product custom code

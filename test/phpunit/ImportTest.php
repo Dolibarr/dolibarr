@@ -107,7 +107,7 @@ class ImportTest extends CommonClassTest
 
 		$long = str_repeat('a', 150000);
 		$content = "\xEF\xBB\xBFref;label;note\r\nP1;\"Label; with separator\";".$long."\r\nP2;\xC3\xA9t\xC3\xA9;\r\n";
-		$file = tempnam(sys_get_temp_dir(), 'importcsv');
+		$file = tempnam(self::getTempDir(), 'importcsv');
 		file_put_contents($file, $content);
 
 		$obj = new ImportCsv($db, 'product_1');

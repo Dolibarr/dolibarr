@@ -728,6 +728,7 @@ class Don extends CommonObject
 				$this->fk_project         = $obj->fk_project;
 				$this->public             = $obj->public;
 				$this->mode_reglement_id  = $obj->fk_payment;
+				$this->modepaymentid      = (int) $obj->fk_payment; // Used by update()
 				$this->mode_reglement_code = $obj->payment_code;
 				$this->mode_reglement     = $obj->payment_label;
 				$this->paid = $obj->paid;
@@ -1063,7 +1064,7 @@ class Don extends CommonObject
 				$this->user_creation_id = $obj->fk_user_author;
 				$this->user_validation_id = $obj->fk_user_valid;
 				$this->date_creation     = $this->db->jdate($obj->datec);
-				$this->date_modification = (!empty($obj->tms) ? $this->db->jdate($obj->tms) : "");
+				$this->date_modification = (!empty($obj->datem) ? $this->db->jdate($obj->datem) : "");
 			}
 			$this->db->free($result);
 		} else {
@@ -1103,11 +1104,14 @@ class Don extends CommonObject
 		// TODO Restore use of commonGenerateDocument instead of dedicated code here
 		//return $this->commonGenerateDocument($modelpath, $modele, $outputlangs, $hidedetails, $hidedesc, $hideref);
 
-		// Increase limit for PDF build
-		$err = error_reporting();
-		error_reporting(0);
-		@set_time_limit(120);
-		error_reporting($err);
+		// Increase limit for PDF build. Never reduce a higher or unlimited (0) limit: on Windows, the limit counts the real time.
+		$max_execution_time = (int) ini_get('max_execution_time');
+		if ($max_execution_time > 0) {
+			$err = error_reporting();
+			error_reporting(0);
+			@set_time_limit(max(120, $max_execution_time));
+			error_reporting($err);
+		}
 
 		$srctemplatepath = '';
 

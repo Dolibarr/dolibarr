@@ -599,6 +599,9 @@ class CommandeFournisseurTest extends CommonClassTest
 
 		$optionbefore = getDolGlobalString('MARGIN_CAN_UPDATE_BUYINGPRICE_ON_LINKED_DOCUMENTS');
 		$conf->global->MARGIN_CAN_UPDATE_BUYINGPRICE_ON_LINKED_DOCUMENTS = 1;
+		// The module Margin may be disabled in the test database (like on Win CI), and then no right on margins is granted
+		$modmarginbefore = $conf->modules['margin'] ?? null;
+		$conf->modules['margin'] = 'margin';
 		// The user of the test must be allowed to change cost prices, whatever its permissions in database
 		$marginrightbefore = $user->hasRight('margins', 'creer');
 		if (!isset($user->rights->margins)) {
@@ -656,6 +659,11 @@ class CommandeFournisseurTest extends CommonClassTest
 
 		$conf->global->MARGIN_CAN_UPDATE_BUYINGPRICE_ON_LINKED_DOCUMENTS = $optionbefore;
 		$user->rights->margins->creer = $marginrightbefore;
+		if ($modmarginbefore === null) {
+			unset($conf->modules['margin']);
+		} else {
+			$conf->modules['margin'] = $modmarginbefore;
+		}
 
 		$order->delete($user);
 		$commande->delete($user);
@@ -679,6 +687,9 @@ class CommandeFournisseurTest extends CommonClassTest
 
 		$optionbefore = getDolGlobalString('MARGIN_CAN_UPDATE_BUYINGPRICE_ON_LINKED_DOCUMENTS');
 		$conf->global->MARGIN_CAN_UPDATE_BUYINGPRICE_ON_LINKED_DOCUMENTS = 1;
+		// The module Margin may be disabled in the test database (like on Win CI), and then no right on margins is granted
+		$modmarginbefore = $conf->modules['margin'] ?? null;
+		$conf->modules['margin'] = 'margin';
 		// The user of the test must be allowed to change cost prices, whatever its permissions in database
 		$marginrightbefore = $user->hasRight('margins', 'creer');
 		if (!isset($user->rights->margins)) {
@@ -747,6 +758,11 @@ class CommandeFournisseurTest extends CommonClassTest
 
 		$conf->global->MARGIN_CAN_UPDATE_BUYINGPRICE_ON_LINKED_DOCUMENTS = $optionbefore;
 		$user->rights->margins->creer = $marginrightbefore;
+		if ($modmarginbefore === null) {
+			unset($conf->modules['margin']);
+		} else {
+			$conf->modules['margin'] = $modmarginbefore;
+		}
 
 		$db->query("UPDATE ".MAIN_DB_PREFIX."commande_fournisseur SET fk_statut = ".((int) CommandeFournisseur::STATUS_DRAFT)." WHERE rowid IN (".((int) $orders[0]->id).", ".((int) $orders[2]->id).")");
 		foreach ($orders as $order) {
