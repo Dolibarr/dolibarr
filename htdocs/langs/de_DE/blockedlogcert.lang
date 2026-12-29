@@ -1,0 +1,23 @@
+# Dolibarr language file - Source file is en_US - blockedlogcert
+# Keys needed only when CERTIF_LNE is defined. This file is loaded only by the module BlockedLogCert.
+BlockedLogCert=Unveränderliche Logs (zertifiziert)
+BlockedLogCountryChangeNotAllowedFR=In Frankreich können Sie das Land Ihres Unternehmens nicht mehr ändern, wenn Sie eine zertifizierte Version verwenden und das Modul Unveränderliche Logs bereits genutzt wurde.
+BlockedLogProfID1ChangeNotAllowedFR=In Frankreich können Sie die SIREN-Nummer Ihres Unternehmens nicht mehr ändern, wenn Sie eine zertifizierte Version verwenden und das Modul Unveränderliche Logs bereits genutzt wurde, weil die SIREN-Nummer zur Verschleierung des Schlüssels der unveränderlichen Logs dient. Sie sollten eine neue Instanz erstellen.
+LNECertifiedVersionFR=Die Version %s des Moduls „Unveränderliche Logs (zertifiziert)“ ist zertifiziert. Weitere Informationen finden Sie unter https://www.dolibarr.org/certifications.php
+LNECandidateVersionForCertificationFR=Die Version %s des Moduls „Unveränderliche Logs (zertifiziert)“ ist eine Kandidatenversion für die LNE-Zertifizierung. Noch nicht zertifiziert.
+LNECertifiedPOSSystem=LNE-zertifiziertes Kassensystem
+LNECandidatePOSSystem=POS-Systemkandidat für die LNE-Zertifizierung
+InvoiceGeneratedWithLNECertifiedPOSSystem=Rechnung generiert mit einem LNE-zertifizierten Kassensystem
+InvoiceGeneratedWithLNECandidatePOSSystem=Rechnung wurde mit einem Kandidaten für das LNE-zertifizierte Kassensystem generiert
+FailedToGetRemoteObfuscationKeyReTryLater=Der entfernte Obfuskierungsschlüssel konnte nicht abgerufen werden. Möglicherweise ist der Server %s nicht erreichbar. Bitte versuchen Sie es später erneut.
+CantValidateEndOfChain=Eine Überprüfung der Integrität des Kettenendes ist nicht möglich.
+# Labels of the setup parameters of the module BlockedLogCert
+BLOCKEDLOGCERT_REGISTRATION_NAME=Firmenname
+BLOCKEDLOGCERT_REGISTRATION_EMAIL=Firmen-E-Mail
+BLOCKEDLOGCERT_REGISTRATION_COUNTRY_CODE=Land Unternehmen
+BLOCKEDLOGCERT_REGISTRATION_IDPROF1=SIREN Unternehmen (Prof ID 1)
+BLOCKEDLOGCERT_REGISTRATION_IDPROF2=SIRET Unternehmen (Prof ID 2)
+BLOCKEDLOGCERT_REGISTRATION_ADDRESS=Adresse Unternehmen
+BLOCKEDLOGCERT_REGISTRATION_STATE=Bundesland/Provinz Unternehmen
+BLOCKEDLOGCERT_REGISTRATION_ZIP=PLZ Unternehmen
+BLOCKEDLOGCERT_REGISTRATION_TOWN=Ort Unternehmen

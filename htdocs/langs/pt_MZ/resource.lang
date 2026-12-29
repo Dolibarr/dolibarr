@@ -1,0 +1,14 @@
+# Dolibarr language file - Source file is en_US - resource
+DeleteResource=Eliminar recurso
+ConfirmDeleteResourceElement=Confirma que pretende eliminar o recurso deste elemento?
+NoResourceLinked=Nenhum recurso associado
+AddResource=Criar recurso
+ResourceTypeID=ID do tipo de recurso
+ResourceTypeLabel=Designação do tipo de recurso
+ResourcesLinkedToElement=Recursos associados ao elemento
+ConfirmDeleteResource=Confirma que pretende eliminar este recurso?
+RessourceSuccessfullyDeleted=Recurso eliminado com sucesso
+DictionaryResourceType=Tipos de recursos
+MaxUsers=Número máximo de utilizadores
+MaxUsersResourceDesc=Se o recurso puder ser usado por várias pessoas ao mesmo tempo (viatura, sala, ...), pode indicar aqui o número máximo de utilizadores que o podem usar em simultâneo (número de assentos, lugares, ...).
+MaxUsersLabel=Máximo de utilizadores
