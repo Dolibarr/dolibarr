@@ -158,6 +158,26 @@ function dolGetLdapPasswordHash($password, $type = 'md5')
 }
 
 /**
+ * Check that a user can read an object already loaded, whatever the page that uses it (origin of a form, object to link...).
+ *
+ * @param	User			$user		User to check
+ * @param	CommonObject	$object		Object loaded
+ * @return	bool						True if the user can read the object
+ * @see restrictedArea()
+ */
+function isObjectReadableByUser(User $user, $object)
+{
+	$properties = getElementProperties($object->element);
+	$module = empty($object->module) ? $properties['module'] : $object->module;
+	$feature2 = '';
+	if ($module != $object->element && isset($user->rights->{$module}->{$object->element})) {
+		$feature2 = $object->element;
+	}
+	// Force mode 'read', else restrictedArea() guesses the mode from the action of the page (create, ...)
+	return (bool) restrictedArea($user, $module, $object, $object->table_element, $feature2, 'fk_soc', 'rowid', 0, 1, 'read');
+}
+
+/**
  *	Check permissions of a user to show a page and an object. Check read, write or delete permission (depending on $mode or on GUI GETPOST() values)
  *  This method check permission on module then call checkUserAccessToObject() for permission on object (according to entity and socid of user).
  *
@@ -180,6 +200,25 @@ function dolGetLdapPasswordHash($password, $type = 'md5')
 function restrictedArea(User $user, $features, $object = 0, $tableandshare = '', $feature2 = '', $dbt_keyfield = 'fk_soc', $dbt_select = 'rowid', $isdraft = 0, $nodie = 0, $mode = '')
 {
 	global $hookmanager;
+
+	// Internal users: the origin of a form must be an object they can read (permission on module and thirdparty of the sales representative)
+	static $checkingorigin = false;		// The check of the origin calls restrictedArea() again, with the same GET parameters
+	if (empty($user->socid) && !$checkingorigin && GETPOST('origin', 'alpha')) {
+		foreach (array(GETPOSTINT('originid'), GETPOSTINT('origin_id')) as $tmporiginid) {
+			$tmporigin = ($tmporiginid > 0 ? fetchObjectByElement($tmporiginid, GETPOST('origin', 'alpha')) : null);
+			if (is_object($tmporigin) && !empty($tmporigin->id)) {
+				$checkingorigin = true;
+				$originisreadable = isObjectReadableByUser($user, $tmporigin);
+				$checkingorigin = false;
+				if (!$originisreadable) {
+					if ($nodie) {
+						return 0;
+					}
+					accessforbidden();
+				}
+			}
+		}
+	}
 
 	// Define $objectid
 	if (is_object($object)) {
