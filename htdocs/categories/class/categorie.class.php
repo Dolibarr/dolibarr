@@ -1089,6 +1089,10 @@ class Categorie extends CommonObject
 			if (($type == 'customer' || $type == 'supplier') && $user->socid > 0) {
 				$sql .= " AND o.rowid = ".((int) $user->socid);
 			}
+			// External users: only tickets of their third party
+			if ($type == 'ticket' && $user->socid > 0) {
+				$sql .= " AND o.fk_soc = ".((int) $user->socid);
+			}
 
 			// Add where from hooks (for example to restrict to objects an external module shares
 			// with the current entity by a granularity finer than this category's own)
