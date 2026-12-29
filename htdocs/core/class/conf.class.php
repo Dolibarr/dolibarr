@@ -1127,6 +1127,9 @@ class Conf extends stdClass
 			if (!isset($this->global->MAIN_PDF_PROPAL_USE_ELECTRONIC_SIGNING)) {
 				$this->global->MAIN_PDF_PROPAL_USE_ELECTRONIC_SIGNING = 1;
 			}
+			if (!isset($this->global->MAIN_PDF_DISABLE_TCPDF_LINK)) {
+				$this->global->MAIN_PDF_DISABLE_TCPDF_LINK = 1; // disable TCPDF promotional link by default
+			}
 
 			// Default max file size for upload (deprecated)
 			//$this->maxfilesize = (empty($this->global->MAIN_UPLOAD_DOC) ? 0 : (int) $this->global->MAIN_UPLOAD_DOC * 1024);

@@ -717,6 +717,16 @@ class FormFile
 		$file_list = array();
 		if (!empty($filedir)) {
 			$file_list = dol_dir_list($filedir, 'files', 0, '', '(\.meta|_preview.*.*\.png)$', 'date', SORT_DESC);
+			// External users: files of private ticket messages are not listed
+			if (!empty($user->socid) && !empty($file_list) && dolGetTicketRelativePath($filedir) !== null) {
+				$tmphidden = dolGetTicketHiddenFiles($filedir);
+				foreach ($file_list as $tmpkey => $tmpfile) {
+					if (dolIsTicketFileHidden($tmpfile['name'], $tmphidden)) {
+						unset($file_list[$tmpkey]);
+					}
+				}
+				$file_list = array_values($file_list);
+			}
 		}
 		if ($hideifempty && empty($file_list)) {
 			return '';

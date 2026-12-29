@@ -178,12 +178,12 @@ if ($action == 'confirm_deletefile' && $confirm == 'yes' && !empty($permissionto
 			// If it exists, remove thumb.
 			$regs = array();
 			if (preg_match('/(\.jpg|\.jpeg|\.bmp|\.gif|\.png|\.tiff|\.webp|\.xpm|\.xbm|\.avif)$/i', $file, $regs)) {
-				$photo_vignette = basename(preg_replace('/'.$regs[0].'/i', '', $file).'_small'.$regs[0]);
+				$photo_vignette = basename(preg_replace('/'.preg_quote($regs[0], '/').'$/i', '', $file).'_small'.$regs[0]);
 				if (file_exists(dol_osencode($dirthumb.$photo_vignette))) {
 					dol_delete_file($dirthumb.$photo_vignette);
 				}
 
-				$photo_vignette = basename(preg_replace('/'.$regs[0].'/i', '', $file).'_mini'.$regs[0]);
+				$photo_vignette = basename(preg_replace('/'.preg_quote($regs[0], '/').'$/i', '', $file).'_mini'.$regs[0]);
 				if (file_exists(dol_osencode($dirthumb.$photo_vignette))) {
 					dol_delete_file($dirthumb.$photo_vignette);
 				}
@@ -384,6 +384,17 @@ if ($action == 'confirm_deletefile' && $confirm == 'yes' && !empty($permissionto
 		include_once DOL_DOCUMENT_ROOT.'/ecm/class/ecmfiles.class.php';
 		$ecmfile = new EcmFiles($db);
 		$result = $ecmfile->fetch(GETPOSTINT('ecmfileid'));
+		// External users: the entry must be a file of the directory of this page, and not a hidden one
+		if ($result > 0 && !empty($user->socid)) {
+			require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+			$tmpentrydir = rtrim(preg_replace('/\/+/', '/', DOL_DATA_ROOT.'/'.$ecmfile->filepath), '/');
+			$tmppagedir = rtrim(preg_replace('/\/+/', '/', (string) $upload_dir), '/');
+			if ($tmppagedir === '' || strpos($tmpentrydir.'/', $tmppagedir.'/') !== 0
+				|| (dolGetTicketRelativePath($tmpentrydir) !== null && dolIsTicketFileHidden($ecmfile->filename, dolGetTicketHiddenFiles($tmpentrydir)))) {
+				accessforbidden();
+			}
+		}
+
 		if ($result > 0) {
 			if ($shareenabled) {
 				if (empty($ecmfile->share)) {
