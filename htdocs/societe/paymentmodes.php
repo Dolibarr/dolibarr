@@ -152,11 +152,11 @@ if (empty($reshook)) {
 	// Security: any action that references a bank account / payment mode by a posted id or ribid must
 	// only act on a record of the thirdparty of the page. Without this, the id of a societe_rib row of
 	// another company (or another entity) could be forged to read (IBAN...), update or delete it.
-	if (in_array($action, ['update', 'updatecard', 'edit', 'editcard', 'setasbankdefault', 'confirm_deletecard', 'confirm_deletebank', 'synccardtostripe', 'syncsepatostripe'])) {
-		$idtocheckowner = ($ribid > 0 ? $ribid : $id);
+	if (in_array($action, ['update', 'updatecard', 'edit', 'editcard', 'setasbankdefault', 'confirm_deletecard', 'confirm_deletebank', 'synccardtostripe', 'syncsepatostripe', 'builddocrib'])) {
+		$idtocheckowner = ($action == 'builddocrib' ? GETPOSTINT('companybankid') : ($ribid > 0 ? $ribid : $id));
 		if ($idtocheckowner > 0) {
 			$tmppaymentinfo = new CompanyBankAccount($db);
-			if ($tmppaymentinfo->fetch($idtocheckowner) <= 0 || $tmppaymentinfo->socid != $object->id) {
+			if ($tmppaymentinfo->fetch($idtocheckowner) <= 0 || $tmppaymentinfo->socid != $object->id || !in_array($tmppaymentinfo->entity, explode(',', getEntity('societe_rib')))) {
 				accessforbidden($langs->trans('ErrorRecordNotFound'));
 			}
 		}
@@ -1289,6 +1289,7 @@ if ($socid && $action != 'edit' && $action != 'create' && $action != 'editcard' 
 			$sql = 'SELECT rowid FROM '.MAIN_DB_PREFIX."societe_rib";
 			$sql .= " WHERE type in ('card')";
 			$sql .= " AND fk_soc = ".((int) $object->id);
+			$sql .= " AND entity IN (".getEntity('societe_rib').")";
 			$sql .= " AND status = ".((int) $servicestatus);
 
 			$resql = $db->query($sql);
@@ -1811,7 +1812,7 @@ if ($socid && $action != 'edit' && $action != 'create' && $action != 'editcard' 
 				print '<td class="minwidth200 width200">';
 				$useonlinesignature = 1;
 				if ($useonlinesignature) {
-					$rib->entity = $object->entity; //Assign $rib->entity necessary for a valid multicompany hash
+					// $rib->entity is part of the hash of the link: the mandate is signed for the entity that owns it
 					require_once DOL_DOCUMENT_ROOT . '/core/lib/signature.lib.php';
 					print showOnlineSignatureUrl($companybankaccount->element, (string) $rib->id, $rib, 'short');
 				}

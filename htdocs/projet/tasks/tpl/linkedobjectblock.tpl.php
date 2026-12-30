@@ -67,7 +67,7 @@ foreach ($linkedObjectBlock as $key => $objectlink) {
 		} ?>
 		<?php echo $langs->trans("Task"); ?>
 		</td>
-		<td class="linkedcol-name tdoverflowmax150"><?php echo $objectlink->getNomUrl(1); ?></td>
+		<td class="linkedcol-name tdoverflowmax125"><?php echo $objectlink->getNomUrl(1); ?></td>
 		<td class="linkedcol-date"><?php echo dol_print_date($objectlink->date_start, 'day'); ?></td>
 		<td class="linkedcol-date"><?php echo dol_print_date($objectlink->date_end, 'day'); ?></td>
 		<td class="linkedcol-amount right"><?php

@@ -181,6 +181,10 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 		$error++;
 		$langs->load("errors");
 		$errmsg .= $langs->trans("ErrorBadEMail", GETPOST('email', 'alpha'))."<br>\n";
+	} elseif (GETPOST('email', 'alpha') && isValidMXRecord(GETPOST('email', 'alpha')) === 0) {
+		$error++;
+		$langs->load("errors");
+		$errmsg .= $langs->trans("ErrorBadMXDomain", GETPOST('email', 'alpha'))."<br>\n";
 	}
 	// Set default opportunity status
 	$defaultoppstatus = getDolGlobalInt('PROJECT_DEFAULT_OPPORTUNITY_STATUS_FOR_ONLINE_LEAD');

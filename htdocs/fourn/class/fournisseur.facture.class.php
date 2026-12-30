@@ -626,6 +626,13 @@ class FactureFournisseur extends CommonInvoice
 		if ($resql) {
 			$this->id = $this->db->last_insert_id(MAIN_DB_PREFIX.'facture_fourn');
 
+			// Set the inserted values on object so a later call to update() does not reset them
+			$this->status = self::STATUS_DRAFT;
+			$this->statut = self::STATUS_DRAFT;	// deprecated
+			$this->datec = $now;
+			$this->user_creation_id = $user->id;
+			$this->author = $user->id;	// deprecated
+
 			// Update ref with new one
 			$this->ref = '(PROV'.$this->id.')';
 			$sql = 'UPDATE '.MAIN_DB_PREFIX."facture_fourn SET ref='".$this->db->escape($this->ref)."' WHERE rowid=".((int) $this->id);
