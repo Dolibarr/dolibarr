@@ -559,6 +559,7 @@ class ToolApiBridge extends McpTool
 					]
 				],
 				'index' => [
+					'default_properties' => 'id,label,description,type,fk_parent,color',
 					'description' => "Categories form a tree per type (fk_parent = parent rowid, 0 for root). Always pass 'type' to restrict to one kind of object. Search by name with sqlfilters on t.label.",
 					'params' => [
 						'type' => "Kind of object the category applies to: 'product', 'customer', 'supplier', 'contact', 'member', 'project', 'user', 'bank_account', 'warehouse', 'actioncomm', 'website_page', 'ticket', 'knowledgemanagement'."
@@ -588,6 +589,7 @@ class ToolApiBridge extends McpTool
 			'combines' => array('invoices' => array('Supplier', 'Suppliers')),
 			'methods' => [
 				'index' => [
+					'default_properties' => 'id,ref,ref_supplier,label,socid,date,date_echeance,total_ht,total_ttc,paye,status',
 					'description' => "List supplier invoices (vendor bills). Filter with sqlfilters, for example to restrict to one supplier.",
 					'params' => [
 						'sqlfilters' => "Universal filter, e.g. (t.fk_soc:=:2)",
@@ -648,6 +650,7 @@ class ToolApiBridge extends McpTool
 					]
 				],
 				'index' => [
+					'default_properties' => 'id,ref,ref_supplier,socid,date_commande,delivery_date,total_ht,total_ttc,billed,status',
 					'description' => "List supplier order (purchase order). Filter with sqlfilters.",
 					'params' => ['sqlfilters' => "Universal filter, e.g. (t.fk_soc:=:2)", 'limit' => "Rows to return."]
 				],
@@ -707,6 +710,7 @@ class ToolApiBridge extends McpTool
 					]
 				],
 				'index' => [
+					'default_properties' => 'id,ref,socid,date_creation,delivery_date,total_ht,total_ttc,status',
 					'description' => "List supplier proposal (price request). Filter with sqlfilters.",
 					'params' => ['sqlfilters' => "Universal filter, e.g. (t.fk_soc:=:2)", 'limit' => "Rows to return."]
 				],
@@ -859,7 +863,7 @@ class ToolApiBridge extends McpTool
 					]
 				],
 				'index' => [
-					'default_properties' => 'id,ref,socid,datep,fin_validite,total_ht,total_ttc,fk_statut',
+					'default_properties' => 'id,ref,socid,datep,fin_validite,total_ht,total_ttc,status',
 					'description' => "Statuses (t.fk_statut): 0=draft, 1=validated (open, awaiting answer), 2=signed/accepted, 3=not signed/refused, 4=billed. Dates are unix timestamps: datep (proposal date), fin_validite (validity end — expired open proposals: fk_statut=1 plus sqlfilters \"(t.fin_validite:<:'YYYY-MM-DD')\"). Useful sqlfilters fields: t.ref, t.datep, t.total_ht, t.total_ttc, t.fk_soc, t.fk_statut.",
 					'params' => [
 						'thirdparty_ids' => "Comma-separated third-party rowids to restrict to (e.g. '1,5'). Look the rowid up with api_thirdparties_list first when only a name is known.",
@@ -1115,7 +1119,7 @@ class ToolApiBridge extends McpTool
 			'synonyms' => array('project'),
 			'methods' => [
 				'index' => [
-					'default_properties' => 'id,ref,title,fk_soc,public,date_start,date_end,fk_statut,opp_status,opp_amount',
+					'default_properties' => 'id,ref,title,socid,public,date_start,date_end,status,opp_status,opp_amount',
 					'description' => "Statuses (t.fk_statut): 0=draft, 1=open, 2=closed. A project used as a sales opportunity (lead) carries opp_status (pipeline step rowid, sqlfilters field t.fk_opp_status; standard steps: 1=prospection, 2=qualification, 3=proposal, 4=negotiation, 5=pending, 6=won, 7=lost), opp_percent (probability) and opp_amount. A question about opportunities/leads MUST filter on t.fk_opp_status, else plain projects are returned: open opportunities = \"(t.fk_opp_status:>:0) AND (t.fk_opp_status:notin:6,7) AND (t.fk_statut:!=:2)\", won = \"(t.fk_opp_status:=:6)\", lost = \"(t.fk_opp_status:=:7)\". Late (overdue) projects or opportunities: add \"(t.datee:<:'YYYY-MM-DD')\" with today's date. Dates are unix timestamps: date_start (dateo), date_end (datee). Useful sqlfilters fields: t.ref, t.title, t.fk_soc, t.fk_statut, t.fk_opp_status, t.opp_amount, t.opp_percent, t.dateo, t.datee, t.public (1=visible to everyone). Tasks of a project: use api_project_tasks_list with sqlfilters \"(t.fk_projet:=:'ID')\".",
 					'params' => [
 						'thirdparty_ids' => "Comma-separated third-party rowids to restrict to (e.g. '1,5').",
@@ -1145,7 +1149,7 @@ class ToolApiBridge extends McpTool
 			'synonyms' => array('task'),
 			'methods' => [
 				'index' => [
-					'default_properties' => 'id,ref,label,fk_projet,progress,planned_workload,duration_effective,date_start,date_end',
+					'default_properties' => 'id,ref,label,fk_project,progress,planned_workload,duration_effective,date_start,date_end',
 					'description' => "Tasks belong to a project (fk_projet — filter one project with sqlfilters \"(t.fk_projet:=:'ID')\"). progress is a percentage (0-100); planned_workload and duration_effective (time already spent) are in SECONDS — divide by 3600 for hours. fk_task_parent > 0 for subtasks. Useful sqlfilters fields: t.label, t.fk_projet, t.progress, t.dateo (start), t.datee (end).",
 					'params' => [
 						'includetimespent' => "1 to also load the time-spent summary per task (slower).",
@@ -1371,7 +1375,7 @@ class ToolApiBridge extends McpTool
 					]
 				],
 				'index' => [
-					'default_properties' => 'id,ref,label,type_code,datep,datef,fulldayevent,percentage,fk_soc,userownerid',
+					'default_properties' => 'id,ref,label,type_code,datep,datef,fulldayevent,percentage,socid,userownerid',
 					'description' => "Default sortfield is t.id — pass sortfield 't.datep' with sortorder 'ASC' for chronological order. Nature in type_code (AC_RDV=meeting, AC_TEL=phone call, AC_EMAIL=email, AC_OTH=other, AC_OTH_AUTO=automatic log). percentage: -1 = plain event, 0-99 = to-do in progress, 100 = done. Dates are unix timestamps: datep (start), datef (end). Upcoming events: sqlfilters \"(t.datep:>=:'YYYY-MM-DD')\". Other useful fields: t.label, t.fk_soc, t.fk_element/t.elementtype (linked business object).",
 					'params' => [
 						'user_ids' => "Comma-separated user rowids to restrict to events owned by these users (e.g. '1,3').",
@@ -1392,7 +1396,7 @@ class ToolApiBridge extends McpTool
 			'synonyms' => array('intervention'),
 			'methods' => [
 				'index' => [
-					'default_properties' => 'id,ref,socid,fk_statut,description,datec,duration',
+					'default_properties' => 'id,ref,socid,status,description,datec,duration',
 					'description' => "Statuses (t.fk_statut): 0=draft, 1=validated, 2=billed, 3=done/closed. duration is in SECONDS (divide by 3600 for hours). Useful sqlfilters fields: t.ref, t.fk_soc, t.fk_statut, t.datec, t.description.",
 					'params' => [
 						'thirdparty_ids' => "Comma-separated third-party rowids to restrict to (e.g. '1,5').",
@@ -1426,6 +1430,7 @@ class ToolApiBridge extends McpTool
 					'params' => ['withLines' => "false to omit the lines."]
 				],
 				'getLines' => [
+					'default_properties' => 'id,fk_product,product_ref,product_label,description,qty,subprice,total_ht,total_ttc,date_start,date_end,statut',
 					'suffix' => 'lines_list',
 					'description' => "Service lines of one contract, with their own pagination and sqlfilters (fields prefixed 'd.', e.g. \"(d.statut:=:'4')\" for active services).",
 					'params' => ['id' => "Rowid of the contract."]
@@ -1472,6 +1477,7 @@ class ToolApiBridge extends McpTool
 			'synonyms' => array('subscription', 'cotisation', 'adhesion', 'membership'),
 			'methods' => [
 				'index' => [
+					'default_properties' => 'id,fk_adherent,member_firstname,member_lastname,member_company,fk_type,dateh,datef,amount',
 					'description' => "All membership subscriptions (with fee payments or not) across members: fk_adherent (member rowid), dateh (period start), datef (period end), amount. NB: the default sortfield here is 'dateadh' WITHOUT the 't.' prefix (API quirk). To get the fees of one member prefer api_members_subscriptions_list.",
 					'params' => [
 						'pagination_data' => "Set to true to get {data, pagination:{total,page,page_count,limit}}."
@@ -1508,6 +1514,7 @@ class ToolApiBridge extends McpTool
 			'synonyms' => array('warehouse'),
 			'methods' => [
 				'index' => [
+					'default_properties' => 'id,ref,label,description,lieu,zip,town,statut',
 					'description' => "Warehouses/locations: ref (name), lieu (short location), statut (1=open, 0=closed). Search by name with sqlfilters on t.ref. Per-product stock by warehouse is NOT here — use api_products_get with includestockdata=1.",
 					'params' => [
 						'category' => "Rowid of a warehouse category (tag) to restrict the list to.",
@@ -1628,7 +1635,7 @@ class ToolApiBridge extends McpTool
 			'synonyms' => array('expense report', 'expense'),
 			'methods' => [
 				'index' => [
-					'default_properties' => 'id,ref,fk_user_author,date_debut,date_fin,total_ht,total_ttc,fk_statut',
+					'default_properties' => 'id,ref,fk_user_author,date_debut,date_fin,total_ht,total_ttc,status',
 					'description' => "Statuses (t.fk_statut): 0=draft, 2=validated (waiting approval), 4=canceled, 5=approved, 6=paid, 99=refused. The employee is fk_user_author (a USER rowid, not a third party). Period: date_debut/date_fin (unix timestamps). Useful sqlfilters fields: t.ref, t.fk_user_author, t.fk_statut, t.date_debut, t.total_ttc.",
 					'params' => [
 						'user_ids' => "Comma-separated user rowids to restrict to the reports of these employees (e.g. '1,3').",
@@ -1726,6 +1733,7 @@ class ToolApiBridge extends McpTool
 					'params' => ['id' => "Rowid of the product (use 0 when identifying by ref or barcode).", 'ref' => "Product reference, alternative to id.", 'barcode' => "Product barcode, alternative to id."]
 				],
 				'getAttributes' => [
+					'default_properties' => 'id,ref,label,position',
 					'suffix' => 'attributes_list',
 					'module' => 'variants',
 					'description' => "Variant attributes (e.g. Size, Color) defined in the catalog."
@@ -2067,6 +2075,7 @@ class ToolApiBridge extends McpTool
 			'synonyms' => array('various payment'),
 			'methods' => array(
 				'index' => array(
+					'default_properties' => 'id,ref,label,datep,datev,sens,amount,type_payment,accountancy_code,fk_account',
 					'description' => "Payments recorded directly on a bank account, outside invoices: date (datep), amount, sens (0 money out, 1 money in), label, accounting account.",
 					'params' => array('pagination_data' => $pagination)
 				),
@@ -2082,6 +2091,7 @@ class ToolApiBridge extends McpTool
 			'synonyms' => array('social contribution'),
 			'methods' => array(
 				'index' => array(
+					'default_properties' => 'id,ref,label,type_label,period,date_ech,amount,paye',
 					'description' => "Social and fiscal charges to pay: label, type, period, amount, paye (1 paid). Unpaid ones: sqlfilters \"(t.paye:=:0)\".",
 					'params' => array('pagination_data' => $pagination),
 					'right' => array('tax', 'charges', 'lire')
@@ -2137,6 +2147,7 @@ class ToolApiBridge extends McpTool
 			'synonyms' => array('vat'),
 			'methods' => array(
 				'index' => array(
+					'default_properties' => 'id,ref,label,datep,datev,amount,paye',
 					'description' => "VAT to pay or refund per period: label, period end (datev), amount, paye (1 paid).",
 					'params' => array('pagination_data' => $pagination),
 					'right' => array('tax', 'charges', 'lire')
@@ -2173,6 +2184,7 @@ class ToolApiBridge extends McpTool
 			'synonyms' => array('donation'),
 			'methods' => array(
 				'index' => array(
+					'default_properties' => 'id,ref,socid,societe,firstname,lastname,date,amount,fk_project,status',
 					'description' => "Donations received: donor, amount, date, project. Statuses (t.fk_statut): 0 draft, 1 validated (promised), 2 paid, -1 canceled.",
 					'params' => array(
 						'thirdparty_ids' => "Comma-separated third-party rowids to restrict to (e.g. '1,5').",
@@ -2191,6 +2203,7 @@ class ToolApiBridge extends McpTool
 			'synonyms' => array('leave', 'holiday'),
 			'methods' => array(
 				'index' => array(
+					'default_properties' => 'id,ref,fk_user,fk_type,date_debut,date_fin,halfday,status',
 					'description' => "Leave requests of employees: fk_user (the employee, a USER rowid), date_debut / date_fin (start / end), leave type (fk_type). Statuses (t.statut): 1 draft, 2 waiting for approval, 3 approved, 4 canceled, 5 refused. Who is off on a day: approved ones with sqlfilters \"(t.date_debut:<=:'YYYY-MM-DD') AND (t.date_fin:>=:'YYYY-MM-DD')\".",
 					'params' => array(
 						'user_ids' => "Comma-separated user rowids to restrict to the requests of these employees.",
@@ -2214,6 +2227,7 @@ class ToolApiBridge extends McpTool
 			'synonyms' => array('bom'),
 			'methods' => array(
 				'index' => array(
+					'default_properties' => 'id,ref,label,bomtype,fk_product,qty,total_cost,status',
 					'description' => "Bills of materials: ref, label, the product it makes (fk_product), quantity made. Statuses (t.status): 0 draft, 1 validated, 9 canceled. The components are in api_boms_lines_list."
 				),
 				'get' => array('description' => "One bill of materials."),
@@ -2233,6 +2247,7 @@ class ToolApiBridge extends McpTool
 			'synonyms' => array('manufacturing order'),
 			'methods' => array(
 				'index' => array(
+					'default_properties' => 'id,ref,label,mrptype,fk_product,fk_bom,qty,socid,date_start_planned,date_end_planned,status',
 					'description' => "Manufacturing orders: ref, product to make (fk_product), quantity, bill of materials (fk_bom), planned dates. Statuses (t.status): 0 draft, 1 validated (to produce), 2 in progress, 3 produced, 9 canceled."
 				),
 				'get' => array('description' => "One manufacturing order with what it consumes and produces.")
@@ -2246,6 +2261,7 @@ class ToolApiBridge extends McpTool
 			'synonyms' => array('lot', 'batch', 'serial'),
 			'methods' => array(
 				'index' => array(
+					'default_properties' => 'id,batch,fk_product,eatby,sellby,manufacturing_date',
 					'description' => "Lots and serial numbers of products: batch (the number), fk_product, eat-by date (eatby), sell-by date (sellby). Lots of one product: sqlfilters \"(t.fk_product:=:ID)\".",
 					'params' => array('pagination_data' => $pagination)
 				),
@@ -2259,7 +2275,10 @@ class ToolApiBridge extends McpTool
 			'keys' => array('Workstation', 'Workstations'),
 			'synonyms' => array('workstation'),
 			'methods' => array(
-				'index' => array('description' => "Workstations used in manufacturing: ref, label, type, hourly costs."),
+				'index' => array(
+					'default_properties' => 'id,ref,label,type,nb_operators_required,thm_operator_estimated,thm_machine_estimated,status',
+					'description' => "Workstations used in manufacturing: ref, label, type, hourly costs."
+				),
 				'get' => array(
 					'description' => "One workstation, by its rowid (id) or by its exact reference (ref).",
 					'get_by' => array('ref' => 'getByRef'),
@@ -2274,6 +2293,7 @@ class ToolApiBridge extends McpTool
 			'synonyms' => array('knowledge'),
 			'methods' => array(
 				'index' => array(
+					'default_properties' => 'id,ref,question,answer,lang,status',
 					'description' => "Knowledge base articles: ref, question, answer, language. Statuses (t.status): 0 draft, 1 validated, 9 canceled. Search the question with sqlfilters \"(t.question:like:'%word%')\".",
 					'params' => array(
 						'category' => "Rowid of a knowledge category to restrict the list to.",
@@ -2290,7 +2310,10 @@ class ToolApiBridge extends McpTool
 			'keys' => array('MemberType', 'MembersTypes'),
 			'synonyms' => array('member type'),
 			'methods' => array(
-				'index' => array('description' => "Types of members: label, whether a subscription is due, its amount and duration."),
+				'index' => array(
+					'default_properties' => 'id,label,subscription,amount,caneditamount,duration,vote,status',
+					'description' => "Types of members: label, whether a subscription is due, its amount and duration."
+				),
 				'get' => array('description' => "One member type.")
 			)
 		);
@@ -2301,7 +2324,10 @@ class ToolApiBridge extends McpTool
 			'keys' => array('Partnership', 'Partnerships'),
 			'synonyms' => array('partner', 'partnership'),
 			'methods' => array(
-				'index' => array('description' => "Partnerships with third parties or members: type, dates. Statuses (t.status): 0 draft, 1 validated, 2 approved, 3 refused, 9 canceled."),
+				'index' => array(
+					'default_properties' => 'id,ref,type_label,fk_soc,fk_member,date_partnership_start,date_partnership_end,status',
+					'description' => "Partnerships with third parties or members: type, dates. Statuses (t.status): 0 draft, 1 validated, 2 approved, 3 refused, 9 canceled."
+				),
 				'get' => array('description' => "One partnership.")
 			)
 		);
@@ -2312,7 +2338,10 @@ class ToolApiBridge extends McpTool
 			'keys' => array('Currency'),
 			'synonyms' => array('currency'),
 			'methods' => array(
-				'index' => array('description' => "Currencies in use, with their code and current rate."),
+				'index' => array(
+					'default_properties' => 'id,code,name,rate',
+					'description' => "Currencies in use, with their code and current rate."
+				),
 				'get' => array(
 					'description' => "One currency, by its rowid (id) or by its ISO code (code, e.g. 'USD').",
 					'get_by' => array('code' => 'getByCode'),
@@ -2565,6 +2594,7 @@ class ToolApiBridge extends McpTool
 					)
 				),
 				'listGroups' => array(
+					'default_properties' => 'id,name,note_private',
 					'suffix' => 'groups_list',
 					'description' => "All user groups (e.g. administrators, sales): name, note. Members of one group come from api_users_group_get with load_members=1.",
 					'params' => array(
@@ -2653,6 +2683,7 @@ class ToolApiBridge extends McpTool
 			'synonyms' => array('task', 'timesheet', 'time spent'),
 			'methods' => array(
 				'listTimespent' => array(
+					'default_properties' => 'project_id,project_ref,project_title,task_id,task_ref,task_label,soc_name,fk_user,user_firstname,user_lastname,element_datehour,element_duration,time_note',
 					'suffix' => 'list',
 					'description' => "Time spent records, one per line: project, task, user, date (element_datehour), duration in seconds (element_duration, sum it for a total) and note. Restrict with thirdparty_ids or sqlfilters: one project with \"(p.rowid:=:ID)\", one task with \"(t.rowid:=:ID)\", one user with \"(et.fk_user:=:ID)\", a period with \"(et.element_datehour:>=:'2026-01-01')\".",
 					'params' => array('thirdparty_ids' => "Comma-separated third-party rowids.", 'pagination_data' => $pagination)
@@ -2664,6 +2695,7 @@ class ToolApiBridge extends McpTool
 		$more = array(
 			'warehouses' => array(
 				'listProducts' => array(
+					'default_properties' => 'id,ref,label,type,price,price_ttc,stock_reel,stock_warehouse,status,status_buy',
 					'suffix' => 'products_list',
 					'description' => "Products stored in one warehouse, with their stock there when includestockdata=1. Answers \"what is in warehouse X\".",
 					'params' => array('id' => "Rowid of the warehouse.", 'includestockdata' => "1 to add the stock of each product.", 'pagination_data' => $paginationnocount)
@@ -2740,6 +2772,7 @@ class ToolApiBridge extends McpTool
 					'params' => array('id' => "Rowid of the invoice.", 'type' => "Role code to restrict to.")
 				),
 				'indexTemplateInvoices' => array(
+					'default_properties' => 'id,title,socid,frequency,unit_frequency,date_when,date_last_gen,nb_gen_done,nb_gen_max,suspended,total_ht,total_ttc',
 					'suffix' => 'templates_list',
 					'description' => "Recurring invoice templates: customer, frequency, next generation date, amounts. Set withLines=false for lists.",
 					'params' => array('thirdparty_ids' => "Comma-separated third-party rowids.", 'withLines' => "false to omit the lines.", 'pagination_data' => $pagination)
@@ -9174,6 +9207,14 @@ class ToolApiBridge extends McpTool
 		}
 		if (!empty($methodmeta['default_properties']) && !array_key_exists('properties', $args)) {
 			$args['properties'] = $methodmeta['default_properties'];
+		}
+		// The rowid of an object is its property 'id': a model that asks 'rowid' (the SQL name) would get no identifier.
+		if (isset($args['properties']) && is_string($args['properties'])) {
+			$propertynames = array_map('trim', explode(',', $args['properties']));
+			if (in_array('rowid', $propertynames, true) && !in_array('id', $propertynames, true)) {
+				array_unshift($propertynames, 'id');
+				$args['properties'] = implode(',', $propertynames);
+			}
 		}
 		foreach ((array) ($methodmeta['param_defaults'] ?? array()) as $pname => $pvalue) {
 			if (!array_key_exists($pname, $args)) {

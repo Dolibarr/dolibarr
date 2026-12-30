@@ -3192,6 +3192,31 @@ function aiQueryObjects(string $query, string $element, array $turns, Translate 
 }
 
 /**
+ * Return whether a list tool chosen by the model is only a step toward the answer: the question names objects, but none of this tool
+ * (the users list to find the rowid of Alice, for "when is Alice on leave?")
+ *
+ * @param	string							$toolName	Tool chosen by the model
+ * @param	string							$query		Query of the user, in a Latin script
+ * @param	Translate						$langs		Language of the user
+ * @param	array<int,array<string,mixed>>	$tools		Tools the user may use, with the words naming their objects
+ * @return	bool										True if the result must be sent back to the model
+ */
+function aiIsLookupStep(string $toolName, string $query, Translate $langs, array $tools): bool
+{
+	if (!preg_match('/_list$/', $toolName)) {
+		return false;
+	}
+	$toolsByName = array_column($tools, null, 'name');
+	$toolObjects = array_intersect((array) ($toolsByName[$toolName]['objects'] ?? array()), array_keys(getAiToolsVocabulary($tools)));
+	if (empty($toolObjects)) {
+		return false;
+	}
+	$queryObjects = classifyQueryObjects($query, $langs, $tools);
+
+	return !empty($queryObjects) && count(array_intersect($toolObjects, $queryObjects)) === 0;
+}
+
+/**
  * Return the objects of the card open in the page, from the 'element' of the words naming the objects of the tools
  *
  * @param	string							$element	Element of the card, validated (empty when none)
