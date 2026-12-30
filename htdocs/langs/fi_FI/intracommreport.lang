@@ -7,13 +7,13 @@ IntracommReportSetup = Intracommreport-moduulin asetukset
 IntracommReportAbout = Tietoja intracommreportista
 
 # Setup
-INTRACOMMREPORT_NUM_AGREMENT=Numéro d'agrément (delivré par le CISD de rattachement)
+INTRACOMMREPORT_NUM_AGREMENT=Hyväksymisnumero (toimivaltaisen CISD-keskuksen antama)
 INTRACOMMREPORT_TYPE_ACTEUR=Tyyppi d'näyttelijä
 INTRACOMMREPORT_ROLE_ACTEUR=Rooli joué par l'acteur
-INTRACOMMREPORT_NIV_OBLIGATION_INTRODUCTION=Niveau d'obligation sur les esittelyt
-INTRACOMMREPORT_NIV_OBLIGATION_EXPEDITION=Niveau d'obligation sur les expéditions
+INTRACOMMREPORT_NIV_OBLIGATION_INTRODUCTION=Ilmoitusvelvollisuuden taso saapumisissa
+INTRACOMMREPORT_NIV_OBLIGATION_EXPEDITION=Ilmoitusvelvollisuuden taso lähetyksissä
 INTRACOMMREPORT_CATEG_FRAISDEPORT=Palveluluokka "Frais de port"
-INTRACOMMREPORT_NUM_DECLARATION=Numéro de déclarant
+INTRACOMMREPORT_NUM_DECLARATION=Ilmoittajan numero
 # Menu
 MenuIntracommReport=Intracomm-raportti
 MenuIntracommReportNew=Uusi ilmoitus

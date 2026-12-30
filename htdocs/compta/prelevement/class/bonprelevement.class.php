@@ -1252,6 +1252,7 @@ class BonPrelevement extends CommonObject
 		$sql .= " LEFT JOIN " . $this->db->prefix() . $this->db->sanitize($societeOrUser."_rib")." as sr ON s.rowid = sr.".$this->db->sanitize($socOrUser);	// To get the default BAN of thirdparty
 		if ($sourcetype != 'salary') {
 			$sql .= " AND sr.default_rib = 1";
+			$sql .= " AND sr.entity IN (" . getEntity('societe_rib') . ")";
 			$sql .= " AND sr.type = 'ban'";
 		} else {
 			//$sql .= " AND sr.type = 'ban'";		// TODO Add AND sr.type = 'ban' for users too
@@ -2022,6 +2023,7 @@ class BonPrelevement extends CommonObject
 					$sql .= " AND rib.rowid = " . ((int) $thirdpartyBANId);
 				} else {
 					$sql .= " AND rib.default_rib = 1";
+					$sql .= " AND rib.entity IN (" . getEntity('societe_rib') . ")";
 				}
 				$sql .= " AND rib.type = 'ban'";
 
@@ -2201,6 +2203,7 @@ class BonPrelevement extends CommonObject
 						$sql .= " AND rib.rowid = " . ((int) $thirdpartyBANId);
 					} else {
 						$sql .= " AND rib.default_rib = 1";
+						$sql .= " AND rib.entity IN (" . getEntity('societe_rib') . ")";
 					}
 					$sql .= " AND rib.type = 'ban'";
 				}

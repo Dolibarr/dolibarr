@@ -90,6 +90,11 @@ class box_graph_new_vs_close_ticket extends ModeleBoxes
 			$sql .= " FROM ".MAIN_DB_PREFIX."ticket as t";
 			$sql .= " WHERE CAST(t.datec AS DATE) = CURRENT_DATE";
 			$sql .= " AND t.fk_statut <> 8";
+			// External users: only tickets of their third party
+			if (!empty($user->socid)) {
+				$sql .= " AND t.fk_soc = ".((int) $user->socid);
+			}
+
 			$sql .= " GROUP BY CAST(t.datec AS DATE)";
 			$resql = $this->db->query($sql);
 			if ($resql) {
@@ -108,6 +113,11 @@ class box_graph_new_vs_close_ticket extends ModeleBoxes
 			$sql .= " FROM ".MAIN_DB_PREFIX."ticket as t";
 			$sql .= " WHERE CAST(t.date_close AS DATE) = CURRENT_DATE";
 			$sql .= " AND t.fk_statut = 8";
+			// External users: only tickets of their third party
+			if (!empty($user->socid)) {
+				$sql .= " AND t.fk_soc = ".((int) $user->socid);
+			}
+
 			$sql .= " GROUP BY CAST(t.date_close AS DATE)";
 			$resql = $this->db->query($sql);
 			if ($resql) {

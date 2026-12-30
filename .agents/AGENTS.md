@@ -1,6 +1,6 @@
 # AGENTS.md (English Version)
 
-AGENTS.md version: 2.14 (any modification of this file must increase this version number)
+AGENTS.md version: 2.15 (any modification of this file must increase this version number)
 
 ## Objective
 
@@ -71,6 +71,7 @@ Before writing any code, the agent **must**:
 - Avoid side effects
 - Prefer typed properties and return types when PHP version allows
 - Never index directly the return value of a function call, like `preg_split(...)[0]` or `explode(...)[1]`. Assign the result to a variable first, then index that variable
+- Do not use dynamic object property access with an arrow followed by curly braces, like `$var->{$this->confKey}`. Assign the property name to an intermediate variable first, like `$keyforproperty = $this->confKey;`, then use `$var->$keyforproperty`
 - Loading and calling functions must be explicit to imported functions: Do not write dynamic closure functions, do not use `call_user_func` and `call_user_func_array` or `spl_autoload_functions`
 
 ---

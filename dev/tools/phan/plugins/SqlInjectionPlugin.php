@@ -142,6 +142,8 @@ class SqlInjectionVisitor extends \Phan\PluginV3\PluginAwarePostAnalysisVisitor
 		'transformToSQL', // Returns sql (advtargetemailing)
 		// 'get_exdir',  // Not safe if directory could look like SQL (forged, e.g. sql as invoice ref)
 		'getSQLFactLines', // intracommreport.class.php
+		'getSqlFilterEventsOfExternalUser', // Safe, variables protected in function
+		'dolGetTicketFilesSql', // Safe, variables protected in function
 	];
 
 	/**
@@ -1051,11 +1053,11 @@ class SqlInjectionVisitor extends \Phan\PluginV3\PluginAwarePostAnalysisVisitor
 				&& (
 					strpos($name, 'sql') === 0				// Starts with sql
 					|| substr($lowername, -3) === 'sql'		// Ends with sql
-					|| substr($name, -6) === '_query'		// Ends with _query
+					|| preg_match('/^(?:select|insert|update|delete|replace)_query$/', $name) === 1	// Is a SQL statement
 					|| strpos($lowername, 'sanitized') !== false // sanitized in name
 					// || strpos($name, 'filter') === 0		// Too wide match, also filters for html (prefer $sqlFilter)
 					// || substr($name, -6) === 'filter'	// Too wide match, also $moreforfilter (prefer $sqlFilter)
-					|| ($name !== 'query' && in_array(substr($name, 0, 5), array('query', 'where')))	// Is a (partial) SQL clause (prefer $sqlXXXXX)
+					|| strpos($name, 'where') === 0			// Is a (partial) SQL clause (prefer $sqlXXXXX)
 					|| in_array($name, ['from', 'join', 'sortorder', 'groupby', 'orderby', 'tabsqlsort', 'tabrowid', 'tabfieldinsert', 'resultsql'])				// Is safe SQL
 				) && (false === strpos($lowername, 'sqlfile')) // Starts with sqlfile (is not an sql variable)
 				&&	(false === strpos($lowername, 'pathtosql')) // Looks like path to sql file
