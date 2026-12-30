@@ -3,58 +3,65 @@
 #
 # Global
 #
-SubTotalModuleDesc=Subtotal and title lines for certain documents
+SubTotalModuleDesc=Starpsummas un nosaukuma rindas noteiktiem dokumentiem
 #
 # Admin
 #
-SubtotalSetup=Subtotals module setup
-MaxSubtotalLevel=Maximum level
-SubtotalLineBackColor=Level %s lines background color
-NotSupportedByAllPDF=Will work with newer PDF but not with old ones %s
-SubtotalsPredefinedTitles=Subtotals predefined titles
-SubtotalsPredefinedTexts=Subtotals predefined texts
+SubtotalSetup=Starpsummu moduļa iestatīšana
+MaxSubtotalLevel=Maksimālais līmenis
+SubtotalLineBackColor=Līmeņa %s rindiņu fona krāsa
+NotSupportedByAllPDF=Darbosies ar jaunākiem PDF failiem, bet ne ar veciem %s
+SubtotalsPredefinedTitles=Iepriekš definēto nosaukumu starpsummas
+SubtotalsPredefinedTexts=Starpsummas iepriekš definēti teksti
 SubtotalTextColumnTitle=Teksts
 
 #
 # Card
 #
-AddTitleLine=Add title line
-AddSubtotalLine=Add subtotal line
-AddTextLine=Add text line
-PredefinedTitle=Predefined title
-PredefinedText=Predefined text
-SubtotalTextContent=Text content
-TitleNeedDesc=You must enter a valid description to create a title.
-TitleAddedLevelTooHigh=Added title level too high (added with level %s instead).
-TitleEditedLevelTooHigh=Edited title level too high (edited with level %s instead).
-DeleteSubtotalLine=Delete subtotal line
-ConfirmDeleteSubtotalLine=Are you sure you want to delete this subtotal line?
-DeleteTitleLine=Delete title line
-ConfirmDeleteTitleLine=Are you sure you want to delete this title line?
-DeleteCorrespondingSubtotalLine=Delete the corresponding subtotal line ?
-SubtotalLevel=Level %s
-SubtotalLineDesc=Line description
-SubtotalLineLevel=Line level
-ShowUPOnPDF=Show unit price on PDF
-ShowTotalExludingVATOnPDF=Show the total excluding VAT on the PDF
-ForcePageBreak=Force page break before title
-NoTitleError=You have no title line or they already all have a corresponding subtotal line
-CorrespondingTitleLine=Corresponding title line
-SelectVATRate=Select VAT rate
-EnterRemisePercent=Enter discount percent
-ApplyVATForBlock=Apply VAT for this block
-ApplyDiscountForBlock=Apply discount for this block
-TitleUnderSameLevelSTLine=Title of the same level must be under the previous title's subtotal line.
-TitleUnderSameLevelOrGreater=Title must be under a title of the same level or greater.
-TitleAfterStLineOfSameLevelTitle=Title must be after the subtotal line of the previous title.
-PreviousTitleLevelTooHigh=Previous title is two level or more greater than moved line.
-STLineUnderCorrespondingTitleDesc=Subtotal line must be under a title with the same level that has the same description.
-STLineUnderCorrespondingTitle=Subtotal line must be under a title of the same level and the same description.
-STLineUnderTitle=Subtotal line must be under its title
-UnsupportedModuleError=You can't add a subtotals line in unsupported module
-CorrespondingTitleNotFound=The corresponding title was not found
+AddTitleLine=Pievienot virsraksta rindiņu
+AddSubtotalLine=Pievienot starpsummas rindu
+AddTextLine=Pievienot teksta rindiņu
+PredefinedTitle=Iepriekš definēts nosaukums
+PredefinedText=Iepriekš definēts teksts
+SubtotalTextContent=Teksta saturs
+TitleNeedDesc=Lai izveidotu nosaukumu, jāievada derīgs apraksts.
+TitleAddedLevelTooHigh=Pievienots pārāk augsts virsraksta līmenis (pievienots ar līmeni %s).
+TitleEditedLevelTooHigh=Rediģētā nosaukuma līmenis ir pārāk augsts (rediģēts ar līmeni %s).
+DeleteSubtotalLine=Dzēst starpsummas rindu
+ConfirmDeleteSubtotalLine=Vai tiešām vēlaties dzēst šo starpsummas rindu?
+DeleteTitleLine=Dzēst virsraksta rindiņu
+ConfirmDeleteTitleLine=Vai tiešām vēlaties dzēst šo virsraksta rindiņu?
+DeleteCorrespondingSubtotalLine=Vai dzēst atbilstošo starpsummas rindu?
+DeleteBlockLines=Vai dzēst arī produktu/pakalpojumu/nosaukuma rindas zem šī nosaukuma?
+DuplicateBlock=Dublēt šo bloku
+ConfirmDuplicateBlock=Vai tiešām vēlaties dublēt šo bloku? Kopijas virsraksta rindiņu apraksts tiks mainīts, lai dokumentā tas paliktu unikāls.
+CollapseBlock=Slēpt šī bloka līnijas
+ExpandBlock=Rādīt šī bloka līnijas
+SubtotalLevel=Līmenis %s
+SubtotalLineDesc=Līnijas apraksts
+SubtotalLineLevel=Līnijas līmenis
+ShowUPOnPDF=Rādīt vienības cenu PDF failā
+ShowTotalExludingVATOnPDF=Rādīt kopsummu bez PVN PDF failā
+ForcePageBreak=Piespiedu lappuses pārtraukums pirms virsraksta
+NoTitleError=Jums nav virsraksta rindas vai arī tiem visiem jau ir atbilstoša starpsummas rinda
+CorrespondingTitleLine=Atbilstošā virsraksta rinda
+SelectVATRate=Izvēlieties PVN likmi
+EnterRemisePercent=Ievadiet atlaides procentuālo daļu
+ApplyVATForBlock=Piemērot PVN šim blokam
+ApplyDiscountForBlock=Piemērot atlaidi šim blokam
+TitleUnderSameLevelSTLine=Tā paša līmeņa nosaukumam jābūt zem iepriekšējā nosaukuma starpsummas rindas.
+TitleUnderSameLevelOrGreater=Nosaukumam jābūt zem tāda paša vai augstāka līmeņa nosaukuma.
+TitleAfterStLineOfSameLevelTitle=Nosaukumam jābūt aiz iepriekšējā nosaukuma starpsummas rindas.
+PreviousTitleLevelTooHigh=Iepriekšējais nosaukums ir divus vai vairāk līmeņus augstāks nekā pārvietotā rinda.
+STLineUnderCorrespondingTitleDesc=Starpsummas rindai jābūt zem tāda paša līmeņa nosaukuma ar tādu pašu aprakstu.
+STLineUnderCorrespondingTitle=Starpsummas rindai jābūt zem tā paša līmeņa nosaukuma un ar to pašu aprakstu.
+STLineUnderTitle=Starpsummas rindai jābūt zem tās virsraksta
+UnsupportedModuleError=Nevar pievienot starpsummu rindu neatbalstītā modulī.
+CorrespondingTitleNotFound=Atbilstošais nosaukums netika atrasts
+TitleLineNotFound=Bloka virsrakstrinda netika atrasta.
+DuplicateBlockNeedDraft=Bloku var dublēt tikai dokumenta melnrakstā.
 
 #
 # PDF
 #
-SubtotalOf=Subtotal of %s:
+SubtotalOf=%s starpsumma:
