@@ -1558,7 +1558,7 @@ if ($action == 'create') {
 		print '<table class="border centpercent tableforfield">';
 
 		// Line info of thirdparty discounts
-		print '<tr><td class="titlefield">'.$langs->trans('Discount').'</td><td colspan="3">';
+		print '<tr><td class="titlefield">'.$langs->trans('Discount').'</td><td>';
 		if ($object->thirdparty->remise_percent) {
 			print $langs->trans("CompanyHasRelativeDiscount", $object->thirdparty->remise_percent).'. ';
 		} else {
@@ -2232,7 +2232,7 @@ if ($action == 'create') {
 					print '</tr>';
 
 					print '<tr class="oddeven">';
-					print '<td class="nohover">'.$langs->trans("Comment").'</td><td colspan="3" class="nohover" colspan="'.(isModEnabled('margin') ? 4 : 3).'"><input type="text" class="minwidth300" name="comment" value="'.dol_escape_htmltag(GETPOST("comment", 'alphanohtml')).'"></td>';
+					print '<td class="nohover">'.$langs->trans("Comment").'</td><td colspan="3" class="nohover"><input type="text" class="minwidth300" name="comment" value="'.dol_escape_htmltag(GETPOST("comment", 'alphanohtml')).'"></td>';
 					print '<td class="nohover right">';
 					print '<input type="submit" class="button" name="activate" value="'.$langs->trans("Activate").'"> &nbsp; ';
 					print '<input type="submit" class="button button-cancel" name="cancel" value="'.$langs->trans("Cancel").'">';

@@ -788,6 +788,30 @@ class FunctionsLibTest extends CommonClassTest
 	}
 
 	/**
+	 * testIsValidMXRecordWithEmail
+	 *
+	 * @return void
+	 */
+	public function testIsValidMXRecordWithEmail()
+	{
+		$domainresult = isValidMXRecord("yahoo.com");
+		$this->assertEquals(1, $domainresult);
+
+		foreach (array("test@yahoo.com", '"foo@bar"@yahoo.com') as $input) {
+			$result = isValidMXRecord($input);
+			print __METHOD__." ".$input." result=".$result."\n";
+			$this->assertEquals($domainresult, $result);
+			$this->assertEquals(1, $result);
+		}
+
+		foreach (array("test@yhaoo.com", "test@@yahoo.com", "test@yahoo.com@", "") as $input) {
+			$result = isValidMXRecord($input);
+			print __METHOD__." ".$input." result=".$result."\n";
+			$this->assertEquals(0, $result);
+		}
+	}
+
+	/**
 	 * testDolGetFirstLineOfText
 	 *
 	 * @return void

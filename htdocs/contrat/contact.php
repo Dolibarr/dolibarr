@@ -219,7 +219,7 @@ if ($id > 0 || !empty($ref)) {
 
 
 		// Third-party discount info
-		print '<tr><td class="titlefield">'.$langs->trans('Discount').'</td><td colspan="3">';
+		print '<tr><td class="titlefield">'.$langs->trans('Discount').'</td><td>';
 		if ($object->thirdparty->remise_percent) {
 			print $langs->trans("CompanyHasRelativeDiscount", $object->thirdparty->remise_percent);
 		} else {

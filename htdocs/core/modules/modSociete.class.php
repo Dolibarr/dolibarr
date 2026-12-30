@@ -523,6 +523,7 @@ class modSociete extends DolibarrModules
 			$this->export_sql_end[$r] .= ' LEFT JOIN '.MAIN_DB_PREFIX.'societe_commerciaux as sc ON sc.fk_soc = s.rowid';
 		}
 		$this->export_sql_end[$r] .= ' WHERE s.entity IN ('.getEntity('societe').')';
+		$this->export_sql_end[$r] .= ' AND b.entity IN ('.getEntity('societe_rib').')';
 		if (is_object($user) && !$user->hasRight('societe', 'client', 'voir')) {
 			$this->export_sql_end[$r] .= ' AND (sc.fk_user = '.((int) $user->id).' ';
 			if (getDolGlobalString('SOCIETE_EXPORT_SUBORDINATES_CHILDS')) {
