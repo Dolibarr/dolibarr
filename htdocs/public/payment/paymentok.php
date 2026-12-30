@@ -1533,7 +1533,7 @@ if ($ispaymentok) {
 			if (!empty($FinalPaymentAmt) && $paymentTypeId > 0) {
 				// Security protection: check that the amount paid is the amount expected for the event registration,
 				// so a lower amount (amount changed on the payment page) does not validate the registration.
-				if ($currencyCodeType == $conf->currency && (float) $FinalPaymentAmt < (float) $object->total_ttc - 0.00001) {
+				if ($currencyCodeType == $conf->currency && price2num($FinalPaymentAmt, 'MT') < price2num($object->total_ttc, 'MT')) {
 					$error++;
 					$errmsg = 'Value of FinalPayment ('.$FinalPaymentAmt.') is lower than the expected value for the event registration ('.$object->total_ttc.'). May be a hack to try to pay a different amount ?';
 					$postactionmessages[] = $errmsg;
