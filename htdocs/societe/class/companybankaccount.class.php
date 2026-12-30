@@ -398,6 +398,7 @@ class CompanyBankAccount extends Account
 		// If we really want the new bank account to be the default, we must set it by calling setDefault() after creation.
 		$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."societe_rib";
 		$sql .= " WHERE fk_soc = ".((int) $this->socid)." AND default_rib = 1 AND type = 'ban'";
+		$sql .= " AND entity IN (".getEntity('societe_rib').")";
 		$result = $this->db->query($sql);
 		if ($result) {
 			$numrows = $this->db->num_rows($result);
@@ -410,10 +411,12 @@ class CompanyBankAccount extends Account
 		}
 
 
+		$this->entity = setEntity($this);
+
 		$this->db->begin();
 
-		$sql = "INSERT INTO ".MAIN_DB_PREFIX."societe_rib (fk_soc, type, datec, model_pdf)";
-		$sql .= " VALUES (".((int) $this->socid).", '".$this->db->escape($this->type)."', '".$this->db->idate($this->datec)."',";
+		$sql = "INSERT INTO ".MAIN_DB_PREFIX."societe_rib (entity, fk_soc, type, datec, model_pdf)";
+		$sql .= " VALUES (".((int) $this->entity).", ".((int) $this->socid).", '".$this->db->escape($this->type)."', '".$this->db->idate($this->datec)."',";
 		$sql .= " '".$this->db->escape(getDolGlobalString("BANKADDON_PDF"))."'";
 		$sql .= ")";
 		$resql = $this->db->query($sql);
@@ -563,7 +566,7 @@ class CompanyBankAccount extends Account
 			return -1;
 		}
 
-		$sql = "SELECT sr.rowid, sr.label, sr.type, sr.fk_soc as socid, sr.bank, sr.number, sr.code_banque, sr.code_guichet, sr.cle_rib, sr.bic, sr.iban_prefix as iban,";
+		$sql = "SELECT sr.rowid, sr.entity, sr.label, sr.type, sr.fk_soc as socid, sr.bank, sr.number, sr.code_banque, sr.code_guichet, sr.cle_rib, sr.bic, sr.iban_prefix as iban,";
 		$sql .= " sr.currency_code, sr.fk_country, sr.state_id, sr.status, sr.domiciliation as address,";
 		$sql .= " sr.proprio as owner_name, sr.owner_address, sr.default_rib, sr.datec, sr.tms as datem, sr.rum, sr.frstrecur, sr.date_rum, sr.payment_reference,";
 		$sql .= " sr.stripe_card_ref, sr.stripe_account, sr.ext_payment_site,";
@@ -578,6 +581,7 @@ class CompanyBankAccount extends Account
 			$sql .= " WHERE sr.rowid = ".((int) $ref);
 		} elseif ($socid > 0) {
 			$sql .= " WHERE sr.fk_soc  = ".((int) $socid);
+			$sql .= " AND sr.entity IN (".getEntity('societe_rib').")";
 			if ($default > -1) {
 				$sql .= " AND sr.default_rib = ".((int) $default);
 			}
@@ -594,6 +598,7 @@ class CompanyBankAccount extends Account
 				$this->ref = $obj->socid.'-'.$obj->label; // Generate an artificial ref
 
 				$this->id = $obj->rowid;
+				$this->entity = (int) $obj->entity;
 				$this->type = $obj->type;
 				$this->socid           = $obj->socid;
 				$this->bank            = $obj->bank;
@@ -759,7 +764,7 @@ class CompanyBankAccount extends Account
 	 */
 	public function setAsDefault($rib = 0, $resetolddefaultfor = 'ban')
 	{
-		$sql1 = "SELECT rowid as id, fk_soc as socid FROM ".MAIN_DB_PREFIX."societe_rib";
+		$sql1 = "SELECT rowid as id, entity, fk_soc as socid FROM ".MAIN_DB_PREFIX."societe_rib";
 		$sql1 .= " WHERE rowid = ".((int) ($rib ? $rib : ((int) $this->id)));
 
 		dol_syslog(get_class($this).'::setAsDefault', LOG_DEBUG);
@@ -774,6 +779,7 @@ class CompanyBankAccount extends Account
 
 				$sql2 = "UPDATE ".MAIN_DB_PREFIX."societe_rib SET default_rib = 0";
 				$sql2 .= " WHERE fk_soc = ".((int) $obj->socid);
+				$sql2 .= " AND (entity = ".((int) $obj->entity)." OR entity IN (".getEntity('societe_rib')."))";
 				if ($resetolddefaultfor) {
 					$sql2 .= " AND type = '".$this->db->escape($resetolddefaultfor)."'";
 				}
