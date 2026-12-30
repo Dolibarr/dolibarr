@@ -849,7 +849,7 @@ if ($action == 'charge' && isModEnabled('stripe')) {	// Test on permission not r
 			// Security: check the PaymentIntent was created for this payment context. The description of the
 			// PaymentIntent embeds the fulltag of the object to pay, so a PaymentIntent id obtained for one
 			// invoice/member/... can't be resubmitted here to record a payment on another object.
-			if (empty($paymentintent->description) || dol_strpos($paymentintent->description, $FULLTAG) === false) {
+			if (empty($paymentintent->description) || strpos($paymentintent->description, $FULLTAG) === false) {
 				$paymentintentalreadyused = 1;
 			}
 			// Security: a succeeded PaymentIntent must be recorded only once. The existing check on llx_paiement is
