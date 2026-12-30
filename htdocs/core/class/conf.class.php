@@ -234,7 +234,7 @@ class Conf extends stdClass
 	public $main_checkbox_left_column;
 
 	/**
-	 * @var string  Use 'tzuserrel' to always store date in GMT and show date in time zone of user.
+	 * @var string  Use 'tzuserrel' to always store date in GMT and show date in time zone of user (experimentalfor test prupose only, keep tzserver for now).
 	 */
 	public $tzuserinputkey = 'tzserver';
 
@@ -1126,6 +1126,9 @@ class Conf extends stdClass
 			}
 			if (!isset($this->global->MAIN_PDF_PROPAL_USE_ELECTRONIC_SIGNING)) {
 				$this->global->MAIN_PDF_PROPAL_USE_ELECTRONIC_SIGNING = 1;
+			}
+			if (!isset($this->global->MAIN_PDF_DISABLE_TCPDF_LINK)) {
+				$this->global->MAIN_PDF_DISABLE_TCPDF_LINK = 1; // disable TCPDF promotional link by default
 			}
 
 			// Default max file size for upload (deprecated)

@@ -288,6 +288,29 @@ class BankAccountTest extends CommonClassTest
 			$this->assertLessThan(0, $lines[0]->deleteTransferPair($user));
 			$this->assertGreaterThan(0, $lines[1]->update_conciliation($user, 0, 0));	// Unreconcile
 
+			// A second instance reconciles the initiating line after it was loaded.
+			$current = new AccountLine($db);
+			$this->assertGreaterThan(0, $current->fetch($lines[0]->id));
+			$current->num_releve = '202601';
+			$this->assertGreaterThan(0, $current->update_conciliation($user, 0));
+			$this->assertLessThan(0, $lines[0]->deleteTransferPair($user));
+			$this->assertGreaterThan(0, $current->fetch($lines[0]->id));
+			$this->assertSame(1, (int) $current->rappro);
+			$this->assertGreaterThan(0, $current->update_conciliation($user, 0, 0));
+
+			// A points to B, but B also points to C.
+			$thirdid = $accounts[0]->addline(dol_now(), 'VIR', 'Conflicting transfer', -25, '', 0, $user);
+			$this->assertGreaterThan(0, $thirdid);
+			$result = $accounts[1]->add_url_line($lines[1]->id, $thirdid, '/compta/bank/line.php?rowid=', '(banktransfert)', 'banktransfert');
+			$this->assertGreaterThan(0, $result);
+			$current->num_releve = '202601';
+			$this->assertLessThan(0, $current->update_conciliation($user, 0));
+			$this->assertSame('ErrorBankTransferLink', $current->error);
+			$this->assertGreaterThan(0, $current->fetch($lines[0]->id));
+			$this->assertSame(0, (int) $current->rappro);
+			$sql = "DELETE FROM ".MAIN_DB_PREFIX."bank_url WHERE fk_bank = ".((int) $lines[1]->id)." AND url_id = ".((int) $thirdid)." AND type = 'banktransfert'";
+			$this->assertNotFalse($db->query($sql));
+
 			// Deletion of the pair succeeds and removes both lines
 			$this->assertGreaterThan(0, $lines[0]->deleteTransferPair($user));
 			$this->assertSame(0, $lines[0]->fetch($lines[0]->id));

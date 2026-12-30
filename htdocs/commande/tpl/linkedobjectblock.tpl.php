@@ -75,8 +75,8 @@ foreach ($linkedObjectBlock as $key => $objectlink) {
 	}
 	echo $langs->trans("CustomerOrder");
 	echo '</td>';
-	echo '<td class="linkedcol-name tdoverflowmax150" >'.$objectlink->getNomUrl(1).'</td>';
-	echo '<td class="linkedcol-ref tdoverflowmax150 nopaddingtopimp nopaddingbottomimp" title="'.dolPrintHTMLForAttribute($objectlink->ref_client).'">'.$refWithThirdparty.'</td>';
+	echo '<td class="linkedcol-name tdoverflowmax125" >'.$objectlink->getNomUrl(1).'</td>';
+	echo '<td class="linkedcol-ref tdoverflowmax125 nopaddingtopimp nopaddingbottomimp" title="'.dolPrintHTMLForAttribute($objectlink->ref_client).'">'.$refWithThirdparty.'</td>';
 	echo '<td class="linkedcol-date center">'.dol_print_date($objectlink->date, 'day').'</td>';
 	echo '<td class="linkedcol-amount right">';
 	if ($user->hasRight('commande', 'lire')) {

@@ -486,7 +486,7 @@ class RestAPIDocumentTest extends AbstractRestAPITest
 		//$this->assertNotNull($object2, 'Parsing of json result must not be null');
 		$this->assertEquals('200', $result2['http_code'], 'Return code must be 200');
 		$this->assertEquals(0, $result2['curl_error_no']);
-		$this->assertEquals($object2, 'mynewfile.txt', 'Must contains basename of file');
+		$this->assertEquals('mynewfile.txt', $object2, 'Must contains basename of file');
 
 
 		dol_delete_dir_recursive(DOL_DATA_ROOT.'/medias/tmpphpunit/tmpphpunit3', 0, 0, 0, $countdeleted, 0);
@@ -515,7 +515,7 @@ class RestAPIDocumentTest extends AbstractRestAPITest
 		//$this->assertNotNull($object2, 'Parsing of json result must not be null');
 		$this->assertEquals('200', $result3['http_code'], 'Return code must be 200');
 		$this->assertEquals(0, $result3['curl_error_no']);
-		$this->assertEquals($object3, 'mynewfile.txt', 'Must contains basename of file');
+		$this->assertEquals('mynewfile.txt', $object3, 'Must contains basename of file');
 
 
 		dol_delete_dir_recursive(DOL_DATA_ROOT.'/medias/tmpphpunit', 0, 0, 0, $countdeleted, 0);

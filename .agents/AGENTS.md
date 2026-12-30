@@ -1,6 +1,6 @@
 # AGENTS.md (English Version)
 
-AGENTS.md version: 2.13 (any modification of this file must increase this version number)
+AGENTS.md version: 2.15 (any modification of this file must increase this version number)
 
 ## Objective
 
@@ -71,6 +71,7 @@ Before writing any code, the agent **must**:
 - Avoid side effects
 - Prefer typed properties and return types when PHP version allows
 - Never index directly the return value of a function call, like `preg_split(...)[0]` or `explode(...)[1]`. Assign the result to a variable first, then index that variable
+- Do not use dynamic object property access with an arrow followed by curly braces, like `$var->{$this->confKey}`. Assign the property name to an intermediate variable first, like `$keyforproperty = $this->confKey;`, then use `$var->$keyforproperty`
 - Loading and calling functions must be explicit to imported functions: Do not write dynamic closure functions, do not use `call_user_func` and `call_user_func_array` or `spl_autoload_functions`
 
 ---
@@ -220,6 +221,7 @@ Before any modification, verify:
 ### Code check
 
 - If making a major change or adding an important function, add or update PHPUnit test files into `test/phpunit/` (check to have the entry into file `test/phpunit/AllTests.php`). Do not add a test when the change only suppresses a warning or modifies log messages: such changes do not alter the behavior and are checked by the existing test suite and code review.
+- Add PHPUnit tests only for server-side functions or methods. Do not add PHPUnit tests to validate screen behavior (UI rendering, page display, or user interaction); validate those behaviors with manual or dedicated UI tests instead.
 - PHPUnit tests must stay compatible with both PHPUnit 7.5 (used by the CI with PHP 7.2) and PHPUnit 9. Never use the MockBuilder methods `onlyMethods()` or `addMethods()`, they do not exist in PHPUnit 7.5: use `setMethods()` instead.
 - If code validation with `phpstan` is expected, you must add the parameter `-a dev/build/phpstan/bootstrap_action.php` to the phpstan command line. For example:
 	`phpstan analyse --no-progress -a dev/build/phpstan/bootstrap_action.php  [list_of_modified_file.php ...]`

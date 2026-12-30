@@ -132,7 +132,7 @@ class SocieteTest extends CommonClassTest
 
 		$result = $localobject->verify();
 		print __METHOD__." id=".$id." result=".$result."\n";
-		$this->assertEquals($result, 0);
+		$this->assertEquals(0, $result);
 
 		return $localobject;
 	}
@@ -295,7 +295,7 @@ class SocieteTest extends CommonClassTest
 
 		$result = $localobject->getNomUrl(1);
 		print __METHOD__." id=".$localobject->id." result=".$result."\n";
-		$this->assertNotEquals($result, '');
+		$this->assertNotEquals('', $result);
 
 		$localobject->country_code = 'FR';
 
@@ -318,7 +318,7 @@ class SocieteTest extends CommonClassTest
 
 		$localobject->info($localobject->id);
 		print __METHOD__." localobject->date_creation=".$localobject->date_creation."\n";
-		$this->assertNotEquals($localobject->date_creation, '');
+		$this->assertNotEquals('', $localobject->date_creation);
 
 		// Sales representatives loaded for several thirdparties with one request must be the same than with getSalesRepresentatives()
 		$result = $localobject->add_commercial($user, $user->id);

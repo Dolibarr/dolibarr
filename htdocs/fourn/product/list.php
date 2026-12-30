@@ -526,7 +526,11 @@ while ($i < $imaxinloop) {
 	}
 
 	if (!empty($arrayfields['p.label']['checked'])) {
-		print '<td>'.$objp->label.'</td>'."\n";
+		print '<td title="'.dolPrintHTMLForAttribute($objp->label).'">';
+		print '<div class="twolinesmax-normallineheight minwidth200onall">';
+		print '<span class="spantitle">'.dolPrintHTML($objp->label).'</span>';
+		print '</div>';
+		print '</td>'."\n";
 		if (!$i) {
 			$totalarray['nbfield']++;
 		}
@@ -535,7 +539,7 @@ while ($i < $imaxinloop) {
 	if (!empty($arrayfields['ppf.fk_soc']['checked'])) {
 		$companystatic->name = $objp->name;
 		$companystatic->id = $objp->socid;
-		print '<td>';
+		print '<td class="tdoverflowmax125">';
 		if ($companystatic->id > 0) {
 			print $companystatic->getNomUrl(1, 'supplier');
 		}

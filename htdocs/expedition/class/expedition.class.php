@@ -1651,7 +1651,7 @@ class Expedition extends CommonObject
 	 *
 	 * @param 	array{detail:array<array{id_batch:int,q:int|float}>,qty:int|float,ix_l:int}	$dbatch		Array of value (key 'detail' -> Array, key 'qty' total quantity for line, key ix_l : original line index)
 	 * @param	array<string,mixed>		$array_options		extrafields array
-	 * @param	CommonObjectLine		$origin_line		Origin line (only from OrderLine at this moment)
+	 * @param	OrderLine		$origin_line		Origin line (only from OrderLine at this moment)
 	 * @return	int						Return integer <0 if KO, >0 if OK
 	 */
 	public function addline_batch($dbatch, $array_options = [], $origin_line = null)

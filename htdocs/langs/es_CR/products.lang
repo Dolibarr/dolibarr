@@ -209,7 +209,6 @@ PMPValueShort=CPP
 mandatoryHelper=Marque esto si desea mostrar un mensaje al usuario al crear/validar una factura, pedido comercial u otro documento.
 ConfirmMergeProducts=¿Está seguro de que desea fusionar el tercero elegido con el actual? Todos los objetos vinculados (facturas, pedidos, ...) se moverán al producto actual, después de lo cual se eliminará el producto elegido.
 ProductsMergeSuccess=Los productos han sido fusionados
-SwitchOnPurchaseStatus=Cambiar estado de compra
 StockMouvementExtraFields=Campos adicionales (movimiento de stock)
 PMPExpected=PMP. Esperado
 ExpectedValuation=Valoración esperada
