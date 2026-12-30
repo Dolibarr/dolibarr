@@ -204,6 +204,10 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 		$langs->load('errors');
 		$error++;
 		$errmsg .= $langs->trans("ErrorBadEMail", $email)."<br>\n";
+	} elseif ($email && isValidMXRecord($email) === 0) {
+		$langs->load('errors');
+		$error++;
+		$errmsg .= $langs->trans("ErrorBadMXDomain", $email)."<br>\n";
 	}
 	if ($firstname && !preg_match('/^[a-zA-Z0-9À-ÖØ-öø-ÿ \'\-]*$/u', $firstname)) {
 		$langs->load('errors');
