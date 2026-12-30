@@ -960,8 +960,8 @@ class Adherent extends CommonObject
 					$result = $luser->fetch($this->user_id);
 
 					if ($result > 0) {
-					// @phan-suppress-next-line PhanTypeMismatchProperty
-					$luser->oldcopy = clone $luser;
+						// @phan-suppress-next-line PhanTypeMismatchProperty
+						$luser->oldcopy = clone $luser;
 						// If option ADHERENT_LOGIN_NOT_REQUIRED is on, there is no login of member, so we do not overwrite user login to keep existing one.
 						if (!getDolGlobalString('ADHERENT_LOGIN_NOT_REQUIRED')) {
 							$luser->login = $this->login;
