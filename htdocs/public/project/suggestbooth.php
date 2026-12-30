@@ -245,6 +245,10 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 		$error++;
 		$langs->load("errors");
 		$errmsg .= $langs->trans("ErrorBadEMail", GETPOST("email"))."<br>\n";
+	} elseif ($email && isValidMXRecord($email) === 0) {
+		$error++;
+		$langs->load("errors");
+		$errmsg .= $langs->trans("ErrorBadMXDomain", $email)."<br>\n";
 	}
 
 	if (empty($project->accept_booth_suggestions)) {

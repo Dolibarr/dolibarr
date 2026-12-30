@@ -6657,6 +6657,7 @@ class Form
 		$sql = "SELECT rowid, label, bank, status, iban_prefix, bic, default_rib";
 		$sql .= " FROM " . $this->db->prefix() . "societe_rib";
 		$sql .=  " WHERE type = 'ban'";
+		$sql .= " AND entity IN (" . getEntity('societe_rib') . ")";
 		if ($filtre) {
 			$sql .= forgeSQLFromUniversalSearchCriteria($filtre);
 		}

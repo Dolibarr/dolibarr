@@ -238,6 +238,7 @@ function societe_prepare_head(Societe $object, $subtabs = '')
 		$sql = "SELECT COUNT(n.rowid) as nb";
 		$sql .= " FROM " . MAIN_DB_PREFIX . "societe_rib as n";
 		$sql .= " WHERE n.fk_soc = " . ((int) $object->id);
+		$sql .= " AND n.entity IN (" . getEntity('societe_rib') . ")";
 		if (!isModEnabled('stripe')) {
 			$sql .= " AND (n.stripe_card_ref IS NULL OR n.stripe_card_ref ='')";
 		} else {
