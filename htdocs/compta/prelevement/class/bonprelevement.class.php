@@ -3135,7 +3135,7 @@ class BonPrelevement extends CommonObject
 			while ($obj = $this->db->fetch_object($resql)) {
 				$response->nbtodo++;
 
-				if ($this->db->jdate($obj->date_trans) < ($now - $response->warning_delay)) {
+				if ($this->db->jdate($obj->date_trans) < ($now - ($response->warning_delay * 86400))) {
 					$response->nbtodolate++;
 				}
 			}
