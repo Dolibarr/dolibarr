@@ -1397,11 +1397,12 @@ class Productlot extends CommonObject
 		$dbs->free($resql);
 
 		if (count($listofduplicatelots) > 0) {
-			$sql = "DELETE FROM ".$dbs->prefix()."product_lot_extrafields WHERE fk_object IN (".$dbs->sanitize(implode(',', $listofduplicatelots)).")";
+			$sanitizedids = $dbs->sanitize(implode(',', $listofduplicatelots));
+			$sql = "DELETE FROM ".$dbs->prefix()."product_lot_extrafields WHERE fk_object IN (".$sanitizedids.")";
 			if (!$dbs->query($sql)) {
 				return false;
 			}
-			$sql = "DELETE FROM ".$dbs->prefix()."product_lot WHERE rowid IN (".$dbs->sanitize(implode(',', $listofduplicatelots)).")";
+			$sql = "DELETE FROM ".$dbs->prefix()."product_lot WHERE rowid IN (".$sanitizedids.")";
 			if (!$dbs->query($sql)) {
 				return false;
 			}

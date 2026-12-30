@@ -650,7 +650,8 @@ class ProductStockEntrepot extends CommonObject
 		$dbs->free($resql);
 
 		if (count($listofduplicaterows) > 0) {
-			$sql = "DELETE FROM ".$dbs->prefix()."product_warehouse_properties WHERE rowid IN (".$dbs->sanitize(implode(',', $listofduplicaterows)).")";
+			$sanitizedids = $dbs->sanitize(implode(',', $listofduplicaterows));
+			$sql = "DELETE FROM ".$dbs->prefix()."product_warehouse_properties WHERE rowid IN (".$sanitizedids.")";
 			if (!$dbs->query($sql)) {
 				return false;
 			}
