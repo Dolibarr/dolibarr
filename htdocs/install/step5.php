@@ -525,24 +525,24 @@ if ($action == "set") {
 			print '<br><div class="info">'.$langs->trans("SystemIsInstalled")."</div><br>";
 
 			// Create install.lock file
-			// No need for the moment to create it automatically, creation by web assistant means permissions are given
-			// to the web user, it is better to show a warning to say to create it manually with correct user/permission (not erasable by a web process)
+			// The lock file is created systematically at the end of the installation, so the install and upgrade
+			// pages are locked and can no longer be called by an anonymous visitor. If the file was created by the
+			// web server user, it can be erased by a web process, so a warning asks the administrator to create it
+			// manually with a correct user/permission.
 			$createlock = 0;
-			if (!empty($force_install_lockinstall) || getDolGlobalString('MAIN_ALWAYS_CREATE_LOCK_AFTER_LAST_UPGRADE')) {
-				// Install is finished, we create the "install.lock" file, so install won't be possible anymore.
-				// TODO Upgrade will be still be possible if a file "upgrade.unlock" is present
-				$lockfile = DOL_DATA_ROOT.'/install.lock';
-				$fp = @fopen($lockfile, "w");
-				if ($fp) {
-					if (empty($force_install_lockinstall) || $force_install_lockinstall == 1) {
-						$force_install_lockinstall = '444'; // For backward compatibility
-					}
-					fwrite($fp, "This is a lock file to prevent use of install or upgrade pages (set with permission ".$force_install_lockinstall.")");
-					fclose($fp);
-					dolChmod($lockfile, $force_install_lockinstall);
-
-					$createlock = 1;
+			// Install is finished, we create the "install.lock" file, so install won't be possible anymore.
+			// TODO Upgrade will be still be possible if a file "upgrade.unlock" is present
+			$lockfile = DOL_DATA_ROOT.'/install.lock';
+			$fp = @fopen($lockfile, "w");
+			if ($fp) {
+				if (empty($force_install_lockinstall) || $force_install_lockinstall == 1) {
+					$force_install_lockinstall = '444'; // For backward compatibility
 				}
+				fwrite($fp, "This is a lock file to prevent use of install or upgrade pages (set with permission ".$force_install_lockinstall.")");
+				fclose($fp);
+				dolChmod($lockfile, $force_install_lockinstall);
+
+				$createlock = 1;
 			}
 			if (empty($createlock)) {
 				print '<div class="warning warningbackground">'.$langs->trans("WarningRemoveInstallDir")."</div>";
@@ -576,22 +576,21 @@ if ($action == "set") {
 		print ' <span class="valignmiddle">'.$langs->trans("SystemIsUpgraded")."</span><br>";
 
 		// Create install.lock file if it does not exists.
-		// Note: it should always exists. A better solution to allow upgrade will be to add an upgrade.unlock file
+		// Note: The lock file is created systematically at the end of the upgrade, so the install and upgrade
+		// pages are locked and can no longer be called by an anonymous visitor.
 		$createlock = 0;
-		if (!empty($force_install_lockinstall) || getDolGlobalString('MAIN_ALWAYS_CREATE_LOCK_AFTER_LAST_UPGRADE')) {
-			// Upgrade is finished, we modify the lock file
-			$lockfile = DOL_DATA_ROOT.'/install.lock';
-			$fp = @fopen($lockfile, "w");
-			if ($fp) {
-				if (empty($force_install_lockinstall) || $force_install_lockinstall == 1) {
-					$force_install_lockinstall = '444'; // For backward compatibility
-				}
-				fwrite($fp, "This is a lock file to prevent use of install or upgrade pages (set with permission ".$force_install_lockinstall.")");
-				fclose($fp);
-				dolChmod($lockfile, $force_install_lockinstall);
-
-				$createlock = 1;
+		// Upgrade is finished, we modify the lock file
+		$lockfile = DOL_DATA_ROOT.'/install.lock';
+		$fp = @fopen($lockfile, "w");
+		if ($fp) {
+			if (empty($force_install_lockinstall) || $force_install_lockinstall == 1) {
+				$force_install_lockinstall = '444'; // For backward compatibility
 			}
+			fwrite($fp, "This is a lock file to prevent use of install or upgrade pages (set with permission ".$force_install_lockinstall.")");
+			fclose($fp);
+			dolChmod($lockfile, $force_install_lockinstall);
+
+			$createlock = 1;
 		}
 		if (empty($createlock)) {
 			print '<div class="warning warningbackground">'.$langs->trans("WarningRemoveInstallDir")."</div>";
