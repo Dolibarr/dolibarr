@@ -58,8 +58,8 @@ if (empty($extrafieldsobjectprefix)) {
 $sortfiltermap = (isset($extrafieldsprefixmap) ? $extrafieldsprefixmap : array());
 if (!empty($sortfield)) {
 	$sortfilterresult = $extrafields->filterSortField($sortfield, (isset($sortorder) ? $sortorder : ''), $extrafieldsobjectkey, $extrafieldsobjectprefix, $sortfiltermap);
-	$sortfield = $sortfilterresult['sortfield'];
-	$sortorder = $sortfilterresult['sortorder'];
+	$sortfield = $db->sanitize($sortfilterresult['sortfield']);
+	$sortorder = $db->sanitize($sortfilterresult['sortorder']);
 }
 
 // Loop to complete the sql search criteria from extrafields

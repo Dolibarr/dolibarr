@@ -334,8 +334,8 @@ if ($action == "view_ticketlist") {
 		}
 
 		$sortfilterresult = $extrafields->filterSortField($sortfield, $sortorder, $object->table_element, 'ef.');
-		$sortfield = $sortfilterresult['sortfield'];
-		$sortorder = $sortfilterresult['sortorder'];
+		$sortfield = $db->sanitize($sortfilterresult['sortfield']);
+		$sortorder = $db->sanitize($sortfilterresult['sortorder']);
 
 		$limit = $conf->liste_limit;
 

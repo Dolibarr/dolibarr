@@ -9,6 +9,7 @@
 
 /**
  * @var Conf	$conf
+ * @var DoliDB $db
  * @var ExtraFields $extrafields
  *
  * @var array<string,array{label:string,checked?:string,position?:int,help?:string,enabled?:string}> $arrayfields
@@ -27,6 +28,7 @@
 @phan-var-force string 	$extrafieldsobjectprefix
 @phan-var-force int		$extrafieldspositionoffset
 @phan-var-force ?CommonObject $object
+@phan-var-force DoliDB $db
 @phan-var-force ExtraFields $extrafields
 @phan-var-force string $sortfield
 @phan-var-force string $sortorder
@@ -51,8 +53,8 @@ if (empty($extrafieldsobjectprefix)) {
 $sortfiltermap = (isset($extrafieldsprefixmap) ? $extrafieldsprefixmap : array());
 if (!empty($sortfield)) {
 	$sortfilterresult = $extrafields->filterSortField($sortfield, (isset($sortorder) ? $sortorder : ''), $extrafieldsobjectkey, $extrafieldsobjectprefix, $sortfiltermap);
-	$sortfield = $sortfilterresult['sortfield'];
-	$sortorder = $sortfilterresult['sortorder'];
+	$sortfield = $db->sanitize($sortfilterresult['sortfield']);
+	$sortorder = $db->sanitize($sortfilterresult['sortorder']);
 }
 
 // Loop to show all columns of extrafields from $obj, $extrafields and $db
