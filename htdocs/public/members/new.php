@@ -380,6 +380,10 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 		$error++;
 		$langs->load("errors");
 		$errmsg .= $langs->trans("ErrorBadEMail", $email);
+	} elseif ($email && isValidEmail($email) && isValidMXRecord($email) === 0) {
+		$error++;
+		$langs->load("errors");
+		$errmsg .= $langs->trans("ErrorBadMXDomain", $email);
 	}
 	$birthday = dol_mktime(GETPOSTINT("birthhour"), GETPOSTINT("birthmin"), GETPOSTINT("birthsec"), GETPOSTINT("birthmonth"), GETPOSTINT("birthday"), GETPOSTINT("birthyear"));
 	if (GETPOST("birthmonth") && empty($birthday)) {

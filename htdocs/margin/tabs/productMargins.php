@@ -96,10 +96,10 @@ if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x'
 
 // set default dates from fiscal year
 if (empty($search_invoice_date_start) && empty($search_invoice_date_end) && !GETPOSTISSET('restore_lastsearch_values')) {
-	$query = "SELECT date_start, date_end";
-	$query .= " FROM ".MAIN_DB_PREFIX."accounting_fiscalyear";
-	$query .= " WHERE date_start < '".$db->idate(dol_now())."' and date_end > '".$db->idate(dol_now())."' limit 1";
-	$res = $db->query($query);
+	$sqlSelect = "SELECT date_start, date_end";
+	$sqlSelect .= " FROM ".MAIN_DB_PREFIX."accounting_fiscalyear";
+	$sqlSelect .= " WHERE date_start < '".$db->idate(dol_now())."' and date_end > '".$db->idate(dol_now())."' limit 1";
+	$res = $db->query($sqlSelect);
 
 	if ($res && $db->num_rows($res) > 0) {
 		$fiscalYear = $db->fetch_object($res);

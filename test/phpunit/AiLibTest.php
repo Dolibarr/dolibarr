@@ -190,6 +190,32 @@ class AiLibTest extends CommonClassTest
 	}
 
 	/**
+	 * testAiIsLookupStep
+	 *
+	 * @return void
+	 */
+	public function testAiIsLookupStep()
+	{
+		global $conf;
+
+		$langs = new Translate('', $conf);
+		$langs->setDefaultLang('fr_FR');
+		$tools = array(
+			array('name' => 'api_holidays_list', 'objects' => array('holidays'), 'vocabulary' => array('holidays' => array('langs' => array('holiday'), 'keys' => array('Holidays')))),
+			array('name' => 'api_users_list', 'objects' => array('users'), 'vocabulary' => array('users' => array('langs' => array('users'), 'keys' => array('User')))),
+			array('name' => 'api_users_get', 'objects' => array('users')),
+			array('name' => 'report_list', 'categories' => array('reporting')),
+		);
+
+		$this->assertTrue(aiIsLookupStep('api_users_list', 'Quand alice esten congés ?', $langs, $tools), 'The user is searched to find the leaves');
+		$this->assertFalse(aiIsLookupStep('api_holidays_list', 'Quand alice esten congés ?', $langs, $tools), 'The leaves are the answer');
+		$this->assertFalse(aiIsLookupStep('api_users_list', 'liste des utilisateurs', $langs, $tools));
+		$this->assertFalse(aiIsLookupStep('api_users_list', 'qui est alice ?', $langs, $tools), 'No object named: the search is the answer');
+		$this->assertFalse(aiIsLookupStep('api_users_get', 'Quand alice esten congés ?', $langs, $tools), 'Not a search');
+		$this->assertFalse(aiIsLookupStep('report_list', 'Quand alice esten congés ?', $langs, $tools), 'A tool of no object');
+	}
+
+	/**
 	 * testClassifyQueryObjectsSocid
 	 *
 	 * @return void

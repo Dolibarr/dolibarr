@@ -498,6 +498,11 @@ if ((!defined('NOCSRFCHECK') && empty($dolibarr_nocsrfcheck) && getDolGlobalInt(
 	// Note: There is another CSRF protection into the filefunc.inc.php
 }
 
+// If the answer to a confirmation form shown without ajax (see Form::formconfirm()) is No, we ignore the action, like the button No of the ajax dialog does.
+if (GETPOST('confirm', 'alpha') == 'no' && GETPOSTISSET('formconfirmnoaction') && GETPOST('formconfirmnoaction', 'aZ09') == GETPOST('action', 'aZ09')) {
+	unset($_POST['action'], $_GET['action'], $_REQUEST['action']);
+}
+
 if (!empty($dolibarr_main_demo)) {
 	// Disable modules (this must be after session_start and after conf has been loaded)
 	if (GETPOSTISSET('disablemodules')) {
@@ -3895,40 +3900,13 @@ function left_menu($menu_array_before, $helppagename = '', $notused = '', $menu_
 				require_once DOL_DOCUMENT_ROOT.'/core/lib/functions2.lib.php';
 
 				if (getDolGlobalString('MAIN_BUGTRACK_ENABLELINK') == 'github') {
-					$bugbaseurl = 'https://github.com/Dolibarr/dolibarr/issues/new?labels=Bug';
-					$bugbaseurl .= '&title=';
-					$bugbaseurl .= urlencode("Bug: ");
-					$bugbaseurl .= '&body=';
-					$bugbaseurl .= urlencode("# Instructions\n");
-					$bugbaseurl .= urlencode("*This is a template to help you report good issues. You may use [Github Markdown](https://help.github.com/articles/getting-started-with-writing-and-formatting-on-github/) syntax to format your issue report.*\n");
-					$bugbaseurl .= urlencode("*Please:*\n");
-					$bugbaseurl .= urlencode("- *replace the bracket enclosed texts with meaningful information*\n");
-					$bugbaseurl .= urlencode("- *remove any unused sub-section*\n");
-					$bugbaseurl .= urlencode("\n");
-					$bugbaseurl .= urlencode("\n");
-					$bugbaseurl .= urlencode("# Bug\n");
-					$bugbaseurl .= urlencode("[*Short description*]\n");
-					$bugbaseurl .= urlencode("\n");
-					$bugbaseurl .= urlencode("## Environment\n");
-					$bugbaseurl .= urlencode("- **Version**: ".DOL_VERSION."\n");
-					$bugbaseurl .= urlencode("- **OS**: ".php_uname('s')."\n");
-					$bugbaseurl .= urlencode("- **Web server**: ".$_SERVER["SERVER_SOFTWARE"]."\n");
-					$bugbaseurl .= urlencode("- **PHP**: ".php_sapi_name().' '.phpversion()."\n");
-					$bugbaseurl .= urlencode("- **Database**: ".$db::LABEL.' '.$db->getVersion()."\n");
-					$bugbaseurl .= urlencode("- **URL(s)**: ".$_SERVER["REQUEST_URI"]."\n");
-					$bugbaseurl .= urlencode("\n");
-					$bugbaseurl .= urlencode("## Expected and actual behavior\n");
-					$bugbaseurl .= urlencode("[*Verbose description*]\n");
-					$bugbaseurl .= urlencode("\n");
-					$bugbaseurl .= urlencode("## Steps to reproduce the behavior\n");
-					$bugbaseurl .= urlencode("[*Verbose description*]\n");
-					$bugbaseurl .= urlencode("\n");
-					$bugbaseurl .= urlencode("## [Attached files](https://help.github.com/articles/issue-attachments) (Screenshots, screencasts, dolibarr.log, debugging information…)\n");
-					$bugbaseurl .= urlencode("[*Files*]\n");
-					$bugbaseurl .= urlencode("\n");
-
-					$bugbaseurl .= urlencode("\n");
-					$bugbaseurl .= urlencode("## Report\n");
+					$bugbaseurl = 'https://github.com/Dolibarr/dolibarr/issues/new?template=bug_report.yml';
+					$bugbaseurl .= "&environment-version=";
+					$bugbaseurl .= urlencode(DOL_VERSION);
+					$bugbaseurl .= "&environment-php=";
+					$bugbaseurl .= urlencode(php_sapi_name().' '.phpversion());
+					$bugbaseurl .= "&environment-database=";
+					$bugbaseurl .= urlencode($db::LABEL.' '.$db->getVersion());
 				} elseif (getDolGlobalString('MAIN_BUGTRACK_ENABLELINK')) {
 					$bugbaseurl = getDolGlobalString('MAIN_BUGTRACK_ENABLELINK');
 				} else {

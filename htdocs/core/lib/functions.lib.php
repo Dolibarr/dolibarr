@@ -4582,15 +4582,27 @@ function isValidEmail($address, $acceptsupervisorkey = 0, $acceptuserkey = 0)
 
 /**
  *	Return if the domain name has a valid MX record.
+ *  The parameter can also be a full email address.
  *  WARNING: This need function idn_to_ascii, checkdnsrr and getmxrr
  *
- *	@param	    string		$domain	    			Domain name (Ex: "yahoo.com", "yhaoo.com", "dolibarr.fr")
+ *	@param	    string		$domain	    			Domain name or email address (Ex: "yahoo.com", "yhaoo.com", "dolibarr.fr", "toto@yahoo.com")
  *	@return     int     							-1 if error (function not available), 0=Not valid, 1=Valid
  *  @see isValidEmail()
  *  @suppress PhanDeprecatedFunctionInternal Error in Phan plugins incorrectly tags some functions here
  */
 function isValidMXRecord($domain)
 {
+	if ($domain === '') {
+		return 0;
+	}
+	if (strpos($domain, '@') !== false) {
+		if (!isValidEmail($domain)) {
+			return 0;
+		}
+		$domainparts = explode('@', $domain);
+		$domain = (string) end($domainparts);
+	}
+
 	if (function_exists('idn_to_ascii') && function_exists('checkdnsrr')) {
 		if (!checkdnsrr(idn_to_ascii($domain), 'MX')) {
 			return 0;

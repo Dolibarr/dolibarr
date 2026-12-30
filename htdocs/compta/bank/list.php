@@ -527,7 +527,7 @@ foreach ($arrayfields as $key => $val) {
 		// Account type
 		case 'accountype':
 			print '<td class="liste_titre">';
-			print $form->selectarray('search_type', $object->type_lib, $search_type, 1, 0, 0, '', 0, 0, 0, '', 'search_type minwidth75 maxwidth125', 1);
+			print $form->selectarray('search_type', $object->type_lib, $search_type, 1, 0, 0, '', 0, 0, 0, '', 'search_type minwidth75 maxwidth125', 1);  // Correct order @phan-suppress-current-line PhanPluginSuspiciousParamOrder
 			print '</td>';
 			break;
 		// Bank number
