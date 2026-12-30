@@ -2291,7 +2291,7 @@ class ExtraFields
 		return true;
 	}
 
-/**
+	/**
 	 * Return HTML string to put an output field into a page
 	 *
 	 * @param   string				$key            		Key of attribute
