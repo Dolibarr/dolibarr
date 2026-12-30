@@ -643,26 +643,24 @@ if ($ispaymentok) {
 				$minimumamount = empty($minimumamountbytype[$typeid]) ? 0 : $minimumamountbytype[$typeid];
 				// Security protection:
 				if (empty($adht->caneditamount)) {	// If we didn't allow members to choose their membership amount (if the amount is allowed in edit mode, no need to check)
-					if ($object->status == $object::STATUS_DRAFT) {		// If the member is not yet validated, we check that the amount is the same as expected.
-						// Set amount for the subscription:
-						// - First check the amount of the member type.
-						$amountexpected = empty($amountbytype[$typeid]) ? 0 : $amountbytype[$typeid];
-						// - If not set, we accept to have amount defined as parameter (for backward compatibility).
-						//if (empty($amount)) {
-						//	$amount = (GETPOST('amount') ? price2num(GETPOST('amount', 'alpha'), 'MT', 2) : '');
-						//}
-						// - If a min is set, we take it into account
-						$amountexpected = max(0, (float) $amountexpected, (float) getDolGlobalInt("MEMBER_MIN_AMOUNT"));
-						if (!empty($adht->caneditamountamount)) {
-							$amountexpected = max($amountexpected, $adht->minimumamount);
-						}
-						if ($amountexpected && $amountexpected != $FinalPaymentAmt) {
-							$error++;
-							$errmsg = 'Value of FinalPayment ('.$FinalPaymentAmt.') propagated by payment page differs from the expected value for membership ('.$amountexpected.'). May be a hack to try to pay a different amount ?';
-							$postactionmessages[] = $errmsg;
-							$ispostactionok = -1;
-							dol_syslog("Failed to validate member (bad amount check): ".$errmsg, LOG_ERR, 0, '_payment');
-						}
+					// Set amount for the subscription (checked for a first subscription and also for a renewal):
+					// - First check the amount of the member type.
+					$amountexpected = empty($amountbytype[$typeid]) ? 0 : $amountbytype[$typeid];
+					// - If not set, we accept to have amount defined as parameter (for backward compatibility).
+					//if (empty($amount)) {
+					//	$amount = (GETPOST('amount') ? price2num(GETPOST('amount', 'alpha'), 'MT', 2) : '');
+					//}
+					// - If a min is set, we take it into account
+					$amountexpected = max(0, (float) $amountexpected, (float) getDolGlobalInt("MEMBER_MIN_AMOUNT"));
+					if (!empty($adht->caneditamountamount)) {
+						$amountexpected = max($amountexpected, $adht->minimumamount);
+					}
+					if ($amountexpected && $amountexpected != $FinalPaymentAmt) {
+						$error++;
+						$errmsg = 'Value of FinalPayment ('.$FinalPaymentAmt.') propagated by payment page differs from the expected value for membership ('.$amountexpected.'). May be a hack to try to pay a different amount ?';
+						$postactionmessages[] = $errmsg;
+						$ispostactionok = -1;
+						dol_syslog("Failed to validate member (bad amount check): ".$errmsg, LOG_ERR, 0, '_payment');
 					}
 				}
 
@@ -1533,6 +1531,15 @@ if ($ispaymentok) {
 
 			// Do action only if $FinalPaymentAmt is set (session variable is cleaned after this page to avoid duplicate actions when page is POST a second time)
 			if (!empty($FinalPaymentAmt) && $paymentTypeId > 0) {
+				// Security protection: check that the amount paid is the amount expected for the event registration,
+				// so a lower amount (amount changed on the payment page) does not validate the registration.
+				if ($currencyCodeType == $conf->currency && (float) $FinalPaymentAmt < (float) $object->total_ttc - 0.00001) {
+					$error++;
+					$errmsg = 'Value of FinalPayment ('.$FinalPaymentAmt.') is lower than the expected value for the event registration ('.$object->total_ttc.'). May be a hack to try to pay a different amount ?';
+					$postactionmessages[] = $errmsg;
+					$ispostactionok = -1;
+					dol_syslog("Failed to validate event registration (bad amount check): ".$errmsg, LOG_ERR, 0, '_payment');
+				}
 				$resultvalidate = $object->validate($user);
 				if ($resultvalidate < 0) {
 					$postactionmessages[] = 'Cannot validate invoice';
