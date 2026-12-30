@@ -498,6 +498,11 @@ if ((!defined('NOCSRFCHECK') && empty($dolibarr_nocsrfcheck) && getDolGlobalInt(
 	// Note: There is another CSRF protection into the filefunc.inc.php
 }
 
+// If the answer to a confirmation form shown without ajax (see Form::formconfirm()) is No, we ignore the action, like the button No of the ajax dialog does.
+if (GETPOST('confirm', 'alpha') == 'no' && GETPOSTISSET('formconfirmnoaction') && GETPOST('formconfirmnoaction', 'aZ09') == GETPOST('action', 'aZ09')) {
+	unset($_POST['action'], $_GET['action'], $_REQUEST['action']);
+}
+
 if (!empty($dolibarr_main_demo)) {
 	// Disable modules (this must be after session_start and after conf has been loaded)
 	if (GETPOSTISSET('disablemodules')) {
