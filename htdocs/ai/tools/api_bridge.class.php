@@ -1643,7 +1643,9 @@ class ToolApiBridge extends McpTool
 					]
 				],
 				'get' => [
-					'description' => "One expense report with its lines: per line the date, expense type code (type_fees_code: TRA_TRIP=transport, TRA_MEAL=meal, ...), VAT and amounts."
+					'description' => "One expense report with its lines: per line the date, expense type code (type_fees_code: TRA_TRIP=transport, TRA_MEAL=meal, ...), VAT and amounts. Set withLines=false when the lines are not needed.",
+					'with_lines' => true,
+					'params' => ['withLines' => "false to omit the lines of the expense report (default true)."]
 				]
 			]
 		];
@@ -2791,11 +2793,6 @@ class ToolApiBridge extends McpTool
 				)
 			),
 			'expensereports' => array(
-				'getLines' => array(
-					'suffix' => 'lines_list',
-					'description' => "Lines of one expense report: date, expense type, amounts, VAT.",
-					'params' => array('id' => "Rowid of the expense report.")
-				),
 				'getAllPayments' => array(
 					'suffix' => 'payments_list',
 					'description' => "Payments of expense reports: amount, date, payment mode."
