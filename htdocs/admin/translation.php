@@ -416,12 +416,12 @@ if ($mode == 'overwrite') {
 
 	// Trans key
 	print '<td>';
-	print '<input type="text" class="flat maxwidthonsmartphone"'.$disablededit.' name="transkey" id="transkey" value="'.(!empty($transkey) ? $transkey : "").'">';
+	print '<input type="text" class="flat maxwidthonsmartphone"'.$disablededit.' name="transkey" id="transkey" value="'.(!empty($transkey) ? dolPrintHTMLForAttribute($transkey) : "").'">';
 	print '</td>';
 
 	// Value
 	print '<td>';
-	print '<input type="text" class="quatrevingtpercent"'.$disablededit.' name="transvalue" id="transvalue" value="'.(!empty($transvalue) ? $transvalue : "").'">';
+	print '<input type="text" class="quatrevingtpercent"'.$disablededit.' name="transvalue" id="transvalue" value="'.(!empty($transvalue) ? dolPrintHTMLForAttribute($transvalue) : "").'">';
 	print '</td>';
 
 	// Multi company
