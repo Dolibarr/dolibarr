@@ -307,7 +307,7 @@ class RejetPrelevement
 
 			$message = $langs->trans("InfoRejectMessage", $facref, $socname, $amount, $userinfo);
 
-			$mailfile = new CMailFile($subject, $sendto, $email_from, $message, $arr_file, $arr_mime, $arr_name, '', '', 0, $msgishtml, $this->user->email, '', $trackid);
+			$mailfile = new CMailFile($subject, $sendto, $email_from, $message, $arr_file, $arr_mime, $arr_name, '', '', 0, $msgishtml, (string) $this->user->email, '', $trackid);
 
 			$result = $mailfile->sendfile();
 			if ($result) {
