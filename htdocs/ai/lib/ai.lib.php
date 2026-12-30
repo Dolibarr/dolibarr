@@ -946,6 +946,17 @@ function ai_log_request($db, $user, $query, array $response, $provider, float $t
 		$rawResStr = aiTruncateForLog($rawResStr, 60000);
 	}
 
+	// Purge logs older than the retention delay (0 = keep forever). A failure must not prevent the new log.
+	$retentiondays = getDolGlobalInt('AI_LOG_RETENTION', 30);
+	if ($retentiondays > 0) {
+		$sqlpurge = "DELETE FROM " . $db->prefix() . "ai_request_log";
+		$sqlpurge .= " WHERE entity = " . ((int) $conf->entity);
+		$sqlpurge .= " AND date_request < '" . $db->idate(dol_now() - ($retentiondays * 24 * 3600)) . "'";
+		if (!$db->query($sqlpurge)) {
+			dol_syslog(__FUNCTION__.": ".$db->lasterror(), LOG_ERR);
+		}
+	}
+
 	$sql = "INSERT INTO " . $db->prefix() . "ai_request_log (";
 	$sql .= "entity, date_request, fk_user, query_text, tool_name, provider, ";
 	$sql .= "execution_time, confidence, status, error_msg, raw_request_payload, raw_response_payload";

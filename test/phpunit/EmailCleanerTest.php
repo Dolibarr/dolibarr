@@ -69,6 +69,7 @@ class EmailCleanerTest extends CommonClassTest
 		$conf = new Conf();
 		$conf->entity = 2;
 		$conf->global->AI_LOG_REQUESTS = 1;
+		$conf->global->AI_LOG_RETENTION = 0;	// No purge query, except in the test dedicated to the purge
 		$user = (object) array('id' => 7);
 	}
 
@@ -149,6 +150,26 @@ class EmailCleanerTest extends CommonClassTest
 		$logId = 0;
 		$this->assertSame(0, ai_log_request($db, $user, 'query', array('tool' => 'email_cleaner'), 'fallback', 0.0, 0.8, 'Fallback', '', '{}', $raw, $context, $logId));
 		$this->assertSame(123, $logId);
+	}
+
+	/**
+	 * Expired logs of the current entity are deleted before the insert.
+	 *
+	 * @return void
+	 */
+	public function testLoggerPurgesExpiredLogsBeforeInsert()
+	{
+		global $conf, $user;
+		$conf->global->AI_LOG_RETENTION = 30;
+		$db = $this->createLogDatabase();
+		$queries = array();
+		$db->expects($this->exactly(2))->method('query')->willReturnCallback(function ($sql) use (&$queries) {
+			$queries[] = $sql;
+			return true;
+		});
+		$this->assertSame(0, ai_log_request($db, $user, 'query', array(), 'provider', 0.0, 0.0, 'Success'));
+		$this->assertSame("DELETE FROM llx_ai_request_log WHERE entity = 2 AND date_request < '2026-09-17 12:00:00'", $queries[0]);
+		$this->assertStringStartsWith('INSERT INTO llx_ai_request_log', $queries[1]);
 	}
 
 	/**

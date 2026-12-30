@@ -400,15 +400,17 @@ if ($aiassistantenabled) {
 	print '<tr class="oddeven">';
 	print '<td>' . $langs->trans('EnableLogging') . '</td>';
 	print '<td>';
-	print ajax_constantonoff('AI_LOG_REQUESTS');
+	print ajax_constantonoff('AI_LOG_REQUESTS', array(), null, 0, 0, 1, 2, 0, 0, array('ifoff' => '', 'ifon' => '_warning'));
 	print ' &nbsp; <a href="' . DOL_URL_ROOT . '/ai/admin/log_viewer.php" target="_blank" style="padding-top: 4px; padding-bottom: 4px;">'.$langs->trans("ViewLogs").'</a>';
 	print '</td>';
 	print '</tr>';
 
-	print '<tr class="oddeven">';
-	print '<td>' . $langs->trans("LogRetention") . '</td>';
-	print '<td><input class="width50" type="number" name="AI_LOG_RETENTION" value="' . getDolGlobalInt('AI_LOG_RETENTION', 30) . '"> (0 = Forever)</td>';
-	print '</tr>';
+	if (getDolGlobalInt('AI_LOG_REQUESTS')) {
+		print '<tr class="oddeven">';
+		print '<td>' . $langs->trans("LogRetention") . '</td>';
+		print '<td><input class="width50" type="number" min="0" name="AI_LOG_RETENTION" value="' . getDolGlobalInt('AI_LOG_RETENTION', 30) . '"> (0 = Forever)</td>';
+		print '</tr>';
+	}
 
 	// System Prompt
 	print '<tr class="oddeven">';
