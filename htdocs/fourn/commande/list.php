@@ -279,6 +279,9 @@ if (GETPOST('cancel', 'alpha')) {
 if (!GETPOST('confirmmassaction', 'alpha') && $massaction != 'presend' && $massaction != 'confirm_presend' && $massaction != 'confirm_createsupplierbills') {
 	$massaction = '';
 }
+if ($massaction == 'confirm_createsupplierbills' && !GETPOST('createbills', 'alpha')) {	// The button to create the invoices was not used (new search, change of limit...)
+	$massaction = '';
+}
 
 $parameters = array('socid' => $socid, 'arrayfields' => &$arrayfields);
 $reshook = $hookmanager->executeHooks('doActions', $parameters, $object, $action); // Note that $action and $object may have been modified by some hooks
@@ -1419,6 +1422,7 @@ if ($resql) {
 	if ($massaction == 'createbills') {
 		//var_dump($_REQUEST);
 		print '<input type="hidden" name="massaction" value="confirm_createsupplierbills">';
+		print '<input type="submit" name="createbillsinvisible" style="display: none" tabindex="-1">'; // Hidden button BEFORE so it is the one used when we submit with ENTER from a filter.
 
 		print '<table class="noborder centpercent">';
 		print '<tr>';
