@@ -625,15 +625,6 @@ class Commande extends CommonOrder
 			}
 		}
 
-		if (!$error && !$notrigger) {
-			// Call trigger
-			$result = $this->call_trigger('ORDER_VALIDATE', $user);
-			if ($result < 0) {
-				$error++;
-			}
-			// End call triggers
-		}
-
 		if (!$error) {
 			$this->oldref = $this->ref;
 
@@ -684,6 +675,28 @@ class Commande extends CommonOrder
 			$this->ref = $num;
 			$this->statut = self::STATUS_VALIDATED;	// deprecated
 			$this->status = self::STATUS_VALIDATED;
+		}
+
+		// Trigger calls
+		if (!$error && !$notrigger) {
+			// Reload the object with its final reference and regenerate the final PDF file, so that
+			// notifications called by the validation trigger use the final reference and its final PDF.
+			$this->fetch($this->id);
+			$this->fetch_thirdparty();
+			if (!empty($this->model_pdf)) {
+				global $langs;
+				$resultpdf = $this->generateDocument($this->model_pdf, $langs);
+				if ($resultpdf < 0) {
+					$error++;
+				}
+			}
+
+			// Call trigger
+			$result = $this->call_trigger('ORDER_VALIDATE', $user);
+			if ($result < 0) {
+				$error++;
+			}
+			// End call triggers
 		}
 
 		if (!$error) {

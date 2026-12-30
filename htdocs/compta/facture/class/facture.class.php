@@ -4116,16 +4116,6 @@ class Facture extends CommonInvoice
 				}
 			}
 
-			// Trigger calls
-			if (!$error && !$notrigger) {
-				// Call trigger
-				$result = $this->call_trigger('BILL_VALIDATE', $user);
-				if ($result < 0) {
-					$error++;
-				}
-				// End call triggers
-			}
-
 			if (!$error) {
 				// Rename directory in index entry if dir was a temporary ref
 				if (preg_match('/^[\(]?PROV/i', $this->ref)) {
@@ -4231,6 +4221,28 @@ class Facture extends CommonInvoice
 					}
 				}
 			}
+		}
+
+		// Trigger calls
+		if (!$error && !$notrigger) {
+			// Reload the object with its final reference and regenerate the final PDF file, so that
+			// notifications called by the validation trigger use the final reference and its final PDF.
+			$this->fetch($this->id);
+			$this->fetch_thirdparty();
+			if (!empty($this->model_pdf)) {
+				global $langs;
+				$resultpdf = $this->generateDocument($this->model_pdf, $langs);
+				if ($resultpdf < 0) {
+					$error++;
+				}
+			}
+
+			// Call trigger
+			$result = $this->call_trigger('BILL_VALIDATE', $user);
+			if ($result < 0) {
+				$error++;
+			}
+			// End call triggers
 		}
 
 		if (!$error) {

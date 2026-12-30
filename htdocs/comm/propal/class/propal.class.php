@@ -2225,16 +2225,6 @@ class Propal extends CommonObject
 			$error++;
 		}
 
-		// Trigger calls
-		if (!$error && !$notrigger) {
-			// Call trigger
-			$result = $this->call_trigger('PROPAL_VALIDATE', $user);
-			if ($result < 0) {
-				$error++;
-			}
-			// End call triggers
-		}
-
 		if (!$error) {
 			$this->oldref = $this->ref;
 
@@ -2284,6 +2274,28 @@ class Propal extends CommonObject
 			$this->user_validation_id = $user->id;
 			$this->datev = $now;
 			$this->date_validation = $now;
+
+			// Trigger calls
+			if (!$error && !$notrigger) {
+				// Reload the object with its final reference and regenerate the final PDF file, so that
+				// notifications called by the validation trigger use the final reference and its final PDF.
+				$this->fetch($this->id);
+				$this->fetch_thirdparty();
+				if (!empty($this->model_pdf)) {
+					global $langs;
+					$resultpdf = $this->generateDocument($this->model_pdf, $langs);
+					if ($resultpdf < 0) {
+						$error++;
+					}
+				}
+
+				// Call trigger
+				$result = $this->call_trigger('PROPAL_VALIDATE', $user);
+				if ($result < 0) {
+					$error++;
+				}
+				// End call triggers
+			}
 
 			$this->db->commit();
 			return 1;
