@@ -1465,9 +1465,11 @@ class Products extends DolibarrApi
 		}
 
 		$prodattr = new ProductAttribute($this->db);
-		$prodattr->label = $label;
-		$prodattr->ref = $ref;
-		$prodattr->ref_ext = $ref_ext;
+		// Sanitize the values like the web form and like putAttributes() does, so a script-capable label
+		// can't be stored and executed later into the variant-attribute pages (stored XSS).
+		$prodattr->label = $this->_checkValForAPI('label', $label, $prodattr);
+		$prodattr->ref = $this->_checkValForAPI('ref', $ref, $prodattr);
+		$prodattr->ref_ext = $this->_checkValForAPI('ref_ext', $ref_ext, $prodattr);
 
 		$resid = $prodattr->create(DolibarrApiAccess::$user);
 		if ($resid <= 0) {
