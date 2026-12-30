@@ -150,6 +150,8 @@ $force_install_lockinstall = (int) (!empty($force_install_lockinstall) ? $force_
 
 
 // Case the password was in forced mode
+// Note: $force_install_noedit and $force_install_dolibarrpassword can be defined into the install.forced.php file included before (phan can not see it).
+// @phan-suppress-current-line PhanPossiblyUndeclaredGlobalVariable, PhanPluginUndeclaredVariableIsset
 if (@$force_install_noedit == 2 && isset($force_install_dolibarrpassword)) {
 	$pass = $force_install_dolibarrpassword;
 	$pass_verif = $force_install_dolibarrpassword;
