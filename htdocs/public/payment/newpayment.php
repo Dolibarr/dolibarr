@@ -846,9 +846,24 @@ if ($action == 'charge' && isModEnabled('stripe')) {	// Test on permission not r
 		// really paid for, since Dolibarr never re-checks that a "succeeded" PaymentIntent is bound to a specific target.
 		$paymentintentalreadyused = 0;
 		if (!$error && is_object($paymentintent) && $paymentintent->status == 'succeeded') {
+			// Security: check the PaymentIntent was created for this payment context. The description of the
+			// PaymentIntent embeds the fulltag of the object to pay, so a PaymentIntent id obtained for one
+			// invoice/member/... can't be resubmitted here to record a payment on another object.
+			if (empty($paymentintent->description) || dol_strpos($paymentintent->description, $FULLTAG) === false) {
+				$paymentintentalreadyused = 1;
+			}
+			// Security: a succeeded PaymentIntent must be recorded only once. The existing check on llx_paiement is
+			// completed with donations and with membership subscriptions, that can be recorded without any bank or
+			// invoice line (option ADHERENT_BANK_USE empty), the payment id being then stored into the note of the
+			// subscription.
 			$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."paiement";
 			$sql .= " WHERE ext_payment_id = '".$db->escape($paymentintent_id)."'";
 			$sql .= " OR ext_payment_id LIKE '".$db->escape($paymentintent_id).":%'";
+			$sql .= " UNION SELECT rowid FROM ".MAIN_DB_PREFIX."payment_donation";
+			$sql .= " WHERE ext_payment_id = '".$db->escape($paymentintent_id)."'";
+			$sql .= " OR ext_payment_id LIKE '".$db->escape($paymentintent_id).":%'";
+			$sql .= " UNION SELECT rowid FROM ".MAIN_DB_PREFIX."subscription";
+			$sql .= " WHERE note LIKE '%".$db->escape($db->escapeforlike($paymentintent_id))."%'";
 			$resql = $db->query($sql);
 			if ($resql) {
 				if ($db->num_rows($resql) > 0) {
