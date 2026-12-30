@@ -300,7 +300,7 @@ class modTakePos extends DolibarrModules
 		$categories = new Categorie($this->db);
 		$cate_arbo = $categories->get_full_arbo('product', 0, 1);
 		if (is_array($cate_arbo)) {
-			if (!count($cate_arbo) || (!getDolGlobalString('TAKEPOS_ROOT_CATEGORY_ID') || getDolGlobalString('TAKEPOS_ROOT_CATEGORY_ID') == '-1')) {
+			if (getDolGlobalInt('TAKEPOS_ROOT_CATEGORY_ID') >= 0 && (!count($cate_arbo) || !getDolGlobalInt('TAKEPOS_ROOT_CATEGORY_ID'))) {
 				$category = new Categorie($this->db);
 
 				$category->label = $langs->trans("DefaultPOSCatLabel");
