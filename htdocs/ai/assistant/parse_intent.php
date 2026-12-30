@@ -1639,20 +1639,22 @@ try {
 	// The model answered with a read that is only a step toward the action
 	// asked: either it says so itself (needs_followup in its JSON), or a write
 	// was asked and it answered with a read (a search for the id of the object
-	// to change). Tell the chat to send the result of that read back here, with
+	// to change), or it searched an object the question does not name (a native
+	// tool call has no place for needs_followup). Tell the chat to send the result of that read back here, with
 	// followup=1 (then 2), so the model can perform the action.
 	// Never on the last followup call: two extra rounds at most, no loop.
 	$llmAsksFollowup = !empty($intentJSON['needs_followup']);
 	unset($intentJSON['needs_followup']);
+	$isLookupStep = !$isLastFollowup && isset($llmToolsBase, $queryForIntent) && !isComplexScript($queryForIntent) && aiIsLookupStep((string) $toolName, $queryForIntent, $langs, $llmToolsBase);
 	if (!$isLastFollowup && isset($mcp) && is_object($mcp)
 		&& !in_array($toolName, $systemTools, true)
 		&& !aiIsWriteTool($mcp, $toolName, (isset($intentJSON['arguments']) && is_array($intentJSON['arguments'])) ? $intentJSON['arguments'] : array())
-		&& ($llmAsksFollowup || aiQueryAsksForWrite($query, $langs))) {
+		&& ($llmAsksFollowup || $isLookupStep || aiQueryAsksForWrite($query, $langs))) {
 		$intentJSON['needs_followup'] = 1;
 	}
 	if (!empty($intentJSON['needs_followup'])) {
 		if (getDolGlobalString("AI_DEBUG")) {
-			dol_syslog("parse_intent.php needs_followup on ".$toolName." (".($llmAsksFollowup ? 'asked by the model' : 'write asked, read answered').")", LOG_DEBUG, 0, '_ai');
+			dol_syslog("parse_intent.php needs_followup on ".$toolName." (".($llmAsksFollowup ? 'asked by the model' : ($isLookupStep ? 'search of an object not named in the question' : 'write asked, read answered')).")", LOG_DEBUG, 0, '_ai');
 		}
 	} else {
 		if (getDolGlobalString("AI_DEBUG")) {
