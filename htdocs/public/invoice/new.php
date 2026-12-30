@@ -186,7 +186,7 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 	$error = 0;
 	$urlback = '';
 
-	$email = GETPOST("email", "aZ09arobase");
+	$email = (string) GETPOST("email", "aZ09arobase");
 	$firstname = GETPOST("firstname", "aZ09");
 	$lastname = GETPOST("lastname", "aZ09");
 	$societe = GETPOST("societe", "aZ09");
@@ -252,7 +252,7 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 			$companyId = $result;
 		} elseif ($result < 0) {
 			$error++;
-			$errmsg .= $langs->trans("donationErrorMessageContactEmail", $mysoc->email)."<br>\n";
+			$errmsg .= $langs->trans("donationErrorMessageContactEmail", (string) $mysoc->email)."<br>\n";
 		}
 	}
 	if (!$amount || $amount <= (float) getDolGlobalString("DONATION_INVOICE_MIN_AMOUNT")) {
