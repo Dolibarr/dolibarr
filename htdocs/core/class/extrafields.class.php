@@ -2254,7 +2254,44 @@ class ExtraFields
 	}
 
 
-	/**
+		/**
+	 * Return if an extrafield is visible for the current user into a list context.
+	 * The "visibility" (list) and "permission" (perms) expressions of the extrafield definition are evaluated
+	 * like into the array_fields template, so the same visibility rule than the one used to show or hide the
+	 * column into lists can be applied on other places: search criteria, column totals and exports.
+	 *
+	 * @param 	string 		$key 				Key of attribute
+	 * @param 	string 		$extrafieldsobjectkey	Object key ('projet_task', 'socpeople', ...)
+	 * @return 	boolean						True if the extrafield is visible for the current user, False if not
+	 */
+	public function isExtraFieldVisible($key, $extrafieldsobjectkey)
+	{
+		if (empty($this->attributes[$extrafieldsobjectkey]['label'][$key])) {
+			return false;
+		}
+
+		// Visible into lists ?
+		$listexpression = (string) $this->attributes[$extrafieldsobjectkey]['list'][$key];
+		if ($listexpression !== '') {
+			$list = (int) dol_eval($listexpression, 1, 1, '1');
+			if ($list <= 0) {
+				return false;
+			}
+		}
+
+		// Permission to see the field ? (empty permission expression means no restriction)
+		$permsexpression = (string) $this->attributes[$extrafieldsobjectkey]['perms'][$key];
+		if ($permsexpression !== '') {
+			$perms = (int) dol_eval($permsexpression, 1, 1, '1');
+			if ($perms <= 0) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+/**
 	 * Return HTML string to put an output field into a page
 	 *
 	 * @param   string				$key            		Key of attribute

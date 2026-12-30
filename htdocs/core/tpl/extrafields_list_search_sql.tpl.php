@@ -59,6 +59,10 @@ if (!empty($extrafieldsobjectkey) && !empty($search_array_options) && is_array($
 	foreach ($search_array_options as $key => $val) {
 		$crit = $val;
 		$tmpkey = preg_replace('/'.$search_options_pattern.'/', '', $key);
+		// Security: do not use a search criteria on an extrafield hidden for the current user
+		if (!$extrafields->isExtraFieldVisible($tmpkey, $extrafieldsobjectkey)) {
+			continue;
+		}
 		$typ = $extrafields->attributes[$extrafieldsobjectkey]['type'][$tmpkey];
 
 		if ($crit != '' && in_array($typ, array('date', 'datetime', 'timestamp'))) {

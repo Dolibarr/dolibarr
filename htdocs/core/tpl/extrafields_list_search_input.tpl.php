@@ -55,6 +55,10 @@ if (!empty($extrafieldsobjectkey)) {	// $extrafieldsobject is the $object->table
 				if ($extrafields->attributes[$extrafieldsobjectkey]['type'][$key] == 'separate') {
 					continue;
 				}
+				// Security: do not show the field if it is hidden for the current user
+				if (!$extrafields->isExtraFieldVisible($key, $extrafieldsobjectkey)) {
+					continue;
+				}
 
 				$cssclasstd = $extrafields->getCSSClass($key, $extrafieldsobjectkey, 'csslist');
 
