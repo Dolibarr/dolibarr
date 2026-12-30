@@ -3211,9 +3211,9 @@ function aiIsLookupStep(string $toolName, string $query, Translate $langs, array
 	if (empty($toolObjects)) {
 		return false;
 	}
-	$queryObjects = classifyQueryObjects($query, $langs, $tools);	// Not an SQL request, it is the text of the user @phan-suppress-current-line SqlInjection
+	$foundObjects = classifyQueryObjects($query, $langs, $tools);
 
-	return !empty($queryObjects) && count(array_intersect($toolObjects, $queryObjects)) === 0;
+	return !empty($foundObjects) && count(array_intersect($toolObjects, $foundObjects)) === 0;
 }
 
 /**
