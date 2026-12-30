@@ -1107,7 +1107,8 @@ class Users extends DolibarrApi
 			throw new RestException(403, 'Only superadmin users can delete superadmin users');
 		}
 
-		$this->useraccount->oldcopy = clone $this->useraccount; // @phan-suppress-current-line PhanTypeMismatchProperty
+		// @phan-suppress-next-line PhanTypeMismatchProperty
+		$this->useraccount->oldcopy = clone $this->useraccount;
 
 		// User::delete() returns -1 on error, which is truthy, so test the sign
 		if ($this->useraccount->delete(DolibarrApiAccess::$user) <= 0) {
