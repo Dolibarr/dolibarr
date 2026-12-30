@@ -395,6 +395,32 @@ class UniversalLLMAdapter
 	}
 
 	/**
+	 * Get the error message of a provider answer. Known formats: {"error":{"message":...}} (OpenAI, Anthropic, Gemini),
+	 * {"object":"error","message":...} and {"detail":...} (Mistral). Any other answer with a HTTP code >= 400 is also an error.
+	 *
+	 * @param mixed $json      Decoded JSON answer
+	 * @param int   $httpCode  HTTP status returned by the provider
+	 * @return string|null     Error message, or null if the answer is not an error
+	 */
+	public static function extractErrorMessage($json, int $httpCode): ?string
+	{
+		$json = is_array($json) ? $json : array('message' => $json);
+
+		if (isset($json['error'])) {
+			$msg = $json['error']['message'] ?? $json['error'];
+		} elseif (($json['object'] ?? '') === 'error') {
+			$msg = $json['message'] ?? $json;
+		} elseif ($httpCode >= 400) {
+			$msg = $json['detail'] ?? ($json['message'] ?? $json);
+			$msg = (is_string($msg) ? $msg : json_encode($msg)).' (HTTP '.$httpCode.')';
+		} else {
+			return null;
+		}
+
+		return is_string($msg) ? $msg : (string) json_encode($msg);
+	}
+
+	/**
 	 * Record a "model not found / retired" type provider failure into the constant
 	 * AI_MODEL_RUNTIME_FAILURE, displayed as a warning banner on the models admin
 	 * page. Runtime is the only fully reliable signal for a retired model: a
@@ -540,18 +566,9 @@ class UniversalLLMAdapter
 			return "Error: Invalid JSON response from API (HTTP " . $httpCode . ", " . strlen($body) . " bytes). Body snippet: " . ($snippet !== '' ? $snippet : '<empty>');
 		}
 
-		// Error formats: {"error":{"message":...}} (OpenAI, Anthropic, Gemini) or
-		// {"object":"error","message":...} (Mistral), with no 'error' key.
-		if (isset($json['error']) || (is_array($json) && ($json['object'] ?? '') === 'error')) {
-			if (isset($json['error'])) {
-				$msg = $json['error']['message'] ?? json_encode($json['error']);
-			} else {
-				$msg = $json['message'] ?? json_encode($json);
-			}
-			if (!is_string($msg)) {
-				$msg = json_encode($msg);
-			}
-			$this->recordModelFailure($httpCode, (string) $msg);
+		$msg = self::extractErrorMessage($json, $httpCode);
+		if ($msg !== null) {
+			$this->recordModelFailure($httpCode, $msg);
 			if (getDolGlobalString("AI_DEBUG")) {
 				dol_syslog("Error: API " . $msg, LOG_DEBUG, 0, '_ai');
 			}

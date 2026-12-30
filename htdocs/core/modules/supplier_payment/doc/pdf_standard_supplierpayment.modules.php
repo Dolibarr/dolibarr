@@ -58,6 +58,7 @@ class pdf_standard_supplierpayment extends ModelePDFSuppliersPayments
 		$sql = "SELECT iban_prefix as iban";
 		$sql .= " FROM ".MAIN_DB_PREFIX."societe_rib as rib";
 		$sql .= " WHERE fk_soc = ".((int) $socid);
+		$sql .= " AND rib.entity IN (".getEntity('societe_rib').")";
 		$sql .= " AND rib.default_rib = 1";
 		$sql .= " AND rib.type = 'ban'";
 		$sql .= " LIMIT 1";
