@@ -247,7 +247,7 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 	} else {
 		// Check if company exists
 		$company = new Societe($db);
-		$result = $company->findNearest(0, '', '', '', '', $idprof2, '', '', '', '', $email);
+		$result = $company->findNearest(0, '', '', '', '', $idprof2, '', '', '', '', (string) $email);
 		if ($result > 0) {
 			$companyId = $result;
 		} elseif ($result < 0) {
