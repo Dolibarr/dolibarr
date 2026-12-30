@@ -39,12 +39,21 @@ if (empty($keyforselect) || empty($keyforelement) || empty($keyforaliasextra)) {
 }
 
 // Add extra fields
+// Get the visibility rules of extrafields for the current user, so extrafields hidden by their
+// visibility or permission expression are not offered into the export
+require_once DOL_DOCUMENT_ROOT.'/core/class/extrafields.class.php';
+$extrafieldsforexport = new ExtraFields($this->db);
+$extrafieldsforexport->fetch_name_optionals_label($keyforselect);
 $sql = "SELECT name, label, type, param, fieldcomputed, fielddefault FROM ".MAIN_DB_PREFIX."extrafields";
 $sql .= " WHERE elementtype = '".$this->db->escape($keyforselect)."' AND type <> 'separate' AND entity IN (0, ".((int) $conf->entity).') ORDER BY pos ASC';
 //print $sql;
 $resql = $this->db->query($sql);
 if ($resql) {    // This can fail when class is used on old database (during migration for example)
 	while ($obj = $this->db->fetch_object($resql)) {
+		// Security: do not offer into the export the extrafields hidden for the current user
+		if (!$extrafieldsforexport->isExtraFieldVisible($obj->name, $keyforselect)) { // @phan-suppress-current-line PhanPluginSuspiciousParamOrder
+			continue;
+		}
 		$fieldname = $keyforaliasextra.'.'.$obj->name;
 		$fieldlabel = ucfirst($obj->label);
 		$typeFilter = "Text";

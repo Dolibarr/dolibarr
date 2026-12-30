@@ -2255,6 +2255,110 @@ class ExtraFields
 
 
 	/**
+	 * Return if an extrafield can be used into a list context for the current user.
+	 * Negative list values are allowed: the column is hidden by default but can be selected.
+	 *
+	 * @param string $key Key of attribute
+	 * @param string $extrafieldsobjectkey Object key ('projet_task', 'socpeople', ...)
+	 * @return boolean True if the extrafield is visible or selectable, False otherwise
+	 */
+	public function isExtraFieldVisible($key, $extrafieldsobjectkey)
+	{
+		if (empty($this->attributes[$extrafieldsobjectkey]['label'][$key])) {
+			return false;
+		}
+
+		$enabledexpression = (string) ($this->attributes[$extrafieldsobjectkey]['enabled'][$key] ?? '');
+		if ($enabledexpression !== '' && (int) dol_eval($enabledexpression, 1, 1, '1') <= 0) {
+			return false;
+		}
+
+		$listexpression = (string) ($this->attributes[$extrafieldsobjectkey]['list'][$key] ?? '');
+		if ($listexpression === '') {
+			return false;
+		}
+		$list = (int) dol_eval($listexpression, 1, 1, '1');
+		if ($list === 0 || abs($list) === 3) {
+			return false;
+		}
+
+		// Permission to see the field ? (empty permission expression means no restriction)
+		$permsexpression = (string) ($this->attributes[$extrafieldsobjectkey]['perms'][$key] ?? '');
+		if ($permsexpression !== '' && (int) dol_eval($permsexpression, 1, 1, '1') <= 0) {
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * Filter a sort request to reject extrafields not visible for the current user.
+	 * The whole sort request is rejected when a hidden extrafield is found.
+	 *
+	 * @param string $sortfield Sort fields separated by comma
+	 * @param string $sortorder Sort orders separated by comma
+	 * @param string $extrafieldsobjectkey Object key ('projet_task', 'socpeople', ...)
+	 * @param string $extrafieldsobjectprefix SQL prefix of extrafields ('ef.', 'efpt.', ...)
+	 * @param array<string,string> $extrafieldsprefixmap Additional SQL prefixes mapped to object keys
+	 * @return array{sortfield:string,sortorder:string} Filtered sort field and order
+	 */
+	public function filterSortField($sortfield, $sortorder, $extrafieldsobjectkey, $extrafieldsobjectprefix = 'ef.', $extrafieldsprefixmap = array())
+	{
+		$result = array('sortfield' => $sortfield, 'sortorder' => $sortorder);
+		if (empty($sortfield)) {
+			return $result;
+		}
+		if (empty($extrafieldsobjectprefix)) {
+			$extrafieldsobjectprefix = 'ef.';
+		}
+
+		$prefixmap = array(dol_strtolower($extrafieldsobjectprefix) => $extrafieldsobjectkey);
+		foreach ($extrafieldsprefixmap as $prefix => $objectkey) {
+			$prefixmap[dol_strtolower($prefix)] = $objectkey;
+		}
+
+		$sortfieldarray = explode(',', $sortfield);
+		foreach ($sortfieldarray as $field) {
+			$field = trim($field);
+			$fieldlower = dol_strtolower($field);
+			$prefixfound = false;
+			foreach ($prefixmap as $prefix => $objectkey) {
+				if (strpos($fieldlower, $prefix) !== 0) {
+					continue;
+				}
+				$prefixfound = true;
+				$key = dol_substr($field, dol_strlen($prefix));
+				if (!$this->isExtraFieldVisible($key, $objectkey)) {
+					return array('sortfield' => '', 'sortorder' => '');
+				}
+				break;
+			}
+			if ($prefixfound || strpos($fieldlower, 'options_') !== 0) {
+				continue;
+			}
+
+			// A select alias can belong to several object types. It must be visible in each context where it exists
+			$key = dol_substr($field, dol_strlen('options_'));
+			$objectkeyarray = array_unique($prefixmap);
+			$aliasfound = false;
+			foreach ($objectkeyarray as $objectkey) {
+				if (empty($this->attributes[$objectkey]['label'][$key])) {
+					continue;
+				}
+				$aliasfound = true;
+				if (!$this->isExtraFieldVisible($key, $objectkey)) {
+					return array('sortfield' => '', 'sortorder' => '');
+				}
+			}
+			if (!$aliasfound) {
+				return array('sortfield' => '', 'sortorder' => '');
+			}
+		}
+
+		return $result;
+	}
+
+	/**
 	 * Return HTML string to put an output field into a page
 	 *
 	 * @param   string				$key            		Key of attribute
