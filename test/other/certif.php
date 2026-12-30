@@ -696,8 +696,8 @@ function action_help($params)
 	output("                        When going in past, user sessions before date are invalidated by setdate (flagdelsessionsbefore).");
 	output("");
 	output("Business operations:");
-	output("  createsale            Create n sales paid like from TakePOS or backoffice and check them.");
-	output("                        Params: payment=cash|cheque|card (default cash), amount= (default 10), n= (default 1),");
+	output("  createsale            Create n sales with optional payment like TakePOS or backoffice does.");
+	output("                        Params: payment=cash|cheque|card (optional, no payment if absent), amount= (default 10), n= (default 1),");
 	output("                        source=takepos|backoffice (default takepos), terminal= (default 1),");
 	output("                        shortpay= (default 0, amount missing from the payment), socid= (optional)");
 	output("                        The action fails if a cash control is closed for the period.");
@@ -709,7 +709,11 @@ function action_help($params)
 	output("  createcreditnote      Create a credit note on an invoice and convert it into a discount.");
 	output("                        Params: invoiceid=, amount= (default = total of the source invoice),");
 	output("                        convert=1 (default, also create the usable discount), validate=1 (default)");
-	output("  consumecreditnote     Consume a credit note (discount) into an invoice. Params: invoiceid=, discountid=");
+	output("  creatediscount        Create a commercial discount for a third party.");
+	output("                        Params: socid= (or invoiceid= for the invoice customer), amount= (default 10),");
+	output("                        desc= (default Commercial discount), tva_tx= (default 0), price_base_type=HT|TTC (default TTC)");
+	output("  consumediscount       Consume a commercial discount or a credit note on an invoice. Params: invoiceid=, discountid=");
+	output("                        Commercial discount: draft invoice and invoice line; credit note: validated invoice and payment");
 	output("  createcashcontrol     Create a cash control for a period. Params: year=, month= (0 for a year), day= (0 for a month),");
 	output("                        posmodule=takepos (default), posnumber=1 (default), opening=0 (default)");
 	output("  closecashcontrol      Compute the amounts of the period and close a cash control. Params: id= or year= month= day=");
@@ -1166,7 +1170,7 @@ function action_genfilelist($params)
 }
 
 /**
- * Action: createsale - Create a sale and pay it like TakePOS or backoffice does
+ * Action: createsale - Create a sale with optional payment like TakePOS or backoffice does
  *
  * @param array<string,string> $params Command line parameters
  * @return int
@@ -1175,12 +1179,14 @@ function action_createsale($params)
 {
 	global $db, $conf, $user, $langs;
 
-	$paymentmode = getparam($params, 'payment', 'cash');
+	$paymentmode = getparam($params, 'payment');
 	$paymentcode = getPaymentModeCode($paymentmode);
-	if ($paymentcode == '') {
+	if ($paymentmode != '' && $paymentcode == '') {
 		output("Error: param payment= must be cash, cheque or card.");
 		return 1;
 	}
+	$withpayment = ($paymentcode != '');
+	$paymentlabel = ($withpayment ? $paymentmode : 'no payment');
 	$amount = (float) price2num(getparam($params, 'amount', '10'));
 	$n = max(1, (int) getparam($params, 'n', '1'));
 	$source = getparam($params, 'source', 'takepos');
@@ -1200,15 +1206,19 @@ function action_createsale($params)
 		return 1;
 	}
 
-	$paiementid = getPaymentModeId($paymentcode);
-	if ($paiementid <= 0) {
-		output("Error: payment mode code ".$paymentcode." not found into table c_paiement.");
-		return 1;
-	}
-	$bankaccount = getBankAccountIdForPaymentMode($paymentcode, $terminalid);
-	if ($bankaccount <= 0) {
-		output("Error: no bank account found for payment mode ".$paymentcode.". Set constant CASHDESK_ID_BANKACCOUNT_".strtoupper($paymentcode).$terminalid.".");
-		return 1;
+	$paiementid = 0;
+	$bankaccount = 0;
+	if ($withpayment) {
+		$paiementid = getPaymentModeId($paymentcode);
+		if ($paiementid <= 0) {
+			output("Error: payment mode code ".$paymentcode." not found into table c_paiement.");
+			return 1;
+		}
+		$bankaccount = getBankAccountIdForPaymentMode($paymentcode, $terminalid);
+		if ($bankaccount <= 0) {
+			output("Error: no bank account found for payment mode ".$paymentcode.". Set constant CASHDESK_ID_BANKACCOUNT_".strtoupper($paymentcode).$terminalid.".");
+			return 1;
+		}
 	}
 
 	$nbko = 0;
@@ -1259,7 +1269,7 @@ function action_createsale($params)
 		// Add the payment
 		$remaintopay = $invoice->getRemainToPay();
 		$amountofpayment = price2num($remaintopay - $shortpay);
-		if ($amountofpayment > 0) {
+		if ($withpayment && $amountofpayment > 0) {
 			$payment = new Paiement($db);
 			$payment->datepaye = dol_now();
 			$payment->fk_account = $bankaccount;
@@ -1280,7 +1290,7 @@ function action_createsale($params)
 			}
 		}
 
-		if (!$error) {
+		if (!$error && $withpayment) {
 			$invoice->fetch($invoiceid);
 			$remaintopay = $invoice->getRemainToPay();
 			if (abs($remaintopay) < 0.001) {
@@ -1296,7 +1306,7 @@ function action_createsale($params)
 			$invoice->fetch($invoiceid);
 			$idscreated[] = $invoice->id;
 			$invoiceurl = dol_buildpath('/compta/facture/card.php', 3).'?id='.((int) $invoice->id);
-			printresult(1, 'Sale '.$i.'/'.$n.' ('.$source.', '.$paymentmode.')', $invoice->ref.' - '.$invoiceurl.' id='.$invoice->id.' paid='.price($invoice->total_ttc).' remain='.price($invoice->getRemainToPay()));
+			printresult(1, 'Sale '.$i.'/'.$n.' ('.$source.', '.$paymentlabel.')', $invoice->ref.' - '.$invoiceurl.' id='.$invoice->id.' paid='.price($invoice->total_ttc).' remain='.price($invoice->getRemainToPay()));
 		}
 	}
 
@@ -1603,12 +1613,75 @@ function action_createcreditnote($params)
 }
 
 /**
- * Action: consumecreditnote - Consume a credit note (discount) into an invoice
+ * Action: creatediscount - Create a commercial discount for a third party
  *
  * @param array<string,string> $params Command line parameters
  * @return int
  */
-function action_consumecreditnote($params)
+function action_creatediscount($params)
+{
+	global $db, $user;
+
+	$socid = (int) getparam($params, 'socid', '0');
+	$invoiceid = (int) getparam($params, 'invoiceid', '0');
+	$invoice = null;
+	if ($invoiceid > 0) {
+		$invoice = new Facture($db);
+		if ($invoice->fetch($invoiceid) <= 0) {
+			output("Error: invoice ".$invoiceid." not found.");
+			return 1;
+		}
+		if ($socid <= 0) {
+			$socid = (int) $invoice->socid;
+		} elseif ($invoice->socid != $socid) {
+			output("Error: invoice customer does not match the requested thirdparty.");
+			return 1;
+		}
+	}
+	if ($socid <= 0) {
+		output("Error: param socid= or invoiceid= is required.");
+		return 1;
+	}
+
+	$amount = (float) price2num(getparam($params, 'amount', '10'));
+	if ($amount <= 0) {
+		output("Error: amount must be positive.");
+		return 1;
+	}
+	$desc = getparam($params, 'desc', 'Commercial discount');
+	$vatrate = getparam($params, 'tva_tx', '0');
+	$pricebasetype = dol_strtoupper(getparam($params, 'price_base_type', 'TTC'));
+	if (!in_array($pricebasetype, array('HT', 'TTC'), true)) {
+		output("Error: param price_base_type= must be HT or TTC.");
+		return 1;
+	}
+
+	$soc = new Societe($db);
+	if ($soc->fetch($socid) <= 0) {
+		output("Error: thirdparty ".$socid." not found.");
+		return 1;
+	}
+	$discountid = $soc->set_remise_except($amount, $user, $desc, $vatrate, 0, $pricebasetype);
+	if ($discountid <= 0) {
+		return printresult(0, 'Create commercial discount for thirdparty '.$socid, $soc->error.' '.implode(', ', $soc->errors));
+	}
+
+	$detail = 'discountid='.$discountid;
+	if (is_object($invoice)) {
+		$invoiceurl = dol_buildpath('/compta/facture/card.php', 3).'?id='.((int) $invoice->id);
+		$detail .= ' invoice='.$invoice->ref.' - '.$invoiceurl;
+	}
+	$detail .= ' amount='.price($amount).' '.$pricebasetype.' description='.$desc;
+	return printresult(1, 'Create commercial discount for thirdparty '.$socid, $detail);
+}
+
+/**
+ * Action: consumediscount - Consume a commercial discount or a credit note on an invoice
+ *
+ * @param array<string,string> $params Command line parameters
+ * @return int
+ */
+function action_consumediscount($params)
 {
 	global $db, $user;
 
@@ -1625,11 +1698,26 @@ function action_consumecreditnote($params)
 		return 1;
 	}
 	$discount = new DiscountAbsolute($db);
-	if ($discount->fetch($discountid) <= 0) {
+	if ($discount->fetch($discountid) <= 0 || !empty($discount->discount_type)) {
 		output("Error: discount ".$discountid." not found.");
 		return 1;
 	}
-	if ($discount->fk_facture > 0) {
+	if ($discount->fk_soc != $invoice->socid) {
+		output("Error: credit does not belong to the customer of the invoice.");
+		return 1;
+	}
+	$isdepositcredit = (strpos((string) $discount->description, '(DEPOSIT)') === 0 && !getDolGlobalString('FACTURE_DEPOSITS_ARE_JUST_PAYMENTS'));
+	$iscommercialdiscount = (empty($discount->fk_facture_source) || $isdepositcredit);
+	if ($iscommercialdiscount) {
+		if ($invoice->status != Facture::STATUS_DRAFT || $invoice->type == Facture::TYPE_CREDIT_NOTE || $invoice->type == Facture::TYPE_DEPOSIT) {
+			output("Error: invoice must be a draft and not a credit note or a down payment invoice.");
+			return 1;
+		}
+	} elseif ($invoice->status != Facture::STATUS_VALIDATED || $invoice->type == Facture::TYPE_CREDIT_NOTE) {
+		output("Error: invoice must be validated, unpaid and not a credit note.");
+		return 1;
+	}
+	if (!empty($discount->fk_facture) || !empty($discount->fk_facture_line)) {
 		output("Error: discount ".$discountid." is already consumed.");
 		return 1;
 	}
@@ -1642,7 +1730,7 @@ function action_consumecreditnote($params)
 		return 1;
 	}
 
-	$discountidtoapply = $discountid;
+	$discounttoapply = $discount;
 	if ($creditamount > $remaintopay) {
 		// Split the discount (same logic than takepos/creditnote_apply.php)
 		$remainder = (float) price2num($creditamount - $remaintopay, 'MT');
@@ -1659,25 +1747,37 @@ function action_consumecreditnote($params)
 		if ($newid1 <= 0 || $newid2 <= 0) {
 			return printresult(0, 'Create split discounts', $newDiscount1->error.' '.$newDiscount2->error);
 		}
-		$discountidtoapply = (int) $newid1;
+		$discounttoapply = $newDiscount1;
 		printresult(1, 'Split discount '.$discountid.' into '.$newid1.' ('.price($remaintopay).') and '.$newid2.' ('.price($remainder).')');
 	}
 
-	$result = $invoice->insert_discount($discountidtoapply);
-	if ($result <= 0) {
-		return printresult(0, 'Consume discount into invoice '.$invoice->ref, $invoice->error.' '.implode(', ', $invoice->errors));
+	$db->begin();
+	if ($iscommercialdiscount) {
+		$result = $invoice->insert_discount($discounttoapply->id);
+		if ($result < 0) {
+			$db->rollback();
+			return printresult(0, 'Consume commercial discount into invoice '.$invoice->ref, $invoice->error.' '.implode(', ', $invoice->errors));
+		}
+	} else {
+		$result = $discounttoapply->link_to_invoice(0, $invoice->id);
+		if ($result < 0) {
+			$db->rollback();
+			return printresult(0, 'Consume credit note in payment of invoice '.$invoice->ref, $discounttoapply->error.' '.implode(', ', $discounttoapply->errors));
+		}
 	}
 
 	$invoice->fetch($invoiceid);
 	$remaintopay = $invoice->getRemainToPay();
-	if (abs($remaintopay) < 0.001) {
+	if ($invoice->status == Facture::STATUS_VALIDATED && abs($remaintopay) < 0.001) {
 		$result = $invoice->setPaid($user);
 		if ($result < 0) {
+			$db->rollback();
 			return printresult(0, 'Set invoice paid', $invoice->error.' '.implode(', ', $invoice->errors));
 		}
 		$invoice->fetch($invoiceid);
 	}
-	return printresult(1, 'Consume discount into invoice '.$invoice->ref, 'remain='.price($invoice->getRemainToPay()).' status='.($invoice->paye ? 'paid' : 'open'));
+	$db->commit();
+	return printresult(1, 'Consume discount on invoice '.$invoice->ref, 'remain='.price($invoice->getRemainToPay()).' status='.($invoice->paye ? 'paid' : 'open'));
 }
 
 /**
@@ -2511,7 +2611,7 @@ function action_test4($params)
 	$newparams = $params;
 	$newparams['invoiceid'] = (string) $invoiceid;
 	$newparams['discountid'] = (string) $discountid;
-	$nbko += action_consumecreditnote($newparams);
+	$nbko += action_consumediscount($newparams);
 
 	// Check the invoice is closed
 	$nbko += checkInvoiceStatus($invoiceid, 'closed', '0');
@@ -2851,7 +2951,7 @@ for ($i = 1, $nbofargs = count($argv); $i < $nbofargs; $i++) {
 
 // Print header. For business operations, we also show the unalterable log module currently enabled.
 $headermodule = '';
-if (in_array($action, array('createsale', 'addpayment', 'deletepayment', 'printticket', 'sendticket', 'createcreditnote', 'consumecreditnote', 'createcashcontrol', 'closecashcontrol'))) {
+if (in_array($action, array('createsale', 'addpayment', 'deletepayment', 'printticket', 'sendticket', 'createcreditnote', 'creatediscount', 'consumediscount', 'createcashcontrol', 'closecashcontrol'))) {
 	$arrayofenabledlogmodule = array();
 	if (isModEnabled('blockedlog')) {
 		$arrayofenabledlogmodule[] = 'blockedlog';
@@ -2899,7 +2999,8 @@ $handlers = array(
 	'printticket' => 'action_printticket',
 	'sendticket' => 'action_sendticket',
 	'createcreditnote' => 'action_createcreditnote',
-	'consumecreditnote' => 'action_consumecreditnote',
+	'creatediscount' => 'action_creatediscount',
+	'consumediscount' => 'action_consumediscount',
 	'createcashcontrol' => 'action_createcashcontrol',
 	'closecashcontrol' => 'action_closecashcontrol',
 	'checksignature' => 'action_checksignature',
