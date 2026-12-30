@@ -1190,7 +1190,7 @@ class Stripe extends CommonObject
 								$sql = "UPDATE ".MAIN_DB_PREFIX."societe_rib";
 								$sql .= " SET stripe_card_ref = '".$this->db->escape($sepa->id)."',";
 								$sql .= " card_type = 'sepa_debit',";
-								$sql .= " stripe_account= '" . $this->db->escape($cu->id . "@" . $stripeacc) . "',";
+								$sql .= " stripe_account= '" . $this->db->escape($cu->id . "@" . $stripearrayofkeysbyenv[$servicestatus]['publishable_key']) . "',";	// Never store the secret key here
 								$sql .= " ext_payment_site = '".$this->db->escape($service)."'";
 								if (!empty($cs2->mandate)) {
 									$mandateservice = new \Stripe\Mandate($stripeacc);
