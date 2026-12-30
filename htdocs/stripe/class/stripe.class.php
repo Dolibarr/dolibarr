@@ -1173,7 +1173,7 @@ class Stripe extends CommonObject
 								dol_syslog($this->error, LOG_ERR);
 								$cs2 = null;
 							} else {
-								// note: $cs->mandate contains ID of mandate on Stripe side
+								// note: $cs2->mandate contains ID of mandate on Stripe side
 								$cs2 = $s->setupIntents->confirm($cs->id, ['mandate_data' => ['customer_acceptance' => ['type' => 'offline']]]);
 								if (!$cs2) {
 									$this->error = 'Link SEPA <-> setupIntent->confirm failed';
@@ -1192,15 +1192,15 @@ class Stripe extends CommonObject
 								$sql .= " card_type = 'sepa_debit',";
 								$sql .= " stripe_account= '" . $this->db->escape($cu->id . "@" . $stripeacc) . "',";
 								$sql .= " ext_payment_site = '".$this->db->escape($service)."'";
-								if (!empty($cs->mandate)) {
+								if (!empty($cs2->mandate)) {
 									$mandateservice = new \Stripe\Mandate($stripeacc);
-									$mandate = $mandateservice->retrieve($cs->mandate);
+									$mandate = $mandateservice->retrieve($cs2->mandate);
 									if (is_object($mandate) && is_object($mandate->payment_method_details) && is_object($mandate->payment_method_details->sepa_debit)) {
 										$refmandate = $mandate->payment_method_details->sepa_debit->reference;
 										//$urlmandate = $mandate->payment_method_details->sepa_debit->url;
 										$sql .= ", rum = '".$this->db->escape($refmandate)."'";
 									}
-									$sql .= ", comment = '".$this->db->escape($cs->mandate)."'";
+									$sql .= ", comment = '".$this->db->escape($cs2->mandate)."'";
 									$sql .= ", date_rum = '".$this->db->idate(dol_now())."'";
 								}
 								$sql .= " WHERE rowid = ".((int) $object->id);
