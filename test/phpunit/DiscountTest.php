@@ -367,4 +367,82 @@ class DiscountTest extends CommonClassTest
 
 		return $result;
 	}
+
+	/**
+	 * testDiscountLinkRefusedWhenAlreadyUsed
+	 *
+	 * A discount already used on an invoice must not be moved silently to another one: the first
+	 * invoice would stay paid with nothing to pay it.
+	 *
+	 * @return	void
+	 */
+	public function testDiscountLinkRefusedWhenAlreadyUsed()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		require_once dirname(__FILE__).'/../../htdocs/societe/class/societe.class.php';
+		require_once dirname(__FILE__).'/../../htdocs/compta/facture/class/facture.class.php';
+		require_once dirname(__FILE__).'/../../htdocs/fourn/class/fournisseur.facture.class.php';
+
+		$soc = new Societe($db);
+		$soc->name = 'DiscountTest used twice '.dol_print_date(dol_now(), 'dayhourlog');
+		$soc->client = 1;
+		$soc->fournisseur = 1;
+		$soc->code_client = 'auto';
+		$soc->code_fournisseur = 'auto';
+		$socid = $soc->create($user);
+		$this->assertGreaterThan(0, $socid, $soc->error.implode(',', $soc->errors));
+
+		foreach (array(DiscountAbsolute::TYPE_CUSTOMER, DiscountAbsolute::TYPE_SUPPLIER) as $type) {
+			$invoiceids = array();
+			for ($i = 1; $i <= 2; $i++) {
+				if ($type == DiscountAbsolute::TYPE_SUPPLIER) {
+					$invoice = new FactureFournisseur($db);
+					$invoice->ref_supplier = 'DISCOUNTTEST-'.$socid.'-'.$i;
+				} else {
+					$invoice = new Facture($db);
+				}
+				$invoice->socid = $socid;
+				$invoice->type = 0;		// Standard invoice
+				$invoice->date = dol_now();
+				$invoiceids[$i] = $invoice->create($user);
+				$this->assertGreaterThan(0, $invoiceids[$i], $invoice->error);
+			}
+
+			$discount = new DiscountAbsolute($db);
+			$discount->fk_soc = $socid;
+			$discount->socid = $socid;
+			$discount->discount_type = $type;
+			$discount->amount_ht = 100;
+			$discount->amount_tva = 20;
+			$discount->amount_ttc = 120;
+			$discount->tva_tx = 20;
+			$discount->description = 'DiscountTest';
+			$discountid = $discount->create($user);
+			$this->assertGreaterThan(0, $discountid, $discount->error);
+
+			// Two users load the discount while it is still available
+			$discount1 = new DiscountAbsolute($db);
+			$discount1->fetch($discountid);
+			$discount2 = new DiscountAbsolute($db);
+			$discount2->fetch($discountid);
+
+			$this->assertGreaterThan(0, $discount1->link_to_invoice(0, $invoiceids[1]), $discount1->error);
+			$this->assertGreaterThan(0, $discount1->link_to_invoice(0, $invoiceids[1]), 'Same link again must be accepted');
+			$this->assertLessThan(0, $discount2->link_to_invoice(0, $invoiceids[2]), 'Discount used twice, type '.$type);
+
+			$discount3 = new DiscountAbsolute($db);
+			$discount3->fetch($discountid);
+			$usedon = ($type == DiscountAbsolute::TYPE_SUPPLIER ? $discount3->fk_invoice_supplier : $discount3->fk_facture);
+			$this->assertEquals($invoiceids[1], $usedon);
+
+			// Once released, it can be used on the other invoice
+			$this->assertGreaterThan(0, $discount3->unlink_invoice(), $discount3->error);
+			$this->assertGreaterThan(0, $discount2->link_to_invoice(0, $invoiceids[2]), $discount2->error);
+		}
+	}
 }
