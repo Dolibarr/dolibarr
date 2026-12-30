@@ -1151,6 +1151,9 @@ if ($resql) {
 	// When mode is 'reconcile', we force to have the column num_releve always enabled (otherwise we can't make reconciliation).
 	if ($mode == 'reconcile') {
 		$arrayfields['b.num_releve']['checked'] = 1;
+		if (empty($arrayfields['b.conciliated']['checked']) && ($search_conciliated === '0' || $search_conciliated === '1')) {
+			print '<input type="hidden" name="search_conciliated" value="'.dolPrintHTMLForAttribute($search_conciliated).'">';
+		}
 	}
 
 	print '<div class="div-table-responsive">';

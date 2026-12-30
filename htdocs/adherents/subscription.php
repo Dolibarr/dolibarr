@@ -1003,8 +1003,18 @@ if (($action != 'createsubscription' && $action != 'create_thirdparty')) {
 	if ($useonlinepayment) {
 		print '<br>';
 
+		if (empty($amountonlinepayment)) {
+			// Take the maximum amount among what the member is supposed to pay / has paid in the past
+			$amountonlinepayment = max($adht->amount, $object->first_subscription_amount, $object->last_subscription_amount);
+			if (!empty($adht->caneditamount)) {
+				$amountonlinepayment = max($amountonlinepayment, $adht->minimumamount);
+			}
+			if (empty($amountonlinepayment)) {
+				$amountonlinepayment = 0;
+			}
+		}
 		require_once DOL_DOCUMENT_ROOT.'/core/lib/payments.lib.php';
-		print showOnlinePaymentUrl('membersubscription', $object->ref);
+		print showOnlinePaymentUrl('membersubscription', $object->ref, $amountonlinepayment);
 		print '<br>';
 	}
 }

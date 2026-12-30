@@ -516,7 +516,7 @@ class Members extends DolibarrApi
 
 		$member = new Adherent($this->db);
 		$result = $member->fetch($id);
-		if (!$result) {
+		if (!$result || empty($member->id)) {	// id 0 is the specimen
 			throw new RestException(404, 'member not found');
 		}
 
@@ -667,7 +667,7 @@ class Members extends DolibarrApi
 		}
 		$member = new Adherent($this->db);
 		$result = $member->fetch($id);
-		if (!$result) {
+		if (!$result || empty($member->id)) {	// id 0 is the specimen
 			throw new RestException(404, 'member not found');
 		}
 
@@ -877,7 +877,7 @@ class Members extends DolibarrApi
 
 		$member = new Adherent($this->db);
 		$result = $member->fetch($id);
-		if (!$result) {
+		if (!$result || empty($member->id)) {	// id 0 is the specimen
 			throw new RestException(404, 'member not found');
 		}
 

@@ -217,7 +217,7 @@ class ContactTest extends CommonClassTest
 
 		$result = $localobject->getNomUrl(1);
 		print __METHOD__." id=".$localobject->id." result=".$result."\n";
-		$this->assertNotEquals($result, '');
+		$this->assertNotEquals('', $result);
 
 		$result = $localobject->getFullAddress(1);
 		print __METHOD__." id=".$localobject->id." result=".$result."\n";
@@ -225,7 +225,7 @@ class ContactTest extends CommonClassTest
 
 		$localobject->info($localobject->id);
 		print __METHOD__." localobject->date_creation=".$localobject->date_creation."\n";
-		$this->assertNotEquals($localobject->date_creation, '');
+		$this->assertNotEquals('', $localobject->date_creation);
 
 		return $localobject->id;
 	}

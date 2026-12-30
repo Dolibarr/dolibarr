@@ -170,6 +170,57 @@ class CompanyBankAccountTest extends CommonClassTest
 	}
 
 	/**
+	 * A bank account is created in the current entity, and the ones of another entity are neither
+	 * read nor changed from there.
+	 *
+	 * @param   CompanyBankAccount  $localobject    Bank account
+	 * @return  void
+	 *
+	 * @depends testCompanyBankAccountFetch
+	 */
+	public function testCompanyBankAccountOfAnotherEntity($localobject)
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$this->assertEquals($conf->entity, $localobject->entity);
+
+		$soc = new Societe($db);
+		$soc->fetch($localobject->socid);
+
+		$other = new CompanyBankAccount($db);
+		$other->socid = $localobject->socid;
+		$other->label = 'Account of another entity';
+		$this->assertGreaterThan(0, $other->create($user), $other->errorsToString());
+		$this->assertGreaterThan(0, $other->update($user), $other->errorsToString());
+		$this->assertCount(2, $soc->get_all_rib());
+
+		$otherentity = 987654;
+		$sql = "UPDATE ".MAIN_DB_PREFIX."societe_rib SET entity = ".((int) $otherentity).", default_rib = 1 WHERE rowid = ".((int) $other->id);
+		$this->assertNotFalse($db->query($sql));
+
+		// Not in the list, nor taken as the default account
+		$list = $soc->get_all_rib();
+		$this->assertCount(1, $list);
+		$this->assertEquals($localobject->id, $list[0]->id);
+		$this->assertGreaterThan(0, $localobject->setAsDefault($localobject->id));
+		$this->assertEquals($localobject->id, $soc->getDefaultRib());
+		$found = new CompanyBankAccount($db);
+		$this->assertGreaterThan(0, $found->fetch(0, '', $localobject->socid));
+		$this->assertEquals($localobject->id, $found->id);
+
+		// The default account of the other entity is still its default account
+		$this->assertGreaterThan(0, $other->fetch($other->id));
+		$this->assertEquals($otherentity, $other->entity);
+		$this->assertEquals(1, $other->default_rib);
+
+		$this->assertGreaterThan(0, $other->delete($user));
+	}
+
+	/**
 	 * testCompanyBankAccountUpdate
 	 *
 	 * @param	CompanyBankAccount	$localobject	Bank account object

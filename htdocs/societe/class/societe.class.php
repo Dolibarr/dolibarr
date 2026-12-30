@@ -4111,6 +4111,7 @@ class Societe extends CommonObject
 		// phpcs:enable
 		require_once DOL_DOCUMENT_ROOT.'/societe/class/companybankaccount.class.php';
 		$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."societe_rib WHERE type = 'ban' AND fk_soc = ".((int) $this->id);
+		$sql .= " AND entity IN (".getEntity('societe_rib').")";
 		$result = $this->db->query($sql);
 		if (!$result) {
 			$this->error = $this->db->lasterror();
@@ -4138,6 +4139,7 @@ class Societe extends CommonObject
 		// phpcs:enable
 		require_once DOL_DOCUMENT_ROOT.'/societe/class/companybankaccount.class.php';
 		$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."societe_rib WHERE type = 'ban' AND default_rib = 1 AND fk_soc = ". (int) $this->id;
+		$sql .= " AND entity IN (".getEntity('societe_rib').")";
 		$resql = $this->db->query($sql);
 		if (!$resql) {
 			$this->error = $this->db->lasterror();
@@ -6094,7 +6096,7 @@ class Societe extends CommonObject
 		$sql = 'SELECT o.rowid as origin_rowid, o.label, o.type as o_type, d.type as d_type,';
 		$sql .= ' o.iban_prefix as o_iban, d.iban_prefix as d_iban';
 		$sql .= ' FROM '.MAIN_DB_PREFIX.'societe_rib as o';
-		$sql .= ' INNER JOIN '.MAIN_DB_PREFIX.'societe_rib as d ON d.label = o.label AND d.fk_soc = '.(int) $dest_id;
+		$sql .= ' INNER JOIN '.MAIN_DB_PREFIX.'societe_rib as d ON d.label = o.label AND d.entity = o.entity AND d.fk_soc = '.(int) $dest_id;
 		$sql .= ' WHERE o.fk_soc = '.(int) $origin_id;
 
 		$resql = $dbs->query($sql);
@@ -6122,13 +6124,13 @@ class Societe extends CommonObject
 			}
 		}
 
-		// Only one default account per type: the one of the kept thirdparty wins, those of the old thirdparty are set to 0
-		$resql = $dbs->query("SELECT DISTINCT type FROM ".MAIN_DB_PREFIX."societe_rib WHERE fk_soc = ".(int) $dest_id." AND default_rib = 1");
+		// Only one default account per type and entity: the one of the kept thirdparty wins, those of the old thirdparty are set to 0
+		$resql = $dbs->query("SELECT DISTINCT type, entity FROM ".MAIN_DB_PREFIX."societe_rib WHERE fk_soc = ".(int) $dest_id." AND default_rib = 1");
 		if (!$resql) {
 			return false;
 		}
 		while ($obj = $dbs->fetch_object($resql)) {
-			$res = $dbs->query("UPDATE ".MAIN_DB_PREFIX."societe_rib SET default_rib = 0 WHERE fk_soc = ".(int) $origin_id." AND type = '".$dbs->escape($obj->type)."'");
+			$res = $dbs->query("UPDATE ".MAIN_DB_PREFIX."societe_rib SET default_rib = 0 WHERE fk_soc = ".(int) $origin_id." AND type = '".$dbs->escape($obj->type)."' AND entity = ".((int) $obj->entity));
 			if (!$res) {
 				return false;
 			}

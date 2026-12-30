@@ -564,10 +564,10 @@ function dolAddEmailTrackId($email, $trackingid)
  */
 function isValidMailDomain($mail)
 {
-	$tmparray = explode("@", $mail, 2);
-	$user = $tmparray[0];
-	$domain = $tmparray[1];
-	return ($domain ? isValidMXRecord($domain) : 0);
+	if (!isValidEmail($mail)) {
+		return 0;
+	}
+	return isValidMXRecord($mail);
 }
 
 /**

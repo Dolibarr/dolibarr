@@ -278,7 +278,7 @@ class BonPrelevementTest extends CommonClassTest
 		$result = $localobject->Create(0, 0, 'simu');
 
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, 0);
+		$this->assertEquals(0, $result);
 
 		// Test SEPA file
 
