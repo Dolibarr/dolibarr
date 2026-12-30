@@ -551,7 +551,7 @@ if ($mode == 'other') {
 	print '</tr>';
 
 	// Max size of lists
-	print '<tr class="oddeven"><td>' . $langs->trans("DefaultMaxSizeList") . '</td><td><input class="flat width50" name="MAIN_SIZE_LISTE_LIMIT" value="';
+	print '<tr class="oddeven"><td>' . $form->textwithpicto($langs->trans("DefaultMaxSizeList"), $langs->trans("DefaultMaxSizeListDesc")) . '</td><td><input class="flat width50" name="MAIN_SIZE_LISTE_LIMIT" value="';
 	if (getDolGlobalInt('MAIN_SIZE_LISTE_LIMIT') > 0) {
 		print getDolGlobalString('MAIN_SIZE_LISTE_LIMIT');
 	}

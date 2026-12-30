@@ -1303,6 +1303,7 @@ Skin=Skin theme
 DefaultSkin=Default skin theme
 MaxSizeList=Max length for lists
 DefaultMaxSizeList=Default max length for lists
+DefaultMaxSizeListDesc=Keep empty to use the Automatic mode: the number of lines is then adapted to the height of the screen.
 MaxSizeShortList=Max length for short lists
 DefaultMaxSizeShortList=Default max length for short lists (i.e. in customer card)
 DisplayGrandTotalInList=Display grand total (for all pages) in lists footer

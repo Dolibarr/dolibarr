@@ -289,31 +289,6 @@ if (!getDolGlobalInt('MAIN_DISABLE_FULL_SCANLIST')) {
 	$db->free($resql);
 }
 
-// Token/cost totals over the SAME filter (not only the displayed page),
-// grouped by model so the cost uses each model's own configured price.
-$totIn = 0;
-$totOut = 0;
-$totCost = 0.0;
-$costComplete = true;
-$sqlforsum = preg_replace('/^'.preg_quote($sqlfields, '/').'/', 'SELECT l.model, SUM(l.tokens_input) as tin, SUM(l.tokens_output) as tout', $sql);
-$sqlforsum .= " GROUP BY l.model";
-$resql = $db->query($sqlforsum);
-if ($resql) {
-	while ($sumrow = $db->fetch_object($resql)) {
-		$totIn += (int) $sumrow->tin;
-		$totOut += (int) $sumrow->tout;
-		$price = aiModelPrice((string) $sumrow->model);
-		if ($price) {
-			$totCost += ((int) $sumrow->tin * $price['in'] + (int) $sumrow->tout * $price['out']) / 1000000;
-		} elseif ((int) $sumrow->tin + (int) $sumrow->tout > 0) {
-			$costComplete = false;	// tokens exist for a model without a configured price
-		}
-	}
-	$db->free($resql);
-} else {
-	dol_print_error($db);
-}
-
 // Complete request and execute it with limit
 $sql .= $db->order($sortfield, $sortorder);
 if ($limit) {
@@ -441,16 +416,6 @@ $modelmail = '';
 $objecttmp = new AiRequestLog($db);
 $trackid = '';
 include DOL_DOCUMENT_ROOT.'/core/tpl/massactions_pre.tpl.php';
-
-// Filtered totals: tokens and, when prices are configured, the exact cost
-// (each model's tokens priced with its own AI_MODEL_PRICES_JSON entry).
-if ($totIn + $totOut > 0) {
-	print '<div class="opacitymedium paddingbottom">';
-	print $langs->trans("Total").': '.price($totIn, 0, $langs, 0, 0, 0).' in / '.price($totOut, 0, $langs, 0, 0, 0).' out';
-	print ' &nbsp;&mdash;&nbsp; '.price($totCost, 0, $langs, 1, -1, 4).($costComplete ? '' : ' (+ '.$langs->trans("Unknown").')');
-	print ' &nbsp;<span title="AI_MODEL_PRICES_JSON, price per 1M tokens, e.g. {&quot;gemini-2.5-flash&quot;:{&quot;in&quot;:0.30,&quot;out&quot;:2.50},&quot;default&quot;:{&quot;in&quot;:1,&quot;out&quot;:3}}">'.img_info('').'</span>';
-	print '</div>';
-}
 
 $moreforfilter = '';
 
@@ -633,6 +598,7 @@ $i = 0;
 $savnbfield = $totalarray['nbfield'];
 $totalarray = array();
 $totalarray['nbfield'] = 0;
+$pagetotals = array('in' => 0, 'out' => 0, 'cost' => 0.0, 'complete' => true);	// Totals of the displayed page
 $imaxinloop = ($limit ? min($num, $limit) : $num);
 while ($i < $imaxinloop) {
 	$obj = $db->fetch_object($resql);
@@ -660,6 +626,15 @@ while ($i < $imaxinloop) {
 	}
 
 	$hasusage = (isset($obj->tokens_input) || isset($obj->tokens_output));	// The provider reported usage
+	$price = ($hasusage ? aiModelPrice((string) $obj->model) : null);
+	$cost = ($price ? ((int) $obj->tokens_input * $price['in'] + (int) $obj->tokens_output * $price['out']) / 1000000 : 0);
+
+	$pagetotals['in'] += (int) $obj->tokens_input;
+	$pagetotals['out'] += (int) $obj->tokens_output;
+	$pagetotals['cost'] += $cost;
+	if (!$price && (int) $obj->tokens_input + (int) $obj->tokens_output > 0) {
+		$pagetotals['complete'] = false;	// tokens exist for a model without a configured price
+	}
 
 	// Fields with position ordered by user setup (fields of hooks are output after)
 	foreach ($arrayfields as $key => $val) {
@@ -720,18 +695,18 @@ while ($i < $imaxinloop) {
 				}
 				if (!$i) {
 					$totalarray['nbfield']++;
+					$totalarray['pos'][$totalarray['nbfield']] = 'l.tokens_output';
 				}
 				break;
 			case 'cost':
-				$price = ($hasusage ? aiModelPrice((string) $obj->model) : null);
 				if ($price) {
-					$cost = ((int) $obj->tokens_input * $price['in'] + (int) $obj->tokens_output * $price['out']) / 1000000;
 					print '<td class="center nowraponall">'.price($cost, 0, $langs, 1, -1, 4).'</td>';
 				} else {
 					print '<td class="center opacitymedium">-</td>';
 				}
 				if (!$i) {
 					$totalarray['nbfield']++;
+					$totalarray['pos'][$totalarray['nbfield']] = 'cost';
 				}
 				break;
 			// Status
@@ -791,6 +766,31 @@ while ($i < $imaxinloop) {
 	print '</tr>'."\n";
 
 	$i++;
+}
+
+// Show total line of page. We do not use list_print_total.tpl.php because it can't show 2 values (input / output) in a cell.
+if (!empty($totalarray['pos'])) {
+	$totallabel = $langs->trans("Total");
+	if (($limit && $num > $limit) || $offset > 0) {
+		$totallabel = $form->textwithpicto($totallabel, $langs->transnoentitiesnoconv("Totalforthispage"));
+	}
+	$htmltooltip = 'AI_MODEL_PRICES_JSON, price per 1M tokens, e.g. {"gemini-2.5-flash":{"in":0.30,"out":2.50},"default":{"in":1,"out":3}}';
+
+	print '<tr class="liste_total">';
+	for ($j = 1; $j <= $totalarray['nbfield']; $j++) {
+		$fieldfortotal = empty($totalarray['pos'][$j]) ? '' : $totalarray['pos'][$j];
+		if ($fieldfortotal == 'l.tokens_output') {
+			print '<td class="center nowraponall">'.price($pagetotals['in'], 0, $langs, 0, 0, 0).' / '.price($pagetotals['out'], 0, $langs, 0, 0, 0).'</td>';
+		} elseif ($fieldfortotal == 'cost') {
+			print '<td class="center nowraponall">'.price($pagetotals['cost'], 0, $langs, 1, -1, 4).($pagetotals['complete'] ? '' : ' (+ '.$langs->trans("Unknown").')');
+			print ' <span title="'.dolPrintHTMLForAttribute($htmltooltip).'">'.img_info('').'</span></td>';
+		} elseif ($j == 1) {
+			print '<td>'.$totallabel.'</td>';
+		} else {
+			print '<td></td>';
+		}
+	}
+	print '</tr>'."\n";
 }
 
 // If no record found
