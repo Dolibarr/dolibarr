@@ -86,7 +86,11 @@ class box_top_customers_turnover extends ModeleBoxes
 		// Draft (0) and abandoned (3) invoices are not part of the turnover, credit notes are deducted
 		$sqlwhere = " WHERE f.entity IN (".getEntity('invoice').")";
 		$sqlwhere .= " AND f.fk_statut IN (1, 2)";
-		$sqlwhere .= " AND f.type IN (".(getDolGlobalString('FACTURE_DEPOSITS_ARE_JUST_PAYMENTS') ? "0,1,2,5" : "0,1,2,3,5").")";
+		if (getDolGlobalString('FACTURE_DEPOSITS_ARE_JUST_PAYMENTS')) {
+			$sqlwhere .= " AND f.type IN (0,1,2,5)";
+		} else {
+			$sqlwhere .= " AND f.type IN (0,1,2,3,5)";
+		}
 		$sqlwhere .= " AND f.datef >= '".$this->db->idate($datestart)."' AND f.datef < '".$this->db->idate($dateend)."'";
 		if ($user->socid) {
 			$sqlwhere .= " AND f.fk_soc = ".((int) $user->socid);
