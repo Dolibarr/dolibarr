@@ -578,21 +578,26 @@ if ($action == "set") {
 		print ' <span class="valignmiddle">'.$langs->trans("SystemIsUpgraded")."</span><br>";
 
 		// Create install.lock file if it does not exists.
-		// Note: The lock file is created systematically at the end of the upgrade, so the install and upgrade
-		// pages are locked and can no longer be called by an anonymous visitor.
+		// Note: The lock file is (re)created at the end of the upgrade only if it already exists, or if the
+		// option MAIN_ALWAYS_CREATE_LOCK_AFTER_LAST_UPGRADE is on, so the upgrade of an old instance
+		// that has no lock file yet remains possible.
 		$createlock = 0;
-		// Upgrade is finished, we modify the lock file
-		$lockfile = DOL_DATA_ROOT.'/install.lock';
-		$fp = @fopen($lockfile, "w");
-		if ($fp) {
-			if (empty($force_install_lockinstall) || $force_install_lockinstall == 1) {
-				$force_install_lockinstall = '444'; // For backward compatibility
-			}
-			fwrite($fp, "This is a lock file to prevent use of install or upgrade pages (set with permission ".$force_install_lockinstall.")");
-			fclose($fp);
-			dolChmod($lockfile, $force_install_lockinstall);
+		$lockfiletmp = DOL_DATA_ROOT.'/install.lock';
+		$lockexists = @file_exists($lockfiletmp) || @file_exists(DOL_DOCUMENT_ROOT.'/install.lock');
+		if ($lockexists || getDolGlobalString('MAIN_ALWAYS_CREATE_LOCK_AFTER_LAST_UPGRADE')) {
+			// Upgrade is finished, we modify the lock file
+			$lockfile = DOL_DATA_ROOT.'/install.lock';
+			$fp = @fopen($lockfile, "w");
+			if ($fp) {
+				if (empty($force_install_lockinstall) || $force_install_lockinstall == 1) {
+					$force_install_lockinstall = '444'; // For backward compatibility
+				}
+				fwrite($fp, "This is a lock file to prevent use of install or upgrade pages (set with permission ".$force_install_lockinstall.")");
+				fclose($fp);
+				dolChmod($lockfile, $force_install_lockinstall);
 
-			$createlock = 1;
+				$createlock = 1;
+			}
 		}
 		if (empty($createlock)) {
 			print '<div class="warning warningbackground">'.$langs->trans("WarningRemoveInstallDir")."</div>";
