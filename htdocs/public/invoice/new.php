@@ -251,12 +251,12 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 	} else {
 		// Check if company exists
 		$company = new Societe($db);
-		$result = $company->findNearest(0, '', '', '', '', $idprof2, '', '', '', '', $email);
+		$result = $company->findNearest(0, '', '', '', '', $idprof2, '', '', '', '', (string) $email);
 		if ($result > 0) {
 			$companyId = $result;
 		} elseif ($result < 0) {
 			$error++;
-			$errmsg .= $langs->trans("donationErrorMessageContactEmail", $mysoc->email)."<br>\n";
+			$errmsg .= $langs->trans("donationErrorMessageContactEmail", (string) $mysoc->email)."<br>\n";
 		}
 	}
 	if (!$amount || $amount <= (float) getDolGlobalString("DONATION_INVOICE_MIN_AMOUNT")) {

@@ -1,6 +1,8 @@
 # Dolibarr language file - Source file is en_US - interventions
 Intervention=Työmääräin
 Interventions=Työmääräimet
+DraftInterventionsToValidate=Vahvistusta odottavat työmääräinluonnokset
+ValidatedInterventionsToProcess=Vahvistetut työmääräimet, joita ei ole vielä suljettu
 InterventionCard=Työmääräin
 NewIntervention=Uusi työmääräin
 AddIntervention=Luo työmääräin
@@ -59,7 +61,7 @@ UseDateWithoutHourOnFichinter=Piilota tunnit ja minuutit päiväyksestä
 InterventionStatistics=Työmääräin tilastot
 NbOfinterventions=Työmääräinten määrä
 NumberOfInterventionsByMonth=Työmääräinten määrä kuukausittain (vahvistuksen päiväys)
-AmountOfInteventionNotIncludedByDefault=Amount of intervention is not included by default into profit (in most cases, timesheets are used to count time spent). You can use PROJECT_ELEMENTS_FOR_ADD_MARGIN and PROJECT_ELEMENTS_FOR_MINUS_MARGIN option into home-setup-other to complete list of element included in profit.
+AmountOfInteventionNotIncludedByDefault=Työmääräimen summaa ei oletuksena lasketa mukaan voittoon (käytetty aika lasketaan useimmiten työaikakirjauksista). Voit täydentää voittoon laskettavien elementtien luetteloa asetuksilla PROJECT_ELEMENTS_FOR_ADD_MARGIN ja PROJECT_ELEMENTS_FOR_MINUS_MARGIN kohdassa Koti - Asetukset - Muut asetukset.
 InterId=Työmääräimen tunnus
 InterRef=Työmääräin viite.
 InterDateCreation=Työmääräin luotu
@@ -74,7 +76,7 @@ InterLineDesc=Rivin kuvaus
 RepeatableIntervention=Työmääräin mallipohja
 ToCreateAPredefinedIntervention=Jos haluat luoda mallipohjan tai toistuvan työmääräimen, luo työmääräin ja muunna se mallipohjaksi.
 ConfirmReopenIntervention=Haluatko varmasti uudelleen avata työmääräimen <b>%s</b>?
-ConfirmCancelIntervention=Are you sure you want to cancel the intervention <b>%s</b>?
+ConfirmCancelIntervention=Haluatko varmasti perua työmääräimen <b>%s</b>?
 GenerateInter=Luo työmääräin
 FichinterNoContractLinked=Työmääräin %s luotu ilman linkitettyä sopimusta.
 ErrorFicheinterCompanyDoesNotExist=Yritystä ei ole olemassa. Työmääräintä ei luotu.
