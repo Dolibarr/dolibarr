@@ -870,3 +870,25 @@ UPDATE llx_paiement SET ref = CONCAT(ref, 'f') WHERE rowid IN (SELECT maxid FROM
 UPDATE llx_paiement SET ref = CONCAT(ref, 'g') WHERE rowid IN (SELECT maxid FROM (SELECT MAX(rowid) as maxid FROM llx_paiement GROUP BY ref, entity HAVING COUNT(*) > 1) as tmp);
 UPDATE llx_paiement SET ref = CONCAT(ref, 'h') WHERE rowid IN (SELECT maxid FROM (SELECT MAX(rowid) as maxid FROM llx_paiement GROUP BY ref, entity HAVING COUNT(*) > 1) as tmp);
 ALTER TABLE llx_paiement ADD UNIQUE INDEX uk_paiement_ref (ref, entity);
+
+-- Each count of a line of inventory (first count, control count, recounts), with who counted and when
+CREATE TABLE llx_inventorydet_count
+(
+	rowid			integer AUTO_INCREMENT PRIMARY KEY NOT NULL,
+	fk_inventory	integer NOT NULL,
+	fk_inventorydet	integer NOT NULL,
+	count_number	smallint NOT NULL DEFAULT 1,
+	qty				double NOT NULL,
+	qty_stock		double DEFAULT NULL,
+	status			smallint NOT NULL DEFAULT 0,
+	fk_user_count	integer DEFAULT NULL,
+	date_count		datetime DEFAULT NULL,
+	datec			datetime NOT NULL,
+	tms				timestamp DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+	fk_user_creat	integer NOT NULL,
+	fk_user_modif	integer DEFAULT NULL
+) ENGINE=innodb;
+ALTER TABLE llx_inventorydet_count ADD INDEX idx_inventorydet_count_fk_inventory (fk_inventory);
+ALTER TABLE llx_inventorydet_count ADD INDEX idx_inventorydet_count_fk_user_count (fk_user_count);
+ALTER TABLE llx_inventorydet_count ADD UNIQUE INDEX uk_inventorydet_count (fk_inventorydet, count_number);
+ALTER TABLE llx_inventorydet_count ADD CONSTRAINT fk_inventorydet_count_fk_inventorydet FOREIGN KEY (fk_inventorydet) REFERENCES llx_inventorydet (rowid);
