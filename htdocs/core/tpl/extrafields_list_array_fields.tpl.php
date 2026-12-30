@@ -9,12 +9,16 @@
 
 /**
  * @var Conf	$conf
+ * @var ExtraFields $extrafields
  *
  * @var array<string,array{label:string,checked?:string,position?:int,help?:string,enabled?:string}> $arrayfields
  * @var string 	$extrafieldsobjectkey
  * @var string 	$extrafieldsobjectprefix
  * @var int		$extrafieldspositionoffset
  * @var ?CommonObject $object
+ * @var string $sortfield
+ * @var string $sortorder
+ * @var array<string,string> $extrafieldsprefixmap
  */
 
 '
@@ -23,6 +27,10 @@
 @phan-var-force string 	$extrafieldsobjectprefix
 @phan-var-force int		$extrafieldspositionoffset
 @phan-var-force ?CommonObject $object
+@phan-var-force ExtraFields $extrafields
+@phan-var-force string $sortfield
+@phan-var-force string $sortorder
+@phan-var-force array<string,string> $extrafieldsprefixmap
 ';
 
 // Protection to avoid direct call of template
@@ -37,20 +45,26 @@ if (empty($extrafieldsobjectkey) && is_object($object)) {
 if (empty($extrafieldspositionoffset)) {
 	$extrafieldspositionoffset = 0;
 }
+if (empty($extrafieldsobjectprefix)) {
+	$extrafieldsobjectprefix = 'ef.';
+}
+$sortfiltermap = (isset($extrafieldsprefixmap) ? $extrafieldsprefixmap : array());
+if (!empty($sortfield)) {
+	$sortfilterresult = $extrafields->filterSortField($sortfield, (isset($sortorder) ? $sortorder : ''), $extrafieldsobjectkey, $extrafieldsobjectprefix, $sortfiltermap);
+	$sortfield = $sortfilterresult['sortfield'];
+	$sortorder = $sortfilterresult['sortorder'];
+}
 
 // Loop to show all columns of extrafields from $obj, $extrafields and $db
 if (!empty($extrafieldsobjectkey)) {	// $extrafieldsobject is the $object->table_element like 'societe', 'socpeople', ...
 	if (isset($extrafields->attributes[$extrafieldsobjectkey]['label']) && is_array($extrafields->attributes[$extrafieldsobjectkey]['label']) && count($extrafields->attributes[$extrafieldsobjectkey]['label']) > 0) {
-		if (empty($extrafieldsobjectprefix)) {
-			$extrafieldsobjectprefix = 'ef.';
-		}
 		foreach ($extrafields->attributes[$extrafieldsobjectkey]['label'] as $key => $val) {
 			$enabled = true;
 			if (!empty($extrafields->attributes[$extrafieldsobjectkey]['enabled'][$key])) {
 				// An enablement condition exist, it is evaluated.
 				$enabled = dol_eval((string) $extrafields->attributes[$extrafieldsobjectkey]['enabled'][$key], 1);
 			}
-			if (!empty($extrafields->attributes[$extrafieldsobjectkey]['list'][$key]) && $enabled) {
+			if (!empty($extrafields->attributes[$extrafieldsobjectkey]['list'][$key]) && $enabled && $extrafields->isExtraFieldVisible($key, $extrafieldsobjectkey)) {
 				$arrayfields[$extrafieldsobjectprefix.$key] = array(
 					'label'    => $extrafields->attributes[$extrafieldsobjectkey]['label'][$key],
 					'type'     => $extrafields->attributes[$extrafieldsobjectkey]['type'][$key],

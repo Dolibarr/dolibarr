@@ -30,9 +30,17 @@
  *
  * @var string $sql
  * @var string $extrafieldsobjectkey
+ * @var string $extrafieldsobjectprefix
+ * @var string $sortfield
+ * @var string $sortorder
+ * @var array<string,string> $extrafieldsprefixmap
  */
 '
 @phan-var-force string $sql
+@phan-var-force string $extrafieldsobjectprefix
+@phan-var-force string $sortfield
+@phan-var-force string $sortorder
+@phan-var-force array<string,string> $extrafieldsprefixmap
 ';
 
 // Protection to avoid direct call of template
@@ -44,12 +52,18 @@ if (empty($conf) || !is_object($conf)) {
 if (empty($extrafieldsobjectkey) && is_object($object)) {
 	$extrafieldsobjectkey = $object->table_element;
 }
+if (empty($extrafieldsobjectprefix)) {
+	$extrafieldsobjectprefix = 'ef.';
+}
+$sortfiltermap = (isset($extrafieldsprefixmap) ? $extrafieldsprefixmap : array());
+if (!empty($sortfield)) {
+	$sortfilterresult = $extrafields->filterSortField($sortfield, (isset($sortorder) ? $sortorder : ''), $extrafieldsobjectkey, $extrafieldsobjectprefix, $sortfiltermap);
+	$sortfield = $sortfilterresult['sortfield'];
+	$sortorder = $sortfilterresult['sortorder'];
+}
 
 // Loop to complete the sql search criteria from extrafields
 if (!empty($extrafieldsobjectkey) && !empty($search_array_options) && is_array($search_array_options)) {	// $extrafieldsobject is the $object->table_element like 'societe', 'socpeople', ...
-	if (empty($extrafieldsobjectprefix)) {
-		$extrafieldsobjectprefix = 'ef.';
-	}
 	if (empty($search_options_pattern)) {
 		$search_options_pattern = 'search_options_';
 	}
