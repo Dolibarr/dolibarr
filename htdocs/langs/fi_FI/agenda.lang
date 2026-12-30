@@ -28,13 +28,13 @@ ViewWeek=Viikkonäkymä
 ViewPerUser=Käyttäjäkohtaisesti
 ViewPerType=Tyyppikohtaisesti
 AutoActions= Automaattinen täyttö
-ManualActions=Created manually by a user
+ManualActions=Käyttäjän käsin luoma
 AgendaAutoActionDesc= Täällä voit määrittää tapahtumat, jotka haluat Dolibarrin luo automaattisesti Agendassa. Jos mitään ei ole valittu, vain manuaaliset toimenpiteet sisällytetään Agendassa näkyviin lokeihin ja. Objekteille tehtyjen liiketoimintojen automaattista seurantaa (validointi, tilanmuutos) ei tallenneta.
 AgendaSetupOtherDesc= Tällä sivulla on vaihtoehtoja, joilla voit sallia Dolibarr-tapahtumiesi viennin ulkoiseen kalenteriin (Thunderbird, Google-kalenteri jne.)
-AgendaExtSitesDesc=This page allows you to declare external sources of calendars to see their events into Dolibarr agenda.
+AgendaExtSitesDesc=Tällä sivulla voit määrittää ulkoisia kalentereita, joiden tapahtumat näytetään Dolibarrin agendassa.
 ActionsEvents=Tapahtumat, joista Dolibarr luo toimia agenda tapahtuman automaattisesti
 EventRemindersByEmailNotEnabled=Sähköpostitse lähetettyjä tapahtumamuistutuksia ei otettu käyttöön %s-moduulin asetuksissa.
-EventRemindersBySmsNotEnabled=Event reminders by sms was not enabled into %s module setup.
+EventRemindersBySmsNotEnabled=Tekstiviestillä lähetettäviä tapahtumamuistutuksia ei ole otettu käyttöön moduulin %s asetuksissa.
 ##### Agenda event labels #####
 NewCompanyToDolibarr=Kolmas osapuoli %s luotu
 COMPANY_MODIFYInDolibarr=Kolmannen osapuolen %s muokattu
@@ -73,7 +73,7 @@ OrderCreatedInDolibarr=Tilaus %s luotu
 OrderValidatedInDolibarr=Tilaus %s vahvistettu
 OrderDeliveredInDolibarr=Tilaus %s toimitettu
 OrderCanceledInDolibarr=Tilaus %s peruutettu
-OrderDeletedInDolibarr=Order %s deleted
+OrderDeletedInDolibarr=Tilaus %s poistettu
 OrderBilledInDolibarr=Tilaus %s laskutettu
 OrderApprovedInDolibarr=Tilaus %s hyväksytty
 OrderRefusedInDolibarr=Tilaus %s hylätty
@@ -137,8 +137,8 @@ DateActionStart=Aloituspäivämäärä
 DateActionEnd=Lopetuspäivä
 AgendaUrlOptions1=Voit lisätä seuraavat parametrit suodattaaksesi tuloksia:
 AgendaUrlOptions3=<b>logina=%s</b> rajoittaaksesi tulosteen käyttäjän omistamiin toimintoihin <b>%s</b> (käytä <b>logina=!%s</b> tapahtumille, joita käyttäjä ei omista).
-AgendaUrlOptions4=<b>logint=%s</b> to restrict output to actions assigned to user <b>%s</b> (owner and others).
-AgendaUrlOptionsProject=<b>project=__PROJECT_ID__</b> to restrict output to actions linked to project <b>__PROJECT_ID__</b>.
+AgendaUrlOptions4=<b>logint=%s</b> rajaa tulosteen tapahtumiin, jotka on määritetty käyttäjälle <b>%s</b> (omistaja ja muut).
+AgendaUrlOptionsProject=<b>project=__PROJECT_ID__</b> rajaa tulosteen tapahtumiin, jotka on linkitetty projektiin <b>__PROJECT_ID__</b>.
 AgendaUrlOptionsType=<b>actiontype=%s</b> joko automaattisten tai manuaalisten tapahtumien saamiseksi
 AgendaUrlOptionsCode=<b>actioncode=%s</b> saadaksesi vain tietyn koodin omaavat tapahtumat
 AgendaUrlOptionsIncludeHolidays=<b>includeholidays=1</b> sisällyttääksesi lomatapahtumat.
@@ -170,10 +170,10 @@ OnceOnly=Vain kerran
 EveryDay=Joka päivä
 EveryWeek=Jokainen Viikko
 EveryMonth=Joka kuukausi
-EveryYear=Every year
+EveryYear=Joka vuosi
 DayOfMonth=Kuukauden päivä
 DayOfWeek=Päivä Viikko
-DayOfYear=Day of year
+DayOfYear=Vuoden päivä
 DateStartPlusOne=päiväys aloitus + 1 tunti
 SetAllEventsToTodo=Aseta kaikki tapahtumat tehtävään
 SetAllEventsToInProgress=Aseta kaikki tapahtumat meneillään
@@ -198,29 +198,36 @@ BOOKCAL_PUBLIC_INTERFACE_TOPIC = Käyttöliittymän otsikko
 BookCalAbout = Tietoja BookCalista
 BookCalAboutPage = BookCal sivusta
 Calendars=Kalenterit
+DeleteCalendar=Poista kalenteri
 Availabilities=Saatavuus
+DeleteAvailabilities=Poista saatavuus
 NewAvailabilities=Uudet saatavuudet
 NewCalendar=Uusi kalenteri
 ThirdPartyBookCalHelp=Tähän kalenteriin varattu tapahtuma linkitetään automaattisesti tähän kolmanteen osapuoleen.
+NatureBookCal=Luonto
+CalendarLabelBookCalHelp=Anna nimi kalenterille, joka kokoaa yhteen kaikki samantyyppiset saatavuudet, esimerkiksi 'Ajanvarauksen vapaat ajat' tai 'Soittopyyntöjen vapaat ajat'.
 AppointmentDuration = Tapaamisen kesto: %s
 BookingSuccessfullyBooked=Varauksesi on tallennettu
 BookingReservationHourAfter=Vahvistamme varauksen kokouksellemme osoitteessa päiväys %s
+BookCalTimezoneOfDates=Päivämäärät ja kellonajat näytetään aikavyöhykkeellä: %s
 BookcalBookingTitle=Online ajanvaraus
 Transparency = Läpinäkyvyys
 ReadMore = Näytä lisää
 ReadLess = Näytä vähemmän
 RecurringEvent=Toistuva tapahtuma
 EventPartOfARecurringSerie=Tapahtuma on osa toistuvaa sarjaa, jonka tunnus on %s
-ThisEventIsPartOfARecurringSerie=This event is part of a recurring series
-DeleteThisEventOnly=Delete this event only
-DeleteAllEventsOfTheSerie=Delete all the %s events of the series, from %s to %s
+ThisEventIsPartOfARecurringSerie=Tämä tapahtuma kuuluu toistuvaan sarjaan
+DeleteThisEventOnly=Poista vain tämä tapahtuma
+DeleteAllEventsOfTheSerie=Poista kaikki sarjan %s tapahtumaa, %s - %s
 BookCalSystem=Verkkovaraus
-BookCalInitHelp=To start, go to menu to create a new Calendar with availabilities...
-PublicLinkForBooking=Public link for booking
-STOCKTRANSFER_CLOSEInDolibarr=Stock transfer %s completed.
-STOCKTRANSFER_VALIDATEInDolibarr=Stock transfer %s validated.
+BookCalInitHelp=Aloita luomalla valikosta uusi kalenteri ja sille saatavuudet...
+PublicLinkForBooking=Julkinen varauslinkki
+STOCKTRANSFER_CLOSEInDolibarr=Varastosiirto %s valmis.
+STOCKTRANSFER_VALIDATEInDolibarr=Varastosiirto %s vahvistettu.
 
-STOCKTRANSFER_UNVALIDATEInDolibarr=Stock transfer %s set back to draft.
-STOCKTRANSFER_MODIFYInDolibarr=Stock transfer %s modified.
-ExtEventOrganizer=Organizer
-ExtEventAttendees=Attendees
+STOCKTRANSFER_UNVALIDATEInDolibarr=Varastosiirto %s palautettu luonnokseksi.
+STOCKTRANSFER_MODIFYInDolibarr=Varastosiirtoa %s muokattu.
+ExtEventOrganizer=Järjestäjä
+ExtEventAttendees=Osallistujat
+AGENDA_AUTOREFRESH_FREQUENCY=Päivitä kalenterinäkymät automaattisesti
+AGENDA_AUTOREFRESH_FREQUENCYHelp=Päivä-, viikko- ja kuukausinäkymissä näkyvät ilman sivun uudelleenlatausta tapahtumat, jotka muut käyttäjät ovat luoneet tai muokanneet sivun avaamisen jälkeen. Valitse, kuinka usein muutokset tarkistetaan, tai valitse Poistettu käytöstä.
