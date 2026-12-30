@@ -1204,12 +1204,10 @@ if ($massaction == 'prereverse' && count($toselect) <= getDolGlobalInt('MAIN_LIM
 }
 
 
+// Quicksearch on stock movements is not implemented yet, so the list of searchable fields is empty
+$fieldstosearchall = array();
 if ($search_all) {
 	$setupstring = '';
-	if (!isset($fieldstosearchall) || !is_array($fieldstosearchall)) {
-		// Ensure $fieldstosearchall is array
-		$fieldstosearchall = array();
-	}
 	foreach ($fieldstosearchall as $key => $val) {
 		$fieldstosearchall[$key] = $langs->trans($val);
 		$setupstring .= $key."=".$val.";";
