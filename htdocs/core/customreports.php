@@ -105,18 +105,26 @@ if (!defined('USE_CUSTOM_REPORT_AS_INCLUDE')) {
 	/**
 	 * Sanitize key
 	 *
-	 * @param	string	$value		Value
-	 * @return	string				Sanitized value
+	 * @param	string|string[]	$value		Value or array (keys and values are sanitized recursively)
+	 * @return	string|string[]				Sanitized value or array
 	 */
 	function sanititzekey($value)
 	{
+		if (is_array($value)) {
+			$result = array();
+			foreach ($value as $tmpkey => $tmpval) {
+				$result[sanititzekey((string) $tmpkey)] = sanititzekey($tmpval);
+			}
+			return $result;
+		}
 		return preg_replace('/[^a-z0-9\._\-]+/', '', $value);
 	}
 
-	$sanitized_search_measures = array_map('sanititzekey', $search_measures);
-	$sanitized_search_xaxis = array_map('sanititzekey', $search_xaxis);
-	$sanitized_search_yaxis = array_map('sanititzekey', $search_yaxis);
-	$sanitized_search_groupby = array_map('sanititzekey', $search_groupby);
+	// Sanitize values and also array keys, because they are used into SQL aliases (keys are user controlled)
+	$sanitized_search_measures = sanititzekey($search_measures);
+	$sanitized_search_xaxis = sanititzekey($search_xaxis);
+	$sanitized_search_yaxis = sanititzekey($search_yaxis);
+	$sanitized_search_groupby = sanititzekey($search_groupby);
 
 	// Load variable for pagination
 	$limit = GETPOSTINT('limit') ? GETPOSTINT('limit') : $conf->liste_limit;
@@ -462,6 +470,15 @@ if ($features) {
 	$resultcheck = 1;	// No object type selected yet, so there is no data to protect
 }
 
+// Internal users that can't read all thirdparties: keep only the objects of the thirdparties they are sales representative of
+$sqlrestrictsoc = '';
+$fieldsoc = (!empty($object->element) && $object->element == 'societe') ? 'rowid' : (isset($object->fields['fk_soc']) ? 'fk_soc' : '');
+if ($fieldsoc && isModEnabled('societe') && !$user->hasRight('societe', 'client', 'voir')) {
+	$userids = getDolGlobalInt('MAIN_SEE_SUBORDINATES') ? $user->getAllChildIds(1) : array($user->id);
+	$sqlrestrictsoc = " AND (t.".$db->sanitize($fieldsoc)." IS NULL OR t.".$db->sanitize($fieldsoc)." IN (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc";
+	$sqlrestrictsoc .= " WHERE sc.fk_user IN (".$db->sanitize(implode(',', $userids)).")))";
+}
+
 
 /*
  * Actions
@@ -605,6 +622,29 @@ if (count($sanitized_search_groupby)) {
 				$tablealiastouse = $tmpval[0];
 			}
 			$sql .= " FROM ".MAIN_DB_PREFIX.$tabletouse." as ".$tablealiastouse;
+		}
+
+		if ($sqlrestrictsoc) {
+			// Search the values from the main table, so we keep only the ones of the objects the user can read
+			$sql = "SELECT DISTINCT ".$sanitizedfieldtocount." as val FROM ".MAIN_DB_PREFIX.$object->table_element." as t";
+			if ($tablealiastouse == 'te') {
+				$sql .= " LEFT JOIN ".MAIN_DB_PREFIX.$object->table_element."_extrafields as te ON te.fk_object = t.rowid";
+			} elseif ($tablealiastouse != 't') {
+				$tmptablealias = '';
+				foreach (explode(',', $arrayofgroupby[$sanitized_gval]['tablefromt']) as $tmptableandalias) {
+					list($tmptable, $tmptablealias) = array_pad(explode('=', $tmptableandalias, 2), 2, '');
+					if ($tmptablealias != 't') {
+						$tmpforexplode = explode('__', $tmptablealias);
+						$endpart = end($tmpforexplode);
+						$parenttableandfield = preg_replace('/__'.$endpart.'$/', '', $tmptablealias).'.'.$endpart;
+						$sql .= " LEFT JOIN ".MAIN_DB_PREFIX.$tmptable." as ".$db->sanitize($tmptablealias)." ON ".$db->sanitize($parenttableandfield)." = ".$db->sanitize($tmptablealias).".rowid";
+					}
+				}
+				if ($tablealiastouse != $tmptablealias) {	// Extrafields of the parent table
+					$sql .= " LEFT JOIN ".MAIN_DB_PREFIX.$tabletouse."_extrafields as ".$db->sanitize($tablealiastouse)." ON ".$db->sanitize($tablealiastouse).".fk_object = ".$db->sanitize($tmptablealias).".rowid";
+				}
+			}
+			$sql .= " WHERE 1 = 1".$sqlrestrictsoc;
 		}
 
 		// Add a where here keeping only the criteria on $tabletouse
@@ -1172,6 +1212,7 @@ if (!empty($sanitized_search_measures) && !empty($sanitized_search_xaxis)) {
 	if ($object->ismultientitymanaged == 1) {	// 0=No test on entity, 1=Test with field entity, 'field@table'=Test with link by field@table
 		$sql .= " AND t.entity IN (".getEntity($object->element).")";
 	}
+	$sql .= $sqlrestrictsoc;
 	// Add the where here
 	if ($search_component_params_hidden) {
 		$sql .= forgeSQLFromUniversalSearchCriteria($search_component_params_hidden, $errormessage, 0, 0, 1);

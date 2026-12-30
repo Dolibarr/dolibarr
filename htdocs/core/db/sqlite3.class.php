@@ -494,15 +494,13 @@ class DoliDBSqlite3 extends DoliDB
 				$this->lasterror = $this->error();
 				$this->lasterrno = $this->errno();
 
-				dol_syslog(get_class($this)."::query SQL Error query: ".$query, LOG_ERR);
-
 				$errormsg = get_class($this)."::query SQL Error message: ".$this->lasterror;
 
 				if (preg_match('/[0-9]/', $this->lasterrno)) {
 					$errormsg .= ' ('.$this->lasterrno.')';
 				}
 
-				if (getDolGlobalString('SYSLOG_LEVEL') < LOG_DEBUG) {
+				if (getDolGlobalInt('SYSLOG_LEVEL') < LOG_DEBUG) {
 					dol_syslog(get_class($this)."::query SQL Error query: ".$query, LOG_ERR); // Log of request was not yet done previously
 				}
 				dol_syslog(get_class($this)."::query SQL Error message: ".$errormsg, LOG_ERR);

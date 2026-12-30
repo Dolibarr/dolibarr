@@ -27,6 +27,8 @@ global $conf,$user,$langs,$db;
 require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
 require_once dirname(__FILE__).'/../../htdocs/core/class/html.form.class.php';
 require_once dirname(__FILE__).'/../../htdocs/core/class/html.formsetup.class.php';
+require_once dirname(__FILE__).'/../../htdocs/core/lib/admin.lib.php';
+require_once dirname(__FILE__).'/../../htdocs/core/lib/security.lib.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
 if (empty($user->id)) {
@@ -124,5 +126,87 @@ class FormSetupTest extends CommonClassTest
 		$this->assertSame(1, $result);
 		$this->assertSame(1, $first->saveCalls);
 		$this->assertSame(1, $second->saveCalls);
+	}
+
+	/**
+	 * Password fields must be encrypted in database, unlike other field types, whatever the constant name.
+	 *
+	 * @return void
+	 */
+	public function testSaveConfValueEncryptsOnlyPasswordFields()
+	{
+		global $conf, $db;
+
+		if (!function_exists('openssl_encrypt')) {
+			$this->markTestSkipped('OpenSSL is required to test constant encryption.');
+		}
+
+		$entity = (int) $conf->entity;
+		$hadInstanceUniqueId = property_exists($conf->file, 'instance_unique_id');
+		$originalInstanceUniqueId = $conf->file->instance_unique_id ?? null;
+		$conf->file->instance_unique_id = 'phpunit-formsetup-encryption-key';
+		$cases = array(
+			array('key' => 'PHPUNIT_FORMSETUP_CREDENTIAL', 'type' => 'password', 'value' => 'SecretPassword!$%^', 'legacy' => true),
+			array('key' => 'PHPUNIT_FORMSETUP_APIKEY', 'type' => 'genericpassword', 'value' => 'GenericSecret!$%^'),
+			array('key' => 'PHPUNIT_FORMSETUP_SECRET', 'type' => 'genericpassword', 'value' => 'SensitiveNameSecret!$%^'),
+			array('key' => 'PHPUNIT_FORMSETUP_ZERO', 'type' => 'genericpassword', 'value' => '0'),
+			array('key' => 'PHPUNIT_FORMSETUP_STRING', 'type' => 'string', 'value' => 'Plain text'),
+		);
+
+		try {
+			foreach ($cases as $case) {
+				$key = $case['key'];
+				$secret = $case['value'];
+				dolibarr_del_const($db, $key, $entity);
+				unset($conf->global->$key);
+
+				try {
+					if (!empty($case['legacy'])) {
+						dolibarr_set_const($db, $key, $secret, 'chaine', 0, '', $entity);
+					}
+
+					$item = new FormSetupItem($key);
+					if (!empty($case['legacy'])) {
+						$this->assertSame($secret, $item->fieldValue);
+					}
+					if ($case['type'] == 'password') {
+						$item->setAsPassword();
+					} elseif ($case['type'] == 'genericpassword') {
+						$item->setAsGenericPassword();
+					} else {
+						$item->setAsString();
+					}
+					$item->fieldValue = $secret;
+
+					$this->assertSame(1, $item->saveConfValue());
+
+					$sql = "SELECT ".$db->sanitize($db->decrypt('value'))." as value";
+					$sql .= " FROM ".$db->prefix()."const";
+					$sql .= " WHERE ".$db->decrypt('name')." = '".$db->escape($key)."'";
+					$sql .= " AND entity = ".$entity;
+					$resql = $db->query($sql);
+					$this->assertNotFalse($resql);
+					$row = $db->fetch_object($resql);
+					$this->assertTrue(is_object($row));
+					if ($case['type'] == 'string') {
+						$this->assertSame($secret, $row->value);
+					} else {
+						$this->assertSame(1, preg_match('/^dolcrypt:/', $row->value));
+						$this->assertSame($secret, dolDecrypt($row->value));
+					}
+					$this->assertSame($secret, $conf->global->$key);
+					$this->assertSame($secret, $item->fieldValue);
+				} finally {
+					dolibarr_del_const($db, $key, $entity);
+					unset($conf->global->$key);
+				}
+			}
+		} finally {
+			if ($hadInstanceUniqueId) {
+				$conf->file->instance_unique_id = $originalInstanceUniqueId;
+			} else {
+				unset($conf->file->instance_unique_id);
+			}
+		}
 	}
 }

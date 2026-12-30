@@ -172,6 +172,7 @@ function getMultidirOutput($object, $module = '', $forobject = 0, $mode = 'outpu
 			$module = 'ficheinter';
 			break;
 		case 'invoice_supplier':
+		case 'facture_fournisseur':
 			$module = 'supplier_invoice';
 			break;
 		case 'order_supplier':
@@ -314,6 +315,41 @@ function getMultidirVersion($object, $module = '', $forobject = 0)
 	return getMultidirOutput($object, $module, $forobject, 'version');
 }
 
+
+/**
+ * SQL filter on events for external users: no private ticket message, and no event of a ticket of another third party
+ *
+ * @param	User	$user	User
+ * @param	string	$alias	Alias of the table llx_actioncomm with its dot, or ''
+ * @return	string			SQL that starts with AND, or '' for internal users
+ */
+function getSqlFilterEventsOfExternalUser($user, $alias = '')
+{
+	if (!is_object($user) || empty($user->socid)) {
+		return '';
+	}
+	$sql = " AND (".$alias."code IS NULL OR ".$alias."code NOT LIKE 'TICKET_MSG_PRIVATE%')"; // @phan-suppress-current-line SqlInjection
+	$sql .= " AND (".$alias."elementtype IS NULL OR ".$alias."elementtype <> 'ticket' OR ".$alias."fk_element IN (SELECT tkext.rowid"; // @phan-suppress-current-line SqlInjection
+	$sql .= " FROM ".MAIN_DB_PREFIX."ticket as tkext WHERE tkext.fk_soc = ".((int) $user->socid)."))";
+	return $sql;
+}
+
+/**
+ * Tell if an object belongs to the third party of an external user, and is not a private ticket message
+ *
+ * @param	User	$user			External user
+ * @param	mixed	$object			Result of fetchObjectByElement()
+ * @param	bool	$orcompany		Accept the third party of the user too
+ * @return	bool					True = yes
+ */
+function isObjectOfExternalUser($user, $object, $orcompany = true)
+{
+	if (!is_object($object) || empty($object->id) || empty($user->socid)) {
+		return false;
+	}
+	$socid = ($object->element == 'societe' ? ($orcompany ? $object->id : 0) : ($object->socid ?? $object->fk_soc ?? 0));
+	return ((int) $socid === (int) $user->socid && !preg_match('/^TICKET_MSG_PRIVATE/i', (string) ($object->code ?? '')));
+}
 
 /**
  * Return a Dolibarr global constant string value
@@ -3515,15 +3551,15 @@ function dol_print_email($email, $contactid = 0, $socid = 0, $addlink = 0, $max 
 		if (!preg_match('/^mailto:/i', $email)) {
 			$newemail .= 'mailto:';
 		}
-		$newemail .= $email;
+		$newemail .= dol_escape_htmltag($email);
 		$newemail .= '" target="_blank">';
 
 		$newemail .= ($withpicto ? img_picto($langs->trans("EMail") . ' : ' . $email, (is_numeric($withpicto) ? 'email' : $withpicto), 'class="paddingrightonly"') : '');
 
 		if ($max > 0) {
-			$newemail .= dol_trunc($email, $max);
+			$newemail .= dol_escape_htmltag(dol_trunc($email, $max));
 		} else {
-			$newemail .= $email;
+			$newemail .= dol_escape_htmltag($email);
 		}
 		$newemail .= '</a>';
 
@@ -4546,15 +4582,27 @@ function isValidEmail($address, $acceptsupervisorkey = 0, $acceptuserkey = 0)
 
 /**
  *	Return if the domain name has a valid MX record.
+ *  The parameter can also be a full email address.
  *  WARNING: This need function idn_to_ascii, checkdnsrr and getmxrr
  *
- *	@param	    string		$domain	    			Domain name (Ex: "yahoo.com", "yhaoo.com", "dolibarr.fr")
+ *	@param	    string		$domain	    			Domain name or email address (Ex: "yahoo.com", "yhaoo.com", "dolibarr.fr", "toto@yahoo.com")
  *	@return     int     							-1 if error (function not available), 0=Not valid, 1=Valid
  *  @see isValidEmail()
  *  @suppress PhanDeprecatedFunctionInternal Error in Phan plugins incorrectly tags some functions here
  */
 function isValidMXRecord($domain)
 {
+	if ($domain === '') {
+		return 0;
+	}
+	if (strpos($domain, '@') !== false) {
+		if (!isValidEmail($domain)) {
+			return 0;
+		}
+		$domainparts = explode('@', $domain);
+		$domain = (string) end($domainparts);
+	}
+
 	if (function_exists('idn_to_ascii') && function_exists('checkdnsrr')) {
 		if (!checkdnsrr(idn_to_ascii($domain), 'MX')) {
 			return 0;

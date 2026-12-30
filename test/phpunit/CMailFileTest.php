@@ -122,42 +122,42 @@ class CMailFileTest extends CommonClassTest
 		$src = 'John Doe <john@doe.com>';
 		$result = $localobject->getValidAddress($src, 0);
 		print __METHOD__ . " result=" . $result . "\n";
-		$this->assertEquals($result, 'John Doe <john@doe.com>');
+		$this->assertEquals('John Doe <john@doe.com>', $result);
 
 		$src = 'John Doe <john@doe.com>';
 		$result = $localobject->getValidAddress($src, 1);
 		print __METHOD__ . " result=" . $result . "\n";
-		$this->assertEquals($result, '<john@doe.com>');
+		$this->assertEquals('<john@doe.com>', $result);
 
 		$src = 'John Doe <john@doe.com>';
 		$result = $localobject->getValidAddress($src, 2);
 		print __METHOD__ . " result=" . $result . "\n";
-		$this->assertEquals($result, 'john@doe.com');
+		$this->assertEquals('john@doe.com', $result);
 
 		$src = 'John Doe <john@doe.com>';
 		$result = $localobject->getValidAddress($src, 3, 0);
 		print __METHOD__ . " result=" . $result . "\n";
-		$this->assertEquals($result, '"John Doe" <john@doe.com>');
+		$this->assertEquals('"John Doe" <john@doe.com>', $result);
 
 		$src = 'John Doe <john@doe.com>';
 		$result = $localobject->getValidAddress($src, 3, 1);
 		print __METHOD__ . " result=" . $result . "\n";
-		$this->assertEquals($result, '"=?UTF-8?B?Sm9obiBEb2U=?=" <john@doe.com>');
+		$this->assertEquals('"=?UTF-8?B?Sm9obiBEb2U=?=" <john@doe.com>', $result);
 
 		$src = 'John Doe <john@doe.com>';
 		$result = $localobject->getValidAddress($src, 4);
 		print __METHOD__ . " result=" . $result . "\n";
-		$this->assertEquals($result, 'John Doe');
+		$this->assertEquals('John Doe', $result);
 
 		$src = 'John Doe <john@doe.com>, John Doe2 <john@doe3.com>, John Doe3 <john@doe2.com>';
 		$result = $localobject->getValidAddress($src, 4);
 		print __METHOD__ . " result=" . $result . "\n";
-		$this->assertEquals($result, 'John Doe,John Doe2,John Doe3');
+		$this->assertEquals('John Doe,John Doe2,John Doe3', $result);
 
 		$src = 'John Doe <john@doe.com>, John Doe2 <john@doe3.com>, John Doe3 <john@doe2.com>';
 		$result = $localobject->getValidAddress($src, 4, 0, 2);
 		print __METHOD__ . " result=" . $result . "\n";
-		$this->assertEquals($result, 'John Doe,John Doe2...');
+		$this->assertEquals('John Doe,John Doe2...', $result);
 
 		return $result;
 	}
@@ -193,27 +193,27 @@ class CMailFileTest extends CommonClassTest
 
 		$result = count($localobject->html_images);
 		print __METHOD__ . " result count image detected in the mail=" . $result . "\n";
-		$this->assertEquals($result, 2);
+		$this->assertEquals(2, $result);
 
 
 		foreach ($localobject->html_images as $i => $val) {
 			if ($localobject->html_images[$i]) {
 				if (preg_match('/img250x20\.png/i', $localobject->html_images[$i]['fullpath'])) {
 					print __METHOD__ . " content type must be image png =" . $localobject->html_images[$i]['content_type'] . "\n";
-					$this->assertEquals($localobject->html_images[$i]['content_type'], 'image/png');
+					$this->assertEquals('image/png', $localobject->html_images[$i]['content_type']);
 
 					print __METHOD__ . " type must be cidfromurl =" . $localobject->html_images[$i]['type'] . "\n";
-					$this->assertEquals($localobject->html_images[$i]['type'], 'cidfromurl');
+					$this->assertEquals('cidfromurl', $localobject->html_images[$i]['type']);
 
 					$fileSize = 9744;
 					print __METHOD__ . " File size must be =" . $fileSize . "\n";
 					$this->assertEquals(dol_filesize($localobject->html_images[$i]['fullpath']), $fileSize);
 				} elseif (preg_match('/\.png/i', $localobject->html_images[$i]['fullpath'])) {
 					print __METHOD__ . " content type must be image png =" . $localobject->html_images[$i]['content_type'] . "\n";
-					$this->assertEquals($localobject->html_images[$i]['content_type'], 'image/png');
+					$this->assertEquals('image/png', $localobject->html_images[$i]['content_type']);
 
 					print __METHOD__ . " type must be cidfromdata =" . $localobject->html_images[$i]['type'] . "\n";
-					$this->assertEquals($localobject->html_images[$i]['type'], 'cidfromdata');
+					$this->assertEquals('cidfromdata', $localobject->html_images[$i]['type']);
 
 					$fileSize = 85;
 					print __METHOD__ . " File size must be =" . $fileSize . "\n";

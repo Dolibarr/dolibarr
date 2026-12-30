@@ -180,7 +180,7 @@ if (in_array($action, array("view_ticket", "presend", "close", "confirm_public_c
 		}
 	}
 
-	if (!$error && $action == 'confirm_public_close' && $display_ticket) {	// Test on permission already done
+	if (!$error && $action == 'confirm_public_close' && GETPOST('confirm', 'alpha') == 'yes' && $display_ticket) {	// Test on permission already done
 		if ($object->dao->close($user)) {
 			setEventMessages($langs->trans('TicketMarkedAsClosed'), null, 'mesgs');
 
@@ -265,7 +265,7 @@ if ($action == "view_ticket" || $action == "presend" || $action == "close" || $a
 
 		// Confirmation close
 		if ($action == 'close') {
-			print $form->formconfirm($_SERVER["PHP_SELF"]."?track_id=".$track_id.(!empty($entity) && isModEnabled('multicompany') ? '&entity='.$entity : ''), $langs->trans("CloseATicket"), $langs->trans("ConfirmCloseAticket"), "confirm_public_close", '', '', 1);
+			print $form->formconfirm($_SERVER["PHP_SELF"]."?track_id=".$track_id.(!empty($entity) && isModEnabled('multicompany') ? '&entity='.$entity : ''), $langs->trans("CloseATicket"), $langs->trans("ConfirmCloseAticket"), "confirm_public_close", '', '', 2);
 		}
 
 		print '<div id="form_view_ticket" class="margintoponly">';

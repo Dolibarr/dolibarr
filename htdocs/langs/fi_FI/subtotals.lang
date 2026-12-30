@@ -3,58 +3,65 @@
 #
 # Global
 #
-SubTotalModuleDesc=Subtotal and title lines for certain documents
+SubTotalModuleDesc=Välisumma- ja otsikkorivit tiettyihin asiakirjoihin
 #
 # Admin
 #
-SubtotalSetup=Subtotals module setup
-MaxSubtotalLevel=Maximum level
-SubtotalLineBackColor=Level %s lines background color
-NotSupportedByAllPDF=Will work with newer PDF but not with old ones %s
-SubtotalsPredefinedTitles=Subtotals predefined titles
-SubtotalsPredefinedTexts=Subtotals predefined texts
+SubtotalSetup=Välisummat-moduulin asetukset
+MaxSubtotalLevel=Enimmäistaso
+SubtotalLineBackColor=Tason %s rivien taustaväri
+NotSupportedByAllPDF=Toimii uudemmilla PDF-malleilla, mutta ei vanhoilla %s
+SubtotalsPredefinedTitles=Välisummien valmiit otsikot
+SubtotalsPredefinedTexts=Välisummien valmiit tekstit
 SubtotalTextColumnTitle=Teksti
 
 #
 # Card
 #
-AddTitleLine=Add title line
-AddSubtotalLine=Add subtotal line
-AddTextLine=Add text line
-PredefinedTitle=Predefined title
-PredefinedText=Predefined text
-SubtotalTextContent=Text content
-TitleNeedDesc=You must enter a valid description to create a title.
-TitleAddedLevelTooHigh=Added title level too high (added with level %s instead).
-TitleEditedLevelTooHigh=Edited title level too high (edited with level %s instead).
-DeleteSubtotalLine=Delete subtotal line
-ConfirmDeleteSubtotalLine=Are you sure you want to delete this subtotal line?
-DeleteTitleLine=Delete title line
-ConfirmDeleteTitleLine=Are you sure you want to delete this title line?
-DeleteCorrespondingSubtotalLine=Delete the corresponding subtotal line ?
-SubtotalLevel=Level %s
-SubtotalLineDesc=Line description
-SubtotalLineLevel=Line level
-ShowUPOnPDF=Show unit price on PDF
-ShowTotalExludingVATOnPDF=Show the total excluding VAT on the PDF
-ForcePageBreak=Force page break before title
-NoTitleError=You have no title line or they already all have a corresponding subtotal line
-CorrespondingTitleLine=Corresponding title line
-SelectVATRate=Select VAT rate
-EnterRemisePercent=Enter discount percent
-ApplyVATForBlock=Apply VAT for this block
-ApplyDiscountForBlock=Apply discount for this block
-TitleUnderSameLevelSTLine=Title of the same level must be under the previous title's subtotal line.
-TitleUnderSameLevelOrGreater=Title must be under a title of the same level or greater.
-TitleAfterStLineOfSameLevelTitle=Title must be after the subtotal line of the previous title.
-PreviousTitleLevelTooHigh=Previous title is two level or more greater than moved line.
-STLineUnderCorrespondingTitleDesc=Subtotal line must be under a title with the same level that has the same description.
-STLineUnderCorrespondingTitle=Subtotal line must be under a title of the same level and the same description.
-STLineUnderTitle=Subtotal line must be under its title
-UnsupportedModuleError=You can't add a subtotals line in unsupported module
-CorrespondingTitleNotFound=The corresponding title was not found
+AddTitleLine=Lisää otsikkorivi
+AddSubtotalLine=Lisää välisummarivi
+AddTextLine=Lisää tekstirivi
+PredefinedTitle=Valmis otsikko
+PredefinedText=Valmis teksti
+SubtotalTextContent=Tekstin sisältö
+TitleNeedDesc=Otsikon luomiseen tarvitaan kelvollinen kuvaus.
+TitleAddedLevelTooHigh=Lisätyn otsikon taso oli liian suuri (otsikko lisättiin tasolle %s).
+TitleEditedLevelTooHigh=Muokatun otsikon taso oli liian suuri (otsikko tallennettiin tasolle %s).
+DeleteSubtotalLine=Poista välisummarivi
+ConfirmDeleteSubtotalLine=Haluatko varmasti poistaa tämän välisummarivin?
+DeleteTitleLine=Poista otsikkorivi
+ConfirmDeleteTitleLine=Haluatko varmasti poistaa tämän otsikkorivin?
+DeleteCorrespondingSubtotalLine=Poistetaanko myös vastaava välisummarivi?
+DeleteBlockLines=Poistetaanko myös tämän otsikon alla olevat tuote-, palvelu- ja otsikkorivit?
+DuplicateBlock=Monista tämä lohko
+ConfirmDuplicateBlock=Haluatko varmasti monistaa tämän lohkon? Kopion otsikkorivien kuvausta muutetaan, jotta se pysyy asiakirjassa yksilöllisenä.
+CollapseBlock=Piilota tämän lohkon rivit
+ExpandBlock=Näytä tämän lohkon rivit
+SubtotalLevel=Taso %s
+SubtotalLineDesc=Rivin kuvaus
+SubtotalLineLevel=Rivin taso
+ShowUPOnPDF=Näytä yksikköhinta PDF:ssä
+ShowTotalExludingVATOnPDF=Näytä veroton summa PDF:ssä
+ForcePageBreak=Pakota sivunvaihto ennen otsikkoa
+NoTitleError=Otsikkorivejä ei ole, tai niillä kaikilla on jo vastaava välisummarivi
+CorrespondingTitleLine=Vastaava otsikkorivi
+SelectVATRate=Valitse ALV-kanta
+EnterRemisePercent=Anna alennusprosentti
+ApplyVATForBlock=Aseta ALV-kanta tälle lohkolle
+ApplyDiscountForBlock=Aseta alennus tälle lohkolle
+TitleUnderSameLevelSTLine=Samantasoisen otsikon on oltava edellisen otsikon välisummarivin alapuolella.
+TitleUnderSameLevelOrGreater=Otsikon on oltava samantasoisen tai ylemmän tason otsikon alla.
+TitleAfterStLineOfSameLevelTitle=Otsikon on oltava edellisen otsikon välisummarivin jälkeen.
+PreviousTitleLevelTooHigh=Edellinen otsikko on vähintään kaksi tasoa siirrettyä riviä ylempänä.
+STLineUnderCorrespondingTitleDesc=Välisummarivin on oltava samantasoisen otsikon alla, jolla on sama kuvaus.
+STLineUnderCorrespondingTitle=Välisummarivin on oltava otsikon alla, jolla on sama taso ja sama kuvaus.
+STLineUnderTitle=Välisummarivin on oltava otsikkonsa alla
+UnsupportedModuleError=Välisummariviä ei voi lisätä moduuliin, jota ei tueta
+CorrespondingTitleNotFound=Vastaavaa otsikkoa ei löytynyt
+TitleLineNotFound=Lohkon otsikkoriviä ei löytynyt
+DuplicateBlockNeedDraft=Lohkon voi monistaa vain asiakirjassa, joka on luonnos
 
 #
 # PDF
 #
-SubtotalOf=Subtotal of %s:
+SubtotalOf=Välisumma: %s
