@@ -3902,7 +3902,7 @@ function left_menu($menu_array_before, $helppagename = '', $notused = '', $menu_
 				if (getDolGlobalString('MAIN_BUGTRACK_ENABLELINK') == 'github') {
 					$bugbaseurl = 'https://github.com/Dolibarr/dolibarr/issues/new?template=bug_report.yml';
 					$bugbaseurl .= "&environment-version=";
-					$bugbaseurl .= urlencode(DOL_VERSION); 
+					$bugbaseurl .= urlencode(DOL_VERSION);
 					$bugbaseurl .= "&environment-php=";
 					$bugbaseurl .= urlencode(php_sapi_name().' '.phpversion());
 					$bugbaseurl .= "&environment-database=";
