@@ -650,6 +650,11 @@ class Users extends DolibarrApi
 			throw new RestException(403, 'Access on this object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		// A non-admin user cannot modify the password of an admin user
+		if (!empty($this->useraccount->admin) && empty(DolibarrApiAccess::$user->admin) && $id != DolibarrApiAccess::$user->id) {
+			throw new RestException(403, 'Password change of an admin user not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
 		$newpassword = $this->useraccount->setPassword($this->useraccount, '');	// This will generate a new password
 		if (is_int($newpassword) && $newpassword < 0) {
 			throw new RestException(500, 'ErrorFailedToSetNewPassword'.$this->useraccount->error);
