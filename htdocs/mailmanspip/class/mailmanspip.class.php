@@ -188,11 +188,11 @@ class MailmanSpip
 					$mdpass = dol_hash($object->pass);
 					$htpass = crypt($object->pass, makesalt());
 
-					$query = "INSERT INTO spip_auteurs (nom, email, login, pass, htpass, alea_futur, statut)";
-					$query .= " VALUES('".$mydb->escape(dolGetFirstLastname($object->firstname, $object->lastname))."', '".$mydb->escape((string) $object->email)."',";
-					$query .= " '".$mydb->escape((string) $object->login)."', '".$mydb->escape($mdpass)."', '".$mydb->escape($htpass)."', FLOOR(32000*RAND()), '1comite')";
+					$sqlInsert = "INSERT INTO spip_auteurs (nom, email, login, pass, htpass, alea_futur, statut)";
+					$sqlInsert .= " VALUES('".$mydb->escape(dolGetFirstLastname($object->firstname, $object->lastname))."', '".$mydb->escape((string) $object->email)."',";
+					$sqlInsert .= " '".$mydb->escape((string) $object->login)."', '".$mydb->escape($mdpass)."', '".$mydb->escape($htpass)."', FLOOR(32000*RAND()), '1comite')";
 
-					$result = $mydb->query($query);
+					$result = $mydb->query($sqlInsert);
 
 					$mydb->close();
 
@@ -231,9 +231,9 @@ class MailmanSpip
 				$mydb = $this->connectSpip();
 
 				if ($mydb) {
-					$query = "DELETE FROM spip_auteurs WHERE login = '".$mydb->escape((string) $object->login)."'";
+					$sqlDelete = "DELETE FROM spip_auteurs WHERE login = '".$mydb->escape((string) $object->login)."'";
 
-					$result = $mydb->query($query);
+					$result = $mydb->query($sqlDelete);
 
 					$mydb->close();
 
@@ -270,9 +270,9 @@ class MailmanSpip
 				$mydb = $this->connectSpip();
 
 				if ($mydb) {
-					$query = "SELECT login FROM spip_auteurs WHERE login = '".$mydb->escape($object->login)."'";
+					$sqlSelect = "SELECT login FROM spip_auteurs WHERE login = '".$mydb->escape($object->login)."'";
 
-					$result = $mydb->query($query);
+					$result = $mydb->query($sqlSelect);
 
 					if ($result) {
 						if ($mydb->num_rows($result)) {
