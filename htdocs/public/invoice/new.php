@@ -186,8 +186,8 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 	$error = 0;
 	$urlback = '';
 
-	$email = (string) GETPOST("email", "aZ09arobase");
-	'@phan-var-force string $email';
+	$email = GETPOST("email", "aZ09arobase");
+	$email = is_string($email) ? $email : '';
 	$firstname = GETPOST("firstname", "aZ09");
 	$lastname = GETPOST("lastname", "aZ09");
 	$societe = GETPOST("societe", "aZ09");
