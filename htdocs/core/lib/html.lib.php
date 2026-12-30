@@ -2933,6 +2933,47 @@ function print_liste_field_titre($name, $file = "", $field = "", $begin = "", $p
 }
 
 /**
+ *	Complete the url parameters of the sort and pagination links of a list with the search criteria used to show the page.
+ *	The search_xxx parameters read with GETPOST() are recorded into $user->lastsearch_values_tmp, so we use this to not lose a
+ *	search criteria that the page forgot to add into $param.
+ *
+ *	@param	string	$param		Url parameters forged by the page (already urlencoded)
+ *	@param	string	$file		Url of the link. Nothing is added if it is not the url of the current page.
+ *	@return	string				Url parameters completed with the missing search criteria
+ */
+function completeListParamWithSearchCriteria($param, $file)
+{
+	global $user;
+
+	$self = empty($_SERVER["PHP_SELF"]) ? '' : $_SERVER["PHP_SELF"];
+	$path = (string) preg_replace('/\?.*$/', '', $file);
+	if (!is_object($user) || empty($user->lastsearch_values_tmp) || !in_array($path, array('', $self, basename($self)))) {
+		return $param;
+	}
+	if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x', 'alpha') || GETPOST('button_removefilter', 'alpha')) {
+		return $param;	// The search criteria have just been removed by the user
+	}
+
+	// Get the key used by GETPOST() to record the search criteria of the page
+	$relativepathstring = (string) preg_replace('/^'.preg_quote(constant('DOL_URL_ROOT'), '/').'/', '', $self);
+	$relativepathstring = (string) preg_replace('/^custom\//', '', ltrim($relativepathstring, '/'));
+	if (empty($user->lastsearch_values_tmp[$relativepathstring])) {
+		return $param;
+	}
+
+	$known = array();
+	parse_str(ltrim($param, '&?'), $known);
+	$missing = array();
+	foreach ($user->lastsearch_values_tmp[$relativepathstring] as $key => $val) {
+		if (strpos($key, 'search_') === 0 && !array_key_exists($key, $known)) {
+			$missing[$key] = $val;
+		}
+	}
+
+	return $param.(empty($missing) ? '' : '&'.http_build_query($missing));
+}
+
+/**
  *	Get title line of an array
  *
  *	@param	?string		$name						Translation key of field to show or complete HTML string to show
@@ -3001,6 +3042,7 @@ function getTitleFieldOfList($name, $thead = 0, $file = "", $field = "", $begin 
 	$tagstart .= '>';
 
 	if (empty($thead) && $field && empty($disablesortlink)) {    // If this is a sort field
+		$moreparam = completeListParamWithSearchCriteria(is_scalar($moreparam) ? (string) $moreparam : '', $file);
 		$options = preg_replace('/sortfield=([a-zA-Z0-9,\s\.]+)/i', '', (is_scalar($moreparam) ? $moreparam : ''));
 		$options = preg_replace('/sortorder=([a-zA-Z0-9,\s\.]+)/i', '', $options);
 		$options = preg_replace('/&+/i', '&', $options);
@@ -3186,6 +3228,7 @@ function print_barre_liste($title, $page, $file, $options = '', $sortfield = '',
 		$subtitle = $tmparray[1];
 	}
 
+	$options = completeListParamWithSearchCriteria((string) $options, $file);
 	$page = (int) $page;
 
 	if ($picto == 'setup') {
