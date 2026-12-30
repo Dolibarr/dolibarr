@@ -525,6 +525,8 @@ class Users extends DolibarrApi
 			throw new RestException(403, 'Update of an admin user not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		$this->useraccount->oldcopy = clone $this->useraccount; // @phan-suppress-current-line PhanTypeMismatchProperty
+
 		foreach ($request_data as $field => $value) {
 			if (in_array($field, array('pass_crypted', 'pass_indatabase', 'pass_indatabase_crypted', 'pass_temp', 'api_key', 'openid'))) {
 				// This properties can't be set/modified with API
