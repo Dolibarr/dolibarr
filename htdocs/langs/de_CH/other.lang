@@ -28,7 +28,6 @@ NewKeyWillBe=Ihr neuer Anmeldeschlüssel für die Software ist
 ForgetIfNothing=Wenn Sie diese Änderung nicht beantragt haben, löschen Sie einfach dieses Mail. Ihre Anmeldedaten sind sicher bei uns aufbewahrt.
 WebsiteSetup=Einstellungen des Webseitenmoduls
 WEBSITE_PAGEURL=URL für Seite
-WEBSITE_TITLE=Titel
 WEBSITE_KEYWORDS=Stichworte
 CloseDialog =Schliessen
 ExternalSiteSetup=Konfigurations-Link auf externe Webseite

@@ -9,7 +9,7 @@ SubTotalModuleDesc=Zwischensumme und Titelzeilen für bestimmte Dokumente
 #
 SubtotalSetup=Konfiguration für Modul Subtotal
 MaxSubtotalLevel=Maximale Anzahl Ebenen
-SubtotalLineBackColor=Hintergrundfarbe der Zeilen in Ebene  %s
+SubtotalLineBackColor=Hintergrundfarbe der Zeilen in Ebene %s
 NotSupportedByAllPDF=Funktioniert mit neueren PDFs, aber nicht mit älteren %s
 SubtotalsPredefinedTitles=Vordefinierte Titel für Zwischensummen
 SubtotalsPredefinedTexts=Vordefinierte Texte für Zwischensummen
@@ -32,6 +32,11 @@ ConfirmDeleteSubtotalLine=Sind Sie sicher, dass Sie diese Zwischensummenzeile l�
 DeleteTitleLine=Titelzeile löschen
 ConfirmDeleteTitleLine=Sind Sie sicher, dass Sie diese Titelzeile löschen möchten?
 DeleteCorrespondingSubtotalLine=Zugehörige Zwischensummenzeile löschen?
+DeleteBlockLines=Auch die Produkt-/Leistungs-/Titelzeilen unter diesem Titel löschen?
+DuplicateBlock=Diesen Block duplizieren
+ConfirmDuplicateBlock=Möchten Sie diesen Block wirklich duplizieren? Die Beschreibung der Titelzeilen der Kopie wird geändert, damit sie im Dokument eindeutig bleibt.
+CollapseBlock=Zeilen dieses Blocks ausblenden
+ExpandBlock=Zeilen dieses Blocks einblenden
 SubtotalLevel=Ebene %s
 SubtotalLineDesc=Beschreibung der Zeile
 SubtotalLineLevel=Ebene der Zeile
@@ -53,6 +58,8 @@ STLineUnderCorrespondingTitle=Die Zwischensummenzeile muss unter einem Titel auf
 STLineUnderTitle=Die Zwischensummenzeile muss unterhalb von ihrem Titel stehen
 UnsupportedModuleError=Sie können keine Zwischensummenzeile in einem nicht unterstützten Modul hinzufügen.
 CorrespondingTitleNotFound=Der zugehörige Titel wurde nicht gefunden
+TitleLineNotFound=Die Titelzeile des Blocks wurde nicht gefunden
+DuplicateBlockNeedDraft=Nur in einem Entwurf kann ein Block dupliziert werden
 
 #
 # PDF
