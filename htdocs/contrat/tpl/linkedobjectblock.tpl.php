@@ -66,7 +66,7 @@ foreach ($linkedObjectBlock as $key => $objectlink) {
 <tr class="<?php echo $trclass; ?>">
 	<td><?php echo $langs->trans("Contract"); ?></td>
 	<td class="nowraponall"><?php echo $objectlink->getNomUrl(1); ?></td>
-	<td class="nopaddingtopimp nopaddingbottomimp tdoverflowmax150"><?php echo $refWithThirdparty; ?></td>
+	<td class="nopaddingtopimp nopaddingbottomimp tdoverflowmax125"><?php echo $refWithThirdparty; ?></td>
 	<td class="center"><?php echo dol_print_date($objectlink->date_contrat, 'day'); ?></td>
 	<td class="nowraponall right"><?php
 	// Price of contract is not shown by default because a contract is a list of service with
