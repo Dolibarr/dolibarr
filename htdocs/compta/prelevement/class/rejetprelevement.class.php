@@ -168,10 +168,17 @@ class RejetPrelevement
 		$sql = " UPDATE ".MAIN_DB_PREFIX."prelevement_lignes ";
 		$sql .= " SET statut = 3";
 		$sql .= " WHERE rowid = ".((int) $id);
+		$sql .= " AND statut <> 3";
 
-		if (!$this->db->query($sql)) {
+		$resql = $this->db->query($sql);
+		if (!$resql) {
 			dol_syslog("RejetPrelevement::create Erreur 5");
 			$error++;
+		} elseif ($this->db->affected_rows($resql) != 1) {
+			// Line already refused (form sent twice): the payment must not be reversed twice
+			dol_syslog("RejetPrelevement::create line ".$id." is already refused, nothing done", LOG_WARNING);
+			$this->db->rollback();
+			return -2;
 		}
 
 		$num = count($facs);
