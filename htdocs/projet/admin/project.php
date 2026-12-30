@@ -144,8 +144,8 @@ if ($action == 'updateMaskTask') {
 } elseif ($action == 'specimentask') {
 	$modele = GETPOST('module', 'alpha');
 
-	$project = new Project($db);
-	$project->initAsSpecimen();
+	$task = new Task($db);
+	$task->initAsSpecimen();
 
 	// Search template files
 	$file = '';
@@ -166,7 +166,7 @@ if ($action == 'updateMaskTask') {
 		'@phan-var-force ModelePDFTask $module';
 		/** @var ModelePDFTask $module */
 
-		if ($module->write_file($project, $langs) > 0) {
+		if ($module->write_file($task, $langs) > 0) {
 			header("Location: ".DOL_URL_ROOT."/document.php?modulepart=project_task&file=SPECIMEN.pdf");
 			return;
 		} else {

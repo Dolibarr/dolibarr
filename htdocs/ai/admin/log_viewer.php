@@ -99,12 +99,15 @@ $arrayfields = array(
 	'l.provider' => array('label' => 'Provider', 'checked' => '1', 'enabled' => '1', 'position' => 50),
 	'l.execution_time' => array('label' => 'Time', 'checked' => '1', 'enabled' => '1', 'position' => 60),
 	'l.tokens_output' => array('label' => 'Tokens', 'checked' => '1', 'enabled' => '1', 'position' => 70, 'help' => 'input / output (thinking included)'),
-	'cost' => array('label' => 'Cost', 'checked' => '1', 'enabled' => '1', 'position' => 80),
+	'cost' => array('label' => 'Cost', 'checked' => '0', 'enabled' => '1', 'position' => 80),
 	'l.status' => array('label' => 'Status', 'checked' => '1', 'enabled' => '1', 'position' => 90),
 );
 // Add hook to complete $arrayfield
 $parameters = array('arrayfields' => &$arrayfields);
 $reshook = $hookmanager->executeHooks('completeArrayFields', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
+
+// Change position of fields in arrayfield and object
+include DOL_DOCUMENT_ROOT.'/core/tpl/arrayfield_object_position_fields.tpl.php';
 
 $arrayfields = dol_sort_array($arrayfields, 'position');
 
@@ -286,31 +289,6 @@ if (!getDolGlobalInt('MAIN_DISABLE_FULL_SCANLIST')) {
 	$db->free($resql);
 }
 
-// Token/cost totals over the SAME filter (not only the displayed page),
-// grouped by model so the cost uses each model's own configured price.
-$totIn = 0;
-$totOut = 0;
-$totCost = 0.0;
-$costComplete = true;
-$sqlforsum = preg_replace('/^'.preg_quote($sqlfields, '/').'/', 'SELECT l.model, SUM(l.tokens_input) as tin, SUM(l.tokens_output) as tout', $sql);
-$sqlforsum .= " GROUP BY l.model";
-$resql = $db->query($sqlforsum);
-if ($resql) {
-	while ($sumrow = $db->fetch_object($resql)) {
-		$totIn += (int) $sumrow->tin;
-		$totOut += (int) $sumrow->tout;
-		$price = aiModelPrice((string) $sumrow->model);
-		if ($price) {
-			$totCost += ((int) $sumrow->tin * $price['in'] + (int) $sumrow->tout * $price['out']) / 1000000;
-		} elseif ((int) $sumrow->tin + (int) $sumrow->tout > 0) {
-			$costComplete = false;	// tokens exist for a model without a configured price
-		}
-	}
-	$db->free($resql);
-} else {
-	dol_print_error($db);
-}
-
 // Complete request and execute it with limit
 $sql .= $db->order($sortfield, $sortorder);
 if ($limit) {
@@ -439,16 +417,6 @@ $objecttmp = new AiRequestLog($db);
 $trackid = '';
 include DOL_DOCUMENT_ROOT.'/core/tpl/massactions_pre.tpl.php';
 
-// Filtered totals: tokens and, when prices are configured, the exact cost
-// (each model's tokens priced with its own AI_MODEL_PRICES_JSON entry).
-if ($totIn + $totOut > 0) {
-	print '<div class="opacitymedium paddingbottom">';
-	print $langs->trans("Total").': '.price($totIn, 0, $langs, 0, 0, 0).' in / '.price($totOut, 0, $langs, 0, 0, 0).' out';
-	print ' &nbsp;&mdash;&nbsp; '.price($totCost, 0, $langs, 1, -1, 4).($costComplete ? '' : ' (+ '.$langs->trans("Unknown").')');
-	print ' &nbsp;<span title="AI_MODEL_PRICES_JSON, price per 1M tokens, e.g. {&quot;gemini-2.5-flash&quot;:{&quot;in&quot;:0.30,&quot;out&quot;:2.50},&quot;default&quot;:{&quot;in&quot;:1,&quot;out&quot;:3}}">'.img_info('').'</span>';
-	print '</div>';
-}
-
 $moreforfilter = '';
 
 $parameters = array();
@@ -466,7 +434,7 @@ if (!empty($moreforfilter)) {
 }
 
 $varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
-$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column);  // This also change content of $arrayfields with user setup
+$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column, 1);  // This also change content of $arrayfields with user setup
 $selectedfields = $htmlofselectarray;
 $selectedfields .= (count($arrayofmassactions) ? $form->showCheckAddButtons('checkforselect', 1) : '');
 
@@ -483,53 +451,61 @@ if ($conf->main_checkbox_left_column) {
 	print $searchpicto;
 	print '</td>';
 }
-// Date
-if (!empty($arrayfields['l.date_request']['checked'])) {
-	print '<td class="liste_titre center">';
-	print '<div class="nowrap">';
-	print $form->selectDate($search_date_start ? $search_date_start : '', 'search_date_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From'), 'tzuserrel');
-	print '</div>';
-	print '<div class="nowrap">';
-	print $form->selectDate($search_date_end ? $search_date_end : '', 'search_date_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to'), 'tzuserrel');
-	print '</div>';
-	print '</td>';
-}
-// User
-if (!empty($arrayfields['u.login']['checked'])) {
-	print '<td class="liste_titre"><input type="text" class="flat maxwidth100" name="search_user" value="'.dolPrintHTMLForAttribute($search_user).'"></td>';
-}
-// Query
-if (!empty($arrayfields['l.query_text']['checked'])) {
-	print '<td class="liste_titre"><input type="text" class="flat maxwidth150" name="search_query" value="'.dolPrintHTMLForAttribute($search_query).'"></td>';
-}
-// Tool
-if (!empty($arrayfields['l.tool_name']['checked'])) {
-	print '<td class="liste_titre"><input type="text" class="flat maxwidth100" name="search_tool" value="'.dolPrintHTMLForAttribute($search_tool).'"></td>';
-}
-// Provider
-if (!empty($arrayfields['l.provider']['checked'])) {
-	print '<td class="liste_titre"><input type="text" class="flat maxwidth100" name="search_provider" value="'.dolPrintHTMLForAttribute($search_provider).'"></td>';
-}
-// Time
-if (!empty($arrayfields['l.execution_time']['checked'])) {
-	print '<td class="liste_titre center nowraponall">';
-	print '<input type="text" class="flat width40" name="search_time_min" value="'.dolPrintHTMLForAttribute($search_time_min).'" placeholder="'.dolPrintHTMLForAttribute($langs->transnoentitiesnoconv('Min')).'">';
-	print '<input type="text" class="flat width40" name="search_time_max" value="'.dolPrintHTMLForAttribute($search_time_max).'" placeholder="'.dolPrintHTMLForAttribute($langs->transnoentitiesnoconv('Max')).'">';
-	print '</td>';
-}
-// Tokens and Cost columns carry no filter
-if (!empty($arrayfields['l.tokens_output']['checked'])) {
-	print '<td class="liste_titre"></td>';
-}
-if (!empty($arrayfields['cost']['checked'])) {
-	print '<td class="liste_titre"></td>';
-}
-// Status
-if (!empty($arrayfields['l.status']['checked'])) {
-	print '<td class="liste_titre center parentonrightofpage">';
-	$arrayofstatus = array('success' => $langs->trans("Success"), 'confirm' => $langs->trans("Confirm"), 'error' => $langs->trans("Error"));
-	print $form->selectarray('search_status', $arrayofstatus, $search_status, 1, 0, 0, '', 0, 0, 0, '', 'maxwidth100 search_status width100 onrightofpage', 1);
-	print '</td>';
+// Fields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $key => $val) {
+	if (empty($val['checked'])) {
+		continue;
+	}
+	switch ($key) {
+		// Date
+		case 'l.date_request':
+			print '<td class="liste_titre center">';
+			print '<div class="nowrap">';
+			print $form->selectDate($search_date_start ? $search_date_start : '', 'search_date_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From'), 'tzuserrel');
+			print '</div>';
+			print '<div class="nowrap">';
+			print $form->selectDate($search_date_end ? $search_date_end : '', 'search_date_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to'), 'tzuserrel');
+			print '</div>';
+			print '</td>';
+			break;
+		// User
+		case 'u.login':
+			print '<td class="liste_titre"><input type="text" class="flat maxwidth100" name="search_user" value="'.dolPrintHTMLForAttribute($search_user).'"></td>';
+			break;
+		// Query
+		case 'l.query_text':
+			print '<td class="liste_titre"><input type="text" class="flat maxwidth150" name="search_query" value="'.dolPrintHTMLForAttribute($search_query).'"></td>';
+			break;
+		// Tool
+		case 'l.tool_name':
+			print '<td class="liste_titre"><input type="text" class="flat maxwidth100" name="search_tool" value="'.dolPrintHTMLForAttribute($search_tool).'"></td>';
+			break;
+		// Provider
+		case 'l.provider':
+			print '<td class="liste_titre"><input type="text" class="flat maxwidth100" name="search_provider" value="'.dolPrintHTMLForAttribute($search_provider).'"></td>';
+			break;
+		// Time
+		case 'l.execution_time':
+			print '<td class="liste_titre center nowraponall">';
+			print '<input type="text" class="flat width40" name="search_time_min" value="'.dolPrintHTMLForAttribute($search_time_min).'" placeholder="'.dolPrintHTMLForAttribute($langs->transnoentitiesnoconv('Min')).'">';
+			print '<input type="text" class="flat width40" name="search_time_max" value="'.dolPrintHTMLForAttribute($search_time_max).'" placeholder="'.dolPrintHTMLForAttribute($langs->transnoentitiesnoconv('Max')).'">';
+			print '</td>';
+			break;
+		// Tokens and Cost columns carry no filter
+		case 'l.tokens_output':
+			print '<td class="liste_titre"></td>';
+			break;
+		case 'cost':
+			print '<td class="liste_titre"></td>';
+			break;
+		// Status
+		case 'l.status':
+			print '<td class="liste_titre center parentonrightofpage">';
+			$arrayofstatus = array('success' => $langs->trans("Success"), 'confirm' => $langs->trans("Confirm"), 'error' => $langs->trans("Error"));
+			print $form->selectarray('search_status', $arrayofstatus, $search_status, 1, 0, 0, '', 0, 0, 0, '', 'maxwidth100 search_status width100 onrightofpage', 1);
+			print '</td>';
+			break;
+	}
 }
 // Fields from hook
 $parameters = array('arrayfields' => $arrayfields);
@@ -557,41 +533,49 @@ if ($conf->main_checkbox_left_column) {
 	print getTitleFieldOfList($selectedfields, 0, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ')."\n";
 	$totalarray['nbfield']++;
 }
-if (!empty($arrayfields['l.date_request']['checked'])) {
-	print_liste_field_titre($arrayfields['l.date_request']['label'], $_SERVER["PHP_SELF"], "l.date_request", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['u.login']['checked'])) {
-	print_liste_field_titre($arrayfields['u.login']['label'], $_SERVER["PHP_SELF"], "u.login", "", $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['l.query_text']['checked'])) {
-	print_liste_field_titre($arrayfields['l.query_text']['label'], $_SERVER["PHP_SELF"], "l.query_text", "", $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['l.tool_name']['checked'])) {
-	print_liste_field_titre($arrayfields['l.tool_name']['label'], $_SERVER["PHP_SELF"], "l.tool_name", "", $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['l.provider']['checked'])) {
-	print_liste_field_titre($arrayfields['l.provider']['label'], $_SERVER["PHP_SELF"], "l.provider", "", $param, '', $sortfield, $sortorder);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['l.execution_time']['checked'])) {
-	print_liste_field_titre($arrayfields['l.execution_time']['label'], $_SERVER["PHP_SELF"], "l.execution_time", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['l.tokens_output']['checked'])) {
-	print_liste_field_titre($arrayfields['l.tokens_output']['label'], $_SERVER["PHP_SELF"], "l.tokens_output", "", $param, '', $sortfield, $sortorder, 'center ', $arrayfields['l.tokens_output']['help']);
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['cost']['checked'])) {
-	print_liste_field_titre($arrayfields['cost']['label'], $_SERVER["PHP_SELF"], "", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
-}
-if (!empty($arrayfields['l.status']['checked'])) {
-	print_liste_field_titre($arrayfields['l.status']['label'], $_SERVER["PHP_SELF"], "l.status", "", $param, '', $sortfield, $sortorder, 'center ');
-	$totalarray['nbfield']++;
+// Fields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $key => $val) {
+	if (empty($val['checked'])) {
+		continue;
+	}
+	switch ($key) {
+		case 'l.date_request':
+			print_liste_field_titre($arrayfields['l.date_request']['label'], $_SERVER["PHP_SELF"], "l.date_request", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'u.login':
+			print_liste_field_titre($arrayfields['u.login']['label'], $_SERVER["PHP_SELF"], "u.login", "", $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'l.query_text':
+			print_liste_field_titre($arrayfields['l.query_text']['label'], $_SERVER["PHP_SELF"], "l.query_text", "", $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'l.tool_name':
+			print_liste_field_titre($arrayfields['l.tool_name']['label'], $_SERVER["PHP_SELF"], "l.tool_name", "", $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'l.provider':
+			print_liste_field_titre($arrayfields['l.provider']['label'], $_SERVER["PHP_SELF"], "l.provider", "", $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'l.execution_time':
+			print_liste_field_titre($arrayfields['l.execution_time']['label'], $_SERVER["PHP_SELF"], "l.execution_time", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'l.tokens_output':
+			print_liste_field_titre($arrayfields['l.tokens_output']['label'], $_SERVER["PHP_SELF"], "l.tokens_output", "", $param, '', $sortfield, $sortorder, 'center ', $arrayfields['l.tokens_output']['help']);
+			$totalarray['nbfield']++;
+			break;
+		case 'cost':
+			print_liste_field_titre($arrayfields['cost']['label'], $_SERVER["PHP_SELF"], "", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'l.status':
+			print_liste_field_titre($arrayfields['l.status']['label'], $_SERVER["PHP_SELF"], "l.status", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+	}
 }
 // Hook fields
 $parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder, 'totalarray' => &$totalarray);
@@ -614,6 +598,7 @@ $i = 0;
 $savnbfield = $totalarray['nbfield'];
 $totalarray = array();
 $totalarray['nbfield'] = 0;
+$pagetotals = array('in' => 0, 'out' => 0, 'cost' => 0.0, 'complete' => true);	// Totals of the displayed page
 $imaxinloop = ($limit ? min($num, $limit) : $num);
 while ($i < $imaxinloop) {
 	$obj = $db->fetch_object($resql);
@@ -640,94 +625,107 @@ while ($i < $imaxinloop) {
 		}
 	}
 
-	// Date
-	if (!empty($arrayfields['l.date_request']['checked'])) {
-		print '<td class="center nowraponall">'.dol_print_date($db->jdate($obj->date_request), 'dayhour', 'tzuserrel').'</td>';
-		if (!$i) {
-			$totalarray['nbfield']++;
-		}
+	$hasusage = (isset($obj->tokens_input) || isset($obj->tokens_output));	// The provider reported usage
+	$price = ($hasusage ? aiModelPrice((string) $obj->model) : null);
+	$cost = ($price ? ((int) $obj->tokens_input * $price['in'] + (int) $obj->tokens_output * $price['out']) / 1000000 : 0);
+
+	$pagetotals['in'] += (int) $obj->tokens_input;
+	$pagetotals['out'] += (int) $obj->tokens_output;
+	$pagetotals['cost'] += $cost;
+	if (!$price && (int) $obj->tokens_input + (int) $obj->tokens_output > 0) {
+		$pagetotals['complete'] = false;	// tokens exist for a model without a configured price
 	}
 
-	// User
-	if (!empty($arrayfields['u.login']['checked'])) {
-		print '<td class="tdoverflowmax150">'.($obj->login ? dolPrintLabel($obj->login) : $langs->trans("Unknown")).'</td>';
-		if (!$i) {
-			$totalarray['nbfield']++;
+	// Fields with position ordered by user setup (fields of hooks are output after)
+	foreach ($arrayfields as $key => $val) {
+		if (empty($val['checked'])) {
+			continue;
 		}
-	}
-
-	// Query
-	if (!empty($arrayfields['l.query_text']['checked'])) {
-		print '<td title="'.dolPrintHTMLForAttribute((string) $obj->query_text).'">'.dolPrintLabel(dol_trunc((string) $obj->query_text, 60)).'</td>';
-		if (!$i) {
-			$totalarray['nbfield']++;
-		}
-	}
-
-	// Tool
-	if (!empty($arrayfields['l.tool_name']['checked'])) {
-		print '<td class="tdoverflowmax150">'.dolPrintLabel((string) $obj->tool_name).'</td>';
-		if (!$i) {
-			$totalarray['nbfield']++;
-		}
-	}
-
-	// Provider
-	if (!empty($arrayfields['l.provider']['checked'])) {
-		print '<td class="tdoverflowmax150">'.dolPrintLabel((string) $obj->provider).'</td>';
-		if (!$i) {
-			$totalarray['nbfield']++;
-		}
-	}
-
-	// Time
-	if (!empty($arrayfields['l.execution_time']['checked'])) {
-		print '<td class="center nowraponall'.($obj->execution_time > 5 ? ' error' : '').'">'.round((float) $obj->execution_time, 2).'s</td>';
-		if (!$i) {
-			$totalarray['nbfield']++;
-		}
-	}
-
-	// Tokens (input / output) and cost, when the provider reported usage
-	$hasusage = (isset($obj->tokens_input) || isset($obj->tokens_output));
-	if (!empty($arrayfields['l.tokens_output']['checked'])) {
-		if ($hasusage) {
-			print '<td class="center nowraponall" title="'.dolPrintHTMLForAttribute((string) $obj->model).'">'.((int) $obj->tokens_input).' / '.((int) $obj->tokens_output).'</td>';
-		} else {
-			print '<td class="center opacitymedium">-</td>';
-		}
-		if (!$i) {
-			$totalarray['nbfield']++;
-		}
-	}
-	if (!empty($arrayfields['cost']['checked'])) {
-		$price = ($hasusage ? aiModelPrice((string) $obj->model) : null);
-		if ($price) {
-			$cost = ((int) $obj->tokens_input * $price['in'] + (int) $obj->tokens_output * $price['out']) / 1000000;
-			print '<td class="center nowraponall">'.price($cost, 0, $langs, 1, -1, 4).'</td>';
-		} else {
-			print '<td class="center opacitymedium">-</td>';
-		}
-		if (!$i) {
-			$totalarray['nbfield']++;
-		}
-	}
-
-	// Status
-	if (!empty($arrayfields['l.status']['checked'])) {
-		$badge = 'badge-status0';
-		if ($obj->status == $langs->transnoentitiesnoconv("Success")) {
-			$badge = 'badge-status4'; // Green
-		}
-		if ($obj->status == $langs->transnoentitiesnoconv("Confirm")) {
-			$badge = 'badge-status3'; // Yellow
-		}
-		if ($obj->status == $langs->transnoentitiesnoconv('Error')) {
-			$badge = 'badge-status8'; // Red
-		}
-		print '<td class="center"><span class="badge '.$badge.'">'.dolPrintLabel((string) $obj->status).'</span></td>';
-		if (!$i) {
-			$totalarray['nbfield']++;
+		switch ($key) {
+			// Date
+			case 'l.date_request':
+				print '<td class="center nowraponall">'.dol_print_date($db->jdate($obj->date_request), 'dayhour', 'tzuserrel').'</td>';
+				if (!$i) {
+					$totalarray['nbfield']++;
+				}
+				break;
+			// User
+			case 'u.login':
+				print '<td class="tdoverflowmax150">'.($obj->login ? dolPrintLabel($obj->login) : $langs->trans("Unknown")).'</td>';
+				if (!$i) {
+					$totalarray['nbfield']++;
+				}
+				break;
+			// Query
+			case 'l.query_text':
+				print '<td class="flat maxwidth250imp" title="'.dolPrintHTMLForAttribute((string) $obj->query_text).'">';
+				print '<div class="small lineheightsmall twolinesmax-normallineheight">'.dolPrintLabel(dol_trunc((string) $obj->query_text, 200)).'</div>';
+				print '</td>';
+				if (!$i) {
+					$totalarray['nbfield']++;
+				}
+				break;
+			// Tool
+			case 'l.tool_name':
+				print '<td class="tdoverflowmax150">'.dolPrintLabel((string) $obj->tool_name).'</td>';
+				if (!$i) {
+					$totalarray['nbfield']++;
+				}
+				break;
+			// Provider
+			case 'l.provider':
+				print '<td class="tdoverflowmax150">'.dolPrintLabel((string) $obj->provider).'</td>';
+				if (!$i) {
+					$totalarray['nbfield']++;
+				}
+				break;
+			// Time
+			case 'l.execution_time':
+				print '<td class="center nowraponall'.($obj->execution_time > 5 ? ' error' : '').'">'.round((float) $obj->execution_time, 2).'s</td>';
+				if (!$i) {
+					$totalarray['nbfield']++;
+				}
+				break;
+			// Tokens (input / output) and cost, when the provider reported usage
+			case 'l.tokens_output':
+				if ($hasusage) {
+					print '<td class="center nowraponall" title="'.dolPrintHTMLForAttribute((string) $obj->model).'">'.((int) $obj->tokens_input).' / '.((int) $obj->tokens_output).'</td>';
+				} else {
+					print '<td class="center opacitymedium">-</td>';
+				}
+				if (!$i) {
+					$totalarray['nbfield']++;
+					$totalarray['pos'][$totalarray['nbfield']] = 'l.tokens_output';
+				}
+				break;
+			case 'cost':
+				if ($price) {
+					print '<td class="center nowraponall">'.price($cost, 0, $langs, 1, -1, 4).'</td>';
+				} else {
+					print '<td class="center opacitymedium">-</td>';
+				}
+				if (!$i) {
+					$totalarray['nbfield']++;
+					$totalarray['pos'][$totalarray['nbfield']] = 'cost';
+				}
+				break;
+			// Status
+			case 'l.status':
+				$badge = 'badge-status0';
+				if ($obj->status == $langs->transnoentitiesnoconv("Success")) {
+					$badge = 'badge-status4'; // Green
+				}
+				if ($obj->status == $langs->transnoentitiesnoconv("Confirm")) {
+					$badge = 'badge-status3'; // Yellow
+				}
+				if ($obj->status == $langs->transnoentitiesnoconv('Error')) {
+					$badge = 'badge-status8'; // Red
+				}
+				print '<td class="center"><span class="badge '.$badge.'">'.dolPrintLabel((string) $obj->status).'</span></td>';
+				if (!$i) {
+					$totalarray['nbfield']++;
+				}
+				break;
 		}
 	}
 
@@ -768,6 +766,31 @@ while ($i < $imaxinloop) {
 	print '</tr>'."\n";
 
 	$i++;
+}
+
+// Show total line of page. We do not use list_print_total.tpl.php because it can't show 2 values (input / output) in a cell.
+if (!empty($totalarray['pos'])) {
+	$totallabel = $langs->trans("Total");
+	if (($limit && $num > $limit) || $offset > 0) {
+		$totallabel = $form->textwithpicto($totallabel, $langs->transnoentitiesnoconv("Totalforthispage"));
+	}
+	$htmltooltip = 'AI_MODEL_PRICES_JSON, price per 1M tokens, e.g. {"gemini-2.5-flash":{"in":0.30,"out":2.50},"default":{"in":1,"out":3}}';
+
+	print '<tr class="liste_total">';
+	for ($j = 1; $j <= $totalarray['nbfield']; $j++) {
+		$fieldfortotal = empty($totalarray['pos'][$j]) ? '' : $totalarray['pos'][$j];
+		if ($fieldfortotal == 'l.tokens_output') {
+			print '<td class="center nowraponall">'.price($pagetotals['in'], 0, $langs, 0, 0, 0).' / '.price($pagetotals['out'], 0, $langs, 0, 0, 0).'</td>';
+		} elseif ($fieldfortotal == 'cost') {
+			print '<td class="center nowraponall">'.price($pagetotals['cost'], 0, $langs, 1, -1, 4).($pagetotals['complete'] ? '' : ' (+ '.$langs->trans("Unknown").')');
+			print ' <span title="'.dolPrintHTMLForAttribute($htmltooltip).'">'.img_info('').'</span></td>';
+		} elseif ($j == 1) {
+			print '<td>'.$totallabel.'</td>';
+		} else {
+			print '<td></td>';
+		}
+	}
+	print '</tr>'."\n";
 }
 
 // If no record found
