@@ -51,7 +51,7 @@ $resql = $this->db->query($sql);
 if ($resql) {    // This can fail when class is used on old database (during migration for example)
 	while ($obj = $this->db->fetch_object($resql)) {
 		// Security: do not offer into the export the extrafields hidden for the current user
-		if (!$extrafieldsforexport->isExtraFieldVisible($obj->name, $keyforselect)) {
+		if (!$extrafieldsforexport->isExtraFieldVisible($obj->name, $keyforselect)) { // @phan-suppress-current-line PhanPluginSuspiciousParamOrder
 			continue;
 		}
 		$fieldname = $keyforaliasextra.'.'.$obj->name;
