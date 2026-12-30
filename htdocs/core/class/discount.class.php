@@ -546,7 +546,7 @@ class DiscountAbsolute extends CommonObject
 	 *	@param		int		$rowidline		Invoice line id (To use discount into invoice lines)
 	 *	@param		int		$rowidinvoice	Invoice id (To use discount as a credit note to reduce payment of invoice)
 	 *  @param      int		$notrigger		0 = launch triggers after, 1 = disable triggers
-	 *	@return		int<-3,1>				Return integer <0 if KO, >0 if OK
+	 *	@return		int<-4,1>				Return integer <0 if KO, >0 if OK
 	 */
 	public function link_to_invoice($rowidline, $rowidinvoice, $notrigger = 0)
 	{
