@@ -80,7 +80,7 @@ class ToolApiBridge extends McpTool
 	 * and 'combines' (object found => keys) when another object plus one of these words names it ("pedidos de proveedores").
 	 * With these words, 'element' (the element of its card, as sent in the page context) keeps its tools while that card is open,
 	 * and 'fields' (CONTACT_FIELDS) gives its tools to a query that names only these fields (aiQueryFieldObjects()).
-	 * Its 'label' names it in the catalog of objects the model asks the tools of (aiToolsCatalog()).
+	 * Its 'label' names it in the catalog of objects the model asks the tools of (aiToolsCatalog()), even without these words.
 	 */
 	const ENDPOINT_CATEGORIES = array(
 		'thirdparties' => array('thirdparty', 'billing', 'commercial'),
@@ -4058,6 +4058,7 @@ class ToolApiBridge extends McpTool
 				if ($def) {
 					$def['categories'] = self::ENDPOINT_CATEGORIES[$key] ?? array('billing', 'commercial', 'thirdparty', 'stock', 'project', 'reporting');
 					$def['objects'] = array($key);
+					$def['objectlabel'] = (string) $ep['label'];
 					$words = array_intersect_key($this->enrichments[$key], array_flip(array('langs', 'keys', 'synonyms', 'combines')));
 					if (!empty($words)) {
 						$def['vocabulary'] = array($key => $words + array_intersect_key($this->enrichments[$key], array('element' => 1, 'fields' => 1, 'label' => 1)));

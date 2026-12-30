@@ -25,6 +25,7 @@
 global $conf, $user, $langs, $db;
 require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
 require_once dirname(__FILE__).'/../../htdocs/ai/lib/ai.lib.php';
+require_once dirname(__FILE__).'/../../htdocs/ai/class/llmadapter.class.php';
 require_once dirname(__FILE__).'/../../htdocs/ai/class/mcptool.class.php';
 require_once dirname(__FILE__).'/../../htdocs/ai/tools/api_bridge.class.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
@@ -56,6 +57,21 @@ class AiLibTest extends CommonClassTest
 		$this->assertSame('', getAiReasoningEffort('custom'));
 
 		unset($conf->global->AI_API_CUSTOM_REASONING_EFFORT);
+	}
+
+	/**
+	 * The error of a provider must be detected whatever its format, to be shown to the user
+	 *
+	 * @return void
+	 */
+	public function testExtractErrorMessage()
+	{
+		$this->assertSame('Invalid API Key (HTTP 401)', UniversalLLMAdapter::extractErrorMessage(array('detail' => 'Invalid API Key'), 401), 'Mistral, bad API key');
+		$this->assertSame('[{"msg":"Field required"}] (HTTP 422)', UniversalLLMAdapter::extractErrorMessage(array('detail' => array(array('msg' => 'Field required'))), 422));
+		$this->assertSame('Bad key', UniversalLLMAdapter::extractErrorMessage(array('error' => array('message' => 'Bad key')), 401));
+		$this->assertSame('Not found', UniversalLLMAdapter::extractErrorMessage(array('error' => 'Not found'), 404));
+		$this->assertSame('Invalid model', UniversalLLMAdapter::extractErrorMessage(array('object' => 'error', 'message' => 'Invalid model'), 400));
+		$this->assertNull(UniversalLLMAdapter::extractErrorMessage(array('choices' => array(), 'error' => null), 200));
 	}
 
 	/**
@@ -521,13 +537,19 @@ class AiLibTest extends CommonClassTest
 		$thirdpartyTools = filterToolsByObjects($bridge->getDefinitions(), array('thirdparties'), array());
 		$catalog = aiToolsCatalog($thirdpartyTools);
 		$lines = explode("\n", $catalog);
-		$this->assertCount(count(getAiToolsVocabulary($thirdpartyTools)), $lines, 'One line per object');
+		$this->assertCount(count(aiToolsCatalogObjects($thirdpartyTools)), $lines, 'One line per object');
 		$this->assertContains('thirdparties: third parties (customers, prospects, suppliers)', $lines);
 		$this->assertStringNotContainsString('invoices', $catalog, 'Only the objects of the tools given');
 
 		$moduleTool = array('name' => 'api_trainings_list', 'objects' => array('trainings'), 'vocabulary' => array('trainings' => array('keys' => array('Training'))));
 		$this->assertSame('trainings', aiToolsCatalog(array($moduleTool)), 'An object without label is listed by its key');
 		$this->assertSame('', aiToolsCatalog(array(array('name' => 'navigate_to_page'))));
+
+		// Endpoint of an external module that gives no word naming its object
+		$externalTool = array('name' => 'api_clinic_patients_list', 'objects' => array('clinic'), 'objectlabel' => 'patients of the clinic', 'categories' => array('thirdparty'));
+		$this->assertSame("trainings\nclinic: patients of the clinic", aiToolsCatalog(array($externalTool, $moduleTool)), 'An object without words is listed too');
+		$this->assertSame(array('clinic'), aiLoadToolsObjects(array('clinic'), array($externalTool, $moduleTool), false), 'The model may ask its tools');
+		$this->assertSame(array($externalTool), filterToolsByObjects(array($externalTool, $moduleTool), array('clinic'), array()), 'Its tools are sent once asked');
 
 		$prompt = aiToolsCatalogPrompt($thirdpartyTools);
 		$this->assertStringContainsString('load_tools', $prompt);

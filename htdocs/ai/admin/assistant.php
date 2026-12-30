@@ -389,12 +389,15 @@ if ($aiassistantenabled) {
 	print '</tr>';
 
 	// API tools in the palette of the chat input (the palette itself is always on)
+	// Hidden option AI_PALETTE_API_TOOLS (off by default)
+	/*
 	print '<tr class="oddeven">';
 	print '<td>' . $form->textwithpicto($langs->trans("AIPaletteApiTools"), $langs->trans("AIPaletteApiToolsHelp")) . '</td>';
 	print '<td>';
 	print ajax_constantonoff('AI_PALETTE_API_TOOLS');
 	print '</td>';
 	print '</tr>';
+	*/
 
 	// Logging
 	print '<tr class="oddeven">';
