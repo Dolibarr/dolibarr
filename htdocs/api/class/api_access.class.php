@@ -250,7 +250,12 @@ class DolibarrApiAccess implements iAuthenticate
 					if ($token_entity > 0 && $conf->entity != $token_entity) {
 						throw new RestException(401, "functions_isallowed::check_user_api_key Authentication KO for '".$login."': Token not valid (may be a typo or a wrong entity)");
 					}
-				} elseif ($nbrows > 1) {
+
+					// Check the entity of the token owner, so a token recorded on another entity
+					// can not authenticate a namesake of its owner in the requested entity
+					if ($userentity > 0 && $conf->entity != $userentity) {
+						throw new RestException(401, "functions_isallowed::check_user_api_key Authentication KO for '".$login."': Token owner does not belong to the requested entity");
+					}				} elseif ($nbrows > 1) {
 					throw new RestException(503, 'Error when fetching user api_key : More than 1 user with this apikey');
 				}
 			} else {
