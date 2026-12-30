@@ -7134,6 +7134,7 @@ class Form
 	{
 		global $langs, $conf;
 
+		$initialuseajax = $useajax;
 		$more = '';
 		$formconfirm = '<!-- formconfirm - before call, page=' . dol_escape_htmltag($page) . ' -->';
 
@@ -7540,6 +7541,10 @@ class Form
 
 			$formconfirm .= '<input type="hidden" name="action" value="' . $action . '">' . "\n";
 			$formconfirm .= '<input type="hidden" name="token" value="' . newToken() . '">' . "\n";
+			if ($initialuseajax != 2) {
+				// With ajax the button No sends nothing. Without ajax, we ask main.inc.php to ignore the action if the answer is No.
+				$formconfirm .= '<input type="hidden" name="formconfirmnoaction" value="' . $action . '">' . "\n";
+			}
 
 			$formconfirm .= '<div class="valid">' . "\n";
 
