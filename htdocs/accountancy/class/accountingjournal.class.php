@@ -997,7 +997,7 @@ class AccountingJournal extends CommonObject
 						'piece' => $piece_link,
 						'account_accounting' => length_accountg($account_customer_general),
 						'subledger_account' => length_accounta($account_customer_subsidiary),
-						'label_operation' => $label_discount.' - '.$langs->transnoentitiesnoconv('Customer'),
+						'label_operation' => $label_discount.' - '.$langs->transnoentitiesnoconv('Customer')." (".$rateStr."%)",
 						'debit' => '',
 						'credit' => price($ttc_part),
 					);
@@ -1016,7 +1016,7 @@ class AccountingJournal extends CommonObject
 						'subledger_label' => $customer_static->name,
 						'numero_compte' => (string) $account_customer_general,
 						'label_compte' => $acc_info_customeraccount['label'],
-						'label_operation' => $label_discount.' - '.$langs->transnoentitiesnoconv('Customer'),
+						'label_operation' => $label_discount.' - '.$langs->transnoentitiesnoconv('Customer')." (".$rateStr."%)",
 						'montant' => $ttc_part,
 						'sens' => 'C',
 						'debit' => 0,
@@ -1045,7 +1045,7 @@ class AccountingJournal extends CommonObject
 						);
 					}
 					$lines_csv[] = array(
-						$docdate_fmt, $invoice_static->ref, length_accountg($account_customer_general), $label_discount.' - '.$langs->transnoentitiesnoconv('Customer'), '', price($ttc_part)
+						$docdate_fmt, $invoice_static->ref, length_accountg($account_customer_general), $label_discount.' - '.$langs->transnoentitiesnoconv('Customer')." (".$rateStr."%)", '', price($ttc_part)
 					);
 					$element['blocks'][] = $lines_csv;
 				}
@@ -1231,7 +1231,7 @@ class AccountingJournal extends CommonObject
 						'piece' => $piece_link,
 						'account_accounting' => length_accountg($account_supplier_general),
 						'subledger_account' => length_accounta($account_supplier_subsidiary),
-						'label_operation' => $label_discount.' - '.$langs->transnoentitiesnoconv('Supplier'),
+						'label_operation' => $label_discount.' - '.$langs->transnoentitiesnoconv('Supplier')." (".$rateStr."%)",
 						'debit' => price($ttc_part),
 						'credit' => '',
 					);
@@ -1249,7 +1249,7 @@ class AccountingJournal extends CommonObject
 						'subledger_label' => $supplier_static->name,
 						'numero_compte' => $account_supplier_general,
 						'label_compte' => $acc_info_supplieraccount['label'],
-						'label_operation' => $label_discount.' - '.$langs->transnoentitiesnoconv('Supplier'),
+						'label_operation' => $label_discount.' - '.$langs->transnoentitiesnoconv('Supplier')." (".$rateStr."%)",
 						'montant' => $ttc_part,
 						'sens' => 'D',
 						'debit' => $ttc_part,
@@ -1357,7 +1357,7 @@ class AccountingJournal extends CommonObject
 				// CSV
 				if ($type == 'csv') {
 					$lines_csv = array();
-					$lines_csv[] = array($docdate_fmt, $invoicesupplier_static->ref, length_accountg($account_supplier_general), $label_discount.' - '.$langs->transnoentitiesnoconv('Supplier'), price($ttc_part), '');
+					$lines_csv[] = array($docdate_fmt, $invoicesupplier_static->ref, length_accountg($account_supplier_general), $label_discount.' - '.$langs->transnoentitiesnoconv('Supplier')." (".$rateStr."%)", price($ttc_part), '');
 					$lines_csv[] = array($docdate_fmt, $invoicesupplier_static->ref, length_accountg($acc_disc_recv), $label_discount.' ('.$rateStr.'%)', '', price($ht_part));
 					if ($tva_part > 0) {
 						$lines_csv[] = array(
