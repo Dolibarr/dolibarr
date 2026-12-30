@@ -1208,7 +1208,7 @@ if ($massaction == 'prereverse' && count($toselect) <= getDolGlobalInt('MAIN_LIM
 $fieldstosearchall = array();
 if ($search_all) {
 	$setupstring = '';
-	foreach ($fieldstosearchall as $key => $val) {
+	foreach ($fieldstosearchall as $key => $val) {  // @phan-suppress-current-line PhanEmptyForeach
 		$fieldstosearchall[$key] = $langs->trans($val);
 		$setupstring .= $key."=".$val.";";
 	}
