@@ -1370,9 +1370,6 @@ if (empty($reshook)) {
 			$discount->fk_soc = $object->socid;
 			$discount->socid = $object->socid;
 			$discount->fk_facture_source = $object->id;
-			// Carry the currency and rate of the source invoice so the resulting discount keeps its foreign-currency identity
-			$discount->multicurrency_code = $object->multicurrency_code;
-			$discount->multicurrency_tx = $object->multicurrency_tx;
 
 			// Copy multicurrency fields of source invoice (only if the source invoice was in a foreign currency)
 			if (isModEnabled('multicurrency') && $object->multicurrency_code && $object->multicurrency_code != getDolCurrency()) {

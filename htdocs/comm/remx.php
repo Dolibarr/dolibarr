@@ -789,22 +789,22 @@ if ($socid > 0) {
 						print '</div>';
 						print '</form>';
 
-						// Typing one amount fills its counterpart in the other currency, and the button stays disabled
-						// until each pair adds up to the discount being split.
+						// Typing one amount fills the three others, so that each pair adds up to the discount being split.
+						// The totals are checked again on the server by the action confirm_split.
 						print '<script nonce="'.getNonce().'">'."\n";
 						print '(function() {'."\n";
 						print 'var totcur = '.((float) $discountforsplit->multicurrency_amount_ttc).', totcomp = '.((float) $showconfirminfo['amount_ttc']).';'."\n";
 						print 'var f = document.forms[document.forms.length - 1];'."\n";
 						print 'var cur1 = f.mc_amount_ttc_1, cur2 = f.mc_amount_ttc_2, comp1 = f.amount_ttc_1, comp2 = f.amount_ttc_2;'."\n";
-											print 'function num(v) { return parseFloat(String(v).replace(/\\s/g, "").replace(",", ".")) || 0; }'."\n";
+						print 'function num(v) { return parseFloat(String(v).replace(/\\s/g, "").replace(",", ".")) || 0; }'."\n";
 						print 'function r2(v) { return Math.round(v * 100) / 100; }'."\n";
-											print 'function fromCurrency(src) { var v = num(src.value); (src === cur1 ? cur2 : cur1).value = r2(totcur - v); var w = totcur ? r2(v / totcur * totcomp) : 0; (src === cur1 ? comp1 : comp2).value = w; (src === cur1 ? comp2 : comp1).value = r2(totcomp - w); }'."\n";
+						print 'function fromCurrency(src) { var v = num(src.value); (src === cur1 ? cur2 : cur1).value = r2(totcur - v); var w = totcur ? r2(v / totcur * totcomp) : 0; (src === cur1 ? comp1 : comp2).value = w; (src === cur1 ? comp2 : comp1).value = r2(totcomp - w); }'."\n";
 						print 'function fromCompany(src) { var v = num(src.value); (src === comp1 ? comp2 : comp1).value = r2(totcomp - v); var w = totcomp ? r2(v / totcomp * totcur) : 0; (src === comp1 ? cur1 : cur2).value = w; (src === comp1 ? cur2 : cur1).value = r2(totcur - w); }'."\n";
 						print 'cur1.addEventListener("input", function() { fromCurrency(cur1); });'."\n";
 						print 'cur2.addEventListener("input", function() { fromCurrency(cur2); });'."\n";
 						print 'comp1.addEventListener("input", function() { fromCompany(comp1); });'."\n";
 						print 'comp2.addEventListener("input", function() { fromCompany(comp2); });'."\n";
-											print '})();'."\n";
+						print '})();'."\n";
 						print '</script>'."\n";
 					}
 				}
@@ -1164,22 +1164,22 @@ if ($socid > 0) {
 						print '</div>';
 						print '</form>';
 
-						// Typing one amount fills its counterpart in the other currency, and the button stays disabled
-						// until each pair adds up to the discount being split.
+						// Typing one amount fills the three others, so that each pair adds up to the discount being split.
+						// The totals are checked again on the server by the action confirm_split.
 						print '<script nonce="'.getNonce().'">'."\n";
 						print '(function() {'."\n";
 						print 'var totcur = '.((float) $discountforsplit->multicurrency_amount_ttc).', totcomp = '.((float) $showconfirminfo['amount_ttc']).';'."\n";
 						print 'var f = document.forms[document.forms.length - 1];'."\n";
 						print 'var cur1 = f.mc_amount_ttc_1, cur2 = f.mc_amount_ttc_2, comp1 = f.amount_ttc_1, comp2 = f.amount_ttc_2;'."\n";
-											print 'function num(v) { return parseFloat(String(v).replace(/\\s/g, "").replace(",", ".")) || 0; }'."\n";
+						print 'function num(v) { return parseFloat(String(v).replace(/\\s/g, "").replace(",", ".")) || 0; }'."\n";
 						print 'function r2(v) { return Math.round(v * 100) / 100; }'."\n";
-											print 'function fromCurrency(src) { var v = num(src.value); (src === cur1 ? cur2 : cur1).value = r2(totcur - v); var w = totcur ? r2(v / totcur * totcomp) : 0; (src === cur1 ? comp1 : comp2).value = w; (src === cur1 ? comp2 : comp1).value = r2(totcomp - w); }'."\n";
+						print 'function fromCurrency(src) { var v = num(src.value); (src === cur1 ? cur2 : cur1).value = r2(totcur - v); var w = totcur ? r2(v / totcur * totcomp) : 0; (src === cur1 ? comp1 : comp2).value = w; (src === cur1 ? comp2 : comp1).value = r2(totcomp - w); }'."\n";
 						print 'function fromCompany(src) { var v = num(src.value); (src === comp1 ? comp2 : comp1).value = r2(totcomp - v); var w = totcomp ? r2(v / totcomp * totcur) : 0; (src === comp1 ? cur1 : cur2).value = w; (src === comp1 ? cur2 : cur1).value = r2(totcur - w); }'."\n";
 						print 'cur1.addEventListener("input", function() { fromCurrency(cur1); });'."\n";
 						print 'cur2.addEventListener("input", function() { fromCurrency(cur2); });'."\n";
 						print 'comp1.addEventListener("input", function() { fromCompany(comp1); });'."\n";
 						print 'comp2.addEventListener("input", function() { fromCompany(comp2); });'."\n";
-											print '})();'."\n";
+						print '})();'."\n";
 						print '</script>'."\n";
 					}
 				}
