@@ -398,14 +398,14 @@ abstract class CommonInvoice extends CommonObject
 
 			if ($obj) {
 				if ($multicurrency < 0) {
-					$this->totalpaid = $obj->amount;
+					$this->totalpaid = (float) $obj->amount;
 					$this->totalpaid_multicurrency = $obj->multicurrency_amount;
 					return array('alreadypaid' => (float) $obj->amount, 'alreadypaid_multicurrency' => (float) $obj->multicurrency_amount);
 				} elseif ($multicurrency) {
 					$this->totalpaid_multicurrency = $obj->multicurrency_amount;
 					return (float) $obj->multicurrency_amount;
 				} else {
-					$this->totalpaid = $obj->amount;
+					$this->totalpaid = (float) $obj->amount;
 					return (float) $obj->amount;
 				}
 			} else {

@@ -186,7 +186,7 @@ if ((isModEnabled('multicompany') || isModEnabled('multicurrency')) && getDolGlo
 	}
 }
 
-print '<span class="opacitymedium">'.$langs->trans("LimitsDesc")."</span><br>\n";
+print '<div class="info">'.$langs->trans("LimitsDesc")."</div><br>\n";
 print "<br>\n";
 
 if ($action == 'edit') {

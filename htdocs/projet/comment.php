@@ -86,9 +86,14 @@ if ($id > 0 || !empty($ref)) {
 		$id = $object->id;
 	}
 }
+if (empty($object->id)) {
+	accessforbidden();
+}
 
 // Security check - scoped to the specific project
 restrictedArea($user, 'projet', $object->id, 'projet&project');
+$commentWrite = $object->restrictedProjectArea($user, 'write');
+$commentDelete = $object->restrictedProjectArea($user, 'delete');
 
 // include comment actions (after security check to prevent IDOR)
 include DOL_DOCUMENT_ROOT.'/core/actions_comments.inc.php';

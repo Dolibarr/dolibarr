@@ -10,24 +10,24 @@ SalariesPaymentsOf=Palkkamaksut %s
 ShowSalaryPayment=Näytä palkanmaksu
 SalaryID=Palkkatunnus
 SalaryAmount=Palkan määrä
-SalaryDate=Salary date
-SalaryPaid=Salary paid
-SalaryNotPaid=Salary not paid
+SalaryDate=Palkkapäivä
+SalaryPaid=Palkka maksettu
+SalaryNotPaid=Palkkaa ei ole maksettu
 
-SalarySlip=Salary slip
-StandardSalaryDocModel=Standard salary slip document
+SalarySlip=Palkkalaskelma
+StandardSalaryDocModel=Vakiomuotoinen palkkalaskelma
 
-BasicSalary=Basic salary
+BasicSalary=Peruspalkka
 Bonus=Bonus
-Allowance=Allowance
-Overtime=Overtime
-Deduction=Deduction
-Deductions=Deductions
-Earnings=Earnings
-TotalEarnings=Total earnings
-TotalDeductions=Total deductions
+Allowance=Palkanlisä
+Overtime=Ylityö
+Deduction=Vähennys
+Deductions=Vähennykset
+Earnings=Ansiot
+TotalEarnings=Ansiot yhteensä
+TotalDeductions=Vähennykset yhteensä
 NetPaid=HT maksetaan
-GrossSalary=Gross salary
+GrossSalary=Bruttopalkka
 
 # Accounting
 SALARIES_ACCOUNTING_ACCOUNT_PAYMENT=oletus-tilin käyttämä tili (tilikartasta) palkkojen "käyttäjille"
@@ -42,7 +42,7 @@ AllSalaries=Kaikki palkat
 SalariesStatistics=Palkkatilastot
 SalariesAndPayments=Palkat ja maksua
 UserPaySlip=Palkkalaskelma
-PayPeriod=Pay period
+PayPeriod=Palkanmaksukausi
 
 # THM / TJM
 THM=Keskimääräinen tuntipalkka
@@ -64,3 +64,4 @@ CurrentMonthShort=Tämä kuukausi
 NextMonthShort=Seuraava kuukausi
 PreviousWeekShort=Edellinen viikko
 CurrentWeekShort=Tämä viikko
+TemplatePDFSalaries=Palkkojen PDF-malli
