@@ -546,12 +546,12 @@ class DiscountAbsolute extends CommonObject
 	 *	@param		int		$rowidline		Invoice line id (To use discount into invoice lines)
 	 *	@param		int		$rowidinvoice	Invoice id (To use discount as a credit note to reduce payment of invoice)
 	 *  @param      int		$notrigger		0 = launch triggers after, 1 = disable triggers
-	 *	@return		int<-3,1>				Return integer <0 if KO, >0 if OK
+	 *	@return		int<-4,1>				Return integer <0 if KO, >0 if OK
 	 */
 	public function link_to_invoice($rowidline, $rowidinvoice, $notrigger = 0)
 	{
 		// phpcs:enable
-		global $user;
+		global $langs, $user;
 
 		// Check parameters
 		if (!$rowidline && !$rowidinvoice) {
@@ -561,6 +561,27 @@ class DiscountAbsolute extends CommonObject
 		if ($rowidline && $rowidinvoice) {
 			$this->error = 'ErrorBadParameters';
 			return -2;
+		}
+
+		// Read the links in database, they may have been set by someone else since the discount was loaded
+		$fieldline = (empty($this->discount_type) ? 'fk_facture_line' : 'fk_invoice_supplier_line');
+		$fieldinvoice = (empty($this->discount_type) ? 'fk_facture' : 'fk_invoice_supplier');
+
+		$sql = "SELECT ".$this->db->sanitize($fieldline)." as lineid, ".$this->db->sanitize($fieldinvoice)." as invoiceid";
+		$sql .= " FROM ".$this->db->prefix()."societe_remise_except";
+		$sql .= " WHERE rowid = ".((int) $this->id);
+
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			return -3;
+		}
+		$obj = $this->db->fetch_object($resql);
+		$this->db->free($resql);
+		if ($obj && (($obj->lineid > 0 && $obj->lineid != $rowidline) || ($obj->invoiceid > 0 && $obj->invoiceid != $rowidinvoice))) {
+			$langs->load("bills");
+			$this->error = $langs->trans("ErrorDiscountAlreadyUsed");
+			return -4;
 		}
 
 		$sql = "UPDATE ".$this->db->prefix()."societe_remise_except";
