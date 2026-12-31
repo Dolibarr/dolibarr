@@ -3,6 +3,7 @@
  * Copyright (C) 2023 Alexandre Janniaux   <alexandre.janniaux@gmail.com>
  * Copyright (C) 2024-2026  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2026		Joachim Kueter		<git-jk@bloxera.com>
+ * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -931,5 +932,88 @@ class FormTest extends CommonClassTest
 			$form->cache_vatrates[$id] = array('rowid' => $id, 'type_vat' => $rate[0], 'txtva' => $rate[1], 'code' => $rate[2], 'nprtva' => $rate[3], 'label' => $label, 'labelpositiverates' => $label);
 		}
 		return $form;
+	}
+
+	/**
+	 * testGetMulticurrencyCreditsInfo
+	 *
+	 * The label shows the total per currency of the available credits, with the rate only when it is the same for all of them.
+	 * It is empty without the option MULTICURRENCY_PAYMENT_USE_REAL_AMOUNTS.
+	 *
+	 * @return void
+	 */
+	public function testGetMulticurrencyCreditsInfo()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		require_once DOL_DOCUMENT_ROOT.'/core/class/discount.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
+		$savmodmulticurrency = $conf->modules['multicurrency'] ?? null;
+		$savoption = getDolGlobalString('MULTICURRENCY_PAYMENT_USE_REAL_AMOUNTS');
+		$conf->modules['multicurrency'] = 'multicurrency';
+
+		$soc = new Societe($db);
+		$soc->name = "FormTest Multicurrency credits";
+		$socid = $soc->create($user);
+		$this->assertGreaterThan(0, $socid, $soc->errorsToString());
+
+		$form = new Form($db);
+		$conf->global->MULTICURRENCY_PAYMENT_USE_REAL_AMOUNTS = 1;
+		$this->assertSame('', $form->getMulticurrencyCreditsInfo($socid), 'No credit');
+
+		// array(discount type, amount in company currency, currency, rate, amount in currency, expected amount shown, expected rate shown)
+		$cases = array(
+			array(DiscountAbsolute::TYPE_CUSTOMER, 100, '', 1, 100, '', ''),				// Not in a foreign currency: not shown
+			array(DiscountAbsolute::TYPE_CUSTOMER, 100, 'USD', 1.25, 125, 125, '1.25'),
+			array(DiscountAbsolute::TYPE_CUSTOMER, 200, 'USD', 1.25, 250, 375, '1.25'),		// Same rate: still shown
+			array(DiscountAbsolute::TYPE_CUSTOMER, 100, 'USD', 1.5, 150, 525, ''),			// Another rate: only the total is shown
+			array(DiscountAbsolute::TYPE_SUPPLIER, 100, 'USD', 1.75, 175, 175, '1.75'),		// Supplier credits are counted apart
+		);
+		foreach ($cases as $index => $case) {
+			$discount = new DiscountAbsolute($db);
+			$discount->socid = $socid;
+			$discount->discount_type = $case[0];
+			$discount->description = 'Credit '.$index;
+			$discount->amount_ht = $case[1];
+			$discount->amount_tva = 0;
+			$discount->amount_ttc = $case[1];
+			$discount->multicurrency_code = $case[2];
+			$discount->multicurrency_tx = $case[3];
+			$discount->multicurrency_amount_ht = $case[4];
+			$discount->multicurrency_amount_ttc = $case[4];
+			$this->assertGreaterThan(0, $discount->create($user), (string) $discount->error);
+
+			$conf->global->MULTICURRENCY_PAYMENT_USE_REAL_AMOUNTS = 1;
+			$html = $form->getMulticurrencyCreditsInfo($socid, $case[0]);
+			print __METHOD__.' case '.$index.' html='.$html."\n";
+			if ($case[5] === '') {
+				$this->assertSame('', $html, 'Case '.$index);
+			} else {
+				$this->assertStringContainsString(price($case[5], 0, $langs, 1, -1, -1, 'USD'), $html, 'Amount of case '.$index);
+				if ($case[6] === '') {
+					$this->assertStringNotContainsString($langs->trans('Rate'), $html, 'Rate of case '.$index);
+				} else {
+					$this->assertStringContainsString($langs->trans('Rate').' : '.$case[6].')', $html, 'Rate of case '.$index);
+				}
+			}
+
+			$conf->global->MULTICURRENCY_PAYMENT_USE_REAL_AMOUNTS = 0;
+			$this->assertSame('', $form->getMulticurrencyCreditsInfo($socid, $case[0]), 'Without the option, case '.$index);
+		}
+
+		// The filter given by the caller is applied
+		$conf->global->MULTICURRENCY_PAYMENT_USE_REAL_AMOUNTS = 1;
+		$this->assertStringContainsString(price(150, 0, $langs, 1, -1, -1, 'USD'), $form->getMulticurrencyCreditsInfo($socid, DiscountAbsolute::TYPE_CUSTOMER, "description = 'Credit 3'"), 'With a filter');
+
+		$conf->global->MULTICURRENCY_PAYMENT_USE_REAL_AMOUNTS = $savoption;
+		if ($savmodmulticurrency === null) {
+			unset($conf->modules['multicurrency']);
+		} else {
+			$conf->modules['multicurrency'] = $savmodmulticurrency;
+		}
 	}
 }

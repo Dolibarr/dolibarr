@@ -3,6 +3,7 @@
  * Copyright (C) 2023 Alexandre Janniaux   <alexandre.janniaux@gmail.com>
  * Copyright (C) 2024       Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2026		Vincent de Grandpré		<vincent@de-grandpre.quebec>
+ * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -444,5 +445,59 @@ class DiscountTest extends CommonClassTest
 			$this->assertGreaterThan(0, $discount3->unlink_invoice(), (string) $discount3->error);
 			$this->assertGreaterThan(0, $discount2->link_to_invoice(0, $invoiceids[2]), (string) $discount2->error);
 		}
+	}
+
+	/**
+	 * testDiscountCarriesCurrencyAndRate
+	 *
+	 * The currency and the rate of a discount must be read back by fetch() and kept by the two parts of a split.
+	 *
+	 * @return	void
+	 */
+	public function testDiscountCarriesCurrencyAndRate()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$soc = new Societe($db);
+		$soc->name = "DiscountTest Currency and rate";
+		$socid = $soc->create($user);
+		$this->assertGreaterThan(0, $socid, $soc->errorsToString());
+
+		$discount = new DiscountAbsolute($db);
+		$discount->socid = $socid;
+		$discount->description = 'Currency and rate test';
+		$discount->amount_ht = 100;
+		$discount->amount_tva = 20;
+		$discount->amount_ttc = 120;
+		$discount->tva_tx = 20;
+		$discount->multicurrency_code = 'USD';
+		$discount->multicurrency_tx = 1.1;
+		$discount->multicurrency_amount_ht = 110;
+		$discount->multicurrency_amount_tva = 22;
+		$discount->multicurrency_amount_ttc = 132;
+		$id = $discount->create($user);
+		$this->assertGreaterThan(0, $id, (string) $discount->error);
+
+		$original = new DiscountAbsolute($db);
+		$this->assertGreaterThan(0, $original->fetch($id));
+		$this->assertEquals('USD', $original->multicurrency_code, 'multicurrency_code after fetch');
+		$this->assertEquals(1.1, (float) $original->multicurrency_tx, 'multicurrency_tx after fetch');
+
+		foreach ($original->splitAmount(45.5, 74.5) as $index => $newdiscount) {
+			$newid = $newdiscount->create($user);
+			$this->assertGreaterThan(0, $newid, (string) $newdiscount->error);
+			$part = new DiscountAbsolute($db);
+			$this->assertGreaterThan(0, $part->fetch($newid));
+			$this->assertEquals('USD', $part->multicurrency_code, 'multicurrency_code of part '.($index + 1));
+			$this->assertEquals(1.1, (float) $part->multicurrency_tx, 'multicurrency_tx of part '.($index + 1));
+			$part->delete($user);
+		}
+
+		$original->delete($user);
+		$soc->delete($socid, $user);
 	}
 }
