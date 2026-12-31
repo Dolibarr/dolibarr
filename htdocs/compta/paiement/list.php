@@ -1047,7 +1047,7 @@ while ($i < $imaxinloop) {
 		// Date last change
 		if (!empty($arrayfields['p.tms']['checked'])) {
 			print '<td class="tdoverflowmax200 celldateheight">';
-			print dolPrintDates($obj->tms);
+			print dolPrintDates($db->jdate($obj->tms));
 			print '</td>';
 			if (!$i) {
 				$totalarray['nbfield']++;
