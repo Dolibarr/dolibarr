@@ -24,10 +24,9 @@
  */
 
 global $conf,$user,$langs,$db,$mysoc;
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
+require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/salaries/class/salary.class.php';
 require_once dirname(__FILE__).'/../../htdocs/salaries/class/paymentsalary.class.php';
-require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -147,6 +146,26 @@ class PaymentSalaryTest extends CommonClassTest
 		$this->assertSame('VIR', $localobject->type_code);
 
 		return $localobject;
+	}
+
+	/**
+	 * testPaymentSalaryFetchNotFound
+	 *
+	 * @return	void
+	 */
+	public function testPaymentSalaryFetchNotFound()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$localobject = new PaymentSalary($db);
+		$result = $localobject->fetch(999999999);
+
+		$this->assertSame(0, $result, 'fetch() of a missing id must return 0');
+		$this->assertEmpty($localobject->id);
 	}
 
 	/**

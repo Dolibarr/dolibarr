@@ -155,7 +155,7 @@ class Productlot extends CommonObject
 		'manufacturing_date' => array('type' => 'date', 'label' => 'ManufacturingDate', 'enabled' => 'getDolGlobalInt("PRODUCT_LOT_ENABLE_TRACEABILITY") ? 1 : 0', 'visible' => 'getDolGlobalInt("PRODUCT_LOT_ENABLE_TRACEABILITY") ? 5 : 0', 'position' => 50, 'help' => 'Date of first manufacturing of the lot'),
 		'sellby'        => array('type' => 'date', 'label' => 'SellByDate', 'enabled' => 'getDolGlobalInt("PRODUCT_DISABLE_SELLBY") ? 0 : 1', 'visible' => 1, 'notnull' => 0, 'position' => 60),
 		'eatby'         => array('type' => 'date', 'label' => 'EatByDate', 'enabled' => 'getDolGlobalInt("PRODUCT_DISABLE_EATBY") ? 0 : 1', 'visible' => 1, 'notnull' => 0, 'position' => 62),
-		'eol_date'        => array('type' => 'date', 'label' => 'EndOfLife', 'enabled' => 'getDolGlobalInt("PRODUCT_LOT_ENABLE_QUALITY_CONTROL") ? 1 : 0 ', 'visible' => 'getDolGlobalInt("PRODUCT_LOT_ENABLE_QUALITY_CONTROL") ? 5 : 0', 'position' => 70),
+		'eol_date'        => array('type' => 'date', 'label' => 'EndOfLife', 'enabled' => 'getDolGlobalInt("PRODUCT_LOT_ENABLE_QUALITY_CONTROL") ? 1 : 0', 'visible' => 'getDolGlobalInt("PRODUCT_LOT_ENABLE_QUALITY_CONTROL") ? 5 : 0', 'position' => 70),
 		'scrapping_date'     => array('type' => 'date', 'label' => 'DestructionDate', 'enabled' => 'getDolGlobalInt("PRODUCT_LOT_ENABLE_TRACEABILITY") ? 1 : 0', 'visible' => 'getDolGlobalInt("PRODUCT_LOT_ENABLE_TRACEABILITY") ? 5 : 0', 'position' => 90),
 		//'commissionning_date'        => array('type'=>'date', 'label'=>'FirstUseDate', 'enabled'=>'getDolGlobalInt("PRODUCT_LOT_ENABLE_TRACEABILITY", 0)', 'visible'=>5, 'position'=>100),
 		'qc_frequency'        => array('type' => 'integer', 'label' => 'QCFrequency', 'enabled' => 'getDolGlobalInt("PRODUCT_LOT_ENABLE_QUALITY_CONTROL") ? 1 : 0', 'visible' => 'getDolGlobalInt("PRODUCT_LOT_ENABLE_QUALITY_CONTROL") ? 5 : 0', 'position' => 110),
@@ -948,7 +948,7 @@ class Productlot extends CommonObject
 		if (!$user->hasRight('societe', 'client', 'voir')) {
 			$sql .= ", ".$this->db->prefix()."societe_commerciaux as sc";
 		}
-		$sql .= " WHERE cf.entity IN (".getEntity('expedition').")";
+		$sql .= " WHERE cf.entity IN (".getEntity('supplier_order').")";
 		$sql .= " AND cfdi.batch = '".($this->db->escape($this->batch))."'";
 		$sql .= " AND cfdi.fk_product = " . (int) $this->fk_product;
 		if (!$user->hasRight('societe', 'client', 'voir')) {
@@ -1370,5 +1370,48 @@ class Productlot extends CommonObject
 		}
 
 		return parent::validateField($fields, $fieldKey, $fieldValue);
+	}
+
+	/**
+	 * Function used to replace a product id with another one.
+	 * Used by the merge of products. When both products have a lot with the same batch number, the lot of the kept
+	 * product is kept and the one of the old product is deleted (the couple product/batch is unique).
+	 *
+	 * @param	DoliDB	$dbs		Database handler
+	 * @param	int		$origin_id	Old product id
+	 * @param	int		$dest_id	New product id
+	 * @return	bool
+	 */
+	public static function replaceProduct(DoliDB $dbs, $origin_id, $dest_id)
+	{
+		$sql = "SELECT lo.rowid FROM ".$dbs->prefix()."product_lot as lo, ".$dbs->prefix()."product_lot as ld";
+		$sql .= " WHERE lo.fk_product = ".((int) $origin_id)." AND ld.fk_product = ".((int) $dest_id)." AND ld.batch = lo.batch";
+		$resql = $dbs->query($sql);
+		if (!$resql) {
+			return false;
+		}
+		$listofduplicatelots = array();
+		while ($obj = $dbs->fetch_object($resql)) {
+			$listofduplicatelots[] = (int) $obj->rowid;
+		}
+		$dbs->free($resql);
+
+		if (count($listofduplicatelots) > 0) {
+			$sanitizedids = $dbs->sanitize(implode(',', $listofduplicatelots));
+			$sql = "DELETE FROM ".$dbs->prefix()."product_lot_extrafields WHERE fk_object IN (".$sanitizedids.")";
+			if (!$dbs->query($sql)) {
+				return false;
+			}
+			$sql = "DELETE FROM ".$dbs->prefix()."product_lot WHERE rowid IN (".$sanitizedids.")";
+			if (!$dbs->query($sql)) {
+				return false;
+			}
+		}
+
+		$tables = array(
+			'product_lot'
+		);
+
+		return CommonObject::commonReplaceProduct($dbs, $origin_id, $dest_id, $tables);
 	}
 }

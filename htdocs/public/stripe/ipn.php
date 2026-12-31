@@ -390,6 +390,7 @@ if ($event->type == 'payout.created' && getDolGlobalString('STRIPE_AUTO_RECORD_P
 	$paymentmethodstripeid = $object->payment_method;
 	$customer_id = $object->customer;
 	$invoice_id = 0;
+	$pdid = 0;			// Id of payment request (prelevement_demande table)
 	$supplierinvoice_id = 0;
 	$salary_id = "";
 	$paymentTypeCode = "";				// payment type according to Stripe
@@ -493,16 +494,21 @@ if ($event->type == 'payout.created' && getDolGlobalString('STRIPE_AUTO_RECORD_P
 			$paiement_ext_payment_site = $service;
 
 			// Update the payment request to pay by credit card
-			$sql = "UPDATE ".MAIN_DB_PREFIX."prelevement_demande SET traite = 1 WHERE traite = 0";
-			$sql .= " AND (type = '' OR type = 'card')";
-			$sql .= " AND (ext_payment_id = '".$db->escape($paiement_ext_payment_id)."' OR ext_payment_id = '".$db->escape($paiement_ext_payment_idold)."')";
-			$sql .= " AND ext_payment_site = '".$db->escape($paiement_ext_payment_site)."'";
-			$sql .= " AND fk_facture = ".((int) $invoice_id);
-			$sql .= " AND sourcetype = 'facture'";
+			if ($pdid > 0) {
+				$sql = "UPDATE ".MAIN_DB_PREFIX."prelevement_demande SET traite = 1";
+				$sql .= ", date_traite = '".$db->idate($now)."'";	// Date the payment was confirmed by the Stripe webhook
+				$sql .= " WHERE rowid = ".((int) $pdid);
 
-			dol_syslog("TODO update flag traite to 1 sql=".$sql);
-			dol_syslog("TODO update flag traite to 1 sql=".$sql, LOG_DEBUG, 0, '_payment');
-			//$db->query($sql);
+				$resql = $db->query($sql);
+				if ($resql) {
+					dol_syslog("Payment request pdid = ".$pdid." set to traite = 1");
+					dol_syslog("Payment request pdid = ".$pdid." set to traite = 1", LOG_DEBUG, 0, '_payment');
+				} else {
+					dol_syslog("Failed to update flag traite of payment request pdid = ".$pdid.": ".$db->lasterror(), LOG_ERR, 0, '_payment');
+				}
+			} else {
+				dol_syslog("No payment request found in database for payment intent ".$TRANSACTIONID, LOG_WARNING, 0, '_payment');
+			}
 		} elseif ($paymentTypeCode == "PRE" && $paymentTypeCodeInDolibarr == 'ban') {
 			// Case payment type is Direct Debit and into prelevement_demande is also BAN.
 			// For this case, payment on invoice (not yet recorded) must be recorded and direct debit order must be closed.

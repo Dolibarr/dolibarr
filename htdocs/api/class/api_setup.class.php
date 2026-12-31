@@ -8,6 +8,7 @@
  * Copyright (C) 2024		Jon Bendtsen			<jon.bendtsen.github@jonb.dk>
  * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2025		Charlene Benke			<charlene@patas-monkey.com>
+ * Copyright (C) 2026		William Mead			<william@m34d.com>
  *
  *
  * This program is free software; you can redistribute it and/or modify
@@ -26,7 +27,6 @@
 
 use Luracast\Restler\RestException;
 
-require_once DOL_DOCUMENT_ROOT.'/main.inc.php';
 require_once DOL_DOCUMENT_ROOT.'/api/class/api.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/cstate.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/cregion.class.php';
@@ -663,7 +663,7 @@ class Setup extends DolibarrApi
 		if ($id < 1) {
 			throw new RestException(400, 'Error: id < 1');
 		}
-		return $this->_fetchCcountry($id, '', '', $lang = '', $loadregions, $loadstates);
+		return $this->_fetchCcountry($id, '', '', $lang, $loadregions, $loadstates);
 	}
 
 	/**
@@ -685,7 +685,7 @@ class Setup extends DolibarrApi
 	 */
 	public function getCountryByCode($code, $lang = '', $loadregions = 0, $loadstates = 0)
 	{
-		return $this->_fetchCcountry(0, $code, '', $lang = '', $loadregions, $loadstates);
+		return $this->_fetchCcountry(0, $code, '', $lang, $loadregions, $loadstates);
 	}
 
 	/**
@@ -706,7 +706,21 @@ class Setup extends DolibarrApi
 	 */
 	public function getCountryByISO($iso, $lang = '', $loadregions = 0, $loadstates = 0)
 	{
-		return $this->_fetchCcountry(0, '', $iso, $lang = '', $loadregions, $loadstates);
+		return $this->_fetchCcountry(0, '', $iso, $lang, $loadregions, $loadstates);
+	}
+
+	/**
+	 * Check if login of the current API user is into the list of logins defined into a constant.
+	 * The list of logins is separated by ';' (like for MAIN_ONLY_LOGIN_ALLOWED).
+	 *
+	 * @param	string	$constname	Name of constant with the list of allowed logins
+	 * @return	bool				True if login of current API user is allowed
+	 */
+	private function _isLoginAllowedByConst($constname)
+	{
+		$listoflogins = array_filter(array_map('trim', explode(';', getDolGlobalString($constname))));
+
+		return in_array(DolibarrApiAccess::$user->login, $listoflogins, true);
 	}
 
 	/**
@@ -1082,11 +1096,19 @@ class Setup extends DolibarrApi
 	 */
 	public function getListOfHolidayTypes($sortfield = "sortorder", $sortorder = 'ASC', $limit = 100, $page = 0, $fk_country = '', $active = 1, $lang = '', $sqlfilters = '')
 	{
-		global $langs;
+		global $conf, $langs;
 		$langs->loadLangs(array('holiday'));
 
 		if (!DolibarrApiAccess::$user->hasRight('holiday', 'read')) {
 			throw new RestException(403);
+		}
+
+		// Labels are translated into the requested language, or into the API user language by default
+		$outputlangs = $langs;
+		if (!empty($lang) && $lang != $langs->getDefaultLang()) {
+			$outputlangs = new Translate('', $conf);
+			$outputlangs->setDefaultLang($lang);
+			$outputlangs->loadLangs(array('holiday'));
 		}
 
 		$list = array();
@@ -1126,7 +1148,7 @@ class Setup extends DolibarrApi
 			$min = min($num, ($limit <= 0 ? $num : $limit));
 			for ($i = 0; $i < $min; $i++) {
 				$holiday = $this->db->fetch_object($result);
-				$tmplabel = $langs->trans($holiday->code);
+				$tmplabel = $outputlangs->transnoentitiesnoconv($holiday->code);
 				if ($tmplabel != $holiday->code) {
 					$holiday->label = $tmplabel;
 				}
@@ -1165,7 +1187,7 @@ class Setup extends DolibarrApi
 		global $langs;
 		$langs->loadLangs(array('hrm'));
 
-		if (!DolibarrApiAccess::$user->hasRight('holiday', 'lire')) {
+		if (!DolibarrApiAccess::$user->hasRight('holiday', 'read')) {
 			throw new RestException(403);
 		}
 
@@ -1176,8 +1198,8 @@ class Setup extends DolibarrApi
 		$sql .= " WHERE t.entity IN (".getEntity('c_hrm_public_holiday').")";
 		$sql .= " AND t.active = ".((int) $active);
 		if ($fk_country) {
-			$sql .= " AND (t.fk_country = ".((int) $fk_country);
-			$sql .= " OR t.fk_country is null)";
+			// Public holidays common to all countries are stored with fk_country 0 (or NULL), like in date.lib.php
+			$sql .= " AND (t.fk_country IS NULL OR t.fk_country IN (0, ".((int) $fk_country)."))";
 		}
 		// Add sql filters
 		if ($sqlfilters) {
@@ -1460,8 +1482,8 @@ class Setup extends DolibarrApi
 		$list = array();
 
 		if (!DolibarrApiAccess::$user->admin
-			&& (!getDolGlobalString('API_LOGINS_ALLOWED_FOR_GET_EXTRAFIELDS') || DolibarrApiAccess::$user->login != getDolGlobalString('API_LOGINS_ALLOWED_FOR_GET_EXTRAFIELDS'))) {
-			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_GET_EXTRAFIELDS');
+			&& !$this->_isLoginAllowedByConst('API_LOGINS_ALLOWED_FOR_GET_EXTRAFIELDS')) {
+			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_GET_EXTRAFIELDS (list of logins separated by ;)');
 		}
 
 		if ($elementtype == 'thirdparty') {
@@ -1473,7 +1495,7 @@ class Setup extends DolibarrApi
 
 		$sql = "SELECT t.rowid as id, t.name, t.entity, t.elementtype, t.label, t.type, t.size, t.fieldcomputed, t.fielddefault,";
 		$sql .= " t.fieldunique, t.fieldrequired, t.perms, t.enabled, t.pos, t.alwayseditable, t.param, t.list, t.printable,";
-		$sql .= " t.totalizable, t.langs, t.help, t.css, t.cssview, t.csslist, t.fk_user_author, t.fk_user_modif, t.datec, t.tms";
+		$sql .= " t.showintooltip, t.totalizable, t.langs, t.help, t.css, t.cssview, t.csslist, t.fk_user_author, t.fk_user_modif, t.datec, t.tms";
 		$sql .= " FROM ".MAIN_DB_PREFIX."extrafields as t";
 		$sql .= " WHERE t.entity IN (".getEntity('extrafields').")";
 		if (!empty($elementtype)) {
@@ -1547,6 +1569,13 @@ class Setup extends DolibarrApi
 			throw new RestException(403, 'Only an admin user can delete an extrafield by attrname and elementtype');
 		}
 
+		if ($elementtype == 'thirdparty') {
+			$elementtype = 'societe';
+		}
+		if ($elementtype == 'contact') {
+			$elementtype = 'socpeople';
+		}
+
 		$extrafields = new ExtraFields($this->db);
 
 		$result = $extrafields->fetch_name_optionals_label($elementtype, false, $attrname);
@@ -1584,8 +1613,9 @@ class Setup extends DolibarrApi
 	{
 		$answer = array();
 
-		if (!DolibarrApiAccess::$user->admin) {
-			throw new RestException(403, 'Only an admin user can get list of extrafields');
+		if (!DolibarrApiAccess::$user->admin
+			&& !$this->_isLoginAllowedByConst('API_LOGINS_ALLOWED_FOR_GET_EXTRAFIELDS')) {
+			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_GET_EXTRAFIELDS (list of logins separated by ;)');
 		}
 
 		if ($elementtype == 'thirdparty') {
@@ -1665,6 +1695,17 @@ class Setup extends DolibarrApi
 			throw new RestException(403, 'Only an admin user can create an extrafield');
 		}
 
+		if ($elementtype == 'thirdparty') {
+			$elementtype = 'societe';
+		}
+		if ($elementtype == 'contact') {
+			$elementtype = 'socpeople';
+		}
+
+		if (!is_array($request_data)) {
+			$request_data = array();
+		}
+
 		$extrafields = new ExtraFields($this->db);
 
 		$result = $extrafields->fetch_name_optionals_label($elementtype, false, $attrname);
@@ -1685,33 +1726,40 @@ class Setup extends DolibarrApi
 		}
 
 		// built in validation
-		$enabled = 1; // hardcoded because it seems to always be 1 in every row in the database
+		$enabled = isset($request_data['enabled']) ? (string) $request_data['enabled'] : '1';
 
-		if ($request_data['label']) {
+		if (!empty($request_data['label'])) {
 			$label = $request_data['label'];
 		} else {
 			throw new RestException(400, "label field absent in json at root level");
 		}
+		if (!empty($request_data['type'])) {
+			$type = $request_data['type'];
+		} else {
+			throw new RestException(400, "type field absent in json at root level");
+		}
 
-		$alwayseditable = $request_data['alwayseditable'];
-		$default_value = $request_data['default'];
-		$totalizable = $request_data['totalizable'];
-		$printable = $request_data['printable'];
-		$showintooltip = $request_data['showintooltip'];
-		$required = $request_data['required'];
-		$langfile = $request_data['langfile'];
-		$computed = $request_data['computed'];
-		$unique = $request_data['unique'];
-		$param = $request_data['param'];
-		$perms = $request_data['perms'];
-		$size = $request_data['size'];
-		$type = $request_data['type'];
-		$list = $request_data['list'];
-		$help = $request_data['help'];
-		$pos = $request_data['pos'];
+		$alwayseditable = !empty($request_data['alwayseditable']) ? 1 : 0;
+		$default_value = isset($request_data['default']) ? (string) $request_data['default'] : '';
+		$totalizable = !empty($request_data['totalizable']) ? 1 : 0;
+		$printable = !empty($request_data['printable']) ? 1 : 0;
+		$showintooltip = !empty($request_data['showintooltip']) ? 1 : 0;
+		$required = !empty($request_data['required']) ? 1 : 0;
+		$langfile = isset($request_data['langfile']) ? (string) $request_data['langfile'] : '';
+		$computed = isset($request_data['computed']) ? (string) $request_data['computed'] : '';
+		$unique = !empty($request_data['unique']) ? 1 : 0;
+		$param = isset($request_data['param']) && (is_array($request_data['param']) || is_string($request_data['param'])) ? $request_data['param'] : '';
+		$perms = isset($request_data['perms']) ? (string) $request_data['perms'] : '';
+		$size = isset($request_data['size']) ? (string) $request_data['size'] : '';
+		$list = isset($request_data['list']) ? (string) $request_data['list'] : '-1';
+		$help = isset($request_data['help']) ? (string) $request_data['help'] : '';
+		$pos = isset($request_data['pos']) ? (int) $request_data['pos'] : 0;
+		$aiprompt = isset($request_data['aiprompt']) ? (string) $request_data['aiprompt'] : '';
+		$emptyonclone = !empty($request_data['emptyonclone']) ? 1 : 0;
+		$personal_data = !empty($request_data['personal_data']) ? 1 : 0;
 		$moreparams = array();
 
-		if (0 > $extrafields->addExtraField($attrname, $label, $type, (int) $pos, $size, $elementtype, (int) $unique, (int) $required, $default_value, $param, (int) $alwayseditable, $perms, $list, $help, $computed, (string) $entity, $langfile, (string) $enabled, (int) $totalizable, (int) $printable, $moreparams)) {
+		if (0 > $extrafields->addExtraField($attrname, $label, $type, $pos, $size, $elementtype, $unique, $required, $default_value, $param, $alwayseditable, $perms, $list, $help, $computed, (string) $entity, $langfile, $enabled, $totalizable, $printable, $moreparams, $aiprompt, $emptyonclone, $showintooltip, $personal_data)) {
 			throw new RestException(500, 'Error creating extrafield', array_merge(array($extrafields->errno), $extrafields->errors));
 		}
 
@@ -1726,10 +1774,10 @@ class Setup extends DolibarrApi
 				$tab = $this->db->fetch_object($resql);
 				$id = (int) $tab->id;
 			} else {
-				$id = (int) -1;
+				throw new RestException(500, 'Extrafield not found after creating');
 			}
 		} else {
-			$id = (int) -2;
+			throw new RestException(503, 'Error when retrieving extrafield id : '.$this->db->lasterror());
 		}
 
 		return $id;
@@ -1756,6 +1804,17 @@ class Setup extends DolibarrApi
 			throw new RestException(403, 'Only an admin user can create an extrafield');
 		}
 
+		if ($elementtype == 'thirdparty') {
+			$elementtype = 'societe';
+		}
+		if ($elementtype == 'contact') {
+			$elementtype = 'socpeople';
+		}
+
+		if (!is_array($request_data)) {
+			$request_data = array();
+		}
+
 		$extrafields = new ExtraFields($this->db);
 
 		$result = $extrafields->fetch_name_optionals_label($elementtype, false, $attrname);
@@ -1772,33 +1831,65 @@ class Setup extends DolibarrApi
 			$entity = 1;
 		}
 
-		// built in validation
-		$enabled = 1; // hardcoded because it seems to always be 1 in every row in the database
-		if ($request_data['label']) {
-			$label = $request_data['label'];
+		$existing = isset($extrafields->attributes[$elementtype]) ? $extrafields->attributes[$elementtype] : array();
+
+		$enabled = array_key_exists('enabled', $request_data) ? ($request_data['enabled'] !== null ? (string) $request_data['enabled'] : '1') : (isset($existing['enabled'][$attrname]) ? (string) $existing['enabled'][$attrname] : '1');
+		if (array_key_exists('label', $request_data)) {
+			if (empty($request_data['label'])) {
+				throw new RestException(400, "label field absent in json at root level");
+			}
+			$label = (string) $request_data['label'];
+		} elseif (!empty($existing['label'][$attrname])) {
+			$label = $existing['label'][$attrname];
 		} else {
 			throw new RestException(400, "label field absent in json at root level");
 		}
+		if (array_key_exists('type', $request_data)) {
+			if (empty($request_data['type'])) {
+				throw new RestException(400, "type field absent in json at root level");
+			}
+			$type = (string) $request_data['type'];
+		} elseif (!empty($existing['type'][$attrname])) {
+			$type = (string) $existing['type'][$attrname];
+		} else {
+			throw new RestException(400, "type field absent in json at root level");
+		}
 
-		$alwayseditable = $request_data['alwayseditable'];
-		$default_value = $request_data['default'];
-		$totalizable = $request_data['totalizable'];
-		$printable = $request_data['printable'];
-		$showintooltip = $request_data['showintooltip'];
-		$required = $request_data['required'];
-		$langfile = $request_data['langfile'];
-		$computed = $request_data['computed'];
-		$unique = $request_data['unique'];
-		$param = $request_data['param'];
-		$perms = $request_data['perms'];
-		$size = $request_data['size'];
-		$type = $request_data['type'];
-		$list = $request_data['list'];
-		$help = $request_data['help'];
-		$pos = $request_data['pos'];
+		$alwayseditable = array_key_exists('alwayseditable', $request_data) ? (!empty($request_data['alwayseditable']) ? 1 : 0) : (!empty($existing['alwayseditable'][$attrname]) ? 1 : 0);
+		$default_value = array_key_exists('default', $request_data) ? (string) $request_data['default'] : (isset($existing['default'][$attrname]) ? (string) $existing['default'][$attrname] : '');
+		$totalizable = array_key_exists('totalizable', $request_data) ? (!empty($request_data['totalizable']) ? 1 : 0) : (!empty($existing['totalizable'][$attrname]) ? 1 : 0);
+		$printable = array_key_exists('printable', $request_data) ? (!empty($request_data['printable']) ? 1 : 0) : (!empty($existing['printable'][$attrname]) ? 1 : 0);
+		$showintooltip = array_key_exists('showintooltip', $request_data) ? (!empty($request_data['showintooltip']) ? 1 : 0) : (!empty($existing['showintooltip'][$attrname]) ? 1 : 0);
+		$required = array_key_exists('required', $request_data) ? (!empty($request_data['required']) ? 1 : 0) : (!empty($existing['required'][$attrname]) ? 1 : 0);
+		$langfile = array_key_exists('langfile', $request_data) ? (string) $request_data['langfile'] : (isset($existing['langfile'][$attrname]) ? (string) $existing['langfile'][$attrname] : '');
+		$computed = array_key_exists('computed', $request_data) ? (string) $request_data['computed'] : (isset($existing['computed'][$attrname]) ? (string) $existing['computed'][$attrname] : '');
+		$unique = array_key_exists('unique', $request_data) ? (!empty($request_data['unique']) ? 1 : 0) : (!empty($existing['unique'][$attrname]) ? 1 : 0);
+		$param = '';
+		if (array_key_exists('param', $request_data)) {
+			if (is_array($request_data['param']) || is_string($request_data['param'])) {
+				$param = $request_data['param'];
+			}
+		} elseif (isset($existing['param'][$attrname]) && (is_array($existing['param'][$attrname]) || is_string($existing['param'][$attrname]))) {
+			$param = $existing['param'][$attrname];
+		}
+		$perms = array_key_exists('perms', $request_data) ? (string) $request_data['perms'] : (isset($existing['perms'][$attrname]) && is_string($existing['perms'][$attrname]) ? $existing['perms'][$attrname] : '');
+		$size = array_key_exists('size', $request_data) ? (string) $request_data['size'] : (isset($existing['size'][$attrname]) ? (string) $existing['size'][$attrname] : '');
+		$list = array_key_exists('list', $request_data) ? ($request_data['list'] !== null ? (string) $request_data['list'] : '-1') : (isset($existing['list'][$attrname]) ? (string) $existing['list'][$attrname] : '-1');
+		$help = array_key_exists('help', $request_data) ? (string) $request_data['help'] : (isset($existing['help'][$attrname]) ? (string) $existing['help'][$attrname] : '');
+		$pos = array_key_exists('pos', $request_data) ? (int) $request_data['pos'] : (isset($existing['pos'][$attrname]) ? (int) $existing['pos'][$attrname] : 0);
+		$aiprompt = array_key_exists('aiprompt', $request_data) ? (string) $request_data['aiprompt'] : (isset($existing['aiprompt'][$attrname]) ? (string) $existing['aiprompt'][$attrname] : '');
+		$emptyonclone = array_key_exists('emptyonclone', $request_data) ? (!empty($request_data['emptyonclone']) ? 1 : 0) : (!empty($existing['emptyonclone'][$attrname]) ? 1 : 0);
+		$personal_data = array_key_exists('personal_data', $request_data) ? (!empty($request_data['personal_data']) ? 1 : 0) : (!empty($existing['personal_data'][$attrname]) ? 1 : 0);
 		$moreparams = array();
+		foreach (array('css', 'cssview', 'csslist') as $cssKey) {
+			if (array_key_exists($cssKey, $request_data)) {
+				$moreparams[$cssKey] = (string) $request_data[$cssKey];
+			} elseif (!empty($existing[$cssKey][$attrname])) {
+				$moreparams[$cssKey] = $existing[$cssKey][$attrname];
+			}
+		}
 
-		if (0 > $extrafields->updateExtraField($attrname, $label, $type, (int) $pos, $size, $elementtype, (int) $unique, (int) $required, $default_value, $param, (int) $alwayseditable, $perms, $list, $help, $computed, (string) $entity, $langfile, (string) $enabled, (int) $totalizable, (int) $printable, $moreparams)) {
+		if (0 > $extrafields->updateExtraField($attrname, $label, $type, $pos, $size, $elementtype, $unique, $required, $default_value, $param, $alwayseditable, $perms, $list, $help, $computed, (string) $entity, $langfile, $enabled, $totalizable, $printable, $moreparams, $emptyonclone, $showintooltip, $personal_data, $aiprompt)) {
 			throw new RestException(500, 'Error updating extrafield', array_merge(array($extrafields->errno), $extrafields->errors));
 		}
 
@@ -1813,10 +1904,10 @@ class Setup extends DolibarrApi
 				$tab = $this->db->fetch_object($resql);
 				$id = (int) $tab->id;
 			} else {
-				$id = (int) -1;
+				throw new RestException(500, 'Extrafield not found after updating');
 			}
 		} else {
-			$id = (int) -2;
+			throw new RestException(503, 'Error when retrieving extrafield id : '.$this->db->lasterror());
 		}
 
 		return $id;
@@ -2625,7 +2716,8 @@ class Setup extends DolibarrApi
 		$list = array();
 		global $mysoc;
 
-		$sql = "SELECT rowid, code, type_vat, active, fk_pays, taux, localtax1, localtax2,  localtax1_type, localtax2_type, note";
+		$sql = "SELECT rowid, entity, code, type_vat, active, fk_pays, fk_department_buyer, taux, localtax1, localtax2,  localtax1_type, localtax2_type,";
+		$sql .= " use_default, recuperableonly, einvoice_vatex, note, accountancy_code_sell, accountancy_code_buy";
 		$sql .= " FROM ".MAIN_DB_PREFIX."c_tva as t";
 		$sql .= " WHERE 1=1";
 
@@ -2689,8 +2781,8 @@ class Setup extends DolibarrApi
 		global $mysoc;
 
 		if (!DolibarrApiAccess::$user->admin
-			&& (!getDolGlobalString('API_LOGINS_ALLOWED_FOR_GET_COMPANY') || DolibarrApiAccess::$user->login != getDolGlobalString('API_LOGINS_ALLOWED_FOR_GET_COMPANY'))) {
-			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_GET_COMPANY');
+			&& !$this->_isLoginAllowedByConst('API_LOGINS_ALLOWED_FOR_GET_COMPANY')) {
+			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_GET_COMPANY (list of logins separated by ;)');
 		}
 
 		unset($mysoc->pays);
@@ -2825,8 +2917,8 @@ class Setup extends DolibarrApi
 		global $conf;
 
 		if (!DolibarrApiAccess::$user->admin
-			&& (!getDolGlobalString('API_LOGINS_ALLOWED_FOR_CONST_READ') || DolibarrApiAccess::$user->login != getDolGlobalString('API_LOGINS_ALLOWED_FOR_CONST_READ'))) {
-			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_CONST_READ');
+			&& !$this->_isLoginAllowedByConst('API_LOGINS_ALLOWED_FOR_CONST_READ')) {
+			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_CONST_READ (list of logins separated by ;)');
 		}
 
 		if (!preg_match('/^[a-zA-Z0-9_]+$/', $constantname) || !isset($conf->global->$constantname)) {
@@ -2858,8 +2950,8 @@ class Setup extends DolibarrApi
 		$list = array();
 
 		if (!DolibarrApiAccess::$user->admin
-			&& (!getDolGlobalString('API_LOGINS_ALLOWED_FOR_CONST_READ') || DolibarrApiAccess::$user->login != getDolGlobalString('API_LOGINS_ALLOWED_FOR_CONST_READ'))) {
-			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_CONST_READ');
+			&& !$this->_isLoginAllowedByConst('API_LOGINS_ALLOWED_FOR_CONST_READ')) {
+			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_CONST_READ (list of logins separated by ;)');
 		}
 
 		$sql = "select name, value";
@@ -2903,8 +2995,8 @@ class Setup extends DolibarrApi
 		global $langs, $conf;
 
 		if (!DolibarrApiAccess::$user->admin
-			&& (!getDolGlobalString('API_LOGINS_ALLOWED_FOR_INTEGRITY_CHECK') || DolibarrApiAccess::$user->login != getDolGlobalString('API_LOGINS_ALLOWED_FOR_INTEGRITY_CHECK'))) {
-			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_INTEGRITY_CHECK');
+			&& !$this->_isLoginAllowedByConst('API_LOGINS_ALLOWED_FOR_INTEGRITY_CHECK')) {
+			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_INTEGRITY_CHECK (list of logins separated by ;)');
 		}
 
 		require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
@@ -3163,14 +3255,6 @@ class Setup extends DolibarrApi
 				}
 				$out .= '</table>';
 				$out .= '</div>';
-
-
-				// Show warning
-				if (empty($tmpfilelist) && empty($tmpfilelist2) && empty($tmpfilelist3)) {
-					//setEventMessages($langs->trans("FileIntegrityIsStrictlyConformedWithReference"), null, 'mesgs');
-				} else {
-					//setEventMessages($langs->trans("FileIntegritySomeFilesWereRemovedOrModified"), null, 'warnings');
-				}
 			} else {
 				throw new RestException(500, 'Error: Failed to found dolibarr_htdocs_dir into XML file '.$xmlfile);
 			}
@@ -3224,8 +3308,8 @@ class Setup extends DolibarrApi
 		global $conf;
 
 		if (!DolibarrApiAccess::$user->admin
-			&& (!getDolGlobalString('API_LOGINS_ALLOWED_FOR_GET_MODULES') || DolibarrApiAccess::$user->login != getDolGlobalString('API_LOGINS_ALLOWED_FOR_GET_MODULES'))) {
-			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_GET_MODULES');
+			&& !$this->_isLoginAllowedByConst('API_LOGINS_ALLOWED_FOR_GET_MODULES')) {
+			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_GET_MODULES (list of logins separated by ;)');
 		}
 
 		$modules = $conf->modules;
@@ -3251,8 +3335,8 @@ class Setup extends DolibarrApi
 		$moduleObject = new DolibarrModules($this->db);
 
 		if (!DolibarrApiAccess::$user->admin
-			&& (!getDolGlobalString('API_LOGINS_ALLOWED_FOR_GET_MODULES') || DolibarrApiAccess::$user->login != getDolGlobalString('API_LOGINS_ALLOWED_FOR_GET_MODULES'))) {
-			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_GET_MODULES');
+			&& !$this->_isLoginAllowedByConst('API_LOGINS_ALLOWED_FOR_GET_MODULES')) {
+			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_GET_MODULES (list of logins separated by ;)');
 		}
 
 		$filename = array();
@@ -3350,9 +3434,10 @@ class Setup extends DolibarrApi
 	{
 		global $db;
 
-		if (!DolibarrApiAccess::$user->admin
-			&& (!getDolGlobalString('API_LOGINS_ALLOWED_FOR_GET_MODULES') || DolibarrApiAccess::$user->login != getDolGlobalString('API_LOGINS_ALLOWED_FOR_GET_MODULES'))) {
-			throw new RestException(403, 'Error API open to admin users only or to the users with logins defined into constant API_LOGINS_ALLOWED_FOR_GET_MODULES');
+		// Enabling or disabling a module is an admin-only operation. The constant API_LOGINS_ALLOWED_FOR_GET_MODULES
+		// is a read-only allowlist for the module list and must not grant write access on modules.
+		if (empty(DolibarrApiAccess::$user->admin)) {
+			throw new RestException(403, 'Error API open to admin users only');
 		}
 
 		$modulesdir = dolGetModulesDirs();

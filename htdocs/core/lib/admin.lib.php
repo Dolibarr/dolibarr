@@ -39,6 +39,13 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/functions2.lib.php';
  */
 function versiontostring($versionarray)
 {
+	// Replace negative values (dev versions) with 0
+	foreach ($versionarray as $key => $val) {
+		if ((int) $val < 0) {
+			$versionarray[$key] = 0;
+		}
+	}
+
 	$string = '?';
 	if (isset($versionarray[0])) {
 		$string = $versionarray[0];
@@ -333,23 +340,58 @@ function run_sql($sqlfile, $silent = 1, $entity = 0, $usesavepoint = 1, $handler
 		if ($sql) {
 			// Test if the SQL is allowed SQL
 			if ($onlysqltoimportwebsite) {
-				$newsql = str_replace(array("\'"), '__BACKSLASHQUOTE__', $sql);	// Replace the \' char
+				// Replace for encrypt/decrypt data before the security check, so that the text analyzed
+				// is exactly the text that the database will receive (the replacement adds quote characters
+				// and can change the way the database reads the request)
+				if (preg_match_all('/__ENCRYPT\(\'([^\']+)\'\)__/i', $sql, $reg)) {
+					$num = count($reg[0]);
 
-				// Remove all strings contents including the ' so we can analyse SQL instruction only later
-				$l = strlen($newsql);
+					for ($j = 0; $j < $num; $j++) {
+						$from = $reg[0][$j];  // @phan-suppress-current-line SqlInjection
+						$to = $db->encrypt($reg[1][$j]);
+						$sql = str_replace($from, $to, $sql);  // @phan-suppress-current-line SqlInjection
+					}
+				}
+
+				if (preg_match_all('/__DECRYPT\(\'([A-Za-z0-9_]+)\'\)__/i', $sql, $reg)) {
+					$num = count($reg[0]);
+
+					for ($j = 0; $j < $num; $j++) {
+						$from = $reg[0][$j];  // @phan-suppress-current-line SqlInjection
+						$to = $db->decrypt($reg[1][$j]);
+						$sql = str_replace($from, $to, $sql);  // @phan-suppress-current-line SqlInjection
+					}
+				}
+
+				// Remove all string contents and comments with the same rules as the MySQL lexer
+				// so nothing can be concealed behind escape sequences or comments (backslash
+				// escapes inside strings, single and double quoted strings, backtick identifiers,
+				// # and -- comments are all taken into account)
+				$l = strlen($sql);
 				$is = 0;
-				$quoteopen = 0;
+				$quotechar = '';
 				$newsqlclean = '';
 				while ($is < $l) {
-					$char = $newsql[$is];
-					if ($char == "'") {
-						if ($quoteopen) {
-							$quoteopen--;
+					$char = $sql[$is];
+					if ($quotechar === '') {
+						if ($char == "'" || $char == '"' || $char == '`') {
+							// Start of a string or of a quoted identifier
+							$quotechar = $char;
+						} elseif ($char == '#' || ($char == '-' && $is + 1 < $l && $sql[$is + 1] == '-' && ($is + 2 >= $l || $sql[$is + 2] == ' '))) {
+							// Start of a comment: the rest of the request is a comment for the database too, we stop the analysis here
+							break;
 						} else {
-							$quoteopen++;
+							$newsqlclean .= $char;
 						}
-					} elseif (empty($quoteopen)) {
-						$newsqlclean .= $char;
+					} else {
+						if ($char == '\\' && $is + 1 < $l && $quotechar != '`') {
+							// Escaped char inside a string (' or "), but not inside a backtick quoted identifier
+							// (MySQL and MariaDB do not use the backslash as an escape character into backticks), skip the next char
+							$is++;
+						} elseif ($char == $quotechar) {
+							// End of the string or of the quoted identifier
+							$quotechar = '';
+						}
 					}
 					$is++;
 				}
@@ -359,7 +401,9 @@ function run_sql($sqlfile, $silent = 1, $entity = 0, $usesavepoint = 1, $handler
 				$qualified = 0;
 
 				// A very small control. This can still by bypassed by adding a second SQL request concatenated
-				if (preg_match('/^--/', $newsqlclean)) {
+				// Note: Comment lines are qualified from the raw string, because the analysis of $newsqlclean
+				// stops at the beginning of a comment, so $newsqlclean is empty for a comment line.
+				if (preg_match('/^--/', $sql)) {
 					$qualified = 1;
 				} elseif (preg_match('/^UPDATE llx_website SET \w+ = \d+\+\d+ WHERE rowid = \d+;$/', $newsqlclean)) {
 					$qualified = 1;
@@ -509,10 +553,12 @@ function run_sql($sqlfile, $silent = 1, $entity = 0, $usesavepoint = 1, $handler
 					'DB_ERROR_22P02'
 				);
 				// The foreign key of the category link tables can target a table owned by a module that is not
-				// enabled, llx_categorie_mo referencing llx_mrp_mo for instance, so the key can not be created
-				// yet. The module creates it when it is enabled. Elsewhere this error must stay fatal, since it
-				// is what reports orphans or duplicates when a key is added on corrupted data.
-				if (preg_match('/^\s*ALTER\s+TABLE\s+[^\s]+_categorie_mo\s.*REFERENCES\s+[^\s(]+_mrp_mo\s*\(/i', $newsql)) {
+				// enabled, llx_categorie_mo referencing llx_mrp_mo or llx_categorie_skill referencing llx_hrm_skill
+				// for instance, so the key can not be created yet. The module creates it when it is enabled.
+				// Elsewhere this error must stay fatal, since it is what reports orphans or duplicates when a
+				// key is added on corrupted data.
+				if (preg_match('/^\s*ALTER\s+TABLE\s+[^\s]+_categorie_mo\s.*REFERENCES\s+[^\s(]+_mrp_mo\s*\(/i', $newsql)
+					|| preg_match('/^\s*ALTER\s+TABLE\s+[^\s]+_categorie_skill\s.*REFERENCES\s+[^\s(]+_hrm_skill\s*\(/i', $newsql)) {
 					$okerrors[] = 'DB_ERROR_CANNOT_ADD_FOREIGN_KEY_CONSTRAINT';
 				}
 
@@ -748,7 +794,7 @@ function dolibarr_set_const($db, $name, $value, $type = 'chaine', $visible = 0, 
 	if (strcmp($value, '')) {	// true if different. Must work for $value='0' or $value=0
 		$tmpname = preg_replace('/(_TEST|_PROD)$/', '', $name);
 		if (!preg_match('/^(MAIN_LOGEVENTS|MAIN_AGENDA_ACTIONAUTO)/', $name)
-			&& (preg_match('/(_KEY|_EXPORTKEY|_SECUREKEY|_SERVERKEY|_PASS|_PASSWORD|_PW|_PW_TICKET|_PW_EMAILING|_SECRET|_TOKEN|_REFRESH)$/', $tmpname))) {
+			&& (preg_match('/(_KEY|_KEYFORHASH|_EXPORTKEY|_SECUREKEY|_SERVERKEY|_PASS|_PASSWORD|_PW|_PW_TICKET|_PW_EMAILING|_SECRET|_TOKEN|_REFRESH)$/', $tmpname))) {
 			// This seems a sensitive constant, we encrypt its value
 			// To list all sensitive constant, you can make a
 			// SELECT * from llx_const WHERE name like '%\_KEY' or name like '%\_EXPORTKEY' or name like '%\_SECUREKEY' ...
@@ -951,6 +997,11 @@ function security_prepare_head()
 	$head[$h][0] = dolBuildUrl(DOL_URL_ROOT."/admin/openid_connect.php");
 	$head[$h][1] = $langs->trans("OpenIDconnectSetup");
 	$head[$h][2] = 'openid';
+	$h++;
+
+	$head[$h][0] = dolBuildUrl(DOL_URL_ROOT."/admin/security_passkey.php");
+	$head[$h][1] = $langs->trans("Passkeys");
+	$head[$h][2] = 'passkey';
 	$h++;
 
 
@@ -1234,7 +1285,7 @@ function purgeSessions($mysessionid)
  *  @param      int			$withdeps  				Activate/Disable also all dependencies
  * 	@param		int			$noconfverification		Remove verification of $conf->global->MODULE_NAME variable for module
  *  @param		string		$options				Option for init
- *  @return     array{nbmodules?:int,errors:string[],nbperms?:int}	array('nbmodules'=>nb modules activated with success, 'errors=>array of error messages, 'nbperms'=>Nb permission added);
+ *  @return     array{nbmodules?:int,errors:string[],nbperms?:int,needsetup?:string[]}	array('nbmodules'=>nb modules activated with success, 'errors=>array of error messages, 'nbperms'=>Nb permission added, 'needsetup'=>array of labels of activated modules that need a setup);
  */
 function activateModule($value, $withdeps = 1, $noconfverification = 0, $options = '')
 {
@@ -1248,7 +1299,7 @@ function activateModule($value, $withdeps = 1, $noconfverification = 0, $options
 		return $ret;
 	}
 
-	$ret = array('nbmodules' => 0, 'errors' => array(), 'nbperms' => 0);
+	$ret = array('nbmodules' => 0, 'errors' => array(), 'nbperms' => 0, 'needsetup' => array());
 	$modName = $value;
 	$modFile = $modName.".class.php";
 
@@ -1341,6 +1392,9 @@ function activateModule($value, $withdeps = 1, $noconfverification = 0, $options
 						if ($activate) {
 							$ret['nbmodules'] += $resarray['nbmodules'];
 							$ret['nbperms'] += $resarray['nbperms'];
+							if (!empty($resarray['needsetup'])) {
+								$ret['needsetup'] = array_merge($ret['needsetup'], $resarray['needsetup']);
+							}
 						} else {
 							if ($activateerr) {
 								$ret['errors'][] = $activateerr;
@@ -1368,6 +1422,9 @@ function activateModule($value, $withdeps = 1, $noconfverification = 0, $options
 	if (!count($ret['errors'])) {
 		$ret['nbmodules']++;
 		$ret['nbperms'] += (is_array($objMod->rights) ? count($objMod->rights) : 0);
+		if (!empty($objMod->need_setup)) {
+			$ret['needsetup'][] = $objMod->getName();
+		}
 	}
 
 	return $ret;
@@ -2122,7 +2179,7 @@ function delDocumentModel($name, $type)
  *	@param	bool					$excludedisabled	If true, hide modules with version == 'disabled'
  *	@param	string					$constpdfdefault	Default value to assume for $constpdf when the conf constant is not set
  *	@param	int<0,1>				$usedefault			If 1, show also the column Default.
- *	@param	string					$actionunset	If not empty, action name used on the Default pictogram to unset the default model (e.g. 'unsetdoc'), if empty the pictogram is not clickable
+ *	@param	string					$actionunset		If not empty, action name used on the Default pictogram to unset the default model (e.g. 'unsetdoc'), if empty the pictogram is not clickable
  *	@return	void
  */
 function printDocumentModelList($type, $moduledir, $constpdf, $title, array $features, $excludedisabled = false, $constpdfdefault = '', $usedefault = 1, $actionunset = '')
@@ -2613,6 +2670,7 @@ function GetContentPolicySources()
 			"*" => array("label" => "*", "data-sourcetype" => "select"),
 			"blob" => array("label" => "blob:", "data-sourcetype" => "blob"),
 			"data" => array("label" => "data:", "data-sourcetype" => "data"),
+			"host-source" => array("label" => "host-source (*.mydomain.com)", "data-sourcetype" => "input"),
 			"self" => array("label" => "self", "data-sourcetype" => "quoted"),
 			"unsafe-eval" => array("label" => "unsafe-eval", "data-sourcetype" => "quoted"),
 			"wasm-unsafe-eval" => array("label" => "wasm-unsafe-eval", "data-sourcetype" => "quoted"),
@@ -2621,21 +2679,20 @@ function GetContentPolicySources()
 			"inline-speculation-rules" => array("label" => "inline-speculation-rules", "data-sourcetype" => "quoted"),
 			"strict-dynamic" => array("label" => "strict-dynamic", "data-sourcetype" => "quoted"),
 			"report-sample" => array("label" => "report-sample", "data-sourcetype" => "quoted"),
-			"host-source" => array("label" => "host-source (*.mydomain.com)", "data-sourcetype" => "input"),
 			"scheme-source" => array("label" => "scheme-source", "data-sourcetype" => "input"),
 		),
 		// Document directives
 		"document" => array(
-			"none" => array("label" => "self", "data-sourcetype" => "quoted"),
-			"self" => array("label" => "self", "data-sourcetype" => "quoted"),
+			"none" => array("label" => "none", "data-sourcetype" => "quoted"),
 			"host-source" => array("label" => "host-source (*.mydomain.com)", "data-sourcetype" => "input"),
+			"self" => array("label" => "self", "data-sourcetype" => "quoted"),
 			"scheme-source" => array("label" => "scheme-source (*.mydomain.com)", "data-sourcetype" => "input"),
 		),
 		// Navigation directives
 		"navigation" => array(
-			"none" => array("label" => "self", "data-sourcetype" => "quoted"),
-			"self" => array("label" => "self", "data-sourcetype" => "quoted"),
+			"none" => array("label" => "none", "data-sourcetype" => "quoted"),
 			"host-source" => array("label" => "host-source (*.mydomain.com)", "data-sourcetype" => "input"),
+			"self" => array("label" => "self", "data-sourcetype" => "quoted"),
 			"scheme-source" => array("label" => "scheme-source", "data-sourcetype" => "input"),
 		),
 		// Reporting directives
@@ -2708,4 +2765,78 @@ function GetContentPolicyToArray($forceCSP)
 		}
 	}
 	return $forceCSPArr;
+}
+
+/**
+ * Return the ID of the last commit of a git repository, by reading its .git directory (the git command is not called).
+ * The .git directory is searched into the provided directory and its parents, without going above DOL_DOCUMENT_ROOT.
+ *
+ * @param	string	$dir		Directory of the module or root directory of the git repository
+ * @param	int		$short		1=Return the short ID (7 first characters), 0=Return the full ID
+ * @return	string				ID of the last commit, or '' if not found
+ */
+function getGitLastCommitId($dir, $short = 1)
+{
+	require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+
+	$currentdir = realpath($dir);
+	if ($currentdir === false || !dol_is_dir($currentdir)) {
+		return '';
+	}
+
+	$documentroot = realpath(DOL_DOCUMENT_ROOT);
+	$gitdir = '';
+	while (true) {
+		if (dol_is_dir($currentdir.'/.git') || dol_is_file($currentdir.'/.git')) {
+			$gitdir = $currentdir.'/.git';
+			break;
+		}
+		// Do not attribute the commit of the Dolibarr core repository to an external module installed below htdocs
+		if ($currentdir === $documentroot) {
+			break;
+		}
+		$parentdir = dirname($currentdir);
+		if ($parentdir === $currentdir) {
+			break;
+		}
+		$currentdir = $parentdir;
+	}
+
+	if (empty($gitdir) || !dol_is_dir($gitdir) || !dol_is_file($gitdir.'/HEAD')) {
+		return '';
+	}
+
+	$commitid = '';
+	$head = trim((string) @file_get_contents($gitdir.'/HEAD'));
+	$reg = array();
+	if (preg_match('/^ref:\s*(refs\/[a-zA-Z0-9_\-\.\/]+)$/', $head, $reg)) {
+		// HEAD is a reference to a branch, so we read the commit ID from the ref file, or from packed-refs if ref file does not exist
+		$ref = $reg[1];
+		if (strpos($ref, '..') !== false) {
+			return '';
+		}
+		if (dol_is_file($gitdir.'/'.$ref)) {
+			$commitid = trim((string) @file_get_contents($gitdir.'/'.$ref));
+		} elseif (dol_is_file($gitdir.'/packed-refs')) {
+			$lines = @file($gitdir.'/packed-refs', FILE_IGNORE_NEW_LINES);
+			if (is_array($lines)) {
+				foreach ($lines as $line) {
+					$tmparray = explode(' ', trim($line));
+					if (count($tmparray) == 2 && $tmparray[1] == $ref) {
+						$commitid = $tmparray[0];
+						break;
+					}
+				}
+			}
+		}
+	} else {
+		// Detached HEAD, so HEAD contains the commit ID
+		$commitid = $head;
+	}
+
+	if (!preg_match('/^[0-9a-f]{40,64}$/', $commitid)) {
+		return '';
+	}
+
+	return ($short ? dol_substr($commitid, 0, 7) : $commitid);
 }

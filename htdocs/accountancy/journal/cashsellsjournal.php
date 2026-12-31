@@ -34,15 +34,6 @@
 
 // Load Dolibarr environment
 require '../../main.inc.php';
-require_once DOL_DOCUMENT_ROOT.'/core/lib/report.lib.php';
-require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
-require_once DOL_DOCUMENT_ROOT.'/core/lib/accounting.lib.php';
-require_once DOL_DOCUMENT_ROOT.'/accountancy/class/accountingjournal.class.php';
-require_once DOL_DOCUMENT_ROOT.'/accountancy/class/accountingaccount.class.php';
-require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
-require_once DOL_DOCUMENT_ROOT.'/societe/class/client.class.php';
-require_once DOL_DOCUMENT_ROOT.'/accountancy/class/bookkeeping.class.php';
-
 /**
  * @var Conf $conf
  * @var DoliDB $db
@@ -51,6 +42,14 @@ require_once DOL_DOCUMENT_ROOT.'/accountancy/class/bookkeeping.class.php';
  * @var Translate $langs
  * @var User $user
  */
+require_once DOL_DOCUMENT_ROOT.'/core/lib/report.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/accounting.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/accountancy/class/accountingjournal.class.php';
+require_once DOL_DOCUMENT_ROOT.'/accountancy/class/accountingaccount.class.php';
+require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
+require_once DOL_DOCUMENT_ROOT.'/societe/class/client.class.php';
+require_once DOL_DOCUMENT_ROOT.'/accountancy/class/bookkeeping.class.php';
 
 // Load translation files required by the page
 $langs->loadLangs(array("commercial", "compta", "bills", "other", "accountancy"));
@@ -197,12 +196,14 @@ if (getDolGlobalInt('ACCOUNTING_DATE_START_BINDING')) {
 	$sql .= " AND f.datef >= '".$db->idate(getDolGlobalInt('ACCOUNTING_DATE_START_BINDING'))."'";
 }
 // Already in bookkeeping or not
+// Invoice and discount are ventilated on separate pages (this journal vs miscellaneous journal) at different times, sharing same doc_type: finding it in the other journal does not mean the invoice is already recorded
+$sqlnotdiscount = "AND ab.code_journal NOT IN (SELECT aj.code FROM ".MAIN_DB_PREFIX."accounting_journal as aj WHERE aj.nature = 1 AND aj.entity = ".((int) $conf->entity).")";
 if ($in_bookkeeping == 'already') {
-	$sql .= " AND f.rowid IN (SELECT fk_doc FROM ".MAIN_DB_PREFIX."accounting_bookkeeping as ab WHERE ab.doc_type='customer_invoice')";
+	$sql .= " AND f.rowid IN (SELECT fk_doc FROM ".MAIN_DB_PREFIX."accounting_bookkeeping as ab WHERE ab.doc_type='customer_invoice' ".$sqlnotdiscount.")";
 	//	$sql .= " AND fd.rowid IN (SELECT fk_docdet FROM " . MAIN_DB_PREFIX . "accounting_bookkeeping as ab WHERE ab.doc_type='customer_invoice')";		// Useless, we save one line for all products with same account
 }
 if ($in_bookkeeping == 'notyet') {
-	$sql .= " AND f.rowid NOT IN (SELECT fk_doc FROM ".MAIN_DB_PREFIX."accounting_bookkeeping as ab WHERE ab.doc_type='customer_invoice')";
+	$sql .= " AND f.rowid NOT IN (SELECT fk_doc FROM ".MAIN_DB_PREFIX."accounting_bookkeeping as ab WHERE ab.doc_type='customer_invoice' ".$sqlnotdiscount.")";
 	// $sql .= " AND fd.rowid NOT IN (SELECT fk_docdet FROM " . MAIN_DB_PREFIX . "accounting_bookkeeping as ab WHERE ab.doc_type='customer_invoice')";		// Useless, we save one line for all products with same account
 }
 $parameters = array();
@@ -264,7 +265,7 @@ if ($result) {
 				$buyer = null;	// We don't need the buyer in this case
 			}
 			$seller = $mysoc;
-			$vatdata = getTaxesFromId($tax_id, $buyer, $seller, 0);
+			$vatdata = getTaxesFromId($tax_id, $buyer, $seller, 0, 1);
 			$vatdata_cache[$tax_id] = $vatdata;
 		}
 		$compta_tva = (!empty($vatdata['accountancy_code_sell']) ? $vatdata['accountancy_code_sell'] : $cpttva);
@@ -337,8 +338,12 @@ if ($result) {
 		// For credit notes, we hope to have situation_ratio = 1 so the compensation has no effect to avoid introducing troubles with credit notes.
 		if (getDolGlobalInt('INVOICE_USE_SITUATION') == 1) {
 			$total_ttc = $obj->total_ttc * $situation_ratio;
+			$total_tva = $obj->total_tva * $situation_ratio;
+			$total_ht = $obj->total_ht * $situation_ratio;
 		} else {
 			$total_ttc = $obj->total_ttc;
+			$total_tva = $obj->total_tva;
+			$total_ht = $obj->total_ht;
 		}
 
 		// Move a part of the retained warrenty into the account of warranty
@@ -349,17 +354,17 @@ if ($result) {
 		}
 
 		$tabttc[$obj->rowid][$compta_soc] += $total_ttc;
-		$tabht[$obj->rowid][$compta_prod] += $obj->total_ht * $situation_ratio;
+		$tabht[$obj->rowid][$compta_prod] += $total_ht;
 		$tva_npr = ((($obj->info_bits & 1) == 1) ? 1 : 0);
 		if (!$tva_npr) { // We ignore line if VAT is a NPR
-			if (getDolGlobalInt('INVOICE_USE_SITUATION') == 2) {
-				$tabtva[$obj->rowid][$compta_tva] += $obj->total_tva;
-				$tablocaltax1[$obj->rowid][$compta_localtax1] += $obj->total_localtax1;
-				$tablocaltax2[$obj->rowid][$compta_localtax2] += $obj->total_localtax2;
-			} else {
-				$tabtva[$obj->rowid][$compta_tva] += $obj->total_tva * $situation_ratio;
+			if (getDolGlobalInt('INVOICE_USE_SITUATION') == 1) {
+				$tabtva[$obj->rowid][$compta_tva] += $total_tva;
 				$tablocaltax1[$obj->rowid][$compta_localtax1] += $obj->total_localtax1 * $situation_ratio;
 				$tablocaltax2[$obj->rowid][$compta_localtax2] += $obj->total_localtax2 * $situation_ratio;
+			} else {
+				$tabtva[$obj->rowid][$compta_tva] += $total_tva;
+				$tablocaltax1[$obj->rowid][$compta_localtax1] += $obj->total_localtax1;
+				$tablocaltax2[$obj->rowid][$compta_localtax2] += $obj->total_localtax2;
 			}
 		}
 
@@ -421,6 +426,7 @@ if ($result) {
 		if ($i > getDolGlobalInt('ACCOUNTANCY_MAX_TOO_MANY_LINES_TO_PROCESS', 10000)) {
 			$error++;
 			setEventMessages("ErrorTooManyLinesToProcessPleaseUseAMoreSelectiveFilter", null, 'errors');
+			$action = ''; // Cancel writing or export, show the page with the error
 			break;
 		}
 	}

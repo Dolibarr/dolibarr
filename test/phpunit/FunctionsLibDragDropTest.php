@@ -24,11 +24,10 @@
  */
 
 global $conf,$user,$langs,$db,$mysoc;
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
+require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/product/class/product.class.php';
 require_once dirname(__FILE__).'/../../htdocs/societe/class/societe.class.php';
 require_once dirname(__FILE__).'/../../htdocs/contact/class/contact.class.php';
-require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
 if (!defined('NOREQUIREUSER')) {
 	define('NOREQUIREUSER', '1');
@@ -125,6 +124,36 @@ class FunctionsLibDragDropTest extends CommonClassTest
 
 		// And a bad mode has a third one
 		$this->assertSame('error-bad-value-for-mode', getMultidirOutput($object, 'anelementthatdoesnotexist', 0, 'notamode'));
+	}
+
+	/**
+	 * A supplier invoice has two names, that must give the same directory.
+	 *
+	 * The print icon of a supplier invoice sends 'facture_fournisseur', the modulepart used by
+	 * showdocuments(), so it must give the same directory as 'invoice_supplier'.
+	 *
+	 * @return void
+	 */
+	public function testGetMultidirOutputSupplierInvoice()
+	{
+		global $conf;
+
+		$savsupplierinvoice = $conf->supplier_invoice;
+
+		$conf->supplier_invoice = new stdClass();
+		$conf->supplier_invoice->multidir_output = array($conf->entity => DOL_DATA_ROOT.'/fournisseur/facture');
+		$conf->supplier_invoice->multidir_temp = array($conf->entity => DOL_DATA_ROOT.'/fournisseur/facture/temp');
+
+		$result = array();
+		foreach (array('invoice_supplier', 'facture_fournisseur') as $module) {
+			$result[$module] = array(getMultidirOutput(null, $module), getMultidirTemp(null, $module));
+		}
+
+		$conf->supplier_invoice = $savsupplierinvoice;
+
+		$expected = array(DOL_DATA_ROOT.'/fournisseur/facture', DOL_DATA_ROOT.'/fournisseur/facture/temp');
+		$this->assertSame($expected, $result['invoice_supplier']);
+		$this->assertSame($expected, $result['facture_fournisseur']);
 	}
 
 	/**

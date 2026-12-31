@@ -90,6 +90,13 @@ class modStock extends DolibarrModules
 				0,
 			],
 			[
+				"INVENTORY_ADDON_PDF_ODT_PATH",
+				"chaine",
+				"DOL_DATA_ROOT".($conf->entity > 1 ? '/'.$conf->entity : '')."/doctemplates/inventories",
+				"",
+				0,
+			],
+			[
 				"MOUVEMENT_ADDON_PDF",
 				"chaine",
 				"standard_movement_stock",
@@ -333,7 +340,7 @@ class modStock extends DolibarrModules
 				'p.price' => "Numeric", 'p.tva_tx' => 'Numeric', 'p.tosell' => "Boolean", 'p.tobuy' => "Boolean", 'p.duration' => "Duree",
 				'p.datec' => 'Date', 'p.tms' => 'Date', 'p.pmp' => 'PMPValue', 'p.cost_price' => 'CostPrice', 'lcpn.label' => 'Text',
 				'pb.batch' => 'Text', 'pb.qty' => 'Numeric',
-				'pl.eatby' => 'Date', 'pl.sellby' => 'Date', 'none.dateLastMovement' => 'Date'
+				'pl.eatby' => 'Date', 'pl.sellby' => 'Date', 'none.dateLastMovement' => 'DateCompute'
 			);
 			if (isModEnabled('barcode')) {
 				$this->export_TypeFields_array[$r] = array_merge($this->export_TypeFields_array[$r], array('p.barcode' => 'Text'));

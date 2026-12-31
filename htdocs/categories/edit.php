@@ -59,20 +59,22 @@ $position = GETPOSTINT('position');
 $visible = GETPOSTINT('visible');
 $parent = GETPOSTINT('parent');
 
-if ($id == "") {
-	dol_print_error(null, 'Missing parameter id');
-	exit();
-}
-
 // Initialize a technical object to manage hooks. Note that conf->hooks_modules contains array array
 $hookmanager->initHooks(array('categorycard'));
 
 // Security check
 $result = restrictedArea($user, 'categorie', $id, '&category');
 
+if (empty($id)) {
+	recordNotFound();
+}
+
 $object = new Categorie($db);
 $result = $object->fetch($id, $label);
-if ($result <= 0) {
+if ($result == 0) {
+	recordNotFound();
+}
+if ($result < 0) {
 	dol_print_error($db, $object->error);
 	exit;
 }
@@ -157,7 +159,7 @@ if (empty($reshook)) {
 $form = new Form($db);
 $formother = new FormOther($db);
 
-llxHeader("", "", $langs->trans("Categories"));
+llxHeader("", $langs->trans("Categories"));
 
 print load_fiche_titre($langs->trans("ModifCat"));
 

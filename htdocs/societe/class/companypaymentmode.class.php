@@ -76,6 +76,7 @@ class CompanyPaymentMode extends CommonObject
 	 */
 	public $fields = array(
 		'rowid' => array('type' => 'integer', 'label' => 'Rowid', 'enabled' => 1, 'visible' => -2, 'notnull' => 1, 'position' => 10),
+		'entity' => array('type' => 'integer', 'label' => 'Entity', 'enabled' => 1, 'visible' => -2, 'notnull' => 1, 'position' => 12),
 		'fk_soc' => array('type' => 'integer:Societe:societe/class/societe.class.php', 'label' => 'Thirdparty', 'enabled' => 1, 'visible' => -2, 'notnull' => 1, 'position' => 15),
 		'label' => array('type' => 'varchar(30)', 'label' => 'Label', 'enabled' => 1, 'visible' => -2, 'position' => 30, 'showoncombobox' => 1),
 		'bank' => array('type' => 'varchar(255)', 'label' => 'Bank', 'enabled' => 1, 'visible' => -2, 'position' => 35),
@@ -113,6 +114,7 @@ class CompanyPaymentMode extends CommonObject
 		'datec' => array('type' => 'datetime', 'label' => 'DateCreation', 'enabled' => 1, 'visible' => -2, 'position' => 20),
 		'tms' => array('type' => 'timestamp', 'label' => 'Tms', 'enabled' => 1, 'visible' => -2, 'notnull' => 1, 'position' => 25),
 		'import_key' => array('type' => 'varchar(14)', 'label' => 'Import key', 'enabled' => 1, 'visible' => -2, 'position' => 105),
+		'extraparams' => array('type' => 'varchar(255)', 'label' => 'Extraparams', 'enabled' => 1, 'visible' => 0, 'position' => 106, 'notnull' => 0),
 		//'aaa' =>array('type'=>'date', 'label'=>'Ending date', 'enabled'=>0, 'visible'=>-2, 'position'=>185),
 	);
 
@@ -329,6 +331,8 @@ class CompanyPaymentMode extends CommonObject
 	 */
 	public function create(User $user, $notrigger = 0)
 	{
+		$this->entity = setEntity($this);
+
 		$idpayment = $this->createCommon($user, $notrigger);
 
 		return $idpayment;
@@ -398,6 +402,7 @@ class CompanyPaymentMode extends CommonObject
 	{
 		if ($socid) {
 			$morewhere .= " AND fk_soc = ".((int) $socid)." AND default_rib = 1";
+			$morewhere .= " AND entity IN (".getEntity('societe_rib').")";
 		}
 		if ($type) {
 			$morewhere .= " AND type = '".$this->db->escape($type)."'";
@@ -531,7 +536,7 @@ class CompanyPaymentMode extends CommonObject
 	 */
 	public function setAsDefault($id = 0, $alltypes = 0)
 	{
-		$sql1 = "SELECT rowid as id, fk_soc, type FROM ".MAIN_DB_PREFIX."societe_rib";
+		$sql1 = "SELECT rowid as id, entity, fk_soc, type FROM ".MAIN_DB_PREFIX."societe_rib";
 		$sql1 .= " WHERE rowid = ".((int) ($id ? $id : ((int) $this->id)));
 
 		dol_syslog(get_class($this).'::setAsDefault', LOG_DEBUG);
@@ -551,6 +556,7 @@ class CompanyPaymentMode extends CommonObject
 
 				$sql2 = "UPDATE ".MAIN_DB_PREFIX."societe_rib SET default_rib = 0, tms = tms";
 				$sql2 .= " WHERE default_rib <> 0 AND fk_soc = ".((int) $obj->fk_soc);
+				$sql2 .= " AND (entity = ".((int) $obj->entity)." OR entity IN (".getEntity('societe_rib')."))";
 				if ($type) {
 					$sql2 .= " AND type = '".$this->db->escape($type)."'";
 				}

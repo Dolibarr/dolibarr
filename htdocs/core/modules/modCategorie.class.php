@@ -811,7 +811,7 @@ class modCategorie extends DolibarrModules
 		global $db,$conf;		// $conf is required into an include later
 
 		$categstatic = new Categorie($db);
-		$cat_id = array_search($categcode, $categstatic->MAP_ID);
+		$cat_id = $categstatic->MAP_ID[$categcode];
 
 		$this->export_code[$r] = $this->rights_class.'_'.$cat_id.'_'.$categcode;
 		$this->export_label[$r] = 'Cat'.ucfirst($categcode).'sLinks';
@@ -887,12 +887,12 @@ class modCategorie extends DolibarrModules
 		global $db;
 
 		$categstatic = new Categorie($db);
-		$cat_id = array_search($categcode, $categstatic->MAP_ID);
+		$cat_id = $categstatic->MAP_ID[$categcode];
 
 		$arrayofproperties = getElementProperties(strtolower($elementtype));
 
 		$class = $arrayofproperties['classname'];
-		$class_file = $arrayofproperties['classpath'].'/'.$arrayofproperties['classfile'];
+		$class_file = '/'.$arrayofproperties['classpath'].'/'.$arrayofproperties['classfile'].'.class.php';
 
 		$this->import_code[$r] = $this->rights_class.'_'.$cat_id.'_'.$categcode;
 		$this->import_label[$r] = 'Cat'.ucfirst($categcode).'sLinks'; // Translation key
@@ -947,6 +947,9 @@ class modCategorie extends DolibarrModules
 		}
 		if (isModEnabled("propal")) {
 			$this->_load_tables('/install/mysql/', 'propal');
+		}
+		if (isModEnabled("supplier_proposal")) {
+			$this->_load_tables('/install/mysql/', 'supplier_proposal');
 		}
 
 		// Permissions

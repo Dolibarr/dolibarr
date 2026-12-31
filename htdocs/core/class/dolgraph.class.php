@@ -126,6 +126,11 @@ class DolGraph
 	public $hideYGrid = false;
 
 	/**
+	 * @var int 	Precision of Y axis ticks (-1 = automatic)
+	 */
+	public $PrecisionY = -1;
+
+	/**
 	 * @var string[]
 	 */
 	public $Legend = array();
@@ -145,6 +150,10 @@ class DolGraph
 	 * @var int<0,1>
 	 */
 	public $showpercent = 0;
+	/**
+	 * @var int<0,1>		Show the "Not enough data yet" message instead of the graph
+	 */
+	public $shownographyet = 0;
 	/**
 	 * @var float
 	 */
@@ -240,7 +249,7 @@ class DolGraph
 
 		$this->_library = $library;
 		if ($this->_library == 'auto') {
-			$this->_library = (!getDolGlobalString('MAIN_JS_GRAPH') ? 'chart' : $conf->global->MAIN_JS_GRAPH);
+			$this->_library = (!getDolGlobalString('MAIN_JS_GRAPH') ? 'chart' : getDolGlobalString('MAIN_JS_GRAPH'));
 		}
 	}
 
@@ -549,6 +558,19 @@ class DolGraph
 	{
 		// phpcs:enable
 		return $this->MinValue;
+	}
+
+	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
+	/**
+	 * Set precision of Y axis ticks
+	 *
+	 * @param	int		$precision	Precision of Y ticks (-1 for automatic, 0 or more to force integer or rounded values)
+	 * @return	void
+	 */
+	public function SetPrecisionY($precision)
+	{
+		// phpcs:enable
+		$this->PrecisionY = (int) $precision;
 	}
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
@@ -1150,7 +1172,11 @@ class DolGraph
 			$this->stringtoshow .= '] }' . "\n";
 
 			// Yaxis
-			$this->stringtoshow .= ', yaxis: { min: ' . $this->MinValue . ', max: ' . ($this->MaxValue) . ' }' . "\n";
+			$this->stringtoshow .= ', yaxis: { min: ' . $this->MinValue . ', max: ' . ($this->MaxValue);
+			if ($this->PrecisionY >= 0) {
+				$this->stringtoshow .= ', tickDecimals: ' . ((int) $this->PrecisionY) . ', minTickSize: 1';
+			}
+			$this->stringtoshow .= ' }' . "\n";
 
 			// Background color
 			$color1 = sprintf("%02x%02x%02x", $this->bgcolorgrid[0], $this->bgcolorgrid[0], $this->bgcolorgrid[2]);
@@ -1350,16 +1376,19 @@ class DolGraph
 				if ($i > 0) {
 					$this->stringtoshow .= ', ' . "\n";
 				}
-				if (is_array($this->datacolor[$i])) {
-					$color = 'rgb(' . $this->datacolor[$i][0] . ', ' . $this->datacolor[$i][1] . ', ' . $this->datacolor[$i][2] . ')'; // If datacolor is array(R, G, B)
-				} else {
-					$tmp = str_replace('#', '', $this->datacolor[$i]);
+				$datacolor_item = isset($this->datacolor[$i]) ? $this->datacolor[$i] : null;
+				if (is_array($datacolor_item)) {
+					$color = 'rgb(' . $datacolor_item[0] . ', ' . $datacolor_item[1] . ', ' . $datacolor_item[2] . ')'; // If datacolor is array(R, G, B)
+				} elseif ($datacolor_item !== null) {
+					$tmp = str_replace('#', '', $datacolor_item);
 					if (strpos($tmp, '-') !== false) {
 						$foundnegativecolor++;
 						$color = 'rgba(0,0,0,.0)'; // If $val is '-123'
 					} else {
 						$color = "#" . $tmp; // If $val is '123' or '#123'
 					}
+				} else {
+					$color = '#888888';
 				}
 				$this->stringtoshow .= "'" . $color . "'";
 				$i++;
@@ -1373,7 +1402,7 @@ class DolGraph
 					if ($i > 0) {
 						$this->stringtoshow .= ', ' . "\n";
 					}
-					if ($this->datacolor !== null) {
+					if ($this->datacolor !== null && isset($this->datacolor[$i])) {
 						$datacolor_item = $this->datacolor[$i];
 					} else {
 						$datacolor_item = null;
@@ -1490,15 +1519,19 @@ class DolGraph
 			$this->stringtoshow .= "}, \n";
 
 			// Hide the X or Y values
-			if ($this->hideYValues || $this->hideXValues) {
+			// Add constraint on precision of Y ticks (used for graphs showing a count of records)
+			$showyprecision = ($this->PrecisionY >= 0 && empty($this->hideYValues));
+			if ($this->hideYValues || $this->hideXValues || $showyprecision) {
 				$this->stringtoshow .= 'scales: { ';
 				if ($this->hideXValues) {
 					$this->stringtoshow .= 'x: { display: false }';
 				}
-				if ($this->hideYValues && $this->hideXValues) {
+				if (($this->hideYValues || $showyprecision) && $this->hideXValues) {
 					$this->stringtoshow .= ', ';
 				}
-				if ($this->hideYValues) {
+				if ($showyprecision) {
+					$this->stringtoshow .= 'y: { ticks: { precision: ' . ((int) $this->PrecisionY) . ' } }';
+				} elseif ($this->hideYValues) {
 					$this->stringtoshow .= 'y: { display: false }';
 				}
 				$this->stringtoshow .= '}, ';

@@ -1,6 +1,6 @@
 # Dolibarr language file - Source file is en_US - paypal
 PaypalSetup=PayPal moduuli setup
-PaypalDesc=Tämä moduuli sallii maksu:n asiakkaat kautta <a href="https://www.paypal.com" target="_blank" rel="noopener noreferrer external">PayPalin</a>. Tätä voidaan käyttää ad hoc maksu tai maksu, joka liittyy Dolibarr-objektiin (lasku, tilaus, .. .)
+PaypalDesc=Tällä moduulilla asiakkaat voivat maksaa <a href="https://www.paypal.com" target="_blank" rel="noopener noreferrer external">PayPalilla</a>. Sitä voi käyttää yksittäiseen maksuun tai Dolibarrin kohteeseen (lasku, tilaus, ...) liittyvään maksuun
 PaypalOrCBDoPayment=Maksa PayPalilla (kortti tai PayPal)
 PaypalDoPayment=Maksa PayPalilla
 PAYPAL_API_SANDBOX=Tila testi / hiekkalaatikko
@@ -12,14 +12,14 @@ PAYPAL_API_INTEGRAL_OR_PAYPALONLY=Tarjoa vain "integraali" maksu (luottokortti+P
 PaypalModeIntegral=Integraali
 PaypalModeOnlyPaypal=Vain PayPal
 ONLINE_PAYMENT_CSS_URL=CSS-tyylitaulukon valinnainen URL-osoite online-sivulla maksu
-ThisIsTransactionId=This is id of transaction
+ThisIsTransactionId=Tapahtuman tunnus
 PAYPAL_ADD_PAYMENT_URL=Sisällytä PayPalin maksu URL-osoite, kun lähetät asiakirjan sähköpostitse
 NewOnlinePaymentReceived=Uusi verkossa maksu vastaanotettu
 NewOnlinePaymentFailed=Uusi verkossa maksu yritti, mutta epäonnistui
-ONLINE_PAYMENT_SENDEMAIL=Email address for notifications after each payment attempt (for success and fail)
+ONLINE_PAYMENT_SENDEMAIL=Sähköpostiosoite, johon ilmoitetaan kaikista maksuyrityksistä (onnistuneista ja epäonnistuneista)
 ReturnURLAfterPayment=Palauta URL-osoite maksu jälkeen
 ValidationOfOnlinePaymentFailed=Verkkotunnuksen maksu vahvistus epäonnistui
-PaymentSystemConfirmPaymentPageWasCalledButFailed=maksu vahvistussivun kutsui maksu järjestelmä palautti virheen
+PaymentSystemConfirmPaymentPageWasCalledButFailed=Verkkomaksujärjestelmä kutsui maksun vahvistussivua, ja sivu palautti virheen
 SetExpressCheckoutAPICallFailed=SetExpressCheckout API -kutsu epäonnistui.
 DoExpressCheckoutPaymentAPICallFailed=DoExpressCheckoutPayment API -kutsu epäonnistui.
 DetailedErrorMessage=Yksityiskohtainen virheilmoitus
@@ -34,4 +34,4 @@ ARollbackWasPerformedOnPostActions=Kaikille Post-toiminnoille suoritettiin peruu
 ValidationOfPaymentFailed=Kohteen maksu vahvistus epäonnistui
 CardOwner=Kortin haltija
 PayPalBalance=Paypal luotto
-OnlineSubscriptionPaymentLine=Online subscription recorded on %s<br>Paid via %s<br>Originating IP address: %s<br>Transaction ID: %s
+OnlineSubscriptionPaymentLine=Verkossa maksettu jäsenmaksu kirjattu %s<br>Maksutapa: %s<br>Maksajan IP-osoite: %s<br>Tapahtuman tunnus: %s

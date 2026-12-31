@@ -53,6 +53,7 @@ $mode 		= GETPOST('mode', 'aZ');
 
 $id = GETPOSTINT("id");
 $search_title = GETPOST('search_title', 'alpha');
+$search_url = GETPOST('search_url', 'alpha');
 
 // Load variable for pagination
 $limit = GETPOSTINT('limit') ? GETPOSTINT('limit') : $conf->liste_limit;
@@ -75,12 +76,24 @@ if (!$sortorder) {
 
 // Initialize Objects
 $object = new Bookmark($db);
+$hookmanager->initHooks(array($contextpage)); // Note that conf->hooks_modules contains array
 
-$arrayfields = array();
+// Definition of array of fields for columns
+$arrayfields = array(
+	'b.rowid' => array('label' => "Ref", 'checked' => '1', 'position' => 1, 'enabled' => '1'),
+	'b.title' => array('label' => "Title", 'checked' => '1', 'position' => 10, 'enabled' => '1'),
+	'b.url' => array('label' => "Link", 'checked' => '1', 'position' => 20, 'enabled' => '1'),
+	'b.target' => array('label' => "Target", 'checked' => '1', 'position' => 30, 'enabled' => '1'),
+	'b.fk_user' => array('label' => "Visibility", 'checked' => '1', 'position' => 40, 'enabled' => '1'),
+	'b.dateb' => array('label' => "DateCreation", 'checked' => '1', 'position' => 50, 'enabled' => '1'),
+	'b.position' => array('label' => "Position", 'checked' => '1', 'position' => 60, 'enabled' => '1'),
+);
 // Add hook to complete $arrayfield
 $parameters = array('arrayfields' => &$arrayfields);
 $reshook = $hookmanager->executeHooks('completeArrayFields', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
-$hookmanager->initHooks(array('bookmarklist')); // Note that conf->hooks_modules contains array
+
+// Change position of fields in arrayfield and object
+include DOL_DOCUMENT_ROOT.'/core/tpl/arrayfield_object_position_fields.tpl.php';
 
 if ($id > 0) {
 	$object->fetch($id);
@@ -123,6 +136,30 @@ if (empty($reshook)) {
 	if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x', 'alpha') || GETPOST('button_removefilter', 'alpha')
 		|| GETPOST('button_search_x', 'alpha') || GETPOST('button_search.x', 'alpha') || GETPOST('button_search', 'alpha')) {
 		$massaction = ''; // Protection to avoid mass action if we force a new search during a mass action confirmation
+	}
+
+	// Purge search criteria
+	if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x', 'alpha') || GETPOST('button_removefilter', 'alpha')) {
+		$search_title = '';
+		$search_url = '';
+		$toselect = array();
+	}
+
+	// Without the permission to delete all bookmarks, a user can only delete his own bookmarks: the mass action must
+	// not delete other records than these, whatever the list of ids received.
+	if (!$user->hasRight('bookmark', 'supprimer') && is_array($toselect) && count($toselect) > 0) {
+		$ownbookmarks = array();
+		$sqlown = "SELECT rowid FROM ".MAIN_DB_PREFIX."bookmark";
+		$sqlown .= " WHERE rowid IN (".$db->sanitize(implode(',', array_map('intval', $toselect))).")";
+		$sqlown .= " AND fk_user = ".((int) $user->id);
+		$sqlown .= " AND entity IN (".getEntity('bookmark').")";
+		$resqlown = $db->query($sqlown);
+		if ($resqlown) {
+			while ($objown = $db->fetch_object($resqlown)) {
+				$ownbookmarks[] = (int) $objown->rowid;
+			}
+		}
+		$toselect = $ownbookmarks;
 	}
 
 	// Mass actions
@@ -180,14 +217,25 @@ $sql = preg_replace('/,\s*$/', '', $sql);
 $sqlfields = $sql; // $sql fields to remove for count total
 
 $sql .= " FROM ".MAIN_DB_PREFIX.$object->table_element." as b LEFT JOIN ".MAIN_DB_PREFIX."user as u ON b.fk_user=u.rowid";
+// Add table from hooks
+$parameters = array();
+$reshook = $hookmanager->executeHooks('printFieldListFrom', $parameters, $object, $action);	// Note that $action and $object may have been modified by hook
+$sql .= $hookmanager->resPrint;
 $sql .= " WHERE 1=1";
 if ($search_title) {
-	$sql .= natural_search('title', $search_title);
+	$sql .= natural_search('b.title', $search_title);
+}
+if ($search_url) {
+	$sql .= natural_search('b.url', $search_url);
 }
 $sql .= " AND b.entity IN (".getEntity('bookmark').")";
 if (!$user->admin) {
 	$sql .= " AND (b.fk_user = ".((int) $user->id)." OR b.fk_user is NULL OR b.fk_user = 0)";
 }
+// Add where from hooks
+$parameters = array();
+$reshook = $hookmanager->executeHooks('printFieldListWhere', $parameters, $object); // Note that $action and $object may have been modified by hook
+$sql .= $hookmanager->resPrint;
 
 // Count total nb of records
 $nbtotalofrecords = '';
@@ -244,6 +292,12 @@ if ($limit > 0 && $limit != $conf->liste_limit) {
 }
 if ($optioncss != '') {
 	$param .= '&optioncss='.urlencode($optioncss);
+}
+if ($search_title != '') {
+	$param .= '&search_title='.urlencode($search_title);
+}
+if ($search_url != '') {
+	$param .= '&search_url='.urlencode($search_url);
 }
 // Add $param from extra fields
 include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_param.tpl.php';
@@ -311,7 +365,8 @@ if (!empty($moreforfilter)) {
 }
 
 $varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
-$selectedfields = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column); // This also change content of $arrayfields
+$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column ? 'left' : '', 1);  // This also change content of $arrayfields with user setup
+$selectedfields = ($mode != 'kanban' ? $htmlofselectarray : '');
 $selectedfields .= (count($arrayofmassactions) ? $form->showCheckAddButtons('checkforselect', 1) : '');
 
 print '<div class="div-table-responsive">';
@@ -319,7 +374,43 @@ print '<table class="tagtable nobottomiftotal liste'.($moreforfilter ? " listwit
 
 // Fields title search
 // --------------------------------------------------------------------
-// TODO
+print '<tr class="liste_titre_filter">';
+// Action column
+if ($conf->main_checkbox_left_column) {
+	print '<td class="liste_titre center maxwidthsearch">';
+	$searchpicto = $form->showFilterButtons('left');
+	print $searchpicto;
+	print '</td>';
+}
+// Fields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $key => $val) {
+	if (empty($val['checked'])) {
+		continue;
+	}
+	switch ($key) {
+		case 'b.title':
+			print '<td class="liste_titre"><input class="flat maxwidth100" type="text" name="search_title" value="'.dolPrintHTMLForAttribute($search_title).'"></td>';
+			break;
+		case 'b.url':
+			print '<td class="liste_titre"><input class="flat maxwidth100" type="text" name="search_url" value="'.dolPrintHTMLForAttribute($search_url).'"></td>';
+			break;
+		default:
+			print '<td class="liste_titre"></td>';
+			break;
+	}
+}
+// Fields from hook
+$parameters = array('arrayfields' => $arrayfields);
+$reshook = $hookmanager->executeHooks('printFieldListOption', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
+print $hookmanager->resPrint;
+// Action column
+if (!$conf->main_checkbox_left_column) {
+	print '<td class="liste_titre center maxwidthsearch">';
+	$searchpicto = $form->showFilterButtons();
+	print $searchpicto;
+	print '</td>';
+}
+print '</tr>'."\n";
 
 $totalarray = array();
 $totalarray['nbfield'] = 0;
@@ -328,25 +419,51 @@ $totalarray['nbfield'] = 0;
 // --------------------------------------------------------------------
 print '<tr class="liste_titre">';
 if ($conf->main_checkbox_left_column) {
-	print getTitleFieldOfList(($mode != 'kanban' ? $selectedfields : ''), 0, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ')."\n";
+	print getTitleFieldOfList($selectedfields, 0, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ')."\n";
 	$totalarray['nbfield']++;
 }
-print_liste_field_titre("Ref", $_SERVER["PHP_SELF"], "b.rowid", "", $param, '', $sortfield, $sortorder);
-$totalarray['nbfield']++;
-print_liste_field_titre("Title", $_SERVER["PHP_SELF"], "b.title", "", $param, '', $sortfield, $sortorder);
-$totalarray['nbfield']++;
-print_liste_field_titre("Link", $_SERVER["PHP_SELF"], "b.url", "", $param, '', $sortfield, $sortorder);
-$totalarray['nbfield']++;
-print_liste_field_titre("Target", $_SERVER["PHP_SELF"], "b.target", "", $param, '', $sortfield, $sortorder, 'center ');
-$totalarray['nbfield']++;
-print_liste_field_titre("Visibility", $_SERVER["PHP_SELF"], "u.lastname", "", $param, '', $sortfield, $sortorder, 'center ');
-$totalarray['nbfield']++;
-print_liste_field_titre("DateCreation", $_SERVER["PHP_SELF"], "b.dateb", "", $param, '', $sortfield, $sortorder, 'center ');
-$totalarray['nbfield']++;
-print_liste_field_titre("Position", $_SERVER["PHP_SELF"], "b.position", "", $param, '', $sortfield, $sortorder, 'right ');
-$totalarray['nbfield']++;
+// Fields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $key => $val) {
+	if (empty($val['checked'])) {
+		continue;
+	}
+	switch ($key) {
+		case 'b.rowid':
+			print_liste_field_titre($val['label'], $_SERVER["PHP_SELF"], "b.rowid", "", $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'b.title':
+			print_liste_field_titre($val['label'], $_SERVER["PHP_SELF"], "b.title", "", $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'b.url':
+			print_liste_field_titre($val['label'], $_SERVER["PHP_SELF"], "b.url", "", $param, '', $sortfield, $sortorder);
+			$totalarray['nbfield']++;
+			break;
+		case 'b.target':
+			print_liste_field_titre($val['label'], $_SERVER["PHP_SELF"], "b.target", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'b.fk_user':
+			print_liste_field_titre($val['label'], $_SERVER["PHP_SELF"], "u.lastname", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'b.dateb':
+			print_liste_field_titre($val['label'], $_SERVER["PHP_SELF"], "b.dateb", "", $param, '', $sortfield, $sortorder, 'center ');
+			$totalarray['nbfield']++;
+			break;
+		case 'b.position':
+			print_liste_field_titre($val['label'], $_SERVER["PHP_SELF"], "b.position", "", $param, '', $sortfield, $sortorder, 'right ');
+			$totalarray['nbfield']++;
+			break;
+	}
+}
+// Fields from hook
+$parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder, 'totalarray' => &$totalarray);
+$reshook = $hookmanager->executeHooks('printFieldListTitle', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
+print $hookmanager->resPrint;
 if (!$conf->main_checkbox_left_column) {
-	print getTitleFieldOfList(($mode != 'kanban' ? $selectedfields : ''), 0, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ')."\n";
+	print getTitleFieldOfList($selectedfields, 0, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ')."\n";
 	$totalarray['nbfield']++;
 }
 print '</tr>'."\n";
@@ -405,11 +522,6 @@ while ($i < $imaxinloop) {
 			}
 		}
 
-		// Id
-		print '<td class="nowraponall">';
-		print $object->getNomUrl(1);
-		print '</td>';
-
 		$linkintern = 1;
 		if (preg_match('/^http/i', $obj->url)) {
 			$linkintern = 0;
@@ -419,57 +531,109 @@ while ($i < $imaxinloop) {
 		$canedit    = $permissiontoadd;
 		$candelete  = $permissiontodelete;
 
-		// Title
-		print '<td class="tdoverflowmax250" alt="'.dol_escape_htmltag($title).'">';
-		print dol_escape_htmltag($title);
-		print "</td>\n";
-
-		// Url
-		print '<td class="tdoverflowmax250">';
-		if (empty($linkintern)) {
-			print img_picto('', 'url', 'class="pictofixedwidth"');
-			print '<a class="" href="'.$obj->url.'"'.($obj->target ? ' target="newlink" rel="noopener"' : '').'>';
-		} else {
-			print '<a class="" href="'.$obj->url.'">';
-		}
-		print $link;
-		print '</a>';
-		print "</td>\n";
-
-		// Target
-		print '<td class="tdoverflowmax125 center">';
-		if ($obj->target == 0) {
-			print $langs->trans("BookmarkTargetReplaceWindowShort");
-		}
-		if ($obj->target == 1) {
-			print $langs->trans("BookmarkTargetNewWindowShort");
-		}
-		print "</td>\n";
-
-		// Author
-		print '<td class="tdoverflowmax125 center">';
-		if ($obj->fk_user > 0) {
-			if (empty($conf->cache['users'][$obj->fk_user])) {
-				$tmpuser = new User($db);
-				$tmpuser->fetch($obj->fk_user);
-				$conf->cache['users'][$obj->fk_user] = $tmpuser;
+		// Fields with position ordered by user setup (fields of hooks are output after)
+		foreach ($arrayfields as $key => $val) {
+			if (empty($val['checked'])) {
+				continue;
 			}
-			$tmpuser = $conf->cache['users'][$obj->fk_user];
-			print $tmpuser->getNomUrl(-1);
-		} else {
-			print '<span class="opacitymedium">'.$langs->trans("Everybody").'</span>';
-			if (!$user->admin) {
-				$candelete = false;
-				$canedit = false;
+			switch ($key) {
+				// Id
+				case 'b.rowid':
+					print '<td class="nowraponall">';
+					print $object->getNomUrl(1);
+					print '</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Title
+				case 'b.title':
+					print '<td class="tdoverflowmax250" alt="'.dol_escape_htmltag($title).'">';
+					print dol_escape_htmltag($title);
+					print "</td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Url
+				case 'b.url':
+					print '<td class="tdoverflowmax250" title="'.dolPrintHTMLForAttributeUrl($link).'">';
+					if (preg_match('/^\s*(javascript|vbscript|data):/i', (string) $link)) {
+						// Never output a clickable link for a script scheme
+						print dolPrintLabel($link);
+					} else {
+						if (empty($linkintern)) {
+							print img_picto('', 'url', 'class="pictofixedwidth"');
+							print '<a class="" href="'.dolPrintHTMLForAttributeUrl($link).'"'.($obj->target ? ' target="newlink" rel="noopener"' : '').'>';
+						} else {
+							print '<a class="" href="'.dolPrintHTMLForAttributeUrl($link).'">';
+						}
+						print dolPrintLabel($link);
+						print '</a>';
+					}
+					print "</td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Target
+				case 'b.target':
+					print '<td class="center">';
+					if ($obj->target == 0) {
+						print img_picto($langs->trans("BookmarkTargetReplaceWindowShort"), 'fa-window-maximize', 'class="opacitymedium"');
+					}
+					if ($obj->target == 1) {
+						print img_picto($langs->trans("BookmarkTargetNewWindowShort"), 'fa-window-restore', 'class="opacitymedium"');
+					}
+					print "</td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Author
+				case 'b.fk_user':
+					print '<td class="tdoverflowmax125 center">';
+					if ($obj->fk_user > 0) {
+						if (empty($conf->cache['users'][$obj->fk_user])) {
+							$tmpuser = new User($db);
+							$tmpuser->fetch($obj->fk_user);
+							$conf->cache['users'][$obj->fk_user] = $tmpuser;
+						}
+						$tmpuser = $conf->cache['users'][$obj->fk_user];
+						print $tmpuser->getNomUrl(-1);
+					} else {
+						print '<span class="opacitymedium">'.$langs->trans("Everybody").'</span>';
+						if (!$user->admin) {
+							$candelete = false;
+							$canedit = false;
+						}
+					}
+					print "</td>\n";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Date creation
+				case 'b.dateb':
+					print '<td class="center celldateheight">'.dolPrintDates($db->jdate($obj->dateb)).'</td>';
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
+				// Position
+				case 'b.position':
+					print '<td class="right">'.$obj->position."</td>";
+					if (!$i) {
+						$totalarray['nbfield']++;
+					}
+					break;
 			}
 		}
-		print "</td>\n";
 
-		// Date creation
-		print '<td class="center" title="'.dol_escape_htmltag(dol_print_date($db->jdate($obj->dateb), 'dayhour')).'">'.dol_print_date($db->jdate($obj->dateb), 'day')."</td>";
-
-		// Position
-		print '<td class="right">'.$obj->position."</td>";
+		// Fields from hook
+		$parameters = array('arrayfields' => $arrayfields, 'obj' => $obj, 'i' => $i, 'totalarray' => &$totalarray);
+		$reshook = $hookmanager->executeHooks('printFieldListValue', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
+		print $hookmanager->resPrint;
 
 		// Action column
 		if (!$conf->main_checkbox_left_column) {

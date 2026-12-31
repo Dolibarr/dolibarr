@@ -353,10 +353,12 @@ class DoliDBMysqli extends DoliDB
 			}
 		}
 
+		$exceptionmsg = '';
 		try {
 			$ret = $this->db->query($query, $result_mode);
 		} catch (Throwable $e) {
-			dol_syslog(get_class($this)."::query Exception in query instead of returning an error: ".$e->getMessage(), LOG_ERR);
+			// Mysqli may throw an exception instead of returning false. No log here to avoid a duplicate log, the common error process below will log it.
+			$exceptionmsg = $e->getMessage();
 			$ret = false;
 		}
 
@@ -366,6 +368,9 @@ class DoliDBMysqli extends DoliDB
 				$this->lastqueryerror = $query;
 				$this->lasterror = $this->error();
 				$this->lasterrno = $this->errno();
+				if (empty($this->lasterror) && !empty($exceptionmsg)) {
+					$this->lasterror = $exceptionmsg; // Fallback when exception was not a SQL error (driver error properties are empty)
+				}
 
 				if (getDolGlobalInt('SYSLOG_LEVEL') < LOG_DEBUG) {
 					dol_syslog(get_class($this)."::query SQL Error query: ".$query, LOG_ERR); // Log of request was not yet done previously
@@ -1135,6 +1140,13 @@ class DoliDBMysqli extends DoliDB
 		$sql = "CREATE USER '".$this->escape($dolibarr_main_db_user)."'@'localhost' IDENTIFIED BY '".$this->escape($dolibarr_main_db_pass)."'";
 		$resql = $this->query($sql);
 
+		// Redo with the host of the GRANT below when it is another one (an IP like 127.0.0.1, or the name of the database server).
+		// MySQL 8 and MariaDB do not create a missing account on GRANT, so the GRANT failed with error 1410 or 1133.
+		if ($dolibarr_main_db_host != '%' && $dolibarr_main_db_host != 'localhost') {
+			$sql = "CREATE USER '".$this->escape($dolibarr_main_db_user)."'@'".$this->escape($dolibarr_main_db_host)."' IDENTIFIED BY '".$this->escape($dolibarr_main_db_pass)."'";
+			$resql = $this->query($sql);
+		}
+
 		$sql = "GRANT ALL PRIVILEGES ON `".$this->sanitize($dolibarr_main_db_name)."`.* TO '".$this->escape($dolibarr_main_db_user)."'@'".$this->escape($dolibarr_main_db_host)."'";
 		dol_syslog(get_class($this)."::DDLCreateUser", LOG_DEBUG); // No sql to avoid password in log
 		$resql = $this->query($sql);
@@ -1247,13 +1259,20 @@ class DoliDBMysqli extends DoliDB
 	 */
 	public function getPathOfDump()
 	{
-		$fullpathofdump = '/pathtomysqldump/mysqldump';
+		// MariaDB renamed its client binaries and mysqldump is now only a deprecated symlink that
+		// writes "Deprecated program name" on stderr, which makes the backup fail. Both names are
+		// in the default $dolibarr_main_restrict_os_commands, so suggest the one the server ships.
+		// $this->db is not a valid mysqli object when the connection failed, so do not read the
+		// server version in that case (same reason as the guard in errno()).
+		$dumpname = ($this->connected && stripos($this->getVersion(), 'mariadb') !== false ? 'mariadb-dump' : 'mysqldump');
+
+		$fullpathofdump = '/pathto'.$dumpname.'/'.$dumpname;
 
 		$resql = $this->query("SHOW VARIABLES LIKE 'basedir'");
 		if ($resql) {
 			$liste = $this->fetch_array($resql);
 			$basedir = $liste['Value'];
-			$fullpathofdump = $basedir.(preg_match('/\/$/', $basedir) ? '' : '/').'bin/mysqldump';
+			$fullpathofdump = $basedir.(preg_match('/\/$/', $basedir) ? '' : '/').'bin/'.$dumpname;
 		}
 		return $fullpathofdump;
 	}
@@ -1265,13 +1284,16 @@ class DoliDBMysqli extends DoliDB
 	 */
 	public function getPathOfRestore()
 	{
-		$fullpathofimport = '/pathtomysql/mysql';
+		// Same renaming as for the dump program, see getPathOfDump().
+		$clientname = ($this->connected && stripos($this->getVersion(), 'mariadb') !== false ? 'mariadb' : 'mysql');
+
+		$fullpathofimport = '/pathto'.$clientname.'/'.$clientname;
 
 		$resql = $this->query("SHOW VARIABLES LIKE 'basedir'");
 		if ($resql) {
 			$liste = $this->fetch_array($resql);
 			$basedir = $liste['Value'];
-			$fullpathofimport = $basedir.(preg_match('/\/$/', $basedir) ? '' : '/').'bin/mysql';
+			$fullpathofimport = $basedir.(preg_match('/\/$/', $basedir) ? '' : '/').'bin/'.$clientname;
 		}
 		return $fullpathofimport;
 	}

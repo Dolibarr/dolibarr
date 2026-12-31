@@ -1,0 +1,18 @@
+# Dolibarr language file - Source file is en_US - intracommreport
+Module68000Name =Relatório Intracomm
+Module68000Desc =Gestão de relatórios Intracomm (suporte para o formato francês DEB/DES)
+IntracommReportSetup =Configuração do módulo Intracommreport
+IntracommReportAbout =Sobre o Intracommreport
+INTRACOMMREPORT_NUM_AGREMENT=Número de autorização (emitido pelo CISD competente)
+INTRACOMMREPORT_TYPE_ACTEUR=Tipo de interveniente
+INTRACOMMREPORT_ROLE_ACTEUR=Papel desempenhado pelo interveniente
+INTRACOMMREPORT_NIV_OBLIGATION_INTRODUCTION=Nível de obrigação relativo às entradas
+INTRACOMMREPORT_NIV_OBLIGATION_EXPEDITION=Nível de obrigação relativo às expedições
+INTRACOMMREPORT_CATEG_FRAISDEPORT=Categoria de serviços do tipo "Portes"
+INTRACOMMREPORT_NUM_DECLARATION=Número do declarante
+MenuIntracommReport=Relatório Intracomm
+DEB=Declaração de trocas de bens (DEB)
+DES=Declaração de trocas de serviços (DES)
+IntracommReportTitle=Preparação de um ficheiro XML no formato ProDouane
+IntracommReportDownload=Descarregar ficheiro XML
+DeleteIntraCommReport=Eliminar relatório IntraComm

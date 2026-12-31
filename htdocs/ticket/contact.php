@@ -85,6 +85,10 @@ if ($user->socid > 0) {
 	$socid = $user->socid;
 }
 $result = restrictedArea($user, 'ticket', $object->id, '');
+// Contacts of a ticket are managed by internal users only
+if ($user->socid > 0) {
+	accessforbidden();
+}
 
 // restrict access for externals users
 if ($user->socid > 0 && ($object->fk_soc != $user->socid)) {
@@ -183,7 +187,7 @@ if ($action == 'deletecontact' && $user->hasRight('ticket', 'write')) {
 }
 
 // Set parent company
-if ($action == 'set_thirdparty' && $user->hasRight('ticket', 'write')) {
+if ($action == 'set_thirdparty' && $user->hasRight('ticket', 'write') && !$user->socid) {
 	if ($object->fetch(GETPOSTINT('id'), '', GETPOST('track_id', 'alpha')) >= 0) {
 		$result = $object->setCustomer(GETPOSTINT('editcustomer'));
 		$url = $_SERVER["PHP_SELF"].'?track_id='.GETPOST('track_id', 'alpha');
@@ -226,7 +230,7 @@ if ($id > 0 || !empty($track_id) || !empty($ref)) {
 		print dol_get_fiche_head($head, 'contact', $langs->trans("Ticket"), -1, 'ticket');
 
 		$morehtmlref = '<div class="refidno">';
-		$morehtmlref .= $object->subject;
+		$morehtmlref .= dolPrintLabel($object->subject);
 		// Author
 		if ($object->fk_user_create > 0) {
 			$morehtmlref .= '<br>';
@@ -271,7 +275,7 @@ if ($id > 0 || !empty($track_id) || !empty($ref)) {
 				if (!empty($object->fk_project)) {
 					$morehtmlref .= '<br>';
 					$proj = new Project($db);
-					$proj->fetch($object->fk_project);
+					$proj->fetch((int) $object->fk_project);
 					$morehtmlref .= $proj->getNomUrl(1);
 					if ($proj->title) {
 						$morehtmlref .= '<span class="opacitymedium"> - '.dol_escape_htmltag($proj->title).'</span>';

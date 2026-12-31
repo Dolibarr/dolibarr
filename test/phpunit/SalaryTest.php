@@ -24,9 +24,8 @@
  */
 
 global $conf,$user,$langs,$db,$mysoc;
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
-require_once dirname(__FILE__).'/../../htdocs/salaries/class/salary.class.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
+require_once dirname(__FILE__).'/../../htdocs/salaries/class/salary.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -130,6 +129,26 @@ class SalaryTest extends CommonClassTest
 		$this->assertEquals(Salary::STATUS_UNPAID, $localobject->paye, 'A freshly created salary must be unpaid');
 
 		return $localobject;
+	}
+
+	/**
+	 * testSalaryFetchNotFound
+	 *
+	 * An id that matches no salary gives 0 (not found), not 1: the API then answers 404 instead of an empty object.
+	 *
+	 * @return void
+	 */
+	public function testSalaryFetchNotFound()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$localobject = new Salary($db);
+		$this->assertSame(0, $localobject->fetch(0), 'fetch(0) must find nothing');
+		$this->assertSame(0, $localobject->fetch(99999999), 'An unknown id must find nothing');
 	}
 
 	/**

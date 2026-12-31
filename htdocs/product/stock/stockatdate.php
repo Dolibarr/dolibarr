@@ -288,14 +288,18 @@ $num = 0;
 
 $title = $langs->trans('StockAtDate');
 
-$sql = 'SELECT p.rowid, p.ref, p.label, p.description, p.price, p.pmp,';
+// For MultiCompany PMP per entity
+$separatedPMP = (getDolGlobalString('MULTICOMPANY_PRODUCT_SHARING_ENABLED') && getDolGlobalString('MULTICOMPANY_PMP_PER_ENTITY_ENABLED'));
+// COALESCE: a product may have no row yet in llx_product_perentity (rows are created on the
+// first stock movement), so fall back on the global p.pmp like Product::fetch() does.
+$sql = "SELECT p.rowid, p.ref, p.label, p.description, p.price, ".($separatedPMP ? "COALESCE(pa.pmp, p.pmp)" : "p.pmp")." as pmp,";
 $sql .= ' p.price_ttc, p.price_base_type, p.fk_product_type, p.desiredstock, p.seuil_stock_alerte,';
 $sql .= ' p.tms as datem, p.duration, p.tobuy, p.stock, ';
 if (!empty($search_fk_warehouse)) {
-	$sql .= " SUM(p.pmp * ps.reel) as currentvalue, SUM(p.price * ps.reel) as sellvalue";
+	$sql .= " SUM(".($separatedPMP ? "COALESCE(pa.pmp, p.pmp)" : "p.pmp")." * ps.reel) as currentvalue, SUM(p.price * ps.reel) as sellvalue";
 	$sql .= ', SUM(ps.reel) as stock_reel';
 } else {
-	$sql .= " SUM(p.pmp * p.stock) as currentvalue, SUM(p.price * p.stock) as sellvalue";
+	$sql .= " SUM(".($separatedPMP ? "COALESCE(pa.pmp, p.pmp)" : "p.pmp")." * p.stock) as currentvalue, SUM(p.price * p.stock) as sellvalue";
 }
 // Add fields from hooks
 $parameters = array();
@@ -307,6 +311,9 @@ $sqlfields = $sql;
 $sql .= ' FROM '.MAIN_DB_PREFIX.'product as p';
 if (!empty($search_fk_warehouse)) {
 	$sql .= ' LEFT JOIN '.MAIN_DB_PREFIX.'product_stock as ps ON p.rowid = ps.fk_product AND ps.fk_entrepot IN ('.$db->sanitize(implode(",", $search_fk_warehouse)).")";
+}
+if ($separatedPMP) {
+	$sql .= ' LEFT JOIN '.MAIN_DB_PREFIX.'product_perentity as pa ON pa.fk_product = p.rowid AND pa.entity = '.((int) $conf->entity);
 }
 // Add fields from hooks
 $parameters = array();
@@ -326,8 +333,16 @@ if ($search_nom) {
 	$sql .= natural_search('p.label', $search_nom);
 }
 
+// Add where from hooks
+$parameters = array();
+$reshook = $hookmanager->executeHooks('printFieldListWhere', $parameters); // Note that $action and $object may have been modified by hook
+$sql .= $hookmanager->resPrint;
+
 $sqlGroupBy = ' GROUP BY p.rowid, p.ref, p.label, p.description, p.price, p.pmp, p.price_ttc, p.price_base_type, p.fk_product_type, p.desiredstock, p.seuil_stock_alerte,';
 $sqlGroupBy .= ' p.tms, p.duration, p.tobuy, p.stock';
+if ($separatedPMP) {
+	$sqlGroupBy .= ', pa.pmp';
+}
 
 $parameters = array('sqlGroupBy' => $sqlGroupBy);
 $reshook = $hookmanager->executeHooks('printFieldListGroupBy', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
@@ -342,11 +357,6 @@ if ($reshook == 0) {
 }
 
 $sql .= $sqlGroupBy;
-
-// Add where from hooks
-$parameters = array();
-$reshook = $hookmanager->executeHooks('printFieldListWhere', $parameters); // Note that $action and $object may have been modified by hook
-$sql .= $hookmanager->resPrint;
 
 if ($sortfield == 'stock_reel' && empty($search_fk_warehouse)) {
 	$sortfield = 'stock';
@@ -503,6 +513,11 @@ if ($ext == 'csv') {
 		$param .= '&dateyear='.GETPOSTINT('dateyear');
 	}
 
+	// Add $param from hooks
+	$parameters = array();
+	$reshook = $hookmanager->executeHooks('printFieldListSearchParam', $parameters, $object, $action);	// Note that $action and $object may have been modified by hook
+	$param .= $hookmanager->resPrint;
+
 	// TODO Move this into the title line ?
 	print_barre_liste('', $page, $_SERVER["PHP_SELF"], $param, $sortfield, $sortorder, '', $num, $nbtotalofrecords, 'stock', 0, '', '', $limit, 0, 0, 1);
 
@@ -541,14 +556,19 @@ if ($ext == 'csv') {
 	}
 	print '<td class="liste_titre"><input class="flat" type="text" name="search_ref" size="8" value="'.dol_escape_htmltag($search_ref).'"></td>';
 	print '<td class="liste_titre"><input class="flat" type="text" name="search_nom" size="8" value="'.dol_escape_htmltag($search_nom).'"></td>';
-	print '<td class="liste_titre"></td>';
-	print '<td class="liste_titre"></td>';
-	print '<td class="liste_titre"></td>';
 	if ($mode == 'future') {
+		print '<td class="liste_titre"></td>';	// Current stock
 		print '<td class="liste_titre"></td>';
+		print '<td class="liste_titre"></td>';	// Virtual stock at date
+		print '<td class="liste_titre"></td>';	// Virtual stock
 	} else {
-		print '<td class="liste_titre"></td>';
-		print '<td class="liste_titre"></td>';
+		print '<td class="liste_titre"></td>';	// Stock at date
+		if ($usercancreadsupplierprice) {		// Same condition as the title of the column
+			print '<td class="liste_titre"></td>';	// Estimated value at AWP
+		}
+		print '<td class="liste_titre"></td>';	// Estimated value at selling price
+		print '<td class="liste_titre"></td>';	// Movements since date
+		print '<td class="liste_titre"></td>';	// Current stock
 	}
 	// Fields from hook
 	$parameters = array('param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder);
@@ -608,6 +628,23 @@ if ($ext == 'csv') {
 
 	print "</tr>\n";
 }
+
+// A module can replace the stock value of some products: the hook returns > 0 and sets results['stockvalues'], a list of
+// array('fk_product' => id, 'value' => amount or null if it can't be added to the others (the total is then not shown),
+// 'html' => HTML to show, 'csv' => text to export, 'tooltip' => text of the tooltip)
+$stockvalues = array();
+if ($date && $dateIsValid && $mode != 'future' && $usercancreadsupplierprice) {
+	$parameters = array('stock_prod_warehouse' => $stock_prod_warehouse, 'movements_prod_warehouse' => $movements_prod_warehouse);
+	$reshook = $hookmanager->executeHooks('getStockValuesAtDate', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
+	if ($reshook < 0) {
+		setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
+	} elseif ($reshook > 0 && !empty($hookmanager->resArray['stockvalues'])) {
+		foreach ($hookmanager->resArray['stockvalues'] as $stockvalue) {
+			$stockvalues[(int) $stockvalue['fk_product']] = $stockvalue;
+		}
+	}
+}
+$showtotalbuyingprice = true;
 
 $totalbuyingprice = 0;
 $totalsellingprice = 0;
@@ -683,6 +720,18 @@ while ($i < ($limit ? min($num, $limit) : $num)) {
 			}
 		}
 
+		// Stock value
+		$estimatedvalue = $stock * $objp->pmp;
+		$estimatedvaluecsv = price2num($estimatedvalue, 'MT');
+		$estimatedvaluehtml = (price2num($estimatedvalue, 'MT') ? '<span class="amount">'.price(price2num($estimatedvalue, 'MT'), 1).'</span>' : '');
+		$estimatedvaluetooltip = $langs->trans("AverageUnitPricePMPShort").' ('.$langs->trans("Currently").'): '.price(price2num($objp->pmp, 'MU'), 1);
+		if (isset($stockvalues[$objp->rowid])) {
+			$estimatedvalue = (float) $stockvalues[$objp->rowid]['value'];
+			$estimatedvaluecsv = $stockvalues[$objp->rowid]['csv'];
+			$estimatedvaluehtml = $stockvalues[$objp->rowid]['html'];
+			$estimatedvaluetooltip = $stockvalues[$objp->rowid]['tooltip'];
+			$showtotalbuyingprice = ($showtotalbuyingprice && $stockvalues[$objp->rowid]['value'] !== null);
+		}
 
 		if ($ext == 'csv') {
 			if ($mode == 'future') {
@@ -698,12 +747,12 @@ while ($i < ($limit ? min($num, $limit) : $num)) {
 					'"'.$objp->ref.'"',
 					'"'.$objp->label.'"',
 					'"'.price(price2num($stock, 'MS')).'"',
-					($usercancreadsupplierprice ? (price2num($stock * $objp->pmp, 'MT') ? '"'.price2num($stock * $objp->pmp, 'MT').'"' : '') : ''),
+					($usercancreadsupplierprice && $estimatedvaluecsv ? '"'.$estimatedvaluecsv.'"' : ''),
 					(!getDolGlobalString('PRODUIT_MULTIPRICES') && !getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES')) ? '"'.price2num($stock * $objp->price, 'MT').'"' : '"'.$langs->trans("Variable").'('.$langs->trans("OptionMULTIPRICESIsOn").')"',
 					"$nbofmovement",
 					'"'.price2num($currentstock, 'MS').'"'))."\r\n";
 				if ($usercancreadsupplierprice) {
-					$totalbuyingprice += $stock * $objp->pmp;
+					$totalbuyingprice += $estimatedvalue;
 				}
 				$totalsellingprice += $stock * $objp->price;
 			}
@@ -742,14 +791,9 @@ while ($i < ($limit ? min($num, $limit) : $num)) {
 				print '<td class="right">'.($stock ? price(price2num($stock, 'MS')) : ('<span class="opacitymedium">0</span>')).'</td>';
 
 				// PMP value
-				$estimatedvalue = $stock * $objp->pmp;
 				if ($usercancreadsupplierprice) {
-					print '<td class="right" title="'.dolPrintHTMLForAttribute($langs->trans("AverageUnitPricePMPShort").' ('.$langs->trans("Currently").'): '.price(price2num($objp->pmp, 'MU'), 1)).'">';
-					if (price2num($estimatedvalue, 'MT')) {
-						print '<span class="amount">'.price(price2num($estimatedvalue, 'MT'), 1).'</span>';
-					} else {
-						print '';
-					}
+					print '<td class="right" title="'.dolPrintHTMLForAttribute($estimatedvaluetooltip).'">';
+					print $estimatedvaluehtml;
 					$totalbuyingprice += $estimatedvalue;
 					print '</td>';
 				}
@@ -845,7 +889,7 @@ if ($ext == 'csv') {
 		'"'.$langs->trans("Totalforthispage").'"',
 		'',
 		'',
-		'"'.($usercancreadsupplierprice ? price2num($totalbuyingprice, 'MT') : '').'"',
+		'"'.($usercancreadsupplierprice && $showtotalbuyingprice ? price2num($totalbuyingprice, 'MT') : '').'"',
 		(!getDolGlobalString('PRODUIT_MULTIPRICES') && !getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES')) ? '"'.price2num($totalsellingprice, 'MT').'"' : '',
 		'',
 		$productid > 0 ? price2num($totalcurrentstock, 'MS') : '')
@@ -855,6 +899,10 @@ if ($ext == 'csv') {
 		print '<tr><td colspan="'.$colspan.'"><span class="opacitymedium">'.$langs->trans("EnterADateCriteria").'</span></td></tr>';
 	} else {
 		print '<tr class="liste_total">';
+		// Action column
+		if ($conf->main_checkbox_left_column) {
+			print '<td></td>';
+		}
 		print '<td>'.$langs->trans("Totalforthispage").'</td>';
 		print '<td></td>';
 		if ($mode == 'future') {
@@ -865,7 +913,7 @@ if ($ext == 'csv') {
 		} else {
 			print '<td></td>';
 			if ($usercancreadsupplierprice) {
-				print '<td class="right">'.price(price2num($totalbuyingprice, 'MT')).'</td>';
+				print '<td class="right">'.($showtotalbuyingprice ? price(price2num($totalbuyingprice, 'MT')) : '').'</td>';
 			}
 			if (!getDolGlobalString('PRODUIT_MULTIPRICES') && !getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES')) {
 				print '<td class="right">'.price(price2num($totalsellingprice, 'MT')).'</td>';
@@ -875,7 +923,10 @@ if ($ext == 'csv') {
 			print '<td></td>';
 			print '<td class="right">'.($productid > 0 ? price(price2num($totalcurrentstock, 'MS')) : '').'</td>';
 		}
-		print '<td></td>';
+		// Action column
+		if (!$conf->main_checkbox_left_column) {
+			print '<td></td>';
+		}
 		print '</tr>';
 	}
 

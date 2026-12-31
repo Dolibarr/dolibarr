@@ -174,7 +174,7 @@ if ($result > 0) {
 
 	$linkback = '<a href="'.DOL_URL_ROOT.'/user/list.php?restore_lastsearch_values=1">'.$langs->trans("BackToList").'</a>';
 
-	$morehtmlref = '<a href="'.DOL_URL_ROOT.'/user/vcard.php?id='.$object->id.'&output=file&file='.urlencode(dol_sanitizeFileName($object->getFullName($langs).'.vcf')).'" class="refid valignmiddle" rel="noopener">';
+	$morehtmlref = '<a href="'.DOL_URL_ROOT.'/user/vcard.php?id='.$object->id.'&output=file&file='.urlencode(dol_sanitizeFileName($object->getFullName($langs).'.vcf')).'" class="refid valignmiddle" tabindex="-1" rel="noopener">';
 	$morehtmlref .= img_picto($langs->trans("Download").' '.$langs->trans("VCard"), 'vcard', 'class="valignmiddle marginleftonly paddingrightonly"');
 	$morehtmlref .= '</a>';
 
@@ -504,7 +504,7 @@ if ($result > 0) {
 				$userstatic->gender = $obj->gender;
 
 				print $userstatic->getNomUrl(-1);
-				print $obj->email ? ' &lt;'.$obj->email.'&gt;' : $langs->trans("NoMail");
+				print $obj->email ? ' &lt;'.$obj->email.'&gt;' : $langs->trans("NoEMail");
 			} else {
 				print $obj->email;
 			}

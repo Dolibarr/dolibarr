@@ -96,7 +96,7 @@ class TraceableDB extends DoliDB
 	 */
 	public function regexpsql($subject, $pattern, $sqlstring = 0): string
 	{
-		return $this->db->regexpsql($subject, $pattern, $sqlstring = 0);
+		return $this->db->regexpsql($subject, $pattern, $sqlstring);
 	}
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
@@ -706,7 +706,7 @@ class TraceableDB extends DoliDB
 	 * List information of columns into a table.
 	 *
 	 * @param   string 			$table 		Name of table
-	 * @return  array<array<string,mixed>>	Array with information on table
+	 * @return  array<array<mixed>>			Array with information on table (one array with numeric keys per column)
 	 */
 	public function DDLInfoTable($table)
 	{

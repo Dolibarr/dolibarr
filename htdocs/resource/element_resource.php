@@ -108,6 +108,11 @@ if ($element == 'product' || $element == 'service') {	// When RESOURCE_ON_PRODUC
 	$result = restrictedArea($user, 'produit|service', $element_id, 'product&product', '', '', (string) $fieldtype);
 }
 
+// External users: the linked object must be one of their third party
+if (!empty($user->socid) && $element && ($element_id > 0 || $element_ref !== '') && !isObjectOfExternalUser($user, fetchObjectByElement($element_id, $element, $element_ref))) {
+	accessforbidden();
+}
+
 // TODO
 //$permissiontoadd should be set according to $element
 //$permissiontodelete should be set according to $element

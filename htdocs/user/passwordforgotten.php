@@ -131,7 +131,8 @@ if (empty($reshook)) {
 	// Action to set a temporary password and send email for reset
 	if ($action == 'buildnewpassword' && $username) {	// Test on permission not required here. This action is done anonymously.
 		$sessionkey = 'dol_antispam_value';
-		$ok = (array_key_exists($sessionkey, $_SESSION) && (strtolower($_SESSION[$sessionkey]) == strtolower(GETPOST('code'))));
+		$ok = (array_key_exists($sessionkey, $_SESSION) && (strtolower($_SESSION[$sessionkey]) === strtolower(GETPOST('code'))));
+		unset($_SESSION[$sessionkey]);	// A code can be used only once. The page shows a new image, so a new code is set.
 
 		// Verify code
 		if (!$ok) {
@@ -146,6 +147,12 @@ if (empty($reshook)) {
 			$result = $edituser->fetch(0, $username, '', 1, $conf->entity);
 			if ($result == 0 && $isanemail) {
 				$result = $edituser->fetch(0, '', '', 1, $conf->entity, $username);
+			}
+
+			// A disabled user must not receive a reset email
+			if ($result > 0 && $edituser->status == User::STATUS_DISABLED) {
+				$result = 0;
+				$edituser->error = 'USERNOTALLOWEDTOCHANGEPASS';
 			}
 
 			// If the user does not have the right to change his own password

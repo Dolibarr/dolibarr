@@ -30,12 +30,11 @@
 global $conf,$user,$langs,$db,$mysoc;
 //define('TEST_DB_FORCE_TYPE','mysql');	// This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
+require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/date.lib.php';
 require_once dirname(__FILE__).'/../../htdocs/product/class/product.class.php';
 require_once dirname(__FILE__).'/../../htdocs/societe/class/societe.class.php';
 require_once dirname(__FILE__).'/../../htdocs/contact/class/contact.class.php';
-require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
 if (! defined('NOREQUIREUSER')) {
 	define('NOREQUIREUSER', '1');
@@ -318,6 +317,69 @@ class FunctionsLibTest extends CommonClassTest
 	}
 
 	/**
+	 * The request headers are rebuilt from $_SERVER when the SAPI does not provide getallheaders().
+	 *
+	 * @return	void
+	 */
+	public function testDolGetRequestHeaders()
+	{
+		$savserver = $_SERVER;
+
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer abc123';
+		$_SERVER['HTTP_X_REQUESTED_WITH'] = 'XMLHttpRequest';
+		$_SERVER['CONTENT_TYPE'] = 'application/json';
+		$_SERVER['REQUEST_METHOD'] = 'POST';		// not a header, must not come out
+
+		$headers = dolGetRequestHeaders();
+
+		$_SERVER = $savserver;
+
+		$this->assertIsArray($headers, 'The request headers must always be an array');
+
+		// Under the CLI of the test runner getallheaders() does not exist, so the rebuilt array is
+		// what is checked. Under a SAPI that provides it, only the type above can be asserted.
+		if (!function_exists('getallheaders')) {
+			$this->assertSame('Bearer abc123', $headers['Authorization'], 'HTTP_AUTHORIZATION must come out as Authorization');
+			$this->assertSame('XMLHttpRequest', $headers['X-Requested-With'], 'The name must be capitalised word by word and keep its dashes');
+			$this->assertSame('application/json', $headers['Content-Type'], 'Content-Type is not prefixed with HTTP_ in $_SERVER and must be picked up anyway');
+			$this->assertArrayNotHasKey('Request-Method', $headers, 'What is not a header must not be returned as one');
+		}
+	}
+
+	/**
+	 * The url of the server is the configured one with DOL_URL_ROOT removed from its end.
+	 *
+	 * @return	void
+	 */
+	public function testDolGetUrlWithoutUrlRoot()
+	{
+		global $dolibarr_main_url_root;
+
+		$savurlroot = $dolibarr_main_url_root;
+
+		// What the 73 copies of the expression this replaces used to compute
+		$dolibarr_main_url_root = 'https://example.org'.DOL_URL_ROOT;
+		$this->assertSame(
+			preg_replace('/'.preg_quote(DOL_URL_ROOT, '/').'$/i', '', trim($dolibarr_main_url_root)),
+			dolGetUrlWithoutUrlRoot(),
+			'The helper must return exactly what the expression it replaces returned'
+		);
+		$this->assertSame('https://example.org', dolGetUrlWithoutUrlRoot(), 'DOL_URL_ROOT must be removed from the end');
+
+		// Surrounding spaces are trimmed, as the expression did
+		$dolibarr_main_url_root = '  https://example.org'.DOL_URL_ROOT.'  ';
+		$this->assertSame('https://example.org', dolGetUrlWithoutUrlRoot(), 'The configured url must be trimmed');
+
+		// Only the end is removed, never an occurrence in the middle of the host
+		if (DOL_URL_ROOT !== '') {
+			$dolibarr_main_url_root = 'https://example.org'.DOL_URL_ROOT.'/other';
+			$this->assertSame('https://example.org'.DOL_URL_ROOT.'/other', dolGetUrlWithoutUrlRoot(), 'Only a trailing DOL_URL_ROOT is removed');
+		}
+
+		$dolibarr_main_url_root = $savurlroot;
+	}
+
+	/**
 	 * testDolCheckFilters
 	 *
 	 * @return boolean
@@ -493,6 +555,77 @@ class FunctionsLibTest extends CommonClassTest
 		$sql = forgeSQLFromUniversalSearchCriteria($filter, $errorstr, 0, 0, 0, array('fk_soc'));
 		$this->assertEquals(" AND (1=1)", $sql);
 
+		// Test that a forbidden field with 2 levels of prefix (dbprefix.table.field) is also forbidden (protection against CVE-2026-89012 bypass)
+		$filter = "(dolibarr.u.pass_crypted:like:'ZZZZ%')";
+		$sql = forgeSQLFromUniversalSearchCriteria($filter, $errorstr);
+		$this->assertEquals(" AND (1=1)", $sql);
+
+		$filter = "(DOLIBARR.U.API_KEY:like:'ZZZZ%')";
+		$sql = forgeSQLFromUniversalSearchCriteria($filter, $errorstr);
+		$this->assertEquals(" AND (1=1)", $sql);
+
+		$filter = "(mydb.t.pass_temp:like:'ZZZZ%')";
+		$sql = forgeSQLFromUniversalSearchCriteria($filter, $errorstr);
+		$this->assertEquals(" AND (1=1)", $sql);
+
+		$filter = "(u.pass_temp:like:'ZZZZ%')";
+		$sql = forgeSQLFromUniversalSearchCriteria($filter, $errorstr);
+		$this->assertEquals(" AND (1=1)", $sql);
+
+		// Test that any other field with 2 levels of prefix is neutralized too (no db prefix existence oracle, no SQL error)
+		$filter = "(dolibarr.t.ref:like:'SO-%')";
+		$sql = forgeSQLFromUniversalSearchCriteria($filter, $errorstr);
+		$this->assertEquals(" AND (1=1)", $sql);
+
+		// Test that a field forbidden by the caller is also forbidden with 2 levels of prefix
+		$filter = "(dolibarr.u.salary:like:'1%')";
+		$sql = forgeSQLFromUniversalSearchCriteria($filter, $errorstr, 0, 0, 0, array('salary'));
+		$this->assertEquals(" AND (1=1)", $sql);
+
+		// Test that valid filters with a single level of prefix still work
+		$filter = "(u.api_key:like:'ZZZZ%')";
+		$sql = forgeSQLFromUniversalSearchCriteria($filter, $errorstr, 0, 0, 0, array('ref'));
+		$this->assertEquals(" AND (1=1)", $sql);
+
+		$filter = "(t.ref:like:'SO-%')";
+		$sql = forgeSQLFromUniversalSearchCriteria($filter, $errorstr, 0, 0, 0, array('salary'));
+		$this->assertEquals(" AND ((t.ref LIKE 'SO-%'))", $sql);
+
+		// Test that a forbidden field used as the right operand (unquoted, so a field name) is also forbidden
+		$filter = "(t.description:<:pass_crypted)";
+		$sql = forgeSQLFromUniversalSearchCriteria($filter, $errorstr);
+		$this->assertEquals(" AND (1=1)", $sql);
+
+		$filter = "(t.description:>=:PASS_CRYPTED)";
+		$sql = forgeSQLFromUniversalSearchCriteria($filter, $errorstr);
+		$this->assertEquals(" AND (1=1)", $sql);
+
+		$filter = "(t.description:in:'a',api_key)";
+		$sql = forgeSQLFromUniversalSearchCriteria($filter, $errorstr);
+		$this->assertEquals(" AND (1=1)", $sql);
+
+		$filter = "(t.label:<:salary)";
+		$sql = forgeSQLFromUniversalSearchCriteria($filter, $errorstr, 0, 0, 0, array('salary'));
+		$this->assertEquals(" AND (1=1)", $sql);
+
+		// Test that SQL keywords returning server information are forbidden on both sides
+		$filter = "(t.description:=:CURRENT_USER)";
+		$sql = forgeSQLFromUniversalSearchCriteria($filter, $errorstr);
+		$this->assertEquals(" AND (1=1)", $sql);
+
+		$filter = "(session_user:like:'dol%')";
+		$sql = forgeSQLFromUniversalSearchCriteria($filter, $errorstr);
+		$this->assertEquals(" AND (1=1)", $sql);
+
+		// Test that a quoted string or a non forbidden field is still allowed as the right operand
+		$filter = "(t.description:<:'pass_crypted')";
+		$sql = forgeSQLFromUniversalSearchCriteria($filter, $errorstr);
+		$this->assertEquals(" AND ((t.description < 'pass_crypted'))", $sql);
+
+		$filter = "(t.date_end:>:date_start)";
+		$sql = forgeSQLFromUniversalSearchCriteria($filter, $errorstr);
+		$this->assertEquals(" AND ((t.date_end > date_start))", $sql);
+
 
 		global $dolibarr_allow_unsecured_select_in_extrafields_filter;
 
@@ -502,6 +635,15 @@ class FunctionsLibTest extends CommonClassTest
 		$filter = "(t.fk_soc:IN:SELECT rowid FROM llx_societe WHERE fournisseur = 1)";
 		$sql = forgeSQLFromUniversalSearchCriteria($filter);
 		$this->assertEquals(" AND ((t.fk_soc IN (SELECT rowid FROM llx_societe WHERE fournisseur = 1)))", $sql);
+
+		// Forbidden fields or SQL keywords are also forbidden into a subrequest
+		$filter = "(t.label:IN:1,user)";
+		$sql = forgeSQLFromUniversalSearchCriteria($filter);
+		$this->assertEquals(" AND (1=1)", $sql);
+
+		$filter = "(t.fk_user:IN:SELECT rowid FROM llx_user WHERE pass_crypted < 'a')";
+		$sql = forgeSQLFromUniversalSearchCriteria($filter);
+		$this->assertEquals(" AND (1=1)", $sql);
 
 		// If $dolibarr_allow_unsecured_select_in_extrafields_filter is unset (default)
 		$dolibarr_allow_unsecured_select_in_extrafields_filter = 0;
@@ -528,14 +670,14 @@ class FunctionsLibTest extends CommonClassTest
 
 		print __METHOD__." this->savdb has type ".(is_resource($db->db) ? get_resource_type($db->db) : (is_object($db->db) ? 'object' : 'unknown'))."\n";
 		print __METHOD__." newproduct1->db->db has type ".(is_resource($newproduct1->db->db) ? get_resource_type($newproduct1->db->db) : (is_object($newproduct1->db->db) ? 'object' : 'unknown'))."\n";
-		$this->assertEquals($db->connected, 1, 'Savdb is connected');
+		$this->assertEquals(1, $db->connected, 'Savdb is connected');
 		$this->assertNotNull($newproduct1->db->db, 'newproduct1->db is not null');
 
 		$newproductcloned1 = dol_clone($newproduct1);
 
 		print __METHOD__." this->savdb has type ".(is_resource($db->db) ? get_resource_type($db->db) : (is_object($db->db) ? 'object' : 'unknown'))."\n";
 		print __METHOD__." newproduct1->db->db has type ".(is_resource($newproduct1->db->db) ? get_resource_type($newproduct1->db->db) : (is_object($newproduct1->db->db) ? 'object' : 'unknown'))."\n";
-		$this->assertEquals($db->connected, 1, 'Savdb is connected');
+		$this->assertEquals(1, $db->connected, 'Savdb is connected');
 		$this->assertNotNull($newproduct1->db->db, 'newproduct1->db is not null');
 	}
 
@@ -567,15 +709,15 @@ class FunctionsLibTest extends CommonClassTest
 	{
 		$result = num2Alpha(0);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, 'A', 'Check num2Alpha 0');
+		$this->assertEquals('A', $result, 'Check num2Alpha 0');
 
 		$result = num2Alpha(5);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, 'F', 'Check num2Alpha 5');
+		$this->assertEquals('F', $result, 'Check num2Alpha 5');
 
 		$result = num2Alpha(26);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, 'AA', 'Check num2Alpha 26');
+		$this->assertEquals('AA', $result, 'Check num2Alpha 26');
 	}
 
 	/**
@@ -643,6 +785,30 @@ class FunctionsLibTest extends CommonClassTest
 		print __METHOD__." ".$input." result=".$result."\n";
 		$this->assertEquals(1, $result);
 		*/
+	}
+
+	/**
+	 * testIsValidMXRecordWithEmail
+	 *
+	 * @return void
+	 */
+	public function testIsValidMXRecordWithEmail()
+	{
+		$domainresult = isValidMXRecord("yahoo.com");
+		$this->assertEquals(1, $domainresult);
+
+		foreach (array("test@yahoo.com", '"foo@bar"@yahoo.com') as $input) {
+			$result = isValidMXRecord($input);
+			print __METHOD__." ".$input." result=".$result."\n";
+			$this->assertEquals($domainresult, $result);
+			$this->assertEquals(1, $result);
+		}
+
+		foreach (array("test@yhaoo.com", "test@@yahoo.com", "test@yahoo.com@", "") as $input) {
+			$result = isValidMXRecord($input);
+			print __METHOD__." ".$input." result=".$result."\n";
+			$this->assertEquals(0, $result);
+		}
 	}
 
 	/**
@@ -861,6 +1027,20 @@ class FunctionsLibTest extends CommonClassTest
 		$this->assertEquals('tablet', $tmp['layout']);
 		$this->assertEquals('iphone', $tmp['phone']);
 
+		// Android phone : its user agent contains "Linux", the OS stays android
+		$user_agent = 'Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/90.0.4430.91 Mobile Safari/537.36';
+		$tmp = getBrowserInfo($user_agent);
+		$this->assertEquals('chrome', $tmp['browsername']);
+		$this->assertEquals('android', $tmp['browseros']);
+		$this->assertEquals('phone', $tmp['layout']);
+		$this->assertEquals('android', $tmp['phone']);
+
+		// Linux desktop : still linux
+		$user_agent = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+		$tmp = getBrowserInfo($user_agent);
+		$this->assertEquals('linux', $tmp['browseros']);
+		$this->assertEquals('classic', $tmp['layout']);
+
 		// Lynx
 		$user_agent = 'Lynx/2.8.8dev.3 libwww‑FM/2.14 SSL‑MM/1.4.1';
 		$tmp = getBrowserInfo($user_agent);
@@ -1024,6 +1204,18 @@ class FunctionsLibTest extends CommonClassTest
 		$input = '<i class="abc">xxx</i>';
 		$after = dol_textishtml($input);
 		$this->assertTrue($after, 'Test with i tag and class;');
+		$input = '<blockquote style="color: #8e44ad;">xxx</blockquote>';
+		$after = dol_textishtml($input);
+		$this->assertTrue($after, 'Test with blockquote tag and style');
+		$input = '<pre>a < b</pre>';
+		$after = dol_textishtml($input);
+		$this->assertTrue($after, 'Test with pre tag');
+		$input = '<dl><dt>a</dt><dd>b</dd></dl>';
+		$after = dol_textishtml($input);
+		$this->assertTrue($after, 'Test with dl tag');
+		$input = "<section style=\"padding: 30px;\">\n<h2 style=\"color: #2c3e50;\">Title</h2>\n</section>";
+		$after = dol_textishtml($input);
+		$this->assertTrue($after, 'Test with section tag and style');
 
 		// False
 		$input = 'xxx < br>';
@@ -1042,6 +1234,12 @@ class FunctionsLibTest extends CommonClassTest
 		$input = "A text\nwith a link https://aaa?param=abc&amp;param2=def";
 		$after = dol_textishtml($input);
 		$this->assertFalse($after);
+
+		// An escaped ampersand alone does not make a text an HTML content, but any other entity does
+		$input = "Text with R&amp;D\nand a line feed";
+		$this->assertFalse(dol_textishtml($input));
+		$this->assertEquals("Text with R&amp;D<br>\nand a line feed", dol_htmlentitiesbr($input));
+		$this->assertTrue(dol_textishtml("Text with R&amp;D\nand a char &eacute;"));
 	}
 
 
@@ -1079,6 +1277,11 @@ class FunctionsLibTest extends CommonClassTest
 		$input = "A string\n<br><br />\n\n";
 		$after = dol_htmlcleanlastbr($input);
 		$this->assertEquals("A string", $after);
+
+		// A long run of line breaks inside the text must not exhaust the PCRE backtrack limit (the text was lost)
+		$input = "A string first".str_repeat("<br>\n", 30)."A string second<br>\n";
+		$after = dol_htmlcleanlastbr($input);
+		$this->assertEquals("A string first".str_repeat("<br>\n", 30)."A string second", $after);
 
 		return true;
 	}
@@ -1200,11 +1403,11 @@ class FunctionsLibTest extends CommonClassTest
 	 */
 	public function testDolHtmlEntitiesBr()
 	{
-		// Text not already HTML
+		// Text NOT already HTML
 
-		$input = "A string\nwith a é, &, < and >.";
-		$after = dol_htmlentitiesbr($input, 0);    // Add <br> before \n
-		$this->assertEquals("A string<br>\nwith a &eacute;, &amp;, &lt; and &gt;.", $after);
+		$input = "A string\nwith a é, &, < and > and \".";
+		$after = dol_htmlentitiesbr($input, 0);    // Add <br> before \n, so must also encode in html entities special char because result move from text to HTML.
+		$this->assertEquals("A string<br>\nwith a &eacute;, &amp;, &lt; and &gt; and &quot;.", $after);
 
 		$input = "A string\nwith a é, &, < and >.";
 		$after = dol_htmlentitiesbr($input, 1);    // Replace \n with <br>
@@ -1220,9 +1423,9 @@ class FunctionsLibTest extends CommonClassTest
 
 		// Text already HTML, so &,<,> should not be converted
 
-		$input = "A string<br>\nwith a é, &, < and >.";
+		$input = "A string<br>\nwith a é, &, < and > and \".";
 		$after = dol_htmlentitiesbr($input);
-		$this->assertEquals("A string<br>\nwith a &eacute;, &, < and >.", $after);
+		$this->assertEquals("A string<br>\nwith a &eacute;, &, < and > and \".", $after);
 
 		$input = "<li>\nA string with a é, &, < and >.</li>\nAnother string";
 		$after = dol_htmlentitiesbr($input);
@@ -1252,17 +1455,17 @@ class FunctionsLibTest extends CommonClassTest
 		// This is not a html string so nb of lines depends on \n
 		$input = "A string\nwith a é, &, < and > and bold tag.\nThird line";
 		$after = dol_nboflines_bis($input, 0);
-		$this->assertEquals($after, 3);
+		$this->assertEquals(3, $after);
 
 		// This is a html string so nb of lines depends on <br>
 		$input = "A string\nwith a é, &, < and > and <b>bold</b> tag.\nThird line";
 		$after = dol_nboflines_bis($input, 0);
-		$this->assertEquals($after, 1);
+		$this->assertEquals(1, $after);
 
 		// This is a html string so nb of lines depends on <br>
 		$input = "A string<br>with a é, &, < and > and <b>bold</b> tag.<br>Third line";
 		$after = dol_nboflines_bis($input, 0);
-		$this->assertEquals($after, 3);
+		$this->assertEquals(3, $after);
 
 		return true;
 	}
@@ -1457,6 +1660,29 @@ class FunctionsLibTest extends CommonClassTest
 		$result = dol_escape_js($input, 2);
 		print __METHOD__." result=".$result."\n";
 		$this->assertEquals("x&<b>#</b>,\\\"'", $result, "Test mode=2");
+
+		$input = "a</script><script>alert(1)</SCRIPT >";
+		$result = dol_escape_js($input);
+		print __METHOD__." result=".$result."\n";
+		$this->assertEquals("a<\\/script><script>alert(1)<\\/SCRIPT >", $result, "Test closing script tag");
+
+		$result = dol_escape_js("\\';x", 0, 1);
+		$this->assertEquals("\\\\\\';x", $result, "Test backslash escaped when noescapebackslashn=1");
+
+		$result = dol_escape_js('line1\nline2', 0, 1);
+		$this->assertEquals('line1\nline2', $result, "Test literal \\n preserved when noescapebackslashn=1");
+	}
+
+	/**
+	 * testSanitizeVal
+	 *
+	 * @return	void
+	 */
+	public function testSanitizeVal()
+	{
+		$this->assertEquals('hi', sanitizeVal('<b>hi</b>', 'badtype'), 'Unknown check type must fall back to alphanohtml');
+		$this->assertStringNotContainsStringIgnoringCase('javascript:', sanitizeVal('javascript:location=1', 'url'), 'url check must strip javascript: scheme');
+		$this->assertEquals('https://example.com/path?a=1', sanitizeVal('https://example.com/path?a=1', 'url'), 'url check must preserve valid https URL');
 	}
 
 
@@ -1694,7 +1920,8 @@ class FunctionsLibTest extends CommonClassTest
 	public function testVerifCond()
 	{
 		foreach ($this->verifCondDataProvider() as $case) {
-			list($cond, $expected) = $case;
+			$cond = $case[0];
+			$expected = $case[1];
 			if ($expected) {
 				$this->assertTrue(verifCond($cond));
 			} else {
@@ -2027,7 +2254,7 @@ class FunctionsLibTest extends CommonClassTest
 		print __METHOD__." rule=ES-ES\n";
 		$vat1 = get_default_localtax($companyes, $companyes, 1, 0);
 		$vat2 = get_default_localtax($companyes, $companyes, 2, 0);
-		$this->assertEquals($vat1, 5.2);
+		$this->assertEquals(5.2, $vat1);
 		$this->assertStringStartsWith((string) $vat2, '-19:-15:-9');       // Can be -19 (old version) or '-19:-15:-9' (new setup)
 
 		// Test RULE ES-IT
@@ -2108,16 +2335,16 @@ class FunctionsLibTest extends CommonClassTest
 		//String to encode
 		$string = "a\na";
 
-		$this->assertEquals(dol_nl2br($string), "a<br>\na");
+		$this->assertEquals("a<br>\na", dol_nl2br($string));
 
 		//With $forxml parameter
-		$this->assertEquals(dol_nl2br($string, 0, 1), "a<br />\na");
+		$this->assertEquals("a<br />\na", dol_nl2br($string, 0, 1));
 
 		//Replacing \n by br
-		$this->assertEquals(dol_nl2br($string, 1), "a<br>a");
+		$this->assertEquals("a<br>a", dol_nl2br($string, 1));
 
 		//With $forxml parameter
-		$this->assertEquals(dol_nl2br($string, 1, 1), "a<br />a");
+		$this->assertEquals("a<br />a", dol_nl2br($string, 1, 1));
 	}
 
 	/**
@@ -2338,7 +2565,7 @@ class FunctionsLibTest extends CommonClassTest
 		$chaine = "This is a text with\nNew line\nThen\n__NOHTML__\nThen\n__HTML__";
 		$newstring = make_substitutions($chaine, $substit, $langs);
 		print __METHOD__." ".$newstring."\n";
-		$this->assertEquals($newstring, "This is a text with\nNew line\nThen\nNo html\nThen\n<b>HTML</b>", 'Test on make_substitutions with conversion of inserted values only');
+		$this->assertEquals("This is a text with\nNew line\nThen\nNo html\nThen\n<b>HTML</b>", $newstring, 'Test on make_substitutions with conversion of inserted values only');
 
 		// Try mix HTML not HTML, accept to change initial text
 		$substit = array("__NOHTML__" => 'No html', "__HTML__" => '<b>HTML</b>');
@@ -2346,13 +2573,13 @@ class FunctionsLibTest extends CommonClassTest
 		$chaine = "This is a text with\nNew line\nThen\n__NOHTML__\nThen\n__HTML__";
 		$newstring = make_substitutions($chaine, $substit, $langs, 1);
 		print __METHOD__." ".$newstring."\n";
-		$this->assertEquals($newstring, "This is a text with<br>\nNew line<br>\nThen<br>\nNo html<br>\nThen<br>\n<b>HTML</b>", 'Test on make_substitutions with full conversion of text accepted');
+		$this->assertEquals("This is a text with<br>\nNew line<br>\nThen<br>\nNo html<br>\nThen<br>\n<b>HTML</b>", $newstring, 'Test on make_substitutions with full conversion of text accepted');
 
 
 		// Try mix HTML into not HTML but no replaement is done
 		$newstring = make_substitutions('¿Necesitas ayuda?', array('__SENDEREMAIL_SIGNATURE__' => '<br><strong>HTML content</strong>'), $langs, 1);
 		print __METHOD__." ".$newstring."\n";
-		$this->assertEquals($newstring, '¿Necesitas ayuda?');
+		$this->assertEquals('¿Necesitas ayuda?', $newstring);
 
 		return true;
 	}
@@ -2368,11 +2595,11 @@ class FunctionsLibTest extends CommonClassTest
 
 		$chaine = 'This is an ISO string';
 		$result = dol_string_is_good_iso($chaine);
-		$this->assertEquals($result, 1);
+		$this->assertEquals(1, $result);
 
 		$chaine = 'This is a not ISO string '.chr(0);
 		$result = dol_string_is_good_iso($chaine);
-		$this->assertEquals($result, 0);
+		$this->assertEquals(0, $result);
 
 		return true;
 	}
@@ -2429,17 +2656,17 @@ class FunctionsLibTest extends CommonClassTest
 		$_SERVER['HTTP_X_FORWARDED_FOR'] = '1.2.3.4';
 		$_SERVER['HTTP_CLIENT_IP'] = '5.6.7.8';
 		$result = getUserRemoteIP();
-		$this->assertEquals($result, '1.2.3.4');
+		$this->assertEquals('1.2.3.4', $result);
 
 		$_SERVER['HTTP_X_FORWARDED_FOR'] = '1.2.3.4<corrupted>';
 		$_SERVER['HTTP_CLIENT_IP'] = '5.6.7.8';
 		$result = getUserRemoteIP();
-		$this->assertEquals($result, '5.6.7.8');
+		$this->assertEquals('5.6.7.8', $result);
 
 		$_SERVER['HTTP_X_FORWARDED_FOR'] = '[1:2:3:4]';
 		$_SERVER['HTTP_CLIENT_IP'] = '5.6.7.8';
 		$result = getUserRemoteIP();
-		$this->assertEquals($result, '[1:2:3:4]');
+		$this->assertEquals('[1:2:3:4]', $result);
 
 		return true;
 	}
@@ -2455,7 +2682,7 @@ class FunctionsLibTest extends CommonClassTest
 
 		$result = fetchObjectByElement(0, 'product');
 
-		$this->assertTrue(is_object($result));
+		$this->assertIsObject($result);
 
 		$hasvariantsmodule = array_key_exists('variants', $conf->modules);
 		$originalvariantsmodule = $hasvariantsmodule ? $conf->modules['variants'] : null;
@@ -2496,21 +2723,21 @@ class FunctionsLibTest extends CommonClassTest
 	 */
 	public function testRoundUpToNextMultiple()
 	{
-		$this->assertEquals(roundUpToNextMultiple(39.5), 40);
-		$this->assertEquals(roundUpToNextMultiple(40), 40);
-		$this->assertEquals(roundUpToNextMultiple(40.4), 45);
-		$this->assertEquals(roundUpToNextMultiple(40.5), 45);
-		$this->assertEquals(roundUpToNextMultiple(44.5), 45);
+		$this->assertEquals(40, roundUpToNextMultiple(39.5));
+		$this->assertEquals(40, roundUpToNextMultiple(40));
+		$this->assertEquals(45, roundUpToNextMultiple(40.4));
+		$this->assertEquals(45, roundUpToNextMultiple(40.5));
+		$this->assertEquals(45, roundUpToNextMultiple(44.5));
 
-		$this->assertEquals(roundUpToNextMultiple(39.5, 10), 40);
-		$this->assertEquals(roundUpToNextMultiple(40, 10), 40);
-		$this->assertEquals(roundUpToNextMultiple(40.5, 10), 50);
-		$this->assertEquals(roundUpToNextMultiple(44.5, 10), 50);
+		$this->assertEquals(40, roundUpToNextMultiple(39.5, 10));
+		$this->assertEquals(40, roundUpToNextMultiple(40, 10));
+		$this->assertEquals(50, roundUpToNextMultiple(40.5, 10));
+		$this->assertEquals(50, roundUpToNextMultiple(44.5, 10));
 
-		$this->assertEquals(roundUpToNextMultiple(39.5, 6), 42);
-		$this->assertEquals(roundUpToNextMultiple(40, 6), 42);
-		$this->assertEquals(roundUpToNextMultiple(40.5, 6), 42);
-		$this->assertEquals(roundUpToNextMultiple(44.5, 6), 48);
+		$this->assertEquals(42, roundUpToNextMultiple(39.5, 6));
+		$this->assertEquals(42, roundUpToNextMultiple(40, 6));
+		$this->assertEquals(42, roundUpToNextMultiple(40.5, 6));
+		$this->assertEquals(48, roundUpToNextMultiple(44.5, 6));
 	}
 
 	/**
@@ -2551,6 +2778,26 @@ class FunctionsLibTest extends CommonClassTest
 
 		$s = natural_search("t.field", "KØB", 3);						// mode 3 is to provide a list of string separated with coma
 		$this->assertEquals(" AND (t.field IN ('KØB'))", $s);
+
+		// A criteria with only '!' is searched as a string, a leading '!' followed by a text is an exclusion
+		$s = natural_search("t.field", "Bonjour !");
+		$this->assertEquals(" AND (t.field LIKE '%Bonjour%' AND t.field LIKE '%!%')", $s);
+
+		$s = natural_search("t.field", "!!!");
+		$this->assertEquals(" AND (t.field LIKE '%!!!%')", $s);
+
+		$s = natural_search("t.field", "!abc");
+		$this->assertEquals(" AND ((t.field NOT LIKE '%abc%' OR t.field IS NULL))", $s);
+
+		// mode 1 is a numeric test, '!' or '!=' means "different of"
+		$s = natural_search("t.field", "!34", 1);
+		$this->assertEquals(" AND (t.field <> 34)", $s);
+
+		$s = natural_search("t.field", "!= 34", 1);
+		$this->assertEquals(" AND (t.field <> 34)", $s);
+
+		$s = natural_search("t.field", ">=10 <20", 1);
+		$this->assertEquals(" AND (t.field >= 10 AND t.field < 20)", $s);
 	}
 
 	/**
@@ -3085,5 +3332,113 @@ class FunctionsLibTest extends CommonClassTest
 		$this->assertEquals(-1, fetchObjectByElement(0, 'product_error'), 'a PHP internal class is never instantiated');
 
 		$conf->modules = $savmodules;
+	}
+
+	/**
+	 * testFetchObjectByElementOfTheOldCategorieName
+	 *
+	 * @return void
+	 */
+	public function testFetchObjectByElementOfTheOldCategorieName()
+	{
+		global $conf, $user, $langs, $db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$savmodules = $conf->modules;
+		$conf->modules['categorie'] = 'categorie';
+
+		// selectForForms() asks for strtolower() of the class name of a link extrafield, 'Categorie'
+		$this->assertSame(getElementProperties('category'), getElementProperties('categorie'));
+		$this->assertInstanceOf('Categorie', fetchObjectByElement(0, 'categorie'));
+
+		$conf->modules = $savmodules;
+	}
+
+	/**
+	 * testDolGetFicheHeadMoreTabsIsAccessible
+	 *
+	 * @return void
+	 */
+	public function testDolGetFicheHeadMoreTabsIsAccessible()
+	{
+		global $conf, $user, $langs, $db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/html.lib.php';
+
+		$savedconsts = array();
+		foreach (array('MAIN_MAXTABS_IN_CARD', 'MAIN_OPTIMIZEFORTEXTBROWSER') as $constname) {
+			$savedconsts[$constname] = (property_exists($conf->global, $constname) ? getDolGlobalString($constname) : null);
+		}
+		$conf->global->MAIN_MAXTABS_IN_CARD = 2;
+		$conf->global->MAIN_OPTIMIZEFORTEXTBROWSER = 0;
+
+		$links = array();
+		for ($i = 0; $i < 5; $i++) {
+			$links[$i] = array('/test.php?tab='.$i, 'Tab'.$i, 'tab'.$i);
+		}
+		$out = dol_get_fiche_head($links, 'tab0', '', 0, '', 0, '', '', 0, 'unittest');
+
+		foreach ($savedconsts as $constname => $constvalue) {
+			if ($constvalue === null) {
+				unset($conf->global->$constname);
+			} else {
+				$conf->global->$constname = $constvalue;
+			}
+		}
+
+		// The "+" must be operable without a mouse and announce the list it opens
+		$this->assertSame(1, preg_match('/<a href="#" class="[^"]*moretab[^"]*" role="button" aria-haspopup="true" aria-expanded="false" aria-controls="moretabsListunittest">/', $out));
+		$this->assertStringContainsString('id="moretabsListunittest"', $out);
+		$this->assertStringContainsString('e.preventDefault()', $out);
+		$this->assertStringContainsString("'Escape'", $out);
+		$this->assertStringNotContainsString('console.log', $out);
+	}
+
+	/**
+	 * testDolGetButtonActionDeleteAddsTokenWhateverTheButtonStyle
+	 *
+	 * @return void
+	 */
+	public function testDolGetButtonActionDeleteAddsTokenWhateverTheButtonStyle()
+	{
+		global $conf, $user, $langs, $db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/html.lib.php';
+
+		$savedconst = (property_exists($conf->global, 'MAIN_BUTTON_SHOW_FULL_TITLE') ? getDolGlobalString('MAIN_BUTTON_SHOW_FULL_TITLE') : null);
+
+		$outs = [];
+		foreach ([0, 1] as $fulltitle) {
+			$conf->global->MAIN_BUTTON_SHOW_FULL_TITLE = $fulltitle;
+			$outs[$fulltitle] = [
+				'delete' => dolGetButtonAction('Delete', 'Delete', 'delete', '/test.php?id=1&action=delete', '', 1),
+				'danger' => dolGetButtonAction('Danger', 'Danger', 'danger', '/test.php?id=1&action=disable', '', 1),
+				'withtoken' => dolGetButtonAction('Delete', 'Delete', 'delete', '/test.php?id=1&action=delete&token=abc', '', 1),
+			];
+		}
+
+		if ($savedconst === null) {
+			unset($conf->global->MAIN_BUTTON_SHOW_FULL_TITLE);
+		} else {
+			$conf->global->MAIN_BUTTON_SHOW_FULL_TITLE = $savedconst;
+		}
+
+		// A delete/danger link triggers a sensitive GET action: main.inc.php refuses it without token
+		foreach ($outs as $fulltitle => $out) {
+			$this->assertStringContainsString('token=', $out['delete'], 'MAIN_BUTTON_SHOW_FULL_TITLE='.$fulltitle);
+			$this->assertStringContainsString('token=', $out['danger'], 'MAIN_BUTTON_SHOW_FULL_TITLE='.$fulltitle);
+			$this->assertSame(1, substr_count($out['withtoken'], 'token='), 'MAIN_BUTTON_SHOW_FULL_TITLE='.$fulltitle);
+		}
 	}
 }
