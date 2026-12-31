@@ -79,7 +79,7 @@ class RejetPrelevementTest extends CommonClassTest
 		$account->date_solde = $now;
 		$account->currency_code = 'EUR';
 		$accountid = $account->create($user);
-		$this->assertGreaterThan(0, $accountid, $account->error);
+		$this->assertGreaterThan(0, $accountid, (string) $account->error);
 
 		$savaccount = getDolGlobalString('PAYMENTBYBANKTRANSFER_ID_BANKACCOUNT');
 		$conf->global->PAYMENTBYBANKTRANSFER_ID_BANKACCOUNT = $accountid;
@@ -90,9 +90,9 @@ class RejetPrelevementTest extends CommonClassTest
 		$invoice->type = 0;		// Standard invoice
 		$invoice->date = $now;
 		$invoiceid = $invoice->create($user);
-		$this->assertGreaterThan(0, $invoiceid, $invoice->error);
-		$this->assertGreaterThan(0, $invoice->addline('Test', 100, 20, 0, 0, 1), $invoice->error);
-		$this->assertGreaterThan(0, $invoice->validate($user), $invoice->error);
+		$this->assertGreaterThan(0, $invoiceid, (string) $invoice->error);
+		$this->assertGreaterThan(0, $invoice->addline('Test', 100, 20, 0, 0, 1), (string) $invoice->error);
+		$this->assertGreaterThan(0, $invoice->validate($user), (string) $invoice->error);
 
 		// A credit transfer order already sent to the bank
 		$sql = "INSERT INTO ".MAIN_DB_PREFIX."prelevement_bons (ref, entity, datec, amount, statut, date_trans, type, fk_bank_account)";
@@ -103,7 +103,7 @@ class RejetPrelevementTest extends CommonClassTest
 		$order->fetch($db->last_insert_id(MAIN_DB_PREFIX."prelevement_bons"));
 		$result = $order->addWithdrawDetail($invoiceid, $socid, 'Test', 120, '', '', '', '', 'bank-transfer');
 		$this->assertEquals(0, $result, $order->error.implode(',', $order->errors));
-		$this->assertEquals(0, $order->set_infocredit($user, $now), $order->error);
+		$this->assertEquals(0, $order->set_infocredit($user, $now), (string) $order->error);
 		$invoice->fetch($invoiceid);
 		$this->assertEqualsWithDelta(120, (float) $invoice->getSommePaiement(), 0.001);
 
