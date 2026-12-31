@@ -499,7 +499,9 @@ if ((!defined('NOCSRFCHECK') && empty($dolibarr_nocsrfcheck) && getDolGlobalInt(
 }
 
 // If the answer to a confirmation form shown without ajax (see Form::formconfirm()) is No, we ignore the action, like the button No of the ajax dialog does.
-if (GETPOST('confirm', 'alpha') == 'no' && GETPOSTISSET('formconfirmnoaction') && GETPOST('formconfirmnoaction', 'aZ09') == GETPOST('action', 'aZ09')) {
+// We do the same if the button Validate was not used (for example a new search inside a list during the confirmation of a mass action).
+if (GETPOSTISSET('formconfirmnoaction') && GETPOST('formconfirmnoaction', 'aZ09') == GETPOST('action', 'aZ09')
+	&& (GETPOST('confirm', 'alpha') == 'no' || !GETPOSTISSET('formconfirmvalidate'))) {
 	unset($_POST['action'], $_GET['action'], $_REQUEST['action']);
 }
 
