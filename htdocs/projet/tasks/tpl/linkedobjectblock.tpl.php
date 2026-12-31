@@ -34,14 +34,12 @@ if (empty($conf) || !is_object($conf)) {
 global $user;
 global $noMoreLinkedObjectBlockAfter;
 
-$langs = $GLOBALS['langs'];
 '@phan-var-force Translate $langs';
 '@phan-var-force CommonObject $object';
 /**
  * @var Translate $langs
  * @var CommonObject $object
  */
-$linkedObjectBlock = $GLOBALS['linkedObjectBlock'];
 // Note - at this time there does not seem to be a list of linked objects
 '@phan-var-force Task[] $linkedObjectBlock';
 /** @var Task[] $linkedObjectBlock */
@@ -50,6 +48,7 @@ $linkedObjectBlock = $GLOBALS['linkedObjectBlock'];
 $langs->load("projects");
 
 $linkedObjectBlock = dol_sort_array($linkedObjectBlock, 'date,ref', 'desc', 0, 0, 1);
+'@phan-var-force Task[] $linkedObjectBlock';
 /** @var Task[] $linkedObjectBlock */
 
 $total = 0;
