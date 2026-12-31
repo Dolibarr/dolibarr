@@ -174,6 +174,13 @@ if ($action == 'update_external') {
 		}
 	}
 
+	if (GETPOSTISSET('AI_LOG_RETENTION')) {
+		$res = dolibarr_set_const($db, "AI_LOG_RETENTION", GETPOST("AI_LOG_RETENTION"), 'int', 0, '', $conf->entity);
+		if ($res <= 0) {
+			$error++;
+		}
+	}
+
 	// Checkbox has its own form, flagged by a hidden field because an unchecked checkbox is not posted
 	if (GETPOSTISSET('AI_MCP_BEHIND_BASIC_AUTH_FORM')) {
 		$res = dolibarr_set_const($db, "AI_MCP_BEHIND_BASIC_AUTH", GETPOSTINT("AI_MCP_BEHIND_BASIC_AUTH"), 'int', 0, '', $conf->entity);
@@ -490,7 +497,7 @@ if ($aimcpenabled) {
 	print '<tr class="oddeven">';
 	print '<td>'.$form->textwithpicto('MCP Endpoint URL', $langs->trans("MCPEndpointTestHelp", '<br><br><span class="wordbreak">'.$testurl.'</span>'), 1, 'info', '', 1, 3, 'mcpendpointtest').'</td>';
 	print '<td>';
-	print '<input type="text" id="endpoint" value="'.$endpoint.'" readonly style="width:600px; border:none; background:transparent;">';
+	print '<input type="text" class="minwidth500" id="endpoint" value="'.$endpoint.'" readonly>';
 	print '</td>';
 	print '<td></td>';
 	print '</tr>';
@@ -529,6 +536,24 @@ if ($aimcpenabled) {
 	print '</td>';
 	print '<td></td>';
 	print '</tr>';
+
+	// Logging (same setup as the assistant: both write into the same log)
+	print '<tr class="oddeven">';
+	print '<td>'.$langs->trans('EnableLogging').'</td>';
+	print '<td>';
+	print ajax_constantonoff('AI_LOG_REQUESTS', array(), null, 0, 0, 1, 0, 0, 0, array('ifoff' => '', 'ifon' => '_warning'));
+	print ' &nbsp; <a href="'.DOL_URL_ROOT.'/ai/admin/log_viewer.php" target="_blank">'.$langs->trans("ViewLogs").'</a>';
+	print '</td>';
+	print '<td></td>';
+	print '</tr>';
+
+	if (getDolGlobalInt('AI_LOG_REQUESTS')) {
+		print '<tr class="oddeven">';
+		print '<td>'.$langs->trans("LogRetention").'</td>';
+		print '<td><input class="width50" type="number" min="0" name="AI_LOG_RETENTION" value="'.getDolGlobalInt('AI_LOG_RETENTION', 30).'"> (0 = Forever)</td>';
+		print '<td></td>';
+		print '</tr>';
+	}
 
 	print '</table>';
 	print '</div>';

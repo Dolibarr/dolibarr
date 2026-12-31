@@ -305,6 +305,9 @@ class Members extends DolibarrApi
 			$sql .= ", ".MAIN_DB_PREFIX."categorie_member as c";
 		}
 		$sql .= ' WHERE t.entity IN ('.getEntity('adherent').')';
+		if (!empty(DolibarrApiAccess::$user->socid)) {	// External user: only members of his own third party
+			$sql .= ' AND t.fk_soc = '.((int) DolibarrApiAccess::$user->socid);
+		}
 		if (!empty($typeid)) {
 			$sql .= ' AND t.fk_adherent_type='.((int) $typeid);
 		}
@@ -513,7 +516,7 @@ class Members extends DolibarrApi
 
 		$member = new Adherent($this->db);
 		$result = $member->fetch($id);
-		if (!$result) {
+		if (!$result || empty($member->id)) {	// id 0 is the specimen
 			throw new RestException(404, 'member not found');
 		}
 
@@ -664,7 +667,7 @@ class Members extends DolibarrApi
 		}
 		$member = new Adherent($this->db);
 		$result = $member->fetch($id);
-		if (!$result) {
+		if (!$result || empty($member->id)) {	// id 0 is the specimen
 			throw new RestException(404, 'member not found');
 		}
 
@@ -874,7 +877,7 @@ class Members extends DolibarrApi
 
 		$member = new Adherent($this->db);
 		$result = $member->fetch($id);
-		if (!$result) {
+		if (!$result || empty($member->id)) {	// id 0 is the specimen
 			throw new RestException(404, 'member not found');
 		}
 

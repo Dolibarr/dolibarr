@@ -104,7 +104,7 @@ class RestAPICronJobTest extends AbstractRestAPITest
 
 		$result = $this->getUrl('cronjobs', $test, 'POST', $data);
 
-		$this->assertTrue(is_int($result['content']), "$test Result data is expected to be integer");
+		$this->assertIsInt($result['content'], "$test Result data is expected to be integer");
 		$this->assertGreaterThan(0, $result['content'], "$test Id returned is not > 0");
 
 		return $result['content'];

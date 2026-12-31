@@ -86,9 +86,14 @@ if ($id > 0 || !empty($ref)) {
 		$id = $object->id;
 	}
 }
+if (empty($object->id)) {
+	accessforbidden();
+}
 
 // Security check - scoped to the specific project
 restrictedArea($user, 'projet', $object->id, 'projet&project');
+$commentWrite = $object->restrictedProjectArea($user, 'write');
+$commentDelete = $object->restrictedProjectArea($user, 'delete');
 
 // include comment actions (after security check to prevent IDOR)
 include DOL_DOCUMENT_ROOT.'/core/actions_comments.inc.php';
@@ -124,7 +129,7 @@ if (!empty($_SESSION['pageforbacktolist']) && !empty($_SESSION['pageforbacktolis
 
 $morehtmlref = '<div class="refidno">';
 // Title
-$morehtmlref .= '<span class="banner-object-name-alias">'.$object->title.'</span>';
+$morehtmlref .= '<span class="banner-object-name-alias">'.dolPrintLabel($object->title).'</span>';
 // Thirdparty
 if (!empty($object->thirdparty->id) && $object->thirdparty->id > 0) {
 	$morehtmlref .= '<br>'.$object->thirdparty->getNomUrl(1, 'project');

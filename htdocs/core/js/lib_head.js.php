@@ -2159,6 +2159,43 @@ $(function() {
 	});
 });
 
+/*
+ * Left menu blocks with sub entries expanded and collapsed on click.
+ * Each block toggles independently and title links keep their normal behavior.
+ */
+$(function() {
+	let blocks = $('.blockvmenuexpandonclick');
+	if (blocks.length === 0) {
+		return;
+	}
+	let animationDuration = 250;
+
+	let toggleBlock = function (block) {
+		let subentries = block.children('.menu_subentries');
+		if (block.hasClass('blockvmenuexpanded')) {
+			block.removeClass('blockvmenuexpanded');
+			block.find('.menuexpandarrow').attr('aria-expanded', 'false');
+			subentries.stop(true).slideUp(animationDuration);
+		} else {
+			block.addClass('blockvmenuexpanded');
+			block.find('.menuexpandarrow').attr('aria-expanded', 'true');
+			subentries.stop(true).slideDown(animationDuration);
+		}
+	};
+
+	blocks.find('.menuexpandarrow').on('click', function (e) {
+		e.preventDefault();
+		e.stopPropagation();
+		toggleBlock($(this).closest('.blockvmenuexpandonclick'));
+	}).on('keydown', function (e) {
+		if (e.key === 'Enter' || e.key === ' ') {
+			e.preventDefault();
+			e.stopPropagation();
+			toggleBlock($(this).closest('.blockvmenuexpandonclick'));
+		}
+	});
+});
+
 }
 
 /*

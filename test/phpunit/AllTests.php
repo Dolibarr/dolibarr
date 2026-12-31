@@ -175,6 +175,8 @@ class AllTests
 		//$suite->addTestSuite('CoreTest');
 		require_once dirname(__FILE__).'/AdminLibTest.php';
 		$suite->addTestSuite('AdminLibTest');
+		require_once dirname(__FILE__).'/EldyMenuLibTest.php';
+		$suite->addTestSuite('EldyMenuLibTest');
 		require_once dirname(__FILE__).'/CashControlReportTest.php';
 		$suite->addTestSuite('CashControlReportTest');
 		require_once dirname(__FILE__).'/RestlerAutoLoaderTest.php';
@@ -191,6 +193,8 @@ class AllTests
 		$suite->addTestSuite('AiMcpApiBridgeDocumentsTest');
 		require_once dirname(__FILE__).'/AiMcpApiBridgeProjectsTest.php';
 		$suite->addTestSuite('AiMcpApiBridgeProjectsTest');
+		require_once dirname(__FILE__).'/AiMcpApiBridgeMailingsTest.php';
+		$suite->addTestSuite('AiMcpApiBridgeMailingsTest');
 		require_once dirname(__FILE__).'/AiMcpApiBridgeOutstandingTest.php';
 		$suite->addTestSuite('AiMcpApiBridgeOutstandingTest');
 		require_once dirname(__FILE__).'/AiMcpApiBridgeThirdpartiesStatsTest.php';
@@ -203,6 +207,8 @@ class AllTests
 		$suite->addTestSuite('ApiListStatusFilterTest');
 		require_once dirname(__FILE__).'/ApiListCountTest.php';
 		$suite->addTestSuite('ApiListCountTest');
+		require_once dirname(__FILE__).'/ApiMailingsBodyTest.php';
+		$suite->addTestSuite('ApiMailingsBodyTest');
 		require_once dirname(__FILE__).'/ApiColumnValidationTest.php';
 		$suite->addTestSuite('ApiColumnValidationTest');
 		//require_once dirname(__FILE__).'/AiMcpWireTest.php';
@@ -408,6 +414,8 @@ class AllTests
 		$suite->addTestSuite('TtcRoundingTest');
 		require_once dirname(__FILE__).'/PaiementTest.php';
 		$suite->addTestSuite('PaiementTest');
+		require_once dirname(__FILE__).'/RejetPrelevementTest.php';
+		$suite->addTestSuite('RejetPrelevementTest');
 		require_once dirname(__FILE__).'/RemiseChequeTest.php';
 		$suite->addTestSuite('RemiseChequeTest');
 		require_once dirname(__FILE__).'/FactureFournisseurTest.php';
@@ -599,6 +607,8 @@ class AllTests
 		// Website
 		require_once dirname(__FILE__).'/WebsiteTest.php';
 		$suite->addTestSuite('WebsiteTest');
+		require_once dirname(__FILE__).'/WebPortalPublicSecurityTest.php';
+		$suite->addTestSuite('WebPortalPublicSecurityTest');
 
 		// Test /custom dir
 		require_once dirname(__FILE__).'/RepositoryTest.php';

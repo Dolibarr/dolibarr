@@ -67,6 +67,25 @@ Conventions for the website `mywebsite` (use the `ref` of the website):
   (the `file` parameter is the path relative to the medias directory, so it must match the `subdir` used for the upload).
 
 
+## Public URL of a page
+
+The URL of a published page depends on how the website is served. Never guess or invent another URL
+pattern (no `/blogs/<id>/` or similar): use one of the two formats below, and check the link when you
+are not sure it works.
+
+- Without a dedicated virtual host (usual case when editing or testing), a page is served by the Dolibarr instance at:
+  `<dolibarr_root_url>/public/website/index.php?website=<site-ref>&pageref=<pageurl>`
+  where `<site-ref>` is the `ref` column of `llx_website` and `<pageurl>` is the `pageurl` column of `llx_website_page`.
+- When the website has its own domain (a virtual host declared on the web server, see the setup page of
+  the module Website), a page is reachable with the clean URL:
+  `https://<website-domain>/<pageurl>.php`
+  Example, for the website served on www.dolibarr.org:
+  `https://www.dolibarr.org/<pageurl>.php`.
+  If the column `aliasalt` of the page is not empty, the page is also reachable at
+  `https://<website-domain>/<aliasalt>.php`.
+
+Note: the field `fullpageurl` returned by the API is often null, it can not be used to build the link.
+
 ## Regenerating the page on disk (.tpl.php file)
 
 Each page is rendered from a generated file `documents/website/<site-ref>/page<pageid>.tpl.php` (`documents/<entity>/...` with multi-entity), built by `dolSavePageContent()` (in `htdocs/core/lib/website2.lib.php`), not a raw copy of the `content` column.

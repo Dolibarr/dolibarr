@@ -505,7 +505,7 @@ if (empty($reshook)) {
 	}
 
 	// Action validate (+ send email for approval to the expected approver)
-	if ($action == 'confirm_send') {	// Test on permission done later
+	if ($action == 'confirm_send' && $confirm == 'yes') {	// Test on permission done later
 		$object->fetch($id);
 
 		// If draft and owner of leave
@@ -660,7 +660,7 @@ if (empty($reshook)) {
 	}
 
 	// Approve leave request
-	if ($action == 'confirm_valid' && $permissiontoapprove) {
+	if ($action == 'confirm_valid' && $confirm == 'yes' && $permissiontoapprove) {
 		$object->fetch($id);
 
 		// If status is waiting approval and approver is also user

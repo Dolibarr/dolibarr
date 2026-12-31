@@ -236,13 +236,18 @@ NOTES   :
         +   // @CHANGE DOL
         +   //  'imagekeys',
 
-==> FILE   : tcpdf.php, property tcpdflink
-    REASON : Disable the "Powered by TCPDF" attribution link/text written by Close() when the constant
-             MAIN_PDF_DISABLE_TCPDF_LINK is set (see issue #40445). The property has no public setter
-             upstream.
+==> FILE   : tcpdf.php, method setTcpdfLink()
+    REASON : Allow htdocs/core/lib/pdf.lib.php to disable the "Powered by TCPDF" attribution link/text
+             written by Close() when MAIN_PDF_DISABLE_TCPDF_LINK is set (see issue #40445), without
+             introducing a Dolibarr dependency into TCPDF. The property has no public setter upstream.
     DIFF   :
-        -   $this->tcpdflink = true;
-        +   $this->tcpdflink = !getDolGlobalInt('MAIN_PDF_DISABLE_TCPDF_LINK');	// @CHANGE DOL
+        +   public function setTcpdfLink($enable) {
+        +       $this->tcpdflink = (bool) $enable;
+        +   }
+    NOTES  :
+      - The constructor keeps the upstream assignment ($this->tcpdflink = true). Dolibarr configures
+        the link in htdocs/core/lib/pdf.lib.php::pdf_getInstance() with
+        $pdf->setTcpdfLink(!getDolGlobalInt('MAIN_PDF_DISABLE_TCPDF_LINK')).
 
 ==> FILE   : tcpdf.php, test of fileExists($file) for images
     REASON : If we keep the "return false", the image is not visible on pages after the first one.
@@ -682,6 +687,12 @@ NOTES   :
         +   // @CHANGE DOL isArray() and getClass() are deprecated since PHP 8.0: read the parameter type instead
         +   $paramType = $param->getType();
         +   (ReflectionClass of the named type, self and parent resolved; 'array'; or null)
+
+==> FILE   : Routes.php, function addAPIClass()
+    REASON : $m and $p stay bound by reference after the loop on parameters, and $p is reused as loop variable for each
+             @url: the metadata of the last parameter was overwritten for the next @url of the same method.
+    DIFF   :
+        +   unset($m, $p); // @CHANGE DOL
 
 ==> FILE   : Data/Validator.php, Restler.php
     REASON : Implicitly nullable parameter types are deprecated since PHP 8.4 (logged on each API call that validates

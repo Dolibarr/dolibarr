@@ -2276,13 +2276,13 @@ class Form
 						if (($obj->fournisseur) && (!empty($obj->code_fournisseur)) && $showcode != 'customer') {
 							$label .= $obj->code_fournisseur . ' - ';
 						}
-						$label .= ' ' . $obj->name;
+						$label .= ' ' . dol_string_nohtmltag($obj->name);
 					} else {
-						$label = $obj->name;
+						$label = dol_string_nohtmltag($obj->name);
 					}
 
 					if (!empty($obj->name_alias)) {
-						$label .= ' (' . $obj->name_alias . ')';
+						$label .= ' (' . dol_string_nohtmltag($obj->name_alias) . ')';
 					}
 
 					// Show the name of the member already linked to this thirdparty, so a bad link can be spotted
@@ -6657,6 +6657,7 @@ class Form
 		$sql = "SELECT rowid, label, bank, status, iban_prefix, bic, default_rib";
 		$sql .= " FROM " . $this->db->prefix() . "societe_rib";
 		$sql .=  " WHERE type = 'ban'";
+		$sql .= " AND entity IN (" . getEntity('societe_rib') . ")";
 		if ($filtre) {
 			$sql .= forgeSQLFromUniversalSearchCriteria($filtre);
 		}
@@ -6711,62 +6712,65 @@ class Form
 	}
 
 	/**
-	 * Return a HTML select list of establishment
+	 * Print a HTML select list of establishments
 	 *
-	 * @param 	string 	$selected 		Id establishment preselected
+	 * @param 	string 	$selected 		Id establishment preselected (always kept in the list, whatever its status)
 	 * @param 	string 	$htmlname 		Name of select zone
-	 * @param 	int 	$status 		Status of searched establishment (0=open, 1=closed, 2=both)
+	 * @param 	int 	$status 		Status of searched establishment (0=closed, 1=open, 2=both)
 	 * @param 	string 	$filtre 		To filter list. This parameter must not come from input of users
 	 * @param 	int 	$useempty 		1=Add an empty value in list, 2=Add an empty value in list only if there is more than 2 entries.
 	 * @param 	string 	$moreattrib 	To add more attribute on select
 	 * @return  int   					Return integer <0 if error, Num of establishment found if OK (0, 1, 2, ...)
 	 */
-	public function selectEstablishments($selected = '', $htmlname = 'entity', $status = 0, $filtre = '', $useempty = 0, $moreattrib = '')
+	public function selectEstablishments($selected = '', $htmlname = 'entity', $status = 1, $filtre = '', $useempty = 0, $moreattrib = '')
 	{
 		global $langs;
 
-		$langs->load("admin");
+		$langs->loadLangs(array("admin", "hrm"));
 		$num = 0;
 
-		$sql = "SELECT rowid, name, fk_country, status, entity";
+		$sql = "SELECT rowid, label, status";
 		$sql .= " FROM " . $this->db->prefix() . "establishment";
-		$sql .= " WHERE 1=1";
+		$sql .= " WHERE entity IN (" . getEntity('establishment') . ")";
 		if ($status != 2) {
-			$sql .= " AND status = " . (int) $status;
+			$sql .= " AND (status = " . ((int) $status);
+			if ((int) $selected > 0) {
+				$sql .= " OR rowid = " . ((int) $selected);
+			}
+			$sql .= ")";
 		}
 		if ($filtre) {
 			$sql .= forgeSQLFromUniversalSearchCriteria($filtre);
 		}
-		$sql .= " ORDER BY name";
+		$sql .= " ORDER BY label";
 
-		dol_syslog(get_class($this) . "::select_establishment", LOG_DEBUG);
+		dol_syslog(get_class($this) . "::selectEstablishments", LOG_DEBUG);
 		$result = $this->db->query($sql);
 		if ($result) {
 			$num = $this->db->num_rows($result);
 			$i = 0;
 			if ($num) {
-				print '<select id="select' . $htmlname . '" class="flat selectestablishment" name="' . $htmlname . '"' . ($moreattrib ? ' ' . $moreattrib : '') . '>';
+				print '<select id="select' . $htmlname . '" class="flat minwidth200 maxwidth500 selectestablishment" name="' . $htmlname . '"' . ($moreattrib ? ' ' . $moreattrib : '') . '>';
 				if ($useempty == 1 || ($useempty == 2 && $num > 1)) {
 					print '<option value="-1">&nbsp;</option>';
 				}
 
 				while ($i < $num) {
 					$obj = $this->db->fetch_object($result);
-					if ($selected == $obj->rowid) {
-						print '<option value="' . $obj->rowid . '" selected>';
-					} else {
-						print '<option value="' . $obj->rowid . '">';
-					}
-					print trim($obj->name);
-					if ($status == 2 && $obj->status == 1) {
+					print '<option value="' . ((int) $obj->rowid) . '"' . ((int) $selected == (int) $obj->rowid ? ' selected' : '') . '>';
+					print dol_escape_htmltag(trim((string) $obj->label));
+					if ($status != 0 && $obj->status == 0) {
 						print ' (' . $langs->trans("Closed") . ')';
 					}
 					print '</option>';
 					$i++;
 				}
 				print "</select>";
+
+				include_once DOL_DOCUMENT_ROOT . '/core/lib/ajax.lib.php';
+				print ajax_combobox('select' . $htmlname);
 			} else {
-				if ($status == 0) {
+				if ($status == 1) {
 					print '<span class="opacitymedium">' . $langs->trans("NoActiveEstablishmentDefined") . '</span>';
 				} else {
 					print '<span class="opacitymedium">' . $langs->trans("NoEstablishmentFound") . '</span>';
@@ -7130,6 +7134,7 @@ class Form
 	{
 		global $langs, $conf;
 
+		$initialuseajax = $useajax;
 		$more = '';
 		$formconfirm = '<!-- formconfirm - before call, page=' . dol_escape_htmltag($page) . ' -->';
 
@@ -7536,6 +7541,10 @@ class Form
 
 			$formconfirm .= '<input type="hidden" name="action" value="' . $action . '">' . "\n";
 			$formconfirm .= '<input type="hidden" name="token" value="' . newToken() . '">' . "\n";
+			if ($initialuseajax != 2) {
+				// With ajax the button No sends nothing. Without ajax, we ask main.inc.php to ignore the action if the answer is No.
+				$formconfirm .= '<input type="hidden" name="formconfirmnoaction" value="' . $action . '">' . "\n";
+			}
 
 			$formconfirm .= '<div class="valid">' . "\n";
 
@@ -8088,10 +8097,10 @@ class Form
 			print '<input type="hidden" name="token" value="' . newToken() . '">';
 			print '<input type="hidden" name="page_y" value="">';
 			// Keep the value entered by the user when the page is submitted again (for example after an error)
-			$ratetoshow = (GETPOSTISSET($htmlname) ? GETPOST($htmlname, 'alpha') : (!empty($rate) ? price(price2num($rate, 'CR')) : 1));
+			$ratetoshow = (GETPOSTISSET($htmlname) ? GETPOST($htmlname, 'alpha') : (!empty($rate) ? price2num($rate, 'CR') : 1));
 			if (!empty($rate_last)) {
 				// Arrow to fill the input field with the last known rate of the currency
-				print '<a href="#" id="' . $htmlname . '_uselastrate" class="valignmiddle paddingright" data-rate="' . dolPrintHTMLForAttribute(price(price2num($rate_last, 'CR'))) . '" title="' . dolPrintHTMLForAttribute($langs->transnoentitiesnoconv("ActualizeCurrency")) . '">';
+				print '<a href="#" id="' . $htmlname . '_uselastrate" class="valignmiddle paddingright" data-rate="' . dolPrintHTMLForAttribute(price2num($rate_last, 'CR')) . '" title="' . dolPrintHTMLForAttribute($langs->transnoentitiesnoconv("ActualizeCurrency")) . '">';
 				print img_picto('', 'undo');
 				print '</a>';
 				print '<script>';
@@ -9619,7 +9628,7 @@ class Form
 	 */
 	public function selectTicketsList($selected = '', $htmlname = 'ticketid', $filtertype = '', $limit = 20, $filterkey = '', $status = 1, $outputmode = 0, $showempty = '1', $forcecombo = 0, $morecss = '')
 	{
-		global $langs;
+		global $langs, $user;
 
 		$out = '';
 		$outarray = array();
@@ -9630,6 +9639,10 @@ class Form
 		$sql .= $this->db->sanitize($selectFields, 0, 0, 1);
 		$sql .= " FROM " . $this->db->prefix() . "ticket as p";
 		$sql .= ' WHERE p.entity IN (' . getEntity('ticket') . ')';
+		// External users: only tickets of their third party
+		if (!empty($user->socid)) {
+			$sql .= " AND p.fk_soc = ".((int) $user->socid);
+		}
 
 		// Add criteria on ref/label
 		if ($filterkey != '') {
@@ -11212,7 +11225,7 @@ class Form
 					$tmplabelhtml = ($translate ? $langs->trans($tmplabelhtml) : $tmplabelhtml);
 					$tmplabelhtml = ($key_in_label ? $tmpkey . ' - ' . $tmplabelhtml : $tmplabelhtml);
 
-					$out .= '<option value="' . $tmpkey . '"';
+					$out .= '<option value="' . dol_escape_htmltag((string) $tmpkey) . '"';
 					if (is_array($selected) && !empty($selected) && in_array((string) $tmpkey, $selected) && ((string) $tmpkey != '')) {
 						$out .= ' selected';
 					}
@@ -13712,11 +13725,26 @@ class Form
 					if ($(e.target).closest(".tagsearch").length) {
 						return;
 					}
-					const inputPosition = $("#search_component_params_input").offset();
-					const inputHeight = $("#search_component_params_input").outerHeight();
+					// The popup is position: absolute, so its top/left are relative to its offset parent (the nearest
+					// positioned ancestor), not to the document. We convert the document position of the input into
+					// the coordinates of this offset parent, including its own scroll (for example #id-right is a
+					// scroll area and the offset parent of the popup when the sticky top menu is enabled).
+					const $input = $("#search_component_params_input");
+					const $offsetParent = $input.offsetParent();
+					let parentTop = 0, parentLeft = 0, parentScrollTop = 0, parentScrollLeft = 0;
+					if ($offsetParent.length && !$offsetParent.is("body") && !$offsetParent.is("html")) {
+						const parentOffset = $offsetParent.offset();
+						parentTop = parentOffset.top;
+						parentLeft = parentOffset.left;
+						parentScrollTop = $offsetParent.scrollTop();
+						parentScrollLeft = $offsetParent.scrollLeft();
+					}
+					const inputOffset = $input.offset();
+					const inputHeight = $input.outerHeight();
+					const tagsOffset = $("#divsearch_component_params").offset();
 					$(".search-component-assistance").css({
-						top: inputPosition.top + inputHeight + 5 + "px",
-						left: $("#divsearch_component_params").position().left
+						top: (inputOffset.top - parentTop + parentScrollTop + inputHeight + 5) + "px",
+						left: (tagsOffset.left - parentLeft + parentScrollLeft) + "px"
 					}).slideToggle(200);
 				});
 				$(document).on("click", function(e) {

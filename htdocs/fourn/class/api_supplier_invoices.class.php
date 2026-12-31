@@ -933,6 +933,7 @@ class SupplierInvoices extends DolibarrApi
 
 	/**
 	 * Create a discount (credit available) from a supplier credit note, a supplier deposit or the excess paid on a supplier invoice
+	 * A supplier credit note or invoice must be validated (not paid nor abandoned), a supplier deposit must not be draft
 	 *
 	 * @since	25.0.0	Initial implementation
 	 *
@@ -975,6 +976,10 @@ class SupplierInvoices extends DolibarrApi
 		$remaintopay = (float) $this->invoice->getRemainToPay(0);
 		if ($this->invoice->status == FactureFournisseur::STATUS_DRAFT) {
 			throw new RestException(400, 'Supplier invoice must be validated');
+		}
+		// A standard invoice or a credit note must be validated (not abandoned nor closed), a deposit only needs to be not draft
+		if (($this->invoice->type == FactureFournisseur::TYPE_STANDARD || $this->invoice->type == FactureFournisseur::TYPE_CREDIT_NOTE) && $this->invoice->status != FactureFournisseur::STATUS_VALIDATED) {
+			throw new RestException(400, 'Supplier invoice must be validated and not paid or abandoned');
 		}
 		if ($this->invoice->type == FactureFournisseur::TYPE_STANDARD) {
 			if (!empty($this->invoice->paid) || $remaintopay >= 0) {
@@ -1264,7 +1269,7 @@ class SupplierInvoices extends DolibarrApi
 			$request_data->product_type,
 			// -1 is the "append at the end" value of addline(). An absent rang is null, which empty() turns into 0,
 			// so without this every line added through the API is stored with rang 0 instead of being appended.
-			isset($request_data->rang) ? $request_data->rang : -1,
+			$request_data->rang ?? -1,
 			0,
 			$request_data->array_options,
 			$request_data->fk_unit,
