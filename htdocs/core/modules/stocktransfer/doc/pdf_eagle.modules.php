@@ -991,7 +991,7 @@ class pdf_eagle extends ModelePDFStockTransfer
 
 		// Show Draft Watermark
 		if ($object->status == 0 && (getDolGlobalString('STOCKTRANSFER_DRAFT_WATERMARK'))) {
-			pdf_watermark($pdf, $outputlangs, $this->page_hauteur, $this->page_largeur, 'mm', $conf->global->SHIPPING_DRAFT_WATERMARK);
+			pdf_watermark($pdf, $outputlangs, $this->page_hauteur, $this->page_largeur, 'mm', getDolGlobalString('SHIPPING_DRAFT_WATERMARK'));
 		}
 
 		//Prepare next
@@ -1088,8 +1088,8 @@ class pdf_eagle extends ModelePDFStockTransfer
 
 			$classname = ucfirst($origin);
 			$linkedobject = new $classname($this->db);
-			'@phan-var-force CommonObject $linkedobject';
-			/** @var CommonObject $linkedobject */
+			'@phan-var-force Commande|Facture $linkedobject';
+			/** @var Commande|Facture $linkedobject */
 			$result = $linkedobject->fetch($origin_id);
 			if ($result > 0) {
 				//$linkedobject->fetchObjectLinked()   Get all linked object to the $linkedobject (commonly order) into $linkedobject->linkedObjects

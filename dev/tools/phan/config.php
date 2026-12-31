@@ -78,6 +78,7 @@ $VALID_MODULE_MAPPING = array(
 	'bank' => 'Banque',
 	'barcode' => 'Barcode',
 	'blockedlog' => 'BlockedLog',
+	'blockedlogcert' => 'BlockedLogCert',
 	'bom' => 'Bom',
 	'bookcal' => 'BookCal',
 	'bookmark' => 'Bookmark',
@@ -101,6 +102,7 @@ $VALID_MODULE_MAPPING = array(
 	'ecm' => 'ECM',
 	'ecotax' => null,
 	'einvoice' => null,
+	'einvoicing' => null,  // External module
 	'emailcollector' => 'EmailCollector',
 	'eventorganization' => 'EventOrganization',
 	'expensereport' => 'ExpenseReport',
@@ -317,7 +319,6 @@ return [
 		'inputalsopricewithtax' => 'int<0,1>',
 		'langs' => '\Translate',
 		'leftmenu' => 'string',
-		'linkedObjectBlock' => '\CommonObject[]', // See htdocs/core/class/html.form.class.php
 		'mainmenu' => 'string',
 		'menumanager' => '\MenuManager',
 		'mysoc' => '\Societe',
@@ -371,7 +372,6 @@ return [
 		'dev/tools/',
 		'htdocs/includes/',
 		'htdocs/install/doctemplates/',
-		'htdocs/core/class/lessc.class.php', // External library
 		'htdocs/admin/tools/ui/',
 		PHAN_DIR . '/stubs/',
 	],

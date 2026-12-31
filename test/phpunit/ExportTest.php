@@ -101,31 +101,31 @@ class ExportTest extends CommonClassTest
 		print __METHOD__." valtotest=".$valtotest."\n";
 		$result = csvClean($valtotest, $langs->charset_output);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, 'A simple string');
+		$this->assertEquals('A simple string', $result);
 
 		$valtotest = 'A string with , and ; inside';
 		print __METHOD__." valtotest=".$valtotest."\n";
 		$result = csvClean($valtotest, $langs->charset_output);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, '"A string with , and ; inside"', 'Error in csvClean for '.$file);
+		$this->assertEquals('"A string with , and ; inside"', $result, 'Error in csvClean for '.$file);
 
 		$valtotest = 'A string with " inside';
 		print __METHOD__." valtotest=".$valtotest."\n";
 		$result = csvClean($valtotest, $langs->charset_output);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, '"A string with "" inside"');
+		$this->assertEquals('"A string with "" inside"', $result);
 
 		$valtotest = 'A string with " inside and '."\r\n".' carriage returns';
 		print __METHOD__." valtotest=".$valtotest."\n";
 		$result = csvClean($valtotest, $langs->charset_output);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, '"A string with "" inside and \n carriage returns"');
+		$this->assertEquals('"A string with "" inside and \n carriage returns"', $result);
 
 		$valtotest = 'A string with <a href="aaa"><strong>html<br>content</strong></a> inside<br>'."\n";
 		print __METHOD__." valtotest=".$valtotest."\n";
 		$result = csvClean($valtotest, $langs->charset_output);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, '"A string with <a href=""aaa""><strong>html<br>content</strong></a> inside"');
+		$this->assertEquals('"A string with <a href=""aaa""><strong>html<br>content</strong></a> inside"', $result);
 
 		// Same tests with strict mode
 		$conf->global->USE_STRICT_CSV_RULES = 1;
@@ -134,31 +134,31 @@ class ExportTest extends CommonClassTest
 		print __METHOD__." valtotest=".$valtotest."\n";
 		$result = csvClean($valtotest, $langs->charset_output);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, 'A simple string');
+		$this->assertEquals('A simple string', $result);
 
 		$valtotest = 'A string with , and ; inside';
 		print __METHOD__." valtotest=".$valtotest."\n";
 		$result = csvClean($valtotest, $langs->charset_output);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, '"A string with , and ; inside"');
+		$this->assertEquals('"A string with , and ; inside"', $result);
 
 		$valtotest = 'A string with " inside';
 		print __METHOD__." valtotest=".$valtotest."\n";
 		$result = csvClean($valtotest, $langs->charset_output);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, '"A string with "" inside"');
+		$this->assertEquals('"A string with "" inside"', $result);
 
 		$valtotest = 'A string with " inside and '."\r\n".' carriage returns';
 		print __METHOD__." valtotest=".$valtotest."\n";
 		$result = csvClean($valtotest, $langs->charset_output);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, "\"A string with \"\" inside and \r\n carriage returns\"");
+		$this->assertEquals("\"A string with \"\" inside and \r\n carriage returns\"", $result);
 
 		$valtotest = 'A string with <a href="aaa"><strong>html<br>content</strong></a> inside<br>'."\n";
 		print __METHOD__." valtotest=".$valtotest."\n";
 		$result = csvClean($valtotest, $langs->charset_output);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, '"A string with <a href=""aaa""><strong>html<br>content</strong></a> inside"');
+		$this->assertEquals('"A string with <a href=""aaa""><strong>html<br>content</strong></a> inside"', $result);
 	}
 
 
@@ -190,31 +190,31 @@ class ExportTest extends CommonClassTest
 		print __METHOD__." valtotest=".$valtotest."\n";
 		$result = csvClean($valtotest, $langs->charset_output);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, 'A simple string');
+		$this->assertEquals('A simple string', $result);
 
 		$valtotest = 'A string with , and ; inside';
 		print __METHOD__." valtotest=".$valtotest."\n";
 		$result = csvClean($valtotest, $langs->charset_output);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, '"A string with , and ; inside"', 'Error in csvClean for '.$file);
+		$this->assertEquals('"A string with , and ; inside"', $result, 'Error in csvClean for '.$file);
 
 		$valtotest = 'A string with " inside';
 		print __METHOD__." valtotest=".$valtotest."\n";
 		$result = csvClean($valtotest, $langs->charset_output);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, '"A string with "" inside"');
+		$this->assertEquals('"A string with "" inside"', $result);
 
 		$valtotest = 'A string with " inside and '."\r\n".' carriage returns';
 		print __METHOD__." valtotest=".$valtotest."\n";
 		$result = csvClean($valtotest, $langs->charset_output);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, '"A string with "" inside and \n carriage returns"');
+		$this->assertEquals('"A string with "" inside and \n carriage returns"', $result);
 
 		$valtotest = 'A string with <a href="aaa"><strong>html<br>content</strong></a> inside<br>'."\n";
 		print __METHOD__." valtotest=".$valtotest."\n";
 		$result = csvClean($valtotest, $langs->charset_output);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, '"A string with <a href=""aaa""><strong>html<br>content</strong></a> inside"');
+		$this->assertEquals('"A string with <a href=""aaa""><strong>html<br>content</strong></a> inside"', $result);
 
 		// Same tests with strict mode
 		$conf->global->USE_STRICT_CSV_RULES = 1;
@@ -223,31 +223,31 @@ class ExportTest extends CommonClassTest
 		print __METHOD__." valtotest=".$valtotest."\n";
 		$result = csvClean($valtotest, $langs->charset_output);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, 'A simple string');
+		$this->assertEquals('A simple string', $result);
 
 		$valtotest = 'A string with , and ; inside';
 		print __METHOD__." valtotest=".$valtotest."\n";
 		$result = csvClean($valtotest, $langs->charset_output);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, '"A string with , and ; inside"');
+		$this->assertEquals('"A string with , and ; inside"', $result);
 
 		$valtotest = 'A string with " inside';
 		print __METHOD__." valtotest=".$valtotest."\n";
 		$result = csvClean($valtotest, $langs->charset_output);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, '"A string with "" inside"');
+		$this->assertEquals('"A string with "" inside"', $result);
 
 		$valtotest = 'A string with " inside and '."\r\n".' carriage returns';
 		print __METHOD__." valtotest=".$valtotest."\n";
 		$result = csvClean($valtotest, $langs->charset_output);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, "\"A string with \"\" inside and \r\n carriage returns\"");
+		$this->assertEquals("\"A string with \"\" inside and \r\n carriage returns\"", $result);
 
 		$valtotest = 'A string with <a href="aaa"><strong>html<br>content</strong></a> inside<br>'."\n";
 		print __METHOD__." valtotest=".$valtotest."\n";
 		$result = csvClean($valtotest, $langs->charset_output);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, '"A string with <a href=""aaa""><strong>html<br>content</strong></a> inside"');
+		$this->assertEquals('"A string with <a href=""aaa""><strong>html<br>content</strong></a> inside"', $result);
 	}
 
 	/**
@@ -463,7 +463,10 @@ class ExportTest extends CommonClassTest
 		$user = $restricteduser;
 
 		foreach ($datasets as $modulefile => $datasetdef) {
-			list($exportcode, $modulename, $expectedclause, $expectedtable) = $datasetdef;
+			$exportcode = $datasetdef[0];
+			$modulename = $datasetdef[1];
+			$expectedclause = $datasetdef[2];
+			$expectedtable = $datasetdef[3];
 			$expectedclause = str_replace('ID', (string) $restricteduser->id, $expectedclause);
 
 			require_once DOL_DOCUMENT_ROOT.'/core/modules/'.$modulefile.'.class.php';
@@ -493,7 +496,10 @@ class ExportTest extends CommonClassTest
 		$user = $fulluser;
 
 		foreach ($datasets as $modulefile => $datasetdef) {
-			list($exportcode, $modulename, $expectedclause, $expectedtable) = $datasetdef;
+			$exportcode = $datasetdef[0];
+			$modulename = $datasetdef[1];
+			$expectedclause = $datasetdef[2];
+			$expectedtable = $datasetdef[3];
 			$expectedclause = str_replace('ID', (string) $fulluser->id, $expectedclause);
 
 			if (!isModEnabled($modulename) || !isModEnabled('societe')) {
@@ -568,7 +574,7 @@ class ExportTest extends CommonClassTest
 		require_once DOL_DOCUMENT_ROOT.'/core/modules/export/export_csvutf8.modules.php';
 		$objmodel = new ExportCsvUtf8($db);
 
-		$file = tempnam(sys_get_temp_dir(), 'csv');
+		$file = tempnam(self::getTempDir(), 'csv');
 		$this->assertGreaterThanOrEqual(0, $objmodel->open_file($file, $langs));
 
 		$fields = array('s.status as status' => 'Status', 's.name as name' => 'Name');
@@ -582,7 +588,8 @@ class ExportTest extends CommonClassTest
 		}
 		$objmodel->close_file();
 
-		$lines = explode("\n", trim((string) file_get_contents($file)));
+		// The file is opened in text mode, so lines end with \r\n on Windows
+		$lines = preg_split('/\r?\n/', trim((string) file_get_contents($file)));
 		unlink($file);
 
 		$this->assertEquals('Status,Name,Status_label,', $lines[0]);

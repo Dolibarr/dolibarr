@@ -6,60 +6,58 @@
 [![GitHub release](https://img.shields.io/github/v/release/Dolibarr/dolibarr)](https://github.com/Dolibarr/dolibarr)
 [![CII Best Practices](https://bestpractices.coreinfrastructure.org/projects/5521/badge)](https://bestpractices.coreinfrastructure.org/projects/5521)
 
-Dolibarr ERP & CRM is a modern software package that helps manage your organization's activities (contacts, quotes, invoices, orders, stocks, agenda, human resources, ecm, manufacturing…).
+Dolibarr ERP & CRM is a modern software package that helps manage your organization's activities (contacts, quotes, invoices, orders, stock, agenda, human resources, ECM, manufacturing…).
 
-It's an Open-Source Software suite (written in PHP with JavaScript enhancements) designed for small, medium or large companies, foundations and freelancers.
+It's an open-source software suite (written in PHP with JavaScript enhancements) designed for small, medium and large companies, foundations and freelancers.
 
-You can freely use, study, modify or distribute it according to its license.
+You can freely use, study, modify and distribute it according to its license.
 
 You can use it as a standalone application or as a web application to access it from the Internet or from a LAN.
 
-Dolibarr has a large community ready to help you, free forums and [preferred partners ready to offer commercial support should you need it](https://partners.dolibarr.org)
+Dolibarr has a large community ready to help you, free forums, and [preferred partners ready to offer commercial support should you need it](https://partners.dolibarr.org).
 
 ![ScreenShot](https://www.dolibarr.org/medias/dolibarr_screenshot1_1920x1080.jpg)
 
 
 ## LICENSE
 
-Dolibarr is released under the terms of the GNU General Public License as published by the Free Software Foundation; either Version 3 of the License, or (at your option) any later version (GPL-3+).
+Dolibarr is released under the terms of the GNU General Public License as published by the Free Software Foundation; either version 3 of the License, or (at your option) any later version (GPL-3+).
 
-See the [COPYING](https://github.com/Dolibarr/dolibarr/blob/develop/COPYING) file for a full copy of the license.
-
-Other licenses apply for some included dependencies. See [COPYRIGHT](https://github.com/Dolibarr/dolibarr/blob/develop/COPYRIGHT) for a full list.
+See the [COPYING](https://github.com/Dolibarr/dolibarr/blob/develop/COPYING) file for a full copy of the license. Other licenses apply to some included dependencies. See [COPYRIGHT](https://github.com/Dolibarr/dolibarr/blob/develop/COPYRIGHT) for a full list.
 
 
 ## INSTALLING
 
-There is a lot of different solutions to install Dolibarr.
+There are many different ways to install Dolibarr.
 
-### Using packages 
+### On your own server: Using auto-installer packages 
 
-If you have low technical skills and you're looking to install Dolibarr ERP/CRM with just a few clicks, you can use one of the packaged versions (see next chapter if you have IT knowledge):
+If you have limited technical skills and you're looking to install Dolibarr ERP/CRM with just a few clicks, you can use one of the packaged versions (see the next section if you have IT knowledge):
 
 - [DoliWamp for Windows](https://wiki.dolibarr.org/index.php/Dolibarr_for_Windows_(DoliWamp))
 - [DoliDeb for Debian, Ubuntu](https://wiki.dolibarr.org/index.php/Dolibarr_for_Ubuntu_or_Debian)
 - DoliRpm for Red Hat, Fedora, openSUSE, Mandriva or Mageia
-- The Docker image (see chapter "Using Docker")
+- The Docker image (see the section "Using a Docker image")
 
-Releases can be downloaded from [official website](https://www.dolibarr.org/).
+Releases can be downloaded from the [official website](https://www.dolibarr.org/).
 
-### Using the generic step by step setup (recommended for IT users)
+### On your own server: Using the generic step-by-step setup (recommended for IT users)
 
 You can use any web server supporting PHP (Apache, Nginx, ...) and a supported database (MariaDB, MySQL or PostgreSQL) to install the standard version:
 
-- Verify that your installed PHP version is supported [see PHP support](https://wiki.dolibarr.org/index.php/Releases).
+- Verify that your installed PHP version is supported (see [PHP support](https://wiki.dolibarr.org/index.php/Releases)).
 
-- Uncompress the downloaded .zip archive to copy the `dolibarr/htdocs` directory and all its files inside your web server root or get the files directly from GitHub (recommended if you know git as it makes it easier if you want to upgrade later):
+- Uncompress the downloaded .zip archive to copy the `dolibarr/htdocs` directory and all its files into your web server root, or get the files directly from GitHub (recommended if you know Git, as it makes later upgrades easier):
 
   `git clone https://github.com/dolibarr/dolibarr -b x.y`     (where x.y is the main version like 9.0, 19.0, ...)
 
 - Set up your web server to use `dolibarr/htdocs` as root if your web server does not already define a directory to point to.
 
-- Create an empty `htdocs/conf/conf.php` file and set *write* permissions for your web server user (*write* permission will be removed once install is finished)
+- Create an empty `htdocs/conf/conf.php` file and set *write* permissions for your web server user (*write* permission will be removed once the installation is finished)
 
-- From your browser, go to the dolibarr "install/" page
+- From your browser, go to the Dolibarr "install/" page
 
-  The URL will depend on how your web configuration directs to your dolibarr installation. It may look like:
+  The URL will depend on how your web server configuration points to your Dolibarr installation. It may look like:
 
   `http://localhost/dolibarr/htdocs/install/`
 
@@ -73,48 +71,43 @@ You can use any web server supporting PHP (Apache, Nginx, ...) and a supported d
 
 - Follow the installer instructions
 
-### Using Docker images
+### On your own server: Using a Docker image
 
 Dolibarr is also available as a [Docker image](https://hub.docker.com/r/dolibarr/dolibarr). Installation instructions are available [here](https://github.com/Dolibarr/dolibarr-docker).
 
-### Using Easypanel
+### On a SaaS offer: Using ready-to-use commercial offers (support, upgrades, backups provided)
 
-[Easypanel](https://easypanel.io) is a self-hosted Docker deployment platform, and Dolibarr has a one-click deployment template there.
+If you lack the time to install and maintain it yourself, consider exploring commercial 'ready-to-use' cloud offerings. Keep in mind that this option comes with associated costs.
 
-[![Deploy on Easypanel][easypanel-btn]][easypanel-deploy]
+A list of official SaaS offers: https://saas.dolibarr.org
 
-[easypanel-btn]: https://easypanel.io/img/deploy-on-easypanel-40.svg
-[easypanel-deploy]: https://easypanel.io/templates/dolibarr
 
-### Using RepoCloud
+### On a third-party container deployer
 
-[![Deploy on RepoCloud][repocloud-btn]][repocloud-deploy]
-[![Deploy on Railway][railway-btn]][railway-deploy]
-[![Deploy on Elestio][elestio-btn]][elestio-deploy]
+The following providers can run the Dolibarr container for you. "Deploy on ..." opens a page to install Dolibarr, "Go to ..." opens an installation guide. Support
+for such providers can't be guaranteed.
 
-[repocloud-btn]: https://d16t0pc4846x52.cloudfront.net/deploylobe.svg
-[repocloud-deploy]: https://repocloud.io/details/Dolibarr/
-[railway-btn]: https://railway.com/button.svg
-[railway-deploy]: https://railway.com/deploy/dolibarr
-[elestio-btn]: https://elest.io/images/logos/deploy-to-elestio-btn.png
-[elestio-deploy]: https://elest.io/open-source/dolibarr
-
-### Using ready to use SaaS/Cloud offers
-
-If you lack the time to install it yourself, consider exploring commercial 'ready-to-use' Cloud offerings (refer to https://saas.dolibarr.org). Keep in mind that this third option comes with associated costs.
+| Provider | |
+| :---: | --- |
+| <img src="https://www.google.com/s2/favicons?domain=easypanel.io&sz=64" width="24" height="24" alt="Easypanel"> | <a href="https://easypanel.io/templates/dolibarr" rel="nofollow">Deploy on Easypanel</a> |
+| <img src="https://www.google.com/s2/favicons?domain=elest.io&sz=64" width="24" height="24" alt="Elestio"> | <a href="https://elest.io/open-source/dolibarr" rel="nofollow">Deploy on Elestio</a> |
+| <img src="https://www.google.com/s2/favicons?domain=podway.io&sz=64" width="24" height="24" alt="Podway"> | <a href="https://podway.io/start?app=dolibarr&amp;ref=docs-dolibarr" rel="nofollow">Deploy on Podway</a> |
+| <img src="https://www.google.com/s2/favicons?domain=railway.com&sz=64" width="24" height="24" alt="Railway"> | <a href="https://railway.com/deploy/dolibarr" rel="nofollow">Deploy on Railway</a> |
+| <img src="https://www.google.com/s2/favicons?domain=repocloud.io&sz=64" width="24" height="24" alt="RepoCloud"> | <a href="https://repocloud.io/details/Dolibarr/" rel="nofollow">Deploy on RepoCloud</a> |
+| <img src="https://www.google.com/s2/favicons?domain=simafri.com&sz=64" width="24" height="24" alt="Simafri"> | <a href="https://www.simafri.com/en/guides/self-host-dolibarr/" rel="nofollow">Go to Simafri guide</a> |
 
 
 ## UPGRADING
 
-Dolibarr supports upgrading, usually without the need for any (commercial) support (depending on if you use any commercial extensions). It supports upgrading all the way from any version after 2.8 without breakage. This is unique in the ERP ecosystem and a benefit our users highly appreciate!
+Dolibarr supports upgrading, usually without the need for any (commercial) support (depending on whether you use any commercial extensions). It supports upgrading directly from any version up to 10 years old without breakage. This is unique in the ERP ecosystem and a benefit our users highly appreciate!
 
 Follow these step-by-step instructions to seamlessly upgrade Dolibarr to the latest version:
 
-- First, make a backup of your Dolibarr files, then see [the upgrade guide](https://wiki.dolibarr.org/index.php/Installation_-_Upgrade#Upgrade_Dolibarr)
-- Verify that your installed PHP version is supported by the new version [see PHP support](https://wiki.dolibarr.org/index.php/Releases).
-- Overwrite all old files from the 'dolibarr' directory with files provided in the new version's package.
+- First, make a backup of your Dolibarr files, then see [the upgrade guide](https://wiki.dolibarr.org/index.php/Installation_-_Upgrade#Upgrade_Dolibarr).
+- Verify that your installed PHP version is supported by the new version (see [PHP support](https://wiki.dolibarr.org/index.php/Releases)).
+- Overwrite all old files from the 'dolibarr' directory with the files provided in the new version's package.
 - On your next access, Dolibarr will redirect you to the "install/" page to follow the upgrade process.
-  If an `install.lock` file exists (which locks any other upgrade process), the application will ask you to remove the file manually (you should find the `install.lock` file in the directory used to store generated and uploaded documents; in most cases, this is the directory called "*documents*").
+  If an `install.lock` file exists (which blocks any further upgrade process), the application will ask you to remove the file manually (you should find the `install.lock` file in the directory used to store generated and uploaded documents; in most cases, this is the directory called "*documents*").
 
 
 ## WHAT'S NEW
@@ -190,7 +183,7 @@ See the [ChangeLog](https://github.com/Dolibarr/dolibarr/blob/develop/ChangeLog)
 - Employee/staff management
 - Timesheets
 
-### Other application/modules
+### Other applications/modules
 
 - Electronic Document Management (EDM)
 - Bookmarks
@@ -205,29 +198,31 @@ See the [ChangeLog](https://github.com/Dolibarr/dolibarr/blob/develop/ChangeLog)
 - Payment platforms integration (PayPal, Stripe, Paybox...)
 - Email-Collector
 - AI support via API
+- APIs (REST)
+- Embedded AI features
 
 (around 100 modules available by default, 1000+ addons at the official marketplace Dolistore.com)
 
 ### Other general features
 
 - Multi-Language Support (Localization in most major languages)
-- Multi-users and groups with finely-grained rights
+- Multi-users and groups with fine-grained permissions
 - Multi-Currency
 - Multi-Company (by adding an external module)
 - Very user-friendly and easy to use
 - Customizable dashboards
-- Highly customizable: enable only the modules you need, add user personalized fields, choose your skin, several menu managers (can be used by internal users as a back-office with a particular menu, or by external users as a front-office with another one)
-- APIs (REST, SOAP)
+- Highly customizable: enable only the modules you need, add custom fields, choose your skin, several menu managers (can be used by internal users as a back-office with a particular menu, or by external users as a front-office with another one)
+- Easily adaptable and extensible, using external modules or with the help of AI
 - Code that is easy to understand, maintain and develop (PHP with no heavy framework; trigger and hook architecture)
-- Support a lot of country-specific features:
+- Support for many country-specific features:
   - Spanish Tax RE and IRPF
   - French NPR VAT rate (VAT called "Non Perçue Récupérable" for DOM-TOM)
   - Canadian double taxes (federal/province) and other countries using cumulative VAT
   - Tunisian tax stamp
-  - Argentina invoice numbering using A,B,C...
-  - Greece fetch customer vat details from AADE, all invoice types, MyData(external free module)
-  - ZATCA e-invoicing QR-Code
-  - Compatible with [European directives](https://commission.europa.eu/topics/taxation_en) (2006/112/CE ... 2010/45/UE)
+  - Argentinian invoice numbering using A, B, C...
+  - Greek features: fetching customer VAT details from AADE, all invoice types, myDATA (free external module)
+  - ZATCA e-invoicing QR code
+  - Compatible with [European directives](https://commission.europa.eu/topics/taxation_en) (2006/112/EC ... 2010/45/EU)
   - Compatible with data privacy rules (Europe's GDPR, ...)
   - ...
 - Flexible PDF & ODT generation for invoices, proposals, orders...
@@ -237,9 +232,9 @@ See the [ChangeLog](https://github.com/Dolibarr/dolibarr/blob/develop/ChangeLog)
 
 - PHP
 - MariaDB, MySQL or PostgreSQL
-- Compatible with all Cloud solutions that match PHP & MySQL or PostgreSQL prerequisites.
+- Compatible with all cloud solutions that meet the PHP & MySQL or PostgreSQL prerequisites.
 
-See exact requirements on the [Wiki](https://wiki.dolibarr.org/index.php/Prerequisites)
+See the exact requirements on the [Wiki](https://wiki.dolibarr.org/index.php/Prerequisites).
 
 ### Extending
 
@@ -250,39 +245,39 @@ Dolibarr can be extended with a lot of other external applications or modules fr
 
 These are features that Dolibarr does **not** yet fully support:
 
-- Tasks dependencies in projects
+- Task dependencies in projects
 - Payroll module
-- Native embedded Webmail, but you can send email to contacts in Dolibarr with e.g. offers, invoices, etc.
-- Dolibarr can't do coffee (yet)
+- Native embedded webmail, but you can send emails to contacts from Dolibarr with, e.g., offers, invoices, etc.
+- Dolibarr can't make coffee (yet)
 
 
 ## DOCUMENTATION
 
-Administrator, user, developer and translator's documentation are available along with other community resources in the [Wiki](https://wiki.dolibarr.org).
+Administrator, user, developer and translator documentation is available along with other community resources in the [Wiki](https://wiki.dolibarr.org).
 
 
 ## CONTRIBUTING AND RELEASE PROCESS
 
 This project exists thanks to all the people who contribute.
-Please read the instructions on how to contribute (report a bug/error, a feature request, send code, ...)  [Contributing](https://github.com/Dolibarr/dolibarr/blob/develop/.github/CONTRIBUTING.md)
+Please read the instructions on how to contribute (report a bug/error, request a feature, send code, ...): [Contributing](https://github.com/Dolibarr/dolibarr/blob/develop/.github/CONTRIBUTING.md)
 
-A View on Contributors:
+An overview of the contributors:
 
 [![Dolibarr](https://opencollective.com/dolibarr/contributors.svg?width=890&button=false)](https://github.com/Dolibarr/dolibarr/graphs/contributors)
 
-The release process is described in the file dev/build/makepack-howto.md
+The release process is described in the file dev/build/makepack-howto.md.
 
 
 ## CREDITS
 
 Dolibarr is the work of many contributors over the years and uses some fine PHP libraries.
 
-See [COPYRIGHT](https://github.com/Dolibarr/dolibarr/blob/develop/COPYRIGHT) file.
+See the [COPYRIGHT](https://github.com/Dolibarr/dolibarr/blob/develop/COPYRIGHT) file.
 
 
 ## NEWS AND SOCIAL NETWORKS
 
-Follow Dolibarr project on:
+Follow the Dolibarr project on:
 
 - [LinkedIn](https://www.linkedin.com/company/association-dolibarr)
 - [Mastodon](https://pouet.chapril.org/@dolibarr)
@@ -297,4 +292,4 @@ Follow Dolibarr project on:
 
 ## Sponsors
 
-Support this project by becoming a sponsor. Your logo will show up here. 🙏 [Become a sponsor/backer](https://opencollective.com/dolibarr#backer)]
+Support this project by becoming a sponsor. Your logo will show up here. 🙏 [Become a sponsor/backer](https://opencollective.com/dolibarr#backer)

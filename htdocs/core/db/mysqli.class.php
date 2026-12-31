@@ -353,10 +353,12 @@ class DoliDBMysqli extends DoliDB
 			}
 		}
 
+		$exceptionmsg = '';
 		try {
 			$ret = $this->db->query($query, $result_mode);
 		} catch (Throwable $e) {
-			dol_syslog(get_class($this)."::query Exception in query instead of returning an error: ".$e->getMessage(), LOG_ERR);
+			// Mysqli may throw an exception instead of returning false. No log here to avoid a duplicate log, the common error process below will log it.
+			$exceptionmsg = $e->getMessage();
 			$ret = false;
 		}
 
@@ -366,6 +368,9 @@ class DoliDBMysqli extends DoliDB
 				$this->lastqueryerror = $query;
 				$this->lasterror = $this->error();
 				$this->lasterrno = $this->errno();
+				if (empty($this->lasterror) && !empty($exceptionmsg)) {
+					$this->lasterror = $exceptionmsg; // Fallback when exception was not a SQL error (driver error properties are empty)
+				}
 
 				if (getDolGlobalInt('SYSLOG_LEVEL') < LOG_DEBUG) {
 					dol_syslog(get_class($this)."::query SQL Error query: ".$query, LOG_ERR); // Log of request was not yet done previously
@@ -1134,6 +1139,13 @@ class DoliDBMysqli extends DoliDB
 		// Redo with localhost forced (sometimes user is created on %)
 		$sql = "CREATE USER '".$this->escape($dolibarr_main_db_user)."'@'localhost' IDENTIFIED BY '".$this->escape($dolibarr_main_db_pass)."'";
 		$resql = $this->query($sql);
+
+		// Redo with the host of the GRANT below when it is another one (an IP like 127.0.0.1, or the name of the database server).
+		// MySQL 8 and MariaDB do not create a missing account on GRANT, so the GRANT failed with error 1410 or 1133.
+		if ($dolibarr_main_db_host != '%' && $dolibarr_main_db_host != 'localhost') {
+			$sql = "CREATE USER '".$this->escape($dolibarr_main_db_user)."'@'".$this->escape($dolibarr_main_db_host)."' IDENTIFIED BY '".$this->escape($dolibarr_main_db_pass)."'";
+			$resql = $this->query($sql);
+		}
 
 		$sql = "GRANT ALL PRIVILEGES ON `".$this->sanitize($dolibarr_main_db_name)."`.* TO '".$this->escape($dolibarr_main_db_user)."'@'".$this->escape($dolibarr_main_db_host)."'";
 		dol_syslog(get_class($this)."::DDLCreateUser", LOG_DEBUG); // No sql to avoid password in log

@@ -1122,6 +1122,12 @@ class Ticket extends CommonObject
 		$sql .= " model_pdf=".(isset($this->model_pdf) ? "'".$this->db->escape($this->model_pdf)."'" : "null").",";
 		$sql .= " date_close=".(dol_strlen((string) $this->date_close) != 0 ? "'".$this->db->idate($this->date_close)."'" : 'null');
 		$sql .= " WHERE rowid=".((int) $this->id);
+		// Keep the old ref, to rename the directory of files if it changes
+		$oldticketref = '';
+		$tmpresql = $this->db->query("SELECT ref FROM ".MAIN_DB_PREFIX."ticket WHERE rowid = ".((int) $this->id));
+		if ($tmpresql && ($tmpobj = $this->db->fetch_object($tmpresql))) {
+			$oldticketref = (string) $tmpobj->ref;
+		}
 
 		$this->db->begin();
 
@@ -1158,6 +1164,22 @@ class Ticket extends CommonObject
 			return -1 * $error;
 		} else {
 			$this->db->commit();
+			// The ref has changed: rename the directory of files, so the next ticket with the old ref does not get them
+			$tmpdirs = array(dol_sanitizeFileName($oldticketref), dol_sanitizeFileName((string) $this->ref));
+			if (!$error && $tmpdirs[0] !== '' && $tmpdirs[1] !== '' && $tmpdirs[0] !== $tmpdirs[1]) {
+				$tmproot = $GLOBALS['conf']->ticket->multidir_output[$this->entity ?? $GLOBALS['conf']->entity] ?? $GLOBALS['conf']->ticket->dir_output;
+				if (is_dir(dol_osencode($tmproot.'/'.$tmpdirs[0])) && !file_exists(dol_osencode($tmproot.'/'.$tmpdirs[1]))) {
+					if (@rename(dol_osencode($tmproot.'/'.$tmpdirs[0]), dol_osencode($tmproot.'/'.$tmpdirs[1]))) {
+						$tmprel = trim(preg_replace('/^'.preg_quote(DOL_DATA_ROOT, '/').'/', '', $tmproot), '/');
+						$tmpnewpath = $tmprel.'/'.$tmpdirs[1];
+						$tmpoldpath = $tmprel.'/'.$tmpdirs[0];
+						$this->db->query("UPDATE ".MAIN_DB_PREFIX."ecm_files SET filepath = '".$this->db->escape($tmpnewpath)."' WHERE filepath = '".$this->db->escape($tmpoldpath)."'");
+					} else {
+						dol_syslog(get_class($this)."::update the folder of the files could not be renamed after the change of the ref", LOG_ERR);
+					}
+				}
+			}
+
 			return 1;
 		}
 	}
@@ -1172,6 +1194,18 @@ class Ticket extends CommonObject
 	public function delete($user, $notrigger = 0)
 	{
 		$error = 0;
+
+		// External users can't delete a ticket that has private messages or hidden files
+		if (!empty($user->socid)) {
+			require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+			$tmpresql = $this->db->query("SELECT id FROM ".MAIN_DB_PREFIX."actioncomm WHERE elementtype = 'ticket' AND fk_element = ".((int) $this->id)." AND code LIKE 'TICKET_MSG_PRIVATE%'");
+			$tmproot = $GLOBALS['conf']->ticket->multidir_output[$this->entity ?? $GLOBALS['conf']->entity] ?? $GLOBALS['conf']->ticket->dir_output;
+			if (!$tmpresql || $this->db->num_rows($tmpresql) > 0 || dolGetTicketHiddenFiles($tmproot.'/'.dol_sanitizeFileName((string) $this->ref)) !== array()) {
+				$this->error = 'ErrorForbidden';
+				$this->errors[] = $this->error;
+				return -1;
+			}
+		}
 
 		$this->db->begin();
 
@@ -1668,7 +1702,7 @@ class Ticket extends CommonObject
 		$datas['picto'] .= ' '.$this->getLibStatut(4);
 		$datas['ref'] = '<br><b>'.$langs->trans('Ref').':</b> '.$this->ref;
 		$datas['track_id'] = '<br><b>'.$langs->trans('TicketTrackId').':</b> '.$this->track_id;
-		$datas['subject'] = '<br><b>'.$langs->trans('Subject').':</b> '.$this->subject;
+		$datas['subject'] = '<br><b>'.$langs->trans('Subject').':</b> '.dol_escape_htmltag((string) $this->subject);
 		if ($this->date_creation) {
 			$datas['date_creation'] = '<br><b>'.$langs->trans('DateCreation').':</b> '.dol_print_date($this->date_creation, 'dayhour');
 		}
@@ -2077,7 +2111,8 @@ class Ticket extends CommonObject
 					//if (dol_mkdir($destdir) >= 0) {
 					//require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 					//dol_move($filespath, $destfile);	// Disabled, a file for a ticket should be stored into ticket directory. It generates big trouble.
-					if (in_array($actioncomm->code, array('TICKET_MSG', 'TICKET_MSG_SENTBYMAIL', 'TICKET_MSG_PRIVATE'))) {
+					if (in_array($actioncomm->code, array('TICKET_MSG', 'TICKET_MSG_SENTBYMAIL', 'TICKET_MSG_PRIVATE', 'TICKET_MSG_PRIVATE_SENTBYMAIL'))) {
+						require_once DOL_DOCUMENT_ROOT.'/ecm/class/ecmfiles.class.php';
 						$ecmfile = new EcmFiles($this->db);
 						$destdir = preg_replace('/^'.preg_quote(DOL_DATA_ROOT, '/').'/', '', $destdir);
 						$destdir = preg_replace('/[\\/]$/', '', $destdir);
@@ -2785,12 +2820,20 @@ class Ticket extends CommonObject
 		$listofpaths = array();
 		$listofnames = array();
 		foreach ($filename as $i => $val) {
+			// Files named thumbs* or *.meta are not recorded into database, so could not be linked to the message
+			$filename[$i] = preg_replace(array('/^thumbs/', '/\.meta$/'), array('_thumbs', '.meta.txt'), $filename[$i]);
 			$destfile = $destdir.'/'.$filename[$i];
 			// If destination file already exists, we add a suffix to avoid to overwrite
-			if (is_file($destfile)) {
+			if (is_file($destfile) || dolIsTicketFileNameUsed($destdir, $filename[$i])) {
 				$pathinfo = pathinfo($filename[$i]);
 				$now = dol_now();
-				$destfile = $destdir.'/'.$pathinfo['filename'].' - '.dol_print_date($now, 'dayhourlog').'.'.$pathinfo['extension'];
+				$destfile = $destdir.'/'.$pathinfo['filename'].' - '.dol_print_date($now, 'dayhourlog').(isset($pathinfo['extension']) ? '.'.$pathinfo['extension'] : '');
+				// Never replace an existing file
+				$tmpnum = 2;
+				while ($tmpnum < 1000 && dolIsTicketFileNameUsed($destdir, basename($destfile))) {
+					$destfile = $destdir.'/'.$pathinfo['filename'].' - '.dol_print_date($now, 'dayhourlog').' - '.$tmpnum.(isset($pathinfo['extension']) ? '.'.$pathinfo['extension'] : '');
+					$tmpnum++;
+				}
 			}
 
 			$moreinfo = array(
@@ -2800,9 +2843,19 @@ class Ticket extends CommonObject
 				'gen_or_uploaded' => 'uploaded'
 			);
 
+			// Private message: keep the file hidden (id of an event that does not exist) until createTicketMessage() sets the real id
+			if (!empty($this->private)) {
+				$moreinfo['agenda_id'] = 2147483647;
+			}
+
 			$res = dol_move($filepath[$i], $destfile, '0', 1, 0, 1, $moreinfo);
 
 			if (!$res) {
+				// dol_move() can fail after the move, if the file can't be recorded: do not leave an unprotected file
+				if (!empty($this->private) && dol_is_file($destfile)) {
+					dol_move($destfile, $filepath[$i], '0', 1, 0, 0); // @phan-suppress-current-line PhanPluginSuspiciousParamPosition
+				}
+
 				// Move has failed
 				$this->error = "Failed to move file ".dirbasename($filepath[$i])." into ".dirbasename($destfile);
 				return -1;
@@ -3069,6 +3122,12 @@ class Ticket extends CommonObject
 					 * Send emails to internal users (linked contacts) then, if private is not set, to external users (linked contacts or thirdparty email if no contact set)
 					 */
 					if ((int) $send_email > 0) {
+						$sent_to = array();
+						$sent_tocc = array();
+						$sent_subject = '';
+						$sent_from = '';
+						$sent_replyto = '';
+
 						// Retrieve internal contact datas
 						$internal_contacts = $object->getInfosTicketInternalContact(1);
 
@@ -3149,7 +3208,14 @@ class Ticket extends CommonObject
 
 							// don't try to send email if no recipient
 							if (!empty($sendto)) {
-								$this->sendTicketMessageByEmail($subject, $message, 0, $sendto, $listofpaths, $listofmimes, $listofnames, $sendtocc, $email_from, $replyto);
+								$result = $this->sendTicketMessageByEmail($subject, $message, 0, $sendto, $listofpaths, $listofmimes, $listofnames, $sendtocc, $email_from, $replyto);
+								if ($result) {
+									$sent_to = $this->mergeEmailRecipients($sent_to, $sendto);
+									$sent_tocc = $this->mergeEmailRecipients($sent_tocc, $sendtocc);
+									$sent_subject = $subject;
+									$sent_from = $email_from;
+									$sent_replyto = $replyto;
+								}
 							}
 						}
 
@@ -3359,20 +3425,29 @@ class Ticket extends CommonObject
 										$this->date_last_msg_sent = dol_now();
 										$this->update($user, 1);	// disable trigger when updating date_last_msg_sent. sendTicketMessageByEmail already create an event in actioncomm table.
 
-										// update event actioncomm $id
-										//print 'update actioncomm id='.$id.' with sendto='.json_encode($sendto)." sendtocc=".json_encode($sendtocc)." email_msgid=".json_encode($this->email_msgid);
-										$sql = "UPDATE ".MAIN_DB_PREFIX."actioncomm";
-										$sql .= " SET email_msgid = '".$this->db->escape($this->email_msgid)."',";
-										$sql .= " email_subject = '".$this->db->escape($subject)."',";
-										$sql .= " email_from = '".$this->db->escape($email_from)."',";
-										$sql .= " email_to = '".$this->db->escape(implode(',', $sendto))."',";
-										$sql .= " email_tocc = '".$this->db->escape(implode(',', $sendtocc))."',";
-										$sql .= " reply_to = '".$this->db->escape($replyto)."'";
-										$sql .= " WHERE id = ".((int) $id);
-
-										$resql = $this->db->query($sql);
+										$sent_to = $this->mergeEmailRecipients($sent_to, $sendto);
+										$sent_tocc = $this->mergeEmailRecipients($sent_tocc, $sendtocc);
+										$sent_subject = $subject;
+										$sent_from = $email_from;
+										$sent_replyto = $replyto;
 									}
 								}
+							}
+						}
+
+						if (!empty($sent_to)) {
+							$sql = "UPDATE ".MAIN_DB_PREFIX."actioncomm";
+							$sql .= " SET email_msgid = '".$this->db->escape($this->email_msgid)."',";
+							$sql .= " email_subject = '".$this->db->escape($sent_subject)."',";
+							$sql .= " email_from = '".$this->db->escape($sent_from)."',";
+							$sql .= " email_to = '".$this->db->escape(implode(',', $sent_to))."',";
+							$sql .= " email_tocc = '".$this->db->escape(implode(',', $sent_tocc))."',";
+							$sql .= " reply_to = '".$this->db->escape($sent_replyto)."'";
+							$sql .= " WHERE id = ".((int) $id);
+
+							$resql = $this->db->query($sql);
+							if (!$resql) {
+								dol_syslog(get_class($this)."::newMessage failed to record the recipients on event id=".((int) $id).": ".$this->db->lasterror(), LOG_ERR);
 							}
 						}
 					}
@@ -3402,6 +3477,30 @@ class Ticket extends CommonObject
 		}
 	}
 
+
+	/**
+	 * Merge two lists of email recipients, keeping each email address once (case-insensitive)
+	 *
+	 * @param	string[]	$list	Recipients already kept, as "email" or "Name <email>"
+	 * @param	string[]	$add	Recipients to add, same format
+	 * @return	string[]			Merged list
+	 */
+	private function mergeEmailRecipients(array $list, array $add): array
+	{
+		$merged = array();
+		$seen = array();
+		foreach (array_merge(array_values($list), array_values($add)) as $recipient) {
+			$recipient = (string) $recipient;
+			$email = strtolower(trim(preg_match('/<\s*([^>]+)\s*>/', $recipient, $reg) ? $reg[1] : $recipient));
+			if ($email === '' || isset($seen[$email])) {
+				continue;
+			}
+			$seen[$email] = 1;
+			$merged[] = $recipient;
+		}
+
+		return $merged;
+	}
 
 	/**
 	 * Send ticket by email to linked contacts

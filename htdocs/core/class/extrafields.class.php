@@ -47,7 +47,7 @@ class ExtraFields
 	public $db;
 
 	/**
-	 * @var array<string,array{label:array<string,string>,type:array<string,string>,size:array<string,string>,default:array<string,string>,computed:array<string,string>,unique:array<string,int>,required:array<string,int>,param:array<string,mixed>,perms:array<string,mixed>,list:array<string,int|string>,pos:array<string,int>,totalizable:array<string,int>,help:array<string,string>,printable:array<string,int>,enabled:array<string,int>,langfile:array<string,string>,css:array<string,string>,csslist:array<string,string>,cssview:array<string,string>,hidden:array<string,int>,mandatoryfieldsofotherentities:array<string,string>,alwayseditable:array<string,int<0,1>>,personal_data:array<string,int<0,1>>,emptyonclone:array<string,int<0,1>>,module:array<string,string>,loaded?:int,count:int,aiprompt:array<string,string>}> New array to store extrafields definition  Note: count set as present to avoid static analysis notices
+	 * @var array<string,array{label:array<string,string>,type:array<string,string>,size:array<string,string>,default:array<string,string>,computed:array<string,string>,unique:array<string,int>,required:array<string,int>,param:array<string,mixed>,perms:array<string,mixed>,list:array<string,int|string>,pos:array<string,int>,totalizable:array<string,int>,help:array<string,string>,printable:array<string,int>,enabled:array<string,int>,langfile:array<string,string>,css:array<string,string>,csslist:array<string,string>,cssview:array<string,string>,hidden:array<string,int>,mandatoryfieldsofotherentities:array<string,string>,alwayseditable:array<string,int<0,1>>,personal_data:array<string,int<0,1>>,emptyonclone:array<string,int<0,1>>,showintooltip:array<string,int<0,1>>,module:array<string,string>,loaded?:int,count:int,aiprompt:array<string,string>}> New array to store extrafields definition  Note: count set as present to avoid static analysis notices
 	 */
 	public $attributes = array();
 
@@ -269,9 +269,10 @@ class ExtraFields
 	 *	@param	int<0,1>		$emptyonclone		Is attribute to be emptied after object clone
 	 *  @param  int<0,1>		$showintooltip		Show in tooltip
 	 *  @param	int<0,1>		$personal_data		Is attribute a personal data (RGPD,nLPD/LGPD)
+	 *  @param	string			$aiprompt			Ai prompt value
 	 *  @return int      							Return integer <=0 if KO, >0 if OK
 	 */
-	public function updateExtraField($attrname, $label, $type, $pos, $size, $elementtype, $unique = 0, $required = 0, $default_value = '', $param = '', $alwayseditable = 0, $perms = '', $list = '-1', $help = '', $computed = '', $entity = '', $langfile = '', $enabled = '1', $totalizable = 0, $printable = 0, $moreparams = array(), $emptyonclone = 0, $showintooltip = 0, $personal_data = 0)
+	public function updateExtraField($attrname, $label, $type, $pos, $size, $elementtype, $unique = 0, $required = 0, $default_value = '', $param = '', $alwayseditable = 0, $perms = '', $list = '-1', $help = '', $computed = '', $entity = '', $langfile = '', $enabled = '1', $totalizable = 0, $printable = 0, $moreparams = array(), $emptyonclone = 0, $showintooltip = 0, $personal_data = 0, $aiprompt = '')
 	{
 		if (empty($attrname)) {
 			return -1;
@@ -297,13 +298,13 @@ class ExtraFields
 		// Create field into database except for separator type which is not stored in database
 		if ($type != 'separate') {
 			dol_syslog(get_class($this).'::thisupdate', LOG_DEBUG);
-			$result = $this->update($attrname, $label, $type, $size, $elementtype, $unique, $required, $pos, $param, $alwayseditable, $perms, $list, $help, $default_value, $computed, $entity, $langfile, $enabled, $totalizable, $printable, $moreparams, '', $emptyonclone, $showintooltip, $personal_data);
+			$result = $this->update($attrname, $label, $type, $size, $elementtype, $unique, $required, $pos, $param, $alwayseditable, $perms, $list, $help, $default_value, $computed, $entity, $langfile, $enabled, $totalizable, $printable, $moreparams, $aiprompt, $emptyonclone, $showintooltip, $personal_data);
 		}
 		$err1 = $this->errno;
 		if ($result > 0 || $err1 == 'DB_ERROR_COLUMN_ALREADY_EXISTS' || $type == 'separate') {
 			// Add declaration of field into table
 			dol_syslog(get_class($this).'::thislabel', LOG_DEBUG);
-			$result2 = $this->update_label($attrname, $label, $type, $size, $elementtype, $unique, $required, $pos, $param, $alwayseditable, $perms, $list, $help, $default_value, $computed, $entity, $langfile, $enabled, $totalizable, $printable, $moreparams, '', $emptyonclone, $showintooltip, $personal_data);
+			$result2 = $this->update_label($attrname, $label, $type, $size, $elementtype, $unique, $required, $pos, $param, $alwayseditable, $perms, $list, $help, $default_value, $computed, $entity, $langfile, $enabled, $totalizable, $printable, $moreparams, $aiprompt, $emptyonclone, $showintooltip, $personal_data);
 			$err2 = $this->errno;
 			if ($result2 > 0 || ($err1 == 'DB_ERROR_COLUMN_ALREADY_EXISTS' && $err2 == 'DB_ERROR_RECORD_ALREADY_EXISTS')) {
 				$this->error = '';
@@ -749,7 +750,7 @@ class ExtraFields
 	 */
 	public function update($attrname, $label, $type, $length, $elementtype, $unique = 0, $required = 0, $pos = 0, $param = array(), $alwayseditable = 0, $perms = '', $list = '', $help = '', $default = '', $computed = '', $entity = '', $langfile = '', $enabled = '1', $totalizable = 0, $printable = 0, $moreparams = array(), $aiprompt = "", $emptyonclone = 0, $showintooltip = 0, $personal_data = 0)
 	{
-		global $action, $hookmanager;
+		global $action, $conf, $hookmanager;
 
 		$result = 0;
 
@@ -848,26 +849,43 @@ class ExtraFields
 				$result = $this->db->DDLUpdateField($this->db->prefix().$table, $attrname, $field_desc);
 			}
 			if ($result > 0 || $type == 'separate') {
+				// Get the current unique flag before update_label() rewrites the record
+				$oldunique = 0;
+				$sql = "SELECT fieldunique FROM ".$this->db->prefix()."extrafields";
+				$sql .= " WHERE name = '".$this->db->escape($attrname)."'";
+				$sql .= " AND entity IN (0, ".($entity === '' ? ((int) $conf->entity) : ((int) $entity)).")";
+				$sql .= " AND elementtype = '".$this->db->escape($elementtype)."'";
+				$resql = $this->db->query($sql);
+				if ($resql) {
+					$obj = $this->db->fetch_object($resql);
+					if ($obj) {
+						$oldunique = (int) $obj->fieldunique;
+					}
+					$this->db->free($resql);
+				}
+
 				if ($label) {
 					dol_syslog(get_class($this).'::update_label', LOG_DEBUG);
 					$result = $this->update_label($attrname, $label, $type, $length, $elementtype, $unique, $required, $pos, $param, $alwayseditable, $perms, $list, $help, $default, $computed, $entity, $langfile, $enabled, $totalizable, $printable, $moreparams, $aiprompt, $emptyonclone, $showintooltip, $personal_data);
 				}
 				if ($result > 0) {
-					// Add or remove the unique index
+					// Add or remove the unique index, only when the unique flag changes (otherwise the ALTER fails: duplicate key name or index not found)
 					$sql = '';
-					if ($unique) {
+					if ($unique && !$oldunique) {
 						dol_syslog(get_class($this).'::update_unique', LOG_DEBUG);
 						$sql = "ALTER TABLE ".$this->db->prefix().$table." ADD UNIQUE INDEX uk_".$table."_".$this->db->sanitize($attrname)." (".$this->db->sanitize($attrname).")";
-					} else {
+					} elseif (!$unique && $oldunique) {
 						dol_syslog(get_class($this).'::update_common', LOG_DEBUG);
 						$sql = "ALTER TABLE ".$this->db->prefix().$table." DROP INDEX uk_".$table."_".$this->db->sanitize($attrname);
 					}
-					dol_syslog(get_class($this).'::update', LOG_DEBUG);
-					$resql = $this->db->query($sql, 1, 'dml');
-					/*if ($resql < 0) {
-					 $this->error = $this->db->lasterror();
-					 return -1;
-					 }*/
+					if ($sql) {
+						dol_syslog(get_class($this).'::update', LOG_DEBUG);
+						$resql = $this->db->query($sql, 1, 'dml');
+						/*if ($resql < 0) {
+						 $this->error = $this->db->lasterror();
+						 return -1;
+						 }*/
+					}
 					return 1;
 				} else {
 					$this->error = $this->db->lasterror();
@@ -1277,6 +1295,8 @@ class ExtraFields
 		}
 
 		$objectid = (is_numeric($object) ? $object : $object->id);
+		// ajaxextrafield.php needs an element type for getElementProperties(), not a table name
+		$ajaxobjecttype = (is_object($object) ? $object->getElementType() : $extrafieldsobjectkey);
 
 		$out = '';
 
@@ -1573,7 +1593,7 @@ class ExtraFields
 									var query = {
 										search: params.term,
 										page: params.page || 1,
-										objecttype: '".dol_escape_js($extrafieldsobjectkey)."',
+										objecttype: '".dol_escape_js($ajaxobjecttype)."',
 										objectid: '".dol_escape_js($objectid)."',
 										objectkey: '".dol_escape_js($key)."',
 										mode: '".((int) $mode)."',
@@ -1657,7 +1677,9 @@ class ExtraFields
 						}
 					}
 					if (count($InfoFieldList) > 3 && !empty($InfoFieldList[3])) {
-						list($parentName, $parentField) = explode('|', $InfoFieldList[3]);
+						$tmparray = explode('|', $InfoFieldList[3]);
+						$parentName = $tmparray[0];
+						$parentField = $tmparray[1];
 						if (!empty($InfoFieldList[4]) && strpos($InfoFieldList[4], 'extra.') !== false) {
 							$keyList .= ', main.'.$parentField;
 						} else {
@@ -1714,7 +1736,7 @@ class ExtraFields
 								// In filters of list views, we do not want $ID$ replaced by 0. So we remove the '=' condition.
 								// Do nothing if condition is using 'IN' keyword
 
-								// Replace 'column = $ID$' by an always true test, the parent object is unknown in a list
+								// Replace 'column = $ID$' by an always true test, the parent object is unknown in a list. Written '1:=:1' because a '1 = 1' is rejected by forgeSQLFromUniversalSearchCriteria()
 								$word = '#\b([a-zA-Z0-9-\.-_]+)\b *= *\$ID\$#';
 								$InfoFieldList[4] = preg_replace($word, '1:=:1', $InfoFieldList[4]);
 								// Replace '$ID$ = column' by an always true test
@@ -1909,7 +1931,7 @@ class ExtraFields
 								var query = {
 									search: params.term,
 									page: params.page || 1,
-									objecttype: '".dol_escape_js($extrafieldsobjectkey)."',
+									objecttype: '".dol_escape_js($ajaxobjecttype)."',
 									objectid: '".dol_escape_js($object->id)."',
 									objectkey: '".dol_escape_js($key)."',
 									mode: '".((int) $mode)."',
@@ -2007,7 +2029,9 @@ class ExtraFields
 						}
 					}
 					if (count($InfoFieldList) > 3 && !empty($InfoFieldList[3])) {
-						list($parentName, $parentField) = explode('|', $InfoFieldList[3]);
+						$tmparray = explode('|', $InfoFieldList[3]);
+						$parentName = $tmparray[0];
+						$parentField = $tmparray[1];
 						if (!empty($InfoFieldList[4]) && strpos($InfoFieldList[4], 'extra.') !== false) {
 							$keyList .= ', main.'.$parentField;
 						} else {
@@ -2049,8 +2073,15 @@ class ExtraFields
 								$InfoFieldList[4] = str_replace('$ENTITY$', (string) $conf->entity, $InfoFieldList[4]);
 							}
 							// can use SELECT request
-							if (strpos($InfoFieldList[4], '$SEL$') !== false) {
-								$InfoFieldList[4] = str_replace('$SEL$', 'SELECT', $InfoFieldList[4]);
+							global $dolibarr_allow_unsecured_select_in_extrafields_filter;
+							if (!empty($dolibarr_allow_unsecured_select_in_extrafields_filter)) {
+								if (strpos($InfoFieldList[4], '$SEL$') !== false) {
+									$InfoFieldList[4] = str_replace('$SEL$', 'SELECT', $InfoFieldList[4]);
+								}
+							}
+							// can use MODE parameter (list or view)
+							if (strpos($InfoFieldList[4], '$MODE$') !== false) {
+								$InfoFieldList[4] = str_replace('$MODE$', preg_replace('/[^a-z0-9_]/i', '', (string) $mode), $InfoFieldList[4]);
 							}
 
 							// current object id can be use into filter
@@ -2059,14 +2090,40 @@ class ExtraFields
 							} elseif (substr($_SERVER["PHP_SELF"], -8) == 'list.php') {
 								// In filters of list views, we do not want $ID$ replaced by 0. So we remove the '=' condition.
 								// Do nothing if condition is using 'IN' keyword
-								// Replace 'column = $ID$' by "word"
+
+								// Replace 'column = $ID$' by an always true test, the parent object is unknown in a list. Written '1:=:1' because a '1 = 1' is rejected by forgeSQLFromUniversalSearchCriteria()
 								$word = '#\b([a-zA-Z0-9-\.-_]+)\b *= *\$ID\$#';
-								$InfoFieldList[4] = preg_replace($word, '$1', $InfoFieldList[4]);
-								// Replace '$ID$ = column' by "word"
+								$InfoFieldList[4] = preg_replace($word, '1:=:1', $InfoFieldList[4]);
+								// Replace '$ID$ = column' by an always true test
 								$word = '#\$ID\$ *= *\b([a-zA-Z0-9-\.-_]+)\b#';
-								$InfoFieldList[4] = preg_replace($word, '$1', $InfoFieldList[4]);
+								$InfoFieldList[4] = preg_replace($word, '1:=:1', $InfoFieldList[4]);
+								// Same with the Universal Search Filter syntax, '(column:=:$ID$)'
+								$word = '#\b([a-zA-Z0-9-\.-_]+)\b *: *[<>!=]?= *: *\$ID\$#';
+								$InfoFieldList[4] = preg_replace($word, '1:=:1', $InfoFieldList[4]);
 							} else {
 								$InfoFieldList[4] = str_replace('$ID$', '0', $InfoFieldList[4]);
+							}
+
+							// can use filter on any field of object or in array_options
+							if (is_object($object)) {
+								$tags = [];
+								preg_match_all('/\$(.*?)\$/', $InfoFieldList[4], $tags);	// Example: $InfoFieldList[4] is ($dateadh$:<=:CURRENT_DATE)
+								foreach ($tags[0] as $keytag => $valuetag) {
+									$property = preg_replace('/[^a-z0-9_]/', '', strtolower($tags[1][$keytag]));
+									if (strpos($property, 'options_') === 0) { // Example: $InfoFieldList[4] is ($options_dateadh$:<=:CURRENT_DATE) if options_datadh is an extrafield
+										if (strpos($InfoFieldList[4], $valuetag) !== false && isset($object->array_options[$property]) && !empty($object->array_options[$property])) {
+											$InfoFieldList[4] = str_replace($valuetag, (string) $object->array_options[$property], $InfoFieldList[4]);
+										} else {
+											$InfoFieldList[4] = str_replace($valuetag, '0', $InfoFieldList[4]);
+										}
+									} else {
+										if (strpos($InfoFieldList[4], $valuetag) !== false && property_exists($object, $property) && !empty($object->$property)) {
+											$InfoFieldList[4] = str_replace($valuetag, (string) $object->$property, $InfoFieldList[4]);
+										} else {
+											$InfoFieldList[4] = str_replace($valuetag, '0', $InfoFieldList[4]);
+										}
+									}
+								}
 							}
 
 							// We have to join on extrafield table
@@ -2735,6 +2792,8 @@ class ExtraFields
 					dol_syslog('Error bad setup of extrafield', LOG_WARNING);
 					return 'Error bad setup of extrafield';
 				}
+			} else {
+				$value = '';	// No linked object (id 0 or empty), so we show nothing instead of the raw id
 			}
 		} elseif ($type == 'point') {
 			if (!empty($value)) {
@@ -3375,7 +3434,7 @@ class ExtraFields
 			return empty($v);
 		}
 		if ($type == 'link') {
-			return ($v == '-1');
+			return in_array((string) $v, array('-1', '0'), true);
 		}
 		if ($type == 'sellist') {
 			return ($v == '0');

@@ -112,6 +112,26 @@ class LocaltaxTest extends CommonClassTest
 	}
 
 	/**
+	 * testLocaltaxFetchNotFound
+	 *
+	 * @return	void
+	 */
+	public function testLocaltaxFetchNotFound()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$localobject = new Localtax($db);
+		$result = $localobject->fetch(999999999);
+
+		$this->assertSame(0, $result, 'fetch() of a missing id must return 0');
+		$this->assertEmpty($localobject->id);
+	}
+
+	/**
 	 * testLocaltaxUpdate
 	 *
 	 * @param   Localtax  $localobject    Localtax object

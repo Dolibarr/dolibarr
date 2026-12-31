@@ -68,6 +68,7 @@ class Users extends DolibarrApi
 	 * Get a list of Users
 	 *
 	 * @since	5.0.0	Initial implementation
+	 * @since	25.0.0	Parameter count
 	 *
 	 * @param string	$sortfield	Sort field
 	 * @param string	$sortorder	Sort order
@@ -77,14 +78,17 @@ class Users extends DolibarrApi
 	 * @param int       $category   Use this param to filter list by category
 	 * @param string    $sqlfilters Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
 	 * @param string    $properties	Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
+	 * @param int		$count		Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array               Array of User objects
-	 * @phan-return Object[]
-	 * @phpstan-return Object[]
+	 * @phan-return Object[]|array{count:int}
+	 * @phpstan-return Object[]|array{count:int}
 	 *
 	 * @throws RestException
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $user_ids = '0', $category = 0, $sqlfilters = '', $properties = '')
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $user_ids = '0', $category = 0, $sqlfilters = '', $properties = '', $count = 0)
 	{
+		global $conf;
+
 		if (!DolibarrApiAccess::$user->hasRight('user', 'user', 'lire') && empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(403, "You are not allowed to read list of users");
 		}
@@ -97,16 +101,24 @@ class Users extends DolibarrApi
 			'api_key',
 			'openid'
 		);
-		$canreadsalary = ((isModEnabled('salaries') && DolibarrApiAccess::$user->hasRight('salaries', 'read')) || !isModEnabled('salaries'));
+		// When the Salaries module is disabled, the salary fields are governed by the user module permissions
+		$canreadsalary = (isModEnabled('salaries') && DolibarrApiAccess::$user->hasRight('salaries', 'read')) || (!isModEnabled('salaries') && (DolibarrApiAccess::$user->hasRight('user', 'user', 'lire') || !empty(DolibarrApiAccess::$user->admin)));
 		if (!$canreadsalary) {
 			$forbiddenfilterfields[] = 'salary';
 			$forbiddenfilterfields[] = 'salaryextra';
 			$forbiddenfilterfields[] = 'thm';
 			$forbiddenfilterfields[] = 'tjm';
 		}
-		$canreadhrpersonalinformation = (isModEnabled('hrm') && (DolibarrApiAccess::$user->hasRight('hrm', 'read_personal_information', 'read') || DolibarrApiAccess::$user->hasRight('hrm', 'write_personal_information', 'write')));
+		// When the HRM module is disabled, the HR personal information fields are governed by the user module permissions
+		$canreadhrpersonalinformation = (isModEnabled('hrm') && (DolibarrApiAccess::$user->hasRight('hrm', 'read_personal_information', 'read') || DolibarrApiAccess::$user->hasRight('hrm', 'write_personal_information', 'write'))) || (!isModEnabled('hrm') && (DolibarrApiAccess::$user->hasRight('user', 'user', 'lire') || !empty(DolibarrApiAccess::$user->admin)));
 		if (!$canreadhrpersonalinformation) {
 			$forbiddenfilterfields[] = 'national_registration_number';
+			$forbiddenfilterfields[] = 'birth';
+			$forbiddenfilterfields[] = 'birth_place';
+			$forbiddenfilterfields[] = 'personal_email';
+			$forbiddenfilterfields[] = 'personal_mobile';
+			$forbiddenfilterfields[] = 'iplastlogin';
+			$forbiddenfilterfields[] = 'ippreviouslogin';
 		}
 
 		// Test that sort fields are not forbidden fields
@@ -128,6 +140,10 @@ class Users extends DolibarrApi
 			$sql .= ", ".$this->db->prefix()."categorie_user as c";
 		}
 		$sql .= ' WHERE t.entity IN ('.getEntity('user').')';
+		if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && !(!empty(DolibarrApiAccess::$user->admin) && empty(DolibarrApiAccess::$user->entity) && $conf->entity == 1)) {
+			// In transverse mode, all users are in entity 1, so filter on the membership to the current entity (same as User::fetchAll)
+			$sql .= " AND (t.entity = 0 OR EXISTS (SELECT ug.rowid FROM ".MAIN_DB_PREFIX."usergroup_user as ug WHERE ug.fk_user = t.rowid AND ug.entity IN (".getEntity('usergroup').")))";
+		}
 		if ($user_ids) {
 			$sql .= " AND t.rowid IN (".$this->db->sanitize($user_ids).")";
 		}
@@ -140,11 +156,18 @@ class Users extends DolibarrApi
 
 		// Add sql filters
 		if ($sqlfilters) {
+			// Use the same $forbiddenfilterfields as the sort check above (including salary and HR personal information fields)
+
 			$errormessage = '';
 			$sql .= forgeSQLFromUniversalSearchCriteria($sqlfilters, $errormessage, 0, 0, 0, $forbiddenfilterfields);
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+		}
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
 		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
@@ -166,8 +189,11 @@ class Users extends DolibarrApi
 			while ($i < $min) {
 				$obj = $this->db->fetch_object($result);
 				$user_static = new User($this->db);
-				if ($user_static->fetch($obj->rowid)) {
+				$resultfetch = $user_static->fetch($obj->rowid);
+				if ($resultfetch > 0) {
 					$obj_ret[] = $this->_filterObjectProperties($this->_cleanObjectDatas($user_static), $properties);
+				} elseif ($resultfetch < 0) {
+					throw new RestException(500, 'Error when fetching user id '.((int) $obj->rowid).': '.$user_static->errorsToString());
 				}
 				$i++;
 			}
@@ -183,23 +209,18 @@ class Users extends DolibarrApi
 	 *
 	 * @since	5.0.0	Initial implementation
 	 *
-	 * @param	int		$id						ID of user
+	 * @param	int		$id						ID of user (use 0 to get a specimen record)
 	 * @param	int		$includepermissions		Set this to 1 to have the array of permissions loaded (not done by default for performance purpose)
 	 * @param	int		$includegroups			Set this to 1 to have the list of groups of the user loaded into user_group_list (not done by default)
 	 * @return	array|mixed						data without useless information
 	 * @phan-return Object
 	 * @phpstan-return Object
 	 *
-	 * @throws RestException 400 Bad request
 	 * @throws RestException 401 Insufficient rights
 	 * @throws RestException 404 User or group not found
 	 */
 	public function get($id, $includepermissions = 0, $includegroups = 0)
 	{
-		if ($id == 0) {
-			throw new RestException(400, 'No user with id=0 can exist');
-		}
-
 		if (!DolibarrApiAccess::$user->hasRight('user', 'user', 'lire') && empty(DolibarrApiAccess::$user->admin) && DolibarrApiAccess::$user->id != $id) {
 			throw new RestException(403, 'Not allowed');
 		}
@@ -382,14 +403,22 @@ class Users extends DolibarrApi
 	 */
 	public function post($request_data = null)
 	{
+		global $conf;
+
 		// Check user authorization
 		if (!DolibarrApiAccess::$user->hasRight('user', 'user', 'creer') && empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(403, "User creation not allowed for login ".DolibarrApiAccess::$user->login);
 		}
+		$this->_checkManagedFromMasterEntity();
+
+		$cansetentity = (!empty(DolibarrApiAccess::$user->admin) && empty(DolibarrApiAccess::$user->entity));
+
+		if (!is_array($request_data)) {
+			throw new RestException(400, "Request body is empty or invalid");
+		}
 
 		// check mandatory fields
-		if (!isset($request_data["login"]))
-			throw new RestException(500, "login field missing");
+		$this->_validate($request_data);
 		/*if (!isset($request_data["password"]))
 			throw new RestException(400, "password field missing");
 		if (!isset($request_data["lastname"]))
@@ -429,6 +458,22 @@ class Users extends DolibarrApi
 				continue;
 			}
 
+			// Same rule as the web form (user/card.php): only a superadmin (admin with no entity) can choose the entity.
+			// Others can only send the entity the user would get by default (the current one).
+			if ($field == 'entity') {
+				if (!$cansetentity && (!is_numeric($value) || (int) $value != (int) $conf->entity)) {
+					throw new RestException(403, 'Only a superadmin user can set the entity of a new user');
+				}
+				$this->useraccount->entity = (int) $value;
+				continue;
+			}
+			if ($field == 'array_options' && is_array($value)) {
+				foreach ($value as $index => $val) {
+					$this->useraccount->array_options[$index] = $this->_checkValExtrafieldsForAPI($index, $val, $this->useraccount);
+				}
+				continue;
+			}
+
 			if (DolibarrApiAccess::$user->admin) {	// If user for API is admin
 				if ($field == 'admin' && $value != $this->useraccount->admin && empty($value)) {
 					throw new RestException(403, 'Reseting the admin status of a user is not possible using the API');
@@ -440,6 +485,11 @@ class Users extends DolibarrApi
 			}
 
 			$this->useraccount->$field = $this->_checkValForAPI($field, $value, $this->useraccount);
+		}
+
+		// Creating a superadmin (admin with entity 0) is reserved to a superadmin
+		if (empty($this->useraccount->entity) && !empty($this->useraccount->admin) && !$cansetentity) {
+			throw new RestException(403, 'Only a superadmin user can create a superadmin user');
 		}
 
 		if ($this->useraccount->create(DolibarrApiAccess::$user) < 0) {
@@ -483,9 +533,15 @@ class Users extends DolibarrApi
 		) {
 			throw new RestException(403, "User update not allowed");
 		}
+		if ($id != DolibarrApiAccess::$user->id) {
+			$this->_checkManagedFromMasterEntity();
+		}
 
 		$result = $this->useraccount->fetch($id);
-		if (!$result) {
+		if ($result < 0) {
+			throw new RestException(500, 'Error when fetching user: '.$this->useraccount->errorsToString());
+		}
+		if ($result == 0) {
 			throw new RestException(404, 'Account not found');
 		}
 
@@ -493,7 +549,31 @@ class Users extends DolibarrApi
 			throw new RestException(403, 'Access on this object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		if (!is_array($request_data) || empty($request_data)) {
+			throw new RestException(400, 'No data provided to update the user');
+		}
+
+		// A non-admin user cannot modify an admin user
+		if (!empty($this->useraccount->admin) && empty(DolibarrApiAccess::$user->admin) && !$isSelfUpdate) {
+			throw new RestException(403, 'Update of an admin user not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
+		// The status change is stored here and applied only once all fields are validated
+		$newstatus = null;
+
+		// Fields a user can't change on their own account without permission to edit other users (as in htdocs/user/card.php)
+		$canEditAllFields = (!empty(DolibarrApiAccess::$user->admin) || DolibarrApiAccess::$user->hasRight('user', 'user', 'creer') || DolibarrApiAccess::$user->hasRight('user', 'user', 'write'));
+		$selfRestrictedFields = array('login', 'status', 'statut', 'socid', 'contact_id', 'fk_member', 'fk_user', 'fk_user_expense_validator', 'fk_user_holiday_validator', 'datestartvalidity', 'dateendvalidity', 'employee', 'salary', 'salaryextra', 'thm', 'tjm');
+
 		foreach ($request_data as $field => $value) {
+			// Sending back an unchanged value is allowed
+			if ($isSelfUpdate && !$canEditAllFields && in_array($field, $selfRestrictedFields, true)) {
+				$currentvalue = (($field == 'statut') ? $this->useraccount->status : $this->useraccount->$field);
+				if (!$this->isUnchangedValueForPut($value, $currentvalue)) {
+					throw new RestException(403, 'The property '.$field." can't be modified on your own account without permission to edit users");
+				}
+			}
+
 			if (in_array($field, array('pass_crypted', 'pass_indatabase', 'pass_indatabase_crypted', 'pass_temp', 'api_key', 'openid'))) {
 				// This properties can't be set/modified with API
 				throw new RestException(405, 'The property '.$field." can't be set/modified using the APIs");
@@ -554,22 +634,57 @@ class Users extends DolibarrApi
 			// The status must be updated using setstatus() because it
 			// is not handled by the update() method.
 			if ($field == 'statut' || $field == 'status') {
-				$result = $this->useraccount->setstatus($value);
-				if ($result < 0) {
-					throw new RestException(500, 'Error when updating status of user: '.$this->useraccount->errorsToString());
-				}
+				$newstatus = (int) $value;
 			} else {
 				$this->useraccount->$field = $this->_checkValForAPI($field, $value, $this->useraccount);
+			}
+		}
+
+		// All fields are valid: save the status and the other fields in one transaction
+		$this->db->begin();
+
+		if ($newstatus !== null) {
+			$result = $this->useraccount->setstatus($newstatus);
+			if ($result < 0) {
+				$this->db->rollback();
+				throw new RestException(500, 'Error when updating status of user: '.$this->useraccount->errorsToString());
 			}
 		}
 
 		// If there is no error, update() returns the number of affected
 		// rows so if the update is a no op, the return value is zezo.
 		if ($this->useraccount->update(DolibarrApiAccess::$user) >= 0) {
+			$this->db->commit();
 			return $this->get($id);
 		} else {
-			throw new RestException(500, $this->useraccount->errorsToString());
+			$this->db->rollback();
+			// Do not return the raw error to the client, it can contain database internals
+			dol_syslog('Error when updating user: '.$this->useraccount->error, LOG_ERR);
+			throw new RestException(500, 'Error when updating user');
 		}
+	}
+
+	/**
+	 * Return true if a value sent to put() is the same as the current value of the property
+	 *
+	 * @param	mixed	$value			Value sent in the request
+	 * @param	mixed	$currentvalue	Current value of the property
+	 * @return	bool					True if unchanged
+	 */
+	private function isUnchangedValueForPut($value, $currentvalue)
+	{
+		// Empty values (null, '', 0) are equivalent, numbers are compared as numbers (ex: "10.00000000" and 10)
+		if (empty($value) && empty($currentvalue)) {
+			return true;
+		}
+		if (is_numeric($value) && is_numeric($currentvalue)) {
+			return ((float) $value == (float) $currentvalue);
+		}
+		if (is_scalar($value) && is_scalar($currentvalue)) {
+			return ((string) $value === (string) $currentvalue);
+		}
+
+		return false;
 	}
 
 	/**
@@ -602,6 +717,9 @@ class Users extends DolibarrApi
 		}
 		if ($id == DolibarrApiAccess::$user->id && !DolibarrApiAccess::$user->hasRight('user', 'self', 'password')) {
 			throw new RestException(403, 'You are not allowed to modify your own password');
+		}
+		if ($id != DolibarrApiAccess::$user->id) {
+			$this->_checkManagedFromMasterEntity();
 		}
 
 		$result = $this->useraccount->fetch($id);
@@ -698,6 +816,9 @@ class Users extends DolibarrApi
 		if (!DolibarrApiAccess::$user->hasRight('user', 'user', 'creer') && empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(403, 'setGroup on users not allowed for login '.DolibarrApiAccess::$user->login);
 		}
+		if (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && !DolibarrApiAccess::$user->hasRight('user', 'group_advance', 'write') && empty(DolibarrApiAccess::$user->admin)) {
+			throw new RestException(403, "Usergroup set not allowed for login ".DolibarrApiAccess::$user->login);
+		}
 
 		$result = $this->useraccount->fetch($id);
 		if (!$result) {
@@ -708,8 +829,18 @@ class Users extends DolibarrApi
 			throw new RestException(403, 'Access on this object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		// Check the group exists, like the web page user/card.php does
+		$usergroup = new UserGroup($this->db);
+		if (!(int) $group || $usergroup->fetch((int) $group) <= 0) {
+			throw new RestException(404, 'Group not found');
+		}
+
 		if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && !empty(DolibarrApiAccess::$user->admin) && empty(DolibarrApiAccess::$user->entity)) {
 			$entity = (!empty($entity) ? (int) $entity : $conf->entity);
+		} elseif (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
+			// In transverse mode, all users are in entity 1, so we must use the current entity
+			// to avoid creating a membership into another entity than the one the API is called into.
+			$entity = $conf->entity;
 		} else {
 			// When using API, action is done on entity of logged user because a user of entity X with permission to create user should not be able to
 			// hack the security by giving himself permissions on another entity.
@@ -743,6 +874,7 @@ class Users extends DolibarrApi
 		if (!DolibarrApiAccess::$user->hasRight('user', 'group_advance', 'write') && empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(403, "Usergroup creation not allowed for login ".DolibarrApiAccess::$user->login);
 		}
+		$this->_checkManagedFromMasterEntity();
 		$usergroup = new UserGroup($this->db);
 		foreach ($request_data as $field => $value) {
 			if ($field === 'caller') {
@@ -786,6 +918,7 @@ class Users extends DolibarrApi
 		if (!DolibarrApiAccess::$user->hasRight('user', 'group_advance', 'write') && empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(403, "Usergroup update not allowed");
 		}
+		$this->_checkManagedFromMasterEntity();
 
 		$usergroup = new UserGroup($this->db);
 
@@ -854,7 +987,9 @@ class Users extends DolibarrApi
 
 		// Same entity resolution as setGroup(): the action is done on the entity of the logged user, so an
 		// admin of one entity can not remove the group link of a user in another entity.
-		if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && empty(DolibarrApiAccess::$user->entity)) {
+		if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE')) {
+			// In transverse mode, all users are in entity 1, so we must use the current entity
+			// to avoid removing a membership into another entity than the one the API is called into.
 			$entity = $conf->entity;
 		} else {
 			$entity = (((int) DolibarrApiAccess::$user->entity) > 0 ? (int) DolibarrApiAccess::$user->entity : $conf->entity);
@@ -877,6 +1012,7 @@ class Users extends DolibarrApi
 	 * Return an array with a list of Groups
 	 *
 	 * @since	11.0.0	Initial implementation
+	 * @since	25.0.0	Parameter count
 	 *
 	 * @url	GET /groups
 	 *
@@ -887,15 +1023,16 @@ class Users extends DolibarrApi
 	 * @param string	$group_ids   Groups ids filter field. Example: '1' or '1,2,3'          {@pattern /^[0-9,]*$/i}
 	 * @param string    $sqlfilters Other criteria to filter answers separated by a comma. Syntax example "(t.ref:like:'SO-%') and (t.date_creation:>:'20160101')"
 	 * @param string    $properties	Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
+	 * @param int		$count		Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return  array               Array of User objects
-	 * @phan-return Object[]
-	 * @phpstan-return Object[]
+	 * @phan-return Object[]|array{count:int}
+	 * @phpstan-return Object[]|array{count:int}
 	 *
 	 * @throws RestException 403 Not allowed
 	 * @throws RestException 404 User not found
 	 * @throws RestException 503 Error
 	 */
-	public function listGroups($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $group_ids = '0', $sqlfilters = '', $properties = '')
+	public function listGroups($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $group_ids = '0', $sqlfilters = '', $properties = '', $count = 0)
 	{
 		$obj_ret = array();
 
@@ -909,7 +1046,7 @@ class Users extends DolibarrApi
 
 		$sql = "SELECT t.rowid";
 		$sql .= " FROM ".MAIN_DB_PREFIX."usergroup AS t LEFT JOIN ".MAIN_DB_PREFIX."usergroup_extrafields AS ef ON (ef.fk_object = t.rowid)"; // Modification VMR Global Solutions to include extrafields as search parameters in the API GET call, so we will be able to filter on extrafields
-		$sql .= ' WHERE t.entity IN ('.getEntity('user').')';
+		$sql .= ' WHERE t.entity IN ('.getEntity('usergroup').')';
 		if ($group_ids) {
 			$sql .= " AND t.rowid IN (".$this->db->sanitize($group_ids).")";
 		}
@@ -920,6 +1057,11 @@ class Users extends DolibarrApi
 			if ($errormessage) {
 				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
 			}
+		}
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
 		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
@@ -968,7 +1110,7 @@ class Users extends DolibarrApi
 	 * @return  Object				        object of User objects
 	 *
 	 * @throws RestException 400 Bad Request
-	 * @throws RestException 403 Not allowed
+	 * @throws RestException 403 Not allowed (also when load_members=1 without permission to read users)
 	 * @throws RestException 404 User not found
 	 */
 	public function infoGroups($group, $load_members = 0, $includepermissions = 0)
@@ -980,6 +1122,11 @@ class Users extends DolibarrApi
 		if ((!getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && !DolibarrApiAccess::$user->hasRight('user', 'user', 'lire') && empty(DolibarrApiAccess::$user->admin)) ||
 			getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && !DolibarrApiAccess::$user->hasRight('user', 'group_advance', 'read') && empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(403, "You are not allowed to read groups");
+		}
+
+		// Members are users, so reading them also requires the permission to read users
+		if ($load_members && !DolibarrApiAccess::$user->hasRight('user', 'user', 'lire') && empty(DolibarrApiAccess::$user->admin)) {
+			throw new RestException(403, "You are not allowed to read the members of the group without permission to read users");
 		}
 
 		$group_static = new UserGroup($this->db);
@@ -1001,9 +1148,10 @@ class Users extends DolibarrApi
 			foreach ($group_static->members as &$member) {
 				$member = $this->_cleanObjectDatas($member);
 			}
+			unset($member);
 		}
 
-		return $this->_cleanUserGroup($group_static);
+		return $this->_cleanUserGroup($group_static, (bool) $includepermissions, (bool) $load_members);
 	}
 
 	/**
@@ -1018,14 +1166,19 @@ class Users extends DolibarrApi
 	 *
 	 * @throws RestException 403 Not allowed
 	 * @throws RestException 404 User not found
+	 * @throws RestException 500 Error when fetching or deleting the user
 	 */
 	public function delete($id)
 	{
 		if (!DolibarrApiAccess::$user->hasRight('user', 'user', 'supprimer') && empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(403, 'Not allowed');
 		}
+		$this->_checkManagedFromMasterEntity();
 		$result = $this->useraccount->fetch($id);
-		if (!$result) {
+		if ($result < 0) {
+			throw new RestException(500, 'Error when fetching user: '.$this->useraccount->errorsToString());
+		}
+		if ($result == 0) {
 			throw new RestException(404, 'User not found');
 		}
 
@@ -1042,8 +1195,9 @@ class Users extends DolibarrApi
 
 		$this->useraccount->oldcopy = clone $this->useraccount; // @phan-suppress-current-line PhanTypeMismatchProperty
 
-		if (!$this->useraccount->delete(DolibarrApiAccess::$user)) {
-			throw new RestException(500);
+		// User::delete() returns -1 on error, which is truthy, so test the sign
+		if ($this->useraccount->delete(DolibarrApiAccess::$user) <= 0) {
+			throw new RestException(500, 'Error when deleting user: '.$this->useraccount->errorsToString());
 		}
 
 		return array(
@@ -1074,6 +1228,7 @@ class Users extends DolibarrApi
 		if (!DolibarrApiAccess::$user->hasRight('user', 'group_advance', 'delete') && empty(DolibarrApiAccess::$user->admin)) {
 			throw new RestException(403, 'Not allowed');
 		}
+		$this->_checkManagedFromMasterEntity();
 
 		$usergroup = new UserGroup($this->db);
 
@@ -1199,6 +1354,9 @@ class Users extends DolibarrApi
 		if ($this->useraccount->fetch($id) <= 0) {
 			throw new RestException(404, 'Error creating User Notification, User doesn\'t exists');
 		}
+		if (!DolibarrApi::_checkAccessToResource('user', $id, 'user')) {
+			throw new RestException(403, 'Access on this object not allowed for login '.DolibarrApiAccess::$user->login);
+		}
 		$notification = new Notify($this->db);
 
 		$notification->fk_user = $id;
@@ -1259,6 +1417,9 @@ class Users extends DolibarrApi
 		}
 		if ($this->useraccount->fetch($id) <= 0) {
 			throw new RestException(404, 'Error creating User Notification, User doesn\'t exists');
+		}
+		if (!DolibarrApi::_checkAccessToResource('user', $id, 'user')) {
+			throw new RestException(403, 'Access on this object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 		$notification = new Notify($this->db);
 		$notification->fk_user = $id;
@@ -1325,6 +1486,9 @@ class Users extends DolibarrApi
 		if (!DolibarrApiAccess::$user->hasRight('user', 'user', 'creer')) {
 			throw new RestException(403, "User has no right to update users");
 		}
+		if (!DolibarrApi::_checkAccessToResource('user', $id, 'user')) {
+			throw new RestException(403, 'Access on this object not allowed for login '.DolibarrApiAccess::$user->login);
+		}
 
 		$notification = new Notify($this->db);
 
@@ -1363,6 +1527,9 @@ class Users extends DolibarrApi
 		}
 		if ($this->useraccount->fetch($id) <= 0) {
 			throw new RestException(404, 'Error creating Notification, User doesn\'t exists');
+		}
+		if (!DolibarrApi::_checkAccessToResource('user', $id, 'user')) {
+			throw new RestException(403, 'Access on this object not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 		$notification = new Notify($this->db);
 
@@ -1420,6 +1587,7 @@ class Users extends DolibarrApi
 		unset($object->search_sid);
 		unset($object->ldap_sid);
 		unset($object->clicktodial_loaded);
+		unset($object->flagdelsessionsbefore);	// Technical date used to invalidate the sessions of the user
 
 		unset($object->lines);
 		unset($object->model_pdf);
@@ -1433,7 +1601,8 @@ class Users extends DolibarrApi
 		unset($object->clicktodial_password);
 		unset($object->openid);
 
-		$canreadsalary = ((isModEnabled('salaries') && DolibarrApiAccess::$user->hasRight('salaries', 'read')) || !isModEnabled('salaries'));
+		// When the Salaries module is disabled, the salary fields are governed by the user module permissions
+		$canreadsalary = (isModEnabled('salaries') && DolibarrApiAccess::$user->hasRight('salaries', 'read')) || (!isModEnabled('salaries') && (DolibarrApiAccess::$user->hasRight('user', 'user', 'lire') || !empty(DolibarrApiAccess::$user->admin)));
 		if (!$canreadsalary) {
 			unset($object->salary);
 			unset($object->salaryextra);
@@ -1441,10 +1610,16 @@ class Users extends DolibarrApi
 			unset($object->tjm);
 		}
 
-		// The national registration number is an HR personal information
-		$canreadhrpersonalinformation = (isModEnabled('hrm') && (DolibarrApiAccess::$user->hasRight('hrm', 'read_personal_information', 'read') || DolibarrApiAccess::$user->hasRight('hrm', 'write_personal_information', 'write')));
-		if (!$canreadhrpersonalinformation) {
+		// The personal information fields are HR personal information. They are visible only to the record owner
+		// or to the holders of the HRM read/write personal information right. When the HRM module is disabled,
+		// they are governed by the user module permissions.
+		$canreadhrpersonalinformation = (isModEnabled('hrm') && (DolibarrApiAccess::$user->hasRight('hrm', 'read_personal_information', 'read') || DolibarrApiAccess::$user->hasRight('hrm', 'write_personal_information', 'write'))) || (!isModEnabled('hrm') && (DolibarrApiAccess::$user->hasRight('user', 'user', 'lire') || !empty(DolibarrApiAccess::$user->admin)));
+		if (!$canreadhrpersonalinformation && $object->id != DolibarrApiAccess::$user->id) {
 			unset($object->national_registration_number);
+			unset($object->birth);
+			unset($object->birth_place);
+			unset($object->personal_email);
+			unset($object->personal_mobile);
 		}
 
 		return $object;
@@ -1454,10 +1629,12 @@ class Users extends DolibarrApi
 	/**
 	 * Clean sensible usergroup object datas
 	 *
-	 * @param   Object	$object		Object to clean
-	 * @return  Object				Object with cleaned properties
+	 * @param   Object	$object			Object to clean
+	 * @param   bool	$keeprights		True to keep the rights property (when permissions were requested)
+	 * @param   bool	$keepmembers	True to keep the members property (when members were requested)
+	 * @return  Object					Object with cleaned properties
 	 */
-	private function _cleanUserGroup($object)
+	private function _cleanUserGroup($object, $keeprights = false, $keepmembers = false)
 	{
 		// phpcs:enable
 		$object = parent::_cleanObjectDatas($object);
@@ -1504,7 +1681,9 @@ class Users extends DolibarrApi
 		unset($object->lines);
 		unset($object->linkedObjectsIds);
 		unset($object->location_incoterms);
-		unset($object->members);
+		if (!$keepmembers) {
+			unset($object->members);
+		}
 		unset($object->mode_reglement_id);
 		unset($object->module);
 		unset($object->multicurrency_code);
@@ -1524,7 +1703,9 @@ class Users extends DolibarrApi
 		unset($object->ref);
 		unset($object->region_id);
 		unset($object->retained_warranty_fk_cond_reglement);
-		unset($object->rights);
+		if (!$keeprights) {
+			unset($object->rights);
+		}
 		unset($object->search_sid);
 		unset($object->shipping_method_id);
 		unset($object->shipping_method);
@@ -1634,5 +1815,21 @@ class Users extends DolibarrApi
 			$account[$field] = $data[$field];
 		}
 		return $account;
+	}
+
+	/**
+	 * In multicompany transverse mode, users and groups are shared by all entities, so they can be managed only
+	 * from the master entity (same rule as user/list.php and user/group/card.php).
+	 *
+	 * @return	void
+	 * @throws	RestException	403 Not allowed
+	 */
+	private function _checkManagedFromMasterEntity()
+	{
+		global $conf;
+
+		if (isModEnabled('multicompany') && getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && $conf->entity > 1 && !empty(DolibarrApiAccess::$user->entity)) {
+			throw new RestException(403, 'Users and groups can be managed from the master entity only');
+		}
 	}
 }

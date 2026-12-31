@@ -51,9 +51,10 @@ $hookmanager->initHooks(array('bankstats', 'globalcard'));
 // Security check
 $id = 0;
 if (GETPOST('account') || GETPOST('ref')) {
-	$id = GETPOST('account') ? GETPOST('account') : GETPOST('ref');
+	// The access check by ref keeps only digits of the ref, so we check on the id of the account found with the ref
+	$id = GETPOST('account') ? GETPOST('account') : dol_getIdFromCode($db, GETPOST('ref'), 'bank_account', 'ref', 'rowid', 1);
 }
-$fieldid = GETPOST('ref') ? 'ref' : 'rowid';
+$fieldid = 'rowid';
 if ($user->socid) {
 	$socid = $user->socid;
 }
@@ -653,11 +654,11 @@ if ($result < 0) {
 		$title = $langs->transnoentities("BankMovements").' - '.$langs->transnoentities("Month").': '.$month.' '.$langs->transnoentities("Year").': '.$year;
 		$graph_datas = array();
 		foreach ($data_credit as $i => $val) {
-			$graph_datas[$i] = array($labels[$i], $data_credit[$i], $data_debit[$i]);
+			$graph_datas[$i] = array($labels[$i], $data_debit[$i], $data_credit[$i]);
 		}
 		$px4 = new DolGraph();
 		$px4->SetData($graph_datas);
-		$px4->SetLegend(array($langs->transnoentities("Credit").' ('.$langs->transnoentities("Input").')', $langs->transnoentities("Debit").' ('.$langs->transnoentities("Output").')'));
+		$px4->SetLegend(array($langs->transnoentities("Debit").' ('.$langs->transnoentities("Output").')', $langs->transnoentities("Credit").' ('.$langs->transnoentities("Input").')'));
 		$px4->SetLegendWidthMin(180);
 		$px4->SetMaxValue($px4->GetCeilMaxValue() < 0 ? 0 : $px4->GetCeilMaxValue());
 		$px4->SetMinValue($px4->GetFloorMinValue() > 0 ? 0 : $px4->GetFloorMinValue());
@@ -754,11 +755,11 @@ if ($result < 0) {
 		$title = $langs->transnoentities("BankMovements").' - '.$langs->transnoentities("Year").': '.$year;
 		$graph_datas = array();
 		foreach ($data_credit as $i => $val) {
-			$graph_datas[$i] = array($labels[$i], $data_credit[$i], $data_debit[$i]);
+			$graph_datas[$i] = array($labels[$i], $data_debit[$i], $data_credit[$i]);
 		}
 		$px5 = new DolGraph();
 		$px5->SetData($graph_datas);
-		$px5->SetLegend(array($langs->transnoentities("Credit").' ('.$langs->transnoentities("Input").')', $langs->transnoentities("Debit").' ('.$langs->transnoentities("Output").')'));
+		$px5->SetLegend(array($langs->transnoentities("Debit").' ('.$langs->transnoentities("Output").')', $langs->transnoentities("Credit").' ('.$langs->transnoentities("Input").')'));
 		$px5->SetLegendWidthMin(180);
 		$px5->SetMaxValue($px5->GetCeilMaxValue() < 0 ? 0 : $px5->GetCeilMaxValue());
 		$px5->SetMinValue($px5->GetFloorMinValue() > 0 ? 0 : $px5->GetFloorMinValue());

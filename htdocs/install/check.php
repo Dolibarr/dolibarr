@@ -8,6 +8,7 @@
  * Copyright (C) 2015-2016  Raphaël Doursenaud      <rdoursenaud@gpcsolutions.fr>
  * Copyright (C) 2024-2026	MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2024-2025  Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2026		Nick Fragoulis
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -243,8 +244,8 @@ if (empty($_SERVER["SERVER_ADMIN"]) || $_SERVER["SERVER_ADMIN"] != 'doliwamp@loc
 	}
 }
 
-// Check if Imap is supported
-if (PHP_VERSION_ID <= 80300) {
+// Check if Imap is supported (not in PHP 8.4+, the bundled IMAP library is used instead)
+if (PHP_VERSION_ID < 80400) {
 	if (!function_exists("imap_open")) {
 		$extensionko[] = 'IMAP';
 		// $checksok = 0;       // If ko, just warning. So check must still be 1 (otherwise no way to install)

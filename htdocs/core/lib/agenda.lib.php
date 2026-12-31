@@ -669,7 +669,7 @@ function show_day_events($db, $day, $month, $year, $monthshown, $style, &$eventa
 	// Line with td contains all div of each events
 	if ($hourlybuckets === null) {
 		print '<div class="tagtr">';
-		print '<div class="tagtd centpercent agendacell sortable">';
+		print '<div class="tagtd centpercent agendacell sortable nopaddingtopimp">';
 	}
 
 	//$curtime = dol_mktime (0, 0, 0, $month, $day, $year);
@@ -709,7 +709,7 @@ function show_day_events($db, $day, $month, $year, $monthshown, $style, &$eventa
 					if (in_array($user->id, $keysofuserassigned)) {
 						$cssclass = 'family_mytasks';
 
-						if (empty($cacheusers[$event->userownerid])) {
+						if ($event->userownerid > 0 && empty($cacheusers[$event->userownerid])) {
 							$newuser = new User($db);
 							$newuser->fetch($event->userownerid);
 							$cacheusers[$event->userownerid] = $newuser;
@@ -750,7 +750,7 @@ function show_day_events($db, $day, $month, $year, $monthshown, $style, &$eventa
 						$color = ($event->icalcolor ? $event->icalcolor : -1);
 						$cssclass = (!empty($event->icalname) ? 'family_ext'.md5($event->icalname) : 'family_other');
 
-						if (empty($cacheusers[$event->userownerid])) {
+						if ($event->userownerid > 0 && empty($cacheusers[$event->userownerid])) {
 							$newuser = new User($db);
 							$newuser->fetch($event->userownerid);
 							$cacheusers[$event->userownerid] = $newuser;
@@ -1323,6 +1323,9 @@ function agenda_build_eventarray($db, $hookmanager, $user, &$object, &$action, $
 	$sql .= $hookmanager->resPrint;
 
 	$sql .= " WHERE a.entity IN (".getEntity('agenda').")";	// bookcal is a "virtual view" of agenda
+	if (!empty($user->socid)) {	// Private ticket messages must not be visible to external users
+		$sql .= " AND (a.code IS NULL OR a.code NOT LIKE 'TICKET_MSG_PRIVATE%')";
+	}
 	// Condition on actioncode
 	if (!empty($actioncode)) {
 		if (!getDolGlobalString('AGENDA_USE_EVENT_TYPE')) {
@@ -1370,7 +1373,7 @@ function agenda_build_eventarray($db, $hookmanager, $user, &$object, &$action, $
 	}
 	// If the internal user must only see his customers, force searching by him
 	$search_sale = 0;
-	if (isModEnabled("societe") && !$user->hasRight('societe', 'client', 'voir')) {
+	if (isModEnabled("societe") && empty($user->socid) && !$user->hasRight('societe', 'client', 'voir')) {
 		$search_sale = $user->id;
 	}
 	// Search on sale representative

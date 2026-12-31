@@ -1478,7 +1478,7 @@ if ($action == 'create') {
 		$list = ModelePDFFactures::liste_modeles($db);
 		print img_picto('', 'generic', 'class="pictofixedwidth"');
 		// @phan-suppress-next-line PhanPluginSuspiciousParamOrder
-		print $form->selectarray('modelpdf', $list, $conf->global->FACTURE_ADDON_PDF);
+		print $form->selectarray('modelpdf', $list, getDolGlobalString('FACTURE_ADDON_PDF'));
 		print "</td></tr>";
 
 		// Public note
@@ -1799,7 +1799,7 @@ if ($action == 'create') {
 			print '</td><td>';
 
 			if ($action == 'editbankaccountcustomer') {
-				$form->formRib($_SERVER['PHP_SELF'] . '?id=' . $object->id, (string) $object->fk_societe_rib, 'accountcustomerid', 'fk_soc='.$object->socid, 1, 1);
+				$form->formRib($_SERVER['PHP_SELF'] . '?id=' . $object->id, (string) $object->fk_societe_rib, 'accountcustomerid', '(fk_soc:=:'.((int) $object->socid).')', 1, 1);
 			} else {
 				$form->formRib($_SERVER['PHP_SELF'] . '?id=' . $object->id, (string) $object->fk_societe_rib, 'none', '', 0, 1);
 			}

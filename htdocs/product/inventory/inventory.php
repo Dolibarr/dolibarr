@@ -173,6 +173,17 @@ if (empty($reshook)) {
 
 		$db->begin();
 
+		// Lock the inventory and read its status again, so a concurrent closing (double click, 2 users) waits for the end
+		// of the first one and is then refused, instead of recording the stock movements twice.
+		$statusindb = $object->lockAndGetStatus();
+		if ($statusindb < 0) {
+			$error++;
+			setEventMessages($langs->trans($object->error), $object->errors, 'errors');
+		} elseif ($statusindb != $object::STATUS_VALIDATED) {
+			$error++;
+			setEventMessages($langs->trans("ErrorInventoryStatusChanged", $object->ref), null, 'errors');
+		}
+
 		$sql = 'SELECT id.rowid, id.datec as date_creation, id.tms as date_modification, id.fk_inventory, id.fk_warehouse,';
 		$sql .= ' id.fk_product, id.batch, id.qty_stock, id.qty_view, id.qty_regulated, id.pmp_real';
 		$sql .= ' FROM '.MAIN_DB_PREFIX.'inventorydet as id';
@@ -180,7 +191,7 @@ if (empty($reshook)) {
 		$sql .= ' ORDER BY id.rowid';
 
 		$resql = $db->query($sql);
-		if ($resql) {
+		if ($resql && !$error) {
 			$num = $db->num_rows($resql);
 			$i = 0;
 			$totalarray = array();
@@ -191,6 +202,7 @@ if (empty($reshook)) {
 
 				$qty_stock = $line->qty_stock;
 				$qty_view = $line->qty_view;		// The quantity viewed by inventorier, the qty we target
+				$idstockmove = 0;
 
 
 				// Load real stock we have now.
@@ -249,12 +261,12 @@ if (empty($reshook)) {
 							break;
 						}
 
-						// Update line with id of stock movement (and the start quantity if it has changed this last recording)
+						// Update line with id of stock movement and the stock just before closing
+						// because the qty_stock (value found just before recording movement) may not be up to date if movement were done after the init (the inventory start).
+						// So we are sure that qty_stock + qty of movement = qty_view
 						$sqlupdate = "UPDATE ".MAIN_DB_PREFIX."inventorydet";
 						$sqlupdate .= " SET fk_movement = ".((int) $idstockmove);
-						if ($qty_stock != $realqtynow) {
-							$sqlupdate .= ", qty_stock = ".((float) $realqtynow);
-						}
+						$sqlupdate .= ", qty_stock = ".((float) $realqtynow);
 						$sqlupdate .= " WHERE rowid = ".((int) $line->rowid);
 						$resqlupdate = $db->query($sqlupdate);
 						if (! $resqlupdate) {
@@ -288,13 +300,33 @@ if (empty($reshook)) {
 						}
 					}
 				}
+
+				// A line without stock movement (not counted or no difference) must also keep the stock just before closing
+				// Update line with the stock just before closing for case the movement was 0
+				// because the qty_stock (value found just before recording movement) may not be up to date if a movement were done after the init (the inventory start) and qty after become same than qty view.
+				// So we are sure that qty_stock + qty of movement = qty_view
+				if ($idstockmove == 0 && (float) $qty_stock != (float) $realqtynow) {
+					$sqlupdate = "UPDATE ".MAIN_DB_PREFIX."inventorydet";
+					$sqlupdate .= " SET qty_stock = ".((float) $realqtynow);
+					$sqlupdate .= " WHERE rowid = ".((int) $line->rowid);
+					$resqlupdate = $db->query($sqlupdate);
+					if (! $resqlupdate) {
+						$error++;
+						setEventMessages($db->lasterror(), null, 'errors');
+						break;
+					}
+				}
 				$i++;
 			}
 
 			if (!$error) {
-				$object->setRecorded($user);
+				// If the status can't be changed, the stock movements must be canceled too
+				if ($object->setRecorded($user) < 0) {
+					$error++;
+					setEventMessages($object->error, $object->errors, 'errors');
+				}
 			}
-		} else {
+		} elseif (!$resql) {
 			setEventMessages($db->lasterror, null, 'errors');
 			$error++;
 		}
@@ -315,13 +347,24 @@ if (empty($reshook)) {
 		$sql .= ' LEFT JOIN ' . $db->prefix() . 'product as p ON id.fk_product = p.rowid';
 		$sql .= ' LEFT JOIN ' . $db->prefix() . 'entrepot as e ON id.fk_warehouse = e.rowid';
 		$sql .= ' WHERE id.fk_inventory = '.((int) $object->id);
+		// No limit: the posted lines may come from a page sliced with another limit (the limit combo submits this form)
 		$sql .= $db->order($sortfieldforsql, $sortorderforsql);
-		$sql .= $db->plimit($limit, $offset);
 
 		$db->begin();
 
+		// Lock the inventory and read its status again, so the lines of an inventory closed or canceled meanwhile (page opened
+		// before, or closing done at the same time by another user) are not modified.
+		$statusindb = $object->lockAndGetStatus();
+		if ($statusindb < 0) {
+			$error++;
+			setEventMessages($langs->trans($object->error), $object->errors, 'errors');
+		} elseif ($statusindb != $object::STATUS_DRAFT && $statusindb != $object::STATUS_VALIDATED) {
+			$error++;
+			setEventMessages($langs->trans("ErrorInventoryStatusChanged", $object->ref), null, 'errors');
+		}
+
 		$resql = $db->query($sql);
-		if ($resql) {
+		if ($resql && !$error) {
 			$num = $db->num_rows($resql);
 			$i = 0;
 			$totalarray = array();
@@ -342,7 +385,10 @@ if (empty($reshook)) {
 						setEventMessages($langs->trans("FieldCannotBeNegative", $langs->transnoentitiesnoconv("RealQty")), null, 'errors');
 					}
 					if ($result > 0) {
-						$inventoryline->qty_stock = (float) price2num(GETPOST('stock_qty_'.$lineid, 'alpha'), 'MS');	// The new value that was set in as hidden field
+						// A line just added by the scanner already has its stock quantity but no hidden field.
+						if (GETPOSTISSET('stock_qty_'.$lineid)) {
+							$inventoryline->qty_stock = (float) price2num(GETPOST('stock_qty_'.$lineid, 'alpha'), 'MS');
+						}
 						$inventoryline->qty_view = $qtytoupdate;	// The new value we want
 						$inventoryline->pmp_real = price2num(GETPOST('realpmp_'.$lineid, 'alpha'), 'MS');
 						$inventoryline->pmp_expected = price2num(GETPOST('expectedpmp_'.$lineid, 'alpha'), 'MS');
@@ -353,6 +399,14 @@ if (empty($reshook)) {
 					$result = $inventoryline->fetch($lineid);
 					if ($result > 0) {
 						$inventoryline->qty_view = null;			// The new value we want
+						$inventoryline->pmp_real = price2num(GETPOST('realpmp_'.$lineid, 'alpha'), 'MS');
+						$inventoryline->pmp_expected = price2num(GETPOST('expectedpmp_'.$lineid, 'alpha'), 'MS');
+						$resultupdate = $inventoryline->update($user);
+					}
+				} elseif (GETPOSTISSET('realpmp_'.$lineid)) {
+					// Only the PMP was changed: keep the quantity, another user may have saved it meanwhile.
+					$result = $inventoryline->fetch($lineid);
+					if ($result > 0) {
 						$inventoryline->pmp_real = price2num(GETPOST('realpmp_'.$lineid, 'alpha'), 'MS');
 						$inventoryline->pmp_expected = price2num(GETPOST('expectedpmp_'.$lineid, 'alpha'), 'MS');
 						$resultupdate = $inventoryline->update($user);
@@ -384,6 +438,7 @@ if (empty($reshook)) {
 
 		if (!$error) {
 			$db->commit();
+			$inventorylinessaved = true;
 		} else {
 			$db->rollback();
 		}
@@ -413,7 +468,7 @@ if (empty($reshook)) {
 	$trackid='stockinv'.$object->id;
 	include DOL_DOCUMENT_ROOT.'/core/actions_sendmails.inc.php';*/
 
-	if (GETPOST('addline', 'alpha')) {
+	if (GETPOST('addline', 'alpha') && $permissiontoupdatestock && ($object->status == $object::STATUS_DRAFT || $object->status == $object::STATUS_VALIDATED)) {
 		$qty = (GETPOST('qtytoadd') != '' ? ((float) price2num(GETPOST('qtytoadd'), 'MS')) : null);
 		if ($fk_warehouse <= 0) {
 			$error++;
@@ -634,8 +689,6 @@ print '<input type="hidden" name="action" value="updateinventorylines">';
 print '<input type="hidden" name="id" value="'.$object->id.'">';
 print '<input type="hidden" name="sortfield" value="' . $sortfield . '">';
 print '<input type="hidden" name="sortorder" value="' . $sortorder . '">';
-// Keep the same limit as the displayed page, otherwise the save reads a different page slice
-// (plimit($limit, $offset)) than the one shown and quantities of the extra rows are lost (#35207).
 print '<input type="hidden" name="limit" value="' . ((int) $limit) . '">';
 if ($backtopage) {
 	print '<input type="hidden" name="backtopage" value="'.$backtopage.'">';
@@ -984,6 +1037,35 @@ print 'jQuery(document).ready(function() {
 		/* disablebuttonmakemovementandclose(); */
 		return false;	/* disable submit */
 	});
+});
+/* Only the lines changed since the database value are sent, so a save does not overwrite what another user saved meanwhile. */
+function inventoryUnchangedLineInputs() {
+	const inputs = [];
+	$("#formrecord input.realqty[type=text]").each(function () {
+		const row = $(this).closest("tr");
+		const qtyChanged = this.value !== $(this).attr("data-dbvalue");
+		const pmpChanged = row.find("input[name^=realpmp_]").filter(function () {
+			return this.value !== this.defaultValue;
+		}).length > 0;
+		if (!qtyChanged) {
+			inputs.push(this);
+		}
+		if (!qtyChanged && !pmpChanged) {
+			inputs.push(...row.find("input[name]").not(this).not(":disabled").get());
+		}
+	});
+	return $(inputs);
+}
+function inventoryChangedLinesData() {
+	return $("#formrecord").find(":input").not(inventoryUnchangedLineInputs()).serialize();
+}
+jQuery(document).ready(function() {
+	$("#formrecord").on("submit", function () {
+		inventoryUnchangedLineInputs().addClass("inventoryunchanged").prop("disabled", true);
+	});
+	$(window).on("pageshow", function () {
+		$("#formrecord input.inventoryunchanged").removeClass("inventoryunchanged").prop("disabled", false);
+	});
 });';
 print '</script>';
 
@@ -1008,7 +1090,7 @@ if ($object->status == $object::STATUS_DRAFT || $object->status == $object::STAT
 	// Expected quantity = If inventory is open: Quantity currently in stock (may change if stock movement are done during the inventory)
 	print '<td class="right">'.$form->textwithpicto($langs->trans("ExpectedQty"), $langs->trans("QtyCurrentlyKnownInStock")).'</td>';
 } else {
-	// Expected quantity = If inventory is closed: Quantity we had in stock when we start the inventory.
+	// Expected quantity = If inventory is closed: Quantity we had in stock just before closing the inventory (before its stock movements).
 	print '<td class="right">'.$form->textwithpicto($langs->trans("ExpectedQty"), $langs->trans("QtyInStockWhenInventoryWasValidated")).'</td>';
 }
 if (getDolGlobalString('INVENTORY_MANAGE_REAL_PMP')) {
@@ -1156,7 +1238,7 @@ if ($resql) {
 		}
 
 		// Expected quantity = If inventory is open: Quantity currently in stock (may change if stock movement are done during the inventory)
-		// Expected quantity = If inventory is closed: Quantity we had in stock when we start the inventory.
+		// Expected quantity = If inventory is closed: Quantity we had in stock just before closing the inventory (before its stock movements).
 		print '<td class="right expectedqty" id="id_'.$obj->rowid.'" title="Stock viewed at last update: '.$obj->qty_stock.'">';
 		$valuetoshow = $obj->qty_stock;
 		// For inventory not yet close, we overwrite with the real value in stock now
@@ -1173,7 +1255,7 @@ if ($resql) {
 
 		// Real quantity
 		if ($object->status == $object::STATUS_DRAFT || $object->status == $object::STATUS_VALIDATED) {
-			$qty_view = GETPOST("id_".$obj->rowid) && price2num(GETPOST("id_".$obj->rowid), 'MS') >= 0 ? GETPOST("id_".$obj->rowid) : $obj->qty_view;
+			$qty_view = empty($inventorylinessaved) && GETPOST("id_".$obj->rowid) && price2num(GETPOST("id_".$obj->rowid), 'MS') >= 0 ? GETPOST("id_".$obj->rowid) : $obj->qty_view;
 
 			//if (!$hasinput && $qty_view !== null && $obj->qty_stock != $qty_view) {
 			if ($qty_view != '') {
@@ -1200,7 +1282,7 @@ if ($resql) {
 				print '<a id="undochangesqty_'.$obj->rowid.'" href="#" class="undochangesqty reposition marginrightonly" title="'.dol_escape_htmltag($langs->trans("Clear")).'">';
 				print img_picto('', 'eraser', 'class="opacitymedium"');
 				print '</a>';
-				print '<input type="text" class="maxwidth50 right realqty" name="id_'.$obj->rowid.'" id="id_'.$obj->rowid.'_input" value="'.$qty_view.'">';
+				print '<input type="text" class="maxwidth50 right realqty" name="id_'.$obj->rowid.'" id="id_'.$obj->rowid.'_input" value="'.$qty_view.'" data-dbvalue="'.dolPrintHTMLForAttribute((string) $obj->qty_view).'">';
 				print '</td>';
 
 				//PMP Real
@@ -1224,7 +1306,7 @@ if ($resql) {
 				print '<a id="undochangesqty_'.$obj->rowid.'" href="#" class="undochangesqty reposition marginrightonly" title="'.dol_escape_htmltag($langs->trans("Clear")).'">';
 				print img_picto('', 'eraser', 'class="opacitymedium"');
 				print '</a>';
-				print '<input type="text" class="maxwidth50 right realqty" name="id_'.$obj->rowid.'" id="id_'.$obj->rowid.'_input" value="'.$qty_view.'">';
+				print '<input type="text" class="maxwidth50 right realqty" name="id_'.$obj->rowid.'" id="id_'.$obj->rowid.'_input" value="'.$qty_view.'" data-dbvalue="'.dolPrintHTMLForAttribute((string) $obj->qty_view).'">';
 				print '</td>';
 			}
 
@@ -1335,7 +1417,7 @@ print '<script type="text/javascript">
    							var actionURL = "'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&page='.($page).$paramwithsearch.'";
    							$.ajax({
       					 	url: actionURL,
-        					data: form.serialize(),
+        					data: inventoryChangedLinesData(),
         					cache: false,
         					success: function(result){
            				 	window.location.href = "'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&page='.($page + 1).$paramwithsearch.'";
@@ -1349,7 +1431,7 @@ print '<script type="text/javascript">
    							var actionURL = "'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&page='.($page).$paramwithsearch.'";
    							$.ajax({
       					 	url: actionURL,
-        					data: form.serialize(),
+        					data: inventoryChangedLinesData(),
         					cache: false,
         					success: function(result){
            				 	window.location.href = "'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&page='.($page - 1).$paramwithsearch.'";
@@ -1363,7 +1445,7 @@ print '<script type="text/javascript">
    							$.ajax({
       					 	url: actionURL,
         					type: "POST",
-        					data: form.serialize(),
+        					data: inventoryChangedLinesData(),
         					cache: false,
         					success: function(result){
            				 	window.location.href = "'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&page='.($page).$paramwithsearch.'&action=record&token='.newToken().'";

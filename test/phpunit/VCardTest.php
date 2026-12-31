@@ -115,6 +115,25 @@ class VCardTest extends CommonClassTest
 	}
 
 	/**
+	 * testPhoneNumber: a phone number is written as text, without the "tel:" that some readers keep into the number
+	 *
+	 * @return  void
+	 */
+	public function testPhoneNumber()
+	{
+		$v = new vCard();
+		$v->setPhoneNumber("01 02.03 04 05", "TYPE=WORK;VOICE");
+		$v->setPhoneNumber("+33 (6) 01 02 03 04", "TYPE=CELL,VOICE");
+		$v->setPhoneNumber("0102030405,12;3", "TYPE=HOME");
+		$text = $v->getVCard();
+
+		$this->assertStringContainsString("TEL;TYPE=WORK,VOICE:0102030405\r\n", $text);
+		$this->assertStringContainsString("TEL;TYPE=CELL,VOICE:+33601020304\r\n", $text);
+		$this->assertStringContainsString("TEL;TYPE=HOME:0102030405\\,12\\;3\r\n", $text);
+		$this->assertStringNotContainsString('tel:', $text);
+	}
+
+	/**
 	 * testEmptyValues: an empty value does not write an empty property
 	 *
 	 * @return  void

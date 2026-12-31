@@ -170,7 +170,7 @@ abstract class DolibarrTriggers
 	/**
 	 * setErrorsFromObject
 	 *
-	 * @param	CommonObject|BlockedLog	$object		Object
+	 * @param	CommonObject|BlockedLog|BlockedLogCert	$object		Object
 	 * @return	void
 	 */
 	public function setErrorsFromObject($object)

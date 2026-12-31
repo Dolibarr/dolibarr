@@ -359,7 +359,7 @@ class Project extends CommonObject
 		'model_pdf' => array('type' => 'varchar(255)', 'label' => 'ModelPdf', 'enabled' => 1, 'visible' => 0, 'position' => 95),
 		'date_close' => array('type' => 'datetime', 'label' => 'DateClosing', 'enabled' => 1, 'visible' => 0, 'position' => 105),
 		'fk_user_close' => array('type' => 'integer:User:user/class/user.class.php', 'label' => 'UserClosing', 'enabled' => 1, 'visible' => 0, 'position' => 110),
-		'opp_amount' => array('type' => 'double(24,8)', 'label' => 'OpportunityAmountShort', 'enabled' => 1, 'visible' => 'getDolGlobalString("PROJECT_USE_OPPORTUNITIES")', 'position' => 115),
+		'opp_amount' => array('type' => 'double(24,8)', 'label' => 'OpportunityAmountShort', 'enabled' => 1, 'visible' => 'getDolGlobalString("PROJECT_USE_OPPORTUNITIES")', 'position' => 115, 'isameasure' => 1),
 		'budget_amount' => array('type' => 'double(24,8)', 'label' => 'Budget', 'enabled' => 1, 'visible' => -1, 'position' => 119),
 		'usage_opportunity' => array('type' => 'integer', 'label' => 'UsageOpportunity', 'enabled' => 1, 'visible' => -1, 'position' => 130),
 		'usage_task' => array('type' => 'integer', 'label' => 'UsageTasks', 'enabled' => 1, 'visible' => -1, 'position' => 135),
@@ -874,7 +874,7 @@ class Project extends CommonObject
 	{
 		// phpcs:enable
 
-		global $hookmanager;
+		global $hookmanager, $user;
 
 		$elements = array();
 
@@ -886,6 +886,7 @@ class Project extends CommonObject
 
 		if ($type == 'agenda') {
 			$sql = "SELECT id as rowid FROM ".MAIN_DB_PREFIX."actioncomm WHERE fk_project IN (".$this->db->sanitize((string) $ids).") AND entity IN (".getEntity('agenda').")";
+			$sql .= getSqlFilterEventsOfExternalUser($user);	// External users: only events they can see
 		} elseif ($type == 'expensereport') {
 			$sql = "SELECT ed.rowid FROM ".MAIN_DB_PREFIX."expensereport as e, ".MAIN_DB_PREFIX."expensereport_det as ed WHERE e.rowid = ed.fk_expensereport AND e.entity IN (".getEntity('expensereport').") AND ed.fk_projet IN (".$this->db->sanitize((string) $ids).")";
 		} elseif ($type == 'project_task') {
@@ -1393,7 +1394,7 @@ class Project extends CommonObject
 			$datas['picto'] .= ' '.$this->getLibStatut(5);
 		}
 		$datas['ref'] = (isset($datas['picto']) ? '<br>' : '').'<b>'.$langs->trans('Ref').': </b>'.$this->ref; // The space must be after the : to not being explode when showing the title in img_picto
-		$datas['label'] = '<br><b>'.$langs->trans('Label').': </b>'.$this->title; // The space must be after the : to not being explode when showing the title in img_picto
+		$datas['label'] = '<br><b>'.$langs->trans('Label').': </b>'.dol_escape_htmltag((string) $this->title); // The space must be after the : to not being explode when showing the title in img_picto
 		if (isset($this->public)) {
 			$datas['visibility'] = '<br><b>'.$langs->trans("Visibility").":</b> ";
 			$datas['visibility'] .= ($this->public ? img_picto($langs->trans('SharedProject'), 'world', 'class="pictofixedwidth"').$langs->trans("SharedProject") : img_picto($langs->trans('PrivateProject'), 'private', 'class="pictofixedwidth"').$langs->trans("PrivateProject"));
@@ -1586,7 +1587,7 @@ class Project extends CommonObject
 		}
 		$result .= $linkend;
 		if ($withpicto != 2) {
-			$result .= (($addlabel > 0 && $this->title) ? '<span class="opacitymedium">'.$sep.dol_trunc($this->title, ($addlabel > 1 ? $addlabel : 0)).'</span>' : '');
+			$result .= (($addlabel > 0 && $this->title) ? '<span class="opacitymedium">'.$sep.dol_escape_htmltag(dol_trunc($this->title, ($addlabel > 1 ? $addlabel : 0))).'</span>' : '');
 		}
 
 		if ($addlinktonotes) {
@@ -1594,7 +1595,7 @@ class Project extends CommonObject
 			if ($txttoshow) {
 				$notetoshow = $langs->trans("ViewPrivateNote").':<br>'.dol_string_nohtmltag($txttoshow, 1);
 				$result .= ' <span class="note inline-block">';
-				$result .= '<a href="'.DOL_URL_ROOT.'/projet/note.php?id='.$this->id.'" class="classfortooltip" title="'.dol_escape_htmltag($notetoshow).'">';
+				$result .= '<a href="'.dolBuildUrl(DOL_URL_ROOT.'/core/note.php', ['element' => 'projet', 'id' => $this->id]).'" class="classfortooltip" title="'.dol_escape_htmltag($notetoshow).'">';
 				$result .= img_picto('', 'note');
 				$result .= '</a>';
 				$result .= '</span>';
@@ -2308,8 +2309,13 @@ class Project extends CommonObject
 		$sql .= " WHERE ptt.fk_element = pt.rowid";
 		$sql .= " AND ptt.elementtype = 'task'";
 		$sql .= " AND pt.fk_projet = ".((int) $this->id);
+		// Do not use dol_time_plus_duree($datestart, 1, 'm') - 1: it adds the month in UTC, so the last day
+		// of the month is lost when the server TZ is ahead of UTC (e.g. July in Europe/Berlin).
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
+		$tmpdatestart = dol_getdate($datestart);
+		$tmpmonthend = dol_get_last_day($tmpdatestart['year'], $tmpdatestart['mon']);
 		$sql .= " AND (ptt.element_date >= '".$this->db->idate($datestart)."' ";
-		$sql .= " AND ptt.element_date <= '".$this->db->idate(dol_time_plus_duree($datestart, 1, 'm') - 1)."')";
+		$sql .= " AND ptt.element_date <= '".$this->db->idate($tmpmonthend)."')";
 		if ($taskid) {
 			$sql .= " AND ptt.fk_element=".((int) $taskid);
 		}

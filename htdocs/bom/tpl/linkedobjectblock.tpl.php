@@ -47,7 +47,7 @@ if (empty($conf) || !is_object($conf)) {
 print "<!-- BEGIN PHP TEMPLATE bom/tpl/linkedobjectblock.tpl.php -->\n";
 
 // Load translation files required by the page
-$langs->load("bom");
+$langs->load("mrp");
 
 $linkedObjectBlock = dol_sort_array($linkedObjectBlock, 'date,ref', 'desc', 0, 0, 1);
 '@phan-var-force BOM[] $linkedObjectBlock';  // Type after dol_sort_array which looses typing
@@ -69,9 +69,9 @@ foreach ($linkedObjectBlock as $key => $objectlink) {
 	}
 	echo $langs->trans("Bom");
 	echo '</td>';
-	echo '<td class="linkedcol-name tdoverflowmax150" >'.$objectlink->getNomUrl(1).'</td>';
+	echo '<td class="linkedcol-name tdoverflowmax125" >'.$objectlink->getNomUrl(1).'</td>';
 
-	echo '<td class="linkedcol-ref tdoverflowmax150">';
+	echo '<td class="linkedcol-ref tdoverflowmax125">';
 	$result = $product_static->fetch($objectlink->fk_product);
 	if ($result < 0) {
 		setEventMessage($product_static->error, 'errors');

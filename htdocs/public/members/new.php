@@ -380,6 +380,10 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 		$error++;
 		$langs->load("errors");
 		$errmsg .= $langs->trans("ErrorBadEMail", $email);
+	} elseif ($email && isValidEmail($email) && isValidMXRecord($email) === 0) {
+		$error++;
+		$langs->load("errors");
+		$errmsg .= $langs->trans("ErrorBadMXDomain", $email);
 	}
 	$birthday = dol_mktime(GETPOSTINT("birthhour"), GETPOSTINT("birthmin"), GETPOSTINT("birthsec"), GETPOSTINT("birthmonth"), GETPOSTINT("birthday"), GETPOSTINT("birthyear"));
 	if (GETPOST("birthmonth") && empty($birthday)) {
@@ -554,7 +558,7 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 					}
 
 					$to = $adh->makeSubstitution(getDolGlobalString('MAIN_INFO_SOCIETE_MAIL'));
-					$email_from = getDolGlobalString('ADHERENT_MAIL_FROM', $conf->email_from);
+					$email_from = getDolGlobalString('ADHERENT_MAIL_FROM', getDolGlobalString('MAIN_MAIL_EMAIL_FROM', $conf->email_from));
 					$mailfile = new CMailFile(
 						'['.$appli.'] ' . getDolGlobalString('ADHERENT_AUTOREGISTER_NOTIF_MAIL_SUBJECT'),
 						$to,

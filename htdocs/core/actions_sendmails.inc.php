@@ -53,6 +53,13 @@
 
 
 /*
+ * Select a template in email form
+ */
+if (GETPOST('modelselected', 'alpha')) {
+	$action = 'presend';
+}
+
+/*
  * Add file in email form
  */
 if (GETPOST('addfile', 'alpha')) {
@@ -110,13 +117,22 @@ if (GETPOST('removeAll', 'alpha')) {
 	$formmail = new FormMail($db);
 	$formmail->trackid = $trackid;
 
+	// Set tmp user directory
+	$vardir = $conf->user->dir_output."/".$user->id;
+	$upload_dir_tmp = $vardir.'/temp';
+
 	foreach ($listofpaths as $key => $value) {
 		$pathtodelete = $value;
 		$filetodelete = $listofnames[$key];
-		$result = dol_delete_file($pathtodelete, 1); // Delete uploaded Files
 
-		$langs->load("other");
-		setEventMessages($langs->trans("FileWasRemoved", $filetodelete), null, 'mesgs');
+		// Delete only files that was uploaded from the email form (files into the user temp directory),
+		// so a path recorded into the session with a forged value can't delete an arbitrary file
+		if (strpos($pathtodelete, $upload_dir_tmp.'/') === 0) {
+			$result = dol_delete_file($pathtodelete, 1); // Delete uploaded Files
+
+			$langs->load("other");
+			setEventMessages($langs->trans("FileWasRemoved", $filetodelete), null, 'mesgs');
+		}
 
 		$formmail->remove_attached_files($key); // Update Session
 	}
@@ -257,6 +273,10 @@ if (($action == 'send' || $action == 'relance') && !GETPOST('addfile') && !GETPO
 						$thirdparty->fetch($contact->socid);
 						$tmparray[] = $thirdparty->contact_get_property((int) $val, 'email');
 						$sendtoid[] = ((int) $val);
+					} elseif ($ret > 0) {
+						// A contact of a project without thirdparty may have no thirdparty either: it is still a recipient
+						$tmparray[] = dol_string_nospecial($contact->getFullName($langs), ' ', array(",")).' <'.$contact->email.'>';
+						$sendtoid[] = ((int) $val);
 					}
 				} elseif (is_numeric($val) && $val > 0) {	// $val is the Id of a contact
 					$tmparray[] = $thirdparty->contact_get_property((int) $val, 'email');
@@ -303,7 +323,8 @@ if (($action == 'send' || $action == 'relance') && !GETPOST('addfile') && !GETPO
 					$tmparray[] = dol_string_nospecial((string) $contact->name, ' ', array(",")).' <'.$contact->email.'>';
 					//$sendtoid[] = $contact->id;  TODO Add also id of contact in CC ?
 				} elseif (is_numeric($val) && $val > 0) {	// $val is the Id of a contact
-					$tmparray[] = $thirdparty->contact_get_property((int) $val, 'email');
+					// A project without thirdparty has no $thirdparty: contact_get_property() only reads the contact
+					$tmparray[] = (is_object($thirdparty) ? $thirdparty : new Societe($db))->contact_get_property((int) $val, 'email');
 					//$sendtoid[] = ((int) $val);  TODO Add also id of contact in CC ?
 				} elseif ($val !== '') {	// $val is a free-typed "Name <email>" or "email" tag
 					$tmparray[] = sanitizeVal($val, 'alphawithlgt');

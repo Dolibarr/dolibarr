@@ -42,7 +42,7 @@ require_once __DIR__.'/class/triggerhistory.class.php';
 
 
 // Load translation files required by the page
-$langs->loadLangs(array("webhook@webhook", "other", "admin"));
+$langs->loadLangs(array("other", "admin"));
 
 // Get parameters
 $action = GETPOST('action', 'aZ09') ? GETPOST('action', 'aZ09') : 'view'; // The action 'create'/'add', 'edit'/'update', 'view', ...
@@ -267,6 +267,9 @@ if ($object->ismultientitymanaged == 1) {
 	$sql .= " WHERE t.entity IN (".getEntity($object->element, (GETPOSTINT('search_current_entity') ? 0 : 1)).")";
 } else {
 	$sql .= " WHERE 1 = 1";
+}
+if (isModEnabled('multicompany')) {	// The history has no entity, it follows the entity of its target
+	$sql .= " AND EXISTS (SELECT wt.rowid FROM ".MAIN_DB_PREFIX."webhook_target as wt WHERE wt.rowid = t.fk_target AND wt.entity IN (".getEntity('target')."))";
 }
 foreach ($search as $key => $val) {
 	if (array_key_exists($key, $object->fields)) {

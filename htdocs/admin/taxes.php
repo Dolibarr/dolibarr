@@ -45,7 +45,7 @@ if (isModEnabled('accounting')) {
 }
 
 // Load translation files required by the page
-$langs->loadLangs(array('admin', 'objects', 'companies', 'products'));
+$langs->loadLangs(array('admin', 'companies', 'products'));
 
 if (!$user->admin) {
 	accessforbidden();
@@ -180,6 +180,8 @@ if (empty($mysoc->tva_assuj)) {
 	print '<input type="hidden" name="token" value="'.newToken().'">';
 	print '<input type="hidden" name="action" value="update">';
 
+	print '<br>';
+
 	print '<div class="div-table-responsive-no-min">'; // You can use div-table-responsive-no-min if you don't need reserved height for your table
 	print '<table class="noborder centpercent">';
 	print '<tr class="liste_titre"><td class="titlefield">'.$langs->trans("Parameters").'</td><td></td></tr>';
@@ -239,18 +241,27 @@ if (empty($mysoc->tva_assuj)) {
 	print "</table>\n";
 	print '</div>';
 
+	print '<br>';
+
+	print '<div class="center">';
+	print '<input type="submit" class="button button-edit" name="Button" value="'.$langs->trans("Modify").'">';
+	print '<br><br>';
+	print '</div>';
+
+	print '</form>';
+
 
 	print '<br>';
-	print load_fiche_titre('', '', '', 0, '', '', '-> '.$langs->trans("SummaryOfVatExigibilityUsedByDefault"));
+	print load_fiche_titre('-> '.$langs->trans("SummaryOfVatExigibilityUsedByDefault"), '', '');
 	//print ' ('.$langs->trans("CanBeChangedWhenMakingInvoice").')';
 
 
 	print '<div class="div-table-responsive-no-min">'; // You can use div-table-responsive-no-min if you don't need reserved height for your table
 	print '<table class="noborder centpercent">';
-	print '<tr class="oddeven"><td class="titlefield">&nbsp;</td><td>'.$langs->trans("Buy").'</td><td>'.$langs->trans("Sell").'</td></tr>';
+	print '<tr class="oddeven"><td class="titlefield">&nbsp;</td><td>'.img_picto('', 'supplier_invoice', 'class="pictofixedwidth"').$langs->trans("Buy").'</td><td>'.img_picto('', 'bill', 'class="pictofixedwidth"').$langs->trans("Sell").'</td></tr>';
 
 	// Products
-	print '<tr class="oddeven"><td>'.$langs->trans("Product").'</td>';
+	print '<tr class="oddeven"><td>'.img_picto('', 'product', 'class="pictofixedwidth"').$langs->trans("Product").'</td>';
 	print '<td>';
 	if (getDolGlobalString('TAX_MODE_BUY_PRODUCT') == 'payment') {
 		print $langs->trans("OnPayment");
@@ -271,7 +282,7 @@ if (empty($mysoc->tva_assuj)) {
 	print '</td></tr>';
 
 	// Services
-	print '<tr class="oddeven"><td>'.$langs->trans("Services").'</td>';
+	print '<tr class="oddeven"><td>'.img_picto('', 'service', 'class="pictofixedwidth"').$langs->trans("Services").'</td>';
 	print '<td>';
 	if (getDolGlobalString('TAX_MODE_BUY_SERVICE') == 'payment') {
 		print $langs->trans("OnPayment");
@@ -298,19 +309,12 @@ if (empty($mysoc->tva_assuj)) {
 print "<br>\n";
 
 
-print '<div class="center">';
-print '<input type="submit" class="button button-edit" name="Button"value="'.$langs->trans("Modify").'">';
-print '<br><br>';
-print '</div>';
-
-print '</form>';
 
 
-print '<br>';
 
 if (isModEnabled('accounting')) {
 	$langs->load("accountancy");
-	print '<br><br><span class="opacitymedium">'.$langs->trans("AccountingAccountForSalesTaxAreDefinedInto", $langs->transnoentitiesnoconv("MenuAccountancy"), $langs->transnoentitiesnoconv("Setup")).'</span>';
+	print '<div class="info">'.$langs->trans("AccountingAccountForSalesTaxAreDefinedInto", $langs->transnoentitiesnoconv("MenuAccountancy"), $langs->transnoentitiesnoconv("Setup")).'</div>';
 }
 
 // End of page

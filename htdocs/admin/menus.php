@@ -77,6 +77,13 @@ if ($action == 'update' && !$cancel) {
 
 	dolibarr_set_const($db, "MAIN_MENUFRONT_STANDARD", GETPOST('MAIN_MENUFRONT_STANDARD', 'alpha'), 'chaine', 0, '', $conf->entity);
 
+	if (GETPOSTISSET('MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER')) {
+		$menudisplaymode = GETPOSTINT('MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER');
+		if (in_array($menudisplaymode, array(0, 1, 2), true)) {
+			dolibarr_set_const($db, "MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER", $menudisplaymode, 'chaine', 0, '', $conf->entity);
+		}
+	}
+
 	// Define list of menu handlers to initialize
 	$listofmenuhandler = array();
 	$listofmenuhandler[preg_replace('/(_backoffice|_frontoffice|_menu)?\.php/i', '', GETPOST('MAIN_MENU_STANDARD', 'alpha'))] = 1;
@@ -177,6 +184,18 @@ $formadmin->select_menu(getDolGlobalString('MAIN_MENU_STANDARD_FORCED', getDolGl
 print '</td>';
 print '<td>';
 $formadmin->select_menu(getDolGlobalString('MAIN_MENUFRONT_STANDARD_FORCED', getDolGlobalString('MAIN_MENUFRONT_STANDARD')), 'MAIN_MENUFRONT_STANDARD', $dirstandard, !getDolGlobalString('MAIN_MENUFRONT_STANDARD_FORCED') ? '' : ' disabled');
+print '</td>';
+print '</tr>';
+
+// Option to choose how entries of menu level 2 are expanded
+print '<tr class="oddeven"><td>'.$form->textwithpicto($langs->trans("MenuExpandLeftLevel2OnHover"), $langs->trans("MenuExpandLeftLevel2OnHoverDesc")).'</td>';
+print '<td colspan="2" class="left">';
+$menudisplaymodeoptions = array(
+	1 => $langs->trans("MenuExpandLeftLevel2OnHoverLegacy"),
+	0 => $langs->trans("MenuExpandLeftLevel2OnHoverAutoCollapse"),
+	2 => $langs->trans("MenuExpandLeftLevel2OnHoverClick"),
+);
+print $form->selectarray('MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER', $menudisplaymodeoptions, getDolGlobalInt('MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER', 0), 0, 0, 0, '', 0, 0, 0, '', 'minwidth300');
 print '</td>';
 print '</tr>';
 

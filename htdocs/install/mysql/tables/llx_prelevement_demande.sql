@@ -31,7 +31,7 @@ create table llx_prelevement_demande
   multicurrency_code  varchar(3),
   multicurrency_amount double(24,8),
   date_demande        datetime NOT NULL,
-  traite              smallint DEFAULT 0,		-- 1 means a file for direct-debit or credit-transfer has been created and is in process or finished. Note: can be detected by fk_prelevement_bons IS NOT NULL too.
+  traite              smallint DEFAULT 0,		-- 1 means a file for direct-debit or credit-transfer has been created and is in process or finished. Note: can be detected by fk_prelevement_bons IS NOT NULL too. For a card payment request (type empty or card), 1 means the payment was confirmed by the Stripe webhook.
   date_traite         datetime,
   fk_prelevement_bons integer,
   fk_user_demande     integer NOT NULL,

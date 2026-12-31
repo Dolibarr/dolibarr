@@ -66,6 +66,9 @@ $hookmanager->initHooks(array('contractcontactcard', 'globalcard'));
 
 $permissiontoadd   = $user->hasRight('contrat', 'creer');     //  Used by the include of actions_addupdatedelete.inc.php and actions_lineupdown.inc.php
 
+if ($id > 0 || !empty($ref)) {	// Load the object before the check, otherwise the check runs on an empty id
+	$object->fetch($id, $ref);
+}
 $result = restrictedArea($user, 'contrat', $object->id);
 
 
@@ -216,7 +219,7 @@ if ($id > 0 || !empty($ref)) {
 
 
 		// Third-party discount info
-		print '<tr><td class="titlefield">'.$langs->trans('Discount').'</td><td colspan="3">';
+		print '<tr><td class="titlefield">'.$langs->trans('Discount').'</td><td>';
 		if ($object->thirdparty->remise_percent) {
 			print $langs->trans("CompanyHasRelativeDiscount", $object->thirdparty->remise_percent);
 		} else {

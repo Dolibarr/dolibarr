@@ -525,23 +525,23 @@ class Utils
 				// TODO Add a pipe into script to decrypt dolCrypted values
 
 				if ($compression == 'none') {
-					$fullcommandclear .= ' | grep -v "Warning: Using a password on the command line interface can be insecure." > "'.dol_sanitizePathName($outputfile).'"';
-					$fullcommandcrypted .= ' | grep -v "Warning: Using a password on the command line interface can be insecure." > "'.dol_sanitizePathName($outputfile).'"';
+					$fullcommandclear .= ' | grep -v -e "Warning: Using a password on the command line interface can be insecure." -e "^[^\']*: Deprecated program name" > "'.dol_sanitizePathName($outputfile).'"';
+					$fullcommandcrypted .= ' | grep -v -e "Warning: Using a password on the command line interface can be insecure." -e "^[^\']*: Deprecated program name" > "'.dol_sanitizePathName($outputfile).'"';
 					$handle = 1;
 				} elseif ($compression == 'gz') {
-					$fullcommandclear .= ' | grep -v "Warning: Using a password on the command line interface can be insecure." | gzip > "'.dol_sanitizePathName($outputfile).'"';
-					$fullcommandcrypted .= ' | grep -v "Warning: Using a password on the command line interface can be insecure." | gzip > "'.dol_sanitizePathName($outputfile).'"';
-					$paramcrypted .= ' | grep -v "Warning: Using a password on the command line interface can be insecure." | gzip';
+					$fullcommandclear .= ' | grep -v -e "Warning: Using a password on the command line interface can be insecure." -e "^[^\']*: Deprecated program name" | gzip > "'.dol_sanitizePathName($outputfile).'"';
+					$fullcommandcrypted .= ' | grep -v -e "Warning: Using a password on the command line interface can be insecure." -e "^[^\']*: Deprecated program name" | gzip > "'.dol_sanitizePathName($outputfile).'"';
+					$paramcrypted .= ' | grep -v -e "Warning: Using a password on the command line interface can be insecure." -e "^[^\']*: Deprecated program name" | gzip';
 					$handle = 1;
 				} elseif ($compression == 'bz') {
-					$fullcommandclear .= ' | grep -v "Warning: Using a password on the command line interface can be insecure." | bzip2 > "'.dol_sanitizePathName($outputfile).'"';
-					$fullcommandcrypted .= ' | grep -v "Warning: Using a password on the command line interface can be insecure." | bzip2 > "'.dol_sanitizePathName($outputfile).'"';
-					$paramcrypted .= ' | grep -v "Warning: Using a password on the command line interface can be insecure." | bzip2';
+					$fullcommandclear .= ' | grep -v -e "Warning: Using a password on the command line interface can be insecure." -e "^[^\']*: Deprecated program name" | bzip2 > "'.dol_sanitizePathName($outputfile).'"';
+					$fullcommandcrypted .= ' | grep -v -e "Warning: Using a password on the command line interface can be insecure." -e "^[^\']*: Deprecated program name" | bzip2 > "'.dol_sanitizePathName($outputfile).'"';
+					$paramcrypted .= ' | grep -v -e "Warning: Using a password on the command line interface can be insecure." -e "^[^\']*: Deprecated program name" | bzip2';
 					$handle = 1;
 				} elseif ($compression == 'zstd') {
-					$fullcommandclear .= ' | grep -v "Warning: Using a password on the command line interface can be insecure." | zstd > "'.dol_sanitizePathName($outputfile).'"';
-					$fullcommandcrypted .= ' | grep -v "Warning: Using a password on the command line interface can be insecure." | zstd > "'.dol_sanitizePathName($outputfile).'"';
-					$paramcrypted .= ' | grep -v "Warning: Using a password on the command line interface can be insecure." | zstd';
+					$fullcommandclear .= ' | grep -v -e "Warning: Using a password on the command line interface can be insecure." -e "^[^\']*: Deprecated program name" | zstd > "'.dol_sanitizePathName($outputfile).'"';
+					$fullcommandcrypted .= ' | grep -v -e "Warning: Using a password on the command line interface can be insecure." -e "^[^\']*: Deprecated program name" | zstd > "'.dol_sanitizePathName($outputfile).'"';
+					$paramcrypted .= ' | grep -v -e "Warning: Using a password on the command line interface can be insecure." -e "^[^\']*: Deprecated program name" | zstd';
 					$handle = 1;
 				}
 			}
@@ -566,17 +566,22 @@ class Utils
 
 
 				if ($execmethod == 1) {
-					$output_arr = array();
-					$retval = null;
-
-					exec($fullcommandclear, $output_arr, $retval);  // @phan-suppress-current-line PhanPluginConstantVariableNull
+					$started = self::runCliCommand($fullcommandclear, 1);
+					$output_arr = $started['output'];
+					$retval = $started['result'];
 					// TODO Replace this exec with Utils->executeCLI() function.
 					// We must check that the case for $lowmemorydump works too...
 					//$utils = new Utils($db);
 					//$outputfile = $conf->admin->dir_temp.'/dump.tmp';
 					//$utils->executeCLI($fullcommandclear, $outputfile, 0);
 
-					if ($retval != 0) {
+					if ($started['error'] !== '') {
+						// The command was never started: say why, "Error -1" explains nothing.
+						$langs->load("errors");
+						dol_syslog("Datadump command could not be started: ".$started['error'], LOG_ERR);
+						$errormsg = $started['error'];
+						$ok = 0;
+					} elseif ($retval != 0) {
 						$langs->load("errors");
 						dol_syslog("Datadump retval after exec=".$retval, LOG_ERR);
 						$errormsg = 'Error '.$retval;
@@ -587,6 +592,10 @@ class Utils
 							foreach ($output_arr as $key => $read) {
 								$i++; // output line number
 								if ($i == 1 && preg_match('/Warning.*Using a password/i', $read)) {
+									continue;
+								}
+								// MariaDB 11.x writes "mysqldump: Deprecated program name..." on stderr when the dump command is called with its old name
+								if ($i <= 2 && preg_match('/: Deprecated program name/i', $read)) {
 									continue;
 								}
 								// Now check into the result file, that the file end with "-- Dump completed"
@@ -619,6 +628,10 @@ class Utils
 							$read = fgets($handlein);
 							// Exclude warning line we don't want
 							if ($i == 1 && preg_match('/Warning.*Using a password/i', $read)) {
+								continue;
+							}
+							// MariaDB 11.x writes "mysqldump: Deprecated program name..." on stderr when the dump command is called with its old name
+							if ($i <= 2 && preg_match('/: Deprecated program name/i', $read)) {
 								continue;
 							}
 							fwrite($handle, $read);
@@ -837,9 +850,11 @@ class Utils
 	 * @param	int<0,1>	$noescapecommand	1=Do not escape command. Warning: Using this parameter needs you already have sanitized the $command parameter. If not, it will lead to security vulnerability.
 	 * 											This parameter is provided for backward compatibility with external modules. Always use 0 in core.
 	 * @param	?string		$redirectionfileerr	If defined, a redirection of error is added to this file instead of to channel 1.
+	 * @param	string|string[]	$sensitivevalues	Value or array of values (password, token...) included into the command, to hide in the logs.
+	 *                                              The caller must provide it if the command contains a secret. The returned result, output and error are not modified.
 	 * @return	array{result:int,output:string,error:string}	array('result'=>...,'output'=>...,'error'=>...). result = 0 means OK.
 	 */
-	public function executeCLI($command, $outputfile, $execmethod = 0, $redirectionfile = null, $noescapecommand = 0, $redirectionfileerr = null)
+	public function executeCLI($command, $outputfile, $execmethod = 0, $redirectionfile = null, $noescapecommand = 0, $redirectionfileerr = null, $sensitivevalues = array())
 	{
 		global $langs;
 
@@ -889,23 +904,29 @@ class Utils
 			$execmethod = 1;
 		}
 		//$execmethod=1;
-		dol_syslog("Utils::executeCLI execmethod=".$execmethod." command=".$command, LOG_DEBUG);
+		dol_syslog("Utils::executeCLI execmethod=".$execmethod." command=".self::hideSensitiveValues($command, $sensitivevalues), LOG_DEBUG);
 		$output_arr = array();
 
 		if ($execmethod == 1) {
-			$retval = null;
-			exec($command, $output_arr, $retval);  // @phan-suppress-current-line PhanPluginConstantVariableNull
-			$result = $retval;
-			if ($retval != 0) {
+			$started = self::runCliCommand($command, 1);
+			$output_arr = $started['output'];
+			// runCliCommand() returns no status when the command never started; -1 is what this method has
+			// always reported in that case, and what the callers test against.
+			$result = ($started['result'] === null ? -1 : $started['result']);
+			if ($started['error'] !== '') {
 				$langs->load("errors");
-				dol_syslog("Utils::executeCLI retval after exec=".$retval, LOG_ERR);
-				$error = 'Error '.$retval;
+				dol_syslog("Utils::executeCLI command could not be started: ".$started['error'], LOG_ERR);
+				$error = $started['error'];
+			} elseif ($result != 0) {
+				$langs->load("errors");
+				dol_syslog("Utils::executeCLI retval after exec=".$result, LOG_ERR);
+				$error = 'Error '.$result;
 			}
 		}
 		if ($execmethod == 2) {	// With this method, there is no way to get the return code, only output
 			$handle = fopen($outputfile, 'w+b');
 			if ($handle) {
-				dol_syslog("Utils::executeCLI run command ".$command);
+				dol_syslog("Utils::executeCLI run command ".self::hideSensitiveValues($command, $sensitivevalues));
 				$handlein = popen($command, 'r');
 				while (!feof($handlein)) {
 					$read = fgets($handlein);
@@ -929,6 +950,152 @@ class Utils
 
 		return array('result' => $result, 'output' => $output, 'error' => $error);
 	}
+
+	/**
+	 * Replace the sensitive values (password, token...) found into a text, like a command line to log, with '*****'.
+	 * The forms escaped by escapeshellarg() and escapeshellcmd() are replaced too, as they are the ones found into a command line.
+	 * Note: a very short value may also hide other parts of the text.
+	 *
+	 * @param	string			$text				Text to clean
+	 * @param	string|string[]	$sensitivevalues	Value or array of values to hide. Empty values are ignored.
+	 * @return	string								Text with the sensitive values replaced
+	 */
+	public static function hideSensitiveValues($text, $sensitivevalues)
+	{
+		if (!is_array($sensitivevalues)) {
+			$sensitivevalues = array($sensitivevalues);
+		}
+
+		$search = array();
+		foreach ($sensitivevalues as $sensitivevalue) {
+			$sensitivevalue = (string) $sensitivevalue;
+			if ($sensitivevalue === '') {
+				continue;
+			}
+			$search[] = $sensitivevalue;
+			$search[] = escapeshellarg($sensitivevalue);
+			$search[] = escapeshellcmd($sensitivevalue);
+			$search[] = escapeshellcmd(escapeshellarg($sensitivevalue));
+		}
+		if (empty($search)) {
+			return $text;
+		}
+
+		// The longest forms are replaced first, so an escaped form is not left partially visible
+		$search = array_values(array_unique($search));
+		$lengths = array_map('dol_strlen', $search);
+		array_multisort($lengths, SORT_DESC, $search);
+
+		return str_replace($search, '*****', $text);
+	}
+
+	/**
+	 * Return if the PHP configuration allows a command to be started.
+	 *
+	 * This answers what php.ini can answer: whether the function used to start a command ('exec' or
+	 * 'popen') was compiled into this build and whether it is listed into 'disable_functions'.
+	 *
+	 * It does NOT prove that a command will run. A kernel security profile (AppArmor, SELinux, ...) can
+	 * refuse the execution while the function still exists and 'disable_functions' is still empty, and
+	 * that is only visible when the command is really started. Rather than starting a probe command from
+	 * every page that asks, the failure is reported where it happens: see getCommandStartupError().
+	 *
+	 * @return	bool		True if the configuration allows an OS command, false if it cannot
+	 */
+	public static function isCliExecutionConfigured()
+	{
+		$execmethod = getDolGlobalString('MAIN_EXEC_USE_POPEN');
+		if (empty($execmethod)) {
+			$execmethod = 1;
+		}
+		$function = ($execmethod == 2 ? 'popen' : 'exec');
+
+		$disabledfunctions = array_map('trim', explode(',', (string) ini_get('disable_functions')));
+		if (in_array($function, $disabledfunctions)) {
+			dol_syslog("Utils::isCliExecutionConfigured the PHP function ".$function." is listed into the parameter disable_functions", LOG_WARNING);
+			return false;
+		}
+		if (!function_exists($function)) {
+			dol_syslog("Utils::isCliExecutionConfigured the PHP function ".$function." does not exist (not compiled into this PHP build)", LOG_WARNING);
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * Return the message to show when a command could not be started.
+	 *
+	 * A command that never runs leaves no output and no return code, so the caller only sees "Error -1"
+	 * or an empty result, which tells the user nothing. The reason is one of: the function is missing or
+	 * disabled in php.ini, or the kernel refuses the execution (a security profile, or no resource left to
+	 * fork). Name them, so the administrator knows what to look at.
+	 *
+	 * @param	string	$function	Function used to start the command ('exec' or 'popen')
+	 * @param	string	$warning	The warning the call raised, when there was one
+	 * @return	string				A message to display
+	 */
+	public static function getCommandStartupError($function, $warning = '')
+	{
+		$message = "The command could not be started: ";
+		$message .= "the PHP function ".$function."() may be disabled (parameter disable_functions, or not compiled into this PHP build), ";
+		$message .= "or the execution may be refused by the system (security policy such as AppArmor or SELinux, or no resource left to start a process).";
+		if (!empty($warning)) {
+			$message .= " The system reported: ".$warning;
+		}
+
+		return $message;
+	}
+
+	/**
+	 * Run a command and return its output, its status and the reason when it could not be started.
+	 *
+	 * The warning is captured instead of being hidden by the '@' operator: on a host that refuses the
+	 * execution it is the only evidence ("Unable to fork", for example), and it belongs in the message
+	 * shown to the administrator.
+	 *
+	 * @param	string	$command	Command to run (already escaped by the caller)
+	 * @param	int		$execmethod	1 for exec(), 2 for popen()
+	 * @return	array{result: int|null, output: string[], error: string}	Status, output lines, reason
+	 */
+	public static function runCliCommand($command, $execmethod = 1)
+	{
+		$result = null;
+		$output = array();
+		$warning = '';
+
+		set_error_handler(function (int $errno, string $errstr) use (&$warning): bool {
+			$warning = $errstr;
+			return true;	// handled: this warning is the expected outcome when execution is refused
+		});
+		try {
+			if ($execmethod == 2) {
+				$handle = popen($command, 'r');
+				if (is_resource($handle)) {
+					$output = array((string) stream_get_contents($handle));
+					$result = pclose($handle);
+				}
+			} else {
+				$status = null;
+				exec($command, $output, $status);
+				$result = $status;
+			}
+		} catch (Throwable $e) {
+			$warning = $e->getMessage();
+		} finally {
+			restore_error_handler();
+		}
+
+		$error = '';
+		if ($result === null || $result === -1 || ($result != 0 && empty($output))) {
+			// No status and no output: the command was never started. Anything else is a command that ran
+			// and failed, which the caller reports with its own message.
+			$error = self::getCommandStartupError(($execmethod == 2 ? 'popen' : 'exec'), $warning);
+		}
+
+		return array('result' => $result, 'output' => $output, 'error' => $error);
+	}
+
 
 	/**
 	 * Generate documentation of a Module
@@ -1162,7 +1329,7 @@ class Utils
 			$mainlogdir = DOL_DATA_ROOT;
 			$mainlog = 'dolibarr.log';
 		} else {
-			$mainlogfull = str_replace('DOL_DATA_ROOT', DOL_DATA_ROOT, $conf->global->SYSLOG_FILE);
+			$mainlogfull = str_replace('DOL_DATA_ROOT', DOL_DATA_ROOT, getDolGlobalString('SYSLOG_FILE'));
 			$mainlogdir = dirname($mainlogfull);
 			$mainlog = basename($mainlogfull);
 		}
@@ -1594,7 +1761,7 @@ class Utils
 		}
 
 		$cron_job = new Cronjob($db);
-		$cron_job->fetchAll('DESC', 't.rowid', 100, 0, 1, [], 1);	// Fetch jobs that are currently running
+		$cron_job->fetchAll('DESC', 't.rowid', 100, 0, 1, '', 1);	// Fetch jobs that are currently running
 
 		// Iterate over all jobs in processing (this can't be this job since his state is set to 0 before)
 		foreach ($cron_job->lines as $job_line) {
@@ -1611,8 +1778,19 @@ class Utils
 				continue;
 			}
 
-			// Calling posix_kill with the 0 kill signal will return true if the process is running, false otherwise.
-			if (! posix_kill($job->pid, 0)) {
+			$is_running = false;
+			if (function_exists('posix_kill')) {
+				// Calling posix_kill with the 0 kill signal will return true if the process is running, false otherwise.
+				$is_running = posix_kill((int) $job->pid, 0);
+			} elseif (stripos(PHP_OS, 'WIN') === 0) {
+				// On Windows, use tasklist to check if the process PID is still running
+				$resultCLI = $this->executeCLI('tasklist /FI "PID eq ' . ((int) $job->pid) . '"', '');
+				if (!empty($resultCLI['output']) && stripos($resultCLI['output'], (string) ((int) $job->pid)) !== false) {
+					$is_running = true;
+				}
+			}
+
+			if (!$is_running) {
 				// Clean processing and pid values
 				$job->processing = 0;
 				$job->pid = null;

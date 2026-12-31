@@ -63,7 +63,7 @@ $search_date_endyear = GETPOSTINT('search_date_endyear');
 $search_date_start = dol_mktime(0, 0, 0, $search_date_startmonth, $search_date_startday, $search_date_startyear);
 $search_date_end = dol_mktime(23, 59, 59, $search_date_endmonth, $search_date_endday, $search_date_endyear);
 $search_company = GETPOST("search_company", 'alpha');
-$search_paymenttype = GETPOST("search_paymenttype", "intcomma");
+$search_paymenttype = GETPOST("search_paymenttype", "alpha");
 $search_account = GETPOST("search_account", 'alpha');
 $search_payment_num = GETPOST('search_payment_num', 'alpha');
 $search_amount = GETPOST("search_amount", 'alpha');
@@ -505,7 +505,7 @@ if (!empty($arrayfields['pd.amount']['checked'])) {
 // Extra fields
 include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
 // Hook fields
-$parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder);
+$parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder, 'totalarray' => &$totalarray);
 $reshook = $hookmanager->executeHooks('printFieldListTitle', $parameters); // Note that $action and $object may have been modified by hook
 print $hookmanager->resPrint;
 // Action column
@@ -537,9 +537,6 @@ while ($i < $imaxinloop) {
 
 	$companystatic->id = $obj->soc_id;
 	$companystatic->name = $obj->nom;
-
-	$company = new Societe($db);
-	$result = $company->fetch($obj->socid);
 
 	print '<tr class="oddeven">';
 	if ($conf->main_checkbox_left_column) {

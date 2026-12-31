@@ -29,7 +29,7 @@ Default branch: `develop`. Stable branches are named `NN.0` (e.g. `21.0`).
 
 - PR title/description prefixed with `FIX`, `CLOSE`, `NEW`, `UXUI`, `PERF`, `QUAL`
   (uppercase = goes into the ChangeLog, lowercase = does not). Security PRs use `SEC`.
-- A bugfix targets the oldest affected stable branch; a new feature targets `develop`.
+- A bug fix targets `develop`, except for critical bugs (security, data integrity, very critical bugs of official visible features) which target the oldest version affected or detected. A bug fix PR on a stable branch must be a backport (cherry-pick) of a commit already merged in a more recent version, otherwise it will be refused. A new feature targets `develop`.
 - The contributor must fix any CI error and any conflict, even outside their own lines (solidarity
   principle). There is a daily PR quota per user (check `Check PR quota per user`, workflow
   `ci-on-pull-checkprquota.yml`).
@@ -86,7 +86,7 @@ gh api -X PUT repos/MyRepo/project/pulls/IDOfPR/update-branch -f expected_head_s
 
 ### Review a pull request
 1. `gh pr view N`, `gh pr diff N`, `gh pr checks N`.
-2. Check: title prefix, consistent target branch (fix → oldest affected stable branch),
+2. Check: title prefix, consistent target branch (fix -> `develop`, except critical bugs -> affected stable branch),
    description, no conflict (`mergeable`).
 3. Review the code itself with the `skill-doli-code-review` skill (rights, `GETPOST` filters,
    output escaping, SQL escaping, CSRF token, translations, PHP compatibility of the target branch,

@@ -546,12 +546,12 @@ class DiscountAbsolute extends CommonObject
 	 *	@param		int		$rowidline		Invoice line id (To use discount into invoice lines)
 	 *	@param		int		$rowidinvoice	Invoice id (To use discount as a credit note to reduce payment of invoice)
 	 *  @param      int		$notrigger		0 = launch triggers after, 1 = disable triggers
-	 *	@return		int<-3,1>				Return integer <0 if KO, >0 if OK
+	 *	@return		int<-4,1>				Return integer <0 if KO, >0 if OK
 	 */
 	public function link_to_invoice($rowidline, $rowidinvoice, $notrigger = 0)
 	{
 		// phpcs:enable
-		global $user;
+		global $langs, $user;
 
 		// Check parameters
 		if (!$rowidline && !$rowidinvoice) {
@@ -561,6 +561,27 @@ class DiscountAbsolute extends CommonObject
 		if ($rowidline && $rowidinvoice) {
 			$this->error = 'ErrorBadParameters';
 			return -2;
+		}
+
+		// Read the links in database, they may have been set by someone else since the discount was loaded
+		$fieldline = (empty($this->discount_type) ? 'fk_facture_line' : 'fk_invoice_supplier_line');
+		$fieldinvoice = (empty($this->discount_type) ? 'fk_facture' : 'fk_invoice_supplier');
+
+		$sql = "SELECT ".$this->db->sanitize($fieldline)." as lineid, ".$this->db->sanitize($fieldinvoice)." as invoiceid";
+		$sql .= " FROM ".$this->db->prefix()."societe_remise_except";
+		$sql .= " WHERE rowid = ".((int) $this->id);
+
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			return -3;
+		}
+		$obj = $this->db->fetch_object($resql);
+		$this->db->free($resql);
+		if ($obj && (($obj->lineid > 0 && $obj->lineid != $rowidline) || ($obj->invoiceid > 0 && $obj->invoiceid != $rowidinvoice))) {
+			$langs->load("bills");
+			$this->error = $langs->trans("ErrorDiscountAlreadyUsed");
+			return -4;
 		}
 
 		$sql = "UPDATE ".$this->db->prefix()."societe_remise_except";
@@ -1145,6 +1166,16 @@ class DiscountAbsolute extends CommonObject
 
 		$newdiscount1->generateFromAmount($amount_ttc1, 1, $newdiscount1->tva_tx, $newdiscount1->localtax1_tx, $newdiscount1->localtax2_tx, $this->localtax1_type, $this->localtax2_type);
 		$newdiscount2->generateFromAmount($amount_ttc2, 1, $newdiscount2->tva_tx, $newdiscount2->localtax1_tx, $newdiscount2->localtax2_tx, $this->localtax1_type, $this->localtax2_type);
+
+		// Share the amount in currency of the discount with the same ratio. The second part takes the remainder so the sum does not change.
+		$multicurrency_amount_ttc1 = ((float) $this->amount_ttc != 0 ? (float) price2num($amount_ttc1 * (float) $this->multicurrency_amount_ttc / (float) $this->amount_ttc, 'MT') : 0);
+		$multicurrency_amount_ttc2 = (float) price2num((float) $this->multicurrency_amount_ttc - $multicurrency_amount_ttc1, 'MT');
+		$newdiscount1->multicurrency_amount_ttc = $newdiscount1->multicurrency_total_ttc = $multicurrency_amount_ttc1;
+		$newdiscount2->multicurrency_amount_ttc = $newdiscount2->multicurrency_total_ttc = $multicurrency_amount_ttc2;
+		$newdiscount1->multicurrency_amount_ht = $newdiscount1->multicurrency_total_ht = (float) price2num($multicurrency_amount_ttc1 / (1 + (float) $this->tva_tx / 100), 'MT');
+		$newdiscount2->multicurrency_amount_ht = $newdiscount2->multicurrency_total_ht = (float) price2num($multicurrency_amount_ttc2 / (1 + (float) $this->tva_tx / 100), 'MT');
+		$newdiscount1->multicurrency_amount_tva = $newdiscount1->multicurrency_total_tva = (float) price2num($multicurrency_amount_ttc1 - $newdiscount1->multicurrency_amount_ht, 'MT');
+		$newdiscount2->multicurrency_amount_tva = $newdiscount2->multicurrency_total_tva = (float) price2num($multicurrency_amount_ttc2 - $newdiscount2->multicurrency_amount_ht, 'MT');
 
 		return array($newdiscount1, $newdiscount2);
 	}
