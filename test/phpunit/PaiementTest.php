@@ -2,6 +2,7 @@
 /* Copyright (C) 2010       Laurent Destailleur     <eldy@users.sourceforge.net>
  * Copyright (C) 2023       Alexandre Janniaux      <alexandre.janniaux@gmail.com>
  * Copyright (C) 2026       Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -644,5 +645,198 @@ class PaiementTest extends CommonClassTest
 		$db->free($resql);
 		$this->assertIsObject($obj);
 		return dol_print_date($db->jdate($obj->d), '%Y-%m-%d');
+	}
+
+	/**
+	 * Create and validate a customer invoice of 110 USD including tax, that is 100 in company currency at the invoice rate of 1.1.
+	 *
+	 * @param	int		$type	Type of invoice (Facture::TYPE_STANDARD or Facture::TYPE_DEPOSIT)
+	 * @return	Facture			Validated invoice
+	 */
+	private function createInvoiceOf110Usd($type)
+	{
+		global $conf, $user, $langs, $db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$conf->global->FAC_FORCE_DATE_VALIDATION = 0;
+		$conf->global->INVOICE_CHECK_POSTERIOR_DATE = 0;
+		require_once DOL_DOCUMENT_ROOT.'/multicurrency/class/multicurrency.class.php';
+		$conf->modules['multicurrency'] = 'multicurrency';
+		if (!MultiCurrency::getIdFromCode($db, 'USD')) {
+			$currency = new MultiCurrency($db);
+			$currency->code = 'USD';
+			$currency->name = 'US Dollar';
+			$this->assertGreaterThan(0, $currency->create($user), 'MultiCurrency::create failed: '.implode(',', $currency->errors));
+		}
+
+		$invoice = new Facture($db);
+		$invoice->initAsSpecimen('nolines');
+		$invoice->type = $type;
+		$invoice->multicurrency_code = 'USD';
+		$invoice->multicurrency_tx = 1.1;
+		$this->assertGreaterThan(0, $invoice->create($user), 'Facture::create failed: '.$invoice->error);
+		$result = $invoice->addline('Line in invoice currency', 0, 1, 10, 0, 0, 0, 0, '', '', 0, 0, 0, 'HT', 0, Facture::TYPE_STANDARD, -1, 0, '', 0, 0, null, 0, '', array(), 100, 0, null, 100);
+		$this->assertGreaterThan(0, $result, 'Facture::addline failed: '.$invoice->error);
+		$this->assertGreaterThan(0, $invoice->validate($user), 'Facture::validate failed: '.$invoice->error);
+		$invoice->fetch($invoice->id);
+
+		$this->assertEquals(110, (float) $invoice->multicurrency_total_ttc, 'Total of the test invoice in USD');
+		$this->assertEquals(100, (float) $invoice->total_ttc, 'Total of the test invoice in company currency');
+
+		return $invoice;
+	}
+
+	/**
+	 * Pay an invoice in USD with an amount entered in both currencies.
+	 *
+	 * @param	Facture	$invoice			Invoice to pay
+	 * @param	float	$amount				Amount in company currency
+	 * @param	float	$multicurrency_amount	Amount in USD
+	 * @return	Paiement				Payment, with an id only if it was created
+	 */
+	private function payRealAmounts($invoice, $amount, $multicurrency_amount)
+	{
+		global $user, $db;
+
+		$payment = new Paiement($db);
+		$payment->datepaye = dol_now();
+		$payment->amounts = array($invoice->id => $amount);
+		$payment->multicurrency_amounts = array($invoice->id => $multicurrency_amount);
+		$payment->multicurrency_code = array($invoice->id => 'USD');
+		$payment->multicurrency_tx = array($invoice->id => $invoice->multicurrency_tx);
+		$payment->paiementcode = 'LIQ';
+		$payment->paiementid = dol_getIdFromCode($db, $payment->paiementcode, 'c_paiement', 'code', 'id', 1);
+		$payment->create($user, 1);
+		$invoice->fetch($invoice->id);
+
+		return $payment;
+	}
+
+	/**
+	 * With the option MULTICURRENCY_PAYMENT_USE_REAL_AMOUNTS, a payment keeps the two amounts entered, stores the rate they give
+	 * and the invoice is closed on its balance in its own currency. Without the option, nothing changes.
+	 *
+	 * @return	void
+	 */
+	public function testPaiementRealAmounts()
+	{
+		global $conf, $db;
+		$conf = $this->savconf;
+		$db = $this->savdb;
+		$savmodmulticurrency = $conf->modules['multicurrency'] ?? null;
+		$savoption = getDolGlobalString('MULTICURRENCY_PAYMENT_USE_REAL_AMOUNTS');
+
+		// array(option, amount entered in company currency, amount entered in USD, expected amount in company currency, expected rate, expected to be closed)
+		$cases = array(
+			array(1, 104, 110, 104, 1.05769231, true),	// Exchange loss: the balance in company currency is -4
+			array(1, 96, 110, 96, 1.14583333, true),	// Exchange gain: the balance in company currency is 4
+			array(1, 100, 55, 100, 0.55, false),		// Half paid in USD, whatever the amount in company currency is
+			array(0, 104, 110, 100, 1.1, true),			// Without the option, the amount is converted at the invoice rate
+		);
+
+		foreach ($cases as $case) {
+			$label = 'option='.$case[0].' amounts='.$case[1].'/'.$case[2].' USD';
+			$conf->global->MULTICURRENCY_PAYMENT_USE_REAL_AMOUNTS = $case[0];
+
+			$invoice = $this->createInvoiceOf110Usd(Facture::TYPE_STANDARD);
+			$payment = $this->payRealAmounts($invoice, $case[1], $case[2]);
+			$this->assertGreaterThan(0, $payment->id, $label.' Paiement::create failed: '.$payment->error);
+
+			$resql = $db->query("SELECT amount, multicurrency_amount, multicurrency_code, multicurrency_tx FROM ".MAIN_DB_PREFIX."paiement_facture WHERE fk_paiement = ".((int) $payment->id)." AND fk_facture = ".((int) $invoice->id));
+			$this->assertNotFalse($resql, $db->lasterror());
+			$obj = $db->fetch_object($resql);
+			$db->free($resql);
+			$this->assertIsObject($obj, $label);
+			print __METHOD__.' '.$label.' stored='.$obj->amount.'/'.$obj->multicurrency_amount.' tx='.$obj->multicurrency_tx.' status='.$invoice->status."\n";
+
+			$this->assertEquals($case[3], (float) $obj->amount, $label.' amount');
+			$this->assertEquals($case[2], (float) $obj->multicurrency_amount, $label.' multicurrency_amount');
+			$this->assertEquals('USD', $obj->multicurrency_code, $label.' multicurrency_code');
+			$this->assertEqualsWithDelta($case[4], (float) $obj->multicurrency_tx, 0.00000001, $label.' multicurrency_tx');
+			$this->assertEquals($case[5] ? Facture::STATUS_CLOSED : Facture::STATUS_VALIDATED, $invoice->status, $label.' status of invoice');
+		}
+
+		$conf->global->MULTICURRENCY_PAYMENT_USE_REAL_AMOUNTS = $savoption;
+		if ($savmodmulticurrency === null) {
+			unset($conf->modules['multicurrency']);
+		} else {
+			$conf->modules['multicurrency'] = $savmodmulticurrency;
+		}
+	}
+
+	/**
+	 * With the option MULTICURRENCY_PAYMENT_USE_REAL_AMOUNTS, two amounts with opposite signs are refused and nothing is paid.
+	 *
+	 * @return	void
+	 */
+	public function testPaiementRealAmountsWithOppositeSigns()
+	{
+		global $conf;
+		$conf = $this->savconf;
+		$savmodmulticurrency = $conf->modules['multicurrency'] ?? null;
+		$savoption = getDolGlobalString('MULTICURRENCY_PAYMENT_USE_REAL_AMOUNTS');
+		$conf->global->MULTICURRENCY_PAYMENT_USE_REAL_AMOUNTS = 1;
+
+		$invoice = $this->createInvoiceOf110Usd(Facture::TYPE_STANDARD);
+		$payment = $this->payRealAmounts($invoice, -104, 110);
+
+		$this->assertEmpty($payment->id, 'The payment must be refused');
+		$this->assertNotEmpty($payment->error);
+		$this->assertEquals(0, (float) $invoice->getSommePaiement(), 'Nothing must be paid');
+		$this->assertEquals(Facture::STATUS_VALIDATED, $invoice->status);
+
+		$conf->global->MULTICURRENCY_PAYMENT_USE_REAL_AMOUNTS = $savoption;
+		if ($savmodmulticurrency === null) {
+			unset($conf->modules['multicurrency']);
+		} else {
+			$conf->modules['multicurrency'] = $savmodmulticurrency;
+		}
+	}
+
+	/**
+	 * With the option MULTICURRENCY_PAYMENT_USE_REAL_AMOUNTS, the discount created when a deposit is paid is worth the amount
+	 * really paid in company currency, and keeps the currency, the amount in currency and the real rate.
+	 *
+	 * @return	void
+	 */
+	public function testPaiementRealAmountsOfDeposit()
+	{
+		global $conf, $db;
+		$conf = $this->savconf;
+		$db = $this->savdb;
+		$savmodmulticurrency = $conf->modules['multicurrency'] ?? null;
+		$savoption = getDolGlobalString('MULTICURRENCY_PAYMENT_USE_REAL_AMOUNTS');
+		$conf->global->MULTICURRENCY_PAYMENT_USE_REAL_AMOUNTS = 1;
+
+		require_once DOL_DOCUMENT_ROOT.'/core/class/discount.class.php';
+		$invoice = $this->createInvoiceOf110Usd(Facture::TYPE_DEPOSIT);
+		$payment = $this->payRealAmounts($invoice, 104, 110);
+		$this->assertGreaterThan(0, $payment->id, 'Paiement::create failed: '.$payment->error);
+		$this->assertEquals(Facture::STATUS_CLOSED, $invoice->status, 'The deposit must be closed');
+
+		$discount = new DiscountAbsolute($db);
+		$this->assertGreaterThan(0, $discount->fetch(0, $invoice->id), 'No discount was created for the deposit');
+		$this->assertEquals(104, (float) price2num($discount->amount_ttc, 'MT'), 'amount_ttc');
+		$this->assertEquals(94.55, (float) price2num($discount->amount_ht, 'MT'), 'amount_ht');
+		$this->assertEquals(110, (float) price2num($discount->multicurrency_amount_ttc, 'MT'), 'multicurrency_amount_ttc');
+
+		// Read in database, because the properties are not all loaded by fetch()
+		$resql = $db->query("SELECT multicurrency_code, multicurrency_tx FROM ".MAIN_DB_PREFIX."societe_remise_except WHERE rowid = ".((int) $discount->id));
+		$this->assertNotFalse($resql, $db->lasterror());
+		$obj = $db->fetch_object($resql);
+		$db->free($resql);
+		$this->assertIsObject($obj);
+		$this->assertEquals('USD', $obj->multicurrency_code, 'multicurrency_code');
+		$this->assertEqualsWithDelta(1.05769231, (float) $obj->multicurrency_tx, 0.00000001, 'multicurrency_tx');
+
+		$conf->global->MULTICURRENCY_PAYMENT_USE_REAL_AMOUNTS = $savoption;
+		if ($savmodmulticurrency === null) {
+			unset($conf->modules['multicurrency']);
+		} else {
+			$conf->modules['multicurrency'] = $savmodmulticurrency;
+		}
 	}
 }

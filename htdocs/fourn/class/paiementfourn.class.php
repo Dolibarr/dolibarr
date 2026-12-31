@@ -242,7 +242,7 @@ class PaiementFourn extends Paiement
 				$this->error = $langs->trans('FailedToFoundTheConversionRateForInvoice');
 				return -1;
 			}
-			if ($way != 'dolibarr') {
+			if (!$userealamounts && $way != 'dolibarr') {
 				$invoice = new FactureFournisseur($this->db);
 				$invoice->fetch($key);
 				if ((float) price2num($value, 'MT') == (float) $invoice->getRemainToPay(1)) {
