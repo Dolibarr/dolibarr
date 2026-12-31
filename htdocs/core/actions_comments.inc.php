@@ -80,6 +80,10 @@ if ($action === 'updatecomment') {
 		if ($comment->fk_element != $id || $comment->element_type != $object->element) {
 			accessforbidden();
 		}
+		// Only the author of the comment or an admin can update a comment
+		if ($comment->fk_user_author != $user->id && empty($user->admin)) {
+			accessforbidden();
+		}
 		$comment->description = GETPOST('comment_description', 'restricthtml');
 		if ($comment->update($user) > 0) {
 			setEventMessages($langs->trans("CommentAdded"), null, 'mesgs');
@@ -95,6 +99,10 @@ if ($action == 'deletecomment') {
 	if ($comment->fetch($idcomment) >= 0) {
 		// Verify the comment belongs to the current object to prevent IDOR
 		if ($comment->fk_element != $id || $comment->element_type != $object->element) {
+			accessforbidden();
+		}
+		// Only the author of the comment or an admin can delete a comment
+		if ($comment->fk_user_author != $user->id && empty($user->admin)) {
 			accessforbidden();
 		}
 		if ($comment->delete($user) > 0) {
