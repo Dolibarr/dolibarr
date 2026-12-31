@@ -399,6 +399,8 @@ if (GETPOSTISSET('THEME_SATURATE_RATIO')) {
 }
 
 .spannature {
+	line-height: 30px;
+	white-space: nowrap;
 /*
 	padding-top: 6px !important;
 	padding-bottom: 6px !important;
@@ -447,6 +449,22 @@ if (GETPOSTISSET('THEME_SATURATE_RATIO')) {
 	margin: 2px;
 	border-radius: 5px;
 }
+/* Badge around a phone number, border and text have same color than the phone picto (.fa-phone) */
+.phone-border {
+	border: 1px solid var(--colorphone);
+	color: var(--colorphone);
+	padding: 1px 4px 1px 3px;
+	margin: 2px;
+	border-radius: 5px;
+	white-space: nowrap;
+}
+.phone-border a:link, .phone-border a:visited, .phone-border a:hover, .phone-border a:active {
+	color: var(--colorphone);
+}
+.phone-border .fa-phone, .phone-border .fa-mobile-alt, .phone-border .fa-fax {
+	color: var(--colorphone);
+	opacity: 1;
+}
 
 .bg-infobox-project{
 	<?php echo $prefix; ?>color: #6c6aa8 !important;
@@ -460,7 +478,7 @@ if (GETPOSTISSET('THEME_SATURATE_RATIO')) {
 .bg-infobox-supplier_proposal, .bg-infobox-invoice_supplier, .bg-infobox-order_supplier {
 	<?php echo $prefix; ?>color: #599caf !important;
 }
-.bg-infobox-contrat, .bg-infobox-ticket{
+.bg-infobox-contrat, .bg-infobox-ticket, .bg-infobox-intervention{
 	<?php echo $prefix; ?>color: #3bbfa8 !important;
 }
 .bg-infobox-bank_account{
@@ -540,6 +558,9 @@ a.vmenu span, span.vmenu, span.vmenu span {
 }
 .fa-dol-contrat:before {
 	content: "\f0f2";
+}
+.fa-dol-intervention:before {
+	content: "\f0f9";
 }
 .fa-dol-ticket:before {
 	content: "\f3ff";
@@ -638,6 +659,31 @@ a.vmenu span, span.vmenu, span.vmenu span {
 	margin-<?php echo $right; ?>: 20px;
 	margin-bottom: 0px;
 	margin-<?php echo $left; ?>: 10px;
+}
+/* Home page opened dashboard: use a grid so all thumbs have the same width and height,
+   are always spaced by the same horizontal and vertical gap and each full line reaches the right border. */
+.opened-dash-board-wrap .box-flex-container {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
+	grid-auto-rows: 1fr;
+	gap: 20px 30px;
+	width: 100%;
+	margin: 0;
+}
+.opened-dash-board-wrap .box-flex-item {
+	width: auto;
+	min-width: 0;
+	margin: 0 !important;	/* !important to override the margin rule of media query for small screens */
+}
+.opened-dash-board-wrap .box-flex-item.filler {
+	display: none;
+}
+.opened-dash-board-wrap .box-flex-item-with-margin, .opened-dash-board-wrap .info-box {
+	height: 100%;
+	box-sizing: border-box;	/* So the border added on small screens does not make the thumb overflow its grid cell */
+}
+.opened-dash-board-wrap .info-box {
+	margin-bottom: 0;	/* Spacing between thumbs is now managed by the grid gap */
 }
 .kanbanlabel {
 	background: var(--colorbacktitle1);

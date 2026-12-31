@@ -30,10 +30,9 @@
 global $conf,$user,$langs,$db,$mysoc;
 //define('TEST_DB_FORCE_TYPE','mysql');	// This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
+require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/price.lib.php';
 require_once dirname(__FILE__).'/../../htdocs/compta/facture/class/facture.class.php';
-require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -224,6 +223,40 @@ class PricesTest extends CommonClassTest
 		print __METHOD__." result3=".join(', ', $result3)."\n";
 		// result[0,1,2,3,4,5,6,7,8]	(total_ht, total_vat, total_ttc, pu_ht, pu_tva, pu_ttc, total_ht_without_discount, total_vat_without_discount, total_ttc_without_discount)
 		$this->assertEquals(array(100, 18, 126.85, 10, 1.8, 12.685, 100, 18, 126.85, 8.85, 0, 0.885, 0, 0, 8.85, 0, 100, 18, 126.85, 10, 1.8, 12.685, 100, 18, 126.85, 8.85, 0), $result3, 'Test10 CI');
+
+		return true;
+	}
+
+	/**
+	 * Test function calcul_price_total with a NPR VAT (info_bits = 1) and MAIN_ROUNDING_RULE_TOT
+	 *
+	 * @return 	boolean
+	 */
+	public function testCalculPriceTotalNPRWithRoundingRule()
+	{
+		global $conf, $db;
+
+		global $mysoc;
+		$mysoc = new Societe($db);
+		$mysoc->country_code = 'FR';
+		$mysoc->country_id = 1;
+
+		$conf->global->MAIN_ROUNDING_RULE_TOT = '0.05';
+		try {
+			// Standard VAT: 10.03 HT, 8.5% => HT 10.05, VAT 0.85, TTC 10.90
+			$result = calcul_price_total(1, 10.03, 0, 8.5, 0, 0, 0, 'HT', 0, 0, $mysoc, array(0, 0, 0, 0));
+			$this->assertEquals(array(10.05, 0.85, 10.9), array($result[0], $result[1], $result[2]), 'Test standard VAT HT');
+
+			// NPR VAT: VAT is shown but not collected, so TTC must stay equal to HT
+			$result = calcul_price_total(1, 10.03, 0, 8.5, 0, 0, 0, 'HT', 1, 0, $mysoc, array(0, 0, 0, 0));
+			$this->assertEquals(array(10.05, 0.85, 10.05), array($result[0], $result[1], $result[2]), 'Test NPR VAT HT');
+
+			// NPR VAT with a price entered including tax: HT must stay equal to TTC
+			$result = calcul_price_total(1, 10.03, 0, 8.5, 0, 0, 0, 'TTC', 1, 0, $mysoc, array(0, 0, 0, 0));
+			$this->assertEquals(array(10.05, 0.8, 10.05), array($result[0], $result[1], $result[2]), 'Test NPR VAT TTC');
+		} finally {
+			$conf->global->MAIN_ROUNDING_RULE_TOT = '';
+		}
 
 		return true;
 	}

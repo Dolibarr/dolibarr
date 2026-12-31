@@ -82,6 +82,20 @@ if ($user->socid) {
 if ($socid && $socid != $object->thirdparty->id) {
 	accessforbidden();
 }
+// For an internal user that is not allowed to see all thirdparties, check he is sales representative of the thirdparty of the payment
+if (empty($user->socid) && isModEnabled('societe') && !$user->hasRight('societe', 'client', 'voir') && !empty($object->thirdparty->id)) {
+	$salesRepresentativeIds = getDolGlobalInt('MAIN_SEE_SUBORDINATES') ? $user->getAllChildIds(1) : array((int) $user->id);
+	$sql = "SELECT COUNT(*) as nb FROM ".MAIN_DB_PREFIX."societe_commerciaux";
+	$sql .= " WHERE fk_soc = ".((int) $object->thirdparty->id)." AND fk_user IN (".$db->sanitize(implode(',', $salesRepresentativeIds)).")";
+	$resql = $db->query($sql);
+	if (!$resql) {
+		dol_print_error($db);
+	}
+	$obj = $db->fetch_object($resql);
+	if (!$obj || empty($obj->nb)) {
+		accessforbidden();
+	}
+}
 
 $stripecu = null;
 $stripeacc = null;
@@ -133,11 +147,13 @@ if (empty($reshook)) {
 	if ($action == 'confirm_delete' && $confirm == 'yes' && $user->hasRight('facture', 'paiement')) {
 		$db->begin();
 
+		$object->oldcopy = dol_clone($object, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty
 		$result = $object->delete($user);
 		if ($result > 0) {
-			$db->commit();
-
-			if ($backtopage) {
+			if (!$db->commit()) {
+				setEventMessages($db->lasterror(), null, 'errors');
+				$db->rollback();
+			} elseif ($backtopage) {
 				header("Location: ".$backtopage);
 				exit;
 			} else {
@@ -159,12 +175,6 @@ if (empty($reshook)) {
 
 			// Loop on each invoice linked to this payment to rebuild PDF
 			if (!getDolGlobalString('MAIN_DISABLE_PDF_AUTOUPDATE')) {
-				$outputlangs = $langs;
-				if (GETPOST('lang_id', 'aZ09')) {
-					$outputlangs = new Translate("", $conf);
-					$outputlangs->setDefaultLang(GETPOST('lang_id', 'aZ09'));
-				}
-
 				$hidedetails = getDolGlobalString('MAIN_GENERATE_DOCUMENTS_HIDE_DETAILS') ? 1 : 0;
 				$hidedesc = getDolGlobalString('MAIN_GENERATE_DOCUMENTS_HIDE_DESC') ? 1 : 0;
 				$hideref = getDolGlobalString('MAIN_GENERATE_DOCUMENTS_HIDE_REF') ? 1 : 0;
@@ -190,6 +200,20 @@ if (empty($reshook)) {
 								$error++;
 								setEventMessages($invoice->error, $invoice->errors, 'errors');
 								break;
+							}
+
+							// Use the language of the thirdparty, as when the document is generated from the invoice card
+							$outputlangs = $langs;
+							$newlang = GETPOST('lang_id', 'aZ09');
+							if (getDolGlobalInt('MAIN_MULTILANGS') && empty($newlang)) {
+								$invoice->fetch_thirdparty();
+								if (is_object($invoice->thirdparty) && !empty($invoice->thirdparty->default_lang)) {
+									$newlang = $invoice->thirdparty->default_lang;
+								}
+							}
+							if (!empty($newlang)) {
+								$outputlangs = new Translate("", $conf);
+								$outputlangs->setDefaultLang($newlang);
 							}
 
 							if ($invoice->generateDocument($invoice->model_pdf, $outputlangs, $hidedetails, $hidedesc, $hideref) < 0) {
@@ -236,7 +260,8 @@ if (empty($reshook)) {
 		if ($res === 0) {
 			setEventMessages($langs->trans('PaymentDateUpdateSucceeded'), null, 'mesgs');
 		} else {
-			setEventMessages($langs->trans('PaymentDateUpdateFailed'), null, 'errors');
+			$langs->load('errors');
+			setEventMessages((in_array($res, array(-3, -4)) && !empty($object->error)) ? $langs->trans($object->error) : $langs->trans('PaymentDateUpdateFailed'), $object->errors, 'errors');
 		}
 	}
 
@@ -315,14 +340,35 @@ print '<div class="underbanner clearboth"></div>';
 print '<table class="border tableforfield centpercent">'."\n";
 
 // Date payment
-print '<tr><td class="titlefield">'.$form->editfieldkey("Date", 'datep', $object->date, $object, $user->hasRight('facture', 'paiement')).'</td><td>';
-print $form->editfieldval("Date", 'datep', $object->date, $object, $user->hasRight('facture', 'paiement'), 'datehourpicker', '', null, $langs->trans('PaymentDateUpdateSucceeded'), '', 0, '', 'id', 'tzuser');
+$can_edit_date = $user->hasRight('facture', 'paiement');
+$date_lock_help = '';
+if ($can_edit_date) {
+	$date_lock = $object->checkDateUpdateAllowed();
+	if ($date_lock < 0) {
+		$can_edit_date = false;
+		if (in_array($date_lock, array(-3, -4)) && !empty($object->error)) {
+			$langs->load('errors');
+			$date_lock_help = $langs->transnoentitiesnoconv($object->error);
+		} else {
+			$date_lock_help = $langs->transnoentitiesnoconv('PaymentDateUpdateFailed');
+		}
+		$object->error = '';
+	}
+}
+print '<tr><td class="titlefield">'.$form->editfieldkey("Date", 'datep', $object->date, $object, $can_edit_date, 'string', '', 0, 0, 'id', $date_lock_help).'</td><td>';
+print $form->editfieldval("Date", 'datep', $object->date, $object, $can_edit_date, 'datehourpicker', '', null, $langs->trans('PaymentDateUpdateSucceeded'), '', 0, '', 'id', 'tzuser');
 print '</td></tr>';
 
 // Payment type (VIR, LIQ, ...)
 $labeltype = $langs->trans("PaymentType".$object->type_code) != "PaymentType".$object->type_code ? $langs->trans("PaymentType".$object->type_code) : $object->type_label;
 print '<tr><td>'.$langs->trans('PaymentMode').'</td><td>'.$labeltype;
 print $object->num_payment ? ' - '.$object->num_payment : '';
+print '</td></tr>';
+
+// Payment number
+$titlefield=$langs->trans('Numero').' <em>('.$langs->trans("ChequeOrTransferNumber").')</em>';
+print '<tr><td>'.$form->editfieldkey($titlefield, 'num_paiement', $object->num_payment, $object, $object->statut == 0 && $user->hasRight("facture", "creer")).'</td><td>';
+print $form->editfieldval($titlefield, 'num_paiement', $object->num_payment, $object, $object->statut == 0 && $user->hasRight("facture", "creer"), 'string', '', null, $langs->trans('PaymentNumberUpdateSucceeded'));
 print '</td></tr>';
 
 // Amount
@@ -635,13 +681,13 @@ if (getDolGlobalString('BILL_ADD_PAYMENT_VALIDATION')) {
 	}
 }
 
-$params = array();
+$params = array('attr' => array('class' => 'reposition'));
 if (! empty($title_button)) {
-	$params['attr'] = array('title' => $title_button);
+	$params['attr']['title'] = $title_button;
 }
 
 if ($user->socid == 0 && $action == '') {
-	print dolGetButtonAction($langs->trans("Delete"), '', 'delete', $_SERVER["PHP_SELF"].'?id='.$object->id.'&action=delete&token='.newToken(), 'delete', $user->hasRight('facture', 'paiement') && !$disable_delete, $params);
+	print dolGetButtonAction($langs->trans("Delete"), $langs->trans("Delete"), 'delete', $_SERVER["PHP_SELF"].'?id='.$object->id.'&action=delete&token='.newToken(), 'delete', $user->hasRight('facture', 'paiement') && !$disable_delete, $params)."\n";
 }
 
 print '</div>';

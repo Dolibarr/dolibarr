@@ -23,6 +23,7 @@ require_once DOL_DOCUMENT_ROOT.'/compta/sociales/class/paymentsocialcontribution
 // PaymentSocialContribution::delete() instantiates AccountLine without requiring
 // it; load it here so deleting a bank-linked payment via the API does not fatal.
 require_once DOL_DOCUMENT_ROOT.'/compta/bank/class/account.class.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
 
 /**
  * API class for social/fiscal contributions (taxes) and their payments
@@ -65,7 +66,7 @@ class SocialContributions extends DolibarrApi
 	/**
 	 * Get properties of a social contribution object.
 	 *
-	 * @param	int		$id		ID of the social contribution
+	 * @param	int		$id		ID of the social contribution (use 0 to get a specimen record)
 	 * @return  Object			Object with cleaned properties
 	 *
 	 * @throws RestException 403 Access denied
@@ -78,8 +79,12 @@ class SocialContributions extends DolibarrApi
 		}
 
 		$contrib = new ChargeSociales($this->db);
-		$result = $contrib->fetch($id);
-		if ($result <= 0 || empty($contrib->id)) {
+		if ($id == 0) {
+			$result = $contrib->initAsSpecimen();
+		} else {
+			$result = $contrib->fetch($id);
+		}
+		if ($result <= 0 || ($id != 0 && empty($contrib->id))) {
 			throw new RestException(404, 'Social contribution not found');
 		}
 
@@ -89,6 +94,8 @@ class SocialContributions extends DolibarrApi
 	/**
 	 * List social contributions.
 	 *
+	 * @since 25.0.0 Parameter count
+	 *
 	 * @param string	$sortfield			Sort field
 	 * @param string	$sortorder			Sort order
 	 * @param int		$limit				Limit for list
@@ -96,15 +103,16 @@ class SocialContributions extends DolibarrApi
 	 * @param string	$sqlfilters			Other criteria to filter answers separated by a comma. Syntax example "(t.date_ech:>=:'20240101') and (t.amount:<:100)"
 	 * @param string	$properties			Restrict the data returned to these properties. Ignored if empty. Comma separated list of properties names
 	 * @param bool		$pagination_data	If this parameter is set to true the response will include pagination data. Default value is false. Page starts from 0
+	 * @param int		$count				Set to 1 to return only the number of records matching the filters, as an array with the key 'count', instead of the list of records (limit and page are then ignored)
 	 * @return array						Array of social contribution objects
-	 * @phan-return ChargeSociales[]|array{data:ChargeSociales[],pagination:array{total:int,page:int,page_count:int,limit:int}}
-	 * @phpstan-return ChargeSociales[]|array{data:ChargeSociales[],pagination:array{total:int,page:int,page_count:int,limit:int}}
+	 * @phan-return ChargeSociales[]|array{data:ChargeSociales[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
+	 * @phpstan-return ChargeSociales[]|array{data:ChargeSociales[],pagination:array{total:int,page:int,page_count:int,limit:int}}|array{count:int}
 	 *
 	 * @throws RestException 400 Bad value for sqlfilters
 	 * @throws RestException 403 Access denied
 	 * @throws RestException 503 Error when retrieving list
 	 */
-	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false)
+	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false, $count = 0)
 	{
 		if (!DolibarrApiAccess::$user->hasRight('tax', 'charges', 'lire')) {
 			throw new RestException(403);
@@ -127,6 +135,11 @@ class SocialContributions extends DolibarrApi
 
 		// This query will count total records matching the filters (before pagination)
 		$sqlTotals = str_replace('SELECT t.rowid', 'SELECT count(t.rowid) as total', $sql);
+
+		// Return only the number of records matching the filters
+		if ($count) {
+			return $this->_getCountOfRecords($sql);
+		}
 
 		$sql .= $this->db->order($sortfield, $sortorder);
 		if ($limit) {
@@ -179,12 +192,14 @@ class SocialContributions extends DolibarrApi
 	/**
 	 * Create a social contribution.
 	 *
+	 * The type can be given with fk_type (rowid) or type_code (code of an active type of the country of the company).
+	 *
 	 * @param	array	$request_data	Request data
 	 * @phan-param ?array<string,string> $request_data
 	 * @phpstan-param ?array<string,string> $request_data
 	 * @return	int						ID of the created social contribution
 	 *
-	 * @throws RestException 400 Missing mandatory field
+	 * @throws RestException 400 Missing mandatory field or unknown type code
 	 * @throws RestException 403 Access denied
 	 * @throws RestException 500 Error when creating the social contribution
 	 */
@@ -193,6 +208,8 @@ class SocialContributions extends DolibarrApi
 		if (!DolibarrApiAccess::$user->hasRight('tax', 'charges', 'creer')) {
 			throw new RestException(403);
 		}
+
+		$request_data = $this->_resolveTypeCode($request_data);
 
 		// Check mandatory fields
 		$this->_validate($request_data);
@@ -229,6 +246,7 @@ class SocialContributions extends DolibarrApi
 	 * @phpstan-param ?array<string,string> $request_data
 	 * @return  Object					Updated object with cleaned properties
 	 *
+	 * @throws RestException 400 Unknown type code
 	 * @throws RestException 403 Access denied
 	 * @throws RestException 404 Social contribution not found
 	 * @throws RestException 500 Error when updating the social contribution
@@ -238,6 +256,8 @@ class SocialContributions extends DolibarrApi
 		if (!DolibarrApiAccess::$user->hasRight('tax', 'charges', 'creer')) {
 			throw new RestException(403);
 		}
+
+		$request_data = $this->_resolveTypeCode($request_data);
 
 		$contrib = new ChargeSociales($this->db);
 		$result = $contrib->fetch($id);
@@ -442,16 +462,16 @@ class SocialContributions extends DolibarrApi
 	 * Add a payment to a social contribution.
 	 *
 	 * @param	int		$id				ID of the social contribution
-	 * @param	array	$request_data	Request data (datepaye, amount, paiementtype, [num_payment], [accountid])
+	 * @param	array	$request_data	Request data (datepaye, amount, paiementtype, accountid if module bank is on, [num_payment], [note], [closepaidcontrib])
 	 * @phan-param ?array<string,string> $request_data
 	 * @phpstan-param ?array<string,string> $request_data
 	 * @return	int						ID of the created payment
 	 *
 	 * @url     POST {id}/payments
 	 *
-	 * @throws RestException 400 Missing mandatory field
+	 * @throws RestException 400 Missing mandatory field, bad date, or payment refused
 	 * @throws RestException 403 Access denied
-	 * @throws RestException 500 Error when creating the payment
+	 * @throws RestException 404 Social contribution not found
 	 */
 	public function addPayment($id, $request_data = null)
 	{
@@ -461,11 +481,24 @@ class SocialContributions extends DolibarrApi
 
 		// Check mandatory fields
 		$this->_validatePayment($request_data);
+		if (isModEnabled("bank") && !((int) ($request_data['accountid'] ?? 0) > 0)) {
+			throw new RestException(400, 'accountid field missing');
+		}
+		// A day alone is taken at noon, as the payment form does
+		$datepaye = is_numeric($request_data['datepaye']) ? (int) $request_data['datepaye'] : dol_stringtotime((string) $request_data['datepaye'], 1, 1);
+		if (empty($datepaye)) {
+			throw new RestException(400, 'datepaye must be a timestamp or a date YYYY-MM-DD');
+		}
+
+		$contrib = new ChargeSociales($this->db);
+		if ($contrib->fetch($id) <= 0 || empty($contrib->id)) {
+			throw new RestException(404, 'Social contribution not found');
+		}
 
 		$payment = new PaymentSocialContribution($this->db);
-		$payment->chid = $id;
-		$payment->datepaye = $request_data['datepaye'];
-		$payment->amounts = array($id => (float) $request_data['amount']);
+		$payment->chid = $contrib->id;
+		$payment->datepaye = $datepaye;
+		$payment->amounts = array($contrib->id => (float) $request_data['amount']);
 		$payment->paiementtype = $request_data['paiementtype'];
 		if (isset($request_data['num_payment'])) {
 			$payment->num_payment = $request_data['num_payment'];
@@ -473,14 +506,25 @@ class SocialContributions extends DolibarrApi
 		if (isset($request_data['note'])) {
 			$payment->note = $request_data['note'];
 		}
+		// Same default as the payment form: a contribution paid in full is closed
+		$closepaidcontrib = isset($request_data['closepaidcontrib']) ? (int) $request_data['closepaidcontrib'] : 1;
 
-		if ($payment->create(DolibarrApiAccess::$user) < 0) {
-			throw new RestException(500, 'Error when creating payment', array_merge(array($payment->error), $payment->errors));
+		// Payment and bank line are written together, or not at all
+		$this->db->begin();
+
+		if ($payment->create(DolibarrApiAccess::$user, $closepaidcontrib) < 0) {
+			$this->db->rollback();
+			throw new RestException(400, 'Payment error : '.$payment->errorsToString());
 		}
 
-		if (isModEnabled("bank") && !empty($request_data['accountid'])) {
-			$payment->addPaymentToBank(DolibarrApiAccess::$user, 'payment_sc', '(SocialContributionPayment)', (int) $request_data['accountid'], '', '');
+		if (isModEnabled("bank")) {
+			if ($payment->addPaymentToBank(DolibarrApiAccess::$user, 'payment_sc', '(SocialContributionPayment)', (int) $request_data['accountid'], '', '') <= 0) {
+				$this->db->rollback();
+				throw new RestException(400, 'Add payment to bank error : '.$payment->errorsToString());
+			}
 		}
+
+		$this->db->commit();
 
 		return $payment->id;
 	}
@@ -521,6 +565,43 @@ class SocialContributions extends DolibarrApi
 				'message' => 'Payment deleted'
 			)
 		);
+	}
+
+	/**
+	 * Replace the field type_code of the request data by the field fk_type, the rowid of
+	 * the active social contribution type with this code for the country of the company.
+	 *
+	 * @param	?array<string,string>	$data	Request data
+	 * @return	?array<string,string>			Request data with fk_type instead of type_code
+	 *
+	 * @throws RestException 400 Unknown type code
+	 */
+	private function _resolveTypeCode($data)
+	{
+		global $mysoc;
+
+		if (!is_array($data) || !isset($data['type_code'])) {
+			return $data;
+		}
+		$code = (string) $data['type_code'];
+		unset($data['type_code']);
+
+		$sql = "SELECT c.id FROM ".$this->db->prefix()."c_chargesociales as c";
+		$sql .= " WHERE c.active = 1";
+		$sql .= " AND c.code = '".$this->db->escape($code)."'";
+		$sql .= " AND c.fk_pays = ".((int) $mysoc->country_id);
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			throw new RestException(503, 'Error when retrieving the social contribution type: '.$this->db->lasterror());
+		}
+		$obj = $this->db->fetch_object($resql);
+		$this->db->free($resql);
+		if (!$obj) {
+			throw new RestException(400, 'Unknown or inactive social contribution type code for the country of the company: '.$code);
+		}
+		$data['fk_type'] = (string) $obj->id;
+
+		return $data;
 	}
 
 	/**

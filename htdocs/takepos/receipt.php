@@ -105,8 +105,13 @@ if (!$facid && (string) $place != '' && !empty($_SESSION["takeposterminal"])) {
 	}
 }
 $object = new Facture($db);
+
 if ($facid > 0 && !GETPOST('specimen')) {
-	$object->fetch($facid);
+	$result = $object->fetch($facid);
+	// Only an invoice of the POS, in an entity of the user, can be printed from the POS
+	if ($result <= 0 || $object->module_source != 'takepos' || !in_array($object->entity, explode(',', getEntity('invoice')))) {
+		accessforbidden();
+	}
 } else {
 	$object->initAsSpecimen('takepos');
 }
@@ -267,10 +272,10 @@ if (isALNERunningVersion() || !getDolGlobalString('TAKEPOS_HIDE_DATE_OF_PRINTING
 	print $langs->trans("DateOfPrinting").': '.dol_print_date(dol_now(), 'dayhour', 'tzuserrel');
 }
 // Transaction ID
-if (isALNERunningVersion() && isModEnabled('blockedlog')) {
+if (isALNERunningVersion() && isModEnabled('blockedlogcert')) {
 	if ($object->status > $object::STATUS_DRAFT) {
 		$unalterablelogid = 'UNDEFINED';
-		$sql = "SELECT signature FROM ".MAIN_DB_PREFIX."blockedlog";
+		$sql = "SELECT signature FROM ".MAIN_DB_PREFIX."blockedlogcert";
 		$sql .= " WHERE action = 'BILL_VALIDATE' AND element = 'facture' AND ref_object = '".$db->escape($object->ref)."'";
 		$sql .= $db->order('rowid', 'DESC');
 		$sql .= $db->plimit(1);
@@ -555,7 +560,7 @@ if (getDolGlobalString('TAKEPOS_FOOTER') || getDolGlobalString($constFreeText)) 
 }
 
 if (isALNEQualifiedVersion() || isALNERunningVersion()) {
-	$langs->load("blockedlog");
+	$langs->loadLangs(array("blockedlog", "blockedlogcert"));
 	print '<center class="small"><i>';
 
 	// Special additional message for FR only

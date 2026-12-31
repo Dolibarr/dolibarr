@@ -102,14 +102,14 @@ $data = [
 if ($page == 1) {
 	$data['results'][] = [
 		'id' => -1,
-		'text' => '&nbsp;',
+		'text' => "\u{00A0}",	// Real non-breaking space (U+00A0), not the HTML entity '&nbsp;' which Select2 would escape and display as raw text
 	];
 }
 $i = 0;
 if ($object instanceof CommonObject) {
 	$extrafields = new ExtraFields($db);
-	$extrafields->fetch_name_optionals_label($element);
-	$options = $extrafields->attributes[$element]['param'][$objectkey]['options'];
+	$extrafields->fetch_name_optionals_label($object->table_element);
+	$options = $extrafields->attributes[$object->table_element]['param'][$objectkey]['options'] ?? null;
 	if (is_array($options)) {
 		// WARNING!! @FIXME This code is duplicated into core/class/extrafields.class.php
 
@@ -162,7 +162,9 @@ if ($object instanceof CommonObject) {
 		$keyList = (empty($InfoFieldList[2]) ? 'rowid' : $InfoFieldList[2] . ' as rowid');
 
 		if (count($InfoFieldList) > 3 && !empty($InfoFieldList[3])) {
-			list($parentName, $parentField) = explode('|', $InfoFieldList[3]);
+			$tmparray = explode('|', $InfoFieldList[3]);
+			$parentName = $tmparray[0];
+			$parentField = $tmparray[1];
 			$keyList .= ', ' . $parentField;
 		}
 		if (count($InfoFieldList) > 4 && !empty($InfoFieldList[4])) {

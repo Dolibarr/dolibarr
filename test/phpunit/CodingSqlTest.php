@@ -28,10 +28,9 @@
 global $conf,$user,$langs,$db,$mysoc;
 //define('TEST_DB_FORCE_TYPE','mysql');	// This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
+require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/security.lib.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/security2.lib.php';
-require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
 if (! defined('NOREQUIREUSER')) {
 	define('NOREQUIREUSER', '1');
@@ -167,39 +166,39 @@ class CodingSqlTest extends CommonClassTest
 
 				$result = strpos($filecontent, '`');
 				//print __METHOD__." Result for checking we don't have back quote = ".$result."\n";
-				$this->assertTrue($result === false, 'Found back quote into '.$file.'. Bad.');
+				$this->assertFalse($result, 'Found back quote into '.$file.'. Bad.');
 
 				$result = strpos($filecontent, '"');
 				//print __METHOD__." Result for checking we don't have double quote = ".$result."\n";
-				$this->assertTrue($result === false, 'Found double quote that is not [" neither {" (used for json content) neither (" (used for content with string like isModEnabled("")) into '.$file.'. Bad.');
+				$this->assertFalse($result, 'Found double quote that is not [" neither {" (used for json content) neither (" (used for content with string like isModEnabled("")) into '.$file.'. Bad.');
 
 				$result = strpos($filecontent, 'int(');
 				//print __METHOD__." Result for checking we don't have 'int(' instead of 'integer' = ".$result."\n";
-				$this->assertTrue($result === false, 'Found int(x) or tinyint(x) instead of integer or tinyint into '.$file.'. Bad.');
+				$this->assertFalse($result, 'Found int(x) or tinyint(x) instead of integer or tinyint into '.$file.'. Bad.');
 
 				$result = strpos($filecontent, 'ADD UNIQUE KEY');
 				//print __METHOD__." Result for checking we don't have 'ON DELETE CASCADE' = ".$result."\n";
-				$this->assertTrue($result === false, 'Found ADD UNIQUE KEY instead of ADD UNIQUE INDEX into '.$file.'. Bad.');
+				$this->assertFalse($result, 'Found ADD UNIQUE KEY instead of ADD UNIQUE INDEX into '.$file.'. Bad.');
 
 				$result = strpos($filecontent, 'ON DELETE CASCADE');
 				//print __METHOD__." Result for checking we don't have 'ON DELETE CASCADE' = ".$result."\n";
-				$this->assertTrue($result === false, 'Found ON DELETE CASCADE into '.$file.'. Bad.');
+				$this->assertFalse($result, 'Found ON DELETE CASCADE into '.$file.'. Bad.');
 
 				$result = strpos($filecontent, 'NUMERIC(');
 				//print __METHOD__." Result for checking we don't have 'NUMERIC(' = ".$result."\n";
-				$this->assertTrue($result === false, 'Found NUMERIC( into '.$file.'. Bad.');
+				$this->assertFalse($result, 'Found NUMERIC( into '.$file.'. Bad.');
 
 				$result = strpos($filecontent, 'NUMERIC(');
 				//print __METHOD__." Result for checking we don't have 'curdate(' = ".$result."\n";
-				$this->assertTrue($result === false, 'Found curdate( into '.$file.'. Bad. Current date must be generated with PHP.');
+				$this->assertFalse($result, 'Found curdate( into '.$file.'. Bad. Current date must be generated with PHP.');
 
 				$result = strpos($filecontent, 'integer(');
 				//print __METHOD__." Result for checking we don't have 'integer(' = ".$result."\n";
-				$this->assertTrue($result === false, 'Found value in parenthesis after the integer. It must be integer not integer(x) into '.$file.'. Bad.');
+				$this->assertFalse($result, 'Found value in parenthesis after the integer. It must be integer not integer(x) into '.$file.'. Bad.');
 
 				$result = strpos($filecontent, 'timestamp,');
 				//print __METHOD__." Result for checking we don't have 'NUMERIC(' = ".$result."\n";
-				$this->assertTrue($result === false, 'Found type timestamp without option DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP after into '.$file.'. Bad.');
+				$this->assertFalse($result, 'Found type timestamp without option DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP after into '.$file.'. Bad.');
 
 				if ($dir == DOL_DOCUMENT_ROOT.'/install/mysql/migration') {
 					// Test for migration files only
@@ -212,7 +211,7 @@ class CodingSqlTest extends CommonClassTest
 						// Test for non key files only
 						$result = (strpos($filecontent, 'KEY ') && strpos($filecontent, 'PRIMARY KEY') == 0);
 						//print __METHOD__." Result for checking we don't have ' KEY ' instead of a sql file to create index = ".$result."\n";
-						$this->assertTrue($result === false, 'Found KEY into '.$file.'. Bad.');
+						$this->assertFalse($result, 'Found KEY into '.$file.'. Bad.');
 
 						$result = stripos($filecontent, 'ENGINE=innodb');
 						//print __METHOD__." Result for checking we have the ENGINE=innodb string = ".$result."\n";
@@ -252,19 +251,19 @@ class CodingSqlTest extends CommonClassTest
 
 			$result = strpos($filecontent, 'dolcrypt:');
 			print __METHOD__." Result for checking we don't have a crypted value that could not be decrypted on a restored instance with other key = ".$result."\n";
-			$this->assertTrue($result === false, 'Found a "dolcrypt:" into file '.$file);
+			$this->assertFalse($result, 'Found a "dolcrypt:" into file '.$file);
 
 			$result = strpos($filecontent, '@gmail.com');
 			print __METHOD__." Result for checking we don't have personal data = ".$result."\n";
-			$this->assertTrue($result === false, 'Found a bad key @gmail into file '.$file);
+			$this->assertFalse($result, 'Found a bad key @gmail into file '.$file);
 
 			$result = strpos($filecontent, 'eldy@');
 			print __METHOD__." Result for checking we don't have personal data = ".$result."\n";
-			$this->assertTrue($result === false, 'Found a bad key eldy@ into file '.$file);
+			$this->assertFalse($result, 'Found a bad key eldy@ into file '.$file);
 
 			$result = strpos($filecontent, 'INSERT INTO `llx_oauth_token`');
 			print __METHOD__." Result for checking we don't have data into llx_oauth_token = ".$result."\n";
-			$this->assertTrue($result === false, 'Found a non expected insert into file '.$file);
+			$this->assertFalse($result, 'Found a non expected insert into file '.$file);
 		}
 
 		return;

@@ -282,15 +282,6 @@ class Job extends CommonObject
 			}
 		}
 
-		if (!$error) {
-			// copy external contacts if same company
-			if (property_exists($this, 'fk_soc') && $this->fk_soc == $object->socid) {
-				if ($this->copy_linked_contact($object, 'external') < 0) {
-					$error++;
-				}
-			}
-		}
-
 		unset($object->context['createfromclone']);
 
 		// End
@@ -576,10 +567,10 @@ class Job extends CommonObject
 	}
 
 	/**
-	 * Get the last occupied position for a user
+	 * Get the last job occupied by a user
 	 *
-	 * @param 	int 				$fk_user 	Id of user we need to get last job
-	 * @return	Position|string					Last occupied position
+	 * @param int		$fk_user	Id of user we need to get last job
+	 * @return string						Label of the last occupied job, '' if none
 	 */
 	public function getLastJobForUser($fk_user)
 	{
@@ -595,10 +586,10 @@ class Job extends CommonObject
 	}
 
 	/**
-	 * 	Get array of occupied positions for a user
+	 * Get array of jobs occupied by a user
 	 *
-	 * @param 	int 		$userid 	Id of user we need to get job list
-	 * @return 	Position[] 				Array of occupied positions
+	 * @param int		$userid		Id of user we need to get job list
+	 * @return array<int,string>		Array of job labels indexed by job id
 	 */
 	public function getForUser($userid)
 	{
@@ -608,7 +599,10 @@ class Job extends CommonObject
 		$position = new Position($db);
 		$TPosition = $position->getForUser($userid);
 		foreach ($TPosition as $UPosition) {
-			$TReturn[$UPosition->Job->rowid] = $UPosition->Job->ref;
+			$tmpjob = new Job($db);
+			if ($tmpjob->fetch($UPosition->fk_job) > 0) {
+				$TReturn[$tmpjob->id] = $tmpjob->label;
+			}
 		}
 		return $TReturn;
 	}
@@ -759,7 +753,9 @@ class Job extends CommonObject
 			if ($withpicto) {
 				require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 
-				list($class, $module) = explode('@', $this->picto);
+				$tmparray = explode('@', $this->picto);
+				$class = $tmparray[0];
+				$module = $tmparray[1];
 				$upload_dir = $conf->$module->multidir_output[$conf->entity]."/$class/".dol_sanitizeFileName($this->label);
 				$filearray = dol_dir_list($upload_dir, "files");
 				$filename = $filearray[0]['name'];

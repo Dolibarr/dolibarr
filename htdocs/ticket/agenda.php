@@ -101,7 +101,7 @@ if (!$action) {
 }
 
 $permissiontoadd = $user->hasRight('ticket', 'write');	// Used by the include of actions_addupdatedelete.inc.php and actions_linkedfiles
-$permissiontomanage = ((!getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && $user->hasRight('ticket', 'write')) || (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && $user->hasRight('expedition', 'ticket', 'manage_advance')));	// What is this permission for ?
+$permissiontomanage = ((!getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && $user->hasRight('ticket', 'write')) || (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && $user->hasRight('ticket', 'manage_advance')));
 
 // Security check
 $id = GETPOSTINT("id");
@@ -114,6 +114,8 @@ $result = restrictedArea($user, 'ticket', $object->id, '');
 if ($user->socid > 0 && ($object->fk_soc != $user->socid)) {
 	accessforbidden();
 }
+// External users: act only on the ticket checked above
+ticketCheckRequestOfExternalUser($user, $object);
 // or for unauthorized internals users
 if (!$user->socid && (getDolGlobalString('TICKET_LIMIT_VIEW_ASSIGNED_ONLY') && $object->fk_user_assign != $user->id) && !$permissiontomanage) {
 	accessforbidden();
@@ -144,7 +146,7 @@ if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x'
 }
 
 // Set parent company
-if ($action == 'set_thirdparty' && $user->hasRight('ticket', 'write')) {
+if ($action == 'set_thirdparty' && $user->hasRight('ticket', 'write') && !$user->socid) {
 	if ($object->fetch(GETPOSTINT('id'), '', GETPOST('track_id', 'alpha')) >= 0) {
 		$result = $object->setCustomer(GETPOSTINT('editcustomer'));
 		$url = $_SERVER["PHP_SELF"].'?track_id='.GETPOST('track_id', 'alpha');
@@ -191,7 +193,7 @@ $head = ticket_prepare_head($object);
 print dol_get_fiche_head($head, 'tabTicketLogs', $langs->trans("Ticket"), 0, 'ticket');
 
 $morehtmlref = '<div class="refidno">';
-$morehtmlref .= $object->subject;
+$morehtmlref .= dolPrintLabel($object->subject);
 // Author
 if ($object->fk_user_create > 0) {
 	$morehtmlref .= '<br>';
@@ -236,7 +238,7 @@ if (isModEnabled('project')) {
 		if (!empty($object->fk_project)) {
 			$morehtmlref .= '<br>';
 			$proj = new Project($db);
-			$proj->fetch($object->fk_project);
+			$proj->fetch((int) $object->fk_project);
 			$morehtmlref .= $proj->getNomUrl(1);
 			if ($proj->title) {
 				$morehtmlref .= '<span class="opacitymedium"> - '.dol_escape_htmltag($proj->title).'</span>';

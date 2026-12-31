@@ -29,14 +29,13 @@
 global $conf,$user,$langs,$db,$mysoc;
 //define('TEST_DB_FORCE_TYPE','mysql');	// This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
+require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/admin.lib.php';
 require_once dirname(__FILE__).'/../../htdocs/compta/prelevement/class/bonprelevement.class.php';
 require_once dirname(__FILE__).'/../../htdocs/compta/facture/class/facture.class.php';
 require_once dirname(__FILE__).'/../../htdocs/societe/class/societe.class.php';
 require_once dirname(__FILE__).'/../../htdocs/societe/class/companybankaccount.class.php';
 require_once dirname(__FILE__).'/../../htdocs/compta/bank/class/account.class.php';
-require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -67,6 +66,7 @@ class BonPrelevementTest extends CommonClassTest
 	const IBAN_B_SPECIFIC = 'FR7630001007941234567890476'; // specific bank account of COMPANY_B
 	const BIC             = 'BNPAFRPPXXX';
 	const XSD_PAIN_008    = __DIR__.'/../assets/xsd/pain.008.001.02.xsd';
+	const XSD_PAIN_008_V8 = __DIR__.'/../assets/xsd/pain.008.001.08.xsd';
 
 	// ---------------------------------------------------------------------------
 	// Shared fixtures created once in setUpBeforeClass(),
@@ -278,12 +278,67 @@ class BonPrelevementTest extends CommonClassTest
 		$result = $localobject->Create(0, 0, 'simu');
 
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, 0);
+		$this->assertEquals(0, $result);
 
 		// Test SEPA file
 
 
 		return $result;
+	}
+
+	/**
+	 * Test SEPA pain.008.001.08 generation when PRELEVEMENT_SEPA_SCHEMA_VERSION is set to '8'.
+	 *
+	 * @return void
+	 */
+	public function testGenerateWithSepaSchemaVersion8()
+	{
+		global $conf, $user, $langs, $db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$this->assertGreaterThan(0, self::$socidA, 'setUpBeforeClass() did not create fixtures (socidA): '.self::$setUpError);
+		$this->assertGreaterThan(0, self::$fkBankAccount, 'setUpBeforeClass() did not create issuer account: '.self::$setUpError);
+
+		$facA = $this->createValidatedInvoice(self::$socidA, 100.0);
+		$demAId = $this->createPaymentRequest($facA, 100.0, self::$ribASpecificId);
+
+		$conf->global->PRELEVEMENT_SEPA_SCHEMA_VERSION = '8';
+
+		$bon = new BonPrelevement($db);
+		$result = $bon->create('', '', 'real', 'RCUR', 0, 0, 'direct-debit',
+						   array($demAId), self::$fkBankAccount);
+		$this->assertGreaterThanOrEqual(0, $result, 'BonPrelevement::create() failed: '.$bon->errorsToString());
+
+		// The generated file must declare the pain.008.001.08 namespace
+		$content = file_get_contents($bon->filename);
+		$this->assertStringContainsString('urn:iso:std:iso:20022:tech:xsd:pain.008.001.08', $content,
+			'SEPA XML must declare the pain.008.001.08 namespace when PRELEVEMENT_SEPA_SCHEMA_VERSION=8');
+		$this->assertStringContainsString('<BICFI>', $content,
+			'SEPA XML must use BICFI elements when PRELEVEMENT_SEPA_SCHEMA_VERSION=8');
+		$this->assertStringNotContainsString('<BIC>', $content,
+			'SEPA XML must not use BIC elements when PRELEVEMENT_SEPA_SCHEMA_VERSION=8');
+
+		// The generated file must validate against the official pain.008.001.08 XSD
+		$this->assertFileExists($bon->filename, 'SEPA XML file does not exist: '.$bon->filename);
+		$this->assertFileExists(self::XSD_PAIN_008_V8, 'XSD schema file not found: '.self::XSD_PAIN_008_V8);
+		$dom = new DOMDocument();
+		$loaded = $dom->load($bon->filename);
+		$this->assertTrue($loaded, 'DOMDocument failed to load SEPA XML: '.$bon->filename);
+		libxml_use_internal_errors(true);
+		$valid = $dom->schemaValidate(self::XSD_PAIN_008_V8);
+		$errors = libxml_get_errors();
+		libxml_clear_errors();
+		libxml_use_internal_errors(false);
+		$messages = array();
+		foreach ($errors as $error) {
+			$messages[] = trim($error->message).' (line '.$error->line.')';
+		}
+		$this->assertTrue($valid, 'SEPA XML does not validate against pain.008.001.08 XSD: '.implode('; ', $messages));
+
+		unset($conf->global->PRELEVEMENT_SEPA_SCHEMA_VERSION);
 	}
 
 	/**
@@ -601,6 +656,61 @@ class BonPrelevementTest extends CommonClassTest
 			'Order total must equal only the included request');
 
 		$this->assertSepaXmlValid($bon->filename);
+	}
+
+	/**
+	 * testSequenceIsTheOneOfTheForcedRib
+	 *
+	 * Verifies that the filter on the SEPA sequence (FRST or RCUR) uses the bank account
+	 * selected on the request, and not the default bank account of the third party.
+	 *
+	 * Scenario (default bank account of COMPANY_A is RCUR, the specific one is FRST):
+	 *   INV_A1 (100) -> forced: RIB_A_SPECIFIC      -> only in the FRST order
+	 *   INV_A2 (200) -> no forced RIB -> default    -> only in the RCUR order
+	 *
+	 * @return void
+	 */
+	public function testSequenceIsTheOneOfTheForcedRib()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$this->assertGreaterThan(0, self::$socidA, 'setUpBeforeClass() did not create fixtures (socidA): '.self::$setUpError);
+		$this->assertGreaterThan(0, self::$fkBankAccount, 'setUpBeforeClass() did not create issuer account: '.self::$setUpError);
+
+		// The specific bank account has never been debited yet
+		$rib = new CompanyBankAccount($db);
+		$rib->fetch(self::$ribASpecificId);
+		$rib->frstrecur = 'FRST';
+		$this->assertGreaterThan(0, $rib->update($user), 'CompanyBankAccount::update() failed: '.$rib->errorsToString());
+
+		$facA1 = $this->createValidatedInvoice(self::$socidA, 100.0);
+		$facA2 = $this->createValidatedInvoice(self::$socidA, 200.0);
+		$dids = array(
+			$this->createPaymentRequest($facA1, 100.0, self::$ribASpecificId),
+			$this->createPaymentRequest($facA2, 200.0)
+		);
+
+		// Order of first collections: the forced bank account only
+		$bonfrst = new BonPrelevement($db);
+		$result = $bonfrst->create('', '', 'real', 'FRST', 0, 0, 'direct-debit', $dids, self::$fkBankAccount);
+		$this->assertEquals(1, $result, 'The FRST order must contain the request with the FRST bank account: '.$bonfrst->errorsToString());
+		$this->assertEquals(array(self::IBAN_A_SPECIFIC => 100.0), $this->parseSepaIbanAmounts($bonfrst->filename));
+		$this->assertSepaXmlValid($bonfrst->filename);
+
+		// Order of recurrent collections: the default bank account only
+		$bonrcur = new BonPrelevement($db);
+		$result = $bonrcur->create('', '', 'real', 'RCUR', 0, 0, 'direct-debit', $dids, self::$fkBankAccount);
+		$this->assertEquals(1, $result, 'The RCUR order must contain the request with the RCUR bank account: '.$bonrcur->errorsToString());
+		$this->assertEquals(array(self::IBAN_A_DEFAULT => 200.0), $this->parseSepaIbanAmounts($bonrcur->filename));
+		$this->assertSepaXmlValid($bonrcur->filename);
+
+		// Restore the fixture for the other tests
+		$rib->frstrecur = 'RCUR';
+		$rib->update($user);
 	}
 
 	/**

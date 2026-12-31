@@ -91,6 +91,10 @@ if (isModEnabled('comptabilite')) {
 if (isModEnabled('accounting')) {
 	$result = restrictedArea($user, 'accounting', '', '', 'comptarapport');
 }
+// When no accountancy module is enabled, no permission covers this page, so we refuse the access.
+if (!isModEnabled('comptabilite') && !isModEnabled('accounting')) {
+	accessforbidden();
+}
 
 // Date range
 $year = GETPOSTINT("year");
@@ -292,8 +296,6 @@ if ($modecompta == 'CREANCES-DETTES') {
 	$sql .= " FROM ".MAIN_DB_PREFIX."facture as f, ".MAIN_DB_PREFIX."societe as s";
 	if ($selected_cat === -2) {	// Without any category
 		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."categorie_societe as cs ON s.rowid = cs.fk_soc";
-	} elseif ($selected_cat) { 	// Into a specific category
-		$sql .= ", ".MAIN_DB_PREFIX."categorie as c, ".MAIN_DB_PREFIX."categorie_societe as cs";
 	}
 	$sql .= " WHERE f.fk_statut in (1,2)";
 	if (getDolGlobalString('FACTURE_DEPOSITS_ARE_JUST_PAYMENTS')) {
@@ -313,12 +315,14 @@ if ($modecompta == 'CREANCES-DETTES') {
 	if ($selected_cat === -2) {	// Without any category
 		$sql .= " AND cs.fk_soc is null";
 	} elseif ($selected_cat) {	// Into a specific category
+		// Use EXISTS and not a join, so an amount is counted once even if the third party is in several of the categories
+		$sql .= " AND EXISTS (SELECT cs.fk_soc FROM ".MAIN_DB_PREFIX."categorie as c, ".MAIN_DB_PREFIX."categorie_societe as cs";
+		$sql .= " WHERE cs.fk_categorie = c.rowid AND cs.fk_soc = s.rowid";
 		$sql .= " AND (c.rowid = ".((int) $selected_cat);
 		if ($subcat) {
 			$sql .= " OR c.fk_parent = ".((int) $selected_cat);
 		}
-		$sql .= ")";
-		$sql .= " AND cs.fk_categorie = c.rowid AND cs.fk_soc = s.rowid";
+		$sql .= "))";
 	}
 } elseif ($modecompta == "RECETTES-DEPENSES") {
 	/*
@@ -332,8 +336,6 @@ if ($modecompta == 'CREANCES-DETTES') {
 	$sql .= ", ".MAIN_DB_PREFIX."societe as s";
 	if ($selected_cat === -2) {	// Without any category
 		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."categorie_societe as cs ON s.rowid = cs.fk_soc";
-	} elseif ($selected_cat) { 	// Into a specific category
-		$sql .= ", ".MAIN_DB_PREFIX."categorie as c, ".MAIN_DB_PREFIX."categorie_societe as cs";
 	}
 	$sql .= " WHERE p.rowid = pf.fk_paiement";
 	$sql .= " AND pf.fk_facture = f.rowid";
@@ -344,12 +346,14 @@ if ($modecompta == 'CREANCES-DETTES') {
 	if ($selected_cat === -2) {	// Without any category
 		$sql .= " AND cs.fk_soc is null";
 	} elseif ($selected_cat) {	// Into a specific category
+		// Use EXISTS and not a join, so an amount is counted once even if the third party is in several of the categories
+		$sql .= " AND EXISTS (SELECT cs.fk_soc FROM ".MAIN_DB_PREFIX."categorie as c, ".MAIN_DB_PREFIX."categorie_societe as cs";
+		$sql .= " WHERE cs.fk_categorie = c.rowid AND cs.fk_soc = s.rowid";
 		$sql .= " AND (c.rowid = ".((int) $selected_cat);
 		if ($subcat) {
 			$sql .= " OR c.fk_parent = ".((int) $selected_cat);
 		}
-		$sql .= ")";
-		$sql .= " AND cs.fk_categorie = c.rowid AND cs.fk_soc = s.rowid";
+		$sql .= "))";
 	}
 } elseif ($modecompta == "BOOKKEEPING") {
 	// Turnover computed from the accounting ledger (llx_accounting_bookkeeping): HT is the sum of
@@ -366,8 +370,6 @@ if ($modecompta == 'CREANCES-DETTES') {
 	$sql .= " INNER JOIN ".MAIN_DB_PREFIX."societe as s ON s.code_client = b.thirdparty_code";
 	if ($selected_cat === -2) {	// Without any category
 		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."categorie_societe as cs ON s.rowid = cs.fk_soc";
-	} elseif ($selected_cat) { 	// Into a specific category
-		$sql .= ", ".MAIN_DB_PREFIX."categorie as c, ".MAIN_DB_PREFIX."categorie_societe as cs";
 	}
 	$sql .= " WHERE b.doc_type = 'customer_invoice'";
 	$sql .= " AND b.thirdparty_code IS NOT NULL AND b.thirdparty_code != ''";
@@ -377,12 +379,14 @@ if ($modecompta == 'CREANCES-DETTES') {
 	if ($selected_cat === -2) {	// Without any category
 		$sql .= " AND cs.fk_soc is null";
 	} elseif ($selected_cat) {	// Into a specific category
+		// Use EXISTS and not a join, so an amount is counted once even if the third party is in several of the categories
+		$sql .= " AND EXISTS (SELECT cs.fk_soc FROM ".MAIN_DB_PREFIX."categorie as c, ".MAIN_DB_PREFIX."categorie_societe as cs";
+		$sql .= " WHERE cs.fk_categorie = c.rowid AND cs.fk_soc = s.rowid";
 		$sql .= " AND (c.rowid = ".((int) $selected_cat);
 		if ($subcat) {
 			$sql .= " OR c.fk_parent = ".((int) $selected_cat);
 		}
-		$sql .= ")";
-		$sql .= " AND cs.fk_categorie = c.rowid AND cs.fk_soc = s.rowid";
+		$sql .= "))";
 	}
 }
 if (!empty($search_societe)) {

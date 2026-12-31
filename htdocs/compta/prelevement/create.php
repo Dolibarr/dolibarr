@@ -298,6 +298,13 @@ print '</table>';
 print '</div>';
 print '<div class="clearboth"></div>';
 
+// Requests shared from other entities are counted above but cannot be part of an order made here
+$nbinotherentities = $bprev->nbOfInvoiceToPayInOtherEntities($type, ($sourcetype == 'salary' ? 'salary' : ''));  // @phan-suppress-current-line PhanPluginSuspiciousParamPosition
+if ($nbinotherentities > 0) {
+	print '<br>';
+	print info_admin($langs->trans("WithdrawRequestsOfOtherEntitiesExcluded", $nbinotherentities), 0, 0, 'warning', '');
+}
+
 print dol_get_fiche_end();
 
 
@@ -423,7 +430,7 @@ if ($sourcetype != 'salary') {
 	$sql .= " ".MAIN_DB_PREFIX."societe as s,";
 	$sql .= " ".MAIN_DB_PREFIX."prelevement_demande as pd";
 	$sql .= " WHERE s.rowid = f.fk_soc";
-	$sql .= " AND f.entity IN (".getEntity('invoice').")";
+	$sql .= " AND f.entity = ".((int) $conf->entity);	// An order only takes the invoices of its own entity
 	if (!getDolGlobalString('WITHDRAWAL_ALLOW_ANY_INVOICE_STATUS')) {
 		$sql .= " AND f.fk_statut = ".Facture::STATUS_VALIDATED;
 	}
@@ -446,7 +453,7 @@ if ($sourcetype != 'salary') {
 	$sql .= " ".MAIN_DB_PREFIX."user as u,";
 	$sql .= " ".MAIN_DB_PREFIX."prelevement_demande as pd";
 	$sql .= " WHERE s.fk_user = u.rowid";
-	$sql .= " AND s.entity IN (".getEntity('salary').")";
+	$sql .= " AND s.entity = ".((int) $conf->entity);	// An order only takes the salaries of its own entity
 	/*if (empty($conf->global->WITHDRAWAL_ALLOW_ANY_INVOICE_STATUS)) {
 		$sql .= " AND s.fk_statut = ".Facture::STATUS_VALIDATED;
 	}*/
@@ -501,10 +508,8 @@ if ($resql) {
 	$title = $langs->trans("InvoiceWaitingWithdraw");
 	$picto = 'bill';
 	if ($type == 'bank-transfer') {
-		if ($sourcetype != 'salary') {
-			$title = $langs->trans("InvoiceWaitingPaymentByBankTransfer");
-		} else {
-			$title = $langs->trans("SalaryWaitingWithdraw");
+		$title = $langs->trans("WaitingForPaymentByBankTransfer");
+		if ($sourcetype == 'salary') {
 			$picto = 'salary';
 		}
 	}

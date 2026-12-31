@@ -1,7 +1,7 @@
 <?php
 /* Copyright (C) 2014-2026	Alexandre Spangaro			<alexandre@inovea-conseil.com>
  * Copyright (C) 2020		OScss-Shop					<support@oscss-shop.fr>
- * Copyright (C) 2023-2024	Frédéric France				<frederic.france@free.fr>
+ * Copyright (C) 2023-2026  Frédéric France				<frederic.france@free.fr>
  * Copyright (C) 2024-2025	MDW							<mdeweerd@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
@@ -139,6 +139,13 @@ class Fiscalyear extends CommonObject
 			return -5; // Overlap error detected
 		}
 
+		if (!empty($this->date_start) && !empty($this->date_end) && $this->date_end < $this->date_start) {
+			$this->error = 'ErrorDateEndBeforeDateStart';
+			$this->errors[] = $this->error;
+			dol_syslog(get_class($this)."::create ".$this->error, LOG_WARNING);
+			return -1;
+		}
+
 		$this->db->begin();
 
 		$sql = "INSERT INTO ".$this->db->prefix()."accounting_fiscalyear (";
@@ -163,6 +170,15 @@ class Fiscalyear extends CommonObject
 		$result = $this->db->query($sql);
 		if ($result) {
 			$this->id = $this->db->last_insert_id($this->db->prefix()."accounting_fiscalyear");
+
+			// Call trigger
+			$triggerres = $this->call_trigger('FISCALYEAR_CREATE', $user);
+			if ($triggerres < 0) {
+				$this->db->rollback();
+				return -1;
+			}
+			// End call triggers
+
 			$this->db->commit();
 			return $this->id;
 		} else {
@@ -192,6 +208,13 @@ class Fiscalyear extends CommonObject
 			return -5; // Overlap error detected
 		}
 
+		if (!empty($this->date_start) && !empty($this->date_end) && $this->date_end < $this->date_start) {
+			$this->error = 'ErrorDateEndBeforeDateStart';
+			$this->errors[] = $this->error;
+			dol_syslog(get_class($this)."::update ".$this->error, LOG_WARNING);
+			return -1;
+		}
+
 		$this->db->begin();
 
 		$sql = "UPDATE ".$this->db->prefix()."accounting_fiscalyear";
@@ -205,6 +228,14 @@ class Fiscalyear extends CommonObject
 		dol_syslog(get_class($this)."::update", LOG_DEBUG);
 		$result = $this->db->query($sql);
 		if ($result) {
+			// Call trigger
+			$triggerres = $this->call_trigger('FISCALYEAR_MODIFY', $user);
+			if ($triggerres < 0) {
+				$this->db->rollback();
+				return -1;
+			}
+			// End call triggers
+
 			$this->db->commit();
 			return 1;
 		} else {
@@ -267,6 +298,14 @@ class Fiscalyear extends CommonObject
 
 		$result = $this->db->query($sql);
 		if ($result) {
+			// Call trigger
+			$triggerres = $this->call_trigger('FISCALYEAR_DELETE', $user);
+			if ($triggerres < 0) {
+				$this->db->rollback();
+				return -1;
+			}
+			// End call triggers
+
 			$this->db->commit();
 			return 1;
 		} else {

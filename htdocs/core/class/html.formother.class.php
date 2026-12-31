@@ -74,6 +74,9 @@ class FormOther
 	{
 		global $langs;
 
+		// $jstoexecuteonadd is the name of a js function: it is used as an id and called, so it can't contain anything else
+		$jstoexecuteonadd = sanitizeVal($jstoexecuteonadd, 'aZ09');
+
 		$out = '';
 
 		$out .= '<!-- Popup for mass barcode scanning -->'."\n";
@@ -112,7 +115,7 @@ class FormOther
 		*/
 		$out .= '<br>';
 		$out .= '<center>';
-		$out .= '<input type="submit" class="button marginleftonly marginrightonly" id="exec'.dol_escape_js($jstoexecuteonadd).'" name="addscan" value="'.dolPrintHTMLForAttribute($langs->trans("Add")).'">';
+		$out .= '<input type="submit" class="button marginleftonly marginrightonly" id="exec'.$jstoexecuteonadd.'" name="addscan" value="'.dolPrintHTMLForAttribute($langs->trans("Add")).'">';
 		$out .= '<input type="submit" class="button marginleftonly marginrightonly" name="cancel" value="'.dol_escape_htmltag($langs->trans("CloseWindow")).'">';
 		$out .= '</center>';
 		$out .= '<br>';
@@ -123,11 +126,9 @@ class FormOther
 		$out .= 'console.log("select choice");';
 		$out .= 'jQuery("#scantoolmessage").text("");';
 		$out .= '});'."\n";
-		// $jstoexecuteonadd is a name of a js function
-		// TODO: dol_escape_js($jstoexecuteonadd) seems wrong for execution, verify, fix
-		$out .= '$(\'#exec'.dol_escape_js($jstoexecuteonadd).'\').click(function(){
-			console.log(\'We call js to execute '.dol_escape_js($jstoexecuteonadd).'\');
-			'.dol_escape_js($jstoexecuteonadd).'();
+		$out .= '$(\'#exec'.$jstoexecuteonadd.'\').click(function(){
+			console.log(\'We call js to execute '.$jstoexecuteonadd.'\');
+			'.$jstoexecuteonadd.'();
 			return false;	/* We want to stay on the scan tool */
 		})';
 		$out .= '</script>';
@@ -506,6 +507,15 @@ class FormOther
 		$out = '';
 
 		$reshook = $hookmanager->executeHooks('addSQLWhereFilterOnSelectSalesRep', array(), $this, $action);
+
+		// If the ajax "search to select" mode is enabled for users (USER_USE_SEARCH_TO_SELECT), we use the ajax combo of select_dolusers()
+		// instead of loading all users. Not possible with a hook filter, with the entry "no sales representative" or for a restricted user.
+		if (!empty($conf->use_javascript_ajax) && getDolGlobalString('USER_USE_SEARCH_TO_SELECT') && empty($reshook) && empty($norepresentative)
+			&& $user->hasRight('user', 'user', 'lire') && empty($user->socid)) {
+			require_once DOL_DOCUMENT_ROOT.'/core/class/html.form.class.php';
+			$form = new Form($this->db);
+			return $form->select_dolusers(((int) $selected > 0 ? (int) $selected : ''), $htmlname, $showempty, null, 0, '', '', '', 0, $showstatus, '', 0, '', $morecss);
+		}
 
 		// Select each sales and print them in a select input
 		$out .= '<select class="flat'.($morecss ? ' '.$morecss : '').'" id="'.$htmlname.'" name="'.$htmlname.'">';
@@ -1043,7 +1053,9 @@ class FormOther
 		imagefill($image, 0, 0, $couleur); // Fill the image
 		// Create the colr and store it in a variable to maintain it
 		imagepng($image, $file); // Returns an image in PNG format
-		imagedestroy($image);
+		if (PHP_VERSION_ID < 80000) {
+			imagedestroy($image);	// No effect since PHP 8.0, deprecated since PHP 8.5 @phan-suppress-current-line PhanDeprecatedFunctionInternal
+		}
 	}
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
@@ -1312,7 +1324,7 @@ class FormOther
 
 		// Define selectboxlist
 		$arrayboxtoactivatelabel = array();
-		if (getDolUserString($confuserzone)) {
+		if (getDolUserString($confuserzone) && !getDolGlobalString('MAIN_OPTIMIZEFORTEXTBROWSER')) {	// No combo list to add a widget in text browser mode
 			$boxorder = '';
 			$langs->load("boxes"); // Load label of boxes
 			foreach ($boxactivated as $box) {
@@ -1345,10 +1357,13 @@ class FormOther
 			$selectboxlist .= '<input type="hidden" name="userid" value="'.$user->id.'">';
 			$selectboxlist .= '<input type="hidden" name="areacode" value="'.$areacode.'">';
 			$selectboxlist .= '<input type="hidden" name="boxorder" value="'.$boxorder.'">';
-			$selectboxlist .= Form::selectarray('boxcombo', $arrayboxtoactivatelabel, -1, $langs->trans("ChooseBoxToAdd").'...', 0, 0, '', 0, 0, 0, 'ASC', 'noborderfocus selectwidget max'.$widthforwidget.' hideonprint onrightofpage', 0, 'hidden selected', 0, 0);
+			// When the combo is closed, only a picto is shown (the label "ChooseBoxToAdd" is shown as tooltip)
+			$moreparamonempty = 'hidden selected data-select-html="'.dolPrintHTMLForAttribute(img_picto('', 'window-maximize', '', 0, 0, 1, '', 'pictoaddwidget')).'"';
+			$selectboxlist .= Form::selectarray('boxcombo', $arrayboxtoactivatelabel, -1, $langs->trans("ChooseBoxToAdd").'...', 0, 0, '', 0, 0, 0, 'ASC', 'noborderfocus selectwidget max'.$widthforwidget.' hideonprint onrightofpage', 0, $moreparamonempty, 0, 0);
 			if (!empty($conf->use_javascript_ajax)) {
 				include_once DOL_DOCUMENT_ROOT.'/core/lib/ajax.lib.php';
-				$selectboxlist .= ajax_combobox("boxcombo", array(), 0, 0, 'resolve', '-1', 'onrightofpage '.$widthforwidget);
+				// Width 'off' so the width of the closed combo is the one of the class width25 (also used to align the dropdown on the right of the picto)
+				$selectboxlist .= ajax_combobox("boxcombo", array(), 0, 0, 'off', '-1', 'onrightofpage combowidget width25');
 			}
 			if (empty($conf->use_javascript_ajax)) {
 				$selectboxlist .= ' <input type="submit" class="button" value="'.$langs->trans("AddBox").'">';
@@ -1394,7 +1409,9 @@ class FormOther
 	    				jQuery.ajax({
 	    					url: \''.DOL_URL_ROOT.'/core/ajax/box.php?boxorder=\'+boxorder+\'&boxid=\'+boxid+\'&zone='.$areacode.'&userid='.$user->id.'\'
 	    		        }).done(function() {
-	        				window.location.search=\'mainmenu='.GETPOST("mainmenu", "aZ09").'&leftmenu='.GETPOST('leftmenu', "aZ09").'\';
+							/* Keep the scroll position after reload */
+							var page_y = Math.round(jQuery(dolGetMainScrollElement()).scrollTop());
+	        				window.location.search=\'mainmenu='.GETPOST("mainmenu", "aZ09").'&leftmenu='.GETPOST('leftmenu', "aZ09").'\' + (page_y > 0 ? \'&page_y=\' + page_y : \'\');
 						});
 	                }
 	        	});';

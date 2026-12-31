@@ -206,8 +206,6 @@ class pdf_beluga extends ModelePDFProjects
 		// phpcs:enable
 		global $conf, $hookmanager, $langs, $user;
 
-		$formproject = new FormProjets($this->db);
-
 		if (!is_object($outputlangs)) {
 			$outputlangs = $langs;
 		}
@@ -470,7 +468,6 @@ class pdf_beluga extends ModelePDFProjects
 						$pdf->SetXY($this->posxref, $curY);
 						$pdf->MultiCell($this->posxstatut - $this->posxref, 3, $outputlangs->transnoentities($title), 0, 'L');
 
-						$selectList = $formproject->select_element($tablename, $object->thirdparty->id, '', -2, $projectField);
 						$nexY = $pdf->GetY() + 1;
 						$curY = $nexY;
 						$pdf->SetXY($this->posxref, $curY);
@@ -542,6 +539,9 @@ class pdf_beluga extends ModelePDFProjects
 								$pageposafter = $pdf->getPage();
 								if ($pageposafter > $pageposbefore) {	// There is a pagebreak
 									$pdf->rollbackTransaction(true);
+									// Reopen a transaction: the block below may roll back again after a second
+									// attempt, and rolling back twice on the same snapshot destroys the object.
+									$pdf->startTransaction();
 									$pageposafter = $pageposbefore;
 									//print $pageposafter.'-'.$pageposbefore;exit;
 									$pdf->setPageOrientation($this->orientation, true, $heightforfooter); // The only function to edit the bottom margin of current page to set it.
@@ -652,6 +652,9 @@ class pdf_beluga extends ModelePDFProjects
 								} else {
 									$pdf->MultiCell($this->posxamountht - $this->posxsociety, 3, (is_object($element->thirdparty) ? $element->thirdparty->name : ''), 1, 'L');
 								}
+								// The third party name can wrap over several lines, while every column written
+								// after it stays on one. Remember where it ended so the row height accounts for it.
+								$posYAfterThirdparty = $pdf->GetY();
 
 								// Amount without tax
 								if (empty($value['disableamount'])) {
@@ -683,7 +686,7 @@ class pdf_beluga extends ModelePDFProjects
 									$total_ht += $element->total_ht;
 									$total_ttc += $element->total_ttc;
 								}
-								$nexY = $pdf->GetY();
+								$nexY = max($pdf->GetY(), $posYAfterThirdparty);
 								$curY = $nexY;
 							}
 

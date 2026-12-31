@@ -13,16 +13,13 @@
  * \brief      PHPUnit tests for deterministic email conversation context.
  */
 
-// These unit tests need no configured Dolibarr installation or database connection.
-if (!defined('DOL_DOCUMENT_ROOT')) {
-	define('DOL_DOCUMENT_ROOT', dirname(__FILE__).'/../../htdocs');
+global $conf,$user,$langs,$db,$mysoc;
+if (!defined('NOREQUIREDB')) {
+	define('NOREQUIREDB', '1');
 }
-if (!defined('DOL_DATA_ROOT')) {
-	define('DOL_DATA_ROOT', sys_get_temp_dir());
-}
-if (!defined('MAIN_DB_PREFIX')) {
-	define('MAIN_DB_PREFIX', 'llx_');
-}
+require_once dirname(__FILE__).'/CommonClassTest.class.php';
+
+// These unit tests need no database connection.
 require_once DOL_DOCUMENT_ROOT.'/core/lib/functions.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/conf.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/db/Database.interface.php';
@@ -49,7 +46,7 @@ interface EmailCleanerTestDatabase extends Database
  * @backupGlobals disabled
  * @backupStaticAttributes disabled
  */
-class EmailCleanerTest extends \PHPUnit\Framework\TestCase
+class EmailCleanerTest extends CommonClassTest
 {
 	/** @var Conf|null Original configuration */
 	private $savedConf;
@@ -72,6 +69,7 @@ class EmailCleanerTest extends \PHPUnit\Framework\TestCase
 		$conf = new Conf();
 		$conf->entity = 2;
 		$conf->global->AI_LOG_REQUESTS = 1;
+		$conf->global->AI_LOG_RETENTION = 0;	// No purge query, except in the test dedicated to the purge
 		$user = (object) array('id' => 7);
 	}
 
@@ -152,6 +150,26 @@ class EmailCleanerTest extends \PHPUnit\Framework\TestCase
 		$logId = 0;
 		$this->assertSame(0, ai_log_request($db, $user, 'query', array('tool' => 'email_cleaner'), 'fallback', 0.0, 0.8, 'Fallback', '', '{}', $raw, $context, $logId));
 		$this->assertSame(123, $logId);
+	}
+
+	/**
+	 * Expired logs of the current entity are deleted before the insert.
+	 *
+	 * @return void
+	 */
+	public function testLoggerPurgesExpiredLogsBeforeInsert()
+	{
+		global $conf, $user;
+		$conf->global->AI_LOG_RETENTION = 30;
+		$db = $this->createLogDatabase();
+		$queries = array();
+		$db->expects($this->exactly(2))->method('query')->willReturnCallback(function ($sql) use (&$queries) {
+			$queries[] = $sql;
+			return true;
+		});
+		$this->assertSame(0, ai_log_request($db, $user, 'query', array(), 'provider', 0.0, 0.0, 'Success'));
+		$this->assertSame("DELETE FROM llx_ai_request_log WHERE entity = 2 AND date_request < '2026-09-17 12:00:00'", $queries[0]);
+		$this->assertStringStartsWith('INSERT INTO llx_ai_request_log', $queries[1]);
 	}
 
 	/**

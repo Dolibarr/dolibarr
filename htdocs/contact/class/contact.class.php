@@ -10,9 +10,11 @@
  * Copyright (C) 2013       Juanjo Menent	 	        <jmenent@2byte.es>
  * Copyright (C) 2015       Marcos García               <marcosgdf@gmail.com>
  * Copyright (C) 2019       Nicolas ZABOURI             <info@inovea-conseil.com>
- * Copyright (C) 2020       Open-Dsi                    <support@open-dsi.fr>
+ * Copyright (C) 2020-2026  Open-Dsi                    <support@open-dsi.fr>
  * Copyright (C) 2024-2026  Frédéric France             <frederic.france@free.fr>
  * Copyright (C) 2024-2026	MDW							<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026		Nick Fragoulis
+ * Copyright (C) 2026		Joachim Kueter			<git-jk@bloxera.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -78,6 +80,12 @@ class Contact extends CommonObject
 	const MERGE_MAX_PARENT_DEPTH = 100;
 
 	/**
+	 * @var string[] Tables used by a merge that exist only if their module was enabled once. Their
+	 *               existence is checked before the merge transaction is opened.
+	 */
+	const MERGE_OPTIONAL_TABLES = array('quickmemo_memo', 'mailing_cibles');
+
+	/**
 	 * @var string ID to identify managed object
 	 */
 	public $element = 'contact';
@@ -126,14 +134,14 @@ class Contact extends CommonObject
 		'ref_ext' => array('type' => 'varchar(255)', 'label' => 'RefExt', 'enabled' => 1, 'visible' => 0, 'position' => 35),
 		'civility' => array('type' => 'varchar(6)', 'label' => 'Civility', 'enabled' => 1, 'visible' => 3, 'position' => 40),
 		'lastname' => array('type' => 'varchar(50)', 'label' => 'Lastname', 'enabled' => 1, 'visible' => 1, 'position' => 45, 'showoncombobox' => 1, 'searchall' => 1),
-		'name_alias' => array('type' => 'varchar(255)', 'label' => 'Name alias', 'enabled' => 1, 'visible' => -1, 'position' => 46, 'searchall' => 1),
+		//'name_alias' => array('type' => 'varchar(255)', 'label' => 'Name alias', 'enabled' => 1, 'visible' => -1, 'position' => 46, 'searchall' => 1),
 		'firstname' => array('type' => 'varchar(50)', 'label' => 'Firstname', 'enabled' => 1, 'visible' => 1, 'position' => 50, 'showoncombobox' => 1, 'searchall' => 1),
 		'poste' => array('type' => 'varchar(80)', 'label' => 'PostOrFunction', 'enabled' => 1, 'visible' => -1, 'position' => 52),
 		'address' => array('type' => 'varchar(255)', 'label' => 'Address', 'enabled' => 1, 'visible' => -1, 'position' => 55),
 		'zip' => array('type' => 'varchar(25)', 'label' => 'Zip', 'enabled' => 1, 'visible' => -1, 'position' => 60),
 		'town' => array('type' => 'varchar(50)', 'label' => 'Town', 'enabled' => 1, 'visible' => -1, 'position' => 65),
-		'fk_departement' => array('type' => 'integer', 'label' => 'Fk departement', 'enabled' => 1, 'visible' => 3, 'position' => 70),
-		'fk_pays' => array('type' => 'integer', 'label' => 'Fk pays', 'enabled' => 1, 'visible' => 3, 'position' => 75),
+		'fk_departement' => array('type' => 'integer', 'label' => 'State', 'enabled' => 1, 'visible' => 3, 'position' => 70),
+		'fk_pays' => array('type' => 'integer', 'label' => 'Country', 'enabled' => 1, 'visible' => 3, 'position' => 75),
 		'fk_soc' => array('type' => 'integer:Societe:societe/class/societe.class.php', 'label' => 'ThirdParty', 'enabled' => 1, 'visible' => 1, 'position' => 77, 'searchall' => 1),
 		'birthday' => array('type' => 'date', 'label' => 'Birthday', 'enabled' => 1, 'visible' => -1, 'position' => 80),
 		'phone' => array('type' => 'varchar(30)', 'label' => 'Phone', 'enabled' => 1, 'visible' => 1, 'position' => 90, 'searchall' => 1),
@@ -145,7 +153,7 @@ class Contact extends CommonObject
 		'photo' => array('type' => 'varchar(255)', 'label' => 'Photo', 'enabled' => 1, 'visible' => 3, 'position' => 170),
 		'priv' => array('type' => 'smallint(6)', 'label' => 'ContactVisibility', 'enabled' => 1, 'visible' => 1, 'notnull' => 1, 'position' => 175),
 		'fk_stcommcontact' => array('type' => 'integer', 'label' => 'ProspectStatus', 'enabled' => 1, 'visible' => -1, 'notnull' => 1, 'position' => 220),
-		'fk_prospectcontactlevel' => array('type' => 'varchar(12)', 'label' => 'ProspectLevel', 'enabled' => 1, 'visible' => -1, 'position' => 255),
+		'fk_prospectlevel' => array('type' => 'varchar(12)', 'label' => 'ProspectLevel', 'enabled' => 1, 'visible' => -1, 'position' => 255),
 		//no more used. Replace by a scan of email into mailing_unsubscribe. 'no_email' =>array('type'=>'smallint(6)', 'label'=>'No_Email', 'enabled'=>1, 'visible'=>-1, 'notnull'=>1, 'position'=>180),
 		'note_private' => array('type' => 'html', 'label' => 'NotePrivate', 'enabled' => 1, 'visible' => 0, 'position' => 195, 'searchall' => 1),
 		'note_public' => array('type' => 'html', 'label' => 'NotePublic', 'enabled' => 1, 'visible' => 0, 'position' => 200, 'searchall' => 1),
@@ -240,7 +248,7 @@ class Contact extends CommonObject
 	 */
 	public $socid;		// both socid and fk_soc are used
 	/**
-	 * @var int
+	 * @var int Thirdparty ID
 	 */
 	public $fk_soc;		// both socid and fk_soc are used
 
@@ -371,7 +379,7 @@ class Contact extends CommonObject
 	// END MODULEBUILDER PROPERTIES
 
 	/**
-	 * @var null|array<int,array{id:int,socid:int,element:string,source:string,code:string,label:string}> roles, null until fetched or set
+	 * @var null|array<int,int|string|array{id:int,socid:int,element:string,source:string,code:string,label:string}> roles (fetched roles, or ids of contact types to set), null until fetched or set
 	 */
 	public $roles;
 
@@ -428,7 +436,7 @@ class Contact extends CommonObject
 		// If THIRDPARTY_ENABLE_PROSPECTION_ON_ALTERNATIVE_ADRESSES not set, there is no prospect level on contact level, only on thirdparty
 		if (getDolGlobalString('SOCIETE_DISABLE_PROSPECTS') || !getDolGlobalString('THIRDPARTY_ENABLE_PROSPECTION_ON_ALTERNATIVE_ADRESSES')) {	// Default behaviour
 			$this->fields['fk_stcommcontact']['enabled'] = 0;
-			$this->fields['fk_prospectcontactlevel']['enabled'] = 0;
+			$this->fields['fk_prospectlevel']['enabled'] = 0;
 		}
 
 		// Unset fields that are disabled
@@ -439,14 +447,10 @@ class Contact extends CommonObject
 		}
 
 		// Translate some data of arrayofkeyval
-		/*if (is_object($langs))
-		{
-			foreach($this->fields as $key => $val)
-			{
-				if (!empty($val['arrayofkeyval']) && is_array($val['arrayofkeyval']))
-				{
-					foreach($val['arrayofkeyval'] as $key2 => $val2)
-					{
+		/*if (is_object($langs)) {
+			foreach($this->fields as $key => $val) {
+				if (!empty($val['arrayofkeyval']) && is_array($val['arrayofkeyval'])) {
+					foreach($val['arrayofkeyval'] as $key2 => $val2) {
 						$this->fields[$key]['arrayofkeyval'][$key2]=$langs->trans($val2);
 					}
 				}
@@ -509,8 +513,6 @@ class Contact extends CommonObject
 	 */
 	public function create($user, $notrigger = 0)
 	{
-		global $conf;
-
 		$error = 0;
 		$now = dol_now();
 
@@ -573,7 +575,7 @@ class Contact extends CommonObject
 		$sql .= " ".((int) $this->status).",";
 		$sql .= " ".(!empty($this->canvas) ? "'".$this->db->escape($this->canvas)."'" : "null").",";
 		$sql .= " ".((int) $this->entity).",";
-		$sql .= "'".$this->db->escape($this->ref_ext)."',";
+		$sql .= "'".$this->db->escape((string) $this->ref_ext)."',";
 		$sql .= " ".(!empty($this->import_key) ? "'".$this->db->escape($this->import_key)."'" : "null").",";
 		$sql .= " ".(!empty($this->ip) ? "'".$this->db->escape($this->ip)."'" : "null");
 		$sql .= ")";
@@ -737,7 +739,7 @@ class Contact extends CommonObject
 				}
 			}
 
-			if (!$error && $this->user_id > 0) {
+			if (!$error && $this->user_id > 0 && !$nosyncuser) {
 				// If contact is linked to a user
 				$tmpobj = new User($this->db);
 				$tmpobj->fetch($this->user_id);
@@ -762,7 +764,7 @@ class Contact extends CommonObject
 					$tmpobj->zip = $this->zip;
 					$usermustbemodified++;
 				}
-				if ($tmpobj->zip != $this->zip) {
+				if ($tmpobj->state_id != $this->state_id) {
 					$tmpobj->state_id = $this->state_id;
 					$usermustbemodified++;
 				}
@@ -774,7 +776,10 @@ class Contact extends CommonObject
 					$tmpobj->email = $this->email;
 					$usermustbemodified++;
 				}
-				if (!empty(array_diff($tmpobj->socialnetworks, $this->socialnetworks))) {
+				$usersocialnetworks = (is_array($tmpobj->socialnetworks) ? $tmpobj->socialnetworks : array());
+				$contactsocialnetworks = (is_array($this->socialnetworks) ? $this->socialnetworks : array());
+				// Compare in both directions, so a network added on the contact is also seen as a difference
+				if (!empty(array_diff_assoc($usersocialnetworks, $contactsocialnetworks)) || !empty(array_diff_assoc($contactsocialnetworks, $usersocialnetworks))) {
 					$tmpobj->socialnetworks = $this->socialnetworks;
 					$usermustbemodified++;
 				}
@@ -1048,7 +1053,10 @@ class Contact extends CommonObject
 			return -1;
 		}
 
-		$langs->loadLangs(array("dict", "companies"));
+		// $langs may be null when called from a page with NOREQUIRETRAN (like viewimage.php)
+		if (is_object($langs)) {
+			$langs->loadLangs(array("dict", "companies"));
+		}
 
 		$sql = "SELECT c.rowid, c.entity, c.fk_soc, c.ref_ext, c.civility as civility_code, c.name_alias, c.lastname, c.firstname,";
 		$sql .= " c.address, c.statut as status, c.zip, c.town,";
@@ -1061,7 +1069,7 @@ class Contact extends CommonObject
 		$sql .= " c.priv, c.note_private, c.note_public, c.default_lang, c.canvas,";
 		$sql .= " c.fk_prospectlevel, c.fk_stcommcontact, st.libelle as stcomm, st.picto as stcomm_picto,";
 		$sql .= " c.import_key,";
-		$sql .= " c.datec as date_creation, GREATEST(c.tms, cef.tms) as date_modification, c.fk_user_creat, c.fk_user_modif,";
+		$sql .= " c.datec as date_creation, GREATEST(c.tms, COALESCE(cef.tms, c.tms)) as date_modification, c.fk_user_creat, c.fk_user_modif,";
 		$sql .= " co.label as country, co.code as country_code,";
 		$sql .= " d.nom as state, d.code_departement as state_code,";
 		$sql .= " u.rowid as user_id, u.login as user_login,";
@@ -1105,7 +1113,7 @@ class Contact extends CommonObject
 				$this->ref_ext = $obj->ref_ext;
 
 				$this->civility_code = $obj->civility_code;
-				$this->civility = $obj->civility_code ? ($langs->trans("Civility".$obj->civility_code) != "Civility".$obj->civility_code ? $langs->trans("Civility".$obj->civility_code) : $obj->civility_code) : '';
+				$this->civility = $obj->civility_code ? ((is_object($langs) && $langs->trans("Civility".$obj->civility_code) != "Civility".$obj->civility_code) ? $langs->trans("Civility".$obj->civility_code) : $obj->civility_code) : '';
 
 				$this->name_alias	= $obj->name_alias;
 				$this->lastname		= $obj->lastname;
@@ -1125,7 +1133,7 @@ class Contact extends CommonObject
 
 				$this->country_id	= $obj->country_id;
 				$this->country_code	= $obj->country_id ? $obj->country_code : '';
-				$this->country		= $obj->country_id ? ($langs->trans('Country'.$obj->country_code) != 'Country'.$obj->country_code ? $langs->transnoentities('Country'.$obj->country_code) : $obj->country) : '';
+				$this->country		= $obj->country_id ? ((is_object($langs) && $langs->trans('Country'.$obj->country_code) != 'Country'.$obj->country_code) ? $langs->transnoentities('Country'.$obj->country_code) : $obj->country) : '';
 
 				$this->fk_soc		= $obj->fk_soc;		// Both fk_soc and socid are used
 				$this->socid		= $obj->fk_soc;		// Both fk_soc and socid are used
@@ -1136,7 +1144,7 @@ class Contact extends CommonObject
 
 				$this->fk_prospectlevel = $obj->fk_prospectlevel;
 
-				$transcode = $langs->trans('StatusProspect'.$obj->fk_stcommcontact);
+				$transcode = (is_object($langs) ? $langs->trans('StatusProspect'.$obj->fk_stcommcontact) : 'StatusProspect'.$obj->fk_stcommcontact);
 				$label_sale_status = ($transcode != 'StatusProspect'.$obj->fk_stcommcontact ? $transcode : $obj->stcomm);
 				$this->stcomm_id = $obj->fk_stcommcontact; // id statut commercial
 				$this->statut_commercial = $label_sale_status; // libelle statut commercial
@@ -1219,8 +1227,7 @@ class Contact extends CommonObject
 
 				return $this->id;
 			} else {
-				$langs->load('errors');
-				$this->error = $langs->trans("ErrorRecordNotFound");
+				$this->error = 'ErrorRecordNotFound';		// We return a technical error code. We must not translate it.
 				return 0;
 			}
 		} else {
@@ -1256,6 +1263,13 @@ class Contact extends CommonObject
 		// Then search ref_ext or alias with a OR
 		$tmpcontact = new Contact($this->db);
 		$result = $tmpcontact->fetch($id, null, $ref_ext, $email, 0, $socid);
+		if ($result > 0) {
+			if (empty($tmpcontact->id)) {
+				// fetch() returns 2 without loading a record when several contacts match
+				return -2;
+			}
+			return (int) $tmpcontact->id;
+		}
 
 		return $result;
 	}
@@ -1330,10 +1344,13 @@ class Contact extends CommonObject
 	 *
 	 *  @param		User	$user			User making the delete
 	 *  @param		int		$notrigger		Disable all trigger
+	 *  @param		int		$nodeletefiles	Do not delete the documents files of the contact
 	 *	@return		int						Return integer <0 if KO, >0 if OK
 	 */
-	public function delete($user, $notrigger = 0)
+	public function delete($user, $notrigger = 0, $nodeletefiles = 0)
 	{
+		global $conf;
+
 		$error = 0;
 
 		$this->db->begin();
@@ -1418,13 +1435,66 @@ class Contact extends CommonObject
 		}
 
 		if (!$error) {
-			$sql = "DELETE FROM ".MAIN_DB_PREFIX."socpeople";
-			$sql .= " WHERE rowid = ".((int) $this->id);
+			// Remove the birthday alerts set by users on this contact
+			$sql = "DELETE FROM ".MAIN_DB_PREFIX."user_alert WHERE fk_contact = ".((int) $this->id);
 			dol_syslog(__METHOD__, LOG_DEBUG);
-			$result = $this->db->query($sql);
-			if (!$result) {
+			$resql = $this->db->query($sql);
+			if (!$resql) {
 				$error++;
-				$this->error = $this->db->error().' sql='.$sql;
+				$this->error .= $this->db->lasterror();
+			}
+		}
+
+		if (!$error) {
+			// Remove the link of the user created from this contact (the user is kept)
+			$sql = "UPDATE ".MAIN_DB_PREFIX."user SET fk_socpeople = NULL WHERE fk_socpeople = ".((int) $this->id);
+			dol_syslog(__METHOD__, LOG_DEBUG);
+			$resql = $this->db->query($sql);
+			if (!$resql) {
+				$error++;
+				$this->error .= $this->db->lasterror();
+			}
+		}
+
+		if (!$error) {
+			// Remove the links with other objects
+			$result = $this->deleteObjectLinked();
+			if ($result < 0) {
+				$error++;
+			}
+		}
+
+		if (!$error) {
+			// Unlink the events of the contact (the events are kept)
+			$sql = "UPDATE ".MAIN_DB_PREFIX."actioncomm SET fk_contact = NULL WHERE fk_contact = ".((int) $this->id);
+			dol_syslog(__METHOD__, LOG_DEBUG);
+			$resql = $this->db->query($sql);
+			if (!$resql) {
+				$error++;
+				$this->error .= $this->db->lasterror();
+			}
+		}
+		if (!$error) {
+			$sql = "DELETE FROM ".MAIN_DB_PREFIX."actioncomm_resources WHERE element_type = 'socpeople' AND fk_element = ".((int) $this->id);
+			dol_syslog(__METHOD__, LOG_DEBUG);
+			$resql = $this->db->query($sql);
+			if (!$resql) {
+				$error++;
+				$this->error .= $this->db->lasterror();
+			}
+		}
+
+		// Remove the index of the documents of the contact (the files are removed after the commit).
+		// Nothing is done when $nodeletefiles is set: the caller moves the documents elsewhere.
+		$dirofdocuments = '';
+		if ($this->id > 0 && !empty($conf->societe->multidir_output[$this->entity])) {
+			$dirofdocuments = $conf->societe->multidir_output[$this->entity].'/contact/'.dol_sanitizeFileName((string) $this->id);
+		}
+		if (!$error && $dirofdocuments) {
+			require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+			if (deleteFilesIntoDatabaseIndex($dirofdocuments, '', '') < 0 || !$this->deleteEcmFiles(1)) {
+				$error++;
+				$this->error .= $this->db->lasterror();
 			}
 		}
 
@@ -1438,7 +1508,27 @@ class Contact extends CommonObject
 		}
 
 		if (!$error) {
+			$sql = "DELETE FROM ".MAIN_DB_PREFIX."socpeople";
+			$sql .= " WHERE rowid = ".((int) $this->id);
+			dol_syslog(__METHOD__, LOG_DEBUG);
+			$result = $this->db->query($sql);
+			if (!$result) {
+				$error++;
+				$this->error = $this->db->error().' sql='.$sql;
+			}
+		}
+
+		if (!$error) {
 			$this->db->commit();
+
+			// Delete the directory of the documents of the contact
+			if (empty($nodeletefiles) && $dirofdocuments) {
+				require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+				if (dol_is_dir($dirofdocuments)) {
+					dol_delete_dir_recursive($dirofdocuments);
+				}
+			}
+
 			return 1;
 		} else {
 			$this->db->rollback();
@@ -1457,7 +1547,7 @@ class Contact extends CommonObject
 	public function info($id)
 	{
 		$sql = "SELECT c.rowid, c.datec as datec, c.fk_user_creat,";
-		$sql .= " GREATEST(c.tms, cef.tms) as tms, c.fk_user_modif";
+		$sql .= " GREATEST(c.tms, COALESCE(cef.tms, c.tms)) as tms, c.fk_user_modif";
 		$sql .= " FROM ".MAIN_DB_PREFIX."socpeople as c";
 		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."socpeople_extrafields as cef ON cef.fk_object=c.rowid";
 		$sql .= " WHERE c.rowid = ".((int) $id);
@@ -1877,6 +1967,8 @@ class Contact extends CommonObject
 
 	/**
 	 * Function used to replace a thirdparty id with another one.
+	 * The roles of llx_societe_contacts that the new thirdparty already has are deleted before the update,
+	 * so the update cannot violate the unique index of the table.
 	 *
 	 * @param 	DoliDB 	$dbs 		Database handler, because function is static we name it $dbs not $db to avoid breaking coding test
 	 * @param 	int 	$origin_id 	Old thirdparty id
@@ -1885,6 +1977,19 @@ class Contact extends CommonObject
 	 */
 	public static function replaceThirdparty(DoliDB $dbs, $origin_id, $dest_id)
 	{
+		// llx_societe_contacts: UNIQUE(entity, fk_soc, fk_c_type_contact, fk_socpeople).
+		// Delete the roles of the old thirdparty that the new thirdparty already has, then move the remaining ones.
+		$sql = 'DELETE FROM '.$dbs->prefix().'societe_contacts WHERE rowid IN (';
+		$sql .= ' SELECT x.rowid FROM (';
+		$sql .= '  SELECT origin.rowid FROM '.$dbs->prefix().'societe_contacts as origin';
+		$sql .= '  INNER JOIN '.$dbs->prefix().'societe_contacts as dest ON dest.entity = origin.entity';
+		$sql .= '   AND dest.fk_c_type_contact = origin.fk_c_type_contact AND dest.fk_socpeople = origin.fk_socpeople';
+		$sql .= '  WHERE origin.fk_soc = '.((int) $origin_id).' AND dest.fk_soc = '.((int) $dest_id);
+		$sql .= ' ) as x)';
+		if (!$dbs->query($sql)) {
+			return false;
+		}
+
 		$tables = array(
 			'socpeople', 'societe_contacts'
 		);
@@ -1902,9 +2007,10 @@ class Contact extends CommonObject
 	 * @param  DoliDB	$dbs		Database handler
 	 * @param  int		$origin_id	Old contact id (the contact to delete)
 	 * @param  int		$dest_id	New contact id (the contact that will receive elements of the other)
+	 * @param  array<string,string[]>|null	$listOfInstalledTables	Result of DDLListTables() for each of MERGE_OPTIONAL_TABLES, built outside of the transaction. If null, DDLListTables() is called here.
 	 * @return bool					True if success, False if error
 	 */
-	public static function replaceContact(DoliDB $dbs, $origin_id, $dest_id)
+	public static function replaceContact(DoliDB $dbs, $origin_id, $dest_id, $listOfInstalledTables = null)
 	{
 		// llx_societe_contacts: UNIQUE(entity, fk_soc, fk_c_type_contact, fk_socpeople).
 		// Delete the roles the target contact already has, then move the remaining ones.
@@ -1979,7 +2085,13 @@ class Contact extends CommonObject
 			$sanitizedtable = $dbs->sanitize($ref['table']);
 			$sanitizedidcol = $dbs->sanitize($ref['id']);
 			$sanitizedtypecol = $dbs->sanitize($ref['type']);
-			if (!$dbs->DDLListTables((string) $dbs->database_name, $dbs->prefix().$sanitizedtable)) {
+			if (is_array($listOfInstalledTables)) {
+				// Only the optional tables can be missing. They were checked before the transaction.
+				$tableexists = !in_array($ref['table'], self::MERGE_OPTIONAL_TABLES) || !empty($listOfInstalledTables[$ref['table']]);
+			} else {
+				$tableexists = $dbs->DDLListTables((string) $dbs->database_name, $dbs->prefix().$sanitizedtable);
+			}
+			if (!$tableexists) {
 				continue;
 			}
 			// Each value is escaped on its own: sanitize() removes the quotes inside the string it is
@@ -2128,6 +2240,12 @@ class Contact extends CommonObject
 
 		dol_syslog(__METHOD__.' merge contact id='.$contact_origin->id.' (will be deleted) into the contact id='.$this->id);
 
+		// The introspection of the tables must not be done into the SQL transaction below
+		$listOfInstalledTables = array();
+		foreach (self::MERGE_OPTIONAL_TABLES as $tableName) {
+			$listOfInstalledTables[$tableName] = $this->db->DDLListTables((string) $this->db->database_name, $this->db->prefix().$tableName);
+		}
+
 		$this->db->begin();
 
 		// Recopy some data
@@ -2214,7 +2332,12 @@ class Contact extends CommonObject
 			foreach ($objects as $object_name => $object_file) {
 				require_once DOL_DOCUMENT_ROOT.$object_file;
 
-				if (!$object_name::replaceContact($this->db, $contact_origin->id, $this->id)) {
+				if ($object_name == 'Contact') {
+					$result = self::replaceContact($this->db, $contact_origin->id, $this->id, $listOfInstalledTables);
+				} else {
+					$result = $object_name::replaceContact($this->db, $contact_origin->id, $this->id);
+				}
+				if (!$result) {
 					$error++;
 					$this->error = $this->db->lasterror();
 					dol_syslog(__METHOD__.' '.$object_name.'::replaceContact failed: '.$this->error, LOG_ERR);
@@ -2225,7 +2348,7 @@ class Contact extends CommonObject
 
 		// Tables of the optional modules
 		if (!$error) {
-			$error += $this->mergeContactOptionalTables($contact_origin);
+			$error += $this->mergeContactOptionalTables($contact_origin, $listOfInstalledTables);
 		}
 
 		// External modules should update their ones too
@@ -2256,15 +2379,26 @@ class Contact extends CommonObject
 		}
 
 		if (!$error) {
-			// We finally remove the old contact
-			if ($contact_origin->delete($user) < 1) {
+			// We finally remove the old contact. Its documents are kept ($nodeletefiles): they are moved
+			// to the target contact once the transaction is committed, after this deletion.
+			if ($contact_origin->delete($user, 0, 1) <= 0) {
 				$this->error = $contact_origin->error;
 				$this->errors = $contact_origin->errors;
 				$error++;
 			}
 		}
 
-		if ($error) {
+		if (!$error) {
+			// Files are moved once the transaction is committed: dol_move() is not transactional, and
+			// the old contact was deleted with $nodeletefiles = 1 so its documents are still there.
+			$this->mergeContactFiles($contact_origin->id);
+		}
+
+		if (!$error) {
+			$this->db->commit();
+			return 0;
+		} else {
+			$langs->load("errors");
 			$this->error = $langs->trans('ErrorContactsMerge').' '.$this->error;
 			$this->db->rollback();
 			// The object still holds the merged values in memory, reload it so the caller does not
@@ -2272,14 +2406,6 @@ class Contact extends CommonObject
 			$this->fetch($this->id);
 			return -1;
 		}
-
-		$this->db->commit();
-
-		// Files are moved once the transaction is committed: dol_move() is not transactional, and
-		// Contact::delete() does not remove the directory of the contact, so the files are still there.
-		$this->mergeContactFiles($contact_origin->id);
-
-		return 0;
 	}
 
 	/**
@@ -2443,9 +2569,10 @@ class Contact extends CommonObject
 	 * number of modified files low, the same way Adherent::mergeMembers() does.
 	 *
 	 * @param	Contact	$contact_origin	Contact being merged into the current one
+	 * @param	array<string,string[]>	$listOfInstalledTables	Result of DDLListTables() for each of MERGE_OPTIONAL_TABLES, built outside of the transaction
 	 * @return	int						Number of errors
 	 */
-	private function mergeContactOptionalTables($contact_origin)
+	private function mergeContactOptionalTables($contact_origin, $listOfInstalledTables)
 	{
 		$error = 0;
 
@@ -2479,7 +2606,7 @@ class Contact extends CommonObject
 		}
 
 		// Mass emailing targets
-		if ($this->db->DDLListTables((string) $this->db->database_name, $this->db->prefix().'mailing_cibles')) {
+		if (!empty($listOfInstalledTables['mailing_cibles'])) {
 			// No deduplication here: uk_mailing_cibles is (fk_mailing, email), it does not contain
 			// fk_contact, so moving fk_contact cannot violate it, and the rows hold the send history.
 			if (!CommonObject::commonReplaceContact($this->db, $contact_origin->id, $this->id, array('mailing_cibles'), 'fk_contact')) {
@@ -2550,7 +2677,7 @@ class Contact extends CommonObject
 		if (!empty($failed)) {
 			dol_syslog(__METHOD__.' Failed to move '.count($failed).' file(s) from '.$srcdir, LOG_ERR);
 			// The merge itself is committed, so this is reported as a warning and not as a failure
-			$this->warnings[] = $langs->trans('WarningContactsMergeFilesNotMoved', implode(', ', $failed));
+			$this->warnings[] = $langs->trans('WarningMergeFilesNotMoved', implode(', ', $failed));
 		}
 	}
 
@@ -2580,6 +2707,9 @@ class Contact extends CommonObject
 
 			$num = $this->db->num_rows($resql);
 			if ($num > 0) {
+				// Load the language files holding the ContactDefault_* and TypeContact_* labels
+				$langs->loadLangs(array('agenda', 'bills', 'companies', 'contracts', 'eventorganization', 'interventions', 'orders', 'products', 'projects', 'propal', 'resource', 'sendings', 'stocks', 'supplier_proposal', 'ticket'));
+
 				while ($obj = $this->db->fetch_object($resql)) {
 					$transkey = "TypeContact_".$obj->element."_".$obj->source."_".$obj->code;
 					$label_element = $langs->trans('ContactDefault_'.$obj->element);
@@ -2631,7 +2761,7 @@ class Contact extends CommonObject
 			$i = 0;
 			while ($i < $num) {
 				$obj = $this->db->fetch_object($resql);
-				$tab[$obj->id] = array('fk_socpeople' => $obj->id, 'type_contact' => $obj->fk_c_type_contact);
+				$tab[$obj->id.'_'.$obj->fk_c_type_contact] = array('fk_socpeople' => $obj->id, 'type_contact' => $obj->fk_c_type_contact);
 
 				$i++;
 			}
@@ -2816,7 +2946,7 @@ class Contact extends CommonObject
 	public function libProspCommStatut($statut, $mode = 0, $label = '', $picto = '')
 	{
 		global $langs;
-		$langs->load('customers');
+		$langs->load('companies');
 
 		if ($mode == 2) {
 			if ($statut == '-1' || $statut == 'ST_NO') {
@@ -2889,7 +3019,7 @@ class Contact extends CommonObject
 					$obj = $this->db->fetch_object($resql);
 					$noemail = $obj->nb;
 					if (empty($noemail)) {
-						$sql = "INSERT INTO ".MAIN_DB_PREFIX."mailing_unsubscribe(email, entity, date_creat) VALUES ('".$this->db->escape($this->email)."', ".getEntity('mailing', 0).", '".$this->db->idate(dol_now())."')";
+						$sql = "INSERT INTO ".MAIN_DB_PREFIX."mailing_unsubscribe(email, entity, date_creation) VALUES ('".$this->db->escape($this->email)."', ".getEntity('mailing', 0).", '".$this->db->idate(dol_now())."')";
 						$resql = $this->db->query($sql);
 						if (!$resql) {
 							$error++;

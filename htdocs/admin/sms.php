@@ -37,7 +37,7 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
  */
 
 // Load translation files required by the page
-$langs->loadLangs(array("companies", "admin", "products", "sms", "other", "errors"));
+$langs->loadLangs(array("companies", "admin", "products", "sms", "other"));
 
 $action = GETPOST('action', 'aZ09');
 $cancel = GETPOST('cancel', 'alpha');
@@ -256,7 +256,7 @@ if ($action == 'edit') {
 	print '<div class="tabsAction">';
 
 	if ($action != 'test') {
-		print '<a class="butAction" href="'.$_SERVER["PHP_SELF"].'?action=edit">'.$langs->trans("Modify").'</a>';
+		print dolGetButtonAction($langs->trans("Modify"), '', 'edit', $_SERVER["PHP_SELF"].'?action=edit');
 
 		if (count($listofmethods) && getDolGlobalString('MAIN_SMS_SENDMODE')) {
 			print '<a class="butAction" href="'.$_SERVER["PHP_SELF"].'?action=test&mode=init&token='.newToken().'">'.$langs->trans("DoTestSend").'</a>';

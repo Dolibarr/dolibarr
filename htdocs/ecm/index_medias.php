@@ -56,7 +56,7 @@ $section = GETPOSTINT('section') ? GETPOSTINT('section') : GETPOSTINT('section_i
 if (!$section) {
 	$section = 0;
 }
-$section_dir = GETPOST('section_dir', 'alpha');
+$section_dir = dol_sanitizePathName(GETPOST('section_dir', 'alpha'));	// Protect against path traversal ('..' is not removed by 'alpha' filter)
 $overwritefile = GETPOSTINT('overwritefile');
 
 if (empty($action) && $file_manager) {
@@ -172,7 +172,11 @@ if ($action == 'add' && $permissiontouploadfile) {
 // Remove directory
 if ($action == 'confirm_deletesection' && GETPOST('confirm', 'alpha') == 'yes' && $permissiontoadd) {
 	$result = $ecmdir->delete($user);
-	setEventMessages($langs->trans("ECMSectionWasRemoved", $ecmdir->label), null, 'mesgs');
+	if ($result > 0) {
+		setEventMessages($langs->trans("ECMSectionWasRemoved", $ecmdir->label), null, 'mesgs');
+	} else {
+		setEventMessages($ecmdir->error, $ecmdir->errors, 'errors');
+	}
 
 	clearstatcache();
 }

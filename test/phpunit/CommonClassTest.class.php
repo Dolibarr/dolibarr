@@ -41,7 +41,7 @@ require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
 @unlink(DOL_DATA_ROOT.'/dolibarr.log');
 
 
-if (empty($user->id)) {
+if (empty($user->id) && is_object($db)) {
 	print "Load permissions for admin user nb 1\n";
 	$user->fetch(1);
 	$user->loadRights();
@@ -137,7 +137,9 @@ abstract class CommonClassTest extends TestCase
 	public static function setUpBeforeClass(): void
 	{
 		global $conf,$user,$langs,$db;
-		$db->begin(); // This is to have all actions inside a transaction even if test launched without suite.
+		if (is_object($db)) {	// $db is null when test is run with NOREQUIREDB
+			$db->begin(); // This is to have all actions inside a transaction even if test launched without suite.
+		}
 
 		if ((int) getenv('PHPUNIT_DEBUG') > 0) {
 			print get_called_class()."::".__FUNCTION__.PHP_EOL;
@@ -201,7 +203,9 @@ abstract class CommonClassTest extends TestCase
 	public static function tearDownAfterClass(): void
 	{
 		global $db;
-		$db->rollback();
+		if (is_object($db)) {
+			$db->rollback();
+		}
 		if ((int) getenv('PHPUNIT_DEBUG') > 0) {
 			print get_called_class()."::".__FUNCTION__.PHP_EOL;
 		}
@@ -371,6 +375,7 @@ abstract class CommonClassTest extends TestCase
 		'bank' => 'Banque',
 		'barcode' => 'Barcode',
 		'blockedlog' => 'BlockedLog',
+		'blockedlogcert' => null,  // Init not tested by ModulesTest: it defines CERTIF_LNE=1 for the whole process and needs the remote obfuscation key
 		'bom' => 'Bom',
 		'bookcal' => 'BookCal',
 		'bookmark' => 'Bookmark',
@@ -552,6 +557,19 @@ abstract class CommonClassTest extends TestCase
 			// @phan-suppress-next-line PhanUndeclaredMethod
 			$this->assertFileDoesNotExist($file, $message);
 		}
+	}
+
+	/**
+	 * Return the directory for temporary files of tests, created if not found.
+	 * Never use sys_get_temp_dir(): it may be outside of open_basedir (it is on the Windows CI).
+	 *
+	 * @return string	Path of the temporary directory
+	 */
+	protected static function getTempDir()
+	{
+		$dir = DOL_DATA_ROOT.'/admin/temp';
+		dol_mkdir($dir);
+		return $dir;
 	}
 
 

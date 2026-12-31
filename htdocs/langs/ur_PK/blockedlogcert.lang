@@ -1,0 +1,23 @@
+# Dolibarr language file - Source file is en_US - blockedlogcert
+# Keys needed only when CERTIF_LNE is defined. This file is loaded only by the module BlockedLogCert.
+BlockedLogCert=Immutable Logs (certified)
+BlockedLogCountryChangeNotAllowedFR=In France, you can't change the country of your company when using a certified version, once the Immutable Logs module has been used.
+BlockedLogProfID1ChangeNotAllowedFR=In France, you can't change the SIREN of your company when using a certified version, once the Immutable Logs module has been used because the SIREN is used to obuscate the encryption key for immutable logs. You shoud create a new instance.
+LNECertifiedVersionFR=The version %s of module 'Immutable Logs (certified)' is a certified version. More information on https://www.dolibarr.org/certifications.php
+LNECandidateVersionForCertificationFR=The version %s of the module 'Immutable Logs (certified)' is a candidate version to become a LNE certified version. Not yet certified.
+LNECertifiedPOSSystem=LNE Certified POS system
+LNECandidatePOSSystem=POS system candidate for the LNE certification
+InvoiceGeneratedWithLNECertifiedPOSSystem=Invoice generated with a LNE certified POS system
+InvoiceGeneratedWithLNECandidatePOSSystem=Invoice generated with a candidate for the LNE certified POS system
+FailedToGetRemoteObfuscationKeyReTryLater=Failed to get the remote obfuscation key. Maybe the server %s is not reachable. Please retry later.
+CantValidateEndOfChain=Validation of integrity of end of chain is not possible.
+# Labels of the setup parameters of the module BlockedLogCert
+BLOCKEDLOGCERT_REGISTRATION_NAME=Company name
+BLOCKEDLOGCERT_REGISTRATION_EMAIL=Company email
+BLOCKEDLOGCERT_REGISTRATION_COUNTRY_CODE=Company country
+BLOCKEDLOGCERT_REGISTRATION_IDPROF1=Company Prof Id 1 (SIREN)
+BLOCKEDLOGCERT_REGISTRATION_IDPROF2=Company Prof Id 2 (SIRET)
+BLOCKEDLOGCERT_REGISTRATION_ADDRESS=Company address
+BLOCKEDLOGCERT_REGISTRATION_STATE=Company state/province
+BLOCKEDLOGCERT_REGISTRATION_ZIP=Company zip
+BLOCKEDLOGCERT_REGISTRATION_TOWN=Company town

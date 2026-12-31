@@ -109,9 +109,23 @@ if (!isModEnabled("recruitment")) {
 	httponly_accessforbidden('Module Recruitment not enabled');
 }
 
+// Done before the actions, so no application can be recorded when the public interface is disabled
+if (!getDolGlobalInt('RECRUITMENT_ENABLE_PUBLIC_INTERFACE')) {
+	$langs->load("errors");
+	print '<div class="error">'.$langs->trans('ErrorPublicInterfaceNotEnabled').'</div>';
+	$db->close();
+	exit();
+}
+
 $object->fetch(0, $ref);
 if (!is_object($user)) {
 	$user = new User($db);
+}
+
+// A draft job position is not published, it must not be shown nor receive applications
+if ($object->id <= 0 || $object->status == RecruitmentJobPosition::STATUS_DRAFT) {
+	$langs->load("errors");
+	httponly_accessforbidden($langs->trans('ErrorRecordNotFound'), 404);
 }
 $user->loadDefaultValues();
 $errmsg = "";
@@ -169,6 +183,12 @@ if ($action == "dosubmit") {	// Test on permission not required here (anonymous 
 	if (!strlen($ref)) {
 		$error++;
 		array_push($object->errors, $langs->trans("ErrorFieldRequired", $langs->transnoentities("Ref")));
+		$action = 'view';
+	}
+	// Only a job position still open can receive an application
+	if ($object->status != RecruitmentJobPosition::STATUS_VALIDATED) {
+		$error++;
+		array_push($object->errors, $langs->trans($object->status == RecruitmentJobPosition::STATUS_RECRUITED ? "JobClosedTextCandidateFound" : "JobClosedTextCanceled"));
 		$action = 'view';
 	}
 	if (!strlen($email)) {
@@ -287,7 +307,6 @@ $trackid = 'recruitmentcandidature'.$object->id;
 include DOL_DOCUMENT_ROOT.'/core/actions_sendmails.inc.php';
 
 
-
 /*
  * View
  */
@@ -381,7 +400,7 @@ print '<table id="dolpaymenttable" summary="Job position offer" class="center">'
 $text = '';
 if (getDolGlobalString('RECRUITMENT_NEWFORM_TEXT')) {
 	$reg = array();
-	if (preg_match('/^\((.*)\)$/', $conf->global->RECRUITMENT_NEWFORM_TEXT, $reg)) {
+	if (preg_match('/^\((.*)\)$/', getDolGlobalString('RECRUITMENT_NEWFORM_TEXT'), $reg)) {
 		$text .= $langs->trans($reg[1])."<br>\n";
 	} else {
 		$text .= getDolGlobalString('RECRUITMENT_NEWFORM_TEXT') . "<br>\n";

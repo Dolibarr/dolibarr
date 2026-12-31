@@ -87,6 +87,7 @@ if ($actionsave) {
 		setEventMessages($langs->trans("SetupSaved"), null, 'mesgs');
 	} else {
 		$db->rollback();
+		$langs->load("errors");
 		setEventMessages($langs->trans("SaveFailed"), null, 'errors');
 	}
 }
@@ -114,7 +115,7 @@ $head = agenda_prepare_head();
 
 print dol_get_fiche_head($head, 'xcal', $langs->trans("Agenda"), -1, 'action');
 
-print '<span class="opacitymedium">'.$langs->trans("AgendaSetupOtherDesc")."</span><br>\n";
+print '<div class="info">'.$langs->trans("AgendaSetupOtherDesc")."</div><br>\n";
 print "<br>\n";
 
 print '<div class="div-table-responsive">'; // You can use div-table-responsive-no-min if you don't need reserved height for your table

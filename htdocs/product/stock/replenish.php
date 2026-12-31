@@ -9,6 +9,7 @@
  * Copyright (C) 2021		Antonin MARCHAL		<antonin@letempledujeu.fr>
  * Copyright (C) 2024-2026	MDW					<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2025		Josep Lluís Amador	<joseplluis@lliuretic.cat>
+ * Copyright (C) 2026		Open-Dsi			<support@open-dsi.fr>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -36,6 +37,7 @@ require '../../main.inc.php';
  * @var Conf $conf
  * @var DoliDB $db
  * @var HookManager $hookmanager
+ * @var Societe $mysoc
  * @var Translate $langs
  * @var User $user
  */
@@ -190,26 +192,44 @@ if ($action == 'order' && GETPOST('valid') && $user->hasRight('fournisseur', 'co
 		for ($i = 0; $i < $linecount; $i++) {
 			if (GETPOST('choose'.$i) === 'on' && GETPOSTINT('fourn'.$i) > 0) {
 				//one line
-				$box = $i;
 				$supplierpriceid = GETPOSTINT('fourn'.$i);
 				//get all the parameters needed to create a line
 
 				$qty = GETPOSTFLOAT('tobuy'.$i);
+				if ($qty) {
+					$box++;	// Number of selected lines with a quantity: the warning "SelectProductWithNotNullQty" is shown when there is none
+				}
 
 				// Resolve the product and the supplier of the selected price line first. Without them,
 				// get_buyprice() falls back to a search with no product and no supplier filter, and can
 				// return a price row of another supplier for another product (see #40182).
 				$tmpprodfourn = new ProductFournisseur($db);
-				if ($tmpprodfourn->fetch_product_fournisseur_price($supplierpriceid) > 0) {
-					$idprod = $productsupplier->get_buyprice($supplierpriceid, $qty, $tmpprodfourn->product_id, 'none', $tmpprodfourn->fourn_id);
-				} else {
-					$idprod = $productsupplier->get_buyprice($supplierpriceid, $qty);
+				$restmpprodfourn = $tmpprodfourn->fetch_product_fournisseur_price($supplierpriceid);
+				if ($restmpprodfourn <= 0) {
+					// Without the product of the line, get_buyprice() could return a price of any product: skip the line.
+					$langs->load('errors');
+					dol_syslog("replenish.php: price line id ".$supplierpriceid." ".($restmpprodfourn < 0 ? "could not be loaded" : "not found")." (line $i, result ".$restmpprodfourn.") ".$tmpprodfourn->error, LOG_ERR);
+					if ($restmpprodfourn < 0) {
+						setEventMessages($tmpprodfourn->error, $tmpprodfourn->errors, 'errors');
+					} else {
+						setEventMessages($langs->trans('ErrorRecordNotFound').' ('.$langs->trans('BuyingPrice').' #'.$supplierpriceid.')', null, 'errors');
+					}
+					$errorQty++;
+					unset($_POST['fourn' . $i]);
+					unset($_POST[$i]);
+					continue;
 				}
+				$idprod = $productsupplier->get_buyprice($supplierpriceid, $qty, $tmpprodfourn->product_id, 'none', $tmpprodfourn->fourn_id);
 
 				$res = $productsupplier->fetch($idprod);
-				if ($res && $idprod > 0 && $fk_supplier > 0 && (int) $productsupplier->fourn_socid !== (int) $fk_supplier) {
-					// Safety net: never let a line be attached to a supplier different from the one filtered on.
-					dol_syslog("replenish.php: get_buyprice returned fourn_socid=".$productsupplier->fourn_socid." for fk_product=".$idprod." instead of expected fk_supplier=".$fk_supplier." (line $i, product_fournisseur_price id $supplierpriceid, qty $qty)", LOG_WARNING);
+				if ($res && $idprod > 0 && ((int) $idprod !== (int) $tmpprodfourn->product_id
+					|| (int) $productsupplier->fourn_socid !== (int) $tmpprodfourn->fourn_id
+					|| ($fk_supplier > 0 && (int) $productsupplier->fourn_socid !== (int) $fk_supplier))) {
+					// Safety net: never let a line be attached to another product or another supplier than the ones of the selected price line,
+					// nor to a supplier different from the one filtered on.
+					$langs->load('errors');
+					dol_syslog("replenish.php: get_buyprice returned fk_product=".$idprod." fourn_socid=".$productsupplier->fourn_socid." instead of expected fk_product=".$tmpprodfourn->product_id." fourn_socid=".$tmpprodfourn->fourn_id." (filter fk_supplier=".$fk_supplier.", line $i, product_fournisseur_price id $supplierpriceid, qty $qty)", LOG_WARNING);
+					setEventMessages($langs->trans('Product').' '.dol_escape_htmltag($tmpprodfourn->product_ref).' : '.$langs->trans('ErrorQtyTooLowForThisSupplier'), null, 'warnings');
 					$errorQty++;
 				} elseif ($res && $idprod > 0) {
 					if ($qty) {
@@ -260,6 +280,9 @@ if ($action == 'order' && GETPOST('valid') && $user->hasRight('fournisseur', 'co
 						$suppliers[$productsupplier->fourn_socid]['lines'][] = $line;
 					}
 				} elseif ($idprod == -1) {
+					$langs->load('errors');
+					dol_syslog("replenish.php: no price for fk_product=".$tmpprodfourn->product_id." fourn_socid=".$tmpprodfourn->fourn_id." with qty ".$qty." (line $i, product_fournisseur_price id $supplierpriceid)", LOG_WARNING);
+					setEventMessages($langs->trans('Product').' '.dol_escape_htmltag($tmpprodfourn->product_ref).' : '.$langs->trans('ErrorQtyTooLowForThisSupplier'), null, 'warnings');
 					$errorQty++;
 				} else {
 					$error = $db->lasterror();
@@ -298,6 +321,9 @@ if ($action == 'order' && GETPOST('valid') && $user->hasRight('fournisseur', 'co
 					if (empty($line->remise_percent)) {
 						$line->remise_percent = (float) $order->thirdparty->remise_supplier_percent;
 					}
+					// Local tax rates of the line, as when a line is added from the supplier order card
+					$line->localtax1_tx = get_localtax($line->tva_tx, 1, $mysoc, $order->thirdparty);
+					$line->localtax2_tx = get_localtax($line->tva_tx, 2, $mysoc, $order->thirdparty);
 					$result = $order->addline(
 						$line->desc,
 						$line->subprice,
@@ -345,6 +371,9 @@ if ($action == 'order' && GETPOST('valid') && $user->hasRight('fournisseur', 'co
 					if (empty($line->remise_percent)) {
 						$line->remise_percent = (float) $order->thirdparty->remise_supplier_percent;
 					}
+					// Local tax rates of the line, as when a line is added from the supplier order card
+					$line->localtax1_tx = get_localtax($line->tva_tx, 1, $mysoc, $order->thirdparty);
+					$line->localtax2_tx = get_localtax($line->tva_tx, 2, $mysoc, $order->thirdparty);
 					$order->lines[] = $line;
 				}
 				$order->cond_reglement_id = (int) $order->thirdparty->cond_reglement_supplier_id;
@@ -771,6 +800,11 @@ if (!empty($salert)) {
 	$param .= '&salert='.urlencode($salert);
 }
 
+// Add $param from hooks
+$parameters = array();
+$reshook = $hookmanager->executeHooks('printFieldListSearchParam', $parameters, $object, $action);	// Note that $action and $object may have been modified by hook
+$param .= $hookmanager->resPrint;
+
 $stocklabel = $langs->trans('Stock');
 $stocklabelbis = $langs->trans('Stock');
 $stocktooltip = '';
@@ -931,7 +965,7 @@ while ($i < ($limit ? min($num, $limit) : $num)) {
 
 		// Force call prod->load_stats_xxx to choose status to count (otherwise it is loaded by load_stock function)
 		$result = null;
-		if (isset($draftchecked)) {
+		if (!empty($draftchecked)) {
 			$result = $prod->load_stats_commande_fournisseur(0, '0,1,2,3,4');
 		} elseif (!$usevirtualstock) {
 			$result = $prod->load_stats_commande_fournisseur(0, '1,2,3,4');
@@ -997,7 +1031,6 @@ while ($i < ($limit ? min($num, $limit) : $num)) {
 
 		print '<td class="tdoverflowmax200" title="' . dol_escape_htmltag($objp->label) . '">';
 		print dol_escape_htmltag($objp->label);
-		print '<input type="hidden" name="desc' . $i . '" value="' . dol_escape_htmltag($objp->description) . '">'; // TODO Remove this and make a fetch to get description when creating order instead of a GETPOST
 		print '</td>';
 
 		if (isModEnabled("service") && $type == 1) {

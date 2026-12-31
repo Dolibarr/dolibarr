@@ -76,6 +76,30 @@ function ticketAdminPrepareHead()
 }
 
 /**
+ * Refuse a request of an external user if id or track_id is not the one of the ticket checked by the page
+ *
+ * @param	User	$user		User
+ * @param	Ticket	$object		Ticket loaded and checked by the page
+ * @return	void
+ */
+function ticketCheckRequestOfExternalUser($user, $object)
+{
+	if (empty($user->socid)) {
+		return;
+	}
+	foreach (array($_GET, $_POST) as $request) {
+		foreach (array('id' => (string) $object->id, 'track_id' => (string) $object->track_id) as $name => $value) {
+			if (!isset($request[$name]) || $request[$name] === '' || ($name == 'id' && $request[$name] === '0')) {
+				continue;
+			}
+			if (!is_scalar($request[$name]) || (string) $request[$name] !== $value) {
+				accessforbidden();
+			}
+		}
+	}
+}
+
+/**
  *  Build tabs for a Ticket object
  *
  *  @param	Ticket	  $object		Object Ticket
@@ -112,7 +136,7 @@ function ticket_prepare_head($object)
 		if (!empty($object->note_public)) {
 			$nbNote++;
 		}
-		$head[$h][0] = dolBuildUrl(DOL_URL_ROOT.'/ticket/note.php', ['id' => $object->id]);
+		$head[$h][0] = dolBuildUrl(DOL_URL_ROOT.'/core/note.php', ['element' => 'ticket', 'id' => $object->id]);
 		$head[$h][1] = $langs->trans('Notes');
 		if ($nbNote > 0) {
 			$head[$h][1] .= '<span class="badge marginleftonlyshort">'.$nbNote.'</span>';
@@ -127,6 +151,15 @@ function ticket_prepare_head($object)
 	include_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 	$upload_dir = $conf->ticket->dir_output."/".$object->ref;
 	$nbFiles = count(dol_dir_list($upload_dir, 'files'));
+	// External users: files of private messages are not counted
+	if (!empty($user->socid)) {
+		$tmphidden = dolGetTicketHiddenFiles($upload_dir);
+		$nbFiles = 0;
+		foreach (dol_dir_list($upload_dir, 'files') as $tmpfile) {
+			$nbFiles += (dolIsTicketFileHidden($tmpfile['name'], $tmphidden) ? 0 : 1);
+		}
+	}
+
 	/* disabled. Too many bugs. All file of a ticket must be stored into ticket. File must be linked to an event by column agenda_id into llx_ecmfiles.
 	$sql = 'SELECT id FROM '.MAIN_DB_PREFIX.'actioncomm';
 	$sql .= " WHERE fk_element = ".(int) $object->id." AND elementtype = 'ticket'";
@@ -168,7 +201,7 @@ function ticket_prepare_head($object)
 		$nbEvent = 0;
 		// Enable caching of ticket count actioncomm
 		require_once DOL_DOCUMENT_ROOT.'/core/lib/memory.lib.php';
-		$cachekey = 'count_events_ticket_'.$object->id;
+		$cachekey = 'count_events_ticket_'.(empty($user->socid) ? '' : 'ext'.((int) $user->socid).'_').$object->id;
 		$dataretrieved = dol_getcache($cachekey);
 		if (!is_null($dataretrieved)) {
 			$nbEvent = $dataretrieved;
@@ -177,6 +210,7 @@ function ticket_prepare_head($object)
 			$sql .= " FROM ".MAIN_DB_PREFIX."actioncomm";
 			$sql .= " WHERE fk_element = ".((int) $object->id);
 			$sql .= " AND elementtype = 'ticket'";
+			$sql .= getSqlFilterEventsOfExternalUser($user);	// External users: only events they can see
 			$resql = $db->query($sql);
 			if ($resql) {
 				$obj = $db->fetch_object($resql);

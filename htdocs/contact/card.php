@@ -98,12 +98,6 @@ if ($id > 0) {
 	$object->info($id);
 }
 
-if (!($object->id > 0) && $action == 'view') {
-	$langs->load("errors");
-	print($langs->trans('ErrorRecordNotFound'));
-	exit;
-}
-
 $triggermodname = 'CONTACT_MODIFY';
 $permissiontoadd = $user->hasRight('societe', 'contact', 'creer');
 $permissiontoeditextra = $permissiontoadd;
@@ -120,6 +114,10 @@ if ($object->priv && $object->user_creation_id != $user->id) {
 	accessforbidden();
 }
 $result = restrictedArea($user, 'contact', $id, 'socpeople&societe', '', '', 'rowid', 0); // If we create a contact with no company (shared contacts), no check on write permission
+// Security check: when a thirdparty is submitted for a contact creation or update, check the user has access to it
+if (in_array($action, array('add', 'update')) && $socid > 0) {
+	restrictedArea($user, 'societe', $socid, '&societe', '', '', 'rowid', 0, 0, 'read');
+}
 
 
 /*
@@ -157,7 +155,7 @@ if (empty($reshook)) {
 	}
 
 	// Create user from contact
-	if ($action == 'confirm_create_user' && $confirm == 'yes' && $user->hasRight('user', 'user', 'creer')) {
+	if ($action == 'confirm_create_user' && $confirm == 'yes' && ($user->hasRight('user', 'user', 'creer') || (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && $user->hasRight('user', 'user_advance', 'write') && $object->socid > 0))) {
 		// Retrieve current contact
 		$result = $object->fetch($id);
 
@@ -226,7 +224,9 @@ if (empty($reshook)) {
 		$object->socid = $socid;
 		$object->lastname = (string) GETPOST("lastname", 'alpha');
 		$object->firstname = (string) GETPOST("firstname", 'alpha');
-		$object->civility_code = (string) GETPOST("civility_code", 'alpha');
+		if (GETPOSTISSET("civility_code")) {
+			$object->civility_code = (string) GETPOST("civility_code", 'alpha');
+		}
 		$object->poste = (string) GETPOST("poste", 'alpha');
 		$object->address = (string) GETPOST("address", 'alpha');
 		$object->zip = (string) GETPOST("zipcode", 'alpha');
@@ -408,6 +408,9 @@ if (empty($reshook)) {
 
 		if (!$error) {
 			$contactid = GETPOSTINT("contactid");
+			// Security check: the contact saved can be another contact than the one into the url that was
+			// already checked by restrictedArea(), so we must also check access to the submitted contact
+			restrictedArea($user, 'contact', $contactid, 'socpeople&societe', '', '', 'rowid', 0);
 			$object->fetch($contactid);
 			$object->fetchRoles();
 
@@ -459,7 +462,9 @@ if (empty($reshook)) {
 			$object->socid = $socid;
 			$object->lastname = (string) GETPOST("lastname", 'alpha');
 			$object->firstname = (string) GETPOST("firstname", 'alpha');
-			$object->civility_code = (string) GETPOST("civility_code", 'alpha');
+			if (GETPOSTISSET("civility_code")) {
+				$object->civility_code = (string) GETPOST("civility_code", 'alpha');
+			}
 			$object->poste = (string) GETPOST("poste", 'alpha');
 
 			$object->address = (string) GETPOST("address", 'alpha');
@@ -596,6 +601,11 @@ if (empty($reshook)) {
 /*
  *	View
  */
+
+// Show "Record not found." here, after the security check, like in the modulebuilder page template
+if (!($object->id > 0) && $action == 'view') {
+	recordNotFound();
+}
 
 $form = new Form($db);
 $formadmin = new FormAdmin($db);
@@ -1335,7 +1345,7 @@ if (is_object($objcanvas) && $objcanvas->displayCanvasExists($action)) {
 			if ($maxmin > 0) {
 				print '<input type="hidden" name="MAX_FILE_SIZE" value="'.($maxmin * 1024).'">';	// MAX_FILE_SIZE must precede the field type=file
 			}
-			print '<input type="file" class="flat maxwidth200" name="photo" id="photoinput">';
+			print '<input type="file" class="flat maxwidth200 maxwidthinputfileonsmartphone" name="photo" id="photoinput">';
 			print '</td></tr>';
 			print '</table>';
 
@@ -1397,7 +1407,7 @@ if (is_object($objcanvas) && $objcanvas->displayCanvasExists($action)) {
 
 		$linkback = '<a href="'.DOL_URL_ROOT.'/contact/list.php?restore_lastsearch_values=1">'.$langs->trans("BackToList").'</a>';
 
-		$morehtmlref = '<a href="'.DOL_URL_ROOT.'/contact/vcard.php?id='.$object->id.'" class="refid">';
+		$morehtmlref = '<a href="'.DOL_URL_ROOT.'/contact/vcard.php?id='.$object->id.'" class="refid" tabindex="-1">';
 		$morehtmlref .= img_picto($langs->trans("Download").' '.$langs->trans("VCard"), 'vcard', 'class="valignmiddle marginleftonly paddingrightonly"');
 		$morehtmlref .= '</a>';
 
@@ -1505,7 +1515,7 @@ if (is_object($objcanvas) && $objcanvas->displayCanvasExists($action)) {
 
 				// Status of prospection
 				$object->loadCacheOfProspStatus();
-				print '<tr><td>'.$langs->trans("StatusProsp").'</td><td>'.$object->getLibProspCommStatut(4, $object->cacheprospectstatus[$object->stcomm_id]['label']);
+				print '<tr><td>'.$langs->trans("StatusProsp").'</td><td>'.$object->getLibProspCommStatut(4, $object->cacheprospectstatus[$object->stcomm_id]['label'] ?? '');
 				print ' &nbsp; &nbsp; ';
 				print '<div class="floatright">';
 				foreach ($object->cacheprospectstatus as $key => $val) {
@@ -1584,7 +1594,7 @@ if (is_object($objcanvas) && $objcanvas->displayCanvasExists($action)) {
 			print $dolibarr_user->getLoginUrl(-1);
 		} else {
 			//print '<span class="opacitymedium">'.$langs->trans("NoDolibarrAccess").'</span>';
-			if (!$object->user_id && $user->hasRight('user', 'user', 'creer')) {
+			if (!$object->user_id && ($user->hasRight('user', 'user', 'creer') || (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && $user->hasRight('user', 'user_advance', 'write') && $object->socid > 0))) {
 				print '<a class="aaa" href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=create_user&token='.newToken().'">'.img_picto($langs->trans("CreateDolibarrLogin"), 'add', 'class="pictofixedwidth"').$langs->trans("CreateDolibarrLogin").'</a>';
 			}
 		}
@@ -1617,7 +1627,7 @@ if (is_object($objcanvas) && $objcanvas->displayCanvasExists($action)) {
 			}
 
 			if ($user->hasRight('societe', 'contact', 'creer')) {
-				print '<a class="butAction" href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=edit&token='.newToken().'">'.$langs->trans('Modify').'</a>';
+				print dolGetButtonAction($langs->trans('Modify'), '', 'edit', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=edit&token='.newToken());
 			}
 
 			// Activer
@@ -1631,12 +1641,12 @@ if (is_object($objcanvas) && $objcanvas->displayCanvasExists($action)) {
 
 			// Merge
 			if ($permissiontoadd && $user->hasRight('societe', 'contact', 'supprimer')) {
-				print dolGetButtonAction($langs->trans("MergeContacts"), $langs->trans("Merge"), 'danger', $_SERVER["PHP_SELF"].'?id='.$object->id.'&action=merge&token='.newToken(), '', $user->hasRight('societe', 'contact', 'supprimer'));
+				print dolGetButtonAction($langs->trans("MergeContacts"), $langs->trans("Merge"), 'default', $_SERVER["PHP_SELF"].'?id='.$object->id.'&action=merge&token='.newToken(), '', $user->hasRight('societe', 'contact', 'supprimer'), array('attr' => array('classOverride' => 'butAction butActionDanger')))."\n";
 			}
 
 			// Delete
 			if ($user->hasRight('societe', 'contact', 'supprimer')) {
-				print dolGetButtonAction($langs->trans("Delete"), '', 'delete', $_SERVER["PHP_SELF"].'?id='.$object->id.'&action=delete&token='.newToken().($backtopage ? '&backtopage='.urlencode($backtopage) : ''), 'delete', $user->hasRight('societe', 'contact', 'supprimer'));
+				print dolGetButtonAction($langs->trans("Delete"), $langs->trans("Delete"), 'delete', $_SERVER["PHP_SELF"].'?id='.$object->id.'&action=delete&token='.newToken().($backtopage ? '&backtopage='.urlencode($backtopage) : ''), 'delete', $user->hasRight('societe', 'contact', 'supprimer'), array('attr' => array('class' => 'reposition')))."\n";
 			}
 		}
 

@@ -1,6 +1,6 @@
 <?php
 /* Copyright (C) 2013-2016  Jean-François FERRY     <hello@librethic.io>
- * Copyright (C) 2018-2024	Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2018-2026  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2023		Benjamin Falière		<benjamin.faliere@altairis.fr>
  * Copyright (C) 2025		MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2026		Jon Bendtsen          	<jon.bendtsen.github@jonb.dk>
@@ -64,6 +64,7 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/payments.lib.php';
  * @var HookManager $hookmanager
  * @var Societe $mysoc
  * @var Translate $langs
+ * @var User $user
  */
 
 // Load translation files required by the page
@@ -179,7 +180,7 @@ if (in_array($action, array("view_ticket", "presend", "close", "confirm_public_c
 		}
 	}
 
-	if (!$error && $action == 'confirm_public_close' && $display_ticket) {	// Test on permission already done
+	if (!$error && $action == 'confirm_public_close' && GETPOST('confirm', 'alpha') == 'yes' && $display_ticket) {	// Test on permission already done
 		if ($object->dao->close($user)) {
 			setEventMessages($langs->trans('TicketMarkedAsClosed'), null, 'mesgs');
 
@@ -194,6 +195,10 @@ if (in_array($action, array("view_ticket", "presend", "close", "confirm_public_c
 
 	if (!$error && $action == "add_message" && $display_ticket && GETPOSTISSET('btn_add_message')) {	// Test on permission already done
 		$ret = $object->dao->newMessage($user, $action, 0, 1);
+		if ($ret < 0) {
+			$error++;
+			setEventMessages($object->dao->error, $object->dao->errors, 'errors');
+		}
 
 		if (!$error) {
 			$action = 'view_ticket';
@@ -260,7 +265,7 @@ if ($action == "view_ticket" || $action == "presend" || $action == "close" || $a
 
 		// Confirmation close
 		if ($action == 'close') {
-			print $form->formconfirm($_SERVER["PHP_SELF"]."?track_id=".$track_id.(!empty($entity) && isModEnabled('multicompany') ? '&entity='.$entity : ''), $langs->trans("CloseATicket"), $langs->trans("ConfirmCloseAticket"), "confirm_public_close", '', '', 1);
+			print $form->formconfirm($_SERVER["PHP_SELF"]."?track_id=".$track_id.(!empty($entity) && isModEnabled('multicompany') ? '&entity='.$entity : ''), $langs->trans("CloseATicket"), $langs->trans("ConfirmCloseAticket"), "confirm_public_close", '', '', 2);
 		}
 
 		print '<div id="form_view_ticket" class="margintoponly">';
@@ -341,7 +346,7 @@ if ($action == "view_ticket" || $action == "presend" || $action == "close" || $a
 
 		// User assigned
 		if ($object->dao->fk_user_assign > 0) {
-			print '<tr><td>'.$langs->trans("AssignedTo").'aaaa</td><td>';
+			print '<tr><td>'.$langs->trans("AssignedTo").'</td><td>';
 			$fuser = new User($db);
 			$fuser->fetch($object->dao->fk_user_assign);
 			print img_picto('', 'user', 'class="pictofixedwidth"');

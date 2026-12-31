@@ -48,7 +48,7 @@ require_once DOL_DOCUMENT_ROOT.'/commande/class/commande.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/order.lib.php';
 
 // Load translation files required by the page
-$langs->loadLangs(array('admin', 'errors', 'orders', 'other'));
+$langs->loadLangs(array('admin', 'orders', 'other'));
 
 if (!$user->admin) {
 	accessforbidden();
@@ -123,6 +123,7 @@ if ($action == 'updateMask') {
 			dol_syslog($module->error, LOG_ERR);
 		}
 	} else {
+		$langs->load('errors');
 		setEventMessages($langs->trans("ErrorModuleNotFound"), null, 'errors');
 		dol_syslog($langs->trans("ErrorModuleNotFound"), LOG_ERR);
 	}
@@ -369,10 +370,12 @@ foreach ($arrayofmodules as $module) {
 			$htmltooltip .= ''.$langs->trans("NextValue").': ';
 			if ($nextval) {
 				if (preg_match('/^Error/', $nextval) || $nextval == 'NotConfigured') {
+					$langs->load('errors');
 					$nextval = $langs->trans($nextval);
 				}
 				$htmltooltip .= $nextval.'<br>';
 			} else {
+				$langs->load('errors');
 				$htmltooltip .= $langs->trans($module->error).'<br>';
 			}
 		}
@@ -469,7 +472,7 @@ print "<td>";
 if (!isModEnabled('invoice')) {
 	print '<select class="flat" name="chq" id="chq">';
 	print '<option value="0">'.$langs->trans("DoNotSuggestPaymentMode").'</option>';
-	print '<option value="-1"'.($conf->global->FACTURE_CHQ_NUMBER ? ' selected' : '').'>'.$langs->trans("MenuCompanySetup").' ('.($mysoc->name ? $mysoc->name : $langs->trans("NotDefined")).')</option>';
+	print '<option value="-1"'.(getDolGlobalString('FACTURE_CHQ_NUMBER') ? ' selected' : '').'>'.$langs->trans("MenuCompanySetup").' ('.($mysoc->name ? $mysoc->name : $langs->trans("NotDefined")).')</option>';
 
 	$sql = "SELECT rowid, label";
 	$sql .= " FROM ".MAIN_DB_PREFIX."bank_account";
