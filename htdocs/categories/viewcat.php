@@ -81,15 +81,18 @@ $offset = $limit * $page;
 $pageprev = $page - 1;
 $pagenext = $page + 1;
 
-if (empty($id) && empty($label)) {
-	recordNotFound();
-}
-
 // Initialize a technical object to manage hooks. Note that conf->hooks_modules contains array array
 $hookmanager->initHooks(array('categorycard', 'globalcard'));
 
 $object = new Categorie($db);
-$result = $object->fetch($id, $label);
+$result = 0;
+if ($id > 0 || !empty($label)) {
+	$result = $object->fetch($id, $label);
+}
+
+// Security check
+restrictedArea($user, 'categorie', $object->id, '&category');
+
 if ($result == 0) {
 	recordNotFound();
 }
@@ -97,9 +100,6 @@ if ($result < 0) {
 	dol_print_error($db, $object->error);
 	exit;
 }
-
-// Security check
-$result = restrictedArea($user, 'categorie', $object->id, '&category');
 
 $type = $object->type;
 if (is_numeric($type)) {
@@ -120,6 +120,15 @@ if ($confirm == 'no') {
 }
 $parameters = array('type' => $type, 'id' => $id, 'label' => $label);
 $reshook = $hookmanager->executeHooks('doActions', $parameters, $object, $action); // Note that $action and $object may have been modified by some hooks
+// External users: only tickets of their third party can be added to a category or removed from it
+if ($user->socid > 0 && $type == Categorie::TYPE_TICKET && in_array($action, array('unlink', 'addintocategory'))) {
+	require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+	$rowidtotest = ($action == 'unlink' ? $removeelem : $elemid);
+	if (!dolIsTicketOfExternalUser($rowidtotest, $user)) {
+		accessforbidden();
+	}
+}
+
 // Remove element from category
 if ($id > 0 && $removeelem > 0 && $action == 'unlink') {	// Test on permission not required here. Done later according to type of object.
 	$tmpobject = null;

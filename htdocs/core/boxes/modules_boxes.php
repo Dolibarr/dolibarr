@@ -285,10 +285,12 @@ class ModeleBoxes // Can't be abstract as it is instantiated to build "empty" bo
 				$nbcol = count($contents[0]);
 			}
 			$nblines = count($contents);
+			// A box with no head and no line is an empty box used as drop zone to drag&drop widgets, so we tag it with class boxdropzone to let CSS collapse it when not alone into its column
+			$isemptybox = empty($head['text']) && empty($head['sublink']) && empty($head['subpicto']) && !$nblines;
 
 			$out .= "\n<!-- Box ".get_class($this)." start -->\n";
 
-			$out .= '<div class="box divboxtable boxdraggable" id="boxto_'.$this->box_id.'">'."\n";
+			$out .= '<div class="box divboxtable boxdraggable'.($isemptybox ? ' boxdropzone' : '').'" id="boxto_'.$this->box_id.'">'."\n";
 			if (!empty($head['text']) || !empty($head['sublink']) || !empty($head['subpicto']) || $nblines) {
 				$out .= '<table summary="boxtable'.$this->box_id.'" class="noborder boxtable centpercent">'."\n";
 			}
@@ -374,9 +376,9 @@ class ModeleBoxes // Can't be abstract as it is instantiated to build "empty" bo
 							}
 
 							$text = isset($contents[$i][$j]['text']) ? $contents[$i][$j]['text'] : '';
-							$textwithnotags = preg_replace('/<([^>]+)>/i', '', $text);
+							$textwithnotags = str_replace('<', '&lt;', preg_replace('/<([^>]+)>/i', '', $text)); // the preg_replace keeps a tag that is not closed
 							$text2 = isset($contents[$i][$j]['text2']) ? $contents[$i][$j]['text2'] : '';
-							$text2withnotags = preg_replace('/<([^>]+)>/i', '', $text2);
+							$text2withnotags = str_replace('<', '&lt;', preg_replace('/<([^>]+)>/i', '', $text2)); // the preg_replace keeps a tag that is not closed
 
 							$textnoformat = isset($contents[$i][$j]['textnoformat']) ? $contents[$i][$j]['textnoformat'] : '';
 							//$out.= "xxx $textwithnotags y";

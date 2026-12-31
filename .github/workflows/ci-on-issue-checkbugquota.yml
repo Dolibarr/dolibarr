@@ -6,7 +6,7 @@
 # Quota - Number of bug reports (issues with the label "Bug") created per user during the last 24 hours
 # (MAX_BUG_REPORT_PER_USER_PER_DAY, default 5):
 #   The window is a rolling window of 24 hours (no reset of the counter at 00:00 UTC).
-#   All the bug reports are counted, whatever their state (open or closed).
+#   Only the open bug reports are counted, the closed ones are excluded.
 #   Only the bug reports created before the issue being checked are counted (lower number), so an older issue
 #   is never closed because its author created new bug reports after it.
 #   The issue is closed when the author has already created MAX_BUG_REPORT_PER_USER_PER_DAY bug reports during
@@ -163,7 +163,7 @@ jobs:
             echo "${MAINTAINER_ACTOR} is a maintainer found into the MAINTAINERS file: the quota is only displayed, never enforced."
           fi
 
-          # List into RECENT_ISSUES (one JSON object per line) the issues of the repository created since
+          # List into RECENT_ISSUES (one JSON object per line) the open issues of the repository created since
           # SINCE_24H, with the GraphQL list sorted by creation date: it has no indexing delay, unlike the
           # search API. Pages of 100 issues are read until an issue older than 24 hours is found (at most
           # 5 pages, 1 is enough for ~50 issues per day). Any error stops the check.
@@ -174,7 +174,7 @@ jobs:
               result=$(gh api graphql -f owner="${REPO%%/*}" -f name="${REPO#*/}" ${cursor:+-f cursor="${cursor}"} -f query='
                 query($owner: String!, $name: String!, $cursor: String) {
                   repository(owner: $owner, name: $name) {
-                    issues(first: 100, after: $cursor, states: [OPEN, CLOSED], orderBy: {field: CREATED_AT, direction: DESC}) {
+                    issues(first: 100, after: $cursor, states: [OPEN], orderBy: {field: CREATED_AT, direction: DESC}) {
                       pageInfo { hasNextPage endCursor }
                       nodes { number createdAt title author { login } labels(first: 30) { nodes { name } } }
                     }
@@ -191,7 +191,7 @@ jobs:
           }
           list_recent_issues
 
-          # Count the bug reports of the author created during the last 24 hours before this issue (lower
+          # Count the open bug reports of the author created during the last 24 hours before this issue (lower
           # number), excluding the security reports (label "Priority 1 - Security" or title starting with
           # "SEC:"). A previous issue is
           # counted as a bug report if it has the label "Bug", or if its title has the prefix "Bug:" / "[Bug]"

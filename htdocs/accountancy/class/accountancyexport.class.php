@@ -2304,9 +2304,9 @@ class AccountancyExport
 							}
 						}
 					} else {
-						$address[0] = substr(str_replace(array("\t", "\r"), " ", $soc->address), 0, 40);
-						$address[1] = substr(str_replace(array("\t", "\r"), " ", $soc->address), 41, 40);
-						$address[2] = substr(str_replace(array("\t", "\r"), " ", $soc->address), 82, 40);
+						$address[0] = dol_substr(str_replace(array("\t", "\r"), " ", $soc->address), 0, 40);
+						$address[1] = dol_substr(str_replace(array("\t", "\r"), " ", $soc->address), 40, 40);
+						$address[2] = dol_substr(str_replace(array("\t", "\r"), " ", $soc->address), 80, 40);
 					}
 
 					$tab = array();

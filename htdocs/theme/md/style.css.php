@@ -4212,6 +4212,7 @@ div.vmenu, td.vmenu {
 #divsearchforms2 form.searchform .button { border: none !important; }
 
 a.vmenu:link, a.vmenu:visited, a.vmenu:hover, a.vmenu:active, span.vmenu, span.vsmenu {
+	text-decoration: none;
 	white-space: nowrap; font-size:<?php print is_numeric($fontsize) ? $fontsize.'px' : $fontsize ?>; font-family: <?php print $fontlist ?>; text-align: <?php print $left; ?>; font-weight: bold;
 }
 span.vmenudisabled { font-size:<?php print is_numeric($fontsize) ? $fontsize.'px' : $fontsize ?>; font-family: <?php print $fontlist ?>; text-align: <?php print $left; ?>; font-weight: bold; color: #aaa; margin-left: 4px; white-space: nowrap; }
@@ -4220,6 +4221,7 @@ a.vmenu:link, a.vmenu:visited {
 }
 
 a.vmenu, a.vsmenu:link, a.vsmenu:visited, a.vsmenu:hover, a.vsmenu:active, span.vmenu, span.vsmenu {
+	text-decoration: none;
 	font-size:<?php print is_numeric($fontsize) ? $fontsize.'px' : $fontsize ?>; font-family: <?php print $fontlist ?>; text-align: <?php print $left; ?>; font-weight: normal;
 	color: var(--colortextbackvmenu);
 	margin: 1px 1px 1px 8px;
@@ -5641,6 +5643,16 @@ ul.noborder li:nth-child(even):not(.liste_titre) {
 	padding-left: 0px;
 	padding-bottom: 12px;
 }
+/* Empty box used as drop zone to drag&drop widgets (div id boxto_A or boxto_B): we collapse it when not alone into its column, to avoid blank space at bottom of page.
+   It keeps its height only when it is the single content of the column, so an empty column still offers a zone where to drop a widget. */
+div.boxdropzone:not(:only-child) {
+	min-height: 0;
+	padding: 0;
+	margin: 0;
+	border: 0;
+	font-size: 0;
+	line-height: 0;
+}
 .boxstats, .boxstats130 {
 	display: inline-block;
 	margin: 8px;
@@ -5883,8 +5895,6 @@ img.boxhandle, img.boxclose {
 	padding: 9px;
 	box-shadow: 1px 1px 10px #aaa;
 	z-index: 1000;
-	top: 208.933px;
-	left: 352.683px;
 }
 .search-component-assistance .assistance-title {
 	font-size: 15px;
@@ -9588,6 +9598,12 @@ div.clipboardCPValue.hidewithsize {
 	border-radius: 10px;
 	aspect-ratio: 0.6;
 	box-shadow: 0 0 5px #bbb;
+}
+@media only screen and (max-width: 570px)
+{
+	#virtualcard-iframe {
+		min-width: 130px;
+	}
 }
 .nopointervent {
 	pointer-events: none;

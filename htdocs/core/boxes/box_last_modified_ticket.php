@@ -142,7 +142,7 @@ class box_last_modified_ticket extends ModeleBoxes
 					// Subject
 					$this->info_box_contents[$i][$r] = array(
 						'td' => 'class="nowrap tdoverflowmax150"',
-						'text' => $objp->subject, // Some event have no ref
+						'text' => dol_escape_htmltag($objp->subject), // Some event have no ref
 						'url' => DOL_URL_ROOT."/ticket/card.php?track_id=".$objp->track_id,
 					);
 					$r++;

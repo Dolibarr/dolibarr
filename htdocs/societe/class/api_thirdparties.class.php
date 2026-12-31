@@ -188,10 +188,9 @@ class Thirdparties extends DolibarrApi
 		$sql .= " FROM ".MAIN_DB_PREFIX."societe as t";
 		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."societe_extrafields AS ef ON ef.fk_object = t.rowid";	// So we will be able to filter on extrafields
 		if ($category > 0) {
-			if ($mode != 4) {
+			if (!empty($mode) && $mode != 4) {
 				$sql .= ", ".MAIN_DB_PREFIX."categorie_societe as c";
-			}
-			if (!in_array($mode, array(1, 2, 3))) {
+			} elseif (!empty($mode) && $mode == 4) {
 				$sql .= ", ".MAIN_DB_PREFIX."categorie_fournisseur as cc";
 			}
 		}
@@ -212,7 +211,8 @@ class Thirdparties extends DolibarrApi
 			} elseif (!empty($mode) && $mode == 4) {
 				$sql .= " AND cc.fk_categorie = ".((int) $category)." AND cc.fk_soc = t.rowid";
 			} else {
-				$sql .= " AND ((c.fk_categorie = ".((int) $category)." AND c.fk_soc = t.rowid) OR (cc.fk_categorie = ".((int) $category)." AND cc.fk_soc = t.rowid))";
+				$sql .= " AND (EXISTS (SELECT c.fk_soc FROM ".MAIN_DB_PREFIX."categorie_societe as c WHERE c.fk_soc = t.rowid AND c.fk_categorie = ".((int) $category).")";
+				$sql .= " OR EXISTS (SELECT cc.fk_soc FROM ".MAIN_DB_PREFIX."categorie_fournisseur as cc WHERE cc.fk_soc = t.rowid AND cc.fk_categorie = ".((int) $category)."))";
 			}
 		}
 		if ($socids) {
@@ -2006,6 +2006,7 @@ class Thirdparties extends DolibarrApi
 		$sql .= " FROM ".MAIN_DB_PREFIX."societe_rib";
 		if ($id) {
 			$sql .= " WHERE fk_soc  = ".((int) $id);
+			$sql .= " AND entity IN (".getEntity('societe_rib').")";
 		}
 
 		$result = $this->db->query($sql);
@@ -2157,7 +2158,7 @@ class Thirdparties extends DolibarrApi
 		// @phan-suppress-next-line PhanPluginSuspiciousParamPosition
 		$account->fetch($bankaccount_id, '', $id, -1, '');
 
-		if ($account->socid != $id) {
+		if ($account->socid != $id || !in_array($account->entity, explode(',', getEntity('societe_rib')))) {
 			throw new RestException(403);
 		}
 
@@ -2219,7 +2220,7 @@ class Thirdparties extends DolibarrApi
 
 		$socid = (int) $account->socid;
 
-		if ($socid == $id) {
+		if ($socid == $id && in_array($account->entity, explode(',', getEntity('societe_rib')))) {
 			return $account->delete(DolibarrApiAccess::$user);
 		} else {
 			throw new RestException(403, "Not allowed due to bad consistency of input data");
@@ -2287,6 +2288,7 @@ class Thirdparties extends DolibarrApi
 		$sql .= " FROM ".MAIN_DB_PREFIX."societe_rib";
 		if ($id) {
 			$sql .= " WHERE fk_soc = ".((int) $id);
+			$sql .= " AND entity IN (".getEntity('societe_rib').")";
 		}
 		if ($companybankid) {
 			$sql .= " AND rowid = ".((int) $companybankid);

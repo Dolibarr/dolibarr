@@ -78,6 +78,11 @@ class Entrepot extends CommonObject
 	public $fk_departement;
 
 	/**
+	 * @var int		Country ID
+	 */
+	public $fk_pays;
+
+	/**
 	 * @var int
 	 */
 	public $statut;

@@ -1860,11 +1860,10 @@ if ($source == 'donation') {
 	$object = $don;
 
 	if ($action != 'dopayment') { // Do not change amount if we just click on first dopayment
-		if (GETPOST("amount", 'alpha')) {
-			$amount = GETPOST("amount", 'alpha');
-		} else {
-			$amount = $don->getRemainToPay();
-		}
+		// The amount of a payment on a donation record is the amount of the record. It must not be
+		// taken from the request: the securekey covers only the source and the ref, not the amount,
+		// so the payer could otherwise change the amount of the payment (pay 0.01 for a 250 donation).
+		$amount = $don->getRemainToPay();
 		$amount = price2num($amount);
 	}
 

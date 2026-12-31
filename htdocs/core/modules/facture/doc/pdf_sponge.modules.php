@@ -2015,7 +2015,8 @@ class pdf_sponge extends ModelePDFFactures
 			$total_discount_on_lines += (is_numeric($resdiscount) ? $resdiscount : 0);
 			$multicurrency_total_discount_on_lines += (is_numeric($multicurrency_resdiscount) ? $multicurrency_resdiscount : 0);
 			// If line was a negative line, we do not count the discount as a discount
-			if ($line->total_ht < 0) {
+			// A down payment line is negative by construction but it is not a discount, so we exclude it
+			if ($line->total_ht < 0 && strpos((string) $line->description, '(DEPOSIT)') !== 0) {
 				$total_discount_on_lines += -$line->total_ht;
 				$multicurrency_total_discount_on_lines += -$line->multicurrency_total_ht;
 			}

@@ -172,6 +172,11 @@ Like for docker-vibe, the files `/var/log/mail.log`, `/var/log/phpmail.log` and 
 read-only at the same path into the container when they exist on the host, and the user of the container is added to the groups
 owning them (except `root`). After a rotation of the log on the host, the container keeps showing the old file until it is restarted.
 
+### JDK, Android SDK and Gradle cache
+Like for docker-vibe, `claudes.sh` shares the JDK and the Android SDK of the host with the container (read-only, at the same path) when they are found, with the variables
+`JAVA_HOME`, `ANDROID_SDK_ROOT` and `ANDROID_HOME` (see the section "JDK, Android SDK and Gradle cache" of `dev/build/docker-vibe/README.md`). The Gradle cache is kept
+into the directory `~/.cache/docker-claude/gradle` of the host. No image rebuild is required. This is not provided by `claudes.ps1`.
+
 ## Documents produced by the agent
 Like for docker-vibe, `claudes.sh` creates the directory `/tmp/agents_documents` on the host and mounts it at the same path into the container,
 so the documents produced by the agent for the user (reports, slides, graphs, exports, test artifacts, ...) are shared with the host
