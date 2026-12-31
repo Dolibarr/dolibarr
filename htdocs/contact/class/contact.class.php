@@ -82,7 +82,7 @@ class Contact extends CommonObject
 	 * @var string[] Tables used by a merge that exist only if their module was enabled once. Their
 	 *               existence is checked before the merge transaction is opened.
 	 */
-	const MERGE_OPTIONAL_TABLES = array('quickmemo_memo', 'mailing_cibles');
+	const MERGE_OPTIONAL_TABLES = array('quickmemo_memo', 'mailing_cibles', 'eventorganization_conferenceorboothattendee');
 
 	/**
 	 * @var string ID to identify managed object
@@ -1351,6 +1351,7 @@ class Contact extends CommonObject
 		global $conf;
 
 		$error = 0;
+		$attendeetable = $this->db->DDLListTables((string) $this->db->database_name, $this->db->prefix().'eventorganization_conferenceorboothattendee');
 
 		$this->db->begin();
 
@@ -1469,6 +1470,14 @@ class Contact extends CommonObject
 			dol_syslog(__METHOD__, LOG_DEBUG);
 			$resql = $this->db->query($sql);
 			if (!$resql) {
+				$error++;
+				$this->error .= $this->db->lasterror();
+			}
+		}
+		if (!$error && !empty($attendeetable)) {
+			// Keep registrations and their snapshots, also when Event Organization is disabled.
+			$sql = 'UPDATE '.$this->db->prefix().'eventorganization_conferenceorboothattendee SET fk_contact = NULL WHERE fk_contact = '.((int) $this->id);
+			if (!$this->db->query($sql)) {
 				$error++;
 				$this->error .= $this->db->lasterror();
 			}
@@ -2602,6 +2611,14 @@ class Contact extends CommonObject
 		if (!CommonObject::commonReplaceContact($this->db, $contact_origin->id, $this->id, array('notify', 'notify_def'), 'fk_contact')) {
 			dol_syslog(__METHOD__.' Failed to move the notifications: '.$this->db->lasterror(), LOG_ERR);
 			return 1;
+		}
+
+		if (!empty($listOfInstalledTables['eventorganization_conferenceorboothattendee'])) {
+			// The existing registration uniqueness constraint does not contain fk_contact.
+			if (!CommonObject::commonReplaceContact($this->db, $contact_origin->id, $this->id, array('eventorganization_conferenceorboothattendee'), 'fk_contact')) {
+				$this->error = $this->db->lasterror();
+				return 1;
+			}
 		}
 
 		// Mass emailing targets

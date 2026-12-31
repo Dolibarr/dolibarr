@@ -192,6 +192,11 @@ if ($user->socid > 0) { // Protection if external user
 
 $result = restrictedArea($user, 'project');
 
+// Contact associations are not exposed by this list, including through hidden filters.
+if (GETPOSTISSET('search_fk_contact') || preg_match('/\bfk_contact\b/i', $sortfield)) {
+	accessforbidden();
+}
+
 
 /*
  * Actions

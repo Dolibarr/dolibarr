@@ -233,6 +233,10 @@ class EventAttendees extends DolibarrApi
 	 */
 	public function index($sortfield = "t.rowid", $sortorder = 'ASC', $limit = 100, $page = 0, $sqlfilters = '', $properties = '', $pagination_data = false, $loadlinkedobjects = 0, $count = 0)
 	{
+		// The optional contact link is not exposed by this API, including through filtering or sorting.
+		if (preg_match('/\bfk_contact\b/i', $sqlfilters.' '.$sortfield)) {
+			throw new RestException(403, 'Contact association is not available through this API');
+		}
 		$allowaccess = $this->_checkAccessRights('read', 0);
 		if (!$allowaccess) {
 			throw new RestException(403, 'denied read access to Event attendees');
@@ -368,6 +372,9 @@ class EventAttendees extends DolibarrApi
 		$result = $this->_validate($request_data);
 
 		foreach ($request_data as $field => $value) {
+			if ($field === 'fk_contact') {
+				continue; // Contact association is not part of this API.
+			}
 			if ($field === 'caller') {
 				// Add a mention of caller so on trigger called after action, we can filter to avoid a loop if we try to sync back again with the caller
 				$this->event_attendees->context['caller'] = sanitizeVal($request_data['caller'], 'aZ09');
@@ -435,6 +442,9 @@ class EventAttendees extends DolibarrApi
 		$previous_project_id = $this->event_attendees->fk_project;
 
 		foreach ($request_data as $field => $value) {
+			if ($field === 'fk_contact') {
+				continue; // Preserve the existing association on unrelated API updates.
+			}
 			if ($field == 'id') {
 				continue;
 			}
@@ -505,6 +515,9 @@ class EventAttendees extends DolibarrApi
 
 		$newref = $ref;
 		foreach ($request_data as $field => $value) {
+			if ($field === 'fk_contact') {
+				continue; // Preserve the existing association on unrelated API updates.
+			}
 			if ($field == 'id') {
 				continue;
 			}
@@ -608,6 +621,7 @@ class EventAttendees extends DolibarrApi
 		unset($object->contacts_ids);
 		unset($object->canvas);
 		unset($object->contact_id);
+		unset($object->fk_contact);
 		unset($object->user);
 		unset($object->origin_type);
 		unset($object->origin_id);

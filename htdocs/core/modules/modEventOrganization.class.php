@@ -369,6 +369,8 @@ class modEventOrganization extends DolibarrModules
 		$keyforclassfile = '/eventorganization/class/conferenceorboothattendee.class.php';
 		$keyforelement = 'conferenceorboothattendee';
 		include DOL_DOCUMENT_ROOT.'/core/commonfieldsinexport.inc.php';
+		// Do not expose the contact relationship through the existing registration export.
+		unset($this->export_fields_array[$r]['t.fk_contact'], $this->export_TypeFields_array[$r]['t.fk_contact'], $this->export_entities_array[$r]['t.fk_contact'], $this->export_help_array[$r]['t.fk_contact']);
 		$this->export_entities_array[$r]['t.fk_invoice'] = 'invoice';
 		unset($this->export_fields_array[$r]['t.fk_project']);	// Remove field so we can add it at end just after
 		unset($this->export_fields_array[$r]['t.fk_soc']);	// Remove field so we can add it at end just after

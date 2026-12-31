@@ -26,6 +26,10 @@
 
 
 // Load Dolibarr environment
+// GETPOST is not available before bootstrap. Only these exact read-only actions disable token renewal.
+if (isset($_GET['action']) && in_array($_GET['action'], array('attendeecontacts', 'attendeecontact'), true)) {
+	define('NOTOKENRENEWAL', 1);
+}
 require '../main.inc.php';
 /**
  * @var Conf $conf
@@ -142,6 +146,23 @@ if ($user->socid > 0) {
 
 restrictedArea($user, 'projet', $object->fk_project, 'projet&project');
 
+$canSelectAttendeeContact = isModEnabled('eventorganization') && isModEnabled('societe') && $permissiontoadd && $user->hasRight('societe', 'contact', 'lire');
+$selectedAttendeeContact = null;
+$attendeeContactId = GETPOSTISSET('fk_contact') ? max(0, GETPOSTINT('fk_contact')) : (int) $object->fk_contact;
+$attendeeContactPrefillInput = GETPOST('attendee_contact_prefill', 'restricthtml');
+$attendeeContactPrefill = is_string($attendeeContactPrefillInput) ? json_decode($attendeeContactPrefillInput, true) : array();
+if (!is_array($attendeeContactPrefill)) {
+	$attendeeContactPrefill = array();
+}
+
+// Authorize the submitted project as well as the original record before looking up a contact or saving.
+if (in_array($action, array('add', 'update', 'attendeecontacts', 'attendeecontact'))) {
+	$submittedProjectId = GETPOSTINT('fk_project');
+	if ($submittedProjectId > 0) {
+		restrictedArea($user, 'projet', $submittedProjectId, 'projet&project');
+	}
+}
+
 
 /*
  * Actions
@@ -154,6 +175,71 @@ if ($reshook < 0) {
 }
 
 if (empty($reshook)) {
+	if ($action == 'attendeecontacts' || $action == 'attendeecontact') {
+		if (!$canSelectAttendeeContact) {
+			accessforbidden();
+		}
+		$contacts = $object->getEligibleContacts($user, GETPOST('term', 'alphanohtml'), $action == 'attendeecontact' ? GETPOSTINT('contactid') : 0, max(0, GETPOSTINT('page') - 1) * 20);
+		top_httphead('application/json');
+		if ($contacts === -1 || ($action == 'attendeecontact' && (GETPOSTINT('contactid') <= 0 || empty($contacts[GETPOSTINT('contactid')])))) {
+			http_response_code(403);
+			print json_encode(array('error' => $langs->transnoentities('EventAttendeeContactUnavailable')));
+		} elseif ($action == 'attendeecontact') {
+			$contact = $contacts[GETPOSTINT('contactid')];
+			print json_encode(array('id' => (int) $contact->id, 'firstname' => $contact->firstname, 'lastname' => $contact->lastname, 'email' => $contact->email, 'company' => $object->getContactCompanySuggestion($user, $contact->socid)));
+		} else {
+			$results = array();
+			foreach ($contacts as $contact) {
+				$results[] = array('id' => (int) $contact->id, 'text' => trim($contact->firstname.' '.$contact->lastname).' — '.$contact->email.($contact->company ? ' — '.$contact->company : ''));
+			}
+			print json_encode(array('results' => $results, 'pagination' => array('more' => count($results) == 20)));
+		}
+		$db->close();
+		exit;
+	}
+
+	$contactFormAction = GETPOST('attendee_contact_action', 'aZ09');
+	if (in_array($action, array('add', 'update')) && !$cancel && GETPOSTISSET('fk_contact')) {
+		$contactInput = GETPOST('fk_contact', 'alphanohtml');
+		$contactInputValid = !GETPOSTISARRAY('fk_contact') && ($contactInput === '' || $contactInput === '-1' || preg_match('/^[0-9]+$/D', $contactInput));
+		$contacts = ($canSelectAttendeeContact && $contactInputValid && $attendeeContactId > 0) ? $object->getEligibleContacts($user, '', $attendeeContactId) : array();
+		if (!$contactInputValid || (!$canSelectAttendeeContact && ($attendeeContactId > 0 || (int) $object->fk_contact > 0)) || ($attendeeContactId > 0 && (is_int($contacts) || empty($contacts[$attendeeContactId])))) {
+			setEventMessages($langs->trans('EventAttendeeContactUnavailable'), null, 'errors');
+			$action = $id ? 'edit' : 'create';
+		} elseif ($attendeeContactId > 0) {
+			$selectedAttendeeContact = $contacts[$attendeeContactId];
+			if (!$contactFormAction && GETPOSTINT('fk_soc') > 0 && GETPOSTINT('fk_soc') != (int) $object->fk_soc && !$object->getContactCompanySuggestion($user, GETPOSTINT('fk_soc'))) {
+				setEventMessages($langs->trans('EventAttendeeBillingCompanyUnavailable'), null, 'errors');
+				$action = $id ? 'edit' : 'create';
+			}
+		}
+	}
+	if ($contactFormAction && in_array($action, array('add', 'update'))) {
+		// Search and prefill submit the whole form but never create or update an attendee.
+		$action = $id ? 'edit' : 'create';
+		if ($contactFormAction == 'apply' && $canSelectAttendeeContact) {
+			$values = array('firstname' => '', 'lastname' => '', 'email' => '', 'fk_soc' => '');
+			if ($selectedAttendeeContact) {
+				$values['firstname'] = $selectedAttendeeContact->firstname;
+				$values['lastname'] = $selectedAttendeeContact->lastname;
+				$values['email'] = $selectedAttendeeContact->email;
+				$companySuggestion = $object->getContactCompanySuggestion($user, $selectedAttendeeContact->socid);
+				$values['fk_soc'] = empty($companySuggestion['id']) ? '' : (string) $companySuggestion['id'];
+			}
+			foreach ($values as $key => $value) {
+				$currentValue = GETPOST($key, 'alphanohtml');
+				$automaticValue = isset($attendeeContactPrefill[$key]) && is_scalar($attendeeContactPrefill[$key]) ? (string) $attendeeContactPrefill[$key] : null;
+				if ($currentValue === '' || ($key == 'fk_soc' && (int) $currentValue <= 0) || ($automaticValue !== null && $currentValue === $automaticValue) || ($key != 'fk_soc' && GETPOSTINT('attendee_contact_replace'))) {
+					// Common field templates read request values, including after a non-saving prefill.
+					$_POST[$key] = $value;
+					$attendeeContactPrefill[$key] = $value;
+				} else {
+					unset($attendeeContactPrefill[$key]);
+				}
+			}
+		}
+	}
+
 	//if (!empty($withproject)) {
 	$backurlforlist = DOL_URL_ROOT.'/eventorganization/conferenceorboothattendee_list.php?withproject=1&fk_project='.((int) $fk_project);
 	//} else {
@@ -226,7 +312,14 @@ $formproject = new FormProjets($db);
 $title = $langs->trans("ConferenceOrBoothAttendee");
 $help_url = 'EN:Module_Event_Organization';
 
-llxHeader('', $title, $help_url, '', 0, 0, '', '', '', 'mod-eventorganization page-attendee-card');
+llxHeader('', $title, $help_url, '', 0, 0, array('/eventorganization/js/attendee_contact.js'), '', '', 'mod-eventorganization page-attendee-card');
+
+if ($canSelectAttendeeContact && $attendeeContactId > 0 && !$selectedAttendeeContact) {
+	$contacts = $object->getEligibleContacts($user, '', $attendeeContactId);
+	if (is_array($contacts) && isset($contacts[$attendeeContactId])) {
+		$selectedAttendeeContact = $contacts[$attendeeContactId];
+	}
+}
 
 if ($action == 'create') {
 	$result = $projectstatic->fetch(GETPOSTINT('fk_project'));
@@ -519,6 +612,7 @@ if ($action == 'create' && $confOrBooth === null) {
 	print dol_get_fiche_head(array(), '');
 
 	print '<table class="border centpercent tableforfieldcreate">'."\n";
+	include DOL_DOCUMENT_ROOT.'/eventorganization/tpl/attendee_contact.tpl.php';
 
 	// Common attributes
 	include DOL_DOCUMENT_ROOT.'/core/tpl/commonfields_add.tpl.php';
@@ -573,6 +667,7 @@ if (($id || $ref) && $action == 'edit') {
 	print dol_get_fiche_head();
 
 	print '<table class="border centpercent tableforfieldedit">'."\n";
+	include DOL_DOCUMENT_ROOT.'/eventorganization/tpl/attendee_contact.tpl.php';
 
 	// Common attributes
 	include DOL_DOCUMENT_ROOT.'/core/tpl/commonfields_edit.tpl.php';
@@ -655,6 +750,9 @@ if ($object->id > 0 && (empty($action) || ($action != 'edit' && $action != 'crea
 	$keyforbreak = 'fk_invoice';	// Used by commonfields_view.tpl.php
 
 	include DOL_DOCUMENT_ROOT.'/core/tpl/commonfields_view.tpl.php';
+	if ($selectedAttendeeContact) {
+		print '<tr><td>'.$langs->trans('Contact').'</td><td><a href="'.DOL_URL_ROOT.'/contact/card.php?id='.((int) $selectedAttendeeContact->id).'">'.dol_escape_htmltag(trim($selectedAttendeeContact->firstname.' '.$selectedAttendeeContact->lastname)).'</a></td></tr>';
+	}
 
 	// Other attributes. Fields from hook formObjectOptions and Extrafields.
 	include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_view.tpl.php';

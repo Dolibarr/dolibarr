@@ -97,6 +97,7 @@ class ConferenceOrBoothAttendee extends CommonObject
 		'firstname' => array('type' => 'varchar(100)', 'label' => 'Firstname', 'enabled' => 1, 'position' => 31, 'notnull' => 0, 'visible' => 1, 'index' => 1, 'searchall' => 1, 'csslist' => 'tdoverflowmax125', 'showoncombobox' => 1),
 		'lastname' => array('type' => 'varchar(100)', 'label' => 'Lastname', 'enabled' => 1, 'position' => 32, 'notnull' => 0, 'visible' => 1, 'index' => 1, 'searchall' => 1, 'csslist' => 'tdoverflowmax125', 'showoncombobox' => 1),
 		'fk_soc' => array('type' => 'integer:Societe:societe/class/societe.class.php:1:((status:=:1) AND (entity:IN:__SHARED_ENTITIES__))', 'label' => 'ThirdParty', 'enabled' => 'isModEnabled("societe")', 'position' => 40, 'notnull' => -1, 'visible' => 1, 'index' => 1, 'help' => "OrganizationEventLinkToThirdParty", 'picto' => 'company', 'css' => 'maxwidth500 widthcentpercentminusxx', 'csslist' => 'tdoverflowmax150'),
+		'fk_contact' => array('type' => 'integer', 'label' => 'Contact', 'enabled' => 1, 'position' => 42, 'notnull' => -1, 'visible' => 0, 'index' => 1, 'foreignkey' => 'socpeople.rowid'),
 		'email_company' => array('type' => 'mail', 'label' => 'EmailCompany', 'enabled' => 1, 'position' => 41, 'notnull' => 0, 'visible' => -2, 'searchall' => 1),
 		'date_subscription' => array('type' => 'datetime', 'label' => 'DateOfRegistration', 'enabled' => 1, 'position' => 56, 'notnull' => 1, 'visible' => 1, 'showoncombobox' => 1,),
 		'fk_invoice' => array('type' => 'integer:Facture:compta/facture/class/facture.class.php', 'label' => 'Invoice', 'enabled' => 'isModEnabled("invoice")', 'position' => 57, 'notnull' => 0, 'visible' => 1, 'index' => 0, 'picto' => 'bill', 'css' => 'maxwidth500 widthcentpercentminusxx', 'csslist' => 'tdoverflowmax150'),
@@ -145,6 +146,10 @@ class ConferenceOrBoothAttendee extends CommonObject
 	 * @var int
 	 */
 	public $fk_soc;
+	/**
+	 * @var ?int Optional contact, independent from the billing third party
+	 */
+	public $fk_contact;
 	/**
 	 * @var string
 	 */
@@ -281,6 +286,100 @@ class ConferenceOrBoothAttendee extends CommonObject
 	}
 
 	/**
+	 * Validate a new contact relationship without changing the registration snapshot or payer.
+	 * Existing links are retained when an unrelated update is made, including public registrations.
+	 *
+	 * @param User $user User making the change
+	 * @return int       1 if valid, -1 on error
+	 */
+	public function validateContactAssociation(User $user)
+	{
+		global $langs;
+
+		$contactid = 0;
+		if ($this->fk_contact !== null && $this->fk_contact !== '' && $this->fk_contact !== 0 && $this->fk_contact !== '0') {
+			if ((!is_int($this->fk_contact) && !is_string($this->fk_contact)) || !preg_match('/^[1-9][0-9]*$/D', (string) $this->fk_contact)) {
+				$this->error = $langs->trans('EventAttendeeContactUnavailable');
+				return -1;
+			}
+			$contactid = (int) $this->fk_contact;
+			if ((string) $contactid !== (string) $this->fk_contact) {
+				$this->error = $langs->trans('EventAttendeeContactUnavailable');
+				return -1;
+			}
+		}
+
+		$previouscontactid = 0;
+		$previouscompanyid = 0;
+		if (!empty($this->id)) {
+			$sql = 'SELECT fk_contact, fk_soc FROM '.$this->db->prefix().$this->table_element.' WHERE rowid = '.((int) $this->id);
+			$resql = $this->db->query($sql);
+			if (!$resql) {
+				$this->error = $this->db->lasterror();
+				return -1;
+			}
+			$stored = $this->db->fetch_object($resql);
+			$this->db->free($resql);
+			if (!$stored) {
+				$this->error = $langs->trans('EventAttendeeContactUnavailable');
+				return -1;
+			}
+			$previouscontactid = (int) $stored->fk_contact;
+			$previouscompanyid = (int) $stored->fk_soc;
+		}
+
+		if ($contactid === $previouscontactid) {
+			$this->fk_contact = $contactid > 0 ? $contactid : null;
+			return 1;
+		}
+
+		if (empty($user->id) || $user->status != User::STATUS_ENABLED || $user->socid > 0
+			|| !$user->hasRight('project', 'write') || !$user->hasRight('societe', 'contact', 'lire')) {
+			$this->error = $langs->trans('EventAttendeeContactUnavailable');
+			return -1;
+		}
+
+		if ($contactid > 0) {
+			require_once DOL_DOCUMENT_ROOT.'/core/lib/security.lib.php';
+			if ($this->fk_project <= 0 || !checkUserAccessToObject($user, array('projet'), (int) $this->fk_project, 'projet&project')) {
+				$this->error = $langs->trans('EventAttendeeContactUnavailable');
+				return -1;
+			}
+			if ($this->fk_actioncomm > 0) {
+				$sql = 'SELECT a.id FROM '.$this->db->prefix().'actioncomm as a';
+				$sql .= ' INNER JOIN '.$this->db->prefix().'projet as p ON p.rowid = a.fk_project AND p.entity = a.entity';
+				$sql .= ' INNER JOIN '.$this->db->prefix().'c_actioncomm as ca ON ca.id = a.fk_action';
+				$sql .= ' WHERE a.id = '.((int) $this->fk_actioncomm).' AND p.rowid = '.((int) $this->fk_project);
+				$sql .= ' AND p.entity IN ('.getEntity('project').')';
+				$sql .= " AND ca.module LIKE '%@eventorganization'";
+				$resql = $this->db->query($sql);
+				if (!$resql) {
+					$this->error = $this->db->lasterror();
+					return -1;
+				}
+				$conference = $this->db->fetch_object($resql);
+				$this->db->free($resql);
+				if (!$conference) {
+					$this->error = $langs->trans('EventAttendeeContactUnavailable');
+					return -1;
+				}
+			}
+			$contacts = $this->getEligibleContacts($user, '', $contactid);
+			if (!is_array($contacts) || !isset($contacts[$contactid])) {
+				$this->error = $langs->trans('EventAttendeeContactUnavailable');
+				return -1;
+			}
+			if ($this->fk_soc > 0 && (empty($this->id) || (int) $this->fk_soc !== $previouscompanyid) && !$this->getContactCompanySuggestion($user, (int) $this->fk_soc)) {
+				$this->error = $langs->trans('EventAttendeeBillingCompanyUnavailable');
+				return -1;
+			}
+		}
+
+		$this->fk_contact = $contactid > 0 ? $contactid : null;
+		return 1;
+	}
+
+	/**
 	 * Create object into database
 	 *
 	 * @param  User $user      User that creates
@@ -290,6 +389,10 @@ class ConferenceOrBoothAttendee extends CommonObject
 	public function create(User $user, $notrigger = 0)
 	{
 		global $langs;
+
+		if ($this->validateContactAssociation($user) < 0) {
+			return -1;
+		}
 
 		if (!isValidEmail($this->email)) {
 			$langs->load("errors");
@@ -361,7 +464,10 @@ class ConferenceOrBoothAttendee extends CommonObject
 
 		// Create clone
 		$object->context['createfromclone'] = 'createfromclone';
-		$result = $object->createCommon($user);
+		$result = $object->validateContactAssociation($user);
+		if ($result > 0) {
+			$result = $object->createCommon($user);
+		}
 		if ($result < 0) {
 			$error++;
 			$this->setErrorsFromObject($object);
@@ -523,6 +629,9 @@ class ConferenceOrBoothAttendee extends CommonObject
 	 */
 	public function update(User $user, $notrigger = 0)
 	{
+		if ($this->validateContactAssociation($user) < 0) {
+			return -1;
+		}
 		return $this->updateCommon($user, $notrigger);
 	}
 
@@ -537,6 +646,119 @@ class ConferenceOrBoothAttendee extends CommonObject
 	{
 		return $this->deleteCommon($user, $notrigger);
 		//return $this->deleteCommon($user, $notrigger, 1);
+	}
+
+	/**
+	 * Find contacts whose public details may be copied to an attendee registration.
+	 * Each result contains id, firstname, lastname, email, socid and company. Company data requires third-party read access.
+	 *
+	 * @param User   $user   User selecting a contact
+	 * @param string $search Search terms for the name, email or accessible company
+	 * @param int    $id     Contact ID to authorize, or 0 to search
+	 * @param int    $offset Offset for the bounded search results
+	 * @return array<int,stdClass>|int Contacts keyed by ID, an empty array if unavailable, or -1 on database error
+	 */
+	public function getEligibleContacts(User $user, $search = '', $id = 0, $offset = 0)
+	{
+		if (empty($user->id) || $user->status != User::STATUS_ENABLED || !empty($user->socid) || !isModEnabled('societe')
+			|| !$user->hasRight('project', 'write') || !$user->hasRight('societe', 'contact', 'lire') || $id < 0) {
+			return array();
+		}
+
+		$canReadCompany = $user->hasRight('societe', 'lire');
+		$sql = 'SELECT sp.rowid as id, sp.firstname, sp.lastname, sp.email, sp.fk_soc as socid, s.nom as company';
+		$sql .= ' FROM '.$this->db->prefix().'socpeople as sp';
+		$sql .= ' LEFT JOIN '.$this->db->prefix().'societe as s ON s.rowid = sp.fk_soc';
+		$sql .= ' AND s.entity IN ('.getEntity('societe').')';
+		$sql .= ' WHERE sp.entity IN ('.getEntity('contact').') AND sp.statut = 1 AND sp.priv = 0';
+		$sql .= ' AND sp.entity IN ('.getEntity('societe').')';
+		$sql .= ' AND (sp.fk_soc IS NULL OR sp.fk_soc = 0 OR s.rowid IS NOT NULL)';
+		if (!$user->hasRight('societe', 'client', 'voir')) {
+			// Native contact access permits standalone contacts but not customers assigned only to subordinates.
+			$sql .= ' AND (sp.fk_soc IS NULL OR EXISTS (SELECT sc.fk_soc';
+			$sql .= ' FROM '.$this->db->prefix().'societe_commerciaux as sc';
+			$sql .= ' WHERE sc.fk_soc = sp.fk_soc AND sc.fk_user = '.((int) $user->id).'))';
+		}
+		if ($id > 0) {
+			$sql .= ' AND sp.rowid = '.((int) $id);
+		} elseif ($search !== '') {
+			$searchFields = array('sp.firstname', 'sp.lastname', 'sp.email');
+			if ($canReadCompany) {
+				$searchFields[] = 's.nom';
+			}
+			$sql .= natural_search($searchFields, dol_substr($search, 0, 255));
+		}
+		$sql .= ' ORDER BY sp.lastname, sp.firstname, sp.rowid';
+		$sql .= $this->db->plimit(20, ($id > 0 ? 0 : max(0, (int) $offset)));
+
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			return -1;
+		}
+		$contacts = array();
+		while ($contact = $this->db->fetch_object($resql)) {
+			$contact->id = (int) $contact->id;
+			$contact->firstname = (string) $contact->firstname;
+			$contact->lastname = (string) $contact->lastname;
+			$contact->email = (string) $contact->email;
+			$contact->socid = ($canReadCompany ? (int) $contact->socid : 0);
+			$contact->company = ($canReadCompany ? (string) $contact->company : '');
+			$contacts[$contact->id] = $contact;
+		}
+		$this->db->free($resql);
+
+		if ($id > 0 && !empty($contacts)) {
+			require_once DOL_DOCUMENT_ROOT.'/contact/class/contact.class.php';
+			require_once DOL_DOCUMENT_ROOT.'/core/lib/security.lib.php';
+			$contact = new Contact($this->db);
+			if ($contact->fetch((int) $id) <= 0 || !checkUserAccessToObject($user, array('contact'), $contact, 'socpeople&societe')) {
+				return array();
+			}
+		}
+
+		return $contacts;
+	}
+
+	/**
+	 * Suggest an eligible billing company without changing the attendee's independent payer.
+	 *
+	 * @param User $user  User selecting the contact
+	 * @param int  $socid Contact company ID
+	 * @return array{id?:int,name?:string} Company ID and name, or an empty array when unavailable
+	 */
+	public function getContactCompanySuggestion(User $user, $socid)
+	{
+		if ($socid <= 0 || empty($user->id) || $user->status != User::STATUS_ENABLED || !empty($user->socid) || !isModEnabled('societe')
+			|| !$user->hasRight('project', 'write') || !$user->hasRight('societe', 'contact', 'lire') || !$user->hasRight('societe', 'lire')) {
+			return array();
+		}
+
+		$sql = 'SELECT s.rowid as id, s.nom as name FROM '.$this->db->prefix().'societe as s';
+		$sql .= ' WHERE s.rowid = '.((int) $socid).' AND s.status = 1';
+		$sql .= ' AND s.entity IN ('.getEntity('societe').')';
+		if (getDolGlobalInt('EVENTORGANIZATION_FILTERATTENDEES_CAT')) {
+			$sql .= ' AND EXISTS (SELECT cs.fk_soc FROM '.$this->db->prefix().'categorie_societe as cs';
+			$sql .= ' WHERE cs.fk_soc = s.rowid AND cs.fk_categorie = '.((int) getDolGlobalInt('EVENTORGANIZATION_FILTERATTENDEES_CAT')).')';
+		}
+		if (getDolGlobalString('EVENTORGANIZATION_FILTERATTENDEES_TYPE') !== ''
+			&& getDolGlobalString('EVENTORGANIZATION_FILTERATTENDEES_TYPE') !== '-1') {
+			$sql .= ' AND s.client = '.((int) getDolGlobalInt('EVENTORGANIZATION_FILTERATTENDEES_TYPE'));
+		}
+
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			return array();
+		}
+		$company = $this->db->fetch_object($resql);
+		$this->db->free($resql);
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/security.lib.php';
+		if (!$company || !checkUserAccessToObject($user, array('societe'), (int) $socid, 'societe&societe')) {
+			return array();
+		}
+
+		return array('id' => (int) $company->id, 'name' => (string) $company->name);
 	}
 
 	/**
