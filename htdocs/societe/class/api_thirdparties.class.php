@@ -2006,6 +2006,7 @@ class Thirdparties extends DolibarrApi
 		$sql .= " FROM ".MAIN_DB_PREFIX."societe_rib";
 		if ($id) {
 			$sql .= " WHERE fk_soc  = ".((int) $id);
+			$sql .= " AND entity IN (".getEntity('societe_rib').")";
 		}
 
 		$result = $this->db->query($sql);
@@ -2157,7 +2158,7 @@ class Thirdparties extends DolibarrApi
 		// @phan-suppress-next-line PhanPluginSuspiciousParamPosition
 		$account->fetch($bankaccount_id, '', $id, -1, '');
 
-		if ($account->socid != $id) {
+		if ($account->socid != $id || !in_array($account->entity, explode(',', getEntity('societe_rib')))) {
 			throw new RestException(403);
 		}
 
@@ -2219,7 +2220,7 @@ class Thirdparties extends DolibarrApi
 
 		$socid = (int) $account->socid;
 
-		if ($socid == $id) {
+		if ($socid == $id && in_array($account->entity, explode(',', getEntity('societe_rib')))) {
 			return $account->delete(DolibarrApiAccess::$user);
 		} else {
 			throw new RestException(403, "Not allowed due to bad consistency of input data");
@@ -2287,6 +2288,7 @@ class Thirdparties extends DolibarrApi
 		$sql .= " FROM ".MAIN_DB_PREFIX."societe_rib";
 		if ($id) {
 			$sql .= " WHERE fk_soc = ".((int) $id);
+			$sql .= " AND entity IN (".getEntity('societe_rib').")";
 		}
 		if ($companybankid) {
 			$sql .= " AND rowid = ".((int) $companybankid);

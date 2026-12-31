@@ -14,7 +14,7 @@ WEBSITE_CSS_INLINE=CSS-Dateiinhalt (auf allen Seiten verwendet)
 WEBSITE_JS_INLINE=JavaScript-Dateiinhalt (auf allen Seiten verwendet)
 WEBSITE_HTML_HEADER=HTML-Header (für alle Seiten gleich)
 WEBSITE_ROBOT=Roboterdatei (robots.txt)
-WEBSITE_HTACCESS=Website  .htaccess Datei
+WEBSITE_HTACCESS=Website .htaccess Datei
 WEBSITE_MANIFEST_JSON=Website manifest.json Datei
 WEBSITE_KEYWORDSDesc=Verwenden Sie ein Komma, um Werte zu trennen
 EnterHereReadmeInformation=Geben Sie hier eine Beschreibung der Website ein. Wenn Sie Ihre Website als Vorlage verteilen, wird die Datei in das Template-Paket aufgenommen.
@@ -48,9 +48,9 @@ ViewWebsiteInProduction=Website mit Home-URLs anzeigen
 Virtualhost=Name des virtuellen Hosts oder der Domain
 VirtualhostDesc=Der Name des virtuellen Hosts oder der Domain (Beispiel: www.mywebsite.com, mybigcompany.net, ...)
 ToDeployYourWebsiteOnLiveYouHave3Solutions=Um diese Website live zu schalten, stehen Ihnen drei Möglichkeiten zur Verfügung ...
-SetHereVirtualHost=<u>Verwendung mit Apache/Nginx/... </u> <br> Erstellen Sie auf Ihrem Webserver (Apache, Nginx, ...) einen dedizierten virtuellen Host mit aktiviertem PHP und einem Stammverzeichnis unter <br> <strong>%s</strong>
+SetHereVirtualHost=<u>Verwendung mit Apache/Nginx/...</u><br>Wenn Sie einen eigenen Webserver haben (Apache, Nginx, ...), erstellen Sie einen eigenen virtuellen Host mit aktiviertem PHP und dem Stammverzeichnis<br><strong>%s</strong>
 ExampleToUseInApacheVirtualHostConfig=Beispiel für die Einrichtung eines virtuellen Apache-Hosts
-YouCanAlsoTestWithPHPS=<u>Verwendung mit eingebettetem PHP-Server</u><br>In der Entwicklungsumgebung können Sie die Site auch mit dem eingebetteten PHP-Webserver testen, indem Sie
+YouCanAlsoTestWithPHPS=<u>Verwendung mit eingebettetem PHP-Server</u><br>In der Entwicklungsumgebung können Sie die Site mit dem eingebetteten PHP-Webserver testen, indem Sie Folgendes ausführen:
 YouCanAlsoDeployToAnotherWHP=<u>Betreiben Sie Ihre Website bei einem Dolibarr-Webhosting-Anbieter</u><br>Wenn Sie im Internet keinen Web-Server wie Apache oder NGinx haben, können Sie Ihre Website exportieren und in eine andere Dolibarr-Instanz importieren, die von einem anderen Dolibarr-Hosting-Anbieter bereitgestellt wird, der eine vollständige Integration mit dem Website-Modul anbietet. Eine Liste einiger Dolibarr-Hosting-Anbieter finden Sie unter <a href="https://saas.dolibarr.org" target="_blank" rel="noopener noreferrer external">https://saas.dolibarr.org</a>
 CheckVirtualHostPerms=Überprüfen Sie auch, ob der User des virtuellen Hosts (z.B. www-data) über die Berechtigungen <strong>%s</strong> für Dateien in <br> <strong>%s</strong> verfügt.
 ReadPerm=Lesen
@@ -69,7 +69,7 @@ YouCanEditHtmlSourcec=<span class="fa fa-download paddingright"></span> Um einen
 YouCanEditHtmlSourced=Für ein Datei, die mit einem Freigabelink geteilt wird (offener Zugriff unter Verwendung des Freigabe-Hash-Schlüssels der Datei), lautet die Syntax:<br><strong>&lt;a href="/Dokument.php?hashp=publicsharekeyoffile"&gt;</strong><br>
 YouCanEditHtmlSource1=<br><span class="fa fa-image paddingright"></span> Um ein <strong>Bild</strong> einzufügen, das im Verzeichnis <strong>medias</strong> gespeichert ist (Verzeichnis mit öffentlichem Zugriff), verwenden Sie den relativen Pfad, beginnend mit <strong>/medias</strong>, Beispiel:<br><strong>&lt;img src="/medias/image/myimagepath/filename.ext"&gt;</strong><br>
 YouCanEditHtmlSource2=Für ein Bild, das mit einem freigegebenen Link geteilt wird (offener Zugriff mithilfe des Freigabe-Hashs der Datei), verwenden Sie den Wrapper: <br><strong>&lt;img src="/viewimage.php?hashp=12345679012..."&gt;</strong><br>
-YouCanEditHtmlSource3=Um die URL des Bildes eines PHP Objektes zu erhalten, verwenden Sie<br><strong>&lt;img src="&lt;?php print getImagePublicURLOfObject($Objekt , 1, "_small") ?&gt;"&gt;</strong><br>
+YouCanEditHtmlSource3=Um die URL des Bildes eines PHP-Objekts zu erhalten, verwenden Sie<br><strong>&lt;img src="&lt;?php print getImagePublicURLOfObject($object, 1, "_small") ?&gt;"&gt;</strong><br>
 YouCanEditHtmlSource4=Um die URL eines Bildes im HTML-Inhalt eines Artikels abzurufen, verwenden Sie<br><strong>&lt;img src="&lt;?php print getImageFromHtmlContent($htmlcontent, 1) ?&gt;"&gt;</strong><br>
 YouCanEditHtmlSource5=<br><span class="fa fa-edit paddingright"></span> Damit ein Teil der Seite im Modus <strong>Inline bearbeiten</strong> geändert werden kann, fügen Sie seinem Tag die Attribute <strong>contenteditable="true"</strong> und <strong>id</strong> hinzu. Er darf keinen PHP-Code enthalten, nur Text mit Formatierungs-Tags (fett, Farbe, Schriftgröße...), Links, Absätze, Überschriften, Listen und div, Beispiel:<br><strong>&lt;p id="intro" contenteditable="true"&gt;Mein &lt;b&gt;Text&lt;/b&gt;&lt;/p&gt;</strong><br>
 YouCanEditHtmlSourceMore=<br>Weitere Beispiele für HTML oder dynamischen Code finden Sie in <a href="%s" target="_blank" rel="noopener noreferrer external" class="nofocusvisible">der Wiki-Dokumentation</a>.<br>
@@ -113,8 +113,9 @@ CorporateHomePage=Firmenwebseite
 EmptyPage=Leere Seite
 ExternalURLMustStartWithHttp=Externe URL muss mit http:// oder https:// beginnen
 ZipOfWebsitePackageToImport=Laden Sie die Zip-Datei der Websseiten-Vorlage hoch
-ZipOfWebsitePackageToLoad=oder wählen Sie eine verfügbare eingebettete Webseiten-Vorlage
+ZipOfWebsitePackageToLoad=oder wählen Sie ein verfügbares eingebettetes Website-Vorlagenpaket
 ShowSubcontainers=Dynamischen Inhalt anzeigen
+ShowSubcontainersShort=Dyn. Inhalt
 InternalURLOfPage=Interne URL der Seite
 ThisPageIsTranslationOf=Diese Seite/Container ist eine Übersetzung von
 ThisPageHasTranslationPages=Es existieren Übersetzungen dieser Seite / dieses Containers
@@ -123,6 +124,7 @@ GoTo=Gehe zu
 DynamicPHPCodeContainsAForbiddenInstruction=Sie fügen dynamischen PHP-Code hinzu, der die PHP-Anweisung '<strong>%s</strong>' enthält. Diese Anweisung ist standardmäßig verboten für dynamischen Inhalt (siehe versteckte Optionen WEBSITE_PHP_ALLOW_xxx, um die Liste der erlaubten Befehle zu erweitern).
 NotAllowedToAddDynamicContent=Sie haben keine Berechtigung, dynamische PHP-Inhalte in Websites hinzuzufügen oder zu bearbeiten. Fragen Sie nach der Berechtigung oder lassen Sie einfach den Code in den PHP-Tags unverändert.
 NotAllowedToAddDynamicContentDisabledGlobaly=Sie können derzeit keine dynamischen PHP-Inhalte auf dieser Website hinzufügen oder bearbeiten (auch wenn Sie die Berechtigung dazu haben), da diese Funktion zuerst global aktiviert werden muss, indem der Parameter %s=1 in der conf.php Datei gesetzt wird.<br>Bearbeiten Sie Ihre conf.php Datei, um diesen Parameter hinzuzufügen, oder bitten Sie Ihren Administrator oder Ihr Support-Team, dies für Sie vorzunehmen.
+NotAllowedToEditHtaccess=Sie haben keine Berechtigung, die .htaccess-Datei von Websites zu ändern. Dazu ist die Berechtigung zum Bearbeiten von dynamischem PHP-Inhalt erforderlich.
 ReplaceWebsiteContent=Inhalt der Website suchen oder ersetzen
 DeleteAlsoJs=Auch alle Javascript-Dateien der Website löschen?
 DeleteAlsoMedias=Auch alle Mediadateien der Website löschen?
@@ -150,11 +152,13 @@ RSSFeedDesc=Über diese URL können Sie einen RSS-Feed mit den neuesten Artikeln
 PagesRegenerated=%s Seite(n)/Container neu generiert
 RegenerateWebsiteContent=Website-Cache-Dateien neu generieren
 AllowedInFrames=In Frames erlaubt
+NumberOfVersionsToKeepInHistory=Anzahl der im Verlauf aufbewahrten Versionen
+NumberOfVersionsToKeepInHistoryHelp=0 = alle Versionen der Seite aufbewahren, n = nur die letzten n Versionen der Seite im Verlauf aufbewahren
 DefineListOfAltLanguagesInWebsiteProperties=Definiere eine Liste aller verfügbaren Sprachen in den Website-Eigenschaften.
 GenerateSitemaps=Die sitemap.xml-Datei der Website generieren
 ConfirmGenerateSitemaps=Wenn Sie dies bestätigen, löschen Sie die vorhandene Sitemap-Datei ...
 ConfirmSitemapsCreation=Bestätigen Sie die Sitemap-Generierung
-ConfirmSetAsHomePage=Are you sure you want to set the page <b>%s</b> as the home page of the website?
+ConfirmSetAsHomePage=Sind Sie sicher, dass Sie die Seite <b>%s</b> als Startseite der Website festlegen möchten?
 SitemapGenerated=Sitemap-Datei <b> %s </b> generiert
 ImportFavicon=Favicon
 ErrorFaviconType=Favicon muss png sein
@@ -274,6 +278,7 @@ WebPortalErrorNoFetchMethod=Fehler: Es wurde keine Fetch-Methode für die Authen
 WebPortalErrorNoThirdPartyScope=Dem angemeldeten Konto ist kein Geschäftspartner zugeordnet: Zugriff verweigert
 DownloadZip=ZIP-Datei herunterladen
 ExportIntoGIT=In Server-Verzeichnis exportieren
+ExportIntoThisDirectory=In dieses Verzeichnis exportieren
 WebPortalMember=Mitgliedschaft
 WebPortalOrder=Kundenauftrag
 WebPortalPartnership=Partnerschaft
@@ -373,7 +378,7 @@ orderDetails=Bestelldetails
 personalInfo=Meine persönlichen Informationen
 currentPasswd=Aktuelles Passwort
 newPasswd=Neues Passwort
-newPasswordCriteria=<b>Neues Passwort</b> muss die folgende-Kriterien erfüllen:<br>- 12 Zeichen  lang<br>- 1 Großbuchstabe<br>- 1 Ziffer<br>- Keine Sonderzeichen<br>- Keine Zeichen mehr als dreimal wiederholen<br>
+newPasswordCriteria=<b>Neues Passwort</b> muss die folgenden Kriterien erfüllen:<br>- 12 Zeichen lang<br>- 1 Großbuchstabe<br>- 1 Ziffer<br>- Keine Sonderzeichen<br>- Keine Zeichen mehr als dreimal wiederholen<br>
 currentPasswordIncorrect=<b>Aktuelles Passwort</b> ist falsch.
 bothCurrentNewPassRequired=Es werden sowohl das aktuelle Passwort und als auch das neue Passwort benötigt.
 yourPersonalInfo=Ihre persönlichen Informationen
@@ -482,7 +487,7 @@ ENABLE_MEMBER_AREA_PAGE=Seite "Mitgliederbereich" aktivieren
 ENABLE_EVENTS_SECTION=Abschnitt „Ereignisse" aktivieren
 SHOW_EVENT_PARTICIPATE_LINK=Link zur Teilnahme an einer Veranstaltung anzeigen
 ENABLE_DONATION_PAGE=Spendenseite aktivieren
-TEMPLATE_MODULES_NOTICE=Diese Vorlage unterstützt die folgende Module: <strong>Mitglieder</strong>, Veranstaltungen, <strong>Webportal</strong>, und <strong>Spenden</strong>. Wenn eines dieser Module nicht aktiviert ist, können Sie es aktivieren, um zusätzliche Konfigurationsoptionen freizuschalten.
+TEMPLATE_MODULES_NOTICE=Diese Vorlage unterstützt die folgenden Module: <strong>Mitglieder</strong>, <strong>Veranstaltungen</strong>, <strong>Webportal</strong> und <strong>Spenden</strong>. Wenn eines dieser Module nicht aktiviert ist, können Sie es aktivieren, um zusätzliche Konfigurationsoptionen freizuschalten.
 SetupAndProperties=Konfiguration und Eigenschaften
 DISABLE_EVENTS_SECTION=Abschnitt „Ereignisse" deaktivieren
 DONATION_COUNTERS_ARE_PUBLIC=Die Gesamtsumme der gültigen Spenden ist öffentlich sichtbar
@@ -523,3 +528,6 @@ ErrorEditInlineElementWithPhp=Das Element mit der id %s enthält im Quellcode de
 ErrorEditInlineElementNotAllowedHtml=Das Element mit der id %s enthält HTML, das nicht inline bearbeitet werden kann (Bild, Formular, Script, Kommentar, andere Tags oder Attribute...), und kann daher nur im HTML-Quellcode geändert werden.
 ErrorEditInlineElementNotPlainText=Das Element mit der id %s enthält im Quellcode der Seite HTML, kann inline aber nur als reiner Text bearbeitet werden; es kann daher nur im HTML-Quellcode geändert werden.
 ErrorEditInlineContentNotAllowed=Der neue Inhalt des Elements mit der id %s enthält nicht erlaubte HTML-Tags oder -Attribute und wurde daher nicht gespeichert.
+DeleteWebsiteTemplate=Vorlage löschen
+WarningWebsiteTemplateHas4BytesCharsButDatabaseNotUtf8mb4=Die Website-Vorlage enthält 4-Byte-Zeichen (z. B. Emojis), aber die Tabelle %s Ihrer Datenbank verwendet die Kollation %s, die diese nicht unterstützt. Seiten mit solchen Zeichen werden möglicherweise nicht importiert oder verändert. Sie sollten Ihre Datenbank auf utf8mb4 umstellen ($dolibarr_main_db_character_set='utf8mb4' und $dolibarr_main_db_collation='utf8mb4_unicode_ci' in conf.php setzen und dann das Reparatur-Tool mit der Option force_utf8mb4_on_tables ausführen), bevor Sie die Vorlage erneut importieren.
+WarningWebsiteTemplateHas4BytesCharsButConnectionNotUtf8mb4=Die Website-Vorlage enthält 4-Byte-Zeichen (z. B. Emojis), aber die Verbindung zu Ihrer Datenbank verwendet den Zeichensatz %s, der diese nicht unterstützt. Seiten mit solchen Zeichen werden möglicherweise nicht importiert oder verändert. Sie sollten $dolibarr_main_db_character_set='utf8mb4' und $dolibarr_main_db_collation='utf8mb4_unicode_ci' in conf.php setzen, bevor Sie die Vorlage erneut importieren.

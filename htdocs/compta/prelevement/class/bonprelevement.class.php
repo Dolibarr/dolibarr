@@ -1252,6 +1252,7 @@ class BonPrelevement extends CommonObject
 		$sql .= " LEFT JOIN " . $this->db->prefix() . $this->db->sanitize($societeOrUser."_rib")." as sr ON s.rowid = sr.".$this->db->sanitize($socOrUser);	// To get the default BAN of thirdparty
 		if ($sourcetype != 'salary') {
 			$sql .= " AND sr.default_rib = 1";
+			$sql .= " AND sr.entity IN (" . getEntity('societe_rib') . ")";
 			$sql .= " AND sr.type = 'ban'";
 		} else {
 			//$sql .= " AND sr.type = 'ban'";		// TODO Add AND sr.type = 'ban' for users too
@@ -1335,15 +1336,6 @@ class BonPrelevement extends CommonObject
 
 					// Check if $fac[8] s.nom is null
 					if ($fac[8] != null) {
-						if ($type != 'bank-transfer') {
-							if ($format == 'FRST' && $fac[12] && $fac[12] != 'FRST') {
-								continue;
-							}
-							if ($format == 'RCUR' && $fac[12] && $fac[12] != 'RCUR') {
-								continue;
-							}
-						}
-
 						// If a bank account was forced on llx_prelevement_demande (the direct debit or credit transfer request),
 						// we must use this one, so we reload values from soc_rib_id
 						if (!empty($fac[15])) {
@@ -1356,8 +1348,19 @@ class BonPrelevement extends CommonObject
 								$fac[6] = $bankaccount->cle_rib;
 								$fac[10] = $bankaccount->bic;
 								$fac[11] = $bankaccount->iban;
+								$fac[12] = $bankaccount->frstrecur;
 								$fac[14] = $bankaccount->rum;
 								//var_dump('fetch id='.(int) $fac[14].' => '.$fac[3].'-'.$fac[4].'-'.$fac[5].'-'.$fac[6].'-'.$fac[10]."-".$fac[11]."-".$fac[14]);
+							}
+						}
+
+						// Keep only the mandates of the requested sequence. Must be done once we know the bank account really used.
+						if ($type != 'bank-transfer') {
+							if ($format == 'FRST' && $fac[12] && $fac[12] != 'FRST') {
+								continue;
+							}
+							if ($format == 'RCUR' && $fac[12] && $fac[12] != 'RCUR') {
+								continue;
 							}
 						}
 
@@ -2020,6 +2023,7 @@ class BonPrelevement extends CommonObject
 					$sql .= " AND rib.rowid = " . ((int) $thirdpartyBANId);
 				} else {
 					$sql .= " AND rib.default_rib = 1";
+					$sql .= " AND rib.entity IN (" . getEntity('societe_rib') . ")";
 				}
 				$sql .= " AND rib.type = 'ban'";
 
@@ -2199,6 +2203,7 @@ class BonPrelevement extends CommonObject
 						$sql .= " AND rib.rowid = " . ((int) $thirdpartyBANId);
 					} else {
 						$sql .= " AND rib.default_rib = 1";
+						$sql .= " AND rib.entity IN (" . getEntity('societe_rib') . ")";
 					}
 					$sql .= " AND rib.type = 'ban'";
 				}
