@@ -185,14 +185,14 @@ class MailmanSpip
 
 				if ($mydb) {
 					require_once DOL_DOCUMENT_ROOT.'/core/lib/security2.lib.php';
-					$mdpass = dol_hash($object->pass);
-					$htpass = crypt($object->pass, makesalt());
+					$mdpass = dol_hash((string) $object->pass);
+					$htpass = crypt((string) $object->pass, makesalt());
 
-					$query = "INSERT INTO spip_auteurs (nom, email, login, pass, htpass, alea_futur, statut)";
-					$query .= " VALUES('".$mydb->escape(dolGetFirstLastname($object->firstname, $object->lastname))."', '".$mydb->escape((string) $object->email)."',";
-					$query .= " '".$mydb->escape((string) $object->login)."', '".$mydb->escape($mdpass)."', '".$mydb->escape($htpass)."', FLOOR(32000*RAND()), '1comite')";
+					$sqlInsert = "INSERT INTO spip_auteurs (nom, email, login, pass, htpass, alea_futur, statut)";
+					$sqlInsert .= " VALUES('".$mydb->escape(dolGetFirstLastname($object->firstname, $object->lastname))."', '".$mydb->escape((string) $object->email)."',";
+					$sqlInsert .= " '".$mydb->escape((string) $object->login)."', '".$mydb->escape($mdpass)."', '".$mydb->escape($htpass)."', FLOOR(32000*RAND()), '1comite')";
 
-					$result = $mydb->query($query);
+					$result = $mydb->query($sqlInsert);
 
 					$mydb->close();
 
@@ -231,9 +231,9 @@ class MailmanSpip
 				$mydb = $this->connectSpip();
 
 				if ($mydb) {
-					$query = "DELETE FROM spip_auteurs WHERE login = '".$mydb->escape((string) $object->login)."'";
+					$sqlDelete = "DELETE FROM spip_auteurs WHERE login = '".$mydb->escape((string) $object->login)."'";
 
-					$result = $mydb->query($query);
+					$result = $mydb->query($sqlDelete);
 
 					$mydb->close();
 
@@ -270,9 +270,9 @@ class MailmanSpip
 				$mydb = $this->connectSpip();
 
 				if ($mydb) {
-					$query = "SELECT login FROM spip_auteurs WHERE login = '".$mydb->escape($object->login)."'";
+					$sqlSelect = "SELECT login FROM spip_auteurs WHERE login = '".$mydb->escape($object->login)."'";
 
-					$result = $mydb->query($query);
+					$result = $mydb->query($sqlSelect);
 
 					if ($result) {
 						if ($mydb->num_rows($result)) {
@@ -354,10 +354,10 @@ class MailmanSpip
 					$result = $this->callMailman($object, getDolGlobalString('ADHERENT_MAILMAN_URL'), $list);
 
 					if ($result === false) {
-						$this->mladded_ko[$list] = $object->email;
+						$this->mladded_ko[$list] = (string) $object->email;
 						return -2;
 					} else {
-						$this->mladded_ok[$list] = $object->email;
+						$this->mladded_ok[$list] = (string) $object->email;
 					}
 				}
 				return count($lists);
@@ -424,10 +424,10 @@ class MailmanSpip
 					$result = $this->callMailman($object, getDolGlobalString('ADHERENT_MAILMAN_UNSUB_URL'), $list);
 
 					if ($result === false) {
-						$this->mlremoved_ko[$list] = $object->email;
+						$this->mlremoved_ko[$list] = (string) $object->email;
 						return -2;
 					} else {
-						$this->mlremoved_ok[$list] = $object->email;
+						$this->mlremoved_ok[$list] = (string) $object->email;
 					}
 				}
 				return count($lists);

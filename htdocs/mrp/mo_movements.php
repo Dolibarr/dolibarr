@@ -521,6 +521,12 @@ if ($object->id > 0 && (empty($action) || ($action != 'edit' && $action != 'crea
 	if ($id > 0) {
 		$param .= '&id='.urlencode((string) ($id));
 	}
+	if ($search_ref) {
+		$param .= '&search_ref='.urlencode($search_ref);
+	}
+	if ($search_qty != '') {
+		$param .= '&search_qty='.urlencode($search_qty);
+	}
 	if ($search_movement) {
 		$param .= '&search_movement='.urlencode($search_movement);
 	}
