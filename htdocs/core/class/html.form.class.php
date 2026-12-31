@@ -7134,6 +7134,7 @@ class Form
 	{
 		global $langs, $conf;
 
+		$initialuseajax = $useajax;
 		$more = '';
 		$formconfirm = '<!-- formconfirm - before call, page=' . dol_escape_htmltag($page) . ' -->';
 
@@ -7540,6 +7541,15 @@ class Form
 
 			$formconfirm .= '<input type="hidden" name="action" value="' . $action . '">' . "\n";
 			$formconfirm .= '<input type="hidden" name="token" value="' . newToken() . '">' . "\n";
+			if ($initialuseajax != 2) {
+				// With ajax the button No sends nothing. Without ajax, we ask main.inc.php to ignore the action if the answer is No,
+				// or if the form was sent by something else than the button Validate (a search or a change of limit, when we are inside the form of a list).
+				$formconfirm .= '<input type="hidden" name="formconfirmnoaction" value="' . $action . '">' . "\n";
+			}
+			if (!empty($disableformtag)) {
+				// Hidden button BEFORE the button Validate so it is the one used when we submit with ENTER from a filter of the list.
+				$formconfirm .= '<input type="submit" name="formconfirminvisible" style="display: none" tabindex="-1">' . "\n";
+			}
 
 			$formconfirm .= '<div class="valid">' . "\n";
 
@@ -7575,12 +7585,13 @@ class Form
 
 			$formconfirm .= '<div class="inline-block">';
 			if ($labelbuttonother !== '') {
+				$formconfirm .= '<input type="hidden" name="formconfirmvalidate" value="1">';	// The value of confirm is sent only by a click on a button
 				foreach (array(array('confirm', 'yes', $labelbuttonyes), array('confirm', 'no', $labelbuttonno), array($valuebuttonother === '' ? 'cancel' : 'confirm', $valuebuttonother === '' ? '1' : $valuebuttonother, $labelbuttonother)) as $confirmbutton) {
 					$formconfirm .= '<button class="button valignmiddle confirmvalidatebutton small" type="submit" name="' . $confirmbutton[0] . '" value="' . dol_escape_htmltag($confirmbutton[1]) . '"' . ($confirmbutton[0] === 'cancel' ? ' formnovalidate' : '') . '>' . dol_escape_htmltag($langs->transnoentities($confirmbutton[2])) . '</button>';
 				}
 			} else {
 				$formconfirm .= $this->selectyesno("confirm", $newselectedchoice, 0, false, 0, 0, 'marginleftonly marginrightonly', $labelbuttonyes, $labelbuttonno);
-				$formconfirm .= '<input class="button valignmiddle confirmvalidatebutton small" type="submit" value="' . $langs->trans("Validate") . '">';
+				$formconfirm .= '<input class="button valignmiddle confirmvalidatebutton small" type="submit" name="formconfirmvalidate" value="' . $langs->trans("Validate") . '">';
 			}
 			$formconfirm .= '</div>';
 
@@ -7602,7 +7613,7 @@ class Form
 						if (form.data("formconfirm-submitting")) { return; }
 						console.log("We click on button confirmvalidatebutton");
 						if (this.name) {
-							if (!this.formNoValidate && !form[0].reportValidity()) { return; }
+							if (this.name != "formconfirmvalidate" && !this.formNoValidate && !form[0].reportValidity()) { return; }
 							$("<input>").attr({type: "hidden", name: this.name, value: this.value, "data-formconfirm-choice": "1"}).appendTo(form);
 						}
 						form.data("formconfirm-submitting", true);
@@ -7614,6 +7625,13 @@ class Form
 						}, 3000);
 						//console.log($(this).closest("form"));
 						form.submit();
+					});
+					// ENTER in a field of the confirmation is like a click on Validate, even when we are inside the form of a list
+					$("input.confirmvalidatebutton").closest("div.valid").off("keydown.formconfirm").on("keydown.formconfirm", "input[type=text], input[type=number], input:not([type])", function(event) {
+						if (event.key === "Enter" && !event.isDefaultPrevented()) {
+							event.preventDefault();
+							$(event.delegateTarget).find("input.confirmvalidatebutton").first().trigger("click");
+						}
 					});
 				});
 				';
