@@ -648,7 +648,7 @@ include DOL_DOCUMENT_ROOT.'/core/tpl/massactions_pre.tpl.php';
 /*if ($massaction == 'mymassaction') {
 	print '<input type="hidden" name="massaction" value="confirm_mymassaction">';
 	print '<input type="submit" name="mymassactioninvisible" style="display: none" tabindex="-1">'; // Hidden button BEFORE so it is the one used when we submit with ENTER from a filter.
-	print $langs->trans("MyParameter").' <input type="text" name="myparameter" value="">';
+	print $langs->trans("Parameter").' <input type="text" name="myparameter" value="">';
 	print '<div class="center">';
 	print '<input type="submit" class="button" name="domymassaction" value="'.$langs->trans("Validate").'">';
 	print '<input type="submit" class="button button-cancel" name="cancel" value="'.$langs->trans("Cancel").'">';
