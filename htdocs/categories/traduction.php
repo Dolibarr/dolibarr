@@ -53,16 +53,10 @@ $action = GETPOST('action', 'aZ09');
 $cancel = GETPOST('cancel', 'alpha');
 $langtodelete = GETPOST('langtodelete', 'alpha');
 
-if ($id == '' && $label == '') {
-	dol_print_error(null, 'Missing parameter id');
-	exit();
-}
-
 $object = new Categorie($db);
-$result = $object->fetch($id, $label);
-if ($result <= 0) {
-	dol_print_error($db, $object->error);
-	exit;
+$result = 0;
+if ($id > 0 || !empty($label)) {
+	$result = $object->fetch($id, $label);
 }
 $extralabels = $extrafields->fetch_name_optionals_label("categorie_lang");
 
@@ -75,7 +69,15 @@ if (is_numeric($type)) {
 }
 
 // Security check
-$result = restrictedArea($user, 'categorie', $id, '&category');
+restrictedArea($user, 'categorie', $object->id, '&category');
+
+if ($result < 0) {
+	dol_print_error($db, $object->error);
+	exit;
+}
+if ($result == 0) {
+	recordNotFound();
+}
 
 $permissiontoadd = $user->hasRight('categorie', 'creer');
 $permissiontodelete = $user->hasRight('categorie', 'supprimer');

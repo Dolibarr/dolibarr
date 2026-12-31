@@ -424,7 +424,7 @@ function product_admin_prepare_head()
 	$h++;
 
 	// Multilangs Extrafields
-	if (getDolGlobalInt('MAIN_MULTILANGS')) {
+	if (getDolGlobalInt('MAIN_MULTILANGS') && getDolGlobalString('PRODUCT_ENABLED_TRANSLATION_EXTRAFIELDS_TAB')) {
 		$head[$h][0] = dolBuildUrl(DOL_URL_ROOT.'/admin/extrafields.php', array('elementtype' => 'product_lang'));
 		$head[$h][1] = $langs->trans("TranslationsExtrafields");
 		$nbExtrafields = isset($extrafields->attributes['product_lang']['count']) ? $extrafields->attributes['product_lang']['count'] : 0;

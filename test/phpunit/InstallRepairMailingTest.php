@@ -45,7 +45,7 @@ class InstallRepairMailingTest extends PHPUnit\Framework\TestCase
 		global $conf;
 		$this->previousconf = $conf ?? null;
 		$conf = new Conf();
-		$this->documentroot = sys_get_temp_dir().'/dolibarr-mailing-repair-'.bin2hex(random_bytes(8));
+		$this->documentroot = DOL_DATA_ROOT.'/admin/temp/dolibarr-mailing-repair-'.bin2hex(random_bytes(8));
 		dol_mkdir($this->documentroot.'/2/mailing/1/0/thumbs');
 		file_put_contents($this->documentroot.'/2/mailing/1/0/attachment.pdf', 'owner');
 		file_put_contents($this->documentroot.'/2/mailing/1/0/thumbs/photo.png', 'thumbnail');

@@ -234,7 +234,7 @@ class Conf extends stdClass
 	public $main_checkbox_left_column;
 
 	/**
-	 * @var string  Use 'tzuserrel' to always store date in GMT and show date in time zone of user.
+	 * @var string  Use 'tzuserrel' to always store date in GMT and show date in time zone of user (experimentalfor test prupose only, keep tzserver for now).
 	 */
 	public $tzuserinputkey = 'tzserver';
 
@@ -591,10 +591,13 @@ class Conf extends stdClass
 							if (preg_match('/^MAIN_MODULE_([0-9A-Z_]+)_TABS_/i', $key)) {
 								$partname = 'tabs';
 								$params = explode(':', $value, 2);
-								if (!is_array($this->modules_parts[$partname])) {
-									$this->modules_parts[$partname] = array();
+								// Read the part into a local variable to avoid narrowing the type of the property
+								$partcontent = $this->modules_parts[$partname] ?? null;
+								if (!is_array($partcontent)) {
+									$partcontent = array();
 								}
-								$this->modules_parts[$partname][$params[0]][] = $value; // $value may be a string or an array
+								$partcontent[$params[0]][] = $value; // $value may be a string or an array
+								$this->modules_parts[$partname] = $partcontent;
 							} elseif (preg_match('/^MAIN_MODULE_([0-9A-Z_]+)_([A-Z]+)$/i', $key, $reg)) {
 								// If this is a constant for all generic part activated by a module. It initializes
 								// modules_parts['login'], modules_parts['menus'], modules_parts['substitutions'], modules_parts['triggers'], modules_parts['tpl'],
@@ -1124,6 +1127,9 @@ class Conf extends stdClass
 			if (!isset($this->global->MAIN_PDF_PROPAL_USE_ELECTRONIC_SIGNING)) {
 				$this->global->MAIN_PDF_PROPAL_USE_ELECTRONIC_SIGNING = 1;
 			}
+			if (!isset($this->global->MAIN_PDF_DISABLE_TCPDF_LINK)) {
+				$this->global->MAIN_PDF_DISABLE_TCPDF_LINK = 1; // disable TCPDF promotional link by default
+			}
 
 			// Default max file size for upload (deprecated)
 			//$this->maxfilesize = (empty($this->global->MAIN_UPLOAD_DOC) ? 0 : (int) $this->global->MAIN_UPLOAD_DOC * 1024);
@@ -1359,10 +1365,6 @@ class Conf extends stdClass
 
 			if (!isset($this->global->MAIL_SMTP_USE_FROM_FOR_HELO)) {
 				$this->global->MAIL_SMTP_USE_FROM_FOR_HELO = 2;	// Use the domain in $dolibarr_main_url_root (mydomain.com)
-			}
-
-			if (!empty($this->use_javascript_ajax) && getDolGlobalInt('MAIN_FEATURES_LEVEL') >= 1) {
-				$this->global->EMAILING_USE_ADVANCED_SELECTOR = 1;
 			}
 
 			// Security

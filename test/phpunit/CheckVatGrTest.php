@@ -34,6 +34,10 @@
  *
  * checkVatGr.php requires main.inc.php and cannot be included here. The tests call in the same non-WSDL
  * mode with the same input part; the function body is not executed.
+ *
+ * Not run on Windows: the server is started with a POSIX shell command, in a temp dir outside the open_basedir of Win CI.
+ *
+ * @group WindowsWaitingForFix
  */
 class CheckVatGrTest extends \PHPUnit\Framework\TestCase
 {

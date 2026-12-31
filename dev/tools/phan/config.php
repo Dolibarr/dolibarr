@@ -102,6 +102,7 @@ $VALID_MODULE_MAPPING = array(
 	'ecm' => 'ECM',
 	'ecotax' => null,
 	'einvoice' => null,
+	'einvoicing' => null,  // External module
 	'emailcollector' => 'EmailCollector',
 	'eventorganization' => 'EventOrganization',
 	'expensereport' => 'ExpenseReport',
@@ -318,7 +319,6 @@ return [
 		'inputalsopricewithtax' => 'int<0,1>',
 		'langs' => '\Translate',
 		'leftmenu' => 'string',
-		'linkedObjectBlock' => '\CommonObject[]', // See htdocs/core/class/html.form.class.php
 		'mainmenu' => 'string',
 		'menumanager' => '\MenuManager',
 		'mysoc' => '\Societe',

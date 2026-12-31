@@ -2,7 +2,7 @@
 
 This is the equivalent of `dev/build/docker-vibe` (Mistral Vibe) for Claude Code.
 The image provides the same tools (PHP, phpunit, phpstan, phan, phpcs, hurl, gh, tx, pre-commit, rtk, mariadb client, ...),
-including Playwright for Python and Chromium (browsers into `/opt/pw-browsers`, full browser also at `/usr/local/bin/chromium`)
+including Playwright for Python and Chromium (browsers into `/opt/pw-browsers`, headless shell also at `/usr/local/bin/chromium`)
 to test pages in a browser and take screenshots, and the same protections (no email can be sent from the container). See `dev/build/docker-vibe/README.md` for the details
 of the common parts. The files `open-on-host`, `xdg-open-shim`, `smtpblock.sh`, `sendmail-stub` and `bashrc-prompt` are shared with docker-vibe: they are
 taken from the directory `dev/build/docker-vibe` when the image is built.
@@ -171,6 +171,11 @@ DOCKER_ALLOW_SMTP=1 claudes
 Like for docker-vibe, the files `/var/log/mail.log`, `/var/log/phpmail.log` and `/var/log/phpsendmail.log` are each mounted
 read-only at the same path into the container when they exist on the host, and the user of the container is added to the groups
 owning them (except `root`). After a rotation of the log on the host, the container keeps showing the old file until it is restarted.
+
+### JDK, Android SDK and Gradle cache
+Like for docker-vibe, `claudes.sh` shares the JDK and the Android SDK of the host with the container (read-only, at the same path) when they are found, with the variables
+`JAVA_HOME`, `ANDROID_SDK_ROOT` and `ANDROID_HOME` (see the section "JDK, Android SDK and Gradle cache" of `dev/build/docker-vibe/README.md`). The Gradle cache is kept
+into the directory `~/.cache/docker-claude/gradle` of the host. No image rebuild is required. This is not provided by `claudes.ps1`.
 
 ## Documents produced by the agent
 Like for docker-vibe, `claudes.sh` creates the directory `/tmp/agents_documents` on the host and mounts it at the same path into the container,

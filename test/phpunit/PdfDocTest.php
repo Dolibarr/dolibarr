@@ -106,12 +106,199 @@ class PdfDocTest extends CommonClassTest
 		$file = dirname(__FILE__).'/img250x50.jpg';
 		$result = pdf_getHeightForLogo($file);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, 20);
+		$this->assertEquals(20, $result);
 		$file = dirname(__FILE__).'/img250x20.png';
 		$result = pdf_getHeightForLogo($file);
 		print __METHOD__." result=".$result."\n";
-		$this->assertEquals($result, 10.4);
+		$this->assertEquals(10.4, $result);
 	}
+
+	/**
+	 * Check filtering of local image sources in HTML line descriptions.
+	 *
+	 * @return void
+	 */
+	public function testPdfFilterHtmlImages()
+	{
+		global $conf, $db, $langs;
+
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+
+		$baseDir = self::getTempDir().'/pdf-html-images-'.getmypid();
+		$allowedDir = $baseDir.'/allowed';
+		$outsideDir = $baseDir.'/allowed-evil';
+		dol_delete_dir_recursive($baseDir);
+		dol_mkdir($allowedDir);
+		dol_mkdir($outsideDir);
+
+		$allowedFile = $allowedDir.'/allowed.png';
+		$outsideFile = $outsideDir.'/outside.png';
+		$allowedSvg = $allowedDir.'/allowed.svg';
+		$maliciousSvg = $allowedDir.'/malicious.svg';
+		file_put_contents($allowedFile, 'allowed');
+		file_put_contents($outsideFile, 'outside');
+		file_put_contents($allowedSvg, '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="allowed.png"/></svg>');
+		file_put_contents($maliciousSvg, '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="'.$outsideFile.'"/></svg>');
+
+		$hadMultidir = isset($conf->medias->multidir_output);
+		$savedMultidir = $hadMultidir ? $conf->medias->multidir_output : null;
+		$conf->medias->multidir_output = array($allowedDir);
+		$hadDocumentRoot = array_key_exists('DOCUMENT_ROOT', $_SERVER);
+		$savedDocumentRoot = $hadDocumentRoot ? $_SERVER['DOCUMENT_ROOT'] : null;
+
+		try {
+			$dataSvgAllowed = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="'.$allowedFile.'"/></svg>';
+			$dataSvgDenied = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="'.$outsideFile.'"/></svg>';
+			$cases = array(
+				'allowed absolute path' => array('<img src="'.$allowedFile.'">', true),
+				'allowed file URL' => array('<img src="file://'.$allowedFile.'">', true),
+				'allowed file URL with host-like prefix' => array('<img src="file://'.ltrim($allowedFile, '/').'">', true),
+				'allowed file path' => array('<img src="file:'.$allowedFile.'">', true),
+				'allowed single quoted source' => array("<img src='".$allowedFile."'>", true),
+				'allowed unquoted source' => array('<img src='.$allowedFile.'>', true),
+				'outside absolute path' => array('<img src="'.$outsideFile.'">', false),
+				'outside file URL' => array('<img src="file://'.$outsideFile.'">', false),
+				'path traversal' => array('<img src="'.$allowedDir.'/../allowed-evil/outside.png">', false),
+				'HTTP image' => array('<img src="https://example.com/image.png">', true),
+				'malformed HTTP URL' => array('<img src="http://'.$outsideFile.'">', false),
+				'embedded image' => array('<img src="data:image/png;base64,'.base64_encode('png').'">', true),
+				'invalid embedded image' => array('<img src="data:image/png;base64,%%%">', false),
+				'empty file source' => array('<img src="file:">', false),
+				'invalid SVG content' => array('<img src="data:image/svg+xml;base64,'.base64_encode('<svg'.chr(0)).'">', false),
+				'single quoted source' => array("<img src='".$outsideFile."'>", false),
+				'mixed quote duplicate source' => array('<img src="'.$allowedFile.'" src=\''.$outsideFile.'\'>', false),
+				'missing whitespace duplicate source' => array('<img src="'.$allowedFile.'"src="'.$outsideFile.'">', false),
+				'unquoted attribute before source' => array('<img src="'.$allowedFile.'" data=src="'.$outsideFile.'">', false),
+				'allowed local SVG' => array('<img src="'.$allowedSvg.'">', true),
+				'SVG with outside reference' => array('<img src="'.$maliciousSvg.'">', false),
+				'allowed embedded SVG' => array('<img src="data:image/svg+xml;base64,'.base64_encode($dataSvgAllowed).'">', true),
+				'embedded SVG with outside reference' => array('<img src="data:image/svg+xml;base64,'.base64_encode($dataSvgDenied).'">', false),
+				'embedded SVG stream with outside reference' => array('<img src="@'.base64_encode($dataSvgDenied).'">', false),
+				'remote SVG' => array('<img src="https://example.com/image.svg">', false),
+				'allowed inline SVG image' => array('<image xlink:href="'.$allowedFile.'"/>', true),
+				'outside inline SVG image' => array('<image xlink:href="'.$outsideFile.'"/>', false),
+			);
+			foreach ($cases as $label => $case) {
+				$result = pdf_filterHtmlImages($case[0]);
+				$this->assertSame($case[1] ? $case[0] : '', $result, $label);
+			}
+
+			$object = new Facture($db);
+			$object->initAsSpecimen();
+			$object->lines = array();
+			$object->lines[0] = new FactureLigne($db);
+			$object->lines[0]->label = 'Label';
+			$object->lines[0]->desc = '<img src="'.$allowedFile.'"><img src="'.$outsideFile.'">';
+
+			$pdf = new class () {
+				/** @var string */
+				public $html = '';
+
+				/**
+				 * Capture the HTML sent to the PDF.
+				 *
+				 * @param float $w Width
+				 * @param float $h Height
+				 * @param float $x X position
+				 * @param float $y Y position
+				 * @param string $html HTML content
+				 * @param mixed $border Border
+				 * @param int $ln Line feed
+				 * @param bool $fill Fill
+				 * @param bool $reseth Reset height
+				 * @param string $align Alignment
+				 * @param bool $autopadding Auto padding
+				 * @return void
+				 */
+				public function writeHTMLCell($w, $h, $x, $y, $html, $border = 0, $ln = 0, $fill = false, $reseth = true, $align = '', $autopadding = true)
+				{
+					$this->html = $html;
+				}
+
+				/**
+				 * Set list indent width (no-op).
+				 *
+				 * @param float $width Width
+				 * @return void
+				 */
+				public function setListIndentWidth($width)
+				{
+				}
+
+				/**
+				 * Set HTML vertical space (no-op).
+				 *
+				 * @param array $space Vertical space definition
+				 * @return void
+				 */
+				public function setHtmlVSpace($space)
+				{
+				}
+			};
+			pdf_writelinedesc($pdf, $object, 0, $langs, 100, 3, 0, 0);
+			$this->assertStringContainsString($allowedFile, $pdf->html);
+			$this->assertStringNotContainsString($outsideFile, $pdf->html);
+
+			$_SERVER['DOCUMENT_ROOT'] = '/nonexistent';
+			$this->assertSame('', pdf_filterHtmlImages('<img src="'.$allowedFile.'">'), 'document root prefix');
+		} finally {
+			if ($hadDocumentRoot) {
+				$_SERVER['DOCUMENT_ROOT'] = $savedDocumentRoot;
+			} else {
+				unset($_SERVER['DOCUMENT_ROOT']);
+			}
+			if ($hadMultidir) {
+				$conf->medias->multidir_output = $savedMultidir;
+			} else {
+				unset($conf->medias->multidir_output);
+			}
+			dol_delete_dir_recursive($baseDir);
+		}
+	}
+
+	/**
+	 * Check that the Dolibarr factory configures the TCPDF meta link through the generic setter.
+	 *
+	 * @return void
+	 */
+	public function testPdfGetInstanceConfiguresTcpdfLink()
+	{
+		global $conf;
+
+		$hasDisableLink = isset($conf->global->MAIN_PDF_DISABLE_TCPDF_LINK);
+		$savedDisableLink = $hasDisableLink ? $conf->global->MAIN_PDF_DISABLE_TCPDF_LINK : null;
+
+		try {
+			$conf->global->MAIN_PDF_DISABLE_TCPDF_LINK = 1;
+			$pdf = pdf_getInstance();
+			$property = new ReflectionProperty('TCPDF', 'tcpdflink');
+			if (PHP_VERSION_ID < 80100) {
+				$property->setAccessible(true);
+			}
+			$this->assertFalse($property->getValue($pdf));
+
+			// A direct TCPDF instance keeps the upstream default, independently of Dolibarr setup.
+			$directPdf = new TCPDF();
+			$this->assertTrue($property->getValue($directPdf));
+			unset($directPdf);
+
+			$pdf->setTcpdfLink(true);
+			$this->assertTrue($property->getValue($pdf));
+			$pdf->setTcpdfLink(false);
+			$this->assertFalse($property->getValue($pdf));
+
+			$conf->global->MAIN_PDF_DISABLE_TCPDF_LINK = 0;
+			$pdf = pdf_getInstance();
+			$this->assertTrue($property->getValue($pdf));
+		} finally {
+			if ($hasDisableLink) {
+				$conf->global->MAIN_PDF_DISABLE_TCPDF_LINK = $savedDisableLink;
+			} else {
+				unset($conf->global->MAIN_PDF_DISABLE_TCPDF_LINK);
+			}
+		}
+	}
+
 
 	/**
 	 * testPdfGetLinkedObjectsHidesSupplierProposalOfOtherThirdparty
@@ -276,7 +463,7 @@ class PdfDocTest extends CommonClassTest
 				6 => "<< /Type /FontDescriptor /FontName /Helvetica /Flags 32 /Style ".$style." /ItalicAngle 0 >>",
 			));
 
-			$file = tempnam(sys_get_temp_dir(), 'tcpdi').'.pdf';
+			$file = self::getTempDir().'/tcpdi-'.getmypid().'-'.$case.'.pdf';
 			file_put_contents($file, $pdf);
 
 			$tcpdi = new TCPDI();
@@ -318,7 +505,7 @@ class PdfDocTest extends CommonClassTest
 
 		$sizes = array();
 		foreach (array('name' => '/FlateDecode', 'array' => '[/FlateDecode]') as $case => $filter) {
-			$file = tempnam(sys_get_temp_dir(), 'tcpdi').'.pdf';
+			$file = self::getTempDir().'/tcpdi-'.getmypid().'-'.$case.'.pdf';
 			file_put_contents($file, $this->buildPdfWithObjectStream($objects, $content, ' ', $filter));
 
 			$tcpdi = new TCPDI();
@@ -355,7 +542,7 @@ class PdfDocTest extends CommonClassTest
 
 		$sizes = array();
 		foreach (array('space' => ' ', 'spaces' => '    ', 'newline' => "\n", 'tab' => "\t") as $case => $sep) {
-			$file = tempnam(sys_get_temp_dir(), 'tcpdi').'.pdf';
+			$file = self::getTempDir().'/tcpdi-'.getmypid().'-'.$case.'.pdf';
 			file_put_contents($file, $this->buildPdf($objects, $sep));
 
 			$tcpdi = new TCPDI();
@@ -401,7 +588,7 @@ class PdfDocTest extends CommonClassTest
 		);
 
 		foreach ($documents as $case => $document) {
-			$file = tempnam(sys_get_temp_dir(), 'tcpdi').'.pdf';
+			$file = self::getTempDir().'/tcpdi-'.getmypid().'-'.$case.'.pdf';
 			file_put_contents($file, $document);
 
 			$message = '';
@@ -441,7 +628,7 @@ class PdfDocTest extends CommonClassTest
 
 		$sizes = array();
 		foreach ($streams as $case => $stream) {
-			$file = tempnam(sys_get_temp_dir(), 'tcpdi').'.pdf';
+			$file = self::getTempDir().'/tcpdi-'.getmypid().'-'.$case.'.pdf';
 			$object = "<< /Filter /FlateDecode /Length ".strlen($stream)." >>\nstream\n".$stream."\nendstream";
 			file_put_contents($file, $this->buildPdf($objects + array(4 => $object)));
 
@@ -479,7 +666,7 @@ class PdfDocTest extends CommonClassTest
 
 		$sizes = array();
 		foreach (array('space' => ' ', 'crlf' => "\r\n", 'spaces' => '  ', 'newline' => "\n") as $case => $sep) {
-			$file = tempnam(sys_get_temp_dir(), 'tcpdi').'.pdf';
+			$file = self::getTempDir().'/tcpdi-'.getmypid().'-'.$case.'.pdf';
 			file_put_contents($file, $this->buildPdfWithObjectStream($objects, $content, $sep));
 
 			$tcpdi = new TCPDI();
@@ -527,7 +714,7 @@ class PdfDocTest extends CommonClassTest
 
 		$sizes = array();
 		foreach ($documents as $case => $data) {
-			$file = tempnam(sys_get_temp_dir(), 'tcpdi').'.pdf';
+			$file = self::getTempDir().'/tcpdi-'.getmypid().'-'.$case.'.pdf';
 			file_put_contents($file, $data);
 
 			$tcpdi = new TCPDI();
@@ -570,7 +757,7 @@ class PdfDocTest extends CommonClassTest
 		// the number of bytes read after that dictionary.
 		$sizes = array();
 		foreach (array('small' => 123456789, 'huge' => 268435456) as $case => $length) {
-			$file = tempnam(sys_get_temp_dir(), 'tcpdi').'.pdf';
+			$file = self::getTempDir().'/tcpdi-'.getmypid().'-'.$case.'.pdf';
 			file_put_contents($file, $this->buildPdf($objects + array(6 => "<< /Length ".$length." /Kind /Layer >>")));
 
 			$tcpdi = new TCPDI();
@@ -608,7 +795,7 @@ class PdfDocTest extends CommonClassTest
 
 		$sizes = array();
 		foreach ($lengths as $case => $length) {
-			$file = tempnam(sys_get_temp_dir(), 'tcpdi').'.pdf';
+			$file = self::getTempDir().'/tcpdi-'.getmypid().'-'.$case.'.pdf';
 			$object = "<< /Length ".$length." >>\nstream\n".$content."\nendstream";
 			file_put_contents($file, $this->buildPdf($objects + array(4 => $object)));
 
@@ -666,7 +853,7 @@ class PdfDocTest extends CommonClassTest
 
 		$sizes = array();
 		foreach ($cases as $case => $objects) {
-			$file = tempnam(sys_get_temp_dir(), 'tcpdi').'.pdf';
+			$file = self::getTempDir().'/tcpdi-'.getmypid().'-'.$case.'.pdf';
 			file_put_contents($file, $this->buildPdf($objects));
 
 			$tcpdi = new TCPDI();
@@ -680,5 +867,53 @@ class PdfDocTest extends CommonClassTest
 
 		// Both say the same thing, so both import to the same document
 		$this->assertSame($sizes['direct'], $sizes['indirect']);
+	}
+
+	/**
+	 * testPdfGetLineTotalDiscountAmountIgnoresUnitPriceRounding
+	 *
+	 * @return void
+	 */
+	public function testPdfGetLineTotalDiscountAmountIgnoresUnitPriceRounding()
+	{
+		global $conf, $db, $langs;
+
+		$savedUnitDecimals = getDolGlobalString('MAIN_MAX_DECIMALS_UNIT');
+		$savedTotalDecimals = getDolGlobalString('MAIN_MAX_DECIMALS_TOT');
+		$conf->global->MAIN_MAX_DECIMALS_UNIT = 5;
+		$conf->global->MAIN_MAX_DECIMALS_TOT = 2;
+
+		$object = new Propal($db);
+		$object->lines = array();
+
+		// total_ht was computed from 6485 / 15300 before subprice was stored rounded to 5 decimals
+		$object->lines[0] = new PropaleLigne($db);
+		$object->lines[0]->qty = 15300;
+		$object->lines[0]->subprice = 0.42386;
+		$object->lines[0]->total_ht = 6485;
+		$object->lines[0]->multicurrency_subprice = 0.42386;
+		$object->lines[0]->multicurrency_total_ht = 6485;
+
+		$object->lines[1] = new PropaleLigne($db);
+		$object->lines[1]->qty = 3;
+		$object->lines[1]->subprice = 10;
+		$object->lines[1]->remise_percent = 10;
+		$object->lines[1]->total_ht = 27;
+
+		$object->lines[2] = new PropaleLigne($db);
+		$object->lines[2]->qty = 1;
+		$object->lines[2]->subprice = 0.99;
+		$object->lines[2]->remise_percent = 1;
+		$object->lines[2]->total_ht = 0.98;
+
+		try {
+			$this->assertEquals(0, pdfGetLineTotalDiscountAmount($object, 0, $langs, 2));
+			$this->assertEquals(0, pdfGetLineTotalDiscountAmount($object, 0, $langs, 2, 1));
+			$this->assertEquals(3, pdfGetLineTotalDiscountAmount($object, 1, $langs, 2));
+			$this->assertEquals(0.01, pdfGetLineTotalDiscountAmount($object, 2, $langs, 2));
+		} finally {
+			$conf->global->MAIN_MAX_DECIMALS_UNIT = $savedUnitDecimals;
+			$conf->global->MAIN_MAX_DECIMALS_TOT = $savedTotalDecimals;
+		}
 	}
 }

@@ -206,7 +206,7 @@ $checkedtypetiers = '0';
 $arrayfields = array(
 	'f.rowid' => array('label' => "TechnicalID", 'checked' => (getDolGlobalInt('MAIN_SHOW_TECHNICAL_ID') ? '1' : '-1'), 'enabled' => '1', 'position' => 1),
 	'f.ref' => array('label' => "Ref", 'checked' => '1', 'position' => 5),
-	'f.ref_supplier' => array('label' => "RefSupplier", 'checked' => '1', 'position' => 7),
+	'f.ref_supplier' => array('label' => "RefSupplier", 'checked' => '0', 'position' => 7),
 	'f.type' => array('label' => "Type", 'checked' => '0', 'position' => 15),
 	'f.subtype' => array('label' => "InvoiceSubtype", 'checked' => '0', 'position' => 17),
 	'f.label' => array('label' => "Label", 'checked' => '1', 'position' => 20),
@@ -1017,6 +1017,12 @@ if (!empty($contextpage) && $contextpage != $_SERVER["PHP_SELF"]) {
 }
 if ($limit > 0 && $limit != $conf->liste_limit) {
 	$param .= '&limit='.((int) $limit);
+}
+if ($search_note_public != '') {
+	$param .= '&search_note_public='.urlencode($search_note_public);
+}
+if ($search_note_private != '') {
+	$param .= '&search_note_private='.urlencode($search_note_private);
 }
 if ($optioncss != '') {
 	$param .= '&optioncss='.urlencode($optioncss);
@@ -2062,8 +2068,8 @@ while ($i < $imaxinloop) {
 					break;
 				// Type
 				case 'f.type':
-					print '<td class="nowrap">';
-					print $facturestatic->getLibType();
+					print '<td class="nowraponall tdoverflowmax100" title="'.dolPrintHTMLForAttribute($facturestatic->getLibType()).'">';
+					print $facturestatic->getLibType(2);
 					print "</td>";
 					if (!$i) {
 						$totalarray['nbfield']++;
@@ -2379,7 +2385,16 @@ while ($i < $imaxinloop) {
 					break;
 				// Currency
 				case 'f.multicurrency_code':
-					print '<td class="nowrap">'.$obj->multicurrency_code.' - '.$langs->trans('Currency'.$obj->multicurrency_code)."</td>\n";
+					if (!getDolGlobalString('MAIN_SHOW_ONLY_CODE_MULTICURRENCY') && !empty($obj->multicurrency_code)) {
+						$title = $obj->multicurrency_code.' - '.$langs->transnoentitiesnoconv('Currency'.$obj->multicurrency_code);
+						$label = $langs->transnoentitiesnoconv('Currency'.$obj->multicurrency_code);
+					} else {
+						$title = $obj->multicurrency_code;
+						$label = $obj->multicurrency_code;
+					}
+					print '<td class="nowraponall tdoverflowmax125" title="'.dolPrintHTMLForAttribute($title).'">';
+					print dolPrintHTML($label);
+					print "</td>\n";
 					if (!$i) {
 						$totalarray['nbfield']++;
 					}

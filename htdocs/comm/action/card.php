@@ -11,6 +11,7 @@
  * Copyright (C) 2019       Ferran Marcet	        <fmarcet@2byte.es>
  * Copyright (C) 2024-2026	MDW				        <mdeweerd@users.noreply.github.com>
  * Copyright (C) 2026		Joachim Kueter			<git-jk@bloxera.com>
+ * Copyright (C) 2026		Clarisse Ferand			<clarisse.ferand@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -449,6 +450,11 @@ if (empty($reshook) && $action == 'add' && $usercancreate) {
 				$hasPermissionOnLinkedObject = 1;
 			} elseif ($user->hasRight($modulecodetouseforpermissioncheck, $submodulecodetouseforpermissioncheck, 'read')) {
 				$hasPermissionOnLinkedObject = 1;
+			}
+			// External users: an event can be linked only to a ticket of their third party
+			if ($hasPermissionOnLinkedObject && $user->socid > 0 && strtolower((string) $modulecodetouseforpermissioncheck) == 'ticket') {
+				require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+				$hasPermissionOnLinkedObject = dolIsTicketOfExternalUser(GETPOSTINT("fk_element"), $user);
 			}
 
 			if ($hasPermissionOnLinkedObject) {
@@ -1076,10 +1082,19 @@ if (empty($reshook) && $action == 'update' && $usercancreate) {
 			if ($user->hasRight($modulecodetouseforpermissioncheck, 'read')) {
 				$hasPermissionOnLinkedObject = 1;
 			}
-			if ($hasPermissionOnLinkedObject) {
+			// External users: an event can be linked only to a ticket of their third party
+			if ($hasPermissionOnLinkedObject && $user->socid > 0 && dol_strtolower((string) $modulecodetouseforpermissioncheck) == 'ticket') {
+				require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+				$hasPermissionOnLinkedObject = dolIsTicketOfExternalUser(GETPOSTINT("fk_element"), $user);
+			}
+
+			if ($hasPermissionOnLinkedObject && GETPOSTISSET('fk_element')) {
 				$object->fk_element = GETPOSTINT("fk_element");
 				$object->elementid = GETPOSTINT("fk_element");
 				$object->elementtype = GETPOST("elementtype", 'alpha');
+				if ($object->fk_element <= 0) {
+					$object->context['actioncomm_unlink_element'] = 1;
+				}
 			}
 		}
 
@@ -1909,6 +1924,12 @@ if ($action == 'create') {
 		if ($user->hasRight($modulecodetouseforpermissioncheck, 'read') || $user->hasRight($modulecodetouseforpermissioncheck, $elProp['element'], 'read')) {
 			$hasPermissionOnLinkedObject = 1;
 		}
+		// External users: an event can be linked only to a ticket of their third party
+		if ($hasPermissionOnLinkedObject && $user->socid > 0 && strtolower((string) $modulecodetouseforpermissioncheck) == 'ticket') {
+			require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+			$hasPermissionOnLinkedObject = dolIsTicketOfExternalUser((int) $originid, $user);
+		}
+
 		//var_dump('origin='.$origin.' originid='.$originid.' hasPermissionOnLinkedObject='.$hasPermissionOnLinkedObject);
 
 		if (! in_array($origin, array('societe', 'project', 'project_task', 'user'))) {
@@ -2475,7 +2496,7 @@ if ($id > 0 && $action != 'create') {
 				</script>
 				<?php
 
-				print $formproject->selectTasks((!empty($societe->id) ? $societe->id : -1), $object->elementid, 'fk_element', 64, 0, '', 1, 0, 0, 'maxwidth500', (string) $object->fk_project, 'all', null, 1);
+				print $formproject->selectTasks((!empty($societe->id) ? $societe->id : -1), $object->elementid, 'fk_element', 64, 0, '1', 1, 0, 0, 'maxwidth500', (string) $object->fk_project, 'all', null, 1);
 				print '<input type="hidden" name="elementtype" value="'.$object->elementtype.'">';
 
 				print '</td>';
@@ -2674,7 +2695,7 @@ if ($id > 0 && $action != 'create') {
 
 		// Clone event
 		if ($action == 'clone') {
-			$formconfirm = $form->formconfirm($_SERVER["PHP_SELF"].'?id='.GETPOST('id'), $langs->trans('ToClone'), $langs->trans('ConfirmCloneEvent', $object->label), 'confirm_clone', [], 'yes', 1);
+			$formconfirm = $form->formconfirm($_SERVER["PHP_SELF"].'?id='.GETPOSTINT('id'), $langs->trans('ToClone'), $langs->trans('ConfirmCloneEvent', $object->label), 'confirm_clone', [], 'yes', 1);
 		}
 
 		// Call Hook formConfirm

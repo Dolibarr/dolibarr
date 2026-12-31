@@ -763,6 +763,9 @@ if (empty($reshook)) {
 				setEventMessages($objectline->error, $objectline->errors, 'errors');
 				$error++;
 			}
+			if (!$error && $objectline->fk_contrat != $object->id) {
+				accessforbidden();
+			}
 			$objectline->fetch_optionals();
 
 			$objectline->oldcopy = dol_clone($objectline, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty
@@ -1253,12 +1256,12 @@ if ($action == 'create') {
 		print '</td></tr>';
 	}
 
-	if (getDolGlobalString('COINTRACT_ASK_CONTRACT_REF_FOR_CUSTOMER_AT_CREATION')) {
+	if (getDolGlobalString('CONTRACT_ASK_CONTRACT_REF_FOR_CUSTOMER_AT_CREATION')) {
 		// Ref customer
 		print '<tr><td>'.$langs->trans('RefCustomer').'</td>';
 		print '<td><input type="text" class="maxwidth150" name="ref_customer" id="ref_customer" value="'.dol_escape_htmltag(GETPOST('ref_customer', 'alpha')).'"></td></tr>';
 	}
-	if (getDolGlobalString('COINTRACT_ASK_CONTRACT_REF_FOR_SUPPLIER_AT_CREATION')) {
+	if (getDolGlobalString('CONTRACT_ASK_CONTRACT_REF_FOR_SUPPLIER_AT_CREATION')) {
 		// Ref supplier
 		print '<tr><td>'.$langs->trans('RefSupplier').'</td>';
 		print '<td><input type="text" class="maxwidth150" name="ref_supplier" id="ref_supplier" value="'.dol_escape_htmltag(GETPOST('ref_supplier', 'alpha')).'"></td></tr>';
@@ -1555,7 +1558,7 @@ if ($action == 'create') {
 		print '<table class="border centpercent tableforfield">';
 
 		// Line info of thirdparty discounts
-		print '<tr><td class="titlefield">'.$langs->trans('Discount').'</td><td colspan="3">';
+		print '<tr><td class="titlefield">'.$langs->trans('Discount').'</td><td>';
 		if ($object->thirdparty->remise_percent) {
 			print $langs->trans("CompanyHasRelativeDiscount", $object->thirdparty->remise_percent).'. ';
 		} else {
@@ -1695,7 +1698,7 @@ if ($action == 'create') {
 		}
 
 
-		$arrayothercontracts = $object->getListOfContracts('others');	// array or -1 if technical error
+		$arrayothercontracts = $object->getListOfContracts('others', [], [], [], 1);	// array or -1 if technical error
 
 		/*
 		 * Lines of contracts
@@ -2229,7 +2232,7 @@ if ($action == 'create') {
 					print '</tr>';
 
 					print '<tr class="oddeven">';
-					print '<td class="nohover">'.$langs->trans("Comment").'</td><td colspan="3" class="nohover" colspan="'.(isModEnabled('margin') ? 4 : 3).'"><input type="text" class="minwidth300" name="comment" value="'.dol_escape_htmltag(GETPOST("comment", 'alphanohtml')).'"></td>';
+					print '<td class="nohover">'.$langs->trans("Comment").'</td><td colspan="3" class="nohover"><input type="text" class="minwidth300" name="comment" value="'.dol_escape_htmltag(GETPOST("comment", 'alphanohtml')).'"></td>';
 					print '<td class="nohover right">';
 					print '<input type="submit" class="button" name="activate" value="'.$langs->trans("Activate").'"> &nbsp; ';
 					print '<input type="submit" class="button button-cancel" name="cancel" value="'.$langs->trans("Cancel").'">';

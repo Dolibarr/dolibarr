@@ -252,7 +252,12 @@ class FormFile
 		// Show overwrite if exists for ECM module, and everywhere when the replaced files are kept as previous versions
 		if ($sectionid || getDolGlobalInt('MAIN_DOCUMENT_KEEP_VERSIONS') > 0) {
 			$out .= '<span class="nowraponsmartphone"><input style="margin-right: 2px;" type="checkbox" id="overwritefile" name="overwritefile" value="1">';
-			$out .= '<label for="overwritefile" class="opacitylow paddingleft paddingright">'.$langs->trans("OverwriteIfExists").'</label>';
+			// On smartphone, use a short label to save space
+			if (empty($conf->dol_optimize_smallscreen)) {
+				$out .= '<label for="overwritefile" class="opacitylow paddingleft paddingright">'.$langs->trans("OverwriteIfExists").'</label>';
+			} else {
+				$out .= '<label for="overwritefile" class="opacitylow paddingleft paddingright" title="'.dolPrintHTMLForAttribute($langs->transnoentitiesnoconv("OverwriteIfExists")).'">'.$langs->trans("Overwrite").'</label>';
+			}
 			$out .= '</span>';
 		}
 		// Tooltip with max size limit, shown on the upload button
@@ -512,6 +517,16 @@ class FormFile
 		$file_list = array();
 		if (!empty($filedir)) {
 			$file_list = dol_dir_list($filedir, 'files', 0, '', '(\.meta|_preview.*.*\.png)$', 'date', SORT_DESC);
+			// External users: files of private ticket messages are not listed
+			if (!empty($user->socid) && !empty($file_list) && dolGetTicketRelativePath($filedir) !== null) {
+				$tmphidden = dolGetTicketHiddenFiles($filedir);
+				foreach ($file_list as $tmpkey => $tmpfile) {
+					if (dolIsTicketFileHidden($tmpfile['name'], $tmphidden)) {
+						unset($file_list[$tmpkey]);
+					}
+				}
+				$file_list = array_values($file_list);
+			}
 		}
 		if ($hideifempty && empty($file_list)) {
 			return '';
@@ -1039,7 +1054,7 @@ class FormFile
 
 					// Show file date
 					$date = (!empty($file['date']) ? $file['date'] : dol_filemtime($filedir."/".$file["name"]));
-					$tmpout .= '<td class="nowrap right">'.dol_print_date($date, 'dayhour', 'tzuser').'</td>';
+					$tmpout .= '<td class="nowraponall right celldateheight">'.dolPrintDates($date, null, 0, 0, '', 'tzuserrel', 1).'</td>';
 
 					// Show share link
 					$tmpout .= '<td class="nowraponall">';
@@ -1123,8 +1138,8 @@ class FormFile
 					$out .= $file->label;
 					$out .= '</a>';
 					$out .= '</td>';
-					$out .= '<td class="right">';
-					$out .= dol_print_date($file->datea, 'dayhour');
+					$out .= '<td class="nowraponall right celldateheight">';
+					$out .= dolPrintDates($file->datea, null, 0, 0, '', 'tzuserrel', 1);
 					$out .= '</td>';
 					// for share link of files
 					$out .= '<td></td>';
