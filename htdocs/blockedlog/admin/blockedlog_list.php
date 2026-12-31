@@ -296,6 +296,9 @@ if ($search_amount) {
 if (!empty($search_module_source)) {
 	$param .= '&search_module_source='.urlencode(implode(',', $search_module_source));
 }
+foreach ($search_code as $tmpcode) {
+	$param .= '&search_code[]='.urlencode($tmpcode);
+}
 if ($search_pos_source) {
 	$param .= '&search_pos_source='.urlencode($search_pos_source);
 }

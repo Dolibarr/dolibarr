@@ -220,7 +220,7 @@ class SupplierProposalTest extends CommonClassTest
 
 		$localobject->info($localobject->id);
 		print __METHOD__." localobject->date_creation=".$localobject->date_creation."\n";
-		$this->assertNotEquals($localobject->date_creation, '');
+		$this->assertNotEquals('', $localobject->date_creation);
 
 		return $localobject->id;
 	}

@@ -215,6 +215,10 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 		$langs->load('errors');
 		$error++;
 		$errmsg .= $langs->trans("ErrorBadEMail", GETPOST("email", "aZ09arobase"))."<br>\n";
+	} elseif (GETPOST("email", "aZ09arobase") && isValidMXRecord(GETPOST("email", "aZ09arobase")) === 0) {
+		$langs->load('errors');
+		$error++;
+		$errmsg .= $langs->trans("ErrorBadMXDomain", GETPOST("email", "aZ09arobase"))."<br>\n";
 	}
 	$minamount = getDolGlobalInt('DONATION_MIN_AMOUNT');
 	if (!GETPOST('amount') || (float) price2num(GETPOST('amount', 'alpha')) <= 0 || GETPOST('amount') < $minamount) {

@@ -596,7 +596,7 @@ function ajax_combobox($htmlname, $events = array(), $minLengthToAutocomplete = 
 						return htmlEntityDecodeJs($(data.element).attr("data-html"));
 					}
 				}
-				return data.text;
+				return $("<span>").text(data.text);
 			},
 			templateSelection: function (selection) {		/* Format visible output of selected value */
 				/* data-select-html is tested first so it can also be used on the empty option (to show a picto instead of the placeholder) */
@@ -605,8 +605,8 @@ function ajax_combobox($htmlname, $events = array(), $minLengthToAutocomplete = 
 						return htmlEntityDecodeJs($(selection.element).attr("data-select-html"));
 					}
 				}
-				if (selection.id == \''.(dol_escape_js($idforemptyvalue)).'\') return \'<span class="placeholder">\'+selection.text+\'</span>\';
-				return selection.text;
+				if (selection.id == \''.(dol_escape_js($idforemptyvalue)).'\') return $("<span class=\"placeholder\">").text(selection.text);
+				return $("<span>").text(selection.text);
 			},
 			escapeMarkup: function(markup) {
 				return markup;

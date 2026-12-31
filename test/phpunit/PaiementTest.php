@@ -400,4 +400,249 @@ class PaiementTest extends CommonClassTest
 			$conf->modules['multicurrency'] = $savmodmulticurrency;
 		}
 	}
+
+	/**
+	 * Protect payment dates from diverging from reconciled or linked bank lines.
+	 *
+	 * @return	void
+	 */
+	public function testPaiementUpdateDateProtection()
+	{
+		global $conf, $user, $langs, $db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		require_once DOL_DOCUMENT_ROOT.'/fourn/class/paiementfourn.class.php';
+
+		$fk_paiement = (int) dol_getIdFromCode($db, 'VIR', 'c_paiement', 'code', 'id', 1);
+		$origdate = dol_mktime(12, 0, 0, 6, 15, 2026);
+		$newdate = dol_mktime(12, 0, 0, 6, 20, 2026);
+		$origymd = dol_print_date($origdate, '%Y-%m-%d');
+		$newymd = dol_print_date($newdate, '%Y-%m-%d');
+
+		$paymentids = array();
+		$supplierpaymentids = array();
+		$bankids = array();
+
+		try {
+			// 1. Unlinked payment: update_date() succeeds and updates datep
+			$sql = "INSERT INTO ".MAIN_DB_PREFIX."paiement (ref, entity, datec, datep, amount, fk_paiement, fk_bank, note)";
+			$sql .= " VALUES ('PHPUNIT-DATE-UNLINKED', ".((int) $conf->entity).", '".$db->idate($origdate)."', '".$db->idate($origdate)."', 10, ".$fk_paiement.", 0, 'PHPUnit date protection')";
+			$this->assertNotFalse($db->query($sql), $db->lasterror());
+			$pid = (int) $db->last_insert_id(MAIN_DB_PREFIX.'paiement');
+			$paymentids[] = $pid;
+
+			$payment = new Paiement($db);
+			$this->assertGreaterThan(0, $payment->fetch($pid));
+			$this->assertSame(0, $payment->update_date($newdate), 'Paiement::update_date failed: '.$payment->error);
+			$this->assertSame($newymd, $this->fetchDateYmd('paiement', 'datep', $pid));
+
+			// 2. Legacy pending bank line (rappro IS NULL): both datep and bank dates update
+			$sql = "INSERT INTO ".MAIN_DB_PREFIX."bank (datec, datev, dateo, amount, fk_account, rappro, label)";
+			$sql .= " VALUES ('".$db->idate($origdate)."', '".$db->escape($origymd)."', '".$db->escape($origymd)."', 10, 0, NULL, 'PHPUnit legacy null rappro')";
+			$this->assertNotFalse($db->query($sql), $db->lasterror());
+			$bidnull = (int) $db->last_insert_id(MAIN_DB_PREFIX.'bank');
+			$bankids[] = $bidnull;
+
+			$sql = "INSERT INTO ".MAIN_DB_PREFIX."paiement (ref, entity, datec, datep, amount, fk_paiement, fk_bank, note)";
+			$sql .= " VALUES ('PHPUNIT-DATE-NULL', ".((int) $conf->entity).", '".$db->idate($origdate)."', '".$db->idate($origdate)."', 10, ".$fk_paiement.", ".$bidnull.", 'PHPUnit date protection')";
+			$this->assertNotFalse($db->query($sql), $db->lasterror());
+			$pidnull = (int) $db->last_insert_id(MAIN_DB_PREFIX.'paiement');
+			$paymentids[] = $pidnull;
+
+			$sql = "INSERT INTO ".MAIN_DB_PREFIX."bank_url (fk_bank, url_id, url, label, type)";
+			$sql .= " VALUES (".$bidnull.", ".$pidnull.", '', '(paiement)', 'payment')";
+			$this->assertNotFalse($db->query($sql), $db->lasterror());
+
+			$payment = new Paiement($db);
+			$this->assertGreaterThan(0, $payment->fetch($pidnull));
+			$this->assertSame(0, $payment->update_date($newdate), 'Paiement::update_date failed: '.$payment->error);
+			$this->assertSame($newymd, $this->fetchDateYmd('paiement', 'datep', $pidnull));
+			$this->assertSame($newymd, $this->fetchDateYmd('bank', 'dateo', $bidnull));
+			$this->assertSame($newymd, $this->fetchDateYmd('bank', 'datev', $bidnull));
+
+			// 3. Reconciled bank line (rappro = 1): refused with -3, nothing modified
+			$sql = "INSERT INTO ".MAIN_DB_PREFIX."bank (datec, datev, dateo, amount, fk_account, rappro, label)";
+			$sql .= " VALUES ('".$db->idate($origdate)."', '".$db->escape($origymd)."', '".$db->escape($origymd)."', 10, 0, 1, 'PHPUnit reconciled')";
+			$this->assertNotFalse($db->query($sql), $db->lasterror());
+			$bidrec = (int) $db->last_insert_id(MAIN_DB_PREFIX.'bank');
+			$bankids[] = $bidrec;
+
+			$sql = "INSERT INTO ".MAIN_DB_PREFIX."paiement (ref, entity, datec, datep, amount, fk_paiement, fk_bank, note)";
+			$sql .= " VALUES ('PHPUNIT-DATE-REC', ".((int) $conf->entity).", '".$db->idate($origdate)."', '".$db->idate($origdate)."', 10, ".$fk_paiement.", ".$bidrec.", 'PHPUnit date protection')";
+			$this->assertNotFalse($db->query($sql), $db->lasterror());
+			$pidrec = (int) $db->last_insert_id(MAIN_DB_PREFIX.'paiement');
+			$paymentids[] = $pidrec;
+
+			$sql = "INSERT INTO ".MAIN_DB_PREFIX."bank_url (fk_bank, url_id, url, label, type)";
+			$sql .= " VALUES (".$bidrec.", ".$pidrec.", '', '(paiement)', 'payment')";
+			$this->assertNotFalse($db->query($sql), $db->lasterror());
+
+			$payment = new Paiement($db);
+			$this->assertGreaterThan(0, $payment->fetch($pidrec));
+			$this->assertSame(-3, $payment->update_date($newdate));
+			$this->assertSame('ErrorCantUpdatePaymentDateReconciliated', $payment->error);
+			$this->assertSame($origymd, $this->fetchDateYmd('paiement', 'datep', $pidrec));
+			$this->assertSame($origymd, $this->fetchDateYmd('bank', 'dateo', $bidrec));
+			$this->assertSame($origymd, $this->fetchDateYmd('bank', 'datev', $bidrec));
+
+			// 4. Legacy fk_bank-only link (no llx_bank_url) reconciled: still refused with -3
+			$sql = "INSERT INTO ".MAIN_DB_PREFIX."paiement (ref, entity, datec, datep, amount, fk_paiement, fk_bank, note)";
+			$sql .= " VALUES ('PHPUNIT-DATE-FKONLY', ".((int) $conf->entity).", '".$db->idate($origdate)."', '".$db->idate($origdate)."', 10, ".$fk_paiement.", ".$bidrec.", 'PHPUnit date protection')";
+			$this->assertNotFalse($db->query($sql), $db->lasterror());
+			$pidfk = (int) $db->last_insert_id(MAIN_DB_PREFIX.'paiement');
+			$paymentids[] = $pidfk;
+
+			$payment = new Paiement($db);
+			$this->assertGreaterThan(0, $payment->fetch($pidfk));
+			$this->assertSame(-3, $payment->update_date($newdate));
+			$this->assertSame('ErrorCantUpdatePaymentDateReconciliated', $payment->error);
+			$this->assertSame($origymd, $this->fetchDateYmd('paiement', 'datep', $pidfk));
+
+			// 5. Multiple linked bank lines (1 pending + 1 reconciled): refused, pending line untouched
+			$sql = "INSERT INTO ".MAIN_DB_PREFIX."bank (datec, datev, dateo, amount, fk_account, rappro, label)";
+			$sql .= " VALUES ('".$db->idate($origdate)."', '".$db->escape($origymd)."', '".$db->escape($origymd)."', 10, 0, 0, 'PHPUnit pending sibling')";
+			$this->assertNotFalse($db->query($sql), $db->lasterror());
+			$bidpend = (int) $db->last_insert_id(MAIN_DB_PREFIX.'bank');
+			$bankids[] = $bidpend;
+
+			$sql = "INSERT INTO ".MAIN_DB_PREFIX."paiement (ref, entity, datec, datep, amount, fk_paiement, fk_bank, note)";
+			$sql .= " VALUES ('PHPUNIT-DATE-MULTI', ".((int) $conf->entity).", '".$db->idate($origdate)."', '".$db->idate($origdate)."', 10, ".$fk_paiement.", ".$bidpend.", 'PHPUnit date protection')";
+			$this->assertNotFalse($db->query($sql), $db->lasterror());
+			$pidmulti = (int) $db->last_insert_id(MAIN_DB_PREFIX.'paiement');
+			$paymentids[] = $pidmulti;
+
+			$sql = "INSERT INTO ".MAIN_DB_PREFIX."bank_url (fk_bank, url_id, url, label, type)";
+			$sql .= " VALUES (".$bidpend.", ".$pidmulti.", '', '(paiement)', 'payment')";
+			$this->assertNotFalse($db->query($sql), $db->lasterror());
+			$sql = "INSERT INTO ".MAIN_DB_PREFIX."bank_url (fk_bank, url_id, url, label, type)";
+			$sql .= " VALUES (".$bidrec.", ".$pidmulti.", '', '(paiement)', 'payment')";
+			$this->assertNotFalse($db->query($sql), $db->lasterror());
+
+			$payment = new Paiement($db);
+			$this->assertGreaterThan(0, $payment->fetch($pidmulti));
+			$this->assertSame(-3, $payment->update_date($newdate));
+			$this->assertSame('ErrorCantUpdatePaymentDateReconciliated', $payment->error);
+			$this->assertSame($origymd, $this->fetchDateYmd('paiement', 'datep', $pidmulti));
+			$this->assertSame($origymd, $this->fetchDateYmd('bank', 'dateo', $bidpend));
+
+			// 6. Supplier payment (PaiementFourn inherits update_date): reconciled link refused with -3
+			$sql = "INSERT INTO ".MAIN_DB_PREFIX."paiementfourn (ref, entity, datec, datep, amount, fk_paiement, fk_bank, note)";
+			$sql .= " VALUES ('PHPUNIT-FDATE-REC', ".((int) $conf->entity).", '".$db->idate($origdate)."', '".$db->idate($origdate)."', 10, ".$fk_paiement.", ".$bidrec.", 'PHPUnit supplier date protection')";
+			$this->assertNotFalse($db->query($sql), $db->lasterror());
+			$spid = (int) $db->last_insert_id(MAIN_DB_PREFIX.'paiementfourn');
+			$supplierpaymentids[] = $spid;
+
+			$sql = "INSERT INTO ".MAIN_DB_PREFIX."bank_url (fk_bank, url_id, url, label, type)";
+			$sql .= " VALUES (".$bidrec.", ".$spid.", '', '(paiement)', 'payment_supplier')";
+			$this->assertNotFalse($db->query($sql), $db->lasterror());
+
+			$spayment = new PaiementFourn($db);
+			$this->assertGreaterThan(0, $spayment->fetch($spid));
+			$this->assertSame(-3, $spayment->update_date($newdate));
+			$this->assertSame('ErrorCantUpdatePaymentDateReconciliated', $spayment->error);
+			$this->assertSame($origymd, $this->fetchDateYmd('paiementfourn', 'datep', $spid));
+		} finally {
+			if (!empty($bankids)) {
+				$db->query("DELETE FROM ".MAIN_DB_PREFIX."bank_url WHERE fk_bank IN (".$db->sanitize(implode(',', $bankids)).")");
+				$db->query("DELETE FROM ".MAIN_DB_PREFIX."bank WHERE rowid IN (".$db->sanitize(implode(',', $bankids)).")");
+			}
+			if (!empty($paymentids)) {
+				$db->query("DELETE FROM ".MAIN_DB_PREFIX."paiement WHERE rowid IN (".$db->sanitize(implode(',', $paymentids)).")");
+			}
+			if (!empty($supplierpaymentids)) {
+				$db->query("DELETE FROM ".MAIN_DB_PREFIX."paiementfourn WHERE rowid IN (".$db->sanitize(implode(',', $supplierpaymentids)).")");
+			}
+		}
+	}
+
+	/**
+	 * Refuse payment date edits when a linked bank transaction is already in accounting.
+	 *
+	 * @return	void
+	 */
+	public function testPaiementUpdateDateBlockedWhenInAccounting()
+	{
+		global $conf, $user, $langs, $db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		if (!isModEnabled('accounting')) {
+			$this->markTestSkipped('Accounting module is disabled');
+		}
+
+		$fk_paiement = (int) dol_getIdFromCode($db, 'VIR', 'c_paiement', 'code', 'id', 1);
+		$origdate = dol_mktime(12, 0, 0, 6, 15, 2026);
+		$newdate = dol_mktime(12, 0, 0, 6, 20, 2026);
+		$origymd = dol_print_date($origdate, '%Y-%m-%d');
+
+		$bankid = 0;
+		$paymentid = 0;
+		$bookkeepingid = 0;
+
+		try {
+			$sql = "INSERT INTO ".MAIN_DB_PREFIX."bank (datec, datev, dateo, amount, fk_account, rappro, label)";
+			$sql .= " VALUES ('".$db->idate($origdate)."', '".$db->escape($origymd)."', '".$db->escape($origymd)."', 10, 0, 0, 'PHPUnit accounted')";
+			$this->assertNotFalse($db->query($sql), $db->lasterror());
+			$bankid = (int) $db->last_insert_id(MAIN_DB_PREFIX.'bank');
+
+			$sql = "INSERT INTO ".MAIN_DB_PREFIX."paiement (ref, entity, datec, datep, amount, fk_paiement, fk_bank, note)";
+			$sql .= " VALUES ('PHPUNIT-DATE-ACCT', ".((int) $conf->entity).", '".$db->idate($origdate)."', '".$db->idate($origdate)."', 10, ".$fk_paiement.", ".$bankid.", 'PHPUnit accounting lock')";
+			$this->assertNotFalse($db->query($sql), $db->lasterror());
+			$paymentid = (int) $db->last_insert_id(MAIN_DB_PREFIX.'paiement');
+
+			$sql = "INSERT INTO ".MAIN_DB_PREFIX."bank_url (fk_bank, url_id, url, label, type)";
+			$sql .= " VALUES (".$bankid.", ".$paymentid.", '', '(paiement)', 'payment')";
+			$this->assertNotFalse($db->query($sql), $db->lasterror());
+
+			$sql = "INSERT INTO ".MAIN_DB_PREFIX."accounting_bookkeeping (entity, piece_num, doc_date, doc_type, doc_ref, fk_doc, fk_docdet, numero_compte, label_compte, debit, credit, fk_user_author, code_journal)";
+			$sql .= " VALUES (".((int) $conf->entity).", 999999, '".$db->escape($origymd)."', 'bank', 'PHPUNIT-DATE-ACCT', ".$bankid.", 0, '512', 'Bank', 10, 0, ".((int) $user->id).", 'BQ')";
+			$this->assertNotFalse($db->query($sql), $db->lasterror());
+			$bookkeepingid = (int) $db->last_insert_id(MAIN_DB_PREFIX.'accounting_bookkeeping');
+
+			$payment = new Paiement($db);
+			$this->assertGreaterThan(0, $payment->fetch($paymentid));
+			$this->assertSame(-4, $payment->update_date($newdate));
+			$this->assertSame('ErrorCantUpdatePaymentDateInAccounting', $payment->error);
+			$this->assertSame($origymd, $this->fetchDateYmd('paiement', 'datep', $paymentid));
+			$this->assertSame($origymd, $this->fetchDateYmd('bank', 'dateo', $bankid));
+			$this->assertSame($origymd, $this->fetchDateYmd('bank', 'datev', $bankid));
+		} finally {
+			if ($bookkeepingid > 0) {
+				$db->query("DELETE FROM ".MAIN_DB_PREFIX."accounting_bookkeeping WHERE rowid = ".((int) $bookkeepingid));
+			}
+			if ($bankid > 0) {
+				$db->query("DELETE FROM ".MAIN_DB_PREFIX."bank_url WHERE fk_bank = ".((int) $bankid));
+				$db->query("DELETE FROM ".MAIN_DB_PREFIX."bank WHERE rowid = ".((int) $bankid));
+			}
+			if ($paymentid > 0) {
+				$db->query("DELETE FROM ".MAIN_DB_PREFIX."paiement WHERE rowid = ".((int) $paymentid));
+			}
+		}
+	}
+
+	/**
+	 * Fetch a date column formatted as YYYY-MM-DD for assertions.
+	 *
+	 * @param	string	$table	Table name without prefix
+	 * @param	string	$column	Date column name
+	 * @param	int		$rowid	Row ID
+	 * @return	string
+	 */
+	private function fetchDateYmd($table, $column, $rowid)
+	{
+		global $db;
+
+		$sql = "SELECT ".$column." as d FROM ".MAIN_DB_PREFIX.$table." WHERE rowid = ".((int) $rowid);
+		$resql = $db->query($sql);
+		$this->assertNotFalse($resql, $db->lasterror());
+		$obj = $db->fetch_object($resql);
+		$db->free($resql);
+		$this->assertIsObject($obj);
+		return dol_print_date($db->jdate($obj->d), '%Y-%m-%d');
+	}
 }

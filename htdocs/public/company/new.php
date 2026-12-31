@@ -175,12 +175,22 @@ if ($reshook < 0) {
 if (empty($reshook) && $action == 'add') {	// Test on permission not required here. This is a public page. Security is done on constant and mitigation.
 	$error = 0;
 	$urlback = '';
+	$email = trim(GETPOST('email', 'email'));
 
 	$db->begin();
 
 	if (!GETPOST('name')) {
 		setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("Company")), null, 'errors');
 		$error++;
+	}
+	if ($email && !isValidEmail($email)) {
+		$error++;
+		$langs->load('errors');
+		$errmsg .= $langs->trans("ErrorBadEMail", $email) . "<br>\n";
+	} elseif ($email && isValidMXRecord($email) === 0) {
+		$error++;
+		$langs->load('errors');
+		$errmsg .= $langs->trans("ErrorBadMXDomain", $email) . "<br>\n";
 	}
 
 	// Check Captcha code if is enabled
@@ -205,7 +215,7 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 		$societe->country_id = GETPOSTINT('country_id');
 		$societe->phone = GETPOST('phone', 'alpha');
 		$societe->fax = GETPOST('fax', 'alpha');
-		$societe->email = trim(GETPOST('email', 'email'));
+		$societe->email = $email;
 		$societe->client = 2 ; // our client is a prospect
 		$societe->code_client = '-1';
 		$societe->name_alias = GETPOST('name_alias', 'alphanohtml');

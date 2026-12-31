@@ -173,6 +173,17 @@ if (empty($reshook)) {
 
 		$db->begin();
 
+		// Lock the inventory and read its status again, so a concurrent closing (double click, 2 users) waits for the end
+		// of the first one and is then refused, instead of recording the stock movements twice.
+		$statusindb = $object->lockAndGetStatus();
+		if ($statusindb < 0) {
+			$error++;
+			setEventMessages($langs->trans($object->error), $object->errors, 'errors');
+		} elseif ($statusindb != $object::STATUS_VALIDATED) {
+			$error++;
+			setEventMessages($langs->trans("ErrorInventoryStatusChanged", $object->ref), null, 'errors');
+		}
+
 		$sql = 'SELECT id.rowid, id.datec as date_creation, id.tms as date_modification, id.fk_inventory, id.fk_warehouse,';
 		$sql .= ' id.fk_product, id.batch, id.qty_stock, id.qty_view, id.qty_regulated, id.pmp_real';
 		$sql .= ' FROM '.MAIN_DB_PREFIX.'inventorydet as id';
@@ -180,7 +191,7 @@ if (empty($reshook)) {
 		$sql .= ' ORDER BY id.rowid';
 
 		$resql = $db->query($sql);
-		if ($resql) {
+		if ($resql && !$error) {
 			$num = $db->num_rows($resql);
 			$i = 0;
 			$totalarray = array();
@@ -191,6 +202,7 @@ if (empty($reshook)) {
 
 				$qty_stock = $line->qty_stock;
 				$qty_view = $line->qty_view;		// The quantity viewed by inventorier, the qty we target
+				$idstockmove = 0;
 
 
 				// Load real stock we have now.
@@ -249,12 +261,12 @@ if (empty($reshook)) {
 							break;
 						}
 
-						// Update line with id of stock movement (and the start quantity if it has changed this last recording)
+						// Update line with id of stock movement and the stock just before closing
+						// because the qty_stock (value found just before recording movement) may not be up to date if movement were done after the init (the inventory start).
+						// So we are sure that qty_stock + qty of movement = qty_view
 						$sqlupdate = "UPDATE ".MAIN_DB_PREFIX."inventorydet";
 						$sqlupdate .= " SET fk_movement = ".((int) $idstockmove);
-						if ($qty_stock != $realqtynow) {
-							$sqlupdate .= ", qty_stock = ".((float) $realqtynow);
-						}
+						$sqlupdate .= ", qty_stock = ".((float) $realqtynow);
 						$sqlupdate .= " WHERE rowid = ".((int) $line->rowid);
 						$resqlupdate = $db->query($sqlupdate);
 						if (! $resqlupdate) {
@@ -288,13 +300,33 @@ if (empty($reshook)) {
 						}
 					}
 				}
+
+				// A line without stock movement (not counted or no difference) must also keep the stock just before closing
+				// Update line with the stock just before closing for case the movement was 0
+				// because the qty_stock (value found just before recording movement) may not be up to date if a movement were done after the init (the inventory start) and qty after become same than qty view.
+				// So we are sure that qty_stock + qty of movement = qty_view
+				if ($idstockmove == 0 && (float) $qty_stock != (float) $realqtynow) {
+					$sqlupdate = "UPDATE ".MAIN_DB_PREFIX."inventorydet";
+					$sqlupdate .= " SET qty_stock = ".((float) $realqtynow);
+					$sqlupdate .= " WHERE rowid = ".((int) $line->rowid);
+					$resqlupdate = $db->query($sqlupdate);
+					if (! $resqlupdate) {
+						$error++;
+						setEventMessages($db->lasterror(), null, 'errors');
+						break;
+					}
+				}
 				$i++;
 			}
 
 			if (!$error) {
-				$object->setRecorded($user);
+				// If the status can't be changed, the stock movements must be canceled too
+				if ($object->setRecorded($user) < 0) {
+					$error++;
+					setEventMessages($object->error, $object->errors, 'errors');
+				}
 			}
-		} else {
+		} elseif (!$resql) {
 			setEventMessages($db->lasterror, null, 'errors');
 			$error++;
 		}
@@ -320,8 +352,19 @@ if (empty($reshook)) {
 
 		$db->begin();
 
+		// Lock the inventory and read its status again, so the lines of an inventory closed or canceled meanwhile (page opened
+		// before, or closing done at the same time by another user) are not modified.
+		$statusindb = $object->lockAndGetStatus();
+		if ($statusindb < 0) {
+			$error++;
+			setEventMessages($langs->trans($object->error), $object->errors, 'errors');
+		} elseif ($statusindb != $object::STATUS_DRAFT && $statusindb != $object::STATUS_VALIDATED) {
+			$error++;
+			setEventMessages($langs->trans("ErrorInventoryStatusChanged", $object->ref), null, 'errors');
+		}
+
 		$resql = $db->query($sql);
-		if ($resql) {
+		if ($resql && !$error) {
 			$num = $db->num_rows($resql);
 			$i = 0;
 			$totalarray = array();
@@ -1047,7 +1090,7 @@ if ($object->status == $object::STATUS_DRAFT || $object->status == $object::STAT
 	// Expected quantity = If inventory is open: Quantity currently in stock (may change if stock movement are done during the inventory)
 	print '<td class="right">'.$form->textwithpicto($langs->trans("ExpectedQty"), $langs->trans("QtyCurrentlyKnownInStock")).'</td>';
 } else {
-	// Expected quantity = If inventory is closed: Quantity we had in stock when we start the inventory.
+	// Expected quantity = If inventory is closed: Quantity we had in stock just before closing the inventory (before its stock movements).
 	print '<td class="right">'.$form->textwithpicto($langs->trans("ExpectedQty"), $langs->trans("QtyInStockWhenInventoryWasValidated")).'</td>';
 }
 if (getDolGlobalString('INVENTORY_MANAGE_REAL_PMP')) {
@@ -1195,7 +1238,7 @@ if ($resql) {
 		}
 
 		// Expected quantity = If inventory is open: Quantity currently in stock (may change if stock movement are done during the inventory)
-		// Expected quantity = If inventory is closed: Quantity we had in stock when we start the inventory.
+		// Expected quantity = If inventory is closed: Quantity we had in stock just before closing the inventory (before its stock movements).
 		print '<td class="right expectedqty" id="id_'.$obj->rowid.'" title="Stock viewed at last update: '.$obj->qty_stock.'">';
 		$valuetoshow = $obj->qty_stock;
 		// For inventory not yet close, we overwrite with the real value in stock now

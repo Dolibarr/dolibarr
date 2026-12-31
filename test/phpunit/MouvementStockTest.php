@@ -290,10 +290,10 @@ class MouvementStockTest extends CommonClassTest
 		$producttotest->fetch($productid);
 
 		print __METHOD__." producttotest->stock_reel=".$producttotest->stock_reel."\n";
-		$this->assertEquals($producttotest->stock_reel, 28);	// 28 is result of stock movement defined into testMouvementCreate
+		$this->assertEquals(28, $producttotest->stock_reel);	// 28 is result of stock movement defined into testMouvementCreate
 
 		print __METHOD__." producttotest->pmp=".$producttotest->pmp."\n";
-		$this->assertEquals($producttotest->pmp, 9.8);
+		$this->assertEquals(9.8, $producttotest->pmp);
 
 		return $localobject;
 	}

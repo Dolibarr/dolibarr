@@ -356,6 +356,9 @@ if ($search_payment_type) {
 if ($search_cheque_num) {
 	$param .= '&search_cheque_num='.urlencode($search_cheque_num);
 }
+if ($search_bank_account > 0) {
+	$param .= '&search_bank_account='.urlencode((string) ($search_bank_account));
+}
 if ($search_amount) {
 	$param .= '&search_amount='.urlencode($search_amount);
 }

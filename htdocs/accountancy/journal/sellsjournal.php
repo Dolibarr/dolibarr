@@ -207,12 +207,14 @@ if (getDolGlobalInt('ACCOUNTING_DATE_START_BINDING')) {
 	$sql .= " AND f.datef >= '".$db->idate(getDolGlobalInt('ACCOUNTING_DATE_START_BINDING'))."'";
 }
 // Already in bookkeeping or not
+// The discount of an invoice is recorded into a miscellaneous journal with the same doc_type: it does not mean that the invoice is recorded
+$sqlnotdiscount = "AND ab.code_journal NOT IN (SELECT aj.code FROM ".MAIN_DB_PREFIX."accounting_journal as aj WHERE aj.nature = 1 AND aj.entity = ".((int) $conf->entity).")";
 if ($in_bookkeeping == 'already') {
-	$sql .= " AND f.rowid IN (SELECT fk_doc FROM ".MAIN_DB_PREFIX."accounting_bookkeeping as ab WHERE ab.doc_type='customer_invoice')";
+	$sql .= " AND f.rowid IN (SELECT fk_doc FROM ".MAIN_DB_PREFIX."accounting_bookkeeping as ab WHERE ab.doc_type='customer_invoice' ".$sqlnotdiscount.")";
 	//	$sql .= " AND fd.rowid IN (SELECT fk_docdet FROM " . MAIN_DB_PREFIX . "accounting_bookkeeping as ab WHERE ab.doc_type='customer_invoice')";		// Useless, we save one line for all products with same account
 }
 if ($in_bookkeeping == 'notyet') {
-	$sql .= " AND f.rowid NOT IN (SELECT fk_doc FROM ".MAIN_DB_PREFIX."accounting_bookkeeping as ab WHERE ab.doc_type='customer_invoice')";
+	$sql .= " AND f.rowid NOT IN (SELECT fk_doc FROM ".MAIN_DB_PREFIX."accounting_bookkeeping as ab WHERE ab.doc_type='customer_invoice' ".$sqlnotdiscount.")";
 	// $sql .= " AND fd.rowid NOT IN (SELECT fk_docdet FROM " . MAIN_DB_PREFIX . "accounting_bookkeeping as ab WHERE ab.doc_type='customer_invoice')";		// Useless, we save one line for all products with same account
 }
 if ($manageCustomerDepositInInvoice) {
@@ -294,7 +296,10 @@ if ($result) {
 			$vatdata = getTaxesFromId($tax_id, $buyer, $seller, 0, 1);
 			$vatdata_cache[$vatdata_cache_key] = $vatdata;
 		}
-		if (!empty(length_accountg($accountCustomerDepositVAT)) && $accountCustomerDepositVAT != 'NotDefined' && $obj->type == Facture::TYPE_DEPOSIT) {
+		// A line bound to the customer deposit account (like the "(DEPOSIT)" line of a final invoice) also uses the deposit VAT account,
+		// so this VAT account is balanced when the down payment is consumed.
+		$isLineOnCustomerDepositAccount = ($accountCustomerDeposit != 'NotDefined' && $accountCustomerDeposit != '-1' && $compta_prod == $accountCustomerDeposit);
+		if (!empty(length_accountg($accountCustomerDepositVAT)) && $accountCustomerDepositVAT != 'NotDefined' && ($obj->type == Facture::TYPE_DEPOSIT || $isLineOnCustomerDepositAccount)) {
 			// customer deposit account for VAT
 			$compta_tva = $accountCustomerDepositVAT;
 		} else {

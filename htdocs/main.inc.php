@@ -95,19 +95,23 @@ include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/securitycore.lib.php';
 // DOL_AUTOSET_COOKIE=cookiename:val1,val2 and  cookiename_val1=aaa cookiename_val2=bbb will set cookie_name with value json_encode(array('val1'=> , ))
 if (GETPOST("DOL_AUTOSET_COOKIE")) {
 	$tmpautoset = explode(':', GETPOST("DOL_AUTOSET_COOKIE"), 2);
-	$tmplist = explode(',', $tmpautoset[1]);
-	$cookiearrayvalue = array();
-	foreach ($tmplist as $tmpkey) {
-		$postkey = $tmpautoset[0].'_'.$tmpkey;
-		//var_dump('tmpkey='.$tmpkey.' postkey='.$postkey.' value='.GETPOST($postkey);
-		if (GETPOST($postkey)) {
-			$cookiearrayvalue[$tmpkey] = GETPOST($postkey);
-		}
-	}
 	$cookiename = $tmpautoset[0];
-	$cookievalue = json_encode($cookiearrayvalue);
+	// Security: restrict the cookie name to the DOLUSER* prefix (only names used by core code) to avoid
+	// cookie tossing against other applications sharing the same host. Also check the : separator exists.
+	if (count($tmpautoset) == 2 && preg_match('/^DOLUSER[A-Za-z0-9_]*$/', $cookiename)) {
+		$tmplist = explode(',', $tmpautoset[1]);
+		$cookiearrayvalue = array();
+		foreach ($tmplist as $tmpkey) {
+			$postkey = $cookiename.'_'.$tmpkey;
+			//var_dump('tmpkey='.$tmpkey.' postkey='.$postkey.' value='.GETPOST($postkey);
+			if (GETPOST($postkey)) {
+				$cookiearrayvalue[$tmpkey] = GETPOST($postkey);
+			}
+		}
+		$cookievalue = json_encode($cookiearrayvalue);
 
-	dolSetCookie($cookiename, $cookievalue);
+		dolSetCookie($cookiename, $cookievalue);
+	}
 }
 
 // Set the handler of session
@@ -494,6 +498,11 @@ if ((!defined('NOCSRFCHECK') && empty($dolibarr_nocsrfcheck) && getDolGlobalInt(
 	// Note: There is another CSRF protection into the filefunc.inc.php
 }
 
+// If the answer to a confirmation form shown without ajax (see Form::formconfirm()) is No, we ignore the action, like the button No of the ajax dialog does.
+if (GETPOST('confirm', 'alpha') == 'no' && GETPOSTISSET('formconfirmnoaction') && GETPOST('formconfirmnoaction', 'aZ09') == GETPOST('action', 'aZ09')) {
+	unset($_POST['action'], $_GET['action'], $_REQUEST['action']);
+}
+
 if (!empty($dolibarr_main_demo)) {
 	// Disable modules (this must be after session_start and after conf has been loaded)
 	if (GETPOSTISSET('disablemodules')) {
@@ -842,8 +851,8 @@ if (!defined('NOLOGIN')) {
 				if ($login === '--bad-login-validity--') {
 					$login = '';
 				}
-				if ($login && in_array($conf->authmode, array('dolibarr', 'ldap'))) {
-					// The password is right, but a user with a two-factor authentication needs a code before any session is opened. Only the modes with a password typed in the form are concerned.
+				if ($login && dolTotpIsAskedAfterAuthMode($conf->authmode)) {
+					// The password is right, but a user with a two-factor authentication needs a code before any session is opened. Only the modes with a password typed in the form are concerned: dolibarr, ldap and the ones of modules.
 					$login = dolTotpStartSecondFactor($db, $login, $entitytotest);
 					$totpaskingforcode = ($login ? 0 : 1);
 				}
@@ -935,7 +944,7 @@ if (!defined('NOLOGIN')) {
 		if ($resultFetchUser <= 0 || $user->isNotIntoValidityDateRange()) {
 			dol_syslog('User not found or not valid, connection refused');
 			session_destroy();
-			session_set_cookie_params(0, '/', null, !empty($dolibarr_main_force_https), true); // Add tag secure and httponly on session cookie
+			session_set_cookie_params(0, '/', null, !(empty($dolibarr_main_force_https) && isHTTPS() === false), true); // Add tag secure and httponly on session cookie (same logic than the initial session cookie setup)
 			session_name($sessionname);
 			dol_session_start();
 
@@ -1029,7 +1038,7 @@ if (!defined('NOLOGIN')) {
 				dol_syslog("The user login has a validity between [".$user->datestartvalidity." and ".$user->dateendvalidity."], current date is ".dol_now());
 			}
 			session_destroy();
-			session_set_cookie_params(0, '/', null, !empty($dolibarr_main_force_https), true); // Add tag secure and httponly on session cookie
+			session_set_cookie_params(0, '/', null, !(empty($dolibarr_main_force_https) && isHTTPS() === false), true); // Add tag secure and httponly on session cookie (same logic than the initial session cookie setup)
 			session_name($sessionname);
 			dol_session_start();
 
@@ -1739,6 +1748,14 @@ function top_httphead($contenttype = 'text/html', $forcenocache = 0)
 		if (!preg_match('/dolibarr\.org/', $contentsecuritypolicy)) {
 			$contentsecuritypolicy = preg_replace('/default-src \'self\'/', 'default-src \'self\' *.dolibarr.org', $contentsecuritypolicy);
 		}
+		// Add Gravatar to Content-Security-Policy when module Gravatar is enabled (images are loaded from www.gravatar.com)
+		if (isModEnabled('gravatar') && !preg_match('/gravatar\.com/', $contentsecuritypolicy)) {
+			if (preg_match('/img-src /', $contentsecuritypolicy)) {
+				$contentsecuritypolicy = preg_replace('/img-src /', 'img-src *.gravatar.com ', $contentsecuritypolicy);
+			} else {
+				$contentsecuritypolicy = preg_replace('/default-src \'self\'/', 'default-src \'self\' *.gravatar.com', $contentsecuritypolicy);
+			}
+		}
 
 		if (!empty($contentsecuritypolicy)) {
 			header("Content-Security-Policy-Report-Only: ".$contentsecuritypolicy);
@@ -1780,6 +1797,14 @@ function top_httphead($contenttype = 'text/html', $forcenocache = 0)
 		// Add Dolibarr to Content-Security-Policy
 		if (!preg_match('/dolibarr\.org/', $contentsecuritypolicy)) {
 			$contentsecuritypolicy = preg_replace('/default-src \'self\'/', 'default-src \'self\' *.dolibarr.org', $contentsecuritypolicy);
+		}
+		// Add Gravatar to Content-Security-Policy when module Gravatar is enabled (images are loaded from www.gravatar.com)
+		if (isModEnabled('gravatar') && !preg_match('/gravatar\.com/', $contentsecuritypolicy)) {
+			if (preg_match('/img-src /', $contentsecuritypolicy)) {
+				$contentsecuritypolicy = preg_replace('/img-src /', 'img-src *.gravatar.com ', $contentsecuritypolicy);
+			} else {
+				$contentsecuritypolicy = preg_replace('/default-src \'self\'/', 'default-src \'self\' *.gravatar.com', $contentsecuritypolicy);
+			}
 		}
 
 		if (!empty($contentsecuritypolicy)) {
@@ -3875,40 +3900,13 @@ function left_menu($menu_array_before, $helppagename = '', $notused = '', $menu_
 				require_once DOL_DOCUMENT_ROOT.'/core/lib/functions2.lib.php';
 
 				if (getDolGlobalString('MAIN_BUGTRACK_ENABLELINK') == 'github') {
-					$bugbaseurl = 'https://github.com/Dolibarr/dolibarr/issues/new?labels=Bug';
-					$bugbaseurl .= '&title=';
-					$bugbaseurl .= urlencode("Bug: ");
-					$bugbaseurl .= '&body=';
-					$bugbaseurl .= urlencode("# Instructions\n");
-					$bugbaseurl .= urlencode("*This is a template to help you report good issues. You may use [Github Markdown](https://help.github.com/articles/getting-started-with-writing-and-formatting-on-github/) syntax to format your issue report.*\n");
-					$bugbaseurl .= urlencode("*Please:*\n");
-					$bugbaseurl .= urlencode("- *replace the bracket enclosed texts with meaningful information*\n");
-					$bugbaseurl .= urlencode("- *remove any unused sub-section*\n");
-					$bugbaseurl .= urlencode("\n");
-					$bugbaseurl .= urlencode("\n");
-					$bugbaseurl .= urlencode("# Bug\n");
-					$bugbaseurl .= urlencode("[*Short description*]\n");
-					$bugbaseurl .= urlencode("\n");
-					$bugbaseurl .= urlencode("## Environment\n");
-					$bugbaseurl .= urlencode("- **Version**: ".DOL_VERSION."\n");
-					$bugbaseurl .= urlencode("- **OS**: ".php_uname('s')."\n");
-					$bugbaseurl .= urlencode("- **Web server**: ".$_SERVER["SERVER_SOFTWARE"]."\n");
-					$bugbaseurl .= urlencode("- **PHP**: ".php_sapi_name().' '.phpversion()."\n");
-					$bugbaseurl .= urlencode("- **Database**: ".$db::LABEL.' '.$db->getVersion()."\n");
-					$bugbaseurl .= urlencode("- **URL(s)**: ".$_SERVER["REQUEST_URI"]."\n");
-					$bugbaseurl .= urlencode("\n");
-					$bugbaseurl .= urlencode("## Expected and actual behavior\n");
-					$bugbaseurl .= urlencode("[*Verbose description*]\n");
-					$bugbaseurl .= urlencode("\n");
-					$bugbaseurl .= urlencode("## Steps to reproduce the behavior\n");
-					$bugbaseurl .= urlencode("[*Verbose description*]\n");
-					$bugbaseurl .= urlencode("\n");
-					$bugbaseurl .= urlencode("## [Attached files](https://help.github.com/articles/issue-attachments) (Screenshots, screencasts, dolibarr.log, debugging information…)\n");
-					$bugbaseurl .= urlencode("[*Files*]\n");
-					$bugbaseurl .= urlencode("\n");
-
-					$bugbaseurl .= urlencode("\n");
-					$bugbaseurl .= urlencode("## Report\n");
+					$bugbaseurl = 'https://github.com/Dolibarr/dolibarr/issues/new?template=bug_report.yml';
+					$bugbaseurl .= "&environment-version=";
+					$bugbaseurl .= urlencode(DOL_VERSION);
+					$bugbaseurl .= "&environment-php=";
+					$bugbaseurl .= urlencode(php_sapi_name().' '.phpversion());
+					$bugbaseurl .= "&environment-database=";
+					$bugbaseurl .= urlencode($db::LABEL.' '.$db->getVersion());
 				} elseif (getDolGlobalString('MAIN_BUGTRACK_ENABLELINK')) {
 					$bugbaseurl = getDolGlobalString('MAIN_BUGTRACK_ENABLELINK');
 				} else {

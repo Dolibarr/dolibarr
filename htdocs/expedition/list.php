@@ -988,6 +988,9 @@ if (!empty($contextpage) && $contextpage != $_SERVER["PHP_SELF"]) {
 if ($limit > 0 && $limit != $conf->liste_limit) {
 	$param .= '&limit='.((int) $limit);
 }
+if ($search_state != '') {
+	$param .= '&search_state='.urlencode($search_state);
+}
 if ($search_all) {
 	$param .= "&search_all=".urlencode($search_all);
 }
@@ -1026,6 +1029,9 @@ if ($search_town) {
 if ($search_zip) {
 	$param .= '&search_zip='.urlencode($search_zip);
 }
+if ($search_country) {
+	$param .= '&search_country='.urlencode($search_country);
+}
 if ($search_type_thirdparty != '' && $search_type_thirdparty > 0) {
 	$param .= '&search_type_thirdparty='.urlencode((string) ($search_type_thirdparty));
 }
@@ -1061,6 +1067,9 @@ if ($search_signed_status != '' && $search_signed_status >= 0) {
 }
 if ($search_fk_user_author > 0) {
 	$param .= '&search_fk_user_author='.urlencode((string) $search_fk_user_author);
+}
+if ($search_billed != '' && $search_billed >= 0) {
+	$param .= '&search_billed='.urlencode($search_billed);
 }
 if ($optioncss != '') {
 	$param .= '&optioncss='.urlencode($optioncss);

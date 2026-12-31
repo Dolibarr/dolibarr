@@ -73,7 +73,7 @@ foreach ($linkedObjectBlock as $key => $objectlink) {
 		} ?>
 		<?php echo $langs->trans("Ticket"); ?>
 		</td>
-		<td class="linkedcol-name tdoverflowmax150"><?php echo $objectlink->getNomUrl(1); ?></td>
+		<td class="linkedcol-name tdoverflowmax125"><?php echo $objectlink->getNomUrl(1); ?></td>
 		<td class="linkedcol-ref tdoverflowmax125 nopaddingtopimp nopaddingbottomimp" title="<?php echo dolPrintHTMLForAttribute($objectlink->track_id); ?>"><?php echo $refWithThirdparty; ?></td>
 		<td class="linkedcol-date center"><?php echo dol_print_date($objectlink->datec, 'day'); ?></td>
 		<td class="linkedcol-amount right"></td>

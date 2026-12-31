@@ -105,6 +105,7 @@ class KnowledgeManagement extends DolibarrApi
 	 * @return mixed
 	 *
 	 * @url GET /knowledgerecords/{id}/categories
+	 * @throws RestException 400 Unknown column in sortfield
 	 * @throws RestException 404 Knowledge record not found for a user with knowledge record read permission
 	 */
 	public function getCategories($id, $sortfield = "s.rowid", $sortorder = 'ASC', $limit = 0, $page = 0)
@@ -126,6 +127,10 @@ class KnowledgeManagement extends DolibarrApi
 		$result = $categories->getListForItem($id, 'knowledgemanagement', $sortfield, $sortorder, $limit, $page);
 
 		if ($result < 0) {
+			$errorcol = $this->checkSortFieldColumnsAgainstDb($sortfield, array('s' => 'categorie'));
+			if ($errorcol !== '') {
+				throw new RestException(400, 'Error when validating parameter sortfield -> '.$errorcol);
+			}
 			throw new RestException(503, 'Error when retrieve category list : '.implode(',', array_merge(array($categories->error), $categories->errors)));
 		}
 

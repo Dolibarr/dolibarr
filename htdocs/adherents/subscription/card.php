@@ -259,7 +259,7 @@ if ($user->hasRight('adherent', 'cotisation', 'creer') && $action == 'edit') {
 	// Note
 	print '<tr><td>'.$langs->trans("Note").'</td>';
 	print '<td class="valeur">';
-	print '<input type="text" class="minwidth500" name="note" value="'.$object->note_public.'"></td></tr>';
+	print '<input type="text" class="minwidth500" name="note" value="'.dolPrintHTMLForAttribute($object->note_public).'"></td></tr>';
 
 	// Bank line
 	if (isModEnabled("bank") && (getDolGlobalString('ADHERENT_BANK_USE') || $object->fk_bank)) {

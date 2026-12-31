@@ -5,6 +5,7 @@
  * Copyright (C) 2026		Anthony Damhet			<a.damhet@progiseize.fr>
  * Copyright (C) 2026		Nick Fragoulis
  * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
+ * Copyright (C) 2026		Clarisse Ferand			<clarisse.ferand@pichinov.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -382,10 +383,11 @@ function testAIConnection(string $service, string $key, string $url): array
 		if (strpos($url, '/chat/completions') === false) $url .= '/chat/completions';
 		$headers[] = "Authorization: Bearer $key";
 
+		$tokenParam = (strtolower((string) parse_url($url, PHP_URL_HOST)) === 'api.openai.com') ? "max_completion_tokens" : "max_tokens";
 		$data = [
 			"model" => $model, // Uses Configured Model (from Priority Chain)
 			"messages" => [["role" => "user", "content" => "Hello"]],
-			"max_tokens" => 5
+			$tokenParam => 5
 		];
 	}
 
@@ -944,6 +946,17 @@ function ai_log_request($db, $user, $query, array $response, $provider, float $t
 		$rawResStr = aiTruncateForLog($rawResStr, 60000);
 	}
 
+	// Purge logs older than the retention delay (0 = keep forever). A failure must not prevent the new log.
+	$retentiondays = getDolGlobalInt('AI_LOG_RETENTION', 30);
+	if ($retentiondays > 0) {
+		$sqlpurge = "DELETE FROM " . $db->prefix() . "ai_request_log";
+		$sqlpurge .= " WHERE entity = " . ((int) $conf->entity);
+		$sqlpurge .= " AND date_request < '" . $db->idate(dol_now() - ($retentiondays * 24 * 3600)) . "'";
+		if (!$db->query($sqlpurge)) {
+			dol_syslog(__FUNCTION__.": ".$db->lasterror(), LOG_ERR);
+		}
+	}
+
 	$sql = "INSERT INTO " . $db->prefix() . "ai_request_log (";
 	$sql .= "entity, date_request, fk_user, query_text, tool_name, provider, ";
 	$sql .= "execution_time, confidence, status, error_msg, raw_request_payload, raw_response_payload";
@@ -1094,26 +1107,20 @@ function aiAdminPrepareHead()
 	$head[$h][2] = 'custom';
 	$h++;
 
-	if (getDolGlobalString("MAIN_FEATURES_LEVEL") >= 1) {
-		$head[$h][0] = dol_buildpath("/ai/admin/assistant.php", 1);
-		$head[$h][1] = $langs->trans("Assistant");
-		$head[$h][2] = 'assistant';
-		$h++;
-	}
+	$head[$h][0] = dol_buildpath("/ai/admin/assistant.php", 1);
+	$head[$h][1] = $langs->trans("Assistant");
+	$head[$h][2] = 'assistant';
+	$h++;
 
-	if (getDolGlobalString("MAIN_FEATURES_LEVEL") >= 1) {
-		$head[$h][0] = dol_buildpath("/ai/admin/server_mcp.php", 1);
-		$head[$h][1] = $langs->trans("MCPServer");
-		$head[$h][2] = 'servermcp';
-		$h++;
-	}
+	$head[$h][0] = dol_buildpath("/ai/admin/server_mcp.php", 1);
+	$head[$h][1] = $langs->trans("MCPServer");
+	$head[$h][2] = 'servermcp';
+	$h++;
 
-	if (getDolGlobalString("MAIN_FEATURES_LEVEL") >= 1) {
-		$head[$h][0] = dol_buildpath("/ai/admin/configure_tools.php", 1);
-		$head[$h][1] = $langs->trans("ToolAccessControl");
-		$head[$h][2] = 'tools';
-		$h++;
-	}
+	$head[$h][0] = dol_buildpath("/ai/admin/configure_tools.php", 1);
+	$head[$h][1] = $langs->trans("ToolAccessControl");
+	$head[$h][2] = 'tools';
+	$h++;
 
 	/*
 	$head[$h][0] = dol_buildpath("/ai/admin/myobject_extrafields.php", 1);
@@ -1700,9 +1707,10 @@ function getAiChatAssistantHtml($mode = 'page', $openconversation = 0)
 	$out .= '<button type="button" id="clear-btn" class="icon-btn" title="'.dol_escape_htmltag($langs->trans("AINewConversation")).'">';
 	$out .= img_picto('', 'fa-trash').' <span class="ai-btn-label">'.$langs->trans("Reset").'</span>';
 	$out .= '</button>';
-	// Past conversations (list / reopen / delete), on the page and in the popover alike.
-	$out .= '<button type="button" id="ai-history-btn" class="icon-btn ai-window-btn" title="'.dol_escape_htmltag($langs->trans("AIHistory")).'"><i class="fa fa-history"></i></button>';
 	if ($mode === 'popover') {
+		// Past conversations (list / reopen / delete). Popover only: on the full page, the
+		// conversations column is shown again with its own button at the left edge.
+		$out .= '<button type="button" id="ai-history-btn" class="icon-btn ai-window-btn" title="'.dol_escape_htmltag($langs->trans("AIHistory")).'"><i class="fa fa-history"></i></button>';
 		// Window controls of the popover (handled by the bootstrap JS in main.inc.php).
 		// The expand button opens the standalone full page (/ai/assistant/index.php)
 		// in the current tab; the popover always stays in its large ("expanded") state.
@@ -1725,7 +1733,7 @@ function getAiChatAssistantHtml($mode = 'page', $openconversation = 0)
 		$out .= '<div id="ai-sidebar-list" class="ai-sidebar-list"><div class="opacitymedium ai-sidebar-empty">…</div></div>';
 		$out .= '</aside>';
 		// Shown only while the column is collapsed: reopens it from the left edge
-		$out .= '<button type="button" id="ai-sidebar-expand" class="ai-sidebar-expand" title="'.dol_escape_htmltag($langs->trans("AIShowConversations")).'"><i class="fa fa-angle-double-right"></i></button>';
+		$out .= '<button type="button" id="ai-sidebar-expand" class="ai-sidebar-expand" title="'.dol_escape_htmltag($langs->trans("AIShowConversations")).'"><i class="fa fa-history"></i></button>';
 		$out .= '<div class="ai-chat-main">';
 	}
 
@@ -1876,9 +1884,13 @@ function aiCheckCsrfToken($context = '')
  * The per-element list is cached for the life of the process: a change to the
  * personal_data flag is honored from the next request on.
  *
+ * '*' is an object whose element type is not known (the endpoint of an
+ * external module): the extrafields flagged as personal data on any element
+ * type are dropped.
+ *
  * @param DoliDB              $db          Database handler.
  * @param array<mixed>|mixed  $payload     Serialized API output (object or list of objects).
- * @param string              $elementtype Element type as used by ExtraFields (e.g. 'facture').
+ * @param string              $elementtype Element type as used by ExtraFields (e.g. 'facture'), or '*' for any.
  * @return array<mixed>|mixed Payload without personal-data extrafields.
  */
 function aiStripPersonalExtrafields($db, $payload, $elementtype)
@@ -1888,6 +1900,17 @@ function aiStripPersonalExtrafields($db, $payload, $elementtype)
 	}
 
 	static $cache = array();
+	if (!isset($cache[$elementtype]) && $elementtype === '*') {
+		global $conf;
+		$personal = array();
+		$sql = "SELECT DISTINCT name FROM ".$db->prefix()."extrafields";
+		$sql .= " WHERE personal_data = 1 AND entity IN (0, ".((int) $conf->entity).")";
+		$resql = $db->query($sql);
+		while ($resql && ($obj = $db->fetch_object($resql))) {
+			$personal[] = 'options_'.$obj->name;
+		}
+		$cache[$elementtype] = $personal;
+	}
 	if (!isset($cache[$elementtype])) {
 		require_once DOL_DOCUMENT_ROOT.'/core/class/extrafields.class.php';
 		$extrafields = new ExtraFields($db);
@@ -3169,6 +3192,31 @@ function aiQueryObjects(string $query, string $element, array $turns, Translate 
 }
 
 /**
+ * Return whether a list tool chosen by the model is only a step toward the answer: the question names objects, but none of this tool
+ * (the users list to find the rowid of Alice, for "when is Alice on leave?")
+ *
+ * @param	string							$toolName	Tool chosen by the model
+ * @param	string							$query		Query of the user, in a Latin script
+ * @param	Translate						$langs		Language of the user
+ * @param	array<int,array<string,mixed>>	$tools		Tools the user may use, with the words naming their objects
+ * @return	bool										True if the result must be sent back to the model
+ */
+function aiIsLookupStep(string $toolName, string $query, Translate $langs, array $tools): bool
+{
+	if (!preg_match('/_list$/', $toolName)) {
+		return false;
+	}
+	$toolsByName = array_column($tools, null, 'name');
+	$toolObjects = array_intersect((array) ($toolsByName[$toolName]['objects'] ?? array()), array_keys(getAiToolsVocabulary($tools)));
+	if (empty($toolObjects)) {
+		return false;
+	}
+	$queryObjects = classifyQueryObjects($query, $langs, $tools);  // Not an SQL request, it is the text of the user @phan-suppress-current-line SqlInjection
+
+	return !empty($queryObjects) && count(array_intersect($toolObjects, $queryObjects)) === 0;
+}
+
+/**
  * Return the objects of the card open in the page, from the 'element' of the words naming the objects of the tools
  *
  * @param	string							$element	Element of the card, validated (empty when none)
@@ -3459,6 +3507,31 @@ function aiCatalogModeTools(array $tools, array $categories, int $maxSize): arra
 }
 
 /**
+ * Return the objects whose tools the model may ask with load_tools: those with words naming them, then those without words
+ * (an endpoint of an external module that gives none), which no question can name but that the model can still choose
+ *
+ * @param	array<int,array<string,mixed>>	$tools	Tools, with their 'objects', 'objectlabel' and 'vocabulary'
+ * @return	array<string,string>					Label by object, empty when the object has none
+ */
+function aiToolsCatalogObjects(array $tools): array
+{
+	$labels = array();
+	foreach (getAiToolsVocabulary($tools) as $object => $vocabulary) {
+		$labels[$object] = (string) ($vocabulary['label'] ?? '');
+	}
+	foreach ($tools as $tool) {
+		$toolObjects = array_values((array) ($tool['objects'] ?? array()));
+		// A tool of several objects does not say what each of them is.
+		if (count($toolObjects) === 1 && !isset($labels[$toolObjects[0]])) {
+			$label = (string) ($tool['objectlabel'] ?? '');
+			$labels[$toolObjects[0]] = ($label !== $toolObjects[0] ? $label : '');
+		}
+	}
+
+	return $labels;
+}
+
+/**
  * Return the catalog of the objects of the AI assistant tools: one line "key: label" per object having a tool in the list
  *
  * @param	array<int,array<string,mixed>>	$tools	Tools, with the words naming their objects
@@ -3467,8 +3540,7 @@ function aiCatalogModeTools(array $tools, array $categories, int $maxSize): arra
 function aiToolsCatalog(array $tools): string
 {
 	$lines = array();
-	foreach (getAiToolsVocabulary($tools) as $object => $vocabulary) {
-		$label = (string) ($vocabulary['label'] ?? '');
+	foreach (aiToolsCatalogObjects($tools) as $object => $label) {
 		$lines[] = $object.($label !== '' ? ': '.$label : '');
 	}
 
@@ -3510,7 +3582,7 @@ function aiLoadToolsObjects($requested, array $tools, bool $alreadyLoaded): arra
 	if ($alreadyLoaded || !is_array($requested)) {
 		return array();
 	}
-	$knownObjects = array_keys(getAiToolsVocabulary($tools));
+	$knownObjects = array_keys(aiToolsCatalogObjects($tools));
 	$objects = array_values(array_unique(array_filter($requested, /** @param mixed $object */ static function ($object) use ($knownObjects): bool {
 		return is_string($object) && in_array($object, $knownObjects, true);
 	})));
