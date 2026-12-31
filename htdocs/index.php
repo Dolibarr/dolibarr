@@ -197,9 +197,19 @@ if (!getDolGlobalString('MAIN_REMOVE_INSTALL_WARNING')) {
 		print '<!-- show security warning -->';
 		print dol_string_onlythesehtmltags($messagetoshow, 1, 0, 0, 0, array('div', 'span', 'b', 'br'));
 		if (!empty($securitywarnings) && !empty($conf->use_javascript_ajax)) {
-			// Hide the security warnings for the current page view when user clicks on them, but not when user selects text
+			// Hide the security warnings when user clicks on them, but not when user selects text
 			// (by dragging, or with a double/triple click: so hiding is delayed to know if another click follows).
+			// The choice is kept into the sessionStorage with a key that changes if the user or the warnings change,
+			// so it is lost when the tab is closed, and the login page clears it, so the warnings
+			// are shown again as soon as the user logs out and logs in again (see core/tpl/login.tpl.php).
+			$securitywarningskey = 'dolhidesecuritywarnings_'.((int) $user->id).'_'.md5(implode('', $securitywarnings));
 			print '<script nonce="'.getNonce().'" type="text/javascript">
+			var securitywarningskey = \''.dol_escape_js($securitywarningskey).'\';
+			try {
+				if (window.sessionStorage.getItem(securitywarningskey)) {
+					jQuery(".securitywarnings").hide();
+				}
+			} catch (e) {}
 			jQuery(document).ready(function() {
 				var securitywarningstimer = null;
 				jQuery(".securitywarnings").click(function(event) {
@@ -212,6 +222,9 @@ if (!getDolGlobalString('MAIN_REMOVE_INSTALL_WARNING')) {
 						if (window.getSelection().toString() === "") {
 							console.log("Click on .securitywarnings, we hide it");
 							securitywarningsdiv.hide();
+							try {
+								window.sessionStorage.setItem(securitywarningskey, "1");
+							} catch (e) {}
 						}
 					}, 300);
 				});
@@ -885,7 +898,6 @@ if (!getDolGlobalString('MAIN_DISABLE_GLOBAL_WORKBOARD') && getDolGlobalInt('MAI
 	$boxwork .= '</div>';
 
 	if (!empty($isIntopOpenedDashBoard)) {
-		print '<br>';
 		print '<div class="fichecenter">';
 		print '<div class="opened-dash-board-wrap"><div class="box-flex-container">'.$openedDashBoard.'</div></div>';
 		print '</div>';

@@ -138,7 +138,7 @@ class ChargeSocialesTest extends CommonClassTest
 
 		$result = $localobject->getNomUrl(1);
 		print __METHOD__." id=".$localobject->id." result=".$result."\n";
-		$this->assertNotEquals($result, '');
+		$this->assertNotEquals('', $result);
 
 		$result = $localobject->getSommePaiement();
 		print __METHOD__." id=".$localobject->id." result=".$result."\n";

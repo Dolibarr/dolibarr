@@ -1,0 +1,7 @@
+# Dolibarr language file - Source file is en_US - blockedlogcert
+BlockedLogCert=Journaux immuables (certifiés)
+BLOCKEDLOGCERT_REGISTRATION_EMAIL=Courriel de l'entreprise
+BLOCKEDLOGCERT_REGISTRATION_IDPROF1=Identifiant professionnel de l'entreprise 1 (SIREN)
+BLOCKEDLOGCERT_REGISTRATION_IDPROF2=Identifiant professionnel de l'entreprise 2 (SIRET)
+BLOCKEDLOGCERT_REGISTRATION_ADDRESS=Adresse de l'entreprise
+BLOCKEDLOGCERT_REGISTRATION_STATE=État/province de l'entreprise

@@ -32,6 +32,7 @@ require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/product/stock/class/mouvementstock.class.php';
 require_once dirname(__FILE__).'/../../htdocs/product/stock/class/entrepot.class.php';
 require_once dirname(__FILE__).'/../../htdocs/product/class/product.class.php';
+require_once dirname(__FILE__).'/../../htdocs/product/class/productbatch.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -212,6 +213,58 @@ class MouvementStockTest extends CommonClassTest
 	}
 
 	/**
+	 * testBatchLineRemovedWhenQtyIsNull
+	 *
+	 * @return	void
+	 */
+	public function testBatchLineRemovedWhenQtyIsNull()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$product = new Product($db);
+		$product->initAsSpecimen();
+		$product->ref .= ' phpunit batchnull';
+		$product->label .= ' phpunit batchnull';
+		$product->status_batch = 1;
+		$productid = $product->create($user);
+		$this->assertGreaterThan(0, $productid, 'Failed to create product');
+
+		$warehouse = new Entrepot($db);
+		$warehouse->initAsSpecimen();
+		$warehouse->label .= ' phpunit batchnull';
+		$warehouseid = $warehouse->create($user);
+		$this->assertGreaterThan(0, $warehouseid, 'Failed to create warehouse');
+
+		$movement = new MouvementStock($db);
+
+		// 0.3 - (0.7 - 0.4) leaves a float residue that must be seen as a null quantity
+		$this->assertGreaterThan(0, $movement->reception($user, $productid, $warehouseid, 0.3, 0, 'phpunit', '', '', 'LOTFLOAT'));
+		$this->assertGreaterThan(0, $movement->livraison($user, $productid, $warehouseid, 0.7 - 0.4, 0, 'phpunit', '', '', '', 'LOTFLOAT'));
+
+		$productbatch = new Productbatch($db);
+		$productbatch->find(0, '', '', 'LOTFLOAT', $warehouseid, $productid);
+		$this->assertEmpty($productbatch->id, 'Batch line with a null quantity must be deleted');
+
+		// The smallest quantity storable with MAIN_MAX_DECIMALS_STOCK must be kept
+		$this->assertGreaterThan(0, $movement->reception($user, $productid, $warehouseid, 1, 0, 'phpunit', '', '', 'LOTATPRECISION'));
+		$this->assertGreaterThan(0, $movement->livraison($user, $productid, $warehouseid, 0.99999, 0, 'phpunit', '', '', '', 'LOTATPRECISION'));
+
+		$productbatch = new Productbatch($db);
+		$productbatch->find(0, '', '', 'LOTATPRECISION', $warehouseid, $productid);
+		$this->assertNotEmpty($productbatch->id, 'Batch line with the smallest storable quantity must be kept');
+
+		$this->assertGreaterThan(0, $movement->reception($user, $productid, $warehouseid, 0, 0, 'phpunit', '', '', 'LOTZERO'));
+
+		$productbatch = new Productbatch($db);
+		$productbatch->find(0, '', '', 'LOTZERO', $warehouseid, $productid);
+		$this->assertEmpty($productbatch->id, 'Batch line must not be created with a null quantity');
+	}
+
+	/**
 	 * testMouvementCheck
 	 *
 	 * @param	MouvementStock		$localobject	Movement object we created
@@ -237,10 +290,10 @@ class MouvementStockTest extends CommonClassTest
 		$producttotest->fetch($productid);
 
 		print __METHOD__." producttotest->stock_reel=".$producttotest->stock_reel."\n";
-		$this->assertEquals($producttotest->stock_reel, 28);	// 28 is result of stock movement defined into testMouvementCreate
+		$this->assertEquals(28, $producttotest->stock_reel);	// 28 is result of stock movement defined into testMouvementCreate
 
 		print __METHOD__." producttotest->pmp=".$producttotest->pmp."\n";
-		$this->assertEquals($producttotest->pmp, 9.8);
+		$this->assertEquals(9.8, $producttotest->pmp);
 
 		return $localobject;
 	}

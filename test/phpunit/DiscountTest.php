@@ -212,6 +212,89 @@ class DiscountTest extends CommonClassTest
 	}
 
 	/**
+	 * testDiscountSplitKeepsMulticurrencyAmounts
+	 *
+	 * Split a stored discount as remx.php does (fetch, splitAmount, create) and check the amounts in currency of the two parts.
+	 *
+	 * @return	void
+	 */
+	public function testDiscountSplitKeepsMulticurrencyAmounts()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$soc = new Societe($db);
+		$soc->name = "DiscountTest Split Multicurrency";
+		$socid = $soc->create($user);
+		$this->assertGreaterThan(0, $socid, $soc->errorsToString());
+
+		// array(amount_ht, amount_tva, amount_ttc, tva_tx, multicurrency_code, multicurrency_tx, multicurrency_amount_ht, multicurrency_amount_tva, multicurrency_amount_ttc, split_ttc_1, split_ttc_2,
+		//       expected multicurrency ht 1, tva 1, ttc 1, expected multicurrency ht 2, tva 2, ttc 2)
+		$cases = array(
+			// 120.00 split into 45.50 + 74.50, credit of 132.00 USD at rate 1.1
+			array(100, 20, 120, 20, 'USD', 1.1, 110, 22, 132, 45.5, 74.5, 41.71, 8.34, 50.05, 68.29, 13.66, 81.95),
+			// 100.00 split in two halves, credit of 100.25 USD: the half is 50.125, so the second part must take the remainder 50.12
+			array(90.91, 9.09, 100, 10, 'USD', 1.0025, 91.14, 9.11, 100.25, 50, 50, 45.57, 4.56, 50.13, 45.56, 4.56, 50.12),
+			// Same currency as the company: amounts in currency equal the amounts
+			array(10, 1.96, 11.96, 19.6, '', 1, 10, 1.96, 11.96, 7.33, 4.63, 6.13, 1.20, 7.33, 3.87, 0.76, 4.63),
+		);
+
+		foreach ($cases as $case) {
+			$discount = new DiscountAbsolute($db);
+			$discount->socid = $socid;
+			$discount->description = 'Split multicurrency test';
+			$discount->amount_ht = $case[0];
+			$discount->amount_tva = $case[1];
+			$discount->amount_ttc = $case[2];
+			$discount->tva_tx = $case[3];
+			$discount->multicurrency_code = $case[4];
+			$discount->multicurrency_tx = $case[5];
+			$discount->multicurrency_amount_ht = $case[6];
+			$discount->multicurrency_amount_tva = $case[7];
+			$discount->multicurrency_amount_ttc = $case[8];
+			$id = $discount->create($user);
+			$this->assertGreaterThan(0, $id, (string) $discount->error);
+
+			$original = new DiscountAbsolute($db);
+			$original->fetch($id);
+			$newDiscounts = $original->splitAmount($case[9], $case[10]);
+
+			$ids = array();
+			foreach ($newDiscounts as $newdiscount) {
+				$newid = $newdiscount->create($user);
+				$this->assertGreaterThan(0, $newid, (string) $newdiscount->error);
+				$ids[] = $newid;
+			}
+
+			$part1 = new DiscountAbsolute($db);
+			$part1->fetch($ids[0]);
+			$part2 = new DiscountAbsolute($db);
+			$part2->fetch($ids[1]);
+
+			print __METHOD__." original=".$case[2]."/".$case[8]." part1=".$part1->amount_ttc."/".$part1->multicurrency_amount_ttc." part2=".$part2->amount_ttc."/".$part2->multicurrency_amount_ttc."\n";
+
+			$this->assertEquals($case[11], $part1->multicurrency_amount_ht, 'multicurrency_amount_ht of part 1');
+			$this->assertEquals($case[12], $part1->multicurrency_amount_tva, 'multicurrency_amount_tva of part 1');
+			$this->assertEquals($case[13], $part1->multicurrency_amount_ttc, 'multicurrency_amount_ttc of part 1');
+			$this->assertEquals($case[14], $part2->multicurrency_amount_ht, 'multicurrency_amount_ht of part 2');
+			$this->assertEquals($case[15], $part2->multicurrency_amount_tva, 'multicurrency_amount_tva of part 2');
+			$this->assertEquals($case[16], $part2->multicurrency_amount_ttc, 'multicurrency_amount_ttc of part 2');
+			// The two parts must give back the original amount in currency, to the cent
+			$this->assertEquals($case[8], price2num($part1->multicurrency_amount_ttc + $part2->multicurrency_amount_ttc, 'MT'), 'Sum of multicurrency_amount_ttc of the parts');
+
+			$original->fk_facture_source = 0;
+			$original->delete($user);
+			$part1->delete($user);
+			$part2->delete($user);
+		}
+
+		$soc->delete($socid, $user);
+	}
+
+	/**
 	 * Provide test data for AbsoluteDiscount
 	 *
 	 * @return array<mixed> values and expectations data
@@ -283,5 +366,83 @@ class DiscountTest extends CommonClassTest
 		}
 
 		return $result;
+	}
+
+	/**
+	 * testDiscountLinkRefusedWhenAlreadyUsed
+	 *
+	 * A discount already used on an invoice must not be moved silently to another one: the first
+	 * invoice would stay paid with nothing to pay it.
+	 *
+	 * @return	void
+	 */
+	public function testDiscountLinkRefusedWhenAlreadyUsed()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		require_once dirname(__FILE__).'/../../htdocs/societe/class/societe.class.php';
+		require_once dirname(__FILE__).'/../../htdocs/compta/facture/class/facture.class.php';
+		require_once dirname(__FILE__).'/../../htdocs/fourn/class/fournisseur.facture.class.php';
+
+		$soc = new Societe($db);
+		$soc->name = 'DiscountTest used twice '.dol_print_date(dol_now(), 'dayhourlog');
+		$soc->client = 1;
+		$soc->fournisseur = 1;
+		$soc->code_client = 'auto';
+		$soc->code_fournisseur = 'auto';
+		$socid = $soc->create($user);
+		$this->assertGreaterThan(0, $socid, $soc->error.implode(',', $soc->errors));
+
+		foreach (array(DiscountAbsolute::TYPE_CUSTOMER, DiscountAbsolute::TYPE_SUPPLIER) as $type) {
+			$invoiceids = array();
+			for ($i = 1; $i <= 2; $i++) {
+				if ($type == DiscountAbsolute::TYPE_SUPPLIER) {
+					$invoice = new FactureFournisseur($db);
+					$invoice->ref_supplier = 'DISCOUNTTEST-'.$socid.'-'.$i;
+				} else {
+					$invoice = new Facture($db);
+				}
+				$invoice->socid = $socid;
+				$invoice->type = 0;		// Standard invoice
+				$invoice->date = dol_now();
+				$invoiceids[$i] = $invoice->create($user);
+				$this->assertGreaterThan(0, $invoiceids[$i], (string) $invoice->error);
+			}
+
+			$discount = new DiscountAbsolute($db);
+			$discount->fk_soc = $socid;
+			$discount->socid = $socid;
+			$discount->discount_type = $type;
+			$discount->amount_ht = 100;
+			$discount->amount_tva = 20;
+			$discount->amount_ttc = 120;
+			$discount->tva_tx = 20;
+			$discount->description = 'DiscountTest';
+			$discountid = $discount->create($user);
+			$this->assertGreaterThan(0, $discountid, (string) $discount->error);
+
+			// Two users load the discount while it is still available
+			$discount1 = new DiscountAbsolute($db);
+			$discount1->fetch($discountid);
+			$discount2 = new DiscountAbsolute($db);
+			$discount2->fetch($discountid);
+
+			$this->assertGreaterThan(0, $discount1->link_to_invoice(0, $invoiceids[1]), (string) $discount1->error);
+			$this->assertGreaterThan(0, $discount1->link_to_invoice(0, $invoiceids[1]), 'Same link again must be accepted');
+			$this->assertLessThan(0, $discount2->link_to_invoice(0, $invoiceids[2]), 'Discount used twice, type '.$type);
+
+			$discount3 = new DiscountAbsolute($db);
+			$discount3->fetch($discountid);
+			$usedon = ($type == DiscountAbsolute::TYPE_SUPPLIER ? $discount3->fk_invoice_supplier : $discount3->fk_facture);
+			$this->assertEquals($invoiceids[1], $usedon);
+
+			// Once released, it can be used on the other invoice
+			$this->assertGreaterThan(0, $discount3->unlink_invoice(), (string) $discount3->error);
+			$this->assertGreaterThan(0, $discount2->link_to_invoice(0, $invoiceids[2]), (string) $discount2->error);
+		}
 	}
 }

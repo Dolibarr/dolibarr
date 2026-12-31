@@ -236,7 +236,7 @@ foreach ($object->fields as $key => $val) {
 			'checked' => (($visible < 0) ? '0' : '1'),
 			'enabled' => (string) (int) (abs($visible) != 3 && (bool) dol_eval((string) $val['enabled'], 1)),
 			'position' => $val['position'],
-			'help' => isset($val['help']) ? $val['help'] : ''
+			'help' => $val['help'] ?? ''
 		);
 	}
 }
@@ -253,11 +253,6 @@ $object->fields = dol_sort_array($object->fields, 'position');
 $arrayfields = dol_sort_array($arrayfields, 'position');
 
 $error = 0;
-
-// Check only if it's an internal user
-if (empty($user->socid) && !$user->hasRight('societe', 'client', 'voir')) {
-	$search_sale = $user->isExternalUser();
-}
 
 // Security check
 $orderid = GETPOSTINT('orderid');
@@ -517,6 +512,7 @@ if (empty($reshook)) {
 
 							// Negative line, we create a discount line
 							$discount = new DiscountAbsolute($db);
+							$discount->discount_type = DiscountAbsolute::TYPE_SUPPLIER;
 							$discount->fk_soc = $objecttmp->socid;
 							$discount->socid = $objecttmp->socid;
 							$discount->amount_ht = abs($lines[$i]->total_ht);
@@ -529,6 +525,11 @@ if (empty($reshook)) {
 							if ($discountid > 0) {
 								$result = $objecttmp->insert_discount($discountid);
 								//$result=$discount->link_to_invoice($lineid,$id);
+								if ($result < 0) {
+									setEventMessages($objecttmp->error, $objecttmp->errors, 'errors');
+									$error++;
+									break;
+								}
 							} else {
 								setEventMessages($discount->error, $discount->errors, 'errors');
 								$error++;
@@ -826,6 +827,11 @@ if (empty($reshook)) {
 	}
 }
 
+// Check only if it's an internal user
+if (empty($user->socid) && !$user->hasRight('societe', 'client', 'voir')) {
+	$search_sale = $user->id;
+}
+
 
 /*
  *	View
@@ -965,6 +971,9 @@ if ($search_date_valid_start) {
 }
 if ($search_note_public) {
 	$sql .= " AND cf.note_public LIKE '%".$db->escape($db->escapeforlike($search_note_public))."%'";
+}
+if ($search_note_private) {
+	$sql .= " AND cf.note_private LIKE '%".$db->escape($db->escapeforlike($search_note_private))."%'";
 }
 if ($search_date_approve_start) {
 	$sql .= " AND cf.date_livraison >= '".$db->idate($search_date_approve_start)."'";
@@ -1165,6 +1174,12 @@ if ($resql) {
 	if ($limit > 0 && $limit != $conf->liste_limit) {
 		$param .= '&limit='.((int) $limit);
 	}
+	if ($search_note_public != '') {
+		$param .= '&search_note_public='.urlencode($search_note_public);
+	}
+	if ($search_note_private != '') {
+		$param .= '&search_note_private='.urlencode($search_note_private);
+	}
 	if ($search_all) {
 		$param .= '&search_all='.urlencode($search_all);
 	}
@@ -1269,6 +1284,9 @@ if ($resql) {
 	}
 	if ($search_total_ht != '') {
 		$param .= '&search_total_ht='.urlencode($search_total_ht);
+	}
+	if ($search_total_tva != '') {
+		$param .= '&search_total_tva='.urlencode($search_total_tva);
 	}
 	if ($search_total_ttc != '') {
 		$param .= "&search_total_ttc=".urlencode($search_total_ttc);

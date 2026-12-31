@@ -95,19 +95,23 @@ include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/securitycore.lib.php';
 // DOL_AUTOSET_COOKIE=cookiename:val1,val2 and  cookiename_val1=aaa cookiename_val2=bbb will set cookie_name with value json_encode(array('val1'=> , ))
 if (GETPOST("DOL_AUTOSET_COOKIE")) {
 	$tmpautoset = explode(':', GETPOST("DOL_AUTOSET_COOKIE"), 2);
-	$tmplist = explode(',', $tmpautoset[1]);
-	$cookiearrayvalue = array();
-	foreach ($tmplist as $tmpkey) {
-		$postkey = $tmpautoset[0].'_'.$tmpkey;
-		//var_dump('tmpkey='.$tmpkey.' postkey='.$postkey.' value='.GETPOST($postkey);
-		if (GETPOST($postkey)) {
-			$cookiearrayvalue[$tmpkey] = GETPOST($postkey);
-		}
-	}
 	$cookiename = $tmpautoset[0];
-	$cookievalue = json_encode($cookiearrayvalue);
+	// Security: restrict the cookie name to the DOLUSER* prefix (only names used by core code) to avoid
+	// cookie tossing against other applications sharing the same host. Also check the : separator exists.
+	if (count($tmpautoset) == 2 && preg_match('/^DOLUSER[A-Za-z0-9_]*$/', $cookiename)) {
+		$tmplist = explode(',', $tmpautoset[1]);
+		$cookiearrayvalue = array();
+		foreach ($tmplist as $tmpkey) {
+			$postkey = $cookiename.'_'.$tmpkey;
+			//var_dump('tmpkey='.$tmpkey.' postkey='.$postkey.' value='.GETPOST($postkey);
+			if (GETPOST($postkey)) {
+				$cookiearrayvalue[$tmpkey] = GETPOST($postkey);
+			}
+		}
+		$cookievalue = json_encode($cookiearrayvalue);
 
-	dolSetCookie($cookiename, $cookievalue);
+		dolSetCookie($cookiename, $cookievalue);
+	}
 }
 
 // Set the handler of session
@@ -121,6 +125,10 @@ if (!empty($php_session_save_handler) && $php_session_save_handler == 'db') {
 // Note: the function dol_getprefix() is defined into functions.lib.php but may have been defined to return a different key to manage another area to protect.
 $prefix = dol_getprefix('');
 $sessionname = 'DOLSESSID_'.$prefix;
+// Use another name in HTTP, so a Secure session cookie with the same name, set by a previous HTTPS access, can't prevent login in HTTP
+if (empty($dolibarr_main_force_https) && isHTTPS() === false) {
+	$sessionname .= '_http';
+}
 $sessiontimeout = 'DOLSESSTIMEOUT_'.$prefix;
 if (!empty($_COOKIE[$sessiontimeout])) {
 	ini_set('session.gc_maxlifetime', max(120, min(3600 * 24, (int) $_COOKIE[$sessiontimeout])));	// Between 120 and 86400
@@ -490,6 +498,13 @@ if ((!defined('NOCSRFCHECK') && empty($dolibarr_nocsrfcheck) && getDolGlobalInt(
 	// Note: There is another CSRF protection into the filefunc.inc.php
 }
 
+// If the answer to a confirmation form shown without ajax (see Form::formconfirm()) is No, we ignore the action, like the button No of the ajax dialog does.
+// We do the same if the button Validate was not used (for example a new search inside a list during the confirmation of a mass action).
+if (GETPOSTISSET('formconfirmnoaction') && GETPOST('formconfirmnoaction', 'aZ09') == GETPOST('action', 'aZ09')
+	&& (GETPOST('confirm', 'alpha') == 'no' || !GETPOSTISSET('formconfirmvalidate'))) {
+	unset($_POST['action'], $_GET['action'], $_REQUEST['action']);
+}
+
 if (!empty($dolibarr_main_demo)) {
 	// Disable modules (this must be after session_start and after conf has been loaded)
 	if (GETPOSTISSET('disablemodules')) {
@@ -838,8 +853,8 @@ if (!defined('NOLOGIN')) {
 				if ($login === '--bad-login-validity--') {
 					$login = '';
 				}
-				if ($login && in_array($conf->authmode, array('dolibarr', 'ldap'))) {
-					// The password is right, but a user with a two-factor authentication needs a code before any session is opened. Only the modes with a password typed in the form are concerned.
+				if ($login && dolTotpIsAskedAfterAuthMode($conf->authmode)) {
+					// The password is right, but a user with a two-factor authentication needs a code before any session is opened. Only the modes with a password typed in the form are concerned: dolibarr, ldap and the ones of modules.
 					$login = dolTotpStartSecondFactor($db, $login, $entitytotest);
 					$totpaskingforcode = ($login ? 0 : 1);
 				}
@@ -931,7 +946,7 @@ if (!defined('NOLOGIN')) {
 		if ($resultFetchUser <= 0 || $user->isNotIntoValidityDateRange()) {
 			dol_syslog('User not found or not valid, connection refused');
 			session_destroy();
-			session_set_cookie_params(0, '/', null, !empty($dolibarr_main_force_https), true); // Add tag secure and httponly on session cookie
+			session_set_cookie_params(0, '/', null, !(empty($dolibarr_main_force_https) && isHTTPS() === false), true); // Add tag secure and httponly on session cookie (same logic than the initial session cookie setup)
 			session_name($sessionname);
 			dol_session_start();
 
@@ -1025,14 +1040,18 @@ if (!defined('NOLOGIN')) {
 				dol_syslog("The user login has a validity between [".$user->datestartvalidity." and ".$user->dateendvalidity."], current date is ".dol_now());
 			}
 			session_destroy();
-			session_set_cookie_params(0, '/', null, !empty($dolibarr_main_force_https), true); // Add tag secure and httponly on session cookie
+			session_set_cookie_params(0, '/', null, !(empty($dolibarr_main_force_https) && isHTTPS() === false), true); // Add tag secure and httponly on session cookie (same logic than the initial session cookie setup)
 			session_name($sessionname);
 			dol_session_start();
 
 			if ($resultFetchUser == 0) {
-				$langs->loadLangs(array('main', 'errors'));
+				if (is_object($langs)) {	// $langs is null when the page defines NOREQUIRETRAN (ajax pages)
+					$langs->loadLangs(array('main', 'errors'));
 
-				$_SESSION["dol_loginmesg"] = $langs->transnoentitiesnoconv("ErrorCantLoadUserFromDolibarrDatabase", $login);
+					$_SESSION["dol_loginmesg"] = $langs->transnoentitiesnoconv("ErrorCantLoadUserFromDolibarrDatabase", $login);
+				} else {
+					$_SESSION["dol_loginmesg"] = 'ErrorCantLoadUserFromDolibarrDatabase';
+				}
 
 				$user->context['audit'] = 'ErrorCantLoadUserFromDolibarrDatabase - login='.$login;
 			} elseif ($resultFetchUser < 0) {
@@ -1040,9 +1059,13 @@ if (!defined('NOLOGIN')) {
 
 				$user->context['audit'] = $user->error;
 			} else {
-				$langs->loadLangs(array('main', 'errors'));
+				if (is_object($langs)) {	// $langs is null when the page defines NOREQUIRETRAN (ajax pages)
+					$langs->loadLangs(array('main', 'errors'));
 
-				$_SESSION["dol_loginmesg"] = $langs->transnoentitiesnoconv("ErrorSessionInvalidatedAfterPasswordChange");
+					$_SESSION["dol_loginmesg"] = $langs->transnoentitiesnoconv("ErrorSessionInvalidatedAfterPasswordChange");
+				} else {
+					$_SESSION["dol_loginmesg"] = 'ErrorSessionInvalidatedAfterPasswordChange';
+				}
 
 				$user->context['audit'] = 'ErrorUserSessionWasInvalidated - login='.$login;
 			}
@@ -1727,6 +1750,14 @@ function top_httphead($contenttype = 'text/html', $forcenocache = 0)
 		if (!preg_match('/dolibarr\.org/', $contentsecuritypolicy)) {
 			$contentsecuritypolicy = preg_replace('/default-src \'self\'/', 'default-src \'self\' *.dolibarr.org', $contentsecuritypolicy);
 		}
+		// Add Gravatar to Content-Security-Policy when module Gravatar is enabled (images are loaded from www.gravatar.com)
+		if (isModEnabled('gravatar') && !preg_match('/gravatar\.com/', $contentsecuritypolicy)) {
+			if (preg_match('/img-src /', $contentsecuritypolicy)) {
+				$contentsecuritypolicy = preg_replace('/img-src /', 'img-src *.gravatar.com ', $contentsecuritypolicy);
+			} else {
+				$contentsecuritypolicy = preg_replace('/default-src \'self\'/', 'default-src \'self\' *.gravatar.com', $contentsecuritypolicy);
+			}
+		}
 
 		if (!empty($contentsecuritypolicy)) {
 			header("Content-Security-Policy-Report-Only: ".$contentsecuritypolicy);
@@ -1768,6 +1799,14 @@ function top_httphead($contenttype = 'text/html', $forcenocache = 0)
 		// Add Dolibarr to Content-Security-Policy
 		if (!preg_match('/dolibarr\.org/', $contentsecuritypolicy)) {
 			$contentsecuritypolicy = preg_replace('/default-src \'self\'/', 'default-src \'self\' *.dolibarr.org', $contentsecuritypolicy);
+		}
+		// Add Gravatar to Content-Security-Policy when module Gravatar is enabled (images are loaded from www.gravatar.com)
+		if (isModEnabled('gravatar') && !preg_match('/gravatar\.com/', $contentsecuritypolicy)) {
+			if (preg_match('/img-src /', $contentsecuritypolicy)) {
+				$contentsecuritypolicy = preg_replace('/img-src /', 'img-src *.gravatar.com ', $contentsecuritypolicy);
+			} else {
+				$contentsecuritypolicy = preg_replace('/default-src \'self\'/', 'default-src \'self\' *.gravatar.com', $contentsecuritypolicy);
+			}
 		}
 
 		if (!empty($contentsecuritypolicy)) {
@@ -3863,40 +3902,13 @@ function left_menu($menu_array_before, $helppagename = '', $notused = '', $menu_
 				require_once DOL_DOCUMENT_ROOT.'/core/lib/functions2.lib.php';
 
 				if (getDolGlobalString('MAIN_BUGTRACK_ENABLELINK') == 'github') {
-					$bugbaseurl = 'https://github.com/Dolibarr/dolibarr/issues/new?labels=Bug';
-					$bugbaseurl .= '&title=';
-					$bugbaseurl .= urlencode("Bug: ");
-					$bugbaseurl .= '&body=';
-					$bugbaseurl .= urlencode("# Instructions\n");
-					$bugbaseurl .= urlencode("*This is a template to help you report good issues. You may use [Github Markdown](https://help.github.com/articles/getting-started-with-writing-and-formatting-on-github/) syntax to format your issue report.*\n");
-					$bugbaseurl .= urlencode("*Please:*\n");
-					$bugbaseurl .= urlencode("- *replace the bracket enclosed texts with meaningful information*\n");
-					$bugbaseurl .= urlencode("- *remove any unused sub-section*\n");
-					$bugbaseurl .= urlencode("\n");
-					$bugbaseurl .= urlencode("\n");
-					$bugbaseurl .= urlencode("# Bug\n");
-					$bugbaseurl .= urlencode("[*Short description*]\n");
-					$bugbaseurl .= urlencode("\n");
-					$bugbaseurl .= urlencode("## Environment\n");
-					$bugbaseurl .= urlencode("- **Version**: ".DOL_VERSION."\n");
-					$bugbaseurl .= urlencode("- **OS**: ".php_uname('s')."\n");
-					$bugbaseurl .= urlencode("- **Web server**: ".$_SERVER["SERVER_SOFTWARE"]."\n");
-					$bugbaseurl .= urlencode("- **PHP**: ".php_sapi_name().' '.phpversion()."\n");
-					$bugbaseurl .= urlencode("- **Database**: ".$db::LABEL.' '.$db->getVersion()."\n");
-					$bugbaseurl .= urlencode("- **URL(s)**: ".$_SERVER["REQUEST_URI"]."\n");
-					$bugbaseurl .= urlencode("\n");
-					$bugbaseurl .= urlencode("## Expected and actual behavior\n");
-					$bugbaseurl .= urlencode("[*Verbose description*]\n");
-					$bugbaseurl .= urlencode("\n");
-					$bugbaseurl .= urlencode("## Steps to reproduce the behavior\n");
-					$bugbaseurl .= urlencode("[*Verbose description*]\n");
-					$bugbaseurl .= urlencode("\n");
-					$bugbaseurl .= urlencode("## [Attached files](https://help.github.com/articles/issue-attachments) (Screenshots, screencasts, dolibarr.log, debugging information…)\n");
-					$bugbaseurl .= urlencode("[*Files*]\n");
-					$bugbaseurl .= urlencode("\n");
-
-					$bugbaseurl .= urlencode("\n");
-					$bugbaseurl .= urlencode("## Report\n");
+					$bugbaseurl = 'https://github.com/Dolibarr/dolibarr/issues/new?template=bug_report.yml';
+					$bugbaseurl .= "&environment-version=";
+					$bugbaseurl .= urlencode(DOL_VERSION);
+					$bugbaseurl .= "&environment-php=";
+					$bugbaseurl .= urlencode(php_sapi_name().' '.phpversion());
+					$bugbaseurl .= "&environment-database=";
+					$bugbaseurl .= urlencode($db::LABEL.' '.$db->getVersion());
 				} elseif (getDolGlobalString('MAIN_BUGTRACK_ENABLELINK')) {
 					$bugbaseurl = getDolGlobalString('MAIN_BUGTRACK_ENABLELINK');
 				} else {
@@ -4277,7 +4289,8 @@ if (!function_exists("llxFooter")) {
 						'action' => 'dolibarrping',
 						'datesys' => dol_print_date(dol_now(), 'standard', 'gmt'),
 
-						'country_code' => ($mysoc->country_code ? $mysoc->country_code : 'unknown')
+						'country_code' => ($mysoc->country_code ? $mysoc->country_code : 'unknown'),
+						'company_state' => ($mysoc->state ? $mysoc->state : '')		// Label of the state/department, not its id
 					);
 					printCodeForPing($constanttosavelastko, $constanttosavefirstok, $arrayofmoredata, $forceping);
 				} else {
@@ -4299,15 +4312,27 @@ if (!function_exists("llxFooter")) {
 		if ((isModEnabled('blockedlog') || isModEnabled('blockedlogcert')) && (($_SERVER["PHP_SELF"] == DOL_URL_ROOT.'/index.php') || $forceregistration)) {
 			require_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
 
-			if (!isALNEQualifiedVersion(1)) {
-				print "\n<!-- NO JS CODE TO ENABLE the registration. Not a LNE qualified version -->\n";
-			} elseif (!isRegistrationDataSaved()) {
+			// Registration data are checked into BLOCKEDLOGCERT_REGISTRATION_* by module BlockedLogCert and into BLOCKEDLOG_REGISTRATION_* by module BlockedLog
+			// Conditions must be the same than the conditions to push the registration from the page admin/registration.php of the module enabled
+			$isregistrationpossible = false;
+			if (isModEnabled('blockedlogcert')) {
+				// Same conditions than the page blockedlogcert/admin/registration.php
+				require_once DOL_DOCUMENT_ROOT.'/blockedlogcert/lib/blockedlog.lib.php';
+				$isregistrationpossible = isRegistrationDataSavedCert();
+			} elseif (isModEnabled('blockedlog')) {
+				// Same conditions than the page blockedlog/admin/registration.php
+				$isregistrationpossible = isRegistrationDataSaved();
+			}
+
+			if (!$isregistrationpossible) {
 				print "\n<!-- NO JS CODE TO ENABLE the registration. Registration data not saved -->\n";
 			} else {
 				$hash_unique_id_registration = getHashUniqueIdOfRegistration();
-				$constanttosavelastko = 'MAIN_LAST_REGISTRATION_KO_DATE';
-				$constanttosavefirstok = 'MAIN_FIRST_REGISTRATION_OK_DATE';
-				$constanttosavefirstokid = 'MAIN_FIRST_REGISTRATION_OK_ID';
+				// Status of the registration is saved into MAIN_*_REGISTRATIONCERT_* by module BlockedLogCert and into MAIN_*_REGISTRATION_* by module BlockedLog
+				$suffixregistration = (isModEnabled('blockedlogcert') ? 'REGISTRATIONCERT' : 'REGISTRATION');
+				$constanttosavelastko = 'MAIN_LAST_'.$suffixregistration.'_KO_DATE';
+				$constanttosavefirstok = 'MAIN_FIRST_'.$suffixregistration.'_OK_DATE';
+				$constanttosavefirstokid = 'MAIN_FIRST_'.$suffixregistration.'_OK_ID';
 
 				if (!getDolGlobalString($constanttosavefirstok)
 					|| (!empty($conf->file->instance_unique_id) && ($hash_unique_id_registration.' - '.DOL_VERSION != getDolGlobalString($constanttosavefirstokid)) && (getDolGlobalString($constanttosavefirstokid) != 'disabled'))
@@ -4319,18 +4344,26 @@ if (!function_exists("llxFooter")) {
 						// Output code for ping
 						include_once DOL_DOCUMENT_ROOT.'/core/lib/functions2.lib.php';
 
+						// Registration data are saved into BLOCKEDLOGCERT_REGISTRATION_* by module BlockedLogCert and into BLOCKEDLOG_REGISTRATION_* by module BlockedLog
+						$prefixregistration = (isModEnabled('blockedlogcert') ? 'BLOCKEDLOGCERT_REGISTRATION_' : 'BLOCKEDLOG_REGISTRATION_');
+						$company_state = $mysoc->state;
+						if (getDolGlobalString($prefixregistration.'STATE')) {	// The state is saved as an id
+							include_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
+							$company_state = getState(getDolGlobalInt($prefixregistration.'STATE'));
+						}
+
 						$arrayofdata = array(
-							'action' => 'dolibarrregistration',
+							'action' => (isModEnabled('blockedlogcert') ? 'dolibarrregistrationcert' : 'dolibarrregistration'),	// To distinguish registrations of module BlockedLogCert from those of BlockedLog
 							'datesys' => dol_print_date(dol_now(), 'standard', 'gmt'),
 
-							'company_name' => getDolGlobalString('BLOCKEDLOG_REGISTRATION_NAME', $mysoc->name),
-							'company_email' => getDolGlobalString('BLOCKEDLOG_REGISTRATION_EMAIL', $mysoc->email),
+							'company_name' => getDolGlobalString($prefixregistration.'NAME', $mysoc->name),
+							'company_email' => getDolGlobalString($prefixregistration.'EMAIL', $mysoc->email),
 							'company_idprof1' => getDolGlobalString('MAIN_INFO_SIREN', $mysoc->idprof1),
 							'company_idprof2' => getDolGlobalString('MAIN_INFO_SIRET', $mysoc->idprof2),
-							'company_address' => getDolGlobalString('BLOCKEDLOG_REGISTRATION_ADDRESS', $mysoc->address),
-							'company_state' => getDolGlobalString('BLOCKEDLOG_REGISTRATION_STATE', $mysoc->state),
-							'company_zip' => getDolGlobalString('BLOCKEDLOG_REGISTRATION_ZIP', $mysoc->zip),
-							'company_town' => getDolGlobalString('BLOCKEDLOG_REGISTRATION_TOWN', $mysoc->town),
+							'company_address' => getDolGlobalString($prefixregistration.'ADDRESS', $mysoc->address),
+							'company_state' => $company_state,
+							'company_zip' => getDolGlobalString($prefixregistration.'ZIP', $mysoc->zip),
+							'company_town' => getDolGlobalString($prefixregistration.'TOWN', $mysoc->town),
 							'country_code' => $mysoc->country_code,
 
 							'provider_name' => getDolGlobalString('MAIN_INFO_ITPROVIDER_NAME'),

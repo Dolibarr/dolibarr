@@ -57,6 +57,9 @@ $block = new BlockedLog($db);
 if ((!$user->admin && !$user->hasRight('blockedlog', 'read')) || empty($conf->blockedlog->enabled)) {
 	accessforbidden();
 }
+if (!empty($user->socid)) {	// External users must not read archived objects of other third parties
+	accessforbidden();
+}
 
 $langs->loadLangs(array("admin", "bills", "blockedlog", "cashdesk", "companies", "compta", "mails", "members", "products"));
 
@@ -101,6 +104,13 @@ function formatObject($objtoshow, $prefix, $parentelement = '')  // @phan-suppre
 	$s = '';
 
 	$newobjtoshow = $objtoshow;
+	$closingterminal = '';
+	if (is_object($newobjtoshow) && isset($newobjtoshow->posnumber)) {
+		$closingterminal = (string) $newobjtoshow->posnumber;
+	} elseif (is_array($newobjtoshow) && isset($newobjtoshow['posnumber'])) {
+		$closingterminal = (string) $newobjtoshow['posnumber'];
+	}
+	$closingterminallabel = ($closingterminal !== '' ? ' - '.$langs->transnoentitiesnoconv('CashControlClosingTerminal').' '.$closingterminal : '');
 
 	$tmpobject = null;
 	$arrayoffields = array();
@@ -193,14 +203,14 @@ function formatObject($objtoshow, $prefix, $parentelement = '')  // @phan-suppre
 		'status' => 'Status',
 		'cash' => 'PaymentTypeLIQ',
 		'cash_declared' => $langs->transnoentitiesnoconv('PaymentTypeLIQ').' - '.$langs->transnoentitiesnoconv("AmuntCountedByUserShort"),
-		'cash_lifetime' => $langs->transnoentitiesnoconv('LifetimeAmount', $langs->transnoentitiesnoconv('PaymentTypeLIQ')),
+		'cash_lifetime' => $langs->transnoentitiesnoconv('LifetimeAmount', $langs->transnoentitiesnoconv('PaymentTypeLIQ')).$closingterminallabel,
 		'card' => 'PaymentTypeCB',
 		'card_declared' => $langs->transnoentitiesnoconv('PaymentTypeCB').' - '.$langs->transnoentitiesnoconv("AmuntCountedByUserShort"),
-		'card_lifetime' => $langs->transnoentitiesnoconv('LifetimeAmount', $langs->transnoentitiesnoconv('PaymentTypeCB')),
+		'card_lifetime' => $langs->transnoentitiesnoconv('LifetimeAmount', $langs->transnoentitiesnoconv('PaymentTypeCB')).$closingterminallabel,
 		'cheque' => 'PaymentTypeCHQ',
 		'cheque_declared' => $langs->transnoentitiesnoconv('PaymentTypeCHQ').' - '.$langs->transnoentitiesnoconv("AmuntCountedByUserShort"),
-		'cheque_lifetime' => $langs->transnoentitiesnoconv('LifetimeAmount', $langs->transnoentitiesnoconv('PaymentTypeCHQ')),
-		'lifetime_start' => 'LifetimeStatDate',
+		'cheque_lifetime' => $langs->transnoentitiesnoconv('LifetimeAmount', $langs->transnoentitiesnoconv('PaymentTypeCHQ')).$closingterminallabel,
+		'lifetime_start' => $langs->transnoentitiesnoconv('LifetimeStatDate').$closingterminallabel,
 		'total_billed' => 'Turnover',
 		'total_collected' => 'TurnoverCollected',
 		'totallifetime_billed' => $langs->transnoentitiesnoconv('Turnover').' - '.$langs->transnoentitiesnoconv('LifetimeAmountShort'),

@@ -268,6 +268,10 @@ if ($action == 'update') {
 		} else {
 			// If a HMAC key already exists, we don't need to create one.
 			// If it was store using the old method "dolcrypt", it will be converted into the new method "dolobfuscationv1-<siret>" at next recording by buildFinalSignatureHash().
+			if (preg_match('/^dolobfuscation/', $hmac_encoded_secret_key)) {
+				// Key encoded with the format of module BlockedLogCert: it can't be used by this module. A warning with a link to delete it is shown in View.
+				dol_syslog("registration.php The BLOCKEDLOG_HMAC_KEY is encoded with a format dedicated to module BlockedLogCert", LOG_WARNING);
+			}
 		}
 
 		if ($error) {
@@ -333,6 +337,15 @@ if ($withtab) {
 	print dol_get_fiche_head($head, 'registration', '', -1);
 } else {
 	print '<br>';
+}
+
+// Warn if the HMAC key is encoded with the format of module BlockedLogCert (it can't be decoded by this module)
+if (preg_match('/^dolobfuscation/', $block_static->getEncodedHMACSecretKey())) {
+	print '<div class="error">';
+	print $langs->trans("ErrorHMACKeyEncodedForAnotherModule");
+	print '<br>';
+	print '<a class="" href="'.DOL_URL_ROOT.'/blockedlog/admin/blockedlog_list.php?action=deletehmackey&token='.newToken().'&withtab='.((int) $withtab).'">'.$langs->trans("DeleteHMACKey").'</a>';
+	print '</div>';
 }
 
 print '<div class="justify">';

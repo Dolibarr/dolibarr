@@ -112,6 +112,15 @@ class Cronjobs extends DolibarrApi
 
 		$obj_ret = array();
 
+		// Validate sqlfilters syntax before executing list or count queries
+		if ($sqlfilters) {
+			$errormessage = '';
+			forgeSQLFromUniversalSearchCriteria($sqlfilters, $errormessage);
+			if ($errormessage) {
+				throw new RestException(400, 'Error when validating parameter sqlfilters -> '.$errormessage);
+			}
+		}
+
 		// USF filter for fetchCount(), with the same criteria as fetchAll() on $status and $sqlfilters
 		$countfilter = '';
 		if ($status >= 0 && $status <= 2) {

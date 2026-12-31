@@ -104,7 +104,7 @@ StandardContractsTemplate=Standardvorlage für Verträge
 ContactNameAndSignature=Für %s, Name und Unterschrift
 OnlyLinesWithTypeServiceAreUsed=Es werden nur Positionen vom Typ „Leistung“ kopiert.
 ConfirmCloneContract=Möchten Sie den Vertrag <b>%s</b> wirklich duplizieren?
-LowerDateEndPlannedShort=Frühestes geplantes Enddatum der aktiven Leistungen
+LowerDateEndPlannedShort=Nächster Ablauf einer Leistung
 SendContractRef=Vertragsinformationen __REF__
 OtherContracts=Andere Verträge
 ##### Statistics #####
@@ -114,11 +114,11 @@ NumberOfContractsByMonth=Anzahl der Verträge pro Monat
 AmountOfServices=Anzahl Leistungen
 AmountOfServicesByMonthHT=Anzahl Leistungen (ohne Steuer) pro Monat
 ##### Types of contacts #####
-TypeContact_contrat_internal_SALESREPSIGN=Vertreter für die Vertragsunterzeichnung
-TypeContact_contrat_internal_SALESREPFOLL=Vertriebsmitarbeiter für die Nachbetreuung des Vertrags
-TypeContact_contrat_external_BILLING=Kundenkontakt für Rechnungen
-TypeContact_contrat_external_CUSTOMER=Kundenkontakt für die Nachbetreuung
-TypeContact_contrat_external_SALESREPSIGN=Kundenkontakt für die Vertragsunterzeichnung
+TypeContact_contrat_internal_SALESREPSIGN=Unterzeichnender Mitarbeiter
+TypeContact_contrat_internal_SALESREPFOLL=Zuständiger Mitarbeiter
+TypeContact_contrat_external_BILLING=Rechnungskontakt (Kunde)
+TypeContact_contrat_external_CUSTOMER=Ansprechpartner (Kunde)
+TypeContact_contrat_external_SALESREPSIGN=Unterzeichner (Kunde)
 HideClosedServiceByDefault=Verstecke beendete Leistungen (standard)
 ShowClosedServices=Zeige beendete Leistungen
 HideClosedServices=Verstecke beendete Leistungen

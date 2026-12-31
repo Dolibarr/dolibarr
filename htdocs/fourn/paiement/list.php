@@ -351,10 +351,13 @@ if ($search_company) {
 	$param .= '&search_company='.urlencode($search_company);
 }
 if ($search_payment_type) {
-	$param .= '&search_company='.urlencode($search_payment_type);
+	$param .= '&search_payment_type='.urlencode($search_payment_type);
 }
 if ($search_cheque_num) {
 	$param .= '&search_cheque_num='.urlencode($search_cheque_num);
+}
+if ($search_bank_account > 0) {
+	$param .= '&search_bank_account='.urlencode((string) ($search_bank_account));
 }
 if ($search_amount) {
 	$param .= '&search_amount='.urlencode($search_amount);

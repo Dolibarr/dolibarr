@@ -156,7 +156,7 @@ if ($snom) {
 	$sql .= natural_search('s.nom', $snom);
 }
 if ($suser) {
-	natural_search(array('u.lastname', 'u.firstname', 'u.login'), $suser);
+	$sql .= natural_search(array('u.lastname', 'u.firstname', 'u.login'), $suser);
 }
 if ($sttc) {
 	$sql .= natural_search('cf.total_ttc', $sttc, 1);
@@ -273,7 +273,7 @@ if ($resql) {
 		$_SERVER['PHP_SELF'],
 		'u.login',
 		'',
-		'',
+		$param,
 		'',
 		$sortfield,
 		$sortorder

@@ -57,7 +57,7 @@ $response = "";
 $fk_entrepot = GETPOSTINT("fk_entrepot");
 $fk_inventory = GETPOSTINT("fk_inventory");
 $fk_product = GETPOSTINT("fk_product");
-$reelqty = GETPOSTINT("reelqty");
+$reelqty = (float) price2num(GETPOST("reelqty", "alpha"), 'MS');
 $batch = GETPOST("batch", "alphanohtml"); // Lot/serial number may contain chars like '/' so we must not use aZ09 sanitizing here. Value is escaped before SQL use.
 $mode = GETPOST("mode", "aZ");
 
@@ -80,7 +80,7 @@ top_httphead('application/json');
 
 if ($action == "existbarcode" && !empty($barcode) && $user->hasRight('stock', 'lire')) {
 	if (!empty($mode) && $mode == "lotserial") {
-		$sql = "SELECT ps.fk_entrepot, ps.fk_product, p.barcode, ps.reel, pb.batch";
+		$sql = "SELECT ps.fk_entrepot, ps.fk_product, p.barcode, pb.qty as reel, pb.batch";
 		$sql .= " FROM ".MAIN_DB_PREFIX."product_batch as pb";
 		$sql .= " JOIN ".MAIN_DB_PREFIX."product_stock as ps ON pb.fk_product_stock = ps.rowid JOIN ".MAIN_DB_PREFIX."product as p ON ps.fk_product = p.rowid";
 		$sql .= " WHERE pb.batch = '".$db->escape($barcode)."'";

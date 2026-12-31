@@ -55,6 +55,12 @@ $result = restrictedArea($user, 'user', $id, 'user', 'user');
 // Same permissions than to edit the password of the user. A passkey can be added by an internal user himself only:
 // the private key is created on his own device (same check than core/ajax/passkeyregister.php).
 $permissiontoeditpasswordandsee = ((($user->id == $id) && $user->hasRight("user", "self", "password")) || (($user->id != $id) && $user->hasRight("user", "user", "password") && $user->admin)) && (empty($user->socid) || $user->socid == $object->socid);
+// Users are shared in transverse mode, so other users can be managed only from the master entity (same rule as user/card.php),
+// and the passkeys of a superadmin can be removed only by a superadmin (same rule as the deletion in user/card.php)
+if (isModEnabled('multicompany') && $user->id != $id && !empty($user->entity)
+	&& ((getDolGlobalString('MULTICOMPANY_TRANSVERSE_MODE') && $conf->entity > 1) || (!empty($object->admin) && empty($object->entity)))) {
+	$permissiontoeditpasswordandsee = false;
+}
 // A user to whom the security setup imposes a two-factor authentication can add a passkey instead of a TOTP,
 // even without the permission to change his password (same rule than user/credentials.php)
 require_once DOL_DOCUMENT_ROOT.'/core/lib/security2.lib.php';

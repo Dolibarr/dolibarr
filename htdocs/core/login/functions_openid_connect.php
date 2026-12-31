@@ -176,7 +176,7 @@ function check_user_password_openid_connect($usertotest, $passwordtotest, $entit
 	} else {
 		$sql .= " WHERE login = '".$db->escape((string) $userinfo_content->$login_claim)."'";
 	}
-	$sql .= ' AND entity IN (0,'.(array_key_exists('dol_entity', $_SESSION) ? ((int) $_SESSION["dol_entity"]) : 1).')';
+	$sql .= ' AND entity IN (0,'.((int) $entity).')';
 
 	dol_syslog("functions_openid::check_user_password_openid", LOG_DEBUG);
 

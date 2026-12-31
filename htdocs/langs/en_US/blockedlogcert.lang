@@ -11,6 +11,7 @@ InvoiceGeneratedWithLNECertifiedPOSSystem=Invoice generated with a LNE certified
 InvoiceGeneratedWithLNECandidatePOSSystem=Invoice generated with a candidate for the LNE certified POS system
 FailedToGetRemoteObfuscationKeyReTryLater=Failed to get the remote obfuscation key. Maybe the server %s is not reachable. Please retry later.
 CantValidateEndOfChain=Validation of integrity of end of chain is not possible.
+logBLOCKEDLOGCERT_EXPORT=Export of certified immutable logs into a file
 # Labels of the setup parameters of the module BlockedLogCert
 BLOCKEDLOGCERT_REGISTRATION_NAME=Company name
 BLOCKEDLOGCERT_REGISTRATION_EMAIL=Company email

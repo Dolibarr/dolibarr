@@ -212,12 +212,17 @@ if ($mysoc->country_code == 'FR') {
 if (isALNERunningVersion()) {
 	$showblockedlogversion = 1;
 }
+// The page to check files integrity depends on the unalterable log module enabled
+$pathtofilecheck = '/blockedlog/admin/filecheck.php';
+if (isModEnabled('blockedlogcert')) {
+	$pathtofilecheck = '/blockedlogcert/admin/filecheck.php';
+}
 if ($showblockedlogversion) {
 	print '<tr class="oddeven nohover">';
 	print '<td width="300">'.$langs->trans("VersionOfModule", $langs->transnoentitiesnoconv("BlockedLog")).'</td><td>';
 	print $versionbadge;
 
-	print ' &nbsp; <a href="'.DOL_URL_ROOT.'/blockedlog/admin/filecheck.php">'.img_picto('', 'url', 'class="pictofixedwidth"').$langs->trans("FileCheck").'</a>';
+	print ' &nbsp; <a href="'.DOL_URL_ROOT.$pathtofilecheck.'">'.img_picto('', 'url', 'class="pictofixedwidth"').$langs->trans("FileCheck").'</a>';
 
 	print '</td>';
 	print '</tr>';
@@ -619,7 +624,7 @@ if (!isModEnabled('multicompany')) {
 } else {
 	// If multicompany mode, superadmin (user->entity=0) can see everything, admin are limited to their entities.
 	if ($user->entity) {
-		$sql .= " WHERE entity IN (".$db->sanitize($user->entity.",".((int) $conf->entity)).")";
+		$sql .= " WHERE entity = ".((int) $conf->entity);
 	}
 }
 $sql .= " ORDER BY entity, name ASC";

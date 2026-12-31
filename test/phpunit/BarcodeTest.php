@@ -77,7 +77,7 @@ class BarcodeTest extends CommonClassTest
 
 		$string_zatca = $tmpinvoice->buildZATCAQRString();
 
-		$this->assertEquals($string_zatca, "ARBTcGVjaW1lbiBjb21wYW55AgkxMjM0NTY3ODkDFDIwMjAtMDEtMDFUMDk6MzQ6NTZaBAMxMjAFAjIw");
+		$this->assertEquals("ARBTcGVjaW1lbiBjb21wYW55AgkxMjM0NTY3ODkDFDIwMjAtMDEtMDFUMDk6MzQ6NTZaBAMxMjAFAjIw", $string_zatca);
 
 		return 1;
 	}

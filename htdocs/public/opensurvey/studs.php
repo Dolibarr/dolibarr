@@ -79,7 +79,12 @@ if (!isModEnabled('opensurvey')) {
 
 $nbcolonnes = substr_count($object->sujet, ',') + 1;
 
-$listofvoters = explode(',', $_SESSION["savevoter"] ?? '');
+// List of voter names saved into the session. Names are stored as an array and not as a
+// comma separated string, so a name can not contain the separator and be confused with another voter.
+if (!isset($_SESSION["savevoters"]) || !is_array($_SESSION["savevoters"])) {
+	$_SESSION["savevoters"] = array();
+}
+$listofvoters = $_SESSION["savevoters"];
 
 $error = 0;
 
@@ -215,8 +220,8 @@ if (GETPOST("boutonp") || GETPOST("boutonp.x") || GETPOST("boutonp_x")) {		// bo
 
 			if ($resql) {
 				// Add voter to session
-				$_SESSION["savevoter"] = $nom.','.(empty($_SESSION["savevoter"]) ? '' : $_SESSION["savevoter"]); // Save voter
-				$listofvoters = explode(',', $_SESSION["savevoter"]);
+				$_SESSION["savevoters"][] = $nom; // Save voter name as an array entry, so it can not be confused with another voter
+				$listofvoters = $_SESSION["savevoters"];
 
 				if ($object->mailsonde) {
 					if ($object->fk_user_creat) {

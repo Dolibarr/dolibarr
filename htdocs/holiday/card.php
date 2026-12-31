@@ -130,11 +130,14 @@ if (GETPOST('attribute', 'aZ09') && isset($extrafields->attributes[$object->tabl
 }
 
 $candelete = 0;
-if ($user->hasRight('holiday', 'delete')) {
-	$candelete = 1;
-}
-if (($object->status == Holiday::STATUS_DRAFT || $object->status == Holiday::STATUS_CANCELED || $object->status == Holiday::STATUS_REFUSED) && $user->hasRight('holiday', 'write') && in_array($object->fk_user, $childids)) {
-	$candelete = 1;
+// Deletion is allowed only for a leave request that is draft, canceled or refused, whatever the permission is
+if (in_array($object->status, array(Holiday::STATUS_DRAFT, Holiday::STATUS_CANCELED, Holiday::STATUS_REFUSED))) {
+	if ($user->hasRight('holiday', 'delete')) {
+		$candelete = 1;
+	}
+	if ($user->hasRight('holiday', 'write') && in_array($object->fk_user, $childids)) {
+		$candelete = 1;
+	}
 }
 
 // Protection if external user
@@ -485,9 +488,11 @@ if (empty($reshook)) {
 				$action = '';
 			}
 		} else {
-			$error++;
-			setEventMessages($langs->trans('BadStatusOfObject'), null, 'errors');
-			$action = '';
+			// Status does not allow deletion, we return to the leave request card with the error message
+			setEventMessages($langs->trans('ErrorLeaveRequestMustBeDraftCanceledOrRefusedToBeDeleted', $object->ref), null, 'errors');
+			$db->rollback();
+			header('Location: '.$_SERVER["PHP_SELF"].'?id='.$object->id);
+			exit;
 		}
 
 		if (!$error) {
@@ -500,7 +505,7 @@ if (empty($reshook)) {
 	}
 
 	// Action validate (+ send email for approval to the expected approver)
-	if ($action == 'confirm_send') {	// Test on permission done later
+	if ($action == 'confirm_send' && $confirm == 'yes') {	// Test on permission done later
 		$object->fetch($id);
 
 		// If draft and owner of leave
@@ -655,7 +660,7 @@ if (empty($reshook)) {
 	}
 
 	// Approve leave request
-	if ($action == 'confirm_valid' && $permissiontoapprove) {
+	if ($action == 'confirm_valid' && $confirm == 'yes' && $permissiontoapprove) {
 		$object->fetch($id);
 
 		// If status is waiting approval and approver is also user
@@ -1457,7 +1462,7 @@ if ((empty($id) && empty($ref)) || $action == 'create' || $action == 'add') {
 				if ($object->status == Holiday::STATUS_REFUSED) {
 					print '<tr>';
 					print '<td>'.$langs->trans('DetailRefusCP').'</td>';
-					print '<td>'.$object->detail_refuse.'</td>';
+					print '<td>'.dolPrintLabel($object->detail_refuse).'</td>';
 					print '</tr>';
 				}
 
@@ -1678,6 +1683,10 @@ if ((empty($id) && empty($ref)) || $action == 'create' || $action == 'add') {
 					}
 					if ($candelete) {	// If draft or canceled or refused
 						print '<a href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&action=delete&token='.newToken().'" class="butActionDelete">'.$langs->trans("DeleteCP").'</a>';
+					} elseif ($user->hasRight('holiday', 'delete')) {
+						// Button disabled with an ajax tooltip explaining why, content depends on the status
+						$deletebuttonparams = array('id' => $object->id, 'objecttype' => $object->element, 'option' => 'delete');
+						print '<a href="#" class="classforajaxtooltip butActionRefused" data-params="'.dol_escape_htmltag(json_encode($deletebuttonparams)).'" title="">'.$langs->trans("DeleteCP").'</a>';
 					}
 
 					print '</div>';

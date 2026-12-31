@@ -229,6 +229,18 @@ if ($paycode) {
 }
 
 $invoice = new Facture($db);
+if (defined('INCLUDE_PHONEPAGE_FROM_PUBLIC_PAGE')) {
+	// Public auto order flow: bind the anonymous session to a single place and
+	// ignore any invoice id provided by the visitor (there is no object
+	// authorization on a public page, so the invoice is always the draft of
+	// the session place, never a record chosen by the caller)
+	if (!isset($_SESSION['takepos_public_place']) || $_SESSION['takepos_public_place'] === '') {
+		$_SESSION['takepos_public_place'] = $place;
+	} else {
+		$place = $_SESSION['takepos_public_place'];
+	}
+	$invoiceid = 0;
+}
 if ($invoiceid > 0) {
 	$ret = $invoice->fetch($invoiceid);
 } else {
@@ -288,6 +300,23 @@ $clonebatch = GETPOSTINT('clonebatch');
 if (in_array($action, array('deleteline', 'updateqty', 'updateprice', 'updatereduction', 'update_reduction_global')) && !$user->hasRight('takepos', 'editlines')) {
 	dol_htmloutput_errors($langs->trans("NotEnoughPermissions", "TakePos"), array(), 1);
 	$action = '';
+}
+
+// A line already sent to an order printer can be deleted only with the "edit ordered lines" permission,
+// like updateqty and updateprice. A line sent is flagged with special_code = 4.
+if ($action == 'deleteline' && $placeid > 0 && !defined('INCLUDE_PHONEPAGE_FROM_PUBLIC_PAGE') && !$user->hasRight('takepos', 'editorderedlines')) {
+	$lineidtodelete = $idline;
+	if ($lineidtodelete <= 0) {	// No line selected: the last line of the invoice is deleted
+		foreach ($invoice->lines as $line) {
+			$lineidtodelete = max($lineidtodelete, (int) $line->id);
+		}
+	}
+	foreach ($invoice->lines as $line) {
+		if ($line->id == $lineidtodelete && $line->special_code == "4") {
+			dol_htmloutput_errors($langs->trans("NotEnoughPermissions", "TakePos").' - No permission to deleteline', array(), 1);
+			$action = '';
+		}
+	}
 }
 
 
@@ -1703,7 +1732,7 @@ if (empty($reshook)) {
 					$sectionwithinvoicelink .= ' <button id="buttonprint" type="button" onclick="PrintByESCPOS('.$placeid.')" title="'.dolPrintHTMLForAttribute($langs->trans("SentToPrinter").' '.$nameOfPrinter).'">'.$langs->trans('PrintTicket').'</button>';
 				} else {
 					// Button Print Receipt on browser
-					$sectionwithinvoicelink .= ' <button id="buttonprint" type="button" onclick="PrintByBrowser('.$placeid.')">'.$langs->trans('PrintTicket').'</button>';
+					$sectionwithinvoicelink .= ' <button id="buttonprint" type="button" onclick="PrintByBrowser('.$placeid.')" title="'.dolPrintHTMLForAttribute($langs->trans('PrintWithBrowser')).'">'.$langs->trans('PrintTicket').'</button>';
 
 					// Additional buttons
 					if ($customprinttemplateallowed && getDolGlobalString('TAKEPOS_PRINT_WITHOUT_DETAILS')) {
@@ -1885,10 +1914,15 @@ function PrintBox(id, action) {
 	return true;
 }
 
-/* Open the popup of the receipt to allow printing */
+/* Print the receipt with the native app bridge or open the browser popup */
 function PrintByBrowser(id, gift) {
 	console.log("Call PrintByBrowser() to generate the receipt.");
-	$.colorbox({href:"receipt.php?facid="+id+"&gift="+gift, width:"40%", height:"90%", transition:"none", iframe:"true", title:<?php echo "'".dol_escape_js($langs->trans("PrintTicket"))."'" ; ?>});
+	var receiptUrl = "receipt.php?facid="+id+"&gift="+gift;
+	if (typeof window.HTMLOUT !== "undefined" && typeof window.HTMLOUT.printReceipt !== "undefined") {
+		window.HTMLOUT.printReceipt(receiptUrl);
+	} else {
+		$.colorbox({href:receiptUrl, width:"40%", height:"90%", transition:"none", iframe:"true", title:<?php echo "'".dol_escape_js($langs->trans("PrintTicket"))."'" ; ?>});
+	}
 	return true;
 }
 
