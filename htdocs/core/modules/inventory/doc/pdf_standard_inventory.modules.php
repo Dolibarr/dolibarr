@@ -524,8 +524,7 @@ class pdf_standard_inventory extends ModelePDFInventory
 			$posy += 4;
 			$pdf->SetXY($posx, $posy);
 			$pdf->SetTextColor(0, 0, 60);
-			$dateinventory = is_numeric($object->date_inventory) ? (int) $object->date_inventory : $this->db->jdate($object->date_inventory); // fetch() already returns a timestamp
-			$pdf->MultiCell(100, 3, $outputlangs->transnoentities("Date")." : ".dol_print_date($dateinventory, "day", false, $outputlangs, true), '', 'R');
+			$pdf->MultiCell(100, 3, $outputlangs->transnoentities("Date")." : ".dol_print_date($this->db->jdate($object->date_inventory), "day", false, $outputlangs, true), '', 'R');
 		}
 		if (!$isspecimen && !empty($object->title)) {
 			$posy += 4;

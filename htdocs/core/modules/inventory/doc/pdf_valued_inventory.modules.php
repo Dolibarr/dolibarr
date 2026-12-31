@@ -21,17 +21,15 @@
  *	\brief      File of class to build the valued inventory PDF (stock value for the accountant)
  */
 
+require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/modules/inventory/doc/pdf_standard_inventory.modules.php';
 
 
 /**
  *	Class to build inventory documents with model valued_inventory.
  *
- *	One line per counted product with its quantity, its unit value (weighted average cost) and its total value,
- *	and the totals (number of products, quantity, value) at the top of the first page and at the end.
- *	Quantity of a line: counted quantity; when a line was not counted, its stock, which recording keeps unchanged.
- *	Unit value: cost entered on the inventory line, else the expected cost stored on the line, else the current
- *	weighted average cost of the product. Lines with a quantity of zero are not listed (they are worth nothing).
+ *	Quantity: the counted one, else the stock of the line. Lines at zero are not listed.
+ *	Unit value: cost of the inventory line, else its expected cost, else the weighted average cost of the product.
  */
 class pdf_valued_inventory extends pdf_standard_inventory
 {
@@ -111,7 +109,7 @@ class pdf_valued_inventory extends pdf_standard_inventory
 			$file = $dir.'/'.$objectref.'.pdf';
 		}
 
-		if (!file_exists($dir)) {
+		if (!dol_is_dir($dir)) {
 			if (dol_mkdir($dir) < 0) {
 				$this->error = $langs->transnoentities("ErrorCanNotCreateDir", $dir);
 				return 0;
@@ -124,6 +122,7 @@ class pdf_valued_inventory extends pdf_standard_inventory
 		if ($isspecimen) {
 			for ($i = 1; $i <= 5; $i++) {
 				$line = new stdClass();
+				$line->fk_product = $i;
 				$line->product_ref = 'PROD'.sprintf('%04d', $i);
 				$line->product_label = 'Product '.$i;
 				$line->warehouse_ref = 'WH-A';
@@ -135,7 +134,7 @@ class pdf_valued_inventory extends pdf_standard_inventory
 			$recorded = false;
 		} else {
 			$recorded = ((int) $object->status >= Inventory::STATUS_RECORDED);
-			$sql = "SELECT id.qty_stock, id.qty_view, id.qty_regulated, id.batch, id.pmp_real, id.pmp_expected,";
+			$sql = "SELECT id.fk_product, id.qty_stock, id.qty_view, id.qty_regulated, id.batch, id.pmp_real, id.pmp_expected,";
 			$sql .= " p.ref as product_ref, p.label as product_label, p.pmp as product_pmp, e.ref as warehouse_ref";
 			$sql .= " FROM ".MAIN_DB_PREFIX."inventorydet as id";
 			$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."product as p ON p.rowid = id.fk_product";
@@ -168,6 +167,7 @@ class pdf_valued_inventory extends pdf_standard_inventory
 					$unitvalue = (float) $obj->product_pmp;
 				}
 				$line = new stdClass();
+				$line->fk_product = (int) $obj->fk_product;
 				$line->product_ref = (string) $obj->product_ref;
 				$line->product_label = dol_string_nohtmltag((string) $obj->product_label, 1);
 				$line->warehouse_ref = (string) $obj->warehouse_ref;
@@ -182,15 +182,19 @@ class pdf_valued_inventory extends pdf_standard_inventory
 		$nblines = count($lines);
 		$totalqty = 0;
 		$totalvalue = 0;
-		$nbnovalue = 0;
+		$products = array();	// A product can have several lines (warehouses, batches)
+		$productsnovalue = array();
 		foreach ($lines as $line) {
 			$line->totalvalue = (float) price2num($line->qty * $line->unitvalue, 'MT');
 			$totalqty += $line->qty;
 			$totalvalue += $line->totalvalue;
+			$products[$line->fk_product] = 1;
 			if ($line->unitvalue == 0) {
-				$nbnovalue++;
+				$productsnovalue[$line->fk_product] = 1;
 			}
 		}
+		$nbproducts = count($products);
+		$nbnovalue = count($productsnovalue);
 
 		// Create pdf instance
 		$pdf = pdf_getInstance($this->format);
@@ -235,7 +239,7 @@ class pdf_valued_inventory extends pdf_standard_inventory
 		// First page: head, then the totals
 		$pdf->AddPage();
 		$this->pageHead($pdf, $object, 1, $outputlangs, $recorded, $isspecimen);
-		$tab_top = $this->summaryBlock($pdf, $this->marge_haute + 30, $outputlangs, $nblines, $totalqty, $totalvalue, $nbzero, $nbnovalue);
+		$tab_top = $this->summaryBlock($pdf, $this->marge_haute + 30, $outputlangs, $nbproducts, $totalqty, $totalvalue, $nbzero, $nbnovalue);
 		$tab_top_newpage = 10;
 
 		$this->tableHeaderValued($pdf, $tab_top, $outputlangs);
@@ -284,7 +288,7 @@ class pdf_valued_inventory extends pdf_standard_inventory
 		$pdf->line($this->marge_gauche, $curY, $this->page_largeur - $this->marge_droite, $curY);
 		$pdf->SetFont('', 'B', $default_font_size - 1);
 		$pdf->SetXY($this->posxproduct, $curY + 1);
-		$pdf->MultiCell($this->posxqty - $this->posxproduct - 1, 4, $outputlangs->transnoentities("Total").' ('.$nblines.' '.$outputlangs->transnoentities("Products").')', 0, 'L');
+		$pdf->MultiCell($this->posxqty - $this->posxproduct - 1, 4, $outputlangs->transnoentities("Total").' ('.$nbproducts.' '.$outputlangs->transnoentities("Products").')', 0, 'L');
 		$pdf->SetXY($this->posxqty, $curY + 1);
 		$pdf->MultiCell($this->posxunitvalue - $this->posxqty - 1, 4, price2num($totalqty, 'MS'), 0, 'R');
 		$pdf->SetXY($this->posxunitvalue, $curY + 1);
@@ -323,21 +327,21 @@ class pdf_valued_inventory extends pdf_standard_inventory
 	 *  @param	TCPDF|TCPDI	$pdf			Object PDF
 	 *  @param	float		$posy			Top position of the block
 	 *  @param	Translate	$outputlangs	Langs object
-	 *  @param	int			$nblines		Number of products listed
+	 *  @param	int			$nbproducts		Number of products listed
 	 *  @param	float		$totalqty		Total quantity
 	 *  @param	float		$totalvalue		Total value
 	 *  @param	int			$nbzero			Number of lines at zero, not listed
 	 *  @param	int			$nbnovalue		Number of products without unit value
 	 *  @return	float						Position under the block
 	 */
-	protected function summaryBlock(&$pdf, $posy, $outputlangs, $nblines, $totalqty, $totalvalue, $nbzero, $nbnovalue)
+	protected function summaryBlock(&$pdf, $posy, $outputlangs, $nbproducts, $totalqty, $totalvalue, $nbzero, $nbnovalue)
 	{
 		global $conf;
 
 		$default_font_size = pdf_getPDFFontSize($outputlangs);
 		$width = ($this->page_largeur - $this->marge_gauche - $this->marge_droite) / 3;
 		$boxes = array(
-			array($outputlangs->transnoentities("Products"), (string) $nblines),
+			array($outputlangs->transnoentities("Products"), (string) $nbproducts),
 			array($outputlangs->transnoentities("TotalQuantity"), price2num($totalqty, 'MS')),
 			array($outputlangs->transnoentities("TotalValue"), price(price2num($totalvalue, 'MT'), 0, $outputlangs, 1, -1, -1, $conf->currency)),
 		);
