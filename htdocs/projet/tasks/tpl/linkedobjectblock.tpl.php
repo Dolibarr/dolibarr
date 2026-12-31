@@ -34,21 +34,21 @@ if (empty($conf) || !is_object($conf)) {
 global $user;
 global $noMoreLinkedObjectBlockAfter;
 
-$langs = $GLOBALS['langs'];
 '@phan-var-force Translate $langs';
+'@phan-var-force CommonObject $object';
 /**
  * @var Translate $langs
  * @var CommonObject $object
  */
-$linkedObjectBlock = $GLOBALS['linkedObjectBlock'];
 // Note - at this time there does not seem to be a list of linked objects
-'@phan-var-force CommonObject[] $linkedObjectBlock';
+'@phan-var-force Task[] $linkedObjectBlock';
 /** @var Task[] $linkedObjectBlock */
 
 // Load translation files required by the page
 $langs->load("projects");
 
 $linkedObjectBlock = dol_sort_array($linkedObjectBlock, 'date,ref', 'desc', 0, 0, 1);
+'@phan-var-force Task[] $linkedObjectBlock';
 /** @var Task[] $linkedObjectBlock */
 
 $total = 0;
@@ -63,7 +63,7 @@ foreach ($linkedObjectBlock as $key => $objectlink) {
 	<tr class="<?php echo $trclass; ?>">
 		<td class="linkedcol-element tdoverflowmax125">
 		<?php if (!empty($showImportButton) && getDolGlobalInt('MAIN_ENABLE_IMPORT_LINKED_OBJECT_LINES')) {
-			print '<a class="objectlinked_importbtn" href="'.$objectlink->getNomUrl(0, '', 0, 1).'&action=selectlines&token='.newToken().'"  data-element="'.$objectlink->element.'"  data-id="'.$objectlink->id.'"  > <i class="fa fa-indent"></i> </a>';
+			print '<a class="objectlinked_importbtn" href="'.$objectlink->getNomUrl(0, '', '0', 1).'&action=selectlines&token='.newToken().'"  data-element="'.$objectlink->element.'"  data-id="'.$objectlink->id.'"  > <i class="fa fa-indent"></i> </a>';
 		} ?>
 		<?php echo $langs->trans("Task"); ?>
 		</td>

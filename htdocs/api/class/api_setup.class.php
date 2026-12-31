@@ -1198,8 +1198,8 @@ class Setup extends DolibarrApi
 		$sql .= " WHERE t.entity IN (".getEntity('c_hrm_public_holiday').")";
 		$sql .= " AND t.active = ".((int) $active);
 		if ($fk_country) {
-			$sql .= " AND (t.fk_country = ".((int) $fk_country);
-			$sql .= " OR t.fk_country is null)";
+			// Public holidays common to all countries are stored with fk_country 0 (or NULL), like in date.lib.php
+			$sql .= " AND (t.fk_country IS NULL OR t.fk_country IN (0, ".((int) $fk_country)."))";
 		}
 		// Add sql filters
 		if ($sqlfilters) {
