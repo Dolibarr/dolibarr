@@ -449,11 +449,12 @@ if ($id > 0 || !empty($ref)) {
 		// The project extrafields belong to the project: their edit link and edit form must target the
 		// project card (projet/card.php), where the edit_extras/update_extras actions are handled, and not
 		// the current task page where the id parameter is the task id (see issue #42376).
-		$forcefieldid = 'id';
-		$forceobjectid = $projectstatic->id;
-		$forcephpself = DOL_URL_ROOT . '/projet/card.php';
+		// Like in core/ajax/objectline.php, PHP_SELF is temporary replaced so the links built by the
+		// template point to the page that can handle the actions.
+		$savphpself = $_SERVER['PHP_SELF'];
+		$_SERVER['PHP_SELF'] = DOL_URL_ROOT . '/projet/card.php';
 		include DOL_DOCUMENT_ROOT . '/core/tpl/extrafields_view.tpl.php';
-		unset($forcefieldid, $forceobjectid, $forcephpself);
+		$_SERVER['PHP_SELF'] = $savphpself;
 		$object = $savobject;
 
 		print '</table>';

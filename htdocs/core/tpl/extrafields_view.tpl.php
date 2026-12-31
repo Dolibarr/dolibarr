@@ -33,7 +33,6 @@
  * @var int 	$cols		@deprecated 	Add this information into $parameters['cols']
  * @var string	$forcefieldid
  * @var string	$forceobjectid
- * @var string	$forcephpself		Base url to use for the edit link and the edit form instead of the current page (keep empty to use the current page)
  * @var string	$moreparam		More parameters to add to the edit link/form url (must start with '&')
  */
 '@phan-var-force array<string,mixed>	$parameters';
@@ -270,7 +269,7 @@ if (empty($reshook) && !empty($object->table_element) && isset($extrafields->att
 						});
 					</script>';
 				}
-				print '<a class="reposition editfielda" href="'.(empty($forcephpself) ? $_SERVER['PHP_SELF'] : $forcephpself).'?'.$fieldid.'='.$valueid.'&action=edit_extras&token='.newToken().'&attribute='.$tmpkeyextra.'&ignorecollapsesetup=1'.(empty($moreparam) ? '' : $moreparam).'">'.img_edit().'</a>';
+				print '<a class="reposition editfielda" href="'.$_SERVER['PHP_SELF'].'?'.$fieldid.'='.$valueid.'&action=edit_extras&token='.newToken().'&attribute='.$tmpkeyextra.'&ignorecollapsesetup=1'.(empty($moreparam) ? '' : $moreparam).'">'.img_edit().'</a>';
 				print'</td>';
 			}
 			print '</tr></table>';
@@ -309,7 +308,7 @@ if (empty($reshook) && !empty($object->table_element) && isset($extrafields->att
 				if ($object->table_element == 'societe') {
 					$fieldid = 'socid';
 				}
-				print '<form enctype="multipart/form-data" action="'.(empty($forcephpself) ? $_SERVER["PHP_SELF"] : $forcephpself) . '?' . $fieldid . '=' . $valueid . (empty($moreparam) ? '' : $moreparam) . '" method="post" name="formextra">';
+				print '<form enctype="multipart/form-data" action="'.$_SERVER["PHP_SELF"] . '?' . $fieldid . '=' . $valueid . (empty($moreparam) ? '' : $moreparam) . '" method="post" name="formextra">';
 				print '<input type="hidden" name="action" value="update_extras">';
 				print '<input type="hidden" name="attribute" value="'.$tmpkeyextra.'">';
 				print '<input type="hidden" name="token" value="'.newToken().'">';
