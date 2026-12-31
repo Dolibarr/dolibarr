@@ -410,7 +410,7 @@ class DiscountTest extends CommonClassTest
 				$invoice->type = 0;		// Standard invoice
 				$invoice->date = dol_now();
 				$invoiceids[$i] = $invoice->create($user);
-				$this->assertGreaterThan(0, $invoiceids[$i], $invoice->error);
+				$this->assertGreaterThan(0, $invoiceids[$i], (string) $invoice->error);
 			}
 
 			$discount = new DiscountAbsolute($db);
@@ -423,7 +423,7 @@ class DiscountTest extends CommonClassTest
 			$discount->tva_tx = 20;
 			$discount->description = 'DiscountTest';
 			$discountid = $discount->create($user);
-			$this->assertGreaterThan(0, $discountid, $discount->error);
+			$this->assertGreaterThan(0, $discountid, (string) $discount->error);
 
 			// Two users load the discount while it is still available
 			$discount1 = new DiscountAbsolute($db);
@@ -431,7 +431,7 @@ class DiscountTest extends CommonClassTest
 			$discount2 = new DiscountAbsolute($db);
 			$discount2->fetch($discountid);
 
-			$this->assertGreaterThan(0, $discount1->link_to_invoice(0, $invoiceids[1]), $discount1->error);
+			$this->assertGreaterThan(0, $discount1->link_to_invoice(0, $invoiceids[1]), (string) $discount1->error);
 			$this->assertGreaterThan(0, $discount1->link_to_invoice(0, $invoiceids[1]), 'Same link again must be accepted');
 			$this->assertLessThan(0, $discount2->link_to_invoice(0, $invoiceids[2]), 'Discount used twice, type '.$type);
 
@@ -441,8 +441,8 @@ class DiscountTest extends CommonClassTest
 			$this->assertEquals($invoiceids[1], $usedon);
 
 			// Once released, it can be used on the other invoice
-			$this->assertGreaterThan(0, $discount3->unlink_invoice(), $discount3->error);
-			$this->assertGreaterThan(0, $discount2->link_to_invoice(0, $invoiceids[2]), $discount2->error);
+			$this->assertGreaterThan(0, $discount3->unlink_invoice(), (string) $discount3->error);
+			$this->assertGreaterThan(0, $discount2->link_to_invoice(0, $invoiceids[2]), (string) $discount2->error);
 		}
 	}
 }
