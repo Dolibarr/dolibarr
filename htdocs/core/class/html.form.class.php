@@ -8290,7 +8290,7 @@ class Form
 	 */
 	public function getMulticurrencyCreditsInfo($socid, $discount_type = 0, $filter = '')
 	{
-		global $langs;
+		global $conf, $langs;
 
 		if (!getDolGlobalInt('MULTICURRENCY_PAYMENT_USE_REAL_AMOUNTS') || !isModEnabled('multicurrency')) {
 			return '';
@@ -8298,7 +8298,8 @@ class Form
 
 		$sql = "SELECT multicurrency_code, SUM(multicurrency_amount_ttc) as mc_total, MIN(multicurrency_tx) as mintx, MAX(multicurrency_tx) as maxtx";
 		$sql .= " FROM ".MAIN_DB_PREFIX."societe_remise_except";
-		$sql .= " WHERE fk_soc = ".((int) $socid);
+		$sql .= " WHERE entity = ".((int) $conf->entity);
+		$sql .= " AND fk_soc = ".((int) $socid);
 		$sql .= " AND discount_type = ".((int) $discount_type);
 		if (!empty($discount_type)) {
 			$sql .= " AND fk_invoice_supplier IS NULL AND fk_invoice_supplier_line IS NULL";

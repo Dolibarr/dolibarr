@@ -1005,6 +1005,26 @@ class FormTest extends CommonClassTest
 			$this->assertSame('', $form->getMulticurrencyCreditsInfo($socid, $case[0]), 'Without the option, case '.$index);
 		}
 
+		// A credit of another entity is not counted, as in DiscountAbsolute::getAvailableDiscounts()
+		$conf->global->MULTICURRENCY_PAYMENT_USE_REAL_AMOUNTS = 1;
+		$saventity = $conf->entity;
+		$conf->entity = $saventity + 1;
+		$discount = new DiscountAbsolute($db);
+		$discount->socid = $socid;
+		$discount->discount_type = DiscountAbsolute::TYPE_CUSTOMER;
+		$discount->description = 'Credit of another entity';
+		$discount->amount_ht = 100;
+		$discount->amount_tva = 0;
+		$discount->amount_ttc = 100;
+		$discount->multicurrency_code = 'USD';
+		$discount->multicurrency_tx = 1.5;
+		$discount->multicurrency_amount_ht = 150;
+		$discount->multicurrency_amount_ttc = 150;
+		$result = $discount->create($user);
+		$conf->entity = $saventity;
+		$this->assertGreaterThan(0, $result, (string) $discount->error);
+		$this->assertStringContainsString(price(525, 0, $langs, 1, -1, -1, 'USD'), $form->getMulticurrencyCreditsInfo($socid), 'With a credit of another entity');
+
 		// The filter given by the caller is applied
 		$conf->global->MULTICURRENCY_PAYMENT_USE_REAL_AMOUNTS = 1;
 		$this->assertStringContainsString(price(150, 0, $langs, 1, -1, -1, 'USD'), $form->getMulticurrencyCreditsInfo($socid, DiscountAbsolute::TYPE_CUSTOMER, "description = 'Credit 3'"), 'With a filter');
