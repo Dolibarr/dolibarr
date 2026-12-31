@@ -90,6 +90,13 @@ if (isModEnabled('takepos')) {
 }
 // TODO Add hook here to allow other POS to add themself
 
+$blockedlogtable = '';
+if (isModEnabled('blockedlogcert')) {
+	$blockedlogtable = 'blockedlogcert';
+} elseif (isModEnabled('blockedlog')) {
+	$blockedlogtable = 'blockedlog';
+}
+
 $object = new CashControl($db);
 $extrafields = new ExtraFields($db);
 
@@ -216,8 +223,8 @@ if ($action == "start" && $permissiontoadd) {
 		$action = 'create';
 		$error++;
 	}
-	if (GETPOST('posnumber', 'alpha') == '') {
-		setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("CashDesk")), null, 'errors');
+	if (GETPOSTINT('posnumber') <= 0) {
+		setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("Terminal")), null, 'warnings');
 		$action = 'create';
 		$error++;
 	}
@@ -309,21 +316,22 @@ if ($action == "valid" && $permissiontoadd) {	// validate = close
 
 	//$dates = $datestart;
 	$datee = $dateend;
+
 	$datefilter = 'p.datep';
 	$datefiltertz = 'tzserver';		// Dates of llx_paiement are stored in the time zone of the server
 	$modulesourcefilter = 'f.module_source';
 	$amountfield = 'pf.amount';
 	$possource = 'f.pos_source';
 	$fieldentity = 'p.entity';
-	$joinleft = 'LEFT ';
-	if (isALNERunningVersion() && $mysoc->country_code == 'FR') {
-		$datefilter = 'bl.date_creation';	// By using this as a filter, it is like the LEFT JOIN is an INNER JOIN
-		$datefiltertz = 'gmt';			// Dates of llx_blockedlog are stored in UTC
+	$paymenttypefield = 'cp.code';
+	if ($blockedlogtable) {
+		$datefilter = 'bl.date_creation';
+		$datefiltertz = 'gmt';
 		$modulesourcefilter = 'bl.module_source';
 		$amountfield = 'bl.amounts';
 		$possource = 'bl.pos_source';
 		$fieldentity = 'bl.entity';
-		$joinleft = '';
+		$paymenttypefield = 'bl.type_code';
 	}
 
 	$lifetimeamount = array();
@@ -339,26 +347,30 @@ if ($action == "valid" && $permissiontoadd) {	// validate = close
 		$sql .= " b.fk_account as bankid,";
 		$sql .= " bl.signature"; */
 		$sql = "SELECT SUM(".$db->sanitize($amountfield).") as total, COUNT(*) as nb";
-		$sql .= " FROM ".MAIN_DB_PREFIX."paiement_facture as pf, ".MAIN_DB_PREFIX."facture as f,";
-		$sql .= " ".MAIN_DB_PREFIX."paiement as p";
-		$sql .= " ".$db->sanitize($joinleft)." JOIN ".MAIN_DB_PREFIX."blockedlog as bl ON bl.action = 'PAYMENT_CUSTOMER_CREATE'";
-		$sql .= " AND bl.element = 'payment' AND bl.fk_object = p.rowid AND bl.entity = ".((int) $conf->entity).",";
-		$sql .= " ".MAIN_DB_PREFIX."c_paiement as cp";
-		$sql .= " WHERE pf.fk_facture = f.rowid AND p.rowid = pf.fk_paiement AND cp.id = p.fk_paiement";
+		if ($blockedlogtable) {
+			$sql .= " FROM ".MAIN_DB_PREFIX.$db->sanitize($blockedlogtable)." as bl";
+			$sql .= " WHERE bl.action = 'PAYMENT_CUSTOMER_CREATE'";
+			$sql .= " AND bl.element = 'payment'";
+		} else {
+			$sql .= " FROM ".MAIN_DB_PREFIX."paiement_facture as pf, ".MAIN_DB_PREFIX."facture as f,";
+			$sql .= " ".MAIN_DB_PREFIX."paiement as p, ".MAIN_DB_PREFIX."c_paiement as cp";
+			$sql .= " WHERE pf.fk_facture = f.rowid AND p.rowid = pf.fk_paiement AND cp.id = p.fk_paiement";
+		}
 		$sql .= " AND ".$db->sanitize($modulesourcefilter)." = '".$db->escape($posmodule)."'";
 		$sql .= " AND ".$db->sanitize($possource)." = '".$db->escape($terminalid)."'";
 		$sql .= " AND ".$db->sanitize($fieldentity)." = ".((int) $conf->entity); // Never share entities for features related to accountancy
 		$sql .= " AND ".$db->sanitize($datefilter)." <= '".$db->idate((int) $datee, $datefiltertz)."'";
 		if ($key == 'cash') {
-			$sql .= " AND cp.code = 'LIQ'";
+			$paymentcode = 'LIQ';
 		} elseif ($key == 'cheque') {
-			$sql .= " AND cp.code = 'CHQ'";
+			$paymentcode = 'CHQ';
 		} elseif ($key == 'card') {
-			$sql .= " AND cp.code = 'CB'";
+			$paymentcode = 'CB';
 		} else {
 			dol_print_error(null, 'Value for key = '.$key.' not supported');
 			exit;
 		}
+		$sql .= " AND ".$db->sanitize($paymenttypefield)." = '".$db->escape($paymentcode)."'";
 		//print $sql."<br>\n";
 
 		$resql = $db->query($sql);
@@ -386,22 +398,41 @@ if ($action == "valid" && $permissiontoadd) {	// validate = close
 
 
 	// Get the date of first record for the lifetime calculation
-	$sql = "SELECT action, module_source, object_format, date_creation";
-	$sql .= " FROM ".MAIN_DB_PREFIX."blockedlog";
-	$sql .= " WHERE entity = ".((int) $conf->entity);
-	$sql .= " AND action IN ('PAYMENT_CUSTOMER_CREATE')";	// Only this event
-	$sql .= " AND module_source = '".$db->escape($posmodule)."'";
-	//$sql .= " AND pos_source = '".$db->escape($terminalid)."'";
-	$sql .= $db->order("date_creation", "ASC");
-	$sql .= $db->plimit(1);
-
 	$firstrecorddate = 0;
-	$resql = $db->query($sql);
-	if ($resql) {
-		$obj = $db->fetch_object($resql);
-		if ($obj) {
-			// Dates of llx_blockedlog are stored in UTC, except for the old format V1 that used the time zone of the server
-			$firstrecorddate = $db->jdate($obj->date_creation, ((empty($obj->object_format) || $obj->object_format == 'V1') ? 'tzserver' : 'gmt'));
+	if ($blockedlogtable) {
+		$sql = "SELECT action, module_source, object_format, date_creation";
+		$sql .= " FROM ".MAIN_DB_PREFIX.$db->sanitize($blockedlogtable);
+		$sql .= " WHERE entity = ".((int) $conf->entity);
+		$sql .= " AND action IN ('PAYMENT_CUSTOMER_CREATE')";	// Only this event
+		$sql .= " AND module_source = '".$db->escape($posmodule)."'";
+		//$sql .= " AND pos_source = '".$db->escape($terminalid)."'";
+		$sql .= " AND pos_source = '".$db->escape($terminalid)."'";
+		$sql .= $db->order("date_creation", "ASC");
+		$sql .= $db->plimit(1);
+
+		$resql = $db->query($sql);
+		if ($resql) {
+			$obj = $db->fetch_object($resql);
+			if ($obj) {
+				// Dates of llx_blockedlog are stored in UTC, except for the old format V1 that used the time zone of the server
+				$firstrecorddate = $db->jdate($obj->date_creation, ((empty($obj->object_format) || $obj->object_format == 'V1') ? 'tzserver' : 'gmt'));
+			}
+		}
+	} else {
+		$sql = "SELECT MIN(p.datep) as date_creation";
+		$sql .= " FROM ".MAIN_DB_PREFIX."paiement_facture as pf, ".MAIN_DB_PREFIX."facture as f, ".MAIN_DB_PREFIX."paiement as p";
+		$sql .= " WHERE pf.fk_facture = f.rowid AND p.rowid = pf.fk_paiement";
+		$sql .= " AND f.module_source = '".$db->escape($posmodule)."'";
+		$sql .= " AND f.pos_source = '".$db->escape($terminalid)."'";
+		$sql .= " AND p.entity = ".((int) $conf->entity);
+
+		$resql = $db->query($sql);
+		if ($resql) {
+			$obj = $db->fetch_object($resql);
+			if ($obj && $obj->date_creation) {
+				// Dates of llx_paiement are stored in the time zone of the server
+				$firstrecorddate = $db->jdate($obj->date_creation, 'tzserver');
+			}
 		}
 	}
 	if ($firstrecorddate) {
@@ -571,13 +602,17 @@ if ($action == "create" || $action == "start" || $action == 'close') {
 		$datefiltertz = 'tzserver';		// Dates of llx_paiement are stored in the time zone of the server
 		$modulesourcefilter = 'f.module_source';
 		$amountfield = 'pf.amount';
-		$joinleft = 'LEFT ';
-		if (isALNERunningVersion() && $mysoc->country_code == 'FR') {
-			$datefilter = 'bl.date_creation';	// By using this as a filter, it is like the LEFT JOIN is an INNER JOIN
-			$datefiltertz = 'gmt';			// Dates of llx_blockedlog are stored in UTC
+		$possource = 'f.pos_source';
+		$fieldentity = 'p.entity';
+		$paymenttypefield = 'cp.code';
+		if ($blockedlogtable) {
+			$datefilter = 'bl.date_creation';
+			$datefiltertz = 'gmt';
 			$modulesourcefilter = 'bl.module_source';
 			$amountfield = 'bl.amounts';
-			$joinleft = '';
+			$possource = 'bl.pos_source';
+			$fieldentity = 'bl.entity';
+			$paymenttypefield = 'bl.type_code';
 		}
 
 		// Calculate $theoricalamountforterminal at end of period
@@ -591,28 +626,33 @@ if ($action == "create" || $action == "start" || $action == 'close') {
 			$sql .= " b.fk_account as bankid,";
 			$sql .= " bl.signature"; */
 			$sql = "SELECT SUM(".$db->sanitize($amountfield).") as total, COUNT(*) as nb";
-			$sql .= " FROM ".MAIN_DB_PREFIX."paiement_facture as pf, ".MAIN_DB_PREFIX."facture as f,";
-			$sql .= " ".MAIN_DB_PREFIX."paiement as p";
-			//$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."blockedlog as bl ON bl.ref_object = p.ref AND bl.entity = ".((int) $conf->entity).",";
-			$sql .= " ".$db->sanitize($joinleft)." JOIN ".MAIN_DB_PREFIX."blockedlog as bl ON bl.action = 'PAYMENT_CUSTOMER_CREATE'";
-			$sql .= " AND bl.element = 'payment' AND bl.fk_object = p.rowid AND bl.entity = ".((int) $conf->entity).",";
-			//$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."bank as b ON p.fk_bank = b.rowid,";
-			$sql .= " ".MAIN_DB_PREFIX."c_paiement as cp";
-			$sql .= " WHERE pf.fk_facture = f.rowid AND p.rowid = pf.fk_paiement AND cp.id = p.fk_paiement";
+			if ($blockedlogtable) {
+				$sql .= " FROM ".MAIN_DB_PREFIX.$db->sanitize($blockedlogtable)." as bl";
+				$sql .= " WHERE bl.action = 'PAYMENT_CUSTOMER_CREATE'";
+				$sql .= " AND bl.element = 'payment'";
+			} else {
+				$sql .= " FROM ".MAIN_DB_PREFIX."paiement_facture as pf, ".MAIN_DB_PREFIX."facture as f,";
+				$sql .= " ".MAIN_DB_PREFIX."paiement as p";
+				//$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."blockedlog as bl ON bl.ref_object = p.ref AND bl.entity = ".((int) $conf->entity).",";
+				//$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."bank as b ON p.fk_bank = b.rowid,";
+				$sql .= " ".MAIN_DB_PREFIX."c_paiement as cp";
+				$sql .= " WHERE pf.fk_facture = f.rowid AND p.rowid = pf.fk_paiement AND cp.id = p.fk_paiement";
+			}
 			$sql .= " AND ".$db->sanitize($modulesourcefilter)." = '".$db->escape($posmodule)."'";
-			$sql .= " AND f.pos_source = '".$db->escape($terminalid)."'";
-			$sql .= " AND p.entity = ".((int) $conf->entity); // Never share entities for features related to accountancy
+			$sql .= " AND ".$db->sanitize($possource)." = '".$db->escape($terminalid)."'";
+			$sql .= " AND ".$db->sanitize($fieldentity)." = ".((int) $conf->entity); // Never share entities for features related to accountancy
 			$sql .= " AND ".$db->sanitize($datefilter)." BETWEEN '".$db->idate((int) $dates, $datefiltertz)."' AND '".$db->idate((int) $datee, $datefiltertz)."'";
 			if ($key == 'cash') {
-				$sql .= " AND cp.code = 'LIQ'";
+				$paymentcode = 'LIQ';
 			} elseif ($key == 'cheque') {
-				$sql .= " AND cp.code = 'CHQ'";
+				$paymentcode = 'CHQ';
 			} elseif ($key == 'card') {
-				$sql .= " AND cp.code = 'CB'";
+				$paymentcode = 'CB';
 			} else {
 				dol_print_error(null, 'Value for key = '.$key.' not supported');
 				exit;
 			}
+			$sql .= " AND ".$db->sanitize($paymenttypefield)." = '".$db->escape($paymentcode)."'";
 
 			$resql = $db->query($sql);
 			if ($resql) {
@@ -672,7 +712,7 @@ if ($action == "create" || $action == "start") {
 	print '<td>'.$langs->trans("Year").'</td>';
 	print '<td>'.$langs->trans("Month").'</td>';
 	print '<td>'.$langs->trans("Day").'</td>';
-	print '<td>'.$form->textwithpicto($langs->trans("CashControlTZOffset"), $langs->trans("CashControlTZOffsetHelp", getServerTimeZoneString())).'</td>';
+	print '<td>'.$form->textwithpicto($langs->trans("CashControlTZOffset"), $langs->trans("CashControlTZOffsetHelp", getServerTimeZoneString()).'<br><br>'.$langs->trans("CashControlTZOffsetHelpModify")).'</td>';
 	print '<td></td>';
 	print "</tr>\n";
 
@@ -942,19 +982,21 @@ if (empty($action) || $action == "view" || $action == "close") {
 
 		//print ' &nbsp;  &nbsp; ';
 		$htmltooltip = '';
-		$htmltooltip .= dol_print_date($datestart, 'standard', 'tzuserrel').' - ';
-		$htmltooltip .= dol_print_date($dateend, 'standard', 'tzuserrel');
-		$htmltooltip .= '<br><span class="small opacitymedium">';
-		$htmltooltip .= '<div class="width100 inline-block">Server TZ :</div>';
+		$htmltooltip .= '<span class="small opacitymedium">';
+		$htmltooltip .= '<div class="width200 inline-block nowraponall">Server TZ ('.getServerTimeZoneString().') :</div>';
 		$htmltooltip .= dol_print_date($datestart, 'standard', 'tzserver').' - ';
 		$htmltooltip .= dol_print_date($dateend, 'standard', 'tzserver');
-		$htmltooltip .= '<br><div class="width100 inline-block">UTC :</div>';
+		$htmltooltip .= '<br><div class="width200 inline-block">UTC :</div>';
 		$htmltooltip .= dol_print_date($datestart, 'standard', 'gmt').' - ';
 		$htmltooltip .= dol_print_date($dateend, 'standard', 'gmt');
+		$htmltooltip .= '<br><div class="width200 inline-block nowraponall">'.$langs->trans("CashControlLocalDateRange").'</div>';
+		$htmltooltip .= dol_print_date($datestart, 'standard', 'tzuserrel').' - ';
+		$htmltooltip .= dol_print_date($dateend, 'standard', 'tzuserrel');
 		$htmltooltip .= '</span>';
 		$htmltooltip .= '<br><br>';
-		if (isALNERunningVersion() && $mysoc->country_code == 'FR') {
-			$htmltooltip .= $langs->trans("UsedToSeletRecordOn", $langs->transnoentitiesnoconv("BlockedLog"), MAIN_DB_PREFIX."blockedlog", $langs->transnoentitiesnoconv("DateCreation"), "date_creation");
+		if ($blockedlogtable) {
+			$blockedloglabel = $langs->transnoentitiesnoconv($blockedlogtable == 'blockedlogcert' ? 'Module3210Name' : 'Module3200Name');
+			$htmltooltip .= $langs->trans("UsedToSeletRecordOn", $blockedloglabel, MAIN_DB_PREFIX.$db->sanitize($blockedlogtable), $langs->transnoentitiesnoconv("DateCreation"), "date_creation");
 		} else {
 			$htmltooltip .= $langs->trans("UsedToSeletRecordOn", $langs->transnoentitiesnoconv("Payment"), MAIN_DB_PREFIX."paiement", $langs->transnoentitiesnoconv("DatePayment"), "datep");
 		}
@@ -975,7 +1017,7 @@ if (empty($action) || $action == "view" || $action == "close") {
 			print $langs->trans("LifetimeAmount", $langs->transnoentities("AllPaymentModes"));
 			print '</td><td colspan="3">';
 			print '<span class="amount">'.price($object->card_lifetime + $object->cheque_lifetime + $object->cash_lifetime, 0, $langs, 1, -1, -1, $conf->currency).'</span>';
-			print ' &nbsp; <span class="opacitymedium">'.$langs->trans("since").' '.dol_print_date($object->lifetime_start, 'dayhour').' ('.$langs->trans("AllTerminals").')</span>';
+			print ' &nbsp; <span class="opacitymedium">'.$langs->trans("since").' '.dol_print_date($object->lifetime_start, 'dayhour').' ('.$langs->trans("CashControlClosingTerminal").' '.$object->posnumber.')</span>';
 			print '</td></tr>';
 		}
 
