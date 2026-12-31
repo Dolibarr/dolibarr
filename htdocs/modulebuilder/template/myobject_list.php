@@ -264,6 +264,10 @@ if (GETPOST('cancel', 'alpha')) {
 if (!GETPOST('confirmmassaction', 'alpha') && $massaction != 'presend' && $massaction != 'confirm_presend') {
 	$massaction = '';
 }
+// If you add a mass action with its own form (see the example 'mymassaction' into the View section), add also 'confirm_mymassaction' into the test above, and this protection:
+/*if ($massaction == 'confirm_mymassaction' && !GETPOST('domymassaction', 'alpha')) {	// The button of the form was not used (new search, change of limit...)
+	$massaction = '';
+}*/
 
 $parameters = array('arrayfields' => &$arrayfields);
 $reshook = $hookmanager->executeHooks('doActions', $parameters, $object, $action); // Note that $action and $object may have been modified by some hooks
@@ -303,6 +307,7 @@ if (empty($reshook)) {
 
 	// You can add more action here
 	// if ($action == 'xxx' && $permissiontoxxx) ...
+	// if ($massaction == 'confirm_mymassaction' && $permissiontoxxx) ...
 }
 
 
@@ -596,11 +601,12 @@ $arrayofmassactions = array(
 	//'generate_doc'=>img_picto('', 'pdf', 'class="pictofixedwidth"').$langs->trans("ReGeneratePDF"),
 	//'builddoc'=>img_picto('', 'pdf', 'class="pictofixedwidth"').$langs->trans("PDFMerge"),
 	//'presend'=>img_picto('', 'email', 'class="pictofixedwidth"').$langs->trans("SendByMail"),
+	//'mymassaction'=>img_picto('', 'generic', 'class="pictofixedwidth"').$langs->trans("MyMassAction"),
 );
 if (!empty($permissiontodelete)) {
 	$arrayofmassactions['predelete'] = img_picto('', 'delete', 'class="pictofixedwidth"').$langs->trans("Delete");
 }
-if (GETPOSTINT('nomassaction') || in_array($massaction, array('presend', 'predelete'))) {
+if (GETPOSTINT('nomassaction') || in_array($massaction, array('presend', 'predelete'))) {	// Add here also the mass actions that have their own form
 	$arrayofmassactions = array();
 }
 $massactionbutton = $form->selectMassAction('', $arrayofmassactions);
@@ -637,6 +643,17 @@ $modelmail = "myobject";
 $objecttmp = new MyObject($db);
 $trackid = 'myobject'.$object->id;
 include DOL_DOCUMENT_ROOT.'/core/tpl/massactions_pre.tpl.php';
+
+// Example of a mass action with its own form
+/*if ($massaction == 'mymassaction') {
+	print '<input type="hidden" name="massaction" value="confirm_mymassaction">';
+	print '<input type="submit" name="mymassactioninvisible" style="display: none" tabindex="-1">'; // Hidden button BEFORE so it is the one used when we submit with ENTER from a filter.
+	print $langs->trans("MyParameter").' <input type="text" name="myparameter" value="">';
+	print '<div class="center">';
+	print '<input type="submit" class="button" name="domymassaction" value="'.$langs->trans("Validate").'">';
+	print '<input type="submit" class="button button-cancel" name="cancel" value="'.$langs->trans("Cancel").'">';
+	print '</div>';
+}*/
 
 if ($search_all) {
 	$setupstring = '';
