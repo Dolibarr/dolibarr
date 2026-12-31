@@ -5,6 +5,8 @@
 
 /**
  * @var CommonObject $object
+ * @var int $commentWrite
+ * @var int $commentDelete
  * @var Conf $conf
  * @var DoliDB $db
  * @var Translate $langs
@@ -22,6 +24,8 @@
 @phan-var-force int $withproject
 @phan-var-force int $id
 @phan-var-force string $idcomment
+@phan-var-force int $commentWrite
+@phan-var-force int $commentDelete
 ';
 
 // Protection to avoid direct call of template
@@ -38,17 +42,21 @@ require_once DOL_DOCUMENT_ROOT.'/core/class/doleditor.class.php';
 // Vars
 $userstatic = new User($db);
 $varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
+$commentWrite = isset($commentWrite) ? (int) $commentWrite : 0;
+$commentDelete = isset($commentDelete) ? (int) $commentDelete : 0;
 
 
 // Add comment
 print '<br>';
 print '<div id="comment">';
-print '<form method="POST" action="'.$varpage.'?id='.$object->id.'">';
-print '<input type="hidden" name="token" value="'.newToken().'">';
-print '<input type="hidden" name="action" value="addcomment">';
-print '<input type="hidden" name="id" value="'.$object->id.'">';
-print '<input type="hidden" name="comment_element_type" value="'.$object->element.'">';
-print '<input type="hidden" name="withproject" value="'.$withproject.'">';
+if ($commentWrite > 0) {
+	print '<form method="POST" action="'.$varpage.'?id='.$object->id.'">';
+	print '<input type="hidden" name="token" value="'.newToken().'">';
+	print '<input type="hidden" name="action" value="addcomment">';
+	print '<input type="hidden" name="id" value="'.$object->id.'">';
+	print '<input type="hidden" name="comment_element_type" value="'.$object->element.'">';
+	print '<input type="hidden" name="withproject" value="'.$withproject.'">';
+}
 
 print '<table class="noborder nohover centpercent">';
 
@@ -59,7 +67,7 @@ print '<td width="25%"></td>';
 print '<td width="25%"></td>';
 print "</tr>\n";
 
-if ($action !== 'editcomment') {
+if ($action !== 'editcomment' && $commentWrite > 0) {
 	print '<tr class="oddeven">';
 
 	// Description
@@ -77,7 +85,10 @@ if ($action !== 'editcomment') {
 	print '</td></tr>';
 }
 
-print '</table></form>';
+print '</table>';
+if ($commentWrite > 0) {
+	print '</form>';
+}
 
 // List of comments
 if (!empty($object->comments)) {
@@ -113,7 +124,7 @@ if (!empty($object->comments)) {
 		print '<div class="comment-cell comment-right">';
 		print '<div class="comment-table width100p">';
 
-		if ($action === 'editcomment' && $comment->id == $idcomment) {
+		if ($action === 'editcomment' && $comment->id == $idcomment && $commentWrite > 0) {
 			print '<form method="POST" action="'.$varpage.'?id='.$object->id.'">';
 			print '<input type="hidden" name="token" value="'.newToken().'">';
 			print '<input type="hidden" name="action" value="updatecomment">';
@@ -123,7 +134,7 @@ if (!empty($object->comments)) {
 		}
 
 		print '<div class="comment-description comment-cell">';
-		if ($action === 'editcomment' && $comment->id == $idcomment) {
+		if ($action === 'editcomment' && $comment->id == $idcomment && $commentWrite > 0) {
 			$doleditor = new DolEditor('comment_description', $comment->description, '', 80, 'dolibarr_notes', 'In', false, true, true, ROWS_3, '100%');
 			print $doleditor->Create(1);
 		} else {
@@ -131,18 +142,18 @@ if (!empty($object->comments)) {
 		}
 		print '</div>'; // End comment-description
 
-		if ($action === 'editcomment' && $comment->id == $idcomment) {
+		if ($action === 'editcomment' && $comment->id == $idcomment && $commentWrite > 0) {
 			print '<input name="update" type="submit" class="button" value="'.$langs->trans("Update").'">';
 			print '<input name="cancel" type="submit" class="button button-cancel" value="'.$langs->trans("Cancel").'">';
 
 			print '</form>';
 		} else {
-			if ($fk_user == $user->id || $user->admin == 1) {
+			if ($commentWrite > 0) {
 				print '<a class="comment-edit comment-cell" href="'.$varpage.'?action=editcomment&token='.newToken().'&id='.$id.'&withproject=1&idcomment='.$comment->id.'#comment" title="'.$langs->trans('Edit').'">';
 				print img_picto('', 'edit');
 				print '</a>';
 			}
-			if (($first && $fk_user == $user->id) || $user->admin == 1) {
+			if ($commentDelete > 0) {
 				print '<a class="comment-delete comment-cell" href="'.$varpage.'?action=deletecomment&token='.newToken().'&id='.$id.'&withproject=1&idcomment='.$comment->id.'" title="'.$langs->trans('Delete').'">';
 				print img_picto('', 'delete');
 				print '</a>';
