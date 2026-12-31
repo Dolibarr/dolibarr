@@ -138,7 +138,7 @@ class ModuleBuilderTemplateConventionsTest extends CommonClassTest
 	 */
 	private function assertPhpSourceIsParsable($content, $message)
 	{
-		$tmpfile = tempnam(sys_get_temp_dir(), 'mbcardaction').'.php';
+		$tmpfile = $this->createTempPhpFile();
 		file_put_contents($tmpfile, $content);
 
 		$output = array();
@@ -260,7 +260,7 @@ class ModuleBuilderTemplateConventionsTest extends CommonClassTest
 		}
 
 		$this->assertStringNotContainsString('COMMENTED STATUSCHANGE', $activated);
-		$this->assertSame(1, preg_match('/^\h*print dolGetButtonAction\(.*Re-Open/m', $activated), 'Re-Open button is still commented out after activation');	// Not assertMatchesRegularExpression(), only available since PHPUnit 9.1
+		$this->assertSame(1, preg_match('/^\h*print dolGetButtonAction\(.*\'ReOpen\'/m', $activated), 'Re-Open button is still commented out after activation');	// Not assertMatchesRegularExpression(), only available since PHPUnit 9.1
 		$this->assertPhpSourceIsParsable($activated, 'Card page is not parsable once Cancel / Re-Open is activated');
 	}
 
@@ -276,7 +276,7 @@ class ModuleBuilderTemplateConventionsTest extends CommonClassTest
 			$this->assertNotNull($stripped, 'Lines pattern failed on '.basename($tpl));
 			$this->assertStringNotContainsString('MODULEBUILDER LINES', $stripped, 'Leftover marker in '.basename($tpl));
 
-			$tmpfile = tempnam(sys_get_temp_dir(), 'mbnolines').'.php';
+			$tmpfile = $this->createTempPhpFile();
 			file_put_contents($tmpfile, $stripped);
 			$output = array();
 			$returncode = 0;
@@ -307,7 +307,7 @@ class ModuleBuilderTemplateConventionsTest extends CommonClassTest
 	 */
 	private function createTempPhpFile()
 	{
-		$basefile = tempnam(sys_get_temp_dir(), 'mbaccesspolicy');
+		$basefile = tempnam(self::getTempDir(), 'mbaccesspolicy');
 		unlink($basefile);
 		return $basefile.'.php';
 	}

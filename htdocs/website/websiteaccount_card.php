@@ -81,9 +81,27 @@ include DOL_DOCUMENT_ROOT.'/core/actions_fetchobject.inc.php'; // Must be 'inclu
 //if ($user->socid > 0) accessforbidden();
 //if ($user->socid > 0) $socid = $user->socid;
 //restrictedArea($user, 'website', $id);
-$permissiontoaccess = (isModEnabled('website') && $user->hasRight('website', 'read')) || isModEnabled('webportal');
+$permissiontoaccess = (isModEnabled('website') && $user->hasRight('website', 'read')) || (isModEnabled('webportal') && $user->hasRight('webportal', 'write'));
 if (!$permissiontoaccess) {
 	accessforbidden('NotAllowed');
+}
+// Check the thirdparty (fk_soc) of the website account is into the scope of the user, including on
+// create and reassignment: an external user is limited to his own company, a sales representative
+// not allowed to see all customers is limited to his own customers.
+if ($user->socid > 0) {
+	if ($object->id > 0 && (empty($object->fk_soc) || $object->fk_soc != $user->socid)) {
+		accessforbidden();
+	}
+	if (in_array($action, array('create', 'add', 'update')) && GETPOSTISSET('fk_soc') && GETPOSTINT('fk_soc') != $user->socid) {
+		accessforbidden();
+	}
+} elseif (!$user->hasRight('societe', 'client', 'voir')) {
+	if ($object->id > 0 && (empty($object->fk_soc) || !checkUserAccessToObject($user, array('societe'), $object->fk_soc))) {
+		accessforbidden();
+	}
+	if (in_array($action, array('create', 'add', 'update')) && GETPOSTINT('fk_soc') > 0 && !checkUserAccessToObject($user, array('societe'), GETPOSTINT('fk_soc'))) {
+		accessforbidden();
+	}
 }
 
 // Permissions

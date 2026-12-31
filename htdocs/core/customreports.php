@@ -105,18 +105,26 @@ if (!defined('USE_CUSTOM_REPORT_AS_INCLUDE')) {
 	/**
 	 * Sanitize key
 	 *
-	 * @param	string	$value		Value
-	 * @return	string				Sanitized value
+	 * @param	string|string[]	$value		Value or array (keys and values are sanitized recursively)
+	 * @return	string|string[]				Sanitized value or array
 	 */
 	function sanititzekey($value)
 	{
+		if (is_array($value)) {
+			$result = array();
+			foreach ($value as $tmpkey => $tmpval) {
+				$result[sanititzekey((string) $tmpkey)] = sanititzekey($tmpval);
+			}
+			return $result;
+		}
 		return preg_replace('/[^a-z0-9\._\-]+/', '', $value);
 	}
 
-	$sanitized_search_measures = array_map('sanititzekey', $search_measures);
-	$sanitized_search_xaxis = array_map('sanititzekey', $search_xaxis);
-	$sanitized_search_yaxis = array_map('sanititzekey', $search_yaxis);
-	$sanitized_search_groupby = array_map('sanititzekey', $search_groupby);
+	// Sanitize values and also array keys, because they are used into SQL aliases (keys are user controlled)
+	$sanitized_search_measures = sanititzekey($search_measures);
+	$sanitized_search_xaxis = sanititzekey($search_xaxis);
+	$sanitized_search_yaxis = sanititzekey($search_yaxis);
+	$sanitized_search_groupby = sanititzekey($search_groupby);
 
 	// Load variable for pagination
 	$limit = GETPOSTINT('limit') ? GETPOSTINT('limit') : $conf->liste_limit;
@@ -228,7 +236,7 @@ $ObjectClassName = '';
 $arrayoftype = array(
 	'thirdparty' => array('label' => 'ThirdParties', 'picto' => 'company', 'ObjectClassName' => 'Societe', 'enabled' => isModEnabled('societe'), 'ClassPath' => "/societe/class/societe.class.php", 'langs' => 'companies'),
 	'contact' => array('label' => 'Contacts', 'picto' => 'contact', 'ObjectClassName' => 'Contact', 'enabled' => isModEnabled('societe'), 'ClassPath' => "/contact/class/contact.class.php"),
-	'product' => array('label' => 'ProductsAndServices', 'picto' => 'product', 'ObjectClassName' => 'Product', 'enabled' => (isModEnabled('product') || isModEnabled('service')), 'ClassPath' => "/product/class/product.class.php", 'langs' => 'products'),
+	'product' => array('label' => 'ProductsAndServices', 'picto' => 'product', 'ObjectClassName' => 'Product', 'enabled' => (isModEnabled('product') || isModEnabled('service')), 'ClassPath' => "/product/class/product.class.php", 'langs' => 'products,margins'),
 	'proposal' => array('label' => 'Proposals', 'picto' => 'proposal', 'ObjectClassName' => 'Propal', 'enabled' => isModEnabled('propal'), 'ClassPath' => "/comm/propal/class/propal.class.php", 'langs' => 'propal'),
 	'proposaldet' => array('label' => 'ProposalLines', 'picto' => 'proposal', 'ObjectClassName' => 'PropaleLigne', 'enabled' => isModEnabled('propal'), 'ClassPath' => "/comm/propal/class/propaleligne.class.php", 'langs' => 'propal'),
 	'order' => array('label' => 'Orders', 'picto' => 'order', 'ObjectClassName' => 'Commande', 'enabled' => isModEnabled('order'), 'ClassPath' => "/commande/class/commande.class.php", 'langs' => 'orders'),
@@ -244,6 +252,7 @@ $arrayoftype = array(
 	'contract' => array('label' => 'Contracts', 'picto' => 'contract', 'ObjectClassName' => 'Contrat', 'enabled' => isModEnabled('contract'), 'ClassPath' => "/contrat/class/contrat.class.php", 'langs' => 'contracts'),
 	'contractdet' => array('label' => 'ContractLines', 'picto' => 'contract', 'ObjectClassName' => 'ContratLigne', 'enabled' => isModEnabled('contract'), 'ClassPath' => "/contrat/class/contrat.class.php", 'langs' => 'contracts'),
 	'fichinter' => array('label' => 'Interventions', 'picto' => 'intervention', 'ObjectClassName' => 'Fichinter', 'enabled' => isModEnabled('intervention'), 'ClassPath' => "/fichinter/class/fichinter.class.php", 'langs' => 'interventions'),
+	'project' => array('label' => 'Projects', 'picto' => 'project', 'ObjectClassName' => 'Project', 'enabled' => isModEnabled('project'), 'ClassPath' => "/projet/class/project.class.php", 'langs' => 'projects'),
 	'bom' => array('label' => 'BOM', 'picto' => 'bom', 'ObjectClassName' => 'Bom', 'enabled' => isModEnabled('bom')),
 	'mrp' => array('label' => 'MO', 'picto' => 'mrp', 'ObjectClassName' => 'Mo', 'enabled' => isModEnabled('mrp'), 'ClassPath' => "/mrp/class/mo.class.php"),
 	'ticket' => array('label' => 'Ticket', 'picto' => 'ticket', 'ObjectClassName' => 'Ticket', 'enabled' => isModEnabled('ticket')),
@@ -461,6 +470,15 @@ if ($features) {
 	$resultcheck = 1;	// No object type selected yet, so there is no data to protect
 }
 
+// Internal users that can't read all thirdparties: keep only the objects of the thirdparties they are sales representative of
+$sqlrestrictsoc = '';
+$fieldsoc = (!empty($object->element) && $object->element == 'societe') ? 'rowid' : (isset($object->fields['fk_soc']) ? 'fk_soc' : '');
+if ($fieldsoc && isModEnabled('societe') && !$user->hasRight('societe', 'client', 'voir')) {
+	$userids = getDolGlobalInt('MAIN_SEE_SUBORDINATES') ? $user->getAllChildIds(1) : array($user->id);
+	$sqlrestrictsoc = " AND (t.".$db->sanitize($fieldsoc)." IS NULL OR t.".$db->sanitize($fieldsoc)." IN (SELECT sc.fk_soc FROM ".MAIN_DB_PREFIX."societe_commerciaux as sc";
+	$sqlrestrictsoc .= " WHERE sc.fk_user IN (".$db->sanitize(implode(',', $userids)).")))";
+}
+
 
 /*
  * Actions
@@ -511,7 +529,7 @@ foreach ($arrayoftype as $key => $val) {
 		$newarrayoftype[$key] = $arrayoftype[$key];
 	}
 	if (!empty($val['langs'])) {
-		$langs->load($val['langs']);
+		$langs->loadLangs(explode(',', $val['langs']));
 	}
 }
 
@@ -604,6 +622,29 @@ if (count($sanitized_search_groupby)) {
 				$tablealiastouse = $tmpval[0];
 			}
 			$sql .= " FROM ".MAIN_DB_PREFIX.$tabletouse." as ".$tablealiastouse;
+		}
+
+		if ($sqlrestrictsoc) {
+			// Search the values from the main table, so we keep only the ones of the objects the user can read
+			$sql = "SELECT DISTINCT ".$sanitizedfieldtocount." as val FROM ".MAIN_DB_PREFIX.$object->table_element." as t";
+			if ($tablealiastouse == 'te') {
+				$sql .= " LEFT JOIN ".MAIN_DB_PREFIX.$object->table_element."_extrafields as te ON te.fk_object = t.rowid";
+			} elseif ($tablealiastouse != 't') {
+				$tmptablealias = '';
+				foreach (explode(',', $arrayofgroupby[$sanitized_gval]['tablefromt']) as $tmptableandalias) {
+					list($tmptable, $tmptablealias) = array_pad(explode('=', $tmptableandalias, 2), 2, '');
+					if ($tmptablealias != 't') {
+						$tmpforexplode = explode('__', $tmptablealias);
+						$endpart = end($tmpforexplode);
+						$parenttableandfield = preg_replace('/__'.$endpart.'$/', '', $tmptablealias).'.'.$endpart;
+						$sql .= " LEFT JOIN ".MAIN_DB_PREFIX.$tmptable." as ".$db->sanitize($tmptablealias)." ON ".$db->sanitize($parenttableandfield)." = ".$db->sanitize($tmptablealias).".rowid";
+					}
+				}
+				if ($tablealiastouse != $tmptablealias) {	// Extrafields of the parent table
+					$sql .= " LEFT JOIN ".MAIN_DB_PREFIX.$tabletouse."_extrafields as ".$db->sanitize($tablealiastouse)." ON ".$db->sanitize($tablealiastouse).".fk_object = ".$db->sanitize($tmptablealias).".rowid";
+				}
+			}
+			$sql .= " WHERE 1 = 1".$sqlrestrictsoc;
 		}
 
 		// Add a where here keeping only the criteria on $tabletouse
@@ -753,6 +794,9 @@ $param = '';
 
 
 if (!defined('MAIN_CUSTOM_REPORT_KEEP_GRAPH_ONLY')) {
+	if (!defined('USE_CUSTOM_REPORT_AS_TAB')) {	// When shown as a tab, the parent page already renders the tab bar, so no br needed
+		print '<br>';
+	}
 	print '<form method="post" action="'.$_SERVER['PHP_SELF'].'" autocomplete="off">';
 	print '<input type="hidden" name="token" value="'.newToken().'">';
 	print '<input type="hidden" name="action" value="viewgraph">';
@@ -760,7 +804,7 @@ if (!defined('MAIN_CUSTOM_REPORT_KEEP_GRAPH_ONLY')) {
 
 	$viewmode = '';
 
-	$viewmode .= '<div class="divadvancedsearchfield">';
+	$viewmode .= '<div class="divadvancedsearchfield floatnone inline-block">';
 	$arrayofgraphs = array('bars' => 'Bars', 'lines' => 'Lines'); // also 'pies'
 	$viewmode .= '<div class="inline-block opacitymedium"><span class="fas fa-chart-area paddingright" title="'.$langs->trans("Graph").'"></span>'.$langs->trans("Graph").'</div> ';
 	// The class onrightofpage allows to align the popup list on the right of the select component (so it can't go out of screen on the right).
@@ -776,7 +820,8 @@ if (!defined('MAIN_CUSTOM_REPORT_KEEP_GRAPH_ONLY')) {
 	$newcardbutton = '';
 	$limit = 0;
 
-	print_barre_liste('', $page, $_SERVER["PHP_SELF"], $param, $sortfield, $sortorder, $massactionbutton, $num, -1, 'object_action', 0, $nav.'<span class="marginleftonly"></span>'.$newcardbutton, 'nomarginbottom', $limit, 1, 0, 1, $viewmode);
+	// The title bar is empty now that the selection of graph type is shown below the filters, so we do not output it
+	//print_barre_liste('', $page, $_SERVER["PHP_SELF"], $param, $sortfield, $sortorder, $massactionbutton, $num, -1, 'object_action', 0, $nav.'<span class="marginleftonly"></span>'.$newcardbutton, 'nomarginbottom', $limit, 1, 0, 1, '');
 
 
 	foreach ($newarrayoftype as $tmpkey => $tmpval) {
@@ -937,6 +982,22 @@ if (!defined('MAIN_CUSTOM_REPORT_KEEP_GRAPH_ONLY')) {
 	}
 
 	print '</div>';
+
+	// Selection of the type of graph, centered below the filter section.
+	// With javascript, it stays hidden (but still posted) until a graph is shown (see the section to show the result).
+	print '<div class="center customreportsgraphtype'.(empty($conf->use_javascript_ajax) ? '' : ' hideobject').'">';
+	print $viewmode;
+	print '</div>';
+	if (!empty($conf->use_javascript_ajax)) {
+		// A change of the type of graph submits the form like a click on the Refresh button (if there is one)
+		print '<script nonce="'.getNonce().'">jQuery(document).ready(function() {
+			jQuery("#search_graph").change(function() {
+				console.log("Change of graph type, we click on the refresh button");
+				jQuery(".customreportsrefresh").trigger("click");
+			});
+		});</script>';
+	}
+
 	print '</form>';
 }
 
@@ -1026,7 +1087,9 @@ if (!empty($sanitized_search_measures) && !empty($sanitized_search_xaxis)) {
 			//var_dump($arrayofgroupby);
 			$tmpforloop = explode(',', $arrayofxaxis[$val]['tablefromt']);
 			foreach ($tmpforloop as $tmptableandalias) {
-				list($tmptable, $tmptablealias) = array_pad(explode('=', $tmptableandalias, 2), 2, '');
+				$tmparray = array_pad(explode('=', $tmptableandalias, 2), 2, '');
+				$tmptable = $tmparray[0];
+				$tmptablealias = $tmparray[1];
 				if (! in_array($tmptablealias, $listoftablesalreadyadded)) {	// We do not add join for main table and tables already added
 					$tmpforexplode = explode('__', $tmptablealias);
 					$endpart = end($tmpforexplode);
@@ -1054,7 +1117,9 @@ if (!empty($sanitized_search_measures) && !empty($sanitized_search_xaxis)) {
 			//var_dump($arrayofgroupby[$val]); var_dump($tmpval);
 			$tmpforloop = explode(',', $arrayofgroupby[$val]['tablefromt']);
 			foreach ($tmpforloop as $tmptableandalias) {
-				list($tmptable, $tmptablealias) = array_pad(explode('=', $tmptableandalias, 2), 2, '');
+				$tmparray = array_pad(explode('=', $tmptableandalias, 2), 2, '');
+				$tmptable = $tmparray[0];
+				$tmptablealias = $tmparray[1];
 				if (! in_array($tmptablealias, $listoftablesalreadyadded)) {	// We do not add join for main table and tables already added
 					$tmpforexplode = explode('__', $tmptablealias);
 					$endpart = end($tmpforexplode);
@@ -1082,7 +1147,9 @@ if (!empty($sanitized_search_measures) && !empty($sanitized_search_xaxis)) {
 			//var_dump($arrayofgroupby);
 			$tmpforloop = explode(',', $arrayofmesures[$val]['tablefromt']);
 			foreach ($tmpforloop as $tmptableandalias) {
-				list($tmptable, $tmptablealias) = array_pad(explode('=', $tmptableandalias, 2), 2, '');
+				$tmparray = array_pad(explode('=', $tmptableandalias, 2), 2, '');
+				$tmptable = $tmparray[0];
+				$tmptablealias = $tmparray[1];
 				if (! in_array($tmptablealias, $listoftablesalreadyadded)) {	// We do not add join for main table and tables already added
 					$tmpforexplode = explode('__', $tmptablealias);
 					$endpart = end($tmpforexplode);
@@ -1118,7 +1185,9 @@ if (!empty($sanitized_search_measures) && !empty($sanitized_search_xaxis)) {
 				$tmpval = explode('.', $val);
 				$tmpforloop = explode(',', $arrayoffilterfields[$val]['tablefromt']);
 				foreach ($tmpforloop as $tmptableandalias) {
-					list($tmptable, $tmptablealias) = array_pad(explode('=', $tmptableandalias, 2), 2, '');
+					$tmparray = array_pad(explode('=', $tmptableandalias, 2), 2, '');
+					$tmptable = $tmparray[0];
+					$tmptablealias = $tmparray[1];
 					if (! in_array($tmptablealias, $listoftablesalreadyadded)) {	// We do not add join for main table and tables already added
 						$tmpforexplode = explode('__', $tmptablealias);
 						$endpart = end($tmpforexplode);
@@ -1143,6 +1212,7 @@ if (!empty($sanitized_search_measures) && !empty($sanitized_search_xaxis)) {
 	if ($object->ismultientitymanaged == 1) {	// 0=No test on entity, 1=Test with field entity, 'field@table'=Test with link by field@table
 		$sql .= " AND t.entity IN (".getEntity($object->element).")";
 	}
+	$sql .= $sqlrestrictsoc;
 	// Add the where here
 	if ($search_component_params_hidden) {
 		$sql .= forgeSQLFromUniversalSearchCriteria($search_component_params_hidden, $errormessage, 0, 0, 1);
@@ -1469,6 +1539,11 @@ if ($mode == 'graph') {
 		}
 
 		print $px1->show($totalnbofrecord ? 0 : $texttoshow);
+
+		// A graph is shown, so we can show the selection of the type of graph (done before document ready so select2 is initialized on a visible component)
+		if ($totalnbofrecord && !empty($conf->use_javascript_ajax) && !defined('MAIN_CUSTOM_REPORT_KEEP_GRAPH_ONLY')) {
+			print '<script nonce="'.getNonce().'">jQuery(".customreportsgraphtype").removeClass("hideobject");</script>';
+		}
 	}
 }
 

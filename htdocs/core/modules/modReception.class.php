@@ -267,8 +267,8 @@ class modReception extends DolibarrModules
 		$this->remove($options);
 
 		//ODT template
-		$src = DOL_DOCUMENT_ROOT.'/install/doctemplates/reception/template_reception.odt';
-		$dirodt = DOL_DATA_ROOT.($conf->entity > 1 ? '/'.$conf->entity : '').'/doctemplates/reception';
+		$src = DOL_DOCUMENT_ROOT.'/install/doctemplates/receptions/template_reception.odt';
+		$dirodt = DOL_DATA_ROOT.($conf->entity > 1 ? '/'.$conf->entity : '').'/doctemplates/receptions';
 		$dest = $dirodt.'/template_reception.odt';
 
 		if (file_exists($src) && !file_exists($dest)) {

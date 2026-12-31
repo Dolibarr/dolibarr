@@ -108,34 +108,6 @@ class Interfaces
 		$orders = array();
 		$i = 0;
 
-		// Special cases
-		global $mysoc;
-		if (
-			getDolGlobalString('MAIN_FRANCE_TODO_LOI_FINANCE')
-			&& $object instanceof Facture && $action == 'BILL_VALIDATE'			// If we try to validate an invoice
-			&& in_array($mysoc->country_code, array('FR')) && $mysoc->tva_assuj	// If country is France and is using VAT
-			&& $object->thirdparty instanceof Societe
-			&& !$object->thirdparty->isACompany() // thirdparty is individual
-			&& !isModEnabled('blockedlog')
-		) {
-			$langs->load("errors");
-			$error = 'You try to validate an invoice in the following situation:<br>';
-			$error .= 'Your country: '.$mysoc->country_code.'<br>';
-			$error .= 'Your are using VAT: '.yn($mysoc->tva_assuj).'<br>';
-			// $error .= 'The invoice is intended for a thirdparty with type : '.($object->thirdparty->isACompany() ? 'company' : 'individual').'<br>';
-			$error .= 'The invoice is intended for a thirdparty with type : individual<br>';
-			$error .= 'Customer VAT number = '.$object->thirdparty->tva_intra.'<br>';
-			$error .= 'Customer Id prof = '.$object->thirdparty->idprof1.' '.$object->thirdparty->idprof2.' '.$object->thirdparty->idprof3.' '.$object->thirdparty->idprof4.' '.$object->thirdparty->idprof5.' '.$object->thirdparty->idprof6.'<br>';
-			$error .= 'Customer Business entity type = '.$object->thirdparty->typent_code.'<br>';
-			$error .= '<br>';
-			$error .= 'This means you are eligible the to the French Loi Finance 2025 and need to enable the module Unalterable Archives to be allowed to use a software to record payments.<br>';
-			$error .= 'Please enable the module Unalterable Archives first...';
-			dol_syslog(get_class($this).'::run_triggers '.$error, LOG_ERR);
-			$this->errors[] = $error;
-			return -1;
-		}
-
-
 		$dirtriggers = array_merge(array('/core/triggers'), $conf->modules_parts['triggers']);
 		foreach ($dirtriggers as $reldir) {
 			$dir = dol_buildpath($reldir, 0);

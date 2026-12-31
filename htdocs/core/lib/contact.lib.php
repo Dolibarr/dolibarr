@@ -139,7 +139,7 @@ function contact_prepare_head(Contact $object)
 		$nbEvent = 0;
 		// Enable caching of contact count actioncomm
 		require_once DOL_DOCUMENT_ROOT.'/core/lib/memory.lib.php';
-		$cachekey = 'count_events_contact_'.$object->id;
+		$cachekey = 'count_events_contact_'.(empty($user->socid) ? '' : 'ext'.((int) $user->socid).'_').$object->id;
 		$dataretrieved = dol_getcache($cachekey);
 		if (!is_null($dataretrieved)) {
 			$nbEvent = $dataretrieved;
@@ -147,6 +147,7 @@ function contact_prepare_head(Contact $object)
 			$sql = "SELECT COUNT(id) as nb";
 			$sql .= " FROM ".MAIN_DB_PREFIX."actioncomm";
 			$sql .= " WHERE fk_contact = ".((int) $object->id);
+			$sql .= getSqlFilterEventsOfExternalUser($user);	// External users: only events they can see
 			$resql = $db->query($sql);
 			if ($resql) {
 				$obj = $db->fetch_object($resql);
@@ -220,7 +221,7 @@ function contact_stats_prepare_head($object)
 	// Tab with the custom reports tool (it does not filter on sales representatives, so it needs the permission to see all third parties)
 	if (empty($user->socid) && $user->hasRight('societe', 'client', 'voir')) {
 		$head[$h][0] = dolBuildUrl(DOL_URL_ROOT.'/contact/stats/geo.php', ['tabfamily' => 'contactstats']);
-		$head[$h][1] = $langs->trans("Custom");
+		$head[$h][1] = $langs->trans("CustomReport");
 		$head[$h][2] = 'customreports';
 		$h++;
 	}

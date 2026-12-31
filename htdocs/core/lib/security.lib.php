@@ -161,6 +161,26 @@ function dolGetLdapPasswordHash($password, $type = 'md5')
 }
 
 /**
+ * Check that a user can read an object already loaded, whatever the page that uses it (origin of a form, object to link...).
+ *
+ * @param	User			$user		User to check
+ * @param	CommonObject	$object		Object loaded
+ * @return	bool						True if the user can read the object
+ * @see restrictedArea()
+ */
+function isObjectReadableByUser(User $user, $object)
+{
+	$properties = getElementProperties($object->element);
+	$module = empty($object->module) ? $properties['module'] : $object->module;
+	$feature2 = '';
+	if ($module != $object->element && isset($user->rights->{$module}->{$object->element})) {
+		$feature2 = $object->element;
+	}
+	// Force mode 'read', else restrictedArea() guesses the mode from the action of the page (create, ...)
+	return (bool) restrictedArea($user, $module, $object, $object->table_element, $feature2, 'fk_soc', 'rowid', 0, 1, 'read');
+}
+
+/**
  *	Check permissions of a user to show a page and an object. Check read, write or delete permission (depending on $mode or on GUI GETPOST() values)
  *  This method check permission on module then call checkUserAccessToObject() for permission on object (according to entity and socid of user).
  *
@@ -183,6 +203,37 @@ function dolGetLdapPasswordHash($password, $type = 'md5')
 function restrictedArea(User $user, $features, $object = 0, $tableandshare = '', $feature2 = '', $dbt_keyfield = 'fk_soc', $dbt_select = 'rowid', $isdraft = 0, $nodie = 0, $mode = '')
 {
 	global $hookmanager;
+
+	// External users: the origin of a form must be an object of their third party (some pages read originid, others origin_id)
+	if (!empty($user->socid) && GETPOST('origin', 'alpha')) {
+		foreach (array(GETPOSTINT('originid'), GETPOSTINT('origin_id')) as $tmporiginid) {
+			if ($tmporiginid > 0 && !isObjectOfExternalUser($user, fetchObjectByElement($tmporiginid, GETPOST('origin', 'alpha')))) {
+				if ($nodie) {
+					return 0;
+				}
+				accessforbidden();
+			}
+		}
+	}
+
+	// Internal users: the origin of a form must be an object they can read (permission on module and thirdparty of the sales representative)
+	static $checkingorigin = false;		// The check of the origin calls restrictedArea() again, with the same GET parameters
+	if (empty($user->socid) && !$checkingorigin && GETPOST('origin', 'alpha')) {
+		foreach (array(GETPOSTINT('originid'), GETPOSTINT('origin_id')) as $tmporiginid) {
+			$tmporigin = ($tmporiginid > 0 ? fetchObjectByElement($tmporiginid, GETPOST('origin', 'alpha')) : null);
+			if (is_object($tmporigin) && !empty($tmporigin->id)) {
+				$checkingorigin = true;
+				$originisreadable = isObjectReadableByUser($user, $tmporigin);
+				$checkingorigin = false;
+				if (!$originisreadable) {
+					if ($nodie) {
+						return 0;
+					}
+					accessforbidden();
+				}
+			}
+		}
+	}
 
 	// Define $objectid
 	if (is_object($object)) {
@@ -221,8 +272,26 @@ function restrictedArea(User $user, $features, $object = 0, $tableandshare = '',
 	} elseif ($features == 'supplier_invoicerec') {
 		$features = 'fournisseur';
 		$feature2 = 'facture';
+	} elseif ($features == 'fournisseur' && is_object($object) && $object->element == 'payment_supplier') {
+		// A caller that gives the module of the object (like core/ajax/fileupload.php) must get the same checks
+		// as the pages of a supplier payment, which give its element: permissions of the supplier invoices.
+		$features = 'payment_supplier';
 	} elseif ($features == 'company') {
 		$features = 'societe';
+	} elseif (in_array($features, array('societe', 'societeaccount')) && is_object($object) && $object->element == 'societeaccount') {
+		// A website account has no permission of its own: the check is done on its thirdparty (like societe/website.php),
+		// not with the id of the account as id of a thirdparty. An account with no thirdparty is refused to restricted users.
+		if (empty($object->fk_soc) && (!empty($user->socid) || !$user->hasRight('societe', 'client', 'voir'))) {
+			if ($nodie) {
+				return 0;
+			} else {
+				accessforbidden();
+			}
+		}
+		$features = 'societe';
+		$tableandshare = 'societe';
+		$objectid = (int) $object->fk_soc;
+		$object = $objectid;
 	} elseif ($features == 'mo') {
 		$features = 'mrp';
 	} elseif ($features == 'member') {
@@ -669,7 +738,7 @@ function restrictedArea(User $user, $features, $object = 0, $tableandshare = '',
 	// Check create user permission (special case)
 	$createuserok = 1;
 	if (GETPOST('action', 'aZ09') == 'confirm_create_user' && GETPOST("confirm", 'aZ09') == 'yes') {
-		if (!$user->hasRight('user', 'user', 'creer')) {
+		if (!$user->hasRight('user', 'user', 'creer') && !(getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && $user->hasRight('user', 'user_advance', 'write'))) {
 			$createuserok = 0;
 		}
 
@@ -815,6 +884,23 @@ function restrictedArea(User $user, $features, $object = 0, $tableandshare = '',
  */
 function fetchObjectOfDocument($modulepart, $original_file)
 {
+	// Same split than into dol_check_secure_access_document(): for a modulepart with a dash like 'module-myobject',
+	// the modulepart is 'module' and the directory 'myobject' is prefixed to the file.
+	$tmpmodulepart = explode('-', $modulepart);
+	if (!empty($tmpmodulepart[1]) && !preg_match('/^tax-/', $modulepart)) {
+		$modulepart = $tmpmodulepart[0];
+		$original_file = $tmpmodulepart[1].'/'.$original_file;
+	}
+	// Same fix than into dol_check_secure_access_document(): documents of supplier orders and supplier invoices are
+	// into the directory of the modulepart 'fournisseur', into a subdirectory 'commande/' or 'facture/'.
+	if ($modulepart == 'fournisseur' && strpos($original_file, 'commande/') === 0) {
+		$modulepart = 'commande_fournisseur';
+		$original_file = preg_replace('/^commande\//', '', $original_file);
+	} elseif ($modulepart == 'fournisseur' && strpos($original_file, 'facture/') === 0) {
+		$modulepart = 'facture_fournisseur';
+		$original_file = preg_replace('/^facture\//', '', $original_file);
+	}
+
 	// Moduleparts of documents linked to a thirdparty: modulepart => array(element used to fetch the object, feature for restrictedArea(), [table for restrictedArea(), [feature2 for restrictedArea()]])
 	$modulepartlinkedtothirdparty = array(
 		'societe' => array('societe', 'societe'),
@@ -1112,6 +1198,23 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 			}
 		}
 
+		// External users must only reach members (and their subscriptions) of their own third party.
+		// 'adherent' is otherwise treated as an entity-only object, so without this the fk_soc link is never tested.
+		if ($feature == 'adherent' && !empty($user->socid) && !empty($objectid)) {
+			if ($dbtablename == 'subscription') {
+				$sqladh = "SELECT COUNT(s.rowid) as nb FROM ".MAIN_DB_PREFIX."subscription as s, ".MAIN_DB_PREFIX."adherent as a";
+				$sqladh .= " WHERE s.rowid IN (".$db->sanitize($objectid, 1).") AND a.rowid = s.fk_adherent AND a.fk_soc = ".((int) $user->socid);
+			} else {
+				$sqladh = "SELECT COUNT(rowid) as nb FROM ".MAIN_DB_PREFIX."adherent";
+				$sqladh .= " WHERE rowid IN (".$db->sanitize($objectid, 1).") AND fk_soc = ".((int) $user->socid);
+			}
+			$resqladh = $db->query($sqladh);
+			$objadh = $resqladh ? $db->fetch_object($resqladh) : null;
+			if (!$objadh || $objadh->nb == 0) {
+				return false;
+			}
+		}
+
 		// $objectid was already sanitized at begin of this method (can be an int or a list of int separated by comma).
 		// To avoid an access forbidden with a numeric ref
 		if ($dbt_select != 'rowid' && $dbt_select != 'id') {
@@ -1129,6 +1232,12 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 					if ($conf->entity == 1 && $user->admin && !$user->entity) {
 						$sql .= " WHERE dbt.".$db->sanitize($dbt_select)." IN (".$db->sanitize($objectid, 1).")";
 						$sql .= " AND dbt.entity IS NOT NULL";
+					} elseif ($feature == 'usergroup') {
+						// For a group, we can not compare the group id with a user id. In transverse mode, groups are
+						// shared and managed from the master entity only (like the user group card does), so we check
+						// the current entity is the master one to allow access to the group.
+						$sql .= " WHERE dbt.".$db->sanitize($dbt_select)." IN (".$db->sanitize($objectid, 1).")";
+						$sql .= " AND ".((int) $conf->entity)." = 1";
 					} else {
 						$sql .= ",".MAIN_DB_PREFIX."usergroup_user as ug";
 						$sql .= " WHERE dbt.".$db->sanitize($dbt_select)." IN (".$db->sanitize($objectid, 1).")";
@@ -1313,6 +1422,17 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 				$sql .= " FROM ".MAIN_DB_PREFIX.$db->sanitize($dbtablename)." as dbt";
 				$sql .= " WHERE dbt.".$db->sanitize($dbt_select)." IN (".$db->sanitize($objectid, 1).")";
 				$sql .= " AND dbt.entity IN (".getEntity($sharedelement, 1).")";
+			}
+		}
+
+		// Private ticket messages must not be visible to external users
+		if ($feature === 'agenda' && $dbtablename == 'actioncomm' && !empty($objectid) && !empty($user->socid)) {
+			$sqlprivate = "SELECT COUNT(a.id) as nb FROM ".MAIN_DB_PREFIX."actioncomm as a";
+			$sqlprivate .= " WHERE a.id IN (".$db->sanitize($objectid, 1).") AND a.code LIKE 'TICKET_MSG_PRIVATE%'";
+			$resqlprivate = $db->query($sqlprivate);
+			$objprivate = $resqlprivate ? $db->fetch_object($resqlprivate) : null;
+			if (!$objprivate || $objprivate->nb > 0) {
+				return false;
 			}
 		}
 
@@ -1817,7 +1937,9 @@ function getMaxFileSizeArray()
  */
 function checkIPInCidr($ip, $cidr)
 {
-	list($network, $prefix) = explode('/', $cidr, 2);
+	$tmparray = explode('/', $cidr, 2);
+	$network = $tmparray[0];
+	$prefix = $tmparray[1];
 
 	// Convert IPs to binary format
 	$ip_bin = @inet_pton($ip);

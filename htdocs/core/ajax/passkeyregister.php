@@ -78,10 +78,20 @@ top_httphead('application/json');
 
 $result = array('success' => false);
 
+// Messages that can be returned to the browser. Other messages (SQL errors, errors of the WebAuthn library) are only logged.
+$publicerrors = array(
+	$langs->trans("PasskeyErrorExpired"),
+	$langs->trans("ErrorBadParameters"),
+	$langs->trans("PasskeyErrorBadOrigin", passkeyGetOrigin()),
+	$langs->trans("PasskeyErrorCredentialIdTooLong"),
+	$langs->trans("PasskeyErrorAlreadyRegistered"),
+);
+
 try {
 	if ($action == 'getoptions') {	// Test on permission already done
 		$setuperror = passkeyCheckSetup();
 		if ($setuperror) {
+			$publicerrors[] = $setuperror;
 			throw new Exception($setuperror);
 		}
 
@@ -171,7 +181,7 @@ try {
 	}
 } catch (Exception $e) {
 	dol_syslog("passkeyregister action=".$action." error: ".$e->getMessage(), LOG_WARNING);
-	$result = array('success' => false, 'error' => $e->getMessage());
+	$result = array('success' => false, 'error' => (in_array($e->getMessage(), $publicerrors, true) ? $e->getMessage() : ''));
 }
 
 

@@ -1,0 +1,7 @@
+# Dolibarr language file - Source file is en_US - admin
+DisableLinkToHelp=Hide the link to the online help "<b>%s</b>"
+Module3200Name=Unalterable Logs and Archives
+IsPersonalData=Contains personal data
+IsPersonalDataDesc=Check this if this field contains personal data
+API_ENABLE_COUNT_CALLS=Enable counting of API calls (slower). The value of API count is visible on the user page.
+LogRetention=Log Retention (Days)

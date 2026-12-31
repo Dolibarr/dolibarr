@@ -54,9 +54,6 @@ $numero_ftp = GETPOST("numero_ftp");
 $file = GETPOST("file");
 $confirm = GETPOST('confirm');
 
-$upload_dir = $conf->ftp->dir_temp;
-$download_dir = $conf->ftp->dir_temp;
-
 $limit = GETPOSTINT('limit') ? GETPOSTINT('limit') : $conf->liste_limit;
 $sortfield = GETPOST('sortfield', 'aZ09comma');
 $sortorder = GETPOST('sortorder', 'aZ09comma');
@@ -100,6 +97,9 @@ if ($user->socid) {
 	$socid = $user->socid;
 }
 $result = restrictedArea($user, 'ftp', '');
+
+$upload_dir = $conf->ftp->dir_temp;
+$download_dir = $conf->ftp->dir_temp;
 
 
 /*
@@ -387,12 +387,12 @@ if (!function_exists('ftp_connect')) {
 	if (!empty($ftp_server)) {
 		// Confirm remove file
 		if ($action == 'delete') {
-			print $form->formconfirm($_SERVER["PHP_SELF"].'?numero_ftp='.$numero_ftp.'&section='.urlencode(GETPOST('section')).'&file='.urlencode(GETPOST('file')), $langs->trans('DeleteFile'), $langs->trans('ConfirmDeleteFile', GETPOST('file')), 'confirm_deletefile', '', '', 1);
+			print $form->formconfirm($_SERVER["PHP_SELF"].'?numero_ftp='.urlencode($numero_ftp).'&section='.urlencode(GETPOST('section')).'&file='.urlencode(GETPOST('file')), $langs->trans('DeleteFile'), $langs->trans('ConfirmDeleteFile', GETPOST('file')), 'confirm_deletefile', '', '', 1);
 		}
 
 		// Generate for to confirm deletion of a category line
 		if ($action == 'delete_section') {
-			print $form->formconfirm($_SERVER["PHP_SELF"].'?numero_ftp='.$numero_ftp.'&section='.urlencode(GETPOST('section')).'&file='.urlencode(GETPOST('file')), $langs->trans('DeleteSection'), $langs->trans('ConfirmDeleteSection', GETPOST('file')), 'confirm_deletesection', '', '', 1);
+			print $form->formconfirm($_SERVER["PHP_SELF"].'?numero_ftp='.urlencode($numero_ftp).'&section='.urlencode(GETPOST('section')).'&file='.urlencode(GETPOST('file')), $langs->trans('DeleteSection'), $langs->trans('ConfirmDeleteSection', GETPOST('file')), 'confirm_deletesection', '', '', 1);
 		}
 
 		print $langs->trans("Server").': <b>'.$ftp_server.'</b><br>';
@@ -639,7 +639,7 @@ if (!function_exists('ftp_connect')) {
 			print '<input type="hidden" name="numero_ftp" value="'.$numero_ftp.'">';
 			print '<input type="hidden" name="section" value="'.$section.'">';
 			print '<input type="hidden" name="action" value="uploadfile">';
-			print '<td><input type="file" class="flat"  name="userfile[]" multiple></td>';
+			print '<td><input type="file" class="flat maxwidthinputfileonsmartphone"  name="userfile[]" multiple></td>';
 			print '<td></td>';
 			print '<td align="center"><button type="submit" class="butAction" name="uploadfile" value="'.$langs->trans("Save").'">'.$langs->trans("Upload").'</button></td>';
 			print '</form>';

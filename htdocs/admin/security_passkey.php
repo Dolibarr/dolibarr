@@ -43,12 +43,15 @@ if (!$user->admin) {
 
 $action = GETPOST('action', 'aZ09');
 
+// The domain of the passkeys is shared by all entities, so only a superadmin can change it
+$permissiontoedit = (!isModEnabled('multicompany') || empty($user->entity));
+
 
 /*
  *	Actions
  */
 
-if ($action == 'set') {
+if ($action == 'set' && $permissiontoedit) {
 	$rpid = strtolower(trim(GETPOST('MAIN_AUTHENTICATION_PASSKEY_RPID', 'alphanohtml')));
 	if ($rpid !== '' && (!preg_match('/^[a-z0-9]([a-z0-9\-\.]*[a-z0-9])?$/', $rpid) || filter_var($rpid, FILTER_VALIDATE_IP) !== false)) {
 		setEventMessages($langs->trans("ErrorBadValueForParameter", $rpid, $langs->transnoentitiesnoconv("PasskeyRpId")), null, 'errors');
@@ -115,26 +118,26 @@ print '<div class="div-table-responsive-no-min">';
 print '<table class="tagtable noborder liste nobottomiftotal">';
 print '<tr class="liste_titre">';
 print '<th class="liste_titre">'.$langs->trans("Parameters").'</th>'."\n";
-print '<th class="liste_titre">'.$langs->trans("Value").'</th>'."\n";
+print '<th class="liste_titre">&nbsp;</th>'."\n";
 print "</tr>\n";
 
 // Origin, from the conf.php file
 print '<tr class="oddeven">';
-print '<td>'.$form->textwithpicto($langs->trans("PasskeyOrigin"), $langs->trans("PasskeyOriginHelp", '$dolibarr_main_url_root')).'</td>';
+print '<td class="nowraponall">'.$form->textwithpicto($langs->trans("PasskeyOrigin"), $langs->trans("PasskeyOriginHelp", '$dolibarr_main_url_root')).'</td>';
 print '<td>'.dol_escape_htmltag(passkeyGetOrigin()).'</td>';
 print '</tr>';
 
 // Relying party ID
 print '<tr class="oddeven">';
-print '<td>'.$form->textwithpicto($langs->trans("PasskeyRpId"), $langs->trans("PasskeyRpIdHelp")).'</td>';
+print '<td class="nowraponall">'.$form->textwithpicto($langs->trans("PasskeyRpId"), $langs->trans("PasskeyRpIdHelp")).'</td>';
 print '<td>';
-print '<input type="text" name="MAIN_AUTHENTICATION_PASSKEY_RPID" class="minwidth300" value="'.dolPrintHTMLForAttribute(getDolGlobalString('MAIN_AUTHENTICATION_PASSKEY_RPID')).'" placeholder="'.dolPrintHTMLForAttribute(strtolower((string) parse_url(passkeyGetOrigin(), PHP_URL_HOST))).'">';
+print '<input type="text" name="MAIN_AUTHENTICATION_PASSKEY_RPID" class="minwidth300" value="'.dolPrintHTMLForAttribute(getDolGlobalString('MAIN_AUTHENTICATION_PASSKEY_RPID')).'" placeholder="'.dolPrintHTMLForAttribute(strtolower((string) parse_url(passkeyGetOrigin(), PHP_URL_HOST))).'"'.($permissiontoedit ? '' : ' disabled').'>';
 print '</td>';
 print '</tr>';
 
 // Requirements
 print '<tr class="oddeven">';
-print '<td>'.$langs->trans("PasskeyRequirements").'</td>';
+print '<td class="nowraponall">'.$langs->trans("PasskeyRequirements").'</td>';
 print '<td>';
 print 'PHP '.PHP_VERSION.' '.(PHP_VERSION_ID >= 80000 ? img_picto('', 'tick') : img_warning());
 print ' &nbsp; openssl '.(extension_loaded('openssl') ? img_picto('', 'tick') : img_warning());
@@ -146,7 +149,9 @@ print '</tr>';
 print '</table>';
 print '</div>';
 
-print $form->buttonsSaveCancel("Save", '');
+if ($permissiontoedit) {
+	print $form->buttonsSaveCancel("Save", '');
+}
 
 print '</form>';
 

@@ -66,7 +66,7 @@ if (!$sortfield) {
 
 // Security check
 //restrictedArea($user, 'agenda', 0, '', 'myactions');
-if (!$user->hasRight("agenda", "allactions", "read")) {
+if (!$user->hasRight("agenda", "allactions", "read") || !empty($user->socid)) {
 	accessforbidden();
 }
 

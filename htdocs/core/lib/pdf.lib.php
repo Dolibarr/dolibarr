@@ -194,6 +194,9 @@ function pdf_getInstance($format = '', $metric = 'mm', $pagetype = 'P')
 	} else {
 		$pdf = new TCPDF($pagetype, $metric, $format, true, 'UTF-8', false, $pdfa);
 	}
+	// Configure the TCPDF meta link from Dolibarr setup
+	$pdf->setTcpdfLink(!getDolGlobalInt('MAIN_PDF_DISABLE_TCPDF_LINK'));
+
 	// Allow "file://..." image src values (used to embed local server paths translated from a public URL)
 	$pdf->setAllowLocalFiles(true);
 
@@ -476,10 +479,9 @@ function pdfBuildThirdpartyName($thirdparty, Translate $outputlangs, $includeali
  * 		@param	int			          $usecontact		    Use contact instead of company
  * 		@param	string  	          $mode				    Address type ('source', 'target', 'targetshipping', 'targetwithdetails', 'targetwithdetails_xxx': target but include also phone/fax/email/url)
  *      @param  ?CommonObject         $object               Object we want to build document for
- *      @param   string               $type                 Type of address ('BILLING' or 'SHIPPING')
  * 		@return	string|int				    		        String with full address or -1 if KO
  */
-function pdf_build_address($outputlangs, $sourcecompany, $targetcompany = '', $targetcontact = '', $usecontact = 0, $mode = 'source', $object = null, $type = 'BILLING')
+function pdf_build_address($outputlangs, $sourcecompany, $targetcompany = '', $targetcontact = '', $usecontact = 0, $mode = 'source', $object = null)
 {
 	global $hookmanager;
 
@@ -489,6 +491,9 @@ function pdf_build_address($outputlangs, $sourcecompany, $targetcompany = '', $t
 	if (($mode == 'target' || $mode == 'targetshipping') && !is_object($targetcompany)) {
 		return -1;
 	}
+
+	// Intra-community VAT and professional ids are shown only on billing address, not on shipping address
+	$type = ($mode == 'targetshipping' ? 'SHIPPING' : 'BILLING');
 
 	if (!empty($sourcecompany->state_id) && empty($sourcecompany->state)) {
 		$sourcecompany->state = getState($sourcecompany->state_id);
@@ -1098,6 +1103,8 @@ function pdfWriteVATArray($docgenerator, &$index, $pdf, $outputlangs, $outputlan
 function pdfWriteAlreadyPaid($docgenerator, &$index, $pdf, $outputlangs, $outputlangsbis, $object, $col1x, $col2x, $largcol2, $tab2_top, $tab2_hl, $deja_regle, $creditnoteamount, $depositsamount, $resteapayer, $resteapayer_origin)
 {
 	global $mysoc;
+
+	include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';	// For isALNERunningVersion()
 
 	$useborder = 0;
 
@@ -1903,6 +1910,231 @@ function pdf_writeLinkedObjects($pdf, $object, $outputlangs, $posx, $posy, $w, $
 }
 
 /**
+ * Return whether an image source is allowed in a PDF line description.
+ *
+ * @param string $source Image source (URL, data URI or local path)
+ * @param string $baseDir Base directory for relative paths in SVG content
+ * @param int $depth Current SVG recursion depth
+ * @return bool True if the source can be read
+ */
+function pdf_isImageSourceAllowed($source, $baseDir = '', $depth = 0)
+{
+	global $conf;
+
+	$source = trim((string) $source);
+	if ($source === '') {
+		return true;
+	}
+	if ($depth > 5 || !defined('DOL_DATA_ROOT')) {
+		return false;
+	}
+	$source = dol_html_entity_decode($source, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+	if (preg_match('/^data:image\/([^;]+);base64,(.*)$/is', $source, $matches)) {
+		$data = base64_decode($matches[2], true);
+		if ($data === false) {
+			return false;
+		}
+		if (stripos($matches[1], 'svg') !== false) {
+			return pdf_isSvgImageAllowed($data, $baseDir, $depth + 1);
+		}
+		return true;
+	}
+	if ($source[0] === '@') {
+		$data = base64_decode(dol_substr($source, 1), true);
+		if ($data === false) {
+			return false;
+		}
+		if (preg_match('/<svg\b/i', $data)) {
+			return pdf_isSvgImageAllowed($data, $baseDir, $depth + 1);
+		}
+		return true;
+	}
+	if (preg_match('|^https?://|i', $source)) {
+		$urlparts = parse_url($source);
+		if (!is_array($urlparts) || empty($urlparts['host'])) {
+			return false;
+		}
+		$path = isset($urlparts['path']) ? $urlparts['path'] : '';
+		if (dol_strtolower(pathinfo($path, PATHINFO_EXTENSION)) === 'svg') {
+			// Remote SVG content cannot be validated without reading it again.
+			return false;
+		}
+		$query = isset($urlparts['query']) ? $urlparts['query'] : '';
+		if (empty($query) && defined('K_PATH_URL') && defined('K_PATH_MAIN') && K_PATH_URL !== '') {
+			$converted = str_replace(K_PATH_URL, K_PATH_MAIN, $source);
+			if ($converted !== $source) {
+				return false;
+			}
+		}
+		return true;
+	}
+	if ($source[0] === '#') {
+		return true;
+	}
+
+	$file = $source;
+	$isfilewrapper = false;
+	if (stripos($file, 'file://') === 0) {
+		$isfilewrapper = true;
+		$file = str_replace('file://', '/', $file);
+	} elseif (stripos($file, 'file:') === 0) {
+		$isfilewrapper = true;
+		$file = dol_substr($file, 5);
+	}
+	$file = urldecode($file);
+	if ($file === '' || strpos($file, chr(0)) !== false) {
+		return false;
+	}
+	if (!$isfilewrapper && $file[0] === '/' && !empty($_SERVER['DOCUMENT_ROOT']) && $_SERVER['DOCUMENT_ROOT'] !== '/') {
+		$findroot = strpos($file, $_SERVER['DOCUMENT_ROOT']);
+		if ($findroot === false || $findroot > 1) {
+			return false;
+		}
+	}
+	if ($baseDir !== '' && $file[0] !== '/' && !preg_match('/^[a-z]:/i', $file)) {
+		$file = $baseDir.'/'.$file;
+	}
+	$real = realpath($file);
+	if ($real === false) {
+		return false;
+	}
+	$realforcompare = str_replace('\\', '/', $real);
+
+	$dirs = array(DOL_DATA_ROOT.'/medias');
+	if (isset($conf->medias->multidir_output) && is_array($conf->medias->multidir_output)) {
+		$dirs = array_merge($dirs, array_values($conf->medias->multidir_output));
+	}
+	foreach ($dirs as $dir) {
+		$dir = realpath((string) $dir);
+		if ($dir === false) {
+			continue;
+		}
+		$dir = rtrim(str_replace('\\', '/', $dir), '/');
+		if ($dir === '' || strpos($realforcompare, $dir.'/') !== 0) {
+			continue;
+		}
+		if (dol_strtolower(pathinfo($real, PATHINFO_EXTENSION)) === 'svg') {
+			$svg = @file_get_contents($real);
+			if ($svg === false) {
+				return false;
+			}
+			return pdf_isSvgImageAllowed($svg, dirname($real), $depth + 1);
+		}
+		return true;
+	}
+	return false;
+}
+
+/**
+ * Return whether all images referenced by an SVG content are allowed.
+ *
+ * @param string $svg SVG content
+ * @param string $baseDir Base directory for relative image paths
+ * @param int $depth Current recursion depth
+ * @return bool True if the SVG content can be read
+ */
+function pdf_isSvgImageAllowed($svg, $baseDir = '', $depth = 0)
+{
+	if ($depth > 5 || !class_exists('DOMDocument')) {
+		return false;
+	}
+
+	$dom = new DOMDocument();
+	$previous = libxml_use_internal_errors(true);
+	try {
+		$loaded = $dom->loadXML($svg, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+	} catch (Throwable $e) {
+		$loaded = false;
+	} finally {
+		libxml_clear_errors();
+		libxml_use_internal_errors($previous);
+	}
+	if (!$loaded) {
+		return false;
+	}
+
+	$images = $dom->getElementsByTagNameNS('*', 'image');
+	foreach ($images as $image) {
+		if (!$image instanceof DOMElement) {
+			continue;
+		}
+		$href = $image->getAttribute('xlink:href');
+		if ($href === '') {
+			$href = $image->getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+		}
+		if ($href === '') {
+			$href = $image->getAttribute('href');
+		}
+		if ($href !== '' && !pdf_isImageSourceAllowed($href, $baseDir, $depth)) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/**
+ * Filter one HTML or SVG image tag.
+ *
+ * @param array<int, string> $matches Matches from the image tag regex
+ * @return string The tag if allowed, an empty string otherwise
+ */
+function pdf_filterHtmlImageTag($matches)
+{
+	$tag = $matches[0];
+	$issvgimage = preg_match('/^<image\b/i', $tag) === 1;
+	$attributes = array();
+	$attributenames = array();
+	$attributeresult = preg_match_all('/([^\s=]*)[\s]*=[\s]*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))/', $tag, $attributes, PREG_SET_ORDER);
+	$nameresult = preg_match_all('/([^\s=]*)[\s]*=[\s]*/', $tag, $attributenames, PREG_SET_ORDER);
+	if ($attributeresult === false || $nameresult === false) {
+		return '';
+	}
+
+	$sourcecount = 0;
+	foreach ($attributenames as $attribute) {
+		$name = dol_strtolower($attribute[1]);
+		if ((!$issvgimage && $name === 'src') || ($issvgimage && ($name === 'xlink:href' || $name === 'href'))) {
+			$sourcecount++;
+		}
+	}
+
+	$found = 0;
+	foreach ($attributes as $attribute) {
+		$name = dol_strtolower($attribute[1]);
+		if ((!$issvgimage && $name === 'src') || ($issvgimage && ($name === 'xlink:href' || $name === 'href'))) {
+			$found++;
+			$value = $attribute[2];
+			if (count($attribute) >= 5) {
+				$value = $attribute[4];
+			} elseif (count($attribute) >= 4) {
+				$value = $attribute[3];
+			}
+			if (!pdf_isImageSourceAllowed($value)) {
+				return '';
+			}
+		}
+	}
+	return $found > 0 && $found === $sourcecount ? $tag : '';
+}
+
+/**
+ * Filter local image paths in HTML line descriptions.
+ *
+ * @param string $html HTML content
+ * @return string Filtered HTML content
+ */
+function pdf_filterHtmlImages($html)
+{
+	$filtered = preg_replace_callback('/<img\b[^>]*>/i', 'pdf_filterHtmlImageTag', (string) $html);
+	if ($filtered === null) {
+		return '';
+	}
+	$filtered = preg_replace_callback('/<image\b[^>]*>/i', 'pdf_filterHtmlImageTag', $filtered);
+	return $filtered === null ? '' : $filtered;
+}
+
+/**
  *	Output line description into PDF
  *
  *  @param  TCPDF			$pdf               	PDF object
@@ -1951,6 +2183,9 @@ function pdf_writelinedesc($pdf, $object, $i, $outputlangs, $w, $h, $posx, $posy
 		// We make the reverse, so PDF generation has the real URL.
 		$nbrep = 0;
 		$labelproductservice = preg_replace('/(<img[^>]*src=")([^"]*)(&amp;)([^"]*")/', '\1\2&\4', $labelproductservice, -1, $nbrep);
+
+		// Restrict local images to the medias directories before TCPDF reads the HTML
+		$labelproductservice = pdf_filterHtmlImages($labelproductservice);
 
 		if (getDolGlobalString('MARGIN_TOP_ZERO_UL')) {
 			$pdf->setListIndentWidth(5);
@@ -2478,6 +2713,7 @@ function pdf_getlineref_supplier($object, $i, $outputlangs, $hidedetails = 0)
 		$result .= $hookmanager->resPrint;
 	}
 	if (empty($reshook)) {
+		// ref_supplier is not defined on some object lines, for example on Contract lines @phan-suppress-next-line PhanUndeclaredProperty
 		$result .= dol_htmlentitiesbr($object->lines[$i]->ref_supplier);
 	}
 	return $result;
@@ -2793,7 +3029,7 @@ function pdf_getlineqty_keeptoship($object, $i, $outputlangs, $hidedetails = 0)
 /**
  *	Return line unit
  *
- *	@param	SupplierProposal|CommandeFournisseur|Propal|Facture|FactureFournisseur|Commande|StockTransfer	$object	Object
+ *	@param	SupplierProposal|CommandeFournisseur|Propal|Facture|FactureFournisseur|Commande|StockTransfer|Expedition	$object	Object
  *	@param	int			$i					Current line number
  *  @param  Translate	$outputlangs		Object langs for output
  *  @param	int<0,2>	$hidedetails		Hide details (0=no, 1=yes, 2=just special lines)
@@ -2915,7 +3151,7 @@ function pdf_getlineprogress($object, $i, $outputlangs, $hidedetails = 0, $hookm
 			// 2 = situation_percent is non-cumulative (delta of current situation)
 			// 1 = (old mode): situation_percent is cumulative (state at situation)
 			$isCumulative = getDolGlobalInt('INVOICE_USE_SITUATION') === 1;
-			$showDelta = (bool) getDolGlobalInt('SITUATION_DISPLAY_DIFF_ON_PDF');
+			$showDelta = ! (bool) getDolGlobalInt('SITUATION_DISPLAY_SUM_ON_PDF');
 
 			if ($isCumulative xor $showDelta) {
 				// Either:
@@ -2995,10 +3231,11 @@ function pdf_getlinetotalexcltax($object, $i, $outputlangs, $hidedetails = 0)
 			$result .= $outputlangs->transnoentities("Option");
 		} elseif (empty($hidedetails) || $hidedetails > 1) {
 			$total_ht = (isModEnabled("multicurrency") && $object->multicurrency_tx != 1 ? $object->lines[$i]->multicurrency_total_ht : $object->lines[$i]->total_ht);
-			if (!empty($object->lines[$i]->situation_percent) && $object->lines[$i]->situation_percent > 0) {
-				if (method_exists($object->lines[$i], 'getSituationRatio')) {
-					$total_ht *= $object->lines[$i]->getSituationRatio();
-				}
+			// The property situation_percent and the method getSituationRatio() exist only on invoice lines (FactureLigne)
+			$line = $object->lines[$i];
+			// @phan-suppress-next-line PhanUndeclaredProperty
+			if ($line instanceof FactureLigne && !empty($line->situation_percent) && $line->situation_percent > 0) {
+				$total_ht *= $line->getSituationRatio();
 			}
 			$result .= price($sign * $total_ht, 0, $outputlangs);
 		}
@@ -3045,8 +3282,11 @@ function pdf_getlinetotalwithtax($object, $i, $outputlangs, $hidedetails = 0)
 			$result .= $outputlangs->transnoentities("Option");
 		} elseif (empty($hidedetails) || $hidedetails > 1) {
 			$total_ttc = (isModEnabled("multicurrency") && $object->multicurrency_tx != 1 ? $object->lines[$i]->multicurrency_total_ttc : $object->lines[$i]->total_ttc);
-			if (isset($object->lines[$i]->situation_percent) && $object->lines[$i]->situation_percent > 0) {
-				$total_ttc *= $object->lines[$i]->getSituationRatio();
+			// The property situation_percent and the method getSituationRatio() exist only on invoice lines (FactureLigne)
+			$line = $object->lines[$i];
+			// @phan-suppress-next-line PhanUndeclaredProperty
+			if ($line instanceof FactureLigne && !empty($line->situation_percent) && $line->situation_percent > 0) {
+				$total_ttc *= $line->getSituationRatio();
 			}
 			$result .= price($sign * $total_ttc, 0, $outputlangs);
 		}
@@ -3337,12 +3577,21 @@ function pdfGetLineTotalDiscountAmount($object, $i, $outputlangs, $hidedetails =
 
 		if (empty($hidedetails) || $hidedetails > 1) {
 			if (empty($multicurrency)) {
-				$diff = (float) price2num($sign * $object->lines[$i]->subprice * (float) $object->lines[$i]->qty, 'MT', 1) - $object->lines[$i]->total_ht;
-				return (float) price2num($diff, 'MT', 1);
+				$amountBeforeDiscount = $sign * $object->lines[$i]->subprice * (float) $object->lines[$i]->qty;
+				$totalHt = $object->lines[$i]->total_ht;
+				$unitPriceDecimals = getDolGlobalInt('MAIN_MAX_DECIMALS_UNIT');
 			} else {
-				$diff = (float) price2num($sign * $object->lines[$i]->multicurrency_subprice * (float) $object->lines[$i]->qty, 'MT', 1) - $object->lines[$i]->multicurrency_total_ht;
-				return (float) price2num($diff, 'MT', 1);
+				$amountBeforeDiscount = $sign * $object->lines[$i]->multicurrency_subprice * (float) $object->lines[$i]->qty;
+				$totalHt = $object->lines[$i]->multicurrency_total_ht;
+				$unitPriceDecimals = getDolGlobalInt('MAIN_MAX_DECIMALS_CURRENCY_UNIT', getDolGlobalInt('MAIN_MAX_DECIMALS_UNIT'));
 			}
+			// The total is computed with the unit price before it is stored rounded, so qty * subprice may drift from it by this much
+			$roundingDrift = abs((float) $object->lines[$i]->qty) * 0.5 * pow(10, -$unitPriceDecimals) + 0.5 * pow(10, -getDolGlobalInt('MAIN_MAX_DECIMALS_TOT'));
+			if (abs($amountBeforeDiscount - $totalHt) <= $roundingDrift) {
+				return 0;
+			}
+			$diff = (float) price2num($amountBeforeDiscount, 'MT', 1) - $totalHt;
+			return (float) price2num($diff, 'MT', 1);
 		}
 	}
 	return 0;
@@ -3456,6 +3705,13 @@ function pdf_render_subtotals(
 		while ($pdf->getNumPages() < $pageAfter) {
 			$pdf->AddPage();
 		}
+
+		for ($p = $savePage + 1; $p < $pageAfter; $p++) {
+			$pdf->setPage($p);
+			$pdf->SetXY($generator->marge_gauche, $pdf->getMargins()['top']);
+			$pdf->MultiCell($width, $pdf->getPageHeight() - $pdf->getBreakMargin() - $pdf->getMargins()['top'], '', 0, '', true);
+		}
+
 		$pdf->setPage($pageAfter);
 		$pdf->SetXY($generator->marge_gauche, $pdf->getMargins()['top']);
 		$pdf->MultiCell($width, max(0, $yAfter - $pdf->getMargins()['top']), '', 0, '', true);

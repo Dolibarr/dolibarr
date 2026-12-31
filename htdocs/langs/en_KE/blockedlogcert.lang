@@ -1,0 +1,3 @@
+# Dolibarr language file - Source file is en_US - blockedlogcert
+LNECertifiedVersionFR=The version %s of module Immutable Logs is a certified version. More information on https://www.dolibarr.org/certifications.php
+LNECandidateVersionForCertificationFR=The version %s of module Immutable Logs is a candidate version to become a LNE certified version. Not yet certified.

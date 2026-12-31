@@ -77,7 +77,7 @@ if ($id > 0 || !empty($ref)) {
 
 // There is several ways to check permission.
 // Set $enablepermissioncheck to 1 to enable a minimum low level of checks
-$enablepermissioncheck = 0;
+$enablepermissioncheck = 1;
 if ($enablepermissioncheck) {
 	$permissiontoread = $user->hasRight('bookcal', 'calendar', 'read');
 	$permissiontoadd = $user->hasRight('bookcal', 'calendar', 'write'); // Used by the include of actions_addupdatedelete.inc.php and actions_lineupdown.inc.php
@@ -96,6 +96,15 @@ if (!isModEnabled("bookcal")) {
 	accessforbidden();
 }
 if (!$permissiontoread) {
+	accessforbidden();
+}
+// Security check
+if ($user->socid > 0) {
+	accessforbidden();
+}
+// Check the user is allowed to access the thirdparty of the calendar
+// (a sales representative not allowed to see all customers is limited to his own customers)
+if ($object->id > 0 && !checkUserAccessToObject($user, array($object->element), $object->id, $object->table_element, '', 'fk_soc', 'rowid')) {
 	accessforbidden();
 }
 

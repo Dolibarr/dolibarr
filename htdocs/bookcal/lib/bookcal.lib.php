@@ -180,7 +180,7 @@ function bookcalGetSlots($db, $calendarid, $datestart, $dateend)
 		while ($day <= $lastday && $day->getTimestamp() < $dateend) {
 			for ($min = $starthour * 60; $min + $duration <= $endhour * 60; $min += $duration) {
 				$slot = clone $day;
-				$slot->setTime((int) floor($min / 60), $min % 60, 0);
+				$slot->setTime((int) floor($min / 60), ((int) $min) % 60, 0);
 				$slottime = $slot->getTimestamp();
 				if ($slottime >= $datestart && $slottime < $dateend) {
 					$slots[$slottime] = $duration;

@@ -130,11 +130,13 @@ class Login
 		}
 
 		include_once DOL_DOCUMENT_ROOT.'/core/lib/security2.lib.php';
+		$logintotest = $login;
 		$login = checkLoginPassEntity($login, $password, $entity, $authmode, 'api');		// Check credentials.
 		if ($login === '--bad-login-validity--') {
 			$login = '';
 		}
 		if (empty($login)) {
+			$this->_callTriggerLoginFailed($logintotest, 'ErrorBadLoginPassword');
 			throw new RestException(403, 'Access denied');
 		}
 
@@ -146,10 +148,12 @@ class Login
 			throw new RestException(500, 'Failed to load user');
 		}
 
-		// A password alone must not be enough for a user with a two-factor authentication, or who must set one up: such a user gets the API key from the backoffice
+		// A password alone must not be enough for a user with a two-factor authentication, or who must set one up: such a user gets the API key from the backoffice.
+		// The answer is the same as for a bad password, so it does not tell that the password is right.
 		if (!dolTotpIsDisabledByConf() && (dolTotpGetEnrollment($this->db, $tmpuser->id) !== null || dolTotpIsRequired($this->db, $tmpuser))) {
 			dol_syslog("Login API refused for ".$login.": two-factor authentication is enabled or required, the API key must be used", LOG_WARNING);
-			throw new RestException(403, 'Two-factor authentication is enabled or required for this user, the login API with a password is not allowed. Use the API key generated from the backoffice.');
+			$this->_callTriggerLoginFailed($login, 'TOTPRequired');
+			throw new RestException(403, 'Access denied');
 		}
 
 		// Renew the hash
@@ -196,5 +200,26 @@ class Login
 				'message' => 'Welcome '.$login.($reset ? ' - Token is new' : ' - This is your token (recorded for your user). You can use it to make any REST API call, or enter it into the DOLAPIKEY field to use the Dolibarr API explorer.')
 			)
 		);
+	}
+
+	/**
+	 * Record a failed login like the login page does (event USER_LOGIN_FAILED), so it is counted by the limit of failed logins per IP
+	 *
+	 * @param	string	$login		Login used
+	 * @param	string	$reason		Translation key of the reason of the failure
+	 * @return	void
+	 */
+	private function _callTriggerLoginFailed($login, $reason)
+	{
+		global $langs;
+
+		$langs->loadLangs(array('errors', 'users'));
+
+		$failuser = new User($this->db);
+		$failuser->context['audit'] = $langs->transnoentitiesnoconv($reason).' - login='.$login;
+		$failuser->context['authentication_method'] = 'api';
+		if ($failuser->call_trigger('USER_LOGIN_FAILED', $failuser) < 0) {
+			dol_syslog("Login API: failed to record the failed login: ".$failuser->error, LOG_ERR);
+		}
 	}
 }

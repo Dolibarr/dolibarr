@@ -96,10 +96,10 @@ if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x'
 
 // set default dates from fiscal year
 if (empty($search_invoice_date_start) && empty($search_invoice_date_end) && !GETPOSTISSET('restore_lastsearch_values')) {
-	$query = "SELECT date_start, date_end";
-	$query .= " FROM ".MAIN_DB_PREFIX."accounting_fiscalyear";
-	$query .= " WHERE date_start < '".$db->idate(dol_now())."' and date_end > '".$db->idate(dol_now())."' limit 1";
-	$res = $db->query($query);
+	$sqlSelect = "SELECT date_start, date_end";
+	$sqlSelect .= " FROM ".MAIN_DB_PREFIX."accounting_fiscalyear";
+	$sqlSelect .= " WHERE date_start < '".$db->idate(dol_now())."' and date_end > '".$db->idate(dol_now())."' limit 1";
+	$res = $db->query($sqlSelect);
 
 	if ($res && $db->num_rows($res) > 0) {
 		$fiscalYear = $db->fetch_object($res);
@@ -214,19 +214,18 @@ if ($id > 0 || !empty($ref)) {
 				$sql .= " sc.fk_soc, sc.fk_user,";
 			}
 			// Special case for old situation mode: total_ht is stored cumulatively, use delta percent to avoid cumulating margins
+			$sql_delta_pct = 'd.situation_percent';
+			$sql_delta_ht = 'd.total_ht';
 			if (getDolGlobalInt('INVOICE_USE_SITUATION') == 1) {
 				$sql_delta_pct = 'CASE WHEN f.type = '.Facture::TYPE_SITUATION.' AND d.situation_percent > 0 THEN (d.situation_percent - COALESCE(prev_d.situation_percent, 0)) ELSE d.situation_percent END';
 				$sql_delta_ht = 'CASE WHEN f.type = '.Facture::TYPE_SITUATION.' AND d.situation_percent > 0 THEN d.total_ht * ((d.situation_percent - COALESCE(prev_d.situation_percent, 0)) / d.situation_percent) ELSE d.total_ht END';
-				$sql .= " sum($sql_delta_ht) as selling_price,"; // may be negative or positive
-				$sql .= " ".$db->ifsql('f.type = 2', '-1', '1')." * sum(d.qty) as qty,"; // not always positive in case of Credit note
-				$sql .= " ".$db->ifsql('f.type = 2', '-1', '1')." * sum(d.qty * d.buy_price_ht * ($sql_delta_pct / 100)) as buying_price,"; // not always positive in case of Credit note
-				$sql .= " ".$db->ifsql('f.type = 2', '-1', '1')." * sum(abs($sql_delta_ht) - (d.buy_price_ht * d.qty * ($sql_delta_pct / 100))) as marge"; // not always positive in case of Credit note
-			} else {
-				$sql .= " sum(d.total_ht) as selling_price,"; // may be negative or positive
-				$sql .= " ".$db->ifsql('f.type = 2', '-1', '1')." * sum(d.qty) as qty,"; // not always positive in case of Credit note
-				$sql .= " ".$db->ifsql('f.type = 2', '-1', '1')." * sum(d.qty * d.buy_price_ht * (d.situation_percent / 100)) as buying_price,"; // not always positive in case of Credit note
-				$sql .= " ".$db->ifsql('f.type = 2', '-1', '1')." * sum(abs(d.total_ht) - (d.buy_price_ht * d.qty * (d.situation_percent / 100))) as marge"; // not always positive in case of Credit note
 			}
+			// The cost takes the sign of the line. abs() is for the few setups that store a negative qty or a negative cost
+			$sql_cost = $db->ifsql('(d.total_ht < 0 OR (d.total_ht = 0 AND f.type = 2))', "-1 * abs(d.qty * d.buy_price_ht) * ($sql_delta_pct / 100)", "d.qty * d.buy_price_ht * ($sql_delta_pct / 100)");
+			$sql .= " sum($sql_delta_ht) as selling_price,"; // may be negative or positive
+			$sql .= " ".$db->ifsql('f.type = 2', '-1', '1')." * sum(d.qty) as qty,"; // not always positive in case of Credit note
+			$sql .= " sum($sql_cost) as buying_price,"; // may be negative or positive
+			$sql .= " sum($sql_delta_ht - $sql_cost) as marge"; // may be negative or positive
 			$sql .= " FROM ".MAIN_DB_PREFIX."societe as s";
 			$sql .= ", ".MAIN_DB_PREFIX."facture as f";
 			$sql .= ", ".MAIN_DB_PREFIX."facturedet as d";

@@ -192,6 +192,15 @@ if ($action == 'add') {	// Test on permission not required here (anonymous actio
 			$error++;
 			$errmsg .= $langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("Email"))."<br>\n";
 		}
+		if (GETPOST("email") && !isValidEmail(GETPOST("email"))) {
+			$error++;
+			$langs->load("errors");
+			$errmsg .= $langs->trans("ErrorBadEMail", GETPOST("email"))."<br>\n";
+		} elseif (GETPOST("email") && isValidMXRecord(GETPOST("email")) === 0) {
+			$error++;
+			$langs->load("errors");
+			$errmsg .= $langs->trans("ErrorBadMXDomain", GETPOST("email"))."<br>\n";
+		}
 
 		// Check that the posted date is the start of a free slot of the calendar
 		$slotduration = 0;
@@ -317,7 +326,7 @@ if ($object->status == $object::STATUS_DRAFT) {
 }
 
 // Show the timezone used to show dates and hours
-print '<div class="center opacitymedium" id="bookcaltimezone">'.img_picto('', 'fa-globe', 'class="pictofixedwidth"').$langs->trans("BookCalTimezoneOfDates", dolPrintLabel(bookcalGetTimezoneLabel($tzvisitor))).'</div>';
+print '<div class="center opacitymedium marginbottomonly" id="bookcaltimezone">'.img_picto('', 'fa-globe', 'class="pictofixedwidth"').$langs->trans("BookCalTimezoneOfDates", dolPrintLabel(bookcalGetTimezoneLabel($tzvisitor))).'</div>';
 
 // Detect the timezone of the visitor and reload the page with it if it differs from the server timezone
 if ($tzparam === '' && empty($action)) {

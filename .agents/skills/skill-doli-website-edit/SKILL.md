@@ -43,7 +43,9 @@ UPDATE llx_website_page SET content = '...new html...' WHERE rowid = <pageid>;
 
 * The `type_container` column can be `page` (common page), `banner` if this is just a part of a page included into a main page, `blogpost` if the page is a news article (fulle page or included into another page),
   or `library` if page contains only PHP functions, or `setup` for a page never shown to visitor but used to offer a form to setup the website, or `other` (usually a part of page included into a main `page` type page)
-* The content of each page must be organized using `<section conteneditable="true" id="a unique id">` tags to separate each independant block of content.
+* The content of each page must be organized using `<section contenteditable="true" id="a unique id">` tags to separate each independent block of content.
+* The HTML of a page or an article must be valid HTML5: never use obsolete tags or attributes (`<center>`, `<font>`, `<big>`, `<strike>`, `<tt>`, `align=`, `bgcolor=`...), use CSS instead (for example `<div style="text-align: center">` instead of `<center>`).
+  The CKEditor of the website editor and the HTML sanitizer of the API (used by `api_websites_pages_create` / `api_websites_pages_update`) remove or rewrite such tags, so they would be lost or changed after saving.
 * When generating the text of an article to publish (for example a `blogpost`), add a few emojis to make it livelier (a few only, related to the topic, not one per sentence).
 
 
@@ -65,12 +67,35 @@ Conventions for the website `mywebsite` (use the `ref` of the website):
   (the `file` parameter is the path relative to the medias directory, so it must match the `subdir` used for the upload).
 
 
+## Public URL of a page
+
+The URL of a published page depends on how the website is served. Never guess or invent another URL
+pattern (no `/blogs/<id>/` or similar): use one of the two formats below, and check the link when you
+are not sure it works.
+
+- Without a dedicated virtual host (usual case when editing or testing), a page is served by the Dolibarr instance at:
+  `<dolibarr_root_url>/public/website/index.php?website=<site-ref>&pageref=<pageurl>`
+  where `<site-ref>` is the `ref` column of `llx_website` and `<pageurl>` is the `pageurl` column of `llx_website_page`.
+- When the website has its own domain (a virtual host declared on the web server, see the setup page of
+  the module Website), a page is reachable with the clean URL:
+  `https://<website-domain>/<pageurl>.php`
+  Example, for the website served on www.dolibarr.org:
+  `https://www.dolibarr.org/<pageurl>.php`.
+  If the column `aliasalt` of the page is not empty, the page is also reachable at
+  `https://<website-domain>/<aliasalt>.php`.
+
+Note: the field `fullpageurl` returned by the API is often null, it can not be used to build the link.
+
 ## Regenerating the page on disk (.tpl.php file)
 
 Each page is rendered from a generated file `documents/website/<site-ref>/page<pageid>.tpl.php` (`documents/<entity>/...` with multi-entity), built by `dolSavePageContent()` (in `htdocs/core/lib/website2.lib.php`), not a raw copy of the `content` column.
 
 - When the page is created or updated with the MCP tools `api_websites_pages_create` / `api_websites_pages_update` (or from the website editor UI), this file is regenerated automatically: nothing more to do.
 - Only if the `content` column was changed directly in database by SQL, regenerate it by calling `dolSavePageContent($filetpl, $website, $objectpage, 1)` (it archives the old file, see below). Never write the `content` value raw into the .tpl.php file.
+
+The `<head>` generated into this file contains `<meta name="dolibarr:websiteid" content="<siteid>" />` (`llx_website.rowid`) and `<meta name="dolibarr:websitepageid" content="<pageid>" />` (`llx_website_page.rowid`).
+They are informative only (not read by the Dolibarr code), but useful to find the website and the page to edit from the HTML source of a rendered page.
+Pages generated before Dolibarr v25 contain instead `<meta name="dolibarr:pageid" content="<pageid>" />` (no website id).
 
 
 ## Archiving the previous version

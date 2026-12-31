@@ -298,7 +298,9 @@ class WebsitePage extends CommonObject
 
 		// Check there is no PHP content into the imported file (must be only HTML + JS)
 		// Note: This one may be useless because this->htmlheader should be retrieved now using GETPOST(..., 'restricthtmlallowlinkscript') so without PHP content. We keep it in case of.
-		$phpcontent = dolKeepOnlyPhpCode($this->htmlheader);
+		// The <html> tags are removed when the page file is generated (dolSavePageContent), so we must
+		// check the PHP code after this removal, and not on the raw htmlheader.
+		$phpcontent = dolKeepOnlyPhpCode(preg_replace('/<\/?html>/ims', '', $this->htmlheader));
 
 		if ($phpcontent) {
 			$this->error = 'Error: you try to create htmlheader with PHP content inside, this is not allowed.';
@@ -734,7 +736,9 @@ class WebsitePage extends CommonObject
 
 		// Check there is no PHP content into the modifiedhtmlheader (must be only HTML + JS)
 		// Note: This one may be useless because this->htmlheader should be retrieved now using GETPOST(..., 'restricthtmlallowlinkscript') so without PHP content. We keep it in case of.
-		$phpcontent = dolKeepOnlyPhpCode($this->htmlheader);
+		// The <html> tags are removed when the page file is generated (dolSavePageContent), so we must
+		// check the PHP code after this removal, and not on the raw htmlheader.
+		$phpcontent = dolKeepOnlyPhpCode(preg_replace('/<\/?html>/ims', '', $this->htmlheader));
 
 		if ($phpcontent) {
 			$this->error = 'Error: you try to create htmlheader with PHP content inside, this is not allowed.';
@@ -781,6 +785,7 @@ class WebsitePage extends CommonObject
 		}
 
 		if (!$error) {
+			require_once DOL_DOCUMENT_ROOT.'/website/class/website.class.php';
 			$websiteobj = new Website($this->db);
 			$result = $websiteobj->fetch($this->fk_website);
 
@@ -844,6 +849,7 @@ class WebsitePage extends CommonObject
 
 		if ($istranslation) {
 			if (is_null($website)) {
+				require_once DOL_DOCUMENT_ROOT.'/website/class/website.class.php';
 				$website = new Website($this->db);
 			}
 			$website->fetch($object->fk_website);
@@ -1054,6 +1060,7 @@ class WebsitePage extends CommonObject
 		global $user;
 
 		$this->id = 0;
+		$this->specimen = 1;
 
 		$now = dol_now();
 
