@@ -172,6 +172,22 @@ abstract class McpTool
 	}
 
 	/**
+	 * Canonical arguments a confirmation binds, so the gate hashes what the
+	 * write does rather than the spelling the caller chose.
+	 *
+	 * The base returns the arguments unchanged: a tool that resolves names and
+	 * references into rowids overrides it to bind the resolved write.
+	 *
+	 * @param string $toolName Tool that would run.
+	 * @param array<string,mixed> $args Arguments as received.
+	 * @return array<string,mixed> Arguments to bind.
+	 */
+	public function writeConfirmationArgs(string $toolName, array $args)
+	{
+		return $args;
+	}
+
+	/**
 	 * Normalize a tool input schema to ensure broad compatibility with LLM
 	 * function-calling APIs (e.g. Google Gemini, Claude, OpenAI).
 	 *

@@ -671,16 +671,21 @@ class McpHandler
 		require_once DOL_DOCUMENT_ROOT.'/ai/class/writeconfirmation.class.php';
 		$gate = new AiWriteConfirmation($this->db);
 
+		// The confirmation binds what the write will do — arguments normalized
+		// with their resolved targets — not just what the caller sent. A tool
+		// without writeConfirmationArgs() keeps binding the arguments as received.
+		$boundargs = method_exists($tool, 'writeConfirmationArgs') ? $tool->writeConfirmationArgs($toolName, $args) : $args;
+
 		$state = isset($args['requestState']) ? (string) $args['requestState'] : '';
 		if ($state !== '') {
-			if ($gate->consume($this->user, $toolName, $args, $state)) {
+			if ($gate->consume($this->user, $toolName, $boundargs, $state)) {
 				return null;	// confirmed: the write runs
 			}
 
 			return array('error' => $gate->error);
 		}
 
-		$issued = $gate->issue($this->user, $toolName, $args, $preview);
+		$issued = $gate->issue($this->user, $toolName, $boundargs, $preview);
 		if ($issued === '') {
 			return array('error' => $gate->error);
 		}
