@@ -386,7 +386,7 @@ if (empty($mysoc->country_code)) {
 			$optcodelbl = $langs->trans("WithoutVATCode").' : \'\'';
 		} else {
 			$optval = $rateclean.' ('.$objoldvat->default_vat_code.')';
-			$optcodelbl = $objoldvat->default_vat_code;
+			$optcodelbl = dol_escape_htmltag($objoldvat->default_vat_code);
 		}
 		$optlbl = vatrate($rateclean, true).' ('.$optcodelbl.') &nbsp; ['.$objoldvat->nb.' '.$langs->trans("Products").']';
 		print '<option value="'.dol_escape_htmltag($optval).'"'.((string) $oldvatrate === (string) $optval ? ' selected' : '').'>'.$optlbl.'</option>';
