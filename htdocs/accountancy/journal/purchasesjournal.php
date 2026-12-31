@@ -196,7 +196,7 @@ if (getDolGlobalInt('ACCOUNTING_DATE_START_BINDING')) {
 	$sql .= " AND f.datef >= '".$db->idate(getDolGlobalInt('ACCOUNTING_DATE_START_BINDING'))."'";
 }
 // Already in bookkeeping or not
-// Invoice and discount are ventilated on separate pages (this journal vs miscellaneous journal) at different times, sharing same doc_type: filter by journal nature
+// Invoice and discount are ventilated on separate pages (this journal vs miscellaneous journal) at different times, sharing same doc_type: finding it in the other journal does not mean the invoice is already recorded
 $sqlnotdiscount = "AND ab.code_journal NOT IN (SELECT aj.code FROM ".MAIN_DB_PREFIX."accounting_journal as aj WHERE aj.nature = 1 AND aj.entity = ".((int) $conf->entity).")";
 if ($in_bookkeeping == 'already') {
 	$sql .= " AND f.rowid IN (SELECT fk_doc FROM ".MAIN_DB_PREFIX."accounting_bookkeeping as ab WHERE ab.doc_type='supplier_invoice' ".$sqlnotdiscount.")";
