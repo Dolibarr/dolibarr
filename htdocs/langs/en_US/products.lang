@@ -515,3 +515,8 @@ ProductLangExtrafieldsSetup=Product translations Extrafields
 
 WithoutVATCode=Without VAT code
 MassConvertInProgress=Conversion in progress, please wait. On a large catalog this can run for several minutes.
+# Contact types (roles) of products
+TypeContact_product_internal_SALESREPFOLL=Product manager
+TypeContact_product_internal_BILLING=Billing manager
+TypeContact_product_external_CUSTOMER=Third-party product contact
+TypeContact_product_external_SHIPPING=Shipping manager

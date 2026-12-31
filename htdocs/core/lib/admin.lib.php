@@ -340,6 +340,29 @@ function run_sql($sqlfile, $silent = 1, $entity = 0, $usesavepoint = 1, $handler
 		if ($sql) {
 			// Test if the SQL is allowed SQL
 			if ($onlysqltoimportwebsite) {
+				// Replace for encrypt/decrypt data before the security check, so that the text analyzed
+				// is exactly the text that the database will receive (the replacement adds quote characters
+				// and can change the way the database reads the request)
+				if (preg_match_all('/__ENCRYPT\(\'([^\']+)\'\)__/i', $sql, $reg)) {
+					$num = count($reg[0]);
+
+					for ($j = 0; $j < $num; $j++) {
+						$from = $reg[0][$j];  // @phan-suppress-current-line SqlInjection
+						$to = $db->encrypt($reg[1][$j]);
+						$sql = str_replace($from, $to, $sql);  // @phan-suppress-current-line SqlInjection
+					}
+				}
+
+				if (preg_match_all('/__DECRYPT\(\'([A-Za-z0-9_]+)\'\)__/i', $sql, $reg)) {
+					$num = count($reg[0]);
+
+					for ($j = 0; $j < $num; $j++) {
+						$from = $reg[0][$j];  // @phan-suppress-current-line SqlInjection
+						$to = $db->decrypt($reg[1][$j]);
+						$sql = str_replace($from, $to, $sql);  // @phan-suppress-current-line SqlInjection
+					}
+				}
+
 				// Remove all string contents and comments with the same rules as the MySQL lexer
 				// so nothing can be concealed behind escape sequences or comments (backslash
 				// escapes inside strings, single and double quoted strings, backtick identifiers,
@@ -361,8 +384,9 @@ function run_sql($sqlfile, $silent = 1, $entity = 0, $usesavepoint = 1, $handler
 							$newsqlclean .= $char;
 						}
 					} else {
-						if ($char == '\\' && $is + 1 < $l) {
-							// Escaped char inside a string or identifier, skip the next char
+						if ($char == '\\' && $is + 1 < $l && $quotechar != '`') {
+							// Escaped char inside a string (' or "), but not inside a backtick quoted identifier
+							// (MySQL and MariaDB do not use the backslash as an escape character into backticks), skip the next char
 							$is++;
 						} elseif ($char == $quotechar) {
 							// End of the string or of the quoted identifier
@@ -2741,4 +2765,78 @@ function GetContentPolicyToArray($forceCSP)
 		}
 	}
 	return $forceCSPArr;
+}
+
+/**
+ * Return the ID of the last commit of a git repository, by reading its .git directory (the git command is not called).
+ * The .git directory is searched into the provided directory and its parents, without going above DOL_DOCUMENT_ROOT.
+ *
+ * @param	string	$dir		Directory of the module or root directory of the git repository
+ * @param	int		$short		1=Return the short ID (7 first characters), 0=Return the full ID
+ * @return	string				ID of the last commit, or '' if not found
+ */
+function getGitLastCommitId($dir, $short = 1)
+{
+	require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+
+	$currentdir = realpath($dir);
+	if ($currentdir === false || !dol_is_dir($currentdir)) {
+		return '';
+	}
+
+	$documentroot = realpath(DOL_DOCUMENT_ROOT);
+	$gitdir = '';
+	while (true) {
+		if (dol_is_dir($currentdir.'/.git') || dol_is_file($currentdir.'/.git')) {
+			$gitdir = $currentdir.'/.git';
+			break;
+		}
+		// Do not attribute the commit of the Dolibarr core repository to an external module installed below htdocs
+		if ($currentdir === $documentroot) {
+			break;
+		}
+		$parentdir = dirname($currentdir);
+		if ($parentdir === $currentdir) {
+			break;
+		}
+		$currentdir = $parentdir;
+	}
+
+	if (empty($gitdir) || !dol_is_dir($gitdir) || !dol_is_file($gitdir.'/HEAD')) {
+		return '';
+	}
+
+	$commitid = '';
+	$head = trim((string) @file_get_contents($gitdir.'/HEAD'));
+	$reg = array();
+	if (preg_match('/^ref:\s*(refs\/[a-zA-Z0-9_\-\.\/]+)$/', $head, $reg)) {
+		// HEAD is a reference to a branch, so we read the commit ID from the ref file, or from packed-refs if ref file does not exist
+		$ref = $reg[1];
+		if (strpos($ref, '..') !== false) {
+			return '';
+		}
+		if (dol_is_file($gitdir.'/'.$ref)) {
+			$commitid = trim((string) @file_get_contents($gitdir.'/'.$ref));
+		} elseif (dol_is_file($gitdir.'/packed-refs')) {
+			$lines = @file($gitdir.'/packed-refs', FILE_IGNORE_NEW_LINES);
+			if (is_array($lines)) {
+				foreach ($lines as $line) {
+					$tmparray = explode(' ', trim($line));
+					if (count($tmparray) == 2 && $tmparray[1] == $ref) {
+						$commitid = $tmparray[0];
+						break;
+					}
+				}
+			}
+		}
+	} else {
+		// Detached HEAD, so HEAD contains the commit ID
+		$commitid = $head;
+	}
+
+	if (!preg_match('/^[0-9a-f]{40,64}$/', $commitid)) {
+		return '';
+	}
+
+	return ($short ? dol_substr($commitid, 0, 7) : $commitid);
 }

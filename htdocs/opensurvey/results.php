@@ -54,7 +54,7 @@ $numsondage = GETPOST("id", 'alphanohtml');
 $object = new Opensurveysondage($db);
 $result = $object->fetch('', $numsondage);
 if ($result <= 0) {
-	dol_print_error(null, 'Failed to get survey id '.$numsondage);
+	recordNotFound();
 }
 
 $nblines = $object->fetch_lines();

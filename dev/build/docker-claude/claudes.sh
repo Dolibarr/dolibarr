@@ -84,6 +84,10 @@ Environment variables:
   ANTHROPIC_API_KEY        API key passed to claude (otherwise ~/.claude/.credentials.json is used).
   CLAUDE_CODE_OAUTH_TOKEN  OAuth token passed to claude (otherwise ~/.claude/.credentials.json is used).
   DOCKER_ALLOW_SMTP=1      Start the container without the block of the outbound SMTP ports.
+  JAVA_HOME                 Full path to the host JDK. Detected from javac, /usr/lib/jvm/default-java
+                           or a JDK found into $HOME/Android (Android Studio first) when unset.
+  ANDROID_SDK_ROOT          Full path to the host Android SDK (ANDROID_HOME is also accepted).
+                           Defaults to $HOME/Android/Sdk. JDK and SDK are mounted read-only at the same path.
   DOLIBARR_SOURCES_DIR     Full path to the Dolibarr core sources, used when the current directory is not
                            the Dolibarr core (a module for example). Overrides the automatic detection of
                            a sibling directory dolibarr_dev or dolibarr next to the current directory.
@@ -91,6 +95,13 @@ Environment variables:
   DOL_CTI_ADMIN_PASSWORD   Password used by the Dolibarr PHPUnit REST API and login tests.
   DOLISTORE_API_KEY        API key used to call the DoliStore API.
   DOLISTORE_API_URL        URL of the DoliStore API.
+  DESTIBETARC              Path to a directory shared with the host (mounted into the container
+                           at the same path). The variable is propagated into the container.
+  DESTISTABLE              Path to a directory shared with the host (mounted into the container
+                           at the same path). The variable is propagated into the container.
+  SKIP                    Comma-separated ids of pre-commit hooks to skip, propagated into the
+                           container when set on the host (ex: SKIP=no-commit-to-branch to allow
+                           committing directly on develop or a stable branch).
 
 Tip:
   This script runs docker with sudo, so it asks for your password (once per terminal, until sudo
@@ -260,6 +271,11 @@ fi
 echo IS_DOLIBARR_CORE="$IS_DOLIBARR_CORE"
 echo DOL_CTI_ADMIN_LOGIN="$DOL_CTI_ADMIN_LOGIN"
 echo DOL_CTI_ADMIN_PASSWORD="${DOL_CTI_ADMIN_PASSWORD:0:3}..."
+echo DOLISTORE_API_URL="${DOLISTORE_API_URL:-}"
+echo DOLISTORE_API_KEY="${DOLISTORE_API_KEY:0:3}..."
+echo DESTIBETARC="${DESTIBETARC:-}"
+echo DESTISTABLE="${DESTISTABLE:-}"
+echo SKIP="${SKIP:-}"
 
 # gh token to share with the container: the one of the unix user who launches claudes.sh, or the
 # one of the unix user given with --unix-user (useful when claudes.sh is launched by root, which
@@ -407,6 +423,28 @@ for VAR in DOL_CTI_ADMIN_LOGIN DOL_CTI_ADMIN_PASSWORD DOLISTORE_API_KEY DOLISTOR
     fi
 done
 
+# Propagate SKIP when set on the host, so the pre-commit hooks skipped on the host
+# (for example SKIP=no-commit-to-branch to allow a commit on develop) are also
+# skipped into the container. Nothing is added when the variable is not set.
+SKIP_VALUE=$(printenv SKIP || true)
+if [ -n "$SKIP_VALUE" ]; then
+    TEST_ARGS+=(-e "SKIP=$SKIP_VALUE")
+fi
+
+# Propagate the DESTIBETARC and DESTISTABLE variables when they are set on the host,
+# and mount the directories they point to (shared with the host at the same path).
+# The directories are created when missing, docker refusing a bind mount with a missing source.
+for VAR in DESTIBETARC DESTISTABLE; do
+    VAR_VALUE=$(printenv "$VAR" || true)
+    if [ -n "$VAR_VALUE" ]; then
+        TEST_ARGS+=(-e "$VAR=$VAR_VALUE")
+        if [ ! -d "$VAR_VALUE" ]; then
+            mkdir -p "$VAR_VALUE"
+        fi
+        EXTRA_MOUNTS+=(--mount "type=bind,src=$VAR_VALUE,dst=$VAR_VALUE")
+    fi
+done
+
 # Make the Apache logs of the host readable into the container (read-only mount).
 # The GID owning the directory (adm on Debian/Ubuntu) is passed so the entrypoint
 # can add the user to this group, as the directory is not readable by others.
@@ -429,11 +467,67 @@ if [ "${#MAIL_LOG_GIDS[@]}" -gt 0 ]; then
 fi
 echo "LOG_ARGS=${LOG_ARGS[*]}"
 
+# Share the RPM database directory of the host with the container (read-only mount).
+RPM_ARGS=()
+if [ -d /var/lib/rpm ]; then
+    RPM_ARGS+=(--mount "type=bind,src=/var/lib/rpm,dst=/var/lib/rpm,readonly")
+fi
+
 # Share the Transifex credentials of the host with the tx client of the container (read-only mount).
 TX_ARGS=()
 if [ -f "$HOME/.transifexrc" ]; then
     TX_ARGS+=(--mount "type=bind,src=$HOME/.transifexrc,dst=$HOME/.transifexrc,readonly")
 fi
+
+# Share the host JDK and Android SDK read-only at the same path, so absolute paths in
+# local.properties and Gradle caches remain valid. The Gradle cache is persistent and shared.
+ANDROID_ARGS=()
+CONTAINER_PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+HOST_JAVA_HOME="${JAVA_HOME:-}"
+if [ -n "$HOST_JAVA_HOME" ] && [ ! -x "$HOST_JAVA_HOME/bin/javac" ]; then
+    echo "WARNING: JAVA_HOME=$HOST_JAVA_HOME is not a valid JDK, it will not be mounted."
+    HOST_JAVA_HOME=""
+fi
+if [ -z "$HOST_JAVA_HOME" ] && command -v javac >/dev/null 2>&1; then
+    JAVAC_PATH=$(readlink -f "$(command -v javac)")
+    HOST_JAVA_HOME=$(dirname "$(dirname "$JAVAC_PATH")")
+fi
+if [ -z "$HOST_JAVA_HOME" ] && [ -x /usr/lib/jvm/default-java/bin/javac ]; then
+    HOST_JAVA_HOME=/usr/lib/jvm/default-java
+fi
+# Otherwise search a JDK into ~/Android: first the one bundled with Android Studio, then the
+# other directories, the highest version first.
+if [ -z "$HOST_JAVA_HOME" ]; then
+    while IFS= read -r JDK_DIR; do
+        if [ -x "$JDK_DIR/bin/javac" ]; then
+            HOST_JAVA_HOME="$JDK_DIR"
+            break
+        fi
+    done < <(printf '%s\n' "$HOME/Android/android-studio/jbr"; printf '%s\n' "$HOME"/Android/* | sort -rV)
+fi
+if [ -n "$HOST_JAVA_HOME" ]; then
+    ANDROID_ARGS+=(-e "JAVA_HOME=$HOST_JAVA_HOME"
+        --mount "type=bind,src=$HOST_JAVA_HOME,dst=$HOST_JAVA_HOME,readonly")
+    CONTAINER_PATH="$CONTAINER_PATH:$HOST_JAVA_HOME/bin"
+    echo "HOST_JAVA_HOME=$HOST_JAVA_HOME"
+else
+    echo "WARNING: No JDK found on the host, Java builds will not be available."
+fi
+
+HOST_ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
+if [ -d "$HOST_ANDROID_SDK_ROOT" ]; then
+    ANDROID_ARGS+=(-e "ANDROID_SDK_ROOT=$HOST_ANDROID_SDK_ROOT"
+        -e "ANDROID_HOME=$HOST_ANDROID_SDK_ROOT"
+        --mount "type=bind,src=$HOST_ANDROID_SDK_ROOT,dst=$HOST_ANDROID_SDK_ROOT,readonly")
+    CONTAINER_PATH="$CONTAINER_PATH:$HOST_ANDROID_SDK_ROOT/platform-tools:$HOST_ANDROID_SDK_ROOT/cmdline-tools/latest/bin"
+else
+    echo "WARNING: Android SDK not found at $HOST_ANDROID_SDK_ROOT, Android builds will not be available."
+fi
+
+GRADLE_CACHE_DIR="$HOME/.cache/docker-claude/gradle"
+mkdir -p "$GRADLE_CACHE_DIR"
+ANDROID_ARGS+=(--mount "type=bind,src=$GRADLE_CACHE_DIR,dst=/home/$(id -un)/.gradle")
+ANDROID_ARGS+=(-e "PATH=$CONTAINER_PATH")
 
 # The AppArmor mediation of the dbus-daemon of the host refuses the connections
 # coming from the default docker profile (docker-default declares no dbus rule),
@@ -486,7 +580,9 @@ sudo docker run --rm -it \
   -e GH_TOKEN="$GH_TOKEN" \
   "${GRAPHIC_ARGS[@]}" \
   "${TEST_ARGS[@]}" \
+  "${ANDROID_ARGS[@]}" \
   "${LOG_ARGS[@]}" \
+  "${RPM_ARGS[@]}" \
   "${TX_ARGS[@]}" \
   "${SECURITY_ARGS[@]}" \
   "${CLAUDE_ENV_ARGS[@]}" \

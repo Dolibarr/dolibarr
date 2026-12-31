@@ -199,12 +199,14 @@ if (!getDolGlobalString('MAIN_REMOVE_INSTALL_WARNING')) {
 		if (!empty($securitywarnings) && !empty($conf->use_javascript_ajax)) {
 			// Hide the security warnings when user clicks on them, but not when user selects text
 			// (by dragging, or with a double/triple click: so hiding is delayed to know if another click follows).
-			// The choice is remembered by the browser (localStorage) with a key that changes if the user or the warnings change.
+			// The choice is kept into the sessionStorage with a key that changes if the user or the warnings change,
+			// so it is lost when the tab is closed, and the login page clears it, so the warnings
+			// are shown again as soon as the user logs out and logs in again (see core/tpl/login.tpl.php).
 			$securitywarningskey = 'dolhidesecuritywarnings_'.((int) $user->id).'_'.md5(implode('', $securitywarnings));
 			print '<script nonce="'.getNonce().'" type="text/javascript">
 			var securitywarningskey = \''.dol_escape_js($securitywarningskey).'\';
 			try {
-				if (window.localStorage.getItem(securitywarningskey)) {
+				if (window.sessionStorage.getItem(securitywarningskey)) {
 					jQuery(".securitywarnings").hide();
 				}
 			} catch (e) {}
@@ -221,7 +223,7 @@ if (!getDolGlobalString('MAIN_REMOVE_INSTALL_WARNING')) {
 							console.log("Click on .securitywarnings, we hide it");
 							securitywarningsdiv.hide();
 							try {
-								window.localStorage.setItem(securitywarningskey, "1");
+								window.sessionStorage.setItem(securitywarningskey, "1");
 							} catch (e) {}
 						}
 					}, 300);

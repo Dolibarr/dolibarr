@@ -1146,6 +1146,16 @@ class DiscountAbsolute extends CommonObject
 		$newdiscount1->generateFromAmount($amount_ttc1, 1, $newdiscount1->tva_tx, $newdiscount1->localtax1_tx, $newdiscount1->localtax2_tx, $this->localtax1_type, $this->localtax2_type);
 		$newdiscount2->generateFromAmount($amount_ttc2, 1, $newdiscount2->tva_tx, $newdiscount2->localtax1_tx, $newdiscount2->localtax2_tx, $this->localtax1_type, $this->localtax2_type);
 
+		// Share the amount in currency of the discount with the same ratio. The second part takes the remainder so the sum does not change.
+		$multicurrency_amount_ttc1 = ((float) $this->amount_ttc != 0 ? (float) price2num($amount_ttc1 * (float) $this->multicurrency_amount_ttc / (float) $this->amount_ttc, 'MT') : 0);
+		$multicurrency_amount_ttc2 = (float) price2num((float) $this->multicurrency_amount_ttc - $multicurrency_amount_ttc1, 'MT');
+		$newdiscount1->multicurrency_amount_ttc = $newdiscount1->multicurrency_total_ttc = $multicurrency_amount_ttc1;
+		$newdiscount2->multicurrency_amount_ttc = $newdiscount2->multicurrency_total_ttc = $multicurrency_amount_ttc2;
+		$newdiscount1->multicurrency_amount_ht = $newdiscount1->multicurrency_total_ht = (float) price2num($multicurrency_amount_ttc1 / (1 + (float) $this->tva_tx / 100), 'MT');
+		$newdiscount2->multicurrency_amount_ht = $newdiscount2->multicurrency_total_ht = (float) price2num($multicurrency_amount_ttc2 / (1 + (float) $this->tva_tx / 100), 'MT');
+		$newdiscount1->multicurrency_amount_tva = $newdiscount1->multicurrency_total_tva = (float) price2num($multicurrency_amount_ttc1 - $newdiscount1->multicurrency_amount_ht, 'MT');
+		$newdiscount2->multicurrency_amount_tva = $newdiscount2->multicurrency_total_tva = (float) price2num($multicurrency_amount_ttc2 - $newdiscount2->multicurrency_amount_ht, 'MT');
+
 		return array($newdiscount1, $newdiscount2);
 	}
 }

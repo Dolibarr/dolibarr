@@ -626,6 +626,13 @@ class FactureFournisseur extends CommonInvoice
 		if ($resql) {
 			$this->id = $this->db->last_insert_id(MAIN_DB_PREFIX.'facture_fourn');
 
+			// Set the inserted values on object so a later call to update() does not reset them
+			$this->status = self::STATUS_DRAFT;
+			$this->statut = self::STATUS_DRAFT;	// deprecated
+			$this->datec = $now;
+			$this->user_creation_id = $user->id;
+			$this->author = $user->id;	// deprecated
+
 			// Update ref with new one
 			$this->ref = '(PROV'.$this->id.')';
 			$sql = 'UPDATE '.MAIN_DB_PREFIX."facture_fourn SET ref='".$this->db->escape($this->ref)."' WHERE rowid=".((int) $this->id);
@@ -2917,7 +2924,13 @@ class FactureFournisseur extends CommonInvoice
 		} elseif ($this->type == self::TYPE_DEPOSIT) {
 			$datas['picto'] .= '<u class="paddingrightonly">'.$langs->transnoentitiesnoconv("Deposit").'</u>';
 		}
-		if (isset($this->status)) {
+
+		// Complete datas
+		if (!empty($params['fromajaxtooltip']) && !isset($this->totalpaid)) {
+			$this->totalpaid = $this->getSommePaiement(0);
+		}
+		// The status of a validated invoice depends on the amount already paid, so we show it only if this amount is known
+		if (isset($this->status) && (isset($this->totalpaid) || $this->status != self::STATUS_VALIDATED)) {
 			$alreadypaid = -1;
 			if (isset($this->totalpaid)) {
 				$alreadypaid = $this->totalpaid;

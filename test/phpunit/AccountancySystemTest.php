@@ -98,7 +98,7 @@ class AccountancySystemTest extends CommonClassTest
 		$result = $accountancySystem->fetch($id);
 		print __METHOD__." id=".$id." result=".$result."\n";
 		$this->assertLessThan($result, 0);
-		$this->assertEquals($accountancySystem->pcg_version, 'PCG99-CUSTOMTEST');
+		$this->assertEquals('PCG99-CUSTOMTEST', $accountancySystem->pcg_version);
 		$this->assertEquals($accountancySystem->ref, $accountancySystem->pcg_version);
 
 		return $accountancySystem;

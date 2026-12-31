@@ -403,6 +403,52 @@ class RestAPISupplierInvoiceTest extends AbstractRestAPITest
 	}
 
 	/**
+	 * testRestSupplierInvoiceLineUpdateKeepsVatCode
+	 *
+	 * @return void
+	 */
+	public function testRestSupplierInvoiceLineUpdateKeepsVatCode()
+	{
+		global $db;
+
+		$test = "Update a supplier invoice line with a VAT code";
+
+		$invoice_id = $this->createInvoice($test);
+		$line_id = $this->addLine($test, $invoice_id, 3);
+
+		// Set a rate with a VAT code by SQL, committed because the API server does not see the transaction of the test class
+		$db->query("UPDATE ".MAIN_DB_PREFIX."facture_fourn_det SET tva_tx = 20, vat_src_code = 'TESTCODE' WHERE rowid = ".((int) $line_id));
+		$db->commit();
+
+		// tva_tx not sent: the rate and the VAT code of the line are kept
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/lines/'.$line_id, $test, 'PUT', array("qty" => 2));
+		$db->begin();
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id.'/lines', $test, 'GET');
+		$line = $result['content'][0];
+		$this->assertEquals(2, $line['qty'] ?? null, "$test Quantity must be updated");
+		$this->assertEquals(20, $line['tva_tx'] ?? null, "$test VAT rate not sent must not change");
+		$this->assertEquals('TESTCODE', $line['vat_src_code'] ?? null, "$test VAT code must be kept when tva_tx is not sent");
+
+		// tva_tx sent without code, with a separate vat_src_code field
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/lines/'.$line_id, $test, 'PUT', array("tva_tx" => 10, "vat_src_code" => "TESTCODE2"));
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id.'/lines', $test, 'GET');
+		$line = $result['content'][0];
+		$this->assertEquals(10, $line['tva_tx'] ?? null, "$test VAT rate must be updated");
+		$this->assertEquals('TESTCODE2', $line['vat_src_code'] ?? null, "$test VAT code sent must be used");
+
+		// tva_tx sent without code and no vat_src_code field: the code is cleared
+		$this->getUrl('supplierinvoices/'.$invoice_id.'/lines/'.$line_id, $test, 'PUT', array("tva_tx" => 10));
+
+		$result = $this->getUrl('supplierinvoices/'.$invoice_id.'/lines', $test, 'GET');
+		$line = $result['content'][0];
+		$this->assertEquals('', $line['vat_src_code'] ?? '', "$test VAT code must be cleared when a rate without code is sent");
+
+		$this->getUrl('supplierinvoices/'.$invoice_id, $test, 'DELETE');
+	}
+
+	/**
 	 * testRestSupplierInvoiceValidatedLinesCannotBeChanged
 	 *
 	 * @return void

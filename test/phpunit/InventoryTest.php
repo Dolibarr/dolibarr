@@ -142,7 +142,7 @@ class InventoryTest extends CommonClassTest
 		print __METHOD__." id=".$localobject->id." result=".$result."\n";
 
 		$this->assertLessThan($result, 0);
-		$this->assertEquals($localobject->status, '1');
+		$this->assertEquals('1', $localobject->status);
 		return $localobject;
 	}
 
@@ -167,7 +167,7 @@ class InventoryTest extends CommonClassTest
 		print __METHOD__." id=".$localobject->id." result=".$result."\n";
 
 		$this->assertLessThan($result, 0);
-		$this->assertEquals($localobject->status, '0');
+		$this->assertEquals('0', $localobject->status);
 		return $localobject;
 	}
 
@@ -192,7 +192,40 @@ class InventoryTest extends CommonClassTest
 		print __METHOD__." id=".$localobject->id." result=".$result."\n";
 
 		$this->assertLessThan($result, 0);
-		$this->assertEquals($localobject->status, '2');
+		$this->assertEquals('2', $localobject->status);
+		return $localobject;
+	}
+
+	/**
+	 * testInventoryLockAndGetStatus
+	 *
+	 * @param   Inventory $localobject Inventory
+	 * @return  Inventory
+	 *
+	 * @depends testInventorySetRecorded
+	 * The depends says test is run only if previous is ok
+	 */
+	public function testInventoryLockAndGetStatus($localobject)
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$db->begin();
+		$result = $localobject->lockAndGetStatus();
+		$db->commit();
+		print __METHOD__." id=".$localobject->id." result=".$result."\n";
+		$this->assertEquals(Inventory::STATUS_RECORDED, $result);
+
+		// An inventory that does not exist returns an error
+		$unknownobject = new Inventory($db);
+		$unknownobject->id = 0;
+		$result = $unknownobject->lockAndGetStatus();
+		print __METHOD__." id=0 result=".$result."\n";
+		$this->assertEquals(-2, $result);
+
 		return $localobject;
 	}
 
@@ -217,7 +250,7 @@ class InventoryTest extends CommonClassTest
 		print __METHOD__." id=".$localobject->id." result=".$result."\n";
 
 		$this->assertLessThan($result, 0);
-		$this->assertEquals($localobject->status, '9');
+		$this->assertEquals('9', $localobject->status);
 		return $localobject;
 	}
 
@@ -239,7 +272,7 @@ class InventoryTest extends CommonClassTest
 
 		$localobject->info($localobject->id);
 		print __METHOD__." localobject->date_creation=".$localobject->date_creation."\n";
-		$this->assertNotEquals($localobject->date_creation, '');
+		$this->assertNotEquals('', $localobject->date_creation);
 		return $localobject->id;
 	}
 

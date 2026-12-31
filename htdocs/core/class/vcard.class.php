@@ -165,9 +165,8 @@ class vCard
 		if ($type != "") {
 			$key .= ";".$this->normalizeType($type);
 		}
-		$key .= ";VALUE=uri";
-		// A tel URI has no space and no separator other than '-'
-		$this->properties[$key] = 'tel:'.preg_replace('/[\s.()\/]+/', '', $number);
+		// Written as text (default type of TEL) and not as a "tel:" URI: some readers keep "tel:" into the number
+		$this->properties[$key] = encode(preg_replace('/[\s.()\/]+/', '', $number));
 	}
 
 	/**

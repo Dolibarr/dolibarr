@@ -265,10 +265,15 @@ print ajax_constantonoff('AI_ASSISTANT_ENABLED', array(), null, 0, 0, 1);
 //print '</table>';
 print '</div>';
 
+$aiassistantenabled = getDolGlobalString('AI_ASSISTANT_ENABLED');
+if ($aiassistantenabled) {
+	print '<div class="warning">'.$langs->trans('AiEnableToolsWarning').'</div>';
+}
+
 print '<br>';
 print '<br>';
 
-if (getDolGlobalString('AI_ASSISTANT_ENABLED')) {
+if ($aiassistantenabled) {
 	print '<form method="POST" action="'.$_SERVER["PHP_SELF"].'" spellcheck="false">';
 	print '<input type="hidden" name="token" value="'.newToken().'">';
 	print '<input type="hidden" name="action" value="update">';
@@ -384,31 +389,36 @@ if (getDolGlobalString('AI_ASSISTANT_ENABLED')) {
 	print '</tr>';
 
 	// API tools in the palette of the chat input (the palette itself is always on)
+	// Hidden option AI_PALETTE_API_TOOLS (off by default)
+	/*
 	print '<tr class="oddeven">';
 	print '<td>' . $form->textwithpicto($langs->trans("AIPaletteApiTools"), $langs->trans("AIPaletteApiToolsHelp")) . '</td>';
 	print '<td>';
 	print ajax_constantonoff('AI_PALETTE_API_TOOLS');
 	print '</td>';
 	print '</tr>';
+	*/
 
 	// Logging
 	print '<tr class="oddeven">';
 	print '<td>' . $langs->trans('EnableLogging') . '</td>';
 	print '<td>';
-	print ajax_constantonoff('AI_LOG_REQUESTS');
+	print ajax_constantonoff('AI_LOG_REQUESTS', array(), null, 0, 0, 1, 2, 0, 0, array('ifoff' => '', 'ifon' => '_warning'));
 	print ' &nbsp; <a href="' . DOL_URL_ROOT . '/ai/admin/log_viewer.php" target="_blank" style="padding-top: 4px; padding-bottom: 4px;">'.$langs->trans("ViewLogs").'</a>';
 	print '</td>';
 	print '</tr>';
 
-	print '<tr class="oddeven">';
-	print '<td>' . $langs->trans("LogRetention") . '</td>';
-	print '<td><input class="width50" type="number" name="AI_LOG_RETENTION" value="' . getDolGlobalInt('AI_LOG_RETENTION', 30) . '"> (0 = Forever)</td>';
-	print '</tr>';
+	if (getDolGlobalInt('AI_LOG_REQUESTS')) {
+		print '<tr class="oddeven">';
+		print '<td>' . $langs->trans("LogRetention") . '</td>';
+		print '<td><input class="width50" type="number" min="0" name="AI_LOG_RETENTION" value="' . getDolGlobalInt('AI_LOG_RETENTION', 30) . '"> (0 = Forever)</td>';
+		print '</tr>';
+	}
 
 	// System Prompt
 	print '<tr class="oddeven">';
 	print '<td colspan="2">';
-	print $form->textwithpicto($langs->trans("SystemPrompt"), $langs->trans("SystemPromptHelp")) . '<br><br>';
+	print $form->textwithpicto($langs->trans("SystemPrompt"), $langs->trans("SystemPromptHelp")) . '<br>';
 	$doleditor = new DolEditor('AI_INTENT_PROMPT', $currentPrompt, '', 260, 'dolibarr_notes', 'In', false, false, false, 0, '90%');
 	$doleditor->Create(0, '', true, '', '', 'spellcheck="false"');
 	print '</td>';

@@ -11,6 +11,7 @@ InvoiceGeneratedWithLNECertifiedPOSSystem=Rechnung generiert mit einem LNE-zerti
 InvoiceGeneratedWithLNECandidatePOSSystem=Rechnung wurde mit einem Kandidaten für das LNE-zertifizierte Kassensystem generiert
 FailedToGetRemoteObfuscationKeyReTryLater=Der entfernte Obfuskierungsschlüssel konnte nicht abgerufen werden. Möglicherweise ist der Server %s nicht erreichbar. Bitte versuchen Sie es später erneut.
 CantValidateEndOfChain=Eine Überprüfung der Integrität des Kettenendes ist nicht möglich.
+logBLOCKEDLOGCERT_EXPORT=Export von zertifizierten unveränderlichen Logs in eine Datei
 # Labels of the setup parameters of the module BlockedLogCert
 BLOCKEDLOGCERT_REGISTRATION_NAME=Firmenname
 BLOCKEDLOGCERT_REGISTRATION_EMAIL=Firmen-E-Mail

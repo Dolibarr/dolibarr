@@ -527,7 +527,7 @@ if (empty($reshook)) {
 	include DOL_DOCUMENT_ROOT.'/core/actions_massactions.inc.php';
 }
 
-if ($action == 'makepayment_confirm' && $user->hasRight('facture', 'paiement')) {
+if ($action == 'makepayment_confirm' && $confirm == 'yes' && $user->hasRight('facture', 'paiement')) {
 	require_once DOL_DOCUMENT_ROOT.'/compta/paiement/class/paiement.class.php';
 	$arrayofselected = is_array($toselect) ? $toselect : array();
 	if (!empty($arrayofselected)) {
@@ -551,6 +551,10 @@ if ($action == 'makepayment_confirm' && $user->hasRight('facture', 'paiement')) 
 
 				if ($result < 0) {
 					setEventMessage($facture->error, 'errors');
+					$errorpayment++;
+				} elseif (!checkUserAccessToObject($user, array('facture'), $facture, 'facture', '', 'fk_soc', 'rowid')) {
+					// Check the user can access this invoice (external users, sales representatives restrictions)
+					setEventMessages($langs->trans("ErrorForbidden"), null, 'errors');
 					$errorpayment++;
 				} else {
 					if ($facture->type != Facture::TYPE_CREDIT_NOTE && $facture->status == Facture::STATUS_VALIDATED && $facture->paye == 0) {
@@ -2539,7 +2543,7 @@ if ($num > 0) {
 		$multicurrency_totalpay = $multicurrency_paiement + $multicurrency_totalcreditnotes + $multicurrency_totaldeposits;
 		$multicurrency_remaintopay = (float) price2num($facturestatic->multicurrency_total_ttc - $multicurrency_totalpay);
 
-		if ($facturestatic->status == Facture::STATUS_CLOSED) {
+		if (in_array($facturestatic->status, [Facture::STATUS_CLOSED, Facture::STATUS_ABANDONED])) {
 			$remaintopay = 0;
 			$multicurrency_remaintopay = 0;
 		}

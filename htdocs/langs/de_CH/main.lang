@@ -239,7 +239,6 @@ RecordsGenerated=Erzeugte Einträge: %s
 MoveBox=Box verschieben
 Offered=angeboten
 CompleteOrNoMoreReceptionExpected=Vollständig oder keine Aktionen mehr erwartet
-Canceled=Storniert
 YouCanChangeValuesForThisListFromDictionarySetup=Du kannst die Werte für diese Liste in Einstellungen -> Stammdaten anpassen.
 YouCanChangeValuesForThisListFrom=Du kannst die Werte für diese Liste im Menu %s einstellen.
 YouCanSetDefaultValueInModuleSetup=Der Standardwert für neue Einträge wird in den Einstellungen zu diesem Modul gesetzt.

@@ -81,6 +81,7 @@ DeleteSupplierOrder=Delete purchase order
 CancelOrder=Cancel order
 CancelSupplierOrder=Cancel purchase order
 OrderReopened= Order %s re-open
+ConfirmReOpenOrder=Are you sure you want to open back the order <b>%s</b>?
 AddOrder=Create order
 AddSupplierOrderShort=Create order
 AddPurchaseOrder=Create purchase order

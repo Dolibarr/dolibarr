@@ -47,16 +47,16 @@ if (GETPOST('id')) {
 	$numsondage = GETPOST("id", 'alpha');
 }
 
+// Security check
+if (!$user->hasRight('opensurvey', 'read')) {
+	accessforbidden();
+}
+
 // Initialize Objects
 $object = new Opensurveysondage($db);
 $result = $object->fetch('', $numsondage);
 if ($result <= 0) {
-	dol_print_error(null, 'Failed to get survey id '.$numsondage);
-}
-
-// Security check
-if (!$user->hasRight('opensurvey', 'read')) {
-	accessforbidden();
+	recordNotFound();
 }
 
 
