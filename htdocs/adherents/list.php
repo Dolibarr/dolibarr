@@ -521,6 +521,9 @@ $parameters = array();
 $reshook = $hookmanager->executeHooks('printFieldListFrom', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
 $sql .= $hookmanager->resPrint;
 $sql .= " WHERE 1 = 1";
+if ($user->socid > 0) {	// External user: only members of his own third party
+	$sql .= " AND d.fk_soc = ".((int) $user->socid);
+}
 
 $searchCategoryContactList = $search_categ ? array($search_categ) : array();
 $searchCategoryContactOperator = 0;

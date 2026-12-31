@@ -43,12 +43,15 @@ if (!$user->admin) {
 
 $action = GETPOST('action', 'aZ09');
 
+// The domain of the passkeys is shared by all entities, so only a superadmin can change it
+$permissiontoedit = (!isModEnabled('multicompany') || empty($user->entity));
+
 
 /*
  *	Actions
  */
 
-if ($action == 'set') {
+if ($action == 'set' && $permissiontoedit) {
 	$rpid = strtolower(trim(GETPOST('MAIN_AUTHENTICATION_PASSKEY_RPID', 'alphanohtml')));
 	if ($rpid !== '' && (!preg_match('/^[a-z0-9]([a-z0-9\-\.]*[a-z0-9])?$/', $rpid) || filter_var($rpid, FILTER_VALIDATE_IP) !== false)) {
 		setEventMessages($langs->trans("ErrorBadValueForParameter", $rpid, $langs->transnoentitiesnoconv("PasskeyRpId")), null, 'errors');
@@ -128,7 +131,7 @@ print '</tr>';
 print '<tr class="oddeven">';
 print '<td class="nowraponall">'.$form->textwithpicto($langs->trans("PasskeyRpId"), $langs->trans("PasskeyRpIdHelp")).'</td>';
 print '<td>';
-print '<input type="text" name="MAIN_AUTHENTICATION_PASSKEY_RPID" class="minwidth300" value="'.dolPrintHTMLForAttribute(getDolGlobalString('MAIN_AUTHENTICATION_PASSKEY_RPID')).'" placeholder="'.dolPrintHTMLForAttribute(strtolower((string) parse_url(passkeyGetOrigin(), PHP_URL_HOST))).'">';
+print '<input type="text" name="MAIN_AUTHENTICATION_PASSKEY_RPID" class="minwidth300" value="'.dolPrintHTMLForAttribute(getDolGlobalString('MAIN_AUTHENTICATION_PASSKEY_RPID')).'" placeholder="'.dolPrintHTMLForAttribute(strtolower((string) parse_url(passkeyGetOrigin(), PHP_URL_HOST))).'"'.($permissiontoedit ? '' : ' disabled').'>';
 print '</td>';
 print '</tr>';
 
@@ -146,7 +149,9 @@ print '</tr>';
 print '</table>';
 print '</div>';
 
-print $form->buttonsSaveCancel("Save", '');
+if ($permissiontoedit) {
+	print $form->buttonsSaveCancel("Save", '');
+}
 
 print '</form>';
 

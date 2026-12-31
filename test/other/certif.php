@@ -19,16 +19,20 @@
  */
 
 /**
- * \file       test/manual/certif.php
+ * \file       test/other/certif.php
  * \ingroup    test
  * \brief      Tool to prepare environment and run certification tests of the
  *             Unalterable Log (blockedlog) and TakePOS, as described into
- *             test/manual/plan.md and test/other/certification.txt.
+ *             test/other/plan.md.
  *
- * Usage: php test/manual/certif.php action=xxx [param=value ...]
- * Usage: php test/manual/certif.php --help
+ * Usage: php test/other/certif.php actionname [blockedlog|blockedlogcert] [param=value ...]
+ * Usage: php test/other/certif.php --help
  *
- * Actions test0 to test7 are the steps of test/manual/plan.md. Each one is
+ * The parameter blockedlog or blockedlogcert, placed after the action name, is provided
+ * only for the actions working on the unalterable log (see action help for the list).
+ * It is mandatory for them and has no default value.
+ *
+ * Actions test0 to test7 are the steps of test/other/plan.md. Each one is
  * a chaining of unit actions that can also be run alone.
  */
 
@@ -115,20 +119,124 @@ function getparam($params, $key, $default = '')
 }
 
 /**
+ * Return the name of the unalterable log module to work on ('blockedlog' or 'blockedlogcert'),
+ * from the command line parameter placed after the action name (or the param module=).
+ * There is no default value: the module must be provided explicitly.
+ *
+ * @param array<string,string>	$params		Command line parameters
+ * @return string							Module name or empty string if not provided or invalid
+ */
+function getBlockedLogModule($params)
+{
+	$module = getparam($params, 'module');
+	if ($module != 'blockedlog' && $module != 'blockedlogcert') {
+		output("Error: the module to work on must be provided explicitly, with the parameter");
+		output("blockedlog or blockedlogcert placed after the action name (or with the param module=blockedlog|blockedlogcert).");
+		return '';
+	}
+	return $module;
+}
+
+/**
+ * Return a BlockedLog or BlockedLogCert object for the unalterable log module to work on
+ *
+ * @param string	$module	Module name ('blockedlog' or 'blockedlogcert')
+ * @return BlockedLog|BlockedLogCert
+ */
+function getBlockedLogObject($module)
+{
+	global $db;
+
+	if ($module == 'blockedlogcert') {
+		return new BlockedLogCert($db);
+	}
+	return new BlockedLog($db);
+}
+
+/**
+ * Return the registration number of the unalterable log module (hash of the registration of the instance)
+ *
+ * @param string	$module		Module name ('blockedlog' or 'blockedlogcert')
+ * @return string		Registration number or empty string if module unknown
+ */
+function getRegistrationNumber($module)
+{
+	if ($module == 'blockedlogcert') {
+		return getHashUniqueIdOfRegistrationCert();
+	}
+	if ($module == 'blockedlog') {
+		return getHashUniqueIdOfRegistration();
+	}
+	return '';
+}
+
+/**
+ * Return the parameters of a database operation, completed with the values of htdocs/conf/conf.php
+ *
+ * @param array<string,string>	$params		Command line parameters
+ * @return array<string,string>				Parameters with keys db, port, login and pass set
+ */
+function getDatabaseParams($params)
+{
+	// $conf->db->pass is unset by master.inc.php, so the password is read from the conf.php variable
+	global $conf, $dolibarr_main_db_pass;
+
+	$newparams = $params;
+	$newparams['db'] = getparam($params, 'db', (string) $conf->db->name);
+	$newparams['port'] = getparam($params, 'port', (string) $conf->db->port);
+	$newparams['login'] = getparam($params, 'login', (string) $conf->db->user);
+	$newparams['pass'] = getparam($params, 'pass', empty($dolibarr_main_db_pass) ? '' : (string) $dolibarr_main_db_pass);
+
+	return $newparams;
+}
+
+/**
+ * Show a summary of the parameters of a database operation and ask for a confirmation
+ *
+ * @param string				$title		Title of the operation
+ * @param array<string,string>	$params		Parameters returned by getDatabaseParams()
+ * @param string[]				$extralines	Other lines to show into the summary
+ * @return bool								True if the user confirmed
+ */
+function confirmDatabaseOperation($title, $params, $extralines = array())
+{
+	global $conf;
+
+	output("--- ".$title);
+	output("  Dump file : ".dirname(DOL_DOCUMENT_ROOT).'/dev/initdemo/'.getparam($params, 'dump'));
+	output("  Database  : ".$params['db']);
+	output("  Port      : ".($params['port'] != '' ? $params['port'] : '3306 (default)'));
+	output("  Login     : ".$params['login']);
+	output("  Password  : ".($params['pass'] != '' ? '*****' : '(none)'));
+	foreach ($extralines as $extraline) {
+		output("  ".$extraline);
+	}
+	// The shell scripts have no host parameter, they always connect to the local server
+	if (!in_array($conf->db->host, array('', 'localhost', '127.0.0.1'))) {
+		output("  Warning: the database server used is the local one, not the host '".$conf->db->host."' of conf.php");
+	}
+	print "Do you confirm ? (y/N) ";
+	$answer = dol_strtolower(trim((string) fgets(STDIN)));
+
+	return in_array($answer, array('y', 'yes', 'o', 'oui'));
+}
+
+/**
  * Execute an OS command using Dolibarr method and return number of errors
  *
- * @param string	$command	Command to execute
- * @param string	$label		Label of the command for output
+ * @param string			$command			Command to execute
+ * @param string			$label				Label of the command for output
+ * @param string|string[]	$sensitivevalues	Value or array of values (password...) included into the command, to hide in the logs
  * @return int
  */
-function execOSCommand($command, $label)
+function execOSCommand($command, $label, $sensitivevalues = array())
 {
 	global $db, $conf;
 
 	$utils = new Utils($db);
 	$outputfile = (empty($conf->admin->dir_temp) ? DOL_DATA_ROOT.'/admin/temp' : $conf->admin->dir_temp);
 	dol_mkdir($outputfile);
-	$result = $utils->executeCLI($command, $outputfile.'/certif.out', 0, null, 1);
+	$result = $utils->executeCLI($command, $outputfile.'/certif.out', 0, null, 1, null, $sensitivevalues);
 	if (!is_array($result) || $result['result'] < 0) {
 		return printresult(0, $label, (is_array($result) ? ((string) $result['error'] != '' ? $result['error'] : 'command failed') : 'command failed'));
 	}
@@ -168,12 +276,12 @@ function getPaymentModeId($code)
 {
 	global $db;
 
-	$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."c_paiement WHERE code = '".$db->escape($code)."'";
+	$sql = "SELECT id FROM ".MAIN_DB_PREFIX."c_paiement WHERE code = '".$db->escape($code)."'";
 	$resql = $db->query($sql);
 	if ($resql) {
 		$obj = $db->fetch_object($resql);
 		if ($obj) {
-			return (int) $obj->rowid;
+			return (int) $obj->id;
 		}
 	}
 	return 0;
@@ -194,7 +302,7 @@ function getBankAccountIdForPaymentMode($code, $terminalid)
 	} elseif ($code == 'CB') {
 		$constant = 'CASHDESK_ID_BANKACCOUNT_CB'.((int) $terminalid);
 	} elseif ($code == 'CHQ') {
-		$constant = 'CASHDESK_ID_BANKACCOUNT_CHQ'.((int) $terminalid);
+		$constant = 'CASHDESK_ID_BANKACCOUNT_CHEQUE'.((int) $terminalid);
 	}
 	if ($constant != '') {
 		return getDolGlobalInt($constant);
@@ -234,15 +342,16 @@ function getDefaultThirdpartyForPos($terminalid)
 /**
  * Return last blockedlog record signature for an object
  *
- * @param string 	$element	Element ('facture', 'payment', ...)
- * @param int 		$fk_object	Id of object
+ * @param string	$module		Module name ('blockedlog' or 'blockedlogcert')
+ * @param string	$element	Element ('facture', 'payment', ...)
+ * @param int		$fk_object	Id of object
  * @return string	Signature or empty string
  */
-function getBlockedLogSignature($element, $fk_object)
+function getBlockedLogSignature($module, $element, $fk_object)
 {
 	global $db, $conf;
 
-	$sql = "SELECT signature FROM ".MAIN_DB_PREFIX."blockedlog";
+	$sql = "SELECT signature FROM ".MAIN_DB_PREFIX.$module;
 	$sql .= " WHERE element = '".$db->escape($element)."' AND fk_object = ".((int) $fk_object);
 	$sql .= " AND entity = ".((int) $conf->entity);
 	$sql .= " ORDER BY rowid DESC";
@@ -259,10 +368,11 @@ function getBlockedLogSignature($element, $fk_object)
 /**
  * Build the text content of a ticket for an invoice
  *
- * @param Facture $invoice Invoice object
+ * @param Facture	$invoice	Invoice object
+ * @param string	$module		Module name ('blockedlog' or 'blockedlogcert'), empty to use the active module
  * @return string	Content of ticket
  */
-function buildTicket($invoice)
+function buildTicket($invoice, $module = '')
 {
 	global $conf, $langs, $mysoc;
 
@@ -283,11 +393,22 @@ function buildTicket($invoice)
 	$ticket .= $langs->trans("Total")." : ".price($invoice->total_ttc)."\n";
 	$ticket .= $langs->trans("RemainToPay")." : ".price($invoice->getRemainToPay())."\n";
 
-	$signature = getBlockedLogSignature('facture', $invoice->id);
-	if ($signature != '' && isModEnabled('blockedlog')) {
-		$registrationnumber = getHashUniqueIdOfRegistration();
+	if ($module == '') {
+		if (isModEnabled('blockedlogcert')) {
+			$module = 'blockedlogcert';
+		} elseif (isModEnabled('blockedlog')) {
+			$module = 'blockedlog';
+		}
+	}
+	$signature = '';
+	if ($module != '') {
+		$signature = getBlockedLogSignature($module, 'facture', $invoice->id);
+	}
+	if ($signature != '' && isModEnabled($module)) {
+		$registrationnumber = getRegistrationNumber($module);
 		$ticket .= "------------------------------\n";
-		$ticket .= "Certification number: ".dol_trunc($registrationnumber, 10)."\n";
+		$langs->load('blockedlog');
+		$ticket .= $langs->trans("RegistrationNumber").": ".dol_trunc($registrationnumber, 10)."\n";
 		$ticket .= "Log signature: ".$signature."\n";
 	}
 
@@ -393,21 +514,18 @@ function computeCashControlAmounts($cashcontrol)
  */
 function action_status($params)
 {
-	global $db, $conf, $langs, $user;
+	global $db, $conf, $langs, $user, $mysoc;
 
 	output("Dolibarr ".DOL_VERSION." - entity ".((int) $conf->entity));
 	output("Server date: ".dol_print_date(dol_now(), 'dayhourrfc')." (this is the date seen by Dolibarr)");
 	output("Database: ".$db->database_name);
 	output("Documents dir: ".DOL_DATA_ROOT);
+	output("Company: ".((!empty($mysoc->name)) ? $mysoc->name : '(no name)').", country: ".((!empty($mysoc->country_code)) ? $mysoc->country_code : '(not set)').((!empty($mysoc->country)) ? " (".$mysoc->country.")" : ""));
 	output("Module takepos: ".(isModEnabled('takepos') ? "enabled" : "disabled"));
 
 	// State of the unalterable log modules
 	$arrayofmodules = array('blockedlog', 'blockedlogcert');
 	foreach ($arrayofmodules as $module) {
-		output("");
-		output("----- Module ".$module." -----");
-		output("Module ".$module.": ".(isModEnabled($module) ? "enabled" : "disabled"));
-
 		// Version of the unalterable log module (each module has its own constant, so the versions of the 2 modules are dissociated)
 		if ($module == 'blockedlogcert') {
 			include_once DOL_DOCUMENT_ROOT.'/blockedlogcert/versionmod.inc.php';
@@ -416,12 +534,53 @@ function action_status($params)
 			include_once DOL_DOCUMENT_ROOT.'/blockedlog/versionmod.inc.php';
 			$versionofmodule = constant('BLOCKEDLOG_VERSION');
 		}
-		output("Version of module: ".($versionofmodule ?: 'unknown'));
+
+		output("");
+		output("----- Module ".$module." -----");
+		output("Module ".$module.": ".(isModEnabled($module) ? "enabled" : "disabled")." - ".($versionofmodule ?: 'unknown'));
 
 		if ($module == 'blockedlogcert') {
 			$block = new BlockedLogCert($db);
 		} else {
 			$block = new BlockedLog($db);
+		}
+
+		// State of the registration of the instance (data recorded locally and push to the registration server)
+		$prefix = dol_strtoupper($module).'_REGISTRATION_';
+		$suffix = ($module == 'blockedlogcert' ? 'REGISTRATIONCERT' : 'REGISTRATION');
+		$registrationname = getDolGlobalString($prefix.'NAME');
+		$registrationemail = getDolGlobalString($prefix.'EMAIL');
+		$registrationidprof1 = getDolGlobalString($prefix.'IDPROF1');
+		$registrationidprof2 = getDolGlobalString($prefix.'IDPROF2');
+		$registrationokdate = getDolGlobalString('MAIN_FIRST_'.$suffix.'_OK_DATE');
+		$registrationokid = getDolGlobalString('MAIN_FIRST_'.$suffix.'_OK_ID');
+		$registrationkodate = getDolGlobalString('MAIN_LAST_'.$suffix.'_KO_DATE');
+		$registrationdatadone = ($registrationname != '' && $registrationemail != '' && $registrationidprof1 != '');
+
+		if ($registrationdatadone && $registrationokdate != '') {
+			$registrationstate = 'done (data recorded and pushed to the registration server)';
+		} elseif ($registrationdatadone) {
+			$registrationstate = 'partially done (isRegistrationDataSaved is true, push to the registration server not done or in error)';
+		} else {
+			$registrationstate = 'not done';
+		}
+		output("Registration: ".$registrationstate);
+		output("  - Registration number (hash of the registration): ".getRegistrationNumber($module));
+		if ($registrationdatadone) {
+			output("  - Name: ".$registrationname);
+			output("  - Email: ".$registrationemail);
+			output("  - IdProf1 (SIREN): ".$registrationidprof1.(($registrationidprof2 != '') ? " - IdProf2 (SIRET): ".$registrationidprof2 : ''));
+			$registrationaddress = getDolGlobalString($prefix.'ADDRESS');
+			$registrationzip = getDolGlobalString($prefix.'ZIP');
+			$registrationtown = getDolGlobalString($prefix.'TOWN');
+			$registrationcountrycode = getDolGlobalString($prefix.'COUNTRY_CODE');
+			output("  - Address: ".(($registrationaddress != '') ? $registrationaddress.', ' : '').(($registrationzip != '') ? $registrationzip.' ' : '').$registrationtown.(($registrationcountrycode != '') ? ', '.$registrationcountrycode : ''));
+			$registrationtel = getDolGlobalString($prefix.'TEL');
+			output("  - Tel: ".(($registrationtel != '') ? $registrationtel : '(not recorded)'));
+		}
+		output("  - Push to the registration server: ".(($registrationokdate != '') ? "OK, accepted on ".$registrationokdate.(($registrationokid != '') ? " with id ".$registrationokid : '') : "not done"));
+		if ($registrationkodate != '') {
+			output("  - Last failed push to the registration server: ".$registrationkodate);
 		}
 
 		// Check the table of the module exists (it may not exist if module was never installed)
@@ -432,13 +591,14 @@ function action_status($params)
 		} else {
 			$obj = $db->fetch_object($resql);
 			$nbofrecords = $obj->nb;
-			output("Unalterable log: ".$nbofrecords." records");
+			$lastrecordinfo = '';
 			if ($nbofrecords > 0) {
 				$lastrecord = $block->getLastRecord();
 				if (is_array($lastrecord) && $lastrecord['id'] > 0) {
-					output("Last record: rowid=".$lastrecord['id']." signature=".dol_trunc($lastrecord['signature'], 16)."...");
+					$lastrecordinfo = " (last record: rowid=".$lastrecord['id']." signature=".dol_trunc($lastrecord['signature'], 16)."...)";
 				}
 			}
+			output("Unalterable log: ".$nbofrecords." records".$lastrecordinfo);
 		}
 
 		$lockfile = $block->getEndOfChainFlagFile();
@@ -463,6 +623,7 @@ function action_status($params)
 		}
 		$lockdbdecoded = (preg_match('/^dolcrypt/', $lockdbcontent) ? dolDecrypt($lockdbcontent) : $lockdbcontent);
 		output("End of chain flag db: ".($lockdbcontent ? "found, content: ".($lockdbdecoded ?: dol_trunc($lockdbcontent, 96)) : "not found"));
+		output("Pour vérifier la chaine: certif.php checksignature ".$module);
 	}
 
 	// Last cash controls
@@ -501,19 +662,32 @@ function action_help($params)
 {
 	output("certif.php - Tool to help certification testing of the Unalterable Log and TakePOS.");
 	output("");
-	output("Usage: php test/manual/certif.php action=xxx [param=value ...]");
-	output("Usage: php test/manual/certif.php --help");
+	output("Usage: php test/other/certif.php actionname [blockedlog|blockedlogcert] [param=value ...]");
+	output("Usage: php test/other/certif.php --help");
+	output("");
+	output("The parameter blockedlog or blockedlogcert, placed after the action name, is provided only");
+	output("for the actions working on the unalterable log. It is mandatory for them (no default):");
+	output("purge_data, purge_log, forceyear_log, resetmodule, resetregistration, checksignature, checkcashcontrol,");
+	output("exportarchive, controlarchive, test1. The composite actions test0 to testall need it too.");
+	output("");
+	output("Status:");
+	output("  status                Show the current status of the environment (date, modules, log, cash controls).");
 	output("");
 	output("Environment preparation - database:");
-	output("  reloaddemo            Reload the demo database. Params: dump=, db=, port=, login=, pass=");
+	output("  reloaddemo            Reload the demo database. Params: dump=, db=, port=, login=, pass=, resetdocumentdir=0 (default)");
+	output("  reloaddemo24          Reload the demo database of v24. Params: db=, port=, login=, pass=, resetdocumentdir=0 (default)");
 	output("  savedemo              Save the current database into a dump. Params: dump=, db=, port=, login=, pass=");
 	output("  purge_data            Delete all data created after a date. Params: date=YYYY-MM-DD");
-	output("  purge_blockedlog       Delete all records of the unalterable log and the end of chain flag file.");
-	output("  purge_blockedlogcert   Delete all records of the unalterable log of the blockedlogcert module and its end of chain flag file.");
-	output("  forceyearblockedlog    Force the dates of the blockedlog records onto a given year. Params: year=");
-	output("                        Warning: this breaks signatures of modified lines (for test data preparation only).");
-	output("  forceyearblockedlogcert  Force the dates of the blockedlogcert records onto a given year. Params: year=");
 	output("  genfilelist           Regenerate the file footprint list (dev/build/generate_filelist_xml.php release=auto).");
+	output("");
+	output("Environment preparation - immutable logs:");
+	output("  purge_log             Delete all records of the unalterable log and its end of chain flag file.");
+	output("  forceyear_log         Force the dates of the unalterable log records onto a given year (breaks signatures). Params: year=");
+	output("  resetmodule           Disable the unalterable log module (modBlockedLog or modBlockedLogCert).");
+	output("                        Params: force=0 (default, 1 to disable even if the log was already used)");
+	output("  resetregistration     Delete the registration data of the unalterable log module (*_REGISTRATION_* constants).");
+	output("  resetcountry          Change the country of the company (used to test the behaviors that depend on the country).");
+	output("                        Params: country=XX (2 letters country code, mandatory).");
 	output("");
 	output("Environment preparation - server date:");
 	output("  setdate               Force the date of the server (need root, stop NTP, restart web server).");
@@ -521,14 +695,9 @@ function action_help($params)
 	output("  restoredate           Restore the real date from NTP. Params: restartapache=1 (default)");
 	output("                        When going in past, user sessions before date are invalidated by setdate (flagdelsessionsbefore).");
 	output("");
-	output("Environment preparation - Dolibarr setup:");
-	output("  enablemodule          Enable a module. Params: module=modXxx (descriptor class, example modBlockedLog)");
-	output("  disablemodule         Disable a module. Params: module=modXxx");
-	output("  setconst              Set or delete a Dolibarr constant. Params: name=, value=, delete=1");
-	output("");
-	output("Business operations - sales:");
-	output("  createsale            Create n sales paid like from TakePOS or backoffice and check them.");
-	output("                        Params: payment=cash|cheque|card (default cash), amount= (default 10), n= (default 1),");
+	output("Business operations:");
+	output("  createsale            Create n sales with optional payment like TakePOS or backoffice does.");
+	output("                        Params: payment=cash|cheque|card (optional, no payment if absent), amount= (default 10), n= (default 1),");
 	output("                        source=takepos|backoffice (default takepos), terminal= (default 1),");
 	output("                        shortpay= (default 0, amount missing from the payment), socid= (optional)");
 	output("                        The action fails if a cash control is closed for the period.");
@@ -540,15 +709,17 @@ function action_help($params)
 	output("  createcreditnote      Create a credit note on an invoice and convert it into a discount.");
 	output("                        Params: invoiceid=, amount= (default = total of the source invoice),");
 	output("                        convert=1 (default, also create the usable discount), validate=1 (default)");
-	output("  consumecreditnote      Consume a credit note (discount) into an invoice. Params: invoiceid=, discountid=");
-	output("");
-	output("Business operations - cash control:");
+	output("  creatediscount        Create a commercial discount for a third party.");
+	output("                        Params: socid= (or invoiceid= for the invoice customer), amount= (default 10),");
+	output("                        desc= (default Commercial discount), tva_tx= (default 0), price_base_type=HT|TTC (default TTC)");
+	output("  consumediscount       Consume a commercial discount or a credit note on an invoice. Params: invoiceid=, discountid=");
+	output("                        Commercial discount: draft invoice and invoice line; credit note: validated invoice and payment");
 	output("  createcashcontrol     Create a cash control for a period. Params: year=, month= (0 for a year), day= (0 for a month),");
 	output("                        posmodule=takepos (default), posnumber=1 (default), opening=0 (default)");
 	output("  closecashcontrol      Compute the amounts of the period and close a cash control. Params: id= or year= month= day=");
 	output("");
 	output("Checks:");
-	output("  checkblockedlog       Check the whole chain of signatures of the unalterable log, and that");
+	output("  checksignature        Check the whole chain of signatures of the unalterable log, and that");
 	output("                        sum of payments = sum of invoiced. Params: checkbalance=1 (default)");
 	output("  checkcashcontrol      Check the perpetual amounts of a cash control (fence vs payments vs blockedlog).");
 	output("                        Params: id= or year= month= day=");
@@ -557,12 +728,10 @@ function action_help($params)
 	output("  exportarchive         Export the unalterable log of a month into a CSV archive. Params: year=, month=");
 	output("  controlarchive        Read an exported archive file and check it. Params: file=");
 	output("");
-	output("Status:");
-	output("  status                Show the current status of the environment (date, modules, log, cash controls).");
-	output("");
-	output("Composite actions (steps of test/manual/plan.md, each one chains the unit actions above):");
+	output("Composite actions (steps of test/other/plan.md, each one chains the unit actions above):");
 	output("  test0                 Load demo database and delete all data from 2025-01-01.");
-	output("                        Params: dump=, db=, port=, login=, pass=, date=2025-01-01 (default)");
+	output("                        Params: dump=, db=, port=, login=, pass=, date=2025-01-01 (default),");
+	output("                        cleanblockedlog=1 (default, 0 to skip the purge of the unalterable log done with purge_log)");
 	output("  test1                 Set date to 2025-01-15 and enable the Unalterable Log.");
 	output("  test2                 Set date to 2025-01-16, create sales, print and send tickets, check log.");
 	output("                        Params: n=3 (nb of sales of each type), email= (to send the ticket)");
@@ -571,9 +740,9 @@ function action_help($params)
 	output("  test5                 Set date to 2025-03-15, sale paid by card, delete payment, pay by cash, export archive.");
 	output("  test6                 Set date to 2025-04-05, redo a cash control.");
 	output("  test7                 Set date to 2025-04-15, create a sale and do a full credit note.");
-	output("  plan                  Run test0 to test7 in sequence. Stops at first failure. Params: force=1 to continue on failure.");
+	output("  testall               Run test0 to test7 in sequence. Stops at first failure. Params: force=1 to continue on failure.");
 	output("");
-	output("Example: php test/manual/certif.php createsale payment=cash amount=15 n=3 source=takepos");
+	output("Example: php test/other/certif.php createsale payment=cash amount=15 n=3 source=takepos");
 	output("");
 	return 0;
 }
@@ -645,36 +814,50 @@ function action_restoredate($params)
  */
 function action_reloaddemo($params)
 {
-	$cleanblockedlog = (getparam($params, 'cleanblockedlog', '0') != '0');
+	$resetdocumentdir = (getparam($params, 'resetdocumentdir', '0') != '0');
 
-	$dump = getparam($params, 'dump');
-	$dbname = getparam($params, 'db');
-	$port = getparam($params, 'port');
-	$login = getparam($params, 'login');
-	$pass = getparam($params, 'pass');
+	$dbparams = getDatabaseParams($params);
+	$dump = getparam($dbparams, 'dump');
 
-	if ($dump == '' || $dbname == '') {
-		output("Error: params dump= and db= are required.");
-		output("Example: php certif.php reloaddemo dump=mysqldump_dolibarr_24.0.0.sql db=dolibarr_test port=3306 login=dolibarr_test pass=xxxx");
+	if ($dump == '' || $dbparams['db'] == '') {
+		output("Error: param dump= is required, and db= if no database is defined into htdocs/conf/conf.php.");
+		output("Example: php test/other/certif.php reloaddemo dump=mysqldump_dolibarr_24.0.0.sql");
 		return 1;
 	}
 
-	$mode = $cleanblockedlog ? 'confirmcleanblockedlog' : 'confirm';
+	if ($resetdocumentdir) {
+		$extraline = "Documents : ".DOL_DATA_ROOT." will be DELETED and recreated with the demo files";
+	} else {
+		$extraline = "Documents : ".DOL_DATA_ROOT." is kept (add resetdocumentdir=1 to recreate it with the demo files)";
+	}
+	if (!confirmDatabaseOperation("Reload of the demo database", $dbparams, array($extraline))) {
+		output("Canceled.");
+		return 1;
+	}
+
 	$script = dirname(DOL_DOCUMENT_ROOT).'/dev/initdemo/initdemo.sh';
 
-	$command = 'bash '.$script.' '.$mode." '".$dump."' ".$dbname;
-	if ($port != '') {
-		$command .= ' '.$port;
-	}
-	if ($login != '') {
-		$command .= ' '.$login;
-	}
-	if ($pass != '') {
-		$command .= ' '.$pass;
-	}
+	// Arguments of the script are positional, so they are all given, even if empty
+	$command = 'bash '.escapeshellarg($script).' confirm '.escapeshellarg($dump).' '.escapeshellarg($dbparams['db']);
+	$command .= ' '.escapeshellarg($dbparams['port']).' '.escapeshellarg($dbparams['login']).' '.escapeshellarg($dbparams['pass']);
+	$command .= ' '.($resetdocumentdir ? 'yes' : 'no');
 
-	output("--- Reloading demo database (mode ".$mode.", dump ".$dump.")");
-	return execOSCommand($command, 'Reload demo database');
+	output("--- Reloading demo database (dump ".$dump.")");
+	return execOSCommand($command, 'Reload demo database', $dbparams['pass']);
+}
+
+/**
+ * Action: reloaddemo24 - Reload the demo database from the dump of v24
+ *
+ * @param array<string,string> $params Command line parameters
+ * @return int
+ */
+function action_reloaddemo24($params)
+{
+	$newparams = $params;
+	$newparams['dump'] = 'mysqldump_dolibarr_24.0.0.sql';
+
+	return action_reloaddemo($newparams);
 }
 
 /**
@@ -685,31 +868,27 @@ function action_reloaddemo($params)
  */
 function action_savedemo($params)
 {
-	$dump = getparam($params, 'dump');
-	$dbname = getparam($params, 'db');
-	$port = getparam($params, 'port');
-	$login = getparam($params, 'login');
-	$pass = getparam($params, 'pass');
+	$dbparams = getDatabaseParams($params);
+	$dump = getparam($dbparams, 'dump');
 
-	if ($dump == '' || $dbname == '') {
-		output("Error: params dump= and db= are required.");
+	if ($dump == '' || $dbparams['db'] == '') {
+		output("Error: param dump= is required, and db= if no database is defined into htdocs/conf/conf.php.");
+		return 1;
+	}
+
+	if (!confirmDatabaseOperation("Save of the database into a dump", $dbparams)) {
+		output("Canceled.");
 		return 1;
 	}
 
 	$script = dirname(DOL_DOCUMENT_ROOT).'/dev/initdemo/savedemo.sh';
-	$command = 'bash '.$script." '".$dump."' ".$dbname;
-	if ($port != '') {
-		$command .= ' '.$port;
-	}
-	if ($login != '') {
-		$command .= ' '.$login;
-	}
-	if ($pass != '') {
-		$command .= ' '.$pass;
-	}
+
+	// Arguments of the script are positional, so they are all given, even if empty
+	$command = 'bash '.escapeshellarg($script).' '.escapeshellarg($dump).' '.escapeshellarg($dbparams['db']);
+	$command .= ' '.escapeshellarg($dbparams['port']).' '.escapeshellarg($dbparams['login']).' '.escapeshellarg($dbparams['pass']);
 
 	output("--- Saving demo database into dump ".$dump);
-	return execOSCommand($command, 'Save demo database');
+	return execOSCommand($command, 'Save demo database', $dbparams['pass']);
 }
 
 /**
@@ -729,11 +908,16 @@ function action_purge_data($params)
 	}
 	$datestart = dol_stringtotime($date.' 00:00:00', 1);
 
+	$module = getBlockedLogModule($params);
+	if ($module == '') {
+		return 1;
+	}
+
 	$nbko = 0;
 
 	// Delete in reverse dependency order
 	$arrayofsql = array(
-		'blockedlog' => "DELETE FROM ".MAIN_DB_PREFIX."blockedlog WHERE date_creation >= '".$db->idate($datestart)."'",
+		$module => "DELETE FROM ".MAIN_DB_PREFIX.$module." WHERE date_creation >= '".$db->idate($datestart)."'",
 		'pos_cash_fence' => "DELETE FROM ".MAIN_DB_PREFIX."pos_cash_fence WHERE entity = ".((int) $conf->entity)." AND date_creation >= '".$db->idate($datestart)."'",
 		'bank_url' => "DELETE FROM ".MAIN_DB_PREFIX."bank_url WHERE fk_bank IN (SELECT rowid FROM ".MAIN_DB_PREFIX."bank WHERE dateo >= '".$db->idate($datestart)."')",
 		'bank' => "DELETE FROM ".MAIN_DB_PREFIX."bank WHERE dateo >= '".$db->idate($datestart)."'",
@@ -761,52 +945,42 @@ function action_purge_data($params)
 }
 
 /**
- * Action: purge_blockedlog - Delete all records of the unalterable log
+ * Action: purge_log - Delete all records of the unalterable log
+ * The module worked on is the one of the parameter blockedlog or blockedlogcert, placed after the action name
  *
  * @param array<string,string> $params Command line parameters
  * @return int
  */
-function action_purge_blockedlog($params)
+function action_purge_log($params)
 {
-	global $db, $conf;
-
-	$nbko = 0;
-
-	$sql = "DELETE FROM ".MAIN_DB_PREFIX."blockedlog";
-	$resql = $db->query($sql);
-	if ($resql) {
-		printresult(1, 'Delete blockedlog records', $db->affected_rows($resql).' records deleted');
-	} else {
-		$nbko += printresult(0, 'Delete blockedlog records', $db->lasterror());
+	$module = getBlockedLogModule($params);
+	if ($module == '') {
+		return 1;
 	}
-
-	$block = new BlockedLog($db);
-	$nbko += cleanEndOfChainFlag($block->getEndOfChainFlagFile());
-
-	return $nbko;
+	return purgeBlockedLog($module);
 }
 
 /**
- * Action: purge_blockedlogcert - Delete all records of the unalterable log of the blockedlogcert module
+ * Delete all records of the unalterable log of a module and its end of chain flag
  *
- * @param array<string,string> $params Command line parameters
+ * @param string	$module		Module name ('blockedlog' or 'blockedlogcert')
  * @return int
  */
-function action_purge_blockedlogcert($params)
+function purgeBlockedLog($module)
 {
 	global $db, $conf;
 
 	$nbko = 0;
 
-	$sql = "DELETE FROM ".MAIN_DB_PREFIX."blockedlogcert";
+	$sql = "DELETE FROM ".MAIN_DB_PREFIX.$module;
 	$resql = $db->query($sql);
 	if ($resql) {
-		printresult(1, 'Delete blockedlogcert records', $db->affected_rows($resql).' records deleted');
+		printresult(1, 'Delete '.$module.' records', $db->affected_rows($resql).' records deleted');
 	} else {
-		$nbko += printresult(0, 'Delete blockedlogcert records', $db->lasterror());
+		$nbko += printresult(0, 'Delete '.$module.' records', $db->lasterror());
 	}
 
-	$block = new BlockedLogCert($db);
+	$block = getBlockedLogObject($module);
 	$nbko += cleanEndOfChainFlag($block->getEndOfChainFlagFile());
 
 	return $nbko;
@@ -844,25 +1018,19 @@ function cleanEndOfChainFlag($lockfile)
 }
 
 /**
- * Action: forceyearblockedlog - Force the dates of the blockedlog records onto a given year
+ * Action: forceyear_log - Force the dates of the unalterable log records onto a given year
+ * The module worked on is the one of the parameter blockedlog or blockedlogcert, placed after the action name
  *
  * @param array<string,string> $params Command line parameters
  * @return int
  */
-function action_forceyearblockedlog($params)
+function action_forceyear_log($params)
 {
-	return forceYearBlockedLogTable('blockedlog', 'blockedlog', $params);
-}
-
-/**
- * Action: forceyearblockedlogcert - Force the dates of the blockedlogcert records onto a given year
- *
- * @param array<string,string> $params Command line parameters
- * @return int
- */
-function action_forceyearblockedlogcert($params)
-{
-	return forceYearBlockedLogTable('blockedlogcert', 'blockedlogcert', $params);
+	$module = getBlockedLogModule($params);
+	if ($module == '') {
+		return 1;
+	}
+	return forceYearBlockedLogTable($module, $module, $params);
 }
 
 /**
@@ -896,8 +1064,95 @@ function forceYearBlockedLogTable($table, $label, $params)
 	}
 
 	output("Warning: changing dates breaks the stored signatures of modified lines.");
-	output("Use this only to prepare test data, then clean the log with action purge_blockedlog or purge_blockedlogcert.");
+	output("Use this only to prepare test data, then clean the log with action purge_log.");
 	return 0;
+}
+
+/**
+ * Action: resetmodule - Disable the unalterable log module
+ * The module worked on is the one of the parameter blockedlog or blockedlogcert, placed after the action name
+ *
+ * @param array<string,string> $params Command line parameters
+ * @return int
+ */
+function action_resetmodule($params)
+{
+	$module = getBlockedLogModule($params);
+	if ($module == '') {
+		return 1;
+	}
+	$modulename = ($module == 'blockedlogcert' ? 'modBlockedLogCert' : 'modBlockedLog');
+	$options = (getparam($params, 'force', '0') != '0' ? 'forcedisable' : '');
+
+	$result = unActivateModule($modulename, 1, $options);
+	return printresult(($result == ''), 'Disable module '.$modulename, ($result == '' ? '' : $result));
+}
+
+/**
+ * Action: resetregistration - Delete the registration data of the unalterable log module
+ * Also delete the result of the push of registration (MAIN_FIRST_REGISTRATION[CERT]_OK_*, MAIN_LAST_REGISTRATION[CERT]_KO_DATE).
+ *
+ * @param array<string,string> $params Command line parameters
+ * @return int
+ */
+function action_resetregistration($params)
+{
+	global $db, $conf;
+
+	$module = getBlockedLogModule($params);
+	if ($module == '') {
+		return 1;
+	}
+
+	$suffix = ($module == 'blockedlogcert' ? 'REGISTRATIONCERT' : 'REGISTRATION');
+
+	$sql = "DELETE FROM ".MAIN_DB_PREFIX."const";
+	$sql .= " WHERE entity = ".((int) $conf->entity);
+	$sql .= " AND (name LIKE '".$db->escape(dol_strtoupper($module))."\\_REGISTRATION\\_%'";
+	$sql .= " OR name IN ('MAIN_FIRST_".$suffix."_OK_DATE', 'MAIN_FIRST_".$suffix."_OK_ID', 'MAIN_LAST_".$suffix."_KO_DATE'))";
+	$resql = $db->query($sql);
+	if (!$resql) {
+		return printresult(0, 'Delete registration data of '.$module, $db->lasterror());
+	}
+	return printresult(1, 'Delete registration data of '.$module, $db->affected_rows($resql).' constants deleted');
+}
+
+/**
+ * Action: resetcountry - Change the country of the company
+ * The country is used to test the behaviors that depend on the country (registration, LNE restrictions)
+ *
+ * @param array<string,string> $params Command line parameters
+ * @return int
+ */
+function action_resetcountry($params)
+{
+	global $db, $conf;
+
+	$countrycode = dol_strtoupper(getparam($params, 'country'));
+	if (!preg_match('/^[A-Z]{2}$/', $countrycode)) {
+		output("Error: param country= is required with a 2 letters country code (example: country=FR).");
+		return 1;
+	}
+
+	$sql = "SELECT rowid, code, label FROM ".MAIN_DB_PREFIX."c_country";
+	$sql .= " WHERE code = '".$db->escape($countrycode)."'";
+	$resql = $db->query($sql);
+	if (!$resql) {
+		return printresult(0, 'Search country '.$countrycode, $db->lasterror());
+	}
+	$obj = $db->fetch_object($resql);
+	if (!$obj) {
+		output("Error: country code ".$countrycode." not found into table ".MAIN_DB_PREFIX."c_country.");
+		return 1;
+	}
+
+	// The country of the company is stored into the constant MAIN_INFO_SOCIETE_COUNTRY with format 'id:code:label'
+	// (same update than the one done by the page blockedlog/admin/registration.php)
+	$result = dolibarr_set_const($db, "MAIN_INFO_SOCIETE_COUNTRY", $obj->rowid.':'.$obj->code.':'.$obj->label, 'chaine', 0, '', $conf->entity);
+	if ($result <= 0) {
+		return printresult(0, 'Set country of the company to '.$countrycode, $db->lasterror());
+	}
+	return printresult(1, 'Set country of the company to '.$countrycode, $obj->rowid.':'.$obj->code.':'.$obj->label);
 }
 
 /**
@@ -915,63 +1170,7 @@ function action_genfilelist($params)
 }
 
 /**
- * Action: enablemodule / disablemodule
- *
- * @param array<string,string> $params Command line parameters
- * @return int
- */
-function action_enablemodule($params)
-{
-	global $db, $conf;
-
-	$module = getparam($params, 'module');
-	if ($module == '') {
-		output("Error: param module= is required (descriptor class name, example module=modBlockedLog).");
-		return 1;
-	}
-
-	$disable = (getparam($params, 'disable', '0') != '0');
-
-	if ($disable) {
-		$result = unActivateModule($module);
-		$ok = (is_array($result) && empty($result['errors']));
-		return printresult($ok, 'Disable module '.$module, ($ok ? '' : (is_array($result) && !empty($result['errors']) ? implode(', ', $result['errors']) : 'failed')));
-	} else {
-		$result = activateModule($module);
-		$ok = (is_array($result) && empty($result['errors']));
-		return printresult($ok, 'Enable module '.$module, ($ok ? (isset($result['nbmodules']) ? $result['nbmodules'].' module(s) enabled' : '') : implode(', ', $result['errors'])));
-	}
-}
-
-/**
- * Action: setconst - Set or delete a Dolibarr constant
- *
- * @param array<string,string> $params Command line parameters
- * @return int
- */
-function action_setconst($params)
-{
-	global $db, $conf;
-
-	$name = getparam($params, 'name');
-	if ($name == '') {
-		output("Error: param name= is required.");
-		return 1;
-	}
-	$delete = (getparam($params, 'delete', '0') != '0');
-	$value = getparam($params, 'value');
-
-	if ($delete) {
-		$result = dolibarr_del_const($db, $name, $conf->entity);
-		return printresult(($result >= 0), 'Delete constant '.$name);
-	}
-
-	$result = dolibarr_set_const($db, $name, $value, 'chaine', 0, '', $conf->entity);
-	return printresult(($result >= 0), 'Set constant '.$name, 'value='.$value);
-}
-
-/**
- * Action: createsale - Create a sale and pay it like TakePOS or backoffice does
+ * Action: createsale - Create a sale with optional payment like TakePOS or backoffice does
  *
  * @param array<string,string> $params Command line parameters
  * @return int
@@ -980,12 +1179,14 @@ function action_createsale($params)
 {
 	global $db, $conf, $user, $langs;
 
-	$paymentmode = getparam($params, 'payment', 'cash');
+	$paymentmode = getparam($params, 'payment');
 	$paymentcode = getPaymentModeCode($paymentmode);
-	if ($paymentcode == '') {
+	if ($paymentmode != '' && $paymentcode == '') {
 		output("Error: param payment= must be cash, cheque or card.");
 		return 1;
 	}
+	$withpayment = ($paymentcode != '');
+	$paymentlabel = ($withpayment ? $paymentmode : 'no payment');
 	$amount = (float) price2num(getparam($params, 'amount', '10'));
 	$n = max(1, (int) getparam($params, 'n', '1'));
 	$source = getparam($params, 'source', 'takepos');
@@ -1005,15 +1206,19 @@ function action_createsale($params)
 		return 1;
 	}
 
-	$paiementid = getPaymentModeId($paymentcode);
-	if ($paiementid <= 0) {
-		output("Error: payment mode code ".$paymentcode." not found into table c_paiement.");
-		return 1;
-	}
-	$bankaccount = getBankAccountIdForPaymentMode($paymentcode, $terminalid);
-	if ($bankaccount <= 0) {
-		output("Error: no bank account found for payment mode ".$paymentcode.". Set constant CASHDESK_ID_BANKACCOUNT_".strtoupper($paymentcode).$terminalid.".");
-		return 1;
+	$paiementid = 0;
+	$bankaccount = 0;
+	if ($withpayment) {
+		$paiementid = getPaymentModeId($paymentcode);
+		if ($paiementid <= 0) {
+			output("Error: payment mode code ".$paymentcode." not found into table c_paiement.");
+			return 1;
+		}
+		$bankaccount = getBankAccountIdForPaymentMode($paymentcode, $terminalid);
+		if ($bankaccount <= 0) {
+			output("Error: no bank account found for payment mode ".$paymentcode.". Set constant CASHDESK_ID_BANKACCOUNT_".strtoupper($paymentcode).$terminalid.".");
+			return 1;
+		}
 	}
 
 	$nbko = 0;
@@ -1035,7 +1240,7 @@ function action_createsale($params)
 		$invoice->date = dol_now();
 		if ($source == 'takepos') {
 			$invoice->module_source = 'takepos';
-			$invoice->pos_number = (string) $terminalid;
+			$invoice->pos_source = (string) $terminalid;
 		}
 		$invoiceid = $invoice->create($user);
 		if ($invoiceid <= 0) {
@@ -1064,7 +1269,7 @@ function action_createsale($params)
 		// Add the payment
 		$remaintopay = $invoice->getRemainToPay();
 		$amountofpayment = price2num($remaintopay - $shortpay);
-		if ($amountofpayment > 0) {
+		if ($withpayment && $amountofpayment > 0) {
 			$payment = new Paiement($db);
 			$payment->datepaye = dol_now();
 			$payment->fk_account = $bankaccount;
@@ -1085,7 +1290,7 @@ function action_createsale($params)
 			}
 		}
 
-		if (!$error) {
+		if (!$error && $withpayment) {
 			$invoice->fetch($invoiceid);
 			$remaintopay = $invoice->getRemainToPay();
 			if (abs($remaintopay) < 0.001) {
@@ -1100,7 +1305,8 @@ function action_createsale($params)
 		if (!$error) {
 			$invoice->fetch($invoiceid);
 			$idscreated[] = $invoice->id;
-			printresult(1, 'Sale '.$i.'/'.$n.' ('.$source.', '.$paymentmode.')', $invoice->ref.' id='.$invoice->id.' paid='.price($invoice->total_ttc).' remain='.price($invoice->getRemainToPay()));
+			$invoiceurl = dol_buildpath('/compta/facture/card.php', 3).'?id='.((int) $invoice->id);
+			printresult(1, 'Sale '.$i.'/'.$n.' ('.$source.', '.$paymentlabel.')', $invoice->ref.' - '.$invoiceurl.' id='.$invoice->id.' paid='.price($invoice->total_ttc).' remain='.price($invoice->getRemainToPay()));
 		}
 	}
 
@@ -1170,7 +1376,8 @@ function action_addpayment($params)
 		}
 		$invoice->fetch($invoiceid);
 	}
-	return printresult(1, 'Add payment on invoice '.$invoice->ref, 'paymentid='.$payment->id.' amount='.price($amountofpayment).' remain='.price($invoice->getRemainToPay()));
+	$invoiceurl = dol_buildpath('/compta/facture/card.php', 3).'?id='.((int) $invoice->id);
+	return printresult(1, 'Add payment on invoice '.$invoice->ref.' - '.$invoiceurl, 'paymentid='.$payment->id.' amount='.price($amountofpayment).' remain='.price($invoice->getRemainToPay()));
 }
 
 /**
@@ -1223,7 +1430,7 @@ function action_deletepayment($params)
  */
 function action_printticket($params)
 {
-	global $db;
+	global $db, $user;
 
 	$invoiceid = (int) getparam($params, 'invoiceid');
 	if ($invoiceid <= 0) {
@@ -1238,6 +1445,21 @@ function action_printticket($params)
 	}
 
 	$ticket = buildTicket($invoice);
+
+	$result = $invoice->call_trigger('DOC_PREVIEW', $user);
+	if ($result < 0) {
+		return printresult(0, 'Print ticket of invoice '.$invoice->ref, $invoice->error.' '.implode(', ', $invoice->errors));
+	}
+	if ($invoice->status == Facture::STATUS_CLOSED) {
+		$sql = "UPDATE ".MAIN_DB_PREFIX."facture SET pos_print_counter = pos_print_counter + 1";
+		$sql .= " WHERE rowid = ".((int) $invoice->id);
+		$resql = $db->query($sql);
+		if (!$resql) {
+			return printresult(0, 'Update print counter of invoice '.$invoice->ref, $db->lasterror());
+		}
+		$invoice->pos_print_counter += 1;
+	}
+
 	$dir = getCertifOutputDir();
 	$file = $dir.'/ticket-'.dol_sanitizeFileName($invoice->ref).'.txt';
 	file_put_contents($file, $ticket);
@@ -1245,7 +1467,7 @@ function action_printticket($params)
 
 	output($ticket);
 	output("Ticket written into file: ".$file);
-	output("MANUAL CHECK: check the mentions on the ticket (company, certification number, signature).");
+	output("MANUAL CHECK: check the mentions on the ticket (company, registration number, signature) and that event DOC_PREVIEW appears into the log.");
 	return 0;
 }
 
@@ -1257,7 +1479,7 @@ function action_printticket($params)
  */
 function action_sendticket($params)
 {
-	global $db, $conf, $langs;
+	global $db, $conf, $langs, $user;
 
 	$invoiceid = (int) getparam($params, 'invoiceid');
 	$email = getparam($params, 'email');
@@ -1280,6 +1502,22 @@ function action_sendticket($params)
 	$result = $mailfile->sendfile();
 	if (!$result) {
 		return printresult(0, 'Send ticket by email to '.$email, $mailfile->error.' '.implode(', ', $mailfile->errors));
+	}
+
+	$invoice->context['email_from'] = $from;
+	$invoice->context['email_to'] = $email;
+	$invoice->context['email_msgid'] = $mailfile->msgid;
+
+	$sql = "UPDATE ".MAIN_DB_PREFIX."facture SET email_sent_counter = email_sent_counter + 1";
+	$sql .= " WHERE rowid = ".((int) $invoice->id);
+	$resql = $db->query($sql);
+	if ($resql) {
+		$invoice->email_sent_counter += 1;
+	}
+
+	$result = $invoice->call_trigger('BILL_SENTBYMAIL', $user);
+	if ($result < 0) {
+		return printresult(0, 'Send ticket by email to '.$email, $invoice->error.' '.implode(', ', $invoice->errors));
 	}
 	printresult(1, 'Send ticket by email to '.$email, $invoice->ref);
 	output("MANUAL CHECK: check the email is received and that event BILL_SENTBYMAIL appears into the log.");
@@ -1318,6 +1556,8 @@ function action_createcreditnote($params)
 	$creditnote->socid = $invoice->socid;
 	$creditnote->type = Facture::TYPE_CREDIT_NOTE;
 	$creditnote->fk_facture_source = $invoice->id;
+	$creditnote->pos_source = $invoice->pos_source;
+	$creditnote->module_source = $invoice->module_source;
 	$creditnote->date = dol_now();
 	$creditnoteid = $creditnote->create($user);
 	if ($creditnoteid <= 0) {
@@ -1338,7 +1578,8 @@ function action_createcreditnote($params)
 		}
 		$creditnote->fetch($creditnoteid);
 	}
-	printresult(1, 'Create credit note on invoice '.$invoice->ref, $creditnote->ref.' id='.$creditnote->id.' total='.price($creditnote->total_ttc));
+	$creditnoteurl = dol_buildpath('/compta/facture/card.php', 3).'?id='.((int) $creditnote->id);
+	printresult(1, 'Create credit note on invoice '.$invoice->ref, $creditnote->ref.' - '.$creditnoteurl.' id='.$creditnote->id.' total='.price($creditnote->total_ttc));
 
 	// Convert the credit note into a usable discount
 	if ($convert && $validate) {
@@ -1372,12 +1613,75 @@ function action_createcreditnote($params)
 }
 
 /**
- * Action: consumecreditnote - Consume a credit note (discount) into an invoice
+ * Action: creatediscount - Create a commercial discount for a third party
  *
  * @param array<string,string> $params Command line parameters
  * @return int
  */
-function action_consumecreditnote($params)
+function action_creatediscount($params)
+{
+	global $db, $user;
+
+	$socid = (int) getparam($params, 'socid', '0');
+	$invoiceid = (int) getparam($params, 'invoiceid', '0');
+	$invoice = null;
+	if ($invoiceid > 0) {
+		$invoice = new Facture($db);
+		if ($invoice->fetch($invoiceid) <= 0) {
+			output("Error: invoice ".$invoiceid." not found.");
+			return 1;
+		}
+		if ($socid <= 0) {
+			$socid = (int) $invoice->socid;
+		} elseif ($invoice->socid != $socid) {
+			output("Error: invoice customer does not match the requested thirdparty.");
+			return 1;
+		}
+	}
+	if ($socid <= 0) {
+		output("Error: param socid= or invoiceid= is required.");
+		return 1;
+	}
+
+	$amount = (float) price2num(getparam($params, 'amount', '10'));
+	if ($amount <= 0) {
+		output("Error: amount must be positive.");
+		return 1;
+	}
+	$desc = getparam($params, 'desc', 'Commercial discount');
+	$vatrate = getparam($params, 'tva_tx', '0');
+	$pricebasetype = dol_strtoupper(getparam($params, 'price_base_type', 'TTC'));
+	if (!in_array($pricebasetype, array('HT', 'TTC'), true)) {
+		output("Error: param price_base_type= must be HT or TTC.");
+		return 1;
+	}
+
+	$soc = new Societe($db);
+	if ($soc->fetch($socid) <= 0) {
+		output("Error: thirdparty ".$socid." not found.");
+		return 1;
+	}
+	$discountid = $soc->set_remise_except($amount, $user, $desc, $vatrate, 0, $pricebasetype);
+	if ($discountid <= 0) {
+		return printresult(0, 'Create commercial discount for thirdparty '.$socid, $soc->error.' '.implode(', ', $soc->errors));
+	}
+
+	$detail = 'discountid='.$discountid;
+	if (is_object($invoice)) {
+		$invoiceurl = dol_buildpath('/compta/facture/card.php', 3).'?id='.((int) $invoice->id);
+		$detail .= ' invoice='.$invoice->ref.' - '.$invoiceurl;
+	}
+	$detail .= ' amount='.price($amount).' '.$pricebasetype.' description='.$desc;
+	return printresult(1, 'Create commercial discount for thirdparty '.$socid, $detail);
+}
+
+/**
+ * Action: consumediscount - Consume a commercial discount or a credit note on an invoice
+ *
+ * @param array<string,string> $params Command line parameters
+ * @return int
+ */
+function action_consumediscount($params)
 {
 	global $db, $user;
 
@@ -1394,11 +1698,26 @@ function action_consumecreditnote($params)
 		return 1;
 	}
 	$discount = new DiscountAbsolute($db);
-	if ($discount->fetch($discountid) <= 0) {
+	if ($discount->fetch($discountid) <= 0 || !empty($discount->discount_type)) {
 		output("Error: discount ".$discountid." not found.");
 		return 1;
 	}
-	if ($discount->fk_facture > 0) {
+	if ($discount->fk_soc != $invoice->socid) {
+		output("Error: credit does not belong to the customer of the invoice.");
+		return 1;
+	}
+	$isdepositcredit = (strpos((string) $discount->description, '(DEPOSIT)') === 0 && !getDolGlobalString('FACTURE_DEPOSITS_ARE_JUST_PAYMENTS'));
+	$iscommercialdiscount = (empty($discount->fk_facture_source) || $isdepositcredit);
+	if ($iscommercialdiscount) {
+		if ($invoice->status != Facture::STATUS_DRAFT || $invoice->type == Facture::TYPE_CREDIT_NOTE || $invoice->type == Facture::TYPE_DEPOSIT) {
+			output("Error: invoice must be a draft and not a credit note or a down payment invoice.");
+			return 1;
+		}
+	} elseif ($invoice->status != Facture::STATUS_VALIDATED || $invoice->type == Facture::TYPE_CREDIT_NOTE) {
+		output("Error: invoice must be validated, unpaid and not a credit note.");
+		return 1;
+	}
+	if (!empty($discount->fk_facture) || !empty($discount->fk_facture_line)) {
 		output("Error: discount ".$discountid." is already consumed.");
 		return 1;
 	}
@@ -1411,7 +1730,7 @@ function action_consumecreditnote($params)
 		return 1;
 	}
 
-	$discountidtoapply = $discountid;
+	$discounttoapply = $discount;
 	if ($creditamount > $remaintopay) {
 		// Split the discount (same logic than takepos/creditnote_apply.php)
 		$remainder = (float) price2num($creditamount - $remaintopay, 'MT');
@@ -1428,25 +1747,37 @@ function action_consumecreditnote($params)
 		if ($newid1 <= 0 || $newid2 <= 0) {
 			return printresult(0, 'Create split discounts', $newDiscount1->error.' '.$newDiscount2->error);
 		}
-		$discountidtoapply = (int) $newid1;
+		$discounttoapply = $newDiscount1;
 		printresult(1, 'Split discount '.$discountid.' into '.$newid1.' ('.price($remaintopay).') and '.$newid2.' ('.price($remainder).')');
 	}
 
-	$result = $invoice->insert_discount($discountidtoapply);
-	if ($result <= 0) {
-		return printresult(0, 'Consume discount into invoice '.$invoice->ref, $invoice->error.' '.implode(', ', $invoice->errors));
+	$db->begin();
+	if ($iscommercialdiscount) {
+		$result = $invoice->insert_discount($discounttoapply->id);
+		if ($result < 0) {
+			$db->rollback();
+			return printresult(0, 'Consume commercial discount into invoice '.$invoice->ref, $invoice->error.' '.implode(', ', $invoice->errors));
+		}
+	} else {
+		$result = $discounttoapply->link_to_invoice(0, $invoice->id);
+		if ($result < 0) {
+			$db->rollback();
+			return printresult(0, 'Consume credit note in payment of invoice '.$invoice->ref, $discounttoapply->error.' '.implode(', ', $discounttoapply->errors));
+		}
 	}
 
 	$invoice->fetch($invoiceid);
 	$remaintopay = $invoice->getRemainToPay();
-	if (abs($remaintopay) < 0.001) {
+	if ($invoice->status == Facture::STATUS_VALIDATED && abs($remaintopay) < 0.001) {
 		$result = $invoice->setPaid($user);
 		if ($result < 0) {
+			$db->rollback();
 			return printresult(0, 'Set invoice paid', $invoice->error.' '.implode(', ', $invoice->errors));
 		}
 		$invoice->fetch($invoiceid);
 	}
-	return printresult(1, 'Consume discount into invoice '.$invoice->ref, 'remain='.price($invoice->getRemainToPay()).' status='.($invoice->paye ? 'paid' : 'open'));
+	$db->commit();
+	return printresult(1, 'Consume discount on invoice '.$invoice->ref, 'remain='.price($invoice->getRemainToPay()).' status='.($invoice->paye ? 'paid' : 'open'));
 }
 
 /**
@@ -1576,20 +1907,24 @@ function reopenCashControl($params)
 }
 
 /**
- * Action: checkblockedlog - Check the whole chain of the unalterable log
+ * Action: checksignature - Check the whole chain of the unalterable log
  *
  * @param array<string,string> $params Command line parameters
  * @return int
  */
-function action_checkblockedlog($params)
+function action_checksignature($params)
 {
 	global $db, $conf;
 
+	$module = getBlockedLogModule($params);
+	if ($module == '') {
+		return 1;
+	}
 	$checkbalance = (getparam($params, 'checkbalance', '1') != '0');
 
 	$nbko = 0;
 
-	$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."blockedlog";
+	$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX.$module;
 	$sql .= " WHERE entity = ".((int) $conf->entity);
 	$sql .= " ORDER BY date_creation ASC, rowid ASC";
 	$resql = $db->query($sql);
@@ -1598,7 +1933,7 @@ function action_checkblockedlog($params)
 		return 1;
 	}
 
-	$block = new BlockedLog($db);
+	$block = getBlockedLogObject($module);
 	$previoushash = '';
 	$nbrecords = 0;
 	$nbok = 0;
@@ -1636,15 +1971,45 @@ function action_checkblockedlog($params)
 		if ($block->action == 'BILL_VALIDATE') {
 			$suminvoiced += (float) $block->amounts;
 		}
-		if ($block->action == 'PAYMENT_CUSTOMER_CREATE') {
+		if ($block->action == 'PAYMENT_CUSTOMER_CREATE' || $block->action == 'PAYMENT_CUSTOMER_DELETE') {
+			// The amount of a delete is stored with a negative sign into the log, so we add it like a create
 			$sumpaid += (float) $block->amounts;
-		}
-		if ($block->action == 'PAYMENT_CUSTOMER_DELETE') {
-			$sumpaid -= (float) $block->amounts;
 		}
 	}
 
-	printresult(($nbko_sign == 0), 'Check signatures of the unalterable log', $nbok.'/'.$nbrecords.' records valid'.($firstko > 0 ? ', first record in error: rowid='.$firstko : ''));
+	// Check the end of chain: the flag must match the last record of the log
+	$lastrecord = $block->getLastRecord();
+	$lockfile = $block->getEndOfChainFlagFile();
+	$lockline = '';
+	if (defined(dol_strtoupper($module).'_END_FLAG_IN_A_FILE')) {
+		if (dol_is_file($lockfile)) {
+			$lockline = trim((string) file_get_contents($lockfile));
+		}
+	} else {
+		$sqlflag = "SELECT value FROM ".MAIN_DB_PREFIX."const";
+		$sqlflag .= " WHERE name = '".$db->escape(dol_basename($lockfile))."' AND entity = ".((int) $conf->entity);
+		$resqlflag = $db->query($sqlflag);
+		if ($resqlflag) {
+			$objflag = $db->fetch_object($resqlflag);
+			if ($objflag) {
+				$lockline = $objflag->value;
+			}
+		}
+	}
+
+	$headstring = (preg_match('/^dolcrypt/', $lockline) ? dolDecrypt($lockline, '', 'BLOCKEDLOGHEAD') : $lockline);
+	$reg = array();
+	if (preg_match('/^BLOCKEDLOGHEAD (\d+) ([^\s]+) ([a-zA-Z0-9\-]+)/', $headstring, $reg)) {
+		$endofchainok = ($reg[1] <= $lastrecord['id'] && $reg[3] == $lastrecord['signature']);
+		$endofchaindetail = 'flag rowid='.$reg[1].' signature='.dol_trunc($reg[3], 12).'..., last record rowid='.$lastrecord['id'].' signature='.dol_trunc($lastrecord['signature'], 12).'...';
+	} else {
+		// No flag and no record is the normal state of an empty chain
+		$endofchainok = ($lastrecord['id'] == 0 && $lockline == '');
+		$endofchaindetail = ($lockline == '' ? 'end of chain flag not found'.($lastrecord['id'] > 0 ? ' (protection on end of chain was removed)' : '') : 'failed to decode the end of chain flag');
+	}
+	$nbko += printresult($endofchainok, 'Check the end of chain (flag of '.$module.' vs last record)', $endofchaindetail);
+
+	printresult(($nbko_sign == 0), 'Check signatures of the unalterable log ('.$module.')', $nbok.'/'.$nbrecords.' records valid'.($firstko > 0 ? ', first record in error: rowid='.$firstko : ''));
 	if ($nbko_sign > 0) {
 		$nbko++;
 	}
@@ -1652,7 +2017,12 @@ function action_checkblockedlog($params)
 	if ($checkbalance) {
 		printresult(1, 'Sum of invoiced (BILL_VALIDATE)', price($suminvoiced));
 		printresult(1, 'Sum of payments (PAYMENT_CUSTOMER_CREATE minus PAYMENT_CUSTOMER_DELETE)', price($sumpaid));
-		$nbko += printresult((abs($suminvoiced - $sumpaid) < 0.005), 'Balance: sum of payments = sum of invoiced');
+		if (abs($suminvoiced - $sumpaid) < 0.005) {
+			$nbko += printresult(1, 'Balance: sum of payments = sum of invoiced');
+		} else {
+			output('[WARN] Balance: sum of payments != sum of invoiced');
+			$nbko++;
+		}
 	}
 
 	foreach ($sumarray as $action => $total) {
@@ -1707,9 +2077,10 @@ function action_checkcashcontrol($params)
 	output("Recalculated amounts of the period: cash=".price($cashcontrol2->cash)." card=".price($cashcontrol2->card)." cheque=".price($cashcontrol2->cheque));
 	$nbko += printresult((abs((float) $cashcontrol->cash - (float) $cashcontrol2->cash) < 0.005 && abs((float) $cashcontrol->card - (float) $cashcontrol2->card) < 0.005 && abs((float) $cashcontrol->cheque - (float) $cashcontrol2->cheque) < 0.005), 'Fence amounts = recalculation of payments of the period');
 
-	// Compare with the blockedlog
-	$block = new BlockedLog($db);
-	$sql = "SELECT SUM(amounts) as total FROM ".MAIN_DB_PREFIX."blockedlog";
+	// Compare with the unalterable log
+	$module = getBlockedLogModule($params);
+	$block = getBlockedLogObject($module);
+	$sql = "SELECT SUM(amounts) as total FROM ".MAIN_DB_PREFIX.$module;
 	$sql .= " WHERE entity = ".((int) $conf->entity)." AND action = 'PAYMENT_CUSTOMER_CREATE'";
 	$sql .= " AND date_creation >= '".$db->idate($period[0])."' AND date_creation <= '".$db->idate($period[1])."'";
 	$resql = $db->query($sql);
@@ -1717,7 +2088,7 @@ function action_checkcashcontrol($params)
 		$obj = $db->fetch_object($resql);
 		$sumblockedlog = (float) $obj->total;
 		$sumfence = (float) $cashcontrol->cash + (float) $cashcontrol->card + (float) $cashcontrol->cheque;
-		$nbko += printresult((abs($sumfence - $sumblockedlog) < 0.005), 'Fence perpetual amount = amount cumulated into the blockedlog', price($sumfence).' vs '.price($sumblockedlog));
+		$nbko += printresult((abs($sumfence - $sumblockedlog) < 0.005), 'Fence perpetual amount = amount cumulated into the '.$module, price($sumfence).' vs '.price($sumblockedlog));
 	}
 
 	return $nbko;
@@ -1790,15 +2161,20 @@ function action_exportarchive($params)
 	$dates = dol_mktime(0, 0, 0, $month, 1, $year, 'gmt');
 	$datee = CashControl::getLastDayOfPeriod($year, $month, 0);
 
-	$registrationnumber = getHashUniqueIdOfRegistration();
-	$block = new BlockedLog($db);
+	$module = getBlockedLogModule($params);
+	if ($module == '') {
+		return 1;
+	}
 
-	$archivedir = DOL_DATA_ROOT.'/blockedlog/archives';
+	$registrationnumber = getRegistrationNumber($module);
+	$block = getBlockedLogObject($module);
+
+	$archivedir = DOL_DATA_ROOT.'/'.$module.'/archives';
 	dol_mkdir($archivedir);
 	$nameofdownoadedfile = "immutable-log-archive-".$db->database_name."-".$year.sprintf("%02d", $month)."-".dol_print_date(dol_now(), 'dayhourlog', 'gmt')."UTC-month.csv";
 	$tmpfile = $archivedir.'/'.$nameofdownoadedfile;
 
-	$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."blockedlog";
+	$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX.$module;
 	$sql .= " WHERE entity = ".((int) $conf->entity);
 	$sql .= " AND date_creation >= '".$db->idate($dates, 'gmt')."' AND date_creation <= '".$db->idate($datee, 'gmt')."'";
 	$sql .= " ORDER BY date_creation ASC, rowid ASC";
@@ -1873,12 +2249,17 @@ function action_controlarchive($params)
 {
 	global $db, $conf;
 
-	$file = getparam($params, 'file');
-	if ($file == '') {
-		output("Error: param file= is required (file into ".DOL_DATA_ROOT."/blockedlog/archives).");
+	$module = getBlockedLogModule($params);
+	if ($module == '') {
 		return 1;
 	}
-	$filepath = DOL_DATA_ROOT.'/blockedlog/archives/'.dol_sanitizeFileName($file);
+
+	$file = getparam($params, 'file');
+	if ($file == '') {
+		output("Error: param file= is required (file into ".DOL_DATA_ROOT.'/'.$module."/archives).");
+		return 1;
+	}
+	$filepath = DOL_DATA_ROOT.'/'.$module.'/archives/'.dol_sanitizeFileName($file);
 	if (!dol_is_file($filepath)) {
 		output("Error: file ".$filepath." not found.");
 		return 1;
@@ -1894,7 +2275,7 @@ function action_controlarchive($params)
 	$nbvalid = 0;
 	$beginline = '';
 
-	$block = new BlockedLog($db);
+	$block = getBlockedLogObject($module);
 
 	foreach ($lines as $line) {
 		if (strpos($line, 'BEGIN -') === 0) {
@@ -1942,7 +2323,7 @@ function action_controlarchive($params)
 
 
 /*
- * Composite actions (steps of test/manual/plan.md)
+ * Composite actions (steps of test/other/plan.md)
  */
 
 /**
@@ -1961,11 +2342,14 @@ function action_test0($params)
 	output("");
 
 	$nbko = 0;
-	$newparams = $params;
-	$newparams['cleanblockedlog'] = ($cleanblockedlog ? '1' : '0');
-	$result = action_reloaddemo($newparams);
+	$result = action_reloaddemo($params);
 	if ($result > 0) {
 		output("Warning: reload of demo database failed, continue only if the database is already loaded.");
+	}
+
+	if ($cleanblockedlog) {
+		// Purge of the unalterable log is a separate step, done with the action purge_log
+		$nbko += action_purge_log($params);
 	}
 
 	$newparams = $params;
@@ -1986,14 +2370,20 @@ function action_test1($params)
 	output("***** test1: Set date to 2025-01-15 and enable the Unalterable Log");
 	output("");
 
+	$module = getBlockedLogModule($params);
+	if ($module == '') {
+		return 1;
+	}
+
 	$nbko = 0;
 	$newparams = $params;
 	$newparams['date'] = '2025-01-15 09:30:00';
 	$nbko += action_setdate($newparams);
 
-	$newparams = $params;
-	$newparams['module'] = 'modBlockedLog';
-	$nbko += action_enablemodule($newparams);
+	$modulename = ($module == 'blockedlogcert' ? 'modBlockedLogCert' : 'modBlockedLog');
+	$result = activateModule($modulename);
+	$ok = (is_array($result) && empty($result['errors']));
+	$nbko += printresult($ok, 'Enable module '.$modulename, ($ok ? '' : (is_array($result) ? implode(', ', $result['errors']) : 'failed')));
 	return $nbko;
 }
 
@@ -2032,7 +2422,7 @@ function action_test2($params)
 	$nbko += action_createsale($newparams);
 
 	// Check the log
-	$nbko += action_checkblockedlog($params);
+	$nbko += action_checksignature($params);
 
 	output("MANUAL CHECK: open TakePOS, check the sales, print the ticket and check the mentions.");
 	if ($email != '') {
@@ -2122,7 +2512,7 @@ function action_test3($params)
 	$newparams['month'] = '2';
 	$newparams['day'] = '5';
 	$nbko += action_checkcashcontrol($newparams);
-	$nbko += action_checkblockedlog($params);
+	$nbko += action_checksignature($params);
 
 	// Try to make another sale for the same day: should fail
 	$newparams = $params;
@@ -2221,7 +2611,7 @@ function action_test4($params)
 	$newparams = $params;
 	$newparams['invoiceid'] = (string) $invoiceid;
 	$newparams['discountid'] = (string) $discountid;
-	$nbko += action_consumecreditnote($newparams);
+	$nbko += action_consumediscount($newparams);
 
 	// Check the invoice is closed
 	$nbko += checkInvoiceStatus($invoiceid, 'closed', '0');
@@ -2229,7 +2619,7 @@ function action_test4($params)
 	// Check the balance into the log
 	$newparams = $params;
 	$newparams['checkbalance'] = '1';
-	$nbko += action_checkblockedlog($newparams);
+	$nbko += action_checksignature($newparams);
 
 	return $nbko;
 }
@@ -2281,14 +2671,14 @@ function action_test5($params)
 	$nbko += action_addpayment($newparams);
 
 	// Check the log
-	$nbko += action_checkblockedlog($params);
+	$nbko += action_checksignature($params);
 
 	// Export the archive of March and control it
 	$newparams = $params;
 	$newparams['year'] = '2025';
 	$newparams['month'] = '3';
 	$nbko += action_exportarchive($newparams);
-	$archivefile = getLastArchiveFile();
+	$archivefile = getLastArchiveFile(getparam($params, 'module', ''));
 	if ($archivefile != '') {
 		$newparams = $params;
 		$newparams['file'] = $archivefile;
@@ -2376,24 +2766,24 @@ function action_test7($params)
 		$nbko++;
 	}
 
-	$nbko += action_checkblockedlog($params);
+	$nbko += action_checksignature($params);
 
 	return $nbko;
 }
 
 /**
- * Action: plan - Run all the steps of the plan
+ * Action: testall - Run all the steps of the plan
  *
  * @param array<string,string> $params Command line parameters
  * @return int
  */
-function action_plan($params)
+function action_testall($params)
 {
 	$force = (getparam($params, 'force', '0') != '0');
 
 	output("*********************************************************************");
 	output("* Certification plan of the Unalterable Log and TakePOS");
-	output("* See test/manual/plan.md");
+	output("* See test/other/plan.md");
 	output("*********************************************************************");
 
 	$nbko = 0;
@@ -2505,11 +2895,16 @@ function getDiscountIdFromCreditNote($invoiceid)
 /**
  * Return name of the last exported archive file
  *
+ * @param string	$module		Module name ('blockedlog' or 'blockedlogcert'), no default
  * @return string	File name or empty string
  */
-function getLastArchiveFile()
+function getLastArchiveFile($module)
 {
-	$archivedir = DOL_DATA_ROOT.'/blockedlog/archives';
+	if ($module != 'blockedlog' && $module != 'blockedlogcert') {
+		return '';
+	}
+
+	$archivedir = DOL_DATA_ROOT.'/'.$module.'/archives';
 	$arrayoffiles = dol_dir_list($archivedir, 'files', 0, '\.csv$');
 	if (count($arrayoffiles) > 0) {
 		return end($arrayoffiles)['name'];
@@ -2527,12 +2922,10 @@ function getLastArchiveFile()
 // Get command line arguments (with a fallback for SAPI that does not provide argv)
 $argv = (isset($_SERVER['argv']) && is_array($_SERVER['argv'])) ? $_SERVER['argv'] : array();
 
-print "***** ".$script_file." (".$version.") pid=".dol_getmypid()." *****\n";
-dol_syslog($script_file." launched with arg ".implode(',', $argv));
-
 // Parse command line
 $action = '';
 $params = array();
+$badargument = '';
 for ($i = 1, $nbofargs = count($argv); $i < $nbofargs; $i++) {
 	$arg = $argv[$i];
 	if ($arg == '--help' || $arg == '-h' || $arg == 'help' || $arg == 'action=help') {
@@ -2543,11 +2936,36 @@ for ($i = 1, $nbofargs = count($argv); $i < $nbofargs; $i++) {
 		$params[$regs[1]] = $regs[2];
 		continue;
 	}
+	if (in_array($arg, array('blockedlog', 'blockedlogcert'))) {
+		// Parameter (placed after the action name) is the unalterable log module to work on
+		$params['module'] = $arg;
+		continue;
+	}
 	if (preg_match('/^[a-zA-Z0-9_]+$/', $arg)) {
 		$action = $arg;
 		continue;
 	}
-	output("Error: bad syntax for argument ".$arg);
+	$badargument = $arg;
+	break;
+}
+
+// Print header. For business operations, we also show the unalterable log module currently enabled.
+$headermodule = '';
+if (in_array($action, array('createsale', 'addpayment', 'deletepayment', 'printticket', 'sendticket', 'createcreditnote', 'creatediscount', 'consumediscount', 'createcashcontrol', 'closecashcontrol'))) {
+	$arrayofenabledlogmodule = array();
+	if (isModEnabled('blockedlog')) {
+		$arrayofenabledlogmodule[] = 'blockedlog';
+	}
+	if (isModEnabled('blockedlogcert')) {
+		$arrayofenabledlogmodule[] = 'blockedlogcert';
+	}
+	$headermodule = (count($arrayofenabledlogmodule) > 0 ? implode(',', $arrayofenabledlogmodule) : 'none');
+}
+print "\n***** ".$script_file." (".$version.") pid=".dol_getmypid().($headermodule != '' ? " - unalterable log module: ".$headermodule : '')." *****\n";
+dol_syslog($script_file." launched with arg ".implode(',', $argv));
+
+if ($badargument != '') {
+	output("Error: bad syntax for argument ".$badargument);
 	exit(1);
 }
 
@@ -2566,26 +2984,26 @@ $handlers = array(
 	'setdate' => 'action_setdate',
 	'restoredate' => 'action_restoredate',
 	'reloaddemo' => 'action_reloaddemo',
+	'reloaddemo24' => 'action_reloaddemo24',
 	'savedemo' => 'action_savedemo',
 	'purge_data' => 'action_purge_data',
-	'purge_blockedlog' => 'action_purge_blockedlog',
-	'purge_blockedlogcert' => 'action_purge_blockedlogcert',
-	'forceyearblockedlog' => 'action_forceyearblockedlog',
-	'forceyearblockedlogcert' => 'action_forceyearblockedlogcert',
+	'purge_log' => 'action_purge_log',
+	'forceyear_log' => 'action_forceyear_log',
+	'resetmodule' => 'action_resetmodule',
+	'resetregistration' => 'action_resetregistration',
+	'resetcountry' => 'action_resetcountry',
 	'genfilelist' => 'action_genfilelist',
-	'enablemodule' => 'action_enablemodule',
-	'disablemodule' => 'action_enablemodule',
-	'setconst' => 'action_setconst',
 	'createsale' => 'action_createsale',
 	'addpayment' => 'action_addpayment',
 	'deletepayment' => 'action_deletepayment',
 	'printticket' => 'action_printticket',
 	'sendticket' => 'action_sendticket',
 	'createcreditnote' => 'action_createcreditnote',
-	'consumecreditnote' => 'action_consumecreditnote',
+	'creatediscount' => 'action_creatediscount',
+	'consumediscount' => 'action_consumediscount',
 	'createcashcontrol' => 'action_createcashcontrol',
 	'closecashcontrol' => 'action_closecashcontrol',
-	'checkblockedlog' => 'action_checkblockedlog',
+	'checksignature' => 'action_checksignature',
 	'checkcashcontrol' => 'action_checkcashcontrol',
 	'exportarchive' => 'action_exportarchive',
 	'controlarchive' => 'action_controlarchive',
@@ -2598,13 +3016,8 @@ $handlers = array(
 	'test5' => 'action_test5',
 	'test6' => 'action_test6',
 	'test7' => 'action_test7',
-	'plan' => 'action_plan',
+	'testall' => 'action_testall',
 );
-
-// Some actions need flags set from their own name
-if ($action == 'disablemodule') {
-	$params['disable'] = '1';
-}
 
 if (!isset($handlers[$action])) {
 	output("Error: unknown action ".$action);
@@ -2617,4 +3030,5 @@ if (!isset($handlers[$action])) {
 $function = $handlers[$action];
 $nbko = $function($params);
 
+output("");
 exit($nbko > 0 ? 1 : 0);

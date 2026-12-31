@@ -734,7 +734,8 @@ class Commande extends CommonOrder
 			$this->oldcopy = clone $this;
 
 			// If stock is decremented on validate order, we must reincrement it
-			if (isModEnabled('stock') && getDolGlobalInt('STOCK_CALCULATE_ON_VALIDATE_ORDER') == 1) {
+			// except if the order was canceled, because canceling already reincremented it
+			if ($this->status != self::STATUS_CANCELED && isModEnabled('stock') && getDolGlobalInt('STOCK_CALCULATE_ON_VALIDATE_ORDER') == 1) {
 				$result = 0;
 
 				require_once DOL_DOCUMENT_ROOT.'/product/stock/class/mouvementstock.class.php';
@@ -788,11 +789,14 @@ class Commande extends CommonOrder
 	 *	Function used when order is reopend after being closed.
 	 *
 	 *	@param      User	$user       Object user that change status
+	 *	@param		int		$idwarehouse	Warehouse ID to use for stock change (only when STOCK_CALCULATE_ON_VALIDATE_ORDER is on and the order was canceled)
 	 *	@return     int         		Return integer <0 if KO, 0 if nothing is done, >0 if OK
 	 */
-	public function set_reopen($user)
+	public function set_reopen($user, $idwarehouse = -1)
 	{
 		// phpcs:enable
+		global $langs;
+
 		$error = 0;
 
 		if ($this->status != self::STATUS_CANCELED && $this->status != self::STATUS_CLOSED) {
@@ -810,12 +814,42 @@ class Commande extends CommonOrder
 		dol_syslog(get_class($this)."::set_reopen", LOG_DEBUG);
 		$resql = $this->db->query($sql);
 		if ($resql) {
-			// Call trigger
-			$result = $this->call_trigger('ORDER_REOPEN', $user);
-			if ($result < 0) {
-				$error++;
+			// If stock was reincremented when the order was canceled, we must decrement it again, except
+			// if no warehouse was provided (then no stock movement can be recorded, like for setDraft() or delete()).
+			// If the order was closed, no stock movement was done on close, so there is nothing to do.
+			if ($this->status == self::STATUS_CANCELED && isModEnabled('stock') && getDolGlobalInt('STOCK_CALCULATE_ON_VALIDATE_ORDER') == 1 && $idwarehouse > 0) {
+				require_once DOL_DOCUMENT_ROOT.'/product/stock/class/mouvementstock.class.php';
+				$langs->load("agenda");
+
+				if (empty($this->lines)) {
+					$this->fetch_lines();
+				}
+
+				$num = count($this->lines);
+				for ($i = 0; $i < $num; $i++) {
+					if ($this->lines[$i]->fk_product > 0) {
+						$mouvP = new MouvementStock($this->db);
+						$mouvP->origin = &$this;
+						$mouvP->setOrigin($this->element, $this->id);
+						// We decrement stock of product (and sub-products). Price is 0, we don't want WAP to be changed
+						$result = $mouvP->livraison($user, $this->lines[$i]->fk_product, $idwarehouse, $this->lines[$i]->qty, 0, $langs->transnoentitiesnoconv("OrderReopenedInDolibarr", $this->ref));
+						if ($result < 0) {
+							$error++;
+							$this->setErrorsFromObject($mouvP);
+							break;
+						}
+					}
+				}
 			}
-			// End call triggers
+
+			if (!$error) {
+				// Call trigger
+				$result = $this->call_trigger('ORDER_REOPEN', $user);
+				if ($result < 0) {
+					$error++;
+				}
+				// End call triggers
+			}
 		} else {
 			$error++;
 			$this->error = $this->db->lasterror();

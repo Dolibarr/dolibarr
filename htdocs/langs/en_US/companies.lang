@@ -517,3 +517,5 @@ ContactsStatsLimitedTo=Only the %s lines with the highest number of contacts are
 NbOfContacts=Number of contacts
 NbOfActiveContacts=Number of active contacts
 LastContactDate=Latest contact creation date
+# Contact types (roles) of third parties
+TypeContact_societe_external_SALESREPTHIRD=Sales representative

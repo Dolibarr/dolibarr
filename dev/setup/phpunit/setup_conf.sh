@@ -96,7 +96,7 @@ else
 		echo '$'dolibarr_main_data_root=\'${TRAVIS_DATA_ROOT_PHP}\'';'
 		echo '$'dolibarr_main_db_host=\'127.0.0.1\'';'
 		echo '$'dolibarr_main_db_name=\'travis\'';'
-		echo '$'dolibarr_main_instance_unique_id=\'travis1234567890\'';'
+		echo '$'dolibarr_main_instance_unique_id=\'11f3c81e86fc9e3b3fd11d81c9a31bd0\'';'
 		if [ "$DB" = 'mysql' ] || [ "$DB" = 'mariadb' ]; then
 			echo '$'dolibarr_main_db_type=\'mysqli\'';'
 			echo '$'dolibarr_main_db_port=3306';'

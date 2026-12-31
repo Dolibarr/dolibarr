@@ -94,6 +94,9 @@ if (empty($mode) || $mode != 'gettasks') {
 if ($mode == 'gettasks') {
 	top_httphead();
 
+	// Security check on the requested project
+	restrictedArea($user, 'projet', GETPOSTINT('projectid'), 'projet&project');
+
 	$formproject = new FormProjets($db);
 	$formproject->selectTasks((!empty($socid) ? $socid : -1), 0, 'taskid', 64, 1, '1', 1, 0, 0, 'maxwidth500', (string) GETPOSTINT('projectid'), '');
 

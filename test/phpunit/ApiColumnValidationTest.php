@@ -63,7 +63,7 @@ class ApiColumnValidationTestInstance extends DolibarrApi
  * Tests of DolibarrApi::checkSqlFiltersColumnsAgainstDb(): it must return ''
  * when every alias.column reference of a sqlfilters string exists in the real
  * tables mapped to each alias (verified with a zero-row SELECT probe), and
- * return a "Unknown column" message otherwise. Aliases not present in the map
+ * return the database error message naming the offending column otherwise. Aliases not present in the map
  * are ignored, and an unexpected probe failure must not block (fail open).
  * The sqlfilters probe runs only when API_CHECK_DB_COLUMNS_AT_EACH_CALL is set, so setUp() sets it.
  *
@@ -150,7 +150,8 @@ class ApiColumnValidationTest extends CommonClassTest
 	}
 
 	/**
-	 * An unknown column of a mapped table returns the unknown-column message.
+	 * An unknown column of a mapped table returns the database error message
+	 * naming the offending column (the message syntax depends on the database driver).
 	 *
 	 * @return void
 	 */
@@ -162,7 +163,8 @@ class ApiColumnValidationTest extends CommonClassTest
 			array("(t.nosuchcolumn:=:'1')", array('t' => 'product'))
 		);
 
-		$this->assertSame("Unknown column 't.nosuchcolumn'", $result);
+		$this->assertNotSame('', $result);
+		$this->assertStringContainsString('t.nosuchcolumn', $result);
 	}
 
 	/**
@@ -178,7 +180,9 @@ class ApiColumnValidationTest extends CommonClassTest
 			array("((t.ref:like:'X%') and (t.nosuchcolumn:=:'1'))", array('t' => 'product'))
 		);
 
-		$this->assertSame("Unknown column 't.nosuchcolumn'", $result);
+		$this->assertNotSame('', $result);
+		$this->assertStringContainsString('Unknown column: ', $result);
+		$this->assertStringContainsString('t.nosuchcolumn', $result);
 	}
 
 	/**
@@ -195,7 +199,8 @@ class ApiColumnValidationTest extends CommonClassTest
 			array("(ef.nosuchcolumn:=:'1')", array('t' => 'product', 'ef' => 'product_extrafields'))
 		);
 
-		$this->assertSame("Unknown column 'ef.nosuchcolumn'", $result);
+		$this->assertNotSame('', $result);
+		$this->assertStringContainsString('ef.nosuchcolumn', $result);
 	}
 
 	/**
@@ -282,7 +287,8 @@ class ApiColumnValidationTest extends CommonClassTest
 	}
 
 	/**
-	 * An unknown sortfield column returns the unknown-column message.
+	 * An unknown sortfield column returns the database error message naming
+	 * the offending column (the message syntax depends on the database driver).
 	 *
 	 * @return void
 	 */
@@ -294,7 +300,8 @@ class ApiColumnValidationTest extends CommonClassTest
 			array('t.nosuchcolumn', array('t' => 'product'))
 		);
 
-		$this->assertSame("Unknown column 't.nosuchcolumn'", $result);
+		$this->assertNotSame('', $result);
+		$this->assertStringContainsString('t.nosuchcolumn', $result);
 	}
 
 	/**
@@ -311,7 +318,8 @@ class ApiColumnValidationTest extends CommonClassTest
 			array('t.ref, t.nosuchcolumn', array('t' => 'product'))
 		);
 
-		$this->assertSame("Unknown column 't.nosuchcolumn'", $result);
+		$this->assertNotSame('', $result);
+		$this->assertStringContainsString('t.nosuchcolumn', $result);
 	}
 
 	/**

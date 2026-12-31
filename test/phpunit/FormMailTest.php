@@ -189,7 +189,8 @@ class FormMailTest extends CommonClassTest
 	{
 		$db = $this->savdb;
 		$template = new CEmailTemplate($db);
-		$fm = $this->getMockBuilder(FormMail::class)->setConstructorArgs(array($db))->onlyMethods(array('getEMailTemplate'))->getMock();
+		// setMethods() is the only API of the PHPUnit 7 version bundled in htdocs/includes/ (onlyMethods() exists since PHPUnit 9)
+		$fm = $this->getMockBuilder(FormMail::class)->setConstructorArgs(array($db))->setMethods(array('getEMailTemplate'))->getMock();
 		$fm->method('getEMailTemplate')->willReturn($template);
 		$fm->withfrom = 0;
 		$fm->withto = 0;

@@ -248,9 +248,19 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 		$error++;
 		$langs->load("errors");
 		$errmsg .= $langs->trans("ErrorBadEMail", GETPOST("email"))."<br>\n";
+	} elseif ($email && isValidMXRecord($email) === 0) {
+		$error++;
+		$langs->load("errors");
+		$errmsg .= $langs->trans("ErrorBadMXDomain", $email)."<br>\n";
 	}
 
 	$tmpcode = '';
+	if (empty($project->accept_conference_suggestions) || $project->accept_conference_suggestions == 3) {
+		// The project must accept conference suggestions (value 3 means votes only)
+		$error++;
+		$errmsg .= $langs->trans("NoPublicActionsAllowedForThisEvent")."<br>\n";
+	}
+
 	if (!$error) {
 		// Getting the thirdparty or creating it
 		$thirdparty = new Societe($db);
@@ -314,7 +324,12 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 		if (!$error) {
 			$contact = new Contact($db);
 			$resultcontact = $contact->fetch(0, null, '', $email);
-			if ($resultcontact <= 0) {
+			if ($resultcontact == 2) {
+				// Several contacts use this email, so none was loaded: restrict to the thirdparty
+				// @phan-suppress-next-line PhanPluginSuspiciousParamPosition
+				$resultcontact = $contact->fetch(0, null, '', $email, 0, $thirdparty->id);
+			}
+			if ($resultcontact <= 0 || $resultcontact == 2) {
 				// Need to create a contact
 				$contact->socid = $thirdparty->id;
 				$contact->lastname = (string) GETPOST("lastname", 'alpha');
@@ -335,8 +350,9 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 			}
 		}
 
-		if (!$error) {
-			// Adding supplier tag and tag from setup to thirdparty
+		if (!$error && $resultfetchthirdparty == 0) {
+			// Adding supplier tag and tag from setup to thirdparty.
+			// A thirdparty that already exists is only linked to the suggestion, it must not be modified from a public page.
 			$category = new Categorie($db);
 
 			$resultcategory = $category->fetch(getDolGlobalInt('EVENTORGANIZATION_CATEG_THIRDPARTY_CONF'));

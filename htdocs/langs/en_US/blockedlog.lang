@@ -177,6 +177,7 @@ ErrorEndOfChainRecordWasRemoved=Alert. Some record at end of chain have been rem
 WarningNoProtectionOnEndOfChain=Note that this chain is not protected against deletion of record at the end of the chain.
 FailedToDecodeTheHeadFlagEndOfChainIsNotReliable=Failed to decode the flag that protect the end of chain. Some record at end of chain may have been removed after the last one.
 EndOfChainDeletionDetected=Deletion of record at the end of chain (before this record) has been detected
+EndOfChainFlag=End of chain flag
 TotalForThePeriod=Total for the period
 TotalForLifetime=Total for lifetime
 DeleteHMACKey=Delete key

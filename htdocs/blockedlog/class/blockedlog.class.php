@@ -1577,6 +1577,7 @@ class BlockedLog
 					$stringtowrite = 'BLOCKEDLOGHEAD '.$this->id." ".dol_print_date($this->date_creation, 'dayhourrfc', 'gmt')." ".(string) $finalsignature;
 
 					$stringtowriteencoded = dolEncrypt($stringtowrite, '', '', '', 'dolcrypt-'.$mysoc->idprof1.'-'.$this->id);
+					$flagnote = $this->getObfuscationNote('dolcrypt');
 
 
 					// Update or create the .end file.
@@ -1591,7 +1592,8 @@ class BlockedLog
 						$resql = $this->db->query($sql);
 
 						$sql = "INSERT INTO ".MAIN_DB_PREFIX."const(name, value, type, visible, note, entity)";
-						$sql .= " VALUES('".$this->db->escape(basename($lockfile))."', '".$this->db->escape($stringtowriteencoded)."', 'chaine', 0, 'Blockedlog end of chain flag', ".((int) $conf->entity).")";
+						$noteofflag = 'Blockedlog end of chain flag - '.$flagnote;
+						$sql .= " VALUES('".$this->db->escape(basename($lockfile))."', '".$this->db->escape($stringtowriteencoded)."', 'chaine', 0, '".$this->db->escape($noteofflag)."', ".((int) $conf->entity).")";
 						$resql = $this->db->query($sql);
 						if (!$resql) {
 							throw new Exception("Cannot update the blockedlog .end flag ".basename($lockfile));
@@ -1857,7 +1859,7 @@ class BlockedLog
 	 */
 	private function buildFinalSignatureHash($clearstring, $format = '')
 	{
-		global $mysoc;
+		global $conf, $mysoc;
 
 		if (empty($format)) {
 			$format = $this->object_format;
@@ -1902,11 +1904,16 @@ class BlockedLog
 			// Last check on validity of key
 			if (!preg_match('/^BLOCKEDLOGHMAC/', (string) $hmac_secret_key)) {
 				//throw new Exception('Error: Failed to decode the crypted value of the parameter BLOCKEDLOG_HMAC_KEY using the crypted or obfuscation key. A value was found but decoding failed. May be the database data were restored onto another environment and the coding/decoding key $dolibarr_main_dolcrypt_key or $dolibarr_main_instance_unique_id was not restored with the same value in conf.php file.');
-				throw new Exception('buildFinalSignatureHash Error: Failed to decode the crypted value of the parameter BLOCKEDLOG_HMAC_KEY '.$hmac_encoded_secret_key.' using the crypted or obfuscation key. A value was found in database but decoding failed. May be you modified the SIREN used to get the obfuscation key from ping.dolibarr.org (or old config key $dolibarr_main_instance_unique_id).');
+				// The value of the key must not appear into the exception message, because it can be shown to the user.
+				dol_syslog('buildFinalSignatureHash Error: Failed to decode the crypted value of the parameter BLOCKEDLOG_HMAC_KEY, stored value is '.$hmac_encoded_secret_key, LOG_ERR);
+				throw new Exception('buildFinalSignatureHash Error: Failed to decode the crypted value of the parameter BLOCKEDLOG_HMAC_KEY using the crypted or obfuscation key. A value was found in database but decoding failed. May be you modified the SIREN used to get the obfuscation key from ping.dolibarr.org (or old config key $dolibarr_main_instance_unique_id).');
 			}
 
 			// Here the $hmac_secret_key is in memory with the correct value.
-			if (!preg_match('/^dolcrypt/', $hmac_encoded_secret_key)) {
+			// Migrate the key to the dolcrypt storage only if a local encryption key is available. Without it,
+			// dolEncrypt() returns the value unchanged, so the migration would be rerun at every logged event.
+			$keyforlocalencryption = !empty($conf->file->dolcrypt_key) ? $conf->file->dolcrypt_key : $conf->file->instance_unique_id;
+			if (!preg_match('/^dolcrypt/', $hmac_encoded_secret_key) && !empty($keyforlocalencryption)) {
 				$this->saveHMACSecretKey((string) $hmac_secret_key, 'dolcrypt');	// gitleaks:allow
 			}
 
@@ -1917,6 +1924,27 @@ class BlockedLog
 		}
 	}
 
+
+	/**
+	 * Return the note describing the key used to obfuscate a value (only the 3 first characters of the key are shown).
+	 *
+	 * @param	string	$obfuscationmode		Obfuscation mode ('dolobfuscationv1...' or 'dolcrypt...')
+	 * @param	string	$keyusedforencryption	Key used for encryption. If empty, the default key of dolEncrypt() is used.
+	 * @return	string							Note
+	 */
+	public function getObfuscationNote($obfuscationmode, $keyusedforencryption = '')
+	{
+		global $conf;
+
+		if (preg_match('/^dolobfuscationv1/', $obfuscationmode)) {
+			return 'Obfuscated with the obfuscation key: '.dol_substr((string) $keyusedforencryption, 0, 3).'...';
+		}
+		if (empty($keyusedforencryption)) {
+			$keyusedforencryption = !empty($conf->file->dolcrypt_key) ? $conf->file->dolcrypt_key : $conf->file->instance_unique_id;
+		}
+
+		return 'Obfuscated with the instance unique id: '.dol_substr((string) $keyusedforencryption, 0, 3).'...';
+	}
 
 	/**
 	 * Save the HMAC secret key into database.
@@ -1951,12 +1979,18 @@ class BlockedLog
 
 		$resql = $this->db->query($sql);
 
+		$keyusedforencryption = '';
 		if (preg_match('/^dolobfuscationv1/', $obfuscationmode)) {
 			$newvalue = dolEncrypt($hmac_secret_key, $obfuscationkey, '', '', $obfuscationmode);		// AES-256
+			$keyusedforencryption = $obfuscationkey;
 		} else {
 			// if ($obfuscationmode == 'dolcrypt')
 			$newvalue = dolEncrypt($hmac_secret_key);													// AES-256
+			$keyusedforencryption = !empty($conf->file->dolcrypt_key) ? $conf->file->dolcrypt_key : $conf->file->instance_unique_id;
 		}
+
+		// Save the 3 first characters of the key used for encryption into the note
+		$note = $this->getObfuscationNote($obfuscationmode, $keyusedforencryption);
 
 		// Clear cache
 		unset($conf->cache['hmac_encoded_secret_key_'.((int) $this->entity)]);
@@ -1966,7 +2000,7 @@ class BlockedLog
 		$sql .= " VALUES (";
 		$sql .= "'".$this->db->escape($name)."'";
 		$sql .= ", '".$this->db->escape($newvalue)."'";
-		$sql .= ", 'chaine', '0', '', ".((int) $this->entity).")";
+		$sql .= ", 'chaine', '0', '".$this->db->escape($note)."', ".((int) $this->entity).")";
 
 		//print "xx".$db->escape($value);
 		$resql = $this->db->query($sql);
@@ -2074,7 +2108,9 @@ class BlockedLog
 		}
 
 		if (!preg_match('/^BLOCKEDLOGHMAC/', (string) $hmac_secret_key)) {
-			throw new Exception('getClearHMACSecretKey Error: Failed to decode the crypted value of the parameter BLOCKEDLOG_HMAC_KEY '.$hmac_encoded_secret_key.' using the decrypt or obfuscation key. A value was found in database but decoding failed. May be you modified the SIREN used to get the obfuscation key from ping.dolibarr.org (or old config key $dolibarr_main_instance_unique_id).'.($errormsg ? ' Additional message: '.$errormsg : ''));
+			// The value of the key must not appear into the exception message, because it can be shown to the user.
+			dol_syslog('getClearHMACSecretKey Error: Failed to decode the crypted value of the parameter BLOCKEDLOG_HMAC_KEY, stored value is '.$hmac_encoded_secret_key, LOG_ERR);
+			throw new Exception('getClearHMACSecretKey Error: Failed to decode the crypted value of the parameter BLOCKEDLOG_HMAC_KEY using the decrypt or obfuscation key. A value was found in database but decoding failed. May be you modified the SIREN used to get the obfuscation key from ping.dolibarr.org (or old config key $dolibarr_main_instance_unique_id).'.($errormsg ? ' Additional message: '.$errormsg : ''));
 		}
 
 		return $hmac_secret_key;

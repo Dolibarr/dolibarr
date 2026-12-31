@@ -19,6 +19,7 @@ RUN apt-get update \
 		wget \
 		curl \
         dialog \
+		dpkg-dev \
 		gh \
 		ghostscript \
 		git \
@@ -35,6 +36,7 @@ RUN apt-get update \
 		nodejs \
 		npm \
 		openssh-client \
+		patch \
 		php \
 		php-ast \
 		php-curl \
@@ -50,9 +52,11 @@ RUN apt-get update \
 		php-imagick \
 		php-cli \
 		pgloader \
+		po-debconf \
 		postgresql-client \
 		python3 \
 		python3-pip \
+		rpm \
 		rsync \
 		shellcheck \
 		sox \
@@ -61,6 +65,7 @@ RUN apt-get update \
 		time \
 		unzip \
 		w3m \
+		wine \
 		wl-clipboard \
 		xclip \
 		zip \
@@ -137,7 +142,9 @@ RUN uv pip install --system --break-system-packages pre-commit \
 # Install Playwright (Python) and Chromium, to test the pages of Dolibarr in a browser (screenshots, javascript errors).
 # The browsers go into /opt/pw-browsers (PLAYWRIGHT_BROWSERS_PATH), readable by the user created by the entrypoint.
 # The libraries of Chromium are listed here so the build does not depend on the distributions known by
-# "playwright install --with-deps". /usr/local/bin/chromium is the full browser, for the tools needing a Chrome binary.
+# "playwright install --with-deps". Only the headless shell is installed: the pages are tested headless and the
+# container has no display for a headful browser. /usr/local/bin/chromium points to the headless shell binary,
+# for the tools needing a Chrome binary (headless only).
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers
 
 RUN apt-get update \
@@ -159,10 +166,10 @@ RUN apt-get update \
         libxres1 \
     && rm -rf /var/lib/apt/lists/* \
     && uv pip install --system --break-system-packages playwright \
-    && python3 -m playwright install chromium \
+    && python3 -m playwright install chromium --only-shell \
     && chmod -R a+rX /opt/pw-browsers \
-    && ln -s "$(ls -d /opt/pw-browsers/chromium-*/chrome-linux*/chrome | head -n 1)" /usr/local/bin/chromium \
-    && ! ldd /usr/local/bin/chromium /opt/pw-browsers/chromium_headless_shell-*/chrome-headless-shell-linux*/chrome-headless-shell | grep "not found" \
+    && ln -s "$(ls /opt/pw-browsers/chromium_headless_shell-*/chrome-headless-shell-linux*/chrome-headless-shell | head -n 1)" /usr/local/bin/chromium \
+    && ! ldd /usr/local/bin/chromium | grep "not found" \
     && python3 -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); b = p.chromium.launch(); print("Chromium", b.version); b.close(); p.stop()' \
     && rm -rf /root/.cache/uv /root/.cache/ms-playwright
 
