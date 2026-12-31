@@ -1,7 +1,4 @@
 # Dolibarr language file - Source file is en_US - admin
-VATManagement=Gestion TGC
-VATIsUsedDesc=Le taux de TGC proposé par défaut lors de la création de proposition commerciale, facture, commande, etc... répond à la règle standard suivante :<br>Si vendeur non assujetti à TGC, TGC par défaut=0. Fin de règle.<br>Si le (pays vendeur= pays acheteur) alors TGC par défaut=TGC du produit vendu. Fin de règle.<br>Si vendeur et acheteur dans Communauté européenne et bien vendu= moyen de transport neuf (auto, bateau, avion), TGC par défaut=0 (La TGC doit être payée par acheteur au centre d'impôts de son pays et non au vendeur). Fin de règle.<br>Si vendeur et acheteur dans Communauté européenne et acheteur= particulier alors TGC par défaut=TGC du produit vendu. Fin de règle.<br>Si vendeur et acheteur dans Communauté européenne et acheteur= entreprise alors TGC par défaut=0. Fin de règle.<br>Sinon TGC proposée par défaut=0. Fin de règle.<br>
-VATIsNotUsedDesc=Le taux de TGC proposé par défaut est 0. C'est le cas d'associations, particuliers ou certaines petites sociétés.
 HideAnyVATInformationOnPDF=Masquer toutes les informations relatives à la Taxe de vente / TGC sur les PDF générés
 PDFRulesForSalesTax=Règles pour la taxe de vente / TGC
 OldVATRates=Ancien taux de TGC
@@ -13,6 +10,9 @@ Permission91=Lire les charges fiscales ou sociales et paiement de TGC
 Permission92=Créer/modifier les charges fiscales ou sociales et paiements de TGC
 Permission93=Effacer les charges fiscales ou sociales et paiements de TGC
 DictionaryVAT=Taux de TGC ou de Taxes de Ventes
+VATManagement=Gestion TGC
+VATIsUsedDesc=Le taux de TGC proposé par défaut lors de la création de proposition commerciale, facture, commande, etc... répond à la règle standard suivante :<br>Si vendeur non assujetti à TGC, TGC par défaut=0. Fin de règle.<br>Si le (pays vendeur= pays acheteur) alors TGC par défaut=TGC du produit vendu. Fin de règle.<br>Si vendeur et acheteur dans Communauté européenne et bien vendu= moyen de transport neuf (auto, bateau, avion), TGC par défaut=0 (La TGC doit être payée par acheteur au centre d'impôts de son pays et non au vendeur). Fin de règle.<br>Si vendeur et acheteur dans Communauté européenne et acheteur= particulier alors TGC par défaut=TGC du produit vendu. Fin de règle.<br>Si vendeur et acheteur dans Communauté européenne et acheteur= entreprise alors TGC par défaut=0. Fin de règle.<br>Sinon TGC proposée par défaut=0. Fin de règle.<br>
+VATIsNotUsedDesc=Le taux de TGC proposé par défaut est 0. C'est le cas d'associations, particuliers ou certaines petites sociétés.
 VATIsUsedExampleFR=En Nouvelle-Calédonie, cela signifie que les entreprises ou les organisations sont assujettis à la TGC (réel ou normal)
 VATIsNotUsedExampleFR=En Nouvelle-Calédonie, il s'agit des associations ne déclarant pas de TGC ou sociétés, organismes ou professions libérales ayant choisi le régime fiscal micro entreprise (TGC en franchise) et payant une TGC en franchise sans faire de déclaration de TGC. Ce choix fait de plus apparaître la mention "Franchise en base, TGC non applicable - Article LP.509" sur les factures.
 VATType=Type de TGC

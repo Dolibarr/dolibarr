@@ -417,6 +417,8 @@ class AllTests
 		$suite->addTestSuite('VatForAllLinesRecalcTest');
 		require_once dirname(__FILE__).'/PaiementTest.php';
 		$suite->addTestSuite('PaiementTest');
+		require_once dirname(__FILE__).'/RejetPrelevementTest.php';
+		$suite->addTestSuite('RejetPrelevementTest');
 		require_once dirname(__FILE__).'/RemiseChequeTest.php';
 		$suite->addTestSuite('RemiseChequeTest');
 		require_once dirname(__FILE__).'/FactureFournisseurTest.php';
