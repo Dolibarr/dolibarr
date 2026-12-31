@@ -1470,6 +1470,47 @@ function pdf_bank($pdf, $outputlangs, $curx, $cury, $account, $onlynumber = 0, $
 }
 
 /**
+ *  Return the margin to add on both sides of the last line of the footer, so that this centered line does not run under the
+ *  page number printed on the same row by pdf_pagefoot().
+ *
+ *  @param	TCPDF		$pdf			Object PDF, with the font of the footer already set
+ *  @param	string		$line			Text of the last line of the footer
+ *  @param	Translate	$outputlangs	Object lang for output
+ *  @param	float		$height			Height available from the top of the line to the bottom of the page
+ *  @return	float						Margin, 0 if the line does not reach the page number or if there is no room to wrap it more
+ */
+function pdfGetFooterMarginForPageNumber($pdf, $line, $outputlangs, $height)
+{
+	if (getDolGlobalInt('PDF_FOOTER_PAGE_NUMBER_Y', 0)) {
+		return 0;	// The page number was moved up or down by the setup
+	}
+
+	$dims = $pdf->getPageDimensions();
+	$width = $dims['wk'] - $dims['rm'] - $dims['lm'];
+	$paddings = $pdf->getCellPaddings();
+
+	$margin = $pdf->GetStringWidth($pdf->PageNo().' / '.$pdf->getAliasNbPages()) + $paddings['R'] + getDolGlobalInt('PDF_FOOTER_PAGE_NUMBER_X', 0);
+	if (in_array(pdf_getPDFFont($outputlangs), array('freemono', 'DejaVuSans'))) {
+		$margin -= 10;	// Same correction as in pdf_pagefoot()
+	}
+	$widthofline = $pdf->GetStringWidth($line) + $paddings['L'] + $paddings['R'];
+	if ($margin <= 0 || $widthofline <= $width - 2 * $margin || $width <= 2 * $margin) {
+		return 0;
+	}
+
+	// More rows must not push the footer on a new page
+	if ($pdf->getAutoPageBreak()) {
+		$height -= $pdf->getBreakMargin();
+	}
+	$rowheight = $pdf->getFontSize() * $pdf->getCellHeightRatio();
+	if ($pdf->getNumLines($line, $width - 2 * $margin) * $rowheight > $height) {
+		return 0;
+	}
+
+	return $margin;
+}
+
+/**
  *  Show footer of page for PDF generation
  *
  *	@param	TCPDF		$pdf     		The PDF factory
@@ -1830,14 +1871,17 @@ function pdf_pagefoot($pdf, $outputlangs, $paramfreetext, $fromcompany, $marge_b
 				}
 
 				if (!empty($line3)) {
-					$pdf->SetXY($dims['lm'], -$posy);
-					$pdf->MultiCell($dims['wk'] - $dims['rm'] - $dims['lm'], 2, $line3, 0, 'C', false);
+					// The page number is printed on the same row as the last line, so this line must not reach it
+					$margin = empty($line4) ? pdfGetFooterMarginForPageNumber($pdf, $line3, $outputlangs, $posy) : 0;
+					$pdf->SetXY($dims['lm'] + $margin, -$posy);
+					$pdf->MultiCell($dims['wk'] - $dims['rm'] - $dims['lm'] - 2 * $margin, 2, $line3, 0, 'C', false);
 				}
 
 				if (!empty($line4)) {
 					$posy -= 3;
-					$pdf->SetXY($dims['lm'], -$posy);
-					$pdf->MultiCell($dims['wk'] - $dims['rm'] - $dims['lm'], 2, $line4, 0, 'C', false);
+					$margin = pdfGetFooterMarginForPageNumber($pdf, $line4, $outputlangs, $posy);
+					$pdf->SetXY($dims['lm'] + $margin, -$posy);
+					$pdf->MultiCell($dims['wk'] - $dims['rm'] - $dims['lm'] - 2 * $margin, 2, $line4, 0, 'C', false);
 				}
 			}
 		}
