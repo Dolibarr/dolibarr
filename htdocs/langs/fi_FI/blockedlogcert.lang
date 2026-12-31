@@ -1,0 +1,24 @@
+# Dolibarr language file - Source file is en_US - blockedlogcert
+# Keys needed only when CERTIF_LNE is defined. This file is loaded only by the module BlockedLogCert.
+BlockedLogCert=Muuttumattomat lokit (sertifioitu)
+BlockedLogCountryChangeNotAllowedFR=Ranskassa yrityksesi maata ei voi vaihtaa sertifioitua versiota käytettäessä, kun Muuttumattomat lokit -moduulia on jo käytetty.
+BlockedLogProfID1ChangeNotAllowedFR=Ranskassa yrityksesi SIREN-tunnusta ei voi vaihtaa sertifioitua versiota käytettäessä, kun Muuttumattomat lokit -moduulia on jo käytetty, koska SIREN-tunnusta käytetään muuttumattomien lokien salausavaimen peittämiseen. Luo sen sijaan uusi instanssi.
+LNECertifiedVersionFR=Moduulin 'Muuttumattomat lokit (sertifioitu)' versio %s on sertifioitu versio. Lisätietoja: https://www.dolibarr.org/certifications.php
+LNECandidateVersionForCertificationFR=Moduulin 'Muuttumattomat lokit (sertifioitu)' versiolle %s haetaan LNE-sertifiointia. Sitä ei ole vielä sertifioitu.
+LNECertifiedPOSSystem=LNE-sertifioitu kassajärjestelmä
+LNECandidatePOSSystem=Kassajärjestelmä, jolle haetaan LNE-sertifiointia
+InvoiceGeneratedWithLNECertifiedPOSSystem=Lasku on luotu LNE-sertifioidulla kassajärjestelmällä
+InvoiceGeneratedWithLNECandidatePOSSystem=Lasku on luotu kassajärjestelmällä, jolle haetaan LNE-sertifiointia
+FailedToGetRemoteObfuscationKeyReTryLater=Peittoavaimen haku etäpalvelimelta epäonnistui. Palvelimeen %s ei ehkä saada yhteyttä. Yritä myöhemmin uudelleen.
+CantValidateEndOfChain=Ketjun lopun eheyttä ei voi vahvistaa.
+logBLOCKEDLOGCERT_EXPORT=Sertifioitujen muuttumattomien lokien vienti tiedostoon
+# Labels of the setup parameters of the module BlockedLogCert
+BLOCKEDLOGCERT_REGISTRATION_NAME=Yrityksen nimi
+BLOCKEDLOGCERT_REGISTRATION_EMAIL=Yrityksen sähköposti
+BLOCKEDLOGCERT_REGISTRATION_COUNTRY_CODE=Yrityksen maa
+BLOCKEDLOGCERT_REGISTRATION_IDPROF1=Yrityksen Prof Id 1 (SIREN)
+BLOCKEDLOGCERT_REGISTRATION_IDPROF2=Yrityksen Prof Id 2 (SIRET)
+BLOCKEDLOGCERT_REGISTRATION_ADDRESS=Yrityksen osoite
+BLOCKEDLOGCERT_REGISTRATION_STATE=Yrityksen maakunta/osavaltio
+BLOCKEDLOGCERT_REGISTRATION_ZIP=Yrityksen postinumero
+BLOCKEDLOGCERT_REGISTRATION_TOWN=Yrityksen paikkakunta

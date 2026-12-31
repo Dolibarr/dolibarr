@@ -235,7 +235,7 @@ class PaymentSocialContribution extends CommonObject
 			$sql .= " VALUES (".((int) $this->chid).", '".$this->db->idate($now)."',";
 			$sql .= " '".$this->db->idate($this->datepaye)."',";
 			$sql .= " ".((float) $totalamount).",";
-			$sql .= " ".((int) $this->paiementtype).", '".$this->db->escape($this->num_payment)."', '".$this->db->escape($this->note)."', ".((int) $user->id).",";
+			$sql .= " ".((int) $this->paiementtype).", '".$this->db->escape($this->num_payment)."', '".$this->db->escape((string) $this->note)."', ".((int) $user->id).",";
 			$sql .= " 0)";
 
 			$resql = $this->db->query($sql);
@@ -272,9 +272,11 @@ class PaymentSocialContribution extends CommonObject
 			}
 		}
 
-		$result = $this->call_trigger('PAYMENTSOCIALCONTRIBUTION_CREATE', $user);
-		if ($result < 0) {
-			$error++;
+		if (!$error) {
+			$result = $this->call_trigger('PAYMENTSOCIALCONTRIBUTION_CREATE', $user);
+			if ($result < 0) {
+				$error++;
+			}
 		}
 
 		if ($totalamount != 0 && !$error) {
@@ -345,10 +347,15 @@ class PaymentSocialContribution extends CommonObject
 
 				$this->bank_account   = $obj->fk_account;
 				$this->bank_line      = $obj->fk_bank;
-			}
-			$this->db->free($resql);
 
-			return 1;
+				$this->db->free($resql);
+
+				return 1;
+			} else {
+				$this->db->free($resql);
+
+				return 0;
+			}
 		} else {
 			$this->error = "Error ".$this->db->lasterror();
 			return -1;
@@ -424,6 +431,15 @@ class PaymentSocialContribution extends CommonObject
 			$this->errors[] = "Error ".$this->db->lasterror();
 		}
 
+		if (!$error && $user && !$notrigger) {
+			// Call trigger
+			$result = $this->call_trigger('PAYMENTSOCIALCONTRIBUTION_MODIFY', $user);
+			if ($result < 0) {
+				$error++;
+			}
+			// End call triggers
+		}
+
 		// Commit or rollback
 		if ($error) {
 			foreach ($this->errors as $errmsg) {
@@ -474,6 +490,15 @@ class PaymentSocialContribution extends CommonObject
 				$error++;
 				$this->errors[] = "Error ".$this->db->lasterror();
 			}
+		}
+
+		if (!$error && !$notrigger) {
+			// Call trigger
+			$result = $this->call_trigger('PAYMENTSOCIALCONTRIBUTION_DELETE', $user);
+			if ($result < 0) {
+				$error++;
+			}
+			// End call triggers
 		}
 
 		// Commit or rollback
@@ -598,10 +623,19 @@ class PaymentSocialContribution extends CommonObject
 				$total = -$total;
 			}
 
+			$paymentcode = $this->paiementtype;
+			if (is_numeric($paymentcode)) {
+				$paymentcode = dol_getIdFromCode($this->db, (int) $paymentcode, 'c_paiement', 'id', 'code', 1);
+				if ($paymentcode === -1) {
+					$this->error = $this->db->lasterror();
+					return -1;
+				}
+			}
+
 			// Insert payment into llx_bank
 			$bank_line_id = $acc->addline(
 				$this->datepaye,
-				$this->paiementtype, // Payment mode id or code ("CHQ or VIR for example")
+				(string) $paymentcode,
 				$label,
 				$total,
 				$this->num_payment,

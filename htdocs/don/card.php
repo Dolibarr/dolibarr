@@ -294,6 +294,7 @@ if (empty($reshook)) {
 
 	// Action delete object
 	if ($action == 'confirm_delete' && GETPOST("confirm") == "yes" && $permissiontodelete) {
+		$object->oldcopy = dol_clone($object, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty
 		$result = $object->delete($user);
 		if ($result > 0) {
 			header("Location: index.php");
@@ -894,7 +895,7 @@ if (!empty($id) && $action != 'edit') {
 			print '<a class="butAction" href="'.$_SERVER['PHP_SELF'].'?id='.$object->id.'&action=confirm_reopen&confirm=yes&token='.newToken().'">'.$langs->trans("ReOpen").'</a>';
 		}
 
-		print '<div class="inline-block divButAction"><a class="butAction" href="'.$_SERVER["PHP_SELF"].'?action=edit&token='.newToken().'&rowid='.$object->id.'">'.$langs->trans('Modify').'</a></div>';
+		print dolGetButtonAction($langs->trans('Modify'), '', 'edit', $_SERVER["PHP_SELF"].'?action=edit&token='.newToken().'&rowid='.$object->id);
 
 		if ($object->status == $object::STATUS_DRAFT) {
 			print '<div class="inline-block divButAction"><a class="butAction" href="'.$_SERVER["PHP_SELF"].'?rowid='.$object->id.'&action=valid_promesse&token='.newToken().'">'.$langs->trans("ValidPromess").'</a></div>';
@@ -924,12 +925,12 @@ if (!empty($id) && $action != 'edit') {
 		// Delete
 		if ($user->hasRight('don', 'supprimer')) {
 			if ($object->status != $object::STATUS_PAID && $remaintopay == $object->amount) {
-				print '<div class="inline-block divButAction"><a class="butActionDelete" href="card.php?rowid='.$object->id.'&action=delete&token='.newToken().'">'.$langs->trans("Delete")."</a></div>";
+				print '<div class="inline-block divButAction">'.dolGetButtonAction($langs->trans("Delete"), $langs->trans("Delete"), 'delete', 'card.php?rowid='.$object->id.'&action=delete&token='.newToken(), '', true, array('attr' => array('class' => 'reposition')))."</div>\n";
 			} else {
-				print '<div class="inline-block divButAction"><a class="butActionRefused classfortooltip" href="#" title="'.$langs->trans("DeletionNotPossibleWhenAPaymentExists").'">'.$langs->trans("Delete")."</a></div>";
+				print dolGetButtonAction($langs->trans("DeletionNotPossibleWhenAPaymentExists"), $langs->trans("Delete"), 'delete', '', '', -1);
 			}
 		} else {
-			print '<div class="inline-block divButAction"><a class="butActionRefused classfortooltip" href="#">'.$langs->trans("Delete")."</a></div>";
+			print dolGetButtonAction('', $langs->trans("Delete"), 'delete', '', '', 0);
 		}
 	}
 
@@ -964,9 +965,9 @@ if (!empty($id) && $action != 'edit') {
 	$useonlinepayment = count($validpaymentmethod);
 
 	if ($useonlinepayment) { //$object->statut != Facture::STATUS_DRAFT &&
-		print '<br><!-- Link to pay -->'."\n";
+		print '<div class="showlinktopay"><br><!-- Link to pay -->'."\n";
 		require_once DOL_DOCUMENT_ROOT.'/core/lib/payments.lib.php';
-		print showOnlinePaymentUrl('donation', $object->ref).'<br>';
+		print showOnlinePaymentUrl('donation', $object->ref).'<br></div>';
 	}
 
 	print '</div><div class="fichehalfright">';

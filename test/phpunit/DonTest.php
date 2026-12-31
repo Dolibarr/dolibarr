@@ -24,9 +24,8 @@
  */
 
 global $conf,$user,$langs,$db,$mysoc;
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
-require_once dirname(__FILE__).'/../../htdocs/don/class/don.class.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
+require_once dirname(__FILE__).'/../../htdocs/don/class/don.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -244,5 +243,29 @@ class DonTest extends CommonClassTest
 
 		$result = $localobject->delete($user);
 		$this->assertGreaterThan(0, $result, $localobject->errorsToString());
+	}
+
+	/**
+	 * testDonFetchWithoutCriteriaOrNotFound
+	 *
+	 * fetch() without id nor ref must not load the first donation, and fetch() of an unknown id must return 0.
+	 *
+	 * @return void
+	 */
+	public function testDonFetchWithoutCriteriaOrNotFound()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$localobject = new Don($db);
+		$result = $localobject->fetch(0);
+		$this->assertLessThan(0, $result, 'fetch() without id nor ref must fail');
+		$this->assertEmpty($localobject->id, 'fetch() without id nor ref must not load a donation');
+
+		$result = $localobject->fetch(999999999);
+		$this->assertSame(0, $result, 'fetch() of an unknown id must return 0');
 	}
 }

@@ -103,7 +103,7 @@ class RestAPIUserTest extends AbstractRestAPITest
 		$this->assertEquals(0, $result['curl_error_no'], "$test Should not have a curl error");
 		$object = json_decode($result['content'], true);
 		$this->assertNotNull($object, "$test Parsing of JSON result must not be null");
-		$this->assertEquals(500, (empty($object['error']['code']) ? 0 : $object['error']['code']), "$test Error".(empty($object['error']['message']) ? '' : ' '.$object['error']['message']));
+		$this->assertEquals(400, (empty($object['error']['code']) ? 0 : $object['error']['code']), "$test Error".(empty($object['error']['message']) ? '' : ' '.$object['error']['message']));
 
 		// create regular user
 		$test = "Create Regular User -";

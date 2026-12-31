@@ -23,9 +23,8 @@
  */
 
 global $conf,$user,$langs,$db,$mysoc;
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
-require_once dirname(__FILE__).'/../../htdocs/accountancy/class/accountancysystem.class.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
+require_once dirname(__FILE__).'/../../htdocs/accountancy/class/accountancysystem.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -99,7 +98,7 @@ class AccountancySystemTest extends CommonClassTest
 		$result = $accountancySystem->fetch($id);
 		print __METHOD__." id=".$id." result=".$result."\n";
 		$this->assertLessThan($result, 0);
-		$this->assertEquals($accountancySystem->pcg_version, 'PCG99-CUSTOMTEST');
+		$this->assertEquals('PCG99-CUSTOMTEST', $accountancySystem->pcg_version);
 		$this->assertEquals($accountancySystem->ref, $accountancySystem->pcg_version);
 
 		return $accountancySystem;

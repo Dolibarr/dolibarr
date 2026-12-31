@@ -79,7 +79,7 @@ $num = 0;
 $error = 0;
 
 // Load translation files
-$langs->loadLangs(array("main", "members", "companies", "install", "other", "errors"));
+$langs->loadLangs(array("main", "members", "companies", "install", "other"));
 
 // Security check
 if (!isModEnabled('societe')) {
@@ -175,6 +175,7 @@ if ($reshook < 0) {
 if (empty($reshook) && $action == 'add') {	// Test on permission not required here. This is a public page. Security is done on constant and mitigation.
 	$error = 0;
 	$urlback = '';
+	$email = trim(GETPOST('email', 'email'));
 
 	$db->begin();
 
@@ -182,13 +183,24 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 		setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("Company")), null, 'errors');
 		$error++;
 	}
+	if ($email && !isValidEmail($email)) {
+		$error++;
+		$langs->load('errors');
+		$errmsg .= $langs->trans("ErrorBadEMail", $email) . "<br>\n";
+	} elseif ($email && isValidMXRecord($email) === 0) {
+		$error++;
+		$langs->load('errors');
+		$errmsg .= $langs->trans("ErrorBadMXDomain", $email) . "<br>\n";
+	}
 
 	// Check Captcha code if is enabled
 	if (getDolGlobalString('MAIN_SECURITY_ENABLECAPTCHA_THIRDPARTY')) {
 		$sessionkey = 'dol_antispam_value';
-		$ok = (array_key_exists($sessionkey, $_SESSION) && (strtolower($_SESSION[$sessionkey]) == strtolower(GETPOST('code'))));
+		$ok = (array_key_exists($sessionkey, $_SESSION) && (strtolower($_SESSION[$sessionkey]) === strtolower(GETPOST('code'))));
+		unset($_SESSION[$sessionkey]);	// A code can be used only once. The page shows a new image, so a new code is set.
 		if (!$ok) {
 			$error++;
+			$langs->load('errors');
 			$errmsg .= $langs->trans("ErrorBadValueForCode") . "<br>\n";
 			$action = '';
 		}
@@ -203,7 +215,7 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 		$societe->country_id = GETPOSTINT('country_id');
 		$societe->phone = GETPOST('phone', 'alpha');
 		$societe->fax = GETPOST('fax', 'alpha');
-		$societe->email = trim(GETPOST('email', 'email'));
+		$societe->email = $email;
 		$societe->client = 2 ; // our client is a prospect
 		$societe->code_client = '-1';
 		$societe->name_alias = GETPOST('name_alias', 'alphanohtml');

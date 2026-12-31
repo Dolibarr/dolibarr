@@ -2,6 +2,5 @@
 inventorySetup =إعداد الجرد
 inventoryReadPermission=عرض الجرد
 inventoryEdit=تحرير
-inventoryChangePMPPermission=السماح بتغيير قيمة متوسط السعر المرجح (PMP) لمنتج
 inventoryDeleteLine=حذف السطر
 ListInventory=قائمة

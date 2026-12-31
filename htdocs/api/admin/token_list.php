@@ -212,7 +212,7 @@ if ($search_user) {
 	$sql .= " AND EXISTS (SELECT 'exist' FROM ".MAIN_DB_PREFIX."user u";
 	$sql .= " WHERE (u.lastname LIKE '%".$db->escape($search_user)."%'";
 	$sql .= " OR u.firstname LIKE '%".$db->escape($search_user)."%')";
-	$sql .= " AND oat.fk_user = u.rowid))";
+	$sql .= " AND oat.fk_user = u.rowid)";
 }
 if ($search_datec_start) {
 	$sql .= " AND oat.datec >= '".$db->idate($search_datec_start)."'";

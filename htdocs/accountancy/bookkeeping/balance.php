@@ -228,10 +228,12 @@ if (empty($reshook)) {
 if ($action == 'export' && $user->hasRight('accounting', 'mouvements', 'lire')) {
 	$exportType = GETPOST('export_type');
 
+	// An export must contain every account, not only the current page, otherwise the grand totals
+	// are short of the dropped rows. Same as the ledger export in listbyaccount.php.
 	if ($type == 'sub') {
-		$result = $object->fetchAllBalance($sortorder, $sortfield, $limit, 0, $filter, 'AND', 1);
+		$result = $object->fetchAllBalance($sortorder, $sortfield, 0, 0, $filter, 'AND', 1);
 	} else {
-		$result = $object->fetchAllBalance($sortorder, $sortfield, $limit, 0, $filter);
+		$result = $object->fetchAllBalance($sortorder, $sortfield, 0, 0, $filter);
 	}
 	if ($result < 0) {
 		setEventMessages($object->error, $object->errors, 'errors');
@@ -299,17 +301,21 @@ llxHeader('', $title_page, $help_url, '', 0, 0, '', '', '', 'mod-accountancy acc
 
 if ($action != 'export') {
 	// List
+	// Every account is loaded, whatever MAIN_DISABLE_FULL_SCANLIST is: the total row must be the total of the
+	// whole balance, not only of the current page (same as the export).
+	if ($type == 'sub') {
+		$resultall = $object->fetchAllBalance($sortorder, $sortfield, 0, 0, $filter, 'AND', 1);
+	} else {
+		$resultall = $object->fetchAllBalance($sortorder, $sortfield, 0, 0, $filter);
+	}
+	if ($resultall < 0) {
+		setEventMessages($object->error, $object->errors, 'errors');
+	}
+	$alllines = $object->lines;
+
 	$nbtotalofrecords = '';
 	if (!getDolGlobalInt('MAIN_DISABLE_FULL_SCANLIST')) {
-		if ($type == 'sub') {
-			$nbtotalofrecords = $object->fetchAllBalance($sortorder, $sortfield, 0, 0, $filter, 'AND', 1);
-		} else {
-			$nbtotalofrecords = $object->fetchAllBalance($sortorder, $sortfield, 0, 0, $filter);
-		}
-
-		if ($nbtotalofrecords < 0) {
-			setEventMessages($object->error, $object->errors, 'errors');
-		}
+		$nbtotalofrecords = $resultall;
 	}
 
 	if ($type == 'sub') {
@@ -372,7 +378,7 @@ if ($action != 'export') {
 		});
 		</script>';
 
-		$newcardbutton .= dolGetButtonTitle($langs->trans('ExportToPdf'), '', 'fa fa-file-pdf paddingleft', $_SERVER['PHP_SELF'] . '&token=' . newToken(), 'exportpdfbutton', $permissiontoexport, array('morecss' => 'marginleftonly'));
+		$newcardbutton .= dolGetButtonTitle($langs->trans('ExportToPdf'), '', 'fa fa-file-pdf paddingleft', $_SERVER['PHP_SELF'] . '?token=' . newToken(), 'exportpdfbutton', $permissiontoexport, array('morecss' => 'marginleftonly'));
 
 		$newcardbutton .= dolGetButtonTitleSeparator();
 		$newcardbutton .= dolGetButtonTitle($langs->trans('NewAccountingMvt'), '', 'fa fa-plus-circle paddingleft', DOL_URL_ROOT.'/accountancy/bookkeeping/card.php?action=create'.(!empty($type) ? '&type=sub' : '').'&backtopage='.urlencode($_SERVER['PHP_SELF']), '', $permissiontoadd);
@@ -534,6 +540,13 @@ if ($action != 'export') {
 		}
 	}
 
+	// Totals of the whole balance, not only of the accounts shown on the current page
+	foreach ($alllines as $tmpline) {
+		$total_debit += $tmpline->debit;
+		$total_credit += $tmpline->credit;
+		$total_opening_balance += isset($opening_balances["'".$tmpline->numero_compte."'"]) ? $opening_balances["'".$tmpline->numero_compte."'"] : 0;
+	}
+
 	foreach ($object->lines as $line) {
 		// reset before the fetch (in case of the fetch fails)
 		$accountingaccountstatic->id = 0;
@@ -550,10 +563,7 @@ if ($action != 'export') {
 		}
 
 		$link = '';
-		$total_debit += $line->debit;
-		$total_credit += $line->credit;
 		$opening_balance = isset($opening_balances["'".$line->numero_compte."'"]) ? $opening_balances["'".$line->numero_compte."'"] : 0;
-		$total_opening_balance += $opening_balance;
 
 		$tmparrayforrootaccount = $object->getRootAccount($line->numero_compte);
 		$root_account_description = $tmparrayforrootaccount['label'];
@@ -710,7 +720,43 @@ if ($action != 'export') {
 		print '</tr>';
 	}
 
-	print '<tr class="liste_total">';
+	$paginated = (is_array($alllines) && count($alllines) > count($object->lines));
+
+	// Show the totals of the current page, like on lists of invoices, orders...
+	if ($paginated) {
+		// Totals of the accounts shown on the current page (the $total_* vars already hold the whole balance)
+		$page_debit = 0;
+		$page_credit = 0;
+		$page_opening_balance = 0;
+		foreach ($object->lines as $line) {
+			$page_debit += $line->debit;
+			$page_credit += $line->credit;
+			$page_opening_balance += isset($opening_balances["'".$line->numero_compte."'"]) ? $opening_balances["'".$line->numero_compte."'"] : 0;
+		}
+		print '<tr class="liste_total">';
+		// Action column
+		if ($conf->main_checkbox_left_column) {
+			print "<td></td>\n";
+		}
+		print '<td class="right">'.$langs->trans("Totalforthispage").':</td>';
+		if (getDolGlobalString('ACCOUNTANCY_SHOW_OPENING_BALANCE')) {
+			print '<td class="nowrap right">'.price(price2num($page_opening_balance, 'MT')).'</td>';
+		}
+		print '<td class="right nowraponall amount">'.price(price2num($page_debit, 'MT')).'</td>';
+		print '<td class="right nowraponall amount">'.price(price2num($page_credit, 'MT')).'</td>';
+		if (getDolGlobalString('ACCOUNTANCY_SHOW_OPENING_BALANCE')) {
+			print '<td class="right nowraponall amount">' . price(price2num($page_opening_balance + $page_debit - $page_credit, 'MT')) . '</td>';
+		} else {
+			print '<td class="right nowraponall amount">' . price(price2num($page_debit - $page_credit, 'MT')) . '</td>';
+		}
+		// Action column
+		if (!$conf->main_checkbox_left_column) {
+			print "<td></td>\n";
+		}
+		print '</tr>';
+	}
+
+	print '<tr class="liste_total'.($paginated ? ' liste_grandtotal' : '').'">';
 	// Action column
 	if ($conf->main_checkbox_left_column) {
 		print "<td></td>\n";

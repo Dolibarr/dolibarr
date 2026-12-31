@@ -396,12 +396,12 @@ class modSociete extends DolibarrModules
 		$this->export_TypeFields_array[$r] = array(
 			'c.civility' => "List:c_civility:label:code", 'c.lastname' => 'Text', 'c.firstname' => 'Text', 'c.poste' => 'Text', 'c.datec' => "Date", 'c.priv' => "Boolean",
 			'c.address' => "Text", 'c.zip' => "Text", 'c.town' => "Text", 'd.nom' => 'Text', 'r.nom' => 'Text', 'co.label' => "List:c_country:label:rowid", 'co.code' => "Text", 'c.phone' => "Text",
-			'c.fax' => "Text", 'c.email' => "Text",
+			'c.fax' => "Text", 'c.email' => "Text", 'c.note_private' => "Text", 'c.note_public' => "Text",
 			'c.statut' => "Status",
 			's.rowid' => "Numeric", 's.nom' => "Text", 's.status' => "Status", 's.code_client' => "Text", 's.code_fournisseur' => "Text",
 			's.code_compta' => "Text", 's.code_compta_fournisseur' => "Text",
 			's.client' => "Numeric", 's.fournisseur' => "Numeric",
-			's.address' => "Text", 's.zip' => "Text", 's.town' => "Text", 's.phone' => "Text", 's.email' => "Text",
+			's.address' => "Text", 's.zip' => "Text", 's.town' => "Text", 's.phone' => "Text", 's.email' => "Text", 's.note_private' => "Text", 's.note_public' => "Text",
 			't.code' => "List:c_typent:libelle:code",
 			'c.entity' => 'List:entity:label:rowid',
 			's.entity' => 'List:entity:label:rowid',
@@ -523,6 +523,7 @@ class modSociete extends DolibarrModules
 			$this->export_sql_end[$r] .= ' LEFT JOIN '.MAIN_DB_PREFIX.'societe_commerciaux as sc ON sc.fk_soc = s.rowid';
 		}
 		$this->export_sql_end[$r] .= ' WHERE s.entity IN ('.getEntity('societe').')';
+		$this->export_sql_end[$r] .= ' AND b.entity IN ('.getEntity('societe_rib').')';
 		if (is_object($user) && !$user->hasRight('societe', 'client', 'voir')) {
 			$this->export_sql_end[$r] .= ' AND (sc.fk_user = '.((int) $user->id).' ';
 			if (getDolGlobalString('SOCIETE_EXPORT_SUBORDINATES_CHILDS')) {

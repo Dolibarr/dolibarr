@@ -27,9 +27,8 @@
 global $conf,$user,$langs,$db,$mysoc;
 //define('TEST_DB_FORCE_TYPE','mysql');	// This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
-require_once dirname(__FILE__).'/../../htdocs/compta/facture/class/facture.class.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
+require_once dirname(__FILE__).'/../../htdocs/compta/facture/class/facture.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -81,9 +80,9 @@ class FactureTestRounding extends CommonClassTest
 		$newlocalobject->fetch($result);
 		//var_dump($newlocalobject);
 
-		$this->assertEquals($newlocalobject->total_ht, 2.48);
-		$this->assertEquals($newlocalobject->total_tva, 0.24);
-		$this->assertEquals($newlocalobject->total_ttc, 2.72);
+		$this->assertEquals(2.48, $newlocalobject->total_ht);
+		$this->assertEquals(0.24, $newlocalobject->total_tva);
+		$this->assertEquals(2.72, $newlocalobject->total_ttc);
 		return $result;
 	}
 
@@ -123,7 +122,7 @@ class FactureTestRounding extends CommonClassTest
 		$newlocalobject->fetch($result);
 		//var_dump($newlocalobject);
 
-		$this->assertEquals($newlocalobject->total_ht, 2.48);
+		$this->assertEquals(2.48, $newlocalobject->total_ht);
 		//$this->assertEquals($newlocalobject->total_tva, 0.25);
 		//$this->assertEquals($newlocalobject->total_ttc, 2.73);
 		return $result;

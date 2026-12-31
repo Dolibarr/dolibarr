@@ -52,6 +52,11 @@ if (!$res && !empty($_SERVER["CONTEXT_DOCUMENT_ROOT"])) {
 // Try main.inc.php into web root detected using web root calculated from SCRIPT_FILENAME
 $tmp = empty($_SERVER['SCRIPT_FILENAME']) ? '' : $_SERVER['SCRIPT_FILENAME'];
 $tmp2 = realpath(__FILE__);
+
+// Normalize directory separators to "/" (Windows may return "\") so both paths can be compared
+$tmp = str_replace('\\', '/', $tmp);
+$tmp2 = str_replace('\\', '/', $tmp2);
+
 $i = strlen($tmp) - 1;  // @phan-suppress-current-line DolibarrForbiddenFunctionPlugin
 $j = strlen($tmp2) - 1;  // @phan-suppress-current-line DolibarrForbiddenFunctionPlugin
 while ($i > 0 && $j > 0 && isset($tmp[$i]) && isset($tmp2[$j]) && $tmp[$i] == $tmp2[$j]) {
@@ -162,10 +167,12 @@ if ($enablepermissioncheck) {
 }
 
 // Security check (enable the most restrictive one)
+// BEGIN MODULEBUILDER ACCESSPOLICY
 //if ($user->socid > 0) accessforbidden();
 //if ($user->socid > 0) $socid = $user->socid;
 //$isdraft = (($object->status == $object::STATUS_DRAFT) ? 1 : 0);
 //restrictedArea($user, $object->module, $object->id, $object->table_element, $object->element, 'fk_soc', 'rowid', $isdraft);
+// END MODULEBUILDER ACCESSPOLICY
 if (!isModEnabled("mymodule")) {
 	accessforbidden();
 }
@@ -331,7 +338,11 @@ if ($object->id > 0) {
 		if ($search_rowid) {
 			$param .= '&search_rowid='.urlencode($search_rowid);
 		}
-		if ($actioncode !== '' && $actioncode !== '-1') {
+		if (is_array($actioncode)) {
+			foreach ($actioncode as $str_action) {
+				$param .= '&actioncode[]='.urlencode($str_action);
+			}
+		} elseif ($actioncode !== '' && $actioncode !== '-1') {
 			$param .= '&actioncode='.urlencode($actioncode);
 		}
 		if ($search_agenda_label) {
@@ -355,7 +366,7 @@ if ($object->id > 0) {
 		}
 
 		// Try to know count of actioncomm from cache
-		$nbEvent = 0;
+		$nbEvent = null;
 		//require_once DOL_DOCUMENT_ROOT.'/core/lib/memory.lib.php';
 		//$cachekey = 'count_events_myobject_'.$object->id;
 		//$nbEvent = dol_getcache($cachekey);

@@ -53,7 +53,7 @@ $error = 0;
 
 // Version blockedlog
 $versionbadge = '<span class="badge-text badge-secondary">'.getBlockedLogVersionToShow();
-if ($mysoc->country_code == 'FR' && !constant('CERTIF_LNE')) {
+if ($mysoc->country_code == 'FR' && (!defined('CERTIF_LNE') || !constant('CERTIF_LNE'))) {
 	// Can add an edditional mention
 	$langs->load("blockedlog");
 	$versionbadge .= ' - '.$langs->trans("NeedAThirdPartyStatement");
@@ -111,9 +111,6 @@ $showblockedlogversion = 0;
 if ($mysoc->country_code == 'FR') {
 	$showblockedlogversion = 1;
 }
-if (isALNERunningVersion()) {
-	$showblockedlogversion = 1;
-}
 
 if ($showblockedlogversion) {
 	print '<tr class="oddeven nohover">';
@@ -129,17 +126,7 @@ print '</div>';
 // Add a complementary optional information
 $infotoshow = '';
 if ($mysoc->country_code == 'FR') {
-	$islne = isALNEQualifiedVersion(1, 1);
-	if ($islne) {
-		if (preg_match('/\-/', getBlockedLogVersionToShow())) {
-			// This is an alpha or beta version
-			$infotoshow = $langs->trans("LNECandidateVersionForCertificationFR", getBlockedLogVersionToShow());
-		} else {
-			$infotoshow = $langs->trans("LNECertifiedVersionFR", getBlockedLogVersionToShow());
-		}
-	} else {
-		$infotoshow = $langs->trans("NotCertifiedVersionFR", getBlockedLogVersionToShow());
-	}
+	$infotoshow = $langs->trans("NotCertifiedVersionNeedStatementFR", getBlockedLogVersionToShow());
 }
 if ($infotoshow) {
 	print info_admin($infotoshow, 0, 0, 'info');
@@ -537,7 +524,7 @@ if (empty($error) && !empty($xml)) {
 		$out .= "		newrowstring = newrowstring + '</div></td></tr>';\n";
 		$out .= "		newrow = jQuery(newrowstring);\n";
 		$out .= "		row.after(newrow);\n";
-		$out .= "		jQuery.get('".dol_escape_js(DOL_URL_ROOT.'/blockedlog/admin/filecheck_diff.php')."', ";
+		$out .= "		jQuery.get('".dol_escape_js(DOL_URL_ROOT.'/core/ajax/filecheck_diff.php')."', ";
 		$out .= '			{ file: link.attr("data-file"), algo: link.attr("data-algo"), expectedhash: link.attr("data-hash"), token: \''.newToken().'\' }, function(data) {'."\n";
 		$out .= "			newrow.find(\".filediffcontent\").removeClass(\"opacitymedium\").html(data);\n";
 		$out .= "		}).fail(function() {\n";

@@ -86,18 +86,25 @@ if (!empty($project_ref) && !empty($withproject)) {
 if ($id > 0 || $ref) {
 	$object->fetch($id, $ref);
 }
+$id = $object->id;
+if (empty($object->id) || empty($object->fk_project)) {
+	accessforbidden();
+}
 
 restrictedArea($user, 'projet', $object->fk_project, 'projet&project');
-
-// include comment actions (after security check to prevent IDOR)
-include DOL_DOCUMENT_ROOT.'/core/actions_comments.inc.php';
+if ($projectstatic->fetch($object->fk_project) <= 0) {
+	accessforbidden();
+}
+$commentWrite = $projectstatic->restrictedProjectArea($user, 'write');
+$commentDelete = $projectstatic->restrictedProjectArea($user, 'delete');
 
 
 /*
  * Actions
  */
 
-// None
+// include comment actions (after security check to prevent IDOR)
+include DOL_DOCUMENT_ROOT.'/core/actions_comments.inc.php';
 
 
 /*
@@ -119,7 +126,6 @@ if ($id > 0 || !empty($ref)) {
 			setEventMessages($object->error, $object->errors, 'errors');
 		}
 
-		$result = $projectstatic->fetch($object->fk_project);
 		if (!empty($projectstatic->socid)) {
 			$projectstatic->fetch_thirdparty();
 		}
@@ -129,7 +135,6 @@ if ($id > 0 || !empty($ref)) {
 
 		$object->project = clone $projectstatic;
 
-		$userWrite = $projectstatic->restrictedProjectArea($user, 'write');
 
 		if (!empty($withproject)) {
 			// Tabs for project
@@ -145,7 +150,7 @@ if ($id > 0 || !empty($ref)) {
 
 			$morehtmlref = '<div class="refidno">';
 			// Title
-			$morehtmlref .= $projectstatic->title;
+			$morehtmlref .= '<span class="banner-object-name-alias">'.dolPrintLabel($projectstatic->title).'</span>';
 			// Thirdparty
 			if ($projectstatic->thirdparty->id > 0) {
 				$morehtmlref .= '<br>'.$projectstatic->thirdparty->getNomUrl(1, 'project');

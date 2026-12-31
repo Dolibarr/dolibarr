@@ -26,12 +26,14 @@
 
 global $conf,$user,$langs,$db,$mysoc;
 //require_once 'PHPUnit/Autoload.php';
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
+if (!defined('NOREQUIREDB')) {
+	define('NOREQUIREDB', '1');
+}
+require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/ai/class/mcptool.class.php';
 require_once dirname(__FILE__).'/../../htdocs/ai/tools/api_bridge.class.php';
-require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
-if (empty($user->id)) {
+if (empty($user->id) && is_object($db)) {
 	print "Load permissions for admin user nb 1\n";
 	$user->fetch(1);
 	$user->loadRights();
@@ -68,7 +70,9 @@ class AiMcpApiBridgeTest extends CommonClassTest
 		$bridge = new ToolApiBridge($db, $user, $conf);
 
 		$method = new ReflectionMethod('ToolApiBridge', 'liftInlineTags');
-		$method->setAccessible(true);
+		if (PHP_VERSION_ID < 80100) {
+			$method->setAccessible(true);
+		}
 
 		$args = array($desc, $ptype, &$constraints);
 
@@ -168,5 +172,141 @@ class AiMcpApiBridgeTest extends CommonClassTest
 
 		$this->assertSame("Category object", $desc);
 		$this->assertSame(array(), $constraints);
+	}
+
+	/**
+	 * Build a minimal DB stub that records SQL queries and returns a single
+	 * third party row only when the exact-match query checks name_alias.
+	 *
+	 * @return object
+	 */
+	private function makeNameAliasDbStub()
+	{
+		return new class {
+			/** @var string[] */
+			public $queries = array();
+
+			/**
+			 * @return string
+			 */
+			public function prefix()
+			{
+				return 'llx_';
+			}
+
+			/**
+			 * @param  string $str Input string
+			 * @return string
+			 */
+			public function escape($str)
+			{
+				return addslashes((string) $str);
+			}
+
+			/**
+			 * @param  string $str Input string
+			 * @return string
+			 */
+			public function escapeforlike($str)
+			{
+				return addslashes((string) $str);
+			}
+
+			/**
+			 * @param  string $sql SQL query string
+			 * @return array<int, object>
+			 */
+			public function query($sql)
+			{
+				$this->queries[] = $sql;
+				if (strpos($sql, "name_alias = 'Anthropic'") !== false) {
+					return array((object) array('rowid' => 42));
+				}
+				return array();
+			}
+
+			/**
+			 * @param  array<int, object> $resql Query result handle
+			 * @return int
+			 */
+			public function num_rows($resql) // phpcs:ignore PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps -- Implements the DoliDB method name.
+			{
+				return is_array($resql) ? count($resql) : 0;
+			}
+
+			/**
+			 * @param  array<int, object> $resql Query result handle
+			 * @return object|null
+			 */
+			public function fetch_object($resql) // phpcs:ignore PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps -- Implements the DoliDB method name.
+			{
+				return (is_array($resql) && isset($resql[0])) ? $resql[0] : null;
+			}
+
+			/**
+			 * @param  mixed $resql Query result handle
+			 * @return void
+			 */
+			public function free($resql)
+			{
+			}
+
+			/**
+			 * @return string
+			 */
+			public function lasterror()
+			{
+				return '';
+			}
+		};
+	}
+
+	/**
+	 * Exact-match third party lookup in normaliseWriteArgs() must also search name_alias.
+	 *
+	 * @return void
+	 */
+	public function testNormaliseWriteArgsExactMatchSearchesNameAlias()
+	{
+		global $conf, $user;
+
+		$fakeDb = $this->makeNameAliasDbStub();
+		$bridge = new ToolApiBridge($fakeDb, $user, $conf);
+		$fakeDb->queries = array();	// The constructor may run its own queries (social contribution types)
+
+		$method = new ReflectionMethod('ToolApiBridge', 'normaliseWriteArgs');
+		if (PHP_VERSION_ID < 80100) {
+			$method->setAccessible(true);
+		}
+
+		$result = $method->invoke($bridge, array('socid' => 'Anthropic'), array());
+
+		$this->assertNotEmpty($fakeDb->queries);
+		$this->assertStringContainsString("name_alias = 'Anthropic'", $fakeDb->queries[0]);
+		$this->assertSame(42, $result['socid']);
+	}
+
+	/**
+	 * Exact-match supplier lookup in resolveSupplierId() must also search name_alias.
+	 *
+	 * @return void
+	 */
+	public function testResolveSupplierIdExactMatchSearchesNameAlias()
+	{
+		global $conf, $user;
+
+		$fakeDb = $this->makeNameAliasDbStub();
+		$bridge = new ToolApiBridge($fakeDb, $user, $conf);
+		$fakeDb->queries = array();	// The constructor may run its own queries (social contribution types)
+
+		$method = new ReflectionMethod('ToolApiBridge', 'resolveSupplierId');
+		if (PHP_VERSION_ID < 80100) {
+			$method->setAccessible(true);
+		}
+
+		$method->invoke($bridge, 'Anthropic');
+
+		$this->assertNotEmpty($fakeDb->queries);
+		$this->assertStringContainsString("name_alias = 'Anthropic'", $fakeDb->queries[0]);
 	}
 }

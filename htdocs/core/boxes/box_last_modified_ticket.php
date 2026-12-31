@@ -73,10 +73,6 @@ class box_last_modified_ticket extends ModeleBoxes
 			'limit' => dol_strlen($text)
 		);
 
-		$this->info_box_contents[0][0] = array(
-			'td' => 'class="left"',
-			'text' => $langs->trans("BoxLastModifiedTicketContent"),
-		);
 
 		if ($user->hasRight('ticket', 'read')) {
 			$sql = "SELECT t.rowid as id, t.ref, t.track_id, t.fk_soc, t.fk_user_create, t.fk_user_assign, t.subject, t.message, t.fk_statut as status";
@@ -146,7 +142,7 @@ class box_last_modified_ticket extends ModeleBoxes
 					// Subject
 					$this->info_box_contents[$i][$r] = array(
 						'td' => 'class="nowrap tdoverflowmax150"',
-						'text' => $objp->subject, // Some event have no ref
+						'text' => dol_escape_htmltag($objp->subject), // Some event have no ref
 						'url' => DOL_URL_ROOT."/ticket/card.php?track_id=".$objp->track_id,
 					);
 					$r++;

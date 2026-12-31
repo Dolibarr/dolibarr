@@ -89,6 +89,10 @@ if ($action == 'updateall') {
 
 	$res = 0;
 	foreach ($constantes as $constname => $value) {
+		// A parameter not shown in the form (the template of the reminder when the reminder is off) is kept as it is
+		if (!GETPOSTISSET('constvalue_'.$constname)) {
+			continue;
+		}
 		$constvalue = (GETPOSTISSET('constvalue_'.$constname) ? GETPOST('constvalue_'.$constname, 'alphanohtml') : GETPOST('constvalue'));
 		$consttype = (GETPOSTISSET('consttype_'.$constname) ? GETPOST('consttype_'.$constname, 'alphanohtml') : GETPOST('consttype'));
 		$constnote = (GETPOSTISSET('constnote_'.$constname) ? GETPOST('constnote_'.$constname, 'restricthtml') : GETPOST('constnote'));
@@ -104,7 +108,7 @@ if ($action == 'updateall') {
 	}
 
 	if ($error > 0) {
-		setEventMessages('ErrorFailedToSaveDate', null, 'errors');
+		setEventMessages('SetupNotSaved', null, 'errors');
 		$db->rollback();
 	} else {
 		setEventMessages('RecordModifiedSuccessfully', null, 'mesgs');

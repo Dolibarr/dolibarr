@@ -8,25 +8,26 @@ SalaryPayment=Algas maksājums
 SalariesPayments=Algu maksājumi
 SalariesPaymentsOf=Algas maksājumi %s
 ShowSalaryPayment=Rādīt algu maksājumus
-SalaryID=Salary ID
-SalaryAmount=Salary amount
-SalaryDate=Salary date
+SalaryID=Algas ID
+SalaryAmount=Algas summa
+SalaryDate=Algas datums
 SalaryPaid=Salary paid
-SalaryNotPaid=Salary not paid
+SalaryNotPaid=Alga nav izmaksāta
 
-SalarySlip=Salary slip
-StandardSalaryDocModel=Standard salary slip document
+SalarySlip=Algas lapiņa
+StandardSalaryDocModel=Standarta algas lapiņas dokuments
 
-BasicSalary=Basic salary
-Bonus=Bonus
-Allowance=Allowance
-Overtime=Overtime
-Deduction=Deduction
-Deductions=Deductions
-Earnings=Earnings
-TotalEarnings=Total earnings
-TotalDeductions=Total deductions
+BasicSalary=Pamatalga
+Bonus=Bonuss
+Allowance=Pabalsts
+Overtime=Virsstundas
+Deduction=Atskaitījums
+Deductions=Atskaitījumi
+Earnings=Ieņēmumi
+TotalEarnings=Kopējie ienākumi
+TotalDeductions=Kopējie atskaitījumi
 NetPaid=Neto samaksāts
+GrossSalary=Bruto alga
 
 # Accounting
 SALARIES_ACCOUNTING_ACCOUNT_PAYMENT=Konts (no konta plāna), ko pēc noklusējuma izmanto "lietotājiem" algām
@@ -40,8 +41,8 @@ LastSalaries=Jaunākās %s algas
 AllSalaries=Visas algas
 SalariesStatistics=Algas statistika
 SalariesAndPayments=Algas un maksājumi
-UserPaySlip=Pay Slip
-PayPeriod=Pay period
+UserPaySlip=Algas lapa
+PayPeriod=Maksājuma periods
 
 # THM / TJM
 THM=Vidējā stundas cena
@@ -55,13 +56,12 @@ FillFieldFirst=Vispirms aizpildiet darbinieka lauku
 UpdateAmountWithLastSalary=Nosakiet pēdējās algas summu
 MakeTransferRequest=Veiciet pārsūtīšanas pieprasījumu
 VirementOrder=Kredīta pārskaitījuma pieprasījums
-WithdrawalReceipt=Kredīta pārveduma rīkojums
-OrderWaiting=Neapstiprināts pasūtījums
-FillEndOfMonth=End of month
+FillEndOfMonth=Mēneša beigas
 
 # Shortcuts
-PreviousMonthShort=Previous month
-CurrentMonthShort=Current month
-NextMonthShort=Next month
-PreviousWeekShort=Previous week
-CurrentWeekShort=Current week
+PreviousMonthShort=Iepriekšējais mēnesis
+CurrentMonthShort=Pašreizējais mēnesis
+NextMonthShort=Nākamajā mēnesī
+PreviousWeekShort=Iepriekšējā nedēļa
+CurrentWeekShort=Pašreizējā nedēļa
+TemplatePDFSalaries=Algu veidne PDF formātā

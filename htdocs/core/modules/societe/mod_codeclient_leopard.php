@@ -118,7 +118,7 @@ class mod_codeclient_leopard extends ModeleThirdPartyCode
 	public function verif($db, &$code, $soc, $type)
 	{
 		$result = 0;
-		$code = trim($code);
+		$code = trim((string) $code);
 
 		if (empty($code) && $this->code_null && !getDolGlobalString('MAIN_COMPANY_CODE_ALWAYS_REQUIRED')) {
 			$result = 0;

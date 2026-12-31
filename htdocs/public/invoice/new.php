@@ -89,7 +89,7 @@ $error = 0;
  */
 
 // Load translation files
-$langs->loadLangs(array("main", "donations", "companies", "install", "other", "errors"));
+$langs->loadLangs(array("main", "donations", "companies", "install", "other"));
 
 // Security check
 if (!isModEnabled('invoice')) {
@@ -204,6 +204,10 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 		$langs->load('errors');
 		$error++;
 		$errmsg .= $langs->trans("ErrorBadEMail", $email)."<br>\n";
+	} elseif ($email && isValidMXRecord($email) === 0) {
+		$langs->load('errors');
+		$error++;
+		$errmsg .= $langs->trans("ErrorBadMXDomain", $email)."<br>\n";
 	}
 	if ($firstname && !preg_match('/^[a-zA-Z0-9À-ÖØ-öø-ÿ \'\-]*$/u', $firstname)) {
 		$langs->load('errors');
@@ -247,12 +251,12 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 	} else {
 		// Check if company exists
 		$company = new Societe($db);
-		$result = $company->findNearest(0, '', '', '', '', $idprof2, '', '', '', '', $email);
+		$result = $company->findNearest(0, '', '', '', '', $idprof2, '', '', '', '', (string) $email);
 		if ($result > 0) {
 			$companyId = $result;
 		} elseif ($result < 0) {
 			$error++;
-			$errmsg .= $langs->trans("donationErrorMessageContactEmail", $mysoc->email)."<br>\n";
+			$errmsg .= $langs->trans("donationErrorMessageContactEmail", (string) $mysoc->email)."<br>\n";
 		}
 	}
 	if (!$amount || $amount <= (float) getDolGlobalString("DONATION_INVOICE_MIN_AMOUNT")) {
@@ -346,6 +350,7 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 
 		if ($nb_post_max > 0 && $nb_post_ip >= $nb_post_max) {
 			$error++;
+			$langs->load('errors');
 			$errmsg .= $langs->trans("AlreadyTooMuchPostOnThisIPAdress");
 			array_push($invoice->errors, $langs->trans("AlreadyTooMuchPostOnThisIPAdress"));
 		}
@@ -439,7 +444,7 @@ $formcompany = new FormCompany($db);
 $extrafields->fetch_name_optionals_label($object->table_element); // fetch optionals attributes and labels
 
 
-llxHeaderVierge($langs->trans("NewDonation"), '', 0, 0, array(), array(), $ws);
+llxHeaderVierge($langs->trans("NewDonation"), '', 0, 0, array(), array(), $ws); // @phpstan-ignore-line
 if (!$ws) {
 	print '<br>';
 	print load_fiche_titre(img_picto('', '', 'class="pictofixedwidth"').' &nbsp; '.$langs->trans("NewDonation"), '', '', 0, '', 'center');
@@ -449,7 +454,7 @@ if (!$ws) {
 	print '<div id="divsubscribe">';
 
 	print '<div class="center subscriptionformhelptext opacitymedium justify">';
-	print $langs->trans("NewDonationDesc", getDolGlobalString("MAIN_INFO_SOCIETE_MAIL"))."<br>\n";
+	print $langs->trans("NewDonationDesc", getDolGlobalString("MAIN_INFO_SOCIETE_NOM"))."<br>\n";
 
 	print '</div>';
 }

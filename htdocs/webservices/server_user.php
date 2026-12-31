@@ -530,9 +530,10 @@ function createUserFromThirdparty($authentication, $thirdpartywithuser)
 			// If a contact / company already exists with the email, return the corresponding socid
 			$sql = "SELECT s.rowid as socid FROM ".MAIN_DB_PREFIX."societe as s";
 			$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."socpeople as sp ON sp.fk_soc = s.rowid";
+			// The entity filter must apply to the two branches of the email test, so the OR is in parentheses
 			$sql .= " WHERE s.entity=".((int) $conf->entity);
-			$sql .= " AND s.email='".$db->escape($thirdpartywithuser['email'])."'";
-			$sql .= " OR sp.email='".$db->escape($thirdpartywithuser['email'])."'";
+			$sql .= " AND (s.email='".$db->escape($thirdpartywithuser['email'])."'";
+			$sql .= " OR sp.email='".$db->escape($thirdpartywithuser['email'])."')";
 			$sql .= $db->plimit(1);
 
 			$resql = $db->query($sql);
@@ -622,7 +623,9 @@ function createUserFromThirdparty($authentication, $thirdpartywithuser)
 							foreach ($extrafields->attributes[$elementtype]['label'] as $key => $label) {
 								$key = 'contact_options_'.$key;
 								$key = substr($key, 8); // Remove 'contact_' prefix
-								$contact->array_options[$key] = $thirdpartywithuser[$key];
+								if (isset($thirdpartywithuser[$key])) {
+									$contact->array_options[$key] = $thirdpartywithuser[$key];
+								}
 							}
 						}
 
@@ -640,7 +643,7 @@ function createUserFromThirdparty($authentication, $thirdpartywithuser)
 								$edituser->setPassword($fuser, trim($thirdpartywithuser['password']));
 
 								if ($thirdpartywithuser['group_id'] > 0) {
-									$edituser->SetInGroup((int) $thirdpartywithuser['group_id'], $conf->entity);
+									$edituser->setInGroup((int) $thirdpartywithuser['group_id'], $conf->entity);
 								}
 							} else {
 								$error++;

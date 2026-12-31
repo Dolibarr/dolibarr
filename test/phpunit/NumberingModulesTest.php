@@ -28,9 +28,8 @@
 global $conf,$user,$langs,$db,$mysoc;
 //define('TEST_DB_FORCE_TYPE','mysql');	// This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
-require_once dirname(__FILE__).'/../../htdocs/core/lib/admin.lib.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
+require_once dirname(__FILE__).'/../../htdocs/core/lib/admin.lib.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -91,7 +90,7 @@ class NumberingModulesTest extends CommonClassTest
 		print __METHOD__." result3=".$result."\n";
 		$this->assertEquals(1, $result3, 'Test that the validation of an invoice with the forced ref '.$newref.' is ok: '.$localobject->error);	// counter must start to 1
 
-		if (constant("CERTIF_LNE")) {
+		if (defined("CERTIF_LNE") && constant("CERTIF_LNE")) {
 			// If we are a not qualified certified version, we can add this use case test.
 
 			// Force enable of BlockedLog (required to allow this use case)
@@ -114,6 +113,26 @@ class NumberingModulesTest extends CommonClassTest
 		$result = $localobject->is_erasable();
 		print __METHOD__." is_erasable=".$result."\n";
 		$this->assertGreaterThanOrEqual(-6, $result, 'Test for is_erasable, 1st invoice already printed');			// Can be deleted
+
+		$this->assertGreaterThanOrEqual(1, $localobject->isEditable(), 'Test for isEditable, 1st invoice already printed');
+
+		$conf->global->INVOICE_CANT_BE_EDITED_OR_REMOVED_IF_PRINTED_OR_DOWNLOADED = 1;
+		$this->assertEquals(-6, $localobject->is_erasable(), 'Test for is_erasable, 1st invoice already printed, with option INVOICE_CANT_BE_EDITED_OR_REMOVED_IF_PRINTED_OR_DOWNLOADED');
+		$this->assertEquals(-6, $localobject->isEditable(), 'Test for isEditable, 1st invoice already printed, with option INVOICE_CANT_BE_EDITED_OR_REMOVED_IF_PRINTED_OR_DOWNLOADED');
+		$conf->global->INVOICE_CANT_BE_EDITED_OR_REMOVED_IF_PRINTED_OR_DOWNLOADED = 0;
+
+		$localobject->email_sent_counter = 1;
+		$conf->global->INVOICE_CAN_BE_EDITED_OR_REMOVED_EVEN_IF_SENT_BY_EMAIL = 1;
+		$result = $localobject->is_erasable();
+		print __METHOD__." is_erasable=".$result."\n";
+		$this->assertGreaterThanOrEqual(1, $result, 'Test for is_erasable, 1st invoice already printed and sent, with option INVOICE_CAN_BE_EDITED_OR_REMOVED_EVEN_IF_SENT_BY_EMAIL');
+		$result = $localobject->isEditable();
+		print __METHOD__." isEditable=".$result."\n";
+		$this->assertGreaterThanOrEqual(1, $result, 'Test for isEditable, 1st invoice already printed and sent, with option INVOICE_CAN_BE_EDITED_OR_REMOVED_EVEN_IF_SENT_BY_EMAIL');
+		$conf->global->INVOICE_CAN_BE_EDITED_OR_REMOVED_EVEN_IF_SENT_BY_EMAIL = 0;
+		$this->assertEquals(-5, $localobject->is_erasable(), 'Test for is_erasable, 1st invoice already sent, without option INVOICE_CAN_BE_EDITED_OR_REMOVED_EVEN_IF_SENT_BY_EMAIL');
+		$this->assertEquals(-5, $localobject->isEditable(), 'Test for isEditable, 1st invoice already sent, without option INVOICE_CAN_BE_EDITED_OR_REMOVED_EVEN_IF_SENT_BY_EMAIL');
+		$localobject->email_sent_counter = 0;
 
 		$localobject2 = new Facture($db);
 		$localobject2->initAsSpecimen();
@@ -633,5 +652,100 @@ class NumberingModulesTest extends CommonClassTest
 
 		print __METHOD__." result=".$result."\n";
 		$this->assertEquals('SH8001-0003', $result);	// SH8001-0003 is valid with dataset demo
+	}
+
+	/**
+	 * testContractNumberingSharing
+	 *
+	 * @return void
+	 */
+	public function testContractNumberingSharing()
+	{
+		global $conf, $user, $langs, $db, $mc;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		require_once dirname(__FILE__).'/../../htdocs/societe/class/societe.class.php';
+		require_once dirname(__FILE__).'/../../htdocs/contrat/class/contrat.class.php';
+		require_once dirname(__FILE__).'/../../htdocs/core/modules/contract/mod_contract_serpis.php';
+		require_once dirname(__FILE__).'/../../htdocs/core/modules/contract/mod_contract_magre.php';
+
+		$thirdparty = new Societe($db);
+		$thirdparty->initAsSpecimen();
+		$socid = $thirdparty->create($user);
+		$this->assertGreaterThan(0, $socid, (string) $thirdparty->error.implode(",", $thirdparty->errors));
+
+		$otherentity = (int) $conf->entity + 1;
+		$refs = array(
+			array('CT9901-8000', (int) $conf->entity), array('CT9901-9000', $otherentity),
+			array('ZZT008000', (int) $conf->entity), array('ZZT009000', $otherentity),
+		);
+		foreach ($refs as $ref) {
+			$sql = "INSERT INTO ".$db->prefix()."contrat (ref, entity, fk_soc, fk_user_author, datec)";
+			$sql .= " VALUES ('".$db->escape($ref[0])."', ".((int) $ref[1]).", ".((int) $socid).", ".((int) $user->id).", '".$db->idate(dol_now())."')";
+			$this->assertNotFalse($db->query($sql), (string) $db->lasterror());
+		}
+
+		$contract = new Contrat($db);
+		$contract->initAsSpecimen();
+		$contract->entity = $conf->entity;
+		$contract->date_contrat = dol_mktime(12, 0, 0, 1, 1, 2099);
+
+		$savmask = getDolGlobalString('CONTRACT_MAGRE_MASK');
+		$conf->global->CONTRACT_MAGRE_MASK = 'ZZT{000000}';
+		$savmc = $mc;
+		try {
+			// Without multicompany, each entity keeps its own counter
+			$mc = null;
+			$serpis = new mod_contract_serpis();
+			$magre = new mod_contract_magre();
+			$this->assertEquals('CT9901-8001', $serpis->getNextValue($thirdparty, $contract));
+			$this->assertEquals('ZZT008001', $magre->getNextValue($thirdparty, $contract));
+
+			// The numbering must use the entities sharing the 'contractnumber' key
+			$mc = new class ($conf->entity, $otherentity) {
+				/** @var string */
+				private $sharednumbering;
+				/** @var int */
+				private $entity;
+				/** @var ?CommonObject */
+				public $lastobject;
+
+				/**
+				 * @param int $entity		Current entity
+				 * @param int $otherentity	Entity sharing the contract numbering
+				 */
+				public function __construct($entity, $otherentity)
+				{
+					$this->entity = (int) $entity;
+					$this->sharednumbering = ((int) $entity).','.((int) $otherentity);
+				}
+
+				/**
+				 * @param string $element		Element
+				 * @param int $shared			Shared
+				 * @param ?CommonObject $currentobject	Object
+				 * @return string|int
+				 */
+				public function getEntity($element, $shared = 1, $currentobject = null)
+				{
+					if ($element != 'contractnumber') {
+						return $this->entity;
+					}
+					$this->lastobject = $currentobject;
+					return $this->sharednumbering;
+				}
+			};
+			$this->assertEquals('CT9901-9001', $serpis->getNextValue($thirdparty, $contract));
+			$this->assertSame($contract, $mc->lastobject);
+			$mc->lastobject = null;
+			$this->assertEquals('ZZT009001', $magre->getNextValue($thirdparty, $contract));
+			$this->assertSame($contract, $mc->lastobject);
+		} finally {
+			$mc = $savmc;
+			$conf->global->CONTRACT_MAGRE_MASK = $savmask;
+		}
 	}
 }

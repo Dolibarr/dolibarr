@@ -155,6 +155,5 @@ FTPFailedToRemoveFile=Error al eliminar el archivo <b>%s</b>.
 FTPFailedToRemoveDir=Error al eliminar el directorio <b>%s</b>: verifique los permisos y que el directorio esté vacío.
 FailedToGetFile=Error al obtener los archivos %s
 BookmarksManagement =Administración de marcadores
-ListOfBookmarks =Lista de marcadores
 ShowBookmark =Mostrar marcador
 SubscribeToFoundation=Ayuda al proyecto Dolibarr, suscríbete a la fundación.

@@ -153,11 +153,17 @@ $arrayfields['wr.fk_resource'] = array(
 );
 */
 
+if (isset($object->fields['rowid']) && !isset($arrayfields['t.rowid'])) {	// Technical ID is hidden by the object when MAIN_SHOW_TECHNICAL_ID is off, but must remain selectable
+	$arrayfields['t.rowid'] = array('label' => 'TechnicalID', 'checked' => '-1', 'enabled' => '1', 'position' => $object->fields['rowid']['position']);
+}
 // Extra fields
 include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_array_fields.tpl.php';
 // Add hook to complete $arrayfield
 $parameters = array('arrayfields' => &$arrayfields);
 $reshook = $hookmanager->executeHooks('completeArrayFields', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
+
+// Change position of fields in arrayfield and object
+include DOL_DOCUMENT_ROOT.'/core/tpl/arrayfield_object_position_fields.tpl.php';
 
 $object->fields = dol_sort_array($object->fields, 'position');
 $arrayfields = dol_sort_array($arrayfields, 'position');
@@ -507,7 +513,7 @@ if (!empty($moreforfilter)) {
 }
 
 $varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
-$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column);  // This also change content of $arrayfields with user setup
+$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column, 1);  // This also change content of $arrayfields with user setup
 $selectedfields = ($mode != 'kanban' ? $htmlofselectarray : '');
 $selectedfields .= (count($arrayofmassactions) ? $form->showCheckAddButtons('checkforselect', 1) : '');
 
@@ -526,7 +532,39 @@ if ($conf->main_checkbox_left_column) {
 	print $searchpicto;
 	print '</td>';
 }
-foreach ($object->fields as $key => $val) {
+// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $keyfield => $valfield) {
+	if (empty($valfield['checked'])) {
+		continue;
+	}
+	$regkey = array();
+	// Extra fields
+	if (preg_match('/^ef\.(.+)$/', $keyfield, $regkey)) {
+		$extrafieldsonlykey = $regkey[1];
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
+		$extrafieldsonlykey = '';
+		continue;
+	}
+	// usergroups
+	if ($keyfield == 'wug.fk_usergroup') {
+		print '<td class="liste_titre minwidth100">';
+		print $form->select_dolgroups($groups, 'groups', 1, '', 0, '', array(), (string) $conf->entity, true);
+		print '</td>';
+		continue;
+	}
+	// resources
+	if ($keyfield == 'wr.fk_resource') {
+		print '<td class="liste_titre">';
+		print $formresource->select_resource_list($resources, 'resources', '', 0, 0, 0, array(), (string) $conf->entity, 1, 0, '', true);
+		print '</td>';
+		continue;
+	}
+	// Fields of object
+	if (!preg_match('/^t\.(.+)$/', $keyfield, $regkey) || !isset($object->fields[$regkey[1]])) {
+		continue;
+	}
+	$key = $regkey[1];
+	$val = $object->fields[$key];
 	$searchkey = empty($search[$key]) ? '' : $search[$key];
 	$cssforfield = (empty($val['csslist']) ? (empty($val['css']) ? '' : $val['css']) : $val['csslist']);
 	if ($key == 'status') {
@@ -562,23 +600,6 @@ foreach ($object->fields as $key => $val) {
 	}
 }
 
-// usergroups
-if (!empty($arrayfields['wug.fk_usergroup']['checked'])) {
-	print '<td class="liste_titre minwidth100">';
-	print $form->select_dolgroups($groups, 'groups', 1, '', 0, '', array(), (string) $conf->entity, true);
-	print '</td>';
-}
-
-// resources
-if (!empty($arrayfields['wr.fk_resource']['checked'])) {
-	print '<td class="liste_titre">';
-	print $formresource->select_resource_list($resources, 'resources', '', 0, 0, 0, array(), (string) $conf->entity, 1, 0, '', true);
-	print '</td>';
-}
-
-// Extra fields
-include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
-
 // Fields from hook
 $parameters = array('arrayfields' => $arrayfields);
 $reshook = $hookmanager->executeHooks('printFieldListOption', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
@@ -603,7 +624,38 @@ if ($conf->main_checkbox_left_column) {
 	print getTitleFieldOfList($selectedfields, 0, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ')."\n";
 	$totalarray['nbfield']++;
 }
-foreach ($object->fields as $key => $val) {
+// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+foreach ($arrayfields as $keyfield => $valfield) {
+	if (empty($valfield['checked'])) {
+		continue;
+	}
+	$regkey = array();
+	// Extra fields
+	if (preg_match('/^ef\.(.+)$/', $keyfield, $regkey)) {
+		$extrafieldsonlykey = $regkey[1];
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
+		$extrafieldsonlykey = '';
+		continue;
+	}
+	// usergroups
+	if ($keyfield == 'wug.fk_usergroup') {
+		// @phan-suppress-next-line PhanTypeInvalidDimOffset
+		print getTitleFieldOfList($arrayfields['wug.fk_usergroup']['label'], 0, $_SERVER['PHP_SELF'], '', '', $param, '', $sortfield, $sortorder, '') . "\n";
+		$totalarray['nbfield']++;
+		continue;
+	}
+	// resources
+	if ($keyfield == 'wr.fk_resource') {
+		print getTitleFieldOfList($arrayfields['wr.fk_resource']['label'], 0, $_SERVER['PHP_SELF'], '', '', $param, '', $sortfield, $sortorder, '') . "\n";
+		$totalarray['nbfield']++;
+		continue;
+	}
+	// Fields of object
+	if (!preg_match('/^t\.(.+)$/', $keyfield, $regkey) || !isset($object->fields[$regkey[1]])) {
+		continue;
+	}
+	$key = $regkey[1];
+	$val = $object->fields[$key];
 	$cssforfield = (empty($val['csslist']) ? (empty($val['css']) ? '' : $val['css']) : $val['csslist']);
 	if ($key == 'status') {
 		$cssforfield .= ($cssforfield ? ' ' : '').'center';
@@ -620,20 +672,6 @@ foreach ($object->fields as $key => $val) {
 		$totalarray['nbfield']++;
 	}
 }
-
-// usergroups
-if (!empty($arrayfields['wug.fk_usergroup']['checked'])) {
-	// @phan-suppress-next-line PhanTypeInvalidDimOffset
-	print getTitleFieldOfList($arrayfields['wug.fk_usergroup']['label'], 0, $_SERVER['PHP_SELF'], '', '', $param, '', $sortfield, $sortorder, '') . "\n";
-}
-
-// resources
-if (!empty($arrayfields['wr.fk_resource']['checked'])) {
-	print getTitleFieldOfList($arrayfields['wr.fk_resource']['label'], 0, $_SERVER['PHP_SELF'], '', '', $param, '', $sortfield, $sortorder, '') . "\n";
-}
-
-// Extra fields
-include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
 // Hook fields
 $parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder, 'totalarray' => &$totalarray);
 $reshook = $hookmanager->executeHooks('printFieldListTitle', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
@@ -713,7 +751,71 @@ while ($i < $imaxinloop) {
 				$totalarray['nbfield']++;
 			}
 		}
-		foreach ($object->fields as $key => $val) {
+		// Fields and extrafields with position ordered by user setup (fields of hooks are output after)
+		foreach ($arrayfields as $keyfield => $valfield) {
+			if (empty($valfield['checked'])) {
+				continue;
+			}
+			$regkey = array();
+			// Extra fields
+			if (preg_match('/^ef\.(.+)$/', $keyfield, $regkey)) {
+				$extrafieldsonlykey = $regkey[1];
+				include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_print_fields.tpl.php';
+				$extrafieldsonlykey = '';
+				continue;
+			}
+			// usergroups
+			if ($keyfield == 'wug.fk_usergroup') {
+				$toprint = array();
+				$cssforli = '';
+				if (count($object->usergroups) >= 4) {
+					$cssforli = 'tdoverflowmax60';
+				} elseif (count($object->usergroups) >= 2) {
+					$cssforli = 'tdoverflowmax80';
+				}
+				foreach ($object->usergroups as $id_group) {
+					$g = new UserGroup($db);
+					$g->fetch($id_group);
+					$toprint[] = '<li class="select2-search-choice-dolibarr noborderoncategories'.($cssforli ? ' '.$cssforli : '').'" style="background: #bbb">' . $g->getNomUrl(1, '', 0, 'categtextwhite') . '</li>';
+				}
+
+				print '<td class="minwidth300imp nowraponall">';
+				print '<div class="select2-container-multi-dolibarr"><ul class="select2-choices-dolibarr">' . implode(' ', $toprint) . '</ul></div>';
+				print '</td>';
+				if (!$i) {
+					$totalarray['nbfield']++;
+				}
+				continue;
+			}
+			// resources
+			if ($keyfield == 'wr.fk_resource') {
+				$toprint = array();
+				$cssforli = '';
+				if (count($object->resources) >= 4) {
+					$cssforli = 'tdoverflowmax60';
+				} elseif (count($object->resources) >= 2) {
+					$cssforli = 'tdoverflowmax80';
+				}
+				foreach ($object->resources as $id_resource) {
+					$r = new Dolresource($db);
+					$r->fetch($id_resource);
+					$toprint[] = '<li class="select2-search-choice-dolibarr noborderoncategories'.($cssforli ? ' '.$cssforli : '').'" style="background: #bbb">' . $r->getNomUrl(1, '', '', 0, 'categtextwhite') . '</li>';
+				}
+
+				print '<td class="minwidth300imp">';
+				print '<div class="select2-container-multi-dolibarr"><ul class="select2-choices-dolibarr">' . implode(' ', $toprint) . '</ul></div>';
+				print '</td>';
+				if (!$i) {
+					$totalarray['nbfield']++;
+				}
+				continue;
+			}
+			// Fields of object
+			if (!preg_match('/^t\.(.+)$/', $keyfield, $regkey) || !isset($object->fields[$regkey[1]])) {
+				continue;
+			}
+			$key = $regkey[1];
+			$val = $object->fields[$key];
 			$cssforfield = (empty($val['csslist']) ? (empty($val['css']) ? '' : $val['css']) : $val['csslist']);
 			if (in_array($val['type'], array('date', 'datetime', 'timestamp'))) {
 				$cssforfield .= ($cssforfield ? ' ' : '').'center';
@@ -741,7 +843,9 @@ while ($i < $imaxinloop) {
 				if ($key == 'status') {
 					print $object->getLibStatut(5);
 				} elseif ($key == 'rowid') {
-					print $object->showOutputField($val, $key, (string) $object->id, '');
+					print (int) $object->id;	// Not showOutputField() that returns nothing when the Technical ID is hidden by the object (MAIN_SHOW_TECHNICAL_ID off)
+				} elseif ($key == 'label') {
+					print '<span class="spantitle">'.$object->showOutputField($val, $key, $object->$key, '').'</span>';
 				} else {
 					print $object->showOutputField($val, $key, $object->$key, '');
 				}
@@ -763,47 +867,6 @@ while ($i < $imaxinloop) {
 				}
 			}
 		}
-
-		if (!empty($arrayfields['wug.fk_usergroup']['checked'])) {
-			$toprint = array();
-			$cssforli = '';
-			if (count($object->usergroups) >= 4) {
-				$cssforli = 'tdoverflowmax60';
-			} elseif (count($object->usergroups) >= 2) {
-				$cssforli = 'tdoverflowmax80';
-			}
-			foreach ($object->usergroups as $id_group) {
-				$g = new UserGroup($db);
-				$g->fetch($id_group);
-				$toprint[] = '<li class="select2-search-choice-dolibarr noborderoncategories'.($cssforli ? ' '.$cssforli : '').'" style="background: #bbb">' . $g->getNomUrl(1, '', 0, 'categtextwhite') . '</li>';
-			}
-
-			print '<td class="minwidth300imp nowraponall">';
-			print '<div class="select2-container-multi-dolibarr"><ul class="select2-choices-dolibarr">' . implode(' ', $toprint) . '</ul></div>';
-			print '</td>';
-		}
-
-		if (!empty($arrayfields['wr.fk_resource']['checked'])) {
-			$toprint = array();
-			$cssforli = '';
-			if (count($object->resources) >= 4) {
-				$cssforli = 'tdoverflowmax60';
-			} elseif (count($object->resources) >= 2) {
-				$cssforli = 'tdoverflowmax80';
-			}
-			foreach ($object->resources as $id_resource) {
-				$r = new Dolresource($db);
-				$r->fetch($id_resource);
-				$toprint[] = '<li class="select2-search-choice-dolibarr noborderoncategories'.($cssforli ? ' '.$cssforli : '').'" style="background: #bbb">' . $r->getNomUrl(1, '', '', 0, 'categtextwhite') . '</li>';
-			}
-
-			print '<td class="minwidth300imp">';
-			print '<div class="select2-container-multi-dolibarr"><ul class="select2-choices-dolibarr">' . implode(' ', $toprint) . '</ul></div>';
-			print '</td>';
-		}
-
-		// Extra fields
-		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_print_fields.tpl.php';
 
 		// Fields from hook
 		$parameters = array('arrayfields' => $arrayfields, 'object' => $object, 'obj' => $obj, 'i' => $i, 'totalarray' => &$totalarray);

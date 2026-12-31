@@ -28,10 +28,9 @@
 global $conf,$user,$langs,$db,$mysoc;
 //define('TEST_DB_FORCE_TYPE','mysql');	// This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
+require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/functions_be.lib.php';
 require_once dirname(__FILE__).'/../../htdocs/core/class/commoninvoice.class.php';
-require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
 
 /**
@@ -51,13 +50,13 @@ class FunctionsBELibTest extends CommonClassTest
 	public function testdolBECalculateStructuredCommunication()
 	{
 		// Basic test
-		$this->assertEquals(dolBECalculateStructuredCommunication('00000000', '99'), '+++000/0000/00097+++');
+		$this->assertEquals('+++000/0000/00097+++', dolBECalculateStructuredCommunication('00000000', '99'));
 
 		// Test given in issue
-		$this->assertEquals(dolBECalculateStructuredCommunication('it-comp-25057', '0'), '+++200/0025/05702+++');
+		$this->assertEquals('+++200/0025/05702+++', dolBECalculateStructuredCommunication('it-comp-25057', '0'));
 
 		// Random test
-		$this->assertEquals(dolBECalculateStructuredCommunication('FA3698-5455', '0'), '+++203/6985/45505+++');
+		$this->assertEquals('+++203/6985/45505+++', dolBECalculateStructuredCommunication('FA3698-5455', '0'));
 	}
 
 	/**
@@ -69,7 +68,7 @@ class FunctionsBELibTest extends CommonClassTest
 	{
 		global $conf, $db, $mysoc;
 
-		$oldvalue = isset($conf->global->INVOICE_PAYMENT_ENABLE_STRUCTURED_COMMUNICATION) ? $conf->global->INVOICE_PAYMENT_ENABLE_STRUCTURED_COMMUNICATION : null;
+		$oldvalue = isset($conf->global->INVOICE_PAYMENT_ENABLE_STRUCTURED_COMMUNICATION) ? getDolGlobalString('INVOICE_PAYMENT_ENABLE_STRUCTURED_COMMUNICATION') : null;
 
 		$invoice = new class($db) extends CommonInvoice {
 			/**

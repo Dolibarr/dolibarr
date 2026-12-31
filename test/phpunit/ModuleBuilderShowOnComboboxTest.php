@@ -24,11 +24,10 @@
 
 global $conf, $user, $langs, $db, $mysoc;
 
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
+require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/files.lib.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/modulebuilder.lib.php';
 require_once dirname(__FILE__).'/../../htdocs/modulebuilder/class/NamingContract.class.php';
-require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -64,7 +63,7 @@ class ModuleBuilderShowOnComboboxTest extends CommonClassTest
 		$objectname = 'CbObject';
 		$nc = new NamingContract($module, $objectname);
 
-		$base = sys_get_temp_dir().'/mbshowcb_'.getmypid();
+		$base = self::getTempDir().'/mbshowcb_'.getmypid();
 		dol_delete_dir_recursive($base);
 		dol_mkdir($base.'/class');
 		dol_mkdir($base.'/sql');

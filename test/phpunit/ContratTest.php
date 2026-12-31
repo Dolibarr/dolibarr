@@ -28,9 +28,9 @@
 global $conf,$user,$langs,$db,$mysoc;
 //define('TEST_DB_FORCE_TYPE','mysql');	// This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
-require_once dirname(__FILE__).'/../../htdocs/contrat/class/contrat.class.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
+require_once dirname(__FILE__).'/../../htdocs/contrat/class/contrat.class.php';
+require_once dirname(__FILE__).'/../../htdocs/core/class/workboardresponse.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -128,9 +128,51 @@ class ContratTest extends CommonClassTest
 
 		$localobject->info($localobject->id);
 		print __METHOD__." localobject->date_creation=".$localobject->date_creation."\n";
-		$this->assertNotEquals($localobject->date_creation, '');
+		$this->assertNotEquals('', $localobject->date_creation);
 
 		return $localobject;
+	}
+
+	/**
+	 * testGetListOfContractsNoFetch
+	 *
+	 * @return	void
+	 */
+	public function testGetListOfContractsNoFetch()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$soc = new Societe($db);
+		$soc->name = "ContratTest getListOfContracts";
+		$socid = $soc->create($user);
+		$this->assertGreaterThan(0, $socid, $soc->errorsToString());
+
+		$ids = array();
+		for ($i = 0; $i < 2; $i++) {
+			$contract = new Contrat($db);
+			$contract->initAsSpecimen();
+			$contract->socid = $socid;
+			$ids[$i] = $contract->create($user);
+			$this->assertGreaterThan(0, $ids[$i], $contract->errorsToString());
+		}
+
+		$current = new Contrat($db);
+		$current->fetch($ids[0]);
+
+		$full = $current->getListOfContracts('others');
+		$light = $current->getListOfContracts('others', [], [], [], 1);
+
+		// nofetch mode must return the same contracts as full mode, with id and ref loaded
+		$this->assertIsArray($light);
+		$this->assertSame(array_keys($full), array_keys($light));
+		$this->assertSame(array($ids[1]), array_keys($light));
+		$this->assertSame($full[$ids[1]]->ref, $light[$ids[1]]->ref);
+		$this->assertSame($socid, $light[$ids[1]]->socid);
+		$this->assertEmpty($light[$ids[1]]->lines);
 	}
 
 	/**
@@ -190,5 +232,35 @@ class ContratTest extends CommonClassTest
 		print __METHOD__." id=".$id." result=".$result."\n";
 		$this->assertLessThan($result, 0);
 		return $result;
+	}
+
+	/**
+	 * testContratLoadBoardLateLink
+	 *
+	 * The late counter only has services with the status of the board, so its link must filter on that status too.
+	 *
+	 * @return	void
+	 */
+	public function testContratLoadBoardLateLink()
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$localobject = new Contrat($db);
+
+		foreach (array('inactive' => '0', 'expired' => '4', 'active' => '4') as $mode => $status) {
+			$board = $localobject->load_board($user, $mode);
+			$this->assertInstanceOf('WorkboardResponse', $board);
+
+			$params = array();
+			parse_str((string) parse_url($board->url_late, PHP_URL_QUERY), $params);
+			print __METHOD__." mode=".$mode." url_late=".$board->url_late."\n";
+			$this->assertSame('late', $params['search_option'], 'Late filter of board '.$mode);
+			$this->assertArrayHasKey('search_status', $params, 'Status filter of board '.$mode);
+			$this->assertSame($status, $params['search_status'], 'Status filter of board '.$mode);
+		}
 	}
 }

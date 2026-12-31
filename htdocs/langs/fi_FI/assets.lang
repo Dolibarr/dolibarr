@@ -18,10 +18,8 @@ AccountancyCodeDepreciationAsset=Kirjanpitokoodi (omaisuuden poistot tili)
 AccountancyCodeDepreciationExpense=Kirjanpitokoodi (poistokustannuslaskelma)
 AssetsLines=Omaisuudet
 ConfirmValidateAsset=Haluatko varmasti validoida tämän resurssin viitteellä <b>%s</b>?
-DeleteType=Poista
 DeleteAnAssetType=Poista omaisuusmalli
 ConfirmDeleteAssetType=Haluatko varmasti poistaa tämän omaisuusmallin?
-ShowTypeCard=Näytä malli '%s'
 # Module label 'ModuleAssetsName'
 ModuleAssetsName=Omaisuudet
 # Module description 'ModuleAssetsDesc'
@@ -29,13 +27,18 @@ ModuleAssetsDesc=Omaisuuden kuvaus
 # Admin page
 AssetSetup=Omaisuuden asetukset
 AssetSetupPage=Omaisuuden asetus sivu
-ExtraFieldsAssetModel=Täydentävät attribuutit (omaisuuden malli)
+ExtraFieldsAssetModel=Lisäkentät (omaisuuden malli)
 AssetsType=Omaisuuden malli
 AssetsTypeId=Omaisuus mallin tunnus
 AssetsTypeLabel=Omaisuus mallin etiketti
 AssetsTypes=Omaisuusmallit
 ASSET_ACCOUNTANCY_CATEGORY=Kiinteä omaisuus kirjanpito ryhmä
 ASSET_DEPRECIATION_DURATION_PER_YEAR=Yhden vuoden poiston laskemiseen käytetty suhteellinen ajanjakso päivinä
+ASSET_DEPRECIATION_DAY_COUNT_CONVENTION=Päivien laskentatapa ajan suhteessa laskettavissa poistoissa (prorata temporis)
+ASSET_DEPRECIATION_DAY_COUNT_CONVENTIONTooltip=Miten <b>vajaan</b> jakson eli käyttöomaisuuden ensimmäisen ja viimeisen vuoden poisto lasketaan. Koko vuoden poisto on aina arvo jaettuna poistoajalla, eikä tämä asetus vaikuta siihen.<br><br>Laskentatapa määrittää <b>sekä</b> sen, miten jakson päivät lasketaan, <b>että</b> sen, millä päivien määrällä koko vuosi jaetaan. Näiden on aina vastattava toisiaan: jos lasketaan todelliset kalenteripäivät ja jaetaan ne 360:llä, jokainen vajaa jakso arvioidaan noin 1,39 prosenttia liian suureksi.<br><br><b>30/360</b>: jokaisessa kuukaudessa on 30 päivää ja jokaisessa vuodessa 360 päivää. Useimmat Ranskan tilitoimistot käyttävät tätä tapaa.<br><b>Todelliset päivät / 365</b>: jakson todelliset kalenteripäivät jaettuna 365:llä.<br><b>Todelliset päivät / todellinen vuosi</b>: todelliset kalenteripäivät, kukin vuosi jaettuna omalla todellisella pituudellaan, 365 tai 366. Tarkin tapa, kun jaksoon sisältyy karkauspäivä.<br><br>Esimerkki: käyttöomaisuus 13000, poistoaika 5 vuotta, otettu käyttöön 10. maaliskuuta ja myyty 23. helmikuuta neljäntenä vuonna, tilikaudet elokuusta heinäkuuhun. Kertyneet poistot luovutushetkellä: 7684,44 tavalla 30/360, 7700,27 tavalla todelliset päivät / 365, 7697,29 tavalla todelliset päivät / todellinen vuosi.<br><br><b>Varoitus</b>: tämän asetuksen muuttaminen ei laske jo luotuja poistosuunnitelmia uudelleen. Luo suunnitelma uudelleen tallentamalla käyttöomaisuuden poistovaihtoehdot uudelleen.
+AssetDayCountConventionThirty360=30/360 - jokaisessa kuukaudessa on 30 päivää, jokaisessa vuodessa 360 päivää (yleinen Ranskassa)
+AssetDayCountConventionAct365=Todelliset päivät / 365 - todelliset kalenteripäivät jaettuna 365:llä
+AssetDayCountConventionActAct=Todelliset päivät / todellinen vuosi - todelliset kalenteripäivät, kukin vuosi jaettuna omalla pituudellaan (365 tai 366)
 # Menu
 MenuAssets=Omaisuudet
 MenuNewAsset=Lisää omaisuus
@@ -47,7 +50,7 @@ MenuListAssetModels=Luettelo
 ConfirmDeleteAsset=Haluatko todella poistaa tämän omaisuuden?
 # Tab
 AssetDepreciationOptions=Poistovaihtoehdot
-AssetAccountancyCodes=Accounting accounts
+AssetAccountancyCodes=Kirjanpitotilit
 AssetDepreciation=Poistot
 # Asset
 Asset=Omaisuus
@@ -112,7 +115,7 @@ AssetAccountancyCodeProceedsFromSales=Tuotot hävittämisestä
 AssetAccountancyCodeVatCollected=Kerätty ALV
 AssetAccountancyCodeVatDeductible=Omaisuudesta palautettu arvonlisävero
 AssetAccountancyCodeDepreciationAcceleratedDepreciation=Nopeutettu poisto (vero)
-AssetAccountancyCodeAcceleratedDepreciation=Account
+AssetAccountancyCodeAcceleratedDepreciation=Tili
 AssetAccountancyCodeEndowmentAcceleratedDepreciation=Poistokulut
 AssetAccountancyCodeProvisionAcceleratedDepreciation=Takaisin haltuunotto/hallinta
 # Asset depreciation
@@ -142,5 +145,6 @@ AssetErrorCalculationDepreciationLines=Virhe laskettaessa poistorivejä (palautu
 AssetErrorReversalDateNotProvidedForMode=Käänteinen päiväys ei sisälly poistomenetelmään %s.
 AssetErrorReversalDateNotGreaterThanCurrentBeginFiscalDateForMode=Käänteisen päiväys on oltava suurempi tai yhtä suuri kuin kuluvan tilikauden alku %s-poistomenetelmälle
 AssetErrorReversalAmountNotProvidedForMode=Peruutussummaa ei ole annettu poistotilalle %s.
+AssetErrorDegressiveDailyDurationForMode=Degressiivinen poisto vaatii poistotavalle '%s' keston vuosina tai kuukausina.
 AssetErrorFetchCumulativeDepreciation=Virhe haettaessa kertyneen poiston määrää poistoriviltä
 AssetErrorSetLastCumulativeDepreciation=Virhe tallennettaessa viimeistä kertynyttä poistoa

@@ -30,11 +30,13 @@
 // $permissiondellink must be defined
 
 /**
+ * @var User $user
  * @var CommonObject $object
  * @var DoliDB $db
  * @var Translate $langs
  *
  * @var string $action
+ * @var int $id
  * @var int $permissiondellink
  * @var int $id
  */
@@ -50,12 +52,27 @@ $addlink = GETPOST('addlink', 'alpha');
 $addlinkids = GETPOST('idtolinkto', 'array:int');
 $addlinkref = GETPOST('reftolinkto', 'alpha');
 $cancellink = GETPOST('cancel', 'alpha');
+// External users: only objects of their third party can be linked
+if (!empty($user->socid) && in_array($action, array('addlink', 'addlinkbyref'))) {
+	foreach (($action == 'addlink' ? (array) $addlinkids : array($addlinkref)) as $tmptarget) {
+		$tmplinked = ($action == 'addlink' ? fetchObjectByElement((int) $tmptarget, $addlink) : fetchObjectByElement(0, $addlink, $tmptarget));
+		if (!isObjectOfExternalUser($user, $tmplinked, false)) {
+			$permissiondellink = 0;
+		}
+	}
+}
 
 // Link object to another object
 if ($action == 'addlink' && !empty($permissiondellink) && !$cancellink && $id > 0 && !empty($addlinkids)) {
 	$object->fetch($id);
 	$object->fetch_thirdparty();
 	foreach ($addlinkids as $addlinkid) {
+		$tmplinked = fetchObjectByElement((int) $addlinkid, $addlink);
+		if (empty($user->socid) && is_object($tmplinked) && !empty($tmplinked->id) && !isObjectReadableByUser($user, $tmplinked)) {
+			$langs->load('errors');
+			setEventMessages($langs->trans('ErrorRecordNotFound'), null, 'errors');
+			continue;
+		}
 		$result = $object->add_object_linked($addlink, $addlinkid);
 	}
 	$object->clearObjectLinkedCache();
@@ -71,6 +88,9 @@ if ($action == 'addlinkbyref' && !empty($permissiondellink) && !$cancellink && $
 		'@phan-var-force CommonObject $objecttmp';
 		/** @var CommonObject $objecttmp */
 		$ret = $objecttmp->fetch(0, $addlinkref);
+		if ($ret > 0 && empty($user->socid) && !isObjectReadableByUser($user, $objecttmp)) {
+			$ret = 0;	// Same answer as a ref that does not exist, so refs can't be guessed
+		}
 		if ($ret > 0) {
 			$object->fetch($id);
 			$object->fetch_thirdparty();
@@ -90,8 +110,32 @@ if ($action == 'addlinkbyref' && !empty($permissiondellink) && !$cancellink && $
 
 // Delete link in table llx_element_element
 if ($action == 'dellink' && !empty($permissiondellink) && !$cancellink && $dellinkid > 0) {
-	$result = $object->deleteObjectLinked(0, '', 0, '', $dellinkid);
-	$object->clearObjectLinkedCache();
+	if (empty($object->id) && $id > 0) {
+		$object->fetch($id);
+	}
+	// The link must involve the current object, else any link could be deleted by its rowid alone
+	$linkfound = false;
+	if ($object->id > 0) {
+		$elementtypes = array_unique([$object->getElementType(), $object->element]);
+		$sqlelementtypes = "'".implode("','", array_map([$db, 'escape'], $elementtypes))."'";
+		$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."element_element";
+		$sql .= " WHERE rowid = ".((int) $dellinkid);
+		$sql .= " AND ((fk_source = ".((int) $object->id)." AND sourcetype IN (".$db->sanitize($sqlelementtypes, 1)."))";
+		$sql .= " OR (fk_target = ".((int) $object->id)." AND targettype IN (".$db->sanitize($sqlelementtypes, 1).")))";
+		$resql = $db->query($sql);
+		if ($resql && $db->num_rows($resql) > 0) {
+			$linkfound = true;
+		}
+	}
+
+	$result = 0;
+	if (!$linkfound) {
+		setEventMessages($langs->trans('ErrorRecordNotFound'), null, 'errors');
+	} else {
+		$result = $object->deleteObjectLinked(0, '', 0, '', $dellinkid);
+		$object->clearObjectLinkedCache();
+	}
+
 	if ($result < 0) {
 		setEventMessages($object->error, $object->errors, 'errors');
 	}

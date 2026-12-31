@@ -127,6 +127,7 @@ class printing_printipp extends PrintingDriver
 		include_once DOL_DOCUMENT_ROOT.'/includes/printipp/CupsPrintIPP.php';
 
 		$ipp = new CupsPrintIPP();
+		$ipp->setLanguage('en-us');
 		$ipp->setLog(DOL_DATA_ROOT.'/dolibarr_printipp.log', 'file', 3); // logging very verbose
 		$ipp->setHost($this->host);
 		$ipp->setPort($this->port);
@@ -314,6 +315,7 @@ class printing_printipp extends PrintingDriver
 		$html = '';
 		include_once DOL_DOCUMENT_ROOT.'/includes/printipp/CupsPrintIPP.php';
 		$ipp = new CupsPrintIPP();
+		$ipp->setLanguage('en-us');
 		$ipp->setLog(DOL_DATA_ROOT.'/dolibarr_printipp.log', 'file', 3); // logging very verbose
 		$ipp->setHost($this->host);
 		$ipp->setPort($this->port);

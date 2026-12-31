@@ -28,11 +28,10 @@
 global $conf,$user,$langs,$db,$mysoc;
 //define('TEST_DB_FORCE_TYPE','mysql');	// This is to force using mysql driver
 //require_once 'PHPUnit/Autoload.php';
-require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
+require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/loan/class/loan.class.php';
 require_once dirname(__FILE__).'/../../htdocs/loan/class/loanschedule.class.php';
 require_once dirname(__FILE__).'/../../htdocs/core/lib/loan.lib.php';
-require_once dirname(__FILE__).'/CommonClassTest.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -96,6 +95,38 @@ class LoanTest extends CommonClassTest
 		$this->assertGreaterThan(0, $result);
 		print __METHOD__." id=".$id." result=".$result."\n";
 		return $localobject;
+	}
+
+	/**
+	 * testLoanBalloonGreaterThanCapital
+	 *
+	 * @param	int		$id		Id of loan
+	 * @return	void
+	 *
+	 * @depends	testLoanCreate
+	 * The depends says test is run only if previous is ok
+	 */
+	public function testLoanBalloonGreaterThanCapital($id)
+	{
+		global $conf,$user,$langs,$db;
+		$conf = $this->savconf;
+		$user = $this->savuser;
+		$langs = $this->savlangs;
+		$db = $this->savdb;
+
+		$localobject = new Loan($db);
+		$localobject->initAsSpecimen();
+		$localobject->balloon_amount = (float) $localobject->capital + 1;
+		$this->assertLessThan(0, $localobject->create($user), 'Create must refuse a balloon greater than the capital');
+
+		$localobject = new Loan($db);
+		$localobject->fetch($id);
+		$localobject->balloon_amount = (float) $localobject->capital + 1;
+		$this->assertLessThan(0, $localobject->update($user), 'Update must refuse a balloon greater than the capital');
+
+		// Equal to the capital is an interest-only loan
+		$localobject->balloon_amount = (float) $localobject->capital;
+		$this->assertGreaterThan(0, $localobject->update($user), 'Update must accept a balloon equal to the capital');
 	}
 
 	/**
