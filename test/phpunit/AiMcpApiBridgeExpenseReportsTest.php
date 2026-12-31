@@ -19,6 +19,7 @@ require_once dirname(__FILE__).'/../../htdocs/core/lib/date.lib.php';
 require_once dirname(__FILE__).'/../../htdocs/core/class/html.form.class.php';
 require_once dirname(__FILE__).'/../../htdocs/ai/class/mcptool.class.php';
 require_once dirname(__FILE__).'/../../htdocs/ai/tools/api_bridge.class.php';
+require_once dirname(__FILE__).'/../../htdocs/compta/bank/class/account.class.php';
 require_once dirname(__FILE__).'/../../htdocs/expensereport/class/expensereport.class.php';
 
 if (empty($user->id)) {
@@ -55,7 +56,7 @@ class AiMcpApiBridgeExpenseReportsTest extends CommonClassTest
 		$this->savadvancedperms = getDolGlobalString('MAIN_USE_ADVANCED_PERMS');
 		$mysoc->country_code = 'FR';
 		$conf->global->MAIN_USE_ADVANCED_PERMS = '';
-		$langs->loadLangs(array('main', 'other'));
+		$langs->loadLangs(array('main', 'other', 'errors'));
 	}
 
 	/**
@@ -389,5 +390,225 @@ class AiMcpApiBridgeExpenseReportsTest extends CommonClassTest
 
 		$this->assertNotFalse($db->query("UPDATE ".MAIN_DB_PREFIX."expensereport SET entity = 2 WHERE rowid = ".((int) $report->id)));
 		$this->assertSame($unknown, $bridge->writePrecheck('api_objects_line_create', $args));
+	}
+
+	/**
+	 * Create a bank account.
+	 *
+	 * @param  int $type Account::TYPE_CURRENT or Account::TYPE_CASH
+	 * @return int       Rowid
+	 */
+	private function createAccount($type)
+	{
+		global $db, $user;
+
+		$account = new Account($db);
+		$account->initAsSpecimen();
+		$account->ref = 'AI'.mt_rand(100000, 999999);
+		$account->label = $account->ref;
+		$account->type = $type;
+		$account->courant = $type;
+		$account->date_solde = dol_now();
+		$account->balance = 0;
+		$id = $account->create($user);
+		$this->assertGreaterThan(0, $id, (string) $account->error);
+
+		return $id;
+	}
+
+	/**
+	 * Run a tool that must succeed, and read the report again.
+	 *
+	 * @param  ToolApiBridge       $bridge Bridge
+	 * @param  string              $tool   Tool name
+	 * @param  array<string,mixed> $args   Arguments, 'id' included
+	 * @return ExpenseReport
+	 */
+	private function runStep($bridge, $tool, array $args)
+	{
+		global $db;
+
+		$this->assertSame('', $bridge->writePrecheck($tool, $args), $tool);
+		$result = $bridge->execute($tool, $args);
+		$this->assertArrayNotHasKey('error', $result, $tool.' '.json_encode($result));
+
+		$report = new ExpenseReport($db);
+		$this->assertGreaterThan(0, $report->fetch((int) $args['id']));
+
+		return $report;
+	}
+
+	/**
+	 * Each step needs the right of its button on the card.
+	 *
+	 * @return void
+	 */
+	public function testWorkflowDeclaresItsRights()
+	{
+		$property = new ReflectionProperty(ToolApiBridge::class, 'enrichments');
+		if (PHP_VERSION_ID < 80100) {
+			$property->setAccessible(true);
+		}
+		$endpoints = $property->getValue($this->createBridge());
+		$methods = $endpoints['expensereports']['methods'];
+
+		$rights = array('validate' => 'creer', 'setToDraft' => 'creer', 'approve' => 'approve', 'deny' => 'approve', 'setPaid' => 'to_paid', 'addPayment' => 'to_paid');
+		foreach ($rights as $method => $right) {
+			$this->assertSame(array('expensereport', $right), $methods[$method]['write']['right'], $method);
+		}
+	}
+
+	/**
+	 * Submit, approve, pay in two times: core classifies the report paid once nothing remains.
+	 *
+	 * @return void
+	 */
+	public function testSubmitApprovePay()
+	{
+		global $langs;
+
+		$bridge = $this->createBridge();
+		$id = (int) $this->createReport($bridge)->id;
+		$this->assertNotSame('', $bridge->writePrecheck('api_expensereports_validate', array('id' => $id)), 'No expense yet');
+
+		$report = $this->addExpense($bridge, $id);
+		$this->assertSame(
+			$langs->transnoentitiesnoconv('AIWriteExpenseReportNotSubmitted', 'expense report', $report->ref),
+			$bridge->writePrecheck('api_expensereports_approve', array('id' => $id))
+		);
+
+		$report = $this->runStep($bridge, 'api_expensereports_validate', array('id' => $id));
+		$this->assertSame(ExpenseReport::STATUS_VALIDATED, (int) $report->status);
+		$this->assertStringNotContainsString('PROV', $report->ref);
+		$this->assertNotSame('', $bridge->writePrecheck('api_objects_line_delete', array('object' => 'expensereports', 'id' => $id, 'line' => 1)), 'No longer a draft');
+		$this->assertSame(
+			$langs->transnoentitiesnoconv('AIWriteExpenseReportNotApproved', 'expense report', $report->ref),
+			$bridge->writePrecheck('api_expensereports_set_paid', array('id' => $id))
+		);
+
+		$report = $this->runStep($bridge, 'api_expensereports_approve', array('id' => $id));
+		$this->assertSame(ExpenseReport::STATUS_APPROVED, (int) $report->status);
+
+		$payment = array('id' => $id, 'payment_mode' => 'transfer', 'bank_account' => $this->createAccount(Account::TYPE_CURRENT), 'date' => '2026-11-13');
+		$report = $this->runStep($bridge, 'api_expensereports_payment_create', $payment + array('amount' => 20));
+		$this->assertEquals(20, (float) $report->getSumPayments());
+		$this->assertSame(ExpenseReport::STATUS_APPROVED, (int) $report->status);
+
+		// Without an amount: what remains.
+		$this->assertStringContainsString(price(100), $bridge->writeConfirmationPreview('api_expensereports_payment_create', $payment));
+		$report = $this->runStep($bridge, 'api_expensereports_payment_create', $payment);
+		$this->assertEquals(120, (float) $report->getSumPayments());
+		$this->assertSame(ExpenseReport::STATUS_CLOSED, (int) $report->status);
+		$this->assertSame($langs->transnoentitiesnoconv('AIWriteExpenseReportNotPayable', $report->ref), $bridge->writePrecheck('api_expensereports_payment_create', $payment));
+	}
+
+	/**
+	 * A payment that core would refuse is refused before the confirmation.
+	 *
+	 * @return void
+	 */
+	public function testPaymentRefusals()
+	{
+		global $langs;
+
+		$bridge = $this->createBridge();
+		$id = (int) $this->createReport($bridge)->id;
+		$draft = $this->addExpense($bridge, $id);
+		$tool = 'api_expensereports_payment_create';
+		$payment = array('id' => $id, 'payment_mode' => 'transfer', 'bank_account' => $this->createAccount(Account::TYPE_CURRENT));
+		$this->assertSame($langs->transnoentitiesnoconv('AIWriteExpenseReportNotPayable', $draft->ref), $bridge->writePrecheck($tool, $payment));
+
+		$this->runStep($bridge, 'api_expensereports_validate', array('id' => $id));
+		$report = $this->runStep($bridge, 'api_expensereports_approve', array('id' => $id));
+
+		$this->assertSame('', $bridge->writePrecheck($tool, $payment));
+		$this->assertSame($langs->transnoentitiesnoconv('AIWriteExpensePaymentTooHigh', price(121), $report->ref, price(120)), $bridge->writePrecheck($tool, array('amount' => 121) + $payment));
+		$this->assertSame($langs->transnoentitiesnoconv('AIWritePaymentAmountInvalid'), $bridge->writePrecheck($tool, array('amount' => -5) + $payment));
+		$this->assertNotSame('', $bridge->writePrecheck($tool, array('payment_mode' => '') + $payment));
+		$this->assertNotSame('', $bridge->writePrecheck($tool, array('date' => 'someday') + $payment));
+
+		$cash = array('bank_account' => $this->createAccount(Account::TYPE_CASH)) + $payment;
+		$refusal = $bridge->writePrecheck($tool, $cash);
+		$this->assertSame($langs->transnoentitiesnoconv('ErrorCashAccountAcceptsOnlyCashMoney'), $refusal);
+		$this->assertSame('', $bridge->writePrecheck($tool, array('payment_mode' => 'cash') + $cash));
+	}
+
+	/**
+	 * A refusal carries its reason; a refused report goes back to draft, an approved one does not.
+	 *
+	 * @return void
+	 */
+	public function testDenyAndReopen()
+	{
+		global $langs;
+
+		$bridge = $this->createBridge();
+		$id = (int) $this->createReport($bridge)->id;
+		$this->addExpense($bridge, $id);
+		$this->assertNotSame('', $bridge->writePrecheck('api_expensereports_deny', array('id' => $id, 'details' => 'Draft')));
+		$this->runStep($bridge, 'api_expensereports_validate', array('id' => $id));
+		$report = $this->runStep($bridge, 'api_expensereports_approve', array('id' => $id));
+		$this->assertSame(
+			$langs->transnoentitiesnoconv('AIWriteExpenseReportNotReopenable', 'expense report', $report->ref),
+			$bridge->writePrecheck('api_expensereports_set_to_draft', array('id' => $id))
+		);
+
+		$this->assertSame($langs->transnoentitiesnoconv('AIWriteMissingField', 'details'), $bridge->writePrecheck('api_expensereports_deny', array('id' => $id)));
+		$args = array('id' => $id, 'details' => 'The receipt is missing');
+		$this->assertStringContainsString('The receipt is missing', $bridge->writeConfirmationPreview('api_expensereports_deny', $args));
+		$report = $this->runStep($bridge, 'api_expensereports_deny', $args);
+		$this->assertSame(ExpenseReport::STATUS_REFUSED, (int) $report->status);
+		$this->assertSame('The receipt is missing', $report->detail_refuse);
+
+		// As on the card, a refused report is not set back to draft; one that waits for approval is.
+		$this->assertNotSame('', $bridge->writePrecheck('api_expensereports_set_to_draft', array('id' => $id)));
+		$waiting = (int) $this->createReport($bridge)->id;
+		$this->addExpense($bridge, $waiting);
+		$this->runStep($bridge, 'api_expensereports_validate', array('id' => $waiting));
+		$report = $this->runStep($bridge, 'api_expensereports_set_to_draft', array('id' => $waiting));
+		$this->assertSame(ExpenseReport::STATUS_DRAFT, (int) $report->status);
+	}
+
+	/**
+	 * Classify paid records no payment.
+	 *
+	 * @return void
+	 */
+	public function testSetPaidRecordsNoPayment()
+	{
+		$bridge = $this->createBridge();
+		$id = (int) $this->createReport($bridge)->id;
+		$this->addExpense($bridge, $id);
+		$this->runStep($bridge, 'api_expensereports_validate', array('id' => $id));
+		$this->runStep($bridge, 'api_expensereports_approve', array('id' => $id));
+		$report = $this->runStep($bridge, 'api_expensereports_set_paid', array('id' => $id));
+
+		$this->assertSame(ExpenseReport::STATUS_CLOSED, (int) $report->status);
+		$this->assertEquals(0, (float) $report->getSumPayments());
+	}
+
+	/**
+	 * The employee who may only create reports does not approve his own.
+	 *
+	 * @return void
+	 */
+	public function testApproveNeedsItsRight()
+	{
+		global $db;
+
+		$employee = $this->createEmployee('aiself');
+		$this->assertGreaterThan(0, $employee->addrights(0, 'expensereport', 'lire'));
+		$this->assertGreaterThan(0, $employee->addrights(0, 'expensereport', 'creer'));
+		$employee->loadRights('', 1);
+		$bridge = new ToolApiBridge($db, $employee);
+		$id = (int) $this->createReport($bridge)->id;
+		$this->addExpense($bridge, $id);
+		$this->runStep($bridge, 'api_expensereports_validate', array('id' => $id));
+
+		$result = $bridge->execute('api_expensereports_approve', array('id' => $id));
+		$this->assertArrayHasKey('error', $result);
+		$report = new ExpenseReport($db);
+		$this->assertGreaterThan(0, $report->fetch($id));
+		$this->assertSame(ExpenseReport::STATUS_VALIDATED, (int) $report->status);
 	}
 }
