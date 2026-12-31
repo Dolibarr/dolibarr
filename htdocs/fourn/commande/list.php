@@ -236,7 +236,7 @@ foreach ($object->fields as $key => $val) {
 			'checked' => (($visible < 0) ? '0' : '1'),
 			'enabled' => (string) (int) (abs($visible) != 3 && (bool) dol_eval((string) $val['enabled'], 1)),
 			'position' => $val['position'],
-			'help' => isset($val['help']) ? $val['help'] : ''
+			'help' => $val['help'] ?? ''
 		);
 	}
 }
@@ -512,6 +512,7 @@ if (empty($reshook)) {
 
 							// Negative line, we create a discount line
 							$discount = new DiscountAbsolute($db);
+							$discount->discount_type = DiscountAbsolute::TYPE_SUPPLIER;
 							$discount->fk_soc = $objecttmp->socid;
 							$discount->socid = $objecttmp->socid;
 							$discount->amount_ht = abs($lines[$i]->total_ht);
@@ -524,6 +525,11 @@ if (empty($reshook)) {
 							if ($discountid > 0) {
 								$result = $objecttmp->insert_discount($discountid);
 								//$result=$discount->link_to_invoice($lineid,$id);
+								if ($result < 0) {
+									setEventMessages($objecttmp->error, $objecttmp->errors, 'errors');
+									$error++;
+									break;
+								}
 							} else {
 								setEventMessages($discount->error, $discount->errors, 'errors');
 								$error++;

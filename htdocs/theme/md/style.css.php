@@ -4212,6 +4212,7 @@ div.vmenu, td.vmenu {
 #divsearchforms2 form.searchform .button { border: none !important; }
 
 a.vmenu:link, a.vmenu:visited, a.vmenu:hover, a.vmenu:active, span.vmenu, span.vsmenu {
+	text-decoration: none;
 	white-space: nowrap; font-size:<?php print is_numeric($fontsize) ? $fontsize.'px' : $fontsize ?>; font-family: <?php print $fontlist ?>; text-align: <?php print $left; ?>; font-weight: bold;
 }
 span.vmenudisabled { font-size:<?php print is_numeric($fontsize) ? $fontsize.'px' : $fontsize ?>; font-family: <?php print $fontlist ?>; text-align: <?php print $left; ?>; font-weight: bold; color: #aaa; margin-left: 4px; white-space: nowrap; }
@@ -4220,6 +4221,7 @@ a.vmenu:link, a.vmenu:visited {
 }
 
 a.vmenu, a.vsmenu:link, a.vsmenu:visited, a.vsmenu:hover, a.vsmenu:active, span.vmenu, span.vsmenu {
+	text-decoration: none;
 	font-size:<?php print is_numeric($fontsize) ? $fontsize.'px' : $fontsize ?>; font-family: <?php print $fontlist ?>; text-align: <?php print $left; ?>; font-weight: normal;
 	color: var(--colortextbackvmenu);
 	margin: 1px 1px 1px 8px;
@@ -5893,8 +5895,6 @@ img.boxhandle, img.boxclose {
 	padding: 9px;
 	box-shadow: 1px 1px 10px #aaa;
 	z-index: 1000;
-	top: 208.933px;
-	left: 352.683px;
 }
 .search-component-assistance .assistance-title {
 	font-size: 15px;

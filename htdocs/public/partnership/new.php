@@ -197,6 +197,10 @@ if (empty($reshook) && $action == 'add') {	// Test on permission not required he
 		$langs->load('errors');
 		$error++;
 		$errmsg .= $langs->trans("ErrorBadEMail", GETPOST("email"))."<br>\n";
+	} elseif (GETPOST("email") && isValidMXRecord(GETPOST("email")) === 0) {
+		$langs->load('errors');
+		$error++;
+		$errmsg .= $langs->trans("ErrorBadMXDomain", GETPOST("email"))."<br>\n";
 	}
 
 	$public = GETPOSTISSET('public') ? 1 : 0;

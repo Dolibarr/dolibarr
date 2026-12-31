@@ -197,8 +197,11 @@ if (getDolGlobalInt('WEBPORTAL_LOGIN_BY_MODULE') && !empty($conf->modules_parts[
 					$thirdparty_account_id = $context->getThirdPartyAccountFromLogin($login, $password);
 					if ($thirdparty_account_id <= 0) {
 						$error++;
-						dol_syslog($langs->transnoentitiesnoconv('WebPortalErrorFetchThirdPartyAccountFromLogin', $login), LOG_WARNING);
+						dol_syslog($langs->transnoentitiesnoconv('WebPortalErrorFetchThirdPartyAccountFromLogin', str_replace(array("\r", "\n"), '', (string) $login)), LOG_WARNING);
 					} else {
+						if (session_status() === PHP_SESSION_ACTIVE && !session_regenerate_id(true)) {
+							dol_syslog("WebPortal: session id could not be regenerated after login", LOG_WARNING);
+						}
 						$_SESSION["webportal_logged_thirdparty_account_id"] = $thirdparty_account_id;
 						$webportal_logged_thirdparty_account_id = $thirdparty_account_id;
 						$context->controller = 'default';
@@ -209,8 +212,11 @@ if (getDolGlobalInt('WEBPORTAL_LOGIN_BY_MODULE') && !empty($conf->modules_parts[
 					$member_account_id = $context->getMemberAccountFromLogin($login, $password);
 					if ($member_account_id <= 0) {
 						$error++;
-						dol_syslog($langs->transnoentitiesnoconv('WebPortalErrorFetchMemberAccountFromLogin', $login), LOG_WARNING);
+						dol_syslog($langs->transnoentitiesnoconv('WebPortalErrorFetchMemberAccountFromLogin', str_replace(array("\r", "\n"), '', (string) $login)), LOG_WARNING);
 					} else {
+						if (session_status() === PHP_SESSION_ACTIVE && !session_regenerate_id(true)) {
+							dol_syslog("WebPortal: session id could not be regenerated after login", LOG_WARNING);
+						}
 						$_SESSION["webportal_logged_member_account_id"] = $member_account_id;
 						$webportal_logged_member_account_id = $member_account_id;
 						$context->controller = 'default';

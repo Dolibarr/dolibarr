@@ -239,11 +239,11 @@ class FormProjets extends Form
 						$labeltoshow = dol_trunc($obj->ref, 18);
 						//if ($obj->public) $labeltoshow.=' ('.$langs->trans("SharedProject").')';
 						//else $labeltoshow.=' ('.$langs->trans("Private").')';
-						$labeltoshow .= ' - ' . dol_trunc($obj->title, $maxlength);
+						$labeltoshow .= ' - ' . dol_escape_htmltag(dol_trunc($obj->title, $maxlength));
 						if ($obj->name) {
-							$labeltoshow .= ' - ' . $obj->name;
+							$labeltoshow .= ' - ' . dol_escape_htmltag($obj->name);
 							if ($obj->name_alias) {
-								$labeltoshow .= ' (' . $obj->name_alias . ')';
+								$labeltoshow .= ' (' . dol_escape_htmltag($obj->name_alias) . ')';
 							}
 						}
 
@@ -334,7 +334,7 @@ class FormProjets extends Form
 	 * @param int 		$maxlength 		Maximum length of label
 	 * @param int<0,1>	$option_only 	Return only html options lines without the select tag
 	 * @param string 	$show_empty 	Add an empty line ('1' or string to show for empty line)
-	 * @param int<0,2> 	$discard_closed Discard closed projects (0=Keep, 1=hide completely, 2=Disable)
+	 * @param int<0,2> 	$discard_closed Discard closed projects (0=Keep, 1=hide completely except selected task, 2=Disable)
 	 * @param int<0,1>	$forcefocus 	Force focus on field (works with javascript only)
 	 * @param int<0,1>	$disabled 		Disabled
 	 * @param string 	$morecss 		More css added to the select component
@@ -423,7 +423,7 @@ class FormProjets extends Form
 					if ($socid > 0 && (empty($obj->fk_soc) || $obj->fk_soc == $socid) && !$usertofilter->hasRight('societe', 'lire')) {
 						// Do nothing
 					} else {
-						if ($discard_closed == 1 && $obj->fk_statut == Project::STATUS_CLOSED) {
+						if ($discard_closed == 1 && $obj->fk_statut == Project::STATUS_CLOSED && $obj->rowid != $selected) { // We discard closed projects except if the task is selected
 							$i++;
 							continue;
 						}
@@ -446,12 +446,12 @@ class FormProjets extends Form
 							$labeltoshow .= dol_trunc($obj->ref, 18); // Project ref
 							//if ($obj->public) $labeltoshow.=' ('.$langs->trans("SharedProject").')';
 							//else $labeltoshow.=' ('.$langs->trans("Private").')';
-							$labeltoshow .= ' ' . dol_trunc($obj->title, $maxlength);
+							$labeltoshow .= ' ' . dol_string_nohtmltag(dol_trunc($obj->title, $maxlength));
 							$labeltoshowhtml = $labeltoshow;
 
 							if ($obj->name) {
-								$labeltoshow .= ' (' . $obj->name . ')';
-								$labeltoshowhtml .= ' <span class="opacitymedium">(' . $obj->name . ')</span>';
+								$labeltoshow .= ' (' . dol_string_nohtmltag($obj->name) . ')';
+								$labeltoshowhtml .= ' <span class="opacitymedium">(' . dol_string_nohtmltag($obj->name) . ')</span>';
 							}
 
 							$disabled = 0;

@@ -292,6 +292,21 @@ if (empty($reshook) && $action == 'add' && (!empty($conference->id) && $conferen
 		$error++;
 		$langs->load("errors");
 		$errmsg .= $langs->trans("ErrorBadEMail", GETPOST("email"))."<br>\n";
+	} elseif ($email && isValidMXRecord($email) === 0) {
+		$error++;
+		$langs->load("errors");
+		$errmsg .= $langs->trans("ErrorBadMXDomain", $email)."<br>\n";
+	}
+	if ($emailcompany && $emailcompany != $email) {
+		if (!isValidEmail($emailcompany)) {
+			$error++;
+			$langs->load("errors");
+			$errmsg .= $langs->trans("ErrorBadEMail", $emailcompany)."<br>\n";
+		} elseif (isValidMXRecord($emailcompany) === 0) {
+			$error++;
+			$langs->load("errors");
+			$errmsg .= $langs->trans("ErrorBadMXDomain", $emailcompany)."<br>\n";
+		}
 	}
 	if (!GETPOST("country_id")) {
 		$error++;

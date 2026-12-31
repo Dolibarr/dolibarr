@@ -371,16 +371,21 @@ function makesalt($type = CRYPT_SALT_LENGTH)
  *  Encode or decode database password in config file
  *
  *  @param   	int		$level   	Encode level: 0 no encoding, 1 encoding
+ *  @param   	string	$conffile	Full path of the config file to update ('' = conf/conf.php of the instance)
  *	@return		int					Return integer <0 if KO, >0 if OK
  */
-function encodedecode_dbpassconf($level = 0)
+function encodedecode_dbpassconf($level = 0, $conffile = '')
 {
+	if (empty($conffile)) {
+		$conffile = DOL_DOCUMENT_ROOT.'/conf/conf.php';
+	}
+
 	dol_syslog("encodedecode_dbpassconf level=".$level, LOG_DEBUG);
 	$config = '';
 	$passwd = '';
 	$passwd_crypted = '';
 
-	if ($fp = fopen(DOL_DOCUMENT_ROOT.'/conf/conf.php', 'r')) {
+	if ($fp = fopen($conffile, 'r')) {
 		while (!feof($fp)) {
 			$buffer = fgets($fp, 16384); // 16384 to allow very long lines in conf.php
 
@@ -419,13 +424,15 @@ function encodedecode_dbpassconf($level = 0)
 					$val = dolDecrypt($val);
 					$passwd = $val;
 				} else {
-					$passwd = $val;
+					// Undo the escaping of a single-quoted PHP string (only \\ and \' are escapes),
+					// so a password containing a quote or a backslash is read back unchanged.
+					$passwd = strtr($val, array("\\'" => "'", "\\\\" => "\\"));
 					/* old method
 					$mode = 'crypted:';
 					$val = dol_encode($val);
 					*/
 					$mode = 'dolcrypt:';
-					$passwd_crypted = preg_replace('/^dolcrypt:/', '', dolEncrypt($val));
+					$passwd_crypted = preg_replace('/^dolcrypt:/', '', dolEncrypt($passwd));
 				}
 				$lineofpass = 1;
 			}
@@ -434,10 +441,10 @@ function encodedecode_dbpassconf($level = 0)
 			if ($lineofpass) {
 				// Add value at end of file
 				if ($level == 0) {
-					$config .= '$dolibarr_main_db_pass=\''.$passwd.'\';'."\n";
+					$config .= '$dolibarr_main_db_pass=\''.dol_escape_php($passwd, 3).'\';'."\n";
 				}
 				if ($level == 1) {
-					$config .= '$dolibarr_main_db_pass=\''.$mode.$passwd_crypted.'\';'."\n";
+					$config .= '$dolibarr_main_db_pass=\''.dol_escape_php($mode.$passwd_crypted, 3).'\';'."\n";
 				}
 
 				//print 'passwd = '.$passwd.' - passwd_crypted = '.$passwd_crypted;
@@ -449,7 +456,7 @@ function encodedecode_dbpassconf($level = 0)
 		fclose($fp);
 
 		// Write new conf file
-		$file = DOL_DOCUMENT_ROOT.'/conf/conf.php';
+		$file = $conffile;
 		if ($fp = @fopen($file, 'w')) {
 			fwrite($fp, $config);
 			fflush($fp);
@@ -1030,6 +1037,35 @@ function dolTotpIsRequired($db, $user)
 }
 
 /**
+ *  Tell if the second step of the TOTP two-factor authentication follows a login done with an authentication mode. Always after the modes
+ *  dolibarr and ldap, which check a password typed into the login form. A module that provides such a login mode can ask for the second step
+ *  after it with the hook isTotpAskedAfterAuthMode (context totprequirement). Never after a passkey, a two-factor authentication on its own.
+ *
+ *  @param		string		$authmode		Authentication mode that validated the login
+ *  @return		bool						True if the second step follows this mode
+ *  @see dolTotpStartSecondFactor(), dolTotpMustEnroll()
+ */
+function dolTotpIsAskedAfterAuthMode($authmode)
+{
+	global $hookmanager;
+
+	if (in_array($authmode, array('dolibarr', 'ldap'))) {	// A module can't remove the second step of these modes
+		return true;
+	}
+	if (empty($authmode) || $authmode == 'passkey' || !is_object($hookmanager)) {
+		return false;
+	}
+
+	$hookmanager->initHooks(array('totprequirement'));
+	$parameters = array('authmode' => $authmode);
+	$object = null;
+	$action = '';
+	$reshook = $hookmanager->executeHooks('isTotpAskedAfterAuthMode', $parameters, $object, $action);
+
+	return ($reshook != 0);		// On error (return < 0), we fail closed
+}
+
+/**
  *  Tell if the logged user must set up a TOTP before going further: the security setup requires one for this user, none is set up yet,
  *  and the session was opened with a mode that asks for the second step.
  *
@@ -1040,7 +1076,7 @@ function dolTotpIsRequired($db, $user)
  */
 function dolTotpMustEnroll($db, $user)
 {
-	if (empty($_SESSION['dol_authmode']) || !in_array($_SESSION['dol_authmode'], array('dolibarr', 'ldap'))) {
+	if (empty($_SESSION['dol_authmode']) || !dolTotpIsAskedAfterAuthMode($_SESSION['dol_authmode'])) {
 		return false;	// The second step is asked only with these modes, the others check the user their own way
 	}
 

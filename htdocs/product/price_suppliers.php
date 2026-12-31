@@ -1201,7 +1201,7 @@ if ($id > 0 || $ref) {
 
 					// Supplier ref
 					if ($usercancreate) { // EN: Supplier link allowed when user can write supplier prices
-						print '<td class="tdoverflowmax150">'.$productfourn->getNomUrl().'</td>';
+						print '<td class="tdoverflowmax150">'.$productfourn->getNomUrl(0, 'supplierref').'</td>';
 					} else {
 						print '<td class="tdoverflowmax150">'.dol_escape_htmltag($productfourn->fourn_ref).'</td>';
 					}
