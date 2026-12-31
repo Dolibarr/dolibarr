@@ -43,6 +43,7 @@
 
 // Next should be define in the including php source file
 '
+@phan-var-force CommonObject $object
 @phan-var-force ?string $action
 @phan-var-force int $withproject
 @phan-var-force int $idcomment

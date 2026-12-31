@@ -19,6 +19,7 @@
  * @var string $idcomment
  */
 '
+@phan-var-force CommonObject $object
 @phan-var-force string $action
 @phan-var-force string $withproject
 @phan-var-force int $withproject
