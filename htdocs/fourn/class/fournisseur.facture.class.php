@@ -2886,7 +2886,13 @@ class FactureFournisseur extends CommonInvoice
 		} elseif ($this->type == self::TYPE_DEPOSIT) {
 			$datas['picto'] .= '<u class="paddingrightonly">'.$langs->transnoentitiesnoconv("Deposit").'</u>';
 		}
-		if (isset($this->status)) {
+
+		// Complete datas
+		if (!empty($params['fromajaxtooltip']) && !isset($this->totalpaid)) {
+			$this->totalpaid = $this->getSommePaiement(0);
+		}
+		// The status of a validated invoice depends on the amount already paid, so we show it only if this amount is known
+		if (isset($this->status) && (isset($this->totalpaid) || $this->status != self::STATUS_VALIDATED)) {
 			$alreadypaid = -1;
 			if (isset($this->totalpaid)) {
 				$alreadypaid = $this->totalpaid;
