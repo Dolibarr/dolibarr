@@ -52,7 +52,7 @@ if (!$user->admin && !$user->hasRight('blockedlogcert', 'read')) {
 $error = 0;
 
 // Version blockedlog
-$versionbadge = '<span class="badge-text badge-secondary">'.getBlockedLogCertVersionToShow();
+$versionbadge = '<span class="badge-text badge-secondary nowraponall">'.getBlockedLogCertVersionToShow();
 if ($mysoc->country_code == 'FR' && !constant('CERTIF_LNE')) {
 	// Can add an edditional mention
 	$langs->loadLangs(array("blockedlog", "blockedlogcert"));
@@ -189,6 +189,7 @@ if (preg_match('/beta|alpha|rc/i', DOL_VERSION) || getDolGlobalString('MAIN_ALLO
 
 print '<form name="check" action="'.dolBuildUrl($_SERVER["PHP_SELF"]).'">';
 print '<input type="hidden" name="token" value="'.newToken().'">';
+print '<input type="hidden" name="page_y" value="">';
 print img_picto('', 'search', 'class="pictofixedwidth"').$langs->trans("MakeIntegrityAnalysisFrom").'...<br><br>';
 
 print '<div class="divsection">';
@@ -225,7 +226,7 @@ if ($mysoc->country_code == 'FR') {
 	print '<input type="checkbox" name="mode" id="mode" value="unalterable"'.($mode == 'unalterable' ? ' checked="checked"' : '').'>';
 	print '<label for="mode" class="opacitymedium">'.$langs->trans("AnalyzeUnalterableScopeOnly", $langs->transnoentitiesnoconv("BlockedLogCert")).'</label><br>';
 }
-print '<input type="submit" name="check" class="button" value="'.$langs->trans("Check").'">';
+print '<input type="submit" name="check" class="button reposition" value="'.$langs->trans("Check").'">';
 print '</div>';
 print '</form>';
 print '<br>';
