@@ -200,7 +200,14 @@ class Xlsx extends BaseReader
                             'totalColumns' => 0,
                         ];
 
-                        $fileWorksheet = $worksheets[(string) self::getArrayItem($eleSheet->attributes('http://schemas.openxmlformats.org/officeDocument/2006/relationships'), 'id')];
+                        $fileWorksheet = (string) $worksheets[(string) self::getArrayItem($eleSheet->attributes('http://schemas.openxmlformats.org/officeDocument/2006/relationships'), 'id')];
+                        // Worksheet targets may be absolute (e.g. /xl/worksheets/sheet1.xml); make them relative to $dir
+                        if (substr($fileWorksheet, 0, 1) === '/') {
+                            $fileWorksheet = ltrim($fileWorksheet, '/');
+                            if (substr($fileWorksheet, 0, strlen($dir) + 1) === $dir . '/') {
+                                $fileWorksheet = substr($fileWorksheet, strlen($dir) + 1);
+                            }
+                        }
 
                         $xml = new XMLReader();
                         $xml->xml(
@@ -621,7 +628,14 @@ class Xlsx extends BaseReader
                             //        and we're simply bringing the worksheet name in line with the formula, not the
                             //        reverse
                             $docSheet->setTitle((string) $eleSheet['name'], false, false);
-                            $fileWorksheet = $worksheets[(string) self::getArrayItem($eleSheet->attributes('http://schemas.openxmlformats.org/officeDocument/2006/relationships'), 'id')];
+                            $fileWorksheet = (string) $worksheets[(string) self::getArrayItem($eleSheet->attributes('http://schemas.openxmlformats.org/officeDocument/2006/relationships'), 'id')];
+                            // Worksheet targets may be absolute (e.g. /xl/worksheets/sheet1.xml); make them relative to $dir
+                            if (substr($fileWorksheet, 0, 1) === '/') {
+                                $fileWorksheet = ltrim($fileWorksheet, '/');
+                                if (substr($fileWorksheet, 0, strlen($dir) + 1) === $dir . '/') {
+                                    $fileWorksheet = substr($fileWorksheet, strlen($dir) + 1);
+                                }
+                            }
                             //~ http://schemas.openxmlformats.org/spreadsheetml/2006/main"
                             $xmlSheet = simplexml_load_string(
                                 $this->securityScanner->scan($this->getFromZipArchive($zip, "$dir/$fileWorksheet")),
