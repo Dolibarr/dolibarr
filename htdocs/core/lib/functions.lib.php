@@ -331,8 +331,8 @@ function getSqlFilterEventsOfExternalUser($user, $alias = '')
 	$sql = " AND (".$alias."code IS NULL OR ".$alias."code NOT LIKE 'TICKET_MSG_PRIVATE%')"; // @phan-suppress-current-line SqlInjection
 	$sql .= " AND (".$alias."elementtype IS NULL OR ".$alias."elementtype <> 'ticket'"; // @phan-suppress-current-line SqlInjection
 	if (isModEnabled('ticket')) {	// The table llx_ticket does not exist if the module was never enabled
-		$sql .= " OR ".$alias."fk_element IN (SELECT tkext.rowid"; // @phan-suppress-current-line SqlInjection
-		$sql .= " FROM ".MAIN_DB_PREFIX."ticket as tkext WHERE tkext.fk_soc = ".((int) $user->socid).")";
+		$sql .= " OR (".$alias."fk_element IN (SELECT tkext.rowid"; // @phan-suppress-current-line SqlInjection
+		$sql .= " FROM ".MAIN_DB_PREFIX."ticket as tkext WHERE tkext.fk_soc = ".((int) $user->socid)."))";
 	}
 	$sql .= ")";
 	return $sql;
