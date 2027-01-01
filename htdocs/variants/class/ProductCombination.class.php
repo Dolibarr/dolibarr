@@ -127,7 +127,7 @@ class ProductCombination
 
 	/**
 	 * Stock per warehouse of the combination child product, filled by the API when stock is requested
-	 * @var array<string,mixed>
+	 * @var array<int,stdClass>
 	 */
 	public $stock_warehouse;
 
