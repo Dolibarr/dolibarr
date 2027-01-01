@@ -90,6 +90,15 @@ $label_operation = GETPOST('label_operation', 'alphanohtml');
 $debit = (float) price2num(GETPOST('debit', 'alpha'));
 $credit = (float) price2num(GETPOST('credit', 'alpha'));
 
+// Calculations like 1200/1.2 are done by accountancy/js/amountcalculation.js. If one is received here, it must be refused
+// because price2num() ignores the operators and returns a wrong amount.
+$fieldwithcalculation = '';
+if (preg_match('/[*\/()x×]|.[+-]/iu', trim(GETPOST('debit', 'alpha')))) {
+	$fieldwithcalculation = 'AccountingDebit';
+} elseif (preg_match('/[*\/()x×]|.[+-]/iu', trim(GETPOST('credit', 'alpha')))) {
+	$fieldwithcalculation = 'AccountingCredit';
+}
+
 $save = GETPOST('save', 'alpha');
 if (!empty($save)) {
 	$action = 'add';
@@ -138,6 +147,11 @@ if (empty($reshook)) {
 	}
 
 	if ($action == "confirm_update" && $permissiontoadd) {
+		if ($fieldwithcalculation) {
+			$error++;
+			setEventMessages($langs->trans('ErrorFieldFormat', $langs->transnoentitiesnoconv($fieldwithcalculation)), null, 'errors');
+			$action = 'update';
+		}
 		if (((float) $debit != 0.0) && ((float) $credit != 0.0)) {
 			$error++;
 			setEventMessages($langs->trans('ErrorDebitCredit'), null, 'errors');
@@ -192,6 +206,11 @@ if (empty($reshook)) {
 			}
 		}
 	} elseif ($action == "add" && $permissiontoadd) {
+		if ($fieldwithcalculation) {
+			$error++;
+			setEventMessages($langs->trans('ErrorFieldFormat', $langs->transnoentitiesnoconv($fieldwithcalculation)), null, 'errors');
+			$action = '';
+		}
 		if (((float) $debit != 0.0) && ((float) $credit != 0.0)) {
 			$error++;
 			setEventMessages($langs->trans('ErrorDebitCredit'), null, 'errors');
@@ -646,7 +665,7 @@ $formaccounting = new FormAccounting($db);
 $title = $langs->trans("CreateMvts");
 $help_url = 'EN:Module_Double_Entry_Accounting|FR:Module_Comptabilit&eacute;_en_Partie_Double';
 
-llxHeader('', $title, $help_url, '', 0, 0, '', '', '', 'mod-accountancy accountancy-consultation page-card');
+llxHeader('', $title, $help_url, '', 0, 0, array('/accountancy/js/amountcalculation.js'), '', '', 'mod-accountancy accountancy-consultation page-card');
 
 // Confirmation to delete the command
 if ($action == 'delete') {
@@ -1319,8 +1338,8 @@ if ($action == 'create') {
 						print '<br><input type="text" class="maxwidth150" name="subledger_label" id="subledger_label" value="'.(GETPOSTISSET("subledger_label") ? GETPOST("subledger_label", "alpha") : $line->subledger_label).'" placeholder="'.dol_escape_htmltag($langs->trans("SubledgerAccountLabel")).'">';
 						print '</td>';
 						print '<td><input type="text" class="minwidth200" name="label_operation" value="'.(GETPOSTISSET("label_operation") ? GETPOST("label_operation", "alpha") : $line->label_operation).'"></td>';
-						print '<td class="right"><input type="text" class="right width100" name="debit" value="'.(GETPOSTISSET("debit") ? GETPOST("debit", "alpha") : price($line->debit)).'"></td>';
-						print '<td class="right"><input type="text" class="right width100" name="credit" value="'.(GETPOSTISSET("credit") ? GETPOST("credit", "alpha") : price($line->credit)).'"></td>';
+						print '<td class="right"><input type="text" class="right width100 amountcalculation" title="'.dolPrintHTMLForAttribute($langs->trans("AmountCalculationHelp")).'" name="debit" value="'.(GETPOSTISSET("debit") ? GETPOST("debit", "alpha") : price($line->debit)).'"></td>';
+						print '<td class="right"><input type="text" class="right width100 amountcalculation" title="'.dolPrintHTMLForAttribute($langs->trans("AmountCalculationHelp")).'" name="credit" value="'.(GETPOSTISSET("credit") ? GETPOST("credit", "alpha") : price($line->credit)).'"></td>';
 						print '<td>';
 						print '<input type="hidden" name="id" value="'.$line->id.'">'."\n";
 						print '<input type="submit" class="button" name="update" value="'.$langs->trans("Update").'">';
@@ -1338,8 +1357,8 @@ if ($action == 'create') {
 							print '<br><input type="text" class="maxwidth150" name="subledger_label" id="subledger_label" value="" placeholder="' . dol_escape_htmltag($langs->trans("SubledgerAccountLabel")) . '">';
 							print '</td>';
 							print '<td><input type="text" class="minwidth200" name="label_operation" value="' . dol_escape_htmltag($label_operation) . '"/></td>';
-							print '<td class="right"><input type="text" class="right width100" name="debit" value=""/></td>';
-							print '<td class="right"><input type="text" class="right width100" name="credit" value=""/></td>';
+							print '<td class="right"><input type="text" class="right width100 amountcalculation" title="'.dolPrintHTMLForAttribute($langs->trans("AmountCalculationHelp")).'" name="debit" value=""/></td>';
+							print '<td class="right"><input type="text" class="right width100 amountcalculation" title="'.dolPrintHTMLForAttribute($langs->trans("AmountCalculationHelp")).'" name="credit" value=""/></td>';
 							print '<td class="center"><input type="submit" class="button small" name="save" value="' . $langs->trans("Add") . '"></td>';
 							print "</tr>\n";
 						}
@@ -1431,6 +1450,15 @@ if ($action == 'create') {
 }
 
 print dol_get_fiche_end();
+
+// Data used by amountcalculation.js
+$jsparams = array(
+	'decimals' => getDolGlobalInt('MAIN_MAX_DECIMALS_TOT', 2),
+	'decimalseparator' => $langs->transnoentitiesnoconv("SeparatorDecimal"),
+	'thousandseparator' => $langs->transnoentitiesnoconv("SeparatorThousand"),
+	'errormessage' => $langs->transnoentitiesnoconv("ErrorWrongValue")
+);
+print '<script type="application/json" id="amountcalculationparams">'.json_encode($jsparams, JSON_HEX_TAG | JSON_HEX_AMP).'</script>';
 
 // End of page
 llxFooter();

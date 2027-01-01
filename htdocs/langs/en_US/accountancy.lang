@@ -279,6 +279,7 @@ NewAccountingMvt=New transaction
 NumMvts=Numero of transaction
 ListeMvts=List of movements
 ErrorDebitCredit=Debit and Credit cannot have a value at the same time
+AmountCalculationHelp=You can enter an amount or a calculation, for example 1200/1.2
 AddCompteFromBK=Add accounting accounts to the group
 ReportThirdParty=List third-party account
 DescThirdPartyReport=Consult here the list of third-party customers and vendors and their accounting accounts
