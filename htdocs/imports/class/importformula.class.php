@@ -93,11 +93,12 @@ class ImportFormula
 	private function addColumn($letters)
 	{
 		$letters = strtoupper($letters);
-		if (strlen($letters) > 4) {
+		$length = strlen($letters);
+		if ($length > 4) {
 			throw new InvalidArgumentException('ImportInvalidFormulaColumn');
 		}
 		$position = 0;
-		for ($i = 0; $i < strlen($letters); $i++) {
+		for ($i = 0; $i < $length; $i++) {
 			$position = $position * 26 + ord($letters[$i]) - ord('A') + 1;
 		}
 		$name = 'column'.$letters;
