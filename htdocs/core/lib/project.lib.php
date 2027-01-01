@@ -1253,6 +1253,22 @@ function projectLinesa(&$inc, $parent, &$lines, &$level, $var, $showproject, &$t
 
 
 /**
+ * Check if a user may assign a task from the daily, weekly or monthly time entry views.
+ *
+ * @param	User	$user	User doing the assignment
+ * @return	bool			True if assignment is allowed
+ */
+function projectCanAssignTaskFromTimeEntry($user)
+{
+	if (!getDolGlobalString('PROJECT_RESTRICT_TASK_ASSIGNMENT_FROM_TIME_ENTRY')) {
+		return true;
+	}
+
+	return (bool) $user->hasRight('projet', 'creer');
+}
+
+
+/**
  * Output a task line into a pertime input mode
  *
  * @param	int 	   	$inc					Line number (start to 0, then increased by recursive call)
@@ -1857,12 +1873,16 @@ function projectLinesPerDay(&$inc, $parent, $fuser, $lines, &$level, &$projectsr
 				if ((!$lines[$i]->public) && $disabledproject) {
 					print $form->textwithpicto('', $langs->trans("UserIsNotContactOfProject"));
 				} elseif ($disabledtask) {
-					$titleassigntask = $langs->trans("AssignTaskToMe");
-					if ($fuser->id != $user->id) {
-						$titleassigntask = $langs->trans("AssignTaskToUser", '...');
-					}
+					if (projectCanAssignTaskFromTimeEntry($user)) {
+						$titleassigntask = $langs->trans("AssignTaskToMe");
+						if ($fuser->id != $user->id) {
+							$titleassigntask = $langs->trans("AssignTaskToUser", '...');
+						}
 
-					print $form->textwithpicto('', $langs->trans("TaskIsNotAssignedToUser", $titleassigntask));
+						print $form->textwithpicto('', $langs->trans("TaskIsNotAssignedToUser", $titleassigntask));
+					} else {
+						print $form->textwithpicto('', $langs->trans("TaskIsNotAssignedToUserAskProjectManager"));
+					}
 				}
 				print '</td>';
 
@@ -2271,12 +2291,16 @@ function projectLinesPerWeek(&$inc, $firstdaytoshow, $fuser, $parent, $lines, &$
 				if ((!$lines[$i]->public) && $disabledproject) {
 					print $form->textwithpicto('', $langs->trans("UserIsNotContactOfProject"));
 				} elseif ($disabledtask) {
-					$titleassigntask = $langs->trans("AssignTaskToMe");
-					if ($fuser->id != $user->id) {
-						$titleassigntask = $langs->trans("AssignTaskToUser", '...');
-					}
+					if (projectCanAssignTaskFromTimeEntry($user)) {
+						$titleassigntask = $langs->trans("AssignTaskToMe");
+						if ($fuser->id != $user->id) {
+							$titleassigntask = $langs->trans("AssignTaskToUser", '...');
+						}
 
-					print $form->textwithpicto('', $langs->trans("TaskIsNotAssignedToUser", $titleassigntask));
+						print $form->textwithpicto('', $langs->trans("TaskIsNotAssignedToUser", $titleassigntask));
+					} else {
+						print $form->textwithpicto('', $langs->trans("TaskIsNotAssignedToUserAskProjectManager"));
+					}
 				}
 				print '</td>';
 
@@ -2618,12 +2642,16 @@ function projectLinesPerMonth(&$inc, $firstdaytoshow, $fuser, $parent, $lines, &
 				if ((!$lines[$i]->public) && $disabledproject) {
 					print $form->textwithpicto('', $langs->trans("UserIsNotContactOfProject"));
 				} elseif ($disabledtask) {
-					$titleassigntask = $langs->trans("AssignTaskToMe");
-					if ($fuser->id != $user->id) {
-						$titleassigntask = $langs->trans("AssignTaskToUser", '...');
-					}
+					if (projectCanAssignTaskFromTimeEntry($user)) {
+						$titleassigntask = $langs->trans("AssignTaskToMe");
+						if ($fuser->id != $user->id) {
+							$titleassigntask = $langs->trans("AssignTaskToUser", '...');
+						}
 
-					print $form->textwithpicto('', $langs->trans("TaskIsNotAssignedToUser", $titleassigntask));
+						print $form->textwithpicto('', $langs->trans("TaskIsNotAssignedToUser", $titleassigntask));
+					} else {
+						print $form->textwithpicto('', $langs->trans("TaskIsNotAssignedToUserAskProjectManager"));
+					}
 				}
 				print '</td>';
 

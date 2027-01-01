@@ -548,6 +548,16 @@ ajax_constantonoff($key),
 '</td>',
 '</tr>';
 
+$key = 'PROJECT_RESTRICT_TASK_ASSIGNMENT_FROM_TIME_ENTRY';
+echo '<tr class="oddeven">',
+'<td class="left">',
+$form->textwithpicto($langs->transnoentities($key), $langs->transnoentities($key . '_help')),
+'</td>',
+'<td class="right">',
+ajax_constantonoff($key),
+'</td>',
+'</tr>';
+
 print '<tr class="oddeven">';
 print '<td>'.$langs->trans("TimesheetPreventAfterFollowingMonths").'</td>';
 print '<td class="right">';
