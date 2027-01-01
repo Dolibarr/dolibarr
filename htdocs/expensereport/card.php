@@ -411,6 +411,46 @@ if (empty($reshook)) {
 		}
 	}
 
+	// Update only the period (start and end dates) of an approved expense report
+	if ($action == 'updateperiod' && $permissiontoadd && $object->id > 0) {
+		if ($object->status != ExpenseReport::STATUS_APPROVED) {
+			setEventMessages($langs->trans("StatusOfRefMustBe", $object->ref, $object->LibStatut(ExpenseReport::STATUS_APPROVED, 0)), null, 'errors');
+			$action = '';
+		} else {
+			$object->oldcopy = dol_clone($object, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty
+
+			if (empty($date_start)) {
+				setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("DateStart")), null, 'errors');
+				$error++;
+			}
+			if (empty($date_end)) {
+				setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("DateEnd")), null, 'errors');
+				$error++;
+			}
+			if (!empty($date_start) && !empty($date_end) && $date_start > $date_end) {
+				$langs->load("errors");
+				setEventMessages($langs->trans("ErrorIncoherentDates"), null, 'errors');
+				$error++;
+			}
+
+			if ($error) {
+				$action = 'editperiod';
+			} else {
+				$object->date_debut = $date_start;
+				$object->date_fin = $date_end;
+
+				$result = $object->update($user);
+				if ($result > 0) {
+					header("Location: ".$_SERVER["PHP_SELF"]."?id=".GETPOSTINT('id'));
+					exit;
+				} else {
+					setEventMessages($object->error, $object->errors, 'errors');
+					$action = 'editperiod';
+				}
+			}
+		}
+	}
+
 	if ($action == 'update_extras' && $permissiontoeditextra) {
 		$object->oldcopy = dol_clone($object, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty
 
@@ -1890,10 +1930,33 @@ if ($action == 'create') {
 			print '</td></tr>';
 
 			// Period
+			$caneditperiod = ($object->status == ExpenseReport::STATUS_APPROVED && $permissiontoadd);
 			print '<tr>';
-			print '<td class="titlefield">'.$langs->trans("Period").'</td>';
+			print '<td class="titlefield">';
+			print '<table class="centpercent nobordernopadding"><tr><td class="nowrap">';
+			print $langs->trans("Period");
+			print '</td>';
+			if ($caneditperiod && $action != 'editperiod') {
+				print '<td class="right"><a class="editfielda reposition" href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&action=editperiod&token='.newToken().'">'.img_edit($langs->trans("Edit"), 1).'</a></td>';
+			}
+			print '</tr></table>';
+			print '</td>';
 			print '<td>';
-			print get_date_range($object->date_debut, $object->date_fin, 'day', $langs, 0);
+			if ($action == 'editperiod' && $caneditperiod) {
+				print '<form method="POST" action="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'" name="editperiod">';
+				print '<input type="hidden" name="token" value="'.newToken().'">';
+				print '<input type="hidden" name="action" value="updateperiod">';
+				print '<input type="hidden" name="id" value="'.$object->id.'">';
+				print $form->selectDate($object->date_debut, 'date_debut', 0, 0, 0, '', 1, 0);
+				print ' &nbsp; '.$langs->trans("To").' &nbsp; ';
+				print $form->selectDate($object->date_fin, 'date_fin', 0, 0, 0, '', 1, 0);
+				print '<div class="center inline-block">';
+				print $form->buttonsSaveCancel('Save', 'Cancel', array(), true, 'small smallpaddingimp');
+				print '</div>';
+				print '</form>';
+			} else {
+				print get_date_range($object->date_debut, $object->date_fin, 'day', $langs, 0);
+			}
 			print '</td>';
 			print '</tr>';
 			if (getDolGlobalString('EXPENSEREPORT_ASK_PAYMENTMODE_ON_CREATION')) {
@@ -2870,7 +2933,7 @@ if ($action == 'create') {
 
 print '<div class="tabsAction">';
 
-if ($action != 'create' && $action != 'edit' && $action != 'editline') {
+if ($action != 'create' && $action != 'edit' && $action != 'editline' && $action != 'editperiod') {
 	$object = new ExpenseReport($db);
 	$object->fetch($id, $ref);
 
