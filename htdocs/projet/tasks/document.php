@@ -171,7 +171,7 @@ if ($object->id > 0 && $upload_dir !== null) {
 
 		$morehtmlref = '<div class="refidno">';
 		// Title
-		$morehtmlref .= '<span class="banner-object-name-alias">'.$projectstatic->title.'</span>';
+		$morehtmlref .= '<span class="banner-object-name-alias">'.dolPrintLabel($projectstatic->title).'</span>';
 		// Thirdparty
 		if (isset($projectstatic->thirdparty->id) && $projectstatic->thirdparty->id > 0) {
 			$morehtmlref .= '<br>'.$projectstatic->thirdparty->getNomUrl(1, 'project');

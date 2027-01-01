@@ -10087,7 +10087,7 @@ abstract class CommonObject
 			if (!empty($value) && preg_match('/^text/', (string) $type) && !preg_match('/search_/', $keyprefix) && !empty($param['options'])) {
 				$value = str_replace(',', "\n", $value);
 			}
-			$value = dol_htmlentitiesbr((string) $value);
+			$value = preg_match('/^varchar/', (string) $type) ? dol_escape_htmltag((string) $value) : dolPrintHTML((string) $value);
 		}
 
 		//print $type.'-'.$size.'-'.$value;
@@ -11516,6 +11516,17 @@ abstract class CommonObject
 		 }*/
 
 		completeFileArrayWithDatabaseInfo($filearray, $relativedir, $this);
+		// External users: pictures of private ticket messages are not shown
+		if (!empty($user->socid) && !empty($filearray) && dolGetTicketRelativePath($dir) !== null) {
+			$tmphidden = dolGetTicketHiddenFiles($dir);
+			foreach ($filearray as $tmpkey => $tmpfile) {
+				if (dolIsTicketFileHidden($tmpfile['name'], $tmphidden)) {
+					unset($filearray[$tmpkey]);
+				}
+			}
+			$filearray = array_values($filearray);
+		}
+
 		'@phan-var-force array<array{name:string,path:string,level1name:string,relativename:string,fullname:string,date:string,size:int,perm:int,type:string,position_name:string,cover:string,keywords:string,acl:string,rowid:int,label:string,share:string}> $filearray';
 
 		$useLinkPathPhoto = false;

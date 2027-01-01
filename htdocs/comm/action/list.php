@@ -269,6 +269,14 @@ if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x'
 	$usergroup = '';
 	$toselect = array();
 	$search_array_options = array();
+
+	// Set again the limits that come from the user permissions and not from the search form
+	if ($user->socid) {
+		$socid = $user->socid;
+	}
+	if (!$user->hasRight('agenda', 'allactions', 'read')) {
+		$filtert = (string) $user->id;
+	}
 }
 
 if (empty($reshook) && !empty($massaction)) {
@@ -514,6 +522,9 @@ $reshook = $hookmanager->executeHooks('printFieldListFrom', $parameters, $object
 $sql .= $hookmanager->resPrint;
 
 $sql .= " WHERE a.entity IN (".getEntity('agenda').")";	// bookcal is a "virtual view" of agenda
+if (!empty($user->socid)) {	// Private ticket messages must not be visible to external users
+	$sql .= " AND (a.code IS NULL OR a.code NOT LIKE 'TICKET_MSG_PRIVATE%')";
+}
 // Condition on actioncode
 if (!empty($actioncode)) {
 	if (!getDolGlobalString('AGENDA_USE_EVENT_TYPE')) {
@@ -565,7 +576,7 @@ if ($pid) {
 
 // If the internal user must only see his customers, force searching by him
 $search_sale = 0;
-if (isModEnabled("societe") && !$user->hasRight('societe', 'client', 'voir')) {
+if (isModEnabled("societe") && empty($user->socid) && !$user->hasRight('societe', 'client', 'voir')) {
 	$search_sale = $user->id;
 }
 // Search on sale representative

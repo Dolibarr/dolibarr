@@ -518,7 +518,7 @@ function societe_prepare_head(Societe $object, $subtabs = '')
 		$nbEvent = 0;
 		// Enable caching of thirdparty count actioncomm
 		require_once DOL_DOCUMENT_ROOT . '/core/lib/memory.lib.php';
-		$cachekey = 'count_events_thirdparty_' . $object->id;
+		$cachekey = 'count_events_thirdparty_' . (empty($user->socid) ? '' : 'ext' . ((int) $user->socid) . '_') . $object->id;
 		$dataretrieved = dol_getcache($cachekey);
 		if (!is_null($dataretrieved)) {
 			$nbEvent = $dataretrieved;
@@ -527,6 +527,7 @@ function societe_prepare_head(Societe $object, $subtabs = '')
 			$sql .= " FROM " . MAIN_DB_PREFIX . "actioncomm";
 			$sql .= " WHERE fk_soc = " . ((int) $object->id);
 			$sql .= " AND entity IN (" . getEntity('agenda') . ")";
+			$sql .= getSqlFilterEventsOfExternalUser($user);	// External users: only events they can see
 			$resql = $db->query($sql);
 			if ($resql) {
 				$obj = $db->fetch_object($resql);
@@ -2232,6 +2233,7 @@ function show_actions_done($conf, $langs, $db, $filterobj, $objcon = null, $nopr
 			}
 		}
 
+		$sql .= getSqlFilterEventsOfExternalUser($user, 'a.');	// External users: no event of tickets of other third parties
 		if (!empty($tms_start) && !empty($tms_end)) {
 			$sql .= " AND ((a.datep BETWEEN '" . $db->idate($tms_start) . "' AND '" . $db->idate($tms_end) . "') OR (a.datep2 BETWEEN '" . $db->idate($tms_start) . "' AND '" . $db->idate($tms_end) . "'))";
 		} elseif (empty($tms_start) && !empty($tms_end)) {

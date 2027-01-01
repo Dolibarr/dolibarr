@@ -218,6 +218,14 @@ if (!GETPOST('confirmmassaction', 'alpha') && $massaction != 'presend' && $massa
 	$massaction = '';
 }
 
+// External users: only the mass actions offered by the list (a merged PDF could include private files)
+if ($user->socid > 0 && !in_array($massaction, array('', 'presendonclose', 'close', 'reopen', 'predelete', 'delete'))) {
+	$massaction = '';
+}
+if ($user->socid > 0 && !in_array($action, array('', 'list', 'delete'))) {
+	$action = 'list';
+}
+
 $parameters = array('arrayfields' => &$arrayfields);
 if ($socid > 0) {
 	$parameters['socid'] = $socid;
@@ -642,7 +650,7 @@ if ($projectid > 0 || $project_ref) {
 
 		$morehtmlref = '<div class="refidno">';
 		// Title
-		$morehtmlref .= $object->title;
+		$morehtmlref .= dolPrintLabel($object->title);
 		// Thirdparty
 		if (!empty($object->thirdparty->id) && $object->thirdparty->id > 0) {
 			$morehtmlref .= '<br>'.$object->thirdparty->getNomUrl(1, 'project');

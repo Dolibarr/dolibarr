@@ -2276,13 +2276,13 @@ class Form
 						if (($obj->fournisseur) && (!empty($obj->code_fournisseur)) && $showcode != 'customer') {
 							$label .= $obj->code_fournisseur . ' - ';
 						}
-						$label .= ' ' . $obj->name;
+						$label .= ' ' . dol_string_nohtmltag($obj->name);
 					} else {
-						$label = $obj->name;
+						$label = dol_string_nohtmltag($obj->name);
 					}
 
 					if (!empty($obj->name_alias)) {
-						$label .= ' (' . $obj->name_alias . ')';
+						$label .= ' (' . dol_string_nohtmltag($obj->name_alias) . ')';
 					}
 
 					// Show the name of the member already linked to this thirdparty, so a bad link can be spotted
@@ -9619,7 +9619,7 @@ class Form
 	 */
 	public function selectTicketsList($selected = '', $htmlname = 'ticketid', $filtertype = '', $limit = 20, $filterkey = '', $status = 1, $outputmode = 0, $showempty = '1', $forcecombo = 0, $morecss = '')
 	{
-		global $langs;
+		global $langs, $user;
 
 		$out = '';
 		$outarray = array();
@@ -9630,6 +9630,10 @@ class Form
 		$sql .= $this->db->sanitize($selectFields, 0, 0, 1);
 		$sql .= " FROM " . $this->db->prefix() . "ticket as p";
 		$sql .= ' WHERE p.entity IN (' . getEntity('ticket') . ')';
+		// External users: only tickets of their third party
+		if (!empty($user->socid)) {
+			$sql .= " AND p.fk_soc = ".((int) $user->socid);
+		}
 
 		// Add criteria on ref/label
 		if ($filterkey != '') {
@@ -11212,7 +11216,7 @@ class Form
 					$tmplabelhtml = ($translate ? $langs->trans($tmplabelhtml) : $tmplabelhtml);
 					$tmplabelhtml = ($key_in_label ? $tmpkey . ' - ' . $tmplabelhtml : $tmplabelhtml);
 
-					$out .= '<option value="' . $tmpkey . '"';
+					$out .= '<option value="' . dol_escape_htmltag((string) $tmpkey) . '"';
 					if (is_array($selected) && !empty($selected) && in_array((string) $tmpkey, $selected) && ((string) $tmpkey != '')) {
 						$out .= ' selected';
 					}
