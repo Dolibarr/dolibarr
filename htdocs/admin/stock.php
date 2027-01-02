@@ -242,6 +242,7 @@ $formproduct = new FormProduct($db);
 
 
 $disableStockCalculateOn = array();
+$infoMessages = array();
 if (getDolGlobalInt('PRODUIT_SOUSPRODUITS')) {
 	// If option virtual stock is enabled, we disable some mode for inc/dec stock change
 	// Why this ? As i don't see why, i comment this code by a hidden option
@@ -254,7 +255,7 @@ if (getDolGlobalInt('PRODUIT_SOUSPRODUITS')) {
 		$disableStockCalculateOn[] = 'SUPPLIER_BILL';
 		$disableStockCalculateOn[] = 'SUPPLIER_VALIDATE_ORDER';
 
-		print info_admin($langs->trans('WhenProductVirtualOnOptionAreForced'));
+		$infoMessages[] = $langs->trans('WhenProductVirtualOnOptionAreForced');
 	}
 }
 $forcedByProductBatch = array(); // Options forced off by the Lot/Serial module, so we can explain it on each row
@@ -279,11 +280,16 @@ if (isModEnabled('productbatch')) {
 		// STOCK_CALCULATE_ON_RECEPTION_CLOSE
 		$incmode = $langs->trans('StockOnReceptionOnClosing');
 	} */
-	print info_admin($langs->transnoentitiesnoconv("WhenProductBatchModuleOnOptionAreForced", $descmode, $incmode));
+	$infoMessages[] = $langs->transnoentitiesnoconv("WhenProductBatchModuleOnOptionAreForced", $descmode, $incmode);
 }
 
 
-print info_admin($langs->trans("IfYouUsePointOfSaleCheckModule"));
+$infoMessages[] = $langs->trans("IfYouUsePointOfSaleCheckModule");
+$infoContent = array();
+foreach ($infoMessages as $infoMessage) {
+	$infoContent[] = info_admin($infoMessage, 0, 1);
+}
+print '<div class="wordbreak info info_admin hideonsmartphone">'.implode('<br><br>', $infoContent).'</div>';
 print '<br>';
 
 
