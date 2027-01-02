@@ -156,6 +156,11 @@ class FactureLigne extends CommonInvoiceLine
 	public $origin_id;
 
 	/**
+	 * @var ?ExpeditionLineBatch[]	Lots/serials of the linked shipments, not stored: set only by PDF models to show them below the line description (option INVOICE_INCLUDE_DETAILS_OF_LOTS_SERIALS)
+	 */
+	public $detail_batch;
+
+	/**
 	 * @var int		Id in table llx_accounting_bookeeping to know accounting account for product line
 	 */
 	public $fk_code_ventilation = 0;

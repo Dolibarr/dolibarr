@@ -412,6 +412,7 @@ function getListOfHiddenConf()
 				'INVOICE_DISABLE_DEPOSIT' => ['added_in' => '5.0'],
 				'INVOICE_DISABLE_REPLACEMENT' => ['type' => 'int', 'example' => '1', 'added_in' => '5.0'],
 				'INVOICE_DISALLOW_REOPEN' => ['added_in' => '14.0'],
+				'INVOICE_INCLUDE_DETAILS_OF_LOTS_SERIALS' => ['added_in' => '26.0', 'tags' => ['pdf']],
 				'INVOICE_KEEP_DISCOUNT_LINES_AS_IN_ORIGIN' => ['added_in' => '10.0'],
 				'INVOICE_MAX_FUTURE_DELAY' => ['type' => 'int', 'example' => '86400', 'added_in' => '14.0'],
 				'INVOICE_POINTOFTAX_DATE' => ['added_in' => '4.0'],
