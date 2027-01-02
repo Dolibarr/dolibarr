@@ -849,6 +849,10 @@ class Interventions extends DolibarrApi
 	 */
 	public function putLine($id, $lineid, $request_data)
 	{
+		if (!DolibarrApiAccess::$user->hasRight('ficheinter', 'creer')) {
+			throw new RestException(403);
+		}
+
 		$result = $this->fichinter->fetch($id);
 		if (!$result) {
 			throw new RestException(404, 'Intervention not found');
