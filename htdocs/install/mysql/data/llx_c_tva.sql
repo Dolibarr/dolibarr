@@ -176,7 +176,8 @@ insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (1
 
 -- ICELAND (id country=116)
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (116,   '0','0','VAT rate 0',1,__ENTITY__);
-insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (116,'25.5','0','VAT rate - standard',1,__ENTITY__);
+insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (116,'25.5','0','VAT rate - standard (old)',1,__ENTITY__);
+insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (116,'24','0','VAT rate - standard',1,__ENTITY__);
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (116,   '7','0','VAT rate - reduced',1,__ENTITY__);
 
 -- INDIA (id country=117)
@@ -212,6 +213,7 @@ insert into llx_c_tva(fk_pays,taux,recuperableonly,localtax1,localtax1_type,loca
 -- JAPAN (id country=123)
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (123, '0','0','VAT rate 0',1,__ENTITY__);
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (123, '5','0','VAT rate 5',1,__ENTITY__);
+insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (123, '10','0','VAT rate 10',1,__ENTITY__);
 
 -- LUXEMBOURG (id country=140)
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (140,  '0','0','VAT rate 0', 1,__ENTITY__);
@@ -264,7 +266,8 @@ insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (1
 
 -- NIGERIA (id country=169)
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (169,   '0','0','VAT rate 0', 1,__ENTITY__);
-insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (169,   '5','0','VAT rate - standard', 1,__ENTITY__);
+insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (169,   '5','0','VAT rate - standard (old)', 1,__ENTITY__);
+insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (169,   '7.5','0','VAT rate - standard', 1,__ENTITY__);
 
 -- NORWAY (id country=173)
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (173,   '0','0','VAT rate 0', 1,__ENTITY__);
@@ -300,6 +303,7 @@ insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (1
 -- SAUDI ARABIA (id country=26)
 INSERT INTO llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) VALUES (26,   '0', '0', 'VAT rate 0', 1,__ENTITY__);
 INSERT INTO llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) VALUES (26,   '5', '0', 'VAT rate 5', 1,__ENTITY__);
+INSERT INTO llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) VALUES (26,   '15', '0', 'VAT rate 15', 1,__ENTITY__);
 
 -- SAN SALVADOR (id country=86)
 INSERT INTO llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) VALUES (86,  '0', '0', 'SIN IVA', 1,__ENTITY__);
@@ -313,7 +317,8 @@ insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (2
 -- SLOVAKIA (id country=201)
 INSERT INTO llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) VALUES (201,  '0', '0', 'VAT rate 0', 1,__ENTITY__);
 INSERT INTO llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) VALUES (201, '10', '0', 'VAT rate - reduced', 1,__ENTITY__);
-INSERT INTO llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) VALUES (201, '20', '0', 'VAT rate - standard', 1,__ENTITY__);
+INSERT INTO llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) VALUES (201, '20', '0', 'VAT rate - standard (old)', 1,__ENTITY__);
+INSERT INTO llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) VALUES (201, '23', '0', 'VAT rate - standard', 1,__ENTITY__);
 
 -- SLOVENIA (id country=202)
 INSERT INTO llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) VALUES (202,  '0', '0', 'VAT rate 0', 1,__ENTITY__);
@@ -354,6 +359,7 @@ insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (2
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (10,    '0','0','VAT rate 0',1,__ENTITY__);
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (10,   '12','0','VAT 12%',1,__ENTITY__);
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (10,   '18','0','VAT 18%',1,__ENTITY__);
+insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (10,   '19','0','VAT 19%',1,__ENTITY__);
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (10,  '7.5','0','VAT 6% Majoré à 25% (7.5%)',1,__ENTITY__);
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (10,   '15','0','VAT 12% Majoré à 25% (15%)',1,__ENTITY__);
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (10, '22.5','0','VAT 18% Majoré à 25% (22.5%)',1,__ENTITY__);
@@ -388,6 +394,7 @@ insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (2
 -- MAURITANIA (id country=151)
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (151,  '0','0','VAT rate 0',1,__ENTITY__);
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (151, '14','0','VAT rate 14',1,__ENTITY__);
+insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (151, '16','0','VAT rate 16',1,__ENTITY__);
 
 -- MAURITIUS (id country=152)
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (152,  '0','0','VAT rate 0',1,__ENTITY__);
@@ -396,6 +403,7 @@ insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (1
 -- HONDURAS (id country=114)
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (114,     '0','0','No ISV',1,__ENTITY__);
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (114,    '12','0','ISV 12%',1,__ENTITY__);
+insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (114,    '15','0','ISV 15%',1,__ENTITY__);
 
 -- MEXIQUE (id country=154)
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (154,     '0','0','No VAT',1,__ENTITY__);
@@ -405,11 +413,13 @@ insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (1
 -- BARBADOS (id country=46)
 INSERT INTO llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) VALUES (46,     '0','0','No VAT',1,__ENTITY__);
 INSERT INTO llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) VALUES (46,    '15','0','VAT 15%',1,__ENTITY__);
+INSERT INTO llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) VALUES (46,    '17.5','0','VAT 17.5%',1,__ENTITY__);
 INSERT INTO llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) VALUES (46,   '7.5','0','VAT 7.5%',1,__ENTITY__);
 
 -- VENEZUELA (id country=232)
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (232,     '0','0','No VAT',1,__ENTITY__);
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (232,    '12','0','VAT 12%',1,__ENTITY__);
+insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (232,    '16','0','VAT 16%',1,__ENTITY__);
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (232,     '8','0','VAT 8%',1,__ENTITY__);
 
 -- VIETNAM (id country=233)
@@ -428,3 +438,4 @@ insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (2
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (221,    '1','0','VAT 1%',1,__ENTITY__);
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (221,    '8','0','VAT 8%',1,__ENTITY__);
 insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (221,    '18','0','VAT 18%',1,__ENTITY__);
+insert into llx_c_tva(fk_pays,taux,recuperableonly,note,active,entity) values (221,    '20','0','VAT 20%',1,__ENTITY__);

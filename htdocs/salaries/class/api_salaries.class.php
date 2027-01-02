@@ -206,6 +206,9 @@ class Salaries extends DolibarrApi
 			$salary->$field = $this->_checkValForAPI($field, $value, $salary);
 		}
 
+		// Check that the salary is inside the scope allowed to the current user
+		$this->_checkAccessToSalary($salary);
+
 		if ($salary->create(DolibarrApiAccess::$user) < 0) {
 			throw new RestException(500, 'Error creating salary', array_merge(array($salary->error), $salary->errors));
 		}

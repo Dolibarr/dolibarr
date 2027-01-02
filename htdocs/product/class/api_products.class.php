@@ -1523,9 +1523,11 @@ class Products extends DolibarrApi
 		}
 
 		$prodattr = new ProductAttribute($this->db);
-		$prodattr->label = $label;
-		$prodattr->ref = $ref;
-		$prodattr->ref_ext = $ref_ext;
+		// Sanitize the values like the web form and like putAttributes() does, so a script-capable label
+		// can't be stored and executed later into the variant-attribute pages (stored XSS).
+		$prodattr->label = $this->_checkValForAPI('label', $label, $prodattr);
+		$prodattr->ref = $this->_checkValForAPI('ref', $ref, $prodattr);
+		$prodattr->ref_ext = $this->_checkValForAPI('ref_ext', $ref_ext, $prodattr);
 
 		$resid = $prodattr->create(DolibarrApiAccess::$user);
 		if ($resid <= 0) {
@@ -1865,8 +1867,10 @@ class Products extends DolibarrApi
 
 		$objectval = new ProductAttributeValue($this->db);
 		$objectval->fk_product_attribute = ((int) $id);
-		$objectval->ref = $ref;
-		$objectval->value = $value;
+		// Sanitize the values like putAttributeValue() does, so a script-capable value
+		// can't be stored and executed later into the variant pages (stored XSS).
+		$objectval->ref = $this->_checkValForAPI('ref', $ref, $objectval);
+		$objectval->value = $this->_checkValForAPI('value', $value, $objectval);
 
 		if ($objectval->create(DolibarrApiAccess::$user) > 0) {
 			return $objectval->id;
@@ -2290,12 +2294,16 @@ class Products extends DolibarrApi
 			throw new RestException(403);
 		}
 
-		if (!DolibarrApi::_checkAccessToResource('product', $id)) {
+		$product_model = new Product($this->db);
+		$result = $product_model->fetch($id);
+		if (!$result) {
+			throw new RestException(404, 'Product not found');
+		}
+
+		if (!DolibarrApi::_checkAccessToResource('product', $product_model->id)) {
 			throw new RestException(403, 'Access not allowed for login ' . DolibarrApiAccess::$user->login);
 		}
 
-		$product_model = new Product($this->db);
-		$product_model->fetch($id);
 		$product_model->load_stock();
 
 		$stockData = $this->_cleanObjectDatas($product_model)->stock_warehouse;

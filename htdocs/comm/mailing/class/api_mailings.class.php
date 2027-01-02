@@ -166,6 +166,14 @@ class Mailings extends DolibarrApi
 		$sql .= ' WHERE t.entity IN ('.getEntity('mailing').')';
 		if ($fk_projects) {
 			$sql .= " AND t.fk_project IN (".$this->db->sanitize($fk_projects).")";
+		}
+		// If the internal user has no permission to see all projects, we exclude mailings
+		// linked to a project he is not allowed to see (public projects and projects he is contact of are allowed)
+		if (!DolibarrApiAccess::$user->hasRight('projet', 'all', 'lire')) {
+			require_once DOL_DOCUMENT_ROOT.'/projet/class/project.class.php';
+			$project_static = new Project($this->db);
+			$projectsListId = $project_static->getProjectsAuthorizedForUser(DolibarrApiAccess::$user, 0, 1);
+			$sql .= " AND (t.fk_project IS NULL OR t.fk_project = 0 OR t.fk_project IN (".$this->db->sanitize($projectsListId)."))";
 		}		// Add sql filters
 		if ($sqlfilters) {
 			$errormessage = '';
