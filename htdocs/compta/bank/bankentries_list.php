@@ -2090,6 +2090,13 @@ if ($resql) {
 				}
 				saveChecked();
 			});
+			$("form[name=search_form] input[name^=search_]").on("keydown", function(e) {
+				if (e.key === "Enter") {
+					// ENTER in a filter must search, not use the first submit button of the form (Reconcile)
+					e.preventDefault();
+					$("form[name=search_form] button[name=button_search_x]").first().click();
+				}
+			});
 			$("input[name=confirm_reconcile]").on("click", function() {
 				// Lines being reconciled will no longer be listed, so forget them
 				$("input.checkforselect:checked").each(function() { delete checked[this.value]; });
