@@ -54,6 +54,7 @@
  * @var ?string		$customreportobjecttype	Object type preselected when page is shown as a tab of another page
  */
 '
+@phan-var-force ?CommonObject $object
 @phan-var-force ?int[] $toselect
 @phan-var-force ?string $customreportobjecttype
 ';
