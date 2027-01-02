@@ -257,9 +257,11 @@ if (getDolGlobalInt('PRODUIT_SOUSPRODUITS')) {
 		print info_admin($langs->trans('WhenProductVirtualOnOptionAreForced'));
 	}
 }
+$forcedByProductBatch = array(); // Options forced off by the Lot/Serial module, so we can explain it on each row
 if (isModEnabled('productbatch')) {
 	// If module lot/serial enabled, we disable some mode for inc/dec stock change
 	$langs->load("productbatch");
+	$forcedByProductBatch = array('BILL', 'VALIDATE_ORDER', 'SUPPLIER_BILL', 'SUPPLIER_VALIDATE_ORDER');
 	$disableStockCalculateOn[] = 'BILL';
 	$disableStockCalculateOn[] = 'VALIDATE_ORDER';
 	// STOCK_CALCULATE_ON_SHIPMENT is ok so not disable
@@ -308,6 +310,10 @@ if (isModEnabled('invoice')) {
 	if ($conf->use_javascript_ajax) {
 		if (in_array('BILL', $disableStockCalculateOn)) {
 			print img_picto($langs->trans("Disabled"), 'off', 'class="opacitymedium"');
+			if (in_array('BILL', $forcedByProductBatch)) {
+				// Explain why the option is forced off and show the value saved into database (#42915)
+				print ' <span class="opacitymedium">'.$langs->trans("StockOptionForcedByModuleBatch", yn(getDolGlobalString('STOCK_CALCULATE_ON_BILL'))).'</span>';
+			}
 		} else {
 			print ajax_constantonoff('STOCK_CALCULATE_ON_BILL', array(), null, 0, 0, 0, 2, 1, 0, '', '', 'reposition');
 		}
@@ -330,6 +336,10 @@ if (isModEnabled('order')) {
 	if ($conf->use_javascript_ajax) {
 		if (in_array('VALIDATE_ORDER', $disableStockCalculateOn)) {
 			print img_picto($langs->trans("Disabled"), 'off', 'class="opacitymedium"');
+			if (in_array('VALIDATE_ORDER', $forcedByProductBatch)) {
+				// Explain why the option is forced off and show the value saved into database (#42915)
+				print ' <span class="opacitymedium">'.$langs->trans("StockOptionForcedByModuleBatch", yn(getDolGlobalString('STOCK_CALCULATE_ON_VALIDATE_ORDER'))).'</span>';
+			}
 		} else {
 			print ajax_constantonoff('STOCK_CALCULATE_ON_VALIDATE_ORDER', array(), null, 0, 0, 0, 2, 1, 0, '', '', 'reposition');
 		}
@@ -413,6 +423,10 @@ if (isModEnabled("supplier_order") || isModEnabled("supplier_invoice")) {
 	if ($conf->use_javascript_ajax) {
 		if (in_array('SUPPLIER_BILL', $disableStockCalculateOn)) {
 			print img_picto($langs->trans("Disabled"), 'off', 'class="opacitymedium"');
+			if (in_array('SUPPLIER_BILL', $forcedByProductBatch)) {
+				// Explain why the option is forced off and show the value saved into database (#42915)
+				print ' <span class="opacitymedium">'.$langs->trans("StockOptionForcedByModuleBatch", yn(getDolGlobalString('STOCK_CALCULATE_ON_SUPPLIER_BILL'))).'</span>';
+			}
 		} else {
 			print ajax_constantonoff('STOCK_CALCULATE_ON_SUPPLIER_BILL', array(), null, 0, 0, 0, 2, 1, 0, '', '', 'reposition');
 		}
@@ -435,6 +449,10 @@ if (isModEnabled("supplier_order") || isModEnabled("supplier_invoice")) {
 	if ($conf->use_javascript_ajax) {
 		if (in_array('SUPPLIER_VALIDATE_ORDER', $disableStockCalculateOn)) {
 			print img_picto($langs->trans("Disabled"), 'off', 'class="opacitymedium"');
+			if (in_array('SUPPLIER_VALIDATE_ORDER', $forcedByProductBatch)) {
+				// Explain why the option is forced off and show the value saved into database (#42915)
+				print ' <span class="opacitymedium">'.$langs->trans("StockOptionForcedByModuleBatch", yn(getDolGlobalString('STOCK_CALCULATE_ON_SUPPLIER_VALIDATE_ORDER'))).'</span>';
+			}
 		} else {
 			print ajax_constantonoff('STOCK_CALCULATE_ON_SUPPLIER_VALIDATE_ORDER', array(), null, 0, 0, 0, 2, 1, 0, '', '', 'reposition');
 		}
