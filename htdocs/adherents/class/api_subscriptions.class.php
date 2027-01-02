@@ -280,6 +280,12 @@ class Subscriptions extends DolibarrApi
 			$subscription->$field = $this->_checkValForAPI($field, $value, $subscription);
 		}
 
+		// If the fk_adherent attribute is used to move the subscription to another member, this new member
+		// must also be inside the scope allowed to the current user (like on creation)
+		if (!DolibarrApi::_checkAccessToResource('adherent', $subscription->fk_adherent)) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
 		if ($subscription->update(DolibarrApiAccess::$user) > 0) {
 			return $this->get($id);
 		} else {
