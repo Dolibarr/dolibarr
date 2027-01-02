@@ -67,9 +67,9 @@ if ($callbackUrl === '/') {
 // Remove the parameters of a previous OIDC round trip (openid_mode, tz, dst_*, screen*) from
 // the rollback URL so they are not appended again at each new callback: without this, the
 // URL grows endlessly when the rollback page is itself a login restart (see issue #41532).
-$callbackUrl = preg_replace('/(?:\?|&)(openid_mode|tz|tz_string|dst_observed|dst_first|dst_second|screenwidth|screenheight)=[^&]*/', '', $callbackUrl);
-$callbackUrl = preg_replace('/\?(&+|$)/', '?', $callbackUrl);
-$callbackUrl = preg_replace('/&(amp;)?&+/', '&', $callbackUrl);
+$callbackUrl = preg_replace('/([?&])(?:openid_mode|tz|tz_string|dst_observed|dst_first|dst_second|screenwidth|screenheight)=[^&]*/', '$1', $callbackUrl);
+$callbackUrl = preg_replace('/&{2,}/', '&', $callbackUrl);
+$callbackUrl = preg_replace('/\?&+/', '?', $callbackUrl);
 $callbackUrl = preg_replace('/[?&]+$/', '', $callbackUrl);
 
 // Get OIDC parameters from the provider's redirect (GET) and store in session
