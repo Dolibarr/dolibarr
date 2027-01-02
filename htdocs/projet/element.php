@@ -232,8 +232,14 @@ if (GETPOST('attribute', 'aZ09') && isset($extrafields->attributes[$object->tabl
  * Actions
  */
 
+$parameters = array();
+$reshook = $hookmanager->executeHooks('doActions', $parameters, $object, $action); // Note that $action and $object may have been modified by some hooks
+if ($reshook < 0) {
+	setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
+}
+
 // Quick edit for extrafields
-if ($action == 'update_extras' && $permissiontoeditextra) {
+if (empty($reshook) && $action == 'update_extras' && $permissiontoeditextra) {
 	$error = 0;
 	$object->oldcopy = dol_clone($object, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty
 
@@ -257,7 +263,7 @@ if ($action == 'update_extras' && $permissiontoeditextra) {
 		$action = 'edit_extras';
 	}
 }
-if (($action == 'updateundefinedwithlasthourlyrate' || $action == 'updateallwithlasthourlyrate') && $permissiontoadd) {
+if (empty($reshook) && ($action == 'updateundefinedwithlasthourlyrate' || $action == 'updateallwithlasthourlyrate') && $permissiontoadd) {
 	$error = 0;
 	if (!GETPOSTISSET('taskid')) {
 		$error++;
