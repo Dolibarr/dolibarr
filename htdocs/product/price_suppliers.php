@@ -201,6 +201,9 @@ if (empty($reshook)) {
 		$ref_fourn_price_id = GETPOSTINT('ref_fourn_price_id');
 		$id_fourn = GETPOSTINT("id_fourn");
 		if (empty($id_fourn)) {
+			$id_fourn = GETPOSTINT("fourn_id");
+		}
+		if (empty($id_fourn)) {
 			$id_fourn = GETPOSTINT("search_id_fourn");
 		}
 		$ref_fourn = GETPOST("ref_fourn");
@@ -523,7 +526,7 @@ if ($id > 0 || $ref) {
 			} else {
 				$events = array();	// The VAT rates of the supplier are loaded by load_vat() below
 				$filter = '(fournisseur:=:1) AND (status:=:1)';
-				print img_picto('', 'company', 'class="pictofixedwidth"').$form->select_company(GETPOST("id_fourn", 'alpha'), 'id_fourn', $filter, $langs->transnoentitiesnoconv('SelectThirdParty'), 0, 0, $events);
+				print img_picto('', 'company', 'class="pictofixedwidth"').$form->select_company(GETPOST("id_fourn", 'alpha'), 'fourn_id', $filter, $langs->transnoentitiesnoconv('SelectThirdParty'), 0, 0, $events);
 
 				$parameters = array('filter' => $filter, 'html_name' => 'id_fourn', 'selected' => GETPOST("id_fourn"), 'showempty' => 1, 'prod_id' => $object->id);
 				$reshook = $hookmanager->executeHooks('formCreateThirdpartyOptions', $parameters, $object, $action);
