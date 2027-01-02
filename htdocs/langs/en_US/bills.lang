@@ -804,3 +804,9 @@ DepositSplitAutomaticallyApplied=The available credit was larger than the remain
 ConfirmSplitDiscountBeforeApply=The selected credit (<b>%s</b>) is larger than the remaining amount to pay. It will be split in two: <b>%s</b> applied to this invoice and <b>%s</b> kept as an available credit for later use. Do you want to continue?
 InvoiceRateRealigned=Invoice exchange rate aligned on the real rate (%s)
 CanBeChangedWhenMakingInvoice=Can be changed when creating the invoice
+
+# Multicurrency payment entered with real amounts (option MULTICURRENCY_PAYMENT_USE_REAL_AMOUNTS)
+WarningPaymentDerivedRateFarFromInvoiceRate=For invoice %s, the exchange rate %s derived from the amounts entered differs by more than 50%% from the invoice rate %s. Please check that the two amounts have not been swapped.
+ErrorPaymentRealAmountsMustHaveSameSign=For invoice %s, the amount in the invoice currency and the real amount in the company currency must have the same sign.
+
+PaymentRealAmountsInfo=Invoice %s: the payment is recorded with its two real amounts, %s in the original currency and %s in the company currency (rate %s). The invoice is settled on the amount in the original currency: the gap in the company currency is an exchange difference, not an overpayment.
