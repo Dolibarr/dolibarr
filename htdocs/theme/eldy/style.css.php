@@ -6008,6 +6008,12 @@ ul.noborder li:nth-child(even):not(.liste_titre) {
 	padding-left: 0px;
 	/* padding-bottom: 10px; */
 }
+/* Target zone shown during the drag&drop of a widget */
+.boxdraggabletarget {
+	box-sizing: border-box;
+	border: 2px dashed #aaa;
+	border-radius: 5px;
+}
 /* Empty box used as drop zone to drag&drop widgets (div id boxto_A or boxto_B): we collapse it when not alone into its column, to avoid blank space at bottom of page.
    It keeps its height only when it is the single content of the column, so an empty column still offers a zone where to drop a widget. */
 div.boxdropzone:not(:only-child) {
@@ -6839,6 +6845,13 @@ table.titlemodulehelp tr td img.widthpictotitle { width: 80px; }
 .dolgraphtitlecssboxes { /* margin: 0px; */ }
 .dolgraphchart canvas {
 	/* width: calc(100% - 20px) !important; */
+}
+/* On smartphone, the width of a graph is set by PHP from the screen size known at login, so we must limit it to the current width of the screen */
+@media only screen and (max-width: 767px)
+{
+	.dolgraph, .nographyet {
+		max-width: calc(100vw - 40px);
+	}
 }
 .legendColorBox, .legendLabel { border: none !important; }
 div.dolgraph div.legend, div.dolgraph div.legend div { background-color: var(--dolgraphbg) !important; }
@@ -9138,6 +9151,15 @@ select.multiselectononeline {
 		min-width: 250px !important;
 		max-width: calc(100vw - 20px);
 	}
+	/* On smartphone, the dropdown of a combo uses the full width of the screen, minus the margins (only when attached to body, so not for the onrightofpage ones) */
+	body > .select2-container.select2-container--open {
+		left: 10px !important;
+		width: calc(100% - 20px);
+	}
+	body > .select2-container.select2-container--open .select2-dropdown {
+		width: 100% !important;
+		box-sizing: border-box;
+	}
 }
 /* The dropdown list to add a widget is larger when there is enough space (no reduction 3). Must be after the rule with min-width 300px (same specificity). */
 @media only screen and (min-width: 768px) and (min-width: <?php echo(getDolGlobalInt('THEME_ELDY_WITDHOFFSET_FOR_REDUC3', (int) round($nbtopmenuentries * 47, 0) + 130) + 1); ?>px)	/* no reduction 3 */
@@ -10528,6 +10550,9 @@ table.jPicker {
 	span.select2.select2-container.select2-container--default {
 		width: auto !important;
 		max-width: 100%;	/* with width auto, a long tag of a multiselect must not enlarge the combo outside its parent */
+	}
+	span.select2.select2-container.select2-container--default:not(.combowidget) {
+		min-width: 50px;	/* with width auto, an empty combo would be too small */
 	}
 	div.divsearchfield span.select2.select2-container.select2-container--default {
 		min-width: 100px;	/* with width auto, an empty filter combo of a list would be too small */
