@@ -242,6 +242,7 @@ $formproduct = new FormProduct($db);
 
 
 $disableStockCalculateOn = array();
+$infoMessages = array();
 if (getDolGlobalInt('PRODUIT_SOUSPRODUITS')) {
 	// If option virtual stock is enabled, we disable some mode for inc/dec stock change
 	// Why this ? As i don't see why, i comment this code by a hidden option
@@ -254,12 +255,14 @@ if (getDolGlobalInt('PRODUIT_SOUSPRODUITS')) {
 		$disableStockCalculateOn[] = 'SUPPLIER_BILL';
 		$disableStockCalculateOn[] = 'SUPPLIER_VALIDATE_ORDER';
 
-		print info_admin($langs->trans('WhenProductVirtualOnOptionAreForced'));
+		$infoMessages[] = $langs->trans('WhenProductVirtualOnOptionAreForced');
 	}
 }
+$forcedByProductBatch = array(); // Options forced off by the Lot/Serial module, so we can explain it on each row
 if (isModEnabled('productbatch')) {
 	// If module lot/serial enabled, we disable some mode for inc/dec stock change
 	$langs->load("productbatch");
+	$forcedByProductBatch = array('BILL', 'VALIDATE_ORDER', 'SUPPLIER_BILL', 'SUPPLIER_VALIDATE_ORDER');
 	$disableStockCalculateOn[] = 'BILL';
 	$disableStockCalculateOn[] = 'VALIDATE_ORDER';
 	// STOCK_CALCULATE_ON_SHIPMENT is ok so not disable
@@ -277,11 +280,16 @@ if (isModEnabled('productbatch')) {
 		// STOCK_CALCULATE_ON_RECEPTION_CLOSE
 		$incmode = $langs->trans('StockOnReceptionOnClosing');
 	} */
-	print info_admin($langs->transnoentitiesnoconv("WhenProductBatchModuleOnOptionAreForced", $descmode, $incmode));
+	$infoMessages[] = $langs->transnoentitiesnoconv("WhenProductBatchModuleOnOptionAreForced", $descmode, $incmode);
 }
 
 
-print info_admin($langs->trans("IfYouUsePointOfSaleCheckModule"));
+$infoMessages[] = $langs->trans("IfYouUsePointOfSaleCheckModule");
+$infoContent = array();
+foreach ($infoMessages as $infoMessage) {
+	$infoContent[] = info_admin($infoMessage, 0, 1);
+}
+print '<div class="wordbreak info info_admin hideonsmartphone">'.implode('<br><br>', $infoContent).'</div>';
 print '<br>';
 
 
@@ -307,6 +315,11 @@ print '<td class="right">';
 if (isModEnabled('invoice')) {
 	if ($conf->use_javascript_ajax) {
 		if (in_array('BILL', $disableStockCalculateOn)) {
+			if (in_array('BILL', $forcedByProductBatch)) {
+				// Show the saved DB value in the info tooltip, as the runtime value is forced to 0 (#42915)
+				$savedvalue = dolibarr_get_const($db, 'STOCK_CALCULATE_ON_BILL', $conf->entity);
+				print img_picto($langs->transnoentities("StockOptionForcedByModuleBatch", yn($savedvalue)), 'info', 'class="opacitymedium"').' ';
+			}
 			print img_picto($langs->trans("Disabled"), 'off', 'class="opacitymedium"');
 		} else {
 			print ajax_constantonoff('STOCK_CALCULATE_ON_BILL', array(), null, 0, 0, 0, 2, 1, 0, '', '', 'reposition');
@@ -329,6 +342,11 @@ print '<td class="right">';
 if (isModEnabled('order')) {
 	if ($conf->use_javascript_ajax) {
 		if (in_array('VALIDATE_ORDER', $disableStockCalculateOn)) {
+			if (in_array('VALIDATE_ORDER', $forcedByProductBatch)) {
+				// Show the saved DB value in the info tooltip, as the runtime value is forced to 0 (#42915)
+				$savedvalue = dolibarr_get_const($db, 'STOCK_CALCULATE_ON_VALIDATE_ORDER', $conf->entity);
+				print img_picto($langs->transnoentities("StockOptionForcedByModuleBatch", yn($savedvalue)), 'info', 'class="opacitymedium"').' ';
+			}
 			print img_picto($langs->trans("Disabled"), 'off', 'class="opacitymedium"');
 		} else {
 			print ajax_constantonoff('STOCK_CALCULATE_ON_VALIDATE_ORDER', array(), null, 0, 0, 0, 2, 1, 0, '', '', 'reposition');
@@ -412,6 +430,11 @@ print '<td class="right">';
 if (isModEnabled("supplier_order") || isModEnabled("supplier_invoice")) {
 	if ($conf->use_javascript_ajax) {
 		if (in_array('SUPPLIER_BILL', $disableStockCalculateOn)) {
+			if (in_array('SUPPLIER_BILL', $forcedByProductBatch)) {
+				// Show the saved DB value in the info tooltip, as the runtime value is forced to 0 (#42915)
+				$savedvalue = dolibarr_get_const($db, 'STOCK_CALCULATE_ON_SUPPLIER_BILL', $conf->entity);
+				print img_picto($langs->transnoentities("StockOptionForcedByModuleBatch", yn($savedvalue)), 'info', 'class="opacitymedium"').' ';
+			}
 			print img_picto($langs->trans("Disabled"), 'off', 'class="opacitymedium"');
 		} else {
 			print ajax_constantonoff('STOCK_CALCULATE_ON_SUPPLIER_BILL', array(), null, 0, 0, 0, 2, 1, 0, '', '', 'reposition');
@@ -434,6 +457,11 @@ print '<td class="right">';
 if (isModEnabled("supplier_order") || isModEnabled("supplier_invoice")) {
 	if ($conf->use_javascript_ajax) {
 		if (in_array('SUPPLIER_VALIDATE_ORDER', $disableStockCalculateOn)) {
+			if (in_array('SUPPLIER_VALIDATE_ORDER', $forcedByProductBatch)) {
+				// Show the saved DB value in the info tooltip, as the runtime value is forced to 0 (#42915)
+				$savedvalue = dolibarr_get_const($db, 'STOCK_CALCULATE_ON_SUPPLIER_VALIDATE_ORDER', $conf->entity);
+				print img_picto($langs->transnoentities("StockOptionForcedByModuleBatch", yn($savedvalue)), 'info', 'class="opacitymedium"').' ';
+			}
 			print img_picto($langs->trans("Disabled"), 'off', 'class="opacitymedium"');
 		} else {
 			print ajax_constantonoff('STOCK_CALCULATE_ON_SUPPLIER_VALIDATE_ORDER', array(), null, 0, 0, 0, 2, 1, 0, '', '', 'reposition');
