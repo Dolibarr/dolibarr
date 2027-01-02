@@ -212,6 +212,10 @@ if ($action == 'addtime' && GETPOST('formfilteraction') != 'listafterchangingsel
 if ($action == 'addtime' && $user->hasRight('projet', 'lire') && GETPOST('assigntask') && GETPOST('formfilteraction') != 'listafterchangingselectedfields') {
 	$action = 'assigntask';
 
+	if (!projectCanAssignTaskFromTimeEntry($user)) {
+		accessforbidden();
+	}
+
 	if ($taskid > 0) {
 		$result = $object->fetch($taskid);
 		if ($result <= 0) {
@@ -495,9 +499,9 @@ if ($mine || ($usertoprocess->id == $user->id)) {
 	}
 }
 if ($mine || ($usertoprocess->id == $user->id)) {
-	$s .= $langs->trans("OnlyYourTaskAreVisible");
+	$s .= $langs->trans(projectCanAssignTaskFromTimeEntry($user) ? "OnlyYourTaskAreVisible" : "TimeEntryAskProjectManagerToAssign");
 } else {
-	$s .= $langs->trans("AllTaskVisibleButEditIfYouAreAssigned");
+	$s .= $langs->trans(projectCanAssignTaskFromTimeEntry($user) ? "AllTaskVisibleButEditIfYouAreAssigned" : "TimeEntryAskProjectManagerToAssign");
 }
 print info_admin($s, 0, 0, 'info', 'nomargintop nomarginbottom hideonsmartphone');
 
@@ -506,19 +510,21 @@ print dol_get_fiche_end();
 
 print '<div class="'.($conf->dol_optimize_smallscreen ? 'center centpercent' : 'floatright right').'">'.$nav.'</div>'; // We move this before the assign to components so, the default submit button is not the assign to.
 
-print '<div class="colorbacktimesheet valignmiddle'.($conf->dol_optimize_smallscreen ? ' center' : ' float').'">';
-$titleassigntask = $langs->transnoentities("AssignTaskToMe");
-if ($usertoprocess->id != $user->id) {
-	$titleassigntask = $langs->transnoentities("AssignTaskToUser", $usertoprocess->getFullName($langs));
+if (projectCanAssignTaskFromTimeEntry($user)) {
+	print '<div class="colorbacktimesheet valignmiddle'.($conf->dol_optimize_smallscreen ? ' center' : ' float').'">';
+	$titleassigntask = $langs->transnoentities("AssignTaskToMe");
+	if ($usertoprocess->id != $user->id) {
+		$titleassigntask = $langs->transnoentities("AssignTaskToUser", $usertoprocess->getFullName($langs));
+	}
+	print '<div class="taskiddiv inline-block">';
+	print img_picto('', 'projecttask', 'class="pictofixedwidth"');
+	$formproject->selectTasks($socid ? $socid : -1, $taskid, 'taskid', 32, 0, '-- '.$langs->trans("ChooseANotYetAssignedTask").' --', 1, 0, 0, 'widthcentpercentminusx maxwidth500', '', 'all', $usertoprocess);
+	print '</div>';
+	print ' ';
+	print $formcompany->selectTypeContact($object, '', 'type', 'internal', 'position', 0, 'maxwidth150onsmartphone');
+	print '<input type="submit" class="button valignmiddle smallonsmartphone small" name="assigntask" value="'.dol_escape_htmltag($titleassigntask).'">';
+	print '</div>';
 }
-print '<div class="taskiddiv inline-block">';
-print img_picto('', 'projecttask', 'class="pictofixedwidth"');
-$formproject->selectTasks($socid ? $socid : -1, $taskid, 'taskid', 32, 0, '-- '.$langs->trans("ChooseANotYetAssignedTask").' --', 1, 0, 0, 'widthcentpercentminusx maxwidth500', '', 'all', $usertoprocess);
-print '</div>';
-print ' ';
-print $formcompany->selectTypeContact($object, '', 'type', 'internal', 'position', 0, 'maxwidth150onsmartphone');
-print '<input type="submit" class="button valignmiddle smallonsmartphone small" name="assigntask" value="'.dol_escape_htmltag($titleassigntask).'">';
-print '</div>';
 
 print '<div class="clearboth" style="padding-bottom: 20px;"></div>';
 
@@ -832,7 +838,7 @@ if (count($tasksarray) > 0) {
 		print '</tr>';
 	}
 } else {
-	print '<tr><td colspan="14"><span class="opacitymedium">'.$langs->trans("NoAssignedTasks").'</span></td></tr>';
+	print '<tr><td colspan="14"><span class="opacitymedium">'.$langs->trans(projectCanAssignTaskFromTimeEntry($user) ? "NoAssignedTasks" : "NoTaskForTimeEntryAskProjectManager").'</span></td></tr>';
 }
 print "</table>";
 print '</div>';

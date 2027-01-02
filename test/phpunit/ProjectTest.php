@@ -464,4 +464,51 @@ class ProjectTest extends CommonClassTest
 
 		return $nb;
 	}
+
+	/**
+	 * testAssignTaskFromTimeEntryPermission
+	 *
+	 * @return	void
+	 */
+	public function testAssignTaskFromTimeEntryPermission()
+	{
+		global $conf, $db;
+		$conf = $this->savconf;
+		$db = $this->savdb;
+
+		require_once dirname(__FILE__).'/../../htdocs/core/lib/project.lib.php';
+
+		$creator = new User($db);
+		$creator->rights = new stdClass();
+		$creator->rights->projet = new stdClass();
+		$creator->rights->projet->creer = 1;
+		$timeonly = new User($db);
+		$timeonly->rights = new stdClass();
+		$timeonly->rights->projet = new stdClass();
+		$timeonly->rights->projet->time = 1;
+
+		$constname = 'PROJECT_RESTRICT_TASK_ASSIGNMENT_FROM_TIME_ENTRY';
+		$wasset = isset($conf->global->$constname);
+		$savvalue = $wasset ? $conf->global->$constname : null;
+
+		try {
+			// Option disabled: previous behaviour
+			foreach (array(null, '0') as $value) {
+				$conf->global->$constname = $value;
+				$this->assertTrue(projectCanAssignTaskFromTimeEntry($creator));
+				$this->assertTrue(projectCanAssignTaskFromTimeEntry($timeonly));
+			}
+
+			// Option enabled: requires permission to create/modify projects
+			$conf->global->$constname = '1';
+			$this->assertTrue(projectCanAssignTaskFromTimeEntry($creator));
+			$this->assertFalse(projectCanAssignTaskFromTimeEntry($timeonly));
+		} finally {
+			if ($wasset) {
+				$conf->global->$constname = $savvalue;
+			} else {
+				unset($conf->global->$constname);
+			}
+		}
+	}
 }
