@@ -512,17 +512,26 @@ if (isModEnabled('stripe') && $paymentmethod === 'stripe') {
 					$paymentIntent = \Stripe\PaymentIntent::retrieve($TRANSACTIONID, array("stripe_account" => $stripeacc));
 				}
 
+				// Page loaded again after the payment was recorded: the saved amount was deleted by the first call, so there is nothing to check
+				// or to record again. The description contains the fulltag, so the payment of another object is not accepted.
+				if ($paymentIntent->status === 'succeeded' && strpos((string) $paymentIntent->description, $FULLTAG) !== false && onlinePaymentIsRecorded($TRANSACTIONID) > 0) {
+					$isreplayonalreadypaid = true;
+					dol_syslog("Replay of the paymentok page, the payment ".$TRANSACTIONID." is already recorded, so we show the confirmation page again without recording anything", LOG_INFO, 0, '_payment');
+				}
+
 				// Check amount and currency
 				// Handle zero-decimal currencies that don't use cents/subunits
 				$zeroDecimalCurrencies = array('BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'VND', 'VUV', 'XAF', 'XOF', 'XPF');
-				if (in_array(strtoupper($currencyCodeType), $zeroDecimalCurrencies)) {
+				if (!is_numeric($FinalPaymentAmt)) {
+					$expectedAmount = 0; // Amount not found in database nor in session
+				} elseif (in_array(strtoupper($currencyCodeType), $zeroDecimalCurrencies)) {
 					$expectedAmount = (int) round($FinalPaymentAmt); // No cents for these currencies
 				} else {
 					$expectedAmount = (int) round($FinalPaymentAmt * 100); // Stripe uses cents for most currencies
 				}
 				$expectedCurrency = strtolower($currencyCodeType);
 
-				if ((int) $paymentIntent->amount !== $expectedAmount || strtolower($paymentIntent->currency) !== $expectedCurrency) {
+				if (empty($isreplayonalreadypaid) && ((int) $paymentIntent->amount !== $expectedAmount || strtolower($paymentIntent->currency) !== $expectedCurrency)) {
 					$error++;
 					$errmsg = 'Stripe payment information mismatch: expected amount ' . $expectedAmount . ' and currency ' . $expectedCurrency . ', got amount ' . $paymentIntent->amount . ' and currency ' . $paymentIntent->currency;
 					dol_syslog($errmsg, LOG_ERR, 0, '_payment');
@@ -649,14 +658,8 @@ dol_syslog("ispaymentok=".$ispaymentok." tmptag=".formatLogObject($tmptag), LOG_
 $appli = $mysoc->name;
 
 // A transaction of the payment service is recorded only once: refuse it if a payment already uses it
-if ($ispaymentok && !empty($TRANSACTIONID)) {
-	$sqltransaction = "SELECT p.rowid FROM ".MAIN_DB_PREFIX."paiement as p";
-	$sqltransaction .= " WHERE p.ext_payment_id = '".$db->escape($TRANSACTIONID)."' OR p.ext_payment_id LIKE '".$db->escape($db->escapeforlike($TRANSACTIONID)).":%'";
-	$sqltransaction .= " UNION";
-	$sqltransaction .= " SELECT pd.rowid FROM ".MAIN_DB_PREFIX."payment_donation as pd";
-	$sqltransaction .= " WHERE pd.ext_payment_id = '".$db->escape($TRANSACTIONID)."' OR pd.ext_payment_id LIKE '".$db->escape($db->escapeforlike($TRANSACTIONID)).":%'";
-	$resqltransaction = $db->query($sqltransaction);
-	if (!$resqltransaction || $db->num_rows($resqltransaction) > 0) {
+if ($ispaymentok && !empty($TRANSACTIONID) && empty($isreplayonalreadypaid)) {
+	if (onlinePaymentIsRecorded($TRANSACTIONID) != 0) {
 		dol_syslog("The transaction ".$TRANSACTIONID." is already used by a recorded payment (or the check failed), so it is not recorded again", LOG_WARNING, 0, '_payment');
 		$ispaymentok = false;
 		$ErrorCode = "ALREADYRECORDED";

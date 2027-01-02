@@ -626,20 +626,8 @@ if ($action == 'charge' && isModEnabled('stripe')) {	// Test on permission not r
 			// completed with donations and with membership subscriptions, that can be recorded without any bank or
 			// invoice line (option ADHERENT_BANK_USE empty), the payment id being then stored into the note of the
 			// subscription.
-			$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."paiement";
-			$sql .= " WHERE ext_payment_id = '".$db->escape($paymentintent_id)."'";
-			$sql .= " OR ext_payment_id LIKE '".$db->escape($paymentintent_id).":%'";
-			$sql .= " UNION SELECT rowid FROM ".MAIN_DB_PREFIX."payment_donation";
-			$sql .= " WHERE ext_payment_id = '".$db->escape($paymentintent_id)."'";
-			$sql .= " OR ext_payment_id LIKE '".$db->escape($paymentintent_id).":%'";
-			$sql .= " UNION SELECT rowid FROM ".MAIN_DB_PREFIX."subscription";
-			$sql .= " WHERE note LIKE '%".$db->escape($db->escapeforlike($paymentintent_id))."%'";
-			$resql = $db->query($sql);
-			if ($resql) {
-				if ($db->num_rows($resql) > 0) {
-					$paymentintentalreadyused = 1;
-				}
-				$db->free($resql);
+			if (onlinePaymentIsRecorded($paymentintent_id) > 0) {
+				$paymentintentalreadyused = 1;
 			}
 		}
 
@@ -2497,6 +2485,10 @@ if (preg_match('/^dopayment/', $action)) {			// If we choose/clicked on the paym
 							if (!preg_match('/^pi_/', $existingpaymentintentid)) {
 								continue;
 							}
+							if (onlinePaymentIsRecorded($existingpaymentintentid) > 0) {
+								// Already recorded (ie first part of an invoice, previous subscription of a member): this is a new payment
+								continue;
+							}
 
 							try {
 								global $stripearrayofkeysbyenv;
@@ -2524,7 +2516,12 @@ if (preg_match('/^dopayment/', $action)) {			// If we choose/clicked on the paym
 							$_SESSION['paymentoksessioncode'] = $randomseckey;		// key between newpayment.php to paymentok.php
 							$urlok .= '&paymentoksessioncode='.urlencode($randomseckey);
 							$urlok .= '&payment_intent='.urlencode($foundsucceededpaymentintentid);
-							header("Location: ".$urlok);
+							if (headers_sent()) {	// The output of the page is already started, so a HTTP redirect may not be possible
+								print '<script nonce="'.getNonce().'">window.location.replace("'.dol_escape_js($urlok, 2).'");</script>';
+								print '<a href="'.dolPrintHTMLForAttributeUrl($urlok).'">'.$langs->trans("Continue").'</a>';
+							} else {
+								header("Location: ".$urlok);
+							}
 							exit;
 						}
 					}
