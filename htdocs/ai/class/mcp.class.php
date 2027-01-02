@@ -759,6 +759,22 @@ class McpHandler
 			return array('error' => "Tool '" . $toolName . "' is not available in this tool context.");
 		}
 
+		// A tool may receive the reference of a file attached to the chat ('@attachment1')
+		// instead of its content. The assistant endpoint (execute_tool.php) resolves it before
+		// calling this method, but an MCP client does not, and a reference that reaches this
+		// point unresolved would be written as the literal content (a corrupted file of a
+		// dozen bytes). Resolve it when the attachment is known, refuse the call otherwise.
+		if (!function_exists('ai_attachment_resolve_args')) {
+			require_once DOL_DOCUMENT_ROOT . '/ai/lib/ai.lib.php';
+		}
+		$attachmenterror = '';
+		$resolvedargs = ai_attachment_resolve_args($args, $attachmenterror);
+		if ($resolvedargs === false) {
+			dol_syslog("[McpHandler] Blocked execution of tool '$toolName': " . $attachmenterror, LOG_WARNING);
+			return array('error' => $attachmenterror);
+		}
+		$args = $resolvedargs;
+
 		// execute
 		try {
 			dol_syslog('[McpHandler] Executing tool \'' . $toolName . '\' with args: ' . json_encode($args), LOG_INFO);
