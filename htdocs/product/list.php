@@ -81,6 +81,9 @@ $massaction = GETPOST('massaction', 'alpha');
 $show_files = GETPOSTINT('show_files');
 $confirm = GETPOST('confirm', 'alpha');
 $toselect = GETPOST('toselect', 'array:int');
+if (empty($toselect) && GETPOST('toselectids', 'intcomma')) {	// List of selected ids sent by the confirmation popup of a mass action
+	$toselect = array_map('intval', explode(',', GETPOST('toselectids', 'intcomma')));
+}
 $optioncss = GETPOST('optioncss', 'alpha');
 $mode = GETPOST('mode', 'alpha');
 
