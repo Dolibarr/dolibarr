@@ -244,4 +244,16 @@ class AccountingAccountTest extends CommonClassTest
 
 		return $result;
 	}
+
+	/**
+	 * testAccountingReverseChargeVat
+	 *
+	 * @return	void
+	 */
+	public function testAccountingReverseChargeVat()
+	{
+		$this->assertSame(array('rate' => '5.5', 'code' => ''), accountingReverseChargeVat('5.5', null));
+		$this->assertSame(array('rate' => '0', 'code' => ''), accountingReverseChargeVat('0', ''));
+		$this->assertSame(array('rate' => '20', 'code' => ''), accountingReverseChargeVat(null, null));
+	}
 }

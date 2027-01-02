@@ -556,3 +556,23 @@ function getSubledgerAccountWithDefault($thirdpartyCode, $type = 'customer')
 
 	return trim(getDolGlobalString($const));
 }
+
+/**
+ * Return the VAT rate and code to self-assess on a supplier invoice line with reverse charge: those of its product, or the default ones of the company when the line has no product.
+ *
+ * @param	?string	$productvatrate	VAT rate of the product of the line, null when the line has no product
+ * @param	?string	$productvatcode	VAT code of the product of the line
+ * @return	array{rate:string,code:string}
+ */
+function accountingReverseChargeVat(?string $productvatrate, ?string $productvatcode): array
+{
+	global $mysoc;
+
+	if ($productvatrate !== null) {
+		return array('rate' => $productvatrate, 'code' => (string) $productvatcode);
+	}
+
+	$defaultvat = (string) get_default_tva($mysoc, $mysoc);
+
+	return array('rate' => (string) price2num(preg_replace('/\s*\(.*\)/', '', $defaultvat)), 'code' => (preg_match('/\((.*)\)/', $defaultvat, $reg) ? $reg[1] : ''));
+}
