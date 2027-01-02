@@ -52,8 +52,8 @@ if (!$user->admin && !$user->hasRight('blockedlog', 'read')) {
 $error = 0;
 
 // Version blockedlog
-$versionbadge = '<span class="badge-text badge-secondary">'.getBlockedLogVersionToShow();
-if ($mysoc->country_code == 'FR' && !constant('CERTIF_LNE')) {
+$versionbadge = '<span class="badge-text badge-secondary nowraponall">'.getBlockedLogVersionToShow();
+if ($mysoc->country_code == 'FR' && (!defined('CERTIF_LNE') || !constant('CERTIF_LNE'))) {
 	// Can add an edditional mention
 	$langs->load("blockedlog");
 	$versionbadge .= ' - '.$langs->trans("NeedAThirdPartyStatement");
@@ -111,9 +111,6 @@ $showblockedlogversion = 0;
 if ($mysoc->country_code == 'FR') {
 	$showblockedlogversion = 1;
 }
-if (isALNERunningVersion()) {
-	$showblockedlogversion = 1;
-}
 
 if ($showblockedlogversion) {
 	print '<tr class="oddeven nohover">';
@@ -129,17 +126,7 @@ print '</div>';
 // Add a complementary optional information
 $infotoshow = '';
 if ($mysoc->country_code == 'FR') {
-	$islne = isALNEQualifiedVersion(1, 1);
-	if ($islne) {
-		if (preg_match('/\-/', getBlockedLogVersionToShow())) {
-			// This is an alpha or beta version
-			$infotoshow = $langs->trans("LNECandidateVersionForCertificationFR", getBlockedLogVersionToShow());
-		} else {
-			$infotoshow = $langs->trans("LNECertifiedVersionFR", getBlockedLogVersionToShow());
-		}
-	} else {
-		$infotoshow = $langs->trans("NotCertifiedVersionFR", getBlockedLogVersionToShow());
-	}
+	$infotoshow = $langs->trans("NotCertifiedVersionNeedStatementFR", getBlockedLogVersionToShow());
 }
 if ($infotoshow) {
 	print info_admin($infotoshow, 0, 0, 'info');
@@ -189,9 +176,10 @@ if (preg_match('/beta|alpha|rc/i', DOL_VERSION) || getDolGlobalString('MAIN_ALLO
 
 print '<form name="check" action="'.dolBuildUrl($_SERVER["PHP_SELF"]).'">';
 print '<input type="hidden" name="token" value="'.newToken().'">';
+print '<input type="hidden" name="page_y" value="">';
 print img_picto('', 'search', 'class="pictofixedwidth"').$langs->trans("MakeIntegrityAnalysisFrom").'...<br><br>';
 
-print '<div class="divsection">';
+print '<div class="divsection wordbreak">';
 print '<!-- for a local check target=local&xmlshortfile=... -->'."\n";
 if (dol_is_file($xmlfile)) {
 	print '<input type="radio" name="target" id="checkboxlocal" value="local"'.((!GETPOST('target') || GETPOST('target') == 'local') ? 'checked="checked"' : '').'"> <label for="checkboxlocal">'.$langs->trans("LocalSignature").'</label> = ';
@@ -225,7 +213,7 @@ if ($mysoc->country_code == 'FR') {
 	print '<input type="checkbox" name="mode" id="mode" value="unalterable"'.($mode == 'unalterable' ? ' checked="checked"' : '').'>';
 	print '<label for="mode" class="opacitymedium">'.$langs->trans("AnalyzeUnalterableScopeOnly", $langs->transnoentitiesnoconv("BlockedLog")).'</label><br>';
 }
-print '<input type="submit" name="check" class="button" value="'.$langs->trans("Check").'">';
+print '<input type="submit" name="check" class="button reposition" value="'.$langs->trans("Check").'">';
 print '</div>';
 print '</form>';
 print '<br>';
@@ -537,7 +525,7 @@ if (empty($error) && !empty($xml)) {
 		$out .= "		newrowstring = newrowstring + '</div></td></tr>';\n";
 		$out .= "		newrow = jQuery(newrowstring);\n";
 		$out .= "		row.after(newrow);\n";
-		$out .= "		jQuery.get('".dol_escape_js(DOL_URL_ROOT.'/blockedlog/admin/filecheck_diff.php')."', ";
+		$out .= "		jQuery.get('".dol_escape_js(DOL_URL_ROOT.'/core/ajax/filecheck_diff.php')."', ";
 		$out .= '			{ file: link.attr("data-file"), algo: link.attr("data-algo"), expectedhash: link.attr("data-hash"), token: \''.newToken().'\' }, function(data) {'."\n";
 		$out .= "			newrow.find(\".filediffcontent\").removeClass(\"opacitymedium\").html(data);\n";
 		$out .= "		}).fail(function() {\n";

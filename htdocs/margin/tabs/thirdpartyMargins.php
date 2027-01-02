@@ -107,10 +107,10 @@ if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x'
 
 // set default dates from fiscal year
 if (empty($search_invoice_date_start) && empty($search_invoice_date_end) && !GETPOSTISSET('restore_lastsearch_values')) {
-	$query = "SELECT date_start, date_end";
-	$query .= " FROM ".MAIN_DB_PREFIX."accounting_fiscalyear";
-	$query .= " WHERE date_start < '".$db->idate(dol_now())."' and date_end > '".$db->idate(dol_now())."' limit 1";
-	$res = $db->query($query);
+	$sqlSelect = "SELECT date_start, date_end";
+	$sqlSelect .= " FROM ".MAIN_DB_PREFIX."accounting_fiscalyear";
+	$sqlSelect .= " WHERE date_start < '".$db->idate(dol_now())."' and date_end > '".$db->idate(dol_now())."' limit 1";
+	$res = $db->query($sqlSelect);
 
 	if ($res && $db->num_rows($res) > 0) {
 		$fiscalYear = $db->fetch_object($res);
@@ -246,15 +246,17 @@ if ($socid > 0) {
 	$sql .= " f.rowid as facid, f.ref, f.total_ht,";
 	$sql .= " f.datef, f.paye, f.fk_statut as statut, f.type,";
 	// Special case for old situation mode: total_ht is stored cumulatively, use delta percent to avoid cumulating margins
+	$sql_delta_pct = 'd.situation_percent';
+	$sql_delta_ht = 'd.total_ht';
 	if (getDolGlobalInt('INVOICE_USE_SITUATION') == 1) {
-		$sql .= " sum(CASE WHEN f.type = ".Facture::TYPE_SITUATION." AND d.situation_percent > 0 THEN d.total_ht * ((d.situation_percent - COALESCE(prev_d.situation_percent, 0)) / d.situation_percent) ELSE d.total_ht END) as selling_price,"; // may be negative or positive
-		$sql .= " sum(CASE WHEN f.type = ".Facture::TYPE_SITUATION." AND d.situation_percent > 0 THEN d.qty * d.buy_price_ht * ((d.situation_percent - COALESCE(prev_d.situation_percent, 0)) / 100) ELSE d.qty * d.buy_price_ht * (d.situation_percent / 100) END) as buying_price,"; // always positive
-		$sql .= " sum(CASE WHEN f.type = ".Facture::TYPE_SITUATION." AND d.situation_percent > 0 THEN (d.total_ht * ((d.situation_percent - COALESCE(prev_d.situation_percent, 0)) / d.situation_percent)) - (d.buy_price_ht * d.qty * ((d.situation_percent - COALESCE(prev_d.situation_percent, 0)) / 100)) ELSE abs(d.total_ht) - (d.buy_price_ht * d.qty * (d.situation_percent / 100)) END) as marge"; // always positive
-	} else {
-		$sql .= " sum(d.total_ht) as selling_price,"; // may be negative or positive
-		$sql .= " sum(d.qty * d.buy_price_ht * (d.situation_percent / 100)) as buying_price,"; // always positive
-		$sql .= " sum(abs(d.total_ht) - (d.buy_price_ht * d.qty * (d.situation_percent / 100))) as marge"; // always positive
+		$sql_delta_pct = 'CASE WHEN f.type = '.Facture::TYPE_SITUATION.' AND d.situation_percent > 0 THEN (d.situation_percent - COALESCE(prev_d.situation_percent, 0)) ELSE d.situation_percent END';
+		$sql_delta_ht = 'CASE WHEN f.type = '.Facture::TYPE_SITUATION.' AND d.situation_percent > 0 THEN d.total_ht * ((d.situation_percent - COALESCE(prev_d.situation_percent, 0)) / d.situation_percent) ELSE d.total_ht END';
 	}
+	// The cost takes the sign of the line. abs() is for the few setups that store a negative qty or a negative cost
+	$sql_cost = $db->ifsql('(d.total_ht < 0 OR (d.total_ht = 0 AND f.type = 2))', "-1 * abs(d.qty * d.buy_price_ht) * ($sql_delta_pct / 100)", "d.qty * d.buy_price_ht * ($sql_delta_pct / 100)");
+	$sql .= " sum($sql_delta_ht) as selling_price,"; // may be negative or positive
+	$sql .= " sum($sql_cost) as buying_price,"; // may be negative or positive
+	$sql .= " sum($sql_delta_ht - $sql_cost) as marge"; // may be negative or positive
 	$sql .= " FROM ".MAIN_DB_PREFIX."societe as s";
 	$sql .= ", ".MAIN_DB_PREFIX."facture as f";
 	$sql .= ", ".MAIN_DB_PREFIX."facturedet as d";
@@ -422,13 +424,13 @@ if ($socid > 0) {
 			while ($i < $imaxinloop) {
 				$objp = $db->fetch_object($result);
 
-				$marginRate = ($objp->buying_price != 0) ? (100 * $objp->marge / $objp->buying_price) : '';
-				$markRate = ($objp->selling_price != 0) ? (100 * $objp->marge / $objp->selling_price) : '';
-
-				$sign = '';
+				$sign = 1;
 				if ($objp->type == Facture::TYPE_CREDIT_NOTE) {
-					$sign = '-';
+					$sign = -1; // The rates of a credit note are shown as negative
 				}
+
+				$marginRate = ($objp->buying_price != 0) ? ($sign * 100 * $objp->marge / $objp->buying_price) : '';
+				$markRate = ($objp->selling_price != 0) ? ($sign * 100 * $objp->marge / $objp->selling_price) : '';
 
 				print '<tr class="oddeven">';
 				// Action column
@@ -446,10 +448,10 @@ if ($socid > 0) {
 				print "<td class=\"center\">";
 				print dol_print_date($db->jdate($objp->datef), 'day')."</td>";
 				print "<td class=\"right amount\">".price(price2num($objp->selling_price, 'MT'))."</td>\n";
-				print "<td class=\"right amount\">".price(price2num(($objp->type == 2 ? -1 : 1) * $objp->buying_price, 'MT'))."</td>\n";
-				print "<td class=\"right amount\">".$sign.price(price2num($objp->marge, 'MT'))."</td>\n";
+				print "<td class=\"right amount\">".price(price2num($objp->buying_price, 'MT'))."</td>\n";
+				print "<td class=\"right amount\">".price(price2num($objp->marge, 'MT'))."</td>\n";
 				if (getDolGlobalString('DISPLAY_MARGIN_RATES')) {
-					print "<td class=\"right\">".(($marginRate === '') ? '<span class="opacitymedium">'.$langs->trans("NA").'</span>' : $sign.price(price2num($marginRate, 'MT'))."%")."</td>\n";
+					print "<td class=\"right\">".(($marginRate === '') ? '<span class="opacitymedium">'.$langs->trans("NA").'</span>' : price(price2num($marginRate, 'MT'))."%")."</td>\n";
 				}
 				if (getDolGlobalString('DISPLAY_MARK_RATES')) {
 					print "<td class=\"right\">".(($markRate === '') ? '<span class="opacitymedium">'.$langs->trans("NA").'</span>' : price(price2num($markRate, 'MT'))."%")."</td>\n";
@@ -464,7 +466,7 @@ if ($socid > 0) {
 				print "</tr>\n";
 				$i++;
 				$cumul_vente += $objp->selling_price;
-				$cumul_achat += ($objp->type == 2 ? -1 : 1) * $objp->buying_price;
+				$cumul_achat += $objp->buying_price;
 			}
 		}
 

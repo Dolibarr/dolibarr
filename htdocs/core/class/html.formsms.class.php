@@ -99,6 +99,11 @@ class FormSms
 	public $withbody;
 
 	/**
+	 * @var string	Type of email templates (type_template of c_email_templates, e.g. 'thirdparty') to propose in a combo list above the message. '' = no combo list.
+	 */
+	public $withtemplates = '';
+
+	/**
 	 * @var int 	Id of company
 	 */
 	public $withtosocid;
@@ -340,6 +345,14 @@ function limitChars(textarea, limit, infodiv)
 			if (GETPOSTISSET("message")) {
 				$defaultmessage = GETPOST("message", 'restricthtml');
 			}
+			// When a template was selected and applied, its content (without HTML and with substitutions done) replaces the message
+			$modelmailselected = GETPOSTINT('modelmailselected');
+			if ($this->withtemplates && GETPOST('modelselected', 'alpha') && $modelmailselected > 0) {
+				$templatemessage = $this->getMessageFromTemplate($modelmailselected);
+				if ($templatemessage !== '') {
+					$defaultmessage = $templatemessage;
+				}
+			}
 			$defaultmessage = str_replace('\n', "\n", $defaultmessage);
 
 			print "<tr>";
@@ -349,6 +362,9 @@ function limitChars(textarea, limit, infodiv)
 				print nl2br($defaultmessage);
 				print '<input type="hidden" name="message" value="'.dol_escape_htmltag($defaultmessage).'">';
 			} else {
+				if ($this->withtemplates) {
+					print $this->selectTemplate($modelmailselected);
+				}
 				print '<textarea class="quatrevingtpercent" name="message" id="message" rows="'.ROWS_4.'" onkeyup="limitChars(this, 160, \'charlimitinfospan\')">'.$defaultmessage.'</textarea>';
 				print '<div id="charlimitinfo" class="opacitymedium">'.$langs->trans("SmsInfoCharRemain").': <span id="charlimitinfospan">'.(160 - dol_strlen($defaultmessage)).'</span></div></td>';
 			}
@@ -398,5 +414,66 @@ function limitChars(textarea, limit, infodiv)
 		}
 
 		print "<!-- End form SMS -->\n";
+	}
+
+	/**
+	 *	Return the HTML combo list of email templates of type $this->withtemplates, with the button to apply the selected one
+	 *
+	 *	@param	int		$selected	Id of the selected template
+	 *	@return	string				HTML string, or '' if there is no template
+	 */
+	public function selectTemplate($selected = 0)
+	{
+		global $langs, $user;
+
+		include_once DOL_DOCUMENT_ROOT.'/core/class/html.formmail.class.php';
+
+		$formmail = new FormMail($this->db);
+		$result = $formmail->fetchAllEMailTemplate($this->withtemplates, $user, $langs);
+		if ($result <= 0) {
+			return '';
+		}
+
+		$templatearray = array();
+		foreach ($formmail->lines_model as $line) {
+			$reg = array();
+			$label = (preg_match('/\((.*)\)/', $line->label, $reg) ? $langs->trans($reg[1]) : $line->label);	// Same as FormMail
+			$templatearray[$line->id] = $label.($line->lang ? ' ('.$line->lang.')' : '');
+		}
+
+		$out = '<div class="marginbottomonly">';
+		$out .= Form::selectarray('modelmailselected', $templatearray, $selected, $langs->trans("SelectATemplate"), 0, 0, '', 0, 0, 0, '', 'minwidth150', 1);
+		$out .= '<input type="hidden" name="page_y" value="">';	// Filled by the class reposition, to keep the scroll position
+		$out .= ' <input type="submit" class="button reposition smallpaddingimp" name="modelselected" value="'.dolPrintHTMLForAttribute($langs->trans("Apply")).'">';
+		$out .= '</div>';
+
+		return $out;
+	}
+
+	/**
+	 *	Return the content of an email template of type $this->withtemplates, without HTML and with the substitutions of $this->substit done
+	 *
+	 *	@param	int		$templateid		Id of the email template
+	 *	@return	string					Text of the SMS, or '' if the template is not found or not allowed
+	 */
+	public function getMessageFromTemplate($templateid)
+	{
+		global $langs, $user;
+
+		include_once DOL_DOCUMENT_ROOT.'/core/class/html.formmail.class.php';
+
+		$formmail = new FormMail($this->db);
+		$template = $formmail->getEMailTemplate($this->db, $this->withtemplates, $user, $langs, $templateid);
+		// When the template is not found (or not allowed), FormMail returns a generic default one with no id
+		if (!is_object($template) || empty($template->id) || $template->id != $templateid || empty($template->content)) {
+			return '';
+		}
+
+		$text = make_substitutions($template->content, $this->substit, $langs);
+		$text = dol_string_nohtmltag($text, 2);
+		$text = preg_replace('/[ \t]*\n[ \t]*/', "\n", $text);	// Remove spaces around line feeds, coming from the HTML indentation
+		$text = preg_replace('/\n{3,}/', "\n\n", $text);
+
+		return trim($text);
 	}
 }

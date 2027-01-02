@@ -95,7 +95,7 @@ $permissiontoadd = $user->hasRight('societe', 'creer'); // Used by the include o
 $permissiontoaddupdatepaymentinformation = $user->hasRight('societe', 'thirdparty_paymentinformation', 'write');
 
 // Check permission on company
-$result = restrictedArea($user, 'societe', '', '');
+$result = restrictedArea($user, 'societe', $object->id, '&societe', '', 'fk_soc', 'rowid', 0);
 
 $stripe = null;  // Stripe object
 $stripeacc = null; // Stripe Account
@@ -152,11 +152,11 @@ if (empty($reshook)) {
 	// Security: any action that references a bank account / payment mode by a posted id or ribid must
 	// only act on a record of the thirdparty of the page. Without this, the id of a societe_rib row of
 	// another company (or another entity) could be forged to read (IBAN...), update or delete it.
-	if (in_array($action, ['update', 'updatecard', 'edit', 'editcard', 'setasbankdefault', 'confirm_deletecard', 'confirm_deletebank', 'synccardtostripe', 'syncsepatostripe'])) {
-		$idtocheckowner = ($ribid > 0 ? $ribid : $id);
+	if (in_array($action, ['update', 'updatecard', 'edit', 'editcard', 'setasbankdefault', 'confirm_deletecard', 'confirm_deletebank', 'synccardtostripe', 'syncsepatostripe', 'builddocrib'])) {
+		$idtocheckowner = ($action == 'builddocrib' ? GETPOSTINT('companybankid') : ($ribid > 0 ? $ribid : $id));
 		if ($idtocheckowner > 0) {
 			$tmppaymentinfo = new CompanyBankAccount($db);
-			if ($tmppaymentinfo->fetch($idtocheckowner) <= 0 || $tmppaymentinfo->socid != $object->id) {
+			if ($tmppaymentinfo->fetch($idtocheckowner) <= 0 || $tmppaymentinfo->socid != $object->id || !in_array($tmppaymentinfo->entity, explode(',', getEntity('societe_rib')))) {
 				accessforbidden($langs->trans('ErrorRecordNotFound'));
 			}
 		}
@@ -1289,6 +1289,7 @@ if ($socid && $action != 'edit' && $action != 'create' && $action != 'editcard' 
 			$sql = 'SELECT rowid FROM '.MAIN_DB_PREFIX."societe_rib";
 			$sql .= " WHERE type in ('card')";
 			$sql .= " AND fk_soc = ".((int) $object->id);
+			$sql .= " AND entity IN (".getEntity('societe_rib').")";
 			$sql .= " AND status = ".((int) $servicestatus);
 
 			$resql = $db->query($sql);
@@ -1811,7 +1812,7 @@ if ($socid && $action != 'edit' && $action != 'create' && $action != 'editcard' 
 				print '<td class="minwidth200 width200">';
 				$useonlinesignature = 1;
 				if ($useonlinesignature) {
-					$rib->entity = $object->entity; //Assign $rib->entity necessary for a valid multicompany hash
+					// $rib->entity is part of the hash of the link: the mandate is signed for the entity that owns it
 					require_once DOL_DOCUMENT_ROOT . '/core/lib/signature.lib.php';
 					print showOnlineSignatureUrl($companybankaccount->element, (string) $rib->id, $rib, 'short');
 				}
@@ -2075,6 +2076,7 @@ if ($socid && $action == 'edit' && $permissiontoaddupdatepaymentinformation) {
 		$tooltip = '';
 		$name = 'Unset';
 		$size = 8;
+		$class = 'flat';
 		$content = 'NoContent';
 		if ($val == 'BankCode') {
 			$name = 'code_banque';
@@ -2086,7 +2088,8 @@ if ($socid && $action == 'edit' && $permissiontoaddupdatepaymentinformation) {
 			$content = $bankaccount->code_guichet;
 		} elseif ($val == 'BankAccountNumber') {
 			$name = 'number';
-			$size = 18;
+			$size = 0;
+			$class = 'flat width300';
 			$content = $bankaccount->number;
 		} elseif ($val == 'BankAccountNumberKey') {
 			$name = 'cle_rib';
@@ -2122,7 +2125,7 @@ if ($socid && $action == 'edit' && $permissiontoaddupdatepaymentinformation) {
 			print $langs->trans($bankaccount->getBankFieldLabel($val));
 		}
 		print '</td>';
-		print '<td><input size="'.$size.'" type="text" class="flat" name="'.$name.'" value="'.dol_escape_htmltag($content).'"></td>';
+		print '<td><input type="text" class="'.$class.'"'.($size > 0 ? ' size="'.$size.'"' : '').' name="'.$name.'" value="'.dol_escape_htmltag($content).'"></td>';
 		print '</tr>';
 	}
 
@@ -2172,7 +2175,7 @@ if ($socid && $action == 'edit' && $permissiontoaddupdatepaymentinformation) {
 
 	print '<tr><td class="tdtop">'.$langs->trans("BankAccountDomiciliation").'</td><td>';
 	print '<textarea name="address" rows="'.ROWS_4.'" cols="40" maxlength="255" spellcheck="false">';
-	print dolPrintHTMLForTextArea(GETPOSTISSET('address') ? GETPOST('address', 'alpha') : $companybankaccount->address);
+	print dolPrintText(GETPOSTISSET('address') ? GETPOST('address', 'alpha') : $companybankaccount->address);
 	print "</textarea></td></tr>";
 
 	print '<tr><td>'.$langs->trans("BankAccountOwner").'</td>';
@@ -2181,7 +2184,7 @@ if ($socid && $action == 'edit' && $permissiontoaddupdatepaymentinformation) {
 
 	print '<tr><td class="tdtop">'.$langs->trans("BankAccountOwnerAddress").'</td><td>';
 	print '<textarea name="owner_address" rows="'.ROWS_4.'" cols="40" maxlength="255" spellcheck="false">';
-	print dolPrintHTMLForTextArea(GETPOSTISSET('owner_address') ? GETPOST('owner_address', 'alpha') : $companybankaccount->owner_address);
+	print dolPrintText(GETPOSTISSET('owner_address') ? GETPOST('owner_address', 'alpha') : $companybankaccount->owner_address);
 	print "</textarea></td></tr>";
 
 	print '</table>';
@@ -2310,6 +2313,7 @@ if ($socid && $action == 'create' && $permissiontoaddupdatepaymentinformation) {
 		$require = false;
 		$tooltip = '';
 		$size = 8;
+		$class = 'flat';
 		$name = 'Unknown';
 		$content = 'NoContent';
 
@@ -2323,7 +2327,8 @@ if ($socid && $action == 'create' && $permissiontoaddupdatepaymentinformation) {
 			$content = $companybankaccount->code_guichet;
 		} elseif ($val == 'BankAccountNumber') {
 			$name = 'number';
-			$size = 18;
+			$size = 0;
+			$class = 'flat width300';
 			$content = $companybankaccount->number;
 		} elseif ($val == 'BankAccountNumberKey') {
 			$name = 'cle_rib';
@@ -2358,7 +2363,7 @@ if ($socid && $action == 'create' && $permissiontoaddupdatepaymentinformation) {
 			print $langs->trans($companybankaccount->getBankFieldLabel($val));
 		}
 		print '</td>';
-		print '<td><input size="'.$size.'" type="text" class="flat" name="'.$name.'" id="'.$name.'" value="'.dol_escape_htmltag($content).'" spellcheck="false"></td>';
+		print '<td><input type="text" class="'.$class.'"'.($size > 0 ? ' size="'.$size.'"' : '').' name="'.$name.'" id="'.$name.'" value="'.dol_escape_htmltag($content).'" spellcheck="false"></td>';
 		print '</tr>';
 	}
 
@@ -2406,7 +2411,7 @@ if ($socid && $action == 'create' && $permissiontoaddupdatepaymentinformation) {
 
 	print '<tr><td class="tdtop">'.$langs->trans("BankAccountDomiciliation").'</td><td>';
 	print '<textarea name="address" rows="'.ROWS_4.'" class="quatrevingtpercent" maxlength="255">';
-	print dolPrintHTMLForTextArea(GETPOST('address'));
+	print dolPrintText(GETPOST('address'));
 	print "</textarea></td></tr>";
 
 	print '<tr><td>'.$langs->trans("BankAccountOwner").'</td>';
@@ -2415,7 +2420,7 @@ if ($socid && $action == 'create' && $permissiontoaddupdatepaymentinformation) {
 
 	print '<tr><td class="tdtop">'.$langs->trans("BankAccountOwnerAddress").'</td><td>';
 	print '<textarea name="owner_address" rows="'.ROWS_4.'" class="quatrevingtpercent" maxlength="255">';
-	print dolPrintHTMLForTextArea(GETPOST('owner_address'));
+	print dolPrintText(GETPOST('owner_address'));
 	print "</textarea></td></tr>";
 
 	print '</table>';

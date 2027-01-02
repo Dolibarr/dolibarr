@@ -196,12 +196,14 @@ if (getDolGlobalInt('ACCOUNTING_DATE_START_BINDING')) {
 	$sql .= " AND f.datef >= '".$db->idate(getDolGlobalInt('ACCOUNTING_DATE_START_BINDING'))."'";
 }
 // Already in bookkeeping or not
+// Invoice and discount are ventilated on separate pages (this journal vs miscellaneous journal) at different times, sharing same doc_type: finding it in the other journal does not mean the invoice is already recorded
+$sqlnotdiscount = "AND ab.code_journal NOT IN (SELECT aj.code FROM ".MAIN_DB_PREFIX."accounting_journal as aj WHERE aj.nature = 1 AND aj.entity = ".((int) $conf->entity).")";
 if ($in_bookkeeping == 'already') {
-	$sql .= " AND f.rowid IN (SELECT fk_doc FROM ".MAIN_DB_PREFIX."accounting_bookkeeping as ab WHERE ab.doc_type='customer_invoice')";
+	$sql .= " AND f.rowid IN (SELECT fk_doc FROM ".MAIN_DB_PREFIX."accounting_bookkeeping as ab WHERE ab.doc_type='customer_invoice' ".$sqlnotdiscount.")";
 	//	$sql .= " AND fd.rowid IN (SELECT fk_docdet FROM " . MAIN_DB_PREFIX . "accounting_bookkeeping as ab WHERE ab.doc_type='customer_invoice')";		// Useless, we save one line for all products with same account
 }
 if ($in_bookkeeping == 'notyet') {
-	$sql .= " AND f.rowid NOT IN (SELECT fk_doc FROM ".MAIN_DB_PREFIX."accounting_bookkeeping as ab WHERE ab.doc_type='customer_invoice')";
+	$sql .= " AND f.rowid NOT IN (SELECT fk_doc FROM ".MAIN_DB_PREFIX."accounting_bookkeeping as ab WHERE ab.doc_type='customer_invoice' ".$sqlnotdiscount.")";
 	// $sql .= " AND fd.rowid NOT IN (SELECT fk_docdet FROM " . MAIN_DB_PREFIX . "accounting_bookkeeping as ab WHERE ab.doc_type='customer_invoice')";		// Useless, we save one line for all products with same account
 }
 $parameters = array();
@@ -263,7 +265,7 @@ if ($result) {
 				$buyer = null;	// We don't need the buyer in this case
 			}
 			$seller = $mysoc;
-			$vatdata = getTaxesFromId($tax_id, $buyer, $seller, 0);
+			$vatdata = getTaxesFromId($tax_id, $buyer, $seller, 0, 1);
 			$vatdata_cache[$tax_id] = $vatdata;
 		}
 		$compta_tva = (!empty($vatdata['accountancy_code_sell']) ? $vatdata['accountancy_code_sell'] : $cpttva);
@@ -424,6 +426,7 @@ if ($result) {
 		if ($i > getDolGlobalInt('ACCOUNTANCY_MAX_TOO_MANY_LINES_TO_PROCESS', 10000)) {
 			$error++;
 			setEventMessages("ErrorTooManyLinesToProcessPleaseUseAMoreSelectiveFilter", null, 'errors');
+			$action = ''; // Cancel writing or export, show the page with the error
 			break;
 		}
 	}

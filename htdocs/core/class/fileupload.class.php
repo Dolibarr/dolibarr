@@ -313,7 +313,9 @@ class FileUpload
 
 		if (dol_mkdir($options['upload_dir']) >= 0) {
 			$imagesize = @getimagesize($file_path);	// false if the file is not an image, and destructuring false raises a warning since PHP 8.5
-			list($img_width, $img_height) = (is_array($imagesize) ? $imagesize : array(null, null));
+			$tmparray = (is_array($imagesize) ? $imagesize : array(null, null));
+			$img_width = $tmparray[0];
+			$img_height = $tmparray[1];
 			if (!$img_width || !$img_height) {
 				return false;
 			}
@@ -382,8 +384,11 @@ class FileUpload
 			$file->error = 'maxNumberOfFiles';
 			return false;
 		}
-		$imagesize = @getimagesize($uploaded_file);	// false if the file is not an image, and destructuring false raises a warning since PHP 8.5
-		list($img_width, $img_height) = (is_array($imagesize) ? $imagesize : array(null, null));
+		// getimagesize() throws a ValueError on an empty path since PHP 8, so it is not called when the file was not found
+		$imagesize = (empty($uploaded_file) ? false : @getimagesize($uploaded_file));	// false if the file is not an image, and destructuring false raises a warning since PHP 8.5
+		$tmparray = (is_array($imagesize) ? $imagesize : array(null, null));
+		$img_width = $tmparray[0];
+		$img_height = $tmparray[1];
 		if (is_numeric($img_width)) {
 			if ($this->options['max_width'] && $img_width > $this->options['max_width'] ||
 					$this->options['max_height'] && $img_height > $this->options['max_height']) {
@@ -465,6 +470,8 @@ class FileUpload
 	 */
 	protected function handleFileUpload($uploaded_file, $name, $size, $type, $error, $index)
 	{
+		global $user;
+
 		$file = new stdClass();
 		$file->name = $this->trimFileName($name, $type, $index);
 		$file->mime = dol_mimetype($file->name, '', 2);
@@ -473,7 +480,9 @@ class FileUpload
 
 		// Sanitize to avoid stream execution when calling file_size(). Not that this is a second security because
 		// most streams are already disabled by stream_wrapper_unregister() in filefunc.inc.php
-		$uploaded_file = preg_replace('/\s*(http|ftp|sftp|)s?:/i', '', $uploaded_file);
+		// A scheme has at least 2 characters (http:, phar:, data:...), so the drive letter of a Windows path
+		// (C:\wamp64\tmp\php1A2.tmp) is kept: removing it made realpath() fail and every upload fail on Windows.
+		$uploaded_file = preg_replace('/\s*[a-z][a-z0-9+.\-]+:/i', '', (string) $uploaded_file);
 		$uploaded_file = realpath($uploaded_file);	// A hack to be sure the file point to an existing file on disk (and is not a SSRF attack)
 
 		$validate = $this->validate($uploaded_file, $file, $error, $index);
@@ -503,6 +512,12 @@ class FileUpload
 				}
 
 				$file_path = dol_sanitizePathName($this->options['upload_dir']).dol_sanitizeFileName($file->name);
+				// External users: a hidden file can't be replaced (the prefix may have changed the name)
+				if (!empty($user->socid) && dolGetTicketRelativePath($this->options['upload_dir']) !== null && dolIsTicketFileReserved($this->options['upload_dir'], $file_path)) {
+					$file->error = 'ErrorFileAlreadyExists';
+					return $file;
+				}
+
 				$append_file = !$this->options['discard_aborted_uploads'] && dol_is_file($file_path) && $file->size > dol_filesize($file_path);
 
 				clearstatcache();

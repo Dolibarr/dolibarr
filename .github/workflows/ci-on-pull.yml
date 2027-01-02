@@ -37,6 +37,12 @@ jobs:
           WAITED=0
           SLEEP_SECONDS=10
 
+          # The cheap checks are completed after 10-15 seconds (more than 90% of them in less than 15 seconds), so the first
+          # poll is delayed to save API calls. This first delay is counted into MAX_WAIT_SECONDS to stay under the timeout-minutes of the job.
+          FIRST_SLEEP_SECONDS=15
+          sleep "${FIRST_SLEEP_SECONDS}"
+          WAITED=${FIRST_SLEEP_SECONDS}
+
           while true; do
             ALL_COMPLETED=1
             FAILED=0

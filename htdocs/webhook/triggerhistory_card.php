@@ -39,11 +39,12 @@ require_once DOL_DOCUMENT_ROOT.'/core/class/html.formcompany.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/html.formfile.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/html.formprojet.class.php';
 require_once DOL_DOCUMENT_ROOT.'/webhook/class/triggerhistory.class.php';
+require_once DOL_DOCUMENT_ROOT.'/webhook/class/target.class.php';
 require_once DOL_DOCUMENT_ROOT.'/webhook/lib/webhook_triggerhistory.lib.php';
 
 
 // Load translation files required by the page
-$langs->loadLangs(array("webhook@webhook", "other", "admin"));
+$langs->loadLangs(array("other", "admin"));
 
 // Get parameters
 $id = GETPOSTINT('id');
@@ -103,6 +104,13 @@ if (!isModEnabled($object->module)) {
 }
 if (!$permissiontoread) {
 	accessforbidden();
+}
+// The history has no entity, it follows the entity of its target
+if ($object->id > 0 && isModEnabled('multicompany')) {
+	$tmptarget = new Target($db);
+	if ($tmptarget->fetch($object->fk_target) <= 0 || !in_array($tmptarget->entity, explode(',', getEntity($tmptarget->element)))) {
+		accessforbidden();
+	}
 }
 
 $error = 0;

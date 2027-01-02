@@ -228,7 +228,7 @@ class WebsitePage extends CommonObject
 	public $fields = array(
 		'rowid'          => array('type' => 'integer', 'label' => 'TechnicalID', 'enabled' => 1, 'visible' => -1, 'notnull' => 1, 'index' => 1, 'position' => 1, 'comment' => 'Id'),
 		'pageurl'        => array('type' => 'varchar(16)', 'label' => 'WEBSITE_PAGENAME', 'enabled' => 1, 'visible' => 1, 'notnull' => 1, 'index' => 1, 'position' => 10, 'searchall' => 1, 'comment' => 'Ref/alias of page'),
-		'aliasalt'       => array('type' => 'varchar(255)', 'label' => 'AliasAlt', 'enabled' => 1, 'visible' => 1, 'notnull' => 1, 'index' => 0, 'position' => 11, 'searchall' => 0, 'comment' => 'Alias alternative of page'),
+		'aliasalt'       => array('type' => 'text', 'label' => 'AliasAlt', 'enabled' => 1, 'visible' => 1, 'notnull' => 0, 'index' => 0, 'position' => 11, 'searchall' => 0, 'comment' => 'Alias alternative of page'),
 		'type_container' => array('type' => 'varchar(16)', 'label' => 'Type', 'enabled' => 1, 'visible' => 1, 'notnull' => 1, 'index' => 0, 'position' => 12, 'comment' => 'Type of container'),
 		'title'          => array('type' => 'varchar(255)', 'label' => 'Label', 'enabled' => 1, 'visible' => 1, 'position' => 30, 'searchall' => 1, 'help' => 'UseTextBetween5And70Chars'),
 		'description'    => array('type' => 'varchar(255)', 'label' => 'Description', 'enabled' => 1, 'visible' => 1, 'position' => 30, 'searchall' => 1),
@@ -298,7 +298,9 @@ class WebsitePage extends CommonObject
 
 		// Check there is no PHP content into the imported file (must be only HTML + JS)
 		// Note: This one may be useless because this->htmlheader should be retrieved now using GETPOST(..., 'restricthtmlallowlinkscript') so without PHP content. We keep it in case of.
-		$phpcontent = dolKeepOnlyPhpCode($this->htmlheader);
+		// The <html> tags are removed when the page file is generated (dolSavePageContent), so we must
+		// check the PHP code after this removal, and not on the raw htmlheader.
+		$phpcontent = dolKeepOnlyPhpCode(preg_replace('/<\/?html>/ims', '', $this->htmlheader));
 
 		if ($phpcontent) {
 			$this->error = 'Error: you try to create htmlheader with PHP content inside, this is not allowed.';
@@ -421,7 +423,7 @@ class WebsitePage extends CommonObject
 
 				$this->pageurl = preg_replace('/[^\w_-]+/', '', $obj->pageurl);		// Sanitize page url
 				$this->ref = $obj->pageurl;
-				$this->aliasalt = preg_replace('/,+$/', '', preg_replace('/^,+/', '', $obj->aliasalt));
+				$this->aliasalt = preg_replace('/,+$/', '', preg_replace('/^,+/', '', (string) $obj->aliasalt));
 
 				$this->title = $obj->title;
 				$this->description = $obj->description;
@@ -575,7 +577,7 @@ class WebsitePage extends CommonObject
 				$record->fk_website = $obj->fk_website;
 				$record->type_container = $obj->type_container;
 				$record->pageurl = $obj->pageurl;
-				$record->aliasalt = preg_replace('/,+$/', '', preg_replace('/^,+/', '', $obj->aliasalt));
+				$record->aliasalt = preg_replace('/,+$/', '', preg_replace('/^,+/', '', (string) $obj->aliasalt));
 				$record->title = $obj->title;
 				$record->description = $obj->description;
 				$record->image = $obj->image;
@@ -734,7 +736,9 @@ class WebsitePage extends CommonObject
 
 		// Check there is no PHP content into the modifiedhtmlheader (must be only HTML + JS)
 		// Note: This one may be useless because this->htmlheader should be retrieved now using GETPOST(..., 'restricthtmlallowlinkscript') so without PHP content. We keep it in case of.
-		$phpcontent = dolKeepOnlyPhpCode($this->htmlheader);
+		// The <html> tags are removed when the page file is generated (dolSavePageContent), so we must
+		// check the PHP code after this removal, and not on the raw htmlheader.
+		$phpcontent = dolKeepOnlyPhpCode(preg_replace('/<\/?html>/ims', '', $this->htmlheader));
 
 		if ($phpcontent) {
 			$this->error = 'Error: you try to create htmlheader with PHP content inside, this is not allowed.';
@@ -781,6 +785,7 @@ class WebsitePage extends CommonObject
 		}
 
 		if (!$error) {
+			require_once DOL_DOCUMENT_ROOT.'/website/class/website.class.php';
 			$websiteobj = new Website($this->db);
 			$result = $websiteobj->fetch($this->fk_website);
 
@@ -844,6 +849,7 @@ class WebsitePage extends CommonObject
 
 		if ($istranslation) {
 			if (is_null($website)) {
+				require_once DOL_DOCUMENT_ROOT.'/website/class/website.class.php';
 				$website = new Website($this->db);
 			}
 			$website->fetch($object->fk_website);
@@ -1054,6 +1060,7 @@ class WebsitePage extends CommonObject
 		global $user;
 
 		$this->id = 0;
+		$this->specimen = 1;
 
 		$now = dol_now();
 

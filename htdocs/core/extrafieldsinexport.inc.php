@@ -39,6 +39,12 @@ if (empty($keyforselect) || empty($keyforelement) || empty($keyforaliasextra)) {
 }
 
 // Add extra fields
+// Get the visibility rules of extrafields for the current user, so extrafields hidden by their
+// visibility or permission expression are not offered into the export
+require_once DOL_DOCUMENT_ROOT.'/core/class/extrafields.class.php';
+$extrafieldsforexport = new ExtraFields($this->db);
+$extrafieldsforexport->fetch_name_optionals_label($keyforselect);
+
 // The list of extrafields for a given elementtype/entity is identical for every module that exports it,
 // so it is cached for the duration of the request instead of being re-queried on each inclusion of this file
 // (a page like user/perms.php that instantiates every module can otherwise trigger the same query dozens of times).
@@ -59,6 +65,11 @@ if (!isset($conf->cache['extrafieldsinexport'][$cachekey])) {
 if (!empty($conf->cache['extrafieldsinexport'][$cachekey])) {
 	foreach ($conf->cache['extrafieldsinexport'][$cachekey] as $obj) {
 		'@phan-var-force stdClass $obj';
+		// Security: do not offer into the export the extrafields hidden for the current user
+		if (!$extrafieldsforexport->isExtraFieldVisible($obj->name, $keyforselect)) { // @phan-suppress-current-line PhanPluginSuspiciousParamOrder
+			continue;
+		}
+
 		$fieldname = $keyforaliasextra.'.'.$obj->name;
 		$fieldlabel = ucfirst($obj->label);
 		$typeFilter = "Text";

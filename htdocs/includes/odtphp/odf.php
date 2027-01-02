@@ -226,7 +226,8 @@ class Odf
 		$value = html_entity_decode($value, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401);
 
 		// fix breaklines.
-		$value = preg_replace('/<br\s*\/?>/', "<br />", $value);
+		// A newline that follows a <br> (as stored by the WYSIWYG editor) belongs to the same line break, so it is removed too.
+		$value = preg_replace('/<br\s*\/?>(\r\n|\r|\n)?/', "<br />", $value);
 		$convertedValue = $value;
 
 		// Check if the value includes html tags
@@ -580,6 +581,16 @@ IMG;
 		// Replace END<text:s/>xxx into END xxx
 		$this->contentXml = preg_replace('/\[!--\sEND<text:s[^>]>(row.[\S]*)\s--\]/sm', '[!-- END \\1 --]', $this->contentXml);
 
+		// Collect the names of the segments that are not row segments, to be able to detect conflicts of names later
+		$existingSegmentNames = array();
+		$matchesNames = array();
+		preg_match_all('/\[!--\sBEGIN\s(\S*)\s--\]/', $this->contentXml, $matchesNames);
+		foreach ($matchesNames[1] as $segmentName) {
+			if (!preg_match('/^row\./', $segmentName)) {
+				$existingSegmentNames[$segmentName] = true;
+			}
+		}
+
 		// Search all possible rows in the document
 		$reg1 = "#<table:table-row[^>]*>(.*)</table:table-row>#smU";
 		$matches = array();
@@ -590,7 +601,11 @@ IMG;
 			$matches2 = array();
 			if (preg_match($reg2, $matches[0][$i], $matches2)) {
 				$balise = str_replace('row.', '', $matches2[1]);
-				// Move segment tags around the row
+
+				// The stripped name is the one used by the application to address the segment, so it must be free
+				if (isset($existingSegmentNames[$balise])) {
+					throw new OdfException('Conflict of segment names into the ODT template: the row segment "'.$matches2[1].'" would use the name "'.$balise.'" that is already used by another segment.');
+				}				// Move segment tags around the row
 				$replace = array(
 					'[!-- BEGIN ' . $matches2[1] . ' --]'	=> '',
 					'[!-- END ' . $matches2[1] . ' --]'		=> '',
@@ -923,7 +938,14 @@ IMG;
 			if ($pdfaversion >= 1 && $pdfaversion <= 3) {
 				$converttarget = 'pdf:writer_pdf_Export:{"SelectPdfVersion":{"type":"long","value":"'.$pdfaversion.'"}}';
 			}
-			$command ='soffice --headless -env:UserInstallation=file:'.escapeshellarg($userinstallation).' --convert-to '.escapeshellarg($converttarget).' --outdir '. escapeshellarg(dirname($name)). " ".escapeshellarg($name);
+			// On Windows, we must use the console entry point of LibreOffice (soffice.com):
+			// the graphical entry point (soffice.exe) detaches from the PHP process, so the conversion
+			// is not finished when exec() returns and the PDF file is not generated (issue #38651).
+			$sofficebinary = 'soffice';
+			if (preg_match('/^win/i', PHP_OS)) {
+				$sofficebinary = 'soffice.com';
+			}
+			$command = $sofficebinary.' --headless -env:UserInstallation=file:'.escapeshellarg($userinstallation).' --convert-to '.escapeshellarg($converttarget).' --outdir '. escapeshellarg(dirname($name)). " ".escapeshellarg($name);
 		} elseif (preg_match('/unoconv/', getDolGlobalString('MAIN_ODT_AS_PDF'))) {
 			// This feature is now disabled by default. Must set var in conf.php to allow it.
 			global $dolibarr_main_allow_unoconv;
@@ -1027,11 +1049,11 @@ IMG;
 					}
 
 					if (getDolGlobalString('MAIN_DISABLE_PDF_AUTOUPDATE')) {
-						$name = preg_replace('/\.od(x|t)/i', '', $name);
+						$namewithoutext = preg_replace('/\.od(x|t)/i', '', $name);
 
 						header('Content-type: application/pdf');
-						header('Content-Disposition: attachment; filename="' . basename($name) . '.pdf"');
-						readfile($name . ".pdf");
+						header('Content-Disposition: attachment; filename="' . basename($namewithoutext) . '.pdf"');
+						readfile($namewithoutext . ".pdf");
 					}
 				}
 			}

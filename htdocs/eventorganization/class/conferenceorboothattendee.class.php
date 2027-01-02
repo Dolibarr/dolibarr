@@ -320,7 +320,7 @@ class ConferenceOrBoothAttendee extends CommonObject
 		global $langs, $extrafields;
 		$error = 0;
 
-		dol_syslog(__METHOD__, LOG_DEBUG);
+		dol_syslog(__METHOD__.'::begin', LOG_DEBUG);
 
 		$object = new self($this->db);
 
@@ -433,7 +433,7 @@ class ConferenceOrBoothAttendee extends CommonObject
 	 */
 	public function fetchAll($sortorder = '', $sortfield = '', $limit = 0, $offset = 0, $filter = '', $filtermode = 'AND')
 	{
-		dol_syslog(__METHOD__, LOG_DEBUG);
+		dol_syslog(__METHOD__.'::begin', LOG_DEBUG);
 
 		$records = array();
 
@@ -567,6 +567,7 @@ class ConferenceOrBoothAttendee extends CommonObject
 	 */
 	public function validate($user, $notrigger = 0)
 	{
+		dol_syslog(__METHOD__.'::begin', LOG_DEBUG);
 		global $conf;
 
 		require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
@@ -773,6 +774,7 @@ class ConferenceOrBoothAttendee extends CommonObject
 	 */
 	public function getNomUrl($withpicto = 0, $option = '', $notooltip = 0, $morecss = '', $save_lastsearch_value = -1)
 	{
+		dol_syslog(__METHOD__.'::withpicto='.$withpicto, LOG_DEBUG);
 		global $conf, $langs, $hookmanager;
 
 		if (!empty($conf->dol_no_mouse_hover)) {
@@ -787,6 +789,7 @@ class ConferenceOrBoothAttendee extends CommonObject
 		}
 		$label .= '<br>';
 		$label .= '<b>'.$langs->trans('Ref').':</b> '.$this->ref;
+		$label .= '<br><b>'.$langs->trans('Name').':</b> '.$this->firstname.' '.$this->lastname;
 		$label .= '<br><b>'.$langs->trans('DateOfRegistration').':</b> '.dol_print_date($this->date_subscription, 'dayhour');
 		$label .= '<br><b>'.$langs->trans('AmountPaid').':</b> '.$this->amount;
 
@@ -853,7 +856,9 @@ class ConferenceOrBoothAttendee extends CommonObject
 			if ($withpicto) {
 				require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 
-				list($class, $module) = explode('@', $this->picto);
+				$tmparray = explode('@', $this->picto);
+				$class = $tmparray[0];
+				$module = $tmparray[1];
 				$upload_dir = $conf->$module->multidir_output[$conf->entity]."/$class/".dol_sanitizeFileName($this->ref);
 				$filearray = dol_dir_list($upload_dir, "files");
 				$filename = $filearray[0]['name'];
@@ -874,7 +879,10 @@ class ConferenceOrBoothAttendee extends CommonObject
 			}
 		}
 
-		if ($withpicto != 2) {
+		// we test for 3 before not 2, because else we would have to add && $withpicto != 3
+		if ($withpicto == 3) {
+			$result .= $this->firstname.' '.$this->lastname;
+		} elseif ($withpicto != 2) {
 			$result .= $this->ref;
 		}
 
@@ -1023,7 +1031,7 @@ class ConferenceOrBoothAttendee extends CommonObject
 
 		$result = 0;
 
-		$langs->load("eventorganization@eventorganization");
+		$langs->load("eventorganization");
 
 		if (!dol_strlen($modele)) {
 			$modele = 'standard_conferenceorboothattendee';

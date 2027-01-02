@@ -117,6 +117,16 @@ if (($action == 'add' || $action == 'addproduct' || $action == 'update') && $per
 		setEventMessages($langs->transnoentities("ErrorFieldRequired", $langs->trans("UrlOrLink")), null, 'errors');
 	}
 
+	// Security check: the url must not use a dangerous URI scheme like javascript: (stored XSS)
+	$tmpurl = preg_replace('/[\x00-\x20]+/', '', $url);	// Remove control chars and spaces, ignored by browsers into URI schemes
+	if (preg_match('/^([a-zA-Z][a-zA-Z0-9+.\-]*):/', $tmpurl, $reg)) {
+		if (!in_array(dol_strtolower($reg[1]), array('http', 'https', 'ftp', 'ftps', 'mailto', 'tel'))) {
+			$error++;
+			$langs->load("errors");
+			setEventMessages($langs->transnoentities("ErrorBadUrl", $url), null, 'errors');
+		}
+	}
+
 	if (dol_strlen($title) > 64) {	// Size of the field title in database
 		$error++;
 		$langs->load("errors");
@@ -198,12 +208,15 @@ if ($action == 'create') {
 
 	// Target
 	print '<tr><td>'.$form->textwithpicto($langs->trans("BehaviourOnClick"), $langs->trans("ChooseIfANewWindowMustBeOpenedOnClickOnBookmark")).'</td><td>';
-	$liste = array(0 => $langs->trans("ReplaceWindow"), 1 => $langs->trans("OpenANewWindow"));
+	$liste = array(
+		0 => array('label' => $langs->trans("ReplaceWindow"), 'data-html' => img_picto('', 'fa-window-maximize', 'class="pictofixedwidth opacitymedium"').$langs->trans("ReplaceWindow")),
+		1 => array('label' => $langs->trans("OpenANewWindow"), 'data-html' => img_picto('', 'fa-window-restore', 'class="pictofixedwidth opacitymedium"').$langs->trans("OpenANewWindow")),
+	);
 	$defaulttarget = 1;
 	if ($url && !preg_match('/^http/i', $url)) {
 		$defaulttarget = 0;
 	}
-	print $form->selectarray('target', $liste, GETPOSTISSET('target') ? GETPOSTINT('target') : $defaulttarget, 0, 0, 0, '', 0, 0, 0, '', 'minwidth300 maxwidth300');
+	print $form->selectarray('target', $liste, GETPOSTISSET('target') ? GETPOSTINT('target') : $defaulttarget, 0, 0, 0, '', 0, 0, 0, '', 'minwidth300 maxwidth300', 1);
 	print '</td></tr>';
 
 	// Visibility / Owner
@@ -241,7 +254,13 @@ if ($id > 0 && !preg_match('/^add/i', $action)) {
 
 	$linkback = '<a href="'.DOL_URL_ROOT.'/bookmarks/list.php?restore_lastsearch_values=1">'.$langs->trans("BackToList").'</a>';
 
-	dol_banner_tab($object, 'id', $linkback, 1, 'rowid', 'ref', '', '', 0, '', '', 0);
+	// Show title of bookmark under the ref, like the label of a product
+	$morehtmlref = '';
+	if (!empty($object->title)) {
+		$morehtmlref .= '<div class="refidno banner-object-label">'.dolPrintLabel($object->title).'</div>';
+	}
+
+	dol_banner_tab($object, 'id', $linkback, 1, 'rowid', 'ref', $morehtmlref, '', 0, '', '', 0);
 
 	print '<div class="fichecenter">';
 
@@ -281,7 +300,7 @@ if ($id > 0 && !preg_match('/^add/i', $action)) {
 	if ($action == 'edit') {
 		print '<input class="flat minwidth500 quatrevingtpercent" name="url" value="'.(GETPOSTISSET("url") ? GETPOST("url") : $object->url).'">';
 	} else {
-		print '<a href="'.(preg_match('/^http/i', $object->url) ? $object->url : DOL_URL_ROOT.$object->url).'"'.($object->target ? ' target="_blank" rel="noopener noreferrer"' : '').'>';
+		print '<a href="'.dolPrintHTMLForAttributeUrl((string) (preg_match('/^http/i', $object->url) ? $object->url : DOL_URL_ROOT.$object->url)).'"'.($object->target ? ' target="_blank" rel="noopener noreferrer"' : '').'>';
 		print img_picto('', 'globe', 'class="paddingright"');
 		print $object->url;
 		print '</a>';
@@ -290,14 +309,17 @@ if ($id > 0 && !preg_match('/^add/i', $action)) {
 
 	print '<tr><td>'.$langs->trans("BehaviourOnClick").'</td><td>';
 	if ($action == 'edit') {
-		$liste = array(1 => $langs->trans("OpenANewWindow"), 0 => $langs->trans("ReplaceWindow"));
-		print $form->selectarray('target', $liste, GETPOSTISSET("target") ? GETPOST("target") : $object->target);
+		$liste = array(
+			1 => array('label' => $langs->trans("OpenANewWindow"), 'data-html' => img_picto('', 'fa-window-restore', 'class="pictofixedwidth opacitymedium"').$langs->trans("OpenANewWindow")),
+			0 => array('label' => $langs->trans("ReplaceWindow"), 'data-html' => img_picto('', 'fa-window-maximize', 'class="pictofixedwidth opacitymedium"').$langs->trans("ReplaceWindow")),
+		);
+		print $form->selectarray('target', $liste, GETPOSTISSET("target") ? GETPOST("target") : $object->target, 0, 0, 0, '', 0, 0, 0, '', 'minwidth300', 1);
 	} else {
 		if ($object->target == '0') {
-			print $langs->trans("ReplaceWindow");
+			print img_picto('', 'fa-window-maximize', 'class="pictofixedwidth opacitymedium"').$langs->trans("ReplaceWindow");
 		}
 		if ($object->target == '1') {
-			print $langs->trans("OpenANewWindow");
+			print img_picto('', 'fa-window-restore', 'class="pictofixedwidth opacitymedium"').$langs->trans("OpenANewWindow");
 		}
 	}
 	print '</td></tr>';
@@ -349,7 +371,7 @@ if ($id > 0 && !preg_match('/^add/i', $action)) {
 
 	// Edit
 	if ($permissiontoadd && $action != 'edit') {
-		print '<a class="butAction" href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&action=edit&token='.newToken().'">'.$langs->trans("Edit").'</a>'."\n";
+		print dolGetButtonAction($langs->trans("Edit"), '', 'edit', $_SERVER["PHP_SELF"].'?id='.$object->id.'&action=edit&token='.newToken());
 	}
 
 	// Remove

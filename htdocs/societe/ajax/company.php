@@ -93,7 +93,7 @@ if (!empty($action) && $action == 'fetch' && !empty($id) && $user->hasRight('soc
 		$outref = $object->ref;
 		$outname = $object->name;
 		$outdesc = '';
-		$outtype = $object->type;
+		$outtype = $object->typent_id;
 
 		$outjson = array('ref' => $outref, 'name' => $outname, 'desc' => $outdesc, 'type' => $outtype);
 	}

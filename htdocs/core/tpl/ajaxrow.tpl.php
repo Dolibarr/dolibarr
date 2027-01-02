@@ -46,6 +46,7 @@ if (empty($object) || !is_object($object)) {
 	exit;
 }
 '
+@phan-var-force CommonObject $object
 @phan-var-force ?string $fk_element
 @phan-var-force ?Task[] $tasksarray
 ';
@@ -54,7 +55,8 @@ if (empty($object) || !is_object($object)) {
 <!-- BEGIN PHP TEMPLATE AJAXROW.TPL.PHP - Script to enable drag and drop on lines of a table -->
 <?php
 
-$redirectURL = empty($urltorefreshaftermove) ? ($_SERVER['PHP_SELF'].'?'.dol_escape_js($_SERVER['QUERY_STRING'])) : $urltorefreshaftermove;
+// Clean the query string without HTML encoding; json_encode() handles JavaScript escaping later
+$redirectURL = empty($urltorefreshaftermove) ? ($_SERVER['PHP_SELF'].'?'.dol_string_nohtmltag($_SERVER['QUERY_STRING'] ?? '')) : $urltorefreshaftermove;
 // remove some parameters from URL
 $redirectURL = preg_replace('/(&|\?)action=[^&#]*/', '', $redirectURL);
 $redirectURL = preg_replace('/(&|\?)page_y=[^&#]*/', '', $redirectURL);
@@ -64,7 +66,7 @@ $nboflines = (isset($object->lines) ? count($object->lines) : (isset($tasksarray
 $jsConf = [
 	'object' => [
 		'id' => $object->id,
-		'fkElement' => empty($object->fk_element) ? $fk_element : $object->fk_element,
+		'fkElement' => empty($object->fk_element) ? (isset($fk_element) ? $fk_element : '') : $object->fk_element,
 		'tableElementLine' =>  (empty($table_element_line) ? $object->table_element_line : $table_element_line),
 		'nbOfLines' => $nboflines,
 	],
@@ -72,7 +74,7 @@ $jsConf = [
 	'tagIdForTableDND' => (empty($tagidfortablednd) ? 'tablelines' : $tagidfortablednd),
 	'filePath' => (empty($filepath) ? '' : $filepath),
 	'activeAjaxReorder' => GETPOST('action', 'aZ09') != 'editline' && $nboflines > 1 && $conf->browser->layout != 'phone',
-	'gripImg' => DOL_URL_ROOT.'/theme/'.$conf->theme.'/img/grip.png',
+	'gripHtml' => img_picto('', 'grip', '', 0, 0, 0, '', 'linegripimg opacitymedium'),
 	'token' => currentToken(), // We use old 'token' and not 'newtoken' for Ajax call because the ajax page has the NOTOKENRENEWAL constant set.
 	'DOL_URL_ROOT' => DOL_URL_ROOT,
 	'redirectURL' => $redirectURL
@@ -95,7 +97,7 @@ Dolibarr.on('Ready', function() {
 	 * @property {number} forceReloadPage
 	 * @property {string} tagIdForTableDND
 	 * @property {string} filePath
-	 * @property {string} gripImg
+	 * @property {string} gripHtml
 	 * @property {string} token
 	 * @property {string} DOL_URL_ROOT
 	 * @property {string} redirectURL
@@ -110,9 +112,7 @@ Dolibarr.on('Ready', function() {
 		$(".lineupdown").removeAttr('href');
 
 		if(jsConf.activeAjaxReorder) {
-			$(".tdlineupdown").css("background-image",`url(${jsConf.gripImg})`);
-			$(".tdlineupdown").css("background-repeat","no-repeat");
-			$(".tdlineupdown").css("background-position","center center");
+			$(".tdlineupdown").html(jsConf.gripHtml);
 		}
 	}
 
@@ -126,7 +126,7 @@ Dolibarr.on('Ready', function() {
 		// TODO : replace old tableDnD with modern SortableJS
 		tableDnDInstance = $("#" + jsConf.tagIdForTableDND).tableDnD({
 			onDrop: function (table, row) {
-				var page_y = jQuery(document).scrollTop();
+				var page_y = jQuery(dolGetMainScrollElement()).scrollTop();
 				var reloadpage = jsConf.forceReloadPage;
 				Dolibarr.log("tableDND onDrop");
 				Dolibarr.log(decodeURI($("#" + jsConf.tagIdForTableDND).tableDnDSerialize()));

@@ -80,7 +80,7 @@ function dol_dir_list($utf8_path, $types = "all", $recursive = 0, $filter = "", 
 			} else {
 				// Check that all '/' are escaped.
 				if ((int) preg_match('/(?:^|[^\\\\])\//', $filter) > 0) {
-					$excludefilter_ok = false;
+					$filter_ok = false;
 					$error_info .= " error='filter_has_unescaped_slash'";
 					dol_syslog("'$filter' has unescaped '/'", LOG_ERR);
 				}
@@ -126,6 +126,18 @@ function dol_dir_list($utf8_path, $types = "all", $recursive = 0, $filter = "", 
 
 	if (preg_match('/\*/', $utf8_path)) {
 		$utf8_path_array = glob($utf8_path, GLOB_ONLYDIR);	// This scan dir for files. If file does not exists, return empty.
+		// Security: glob() can expand patterns like .? or .* into .., so we check the expanded results
+		if (is_array($utf8_path_array)) {
+			$utf8_path_filtered = array();
+			foreach ($utf8_path_array as $utf8_path_found) {
+				if (preg_match('/\\.\\./', $utf8_path_found)) {
+					dol_syslog("Refused to list directory ".$utf8_path_found, LOG_WARNING);
+					continue;
+				}
+				$utf8_path_filtered[] = $utf8_path_found;
+			}
+			$utf8_path_array = $utf8_path_filtered;
+		}
 		//$os_path_array = dol_dir_list($utf8_path);
 	} else {
 		$utf8_path_array = array($utf8_path);
@@ -475,8 +487,23 @@ function completeFileArrayWithDatabaseInfo(&$filearray, $relativedir, $object = 
 		$found = 0;
 		// Search if it exists into $filearrayindatabase
 		foreach ($filearrayindatabase as $key2 => $val2) {
-			if (($filearrayindatabase[$key2]['path'] == $filearray[$key]['path']) && ($filearrayindatabase[$key2]['name'] == $tmpfilename)) {
-				$filearray[$key]['position_name'] = ($filearrayindatabase[$key2]['position'] ? $filearrayindatabase[$key2]['position'] : '0').'_'.$filearrayindatabase[$key2]['name'];
+			$samepath = ($filearrayindatabase[$key2]['path'] == $filearray[$key]['path']);
+			$samename = ($filearrayindatabase[$key2]['name'] == $tmpfilename);
+			// The SQL search may be case insensitive (mysql), so a record differing only by case is the same record (unique key). We fix its case.
+			if ((!$samepath || !$samename) && dol_strtolower($filearrayindatabase[$key2]['path']) == dol_strtolower($filearray[$key]['path']) && dol_strtolower($filearrayindatabase[$key2]['name']) == dol_strtolower($tmpfilename) && !dol_is_file($filearrayindatabase[$key2]['fullname'])) {
+				$rel_dirfixed = trim(preg_replace('/^'.preg_quote(DOL_DATA_ROOT, '/').'/', '', $filearray[$key]['path']), "/\\");
+				dol_syslog("list_of_documents The file '".$tmpfilename."' is indexed with a different case, we fix the record ".$filearrayindatabase[$key2]['rowid'], LOG_WARNING);
+				$sqlfix = "UPDATE ".MAIN_DB_PREFIX."ecm_files SET filepath = '".$db->escape($rel_dirfixed)."', filename = '".$db->escape($tmpfilename)."'";
+				$sqlfix .= " WHERE rowid = ".((int) $filearrayindatabase[$key2]['rowid']);
+				$db->query($sqlfix);
+				$filearrayindatabase[$key2]['path'] = $filearray[$key]['path'];
+				$filearrayindatabase[$key2]['name'] = $tmpfilename;
+				$samepath = true;
+				$samename = true;
+			}
+			if ($samepath && $samename) {
+				// Position is left padded so the string sort on position_name sorts on position, then on name
+				$filearray[$key]['position_name'] = sprintf('%010d', (int) $filearrayindatabase[$key2]['position']).'_'.$filearrayindatabase[$key2]['name'];
 				$filearray[$key]['position'] = $filearrayindatabase[$key2]['position'];
 				$filearray[$key]['cover'] = $filearrayindatabase[$key2]['cover'];
 				$filearray[$key]['keywords'] = $filearrayindatabase[$key2]['keywords'];
@@ -491,6 +518,7 @@ function completeFileArrayWithDatabaseInfo(&$filearray, $relativedir, $object = 
 
 		if (!$found) {    // This happen in transition toward version 6, or if files were added manually into os dir.
 			$filearray[$key]['position'] = '999999'; // File not indexed are at end. So if we add a file, it will not replace an existing position
+			$filearray[$key]['position_name'] = sprintf('%010d', 999999).'_'.$tmpfilename;
 			$filearray[$key]['cover'] = 0;
 			$filearray[$key]['acl'] = '';
 			$filearray[$key]['share'] = 0;
@@ -515,7 +543,7 @@ function completeFileArrayWithDatabaseInfo(&$filearray, $relativedir, $object = 
 				$ecmfile->fullpath_orig = $filearray[$key]['fullname'];
 				$ecmfile->gen_or_uploaded = 'unknown';
 				if (is_object($object)) {
-					$ecmfile->src_object_type = $object->element;
+					$ecmfile->src_object_type = $object->table_element;
 					$ecmfile->src_object_id = $object->id;
 				}
 				$ecmfile->description = ''; // indexed content
@@ -660,7 +688,7 @@ function dol_is_writable($folderorfile)
 function dol_is_url($uri)
 {
 	$prots = array('file', 'http', 'https', 'ftp', 'zlib', 'data', 'ssh', 'ssh2', 'ogg', 'expect');
-	return false !== preg_match('/^('.implode('|', $prots).'):/i', $uri);
+	return preg_match('/^('.implode('|', $prots).'):/i', $uri) === 1;
 }
 
 /**
@@ -1705,6 +1733,19 @@ function dol_delete_file($file, $disableglob = 0, $nophperrors = 0, $nohook = 0,
 			$globencoded = str_replace(']', '\]', $globencoded);
 			$listoffiles = glob($globencoded);	// This scan dir for files. If file does not exists, return empty.
 
+			// Security: glob() can expand patterns like .? or .* into .., so we check the expanded results
+			if (is_array($listoffiles)) {
+				$listoffilesfiltered = array();
+				foreach ($listoffiles as $filenameglob) {
+					if (!$allowdotdot && preg_match('/\\.\\./', $filenameglob)) {
+						dol_syslog("Refused to delete file ".$filenameglob, LOG_WARNING);
+						continue;
+					}
+					$listoffilesfiltered[] = $filenameglob;
+				}
+				$listoffiles = $listoffilesfiltered;
+			}
+
 			if (!empty($listoffiles) && is_array($listoffiles)) {
 				foreach ($listoffiles as $filename) {
 					if ($nophperrors) {
@@ -1729,6 +1770,7 @@ function dol_delete_file($file, $disableglob = 0, $nophperrors = 0, $nohook = 0,
 						if (empty($nolog)) {
 							dol_syslog("Removed file ".$filename, LOG_DEBUG);
 						}
+						dolDeleteFileVersions($filename);
 
 						// Delete entry into ecm database
 						$rel_filetodelete = preg_replace('/^'.preg_quote(DOL_DATA_ROOT, '/').'/', '', $filename);
@@ -1786,6 +1828,7 @@ function dol_delete_file($file, $disableglob = 0, $nophperrors = 0, $nohook = 0,
 				if (empty($nolog)) {
 					dol_syslog("Removed file ".$filename, LOG_DEBUG);
 				}
+				dolDeleteFileVersions($filename);
 
 				// Delete entry into ecm database
 				$rel_filetodelete = preg_replace('/^'.preg_quote(DOL_DATA_ROOT, '/').'/', '', $filename);
@@ -1814,6 +1857,32 @@ function dol_delete_file($file, $disableglob = 0, $nophperrors = 0, $nohook = 0,
 
 		return $ok;
 	}
+}
+
+/**
+ *  Remove the previous versions of a file, kept into the hidden sub directory .versions of its directory when the file
+ *  was replaced by an upload (see MAIN_DOCUMENT_KEEP_VERSIONS). The directory .versions is removed too once empty, so
+ *  it does not prevent the deletion of its parent directory.
+ *
+ *  @param	string	$file	Full path of the file that was deleted (filesystem encoded)
+ *  @return	void
+ *  @see archiveOrBackupFile()
+ */
+function dolDeleteFileVersions($file)
+{
+	$versionsdir = dirname($file).'/.versions';
+	if (basename(dirname($file)) == '.versions' || !is_dir($versionsdir)) {
+		return;
+	}
+	$listofversions = glob(str_replace(array('[', ']'), array('\[', '\]'), $versionsdir.'/'.basename($file)).'.v*');
+	if (is_array($listofversions)) {
+		foreach ($listofversions as $versionfile) {
+			if (preg_match('/\.v\d+$/', $versionfile)) {
+				@unlink($versionfile);
+			}
+		}
+	}
+	@rmdir($versionsdir);	// Fails, as expected, if other files still have versions
 }
 
 /**
@@ -2037,8 +2106,9 @@ function dol_meta_create($object)
 				$nblines = 0;
 			}
 			$client = $object->thirdparty->name." ".$object->thirdparty->address." ".$object->thirdparty->zip." ".$object->thirdparty->town;
+			$objectdate = (property_exists($object, 'date') ? $object->date : '');	// @phan-suppress-current-line PhanUndeclaredProperty
 			$meta = "REFERENCE=\"".$object->ref."\"
-			DATE=\"" . dol_print_date($object->date, '')."\"
+			DATE=\"" . dol_print_date($objectdate, '')."\"
 			NB_ITEMS=\"" . $nblines."\"
 			CLIENT=\"" . $client."\"
 			AMOUNT_EXCL_TAX=\"" . $object->total_ht."\"
@@ -2215,6 +2285,21 @@ function dol_add_file_process($upload_dir, $allowoverwrite = 0, $updatesessionor
 					}
 				}
 
+				// External users: a hidden file can't be replaced, and the file must stay into the directory of the ticket
+				if (!empty($user->socid) && dolGetTicketRelativePath($upload_dir) !== null
+					&& (dirname($destfull) !== dol_string_nohtmltag(rtrim($upload_dir, '/')) || dolIsTicketFileReserved($upload_dir, $destfull))) {
+					$langs->load("errors");
+					setEventMessages($langs->trans("ErrorFileAlreadyExists"), null, 'errors');
+					break;
+				}
+
+				// The file is replaced by the upload: keep a copy of the current one as a previous version, into the hidden
+				// sub directory .versions (named file.ext.v<timestamp>), if the option is on. A copy, so the current file
+				// is kept if the upload fails.
+				if ($allowoverwrite && getDolGlobalInt('MAIN_DOCUMENT_KEEP_VERSIONS') > 0 && dol_is_file($destfull)) {
+					archiveOrBackupFile($destfull, getDolGlobalInt('MAIN_DOCUMENT_KEEP_VERSIONS'), dirname($destfull).'/.versions', 'v', 'copy');
+				}
+
 				// Move file from source directory to final destination. Check for virus is also embedded and a .noexe may also be appended on file name.
 				$resupload = dol_move_uploaded_file($TFile['tmp_name'][$i], $destfull, $allowoverwrite, 0, $TFile['error'][$i], 0, $keyforsourcefile, $upload_dir, $mode);
 
@@ -2297,6 +2382,13 @@ function dol_add_file_process($upload_dir, $allowoverwrite = 0, $updatesessionor
 		$linkObject->url = $link;
 		$linkObject->objecttype = GETPOST('objecttype', 'alpha');
 		$linkObject->objectid = GETPOSTINT('objectid');
+		// External users: a link can be added only to a ticket of their third party. Only plain letters, because of database collations
+		if (!empty($user->socid) && (!preg_match('/^[a-z0-9_@]*$/i', (string) $linkObject->objecttype)
+			|| (stripos((string) $linkObject->objecttype, 'ticket') !== false && !dolIsTicketOfExternalUser($linkObject->objectid, $user)))) {
+			setEventMessages($langs->trans("ErrorFileNotLinked"), null, 'errors');
+			return -1;
+		}
+
 		$linkObject->label = GETPOST('label', 'alpha');
 		$res = $linkObject->create($user);
 
@@ -3065,12 +3157,210 @@ function dol_most_recent_file($dir, $regexfilter = '', $excludefilter = array('(
 }
 
 /**
+ * Get path relative to the directory of tickets
+ *
+ * @param	string	$path	Full path of a file or a directory
+ * @return	?string			Relative path ('' = the directory itself), or null if the path is outside
+ */
+function dolGetTicketRelativePath($path)
+{
+	global $conf;
+
+	$roots = array(DOL_DATA_ROOT.'/ticket');
+	if (!empty($conf->ticket->dir_output)) {
+		$roots[] = $conf->ticket->dir_output;
+	}
+	if (!empty($conf->ticket->multidir_output) && is_array($conf->ticket->multidir_output)) {
+		$roots = array_merge($roots, array_values($conf->ticket->multidir_output));
+	}
+	$path = rtrim(preg_replace('/\/+/', '/', (string) $path), '/').'/';
+	foreach ($roots as $root) {
+		$root = rtrim(preg_replace('/\/+/', '/', (string) $root), '/').'/';
+		if ($root !== '/' && strpos($path, $root) === 0) {
+			return rtrim((string) substr($path, strlen($root)), '/');
+		}
+	}
+	return null;
+}
+
+/**
+ * Get start of the SQL to find files of a ticket directory. Hidden files are linked to a private or deleted message
+ *
+ * @param	string	$select		Fields to select
+ * @param	string	$dir		Full path of the folder of the ticket
+ * @param	bool	$onlyhidden	False = all the files known by the database
+ * @return	string				SQL
+ */
+function dolGetTicketFilesSql($select, $dir, $onlyhidden = true)
+{
+	global $db;
+
+	$dir = preg_replace('/\/+/', '/', (string) $dir);
+	$dir = trim(preg_replace('/^'.preg_quote(preg_replace('/\/+/', '/', DOL_DATA_ROOT), '/').'/', '', $dir), '/');
+	$sql = "SELECT ".$db->sanitize($select, 0, 0, 1)." FROM ".MAIN_DB_PREFIX."ecm_files as ef"; // @phan-suppress-current-line SqlInjection
+	$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."actioncomm as ac ON ac.id = ef.agenda_id";
+	$sql .= " WHERE ef.filepath = '".$db->escape($dir)."'";
+	if ($onlyhidden) {
+		$sql .= " AND ef.agenda_id > 0 AND (ac.id IS NULL OR ac.code LIKE 'TICKET_MSG_PRIVATE%')";
+	}
+	return $sql;
+}
+
+/**
+ * Get name of a file for comparison: without .noexe suffix, case and accents
+ *
+ * @param	string	$name	File name
+ * @return	string			Key
+ */
+function dolGetTicketFileKey($name)
+{
+	return dol_strtolower(dol_string_unaccent(preg_replace('/\.noexe$/i', '', basename((string) $name))));
+}
+
+/**
+ * Get names of files of a ticket directory that external users must not see
+ *
+ * @param	string	$dir		Full path of the folder of the ticket
+ * @return	?array<string,int>	Keys = names (see dolGetTicketFileKey()). null = the database did not answer: hide every file
+ */
+function dolGetTicketHiddenFiles($dir)
+{
+	global $db;
+
+	$resql = $db->query(dolGetTicketFilesSql('ef.filename', $dir));
+	if (!$resql) {
+		return null;
+	}
+	$list = array();
+	while ($obj = $db->fetch_object($resql)) {
+		$list[dolGetTicketFileKey($obj->filename)] = 1;
+	}
+	$db->free($resql);
+	return $list;
+}
+
+/**
+ * Tell if a file must be hidden from external users
+ *
+ * @param	string				$name		File name
+ * @param	?array<string,int>	$list		Result of dolGetTicketHiddenFiles()
+ * @param	bool				$isthumb	The file is into the subdirectory thumbs
+ * @return	bool							True = hide
+ */
+function dolIsTicketFileHidden($name, $list, $isthumb = false)
+{
+	// Files named thumbs* or *.meta are not recorded into database: we can't know if they are private
+	if ($list === null || preg_match('/^thumbs|\.meta(\.noexe)?$/', basename((string) $name))) {
+		return true;
+	}
+	$key = dolGetTicketFileKey($name);
+	$reg = array();
+	if (isset($list[$key]) || (preg_match('/^(.+)_preview(-\d+)?\.png$/', $key, $reg) && isset($list[$reg[1]]))) {
+		return true;
+	}
+	if ($isthumb) {		// photo_small.png can come from photo.png, photo.PNG or photo.jpg: compare the names without extension
+		$stem = preg_replace('/_(small|mini)$/', '', preg_replace('/\.[^.]+$/', '', $key));
+		foreach ($list as $hidden => $dummy) {
+			if (preg_match('/\.(gif|jpe?g|png|bmp|webp|avif|heic|tiff?|svg)$/', (string) $hidden) && preg_replace('/\.[^.]+$/', '', (string) $hidden) === $stem) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+/**
+ * Tell if a file name is the one of a hidden file. Database is also used, because its collation may see more names as equal
+ *
+ * @param	string	$dir	Full path of the folder of the ticket
+ * @param	string	$name	File name
+ * @return	bool			True = refuse
+ */
+function dolIsTicketFileReserved($dir, $name)
+{
+	global $db;
+
+	$list = dolGetTicketHiddenFiles($dir);
+	if (dolIsTicketFileHidden($name, $list)) {
+		return true;
+	}
+	$name = preg_replace('/\.noexe$/i', '', basename((string) $name));
+	$resql = $db->query(dolGetTicketFilesSql('ef.filename', $dir, false)." AND ef.filename = '".$db->escape($name)."'");
+	while ($resql && ($obj = $db->fetch_object($resql))) {
+		if (dolIsTicketFileHidden($obj->filename, $list)) {
+			return true;
+		}
+	}
+	return !$resql;
+}
+
+/**
+ * Tell if a name is already used into a ticket directory, on disk or into database, without case and accents
+ *
+ * @param	string	$dir	Full path of the folder of the ticket
+ * @param	string	$name	File name
+ * @return	bool			True = used
+ */
+function dolIsTicketFileNameUsed($dir, $name)
+{
+	global $db;
+
+	foreach (dol_dir_list($dir, 'files', 0, '', '', 'name', SORT_ASC, 0, 1) as $file) {
+		if (dolGetTicketFileKey($file['name']) === dolGetTicketFileKey($name)) {
+			return true;
+		}
+	}
+	$name = preg_replace('/\.noexe$/i', '', basename((string) $name));
+	$resql = $db->query(dolGetTicketFilesSql('ef.rowid', $dir, false)." AND ef.filename = '".$db->escape($name)."'");
+	return (!$resql || $db->num_rows($resql) > 0);
+}
+
+/**
+ * Tell if a ticket belongs to the third party of an external user
+ *
+ * @param	int		$id		Id of the ticket
+ * @param	User	$user	External user
+ * @return	int				1 = yes, 0 = no
+ */
+function dolIsTicketOfExternalUser($id, $user)
+{
+	global $db;
+
+	$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."ticket WHERE rowid = ".((int) $id)." AND fk_soc = ".((int) $user->socid);
+	$sql .= " AND entity IN (".getEntity('ticket').")";
+	$resql = $db->query($sql);
+	return ($user->socid > 0 && $resql && $db->num_rows($resql) == 1) ? 1 : 0;
+}
+
+/**
+ * Tell if a directory is the one of a ticket of the third party of an external user
+ *
+ * @param	string	$folder		Name of the folder
+ * @param	User	$user		External user
+ * @return	bool				True = yes
+ */
+function dolIsTicketDirOfExternalUser($folder, $user)
+{
+	global $db;
+
+	$sql = "SELECT ref FROM ".MAIN_DB_PREFIX."ticket WHERE fk_soc = ".((int) $user->socid)." AND entity IN (".getEntity('ticket').")";
+	$resql = $db->query($sql);
+	while ($resql && ($obj = $db->fetch_object($resql))) {
+		if ((string) $obj->ref === (string) $folder || dol_sanitizeFileName($obj->ref) === (string) $folder) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
  * Security check when accessing to a document (used by document.php, viewimage.php and webservices to get documents).
+ * In read mode, a document not found into the session entity is searched into the entity of its object, if shared with the session entity.
  * TODO Replace code that set $accessallowed by a call to restrictedArea()
  *
  * @param	string		$modulepart			Module of document ('module', 'module_user_temp', 'module_user' or 'module_temp'). Example: 'medias', 'invoice', 'logs', 'tax-vat', ...
  * @param	string		$original_file		Relative path with filename, relative to modulepart.
- * @param	int 		$entity				Restrict objects stored into entity (0=no restriction). Note that permissions tested are the one the user is logged in, so permissions for $conf->entity that may be different than $entity.
+ * @param	int 		$entity				Restrict objects stored into entity (0=no restriction). Note that permissions tested are the one the user is logged in, so permissions for $conf->entity that may be different than $entity. An entity not visible from $conf->entity is replaced with $conf->entity.
  * @param  	User|null	$fuser				User object (forced)
  * @param	string		$refname			Ref of object to check permission for external users (autodetect if not provided by taking the dirname of $original_file) or for hierarchy
  * @param   string  	$mode               Check permission for 'read' or 'write' or 'delete'
@@ -3093,16 +3383,31 @@ function dol_check_secure_access_document($modulepart, $original_file, $entity, 
 
 	$originalmodulepart = $modulepart;
 
+	// External users: values like 'ticket-.' or 'ticket_temp' go into the generic case below, that does not check the third party
+	if (is_object($fuser) && !empty($fuser->socid) && (preg_match('/^(massfilesarea_)?ticket[-_]/i', $modulepart) || preg_match('/^massfilesarea_ticket$/i', $modulepart)
+		|| preg_match('/^(facture|invoice|commande|order|propale?|proposal|contrat|contract|projet|project|societe|company|thirdparty|ficheinter|fichinter|intervention|expedition|shipment|reception|fournisseur|supplier_proposal|agenda|actions|ecm|user)(-|_(user_temp|user|temp)$)/i', $modulepart))) {
+		return array('accessallowed' => 0, 'sqlprotectagainstexternals' => '', 'original_file' => '');
+	}
+
+	// Parameters received, used to search the document into the entity of its object if it is not found into the session entity
+	$modulepartparam = $modulepart;
+	$originalfileparam = $original_file;
+	$refnameparam = $refname;
+
 	if (empty($entity)) {
 		if (!isModEnabled('multicompany')) {
 			$entity = 1;
 		} else {
 			$entity = 0;
 		}
-	} else {
-		// TODO Test that the user in session of conf->entity can see objects of the target $entity like restrictedArea() does, however
-		// it is better to limit the scope of this function to check "per module" permission only, and to do the test on "per object" permission
-		// by calling restrictedArea()by the caller.
+	} elseif ((int) $entity != (int) $conf->entity) {
+		// Permissions tested are the ones of the user into the session entity $conf->entity, so the target $entity is kept only if
+		// objects of the modulepart into $entity are visible from $conf->entity (shared entities). If not, we use $conf->entity.
+		$elementpropforentity = getElementProperties(preg_replace('/^apercu/', '', $modulepart));
+		if (!in_array((int) $entity, array_map('intval', explode(',', getEntity($elementpropforentity['element']))), true)) {
+			dol_syslog("dol_check_secure_access_document entity ".$entity." is not visible from entity ".$conf->entity." for modulepart=".$modulepart.", so we use entity ".$conf->entity, LOG_WARNING);
+			$entity = (int) $conf->entity;
+		}
 	}
 
 	// Fix modulepart for backward compatibility
@@ -3112,17 +3417,43 @@ function dol_check_secure_access_document($modulepart, $original_file, $entity, 
 		$modulepart = 'user';
 	} elseif ($modulepart == 'tva') {
 		$modulepart = 'tax-vat';
+	} elseif (($modulepart == 'action' || $modulepart == 'event') && empty($conf->$modulepart->dir_output)) {
+		// Aliases of the REST API are not used if a module with this name has its own directory
+		$modulepart = 'actions';
 	} elseif ($modulepart == 'expedition' && strpos($original_file, 'receipt/') === 0) {
 		// Fix modulepart delivery
 		$modulepart = 'delivery';
-	} elseif ($modulepart == 'propale') {
+	} elseif ($modulepart == 'propale' || ($modulepart == 'proposal' && empty($conf->$modulepart->dir_output))) {
 		$modulepart = 'propal';
+	} elseif ($modulepart == 'intervention' && empty($conf->$modulepart->dir_output)) {
+		// Aliases of the REST API are not used if a module with this name has its own directory
+		$modulepart = 'fichinter';
+	} elseif ($modulepart == 'fournisseur' && strpos($original_file, 'commande/') === 0) {
+		// Documents of supplier orders are into fournisseur/commande/, so we use the dedicated branch of the
+		// supplier orders, with its protection on the object, instead of the generic case.
+		$modulepart = 'commande_fournisseur';
+		$original_file = preg_replace('/^commande\//', '', $original_file);
+	} elseif ($modulepart == 'fournisseur' && strpos($original_file, 'facture/') === 0) {
+		// Documents of supplier invoices are into fournisseur/facture/, so we use the dedicated branch of the
+		// supplier invoices, with its protection on the object, instead of the generic case.
+		$modulepart = 'facture_fournisseur';
+		$original_file = preg_replace('/^facture\//', '', $original_file);
 	}
 
 	// If modulepart is composed of an objectpart@modulepart, we keep modulepart.
 	$reg = array();
 	if (preg_match('/(\w+)@(\w+)$/', $modulepart, $reg)) {
 		$modulepart = $reg[2];
+	}
+
+	// For external modules, we can have (modulepart=mymodule and original_file=myobject/...) or (modulepart=mymodule-myobject
+	// and original_file=...). The split of a modulepart with a dash is made here, before the dedicated branches, so a value
+	// like 'societe-3' is handled by the dedicated branch of the module 'societe', with its protection on the object, and not
+	// by the generic case that only checks the permission of the module. Exception for the dedicated values like 'tax-vat'.
+	$tmpmodulepart = explode('-', $modulepart);
+	if (!empty($tmpmodulepart[1]) && !preg_match('/^tax-/', $modulepart)) {
+		$modulepart = $tmpmodulepart[0];
+		$original_file = $tmpmodulepart[1].'/'.$original_file;
 	}
 
 	//print 'dol_check_secure_access_document modulepart='.$modulepart.' original_file='.$original_file.' entity='.$entity;
@@ -3134,10 +3465,21 @@ function dol_check_secure_access_document($modulepart, $original_file, $entity, 
 	$ret = array();
 	$checksecureaccesshook = false;
 
+	// Security: Remove '.', '..' and empty segments ('/' -> '//') from $original_file. Without this, the reference
+	// of the object extracted from the subdirectory can be faked with a path like 'REF/./file' or 'REF//file':
+	// the reference resolved is '.' or '', the fetch of the object fails and some checks of permission are skipped.
+	$pathsegments = explode('/', $original_file);
+	foreach ($pathsegments as $key => $pathsegment) {
+		if ($pathsegment === '.' || $pathsegment === '..' || $pathsegment === '') {
+			unset($pathsegments[$key]);
+		}
+	}
+	$original_file = implode('/', $pathsegments);
+
 	// Find the subdirectory name as the reference. For example original_file='10/myfile.pdf' -> refname='10'
 	if (empty($refname)) {
 		$refname = basename(dirname($original_file)."/");
-		if ($refname == 'thumbs' || $refname == 'temp') {
+		if ($refname == 'thumbs' || $refname == 'temp' || $refname == '.versions') {	// .versions: previous versions of the files of the object
 			// If we get the thumbs directory, we must go one step higher. For example original_file='10/thumbs/myfile_small.jpg' -> refname='10'
 			$refname = basename(dirname(dirname($original_file))."/");
 		}
@@ -3321,8 +3663,9 @@ function dol_check_secure_access_document($modulepart, $original_file, $entity, 
 			if ($refname && !$fuser->hasRight('holiday', 'readall') && !preg_match('/^specimen/i', $original_file)) {
 				include_once DOL_DOCUMENT_ROOT.'/holiday/class/holiday.class.php';
 				$tmpholiday = new Holiday($db);
-				$tmpholiday->fetch(0, $refname);
-				$accessallowed = checkUserAccessToObject($user, array('holiday'), $tmpholiday, 'holiday', '', '', 'rowid', '');
+				$resultfetch = $tmpholiday->fetch(0, $refname);
+				// If the object of the document can not be resolved, we refuse the access
+				$accessallowed = ($resultfetch > 0) ? checkUserAccessToObject($user, array('holiday'), $tmpholiday, 'holiday', '', '', 'rowid', '') : 0;
 			}
 		}
 		$original_file = $conf->holiday->dir_output.'/'.$original_file;
@@ -3353,8 +3696,9 @@ function dol_check_secure_access_document($modulepart, $original_file, $entity, 
 			if ($refname && !$fuser->hasRight('expensereport', 'readall') && !preg_match('/^specimen/i', $original_file)) {
 				include_once DOL_DOCUMENT_ROOT.'/expensereport/class/expensereport.class.php';
 				$tmpexpensereport = new ExpenseReport($db);
-				$tmpexpensereport->fetch(0, $refname);
-				$accessallowed = checkUserAccessToObject($user, array('expensereport'), $tmpexpensereport, 'expensereport', '', '', 'rowid', '');
+				$resultfetch = $tmpexpensereport->fetch(0, $refname);
+				// If the object of the document can not be resolved, we refuse the access
+				$accessallowed = ($resultfetch > 0) ? checkUserAccessToObject($user, array('expensereport'), $tmpexpensereport, 'expensereport', '', '', 'rowid', '') : 0;
 			}
 		}
 		$original_file = $conf->expensereport->dir_output.'/'.$original_file;
@@ -3429,7 +3773,7 @@ function dol_check_secure_access_document($modulepart, $original_file, $entity, 
 		$original_file = $conf->tax->dir_output.'/'.($modulepartsuffix != 'tax' ? $modulepartsuffix.'/' : '').$original_file;
 	} elseif (($modulepart == 'actions' || $modulepart == 'actioncomm') && !empty($conf->agenda->dir_output)) {
 		// Wrapping for events
-		if ($fuser->hasRight('agenda', 'allactions', $read)) {
+		if ($fuser->hasRight('agenda', 'allactions', $read) && empty($fuser->socid)) {
 			$accessallowed = 1;
 		} elseif ($fuser->hasRight('agenda', 'myactions', $read)) {
 			$accessallowed = 1;
@@ -3437,10 +3781,15 @@ function dol_check_secure_access_document($modulepart, $original_file, $entity, 
 			if ($refname && !preg_match('/^specimen/i', $original_file)) {
 				include_once DOL_DOCUMENT_ROOT.'/comm/action/class/actioncomm.class.php';
 				$tmpobject = new ActionComm($db);
-				$tmpobject->fetch((int) $refname);
-				$accessallowed = checkUserAccessToObject($user, array('agenda'), $tmpobject->id, 'actioncomm&societe', 'myactions|allactions', 'fk_soc', 'id', '');
-				if ($user->socid && $tmpobject->socid) {
-					$accessallowed = checkUserAccessToObject($user, array('societe'), $tmpobject->socid);
+				$resultfetch = $tmpobject->fetch((int) $refname);
+				if ($resultfetch > 0) {
+					$accessallowed = checkUserAccessToObject($user, array('agenda'), $tmpobject->id, 'actioncomm&societe', 'myactions|allactions', 'fk_soc', 'id', '');
+					if ($accessallowed && $user->socid && $tmpobject->socid) {
+						$accessallowed = checkUserAccessToObject($user, array('societe'), $tmpobject->socid);
+					}
+				} else {
+					// If the event of the document can not be resolved, we refuse the access
+					$accessallowed = 0;
 				}
 			}
 		}
@@ -3493,9 +3842,9 @@ function dol_check_secure_access_document($modulepart, $original_file, $entity, 
 	} elseif ($modulepart == 'user' && !empty($conf->user->dir_output)) {
 		// Wrapping for users
 		$canreaduser = (!empty($fuser->admin) || $fuser->hasRight('user', 'user', $lire));
-		if ($fuser->id == (int) $refname) {
+		if ($fuser->id > 0 && $fuser->id == (int) $refname) {
 			$canreaduser = 1;
-		} // A user can always read its own card
+		} // A user can always read its own card. We must have a real user: with an anonymous user (NOLOGIN) the id is 0
 		if ($canreaduser || preg_match('/^specimen/i', $original_file)) {
 			$accessallowed = 1;
 		}
@@ -3618,8 +3967,9 @@ function dol_check_secure_access_document($modulepart, $original_file, $entity, 
 			if ($refname && !preg_match('/^specimen/i', $original_file)) {
 				include_once DOL_DOCUMENT_ROOT.'/projet/class/project.class.php';
 				$tmpproject = new Project($db);
-				$tmpproject->fetch(0, $refname);
-				$accessallowed = checkUserAccessToObject($user, array('projet'), $tmpproject->id, 'projet&project', '', '', 'rowid', '');
+				$resultfetch = $tmpproject->fetch(0, $refname);
+				// If the project of the document can not be resolved, checkUserAccessToObject is skipped so we refuse the access
+				$accessallowed = ($resultfetch > 0) ? checkUserAccessToObject($user, array('projet'), $tmpproject->id, 'projet&project', '', '', 'rowid', '') : 0;
 			}
 		}
 		$original_file = $conf->project->multidir_output[$entity].'/'.$original_file;
@@ -3631,8 +3981,9 @@ function dol_check_secure_access_document($modulepart, $original_file, $entity, 
 			if ($refname && !preg_match('/^specimen/i', $original_file)) {
 				include_once DOL_DOCUMENT_ROOT.'/projet/class/task.class.php';
 				$tmptask = new Task($db);
-				$tmptask->fetch(0, $refname);
-				$accessallowed = checkUserAccessToObject($user, array('projet_task'), $tmptask->id, 'projet_task&project', '', '', 'rowid', '');
+				$resultfetch = $tmptask->fetch(0, $refname);
+				// If the task of the document can not be resolved, checkUserAccessToObject is skipped so we refuse the access
+				$accessallowed = ($resultfetch > 0) ? checkUserAccessToObject($user, array('projet_task'), $tmptask->id, 'projet_task&project', '', '', 'rowid', '') : 0;
 			}
 		}
 		$original_file = $conf->project->multidir_output[$entity].'/'.$original_file;
@@ -3706,7 +4057,7 @@ function dol_check_secure_access_document($modulepart, $original_file, $entity, 
 		$sqlprotectagainstexternals = "SELECT fk_soc as fk_soc FROM ".MAIN_DB_PREFIX."delivery WHERE ref='".$db->escape($refname)."' AND entity IN (".getEntity('delivery').")";
 	} elseif ($modulepart == 'actionsreport' && !empty($conf->agenda->dir_temp)) {
 		// Wrapping for actions
-		if ($fuser->hasRight('agenda', 'allactions', $read) || preg_match('/^specimen/i', $original_file)) {
+		if (($fuser->hasRight('agenda', 'allactions', $read) && empty($fuser->socid)) || preg_match('/^specimen/i', $original_file)) {
 			$accessallowed = 1;
 		}
 		$original_file = $conf->agenda->dir_temp."/".$original_file;
@@ -3807,8 +4158,8 @@ function dol_check_secure_access_document($modulepart, $original_file, $entity, 
 		$original_file = $conf->export->dir_temp.'/'.$fuser->id.'/'.$original_file;
 	} elseif ($modulepart == 'import' && !empty($conf->import->dir_temp)) {
 		// Wrapping for import module
-		$accessallowed = $user->hasRight('import', 'run');
-		$original_file = $conf->import->dir_temp.'/'.$original_file;
+		$accessallowed = $fuser->hasRight('import', 'run');
+		$original_file = $conf->import->dir_temp.'/'.$fuser->id.'/'.$original_file;
 	} elseif ($modulepart == 'recruitment' && !empty($conf->recruitment->dir_output)) {
 		// Wrapping for recruitment module
 		$accessallowed = $fuser->hasRight('recruitment', 'recruitmentjobposition', $read);
@@ -4020,6 +4371,31 @@ function dol_check_secure_access_document($modulepart, $original_file, $entity, 
 		}
 		if ($modulepart == 'memberphoto' && !$fuser->hasRight('adherent', $lire)) {
 			$accessallowed = 0;
+		}
+	}
+
+	// A document not found into the session entity may be the one of an object of another entity shared with the session entity. We then
+	// use the entity of this object (never an entity provided by the user). It is the same object than in checkUserAccessToDocumentObject().
+	if ($mode == 'read' && (int) $entity == (int) $conf->entity && isModEnabled('multicompany') && !empty($fuser->id)
+		&& !empty($original_file) && !file_exists(dol_osencode($original_file))) {
+		$documentobject = fetchObjectOfDocument($modulepartparam, $originalfileparam);
+		if (is_object($documentobject['object']) && $documentobject['object']->id > 0 && (int) $documentobject['object']->entity > 0 && (int) $documentobject['object']->entity != (int) $conf->entity) {
+			dol_syslog("dol_check_secure_access_document file not found into entity ".$conf->entity.", we use entity ".$documentobject['object']->entity." of the object of the document");
+			return dol_check_secure_access_document($modulepartparam, $originalfileparam, (int) $documentobject['object']->entity, $fuser, $refnameparam, $mode);
+		}
+	}
+
+	// External users: files of tickets are served only with modulepart=ticket, for a ticket of the third party of the user, if not hidden
+	if (is_object($fuser) && !empty($fuser->socid) && $accessallowed) {
+		$tmprelative = dolGetTicketRelativePath($original_file);
+		if ($tmprelative !== null) {
+			$tmpparts = explode('/', $tmprelative);
+			$tmpisthumb = (count($tmpparts) == 3 && $tmpparts[1] === 'thumbs');
+			$tmpdir = ($tmpisthumb ? dirname(dirname($original_file)) : dirname($original_file));
+			if ($modulepartparam !== 'ticket' || empty($sqlprotectagainstexternals) || (count($tmpparts) != 2 && !$tmpisthumb) || $tmpparts[0] === 'temp'
+				|| !dolIsTicketDirOfExternalUser($tmpparts[0], $fuser) || dolIsTicketFileHidden($original_file, dolGetTicketHiddenFiles($tmpdir), $tmpisthumb)) {
+				$accessallowed = 0;
+			}
 		}
 	}
 
@@ -4312,7 +4688,10 @@ JS;
 function archiveOrBackupFile($srcfile, $max_versions = 5, $archivedir = '', $suffix = "v", $moveorcopy = 'move')
 {
 	$base_file_pattern = ($archivedir ? $archivedir : dirname($srcfile)).'/'.basename($srcfile).".".$suffix;
-	$files_in_directory = glob($base_file_pattern . "*");
+	$files_in_directory = glob(str_replace(array('[', ']'), array('\[', '\]'), $base_file_pattern) . "*");
+	if (!is_array($files_in_directory)) {
+		$files_in_directory = array();
+	}
 
 	// Extract the modification timestamps for each file
 	$files_with_timestamps = [];
@@ -4331,7 +4710,9 @@ function archiveOrBackupFile($srcfile, $max_versions = 5, $archivedir = '', $suf
 
 		// Find the latest file by timestamp
 		foreach ($files_with_timestamps as $index => $file_info) {
-			if ($latest_file === null || (is_array($latest_file) && $file_info['timestamp'] > $latest_file['timestamp'])) {
+			// For backups made during the same second, the name (with a higher timestamp, see below) gives the latest
+			if ($latest_file === null || (is_array($latest_file) && ($file_info['timestamp'] > $latest_file['timestamp']
+				|| ($file_info['timestamp'] == $latest_file['timestamp'] && strnatcmp($file_info['file'], $latest_file['file']) > 0)))) {
 				$latest_file = $file_info;
 				$latest_index = $index;
 			}
@@ -4350,8 +4731,16 @@ function archiveOrBackupFile($srcfile, $max_versions = 5, $archivedir = '', $suf
 		}
 	}
 
+	// The backup is saved into $archivedir (if defined) with the suffix $suffix, as the files searched above
+	if ($archivedir && !dol_is_dir($archivedir)) {
+		dol_mkdir($archivedir);
+	}
 	$timestamp = dol_now('gmt');
-	$new_backup = $srcfile . ".v" . $timestamp;
+	// A backup made during the same second as the previous one must not replace it
+	while (file_exists(dol_osencode($base_file_pattern . $timestamp))) {
+		$timestamp++;
+	}
+	$new_backup = $base_file_pattern . $timestamp;
 
 	// Move or copy the original file to the new backup with the timestamp
 	if ($moveorcopy == 'move') {

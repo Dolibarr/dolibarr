@@ -106,7 +106,7 @@ if ($line->fk_skill > 0 && $skill !== null) {
 
 ?>
 	</td>
-	<td class="linecolrank nowrap right"><?php $coldisplay++; ?>
+	<td class="linecolrank nowraponall right"><?php $coldisplay++; ?>
 
 <?php
 	global $permissiontoadd;

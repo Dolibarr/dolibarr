@@ -103,8 +103,8 @@ class ScriptsTest extends CommonClassTest
 		print __METHOD__." result=".$result."\n";
 		print __METHOD__." output=".join("\n", $output)."\n";
 		print __METHOD__." returnvar=".$returnvar."\n";
-		$this->assertEquals($result, 'Failed to find bank account with ref BANKDUMMY.');
-		$this->assertEquals($returnvar, 1);
+		$this->assertEquals('Failed to find bank account with ref BANKDUMMY.', $result);
+		$this->assertEquals(1, $returnvar);
 
 		return $result;
 	}
@@ -160,21 +160,21 @@ class ScriptsTest extends CommonClassTest
 		print __METHOD__." result=".$result."\n";
 		print __METHOD__." output=".join("\n", $output)."\n";
 		print __METHOD__." returnvar=".$returnvar."\n";
-		$this->assertEquals($returnvar, 0, 'email_expire_services_to_customers.php thirdparties');
+		$this->assertEquals(0, $returnvar, 'email_expire_services_to_customers.php thirdparties');
 
 		$script = dirname(__FILE__).'/../../scripts/contracts/email_expire_services_to_customers.php test contacts -30';
 		$result = $this->runPhpScript($script, $output, $returnvar);
 		print __METHOD__." result=".$result."\n";
 		print __METHOD__." output=".join("\n", $output)."\n";
 		print __METHOD__." returnvar=".$returnvar."\n";
-		$this->assertEquals($returnvar, 0, 'email_expire_services_to_customers.php contacts');
+		$this->assertEquals(0, $returnvar, 'email_expire_services_to_customers.php contacts');
 
 		$script = dirname(__FILE__).'/../../scripts/contracts/email_expire_services_to_representatives.php test -30';
 		$result = $this->runPhpScript($script, $output, $returnvar);
 		print __METHOD__." result=".$result."\n";
 		print __METHOD__." output=".join("\n", $output)."\n";
 		print __METHOD__." returnvar=".$returnvar."\n";
-		$this->assertEquals($returnvar, 0, 'email_expire_services_to_representatives.php');
+		$this->assertEquals(0, $returnvar, 'email_expire_services_to_representatives.php');
 
 		return $result;
 	}
@@ -201,21 +201,21 @@ class ScriptsTest extends CommonClassTest
 		print __METHOD__." result=".$result."\n";
 		print __METHOD__." output=".join("\n", $output)."\n";
 		print __METHOD__." returnvar=".$returnvar."\n";
-		$this->assertEquals($returnvar, 0, 'email_unpaid_invoices_to_customers.php thirdparties');
+		$this->assertEquals(0, $returnvar, 'email_unpaid_invoices_to_customers.php thirdparties');
 
 		$script = dirname(__FILE__).'/../../scripts/invoices/email_unpaid_invoices_to_customers.php test contacts -30';
 		$result = $this->runPhpScript($script, $output, $returnvar);
 		print __METHOD__." result=".$result."\n";
 		print __METHOD__." output=".join("\n", $output)."\n";
 		print __METHOD__." returnvar=".$returnvar."\n";
-		$this->assertEquals($returnvar, 0, 'email_unpaid_invoices_to_customers.php contacts');
+		$this->assertEquals(0, $returnvar, 'email_unpaid_invoices_to_customers.php contacts');
 
 		$script = dirname(__FILE__).'/../../scripts/invoices/email_unpaid_invoices_to_representatives.php test thirdparties';
 		$result = $this->runPhpScript($script, $output, $returnvar);
 		print __METHOD__." result=".$result."\n";
 		print __METHOD__." output=".join("\n", $output)."\n";
 		print __METHOD__." returnvar=".$returnvar."\n";
-		$this->assertEquals($returnvar, 0, 'email_unpaid_invoices_to_customers.php thirdparties');
+		$this->assertEquals(0, $returnvar, 'email_unpaid_invoices_to_customers.php thirdparties');
 
 		return $result;
 	}

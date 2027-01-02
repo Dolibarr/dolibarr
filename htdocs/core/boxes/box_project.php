@@ -137,7 +137,7 @@ class box_project extends ModeleBoxes
 
 					$this->info_box_contents[$i][] = array(
 						'td' => 'class="tdoverflowmax150 maxwidth200onsmartphone"',
-						'text' => $objp->title,
+						'text' => dol_escape_htmltag($objp->title),
 					);
 
 					$this->info_box_contents[$i][] = array(

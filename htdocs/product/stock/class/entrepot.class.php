@@ -78,6 +78,11 @@ class Entrepot extends CommonObject
 	public $fk_departement;
 
 	/**
+	 * @var int		Country ID
+	 */
+	public $fk_pays;
+
+	/**
 	 * @var int
 	 */
 	public $statut;
@@ -369,6 +374,10 @@ class Entrepot extends CommonObject
 		$this->zip = trim($this->zip);
 		$this->town = trim($this->town);
 		$this->country_id = ($this->country_id > 0 ? $this->country_id : 0);
+
+		if (!isset($this->status) && isset($this->statut)) {
+			$this->status = $this->statut;
+		}
 
 		$sql = "UPDATE ".$this->db->prefix()."entrepot";
 		$sql .= " SET ref = '".$this->db->escape($this->label)."'";

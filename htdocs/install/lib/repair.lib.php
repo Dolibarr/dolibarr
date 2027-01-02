@@ -414,3 +414,126 @@ function repairOrphanFiles($db, $modulepart, $directory, $documentroot, $confirm
 	}
 	return $report;
 }
+
+/**
+ * Migrate one mailing's legacy files inside its owner's native directory.
+ *
+ * @param Mailing $mailing Mailing with id, ref and entity loaded
+ * @param string $directory Owner's native mailing directory
+ * @param string $documentroot Installation's documents directory
+ * @param bool $ambiguous Other mailings in this entity use the same legacy bucket
+ * @param bool $confirmed Apply moves; false only reports planned moves
+ * @return array{files:list<array{source:string,target:string}>,error:string}
+ */
+function repairMailingFiles($mailing, $directory, $documentroot, $ambiguous = false, $confirmed = false)
+{
+	global $conf;
+	$report = array('files' => array(), 'error' => '');
+	if ($mailing->id <= 0 || $mailing->entity <= 0 || !repairImagePathIsSafe($directory.'/'.$mailing->id, $directory, $documentroot)) {
+		$report['error'] = 'RepairMailingFailed';
+		return $report;
+	}
+	$origin = $directory.'/'.get_exdir($mailing->id, 2, 0, 1, $mailing, 'mailing');
+	// Calculate the destination without changing the administrator's persisted path setting.
+	$hadsetting = isset($conf->global->MAILING_USE_NEW_PATH_FOR_FILES);
+	$previoussetting = $hadsetting ? $conf->global->MAILING_USE_NEW_PATH_FOR_FILES : null;
+	$conf->global->MAILING_USE_NEW_PATH_FOR_FILES = 1;
+	$destination = $directory.'/'.get_exdir($mailing->id, 0, 0, 1, $mailing, 'mailing');
+	if ($hadsetting) {
+		$conf->global->MAILING_USE_NEW_PATH_FOR_FILES = $previoussetting;
+	} else {
+		unset($conf->global->MAILING_USE_NEW_PATH_FOR_FILES);
+	}
+	if (!repairImagePathIsSafe($origin, $directory, $documentroot) || !repairImagePathIsSafe($destination, $directory, $documentroot) || $origin === $destination) {
+		$report['error'] = 'RepairMailingFailed';
+		return $report;
+	}
+	if (!dol_is_dir($origin)) {
+		return $report;
+	}
+	if (!is_readable(dol_osencode($origin))) {
+		$report['error'] = 'RepairMailingFailed';
+		return $report;
+	}
+	$files = dol_dir_list($origin, 'files', 1, '', null, 'name', SORT_ASC, 0, 1, '', 1);
+	if (!empty($files) && $ambiguous) {
+		$report['error'] = 'RepairMailingAmbiguous';
+		return $report;
+	}
+	foreach ($files as $file) {
+		$source = $file['fullname'];
+		$target = $destination.'/'.substr($source, strlen($origin) + 1);
+		if (!repairImagePathIsSafe($source, $directory, $documentroot) || !repairImagePathIsSafe($target, $directory, $documentroot) || file_exists(dol_osencode($target))) {
+			$report['error'] = 'RepairMailingFailed';
+			return $report; // Refuse the entire mailing before moving any file on a collision.
+		}
+		$report['files'][] = array('source' => $source, 'target' => $target);
+	}
+	if ($confirmed) {
+		foreach ($report['files'] as $file) {
+			if (dol_mkdir(dirname($file['target'])) < 0 || !dol_move($file['source'], $file['target'], '0', 0, 0, 1, array(), (int) $mailing->entity)) {
+				$report['error'] = 'RepairMailingFailed';
+				break;
+			}
+		}
+	}
+	return $report;
+}
+
+/**
+ * Restore a user's missing photo and thumbnails without overwriting existing files.
+ *
+ * @param int $id User id
+ * @param string $photo Stored photo filename
+ * @param string $directory Owner's native user directory (entity 1 for global users)
+ * @param string $documentroot Installation's documents directory
+ * @param bool $confirmed Apply the repair; false only reports planned copies
+ * @return array{files:list<array{source:string,target:string}>,error:string}
+ */
+function repairUserPicture($id, $photo, $directory, $documentroot, $confirmed = false)
+{
+	$report = array('files' => array(), 'error' => '');
+	if ($id <= 0 || $photo === '' || $photo !== dol_sanitizeFileName($photo) || basename($photo) !== $photo) {
+		$report['error'] = 'ErrorWrongParameters';
+		return $report;
+	}
+	if (!repairImagePathIsSafe($directory.'/'.$id, $directory, $documentroot)) {
+		$report['error'] = 'RepairImagesDirectoryUnavailable';
+		return $report;
+	}
+	$pictureuser = new User(null);
+	$pictureuser->id = $id;
+	$pictureuser->ref = (string) $id;
+	$targetdirectory = $directory.'/'.get_exdir(0, 0, 0, 0, $pictureuser, 'user').'photos';
+	$oldhierarchy = substr(sprintf('%08d', $id), -1, 1).'/'.substr(sprintf('%08d', $id), -2, 1);
+	// Both historical layouts predate the current <id>/photos directory.
+	$sourcedirectories = array($directory.'/'.$id, $directory.'/'.$oldhierarchy);
+	$extension = pathinfo($photo, PATHINFO_EXTENSION);
+	$stem = $extension !== '' ? substr($photo, 0, -strlen($extension) - 1) : $photo;
+	foreach (array($photo, 'thumbs/'.$stem.'_small'.($extension !== '' ? '.'.$extension : ''), 'thumbs/'.$stem.'_mini'.($extension !== '' ? '.'.$extension : '')) as $relativefile) {
+		$target = $targetdirectory.'/'.$relativefile;
+		if (!repairImagePathIsSafe($target, $directory, $documentroot)) {
+			$report['error'] = 'RepairImagesFailed';
+			continue;
+		}
+		if (file_exists(dol_osencode($target))) {
+			continue;
+		}
+		foreach ($sourcedirectories as $sourcedirectory) {
+			$source = $sourcedirectory.'/'.$relativefile;
+			if (!repairImagePathIsSafe($source, $directory, $documentroot)) {
+				$report['error'] = 'RepairImagesFailed';
+				break;
+			}
+			if (!dol_is_file($source)) {
+				continue;
+			}
+			$report['files'][] = array('source' => $source, 'target' => $target);
+			if ($confirmed && (dol_mkdir(dirname($target)) < 0 || dol_copy($source, $target, '0', 0) <= 0)) {
+				$report['error'] = 'RepairImagesFailed';
+			}
+			break;
+		}
+	}
+	return $report;
+}

@@ -59,9 +59,11 @@ function check_user_password_openid_connect($usertotest, $passwordtotest, $entit
 	// Step 1 is done by user: request an authorization code
 
 	if (GETPOSTISSET('username')) {
-		// OIDC does not require credentials here: pass on to next auth handler
-		$_SESSION["dol_loginmesg"] = "Not an OpenID Connect flow";
-		dol_syslog("functions_openid_connect::check_user_password_openid_connect::not an OIDC flow");
+		// OIDC does not require credentials here: pass on to next auth handler.
+		// This is not an error of this handler, so we do not write dol_loginmesg: the message
+		// set by a previous handler in the chain (like "Bad user or password") must not be
+		// masked by a misleading "Not an OpenID Connect flow" (see issue #41532).
+		dol_syslog("functions_openid_connect::check_user_password_openid_connect::not an OIDC flow, pass on to next auth handler");
 		return false;
 	} elseif (empty($_SESSION['oidc_state'])) {
 		// No state in session (set by callback.php)
@@ -100,6 +102,15 @@ function check_user_password_openid_connect($usertotest, $passwordtotest, $entit
 	$token_response = getURLContent(getDolGlobalString('MAIN_AUTHENTICATION_OIDC_TOKEN_URL'), 'POST', http_build_query($auth_param), 1, array(), array('https'), 2);
 	$token_content = json_decode($token_response['content']);
 	dol_syslog("functions_openid_connect::check_user_password_openid_connect /token=".print_r($token_response, true), LOG_DEBUG);
+
+	// The authorization code was already used or has expired, for example when the browser restores a tab that was
+	// on the return page of the provider, or after a reload. login.tpl.php restarts the login once in this case.
+	if (is_object($token_content) && isset($token_content->error) && $token_content->error === 'invalid_grant' && empty($_SESSION['dol_openid_connect_restarted'])) {
+		$_SESSION["dol_loginmesg"] = "Error in OAuth 2.0 flow (".($token_content->error_description ?? $token_content->error).")";
+		$_SESSION['dol_openid_connect_invalid_grant'] = 1;
+		dol_syslog("functions_openid_connect::check_user_password_openid_connect::authorization code refused (invalid_grant), the login is restarted", LOG_NOTICE);
+		return false;
+	}
 
 	if ($token_response['curl_error_no']) {
 		// Token request error
@@ -167,7 +178,7 @@ function check_user_password_openid_connect($usertotest, $passwordtotest, $entit
 	} else {
 		$sql .= " WHERE login = '".$db->escape((string) $userinfo_content->$login_claim)."'";
 	}
-	$sql .= ' AND entity IN (0,'.(array_key_exists('dol_entity', $_SESSION) ? ((int) $_SESSION["dol_entity"]) : 1).')';
+	$sql .= ' AND entity IN (0,'.((int) $entity).')';
 
 	dol_syslog("functions_openid::check_user_password_openid", LOG_DEBUG);
 
@@ -209,6 +220,7 @@ function check_user_password_openid_connect($usertotest, $passwordtotest, $entit
 		return $newlogin;
 	}
 
+	unset($_SESSION['dol_openid_connect_restarted']);
 	$_SESSION['OPENID_CONNECT'] = true;
 
 	// Note: Test on date validity is done later natively with isNotIntoValidityDateRange() by core after calling checkLoginPassEntity() that call this method

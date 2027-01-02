@@ -115,47 +115,69 @@ print '<!-- Begin div id-container --><div id="id-container" class="id-container
 
 $dates = $datee = 0;
 
-if ($syear && !$smonth) {
-	$dates = dol_get_first_day($syear, 1); $datee = dol_get_last_day($syear, 12);
-} elseif ($syear && $smonth && !$sday) {
-	$dates = dol_get_first_day($syear, $smonth); $datee = dol_get_last_day($syear, $smonth);
-} elseif ($syear && $smonth && $sday) {
-	$dates = dol_mktime(0, 0, 0, $smonth, $sday, $syear); $datee = dol_mktime(23, 59, 59, $smonth, $sday, $syear);
+if ($syear) {
+	// The period is deduced from the end date stored in UTC in the 6 components year, month, day, hour, min and sec (same as cashcontrol_card.php)
+	$tmparray = $object->getPeriodStartAndEnd();
+	$dates = $tmparray[0];
+	$datee = $tmparray[1];
 } else {
 	dol_print_error(null, 'Year not defined');
 }
+$blockedlogtable = '';
+if (isModEnabled('blockedlogcert')) {
+	$blockedlogtable = 'blockedlogcert';
+} elseif (isModEnabled('blockedlog')) {
+	$blockedlogtable = 'blockedlog';
+}
+
 $datefilter = 'p.datep';
+$datefiltertz = 'tzserver';		// Dates of llx_paiement are stored in the time zone of the server
 $modulesourcefilter = 'f.module_source';
 $amountfield = 'pf.amount';
 $possource = 'f.pos_source';
 $fieldentity = 'p.entity';
-$joinleft = 'LEFT ';
-if (isALNERunningVersion() && $mysoc->country_code == 'FR') {
-	$datefilter = 'bl.date_creation';	// By using this as a filter, it is like the LEFT JOIN is an INNER JOIN
+$paymenttypefield = 'cp.code';
+if ($blockedlogtable) {
+	// In this cases we are using dates stored in UTC in db.
+	$datefilter = 'bl.date_creation';
+	$datefiltertz = 'gmt';
 	$modulesourcefilter = 'bl.module_source';
 	$amountfield = 'bl.amounts';
 	$possource = 'bl.pos_source';
 	$fieldentity = 'bl.entity';
-	$joinleft = '';
+	$paymenttypefield = 'bl.type_code';
 }
 
 // NOTE: This request must use similar fields and filters to the one into cashcontrol_card to count and sum amount
-$sql = "SELECT p.rowid, p.ref as pref, p.datep as datep, cp.code,";
-$sql .= " f.rowid as facid, f.ref, f.datef as datef, ".$db->sanitize($amountfield)." as amount,";
-$sql .= " b.fk_account as bankid,";
-$sql .= " bl.signature";
-$sql .= " FROM ".MAIN_DB_PREFIX."paiement_facture as pf, ".MAIN_DB_PREFIX."facture as f,";
-$sql .= " ".MAIN_DB_PREFIX."paiement as p";
-$sql .= " ".$db->sanitize($joinleft)." JOIN ".MAIN_DB_PREFIX."blockedlog as bl ON bl.action = 'PAYMENT_CUSTOMER_CREATE'";
-$sql .= " AND bl.element = 'payment' AND bl.fk_object = p.rowid AND bl.entity = ".((int) $conf->entity);
-$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."bank as b ON p.fk_bank = b.rowid,";
-$sql .= " ".MAIN_DB_PREFIX."c_paiement as cp";
-$sql .= " WHERE pf.fk_facture = f.rowid AND p.rowid = pf.fk_paiement AND cp.id = p.fk_paiement";
+if ($blockedlogtable) {
+	$sql = "SELECT p.rowid, p.ref as pref, ".$db->sanitize($datefilter)." as datep, ".$db->sanitize($paymenttypefield)." as code,";
+	$sql .= " f.rowid as facid, f.ref, f.datef as datef, ".$db->sanitize($amountfield)." as amount,";
+	$sql .= " b.fk_account as bankid,";
+	$sql .= " bl.signature, bl.object_format";
+	$sql .= " FROM ".MAIN_DB_PREFIX.$db->sanitize($blockedlogtable)." as bl";
+	$sql .= " INNER JOIN ".MAIN_DB_PREFIX."paiement as p ON p.rowid = bl.fk_object";
+	$sql .= " INNER JOIN ".MAIN_DB_PREFIX."paiement_facture as pf ON pf.fk_paiement = p.rowid";
+	$sql .= " INNER JOIN ".MAIN_DB_PREFIX."facture as f ON f.rowid = pf.fk_facture";
+	$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."bank as b ON p.fk_bank = b.rowid";
+	$sql .= " WHERE bl.action = 'PAYMENT_CUSTOMER_CREATE'";
+	$sql .= " AND bl.element = 'payment'";
+} else {
+	$sql = "SELECT p.rowid, p.ref as pref, p.datep as datep, cp.code as code,";
+	$sql .= " f.rowid as facid, f.ref, f.datef as datef, ".$db->sanitize($amountfield)." as amount,";
+	$sql .= " b.fk_account as bankid,";
+	$sql .= " '' as signature, '' as object_format";
+	$sql .= " FROM ".MAIN_DB_PREFIX."paiement_facture as pf";
+	$sql .= " INNER JOIN ".MAIN_DB_PREFIX."facture as f ON f.rowid = pf.fk_facture";
+	$sql .= " INNER JOIN ".MAIN_DB_PREFIX."paiement as p ON p.rowid = pf.fk_paiement";
+	$sql .= " INNER JOIN ".MAIN_DB_PREFIX."c_paiement as cp ON cp.id = p.fk_paiement";
+	$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."bank as b ON p.fk_bank = b.rowid";
+	$sql .= " WHERE 1 = 1";
+}
 $sql .= " AND ".$db->sanitize($modulesourcefilter)." = '".$db->escape($posmodule)."'";
 $sql .= " AND ".$db->sanitize($possource)." = '".$db->escape($terminalid)."'";
-$sql .= " AND ".$db->sanitize($datefilter)." BETWEEN '".$db->idate($dates)."' AND '".$db->idate($datee)."'";
+$sql .= " AND ".$db->sanitize($datefilter)." BETWEEN '".$db->idate($dates, $datefiltertz)."' AND '".$db->idate($datee, $datefiltertz)."'";
 $sql .= " AND ".$db->sanitize($fieldentity)." = ".((int) $conf->entity); // Never share entities for features related to accountancy
-$sql .= " ORDER BY ".$db->sanitize($datefilter)." ASC, rowid ASC"; // Required so later we can use the parameter $previoushash of checkSignature()
+$sql .= " ORDER BY ".$db->sanitize($datefilter)." ASC, ".($blockedlogtable ? 'bl.rowid' : 'p.rowid')." ASC"; // Required so later we can use the parameter $previoushash of checkSignature()
 
 $resql = $db->query($sql);
 if ($resql) {
@@ -236,6 +258,7 @@ if ($resql) {
 	$rowstoprint = array();
 	while ($i < $num) {
 		$objp = $db->fetch_object($resql);
+		$dateoutputtz = (empty($objp->object_format) || $objp->object_format == 'V1') ? 'tzserver' : 'gmt';
 
 		// Load bankaccount
 		if (empty($cachebankaccount[$objp->bankid])) {
@@ -338,7 +361,7 @@ if ($resql) {
 
 			// Date ope
 			print '<td class="nowrap center">';
-			print '<span id="dateoperation_'.$objp->facid.'">'.dol_print_date($db->jdate($objp->datep), "day")."</span>";
+			print '<span id="dateoperation_'.$objp->facid.'">'.dol_print_date($db->jdate($objp->datep, $dateoutputtz), "day")."</span>";
 			print "</td>\n";
 			if (!$i) {
 				$totalarray['nbfield']++;
@@ -389,7 +412,7 @@ if ($resql) {
 			}
 
 			print "</tr>";
-			$rowstoprint[] = array('html' => ob_get_clean(), 'pos' => $i, 'f.ref' => (string) $invoicetmp->ref, 'p.datep' => (int) $db->jdate($objp->datep),
+			$rowstoprint[] = array('html' => ob_get_clean(), 'pos' => $i, 'f.ref' => (string) $invoicetmp->ref, 'p.datep' => (int) $db->jdate($objp->datep, $dateoutputtz),
 				'ba.ref' => (string) $bankaccount->ref, 'cp.code' => (string) $objp->code, 'amount' => (float) $objp->amount);
 		}
 
@@ -433,7 +456,7 @@ if ($resql) {
 	print '<div style="text-align: right">';
 	print '<h2>';
 
-	print $langs->trans("Cash").(!empty($transactionspertype['CASH']) ? ' ('.$transactionspertype['CASH'].' '.$langs->trans("Payments").')' : '').' : ';
+	print $langs->trans("Cash").(!empty($transactionspertype['CASH']) ? ' <span class="opacitymedium">('.$transactionspertype['CASH'].' '.$langs->trans("Payments").')</span>' : '').' : ';
 	if (!$summaryonly) {
 		// Cash is the only row where both boxes carry a value. width100 is set inside a min-width media
 		// query, so below that breakpoint the boxes shrink to their content and the two amounts touch.
@@ -451,7 +474,7 @@ if ($resql) {
 	print "<br>";
 
 	//print '<br>';
-	print $langs->trans("PaymentTypeCHQ").(!empty($transactionspertype['CHQ']) ? ' ('.$transactionspertype['CHQ'].' '.$langs->trans("Payments").')' : '').' : ';
+	print $langs->trans("PaymentTypeCHQ").(!empty($transactionspertype['CHQ']) ? ' <span class="opacitymedium">('.$transactionspertype['CHQ'].' '.$langs->trans("Payments").')</span>' : '').' : ';
 	print '<div class="inline-block amount width100"></div>';
 	print '<div class="inline-block amount width100">'.price($cheque).'</div>';
 	if (!$summaryonly && $object->status == $object::STATUS_CLOSED && price2num($cheque) != price2num((float) $object->cheque_declared)) {
@@ -461,7 +484,7 @@ if ($resql) {
 	print "<br>";
 
 	//print '<br>';
-	print $langs->trans("PaymentTypeCB").(!empty($transactionspertype['CB']) ? ' ('.$transactionspertype['CB'].' '.$langs->trans("Payments").')' : '').' : ';
+	print $langs->trans("PaymentTypeCB").(!empty($transactionspertype['CB']) ? ' <span class="opacitymedium">('.$transactionspertype['CB'].' '.$langs->trans("Payments").')</span>' : '').' : ';
 	print '<div class="inline-block amount width100"></div>';
 	print '<div class="inline-block amount width100">'.price($bank).'</div>';
 	if (!$summaryonly && $object->status == $object::STATUS_CLOSED && price2num($bank) != price2num((float) $object->card_declared)) {
@@ -472,7 +495,7 @@ if ($resql) {
 
 	// print '<br>';
 	if ($other) {
-		print ''.$langs->trans("Other").(!empty($transactionspertype['OTHER']) ? ' ('.$transactionspertype['OTHER'].' '.$langs->trans("Payments").')' : '').' : ';
+		print ''.$langs->trans("Other").(!empty($transactionspertype['OTHER']) ? ' <span class="opacitymedium">('.$transactionspertype['OTHER'].' '.$langs->trans("Payments").')</span>' : '').' : ';
 		print '<div class="inline-block amount width100"></div>';
 		print '<div class="inline-block amount width100">'.price($other)."</div>";
 		print '<br>';
@@ -481,14 +504,14 @@ if ($resql) {
 
 	print "<br>";
 
-	print $langs->trans("Total").' ('.$totalqty.' '.$langs->trans("Articles").') : <div class="inline-block amount width100"></div><div class="inline-block amount width100">'.price((float) $cash + (float) $cheque + (float) $bank + (float) $other).'</div>';
+	print $langs->trans("Total").' <span class="opacitymedium">('.$totalqty.' '.$langs->trans("Articles").')</span> : <div class="inline-block amount width100"></div><div class="inline-block amount width100">'.price((float) $cash + (float) $cheque + (float) $bank + (float) $other).'</div>';
 
 	print '<br>'.$langs->trans("TotalVAT").' : <div class="inline-block amount width100"></div><div class="inline-block amount width100">'.price($totalvat).'</div>';
 
 	if ($mysoc->useLocalTax(1)) {
 		print '<br>'.$langs->trans("TotalLT1").' : <div class="inline-block amount width100"></div><div class="inline-block amount width100">'.price($totallocaltax1).'</div>';
 	}
-	if ($mysoc->useLocalTax(1)) {
+	if ($mysoc->useLocalTax(2)) {
 		print '<br>'.$langs->trans("TotalLT2").' : <div class="inline-block amount width100"></div><div class="inline-block amount width100">'.price($totallocaltax2).'</div>';
 	}
 

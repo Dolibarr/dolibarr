@@ -4,7 +4,7 @@
 
 #------------------------------------------------------
 # Script to purge and initialize a database with demo values.
-# Note: "dialog" tool needs to be available if no parameter provided.
+# Note: "dialog" tool needs to be available if no parameter provided, or if the last one (yes|no) is not provided.
 #
 # WARNING: This script erase all the data in the database
 # with data into dump file
@@ -12,9 +12,10 @@
 # Regis Houssin       - regis.houssin@inodbox.com
 # Laurent Destailleur - eldy@users.sourceforge.net
 #------------------------------------------------------
-# Usage: initdemo.sh confirm|confirmcleanblockedlog
-# usage: initdemo.sh confirm|confirmcleanblockedlog mysqldump_dolibarr_x.x.x.sql database port login pass
+# Usage: initdemo.sh confirm
+# usage: initdemo.sh confirm mysqldump_dolibarr_x.x.x.sql database port login pass [yes|no]
 # Note: If the Mysql port is empty, mysql is called without port, user and password (so with the default local connection)
+# Note: The last parameter is the answer to "DELETE and recreate document directory". If not provided, the question is asked.
 #------------------------------------------------------
 
 
@@ -43,33 +44,37 @@ base="${3:-dolibarrdemo}"
 port="${4:-3306}"
 admin=$5
 passwd=$6
+resetdocumentdir=$7
 
 # ----------------------------- check params
-if [ "$confirm" != "confirm" ] && [ "$confirm" != "confirmcleanblockedlog" ]
+if [ "$confirm" != "confirm" ]
 then
 	echo "----- $0 -----"
-	echo "Usage: initdemo.sh confirm|confirmcleanblockedlog"
+	echo "Usage: initdemo.sh confirm"
 	echo " or"
-	echo "Usage: initdemo.sh confirm|confirmcleanblockedlog [mysqldump_dolibarr_x.x.x.sql database port login pass]"
+	echo "Usage: initdemo.sh confirm [mysqldump_dolibarr_x.x.x.sql database port login pass [yes|no]]"
 	echo
-	echo "confirm:                To reload database"
-	echo "confirmcleanblockedlog: To reload database and reset blocked log"
+	echo "confirm                               To reload database"
+	echo "yes|no                                Answer to the question to DELETE and recreate the document directory (asked if not provided)"
 	echo
 	exit
 fi
 
 
-# ----------------------------- check if dialog available
-command -v dialog >/dev/null 2>&1 || {
-	echo "Error: command dialog not found. On Linux, you can install it with: apt install dialog"
-	exit
-}
+# ----------------------------- check if dialog available (only if a question will be asked)
+if [ "$dumpfile" = "" ] || { [ "$resetdocumentdir" != "yes" ] && [ "$resetdocumentdir" != "no" ]; }
+then
+	command -v dialog >/dev/null 2>&1 || {
+		echo "Error: command dialog not found. On Linux, you can install it with: apt install dialog"
+		exit
+	}
+fi
 DIALOG=${DIALOG:=dialog}
 DIALOG="$DIALOG --ascii-lines"
 
 
 # ----------------------------- if no params on command line
-if [ "$passwd" = "" ]
+if [ "$dumpfile" = "" ]
 then
 	export dumpfile
 	# shellcheck disable=2012
@@ -238,23 +243,23 @@ echo Run script updatedemo.php confirm
 export res=$?
 
 
-# ---------------------------- Run update of demo data
-if [ "$confirm" == "confirmcleanblockedlog" ]; then
-	echo
-	echo Run script updatedemo.php confirmcleanblockedlog
-	"$mydir/updatedemo.php" confirmcleanblockedlog
-	export res=$?
-fi
-
-
 # ---------------------------- Copy demo files
 export documentdir
 # shellcheck disable=2016
 documentdir=$(< "$mydir/../../htdocs/conf/conf.php" grep '^\$dolibarr_main_data_root' | sed -e 's/$dolibarr_main_data_root=//' | sed -e 's/;//' | sed -e "s/'//g" | sed -e 's/"//g')
-if [ "$documentdir" != "" ]
+if [ "$documentdir" != "" ] && [ "$resetdocumentdir" = "no" ]
 then
-	$DIALOG --title "Reset document directory" --clear --yesno "DELETE and recreate document directory '$documentdir/':" 16 55
-	valret=$?
+	echo "Document directory '$documentdir' is kept (parameter no), so demo files were not copied."
+elif [ "$documentdir" != "" ]
+then
+	# The answer to the question can be given as parameter
+	if [ "$resetdocumentdir" = "yes" ]
+	then
+		valret=0
+	else
+		$DIALOG --title "Reset document directory" --clear --yesno "DELETE and recreate document directory '$documentdir/':" 16 55
+		valret=$?
+	fi
 
 	case $valret in
 		0)
@@ -298,7 +303,8 @@ fi
 
 if [ "$res" = "0" ]
 then
-	echo "Success, file successfully loaded: Note that crypted data need to have dolibarr_main_instance_unique_id=11f3c81e86fc9e3b3fd11d81c9a31bd0 with this data set to be readable."
+	echo "Success, file successfully loaded: "
+	echo $'\033[31m'"Note that crypted data need to have dolibarr_main_instance_unique_id=11f3c81e86fc9e3b3fd11d81c9a31bd0 with this data set to be readable."$'\033[0m'
 else
 	echo "Error, 1 step of script has failed."
 fi

@@ -102,6 +102,7 @@ function realCharForNumericEntities($matches)
  */
 function testSqlAndScriptInject($val, $type)
 {
+	$rawval = $val;	// Keep the raw value before the decoding and cleaning loop
 	// Decode string first because a lot of things are obfuscated by encoding or multiple encoding.
 	// So <svg o&#110;load='console.log(&quot;123&quot;)' become <svg onload='console.log(&quot;123&quot;)'
 	// So "&colon;&apos;" become ":'" (due to ENT_HTML5)
@@ -134,6 +135,13 @@ function testSqlAndScriptInject($val, $type)
 	//print "type = ".$type." after decoding: ".$val."\n";
 
 	$inj = 0;
+
+	if ($type == 2) {
+		// Security: also test the raw value, because the value tested later was decoded and
+		// cleaned from html comments, so a payload hidden into an html comment could bypass it.
+		$inj += preg_match('/[:;"\'?<>\(\)\{\}\$%#]/', $rawval);
+		$inj += preg_match('/\.\./', $rawval);
+	}
 
 	// We check string because some hacks try to obfuscate evil strings by inserting non printable chars. Example: 'java(ascci09)scr(ascii00)ipt' is processed like 'javascript' (whatever is place of evil ascii char)
 	// We should use dol_string_nounprintableascii but function is not yet loaded/available

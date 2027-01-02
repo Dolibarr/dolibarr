@@ -344,7 +344,7 @@ if (empty($reshook)) {
 
 						$fk_parent_line = 0;
 						$num = count($lines);
-						$rang = 0;
+						$rang = 1;	// Position of the first line, positions start at 1
 
 						for ($i = 0; $i < $num; $i++) {
 							$product_type = ($lines[$i]->product_type ? $lines[$i]->product_type : 0);
@@ -763,6 +763,9 @@ if (empty($reshook)) {
 				setEventMessages($objectline->error, $objectline->errors, 'errors');
 				$error++;
 			}
+			if (!$error && $objectline->fk_contrat != $object->id) {
+				accessforbidden();
+			}
 			$objectline->fetch_optionals();
 
 			$objectline->oldcopy = dol_clone($objectline, 2);  // @phan-suppress-current-line PhanTypeMismatchProperty
@@ -936,15 +939,29 @@ if (empty($reshook)) {
 		}
 	} elseif ($action == 'confirm_move' && $confirm == 'yes' && $permissiontoedit) {
 		if (GETPOST('newcid') > 0) {
+			$newcid = GETPOSTINT('newcid');
+
+			// Check the user can access the target contract
+			$result = restrictedArea($user, 'contrat', $newcid);
+
+			$newcontract = new Contrat($db);
+			$resultnewcontract = $newcontract->fetch($newcid);
+
 			$contractline = new ContratLigne($db);
 			$result = $contractline->fetch(GETPOSTINT('lineid'));
-			$contractline->fk_contrat = GETPOSTINT('newcid');
-			$result = $contractline->update($user, 1);
-			if ($result >= 0) {
-				header("Location: ".$_SERVER['PHP_SELF']."?id=".$id);
-				return;
+
+			// The line must belong to the current contract and the target contract must be another contract of the same thirdparty
+			if ($result <= 0 || $resultnewcontract <= 0 || $contractline->fk_contrat != $object->id || $newcontract->id == $object->id || $newcontract->socid != $object->socid) {
+				setEventMessages($langs->trans("ErrorBadValueForParameter", GETPOSTINT('lineid').'/'.$newcid, 'lineid/newcid'), null, 'errors');
 			} else {
-				setEventMessages($object->error, $object->errors, 'errors');
+				$contractline->fk_contrat = $newcontract->id;
+				$result = $contractline->update($user, 1);
+				if ($result >= 0) {
+					header("Location: ".$_SERVER['PHP_SELF']."?id=".$id);
+					return;
+				} else {
+					setEventMessages($contractline->error, $contractline->errors, 'errors');
+				}
 			}
 		} else {
 			setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentities("RefNewContract")), null, 'errors');
@@ -1239,12 +1256,12 @@ if ($action == 'create') {
 		print '</td></tr>';
 	}
 
-	if (getDolGlobalString('COINTRACT_ASK_CONTRACT_REF_FOR_CUSTOMER_AT_CREATION')) {
+	if (getDolGlobalString('CONTRACT_ASK_CONTRACT_REF_FOR_CUSTOMER_AT_CREATION')) {
 		// Ref customer
 		print '<tr><td>'.$langs->trans('RefCustomer').'</td>';
 		print '<td><input type="text" class="maxwidth150" name="ref_customer" id="ref_customer" value="'.dol_escape_htmltag(GETPOST('ref_customer', 'alpha')).'"></td></tr>';
 	}
-	if (getDolGlobalString('COINTRACT_ASK_CONTRACT_REF_FOR_SUPPLIER_AT_CREATION')) {
+	if (getDolGlobalString('CONTRACT_ASK_CONTRACT_REF_FOR_SUPPLIER_AT_CREATION')) {
 		// Ref supplier
 		print '<tr><td>'.$langs->trans('RefSupplier').'</td>';
 		print '<td><input type="text" class="maxwidth150" name="ref_supplier" id="ref_supplier" value="'.dol_escape_htmltag(GETPOST('ref_supplier', 'alpha')).'"></td></tr>';
@@ -1439,6 +1456,7 @@ if ($action == 'create') {
 				'type' 		=> 'select',
 				'name' 		=> 'signed_status',
 				'label'		=> '<span class="fieldrequired">'.$langs->trans('SignStatus').'</span>',
+				'morecss'	=> 'minwidth200',
 				'values'	=> $object->getSignedStatusLocalisedArray()
 			];
 			$formconfirm = $form->formconfirm($_SERVER["PHP_SELF"].'?id='.$object->id, $langs->trans('SignContract'), $text, 'confirm_sign', $formquestion, 0, 1);
@@ -1540,7 +1558,7 @@ if ($action == 'create') {
 		print '<table class="border centpercent tableforfield">';
 
 		// Line info of thirdparty discounts
-		print '<tr><td class="titlefield">'.$langs->trans('Discount').'</td><td colspan="3">';
+		print '<tr><td class="titlefield">'.$langs->trans('Discount').'</td><td>';
 		if ($object->thirdparty->remise_percent) {
 			print $langs->trans("CompanyHasRelativeDiscount", $object->thirdparty->remise_percent).'. ';
 		} else {
@@ -1680,7 +1698,7 @@ if ($action == 'create') {
 		}
 
 
-		$arrayothercontracts = $object->getListOfContracts('others');	// array or -1 if technical error
+		$arrayothercontracts = $object->getListOfContracts('others', [], [], [], 1);	// array or -1 if technical error
 
 		/*
 		 * Lines of contracts
@@ -2214,7 +2232,7 @@ if ($action == 'create') {
 					print '</tr>';
 
 					print '<tr class="oddeven">';
-					print '<td class="nohover">'.$langs->trans("Comment").'</td><td colspan="3" class="nohover" colspan="'.(isModEnabled('margin') ? 4 : 3).'"><input type="text" class="minwidth300" name="comment" value="'.dol_escape_htmltag(GETPOST("comment", 'alphanohtml')).'"></td>';
+					print '<td class="nohover">'.$langs->trans("Comment").'</td><td colspan="3" class="nohover"><input type="text" class="minwidth300" name="comment" value="'.dol_escape_htmltag(GETPOST("comment", 'alphanohtml')).'"></td>';
 					print '<td class="nohover right">';
 					print '<input type="submit" class="button" name="activate" value="'.$langs->trans("Activate").'"> &nbsp; ';
 					print '<input type="submit" class="button button-cancel" name="cancel" value="'.$langs->trans("Cancel").'">';
