@@ -4,6 +4,7 @@
  * Copyright (C) 2023 		Alexandre Janniaux   	<alexandre.janniaux@gmail.com>
  * Copyright (C) 2025		MDW						<mdeweerd@users.noreply.github.com>
  * Copyright (C) 2025-2026  Frédéric France         <frederic.france@free.fr>
+ * Copyright (C) 2026		Nick Fragoulis			<sonikf@users.noreply.github.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -3440,5 +3441,41 @@ class FunctionsLibTest extends CommonClassTest
 			$this->assertStringContainsString('token=', $out['danger'], 'MAIN_BUTTON_SHOW_FULL_TITLE='.$fulltitle);
 			$this->assertSame(1, substr_count($out['withtoken'], 'token='), 'MAIN_BUTTON_SHOW_FULL_TITLE='.$fulltitle);
 		}
+	}
+
+	/**
+	 * testGetSqlFilterEventsOfExternalUser
+	 *
+	 * @return void
+	 */
+	public function testGetSqlFilterEventsOfExternalUser()
+	{
+		global $conf, $db;
+		$conf = $this->savconf;
+		$db = $this->savdb;
+
+		$savedmodule = $conf->modules['ticket'] ?? null;
+
+		$externaluser = new User($db);
+		$externaluser->socid = 123;
+
+		// The table llx_ticket exists only once the module Ticket was enabled
+		unset($conf->modules['ticket']);
+		$sqlwithoutmodule = getSqlFilterEventsOfExternalUser($externaluser, 'a.');
+		$conf->modules['ticket'] = 'ticket';
+		$sqlwithmodule = getSqlFilterEventsOfExternalUser($externaluser, 'a.');
+
+		if ($savedmodule === null) {
+			unset($conf->modules['ticket']);
+		} else {
+			$conf->modules['ticket'] = $savedmodule;
+		}
+
+		$this->assertSame('', getSqlFilterEventsOfExternalUser(new User($db), 'a.'), 'No filter for an internal user');
+		$this->assertStringNotContainsString(MAIN_DB_PREFIX.'ticket', $sqlwithoutmodule);
+		$this->assertStringContainsString("a.elementtype <> 'ticket'", $sqlwithoutmodule, 'Events of tickets stay hidden');
+		$this->assertSame(substr_count($sqlwithoutmodule, '('), substr_count($sqlwithoutmodule, ')'));
+		$this->assertStringContainsString(MAIN_DB_PREFIX.'ticket as tkext WHERE tkext.fk_soc = 123', $sqlwithmodule);
+		$this->assertSame(substr_count($sqlwithmodule, '('), substr_count($sqlwithmodule, ')'));
 	}
 }

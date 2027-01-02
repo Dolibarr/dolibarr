@@ -4030,7 +4030,8 @@ if (!GETPOST('hide_websitemenu')) {
 		print '<span class="websitetools">';
 
 		if (($pageid > 0 && $atleastonepage) && ($action == 'preview' || $action == 'createfromclone' || $action == 'createpagefromclone' || $action == 'deletesite')) {
-			$realpage = $urlwithroot.'/public/website/index.php?website='.$websitekey.'&pageref='.$websitepage->pageurl;
+			// We use the backoffice preview page (login required) instead of the public wrapper, so pages with status offline can also be previewed.
+			$realpage = DOL_URL_ROOT.'/website/preview.php?website='.urlencode((string) $websitekey).'&pageid='.((int) $pageid);
 			$pagealias = $websitepage->pageurl;
 
 			$htmltext = $langs->trans("PreviewSiteServedByDolibarr", $langs->transnoentitiesnoconv("Page"), $langs->transnoentitiesnoconv("Page"), $realpage, $langs->transnoentitiesnoconv("TestDeployOnWeb"));

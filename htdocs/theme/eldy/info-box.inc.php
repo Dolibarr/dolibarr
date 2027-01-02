@@ -61,6 +61,10 @@ if (isModEnabled("bank") && isModEnabled("prelevement") && isModEnabled("payment
 .opened-dash-board-wrap .info-box, .opened-dash-board-wrap .info-box .info-box-icon  {
 	border-radius: 5px 5px 5px 15px;
 }
+.opened-dash-board-wrap .info-box .info-box-icon {
+	border-top-right-radius: 0;
+	border-bottom-right-radius: 0;
+}
 /*.opened-dash-board-wrap .box-flex-item {
 	border-radius: 10px;
 }*/
@@ -148,6 +152,7 @@ if (isModEnabled("bank") && isModEnabled("prelevement") && isModEnabled("payment
 }
 .opened-dash-board-wrap .info-box .info-box-icon {
 	font-size: 2em;
+	height: 100%;	/* Thumb height may be fractional (stretched by the grid): a fixed height may let a 1px gap under the icon */
 }
 .opened-dash-board-wrap .info-box-sm .info-box-icon {
 	border-radius: 0 0 0 20px;
