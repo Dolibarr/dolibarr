@@ -67,6 +67,9 @@ $accountid = GETPOSTINT("accountid") > 0 ? GETPOSTINT("accountid") : 0;
 $label = GETPOST("label", "alpha");
 $sens = GETPOSTINT("sens");
 $amount = GETPOST("amount");
+$multicurrency_code = GETPOST("multicurrency_code", "alpha");
+$multicurrency_tx = GETPOSTFLOAT("multicurrency_tx");
+$multicurrency_amount = GETPOSTFLOAT("multicurrency_amount");
 $paymenttype = GETPOST("paymenttype", "aZ09");
 $accountancy_code = GETPOST("accountancy_code", "alpha");
 $fk_soc = GETPOSTINT('fk_soc');
@@ -147,6 +150,9 @@ if (empty($reshook)) {
 		$object->datev = $datev;
 		$object->datep = $datep;
 		$object->amount = GETPOSTFLOAT("amount");
+		$object->multicurrency_code = GETPOST("multicurrency_code", "alpha");
+		$object->multicurrency_tx = GETPOSTFLOAT("multicurrency_tx");
+		$object->multicurrency_amount = GETPOSTFLOAT("multicurrency_amount");
 		$object->label = GETPOST("label", 'restricthtml');
 		$object->note_private = GETPOST("note", 'restricthtml');
 		$object->note = $object->note_private;
@@ -214,14 +220,39 @@ if (empty($reshook)) {
 			$bankaccount->fetch((int) $object->fk_account);
 		}
 
-		// Check currency
-		$currencyofpayment = $conf->currency;	// The currency of various payment is not yet asked, so we suppose it is the main company currency
-
-		if (isModEnabled('multicurrency') && $currencyofpayment != $bankaccount->currency_code) {
-			// TODO Support this feature the same way we do it for invoice payment
-			// using the $value_converted = MultiCurrency::getAmountConversionFromInvoiceRate($key, $value, $way);
-			setEventMessages($langs->trans("ErrorVariousPaymentOnBankAccountWithADifferentCurrencyNotYetSupported"), null, 'errors');
-			$error++;
+		// Check currency - if multicurrency is enabled, validate the conversion rate
+		if (isModEnabled('multicurrency') && $bankaccount->currency_code && $bankaccount->currency_code != $conf->currency) {
+			if (empty($object->multicurrency_code)) {
+				$object->multicurrency_code = $conf->currency;
+			}
+			if (empty($object->multicurrency_tx)) {
+				// Auto-fetch the conversion rate
+				require_once DOL_DOCUMENT_ROOT.'/multicurrency/class/multicurrency.class.php';
+				if ($object->multicurrency_code == $conf->currency) {
+					// Payment in company currency, get rate for bank account currency
+					$tmparray = MultiCurrency::getIdAndTxFromCode($db, $bankaccount->currency_code, $datep);
+					if ($tmparray[0] > 0 && $tmparray[1] > 0) {
+						$object->multicurrency_tx = $tmparray[1];
+						$object->multicurrency_amount = $object->amount;
+						$object->amount = (float) price2num($object->amount / $tmparray[1], 'MU');
+					}
+				} else {
+					// Payment in foreign currency, get rate for payment currency
+					$tmparray = MultiCurrency::getIdAndTxFromCode($db, $object->multicurrency_code, $datep);
+					if ($tmparray[0] > 0 && $tmparray[1] > 0) {
+						$object->multicurrency_tx = $tmparray[1];
+						if (empty($object->multicurrency_amount)) {
+							$object->multicurrency_amount = $object->amount;
+						}
+						$object->amount = (float) price2num($object->multicurrency_amount / $tmparray[1], 'MU');
+					}
+				}
+			}
+			if (empty($object->multicurrency_tx) || $object->multicurrency_tx <= 0) {
+				$langs->load('multicurrency');
+				setEventMessages($langs->trans("ErrorFailedToGetCurrencyRate", $object->multicurrency_code), null, 'errors');
+				$error++;
+			}
 		}
 
 		if (!$error) {
@@ -498,7 +529,16 @@ if ($action == 'create') {
 	print '<tr><td>';
 	print $form->editfieldkey('Amount', 'amount', '', $object, 0, 'string', '', 1).'</td><td>';
 	print '<input name="amount" id="amount" class="minwidth50 maxwidth100" value="'.$amount.'">';
-	print ' '.$langs->getCurrencySymbol();
+
+	// Currency selector (if multicurrency module is enabled)
+	if (isModEnabled('multicurrency')) {
+		print ' ';
+		print $form->selectMultiCurrency((empty($multicurrency_code) ? $conf->currency : $multicurrency_code), 'multicurrency_code', 0, '', false, 'maxwidth100');
+		print '<input type="hidden" name="multicurrency_tx" id="multicurrency_tx" value="'.$multicurrency_tx.'">';
+		print '<input type="hidden" name="multicurrency_amount" id="multicurrency_amount" value="'.$multicurrency_amount.'">';
+	} else {
+		print ' '.$langs->getCurrencySymbol();
+	}
 	print '</td></tr>';
 
 	// Bank
@@ -750,7 +790,11 @@ if ($object->id > 0) {
 	}
 	print '<tr><td>'.$langs->trans("Sens").'</td><td>'.$sens.'</td></tr>';
 
-	print '<tr><td>'.$langs->trans("Amount").'</td><td><span class="amount">' . price($object->amount, 0, $langs, 1, -1, -1, $conf->currency).'</span></td></tr>';
+	print '<tr><td>'.$langs->trans("Amount").'</td><td><span class="amount">' . price($object->amount, 0, $langs, 1, -1, -1, $conf->currency).'</span>';
+	if (isModEnabled('multicurrency') && !empty($object->multicurrency_code) && $object->multicurrency_code != $conf->currency) {
+		print ' <span class="opacitymedium">(' . price($object->multicurrency_amount, 0, $langs, 1, -1, -1, $object->multicurrency_code) . ' @ ' . price($object->multicurrency_tx, 0, $langs, 0, 0, 6) . ')</span>';
+	}
+	print '</td></tr>';
 
 	// Account of Chart of account
 	$editvalue = '';

@@ -79,6 +79,21 @@ class PaymentVarious extends CommonObject
 	public $amount;
 
 	/**
+	 * @var float Amount in payment currency
+	 */
+	public $multicurrency_amount;
+
+	/**
+	 * @var string Payment currency code
+	 */
+	public $multicurrency_code;
+
+	/**
+	 * @var float Conversion rate from payment currency to company currency
+	 */
+	public $multicurrency_tx;
+
+	/**
 	 * @var int Payment type (fk_typepayment)
 	 */
 	public $type_payment;
@@ -247,6 +262,9 @@ class PaymentVarious extends CommonObject
 
 		// Clean parameters
 		$this->amount = (float) price2num($this->amount);
+		$this->multicurrency_amount = (float) price2num($this->multicurrency_amount);
+		$this->multicurrency_code = trim($this->multicurrency_code);
+		$this->multicurrency_tx = (float) price2num($this->multicurrency_tx);
 		$this->label = trim($this->label);
 		$this->note = trim($this->note);
 		$this->fk_bank = (int) $this->fk_bank;
@@ -264,6 +282,9 @@ class PaymentVarious extends CommonObject
 		$sql .= " datev='".$this->db->idate($this->datev)."',";
 		$sql .= " sens=".(int) $this->sens.",";
 		$sql .= " amount=".price2num($this->amount).",";
+		$sql .= " multicurrency_amount=".price2num($this->multicurrency_amount).",";
+		$sql .= " multicurrency_code='".$this->db->escape($this->multicurrency_code)."',";
+		$sql .= " multicurrency_tx=".price2num($this->multicurrency_tx).",";
 		$sql .= " fk_typepayment=".(int) $this->type_payment.",";
 		$sql .= " num_payment='".$this->db->escape($this->num_payment)."',";
 		$sql .= " label='".$this->db->escape($this->label)."',";
@@ -325,6 +346,9 @@ class PaymentVarious extends CommonObject
 		$sql .= " v.datev,";
 		$sql .= " v.sens,";
 		$sql .= " v.amount,";
+		$sql .= " v.multicurrency_amount,";
+		$sql .= " v.multicurrency_code,";
+		$sql .= " v.multicurrency_tx,";
 		$sql .= " v.fk_typepayment,";
 		$sql .= " v.num_payment,";
 		$sql .= " v.label,";
@@ -358,6 +382,9 @@ class PaymentVarious extends CommonObject
 				$this->datev                = $this->db->jdate($obj->datev);
 				$this->sens                 = $obj->sens;
 				$this->amount               = $obj->amount;
+				$this->multicurrency_amount = $obj->multicurrency_amount;
+				$this->multicurrency_code   = $obj->multicurrency_code;
+				$this->multicurrency_tx     = $obj->multicurrency_tx;
 				$this->type_payment         = $obj->fk_typepayment;
 				$this->num_payment          = $obj->num_payment;
 				$this->label                = $obj->label;
@@ -450,6 +477,9 @@ class PaymentVarious extends CommonObject
 		$this->datev = dol_now();
 		$this->sens = 0;
 		$this->amount = 100;
+		$this->multicurrency_amount = 100;
+		$this->multicurrency_code = '';
+		$this->multicurrency_tx = 1;
 		$this->label = 'Specimen payment';
 		$this->accountancy_code = '';
 		$this->subledger_account = '';
@@ -493,6 +523,18 @@ class PaymentVarious extends CommonObject
 
 		// Clean parameters
 		$this->amount = (float) price2num($this->amount);
+		$this->multicurrency_amount = (float) price2num($this->multicurrency_amount);
+		$this->multicurrency_code = trim($this->multicurrency_code);
+		$this->multicurrency_tx = (float) price2num($this->multicurrency_tx);
+		if (empty($this->multicurrency_tx)) {
+			$this->multicurrency_tx = 1;
+		}
+		if (empty($this->multicurrency_code)) {
+			$this->multicurrency_code = $conf->currency;
+		}
+		if (empty($this->multicurrency_amount)) {
+			$this->multicurrency_amount = $this->amount;
+		}
 		$this->label = trim($this->label);
 		$this->note = trim($this->note);
 		$this->fk_bank = (int) $this->fk_bank;
@@ -529,6 +571,9 @@ class PaymentVarious extends CommonObject
 		$sql .= ", datev";
 		$sql .= ", sens";
 		$sql .= ", amount";
+		$sql .= ", multicurrency_amount";
+		$sql .= ", multicurrency_code";
+		$sql .= ", multicurrency_tx";
 		$sql .= ", fk_typepayment";
 		$sql .= ", num_payment";
 		if ($this->note) {
@@ -549,6 +594,9 @@ class PaymentVarious extends CommonObject
 		$sql .= ", '".$this->db->idate($this->datev)."'";
 		$sql .= ", '".$this->db->escape((string) $this->sens)."'";
 		$sql .= ", ".price2num($this->amount);
+		$sql .= ", ".price2num($this->multicurrency_amount);
+		$sql .= ", '".$this->db->escape($this->multicurrency_code)."'";
+		$sql .= ", ".price2num($this->multicurrency_tx);
 		$sql .= ", '".$this->db->escape((string) $this->type_payment)."'";
 		$sql .= ", '".$this->db->escape($this->num_payment)."'";
 		if ($this->note) {
@@ -595,18 +643,50 @@ class PaymentVarious extends CommonObject
 						$sign = -1;
 					}
 
+					// Handle multicurrency: amount in llx_bank must be in bank account currency
+					$amount_in_bank_currency = $this->amount;
+					$amount_main_currency = null;
+
+					if (isModEnabled('multicurrency') && $acc->currency_code && $acc->currency_code != $conf->currency) {
+						// Bank account is in a different currency than company currency
+						if ($this->multicurrency_code == $acc->currency_code) {
+							// Payment was entered in the same currency as the bank account
+							$amount_in_bank_currency = $this->multicurrency_amount;
+							$amount_main_currency = $this->amount;
+						} elseif ($this->multicurrency_code == $conf->currency) {
+							// Payment was entered in company currency, convert to bank account currency
+							require_once DOL_DOCUMENT_ROOT.'/multicurrency/class/multicurrency.class.php';
+							$tmparray = MultiCurrency::getIdAndTxFromCode($this->db, $acc->currency_code, $this->datep);
+							if ($tmparray[0] > 0 && $tmparray[1] > 0) {
+								$amount_in_bank_currency = (float) price2num($this->amount * $tmparray[1], 'MU');
+								$amount_main_currency = $this->amount;
+							}
+						} else {
+							// Payment was entered in a third currency, convert via company currency
+							$amount_in_company = $this->multicurrency_amount / $this->multicurrency_tx;
+							require_once DOL_DOCUMENT_ROOT.'/multicurrency/class/multicurrency.class.php';
+							$tmparray = MultiCurrency::getIdAndTxFromCode($this->db, $acc->currency_code, $this->datep);
+							if ($tmparray[0] > 0 && $tmparray[1] > 0) {
+								$amount_in_bank_currency = (float) price2num($amount_in_company * $tmparray[1], 'MU');
+								$amount_main_currency = $amount_in_company;
+							}
+						}
+					}
+
 					$bank_line_id = $acc->addline(
 						$this->datep,
 						(string) $this->type_payment,
 						$this->label,
-						$sign * abs($this->amount),
+						$sign * abs($amount_in_bank_currency),
 						$this->num_payment,
 						($this->category_transaction > 0 ? $this->category_transaction : 0),
 						$user,
 						$this->chqemetteur,
 						$this->chqbank,
 						'',
-						$this->datev
+						$this->datev,
+						'',
+						$amount_main_currency !== null ? (float) price2num($sign * abs($amount_main_currency)) : null
 					);
 
 					// Update fk_bank into llx_payment_various
