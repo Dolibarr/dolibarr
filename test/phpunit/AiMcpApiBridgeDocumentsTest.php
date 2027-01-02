@@ -28,6 +28,7 @@ global $conf,$user,$langs,$db,$mysoc;
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../../htdocs/ai/class/mcptool.class.php';
 require_once dirname(__FILE__).'/../../htdocs/ai/tools/api_bridge.class.php';
+require_once dirname(__FILE__).'/../../htdocs/api/class/api_documents.class.php';
 
 if (empty($user->id)) {
 	print "Load permissions for admin user nb 1\n";
@@ -235,5 +236,34 @@ class AiMcpApiBridgeDocumentsTest extends CommonClassTest
 
 		$refusal = $bridge->writePrecheck('api_documents_objects_upload', array('filename' => 'a.txt', 'modulepart' => 'invoice'));
 		$this->assertNotSame('', $refusal, 'An upload on an object without its ref must be refused before the confirmation');
+	}
+
+	/**
+	 * A filecontent that is still an attachment reference ('@attachment1') was
+	 * not resolved: the reference only works inside the chat session that
+	 * received the file, and writing it as is would create a corrupted file of
+	 * a dozen bytes. The REST class must refuse it instead of writing it.
+	 *
+	 * @return void
+	 */
+	public function testUploadRefusesUnresolvedAttachmentReference()
+	{
+		global $conf;
+
+		if (!isModEnabled('api')) {
+			$this->markTestSkipped('API module disabled: the documents endpoint is not available.');
+		}
+
+		$api = new Documents();
+
+		$failed = false;
+		try {
+			$api->post('test-attachment-reference.txt', 'medias', '', 'image/unittestmedias', '@attachment1', '', '1', '1');
+		} catch (RestException $e) {
+			$failed = true;
+			$this->assertSame(400, $e->getCode(), 'The refusal must explain the problem, not just fail');
+			$this->assertStringContainsString('attachment', $e->getMessage(), 'The message must say what a reference is');
+		}
+		$this->assertTrue($failed, 'An upload whose filecontent is an unresolved attachment reference must be refused');
 	}
 }
