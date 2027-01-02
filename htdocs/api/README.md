@@ -46,6 +46,12 @@ refuse that form instead of accepting it.
 
 https://**yourdolibarr.tld**/mydolibarr/api/index.php/otherservice?DOLAPIKEY=**api_key**
 
+Keys are stored encrypted, but by default they are also searched in clear, for keys saved
+before the encryption. The key in clear can then be written into the Dolibarr log with the
+SQL requests. Setting the constant **API_KEY_LOOKUP_ENCRYPTED_ONLY** makes the API and the
+MCP server search the encrypted value only. Keys still stored in clear can then not be used
+until they are saved again.
+
 
 Develop an API
 --------------
