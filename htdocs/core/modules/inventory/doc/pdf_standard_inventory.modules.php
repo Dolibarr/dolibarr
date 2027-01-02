@@ -519,7 +519,7 @@ class pdf_standard_inventory extends ModelePDFInventory
 			$posy += 4;
 			$pdf->SetXY($posx, $posy);
 			$pdf->SetTextColor(0, 0, 60);
-			$pdf->MultiCell(100, 3, $outputlangs->transnoentities("Date")." : ".dol_print_date($this->db->jdate($object->date_inventory), "day", false, $outputlangs, true), '', 'R');
+			$pdf->MultiCell(100, 3, $outputlangs->transnoentities("Date")." : ".dol_print_date($object->date_inventory, "day", false, $outputlangs, true), '', 'R');
 		}
 		if (!$isspecimen && !empty($object->title)) {
 			$posy += 4;

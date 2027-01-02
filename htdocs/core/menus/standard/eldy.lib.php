@@ -137,10 +137,33 @@ function print_eldy_menu($db, $atarget, $type_user, &$tabMenu, &$menu, $noout = 
 		'module' => 'societe|fournisseur'
 	);
 
+	// Build the tooltip with the list of third party types enabled (prospects, customers, suppliers)
+	$tooltipthirdparties = array("ThirdParties");
+	$tmptypes = array();
+	if (isModEnabled('societe') && !getDolGlobalString('SOCIETE_DISABLE_PROSPECTS')) {
+		$tmptypes[] = "Prospects";
+	}
+	if (isModEnabled('societe') && !getDolGlobalString('SOCIETE_DISABLE_CUSTOMERS')) {
+		$tmptypes[] = "Customers";
+	}
+	if (isModEnabled('societe') && (isModEnabled('supplier_proposal') || isModEnabled('supplier_order') || isModEnabled('supplier_invoice'))) {
+		$tmptypes[] = "Suppliers";
+	}
+	if (!empty($tmptypes)) {
+		$tooltipthirdparties[] = " - ";
+		foreach ($tmptypes as $i => $tmptype) {
+			if ($i > 0) {
+				$tooltipthirdparties[] = " | ";
+			}
+			$tooltipthirdparties[] = $tmptype;
+		}
+	}
+
 	$menu_arr[] = array(
 		'name' => 'Companies',
 		'link' => dolBuildUrl('/societe/index.php', ['mainmenu'=>'companies', 'leftmenu'=>'']),
 		'title' => "ThirdParties",
+		'tooltip' => $tooltipthirdparties,
 		'level' => 0,
 		'enabled' => (int) ($showmode = isVisibleToUserType($type_user, $tmpentry, $listofmodulesforexternal)),
 		'target' => $atarget,
@@ -152,7 +175,7 @@ function print_eldy_menu($db, $atarget, $type_user, &$tabMenu, &$menu, $noout = 
 		'classname' =>  $classname = (!empty($_SESSION["mainmenu"]) && $_SESSION["mainmenu"] == "companies") ? 'class="tmenusel"' : 'class="tmenu"',
 		'prefix' => img_picto('', 'company', 'class="fa-fw pictofixedwidth"'),
 		'session' => ((!empty($_SESSION["mainmenu"]) && $_SESSION["mainmenu"] == "companies") ? 0 : 1),
-		'loadLangs' => array("companies", "suppliers"),
+		'loadLangs' => array("companies", "suppliers", "commercial"),
 		'submenus' => array(),
 	);
 
@@ -359,7 +382,7 @@ function print_eldy_menu($db, $atarget, $type_user, &$tabMenu, &$menu, $noout = 
 	// Accounting
 	$tmpentry = array(
 		'enabled' => (int) (isModEnabled('comptabilite') || isModEnabled('accounting') || isModEnabled('asset') || isModEnabled('intracommreport')),
-		'perms' => (string) (int) ($user->hasRight('compta', 'resultat', 'lire') || $user->hasRight('accounting', 'comptarapport', 'lire') || $user->hasRight('accounting', 'mouvements', 'lire') || $user->hasRight('asset', 'read') || $user->hasRight('intracommreport', 'read')),
+		'perms' => (string) (int) ($user->hasRight('compta', 'resultat', 'lire') || $user->hasRight('accounting', 'comptarapport', 'lire') || $user->hasRight('accounting', 'mouvements', 'lire') || $user->hasRight('accounting', 'chartofaccount') || $user->hasRight('accounting', 'bind', 'write') || $user->hasRight('asset', 'read') || $user->hasRight('intracommreport', 'read')),
 		'module' => 'comptabilite|accounting|asset|intracommreport'
 	);
 	$menu_arr[] = array(
@@ -509,8 +532,19 @@ function print_eldy_menu($db, $atarget, $type_user, &$tabMenu, &$menu, $noout = 
 			} else {
 				$mtitle = $langs->trans($smenu->title);
 			}
+			// Trans tooltip
+			$mtooltip = '';
+			if (!empty($smenu->tooltip)) {
+				if (is_array($smenu->tooltip)) {
+					foreach ($smenu->tooltip as $item) {
+						$mtooltip .= $langs->trans($item);
+					}
+				} else {
+					$mtooltip = $langs->trans($smenu->tooltip);
+				}
+			}
 			// Add item
-			$menu->add($smenu->link, $mtitle, $smenu->level, $smenu->enabled, $smenu->target, $smenu->mainmenu, $smenu->leftmenu, $smenu->position, $smenu->id, $smenu->idsel, $smenu->classname, (string) $smenu->prefix);
+			$menu->add($smenu->link, $mtitle, $smenu->level, $smenu->enabled, $smenu->target, $smenu->mainmenu, $smenu->leftmenu, $smenu->position, $smenu->id, $smenu->idsel, $smenu->classname, (string) $smenu->prefix, $mtooltip);
 		}
 	}
 
@@ -689,7 +723,7 @@ function print_start_menu_entry($idsel, $classname, $showmode)
  * @param	string	$idsel			Id sel
  * @param	string	$classname		Class name
  * @param	string	$atarget		Target
- * @param	array{}|array{rowid:string,fk_menu:string,langs:string,enabled:int<0,2>,type:string,fk_mainmenu:string,fk_leftmenu:string,url:string,titre:string,perms:string,target:string,mainmenu:string,leftmenu:string,position:int,positionfull:int|string,showtopmenuinframe:int,level?:int,prefix:string} 	$menuval		All the $menuval array
+ * @param	array{}|array{rowid:string,fk_menu:string,langs:string,enabled:int<0,2>,type:string,fk_mainmenu:string,fk_leftmenu:string,url:string,titre:string,perms:string,target:string,mainmenu:string,leftmenu:string,position:int,positionfull:int|string,showtopmenuinframe:int,level?:int,prefix:string,tooltip?:string} 	$menuval		All the $menuval array
  * @return	void
  */
 function print_text_menu_entry($text, $showmode, $url, $id, $idsel, $classname, $atarget, $menuval = array())
@@ -698,10 +732,11 @@ function print_text_menu_entry($text, $showmode, $url, $id, $idsel, $classname, 
 
 	$classnameimg = str_replace('class="', 'class="tmenuimage ', $classname);
 	$classnametxt = str_replace('class="', 'class="tmenulabel ', $classname);
+	$tooltip = (!empty($menuval['tooltip']) ? $menuval['tooltip'] : $text);
 
 	//$conf->global->THEME_TOPMENU_DISABLE_IMAGE=1;
 	if ($showmode == 1) {
-		print '<a '.$classnameimg.' tabindex="-1" href="'.$url.'"'.($atarget ? ' target="'.$atarget.'"' : '').' title="'.dol_escape_htmltag($text).'">';
+		print '<a '.$classnameimg.' tabindex="-1" href="'.$url.'"'.($atarget ? ' target="'.$atarget.'"' : '').' title="'.dol_escape_htmltag($tooltip).'">';
 		print '<div class="'.$id.' '.$idsel.' topmenuimage">';
 		$reg = array();
 		if (!empty($menuval['prefix']) && strpos($menuval['prefix'], '<span') === 0) {
@@ -714,14 +749,14 @@ function print_text_menu_entry($text, $showmode, $url, $id, $idsel, $classname, 
 		print '</div>';
 		print '</a>';
 		if (!getDolGlobalString('THEME_TOPMENU_DISABLE_TEXT')) {
-			print '<a '.$classnametxt.' id="mainmenua_'.$idsel.'" href="'.$url.'"'.($atarget ? ' target="'.$atarget.'"' : '').' title="'.dol_escape_htmltag($text).'">';
+			print '<a '.$classnametxt.' id="mainmenua_'.$idsel.'" href="'.$url.'"'.($atarget ? ' target="'.$atarget.'"' : '').' title="'.dol_escape_htmltag($tooltip).'">';
 			print '<span class="mainmenuaspan">';
 			print $text;
 			print '</span>';
 			print '</a>';
 		}
 	} elseif ($showmode == 2) {
-		print '<div '.$classnameimg.' title="'.dol_escape_htmltag($text.' - '.$langs->trans("NotAllowed")).'">';
+		print '<div '.$classnameimg.' title="'.dol_escape_htmltag($tooltip.' - '.$langs->trans("NotAllowed")).'">';
 		print '<div class="'.$id.' '.$idsel.' topmenuimage tmenudisabled">';
 		if (!empty($menuval['prefix']) && strpos($menuval['prefix'], '<span') === 0) {
 			print $menuval['prefix'];
@@ -731,7 +766,7 @@ function print_text_menu_entry($text, $showmode, $url, $id, $idsel, $classname, 
 		print '</div>';
 		print '</div>';
 		if (!getDolGlobalString('THEME_TOPMENU_DISABLE_TEXT')) {
-			print '<span '.$classnametxt.' id="mainmenua_'.$idsel.'" href="#" title="'.dol_escape_htmltag($text.' - '.$langs->trans("NotAllowed")).'">';
+			print '<span '.$classnametxt.' id="mainmenua_'.$idsel.'" href="#" title="'.dol_escape_htmltag($tooltip.' - '.$langs->trans("NotAllowed")).'">';
 			print '<span class="mainmenuaspan tmenudisabled">';
 			print $text;
 			print '</span>';
@@ -769,7 +804,7 @@ function print_end_menu_array()
 /**
  * Return if the left menu must show the entries under a level 0 title only when the mouse is over this title.
  * This needs javascript and a left menu shown as a column on a large screen.
- * Enabled by default, it can be disabled with option MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER.
+ * Enabled by default with value 0. Value 1 restores the legacy behavior and value 2 enables click mode.
  *
  * @return	bool		True if entries of the left menu are expanded on hover of their title
  */
@@ -778,6 +813,23 @@ function isLeftMenuExpandOnHover()
 	global $conf;
 
 	return (!getDolGlobalString('MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER')
+		&& !empty($conf->use_javascript_ajax)
+		&& empty($conf->dol_optimize_smallscreen)
+		&& !getDolGlobalString('MAIN_MENU_INVERT')
+		&& !getDolGlobalInt('MAIN_MENU_LEFT_DROPDOWN')
+		&& !getDolGlobalString('MAIN_OPTIMIZEFORTEXTBROWSER'));
+}
+
+/**
+ * Return if the left menu sub entries must be expanded and collapsed on click.
+ *
+ * @return	bool		True if click mode is enabled and supported
+ */
+function isLeftMenuExpandOnClick()
+{
+	global $conf;
+
+	return (getDolGlobalString('MAIN_MENU_EXPAND_LEFT_LEVEL_2_ON_HOVER') === '2'
 		&& !empty($conf->use_javascript_ajax)
 		&& empty($conf->dol_optimize_smallscreen)
 		&& !getDolGlobalString('MAIN_MENU_INVERT')
@@ -819,9 +871,10 @@ function print_left_eldy_menu($db, $menu_array_before, $menu_array_after, &$tabM
 	global $usemenuhider;
 	$usemenuhider = 0;
 
-	// When the left menu is expanded on hover, sub entries of all blocks are loaded, then shown only when mouse is over their title
+	// When the left menu is expanded on hover or click, sub entries of all blocks are loaded, then shown on demand
 	$expandonhover = (empty($noout) && isLeftMenuExpandOnHover());
-	if ($expandonhover) {
+	$expandonclick = (empty($noout) && isLeftMenuExpandOnClick());
+	if ($expandonhover || $expandonclick) {
 		$usemenuhider = 1;
 	}
 
@@ -1014,7 +1067,7 @@ function print_left_eldy_menu($db, $menu_array_before, $menu_array_after, &$tabM
 	}
 
 	//var_dump($menu_array);exit;
-	$menu_array = dol_sort_array($menu_array, 'positionfull', 'asc', 1, 0, 1);
+	$menu_array = dol_sort_array($menu_array, 'positionfull', 'asc', 1, 0, 0);
 
 	// Force the typing at this point to get useful analysis below:
 	'@phan-var-force array<array{rowid:string,fk_menu:string,langs:string,enabled:int<0,2>,type:string,fk_mainmenu:string,fk_leftmenu:string,url:string,titre:string,perms:string,target:string,mainmenu:string,leftmenu:string,position:int,positionfull:int|string,showtopmenuinframe:int,level?:int,prefix:string}> $menu_array';
@@ -1024,10 +1077,10 @@ function print_left_eldy_menu($db, $menu_array_before, $menu_array_after, &$tabM
 	// Show menu
 	$invert = !getDolGlobalString('MAIN_MENU_INVERT') ? "" : "invert";
 	if (empty($noout)) {
-		// With $expandonhover, find the blocks having visible sub entries, and the block to show expanded (the one of current leftmenu)
+		// With $expandonhover or $expandonclick, find the blocks having visible sub entries, and the block to show expanded (the one of current leftmenu)
 		$blockswithsubentries = array();
 		$blockexpanded = null;
-		if ($expandonhover) {
+		if ($expandonhover || $expandonclick) {
 			$hideunauthorized = getDolGlobalString('MAIN_MENU_HIDE_UNAUTHORIZED');
 			$currentblock = null;
 			$blockexpandedbysubentry = null;
@@ -1081,7 +1134,7 @@ function print_left_eldy_menu($db, $menu_array_before, $menu_array_after, &$tabM
 				}
 				$morecssblock = '';
 				if (isset($blockswithsubentries[$i])) {
-					$morecssblock = ' blockvmenuexpandonhover'.($blockexpanded === $i ? ' blockvmenuexpanded' : '');
+					$morecssblock = ($expandonclick ? ' blockvmenuexpandonclick' : ' blockvmenuexpandonhover').($blockexpanded === $i ? ' blockvmenuexpanded' : '');
 				} elseif ($expandonhover) {	// A block without sub entries must collapse the expanded block when mouse is over its title
 					$morecssblock = ' blockvmenucollapseonhover';
 				}
@@ -1145,8 +1198,12 @@ function print_left_eldy_menu($db, $menu_array_before, $menu_array_after, &$tabM
 						}
 					}
 					print '<span class="vmenutext">'.dol_ucfirst($menu_array[$i]['titre']).'</span>';
-					if ($expandonhover && isset($blockswithsubentries[$i])) {	// Arrow shown at the end of line on the right of the left menu, rotated down when the block is expanded
-						print img_picto('', 'fa-chevron-right', '', 0, 0, 0, '', 'menuexpandarrow');
+					if (($expandonhover || $expandonclick) && isset($blockswithsubentries[$i])) {	// Arrow shown at the end of line on the right of the left menu, rotated down when the block is expanded
+						$expandarrowattributes = '';
+						if ($expandonclick) {
+							$expandarrowattributes = 'tabindex="0" role="button" aria-expanded="'.($blockexpanded === $i ? 'true' : 'false').'" aria-label="'.dolPrintHTMLForAttribute($menu_array[$i]['titre']).'"';
+						}
+						print img_picto('', 'fa-chevron-right', $expandarrowattributes, 0, 0, 0, '', 'menuexpandarrow');
 					}
 					if ($shorturlwithoutparam) {
 						print '</a>';

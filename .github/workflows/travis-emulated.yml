@@ -320,7 +320,7 @@ jobs:
           echo '$'dolibarr_main_db_host=\'127.0.0.1\'';' >> $CONF_FILE
           echo '$'dolibarr_main_db_name=\'travis\'';' >> $CONF_FILE
           echo '$'dolibarr_main_db_character=\'utf8mb4\'';' >> $CONF_FILE
-          echo '$'dolibarr_main_instance_unique_id=\'travis1234567890\'';' >> $CONF_FILE
+          echo '$'dolibarr_main_instance_unique_id=\'11f3c81e86fc9e3b3fd11d81c9a31bd0\'';' >> $CONF_FILE
           if [ "$DB" = 'mysql' ] || [ "$DB" = 'mariadb' ]; then
             echo '$'dolibarr_main_db_type=\'mysqli\'';' >> $CONF_FILE
             echo '$'dolibarr_main_db_port=3306';' >> $CONF_FILE

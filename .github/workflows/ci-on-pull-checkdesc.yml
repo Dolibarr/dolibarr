@@ -4,7 +4,8 @@
 # If this is not the case, the CI fails, so the PR is refused. If the description contains the mention, the PR is also closed.
 # If the PR targets a branch other than develop, the keyword must also be restricted to (Fix|Sec|Doc).
 # If the repository variable DEVELOP_FEATURE_FREEZE is set to 1, PR of type (New|Qual) on develop are also refused,
-# except if the run is triggered by a maintainer (defined into MAINTAINERS file).
+# except if the run is triggered by a maintainer (defined into MAINTAINERS file) or if the title contains
+# " - freeze exceptions only".
 # Note: the keyword can be in upper or lower case (use upper case to see the PR into the ChangeLog)
 # and must be followed by a space, a '#' or a ':' (for example: "Fix #456 Short description", "Fix: Short description", "New Short description").
 # Draft PRs are skipped (they are not analyzed until they are ready for review).
@@ -92,6 +93,11 @@ jobs:
           fi
 
           if echo "$PR_TITLE" | grep -Eiq '^(New|Qual)[ #:]'; then
+            if printf '%s' "$PR_TITLE" | grep -Fiq ' - freeze exceptions only'; then
+              echo "The title contains ' - freeze exceptions only'. Check of the feature freeze skipped. OK."
+              exit 0
+            fi
+
             # If the run is triggered by a maintainer (a github login found on a line "M: Name <email> / login"
             # of the MAINTAINERS file of the target branch, never read from the PR), the feature freeze is bypassed:
             # the maintainer has taken over the PR (for example with "Update branch"). The triggering actor can not be

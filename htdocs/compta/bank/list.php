@@ -69,6 +69,8 @@ $search_id = GETPOST('search_id', 'alpha');
 $search_ref = GETPOST('search_ref', 'alpha');
 $search_label = GETPOST('search_label', 'alpha');
 $search_number = GETPOST('search_number', 'alpha');
+$search_type = GETPOST('search_type', 'intcomma');
+$search_currency_code = GETPOST('search_currency_code', 'aZ09');
 $search_status = GETPOST('search_status', 'alpha');
 $optioncss = GETPOST('optioncss', 'alpha');
 
@@ -122,9 +124,9 @@ $checkedtypetiers = 0;
 $arrayfields = array(
 	'b.rowid' => array('label' => $langs->trans("TechnicalID"), 'checked' => (getDolGlobalInt('MAIN_SHOW_TECHNICAL_ID') ? '1' : '-1'), 'enabled' => '1', 'position' => 1),
 	'b.ref' => array('label' => $langs->trans("BankAccounts"), 'checked' => '1', 'position' => 10),
-	'b.label' => array('label' => $langs->trans("Label"), 'checked' => '1', 'position' => 12),
+	'b.label' => array('label' => $langs->trans("Label"), 'checked' => '0', 'position' => 12),
 	'accountype' => array('label' => $langs->trans("Type"), 'checked' => '1', 'position' => 14),
-	'b.number' => array('label' => $langs->trans("AccountIdShort"), 'checked' => '1', 'position' => 16),
+	'b.number' => array('label' => $langs->trans("AccountIdShort"), 'checked' => '0', 'position' => 16),
 	'b.account_number' => array('label' => $langs->trans("AccountAccounting"), 'checked' => (string) (int) (isModEnabled('accounting')), 'position' => 18),
 	'b.fk_accountancy_journal' => array('label' => $langs->trans("AccountancyJournal"), 'checked' => (string) (int) (isModEnabled('accounting')), 'position' => 20),
 	'toreconcile' => array('label' => $langs->trans("TransactionsToConciliate"), 'checked' => '1', 'position' => 50),
@@ -185,6 +187,8 @@ if (empty($reshook)) {
 		$search_ref = '';
 		$search_label = '';
 		$search_number = '';
+		$search_type = '';
+		$search_currency_code = '';
 		$search_status = '';
 		$search_category_list = array();
 		$search_array_options = array();
@@ -261,6 +265,12 @@ if ($search_label != '') {
 }
 if ($search_number != '') {
 	$sql .= natural_search('b.number', $search_number);
+}
+if ($search_type != '' && $search_type != '-1') {
+	$sql .= " AND b.courant = ".((int) $search_type);
+}
+if ($search_currency_code != '' && $search_currency_code != '-1') {
+	$sql .= " AND b.currency_code = '".$db->escape($search_currency_code)."'";
 }
 // Search for tag/category ($searchCategoryBankList is an array of ID)
 $searchCategoryBankList = $search_category_list;
@@ -372,6 +382,12 @@ if ($search_label != '') {
 }
 if ($search_number != '') {
 	$param .= '&search_number='.urlencode($search_number);
+}
+if ($search_type != '' && $search_type != '-1') {
+	$param .= '&search_type='.urlencode($search_type);
+}
+if ($search_currency_code != '' && $search_currency_code != '-1') {
+	$param .= '&search_currency_code='.urlencode($search_currency_code);
 }
 if ($search_status != '' && $search_status != '-1') {
 	$param .= '&search_status='.urlencode($search_status);
@@ -511,6 +527,7 @@ foreach ($arrayfields as $key => $val) {
 		// Account type
 		case 'accountype':
 			print '<td class="liste_titre">';
+			print $form->selectarray('search_type', $object->type_lib, $search_type, 1, 0, 0, '', 0, 0, 0, '', 'search_type minwidth75 maxwidth125', 1);  // Correct order @phan-suppress-current-line PhanPluginSuspiciousParamOrder
 			print '</td>';
 			break;
 		// Bank number
@@ -536,7 +553,17 @@ foreach ($arrayfields as $key => $val) {
 			break;
 		// Currency
 		case 'b.currency_code':
-			print '<td class="liste_titre">';
+			print '<td class="liste_titre center">';
+			// Propose only the currencies used by the bank accounts
+			$arrayofcurrencies = array();
+			$resqlcurrency = $db->query("SELECT DISTINCT currency_code FROM ".MAIN_DB_PREFIX."bank_account WHERE entity IN (".getEntity('bank_account').") AND currency_code <> '' ORDER BY currency_code");
+			if ($resqlcurrency) {
+				while ($objcurrency = $db->fetch_object($resqlcurrency)) {
+					$arrayofcurrencies[$objcurrency->currency_code] = $objcurrency->currency_code;
+				}
+				$db->free($resqlcurrency);
+			}
+			print $form->selectarray('search_currency_code', $arrayofcurrencies, $search_currency_code, 1, 0, 0, '', 0, 0, 0, '', 'search_currency_code minwidth75 maxwidth100', 1);
 			print '</td>';
 			break;
 		// Date creation
@@ -889,7 +916,7 @@ foreach ($accounts as $accountid => $type) {
 						if (is_numeric($result) && $result < 0) {
 							setEventMessages($objecttmp->error, $objecttmp->errors, 'errors');
 						} else {
-							print '<a href="'.DOL_URL_ROOT.'/compta/bank/bankentries_list.php?action=reconcile&sortfield=b.datev,b.dateo,b.rowid&sortorder=asc,asc,asc&id='.((int) $objecttmp->id).'&search_account='.((int) $objecttmp->id).'&search_conciliated=0&contextpage=banktransactionlist">';
+							print '<a href="'.DOL_URL_ROOT.'/compta/bank/bankentries_list.php?mode=reconcile&sortfield=b.datev,b.dateo,b.rowid&sortorder=asc,asc,asc&id='.((int) $objecttmp->id).'&search_account='.((int) $objecttmp->id).'&search_conciliated=0&contextpage=banktransactionlist">';
 							print '<span class="badge badge-info classfortooltip" title="'.dol_htmlentities($langs->trans("TransactionsToConciliate")).'">';
 							print $result->nbtodo;
 							print '</span>';

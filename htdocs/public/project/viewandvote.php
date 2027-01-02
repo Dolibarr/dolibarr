@@ -93,6 +93,10 @@ if (!hash_equals($securekeytocompare, (string) $securekeyreceived)) {
 
 $listofvotes = explode(',', $_SESSION["savevotes"]);
 
+// Check also the cookie to know if user has already voted. The session can be dropped
+// by the voter (vote stuffing), so we keep the flag into a cookie too (1 year expiration).
+$listofcookievotes = explode(',', (empty($_COOKIE['dol_savevotes_'.$id]) ? '' : $_COOKIE['dol_savevotes_'.$id]));
+
 
 // Define $urlwithroot
 //$urlwithouturlroot=preg_replace('/'.preg_quote(DOL_URL_ROOT,'/').'$/i','',trim($dolibarr_main_url_root));
@@ -190,7 +194,7 @@ $hashedvote = dol_hash(getDolGlobalString('EVENTORGANIZATION_SECUREKEY').'vote'.
 
 if ($idvote > 0) {
 	$votestatus = 'err';
-	if (in_array($hashedvote, $listofvotes)) {
+	if (in_array($hashedvote, $listofvotes) || in_array($hashedvote, $listofcookievotes)) {
 		// Has already voted
 		$votestatus = 'ko';
 	} else {
@@ -210,6 +214,7 @@ if ($idvote > 0) {
 			if ($resupdate) {
 				$votestatus = 'ok';
 				$_SESSION["savevotes"] = $hashedvote.','.(empty($_SESSION["savevotes"]) ? '' : $_SESSION["savevotes"]); // Save voter
+				dolSetCookie('dol_savevotes_'.$id, $hashedvote.','.(empty($_COOKIE['dol_savevotes_'.$id]) ? '' : $_COOKIE['dol_savevotes_'.$id]), -1); // Save voter into cookie
 			} else {
 				//Error during update
 				$votestatus = 'err';

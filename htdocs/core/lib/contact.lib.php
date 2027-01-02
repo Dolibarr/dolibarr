@@ -139,7 +139,7 @@ function contact_prepare_head(Contact $object)
 		$nbEvent = 0;
 		// Enable caching of contact count actioncomm
 		require_once DOL_DOCUMENT_ROOT.'/core/lib/memory.lib.php';
-		$cachekey = 'count_events_contact_'.$object->id;
+		$cachekey = 'count_events_contact_'.(empty($user->socid) ? '' : 'ext'.((int) $user->socid).'_').$object->id;
 		$dataretrieved = dol_getcache($cachekey);
 		if (!is_null($dataretrieved)) {
 			$nbEvent = $dataretrieved;
@@ -147,6 +147,7 @@ function contact_prepare_head(Contact $object)
 			$sql = "SELECT COUNT(id) as nb";
 			$sql .= " FROM ".MAIN_DB_PREFIX."actioncomm";
 			$sql .= " WHERE fk_contact = ".((int) $object->id);
+			$sql .= getSqlFilterEventsOfExternalUser($user);	// External users: only events they can see
 			$resql = $db->query($sql);
 			if ($resql) {
 				$obj = $db->fetch_object($resql);

@@ -431,6 +431,8 @@ before_script:
       echo 'ALTER SEQUENCE llx_accounting_account_rowid_seq RESTART WITH 1000001;' | psql 'postgresql://postgres:postgres@127.0.0.1:5432/travis'
       # pgloader renames indexes into idx_<oid>_<name>, so the "DROP INDEX uk_ecm_files" of migration scripts fails and the old unique key (label, entity) is kept. We drop it here.
       psql 'postgresql://postgres:postgres@127.0.0.1:5432/travis' -At -c "SELECT 'DROP INDEX ' || quote_ident(schemaname) || '.' || quote_ident(indexname) || ';' FROM pg_indexes WHERE tablename = 'llx_ecm_files' AND indexname LIKE 'idx_%_uk_ecm_files'" | psql 'postgresql://postgres:postgres@127.0.0.1:5432/travis'
+      # Same for llx_bank_url: v4 dump has old unique key (fk_bank, type), kept because pgloader renamed it, so migration 9.0.0-10.0.0.sql cannot drop it.
+      psql 'postgresql://postgres:postgres@127.0.0.1:5432/travis' -At -c "SELECT 'DROP INDEX ' || quote_ident(schemaname) || '.' || quote_ident(indexname) || ';' FROM pg_indexes WHERE tablename = 'llx_bank_url' AND indexname LIKE 'idx_%_uk_bank_url'" | psql 'postgresql://postgres:postgres@127.0.0.1:5432/travis'
 
       #echo '\d llx_adherent' | psql 'postgresql://postgres:postgres@127.0.0.1:5432/travis'
       #echo '\d llx_c_country' | psql 'postgresql://postgres:postgres@127.0.0.1:5432/travis'
@@ -455,7 +457,7 @@ before_script:
     echo '$'dolibarr_main_db_name=\'travis\'';' >> $CONF_FILE
     echo '$'dolibarr_main_db_character_set=\'utf8mb4\'';' >> $CONF_FILE
     echo '$'dolibarr_main_db_collation=\'utf8mb4_unicode_ci\'';' >> $CONF_FILE
-    echo '$'dolibarr_main_instance_unique_id=\'travis1234567890\'';' >> $CONF_FILE
+    echo '$'dolibarr_main_instance_unique_id=\'11f3c81e86fc9e3b3fd11d81c9a31bd0\'';' >> $CONF_FILE
     if [ "$DB" = 'mysql' ] || [ "$DB" = 'mariadb' ]; then
       echo '$'dolibarr_main_db_type=\'mysqli\'';' >> $CONF_FILE
       echo '$'dolibarr_main_db_port=3306';' >> $CONF_FILE

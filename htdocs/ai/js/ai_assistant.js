@@ -656,6 +656,11 @@ export function initAiAssistant(container) {
         return String(s).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
     }
 
+    /** 'api_supplier_orders_update_line' reads 'supplier orders update line'. */
+    function humanizeToolName(name) {
+        return String(name || '').replace(/^api_/, '').replace(/_/g, ' ');
+    }
+
     /**
      * Render the attached-file chips above the input pill from attachedDocs,
      * optionally appending a transient spinner chip for a file being processed.
@@ -1648,18 +1653,17 @@ export function initAiAssistant(container) {
         // No outer <strong>: the question may itself contain **bold**, which
         // renderMarkdownLite turns into <strong> — nesting produces invalid HTML.
         let html = `<div style="font-weight:600">${renderMarkdownLite(question)}</div><input type="text" id="clarification-input" placeholder="${t('TypeResponse')}" style="width:100%; margin-top:10px; padding:8px; border:1px solid #ccc; border-radius:4px;">`;
+        const submit = () => {
+            const response = container.querySelector('#clarification-input').value;
+            if (response.trim()) {
+                const msg = chat.lastElementChild;
+                if (msg && msg.classList.contains('clarification')) msg.remove();
+                input.value = `${context}. ${response}`;
+                handleQuery();
+            }
+        };
         const actions = [
-            {
-                text: t('Submit'), class: 'primary', icon: 'fa-check', onclick: () => {
-                    const response = container.querySelector('#clarification-input').value;
-                    if (response.trim()) {
-                        const msg = chat.lastElementChild;
-                        if (msg && msg.classList.contains('clarification')) msg.remove();
-                        input.value = `${context}. ${response}`;
-                        handleQuery();
-                    }
-                }
-            },
+            { text: t('Submit'), class: 'primary', icon: 'fa-check', onclick: submit },
             {
                 text: t('Cancel'), icon: 'fa-times', onclick: () => {
                     const msg = chat.lastElementChild;
@@ -1670,7 +1674,10 @@ export function initAiAssistant(container) {
         ];
         appendMsg('clarification', html, actions);
         const clarInput = container.querySelector('#clarification-input');
-        if (clarInput) clarInput.focus();
+        if (clarInput) {
+            clarInput.focus();
+            clarInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+        }
     }
 
     // Several third parties fit a name the user wrote, and the privacy guard
@@ -1732,12 +1739,12 @@ export function initAiAssistant(container) {
     };
     let paletteTools = null;
 
-    // "/tools" stays the debug command of the chat; any other "/..." line is the palette.
+    // "/tools" and "/toolsmcp" stay the debug commands of the chat; any other "/..." line is the palette.
     // Commands the chat answers by itself (sendMessage): never caught by the palette.
-    const CHAT_LOCAL_COMMANDS = ['/tools', '/new', '/clear', '/status', '/help', '/reload'];
+    const CHAT_LOCAL_COMMANDS = ['/tools', '/toolsmcp', '/new', '/clear', '/status', '/help', '/reload'];
 
     // Commands of the chat shown in the palette (run by handleQuery()), with their label key.
-    const PALETTE_LOCALS = [['help', 'AIHelpHelp'], ['new', 'AIHelpClear'], ['status', 'AIHelpStatus'], ['tools', 'AIHelpTools'], ['reload', 'AIHelpReload']];
+    const PALETTE_LOCALS = [['help', 'AIHelpHelp'], ['new', 'AIHelpClear'], ['status', 'AIHelpStatus'], ['tools', 'AIHelpTools'], ['toolsmcp', 'AIHelpToolsMcp'], ['reload', 'AIHelpReload']];
     // The whole name of one of them typed: the palette stays open on it until Enter.
     function paletteLocalTyped(v) {
         return typeof v === 'string' && PALETTE_LOCALS.some((l) => v.trim().toLowerCase() === '/' + l[0]);
@@ -2396,7 +2403,7 @@ export function initAiAssistant(container) {
 			return;
 		}
 		pendingIntent = originalIntent.arguments.original_intent;
-		const toolName = pendingIntent.tool || 'unknown tool';
+		const toolName = humanizeToolName(pendingIntent.tool) || 'unknown tool';
         // A write tool sends a full sentence describing what it would write; it
         // is the question itself, not a verb to slot into another sentence. More
         // than 2 words is a sentence too: a label may follow its final dot.
@@ -2410,7 +2417,7 @@ export function initAiAssistant(container) {
         }
         let html = `<div class="confirmation-dialog"><div class="confirmation-header"><i class="fas fa-question-circle"></i><strong>${t('confirmation')}</strong></div><div class="confirmation-body"><p>${messageHtml}</p>${details ? `<p class="confirmation-details">${escapeHtml(details)}</p>` : ''}</div></div>`;
         const actions = [
-            { text: t('YesProceed'), class: 'danger', icon: 'fa-check', onclick: () => confirmAction() },
+            { text: t('YesProceed'), class: 'primary', icon: 'fa-check', onclick: () => confirmAction() },
             { text: t('Cancel'), icon: 'fa-times', onclick: () => cancelAction() }
         ];
         appendMsg('confirmation', html, actions);
@@ -2441,7 +2448,7 @@ export function initAiAssistant(container) {
         if (confirmationRecognition) confirmationRecognition.abort();
         const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
         confirmationRecognition = new SR();
-        confirmationRecognition.lang = 'en-US';
+        confirmationRecognition.lang = navigator.language || 'en-US';
         confirmationRecognition.onresult = (e) => { processConfirmationCommand(e.results[0][0].transcript); };
         // Voice error only, the action is not affected: say it, and ignore 'aborted' (raised by our own abort/stop).
         confirmationRecognition.onerror = (e) => {
@@ -2505,7 +2512,7 @@ export function initAiAssistant(container) {
 
     async function executePendingIntent() {
         if (!pendingIntent) return;
-        appendMsg('system', `<span class="fa fa-circle-notch fa-spin"></span> ${t('ExecutingTool')} ${pendingIntent.tool || ''}...`);
+        appendMsg('system', `<span class="fa fa-circle-notch fa-spin"></span> ${t('ExecutingTool')} ${escapeHtml(humanizeToolName(pendingIntent.tool))}...`);
         const loadingMsg = chat.lastElementChild;
         input.disabled = true;
 		// PendingIntent must be a real action tool, never a system tool.
@@ -2730,8 +2737,8 @@ export function initAiAssistant(container) {
             }).catch(() => { list.innerHTML = '<div class="opacitymedium ai-sidebar-empty">' + t('AIError') + '</div>'; });
         }, 150);
     }
-    // Collapsible: "<<" in the column hides it, the header history button
-    // brings it back; the choice is remembered per browser. Narrow screens
+    // Collapsible: "<<" in the column hides it, the history button at the left
+    // edge brings it back; the choice is remembered per browser. Narrow screens
     // start collapsed (the column would eat the chat).
     function setSidebarCollapsed(collapsed) {
         if (!sidebar) return;
@@ -3056,8 +3063,8 @@ export function initAiAssistant(container) {
         }
 
         if (!isResend) {
-            // Internal "/tools" debug command: no raw text, so it is never saved in the history nor sent as context
-            appendMsg('user', displayHtml, null, (query === '/tools' && !readyDocs.length) ? null : (query || t('AIContextAttachmentOnly')));
+            // Internal "/tools" and "/toolsmcp" debug commands: no raw text, so never saved in the history nor sent as context
+            appendMsg('user', displayHtml, null, ((query === '/tools' || query === '/toolsmcp') && !readyDocs.length) ? null : (query || t('AIContextAttachmentOnly')));
             clearChip();
         }
         lastSent = { sentQuery: sentQuery, query: query };
@@ -3129,8 +3136,8 @@ export function initAiAssistant(container) {
                 }
                 if (intent.tool === 'ask_for_clarification' && intent.arguments && intent.arguments.thirdparty_choice) { handleThirdpartyChoice(intent.arguments.question || '', intent.arguments.thirdparty_choice); input.disabled = false; input.focus(); return; }
                 if (intent.tool === 'ask_for_clarification') { const a = intent.arguments || {}; handleClarification(a.question || a.reason || (a.missing_argument ? t('MissingInformation') + ': ' + a.missing_argument : t('CouldYouClarify')), query); input.disabled = false; input.focus(); return; }
-                if (query === '/tools' && intent.tool === 'respond_to_user' && intent.arguments && typeof intent.arguments.html === 'string') {
-                    // Debug output of /tools, built and escaped server side: shown as is,
+                if ((query === '/tools' || query === '/toolsmcp') && intent.tool === 'respond_to_user' && intent.arguments && typeof intent.arguments.html === 'string') {
+                    // Debug output of /tools or /toolsmcp, built and escaped server side: shown as is,
                     // never sent back as context. Only for that query: an 'html' argument
                     // coming from the model is never trusted.
                     appendMsg('bot', intent.arguments.html); input.disabled = false; input.focus(); return;

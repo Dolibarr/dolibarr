@@ -247,6 +247,7 @@ if ($massaction == 'presend') {
 				} elseif ($objecttmp->element == 'contact') {
 					$thirdpartyid = $objecttmp->id;
 				} elseif ($objecttmp->element == 'expensereport') {
+					// fk_user_author is declared in the ExpenseReport child class: @phan-suppress-next-line PhanUndeclaredProperty
 					$thirdpartyid = $objecttmp->fk_user_author;
 				}
 				if (empty($thirdpartyid)) {
@@ -287,8 +288,9 @@ if ($massaction == 'presend') {
 			$fcontact = new Contact($db);
 			$fcontact->fetch($thirdpartyid);
 			$liste['contact'] = $fcontact->getFullName($langs)." &lt;".$fcontact->email."&gt;";
-		} elseif ($objecttmp->element == 'partnership' && getDolGlobalString('PARTNERSHIP_IS_MANAGED_FOR') == 'member') {
+		} elseif ($objecttmp->element == 'partnership' && $objecttmp instanceof Partnership && getDolGlobalString('PARTNERSHIP_IS_MANAGED_FOR') == 'member') {
 			$fadherent = new Adherent($db);
+			// The instanceof is always true when element == 'partnership' and allows Phan to know the type (fk_member is declared into Partnership)
 			$fadherent->fetch($objecttmp->fk_member);
 			$liste['member'] = $fadherent->getFullName($langs)." &lt;".$fadherent->email."&gt;";
 		} else {
@@ -409,6 +411,7 @@ if ($massaction == 'edit_extrafields') {
 		foreach ($extrafields_list as $extraKey => $extraLabel) {
 			$outputShowOutputFields .= '<div class="mass-action-extrafield" data-extrafield="'.$extraKey.'" style="display:none;" >';
 			$outputShowOutputFields .= '<br><span>'. $langs->trans('NewValue').'</span>';
+			// @phan-suppress-next-line PhanTypeMismatchArgumentNullable $objecttmp is a valid CommonObject in the mass action edit_extrafields context
 			$outputShowOutputFields .= $extrafields->showInputField($extraKey, '', '', $keysuffix, '', '', $objecttmp, $objecttmp->table_element);
 			$outputShowOutputFields .= '</div>';
 		}

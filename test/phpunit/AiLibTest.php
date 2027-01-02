@@ -1,5 +1,6 @@
 <?php
 /* Copyright (C) 2026	Nicolas Vidal	<nicolas.vidal@atm-consulting.fr>
+ * Copyright (C) 2026	Clarisse Ferand	<clarisse.ferand@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -24,6 +25,7 @@
 global $conf, $user, $langs, $db;
 require_once dirname(__FILE__).'/../../htdocs/master.inc.php';
 require_once dirname(__FILE__).'/../../htdocs/ai/lib/ai.lib.php';
+require_once dirname(__FILE__).'/../../htdocs/ai/class/llmadapter.class.php';
 require_once dirname(__FILE__).'/../../htdocs/ai/class/mcptool.class.php';
 require_once dirname(__FILE__).'/../../htdocs/ai/tools/api_bridge.class.php';
 require_once dirname(__FILE__).'/CommonClassTest.class.php';
@@ -55,6 +57,21 @@ class AiLibTest extends CommonClassTest
 		$this->assertSame('', getAiReasoningEffort('custom'));
 
 		unset($conf->global->AI_API_CUSTOM_REASONING_EFFORT);
+	}
+
+	/**
+	 * The error of a provider must be detected whatever its format, to be shown to the user
+	 *
+	 * @return void
+	 */
+	public function testExtractErrorMessage()
+	{
+		$this->assertSame('Invalid API Key (HTTP 401)', UniversalLLMAdapter::extractErrorMessage(array('detail' => 'Invalid API Key'), 401), 'Mistral, bad API key');
+		$this->assertSame('[{"msg":"Field required"}] (HTTP 422)', UniversalLLMAdapter::extractErrorMessage(array('detail' => array(array('msg' => 'Field required'))), 422));
+		$this->assertSame('Bad key', UniversalLLMAdapter::extractErrorMessage(array('error' => array('message' => 'Bad key')), 401));
+		$this->assertSame('Not found', UniversalLLMAdapter::extractErrorMessage(array('error' => 'Not found'), 404));
+		$this->assertSame('Invalid model', UniversalLLMAdapter::extractErrorMessage(array('object' => 'error', 'message' => 'Invalid model'), 400));
+		$this->assertNull(UniversalLLMAdapter::extractErrorMessage(array('choices' => array(), 'error' => null), 200));
 	}
 
 	/**
@@ -170,6 +187,32 @@ class AiLibTest extends CommonClassTest
 
 		$leaveTool = array('name' => 'api_holidays_list', 'objects' => array('holidays'), 'vocabulary' => array('holidays' => array('langs' => array('holiday'), 'keys' => array('Holidays'))));
 		$this->assertSame(array('holidays'), classifyQueryObjects('qui est en congé demain', $langs, array($leaveTool)), 'A word translated in the plural matches its singular');
+	}
+
+	/**
+	 * testAiIsLookupStep
+	 *
+	 * @return void
+	 */
+	public function testAiIsLookupStep()
+	{
+		global $conf;
+
+		$langs = new Translate('', $conf);
+		$langs->setDefaultLang('fr_FR');
+		$tools = array(
+			array('name' => 'api_holidays_list', 'objects' => array('holidays'), 'vocabulary' => array('holidays' => array('langs' => array('holiday'), 'keys' => array('Holidays')))),
+			array('name' => 'api_users_list', 'objects' => array('users'), 'vocabulary' => array('users' => array('langs' => array('users'), 'keys' => array('User')))),
+			array('name' => 'api_users_get', 'objects' => array('users')),
+			array('name' => 'report_list', 'categories' => array('reporting')),
+		);
+
+		$this->assertTrue(aiIsLookupStep('api_users_list', 'Quand alice esten congés ?', $langs, $tools), 'The user is searched to find the leaves');
+		$this->assertFalse(aiIsLookupStep('api_holidays_list', 'Quand alice esten congés ?', $langs, $tools), 'The leaves are the answer');
+		$this->assertFalse(aiIsLookupStep('api_users_list', 'liste des utilisateurs', $langs, $tools));
+		$this->assertFalse(aiIsLookupStep('api_users_list', 'qui est alice ?', $langs, $tools), 'No object named: the search is the answer');
+		$this->assertFalse(aiIsLookupStep('api_users_get', 'Quand alice esten congés ?', $langs, $tools), 'Not a search');
+		$this->assertFalse(aiIsLookupStep('report_list', 'Quand alice esten congés ?', $langs, $tools), 'A tool of no object');
 	}
 
 	/**
@@ -520,13 +563,19 @@ class AiLibTest extends CommonClassTest
 		$thirdpartyTools = filterToolsByObjects($bridge->getDefinitions(), array('thirdparties'), array());
 		$catalog = aiToolsCatalog($thirdpartyTools);
 		$lines = explode("\n", $catalog);
-		$this->assertCount(count(getAiToolsVocabulary($thirdpartyTools)), $lines, 'One line per object');
+		$this->assertCount(count(aiToolsCatalogObjects($thirdpartyTools)), $lines, 'One line per object');
 		$this->assertContains('thirdparties: third parties (customers, prospects, suppliers)', $lines);
 		$this->assertStringNotContainsString('invoices', $catalog, 'Only the objects of the tools given');
 
 		$moduleTool = array('name' => 'api_trainings_list', 'objects' => array('trainings'), 'vocabulary' => array('trainings' => array('keys' => array('Training'))));
 		$this->assertSame('trainings', aiToolsCatalog(array($moduleTool)), 'An object without label is listed by its key');
 		$this->assertSame('', aiToolsCatalog(array(array('name' => 'navigate_to_page'))));
+
+		// Endpoint of an external module that gives no word naming its object
+		$externalTool = array('name' => 'api_clinic_patients_list', 'objects' => array('clinic'), 'objectlabel' => 'patients of the clinic', 'categories' => array('thirdparty'));
+		$this->assertSame("trainings\nclinic: patients of the clinic", aiToolsCatalog(array($externalTool, $moduleTool)), 'An object without words is listed too');
+		$this->assertSame(array('clinic'), aiLoadToolsObjects(array('clinic'), array($externalTool, $moduleTool), false), 'The model may ask its tools');
+		$this->assertSame(array($externalTool), filterToolsByObjects(array($externalTool, $moduleTool), array('clinic'), array()), 'Its tools are sent once asked');
 
 		$prompt = aiToolsCatalogPrompt($thirdpartyTools);
 		$this->assertStringContainsString('load_tools', $prompt);
@@ -552,5 +601,33 @@ class AiLibTest extends CommonClassTest
 		$this->assertSame(array(), aiLoadToolsObjects(array('contacts'), $tools, true), 'One load_tools per question');
 		$this->assertSame(array(), aiLoadToolsObjects('contacts', $tools, false));
 		$this->assertSame(array(), aiLoadToolsObjects(array('contacts'), array(), false), 'An object of no tool the user may use is refused');
+	}
+
+	/**
+	 * An object whose element type is not known (endpoint of an external module)
+	 * loses the extrafields flagged as personal data on any element type.
+	 *
+	 * @return void
+	 */
+	public function testStripPersonalExtrafieldsOfUnknownElement()
+	{
+		global $db;
+
+		$db->begin();
+		$db->query("INSERT INTO ".$db->prefix()."extrafields (name, entity, elementtype, label, type, personal_data) VALUES ('zzaitestpersonal', 0, 'zzaitestmodule_object', 'Personal', 'varchar', 1)");
+
+		$payload = array(
+			'id' => 1,
+			'array_options' => array('options_zzaitestpersonal' => 'secret', 'options_zzaitestother' => 'kept'),
+		);
+		$list = array($payload, $payload);
+		$stripped = aiStripPersonalExtrafields($db, $payload, '*');
+		$strippedlist = aiStripPersonalExtrafields($db, $list, '*');
+
+		$db->rollback();
+
+		$this->assertSame(array('options_zzaitestother' => 'kept'), $stripped['array_options']);
+		$this->assertSame(array('options_zzaitestother' => 'kept'), $strippedlist[1]['array_options']);
+		$this->assertSame($payload, aiStripPersonalExtrafields($db, $payload, ''), 'No element type, nothing to strip');
 	}
 }

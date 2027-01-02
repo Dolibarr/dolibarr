@@ -1,23 +1,24 @@
 # Dolibarr language file - Source file is en_US - blockedlogcert
 # Keys needed only when CERTIF_LNE is defined. This file is loaded only by the module BlockedLogCert.
-BlockedLogCert=Immutable Logs (certified)
-BlockedLogCountryChangeNotAllowedFR=In France, you can't change the country of your company when using a certified version, once the Immutable Logs module has been used.
-BlockedLogProfID1ChangeNotAllowedFR=In France, you can't change the SIREN of your company when using a certified version, once the Immutable Logs module has been used because the SIREN is used to obuscate the encryption key for immutable logs. You shoud create a new instance.
-LNECertifiedVersionFR=The version %s of module 'Immutable Logs (certified)' is a certified version. More information on https://www.dolibarr.org/certifications.php
-LNECandidateVersionForCertificationFR=The version %s of the module 'Immutable Logs (certified)' is a candidate version to become a LNE certified version. Not yet certified.
-LNECertifiedPOSSystem=LNE Certified POS system
-LNECandidatePOSSystem=POS system candidate for the LNE certification
-InvoiceGeneratedWithLNECertifiedPOSSystem=Invoice generated with a LNE certified POS system
-InvoiceGeneratedWithLNECandidatePOSSystem=Invoice generated with a candidate for the LNE certified POS system
-FailedToGetRemoteObfuscationKeyReTryLater=Failed to get the remote obfuscation key. Maybe the server %s is not reachable. Please retry later.
-CantValidateEndOfChain=Validation of integrity of end of chain is not possible.
+BlockedLogCert=Muuttumattomat lokit (sertifioitu)
+BlockedLogCountryChangeNotAllowedFR=Ranskassa yrityksesi maata ei voi vaihtaa sertifioitua versiota käytettäessä, kun Muuttumattomat lokit -moduulia on jo käytetty.
+BlockedLogProfID1ChangeNotAllowedFR=Ranskassa yrityksesi SIREN-tunnusta ei voi vaihtaa sertifioitua versiota käytettäessä, kun Muuttumattomat lokit -moduulia on jo käytetty, koska SIREN-tunnusta käytetään muuttumattomien lokien salausavaimen peittämiseen. Luo sen sijaan uusi instanssi.
+LNECertifiedVersionFR=Moduulin 'Muuttumattomat lokit (sertifioitu)' versio %s on sertifioitu versio. Lisätietoja: https://www.dolibarr.org/certifications.php
+LNECandidateVersionForCertificationFR=Moduulin 'Muuttumattomat lokit (sertifioitu)' versiolle %s haetaan LNE-sertifiointia. Sitä ei ole vielä sertifioitu.
+LNECertifiedPOSSystem=LNE-sertifioitu kassajärjestelmä
+LNECandidatePOSSystem=Kassajärjestelmä, jolle haetaan LNE-sertifiointia
+InvoiceGeneratedWithLNECertifiedPOSSystem=Lasku on luotu LNE-sertifioidulla kassajärjestelmällä
+InvoiceGeneratedWithLNECandidatePOSSystem=Lasku on luotu kassajärjestelmällä, jolle haetaan LNE-sertifiointia
+FailedToGetRemoteObfuscationKeyReTryLater=Peittoavaimen haku etäpalvelimelta epäonnistui. Palvelimeen %s ei ehkä saada yhteyttä. Yritä myöhemmin uudelleen.
+CantValidateEndOfChain=Ketjun lopun eheyttä ei voi vahvistaa.
+logBLOCKEDLOGCERT_EXPORT=Sertifioitujen muuttumattomien lokien vienti tiedostoon
 # Labels of the setup parameters of the module BlockedLogCert
-BLOCKEDLOGCERT_REGISTRATION_NAME=Company name
-BLOCKEDLOGCERT_REGISTRATION_EMAIL=Company email
-BLOCKEDLOGCERT_REGISTRATION_COUNTRY_CODE=Company country
-BLOCKEDLOGCERT_REGISTRATION_IDPROF1=Company Prof Id 1 (SIREN)
-BLOCKEDLOGCERT_REGISTRATION_IDPROF2=Company Prof Id 2 (SIRET)
-BLOCKEDLOGCERT_REGISTRATION_ADDRESS=Company address
-BLOCKEDLOGCERT_REGISTRATION_STATE=Company state/province
-BLOCKEDLOGCERT_REGISTRATION_ZIP=Company zip
-BLOCKEDLOGCERT_REGISTRATION_TOWN=Company town
+BLOCKEDLOGCERT_REGISTRATION_NAME=Yrityksen nimi
+BLOCKEDLOGCERT_REGISTRATION_EMAIL=Yrityksen sähköposti
+BLOCKEDLOGCERT_REGISTRATION_COUNTRY_CODE=Yrityksen maa
+BLOCKEDLOGCERT_REGISTRATION_IDPROF1=Yrityksen Prof Id 1 (SIREN)
+BLOCKEDLOGCERT_REGISTRATION_IDPROF2=Yrityksen Prof Id 2 (SIRET)
+BLOCKEDLOGCERT_REGISTRATION_ADDRESS=Yrityksen osoite
+BLOCKEDLOGCERT_REGISTRATION_STATE=Yrityksen maakunta/osavaltio
+BLOCKEDLOGCERT_REGISTRATION_ZIP=Yrityksen postinumero
+BLOCKEDLOGCERT_REGISTRATION_TOWN=Yrityksen paikkakunta

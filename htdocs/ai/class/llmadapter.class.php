@@ -59,6 +59,9 @@ class UniversalLLMAdapter
 	/** @var string Reasoning effort sent to OpenAI-compatible APIs, '' = default of the model */
 	private $reasoningEffort = '';
 
+	/** @var float|null Temperature sent to OpenAI-compatible APIs, null = not sent (default of the model) */
+	private $temperature = null;
+
 	/**
 	 * Constructor
 	 *
@@ -100,6 +103,19 @@ class UniversalLLMAdapter
 	public function setReasoningEffort(string $effort): bool
 	{
 		$this->reasoningEffort = $effort;
+
+		return true;
+	}
+
+	/**
+	 * Set the temperature sent to OpenAI-compatible APIs (reasoning models may accept only 1)
+	 *
+	 * @param float|null $temperature Temperature from 0 to 2, null = not sent (default of the model)
+	 * @return bool Always true
+	 */
+	public function setTemperature(?float $temperature): bool
+	{
+		$this->temperature = $temperature;
 
 		return true;
 	}
@@ -178,16 +194,20 @@ class UniversalLLMAdapter
 		}
 		$messages[] = array("role" => "user", "content" => $userContent);
 
+		$isOfficialOpenAI = (strtolower((string) parse_url($url, PHP_URL_HOST)) === 'api.openai.com');
 		$data = array(
 			"model" => $this->model,
-			"messages" => $messages,
-			"temperature" => 0.1
+			"messages" => $messages
 		);
 		if ($this->maxTokens > 0) {
-			$data["max_tokens"] = $this->maxTokens;
+			$data[$isOfficialOpenAI ? "max_completion_tokens" : "max_tokens"] = $this->maxTokens;
 		}
 		if ($this->reasoningEffort !== '') {
 			$data["reasoning_effort"] = $this->reasoningEffort;
+		}
+		// No temperature by default: reasoning models refuse a value other than theirs. Small local models are steadier with a low one set in setup.
+		if ($this->temperature !== null) {
+			$data["temperature"] = $this->temperature;
 		}
 
 		// Only force JSON mode if explicitly requested
@@ -315,9 +335,12 @@ class UniversalLLMAdapter
 		}
 
 		$data = array(
-			"contents" => $contents,
-			"generationConfig" => array("temperature" => 0.1)
+			"contents" => $contents
 		);
+		// No temperature by default, as for the other services: Gemini 3 recommends its default (1.0)
+		if ($this->temperature !== null) {
+			$data["generationConfig"]["temperature"] = $this->temperature;
+		}
 		if ($this->maxTokens > 0) {
 			$data["generationConfig"]["maxOutputTokens"] = $this->maxTokens;
 		}
@@ -364,7 +387,37 @@ class UniversalLLMAdapter
 		if (!preg_match('/model/i', $msg)) {
 			return false;
 		}
+		// A refused temperature (reasoning models accept only their own value) is a setup problem, not an unavailable model
+		if (preg_match('/temperature/i', $msg)) {
+			return false;
+		}
 		return (bool) preg_match('/not.?found|does not exist|not exist|unsupported|not supported|not available|unavailable|deprecated|no longer|retired|invalid/i', $msg);
+	}
+
+	/**
+	 * Get the error message of a provider answer. Known formats: {"error":{"message":...}} (OpenAI, Anthropic, Gemini),
+	 * {"object":"error","message":...} and {"detail":...} (Mistral). Any other answer with a HTTP code >= 400 is also an error.
+	 *
+	 * @param mixed $json      Decoded JSON answer
+	 * @param int   $httpCode  HTTP status returned by the provider
+	 * @return string|null     Error message, or null if the answer is not an error
+	 */
+	public static function extractErrorMessage($json, int $httpCode): ?string
+	{
+		$json = is_array($json) ? $json : array('message' => $json);
+
+		if (isset($json['error'])) {
+			$msg = $json['error']['message'] ?? $json['error'];
+		} elseif (($json['object'] ?? '') === 'error') {
+			$msg = $json['message'] ?? $json;
+		} elseif ($httpCode >= 400) {
+			$msg = $json['detail'] ?? ($json['message'] ?? $json);
+			$msg = (is_string($msg) ? $msg : json_encode($msg)).' (HTTP '.$httpCode.')';
+		} else {
+			return null;
+		}
+
+		return is_string($msg) ? $msg : (string) json_encode($msg);
 	}
 
 	/**
@@ -513,18 +566,9 @@ class UniversalLLMAdapter
 			return "Error: Invalid JSON response from API (HTTP " . $httpCode . ", " . strlen($body) . " bytes). Body snippet: " . ($snippet !== '' ? $snippet : '<empty>');
 		}
 
-		// Error formats: {"error":{"message":...}} (OpenAI, Anthropic, Gemini) or
-		// {"object":"error","message":...} (Mistral), with no 'error' key.
-		if (isset($json['error']) || (is_array($json) && ($json['object'] ?? '') === 'error')) {
-			if (isset($json['error'])) {
-				$msg = $json['error']['message'] ?? json_encode($json['error']);
-			} else {
-				$msg = $json['message'] ?? json_encode($json);
-			}
-			if (!is_string($msg)) {
-				$msg = json_encode($msg);
-			}
-			$this->recordModelFailure($httpCode, (string) $msg);
+		$msg = self::extractErrorMessage($json, $httpCode);
+		if ($msg !== null) {
+			$this->recordModelFailure($httpCode, $msg);
 			if (getDolGlobalString("AI_DEBUG")) {
 				dol_syslog("Error: API " . $msg, LOG_DEBUG, 0, '_ai');
 			}
@@ -566,7 +610,7 @@ class UniversalLLMAdapter
 			$this->lastTruncated = ($stopReason === 'length');
 		}
 		if ($this->lastTruncated) {
-			$maxTokensUsed = (int) ($data['max_tokens'] ?? ($data['generationConfig']['maxOutputTokens'] ?? 0));
+			$maxTokensUsed = (int) ($data['max_tokens'] ?? ($data['max_completion_tokens'] ?? ($data['generationConfig']['maxOutputTokens'] ?? 0)));
 			dol_syslog("Answer truncated by the provider (stop reason = ".$stopReason.", max tokens = ".($maxTokensUsed > 0 ? $maxTokensUsed : 'default of provider').", model = ".$this->model.")", LOG_WARNING, 0, '_ai');
 			return "Error: Answer truncated, the max number of tokens of the answer was reached (".($maxTokensUsed > 0 ? $maxTokensUsed : 'default of provider').")";
 		}

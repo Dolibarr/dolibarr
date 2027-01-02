@@ -56,9 +56,11 @@ $id 	= GETPOSTINT('id');
 // Initialize a technical objects
 $form = new Form($db);
 $object = new Position($db);
-$res = $object->fetch($id);
-if ($res < 0) {
-	dol_print_error($db, $object->error);
+if ($id > 0) {
+	$res = $object->fetch($id);
+	if ($res < 0) {
+		dol_print_error($db, $object->error);
+	}
 }
 
 // Permissions

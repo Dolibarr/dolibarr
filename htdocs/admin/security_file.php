@@ -189,9 +189,26 @@ print '</tr>';
 
 print '<tr class="oddeven">';
 print '<td>'.$langs->trans("MaxSizeForUploadedFiles").'.';
-$max = @ini_get('upload_max_filesize');
+$max = @ini_get('upload_max_filesize'); // In unknown
+if (preg_match('/k$/i', $max)) {
+	$max = preg_replace('/k$/i', '', $max);
+	$max *= 1;
+}
+if (preg_match('/m$/i', $max)) {
+	$max = preg_replace('/m$/i', '', $max);
+	$max *= 1024;
+}
+if (preg_match('/g$/i', $max)) {
+	$max = preg_replace('/g$/i', '', $max);
+	$max *= 1024 * 1024;
+}
+if (preg_match('/t$/i', $max)) {
+	$max = preg_replace('/t$/i', '', $max);
+	$max *= 1024 * 1024 * 1024;
+}
+// Now $max is in Kb
 if (!empty($max)) {
-	print '<br><span class="opacitymedium">'.$langs->trans("MustBeLowerThanPHPLimit", ((int) $max) * 1024, $langs->trans("Kb")).'.</span>';
+	print '<br><span class="opacitymedium">'.$langs->trans("MustBeLowerThanPHPLimit", (int) $max, $langs->trans("Kb")).'.</span>';
 } else {
 	print ' '.$langs->trans("NoMaxSizeByPHPLimit").'.';
 }

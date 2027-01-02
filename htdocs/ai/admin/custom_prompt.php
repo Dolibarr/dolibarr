@@ -403,8 +403,7 @@ if ($action == 'create') {
 	$out .= '<table class="noborder centpercent">';
 	$out .= '<thead>';
 	$out .= '<tr class="liste_titre">';
-	$out .= '<td>'.$langs->trans('NewCustomPrompt').'</td>';
-	$out .= '<td></td>';
+	$out .= '<td colspan="2">'.$langs->trans('NewCustomPrompt').'</td>';
 	$out .= '</tr>';
 	$out .= '</thead>';
 
@@ -520,16 +519,15 @@ if ($action == 'edit' || $action == 'create' || $action == 'deleteproperty') {
 			$out .= '<table class="noborder centpercent">';
 			$out .= '<thead>';
 			$out .= '<tr class="liste_titre">';
-			$out .= '<td class="titlefield">'.$arrayofaifeatures[$confkey]['picto'].' '.$langs->trans($arrayofaifeatures[$confkey]['label']);
+			$out .= '<td colspan="2">'.$arrayofaifeatures[$confkey]['picto'].' '.$langs->trans($arrayofaifeatures[$confkey]['label']);
 			$out .= '<a class="deletefielda reposition marginleftonly right" href="'.$_SERVER["PHP_SELF"].'?action=deleteproperty&token='.newToken().'&key='.urlencode($confkey).'">'.img_delete().'</a>';
 			$out .= '</td>';
-			$out .= '<td></td>';
 			$out .= '</tr>';
 			$out .= '</thead>';
 			$out .= '<tbody>';
 
 			$out .= '<tr class="oddeven">';
-			$out .= '<td class="col-setup-title">';
+			$out .= '<td class="col-setup-title titlefield">';
 			$out .= '<span id="prePrompt" class="spanforparamtooltip">'.$langs->trans("Pre-Prompt").'</span>';
 			$out .= '</td>';
 			$out .= '<td>';

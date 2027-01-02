@@ -933,6 +933,7 @@ class SupplierInvoices extends DolibarrApi
 
 	/**
 	 * Create a discount (credit available) from a supplier credit note, a supplier deposit or the excess paid on a supplier invoice
+	 * A supplier credit note or invoice must be validated (not paid nor abandoned), a supplier deposit must not be draft
 	 *
 	 * @since	25.0.0	Initial implementation
 	 *
@@ -975,6 +976,10 @@ class SupplierInvoices extends DolibarrApi
 		$remaintopay = (float) $this->invoice->getRemainToPay(0);
 		if ($this->invoice->status == FactureFournisseur::STATUS_DRAFT) {
 			throw new RestException(400, 'Supplier invoice must be validated');
+		}
+		// A standard invoice or a credit note must be validated (not abandoned nor closed), a deposit only needs to be not draft
+		if (($this->invoice->type == FactureFournisseur::TYPE_STANDARD || $this->invoice->type == FactureFournisseur::TYPE_CREDIT_NOTE) && $this->invoice->status != FactureFournisseur::STATUS_VALIDATED) {
+			throw new RestException(400, 'Supplier invoice must be validated and not paid or abandoned');
 		}
 		if ($this->invoice->type == FactureFournisseur::TYPE_STANDARD) {
 			if (!empty($this->invoice->paid) || $remaintopay >= 0) {
@@ -1264,7 +1269,7 @@ class SupplierInvoices extends DolibarrApi
 			$request_data->product_type,
 			// -1 is the "append at the end" value of addline(). An absent rang is null, which empty() turns into 0,
 			// so without this every line added through the API is stored with rang 0 instead of being appended.
-			isset($request_data->rang) ? $request_data->rang : -1,
+			$request_data->rang ?? -1,
 			0,
 			$request_data->array_options,
 			$request_data->fk_unit,
@@ -1283,6 +1288,9 @@ class SupplierInvoices extends DolibarrApi
 
 	/**
 	 * Update a line to a given supplier invoice
+	 *
+	 * A field absent from the request keeps the value of the line. If tva_tx is absent, the VAT code of the line is kept.
+	 * A tva_tx without code (e.g. '20' instead of '20 (CODE)') can be completed with a vat_src_code field.
 	 *
 	 * @since	12.0.0	Initial implementation
 	 *
@@ -1336,12 +1344,31 @@ class SupplierInvoices extends DolibarrApi
 			$request_data->ref_supplier = sanitizeVal($request_data->ref_supplier);
 		}
 
+		// Keep the VAT code: if tva_tx is absent, reuse the rate and code of the line; a vat_src_code field is appended to a tva_tx without code
+		if (isset($request_data->tva_tx)) {
+			$vatrate = (string) $request_data->tva_tx;
+			$vat_src_code = isset($request_data->vat_src_code) ? sanitizeVal($request_data->vat_src_code, 'alphanohtml') : '';
+		} else {
+			$vatrate = (string) $invoiceline->tva_tx;
+			$vat_src_code = isset($request_data->vat_src_code) ? sanitizeVal($request_data->vat_src_code, 'alphanohtml') : (string) $invoiceline->vat_src_code;
+		}
+		if ($vat_src_code !== '' && !preg_match('/\(.*\)/', $vatrate)) {
+			$vatrate .= ' ('.$vat_src_code.')';
+		}
+
+		$array_options = array();
+		if (isset($request_data->array_options) && is_array($request_data->array_options)) {
+			foreach ($request_data->array_options as $index => $val) {
+				$array_options[$index] = $this->_checkValExtrafieldsForAPI($index, $val, $invoiceline);
+			}
+		}
+
 		// A field absent from the request keeps the value of the line
 		$updateRes = $this->invoice->updateline(
 			$lineid,
 			$request_data->description ?? $invoiceline->description,
 			$request_data->pu_ht ?? $invoiceline->subprice,
-			$request_data->tva_tx ?? $invoiceline->tva_tx,
+			$vatrate,
 			$request_data->localtax1_tx ?? $invoiceline->localtax1_tx,
 			$request_data->localtax2_tx ?? $invoiceline->localtax2_tx,
 			$request_data->qty ?? $invoiceline->qty,
@@ -1353,7 +1380,7 @@ class SupplierInvoices extends DolibarrApi
 			0,
 			$request_data->date_start ?? $this->db->jdate($invoiceline->date_start),
 			$request_data->date_end ?? $this->db->jdate($invoiceline->date_end),
-			$request_data->array_options ?? array(),
+			$array_options,
 			$request_data->fk_unit ?? $invoiceline->fk_unit,
 			$request_data->multicurrency_subprice ?? 0,
 			$request_data->ref_supplier ?? $invoiceline->ref_supplier,
