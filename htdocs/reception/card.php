@@ -993,7 +993,7 @@ if (empty($reshook)) {
 						$idprod = -99;
 					}
 					if ($idprod > 0) {
-						$cost_price_from_pfp = price2num($productsupplier->fourn_unitprice);
+						$cost_price_from_pfp = price2num($productsupplier->fourn_pu);	// get_buyprice() fills fourn_pu (unit price), never fourn_unitprice
 						$reffourn_from_pfp = $productsupplier->ref_supplier;
 					}
 				}
