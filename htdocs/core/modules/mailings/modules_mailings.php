@@ -79,6 +79,11 @@ class MailingTargets // This can't be abstract as it is used for some method
 	public $evenunsubscribe = 0;
 
 	/**
+	 * @var int<0,1> 1 if this selector allows deleting its targets from the emailing (button shown on target page), 0 otherwise
+	 */
+	public $candeletetargets = 0;
+
+	/**
 	 * @var string[] List of module names that must be enabled for this selector to be active
 	 */
 	public $require_module = array();
@@ -319,6 +324,35 @@ class MailingTargets // This can't be abstract as it is used for some method
 		return $j;
 	}
 
+	/**
+	 * Delete the targets of an emailing matching the emails provided by a sub-select
+	 *
+	 * @param	int		$mailing_id    Id of emailing
+	 * @param	string	$sqlSubSelect  SQL SELECT (already fully forged and secured) returning the 'email' of targets to delete
+	 * @return  int     			   Return integer < 0 if error, nb of rows deleted if OK
+	 */
+	public function deleteTargetsFromDatabase($mailing_id, $sqlSubSelect)
+	{
+		$sql = "DELETE FROM ".$this->db->prefix()."mailing_cibles";
+		$sql .= " WHERE fk_mailing = ".((int) $mailing_id);
+		$sql .= " AND email IN (".$sqlSubSelect.")";
+
+		dol_syslog(__METHOD__, LOG_DEBUG);
+		$result = $this->db->query($sql);
+		if (!$result) {
+			dol_syslog($this->db->lasterror());
+			$this->error = $this->db->lasterror();
+			return -1;
+		}
+
+		$j = (int) $this->db->affected_rows($result);
+
+		// Update number of recipients into emailing record
+		$this->update_nb($mailing_id);
+
+		return $j;
+	}
+
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
 	/**
 	 *  Deletes all recipients from the targets table
@@ -496,6 +530,22 @@ class MailingTargets // This can't be abstract as it is used for some method
 	 *  @return int                     Return integer < 0 on error, count of added when ok
 	 */
 	public function add_to_target($mailing_id)
+	{
+		// phpcs:enable
+		// Needs to be implemented in child class
+		$msg = get_class($this)."::".__FUNCTION__." not implemented";
+		dol_syslog($msg, LOG_ERR);
+		return -1;
+	}
+
+	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
+	/**
+	 *  Delete recipients from the targets table
+	 *
+	 *  @param  int     $mailing_id     Id of emailing
+	 *  @return int                     Return integer < 0 on error, count of added when ok
+	 */
+	public function delete_from_target($mailing_id)
 	{
 		// phpcs:enable
 		// Needs to be implemented in child class
