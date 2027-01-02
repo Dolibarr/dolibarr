@@ -2470,6 +2470,66 @@ if (preg_match('/^dopayment/', $action)) {			// If we choose/clicked on the paym
 			}
 
 			if (getDolGlobalString('STRIPE_USE_INTENT_WITH_AUTOMATIC_CONFIRMATION')) {
+				// Check if a PaymentIntent already exists for this object and was already paid (status 'succeeded').
+				// This can happen when the payment was done on Stripe but the paymentok.php page crashed
+				// before recording it into Dolibarr. In such a case, creating a new PaymentIntent would
+				// lead to a double payment. We redirect to paymentok.php with the existing PaymentIntent id
+				// so the payment is recorded.
+				if (is_object($object) && !empty($object->id) && !empty($object->element)) {
+					$sql = "SELECT pi.ext_payment_id FROM ".MAIN_DB_PREFIX."prelevement_demande as pi";
+					$sql .= " WHERE pi.fk_facture = ".((int) $object->id);
+					$sql .= " AND pi.sourcetype = '".$db->escape($object->element)."'";
+					$sql .= " AND pi.entity IN (".getEntity('societe').")";
+					$sql .= " AND pi.ext_payment_site = '".$db->escape($service)."'";
+					$sql .= " ORDER BY pi.rowid DESC";
+
+					dol_syslog("newpayment.php check existing payment intent for object ".$object->element." id=".$object->id, LOG_DEBUG, 0, '_payment');
+
+					$resql = $db->query($sql);
+					if ($resql) {
+						$foundsucceededpaymentintentid = '';
+						while ($obj = $db->fetch_object($resql)) {
+							$existingpaymentintentid = $obj->ext_payment_id;
+							// ext_payment_id can be 'pi_xxx' or 'pi_xxx:cus_xxx@pk_xxx', we only need the pi_xxx part
+							$tmppaymentintentid = preg_split('/[:@]/', $existingpaymentintentid);
+							$existingpaymentintentid = $tmppaymentintentid[0];
+
+							if (!preg_match('/^pi_/', $existingpaymentintentid)) {
+								continue;
+							}
+
+							try {
+								global $stripearrayofkeysbyenv;
+								\Stripe\Stripe::setApiKey($stripearrayofkeysbyenv[$servicestatus]['secret_key']);
+
+								if (empty($stripeacc)) {
+									$existingpaymentintent = \Stripe\PaymentIntent::retrieve($existingpaymentintentid);
+								} else {
+									$existingpaymentintent = \Stripe\PaymentIntent::retrieve($existingpaymentintentid, array("stripe_account" => $stripeacc));
+								}
+
+								if ($existingpaymentintent->status == 'succeeded') {
+									dol_syslog("Found an existing succeeded PaymentIntent ".$existingpaymentintentid." for object ".$object->element." id=".$object->id.". Redirect to paymentok.php to record the payment instead of creating a new one.", LOG_INFO, 0, '_payment');
+									$foundsucceededpaymentintentid = $existingpaymentintentid;
+									break;
+								}
+							} catch (Exception $e) {
+								dol_syslog("Failed to retrieve existing PaymentIntent ".$existingpaymentintentid.": ".$e->getMessage(), LOG_WARNING, 0, '_payment');
+							}
+						}
+						$db->free($resql);
+
+						if ($foundsucceededpaymentintentid) {
+							$randomseckey = getRandomPassword(true, null, 20);
+							$_SESSION['paymentoksessioncode'] = $randomseckey;		// key between newpayment.php to paymentok.php
+							$urlok .= '&paymentoksessioncode='.urlencode($randomseckey);
+							$urlok .= '&payment_intent='.urlencode($foundsucceededpaymentintentid);
+							header("Location: ".$urlok);
+							exit;
+						}
+					}
+				}
+
 				dol_syslog("newpayment.php Create a Paymentintent for amount=".$amount, LOG_DEBUG);
 
 				// By default noidempotency is set to 1, to avoid the error "Keys for idempotant requests...". It means we can pay several times the same tag/ref.
