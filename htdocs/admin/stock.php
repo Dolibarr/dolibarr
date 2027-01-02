@@ -310,10 +310,9 @@ if (isModEnabled('invoice')) {
 	if ($conf->use_javascript_ajax) {
 		if (in_array('BILL', $disableStockCalculateOn)) {
 			if (in_array('BILL', $forcedByProductBatch)) {
-				// Explain the forced off status and show the saved DB value, as the runtime value is forced to 0 (#42915)
+				// Show the saved DB value in the info tooltip, as the runtime value is forced to 0 (#42915)
 				$savedvalue = dolibarr_get_const($db, 'STOCK_CALCULATE_ON_BILL', $conf->entity);
-				print img_picto('', 'info', 'class="opacitymedium"');
-				print ' <span class="opacitymedium">'.$langs->trans("StockOptionForcedByModuleBatch", yn($savedvalue)).'</span> ';
+				print img_picto($langs->transnoentities("StockOptionForcedByModuleBatch", yn($savedvalue)), 'info', 'class="opacitymedium"');
 			}
 			print img_picto($langs->trans("Disabled"), 'off', 'class="opacitymedium"');
 		} else {
@@ -338,10 +337,9 @@ if (isModEnabled('order')) {
 	if ($conf->use_javascript_ajax) {
 		if (in_array('VALIDATE_ORDER', $disableStockCalculateOn)) {
 			if (in_array('VALIDATE_ORDER', $forcedByProductBatch)) {
-				// Explain the forced off status and show the saved DB value, as the runtime value is forced to 0 (#42915)
+				// Show the saved DB value in the info tooltip, as the runtime value is forced to 0 (#42915)
 				$savedvalue = dolibarr_get_const($db, 'STOCK_CALCULATE_ON_VALIDATE_ORDER', $conf->entity);
-				print img_picto('', 'info', 'class="opacitymedium"');
-				print ' <span class="opacitymedium">'.$langs->trans("StockOptionForcedByModuleBatch", yn($savedvalue)).'</span> ';
+				print img_picto($langs->transnoentities("StockOptionForcedByModuleBatch", yn($savedvalue)), 'info', 'class="opacitymedium"');
 			}
 			print img_picto($langs->trans("Disabled"), 'off', 'class="opacitymedium"');
 		} else {
@@ -427,10 +425,9 @@ if (isModEnabled("supplier_order") || isModEnabled("supplier_invoice")) {
 	if ($conf->use_javascript_ajax) {
 		if (in_array('SUPPLIER_BILL', $disableStockCalculateOn)) {
 			if (in_array('SUPPLIER_BILL', $forcedByProductBatch)) {
-				// Explain the forced off status and show the saved DB value, as the runtime value is forced to 0 (#42915)
+				// Show the saved DB value in the info tooltip, as the runtime value is forced to 0 (#42915)
 				$savedvalue = dolibarr_get_const($db, 'STOCK_CALCULATE_ON_SUPPLIER_BILL', $conf->entity);
-				print img_picto('', 'info', 'class="opacitymedium"');
-				print ' <span class="opacitymedium">'.$langs->trans("StockOptionForcedByModuleBatch", yn($savedvalue)).'</span> ';
+				print img_picto($langs->transnoentities("StockOptionForcedByModuleBatch", yn($savedvalue)), 'info', 'class="opacitymedium"');
 			}
 			print img_picto($langs->trans("Disabled"), 'off', 'class="opacitymedium"');
 		} else {
@@ -455,10 +452,9 @@ if (isModEnabled("supplier_order") || isModEnabled("supplier_invoice")) {
 	if ($conf->use_javascript_ajax) {
 		if (in_array('SUPPLIER_VALIDATE_ORDER', $disableStockCalculateOn)) {
 			if (in_array('SUPPLIER_VALIDATE_ORDER', $forcedByProductBatch)) {
-				// Explain the forced off status and show the saved DB value, as the runtime value is forced to 0 (#42915)
+				// Show the saved DB value in the info tooltip, as the runtime value is forced to 0 (#42915)
 				$savedvalue = dolibarr_get_const($db, 'STOCK_CALCULATE_ON_SUPPLIER_VALIDATE_ORDER', $conf->entity);
-				print img_picto('', 'info', 'class="opacitymedium"');
-				print ' <span class="opacitymedium">'.$langs->trans("StockOptionForcedByModuleBatch", yn($savedvalue)).'</span> ';
+				print img_picto($langs->transnoentities("StockOptionForcedByModuleBatch", yn($savedvalue)), 'info', 'class="opacitymedium"');
 			}
 			print img_picto($langs->trans("Disabled"), 'off', 'class="opacitymedium"');
 		} else {
