@@ -124,6 +124,11 @@ $accounting_product_modes = array(
 	'ACCOUNTANCY_BUY_INTRA',
 	'ACCOUNTANCY_BUY_EXPORT'
 );
+if (isModEnabled('stock') && getDolGlobalString('ACCOUNTING_INVENTORY_MODE') && getDolGlobalString('ACCOUNTING_INVENTORY_MODE') != 'none') {
+	$accounting_product_modes[] = 'ACCOUNTANCY_COGS';
+	$accounting_product_modes[] = 'ACCOUNTANCY_COGS_INTRA';
+	$accounting_product_modes[] = 'ACCOUNTANCY_COGS_EXPORT';
+}
 
 if ($accounting_product_mode == 'ACCOUNTANCY_BUY') {
 	$accountancy_field_name = "accountancy_code_buy";
@@ -131,6 +136,12 @@ if ($accounting_product_mode == 'ACCOUNTANCY_BUY') {
 	$accountancy_field_name = "accountancy_code_buy_intra";
 } elseif ($accounting_product_mode == 'ACCOUNTANCY_BUY_EXPORT') {
 	$accountancy_field_name = "accountancy_code_buy_export";
+} elseif ($accounting_product_mode == 'ACCOUNTANCY_COGS') {
+	$accountancy_field_name = "accountancy_code_cogs";
+} elseif ($accounting_product_mode == 'ACCOUNTANCY_COGS_INTRA') {
+	$accountancy_field_name = "accountancy_code_cogs_intra";
+} elseif ($accounting_product_mode == 'ACCOUNTANCY_COGS_EXPORT') {
+	$accountancy_field_name = "accountancy_code_cogs_export";
 } elseif ($accounting_product_mode == 'ACCOUNTANCY_SELL') {
 	$accountancy_field_name = "accountancy_code_sell";
 } elseif ($accounting_product_mode == 'ACCOUNTANCY_SELL_INTRA') {
@@ -294,6 +305,9 @@ $aarowid_servbuy_export     = $accounting->fetch(0, getDolGlobalString('ACCOUNTI
 $aarowid_prodbuy            = $accounting->fetch(0, getDolGlobalString('ACCOUNTING_PRODUCT_BUY_ACCOUNT'), 1);
 $aarowid_prodbuy_intra      = $accounting->fetch(0, getDolGlobalString('ACCOUNTING_PRODUCT_BUY_INTRA_ACCOUNT'), 1);
 $aarowid_prodbuy_export     = $accounting->fetch(0, getDolGlobalString('ACCOUNTING_PRODUCT_BUY_EXPORT_ACCOUNT'), 1);
+$aarowid_prodcogs           = $accounting->fetch(0, getDolGlobalString('ACCOUNTING_PRODUCT_COGS_ACCOUNT'), 1);
+$aarowid_prodcogs_intra     = $accounting->fetch(0, getDolGlobalString('ACCOUNTING_PRODUCT_COGS_INTRA_ACCOUNT'), 1);
+$aarowid_prodcogs_export    = $accounting->fetch(0, getDolGlobalString('ACCOUNTING_PRODUCT_COGS_EXPORT_ACCOUNT'), 1);
 $aarowid_servsell           = $accounting->fetch(0, getDolGlobalString('ACCOUNTING_SERVICE_SOLD_ACCOUNT'), 1);
 $aarowid_servsell_intra     = $accounting->fetch(0, getDolGlobalString('ACCOUNTING_SERVICE_SOLD_INTRA_ACCOUNT'), 1);
 $aarowid_servsell_export    = $accounting->fetch(0, getDolGlobalString('ACCOUNTING_SERVICE_SOLD_EXPORT_ACCOUNT'), 1);
@@ -307,6 +321,9 @@ $aacompta_servbuy_export    = getDolGlobalString('ACCOUNTING_SERVICE_BUY_EXPORT_
 $aacompta_prodbuy           = getDolGlobalString('ACCOUNTING_PRODUCT_BUY_ACCOUNT', $langs->trans("CodeNotDef"));
 $aacompta_prodbuy_intra     = getDolGlobalString('ACCOUNTING_PRODUCT_BUY_INTRA_ACCOUNT', $langs->trans("CodeNotDef"));
 $aacompta_prodbuy_export    = getDolGlobalString('ACCOUNTING_PRODUCT_BUY_EXPORT_ACCOUNT', $langs->trans("CodeNotDef"));
+$aacompta_prodcogs          = getDolGlobalString('ACCOUNTING_PRODUCT_COGS_ACCOUNT', $langs->trans("CodeNotDef"));
+$aacompta_prodcogs_intra    = getDolGlobalString('ACCOUNTING_PRODUCT_COGS_INTRA_ACCOUNT', $langs->trans("CodeNotDef"));
+$aacompta_prodcogs_export   = getDolGlobalString('ACCOUNTING_PRODUCT_COGS_EXPORT_ACCOUNT', $langs->trans("CodeNotDef"));
 $aacompta_servsell          = getDolGlobalString('ACCOUNTING_SERVICE_SOLD_ACCOUNT', $langs->trans("CodeNotDef"));
 $aacompta_servsell_intra    = getDolGlobalString('ACCOUNTING_SERVICE_SOLD_INTRA_ACCOUNT', $langs->trans("CodeNotDef"));
 $aacompta_servsell_export   = getDolGlobalString('ACCOUNTING_SERVICE_SOLD_EXPORT_ACCOUNT', $langs->trans("CodeNotDef"));
@@ -335,9 +352,11 @@ $sql = "SELECT p.rowid, p.ref, p.label, p.description, p.tosell, p.tobuy, p.tva_
 if (getDolGlobalString('MAIN_PRODUCT_PERENTITY_SHARED')) {
 	$sql .= " ppe.accountancy_code_sell, ppe.accountancy_code_sell_intra, ppe.accountancy_code_sell_export,";
 	$sql .= " ppe.accountancy_code_buy, ppe.accountancy_code_buy_intra, ppe.accountancy_code_buy_export,";
+	$sql .= " ppe.accountancy_code_cogs, ppe.accountancy_code_cogs_intra, ppe.accountancy_code_cogs_export,";
 } else {
 	$sql .= " p.accountancy_code_sell, p.accountancy_code_sell_intra, p.accountancy_code_sell_export,";
 	$sql .= " p.accountancy_code_buy, p.accountancy_code_buy_intra, p.accountancy_code_buy_export,";
+	$sql .= " p.accountancy_code_cogs, p.accountancy_code_cogs_intra, p.accountancy_code_cogs_export,";
 }
 $sql .= " p.tms, p.fk_product_type as product_type,";
 $sql .= " aa.rowid as aaid";
@@ -352,6 +371,9 @@ if (!empty($searchCategoryProductList)) {
 	$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."categorie_product as cp ON p.rowid = cp.fk_product"; // We'll need this table joined to the select in order to filter by categ
 }
 $sql .= ' WHERE p.entity IN ('.getEntity('product').')';
+if (in_array($accounting_product_mode, array('ACCOUNTANCY_COGS', 'ACCOUNTANCY_COGS_INTRA', 'ACCOUNTANCY_COGS_EXPORT'))) {
+	$sql .= ' AND p.fk_product_type = 0';
+}
 if (strlen(trim($search_current_account))) {
 	$sql .= natural_search((!getDolGlobalString('MAIN_PRODUCT_PERENTITY_SHARED') ? "p." : "ppe.") . $db->sanitize($accountancy_field_name), $search_current_account);
 }
@@ -410,9 +432,9 @@ $sql .= " p.fk_product_type,";
 $sql .= ' p.tms,';
 $sql .= ' aa.rowid,';
 if (!getDolGlobalString('MAIN_PRODUCT_PERENTITY_SHARED')) {
-	$sql .= " p.accountancy_code_sell, p.accountancy_code_sell_intra, p.accountancy_code_sell_export, p.accountancy_code_buy, p.accountancy_code_buy_intra, p.accountancy_code_buy_export";
+	$sql .= " p.accountancy_code_sell, p.accountancy_code_sell_intra, p.accountancy_code_sell_export, p.accountancy_code_buy, p.accountancy_code_buy_intra, p.accountancy_code_buy_export, p.accountancy_code_cogs, p.accountancy_code_cogs_intra, p.accountancy_code_cogs_export";
 } else {
-	$sql .= " ppe.accountancy_code_sell, ppe.accountancy_code_sell_intra, ppe.accountancy_code_sell_export, ppe.accountancy_code_buy, ppe.accountancy_code_buy_intra, ppe.accountancy_code_buy_export";
+	$sql .= " ppe.accountancy_code_sell, ppe.accountancy_code_sell_intra, ppe.accountancy_code_sell_export, ppe.accountancy_code_buy, ppe.accountancy_code_buy_intra, ppe.accountancy_code_buy_export, ppe.accountancy_code_cogs, ppe.accountancy_code_cogs_intra, ppe.accountancy_code_cogs_export";
 }
 
 $sql .= $db->order($sortfield, $sortorder);
@@ -509,6 +531,16 @@ if ($resql) {
 	}
 	print '<tr class="oddeven"><td><input type="radio" id="accounting_product_mode6" name="accounting_product_mode" value="ACCOUNTANCY_BUY_EXPORT"'.($accounting_product_mode == 'ACCOUNTANCY_BUY_EXPORT' ? ' checked' : '').'> <label for="accounting_product_mode6">'.$langs->trans('OptionModeProductBuyExport').'</label></td>';
 	print '<td>'.$langs->trans('OptionModeProductBuyDesc')."</td></tr>\n";
+	if (isModEnabled('stock') && getDolGlobalString('ACCOUNTING_INVENTORY_MODE') && getDolGlobalString('ACCOUNTING_INVENTORY_MODE') != 'none') {
+		print '<tr class="oddeven"><td><input type="radio" id="accounting_product_mode7" name="accounting_product_mode" value="ACCOUNTANCY_COGS"'.($accounting_product_mode == 'ACCOUNTANCY_COGS' ? ' checked' : '').'> <label for="accounting_product_mode7">'.$langs->trans('OptionModeProductCogs').'</label></td>';
+		print '<td>'.$langs->trans('OptionModeProductCogsDesc')."</td></tr>\n";
+		if ($mysoc->isInEEC()) {
+			print '<tr class="oddeven"><td><input type="radio" id="accounting_product_mode8" name="accounting_product_mode" value="ACCOUNTANCY_COGS_INTRA"'.($accounting_product_mode == 'ACCOUNTANCY_COGS_INTRA' ? ' checked' : '').'> <label for="accounting_product_mode8">'.$langs->trans('OptionModeProductCogsIntra').'</label></td>';
+			print '<td>'.$langs->trans('OptionModeProductCogsIntraDesc')."</td></tr>\n";
+		}
+		print '<tr class="oddeven"><td><input type="radio" id="accounting_product_mode9" name="accounting_product_mode" value="ACCOUNTANCY_COGS_EXPORT"'.($accounting_product_mode == 'ACCOUNTANCY_COGS_EXPORT' ? ' checked' : '').'> <label for="accounting_product_mode9">'.$langs->trans('OptionModeProductCogsExport').'</label></td>';
+		print '<td>'.$langs->trans('OptionModeProductCogsExportDesc')."</td></tr>\n";
+	}
 	print "</table>\n";
 
 	print '<div class="center"><input type="submit" class="button" value="'.$langs->trans('Refresh').'" name="changetype"></div>';
@@ -608,7 +640,7 @@ if ($resql) {
 		print '<td class="liste_titre"><input type="text" class="flat" size="20" name="search_desc" value="'.dol_escape_htmltag($search_desc).'"></td>';
 	}
 	// On sell
-	if ($accounting_product_mode == 'ACCOUNTANCY_SELL' || $accounting_product_mode == 'ACCOUNTANCY_SELL_INTRA' || $accounting_product_mode == 'ACCOUNTANCY_SELL_EXPORT') {
+	if (in_array($accounting_product_mode, array('ACCOUNTANCY_SELL', 'ACCOUNTANCY_SELL_INTRA', 'ACCOUNTANCY_SELL_EXPORT', 'ACCOUNTANCY_COGS', 'ACCOUNTANCY_COGS_INTRA', 'ACCOUNTANCY_COGS_EXPORT'))) {
 		print '<td class="liste_titre center">'.$form->selectyesno('search_onsell', $search_onsell, 1, false, 1, 1).'</td>';
 	} else {
 		// On buy
@@ -643,7 +675,7 @@ if ($resql) {
 	}
 	print_liste_field_titre("VATRate", $_SERVER["PHP_SELF"], "p.tva_tx", "", $param, '', $sortfield, $sortorder, 'right ');
 	// On sell / On purchase
-	if ($accounting_product_mode == 'ACCOUNTANCY_SELL' || $accounting_product_mode == 'ACCOUNTANCY_SELL_INTRA' || $accounting_product_mode == 'ACCOUNTANCY_SELL_EXPORT') {
+	if (in_array($accounting_product_mode, array('ACCOUNTANCY_SELL', 'ACCOUNTANCY_SELL_INTRA', 'ACCOUNTANCY_SELL_EXPORT', 'ACCOUNTANCY_COGS', 'ACCOUNTANCY_COGS_INTRA', 'ACCOUNTANCY_COGS_EXPORT'))) {
 		print_liste_field_titre("OnSell", $_SERVER["PHP_SELF"], "p.tosell", "", $param, '', $sortfield, $sortorder, 'center ');
 	} else {
 		print_liste_field_titre("OnBuy", $_SERVER["PHP_SELF"], "p.tobuy", "", $param, '', $sortfield, $sortorder, 'center ');
@@ -735,6 +767,21 @@ if ($resql) {
 			}
 		}
 
+		// COGS
+		if ($accounting_product_mode == 'ACCOUNTANCY_COGS') {
+			$compta_prodcogs = getDolGlobalString('ACCOUNTING_PRODUCT_COGS_ACCOUNT', $langs->trans("CodeNotDef"));
+			$compta_prodcogs_id = $aarowid_prodcogs;
+		} elseif ($accounting_product_mode == 'ACCOUNTANCY_COGS_INTRA') {
+			$compta_prodcogs = getDolGlobalString('ACCOUNTING_PRODUCT_COGS_INTRA_ACCOUNT', $langs->trans("CodeNotDef"));
+			$compta_prodcogs_id = $aarowid_prodcogs_intra;
+		} elseif ($accounting_product_mode == 'ACCOUNTANCY_COGS_EXPORT') {
+			$compta_prodcogs = getDolGlobalString('ACCOUNTING_PRODUCT_COGS_EXPORT_ACCOUNT', $langs->trans("CodeNotDef"));
+			$compta_prodcogs_id = $aarowid_prodcogs_export;
+		} else {
+			$compta_prodcogs = getDolGlobalString('ACCOUNTING_PRODUCT_COGS_ACCOUNT', $langs->trans("CodeNotDef"));
+			$compta_prodcogs_id = $aarowid_prodcogs;
+		}
+
 		$selected = 0;
 		if (in_array($product_static->id, $toselect)) {
 			$selected = 1;
@@ -769,7 +816,7 @@ if ($resql) {
 		print '</td>';
 
 		// On sell / On purchase
-		if ($accounting_product_mode == 'ACCOUNTANCY_SELL' || $accounting_product_mode == 'ACCOUNTANCY_SELL_INTRA' || $accounting_product_mode == 'ACCOUNTANCY_SELL_EXPORT') {
+		if (in_array($accounting_product_mode, array('ACCOUNTANCY_SELL', 'ACCOUNTANCY_SELL_INTRA', 'ACCOUNTANCY_SELL_EXPORT', 'ACCOUNTANCY_COGS', 'ACCOUNTANCY_COGS_INTRA', 'ACCOUNTANCY_COGS_EXPORT'))) {
 			print '<td class="center">'.$product_static->getLibStatut(3, 0).'</td>';
 		} else {
 			print '<td class="center">'.$product_static->getLibStatut(3, 1).'</td>';
@@ -790,6 +837,21 @@ if ($resql) {
 		} elseif ($accounting_product_mode == 'ACCOUNTANCY_BUY_EXPORT') {
 			print length_accountg($obj->accountancy_code_buy_export);
 			if ($obj->accountancy_code_buy_export && empty($obj->aaid)) {
+				print ' '.img_warning($langs->trans("ValueNotIntoChartOfAccount"));
+			}
+		} elseif ($accounting_product_mode == 'ACCOUNTANCY_COGS') {
+			print length_accountg($obj->accountancy_code_cogs);
+			if ($obj->accountancy_code_cogs && empty($obj->aaid)) {
+				print ' '.img_warning($langs->trans("ValueNotIntoChartOfAccount"));
+			}
+		} elseif ($accounting_product_mode == 'ACCOUNTANCY_COGS_INTRA') {
+			print length_accountg($obj->accountancy_code_cogs_intra);
+			if ($obj->accountancy_code_cogs_intra && empty($obj->aaid)) {
+				print ' '.img_warning($langs->trans("ValueNotIntoChartOfAccount"));
+			}
+		} elseif ($accounting_product_mode == 'ACCOUNTANCY_COGS_EXPORT') {
+			print length_accountg($obj->accountancy_code_cogs_export);
+			if ($obj->accountancy_code_cogs_export && empty($obj->aaid)) {
 				print ' '.img_warning($langs->trans("ValueNotIntoChartOfAccount"));
 			}
 		} elseif ($accounting_product_mode == 'ACCOUNTANCY_SELL') {
@@ -850,6 +912,39 @@ if ($resql) {
 			//var_dump($defaultvalue.' - '.$codesell.' - '.$compta_prodsell);
 			if (!empty($obj->aaid)) {
 				$defaultvalue = ''; // Do not suggest default new value is code is already valid
+			}
+			print $form->select_account(($default_account > 0 && $confirm === 'yes' && in_array($product_static->id, $toselect)) ? $default_account : $defaultvalue, 'codeventil_'.$product_static->id, 1, array(), 1, 0, 'maxwidth300 maxwidthonsmartphone productforselect');
+			print '</td>';
+		} elseif ($accounting_product_mode == 'ACCOUNTANCY_COGS') {
+			// Accounting account COGS (Domestic)
+			print '<td class="left">';
+			if (empty($defaultvalue)) {
+				$defaultvalue = $compta_prodcogs;
+			}
+			if (!empty($obj->aaid)) {
+				$defaultvalue = ''; // Do not suggest default new value if code is already valid
+			}
+			print $form->select_account(($default_account > 0 && $confirm === 'yes' && in_array($product_static->id, $toselect)) ? $default_account : $defaultvalue, 'codeventil_'.$product_static->id, 1, array(), 1, 0, 'maxwidth300 maxwidthonsmartphone productforselect');
+			print '</td>';
+		} elseif ($accounting_product_mode == 'ACCOUNTANCY_COGS_INTRA') {
+			// Accounting account COGS intra (In EEC)
+			print '<td class="left">';
+			if (empty($defaultvalue)) {
+				$defaultvalue = $compta_prodcogs;
+			}
+			if (!empty($obj->aaid)) {
+				$defaultvalue = ''; // Do not suggest default new value if code is already valid
+			}
+			print $form->select_account(($default_account > 0 && $confirm === 'yes' && in_array($product_static->id, $toselect)) ? $default_account : $defaultvalue, 'codeventil_'.$product_static->id, 1, array(), 1, 0, 'maxwidth300 maxwidthonsmartphone productforselect');
+			print '</td>';
+		} elseif ($accounting_product_mode == 'ACCOUNTANCY_COGS_EXPORT') {
+			// Accounting account COGS export (Out of EEC)
+			print '<td class="left">';
+			if (empty($defaultvalue)) {
+				$defaultvalue = $compta_prodcogs;
+			}
+			if (!empty($obj->aaid)) {
+				$defaultvalue = ''; // Do not suggest default new value if code is already valid
 			}
 			print $form->select_account(($default_account > 0 && $confirm === 'yes' && in_array($product_static->id, $toselect)) ? $default_account : $defaultvalue, 'codeventil_'.$product_static->id, 1, array(), 1, 0, 'maxwidth300 maxwidthonsmartphone productforselect');
 			print '</td>';
