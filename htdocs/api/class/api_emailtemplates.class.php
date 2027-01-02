@@ -412,6 +412,10 @@ class EmailTemplates extends DolibarrApi
 					throw new RestException(400, 'Updating with fk_user that is not yourself is not allowed if you are not admin');
 				}
 			}
+			if ($field == 'enabled' && !DolibarrApiAccess::$user->admin) {
+				// The enabled field is an expression evaluated with dol_eval() and is an admin-only concept
+				throw new RestException(400, 'Updating the enabled field is allowed to admin users only');
+			}
 
 			if ($field === 'caller') {
 				// Add a mention of caller so on trigger called after action, we can filter to avoid a loop if we try to sync back again with the caller
@@ -476,6 +480,10 @@ class EmailTemplates extends DolibarrApi
 				if (!DolibarrApiAccess::$user->admin && (int) $value != $this->email_template->fk_user) {
 					throw new RestException(400, 'Updating with fk_user that is not yourself is not allowed if you are not admin');
 				}
+			}
+			if ($field == 'enabled' && !DolibarrApiAccess::$user->admin) {
+				// The enabled field is an expression evaluated with dol_eval() and is an admin-only concept
+				throw new RestException(400, 'Updating the enabled field is allowed to admin users only');
 			}
 
 			if ($field == 'label') {
