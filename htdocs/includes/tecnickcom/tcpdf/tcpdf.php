@@ -2000,7 +2000,7 @@ class TCPDF {
 		$this->setCompression();
 		// set default PDF version number
 		$this->setPDFVersion();
-		$this->tcpdflink = !getDolGlobalInt('MAIN_PDF_DISABLE_TCPDF_LINK');	// @CHANGE DOL
+		$this->tcpdflink = true;
 		$this->encoding = $encoding;
 		$this->HREF = array();
 		$this->getFontsList();
@@ -3008,6 +3008,18 @@ class TCPDF {
 	 */
 	public function setAllowLocalFiles($allowLocalFiles) {
 		$this->allowLocalFiles = (bool) $allowLocalFiles;
+	}
+
+
+	/**
+	 * Define whether the TCPDF meta link must be printed.
+	 *
+	 * @param bool $enable true to print the TCPDF meta link, false otherwise
+	 * @return void
+	 * @public
+	 */
+	public function setTcpdfLink($enable) {
+		$this->tcpdflink = (bool) $enable;
 	}
 
 

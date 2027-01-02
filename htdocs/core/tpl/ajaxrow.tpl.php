@@ -46,6 +46,7 @@ if (empty($object) || !is_object($object)) {
 	exit;
 }
 '
+@phan-var-force CommonObject $object
 @phan-var-force ?string $fk_element
 @phan-var-force ?Task[] $tasksarray
 ';
@@ -54,7 +55,8 @@ if (empty($object) || !is_object($object)) {
 <!-- BEGIN PHP TEMPLATE AJAXROW.TPL.PHP - Script to enable drag and drop on lines of a table -->
 <?php
 
-$redirectURL = empty($urltorefreshaftermove) ? ($_SERVER['PHP_SELF'].'?'.dol_escape_js($_SERVER['QUERY_STRING'])) : $urltorefreshaftermove;
+// Clean the query string without HTML encoding; json_encode() handles JavaScript escaping later
+$redirectURL = empty($urltorefreshaftermove) ? ($_SERVER['PHP_SELF'].'?'.dol_string_nohtmltag($_SERVER['QUERY_STRING'] ?? '')) : $urltorefreshaftermove;
 // remove some parameters from URL
 $redirectURL = preg_replace('/(&|\?)action=[^&#]*/', '', $redirectURL);
 $redirectURL = preg_replace('/(&|\?)page_y=[^&#]*/', '', $redirectURL);

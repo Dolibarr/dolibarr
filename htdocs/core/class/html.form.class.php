@@ -2201,7 +2201,8 @@ class Form
 			$sql .= " AND s.rowid = sc.fk_soc AND sc.fk_user = " . ((int) $user->id);
 		}
 		if (getDolGlobalString('COMPANY_HIDE_INACTIVE_IN_COMBOBOX')) {
-			$sql .= " AND s.status <> 0";
+			// Keep the already selected third party, otherwise saving an edit form would lose the link
+			$sql .= " AND (s.status <> 0".(empty($selected) ? "" : " OR s.rowid IN (".$this->db->sanitize(implode(',', array_map('intval', $selected))).")").")";
 		}
 		if (!empty($excludeids)) {
 			$sql .= " AND s.rowid NOT IN (" . $this->db->sanitize(implode(',', $excludeids)) . ")";
@@ -2466,7 +2467,8 @@ class Form
 			$sql .= " AND sp.fk_soc = " . ((int) $socid);
 		}
 		if (getDolGlobalString('CONTACT_HIDE_INACTIVE_IN_COMBOBOX')) {
-			$sql .= " AND sp.statut <> 0";
+			// Keep the already selected contacts, otherwise saving an edit form would lose the link
+			$sql .= " AND (sp.statut <> 0".(empty($selected) ? "" : " OR sp.rowid IN (".$this->db->sanitize(implode(',', array_map('intval', $selected))).")").")";
 		}
 		// filter user access
 		if (!$user->hasRight('societe', 'client', 'voir') && !$user->socid) {
@@ -2554,7 +2556,7 @@ class Form
 					$contactstatic->id = $obj->rowid;
 					$contactstatic->lastname = $obj->lastname;
 					$contactstatic->firstname = $obj->firstname;
-					if ($obj->statut == 1) {
+					if ($obj->statut == 1 || in_array($obj->rowid, $selected)) {
 						$tmplabel = '';
 						if ($htmlname != 'none') {
 							$disabled = 0;
@@ -6657,6 +6659,7 @@ class Form
 		$sql = "SELECT rowid, label, bank, status, iban_prefix, bic, default_rib";
 		$sql .= " FROM " . $this->db->prefix() . "societe_rib";
 		$sql .=  " WHERE type = 'ban'";
+		$sql .= " AND entity IN (" . getEntity('societe_rib') . ")";
 		if ($filtre) {
 			$sql .= forgeSQLFromUniversalSearchCriteria($filtre);
 		}
@@ -6711,62 +6714,65 @@ class Form
 	}
 
 	/**
-	 * Return a HTML select list of establishment
+	 * Print a HTML select list of establishments
 	 *
-	 * @param 	string 	$selected 		Id establishment preselected
+	 * @param 	string 	$selected 		Id establishment preselected (always kept in the list, whatever its status)
 	 * @param 	string 	$htmlname 		Name of select zone
-	 * @param 	int 	$status 		Status of searched establishment (0=open, 1=closed, 2=both)
+	 * @param 	int 	$status 		Status of searched establishment (0=closed, 1=open, 2=both)
 	 * @param 	string 	$filtre 		To filter list. This parameter must not come from input of users
 	 * @param 	int 	$useempty 		1=Add an empty value in list, 2=Add an empty value in list only if there is more than 2 entries.
 	 * @param 	string 	$moreattrib 	To add more attribute on select
 	 * @return  int   					Return integer <0 if error, Num of establishment found if OK (0, 1, 2, ...)
 	 */
-	public function selectEstablishments($selected = '', $htmlname = 'entity', $status = 0, $filtre = '', $useempty = 0, $moreattrib = '')
+	public function selectEstablishments($selected = '', $htmlname = 'entity', $status = 1, $filtre = '', $useempty = 0, $moreattrib = '')
 	{
 		global $langs;
 
-		$langs->load("admin");
+		$langs->loadLangs(array("admin", "hrm"));
 		$num = 0;
 
-		$sql = "SELECT rowid, name, fk_country, status, entity";
+		$sql = "SELECT rowid, label, status";
 		$sql .= " FROM " . $this->db->prefix() . "establishment";
-		$sql .= " WHERE 1=1";
+		$sql .= " WHERE entity IN (" . getEntity('establishment') . ")";
 		if ($status != 2) {
-			$sql .= " AND status = " . (int) $status;
+			$sql .= " AND (status = " . ((int) $status);
+			if ((int) $selected > 0) {
+				$sql .= " OR rowid = " . ((int) $selected);
+			}
+			$sql .= ")";
 		}
 		if ($filtre) {
 			$sql .= forgeSQLFromUniversalSearchCriteria($filtre);
 		}
-		$sql .= " ORDER BY name";
+		$sql .= " ORDER BY label";
 
-		dol_syslog(get_class($this) . "::select_establishment", LOG_DEBUG);
+		dol_syslog(get_class($this) . "::selectEstablishments", LOG_DEBUG);
 		$result = $this->db->query($sql);
 		if ($result) {
 			$num = $this->db->num_rows($result);
 			$i = 0;
 			if ($num) {
-				print '<select id="select' . $htmlname . '" class="flat selectestablishment" name="' . $htmlname . '"' . ($moreattrib ? ' ' . $moreattrib : '') . '>';
+				print '<select id="select' . $htmlname . '" class="flat minwidth200 maxwidth500 selectestablishment" name="' . $htmlname . '"' . ($moreattrib ? ' ' . $moreattrib : '') . '>';
 				if ($useempty == 1 || ($useempty == 2 && $num > 1)) {
 					print '<option value="-1">&nbsp;</option>';
 				}
 
 				while ($i < $num) {
 					$obj = $this->db->fetch_object($result);
-					if ($selected == $obj->rowid) {
-						print '<option value="' . $obj->rowid . '" selected>';
-					} else {
-						print '<option value="' . $obj->rowid . '">';
-					}
-					print trim($obj->name);
-					if ($status == 2 && $obj->status == 1) {
+					print '<option value="' . ((int) $obj->rowid) . '"' . ((int) $selected == (int) $obj->rowid ? ' selected' : '') . '>';
+					print dol_escape_htmltag(trim((string) $obj->label));
+					if ($status != 0 && $obj->status == 0) {
 						print ' (' . $langs->trans("Closed") . ')';
 					}
 					print '</option>';
 					$i++;
 				}
 				print "</select>";
+
+				include_once DOL_DOCUMENT_ROOT . '/core/lib/ajax.lib.php';
+				print ajax_combobox('select' . $htmlname);
 			} else {
-				if ($status == 0) {
+				if ($status == 1) {
 					print '<span class="opacitymedium">' . $langs->trans("NoActiveEstablishmentDefined") . '</span>';
 				} else {
 					print '<span class="opacitymedium">' . $langs->trans("NoEstablishmentFound") . '</span>';
@@ -7130,6 +7136,7 @@ class Form
 	{
 		global $langs, $conf;
 
+		$initialuseajax = $useajax;
 		$more = '';
 		$formconfirm = '<!-- formconfirm - before call, page=' . dol_escape_htmltag($page) . ' -->';
 
@@ -7536,6 +7543,15 @@ class Form
 
 			$formconfirm .= '<input type="hidden" name="action" value="' . $action . '">' . "\n";
 			$formconfirm .= '<input type="hidden" name="token" value="' . newToken() . '">' . "\n";
+			if ($initialuseajax != 2) {
+				// With ajax the button No sends nothing. Without ajax, we ask main.inc.php to ignore the action if the answer is No,
+				// or if the form was sent by something else than the button Validate (a search or a change of limit, when we are inside the form of a list).
+				$formconfirm .= '<input type="hidden" name="formconfirmnoaction" value="' . $action . '">' . "\n";
+			}
+			if (!empty($disableformtag)) {
+				// Hidden button BEFORE the button Validate so it is the one used when we submit with ENTER from a filter of the list.
+				$formconfirm .= '<input type="submit" name="formconfirminvisible" style="display: none" tabindex="-1">' . "\n";
+			}
 
 			$formconfirm .= '<div class="valid">' . "\n";
 
@@ -7571,12 +7587,13 @@ class Form
 
 			$formconfirm .= '<div class="inline-block">';
 			if ($labelbuttonother !== '') {
+				$formconfirm .= '<input type="hidden" name="formconfirmvalidate" value="1">';	// The value of confirm is sent only by a click on a button
 				foreach (array(array('confirm', 'yes', $labelbuttonyes), array('confirm', 'no', $labelbuttonno), array($valuebuttonother === '' ? 'cancel' : 'confirm', $valuebuttonother === '' ? '1' : $valuebuttonother, $labelbuttonother)) as $confirmbutton) {
 					$formconfirm .= '<button class="button valignmiddle confirmvalidatebutton small" type="submit" name="' . $confirmbutton[0] . '" value="' . dol_escape_htmltag($confirmbutton[1]) . '"' . ($confirmbutton[0] === 'cancel' ? ' formnovalidate' : '') . '>' . dol_escape_htmltag($langs->transnoentities($confirmbutton[2])) . '</button>';
 				}
 			} else {
 				$formconfirm .= $this->selectyesno("confirm", $newselectedchoice, 0, false, 0, 0, 'marginleftonly marginrightonly', $labelbuttonyes, $labelbuttonno);
-				$formconfirm .= '<input class="button valignmiddle confirmvalidatebutton small" type="submit" value="' . $langs->trans("Validate") . '">';
+				$formconfirm .= '<input class="button valignmiddle confirmvalidatebutton small" type="submit" name="formconfirmvalidate" value="' . $langs->trans("Validate") . '">';
 			}
 			$formconfirm .= '</div>';
 
@@ -7598,7 +7615,7 @@ class Form
 						if (form.data("formconfirm-submitting")) { return; }
 						console.log("We click on button confirmvalidatebutton");
 						if (this.name) {
-							if (!this.formNoValidate && !form[0].reportValidity()) { return; }
+							if (this.name != "formconfirmvalidate" && !this.formNoValidate && !form[0].reportValidity()) { return; }
 							$("<input>").attr({type: "hidden", name: this.name, value: this.value, "data-formconfirm-choice": "1"}).appendTo(form);
 						}
 						form.data("formconfirm-submitting", true);
@@ -7610,6 +7627,13 @@ class Form
 						}, 3000);
 						//console.log($(this).closest("form"));
 						form.submit();
+					});
+					// ENTER in a field of the confirmation is like a click on Validate, even when we are inside the form of a list
+					$("input.confirmvalidatebutton").closest("div.valid").off("keydown.formconfirm").on("keydown.formconfirm", "input[type=text], input[type=number], input:not([type])", function(event) {
+						if (event.key === "Enter" && !event.isDefaultPrevented()) {
+							event.preventDefault();
+							$(event.delegateTarget).find("input.confirmvalidatebutton").first().trigger("click");
+						}
 					});
 				});
 				';
@@ -9619,7 +9643,7 @@ class Form
 	 */
 	public function selectTicketsList($selected = '', $htmlname = 'ticketid', $filtertype = '', $limit = 20, $filterkey = '', $status = 1, $outputmode = 0, $showempty = '1', $forcecombo = 0, $morecss = '')
 	{
-		global $langs;
+		global $langs, $user;
 
 		$out = '';
 		$outarray = array();
@@ -9630,6 +9654,10 @@ class Form
 		$sql .= $this->db->sanitize($selectFields, 0, 0, 1);
 		$sql .= " FROM " . $this->db->prefix() . "ticket as p";
 		$sql .= ' WHERE p.entity IN (' . getEntity('ticket') . ')';
+		// External users: only tickets of their third party
+		if (!empty($user->socid)) {
+			$sql .= " AND p.fk_soc = ".((int) $user->socid);
+		}
 
 		// Add criteria on ref/label
 		if ($filterkey != '') {

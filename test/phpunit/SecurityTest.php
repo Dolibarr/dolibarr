@@ -2284,14 +2284,14 @@ class SecurityTest extends CommonClassTest
 		$savauthmode = isset($_SESSION['dol_authmode']) ? $_SESSION['dol_authmode'] : null;
 
 		// The hook must not be called for these modes
-		$hookmanager = $this->getMockBuilder(HookManager::class)->setConstructorArgs(array($db))->onlyMethods(array('executeHooks'))->getMock();
+		$hookmanager = $this->getMockBuilder(HookManager::class)->setConstructorArgs(array($db))->setMethods(array('executeHooks'))->getMock();
 		$hookmanager->expects($this->never())->method('executeHooks');
 		$this->assertTrue(dolTotpIsAskedAfterAuthMode('dolibarr'), 'Always asked after the mode dolibarr');
 		$this->assertTrue(dolTotpIsAskedAfterAuthMode('ldap'), 'Always asked after the mode ldap');
 		$this->assertFalse(dolTotpIsAskedAfterAuthMode('passkey'), 'Never asked after a passkey');
 		$this->assertFalse(dolTotpIsAskedAfterAuthMode(''), 'Never asked without a mode');
 
-		$hookmanager = $this->getMockBuilder(HookManager::class)->setConstructorArgs(array($db))->onlyMethods(array('executeHooks'))->getMock();
+		$hookmanager = $this->getMockBuilder(HookManager::class)->setConstructorArgs(array($db))->setMethods(array('executeHooks'))->getMock();
 		$hookmanager->method('executeHooks')->willReturnOnConsecutiveCalls(0, 1, -1, 0);
 		$this->assertFalse(dolTotpIsAskedAfterAuthMode('mymode'), 'Not asked after another mode when no module asks for it');
 		$this->assertTrue(dolTotpIsAskedAfterAuthMode('mymode'), 'Asked after the mode of a module that asks for it');

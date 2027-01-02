@@ -792,6 +792,15 @@ class Documents extends DolibarrApi
 			throw new RestException(400, 'Modulepart not provided.');
 		}
 
+		// An attachment reference ('@attachment1') is replaced by the real content by the AI
+		// layers (ai_attachment_resolve_args) before the API is called. A reference that
+		// arrives here was not resolved (expired attachment, another session, or a caller
+		// that forwards references as is): writing it as the content would create a
+		// corrupted file of a dozen bytes, so refuse it explicitly.
+		if (is_string($filecontent) && preg_match('/^\s*@?attachment\d+\s*$/', $filecontent)) {
+			throw new RestException(400, 'Bad value for parameter filecontent: an attachment reference is not a file content, send the content itself (base64-encoded with fileencoding=\'base64\').');
+		}
+
 		if (empty($fileencoding)) {
 			$newfilecontent = $filecontent;
 		} elseif ($fileencoding == 'base64') {

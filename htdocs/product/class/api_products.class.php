@@ -1523,9 +1523,11 @@ class Products extends DolibarrApi
 		}
 
 		$prodattr = new ProductAttribute($this->db);
-		$prodattr->label = $label;
-		$prodattr->ref = $ref;
-		$prodattr->ref_ext = $ref_ext;
+		// Sanitize the values like the web form and like putAttributes() does, so a script-capable label
+		// can't be stored and executed later into the variant-attribute pages (stored XSS).
+		$prodattr->label = $this->_checkValForAPI('label', $label, $prodattr);
+		$prodattr->ref = $this->_checkValForAPI('ref', $ref, $prodattr);
+		$prodattr->ref_ext = $this->_checkValForAPI('ref_ext', $ref_ext, $prodattr);
 
 		$resid = $prodattr->create(DolibarrApiAccess::$user);
 		if ($resid <= 0) {
@@ -1865,8 +1867,10 @@ class Products extends DolibarrApi
 
 		$objectval = new ProductAttributeValue($this->db);
 		$objectval->fk_product_attribute = ((int) $id);
-		$objectval->ref = $ref;
-		$objectval->value = $value;
+		// Sanitize the values like putAttributeValue() does, so a script-capable value
+		// can't be stored and executed later into the variant pages (stored XSS).
+		$objectval->ref = $this->_checkValForAPI('ref', $ref, $objectval);
+		$objectval->value = $this->_checkValForAPI('value', $value, $objectval);
 
 		if ($objectval->create(DolibarrApiAccess::$user) > 0) {
 			return $objectval->id;

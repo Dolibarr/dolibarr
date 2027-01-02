@@ -161,6 +161,26 @@ function dolGetLdapPasswordHash($password, $type = 'md5')
 }
 
 /**
+ * Check that a user can read an object already loaded, whatever the page that uses it (origin of a form, object to link...).
+ *
+ * @param	User			$user		User to check
+ * @param	CommonObject	$object		Object loaded
+ * @return	bool						True if the user can read the object
+ * @see restrictedArea()
+ */
+function isObjectReadableByUser(User $user, $object)
+{
+	$properties = getElementProperties($object->element);
+	$module = empty($object->module) ? $properties['module'] : $object->module;
+	$feature2 = '';
+	if ($module != $object->element && isset($user->rights->{$module}->{$object->element})) {
+		$feature2 = $object->element;
+	}
+	// Force mode 'read', else restrictedArea() guesses the mode from the action of the page (create, ...)
+	return (bool) restrictedArea($user, $module, $object, $object->table_element, $feature2, 'fk_soc', 'rowid', 0, 1, 'read');
+}
+
+/**
  *	Check permissions of a user to show a page and an object. Check read, write or delete permission (depending on $mode or on GUI GETPOST() values)
  *  This method check permission on module then call checkUserAccessToObject() for permission on object (according to entity and socid of user).
  *
@@ -183,6 +203,37 @@ function dolGetLdapPasswordHash($password, $type = 'md5')
 function restrictedArea(User $user, $features, $object = 0, $tableandshare = '', $feature2 = '', $dbt_keyfield = 'fk_soc', $dbt_select = 'rowid', $isdraft = 0, $nodie = 0, $mode = '')
 {
 	global $hookmanager;
+
+	// External users: the origin of a form must be an object of their third party (some pages read originid, others origin_id)
+	if (!empty($user->socid) && GETPOST('origin', 'alpha')) {
+		foreach (array(GETPOSTINT('originid'), GETPOSTINT('origin_id')) as $tmporiginid) {
+			if ($tmporiginid > 0 && !isObjectOfExternalUser($user, fetchObjectByElement($tmporiginid, GETPOST('origin', 'alpha')))) {
+				if ($nodie) {
+					return 0;
+				}
+				accessforbidden();
+			}
+		}
+	}
+
+	// Internal users: the origin of a form must be an object they can read (permission on module and thirdparty of the sales representative)
+	static $checkingorigin = false;		// The check of the origin calls restrictedArea() again, with the same GET parameters
+	if (empty($user->socid) && !$checkingorigin && GETPOST('origin', 'alpha')) {
+		foreach (array(GETPOSTINT('originid'), GETPOSTINT('origin_id')) as $tmporiginid) {
+			$tmporigin = ($tmporiginid > 0 ? fetchObjectByElement($tmporiginid, GETPOST('origin', 'alpha')) : null);
+			if (is_object($tmporigin) && !empty($tmporigin->id)) {
+				$checkingorigin = true;
+				$originisreadable = isObjectReadableByUser($user, $tmporigin);
+				$checkingorigin = false;
+				if (!$originisreadable) {
+					if ($nodie) {
+						return 0;
+					}
+					accessforbidden();
+				}
+			}
+		}
+	}
 
 	// Define $objectid
 	if (is_object($object)) {
@@ -687,7 +738,7 @@ function restrictedArea(User $user, $features, $object = 0, $tableandshare = '',
 	// Check create user permission (special case)
 	$createuserok = 1;
 	if (GETPOST('action', 'aZ09') == 'confirm_create_user' && GETPOST("confirm", 'aZ09') == 'yes') {
-		if (!$user->hasRight('user', 'user', 'creer')) {
+		if (!$user->hasRight('user', 'user', 'creer') && !(getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && $user->hasRight('user', 'user_advance', 'write'))) {
 			$createuserok = 0;
 		}
 
@@ -734,6 +785,10 @@ function restrictedArea(User $user, $features, $object = 0, $tableandshare = '',
 				}
 			} elseif ($feature == 'payment_sc') {
 				if (!$user->hasRight('tax', 'charges', 'creer')) {
+					$deleteok = 0;
+				}
+			} elseif ($feature == 'payment_vat') {
+				if (!$user->hasRight('tax', 'charges', 'supprimer')) {
 					$deleteok = 0;
 				}
 			} elseif ($feature == 'banque') {
@@ -1371,6 +1426,17 @@ function checkUserAccessToObject($user, array $featuresarray, $object = 0, $tabl
 				$sql .= " FROM ".MAIN_DB_PREFIX.$db->sanitize($dbtablename)." as dbt";
 				$sql .= " WHERE dbt.".$db->sanitize($dbt_select)." IN (".$db->sanitize($objectid, 1).")";
 				$sql .= " AND dbt.entity IN (".getEntity($sharedelement, 1).")";
+			}
+		}
+
+		// Private ticket messages must not be visible to external users
+		if ($feature === 'agenda' && $dbtablename == 'actioncomm' && !empty($objectid) && !empty($user->socid)) {
+			$sqlprivate = "SELECT COUNT(a.id) as nb FROM ".MAIN_DB_PREFIX."actioncomm as a";
+			$sqlprivate .= " WHERE a.id IN (".$db->sanitize($objectid, 1).") AND a.code LIKE 'TICKET_MSG_PRIVATE%'";
+			$resqlprivate = $db->query($sqlprivate);
+			$objprivate = $resqlprivate ? $db->fetch_object($resqlprivate) : null;
+			if (!$objprivate || $objprivate->nb > 0) {
+				return false;
 			}
 		}
 

@@ -527,7 +527,7 @@ if (empty($reshook)) {
 	include DOL_DOCUMENT_ROOT.'/core/actions_massactions.inc.php';
 }
 
-if ($action == 'makepayment_confirm' && $user->hasRight('facture', 'paiement')) {
+if ($action == 'makepayment_confirm' && $confirm == 'yes' && $user->hasRight('facture', 'paiement')) {
 	require_once DOL_DOCUMENT_ROOT.'/compta/paiement/class/paiement.class.php';
 	$arrayofselected = is_array($toselect) ? $toselect : array();
 	if (!empty($arrayofselected)) {
@@ -2538,7 +2538,7 @@ if ($num > 0) {
 		$multicurrency_totaldeposits = is_array($tmpdeposits) ? $tmpdeposits['totaldeposits_multicurrency'] : 0;
 
 		$totalallpayments = $paiement + $totalcreditnotes + $totaldeposits;
-		$remaintopay = price2num($facturestatic->total_ttc - $totalallpayments);
+		$remaintopay = (float) price2num($facturestatic->total_ttc - $totalallpayments, 'MT');
 
 		$multicurrency_totalpay = $multicurrency_paiement + $multicurrency_totalcreditnotes + $multicurrency_totaldeposits;
 		$multicurrency_remaintopay = (float) price2num($facturestatic->multicurrency_total_ttc - $multicurrency_totalpay);
@@ -3373,6 +3373,9 @@ if ($num > 0) {
 	}
 
 	// Use correct digits number for totals
+	foreach (array('f.total_ht', 'f.total_tva', 'f.total_localtax1', 'f.total_localtax2', 'f.total_ttc', 'dynamount_payed', 'rtp') as $tmpkey) {
+		$totalarray['val'][$tmpkey] = price2num($totalarray['val'][$tmpkey], 'MT');
+	}
 	$totalarray['val']['total_pa'] = (isset($totalarray['val']['total_pa']) ? price2num($totalarray['val']['total_pa'], 'MT') : null);
 	$totalarray['val']['total_margin'] = (isset($totalarray['val']['total_margin']) ? price2num($totalarray['val']['total_margin'], 'MT') : null);
 

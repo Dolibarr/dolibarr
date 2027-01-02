@@ -148,6 +148,13 @@ class Login
 			throw new RestException(500, 'Failed to load user');
 		}
 
+		// Protection when the same login exists in several entities: the token returned must belong
+		// to the account whose password has been checked, so we check the password again on the loaded account.
+		if (!empty($tmpuser->pass_crypted) && !dol_verifyHash($password, $tmpuser->pass_crypted, '0')) {
+			dol_syslog("api_login::index Authentication KO for '".$login."': Password is not valid for the loaded account (may be a namesake in another entity)", LOG_NOTICE);
+			throw new RestException(403, 'Access denied');
+		}
+
 		// A password alone must not be enough for a user with a two-factor authentication, or who must set one up: such a user gets the API key from the backoffice.
 		// The answer is the same as for a bad password, so it does not tell that the password is right.
 		if (!dolTotpIsDisabledByConf() && (dolTotpGetEnrollment($this->db, $tmpuser->id) !== null || dolTotpIsRequired($this->db, $tmpuser))) {
