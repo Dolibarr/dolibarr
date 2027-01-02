@@ -2311,7 +2311,7 @@ class EmailCollector extends CommonObject
 					$to = $overview[0]->to;
 					$sendtocc = !empty($overview[0]->cc) ? $overview[0]->cc : '';
 					$sendtobcc = !empty($overview[0]->bcc) ? $overview[0]->bcc : '';
-					$dateemail = dol_stringtotime((string) $overview[0]->udate, 'gmt');
+					$dateemail = (int) $overview[0]->udate;	// udate is already a Unix timestamp
 					$subject = (string) $overview[0]->subject;
 				}
 
