@@ -723,6 +723,34 @@ class RestAPIDocumentTest extends AbstractRestAPITest
 	}
 
 	/**
+	 * A user who is not admin can delete a file of the manual tree of the ECM module with the permission to upload, like in ecm/index.php
+	 *
+	 * @return void
+	 */
+	public function testDeleteDocumentOfEcm()
+	{
+		global $conf;
+
+		if (!isModEnabled('ecm')) {
+			$this->markTestSkipped('Module ecm is not enabled');
+		}
+
+		$reldir = 'tmpphpunitecm'.mt_rand(0, 99999999);
+		$this->addFile($conf->ecm->dir_output.'/'.$reldir, 'ecmfile.txt');
+		$path = 'documents?modulepart=ecm&original_file='.urlencode($reldir.'/ecmfile.txt');
+
+		$userread = $this->createRestrictedUser(array(array('ecm', 'read')));
+		$result = $this->callApi('DELETE', $path, $userread['apikey']);
+		$this->assertEquals(403, $result['code'], 'Delete by a user without the permission to upload into the ECM must be refused: '.var_export($result, true));
+		$this->assertTrue(dol_is_file($conf->ecm->dir_output.'/'.$reldir.'/ecmfile.txt'), 'The file must not be deleted');
+
+		$userupload = $this->createRestrictedUser(array(array('ecm', 'read'), array('ecm', 'upload')));
+		$result = $this->callApi('DELETE', $path, $userupload['apikey']);
+		$this->assertEquals(200, $result['code'], 'Delete by a user with the permission to upload into the ECM must work: '.var_export($result, true));
+		$this->assertFalse(dol_is_file($conf->ecm->dir_output.'/'.$reldir.'/ecmfile.txt'), 'The file must be deleted');
+	}
+
+	/**
 	 * Bad values of parameters must return an error 4xx: an unknown encoding wrote an empty file, a task not found returned 500
 	 *
 	 * @return void
