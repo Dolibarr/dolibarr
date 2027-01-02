@@ -422,7 +422,11 @@ if (!empty($object->element_for_permission)) {
 // Test on permission can be done on a given selected feature only
 
 // Security check (do not stop here, get only result to show message later)
-$resultcheck = restrictedArea($user, $features, 0, '', '', 'fk_soc', 'rowid', 0, 1);
+if ($features) {
+	$resultcheck = restrictedArea($user, $features, 0, '', '', 'fk_soc', 'rowid', 0, 1);
+} else {
+	$resultcheck = 1;	// No object type selected yet, so there is no data to protect
+}
 
 // Internal users that can't read all thirdparties: keep only the objects of the thirdparties they are sales representative of
 $sqlrestrictsoc = '';
@@ -699,10 +703,19 @@ if (count($sanitized_search_groupby)) {
 //var_dump($arrayofvaluesforgroupby);exit;
 
 
+// If the user is not allowed to read the selected type of object, we show only the error, without running any request on data
 if (!$resultcheck) {
 	print '<div class="error">';
 	print $langs->trans("NotEnoughPermissions");
 	print '</div>';
+
+	if (!defined('USE_CUSTOM_REPORT_AS_INCLUDE')) {
+		llxFooter();
+		$db->close();
+		exit;
+	}
+
+	return;		// When included into another page, the parent page ends the page
 }
 
 
