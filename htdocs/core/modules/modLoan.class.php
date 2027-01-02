@@ -111,6 +111,27 @@ class modLoan extends DolibarrModules
 		// Boxes
 		$this->boxes = array();
 
+		// Cronjobs
+		$arraydate = dol_getdate(dol_now());
+		$datestart = dol_mktime(4, 0, 0, $arraydate['mon'], $arraydate['mday'], $arraydate['year']);
+		$this->cronjobs = array(
+			0 => array(
+				'label' => 'LoanCreatePaymentsOfDueTerms:loan',
+				'jobtype' => 'method',
+				'class' => 'loan/class/loanschedule.class.php',
+				'objectname' => 'LoanSchedule',
+				'method' => 'createPaymentsOfDueTerms',
+				'parameters' => '30',
+				'comment' => 'LoanCreatePaymentsOfDueTermsComment',
+				'frequency' => 1,
+				'unitfrequency' => 3600 * 24,
+				'priority' => 50,
+				'status' => 0,
+				'test' => 'isModEnabled("loan")',
+				'datestart' => $datestart
+			),
+		);
+
 		// Permissions
 		$this->rights = array();
 		$this->rights_class = 'loan';
