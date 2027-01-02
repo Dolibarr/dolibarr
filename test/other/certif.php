@@ -30,7 +30,8 @@
  *
  * The parameter blockedlog or blockedlogcert, placed after the action name, is provided
  * only for the actions working on the unalterable log (see action help for the list).
- * It is mandatory for them and has no default value.
+ * It is optional: when not provided, the active module is used (blockedlogcert if enabled,
+ * else blockedlog).
  *
  * Actions test0 to test7 are the steps of test/other/plan.md. Each one is
  * a chaining of unit actions that can also be run alone.
@@ -121,17 +122,27 @@ function getparam($params, $key, $default = '')
 /**
  * Return the name of the unalterable log module to work on ('blockedlog' or 'blockedlogcert'),
  * from the command line parameter placed after the action name (or the param module=).
- * There is no default value: the module must be provided explicitly.
+ * If not provided, the active module is used (blockedlogcert if enabled, else blockedlog).
  *
  * @param array<string,string>	$params		Command line parameters
- * @return string							Module name or empty string if not provided or invalid
+ * @return string							Module name or empty string if invalid or no module enabled
  */
 function getBlockedLogModule($params)
 {
 	$module = getparam($params, 'module');
+	if ($module == '') {
+		// No module provided: default to the active module (blockedlogcert if enabled, else blockedlog)
+		if (isModEnabled('blockedlogcert')) {
+			$module = 'blockedlogcert';
+		} elseif (isModEnabled('blockedlog')) {
+			$module = 'blockedlog';
+		} else {
+			output("Error: no unalterable log module (blockedlog or blockedlogcert) is enabled.");
+			return '';
+		}
+	}
 	if ($module != 'blockedlog' && $module != 'blockedlogcert') {
-		output("Error: the module to work on must be provided explicitly, with the parameter");
-		output("blockedlog or blockedlogcert placed after the action name (or with the param module=blockedlog|blockedlogcert).");
+		output("Error: invalid module '".$module."'. Expected blockedlog or blockedlogcert.");
 		return '';
 	}
 	return $module;
@@ -666,19 +677,18 @@ function action_help($params)
 	output("Usage: php test/other/certif.php --help");
 	output("");
 	output("The parameter blockedlog or blockedlogcert, placed after the action name, is provided only");
-	output("for the actions working on the unalterable log. It is mandatory for them (no default):");
-	output("purge_data, purge_log, forceyear_log, resetmodule, resetregistration, checksignature, checkcashcontrol,");
-	output("exportarchive, controlarchive, test1. The composite actions test0 to testall need it too.");
+	output("for the actions working on the unalterable log. It is optional: when not provided,");
+	output("the active module is used (blockedlogcert if enabled, else blockedlog).");
 	output("");
 	output("Status:");
 	output("  status                Show the current status of the environment (date, modules, log, cash controls).");
 	output("");
 	output("Environment preparation - database:");
+	output("  genfilelist           Regenerate the file footprint list (dev/build/generate_filelist_xml.php release=auto).");
 	output("  reloaddemo            Reload the demo database. Params: dump=, db=, port=, login=, pass=, resetdocumentdir=0 (default)");
 	output("  reloaddemo24          Reload the demo database of v24. Params: db=, port=, login=, pass=, resetdocumentdir=0 (default)");
 	output("  savedemo              Save the current database into a dump. Params: dump=, db=, port=, login=, pass=");
 	output("  purge_data            Delete all data created after a date. Params: date=YYYY-MM-DD");
-	output("  genfilelist           Regenerate the file footprint list (dev/build/generate_filelist_xml.php release=auto).");
 	output("");
 	output("Environment preparation - immutable logs:");
 	output("  purge_log             Delete all records of the unalterable log and its end of chain flag file.");
@@ -701,7 +711,7 @@ function action_help($params)
 	output("                        source=takepos|backoffice (default takepos), terminal= (default 1),");
 	output("                        shortpay= (default 0, amount missing from the payment), socid= (optional)");
 	output("                        The action fails if a cash control is closed for the period.");
-	output("  addpayment            Add a payment on an existing invoice. Params: invoiceid=, payment=cash|cheque|card,");
+	output("  createpayment         Add a payment on an existing invoice. Params: invoiceid=, payment=cash|cheque|card,");
 	output("                        amount= (default = remain to pay)");
 	output("  deletepayment         Reopen the invoice and delete a payment. Params: invoiceid=, paymentid=");
 	output("  printticket           Generate the ticket of an invoice into a file for manual check. Params: invoiceid=");
@@ -946,7 +956,6 @@ function action_purge_data($params)
 
 /**
  * Action: purge_log - Delete all records of the unalterable log
- * The module worked on is the one of the parameter blockedlog or blockedlogcert, placed after the action name
  *
  * @param array<string,string> $params Command line parameters
  * @return int
@@ -1019,7 +1028,6 @@ function cleanEndOfChainFlag($lockfile)
 
 /**
  * Action: forceyear_log - Force the dates of the unalterable log records onto a given year
- * The module worked on is the one of the parameter blockedlog or blockedlogcert, placed after the action name
  *
  * @param array<string,string> $params Command line parameters
  * @return int
@@ -1070,7 +1078,6 @@ function forceYearBlockedLogTable($table, $label, $params)
 
 /**
  * Action: resetmodule - Disable the unalterable log module
- * The module worked on is the one of the parameter blockedlog or blockedlogcert, placed after the action name
  *
  * @param array<string,string> $params Command line parameters
  * @return int
@@ -1315,12 +1322,12 @@ function action_createsale($params)
 }
 
 /**
- * Action: addpayment - Add a payment on an existing invoice
+ * Action: createpayment - Add a payment on an existing invoice
  *
  * @param array<string,string> $params Command line parameters
  * @return int
  */
-function action_addpayment($params)
+function action_createpayment($params)
 {
 	global $db, $user;
 
@@ -2064,7 +2071,7 @@ function action_checkcashcontrol($params)
 
 	$nbko = 0;
 	$period = $cashcontrol->getPeriodStartAndEnd();
-	output("Cash control id=".$cashcontrol->id." period=".dol_print_date($period[0], 'day', 'gmt')." -> ".dol_print_date($period[1], 'dayhour', 'gmt')." UTC");
+	output("Cash control id=".$cashcontrol->id." period=".dol_print_date($period[0], 'dayhour', 'gmt')." -> ".dol_print_date($period[1], 'dayhour', 'gmt')." UTC");
 	output("Status: ".($cashcontrol->status ? "closed" : "draft"));
 	output("Amounts into the fence: cash=".price($cashcontrol->cash)." card=".price($cashcontrol->card)." cheque=".price($cashcontrol->cheque));
 	if (property_exists($cashcontrol, 'cash_lifetime')) {
@@ -2668,7 +2675,7 @@ function action_test5($params)
 	$newparams = $params;
 	$newparams['invoiceid'] = (string) $invoiceid;
 	$newparams['payment'] = 'cash';
-	$nbko += action_addpayment($newparams);
+	$nbko += action_createpayment($newparams);
 
 	// Check the log
 	$nbko += action_checksignature($params);
@@ -2951,7 +2958,7 @@ for ($i = 1, $nbofargs = count($argv); $i < $nbofargs; $i++) {
 
 // Print header. For business operations, we also show the unalterable log module currently enabled.
 $headermodule = '';
-if (in_array($action, array('createsale', 'addpayment', 'deletepayment', 'printticket', 'sendticket', 'createcreditnote', 'creatediscount', 'consumediscount', 'createcashcontrol', 'closecashcontrol'))) {
+if (in_array($action, array('createsale', 'createpayment', 'deletepayment', 'printticket', 'sendticket', 'createcreditnote', 'creatediscount', 'consumediscount', 'createcashcontrol', 'closecashcontrol'))) {
 	$arrayofenabledlogmodule = array();
 	if (isModEnabled('blockedlog')) {
 		$arrayofenabledlogmodule[] = 'blockedlog';
@@ -2994,7 +3001,7 @@ $handlers = array(
 	'resetcountry' => 'action_resetcountry',
 	'genfilelist' => 'action_genfilelist',
 	'createsale' => 'action_createsale',
-	'addpayment' => 'action_addpayment',
+	'createpayment' => 'action_createpayment',
 	'deletepayment' => 'action_deletepayment',
 	'printticket' => 'action_printticket',
 	'sendticket' => 'action_sendticket',

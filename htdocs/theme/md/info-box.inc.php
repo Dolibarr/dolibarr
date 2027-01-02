@@ -317,6 +317,7 @@ a.info-box-text-a i.fa.fa-exclamation-triangle, span.badge i.fa.fa-exclamation-t
 }
 .opened-dash-board-wrap .info-box .info-box-icon {
 	font-size: 2em;
+	height: 100%;	/* Thumb height may be fractional (stretched by the grid): a fixed height may let a 1px gap under the icon */
 }
 .opened-dash-board-wrap .info-box-sm .info-box-icon {
 	line-height: 80px;

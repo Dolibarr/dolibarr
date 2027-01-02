@@ -1424,8 +1424,14 @@ class FormOther
 	    	    	handle: \'.boxhandle\',
 	    	    	revert: \'invalid\',
 	       			items: \'.boxdraggable\',
+	       			placeholder: \'divboxtable boxdraggableplaceholder\',
+	       			forcePlaceholderSize: true,
 					containment: \'document\',
 	        		connectWith: \'#boxhalfleft, #boxhalfright\',
+	        		start: function(event, ui) {
+	        			/* Draw the target zone with the size of the visible table, without the blank space under it */
+	        			jQuery(\'<div class="boxdraggabletarget"></div>\').outerHeight(ui.item.children(\'table\').outerHeight()).appendTo(ui.placeholder);
+	        		},
 	        		stop: function(event, ui) {
 		        		console.log("We moved box so we call updateBoxOrder with ajax actions");
 	        			updateBoxOrder(1);  /* 1 to avoid message after a move */

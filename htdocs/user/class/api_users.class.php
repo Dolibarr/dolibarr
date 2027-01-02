@@ -565,6 +565,8 @@ class Users extends DolibarrApi
 		$canEditAllFields = (!empty(DolibarrApiAccess::$user->admin) || DolibarrApiAccess::$user->hasRight('user', 'user', 'creer') || DolibarrApiAccess::$user->hasRight('user', 'user', 'write'));
 		$selfRestrictedFields = array('login', 'status', 'statut', 'socid', 'contact_id', 'fk_member', 'fk_user', 'fk_user_expense_validator', 'fk_user_holiday_validator', 'datestartvalidity', 'dateendvalidity', 'employee', 'salary', 'salaryextra', 'thm', 'tjm');
 
+		$this->useraccount->oldcopy = clone $this->useraccount; // @phan-suppress-current-line PhanTypeMismatchProperty
+
 		foreach ($request_data as $field => $value) {
 			// Sending back an unchanged value is allowed
 			if ($isSelfUpdate && !$canEditAllFields && in_array($field, $selfRestrictedFields, true)) {
@@ -729,6 +731,11 @@ class Users extends DolibarrApi
 
 		if (!DolibarrApi::_checkAccessToResource('user', $this->useraccount->id, 'user')) {
 			throw new RestException(403, 'Access on this object not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
+		// A non-admin user cannot modify the password of an admin user
+		if (!empty($this->useraccount->admin) && empty(DolibarrApiAccess::$user->admin) && $id != DolibarrApiAccess::$user->id) {
+			throw new RestException(403, 'Password change of an admin user not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
 		$newpassword = $this->useraccount->setPassword($this->useraccount, '');	// This will generate a new password
@@ -1193,7 +1200,8 @@ class Users extends DolibarrApi
 			throw new RestException(403, 'Only superadmin users can delete superadmin users');
 		}
 
-		$this->useraccount->oldcopy = clone $this->useraccount; // @phan-suppress-current-line PhanTypeMismatchProperty
+		// @phan-suppress-next-line PhanTypeMismatchProperty
+		$this->useraccount->oldcopy = clone $this->useraccount;
 
 		// User::delete() returns -1 on error, which is truthy, so test the sign
 		if ($this->useraccount->delete(DolibarrApiAccess::$user) <= 0) {
