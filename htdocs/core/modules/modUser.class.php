@@ -4,6 +4,7 @@
  * Copyright (C) 2005-2024	Regis Houssin			<regis.houssin@inodbox.com>
  * Copyright (C) 2026       Frédéric France         <frederic.france@free.fr>
  * Copyright (C) 2026		MDW						<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2026		Jose Martinez			<jose.martinez@pichinov.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -194,6 +195,20 @@ class modUser extends DolibarrModules
 		$this->rights[$r][self::KEY_DEFAULT] = 0;
 		$this->rights[$r][self::KEY_FIRST_LEVEL] = 'user';
 		$this->rights[$r][self::KEY_SECOND_LEVEL] = 'export';
+
+		$r++;
+		$this->rights[$r][self::KEY_ID] = 361;
+		$this->rights[$r][self::KEY_LABEL] = 'Modify public email templates of other users';
+		$this->rights[$r][self::KEY_DEFAULT] = 0;
+		$this->rights[$r][self::KEY_FIRST_LEVEL] = 'emailtemplate';
+		$this->rights[$r][self::KEY_SECOND_LEVEL] = 'writeall';
+
+		$r++;
+		$this->rights[$r][self::KEY_ID] = 362;
+		$this->rights[$r][self::KEY_LABEL] = 'Delete public email templates of other users';
+		$this->rights[$r][self::KEY_DEFAULT] = 0;
+		$this->rights[$r][self::KEY_FIRST_LEVEL] = 'emailtemplate';
+		$this->rights[$r][self::KEY_SECOND_LEVEL] = 'deleteall';
 
 
 		// Menus
