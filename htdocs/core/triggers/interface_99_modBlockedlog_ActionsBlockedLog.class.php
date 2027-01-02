@@ -65,6 +65,10 @@ class InterfaceActionsBlockedLog extends DolibarrTriggers
 			return 0; // Module not active, we do nothing
 		}
 
+		if ($action === 'BLOCKEDLOG_CREATE') {
+			return 0; // Trigger sent by BlockedLog::create() for other modules, nothing to do here (avoid any loop)
+		}
+
 		if ($action === 'CASHCONTROL_DELETE') {
 			// Test is status of cashcontrol is closed
 			include_once DOL_DOCUMENT_ROOT.'/compta/cashcontrol/class/cashcontrol.class.php';
