@@ -1787,6 +1787,7 @@ class EmailCollector extends CommonObject
 
 		$nbemailprocessed = 0;
 		$nbemailok = 0;
+		$nbemailforlimit = 0;	// Nb of emails processed with success that count for the limit maxemailpercollect
 		$nbactiondone = 0;
 		$charset = ($this->hostcharset ? $this->hostcharset : "UTF-8");
 		$arrayofemail = array();
@@ -2141,6 +2142,7 @@ class EmailCollector extends CommonObject
 				$nbactiondoneforemail = 0;
 				$errorforemail = 0;
 				$errorforactions = 0;
+				$eventalreadyrecorded = false;	// True if the event of this email was already recorded by a previous collect
 				$filessavedforemail = array();	// Files written on disk by recordjoinpiece for this email, deleted if its transaction is rolled back
 				$thirdpartyfoundby = '';
 				$contactfoundby = '';
@@ -3201,6 +3203,7 @@ class EmailCollector extends CommonObject
 							$actioncomm = new ActionComm($this->db);
 
 							$alreadycreated = $actioncomm->fetch(0, '', '', $msgid);
+							$eventalreadyrecorded = ($alreadycreated > 0);
 							if ($alreadycreated == 0) {
 								$operationslog .= '<br>We did not find existing actioncomm with msgid='.$msgid;
 
@@ -4084,9 +4087,15 @@ class EmailCollector extends CommonObject
 					$nbactiondone += $nbactiondoneforemail;
 					$nbemailok++;
 
+					// The IMAP search works by day, so emails already recorded are found again at each collect. They must not count for the limit,
+					// or datelastok never moves forward when one day has more emails than the limit. With PHP-IMAP, the limit is also applied on the search.
+					if (!$eventalreadyrecorded || getDolGlobalString('MAIN_IMAP_USE_PHPIMAP')) {
+						$nbemailforlimit++;
+					}
+
 					// Stop the loop to process email if we reach maximum collected per collect
-					if ($this->maxemailpercollect > 0 && $nbemailok >= $this->maxemailpercollect) {
-						dol_syslog("EmailCollect::doCollectOneCollector We reach maximum of ".$nbemailok." collected with success, so we stop this collector now.");
+					if ($this->maxemailpercollect > 0 && $nbemailforlimit >= $this->maxemailpercollect) {
+						dol_syslog("EmailCollect::doCollectOneCollector We reach maximum of ".$nbemailforlimit." collected with success, so we stop this collector now.");
 						$datelastok = strtotime($headers['Date']); // Set datetime
 						break;
 					}
