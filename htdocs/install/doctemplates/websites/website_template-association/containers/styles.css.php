@@ -11794,9 +11794,18 @@ body.offcanvas-menu:before {
   padding-left: 15px !important;
 }
 .bodywebsite .sticky-wrapper {
-  position: absolute;
+  position: relative;	/* Not absolute, so the menu does not cover the top of the page */
   z-index: 100;
   width: 100%;
+  height: auto !important;	/* The height set by jquery.sticky.js may be wrong if computed before the end of load of CSS */
+}
+.bodywebsite .sticky-wrapper.is-sticky {
+  height: 63px !important;	/* Keep the place of the menu when it becomes fixed */
+}
+@media (max-width: 1199.98px) {
+  .bodywebsite .sticky-wrapper.is-sticky {
+    height: 51px !important;
+  }
 }
 .bodywebsite .sticky-wrapper .site-navbar {
   -webkit-transition: 0.3s all ease;
@@ -11889,6 +11898,10 @@ body.offcanvas-menu:before {
   width: 100%;
   background: var(--main-color);
   font-family: "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+}
+
+.bodywebsite .slogan p {
+  margin: 0 0 1rem !important;	/* Same margin into the website editor and on the public site */
 }
 
 .bodywebsite .slogan h1{

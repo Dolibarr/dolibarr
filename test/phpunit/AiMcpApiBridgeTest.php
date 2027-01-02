@@ -309,4 +309,52 @@ class AiMcpApiBridgeTest extends CommonClassTest
 		$this->assertNotEmpty($fakeDb->queries);
 		$this->assertStringContainsString("name_alias = 'Anthropic'", $fakeDb->queries[0]);
 	}
+
+	/**
+	 * Call the private default-projection helper.
+	 *
+	 * @param  array<string, mixed> $args Tool arguments
+	 * @param  array<string, mixed> $meta Whitelist entry of the method
+	 * @return array<string, mixed>       Arguments after defaulting
+	 */
+	private function applyDefaultProperties($args, $meta)
+	{
+		global $db, $conf, $user;
+
+		$bridge = new ToolApiBridge($db, $user, $conf);
+
+		$method = new ReflectionMethod('ToolApiBridge', 'applyDefaultProperties');
+		if (PHP_VERSION_ID < 80100) {
+			$method->setAccessible(true);
+		}
+
+		return $method->invoke($bridge, $args, $meta);
+	}
+
+	/**
+	 * An explicit withLines=true must survive the compact default projection
+	 * of a list tool, while withLines=false, an omitted withLines and an
+	 * explicit properties choice keep the projection unchanged.
+	 *
+	 * @return void
+	 */
+	public function testExplicitWithLinesKeepsLinesInDefaultProperties()
+	{
+		$meta = array('default_properties' => 'id,ref,total_ht,total_tva,total_ttc');
+
+		$result = $this->applyDefaultProperties(array('withLines' => true), $meta);
+		$this->assertSame('id,ref,total_ht,total_tva,total_ttc,lines', $result['properties']);
+
+		$result = $this->applyDefaultProperties(array('withLines' => 'true'), $meta);
+		$this->assertSame('id,ref,total_ht,total_tva,total_ttc,lines', $result['properties']);
+
+		$result = $this->applyDefaultProperties(array('withLines' => false), $meta);
+		$this->assertSame('id,ref,total_ht,total_tva,total_ttc', $result['properties']);
+
+		$result = $this->applyDefaultProperties(array(), $meta);
+		$this->assertSame('id,ref,total_ht,total_tva,total_ttc', $result['properties']);
+
+		$result = $this->applyDefaultProperties(array('withLines' => true, 'properties' => 'ref'), $meta);
+		$this->assertSame('ref', $result['properties']);
+	}
 }
