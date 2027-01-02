@@ -264,153 +264,215 @@ if ($action == 'dispatch' && $permissiontoreceive) {
 	$pos = 0;
 	$comment = (string) GETPOST('comment', 'alpha');
 
-	foreach ($_POST as $key => $value) {
-		// without batch module enabled
-		$reg = array();
-		if (preg_match('/^product_([0-9]+)_([0-9]+)$/i', $key, $reg)) {
-			$pos++;
-
-			// $numline=$reg[2] + 1; // line of product
-			$numline = $pos;
-			$prod = "product_".$reg[1].'_'.$reg[2];
-			$qty = "qty_".$reg[1].'_'.$reg[2];
-			$ent = "entrepot_".$reg[1].'_'.$reg[2];
-			if (empty(GETPOST($ent))) {
-				$ent = $fk_default_warehouse;
-			}
-			$pu = "pu_".$reg[1].'_'.$reg[2]; // This is unit price including discount
-			$fk_commandefourndet = "fk_commandefourndet_".$reg[1].'_'.$reg[2];
-
-			if (getDolGlobalString('SUPPLIER_ORDER_CAN_UPDATE_BUYINGPRICE_DURING_RECEIPT')) {
-				if (!isModEnabled("multicurrency") && empty($conf->dynamicprices->enabled)) {
-					$dto = GETPOSTINT("dto_".$reg[1].'_'.$reg[2]);
-					if (!empty($dto)) {
-						$unit_price = price2num((float) GETPOST("pu_".$reg[1]) * (100 - $dto) / 100, 'MU');
-					}
-					$saveprice = "saveprice_".$reg[1].'_'.$reg[2];
+	if (!getDolGlobalString('SUPPLIER_ORDER_ALLOW_OVER_DISPATCH')) {
+		$qtyToDispatchByLine = array();
+		foreach ($_POST as $key => $value) {
+			$reg = array();
+			if (preg_match('/^product_([0-9]+)_([0-9]+)$/i', $key, $reg)) {
+				$qtytomove = GETPOSTFLOAT('qty_'.$reg[1].'_'.$reg[2]);
+				$fk_det = GETPOSTINT('fk_commandefourndet_'.$reg[1].'_'.$reg[2]);
+				if ($qtytomove > 0 && $fk_det > 0) {
+					$qtyToDispatchByLine[$fk_det] = (isset($qtyToDispatchByLine[$fk_det]) ? $qtyToDispatchByLine[$fk_det] : 0.0) + $qtytomove;
+				}
+			} elseif (preg_match('/^product_batch_([0-9]+)_([0-9]+)$/i', $key, $reg)) {
+				$qtytomove = GETPOSTFLOAT('qty_'.$reg[1].'_'.$reg[2]);
+				$fk_det = GETPOSTINT('fk_commandefourndet_'.$reg[1].'_'.$reg[2]);
+				if ($qtytomove > 0 && $fk_det > 0) {
+					$qtyToDispatchByLine[$fk_det] = (isset($qtyToDispatchByLine[$fk_det]) ? $qtyToDispatchByLine[$fk_det] : 0.0) + $qtytomove;
 				}
 			}
+		}
 
-			// We ask to move a qty
-			$qtytomove = GETPOSTFLOAT($qty);
-			$puformove = GETPOSTFLOAT($pu);
-			if ($qtytomove != 0) {
-				if (!(GETPOSTINT($ent) > 0)) {
-					dol_syslog('No dispatch for line '.$key.' as no warehouse was chosen.');
-					$text = $langs->transnoentities('Warehouse').', '.$langs->transnoentities('Line').' '.($numline);
-					setEventMessages($langs->trans('ErrorFieldRequired', $text), null, 'errors');
-					$error++;
+		if (!empty($qtyToDispatchByLine)) {
+			$alreadyDispatchedByLine = array();
+			$sqlcheck = "SELECT fk_elementdet, SUM(qty) as qty";
+			$sqlcheck .= " FROM ".MAIN_DB_PREFIX."receptiondet_batch";
+			$sqlcheck .= " WHERE fk_element = ".((int) $object->id);
+			$sqlcheck .= " GROUP BY fk_elementdet";
+			$rescheck = $db->query($sqlcheck);
+			if ($rescheck) {
+				while ($objcheck = $db->fetch_object($rescheck)) {
+					$alreadyDispatchedByLine[$objcheck->fk_elementdet] = (float) $objcheck->qty;
 				}
+				$db->free($rescheck);
+			} else {
+				$error++;
+				setEventMessages($db->lasterror(), null, 'errors');
+			}
 
-				if (!$error) {
-					$result = $object->dispatchProduct($user, GETPOSTINT($prod), $qtytomove, GETPOSTINT($ent), $puformove, GETPOST('comment'), '', '', '', GETPOSTINT($fk_commandefourndet), $notrigger);
-					if ($result < 0) {
-						setEventMessages($object->error, $object->errors, 'errors');
-						$error++;
-					}
-
-					if (!$error && getDolGlobalString('SUPPLIER_ORDER_CAN_UPDATE_BUYINGPRICE_DURING_RECEIPT')) {
-						if (!isModEnabled("multicurrency") && empty($conf->dynamicprices->enabled)) {
-							$dto = price2num(GETPOST("dto_".$reg[1].'_'.$reg[2]), '');
-							if (empty($dto)) {
-								$dto = 0;
-							}
-
-							//update supplier price
-							if (GETPOSTISSET($saveprice)) {
-								// TODO Use class
-								$sql = "UPDATE ".MAIN_DB_PREFIX."product_fournisseur_price";
-								$sql .= " SET unitprice='".price2num(GETPOST($pu), 'MU')."'";
-								$sql .= ", price=".price2num(GETPOST($pu), 'MU')."*quantity";
-								$sql .= ", remise_percent = ".((float) $dto);
-								$sql .= " WHERE fk_soc=".((int) $object->socid);
-								$sql .= " AND fk_product=".(GETPOSTINT($prod));
-
-								$resql = $db->query($sql);
-							}
+			if (!$error) {
+				$orderLinesById = array();
+				foreach ($object->lines as $orderline) {
+					$orderLinesById[$orderline->id] = $orderline;
+				}
+				foreach ($qtyToDispatchByLine as $fk_det => $sumQty) {
+					if (isset($orderLinesById[$fk_det])) {
+						$orderedQty = (float) $orderLinesById[$fk_det]->qty;
+						$alreadyQty = isset($alreadyDispatchedByLine[$fk_det]) ? $alreadyDispatchedByLine[$fk_det] : 0.0;
+						$remainQty = (float) price2num($orderedQty - $alreadyQty, 5);
+						if ($remainQty < 0) {
+							$remainQty = 0.0;
+						}
+						if ((float) price2num($sumQty, 5) > $remainQty) {
+							$prodLabel = !empty($orderLinesById[$fk_det]->product_ref) ? $orderLinesById[$fk_det]->product_ref : (!empty($orderLinesById[$fk_det]->ref) ? $orderLinesById[$fk_det]->ref : '#'.$fk_det);
+							setEventMessages($langs->trans('ErrorQtyDispatchedExceedsQtyOrdered', price2num($sumQty, 5), $remainQty, $prodLabel), null, 'errors');
+							$error++;
 						}
 					}
 				}
 			}
 		}
-		// with batch module enabled
-		if (preg_match('/^product_batch_([0-9]+)_([0-9]+)$/i', $key, $reg)) {
-			$pos++;
+	}
 
-			// eat-by date dispatch
-			// $numline=$reg[2] + 1; // line of product
-			$numline = $pos;
-			$prod = 'product_batch_'.$reg[1].'_'.$reg[2];
-			$qty = 'qty_'.$reg[1].'_'.$reg[2];
-			$ent = 'entrepot_'.$reg[1].'_'.$reg[2];
-			$pu = 'pu_'.$reg[1].'_'.$reg[2];
-			$fk_commandefourndet = 'fk_commandefourndet_'.$reg[1].'_'.$reg[2];
-			$lot = 'lot_number_'.$reg[1].'_'.$reg[2];
-			$dDLUO = dol_mktime(12, 0, 0, GETPOSTINT('dluo_'.$reg[1].'_'.$reg[2].'month'), GETPOSTINT('dluo_'.$reg[1].'_'.$reg[2].'day'), GETPOSTINT('dluo_'.$reg[1].'_'.$reg[2].'year'));
-			$dDLC = dol_mktime(12, 0, 0, GETPOSTINT('dlc_'.$reg[1].'_'.$reg[2].'month'), GETPOSTINT('dlc_'.$reg[1].'_'.$reg[2].'day'), GETPOSTINT('dlc_'.$reg[1].'_'.$reg[2].'year'));
+	if (!$error) {
+		foreach ($_POST as $key => $value) {
+			// without batch module enabled
+			$reg = array();
+			if (preg_match('/^product_([0-9]+)_([0-9]+)$/i', $key, $reg)) {
+				$pos++;
 
-			$fk_commandefourndet = 'fk_commandefourndet_'.$reg[1].'_'.$reg[2];
+				// $numline=$reg[2] + 1; // line of product
+				$numline = $pos;
+				$prod = "product_".$reg[1].'_'.$reg[2];
+				$qty = "qty_".$reg[1].'_'.$reg[2];
+				$ent = "entrepot_".$reg[1].'_'.$reg[2];
+				if (empty(GETPOST($ent))) {
+					$ent = $fk_default_warehouse;
+				}
+				$pu = "pu_".$reg[1].'_'.$reg[2]; // This is unit price including discount
+				$fk_commandefourndet = "fk_commandefourndet_".$reg[1].'_'.$reg[2];
 
-			if (getDolGlobalString('SUPPLIER_ORDER_CAN_UPDATE_BUYINGPRICE_DURING_RECEIPT')) {
-				if (!isModEnabled("multicurrency") && empty($conf->dynamicprices->enabled)) {
-					$dto = GETPOSTFLOAT("dto_".$reg[1].'_'.$reg[2]);
-					if (!empty($dto)) {
-						$unit_price = price2num((float) GETPOST("pu_".$reg[1]) * (100 - $dto) / 100, 'MU');
+				if (getDolGlobalString('SUPPLIER_ORDER_CAN_UPDATE_BUYINGPRICE_DURING_RECEIPT')) {
+					if (!isModEnabled("multicurrency") && empty($conf->dynamicprices->enabled)) {
+						$dto = GETPOSTINT("dto_".$reg[1].'_'.$reg[2]);
+						if (!empty($dto)) {
+							$unit_price = price2num((float) GETPOST("pu_".$reg[1]) * (100 - $dto) / 100, 'MU');
+						}
+						$saveprice = "saveprice_".$reg[1].'_'.$reg[2];
 					}
-					$saveprice = "saveprice_".$reg[1].'_'.$reg[2];
+				}
+
+				// We ask to move a qty
+				$qtytomove = GETPOSTFLOAT($qty);
+				$puformove = GETPOSTFLOAT($pu);
+				if ($qtytomove != 0) {
+					if (!(GETPOSTINT($ent) > 0)) {
+						dol_syslog('No dispatch for line '.$key.' as no warehouse was chosen.');
+						$text = $langs->transnoentities('Warehouse').', '.$langs->transnoentities('Line').' '.($numline);
+						setEventMessages($langs->trans('ErrorFieldRequired', $text), null, 'errors');
+						$error++;
+					}
+
+					if (!$error) {
+						$result = $object->dispatchProduct($user, GETPOSTINT($prod), $qtytomove, GETPOSTINT($ent), $puformove, GETPOST('comment'), '', '', '', GETPOSTINT($fk_commandefourndet), $notrigger);
+						if ($result < 0) {
+							setEventMessages($object->error, $object->errors, 'errors');
+							$error++;
+						}
+
+						if (!$error && getDolGlobalString('SUPPLIER_ORDER_CAN_UPDATE_BUYINGPRICE_DURING_RECEIPT')) {
+							if (!isModEnabled("multicurrency") && empty($conf->dynamicprices->enabled)) {
+								$dto = price2num(GETPOST("dto_".$reg[1].'_'.$reg[2]), '');
+								if (empty($dto)) {
+									$dto = 0;
+								}
+
+								//update supplier price
+								if (GETPOSTISSET($saveprice)) {
+									// TODO Use class
+									$sql = "UPDATE ".MAIN_DB_PREFIX."product_fournisseur_price";
+									$sql .= " SET unitprice='".price2num(GETPOST($pu), 'MU')."'";
+									$sql .= ", price=".price2num(GETPOST($pu), 'MU')."*quantity";
+									$sql .= ", remise_percent = ".((float) $dto);
+									$sql .= " WHERE fk_soc=".((int) $object->socid);
+									$sql .= " AND fk_product=".(GETPOSTINT($prod));
+
+									$resql = $db->query($sql);
+								}
+							}
+						}
+					}
 				}
 			}
+			// with batch module enabled
+			if (preg_match('/^product_batch_([0-9]+)_([0-9]+)$/i', $key, $reg)) {
+				$pos++;
 
-			// We ask to move a qty
-			$qtytomove = GETPOSTFLOAT($qty);
-			$puformove = GETPOSTFLOAT($pu);
-			if ($qtytomove > 0) {
-				$productId = GETPOSTINT($prod);
+				// eat-by date dispatch
+				// $numline=$reg[2] + 1; // line of product
+				$numline = $pos;
+				$prod = 'product_batch_'.$reg[1].'_'.$reg[2];
+				$qty = 'qty_'.$reg[1].'_'.$reg[2];
+				$ent = 'entrepot_'.$reg[1].'_'.$reg[2];
+				$pu = 'pu_'.$reg[1].'_'.$reg[2];
+				$fk_commandefourndet = 'fk_commandefourndet_'.$reg[1].'_'.$reg[2];
+				$lot = 'lot_number_'.$reg[1].'_'.$reg[2];
+				$dDLUO = dol_mktime(12, 0, 0, GETPOSTINT('dluo_'.$reg[1].'_'.$reg[2].'month'), GETPOSTINT('dluo_'.$reg[1].'_'.$reg[2].'day'), GETPOSTINT('dluo_'.$reg[1].'_'.$reg[2].'year'));
+				$dDLC = dol_mktime(12, 0, 0, GETPOSTINT('dlc_'.$reg[1].'_'.$reg[2].'month'), GETPOSTINT('dlc_'.$reg[1].'_'.$reg[2].'day'), GETPOSTINT('dlc_'.$reg[1].'_'.$reg[2].'year'));
 
-				if (!(GETPOSTINT($ent) > 0)) {
-					dol_syslog('No dispatch for line '.$key.' as no warehouse was chosen.');
-					$text = $langs->transnoentities('Warehouse').', '.$langs->transnoentities('Line').' '.($numline).'-'.((int) $reg[1] + 1);
-					setEventMessages($langs->trans('ErrorFieldRequired', $text), null, 'errors');
-					$error++;
+				$fk_commandefourndet = 'fk_commandefourndet_'.$reg[1].'_'.$reg[2];
+
+				if (getDolGlobalString('SUPPLIER_ORDER_CAN_UPDATE_BUYINGPRICE_DURING_RECEIPT')) {
+					if (!isModEnabled("multicurrency") && empty($conf->dynamicprices->enabled)) {
+						$dto = GETPOSTFLOAT("dto_".$reg[1].'_'.$reg[2]);
+						if (!empty($dto)) {
+							$unit_price = price2num((float) GETPOST("pu_".$reg[1]) * (100 - $dto) / 100, 'MU');
+						}
+						$saveprice = "saveprice_".$reg[1].'_'.$reg[2];
+					}
 				}
 
-				// check sell-by / eat-by date is mandatory
-				/* Not required. Mandatory is checked when we insert the lot. Once lot has been recorded and is known, user can just enter the lot/serial
-				$errorMsgArr = Productlot::checkSellOrEatByMandatoryFromProductIdAndDates($productId, $dDLC, $dDLUO);
-				if (!(GETPOST($lot, 'alpha')) || !empty($errorMsgArr)) {
+				// We ask to move a qty
+				$qtytomove = GETPOSTFLOAT($qty);
+				$puformove = GETPOSTFLOAT($pu);
+				if ($qtytomove > 0) {
+					$productId = GETPOSTINT($prod);
+
+					if (!(GETPOSTINT($ent) > 0)) {
+						dol_syslog('No dispatch for line '.$key.' as no warehouse was chosen.');
+						$text = $langs->transnoentities('Warehouse').', '.$langs->transnoentities('Line').' '.($numline).'-'.((int) $reg[1] + 1);
+						setEventMessages($langs->trans('ErrorFieldRequired', $text), null, 'errors');
+						$error++;
+					}
+
+					// check sell-by / eat-by date is mandatory
+					/* Not required. Mandatory is checked when we insert the lot. Once lot has been recorded and is known, user can just enter the lot/serial
+					$errorMsgArr = Productlot::checkSellOrEatByMandatoryFromProductIdAndDates($productId, $dDLC, $dDLUO);
+					if (!(GETPOST($lot, 'alpha')) || !empty($errorMsgArr)) {
 					dol_syslog('No dispatch for line '.$key.' as serial/eat-by/sellby date are not set');
 					$text = $langs->transnoentities('atleast1batchfield').', '.$langs->transnoentities('Line').' '.($numline).'-'.($reg[1] + 1);
 					setEventMessages($langs->trans('ErrorFieldRequired', $text), null, 'errors');
 					$error++;
-				}*/
-				if (!GETPOST($lot, 'alpha') && !$dDLUO && !$dDLC) {
-					dol_syslog('No dispatch for line '.$key.' as serial/eat-by/sellby date are not set');
-					$text = $langs->transnoentities('atleast1batchfield').', '.$langs->transnoentities('Line').' '.($numline).'-'.((int) $reg[1] + 1);
-					setEventMessages($langs->trans('ErrorFieldRequired', $text), null, 'errors');
-					$error++;
-				}
-
-				if (!$error) {
-					$result = $object->dispatchProduct($user, $productId, $qtytomove, GETPOSTINT($ent), $puformove, GETPOST('comment'), $dDLUO, $dDLC, GETPOST($lot, 'alpha'), GETPOSTINT($fk_commandefourndet), $notrigger);
-					if ($result < 0) {
-						setEventMessages($object->error, $object->errors, 'errors');
+					}*/
+					if (!GETPOST($lot, 'alpha') && !$dDLUO && !$dDLC) {
+						dol_syslog('No dispatch for line '.$key.' as serial/eat-by/sellby date are not set');
+						$text = $langs->transnoentities('atleast1batchfield').', '.$langs->transnoentities('Line').' '.($numline).'-'.((int) $reg[1] + 1);
+						setEventMessages($langs->trans('ErrorFieldRequired', $text), null, 'errors');
 						$error++;
 					}
 
-					if (!$error && getDolGlobalString('SUPPLIER_ORDER_CAN_UPDATE_BUYINGPRICE_DURING_RECEIPT')) {
-						if (!isModEnabled("multicurrency") && empty($conf->dynamicprices->enabled)) {
-							$dto = GETPOSTFLOAT("dto_".$reg[1].'_'.$reg[2]);
-							//update supplier price
-							if (GETPOSTISSET($saveprice)) {
-								// TODO Use class
-								$sql = "UPDATE ".MAIN_DB_PREFIX."product_fournisseur_price";
-								$sql .= " SET unitprice = ".price2num(GETPOST($pu), 'MU', 2);
-								$sql .= ", price = ".price2num(GETPOST($pu), 'MU', 2)." * quantity";
-								$sql .= ", remise_percent = ".price2num((empty($dto) ? 0 : $dto), 3, 2);
-								$sql .= " WHERE fk_soc = ".((int) $object->socid);
-								$sql .= " AND fk_product=".((int) $productId);
+					if (!$error) {
+						$result = $object->dispatchProduct($user, $productId, $qtytomove, GETPOSTINT($ent), $puformove, GETPOST('comment'), $dDLUO, $dDLC, GETPOST($lot, 'alpha'), GETPOSTINT($fk_commandefourndet), $notrigger);
+						if ($result < 0) {
+							setEventMessages($object->error, $object->errors, 'errors');
+							$error++;
+						}
 
-								$resql = $db->query($sql);
+						if (!$error && getDolGlobalString('SUPPLIER_ORDER_CAN_UPDATE_BUYINGPRICE_DURING_RECEIPT')) {
+							if (!isModEnabled("multicurrency") && empty($conf->dynamicprices->enabled)) {
+								$dto = GETPOSTFLOAT("dto_".$reg[1].'_'.$reg[2]);
+								//update supplier price
+								if (GETPOSTISSET($saveprice)) {
+									// TODO Use class
+									$sql = "UPDATE ".MAIN_DB_PREFIX."product_fournisseur_price";
+									$sql .= " SET unitprice = ".price2num(GETPOST($pu), 'MU', 2);
+									$sql .= ", price = ".price2num(GETPOST($pu), 'MU', 2)." * quantity";
+									$sql .= ", remise_percent = ".price2num((empty($dto) ? 0 : $dto), 3, 2);
+									$sql .= " WHERE fk_soc = ".((int) $object->socid);
+									$sql .= " AND fk_product=".((int) $productId);
+
+									$resql = $db->query($sql);
+								}
 							}
 						}
 					}
@@ -427,7 +489,7 @@ if ($action == 'dispatch' && $permissiontoreceive) {
 		}
 	}
 
-	if ($result >= 0 && !$error) {
+	if (!$error && $result >= 0) {
 		$db->commit();
 
 		setEventMessages($langs->trans("ReceptionsRecorded"), null, 'mesgs');
@@ -880,7 +942,7 @@ if ($id > 0 || !empty($ref)) {
 						print "\n";
 						print '<!-- Line to dispatch '.$suffix.' -->'."\n";
 						// hidden fields for js function
-						print '<input id="qty_ordered'.$suffix.'" type="hidden" value="'.$objp->qty.'">';
+						print '<input id="qty_ordered'.$suffix.'" type="hidden" value="'.$objp->qty.'" data-remaintodispatch="'.max(0, (float) $remaintodispatch).'">';
 						print '<input id="qty_dispatched'.$suffix.'" type="hidden" value="'.(float) $alreadydispatched.'">';
 						print '<tr class="oddeven">';
 
@@ -1058,7 +1120,22 @@ if ($id > 0 || !empty($ref)) {
 							$btnLabel = $langs->trans("Fill").' : '.$remaintodispatch;
 							print '<button class="auto-fill-qty btn-low-emphasis --btn-icon" data-rowname="qty'.$suffix.'" data-value="'.$remaintodispatch.'" title="'.dol_escape_htmltag($btnLabel).'" aria-label="'.dol_escape_htmltag($btnLabel).'" >'.img_picto($btnLabel, 'fa-arrow-right', 'aria-hidden="true"', 0, 0, 1).'</button>';
 						}
-						print '<input id="qty'.$suffix.'" name="qty'.$suffix.'" type="number" step="any" class="width75 right qtydispatchinput" value="'.(GETPOSTISSET('qty'.$suffix) ? GETPOSTFLOAT('qty'.$suffix) : (!getDolGlobalString('SUPPLIER_ORDER_DISPATCH_FORCE_QTY_INPUT_TO_ZERO') ? $remaintodispatch : 0)).'">';
+						$minattr = getDolGlobalString('SUPPLIER_ORDER_ALLOW_NEGATIVE_QTY_FOR_SUPPLIER_ORDER_RETURN') ? '' : ' min="0"';
+						$maxattr = '';
+						$stepattr = ' step="any"';
+
+						if (!getDolGlobalString('SUPPLIER_ORDER_ALLOW_OVER_DISPATCH')) {
+							if (isModEnabled('productbatch') && (int) $objp->tobatch === 2) {
+								// Unique serial number: max 1 per serial line, integer step
+								$maxperline = ($remaintodispatch > 0) ? min(1, $remaintodispatch) : 0;
+								$maxattr = ' max="'.$maxperline.'"';
+								$stepattr = ' step="1"';
+							} else {
+								$maxattr = ' max="'.max(0, (float) $remaintodispatch).'"';
+							}
+						}
+
+						print '<input id="qty'.$suffix.'" name="qty'.$suffix.'" type="number"'.$stepattr.$minattr.$maxattr.' data-tobatch="'.((int) $objp->tobatch).'" class="width75 right qtydispatchinput" value="'.(GETPOSTISSET('qty'.$suffix) ? GETPOSTFLOAT('qty'.$suffix) : (!getDolGlobalString('SUPPLIER_ORDER_DISPATCH_FORCE_QTY_INPUT_TO_ZERO') ? $remaintodispatch : 0)).'">';
 						print '<button class="resetline btn-low-emphasis --btn-icon" id="reset'.$suffix.'" title="'.dol_escape_htmltag($langs->trans("Reset")).'" >'.img_picto($langs->trans("Reset"), 'eraser', 'aria-hidden="true"', 0, 0, 1).'</button>';
 						print '</td>';
 

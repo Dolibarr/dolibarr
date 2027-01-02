@@ -245,3 +245,4 @@ SendReminderForLateSupplierDeliveries=Send an internal reminder by email to the 
 SendingReminderForLateSupplierDelivery=Sending reminder for a late supplier delivery
 SupplierOrderLateDeliveryReminderTopic=A supplier order you placed is late
 SupplierOrderLateDeliveryReminderContent=The following purchase order has not been fully received although its expected delivery date has passed. You may want to follow up with the supplier.
+ErrorQtyDispatchedExceedsQtyOrdered=Quantity to dispatch (%s) exceeds remaining quantity to dispatch (%s) for product %s
